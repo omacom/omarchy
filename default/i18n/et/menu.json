@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Töölaua ikoonid"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Vasak"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Paremal"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Peida"
   }
 }

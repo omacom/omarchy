@@ -623,6 +623,8 @@ var GUARD_READERS = [
   "omarchy-default-editor",
   "omarchy-default-terminal",
   "omarchy-default-dictation",
+  "omarchy-default-qconsole",
+  "omarchy-desktop-icons",
   "omarchy-dns",
   "omarchy-dock background",
   "omarchy-dock position",

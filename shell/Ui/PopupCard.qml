@@ -19,6 +19,8 @@ PopupWindow {
   readonly property var shadowSpec: Shadow.surfaceSpec("popups")
   property bool open: false
   property bool centerOnBar: false
+  // Hangs from where its anchor starts, as a menu does, rather than its middle.
+  property bool alignStart: false
   // "click" — uses HyprlandFocusGrab so clicking outside dismisses the popup.
   // "hover" — passive overlay; the owning widget controls open via hover.
   property string triggerMode: "click"
@@ -110,7 +112,7 @@ PopupWindow {
       // inward to keep it on screen, shifting the card with it.
       var popupWidth = root.contentWidth
       var popupHeight = root.contentHeight
-      var localX = target.width / 2 - popupWidth / 2
+      var localX = root.alignStart ? 0 : target.width / 2 - popupWidth / 2
       var localY = target.height + root.margin
 
       if (root.bar.position === "bottom") {

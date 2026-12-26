@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Asztali ikonok"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Bal"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Jobb"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Elrejtés"
   }
 }

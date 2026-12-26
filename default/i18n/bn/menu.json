@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "ডান"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "লুকান"
+  },
+  "appearance.desktop-icons": {
+    "label": "ডেস্কটপ আইকন"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "বামে"
   }
 }

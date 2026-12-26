@@ -557,7 +557,8 @@ local function titlebars()
     { icon = "◫", shape = "tile", action = "omarchy-hyprland-window-tile %WINDOW%" },
     { icon = "□", shape = "maximize", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
   }
-  -- Minimized windows wait in the dock, which brings them back.
+  -- Minimized windows wait for the dock, or a list of windows on the bar, to
+  -- bring them back.
   local dock_off = io.open(paths.state_home .. "/omarchy/dock-off", "r")
   if dock_off then
     dock_off:close()

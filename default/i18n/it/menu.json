@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Icone desktop"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Sinistra"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Destra"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Nascondi"
   }
 }

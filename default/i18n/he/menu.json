@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "סמלי שולחן עבודה"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "שמאל"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "ימין"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "הסתרה"
   }
 }

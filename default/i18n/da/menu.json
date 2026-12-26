@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Skrivebordsikoner"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Venstre"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Højre"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Skjul"
   }
 }

@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Ikon Desktop"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Kiri"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Kanan"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Sembunyikan"
   }
 }

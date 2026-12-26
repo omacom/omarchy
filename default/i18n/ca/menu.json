@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Icones de l'escriptori"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Esquerra"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Dreta"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Amaga"
   }
 }

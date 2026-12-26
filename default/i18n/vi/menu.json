@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Biểu tượng màn hình nền"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Trái"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Phải"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Ẩn"
   }
 }

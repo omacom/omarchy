@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "ඩෙස්ක්ටොප් අයිකන"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "වම"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "දකුණ"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "සඟවන්න"
   }
 }

@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Iconos de escritorio"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Izquierda"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Derecha"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Ocultar"
   }
 }

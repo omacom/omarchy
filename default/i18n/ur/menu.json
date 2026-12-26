@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "دائیں"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "چھپائیں"
+  },
+  "appearance.desktop-icons": {
+    "label": "ڈیسک ٹاپ آئیکنز"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "بائیں"
   }
 }

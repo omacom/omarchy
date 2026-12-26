@@ -14,8 +14,9 @@ fi
 
 [[ -n $ADDRESS && $WORKSPACE =~ ^[0-9]+$ ]] || exit 1
 
-# Without a dock there is nowhere to bring a window back from.
-[[ $(omarchy-dock visibility) != "off" ]] || exit 0
+# With no dock and no list of windows on the bar, there is nowhere to bring one
+# back from.
+[[ $(omarchy-shell omarchy.minimized canReturn 2>/dev/null) == "yes" ]] || exit 0
 
 remember_minimized_from() {
   local address=$1 workspace=$2 clients tag

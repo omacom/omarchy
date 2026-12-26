@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Aikoni za Eneo-kazi"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Kushoto"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Kulia"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Ficha"
   }
 }

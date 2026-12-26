@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "வலது"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "மறை"
+  },
+  "appearance.desktop-icons": {
+    "label": "டெஸ்க்டாப் சின்னங்கள்"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "இடது"
   }
 }

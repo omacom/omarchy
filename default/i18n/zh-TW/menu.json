@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "桌面圖示"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "左側"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "右側"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "隱藏"
   }
 }

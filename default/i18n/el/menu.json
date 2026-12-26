@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Δεξιά"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Απόκρυψη"
+  },
+  "appearance.desktop-icons": {
+    "label": "Εικονίδια επιφάνειας εργασίας"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Αριστερά"
   }
 }

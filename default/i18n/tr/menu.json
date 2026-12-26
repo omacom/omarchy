@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Masaüstü Simgeleri"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Sol"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Sağ"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Gizle"
   }
 }

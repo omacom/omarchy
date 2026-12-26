@@ -1,24 +1,24 @@
-# Okna i przestrzenie robocze
+# Okna i obszary robocze
 
-Omarchy to kafelkowy pulpit: okna układają się tak, by wypełnić ekran, zamiast na siebie nachodzić, a Ty poruszasz się między nimi oraz między przestrzeniami roboczymi (wirtualnymi pulpitami) z klawiatury. Wszystko w Omarchy dzieje się za pomocą klawiatury. _WSZYSTKO!_
+Omarchy to kafelkowy pulpit: okna same układają się tak, żeby wypełnić ekran, zamiast na siebie nachodzić, a Ty poruszasz się między nimi oraz między obszarami roboczymi (wirtualnymi pulpitami) z klawiatury. Wszystko w Omarchy dzieje się przez klawiaturę. _WSZYSTKO!_
 
-Kiedy system uruchamia się po raz pierwszy, otrzymujesz pustą przestrzeń roboczą z górnym paskiem i dokiem, i możesz kliknąć aplikację w doku albo logo Omarchy na górnym pasku. Ale szybki sposób to naciśnięcie `Super + Space`, aby wyświetlić menu Omarchy, a stąd możesz zrobić niemal wszystko.
+Po pierwszym uruchomieniu systemu trafiasz na pusty obszar roboczy z górnym paskiem i dokiem, a aplikację możesz kliknąć w doku albo logo Omarchy na górnym pasku. Szybciej będzie jednak nacisnąć `Super + Space`, żeby otworzyć menu Omarchy, a stamtąd zrobisz już praktycznie wszystko.
 
-![Pusta przestrzeń robocza z górnym paskiem powyżej i dokiem przypiętych aplikacji poniżej](images/navigation-dock.webp)
+![Pusty obszar roboczy z górnym paskiem u góry i dokiem z przypiętymi aplikacjami u dołu](images/navigation-dock.webp)
 
-Ale menu Omarchy nie jest nawet przeznaczone do tego, by przez większość czasu być głównym sposobem obsługi systemu. Możesz działać szybciej! Wszystkie najważniejsze aplikacje są przypisane bezpośrednio do pojedynczych skrótów klawiszowych. Terminal uruchamiasz za pomocą `Super + Return`, a przeglądarkę za pomocą `Super + Shift + Return`. Spróbuj zrobić jedno po drugim, a zobaczysz magię kafelkowania Hyprland w akcji:
+Ale menu Omarchy wcale nie ma być nawet głównym sposobem obsługi systemu przez większość czasu. Da się jeszcze szybciej! Wszystkie najważniejsze aplikacje są przypisane bezpośrednio do osobnych skrótów klawiszowych. Terminal uruchomisz przez `Super + Return`, a przeglądarkę przez `Super + Shift + Return`. Spróbuj zrobić jedno po drugim, a zobaczysz w akcji magię kafelkowania w Hyprland:
 
 ![Przeglądarka i terminal ułożone kafelkowo obok siebie](images/navigation-browser-terminal.webp)
 
-Następnie możesz nacisnąć `Super + J`, aby ułożyć je jedno na drugim zamiast obok siebie:
+Potem możesz nacisnąć `Super + J`, żeby ułożyć je jedno na drugim zamiast obok siebie:
 
 ![Przeglądarka ułożona na terminalu](images/navigation-stacked.webp)
 
-Naciśnij `Super + J` ponownie, aby przywrócić je do pozycji obok siebie. Następnie spróbuj `Super + Shift + Arrow Right` w przeglądarce, aby zamienić okna miejscami.
+Naciśnij `Super + J` jeszcze raz, żeby wróciły do układu obok siebie. Potem, będąc w przeglądarce, spróbuj `Super + Shift + Arrow Right`, żeby zamienić okna miejscami.
 
-Teraz spróbuj `Super + Shift + T`, aby uruchomić Monitor aktywności. Pojawi się on jako pływające okno, z paskiem tytułu, za który możesz je przeciągać, oraz przyciskami do minimalizowania, maksymalizowania, układania kafelkowo i zamykania. Każde pływające okno otrzymuje taki pasek, gdziekolwiek się znajduje. Możesz ułożyć je kafelkowo za pomocą jego przycisku kafelkowania lub `Super + T` (i nacisnąć to ponownie, aby znów było pływające, ponieważ okno ułożone kafelkowo nie ma paska tytułu). Teraz naciśnij `Super + Shift + F`, aby otworzyć menedżer plików. Będziesz mieć zgrabny układ czterech okien:
+Teraz spróbuj `Super + Shift + T`, żeby uruchomić Activity Monitor. Pojawi się jako pływające okno z paskiem tytułu, za który możesz je przeciągać, oraz przyciskami do minimalizowania, maksymalizowania, układania w kafelki i zamykania. Każde pływające okno dostaje taki pasek, niezależnie od tego, gdzie się znajduje. Możesz ułożyć je w kafelki przyciskiem do kafelkowania albo przez `Super + T` (i nacisnąć to samo jeszcze raz, żeby znów było pływające, bo okno w kafelkach nie ma paska tytułu). Teraz naciśnij `Super + Shift + F`, żeby otworzyć menedżer plików. Będziesz mieć zgrabny układ czterech okien:
 
-![Cztery okna ułożone kafelkowo: przeglądarka, terminal, monitor aktywności i menedżer plików](images/navigation-fourway-tiling.webp)
+![Cztery okna w kafelkach: przeglądarka, terminal, monitor aktywności i menedżer plików](images/navigation-fourway-tiling.webp)
 
 ### Poruszanie się
 
@@ -26,126 +26,137 @@ To są skróty klawiszowe, których będziesz używać przez cały dzień. Pełn
 
 | Skrót klawiszowy | Funkcja |
 | --- | --- |
-| `Super + Arrow` | Przenieś fokus na okno w tym kierunku. Kursor przesuwa się do jego środka, a na krawędzi ekranu fokus przechodzi dalej na monitor po tej stronie |
-| `Super + Shift + Arrow` | Zamień okno z oknem w tym kierunku |
-| `Super + 2` | Przejdź do drugiej przestrzeni roboczej |
-| `Super + Shift + 2` | Przenieś aktywne okno do drugiej przestrzeni roboczej (`Super + Shift + 1` przenosi je z powrotem) |
-| `Super + Shift + Alt + 2` | Przenieś aktywne okno do drugiej przestrzeni roboczej bez przełączania się do niej |
-| `Super + W` lub `Super + Q` | Zamknij okno |
+| `Super + Arrow` | Przenieś fokus na okno w tym kierunku. Kursor przesuwa się na jego środek, a na krawędzi ekranu fokus przechodzi dalej na monitor po tej stronie |
+| `Super + Shift + Arrow` | Zamień okno miejscami z oknem w tym kierunku |
+| `Super + 2` | Przejdź do drugiego obszaru roboczego |
+| `Super + Shift + 2` | Przenieś aktywne okno do drugiego obszaru roboczego (`Super + Shift + 1` przenosi je z powrotem) |
+| `Super + Shift + Alt + 2` | Przenieś aktywne okno do drugiego obszaru roboczego bez przechodzenia do niego |
+| `Super + W` or `Super + Q` | Zamknij okno |
 | `Ctrl + Alt + Delete` | Zamknij wszystkie okna |
 | `Super + F` | Pełny ekran |
 | `Super + Alt + F` | Pełna szerokość, z zachowaniem górnego paska |
-| `Super + Ctrl + F` | Pełny ekran w obrębie okna (dobre dla YouTube!) |
+| `Super + Ctrl + F` | Pełny ekran wewnątrz okna (świetne do YouTube!) |
 
 Jeśli przytrzymasz `Super` i klikniesz okno myszą, będziesz mógł zmienić jego położenie. Jeśli przytrzymasz `Super` i użyjesz prawego przycisku myszy, możesz swobodnie zmieniać rozmiar okna.
 
 ### Więcej niż jeden monitor
 
-Przy więcej niż jednym monitorze każdy monitor ma własne przestrzenie robocze od 1 do 10, a górny pasek każdego monitora pokazuje jego własne przestrzenie robocze oraz tę, którą aktualnie wyświetla.
+Przy więcej niż jednym monitorze każdy monitor ma własne obszary robocze od 1 do 10, a górny pasek każdego monitora pokazuje jego obszary robocze i ten, który aktualnie wyświetla.
 
-- `Super + 2` przechodzi do drugiej przestrzeni roboczej monitora, na którym jesteś.
-- `Super + Tab` przełącza cyklicznie przestrzenie robocze na monitorze, na którym jesteś.
-- `Super + Shift + Ctrl + Arrows` przenosi okno, na którym jesteś, na monitor w tym kierunku, na przestrzeń roboczą, którą ten monitor wyświetla.
-- `Super + Shift + Alt + Arrows` przenosi przestrzeń roboczą, na której jesteś, na monitor w tym kierunku, gdzie otrzymuje ten sam numer, jeśli jest wolny.
+- `Super + 2` przechodzi do drugiego obszaru roboczego monitora, na którym się znajdujesz.
+- `Super + Tab` przełącza cyklicznie obszary robocze na monitorze, na którym się znajdujesz.
+- `Super + Shift + Ctrl + Arrows` przenosi okno, na którym się znajdujesz, na monitor w tym kierunku, na obszar roboczy, który on wyświetla.
+- `Super + Shift + Alt + Arrows` przenosi obszar roboczy, na którym się znajdujesz, na monitor w tym kierunku, gdzie zajmuje ten sam numer, jeśli jest wolny.
 
-Monitor zachowuje swoje przestrzenie robocze, gdy go odłączysz: dołączają one do innego ekranu, ponumerowane po tych, które ten ekran już ma, i wracają pod swoje stare numery, gdy monitor powraca.
+Monitor zachowuje swoje obszary robocze po odłączeniu: dołączają one do obszarów innego ekranu, z numerami po tych, które on już ma, i wracają pod swoje stare numery, gdy monitor powraca.
 
-### Układ dwindle a układ przewijany
+### Dwindle a układ scrolling
 
-Domyślny układ Omarchy nazywa się dwindle. Utrzymuje wszystkie okna otwarte na pojedynczej przestrzeni roboczej widoczne przez cały czas, nawet jeśli musi je zmniejszyć.
+Domyślny układ Omarchy nazywa się dwindle. Wszystkie okna otwarte na jednym obszarze roboczym pozostają w nim cały czas widoczne, nawet jeśli trzeba je w tym celu pomniejszyć.
 
-![Układ dwindle z trzema oknami współdzielącymi jedną przestrzeń roboczą](images/navigation-dwindle-layout.webp)
+![Układ dwindle z trzema oknami współdzielącymi jeden obszar roboczy](images/navigation-dwindle-layout.webp)
 
-Ale możesz też zdecydować się przekształcić przestrzeń roboczą w układ przewijany, w którym okna są ustawione obok siebie, poza widoczną krawędzią wyświetlacza. Albo możesz zrobić ją pływającą, w której okna swobodnie na siebie nachodzą i sam je umieszczasz.
+Możesz też zamienić obszar roboczy w układ scrolling, w którym okna ustawiają się jedno obok drugiego, poza widoczną krawędź ekranu. Albo możesz zrobić go pływającym, w którym okna swobodnie na siebie nachodzą, a Ty ustawiasz je samodzielnie.
 
-![Układ przewijany z dwoma oknami o pełnej wysokości i powiadomieniem, że układ przestrzeni roboczej jest ustawiony na przewijany](images/navigation-scrolling-layout.webp)
+![Układ scrolling z dwoma oknami na pełną wysokość i informacją, że układ obszaru roboczego jest ustawiony na scrolling](images/navigation-scrolling-layout.webp)
 
-Naciśnięcie `Super + L` zmienia pojedynczą przestrzeń roboczą w pływającą, ponowne naciśnięcie zmienia ją w przewijaną, a trzecie naciśnięcie przywraca ją do dwindle. `Super + Alt + L` przechodzi przez nie w drugą stronę.
+Naciśnięcie `Super + L` zmienia pojedynczy obszar roboczy w pływający, ponowne naciśnięcie zmienia go w scrolling, a trzecie naciśnięcie przywraca dwindle. `Super + Alt + L` przechodzi przez nie w odwrotną stronę.
 
-Górny pasek oznacza przestrzeń roboczą, na której jesteś, jej układem: kwadrat dla dwindle, trójkąt dla pływającego i koło dla przewijanego. Kliknięcie tego znaku również przełącza układ cyklicznie, podobnie jak klawisz wyświetlacza na laptopach, które taki mają.
+Górny pasek oznacza obszar roboczy, na którym się znajdujesz, jego układem: kwadratem dla dwindle, trójkątem dla pływającego i kołem dla scrolling. Kliknięcie tego znaku też przełącza układ cyklicznie, podobnie jak klawisz ekranu na laptopach, które taki mają.
 
-Wybór dotyczy każdej przestrzeni roboczej z osobna i się utrzymuje. Możesz więc trzymać przestrzeń roboczą 1 w dwindle do przeglądania, a przestrzeń roboczą 2 w układzie przewijanym do kodu, i wrócą w ten sposób po ponownym uruchomieniu.
+Wybór dotyczy każdego obszaru roboczego z osobna i zostaje zachowany. Możesz więc trzymać obszar roboczy 1 na dwindle do przeglądania, a obszar roboczy 2 na scrolling do kodu, a po ponownym uruchomieniu wrócą w takim właśnie układzie.
 
-Okno, które i tak pływa (takie, które wyciągnąłeś za pomocą `Super + T`, lub aplikacja, która zawsze otwiera się jako pływająca), pozostaje pływające, gdy przestrzeń robocza wraca do kafelkowania.
+Okno, które i tak jest pływające (takie, które wysunąłeś przez `Super + T`, albo aplikacja, która zawsze otwiera się jako pływająca), pozostaje pływające, gdy obszar roboczy wraca do kafelkowania.
 
 ### Domyślny układ
 
-Nowe przestrzenie robocze oraz wszystkie, którym nie nadałeś własnego układu za pomocą `Super + L`, używają domyślnego układu. Wybierasz go w _Wygląd > Układ przestrzeni roboczej_: Kafelkowy, Pływający lub Przewijany. `omarchy hyprland workspace layout default scrolling` ustawia go z terminala.
+Nowe obszary robocze oraz te, którym nie nadałeś własnego układu przez `Super + L`, używają układu domyślnego. Wybierzesz go w _Appearance > Workspace Layout_: Tiling, Floating albo Scrolling. `omarchy hyprland workspace layout default scrolling` ustawia go z terminala.
 
-Zmiana domyślnego układu resetuje do niego każdą przestrzeń roboczą bez okien, natomiast ta z oknami zachowuje układ, który ma. Okno zminimalizowane do doku nadal liczy się jako okno na przestrzeni roboczej, którą opuściło.
+Zmiana układu domyślnego ustawia go na każdym obszarze roboczym bez okien, natomiast obszar z oknami zachowuje układ, który ma. Okno zminimalizowane do doku nadal liczy się jako okno na obszarze roboczym, który opuściło.
 
-### Pływające przestrzenie robocze
+### Pływające obszary robocze
 
-Pływająca przestrzeń robocza działa jak tradycyjny pulpit: okna nachodzą na siebie, a Ty sam je przesuwasz i zmieniasz ich rozmiar. Każde okno otrzymuje pasek tytułu w kolorach Twojego motywu, z przyciskami do minimalizowania, maksymalizowania, układania kafelkowo i zamykania.
+Pływający obszar roboczy działa jak tradycyjny pulpit: okna nachodzą na siebie, a Ty sam je przesuwasz i zmieniasz ich rozmiar. Każde okno dostaje pasek tytułu w kolorach Twojego motywu, z przyciskami do minimalizowania, maksymalizowania, układania w kafelki i zamykania.
 
-![Pływająca przestrzeń robocza z nachodzącymi na siebie oknami, każde z paskiem tytułu oraz przyciskami minimalizowania, maksymalizowania, układania kafelkowo i zamykania](images/navigation-floating-workspace.webp)
+![Pływający obszar roboczy z nachodzącymi na siebie oknami, każde z paskiem tytułu oraz przyciskami do minimalizowania, maksymalizowania, układania w kafelki i zamykania](images/navigation-floating-workspace.webp)
 
-- Kliknij okno, aby wysunąć je na pierwszy plan.
+- Kliknij okno, żeby wysunąć je na wierzch.
 - Zmieniaj jego rozmiar z dowolnej krawędzi lub rogu.
-- Kliknij dwukrotnie pasek tytułu, aby zmaksymalizować okno przy zachowaniu widocznego górnego paska, i ponownie, aby przywrócić jego stary rozmiar.
-- `Super + M` również minimalizuje aktywne okno. Zminimalizowane okno czeka w doku; kliknij jego aplikację, aby je przywrócić.
+- Kliknij dwukrotnie pasek tytułu, żeby zmaksymalizować okno przy zachowaniu widocznego górnego paska, i jeszcze raz, żeby przywrócić jego dawny rozmiar.
+- `Super + M` też minimalizuje aktywne okno. Zminimalizowane okno czeka w doku; kliknij jego aplikację, żeby je przywrócić.
 
-Chrome i inne przeglądarki oparte na Chromium otrzymują ten sam pasek tytułu, ponieważ Omarchy ustawia je tak, aby używały systemowego paska tytułu. Przeglądarka, którą przełączyłeś z powrotem na jej własną ramkę, pomija pasek tytułu i zamiast tego używa własnego nagłówka; `Super + Alt + F` ją maksymalizuje, a `Super + M` ją minimalizuje.
+Chrome i inne przeglądarki oparte na Chromium dostają ten sam pasek tytułu, bo Omarchy ustawia je tak, żeby używały systemowego paska tytułu. Przeglądarka, którą przełączyłeś z powrotem na własną ramkę, pomija pasek tytułu i zamiast niego używa własnego nagłówka; `Super + Alt + F` ją maksymalizuje, a `Super + M` minimalizuje.
 
 ### Dok
 
-Każda przestrzeń robocza ma dok, z Twoimi przypiętymi aplikacjami, wszystkim, co jest uruchomione, oraz przyciskiem aplikacji, który otwiera siatkę każdej aplikacji. `Super + Alt + Space` oraz _Aplikacje_ w menu Omarchy również otwierają tę siatkę. Dok pozostaje na zewnątrz, gdy przestrzeń robocza jest pusta, a gdy przestrzeń robocza ma okno, ukrywa się, dopóki wskaźnik nie dotrze do jego krawędzi. Okno pełnoekranowe ukrywa go całkowicie.
+Każdy obszar roboczy ma dok z Twoimi przypiętymi aplikacjami, wszystkim, co jest uruchomione, oraz przyciskiem aplikacji, który otwiera siatkę wszystkich aplikacji. `Super + Alt + Space` oraz _Apps_ w menu Omarchy też otwierają tę siatkę. Dok pozostaje widoczny, dopóki obszar roboczy jest pusty, a gdy pojawi się na nim okno, chowa się, aż wskaźnik dotrze do jego krawędzi. Okno na pełnym ekranie chowa go całkowicie.
 
-![Dok pokazany na dwóch oknach ułożonych kafelkowo, menedżerze plików i Neovim](images/navigation-dock-windows.webp)
+![Dok pokazany nad dwoma oknami w kafelkach, menedżerem plików i Neovim](images/navigation-dock-windows.webp)
 
 ![Siatka aplikacji z polem wyszukiwania i ikoną dla każdej zainstalowanej aplikacji](images/navigation-apps-grid.webp)
 
 | Zrób to | Aby |
 | --- | --- |
-| Kliknij aplikację | Otworzyć ją lub wysunąć jej okno na pierwszy plan. Kliknij ponownie, aby przełączać cyklicznie jej okna |
+| Kliknij aplikację | Otworzyć ją albo wysunąć jej okno na wierzch. Kliknij ponownie, żeby przełączać cyklicznie jej okna |
 | Kliknij aplikację środkowym przyciskiem | Otworzyć nowe okno |
-| Kliknij aplikację prawym przyciskiem | Zachować ją w doku, usunąć ją z niego lub ją zakończyć |
-| Przeciągnij ikonę wzdłuż doku | Przenieść ją. Przeciągnięcie uruchomionej aplikacji pomiędzy pozostałe zachowuje ją tam |
-| Przeciągnij przycisk aplikacji w stronę innej krawędzi ekranu | Przenieść dok tam |
-| Kliknij przycisk aplikacji prawym przyciskiem | Ustawić _Pozycję_, _Układ_, _Widoczność_ i _Tło_ |
-| Kliknij aplikację na siatce prawym przyciskiem lub naciśnij `Delete` | Odinstalować ją |
+| Kliknij aplikację prawym przyciskiem | Zachować ją w doku, usunąć ją stamtąd albo ją zamknąć |
+| Przeciągnij ikonę wzdłuż doku | Przenieść ją. Przeciągnięcie uruchomionej aplikacji między pozostałe zachowuje ją tam |
+| Przeciągnij przycisk aplikacji w stronę innej krawędzi ekranu | Przenieść dok w tamto miejsce |
+| Kliknij przycisk aplikacji prawym przyciskiem | Ustawić _Position_, _Layout_, _Visibility_ i _Background_ |
+| Kliknij aplikację na siatce prawym przyciskiem albo naciśnij `Delete` | Odinstalować ją |
 
-Kilka aplikacji reaguje na kliknięcie inaczej. Files przywraca jedynie okno z przestrzeni roboczej, na której jesteś, a w przeciwnym razie otwiera nowe. Terminal i Agent zawsze uruchamiają kolejne okno, choć zminimalizowane okno wraca najpierw. Aplikacje, które trzymasz w doku, są wyblakłe, gdy nie są uruchomione.
+Kilka aplikacji inaczej reaguje na kliknięcie. Files przywraca tylko okno z obszaru roboczego, na którym się znajdujesz, a w przeciwnym razie otwiera nowe. Terminal i Agent zawsze uruchamiają kolejne okno, choć zminimalizowane okno wraca najpierw. Aplikacje, które trzymasz w doku, są przygaszone, gdy nie są uruchomione.
 
-Menu przycisku aplikacji, _Wygląd_ w menu Omarchy oraz polecenia w terminalu zmieniają te same ustawienia:
+Menu przycisku aplikacji, _Appearance_ w menu Omarchy i polecenia w terminalu zmieniają te same ustawienia:
 
 | Ustawienie | Co robi | W menu Omarchy | Z terminala |
 | --- | --- | --- | --- |
-| _Pozycja_ | Wybiera krawędź ekranu, przy której znajduje się dok | _Wygląd > Dok > Pozycja_ | `omarchy dock position left` |
-| _Układ_ | Ustawia [domyślny układ](#the-default-layout) | _Wygląd > Układ przestrzeni roboczej_ | `omarchy hyprland workspace layout default scrolling` |
-| _Widoczność_ | Utrzymuje dok zawsze włączony, sprawia, że pierwsza aplikacja go ukrywa, lub utrzymuje go zawsze ukryty | _Wygląd > Dok > Widoczność_ | `omarchy dock visibility always` |
-| _Tło_ | Utrzymuje ikony zawsze _Szkliste_ lub _Przezroczyste_ | _Wygląd > Dok > Tło_ | `omarchy dock background glassy` |
+| _Position_ | Wybiera krawędź ekranu, przy której znajduje się dok | _Appearance > Dock > Position_ | `omarchy dock position left` |
+| _Layout_ | Ustawia [domyślny układ](#the-default-layout) | _Appearance > Workspace Layout_ | `omarchy hyprland workspace layout default scrolling` |
+| _Visibility_ | Pozostawia dok zawsze włączony, każe pierwszej aplikacji go chować albo pozostawia go zawsze ukrytym | _Appearance > Dock > Visibility_ | `omarchy dock visibility always` |
+| _Background_ | Pozostawia ikony zawsze _Glassy_ albo _Clear_ | _Appearance > Dock > Background_ | `omarchy dock background glassy` |
 
-Jeśli nie ustawisz tła, ikony stoją nagie na pustej przestrzeni roboczej, a na szklistej półce, która rozmywa wszystko za nimi, gdy przestrzeń robocza ma okno.
+Jeśli nie ustawisz tła, ikony stoją nago na pustym obszarze roboczym, a na szklanej półce, która rozmywa wszystko za nimi, gdy na obszarze roboczym pojawi się okno.
 
-Aby wyłączyć dok, użyj _Wygląd > Dok > Widoczność > Wyłącz_ lub `omarchy dock visibility off`.
+Aby wyłączyć dok, użyj _Appearance > Dock > Visibility > Disable_ albo `omarchy dock visibility off`.
+
+### Ikony pulpitu
+
+Pulpit jest fabrycznie pusty. _Appearance > Desktop Icons_ umieszcza po jego lewej lub prawej stronie ikony Twojego komputera, folderu domowego, dokumentów, dysku, sieci, przeglądarki, terminala, ustawień i kosza. Kliknij jedną dwukrotnie, żeby ją otworzyć.
+
+Aby mieć tylko niektóre z nich, podaj nazwy tych, które chcesz, w odpowiedniej kolejności:
+
+```bash
+omarchy desktop icons left home documents trash
+omarchy desktop icons off
+```
 
 ### Grupowanie okien
 
-Grupa to kilka okien współdzielących jeden kafelek, jak karty. Okna grupujesz za pomocą `Super + G`. Gdy jesteś w grupie, każde okno, które uruchomisz, gdy ta jest aktywna, będzie należeć do grupy. Możesz poruszać się między tymi zgrupowanymi oknami za pomocą `Super + Ctrl + Arrow Left/Right` lub `Super + Alt + 1/2/3/4`, aby przejść bezpośrednio do zgrupowanych okien w kolejności.
+Grupa to kilka okien współdzielących jeden kafelek, jak karty. Okna grupujesz przez `Super + G`. Gdy jesteś już w grupie, każde okno uruchomione w czasie, gdy jest ona aktywna, będzie należeć do tej grupy. Między tymi zgrupowanymi oknami możesz poruszać się przez `Super + Ctrl + Arrow Left/Right` albo `Super + Alt + 1/2/3/4`, żeby przechodzić bezpośrednio do zgrupowanych okien po kolei.
 
-Możesz przenieść okno poza grupowanie za pomocą `Super + Alt + G` lub rozmontować całą grupę, naciskając ponownie `Super + G`. Na koniec możesz przenieść okna spoza grupy do niej za pomocą `Super + Alt + Arrows`.
+Okno możesz wyprowadzić z grupy przez `Super + Alt + G` albo rozebrać całą grupę, naciskając `Super + G` jeszcze raz. Na koniec okna spoza grupy możesz przenieść do niej przez `Super + Alt + Arrows`.
 
-### Wypinanie okien
+### Wyskakiwanie okien
 
-Możesz wypiąć okno z jego przydziału przestrzeni roboczej za pomocą `Super + O`. Przypnie je to jako pływające okno, które podąża za Tobą na każdą przestrzeń roboczą, do której przejdziesz. Świetne do odtwarzaczy wideo i tym podobnych.
+Przez `Super + O` możesz wysunąć okno poza jego przydział do obszaru roboczego. Przypnie je to jako pływające okno, które podąża za Tobą na każdy obszar roboczy, do którego przejdziesz. Świetne dla odtwarzaczy wideo i tym podobnych.
 
-![Monitor aktywności wypięty i pływający nad dwoma oknami ułożonymi kafelkowo](images/navigation-popped-window.webp)
+![Activity Monitor wysunięty i pływający nad dwoma oknami w kafelkach](images/navigation-popped-window.webp)
 
-### Przestrzeń robocza scratchpad
+### Obszar roboczy scratchpad
 
-Istnieje specjalna pełnowymiarowa przestrzeń robocza scratchpad, która nakłada się na przestrzeń roboczą, na której aktualnie jesteś. Dostęp do tego, co się na niej znajduje, uzyskujesz za pomocą `Super + S`, a okna umieszczasz tam za pomocą `Super + Alt + S`.
+Istnieje specjalny obszar roboczy scratchpad o pełnym rozmiarze, który nakłada się na obszar roboczy, na którym aktualnie się znajdujesz. Dostęp do tego, co się na nim znajduje, uzyskasz przez `Super + S`, a okna umieścisz tam przez `Super + Alt + S`.
 
-Sprawdza się dobrze do elementów sterujących lub terminala, z którym chcesz szybko wejść w interakcję bez opuszczania bieżącej przestrzeni roboczej.
+Dobrze sprawdza się dla elementów sterujących albo terminala, z którym chcesz szybko wejść w interakcję bez opuszczania bieżącego obszaru roboczego.
 
 ### Konsola Quake
 
-Na koniec jest konsola Quake o połówkowej wysokości, która opada na przestrzeń roboczą, na której aktualnie jesteś. Przełączasz ją za pomocą `Super + the key above Tab` (grawis w układach US), a okno umieszczasz tam za pomocą `Super + Shift + the key above Tab`.
+Na koniec jest konsola Quake o połówkowej wysokości, która opada na obszar roboczy, na którym aktualnie się znajdujesz. Przełączysz ją przez `Super + the key above Tab` (gravis w układach US), a okno umieścisz tam przez `Super + Shift + the key above Tab`.
 
-Przy pierwszym otwarciu uruchamia Twojego domyślnego [agenta](32-ai.md) lub prosi Cię o wybranie jednego, jeśli jeszcze go nie wybrałeś. Gdy konsola zawiera pojedyncze okno, opada jako wyśrodkowany panel, zamiast rozciągać się na cały ekran. Umieść na niej drugą aplikację, a wróci do pełnej szerokości, aby obie miały miejsce, by siedzieć obok siebie.
+Przy pierwszym otwarciu uruchamia Twojego domyślnego [agenta](32-ai.md) albo prosi o wybranie jednego, jeśli jeszcze żadnego nie wybrałeś. Gdy konsola zawiera jedno okno, opada jako wyśrodkowany panel, zamiast zajmować cały ekran. Umieść na niej drugą aplikację, a wróci do pełnej szerokości, żeby obie miały miejsce obok siebie.
 
-Aby przenieść okno ze scratchpada lub konsoli, wyślij je bezpośrednio do innej przestrzeni roboczej za pomocą czegoś w rodzaju `Super + Shift + 1`.
+Aby przenieść okno ze scratchpada albo z konsoli, wyślij je bezpośrednio do innego obszaru roboczego na przykład przez `Super + Shift + 1`.
 
-### Trzeba się do tego przyzwyczaić!
+### Trzeba się trochę przyzwyczaić!
 
-Przyzwyczajenie się do nawigowania po pulpicie w ten sposób zajmuje trochę czasu, ale gdy już to zrobisz, trudno będzie wrócić do tradycyjnego pulpitu obsługiwanego myszą!
+Przyzwyczajenie się do takiego poruszania się po pulpicie zajmuje trochę czasu, ale gdy już się przyzwyczaisz, trudno będzie wrócić do tradycyjnego pulpitu obsługiwanego myszą!

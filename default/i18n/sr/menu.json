@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Иконе радне површине"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Лево"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Десно"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Сакриј"
   }
 }

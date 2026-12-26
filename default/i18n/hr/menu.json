@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Ikone radne površine"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Lijevo"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Desno"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Sakrij"
   }
 }

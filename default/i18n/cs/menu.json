@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Vpravo"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Skrýt"
+  },
+  "appearance.desktop-icons": {
+    "label": "Ikony na ploše"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Vlevo"
   }
 }

@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Ish stoli belgilari"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Chap"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "O'ng"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Yashirish"
   }
 }
