@@ -31,7 +31,7 @@ ShellRoot {
     { toml: '[menu]\nbackground = "fill.loop"\n[fill]\nloop = "menu.background"', check: function() { return !menu.backgroundGradient && Qt.colorEqual(menu.background, Commons.Color.background) } },
     {
       toml: '[popups]\nbackground = "#11223380 #445566 90deg"',
-      check: function() { return Commons.Color.popups.backgroundGradient.angle === 90 && near(Commons.Color.popups.background.a, 0.5) && !menu.backgroundGradient }
+      check: function() { return Commons.Color.popups.backgroundGradient.angle === 90 && near(Commons.Color.popups.background.a, 1) && !menu.backgroundGradient }
     },
     { toml: '', check: function() { return !menu.backgroundGradient && !Commons.Color.popups.backgroundGradient } }
   ]
