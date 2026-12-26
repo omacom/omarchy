@@ -162,6 +162,8 @@ if [[ $1 == "list" ]]; then
     printf '* balanced:\n    Driver:\tplaceholder\n\n  power-saver:\n    Driver:\tplaceholder\n'
   elif [[ ${POWERPROFILES_MODE:-} == "mixed" ]]; then
     printf '* performance:\n    CpuDriver:\tintel_pstate\n    Degraded:   no\n\n  balanced:\n    CpuDriver:\tintel_pstate\n    PlatformDriver:\tplaceholder\n\n  power-saver:\n    PlatformDriver:\tplaceholder\n'
+  elif [[ ${POWERPROFILES_MODE:-} == "fail" ]]; then
+    exit 1
   fi
 elif [[ $1 == "set" ]]; then
   printf '%s\n' "$2" >>"$POWERPROFILES_LOG"
@@ -185,6 +187,12 @@ POWERPROFILES_MODE=placeholder "$ROOT/bin/omarchy-powerprofiles-set" ac ||
   fail "automatic restore does not call powerprofilesctl set on placeholder-only hardware"
 if POWERPROFILES_MODE=placeholder "$ROOT/bin/omarchy-powerprofiles-set" ac balanced 2>/dev/null; then
   fail "explicit selection rejects placeholder-only profiles"
+fi
+if POWERPROFILES_MODE=fail "$ROOT/bin/omarchy-powerprofiles-list" >/dev/null 2>&1; then
+  fail "list fails when powerprofilesctl list fails"
+fi
+if POWERPROFILES_MODE=fail "$ROOT/bin/omarchy-powerprofiles-set" ac 2>/dev/null; then
+  fail "automatic restore fails when powerprofilesctl list fails"
 fi
 pass "power profile setter skips automatic restore and rejects explicit selection on placeholder-only hardware"
 

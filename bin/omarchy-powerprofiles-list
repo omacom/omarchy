@@ -3,12 +3,17 @@
 # omarchy:summary=Returns a list of all the available power profiles on the system.
 # omarchy:args=[--active-state]
 
+set -o pipefail
+
 if [[ ${1:-} != "" && ${1:-} != "--active-state" ]]; then
   echo "Usage: omarchy-powerprofiles-list [--active-state]" >&2
   exit 1
 fi
 
-powerprofilesctl list 2>/dev/null |
+raw=$(powerprofilesctl list 2>/dev/null) || exit
+[[ -n $raw ]] || exit 0
+
+printf '%s\n' "$raw" |
   awk -v with_state="${1:+1}" '
     function emit() {
       if (name != "" && (!has_driver || has_real_driver)) {

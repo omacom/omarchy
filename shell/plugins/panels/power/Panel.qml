@@ -264,7 +264,6 @@ Panel {
   }
 
   function updateProfiles(raw) {
-    profilesLoaded = true
     var parsed = Model.parseProfiles(raw, profileIndex)
     // Same guard as battery: preserve the last known profile list across
     // transient empty payloads so the buttons don't blink out.
@@ -389,6 +388,9 @@ Panel {
     id: profilesProc
     command: ["omarchy-powerprofiles-list", "--active-state"]
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.updateProfiles(text) }
+    onExited: function(exitCode) {
+      if (exitCode === 0) root.profilesLoaded = true
+    }
   }
 
   Process {
