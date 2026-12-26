@@ -23,7 +23,7 @@ THEME_GENERATION_PATH="$HOME/.local/state/omarchy/current/theme.generation"
 source omarchy-pieces
 USER_THEMES_PATH="$PIECES/themes"
 OMARCHY_THEMES_PATH="$STOCK_PIECES/themes"
-OMARCHY_PACKAGED_THEMES_PATH="${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}"
+OMARCHY_PACKAGED_THEMES_PATH="${OMARCHY_PACKAGED_THEMES_PATH:-${STOCK_PIECES/#"$OMARCHY_PATH"//usr/share/omarchy}/themes}"
 
 # What a theme installed from a git repo may not ship, because these run code.
 # Hyprland requires a theme's hyprland.lua at login and Neovim loads its

@@ -40,9 +40,9 @@ resolve_intro() {
 # Preparation is speculative: the selected staged clip is compared again by OWE.
 prepare_theme_intro() {
   local theme="$1" background remembered name source intro
-  # A dev-linked $OMARCHY_PATH has no stills; omarchy-themes-backgrounds installs them here.
-  local packaged_themes=${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}
   source "${BASH_SOURCE[0]%/*}/omarchy-pieces"
+  # A dev-linked $OMARCHY_PATH has no stills; omarchy-themes-backgrounds installs them here.
+  local packaged_themes=${OMARCHY_PACKAGED_THEMES_PATH:-${STOCK_PIECES/#"$OMARCHY_PATH"//usr/share/omarchy}/themes}
   local -a names=()
   [[ -n $theme && $theme != .* && $theme != */* ]] || return 0
   [[ ! -f $toggle ]] && ! animations_off || return 0

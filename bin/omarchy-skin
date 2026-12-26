@@ -79,7 +79,7 @@ check() {
   for file in skin.json preview.png Login.qml; do
     [[ -f $dir/$file ]] || fail "the skin has no $file"
   done
-  for file in theme:themes/NAME/colors.toml icons:icons/NAME cursors:cursors/NAME screensaver:screensavers/NAME/Screensaver.qml; do
+  for file in theme:themes/NAME/colors.toml icons:icons/NAME/ cursors:cursors/NAME/ screensaver:screensavers/NAME/Screensaver.qml; do
     kind=${file%%:*}
     name=$(piece "$dir" "$kind")
     file=${file#*:}
@@ -385,7 +385,7 @@ cmd_install() {
 # As omarchy-screensaver-update: only clones with somewhere to pull from, and
 # only a pull that fast forwards. The one in use is set again to show what is new.
 cmd_update() {
-  local dir name new reviewed agreed=false status=0
+  local dir name new before reviewed agreed=false status=0
   for dir in "$INSTALLED"/*; do
     [[ ! -L $dir && -d $dir/.git ]] || continue
     git -C "$dir" rev-parse --verify --quiet '@{upstream}' >/dev/null || continue
@@ -407,8 +407,13 @@ cmd_update() {
     # New code, so it takes the password as installing does, once for them all.
     [[ $agreed == "true" ]] || sudo -k /usr/bin/true || fail "updating a skin takes your password"
     agreed=true
+    before=$(git -C "$dir" rev-parse HEAD)
     git -C "$dir" merge --ff-only "$new" || { status=1; continue; }
-    if [[ $(current) == "$dir" ]]; then
+    # The one in use reads its pieces from here, so none may go missing.
+    if ! (check "$dir"); then
+      git -C "$dir" reset --quiet --keep "$before"
+      status=1
+    elif [[ $(current) == "$dir" ]]; then
       "$0" set "$name" || status=1
     fi
   done

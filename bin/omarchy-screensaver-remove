@@ -4,6 +4,9 @@
 # omarchy:args=[screensaver]
 # omarchy:examples=omarchy screensaver remove night-drive
 
+source omarchy-pieces
+changes_own_pieces
+
 SCREENSAVERS="$HOME/.config/omarchy/screensavers"
 
 if [[ -z $1 ]]; then

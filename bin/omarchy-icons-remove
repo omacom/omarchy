@@ -4,6 +4,9 @@
 # omarchy:args=[icon-set-name]
 # omarchy:examples=omarchy icons remove "Example"
 
+source omarchy-pieces
+changes_own_pieces
+
 SETS_DIR="$HOME/.config/omarchy/icons"
 
 if [[ -z $1 ]]; then

@@ -13,8 +13,9 @@ if [[ -d $HOME/.local/state/omarchy/current/pieces ]]; then
   STOCK_PIECES="$PIECES/none"
 fi
 
-# For the commands that add to the user's own, which would stay out of sight.
-adds_to_pieces() {
+# For the commands that add to the user's own or remove from it, which would be
+# out of sight, or taken for a skin's by the same name.
+changes_own_pieces() {
   if [[ $PIECES != "$HOME/.config/omarchy" ]]; then
     echo "A skin is on, and has its own. Leave it first with: omarchy skin set Omarchy" >&2
     exit 1

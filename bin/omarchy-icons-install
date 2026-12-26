@@ -6,7 +6,7 @@
 # omarchy:examples=omarchy icons install git@github.com:example/omarchy-example-icons.git
 
 source omarchy-pieces
-adds_to_pieces
+changes_own_pieces
 
 if [[ -z $1 ]]; then
   REPO_URL=$(gum input --placeholder="$(omarchy-i18n icons.repoPlaceholder)" --header="")
