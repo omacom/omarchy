@@ -254,7 +254,7 @@ fi
 # Install a curated desktop app package passwordlessly while driving Omarchy's
 # on-screen display with live pacman progress (downloading, verifying, and
 # installing). A lock prevents repeated clicks from racing on pacman's db lock.
-install_desktop_with_osd() {
+install_desktop() {
   local package=$1 display_name=$2 desktop_id=${3:-}
   local lock="${XDG_RUNTIME_DIR:-/tmp}/omarchy-agent-desktop-install-$package.lock"
 
@@ -269,17 +269,12 @@ install_desktop_with_osd() {
     return 0
   fi
 
+  # In the foreground, since the app opens once it is there. A failure says so itself.
   local status=0
-  omarchy-pkg-progress --osd -- omarchy-pkg-add-curated "$package" || status=$?
+  omarchy-install-progress --foreground --open "$desktop_id" "$display_name" omarchy-pkg-add-curated "$package" || status=$?
   flock -u 9 2>/dev/null || true
   exec 9>&-
-  if (( status != 0 )); then
-    if (( status != 126 )); then
-      omarchy-notification-send -u critical -g 󰚩 --image "$(omarchy-agent-logo "$agent")" \
-        "Could not install $display_name" "Try again from Install > AI > Desktop."
-    fi
-    exit "$status"
-  fi
+  (( status == 0 )) || exit "$status"
 }
 
 uri_encode() {
@@ -349,7 +344,7 @@ load_desktop_account_info() {
 
 # Launch or focus the agent's desktop app, or install it passwordlessly on
 # first GUI use for Claude, Codex, and Antigravity (outside China) with live
-# OSD progress. Claude and Codex isolate added accounts in per-account Electron
+# progress. Claude and Codex isolate added accounts in per-account Electron
 # --user-data-dir profiles (plus CODEX_HOME for Codex); Antigravity reads the
 # seated keyring entry on startup, so switching to a different running account
 # restarts it gracefully. When a prompt is provided, supported GUIs receive it
@@ -378,9 +373,9 @@ launch_desktop_app() {
   if ! desktop_file=$(find_desktop_file "$desktop_id"); then
     if omarchy-region-global; then
       case "$agent" in
-        claude) install_desktop_with_osd claude-desktop "Claude Desktop" "$desktop_id" ;;
-        codex) install_desktop_with_osd openai-codex-desktop "ChatGPT Desktop" "$desktop_id" ;;
-        agy) install_desktop_with_osd antigravity "Antigravity Desktop" "$desktop_id" ;;
+        claude) install_desktop claude-desktop "Claude Desktop" "$desktop_id" ;;
+        codex) install_desktop openai-codex-desktop "ChatGPT Desktop" "$desktop_id" ;;
+        agy) install_desktop antigravity "Antigravity Desktop" "$desktop_id" ;;
         *) return 1 ;;
       esac
       desktop_file=$(find_desktop_file "$desktop_id") || exit 1

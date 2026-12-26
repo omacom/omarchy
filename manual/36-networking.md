@@ -123,6 +123,37 @@ ssh server.example.com.local
 
 That covers everything that goes through ssh, like git, rsync, scp, and remote terminals. Git remotes like `https://server.example.com/app.git` work too, on the standard port. Its websites open in Chromium, Chrome, and Brave by their own names, like `https://server.example.com` or the machine's `ts.net` name, once the browser restarts after bridging, which Omarchy offers to do for you. While the bridge is down, those sites connect directly, so they still open when Tailscale itself is on that tailnet. The bridge shows up in the other tailnet as a machine of its own, named after this one with `-bridge` on the end, and it starts again at every login until you press `b` once more. That signs it out, which leaves it in the other tailnet's machine list as offline until someone removes it in the admin console. Its machines also show up under Machines in the panel, by the name ssh reaches them at, and Taildrop works with your own devices there both ways: send them files from the panel, and what they send the bridge lands in `~/Downloads` like any other. The terminal equivalent is `omarchy tailscale bridge add|remove|list`.
 
+## Circle
+
+Circle is your curated ring of trusted computers — your laptop, desktop, workstation, or cloud server — built on SSH without trusting every device on a shared network or tailnet. Enable the top-bar widget with `omarchy plugin enable omarchy.circle`, or drive everything from the `omarchy circle` commands.
+
+Click _Add machine_ in the Circle panel (or run `omarchy circle add <host>`) to pick from your online Linux Tailscale machines, nearby `.local` computers on the same Wi-Fi, or any SSH hostname. Both machines need to be on the same tailnet or the same local network, so each can reach the other; Circle won't add a machine that has no route back to this one. Machines added over Tailscale work from anywhere. Circle checks for a Tailscale route when you add a nearby machine. If it can only reach the machine on your local network, it marks it _LAN only_. A machine like that can't reach the ones in your Circle that are somewhere else, and they can't reach it.
+
+The panel opens your machines, too:
+
+| Key | On the selected machine |
+| --- | --- |
+| `g` | Open its screen in Gliff |
+| `f` | Browse its drive in Folio |
+| `o` | Open a terminal on it |
+| `c` | Copy its address |
+| `n` | Copy its name |
+| `d` | Remove it from your Circle (press it twice) |
+
+The terminal equivalents are `omarchy circle open screen laptop`, `omarchy circle open files laptop` and `omarchy circle open terminal laptop`.
+
+The first time you open one, Circle adds a line to `~/.ssh/config` that makes your machines known as `laptop.circle` to everything that uses SSH, so `ssh laptop.circle`, `scp` and `rsync` work with that name too.
+
+Every machine has one name across the whole Circle. If the name is already taken, the new machine gets a number, so a second `omarchy` becomes `omarchy-2`. Give it a better one with `omarchy circle rename omarchy-2 laptop`, from any machine in the Circle. That doesn't change its hostname.
+
+Every machine in your Circle has SSH access to every other machine in your Circle, and any of them can add another machine to the whole Circle, so only add computers you trust with all the rest. When you add or remove a machine, the others in your Circle get the updated list automatically. Offline members catch up with `omarchy circle refresh` when they come back online.
+
+A machine is in your Circle until it leaves or another machine removes it. Run `omarchy circle leave` on a machine to take it out, or `omarchy circle remove laptop` on any other machine in the Circle. The panel does both. Either way, the machine and the rest of the Circle stop letting each other in. If the laptop is off when you remove it, the others shut it out right away, but it keeps its list and still lets them in until you run `omarchy circle leave` on it.
+
+While a machine is in your Circle, Circle keeps the SSH keys of the others in `~/.ssh/authorized_keys` and puts them back if you delete them. To shut them out, leave the Circle.
+
+Additional capabilities plug in as normal packages installing manifests under `/usr/share/omarchy/circle/plugins/` (or user manifests in `~/.config/omarchy/circle/plugins/`).
+
 ## Other VPNs
 
 Tailscale and NordVPN have installers under _Install > Service_ (see [commercial apps and services](22-commercial-apps-services.md)). For a VPN your employer or provider hands you as a config file, you use NetworkManager directly from the terminal. The network panel doesn't list VPN connections, so turning them on and off happens there too.

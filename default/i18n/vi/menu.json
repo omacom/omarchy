@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Trình bảo vệ màn hình"
+  },
+  "appearance.screensaver.install": {
+    "label": "Cài đặt"
+  },
+  "appearance.screensaver.update": {
+    "label": "Cập nhật"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Xóa"
   }
 }

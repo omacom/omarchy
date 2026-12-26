@@ -1,0 +1,138 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=Discover Tailscale and local-network (.local) candidate machines for Circle
+
+set -euo pipefail
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+circle_ensure_config
+
+TS_JSON="{}"
+if ts_out=$(circle_tailscale_status_json); then
+  TS_JSON="$ts_out"
+fi
+
+AVAHI_OUT=$(timeout 2 avahi-browse -rtkp _ssh._tcp 2>/dev/null || true)
+
+SELF_KEY=$(circle_self_host_key || true)
+
+python3 - "$CIRCLE_CONFIG" "$SELF_KEY" "$TS_JSON" "$AVAHI_OUT" <<'PY'
+import json
+import re
+import subprocess
+import sys
+
+cfg_path, self_key, ts_raw, avahi_raw = sys.argv[1:5]
+
+
+def load(raw):
+    try:
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else {}
+    except ValueError:
+        return {}
+
+
+def clean(value):
+    return str(value or "").strip().lower().rstrip(".")
+
+
+try:
+    with open(cfg_path, "r", encoding="utf-8") as fh:
+        cfg = load(fh.read())
+except OSError:
+    cfg = {}
+
+peers = [p for p in (cfg.get("peers") or {}).values() if isinstance(p, dict)]
+known_keys = {p.get("host_key") for p in peers} | {self_key}
+known_addrs = {clean(p.get(k)) for p in [*peers, cfg.get("self") or {}] for k in ("tailscale_ip", "tailscale_dns", "ssh_host", "lan_host")} - {""}
+
+ts = load(ts_raw)
+
+
+def first_ipv4(ips):
+    ips = [str(ip or "").strip() for ip in ips] if isinstance(ips, list) else []
+    return next((ip for ip in ips if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", ip)), ips[0] if ips else "")
+
+
+def ssh_target(name, dns, ip):
+    """The name, unless ~/.ssh/config sends it to some other machine."""
+    try:
+        out = subprocess.run(["ssh", "-G", name], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ip
+    host = next((clean(line[9:]) for line in out.splitlines() if line.startswith("hostname ")), name)
+    return name if host in (name, dns, ip.lower()) else ip
+
+
+tailnet = []
+for node in (ts.get("Peer") or {}).values():
+    if not isinstance(node, dict) or node.get("Online") is not True or node.get("ShareeNode") is True:
+        continue
+    if clean(node.get("OS")) != "linux":
+        continue
+    ip = first_ipv4(node.get("TailscaleIPs"))
+    dns = clean(node.get("DNSName"))
+    host_name = clean(node.get("HostName"))
+    short = (dns or host_name).split(".")[0]
+    if not short or not ip or ip.lower() in known_addrs or (dns and dns in known_addrs):
+        continue
+    tailnet.append({"name": short, "hostName": host_name or short, "target": ssh_target(short, dns, ip) if dns else ip, "ip": ip, "port": 22,
+                    "subtitle": ip, "via": "tailscale", "reach": "anywhere"})
+
+lan = {}
+for line in avahi_raw.splitlines():
+    parts = line.split(";")
+    if parts[0] != "=" or len(parts) < 9 or parts[1] == "lo":
+        continue
+    host, ip = clean(parts[6]), parts[7].strip()
+    # Anyone on the network can announce anything, so take only what a host can be.
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}\.local", host) or not re.fullmatch(r"[0-9a-fA-F.:]+", ip):
+        continue
+    if not re.fullmatch(r"[1-9]\d{0,4}", parts[8].strip()) or int(parts[8]) > 65535:
+        continue
+    port = int(parts[8])
+    if host in known_addrs or ip.lower() in known_addrs or (host in lan and parts[2] != "IPv4"):
+        continue
+    lan[host] = {"name": host[: -len(".local")], "hostName": host, "target": host if port == 22 else f"{host}:{port}",
+                 "ip": ip, "port": port, "subtitle": host, "via": "lan", "reach": "local"}
+
+# Names repeat, but every machine has its own host key. It shows which ones are
+# already here and which turned up on both networks.
+found = tailnet + sorted(lan.values(), key=lambda c: c["name"])
+scans = {}
+for port in {c["port"] for c in found}:
+    hosts = [c["ip"] for c in found if c["port"] == port and "%" not in c["ip"] and not c["ip"].lower().startswith("fe80:")]
+    if hosts:
+        scans[port] = subprocess.Popen(["ssh-keyscan", "-T", "2", "-p", str(port), "-t", "ed25519", *hosts],
+                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+keys = {}
+for port, scan in scans.items():
+    try:
+        out, _ = scan.communicate(timeout=5)
+    except subprocess.TimeoutExpired:
+        scan.kill()
+        out, _ = scan.communicate()
+    for line in out.splitlines():
+        fields = line.split()
+        if len(fields) >= 3 and not line.startswith("#"):
+            address = fields[0].removeprefix("[").removesuffix(f"]:{port}")
+            keys[(address, port)] = f"{fields[1]} {fields[2]}"
+
+candidates = []
+seen = set(known_keys)
+for c in found:
+    key = keys.get((c["ip"], c.pop("port")))
+    if key and key in seen:
+        continue
+    if key:
+        seen.add(key)
+    elif c["via"] == "lan" and any(o["via"] == "tailscale" and c["name"] in (o["name"], o["hostName"]) for o in candidates):
+        continue
+    candidates.append(c)
+
+candidates.sort(key=lambda c: (0 if c["reach"] == "anywhere" else 1, c["name"]))
+print(json.dumps(candidates))
+PY

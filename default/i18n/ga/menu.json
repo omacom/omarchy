@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Coigilteoir scáileáin"
+  },
+  "appearance.screensaver.install": {
+    "label": "Suiteáil"
+  },
+  "appearance.screensaver.update": {
+    "label": "Nuashonraigh"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Bain"
   }
 }

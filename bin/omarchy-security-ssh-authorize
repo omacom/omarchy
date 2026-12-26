@@ -1,0 +1,285 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=Safely update ~/.ssh/authorized_keys under an atomic file lock
+
+set -e
+
+export LC_ALL=C
+
+AUTHORIZED_KEYS="$HOME/.ssh/authorized_keys"
+KEY_TYPE_PATTERN='^(ssh-(ed25519|rsa|dss)|ecdsa-sha2-nistp(256|384|521)|sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com)$'
+CLEANUP_MERGED=""
+
+cleanup() {
+  if [[ -n $CLEANUP_MERGED ]]; then
+    rm -f -- "$CLEANUP_MERGED"
+  fi
+}
+trap cleanup EXIT
+
+usage() {
+  cat <<'EOF'
+Usage:
+  omarchy-security-ssh-authorize replace-tag --tag <tag> [--options <opts>] < keys
+  omarchy-security-ssh-authorize remove-tag --tag <tag>
+  omarchy-security-ssh-authorize add-key <public-key-line>
+  omarchy-security-ssh-authorize find-fingerprint <SHA256:...>
+EOF
+}
+
+# Parse a non-comment authorized_keys line into PARSED_TYPE, PARSED_BLOB, PARSED_COMMENT.
+# Respects quoted OpenSSH options like restrict,command="omarchy-circle-serve foo".
+parse_authorized_key_line() {
+  local line="$1"
+  local i=0 len=${#line} in_quote=0 escaped=0 token="" ch
+  local -a tokens=()
+
+  PARSED_TYPE=""
+  PARSED_BLOB=""
+  PARSED_COMMENT=""
+
+  while (( i < len )); do
+    ch="${line:i:1}"
+    if (( escaped )); then
+      token+="$ch"
+      escaped=0
+    elif (( in_quote )); then
+      token+="$ch"
+      if [[ $ch == '\' ]]; then
+        escaped=1
+      elif [[ $ch == '"' ]]; then
+        in_quote=0
+      fi
+    else
+      if [[ $ch == '"' ]]; then
+        token+="$ch"
+        in_quote=1
+      elif [[ $ch == ' ' || $ch == $'\t' ]]; then
+        if [[ -n $token ]]; then
+          tokens+=("$token")
+          token=""
+        fi
+      else
+        token+="$ch"
+      fi
+    fi
+    (( i += 1 ))
+  done
+  if [[ -n $token ]]; then
+    tokens+=("$token")
+  fi
+
+  local idx=-1 t
+  for (( t = 0; t < ${#tokens[@]}; t++ )); do
+    if [[ ${tokens[t]} =~ $KEY_TYPE_PATTERN ]]; then
+      idx=$t
+      break
+    fi
+  done
+
+  if (( idx < 0 || idx + 1 >= ${#tokens[@]} )); then
+    return 1
+  fi
+
+  PARSED_TYPE="${tokens[idx]}"
+  PARSED_BLOB="${tokens[idx + 1]}"
+  if (( idx + 2 < ${#tokens[@]} )); then
+    local rest="${tokens[idx + 2]}"
+    local r
+    for (( r = idx + 3; r < ${#tokens[@]}; r++ )); do
+      rest+=" ${tokens[r]}"
+    done
+    PARSED_COMMENT="$rest"
+  fi
+  return 0
+}
+
+ensure_authorized_keys() {
+  install -d -m 700 "$HOME/.ssh"
+  (umask 077 && touch "$AUTHORIZED_KEYS")
+  chmod 600 "$AUTHORIZED_KEYS"
+  TARGET=$(readlink -f "$AUTHORIZED_KEYS")
+  LOCK_FILE="$(dirname "$TARGET")/.$(basename "$TARGET").lock"
+}
+
+cmd_replace_or_remove_tag() {
+  local mode="$1"
+  shift
+  local tag="" options=""
+
+  while (( $# > 0 )); do
+    case "$1" in
+    --tag)
+      shift
+      tag="${1:-}"
+      ;;
+    --tag=*)
+      tag="${1#--tag=}"
+      ;;
+    --options)
+      shift
+      options="${1:-}"
+      ;;
+    --options=*)
+      options="${1#--options=}"
+      ;;
+    *)
+      echo "omarchy-security-ssh-authorize: unknown option '$1'." >&2
+      return 2
+      ;;
+    esac
+    shift
+  done
+
+  if [[ -z $tag || $tag =~ [[:space:]] ]]; then
+    echo "omarchy-security-ssh-authorize: invalid tag '$tag'." >&2
+    return 2
+  fi
+  if [[ $options == *$'\n'* || $options == *$'\r'* ]]; then
+    echo "omarchy-security-ssh-authorize: options cannot contain newlines." >&2
+    return 2
+  fi
+
+  local -A wanted=()
+  if [[ $mode == "replace-tag" ]]; then
+    local raw_line
+    while IFS= read -r raw_line || [[ -n $raw_line ]]; do
+      raw_line="${raw_line%$'\r'}"
+      [[ -n $raw_line ]] || continue
+      if ! ssh-keygen -lf /dev/stdin <<<"$raw_line" >/dev/null 2>&1; then
+        echo "omarchy-security-ssh-authorize: invalid SSH public key: $raw_line" >&2
+        return 1
+      fi
+      if parse_authorized_key_line "$raw_line"; then
+        wanted["$PARSED_TYPE $PARSED_BLOB"]=1
+      else
+        echo "omarchy-security-ssh-authorize: unsupported SSH key format: $raw_line" >&2
+        return 1
+      fi
+    done
+  fi
+
+  ensure_authorized_keys
+
+  local lock_fd merged line
+  (umask 077 && touch "$LOCK_FILE")
+  exec {lock_fd}>"$LOCK_FILE"
+  flock -x "$lock_fd"
+
+  merged=$(umask 077 && mktemp "$TARGET.XXXXXX")
+  CLEANUP_MERGED="$merged"
+
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line =~ ^[[:space:]]*# || -z $line ]]; then
+      printf '%s\n' "$line"
+      continue
+    fi
+    if parse_authorized_key_line "$line"; then
+      if [[ $PARSED_COMMENT == "$tag" ]]; then
+        continue
+      fi
+    fi
+    printf '%s\n' "$line"
+  done <"$TARGET" >"$merged"
+
+  if (( ${#wanted[@]} > 0 )); then
+    local prefix=""
+    if [[ -n $options ]]; then
+      prefix="$options "
+    fi
+    local k
+    while IFS= read -r k; do
+      printf '%s%s %s\n' "$prefix" "$k" "$tag" >>"$merged"
+    done < <(printf '%s\n' "${!wanted[@]}" | sort)
+  fi
+
+  chmod 600 "$merged"
+  mv "$merged" "$TARGET"
+  CLEANUP_MERGED=""
+  exec {lock_fd}>&-
+}
+
+cmd_add_key() {
+  if (( $# != 1 )); then
+    echo "omarchy-security-ssh-authorize: add-key requires one public key argument." >&2
+    return 2
+  fi
+
+  local key="${1%$'\r'}"
+  if [[ $key == *$'\n'* ]] || ! ssh-keygen -lf /dev/stdin <<<"$key" >/dev/null 2>&1; then
+    echo "omarchy-security-ssh-authorize: not a valid SSH public key." >&2
+    return 1
+  fi
+
+  ensure_authorized_keys
+
+  local lock_fd merged
+  (umask 077 && touch "$LOCK_FILE")
+  exec {lock_fd}>"$LOCK_FILE"
+  flock -x "$lock_fd"
+
+  if grep -qxF -- "$key" "$TARGET"; then
+    exec {lock_fd}>&-
+    echo "exists"
+    return 0
+  fi
+
+  merged=$(umask 077 && mktemp "$TARGET.XXXXXX")
+  CLEANUP_MERGED="$merged"
+
+  if [[ -s $TARGET ]]; then
+    cat "$TARGET" >"$merged"
+    # Ensure trailing newline before appending.
+    if (( $(tail -c 1 "$TARGET" | wc -l) == 0 )); then
+      printf '\n' >>"$merged"
+    fi
+  fi
+  printf '%s\n' "$key" >>"$merged"
+
+  chmod 600 "$merged"
+  mv "$merged" "$TARGET"
+  CLEANUP_MERGED=""
+  exec {lock_fd}>&-
+  echo "added"
+}
+
+cmd_find_fingerprint() {
+  if (( $# != 1 )) || [[ -z $1 ]]; then
+    echo "omarchy-security-ssh-authorize: find-fingerprint requires a SHA256 fingerprint." >&2
+    return 2
+  fi
+
+  local wanted_fp="$1" line fp
+  [[ -r $AUTHORIZED_KEYS ]] || return 0
+
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
+    if fp=$(ssh-keygen -lf /dev/stdin <<<"$line" 2>/dev/null | awk '{ print $2 }'); then
+      if [[ $fp == "$wanted_fp" ]]; then
+        printf '%s\n' "$line"
+      fi
+    fi
+  done <"$AUTHORIZED_KEYS"
+}
+
+case "${1:-}" in
+replace-tag | remove-tag)
+  cmd_replace_or_remove_tag "$@"
+  ;;
+add-key)
+  shift
+  cmd_add_key "$@"
+  ;;
+find-fingerprint)
+  shift
+  cmd_find_fingerprint "$@"
+  ;;
+-h | --help)
+  usage
+  ;;
+*)
+  usage >&2
+  exit 2
+  ;;
+esac
