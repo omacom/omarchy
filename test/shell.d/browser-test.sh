@@ -1865,7 +1865,7 @@ for typed, reads, same in (("1500", "1,500.00", True), ("DK5000400440116243", "D
 
 # A hidden page draws while a command waits on it, or what slides in never gets there.
 html("""<button onclick="const f = () => { at -= 100; d.style.left = at + 'px'; if (at > 0) requestAnimationFrame(f) }; requestAnimationFrame(f)">Cart</button>
-<script>let at = 3000</script><div id=d style="position:fixed;top:60px;left:3000px"><button onclick="document.title='Paid'">Checkout</button></div>""")
+<script>let at = 3000</script><div id=d style="position:fixed;top:60px;left:3000px"><button onclick="if (at === 0) document.title='Paid'">Checkout</button></div>""")
 run("press", "Cart")
 run("press", "Checkout")
 assert run("read")["title"] == "Paid"
