@@ -205,6 +205,10 @@ esac
 SH
 cat >"$launch_bin/ghostty" <<'SH'
 #!/bin/bash
+if [[ $1 == "+show-config" ]]; then
+  echo "gtk-single-instance = ${GHOSTTY_RESOLVED:-false}"
+  exit
+fi
 echo "$*" >>"$OMARCHY_TEST_LAUNCH_OUT"
 [[ $1 != "+new-window" || ${NEW_WINDOW_FAILS:-0} == 0 ]]
 SH
@@ -218,7 +222,8 @@ pass "a plain launch over the shared Ghostty leaves the directory to it"
 
 run_ghostty() {
   rm -f "$launch_out"
-  OMARCHY_TEST_LAUNCH_OUT="$launch_out" PATH="$launch_bin:/usr/bin" bash "$ROOT/bin/omarchy-launch-ghostty" "$@"
+  OMARCHY_TEST_LAUNCH_OUT="$launch_out" PATH="$launch_bin:/usr/bin" XDG_CONFIG_HOME="$launch_cfg" \
+    bash "$ROOT/bin/omarchy-launch-ghostty" "$@"
   cat "$launch_out"
 }
 
@@ -232,3 +237,15 @@ dir_arg="--working-directory=$work_dir"
 [[ $(run_ghostty "$dir_arg" --class=org.omarchy.btop -e btop) == "--gtk-single-instance=true $dir_arg --class=org.omarchy.btop -e btop" ]] ||
   fail "a Ghostty launch with a class or command is unchanged" "$(cat "$launch_out")"
 pass "omarchy-launch-ghostty hands the directory to a running Ghostty and otherwise launches as before"
+
+# Ghostty reports false for an unset gtk-single-instance too, as this stub does.
+mkdir -p "$launch_cfg/ghostty"
+echo "# gtk-single-instance = false" >"$launch_cfg/ghostty/config"
+[[ $(run_ghostty "$dir_arg") == "+new-window $dir_arg" ]] ||
+  fail "Ghostty keeps its shared process when the setting is unset" "$(cat "$launch_out")"
+echo "gtk-single-instance = false" >"$launch_cfg/ghostty/config"
+[[ $(run_ghostty "$dir_arg") == "$dir_arg" ]] ||
+  fail "gtk-single-instance = false gives each launch its own process" "$(cat "$launch_out")"
+[[ $(GHOSTTY_RESOLVED=true run_ghostty "$dir_arg") == "+new-window $dir_arg" ]] ||
+  fail "a false that a later setting overrides doesn't count" "$(cat "$launch_out")"
+pass "omarchy-launch-ghostty follows the user's gtk-single-instance setting"
