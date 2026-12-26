@@ -224,6 +224,8 @@ Panel {
   // would otherwise report "input unmuted" forever, leaving the hero switch
   // able to mute but never to unmute.
   readonly property bool hasOutput: !!(volumeSink && volumeSink.audio)
+  // The panel can still show the previous output while the server resolves the new one.
+  readonly property bool canChangeOutput: hasOutput && !!PulseAudio.defaultSink
   readonly property bool hasInput: !!(source && source.audio) || (inputViaWpctl && UntypedInput.known)
   readonly property bool anyAudible: (hasOutput && !outputMuted) || (hasInput && !inputMuted)
   readonly property string toggleHint: anyAudible ? Commons.I18n.t("audio.mute") : Commons.I18n.t("audio.unmute")
@@ -494,7 +496,7 @@ Panel {
   }
 
   function setOutputVolume(v) {
-    if (!volumeSink || !volumeSink.audio) return outputVolume
+    if (!canChangeOutput) return outputVolume
     var volume = Math.max(0, Math.min(1, v))
     volumeSink.audio.volume = volume
     return volume
@@ -518,7 +520,7 @@ Panel {
   }
 
   function toggleOutputMute() {
-    if (volumeSink && volumeSink.audio) volumeSink.audio.muted = !volumeSink.audio.muted
+    if (canChangeOutput) volumeSink.audio.muted = !volumeSink.audio.muted
   }
 
   function toggleInputMute() {
@@ -532,6 +534,7 @@ Panel {
   // at once. It reads as on while anything is still audible, which keeps
   // muting a single channel from the row below flipping the master switch.
   function toggleAllMuted() {
+    if (hasOutput && !canChangeOutput) return
     var mute = anyAudible
     if (hasOutput) volumeSink.audio.muted = mute
     if (hasInput && inputViaWpctl) UntypedInput.setMuted(mute)
@@ -786,7 +789,7 @@ Panel {
     }
 
     onWheelMoved: function(delta) {
-      if (!root.hasOutput) return
+      if (!root.canChangeOutput) return
       var wheel = Util.wheelSteps(root.wheelAccumulator, delta)
       root.wheelAccumulator = wheel.remainder
       if (wheel.steps === 0) return

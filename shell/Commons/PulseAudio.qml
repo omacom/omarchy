@@ -19,7 +19,7 @@ Singleton {
   // restarts the read; a port taken from the strict target would then blank the
   // AirPods section for that window.
   readonly property var defaultSink: defaultSnapshot.running || defaultSnapshot.stale ? null
-    : Model.defaultSinkFor(Pipewire.nodes ? Pipewire.nodes.values : [], defaultSinkName, Pipewire.defaultAudioSink)
+    : Model.defaultSinkFor(Pipewire.nodes?.values, defaultSinkName, Pipewire.defaultAudioSink)
   readonly property var defaultPort: portFor(displaySink)
   property var ports: ({})
   property string defaultSinkName: ""

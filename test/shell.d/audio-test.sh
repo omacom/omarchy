@@ -413,6 +413,21 @@ assertEqual(
   earbuds,
   'the panel shows the display sink, not the cached default'
 )
+const panel = read('shell/plugins/panels/audio/Panel.qml')
+const canChange = new Function('hasOutput', 'PulseAudio',
+  'return ' + panel.match(/readonly property bool canChangeOutput: (.*)/)[1])
+const setVolume = new Function('v', 'volumeSink', 'outputVolume', 'canChangeOutput',
+  panel.match(/function setOutputVolume\(v\) \{([\s\S]*?)\n  \}/)[1])
+const toggleMute = new Function('volumeSink', 'canChangeOutput',
+  panel.match(/function toggleOutputMute\(\) \{([\s\S]*?)\n  \}/)[1])
+const shown = { audio: { volume: 0.35, muted: false } }
+for (const defaultSink of [null, shown]) {
+  const writable = canChange(true, { defaultSink })
+  setVolume(0.3, shown, shown.audio.volume, writable)
+  toggleMute(shown, writable)
+  assertEqual(shown.audio.volume, defaultSink ? 0.3 : 0.35, 'only a resolved output accepts volume changes')
+  assertEqual(shown.audio.muted, !!defaultSink, 'only a resolved output accepts mute changes')
+}
 const keySink = bindingOf('shell/plugins/services/media/Service.qml', 'defaultSink')
 assertEqual(
   keySink({ defaultSink: earbuds, displaySink: dsp }, { defaultAudioSink: builtIn }),
