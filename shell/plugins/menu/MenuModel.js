@@ -469,10 +469,13 @@ function matchesQuery(items, entry, query, visible, activeMenu) {
   // Typing an app's name is asking to open it, not to uninstall it, so a
   // Remove row waits for a search that names Remove ("remove steam",
   // "uninstall steam") or one made inside the Remove menu.
+  // Its submenus are titled Remove too, and a translation may word that title
+  // differently from the menu's own label.
   var removeMenu = item(items, "remove")
   if (removeMenu && entry.id.indexOf("remove.") === 0 && String(activeMenu || "root").indexOf("remove") !== 0) {
     var removeText = nameSearchText(removeMenu)
-    if (!terms.some(function(term) { return termPrefixesWord(term, removeText) })) return false
+    for (var above = item(items, entry.parent); above && above !== removeMenu; above = item(items, above.parent)) removeText += " " + (above.title || "")
+    if (!terms.some(function(term) { return termPrefixesWord(singular(term), removeText) })) return false
   }
 
   return terms.length === 0 || ownTerms > 0

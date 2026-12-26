@@ -325,7 +325,7 @@ assert(!pathResults('gaming').includes('install.gaming.steam'), 'menu search nee
 assert(pathResults('steam').includes('install.gaming.steam'), 'menu search finds an Install row by name alone')
 for (const query of ['steam', 'gaming steam'])
   assert(!pathResults(query).includes('remove.gaming.steam'), `menu search keeps Remove rows out of "${query}"`)
-for (const query of ['rem steam', 'uninstall steam', 'delete steam'])
+for (const query of ['rem steam', 'uninstall steam', 'deletes steam'])
   assert(pathResults(query).includes('remove.gaming.steam'), `menu search finds a Remove row for "${query}"`)
 for (const active of ['remove', 'remove.gaming'])
   assert(pathResults('steam', active).includes('remove.gaming.steam'), `menu search finds a Remove row by name inside ${active}`)
