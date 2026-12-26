@@ -1669,5 +1669,23 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Economizor ecran"
+  },
+  "appearance.screensaver.install": {
+    "label": "Instalează"
+  },
+  "appearance.screensaver.update": {
+    "label": "Actualizează"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Elimină"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
   }
 }

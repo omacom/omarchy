@@ -1669,5 +1669,23 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Kiokozi cha skrini"
+  },
+  "appearance.screensaver.install": {
+    "label": "Sakinisha"
+  },
+  "appearance.screensaver.update": {
+    "label": "Sasisha"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Ondoa"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
   }
 }

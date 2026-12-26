@@ -1669,5 +1669,23 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Näytönsäästäjä"
+  },
+  "appearance.screensaver.install": {
+    "label": "Asenna"
+  },
+  "appearance.screensaver.update": {
+    "label": "Päivitä"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Poista"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
   }
 }

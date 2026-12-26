@@ -1669,5 +1669,23 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Schermbeveiliging"
+  },
+  "appearance.screensaver.install": {
+    "label": "Installeren"
+  },
+  "appearance.screensaver.update": {
+    "label": "Bijwerken"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Verwijderen"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
   }
 }

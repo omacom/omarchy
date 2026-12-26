@@ -1669,5 +1669,23 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Salvapantalles"
+  },
+  "appearance.screensaver.install": {
+    "label": "Instal·la"
+  },
+  "appearance.screensaver.update": {
+    "label": "Actualitza"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Elimina"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
   }
 }

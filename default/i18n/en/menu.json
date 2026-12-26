@@ -997,6 +997,9 @@
   "install.service.bitwarden": {
     "label": "Bitwarden"
   },
+  "install.service.google": {
+    "label": "Google"
+  },
   "install.service.microsoft": {
     "label": "Microsoft"
   },
@@ -1372,6 +1375,9 @@
   },
   "remove.service.tailscale": {
     "label": "Tailscale"
+  },
+  "remove.service.google": {
+    "label": "Google"
   },
   "remove.service.microsoft": {
     "label": "Microsoft"

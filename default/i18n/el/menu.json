@@ -1669,5 +1669,23 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Προφύλαξη οθόνης"
+  },
+  "appearance.screensaver.install": {
+    "label": "Εγκατάσταση"
+  },
+  "appearance.screensaver.update": {
+    "label": "Ενημέρωση"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Αφαίρεση"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
   }
 }

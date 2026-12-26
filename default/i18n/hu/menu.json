@@ -1669,5 +1669,23 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Képernyővédő"
+  },
+  "appearance.screensaver.install": {
+    "label": "Telepítés"
+  },
+  "appearance.screensaver.update": {
+    "label": "Frissítés"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Eltávolítás"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
   }
 }

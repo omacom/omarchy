@@ -1669,5 +1669,23 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Чувар екрана"
+  },
+  "appearance.screensaver.install": {
+    "label": "Инсталирај"
+  },
+  "appearance.screensaver.update": {
+    "label": "Ажурирај"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Уклони"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
   }
 }

@@ -1669,5 +1669,23 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Šetrič obrazovky"
+  },
+  "appearance.screensaver.install": {
+    "label": "Inštalovať"
+  },
+  "appearance.screensaver.update": {
+    "label": "Aktualizovať"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Odstrániť"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
   }
 }

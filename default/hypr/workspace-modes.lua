@@ -612,15 +612,22 @@ local function titlebars()
     -- Tiling takes the titlebar away, so Super + T is the way back.
     tile = { icon = "◫", action = "omarchy-hyprland-window-tile %WINDOW%" },
     maximize = { icon = "□", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
-    -- Minimized windows wait in the dock, which brings them back.
     minimize = { icon = "−", action = "omarchy-hyprland-window-minimize %WINDOW%" },
     front = { icon = "▲", action = "hyprctl dispatch 'hl.dsp.window.alter_zorder({ mode = \"top\", " .. window .. " })'" },
     back = { icon = "▼", action = "hyprctl dispatch 'hl.dsp.window.alter_zorder({ mode = \"bottom\", " .. window .. " })'" },
   }
 
-  for _, wanted in ipairs(skin.buttons or {
-    { shape = "close" }, { shape = "tile" }, { shape = "maximize" }, { shape = "minimize" },
-  }) do
+  local shown = { { shape = "close" }, { shape = "tile" }, { shape = "maximize" } }
+  -- Minimized windows wait in the dock, which brings them back. A theme that
+  -- lists its own buttons has said whether it wants this one.
+  local dock_off = io.open(paths.state_home .. "/omarchy/dock-off", "r")
+  if dock_off then
+    dock_off:close()
+  else
+    table.insert(shown, { shape = "minimize" })
+  end
+
+  for _, wanted in ipairs(skin.buttons or shown) do
     local button = buttons[wanted.shape]
     if button then
       local options = {

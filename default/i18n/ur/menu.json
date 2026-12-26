@@ -1669,5 +1669,23 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "اسکرین سیور"
+  },
+  "appearance.screensaver.install": {
+    "label": "انسٹال کریں"
+  },
+  "appearance.screensaver.update": {
+    "label": "اپ ڈیٹ کریں"
+  },
+  "appearance.screensaver.remove": {
+    "label": "ہٹائیں"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
   }
 }
