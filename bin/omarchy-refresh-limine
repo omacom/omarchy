@@ -3,10 +3,15 @@
 # omarchy:summary=Overwrite the user config for the Limine bootloader and rebuild it.
 # omarchy:requires-sudo=true
 
+set -e
+
 # A Mac that has yet to activate Limine can still have its tools installed.
 if [[ $(omarchy-boot-backend) != "limine" ]]; then
   echo "There is no active Limine config to reset"
 else
+  # Authorize before conditional sudo tests because sudo -v can still prompt with passwordless sudo.
+  sudo true
+
   legacy_uki="/boot/EFI/Linux/$(cat /etc/machine-id)_linux.efi"
 
   if sudo test -f /boot/EFI/Linux/omarchy_linux.efi && sudo test -f "$legacy_uki"; then
@@ -15,7 +20,9 @@ else
   fi
   echo "Resetting limine config"
 
-  sudo mv /boot/limine.conf /boot/limine.conf.bak
+  if sudo test -f /boot/limine.conf; then
+    sudo mv /boot/limine.conf /boot/limine.conf.bak
+  fi
 
   sudo cp "$OMARCHY_PATH/default/limine/limine.conf" /boot/limine.conf
 

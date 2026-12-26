@@ -41,7 +41,7 @@ for command in omarchy-notification-send omarchy-bar omarchy-shell; do
   printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >>"$FAKE/commands.log"\n' "$command" >"$stub_dir/$command"
 done
 # -p prints the notification's id, or nothing where it was dropped (NOTIFY_ID=).
-printf '[[ $1 == -p ]] && echo "${NOTIFY_ID-7}"\nexit 0\n' >>"$stub_dir/omarchy-notification-send"
+printf '[[ " $* " == *" -p "* ]] && echo "${NOTIFY_ID-7}"\nexit 0\n' >>"$stub_dir/omarchy-notification-send"
 chmod +x "$stub_dir"/*
 
 run() {
@@ -527,20 +527,21 @@ pass "windows the open rule floats tile again when the workspace stops floating"
 rm -f "$modes_dir"/*.lua
 if ! run_lua '
 require("default.hypr.workspace-layouts")
-local left = window("0x1", 1, { at = { x = 10, y = 40 }, size = { x = 1265, y = 1390 } })
-local right = window("0x2", 1, { at = { x = 1285, y = 40 }, size = { x = 1265, y = 1390 } })
-local scrolled_away = window("0x3", 1, { at = { x = 2570, y = 40 }, size = { x = 1265, y = 1390 } })
-local alone = window("0x4", 2, { at = { x = 10, y = 40 }, size = { x = 2540, y = 1390 } })
+local left = window("0x1", 1, { at = { x = 0, y = 26 }, size = { x = 720, y = 784 } })
+local right = window("0x2", 1, { at = { x = 720, y = 26 }, size = { x = 720, y = 784 } })
+local scrolled_away = window("0x3", 1, { at = { x = 721, y = 26 }, size = { x = 720, y = 784 } })
+local alone = window("0x4", 2, { at = { x = 0, y = 26 }, size = { x = 1440, y = 784 } })
+local monitor = left.monitor
+monitor.width, monitor.height, monitor.scale = 1920, 1080, 1.3333333730697632
+monitor.reserved.top = 26
 o.workspace_mode({ workspace = "1", mode = "floating" })
 o.workspace_mode({ workspace = "2", mode = "floating" })
 
 assert(left.floating and right.floating, "the tiled windows were not floated")
-assert(left.at.x >= 10 and left.at.y >= 40 and left.size.y <= 1390, "a floated window left its tiled spot")
-assert(left.size.x > 1200, "a floated window was resized instead of keeping its tiled width")
-assert(left.at.x + left.size.x <= right.at.x, "windows tiled side by side overlap once floated")
-assert(right.at.x + right.size.x <= 2560, "a floated window runs off its monitor")
-assert(scrolled_away.size.x == 1100, "a window scrolled out of view kept a spot nobody can see")
-assert(alone.size.x == 1100, "a window alone on its workspace floated at the size of the whole screen")
+assert(left.at.x == 10 and left.size.x == 700, "a window at the bottom edge lost its tiled spot")
+assert(right.at.x == 730 and right.size.x == 700, "a window at the right edge lost its tiled spot")
+assert(scrolled_away.size.x == 921, "a window scrolled out of view kept a spot nobody can see")
+assert(alone.size.x == 921, "a window alone on its workspace floated at the size of the whole screen")
 '; then
   fail "a workspace floated all at once keeps its windows where they were tiled"
 fi
@@ -724,6 +725,25 @@ assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme f
   fail "titlebars load when a workspace floats and follow the theme"
 fi
 pass "titlebars load when a workspace floats and follow the theme"
+
+mkdir -p "$home_dir/.config/omarchy"
+for visibility in off hidden; do
+  printf '{"dock":{"visibility":"%s"}}\n' "$visibility" >"$home_dir/.config/omarchy/shell.json"
+  run env OMARCHY_PATH="$ROOT" omarchy-dock sync-glass
+  if ! run_lua '
+require("default.hypr.workspace-layouts")
+local buttons = {}
+for _, button in ipairs(state().buttons) do
+  buttons[button.shape] = true
+end
+assert(buttons.close and buttons.tile and buttons.maximize, "other titlebar buttons are missing")
+assert((buttons.minimize == true) == (os.getenv("DOCK_VISIBILITY") ~= "off"), "minimize does not follow dock visibility")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 DOCK_VISIBILITY="$visibility"; then
+    fail "titlebar minimize follows dock visibility"
+  fi
+done
+rm -f "$home_dir/.config/omarchy/shell.json" "$state_home/omarchy/toggles/hypr/dock-glassy.lua"
+pass "titlebar minimize follows dock visibility"
 
 # Every floating window gets a titlebar, so titlebars are on with no workspace
 # floating, and keyed to a tag every window carries rather than the mode's. A

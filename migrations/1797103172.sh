@@ -15,7 +15,8 @@ done
 
 uid=$(id -u)
 for unit in user.slice "user-$uid.slice" "user@$uid.service"; do
-  if [[ $(systemctl show -p MemoryMin --value "$unit" 2>/dev/null) != "1073741824" ]]; then
+  cur_min=$(systemctl show -p MemoryMin --value "$unit" 2>/dev/null || true)
+  if [[ -z $cur_min || $cur_min == "0" || $cur_min == "infinity" ]]; then
     sudo systemctl daemon-reload
     break
   fi

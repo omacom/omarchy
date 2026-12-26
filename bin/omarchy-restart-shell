@@ -163,6 +163,20 @@ while (( SECONDS < deadline )) && [[ -n $(omarchy_shell_pids) ]]; do
   sleep 0.1
 done
 
+# A frozen shell never answers those kills, and the fresh one refuses to start
+# beside it. Its launcher stands down first, or it relaunches what is killed.
+for pid in $(omarchy_shell_pids); do
+  (( pid > 1 )) || continue
+  launcher=$(awk '/^PPid:/ { print $2 }' "/proc/$pid/status")
+  [[ $(tr '\0' ' ' <"/proc/$launcher/cmdline") == *"/omarchy-launch-shell "* ]] && kill -TERM "$launcher"
+  kill -KILL "$pid"
+done 2>/dev/null
+
+deadline=$((SECONDS + 5))
+while (( SECONDS < deadline )) && [[ -n $(omarchy_shell_pids) ]]; do
+  sleep 0.1
+done
+
 # Spawn from Hyprland so the shell inherits the canonical session environment,
 # not transient variables from a terminal, SSH connection, or development tool.
 hyprctl dispatch 'hl.dsp.exec_cmd("omarchy-launch-shell")' >/dev/null

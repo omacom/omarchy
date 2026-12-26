@@ -31,6 +31,18 @@ remember_minimized_from() {
 remember_minimized_from "$ADDRESS" "$WORKSPACE"
 hyprctl dispatch "hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, window = \"address:$ADDRESS\" })" >/dev/null
 
-# Focus would otherwise stay with the minimized window, and the next window
-# opened would join it on the hidden workspace.
-hyprctl dispatch "hl.dsp.focus({ workspace = \"$WORKSPACE\" })" >/dev/null
+# Return focus to the original workspace without moving the pointer.
+hyprctl eval "
+  local focus = hl.dsp.focus({ workspace = \"$WORKSPACE\" })
+  if hl.get_config('cursor.no_warps') then
+    return hl.dispatch(focus)
+  end
+
+  hl.config({ cursor = { no_warps = true } })
+  local ok, result = pcall(hl.dispatch, focus)
+  hl.config({ cursor = { no_warps = false } })
+  if not ok then
+    error(result)
+  end
+  return result
+" >/dev/null

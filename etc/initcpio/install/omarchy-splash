@@ -40,6 +40,7 @@ build() {
   add_omarchy_splash_dir /usr/share/X11/locale
   add_omarchy_splash_dir /usr/share/libinput
   add_udev_rule 60-input-id.rules
+  add_udev_rule /etc/udev/rules.d/61-omarchy-galaxy-book4-edge-keyboard.rules
 
   # Hot-pluggable USB pointer drivers the stock keyboard hook omits (stays
   # unfiltered even though omarchy-splash runs after autodetect).
