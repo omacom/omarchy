@@ -4,7 +4,7 @@ import qs.Commons as Commons
 
 // What a labelled item on the bar stands on: nothing at rest, a soft tint under
 // the pointer and while it's the one in use.
-Rectangle {
+CornerRectangle {
   id: root
 
   property color ink: Commons.Color.bar.text

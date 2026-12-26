@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui
 
 // Icons standing on the desktop, under every window: down the side shell.json's
 // desktop.side says, and those desktop.icons names, or all of them. With no
@@ -126,7 +127,7 @@ Item {
             }
 
             // On a plate of the theme's own background, so it reads on any wallpaper.
-            Rectangle {
+            CornerRectangle {
               anchors.centerIn: label
               width: label.contentWidth + Style.space(12)
               height: label.contentHeight + Style.space(4)

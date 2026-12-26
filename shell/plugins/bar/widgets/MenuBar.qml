@@ -281,11 +281,12 @@ BarWidget {
                     strength: 0.35
                   }
 
-                  Rectangle {
+                  CornerRectangle {
                     anchors.fill: parent
                     visible: line.lit
                     radius: Style.cornerRadius
                     color: Commons.Color.menu.selectedBackground
+                    fillGradient: Commons.Color.menu.selectedBackgroundGradient
                   }
 
                   Text {
