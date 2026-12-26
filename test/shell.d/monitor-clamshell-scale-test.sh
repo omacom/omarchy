@@ -19,6 +19,7 @@ mkdir -p "$stub_bin" "$home_dir/.config/hypr"
 cat >"$stub_bin/hyprctl" <<'SH'
 #!/bin/bash
 
+[[ $1 == "--instance" ]] && shift 2
 if [[ $1 == "monitors" && $2 == "all" && $3 == "-j" ]]; then
   other=""
   [[ -n ${OMARCHY_TEST_OTHER_OUTPUT:-} ]] && other=$(printf ',{"name":"%s","disabled":false,"scale":1}' "$OMARCHY_TEST_OTHER_OUTPUT")
@@ -55,34 +56,25 @@ SH
 
 cat >"$stub_bin/omarchy-hyprland-monitor-external-active" <<'SH'
 #!/bin/bash
-[[ ${OMARCHY_TEST_EXTERNAL_ACTIVE:-false} == "true" ]]
-SH
-
-cat >"$stub_bin/omarchy-hw-clamshell" <<'SH'
-#!/bin/bash
-if [[ -n ${OMARCHY_TEST_CLAMSHELL_FILE:-} ]]; then
-  [[ ${OMARCHY_TEST_LAPTOP_CLOSED:-1} == 0 && -e $OMARCHY_TEST_CLAMSHELL_FILE ]]
-  exit
-fi
-[[ ${OMARCHY_TEST_CLAMSHELL:-false} == "true" ]]
+[[ $OMARCHY_TEST_EXTERNAL_ACTIVE == "true" || -f $HOME/external-returned ]]
 SH
 
 cat >"$stub_bin/omarchy-hw-laptop-closed" <<'SH'
 #!/bin/bash
-exit "${OMARCHY_TEST_LAPTOP_CLOSED:-1}"
-SH
-
-cat >"$stub_bin/sleep" <<'SH'
-#!/bin/bash
-if [[ ${OMARCHY_TEST_EXTERNAL_RETURNS:-0} == 1 ]]; then
-  : >"$OMARCHY_TEST_CLAMSHELL_FILE"
-fi
-printf 'sleep %s\n' "$*" >>"$OMARCHY_TEST_HYPRCTL_EVAL_LOG"
+[[ $OMARCHY_TEST_LAPTOP_CLOSED == "true" ]]
 SH
 
 cat >"$stub_bin/omarchy-hw-external-monitors" <<'SH'
 #!/bin/bash
-[[ ${OMARCHY_TEST_EXTERNAL_CONNECTED:-false} == "true" ]]
+[[ $OMARCHY_TEST_EXTERNAL_CONNECTED == "true" || -f $HOME/external-returned ]]
+SH
+
+cat >"$stub_bin/sleep" <<'SH'
+#!/bin/bash
+printf 'sleep %s\n' "$*" >>"$OMARCHY_TEST_HYPRCTL_EVAL_LOG"
+if [[ $OMARCHY_TEST_EXTERNAL_RETURNS == "true" ]]; then
+  touch "$HOME/external-returned"
+fi
 SH
 
 chmod +x "$stub_bin"/*
@@ -99,12 +91,10 @@ run_clamshell() {
     OMARCHY_TEST_INTERNAL_SCALE="${OMARCHY_TEST_INTERNAL_SCALE:-2}" \
     OMARCHY_TEST_INTERNAL_DISABLED="${OMARCHY_TEST_INTERNAL_DISABLED:-false}" \
     OMARCHY_TEST_EXTERNAL_ACTIVE="${OMARCHY_TEST_EXTERNAL_ACTIVE:-false}" \
-    OMARCHY_TEST_CLAMSHELL="${OMARCHY_TEST_CLAMSHELL:-false}" \
+    OMARCHY_TEST_LAPTOP_CLOSED="${OMARCHY_TEST_LAPTOP_CLOSED:-false}" \
     OMARCHY_TEST_EXTERNAL_CONNECTED="${OMARCHY_TEST_EXTERNAL_CONNECTED:-false}" \
     OMARCHY_TEST_OTHER_OUTPUT="${OMARCHY_TEST_OTHER_OUTPUT:-}" \
-    OMARCHY_TEST_LAPTOP_CLOSED="${OMARCHY_TEST_LAPTOP_CLOSED:-1}" \
-    OMARCHY_TEST_CLAMSHELL_FILE="${OMARCHY_TEST_CLAMSHELL_FILE:-}" \
-    OMARCHY_TEST_EXTERNAL_RETURNS="${OMARCHY_TEST_EXTERNAL_RETURNS:-0}" \
+    OMARCHY_TEST_EXTERNAL_RETURNS="${OMARCHY_TEST_EXTERNAL_RETURNS:-false}" \
     "$ROOT/bin/omarchy-hyprland-monitor-clamshell"
 }
 
@@ -181,7 +171,7 @@ expect_sync "clamshell recovery corrects a drifted numeric scale" 3 - 'scale = 1
 printf '%s\n' "$auto_config" >"$monitor_lua"
 rm -f "$scale_state"
 : >"$eval_log"
-OMARCHY_TEST_INTERNAL_SCALE=1.6 OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_CLAMSHELL=true run_clamshell
+OMARCHY_TEST_INTERNAL_SCALE=1.6 OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_LAPTOP_CLOSED=true run_clamshell
 [[ -f $scale_state ]] || fail "clamshell disable remembers internal scale"
 [[ $(<"$scale_state") == "1.6" ]] || fail "clamshell disable remembers internal scale value"
 pass "clamshell disable remembers internal scale"
@@ -315,28 +305,27 @@ omarchy_monitor_panel_settings = false
 $internal_config"
 rm -f "$settings_file"
 
-# A monitor waking from DPMS can drop HPD for a moment. On a closed laptop,
-# the watcher sees no active external output and would treat the gap as an
-# undock: clearing the clamshell flag, reloading Hyprland, and re-enabling the
-# internal panel. Wait for the connector to settle first.
 clamshell_flag="$state_dir/internal-monitor-clamshell.lua"
 printf '%s\n' "$auto_config" >"$monitor_lua"
 
-printf '%s\n' 'hl.monitor({ output = "eDP-1", disabled = true })' >"$clamshell_flag"
-rm -f "$test_tmp/external-returned"
-: >"$eval_log"
-OMARCHY_TEST_INTERNAL_DISABLED=true OMARCHY_TEST_LAPTOP_CLOSED=0 OMARCHY_TEST_CLAMSHELL=false \
-  OMARCHY_TEST_CLAMSHELL_FILE="$test_tmp/external-returned" OMARCHY_TEST_EXTERNAL_RETURNS=1 \
-  run_clamshell
+closed_lid_sync() {
+  printf '%s\n' 'hl.monitor({ output = "eDP-1", disabled = true })' >"$clamshell_flag"
+  rm -f "$home_dir/external-returned"
+  : >"$eval_log"
+  OMARCHY_TEST_INTERNAL_DISABLED=true OMARCHY_TEST_LAPTOP_CLOSED=true run_clamshell
+}
+
+OMARCHY_TEST_EXTERNAL_RETURNS=true closed_lid_sync
 [[ -f $clamshell_flag ]] || fail "brief HDMI dropout keeps clamshell mode"
-! grep -Fq 'reload' "$eval_log" || fail "brief HDMI dropout does not reload Hyprland" "$(<"$eval_log")"
+! grep -Fxq 'reload' "$eval_log" || fail "brief HDMI dropout does not reload Hyprland" "$(<"$eval_log")"
 pass "brief HDMI dropout keeps clamshell mode without reloading"
 
-printf '%s\n' 'hl.monitor({ output = "eDP-1", disabled = true })' >"$clamshell_flag"
-rm -f "$test_tmp/external-returned"
-: >"$eval_log"
-OMARCHY_TEST_INTERNAL_DISABLED=true OMARCHY_TEST_LAPTOP_CLOSED=0 OMARCHY_TEST_CLAMSHELL=false \
-  OMARCHY_TEST_CLAMSHELL_FILE="$test_tmp/external-returned" run_clamshell
+closed_lid_sync
 [[ ! -f $clamshell_flag ]] || fail "real unplug clears clamshell mode after the wait"
-grep -Fq 'reload' "$eval_log" || fail "real unplug restores the internal panel" "$(<"$eval_log")"
+[[ $(grep -E '^(sleep |reload)' "$eval_log") == $'sleep 3\nreload' ]] || fail "real unplug waits before reload" "$(<"$eval_log")"
 pass "real unplug clears clamshell mode and restores the internal panel"
+
+OMARCHY_TEST_EXTERNAL_CONNECTED=true closed_lid_sync
+[[ ! -f $clamshell_flag ]] || fail "a connected but disabled external display cannot keep clamshell mode"
+grep -Fxq 'reload' "$eval_log" || fail "a disabled external display still allows recovery"
+pass "a connected but disabled external display allows clamshell recovery"

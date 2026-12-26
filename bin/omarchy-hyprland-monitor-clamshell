@@ -290,15 +290,11 @@ dpms_internal() {
 enable_internal() {
   local changed=0
 
-  # A monitor waking from DPMS can drop HPD for a moment, and the watcher
-  # reacts at once. While the lid is closed, wait for the connector to settle
-  # before treating the gap as an undock: otherwise a brief HDMI dropout
-  # clears clamshell mode, reloads Hyprland, and lights the internal panel
-  # behind the closed lid. A real unplug keeps the connector away past the
-  # wait, and an opened lid skips it.
+  # HDMI can briefly disconnect on wake. A connected but disabled output
+  # cannot take over for the laptop panel, even after the link settles.
   if [[ -f $CLAMSHELL_FLAG ]] && omarchy-hw-laptop-closed; then
     sleep 3
-    omarchy-hw-clamshell && return 0
+    omarchy-hw-clamshell && omarchy-hyprland-monitor-external-active && return 0
   fi
 
   if [[ -f $CLAMSHELL_FLAG ]]; then
