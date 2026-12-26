@@ -112,11 +112,15 @@ menu_args=(
   --show-labels
   --filterable
   --lazy-thumbnails
+  --theme-delete
   --selected "$selected_preview"
 )
 
 if [[ $print_rows == true ]]; then
-  menu_args+=(--print-rows)
+  exec omarchy-menu-images "${menu_args[@]}" --print-rows "$preview_dir"
+else
+  theme=$(omarchy-menu-images "${menu_args[@]}" "$preview_dir") || exit $?
+  if [[ -n $theme ]]; then
+    exec omarchy-theme-set "$theme"
+  fi
 fi
-
-exec omarchy-menu-images "${menu_args[@]}" "$preview_dir"

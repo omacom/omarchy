@@ -54,7 +54,7 @@ behind, which arms `omarchy-provision-owner.service` (shipped from
 `setup-form.sh`). On first boot `bin/omarchy-provision-owner` creates the
 user on tty1 and runs the finalize step itself.
 
-An ISO built for an OEM (`omarchy-iso-make --oem-config`) also leaves `/etc/omarchy/oem/`: `oem.json` (`name`, and optionally `tagline`, `color` and `eula_title`), `logo.txt` and `eula.txt`. `install/provisioning/oem.sh` reads them for `omarchy-provision-owner`, which opens on the OEM's logo, tagline and colour in place of Omarchy's, keeps Omarchy's logo through the steps of the form, and under the OEM's again asks for the agreement as its last question, before it creates anything. A logo in braille dots has them drawn into the console font by `console-font.py` while those two screens are up; whose agreement was accepted, by whom and when goes to `/var/lib/omarchy/oem/eula-accepted.json`. The directory is part of the factory snapshot, so the owner after a factory reset is asked again.
+An ISO built for an OEM (`omarchy-iso-make --oem-config`) also leaves `/etc/omarchy/oem/`: `oem.json` (`name`, and optionally `eula_title`) and `eula.txt`. `install/provisioning/oem.sh` reads them for `omarchy-provision-owner`, which asks for the agreement as its last question, before it creates anything; whose agreement was accepted, by whom and when goes to `/var/lib/omarchy/oem/eula-accepted.json`. The directory is part of the factory snapshot, so the owner after a factory reset is asked again.
 
 On an encrypted install `omarchy-provision-owner` then re-keys LUKS from the staged install key to the owner's password through `install/provisioning/luks-rekey.sh`, which journals each step (phase and slot numbers, never keys) in `/var/lib/omarchy/provisioning/luks-rekey.state` so an interrupted first boot resumes. Setup finishes only once the staged key opens nothing, and removes the journal with `pending`, so a retry after the staged key is retired must use the password the disk holds. On a platform whose boot package owns the boot chain, the check before the owner form, the boot-time unlock and the record of the kept key slot go through `omarchy-lifecycle-dispatch`. See [lifecycle-dispatch.md](lifecycle-dispatch.md).
 
@@ -68,6 +68,8 @@ may intentionally version in a dotfile manager, such as user themes, hooks,
 shell layout, plugins, and themed template overrides.
 
 ## Build-time map (repo → installed paths)
+
+This map documents what `omacom/omarchy-pkgs` installs — editing it alone does not install anything. Directory/glob trees (`bin/omarchy-*`, `config/**`, `default/polkit/*.policy`, and package-owned drop-ins under `etc/**`) are picked up automatically when packages rebuild. Package-owned live system files under `default/` (such as systemd units/drop-ins, unconditional `system-sleep` hooks, `default/initcpio/*`, and `default/libalpm/hooks/*.hook`) are installed explicitly by filename in the matching stable and `-dev` PKGBUILDs (`omarchy-settings`/`omarchy-settings-dev`, or `omarchy`/`omarchy-dev` for runtime libalpm hooks), and upstream-owned files under `etc/` must be explicitly staged as `etc-overrides` in both `omarchy-settings` PKGBUILDs and applied in their `.install` scriptlets. Adding, renaming, or removing any of those explicitly installed paths requires a companion PR in `omacom/omarchy-pkgs` (with `pkgrel` bumps, plus `tests/fixtures/settings-source-files` and `tests/settings-runtime-profile.sh` when updating `omarchy-settings`). Hardware-conditional or feature-gated hooks installed on demand by setup commands are intentionally excluded from `omarchy-settings`.
 
 ```
 omarchy/                            built into          installed at
@@ -142,7 +144,7 @@ default/**                     ──►  omarchy-settings    /usr/share/omarchy
   ├─ hypr/toggles/*.lua (flags,
   │    single-window-aspect-ratio, window-no-gaps)      /etc/skel/.local/state/omarchy/toggles/hypr/
   ├─ nautilus-python/extensions/*.py                    /etc/skel/.local/share/nautilus-python/extensions/
-  ├─ uwsm/env.d/10-omarchy                              /usr/share/uwsm/env.d/
+  ├─ uwsm/env.d/10-omarchy                              /usr/share/uwsm/env.d/ (read by omarchy-system-session)
   ├─ environment.d/*.conf                               /usr/lib/environment.d/
   ├─ fontconfig/conf.avail/50-omarchy.conf              /usr/share/fontconfig/conf.avail/
   │                                                       + symlink /etc/fonts/conf.d/50-omarchy.conf
@@ -218,7 +220,7 @@ The audio panel lists every output, input and playback stream PipeWire has, and 
 
 A pattern is a JavaScript regular expression matched against a whole `node.name`. A `hidden` node is never listed as an output, an input or an app stream, unless it is the current default output or input (so the panel always shows what's in use), and never lights the microphone widget; a `replaced` node is left out only while a node matching `by` exists (a mono processed microphone behind a stereo copy of it, say). Missing or malformed JSON means no hints, and an invalid pattern or entry is skipped. The shell reads the file at that fixed path, which no environment variable moves (`shell/Commons/AudioNodes.qml`), and `test/shell.d/audio-test.sh` covers the parsing.
 
-A virtual source (an `Audio/Source/Virtual`, such as EasyEffects' or a platform's microphone mapping) needs no hint: Quickshell leaves it untyped, so the panel and widget set its volume and mute through `wpctl` (`shell/Commons/UntypedInput.qml`, one `pactl subscribe` for the whole shell), shows no level meter for it (Quickshell's peak monitor takes typed nodes only), and the panel lists it because PulseAudio does (`omarchy-audio-sink-availability sources`).
+A virtual source (an `Audio/Source/Virtual`, such as EasyEffects' or a platform's microphone mapping) needs no hint. Quickshell leaves it untyped, so the panel and widget set its volume and mute through `wpctl` (`shell/Commons/UntypedInput.qml`). The panel lists it because PulseAudio does (`omarchy-audio-sink-availability sources`), and the peak monitor only shows a level meter for typed nodes. One `pactl subscribe` (`shell/Commons/PulseAudio.qml`) keeps the untyped source level and the active output ports current.
 
 ### Why `etc-overrides/` exists
 
@@ -237,7 +239,7 @@ upgrade. This is documented in the PKGBUILD.
 
 `default/systemd/system/plocate-updatedb.service.d/10-omarchy.conf` ships through `omarchy-settings` to `/usr/lib/systemd/system/plocate-updatedb.service.d/10-omarchy.conf`. It replaces the existing service's `ExecStart` with `updatedb --prune-bind-mounts=no --add-prunepaths=/.snapshots`, keeping Btrfs subvolume mounts searchable and excluding Snapper snapshots. The upstream service retains its timer, resource limits, and sandbox; Omarchy's existing AC-power condition still applies.
 
-`/etc/updatedb.conf` remains owned by plocate and is never rewritten by Omarchy. The command-line options override bind-mount pruning and add to the administrator's existing path exclusions. AUR package refreshes pass the same options directly because an explicitly requested refresh should work on battery. A fresh install builds no database: the timer is `Persistent`, so the first run comes soon after first boot, once on AC power.
+`/etc/updatedb.conf` remains owned by plocate and is never rewritten by Omarchy. The command-line options override bind-mount pruning and add to the administrator's existing path exclusions. A fresh install builds no database: the timer is `Persistent`, so the first run comes soon after first boot, once on AC power.
 
 Arch's systemd package hook reloads units when the vendor drop-in is installed or upgraded. The settings package containing the drop-in must ship alongside the runtime package that removes the old configuration helper and migration. Pacman removes those retired files; no new state migration is needed. A running indexer finishes with its original options, and subsequent service starts use the drop-in. For an immediate local test after installing the packages, restart `plocate-updatedb.service` while connected to AC power.
 
@@ -252,7 +254,7 @@ Single source of truth for `OMARCHY_PATH` and dev-link-aware `PATH`. It:
 - Prepends `$OMARCHY_PATH/bin` to `PATH` **only when** `OMARCHY_PATH` is
   not `/usr/share/omarchy`. On a production install the binaries are
   already on `PATH` as `/usr/bin/omarchy-*` via the `omarchy` package.
-- Prepends `~/.local/state/omarchy/agent-accounts/bin` so subscription account dispatch runs before inherited tool binaries (and drops mise's old `command-wrappers/bin` that did this once), puts mise's shims just ahead of the system directories, so login shells and SSH commands run the versions pinned with mise over system copies as the uwsm session does, while in a login shell directories a parent put first keep their place, and appends `~/.local/bin`. SSH commands that run no shell setup get the same order from the PAM PATH line `install/config/ssh-command-path.sh` writes. The directory holds a dispatcher for each of `claude`, `codex` and `grok` that is installed, which `omarchy-agent-account-dispatch` writes when an agent is installed or removed through Omarchy. Each invocation resolves the selected account through `omarchy-agent-account-exec`, while an explicit provider home takes precedence. Claude sessions all start in `~/.claude`, which holds the active account's login; the others wait in their own homes (Main's in `accounts/claude/.primary`), and switching moves logins between them under Claude Code's own lock directories, so running sessions re-read the new login on their next message. Codex and Grok credentials and running sessions remain in their original account homes.
+- Prepends `~/.local/state/omarchy/agent-accounts/bin` so subscription account dispatch runs before inherited tool binaries (and drops mise's old `command-wrappers/bin` that did this once), puts mise's shims just ahead of the system directories, so login shells and SSH commands run the versions pinned with mise over system copies as the graphical session does, while in a login shell directories a parent put first keep their place, and puts `~/.local/bin` right behind the shims, so what a user installs for themselves wins over a copy in `/usr/local/bin` or `/usr/bin`. SSH commands that run no shell setup get the same order from the PAM PATH line `install/config/ssh-command-path.sh` writes. The directory holds a dispatcher for each of `claude`, `codex` and `grok` that is installed, which `omarchy-agent-account-dispatch` writes when an agent is installed or removed through Omarchy. Each invocation resolves the selected account through `omarchy-agent-account-exec`, while an explicit provider home takes precedence. Claude sessions all start in `~/.claude`, which holds the active account's login; the others wait in their own homes (Main's in `accounts/claude/.primary`), and switching moves logins between them under Claude Code's own lock directories, so running sessions re-read the new login on their next message. Codex and Grok credentials and running sessions remain in their original account homes.
 - Appends `/opt/rocm/bin` and sets `ROCM_PATH` when ROCm is installed, as rocm-core's `/etc/profile.d/rocm.sh` does for login shells only; AMD machines get its GPU tools (`rocminfo`, `amd-smi`, `rocm-smi`) by default.
 
 Sourced by every entry point that needs the env set:
@@ -260,7 +262,7 @@ Sourced by every entry point that needs the env set:
 ```
 /etc/profile.d/omarchy.sh                      (system login shells)
 /etc/skel/.bashrc                              (interactive shells)
-/usr/share/uwsm/env.d/10-omarchy               (Hyprland session via uwsm)
+/usr/share/uwsm/env.d/10-omarchy               (Hyprland session via omarchy-system-session)
 /usr/share/omarchy/default/bash/envs           (SSH / non-login bash)
 ```
 
@@ -324,7 +326,7 @@ machine-wide repairs should no-op when another user already applied them.
 
 Each graphical user has `omarchy-migrate-notify.service`, started once per login
 through `WantedBy=graphical-session.target` and ordered after that target so
-notification actions can safely launch through UWSM. The `omarchy-pkgs`
+the notifier runs once the graphical session is ready. The `omarchy-pkgs`
 PKGBUILD has shipped `omarchy-update-user-notify.service` as a symlink onto
 it, so users enabled under the old unit name keep working before they reach
 migration `1785095882`.
@@ -364,12 +366,10 @@ and/or a working user systemd instance:
   first login and opens the cheatsheet when clicked. The caller runs
   `omarchy-notification-wait` once before this and the Wi-Fi step, so both
   toasts land on a live notification server.
+- `install/user/first-run/disk-recovery-key.sh` — sticky reminder to save the disk recovery key when TPM2 disk unlock staged `~/.local/state/omarchy/disk-recovery-key`, opening the recovery-key overlay on click.
 - `install/user/first-run/wifi.sh` — Wi-Fi toast, then (waiting detached on `nm-online` for the first connection, however long that takes) the default-agent and fingerprint invitations (`setup-agent.hook`, `setup-fingerprint.hook`). Each invitation is sent only once. A pending first update shows as the bar's update icon instead (see `docs/update-process.md`).
 
-The entire sequence has one idempotency marker:
-`~/.local/state/omarchy/done/first-run-user`, managed by `omarchy-done`.
-Completed users exit before any first-run step. On failure the marker is not
-written and the sequence retries next login.
+The entire sequence has one idempotency marker: `~/.local/state/omarchy/done/first-run-user`, managed by `omarchy-done`. Completed users exit before the normal first-run steps, except that `install/user/first-run/disk-recovery-key.sh` still re-posts its reminder on subsequent logins while `~/.local/state/omarchy/disk-recovery-key` remains unsaved. On failure the marker is not written and the sequence retries next login.
 
 Completion markers live under `~/.local/state/omarchy/done/`. Use
 `omarchy-done check <name>` to check one and `omarchy-done mark <name>` to record it.

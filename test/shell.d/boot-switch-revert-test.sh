@@ -147,10 +147,20 @@ run 'state_set phase trial; state_set loader_entry 0001
   boot_current() { echo 0001; }
   live_root() { :; }
   omarchy-boot-sync() { :; }
-  efibootmgr() { if [[ ${2:-} == --bootorder ]]; then echo "$3" >"$STORE/order"; else echo "BootOrder: 0001"; fi; }
+  efibootmgr() { if [[ ${2:-} == --bootorder ]]; then echo "$3" >"$STORE/order"; else printf "BootOrder: 0001\nBoot0001* Omarchy Boot\n"; fi; }
   confirm' || fail "the trial is confirmed"
 [[ $(<"$test_tmp/store/order") == 0001 ]] || fail "the boot order has no empty entry" "$(cat "$test_tmp/store/order")"
 pass "promoting the trial sets a boot order without a trailing comma"
+
+# Some firmwares keep numbers in BootOrder that have no Boot#### entry, and
+# efibootmgr refuses an order naming one: setting the order drops them.
+run 'efibootmgr() {
+    if [[ ${2:-} == --bootorder ]]; then echo "$3" >"$STORE/order"
+    else printf "BootOrder: 0002,2002,0001\nBoot0001* EFI Hard Drive\nBoot0002* Limine\n"; fi
+  }
+  set_boot_order 0002,0001,2001,3002,2002,2004,0000' || fail "a boot order with dangling entries is set"
+[[ $(<"$test_tmp/store/order") == 0002,0001 ]] || fail "dangling boot entries are dropped" "$(cat "$test_tmp/store/order")"
+pass "a boot order leaves out entries the firmware no longer has"
 
 [[ $(run 'esp_space_needed 1 100') == $((3 * 100 + 32 * 1024 * 1024)) ]] || fail "one kernel needs room for three images"
 [[ $(run 'esp_space_needed 3 100') == $((4 * 100 + 32 * 1024 * 1024)) ]] || fail "each kernel past two needs room for another image"
@@ -158,6 +168,78 @@ pass "the ESP space check counts the installed kernels"
 
 [[ -z $(run 'cmdline_values "$1/no-such-file"') ]] || fail "a missing Limine config has no command line"
 pass "a missing Limine config reads as no command line"
+
+# Preflight requires a GPT partition table on the ESP disk: MBR (dos), other
+# non-GPT schemes, and unreadable partition table types are refused before
+# staging writes to the boot store, ESP, or NVRAM.
+run_gpt_preflight() {
+  new_esp
+  touch "$test_tmp/systemd-bootx64.efi"
+  ESP_MOUNTS=$1 LSBLK_BODY=$2 run '
+    BOOT=$ESP PARTITIONS_ERROR="" OMARCHY_PROVISIONING_KEY=$1/no-provisioning-key
+    problems=()
+    notes=()
+    machine_fits() { :; }
+    check_cmdline() { :; }
+    snapshot_boot() { return 1; }
+    df() { printf "Avail\n%d\n" $((10 * 1024 * 1024 * 1024)); }
+    findmnt() {
+      case $* in
+      *"--mountpoint /") printf "btrfs /@\n" ;;
+      *"-o FSTYPE,SOURCE --mountpoint $ESP")
+        [[ -n $ESP_MOUNTS ]] || return 1
+        printf "%s\n" "$ESP_MOUNTS"
+        ;;
+      *"-o FSTYPE --mountpoint $ESP")
+        [[ -n $ESP_MOUNTS ]] || return 1
+        awk "{ print \$1 }" <<<"$ESP_MOUNTS"
+        ;;
+      *) return 1 ;;
+      esac
+    }
+    lsblk() { eval "$LSBLK_BODY"; }
+    preflight
+    printf "%s\n" "${problems[@]}"
+  '
+}
+
+out=$(run_gpt_preflight "vfat /dev/vda1" 'printf "dos\n"')
+if ! grep -Fq "isn't on a GPT disk (found MBR/dos)" <<<"$out" ||
+  ! grep -Fq "systemd-boot requires GPT" <<<"$out"; then
+  fail "preflight refuses an MBR (dos) ESP upfront" "$out"
+fi
+pass "preflight refuses an MBR (dos) ESP with an actionable GPT message"
+
+for lsblk_cmd in 'printf "\n"' 'return 1'; do
+  out=$(run_gpt_preflight "vfat /dev/vda1" "$lsblk_cmd")
+  grep -Fq "isn't on a GPT disk (found unknown)" <<<"$out" ||
+    fail "preflight fails closed when PTTYPE is empty or unreadable ($lsblk_cmd)" "$out"
+done
+pass "preflight fails closed when ESP partition table type is empty or unreadable"
+
+out=$(run_gpt_preflight "vfat /dev/vda1" 'printf "mac\n"')
+grep -Fq "isn't on a GPT disk (found mac)" <<<"$out" ||
+  fail "preflight refuses non-GPT partition table types" "$out"
+pass "preflight refuses non-GPT partition table types"
+
+out=$(run_gpt_preflight "vfat /dev/vda1[/subdir]" '
+  [[ ${*: -1} == "/dev/vda1" ]] || { echo "unexpected lsblk target: $*" >&2; return 1; }
+  printf "gpt\n"
+')
+if grep -qE "GPT|isn't mounted" <<<"$out"; then
+  fail "preflight accepts a GPT ESP and strips bind-mount suffix" "$out"
+fi
+pass "preflight accepts a GPT ESP and strips bind-mount suffix"
+
+for mounts in "" "ext4 /dev/vda1" $'autofs systemd-1\nvfat /dev/vda1'; do
+  out=$(run_gpt_preflight "$mounts" 'echo "lsblk must not run when ESP is not a single vfat mount" >&2; return 99')
+  grep -Fq "The EFI system partition isn't mounted at $test_tmp/esp." <<<"$out" ||
+    fail "preflight reports missing single vfat ESP ($mounts)" "$out"
+  if grep -Fq "GPT" <<<"$out"; then
+    fail "preflight must not emit a GPT error when ESP is not a single vfat mount ($mounts)" "$out"
+  fi
+done
+pass "preflight skips the GPT check when the ESP is not a single vfat mount"
 
 # The boot store's fstab entry copies the root's, naming @omarchy-boot; a
 # subvolid= the root's carries would select the root instead, so it goes.
@@ -196,7 +278,7 @@ pass "backup_esp flushes loader backups before recording esp_backed_up"
 # A Limine boot while promoted fails the switch back to Limine, unless the
 # finish has begun removing Limine: then systemd-boot goes first again.
 mkdir -p "$test_tmp/bin"
-printf '#!/bin/bash\necho "$*" >>"$EFI_LOG"\n' >"$test_tmp/bin/efibootmgr"
+printf '#!/bin/bash\nif [[ $# == 0 ]]; then printf "Boot0001* A\\nBoot0002* B\\nBoot0004* Omarchy Boot\\n"; else echo "$*" >>"$EFI_LOG"; fi\n' >"$test_tmp/bin/efibootmgr"
 chmod +x "$test_tmp/bin/efibootmgr"
 for final_step in "" packages; do
   new_esp
@@ -233,6 +315,7 @@ if [[ -n ${EFI_FAIL:-} ]]; then
   exit 1
 fi
 printf 'BootCurrent: %s\nBootOrder: %s\n' "${EFI_CURRENT:-0000}" "${EFI_ORDER:-0001,0002}"
+for n in ${EFI_ENTRIES-0000 0001 0002 0003 0004}; do printf 'Boot%s* Entry\n' "$n"; done
 SH
 chmod +x "$test_tmp/bin/efibootmgr"
 
@@ -258,6 +341,29 @@ PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_CURRENT=0000 EFI_ORDE
 grep -qx -- "--quiet --bootorder 0003,0001,0002" "$test_tmp/efi.log" ||
   fail "promoting with stale BootCurrent puts the loader entry first" "$(cat "$test_tmp/efi.log")"
 pass "a trial boot from our ESP and loader promotes even when firmware reports BootCurrent 0000"
+
+# If the saved systemd-boot entry disappeared after boot, stale BootCurrent must
+# not promote the trial with a BootOrder that omits it.
+new_esp
+: >"$test_tmp/efi.log"
+status=0
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_CURRENT=0000 EFI_ORDER=0001,0002 EFI_ENTRIES="0000 0001 0002" \
+  run 'state_set phase trial; state_set loader_entry 0003
+    efivar_string() {
+      case $1 in
+      LoaderInfo) printf "%s" "systemd-boot 262.2-1-arch" ;;
+      LoaderDevicePartUUID) printf "%s" "AFB14D5F-1582-4EC5-8A76-A32BC3D163D5" ;;
+      LoaderImageIdentifier) printf "%s" "\EFI\systemd\systemd-bootx64.efi" ;;
+      esac
+    }
+    findmnt() { echo /dev/nvme0n1p2; }
+    lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+    live_root() { :; }
+    omarchy-boot-sync() { :; }
+    confirm' 2>/dev/null || status=$?
+((status != 0)) && [[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == trial && ! -s $test_tmp/efi.log ]] ||
+  fail "a missing loader entry fails before writing BootOrder or promoting" "exit=$status $(cat "$test_tmp/store/state") $(cat "$test_tmp/efi.log")"
+pass "a trial boot with stale BootCurrent refuses to promote when firmware dropped its loader entry"
 
 new_esp
 PATH="$test_tmp/bin:$PATH" EFI_CURRENT=0000 \
@@ -432,7 +538,7 @@ for order_case in \
   ORIG_ORDER="$orig_order" EFI_LOG="$test_tmp/efi.log" \
     run 'state_set boot_order "$ORIG_ORDER"
       loader_entry() { echo 0003; }
-      efibootmgr() { echo "$*" >>"$EFI_LOG"; }
+      efibootmgr() { if (($#)); then echo "$*" >>"$EFI_LOG"; else printf "Boot%s* Entry\n" 0001 0002 0003 3E00; fi; }
       register_trial' || fail "register_trial runs ($order_label)"
   grep -qx -- "--quiet --bootorder $expected_order" "$test_tmp/efi.log" ||
     fail "register_trial $order_label" "$(cat "$test_tmp/efi.log")"
@@ -629,79 +735,179 @@ run 'state_set final_step packages
   fail "recovery_snapshot updates to the replacement snapshot" "$(cat "$test_tmp/store/state")"
 pass "finalize replaces a stale recovery snapshot whose image is gone and cannot be re-pinned"
 
-# boot_entry_for matches both GPT UUIDs and MBR HD(part,MBR,0x<sig>,...) device
-# paths, including leading-zero disk signatures and hex partition numbers >= 10,
-# without colliding on signature prefixes or sibling partitions.
-for match_case in \
-  "21fa8708-01|Boot0001* Omarchy Boot"$'\t'"HD(1,MBR,0x21fa8708,0x800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi|0001|MBR disk signature" \
-  "00fa8708-01|Boot0004* Omarchy Boot"$'\t'"HD(1,MBR,0xfa8708,0x800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi|0004|MBR leading-zero signature (unpadded)" \
-  "00fa8708-01|Boot0004* Omarchy Boot"$'\t'"HD(1,MBR,0x00fa8708,0x800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi|0004|MBR leading-zero signature (zero-padded)" \
-  "0000000a-01|Boot0002* Omarchy Boot"$'\t'"HD(1,MBR,0xa,0x800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi|0002|MBR multi-leading-zero signature" \
-  "|Boot0002* Omarchy Boot"$'\t'"HD(1,MBR,0x0,0x800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi||empty PARTUUID returns no match" \
-  "21FA8708-0A|Boot0005* Omarchy Boot"$'\t'"HD(10,MBR,0x21fa8708,0x800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi|0005|MBR hex partition >= 10 and uppercase" \
-  "da922ffb-24cc-4c8c-80f9-565eeaec5201|Boot0006* Omarchy Boot"$'\t'"HD(1,GPT,da922ffb-24cc-4c8c-80f9-565eeaec5201,0x800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi|0006|GPT control" \
-  "0000fa87-01|Boot0007* Omarchy Boot"$'\t'"HD(1,MBR,0xfa8708,0x800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi||MBR signature prefix must not collide" \
-  "21fa8708-01|Boot0008* Omarchy Boot"$'\t'"HD(2,MBR,0x21fa8708,0x400800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi||MBR sibling partition must not collide"; do
-  IFS="|" read -r test_partuuid efi_line expected_num case_label <<<"$match_case"
-  new_esp
-  got=$(TEST_PARTUUID="$test_partuuid" TEST_EFI_LINE="$efi_line" run '
-    findmnt() { echo /dev/vda1; }
-    lsblk() { echo "$TEST_PARTUUID"; }
-    efibootmgr() { printf "BootCurrent: 0000\nBootOrder: 0000\n%s\n" "$TEST_EFI_LINE"; }
-    boot_entry_for "$LOADER_PATH"
-  ')
-  [[ $got == "$expected_num" ]] || fail "boot_entry_for ($case_label)" "expected=$expected_num got=$got"
-done
-pass "boot_entry_for matches MBR (including leading zeros and partition >= 10) and GPT entries without collisions"
-
-# On an MBR disk, loader_entry finds the entry efibootmgr just created, marks
-# loader_entry_created=1 so revert deletes it cleanly, and finalize deletes
-# Limine's MBR entry.
-new_esp
-mkdir -p "$test_tmp/mbr-nvram"
-printf '0001\tLimine\t\\EFI\\limine\\limine_x64.efi\n' >"$test_tmp/mbr-nvram/entries"
-echo 0001 >"$test_tmp/mbr-nvram/order"
-cat >"$test_tmp/bin/efibootmgr-mbr" <<'SH'
+# Firmware can drop saved Boot#### entries between runs (#21771) or keep
+# phantom numbers like 2001,2002,2004 in BootOrder (#21794); efibootmgr rejects
+# any BootOrder naming a missing entry (exit 8).
+efibootmgr_table_stub() {
+  mkdir -p "$test_tmp/bin"
+  cat >"$test_tmp/bin/efibootmgr" <<'SH'
 #!/bin/bash
-nv=$MBR_NVRAM
-args=()
-for a in "$@"; do [[ $a == --quiet ]] || args+=("$a"); done
-set -- "${args[@]}"
-case ${1:-} in
--v | "")
-  printf 'BootCurrent: 0001\nBootOrder: %s\n' "$(<"$nv/order")"
-  while IFS=$'\t' read -r num label loader; do
-    printf 'Boot%s* %s\tHD(1,MBR,0xfa8708,0x800,0x400000)/%s\n' "$num" "$label" "$loader"
-  done <"$nv/entries"
-  ;;
---create-only)
-  while (($#)); do
-    case $1 in --label) label=$2 ;; --loader) loader=$2 ;; esac
-    shift
-  done
-  printf '0004\t%s\t%s\n' "$label" "$loader" >>"$nv/entries"
-  ;;
---bootorder) echo "$2" >"$nv/order" ;;
---bootnext) echo "$2" >"$nv/next" ;;
-esac
+if (( $# == 0 )); then
+  if [[ -n ${EFI_LIST_FAIL:-} ]]; then
+    exit 1
+  fi
+  printf '%s\n' "$EFI_TABLE"
+  exit 0
+fi
+echo "$*" >>"$EFI_LOG"
 SH
-chmod +x "$test_tmp/bin/efibootmgr-mbr"
-MBR_NVRAM="$test_tmp/mbr-nvram" run '
-  findmnt() { echo /dev/vda1; }
-  lsblk() {
-    case $2 in
-    PARTUUID) echo 00fa8708-01 ;;
-    PKNAME) echo vda ;;
-    PARTN) echo 1 ;;
-    esac
-  }
-  _mbr_bin="$1/bin/efibootmgr-mbr"; efibootmgr() { "$_mbr_bin" "$@"; }
-  state_set boot_order 0001
-  register_trial
-  [[ $(state_get loader_entry) == 0004 && $(state_get loader_entry_created) == 1 ]]
-  # Verify finalize can also locate the Limine MBR entry for deletion.
-  [[ $(boot_entry_for "\\EFI\\limine\\") == 0001 ]]
-' || fail "MBR register_trial marks created entry and locates Limine for finalize"
-[[ $(<"$test_tmp/mbr-nvram/order") == 0001,0004 && $(<"$test_tmp/mbr-nvram/next") == 0004 ]] ||
-  fail "MBR register_trial appends trial entry to BootOrder and sets BootNext" "$(cat "$test_tmp/mbr-nvram/order") $(cat "$test_tmp/mbr-nvram/next")"
-pass "MBR register_trial finds its new entry, marks it created for revert, and locates Limine for finalize"
+  chmod +x "$test_tmp/bin/efibootmgr"
+}
+
+run_with_efi_table() {
+  local script=$1
+  shift
+  PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_TABLE="$(printf '%s\n' "$@")" run "$script"
+}
+
+# Retried registration (#21771): saved 0000,0003,0001,0002,0004, firmware now
+# lists 0000, 0003 and the new trial entry 0005.
+new_esp
+: >"$test_tmp/efi.log"
+efibootmgr_table_stub
+table=('BootCurrent: 0000' 'BootOrder: 0000,0003,0005' 'Boot0000* Windows Boot Manager'
+  'Boot0003* Linux Boot Manager' 'Boot0005* Omarchy Boot')
+run_with_efi_table 'state_set boot_order 0000,0003,0001,0002,0004
+    loader_entry() { echo 0005; }
+    register_trial' "${table[@]}" || fail "register_trial runs when firmware dropped saved entries"
+grep -qx -- "--quiet --bootorder 0000,0003,0005" "$test_tmp/efi.log" ||
+  fail "register_trial drops saved entries firmware no longer lists" "$(cat "$test_tmp/efi.log")"
+grep -qx -- "--quiet --bootnext 0005" "$test_tmp/efi.log" ||
+  fail "register_trial still sets BootNext on retry" "$(cat "$test_tmp/efi.log")"
+pass "register_trial writes back a boot order without entries firmware dropped"
+
+# Keep a live fallback when every saved entry is gone. A trial must leave
+# another boot option available.
+new_esp
+: >"$test_tmp/efi.log"
+table=('BootCurrent: 0000' 'BootOrder: 0000' 'Boot0000* Limine' 'Boot0005* Omarchy Boot')
+run_with_efi_table 'state_set boot_order 0001,0002
+    loader_entry() { echo 0005; }
+    register_trial' "${table[@]}" || fail "register_trial runs when every saved entry is gone and Limine moved"
+grep -qx -- "--quiet --bootorder 0000,0005" "$test_tmp/efi.log" ||
+  fail "register_trial keeps the live fallback ahead of the trial entry" "$(cat "$test_tmp/efi.log")"
+
+new_esp
+: >"$test_tmp/efi.log"
+table=('BootCurrent: 0005' 'BootOrder: 0005' 'Boot0005* Omarchy Boot')
+status=0
+run_with_efi_table 'state_set boot_order 0001,0002
+    loader_entry() { echo 0005; }
+    register_trial' "${table[@]}" 2>/dev/null || status=$?
+((status != 0)) && [[ ! -s $test_tmp/efi.log ]] ||
+  fail "register_trial leaves firmware settings alone when no fallback survives" "exit=$status $(cat "$test_tmp/efi.log")"
+pass "register_trial keeps a live fallback or stops before arming the trial"
+
+# Phantom BootOrder numbers like 2001,2002,2004 (#21794) are dropped both when
+# registering the trial and when promoting it after firmware re-adds them.
+new_esp
+: >"$test_tmp/efi.log"
+table=('BootCurrent: 0001' 'BootOrder: 0001,0003,0000,3001,2001,2002,2004'
+  'Boot0000* EFI Hard Drive' 'Boot0001* Limine' 'Boot0002* Omarchy Boot'
+  'Boot0003* Windows Boot Manager' 'Boot3001* Internal Hard Disk')
+run_with_efi_table 'state_set boot_order 0001,0003,0000,3001,2001,2002,2004
+    loader_entry() { echo 0002; }
+    register_trial' "${table[@]}" || fail "register_trial runs with phantom BootOrder numbers"
+grep -qx -- "--quiet --bootorder 0001,0003,0000,3001,0002" "$test_tmp/efi.log" ||
+  fail "register_trial drops phantom BootOrder numbers" "$(cat "$test_tmp/efi.log")"
+grep -qx -- "--quiet --bootnext 0002" "$test_tmp/efi.log" ||
+  fail "register_trial sets BootNext with phantom BootOrder numbers" "$(cat "$test_tmp/efi.log")"
+
+new_esp
+: >"$test_tmp/efi.log"
+table=('BootCurrent: 0002' 'BootOrder: 0001,0003,0002,0000,3001,2001,2002,2004'
+  'Boot0000* EFI Hard Drive' 'Boot0001* Limine' 'Boot0002* Omarchy Boot'
+  'Boot0003* Windows Boot Manager' 'Boot3001* Internal Hard Disk')
+run_with_efi_table 'state_set phase trial; state_set loader_entry 0002
+    started_by_systemd_boot() { :; }
+    live_root() { :; }
+    omarchy-boot-sync() { :; }
+    confirm' "${table[@]}" || fail "confirm promotes the trial when firmware re-added phantom BootOrder numbers"
+[[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == promoted ]] ||
+  fail "confirm marks the trial promoted after dropping phantom BootOrder numbers" "$(cat "$test_tmp/store/state")"
+grep -qx -- "--quiet --bootorder 0002,0001,0003,0000,3001" "$test_tmp/efi.log" ||
+  fail "confirm writes BootOrder with systemd-boot first and no phantom numbers" "$(cat "$test_tmp/efi.log")"
+pass "register_trial and trial confirmation drop phantom BootOrder numbers"
+
+# Trial-failed fallback: drops missing saved entries, and still records
+# trial-failed when firmware removed every saved entry.
+new_esp
+: >"$test_tmp/efi.log"
+table=('BootCurrent: 0001' 'BootOrder: 0000,0003,0005' 'Boot0000* Windows Boot Manager'
+  'Boot0003* Linux Boot Manager' 'Boot0005* Omarchy Boot')
+run_with_efi_table 'state_set phase promoted; state_set loader_entry 0004; state_set boot_order 0000,0003,0001,0002,0004
+    started_by_systemd_boot() { return 1; }; boot_current() { echo 0001; }
+    confirm' "${table[@]}" || fail "confirm runs on a Limine boot after firmware dropped some saved entries"
+[[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == trial-failed ]] ||
+  fail "confirm records trial-failed when some saved entries are gone" "$(cat "$test_tmp/store/state")"
+grep -qx -- "--quiet --bootorder 0000,0003" "$test_tmp/efi.log" ||
+  fail "trial-failed fallback writes only remaining saved entries" "$(cat "$test_tmp/efi.log")"
+
+new_esp
+: >"$test_tmp/efi.log"
+table=('BootCurrent: 0000' 'BootOrder: 0000,0005' 'Boot0000* Limine' 'Boot0005* Omarchy Boot')
+run_with_efi_table 'state_set phase promoted; state_set loader_entry 0005; state_set boot_order 0001,0002
+    started_by_systemd_boot() { return 1; }; boot_current() { echo 0000; }
+    confirm' "${table[@]}" || fail "confirm runs on a Limine boot when every saved entry is gone"
+[[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == trial-failed &&
+  $(sed -n "s/^notice_key=//p" "$test_tmp/store/state" | tail -1) == firmwareKeptLimine &&
+  ! -s $test_tmp/efi.log ]] ||
+  fail "trial-failed fallback records trial-failed without writing an empty BootOrder" "$(cat "$test_tmp/store/state") $(cat "$test_tmp/efi.log")"
+pass "the trial-failed fallback drops missing entries and still records trial-failed when none remain"
+
+# Revert: restores only entries firmware still lists, and stops without wiping
+# switch state if listing EFI entries fails.
+revert_stubs='
+    TOP=$1/top
+    mkdir -p "$TOP"
+    PACMAN_HOOKS_DIR=$1/hooks
+    systemctl() { :; }; readlink() { return 1; }
+    sed() { if [[ $1 == -i ]]; then return 0; fi; command sed "$@"; }
+    mountpoint() { return 1; }; mount() { :; }; umount() { :; }
+    btrfs() { rm -rf "$4"; }; root_device() { echo /dev/null; }
+'
+
+new_esp
+: >"$test_tmp/efi.log"
+table=('BootCurrent: 0000' 'BootOrder: 0000,0002,0005' 'Boot0000* Windows Boot Manager'
+  'Boot0002* Linux Boot Manager' 'Boot0005* Omarchy Boot')
+run_with_efi_table "$revert_stubs"'state_set phase trial
+    state_set loader_entry 0005; state_set loader_entry_created 1
+    state_set boot_order 0000,0002,0004,0005
+    revert' "${table[@]}" || fail "revert runs when firmware dropped saved entries"
+grep -qx -- "--quiet --bootorder 0000,0002" "$test_tmp/efi.log" ||
+  fail "revert drops saved entries firmware no longer lists" "$(cat "$test_tmp/efi.log")"
+grep -qx -- "--quiet --delete-bootnum --bootnum 0005" "$test_tmp/efi.log" ||
+  fail "revert still deletes its own trial entry" "$(cat "$test_tmp/efi.log")"
+pass "revert restores a boot order the firmware still accepts"
+
+new_esp
+: >"$test_tmp/efi.log"
+mkdir -p "$test_tmp/esp/EFI/systemd" "$test_tmp/hooks" "$test_tmp/top/@omarchy-boot"
+printf 'ours\n' >"$test_tmp/esp/EFI/systemd/systemd-bootx64.efi"
+printf 'trial-hook\n' >"$test_tmp/hooks/95-omarchy-boot-trial.hook"
+status=0
+EFI_LIST_FAIL=1 run_with_efi_table "$revert_stubs"'state_set phase trial
+    state_set loader_entry 0005; state_set loader_entry_created 1
+    state_set boot_order 0000,0002
+    state_set esp_backed_up 1
+    revert' "${table[@]}" 2>/dev/null || status=$?
+((status != 0)) && [[ -f $test_tmp/esp/EFI/systemd/systemd-bootx64.efi &&
+  -f $test_tmp/hooks/95-omarchy-boot-trial.hook &&
+  -d $test_tmp/top/@omarchy-boot && ! -s $test_tmp/efi.log ]] ||
+  fail "a failed EFI listing stops revert before changing firmware or wiping switch state" "exit=$status $(cat "$test_tmp/efi.log")"
+pass "revert keeps switch state when reading EFI entries fails"
+
+# If staging stopped before registering an EFI entry (loader_entry is empty),
+# revert does not need to write BootOrder and still cleans up when efibootmgr fails.
+new_esp
+: >"$test_tmp/efi.log"
+mkdir -p "$test_tmp/hooks" "$test_tmp/top/@omarchy-boot"
+printf 'trial-hook\n' >"$test_tmp/hooks/95-omarchy-boot-trial.hook"
+EFI_LIST_FAIL=1 run_with_efi_table "$revert_stubs"'state_set phase staged
+    state_set boot_order 0000,0002
+    revert' "${table[@]}" >/dev/null || fail "revert cleans up when staging stopped before touching EFI"
+[[ ! -e $test_tmp/hooks/95-omarchy-boot-trial.hook && ! -e $test_tmp/top/@omarchy-boot ]] &&
+  ! grep -q -- "--bootorder" "$test_tmp/efi.log" ||
+  fail "revert skips BootOrder restore and cleans up when loader_entry was never set" "$(cat "$test_tmp/efi.log")"
+pass "revert still cleans up without touching BootOrder when staging stopped before EFI registration"

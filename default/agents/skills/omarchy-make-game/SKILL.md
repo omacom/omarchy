@@ -49,7 +49,7 @@ Read the whole template once, then edit that copy in place, section by section. 
 1. **SETTINGS**: set `NAME`. Leave `PALETTE` as it is: Game Vibes hands every game the desktop's theme as it opens, and those colours only stand in without one. Set `BEST_IS` to `'lower'` for a time or a move count, `formatScore` to show it (`m:ss` for times), and `KEY_REPEAT` to `true` for a cursor game.
 2. **THE GAME**: replace that whole section with your game. `build()` once for everything reused, `resized()` to fit the camera, `reset()` to start a round, `update(dt)` for every rule, `draw(dt)` for animation that changes no rules (it runs on every screen, so effects keep moving after a loss), `screenInput(code)` for choices on the title and end screens, and `endRound(won, { title, detail })` when the round ends — the title and detail are what the end screen says (`'CHECKMATE'`, `'Cleared in 1:42'`). Set `score` as the game goes.
 3. **The screens** in the HTML: the `<title>` and the description meta (a few words Game Vibes shows under the name), the title screen's name, one line saying the goal, a line of controls, and the help table. Keep the element ids; add your own elements freely.
-4. **ACTIONS**, if the game needs more keys than move, action, pause, mute and help.
+4. **ACTIONS**, if the game needs more keys than move, action, pause, mute and help. Use lowercase letters for shortcuts and movement so they match the player's layout. Use code names like `ArrowLeft` and `Space` for non-printing controls.
 
 Leave the two parts marked THE FRAME alone apart from ACTIONS, the camera, the lights, the fog and, for bloom, the one `renderer.render` call: they make pause, restart, theming and the way back to Game Vibes work. Names starting with `_` are the frame's own.
 
@@ -114,7 +114,11 @@ playwright-cli reload                     # after editing the file
 playwright-cli close
 ```
 
-Delete `.playwright-cli/` when you're done. Either way, check it yourself; the user sees the game once, when it's done (step 5).
+Before handoff, play through a round headless. Exercise the main mechanic, confirm the score or game state changes as expected, reach the ending, then restart and check that a new round begins.
+
+For games that save progress, use `scratch.html` beside `index.html` with a fresh scratch save key. Studio ignores changes to that filename. Open the copy without `#seed=1` in an isolated headless browser session, make a move or reach a checkpoint, then reload and confirm that progress resumes.
+
+Delete `.playwright-cli/` when you're done. The user sees the game once, when it's done (step 5).
 
 ## 5. Give it an icon and open it in Game Vibes
 

@@ -135,20 +135,21 @@ Item {
   function launch(desktopId, name) {
     var id = String(desktopId || "")
     if (!id) return
-    root.beginLaunchFeedback(name)
+    // An entry that installs something, such as Google Services, shows its own
+    // progress and opens no window to wait for.
+    var entry = DesktopEntries.byId(id)
+    if (!entry || (entry.command || [])[0] !== "omarchy-install-progress") root.beginLaunchFeedback(name)
     // A terminal app goes through Omarchy's TUI launcher, which names its
     // terminal window after the command (org.omarchy.nvim), so the dock and
     // titlebars can tell Neovim from the terminal it runs in.
-    var command = root.terminalCommand(DesktopEntries.byId(id))
+    var command = root.terminalCommand(entry)
     if (command.length > 0) {
       Util.execArgv(["omarchy-launch-tui"].concat(command))
       return
     }
-    // Start gtk-launch inside a scope under app-graphical.slice so apps do not
-    // inherit wayland-wm@.service. Keeping gtk-launch as the desktop-entry
-    // resolver supports IDs with spaces and entries that UWSM rejects.
-    // Keep the .desktop suffix or ids like org.telegram.desktop won't resolve.
-    Util.execArgv(["uwsm-app", "--", "gtk-launch", "--", id + ".desktop"])
+    // GTK resolves desktop IDs with spaces. Keep the .desktop suffix for IDs
+    // like org.telegram.desktop.
+    Util.execArgv(["omarchy-launch-app", "--", "gtk-launch", "--", id + ".desktop"])
   }
 
   // The command a terminal entry runs, without the field codes it leaves for a
