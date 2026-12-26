@@ -71,7 +71,14 @@ pass "an install is followed in one notification, whatever pacman's language"
 
 # Chinese has a full-width colon, and a quick check may only be drawn once it is done.
 PYTHONPATH="$ROOT/default/omarchy" python3 -B - <<'PY' || fail "the reader takes in what pacman may draw"
-from pacman_progress import PacmanProgress
+from pacman_progress import LineReader, PacmanProgress
+
+reader = LineReader()
+lines = reader.feed("Total:\u202f12,5\u00a0MiB\r".encode())
+localized = PacmanProgress()
+localized.feed(lines[0])
+assert localized.total == 12.5 * 1024**2, lines
+assert reader.feed(b"\x1b[38:2::255:0:0merror: failed\x1b[m\n") == ["error: failed"]
 
 progress = PacmanProgress()
 progress.feed("下载大小：  39.72 MiB")

@@ -19,7 +19,7 @@ import subprocess
 import termios
 from collections.abc import Callable
 
-ESCAPE_RE = re.compile(r"\x1b(?:\[[0-9;?]*[A-Za-z]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
+ESCAPE_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
 SIZE = r"([\d.,]+)\s+([KMGT]?i?B)"
 # pacman translates its words, so only the shape of a line is read:
 #   cowsay-3.8.4-1-any   14.3 KiB  0.00 B/s --:-- [---c o o ]  73%
@@ -124,6 +124,7 @@ class LineReader:
     @staticmethod
     def plain(line: bytes) -> str:
         text = ESCAPE_RE.sub("", line.decode("utf-8", errors="replace"))
+        text = text.replace("\u00a0", " ").replace("\u202f", " ")
         return "".join(char for char in text if char == "\t" or char.isprintable()).rstrip()
 
 
