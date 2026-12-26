@@ -1170,6 +1170,7 @@ Item {
 
   function disarmPointer() {
     pointerGate.disarmFor(250)
+    pointerCooldownTakeover.restart()
   }
 
   function selectUnderPointer(point) {
@@ -1347,12 +1348,10 @@ Item {
 
   Timer {
     id: pointerCooldownTakeover
-    interval: 50
-    repeat: true
-    running: pointerGate.cooldownUntil > 0
+    interval: 250
+    repeat: false
     onTriggered: {
-      if (Date.now() < pointerGate.cooldownUntil) return
-      pointerCooldownTakeover.stop()
+      pointerGate.cooldownUntil = 0
       if (root.pendingPointerIndex >= 0 && pointerGate.movedDuringCooldown)
         root.selectFromPointer(root.pendingPointerIndex, root.pendingPointerItem, root.pendingPointerMouse)
     }
