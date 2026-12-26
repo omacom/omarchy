@@ -1759,6 +1759,8 @@ def render(verb: str, r: dict) -> str:
   elif verb == "key":
     lines.append(f"sent {' '.join(r['keys'])}")
   if r.get("changes"):
+    if refused := r["changes"].get("refused"):
+      lines.append(f'not sent: {_q(refused["name"])} says {_q(refused["why"])}')
     lines += _changes(r["changes"])
   elif r.get("closed"):
     lines += _changes({"closed": True})
