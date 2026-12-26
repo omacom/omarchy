@@ -147,6 +147,7 @@
   "audio.level.easyListening": "Dengar santai",
   "audio.level.murmur": "Bisik-bisik",
   "audio.level.muted": "Dibisukan",
+  "audio.level.outputMuted": "Output dibisukan",
   "audio.level.partyMode": "Mod parti",
   "audio.level.silenced": "Senyap",
   "audio.level.steadyGroove": "Rentak mantap",

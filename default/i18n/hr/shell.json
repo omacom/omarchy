@@ -163,6 +163,7 @@
   "audio.level.easyListening": "Lagano slušanje",
   "audio.level.murmur": "Mrmljanje",
   "audio.level.muted": "Utišano",
+  "audio.level.outputMuted": "Izlaz utišan",
   "audio.level.partyMode": "Party način",
   "audio.level.silenced": "Ušutkano",
   "audio.level.steadyGroove": "Stalni ritam",

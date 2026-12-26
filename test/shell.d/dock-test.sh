@@ -260,6 +260,11 @@ assertEqual(
   'image://icon/application-x-executable',
   'dock falls back to Quickshell.iconPath when application-x-executable is not indexed yet'
 )
+libState.iconIndex = null
+let themedLookups = 0
+libCtx.Quickshell.iconPath = () => { themedLookups++; return '' }
+iconDockCtx.iconFor({ key: 'xeyes' })
+assertEqual(themedLookups, 0, 'dock leaves the themed lookup alone until the icons are indexed')
 
 // The root menu and the app grid never stack: opening one closes the other.
 const appGrid = { opened: false, open(search) { this.opened = true; this.search = search }, close() { this.opened = false } }
@@ -532,7 +537,13 @@ for config in '{"disabledPlugins":["omarchy.dock"],"plugins":[{"id":"me.dock"}]}
   [[ ! -s $TMPDIR/hyprctl.log ]] || fail "a clone of the dock or the window list keeps minimized windows" "$config"
 done
 rm -r "$home/.config/omarchy/plugins/me.dock" "$home/.config/omarchy/plugins/me.list"
-rm "$home/.config/omarchy/shell.json"
+mkdir "$home/.config/omarchy/plugins/me.bar"
+echo '{"id":"me.bar","omarchy":{"clonedFrom":"someone.bar"}}' >"$home/.config/omarchy/plugins/me.bar/manifest.json"
+echo '{"dock":{"visibility":"off"},"bar":{"id":"me.bar","layout":{"left":["omarchy.window-list"]}}}' >"$home/.config/omarchy/shell.json"
+minimize --return-stranded
+[[ -s $TMPDIR/hyprctl.log ]] || fail "minimized windows return under a bar of someone else's"
+: >"$TMPDIR/hyprctl.log"
+rm -r "$home/.config/omarchy/plugins/me.bar" "$home/.config/omarchy/shell.json"
 minimize --return-stranded
 [[ ! -s $TMPDIR/hyprctl.log ]] || fail "the default dock keeps minimized windows without a shell.json"
 cp "$TMPDIR/shell.json.kept" "$home/.config/omarchy/shell.json"
@@ -576,4 +587,5 @@ require_quickshell "app grid context menu test"
 qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT
 run_qml_fixture dock-menu "clicking another app dismisses the open context menu without launching" Ui Commons
+run_qml_fixture dock-position "moving the dock across edges reanchors without Wayland errors" Ui Commons
 run_qml_fixture launch-panel "a bar panel opening ends the launch OSD and the dock pulse" Ui Commons

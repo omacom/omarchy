@@ -147,6 +147,7 @@
   "audio.level.easyListening": "ฟังสบาย",
   "audio.level.murmur": "พึมพำ",
   "audio.level.muted": "ปิดเสียง",
+  "audio.level.outputMuted": "ปิดเสียงเอาต์พุต",
   "audio.level.partyMode": "โหมดปาร์ตี้",
   "audio.level.silenced": "เงียบสนิท",
   "audio.level.steadyGroove": "จังหวะมั่นคง",

@@ -29,12 +29,36 @@ local SLOTS = 10
 local STATE_DIR = paths.state_home .. "/omarchy/monitors"
 local STATE_FILE = STATE_DIR .. "/workspaces"
 local MERGED_FILE = STATE_DIR .. "/workspaces-merged"
+local EPHEMERAL_FILE = STATE_DIR .. "/workspaces-ephemeral"
 
 local M = { slots = SLOTS }
 
 -- Identity -> block, kept across sessions.
 local blocks = {}
 local written = nil
+local state_dir_ready = false
+
+-- Identities of blocks held for an output the session made rather than found.
+-- The compositor takes such an output with it when the session ends, so a saved
+-- block for one is worth keeping only until the next session starts.
+local ephemeral = {}
+local written_ephemeral = nil
+
+local function open_state_file(path)
+  local file = io.open(path, "w")
+  if file then
+    state_dir_ready = true
+    return file
+  end
+
+  if state_dir_ready then
+    return nil
+  end
+
+  state_dir_ready = true
+  os.execute("mkdir -p " .. o.shell_quote(STATE_DIR))
+  return io.open(path, "w")
+end
 
 -- Connector -> identity for the monitors plugged in now.
 local current = {}
@@ -47,6 +71,7 @@ local function load_blocks()
   if not file then
     return
   end
+  state_dir_ready = true
 
   for line in file:lines() do
     local block, connector, identity = line:match("^(%d+)\t([^\t]*)\t(.+)$")
@@ -63,6 +88,48 @@ end
 
 load_blocks()
 
+-- Which saved blocks belong to an output the session made, so the next session
+-- can tell which of them the compositor took with it.
+local function load_ephemeral()
+  local file = io.open(EPHEMERAL_FILE, "r")
+  if not file then
+    written_ephemeral = ""
+    return
+  end
+  state_dir_ready = true
+
+  for line in file:lines() do
+    if line ~= "" then
+      ephemeral[line] = true
+    end
+  end
+
+  file:close()
+end
+
+load_ephemeral()
+
+local function save_ephemeral()
+  local ids = {}
+  for identity in pairs(ephemeral) do
+    ids[#ids + 1] = identity .. "\n"
+  end
+  table.sort(ids)
+
+  local content = table.concat(ids)
+  if content == written_ephemeral then
+    return
+  end
+
+  local file = open_state_file(EPHEMERAL_FILE)
+
+  if file then
+    file:write(content)
+    file:close()
+    written_ephemeral = content
+  end
+end
+
 -- Workspace id -> where it came from, { id, identity }, for each workspace that
 -- joined another monitor's block while its own monitor was unplugged. Kept in a
 -- file to outlive config reloads, and cleared when Hyprland starts.
@@ -73,6 +140,7 @@ local function load_merged()
   if not file then
     return
   end
+  state_dir_ready = true
 
   for line in file:lines() do
     local id, original, identity = line:match("^(%d+)\t(%d+)\t(.+)$")
@@ -98,11 +166,7 @@ local function save_merged()
     lines[#lines + 1] = id .. "\t" .. merged[id].id .. "\t" .. merged[id].identity .. "\n"
   end
 
-  local file = io.open(MERGED_FILE, "w")
-  if not file then
-    os.execute("mkdir -p " .. o.shell_quote(STATE_DIR))
-    file = io.open(MERGED_FILE, "w")
-  end
+  local file = open_state_file(MERGED_FILE)
 
   if file then
     file:write(table.concat(lines))
@@ -130,21 +194,16 @@ local function save(monitors, identities)
   end
   local content = table.concat(lines, "\n") .. "\n"
 
-  if content == written then
-    return
+  if content ~= written then
+    local file = open_state_file(STATE_FILE)
+    if file then
+      file:write(content)
+      file:close()
+      written = content
+    end
   end
 
-  local file = io.open(STATE_FILE, "w")
-  if not file then
-    os.execute("mkdir -p " .. o.shell_quote(STATE_DIR))
-    file = io.open(STATE_FILE, "w")
-  end
-
-  if file then
-    file:write(content)
-    file:close()
-    written = content
-  end
+  save_ephemeral()
 end
 
 local function internal(monitor)
@@ -239,6 +298,44 @@ local function free_block()
   return block
 end
 
+-- A monitor the compositor made rather than found, such as the headless one a
+-- remote-desktop tool adds for a session. It is gone when the session ends and
+-- comes back under a name of its own next time, so its block is only worth
+-- holding for the session that made it.
+--
+-- Hyprland 0.57 names the backend that created each output, which says it
+-- exactly. 0.56 does not, and there an output the session made is the one that
+-- reports nothing about itself at all: no description, and no physical size
+-- either, since it has no EDID behind it. A monitor that anonymous is treated
+-- the same way; it still keeps its block while it is connected, and only loses
+-- it across a restart it was unplugged for.
+local function ephemeral_output(monitor)
+  local hardware = monitor.hardware_details
+  if hardware ~= nil then
+    return hardware.backend == "headless"
+  end
+  return (monitor.description or "") == ""
+    and (monitor.physical_width or 0) == 0
+    and (monitor.physical_height or 0) == 0
+end
+
+-- Hand back the blocks of made outputs from the session that ended. `present`
+-- holds the identities connected now: a headless output does not outlive its
+-- compositor, so any other one is gone for good.
+local function prune_ephemeral(present)
+  local dropped = false
+
+  for identity in pairs(ephemeral) do
+    if not present[identity] then
+      ephemeral[identity] = nil
+      blocks[identity] = nil
+      dropped = true
+    end
+  end
+
+  return dropped
+end
+
 -- Each connected monitor's block, assigning one to a monitor seen for the first
 -- time. Keyed by connector.
 local function assign(monitors)
@@ -247,6 +344,7 @@ local function assign(monitors)
 
   for _, monitor in ipairs(monitors) do
     local identity = identities[monitor.name]
+    ephemeral[identity] = ephemeral_output(monitor) or nil
     if not blocks[identity] then
       blocks[identity] = free_block()
     end
@@ -272,17 +370,20 @@ local function identity_of_block(block)
   return nil
 end
 
--- Give a workspace another id, carrying where it came from with it.
-local function renumber(workspace, id)
-  local old = workspace.id
-  hl.dispatch(hl.dsp.workspace.change_id({ workspace = tostring(old), id = id }))
-
+local function carry_merged(old, id)
   -- A record left under the new id belonged to a workspace that has gone.
   if merged[old] or merged[id] then
     merged[id] = merged[old]
     merged[old] = nil
     save_merged()
   end
+end
+
+-- Give a workspace another id, carrying where it came from with it.
+local function renumber(workspace, id)
+  local old = workspace.id
+  hl.dispatch(hl.dsp.workspace.change_id({ workspace = tostring(old), id = id }))
+  carry_merged(old, id)
 end
 
 local function owner(id, monitors, by_connector)
@@ -390,8 +491,98 @@ local function reclaim(monitor, id)
   end
 end
 
--- Renumber a workspace into a block, keeping its slot when that one is free and
--- taking the first free one otherwise. False when all ten are taken.
+-- Move a workspace onto an id. Renumbers directly when the id is free; when a
+-- temporary empty workspace holds it (such as a placeholder Hyprland opened on
+-- connect), vacates the placeholder so whole-workspace renumbering still runs
+-- and preserves window groups and layout natively. When an empty persistent
+-- workspace holds it, moves windows into it instead (temporarily suspending
+-- group_on_movetoworkspace so standalone windows and separate groups stay
+-- distinct) because Hyprland refuses to renumber or overwrite a persistent
+-- workspace. Returns false when the target holds windows or another pending
+-- merged workspace.
+local function relocate(workspace, id, monitor)
+  local old = workspace.id
+  if old == id then
+    return true
+  end
+
+  local target = hl.get_workspace(id)
+  if not target then
+    renumber(workspace, id)
+    return true
+  end
+
+  if not regular(target) or (target.windows or 0) > 0 or merged[id] then
+    return false
+  end
+
+  local dest = monitor or workspace.monitor
+  local prev_active = dest and dest.active_workspace and dest.active_workspace.id
+  local was_active = prev_active == old
+
+  if dest and (not target.monitor or target.monitor.name ~= dest.name) then
+    hl.dispatch(hl.dsp.workspace.move({ workspace = tostring(id), monitor = dest.name }))
+    target = hl.get_workspace(id)
+  end
+
+  if target and not target.is_persistent and dest and dest.active_workspace and dest.active_workspace.id == id
+    and workspace.monitor and workspace.monitor.name == dest.name then
+    hl.dispatch(hl.dsp.focus({ workspace = tostring(old) }))
+    target = hl.get_workspace(id)
+  end
+
+  if not target then
+    local current_workspace = hl.get_workspace(old)
+    if current_workspace then
+      renumber(current_workspace, id)
+    end
+    if prev_active and prev_active ~= id and prev_active ~= old then
+      local previous = hl.get_workspace(prev_active)
+      if previous and previous.monitor and previous.monitor.name == dest.name
+        and dest.active_workspace and dest.active_workspace.id ~= prev_active then
+        hl.dispatch(hl.dsp.focus({ workspace = tostring(prev_active) }))
+      end
+    end
+    return true
+  end
+
+  local group_on_move = hl.get_config("group.group_on_movetoworkspace") == true
+  if group_on_move then
+    hl.config({ group = { group_on_movetoworkspace = false } })
+  end
+
+  local ok, err = pcall(function()
+    for _, window in ipairs(hl.get_workspace_windows(tostring(old))) do
+      if not window.workspace or window.workspace.id ~= id then
+        hl.dispatch(hl.dsp.window.move({
+          workspace = tostring(id),
+          follow = false,
+          window = "address:" .. window.address,
+        }))
+      end
+    end
+  end)
+
+  if group_on_move then
+    hl.config({ group = { group_on_movetoworkspace = true } })
+  end
+
+  if not ok then
+    error(err, 0)
+  end
+
+  carry_merged(old, id)
+
+  if was_active then
+    hl.dispatch(hl.dsp.focus({ workspace = tostring(id) }))
+  end
+
+  return true
+end
+
+-- Place a workspace into a block, keeping its slot when that one is free or
+-- empty and taking the first free or empty one otherwise. Returns the new id,
+-- or nil when all ten hold windows.
 local function adopt(workspace, block)
   local wanted = block * SLOTS + (workspace.id - 1) % SLOTS + 1
   local candidates = { wanted }
@@ -400,13 +591,12 @@ local function adopt(workspace, block)
   end
 
   for _, id in ipairs(candidates) do
-    if not hl.get_workspace(id) then
-      renumber(workspace, id)
-      return true
+    if relocate(workspace, id) then
+      return id
     end
   end
 
-  return false
+  return nil
 end
 
 -- The first free id after the highest of a block in use, as Niri appends an
@@ -502,6 +692,7 @@ function M.move_to_monitor(direction)
 
     local id = workspace.id
     local from = hl.get_active_monitor()
+    local focused = hl.get_active_window()
     hl.dispatch(hl.dsp.workspace.move({ monitor = target.name }))
 
     local moved = hl.get_workspace(id)
@@ -519,15 +710,19 @@ function M.move_to_monitor(direction)
     local by_connector = assign(monitors)
     local block = by_connector[moved.monitor.name]
     if block and block_of_id(id) ~= block then
-      adopt(moved, block)
+      id = adopt(moved, block) or id
     end
     if from then
       settle(from, monitors, by_connector)
     end
 
-    -- Settling the monitor it left can take focus; it belongs with the
-    -- workspace that moved.
-    hl.dispatch(hl.dsp.focus({ workspace = tostring(moved.id) }))
+    -- Moving windows into a persistent slot can change which window is focused.
+    local window = focused and hl.get_window("address:" .. focused.address)
+    if window and window.workspace and window.workspace.id == id then
+      hl.dispatch(hl.dsp.focus({ window = "address:" .. window.address }))
+    else
+      hl.dispatch(hl.dsp.focus({ workspace = tostring(id) }))
+    end
   end, "o.workspaces.move_to_monitor(" .. literal(direction) .. ")")
 end
 
@@ -599,13 +794,15 @@ function M.reconcile(added, gone)
   end
 
   -- Workspaces that joined another monitor's block while theirs was unplugged
-  -- go back to it, under their old numbers when those are free.
+  -- go back to it, under their old numbers when those are free or empty.
   local function restore()
     local ids = {}
     for id in pairs(merged) do
       ids[#ids + 1] = id
     end
     table.sort(ids)
+
+    local fallback = {}
 
     for _, id in ipairs(ids) do
       local origin = merged[id]
@@ -624,15 +821,25 @@ function M.reconcile(added, gone)
         if regular(workspace) then
           if not workspace.monitor or workspace.monitor.name ~= monitor.name then
             hl.dispatch(hl.dsp.workspace.move({ workspace = tostring(id), monitor = monitor.name }))
+            workspace = hl.get_workspace(id)
           end
 
-          if block_of_id(origin.id) == by_connector[monitor.name] and not hl.get_workspace(origin.id) then
-            renumber(workspace, origin.id)
-          elseif block_of_id(id) ~= by_connector[monitor.name] then
-            adopt(workspace, by_connector[monitor.name])
+          if regular(workspace) then
+            local restored = block_of_id(origin.id) == by_connector[monitor.name]
+              and relocate(workspace, origin.id, monitor)
+            if not restored and block_of_id(id) ~= by_connector[monitor.name] then
+              fallback[#fallback + 1] = { id = id, monitor = monitor }
+            end
+            changed = true
           end
-          changed = true
         end
+      end
+    end
+
+    for _, pending in ipairs(fallback) do
+      local workspace = hl.get_workspace(pending.id)
+      if regular(workspace) then
+        adopt(workspace, by_connector[pending.monitor.name])
       end
     end
   end
@@ -700,6 +907,23 @@ hl.on("hyprland.start", function()
   -- Windows don't outlive a session, so neither do the workspaces that held them.
   merged = {}
   save_merged()
+
+  -- Nor does an output the session made for itself, so a block saved for one that
+  -- is not here now belongs to a session that has ended. A session can start with
+  -- no monitor at all and get one later, so this runs whether or not one is here.
+  local monitors = connected()
+  local identities = identities_of(monitors)
+  local present = {}
+  for _, identity in pairs(identities) do
+    present[identity] = true
+  end
+
+  -- Nothing connected means reconcile has no work and would leave the file as it
+  -- was, so write the rows prune_ephemeral kept.
+  if prune_ephemeral(present) and #monitors == 0 then
+    save(monitors, identities)
+  end
+
   M.reconcile()
 end)
 

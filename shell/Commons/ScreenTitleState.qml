@@ -29,7 +29,7 @@ Singleton {
   Timer {
     interval: 5000
     repeat: true
-    running: root.titles.some(title => title && title.visible && !title.underFullscreen)
+    running: root.titles.some(title => title && title.visible && !title.underFullscreen && !(title.bar && title.bar.barHidden))
     onTriggered: meminfo.reload()
   }
 }

@@ -629,7 +629,7 @@ Item {
         anchors.fill: parent
         visible: Style.bar.frame > 0
         color: "transparent"
-        border { width: Style.bar.frame; color: Color.bar.background }
+        border { width: Style.bar.frame; color: Commons.Color.bar.background }
       }
 
       Connections {

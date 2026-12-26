@@ -155,6 +155,7 @@
   "audio.level.easyListening": "हल्का सुनना",
   "audio.level.murmur": "बुदबुदाहट",
   "audio.level.muted": "म्यूट किया गया",
+  "audio.level.outputMuted": "आउटपुट म्यूट किया गया",
   "audio.level.partyMode": "पार्टी मोड",
   "audio.level.silenced": "ख़ामोश किया गया",
   "audio.level.steadyGroove": "स्थिर ताल",

@@ -15,7 +15,7 @@ can_return() {
   jq -e --argjson dock "$dock" --argjson bar "$bar" --slurpfile clones <(echo "$clones") '
     ($clones | add // {}) as $source | (.disabledPlugins // []) as $disabled
     | ($dock and (($disabled | index("omarchy.dock") | not) or any(.plugins[]?; $source[.id? // ""] == "omarchy.dock")))
-      or ($bar and (.bar.id // "omarchy.bar" | $source[.] // . == "omarchy.bar")
+      or ($bar and (.bar.id // "omarchy.bar" | ($source[.] // .) == "omarchy.bar")
         and (.bar.position // "top" | . == "top" or . == "bottom")
         and any(([.bar.layout // {} | del(.tray) | .. | strings] - $disabled)[] | $source[.] // .; . == "omarchy.window-list" or . == "omarchy.menu-bar"))' \
     <(cat "$HOME/.config/omarchy/shell.json" 2>/dev/null || echo '{}') >/dev/null 2>&1

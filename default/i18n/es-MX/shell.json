@@ -163,6 +163,7 @@
   "audio.level.easyListening": "Escucha tranquila",
   "audio.level.murmur": "Murmullo",
   "audio.level.muted": "Silenciado",
+  "audio.level.outputMuted": "Salida silenciada",
   "audio.level.partyMode": "Modo fiesta",
   "audio.level.silenced": "En silencio",
   "audio.level.steadyGroove": "Ritmo constante",
