@@ -565,6 +565,10 @@ cat >"$TMPDIR/bin/hyprctl" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$HYPRCTL_OUT"
 case "$*" in
+  "dispatch o.universal_paste")
+    [[ -z ${LOSE_FOCUS:-} ]] || printf '0x1234' >"$HYPRCTL_STATE_FILE"
+    exit "${UNIVERSAL_STATUS:-7}"
+    ;;
   *activewindow*)
     if [[ -n ${HYPRCTL_ACTIVE:-} ]]; then
       printf '%s\n' "$HYPRCTL_ACTIVE"
@@ -626,6 +630,12 @@ grep -qF 'address:0xdeadbeef' "$TMPDIR/hyprctl-focus" || fail "clipboard paste h
 pass "clipboard paste helper normalises a bare window address"
 
 : >"$TMPDIR/hyprctl-focus"
+env "${focus_env[@]}" WTYPE_OUT="$TMPDIR/invalid" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --universal --history-index 1 "0x*"
+[[ ! -s $TMPDIR/hyprctl-focus && ! -e $TMPDIR/invalid ]] || fail "invalid address must not match any window"
+pass "clipboard skips focus and paste for a malformed address"
+
+: >"$TMPDIR/hyprctl-focus"
 env "${focus_env[@]}" WTYPE_OUT="$TMPDIR/wtype-focus-active" SLEEP_OUT="$TMPDIR/sleep-focus-active" \
   HYPRCTL_ACTIVE='{"address": "0xdeadbeef"}' \
   "$ROOT/bin/omarchy-clipboard-paste-text" --shift-insert --history-index 1 "0xdeadbeef"
@@ -673,11 +683,11 @@ pass "clipboard file paste helper refocuses the origin window by address"
 # helpers must retry, and must not inject until the origin is really active.
 for mode in text file; do
   target=0xdeadbeef
-  if [[ $mode == file ]]; then
+  if [[ $mode == "file" ]]; then
     target=0xcafebabe
     paste=("$ROOT/bin/omarchy-clipboard-paste-file" image/png "$TMPDIR/image-focus.png" "$target")
   else
-    paste=("$ROOT/bin/omarchy-clipboard-paste-text" --shift-insert --history-index 1 "$target")
+    paste=("$ROOT/bin/omarchy-clipboard-paste-text" --universal --history-index 1 "$target")
   fi
 
   sequence="$TMPDIR/focus-sequence-$mode"
@@ -697,7 +707,18 @@ for mode in text file; do
     fail "$mode injects only after focus is confirmed" "$(cat "$sequence")"
   [[ $(<"$output") == "-M shift -k Insert -m shift" ]] ||
     fail "$mode uses the expected paste chord after delayed focus"
+  grep -qx "dispatch o.universal_paste" "$TMPDIR/hyprctl-delayed-$mode" || fail "$mode tries universal paste before Shift+Insert"
   pass "$mode paste waits for delayed origin focus"
+
+  : >"$TMPDIR/hyprctl-focus"
+  env "${focus_env[@]}" HYPRCTL_STATE_FILE="$state" UNIVERSAL_STATUS=0 WTYPE_OUT="$TMPDIR/double-$mode" "${paste[@]}"
+  grep -qx "dispatch o.universal_paste" "$TMPDIR/hyprctl-focus" || fail "$mode uses universal paste"
+  [[ ! -e $TMPDIR/double-$mode ]] || fail "$mode must not paste twice"
+  pass "$mode skips Shift+Insert after universal paste succeeds"
+
+  env "${focus_env[@]}" HYPRCTL_STATE_FILE="$state" LOSE_FOCUS=1 WTYPE_OUT="$TMPDIR/lost-$mode" "${paste[@]}"
+  [[ ! -e $TMPDIR/lost-$mode ]] || fail "$mode fallback must not paste after focus moves"
+  pass "$mode checks focus again before falling back"
 done
 
 : >"$TMPDIR/hyprctl-file-bare"
@@ -715,6 +736,7 @@ env WL_COPY_OUT="$TMPDIR/copied-file-fail" WTYPE_OUT="$TMPDIR/wtype-file-fail" \
   HYPRCTL_ADDRESS="0xother" PATH="$TMPDIR/bin:$PATH" \
   "$ROOT/bin/omarchy-clipboard-paste-file" image/png "$TMPDIR/image-focus.png" "0xcafebabe"
 [[ $(<"$TMPDIR/copied-file-fail") == "image-data" ]] || fail "clipboard file helper still copies when origin refocus fails"
+! grep -q 'universal_paste' "$TMPDIR/hyprctl-file-fail" || fail "clipboard file helper must not dispatch when focus fails"
 [[ ! -e "$TMPDIR/wtype-file-fail" ]] || fail "clipboard file helper must not inject into a different focused window"
 pass "clipboard file helper aborts injection when origin cannot be restored"
 

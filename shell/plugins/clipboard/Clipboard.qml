@@ -46,9 +46,7 @@ Item {
   property int rowHeight: Math.max(Style.space(50), Style.font.body + Style.font.caption + Style.spacing.rowPaddingX * 2)
   property int historyLimit: 500
 
-  // Address of the window that was focused when the manager opened, so a
-  // mouse-picked entry is pasted back into it rather than whatever
-  // follow_mouse focuses once the overlay closes.
+  // follow_mouse can change focus as soon as the picker closes.
   property string targetWindow: ""
 
   function open(payloadJson) {
@@ -294,13 +292,9 @@ Item {
     if (!row) return
     root.opened = false
     if (row.entryType === "image") {
-      var fileArgs = [root.omarchyPath + "/bin/omarchy-clipboard-paste-file", row.mime, row.path]
-      if (root.targetWindow) fileArgs.push(root.targetWindow)
-      Quickshell.execDetached(fileArgs)
+      Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-file", row.mime, row.path, root.targetWindow])
     } else if (row.fullText) {
-      var textArgs = [root.omarchyPath + "/bin/omarchy-clipboard-paste-text", "--shift-insert", "--history-index", String(row.historyIndex)]
-      if (root.targetWindow) textArgs.push(root.targetWindow)
-      Quickshell.execDetached(textArgs)
+      Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-text", root.targetWindow ? "--universal" : "--shift-insert", "--history-index", String(row.historyIndex), root.targetWindow])
     }
   }
 
