@@ -39,6 +39,7 @@ WORD = r"(?i:" + "".join(rf"(?<!\b{w}[ -])" for w in ("zip", "post", "postal", "
 # What it says the code is: right behind that, or on the next line, where a year is one only if it stands there alone.
 TOLD = re.compile(WORD + r"(?:\s+(?:is|to\s+\w+(?:\s+\w+){0,5}))? *[:\-]?(?: *|\s*(?=\S+$)|\s*(?!(?:19|20)\d\d\b))((?=[A-Z0-9-]*\d)[A-Z0-9]{3}-[A-Z0-9]{3}|\d{4,8})\b", re.M)
 CONFIRMS = re.compile(r"\b(?:confirm|verif(?:y|ication)|activat|validat|complete (?:your )?(?:sign|registration)|finish (?:signing|setting)|bekr\u00e6ft|best\u00e4tig|confirme|bevestig)", re.I)
+LEADS = re.compile(r"(?:(?:please|click|tap|open|visit|go|use|follow|the|this|here|link|button|url|on|to|at)\W*)*", re.I)  # words before a link that do not say what it is for
 BEGINS = re.compile(r"\b(?:get started|sign[- ]?up|continue)\b", re.I)  # said of a link to the site itself, where the mail is about confirming
 # What must not be answered in the person's name, whoever asked for it.
 OTHER = re.compile(r"\b(?:reset|forgot|change)\w*\b.{0,30}\bpassword|password reset|new (?:sign|log)[- ]?in|(?:sign|log)[- ]?in(?:,? (?:enter|use|with)(?: (?:the|this|your))?(?: verification)?)? (?:code|link)|(?:code|link) (?:to|for) (?:sign|log)(?:ging|ing)?[- ]?in|two[- ]?factor|\b2fa\b|suspicious", re.I)
@@ -204,8 +205,8 @@ class _Parts(html.parser.HTMLParser):
     for link in re.finditer(r"\[([^\]]+)\]\((https?://[^\s<>)]+)\)|https?://[^\s<>]+", text):
       href = link[2] or link[0].rstrip(".,;:!?)'\"")
       # A bare address is said what it is for by its own line, or else by the paragraph before it.
-      before = text[after:link.start()].rstrip(" <(")
-      self.links.append([href, link[1] or (before.split("\n")[-1] or before.rstrip().split("\n\n")[-1]) + " " + href])
+      before, line = re.fullmatch(r"(?s)(.*\n|)(.*)", text[after:link.start()].rstrip(" <(")).groups()
+      self.links.append([href, link[1] or (before.rstrip().split("\n\n")[-1] if LEADS.fullmatch(line) else line) + " " + href])
       after = link.end()
 
   def handle_starttag(self, tag, attrs):

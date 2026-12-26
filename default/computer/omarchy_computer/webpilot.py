@@ -55,7 +55,7 @@ OFFER = re.compile(r'(?:offer\s*)?(\d+)(?:\s*[x\u00d7=]\s*"?(\d+)"?)?$', re.I)
 
 # A page that stands in the way to say that agents are not welcome, not one that writes about them.
 # A goal that ends before the address is confirmed.
-STOPS = re.compile(r"\bstop\b(?! (?:once|when|after)\b(?:(?!\b(?:before|but|not)\b).){0,40}\b(?:confirmed|verified|activated)\b)|\b(?:don.?t|do not|without)\b.{0,30}\b(?:confirm|verif|open|mail)", re.I)
+STOPS = re.compile(r"\bstop\b(?!.*\b(?:once|when|after)\b(?:(?!\b(?:before|but|not)\b).){0,40}\b(?:confirmed|verified|activated)\b)|\b(?:don.?t|do not|without)\b.{0,30}\b(?:confirm|verif|open|mail)", re.I)
 MAILED = re.compile(r"\b(?:check|open|go to) your (?:e-?mail|inbox)|\b(?:sent|e-?mailed)\b[^.]{0,80}\b(?:code|link|e-?mail|to \S+@)|(?:confirm|verify)\b[^.]{0,30}\be-?mail|\bcode\b[^.]{0,40}\be-?mail", re.I)
 OWN_NAME = re.compile(r"^(?:your |the )?(?:first|last|full|given|family|sur)?[ -]?name\b(?! of)|^what(?: should we call you|(?:.s| is) your name)", re.I)
 GONE = re.compile(r"not (?:shown )?on the page|no longer on the page")
@@ -281,6 +281,8 @@ class WebPilot(Pilot):
     """What is still to do where it would stop: a small model takes a page that says to look in the mail for the end."""
     if self.fetched or STOPS.search(self.goal) or not mail.expected(urlsplit(self.url).hostname) or not MAILED.search(self._text()):
       return step
+    if any("@" in str(c.get("value") or "") and "editable" in c.get("states", []) for c in self._every() or []):
+      return step  # the form that takes the address was not sent yet, whatever it says of mail
     return {"verb": "mail", "text": ""}
 
   def _another_way(self) -> str | None:

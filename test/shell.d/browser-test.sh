@@ -380,6 +380,7 @@ for host, sender, subject, body, want in (
     ("boardly.com", "team@boardly.com", "Confirm your email", "<p>Your code is</p><b>482913</b><p>Forgot your password? Reset your password in settings.</p>", {"code": "482913"}),
     ("boardly.com", "team@boardly.com", "Your code", "<p>We got a request to reset your password.</p><b>482913</b>", None),
     ("boardly.com", "team@boardly.com", "Welcome", "Please confirm your email.\nHelp: https://boardly.com/help\nVerify: https://boardly.com/verify?id=abc", {"link": "https://boardly.com/verify?id=abc"}),
+    ("boardly.com", "team@boardly.com", "Confirm your email", "Please confirm your email.\nOpen https://boardly.com/x1", {"link": "https://boardly.com/x1"}),
     ("boardly.net", "team@boardly.com", "Your code", "<b>482913</b> is your code", None),
     ("boardly.com", "team@boardly.com", "Your code", "Your login code is 482913, do not share it.", None),
     ("boardly.com", "team@other.com", "Your code", "<b>482913</b> is your code", None),
@@ -1412,6 +1413,7 @@ pilot.begin()
 assert pilot._parse("Mail has been sent") is None
 assert pilot._parse("mail")["verb"] == "mail"
 assert not webpilot.STOPS.search("Verify my email and stop once the address is verified")
+assert not webpilot.STOPS.search("Sign up and stop after signup, but only once the email is verified")
 assert webpilot.STOPS.search("Sign up and stop after the email is sent but before it is verified")
 stopped = webpilot.WebPilot(None, "Stop before confirming the email")
 with patch.object(stopped, "_act") as act:
@@ -1567,6 +1569,13 @@ with patch.object(mail, "account", return_value={"kind": "hey", "address": "ida@
   step('fill "First name" = "Ida"\n')
   step('fill "Workspace name" = "Bakery"')
 assert [c["value"] for c in run("controls")["controls"]] == ["Ida", "Bakery"]
+# A form that asks to confirm the email was not sent yet, so there is no mail to wait for.
+signing = webpilot.WebPilot(None, "Sign me up")
+for page, verb in (("<input aria-label=Email value=ida@example.com><input aria-label='Confirm email'>", "ask"), ("Check your email", "mail")):
+  html(page)
+  signing.begin()
+  with patch.object(webpilot.mail, "expected", return_value=True):
+    assert signing._instead({"verb": "ask", "text": "What is your name?"})["verb"] == verb, page
 # One that went away unanswered is not taken for answered.
 html("""<title>Join</title><button onclick="const f = document.createElement('iframe'); f.title = 'hCaptcha challenge'; f.style = 'position:fixed;inset:0;width:400px;height:600px'; document.body.append(f); setTimeout(() => f.remove(), 4000)">Join</button>""")
 pilot = webpilot.WebPilot(None, "Join")
