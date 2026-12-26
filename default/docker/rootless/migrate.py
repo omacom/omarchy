@@ -2432,7 +2432,15 @@ def main():
         print("rootless Docker target policy verified")
         return
     if sys.argv[1:] == ["--cleanup-probes"]:
-        validate_source_daemon(daemon_security(SOURCE))
+        # This is the first live source policy check, still before cutover.
+        # A failed query or probe cleanup is not a policy mismatch.
+        options = daemon_security(SOURCE)
+        try:
+            validate_source_daemon(options)
+        except ValueError as error:
+            print(f"Rootless Docker transfer remains pending: {error}. "
+                  "Resolve the daemon policy and rerun omarchy-migrate.", file=sys.stderr)
+            sys.exit(os.EX_TEMPFAIL)
         validate_target_policy()
         cleanup_nofile_probe()
         return

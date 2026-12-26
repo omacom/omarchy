@@ -118,7 +118,9 @@ docker_home="$test_tmp/docker-home"
 mkdir -p "$docker_root/migrations" "$docker_root/default/docker/rootless" "$docker_home"
 # Exercise the real preflight, isolating the runtime lock and substituting only
 # the system boundary and the active daemon's live inspection data.
-sed 's|^export XDG_RUNTIME_DIR=.*|export XDG_RUNTIME_DIR="$HOME"|' \
+sed -e 's|^export XDG_RUNTIME_DIR=.*|export XDG_RUNTIME_DIR="$HOME"|' \
+  -e 's|/usr/bin/docker |docker |g' \
+  -e 's|^/usr/bin/omarchy-windows-vm .*|exit 99|' \
   "$ROOT/default/docker/rootless/migrate.sh" >"$docker_root/default/docker/rootless/migrate.sh"
 ln -s "$ROOT/config" "$docker_root/config"
 ln -s "$ROOT/default/once" "$docker_root/default/once"
@@ -130,8 +132,16 @@ from pathlib import Path
 spec = importlib.util.spec_from_file_location("transfer", Path(os.environ["ROOT"]) / "default/docker/rootless/migrate.py")
 transfer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(transfer)
-transfer.target_daemon_policy = lambda: ({"init": True}, None, None, None, None, ())
-transfer.daemon_security = lambda engine: ["name=rootless", "name=cgroupns", "name=seccomp,profile=builtin"]
+config = transfer.TARGET_DAEMON_CONFIG if os.environ.get("TEST_SOURCE") else {"init": True}
+transfer.target_daemon_policy = lambda: (config, None, None, None, None, ())
+def security(engine):
+    options = ["name=cgroupns", "name=seccomp,profile=builtin"]
+    if engine == transfer.TARGET:
+        options.append("name=rootless")
+    elif os.environ["TEST_SOURCE"] == "confinement":
+        options.append("name=userns")
+    return options
+transfer.daemon_security = security
 with open(os.environ["TEST_CALLS"], "a") as log:
     print("transfer", file=log)
 transfer.main()
@@ -141,27 +151,82 @@ PY
   pacman() { [[ $1 == "-Qq" ]] || return 127; }
   omarchy-pkg-add() { :; }
   systemctl() {
+    if [[ -n ${TEST_SOURCE:-} ]]; then
+      case "$*" in
+        "--user daemon-reload") return 0 ;;
+        "--user is-failed --quiet docker.service") return 1 ;;
+      esac
+    fi
     case "$*" in
       "is-active --quiet once-background.service"|"is-enabled --quiet once-background.service") return 1 ;;
       "--user show-environment"|"--user is-active --quiet docker.service") return 0 ;;
       *) echo "unexpected service change: $*" >>"$TEST_CALLS"; return 1 ;;
     esac
   }
+  docker() { [[ $* == "--host unix://$HOME/docker.sock info" ]]; }
   sudo() {
-    case "$1" in
-      /usr/bin/bash) return 0 ;;
-      /usr/bin/test) return 1 ;;
+    case "$*" in
+      "/usr/bin/bash "*) return 0 ;;
+      "/usr/bin/test -f /var/lib/omarchy/rootless-docker/enabled") return 1 ;;
+    esac
+    [[ -n ${TEST_SOURCE:-} ]] || return 1
+    case "$*" in
+      "/usr/bin/systemctl daemon-reload"|"/usr/bin/systemctl start docker.socket docker.service") ;;
+      *" --property=SocketUser --value"|*" --property=SocketGroup --value") echo root ;;
+      *" --property=SocketMode --value") echo 0600 ;;
+      *" --property=Listen --value") echo "/run/docker.sock (Stream)" ;;
+      *" --property MainPID --value") echo 4242 ;;
+      "/usr/bin/test -L "*|"/usr/bin/test -S "*) return 1 ;;
+      "/usr/bin/test -f "*rootful-listeners.py) ;;
+      "/usr/bin/stat "*rootful-listeners.py)
+        if [[ $TEST_SOURCE == "untrusted" ]]; then echo 1000:1000:644; else echo 0:0:644; fi
+        ;;
+      "/usr/bin/stat "*/run/docker.sock) echo 0:0:600 ;;
+      "/usr/bin/python3 "*rootful-listeners.py" 4242")
+        case "$TEST_SOURCE" in
+          unsupported) return 75 ;;
+          broken) return 1 ;;
+          wrong-pid) echo unix:///proc/1010/root/run/docker.sock; return 0 ;;
+          late)
+            if grep -qx source "$TEST_CALLS"; then
+              echo changed >>"$TEST_CALLS"
+              return 75
+            fi
+            ;;
+        esac
+        echo unix:///proc/4242/root/run/docker.sock
+        ;;
+      "docker --host unix:///proc/4242/root/run/docker.sock info") echo source >>"$TEST_CALLS" ;;
+      "docker --host unix:///proc/4242/root/run/docker.sock ps "*) ;;
       *) echo "unexpected privileged operation: $*" >>"$TEST_CALLS"; return 1 ;;
     esac
   }
-  export -f pacman omarchy-pkg-add systemctl sudo
+  export -f pacman omarchy-pkg-add systemctl sudo docker
   TEST_CALLS="$test_tmp/docker-calls" run_migrate "$docker_home" "$docker_root" 2>"$test_tmp/docker-reason"
   grep -Fq 'custom daemon defaults' "$test_tmp/docker-reason" || fail "a blocked transfer must explain the incompatible policy"
   grep -Fq 'rerun omarchy-migrate' "$test_tmp/docker-reason" || fail "a blocked transfer must show how to retry"
   printf 'echo repair >>"$TEST_CALLS"\n' >"$docker_root/migrations/300-repair.sh"
   TEST_CALLS="$test_tmp/docker-calls" run_migrate "$docker_home" "$docker_root"
+  [[ $(<"$test_tmp/docker-calls") == $'transfer\nrepair\ntransfer' ]] || fail "new repairs run before retrying blocked workloads"
+
+  for scenario in unsupported confinement broken untrusted wrong-pid late; do
+    status=0
+    TEST_SOURCE="$scenario" TEST_CALLS="$test_tmp/$scenario" run_migrate "$docker_home" "$docker_root" \
+      2>"$test_tmp/$scenario.err" || status=$?
+    if [[ $scenario == "unsupported" || $scenario == "confinement" ]]; then
+      (( status == 0 )) && grep -q 'rerun omarchy-migrate' "$test_tmp/$scenario.err" ||
+        fail "unsupported source policy should defer with retry guidance" "$(cat "$test_tmp/$scenario.err")"
+    else
+      (( status == 1 )) || fail "a failed verifier or a changed policy during cutover must fail the update"
+    fi
+    if [[ $scenario == "confinement" || $scenario == "late" ]]; then
+      grep -qx source "$test_tmp/$scenario" || fail "stock listener policy did not reach the verified source"
+    elif grep -qx source "$test_tmp/$scenario"; then
+      fail "source API used after listener rejection"
+    fi
+  done
+  grep -qx changed "$test_tmp/late" || fail "the cutover did not recheck the source policy"
 )
-[[ $(<"$test_tmp/docker-calls") == $'transfer\nrepair\ntransfer' ]] || fail "new repairs run before retrying blocked workloads"
 [[ $(run_migrate "$docker_home" "$docker_root" --pending) == "rootless-docker" ]] || fail "the blocked transfer remains pending"
 [[ ! -s $dismissals ]] || fail "blocked workloads keep the pending reminder"
 mkdir -p "$docker_home/.local/state/omarchy/rootless-docker"

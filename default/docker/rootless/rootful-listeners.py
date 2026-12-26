@@ -24,6 +24,10 @@ EXPECTED_DAEMON_CONFIG = {
 }
 
 
+class UnsupportedPolicy(RuntimeError):
+    """An identified daemon setting that prevents automatic transfer."""
+
+
 def process_start_time(pid, proc=Path("/proc")):
     try:
         process_directory_time = (proc / str(pid)).stat().st_ctime
@@ -84,7 +88,7 @@ def has_tcp_listener(pid, inodes, proc=Path("/proc")):
 def trusted_configuration(pid, config_path, proc=Path("/proc"), filesystem=None,
                           trusted_uid=0):
     if config_path != "/etc/docker/daemon.json":
-        raise RuntimeError("rootful Docker uses a custom configuration path")
+        raise UnsupportedPolicy("rootful Docker uses a custom configuration path")
     root = Path(filesystem) if filesystem is not None else proc / str(pid) / "root"
     try:
         root_flags = os.O_RDONLY | os.O_DIRECTORY
@@ -133,8 +137,9 @@ def trusted_configuration(pid, config_path, proc=Path("/proc"), filesystem=None,
         for descriptor in reversed(descriptors):
             os.close(descriptor)
     if metadata.st_ctime > process_start_time(pid, proc):
-        raise RuntimeError(
-            "rootful Docker configuration changed after the daemon started; restart Docker before migration"
+        raise UnsupportedPolicy(
+            "rootful Docker configuration changed after the daemon started; "
+            "restart Docker or reboot when safe for running workloads"
         )
     return configured
 
@@ -146,6 +151,10 @@ def daemon_configuration(pid, proc=Path("/proc"), filesystem=None, trusted_uid=0
         executable = os.readlink(proc / str(pid) / "exe")
     except (FileNotFoundError, PermissionError, UnicodeDecodeError) as error:
         raise RuntimeError("rootful Docker daemon process cannot be inspected") from error
+    if arguments and arguments[0] == "/usr/bin/dockerd" and executable == "/usr/bin/dockerd (deleted)":
+        raise UnsupportedPolicy(
+            "the running Docker executable was replaced; restart Docker or reboot when safe for running workloads"
+        )
     if (not arguments or arguments[0] != "/usr/bin/dockerd" or
             executable != "/usr/bin/dockerd"):
         raise RuntimeError("rootful Docker does not use the packaged daemon executable")
@@ -170,15 +179,17 @@ def daemon_configuration(pid, proc=Path("/proc"), filesystem=None, trusted_uid=0
             config_path = argument.split("=", 1)[1]
         elif argument == "--containerd":
             index += 1
-            if index >= len(arguments) or arguments[index] != "/run/containerd/containerd.sock":
-                raise RuntimeError("rootful Docker uses a custom containerd service")
+            if index >= len(arguments):
+                raise RuntimeError("rootful Docker has an incomplete containerd option")
+            if arguments[index] != "/run/containerd/containerd.sock":
+                raise UnsupportedPolicy("rootful Docker uses a custom containerd service")
         elif argument.startswith("--containerd="):
             if argument.split("=", 1)[1] != "/run/containerd/containerd.sock":
-                raise RuntimeError("rootful Docker uses a custom containerd service")
+                raise UnsupportedPolicy("rootful Docker uses a custom containerd service")
         else:
             # Daemon flags such as --init, --dns, and --default-ulimit can
             # change a container without appearing in docker inspect.
-            raise RuntimeError(f"rootful Docker uses an unsupported daemon option: {argument}")
+            raise UnsupportedPolicy(f"rootful Docker uses an unsupported daemon option: {argument}")
         index += 1
 
     configured = trusted_configuration(pid, config_path, proc, filesystem, trusted_uid)
@@ -191,7 +202,7 @@ def daemon_configuration(pid, proc=Path("/proc"), filesystem=None, trusted_uid=0
         raise RuntimeError("rootful Docker has conflicting host configuration")
     workload_config = {key: value for key, value in configured.items() if key != "hosts"}
     if workload_config != EXPECTED_DAEMON_CONFIG:
-        raise RuntimeError(
+        raise UnsupportedPolicy(
             "rootful Docker has custom workload defaults; restore Omarchy's daemon.json or migrate containers explicitly"
         )
     return hosts or file_hosts or ["unix:///var/run/docker.sock"]
@@ -220,7 +231,9 @@ def verify(pid, proc=Path("/proc"), filesystem=None, trusted_uid=0,
     listeners = unix_listeners(pid, inodes, proc)
     hosts = configured_hosts(pid, proc, filesystem, trusted_uid)
     safe_hosts = (["fd://"], ["unix:///run/docker.sock"], ["unix:///var/run/docker.sock"])
-    if (hosts not in safe_hosts or has_tcp_listener(pid, inodes, proc) or
+    if hosts not in safe_hosts:
+        raise UnsupportedPolicy("rootful Docker uses custom API hosts; remove them before automatic migration")
+    if (has_tcp_listener(pid, inodes, proc) or
             listeners.count(EXPECTED_SOCKET) != 1 or
             any(path != EXPECTED_SOCKET and not INTERNAL_UNIX_SOCKETS.fullmatch(path)
                 for path in listeners)):
@@ -242,11 +255,16 @@ def verify(pid, proc=Path("/proc"), filesystem=None, trusted_uid=0,
     return f"unix://{endpoint}"
 
 
-if __name__ == "__main__":
+def main():
     if len(sys.argv) != 2 or not sys.argv[1].isdigit():
         raise SystemExit("usage: rootful-listeners.py DOCKER_PID")
     try:
         print(verify(int(sys.argv[1])))
     except (OSError, RuntimeError) as error:
         print(f"Rootful Docker listener verification failed: {error}", file=sys.stderr)
-        raise SystemExit(1) from error
+        return os.EX_TEMPFAIL if isinstance(error, UnsupportedPolicy) else 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

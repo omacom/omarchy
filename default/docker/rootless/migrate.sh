@@ -152,14 +152,22 @@ verify_rootful_listeners() {
     echo "The packaged rootful Docker listener verifier is not trusted. This migration remains pending." >&2
     return 1
   fi
-  verifier_mode=$(sudo /usr/bin/stat -Lc '%u:%g:%a' "$listener_verifier")
+  verifier_mode=$(sudo /usr/bin/stat -Lc '%u:%g:%a' "$listener_verifier") || return 1
   if [[ $verifier_mode != "0:0:644" ]]; then
     echo "The packaged rootful Docker listener verifier is not trusted. This migration remains pending." >&2
     return 1
   fi
-  main_pid=$(sudo /usr/bin/systemctl show docker.service --property MainPID --value)
-  verified_host=$(sudo /usr/bin/python3 "$listener_verifier" "$main_pid") || return 1
-  if [[ ! $verified_host =~ ^unix:///proc/[1-9][0-9]*/root/run/docker\.sock$ ]]; then
+  main_pid=$(sudo /usr/bin/systemctl show docker.service --property MainPID --value) || return 1
+  [[ $main_pid =~ ^[1-9][0-9]*$ ]] || return 1
+  verified_host=$(sudo /usr/bin/python3 "$listener_verifier" "$main_pid") || {
+    # Once socket restriction starts, a changed policy is a cutover failure.
+    if (( $? == 75 )) && [[ ${1:-} == "--preflight" ]]; then
+      echo "Rootless Docker transfer remains pending. Resolve the rootful daemon policy above and rerun omarchy-migrate." >&2
+      return 75
+    fi
+    return 1
+  }
+  if [[ $verified_host != "unix:///proc/$main_pid/root/run/docker.sock" ]]; then
     echo "The packaged rootful Docker listener verifier returned an invalid endpoint." >&2
     return 1
   fi
@@ -183,7 +191,7 @@ verify_rootful_socket_unit() {
 # Inspect through the verified endpoint before changing the live socket, group
 # or Windows VM. A rejected project must keep its existing access and lifecycle.
 verify_rootful_socket_unit
-verify_rootful_listeners
+verify_rootful_listeners --preflight
 sudo /usr/bin/docker --host "$source_host" info >/dev/null
 
 # A killed runtime-limit probe is journaled before it starts and uses a bounded,

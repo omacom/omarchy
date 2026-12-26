@@ -1291,14 +1291,20 @@ ensure_sleep_lock_service() {
 }
 
 run_post_upgrade_migrations() {
-  local pending_status
+  local pending pending_status
 
   log "Running Omarchy migrations"
   if ! run_as_user_omarchy OMARCHY_UPGRADE_TO_QUATTRO_LIVE=1 omarchy-migrate; then
     fail "Omarchy migrations did not complete. Fix the error above and rerun the upgrade before rebooting."
   fi
-  if run_as_user_omarchy omarchy-migrate --pending >/dev/null; then
-    fail "Omarchy migrations are still pending. Rerun the upgrade before rebooting."
+  if pending=$(run_as_user_omarchy omarchy-migrate --pending); then
+    # Workload transfer runs separately, after every ordered system repair.
+    # It can require a maintenance window or a manual project migration.
+    if [[ $pending == "rootless-docker" ]]; then
+      warn "Rootless Docker transfer remains pending. After resolving the issue above, rerun omarchy-migrate."
+    else
+      fail "Omarchy migrations are still pending. Rerun the upgrade before rebooting."
+    fi
   else
     pending_status=$?
     if (( pending_status != 1 )); then
@@ -1310,7 +1316,6 @@ run_post_upgrade_migrations() {
 run_final_system_package_upgrade() {
   log "Checking for remaining system package updates"
   as_root env OMARCHY_UPDATE_PACMAN=1 pacman -Syu --noconfirm --ask 4 \
-    --overwrite '/etc/docker/daemon.json' \
     --overwrite '/etc/gnupg/dirmngr.conf' \
     --overwrite '/etc/mkinitcpio.conf.d/omarchy_hooks.conf' \
     --overwrite '/etc/mkinitcpio.conf.d/thunderbolt_module.conf' \
@@ -1508,9 +1513,10 @@ apply_system_transition() {
   printf '%s\n' '{"distribution":{"require_eula":false},"browser":{"theme":{"color_scheme":0,"color_scheme2":0}}}' | \
     as_root tee /usr/lib/chromium/initial_preferences >/dev/null
 
-  # Deliberately do not add the user to the root-equivalent docker group. The
-  # ordered post-upgrade migration moves compatible workloads to rootless
-  # Docker and reserves the rootful daemon for authenticated Windows use.
+  # omarchy-settings supplies /etc/docker/daemon.json as a pacman backup
+  # file. Rewriting it here would lose custom defaults and invalidate the
+  # running daemon's configuration timestamp on every migration retry.
+  # Never add the user to the root-equivalent docker group.
 
   # A channel's base list may still pick the stock power-profiles-daemon, whose
   # powerprofilesctl runs mise's python3; the Omarchy build ships it fixed.
@@ -1518,7 +1524,7 @@ apply_system_transition() {
     as_root sed -i '/env python3/ c\#!/bin/python3' /usr/bin/powerprofilesctl || true
   fi
 
-  as_root install -d -m 0755 /etc/systemd/resolved.conf.d /etc/docker
+  as_root install -d -m 0755 /etc/systemd/resolved.conf.d
   cat <<'EOF' | as_root tee /etc/systemd/resolved.conf.d/10-disable-multicast.conf >/dev/null
 [Resolve]
 LLMNR=no
@@ -1527,14 +1533,6 @@ EOF
   cat <<'EOF' | as_root tee /etc/systemd/resolved.conf.d/20-docker-dns.conf >/dev/null
 [Resolve]
 DNSStubListenerExtra=172.17.0.1
-EOF
-  cat <<'EOF' | as_root tee /etc/docker/daemon.json >/dev/null
-{
-    "log-driver": "json-file",
-    "log-opts": { "max-size": "10m", "max-file": "5" },
-    "dns": ["172.17.0.1"],
-    "bip": "172.17.0.1/16"
-}
 EOF
   as_root ln -sfn ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
 

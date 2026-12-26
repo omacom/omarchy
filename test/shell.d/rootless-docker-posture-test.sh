@@ -253,13 +253,15 @@ pass "Docker clients retain authenticated preflight access without adopting a cl
 
 listener_verifier="$ROOT/default/docker/rootless/rootful-listeners.py"
 python3 - "$listener_verifier" <<'PY'
+from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
 import sys
 import tempfile
-import time
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("rootful_listeners", sys.argv[1])
 listeners = importlib.util.module_from_spec(spec)
@@ -271,7 +273,7 @@ with tempfile.TemporaryDirectory() as directory:
     descriptors.mkdir(parents=True)
     (proc / "4242/net").mkdir()
     (proc / "etc/docker").mkdir(parents=True)
-    (proc / "etc/docker/daemon.json").write_text(json.dumps(listeners.EXPECTED_DAEMON_CONFIG))
+    (proc / "etc/docker/daemon.json").write_bytes((Path(os.environ["ROOT"]) / "etc/docker/daemon.json").read_bytes())
     clock_ticks = os.sysconf("SC_CLK_TCK")
     start_time = int((proc / "etc/docker/daemon.json").stat().st_ctime) + 10
     (proc / "stat").write_text("btime 1\n")
@@ -289,26 +291,25 @@ with tempfile.TemporaryDirectory() as directory:
     (proc / "4242/net/tcp").write_text(tcp_header)
     (proc / "4242/net/tcp6").write_text(tcp_header)
     peer = lambda _endpoint: (4242, 0, 0)
-    assert listeners.verify(4242, proc, proc, os.getuid(), peer) == \
-        "unix:///proc/4242/root/run/docker.sock"
+    verify = listeners.verify
 
-    try:
-        listeners.verify(4242, proc, proc, os.getuid(), lambda _endpoint: (9999, 0, 0))
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("a replacement rootful API endpoint was accepted")
+    def check_status(status, credentials=peer):
+        output, errors = io.StringIO(), io.StringIO()
+        with patch.object(sys, "argv", ["rootful-listeners.py", "4242"]), \
+             patch.object(listeners, "verify", lambda pid: verify(pid, proc, proc, os.getuid(), credentials)), \
+             redirect_stdout(output), redirect_stderr(errors):
+            assert listeners.main() == status, errors.getvalue()
+        assert output.getvalue() == ("unix:///proc/4242/root/run/docker.sock\n" if not status else "")
+        return errors.getvalue()
+
+    check_status(0)
+    check_status(1, lambda _endpoint: (9999, 0, 0))
 
     config = proc / "etc/docker/daemon.json"
     trusted_config = proc / "etc/docker/daemon.trusted.json"
     config.replace(trusted_config)
     config.symlink_to(trusted_config)
-    try:
-        listeners.verify(4242, proc, proc, os.getuid(), peer)
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("a symlinked rootful daemon configuration was accepted")
+    check_status(1)
     config.unlink()
     trusted_config.replace(config)
 
@@ -317,29 +318,13 @@ with tempfile.TemporaryDirectory() as directory:
         tcp_header +
         "0: 0100007F:0947 00000000:0000 0A 00000000:00000000 00:00000000 00000000 0 0 102\n"
     )
-    try:
-        listeners.verify(4242, proc, proc, os.getuid(), peer)
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("a rootful TCP API listener was accepted")
+    check_status(1)
     (proc / "4242/net/tcp").write_text(tcp_header)
-    time.sleep(0.01)
-    (proc / "etc/docker/daemon.json").write_text(json.dumps(listeners.EXPECTED_DAEMON_CONFIG))
-    stale_start = int((proc / "etc/docker/daemon.json").stat().st_ctime) - 10
-    (proc / "4242/stat").write_text(
-        "4242 (dockerd) S " + " ".join(["0"] * 18) + f" {(stale_start - 1) * clock_ticks}\n"
-    )
-    try:
-        listeners.verify(4242, proc, proc, os.getuid(), peer)
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("a daemon with post-start configuration changes was accepted")
-    (proc / "4242/stat").write_text(
-        "4242 (dockerd) S " + " ".join(["0"] * 18) + f" {(start_time - 1) * clock_ticks}\n"
-    )
+    with patch.object(listeners, "process_start_time", return_value=config.stat().st_ctime - 10):
+        assert "restart Docker" in check_status(os.EX_TEMPFAIL)
+    check_status(0)
     for key, value in (
+            ("runtimes", {"nvidia": {"args": [], "path": "nvidia-container-runtime"}}),
             ("init", True),
             ("dns", ["203.0.113.53"]),
             ("default-ulimits", {"nofile": {"Soft": 64, "Hard": 64}}),
@@ -347,30 +332,18 @@ with tempfile.TemporaryDirectory() as directory:
         configured = dict(listeners.EXPECTED_DAEMON_CONFIG)
         configured[key] = value
         (proc / "etc/docker/daemon.json").write_text(json.dumps(configured))
-        try:
-            listeners.verify(4242, proc, proc, os.getuid(), peer)
-        except RuntimeError:
-            pass
-        else:
-            raise AssertionError(f"a hidden rootful daemon default passed: {key}")
-    (proc / "etc/docker/daemon.json").write_text(json.dumps(listeners.EXPECTED_DAEMON_CONFIG))
+        assert "custom workload defaults" in check_status(os.EX_TEMPFAIL)
+    config.write_text(json.dumps(listeners.EXPECTED_DAEMON_CONFIG))
     (proc / "4242/exe").unlink()
     (proc / "4242/exe").symlink_to("/usr/local/bin/dockerd")
-    try:
-        listeners.verify(4242, proc, proc, os.getuid(), peer)
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("a spoofed rootful dockerd argv was accepted")
+    check_status(1)
+    (proc / "4242/exe").unlink()
+    (proc / "4242/exe").symlink_to("/usr/bin/dockerd (deleted)")
+    assert "restart Docker" in check_status(os.EX_TEMPFAIL)
     (proc / "4242/exe").unlink()
     (proc / "4242/exe").symlink_to("/usr/bin/dockerd")
     (proc / "4242/cmdline").write_bytes(b"/usr/bin/dockerd\0-H\0fd://\0--init=true\0")
-    try:
-        listeners.verify(4242, proc, proc, os.getuid(), peer)
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("a hidden rootful command-line default passed")
+    check_status(os.EX_TEMPFAIL)
 print("ok - listener verification accepts only the protected rootful Unix socket")
 PY
 pass "rootful Docker listener verification rejects extra API endpoints"

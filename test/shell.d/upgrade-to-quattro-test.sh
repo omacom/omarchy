@@ -56,13 +56,15 @@ pass "Omarchy 4 upgrade locks the Chromium policy directory to root"
 migrations_body=$(function_body run_post_upgrade_migrations)
 
 exercise_post_upgrade_migrations() {
-  local stub_migration_status="$1" stub_pending_status="$2"
+  local stub_migration_status="$1" stub_pending_status="$2" pending_list="${3:-}"
 
   (
     log() { :; }
+    warn() { echo "$*"; }
     fail() { exit 1; }
     run_as_user_omarchy() {
       if [[ " $* " == *" --pending "* ]]; then
+        printf '%s' "$pending_list"
         return "$stub_pending_status"
       else
         return "$stub_migration_status"
@@ -79,19 +81,58 @@ exercise_post_upgrade_migrations 0 1 >/dev/null 2>&1 ||
 if exercise_post_upgrade_migrations 1 1 >/dev/null 2>&1; then
   fail "Omarchy 4 upgrade accepts a failed migration"
 fi
-if exercise_post_upgrade_migrations 0 0 >/dev/null 2>&1; then
-  fail "Omarchy 4 upgrade accepts pending migrations"
-fi
+for pending_list in "" "100-repair.sh" $'100-repair.sh\nrootless-docker'; do
+  if exercise_post_upgrade_migrations 0 0 "$pending_list" >/dev/null 2>&1; then
+    fail "Omarchy 4 upgrade accepts an unverified or unfinished system queue"
+  fi
+done
+warning=$(exercise_post_upgrade_migrations 0 0 rootless-docker) ||
+  fail "a deferred Docker transfer must not block the Quattro upgrade"
+[[ $warning == *"pending"*"omarchy-migrate"* ]] || fail "the upgrade explains how to finish the deferred transfer"
 if exercise_post_upgrade_migrations 0 2 >/dev/null 2>&1; then
   fail "Omarchy 4 upgrade accepts a failed pending-state check"
 fi
-pass "Omarchy 4 upgrade cannot finish with pending migrations"
+pass "Omarchy 4 upgrade requires all system repairs but permits a pending Docker transfer"
 
 # Run the pin check against fixture config layers. A false positive skips the
 # pin and the next boot has no root=; a false negative appends a second pin.
 eval "$(sed -n '/^kernel_cmdline_root_pinned() {$/,/^}$/p' "$upgrade_to_quattro")"
 pin_root=$(mktemp -d)
 trap 'rm -rf "$pin_root"' EXIT
+
+# Run the transition against the daemon file pacman left in place. Even an
+# identical write changes ctime, invalidating a running daemon on every retry.
+(
+  mkdir -p "$pin_root/etc/docker" "$pin_root/usr/share/omarchy"
+  transition=$(sed -n '/^apply_system_transition() {$/,/^apply_user_transition() {$/p' "$upgrade_to_quattro" | sed '$d')
+  transition=${transition//\/etc\//$pin_root/etc/}
+  eval "${transition//\/usr\//$pin_root/usr/}"
+  log() { :; }
+  warn() { :; }
+  enable_system_service() { :; }
+  apply_firewall_defaults() { :; }
+  normalize_login() { :; }
+  as_root() {
+    case $1 in
+      test) return 1 ;;
+      install|tee)
+        [[ ${!#} == "$pin_root/"* ]] || fail "unexpected system transition destination"
+        "$@"
+        ;;
+    esac
+  }
+  daemon="$pin_root/etc/docker/daemon.json"
+  cp "$ROOT/etc/docker/daemon.json" "$daemon"
+  before=$(stat -c '%i:%z' "$daemon")
+  apply_system_transition
+  [[ $(stat -c '%i:%z' "$daemon") == "$before" ]] || fail "the upgrade rewrote stock Docker defaults"
+  custom='{"runtimes":{"nvidia":{"path":"nvidia-container-runtime"}}}'
+  echo "$custom" >"$daemon"
+  apply_system_transition
+  [[ $(<"$daemon") == "$custom" ]] || fail "the upgrade erased a custom Docker runtime"
+)
+pass "the Quattro transition preserves stock Docker timestamps and custom runtimes"
+
 as_root() {
   local script=${3//\/etc\//$pin_root/etc/}
   bash -c "${script//\/usr\/share\//$pin_root/usr/share/}"
