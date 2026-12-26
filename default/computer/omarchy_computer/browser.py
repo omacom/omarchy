@@ -1107,8 +1107,9 @@ def fill_new_password(tab: Tab, n: int) -> dict:
   if (urlsplit(tab.page()["url"]).hostname != where.hostname or not tab.js(f"window.__omarchy.focused({n})")
       or not tab.js(f"window.__omarchy.takesNewPassword({n})")):
     raise ComputerError(f"The page moved focus away from {label}, so nothing was typed")
-  tab.js(f"window.__omarchy.keepSecret({n})")
-  tab.input("Input.insertText", {"text": made})
+  # In one breath, so that the page cannot move focus in between.
+  if not tab.js(f"window.__omarchy.putSecret({n}, {json.dumps(made)})", acts=True):
+    raise ComputerError(f"The page moved focus away from {label}, so nothing was typed")
   if not tab.js(f"window.__omarchy.holds({n}, {json.dumps(made)})"):
     raise ComputerError(f"{label} did not take the password as it is saved: ask the person to choose one")
   return {"filled": _shown(tab, n), "note": f"A new password, saved in the person's keyring for {where.hostname}"}

@@ -883,8 +883,18 @@
 
     order: () => ({ site: location.host, shop: cut(clean(document.querySelector("meta[property='og:site_name']")?.content) || location.host), total: orderTotal() }),
     lines: () => window.__omarchy.text(200000).text.split("\n").map(clean).filter(Boolean),
-    // Holds a password made for the person, whatever the page turns its field into.
-    keepSecret: n => { const el = element(n); if (el) el.__omarchySecret = true },
+    // A password made for the person is put in, and stays a secret whatever the page turns its field into.
+    putSecret: (n, text) => {
+      const el = element(n)
+      if (!el) return false
+      el.__omarchySecret = true
+      el.style.setProperty("-webkit-text-security", "disc", "important")
+      el.focus()
+      el.select()
+      return active() === el && document.execCommand("insertText", false, text)
+    },
+    // Whether keys write where the focus is.
+    typing: () => { const el = active(); return !!el && typed(el) },
     holds: (n, text) => element(n)?.value === text,
     commitment(n) {
       const el = element(n)
@@ -1169,8 +1179,11 @@
     // Whether a new password belongs here: not the one an account has already, a code or a card number.
     takesNewPassword: n => {
       const el = element(n)
-      return !!el && tag(el) === "input" && el.type === "password"
-        && !/current-password|one-time-code|cc-/.test(el.getAttribute("autocomplete") || "")
+      if (!el || tag(el) !== "input" || el.type !== "password") return false
+      const fills = el.getAttribute("autocomplete") || ""
+      if (/new-password/.test(fills)) return true
+      const submit = [...(el.form?.elements || [])].find(e => e.type === "submit")
+      return !/current-password|one-time-code|cc-/.test(fills) && !/\b(current|old|existing)\b/i.test(name(el)) && !(submit && /^(log|sign) ?in\b/i.test(name(submit)))
     },
     longest: n => element(n)?.maxLength ?? -1,
 

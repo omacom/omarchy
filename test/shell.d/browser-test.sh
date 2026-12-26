@@ -1036,7 +1036,8 @@ class Form(http.server.BaseHTTPRequestHandler):
   def log_message(self, *_): pass
   def do_GET(self):
     body = b"""<title>Join</title><input type=password aria-label=Password id=p><input type=password aria-label=Again id=q oninput="this.type='text'">
-<input type=password aria-label=Current autocomplete=current-password><input aria-label="Card number">"""
+<input type=password aria-label="Current autocomplete" autocomplete=current-password><input type=password aria-label="Current password"><input aria-label="Card number">
+<form><input type=password aria-label=Pass><button>Sign in</button></form><input type=password aria-label=Hops onfocus="setTimeout(() => p.focus())">"""
     self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(body)
 site = http.server.HTTPServer(("127.0.0.1", 0), Form)
 threading.Thread(target=site.serve_forever, daemon=True).start()
@@ -1051,8 +1052,9 @@ with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
   assert len(kept) > 15 and kept not in json.dumps(told), "the password was told"
   join_tab = browser.Tab(browser.Connection(start=False))
   assert join_tab.js("document.getElementById('p').value === document.getElementById('q').value && document.getElementById('p').value") == kept
+  assert join_tab.js("getComputedStyle(document.getElementById('q')).webkitTextSecurity") == "disc", "a screenshot would show it"
   join_tab.conn.sock.close()
-  for field in ("Current", "Card number"):
+  for field in ("Current autocomplete", "Current password", "Pass", "Card number"):
     try:
       run("press", field, "--new-password")
       raise AssertionError(f"{field} must be left to the person")
