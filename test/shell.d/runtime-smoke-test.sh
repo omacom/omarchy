@@ -1136,19 +1136,25 @@ for _ in {1..80}; do
   grep -q "widget-panel open" "$SCRATCH_LOG" && break
   sleep 0.1
 done
-echo "// saved" >>"$widget_panel_dir/Panel.qml"
+sed -i 's/widget-panel open/widget-panel edited open/' "$widget_panel_dir/Panel.qml"
 widget_panel_refused=0
-for _ in {1..60}; do
+summon_widget_panel() {
   [[ $(scratch_ipc shell summon "$widget_panel_id" '{}' 2>/dev/null || true) == "ok" ]] || widget_panel_refused=$((widget_panel_refused + 1))
+}
+# The old panel's close() starts the gap, so the last summon lands in it.
+for _ in {1..200}; do
+  grep -q "widget-panel close" "$SCRATCH_LOG" && break
+  summon_widget_panel
 done
+summon_widget_panel
 grep -q "widget-panel close" "$SCRATCH_LOG" ||
   fail_with_log "an open panel of a widget-and-panel plugin is closed when the plugin reloads"
 (( widget_panel_refused == 0 )) ||
   fail_with_log "a summon while a widget-and-panel plugin reloads is kept ($widget_panel_refused refused)"
 for _ in {1..40}; do
-  (( $(grep -c "widget-panel open" "$SCRATCH_LOG") >= 2 )) && break
+  grep -q "widget-panel edited open" "$SCRATCH_LOG" && break
   sleep 0.1
 done
-(( $(grep -c "widget-panel open" "$SCRATCH_LOG") >= 2 )) ||
+grep -q "widget-panel edited open" "$SCRATCH_LOG" ||
   fail_with_log "a summon while a widget-and-panel plugin reloads opens the new panel"
 pass "a widget-and-panel plugin is closed and summoned correctly while it reloads"
