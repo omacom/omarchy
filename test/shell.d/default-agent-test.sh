@@ -850,6 +850,26 @@ PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_
 rm -f "$gui_bin/omarchy-launch-tui"
 pass "--pick follows per-account GUI/CLI preference and delivers GUI Make deep links"
 
+(
+  export HOME="$test_tmp/mask" XDG_DATA_DIRS="$gui_data"
+  export XDG_DATA_HOME="$HOME/.local/share"
+  apps="$XDG_DATA_HOME/applications"
+  mkdir -p "$apps"
+  [[ $("$ROOT/bin/omarchy-agent-app-id" codex) == "chatgpt" ]] || fail "Codex finds the installed ChatGPT app"
+  printf '[Desktop Entry]\nHidden=true\n' >"$apps/chatgpt.desktop"
+  "$ROOT/bin/omarchy-agent-app-id" codex && fail "a hidden entry masks the installed desktop app"
+  launcher="$apps/omarchy-agent-codex.desktop"
+  "$ROOT/bin/omarchy-agent-launcher" codex
+  [[ -f $launcher ]] || fail "a masked app gets a terminal launcher"
+  echo custom >"$launcher"
+  "$ROOT/bin/omarchy-agent-launcher" codex
+  [[ $(<"$launcher") == "custom" ]] || fail "choosing Codex again preserves a customized launcher"
+  rm "$launcher"
+  mkdir "$launcher"
+  "$ROOT/bin/omarchy-agent-launcher" codex || fail "a directory at the launcher path must not block migration"
+  rmdir "$launcher" || fail "the launcher directory must stay empty"
+)
+
 # Multi-account GUI launches isolate Claude and Codex added accounts in
 # per-account --user-data-dir profiles (plus CODEX_HOME for Codex), match only
 # the requested account's window, and gracefully restart Antigravity when

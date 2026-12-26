@@ -18,9 +18,12 @@ applications="$HOME/.local/share/applications"
 omarchy-agent-app-id "$agent" >/dev/null && exit 0
 
 if [[ $agent =~ ^[a-z0-9-]+$ && -f $OMARCHY_PATH/default/applications/$entry ]]; then
+  # A user may have edited the terminal launcher or linked their own.
+  [[ -e $applications/$entry || -L $applications/$entry ]] && exit 0
+
   # A launcher that couldn't be written fails, so the migration adding one
   # stays pending until it can be.
   mkdir -p "$applications" || exit 1
-  install -m 644 "$OMARCHY_PATH/default/applications/$entry" "$applications/$entry" || exit 1
+  install -T -m 644 "$OMARCHY_PATH/default/applications/$entry" "$applications/$entry" || exit 1
   update-desktop-database "$applications" 2>/dev/null || true
 fi
