@@ -701,7 +701,7 @@ class StubVoiceHandler(http.server.BaseHTTPRequestHandler):
     body = json.dumps({
       "models": {"stt": ["s"], "tts": ["t"], "vad": ["v"], "turn": ["u"]},
       "stt_languages": ["en_US", "tl"],
-      "tts_languages": ["da", "tl"], "voices": ["woman"], "tts_presets": {"da": ["woman"]},
+      "tts_languages": ["da", "tl", "pt-BR"], "voices": ["woman"], "tts_presets": {"da": ["woman"], "pt-BR": ["br_voice"]},
     }).encode()
     self.send_response(200)
     self.send_header("Content-Length", str(len(body)))
@@ -769,6 +769,9 @@ try:
   assert stub_speech_requests[-1]["voice"] == "man"
   cli.synthesize("Hej", voice="man", language="sv")
   assert stub_speech_requests[-1]["voice"] == "man"
+  cli.synthesize("Olá", language="pt")
+  assert stub_speech_requests[-1]["language"] == "pt-BR"
+  assert stub_speech_requests[-1]["voice"] == "br_voice"
   cli.synthesize("Kumusta", language="fil")
   assert stub_speech_requests[-1]["language"] == "tl"
   # The server drops idle kept-alive connections, as voice-lite does while a
