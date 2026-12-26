@@ -317,27 +317,74 @@ func (s *Syncer) hasValidManifest(image string) bool {
 	return err == nil && st.Mode().IsRegular()
 }
 
-func (s *Syncer) currentImage(pkgbase string) string {
+func isMissingOrInvalidPathErr(err error) bool {
+	return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ELOOP)
+}
+
+// inspectCurrentLink validates Store/current/<pkgbase>, distinguishing definitely
+// broken/dangling links (broken=true, err=nil) from transient read/permission errors
+// (err!=nil) so sync never deletes a valid boot image on a read error.
+func (s *Syncer) inspectCurrentLink(pkgbase string) (img string, broken bool, err error) {
 	if pkgbase == "" {
-		return ""
+		return "", true, nil
 	}
 	link := filepath.Join(s.Store, "current", pkgbase)
 	target, err := os.Readlink(link)
 	if err != nil {
-		return ""
+		if isMissingOrInvalidPathErr(err) {
+			return "", true, nil
+		}
+		return "", false, err
 	}
-	img := filepath.Base(target)
-	if !s.hasValidManifest(img) {
-		return ""
+	img = filepath.Base(target)
+	if img == "" || img == "." || img == ".." {
+		return "", true, nil
 	}
 	linkSt, err := os.Stat(link)
-	if err != nil || !linkSt.IsDir() {
-		return ""
+	if err != nil {
+		if isMissingOrInvalidPathErr(err) {
+			return "", true, nil
+		}
+		return "", false, err
 	}
-	dirSt, err := os.Stat(s.imageDir(img))
-	if err != nil || !dirSt.IsDir() || !os.SameFile(linkSt, dirSt) {
-		return ""
+	if !linkSt.IsDir() {
+		return "", true, nil
 	}
+	dir := s.imageDir(img)
+	dirSt, err := os.Stat(dir)
+	if err != nil {
+		if isMissingOrInvalidPathErr(err) {
+			return "", true, nil
+		}
+		return "", false, err
+	}
+	if !dirSt.IsDir() || !os.SameFile(linkSt, dirSt) {
+		return "", true, nil
+	}
+	manifestPath := filepath.Join(dir, "manifest")
+	mSt, err := os.Stat(manifestPath)
+	if err != nil {
+		if isMissingOrInvalidPathErr(err) {
+			return "", true, nil
+		}
+		return "", false, err
+	}
+	if !mSt.Mode().IsRegular() {
+		return "", true, nil
+	}
+	f, err := os.Open(manifestPath)
+	if err != nil {
+		if isMissingOrInvalidPathErr(err) {
+			return "", true, nil
+		}
+		return "", false, err
+	}
+	_ = f.Close()
+	return img, false, nil
+}
+
+func (s *Syncer) currentImage(pkgbase string) string {
+	img, _, _ := s.inspectCurrentLink(pkgbase)
 	return img
 }
 
@@ -426,27 +473,6 @@ func (s *Syncer) isModulesDirOwned(root, dir string) bool {
 	}
 	pacArgs = append(pacArgs, "-Qo", "--", filepath.Join(dir, "modules.builtin"))
 	return s.Runner.Run("pacman", pacArgs...).ExitCode == 0
-}
-
-func (s *Syncer) isPkgbaseOwned(root, pkgbase string) bool {
-	entries, err := os.ReadDir(filepath.Join(root, "usr/lib/modules"))
-	if err != nil {
-		return false
-	}
-	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".") {
-			continue
-		}
-		dir := filepath.Join(root, "usr/lib/modules", entry.Name())
-		raw, err := os.ReadFile(filepath.Join(dir, "pkgbase"))
-		if err != nil || strings.TrimSpace(string(raw)) != pkgbase {
-			continue
-		}
-		if s.isModulesDirOwned(root, dir) {
-			return true
-		}
-	}
-	return false
 }
 
 // RootKernels lists installed kernels in root. Those whose modules.builtin is owned
@@ -620,7 +646,11 @@ func (s *Syncer) pruneCurrent(root string) error {
 		if !IsSymlink(link) {
 			continue
 		}
-		if s.currentImage(e.Name()) == "" {
+		_, broken, err := s.inspectCurrentLink(e.Name())
+		if err != nil {
+			return fmt.Errorf("checking current/%s: %w", e.Name(), err)
+		}
+		if broken {
 			_ = os.Remove(link)
 			s.warn("removing broken current/%s link", e.Name())
 			continue
@@ -635,13 +665,13 @@ func (s *Syncer) pruneCurrent(root string) error {
 		s.warn("skipping current/ prune because %s has an empty pkgbase file", root)
 		return nil
 	}
-	// Clear a stale restored_kernel pin only once pacman actually owns that
-	// pkgbase again (verified via pacman -Qo, not RootKernels' unowned fallback)
-	// or the pinned image/modules tree no longer matches.
+	// Clear a stale restored_kernel pin only once that exact pinned KVER is
+	// owned by pacman (verified via pacman -Qo) or current/<pkgbase>/modules
+	// no longer match the pinned KVER.
 	kernels := rootKernels
 	if pin, err := s.stateGet("restored_kernel"); err == nil && pin != "" {
 		pinPkg, pinKver, ok := s.restoredPin(root)
-		if !ok || s.isPkgbaseOwned(root, pinPkg) {
+		if !ok || s.isModulesDirOwned(root, filepath.Join(root, "usr/lib/modules", pinKver)) {
 			_ = s.stateSet("restored_kernel", "")
 		} else if !slices.ContainsFunc(rootKernels, func(k KernelInfo) bool { return k.Pkgbase == pinPkg }) {
 			kernels = append(slices.Clone(rootKernels), KernelInfo{Pkgbase: pinPkg, Kver: pinKver})
@@ -1148,7 +1178,12 @@ func (s *Syncer) CmdSync() error {
 			}
 		}
 	}
+	publishedPkgbase := make(map[string]bool, len(liveKernels))
 	for _, k := range liveKernels {
+		if publishedPkgbase[k.Pkgbase] {
+			continue
+		}
+		publishedPkgbase[k.Pkgbase] = true
 		img := s.currentImage(k.Pkgbase)
 		if img == "" {
 			s.log("no boot image stored for %s %s; run omarchy-boot-rebuild", k.Pkgbase, k.Kver)
@@ -2384,7 +2419,7 @@ func (s *Syncer) CmdRestoreCommit() error {
 	if err := AtomicSymlink("../images/"+image, filepath.Join(s.Store, "current", pkgbase)); err != nil {
 		return err
 	}
-	if !s.isPkgbaseOwned(s.CommitRoot, pkgbase) {
+	if !s.isModulesDirOwned(s.CommitRoot, filepath.Join(s.CommitRoot, "usr/lib/modules", restoredKver)) {
 		if err := s.stateSet("restored_kernel", pkgbase+" "+restoredKver); err != nil {
 			return err
 		}

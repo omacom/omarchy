@@ -658,6 +658,7 @@ type enrollTx struct {
 	preBareSlots       []string
 	existingPinSlots   []string
 	recoveryAddStarted bool
+	recoveryKey        string
 	createdRecovery    bool
 	newRecoverySlot    string
 	stagedRK           bool
@@ -726,7 +727,12 @@ func (tx *enrollTx) cleanup(rc int) {
 			switch len(extraBare) {
 			case 0:
 			case 1:
-				tx.newRecoverySlot = extraBare[0]
+				if tx.recoveryKey != "" && tx.app.testPassphrase(tx.dev, tx.recoveryKey, extraBare[0]) == 0 {
+					tx.newRecoverySlot = extraBare[0]
+				} else {
+					fmt.Fprintf(tx.app.stderr, "New bare keyslot %s does not match the generated recovery key; refusing to wipe it during rollback.\n", extraBare[0])
+					keepPending = true
+				}
 			default:
 				fmt.Fprintf(tx.app.stderr, "Multiple new bare keyslots (%s) found during rollback; cannot determine recovery slot ownership safely.\n", strings.Join(extraBare, " "))
 				keepPending = true
@@ -745,6 +751,7 @@ func (tx *enrollTx) cleanup(rc int) {
 		}
 	}
 
+	tx.recoveryKey = ""
 	tx.app.luksPruneOmarchyTokens(tx.dev)
 	if tx.pendingWritten && !keepPending {
 		os.Remove(tx.app.pendingFile)
@@ -917,6 +924,7 @@ func (a *tpm2App) enrollCore(unlockMode, stageUser string) (rc int) {
 			return 1
 		}
 		tx.pendingWritten = true
+		tx.recoveryKey = generatedRK
 		tx.recoveryAddStarted = true
 		addRes := a.runner.run(cmdSpec{
 			name: "cryptsetup",

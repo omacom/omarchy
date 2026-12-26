@@ -59,12 +59,14 @@ for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
   stamp="$OMARCHY_PATH/bin/.${name}-core.rev"
   tmp_core="$OMARCHY_PATH/bin/.${name}-core.$$"
   tree_rev=$(git -C "$OMARCHY_PATH" rev-parse "HEAD:cmd/$name" 2>/dev/null || true)
-  tree_dirty=0
-  git -C "$OMARCHY_PATH" diff --quiet -- "cmd/$name" 2>/dev/null || tree_dirty=1
+  tree_clean=0
+  if [[ -n $tree_rev && -z $(git -C "$OMARCHY_PATH" status --porcelain -- "cmd/$name" 2>/dev/null) ]]; then
+    tree_clean=1
+  fi
 
   if command -v go >/dev/null && (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$tmp_core" .); then
     mv -f -- "$tmp_core" "$core"
-    if [[ -n $tree_rev && $tree_dirty == 0 ]]; then
+    if [[ $tree_clean == 1 ]]; then
       printf '%s\n' "$tree_rev" >"$stamp"
     else
       rm -f -- "$stamp"
@@ -72,7 +74,7 @@ for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
     continue
   fi
   rm -f -- "$tmp_core"
-  if [[ -x $core && -n $tree_rev && $tree_dirty == 0 && -f $stamp && $(<"$stamp") == "$tree_rev" ]]; then
+  if [[ -x $core && -n $tree_rev && -f $stamp && $(<"$stamp") == "$tree_rev" ]]; then
     echo "Warning: couldn't rebuild ${name}-core (requires Go); keeping existing $core matching HEAD:cmd/$name." >&2
     continue
   fi

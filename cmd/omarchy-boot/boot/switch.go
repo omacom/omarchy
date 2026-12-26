@@ -289,6 +289,9 @@ func isValidFallbackEntry(info bootEntryInfo) bool {
 			return false
 		}
 	}
+	if strings.Contains(devPath, "usb(") && !strings.Contains(label, "limine") && !strings.Contains(devPath, `\efi\limine\`) && !strings.Contains(devPath, "/efi/limine/") {
+		return false
+	}
 	if strings.Contains(label, "linux boot manager") && !strings.Contains(devPath, `\efi\limine\`) && !strings.Contains(devPath, "/efi/limine/") {
 		return false
 	}

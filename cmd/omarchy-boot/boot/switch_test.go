@@ -228,6 +228,11 @@ func TestFilterBootOrderAndRegisterTrial(t *testing.T) {
 			table: "BootOrder: 0001,0007,0003\nBoot0001* Windows Boot Manager\nBoot0007* Realtek NIC Boot\tPciRoot(0x0)/Pci(0x1c,0x0)/MAC(001122334455,1)/IPv6(::)\nBoot0003* Omarchy Boot\n",
 			want:  "0001,0007,0003",
 		},
+		{
+			name:  "stale USB installer stick with USB() device path",
+			table: "BootOrder: 0001,0008,0003\nBoot0001* Windows Boot Manager\nBoot0008* UEFI: SanDisk\tPciRoot(0x0)/Pci(0x14,0x0)/USB(2,0)/HD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)\nBoot0003* Omarchy Boot\n",
+			want:  "0001,0008,0003",
+		},
 	}
 	for _, tc := range badTables {
 		if _, err := FilterBootOrder(tc.table, tc.want, "0003", true); err == nil {
