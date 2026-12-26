@@ -156,6 +156,14 @@ omarchy-skin set Omarchy >/dev/null 2>&1
 [[ $(omarchy-theme-list --user) == "charcoal" ]] && omarchy-theme-remove charcoal >/dev/null || fail "leaving the skin makes the personal theme removable again"
 echo '{"name":"Tiny Computer 2.0","theme":"plaid"}' >"$skin/skin.json"
 ! omarchy-skin set "Tiny Computer 2.0" >/dev/null 2>&1 && [[ $(desktop) == "$start" && $(omarchy-skin current) == "Omarchy" ]] || fail "a skin that names a theme it lacks changes nothing"
+for part in icons cursors screensaver workspaces; do
+  jq -n --arg part "$part" '{name:"Tiny Computer 2.0", ($part):"missing"}' >"$skin/skin.json"
+  ! omarchy-skin set "Tiny Computer 2.0" >/dev/null 2>&1 && [[ ! -e $state/skin && ! -e $HOME/.local/state/omarchy/skin/before.json ]] || fail "invalid $part must be refused before the switch"
+done
+mkdir "$skin/themes/long-gone"
+echo '{"name":"Tiny Computer 2.0","theme":"long-gone"}' >"$skin/skin.json"
+! omarchy-skin set "Tiny Computer 2.0" >/dev/null 2>&1 || fail "a failed theme switch must fail the skin switch"
+omarchy-skin set Omarchy >/dev/null 2>&1
 
 omarchy-skin remove "Tiny Computer 2.0" >/dev/null 2>&1
 [[ $(desktop) == "$start" && $(offered) == "$everything" && -z $(ls -A "$HOME/.config/omarchy/skins") ]] || fail "removing a skin leaves it, and nothing of it behind"

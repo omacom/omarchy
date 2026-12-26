@@ -71,8 +71,13 @@ label() {
 piece() {
   local dir="$1" kind="$2" folder="$3" name
   name=$(jq -r --arg kind "$kind" '.[$kind] // empty' "$dir/skin.json")
-  [[ -d $dir/$folder ]] || name=$(jq -r --arg kind "$kind" '.[$kind] // empty' "$BEFORE")
+  if [[ ! -d $dir/$folder && -z $name ]]; then
+    jq -r --arg kind "$kind" '.[$kind] // empty' <<<"$4"
+    return
+  fi
   [[ -n $name ]] || name=$(find "$dir/$folder" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | head -n 1)
+  [[ -n $name && -d $dir/$folder/$name ]] || fail "missing $kind '$name' in ${dir##*/}"
+  [[ $kind != "screensaver" || -f $dir/$folder/$name/Screensaver.qml ]] || fail "missing Screensaver.qml in $name"
   echo "$name"
 }
 
@@ -226,7 +231,7 @@ cmd_relay() {
 }
 
 cmd_set() {
-  local name dir skin theme workspaces title
+  local name dir skin before theme icons cursors screensaver workspaces title
   name=$(slug "${1:-}")
 
   if [[ $name == "omarchy" ]]; then
@@ -238,35 +243,40 @@ cmd_set() {
     fail "no skin called '${1:-}'; omarchy skin list names them"
   fi
 
-  theme=$(piece "$dir" theme themes)
-  [[ ! -d $dir/themes || -d $dir/themes/$theme ]] || fail "'$1' has no theme called '$theme', so nothing was changed"
+  skin=$(<"$dir/skin.json")
+  workspaces=$(jq -r '.workspaces // "floating"' <<<"$skin")
+  [[ $workspaces =~ ^(dwindle|floating|scrolling)$ ]] || fail "unknown workspace layout '$workspaces'"
 
   # A snapshot still here is of a desktop that has yet to come back.
-  if [[ ! -s $BEFORE ]]; then
-    snapshot | write "$BEFORE"
-    [[ -s $BEFORE ]] || fail "could not keep the desktop as it is, so nothing was changed"
+  if [[ -s $BEFORE ]]; then
+    before=$(<"$BEFORE")
+  else
+    before=$(snapshot) || fail "could not keep the desktop as it is, so nothing was changed"
   fi
 
-  skin=$(<"$dir/skin.json")
-  theme=$(piece "$dir" theme themes)
+  theme=$(piece "$dir" theme themes "$before") || exit 1
+  icons=$(piece "$dir" icons icons "$before") || exit 1
+  cursors=$(piece "$dir" cursors cursors "$before") || exit 1
+  screensaver=$(piece "$dir" screensaver screensavers "$before") || exit 1
+  [[ -s $BEFORE ]] || write "$BEFORE" <<<"$before" || fail "could not save the desktop, so nothing was changed"
+
   cover
   # Another skin's theme by the same name is another theme.
   [[ $(current) == "$dir" || ! -d $dir/themes || $theme != "$(cat "$CURRENT/theme.name" 2>/dev/null)" ]] || rm -f "$CURRENT/theme.name"
   link_fonts "$dir"
-  printf '%s\n' "$dir" | write "$ACTIVE"
+  printf '%s\n' "$dir" | write "$ACTIVE" || fail "could not save the active skin"
 
-  name_piece icons "$(piece "$dir" icons icons)"
-  name_piece cursors "$(piece "$dir" cursors cursors)"
+  name_piece icons "$icons" || exit 1
+  name_piece cursors "$cursors" || exit 1
 
   # The theme goes first, as the icons and cursors are drawn in its colors.
-  set_theme "$theme"
+  set_theme "$theme" || exit 1
   # What it doesn't lay out stays as it was before.
   lay_out "$(jq --slurpfile before "$BEFORE" '$before[0].shell + .' <<<"$skin")"
-  omarchy-icons-set "$(piece "$dir" icons icons)"
-  omarchy-cursors set "$(piece "$dir" cursors cursors)"
-  name_piece screensaver "$(piece "$dir" screensaver screensavers)"
-  workspaces=$(jq -r '.workspaces // "floating"' <<<"$skin")
-  omarchy-hyprland-workspace-layout-default "$workspaces" --quiet
+  omarchy-icons-set "$icons" || exit 1
+  omarchy-cursors set "$cursors" || exit 1
+  name_piece screensaver "$screensaver" || exit 1
+  omarchy-hyprland-workspace-layout-default "$workspaces" --quiet || exit 1
   if [[ $dir == "$INSTALLED"/* ]]; then skin_login none; else skin_login "$name"; fi
   title=$(jq -r '.greeting.title? // empty' <<<"$skin")
   [[ -z $title ]] || omarchy-notification-send -u low "$title" "$(jq -r '.greeting.body? // empty' <<<"$skin")" >/dev/null 2>&1
@@ -306,8 +316,7 @@ leave() {
   omarchy-cursors set "$(jq -r .cursors <<<"$before")" || omarchy-cursors set adwaita
   name_piece screensaver "$(jq -r .screensaver <<<"$before")"
 
-  rm -rf "$LAYOUTS"
-  mv "$LAYOUTS.next" "$LAYOUTS"
+  rm -rf "$LAYOUTS" && mv -T "$LAYOUTS.next" "$LAYOUTS" || fail "could not restore the workspace layouts, the snapshot was kept"
   omarchy-restart-hyprctl
   omarchy-shell -q omarchy.workspaces refresh
   omarchy-shell -q omarchy.dock refresh
