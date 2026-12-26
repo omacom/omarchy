@@ -1293,9 +1293,9 @@
       }
       const finish = () => { observer.disconnect(); clearTimeout(timer); clearTimeout(cap); done(true) }
       const quieted = () => { if (!busy()) finish() }
-      // What keeps changing in the same place is a clock or a banner that turns, and never ends.
+      // A clock may tick forever, but a style change can still move a button out from under a press.
       const turns = new Map()
-      const news = change => change.type === "childList" || turns.set(change.target, (turns.get(change.target) || 0) + 1).get(change.target) <= 6
+      const news = change => change.type === "childList" || change.attributeName === "style" || turns.set(change.target, (turns.get(change.target) || 0) + 1).get(change.target) <= 6
       const observer = new MutationObserver(changes => { if (changes.filter(news).length) { clearTimeout(timer); timer = setTimeout(quieted, quiet) } })
       observer.observe(document, { subtree: true, childList: true, characterData: true,
         attributeFilter: ["class", "style", "hidden", "disabled", "open", "inert", "href", "aria-hidden", "aria-disabled", "aria-expanded", "aria-busy"] })

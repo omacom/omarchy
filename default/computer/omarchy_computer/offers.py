@@ -15,10 +15,9 @@ from urllib.parse import urlsplit
 from . import browserd
 from .commitment import Confirmation
 from .errors import ComputerError, NotFound
+from .wallet import DIGITS
 
 MOST = 8
-DIGITS = {**dict.fromkeys(("BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF"), 0),
-          **dict.fromkeys(("BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"), 3)}
 
 
 class Refused(ComputerError):

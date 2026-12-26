@@ -107,8 +107,8 @@ def _phrases(text: str) -> str:
 NEGATED = re.compile(r"^(?:ne pas|no|nao|non|ala|nie|ne|nu(?= (?:sterge|stergeti|goleste|trimite|publica|cumpara|plateste)(?!\w))|\u043d\u0435|jangan|khong|\u0644\u0627|\u05dc\u05d0) |(?<!\w)(?:nicht|niet|ikke|inte)(?!\w)")
 
 # Placing an order is more than placing: what spends is looked for before what sends.
-PHRASES = [(loss, ELSEWHERE[loss]) for loss in (ERASES, SPENDS, SENDS)]
-SPACED = [(re.compile(rf"^(?:{(some := _phrases(text))})(?!\w)|(?<!\w)(?:{some})$"), loss) for loss, text in PHRASES]
+PHRASES = [(loss, _phrases(ELSEWHERE[loss])) for loss in (ERASES, SPENDS, SENDS)]
+SPACED = [(re.compile(rf"^(?:{some})(?!\w)|(?<!\w)(?:{some})$"), loss) for loss, some in PHRASES]
 # Unsaved changes are named with a no that says nothing of what is done to them.
 UNSAVED_ONES = re.compile(r"(?<!\w)(?:nicht|niet|ikke|inte) (?:gespeichert\w*|opgeslagen|gemte?|lagrede|sparade?) ")
 UNSAVED = re.compile("|".join(rf"(?<!\w){re.escape(p)}(?!\w)" for p in sorted({
@@ -131,7 +131,7 @@ ASKED = re.compile(r"^(?:are you sure(?: that)? you want to|(?:do|would) you (?:
 # A question names what it would do anywhere in it, often in the passive: "The file will be permanently deleted".
 QUESTIONS = (
   (re.compile(r"\b(?:delete|deleting|deletes|(?:be|is|are|being) (?:\w+ )?(?:deleted|erased|destroyed|wiped|purged|lost|overwritten|discarded|uninstalled)|"
-              r"erase|destroy|purge|wipe|overwrite|uninstall|discard|unsaved|permanently|irreversibl[ey]|will lose|without saving|"
+              r"geloscht werden|sera supprimee?|erase|destroy|purge|wipe|overwrite|uninstall|discard|unsaved|permanently|irreversibl[ey]|will lose|without saving|"
               r"(?:cannot|cant|can not) be (?:undone|recovered|restored|reversed)|empty (?:the )?(?:trash|recycle bin)|"
               r"already exists\b.*\breplac(?:e|ing)|replac(?:e|ing)\b.*\balready exists|format (?:the |this )?(?:disk|drive|partition|volume))\b"), ERASES),
   (re.compile(r"\b(?:send (?:the |this |your |an? |it\b|to |\d+)|be (?:sent|published|posted|shared)|publish|made public|"
@@ -222,7 +222,7 @@ def _asked(question: str) -> str | None:
   return None
 
 
-ANYWHERE = [(re.compile(rf"(?<!\w)(?:{_phrases(text)})(?!\w)"), loss) for loss, text in PHRASES]
+ANYWHERE = [(re.compile(rf"(?<!\w)(?:{some})(?!\w)"), loss) for loss, some in PHRASES]
 NOTIFICATIONS = "org.freedesktop.Notifications"
 NOTIFICATION_PATH = "/org/freedesktop/Notifications"
 

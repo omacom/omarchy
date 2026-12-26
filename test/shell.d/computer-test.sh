@@ -80,7 +80,8 @@ for label in ("Nu kopen", "Nu bestellen", "K\u00f8b nu", "Bestelling plaatsen"):
 # A label that only says yes is judged by what its dialog asks, and a no never is.
 for label, question, risky in (("OK", "Delete this file? This cannot be undone.", True), ("OK", "Settings saved", False),
                                ("Continue", "Your card will be charged $5", True), ("OK", "Payment received", False),
-                               ("OK", "Send message?", True), ("Ja", "M\u00f6chten Sie die Datei l\u00f6schen?", True), ("No", "Delete it?", False), ("OK", None, False)):
+                               ("OK", "Send message?", True), ("Ja", "M\u00f6chten Sie die Datei l\u00f6schen?", True), ("Ja", "Soll das Konto gelöscht werden?", True),
+                               ("Oui", "Votre compte sera supprimé", True), ("No", "Delete it?", False), ("OK", None, False)):
   assert bool(consequence(label, question)) is risky, (label, question)
 
 # Whom a message goes to does not make it information, and Replace answers a question asked outside a dialog's role.
