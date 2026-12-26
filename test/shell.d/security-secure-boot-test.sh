@@ -4,6 +4,7 @@ set -euo pipefail
 
 # shellcheck source=test/shell.d/base-test.sh
 source "$(dirname "$0")/base-test.sh"
+source "$SHELL_TEST_DIR/boot-core.sh"
 
 unset OMARCHY_PRESENTATION
 

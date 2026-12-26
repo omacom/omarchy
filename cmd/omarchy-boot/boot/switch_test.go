@@ -1,0 +1,1158 @@
+package boot
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func newTestSwitcher(t *testing.T, r *fakeRunner) (*Switcher, string) {
+	t.Helper()
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	esp := filepath.Join(tmp, "esp")
+	snaps := filepath.Join(tmp, "snapshots")
+	rootDir := filepath.Join(tmp, "root")
+	efivars := filepath.Join(tmp, "efivars")
+	os.MkdirAll(store, 0o755)
+	os.MkdirAll(filepath.Join(esp, "EFI/Linux"), 0o755)
+	os.MkdirAll(snaps, 0o755)
+	os.MkdirAll(rootDir, 0o755)
+	os.MkdirAll(efivars, 0o755)
+
+	mid := filepath.Join(tmp, "machine-id")
+	bid := filepath.Join(tmp, "boot-id")
+	loaderSrc := filepath.Join(tmp, "systemd-bootx64.efi")
+	os.WriteFile(mid, []byte("0123456789abcdef0123456789abcdef\n"), 0o644)
+	os.WriteFile(bid, []byte("11111111-1111-1111-1111-111111111111\n"), 0o644)
+	os.WriteFile(loaderSrc, []byte("systemd-boot\n"), 0o644)
+
+	return &Switcher{
+		Store:           store,
+		ESP:             esp,
+		Boot:            esp,
+		EFIArch:         "x64",
+		LoaderSource:    loaderSrc,
+		LoaderPath:      `\EFI\systemd\systemd-bootx64.efi`,
+		Fallback:        "EFI/BOOT/BOOTX64.EFI",
+		LoaderLabel:     "Omarchy Boot",
+		BootDefaults:    filepath.Join(tmp, "defaults"),
+		Top:             filepath.Join(tmp, "top"),
+		MachineIDFile:   mid,
+		BootIDFile:      bid,
+		PacmanHooksDir:  filepath.Join(tmp, "hooks"),
+		SnapshotsDir:    snaps,
+		RootDir:         rootDir,
+		EFIVarsDir:      efivars,
+		ProvisioningKey: filepath.Join(tmp, "no-provisioning-key"),
+		Runner:          r,
+		Stdin:           strings.NewReader(""),
+		Stdout:          &bytes.Buffer{},
+		Stderr:          &bytes.Buffer{},
+	}, tmp
+}
+
+func writeEFIVar(t *testing.T, dir, name, val string) {
+	t.Helper()
+	var buf bytes.Buffer
+	buf.Write([]byte{7, 0, 0, 0})
+	for _, b := range []byte(val) {
+		buf.WriteByte(b)
+		buf.WriteByte(0)
+	}
+	buf.Write([]byte{0, 0})
+	if err := os.WriteFile(filepath.Join(dir, name+"-"+LoaderGUID), buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBackupAndRestoreESP(t *testing.T) {
+	// Pre-existing systemd-boot is backed up once and restored on revert.
+	w, _ := newTestSwitcher(t, &fakeRunner{})
+	os.MkdirAll(filepath.Join(w.ESP, "EFI/systemd"), 0o755)
+	os.MkdirAll(filepath.Join(w.ESP, "loader"), 0o755)
+	os.WriteFile(filepath.Join(w.ESP, "EFI/systemd/systemd-bootx64.efi"), []byte("theirs\n"), 0o644)
+	os.WriteFile(filepath.Join(w.ESP, "loader/loader.conf"), []byte("default theirs\n"), 0o644)
+	os.WriteFile(filepath.Join(w.ESP, "EFI/Linux/other-os.efi"), []byte("theirs\n"), 0o644)
+
+	if err := w.BackupESP(); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(w.ESP, "EFI/systemd/systemd-bootx64.efi"), []byte("ours\n"), 0o644)
+	os.WriteFile(filepath.Join(w.ESP, "loader/loader.conf"), []byte("default omarchy\n"), 0o644)
+	os.WriteFile(filepath.Join(w.ESP, "EFI/Linux/omarchy-01234567-linux-omarchy-abc.efi"), []byte("ours\n"), 0o644)
+	// Second BackupESP must not overwrite first backup.
+	if err := w.BackupESP(); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.RestoreESP(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, _ := os.ReadFile(filepath.Join(w.ESP, "EFI/systemd/systemd-bootx64.efi")); string(got) != "theirs\n" {
+		t.Fatalf("loader not restored: %q", got)
+	}
+	if got, _ := os.ReadFile(filepath.Join(w.ESP, "loader/loader.conf")); string(got) != "default theirs\n" {
+		t.Fatalf("loader.conf not restored: %q", got)
+	}
+	if FileExists(filepath.Join(w.ESP, "EFI/Linux/omarchy-01234567-linux-omarchy-abc.efi")) {
+		t.Fatal("our UKI should be removed")
+	}
+	if !FileExists(filepath.Join(w.ESP, "EFI/Linux/other-os.efi")) {
+		t.Fatal("other-os UKI should stay")
+	}
+
+	// Early stop before BackupESP: RestoreESP leaves foreign systemd-boot untouched.
+	w2, _ := newTestSwitcher(t, &fakeRunner{})
+	os.MkdirAll(filepath.Join(w2.ESP, "EFI/systemd"), 0o755)
+	os.WriteFile(filepath.Join(w2.ESP, "EFI/systemd/systemd-bootx64.efi"), []byte("theirs\n"), 0o644)
+	w2.stateSet("backend", "limine")
+	if err := w2.RestoreESP(); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(w2.ESP, "EFI/systemd/systemd-bootx64.efi")); string(got) != "theirs\n" {
+		t.Fatalf("early stop disturbed foreign loader: %q", got)
+	}
+}
+
+func TestFilterBootOrderAndRegisterTrial(t *testing.T) {
+	table := "BootOrder: 0002,2002,0001\nBoot0001* EFI Hard Drive\nBoot0002* Limine\n"
+	got, err := FilterBootOrder(table, "0002,0001,2001,3002,2002,2004,0000", "", false)
+	if err != nil || got != "0002,0001" {
+		t.Fatalf("got %q err %v", got, err)
+	}
+
+	// Hex entry 3E00 preserved and trial entry appended once.
+	var efiCalls []string
+	r := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			switch name {
+			case "findmnt":
+				return CmdResult{Stdout: "/dev/nvme0n1p1\n"}
+			case "lsblk":
+				return CmdResult{Stdout: "afb14d5f-1582-4ec5-8a76-a32bc3d163d5\n"}
+			case "efibootmgr":
+				if len(args) == 0 {
+					return CmdResult{Stdout: "BootOrder: 3E00,0002\nBoot0002* Entry\nBoot0003* Omarchy Boot\nBoot3E00* Entry\n"}
+				}
+				if len(args) == 1 && args[0] == "-v" {
+					return CmdResult{Stdout: "Boot0003* Omarchy Boot\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/\\EFI\\systemd\\systemd-bootx64.efi\n"}
+				}
+				efiCalls = append(efiCalls, strings.Join(args, " "))
+			}
+			return CmdResult{}
+		},
+	}
+	w, _ := newTestSwitcher(t, r)
+	w.stateSet("boot_order", "3E00,0002")
+	if err := w.RegisterTrial(); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(efiCalls, "--quiet --bootorder 3E00,0002,0003") || !slices.Contains(efiCalls, "--quiet --bootnext 0003") {
+		t.Fatalf("unexpected efi calls: %v", efiCalls)
+	}
+
+	// Refuses to arm trial when no fallback survives.
+	efiCalls = nil
+	rNoFallback := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			switch name {
+			case "findmnt":
+				return CmdResult{Stdout: "/dev/nvme0n1p1\n"}
+			case "lsblk":
+				return CmdResult{Stdout: "afb14d5f-1582-4ec5-8a76-a32bc3d163d5\n"}
+			case "efibootmgr":
+				if len(args) == 0 {
+					return CmdResult{Stdout: "BootCurrent: 0005\nBootOrder: 0005\nBoot0005* Omarchy Boot\n"}
+				}
+				if len(args) == 1 && args[0] == "-v" {
+					return CmdResult{Stdout: "Boot0005* Omarchy Boot\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/\\EFI\\systemd\\systemd-bootx64.efi\n"}
+				}
+				efiCalls = append(efiCalls, strings.Join(args, " "))
+			}
+			return CmdResult{}
+		},
+	}
+	w2, _ := newTestSwitcher(t, rNoFallback)
+	w2.stateSet("boot_order", "0001,0002")
+	if err := w2.RegisterTrial(); err == nil {
+		t.Fatal("expected error when no fallback remains")
+	}
+	if len(efiCalls) != 0 {
+		t.Fatalf("should not touch EFI on error: %v", efiCalls)
+	}
+
+	// Inactive Limine, Windows Boot Manager, or another systemd-boot entry cannot satisfy fallback.
+	badTables := []struct {
+		name  string
+		table string
+		want  string
+	}{
+		{
+			name:  "only inactive Limine",
+			table: "BootOrder: 0002,0003\nBoot0002  Limine\nBoot0003* Omarchy Boot\n",
+			want:  "0002,0003",
+		},
+		{
+			name:  "only Windows Boot Manager",
+			table: "BootOrder: 0001,0003\nBoot0001* Windows Boot Manager\nBoot0003* Omarchy Boot\n",
+			want:  "0001,0003",
+		},
+		{
+			name:  "Windows plus inactive Limine plus Linux Boot Manager",
+			table: "BootOrder: 0001,0002,0004,0003\nBoot0001* Windows Boot Manager\nBoot0002  Limine\nBoot0004* Linux Boot Manager\nBoot0003* Omarchy Boot\n",
+			want:  "0001,0002,0004,0003",
+		},
+	}
+	for _, tc := range badTables {
+		if _, err := FilterBootOrder(tc.table, tc.want, "0003", true); err == nil {
+			t.Fatalf("%s: expected FilterBootOrder to refuse trial without active non-Windows non-systemd-boot fallback", tc.name)
+		}
+	}
+
+	// Active Windows + active Limine succeeds while preserving Windows in BootOrder.
+	goodTable := "BootOrder: 0001,0002,0003\nBoot0001* Windows Boot Manager\nBoot0002* Limine\nBoot0003* Omarchy Boot\n"
+	if got, err := FilterBootOrder(goodTable, "0001,0002,0003", "0003", true); err != nil || got != "0001,0002,0003" {
+		t.Fatalf("expected active Limine alongside Windows to pass: got %q err=%v", got, err)
+	}
+
+	// RegisterTrial refuses to arm BootNext when only Windows Boot Manager survives.
+	efiCalls = nil
+	rOnlyWindows := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			switch name {
+			case "findmnt":
+				return CmdResult{Stdout: "/dev/nvme0n1p1\n"}
+			case "lsblk":
+				return CmdResult{Stdout: "afb14d5f-1582-4ec5-8a76-a32bc3d163d5\n"}
+			case "efibootmgr":
+				if len(args) == 0 {
+					return CmdResult{Stdout: "BootOrder: 0001,0003\nBoot0001* Windows Boot Manager\nBoot0002  Limine\nBoot0003* Omarchy Boot\n"}
+				}
+				if len(args) == 1 && args[0] == "-v" {
+					return CmdResult{Stdout: "Boot0003* Omarchy Boot\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/\\EFI\\systemd\\systemd-bootx64.efi\n"}
+				}
+				efiCalls = append(efiCalls, strings.Join(args, " "))
+			}
+			return CmdResult{}
+		},
+	}
+	w3, _ := newTestSwitcher(t, rOnlyWindows)
+	w3.stateSet("boot_order", "0001,0002")
+	if err := w3.RegisterTrial(); err == nil {
+		t.Fatal("RegisterTrial must refuse when only Windows and inactive Limine remain")
+	}
+	if len(efiCalls) != 0 {
+		t.Fatalf("RegisterTrial must not touch EFI when fallback is invalid: %v", efiCalls)
+	}
+}
+
+func TestConfirmStaleBootCurrentAndTrialBootID(t *testing.T) {
+	var efiOrders []string
+	efiCurrent := "0000"
+	efiEntries := "Boot0000* A\nBoot0001* B\nBoot0002* C\nBoot0003* Omarchy Boot\n"
+	efiFail := false
+
+	r := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			switch name {
+			case "efibootmgr":
+				if efiFail {
+					return CmdResult{ExitCode: 1, Err: io.EOF}
+				}
+				if len(args) >= 3 && args[1] == "--bootorder" {
+					efiOrders = append(efiOrders, args[2])
+					return CmdResult{}
+				}
+				return CmdResult{Stdout: "BootCurrent: " + efiCurrent + "\nBootOrder: 0001,0002\n" + efiEntries}
+			case "findmnt":
+				if slices.Contains(args, "FSROOT") {
+					return CmdResult{Stdout: "/@\n"}
+				}
+				return CmdResult{Stdout: "/dev/nvme0n1p2\n"}
+			case "lsblk":
+				return CmdResult{Stdout: "afb14d5f-1582-4ec5-8a76-a32bc3d163d5\n"}
+			case "omarchy-boot-sync":
+				return CmdResult{}
+			}
+			return CmdResult{}
+		},
+	}
+
+	// Trial boot with stale BootCurrent 0000 promotes when our ESP & loader match.
+	w, tmp := newTestSwitcher(t, r)
+	w.stateSet("phase", "trial")
+	w.stateSet("loader_entry", "0003")
+	writeEFIVar(t, w.EFIVarsDir, "LoaderInfo", "systemd-boot 262.2-1-arch")
+	writeEFIVar(t, w.EFIVarsDir, "LoaderDevicePartUUID", "AFB14D5F-1582-4EC5-8A76-A32BC3D163D5")
+	writeEFIVar(t, w.EFIVarsDir, "LoaderImageIdentifier", `\EFI\systemd\systemd-bootx64.efi`)
+	if err := w.Confirm(); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := w.phase(); p != "promoted" {
+		t.Fatalf("expected promoted, got %s", p)
+	}
+	if nk, _ := w.stateGet("notice_key"); nk != "trialUp" {
+		t.Fatalf("expected trialUp, got %s", nk)
+	}
+	if len(efiOrders) != 1 || efiOrders[0] != "0003,0001,0002" {
+		t.Fatalf("unexpected boot orders: %v", efiOrders)
+	}
+	if tid, _ := w.stateGet("trial_boot_id"); tid != "11111111-1111-1111-1111-111111111111" {
+		t.Fatalf("trial_boot_id not saved: %q", tid)
+	}
+
+	// Repeat confirm on the same boot does not finalize.
+	if err := w.Confirm(); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := w.phase(); p != "promoted" {
+		t.Fatalf("repeat confirm on same boot changed phase to %s", p)
+	}
+
+	// Unreadable boot_id fails explicitly and refuses finalization.
+	w.BootIDFile = filepath.Join(tmp, "missing-boot-id")
+	if err := w.Confirm(); err == nil {
+		t.Fatal("expected explicit error when boot_id is missing/unreadable")
+	}
+	if p, _ := w.phase(); p != "promoted" {
+		t.Fatalf("unreadable boot_id should not finalize")
+	}
+
+	// Empty boot_id fails explicitly even when BootCurrent matches loader_entry.
+	efiCurrent = "0003"
+	emptyBootID := filepath.Join(tmp, "empty-boot-id")
+	os.WriteFile(emptyBootID, []byte("   \n"), 0o644)
+	w.BootIDFile = emptyBootID
+	if err := w.Confirm(); err == nil {
+		t.Fatal("expected explicit error when boot_id is empty with matching BootCurrent")
+	}
+	if p, _ := w.phase(); p != "promoted" {
+		t.Fatalf("empty boot_id must not finalize, got phase %s", p)
+	}
+
+	// Missing trial_boot_id in state fails explicitly even with valid boot_id and matching BootCurrent.
+	wNoTrialID, tmpNoTrial := newTestSwitcher(t, r)
+	wNoTrialID.stateSet("phase", "promoted")
+	wNoTrialID.stateSet("loader_entry", "0003")
+	writeEFIVar(t, wNoTrialID.EFIVarsDir, "LoaderInfo", "systemd-boot 262.2-1-arch")
+	os.WriteFile(wNoTrialID.BootIDFile, []byte("22222222-2222-2222-2222-222222222222\n"), 0o644)
+	if err := wNoTrialID.Confirm(); err == nil {
+		t.Fatal("expected explicit error when trial_boot_id is empty")
+	}
+	if p, _ := wNoTrialID.phase(); p != "promoted" {
+		t.Fatalf("missing trial_boot_id must not finalize, got phase %s", p)
+	}
+	_ = tmpNoTrial
+
+	// Trial phase with empty or missing boot_id fails explicitly without promoting or altering BootOrder.
+	efiOrders = nil
+	wEmptyTrial, tmpEmptyTrial := newTestSwitcher(t, r)
+	wEmptyTrial.stateSet("phase", "trial")
+	wEmptyTrial.stateSet("loader_entry", "0003")
+	writeEFIVar(t, wEmptyTrial.EFIVarsDir, "LoaderInfo", "systemd-boot 262.2-1-arch")
+	os.WriteFile(filepath.Join(tmpEmptyTrial, "boot-id"), []byte("\n"), 0o644)
+	if err := wEmptyTrial.Confirm(); err == nil {
+		t.Fatal("expected explicit error when promoting with empty boot_id")
+	}
+	if p, _ := wEmptyTrial.phase(); p != "trial" {
+		t.Fatalf("empty boot_id must not promote, got phase %s", p)
+	}
+	if len(efiOrders) != 0 {
+		t.Fatalf("BootOrder must not be modified when boot_id is empty: %v", efiOrders)
+	}
+	efiCurrent = "0000"
+
+	// Failed efibootmgr stops trial confirmation without changing state.
+	w2, _ := newTestSwitcher(t, r)
+	w2.stateSet("phase", "trial")
+	w2.stateSet("loader_entry", "0003")
+	writeEFIVar(t, w2.EFIVarsDir, "LoaderInfo", "systemd-boot 262.2-1-arch")
+	efiFail = true
+	if err := w2.Confirm(); err == nil {
+		t.Fatal("expected error when efibootmgr fails")
+	}
+	if p, _ := w2.phase(); p != "trial" {
+		t.Fatalf("phase mutated on efibootmgr error: %s", p)
+	}
+	efiFail = false
+
+	// Forward-slash LoaderImageIdentifier must not match.
+	w3, _ := newTestSwitcher(t, r)
+	w3.stateSet("phase", "trial")
+	w3.stateSet("loader_entry", "0003")
+	writeEFIVar(t, w3.EFIVarsDir, "LoaderInfo", "systemd-boot 262.2-1-arch")
+	writeEFIVar(t, w3.EFIVarsDir, "LoaderDevicePartUUID", "afb14d5f-1582-4ec5-8a76-a32bc3d163d5")
+	writeEFIVar(t, w3.EFIVarsDir, "LoaderImageIdentifier", "/EFI/systemd/systemd-bootx64.efi")
+	if err := w3.Confirm(); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := w3.phase(); p != "trial" {
+		t.Fatalf("forward-slash LoaderImageIdentifier must not promote")
+	}
+}
+
+func TestFinalizeStepsAndRecoverySnapshotReuse(t *testing.T) {
+	// Missing cached package leaves switch revertible with finishNoPackage.
+	w0, _ := newTestSwitcher(t, &fakeRunner{})
+	w0.stateSet("phase", "promoted")
+	if err := w0.Finalize(); err == nil {
+		t.Fatal("expected error without cached package")
+	}
+	fs0, _ := w0.stateGet("final_step")
+	nk0, _ := w0.stateGet("notice_key")
+	if fs0 != "" || nk0 != "finishNoPackage" {
+		t.Fatalf("unexpected state: final_step=%q notice=%q", fs0, nk0)
+	}
+
+	// Keeps 95-omarchy-boot-trial.hook during pacman -U and removes it after,
+	// deletes Limine snapshots, and replaces only Limine fallback loader.
+	var snapperCalls []string
+	var hookPresentDuringPacman bool
+	var w *Switcher
+	r := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			switch name {
+			case "pacman":
+				if len(args) > 0 && args[0] == "-U" {
+					hookPresentDuringPacman = IsRegularFile(filepath.Join(w.PacmanHooksDir, "95-omarchy-boot-trial.hook"))
+				}
+				return CmdResult{}
+			case "omarchy-pkg-present":
+				return CmdResult{ExitCode: 1}
+			case "snapper":
+				snapperCalls = append(snapperCalls, strings.Join(args, " "))
+				if len(args) >= 3 && args[2] == "create" {
+					os.MkdirAll(filepath.Join(w.SnapshotsDir, "42/snapshot"), 0o755)
+					return CmdResult{Stdout: "42\n"}
+				}
+				return CmdResult{}
+			case "omarchy-boot-sync":
+				if len(args) >= 2 && args[0] == "pin" {
+					os.WriteFile(filepath.Join(w.SnapshotsDir, args[1], "omarchy-boot-image"), []byte("img\n"), 0o644)
+				} else if len(args) >= 1 && args[0] == "sync" {
+					os.WriteFile(filepath.Join(w.Store, "entries"), []byte("snapshot-42\tomarchy.efi@snapshot-42\tSnapshot 42\n"), 0o644)
+				}
+				return CmdResult{}
+			}
+			return CmdResult{}
+		},
+	}
+	w, _ = newTestSwitcher(t, r)
+	os.MkdirAll(w.PacmanHooksDir, 0o755)
+	os.MkdirAll(filepath.Join(w.Store, "packages"), 0o755)
+	os.MkdirAll(filepath.Join(w.ESP, "EFI/BOOT"), 0o755)
+	os.MkdirAll(filepath.Join(w.SnapshotsDir, "7/snapshot"), 0o755)
+	os.WriteFile(filepath.Join(w.PacmanHooksDir, "95-omarchy-boot-trial.hook"), []byte("hook"), 0o644)
+	os.WriteFile(filepath.Join(w.Store, "packages/omarchy-boot-systemd-4.6.0-1-any.pkg.tar.zst"), []byte("pkg"), 0o644)
+	os.WriteFile(filepath.Join(w.ESP, "EFI/BOOT/BOOTX64.EFI"), []byte("Limine 10.1\n"), 0o644)
+
+	if err := w.Finalize(); err != nil {
+		t.Fatal(err)
+	}
+	if !hookPresentDuringPacman {
+		t.Fatal("95-omarchy-boot-trial.hook was removed before pacman -U")
+	}
+	if FileExists(filepath.Join(w.PacmanHooksDir, "95-omarchy-boot-trial.hook")) {
+		t.Fatal("95-omarchy-boot-trial.hook should be removed after pacman -U")
+	}
+	if got, _ := os.ReadFile(filepath.Join(w.ESP, "EFI/BOOT/BOOTX64.EFI")); string(got) != "systemd-boot\n" {
+		t.Fatalf("Limine fallback not replaced: %q", got)
+	}
+	if !slices.Contains(snapperCalls, "-c root delete 7") {
+		t.Fatalf("unbootable snapshot 7 not deleted: %v", snapperCalls)
+	}
+	p, _ := w.phase()
+	nk, _ := w.stateGet("notice_key")
+	if p != "active" || nk != "switched" {
+		t.Fatalf("expected active/switched, got %s/%s", p, nk)
+	}
+}
+
+func TestPreflightGPT(t *testing.T) {
+	runGPT := func(espMounts, pttype string, lsblkFail bool) ([]string, bool) {
+		lsblkRan := false
+		var w *Switcher
+		r := &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "findmnt":
+					if slices.Contains(args, "/") {
+						return CmdResult{Stdout: "btrfs /@\n"}
+					}
+					if espMounts == "" {
+						return CmdResult{ExitCode: 1}
+					}
+					return CmdResult{Stdout: espMounts + "\n"}
+				case "lsblk":
+					lsblkRan = true
+					if lsblkFail {
+						return CmdResult{ExitCode: 1, Err: io.EOF}
+					}
+					return CmdResult{Stdout: pttype + "\n"}
+				case "df":
+					return CmdResult{Stdout: "Avail\n10737418240\n"}
+				}
+				return CmdResult{}
+			},
+		}
+		w, _ = newTestSwitcher(t, r)
+		problems, _ := w.Preflight(true, true)
+		return problems, lsblkRan
+	}
+
+	probs, _ := runGPT("vfat /dev/vda1", "dos", false)
+	joined := strings.Join(probs, "\n")
+	if !strings.Contains(joined, "isn't on a GPT disk (found MBR/dos)") {
+		t.Fatalf("expected MBR/dos problem, got %q", joined)
+	}
+
+	probs, _ = runGPT("vfat /dev/vda1", "", true)
+	if !strings.Contains(strings.Join(probs, "\n"), "isn't on a GPT disk (found unknown)") {
+		t.Fatalf("expected unknown GPT problem, got %v", probs)
+	}
+
+	probs, _ = runGPT("vfat /dev/vda1[/subdir]", "gpt", false)
+	if strings.Contains(strings.Join(probs, "\n"), "GPT disk") {
+		t.Fatalf("valid GPT with bind-mount suffix should pass, got %v", probs)
+	}
+
+	probs, lsblkRan := runGPT("autofs systemd-1\nvfat /dev/vda1", "gpt", false)
+	if lsblkRan {
+		t.Fatal("lsblk must not run when ESP is not a single vfat mount")
+	}
+	if strings.Contains(strings.Join(probs, "\n"), "GPT disk") {
+		t.Fatalf("should not emit GPT error on non-single vfat mount: %v", probs)
+	}
+}
+
+func TestInstallFreshAndRevert(t *testing.T) {
+	// InstallFresh passes --initramfs and cleans up chroot mounts via defer even on failure.
+	var calls []string
+	var rebuildCmd string
+	r := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			calls = append(calls, name+" "+strings.Join(args, " "))
+			switch name {
+			case "findmnt":
+				if slices.Contains(args, "FSTYPE") {
+					return CmdResult{Stdout: "vfat\n"}
+				}
+				return CmdResult{Stdout: "/dev/nvme0n1p2\n"}
+			case "stat":
+				return CmdResult{Stdout: "btrfs\n"}
+			case "omarchy-boot-backend":
+				return CmdResult{Stdout: "systemd-boot\n"}
+			case "mountpoint":
+				return CmdResult{ExitCode: 1}
+			case "systemd-detect-virt":
+				return CmdResult{ExitCode: 0} // simulate chroot
+			case "omarchy-boot-rebuild":
+				rebuildCmd = strings.Join(args, " ")
+				return CmdResult{}
+			}
+			return CmdResult{}
+		},
+	}
+	w, _ := newTestSwitcher(t, r)
+	os.MkdirAll(w.BootDefaults, 0o755)
+	os.WriteFile(filepath.Join(w.BootDefaults, "loader.conf"), []byte("timeout 0\n"), 0o644)
+	os.MkdirAll(w.rootPath("etc/kernel"), 0o755)
+	os.WriteFile(w.rootPath("etc/kernel/cmdline"), []byte("root=UUID=1 rw\n"), 0o644)
+	os.WriteFile(w.rootPath("etc/fstab"), []byte("UUID=1 / btrfs rw,subvol=/@ 0 0\n"), 0o644)
+
+	if err := w.InstallFresh([]string{"--no-efi-register", "--no-fallback", "--initramfs", "linux-omarchy=/tmp/pre.img", "--prefer", "linux-lts"}); err != nil {
+		t.Fatal(err)
+	}
+	if rebuildCmd != "--initramfs linux-omarchy=/tmp/pre.img" {
+		t.Fatalf("rebuild args = %q", rebuildCmd)
+	}
+	pref, _ := w.stateGet("preferred")
+	p, _ := w.phase()
+	if pref != "linux-lts" || p != "active" {
+		t.Fatalf("unexpected state: preferred=%q phase=%q", pref, p)
+	}
+	if !slices.Contains(calls, "umount "+w.Top) || !slices.Contains(calls, "umount "+w.Store) {
+		t.Fatalf("chroot mount cleanup missing: %v", calls)
+	}
+
+	// Revert keeps switch state if EFI listing fails when loader_entry is set.
+	rFail := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			if name == "efibootmgr" && len(args) == 0 {
+				return CmdResult{ExitCode: 1, Err: io.EOF}
+			}
+			return CmdResult{}
+		},
+	}
+	wRev, _ := newTestSwitcher(t, rFail)
+	os.MkdirAll(filepath.Join(wRev.ESP, "EFI/systemd"), 0o755)
+	os.WriteFile(filepath.Join(wRev.ESP, "EFI/systemd/systemd-bootx64.efi"), []byte("ours"), 0o644)
+	wRev.stateSet("phase", "trial")
+	wRev.stateSet("loader_entry", "0005")
+	wRev.stateSet("loader_entry_created", "1")
+	wRev.stateSet("boot_order", "0000,0002")
+	wRev.stateSet("esp_backed_up", "1")
+	if err := wRev.Revert(); err == nil {
+		t.Fatal("expected revert to stop when efibootmgr fails")
+	}
+	if !FileExists(filepath.Join(wRev.ESP, "EFI/systemd/systemd-bootx64.efi")) {
+		t.Fatal("revert wiped ESP despite efibootmgr failure")
+	}
+}
+
+func TestConfirmPrebuiltRebuildScheduling(t *testing.T) {
+	var scheduled string
+	isLive := true
+	r := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			switch name {
+			case "findmnt":
+				if isLive {
+					return CmdResult{Stdout: "/@\n"}
+				}
+				return CmdResult{Stdout: "/@/.snapshots/5/snapshot\n"}
+			case "systemd-run":
+				scheduled = strings.Join(args, " ")
+			}
+			return CmdResult{}
+		},
+	}
+	w, tmp := newTestSwitcher(t, r)
+	w.stateSet("phase", "active")
+	os.WriteFile(filepath.Join(w.Store, "prebuilt-initramfs"), nil, 0o644)
+
+	// Snapshot boot skips scheduling.
+	isLive = false
+	w.Confirm()
+	if scheduled != "" {
+		t.Fatalf("snapshot boot scheduled rebuild: %q", scheduled)
+	}
+
+	// Unprovisioned root skips scheduling.
+	isLive = true
+	w.ProvisioningKey = filepath.Join(tmp, "prov.key")
+	os.WriteFile(w.ProvisioningKey, []byte("k"), 0o644)
+	w.Confirm()
+	if scheduled != "" {
+		t.Fatalf("unprovisioned root scheduled rebuild: %q", scheduled)
+	}
+
+	// Active live provisioned boot schedules rebuild.
+	os.Remove(w.ProvisioningKey)
+	w.Confirm()
+	if !strings.Contains(scheduled, "/usr/bin/omarchy-boot-rebuild --prebuilt") {
+		t.Fatalf("expected prebuilt rebuild scheduling, got %q", scheduled)
+	}
+}
+
+func TestFinalizeCheckpointWriteFailuresProtectLimine(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("chmod 0555 does not block root writes")
+	}
+
+	setupPromote := func(t *testing.T, onHook func(w *Switcher, cmd string, args []string)) (*Switcher, *bool, *bool) {
+		var w *Switcher
+		pacmanRan := false
+		r := &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				if onHook != nil {
+					onHook(w, name, args)
+				}
+				switch name {
+				case "pacman":
+					if len(args) > 0 && args[0] == "-U" {
+						pacmanRan = true
+					}
+				case "omarchy-pkg-present":
+					return CmdResult{ExitCode: 1}
+				case "snapper":
+					if len(args) >= 3 && args[2] == "create" {
+						os.MkdirAll(filepath.Join(w.SnapshotsDir, "42/snapshot"), 0o755)
+						return CmdResult{Stdout: "42\n"}
+					}
+				case "omarchy-boot-sync":
+					if len(args) >= 2 && args[0] == "pin" {
+						os.WriteFile(filepath.Join(w.SnapshotsDir, args[1], "omarchy-boot-image"), []byte("img\n"), 0o644)
+					} else if len(args) >= 1 && args[0] == "sync" {
+						os.WriteFile(filepath.Join(w.Store, "entries"), []byte("snapshot-42\tomarchy.efi@snapshot-42\tSnapshot 42\n"), 0o644)
+					}
+				}
+				return CmdResult{}
+			},
+		}
+		w, _ = newTestSwitcher(t, r)
+		os.MkdirAll(filepath.Join(w.Store, "packages"), 0o755)
+		os.WriteFile(filepath.Join(w.Store, "packages/omarchy-boot-systemd-4.6.0-1-any.pkg.tar.zst"), []byte("pkg"), 0o644)
+		os.MkdirAll(filepath.Join(w.ESP, "EFI/limine"), 0o755)
+		os.WriteFile(filepath.Join(w.ESP, "EFI/limine/BOOTX64.EFI"), []byte("limine"), 0o644)
+		w.stateSet("phase", "promoted")
+		return w, &pacmanRan, nil
+	}
+
+	// 1. Failure writing final_step=packages-started must prevent pacman -U and keep revert available.
+	t.Run("fail before packages-started", func(t *testing.T) {
+		w, pacmanRan, _ := setupPromote(t, nil)
+		os.Chmod(w.Store, 0o555)
+		defer os.Chmod(w.Store, 0o755)
+		if err := w.Finalize(); err == nil {
+			t.Fatal("expected Finalize to fail when state write is blocked")
+		}
+		if *pacmanRan {
+			t.Fatal("pacman -U ran despite failed final_step=packages-started write")
+		}
+		os.Chmod(w.Store, 0o755)
+		if fs, _ := w.stateGet("final_step"); fs != "" {
+			t.Fatalf("expected empty final_step, got %q", fs)
+		}
+		if !FileExists(filepath.Join(w.ESP, "EFI/limine/BOOTX64.EFI")) {
+			t.Fatal("Limine ESP files were removed")
+		}
+	})
+
+	// 2. Failure writing final_step=packages after pacman -U stops before snapshot/ESP steps.
+	t.Run("fail before packages checkpoint", func(t *testing.T) {
+		var storeDir string
+		w, _, _ := setupPromote(t, func(sw *Switcher, cmd string, args []string) {
+			if cmd == "pacman" && len(args) > 0 && args[0] == "-U" {
+				os.Chmod(sw.Store, 0o555)
+				storeDir = sw.Store
+			}
+		})
+		defer func() {
+			if storeDir != "" {
+				os.Chmod(storeDir, 0o755)
+			}
+		}()
+		if err := w.Finalize(); err == nil {
+			t.Fatal("expected Finalize to fail when final_step=packages write fails")
+		}
+		if !FileExists(filepath.Join(w.ESP, "EFI/limine/BOOTX64.EFI")) {
+			t.Fatal("Limine ESP files were deleted despite failed packages checkpoint")
+		}
+	})
+
+	// 3. Failure writing final_step=snapshot must prevent Limine ESP deletion.
+	t.Run("fail before snapshot checkpoint", func(t *testing.T) {
+		var storeDir string
+		w, _, _ := setupPromote(t, func(sw *Switcher, cmd string, args []string) {
+			if cmd == "omarchy-boot-sync" && len(args) > 0 && args[0] == "sync" {
+				// Let sync write entries, then lock store before final_step=snapshot write.
+				os.WriteFile(filepath.Join(sw.Store, "entries"), []byte("snapshot-42\tomarchy.efi@snapshot-42\tSnapshot 42\n"), 0o644)
+				os.Chmod(sw.Store, 0o555)
+				storeDir = sw.Store
+			}
+		})
+		defer func() {
+			if storeDir != "" {
+				os.Chmod(storeDir, 0o755)
+			}
+		}()
+		if err := w.Finalize(); err == nil {
+			t.Fatal("expected Finalize to fail when final_step=snapshot write fails")
+		}
+		if !FileExists(filepath.Join(w.ESP, "EFI/limine/BOOTX64.EFI")) {
+			t.Fatal("Limine ESP files were deleted despite failed snapshot checkpoint")
+		}
+	})
+
+	// 4. Failure writing phase=active aborts without marking switch active.
+	t.Run("fail before active phase", func(t *testing.T) {
+		var storeDir string
+		w, _, _ := setupPromote(t, func(sw *Switcher, cmd string, args []string) {
+			if cmd == "efibootmgr" && slices.Contains(args, "--delete-bootnum") {
+				os.Chmod(sw.Store, 0o555)
+				storeDir = sw.Store
+			}
+		})
+		defer func() {
+			if storeDir != "" {
+				os.Chmod(storeDir, 0o755)
+			}
+		}()
+		// Inject a Limine boot entry so efibootmgr --delete-bootnum triggers right before final_step=esp/active.
+		origHandler := w.Runner.(*fakeRunner).handler
+		w.Runner.(*fakeRunner).handler = func(env []string, name string, args ...string) CmdResult {
+			switch name {
+			case "findmnt":
+				return CmdResult{Stdout: "/dev/nvme0n1p1\n"}
+			case "lsblk":
+				return CmdResult{Stdout: "afb14d5f-1582-4ec5-8a76-a32bc3d163d5\n"}
+			case "efibootmgr":
+				if slices.Contains(args, "-v") {
+					return CmdResult{Stdout: "Boot0001* Limine\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/\\EFI\\limine\\BOOTX64.EFI\n"}
+				}
+			}
+			return origHandler(env, name, args...)
+		}
+		if err := w.Finalize(); err == nil {
+			t.Fatal("expected Finalize to fail when final_step=esp / phase=active write fails")
+		}
+		if storeDir != "" {
+			os.Chmod(storeDir, 0o755)
+		}
+		if p, _ := w.phase(); p == "active" {
+			t.Fatal("phase must not become active when state write failed")
+		}
+	})
+
+	// 5. Failure persisting trial_boot_id aborts trial promotion so same-boot confirm cannot finalize.
+	t.Run("fail persisting trial_boot_id", func(t *testing.T) {
+		var w *Switcher
+		r := &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "efibootmgr":
+					if len(args) >= 3 && args[1] == "--bootorder" {
+						os.Chmod(w.Store, 0o555)
+						return CmdResult{}
+					}
+					return CmdResult{Stdout: "BootCurrent: 0003\nBootOrder: 0001,0003\nBoot0001* Limine\nBoot0003* Omarchy Boot\n"}
+				case "findmnt":
+					return CmdResult{Stdout: "/@\n"}
+				}
+				return CmdResult{}
+			},
+		}
+		w, _ = newTestSwitcher(t, r)
+		defer os.Chmod(w.Store, 0o755)
+		w.stateSet("phase", "trial")
+		w.stateSet("loader_entry", "0003")
+		writeEFIVar(t, w.EFIVarsDir, "LoaderInfo", "systemd-boot 262")
+		if err := w.Confirm(); err == nil {
+			t.Fatal("expected Confirm to fail when trial_boot_id write fails")
+		}
+		os.Chmod(w.Store, 0o755)
+		if p, _ := w.phase(); p != "trial" {
+			t.Fatalf("phase changed despite failed trial_boot_id write: %q", p)
+		}
+	})
+}
+
+func TestRevertTransactionRetainsStoreOnFailure(t *testing.T) {
+	setupRevert := func(t *testing.T, r *fakeRunner) *Switcher {
+		w, _ := newTestSwitcher(t, r)
+		os.MkdirAll(filepath.Join(w.Store, "backup"), 0o755)
+		os.WriteFile(filepath.Join(w.Store, "backup/kernel-cmdline"), []byte("root=UUID=1 rw\n"), 0o644)
+		os.MkdirAll(w.rootPath("etc/kernel"), 0o755)
+		os.WriteFile(w.rootPath("etc/kernel/cmdline"), []byte("new\n"), 0o644)
+		os.WriteFile(w.rootPath("etc/fstab"), []byte("UUID=1 / btrfs rw,subvol=/@ 0 0\n# Omarchy boot images (omarchy-boot-switch)\nUUID=1 /var/lib/omarchy/boot btrfs rw,subvol=/@omarchy-boot 0 0\n"), 0o644)
+		os.MkdirAll(filepath.Join(w.Top, "@omarchy-boot"), 0o755)
+		w.stateSet("phase", "staged")
+		return w
+	}
+
+	t.Run("failed umount retains @omarchy-boot", func(t *testing.T) {
+		deletedSubvol := false
+		r := &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "mountpoint":
+					return CmdResult{ExitCode: 0}
+				case "umount":
+					return CmdResult{ExitCode: 1, Err: io.EOF}
+				case "btrfs":
+					if slices.Contains(args, "delete") {
+						deletedSubvol = true
+					}
+				}
+				return CmdResult{}
+			},
+		}
+		w := setupRevert(t, r)
+		if err := w.Revert(); err == nil {
+			t.Fatal("expected Revert to fail when umount store fails")
+		}
+		if deletedSubvol {
+			t.Fatal("@omarchy-boot was deleted despite failed umount")
+		}
+	})
+
+	t.Run("failed daemon-reload keeps store mounted for retry and retains @omarchy-boot", func(t *testing.T) {
+		deletedSubvol := false
+		unmountedStore := false
+		failDaemonReload := true
+		var order []string
+		var w *Switcher
+		r := &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "mountpoint":
+					if slices.Contains(args, w.Store) {
+						return CmdResult{ExitCode: 0}
+					}
+					return CmdResult{ExitCode: 1}
+				case "findmnt":
+					return CmdResult{Stdout: "/dev/nvme0n1p2[/@]\n"}
+				case "systemctl":
+					if slices.Contains(args, "daemon-reload") {
+						order = append(order, "daemon-reload")
+						if failDaemonReload {
+							return CmdResult{ExitCode: 1, Err: io.EOF}
+						}
+					}
+				case "umount":
+					if slices.Contains(args, w.Store) {
+						unmountedStore = true
+						order = append(order, "umount-store")
+					}
+				case "btrfs":
+					if slices.Contains(args, "delete") {
+						deletedSubvol = true
+						order = append(order, "btrfs-delete")
+					}
+				}
+				return CmdResult{}
+			},
+		}
+		w = setupRevert(t, r)
+		if err := w.Revert(); err == nil {
+			t.Fatal("expected Revert to fail when systemctl daemon-reload fails")
+		}
+		if unmountedStore {
+			t.Fatal("Revert unmounted store before systemctl daemon-reload succeeded")
+		}
+		if deletedSubvol {
+			t.Fatal("@omarchy-boot was deleted despite failed daemon-reload")
+		}
+
+		// Retry after daemon-reload recovers succeeds in order: daemon-reload -> umount -> delete.
+		failDaemonReload = false
+		order = nil
+		if err := w.Revert(); err != nil {
+			t.Fatalf("Revert retry failed: %v", err)
+		}
+		wantOrder := []string{"daemon-reload", "umount-store", "btrfs-delete"}
+		if !slices.Equal(order, wantOrder) {
+			t.Fatalf("Revert step order = %v, want %v", order, wantOrder)
+		}
+	})
+
+	t.Run("failed cmdline restore retains @omarchy-boot", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("chmod 0555 does not block root writes")
+		}
+		deletedSubvol := false
+		r := &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				if name == "btrfs" && slices.Contains(args, "delete") {
+					deletedSubvol = true
+				}
+				return CmdResult{}
+			},
+		}
+		w := setupRevert(t, r)
+		os.Chmod(w.rootPath("etc/kernel"), 0o555)
+		defer os.Chmod(w.rootPath("etc/kernel"), 0o755)
+		if err := w.Revert(); err == nil {
+			t.Fatal("expected Revert to fail when /etc/kernel/cmdline restore fails")
+		}
+		if deletedSubvol {
+			t.Fatal("@omarchy-boot was deleted despite failed cmdline restore")
+		}
+	})
+
+	t.Run("failed fstab rewrite keeps store mounted for retry and retains @omarchy-boot", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("chmod 0555 does not block root writes")
+		}
+		deletedSubvol := false
+		unmountedStore := false
+		var w *Switcher
+		r := &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "mountpoint":
+					if slices.Contains(args, w.Store) {
+						return CmdResult{ExitCode: 0}
+					}
+					return CmdResult{ExitCode: 1}
+				case "findmnt":
+					return CmdResult{Stdout: "/dev/nvme0n1p2[/@]\n"}
+				case "umount":
+					if slices.Contains(args, w.Store) {
+						unmountedStore = true
+					}
+				case "btrfs":
+					if slices.Contains(args, "delete") {
+						deletedSubvol = true
+					}
+				}
+				return CmdResult{}
+			},
+		}
+		w = setupRevert(t, r)
+		os.Chmod(w.rootPath("etc"), 0o555)
+		defer os.Chmod(w.rootPath("etc"), 0o755)
+		if err := w.Revert(); err == nil {
+			t.Fatal("expected Revert to fail when /etc/fstab rewrite fails")
+		}
+		if unmountedStore {
+			t.Fatal("Revert unmounted store before /etc/fstab rewrite succeeded")
+		}
+		if deletedSubvol {
+			t.Fatal("@omarchy-boot was deleted despite failed fstab rewrite")
+		}
+
+		// Restoring /etc permissions allows retry to complete cleanly.
+		os.Chmod(w.rootPath("etc"), 0o755)
+		if err := w.Revert(); err != nil {
+			t.Fatalf("Revert retry after fstab fix failed: %v", err)
+		}
+		if !unmountedStore || !deletedSubvol {
+			t.Fatalf("expected retry to unmount store (%v) and delete @omarchy-boot (%v)", unmountedStore, deletedSubvol)
+		}
+	})
+
+	t.Run("preexisting Top mount is not unmounted by Revert", func(t *testing.T) {
+		unmountedTop := false
+		var w *Switcher
+		r := &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "mountpoint":
+					if slices.Contains(args, w.Top) {
+						return CmdResult{ExitCode: 0}
+					}
+					return CmdResult{ExitCode: 1}
+				case "findmnt":
+					if slices.Contains(args, w.Top) {
+						return CmdResult{Stdout: "btrfs /dev/nvme0n1p2 / rw,subvolid=5,subvol=/\n"}
+					}
+					return CmdResult{Stdout: "/dev/nvme0n1p2[/@]\n"}
+				case "umount":
+					if slices.Contains(args, w.Top) {
+						unmountedTop = true
+					}
+				}
+				return CmdResult{}
+			},
+		}
+		w = setupRevert(t, r)
+		if err := w.Revert(); err != nil {
+			t.Fatalf("Revert failed: %v", err)
+		}
+		if unmountedTop {
+			t.Fatal("Revert unmounted preexisting Top mount it did not create")
+		}
+	})
+}
+
+func TestRegisterTrialRequiresBootOrderAndQueueReportPropagatesErrors(t *testing.T) {
+	// Empty saved boot_order must refuse to arm BootNext.
+	bootNextCalled := false
+	r := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			switch name {
+			case "findmnt":
+				return CmdResult{Stdout: "/dev/nvme0n1p1\n"}
+			case "lsblk":
+				return CmdResult{Stdout: "afb14d5f-1582-4ec5-8a76-a32bc3d163d5\n"}
+			case "efibootmgr":
+				if slices.Contains(args, "-v") {
+					return CmdResult{Stdout: "Boot0003* Omarchy Boot\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/\\EFI\\systemd\\systemd-bootx64.efi\n"}
+				}
+				if slices.Contains(args, "--bootnext") {
+					bootNextCalled = true
+				}
+			}
+			return CmdResult{}
+		},
+	}
+	w, _ := newTestSwitcher(t, r)
+	if err := w.RegisterTrial(); err == nil {
+		t.Fatal("RegisterTrial must fail when boot_order is empty")
+	}
+	if bootNextCalled {
+		t.Fatal("BootNext must not be armed when boot_order is missing")
+	}
+
+	// queueReport failure propagates through Dispatch.
+	rFailQueue := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			if name == "omarchy-provision-next-boot" {
+				return CmdResult{ExitCode: 1, Err: io.EOF, Stderr: "queue failed"}
+			}
+			return CmdResult{}
+		},
+	}
+	w2, _ := newTestSwitcher(t, rFailQueue)
+	w2.SelfCmd = []string{"omarchy-boot-switch"}
+	w2.stateSet("phase", "promoted")
+	if rc := w2.Dispatch([]string{"--yes"}); rc == 0 {
+		t.Fatal("Dispatch must return non-zero when queueReport fails")
+	}
+}
+
+func TestSwitchLockSerializationAndCheckCmdlineEdgeCases(t *testing.T) {
+	// Holding the switch lock blocks concurrent Dispatch mutations without blocking Syncer lock.
+	w, tmp := newTestSwitcher(t, &fakeRunner{})
+	w.LockPath = filepath.Join(tmp, "switch.lock")
+	w.LockWait = 60 * time.Millisecond
+
+	held, err := AcquireLock(w.LockPath, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+
+	// Syncer's separate lock can still be acquired concurrently.
+	syncLock, err := AcquireLock(filepath.Join(tmp, "sync.lock"), time.Second)
+	if err != nil {
+		t.Fatalf("separate sync lock blocked by switch lock: %v", err)
+	}
+	syncLock.Close()
+
+	if rc := w.Dispatch([]string{"confirm"}); rc == 0 {
+		t.Fatal("confirm should fail while switch lock is held")
+	}
+
+	// checkCmdline reports /proc/cmdline read errors and excludes hidden dotfiles.
+	rCmd := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			if name == "limine-entry-tool" {
+				return CmdResult{Stdout: "root=UUID=1 rw\n"}
+			}
+			return CmdResult{}
+		},
+	}
+	w2, tmp2 := newTestSwitcher(t, rCmd)
+	os.MkdirAll(w2.rootPath("usr/lib/modules/7.2"), 0o755)
+	os.WriteFile(w2.rootPath("usr/lib/modules/7.2/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+	os.MkdirAll(w2.rootPath("etc/default"), 0o755)
+	os.WriteFile(w2.rootPath("etc/default/limine"), []byte("KERNEL_CMDLINE[default]+=\"root=UUID=1 rw\"\n"), 0o644)
+	os.MkdirAll(w2.rootPath("etc/limine-entry-tool.d"), 0o755)
+	os.WriteFile(w2.rootPath("etc/limine-entry-tool.d/.hidden.conf"), []byte("KERNEL_CMDLINE[default]+=\"bad_hidden=1\"\n"), 0o644)
+	w2.ProcCmdline = filepath.Join(tmp2, "missing-proc-cmdline")
+
+	probs := w2.checkCmdline()
+	joined := strings.Join(probs, "\n")
+	if !strings.Contains(joined, "Could not read") {
+		t.Fatalf("expected /proc/cmdline read error in problems, got %v", probs)
+	}
+	if strings.Contains(joined, "bad_hidden=1") {
+		t.Fatalf("hidden dotfile in limine-entry-tool.d leaked into checkCmdline: %v", probs)
+	}
+
+	// cachedPackage selects newest mtime in one pass and skips .sig files.
+	pkgDir := filepath.Join(w2.Store, "packages")
+	os.MkdirAll(pkgDir, 0o755)
+	oldPkg := filepath.Join(pkgDir, "omarchy-boot-systemd-1.0-1-any.pkg.tar.zst")
+	newPkg := filepath.Join(pkgDir, "omarchy-boot-systemd-2.0-1-any.pkg.tar.zst")
+	sigPkg := newPkg + ".sig"
+	os.WriteFile(oldPkg, []byte("old"), 0o644)
+	os.WriteFile(newPkg, []byte("new"), 0o644)
+	os.WriteFile(sigPkg, []byte("sig"), 0o644)
+	now := time.Now()
+	os.Chtimes(oldPkg, now.Add(-time.Hour), now.Add(-time.Hour))
+	os.Chtimes(newPkg, now.Add(-time.Minute), now.Add(-time.Minute))
+	os.Chtimes(sigPkg, now, now)
+	if got := w2.cachedPackage(); got != newPkg {
+		t.Fatalf("cachedPackage() = %q, want %q", got, newPkg)
+	}
+}

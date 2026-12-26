@@ -1,0 +1,1116 @@
+package boot
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+type fakeRunner struct {
+	handler  func(env []string, name string, args ...string) CmdResult
+	euid     int
+	pageSize int
+	now      time.Time
+	calls    []string
+}
+
+func (f *fakeRunner) Run(name string, args ...string) CmdResult {
+	return f.RunWithEnv(nil, name, args...)
+}
+
+func (f *fakeRunner) RunWithEnv(env []string, name string, args ...string) CmdResult {
+	f.calls = append(f.calls, name+" "+strings.Join(args, " "))
+	if f.handler != nil {
+		return f.handler(env, name, args...)
+	}
+	return CmdResult{}
+}
+
+func (f *fakeRunner) RunAttached(_ io.Reader, _, _ io.Writer, name string, args ...string) int {
+	return f.Run(name, args...).ExitCode
+}
+
+func (f *fakeRunner) LookPath(name string) (string, error) { return "/usr/bin/" + name, nil }
+func (f *fakeRunner) Geteuid() int                         { return f.euid }
+func (f *fakeRunner) Getpagesize() int {
+	if f.pageSize == 0 {
+		return 4096
+	}
+	return f.pageSize
+}
+func (f *fakeRunner) Now() time.Time {
+	if f.now.IsZero() {
+		return time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+	}
+	return f.now
+}
+
+func TestDeriveImageVerbatimCmdline(t *testing.T) {
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	src := filepath.Join(store, "images/source")
+	os.MkdirAll(src, 0o755)
+	os.WriteFile(filepath.Join(src, "vmlinuz"), []byte("k\n"), 0o644)
+	os.WriteFile(filepath.Join(src, "initramfs.img"), []byte("i\n"), 0o644)
+	os.WriteFile(filepath.Join(src, "manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=1 resume_offset=1\nCREATED=now\n"), 0o644)
+
+	s := &Syncer{Store: store, Runner: OSRunner{}, Stdout: io.Discard, Stderr: io.Discard}
+	derivedCmd := `root=1 resume_offset=2 acpi_osi=!Linux&x|y\z`
+	img, err := s.DeriveImage("source", derivedCmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.imageGet(img, "CMDLINE"); err != nil || got != derivedCmd {
+		t.Fatalf("derived CMDLINE = %q (err=%v), want %q", got, err, derivedCmd)
+	}
+}
+
+func TestCheckESPValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		esp, boot string
+		refuse    bool
+		wantErr   bool
+		wantAsk   bool
+	}{
+		{"split agrees", "/efi", "/boot", false, false, true},
+		{"split refused", "/efi", "/boot", true, true, true},
+		{"reversed refused", "/boot", "/efi", true, true, true},
+		{"custom mount skips helper", "/boot/efi", "/boot/efi", true, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			asked := false
+			dev := 10
+			r := &fakeRunner{
+				handler: func(_ []string, name string, args ...string) CmdResult {
+					switch name {
+					case "stat":
+						if slices.Contains(args, "-f") {
+							return CmdResult{Stdout: "msdos\n"}
+						}
+						dev++
+						return CmdResult{Stdout: string(rune('0'+dev)) + "\n"}
+					case "omarchy-boot-partitions":
+						asked = true
+						if tc.refuse {
+							return CmdResult{ExitCode: 1}
+						}
+						return CmdResult{}
+					}
+					return CmdResult{}
+				},
+			}
+			s := &Syncer{ESP: tc.esp, Boot: tc.boot, Runner: r, Stdout: io.Discard, Stderr: io.Discard}
+			err := s.CheckESP()
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err=%v wantErr=%v", err, tc.wantErr)
+			}
+			if asked != tc.wantAsk {
+				t.Fatalf("asked=%v wantAsk=%v", asked, tc.wantAsk)
+			}
+		})
+	}
+}
+
+func TestRestoreCommitAndCancel(t *testing.T) {
+	setupStore := func(t *testing.T) (*Syncer, string, *bytes.Buffer, *bytes.Buffer) {
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		top := filepath.Join(tmp, "top")
+		esp := filepath.Join(tmp, "esp")
+		commitRoot := filepath.Join(tmp, "commit-root")
+		sleepDir := filepath.Join(tmp, "sleep.conf.d")
+
+		os.MkdirAll(filepath.Join(store, "restore"), 0o755)
+		os.MkdirAll(filepath.Join(store, "current"), 0o755)
+		os.MkdirAll(filepath.Join(store, "images/restored"), 0o755)
+		os.MkdirAll(filepath.Join(store, "images/old"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.1"), 0o755)
+		os.MkdirAll(filepath.Join(commitRoot, "usr/lib/modules/7.1"), 0o755)
+		os.MkdirAll(esp, 0o755)
+
+		os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+		os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.1/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+		os.WriteFile(filepath.Join(commitRoot, "usr/lib/modules/7.1/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+
+		for _, img := range []struct{ name, kver string }{{"restored", "7.1"}, {"old", "7.2"}} {
+			d := filepath.Join(store, "images", img.name)
+			os.WriteFile(filepath.Join(d, "vmlinuz"), []byte("k"), 0o644)
+			os.WriteFile(filepath.Join(d, "initramfs.img"), []byte("i"), 0o644)
+			os.WriteFile(filepath.Join(d, "manifest"), []byte("PKGBASE=linux-omarchy\nKVER="+img.kver+"\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+		}
+		os.Symlink("../images/old", filepath.Join(store, "current/linux-omarchy"))
+		os.WriteFile(filepath.Join(store, "state"), []byte("preferred=linux-omarchy\n"), 0o644)
+		os.WriteFile(filepath.Join(store, "restore/journal"), []byte("TX=1\nSTATE=swapped\nSOURCE=8\nSTAGED_UUID=restored-uuid\nIMAGE=restored\nBACKUP=@backup-1\nPREVIOUS_IMAGE=old\n"), 0o644)
+
+		var outBuf, errBuf bytes.Buffer
+		s := &Syncer{
+			Store: store, ESP: esp, Boot: esp, Top: top,
+			MachineIDFile: filepath.Join(tmp, "machine-id"),
+			UKIConfig:     filepath.Join(tmp, "uki.conf"),
+			HWIDs:         filepath.Join(tmp, "hwids"),
+			EFIVarsDir:    filepath.Join(tmp, "efivars"),
+			SleepConfDir:  sleepDir,
+			CommitRoot:    commitRoot,
+			MaxSnapshots:  6,
+			EFIArch:       "x64",
+			TestMode:      true,
+			Stdout:        &outBuf,
+			Stderr:        &errBuf,
+		}
+		return s, tmp, &outBuf, &errBuf
+	}
+
+	makeRunner := func(liveUUID string) *fakeRunner {
+		return &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "btrfs":
+					if len(args) >= 3 && args[0] == "subvolume" && args[1] == "show" {
+						if strings.HasSuffix(args[2], "/@") {
+							return CmdResult{Stdout: "\tUUID: restored-uuid\n"}
+						}
+						return CmdResult{Stdout: "\tUUID: " + liveUUID + "\n"}
+					}
+				case "pacman":
+					return CmdResult{ExitCode: 0}
+				case "ukify":
+					for _, a := range args {
+						if out, ok := strings.CutPrefix(a, "--output="); ok {
+							os.WriteFile(out, []byte("uki"), 0o644)
+						}
+					}
+				case "df":
+					return CmdResult{Stdout: "Avail\n1073741824\n"}
+				}
+				return CmdResult{}
+			},
+		}
+	}
+
+	// Snapshot boot leaves journal swapped and current untouched.
+	s, tmp, outBuf, _ := setupStore(t)
+	s.Runner = makeRunner("snapshot-uuid")
+	if err := s.CmdRestoreCommit(); err != nil {
+		t.Fatal(err)
+	}
+	if outBuf.String() != "" {
+		t.Fatalf("snapshot boot printed %q", outBuf.String())
+	}
+	if st, err := KVGet(filepath.Join(s.Store, "restore/journal"), "STATE"); err != nil || st != "swapped" {
+		t.Fatalf("journal should remain swapped on snapshot boot: got %q err=%v", st, err)
+	}
+	if s.currentImage("linux-omarchy") != "old" {
+		t.Fatal("current image should remain old on snapshot boot")
+	}
+
+	// Restored root commits and clears previous/last_signed_* state.
+	os.MkdirAll(filepath.Join(s.Store, "previous"), 0o755)
+	os.Symlink("../images/old", filepath.Join(s.Store, "previous/linux-omarchy"))
+	s.stateSet("last_signed_linux-omarchy", "old")
+	s.Runner = makeRunner("restored-uuid")
+	if err := s.CmdRestoreCommit(); err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(outBuf.String()) != "restored: 8" {
+		t.Fatalf("got %q, want restored: 8", outBuf.String())
+	}
+	if !IsRegularFile(filepath.Join(s.Store, "restore/done-1")) {
+		t.Fatal("expected done-1 journal")
+	}
+	if s.currentImage("linux-omarchy") != "restored" {
+		t.Fatal("current image should be restored")
+	}
+	if FileExists(filepath.Join(s.Store, "previous")) {
+		t.Fatal("previous dir should be cleared")
+	}
+	if v, err := s.stateGet("last_signed_linux-omarchy"); err != nil || v != "" {
+		t.Fatalf("last_signed_linux-omarchy should be cleared: got %q err=%v", v, err)
+	}
+
+	// Restore cancel lifts hibernation block in @ too.
+	s2, _, _, _ := setupStore(t)
+	s2.Runner = makeRunner("restored-uuid")
+	KVSet(filepath.Join(s2.Store, "restore/journal"), "STATE", "pending")
+	hibInAt := filepath.Join(s2.Top, "@/etc/systemd/sleep.conf.d/90-omarchy-restore-pending.conf")
+	os.MkdirAll(filepath.Dir(hibInAt), 0o755)
+	os.WriteFile(hibInAt, []byte("[Sleep]\n"), 0o644)
+	if err := s2.CmdRestoreCancel(); err != nil {
+		t.Fatal(err)
+	}
+	if !IsRegularFile(filepath.Join(s2.Store, "restore/cancelled-1")) {
+		t.Fatal("expected cancelled-1 journal")
+	}
+	if FileExists(hibInAt) {
+		t.Fatal("hibernation block in @ was not removed")
+	}
+	_ = tmp
+}
+
+func TestKVErrorsNeverClobberState(t *testing.T) {
+	tmp := t.TempDir()
+	// Directory at state path causes EISDIR read error (works even as root).
+	dirState := filepath.Join(tmp, "state-dir")
+	os.MkdirAll(dirState, 0o755)
+	if _, err := KVGet(dirState, "phase"); err == nil {
+		t.Fatal("KVGet on directory must return error")
+	}
+	if err := KVSet(dirState, "phase", "active"); err == nil {
+		t.Fatal("KVSet on directory must return error")
+	}
+
+	// Missing file returns ("", nil) on KVGet and succeeds on KVSet.
+	missing := filepath.Join(tmp, "missing-state")
+	if v, err := KVGet(missing, "phase"); err != nil || v != "" {
+		t.Fatalf("KVGet missing: got (%q, %v)", v, err)
+	}
+	if err := KVSet(missing, "secure_boot", "enabled"); err != nil {
+		t.Fatal(err)
+	}
+	if err := KVSet(missing, "signing", "required"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Unreadable file must not be treated as empty or overwritten by KVSet.
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(missing, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(missing, 0o644)
+		if _, err := KVGet(missing, "secure_boot"); err == nil {
+			t.Fatal("KVGet on unreadable file must return error")
+		}
+		if err := KVSet(missing, "other", "1"); err == nil {
+			t.Fatal("KVSet on unreadable file must return error")
+		}
+		os.Chmod(missing, 0o644)
+		if v, err := KVGet(missing, "secure_boot"); err != nil || v != "enabled" {
+			t.Fatalf("existing key clobbered: got (%q, %v)", v, err)
+		}
+		if v, err := KVGet(missing, "signing"); err != nil || v != "required" {
+			t.Fatalf("existing key clobbered: got (%q, %v)", v, err)
+		}
+	}
+}
+
+func TestKVSetConcurrentSerialization(t *testing.T) {
+	tmp := t.TempDir()
+	stateFile := filepath.Join(tmp, "state")
+
+	// Simulate concurrent switch and sync writers updating distinct keys on shared state.
+	const writers = 16
+	var wg sync.WaitGroup
+	errs := make(chan error, writers*2)
+	for i := range writers {
+		wg.Add(2)
+		go func(i int) {
+			defer wg.Done()
+			key := fmt.Sprintf("switch_key_%d", i)
+			val := fmt.Sprintf("packages-started-%d", i)
+			if err := KVSet(stateFile, key, val); err != nil {
+				errs <- err
+			}
+		}(i)
+		go func(i int) {
+			defer wg.Done()
+			key := fmt.Sprintf("sync_key_%d", i)
+			val := fmt.Sprintf("preferred-%d", i)
+			if err := KVSet(stateFile, key, val); err != nil {
+				errs <- err
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent KVSet error: %v", err)
+	}
+
+	for i := range writers {
+		swKey := fmt.Sprintf("switch_key_%d", i)
+		swWant := fmt.Sprintf("packages-started-%d", i)
+		if got, err := KVGet(stateFile, swKey); err != nil || got != swWant {
+			t.Fatalf("lost switch key %s: got (%q, %v), want %q", swKey, got, err, swWant)
+		}
+		syKey := fmt.Sprintf("sync_key_%d", i)
+		syWant := fmt.Sprintf("preferred-%d", i)
+		if got, err := KVGet(stateFile, syKey); err != nil || got != syWant {
+			t.Fatalf("lost sync key %s: got (%q, %v), want %q", syKey, got, err, syWant)
+		}
+	}
+}
+
+func TestNegativeMaxSnapshotsAndLoaderDefaultParser(t *testing.T) {
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	top := filepath.Join(tmp, "top")
+	esp := filepath.Join(tmp, "esp")
+	os.MkdirAll(filepath.Join(store, "images/img1"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@/.snapshots/1/snapshot"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@/.snapshots/2/snapshot"), 0o755)
+	os.WriteFile(filepath.Join(top, "@/.snapshots/1/omarchy-boot-image"), []byte("img1\n"), 0o644)
+	os.WriteFile(filepath.Join(top, "@/.snapshots/2/omarchy-boot-image"), []byte("img1\n"), 0o644)
+	os.MkdirAll(filepath.Join(esp, "loader"), 0o755)
+	os.WriteFile(filepath.Join(esp, "loader/loader.conf"), []byte("default\t  omarchy-01234567-img1.efi@snapshot-2\n"), 0o644)
+
+	s := &Syncer{Store: store, Top: top, ESP: esp, Boot: esp, MaxSnapshots: -5, Stdout: io.Discard, Stderr: io.Discard}
+	snaps, err := s.bootableSnapshots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snaps) != 0 {
+		t.Fatalf("negative MaxSnapshots should select no ordinary snapshots, got %v", snaps)
+	}
+
+	// Recovery snapshot during an unfinished switch is still preserved.
+	KVSet(filepath.Join(store, "state"), "phase", "promoted")
+	KVSet(filepath.Join(store, "state"), "recovery_snapshot", "1")
+	snaps, err = s.bootableSnapshots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(snaps, []int{1}) {
+		t.Fatalf("expected recovery snapshot [1], got %v", snaps)
+	}
+
+	// Unified loader default parser handles tabs and extra spaces consistently.
+	if got := s.loaderDefault(); got != "omarchy-01234567-img1.efi@snapshot-2" {
+		t.Fatalf("loaderDefault() = %q", got)
+	}
+	if got := s.loaderDefaultFile(); got != "omarchy-01234567-img1.efi" {
+		t.Fatalf("loaderDefaultFile() = %q", got)
+	}
+}
+
+func TestLowSpaceUKIReplacementAndFailurePaths(t *testing.T) {
+	setupSync := func(t *testing.T) (*Syncer, string) {
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		esp := filepath.Join(tmp, "esp")
+		top := filepath.Join(tmp, "top")
+		efivars := filepath.Join(tmp, "efivars")
+		os.MkdirAll(filepath.Join(store, "images/live"), 0o755)
+		os.MkdirAll(filepath.Join(store, "current"), 0o755)
+		os.MkdirAll(filepath.Join(store, "published"), 0o755)
+		os.MkdirAll(filepath.Join(esp, "EFI/Linux"), 0o755)
+		os.MkdirAll(filepath.Join(esp, "loader"), 0o755)
+		os.MkdirAll(efivars, 0o755)
+		os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/live/vmlinuz"), []byte("k"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/live/initramfs.img"), []byte("i"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/live/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+
+		s := &Syncer{
+			Store:         store,
+			ESP:           esp,
+			Boot:          esp,
+			Top:           top,
+			MachineIDFile: filepath.Join(tmp, "machine-id"),
+			UKIConfig:     filepath.Join(tmp, "uki.conf"),
+			HWIDs:         filepath.Join(tmp, "hwids"),
+			EFIVarsDir:    efivars,
+			EFIArch:       "x64",
+			TestMode:      true,
+			Stdout:        &bytes.Buffer{},
+			Stderr:        &bytes.Buffer{},
+		}
+		return s, tmp
+	}
+
+	// Protected default, one-shot, and DeferDefault files are never deleted;
+	// ordinary stale UKI is reclaimed when space is tight.
+	t.Run("protects default, oneshot, and defer-default", func(t *testing.T) {
+		s, _ := setupSync(t)
+		linuxDir := filepath.Join(s.Boot, "EFI/Linux")
+		defaultFile := "omarchy-01234567-default.efi"
+		oneshotFile := "omarchy-01234567-oneshot.efi"
+		staleFile := "omarchy-01234567-stale.efi"
+		big := bytes.Repeat([]byte("x"), 2*1024*1024)
+		for _, f := range []string{defaultFile, oneshotFile, staleFile} {
+			os.WriteFile(filepath.Join(linuxDir, f), big, 0o644)
+			os.WriteFile(filepath.Join(s.Store, "published", f+".key"), []byte("k\n"), 0o644)
+		}
+		dfFree := int64(1024 * 1024) // 1 MB free, need 2.5 MB
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				if name == "df" {
+					if !FileExists(filepath.Join(linuxDir, staleFile)) {
+						return CmdResult{Stdout: "Avail\n5000000\n"}
+					}
+					return CmdResult{Stdout: "Avail\n1048576\n"}
+				}
+				return CmdResult{}
+			},
+		}
+		_ = dfFree
+		wanted := map[string]bool{oneshotFile: true}
+
+		// With DeferDefault=true, even staleFile must NOT be removed.
+		s.DeferDefault = true
+		if err := s.reclaimUKISpace(2*1024*1024, "01234567", wanted, defaultFile); err != nil {
+			t.Fatal(err)
+		}
+		if !FileExists(filepath.Join(linuxDir, staleFile)) {
+			t.Fatal("DeferDefault=true deleted stale .efi")
+		}
+
+		// With DeferDefault=false, only staleFile is removed; default and oneshot stay.
+		s.DeferDefault = false
+		if err := s.reclaimUKISpace(2*1024*1024, "01234567", wanted, defaultFile); err != nil {
+			t.Fatal(err)
+		}
+		if FileExists(filepath.Join(linuxDir, staleFile)) || FileExists(filepath.Join(s.Store, "published", staleFile+".key")) {
+			t.Fatal("expected stale UKI and its key to be removed")
+		}
+		if !FileExists(filepath.Join(linuxDir, defaultFile)) || !FileExists(filepath.Join(linuxDir, oneshotFile)) {
+			t.Fatal("default or oneshot UKI was wrongly deleted")
+		}
+	})
+
+	// Failed deletion must return error, keep cache key, and not log removal.
+	t.Run("failed deletion propagates error and keeps key", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("chmod 0555 does not block root")
+		}
+		s, _ := setupSync(t)
+		linuxDir := filepath.Join(s.Boot, "EFI/Linux")
+		staleFile := "omarchy-01234567-stale.efi"
+		os.WriteFile(filepath.Join(linuxDir, staleFile), bytes.Repeat([]byte("x"), 2*1024*1024), 0o644)
+		keyPath := filepath.Join(s.Store, "published", staleFile+".key")
+		os.WriteFile(keyPath, []byte("keep-key\n"), 0o644)
+		os.Chmod(linuxDir, 0o555)
+		defer os.Chmod(linuxDir, 0o755)
+
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				if name == "df" {
+					return CmdResult{Stdout: "Avail\n1048576\n"}
+				}
+				return CmdResult{}
+			},
+		}
+		err := s.reclaimUKISpace(2*1024*1024, "01234567", map[string]bool{}, "")
+		if err == nil {
+			t.Fatal("expected error when removing stale UKI fails")
+		}
+		if !FileExists(keyPath) {
+			t.Fatal("cache key was deleted despite failed UKI removal")
+		}
+		if strings.Contains(s.Stdout.(*bytes.Buffer).String(), "removed "+staleFile) {
+			t.Fatal("falsely logged removal after failed os.Remove")
+		}
+	})
+
+	// Failed df during reclamation stops immediately and does not delete further files.
+	t.Run("failed free-space check stops reclamation", func(t *testing.T) {
+		s, _ := setupSync(t)
+		linuxDir := filepath.Join(s.Boot, "EFI/Linux")
+		stale1 := "omarchy-01234567-a.efi"
+		stale2 := "omarchy-01234567-b.efi"
+		big := bytes.Repeat([]byte("x"), 2*1024*1024)
+		os.WriteFile(filepath.Join(linuxDir, stale1), big, 0o644)
+		os.WriteFile(filepath.Join(linuxDir, stale2), big, 0o644)
+
+		dfCalls := 0
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				if name == "df" {
+					dfCalls++
+					if dfCalls == 1 {
+						return CmdResult{Stdout: "Avail\n1048576\n"}
+					}
+					return CmdResult{ExitCode: 1, Err: io.EOF}
+				}
+				return CmdResult{}
+			},
+		}
+		if err := s.reclaimUKISpace(2*1024*1024, "01234567", map[string]bool{}, ""); err == nil {
+			t.Fatal("expected error when df fails after first deletion")
+		}
+		if !FileExists(filepath.Join(linuxDir, stale2)) {
+			t.Fatal("second stale UKI should not have been deleted after df failure")
+		}
+	})
+
+	// Failed ukify build leaves existing published UKI untouched.
+	t.Run("failed build keeps existing published image", func(t *testing.T) {
+		s, _ := setupSync(t)
+		out := filepath.Join(s.Boot, "EFI/Linux/omarchy-01234567-live.efi")
+		os.WriteFile(out, []byte("previous-good-uki"), 0o644)
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				if name == "ukify" {
+					return CmdResult{ExitCode: 1, Err: io.EOF, Stderr: "ukify failed"}
+				}
+				return CmdResult{Stdout: "Avail\n1073741824\n"}
+			},
+		}
+		profs := []Profile{{ID: "omarchy", Pretty: "Omarchy", Order: 1000000, Cmdline: "root=UUID=1"}}
+		if err := s.buildUKI("live", profs, out, "01234567", map[string]bool{}, ""); err == nil {
+			t.Fatal("expected buildUKI to fail when ukify fails")
+		}
+		if got, _ := os.ReadFile(out); string(got) != "previous-good-uki" {
+			t.Fatalf("existing UKI was altered: %q", got)
+		}
+	})
+}
+
+func TestRestoreStageAndCommitFailures(t *testing.T) {
+	setupStage := func(t *testing.T) (*Syncer, string) {
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		top := filepath.Join(tmp, "top")
+		esp := filepath.Join(tmp, "esp")
+		os.MkdirAll(filepath.Join(store, "images/live"), 0o755)
+		os.MkdirAll(filepath.Join(store, "current"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.2"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/.snapshots/5/snapshot/usr/lib/modules/7.2"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/swap"), 0o755)
+		os.MkdirAll(esp, 0o755)
+
+		os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+		os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.2/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+		os.WriteFile(filepath.Join(top, "@/.snapshots/5/omarchy-boot-image"), []byte("live\n"), 0o644)
+		// Clean swapfile header (SWAPSPACE2 at 4096-10).
+		swapBuf := make([]byte, 4096)
+		copy(swapBuf[4086:], "SWAPSPACE2")
+		os.WriteFile(filepath.Join(top, "@/swap/swapfile"), swapBuf, 0o600)
+
+		os.WriteFile(filepath.Join(store, "images/live/vmlinuz"), []byte("k"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/live/initramfs.img"), []byte("i"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/live/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvol=@ resume_offset=100 rw\n"), 0o644)
+		os.Symlink("../images/live", filepath.Join(store, "current/linux-omarchy"))
+		KVSet(filepath.Join(store, "state"), "phase", "active")
+		KVSet(filepath.Join(store, "state"), "preferred", "linux-omarchy")
+
+		s := &Syncer{
+			Store:         store,
+			ESP:           esp,
+			Boot:          esp,
+			Top:           top,
+			MachineIDFile: filepath.Join(tmp, "machine-id"),
+			SleepConfDir:  filepath.Join(tmp, "sleep.conf.d"),
+			CommitRoot:    filepath.Join(tmp, "commit-root"),
+			MaxSnapshots:  6,
+			EFIArch:       "x64",
+			TestMode:      true,
+			Stdout:        &bytes.Buffer{},
+			Stderr:        &bytes.Buffer{},
+		}
+		return s, tmp
+	}
+
+	t.Run("failed btrfs subvolume discovery aborts staging", func(t *testing.T) {
+		s, _ := setupStage(t)
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "lsinitcpio":
+					return CmdResult{Stdout: "usr/lib/initcpio/hooks/omarchy-restore\n"}
+				case "btrfs":
+					if len(args) >= 2 && args[0] == "subvolume" && args[1] == "show" {
+						return CmdResult{ExitCode: 1, Err: io.EOF, Stderr: "not a btrfs subvolume"}
+					}
+				}
+				return CmdResult{}
+			},
+		}
+		if err := s.CmdRestoreStage([]string{"5"}); err == nil {
+			t.Fatal("expected error when btrfs subvolume discovery fails")
+		}
+		if FileExists(filepath.Join(s.Store, "restore/journal")) {
+			t.Fatal("journal must not be written when btrfs discovery fails")
+		}
+	})
+
+	t.Run("child subvolume with colon or whitespace is rejected", func(t *testing.T) {
+		for _, badName := range []string{"@/my:child", "@/my child"} {
+			s, _ := setupStage(t)
+			s.Runner = &fakeRunner{
+				handler: func(_ []string, name string, args ...string) CmdResult {
+					switch name {
+					case "lsinitcpio":
+						return CmdResult{Stdout: "hooks/omarchy-restore\n"}
+					case "btrfs":
+						if len(args) >= 2 && args[0] == "subvolume" && args[1] == "show" {
+							return CmdResult{Stdout: "\tSubvolume ID: 256\n\tUUID: uuid-root\n"}
+						}
+						if len(args) >= 2 && args[0] == "subvolume" && args[1] == "list" {
+							return CmdResult{Stdout: "ID 257 gen 1 top level 256 path " + badName + "\n"}
+						}
+					}
+					return CmdResult{}
+				},
+			}
+			if err := s.CmdRestoreStage([]string{"5"}); err == nil {
+				t.Fatalf("expected error for invalid child subvolume %q", badName)
+			}
+		}
+	})
+
+	t.Run("failed map-swapfile aborts staging and cleans up snapshot", func(t *testing.T) {
+		s, _ := setupStage(t)
+		deleted := false
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "lsinitcpio":
+					return CmdResult{Stdout: "hooks/omarchy-restore\n"}
+				case "btrfs":
+					if slices.Contains(args, "show") {
+						return CmdResult{Stdout: "\tSubvolume ID: 256\n\tUUID: uuid-1\n"}
+					}
+					if slices.Contains(args, "list") {
+						return CmdResult{Stdout: "ID 257 gen 1 top level 256 path @/swap\n"}
+					}
+					if slices.Contains(args, "snapshot") {
+						os.MkdirAll(args[len(args)-1], 0o755)
+						return CmdResult{}
+					}
+					if slices.Contains(args, "delete") {
+						deleted = true
+						return CmdResult{}
+					}
+					if slices.Contains(args, "map-swapfile") {
+						return CmdResult{ExitCode: 1, Err: io.EOF, Stderr: "map-swapfile failed"}
+					}
+				}
+				return CmdResult{}
+			},
+		}
+		if err := s.CmdRestoreStage([]string{"5"}); err == nil {
+			t.Fatal("expected error when map-swapfile fails")
+		}
+		if !deleted {
+			t.Fatal("expected staged snapshot to be deleted on map-swapfile failure")
+		}
+		if FileExists(filepath.Join(s.Store, "restore/journal")) {
+			t.Fatal("journal must not be written after map-swapfile failure")
+		}
+	})
+
+	t.Run("missing subvolume UUID aborts staging and cleans up snapshot", func(t *testing.T) {
+		s, _ := setupStage(t)
+		deleted := false
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "lsinitcpio":
+					return CmdResult{Stdout: "hooks/omarchy-restore\n"}
+				case "btrfs":
+					if slices.Contains(args, "show") {
+						if strings.Contains(args[len(args)-1], "@restore-") {
+							return CmdResult{Stdout: "\tSubvolume ID: 300\n"} // missing UUID
+						}
+						return CmdResult{Stdout: "\tSubvolume ID: 256\n\tUUID: uuid-root\n"}
+					}
+					if slices.Contains(args, "list") {
+						return CmdResult{}
+					}
+					if slices.Contains(args, "snapshot") {
+						os.MkdirAll(args[len(args)-1], 0o755)
+						return CmdResult{}
+					}
+					if slices.Contains(args, "delete") {
+						deleted = true
+						return CmdResult{}
+					}
+					if slices.Contains(args, "map-swapfile") {
+						return CmdResult{Stdout: "100\n"}
+					}
+				}
+				return CmdResult{}
+			},
+		}
+		if err := s.CmdRestoreStage([]string{"5"}); err == nil {
+			t.Fatal("expected error when staged UUID lookup fails")
+		}
+		if !deleted {
+			t.Fatal("expected staged snapshot cleanup on missing UUID")
+		}
+		if FileExists(filepath.Join(s.Store, "restore/journal")) {
+			t.Fatal("journal must not be written without valid UUIDs")
+		}
+	})
+
+	t.Run("commit rejects empty or failed UUID lookups", func(t *testing.T) {
+		s, _ := setupStage(t)
+		os.MkdirAll(filepath.Join(s.Store, "restore"), 0o755)
+		os.WriteFile(filepath.Join(s.Store, "restore/journal"), []byte("TX=1\nSTATE=swapped\nSOURCE=5\nSTAGED_UUID=\nIMAGE=live\nBACKUP=@backup-1\nPREVIOUS_IMAGE=live\n"), 0o644)
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				if name == "btrfs" {
+					return CmdResult{ExitCode: 1, Err: io.EOF}
+				}
+				return CmdResult{}
+			},
+		}
+		if err := s.CmdRestoreCommit(); err == nil {
+			t.Fatal("expected commit to fail when STAGED_UUID is empty and btrfs show fails")
+		}
+		if !IsRegularFile(filepath.Join(s.Store, "restore/journal")) {
+			t.Fatal("journal should remain intact on interrupted/failed commit")
+		}
+	})
+
+	t.Run("commit refuses to prune current links on zero or failed kernel discovery", func(t *testing.T) {
+		// Zero kernels in CommitRoot must fail without deleting existing current links.
+		s, _ := setupStage(t)
+		os.MkdirAll(filepath.Join(s.Store, "restore"), 0o755)
+		os.MkdirAll(s.CommitRoot, 0o755)
+		os.WriteFile(filepath.Join(s.Store, "restore/journal"), []byte("TX=1\nSTATE=swapped\nSOURCE=5\nSTAGED_UUID=uuid-1\nIMAGE=live\nBACKUP=@backup-1\nPREVIOUS_IMAGE=live\n"), 0o644)
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				if name == "btrfs" && slices.Contains(args, "show") {
+					return CmdResult{Stdout: "\tUUID: uuid-1\n"}
+				}
+				return CmdResult{}
+			},
+		}
+		if err := s.CmdRestoreCommit(); err == nil {
+			t.Fatal("expected CmdRestoreCommit to fail when CommitRoot has zero kernels")
+		}
+		if s.currentImage("linux-omarchy") != "live" {
+			t.Fatalf("current/linux-omarchy link was disturbed on zero-kernel commit: got %q", s.currentImage("linux-omarchy"))
+		}
+		if !IsRegularFile(filepath.Join(s.Store, "restore/journal")) {
+			t.Fatal("restore journal must remain intact on zero-kernel commit failure")
+		}
+
+		// Unreadable pkgbase file must propagate error and preserve current links.
+		if os.Geteuid() != 0 {
+			s2, _ := setupStage(t)
+			os.MkdirAll(filepath.Join(s2.Store, "restore"), 0o755)
+			modDir := filepath.Join(s2.CommitRoot, "usr/lib/modules/7.2")
+			os.MkdirAll(modDir, 0o755)
+			pkgbaseFile := filepath.Join(modDir, "pkgbase")
+			os.WriteFile(pkgbaseFile, []byte("linux-omarchy\n"), 0o000)
+			defer os.Chmod(pkgbaseFile, 0o644)
+			os.WriteFile(filepath.Join(s2.Store, "restore/journal"), []byte("TX=1\nSTATE=swapped\nSOURCE=5\nSTAGED_UUID=uuid-1\nIMAGE=live\nBACKUP=@backup-1\nPREVIOUS_IMAGE=live\n"), 0o644)
+			s2.Runner = &fakeRunner{
+				handler: func(_ []string, name string, args ...string) CmdResult {
+					if name == "btrfs" && slices.Contains(args, "show") {
+						return CmdResult{Stdout: "\tUUID: uuid-1\n"}
+					}
+					return CmdResult{}
+				},
+			}
+			if err := s2.CmdRestoreCommit(); err == nil {
+				t.Fatal("expected CmdRestoreCommit to fail when pkgbase is unreadable")
+			}
+			if s2.currentImage("linux-omarchy") != "live" {
+				t.Fatalf("current/linux-omarchy link was disturbed on failed kernel discovery: got %q", s2.currentImage("linux-omarchy"))
+			}
+		}
+	})
+
+	t.Run("staged cmdline rewrite failure aborts staging and cleans up snapshot", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("chmod 0555 does not block root writes")
+		}
+		s, _ := setupStage(t)
+		deleted := false
+		var readOnlyDir string
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "lsinitcpio":
+					return CmdResult{Stdout: "hooks/omarchy-restore\n"}
+				case "cp":
+					src, dst := args[len(args)-2], args[len(args)-1]
+					raw, _ := os.ReadFile(src)
+					os.WriteFile(dst, raw, 0o644)
+					return CmdResult{}
+				case "btrfs":
+					if slices.Contains(args, "show") {
+						return CmdResult{Stdout: "\tSubvolume ID: 256\n\tUUID: uuid-1\n"}
+					}
+					if slices.Contains(args, "list") {
+						return CmdResult{}
+					}
+					if slices.Contains(args, "snapshot") {
+						stagedPath := args[len(args)-1]
+						kDir := filepath.Join(stagedPath, "etc/kernel")
+						os.MkdirAll(kDir, 0o755)
+						os.WriteFile(filepath.Join(kDir, "cmdline"), []byte("root=UUID=1 resume_offset=100 rw\n"), 0o644)
+						os.Chmod(kDir, 0o555)
+						readOnlyDir = kDir
+						return CmdResult{}
+					}
+					if slices.Contains(args, "delete") {
+						deleted = true
+						return CmdResult{}
+					}
+					if slices.Contains(args, "map-swapfile") {
+						return CmdResult{Stdout: "200\n"}
+					}
+				}
+				return CmdResult{}
+			},
+		}
+		defer func() {
+			if readOnlyDir != "" {
+				os.Chmod(readOnlyDir, 0o755)
+			}
+		}()
+		if err := s.CmdRestoreStage([]string{"5"}); err == nil {
+			t.Fatal("expected CmdRestoreStage to fail when rewriting staged cmdline fails")
+		}
+		if !deleted {
+			t.Fatal("expected staged snapshot to be deleted when cmdline rewrite fails")
+		}
+		if FileExists(filepath.Join(s.Store, "restore/journal")) {
+			t.Fatal("journal must not be written when staged cmdline rewrite fails")
+		}
+	})
+}
+
+func TestGCSkipsOnIncompleteRetention(t *testing.T) {
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	top := filepath.Join(tmp, "top")
+	os.MkdirAll(filepath.Join(store, "images/keep-me"), 0o755)
+	os.MkdirAll(filepath.Join(store, "images/orphan"), 0o755)
+	os.MkdirAll(filepath.Join(store, "current"), 0o755)
+	// Replace restore/journal with a directory so KVGet fails with non-ENOENT error.
+	os.MkdirAll(filepath.Join(store, "restore/journal"), 0o755)
+
+	var errBuf bytes.Buffer
+	s := &Syncer{Store: store, Top: top, Stdout: io.Discard, Stderr: &errBuf}
+	s.gcImages()
+	if !IsDir(filepath.Join(store, "images/orphan")) {
+		t.Fatal("gcImages deleted an image despite incomplete retention set")
+	}
+	if !strings.Contains(errBuf.String(), "skipping image GC") {
+		t.Fatalf("expected GC skip warning, got %q", errBuf.String())
+	}
+}
+
+func TestVerifyRequiresKernelAndCompleteSecureBootChecks(t *testing.T) {
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	esp := filepath.Join(tmp, "esp")
+	top := filepath.Join(tmp, "top")
+	os.MkdirAll(filepath.Join(store, "images/live"), 0o755)
+	os.MkdirAll(filepath.Join(store, "current"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@"), 0o755)
+	os.MkdirAll(esp, 0o755)
+	os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+
+	s := &Syncer{
+		Store: store, ESP: esp, Boot: esp, Top: top,
+		MachineIDFile: filepath.Join(tmp, "machine-id"),
+		TestMode:      true,
+		Runner:        &fakeRunner{},
+		Stdout:        &bytes.Buffer{},
+		Stderr:        &bytes.Buffer{},
+	}
+	// Zero kernels in vroot must fail UKI verify.
+	if err := s.CmdVerify(); err == nil {
+		t.Fatal("UKI CmdVerify must fail when zero kernels are discovered")
+	}
+
+	// Secure Boot verifySignedEFI must reject failed `sbverify --list`.
+	caPEM := filepath.Join("..", "..", "..", "default", "boot", "omarchy-secure-boot-ca.pem")
+	if !IsRegularFile(caPEM) {
+		t.Fatalf("committed Root CA PEM missing at %s", caPEM)
+	}
+	{
+		efi := filepath.Join(tmp, "test.efi")
+		os.WriteFile(efi, []byte("efi"), 0o644)
+		s.CAPEM = caPEM
+		s.CASHA256 = DefaultCASHA256
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				if name == "sbverify" && slices.Contains(args, "--list") {
+					return CmdResult{ExitCode: 1, Err: io.EOF}
+				}
+				return CmdResult{}
+			},
+		}
+		ok, err := s.verifySignedEFI(efi)
+		if err != nil || ok {
+			t.Fatalf("verifySignedEFI should return (false, nil) on failed sbverify --list, got (%v, %v)", ok, err)
+		}
+
+		// Secure Boot CmdVerify must fail if reading an existing Type 1 .conf fails.
+		if os.Geteuid() != 0 {
+			sbTmp := t.TempDir()
+			sbStore := filepath.Join(sbTmp, "store")
+			sbEsp := filepath.Join(sbTmp, "esp")
+			sbTop := filepath.Join(sbTmp, "top")
+			os.MkdirAll(filepath.Join(sbStore, "images/live"), 0o755)
+			os.MkdirAll(filepath.Join(sbStore, "current"), 0o755)
+			os.MkdirAll(filepath.Join(sbTop, "@/usr/lib/modules/7.2"), 0o755)
+			os.MkdirAll(filepath.Join(sbEsp, "omarchy-01234567/live"), 0o755)
+			os.MkdirAll(filepath.Join(sbEsp, "loader/entries"), 0o755)
+			os.WriteFile(filepath.Join(sbTmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+			os.WriteFile(filepath.Join(sbTop, "@/usr/lib/modules/7.2/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+			os.WriteFile(filepath.Join(sbStore, "images/live/vmlinuz"), []byte("k"), 0o644)
+			os.WriteFile(filepath.Join(sbStore, "images/live/initramfs.img"), []byte("i"), 0o644)
+			os.WriteFile(filepath.Join(sbStore, "images/live/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rw\n"), 0o644)
+			os.Symlink("../images/live", filepath.Join(sbStore, "current/linux-omarchy"))
+			os.WriteFile(filepath.Join(sbEsp, "omarchy-01234567/live/vmlinuz"), []byte("k"), 0o644)
+			os.WriteFile(filepath.Join(sbEsp, "omarchy-01234567/live/initramfs.img"), []byte("i"), 0o644)
+			confPath := filepath.Join(sbEsp, "loader/entries/omarchy-01234567-live.conf")
+			os.WriteFile(confPath, []byte("title Omarchy\n"), 0o000)
+			defer os.Chmod(confPath, 0o644)
+			KVSet(filepath.Join(sbStore, "state"), "secure_boot", "enabled")
+			sSB := &Syncer{
+				Store: sbStore, ESP: sbEsp, Boot: sbEsp, Top: sbTop,
+				MachineIDFile:      filepath.Join(sbTmp, "machine-id"),
+				CAPEM:              caPEM,
+				CASHA256:           DefaultCASHA256,
+				EFIArch:            "x64",
+				SecureBootSwitches: SecureBootSwitches("x64"),
+				DeferDefault:       true,
+				TestMode:           true,
+				Runner:             &fakeRunner{},
+				Stdout:             &bytes.Buffer{},
+				Stderr:             &bytes.Buffer{},
+			}
+			if err := sSB.CmdVerify(); err == nil {
+				t.Fatal("Secure Boot CmdVerify must fail when Type 1 .conf cannot be read")
+			}
+		}
+	}
+}
+
+func TestMountTopValidation(t *testing.T) {
+	tmp := t.TempDir()
+	top := filepath.Join(tmp, "top")
+	cases := []struct {
+		name    string
+		findmnt string
+		wantErr bool
+	}{
+		{"valid top level", "btrfs /dev/nvme0n1p2 / rw,subvolid=5,subvol=/\n", false},
+		{"wrong device", "btrfs /dev/sda1 / rw,subvolid=5,subvol=/\n", true},
+		{"wrong fsroot", "btrfs /dev/nvme0n1p2 /@ rw,subvolid=256,subvol=/@\n", true},
+		{"wrong fstype", "ext4 /dev/nvme0n1p2 / rw\n", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &fakeRunner{
+				handler: func(_ []string, name string, args ...string) CmdResult {
+					switch name {
+					case "mountpoint":
+						return CmdResult{ExitCode: 0}
+					case "findmnt":
+						if slices.Contains(args, "SOURCE") {
+							return CmdResult{Stdout: "/dev/nvme0n1p2[/@omarchy-boot]\n"}
+						}
+						return CmdResult{Stdout: tc.findmnt}
+					}
+					return CmdResult{}
+				},
+			}
+			s := &Syncer{Store: filepath.Join(tmp, "store"), Top: top, Runner: r}
+			err := s.MountTop()
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("MountTop() err=%v, wantErr=%v", err, tc.wantErr)
+			}
+			if s.mountedTop {
+				t.Fatal("reused preexisting mount must not be marked as owned")
+			}
+		})
+	}
+}
+
+func TestProfileSortOrderAndEntries(t *testing.T) {
+	// Equal-priority profiles (Order=0) must sort by whole-line ascending to match GNU sort.
+	profs := []Profile{
+		{ID: "omarchy-restore", Pretty: "Restoring a snapshot", Order: 0, Cmdline: "root=1 omarchy.restore=1"},
+		{ID: "backup", Pretty: "Before restore", Title: "Nov 1 10:00", Order: 0, Cmdline: "root=1 subvol=@backup"},
+		{ID: "omarchy", Pretty: "Omarchy", Order: 1000000, Cmdline: "root=1"},
+		{ID: "snapshot-5", Pretty: "Snapshot 5", Order: 5, Cmdline: "root=1 subvol=@/.snapshots/5/snapshot"},
+	}
+	sorted := SortProfilesDesc(profs)
+	wantIDs := []string{"omarchy", "snapshot-5", "backup", "omarchy-restore"}
+	gotIDs := make([]string, len(sorted))
+	for i, p := range sorted {
+		gotIDs[i] = p.ID
+	}
+	if !slices.Equal(gotIDs, wantIDs) {
+		t.Fatalf("SortProfilesDesc order = %v, want %v", gotIDs, wantIDs)
+	}
+
+	// Verify generated entries and UKI cache key for a mixed-profile store.
+	t.Setenv("TZ", "UTC")
+	tmp := t.TempDir()
+	binDir := filepath.Join(tmp, "bin")
+	store := filepath.Join(tmp, "store")
+	top := filepath.Join(tmp, "top")
+	esp := filepath.Join(tmp, "esp")
+	os.MkdirAll(binDir, 0o755)
+	os.MkdirAll(filepath.Join(store, "images/live"), 0o755)
+	os.MkdirAll(filepath.Join(store, "current"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.2"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@/.snapshots/5/snapshot"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@backup-1"), 0o755)
+	os.MkdirAll(esp, 0o755)
+
+	os.WriteFile(filepath.Join(binDir, "ukify"), []byte("#!/bin/bash\nfor a; do case $a in --output=*) out=${a#--output=};; esac; done\nprintf 'uki\\n' >\"$out\"\n"), 0o755)
+	os.WriteFile(filepath.Join(binDir, "pacman"), []byte("#!/bin/bash\nexit 0\n"), 0o755)
+	os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef0123456789abcdef\n"), 0o644)
+	os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.2/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+	os.WriteFile(filepath.Join(top, "@/.snapshots/5/omarchy-boot-image"), []byte("live\n"), 0o644)
+	os.WriteFile(filepath.Join(top, "@/.snapshots/5/info.xml"), []byte("<snapshot><description>snap</description><date>2026-11-01 10:00:00</date></snapshot>\n"), 0o644)
+
+	os.WriteFile(filepath.Join(store, "images/live/vmlinuz"), []byte("kernel-bytes\n"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/initramfs.img"), []byte("initrd-bytes\n"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\nCREATED=2026-11-01T10:00:00Z\n"), 0o644)
+	os.Symlink("../images/live", filepath.Join(store, "current/linux-omarchy"))
+	os.WriteFile(filepath.Join(store, "state"), []byte("preferred=linux-omarchy\nsigning=off\nbackup=@backup-1\nbackup_image=live\nbackup_date=Nov 1 10:00\n"), 0o644)
+	os.MkdirAll(filepath.Join(store, "restore"), 0o755)
+	os.WriteFile(filepath.Join(store, "restore/journal"), []byte("TX=1\nSTATE=pending\nIMAGE=live\n"), 0o644)
+
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+	s := &Syncer{
+		Store: store, ESP: esp, Boot: esp, Top: top,
+		LockPath:      filepath.Join(tmp, "lock"),
+		LockWait:      5 * time.Second,
+		MachineIDFile: filepath.Join(tmp, "machine-id"),
+		UKIConfig:     filepath.Join(tmp, "uki.conf"),
+		HWIDs:         filepath.Join(tmp, "hwids"),
+		EFIVarsDir:    filepath.Join(tmp, "efivars"),
+		MaxSnapshots:  6,
+		EFIArch:       "x64",
+		TestMode:      true,
+		Runner:        OSRunner{},
+		Stdout:        io.Discard,
+		Stderr:        io.Discard,
+	}
+	if err := s.CmdSync(); err != nil {
+		t.Fatalf("Go CmdSync failed: %v", err)
+	}
+	eRaw, err := os.ReadFile(filepath.Join(store, "entries"))
+	if err != nil {
+		t.Fatalf("read entries: %v", err)
+	}
+	wantEntries := strings.Join([]string{
+		"backup\tomarchy-01234567-live.efi@backup\tBefore restore (Nov 1 10:00)",
+		"omarchy\tomarchy-01234567-live.efi\tOmarchy",
+		"omarchy-restore\tomarchy-01234567-live.efi@omarchy-restore\tRestoring a snapshot",
+		"omarchy-restored\tomarchy-01234567-live.efi@omarchy-restored\tOmarchy (restored)",
+		"omarchy-tiny\tomarchy-01234567-live.efi@omarchy-tiny\tTiny Omarchy",
+		"snapshot-5\tomarchy-01234567-live.efi@snapshot-5\tSnapshot 5 (snap · Nov 1 10:00)",
+	}, "\n") + "\n"
+	if string(eRaw) != wantEntries {
+		t.Fatalf("entries mismatch:\ngot:\n%s\nwant:\n%s", string(eRaw), wantEntries)
+	}
+	kRaw, err := os.ReadFile(filepath.Join(store, "published/omarchy-01234567-live.efi.key"))
+	if err != nil {
+		t.Fatalf("read key: %v", err)
+	}
+	if len(strings.TrimSpace(string(kRaw))) != 64 {
+		t.Fatalf("unexpected UKI cache key: %q", strings.TrimSpace(string(kRaw)))
+	}
+}
