@@ -2,11 +2,36 @@
 
 # omarchy:summary=Prompt for confirmation before starting an update
 
+reboot_notice() {
+  local output status reason
+  local names=()
+
+  output=$(gum spin --spinner dot --title "$(omarchy-i18n update.checkingReboot)" --show-output -- omarchy-update-reboot-reasons 2>/dev/null)
+  status=$?
+
+  if (( status == 0 )); then
+    while IFS= read -r reason; do
+      case "$reason" in
+        pending) names+=("$(omarchy-i18n update.rebootReasonPending)") ;;
+        kernel) names+=("$(omarchy-i18n update.rebootReasonKernel)") ;;
+        hyprland) names+=("$(omarchy-i18n update.rebootReasonHyprland)") ;;
+      esac
+    done <<<"$output"
+    printf -v output '%s, ' "${names[@]}"
+    omarchy-i18n update.rebootNeeded "${output%, }"
+  elif (( status == 1 )); then
+    omarchy-i18n update.rebootUnlikely
+  fi
+}
+
+notice=$(reboot_notice)
+
 gum style --border normal --padding "1 2" \
   "$(omarchy-i18n update.ready)" \
   "" \
   "• $(omarchy-i18n update.cannotStop)" \
   "• $(omarchy-i18n update.connectPower)" \
+  ${notice:+"• $notice"} \
   "" \
   "$(omarchy-i18n update.whatsNew "https://github.com/omacom/omarchy/releases/latest")"
 
