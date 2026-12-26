@@ -29,7 +29,15 @@ status=0
 omarchy-agent-computer controls --no-changes >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "--no-changes on a verb that takes none should exit 2, got $status"
 
-XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
+# A python3 earlier in PATH, such as mise's, lacks the system's accessibility bindings and must not run it.
+mkdir "$TMP_ROOT/other-python"
+printf '#!/bin/bash\nexit 97\n' >"$TMP_ROOT/other-python/python3"
+chmod +x "$TMP_ROOT/other-python/python3"
+status=0
+PATH="$TMP_ROOT/other-python:$PATH" omarchy-agent-computer key "ctrl+" >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "another python3 in PATH should not run omarchy agent computer, got $status"
+
+XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" /usr/bin/python3 - <<'PY'
 import os, socket, struct, threading
 from omarchy_computer import hypr, keyboard, capture, pointer
 from omarchy_computer.commitment import Confirmation, consequence
