@@ -231,6 +231,12 @@ func TestFilterBootOrderAndRegisterTrial(t *testing.T) {
 		t.Fatalf("expected active Limine alongside Windows to pass: got %q err=%v", got, err)
 	}
 
+	// Active Limine on an external USB SSD (USB(...) in device path) is accepted as fallback.
+	usbSSDTable := "BootOrder: 0001,0002,0003\nBoot0001* Windows Boot Manager\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\Microsoft\\Boot\\bootmgfw.efi)\nBoot0002* Limine\tPciRoot(0x0)/Pci(0x14,0x0)/USB(1,0)/HD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\limine\\limine_x64.efi)\nBoot0003* Omarchy Boot\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\systemd\\systemd-bootx64.efi)\n"
+	if got, err := FilterBootOrder(usbSSDTable, "0001,0002,0003", "0003", true); err != nil || got != "0001,0002,0003" {
+		t.Fatalf("expected Limine on external USB SSD to be accepted as fallback: got %q err=%v", got, err)
+	}
+
 	// Active Limine explicitly pointing to \EFI\limine\ is accepted even if labeled "Linux Boot Manager".
 	limineLabeledTable := "BootOrder: 0001,0004,0003\nBoot0001* Windows Boot Manager\nBoot0004* Linux Boot Manager\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\limine\\BOOTX64.EFI)\nBoot0003* Omarchy Boot\n"
 	if got, err := FilterBootOrder(limineLabeledTable, "0001,0004,0003", "0003", true); err != nil || got != "0001,0004,0003" {

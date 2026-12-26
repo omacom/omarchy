@@ -230,19 +230,29 @@ func isValidFallbackEntry(info bootEntryInfo) bool {
 	if !info.active {
 		return false
 	}
-	lower := strings.ToLower(strings.TrimSpace(info.desc))
-	if lower == "" {
+	raw := strings.TrimSpace(info.desc)
+	if raw == "" {
+		return false
+	}
+	labelRaw, devPathRaw, hasTab := strings.Cut(raw, "\t")
+	if !hasTab {
+		for _, marker := range []string{"PciRoot(", "HD(", "VenHw(", "Fv(", "MemoryMapped(", "BBS("} {
+			if idx := strings.Index(raw, marker); idx > 0 {
+				labelRaw = raw[:idx]
+				devPathRaw = raw[idx:]
+				break
+			}
+		}
+	}
+	label := strings.ToLower(strings.TrimSpace(labelRaw))
+	devPath := strings.ToLower(strings.TrimSpace(devPathRaw))
+	if label == "" {
 		return false
 	}
 	for _, blocked := range []string{
 		"windows",
-		`\efi\microsoft\`,
-		"/efi/microsoft/",
-		"bootmgfw.efi",
 		"systemd-boot",
 		"omarchy boot",
-		`\efi\systemd\`,
-		"/efi/systemd/",
 		"pxe",
 		"ipv4",
 		"ipv6",
@@ -258,11 +268,22 @@ func isValidFallbackEntry(info bootEntryInfo) bool {
 		"internal shell",
 		"setup",
 	} {
-		if strings.Contains(lower, blocked) {
+		if strings.Contains(label, blocked) {
 			return false
 		}
 	}
-	if strings.Contains(lower, "linux boot manager") && !strings.Contains(lower, `\efi\limine\`) && !strings.Contains(lower, "/efi/limine/") {
+	for _, blockedPath := range []string{
+		`\efi\microsoft\`,
+		"/efi/microsoft/",
+		"bootmgfw.efi",
+		`\efi\systemd\`,
+		"/efi/systemd/",
+	} {
+		if strings.Contains(devPath, blockedPath) || strings.Contains(label, blockedPath) {
+			return false
+		}
+	}
+	if strings.Contains(label, "linux boot manager") && !strings.Contains(devPath, `\efi\limine\`) && !strings.Contains(devPath, "/efi/limine/") {
 		return false
 	}
 	return true
@@ -296,14 +317,16 @@ func ParseBootOrder(efibootmgrOut string) string {
 func FilterBootOrder(table, want, required string, requireFallback bool) (string, error) {
 	entries := map[string]bootEntryInfo{}
 	for line := range strings.Lines(table) {
-		fields := strings.Fields(line)
+		trimmed := strings.TrimRight(line, "\r\n")
+		fields := strings.Fields(trimmed)
 		if len(fields) == 0 {
 			continue
 		}
 		if m := bootEntryFieldRe.FindStringSubmatch(fields[0]); m != nil {
+			rest := strings.TrimLeft(strings.TrimPrefix(strings.TrimLeft(trimmed, " \t"), fields[0]), " ")
 			entries[strings.ToUpper(m[1])] = bootEntryInfo{
 				active: m[2] == "*",
-				desc:   strings.Join(fields[1:], " "),
+				desc:   rest,
 			}
 		}
 	}

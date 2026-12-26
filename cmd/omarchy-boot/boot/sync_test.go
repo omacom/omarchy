@@ -1999,6 +1999,91 @@ func TestRestoreCommitUnownedRestoredKernelAndStaleOtherPrune(t *testing.T) {
 		if !FileNonEmpty(filepath.Join(esp, "EFI/Linux/omarchy-01234567-restored.efi")) {
 			t.Fatal("expected restored linux-omarchy UKI to remain published after CmdSync")
 		}
+		// Seed a current image for owned linux-lts too so CmdVerify verifies all kernels cleanly.
+		os.MkdirAll(filepath.Join(store, "images/lts"), 0o755)
+		os.WriteFile(filepath.Join(store, "images/lts/vmlinuz"), []byte("k"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/lts/initramfs.img"), []byte("i"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/lts/manifest"), []byte("PKGBASE=linux-lts\nKVER=6.12.20\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+		os.Symlink("../images/lts", filepath.Join(store, "current/linux-lts"))
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("CmdSync after restore failed: %v", err)
+		}
+		if err := s.CmdVerify(); err != nil {
+			t.Fatalf("CmdVerify failed on restored preferred kernel: %v", err)
+		}
+	})
+
+	t.Run("removed preferred kernel with leftover kernel-modules-hook pkgbase is pruned", func(t *testing.T) {
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		top := filepath.Join(tmp, "top")
+		esp := filepath.Join(tmp, "esp")
+		liveRoot := filepath.Join(top, "@")
+
+		os.MkdirAll(filepath.Join(store, "current"), 0o755)
+		os.MkdirAll(filepath.Join(liveRoot, "usr/lib/modules/7.1"), 0o755)
+		os.MkdirAll(filepath.Join(liveRoot, "usr/lib/modules/6.12.20"), 0o755)
+		os.MkdirAll(esp, 0o755)
+		os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+		os.WriteFile(filepath.Join(liveRoot, "usr/lib/modules/7.1/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+		os.WriteFile(filepath.Join(liveRoot, "usr/lib/modules/6.12.20/pkgbase"), []byte("linux-lts\n"), 0o644)
+
+		for _, img := range []struct{ name, pkg, kver string }{
+			{"omarchy", "linux-omarchy", "7.1"},
+			{"lts", "linux-lts", "6.12.20"},
+		} {
+			d := filepath.Join(store, "images", img.name)
+			os.MkdirAll(d, 0o755)
+			os.WriteFile(filepath.Join(d, "vmlinuz"), []byte("k"), 0o644)
+			os.WriteFile(filepath.Join(d, "initramfs.img"), []byte("i"), 0o644)
+			os.WriteFile(filepath.Join(d, "manifest"), []byte("PKGBASE="+img.pkg+"\nKVER="+img.kver+"\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+			os.Symlink("../images/"+img.name, filepath.Join(store, "current", img.pkg))
+		}
+		os.WriteFile(filepath.Join(store, "state"), []byte("preferred=linux-lts\n"), 0o644)
+
+		s := &Syncer{
+			Store: store, ESP: esp, Boot: esp, Top: top,
+			MachineIDFile: filepath.Join(tmp, "machine-id"),
+			UKIConfig:     filepath.Join(tmp, "uki.conf"),
+			HWIDs:         filepath.Join(tmp, "hwids"),
+			EFIVarsDir:    filepath.Join(tmp, "efivars"),
+			MaxSnapshots:  6,
+			EFIArch:       "x64",
+			TestMode:      true,
+			Stdout:        io.Discard,
+			Stderr:        io.Discard,
+			Runner: &fakeRunner{
+				handler: func(_ []string, name string, args ...string) CmdResult {
+					switch name {
+					case "pacman":
+						// Only linux-omarchy (7.1) is owned; linux-lts (6.12.20) was removed and left by kernel-modules-hook.
+						if strings.Contains(args[len(args)-1], "7.1") {
+							return CmdResult{ExitCode: 0}
+						}
+						return CmdResult{ExitCode: 1}
+					case "ukify":
+						for _, a := range args {
+							if out, ok := strings.CutPrefix(a, "--output="); ok {
+								os.WriteFile(out, []byte("uki"), 0o644)
+							}
+						}
+					case "df":
+						return CmdResult{Stdout: "Avail\n1073741824\n"}
+					}
+					return CmdResult{}
+				},
+			},
+		}
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("CmdSync failed: %v", err)
+		}
+		if s.currentImage("linux-lts") != "" {
+			t.Fatalf("removed linux-lts must be pruned even when unowned modules remain: got %q", s.currentImage("linux-lts"))
+		}
+		loaderConf, _ := os.ReadFile(filepath.Join(esp, "loader/loader.conf"))
+		if !strings.Contains(string(loaderConf), "omarchy-01234567-omarchy.efi") {
+			t.Fatalf("loader.conf default should move to linux-omarchy, got %q", string(loaderConf))
+		}
 	})
 
 	t.Run("owned empty pkgbase falls back to older unowned module tree with incomplete=true", func(t *testing.T) {

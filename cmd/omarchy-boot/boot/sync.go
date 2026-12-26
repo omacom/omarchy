@@ -509,7 +509,7 @@ func (s *Syncer) PreferredKernel(root string) (string, error) {
 		return preferred, nil
 	}
 	currentDirExists := IsDir(filepath.Join(s.Store, "current"))
-	kernels, incomplete, err := s.RootKernels(root)
+	kernels, incomplete, err := s.effectiveKernels(root)
 	if err != nil {
 		return "", err
 	}
@@ -539,22 +539,46 @@ func (s *Syncer) PreferredKernel(root string) (string, error) {
 	return "", nil
 }
 
-// currentModulesKver returns the image's KVER when current/<pkgbase> is valid
-// and root/usr/lib/modules/<kver>/pkgbase exists and matches pkgbase.
-func (s *Syncer) currentModulesKver(root, pkgbase string) (string, bool) {
+// restoredPin returns (pkgbase, kver, true) when CmdRestoreCommit pinned an
+// unowned restored kernel in state and its current/<pkgbase> image and exact
+// modules tree still exist in root.
+func (s *Syncer) restoredPin(root string) (string, string, bool) {
+	pin, err := s.stateGet("restored_kernel")
+	if err != nil || pin == "" {
+		return "", "", false
+	}
+	pkgbase, kver, ok := strings.Cut(pin, " ")
+	if !ok || pkgbase == "" || kver == "" {
+		return "", "", false
+	}
 	img := s.currentImage(pkgbase)
 	if img == "" {
-		return "", false
+		return "", "", false
 	}
-	kver, err := s.imageGet(img, "KVER")
-	if err != nil || kver == "" {
-		return "", false
+	imgKver, err := s.imageGet(img, "KVER")
+	if err != nil || imgKver != kver {
+		return "", "", false
 	}
 	raw, err := os.ReadFile(filepath.Join(root, "usr/lib/modules", kver, "pkgbase"))
 	if err != nil || strings.TrimSpace(string(raw)) != pkgbase {
-		return "", false
+		return "", "", false
 	}
-	return kver, true
+	return pkgbase, kver, true
+}
+
+// effectiveKernels returns RootKernels(root) plus any active restored_kernel pin
+// committed by CmdRestoreCommit whose image and exact modules tree are present.
+func (s *Syncer) effectiveKernels(root string) ([]KernelInfo, bool, error) {
+	kernels, incomplete, err := s.RootKernels(root)
+	if err != nil {
+		return nil, incomplete, err
+	}
+	if pkgbase, kver, ok := s.restoredPin(root); ok {
+		if !slices.ContainsFunc(kernels, func(k KernelInfo) bool { return k.Pkgbase == pkgbase }) {
+			kernels = append(kernels, KernelInfo{Pkgbase: pkgbase, Kver: kver})
+		}
+	}
+	return kernels, incomplete, nil
 }
 
 func (s *Syncer) pruneCurrent(root string) error {
@@ -578,13 +602,24 @@ func (s *Syncer) pruneCurrent(root string) error {
 		}
 		validLinks = append(validLinks, e.Name())
 	}
-	kernels, incomplete, err := s.RootKernels(root)
+	rootKernels, incomplete, err := s.RootKernels(root)
 	if err != nil {
 		return err
 	}
 	if incomplete {
 		s.warn("skipping current/ prune because %s has an empty pkgbase file", root)
 		return nil
+	}
+	// Clear a stale restored_kernel pin once pacman owns the kernel again or
+	// the pinned image/modules tree no longer matches.
+	kernels := rootKernels
+	if pin, err := s.stateGet("restored_kernel"); err == nil && pin != "" {
+		pinPkg, pinKver, ok := s.restoredPin(root)
+		if !ok || slices.ContainsFunc(rootKernels, func(k KernelInfo) bool { return k.Pkgbase == pinPkg }) {
+			_ = s.stateSet("restored_kernel", "")
+		} else {
+			kernels = append(slices.Clone(rootKernels), KernelInfo{Pkgbase: pinPkg, Kver: pinKver})
+		}
 	}
 	if len(kernels) == 0 {
 		return nil
@@ -594,14 +629,10 @@ func (s *Syncer) pruneCurrent(root string) error {
 		installed[k.Pkgbase] = true
 	}
 	for _, name := range validLinks {
-		if installed[name] {
-			continue
+		if !installed[name] {
+			_ = os.Remove(filepath.Join(s.Store, "current", name))
+			s.log("%s is no longer installed; its live entry goes", name)
 		}
-		if _, ok := s.currentModulesKver(root, name); ok {
-			continue
-		}
-		_ = os.Remove(filepath.Join(s.Store, "current", name))
-		s.log("%s is no longer installed; its live entry goes", name)
 	}
 	return nil
 }
@@ -1064,38 +1095,31 @@ func (s *Syncer) CmdSync() error {
 
 	profiles := map[string][]Profile{}
 	order := 999999
-	liveKernels, incomplete, err := s.RootKernels(s.LiveRoot())
+	liveKernels, incomplete, err := s.effectiveKernels(s.LiveRoot())
 	if err != nil {
 		return err
 	}
-	seen := make(map[string]bool, len(liveKernels))
-	for _, k := range liveKernels {
-		seen[k.Pkgbase] = true
-	}
-	if entries, err := os.ReadDir(filepath.Join(s.Store, "current")); err == nil {
-		for _, e := range entries {
-			if seen[e.Name()] || !IsSymlink(filepath.Join(s.Store, "current", e.Name())) {
-				continue
-			}
-			var kver string
-			if incomplete {
+	if incomplete {
+		seen := make(map[string]bool, len(liveKernels))
+		for _, k := range liveKernels {
+			seen[k.Pkgbase] = true
+		}
+		if entries, err := os.ReadDir(filepath.Join(s.Store, "current")); err == nil {
+			for _, e := range entries {
+				if seen[e.Name()] || !IsSymlink(filepath.Join(s.Store, "current", e.Name())) {
+					continue
+				}
 				img := s.currentImage(e.Name())
 				if img == "" {
 					continue
 				}
-				kver, err = s.imageGet(img, "KVER")
+				kver, err := s.imageGet(img, "KVER")
 				if err != nil {
 					continue
 				}
-			} else {
-				var ok bool
-				kver, ok = s.currentModulesKver(s.LiveRoot(), e.Name())
-				if !ok {
-					continue
-				}
+				liveKernels = append(liveKernels, KernelInfo{Pkgbase: e.Name(), Kver: kver})
+				seen[e.Name()] = true
 			}
-			liveKernels = append(liveKernels, KernelInfo{Pkgbase: e.Name(), Kver: kver})
-			seen[e.Name()] = true
 		}
 	}
 	for _, k := range liveKernels {
@@ -1571,7 +1595,7 @@ func (s *Syncer) CmdVerify() error {
 		}
 		srcDir := s.imageDir(live)
 		installedKver := ""
-		sbKernels, incomplete, err := s.RootKernels(vroot)
+		sbKernels, incomplete, err := s.effectiveKernels(vroot)
 		if err != nil {
 			return err
 		}
@@ -1687,7 +1711,7 @@ func (s *Syncer) CmdVerify() error {
 		return nil
 	}
 
-	kernels, incomplete, err := s.RootKernels(vroot)
+	kernels, incomplete, err := s.effectiveKernels(vroot)
 	if err != nil {
 		return err
 	}
@@ -2333,6 +2357,15 @@ func (s *Syncer) CmdRestoreCommit() error {
 	}
 	if err := AtomicSymlink("../images/"+image, filepath.Join(s.Store, "current", pkgbase)); err != nil {
 		return err
+	}
+	if !slices.ContainsFunc(kernels, func(k KernelInfo) bool { return k.Pkgbase == pkgbase }) {
+		if err := s.stateSet("restored_kernel", pkgbase+" "+restoredKver); err != nil {
+			return err
+		}
+	} else {
+		if err := s.stateSet("restored_kernel", ""); err != nil {
+			return err
+		}
 	}
 	entries, err := os.ReadDir(filepath.Join(s.Store, "current"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
