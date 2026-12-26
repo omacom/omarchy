@@ -24,6 +24,7 @@ assertEqual(power.batteryFraction({ isPresent: true, percentage: 1.5 }), 1, 'pow
 assert(power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.PendingCharge }, false, states, undefined, undefined, '75-80%'), 'power detects threshold by pending charge state')
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0, state: states.PendingCharge }, false, states, undefined, undefined, '75-80%'), 'power does not flag a pack below the hold band as threshold')
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.5, state: states.PendingCharge }, false, states, undefined, undefined, ''), 'power does not flag pending charge as threshold without a limit')
+assert(power.chargeThresholdActive({ isPresent: true, percentage: 0.5, state: states.PendingCharge }, false, states, undefined, 'on', '', 'firmware'), 'power treats an enabled firmware cap as a hold')
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.5, state: states.PendingCharge }, false, states, undefined, undefined, '0-100%'), 'power reads a 100% end threshold as no limit')
 assert(power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.PendingCharge }, false, states, undefined, undefined, '80%'), 'power holds at a single-value threshold')
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.7, state: states.PendingCharge }, false, states, undefined, undefined, '80%'), 'power does not hold below a single-value threshold')

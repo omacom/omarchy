@@ -75,7 +75,7 @@ function chargeHoldFloor(threshold) {
 // "charging at 0 W" until then, which is not a threshold holding it.
 // threshold is the string omarchy-battery-status prints; a caller that passes
 // it (even empty) gets a hold only where a configured limit can explain one.
-function chargeThresholdActive(device, onBattery, states, rateFresh, limitState, threshold) {
+function chargeThresholdActive(device, onBattery, states, rateFresh, limitState, threshold, limitMode) {
   var d = device || {}
   var s = states || {}
   if (!(d && d.isPresent && !onBattery)) return false
@@ -89,7 +89,12 @@ function chargeThresholdActive(device, onBattery, states, rateFresh, limitState,
   // the charge just as flatly. omarchy-battery-status gates the same three cases
   // on the same limit, and the panel has to agree with the line it prints.
   var band = threshold === undefined ? null : chargeHoldBand(threshold)
-  if (threshold !== undefined && !band) return false
+  // Firmware conservation has no numeric threshold to print. An enabled
+  // firmware cap still holds the pack, so PendingCharge is a hold.
+  if (threshold !== undefined && !band) {
+    if (limitMode === "firmware" && limitState === "on" && d.state === s.PendingCharge) return true
+    return false
+  }
 
   // PendingCharge is only "AC is present and the EC is not charging", so the
   // level has to have reached the band before the limit explains it.
@@ -109,14 +114,14 @@ function chargeThresholdActive(device, onBattery, states, rateFresh, limitState,
   return Number(d.changeRate || 0) <= 0.2 || Number(d.timeToFull || 0) >= 8 * 60 * 60
 }
 
-function batteryIcon(device, onBattery, states, rateFresh, limitState, threshold) {
+function batteryIcon(device, onBattery, states, rateFresh, limitState, threshold, limitMode) {
   var d = device || {}
   if (!d.isPresent) return ""
 
   var chargingIcons = ["󰢜", "󰂆", "󰂇", "󰂈", "󰢝", "󰂉", "󰢞", "󰂊", "󰂋", "󰂅"]
   var defaultIcons = ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"]
   var index = Math.max(0, Math.min(9, Math.floor(d.percentage * 10)))
-  var holding = chargeThresholdActive(d, onBattery, states, rateFresh, limitState, threshold)
+  var holding = chargeThresholdActive(d, onBattery, states, rateFresh, limitState, threshold, limitMode)
 
   if (holding || (!onBattery && d.state === states.PendingCharge)) return defaultIcons[index]
   if (d.state === states.FullyCharged) return "󰂅"
@@ -124,14 +129,14 @@ function batteryIcon(device, onBattery, states, rateFresh, limitState, threshold
   return defaultIcons[index]
 }
 
-function modeLabel(device, onBattery, states, tr, rateFresh, limitState, threshold) {
+function modeLabel(device, onBattery, states, tr, rateFresh, limitState, threshold, limitMode) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var d = device || {}
   var s = states || {}
   if (!d.isPresent) return ""
 
   var percentage = d.isPresent ? d.percentage : 0
-  if (chargeThresholdActive(d, onBattery, states, rateFresh, limitState, threshold)) return t("power.threshold", "Threshold")
+  if (chargeThresholdActive(d, onBattery, states, rateFresh, limitState, threshold, limitMode)) return t("power.threshold", "Threshold")
   if (onBattery) return t("power.onBattery", "On battery")
   if (d.state === s.FullyCharged || percentage >= 1) return t("power.fullyCharged", "Fully charged")
   if (d.state === s.PendingCharge) return t("power.notCharging", "Not charging")
