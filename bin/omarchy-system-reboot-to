@@ -100,9 +100,7 @@ PY
 
 list_targets() {
   if omarchy-hw-aarch64-apple; then
-    if omarchy-cmd-present asahi-bless; then
-      printf 'macOS\tmacos\t\tapple\n'
-    fi
+    printf 'macOS\tmacos\t\tapple\n'
   else
     list_uefi_targets list
   fi
@@ -110,18 +108,13 @@ list_targets() {
 
 has_targets() {
   if omarchy-hw-aarch64-apple; then
-    omarchy-cmd-present asahi-bless
+    return 0
   else
     [[ -d $EFIVARS_DIR ]] && list_uefi_targets has-targets
   fi
 }
 
 reboot_macos() {
-  omarchy-cmd-present asahi-bless || {
-    echo "Error: asahi-bless is not installed." >&2
-    exit 1
-  }
-
   local cmd=(asahi-bless --next --set-boot-macos --yes)
   omarchy-shell -q omarchy.polkit expect "${cmd[*]}" "Reboot into macOS once" 2>/dev/null || true
   omarchy-sudo-prompt "${cmd[@]}" && omarchy-system reboot
