@@ -18,6 +18,7 @@ bind -T copy-mode-vi -N Vi v display-message vi
 CONF
 rows=$("$menu" -p --config "$home/tmux.conf")
 [[ $rows == *'PREFIX + ALT + -'* && $rows == *'PREFIX + \'* ]] || fail "tmux punctuation survives formatting" "$rows"
+[[ $rows == *"→ Backslash"* && $rows == *"→ Dash"* ]] || fail "literal keys retain their notes" "$rows"
 [[ $rows == *'COPY MODE + e'* && $rows != *'COPY MODE + v'* ]] || fail "copy mode follows mode-keys" "$rows"
 
 sed -i '1d' "$home/tmux.conf"
@@ -32,6 +33,9 @@ rows=$(VISUAL=vi EDITOR=nano "$menu" -p --config "$home/tmux.conf")
 echo 'bind -N Help h display-message help' >"$home/tmux.conf"
 rows=$("$menu" -p --config "$home/tmux.conf")
 [[ $rows == *'PREFIX + h'* ]] || fail "empty tables do not discard prefix bindings" "$rows"
+echo 'bind -r -n F8 display-message repeatable' >"$home/tmux.conf"
+rows=$("$menu" -p --config "$home/tmux.conf")
+[[ $rows == *'F8 '*'→ display-message repeatable'* ]] || fail "a repeatable root binding without a note shows its command" "$rows"
 pass "tmux guide shows literal keys and the active copy table"
 
 echo 'not-a-tmux-command' >"$home/bad.conf"
