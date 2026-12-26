@@ -35,7 +35,7 @@ def decode(media: Path, pcm: str) -> list[tuple[float, float]]:
      "-af", "silencedetect=noise=-35dB:duration=0.3", "-f", "s16le", pcm],
     stderr=subprocess.PIPE, text=True, errors="replace",
   )
-  if "matches no streams" in proc.stderr:
+  if "matches no streams" in proc.stderr or proc.returncode == 0 and os.path.getsize(pcm) == 0:
     raise RuntimeError(f"{media} has no audio")
   if proc.returncode != 0:
     raise RuntimeError(f"Could not read audio from {media}: {(proc.stderr.strip().splitlines() or ['ffmpeg failed'])[-1]}")
