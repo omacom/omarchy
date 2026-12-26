@@ -95,6 +95,7 @@ ShellRoot {
 
   property var defaultsConfig: builtinShellConfig
   property var shellConfig: builtinShellConfig
+  readonly property bool vimNavigation: shellConfig?.navigation?.vimMode === true
   // shell.json has text the shell could not use; persisting would replace it with defaults.
   property bool userConfigUnreadable: false
   property bool pluginReloading: false
@@ -738,6 +739,12 @@ ShellRoot {
       }
     })
     if (!api) return null
+    // Picker clones follow the same setting without receiving shell.json.
+    api.vimNavigation = Qt.binding(function() {
+      var source = currentManifest()?.omarchy?.clonedFrom
+      return shell.vimNavigation && (source === "omarchy.menu" || source === "omarchy.clipboard"
+        || source === "omarchy.emojis" || source === "omarchy.image-picker")
+    })
     if (barCapabilities)
       api.sessionLocked = Qt.binding(function() { return shell.sessionLocked })
 

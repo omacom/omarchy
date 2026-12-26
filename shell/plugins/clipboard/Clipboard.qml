@@ -11,6 +11,8 @@ Item {
   id: root
 
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
+  property var shell: null
+  FilterNavigation { id: navigation; shell: root.shell }
   property bool opened: false
   property string filterText: ""
   property int selectedIndex: 0
@@ -51,6 +53,7 @@ Item {
   property int historyLimit: 500
 
   function open(payloadJson) {
+    navigation.searching = false
     root.opened = true
     root.filterText = ""
     root.selectedIndex = 0
@@ -570,21 +573,23 @@ Item {
             return
           }
 
+          if (navigation.handleModeKey(event)) return
+          const nav = navigation.navigating(event)
           if (event.key === Qt.Key_Escape) {
             if (root.filterText) root.setFilter("")
             else root.close()
             event.accepted = true
-          } else if (Util.editsFilter(event, root.filterText)) {
+          } else if (navigation.editing && Util.editsFilter(event, root.filterText)) {
             root.setFilter(Util.editedFilter(event, root.filterText))
             event.accepted = true
           } else if (event.key === Qt.Key_Delete) {
             if (event.modifiers & Qt.ShiftModifier) root.requestClearHistory()
             else root.removeDisplayIndex(root.selectedIndex)
             event.accepted = true
-          } else if (event.key === Qt.Key_Up) {
+          } else if (event.key === Qt.Key_Up || (nav && event.key === Qt.Key_K)) {
             root.select(-1)
             event.accepted = true
-          } else if (event.key === Qt.Key_Down) {
+          } else if (event.key === Qt.Key_Down || (nav && event.key === Qt.Key_J)) {
             root.select(1)
             event.accepted = true
           } else if (event.key === Qt.Key_PageUp) {
@@ -607,7 +612,7 @@ Item {
             else if (root.cursorActive) root.activateIndex(root.selectedIndex)
             else if (displayModel.count > 0) root.cursorActive = true
             event.accepted = true
-          } else if (event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127) {
+          } else if (navigation.editing && event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127) {
             root.setFilter(root.filterText + event.text)
             event.accepted = true
           }
@@ -653,7 +658,7 @@ Item {
             anchors.right: clearHistoryButton.left
             anchors.rightMargin: Style.spacing.sm
             anchors.verticalCenter: parent.verticalCenter
-            text: root.filterText || Commons.I18n.t("clipboard.search")
+            text: navigation.label(root.filterText, Commons.I18n.t("clipboard.search"))
             color: root.foreground
             opacity: root.filterText ? 1 : 0.58
             font.family: root.fontFamily
