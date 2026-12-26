@@ -3,10 +3,8 @@
 local paths = require("default.hypr.paths")
 
 return function()
-  -- Blur costs every frame when the session renders on the CPU, so the Glassy
-  -- toggles leave it as it is there: off, unless the user's own looknfeel.lua
-  -- turned it on or Appearance turned animations back on.
-  if o.software_rendering_defaults() then
+  -- Saved Glassy toggles load after Tiny and software rendering turn blur off.
+  if o.tiny() or o.software_rendering_defaults() then
     return
   end
 
