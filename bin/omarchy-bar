@@ -467,7 +467,7 @@ cmd_get() {
   (( $# == 2 )) || fail "get takes a widget id and a setting key"
 
   jq -e -r --arg id "$id" --arg key "$key" '
-    first(.bar.layout[]?[]? | select(.id == $id) | .[$key] | select(. != null))
+    first(.bar.layout[]?[]? | select(.id? == $id) | .[$key] | select(. != null))
     | if type == "string" then . else tojson end
   ' "$(source_file)" 2>/dev/null || exit 1
 }
