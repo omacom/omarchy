@@ -13,7 +13,7 @@ local function cursor_choice(name)
 end
 
 local cursor_size = cursor_choice("size")
-if not cursor_size:match("^[1-9]%d%d?$") or tonumber(cursor_size) < 16 or tonumber(cursor_size) > 128 then
+if not cursor_size:match("^[1-9]%d%d?$") or tonumber(cursor_size) < 12 or tonumber(cursor_size) > 128 then
   cursor_size = "24"
 end
 hl.env("XCURSOR_SIZE", cursor_size)

@@ -4,7 +4,7 @@
 # omarchy:subcommand=list [--user] — List available cursor sets, or only your own
 # omarchy:subcommand=current [--id] — Show the current cursor set
 # omarchy:subcommand=set <name> — Apply a cursor set
-# omarchy:subcommand=size [16-128] — Show or set the cursor size
+# omarchy:subcommand=size [12-128] — Show or set the cursor size
 # omarchy:subcommand=install [git-repo-url] — Install a cursor set from a git repository
 # omarchy:subcommand=remove [name] — Remove a cursor set of your own
 # omarchy:examples=omarchy cursors set Kite | omarchy cursors size 32 | omarchy cursors install https://github.com/example/omarchy-example-cursors.git
@@ -79,7 +79,7 @@ def current():
   return "adwaita"
 
 def valid_size(text):
-  return re.fullmatch("[1-9][0-9]{1,2}", text) and 16 <= int(text) <= 128
+  return re.fullmatch("[1-9][0-9]{1,2}", text) and 12 <= int(text) <= 128
 
 def saved_size():
   if not SIZE.is_symlink() and SIZE.is_file() and SIZE.stat().st_size <= 4:
@@ -180,7 +180,7 @@ def pick(name, theme=None):
   publish(theme)
 
 def resize(text):
-  require(valid_size(text), "The size must be a whole number from 16 to 128")
+  require(valid_size(text), "The size must be a whole number from 12 to 128")
   picked = current() if CHOICE.is_file() else None
   theme = resolve(picked, int(text)) if picked else None
   write(SIZE, text)

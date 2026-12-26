@@ -70,7 +70,7 @@ Open Appearance > Cursors > Choose to preview the sets. Kite is the default. Kit
 omarchy cursors list
 omarchy cursors current
 omarchy cursors set Kite
-omarchy cursors size 32                       # Any whole number from 16 to 128
+omarchy cursors size 32                       # Any whole number from 12 to 128
 omarchy cursors install <git-repo-url>
 omarchy cursors remove <name>
 omarchy cursors set Adwaita

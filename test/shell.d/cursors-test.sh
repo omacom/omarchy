@@ -208,7 +208,7 @@ live omarchy-theme-set-cursors
 [[ $(XCURSOR_SIZE=64 omarchy-cursors size) == 24 ]] || fail "24 is remembered like any other size"
 pass "a cursor size is drawn, saved and given to everything that shows a cursor"
 
-for size in 15 129 048 32.5 large -32 '32")' "4 0"; do
+for size in 11 129 048 32.5 large -32 '32")' "4 0"; do
   ! live omarchy-cursors size "$size" 2>/dev/null || fail "size '$size' is refused"
   [[ $(omarchy-cursors size) == 24 && ! -s $HOME/calls ]] || fail "a refused size changes nothing"
 done
@@ -221,7 +221,12 @@ called "omarchy-notification-send" "a refused typed size is explained"
 printf '#!/bin/bash\necho 56\n' >"$tmp/bin/omarchy-menu-input"
 live omarchy-cursors size custom
 [[ $(omarchy-cursors size) == 56 ]] || fail "a typed size is used"
-pass "only sizes from 16 to 128 are accepted"
+for set in Arcade Kite; do
+  omarchy-cursors set "$set"
+  omarchy-cursors size 12
+  [[ $(drawn) == "12:12x12"*"24:24x24"* ]] || fail "$set is drawn at the smallest size" "$(drawn)"
+done
+pass "only sizes from 12 to 128 are accepted"
 
 if command -v lua >/dev/null; then
   login_env() {
@@ -235,8 +240,8 @@ print(env.XCURSOR_SIZE, env.HYPRCURSOR_SIZE)
 LUA
     )
   }
-  [[ $(login_env) == $'56\t56' ]] || fail "login restores the size" "$(login_env)"
-  for damaged in '99"); os.exit() --' 9 200 ""; do
+  [[ $(login_env) == $'12\t12' ]] || fail "login restores the size" "$(login_env)"
+  for damaged in '99"); os.exit() --' 11 200 ""; do
     echo "$damaged" >"$state/cursors.size"
     [[ $(login_env) == $'24\t24' ]] || fail "login ignores a damaged size" "$(login_env)"
   done

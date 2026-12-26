@@ -149,6 +149,15 @@
     "label": "Size",
     "title": "Cursor Size"
   },
+  "appearance.cursors.size.12": {
+    "label": "12 px"
+  },
+  "appearance.cursors.size.14": {
+    "label": "14 px"
+  },
+  "appearance.cursors.size.16": {
+    "label": "16 px"
+  },
   "appearance.cursors.size.24": {
     "label": "24 px"
   },

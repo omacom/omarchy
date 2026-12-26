@@ -96,7 +96,7 @@ if [[ -r $cursor_file ]] && read -r cursor <"$cursor_file" && [[ $cursor =~ ^[A-
   export XCURSOR_THEME="$cursor" HYPRCURSOR_THEME="$cursor"
 fi
 size_file="$HOME/.local/state/omarchy/current/cursors.size"
-if [[ -r $size_file ]] && read -r size <"$size_file" && [[ $size =~ ^[1-9][0-9]{1,2}$ ]] && (( size >= 16 && size <= 128 )); then
+if [[ -r $size_file ]] && read -r size <"$size_file" && [[ $size =~ ^[1-9][0-9]{1,2}$ ]] && (( size >= 12 && size <= 128 )); then
   export XCURSOR_SIZE="$size" HYPRCURSOR_SIZE="$size"
 fi
 
