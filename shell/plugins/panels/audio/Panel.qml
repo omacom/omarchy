@@ -233,14 +233,9 @@ Panel {
   readonly property bool canChangeOutput: hasOutput && !!PulseAudio.defaultSink && volumeSinkName === volumeSink.name
     && (!resolvingVolumeSink || !!AudioModel.pickVolumeTarget(PulseAudio.defaultSink))
   readonly property bool hasInput: !!(source && source.audio) || (inputViaWpctl && UntypedInput.known)
-  readonly property bool anyAudible: (hasOutput && !outputMuted) || (hasInput && !inputMuted)
-  // The hero switch only writes channels it has confirmed, so only those get a
-  // vote on which way it flips. An output the panel shows but cannot write yet
-  // (a read in flight, a DSP reroute) keeps its own state: counting it would
-  // mute the microphone while the output stayed audible, so every later click
-  // would read "still audible" and mute the microphone again.
+  // The switch and its hint must agree on whether a click will unmute the microphone.
   readonly property bool heroSwitchMutes: (canChangeOutput && !outputMuted) || (hasInput && !inputMuted)
-  readonly property string toggleHint: anyAudible ? Commons.I18n.t("audio.mute") : Commons.I18n.t("audio.unmute")
+  readonly property string toggleHint: heroSwitchMutes ? Commons.I18n.t("audio.mute") : Commons.I18n.t("audio.unmute")
 
   readonly property color hoverFill: bar
     ? Style.hoverFillFor(bar.foreground, Commons.Color.accent)
@@ -542,11 +537,7 @@ Panel {
     else if (source && source.audio) source.audio.muted = !source.audio.muted
   }
 
-  // The hero switch is the whole panel's on/off, so it carries both channels
-  // at once. It reads as on while anything is still audible, which keeps
-  // muting a single channel from the row below flipping the master switch.
-  // The direction comes from the channels it can actually write, so an output
-  // still being resolved cannot strand the microphone in the muted state.
+  // Only change channels whose current target is known.
   function toggleAllMuted() {
     var mute = heroSwitchMutes
     if (canChangeOutput) volumeSink.audio.muted = mute
@@ -887,12 +878,9 @@ Panel {
               anchors.verticalCenter: parent.verticalCenter
             }
 
-            // Compact on/off switch on the trailing edge of the hero, and the
-            // header's only cursor target. Checked means something is still
-            // audible, so muting everything reads as switching audio off.
             ToggleSwitch {
               id: powerSwitch
-              checked: root.anyAudible
+              checked: root.heroSwitchMutes
               hasCursor: root.headerHasCursor
               foreground: root.bar.foreground
               anchors.right: parent.right

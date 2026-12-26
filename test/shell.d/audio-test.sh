@@ -418,6 +418,8 @@ const toggleMute = new Function('volumeSink', 'canChangeOutput',
   panel.match(/function toggleOutputMute\(\) \{([\s\S]*?)\n  \}/)[1])
 const heroSwitch = new Function('canChangeOutput', 'outputMuted', 'hasInput', 'inputMuted',
   'return (' + panel.match(/readonly property bool heroSwitchMutes: (.*)/)[1] + ')')
+const hint = new Function('heroSwitchMutes', 'anyAudible', 'Commons',
+  'return ' + panel.match(/readonly property string toggleHint: (.*)/)[1])
 const toggleAll = new Function('volumeSink', 'canChangeOutput', 'heroSwitchMutes', 'anyAudible', 'inputViaWpctl', 'hasInput', 'source', 'hasOutput',
   panel.match(/function toggleAllMuted\(\) \{([\s\S]*?)\n  \}/)[1])
 const changed = new Function('state', 'resolveVolumeSink',
@@ -431,6 +433,8 @@ assert(writable(dsp), 'a DSP can control its resolved physical output')
 assert(writable(shown, true), 'an unrelated graph change cannot stall a hardware output')
 toggleAll(shown, writable(null), true, true, false, true, mic, true)
 assert(mic.audio.muted && !shown.audio.muted, 'the master switch can mute input without touching the previous output')
+assertEqual(hint(heroSwitch(false, false, true, mic.audio.muted), true, { I18n: { t: key => key } }), 'audio.unmute',
+  'the switch warns that pressing it will unmute the microphone')
 // The same state one press later: the output is still shown as audible but cannot
 // be written, so only the microphone is left to flip. Counting the unwritable
 // output as audible would keep writing mute and strand the microphone muted.
