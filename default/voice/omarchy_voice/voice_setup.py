@@ -131,7 +131,7 @@ def dismiss_ready():
 def offer_first_setup(language):
   replace_setup_notification(
     voice_phrase(language, "voice.setupOffer"), voice_phrase(language, "voice.setupOfferBody"),
-    options=("--sticky",),
+    options=("--sticky", "--transient"),  # not put back after a restart, as the next press asks again
     actions=(
       "--action", voice_phrase(language, "voice.yesAction"), "omarchy-voice", "language", "--first-setup", language,
       "--action", voice_phrase(language, "voice.noAction"), "true",
