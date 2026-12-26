@@ -1185,6 +1185,13 @@ for page, total in (("<p>Amount due today: $10</p><p>Total: $1,000</p>", "Amount
   assert look.js("window.__omarchy.order()")["total"] == total, (page, look.js("window.__omarchy.order()"))
   look.conn.sock.close()
 
+# A control listed before a script update still takes a press by number, without listing it again.
+html("""<button onclick="document.title='Here'">Show</button>""")
+shown = run("controls")["controls"][0]["n"]
+with patch.object(browser, "PAGE_JS_OF", "updated"):
+  run("press", str(shown))
+  assert run("read")["title"] == "Here"
+
 # A new password goes to the keyring first and is told to nobody, and no other secret field gets one.
 import http.server
 class Form(http.server.BaseHTTPRequestHandler):
@@ -2073,7 +2080,7 @@ for typed, reads, same in (("1500", "1,500.00", True), ("DK5000400440116243", "D
   assert (browser._bare(typed) == browser._bare(reads)) == same, (typed, reads)
 
 # A hidden page draws while a command waits on it, or what slides in never gets there.
-html("""<button onclick="const f = () => { at -= 100; d.style.left = at + 'px'; if (at > 0) requestAnimationFrame(f) }; requestAnimationFrame(f)">Cart</button>
+html("""<button onclick="const start = performance.now(); const f = () => { at = Math.max(0, 3000 - 6 * (performance.now() - start)); d.style.left = at + 'px'; if (at > 0) requestAnimationFrame(f) }; requestAnimationFrame(f)">Cart</button>
 <script>let at = 3000</script><div id=d style="position:fixed;top:60px;left:3000px"><button onclick="if (at === 0) document.title='Paid'">Checkout</button></div>""")
 run("press", "Cart")
 run("press", "Checkout")

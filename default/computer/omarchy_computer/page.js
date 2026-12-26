@@ -639,6 +639,12 @@
   }
   const SIDES = { above: "before", below: "after", left: "before", right: "after" }
 
+  // A script update keeps the numbers on the elements. A press may use one before the next listing.
+  if (window.__omarchy) {
+    state.top = Math.max(state.top, window.__omarchy.top())
+    for (const el of every(document)) if (el.__omarchyN) number(el)
+  }
+
   window.__omarchy = {
     // Take hold of a thing to drag it "to" a place, "before" or "after" another, or "above", "below", "left" or "right" of it: which it is, or why it cannot be.
     // later: whether a place that is not on the page may show once it is held.
