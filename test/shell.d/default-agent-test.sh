@@ -1377,6 +1377,11 @@ pass "local model launchers preserve icon-set symlinks while seeding fallbacks"
 # every launcher where it was and says so.
 write_status "$(model qwen-fast "Qwen3.8 Flash Next" qwen inactive)"
 omarchy-models-launchers
+echo '{"models":{"partial":{},"bad":"oops","qwen-fast":{}}}' >"$status_file"
+if omarchy-models-launchers 2>/dev/null; then
+  fail "a malformed model fails the sync"
+fi
+[[ $(launchers) == "omarchy-models-qwen-fast.desktop" ]] || fail "a partial reading changed the launchers" "$(launchers)"
 echo "not json" >"$status_file"
 if omarchy-models-launchers 2>/dev/null; then
   fail "a status that can't be read fails the sync"
