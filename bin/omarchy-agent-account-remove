@@ -100,8 +100,7 @@ claude | codex | grok)
   [[ $(jq -r .last <<<"$account") == "true" ]] || hides=false
   ;;
 agy)
-  # agy has no logout of its own; it keeps its session in the keyring and in
-  # a token file, both of which are cleared where agy keeps them.
+  # Clear both generations of the local sign-in, including on older agy without logout.
   gemini_in_keyring
   keyring=$?
   if (( keyring == 2 )); then

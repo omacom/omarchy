@@ -146,6 +146,12 @@ newer = {
   "auth_method": "consumer", "id_token_email": "me@example.com", "tier_display_name": "Google AI Ultra", "unified": True,
   "token": {"access_token": "token-unified", "refresh_token": "refresh-unified", "expiry": iso_in(7200)},
 }
+# Equal expiry shouldn't lose the plan when only one entry has it.
+legacy = json.loads((home() / "keyring.json").read_text())
+write_json(unified, {**newer, "token": legacy["token"], "tier_display_name": "Google AI Pro"})
+record, http = agy({})
+expect("a tied sign-in keeps the plan", record["tierLabel"], "Pro", record)
+
 write_json(unified, newer)
 record, http = agy({})
 expect("of agy's two keyring entries, the one that lasts longer names the plan",

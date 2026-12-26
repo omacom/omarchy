@@ -113,13 +113,8 @@ SH
 cat >"$mock_bin/agy" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_AGY_LOG"
-case ${1:-} in
-help)
-  case ${2:-} in
-  login) printf 'Usage: agy login [flags]\n' ;;
-  logout) printf 'Usage: agy logout [flags]\n' ;;
-  esac
-  ;;
+case "$*" in
+"help login") echo "Usage: agy login [flags]" ;;
 login) "${BROWSER:-omarchy-test-default-browser}" "https://accounts.google.com/o/oauth2/auth" ;;
 esac
 exit 0
@@ -719,8 +714,7 @@ PATH="$remove_bin:$PATH" omarchy-agent-account-remove minimax </dev/null >/dev/n
 grep -qx 'omarchy.agents showAgent fireworks false' "$OMARCHY_TEST_BAR_LOG" ||
   fail "removing Fireworks hides it, so a key read elsewhere doesn't bring it back" "$(cat "$OMARCHY_TEST_BAR_LOG")"
 
-# Gemini has no logout, so its sign-in is cleared where agy keeps it, and a
-# keyring that won't let it go fails the removal, hiding nothing.
+# A keyring that won't let go of Gemini's sign-in fails the removal, hiding nothing.
 mkdir -p "$HOME/.gemini/antigravity-cli"
 echo '{}' >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
 echo '{}' >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token-unified"
@@ -737,7 +731,7 @@ if omarchy-agent-account-remove gemini </dev/null >/dev/null 2>&1 || grep -q " f
   fail "a keyring that can't be asked fails the Gemini removal and touches nothing"
 fi
 rm "$OMARCHY_TEST_KEYRING.broken"
-: >"$OMARCHY_TEST_KEYRING.log" "$OMARCHY_TEST_AGY_LOG"
+: >"$OMARCHY_TEST_KEYRING.log"
 omarchy-agent-account-remove gemini </dev/null >/dev/null
 [[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token &&
   ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token-unified && ! -e $OMARCHY_TEST_KEYRING ]] ||
