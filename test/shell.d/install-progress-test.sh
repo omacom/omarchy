@@ -112,6 +112,12 @@ kill "$(<"$TEST_LOG.pid")"
 pass "an install ends with its command and shows its note"
 
 : >"$TEST_LOG"
+"$ROOT/bin/omarchy-install-progress" --foreground --apps google --icon google-services "Google Services" true
+[[ $(tail -n 1 "$TEST_LOG") == *'|-i|google-services|install.readyApps Google Services|--body-text|install.launchFromApps|--exec|omarchy-shell|omarchy.dock|searchApps|google|' ]] ||
+  fail "a set of apps opens the apps menu searched for them" "$(tail -n 1 "$TEST_LOG")"
+pass "a set of apps opens the apps menu searched for them"
+
+: >"$TEST_LOG"
 "$ROOT/bin/omarchy-install-progress" --foreground One bash -c 'echo running >"$TEST_LOG.running"; wait-for-log install.waiting; echo one >>"$TEST_LOG.order"' &
 wait-for-log running "$TEST_LOG.running" || fail "the first install starts"
 "$ROOT/bin/omarchy-install-progress" --foreground Two bash -c 'echo two >>"$TEST_LOG.order"'

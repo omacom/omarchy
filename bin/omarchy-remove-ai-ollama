@@ -8,10 +8,10 @@ set -e
 echo "Removing Ollama..."
 
 # The service is what holds the models open, so it goes before the package.
-sudo systemctl disable --now ollama.service 2>/dev/null || true
-
 # Whichever acceleration variant is installed provides the same command.
+"${OMARCHY_SUDO:-sudo}" bash -ec "systemctl disable --now ollama.service 2>/dev/null || true
 omarchy-pkg-drop ollama ollama-cuda ollama-rocm ollama-vulkan
+rm -rf /var/lib/ollama"
 
 # The store may have been moved to another folder or drive by the ML tools.
 dropin="${OMARCHY_OLLAMA_DROPIN:-/etc/systemd/system/ollama.service.d/omarchy-models.conf}"
@@ -21,21 +21,20 @@ if [[ -f $dropin ]]; then
   if [[ $store == /* ]]; then
     if [[ -d $store ]]; then
       # Only Ollama's own folders: a chosen store can also hold Modelfiles or GGUFs.
-      sudo rm -rf -- "$store/blobs" "$store/manifests"
-      sudo rmdir -- "$store" 2>/dev/null || echo "Kept the other files in $store."
+      "${OMARCHY_SUDO:-sudo}" rm -rf -- "$store/blobs" "$store/manifests"
+      "${OMARCHY_SUDO:-sudo}" rmdir -- "$store" 2>/dev/null || echo "Kept the other files in $store."
     else
       echo "Models in $store were not found. If that drive is unplugged, delete them when it is back."
     fi
   fi
-  sudo rm -f "$dropin"
-  sudo systemctl daemon-reload
+  "${OMARCHY_SUDO:-sudo}" rm -f "$dropin"
+  "${OMARCHY_SUDO:-sudo}" systemctl daemon-reload
 fi
 env_file="${XDG_CONFIG_HOME:-$HOME/.config}/environment.d/omarchy-ml-data.conf"
 if [[ -f $env_file ]]; then
   sed -i '/^OLLAMA_MODELS=/d' "$env_file"
 fi
 
-sudo rm -rf /var/lib/ollama
 rm -rf "$HOME/.ollama"
 
 echo ""
