@@ -123,7 +123,7 @@ Sections at the top hold for both modes, and `[light.*]` and `[dark.*]` go over 
 
 ### Terminals
 
-`[terminal]` applies to Alacritty, Foot, Ghostty and Kitty alike. What it leaves out is left to the user's own terminal config and Appearance > Window Transparency. An `opacity` it sets, including `1.0`, adds to the fade Glassy puts on the whole window. `blur_radius` defaults to 20, and terminals that can only turn blur on or off ignore it. Ghostty's blur goes through GTK CSS, which needs GTK 4.24, and `blur = false` also turns off the blur Glassy would add there. Foot reads blur only at launch, so a change to it shows in new windows.
+`[terminal]` applies to Alacritty, Foot, Ghostty and Kitty alike. What it leaves out is left to the user's own terminal config and Appearance > Window Transparency. An `opacity` it sets, including `1.0`, adds to the fade Glassy puts on the whole window. `blur = true` also turns on Hyprland's blur, unless `[hyprland.blur]` sets `enabled` itself, and the rest of `[hyprland.blur]` says how it looks. `blur_radius` is only for terminals that blur by themselves, and defaults to 20. Ghostty's blur goes through GTK CSS, which needs GTK 4.24, and `blur = false` also turns off the blur Glassy would add there. Foot reads blur only at launch, so a change to it shows in new windows.
 
 Templates get these as `terminal_opacity`, `terminal_blur` and `terminal_blur_radius`, which resolve to `1.0`, `false` and `0` when unset.
 

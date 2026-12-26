@@ -351,6 +351,7 @@ assert(config.decoration.shadow.offset[2] == 3 and config.decoration.shadow.colo
 assert(config.group.groupbar.col.active == "rgba(11223344)")
 assert(animations.windows.bezier == "theme_windows" and animations.theme_windows.points[1][2] == 0.46)
 assert(animations.fade.enabled == false)
+assert(config.decoration.blur.enabled == true, "terminal blur needs Hyprland's")
 LUA
 
 pass "theme.toml sets the whole theme"
@@ -471,10 +472,27 @@ pass "wallpapers for a mode are picked without touching the originals"
 write_colors "$themes/own/colors.toml"
 printf '[terminal]\nopacity = 0.8\n[hyprland]\nactive_border = "accent"\n' >"$themes/own/theme.toml"
 set_theme own || fail "a theme.toml takes its palette from colors.toml" "$(cat "$test_tmp/stderr")"
+[[ ! -e $(staged hyprland.lua) ]] || ! grep -q 'blur = { enabled' "$(staged hyprland.lua)" || fail "a theme without terminal blur leaves Hyprland's alone"
 grep -qx 'background_opacity 0.8' "$(staged kitty.conf)" && grep -q '^hyprland_active_border = ' "$(staged colors.toml)" || fail "terminals and borders apply over colors.toml" "$(cat "$(staged colors.toml)")"
 [[ ! -s $test_tmp/stderr ]] || fail "a palette in colors.toml is no mistake" "$(cat "$test_tmp/stderr")"
 
 pass "theme.toml can leave the palette in colors.toml"
+
+# No wallpapers, so Omarchy draws one, which has to follow the mode.
+rm -r "$themes/own"/{backgrounds,colors.toml}
+printf '[dark.colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n[light.colors]\nbackground = "#fafafa"\nforeground = "#222222"\naccent = "#2e7de9"\n[terminal]\nblur = true\n[hyprland.blur]\nenabled = false\n' >"$themes/own/theme.toml"
+set_theme own && ln -sfn "$state/theme/backgrounds/omarchy.png" "$state/background"
+grep -q 'blur = { enabled = false }' "$(staged hyprland.lua)" || fail "a theme's own Hyprland blur setting is kept"
+(
+  # Which of the two commands runs decides whether the shell loads the wallpaper.
+  mkdir -p "$test_tmp/stub"
+  printf '#!/bin/bash\necho "set ${OMARCHY_THEME_SKIP_BACKGROUND:-0}" >>"%s"\n' "$test_tmp/set-calls" >"$test_tmp/stub/omarchy-theme-set"
+  chmod +x "$test_tmp/stub/omarchy-theme-set"
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stub:$ROOT/bin:$PATH" omarchy-theme-mode light
+)
+[[ $(<"$test_tmp/set-calls") == "set 0" ]] || fail "a wallpaper drawn from the colors changes with the mode" "$(cat "$test_tmp/set-calls")"
+
+pass "a drawn wallpaper follows the mode"
 
 # The terminals' settings, and Glassy over them.
 (source "$ROOT/test/shell.d/fixtures/theme-terminal-settings.sh")

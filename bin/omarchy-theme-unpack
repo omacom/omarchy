@@ -446,7 +446,11 @@ def unpack(directory, untrusted):
     palette = read_colors(colors, "--all")
     pick_backgrounds(directory, palette["mode"])
 
-    borders, lines = hyprland(table(document.get("hyprland", {}), "hyprland"))
+    section = table(document.get("hyprland", {}), "hyprland")
+    # Terminals only ask for blur. Hyprland draws it, and has it off.
+    if table(document.get("terminal", {}), "terminal").get("blur") is True:
+        section = merge({"blur": {"enabled": True}}, section)
+    borders, lines = hyprland(section)
     if borders:
         with open(colors, "a", encoding="utf-8") as file:
             file.writelines(f'{key} = "{value}"\n' for key, value in borders.items())
