@@ -452,6 +452,8 @@ if stripped[:2] == ["device", "status"]:
                 print("wlan1:wifi:connected:LabNet")
     if os.environ.get("TEST_NO_ETH") != "1":
         if "-g" not in args:
+            if os.environ.get("TEST_EXTERNAL_FIRST"):
+                print("ext0:ethernet:connected (externally):External")
             print(f"eth0:ethernet:{eth0_state}:{eth0_conn}")
             print("eth1:ethernet:disconnected:--")
             print("veth1234:ethernet:unmanaged:--")
@@ -606,6 +608,8 @@ if stripped[:2] == ["connection", "show"]:
         print("Quattro-wlan1:88888888-8888-8888-8888-888888888888:802-11-wireless:--:no")
     if os.environ.get("TEST_OFFICE_CONFLICT") == "1":
         print("Office:99999999-9999-9999-9999-999999999999:802-11-wireless:--:yes")
+    if name := os.environ.get("TEST_ETH_PROFILE"):
+        print(f"{name}:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:802-3-ethernet:--:no")
     print("Wired Office:22222222-2222-2222-2222-222222222222:802-3-ethernet:eth0:yes")
     print("Quattro:44444444-4444-4444-4444-444444444444:802-3-ethernet:--:no")
     raise SystemExit(0)
@@ -999,11 +1003,36 @@ assert json.loads(sys.argv[1])["radio"] == "on"
 PY
 pass "wifi CLI forget, password, band, and radio toggle work cleanly"
 
+: >"$NET_STATE_DIR/nmcli.log"
+TEST_EXTERNAL_FIRST=1 eth_cli disconnect
+grep -Fxq "device disconnect eth0" "$NET_STATE_DIR/nmcli.log" || fail "prefer a managed connection over an external one"
+printf 'connected\n' >"$NET_STATE_DIR/eth0_state"
+unbound_uuid=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+TEST_ETH_PROFILE=eth1 eth_cli dhcp eth1
+grep -q "connection modify uuid $unbound_uuid " "$NET_STATE_DIR/nmcli.log" ||
+  fail "a disconnected interface can use its namesake unbound profile"
+grep -Fxq "connection up uuid $unbound_uuid ifname eth1" "$NET_STATE_DIR/nmcli.log" ||
+  fail "DHCP must activate the unbound profile on the requested adapter"
+
+office_uuid=22222222-2222-2222-2222-222222222222
+TEST_ETH_PROFILE=eth0 eth_cli connect eth0
+grep -Fxq "device connect eth0" "$NET_STATE_DIR/nmcli.log" || fail "connect must prefer the interface"
+TEST_ETH_PROFILE=eth0 eth_cli dhcp eth0
+grep -q "connection modify uuid $office_uuid " "$NET_STATE_DIR/nmcli.log" || fail "dhcp must use the interface's active profile"
+
+: >"$NET_STATE_DIR/nmcli.log"
+TEST_ETH_PROFILE=$office_uuid eth_cli forget "$office_uuid"
+[[ $(grep '^connection delete' "$NET_STATE_DIR/nmcli.log") == "connection delete uuid $office_uuid" ]] ||
+  fail "forget must only delete the UUID match even when another profile has that name"
+
 # 9. Ethernet status, static/dhcp, validation, profile isolation across adapters, forget
+printf 'connected (externally)\n' >"$NET_STATE_DIR/eth0_state"
 out=$(eth_cli status --json)
+printf 'connected\n' >"$NET_STATE_DIR/eth0_state"
 python3 - "$out" <<'PY'
 import json, sys
 e0, e1 = json.loads(sys.argv[1])["interfaces"]
+assert e0["connected"] is True and e0["state"] == "connected (externally)", e0
 assert e0["device"] == "eth0" and e0["mac"] == "10:20:30:40:50:60" and e0["speed_mbps"] == 2500 and e0["default_route"] is True, e0
 assert e1["device"] == "eth1" and e1["carrier"] is False, e1
 PY
