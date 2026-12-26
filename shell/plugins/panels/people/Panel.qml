@@ -74,7 +74,7 @@ Panel {
   // Takes a while with a lot of files, so the sizes come in after the rest.
   Process {
     id: sizesProc
-    command: ["sudo", "-n", "omarchy-user-usage"]
+    command: ["sudo", "-n", "/usr/bin/omarchy-user-usage"]
     stdout: StdioCollector {
       onStreamFinished: if (text) root.sizes = JSON.parse(text)
     }
