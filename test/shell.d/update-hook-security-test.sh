@@ -257,9 +257,9 @@ reset_boundary
 : >"$notify_log"
 rm -f "$boundary_tmp/fail-next-auth"
 SUDO_TEST_DROP_CACHE_TIME=1 run_update -y || fail "update with sudo loss after clock sync failed" "$(<"$boundary_tmp/output")"
-grep -q "Sudo authorization expired" "$boundary_tmp/output" || fail "post-clock-sync loss did not warn on stderr" "$(<"$boundary_tmp/output")"
-grep -q "Update needs your password" "$notify_log" || fail "post-clock-sync loss did not send a desktop notification" "$(<"$notify_log")"
-python3 - "$SUDO_TEST_LOG" <<'PY'
+grep -Fq -- "$auth_warning" "$boundary_tmp/output" || fail "post-clock-sync loss did not warn on stderr" "$(<"$boundary_tmp/output")"
+grep -Fq -- "$SUDO_TEST_AUTH_TITLE" "$notify_log" || fail "post-clock-sync loss did not send a desktop notification" "$(<"$notify_log")"
+python3 - "$SUDO_TEST_LOG" "$auth_dismiss" <<'PY'
 import sys
 s = open(sys.argv[1]).read().splitlines()
 time_step = s.index('step:omarchy-update-time --if-behind')
@@ -267,7 +267,7 @@ prune = s.index('step:omarchy-update-pkg-prune ')
 between = s[time_step + 1:prune]
 assert 'sudo -n true' in between, between
 assert 'sudo true' in between, between
-assert 'step:omarchy-notification-dismiss Update needs your password' in between, between
+assert sys.argv[2] in between, between
 PY
 pass "sudo invalidation during clock sync is caught, re-authenticated before pkg-prune, and dismissed"
 
@@ -280,7 +280,7 @@ fi
 if grep -qE '^step:(omarchy-update-pkg-prune|omarchy-snapshot|omarchy-update-stay-awake start)' "$SUDO_TEST_LOG"; then
   fail "failed post-clock-sync re-auth still entered privileged steps" "$(<"$SUDO_TEST_LOG")"
 fi
-grep -Fxq 'step:omarchy-notification-dismiss Update needs your password' "$SUDO_TEST_LOG" || fail "failed post-clock-sync re-auth left the sticky notification" "$(<"$SUDO_TEST_LOG")"
+grep -Fxq -- "$auth_dismiss" "$SUDO_TEST_LOG" || fail "failed post-clock-sync re-auth left the sticky notification" "$(<"$SUDO_TEST_LOG")"
 pass "failed re-authentication after clock sync stops cleanly before pkg-prune"
 rm -f "$boundary_tmp/fail-next-auth"
 
