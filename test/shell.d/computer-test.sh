@@ -1754,7 +1754,8 @@ workspace.agent = lambda: ("\ue905", "Codex")
 states = iter([True, False, True, False])  # already up, put away, shown for this, put away
 workspace.shown_on = lambda: "eDP-1" if next(states) else None
 assert workspace.ask("--sticky <Sign & in>", True, 60)["answered"] is True
-assert "--body-text" in asked_cmds[-1] and "omarchy-agent-computer" in asked_cmds[-1], asked_cmds[-1]
+assert "--body-text" in asked_cmds[0] and "omarchy-agent-computer" in asked_cmds[0], asked_cmds[0]
+assert asked_cmds[-1] == ["omarchy-notification-dismiss", "Codex needs you"], "a request nobody waits on must not stay up"
 states = iter([True, True, False] + [False] * 1000)  # already up, then only put away
 real_monotonic, workspace.time.monotonic = workspace.time.monotonic, iter(range(0, 10000)).__next__
 assert workspace.ask("Sign in", True, 5)["answered"] is False
