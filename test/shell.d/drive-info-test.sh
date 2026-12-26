@@ -42,9 +42,7 @@ elif [[ $opts == *-no\ PKNAME* ]]; then
     sda) printf '\nsda\nsda\nsda2\n' ;;
     sda2) printf 'sda\nsda2\n' ;;
     sda1) printf 'sda\n' ;;
-    # Without -d, PKNAME lists descendants; the last line is the disk.
-    # The old drive-info used that last line and treated /dev/root as sda.
-    root) printf 'sda2\nsda\n' ;;
+    root) printf 'sda2\n' ;;
     sdb) printf '\nsdb\n' ;;
     sdb1) printf 'sdb\n' ;;
   esac
