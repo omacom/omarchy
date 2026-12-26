@@ -14,12 +14,9 @@ restart_launcher_pid=""
 
 cleanup() {
   [[ -n $restart_launcher_pid ]] && kill "$restart_launcher_pid" 2>/dev/null || true
-  if [[ -f $test_tmp/supervisors ]]; then
-    while read -r pid; do kill "$pid" 2>/dev/null || true; done <"$test_tmp/supervisors"
-  fi
   [[ -n $restart_pid_one ]] && kill "$restart_pid_one" 2>/dev/null || true
   [[ -n $restart_pid_three ]] && kill "$restart_pid_three" 2>/dev/null || true
-  [[ -n $restart_pid_two ]] && kill "$restart_pid_two" 2>/dev/null || true
+  [[ -n $restart_pid_two ]] && kill -KILL "$restart_pid_two" 2>/dev/null || true
   rm -rf "$test_tmp"
 }
 trap cleanup EXIT
@@ -61,14 +58,6 @@ printf '%s\n' "$*" >>"$OMARCHY_TEST_IPC_LOG"
 
 case "$*" in
   *'shell ping')
-    if [[ ${OMARCHY_TEST_QS_SUPERVISED:-0} == 1 ]]; then
-      if [[ $OMARCHY_PATH != "$OMARCHY_TEST_SESSION_PATH" || -f $OMARCHY_TEST_QS_STATE.fresh ]]; then
-        echo ok
-      else
-        exit 1
-      fi
-      exit 0
-    fi
     [[ $* == *"-p $OMARCHY_TEST_SESSION_PATH/shell"* ]] &&
       grep -Fx '303' "$OMARCHY_TEST_QS_STATE" >/dev/null &&
       printf 'ok\n'
@@ -127,12 +116,6 @@ case " $* " in
     awk -v pid="$3" '$2 == pid { found = 1 } END { exit !found }' "$strays" 2>/dev/null || exit 1
     # A frozen instance never answers.
     awk -v pid="$3" '$2 == pid && $3 == "frozen" { found = 1 } END { exit !found }' "$strays" && exit 124
-    if [[ ${OMARCHY_TEST_QS_SUPERVISED:-0} == 1 ]]; then
-      sleep 2.2
-      kill "$3" 2>/dev/null
-      : >"$strays"
-      exit 124
-    fi
     # The instance outlasts the client's timeout and exits a moment later.
     # Several exit together, so each rewrite of the list holds a lock.
     (
@@ -157,8 +140,9 @@ case " $* " in
     ;;
   *' -n -p '*)
     printf '%s\n' "${OMARCHY_TEST_TRANSIENT_ENV-unset}" >"$OMARCHY_TEST_QS_ENV_LOG"
-    if [[ ${OMARCHY_TEST_QS_SUPERVISED:-0} == 1 && ! -f $OMARCHY_TEST_QS_STATE.fresh ]]; then
-      printf '%s\n' "$PPID" >>"$OMARCHY_TEST_SUPERVISORS"
+    # Only the original supervised instance hangs. A respawn and a
+    # dispatched replacement both start normally and appear in the log.
+    if [[ ${OMARCHY_TEST_QS_SUPERVISED:-0} == 1 && ! -s $OMARCHY_TEST_QS_STATE ]]; then
       printf '%s\n' "$$" >"$OMARCHY_TEST_QS_STATE"
       exec sleep 30
     fi
@@ -189,7 +173,6 @@ elif [[ ${1:-} == "-j" && ${2:-} == "monitors" ]]; then
   fi
 elif [[ ${1:-} == "dispatch" && ${2:-} == hl.dsp.exec_cmd* ]]; then
   printf '%s\n' "${2:-}" >>"$OMARCHY_TEST_DISPATCH_LOG"
-  [[ ${OMARCHY_TEST_QS_SUPERVISED:-0} != 1 ]] || touch "$OMARCHY_TEST_QS_STATE.fresh"
   OMARCHY_PATH="$OMARCHY_TEST_SESSION_PATH" \
     env -u OMARCHY_TEST_TRANSIENT_ENV omarchy-launch-shell
   printf 'ok\n'
@@ -216,7 +199,7 @@ if [[ ${1:-} == "--user" && ${2:-} == "show-environment" ]]; then
   printf 'OMARCHY_PATH=%s\n' "$OMARCHY_TEST_SESSION_PATH"
   [[ -n ${OMARCHY_TEST_SESSION_RUNTIME_DIR:-} ]] && printf 'XDG_RUNTIME_DIR=%s\n' "$OMARCHY_TEST_SESSION_RUNTIME_DIR"
 elif [[ ${1:-} == "--user" && ${2:-} == "try-restart" ]]; then
-  [[ ${OMARCHY_TEST_QS_SUPERVISED:-0} != 1 ]] || touch "$OMARCHY_TEST_SUPERVISORS.invites"
+  printf '%s\n' "$*" >>"$OMARCHY_TEST_IPC_LOG"
   exit 0
 else
   exit 1
@@ -497,36 +480,43 @@ SH
 chmod +x "$restart_bin/logger"
 kill "$restart_pid_two" 2>/dev/null || true
 wait "$restart_pid_two" 2>/dev/null || true
-sleep 30 &
+# The second checkout ignores IPC and TERM and drains the old launcher's
+# output until EOF. It stays alive through any backoff, regardless of how
+# long the scheduler takes to run either process.
+mkfifo "$test_tmp/supervisor.pipe"
+(trap '' TERM; exec cat "$test_tmp/supervisor.pipe") >"$test_tmp/supervisor.out" 2>&1 &
 restart_pid_two=$!
 touch "$worktree_root/shell/shell.qml"
-printf '%s %s\n' "$worktree_root/shell" "$restart_pid_two" >"$test_tmp/race-strays"
+printf '%s %s frozen\n' "$worktree_root/shell" "$restart_pid_two" >"$test_tmp/race-strays"
 : >"$restart_state"
 : >"$dispatch_log"
-rm -f "$restart_state.fresh" "$restart_state.locked"
+: >"$ipc_log"
+rm -f "$restart_state.locked"
 
-supervised() {
-  PATH="$restart_bin:$PATH" OMARCHY_PATH="$restart_root" XDG_RUNTIME_DIR="$runtime_dir" \
-  OMARCHY_TEST_QS_STATE="$restart_state" OMARCHY_TEST_QS_LOG="$restart_log" \
-  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
-  OMARCHY_TEST_IPC_LOG="$ipc_log" OMARCHY_TEST_SESSION_PATH="$restart_root" \
-  OMARCHY_TEST_QS_STRAYS="$test_tmp/race-strays" OMARCHY_TEST_SUPERVISORS="$test_tmp/supervisors" \
-  OMARCHY_TEST_QS_HANG=1 OMARCHY_TEST_QS_SUPERVISED=1 "$@"
-}
-supervised "$ROOT/bin/omarchy-launch-shell" >"$test_tmp/supervisor.out" 2>&1 &
+supervised=(
+  env PATH="$restart_bin:$PATH" OMARCHY_PATH="$restart_root" XDG_RUNTIME_DIR="$runtime_dir"
+  OMARCHY_TEST_QS_STATE="$restart_state" OMARCHY_TEST_QS_LOG="$restart_log"
+  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" OMARCHY_TEST_DISPATCH_LOG="$dispatch_log"
+  OMARCHY_TEST_IPC_LOG="$ipc_log" OMARCHY_TEST_SESSION_PATH="$restart_root"
+  OMARCHY_TEST_QS_STRAYS="$test_tmp/race-strays" OMARCHY_TEST_QS_HANG=1 OMARCHY_TEST_QS_SUPERVISED=1
+)
+"${supervised[@]}" "$ROOT/bin/omarchy-launch-shell" >"$test_tmp/supervisor.pipe" 2>&1 &
 restart_launcher_pid=$!
 for _ in {1..100}; do
   [[ -s $restart_state ]] && break
   sleep 0.05
 done
 [[ -s $restart_state ]] || fail "the real supervisor starts the hung instance"
-supervised timeout 12 "$restart_hung" || fail "restart coordinates supervision while another checkout stops"
+: >"$restart_log"
+"${supervised[@]}" timeout 15 "$ROOT/bin/omarchy-restart-shell" || fail "restart coordinates supervision while another checkout stops"
 wait "$restart_launcher_pid" || fail "the stopped supervisor exits cleanly"
 restart_launcher_pid=""
-wait "$restart_pid_two" 2>/dev/null || true
+wait "$restart_pid_two" || fail "the second checkout was killed before the old supervisor exited"
+grep -Fx "kill --pid $restart_pid_two" "$restart_log" >/dev/null || fail "restart skipped the second checkout"
 restart_pid_two=""
+[[ $(grep -c '^-n -p ' "$restart_log") == 1 ]] || fail "the old supervisor relaunched alongside the dispatched shell" "$(cat "$restart_log")"
 [[ $(<"$restart_state") == 303 && -s $dispatch_log ]] || fail "restart did not dispatch a fresh shell after cleanup"
-[[ -f $test_tmp/supervisors.invites ]] || fail "restart skipped invitation restoration after the forced stop"
+grep -Fx -- '--user try-restart omarchy-*-invitation.service' "$ipc_log" >/dev/null || fail "restart skipped invitation restoration after the forced stop"
 pass "restart stops the supervisor before a slow second checkout and completes restoration"
 
 # A frozen shell never answers the IPC kill, and the fresh shell cannot start
