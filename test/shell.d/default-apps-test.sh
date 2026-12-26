@@ -594,3 +594,14 @@ HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/om
 [[ $(cat "$vdec_chromium_conf") == "$vdec_before" ]] ||
   fail "omarchy-install-video-decode must be idempotent" "$(cat "$vdec_chromium_conf")"
 pass "Snapdragon video-decode setup configures V4L2 features idempotently"
+
+(
+  export HOME="$test_tmp/install-home" PATH="$test_tmp/install-bin:$PATH"
+  mkdir -p "$HOME/.config" "$test_tmp/install-bin"
+  ln -s /usr/bin/true "$test_tmp/install-bin/omarchy-pkg-add-curated"
+  echo foot.desktop >"$HOME/.config/xdg-terminals.list"
+  ln -s /usr/bin/false "$test_tmp/install-bin/cp"
+  "$ROOT/bin/omarchy-install-terminal" kitty && fail "terminal config copy failure propagates"
+  [[ $(<"$HOME/.config/xdg-terminals.list") == "foot.desktop" ]] || fail "failed install keeps the preferred terminal"
+)
+pass "failed terminal installation keeps the preferred terminal"
