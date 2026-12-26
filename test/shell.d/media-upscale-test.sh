@@ -12,6 +12,7 @@ CLI="$CLI" UPSCALE_TEST="$UPSCALE_TEST" python3 <<'PY'
 import http.server
 import json
 import os
+import pty
 import stat
 import subprocess
 import threading
@@ -81,7 +82,10 @@ try:
   resolver = root / "fake-local-ai"
   resolver.write_text(f"""#!/usr/bin/python3
 import json, sys
-assert sys.argv[1:3] == ["resolve", "upscale"], sys.argv
+assert sys.argv[1:4] == ["resolve", "upscale", "--start"], sys.argv
+print("Starting nomos8k-sc-4x", file=sys.stderr, flush=True)
+if "--model" in sys.argv:
+  sys.exit("Error: Not enough memory to start model")
 print(json.dumps({{
   "label": "gpu-box/nomos8k-sc-4x",
   "kind": "upscale",
@@ -105,6 +109,25 @@ print(json.dumps({{
   assert "5120x2880" in res.stdout and "gpu-box/nomos8k-sc-4x" in res.stdout
   assert seen[-1][0] == "/v1/images/upscale"
   assert seen[-1][1] == {"max_edge": "5120", "format": "png"}
+
+  assert res.stderr == "", res.stderr
+
+  # A terminal sees the upscaler start and which picture is being upscaled, only on stderr
+  second = root / "second.png"
+  second.write_bytes(valid_imgs["png"])
+  terminal, stderr = pty.openpty()
+  res = subprocess.run([os.environ["CLI"], "media", "upscale", str(src), str(second)], env=env, stdout=subprocess.PIPE, stderr=stderr, text=True)
+  os.close(stderr)
+  shown = os.read(terminal, 65536).decode()
+  os.close(terminal)
+  assert res.returncode == 0, shown
+  assert shown.startswith("Starting nomos8k-sc-4x")
+  assert "Upscaling photo.png (1 of 2) 0s" in shown and "Upscaling second.png (2 of 2) 0s" in shown
+  assert len(res.stdout.splitlines()) == 2 and "Upscaling" not in res.stdout
+
+  # Why the upscaler couldn't start is passed on
+  res = subprocess.run([os.environ["CLI"], "media", "upscale", str(src), "--model", "big"], env=env, capture_output=True, text=True)
+  assert res.returncode == 1 and res.stderr == "Error: Not enough memory to start model\n", res.stderr
 
   # Root alias `omarchy upscale` with -o .webp infers format from output extension
   webp_out = root / "custom.webp"
