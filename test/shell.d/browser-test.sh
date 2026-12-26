@@ -367,6 +367,7 @@ for host, sender, subject, body, want in (
     ("boardly.com", "team@boardly.com", "Reset your password", link("https://boardly.com/r", "Confirm it is you"), None),
     ("boardly.com", "team@boardly.com", "Confirm your email", link("https://boardly.com/verify/1", "Confirm your email") + "<p>ZIP code 94105</p>", {"link": "https://boardly.com/verify/1"}),
     ("boardly.com", "team@boardly.com", "Your code", "<p>Your verification code is</p><p>2027 Boardly Inc</p>", None),
+    ("boardly.com", "team@boardly.com", "Your code", "<p>Your code:</p><p><b>482913</b> (expires in 10 minutes)</p>", {"code": "482913"}),
     ("boardly.net", "team@boardly.com", "Your code", "<b>482913</b> is your code", None),
     ("boardly.com", "team@boardly.com", "Your code", "Your login code is 482913, do not share it.", None),
     ("boardly.com", "team@other.com", "Your code", "<b>482913</b> is your code", None),
@@ -1203,6 +1204,7 @@ with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
   for page, field, takes in (("<h1>Welcome</h1><form><input type=password aria-label=Password><button>Continue</button></form>", "Password", False),
                              ("<h1>Create your account</h1><form><input type=password aria-label=Password><button>Continue</button></form>", "Password", True),
                              ("<h1>Create your account</h1><form><input type=password aria-label=Password><button>Continue</button><button type=button>Log in instead</button></form>", "Password", True),
+                             ("<h1>Welcome</h1><form><input type=password aria-label=Password><button>Log in</button><button type=button>Sign up</button></form>", "Password", False),
                              ("<h1>New here? Join</h1><form><input type=password aria-label=Password><a>Forgot password?</a><button>Continue</button></form>", "Password", False),
                              ("<h1>Change password</h1><input type=password aria-label=Now autocomplete='section-new-password current-password'>", "Now", False)):
     join_tab.js(f"document.title = 'Site', document.body.innerHTML = {json.dumps(page)}")

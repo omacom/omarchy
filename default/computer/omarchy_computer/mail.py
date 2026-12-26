@@ -35,8 +35,8 @@ LASTS = 30 * 60  # seconds that a site's mail is waited for after the address wa
 CODE = re.compile(r"^(?:[A-Z0-9]{3}[- ][A-Z0-9]{3}|\d{4,8}|(?=[A-Z0-9]*\d)[A-Z0-9]{5,8})$")
 # The word code, where it is not a place's or a voucher's.
 WORD = r"(?i:" + "".join(rf"(?<!\b{w}[ -])" for w in ("zip", "post", "postal", "area", "country", "promo", "coupon", "discount", "gift")) + r"\bcode\b)"
-# What it says the code is: right behind that, or alone on the next line.
-TOLD = re.compile(WORD + r"(?:\s+(?:is|to\s+\w+(?:\s+\w+){0,5}))? *[:\-]?(?: *|\s*(?=\S+$))((?=[A-Z0-9-]*\d)[A-Z0-9]{3}-[A-Z0-9]{3}|\d{4,8})\b", re.M)
+# What it says the code is: right behind that, or on the next line, where a year is one only if it stands there alone.
+TOLD = re.compile(WORD + r"(?:\s+(?:is|to\s+\w+(?:\s+\w+){0,5}))? *[:\-]?(?: *|\s*(?=\S+$)|\s*(?!(?:19|20)\d\d\b))((?=[A-Z0-9-]*\d)[A-Z0-9]{3}-[A-Z0-9]{3}|\d{4,8})\b", re.M)
 CONFIRMS = re.compile(r"\b(?:confirm|verif(?:y|ication)|activat|validat|complete (?:your )?(?:sign|registration)|finish (?:signing|setting)|bekr\u00e6ft|best\u00e4tig|confirme|bevestig)", re.I)
 BEGINS = re.compile(r"\b(?:get started|sign[- ]?up|continue)\b", re.I)  # said of a link to the site itself, where the mail is about confirming
 # What must not be answered in the person's name, whoever asked for it.
@@ -281,7 +281,7 @@ def wait(host: str, timeout: float = 120) -> dict:
   asked = _kept("agent-email-waits").get(site(host))
   if not asked or time.time() - asked > LASTS:
     raise ComputerError(f"Nothing is expected from {site(host)}: the agent's browser has not filled in {account().get('address', 'the address')} there just now")
-  box, until, others = _box(), time.monotonic() + timeout, set()
+  box, until, other = _box(), time.monotonic() + timeout, False
   while True:
     for _, sender, subject, text in sorted(box.recent(site(host).split(".")[0], asked - 2), key=lambda m: m[0], reverse=True):
       found = confirmation(host, sender, subject, text())
@@ -290,10 +290,10 @@ def wait(host: str, timeout: float = 120) -> dict:
       if found:
         return {**found, "from": sender, "subject": subject}
       if site(sender.rpartition("@")[2]) == site(host):
-        others.add(subject)
+        other = True
     if (left := until - time.monotonic()) <= 0:
       raise ComputerError(f"No mail from {site(host)} with a code or a link to confirm came within {round(timeout)} s"
-                          + (f'. It did send: {", ".join(sorted(others)[:3])}' if others else ". It may be in the spam folder"))
+                          + (". It did send something else, which the person can look at" if other else ". It may be in the spam folder"))
     time.sleep(min(3, left))
 
 
