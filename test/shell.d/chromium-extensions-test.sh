@@ -219,11 +219,13 @@ fi
 title_bar_home="$test_tmp/title-bar-home"
 chrome="$title_bar_home/.config/google-chrome"
 brave="$title_bar_home/.config/BraveSoftware/Brave-Origin"
-mkdir -p "$chrome/Default" "$chrome/Profile 1" "$chrome/Profile 2" "$brave/Default"
+yandex="$title_bar_home/.config/yandex-browser"
+mkdir -p "$chrome/Default" "$chrome/Profile 1" "$chrome/Profile 2" "$brave/Default" "$yandex/Default"
 printf '{"browser":{"theme":{"color_scheme":2}}}\n' >"$chrome/Default/Preferences"
 printf '{"browser":{"custom_chrome_frame":true}}\n' >"$chrome/Profile 1/Preferences"
 printf '{"extensions":{}}\n' >"$chrome/Profile 2/Preferences"
 printf '{"browser":{}}\n' >"$brave/Default/Preferences"
+printf '{"browser":{}}\n' >"$yandex/Default/Preferences"
 ln -s "host-12345" "$brave/SingletonLock"
 set_title_bar() { env -u XDG_CONFIG_HOME HOME="$title_bar_home" "$ROOT/bin/omarchy-install-chromium-system-title-bar"; }
 
@@ -239,6 +241,8 @@ jq -e '.browser.custom_chrome_frame == false' "$chrome/Profile 2/Preferences" >/
   fail "a profile with no browser settings yet is switched" "$(cat "$chrome/Profile 2/Preferences")"
 jq -e '.browser | has("custom_chrome_frame") | not' "$brave/Default/Preferences" >/dev/null ||
   fail "a running browser's profile is left alone" "$(cat "$brave/Default/Preferences")"
+jq -e '.browser.custom_chrome_frame == false' "$yandex/Default/Preferences" >/dev/null ||
+  fail "Yandex's undecided profile is switched to the system title bar" "$(cat "$yandex/Default/Preferences")"
 
 ln -sfn "$HOSTNAME-$$" "$brave/SingletonLock"
 set_title_bar >/dev/null && fail "a lock held by a live process on this host counts as running"
