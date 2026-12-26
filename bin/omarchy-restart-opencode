@@ -1,7 +1,8 @@
 #!/bin/bash
 
-# omarchy:summary=Reload opencode configuration (used by the Omarchy theme switching).
+# omarchy:summary=Reload OpenCode sessions that handle SIGUSR2
 
-# pkill exits 1 when no opencode is running: nothing to reload, not a failure.
-pkill -SIGUSR2 -x opencode
+# Without a handler, SIGUSR2 terminates OpenCode Desktop and headless servers.
+# pkill exits 1 if no session matches or it exits before delivery.
+pkill -SIGUSR2 --require-handler -x opencode
 (( $? <= 1 ))

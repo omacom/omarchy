@@ -288,6 +288,9 @@ for cmd in omarchy-restart-helix omarchy-restart-opencode omarchy-restart-termin
   [[ -s $sig_log ]] || fail "$cmd invokes pkill directly"
   while IFS= read -r args; do
     [[ " $args " == *" -x "* ]] || fail "$cmd passes -x to pkill (got: $args)"
+    if [[ $cmd == "omarchy-restart-opencode" ]]; then
+      [[ " $args " == *" --require-handler "* ]] || fail "OpenCode reload skips processes without a signal handler"
+    fi
   done <"$sig_log"
 done
 pass "signal reloaders use exact pkill -x and tolerate absent/exiting processes"

@@ -551,13 +551,14 @@ flock -u 9
 # them, Omarchy's app icons in the dock, Tiny's background, plus the window borders when no intro
 # is playing. These run as soon as the theme is in place, alongside the
 # wallpaper and bar transition, so the dock's icons fade with the palette.
+# Leave OpenCode reloads manual. Even a TUI that catches SIGUSR2 can abort
+# a reply in progress on OpenCode 1.x (#8002).
 visible_theme_commands=(
   omarchy-theme-set-icons
   omarchy-restart-terminal
   omarchy-theme-set-foot
   omarchy-theme-set-tmux
   omarchy-restart-btop
-  omarchy-restart-opencode
   omarchy-restart-helix
   omarchy-theme-set-hunk
   omarchy-theme-set-tiny
