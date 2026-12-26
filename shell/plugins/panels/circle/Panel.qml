@@ -658,6 +658,8 @@ Panel {
                 root.cursorActive = true
                 root.focusSection = section
               }
+              // Gone when the last machine close by leaves, so don't leave the cursor on it.
+              onVisibleChanged: if (!visible && (root.focusSection === "reach" || root.focusSection === "desk")) root.resetCursor()
             }
 
             PanelSeparator {
