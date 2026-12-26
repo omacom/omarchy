@@ -1156,6 +1156,45 @@ def fill_new_password(tab: Tab, n: int) -> dict:
   return {"filled": _shown(tab, n), "note": f"A new password, saved in the person's keyring for {where.hostname}"}
 
 
+def _confirm_email(tab: Tab, timeout: float) -> dict:
+  """Take the code a site mailed to its page, or give the link it mailed. Neither is shown to who asked."""
+  from urllib.parse import urlsplit
+  from . import mail
+  host = urlsplit(tab.page()["url"]).hostname or ""
+  found = mail.wait(host, timeout)
+  if "link" not in found:
+    code = found["code"]
+    fields = tab.js("window.__omarchy.codeFields()")
+    if not fields:
+      raise ComputerError("The code came, but the page has no field for one: go to where it asks for it")
+    longest = tab.js(f"window.__omarchy.longest({fields[0]})")
+    if len(fields) > 1 or 0 < longest < len(code):
+      code = re.sub(r"[^A-Za-z0-9]", "", code)
+    if len(fields) not in (1, len(code)):
+      raise ComputerError(f"The page takes a code of {len(fields)} letters, and the one that came has {len(code)}")
+    mark = len(tab.conn.events)
+    for n, part in zip(fields, code if len(fields) > 1 else [code]):
+      # Some open a box only once the one before it is filled, and go on to it by themselves.
+      until, filled = time.monotonic() + 1, False
+      while not filled:
+        if mail.site(urlsplit(tab.page()["url"]).hostname) != mail.site(host) or time.monotonic() > until:
+          raise ComputerError("The page changed while the code was filled in")
+        filled = tab.js(f"window.__omarchy.opens({n}) && window.__omarchy.putSecret({n}, {json.dumps(part)})", acts=True)
+        if not filled:
+          tab.conn.pump(0.05)
+    # Many go on by themselves once it is whole.
+    until = time.monotonic() + 1.2
+    while time.monotonic() < until and not tab.moved(mark, "Page.frameRequestedNavigation", "Page.frameStartedLoading"):
+      tab.conn.pump(0.05)
+    if tab.moved(mark, "Page.frameRequestedNavigation", "Page.frameStartedLoading"):
+      wait_loaded(tab, mark)
+    else:
+      with contextlib.suppress(ComputerError, Interrupted):
+        tab.js("window.__omarchy.settle(200, 2000)", timeout=5, acts=True)
+    mail.used(host)
+  return {**found, "host": host}
+
+
 def _slide(tab: Tab, n: int, text: str, label: str) -> bool:
   """Bring a slider the page draws itself to a number by its keys, which is how one is set without a mouse."""
   at = tab.js(f"window.__omarchy.slider({n})")
@@ -1315,6 +1354,8 @@ def _parser(verb: str) -> Parser:
   elif verb == "card":
     p.add_argument("--use", choices=["link", "shop", "saved"], help="pay with a one-time card from Link or Shop, connected here, or with the saved card")
     p.add_argument("--forget", action="store_true", help="take the card out of the keyring")
+  elif verb == "confirm-email":
+    p.add_argument("--timeout", type=float, default=120, help="seconds to wait for the mail (default 120)")
   elif verb == "shop":
     p.add_argument("query", nargs="?", help="what to look for, in every shop at once")
     p.add_argument("--order", type=_bounded(1, 50), help="the number of an offer from the last search to buy")
@@ -1565,6 +1606,21 @@ def _run(verb: str, a):
       conn.sock.close()
   if verb == "read":
     return tab.js(f"window.__omarchy.text({a.limit})"), a.json
+  if verb == "confirm-email":
+    found = _confirm_email(tab, a.timeout)
+    if "link" in found:
+      a.url, a.new_tab = found["link"], False
+      from . import mail
+      try:
+        came = _run("open", a)[0]
+      except ComputerError as error:
+        raise ComputerError(str(error).replace(found["link"], "the link in the mail")) from None
+      _no_dialog(came.get("dialog"))  # it was not left yet
+      if (there := urllib.parse.urlsplit(came.get("url", "")).hostname) and mail.site(there) != mail.site(found["host"]):
+        raise ComputerError(f"The link in the mail led on to {there}, so the address may not be confirmed: look at the page")
+      mail.used(found["host"])  # only now, so that one that did not open can be tried again
+      return {**came, **({"url": mail.hushed(came["url"])} if "url" in came else {}), "confirmed": "link"}, a.json
+    return {"confirmed": "code", "from": found["from"]}, a.json
   if verb in ("press", "type", "key", "drag"):
     text = None
     if verb == "press":
@@ -1589,7 +1645,11 @@ def _run(verb: str, a):
           # What the page did while the person decided is not what the press did.
           result = {"pressed": _click(tab, n, confirmation, watch.restart if watch and a.confirm else None, a.about)}
         else:
+          from . import mail
+          at, host = time.time(), mail.account() and not tab.js(f"window.__omarchy.signsIn({n})") and urllib.parse.urlsplit(tab.page()["url"]).hostname
           result = fill(tab, n, text, a.enter, confirmation)
+          if host:
+            mail.filled(host, text, at)
       elif verb == "drag":
         how = next(h for h in HOWS if getattr(a, h) is not None)
         result = _drag(tab, a.control, getattr(a, how), how, Confirmation(a.confirm))
@@ -1713,6 +1773,10 @@ def render(verb: str, r: dict) -> str:
       return offers.listing(r["offers"])
     if "placed" in r:
       return f'order placed: {r["placed"]["what"]} for {r["placed"]["total"]} at {r["placed"]["shop"]}, order {r["placed"]["order"]}'
+    verb = "open"
+  if verb == "confirm-email":
+    if r["confirmed"] == "code":
+      return f'filled in the code that {r["from"]} sent'
     verb = "open"
   if "dialog" in r and verb in ("open", "tab", "scroll", "back", "forward", "reload"):
     return "\n".join(_changes({"dialog": r["dialog"]}))

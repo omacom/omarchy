@@ -348,6 +348,132 @@ PY
 
 pass "omarchy agent browser parses, relays and keeps its helper to this user"
 
+# What confirms an address is found in the mail of the site it was given to, and nothing else is taken for it.
+PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
+import contextlib, os, socketserver, threading, time
+from unittest.mock import patch
+from omarchy_computer import mail
+from omarchy_computer.errors import ComputerError
+
+link = lambda to, said: f"<style>p {{ width: 482913px }}</style><p>Hello</p><a href='{to}'><span>{said}</span></a><p>500 Main Street, 94107</p>"
+for host, sender, subject, body, want in (
+    ("www.notely.so", "hi@mail.notely.so", "Your code", "<p>Your temporary code is:</p><b>482913</b><p>(c) 2027 Notely</p>", {"code": "482913"}),
+    ("chatter.com", "no-reply@chatter.com", "Chatter confirmation code: K7B-9QF", "<div>K7B-9QF</div>", {"code": "K7B-9QF"}),
+    ("chatter.com", "no-reply@chatter.com", "Welcome", "Use the code 119 204 to go on, or 55 of us will wait. Your verification code: 119204", {"code": "119204"}),
+    ("app.boardly.co.uk", "team@boardly.co.uk", "Confirm your address", link("https://click.mailer.example/x1", "Confirm my email"), {"link": "https://click.mailer.example/x1"}),
+    ("boardly.com", "team@boardly.com", "Verify your email", link("https://app.boardly.com/t/1", "Get started"), {"link": "https://app.boardly.com/t/1"}),
+    ("boardly.com", "team@boardly.com", "Your sign-in code", "<b>482913</b> is your code", None),
+    ("boardly.com", "team@boardly.com", "Confirm your email", "<div><a href='/login'>Log in</a> Your verification code: 482913</div>", {"code": "482913"}),
+    ("boardly.com", "team@boardly.com", "Your code", "Sign in with this code: 482913", None),
+    ("boardly.com", "team@boardly.com", "Your code", "To sign in, enter code 482913", None),
+    ("boardly.com", "team@boardly.com", "Your code", "<p>Your verification code is 482913.</p><table><tr><td>500 Main Street</td><td>94107</td></tr></table>", {"code": "482913"}),
+    ("boardly.com", "team@boardly.com", "Confirm your email address", link("https://boardly.com/login", "Log in") + link("https://boardly.com/start", "Continue") + link("https://boardly.com/c/1", "Confirm my email"), {"link": "https://boardly.com/c/1"}),
+    ("boardly.com", "team@boardly.com", "Ten things to try", link("https://example.com/guide", "Get started with boards"), None),
+    ("boardly.com", "team@boardly.com", "Reset your password", link("https://boardly.com/r", "Confirm it is you"), None),
+    ("boardly.com", "team@boardly.com", "Confirm your email", link("https://boardly.com/verify/1", "Confirm your email") + "<p>ZIP code 94105</p>", {"link": "https://boardly.com/verify/1"}),
+    ("boardly.com", "team@boardly.com", "Your code", "<p>Your verification code is</p><p>2027 Boardly Inc</p>", None),
+    ("boardly.com", "team@boardly.com", "Your code", "<p>Your code:</p><p><b>482913</b> (expires in 10 minutes)</p>", {"code": "482913"}),
+    ("boardly.com", "team@boardly.com", "Your code", "<p>Hello</p><p>94107</p><p>Boardly</p><p>Here</p><p>is</p><p>your code</p>", None),
+    ("boardly.com", "team@boardly.com", "Your code", "<b>482913</b><p>If you forgot your password, use this code to reset your password</p>", None),
+    ("boardly.com", "team@boardly.com", "Your code", "<b>482913</b> is your code<p>Manage payment settings</p>", {"code": "482913"}),
+    ("boardly.com", "team@boardly.com", "Welcome", "Confirm your address by opening this:\n\n<https://boardly.com/x1?a=1&copy=2>.\n\nHelp: <help@boardly.com>", {"link": "https://boardly.com/x1?a=1&copy=2"}),
+    ("boardly.com", "team@boardly.com", "Confirm your email", "<p>Your code is</p><b>482913</b><p>Forgot your password? Reset your password in settings.</p>", {"code": "482913"}),
+    ("boardly.com", "team@boardly.com", "Your code", "<p>We got a request to reset your password.</p><b>482913</b>", None),
+    ("boardly.com", "team@boardly.com", "Welcome", "Please confirm your email.\nHelp: https://boardly.com/help\nVerify: https://boardly.com/verify?id=abc", {"link": "https://boardly.com/verify?id=abc"}),
+    ("boardly.com", "team@boardly.com", "Confirm your email", "Please confirm your email.\nOpen https://boardly.com/x1", {"link": "https://boardly.com/x1"}),
+    ("boardly.com", "team@boardly.com", "Confirm your email", "Please confirm your email.\n  Open https://boardly.com/x1", {"link": "https://boardly.com/x1"}),
+    ("boardly.net", "team@boardly.com", "Your code", "<b>482913</b> is your code", None),
+    ("boardly.com", "team@boardly.com", "Your code", "Your login code is 482913, do not share it.", None),
+    ("boardly.com", "team@other.com", "Your code", "<b>482913</b> is your code", None),
+    ("boardly.com", "team@boardly-login.com", "Verify your email", link("https://boardly.com/x", "Verify"), None),
+    ("evil.github.io", "x@victim.github.io", "Your code", "<b>482913</b> is your code", None),
+    ("boardly.com", "team@boardly.com", "Your verification code", "<p>Reset your password with this code</p><b>482913</b>", None),
+    ("boardly.com", "team@boardly.com", "Your code", "Your code:\n**482913**\nIf you did not ask, reset your password", {"code": "482913"})):
+  found = mail.confirmation(host, sender, subject, body)
+  assert found == want, (host, subject, found)
+
+class Server(socketserver.StreamRequestHandler):
+  mails, used = [], []
+  def handle(self):
+    self.wfile.write(b"* OK ready\r\n")
+    for line in self.rfile:
+      tag, _, what = line.decode("latin-1").partition(" ")
+      if not what: return  # the TLS that is tried first
+      verb = what.split()[0].upper()
+      if verb == "CAPABILITY": self.wfile.write(b"* CAPABILITY IMAP4REV1\r\n")
+      elif verb == "LOGIN" and '"secret"' not in what:
+        self.wfile.write(f"{tag} NO wrong\r\n".encode())
+        continue
+      elif verb in ("SELECT", "EXAMINE"):
+        self.used.append(verb)
+        self.wfile.write(f"* {len(self.mails)} EXISTS\r\n".encode())
+      elif what.upper().startswith("UID SEARCH"): self.wfile.write(f"* SEARCH {' '.join(str(n + 1) for n in range(len(self.mails)))}\r\n".encode())
+      elif what.upper().startswith("UID FETCH"):
+        self.used.append("PEEK" if "BODY.PEEK" in what else "SEEN")
+        at, raw = self.mails[int(what.split()[2]) - 1]
+        self.wfile.write(f'* 1 FETCH (UID 1 INTERNALDATE "{time.strftime("%d-%b-%Y %H:%M:%S +0000", time.gmtime(at))}" BODY[] {{{len(raw)}}}\r\n'.encode() + raw + b")\r\n")
+      self.wfile.write(f"{tag} OK done\r\n".encode())
+      if verb == "LOGOUT": return
+raw = lambda subject, body: f"From: Notely <hi@notely.so>\r\nTo: ida@example.com\r\nSubject: {subject}\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n{body}\r\n".encode()
+Server.mails += [(time.time() - 900, raw("Your code", "<b>111111</b> is your code")), (time.time(), raw("Your code", "<p>Your code:</p><b>482913</b>"))]
+socketserver.ThreadingTCPServer.allow_reuse_address = True
+server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Server)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+kept = {"kind": "imap", "address": "ida@example.com", "name": "Ida", "host": "127.0.0.1", "port": server.server_address[1]}
+def refused(what, says):
+  try:
+    what()
+  except ComputerError as error:
+    assert says in str(error), error
+  else:
+    raise AssertionError(says)
+refused(lambda: mail.wait("notely.so"), "Nothing is expected")
+mail._keep("agent-email", kept)
+for invalid in (float("inf"), float("nan"), -1):
+  refused(lambda: mail.wait("notely.so", invalid), "--timeout")
+refused(lambda: mail.wait("notely.so"), "Nothing is expected")
+mail.filled("www.notely.so", "someone@example.com", time.time())
+refused(lambda: mail.wait("notely.so"), "Nothing is expected")
+mail.filled("www.notely.so", "Ida@example.com", time.time())
+mail._password = lambda _kept: "secret"
+assert mail.wait("app.notely.so", 1)["code"] == "482913", "the mail from before it was asked for must not count"
+assert "SEEN" not in Server.used and "SELECT" not in Server.used, "the person's mail must be left unread"
+mail.used("notely.so")
+refused(lambda: mail.wait("notely.so"), "Nothing is expected")
+mail._password = lambda _kept: "wrong"
+Server.mails[:] = [(time.time() + 1, raw("Confirm your email", "<a href='https://127.0.0.1:1/x'>Confirm</a>"))]
+mail.filled("www.notely.so", "ida@example.com", time.time())
+mail._password = lambda _kept: "secret"
+refused(lambda: mail.wait("notely.so", 1), "does not lead to notely.so")
+assert mail.hushed("https://notely.so/verify/abcdef?token=5") == "https://notely.so/\u2026"
+Server.mails.clear()
+began = time.monotonic()
+refused(lambda: mail.wait("notely.so", 1), "No mail from")
+assert time.monotonic() - began < 5, "it waited for longer than it was told"
+threading.Timer(0.5, lambda: Server.mails.append((time.time(), raw("Your code", "<p>Your code:</p><b>482913</b>")))).start()
+assert mail.wait("notely.so", 2)["code"] == "482913", "a short wait must last as long as it was told"
+mail._password = lambda _kept: "wrong"
+refused(lambda: mail.wait("notely.so", 1), "did not let the agent in")
+# Proton's Bridge may speak TLS from the start on the same port.
+import ssl, subprocess, tempfile
+pem = tempfile.mkdtemp() + "/pem"
+subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", pem, "-out", pem + ".crt", "-subj", "/CN=bridge", "-days", "1"], check=True, capture_output=True)
+sealed = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+sealed.load_cert_chain(pem + ".crt", pem)
+bridge = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Server)
+bridge.socket = sealed.wrap_socket(bridge.socket, server_side=True)
+threading.Thread(target=bridge.serve_forever, daemon=True).start()
+Server.mails[:] = [(time.time() + 1, raw("Your code", "<p>Your code:</p><b>482913</b>"))]
+mail._keep("agent-email", {**kept, "port": bridge.server_address[1]})
+mail._password = lambda _kept: "secret"
+assert mail.wait("notely.so", 1)["code"] == "482913"
+with patch.object(mail.shutil, "which", return_value="hey"), patch.object(mail.Hey, "recent", return_value=[]), patch.object(mail.subprocess, "run") as hey:
+  hey.return_value.returncode, hey.return_value.stdout = 0, '{"data":{"authenticated":true}}'
+  mail.use("hey", "other@example.com", "Other", "", 0)
+assert not mail.expected("notely.so"), "a different mailbox inherited the last sign-up"
+PY
+pass "omarchy agent email finds only what confirms the address it gave"
+
 # With a Chromium installed, the whole path runs against a headless one: the page script lists, presses,
 # fills and refuses as it does on the agent's workspace.
 chromium=${CHROMIUM:-$(command -v google-chrome-stable || command -v chromium || true)}
@@ -1108,6 +1234,9 @@ with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
   join_tab = browser.Tab(browser.Connection(start=False))
   for page, field, takes in (("<h1>Welcome</h1><form><input type=password aria-label=Password><button>Continue</button></form>", "Password", False),
                              ("<h1>Create your account</h1><form><input type=password aria-label=Password><button>Continue</button></form>", "Password", True),
+                             ("<h1>Create your account</h1><form><input type=password aria-label=Password><button>Continue</button><button type=button>Log in instead</button></form>", "Password", True),
+                             ("<h1>Welcome</h1><form><input type=password aria-label=Password><button>Log in</button><button>Sign up</button></form>", "Password", False),
+                             ("<h1>Welcome</h1><form><input type=password aria-label=Password><button aria-label='Create account'></button></form>", "Password", True),
                              ("<h1>New here? Join</h1><form><input type=password aria-label=Password><a>Forgot password?</a><button>Continue</button></form>", "Password", False),
                              ("<h1>Change password</h1><input type=password aria-label=Now autocomplete='section-new-password current-password'>", "Now", False)):
     join_tab.js(f"document.title = 'Site', document.body.innerHTML = {json.dumps(page)}")
@@ -1282,6 +1411,22 @@ from omarchy_computer import webpilot
 html(ORDER.replace("<table>", "<input type=checkbox aria-label=Terms onchange=\"document.body.insertAdjacentHTML('beforeend', '<button>Extra</button>')\"><table>"))
 pilot = webpilot.WebPilot(None, "Buy 2 packs of batteries")
 pilot.begin()
+assert pilot._parse("Mail has been sent") is None
+assert pilot._parse("mail")["verb"] == "mail"
+assert not webpilot.STOPS.search("Verify my email and stop once the address is verified")
+assert not webpilot.STOPS.search("Sign up and stop after signup, but only once the email is verified")
+assert webpilot.STOPS.search("Sign up and stop after the email is sent but before it is verified")
+assert webpilot.STOPS.search("Sign up and stop. Once the email is verified I will sign in")
+assert webpilot.STOPS.search("Sign up and stop before confirming my email, even when the account is activated")
+assert webpilot.STOPS.search("Sign up and leave confirmation to me")
+stopped = webpilot.WebPilot(None, "Stop before confirming the email")
+with patch.object(stopped, "_act") as act:
+  try:
+    stopped._step(stopped._parse("mail"))
+    raise AssertionError("mail went past the requested stopping point")
+  except ComputerError as error:
+    assert "stop before confirming" in str(error), error
+  act.assert_not_called()
 assert pilot._parse('Now the password.password 4 "Password"')["verb"] == "password", "a step behind a remark must run"
 assert pilot._parse('Password made - now the other one.password 4 "Password again"')["n"] == 4, "a remark that starts with a step's word is not that step"
 def step(line):
@@ -1363,6 +1508,88 @@ for args in [("key", "space")] + [("press", str(c["n"])) for c in sealed["contro
   except ComputerError as error:
     assert error.details.get("person"), error
 assert run("read")["title"] == "Verify"
+# A mailed code goes in box by box, also where each opens only once the one before it is filled. It is not told.
+CODE_PAGE = ("""<title>Code</title><div id=all></div><script>for (let n = 0; n < 6; n++) { const d = document.createElement('div'); d.role = 'textbox'; d.ariaLabel = 'Digit ' + (n + 1); d.style = 'width:40px;height:40px'; d.contentEditable = n == 0
+d.oninput = () => { const next = d.nextSibling; if (next) { next.contentEditable = true; next.focus() } else document.title = all.textContent == '482913' ? 'Right' : 'Wrong' }; all.append(d) }</script>""")
+from omarchy_computer import mail
+for page, only in (("<h1>Create your account</h1><form><input aria-label=Email><button>Continue</button></form><a>Log in</a>", False), ("<h1>Welcome back</h1><form><input aria-label=Email><button>Log in</button></form><a>Sign up</a>", True),
+                   ("<h2>Sign in</h2><form><button>Sign in</button></form><h2>Join Acme</h2><form><input aria-label=Email><button>Join now</button></form>", False)):
+  html(page)
+  n = next(c["n"] for c in run("controls")["controls"] if c["name"] == "Email")
+  signs = browser.Tab(browser.Connection(start=False))
+  assert signs.js(f"window.__omarchy.signsIn({n})") is only, page
+  signs.conn.sock.close()
+html(CODE_PAGE)
+with patch.object(mail, "wait", return_value={"code": "482913", "from": "hi@notely.so", "subject": "Your code"}):
+  told = run("confirm-email")
+assert run("read")["title"] == "Right" and "482913" not in str(told), told
+html("""<title>Code</title><div id=all></div><script>for (let n = 0; n < 6; n++) { const d = document.createElement('input'); d.maxLength = 1; d.disabled = n > 0
+d.oninput = () => { const next = d.nextSibling; if (next) { next.disabled = false; next.focus() } else document.title = [...all.children].map(e => e.value).join('') == '482913' ? 'Right' : 'Wrong' }; all.append(d) }</script>""")
+with patch.object(mail, "wait", return_value={"code": "482913", "from": "hi@notely.so", "subject": "Your code"}):
+  run("confirm-email")
+assert run("read")["title"] == "Right"
+# A mailed link that did not open is still waited for, and can be tried again.
+with patch.object(mail, "wait", return_value={"link": "http://127.0.0.1:9/confirm", "from": "hi@notely.so", "subject": "Confirm"}), patch.object(mail, "used") as used:
+  try:
+    run("confirm-email")
+    raise AssertionError("a link that does not open confirms nothing")
+  except ComputerError as error:
+    assert "the link in the mail" in str(error) or "127.0.0.1:9" not in str(error), error
+  assert not used.called
+# Nor is one that leads on to another site said to have confirmed anything.
+with patch.object(mail, "wait", return_value={"link": f"http://127.0.0.1:{site.server_port}/", "from": "hi@notely.so", "subject": "Confirm"}), patch.object(mail, "used"), \
+     patch.object(browser, "_confirm_email", return_value={"link": f"http://127.0.0.1:{site.server_port}/", "host": "notely.so"}):
+  try:
+    run("confirm-email")
+    raise AssertionError("another site confirmed the address")
+  except ComputerError as error:
+    assert "led on to 127.0.0.1" in str(error), error
+# Some call the one password of their sign-up the current one, which only their words tell from signing in.
+for button, title, takes in (("Sign up with Email", "Sign up free", True), ("Log in", "Sign up free", False), ("Sign up", "Welcome back", False)):
+  html(f"<title>{title}</title><form><input type=password aria-label=Password autocomplete=current-password><button>{button}</button></form>")
+  n = run("controls")["controls"][0]["n"]
+  probe = browser.Tab(browser.Connection(start=False))
+  assert probe.js(f"window.__omarchy.takesNewPassword({n})") is takes, (button, title)
+  probe.conn.sock.close()
+# A name nobody gave is not filled in for the person.
+html("<title>You</title><p>What should we call you?</p><input aria-label='First name'><input aria-label='Workspace name'>")
+with patch.object(mail, "account", return_value={"kind": "hey", "address": "ida@example.com", "name": "Ida Holm"}):
+  pilot = webpilot.WebPilot(None, "Finish this page")
+  pilot.begin()
+  assert "Ida Holm" in pilot.messages[1]["content"]
+  for verb, name in (("fill", "Alex"), ("enter", "Alex"), ("fill", "Al")):  # "call" does not say Al
+    try:
+      step(f'{verb} "First name" = "{name}"')
+      raise AssertionError("a made-up name was filled in")
+    except ComputerError as error:
+      assert "made up" in str(error), error
+  step('fill "First name" = "Ida"\n')
+  # Someone else's address in the goal is not the person's, but the person's own name is never made up.
+  pilot = webpilot.WebPilot(None, "Sign me up with ida@example.com")
+  assert "Ida Holm" in pilot._person()
+  pilot = webpilot.WebPilot(None, "Sign up bo@example.com")
+  assert not pilot._person()
+  pilot.begin()
+  step('fill "First name" = "Ida"\n')
+  step('fill "Workspace name" = "Bakery"')
+assert [c["value"] for c in run("controls")["controls"]] == ["Ida", "Bakery"]
+# A form that asks to confirm the email was not sent yet, so there is no mail to wait for.
+signing = webpilot.WebPilot(None, "Sign me up")
+address = "<input aria-label=Email value=ida@example.com>"
+for page, verb in ((f"<form>{address}<label>Confirm email<input></label><button>Join</button></form>", "ask"),
+                   ("Check your email", "mail"), (f"We sent a code to {address}<input aria-label=Code>", "mail")):
+  html(page)
+  signing.begin()
+  with patch.object(webpilot.mail, "expected", return_value=True):
+    assert signing._instead({"verb": "ask", "text": "What is your name?"})["verb"] == verb, page
+  if verb == "ask":
+    with patch.object(signing, "_act") as act:
+      try:
+        signing._step(signing._parse("mail"))
+        raise AssertionError("looked for mail before submission")
+      except ComputerError as error:
+        assert "form" in str(error), error
+      act.assert_not_called()
 # One that went away unanswered is not taken for answered.
 html("""<title>Join</title><button onclick="const f = document.createElement('iframe'); f.title = 'hCaptcha challenge'; f.style = 'position:fixed;inset:0;width:400px;height:600px'; document.body.append(f); setTimeout(() => f.remove(), 4000)">Join</button>""")
 pilot = webpilot.WebPilot(None, "Join")

@@ -37,7 +37,9 @@ A control keeps its number for as long as the page keeps it, and numbers carry o
 
 ## Sign-ups
 
-Fill in what the person told you and nothing made up. Where a page asks for a **new** password, `press Password --new-password` makes one, saves it in the person's keyring as "Password for <site>, made by your agent", and fills it in without showing it to you; use it again for the field that repeats it. It refuses a field for a password they already have. A code sent by email or phone, or a check that a person is there ("I am human"), is the person's: ask them.
+Use the name and address the person gives for this sign-up. Where they give none, use those of `omarchy agent email status`, over any others you know of them, without asking again. Nor need you ask whether to accept the site's terms: say afterwards that you did. Take the free plan unless they named another. Otherwise fill in what the person told you and nothing made up. Where a page asks for a **new** password, `press Password --new-password` makes one, saves it in the person's keyring as "Password for <site>, made by your agent", and fills it in without showing it to you; use it again for the field that repeats it. It refuses a field for a password they already have. A code sent by phone, or a check that a person is there ("I am human"), is the person's: ask them.
+
+When a site you sign the person up for mails a code or a link to confirm the address, run `omarchy agent browser confirm-email`: it waits for that mail, then fills in the code or opens the link without showing it to you. It works once the person has chosen their mail with `omarchy agent email use hey|gmail|proton|imap`, and only for a site where you just filled in their address. Otherwise ask them for it. Never look for a code in their mail another way, and create an account only where they asked for one.
 
 ## Buying
 
