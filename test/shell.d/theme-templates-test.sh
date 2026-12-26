@@ -326,6 +326,7 @@ fi
   fail "ambiguous removal must leave both folders and the selection alone"
 icons icons-set Solar-Pack
 icons icons-remove Solar-Pack >/dev/null
+! icons icons-remove Solar-Pack >/dev/null 2>&1 || fail "retrying removal deleted the lowercase neighbor"
 [[ ! -d $sets/Solar-Pack && -d $sets/solar-pack && $(icons icons-current --id) == "papercraft" ]] ||
   fail "removing a mixed-case set removed its lowercase neighbor or left the selection behind"
 ln -s nowhere "$sets/Solar-Pack"
@@ -333,6 +334,11 @@ ln -s nowhere "$sets/Solar-Pack"
 unlink "$sets/Solar-Pack"
 icons icons-remove "Solar Pack" >/dev/null
 [[ ! -d $sets/solar-pack ]] || fail "an unambiguous display name still removes its set"
+mkdir "$sets/Indigo" "$sets/indigo"
+! icons icons-remove Indigo >/dev/null 2>&1 || fail "a single-word label chose between two sets"
+icons icons-remove indigo >/dev/null
+! icons icons-remove indigo >/dev/null 2>&1 || fail "retrying removal deleted the mixed-case neighbor"
+rmdir "$sets/Indigo"
 pass "removing an icon set respects the exact folder picked"
 
 if LC_ALL=tr_TR.UTF-8 locale charmap 2>/dev/null | grep -qx UTF-8; then
