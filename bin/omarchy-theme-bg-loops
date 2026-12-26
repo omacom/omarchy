@@ -16,7 +16,18 @@ fi
 case ${1:-} in
   "")
     mode=""
-    [[ -r $CONFIG ]] && mode=$(sed -En 's/^mode = "(on|off)"$/\1/p' "$CONFIG")
+    if [[ -r $CONFIG ]]; then
+      mode=$(awk '
+        { sub(/[[:space:]]*(#.*)?$/, "") }
+        /^[[:space:]]*\[/ { loops = /^[[:space:]]*\[loops\]$/ }
+        loops && /^[[:space:]]*mode[[:space:]]*=/ {
+          sub(/^[^=]*=[[:space:]]*/, "")
+          if (/^".*"$/ || /^\047.*\047$/) $0 = substr($0, 2, length($0) - 2)
+          if ($0 == "on" || $0 == "off" || $0 == "auto") mode = $0
+        }
+        END { print mode }
+      ' "$CONFIG")
+    fi
     echo "${mode:-auto}"
     ;;
   on | off)
