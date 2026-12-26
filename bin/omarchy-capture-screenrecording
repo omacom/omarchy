@@ -421,7 +421,7 @@ start_screenrecording() {
   if [[ ${OMARCHY_SCREENRECORD_USE_PORTAL:-false} == "true" ]]; then
     use_portal=true
   elif [[ ${OMARCHY_SCREENRECORD_USE_KMS:-false} != "true" ]] &&
-    omarchy-cmd-present gpu-screen-recorder && ! gsr_kms_has_sys_admin; then
+    ! gsr_kms_has_sys_admin; then
     if omarchy-cmd-present wf-recorder; then
       skip_gsr=true
     else
