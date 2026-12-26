@@ -1340,69 +1340,44 @@ jq -e 'all(.commands[]; .binary != "omarchy-retired-probe" and .binary != "omarc
   fail "command listings omit installed runtime copies"
 pass "command listings omit installed runtime copies"
 
-# Installed packages ship the real dispatcher in the system bin directory and a
-# symlink farm in the packaged tree. Extra packages can drop omarchy-* binaries
-# into the system directory without metadata. --check must ignore those extras
-# and agree for every path that runs the same installed dispatcher.
-make_tmpdir INSTALLED_ROOT
-INSTALLED_SYS="$INSTALLED_ROOT/system-bin"
-INSTALLED_PKG="$INSTALLED_ROOT/packaged-bin"
-INSTALLED_LINK="$INSTALLED_ROOT/linked-bin"
-mkdir -p "$INSTALLED_SYS" "$INSTALLED_PKG" "$INSTALLED_LINK"
-cp "$CLI" "$INSTALLED_SYS/omarchy"
-cat >"$INSTALLED_SYS/omarchy-theme-set" <<'EOF'
-#!/bin/bash
+# The packaged tree links to the system dispatcher and two commands above.
+# The separate boot-secure command has no summary but must still be callable.
+make_tmpdir LINK_BIN
+cp "$CLI" "$SYS_BIN/omarchy"
+ln -s "$SYS_BIN/omarchy" "$PACKAGED_BIN/omarchy"
+ln -s "$SYS_BIN/omarchy" "$LINK_BIN/omarchy"
+(
+  export OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" OMARCHY_PACKAGED_BIN_DIR="$PACKAGED_BIN"
+  expected=$("$PACKAGED_BIN/omarchy" commands --check)
+  assert_output_contains "installed commands --check only validates packaged commands" "$expected" "Command metadata check passed (2 commands)"
 
-# omarchy:summary=Installed theme set
-echo "installed-theme-set args=[$*]"
-EOF
-cat >"$INSTALLED_SYS/omarchy-nvim-setup" <<'EOF'
-#!/bin/bash
-echo "nvim-setup args=[$*]"
-EOF
-chmod +x "$INSTALLED_SYS/omarchy" "$INSTALLED_SYS/omarchy-theme-set" "$INSTALLED_SYS/omarchy-nvim-setup"
-ln -s "$INSTALLED_SYS/omarchy" "$INSTALLED_PKG/omarchy"
-ln -s "$INSTALLED_SYS/omarchy-theme-set" "$INSTALLED_PKG/omarchy-theme-set"
-ln -s "$INSTALLED_SYS/omarchy" "$INSTALLED_LINK/omarchy"
+  for dir in "$SYS_BIN" "$PACKAGED_BIN" "$LINK_BIN"; do
+    direct=$("$dir/omarchy" commands --check)
+    relative=$(cd "$dir" && ./omarchy commands --check)
+    from_path=$(PATH="$dir:$SYS_BIN:$PATH" omarchy commands --check)
+    [[ $direct == "$expected" && $relative == "$expected" && $from_path == "$expected" ]] ||
+      fail "installed commands --check agrees through $dir"
+  done
+  pass "installed commands --check agrees across dispatcher paths"
 
-installed_check() {
-  OMARCHY_SYSTEM_BIN_DIR="$INSTALLED_SYS" OMARCHY_PACKAGED_BIN_DIR="$INSTALLED_PKG" "$@" commands --check
-}
+  installed_routes() {
+    "$1/omarchy" commands --all --json | jq -S '.commands | sort_by(.binary) | map([.binary, .route])'
+  }
+  sys_routes=$(installed_routes "$SYS_BIN")
+  pkg_routes=$(installed_routes "$PACKAGED_BIN")
+  [[ $sys_routes == "$pkg_routes" ]] || fail "installed command listings agree across dispatcher paths"
+  jq -e 'map(.[0]) | index("omarchy-boot-secure") != null and index("omarchy-retired-probe") != null' <<<"$sys_routes" >/dev/null ||
+    fail "installed command listings include both packages"
+  pass "installed command listings agree across dispatcher paths"
 
-sys_check=$(installed_check "$INSTALLED_SYS/omarchy")
-pkg_check=$(installed_check "$INSTALLED_PKG/omarchy")
-link_check=$(installed_check "$INSTALLED_LINK/omarchy")
-rel_sys_check=$(cd "$INSTALLED_SYS" && installed_check ./omarchy)
-rel_pkg_check=$(cd "$INSTALLED_PKG" && installed_check ./omarchy)
-path_sys_check=$(PATH="$INSTALLED_SYS:$PATH" installed_check omarchy)
-path_pkg_check=$(PATH="$INSTALLED_PKG:$INSTALLED_SYS:$PATH" installed_check omarchy)
-repeat_sys_check=$(installed_check "$INSTALLED_SYS/omarchy")
-repeat_pkg_check=$(installed_check "$INSTALLED_PKG/omarchy")
+  output=$("$SYS_BIN/omarchy" boot secure status)
+  assert_output_contains "installed dispatcher still reaches system binaries" "$output" "system-boot-secure args=[status]"
 
-[[ $sys_check == "$pkg_check" && $sys_check == "$link_check" && $sys_check == "$rel_sys_check" &&
-  $sys_check == "$rel_pkg_check" && $sys_check == "$path_sys_check" && $sys_check == "$path_pkg_check" &&
-  $sys_check == "$repeat_sys_check" && $sys_check == "$repeat_pkg_check" ]] ||
-  fail "installed commands --check agrees across dispatcher paths"
-assert_output_contains "installed commands --check ignores separately packaged binaries without metadata" "$sys_check" "Command metadata check passed (1 commands)"
-
-sys_routes=$(OMARCHY_SYSTEM_BIN_DIR="$INSTALLED_SYS" OMARCHY_PACKAGED_BIN_DIR="$INSTALLED_PKG" "$INSTALLED_SYS/omarchy" commands --all --json |
-  jq -S '.commands | sort_by(.binary) | map([.binary, .route])')
-pkg_routes=$(OMARCHY_SYSTEM_BIN_DIR="$INSTALLED_SYS" OMARCHY_PACKAGED_BIN_DIR="$INSTALLED_PKG" "$INSTALLED_PKG/omarchy" commands --all --json |
-  jq -S '.commands | sort_by(.binary) | map([.binary, .route])')
-[[ $sys_routes == "$pkg_routes" ]] || fail "installed command listings agree across dispatcher paths"
-jq -e 'map(.[0]) | index("omarchy-nvim-setup") != null and index("omarchy-theme-set") != null' <<<"$sys_routes" >/dev/null ||
-  fail "installed command listings still include separately packaged binaries"
-pass "installed command listings agree across dispatcher paths"
-
-cat >"$INSTALLED_SYS/omarchy-theme-set" <<'EOF'
-#!/bin/bash
-echo "installed-theme-set args=[$*]"
-EOF
-chmod +x "$INSTALLED_SYS/omarchy-theme-set"
-if installed_check "$INSTALLED_SYS/omarchy" >/dev/null 2>&1; then
-  fail "installed commands --check fails when a packaged command loses its summary"
-fi
-if installed_check "$INSTALLED_PKG/omarchy" >/dev/null 2>&1; then
-  fail "packaged-path commands --check fails when a packaged command loses its summary"
-fi
-pass "installed commands --check fails on both paths when a packaged command loses its summary"
+  sed -i '/^# omarchy:summary=/d' "$SYS_BIN/omarchy-retired-probe"
+  for dir in "$SYS_BIN" "$PACKAGED_BIN"; do
+    if "$dir/omarchy" commands --check >/dev/null 2>&1; then
+      fail "installed commands --check catches a missing packaged summary through $dir"
+    fi
+  done
+  pass "installed commands --check fails on both paths when a packaged command loses its summary"
+)
