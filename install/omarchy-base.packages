@@ -106,6 +106,12 @@ omawrite
 omarchy-boot-secure
 omarchy-nvim
 omarchy-hyprland-titlebars
+# The skins under Appearance > Skin, each from a repository of its own.
+omarchy-95-skin
+omarchy-omac-os-9-skin
+omarchy-omac-os-x-skin
+omarchy-omadore-64-skin
+omarchy-omiga-workbench-skin
 # Local model recipes and their engine.
 omarchy-local-ai
 # Stock power-profiles-daemon has no cppc_cpufreq driver, so profiles do nothing

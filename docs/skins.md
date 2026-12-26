@@ -1,6 +1,6 @@
 # Skins
 
-A skin turns the whole desktop into another computer: Omarchy 95, Omiga Workbench, Omac OS 9, Omac OS X or Omadore 64. Each is a fond send-up of the machine it takes after, not a copy of it, so it has a name, artwork and jokes of its own. Each is a folder that holds everything it needs, in `skins/` for the ones Omarchy ships and `~/.config/omarchy/skins/` for installed ones:
+A skin turns the whole desktop into another computer: Omarchy 95, Omiga Workbench, Omac OS 9, Omac OS X or Omadore 64. Each is a fond send-up of the machine it takes after, not a copy of it, so it has a name, artwork and jokes of its own. Each is a folder that holds everything it needs, in `/usr/share/omarchy/skins/` for the ones Omarchy ships and `~/.config/omarchy/skins/` for installed ones:
 
 ```
 <slug>/
@@ -14,7 +14,9 @@ A skin turns the whole desktop into another computer: Omarchy 95, Omiga Workbenc
 └── screensavers/<name>/          a Screensaver.qml and its shaders
 ```
 
-A skin may hold several of each. While one is on, its pieces are the only ones there are: the theme, icon, cursor and screensaver commands and pickers show and set just those, and the others are back when it is left. `bin/omarchy-skin-pieces` is where all of them learn which folders to look in. A kind a skin holds none of stays Omarchy's.
+A skin may hold several of each. Each one Omarchy ships has a repository and a package of its own, both by the same name, such as [omarchy-95-skin](https://github.com/omacom/omarchy-95-skin). A release there, tagged with the date, is picked up by omarchy-pkgs. Those repositories are laid out like any other skin's, with the intros and loops of a theme's wallpapers beside them as in [theming.md](theming.md).
+
+While one is on, its pieces are the only ones there are: the theme, icon, cursor and screensaver commands and pickers show and set just those, and the others are back when it is left. `bin/omarchy-skin-pieces` is where all of them learn which folders to look in. A kind a skin holds none of stays Omarchy's.
 
 ## `skin.json`
 
@@ -40,16 +42,17 @@ None of this is on in stock Omarchy, and any theme or `shell.json` can use it.
 
 ## Login and lock screens
 
-`skins/<slug>/Login.qml` only draws. It is given `length` (how many characters are typed), `shown` (the password, while the user is holding it visible on the login screen; the lock screen never shows it), `failed` and `checking`, and emits `submit()`. The lock screen (`LockView.qml`) and the login screen (`Splash.qml`) keep the field, the keys and the password check, and draw their own look whenever a skin doesn't load. Like Omarchy's own, it has no words, so there is nothing to translate.
+A skin's `Login.qml` only draws. It is given `length` (how many characters are typed), `shown` (the password, while the user is holding it visible on the login screen; the lock screen never shows it), `failed` and `checking`, and emits `submit()`. The lock screen (`LockView.qml`) and the login screen (`Splash.qml`) keep the field, the keys and the password check, and draw their own look whenever a skin doesn't load. Like Omarchy's own, it has no words, so there is nothing to translate.
 
-The login screen runs before anyone has signed in, so an installed skin leaves it plain: it only loads the skins the package installed in `/usr/share/omarchy/skins/`, never one from a home directory. Which one is a name in `/var/lib/omarchy/login/skin`, written by `omarchy-skin-set-login`. `etc/sudoers.d/omarchy-skin-login` lets the menu run that without a password, and spells out each name it may be given.
+The login screen runs before anyone has signed in, so an installed skin leaves it plain: it only loads the skins the package installed in `/usr/share/omarchy/skins/`, never one from a home directory. Which one is a name in `/var/lib/omarchy/login/skin`, written by `omarchy-skin-set-login`. The menu runs that without a password: `etc/sudoers.d/omarchy-skin-login` allows `none`, and each skin's package allows its own name, spelled out, and nothing else.
 
 ## Adding one
 
-1. Make the folder above, each piece as it would be made alone. A font is linked into `~/.local/share/fonts/omarchy-skin/` while the skin is in use, and one that letters the shell is named by `file` under `[font]` in `shell.toml`.
-2. To share it, push it as a git repository. To ship it with Omarchy, put it in `skins/<slug>/` and add the slug to `etc/sudoers.d/omarchy-skin-login` and to `test/shell.d/sudoers-test.sh`.
+1. Make a repository laid out as the folder above, each piece as it would be made alone. A font is linked into `~/.local/share/fonts/omarchy-skin/` while the skin is in use, and one that letters the shell is named by `file` under `[font]` in `shell.toml`.
+2. Run `./test/skin <folder>` from a checkout of Omarchy, which checks that every piece it names is there.
+3. Push it, and anyone can install it.
 
-`test/shell.d/skin-test.sh` checks that every piece a skin names is there. Draw the artwork from scratch: the originals belong to their makers.
+Draw the artwork from scratch: the originals belong to their makers.
 
 ## The jokes
 

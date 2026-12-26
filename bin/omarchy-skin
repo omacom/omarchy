@@ -32,6 +32,8 @@ LAYOUTS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
 LAYOUTS_BEFORE="$STATE/layouts"
 FONTS="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/omarchy-skin"
 INSTALLED="$HOME/.config/omarchy/skins"
+# Omarchy's own come in packages, so a dev-linked $OMARCHY_PATH has them here too.
+PACKAGED="${OMARCHY_PACKAGED_SKINS_PATH:-/usr/share/omarchy/skins}"
 
 # The folder of the skin in use.
 current() {
@@ -49,7 +51,7 @@ slug() {
 folder() {
   local root
   [[ $1 =~ ^[a-z0-9][a-z0-9-]*$ ]] || return 1
-  for root in "$OMARCHY_PATH/skins" "$INSTALLED"; do
+  for root in "$PACKAGED" "$INSTALLED"; do
     if [[ -f $root/$1/skin.json ]]; then
       echo "$root/$1"
       return
@@ -142,11 +144,11 @@ link_fonts() {
   fc-cache "$(dirname "$FONTS")" 2>/dev/null || true
 }
 
-# The login screen is the machine's, so writing its skin takes the grant in
-# etc/sudoers.d/omarchy-skin-login. Without it the login screen stays as it is.
+# The login screen is the machine's, so writing its skin takes the grant its
+# package brings. Without it the login screen stays as it is.
 # It only draws what Omarchy ships, so an installed skin leaves it plain.
 skin_login() {
-  if [[ -d /usr/share/omarchy/skins ]]; then
+  if [[ -x /usr/bin/omarchy-skin-set-login ]]; then
     sudo -n /usr/bin/omarchy-skin-set-login "${1:-none}" 2>/dev/null ||
       echo "The login screen keeps its look: it takes an administrator to change." >&2
   fi
@@ -155,9 +157,11 @@ skin_login() {
 cmd_list() {
   local file
   echo Omarchy
-  jq -r '.name' "$OMARCHY_PATH"/skins/*/skin.json
+  for file in "$PACKAGED"/*/skin.json; do
+    [[ ! -f $file ]] || label "${file%/*}"
+  done
   for file in "$INSTALLED"/*/skin.json; do
-    [[ ! -f $file || -d $OMARCHY_PATH/skins/$(basename "${file%/*}") ]] || label "${file%/*}"
+    [[ ! -f $file || -d $PACKAGED/$(basename "${file%/*}") ]] || label "${file%/*}"
   done
 }
 
@@ -363,7 +367,7 @@ cmd_install() {
     fail "$url has no skin.json with a usable name at its root, so it isn't an Omarchy skin"
   elif [[ ! -f $fresh/skin/preview.png ]]; then
     fail "$url has no preview.png at its root, which the skin is picked by"
-  elif [[ -e $OMARCHY_PATH/skins/$name ]]; then
+  elif [[ -e $PACKAGED/$name ]]; then
     fail "Omarchy already comes with a skin called '$name'"
   elif [[ -e $INSTALLED/$name ]]; then
     fail "'$name' is already installed; run omarchy skin update, or remove it first"
@@ -420,7 +424,7 @@ cmd_remove() {
   local name
   name=$(slug "$1")
   if [[ -z $name || ! -d $INSTALLED/$name ]]; then
-    [[ -z $name || ! -d $OMARCHY_PATH/skins/$name ]] || fail "'$name' comes with Omarchy and cannot be removed"
+    [[ -z $name || ! -d $PACKAGED/$name ]] || fail "'$name' comes with Omarchy and cannot be removed"
     fail "no installed skin called '$1'"
   fi
 
