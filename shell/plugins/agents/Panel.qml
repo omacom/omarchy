@@ -1533,9 +1533,15 @@ Panel {
       || text.indexOf("month") >= 0 || text.indexOf("30-day") >= 0
   }
 
-  function windowSpanMs(label) {
+  function windowSpanMs(label, reset) {
     var text = String(label || "").toLowerCase()
-    if (text.indexOf("month") >= 0 || text.indexOf("30-day") >= 0) return 30 * 24 * 3600 * 1000
+    if (text.indexOf("30-day") >= 0) return 30 * 24 * 3600 * 1000
+    if (text.indexOf("month") >= 0) {
+      // Calendar months start on the first. Other billing cycles need a known start.
+      var end = new Date(reset)
+      if (end.getUTCDate() !== 1) return 0
+      return reset - end.setUTCMonth(end.getUTCMonth() - 1)
+    }
     if (windowIsLong(text)) return 7 * 24 * 3600 * 1000
     var hours = text.match(/(\d+)\s*-?\s*h(?:our)?\b/)
     if (hours) return Number(hours[1]) * 3600 * 1000
@@ -1553,15 +1559,34 @@ Panel {
     return plain === "" ? "Limit" : plain
   }
 
-  // A collector that already knows which window a limit belongs to says so,
-  // and that beats reading it back out of the label: a model-scoped limit is
-  // titled after its model, and a name like "Opus 5 (1M context)" would parse
-  // as a one-minute window.
-  function limitWindow(label, percent, resetAt, title) {
+  // Labels and titles describe the meter, not necessarily its billing cycle.
+  // Use provider-specific rules before inferring a span; zero keeps just the countdown.
+  function limitSpanMs(label, title, providerId, reset) {
+    if (providerId === "devin" && label === "Daily") return 24 * 3600 * 1000
+    // Switching Ollama plans can reset credits without moving the renewal date.
+    if (providerId === "ollama" && title === "Monthly") return 0
+    // Cursor and Kimchi report Monthly budgets without a cycle start.
+    if ((providerId === "cursor" || providerId === "kimchi") && /(^| )Monthly$/.test(title)) return 0
+    // Kimi reports the same reset labels for 30-day and anniversary cycles.
+    if (providerId === "kimi" && (label === "Monthly total" || label === "Monthly code")) return 0
+    // Grok and OpenCode Go report the billing period's end, not when it started.
+    if ((providerId === "grok" || providerId === "opencode") && label === "Monthly") return 0
+    // Claude repeats the model title as the label. Only the suffix names the
+    // window: "1M" in "Opus 5 (1M context)" isn't a one-minute allowance.
+    var part = scopedPart(title)
+    if (part && label === title) {
+      if (providerId === "claude" && part.window === "Session") return 5 * 3600 * 1000
+      return windowSpanMs(part.window, reset)
+    }
+    return windowSpanMs(label, reset) || windowSpanMs(part ? part.window : title, reset)
+  }
+
+  function limitWindow(label, percent, resetAt, title, providerId) {
     var reset = new Date(String(resetAt || "")).getTime()
     var expired = isFinite(reset) && reset <= root.nowMs
     return {
       title: String(title || "") !== "" ? String(title) : windowTitle(label),
+      spanMs: limitSpanMs(label, title, providerId, reset),
       percent: expired ? 0 : Number(percent),
       resetAt: expired ? "" : String(resetAt || "")
     }
@@ -1574,7 +1599,7 @@ Panel {
     for (var i = 0; i < list.length; i++) {
       var entry = list[i] || {}
       var percent = Number(entry.percent)
-      if (percent >= 0) out.push(limitWindow(entry.label, percent, entry.resetsAt, entry.title))
+      if (percent >= 0) out.push(limitWindow(entry.label, percent, entry.resetsAt, entry.title, p.providerId))
     }
     return out
   }
@@ -1622,6 +1647,32 @@ Panel {
       if (!best || windows[i].percent > best.percent) best = windows[i]
     }
     return best
+  }
+
+  // Copilot can reuse a local scan and still stamp the record with a new
+  // updatedAt. Without a measurement time, show the countdown alone.
+  function limitReadingTime(p) {
+    return p ? Number(p.limitsFetchedAt || 0) : 0
+  }
+
+  // Use the time of the reading, not the ticking countdown: an old sample
+  // shouldn't look like slower usage each minute the panel stays open.
+  function limitPace(w, fetchedAt) {
+    if (!w || !(w.spanMs > 0 && fetchedAt > 0 && w.percent > 0 && w.percent < 1)) return null
+    var left = new Date(w.resetAt).getTime() - fetchedAt
+    if (!(left > 0 && left < w.spanMs)) return null
+    var elapsed = w.spanMs - left
+    // A short burst just after reset can skew the whole forecast.
+    if (elapsed < w.spanMs * 0.05) return null
+    var projected = w.percent * w.spanMs / elapsed
+    if (projected <= 1) return { percent: Math.round(projected * 100) }
+    return { early: w.spanMs - elapsed / w.percent }
+  }
+
+  function paceText(pace) {
+    if (!pace) return ""
+    if (pace.early > 0) return Commons.I18n.t("agents.paceEarly").arg(formatDuration(pace.early))
+    return Commons.I18n.t("agents.paceAtReset").arg(Commons.I18n.formatNumber(pace.percent))
   }
 
   function resetMsFor(w) {
@@ -3512,16 +3563,35 @@ Panel {
       spacing: Style.space(12)
 
       Repeater {
+        id: limitRows
         model: section.windows
 
+        // Measure the whole section before choosing a shared scale for its meters.
+        readonly property var columns: {
+          var showPace = false
+          var titleWidth = 0
+          var countdownWidth = Style.space(60)
+          for (var i = 0; i < count; i++) {
+            var row = itemAt(i)
+            if (!row) continue
+            titleWidth = Math.max(titleWidth, row.titleWidth)
+            countdownWidth = Math.max(countdownWidth, row.countdownWidth)
+            if (row.pace && row.forecastWidth <= section.width * 0.59) showPace = true
+          }
+          showPace = showPace && titleWidth + Style.space(8) <= section.width * 0.21
+            && countdownWidth <= section.width * 0.59
+          return { showPace: showPace, valueWidth: showPace ? section.width * 0.59 : countdownWidth }
+        }
+
         CompactLimit {
+          columns: limitRows.columns
           required property var modelData
           required property int index
           width: section.width
           window: modelData
           note: index === 0 && section.noteInRow ? section.provider : null
           stale: !!section.provider && section.provider.limitsStale === true
-          fetchedAt: section.provider ? Number(section.provider.limitsFetchedAt || 0) : 0
+          fetchedAt: root.limitReadingTime(section.provider)
         }
       }
 
@@ -3879,6 +3949,10 @@ Panel {
   // on this row's meter, named in the row's tooltip.
   component CompactLimit: Item {
     id: compact
+    required property var columns
+    readonly property real titleWidth: titleMetrics.advanceWidth
+    readonly property real countdownWidth: countdownMetrics.advanceWidth
+    readonly property real forecastWidth: compactValueMetrics.advanceWidth
     property var window: null
     // The agent's note, shown in the time-left slot when there's none.
     property var note: null
@@ -3888,6 +3962,9 @@ Panel {
     readonly property var scoped: window && window.scoped ? window.scoped : []
     readonly property bool alarming: window && window.percent >= 0.9
     readonly property real resetMs: root.resetMsFor(window)
+    readonly property string pace: stale || resetMs <= 0 ? "" : root.paceText(root.limitPace(window, fetchedAt))
+    readonly property string countdown: resetMs > 0 ? root.formatDuration(resetMs) : ""
+    readonly property string forecast: pace ? Commons.I18n.t("agents.countdownWithPace").arg(countdown).arg(pace) : countdown
     implicitHeight: Math.max(compactTitle.implicitHeight, compactValue.implicitHeight)
 
     HoverHandler { id: compactHover }
@@ -3903,6 +3980,7 @@ Panel {
             ? Commons.I18n.t("agents.windowUsedResets").arg(windowName).arg(used).arg(root.formatDuration(compact.resetMs))
             : Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
         }
+        if (compact.pace) lines.push(compact.pace)
         if (compact.stale)
           lines.push(compact.fetchedAt > 0 && root.nowMs - compact.fetchedAt > 60000
             ? Commons.I18n.t("agents.lastUpdatedAgo").arg(root.formatDuration(root.nowMs - compact.fetchedAt))
@@ -3916,7 +3994,7 @@ Panel {
     Text {
       id: compactTitle
       textFormat: Text.PlainText
-      width: parent.width * root.labelColumnRatio
+      width: parent.width * (compact.columns.showPace ? 0.21 : root.labelColumnRatio)
       anchors.verticalCenter: parent.verticalCenter
       text: compact.window ? root.windowDisplayTitle(compact.window.title) : ""
       color: root.foreground
@@ -3928,32 +4006,44 @@ Panel {
     Meter {
       anchors.left: compactTitle.right
       anchors.right: compactValue.left
-      anchors.rightMargin: Style.space(20)
+      anchors.rightMargin: Style.space(compact.columns.showPace ? 8 : 20)
       anchors.verticalCenter: parent.verticalCenter
       value: compact.window ? compact.window.percent : -1
       alarming: compact.alarming
       markers: compact.scoped
     }
 
-    // Sized to the widest time left ("19h 40m"), so every meter ends in the
-    // same place.
+    // Keep room for the meter. Long translations still get the full
+    // estimate on hover without wrapping or displacing the countdown.
+    TextMetrics {
+      id: titleMetrics
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.bodySmall
+      text: compactTitle.text
+    }
+
+    TextMetrics {
+      id: countdownMetrics
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.bodySmall
+      text: compact.countdown
+    }
+
     TextMetrics {
       id: compactValueMetrics
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall
-      text: "00h 00m"
+      text: compact.forecast
     }
 
-    // How long until the window resets. The meter says how full it is; the
-    // exact percentage is in the row's tooltip.
     Text {
       id: compactValue
-      width: Math.ceil(compactValueMetrics.advanceWidth)
+      width: compact.columns.valueWidth
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       horizontalAlignment: Text.AlignRight
-      text: compact.resetMs > 0 ? root.formatDuration(compact.resetMs) : ""
+      text: compact.columns.showPace && compact.forecastWidth <= width ? compact.forecast : compact.countdown
       color: root.dim
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall
