@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Launch the default coding agent
-# omarchy:args=[--inline] [--pick] [--cli] [--local-model <recipe>] [--agent <id>] [--account <id>] [--provider <fireworks|openrouter|deepseek|minimax|synthetic|zai>] [--session <id>|--continue] [--dir <path>] [--app-id=<app-id>]
+# omarchy:args=[--inline] [--pick] [--cli] [--local-model <recipe>] [--agent <id>] [--account <id>] [--model <id>] [--effort <level>] [--provider <fireworks|openrouter|deepseek|minimax|synthetic|zai>] [--session <id>|--continue] [--dir <path>] [--app-id=<app-id>]
 # omarchy:examples=omarchy agent | omarchy agent --inline | omarchy agent --agent codex | omarchy agent --provider fireworks
 
 inline=false
@@ -11,6 +11,8 @@ check_only=false
 use_local=false
 local_model=""
 agent_override=""
+model=""
+effort=""
 account_override=""
 provider=""
 session=""
@@ -53,6 +55,16 @@ while (($#)); do
       ;;
     --account)
       account_override=${2:?--account needs an account id}
+      shift 2
+      ;;
+    # A model and effort for this session only, for the agents that take them
+    # (Claude Code, Codex, Antigravity). Others open as they would without.
+    --model)
+      model=${2:?--model needs a model id}
+      shift 2
+      ;;
+    --effort)
+      effort=${2:?--effort needs a level}
       shift 2
       ;;
     --provider)
@@ -199,7 +211,14 @@ launch_mode_key() {
 # added accounts. Prompts go to the GUI when the active GUI backend supports
 # prompt handoff for the agent, and fall back to a terminal otherwise.
 # CLI-only flags (--inline, --session, --continue, --local-model, --provider,
-# --cli, or --prompt without --pick) always open in a terminal.
+# --cli, or --prompt without --pick) always open in a terminal. A desktop
+# app cannot take model or effort overrides for these agents.
+if [[ -n $model || -n $effort ]]; then
+  case "$agent" in
+    claude | codex | agy) force_cli=true ;;
+  esac
+fi
+
 if [[ $pick == "true" && $force_cli != "true" && $inline != "true" && $check_only != "true" && $use_local != "true" && -z $provider && -z $session && $continue_last != "true" ]]; then
   modes_file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/launch-modes.json"
   launch_mode="gui"
@@ -257,6 +276,8 @@ opencode)
 agy)
   resume_supported=true
   command=(agy --dangerously-skip-permissions)
+  [[ -n $model ]] && command+=(--model "$model")
+  [[ -n $effort ]] && command+=(--effort "$effort")
   if [[ -n $session ]]; then
     command+=(--conversation "$session")
   elif [[ $continue_last == "true" ]]; then
@@ -279,6 +300,8 @@ crush)
 claude)
   resume_supported=true
   command=(claude --permission-mode auto)
+  [[ -n $model ]] && command+=(--model "$model")
+  [[ -n $effort ]] && command+=(--effort "$effort")
   if [[ -n $session ]]; then
     command+=(--resume "$session")
   elif [[ $continue_last == "true" ]]; then
@@ -301,12 +324,14 @@ openclaw)
   ;;
 codex)
   resume_supported=true
+  command=(codex --approve-for-me)
+  [[ -n $model ]] && command+=(--model "$model")
+  # Codex has no effort flag of its own, only the config key.
+  [[ -n $effort ]] && command+=(-c "model_reasoning_effort=$effort")
   if [[ -n $session ]]; then
-    command=(codex --approve-for-me resume "$session")
+    command+=(resume "$session")
   elif [[ $continue_last == "true" ]]; then
-    command=(codex --approve-for-me resume --last)
-  else
-    command=(codex --approve-for-me)
+    command+=(resume --last)
   fi
   [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
