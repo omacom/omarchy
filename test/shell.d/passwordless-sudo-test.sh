@@ -69,6 +69,7 @@ reset_grant
     printf '%s\n' "$rule" >"$file"
     assert_status 2 status_locked 1000
     assert_status 1 enable_locked 1000
+    assert_status 1 disable_locked 1000
     [[ $(<"$file") == "$rule" ]]
   done
   printf 'audituser ALL=(ALL) NOPASSWD: /usr/bin/true\n' >"$file"
@@ -100,11 +101,32 @@ for cleanup in __package-removing __migrate boot; do
     else
       TEST_EUID=0 /usr/bin/bash -p "$command" "$cleanup"
     fi
-    [[ $(ls -A "$test_tmp/etc/sudoers.d") == 99-omarchy-permanent-nopasswd-1000 ]]
+    [[ $(ls -A "$test_tmp/etc/sudoers.d") == zz-omarchy-permanent-nopasswd-1000 ]]
   ) || fail "$cleanup must remove timed grants and keep the current one"
 done
 /usr/bin/bash -p "$command" __migration-complete || fail "migration must record its completion"
 pass "package changes, migration and boot remove leftover timed grants and keep the current one"
+
+reset_grant
+(
+  source "$library"
+  legacy="$test_tmp/etc/sudoers.d/99-omarchy-permanent-nopasswd-1000"
+  printf 'audituser ALL=(ALL) NOPASSWD: ALL\n' >"$legacy"
+  chmod 0440 "$legacy"
+  assert_status 0 status_locked 1000
+  TEST_PUBLISH_FAIL=1 assert_status 1 enable_locked 1000
+  [[ -f $legacy && ! -e $(rule_file 1000) ]]
+  enable_locked 1000
+  [[ ! -e $legacy && -f $(rule_file 1000) ]]
+  status_locked 1000
+  disable_locked 1000
+  [[ -z $(ls -A "$test_tmp/etc/sudoers.d") ]]
+  enable_locked 1000
+  cp "$(rule_file 1000)" "$legacy"
+  disable_locked 1000
+  [[ -z $(ls -A "$test_tmp/etc/sudoers.d") ]]
+)
+pass "confirmed enable replaces a legacy grant and disable revokes both names"
 
 TEST_STATUS=3 TEST_CONFIRM_STATUS=0 run_public
 [[ $(grep -c '^sudo -- ' "$test_tmp/commands") == 1 ]] || fail "enable must authenticate exactly one sudo call"
@@ -120,6 +142,7 @@ for args in "" --disable; do
   ! grep -q '^gum\|^sudo -- ' "$test_tmp/commands" || fail "disable prompted"
 done
 TEST_STATUS=3 run_public --disable
+grep -q '^sudo -n -- .* __disable ' "$test_tmp/commands" || fail "disable must attempt to revoke a masked grant"
 ! grep -q '^gum\|__enable ' "$test_tmp/commands" || fail "explicit disable offered enablement"
 pass "active access toggles off without prompting and explicit disable never enables"
 
