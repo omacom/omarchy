@@ -486,6 +486,12 @@ def _set_up_brain(language: str) -> str:
     )
     done = subprocess.run(["omarchy-local-ai", "use", "--for-voice", recipe], stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if done.returncode and not _resolve_default_agent_id():
+      status = voice_model_status()
+      models = status.get("models") or {}
+      if any(active_local_models(status)) or any(
+        (models.get(rid) or {}).get("unit") in ("inactive", "activating") for rid in _voice_recipes(status) if rid != recipe
+      ):
+        return ""
       return (done.stderr.strip().splitlines() or [voice_phrase(language, "voice.brainUnavailable")])[-1]
   return ""
 

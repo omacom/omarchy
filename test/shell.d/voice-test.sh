@@ -3034,7 +3034,8 @@ cat >"$first_bin/omarchy-local-ai" <<'SH'
 if [[ $1 == "use" ]]; then
   echo "brain $*" >>"$FIRST_LOG"
   # A press meanwhile must not start what cannot answer yet
-  timeout 10 "$FIRST_VOICE" toggle >/dev/null 2>&1; (( $? == 1 )) || echo "started early" >>"$FIRST_LOG"
+  timeout 10 "$FIRST_VOICE" toggle >/dev/null 2>&1
+  echo "toggle $?" >>"$FIRST_LOG"
   exit 0
 else
   echo '{"voice_brains":["big-brain"]}'
@@ -3116,7 +3117,7 @@ first_brain_line=$(grep -n '^brain use --for-voice big-brain' "$FIRST_LOG" | cut
 (( ${first_brain_line:-0} > 0 && first_brain_line < $(grep -nF -- "$first_ready --exec" "$FIRST_LOG" | cut -d: -f1) )) ||
   fail "Voice was called ready before the model that answers was downloaded" "$(cat "$FIRST_LOG")"
 
-! grep -Fxq "started early" "$FIRST_LOG" || fail "a press before the model that answers was there started Voice, or hung"
+grep -Fxq "toggle 1" "$FIRST_LOG" || fail "a press during the brain download did not reject the start" "$(cat "$FIRST_LOG")"
 
 # Without a brain, Voice can't start yet, so it isn't called ready. A press that arrives as setup ends must not cover that.
 : >"$FIRST_LOG"
@@ -3141,7 +3142,7 @@ grep -Fq "Needs 2 GiB more memory" "$FIRST_LOG" || fail "a model waiting for mem
 XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR=broken PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
   fail "setup failed when readiness could not be checked"
 ! grep -Fq -- "$first_ready" "$FIRST_LOG" || fail "Voice was called ready when it could not start" "$(cat "$FIRST_LOG")"
-# A model that could not be downloaded is told of, unless an agent is there to answer
+# Tell of a failed download unless another model or agent can answer
 PYTHONPATH="$ROOT/default/voice" python3 - <<'PY' || fail "a failed download of the model that answers was not told"
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -3149,8 +3150,13 @@ from omarchy_voice import engine
 
 failed = SimpleNamespace(returncode=1, stderr="Downloading\nNo space left on device\n")
 interrupted = {"big-brain": {"unit": "installing", "install": {"phase": "failed"}}}
-for models, agent, said in (({}, "", "No space left on device"), ({}, "claude", ""), (interrupted, "", "No space left on device")):
-  with patch.object(engine, "voice_model_status", return_value={"models": models, "voice_brains": ["big-brain"]}), \
+active = {"other": {"unit": "active", "endpoint": "http://127.0.0.1:11437/v1"}}
+for models, agent, said in (
+  ({}, "", "No space left on device"), ({}, "claude", ""), (interrupted, "", "No space left on device"),
+  (active, "", ""), ({"small": {"unit": "inactive"}}, "", ""), ({"small": {"unit": "activating"}}, "", ""),
+  ({"small": {"unit": "removing"}}, "", "No space left on device"),
+):
+  with patch.object(engine, "voice_model_status", return_value={"models": models, "voice_brains": ["big-brain", "small"]}), \
        patch.object(engine, "replace_setup_notification"), patch.object(engine.subprocess, "run", return_value=failed), \
        patch.object(engine, "_resolve_default_agent_id", return_value=agent):
     assert engine._set_up_brain("en") == said, (models, agent)
