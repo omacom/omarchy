@@ -18,7 +18,7 @@ chmod +x "$test_tmp/bin"/*
 export OMARCHY_PATH="$ROOT"
 export OMARCHY_TEST_ROOT="$test_tmp"
 export OMARCHY_TEST_REFRESH="$test_tmp/refresh"
-export PATH="$test_tmp/bin:$ROOT/bin:$PATH"
+export PATH="$test_tmp/bin:$ROOT/cmd/omarchy-agents/build:$ROOT/bin:$PATH"
 unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME
 
 python3 - <<'PY'

@@ -782,6 +782,7 @@ func TestRunStateAndRunTransferCLI(t *testing.T) {
 		}
 	}
 	writeStub("omarchy-agent-usage-update", "exit 0")
+	writeStub("omarchy-i18n", "exit 1")
 	writeStub("omarchy-agent-logo", "exit 1")
 	writeStub("omarchy-notification-send", `printf '%s\n' "$*" >>`+notifLog)
 	t.Setenv("PATH", stubBin+":"+os.Getenv("PATH"))
@@ -1327,6 +1328,7 @@ func TestAlertSettleErrorPropagatesAndFollowAccountErrorCaught(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	writeStub("omarchy-i18n", "exit 1")
 	writeStub("omarchy-agent-logo", "exit 1")
 	writeStub("omarchy-notification-send", `printf '%s\n' "$*" >>`+notifLog)
 	t.Setenv("PATH", stubBin+":"+os.Getenv("PATH"))
