@@ -916,7 +916,7 @@
         // With no form around it, as in many a chat, a Send button right beside the field says what Enter does.
         if (!form && !dialog) {
           let near = focused
-          for (let up = 0; up < 3 && near.parentElement && near.parentElement !== document.body; up++) near = near.parentElement
+          for (let up = 0; up < 3 && near.parentElement && (!up || near.parentElement !== document.body); up++) near = near.parentElement
           beside.push(...controls(near).filter(el => role(el) === "button" && box(el)).map(name))
         }
         const submit = [...(form?.elements || [])].find(el => ["submit", "image"].includes(el.type) && !el.matches(":disabled"))
@@ -1086,7 +1086,7 @@
         // A picture and its caption that are one link twice, the one laid over the other.
         if (over?.matches("a[href]") && over.href === el.href && name(over) === name(el)) return { x, y, control: describe(el) }
         // Or a form's button drawn twice.
-        if (over?.form && over.form === el.form && over.type === "submit" && el.type === "submit" && name(over) === name(el) && ["name", "value", "formAction"].every(k => over[k] === el[k])) return { x, y, control: describe(el) }
+        if (over?.form && over.form === el.form && over.type === "submit" && el.type === "submit" && name(over) === name(el) && ["name", "value", "formAction", "formNoValidate"].every(k => over[k] === el[k])) return { x, y, control: describe(el) }
         return { covered: over ? describe(over) : { role: role(hit), name: cut(clean(hit.innerText)) || tag(hit) }, aside: aside(hit), control: describe(el) }
       }
       return { x, y, control: describe(el) }

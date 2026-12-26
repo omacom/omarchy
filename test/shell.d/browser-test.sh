@@ -1293,6 +1293,13 @@ for page, kept, words in (("shop", None, "saved none"), ("two", CARD, "more than
       raise AssertionError("no card should be filled in")
     except ComputerError as error:
       assert words in str(error) and not approve.called, error
+# Fields for a gift card, an account's code or a birthday get nothing of the card.
+run("open", f"http://{at}/own")
+assert until(lambda: typed() == 3), typed()
+beside = browser.Tab(browser.Connection(start=False))
+beside.js("""document.body.insertAdjacentHTML('afterbegin', '<form><input aria-label="Gift card number"><input aria-label="Security code"></form><input aria-label="Birth month">')""")
+assert typed() == 3, typed()
+beside.conn.sock.close()
 # What the card fills in beside its number is no change to the order.
 paid.clear()
 run("open", f"http://{at}/whole")
