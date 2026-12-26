@@ -58,6 +58,50 @@ function activatesOnDoubleClick(item) {
   return !!item && !item.onlyMenu && String(item.id || "").indexOf("wine-") === 0
 }
 
+// Quickshell can keep a StatusNotifierItem after the watcher has already
+// dropped it, which happens when an app with two tray items on one connection
+// exits and only the last unregister is signalled. An item whose id or title
+// is absent from the watcher's current list is stale.
+function registeredEntryMatches(entry, value) {
+  if (!value) return false
+  if (entry === value) return true
+  return entry.length > value.length && entry.slice(-(value.length + 1)) === "/" + value
+}
+
+function hasGenericRegistration(registered) {
+  for (var i = 0; i < registered.length; i++) {
+    var entry = String(registered[i] || "")
+    if (entry.slice(-19) === "/StatusNotifierItem") return true
+  }
+  return false
+}
+
+function itemStillRegistered(item, registered) {
+  if (registered == null) return true
+  if (registered.length === 0) return false
+  var id = String(item && item.id || "")
+  var title = String(item && (item.title || item.tooltipTitle) || "")
+  for (var i = 0; i < registered.length; i++) {
+    var entry = String(registered[i] || "")
+    if (registeredEntryMatches(entry, id)) return true
+    if (title && registeredEntryMatches(entry.toLowerCase(), title.toLowerCase())) return true
+  }
+  // A generic /StatusNotifierItem path does not carry the published Id, so an
+  // unmatched item cannot be proven stale while such a path is still listed.
+  return hasGenericRegistration(registered)
+}
+
+function parseRegisteredItems(text) {
+  var raw = String(text || "")
+  if (/^as 0\b/.test(raw.trim())) return []
+  var matches = raw.match(/"[^"]+"/g) || []
+  var items = []
+  for (var i = 0; i < matches.length; i++) {
+    items.push(matches[i].slice(1, -1))
+  }
+  return items
+}
+
 // The stretch of the tray section, from `start` and `length` long along the
 // bar, that the drawer's clip, from `clipStart` and `clipLength` long, shows:
 // { start, length }, or null while it shows none of it. An empty section
@@ -80,6 +124,8 @@ if (typeof module !== "undefined") {
     entryId: entryId,
     layoutHasWidget: layoutHasWidget,
     ownedByOmarchy: ownedByOmarchy,
-    activatesOnDoubleClick: activatesOnDoubleClick
+    activatesOnDoubleClick: activatesOnDoubleClick,
+    itemStillRegistered: itemStillRegistered,
+    parseRegisteredItems: parseRegisteredItems
   }
 }
