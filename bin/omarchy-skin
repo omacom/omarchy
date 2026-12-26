@@ -119,7 +119,9 @@ name_piece() {
 # Setting the theme already in use would move on to its next wallpaper.
 set_theme() {
   if [[ $1 == "$(cat "$CURRENT/theme.name" 2>/dev/null)" ]]; then
-    OMARCHY_THEME_SKIP_BACKGROUND=1 omarchy-theme-set "$1"
+    OMARCHY_THEME_SKIP_BACKGROUND=1 omarchy-theme-set "$1" || return 1
+    # An update may have taken the one in use away.
+    [[ -e $CURRENT/background ]] || omarchy-theme-bg-next
   else
     omarchy-theme-set "$1"
   fi
@@ -224,7 +226,7 @@ cmd_relay() {
 }
 
 cmd_set() {
-  local name dir skin workspaces title
+  local name dir skin theme workspaces title
   name=$(slug "${1:-}")
 
   if [[ $name == "omarchy" ]]; then
@@ -236,6 +238,9 @@ cmd_set() {
     fail "no skin called '${1:-}'; omarchy skin list names them"
   fi
 
+  theme=$(piece "$dir" theme themes)
+  [[ ! -d $dir/themes || -d $dir/themes/$theme ]] || fail "'$1' has no theme called '$theme', so nothing was changed"
+
   # A snapshot still here is of a desktop that has yet to come back.
   if [[ ! -s $BEFORE ]]; then
     snapshot | write "$BEFORE"
@@ -243,7 +248,10 @@ cmd_set() {
   fi
 
   skin=$(<"$dir/skin.json")
+  theme=$(piece "$dir" theme themes)
   cover
+  # Another skin's theme by the same name is another theme.
+  [[ $(current) == "$dir" || ! -d $dir/themes || $theme != "$(cat "$CURRENT/theme.name" 2>/dev/null)" ]] || rm -f "$CURRENT/theme.name"
   link_fonts "$dir"
   printf '%s\n' "$dir" | write "$ACTIVE"
 
@@ -251,7 +259,7 @@ cmd_set() {
   name_piece cursors "$(piece "$dir" cursors cursors)"
 
   # The theme goes first, as the icons and cursors are drawn in its colors.
-  set_theme "$(piece "$dir" theme themes)"
+  set_theme "$theme"
   # What it doesn't lay out stays as it was before.
   lay_out "$(jq --slurpfile before "$BEFORE" '$before[0].shell + .' <<<"$skin")"
   omarchy-icons-set "$(piece "$dir" icons icons)"
@@ -275,10 +283,12 @@ leave() {
     return
   fi
   before=$(<"$BEFORE")
-  cover
 
-  # First, and nothing more happens if it fails: the bar and the dock are the
-  # user's own work, and the snapshot is the only copy.
+  # First, and nothing more happens if it fails: the layouts, the bar and the
+  # dock are the user's own work, and the snapshot is the only copy.
+  rm -rf "$LAYOUTS.next"
+  cp -r "$LAYOUTS_BEFORE" "$LAYOUTS.next" || fail "could not bring back the workspace layouts, so nothing was changed"
+  cover
   lay_out "$(jq .shell <<<"$before")"
 
   # Then the skin, as the pieces to bring back are out of sight until it is gone.
@@ -296,9 +306,8 @@ leave() {
   omarchy-cursors set "$(jq -r .cursors <<<"$before")" || omarchy-cursors set adwaita
   name_piece screensaver "$(jq -r .screensaver <<<"$before")"
 
-  mkdir -p "$LAYOUTS"
-  rm -f "$LAYOUTS"/*.lua
-  cp -r "$LAYOUTS_BEFORE/." "$LAYOUTS/"
+  rm -rf "$LAYOUTS"
+  mv "$LAYOUTS.next" "$LAYOUTS"
   omarchy-restart-hyprctl
   omarchy-shell -q omarchy.workspaces refresh
   omarchy-shell -q omarchy.dock refresh

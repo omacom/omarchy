@@ -12,6 +12,7 @@ for file in "$ROOT"/skins/*/skin.json; do
   [[ -d $dir/icons/$(piece icons) ]] || fail "$slug names an icon set there is"
   [[ -d $dir/cursors/$(piece cursors) ]] || fail "$slug names a cursor set there is"
   [[ -f $dir/screensavers/$(piece screensaver)/Screensaver.qml ]] || fail "$slug names a screensaver there is"
+  [[ $(piece workspaces) =~ ^(dwindle|floating|scrolling)$ ]] || fail "$slug lays workspaces out a way there is"
   [[ -n $(piece greeting.title) && $(piece greeting.title) != "null" ]] || fail "$slug has something to say for itself"
   [[ -f $dir/preview.png ]] || fail "$slug has a picture to be picked by"
   [[ -f $ROOT/skins/$slug/Login.qml ]] || fail "$slug draws the login screen"
@@ -141,6 +142,16 @@ printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/sudo"
 printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/sudo"
 omarchy-skin update >/dev/null 2>&1 || fail "an installed skin updates"
 [[ $(omarchy-theme-list --folders | xargs) == "avocado beige charcoal" ]] || fail "an update brings what is new"
+
+skin="$HOME/.config/omarchy/skins/tiny-computer-2-0"
+ln -sfn "$tmp/a-picture-since-renamed" "$state/background"
+printf '#!/bin/bash\ntouch "$HOME/next-background"\n' >"$tmp/bin/omarchy-theme-bg-next"
+chmod +x "$tmp/bin/omarchy-theme-bg-next"
+omarchy-skin set "Tiny Computer 2.0" >/dev/null 2>&1
+[[ -e $HOME/next-background ]] || fail "a wallpaper an update took away is replaced"
+omarchy-skin set Omarchy >/dev/null 2>&1
+echo '{"name":"Tiny Computer 2.0","theme":"plaid"}' >"$skin/skin.json"
+! omarchy-skin set "Tiny Computer 2.0" >/dev/null 2>&1 && [[ $(desktop) == "$start" && $(omarchy-skin current) == "Omarchy" ]] || fail "a skin that names a theme it lacks changes nothing"
 
 omarchy-skin remove "Tiny Computer 2.0" >/dev/null 2>&1
 [[ $(desktop) == "$start" && $(offered) == "$everything" && -z $(ls -A "$HOME/.config/omarchy/skins") ]] || fail "removing a skin leaves it, and nothing of it behind"
