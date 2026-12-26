@@ -166,6 +166,9 @@ HOME="$TMPDIR/home" PATH="$TMPDIR/stubs:$ROOT/bin:$PATH" omarchy-plugin-update a
   fail "the update after a data-only update goes through"
 pass "a data-only update marks the plugin for reload and leaves git clean"
 
+next="$TMPDIR/home/.config/omarchy/plugins/acme.zulu"
+git clone -q "$upstream" "$next"
+
 # When the update cannot be checked, say so and keep the installed version.
 printf '{"b":2}\n' >"$upstream/data.json"
 upstream_git commit -qam data3
@@ -185,6 +188,21 @@ grep -qF "cannot unpack" <<<"$output" && ! grep -qF "failed validation" <<<"$out
 [[ $(git -C "$installed" rev-parse HEAD) == "$head_before" ]] || fail "an unpack failure keeps the installed version" "$output"
 rm "$TMPDIR/stubs/git"
 pass "an update that cannot be checked says so and keeps the installed version"
+
+# Give the updater its own foreground group for Ctrl-C during the first validation.
+cat >"$TMPDIR/stubs/omarchy-plugin-validate" <<'STUB'
+#!/bin/bash
+if mkdir "$HOME/interrupted" 2>/dev/null; then
+  kill -INT 0
+fi
+STUB
+chmod +x "$TMPDIR/stubs/omarchy-plugin-validate"
+rc=0
+HOME="$TMPDIR/home" PATH="$TMPDIR/stubs:$ROOT/bin:$PATH" setsid -w omarchy-plugin-update --yes >"$TMPDIR/interrupt.log" 2>&1 || rc=$?
+[[ $rc == 130 && $(git -C "$installed" rev-parse HEAD) == "$head_before" && $(git -C "$next" rev-parse HEAD) == "$head_before" ]] ||
+  fail "interrupting validation stops all plugin updates" "$(cat "$TMPDIR/interrupt.log")"
+rm "$TMPDIR/stubs/omarchy-plugin-validate"
+pass "interrupting validation stops all plugin updates"
 
 # An incoming tracked file must not overwrite runtime data Git ignores.
 echo 'state.json' >>"$installed/.git/info/exclude"
