@@ -40,14 +40,14 @@ notify_missing_width() {
   local key="$1"
   local workspace="$2"
 
-  omarchy-notification-send -g  "$(omarchy-i18n window.noSavedWidth "$key" "$workspace")" "$(omarchy-i18n window.saveWidthHint)"
+  omarchy-notification-send -u low -g  "$(omarchy-i18n window.noSavedWidth "$key" "$workspace")" "$(omarchy-i18n window.saveWidthHint)"
 }
 
 notify_saved_width() {
   local key="$1"
   local workspace="$2"
 
-  omarchy-notification-send -g  "$(omarchy-i18n window.savedWidth "$key" "$workspace")" "$(omarchy-i18n window.restoreWidthHint)"
+  omarchy-notification-send -u low -g  "$(omarchy-i18n window.savedWidth "$key" "$workspace")" "$(omarchy-i18n window.restoreWidthHint)"
 }
 
 hypr_dispatch() {

@@ -1,6 +1,6 @@
 import QtQuick
-import Quickshell
 import Quickshell.Io
+import Quickshell.Networking
 import qs.Commons
 import qs.Ui
 import "Model.js" as Model
@@ -38,6 +38,16 @@ BarWidget {
   function refresh() {
     displayDate = new Date()
     if (panelLoader.item && panelLoader.item.refresh) panelLoader.item.refresh()
+  }
+
+  // The timer stops during suspend, so after a wake the label kept the time
+  // from before it for up to a minute. Resyncing re-reads the time and arms
+  // its next tick from now, and onDateChanged below puts the result on the
+  // label. Unlike refresh() this leaves a month the user is browsing in the
+  // calendar where it is.
+  function resync() {
+    clock.resync()
+    if (panelLoader.item && panelLoader.item.resync) panelLoader.item.resync()
   }
 
   function cycleFormat() {
@@ -138,10 +148,34 @@ BarWidget {
     }
   }
 
+  // Check once after the network settles, including a wake that kept its
+  // connection. Only the clock that owns IPC checks on multi-monitor setups.
+  readonly property string onlineDevices: Networking.connectivity === NetworkConnectivity.Full
+    ? Networking.devices.values.filter(device => device.connected).map(device => device.name).join(",")
+    : ""
+  onOnlineDevicesChanged: timezoneDelay.restart()
+
+  Timer {
+    id: timezoneDelay
+    interval: 5000
+    running: true
+    onTriggered: if (clockIpc.enabled && root.onlineDevices) timezoneCheck.running = true
+  }
+
+  Process {
+    id: timezoneCheck
+    command: ["omarchy-network-suggest-timezone"]
+  }
+
   ShellIpc {
+    id: clockIpc
     target: "omarchy.clock"
 
     function refresh(): void { root.broadcast("refresh") }
+    function resync(): void {
+      root.broadcast("resync")
+      timezoneDelay.restart()
+    }
     function cycleFormat(): void { root.cycleFormat() }
     function toggleWeekStart(): void { root.toggleWeekStart() }
     function open(): void { root.open() }
