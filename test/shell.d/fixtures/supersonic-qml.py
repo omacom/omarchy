@@ -62,6 +62,8 @@ exec /usr/bin/python3 "$@"
     server = Server(str(runtime/'parked'), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
+    catalog = json.loads((ROOT/'default/i18n/en/shell.json').read_text())
+    labels = {key: value for key, value in catalog.items() if key.startswith('media.supersonic')}
     (fixture/'shell.qml').write_text('''import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -107,6 +109,7 @@ ShellRoot {
   }
   Timer { interval: 3400; running: true; onTriggered: publish.running = true }
   Component.onCompleted: {
+    const labels = EXPECTED_LABELS
     if (widget.music !== service || peer.music !== service || service.consumers !== 2) {
       console.error("Two bar instances did not attach to the same service")
       Qt.callLater(function() { Qt.quit() })
@@ -125,6 +128,7 @@ ShellRoot {
     fixtureBar.vertical = false
     widget.music.acceptStatus({state:"idle"})
     if (!widget.visible || widget.implicitWidth <= 0) throw new Error("running idle app lost transport widget")
+    if (!root.containsPlainLabel(widget, labels["media.supersonicIdle"])) throw new Error("missing idle label")
     for (var unavailable of ["timeout", "unsafe-socket", "invalid-response", "helper-error", "loading"]) {
       widget.music.acceptStatus({state:unavailable})
       if (widget.visible || widget.implicitWidth !== 0) throw new Error("unavailable indicator still on bar")
@@ -141,9 +145,10 @@ ShellRoot {
     if (widget.maxLabelWidth < 700) throw new Error("music bar still unnecessarily narrow")
     service.acceptStatus({state:"ready", track:{id:"timing", title:"Timing", type:1}})
     service.acceptTiming({state:"ready",id:"timing",elapsed:61.8,duration:217,playing:false}, "timing", service.timingGeneration)
-    if (service.metadataLabel !== 'Artist unknown | "Timing" | Album unknown [?/?] | Year unknown')
+    const timingLabel = labels["media.supersonicArtistUnknown"] + ' | "Timing" | ' + labels["media.supersonicAlbumUnknown"] + ' [?/?] | ' + labels["media.supersonicYearUnknown"]
+    if (service.metadataLabel !== timingLabel)
       throw new Error("song title not quoted")
-    if (!root.containsPlainLabel(widget, 'Artist unknown | "Timing" | Album unknown [?/?] | Year unknown | [1:01/3:37]'))
+    if (!root.containsPlainLabel(widget, timingLabel + " | [1:01/3:37]"))
       throw new Error("actual bar label missing quoted title/bracketed timing")
     console.log("SUPERSONIC_FORMAT_PASS")
     if (service.timingLabel !== "[1:01/3:37]" || service.playing !== false) throw new Error("MPRIS seconds/paused state")
@@ -160,10 +165,11 @@ ShellRoot {
     var metadata = {state:"ready", track:{id:"one", title:"日本 <b>literal</b>", artist:"Artist", album:"Album", type:1, year:null}}
     service.acceptStatus(metadata)
     if (service.track.title !== "日本 <b>literal</b>" || service.year !== null) throw new Error("metadata")
-    if (service.metadataLabel !== 'Artist | "日本 <b>literal</b>" | Album [?/?] | Year unknown'
+    const literalLabel = 'Artist | "日本 <b>literal</b>" | Album [?/?] | ' + labels["media.supersonicYearUnknown"]
+    if (service.metadataLabel !== literalLabel
         || service.timingLabel !== "[--:--/--:--]")
       throw new Error("literal title or unknown timing changed")
-    if (!root.containsPlainLabel(widget, 'Artist | "日本 <b>literal</b>" | Album [?/?] | Year unknown | [--:--/--:--]'))
+    if (!root.containsPlainLabel(widget, literalLabel + " | [--:--/--:--]"))
       throw new Error("bar did not preserve literal Unicode title/unknown timing")
     service.acceptStatus({state:"ready", track:{id:"counted", albumId:"album-one", artist:"Artist", title:"Song", album:"Album", trackNumber:3, type:1}})
     service.acceptAlbum({state:"ready", id:"album-one", albumTracks:12})
@@ -208,8 +214,9 @@ ShellRoot {
     }
   }
 }
-''')
+'''.replace('EXPECTED_LABELS', json.dumps(labels)))
     env = os.environ.copy()
+    env['OMARCHY_LANGUAGE_FILE'] = str(fixture/'language')
     for k in ('DISPLAY', 'WAYLAND_DISPLAY', 'HYPRLAND_INSTANCE_SIGNATURE', 'DBUS_SESSION_BUS_ADDRESS', 'QS_CONFIG_PATH', 'QS_CONFIG_NAME', 'QS_MANIFEST'):
         env.pop(k, None)
     env.update(HOME=str(fixture), OMARCHY_PATH=str(ROOT), XDG_CONFIG_HOME=str(fixture/'config'), XDG_RUNTIME_DIR=str(runtime), XDG_CACHE_HOME=str(fixture/'cache'), XDG_STATE_HOME=str(fixture/'state'), QT_QPA_PLATFORM='offscreen', QT_QPA_PLATFORMTHEME='', QT_STYLE_OVERRIDE='Fusion', QT_QUICK_CONTROLS_STYLE='Basic')

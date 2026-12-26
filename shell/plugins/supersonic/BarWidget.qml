@@ -10,7 +10,7 @@ BarWidget {
   readonly property var music: bar?.shell?.firstPartyServiceFor(moduleName) ?? null
   property var service: null
   readonly property bool tooltipHovered: visible && opacity > 0 && mouseArea.containsMouse
-  readonly property string tooltipText: tooltipHovered ? musicLabel.text + "\nLeft: play/pause · Middle: next · Scroll: previous/next" : ""
+  readonly property string tooltipText: tooltipHovered ? musicLabel.text + "\n" + I18n.t("media.supersonicControls") : ""
   onTooltipTextChanged: {
     if (!bar) return
     if (tooltipText) bar.showTooltip(root, tooltipText)

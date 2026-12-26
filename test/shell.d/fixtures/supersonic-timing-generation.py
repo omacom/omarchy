@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory(prefix='s-gen-') as td:
     fixture = Path(td)
     plugin = fixture/'plugin'
     plugin.mkdir()
+    (fixture/'Commons').symlink_to(ROOT/'shell/Commons', target_is_directory=True)
     runtime = fixture/'runtime'
     runtime.mkdir(mode=0o700)
     source = (ROOT/'shell/plugins/supersonic/Service.qml').read_text()
@@ -108,7 +109,7 @@ ShellRoot {
     for key in ('DISPLAY', 'WAYLAND_DISPLAY', 'HYPRLAND_INSTANCE_SIGNATURE',
                 'QS_CONFIG_PATH', 'QS_CONFIG_NAME', 'QS_MANIFEST'):
         env.pop(key, None)
-    env.update(HOME=str(fixture), XDG_RUNTIME_DIR=str(runtime),
+    env.update(HOME=str(fixture), OMARCHY_PATH=str(ROOT), XDG_RUNTIME_DIR=str(runtime),
                XDG_CONFIG_HOME=str(fixture/'config'), XDG_CACHE_HOME=str(fixture/'cache'),
                XDG_STATE_HOME=str(fixture/'state'), QT_QPA_PLATFORM='offscreen',
                QT_QUICK_BACKEND='software', QSG_RHI_BACKEND='software',

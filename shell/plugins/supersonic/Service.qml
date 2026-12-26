@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
+import qs.Commons
 
 Item {
   id: root
@@ -32,10 +33,15 @@ Item {
   readonly property string timingLabel: "[" + formatTime(elapsed) + "/" + formatTime(duration) + "]"
   readonly property bool actionBusy: actionRequest.busy
   readonly property bool canControl: (state === "ready" || state === "idle") && !actionBusy
-  readonly property string yearLabel: year === null ? "Year unknown" : String(year)
+  readonly property string yearLabel: year === null ? I18n.t("media.supersonicYearUnknown") : String(year)
   readonly property string albumPositionLabel: "[" + formatCount(track ? track.trackNumber : null) + "/" + formatCount(albumTracks) + "]"
-  readonly property string metadataLabel: track ? ((track.artist || "Artist unknown") + ' | "' + (track.title || "Track unknown") + '" | ' + (track.album || "Album unknown") + " " + albumPositionLabel + " | " + yearLabel) : stateMessage(state)
-
+  readonly property string metadataLabel: {
+    if (!track) return state === "idle" ? I18n.t("media.supersonicIdle") : ""
+    var artist = track.artist || I18n.t("media.supersonicArtistUnknown")
+    var title = track.title || I18n.t("media.supersonicTrackUnknown")
+    var album = track.album || I18n.t("media.supersonicAlbumUnknown")
+    return [artist, `"${title}"`, album + " " + albumPositionLabel, yearLabel].join(" | ")
+  }
 
   function formatTime(value) {
     if (typeof value !== "number" || !isFinite(value) || value < 0) return "--:--"
@@ -100,11 +106,6 @@ Item {
       var next = root.elapsed + clock.restartMs() / 1000 * (root.player?.rate || 1)
       root.elapsed = root.duration === null ? next : Math.min(next, root.duration)
     }
-  }
-
-  function stateMessage(value) {
-    var messages = {loading: "Connecting to Supersonic…", absent: "Supersonic unavailable — open the app", idle: "Supersonic — nothing queued", timeout: "Supersonic IPC timed out", "unsafe-socket": "Supersonic socket refused", "too-large": "Supersonic response too large", "invalid-query": "Supersonic metadata query invalid", "invalid-response": "Supersonic response unsupported", "ipc-error": "Supersonic request failed — check the app", "helper-error": "Supersonic helper failed"}
-    return messages[value] || "Supersonic request failed"
   }
 
   // Collapse a burst of signals, but never drop a change while IPC is busy.
