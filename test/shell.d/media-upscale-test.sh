@@ -123,14 +123,18 @@ print(json.dumps({{
   assert stat.S_IMODE(in_place.stat().st_mode) == 0o640
   assert seen[-1][1] == {"max_edge": "5120", "format": "jpg"}
 
-  # --in-place through a symlink updates the target and preserves the symlink
+  # --in-place through a symlink updates the target (using target's format) and preserves the symlink
+  orig_blue = root / "orig-blue.png"
+  subprocess.run(["magick", "xc:blue", "-resize", "2x2!", str(orig_blue)], check=True, capture_output=True)
   real_target = root / "real.png"
-  real_target.write_bytes(valid_imgs["png"])
-  sym_link = root / "link.png"
+  real_target.write_bytes(orig_blue.read_bytes())
+  sym_link = root / "link.jpg"
   sym_link.symlink_to(real_target)
   res = subprocess.run([os.environ["CLI"], "media", "upscale", str(sym_link), "--5k", "--in-place"], env=env, capture_output=True, text=True)
   assert res.returncode == 0, res.stderr
-  assert sym_link.is_symlink() and real_target.read_bytes() == valid_imgs["png"]
+  assert sym_link.is_symlink()
+  assert real_target.read_bytes() == valid_imgs["png"] and real_target.read_bytes() != orig_blue.read_bytes()
+  assert seen[-1][1]["format"] == "png"
 
   # Invalid non-image or corrupt image (valid magic bytes, broken payload) leaves --in-place original untouched
   guarded = root / "guarded.png"
