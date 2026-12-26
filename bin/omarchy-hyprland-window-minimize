@@ -10,12 +10,17 @@ lists_windows() {
   ! omarchy-toggle-enabled bar-off &&
     jq -e '((.bar.id // "omarchy.bar") == "omarchy.bar")
       and ((.bar.position // "top") | . == "top" or . == "bottom")
-      and ([.bar.layout // {} | del(.tray) | .. | strings] | any(. == "omarchy.window-list" or . == "omarchy.menu-bar"))' \
+      and ([.bar.layout // {} | del(.tray) | .. | strings] - (.disabledPlugins // []) | any(. == "omarchy.window-list" or . == "omarchy.menu-bar"))' \
       "$HOME/.config/omarchy/shell.json" >/dev/null 2>&1
 }
 
+has_dock() {
+  [[ $(omarchy-dock visibility) != "off" ]] &&
+    ! jq -e '.disabledPlugins // [] | index("omarchy.dock")' "$HOME/.config/omarchy/shell.json" >/dev/null 2>&1
+}
+
 can_return() {
-  [[ $(omarchy-dock visibility) != "off" ]] || lists_windows
+  has_dock || lists_windows
 }
 
 # For what takes the dock or the list away: windows with no way back go to the
