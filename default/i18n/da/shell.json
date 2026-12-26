@@ -155,6 +155,7 @@
   "audio.level.easyListening": "Let lytning",
   "audio.level.murmur": "Mumlen",
   "audio.level.muted": "Slået fra",
+  "audio.level.outputMuted": "Udgang slået fra",
   "audio.level.partyMode": "Festtilstand",
   "audio.level.silenced": "Helt stille",
   "audio.level.steadyGroove": "Stabil groove",

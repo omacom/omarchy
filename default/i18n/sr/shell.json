@@ -163,6 +163,7 @@
   "audio.level.easyListening": "Лако слушање",
   "audio.level.murmur": "Жамор",
   "audio.level.muted": "Искључено",
+  "audio.level.outputMuted": "Излаз утишан",
   "audio.level.partyMode": "Режим забаве",
   "audio.level.silenced": "Утишано",
   "audio.level.steadyGroove": "Сталан ритам",
