@@ -1,0 +1,71 @@
+#!/bin/bash
+
+# omarchy:summary=Open Jupyter Lab on localhost
+# omarchy:args=[--print]
+
+set -euo pipefail
+umask 077
+
+if [[ ${1:-} == "--print" ]]; then
+  echo "http://127.0.0.1:8888/lab"
+  exit 0
+fi
+
+venv="${OMARCHY_ML_PYTORCH:-$HOME/.local/share/omarchy/ml/pytorch}"
+python="$venv/bin/python"
+if [[ ! -x $python ]]; then
+  echo "Install Jupyter from Install > Machine Learning." >&2
+  exit 1
+fi
+
+state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/ml"
+mkdir -p "$state"
+chmod 700 "$state"
+
+exec {launch_lock}>"$state/jupyter.launch.lock"
+flock "$launch_lock"
+# Ask Jupyter for the URL and credential belonging to its live server.
+url=$("$python" -m jupyter server list --json 2>/dev/null | jq -sr '
+  map(select((.url // "") | test("^http://(127\\.0\\.0\\.1|localhost):[0-9]+/")))
+  | first // empty
+  | .url + "lab" + (if (.token // "") == "" then "" else "?token=" + (.token | @uri) end)
+' || true)
+if [[ -n $url ]]; then
+  omarchy-notification-send "$(omarchy-i18n ml.jupyterTitle)" "$(omarchy-i18n ml.jupyterOpen)"
+  xdg-open "$url"
+  exit 0
+fi
+
+token=$(openssl rand -hex 8)
+: > "$state/jupyter.log"
+JUPYTER_TOKEN="$token" nohup "$python" -m jupyter lab \
+  --no-browser \
+  --ip=127.0.0.1 \
+  --port=8888 \
+  --ServerApp.port_retries=0 \
+  --ServerApp.password='' \
+  > "$state/jupyter.log" 2>&1 {launch_lock}>&- &
+server_pid=$!
+
+url=""
+for (( attempt = 0; attempt < 60; attempt++ )); do
+  # The log redacts a supplied token; the server list reports the live one.
+  url=$("$python" -m jupyter server list --json 2>/dev/null | T="$token" jq -sr '
+    map(select(.token == env.T)) | first // empty | .url + "lab?token=" + (env.T | @uri)
+  ' || true)
+  if [[ -n $url ]]; then
+    break
+  fi
+  sleep 0.25
+done
+if [[ -z $url ]]; then
+  kill "$server_pid" 2>/dev/null || true
+  wait "$server_pid" 2>/dev/null || true
+  echo "Jupyter did not become ready; inspect $state/jupyter.log." >&2
+  exit 1
+fi
+printf '%s\n' "$url" > "$state/jupyter.url"
+chmod 600 "$state/jupyter.url"
+
+omarchy-notification-send "$(omarchy-i18n ml.jupyterTitle)" "$(omarchy-i18n ml.jupyterOpen)"
+xdg-open "$url"

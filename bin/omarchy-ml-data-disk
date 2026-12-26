@@ -1,0 +1,80 @@
+#!/bin/bash
+
+# omarchy:summary=Point model and dataset caches at a second drive mounted on /data
+# omarchy:args=[--print|apply]
+
+set -euo pipefail
+
+root="${OMARCHY_ML_DATA_ROOT:-/data}"
+mode="${1:-apply}"
+
+print_plan() {
+  cat <<EOF
+HF_HOME=$root/huggingface
+HF_HUB_CACHE=$root/huggingface/hub
+TORCH_HOME=$root/torch
+PIP_CACHE_DIR=$root/pip
+UV_CACHE_DIR=$root/uv
+OLLAMA_MODELS=$root/models/ollama
+EOF
+}
+
+if [[ ! -d $root ]]; then
+  print_plan
+  echo "Mount a second drive at $root, then run this again."
+  echo "  sudo mkdir -p $root"
+  echo "  echo 'LABEL=data $root ext4 defaults,nofail 0 2' | sudo tee -a /etc/fstab"
+  echo "  sudo mount $root"
+  exit 1
+fi
+
+if [[ $mode != "--print" && -z ${OMARCHY_OLLAMA_DROPIN:-} ]] && ! mountpoint -q "$root"; then
+  echo "Mount the dataset drive at $root before moving caches." >&2
+  exit 1
+fi
+# A hand mount is gone after a reboot and would leave Ollama without its store.
+if [[ $mode != "--print" && -z ${OMARCHY_OLLAMA_DROPIN:-} ]] && ! findmnt --fstab --mountpoint "$root" >/dev/null; then
+  echo "Add the drive at $root to /etc/fstab so it is mounted after a reboot, then run this again." >&2
+  exit 1
+fi
+
+print_plan
+if [[ $mode == "--print" ]]; then
+  exit 0
+fi
+if [[ -z ${OMARCHY_OLLAMA_DROPIN:-} && $root != "/data" ]]; then
+  echo "Mount the drive at /data to configure the Ollama system service." >&2
+  exit 1
+fi
+if [[ $root != /* || $root == *[!a-zA-Z0-9_./-]* ]]; then
+  echo "The dataset directory must be a plain absolute path." >&2
+  exit 1
+fi
+
+# A freshly formatted drive belongs to root, so hand the cache folders to this user.
+for dir in huggingface huggingface/hub torch pip uv; do
+  if ! mkdir -p "$root/$dir" 2>/dev/null || [[ ! -w $root/$dir ]]; then
+    sudo install -d -o "$(id -un)" -g "$(id -gn)" "$root/$dir"
+  fi
+done
+mkdir -p "$root/models/ollama" 2>/dev/null || sudo mkdir -p "$root/models/ollama"
+
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/environment.d"
+mkdir -p "$config_dir"
+cat > "$config_dir/omarchy-ml-data.conf" <<EOF
+HF_HOME=$root/huggingface
+HF_HUB_CACHE=$root/huggingface/hub
+TORCH_HOME=$root/torch
+PIP_CACHE_DIR=$root/pip
+UV_CACHE_DIR=$root/uv
+OLLAMA_MODELS=$root/models/ollama
+EOF
+
+if [[ -n ${OMARCHY_OLLAMA_DROPIN:-} ]]; then
+  mkdir -p "$(dirname "$OMARCHY_OLLAMA_DROPIN")"
+  printf '[Service]\nEnvironment=OLLAMA_MODELS=%s/models/ollama\n' "$root" > "$OMARCHY_OLLAMA_DROPIN"
+else
+  omarchy-ml-ollama-models "$root/models/ollama"
+fi
+
+echo "Caches will use $root. Ollama reads $root/models/ollama after its service restarts."
