@@ -66,6 +66,8 @@ if (( EUID == 0 )); then
   pacman -S --noconfirm --needed -- "${packages[@]}" || exit 1
 else
   sudo pacman -S --noconfirm --needed -- "${packages[@]}" || exit 1
+  # omarchy-migrate left it to an administrator, and the account's own steps follow.
+  [[ -z ${OMARCHY_SUDO_LEFT_OUT:-} ]] || exit 0
 fi
 
 for pkg in "${packages[@]}"; do

@@ -32,8 +32,9 @@ machine-wide repair, the same migration running for another user should detect
 that and no-op.
 
 An account outside `wheel` can't use sudo, so `omarchy-migrate` leaves every
-`sudo` step of its run out, reporting success, and runs the rest. Keep a user's
-own changes out of `sudo` steps.
+`sudo` step of its run out, reporting success, and runs the rest. That goes for
+`omarchy-pkg-add` too, so the package may not be there yet. Keep a user's own
+changes out of `sudo` steps.
 
 ## When migrations run
 
