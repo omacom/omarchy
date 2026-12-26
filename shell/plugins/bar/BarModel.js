@@ -33,6 +33,27 @@ function entryId(entry) {
   return ""
 }
 
+// The tray, or a clone standing in for it, owns the overflow drawer: its
+// section is where folded widgets go, and its widget carries the drawer's
+// geometry back to the bar. A clone keeps its own id, so the registry's
+// provenance decides as well as the built-in id.
+function isTrayWidget(id, clonedFrom) {
+  return String(id || "") === "omarchy.tray" || String(clonedFrom || "") === "omarchy.tray"
+}
+
+// The overflow anchor is the first tray whose live widget can host the
+// drawer. A tray cloned before overflow existed carries no barOverflow, so
+// it must never anchor: folding into it would hide widgets with no chevron
+// to reach them. With no supported tray there is no anchor and nothing
+// folds. `isTray(key)` and `supportsOverflow(key)` are the caller's lookups.
+function trayAnchorKey(keys, isTray, supportsOverflow) {
+  if (!keys) return ""
+  for (var i = 0; i < keys.length; i++) {
+    if (isTray(keys[i]) && supportsOverflow(keys[i])) return keys[i]
+  }
+  return ""
+}
+
 function moduleString(entry, key, fallback) {
   var settings = entrySettings(entry)
   var value = settings[key]
@@ -65,6 +86,64 @@ function slotEdge(count, index, fixedEdge, firstEdge, lastEdge) {
   if (firstEdge && index === 0) return firstEdge
   if (lastEdge && index === count - 1) return lastEdge
   return fixedEdge
+}
+
+// The room each side section may use before it reaches the centre group:
+// `total` minus the centre sections (`begin`, the clock `box`, `end`), the
+// bar `margin` at the anchored edge and the `gap` before the centre group,
+// clamped at zero. Without a notch the clock is centred, so each side gets
+// half the bar minus half the clock. Around a notch of `notchSpan` the
+// layout (CenterSections) puts centerBegin ending at the notch's left edge
+// and the clock starting at its right edge, so the budgets follow those
+// edges instead: the right side pays for wherever the clock actually sits.
+function overflowBudgets(total, box, begin, end, notchSpan, margin, gap) {
+  var startBudget
+  var endBudget
+  if (notchSpan > 0) {
+    var notchStart = Math.round((total - notchSpan) / 2) - gap
+    var notchEnd = Math.round((total + notchSpan) / 2) + gap
+    startBudget = notchStart - begin - margin - gap
+    endBudget = total - notchEnd - box - end - margin - gap
+  } else {
+    var half = total / 2 - box / 2
+    startBudget = half - begin - margin - gap
+    endBudget = half - end - margin - gap
+  }
+  return { start: Math.max(0, startBudget), end: Math.max(0, endBudget) }
+}
+
+// The widgets a side section can show in `budget` units of bar length.
+// Entries in `keep` (the tray, whose drawer shows the overflow) never fold.
+// A section keeps the edge it is anchored by and folds the entries nearest
+// the centre, where it runs into the centre box: `foldFromStart` for the
+// right/bottom section, false for the left/top one. Returns the keys still
+// shown and the keys folded away, both in layout order.
+function foldSection(keys, lengthOf, budget, keep, foldFromStart) {
+  var list = Array.isArray(keys) ? keys.slice() : []
+  var kept = keep || {}
+  var hidden = Object.create(null)
+  var total = 0
+  var i
+  for (i = 0; i < list.length; i++) total += Math.max(0, Number(lengthOf(list[i])) || 0)
+  var room = Math.max(0, Number(budget) || 0)
+  if (total <= room) return { visible: list, hidden: [] }
+
+  var order = []
+  if (foldFromStart) {
+    for (i = 0; i < list.length; i++) if (!kept[list[i]]) order.push(i)
+  } else {
+    for (i = list.length - 1; i >= 0; i--) if (!kept[list[i]]) order.push(i)
+  }
+  for (i = 0; i < order.length && total > room; i++) {
+    var index = order[i]
+    total -= Math.max(0, Number(lengthOf(list[index])) || 0)
+    hidden[index] = true
+  }
+
+  var visible = []
+  var removed = []
+  for (i = 0; i < list.length; i++) (hidden[i] ? removed : visible).push(list[i])
+  return { visible: visible, hidden: removed }
 }
 
 function expandPath(value, home) {
@@ -321,9 +400,16 @@ function traySectionDropTarget(candidates, zone, point, vertical, source) {
 // `home`. No drop, the pointer off the bar, is home too.
 function dropRoom(drop, source, sections, drawn) {
   var keys = sections || {}
+  // `drawn` is either the set the bar has always passed, keyed by widget, or
+  // a function (region, key) for a surface where a widget can be drawn in
+  // another section, as a folded one is in the tray's drawer. A folded widget
+  // is not drawn in the section it came from, so the room counts past it.
+  function isDrawn(region, key) {
+    return typeof drawn === "function" ? drawn(region, key) === true : !drawn || drawn[key] === true
+  }
   function place(region, index) {
     var list = keys[region] || []
-    while (index > 0 && (list[index - 1] === source.key || (drawn && !drawn[list[index - 1]]))) index--
+    while (index > 0 && (list[index - 1] === source.key || !isDrawn(region, list[index - 1]))) index--
     return index
   }
   var home = { region: source.region, index: place(source.region, (keys[source.region] || []).indexOf(source.key)), home: true }
@@ -432,9 +518,24 @@ function layoutWidgets(layout, memo) {
 // key and what kind it is, so a row comes back from `memo` as the same
 // object for as long as it is shown, and a rebuilt layout signals only the
 // rows added, moved and removed.
-function sectionRows(keys, places, memo) {
+function sectionRows(keys, places, memo, savedKeys) {
   var list = Array.isArray(keys) ? keys : []
-  var gaps = (Array.isArray(places) ? places : []).slice().sort(function(a, b) { return a - b })
+  var saved = Array.isArray(savedKeys) ? savedKeys : list
+  // A folded widget is absent from `list` but still holds its place in the
+  // saved layout, which is what drop rooms count. Map those saved indexes to
+  // the position among the widgets still drawn, so a spacer previews where
+  // releasing the widget will actually put it.
+  var position = Object.create(null)
+  var shown = 0
+  for (var s = 0; s <= saved.length; s++) {
+    position[s] = shown
+    if (s < saved.length && list.indexOf(saved[s]) !== -1) shown++
+  }
+  var gaps = (Array.isArray(places) ? places : []).map(function(place) {
+    var index = Math.max(0, Math.min(saved.length, Number(place) || 0))
+    return { place: place, at: position[index] !== undefined ? position[index] : list.length }
+  })
+  gaps.sort(function(a, b) { return a.at - b.at || a.place - b.place })
   var state = memo || {}
   var cache = state.rows || Object.create(null)
   var next = Object.create(null)
@@ -447,9 +548,16 @@ function sectionRows(keys, places, memo) {
 
   var g = 0
   for (var i = 0; i <= list.length; i++) {
-    for (; g < gaps.length && gaps[g] <= i; g++)
-      show("room:" + gaps[g], { key: "room:" + gaps[g], kind: "spacer", place: gaps[g] })
-    if (i === list.length) break
+    for (; g < gaps.length && gaps[g].at <= i; g++)
+      show("room:" + gaps[g].place, { key: "room:" + gaps[g].place, kind: "spacer", place: gaps[g].place })
+    if (i === list.length) {
+      // A folded span at the end of a section leaves the room's layout index
+      // past the widgets actually drawn. Show it at the end rather than
+      // dropping it, or a drop there has nowhere to land.
+      for (; g < gaps.length; g++)
+        show("room:" + gaps[g].place, { key: "room:" + gaps[g].place, kind: "spacer", place: gaps[g].place })
+      break
+    }
     show(String(list[i]), { key: String(list[i]), kind: "widget" })
   }
   state.rows = next
@@ -777,10 +885,14 @@ if (typeof module !== "undefined") {
     navigationRegions: navigationRegions,
     popoutAlign: popoutAlign,
     slotEdge: slotEdge,
+    foldSection: foldSection,
+    overflowBudgets: overflowBudgets,
     sections: sections,
     normalizePosition: normalizePosition,
     entrySettings: entrySettings,
     entryId: entryId,
+    isTrayWidget: isTrayWidget,
+    trayAnchorKey: trayAnchorKey,
     moduleString: moduleString,
     expandPath: expandPath,
     customModuleSafeName: customModuleSafeName,

@@ -73,6 +73,17 @@ function shownSpan(clipStart, clipLength, start, length) {
   return { start: from, length: to - from }
 }
 
+// The drawer's open state after the folded count crosses a boundary.
+// Folding starting closes a hover-opened drawer (while folded the drawer
+// opens by click instead). Folding ending closes a click-opened drawer
+// again — unless the pointer is already hovering it, since the hover
+// handler re-enabled by the transition sees no change to fire on.
+function expandedAfterOverflowChange(previousCount, overflowCount, expanded, hoverActive) {
+  if (previousCount === 0 && overflowCount > 0) return false
+  if (previousCount > 0 && overflowCount === 0 && !hoverActive) return false
+  return expanded
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     shownSpan: shownSpan,
@@ -80,6 +91,7 @@ if (typeof module !== "undefined") {
     entryId: entryId,
     layoutHasWidget: layoutHasWidget,
     ownedByOmarchy: ownedByOmarchy,
-    activatesOnDoubleClick: activatesOnDoubleClick
+    activatesOnDoubleClick: activatesOnDoubleClick,
+    expandedAfterOverflowChange: expandedAfterOverflowChange
   }
 }

@@ -105,6 +105,23 @@ ShellRoot {
 
   // A tray as far as the bar sees one: it hosts the tray section, and says
   // which edge the section's widgets grow from.
+  // A tray clone keeps its own manifest id and receives the overflow drawer
+  // through its provenance, not the built-in tray's id.
+  Component {
+    id: testTrayClone
+
+    Item {
+      property var bar: null
+      property string moduleName: ""
+      property var settings: ({})
+      property string fixedEdge: "center"
+      property var barOverflow: null
+      property int overflowCount: 1
+      implicitWidth: 30
+      implicitHeight: 20
+    }
+  }
+
   Component {
     id: testTray
 
@@ -114,6 +131,9 @@ ShellRoot {
       property var settings: ({})
       property string fixedEdge: "center"
       property Item sectionHost: section
+      // The real tray reports its folded count here; the bar only treats a
+      // tray slot as the overflow anchor while it is positive.
+      property int overflowCount: 1
       readonly property string sectionEdge: fixedEdge === "start" ? "start" : "end"
 
       implicitWidth: 30 + section.implicitWidth
@@ -139,11 +159,14 @@ ShellRoot {
       "test.clock": { component: testWidget },
       "test.twin": { component: testWidget },
       "test.inner": { component: testWidget },
-      "test.tray": { component: testTray }
+      "test.tray": { component: testTray },
+      "test.tray-clone": { component: testTrayClone }
     })
 
     function metadataFor(id) {
-      return widgets[id] ? { firstParty: true } : null
+      if (!widgets[id]) return null
+      if (id === "test.tray-clone") return { firstParty: false, clonedFrom: "omarchy.tray" }
+      return { firstParty: true }
     }
   }
 
@@ -254,6 +277,38 @@ ShellRoot {
       [function() {
         var inner = root.slotsOf("test.inner")[0]
         root.check(inner && inner.activeItem.fixedEdge === "end", "a tray in the right section has the widgets in its section grow from its end: " + (inner ? inner.activeItem.fixedEdge : "none shown"))
+      }, 250],
+      // A drop over the concealed left section (blanked under the open
+      // overflow drawer mid-drag) must still land there, not in the centre.
+      // The tray clone stands in as the overflow anchor on the right for
+      // this; the built-in tray stub is not a tray by provenance.
+      [function() {
+        host.mutateShellConfig(function(config) { config.bar.layout.right.push({ id: "test.tray-clone" }) })
+      }, 250],
+      [function() { root.lift(root.slotOf("test.c", "right")) }, 200],
+      [function() {
+        root.surface.overflowTrayKeys = ["test.b"]
+        root.surface.overflowApi.drawerOpen = true
+        root.surface.overflowApi.coverStart = -9999
+        root.surface.overflowApi.coverLength = 9999
+      }, 200],
+      [function() {
+        var leftA = root.slotOf("test.a", "left")
+        root.check(leftA && leftA.listConcealed === true, "left slots conceal under the open drawer: " + (leftA && leftA.listConcealed))
+        root.pointAt(leftA, 0.8)
+      }, 200],
+      [function() { root.letGo(root.slotOf("test.a", "left"), 0.8) }, 400],
+      [function() {
+        root.check(JSON.stringify(root.ids("left")) === JSON.stringify(["test.a", "test.c"]), "a drop over the concealed left section lands there: " + JSON.stringify(root.ids("left")))
+        root.check(JSON.stringify(root.ids("right")) === JSON.stringify(["test.twin", "test.twin", "test.b", "test.tray", "test.tray-clone"]), "the concealed drop leaves the centre alone: " + JSON.stringify(root.ids("right")))
+        root.surface.overflowApi.drawerOpen = false
+        root.surface.overflowApi.coverLength = 0
+        root.surface.overflowTrayKeys = []
+        host.mutateShellConfig(function(config) {
+          config.bar.layout.right = config.bar.layout.right.filter(function(entry) { return entry.id !== "test.tray-clone" })
+        })
+      }, 250],
+      [function() {
         host.mutateShellConfig(function(config) {
           config.bar.layout.right = config.bar.layout.right.filter(function(entry) { return entry.id !== "test.tray" })
           config.bar.layout.left.push({ id: "test.tray" })
@@ -306,7 +361,17 @@ ShellRoot {
         root.check(root.surface.settle === "" && root.surface.surfaceEdge === "top" && root.surface.surfaceThickness === root.surface.thickness, "a settle whose frames stop finishes at the current thickness: " + root.surface.settle + " " + root.surface.surfaceThickness + " against " + root.surface.thickness)
         root.check(root.settles.join(",") === "clearing,", "with no frames it never reveals, the watchdog finishes it: " + root.settles.join(","))
         root.surface.visible = true
-      }, 300]
+      }, 300],
+      // A tray clone keeps its own id but still owns the overflow drawer.
+      [function() {
+        root.check(root.bar.isTrayWidget("test.tray-clone"), "a tray clone counts as the tray")
+        root.check(!root.bar.isTrayWidget("test.a"), "an ordinary widget is not the tray")
+        host.mutateShellConfig(function(config) { config.bar.layout.left.push({ id: "test.tray-clone" }) })
+      }, 300],
+      [function() {
+        var clone = root.slotOf("test.tray-clone", "left")
+        root.check(clone && clone.activeItem.barOverflow !== null, "a tray clone receives the overflow drawer api")
+      }, 200],
     ]
     stepper.start()
   }
