@@ -207,6 +207,9 @@ journalctl -f -n 0 -o json \
 
     [[ $pid =~ ^[0-9]+$ ]] || continue
 
+    # CMake handles failed try_run probes itself and continues configuring.
+    [[ $exe =~ ^/(.*/)?CMakeFiles/(CMakeScratch/TryCompile-[^/]+|CMakeTmp)/([^/]+/)?cmTC_[[:xdigit:]]{5}$ ]] && continue
+
     # The toast only offers a diagnosis, so it has nothing to offer until an
     # agent is chosen. Checked per crash, not at startup, so picking one takes
     # effect without restarting this service.
