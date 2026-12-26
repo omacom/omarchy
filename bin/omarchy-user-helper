@@ -105,8 +105,13 @@ add_slot() {
 
 # Whoever makes the change must have a labelled slot of their own first.
 prepare_disk() {
-  local slot slots
+  local slot slots locked=false
+  # A restored snapshot can be wrong about Disk Lock, and turning it off is
+  # something omarchy-user-add asks about first.
+  ! omarchy-luks-tpm2 --active || locked=true
+  omarchy-luks-tpm2 __reconcile || true
   if omarchy-luks-tpm2 --active; then
+    $locked || fail "Disk Lock is on. Add them again to turn it off."
     # Disk Lock keeps one password, and counts everyone else's as a wrong guess.
     printf '%s\0' "$mine" | omarchy-luks-tpm2 disable --clear-staged-for "$caller" || fail "Could not turn off Disk Lock."
   fi
@@ -189,7 +194,7 @@ password() {
 }
 
 delete() {
-  local name=$1 flags=() uid home rule slots=""
+  local name=$1 flags=() uid home rule session owner slots=""
   [[ ${2:-} != "--delete-home" ]] || flags=(-r)
   grep -qx -- "$name" < <(omarchy-user-list) || fail "There is nobody named $name."
   [[ $name != "$caller" ]] || fail "You can't delete yourself."
@@ -205,6 +210,10 @@ delete() {
   # leaves no way in, and deleting again finishes it.
   usermod -L -e 1 "$name"
   [[ -z $disk ]] || kill_slots $slots
+  # A login screen would otherwise wait on their desktop's console for good.
+  while read -r session owner _; do
+    [[ $owner != "$uid" ]] || systemctl stop "omarchy-greetd@$(loginctl show-session "$session" -p VTNr --value)" || true
+  done < <(omarchy-user-desktops)
   loginctl terminate-user "$name" 2>/dev/null || true
   pkill -KILL -u "$uid" || true
   # userdel refuses while any of their processes are left.
@@ -221,16 +230,20 @@ delete() {
   # Files that stay go to the caller, or the next person given this uid has them.
   home=$(getent passwd "$name" | cut -d: -f6)
   [[ ${#flags[@]} != "0" || ! -d $home ]] || chown -Rh --from="$uid" "$caller:" "$home"
-  # userdel leaves their fingerprints, which would be the next $name's.
+  # userdel leaves their fingerprints, some of them in the reader itself, and
+  # their security key, which would be the next $name's.
+  fprintd-delete "$name" &>/dev/null || true
   [[ ! -d /var/lib/fprint/$name ]] || find "/var/lib/fprint/$name" -delete
+  if grep -qs "^${name//./\\.}:" /etc/fido2/fido2; then
+    sed -i "/^${name//./\\.}:/d" /etc/fido2/fido2
+    [[ -s /etc/fido2/fido2 ]] || rm /etc/fido2/fido2
+  fi
   userdel "${flags[@]}" "$name"
 
-  if [[ $(omarchy-user-list | wc -l) == 1 ]]; then
-    rm -f "$PEOPLE"
-    if [[ -n $disk ]]; then
-      prune_labels .
-      omarchy-system-login "$caller" --autologin
-    fi
+  if [[ -e $PEOPLE && $(omarchy-user-list | wc -l) == 1 ]]; then
+    rm "$PEOPLE"
+    [[ -z $disk ]] || prune_labels .
+    omarchy-system-login "$caller" ${disk:+--autologin}
   fi
 }
 
