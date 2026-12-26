@@ -22,6 +22,23 @@ size-vertical    = 28
 # current Hyprland active-border gradient.
 active-border            = "{{ shell_gradient hyprland_active_border accent }}"
 active-border-foreground = "{{ shell_gradient hyprland_active_border foreground }}"
+# Optional window look keys, here with example values, written into the
+# generated hyprland.lua. The user's looknfeel.lua and Appearance toggles load
+# afterward and still win. The other shadow keys apply only with shadow-range
+# above 0, and light-angle only with shadow-lift.
+# rounding                 = 0          # 0..32 px (shell cards and T3 Code follow)
+# rounding-power           = 2.0        # 2.0..10.0 (squircle curve)
+# border-size              = 2          # 0..8 px
+# gaps-in                  = 5          # 0..32 px
+# gaps-out                 = 10         # 0..64 px
+# dim-inactive             = false
+# dim-strength             = 0.1        # 0..0.5
+# shadow-range             = 24         # 0..80 px (0 disables shadow)
+# shadow-power             = 3          # 1..4
+# shadow-sharp             = false
+# shadow-lift              = 6          # 0..32 px offset away from light-angle
+# shadow-alpha             = 0.35       # 0..1
+# light-angle              = 135        # 0..359 deg counterclockwise from right
 
 [controls]
 # Shared state tokens for interactive control chrome (buttons, dropdowns,

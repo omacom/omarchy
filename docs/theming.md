@@ -68,7 +68,7 @@ The helper holds the theme-switch staging lock while it reads and publishes, so 
 - `alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf` — each names the program the terminal launches
 - `vscode.json` — names the extension `omarchy-theme-set-vscode` installs, and a VS Code extension is arbitrary JavaScript
 
-Symlinks are dropped with them, at any depth; in a cloned theme they point wherever the theme author chose. Everything a cloned theme ships that is colour is kept, including files Omarchy would otherwise have generated — `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, `keyboard.rgb` and the rest — so a theme can still say exactly how it wants each app to look. What is dropped gets generated from `default/themed/*.tpl` instead, and is named on stderr.
+Symlinks are dropped with them, at any depth; in a cloned theme they point wherever the theme author chose. Everything a cloned theme ships that is colour is kept, including files Omarchy would otherwise have generated — `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, `keyboard.rgb` and the rest — so a theme can still say exactly how it wants each app to look. `shell.toml` also carries the [window look and motion](#window-look-and-motion) keys, which reach Hyprland only as checked numbers, booleans and preset names. What is dropped gets generated from `default/themed/*.tpl` instead, and is named on stderr.
 
 A denylist is only right while it is maintained. Adding a template for another terminal, or for another editor that loads Lua, means adding it to `INSTALLED_THEME_DENIED` in `bin/omarchy-theme-set`; `test/shell.d/theme-staging-test.sh` fails on any `default/themed/*.tpl` whose output is recorded as neither code nor colour, so a new template cannot be added without that decision being made.
 
@@ -194,10 +194,7 @@ The helper does not choose the first color unless you use `gradient_start`.
 and bar sizing. The default generated file comes from
 `default/themed/shell.toml.tpl`.
 
-Themes can override the entire generated file by shipping `shell.toml`, or just
-one section by shipping `shell.<section>.toml`. For example,
-`shell.lock.toml` replaces only the `[lock]` section after the default
-`shell.toml` has been generated:
+Themes can override the entire generated file by shipping `shell.toml`, or just one section by shipping `shell.<section>.toml`. Its keys replace the same keys of that section after the default `shell.toml` has been generated, and the section's other keys stay as generated. For example, `shell.lock.toml` changes only these three keys of `[lock]`:
 
 ```toml
 text        = "#ffffff"
@@ -211,6 +208,26 @@ The running shell reads `shell.toml` into two QML singletons:
 
 - `Color` for palette and surface roles like `Commons.Color.menu.border`.
 - `Style` for controls, spacing, font scale, corner radius, and bar sizing.
+
+### Window look and motion
+
+Themes can declare safe Hyprland window look keys under `[hyprland]` and a motion preset under `[motion]` in `shell.toml` (or in partial `shell.hyprland.toml` / `shell.motion.toml` overrides). Because `shell*.toml` is pure data, cloned third-party themes can shape windows, shadows, and motion without shipping executable `hyprland.lua`.
+
+```toml
+[hyprland]
+rounding = 16
+rounding-power = 3.5
+border-size = 1
+shadow-range = 32
+shadow-lift = 6
+shadow-alpha = 0.3
+light-angle = 135
+
+[motion]
+preset = "spring" # glide, snap, or spring
+```
+
+`omarchy-theme-set-templates` takes these keys and no others, clamps each value to its range, and writes it into the generated `hyprland.lua` as a plain setting; `default/themed/shell.toml.tpl` lists every key with its range. A value of the wrong kind is left out. The other shadow keys apply only with `shadow-range` above 0, and `light-angle` only with `shadow-lift`. The shell's cards and T3 Code follow Hyprland's live `rounding`. The user's `looknfeel.lua` and the Appearance toggles (*Window Corners*, *Animations Off*) load after `hyprland.lua`, so they still win. A theme that sets none of these keys gets the `hyprland.lua` it got before, and a `hyprland.lua` a theme ships is never changed.
 
 ### Borders
 

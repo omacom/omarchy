@@ -282,12 +282,28 @@ apply_shell_section_override() {
   strip_shell_section_header "$section" "$override" >"$body"
 
   awk -v section="$section" -v body="$body" '
-    function emit_override() {
-      if (emitted) return
-      print "[" section "]"
-      while ((getline line < body) > 0) print line
-      close(body)
+    function key_of(line,    eq, k) {
+      if (line !~ /^[[:space:]]*[A-Za-z0-9_-]+[[:space:]]*=/) return ""
+      eq = index(line, "=")
+      k = substr(line, 1, eq - 1)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
+      return k
+    }
+
+    function emit_override(    i) {
+      if (!emitted) for (i = 1; i <= n_override; i++) print override_lines[i]
       emitted = 1
+      for (; blanks > 0; blanks--) print ""
+    }
+
+    BEGIN {
+      while ((getline line < body) > 0) {
+        override_lines[++n_override] = line
+        if (line ~ /^[[:space:]]*\[/) foreign = 1
+        k = foreign ? "" : key_of(line)
+        if (k != "") override_keys[k] = 1
+      }
+      close(body)
     }
 
     /^[[:space:]]*\[[^]]+\][[:space:]]*($|#)/ {
@@ -297,15 +313,32 @@ apply_shell_section_override() {
       }
       if ($0 ~ "^[[:space:]]*\\[" section "\\][[:space:]]*($|#)") {
         in_section = 1
+        seen = 1
+        print
         next
       }
     }
 
-    !in_section { print }
+    in_section {
+      if ($0 ~ /^[[:space:]]*$/) {
+        blanks++
+        next
+      }
+      k = key_of($0)
+      if (k != "" && (k in override_keys)) next
+      for (; blanks > 0; blanks--) print ""
+      print
+      next
+    }
+
+    { print }
 
     END {
-      if (in_section || !emitted) {
+      if (in_section) {
+        emit_override()
+      } else if (!seen) {
         if (NR > 0) print ""
+        print "[" section "]"
         emit_override()
       }
     }
@@ -323,6 +356,110 @@ apply_shell_section_overrides() {
     [[ $(basename "$override") != "shell.toml" ]] || continue
     apply_shell_section_override "$override"
   done
+}
+
+# The look keys of [hyprland] and the preset of [motion] in shell.toml, each
+# checked and clamped, go into the generated hyprland.lua as plain settings: a
+# theme installed from a repo has its own hyprland.lua dropped, and this is how
+# it shapes its windows. A hyprland.lua the theme shipped is left alone, and
+# nothing is written when no key is set.
+append_hyprland_shell_look() {
+  local extra
+
+  [[ -n ${rendered[hyprland.lua]:-} ]] || return 0
+  [[ -f $NEXT_THEME_DIR/shell.toml && -f $NEXT_THEME_DIR/hyprland.lua ]] || return 0
+
+  extra=$(awk '
+    function round_int(x) { return x < 0 ? int(x - 0.5) : int(x + 0.5) }
+    function clamp(x, lo, hi) { return x < lo ? lo : (x > hi ? hi : x) }
+    function parse_int(v, lo, hi) { return v ~ /^-?[0-9]+$/ ? clamp(v + 0, lo, hi) : "" }
+    function parse_num(v, lo, hi) { return v ~ /^-?[0-9]+([.][0-9]+)?$/ ? clamp(v + 0, lo, hi) : "" }
+    function parse_bool(v) { return (v == "true" || v == "false") ? v : "" }
+
+    /^[[:space:]]*\[/ {
+      section = ""
+      if ($0 ~ /^[[:space:]]*\[[^][#]+\][[:space:]]*($|#)/) {
+        section = $0
+        sub(/^[[:space:]]*\[[[:space:]]*/, "", section)
+        sub(/[[:space:]]*\][[:space:]]*($|#).*$/, "", section)
+      }
+      next
+    }
+
+    (section == "hyprland" || section == "motion") && /^[[:space:]]*[A-Za-z0-9_-]+[[:space:]]*=/ {
+      line = $0
+      sub(/^[[:space:]]+/, "", line)
+      eq = index(line, "=")
+      key = substr(line, 1, eq - 1)
+      sub(/[[:space:]]+$/, "", key)
+      val = substr(line, eq + 1)
+      sub(/^[[:space:]]+/, "", val)
+      if (val ~ /^"[^"]*"[[:space:]]*($|#)/) {
+        sub(/^"/, "", val)
+        sub(/"[[:space:]]*($|#).*$/, "", val)
+      } else if (val ~ /^'\''[^'\'']*'\''[[:space:]]*($|#)/) {
+        sub(/^'\''/, "", val)
+        sub(/'\''[[:space:]]*($|#).*$/, "", val)
+      } else {
+        sub(/[[:space:]]*#.*$/, "", val)
+        sub(/[[:space:]]+$/, "", val)
+      }
+      if (section == "hyprland") h[key] = val
+      else m[key] = val
+    }
+
+    END {
+      general = ""
+      v = parse_int(h["border-size"], 0, 8);   if (v != "") general = general "    border_size = " v ",\n"
+      v = parse_int(h["gaps-in"], 0, 32);      if (v != "") general = general "    gaps_in = " v ",\n"
+      v = parse_int(h["gaps-out"], 0, 64);     if (v != "") general = general "    gaps_out = " v ",\n"
+
+      deco = ""
+      v = parse_int(h["rounding"], 0, 32);         if (v != "") deco = deco "    rounding = " v ",\n"
+      v = parse_num(h["rounding-power"], 2, 10);   if (v != "") deco = deco "    rounding_power = " v ",\n"
+      v = parse_bool(h["dim-inactive"]);           if (v != "") deco = deco "    dim_inactive = " v ",\n"
+      v = parse_num(h["dim-strength"], 0, 0.5);    if (v != "") deco = deco "    dim_strength = " v ",\n"
+
+      sr = parse_int(h["shadow-range"], 0, 80)
+      if (sr != "") {
+        shadow = "      enabled = " (sr > 0 ? "true" : "false") ",\n"
+        shadow = shadow "      range = " sr ",\n"
+        if (sr > 0) {
+          v = parse_int(h["shadow-power"], 1, 4);    if (v != "") shadow = shadow "      render_power = " v ",\n"
+          v = parse_bool(h["shadow-sharp"]);         if (v != "") shadow = shadow "      sharp = " v ",\n"
+          lift = parse_int(h["shadow-lift"], 0, 32)
+          angle = parse_int(h["light-angle"], 0, 359)
+          if (lift != "") {
+            rad = (angle != "" ? angle : 135) * atan2(0, -1) / 180
+            shadow = shadow "      offset = { " round_int(-cos(rad) * lift) ", " round_int(sin(rad) * lift) " },\n"
+          }
+          v = parse_num(h["shadow-alpha"], 0, 1);    if (v != "") shadow = shadow sprintf("      color = \"rgba(000000%02x)\",\n", round_int(v * 255))
+        }
+        deco = deco "    shadow = {\n" shadow "    },\n"
+      }
+
+      if (general != "" || deco != "") {
+        printf "\nhl.config({\n"
+        if (general != "") printf "  general = {\n%s  },\n", general
+        if (deco != "") printf "  decoration = {\n%s  },\n", deco
+        printf "})\n"
+      }
+
+      mp = m["preset"]
+      if (mp == "glide" || mp == "snap" || mp == "spring") {
+        if (mp == "glide")  { pts = "{ 0.22, 1 }, { 0.36, 1 }"; ws = 3.6; wi = 3.8; wo = 1.6; pop = "popin 90%" }
+        if (mp == "snap")   { pts = "{ 0.12, 0.95 }, { 0.2, 1 }"; ws = 1.8; wi = 2.0; wo = 0.9; pop = "popin 94%" }
+        if (mp == "spring") { pts = "{ 0.34, 1.36 }, { 0.64, 1 }"; ws = 4.2; wi = 4.4; wo = 1.4; pop = "popin 80%" }
+        printf "\nhl.curve(\"theme\", { type = \"bezier\", points = { %s } })\n", pts
+        printf "hl.animation({ leaf = \"windows\", enabled = true, speed = %s, bezier = \"theme\" })\n", ws
+        printf "hl.animation({ leaf = \"windowsIn\", enabled = true, speed = %s, bezier = \"theme\", style = \"%s\" })\n", wi, pop
+        printf "hl.animation({ leaf = \"windowsOut\", enabled = true, speed = %s, bezier = \"linear\", style = \"%s\" })\n", wo, pop
+        printf "hl.animation({ leaf = \"border\", enabled = true, speed = %s, bezier = \"theme\" })\n", ws
+      }
+    }
+  ' "$NEXT_THEME_DIR/shell.toml")
+
+  [[ -n $extra ]] && printf '%s\n' "$extra" >>"$NEXT_THEME_DIR/hyprland.lua"
 }
 
 # Substitute every template in one awk process. Each {{ ... }} span is looked
@@ -437,11 +574,12 @@ render_templates() {
   ' "${pairs[@]}"
 }
 
+declare -A rendered=()
+
 # Only generate dynamic templates for themes with a colors.toml definition
 if [[ -f $COLORS_FILE ]]; then
   value_table=$(mktemp)
   mix_table=$(mktemp)
-  declare -A rendered=()
 
   shopt -s nullglob
   if [[ $ICONS_ONLY == "true" ]]; then
@@ -486,5 +624,6 @@ fi
 
 if [[ $ICONS_ONLY != "true" ]]; then
   apply_shell_section_overrides
+  append_hyprland_shell_look
   omarchy-theme-set-glass "$NEXT_THEME_DIR"
 fi

@@ -44,6 +44,10 @@ the terminal configs `alacritty.toml`, `foot.ini`, `ghostty.conf` and
 through `$OMARCHY_PATH/default/themed/*.tpl`, and named on stderr.
 
 Everything else a cloned theme ships is kept, including `btop.theme`,
-`chromium.theme`, `helix.toml`, `keyboard.rgb` and `shell.toml`.
+`chromium.theme`, `helix.toml`, `keyboard.rgb` and `shell.toml`. With its
+`hyprland.lua` dropped, such a theme shapes its windows through `shell.toml`:
+the look keys of `[hyprland]` (`rounding`, `border-size`, the gaps, the shadow)
+and `preset` under `[motion]`, which `$OMARCHY_PATH/default/themed/shell.toml.tpl`
+lists with their ranges.
 Omarchy tells a cloned theme from the user's own by the `.git` directory a clone
 leaves behind.
