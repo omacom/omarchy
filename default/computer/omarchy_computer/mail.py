@@ -394,7 +394,7 @@ def main() -> int:
           raise Usage("Give the address to sign up with: --address you@example.com")
         use(a.kind, a.address, a.name, a.host, a.port)
       r = account()
-      said = f'signs up with {r["address"]}, and looks for confirmations in {r["kind"]}' if r else "the agent has no mail to look in"
+      said = f'signs up {"as " + r["name"] + " " if r["name"] else ""}with {r["address"]}, and looks for confirmations in {r["kind"]}' if r else "the agent has no mail to look in"
   except (ComputerError, OSError, subprocess.SubprocessError) as error:
     print(json.dumps({"error": str(error)}) if a.json else f"omarchy agent email: {error}", file=sys.stdout if a.json else sys.stderr)
     return 2 if isinstance(error, Usage) else 1
