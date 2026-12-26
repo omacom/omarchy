@@ -15,6 +15,7 @@ Item {
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   property var shell: null
   property var manifest: null
+  property var targetWindowAddress: null
 
   // Plugin lifecycle hooks. The host calls open(payloadJson) after
   // `omarchy-shell shell summon omarchy.menu ...` and close() when hidden.
@@ -121,7 +122,11 @@ Item {
   property var deleteTarget: null
   onOpenedChanged: {
     heldModifiers = 0
-    if (!opened) { deleteConfirmOpen = false; deleteTarget = null }
+    if (!opened) {
+      deleteConfirmOpen = false
+      deleteTarget = null
+      targetWindowAddress = null
+    }
   }
   // Bound to the central [menu] section in shell.toml via Commons.Color.qml.
   // Each color already includes its alpha companion (composed in the
@@ -177,17 +182,30 @@ Item {
     resultProc.running = true
   }
 
-  function runAction(action) {
+  function runAction(action, targetWindowAddress, itemId) {
     var command = String(action || "")
     if (!command) return
 
     var summon = MenuModel.summonAction(command)
     if (summon) {
       if (summon.id === "omarchy.menu") {
+        root.targetWindowAddress = targetWindowAddress
         root.open(summon.payload)
         return
       }
-      if (root.shell && root.shell.summon(summon.id, summon.payload)) return
+      if (root.shell) {
+        var payload = Commons.Util.withTargetWindow(summon.payload, targetWindowAddress)
+        if (root.shell.summon(summon.id, payload)) return
+      }
+    }
+
+    var targetOverlay = MenuModel.overlayTargetForAction(itemId, command)
+    if (targetOverlay && targetWindowAddress !== null && targetWindowAddress !== undefined) {
+      Util.execDetached(command, {
+        OMARCHY_TARGET_WINDOW: String(targetWindowAddress),
+        OMARCHY_TARGET_WINDOW_PLUGIN: targetOverlay
+      })
+      return
     }
 
     Util.execDetached(command)
@@ -1035,10 +1053,15 @@ Item {
   function applySelected(id, action) {
     if (!id) { cancel(); return }
 
+    var targetAddr = root.targetWindowAddress !== null
+      ? String(root.targetWindowAddress)
+      : (root.shell && typeof root.shell.activeOriginWindowAddress === "function"
+          ? root.shell.activeOriginWindowAddress()
+          : Commons.Util.originWindowAddress(Hyprland.activeToplevel, Hyprland.focusedWorkspace, Hyprland.focusedMonitor, null, null))
     applySerial = requestSerial
     opened = false
     filterText = ""
-    root.runAction(action)
+    root.runAction(action, targetAddr, id)
   }
 
   function cancel() {

@@ -1,6 +1,7 @@
 pragma Singleton
 import Quickshell
 import QtQuick
+import "WindowOrigin.js" as WindowOrigin
 
 // Shared utility helpers used across plugins. Pure functions only — no
 // state. Anything stateful belongs on Color, Style, or a service.
@@ -92,23 +93,31 @@ QtObject {
     return "'" + String(value || "").replace(/'/g, "'\\''") + "'"
   }
 
-  function childEnvPrefix() {
+  function childEnvPrefix(extraEnv) {
     var prefix = [
       "env",
       "-u", "MALLOC_CONF",
       "-u", "QT_NO_XDG_DESKTOP_PORTAL",
       "-u", "OMARCHY_CHILD_QT_QPA_PLATFORMTHEME",
       "-u", "OMARCHY_STARTUP_BACKGROUND",
-      "-u", "OMARCHY_STARTUP_COVER_IMAGE"
+      "-u", "OMARCHY_STARTUP_COVER_IMAGE",
+      "-u", "OMARCHY_TARGET_WINDOW",
+      "-u", "OMARCHY_TARGET_WINDOW_PLUGIN"
     ]
     var savedTheme = Quickshell.env("OMARCHY_CHILD_QT_QPA_PLATFORMTHEME")
     if (savedTheme && savedTheme.length > 0) prefix.push("QT_QPA_PLATFORMTHEME=" + savedTheme)
     else prefix.push("-u", "QT_QPA_PLATFORMTHEME")
+    if (extraEnv && typeof extraEnv === "object") {
+      for (var k in extraEnv) {
+        if (Object.prototype.hasOwnProperty.call(extraEnv, k) && extraEnv[k] !== null && extraEnv[k] !== undefined)
+          prefix.push(k + "=" + String(extraEnv[k]))
+      }
+    }
     return prefix
   }
 
-  function execDetached(command) {
-    Quickshell.execDetached(childEnvPrefix().concat(["bash", "-lc", command]))
+  function execDetached(command, extraEnv) {
+    Quickshell.execDetached(childEnvPrefix(extraEnv).concat(["bash", "-lc", command]))
   }
 
   // Run an argv vector without a shell interpreting it: the constant `exec "$@"`
@@ -237,5 +246,21 @@ QtObject {
     for (var i = 0; i < barSections.length; i++)
       out[barSections[i]] = normalizeLayoutSection(src[barSections[i]])
     return out
+  }
+
+  function parseSpecialEvent(eventName, eventData) {
+    return WindowOrigin.parseSpecialEvent(eventName, eventData)
+  }
+
+  function originWindowAddress(activeToplevel, focusedWorkspace, focusedMonitor, activeSpecialByMonitor, hasLiveActiveWindow) {
+    return WindowOrigin.originAddress(activeToplevel, focusedWorkspace, focusedMonitor, activeSpecialByMonitor, hasLiveActiveWindow)
+  }
+
+  function withTargetWindow(payloadJson, targetWindowAddress, targetWindowPlugin) {
+    return WindowOrigin.withTargetWindow(payloadJson, targetWindowAddress, targetWindowPlugin)
+  }
+
+  function extractTargetWindow(payloadJson) {
+    return WindowOrigin.extractTargetWindow(payloadJson)
   }
 }

@@ -2,19 +2,120 @@
 
 # omarchy:summary=Insert an emoji into the focused application
 # omarchy:group=menu
-# omarchy:args=<emoji>
+# omarchy:args=[--window <address>] <emoji>
 # omarchy:hidden=true
 
-emoji="${1:-}"
+has_target_window=false
+target_window=""
 copy_pid=""
+
+while (( $# > 0 )); do
+  case "$1" in
+    --window)
+      if (( $# < 2 )); then
+        echo "Usage: omarchy-menu-emoji-insert [--window <address>] <emoji>" >&2
+        exit 1
+      fi
+      has_target_window=true
+      target_window="$2"
+      shift 2
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+emoji="${1:-}"
 
 [[ -n $emoji ]] || exit
 
-printf '%s' "$emoji" | wl-copy --type text/plain --sensitive --foreground &
-copy_pid=$!
+source "$OMARCHY_PATH/shell/plugins/clipboard/paste.sh" || exit 1
 
-sleep 0.15
-wtype -M shift -k Insert -m shift 2>/dev/null || true
-sleep 0.2
+if [[ $has_target_window == "true" ]]; then
+  if ! normalize_origin "$target_window"; then
+    echo "Invalid window address: $target_window" >&2
+    exit 1
+  fi
+fi
 
-kill "$copy_pid" 2>/dev/null || true
+cleanup() {
+  if [[ -n $copy_pid ]]; then
+    kill "$copy_pid" 2>/dev/null || true
+    wait "$copy_pid" 2>/dev/null || true
+  fi
+}
+
+trap cleanup EXIT
+
+start_wl_copy() {
+  wl-copy --type text/plain --sensitive --foreground -- "$emoji" </dev/null >/dev/null 2>&1 &
+  copy_pid=$!
+}
+
+clipboard_matches() {
+  local got status
+  got=$(
+    timeout 0.2 wl-paste --type text/plain --no-newline 2>/dev/null
+    status=$?
+    printf x
+    exit "$status"
+  ) || return 1
+  [[ $got == "${emoji}x" ]]
+}
+
+now_ms() {
+  local raw="${EPOCHREALTIME:-}"
+  if [[ $raw =~ ^([0-9]+)\.([0-9]{3}) ]]; then
+    printf '%s%s' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+  else
+    date +%s%3N
+  fi
+}
+
+ensure_clipboard_ready() {
+  local try deadline now
+
+  deadline=$(( $(now_ms) + 1500 ))
+
+  for try in 1 2; do
+    if [[ -z $copy_pid ]] || ! kill -0 "$copy_pid" 2>/dev/null; then
+      start_wl_copy
+    fi
+
+    while true; do
+      if ! kill -0 "$copy_pid" 2>/dev/null; then
+        break
+      fi
+      if clipboard_matches; then
+        sleep 0.05
+        return 0
+      fi
+      now=$(now_ms)
+      if (( now >= deadline )); then
+        return 1
+      fi
+      sleep 0.02
+    done
+
+    now=$(now_ms)
+    if (( now >= deadline )); then
+      return 1
+    fi
+  done
+
+  return 1
+}
+
+wait_for_overlay_close "omarchy-emojis" || exit 0
+refocus_origin || exit 0
+
+start_wl_copy
+ensure_clipboard_ready || exit 1
+
+paste_clipboard --universal || exit 0
+sleep 0.3

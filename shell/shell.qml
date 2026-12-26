@@ -1325,6 +1325,42 @@ ShellRoot {
     return true
   }
 
+  property var activeSpecialByMonitor: ({})
+  property var hasLiveActiveWindow: null
+
+  Connections {
+    target: typeof Hyprland !== "undefined" ? Hyprland : null
+    function onRawEvent(event) {
+      if (!event || !event.name) return
+      var name = String(event.name)
+      if (name === "activewindowv2") {
+        shell.hasLiveActiveWindow = String(event.data || "").trim() !== ""
+      } else if (name === "activespecial" || name === "activespecialv2") {
+        var parsed = Commons.Util.parseSpecialEvent(name, event.data)
+        if (!parsed || !parsed.monitor) return
+        var next = ({})
+        for (var m in shell.activeSpecialByMonitor) next[m] = shell.activeSpecialByMonitor[m]
+        next[parsed.monitor] = parsed.workspace
+        shell.activeSpecialByMonitor = next
+      }
+    }
+  }
+
+  function activeOriginWindowAddress() {
+    if (typeof Hyprland === "undefined") return ""
+    return Commons.Util.originWindowAddress(
+      Hyprland.activeToplevel,
+      Hyprland.focusedWorkspace,
+      Hyprland.focusedMonitor,
+      shell.activeSpecialByMonitor,
+      shell.hasLiveActiveWindow
+    )
+  }
+
+  function extractTargetWindow(payloadJson) {
+    return Commons.Util.extractTargetWindow(payloadJson)
+  }
+
   function summon(pluginId, payloadJson) {
     if (shell.startupDeferring || deferredStartupTimer.running) {
       if (!shell.pluginReloading) shell.syncPanelEntries()
@@ -1354,16 +1390,26 @@ ShellRoot {
       if (!summoned) console.warn("summon: no live bar widget for:", id)
       return summoned === true
     }
+    var extracted = typeof shell.extractTargetWindow === "function"
+      ? shell.extractTargetWindow(payloadJson)
+      : { hasTarget: false, targetWindowAddress: "", targetWindowPlugin: "", payload: payloadJson || "" }
+    var targetMatchesPlugin = extracted.hasTarget && (
+      !extracted.targetWindowPlugin || shell.pluginRegistry.resolveEnabledId(extracted.targetWindowPlugin) === id
+    )
+    var targetAddr = targetMatchesPlugin
+      ? extracted.targetWindowAddress
+      : (typeof shell.activeOriginWindowAddress === "function" ? shell.activeOriginWindowAddress() : "")
+
     var next = ({})
     for (var k in openPanelIds) next[k] = openPanelIds[k]
     next[id] = true
     openPanelIds = next
 
-    // Stash payload so the Loader.onLoaded handler can hand it to open().
+    // Stash payload and captured origin together so hide() cancels both.
     var pending = ({})
     for (var p in pendingPayloads) pending[p] = pendingPayloads[p].slice()
     var queue = pending[id] || []
-    queue.push(payloadJson || "")
+    queue.push({ payload: extracted.payload || "", targetWindowAddress: targetAddr })
     pending[id] = queue
     pendingPayloads = pending
 
@@ -1491,7 +1537,13 @@ ShellRoot {
     if (!Array.isArray(queue) || queue.length === 0) return
     if (typeof loader.item.open === "function") {
       for (var i = 0; i < queue.length; i++) {
-        try { loader.item.open(queue[i]) } catch (e) {
+        var entry = queue[i]
+        var hasEnvelope = entry !== null && typeof entry === "object"
+        var payload = hasEnvelope ? String(entry.payload || "") : String(entry || "")
+        if ("targetWindowAddress" in loader.item) {
+          loader.item.targetWindowAddress = hasEnvelope ? String(entry.targetWindowAddress || "") : ""
+        }
+        try { loader.item.open(payload) } catch (e) {
           console.warn("plugin " + pluginId + " open() threw:", e)
         }
       }

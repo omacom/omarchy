@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
@@ -15,6 +16,7 @@ Item {
   property var manifest: null
 
   property bool opened: false
+  property var targetWindowAddress: null
   property string filterText: ""
   property int selectedIndex: 0
   property bool cursorActive: false
@@ -44,7 +46,14 @@ Item {
   property int cellHeight: Math.max(Style.space(44), Style.font.display + Style.spacing.md)
   property int columns: Math.max(1, Math.floor((cardWidth - contentMargin * 2) / cellWidth))
 
+  onOpenedChanged: if (!opened) root.targetWindowAddress = null
+
   function open(payloadJson) {
+    if (root.targetWindowAddress === null) {
+      root.targetWindowAddress = (root.shell && typeof root.shell.activeOriginWindowAddress === "function")
+        ? root.shell.activeOriginWindowAddress()
+        : Commons.Util.originWindowAddress(Hyprland.activeToplevel, Hyprland.focusedWorkspace, Hyprland.focusedMonitor, null, null)
+    }
     root.opened = true
     root.filterText = ""
     root.selectedIndex = 0
@@ -151,8 +160,11 @@ Item {
 
   function applySelected(emoji) {
     if (!emoji) return
+    var target = root.targetWindowAddress ? String(root.targetWindowAddress) : ""
     root.dismiss()
-    Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-menu-emoji-insert", emoji])
+    if (!target) return
+    var command = [root.omarchyPath + "/bin/omarchy-menu-emoji-insert", "--window", target, "--", emoji]
+    Quickshell.execDetached(command)
   }
 
   PointerMoveGate {
