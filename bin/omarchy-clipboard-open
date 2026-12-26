@@ -51,8 +51,19 @@ open_image() {
 open_text() {
   local text="$1"
   local url=""
+  local path=""
   local open_dir=""
   local open_file=""
+  local file_uri='^[[:space:]]*file://(localhost)?(/([^[:cntrl:]]*[^[:space:]])?)[[:space:]]*$'
+
+  # A copied file is a single percent-encoded URI. %00 can't be part of a path.
+  if [[ $text =~ $file_uri && $text != *%00* ]]; then
+    path=${BASH_REMATCH[2]//\\/\\\\}
+    printf -v path '%b' "${path//%/\\x}"
+    if [[ -e $path ]]; then
+      exec setsid omarchy-launch-app -- xdg-open "$path"
+    fi
+  fi
 
   url=$(grep -Eom1 'https?://[^[:space:]"'\''<>]+' <<<"$text" || true)
   if [[ -z $url && $text =~ ^[[:space:]]*([[:alnum:]][[:alnum:].-]+\.[[:alpha:]]{2,})(/[^[:space:]]*)?[[:space:]]*$ ]]; then
