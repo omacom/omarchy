@@ -423,8 +423,13 @@ start_screenrecording() {
   [[ $WEBCAM == "true" ]] && start_webcam_overlay "$target"
   start_cancelled && return 1
 
-  local filename="$OUTPUT_DIR/screenrecording-$(date +'%Y-%m-%d_%H-%M-%S').mp4"
-  local backend pid=""
+  local timestamp filename suffix=0 backend pid=""
+  timestamp=$(date +'%Y-%m-%d_%H-%M-%S')
+  filename="$OUTPUT_DIR/screenrecording-$timestamp.mp4"
+  while [[ -e $filename || -L $filename ]]; do
+    ((++suffix))
+    filename="$OUTPUT_DIR/screenrecording-$timestamp-$suffix.mp4"
+  done
 
   for backend in $(recorder_backends); do
     [[ $backend == "wf-recorder" && $target == "portal" ]] && continue
