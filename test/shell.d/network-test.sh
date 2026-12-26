@@ -1007,9 +1007,12 @@ pass "wifi CLI forget, password, band, and radio toggle work cleanly"
 TEST_EXTERNAL_FIRST=1 eth_cli disconnect
 grep -Fxq "device disconnect eth0" "$NET_STATE_DIR/nmcli.log" || fail "prefer a managed connection over an external one"
 printf 'connected\n' >"$NET_STATE_DIR/eth0_state"
+unbound_uuid=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
 TEST_ETH_PROFILE=eth1 eth_cli dhcp eth1
-grep -q "connection modify uuid aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa " "$NET_STATE_DIR/nmcli.log" ||
+grep -q "connection modify uuid $unbound_uuid " "$NET_STATE_DIR/nmcli.log" ||
   fail "a disconnected interface can use its namesake unbound profile"
+grep -Fxq "connection up uuid $unbound_uuid ifname eth1" "$NET_STATE_DIR/nmcli.log" ||
+  fail "DHCP must activate the unbound profile on the requested adapter"
 
 office_uuid=22222222-2222-2222-2222-222222222222
 TEST_ETH_PROFILE=eth0 eth_cli connect eth0
