@@ -68,7 +68,7 @@ PopupWindow {
 
   default property alias contentItem: contentHolder.children
 
-  visible: open || card.opacity > 0
+  visible: (!anchorWindow || anchorWindow.visible) && (open || card.opacity > 0)
   color: "transparent"
   // A closing card stays mapped until its fade ends; it must not take clicks
   // meant for the bar underneath while it does.
@@ -87,7 +87,7 @@ PopupWindow {
   // grab and we close the popup. Skipped for hover-mode popups so the cursor
   // can move freely between the trigger and the popup.
   HyprlandFocusGrab {
-    active: root.open && root.triggerMode === "click"
+    active: root.open && root.triggerMode === "click" && (!root.anchorWindow || root.anchorWindow.visible)
     windows: root.anchorWindow ? [root, root.anchorWindow] : [root]
     onCleared: root.close()
   }
