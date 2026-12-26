@@ -106,12 +106,16 @@ trap 'tmux kill-server 2>/dev/null || true; rm -rf -- "$test_dir"' EXIT
 tmux set-option -g default-command 'sleep 30'
 timeout 10 script -qec '"$ROOT/bin/omarchy-launch-terminal-tmux"' /dev/null </dev/null >/dev/null &
 launcher=$!
-for _ in {1..100}; do
+# Let the launcher's timeout bound the wait, even on a busy runner.
+attached=""
+while kill -0 "$launcher" 2>/dev/null; do
   attached=$(tmux list-clients -F '#{session_name}')
-  [[ -n $attached ]] && break
+  if [[ -n $attached ]]; then
+    tmux detach-client
+    break
+  fi
   sleep 0.05
 done
-tmux detach-client
-wait "$launcher"
+wait "$launcher" || fail "tmux launcher failed or timed out"
 [[ $attached == "Work" ]] || fail "launcher attaches to Work when Other exists" "attached to $attached"
 pass "terminal launcher targets the Work tmux session"
