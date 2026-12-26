@@ -389,19 +389,5 @@ multiline_shown="${multiline_raw:0:38} ... ${multiline_raw: -37}"
 [[ $(requester "$multiline_shown") == $'agy\tAntigravity\t1' ]] || fail "polkit still recognizes the agent behind a multi-line pkexec command"
 pass "polkit still recognizes the agent behind a multi-line pkexec command"
 
-agent_qml="$ROOT/shell/plugins/polkit/PolkitAgent.qml"
-qml_matches() {
-  local file=$1
-  local pattern=$2
-  tr '\n\r\t' '   ' < "$file" | grep -Eq "$pattern"
-}
-
-qml_matches "$agent_qml" 'id: *agentLoader' ||
-  fail "polkit agent is not hosted in a Loader for re-registration"
-qml_matches "$agent_qml" 'function +recreateAgent\(' ||
-  fail "polkit agent has no recreate path after failed registration"
-qml_matches "$agent_qml" 'maxRegisterAttempts' ||
-  fail "polkit agent registration recovery is not bounded"
-qml_matches "$agent_qml" 'id: *startupRegisterTimer' ||
-  fail "polkit agent does not poll for a silent registration failure"
-pass "polkit agent recovers from stale registration"
+# Recovery is exercised by polkit-agent-recovery-test.sh. Source-name checks
+# here would still pass if recreate never ran.
