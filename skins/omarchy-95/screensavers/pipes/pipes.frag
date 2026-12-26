@@ -73,11 +73,15 @@ void pipe(vec4 from, vec4 at, vec4 to) {
   ball(head, RADIUS, to.w);
 }
 
+// Without the bitwise operators this is usually written with, which NVIDIA
+// refuses in the older GLSL that Qt picks there.
+float bayer2(vec2 p) {
+  p = mod(floor(p), 2.0);
+  return fract(p.x * 0.5 + p.y * 0.75);
+}
+
 float bayer(vec2 p) {
-  ivec2 c = ivec2(mod(p, 4.0));
-  int x = c.x ^ c.y;
-  int v = ((x & 1) << 3) | ((c.y & 1) << 2) | (x & 2) | ((c.y & 2) >> 1);
-  return (float(v) + 0.5) / 16.0;
+  return bayer2(p) + bayer2(p * 0.5) * 0.25 + 0.03125;
 }
 
 float scatter(vec2 p) {
