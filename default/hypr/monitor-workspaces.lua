@@ -39,6 +39,9 @@ local written = nil
 -- Connector -> identity for the monitors plugged in now.
 local current = {}
 
+-- Connector -> callback for the latest deferred removal.
+local pending_removals = {}
+
 local function load_blocks()
   local file = io.open(STATE_FILE, "r")
   if not file then
@@ -697,7 +700,11 @@ hl.on("config.reloaded", function()
 end)
 
 hl.on("monitor.added", function(monitor)
-  M.reconcile(monitor and monitor.name)
+  local name = monitor and monitor.name
+  if name then
+    pending_removals[name] = nil
+  end
+  M.reconcile(name)
 end)
 
 -- Hyprland reports the removal from inside the monitor's teardown, where moving
@@ -705,9 +712,20 @@ end)
 -- reconcile once the teardown has returned.
 hl.on("monitor.removed", function(monitor)
   local name = monitor and monitor.name
-  hl.timer(function()
+  if not name then
+    return
+  end
+
+  local function reconcile_removal()
+    if pending_removals[name] ~= reconcile_removal then
+      return
+    end
+    pending_removals[name] = nil
     M.reconcile(nil, name)
-  end, { type = "oneshot", timeout = 1 })
+  end
+
+  pending_removals[name] = reconcile_removal
+  hl.timer(reconcile_removal, { type = "oneshot", timeout = 1 })
 end)
 
 o.workspaces = M
