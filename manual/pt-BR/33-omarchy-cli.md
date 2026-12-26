@@ -1,10 +1,10 @@
 # O comando omarchy
 
-Em geral, o Omarchy é controlado pelas teclas de atalho e pelo menu do Omarchy (`Super + Space`). Mas tudo o que eles fazem também é um comando que você pode digitar no terminal: `omarchy`, a CLI (interface de linha de comando) do Omarchy. Isso é especialmente útil para scripts, para suas próprias teclas de atalho e quando você tem um agente de IA trabalhando com você em personalização ou configuração.
+O Omarchy geralmente é controlado pelas teclas de atalho e pelo menu do Omarchy (`Super + Space`). Mas tudo o que eles fazem também é um comando que você pode digitar no terminal: `omarchy`, a CLI (interface de linha de comando) do Omarchy. Isso é particularmente útil para scripts, para as suas próprias teclas de atalho e quando você tem um agente de IA trabalhando com você em personalização ou configuração.
 
 Você pode ver tudo o que está disponível executando `omarchy` no terminal.
 
-É algo assim:
+Ele se parece com algo assim:
 
 ```
 ~ ❯ omarchy
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-A saída real também lista as opções que cada comando aceita.
+A saída real também lista as opções aceitas por cada comando.
 
-Todo comando também aceita `--help`, seja para um grupo inteiro (`omarchy capture --help`), seja para um único comando (`omarchy capture screenshot --help`).
+Cada comando também aceita `--help`, seja você consultando um grupo inteiro (`omarchy capture --help`) ou um único comando (`omarchy capture screenshot --help`).
 
 ### Abrindo o menu pelo terminal
 
-O menu do Omarchy também pode ser controlado por script, o que é prático para suas próprias teclas de atalho. `omarchy menu` o abre na raiz, e você pode ir direto para qualquer ponto da árvore nomeando-o: `omarchy menu summon appearance.theme` vai direto para o seletor de temas, `omarchy menu toggle system` abre o menu do sistema e o fecha de novo se ele já estiver aberto, e `omarchy menu close` o fecha.
+O menu do Omarchy também pode ser controlado por script, o que é útil para as suas próprias teclas de atalho. `omarchy menu` abre o menu na raiz, e você pode ir direto para qualquer ponto da árvore nomeando-o: `omarchy menu summon theme` vai direto para o seletor de temas, `omarchy menu toggle system` abre o menu do sistema e o fecha de novo se ele já estiver aberto, e `omarchy menu close` o fecha.
 
-### Diagnósticos
+### Diagnóstico
 
-Execute `omarchy debug --no-sudo --print` para imprimir diagnósticos e gravar `/tmp/omarchy-debug.log` sem um prompt de sudo. Consulte [solução de problemas](50-troubleshooting.md) para saber mais.
+Execute `omarchy debug --no-sudo --print` para imprimir o diagnóstico e gravar `/tmp/omarchy-debug.log` sem um prompt de sudo. Consulte [solução de problemas](50-troubleshooting.md) para saber mais.
