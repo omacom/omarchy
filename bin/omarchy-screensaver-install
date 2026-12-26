@@ -41,24 +41,30 @@ SCREENSAVER_PATH="$SCREENSAVERS/$NAME"
 # changed since (files edited or added, ignored ones too, changes stashed,
 # commits its remote never saw) is never written over. The quotes keep the URL
 # from being read as a pattern, and a clone git can't read is not vouched for.
-if [[ -e $SCREENSAVER_PATH || -L $SCREENSAVER_PATH ]]; then
-  if [[ -L $SCREENSAVER_PATH || $(git -C "$SCREENSAVER_PATH" config --get remote.origin.url 2>/dev/null) != "$REPO_URL" ]]; then
+replaceable() {
+  local path=$1 changes unpushed stashes trees
+  if [[ -L $path || ! -d $path/.git || $(git -C "$path" config --get remote.origin.url 2>/dev/null) != "$REPO_URL" ]]; then
     echo "Error: ~/.config/omarchy/screensavers/$NAME is already a screensaver of yours. Rename or remove it first."
-    exit 1
+    return 1
   fi
 
-  if ! changes=$(git -C "$SCREENSAVER_PATH" status --ignored --porcelain) || [[ -n $changes ]] ||
-    ! unpushed=$(git -C "$SCREENSAVER_PATH" log HEAD --branches --not --remotes --oneline) || [[ -n $unpushed ]] ||
-    [[ -n $(git -C "$SCREENSAVER_PATH" stash list) ]]; then
-    echo "Error: ~/.config/omarchy/screensavers/$NAME has local changes. Remove it first, or keep them somewhere else."
-    exit 1
+  if ! changes=$(git -C "$path" status --ignored --porcelain --untracked-files=all) || [[ -n $changes ]] ||
+    ! unpushed=$(git -C "$path" log HEAD --branches --not --remotes --oneline) || [[ -n $unpushed ]] ||
+    ! stashes=$(git -C "$path" stash list) || [[ -n $stashes ]] ||
+    ! trees=$(git -C "$path" worktree list --porcelain) || [[ $trees == *$'\nworktree '* ]]; then
+    echo "Error: ~/.config/omarchy/screensavers/$NAME has local changes or linked worktrees. Remove it first, or keep them somewhere else."
+    return 1
   fi
+}
+
+if [[ -e $SCREENSAVER_PATH || -L $SCREENSAVER_PATH ]]; then
+  replaceable "$SCREENSAVER_PATH" || exit 1
 fi
 
 # The clone is made and checked beside the screensavers before it takes its
 # place, so a failed reinstall leaves the one that was there.
-mkdir -p "$SCREENSAVERS"
-FRESH=$(mktemp -d "$SCREENSAVERS/.install.XXXXXX")
+mkdir -p "$SCREENSAVERS" || exit 1
+FRESH=$(mktemp -d "$SCREENSAVERS/.install.XXXXXX") || exit 1
 trap 'rm -rf "$FRESH"' EXIT
 
 if ! git clone --depth 1 -- "$REPO_URL" "$FRESH/screensaver"; then
@@ -71,7 +77,38 @@ if [[ ! -f $FRESH/screensaver/Screensaver.qml ]]; then
   exit 1
 fi
 
-rm -rf "$SCREENSAVER_PATH"
-mv "$FRESH/screensaver" "$SCREENSAVER_PATH"
+if [[ -e $SCREENSAVER_PATH || -L $SCREENSAVER_PATH ]]; then
+  replaceable "$SCREENSAVER_PATH" || exit 1
+
+  # Preserve preferences on a same-branch reinstall. If upstream renamed
+  # its default, use the new clone's tracking configuration. Never silently
+  # switch a user who checked out a different branch.
+  cp -p "$SCREENSAVER_PATH/.git/config" "$FRESH/original-config" || exit 1
+  if cmp -s "$SCREENSAVER_PATH/.git/HEAD" "$FRESH/screensaver/.git/HEAD"; then
+    cp -p "$FRESH/original-config" "$FRESH/screensaver/.git/config" || exit 1
+  else
+    branch=$(git -C "$SCREENSAVER_PATH" symbolic-ref --short HEAD) || exit 1
+    default=$(git -C "$SCREENSAVER_PATH" symbolic-ref refs/remotes/origin/HEAD) || exit 1
+    if [[ $default != "refs/remotes/origin/$branch" ]]; then
+      echo "Error: the installed screensaver is on a different branch." >&2
+      exit 1
+    fi
+  fi
+
+  # Exchange atomically. Once the old checkout can be in FRESH, never let
+  # the exit trap remove it. Check again for edits racing the exchange.
+  trap - EXIT
+  if ! mv -T --exchange --no-copy "$FRESH/screensaver" "$SCREENSAVER_PATH"; then
+    rm -rf "$FRESH"
+    exit 1
+  fi
+  if ! replaceable "$FRESH/screensaver" || ! cmp -s "$FRESH/screensaver/.git/config" "$FRESH/original-config"; then
+    echo "Original screensaver saved at $FRESH/screensaver" >&2
+    exit 1
+  fi
+  rm -rf "$FRESH"
+else
+  mv -T --update=none-fail "$FRESH/screensaver" "$SCREENSAVER_PATH" || exit 1
+fi
 
 omarchy-screensaver-set "$NAME"

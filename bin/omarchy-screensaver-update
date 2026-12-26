@@ -4,15 +4,29 @@
 
 # Only the screensavers that came from a clone. A symlinked one is someone's
 # working copy, and one made here has no upstream to pull from until it is
-# shared. Its author's own commits are never merged into: only a pull that fast
-# forwards is made.
+# shared. Its author's own commits are never merged into: only fast forwards are allowed.
+update() (
+  cd "$1" || exit 1
+  git fetch || exit 1
+  upstream=$(git rev-parse --verify '@{upstream}') || exit 1
+
+  # Validate the exact commit we will merge, before touching the checkout.
+  # Follow links within the tree without consulting the local filesystem.
+  mode=$(git cat-file --batch-check='%(objectmode)' --follow-symlinks <<<"$upstream:Screensaver.qml") || exit 1
+  if [[ $mode != "100644" && $mode != "100755" ]]; then
+    echo "Error: upstream has no regular Screensaver.qml at its root." >&2
+    exit 1
+  fi
+  git merge --ff-only --no-overwrite-ignore "$upstream"
+)
+
 status=0
 
 for screensaver in ~/.config/omarchy/screensavers/*; do
   [[ ! -L $screensaver && -d $screensaver/.git ]] || continue
   git -C "$screensaver" rev-parse --verify --quiet '@{upstream}' >/dev/null || continue
   echo "Updating: $(basename "$screensaver")"
-  git -C "$screensaver" pull --ff-only || status=1
+  update "$screensaver" || status=1
 done
 
 exit $status
