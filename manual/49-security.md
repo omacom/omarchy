@@ -79,7 +79,13 @@ The firewall is on by default and blocks all incoming traffic, with a few except
 Two more things are locked down that you might expect to be open:
 
 - **SSH is off** until you turn it on via _Setup > Security > SSH > Allow Logins_, which authorizes your SSH key, turns off password logins, and only then opens port 22 (rate limited against brute force). _Stop Logins_ in the same menu turns it off again.
-- **Docker can't open ports to the world by accident.** Omarchy uses the [ufw-docker](https://github.com/chaifeng/ufw-docker) setup to keep your containers from being exposed.
+- **System Docker ports are filtered** using [ufw-docker](https://github.com/chaifeng/ufw-docker). The rootless development daemon publishes through user processes instead. Bind development ports to `127.0.0.1` to keep them local.
+
+## Docker isolation
+
+[Development containers](31-development-tools.md#docker) run as your account, not as root. Omarchy does not put you in the `docker` group: access to the system daemon would let any process running as you mount the host filesystem and change it as root.
+
+The [Windows VM](24-windows-vm.md) needs devices and elevated networking. Its separate system Docker socket is root-only after setup, and VM operations require authorization. During upgrade Omarchy checks the whole development workload before stopping containers. It won't silently drop privileges, change a network, rerun an exited process or copy an unverified shared volume. A blocked transfer remains pending independently of other system updates.
 
 ## Where your software comes from
 

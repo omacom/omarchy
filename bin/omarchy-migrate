@@ -31,6 +31,13 @@ done
 OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
 STATE_DIR="${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}"
 MIGRATIONS_DIR="$OMARCHY_PATH/migrations"
+DOCKER_TRANSFER="$OMARCHY_PATH/default/docker/rootless/migrate.sh"
+
+# Workload transfer is independent of the ordered system repairs. Its own
+# verified account marker, never a timestamp or a skel file, closes this job.
+docker_transfer_pending() {
+  [[ -f $DOCKER_TRANSFER && ! -f $HOME/.local/state/omarchy/rootless-docker/enabled ]]
+}
 
 migration_entries() {
   [[ -d $MIGRATIONS_DIR ]] || return 0
@@ -44,7 +51,7 @@ migration_entries() {
   done
 }
 
-pending_migrations() {
+pending_ordered_migrations() {
   local name file marker
 
   while IFS=$'\t' read -r name file marker; do
@@ -53,6 +60,13 @@ pending_migrations() {
       printf '%s\n' "$name"
     fi
   done < <(migration_entries)
+}
+
+pending_migrations() {
+  pending_ordered_migrations
+  if docker_transfer_pending; then
+    echo "rootless-docker"
+  fi
 }
 
 if [[ $mode == "pending" ]]; then
@@ -84,13 +98,13 @@ wait_for_pacman_transaction
 
 # An older omarchy-update stays in memory across pacman -Syu when a package
 # upgrade revokes a temporary passwordless sudo grant, so re-authenticate once
-# here before running pending migrations.
-if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]] && [[ -n $(pending_migrations) ]] && ! sudo -n true 2>/dev/null; then
+# here before ordered repairs. The separate Docker transfer checks for a live
+# user manager and contention before requesting its own authorization.
+if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]] && [[ -n $(pending_ordered_migrations) ]] && ! sudo -n true 2>/dev/null; then
   sudo true || exit 1
 fi
 
 mkdir -p "$STATE_DIR"
-[[ -d $MIGRATIONS_DIR ]] || exit 0
 
 deferred=0
 while IFS=$'\t' read -r name file marker <&3; do
@@ -116,6 +130,18 @@ while IFS=$'\t' read -r name file marker <&3; do
     touch "$marker"
   fi
 done 3< <(migration_entries)
+
+# A legacy ONCE deployment or an unsupported Compose project can need manual
+# work indefinitely. Retry after all ordered repairs, including future ones.
+if (( ! deferred )) && docker_transfer_pending; then
+  status=0
+  OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$DOCKER_TRANSFER" || status=$?
+  if (( status == 75 )); then
+    deferred=1
+  elif (( status != 0 )); then
+    exit "$status"
+  fi
+fi
 
 # Clear a login-time notification the user left sitting there and then resolved
 # by running migrations some other way. The substring matches both the current

@@ -822,9 +822,6 @@
     "label": "Turn Off gcr Agent",
     "description": "Stop gcr's SSH agent, so SSH uses one you set up yourself"
   },
-  "setup.security.sudoless-docker": {
-    "label": "Sudoless Docker"
-  },
   "setup.security.passwordless-sudo": {
     "label": "Passwordless Sudo"
   },
@@ -1321,9 +1318,6 @@
   },
   "remove.security.fido2": {
     "label": "Security Key"
-  },
-  "remove.security.sudoless-docker": {
-    "label": "Sudoless Docker"
   },
   "remove.ai.desktop.hermes": {
     "label": "Hermes"

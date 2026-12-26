@@ -2,6 +2,8 @@
 
 When there's a Windows program you absolutely must have, like Microsoft Office, you can run Windows 11 in a virtual machine (VM) right on your Omarchy desktop. It's meant for regular applications: there's no GPU passthrough, so it's not suitable for gaming or video editing. It's available on x86_64 and aarch64 machines (installing Windows 11 on Arm on aarch64, including Apple Silicon Macs running Omarchy).
 
+Windows needs access to KVM, the network tunnel and elevated networking capabilities. It runs on a separate system Docker daemon, not your rootless development daemon. Installing, launching, stopping, checking or removing the VM requires `sudo` in a terminal or a graphical authorization prompt.
+
 ## Installing
 
 Before you start, check two things:
@@ -52,6 +54,6 @@ If this computer shipped with Windows, the OEM key is still in firmware even aft
 
 To change the resource allocation later, run `omarchy windows vm install` in a terminal, which rewrites the VM's configuration from your answers.
 
-The VM's Docker Compose file lives at `/var/lib/omarchy/windows/docker-compose.yml` and is owned by root, so a process running as you can't rewrite it. If you need to hand-edit it (for example to mount a USB device), edit it with `sudo` and see all the options on [the Dockur Windows project](https://github.com/dockur/windows).
+The VM's Docker Compose file lives at `/var/lib/omarchy/windows/docker-compose.yml`. Only root can read or write it. Your private copy of the login credentials for RDP lives in `~/.config/windows/credentials`. The VM uses protected mounts for the disk and shared directory. Change settings through `omarchy windows vm install`; the automatic migration refuses custom device or mount arrangements it can't verify.
 
 To get rid of the whole thing, use _Remove > Windows_ from the Omarchy menu. That deletes the VM's disk in `~/.windows` and everything installed inside Windows, so copy anything you need out of the VM first. Your shared `~/Windows` folder is left alone.

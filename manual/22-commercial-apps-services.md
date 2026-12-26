@@ -40,7 +40,11 @@ It gets a [panel in the top bar](09-the-top-bar.md#tailscale-and-dropbox), a web
 
 ## ONCE
 
-[ONCE](https://once.com/) is 37signals' line of software you buy once and run on your own server, like the Campfire chat system. Select _Install > Service > ONCE_ from the Omarchy menu to install it, which enables its background service and drops you into the ONCE terminal interface to take it from there.
+[ONCE](https://github.com/basecamp/once) installs and manages self-hosted applications such as Writebook, including updates and backups. Select _Install > Service > ONCE_ to install the patched `once-rootless` package and enable its user service. Enabling startup before login needs administrator access once; ONCE and its applications then run as your user.
+
+Run `omarchy launch once` to open the interface, or pass ONCE commands such as `omarchy launch once list`. Local applications use addresses like `http://writebook.localhost:8080`. The proxy binds only to your computer's loopback address; public hosting and automatic public HTTPS are not configured by this installer. Background work continues after logout.
+
+Existing rootful ONCE installations need an explicit backup/restore migration. A legacy ONCE package or an active or enabled legacy system service keeps Docker transfer pending, not other updates. The installer won't replace a legacy package, disable its service or adopt its data. Test restored applications before retiring the old deployment, then rerun `omarchy-migrate`. The `once-rootless` package alone doesn't block transfer.
 
 ## NordVPN
 

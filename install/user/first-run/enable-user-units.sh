@@ -26,6 +26,9 @@ units=(
   omarchy-crash-watch.service
   omarchy-clock-resync.timer
 )
+if [[ -f $HOME/.local/state/omarchy/rootless-docker/enabled ]]; then
+  units+=(docker.service)
+fi
 
 failed=0
 enabled=()
