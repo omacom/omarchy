@@ -218,3 +218,12 @@ for cmd in \
   assert_toggle_rejected "$cmd" "Usage: $cmd" --help bogus
 done
 pass "argument-less toggle commands handle help and reject bogus arguments without changing state"
+
+mkdir -p "$guard_home/.local/state/omarchy"
+touch "$guard_home/.local/state/omarchy/toggles"
+if HOME="$guard_home" OMARCHY_SLEEP_CONFIG_DIR="$TMPDIR/no-sleep-config" \
+  GUARD_SIDE_EFFECTS="$side_effects" PATH="$guard_bin:$ROOT/bin:$PATH" \
+  omarchy-toggle-suspend 2>/dev/null; then
+  fail "a failed suspend flag write must fail the toggle"
+fi
+[[ ! -s $side_effects ]] || fail "failed suspend toggle must not announce success"
