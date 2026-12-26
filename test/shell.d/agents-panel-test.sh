@@ -859,6 +859,8 @@ const launchLabels = new Function('lineName', [
 ].join('\n'))(p => p.providerName)
 assertEqual(launchLabels.launchLabel({ providerId: 'agy', providerName: 'Gemini' }), 'Antigravity CLI',
   "Gemini's terminal button says it opens the Antigravity CLI")
+assertEqual(launchLabels.launchLabel({ providerId: 'agy', providerName: 'Gemini', account: { id: 'work', label: 'Work' } }), 'Antigravity CLI Work',
+  "a Gemini account's terminal button names the Antigravity CLI and the account")
 assertEqual(launchLabels.launchLabel({ providerId: 'claude', providerName: 'Claude', account: { id: 'work', label: 'Work' } }), 'Claude Work',
   'a subscription whose name matches its harness keeps its account label')
 assertEqual(launchLabels.launchLabel({ providerId: 'opencode', providerName: 'OpenCode' }), 'OpenCode',

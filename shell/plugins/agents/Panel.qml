@@ -1227,7 +1227,8 @@ Panel {
   // Antigravity CLI (agy), not a Gemini application.
   function launchLabel(line) {
     if (!line) return ""
-    if (line.providerId === "agy") return "Antigravity CLI"
+    if (line.providerId === "agy")
+      return line.account ? "Antigravity CLI " + String(line.account.label || line.account.id || "") : "Antigravity CLI"
     return lineName(line)
   }
 
