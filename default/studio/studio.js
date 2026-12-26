@@ -508,7 +508,11 @@
   }
 
   async function sendPrompt(explicitText) {
-    if (!activeItem || !AGENTS.length || selectedModel === null) return;
+    if (!activeItem || !AGENTS.length) return;
+    if (selectedModel === null) {
+      showToast('Models are still loading. Try again in a moment.');
+      return;
+    }
     const input = $('prompt-input');
     const text = (explicitText ?? input.value).trim();
     if (!text) return;
