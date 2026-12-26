@@ -48,12 +48,6 @@ password_of() {
   omarchy-login-match <<<"$1"
 }
 
-# The key slot the password opens, or nothing.
-slot_of() {
-  { printf '%s' "$1" | LC_ALL=C cryptsetup open --test-passphrase --verbose --token-type passphrase-only --key-file - "$disk" 2>&1 || true; } |
-    sed -n 's/^Key slot \([0-9]*\) unlocked.*/\1/p'
-}
-
 header() {
   cryptsetup luksDump --dump-json-metadata "$disk"
 }
@@ -76,6 +70,16 @@ kill_slots() {
   prune_labels 'select(.keyslots == [])'
 }
 
+# The slots nobody is labelled with that the password opens.
+bare_slots() {
+  local bare unlabelled
+  unlabelled=$(header | jq -r '[.tokens[].keyslots[]] as $labelled | .keyslots | keys - $labelled | .[]')
+  for bare in $unlabelled; do
+    ! printf '%s' "$1" | cryptsetup open --test-passphrase --token-type passphrase-only --key-slot "$bare" --key-file - "$disk" 2>/dev/null ||
+      echo "$bare"
+  done
+}
+
 prune_labels() {
   local id
   for id in $(header | jq -r --arg type "$TOKEN" ".tokens | to_entries[] | select(.value.type == \$type) | select(.value | $1) | .key"); do
@@ -85,12 +89,10 @@ prune_labels() {
 
 # Gives a person a key slot with the new password, and prints it.
 add_slot() {
-  local uid=$1 slot bare mine_slots unlock=()
+  local uid=$1 slot mine_slots unlock=()
   # A key nobody is labelled with would go on opening the disk after they left.
-  for bare in $(header | jq -r '[.tokens[].keyslots[]] as $labelled | .keyslots | keys - $labelled | .[]'); do
-    ! printf '%s' "$new" | cryptsetup open --test-passphrase --token-type passphrase-only --key-slot "$bare" --key-file - "$disk" 2>/dev/null ||
-      fail "That password already opens the disk. Choose another."
-  done
+  slot=$(bare_slots "$new")
+  [[ -z $slot ]] || fail "That password already opens the disk. Choose another."
   slot=$(header | jq -er '.keyslots as $used | first(range(32) | tostring | select(in($used) | not))') || fail "The disk has no room for another password."
   # Naming the caller's slot saves trying everyone's, which are slow by design.
   # They have two after a password change that was cut short.
@@ -103,15 +105,18 @@ add_slot() {
 
 # Whoever makes the change must have a labelled slot of their own first.
 prepare_disk() {
-  local slot
+  local slot slots
   if omarchy-luks-tpm2 --active; then
     # Disk Lock keeps one password, and counts everyone else's as a wrong guess.
     printf '%s\0' "$mine" | omarchy-luks-tpm2 disable --clear-staged-for "$caller" || fail "Could not turn off Disk Lock."
   fi
   [[ -z $(slots_for "$caller_uid") ]] || return 0
-  slot=$(slot_of "$mine")
-  [[ -n $slot ]] || fail "Your login password doesn't open the disk. Make them the same first."
-  label_slot "$slot" "$caller_uid"
+  # Their password may be on the disk twice.
+  slots=$(bare_slots "$mine")
+  [[ -n $slots ]] || fail "Your login password doesn't open the disk. Make them the same first."
+  for slot in $slots; do
+    label_slot "$slot" "$caller_uid"
+  done
 }
 
 check_new_password() {
@@ -184,19 +189,22 @@ password() {
 }
 
 delete() {
-  local name=$1 flags=() uid home
+  local name=$1 flags=() uid home rule slots=""
   [[ ${2:-} != "--delete-home" ]] || flags=(-r)
   grep -qx -- "$name" < <(omarchy-user-list) || fail "There is nobody named $name."
   [[ $name != "$caller" ]] || fail "You can't delete yourself."
   uid=$(id -u "$name")
   # Until someone is added here, the disk's keys are none of ours.
   [[ -e $PEOPLE ]] || disk=""
-  [[ -z $disk ]] || prepare_disk
+  if [[ -n $disk ]]; then
+    prepare_disk
+    slots=$(slots_for "$uid")
+  fi
 
   # Out of the account and the disk before anything else, so stopping part way
   # leaves no way in, and deleting again finishes it.
   usermod -L -e 1 "$name"
-  [[ -z $disk ]] || kill_slots $(slots_for "$uid")
+  [[ -z $disk ]] || kill_slots $slots
   loginctl terminate-user "$name" 2>/dev/null || true
   pkill -KILL -u "$uid" || true
   # userdel refuses while any of their processes are left.
@@ -205,10 +213,11 @@ delete() {
     sleep 0.1
   done
   # Setup gives root the owner's password, which an administrator who leaves
-  # may know.
-  [[ " $(id -nG "$name") " != *" wheel "* ]] || printf 'root:%s\n' "$mine" | chpasswd
+  # may know. A locked root stays locked.
+  [[ " $(id -nG "$name") " != *" wheel "* || $(passwd -S root) != "root P "* ]] || printf 'root:%s\n' "$mine" | chpasswd
   rm -f /etc/sudoers.d/99-omarchy-nopasswd-"$uid" /etc/sudoers.d/99-omarchy-permanent-nopasswd-"$uid"
-  { grep -lZ "^$name[[:space:]]" /etc/sudoers.d/* || true; } | xargs -0r sed -i "/^$name[[:space:]]/d"
+  rule="^${name//./\\.}[[:space:]]"
+  { grep -lZ "$rule" /etc/sudoers.d/* || true; } | xargs -0r sed -i "/$rule/d"
   # Files that stay go to the caller, or the next person given this uid has them.
   home=$(getent passwd "$name" | cut -d: -f6)
   [[ ${#flags[@]} != "0" || ! -d $home ]] || chown -Rh --from="$uid" "$caller:" "$home"
