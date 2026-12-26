@@ -35,6 +35,7 @@ from .client import (
 )
 from . import computer, destructive
 from .language import reply_language_instruction, voice_phrase
+from .voice_setup import notify
 
 ROUTER_SYSTEM_PROMPT = (
   "Omarchy Voice Router. Call exactly one tool. "
@@ -2828,8 +2829,10 @@ class PreferredVoiceBrain:
   START_TIMEOUT = 12 * 60  # Match the local engine's single-node start timeout.
 
   def __init__(self, preference: BrainPreference, status: dict, agent_id: str, allow_desktop_actions: bool,
-               router: tuple[str, str, str] | None = None, *, confirm_destructive_actions: bool = True):
+               router: tuple[str, str, str] | None = None, *, confirm_destructive_actions: bool = True,
+               language: str = "en"):
     self.preference = preference
+    self.language = language
     self.initial_status = status
     self.allow_desktop_actions = allow_desktop_actions
     self.router = router
@@ -2917,6 +2920,9 @@ class PreferredVoiceBrain:
           return
         if time.monotonic() - self._attempts.get((recipe, active), float("-inf")) < 120:
           continue
+        # A model not set up yet downloads first, which can take a while.
+        if not row and not any(tried == recipe for tried, _ in self._attempts):
+          notify(voice_phrase(self.language, "voice.settingUp"), voice_phrase(self.language, "voice.brainDownloading", recipe))
         try:
           with self._warm_lock:
             if self._closed.is_set():
@@ -3125,7 +3131,7 @@ def resolve_brain(
 
   brain = PreferredVoiceBrain(
     preference, status, agent_id, allow_desktop_actions, router=router,
-    confirm_destructive_actions=confirm_destructive_actions,
+    confirm_destructive_actions=confirm_destructive_actions, language=language,
   )
   if preference.route == "local":
     brain.warm()
