@@ -112,6 +112,8 @@ mapfile -t buckets < <(
         out = (out ? out ", " : "") best_n " " s
         delete arr[best_n]
       }
+      # Decode procfs backslash pairs after grouping. Keep escaped newlines on one line.
+      gsub(/\\\\/, "\\", out)
       return out
     }
     BEGIN {
