@@ -326,13 +326,6 @@ cat >"$rt_bin/omarchy-hw-aarch64-apple" <<'SH'
 #!/bin/bash
 [[ ${MOCK_APPLE_SILICON:-false} == "true" ]]
 SH
-cat >"$rt_bin/omarchy-cmd-present" <<'SH'
-#!/bin/bash
-case $1 in
-  asahi-bless) [[ ${MOCK_HAS_ASAHI_BLESS:-false} == "true" ]] ;;
-  *) command -v "$1" >/dev/null 2>&1 ;;
-esac
-SH
 cat >"$rt_bin/omarchy-shell" <<'SH'
 #!/bin/bash
 printf 'omarchy-shell %s\n' "$*" >>"$RT_LOG"
@@ -414,14 +407,11 @@ grep -q 'omarchy-sudo-prompt .* --quiet --bootnext 0001' "$rt_log" || fail "exac
 run_reboot_to "Windows Boot Manager" || fail "exact label match succeeds"
 grep -q 'omarchy-sudo-prompt .* --quiet --bootnext 0001' "$rt_log" || fail "exact label beats earlier partial label match" "$(<"$rt_log")"
 
-# Apple Silicon backend: gated on asahi-bless and runs asahi-bless --next.
-if MOCK_APPLE_SILICON=true MOCK_HAS_ASAHI_BLESS=false run_reboot_to has-targets; then
-  fail "Apple Silicon without asahi-bless reports no targets"
-fi
-MOCK_APPLE_SILICON=true MOCK_HAS_ASAHI_BLESS=true run_reboot_to has-targets || fail "Apple Silicon with asahi-bless reports macOS target"
-[[ $(MOCK_APPLE_SILICON=true MOCK_HAS_ASAHI_BLESS=true run_reboot_to list) == $'macOS\tmacos\t\tapple' ]] || fail "Apple Silicon lists macOS target"
+# Apple Silicon backend: always exposes macOS and runs asahi-bless --next.
+MOCK_APPLE_SILICON=true run_reboot_to has-targets || fail "Apple Silicon reports macOS target"
+[[ $(MOCK_APPLE_SILICON=true run_reboot_to list) == $'macOS\tmacos\t\tapple' ]] || fail "Apple Silicon lists macOS target"
 : >"$rt_log"
-MOCK_APPLE_SILICON=true MOCK_HAS_ASAHI_BLESS=true run_reboot_to macos || fail "Apple Silicon macos target succeeds"
+MOCK_APPLE_SILICON=true run_reboot_to macos || fail "Apple Silicon macos target succeeds"
 grep -q 'omarchy-shell -q omarchy.polkit expect .* --next --set-boot-macos --yes Reboot into macOS once' "$rt_log" || fail "Apple Silicon reboot registers polkit reason" "$(<"$rt_log")"
 grep -q '^omarchy-system reboot$' "$rt_log" || fail "Apple Silicon reboot triggers omarchy-system reboot" "$(<"$rt_log")"
 pass "omarchy-system-reboot-to handles UEFI BootNext and Apple Silicon backends"
