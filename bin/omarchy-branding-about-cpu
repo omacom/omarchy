@@ -12,7 +12,7 @@
 # The columns between the value's start and the box's right edge.
 WIDTH=47
 
-IFS=$'\t' read -r name cores freq < <(
+IFS=$'\x1f' read -r name cores freq < <(
   fastfetch --logo none --pipe --structure cpu --format json 2>/dev/null | jq -r '
     .[0].result
     | [
@@ -20,7 +20,7 @@ IFS=$'\t' read -r name cores freq < <(
         (if (.coreTypes | length) > 1 then (.coreTypes | map(.count | tostring) | join("+")) else (.cores.online | tostring) end),
         (if .frequency.max > 0 then .frequency.max else .frequency.base end)
       ]
-    | @tsv'
+    | join("\u001f")'
 )
 
 [[ -n $name ]] || exit 0
