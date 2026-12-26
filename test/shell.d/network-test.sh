@@ -1030,6 +1030,7 @@ python3 - "$out" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
 assert d["method"] == "manual" and d["address"] == "192.168.50.10/24" and d["dns"] == ["1.1.1.1", "9.9.9.9"], d
+assert d["interfaces"][0]["dns"] == d["dns"], d
 PY
 : >"$NET_STATE_DIR/nmcli.log"
 for bad in \
@@ -1049,7 +1050,8 @@ grep -q "connection modify" "$NET_STATE_DIR/nmcli.log" && fail "invalid static i
 out=$(eth_cli static 192.168.50.10/24 --gateway 192.168.50.1 --dns "" eth0 --json)
 python3 - "$out" <<'PY'
 import json, sys
-assert json.loads(sys.argv[1])["dns"] == []
+d = json.loads(sys.argv[1])
+assert d["dns"] == [] and d["interfaces"][0]["dns"] == [], d
 PY
 : >"$NET_STATE_DIR/nmcli.log"
 out=$(eth_cli dhcp eth0 --json)
