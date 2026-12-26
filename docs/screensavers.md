@@ -1,6 +1,6 @@
 # Screensavers
 
-Omarchy has two kinds of screensaver behind one launcher. Terminal Effects is the native one, the `omarchy-screensaver` package, which animates the branding text and is the default. Every other is a folder holding a `Screensaver.qml`, shipped in `default/screensavers/` or kept in `~/.config/omarchy/screensavers/`, where one of the user's goes ahead of a shipped one of its name. `omarchy-screensaver-current` names the one in use, from `~/.local/state/omarchy/current/screensaver.name`, and answers Terminal Effects when that one is gone.
+Omarchy has two kinds of screensaver behind one launcher. Terminal Effects is the native one, the `omarchy-screensaver` package, which animates the branding text and is the default. Every other is a folder holding a `Screensaver.qml`, shipped in `default/screensavers/` or kept in `~/.config/omarchy/screensavers/`, where one of the user's goes ahead of a shipped one of its name. While a skin with screensavers of its own is on, only those are there ([skins.md](skins.md)). `omarchy-screensaver-current` names the one in use, from `~/.local/state/omarchy/current/screensaver.name`, and answers Terminal Effects when that one is gone.
 
 ## Showing one
 

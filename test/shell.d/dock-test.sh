@@ -518,6 +518,10 @@ for position in bottom left; do
   returned=$(grep -cxF 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0xabc" })' "$TMPDIR/hyprctl.log" || true)
   [[ $position:$returned == "bottom:0" || $position:$returned == "left:1" ]] || fail "minimized windows return when a $position bar is all there is" "$(cat "$TMPDIR/hyprctl.log")"
 done
+: >"$TMPDIR/hyprctl.log"
+jq -n '{dock: {visibility: "always"}, disabledPlugins: ["omarchy.dock"], bar: {position: "top"}}' >"$home/.config/omarchy/shell.json"
+minimize --return-stranded
+grep -qF 'workspace = "3"' "$TMPDIR/hyprctl.log" || fail "minimized windows return when the dock is disabled"
 cp "$TMPDIR/shell.json.kept" "$home/.config/omarchy/shell.json"
 pass "minimized windows nothing can bring back return to their workspaces"
 

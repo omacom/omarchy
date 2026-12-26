@@ -273,8 +273,9 @@ cmd_set() {
   set_theme "$theme" || exit 1
   # What it doesn't lay out stays as it was before.
   lay_out "$(jq --slurpfile before "$BEFORE" '$before[0].shell + .' <<<"$skin")"
-  omarchy-icons-set "$icons" || exit 1
-  omarchy-cursors set "$cursors" || exit 1
+  # One kept from before the skin may have been removed since.
+  omarchy-icons-set "$icons" || omarchy-icons-set original || exit 1
+  omarchy-cursors set "$cursors" || omarchy-cursors set adwaita || exit 1
   name_piece screensaver "$screensaver" || exit 1
   omarchy-hyprland-workspace-layout-default "$workspaces" --quiet || exit 1
   if [[ $dir == "$INSTALLED"/* ]]; then skin_login none; else skin_login "$name"; fi
@@ -349,7 +350,7 @@ cmd_install() {
   fi
   # Nothing here needs root. The password is a person agreeing to the above, so
   # -k keeps a recent sudo from answering for them.
-  sudo -k true || fail "installing a skin takes your password"
+  sudo -k /usr/bin/true || fail "installing a skin takes your password"
 
   mkdir -p "$INSTALLED"
   fresh=$(mktemp -d "$INSTALLED/.install.XXXXXX") || exit 1
@@ -396,7 +397,7 @@ cmd_update() {
     (( reviewed <= 1 )) || return "$reviewed"
     (( reviewed == 0 )) || continue
     # New code, so it takes the password as installing does, once for them all.
-    [[ $agreed == "true" ]] || sudo -k true || fail "updating a skin takes your password"
+    [[ $agreed == "true" ]] || sudo -k /usr/bin/true || fail "updating a skin takes your password"
     agreed=true
     git -C "$dir" merge --ff-only "$new" || { status=1; continue; }
     if [[ $(current) == "$dir" ]]; then
@@ -435,7 +436,7 @@ fi
 
 # One change at a time: one that overlapped another would snapshot a desktop
 # half restored. flock keeps the lock to itself, so nothing started here holds it.
-if [[ ${1:-} =~ ^(set|remove)$ ]] && [[ -z ${OMARCHY_SKIN_LOCKED:-} ]]; then
+if [[ ${1:-} =~ ^(set|remove|relay)$ ]] && [[ -z ${OMARCHY_SKIN_LOCKED:-} ]]; then
   mkdir -p "$STATE"
   OMARCHY_SKIN_LOCKED=1 exec flock -o "$STATE/.lock" "$0" "$@"
 fi

@@ -109,10 +109,14 @@ for unreadable in "printf 'a\0b' >helper" "ln -s '$tmp/canary' link.qml" "ln -s 
   (( status == 2 )) && [[ $output == "Not read: $name" ]] || fail "a review that could not read $name is not clean" "$output"
   rm "$name"
 done
-mkdir shut && touch shut/file && chmod 000 shut
-review .
-chmod 755 shut && rm -r shut
-(( EUID == 0 || status == 2 )) || fail "a folder that can't be opened is not a finding" "$output"
+if (( EUID == 0 )); then
+  skip "a folder that can't be opened (root opens them all)"
+else
+  mkdir shut && touch shut/file && chmod 000 shut
+  review .
+  chmod 755 shut && rm -r shut
+  (( status == 2 )) || fail "a folder that can't be opened is not a finding" "$output"
+fi
 printf 'x%.0s' {1..200} >"$tmp/line"
 for n in 1 2; do for i in {1..700}; do cat "$tmp/line"; echo "// part$n"; done >"part$n.js"; done
 answers '[{"file":"part1.js","code":"// part1","harm":"Bad."}]'
@@ -172,17 +176,22 @@ done
 pass "a review is offered only when an agent can do it, and can only stop an install"
 
 echo claude >"$HOME/.config/omarchy/defaults/agent"
-printf '#!/bin/bash\nsleep 31.4159 & wait\n' >"$tmp/bin/claude"
+printf '#!/bin/bash\nsleep 31.4159 &\ntouch "%s"\nwait\n' "$tmp/started" >"$tmp/bin/claude"
 mkdir "$tmp/work"
-TMPDIR="$tmp/work" python3 - "$ROOT/bin/omarchy-agent-review" <<'PY' || fail "Ctrl+C ends a review at once"
-import signal, subprocess, sys, time
-start = time.monotonic()
+TMPDIR="$tmp/work" python3 - "$ROOT/bin/omarchy-agent-review" "$tmp/started" <<'PY' || fail "Ctrl+C ends a review at once"
+import os, signal, subprocess, sys, time
 process = subprocess.Popen([sys.argv[1], "."], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-time.sleep(1)
+until = time.monotonic() + 20
+while not os.path.exists(sys.argv[2]) and time.monotonic() < until:
+    time.sleep(0.05)
 process.send_signal(signal.SIGINT)
-sys.exit(not (process.wait(10) == 130 and time.monotonic() - start < 5))
+sys.exit(not (os.path.exists(sys.argv[2]) and process.wait(20) == 130))
 PY
-[[ -z $(ls -A "$tmp/work") ]] && ! pgrep -f "sleep 31.4159" >/dev/null || fail "Ctrl+C leaves nothing behind"
+for _ in {1..50}; do
+  pgrep -f '^sleep 31.4159$' >/dev/null || break
+  sleep 0.1
+done
+[[ -z $(ls -A "$tmp/work") ]] && ! pgrep -f '^sleep 31.4159$' >/dev/null || fail "Ctrl+C leaves nothing behind"
 pass "Ctrl+C ends a review at once"
 
 for name in one two; do

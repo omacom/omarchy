@@ -1481,6 +1481,9 @@ Item {
     writeLayout(expected, function(config) {
       BarModel.removeEntry(config, { region: removal.region, index: index, id: removal.id }, function(entry) { return Util.normalizeLayoutEntry(entry) })
     })
+    // Once that is saved, minimized windows it was the only way back to return.
+    if (removal.id === "omarchy.window-list" || removal.id === "omarchy.menu-bar")
+      Util.execDetached("sleep 0.5; omarchy-hyprland-window-minimize --return-stranded")
   }
 
   // Bursts out of the ghost where it was let go, so it runs before

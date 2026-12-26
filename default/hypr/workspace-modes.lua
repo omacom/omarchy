@@ -566,6 +566,14 @@ local function titlebars()
     return name and skin.folder .. name .. ".svg" or nil
   end
 
+  local function hover_image(name)
+    local file = io.open(image(name .. "-hover"), "r")
+    if file then
+      file:close()
+      return image(name .. "-hover")
+    end
+  end
+
   -- What only some themes set goes back first, or it stays from the last one.
   if has_images then
     hl.config({
@@ -642,7 +650,7 @@ local function titlebars()
       }
       if wanted.image then
         options.image = image(wanted.image)
-        options.image_hover = image(wanted.image_hover or wanted.image .. "-hover")
+        options.image_hover = image(wanted.image_hover) or hover_image(wanted.image)
         options.image_inactive = image(wanted.image_inactive)
       end
       hl.plugin.hyprbars.add_button(options)
