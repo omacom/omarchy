@@ -1374,8 +1374,10 @@ ShellRoot {
     shell.recentOverlayTargetAt = 0
     var nextTargets = ({})
     var currentTargets = shell.pendingTargetWindows || ({})
-    for (var t in currentTargets) nextTargets[t] = currentTargets[t]
-    nextTargets[id] = targetAddr
+    for (var t in currentTargets) nextTargets[t] = Array.isArray(currentTargets[t]) ? currentTargets[t].slice() : []
+    var targetQueue = nextTargets[id] || []
+    targetQueue.push(targetAddr)
+    nextTargets[id] = targetQueue
     shell.pendingTargetWindows = nextTargets
 
     var next = ({})
@@ -1463,11 +1465,12 @@ ShellRoot {
     if (!loader || !loader.item) return
     var queue = pendingPayloads[pluginId]
     if (!Array.isArray(queue) || queue.length === 0) return
-    if ("targetWindowAddress" in loader.item && pendingTargetWindows[pluginId] !== undefined) {
-      loader.item.targetWindowAddress = pendingTargetWindows[pluginId]
-    }
+    var targets = Array.isArray(pendingTargetWindows[pluginId]) ? pendingTargetWindows[pluginId] : []
     if (typeof loader.item.open === "function") {
       for (var i = 0; i < queue.length; i++) {
+        if ("targetWindowAddress" in loader.item) {
+          loader.item.targetWindowAddress = i < targets.length ? targets[i] : ""
+        }
         try { loader.item.open(queue[i]) } catch (e) {
           console.warn("plugin " + pluginId + " open() threw:", e)
         }
@@ -1477,7 +1480,7 @@ ShellRoot {
     for (var k in pendingPayloads) if (k !== pluginId) next[k] = pendingPayloads[k].slice()
     pendingPayloads = next
     var nextTargets = ({})
-    for (var t in pendingTargetWindows) if (t !== pluginId) nextTargets[t] = pendingTargetWindows[t]
+    for (var t in pendingTargetWindows) if (t !== pluginId) nextTargets[t] = pendingTargetWindows[t].slice()
     pendingTargetWindows = nextTargets
   }
 
