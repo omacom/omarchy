@@ -22,4 +22,13 @@ if [[ -n ${LC_ALL:-} ]]; then
   env_args+=(LC_ALL="$LC_ALL")
 fi
 
+# The system scope still has a controlling terminal. Pacman handles a hangup
+# like Ctrl-C, so block it unless someone needs to answer a prompt.
+for arg in "$@"; do
+  if [[ $arg == "--noconfirm" ]]; then
+    env_args=(--block-signal=HUP "${env_args[@]}")
+    break
+  fi
+done
+
 exec sudo env "${env_args[@]}" "${scope[@]}" pacman "$@"
