@@ -30,7 +30,7 @@ output=$(QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$qml_test_runner" 
   fail "keyboard panel Escape pattern test" "$output"
 pass "keyboard panel Escape pattern test"
 
-kp="shell/Ui/KeyboardPanel.qml"
+kp="$ROOT/shell/Ui/KeyboardPanel.qml"
 assert_test() {
   local desc="$1"; shift
   if grep -qE "$@" "$kp"; then

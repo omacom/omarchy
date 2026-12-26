@@ -73,11 +73,6 @@ PanelWindow {
   property bool popoutSwitching: false
   property bool popoutSwitchClosing: false
   property bool focusPrimed: false
-  // openingKeys has taken Qt focus: keep the compositor-wide Exclusive prime
-  // until then so an Escape sent right after the summon hotkey is caught by
-  // the panel instead of leaking to the window beneath (foot). QML cannot
-  // recover a key already routed elsewhere.
-  property bool focusConfirmed: false
 
   // A panel waiting on something that may open a window of its own, such as
   // a password manager asking to approve a key: the panel stays on show but
@@ -88,19 +83,8 @@ PanelWindow {
   onYieldingChanged: {
     if (yielding || !open) return
     focusPrimed = false
-    focusConfirmed = false
     beginFocusPrime()
-    if (focusTarget) Qt.callLater(function() {
-      if (root.open && !root.yielding && root.focusTarget) root.focusTarget.forceActiveFocus()
-    })
-    // First open builds the lazy content after the surface maps, so
-    // focusTarget does not exist yet. openingKeys holds Qt focus until it
-    // appears and closes on Escape; force it now so an Escape typed right
-    // after the summon hotkey is caught instead of dropped while no item
-    // has active focus yet (#24511).
-    else Qt.callLater(function() {
-      if (root.open && !root.focusTarget) openingKeys.forceActiveFocus()
-    })
+    if (focusTarget) focusTarget.forceActiveFocus()
   }
 
   // Item that should take keyboard focus once the panel maps. Typically a
@@ -169,7 +153,7 @@ PanelWindow {
   // The brief prime covers both cases; OnDemand then releases compositor-wide
   // pointer hit-testing so clicks can reach the dismissal windows below.
   WlrLayershell.keyboardFocus: open && !yielding
-    ? (focusConfirmed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
+    ? (focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
     : WlrKeyboardFocus.None
 
   onBackingWindowVisibleChanged: {
@@ -325,15 +309,11 @@ PanelWindow {
       heightSettle.restart()
       if (content) contentRequested = true
       focusPrimed = false
-      focusConfirmed = false
       beginFocusPrime()
-      if (focusTarget) Qt.callLater(function() {
-        if (root.open && root.focusTarget) root.focusTarget.forceActiveFocus()
-      })
+      if (focusTarget) focusTarget.forceActiveFocus()
     } else {
       focusPrimeTimer.stop()
       focusPrimed = false
-      focusConfirmed = false
     }
     if (!bar) return
     if (open) {
@@ -555,7 +535,6 @@ PanelWindow {
     anchors.fill: parent
     visible: root.open
     focus: root.open && !root.focusTarget
-    onFocusChanged: if (focus) root.focusConfirmed = true
     Keys.onPressed: function(event) {
       if (event.key === Qt.Key_Escape) {
         root.close()
