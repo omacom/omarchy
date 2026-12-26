@@ -233,3 +233,21 @@ for good in \
     fail "plugin add did not reach git clone for a legitimate URL: $good" "$output"
 done
 pass "plugin add lets legitimate git URLs reach git clone"
+
+# Git can return success even when reapplying an autostash leaves conflicts.
+update_home="$TMPDIR/update-home"
+checkout="$update_home/.config/omarchy/plugins/acme.same"
+git clone -q "$incoming" "$checkout"
+git -C "$checkout" config merge.autostash true
+echo 'Item { width: 10 }' >"$checkout/Widget.qml"
+echo 'Item { width: 20 }' >"$incoming/Widget.qml"
+git -C "$incoming" -c user.name=Test -c user.email=test@example.com commit -qam "Resize widget"
+printf '%s\n' '#!/bin/bash' 'touch "$HOME/reloaded"' >"$stub_dir/omarchy-shell"
+
+output=$(HOME="$update_home" PATH="$stub_dir:$ROOT/bin:$PATH" \
+  omarchy-plugin-update acme.same --yes 2>&1) &&
+  fail "plugin update accepted overlapping local edits with autostash enabled" "$output"
+grep -qF "cannot fast-forward" <<<"$output" || fail "plugin update did not explain the failed merge" "$output"
+[[ $(cat "$checkout/Widget.qml") == 'Item { width: 10 }' && ! -e $update_home/reloaded ]] ||
+  fail "plugin update changed or reloaded the locally edited widget" "$output"
+pass "plugin update refuses overlapping edits even with autostash enabled"
