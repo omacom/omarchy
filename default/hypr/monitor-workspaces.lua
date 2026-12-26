@@ -43,7 +43,6 @@ local state_dir_ready = false
 -- block for one is worth keeping only until the next session starts.
 local ephemeral = {}
 local written_ephemeral = nil
-local ephemeral_file_present = false
 
 local function open_state_file(path)
   local file = io.open(path, "w")
@@ -94,10 +93,10 @@ load_blocks()
 local function load_ephemeral()
   local file = io.open(EPHEMERAL_FILE, "r")
   if not file then
+    written_ephemeral = ""
     return
   end
   state_dir_ready = true
-  ephemeral_file_present = true
 
   for line in file:lines() do
     if line ~= "" then
@@ -113,16 +112,12 @@ load_ephemeral()
 local function save_ephemeral()
   local ids = {}
   for identity in pairs(ephemeral) do
-    ids[#ids + 1] = identity
+    ids[#ids + 1] = identity .. "\n"
   end
   table.sort(ids)
 
-  local content = table.concat(ids, "\n")
-  if #ids > 0 then
-    content = content .. "\n"
-  end
-
-  if content == written_ephemeral or (not ephemeral_file_present and #ids == 0) then
+  local content = table.concat(ids)
+  if content == written_ephemeral then
     return
   end
 
@@ -132,7 +127,6 @@ local function save_ephemeral()
     file:write(content)
     file:close()
     written_ephemeral = content
-    ephemeral_file_present = true
   end
 end
 
@@ -183,7 +177,6 @@ end
 -- One line per monitor ever seen: its block, its connector while it is plugged
 -- in, and its identity. The bar maps its own connector to a block from this.
 local function save(monitors, identities)
-
   local connector = {}
   for _, monitor in ipairs(monitors) do
     connector[identities[monitor.name]] = monitor.name
@@ -326,18 +319,6 @@ local function ephemeral_output(monitor)
     and (monitor.physical_height or 0) == 0
 end
 
--- Record the outputs of this session that were made rather than found. They keep
--- their block while they are connected, so a reload and the bar both still find
--- it.
-local function mark_ephemeral(identities, monitors)
-  for _, monitor in ipairs(monitors) do
-    local identity = identities[monitor.name]
-    if identity then
-      ephemeral[identity] = ephemeral_output(monitor) or nil
-    end
-  end
-end
-
 -- Hand back the blocks of made outputs from the session that ended. `present`
 -- holds the identities connected now: a headless output does not outlive its
 -- compositor, so any other one is gone for good.
@@ -352,10 +333,6 @@ local function prune_ephemeral(present)
     end
   end
 
-  if dropped then
-    save_ephemeral()
-  end
-
   return dropped
 end
 
@@ -365,10 +342,9 @@ local function assign(monitors)
   local identities = identities_of(monitors)
   local by_connector = {}
 
-  mark_ephemeral(identities, monitors)
-
   for _, monitor in ipairs(monitors) do
     local identity = identities[monitor.name]
+    ephemeral[identity] = ephemeral_output(monitor) or nil
     if not blocks[identity] then
       blocks[identity] = free_block()
     end
