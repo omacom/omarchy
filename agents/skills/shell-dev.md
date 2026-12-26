@@ -11,7 +11,8 @@ instances for individual components. The login startup cover lives in-process in
 without spawning a second Quickshell instance; `shell/startup-cover.qml` stays
 only as a standalone fallback). The sole standalone cover exception is the
 restart cover (`shell/restart-cover.qml`), which `omarchy-restart-shell` holds
-over the desktop while it swaps the shell.
+over the desktop while it swaps the shell, and `omarchy-skin` while it changes a
+skin, for up to ten seconds (`OMARCHY_COVER_MS`).
 
 Run `omarchy-restart-shell` after making changes to QML files.
 

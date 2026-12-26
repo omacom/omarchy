@@ -29,6 +29,7 @@ BarWidget {
   OpenWindows {
     id: open
     window: root.QsWindow.window
+    bringsBack: !root.vertical && !(root.bar && root.bar.barHidden)
   }
 
   Row {

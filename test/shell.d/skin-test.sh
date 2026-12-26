@@ -45,10 +45,11 @@ chmod +x "$tmp"/bin/*
 for slug in box-95 bench; do
   packaged="$tmp/packaged/$slug"
   mkdir -p "$packaged"/{themes,icons,cursors,screensavers}/"$slug"
-  touch "$packaged/themes/$slug/colors.toml" "$packaged/screensavers/$slug/Screensaver.qml" "$packaged/cursors/$slug/default.svg.tpl"
+  touch "$packaged"/{preview.png,Login.qml,themes/"$slug"/colors.toml,screensavers/"$slug"/Screensaver.qml,cursors/"$slug"/default.svg.tpl}
 done
-echo '{"name":"Box 95","bar":{"position":"bottom","layout":{"left":[{"id":"omarchy.window-list"}]}},"dock":{"visibility":"off"}}' >"$tmp/packaged/box-95/skin.json"
-echo '{"name":"Bench","bar":{"position":"top"}}' >"$tmp/packaged/bench/skin.json"
+pieces() { jq -c --arg name "$1" '{theme: $name, icons: $name, cursors: $name, screensaver: $name} + .'; }
+pieces box-95 <<<'{"name":"Box 95","bar":{"position":"bottom","layout":{"left":[{"id":"omarchy.window-list"}]}},"dock":{"visibility":"off"}}' >"$tmp/packaged/box-95/skin.json"
+pieces bench <<<'{"name":"Bench","bar":{"position":"top"}}' >"$tmp/packaged/bench/skin.json"
 
 echo gruvbox >"$state/theme.name"
 echo arcade >"$HOME/icons"
@@ -104,8 +105,9 @@ pass "leaving a skin keeps pinned apps, and does without what was removed since"
 # One that holds everything itself, shared as a git repository.
 repo="$tmp/omarchy-tiny-skin"
 mkdir -p "$repo"/{themes/{beige,charcoal},icons/bits,cursors/hand,screensavers/drift,fonts}
-echo '{"name":"Tiny Computer 2.0","theme":"charcoal"}' >"$repo/skin.json"
-touch "$repo"/themes/{beige,charcoal}/colors.toml "$repo"/{icons/bits/foot.svg,cursors/hand/default.svg.tpl,screensavers/drift/Screensaver.qml,fonts/tiny.otf,preview.png}
+tiny='{"name":"Tiny Computer 2.0","theme":"charcoal","icons":"bits","cursors":"hand","screensaver":"drift"}'
+echo "$tiny" >"$repo/skin.json"
+touch "$repo"/themes/{beige,charcoal}/colors.toml "$repo"/{icons/bits/foot.svg,cursors/hand/default.svg.tpl,screensavers/drift/Screensaver.qml,fonts/tiny.otf,preview.png,Login.qml}
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 git -C "$repo" init -q && git -C "$repo" add . && git -C "$repo" commit -qm one
 
@@ -121,14 +123,11 @@ printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/sudo"
 omarchy-skin install "$repo" --yes >/dev/null 2>&1 || fail "a skin installs from a git repository"
 [[ $(omarchy-skin current) == "Tiny Computer 2.0" && $(omarchy-skin list) == *"Tiny Computer 2.0"* ]] || fail "an installed skin is listed and in use"
 [[ "$(<"$state/theme.name") $(<"$HOME/icons") $(<"$HOME/cursors") $(omarchy-screensaver-current)" == "charcoal bits hand drift" ]] ||
-  fail "a skin starts with the pieces it names, or its first"
+  fail "a skin starts with the pieces it names"
 [[ $(jq -r '.bar.position' "$HOME/.config/omarchy/shell.json") == "left" ]] || fail "a skin without a bar of its own keeps the user's"
 [[ $(offered) == "beige charcoal Bits Hand drift" ]] || fail "only a skin's own pieces are offered while it is on" "$(offered)"
-[[ $(omarchy-theme-dir beige) == "$HOME/.config/omarchy/skins/tiny-computer-2-0/themes/beige" && -e $HOME/.local/share/fonts/omarchy-skin/tiny.otf ]] || fail "a skin's themes and fonts are its own"
+[[ $(readlink -f "$(omarchy-theme-dir beige)") == "$HOME/.config/omarchy/skins/tiny-computer-2-0/themes/beige" && -e $HOME/.local/share/fonts/omarchy-skin/tiny.otf ]] || fail "a skin's themes and fonts are its own"
 ! omarchy-theme-install "$repo" >/dev/null 2>&1 || fail "nothing is installed among pieces a skin hides"
-mkdir -p "$HOME/.config/omarchy/themes/charcoal"
-[[ -z $(omarchy-theme-list --user) ]] || fail "the picker offers no personal theme for deletion under a skin"
-! omarchy-theme-remove charcoal >/dev/null 2>&1 && [[ -d $HOME/.config/omarchy/themes/charcoal ]] || fail "removing a skin theme would delete the user's namesake"
 ! omarchy-skin install "$repo" --yes >/dev/null 2>&1 || fail "an installed skin is not written over"
 
 mkdir "$repo/themes/avocado"
@@ -147,19 +146,26 @@ chmod +x "$tmp/bin/omarchy-theme-bg-next"
 omarchy-skin set "Tiny Computer 2.0" >/dev/null 2>&1
 [[ -e $HOME/next-background ]] || fail "a wallpaper an update took away is replaced"
 omarchy-skin set Omarchy >/dev/null 2>&1
-[[ $(omarchy-theme-list --user) == "charcoal" ]] && omarchy-theme-remove charcoal >/dev/null || fail "leaving the skin makes the personal theme removable again"
-echo '{"name":"Tiny Computer 2.0","theme":"plaid"}' >"$skin/skin.json"
-! omarchy-skin set "Tiny Computer 2.0" >/dev/null 2>&1 && [[ $(desktop) == "$start" && $(omarchy-skin current) == "Omarchy" ]] || fail "a skin that names a theme it lacks changes nothing"
-for part in icons cursors screensaver workspaces; do
-  jq -n --arg part "$part" '{name:"Tiny Computer 2.0", ($part):"missing"}' >"$skin/skin.json"
+[[ $(offered) == "$everything" ]] || fail "leaving a skin brings every other piece back" "$(offered)"
+for part in theme icons cursors screensaver workspaces; do
+  jq --arg part "$part" '.[$part] = "missing"' <<<"$tiny" >"$skin/skin.json"
   ! omarchy-skin set "Tiny Computer 2.0" >/dev/null 2>&1 && [[ ! -e $state/skin && ! -e $HOME/.local/state/omarchy/skin/before.json ]] || fail "invalid $part must be refused before the switch"
 done
+echo "$tiny" >"$skin/skin.json"
+mv "$skin/Login.qml" "$tmp/Login.qml"
+! omarchy-skin set "Tiny Computer 2.0" >/dev/null 2>&1 && [[ ! -e $state/skin ]] || fail "a skin without a login screen is refused"
+mv "$tmp/Login.qml" "$skin/Login.qml"
 mkdir "$skin/themes/long-gone"
-echo '{"name":"Tiny Computer 2.0","theme":"long-gone"}' >"$skin/skin.json"
+touch "$skin/themes/long-gone/colors.toml"
+jq '.theme = "long-gone"' <<<"$tiny" >"$skin/skin.json"
 ! omarchy-skin set "Tiny Computer 2.0" >/dev/null 2>&1 || fail "a failed theme switch must fail the skin switch"
 omarchy-skin set Omarchy >/dev/null 2>&1
 
 omarchy-skin remove "Tiny Computer 2.0" >/dev/null 2>&1
 [[ $(desktop) == "$start" && $(offered) == "$everything" && -z $(ls -A "$HOME/.config/omarchy/skins") ]] || fail "removing a skin leaves it, and nothing of it behind"
+omarchy-skin set bench >/dev/null 2>&1
+mv "$tmp/packaged/bench" "$tmp/bench"
+[[ $(offered) == "$everything" ]] || fail "a skin whose package went hides nothing" "$(offered)"
+omarchy-skin set Omarchy >/dev/null 2>&1
 ! omarchy-skin remove box-95 >/dev/null 2>&1 || fail "a skin Omarchy ships is not removed"
 pass "a self-contained skin installs from git, hides everything but its own pieces, updates and goes"

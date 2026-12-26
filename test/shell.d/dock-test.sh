@@ -469,7 +469,9 @@ case "\$1" in
 esac
 STUB
 chmod +x "$mock_bin/hyprctl"
-minimize() { HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-minimize "$@"; }
+printf '#!/bin/bash\n[[ "$*" != "omarchy.minimized canReturn" ]] || echo "$CAN_RETURN"\n' >"$mock_bin/omarchy-shell"
+CAN_RETURN=yes
+minimize() { CAN_RETURN=$CAN_RETURN HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-minimize "$@"; }
 
 focuses_workspace_last() {
   local workspace=$1
@@ -506,51 +508,8 @@ grep -qxF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-7", window = "addr
   fail "minimize remembers the workspace it leaves this time" "$(cat "$TMPDIR/hyprctl.log")"
 pass "minimize remembers only the workspace the window is leaving"
 
-# With the dock off, only a list of windows on a bar along the top or bottom
-# can bring one back.
-cat >"$mock_bin/hyprctl" <<STUB
-#!/bin/bash
-case "\$1" in
-  clients) printf '[{"address":"0xabc","workspace":{"id":-99,"name":"special:minimized"},"tags":["omarchy-minimized-from-3"]}]\n' ;;
-  dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
-esac
-STUB
-cp "$home/.config/omarchy/shell.json" "$TMPDIR/shell.json.kept"
-for position in bottom left; do
-  : >"$TMPDIR/hyprctl.log"
-  jq -n --arg position "$position" '{dock: {visibility: "off"}, bar: {position: $position, layout: {left: ["omarchy.window-list"]}}}' >"$home/.config/omarchy/shell.json"
-  minimize --return-stranded
-  returned=$(grep -cxF 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0xabc" })' "$TMPDIR/hyprctl.log" || true)
-  [[ $position:$returned == "bottom:0" || $position:$returned == "left:1" ]] || fail "minimized windows return when a $position bar is all there is" "$(cat "$TMPDIR/hyprctl.log")"
-done
-: >"$TMPDIR/hyprctl.log"
-jq -n '{dock: {visibility: "always"}, disabledPlugins: ["omarchy.dock"], bar: {position: "top"}}' >"$home/.config/omarchy/shell.json"
-minimize --return-stranded
-grep -qF 'workspace = "3"' "$TMPDIR/hyprctl.log" || fail "minimized windows return when the dock is disabled"
-mkdir -p "$home/.config/omarchy/plugins/me.dock" "$home/.config/omarchy/plugins/me.list"
-echo '{"id":"me.dock","omarchy":{"clonedFrom":"omarchy.dock"}}' >"$home/.config/omarchy/plugins/me.dock/manifest.json"
-echo '{"id":"me.list","omarchy":{"clonedFrom":"omarchy.window-list"}}' >"$home/.config/omarchy/plugins/me.list/manifest.json"
-for config in '{"disabledPlugins":["omarchy.dock"],"plugins":[{"id":"me.dock"}]}' '{"dock":{"visibility":"off"},"bar":{"layout":{"left":[{"id":"me.list"}]}}}'; do
-  : >"$TMPDIR/hyprctl.log"
-  echo "$config" >"$home/.config/omarchy/shell.json"
-  minimize --return-stranded
-  [[ ! -s $TMPDIR/hyprctl.log ]] || fail "a clone of the dock or the window list keeps minimized windows" "$config"
-done
-rm -r "$home/.config/omarchy/plugins/me.dock" "$home/.config/omarchy/plugins/me.list"
-mkdir "$home/.config/omarchy/plugins/me.bar"
-echo '{"id":"me.bar","omarchy":{"clonedFrom":"someone.bar"}}' >"$home/.config/omarchy/plugins/me.bar/manifest.json"
-echo '{"dock":{"visibility":"off"},"bar":{"id":"me.bar","layout":{"left":["omarchy.window-list"]}}}' >"$home/.config/omarchy/shell.json"
-minimize --return-stranded
-[[ -s $TMPDIR/hyprctl.log ]] || fail "minimized windows return under a bar of someone else's"
-: >"$TMPDIR/hyprctl.log"
-rm -r "$home/.config/omarchy/plugins/me.bar" "$home/.config/omarchy/shell.json"
-minimize --return-stranded
-[[ ! -s $TMPDIR/hyprctl.log ]] || fail "the default dock keeps minimized windows without a shell.json"
-cp "$TMPDIR/shell.json.kept" "$home/.config/omarchy/shell.json"
-pass "minimized windows nothing can bring back return to their workspaces"
-
-# With the dock off there is nowhere to bring a window back from, so nothing is
-# minimized.
+# The shell knows whether anything can bring a window back, and nothing is
+# minimized without it.
 cat >"$mock_bin/hyprctl" <<STUB
 #!/bin/bash
 case "\$1" in
@@ -562,12 +521,13 @@ STUB
 minimize
 grep -qxF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0x999" })' "$TMPDIR/hyprctl.log" ||
   fail "minimize sends a window to the dock while it is on" "$(cat "$TMPDIR/hyprctl.log")"
-omarchy_dock visibility off >/dev/null
-: >"$TMPDIR/hyprctl.log"
-minimize
-[[ ! -s $TMPDIR/hyprctl.log ]] || fail "minimize leaves windows alone while the dock is off" "$(cat "$TMPDIR/hyprctl.log")"
-omarchy_dock visibility first-app >/dev/null
-pass "minimize works only while the dock is on"
+for answer in no ""; do
+  CAN_RETURN=$answer
+  : >"$TMPDIR/hyprctl.log"
+  minimize
+  [[ ! -s $TMPDIR/hyprctl.log ]] || fail "minimize leaves windows alone when nothing can bring them back" "$(cat "$TMPDIR/hyprctl.log")"
+done
+pass "minimize only works when something can bring the window back"
 
 cat >"$mock_bin/hyprctl" <<STUB
 #!/bin/bash
@@ -577,11 +537,10 @@ case "\$1" in
 esac
 STUB
 : >"$TMPDIR/hyprctl.log"
-omarchy_dock visibility off >/dev/null
+HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-unminimize
 [[ $(cat "$TMPDIR/hyprctl.log") == 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0xabc" })' ]] ||
-  fail "turning the dock off returns minimized windows to their workspaces" "$(cat "$TMPDIR/hyprctl.log")"
-omarchy_dock visibility first-app >/dev/null
-pass "turning the dock off brings minimized windows back"
+  fail "minimized windows return to their workspaces" "$(cat "$TMPDIR/hyprctl.log")"
+pass "minimized windows return to the workspaces they left"
 
 require_quickshell "app grid context menu test"
 qml_fixture_scratch

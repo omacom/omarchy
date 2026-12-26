@@ -43,10 +43,11 @@ BarWidget {
     root.openMenu = -1
   }
 
-  // Once the menu is gone and the window has its focus back.
+  // Once the menu is gone, to the window it was opened over.
   function send(command) {
     return function() {
-      shortcut.command = command
+      if (!root.active || !open.target(root.active)) return
+      shortcut.command = "o.in_window('" + root.active.address + "', " + command + ")"
       shortcut.restart()
     }
   }
@@ -150,6 +151,7 @@ BarWidget {
   OpenWindows {
     id: open
     window: root.QsWindow.window
+    bringsBack: !root.vertical && !(root.bar && root.bar.barHidden)
   }
 
   Process {

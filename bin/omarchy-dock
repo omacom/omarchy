@@ -75,7 +75,6 @@ cmd_visibility() {
   (( $# == 1 )) || fail "visibility takes a single value"
   [[ $visibility =~ ^(always|first-app|hidden|off)$ ]] || fail "visibility must be always, first-app, hidden, or off"
   commit "$NORMALIZE | .dock.visibility = \$visibility | del(.dock.autohide)" --arg visibility "$visibility"
-  [[ $visibility != "off" ]] || omarchy-hyprland-window-minimize --return-stranded
   sync_hyprland
 }
 

@@ -41,9 +41,8 @@ resolve_intro() {
 prepare_theme_intro() {
   local theme="$1" background remembered name source intro
   # A dev-linked $OMARCHY_PATH has no stills; omarchy-themes-backgrounds installs them here.
-  source "${BASH_SOURCE[0]%/*}/omarchy-skin-pieces"
-  pieces_from themes
-  local packaged_themes=${OMARCHY_PACKAGED_THEMES_PATH:-${OMARCHY_PIECES/#"$OMARCHY_PATH"//usr/share/omarchy}}
+  local packaged_themes=${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}
+  source "${BASH_SOURCE[0]%/*}/omarchy-pieces"
   local -a names=()
   [[ -n $theme && $theme != .* && $theme != */* ]] || return 0
   [[ ! -f $toggle ]] && ! animations_off || return 0
@@ -62,7 +61,7 @@ prepare_theme_intro() {
       background=${names[0]}
     else
       mapfile -d '' -t names < <(
-        find -L "$OMARCHY_PIECES/$theme/backgrounds" "$packaged_themes/$theme/backgrounds" "$USER_PIECES/$theme/backgrounds" -maxdepth 1 -type f \
+        find -L "$STOCK_PIECES/themes/$theme/backgrounds" "$packaged_themes/$theme/backgrounds" "$PIECES/themes/$theme/backgrounds" -maxdepth 1 -type f \
           \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.bmp' -o -iname '*.webp' \) -printf '%f\0' 2>/dev/null | sort -zu
       )
       (( ${#names[@]} > 0 )) || return 0
@@ -70,7 +69,7 @@ prepare_theme_intro() {
     fi
   fi
   if [[ -n ${name:-} ]]; then
-    for source in "$USER_PIECES/$theme" "$OMARCHY_PIECES/$theme" "$packaged_themes/$theme"; do
+    for source in "$PIECES/themes/$theme" "$STOCK_PIECES/themes/$theme" "$packaged_themes/$theme"; do
       if [[ -f $source/backgrounds/$name ]]; then
         background="$source/backgrounds/$name"
         break

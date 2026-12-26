@@ -1,0 +1,22 @@
+#!/bin/bash
+
+# omarchy:summary=Where themes, icon sets, cursor sets and screensavers are looked for (source this, don't run it).
+# omarchy:hidden=true
+
+# The user's own are in PIECES and Omarchy's in STOCK_PIECES. A folder linked at
+# current/pieces has the only ones there are, as omarchy-skin does while one is on.
+PIECES="$HOME/.config/omarchy"
+STOCK_PIECES="$OMARCHY_PATH"
+
+if [[ -d $HOME/.local/state/omarchy/current/pieces ]]; then
+  PIECES="$HOME/.local/state/omarchy/current/pieces"
+  STOCK_PIECES="$PIECES/none"
+fi
+
+# For the commands that add to the user's own, which would stay out of sight.
+adds_to_pieces() {
+  if [[ $PIECES != "$HOME/.config/omarchy" ]]; then
+    echo "A skin is on, and has its own. Leave it first with: omarchy skin set Omarchy" >&2
+    exit 1
+  fi
+}

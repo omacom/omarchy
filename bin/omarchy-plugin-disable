@@ -22,7 +22,3 @@ id="${1:-}"
 result=$(omarchy-shell shell setPluginEnabled "$id" false)
 [[ $result == "ok" ]] ||
   fail "plugin '$id' is not known; run: omarchy-shell shell rescanPlugins"
-
-# Without what brought them back, minimized windows return, once that is saved.
-sleep 0.5
-omarchy-hyprland-window-minimize --return-stranded

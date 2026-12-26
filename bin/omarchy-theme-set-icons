@@ -46,10 +46,9 @@ exec 7>"$CURRENT/.icons.lock"
 flock 7
 
 SET=$(omarchy-icons-current --id)
-source omarchy-skin-pieces
-pieces_from icons
-BUILT_IN_SET="$OMARCHY_PIECES/$SET"
-USER_SET="$USER_PIECES/$SET"
+source omarchy-pieces
+BUILT_IN_SET="$STOCK_PIECES/icons/$SET"
+USER_SET="$PIECES/icons/$SET"
 
 scratch=$(mktemp -d "$CURRENT/.icons.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT

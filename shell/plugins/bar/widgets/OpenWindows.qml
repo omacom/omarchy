@@ -1,11 +1,17 @@
 import QtQuick
 import Quickshell.Hyprland
+import qs.Commons
 
 // The windows a taskbar or a window menu lists: those on the workspace of the
 // screen its bar is on, and the minimized ones, which belong to no workspace
 // while they wait.
 QtObject {
   id: root
+
+  // Whether the user can get at the list, set by the widget showing it.
+  property bool bringsBack: false
+  Component.onCompleted: MinimizedWindows.add(root)
+  Component.onDestruction: MinimizedWindows.remove(root)
 
   // The bar's own window.
   property var window: null
