@@ -234,6 +234,12 @@ Panel {
     && (!resolvingVolumeSink || !!AudioModel.pickVolumeTarget(PulseAudio.defaultSink))
   readonly property bool hasInput: !!(source && source.audio) || (inputViaWpctl && UntypedInput.known)
   readonly property bool anyAudible: (hasOutput && !outputMuted) || (hasInput && !inputMuted)
+  // The hero switch only writes channels it has confirmed, so only those get a
+  // vote on which way it flips. An output the panel shows but cannot write yet
+  // (a read in flight, a DSP reroute) keeps its own state: counting it would
+  // mute the microphone while the output stayed audible, so every later click
+  // would read "still audible" and mute the microphone again.
+  readonly property bool heroSwitchMutes: (canChangeOutput && !outputMuted) || (hasInput && !inputMuted)
   readonly property string toggleHint: anyAudible ? Commons.I18n.t("audio.mute") : Commons.I18n.t("audio.unmute")
 
   readonly property color hoverFill: bar
@@ -539,8 +545,10 @@ Panel {
   // The hero switch is the whole panel's on/off, so it carries both channels
   // at once. It reads as on while anything is still audible, which keeps
   // muting a single channel from the row below flipping the master switch.
+  // The direction comes from the channels it can actually write, so an output
+  // still being resolved cannot strand the microphone in the muted state.
   function toggleAllMuted() {
-    var mute = anyAudible
+    var mute = heroSwitchMutes
     if (canChangeOutput) volumeSink.audio.muted = mute
     if (hasInput && inputViaWpctl) UntypedInput.setMuted(mute)
     else if (hasInput) source.audio.muted = mute

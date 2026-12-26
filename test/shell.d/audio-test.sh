@@ -416,7 +416,9 @@ const setVolume = new Function('v', 'volumeSink', 'outputVolume', 'canChangeOutp
   panel.match(/function setOutputVolume\(v\) \{([\s\S]*?)\n  \}/)[1])
 const toggleMute = new Function('volumeSink', 'canChangeOutput',
   panel.match(/function toggleOutputMute\(\) \{([\s\S]*?)\n  \}/)[1])
-const toggleAll = new Function('volumeSink', 'canChangeOutput', 'anyAudible', 'inputViaWpctl', 'hasInput', 'source', 'hasOutput',
+const heroSwitch = new Function('canChangeOutput', 'outputMuted', 'hasInput', 'inputMuted',
+  'return (' + panel.match(/readonly property bool heroSwitchMutes: (.*)/)[1] + ')')
+const toggleAll = new Function('volumeSink', 'canChangeOutput', 'heroSwitchMutes', 'anyAudible', 'inputViaWpctl', 'hasInput', 'source', 'hasOutput',
   panel.match(/function toggleAllMuted\(\) \{([\s\S]*?)\n  \}/)[1])
 const changed = new Function('state', 'resolveVolumeSink',
   panel.match(/onSinkChanged: \{([\s\S]*?)\n  \}/)[1].replace(/\bvolumeSinkName\b/g, 'state.volumeSinkName'))
@@ -427,8 +429,18 @@ const writable = (sink, pending = false) => canChange(true, { defaultSink: sink 
 assert(!writable(dsp, true), 'a DSP reroute protects the previous physical output until the lookup returns')
 assert(writable(dsp), 'a DSP can control its resolved physical output')
 assert(writable(shown, true), 'an unrelated graph change cannot stall a hardware output')
-toggleAll(shown, writable(null), true, false, true, mic, true)
+toggleAll(shown, writable(null), true, true, false, true, mic, true)
 assert(mic.audio.muted && !shown.audio.muted, 'the master switch can mute input without touching the previous output')
+// The same state one press later: the output is still shown as audible but cannot
+// be written, so only the microphone is left to flip. Counting the unwritable
+// output as audible would keep writing mute and strand the microphone muted.
+toggleAll(shown, writable(null), heroSwitch(false, false, true, mic.audio.muted), true, false, true, mic, true)
+assert(!mic.audio.muted && !shown.audio.muted, 'the master switch unmutes input while the output cannot be written')
+// A writable output still gets a vote in both directions.
+assert(heroSwitch(true, false, true, true), 'an audible writable output asks the master switch to mute')
+assert(!heroSwitch(true, true, true, true), 'a silent writable output and muted input ask it to unmute')
+assert(!heroSwitch(false, false, true, true), 'an output the panel cannot write does not ask it to mute')
+assert(heroSwitch(false, false, true, false), 'an unmuted input still asks it to mute')
 changed(state, () => {})
 assert(!writable(dsp), 'a switch to a DSP output invalidates the old physical target until the helper answers')
 state.volumeSinkName = shown.name
