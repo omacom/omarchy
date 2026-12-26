@@ -294,6 +294,7 @@ Panel {
   // ---- scrubbing
   // Set absolutely from the pointer, held briefly after release, then back to now.
   property real scrubMinutes: 0
+  property string dragZone: ""
   readonly property double requestedMs: nowMs + scrubMinutes * 60000
   readonly property double scrubMinute: scrubMinutes === 0 ? -1 : Math.floor(requestedMs / 60000)
   property var shifted: null
@@ -324,8 +325,18 @@ Panel {
     property double ms: 0
     stdout: StdioCollector {
       onStreamFinished: {
-        if (root.scrubMinutes !== 0)
-          root.shifted = { minute: Math.floor(scrubProc.ms / 60000), ms: scrubProc.ms, probe: Model.parseProbe(text) }
+        if (root.scrubMinutes === 0) return
+        var minute = Math.floor(scrubProc.ms / 60000)
+        var sample = Model.parseProbe(text)
+        if (minute === root.scrubMinute && root.dragZone !== "") {
+          var correction = Model.dragCorrection(root.dragZone, root.probe, sample)
+          root.dragZone = ""
+          if (correction !== 0) {
+            root.scrubMinutes += correction
+            return
+          }
+        }
+        root.shifted = { minute: minute, ms: scrubProc.ms, probe: sample }
       }
     }
   }
@@ -336,6 +347,7 @@ Panel {
     if (!rowData || !rowData.ready) return
     if (!probe[rowData.id]) return
     var parts = Model.zoneParts(nowMs, probe[rowData.id].offsetMinutes)
+    dragZone = rowData.id
     scrubMinutes = Model.scrubDeltaMinutes(fraction, parts.hour * 60 + parts.minute)
   }
 
@@ -350,6 +362,7 @@ Panel {
   // drag, which stays within the strip's day, the keys can run on into other days.
   function shiftHour(step) {
     scrubHold.stop()
+    dragZone = ""
     scrubMinutes = Math.round(scrubMinutes) + step * 60
   }
 

@@ -142,6 +142,13 @@ function scrubCommand(ids, ms) {
   return ["bash", "-c", script, "bash", String(Math.floor(ms / 1000))].concat(ids)
 }
 
+// Arrow keys move by elapsed hours. Pointer drags choose a wall time,
+// so compensate once if the tentative instant crossed a clock change.
+function dragCorrection(id, present, sampled) {
+  if (!id || !present[id] || !sampled[id]) return 0
+  return present[id].offsetMinutes - sampled[id].offsetMinutes
+}
+
 // "-0700" -> -420, or null.
 function parseOffset(text) {
   var m = /^([+-])(\d{2})(\d{2})$/.exec(String(text || "").trim())
@@ -1352,6 +1359,7 @@ if (typeof module !== "undefined") {
     regionalName: regionalName,
     probeCommand: probeCommand,
     scrubCommand: scrubCommand,
+    dragCorrection: dragCorrection,
     parseOffset: parseOffset,
     parseProbe: parseProbe,
     localZoneFromProbe: localZoneFromProbe,

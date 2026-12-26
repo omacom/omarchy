@@ -20,4 +20,16 @@ for (const [start, time, abbr] of [
   const row = model.rows(cities, probe, ms, -new Date(ms).getTimezoneOffset(), true)[0]
   assertDeepEqual([row.time, row.abbr, row.relative], [time, abbr, ''], 'scrubbing an hour from ' + start + ' follows local DST')
 }
+
+function sample(ms) {
+  const [cmd, ...args] = model.scrubCommand([id], ms)
+  return model.parseProbe(execFileSync(cmd, args, { encoding: 'utf8' }))
+}
+for (const start of ['2026-03-08T00:30:00-05:00', '2026-11-01T00:30:00-04:00']) {
+  const now = Date.parse(start)
+  const target = now + model.scrubDeltaMinutes(3.5 / 24, 30) * 60000
+  const corrected = target + model.dragCorrection(id, sample(now), sample(target)) * 60000
+  const row = model.rows(cities, sample(corrected), corrected, -new Date(corrected).getTimezoneOffset(), true)[0]
+  assertEqual(row.time, '03:30', 'dragging to 03:30 keeps the marker under the pointer from ' + start)
+}
 JS
