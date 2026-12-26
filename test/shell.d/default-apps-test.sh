@@ -594,3 +594,10 @@ HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/om
 [[ $(cat "$vdec_chromium_conf") == "$vdec_before" ]] ||
   fail "omarchy-install-video-decode must be idempotent" "$(cat "$vdec_chromium_conf")"
 pass "Snapdragon video-decode setup configures V4L2 features idempotently"
+
+echo '--app=https://example.org/#page --enable-features=Old # --enable-features=Ignored' >"$vdec_chromium_conf"
+HOME="$vdec_home" "$ROOT/bin/omarchy-chromium-add-feature" New
+HOME="$vdec_home" "$ROOT/bin/omarchy-chromium-add-feature" New
+[[ $(<"$vdec_chromium_conf") == "--app=https://example.org/#page --enable-features=Old,New # --enable-features=Ignored" ]] ||
+  fail "extend the active feature list once after a URL fragment" "$(<"$vdec_chromium_conf")"
+pass "a URL fragment does not start a flags comment"

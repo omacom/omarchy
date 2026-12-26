@@ -25,9 +25,10 @@ add_feature() {
   fi
 
   if grep -E -- '(^|[[:space:]])--enable-features=' <<<"$args" >/dev/null; then
-    # Extend the feature list itself, ahead of any neighbouring switch or comment.
+    # Skip whole arguments before the switch. Only a # at the start of an
+    # argument begins a comment; a URL can contain a fragment.
     sed -i --follow-symlinks -E \
-      -e "s/^(([^#]*[[:space:]])?--enable-features=[^[:space:]#]*)/\1,$feature/" \
+      -e "s/^([[:space:]]*([^#[:space:]][^[:space:]]*[[:space:]]+)*--enable-features=[^[:space:]#]*)/\1,$feature/" \
       -e "s/--enable-features=,$feature/--enable-features=$feature/" "$conf"
   else
     # Start a new line first if the file doesn't end in a newline.
