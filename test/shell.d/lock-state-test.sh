@@ -177,6 +177,47 @@ const lockCtx = {
 }
 require('vm').runInNewContext(`${desktopStillEntryFn[0]}\n${desktopStillPendingFn[0]}\n${lockRequestFn[0]}`, lockCtx)
 
+// Run both unlock paths against the same preload so a missed release or re-arm is observable.
+const preload = serviceQml.match(/Variants \{\s*model: Quickshell\.screens[\s\S]*?\n  \}/)[0]
+const ownsOutput = preload.match(/desktopOwnsOutput: (.+)/)[1]
+const source = preload.match(/source: (.+)/)[1]
+const stateChanged = serviceQml.match(/onLockStateChanged: \{([\s\S]*?)\n    \}/)[1]
+const ctx = {
+  ...lockCtx,
+  preloadEnabled: serviceQml.match(/property bool preloadEnabled:\s*(\w+)/)?.[1] === 'true',
+  lockWallpaperUrl: evalLockUrl(lockCtx.backgroundPath, lockCtx.backgroundVersion),
+  passwordPamConfigured: true, sessionLock: { locked: false, secure: false },
+  sessionLockStabilizeTimer: { stop() {} }, pendingSessionLockTimer: { stop() {} }, idleBlankTimer: { stop() {} },
+  Qt: { callLater() {} }, resetAuthenticationState() {}, armBlankTimer() {},
+  logEvent() {}, queueSessionLock() {}, syncSessionLocked() {}, runWake() {}
+}
+ctx.root = ctx
+require('vm').runInNewContext(`
+  ${serviceQml.match(/function currentlyLocked\(\) \{[\s\S]*?\n  \}/)[0]}
+  ${serviceQml.match(/function beginLock\(\) \{[\s\S]*?\n  \}/)[0]}
+  ${serviceQml.match(/function finishUnlock\(\) \{[\s\S]*?\n  \}/)[0]}
+  function setLocked(locked) {
+    sessionLock.locked = locked
+    ${stateChanged}
+  }
+  function preloadSource(modelData) {
+    const desktopOwnsOutput = ${ownsOutput}
+    return ${source}
+  }
+`, ctx)
+
+assertEqual(ctx.preloadSource(hdmi1), ctx.lockWallpaperUrl, 'fallback warms before the first lock')
+ctx.beginLock()
+ctx.setLocked(true)
+assertEqual(ctx.preloadSource(dp1), '', 'the desktop-owned output skips the lock preload')
+ctx.finishUnlock()
+assertEqual(ctx.preloadSource(hdmi1), '', 'normal unlock releases the fallback wallpaper')
+ctx.beginLock()
+assertEqual(ctx.preloadSource(hdmi1), ctx.lockWallpaperUrl, 'the next lock warms the fallback again')
+ctx.setLocked(true)
+ctx.setLocked(false)
+assertEqual(ctx.preloadSource(hdmi1), '', 'compositor unlock releases the fallback wallpaper')
+
 // Output with desktop panel shares desktop's physical size, reloadVersion, and ?v= prefix.
 const reqDp1 = lockCtx.lockWallpaperRequest(dp1, 1920, 1080)
 assertEqual(reqDp1.shared, true, 'output owned by desktop background shares cache even when reloadVersion > 0')
