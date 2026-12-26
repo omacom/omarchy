@@ -299,6 +299,10 @@ def is_xcursor(path):
   with path.open("rb") as f:
     return f.read(4) == b"Xcur"
 
+def shipped_sizes(path):
+  with path.open("rb") as f:
+    return {size for size, _ in table(f)}
+
 def scale(name, cursors, size):
   sizes = both_scales(size)
   entries = sorted(cursors.iterdir())
@@ -309,12 +313,8 @@ def scale(name, cursors, size):
   digest.update(repr((str(cursors), size, aliases, [(n, s.st_size, s.st_mtime_ns) for n, s in files.items()])).encode())
   target = ICONS / ("Omarchy-" + digest.hexdigest()[:20])
   if not (target/SCALED).is_file():
-    names = [n for n in files if is_xcursor(cursors/n)]
-    complete = True
-    for n in names:
-      with (cursors/n).open("rb") as f:
-        complete = complete and sizes <= {own for own, _ in table(f)}
-    if complete:
+    shipped = {n: shipped_sizes(cursors/n) for n in files if is_xcursor(cursors/n)}
+    if all(sizes <= own for own in shipped.values()):
       return name
     ICONS.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ICONS) as tmp:
@@ -322,8 +322,8 @@ def scale(name, cursors, size):
       dest = stage / "cursors"
       dest.mkdir(parents=True)
       budget = 256 << 20
-      for n in names:
-        data = resize(cursors/n, sorted(sizes))
+      for n, own in shipped.items():
+        data = resize(cursors/n, sorted(sizes | own))
         budget -= len(data)
         require(budget >= 0, "Oversized cursor theme")
         (dest/n).write_bytes(data)

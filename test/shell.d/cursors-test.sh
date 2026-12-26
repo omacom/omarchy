@@ -303,7 +303,7 @@ def cursor(images):
     body += struct.pack("<9I", 36, 0xfffd0002, size, 1, size, size, x, y, delay) + pixel*size*size
   return head + body
 red, blue = b"\0\0\xff\xff", b"\xff\0\0\xff"
-(folder/"left_ptr").write_bytes(cursor([(32, 8, 4, 0, red)]))
+(folder/"left_ptr").write_bytes(cursor([(32, 8, 4, 0, red), (48, 13, 5, 0, blue)]))
 (folder/"wait").write_bytes(cursor([(32, 16, 16, 50, red), (32, 16, 16, 70, blue)]))
 (folder/"arrow").symlink_to("left_ptr")
 (folder/"notes.txt").write_text("not a cursor")
@@ -312,8 +312,8 @@ before=$(cd "$icons/Small" && find . -type f -exec sha256sum {} + | sort)
 omarchy-cursors size 24
 omarchy-cursors set Small
 omarchy-cursors size 64
-[[ $(drawn left_ptr) == "64:64x64+16+8@0 128:128x128+32+16@0" ]] || fail "a scaled copy has the size, its double and moved hotspots" "$(drawn left_ptr)"
-[[ $(drawn wait) == "64:64x64+32+32@50 64:64x64+32+32@70 128:"*"@50 128:"*"@70" ]] || fail "a scaled copy keeps its animation" "$(drawn wait)"
+[[ $(drawn left_ptr) == "32:32x32+8+4@0 48:48x48+13+5@0 64:64x64+16+8@0 128:128x128+32+16@0" ]] || fail "a scaled copy has the theme's own sizes, the size picked, its double and moved hotspots" "$(drawn left_ptr)"
+[[ $(drawn wait) == "32:32x32+16+16@50 32:32x32+16+16@70 64:64x64+32+32@50 64:64x64+32+32@70 128:"*"@50 128:"*"@70" ]] || fail "a scaled copy keeps its animation" "$(drawn wait)"
 copy="$icons/$(<"$state/cursors.theme")"
 [[ -L $copy/cursors/arrow && ! -e $copy/cursors/notes.txt ]] || fail "a scaled copy keeps aliases and only cursors"
 [[ $(omarchy-cursors current) == "Small" && $(omarchy-cursors list | grep -c Small) == 1 ]] || fail "a scaled copy stays out of the list"
@@ -330,10 +330,10 @@ OMARCHY_THEME_HEADLESS=1 omarchy-cursors size default
 [[ $(<"$state/cursors.theme") == "Small" ]] || fail "Default outside the session leaves no scaled copy for the next login"
 mv "$icons/Small" "$tmp/Small"
 omarchy-cursors size 42 || fail "a size can be picked after the cursor theme is uninstalled"
-[[ $(omarchy-cursors size) == 42 && $(<"$state/cursors.name") == "Small" && $(drawn) == "42:"* ]] || fail "an uninstalled theme falls back to Adwaita and keeps the pick"
+[[ $(omarchy-cursors size) == 42 && $(<"$state/cursors.name") == "Small" && $(drawn) == *" 42:"* ]] || fail "an uninstalled theme falls back to Adwaita and keeps the pick"
 mv "$tmp/Small" "$icons/Small"
 omarchy-cursors set Adwaita
-[[ $(drawn) == "42:"*"84:"* ]] || fail "Adwaita is scaled too" "$(drawn)"
+[[ $(drawn) == *" 42:"*" 84:"* ]] || fail "Adwaita is scaled too" "$(drawn)"
 omarchy-cursors size 24
 [[ $(<"$state/cursors.theme") == "Adwaita" ]] || fail "a theme that has the size is used as it is"
 cp "$icons/Small/cursors/left_ptr" "$icons/Small/cursors/broken"
