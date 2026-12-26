@@ -509,6 +509,7 @@ cat >"$watch_bin/omarchy-launch-tui" <<'SH'
 #!/bin/bash
 [[ $1 == --app-id=org.omarchy.agent ]] || exit 99
 shift
+[[ ${1:-} == --title=* ]] && shift
 exec "$@"
 SH
 cat >"$watch_bin/coredumpctl" <<'SH'
