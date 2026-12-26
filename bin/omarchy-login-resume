@@ -35,13 +35,10 @@ read -r session _ < <(omarchy-user-desktops | awk -v name="$name" '$3 == name') 
 # come back with its lock screen's last frame.
 loginctl activate "$session"
 # Fails when the desktop is gone meanwhile, or on its way out.
-active=no
-for _ in {1..100}; do
+until details=$(loginctl show-session "$session" -p Active -p State) || exit 1; [[ $details == *Active=yes* ]]; do
+  [[ $details != *State=closing* ]] || exit 1
   sleep 0.02
-  active=$(loginctl show-session "$session" -p Active --value)
-  [[ $active != "yes" ]] || break
 done
-[[ $active == "yes" ]] || exit 1
 # logind says so before the compositor has its display back.
 sleep 0.2
 [[ ! -d $run ]] || touch "$run/back-$(id -u "$name")"
