@@ -1,4 +1,5 @@
 pragma Singleton
+pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -90,22 +91,26 @@ QtObject {
     return Util.alpha(flatColor(pick(colorKey, colorFallback), colorFallback), pickAlpha(alphaKey, alphaFallback))
   }
 
-  readonly property QtObject bar: QtObject {
+  readonly property BarColors bar: BarColors {}
+  component BarColors: QtObject {
     property color background: root.composed("bar.background", "bar.background-alpha", root.background, 1.0)
     property color text: root.pick("bar.text", root.foreground)
     property color active: root.pick("bar.active", root.urgent)
   }
-  readonly property QtObject popups: QtObject {
+  readonly property PopupColors popups: PopupColors {}
+  component PopupColors: QtObject {
     property color background: root.composed("popups.background", "popups.background-alpha", root.background, 1.0)
     property color text: root.pick("popups.text", root.foreground)
     property color border: root.composed("popups.border", "popups.border-alpha", root.accent, 1.0)
   }
-  readonly property QtObject tooltip: QtObject {
+  readonly property TooltipColors tooltip: TooltipColors {}
+  component TooltipColors: QtObject {
     property color background: root.composed("tooltip.background", "tooltip.background-alpha", root.background, 1.0)
     property color text: root.pick("tooltip.text", root.foreground)
     property color border: root.composed("tooltip.border", "tooltip.border-alpha", root.foreground, 1.0)
   }
-  readonly property QtObject notifications: QtObject {
+  readonly property NotificationColors notifications: NotificationColors {}
+  component NotificationColors: QtObject {
     property color background: root.composed("notifications.background", "notifications.background-alpha", root.background, 1.0)
     property color text: root.pick("notifications.text", root.foreground)
     property color border: root.composed("notifications.border", "notifications.border-alpha", root.accent, 1.0)
@@ -123,7 +128,8 @@ QtObject {
   // polkit + lock share a single border-alpha across border / border-active /
   // border-error: the three states are mutually exclusive in time, so one
   // companion is enough.
-  readonly property QtObject polkit: QtObject {
+  readonly property PolkitColors polkit: PolkitColors {}
+  component PolkitColors: QtObject {
     property color background: root.composed("polkit.background", "polkit.background-alpha", root.background, 1.0)
     property color text: root.pick("polkit.text", root.foreground)
     property color textError: root.pick("polkit.text-error", root.urgent)
@@ -132,7 +138,8 @@ QtObject {
     property color accent: root.pick("polkit.accent", root.accent)
     property color scrim: root.composed("polkit.scrim", "polkit.scrim-alpha", root.background, 0.5)
   }
-  readonly property QtObject lock: QtObject {
+  readonly property LockColors lock: LockColors {}
+  component LockColors: QtObject {
     property color background: root.composed("lock.background", "lock.background-alpha", root.background, 0.8)
     property color text: root.pick("lock.text", root.foreground)
     property color placeholder: root.shellValues["lock.placeholder"] ? root.flatColor(root.shellValues["lock.placeholder"], Util.alpha(root.foreground, 0.66)) : Util.alpha(root.foreground, 0.66)
@@ -144,7 +151,8 @@ QtObject {
   }
   // The image picker has no card surface or backdrop; per-slice dim
   // overlays / text outlines use the foundational `background` color directly.
-  readonly property QtObject imagePicker: QtObject {
+  readonly property ImagePickerColors imagePicker: ImagePickerColors {}
+  component ImagePickerColors: QtObject {
     property color text: root.pick("image-picker.text", root.foreground)
     property color selectedBorder: root.composed("image-picker.selected-border", "image-picker.selected-border-alpha", root.accent, 1.0)
     property color unselectedBorder: root.composed("image-picker.unselected-border", "image-picker.unselected-border-alpha", root.foreground, 0.28)
