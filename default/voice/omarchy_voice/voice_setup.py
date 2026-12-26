@@ -58,6 +58,7 @@ def recommended_voice(language):
 
 # The Omarchy logo in the omarchy icon font.
 OMARCHY_LOGO = "\ue900"
+CARD_PACKAGES = ("link-cli-bin", "shop-cli")
 
 
 def notify(summary, body="", *, options=(), actions=()):
@@ -117,6 +118,29 @@ def replace_setup_notification(summary, body="", *, repeat=False, finished=False
       record.flush()
 
 
+def offer_first_setup(language):
+  replace_setup_notification(
+    voice_phrase(language, "voice.setupOffer"), voice_phrase(language, "voice.setupOfferBody"),
+    options=("--sticky",),
+    actions=(
+      "--action", voice_phrase(language, "voice.yesAction"), "omarchy-voice", "language", "--first-setup", language,
+      "--action", voice_phrase(language, "voice.noAction"), "true",
+    ),
+  )
+
+
+def install_cards(language):
+  """What Omi pays with. It works without them, so a password not given just leaves them out."""
+  if subprocess.run(["omarchy-pkg-missing", *CARD_PACKAGES]).returncode:
+    return
+  installed = subprocess.run(
+    ["omarchy-sudo-prompt", "pacman", "-S", "--noconfirm", "--needed", "--", *CARD_PACKAGES],
+    stdin=subprocess.DEVNULL, env={**os.environ, "OMARCHY_SUDO_REASON": voice_phrase(language, "voice.cardsReason")},
+  )
+  if installed.returncode not in (0, 126):
+    notify(voice_phrase(language, "voice.cardsFailed"), voice_phrase(language, "voice.cardsFailedBody"))
+
+
 def notify_installing(language, *, repeat=False):
   try:
     recommendation = recommended_voice(language)
@@ -148,7 +172,8 @@ def blocked_start(language, output):
   return output[-1] if output else voice_phrase(language, "voice.speechUnavailable", voice_locale(language).get("name", language))
 
 
-def setup_with_notifications(language):
+def setup_with_notifications(language, finish=lambda: None):
+  """`finish` is what else has to be there before it is called ready."""
   name = voice_locale(language).get("name", language)
   notify_installing(language)
   try:
@@ -159,6 +184,8 @@ def setup_with_notifications(language):
     )
   except OSError as exc:
     result = subprocess.CompletedProcess([], 1, "", str(exc))
+  if result.returncode == 0:
+    finish()
   output = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", "\n".join((result.stdout, result.stderr))).strip().splitlines()
   if result.returncode != 0:
     reason = next((line for line in reversed(output) if line.startswith("Error:")), output[-1] if output else "")

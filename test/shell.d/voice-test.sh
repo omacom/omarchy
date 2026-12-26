@@ -3015,7 +3015,7 @@ jq -e '.ready == false and .voice_model == null and (.audio | has("pw_record") a
   fail "unexpected doctor json: $doctor_json"
 pass "omarchy-voice doctor --json reports missing voice model with zero config"
 
-# The first start sets up the recommended voice in the background, once, or says why it can't
+# The first start asks, a yes sets up the recommended voice once, and an unsupported machine is told why it can't
 first_bin="$TMP_ROOT/first-bin"
 mkdir -p "$first_bin" "$HOME/.local/state/omarchy/agent-local"
 export FIRST_LOG="$TMP_ROOT/first-log" FIRST_RELEASE="$TMP_ROOT/first-release"
@@ -3029,7 +3029,16 @@ for (( i = 0; i < 200; i++ )); do
 done
 exit 1
 SH
-printf '#!/bin/bash\necho "{}"\n' >"$first_bin/omarchy-local-ai"
+cat >"$first_bin/omarchy-local-ai" <<'SH'
+#!/bin/bash
+if [[ $1 == "use" ]]; then
+  echo "brain $*" >>"$FIRST_LOG"
+else
+  echo '{"voice_brains":["big-brain"]}'
+fi
+SH
+printf '#!/bin/bash\n' >"$first_bin/omarchy-pkg-missing"
+printf '#!/bin/bash\necho "root $*" >>"$FIRST_LOG"\nexit 126\n' >"$first_bin/omarchy-sudo-prompt"
 cat >"$first_bin/omarchy-voice" <<SH
 #!/bin/bash
 [[ \$* == "doctor --json" && -n \${FIRST_DOCTOR:-} ]] || exec "$ROOT/bin/omarchy-voice" "\$@"
@@ -3075,24 +3084,29 @@ first_log_has "$(jq -r '."voice.machineUnsupported"' "$ROOT/default/i18n/en/cli.
 
 : >"$FIRST_LOG"
 first_start && fail "Voice started before its model was installed"
-first_log_has "models use best voice --language en" || fail "the first start did not set up a voice" "$(cat "$FIRST_LOG")"
+first_log_has "$(jq -r '."voice.setupOffer"' "$ROOT/default/i18n/en/cli.json")" || fail "the first start did not ask to set up" "$(cat "$FIRST_LOG")"
+! grep -q '^models\|^root' "$FIRST_LOG" || fail "the first start installed something unasked" "$(cat "$FIRST_LOG")"
+first_yes() {
+  OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --first-setup en
+}
+: >"$FIRST_LOG"
+first_yes &
+first_yes_pid=$!
+# A password that isn't given leaves out the cards, not the voice
+first_log_has "models use best voice --language en" || fail "a yes did not set up a voice" "$(cat "$FIRST_LOG")"
+grep -q '^root pacman .*link-cli-bin shop-cli' "$FIRST_LOG" || fail "a yes did not ask to install the cards" "$(cat "$FIRST_LOG")"
 first_start && fail "Voice started while its model was still installing"
-# The first installer holds the lock until it's released below, so count launches here instead of waiting for a stray one
-second_launches=$(OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PYTHONPATH="$ROOT/default/voice" PATH="$first_bin:$PATH" python3 - <<'PY'
-import subprocess
-from types import SimpleNamespace
-from omarchy_voice import engine
-launches = []
-engine.subprocess = SimpleNamespace(Popen=lambda command, **_: launches.append(command), DEVNULL=subprocess.DEVNULL)
-engine.set_up_first_voice()
-print(len(launches))
-PY
-)
-[[ $second_launches == 0 ]] || fail "a second press started a second setup" "$second_launches"
+! grep -Fq -- "--first-setup" "$FIRST_LOG" || fail "a press during the setup asked again" "$(cat "$FIRST_LOG")"
+first_yes
+(( $(grep -c '^models' "$FIRST_LOG") == 1 )) || fail "a second yes started a second setup" "$(cat "$FIRST_LOG")"
 first_status '"unit":"active","fits":true'
 touch "$FIRST_RELEASE"
 first_ready=$(jq -r '."voice.ready"' "$ROOT/default/i18n/en/cli.json")
 first_log_has "$first_ready --exec omarchy-voice start" || fail "the finished setup did not offer to start Voice" "$(cat "$FIRST_LOG")"
+wait "$first_yes_pid" || fail "the first setup failed"
+first_brain_line=$(grep -n '^brain use --for-voice big-brain' "$FIRST_LOG" | cut -d: -f1)
+(( ${first_brain_line:-0} > 0 && first_brain_line < $(grep -nF -- "$first_ready --exec" "$FIRST_LOG" | cut -d: -f1) )) ||
+  fail "Voice was called ready before the model that answers was downloaded" "$(cat "$FIRST_LOG")"
 
 # Without a brain, Voice can't start yet, so it isn't called ready. A press that arrives as setup ends must not cover that.
 : >"$FIRST_LOG"
@@ -3118,7 +3132,7 @@ XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR=broken PATH="$first_bin:$PATH
   fail "setup failed when readiness could not be checked"
 ! grep -Fq -- "$first_ready" "$FIRST_LOG" || fail "Voice was called ready when it could not start" "$(cat "$FIRST_LOG")"
 rm "$HOME/.local/state/omarchy/agent-local/status.json"
-pass "the first Voice start installs the recommended voice once, or says why the machine can't run one"
+pass "the first Voice start asks, a yes installs the recommended voice once, or says why the machine can't run one"
 
 mkdir -p "$HOME/.local/state/omarchy/agent-local"
 printf '{"models":{"parakeet-kokoro-voice":{"kind":"voice","unit":"active","endpoint":"http://127.0.0.1:11435/v1"},"qwen4-35b":{"kind":"text","unit":"active","endpoint":"http://127.0.0.1:11437/v1"}}}\n' \

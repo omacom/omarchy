@@ -28,6 +28,7 @@ from .engine import (
   save_voice_language,
   save_voice_preference,
   session_language,
+  set_up_first_voice,
   voice_language,
 )
 from .language import language_code, known_language, voice_phrase
@@ -58,6 +59,7 @@ def main(argv: list[str] | None = None) -> int:
   language_mode.add_argument("--desktop-change", action="store_true", help=argparse.SUPPRESS)
   language_mode.add_argument("--clean-up", action="store_true", help=argparse.SUPPRESS)
   language_mode.add_argument("--install", action="store_true", help=argparse.SUPPRESS)
+  language_mode.add_argument("--first-setup", action="store_true", help=argparse.SUPPRESS)
   language_mode.add_argument("--decline", action="store_true", help=argparse.SUPPRESS)
 
   p_confirm = sub.add_parser("confirm-destructive-actions", help="Show or change voice command confirmation")
@@ -88,6 +90,10 @@ def main(argv: list[str] | None = None) -> int:
         desktop_voice_language_changed(args.code)
       elif args.clean_up:
         finish_voice_setup()
+      elif args.first_setup:
+        if not args.code or not known_language(args.code):
+          p_language.error("--first-setup needs an Omarchy language code")
+        return set_up_first_voice(args.code)
       elif args.install and not args.token:
         language = language_code(args.code) if args.code else voice_language()
         if not known_language(language):

@@ -67,7 +67,8 @@ from .language import (
 )
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 from .voice_setup import (
-  VoiceUnavailable, best_voice, notify, notify_installing, recommended_voice, send_offer, setup_with_notifications,
+  VoiceUnavailable, best_voice, install_cards, notify, notify_installing, offer_first_setup, recommended_voice,
+  replace_setup_notification, send_offer, setup_with_notifications,
 )
 
 SAMPLE_RATE = 16000
@@ -410,8 +411,8 @@ def offer_voice_install(language: str = "", *, check_best: bool = False) -> None
     _vlog("install_offer_failed", error=type(exc).__name__)
 
 
-def set_up_first_voice() -> None:
-  """Install the recommended voice in the background, or say why this machine can't run one."""
+def offer_first_voice() -> None:
+  """Ask whether to set up Omi, or say why this machine can't run it."""
   language = voice_language()
   candidates = [language]
   # An explicit language never falls back, so an English model wouldn't start Voice there.
@@ -432,21 +433,45 @@ def set_up_first_voice() -> None:
     notify(voice_phrase(language, "voice.machineUnsupported"), reason, options=("-u", "critical"))
     return
 
+  with _first_setup() as mine:
+    if mine:
+      offer_first_setup(candidate)
+    else:
+      notify_installing(candidate, repeat=True)
+
+
+@contextmanager
+def _first_setup():
+  """Whether no other first setup is running; none can start meanwhile."""
   rdir = runtime_dir()
   rdir.mkdir(parents=True, exist_ok=True)
   with (rdir / "setup.lock").open("a") as lock:
     try:
       fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-      notify_installing(candidate, repeat=True)
-      return
-    # The installer inherits the lock, so it's held until the download is done. One started
-    # elsewhere is waited for, and an interrupted one taken over, by omarchy-models itself.
-    subprocess.Popen(
-      ["omarchy-voice", "language", "--install", candidate],
-      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-      start_new_session=True, pass_fds=(lock.fileno(),),
+      yield False
+    else:
+      yield True
+
+
+def set_up_first_voice(language: str) -> int:
+  """The yes to the offer. A voice setup started elsewhere is waited for, and an interrupted one taken over, by omarchy-models itself."""
+  with _first_setup() as mine:
+    if not mine:
+      return 0
+    install_cards(language)
+    return setup_with_notifications(language, finish=lambda: _set_up_brain(language))
+
+
+def _set_up_brain(language: str) -> None:
+  """Download the model that answers, if it's to be one on this machine. Without it an agent answers, where there is one."""
+  status = voice_model_status()
+  recipe = next(iter(_voice_recipes(status)), None)
+  if recipe and recipe not in status.get("models", {}) and load_brain_preference().route == "local":
+    replace_setup_notification(
+      voice_phrase(language, "voice.settingUp"), voice_phrase(language, "voice.brainDownloading", recipe), options=("--transient",),
     )
+    subprocess.run(["omarchy-local-ai", "use", "--for-voice", recipe], stdin=subprocess.DEVNULL, capture_output=True)
 
 
 def explain_not_ready(report: dict) -> None:
@@ -455,7 +480,7 @@ def explain_not_ready(report: dict) -> None:
     if any(installed_voice_languages()):
       offer_voice_install()
     else:
-      set_up_first_voice()
+      offer_first_voice()
   elif not report["brain_ready"]:
     language = voice_language()
     notify(voice_phrase(language, "voice.modelMissing"), voice_phrase(language, "voice.brainUnavailable"))
