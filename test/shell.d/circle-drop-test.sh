@@ -131,6 +131,38 @@ mkdir "$crowded"
 [[ ! -e $crowded/first.txt ]] || fail "a transfer is saved as a whole or not at all"
 rm -r "$crowded"
 
+# Move, edit and replace earlier arrivals just as the last placement fails.
+mkdir "$test_dir/watcher"
+cat > "$test_dir/watcher/sitecustomize.py" <<'PY'
+import errno, os
+from pathlib import Path
+
+replace = os.replace
+def place(src, dst):
+    if Path(dst).name == "last":
+        folder = Path(dst).parent
+        (folder / "moved").rename(folder / "elsewhere")
+        (folder / "edited").write_text("changes")
+        (folder / "local").rename(folder / "replaced")
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+    replace(src, dst)
+
+os.replace = place
+PY
+printf y > "$drop_dir/local"
+if error=$({
+  printf 'CIRCLE-DROP 1\n'
+  printf 'FILE 1 %s\nx' replaced edited moved untouched last
+  printf 'END\n'
+} | PYTHONPATH="$test_dir/watcher" "$ROOT/bin/omarchy-circle-receive" laptop 2>&1); then
+  fail "circle-receive reports a failed placement"
+fi
+[[ $error == *"No space left on device"* && ! -e $drop_dir/untouched && ! -e $drop_dir/last ]] ||
+  fail "rollback continues past a moved file and reports the placement failure" "$error"
+[[ $(<"$drop_dir/elsewhere") == "x" && $(<"$drop_dir/edited") == "changes" && $(<"$drop_dir/replaced") == "y" ]] ||
+  fail "rollback leaves moved, edited and replaced files alone"
+pass "Drop rolls back only its own unchanged files"
+
 # Without a Downloads folder, xdg-user-dir gives the home folder.
 printf '#!/bin/bash\necho "$HOME/"\n' >"$test_dir/bin/xdg-user-dir"
 chmod +x "$test_dir/bin/xdg-user-dir"

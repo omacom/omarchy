@@ -78,6 +78,9 @@ def split_name(name):
         stem, ext = stem[:-4], ".tar" + ext
     return (stem, ext) if len(ext.encode("utf-8")) <= 32 else (name, "")
 
+def version(info):
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
 def place_unique(tmp_path, target_dir, name):
     stem, ext = split_name(name)
     for n in range(1, 10000):
@@ -85,11 +88,14 @@ def place_unique(tmp_path, target_dir, name):
         final_path = os.path.join(target_dir, candidate)
         try:
             # Claim the name first, which works on file systems without hard links too.
-            os.close(os.open(final_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+            fd = os.open(final_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
             continue
-        saved.append(final_path)
+        with os.fdopen(fd, "wb"):
+            saved[final_path] = version(os.fstat(fd))
+        incoming = version(os.stat(tmp_path))
         os.replace(tmp_path, final_path)
+        saved[final_path] = incoming
         return
     fail(f"could not pick unique filename for {name!r}")
 
@@ -150,13 +156,18 @@ if not received:
 
 # All of them or none, so sending them again doesn't make duplicates.
 on_stop(signal.SIG_IGN)
-saved = []
+saved = {}
 try:
     for tmp_path, name in received:
         place_unique(tmp_path, dest_dir, name)
 except BaseException:
-    for path in saved:
-        os.unlink(path)
+    # Another app may have moved, replaced or edited an earlier arrival.
+    for path, original in saved.items():
+        try:
+            if version(os.lstat(path)) == original:
+                os.unlink(path)
+        except OSError:
+            continue
     raise
 for path in saved:
     print(path)
