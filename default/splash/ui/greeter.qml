@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Greetd
+import Quickshell.Wayland
 
 // The login screen. greetd runs it as the greeter user under Hyprland
 // (default/splash/greeter) on the boot splash's own window: the logo and the
@@ -25,6 +26,7 @@ ShellRoot {
   }
   property real progress: 0
   property string pending: ""
+  property string accepted: ""
 
   // The layouts default/splash/greeter exported, which Hyprland switches
   // between on a click or Shift+Tab (Splash.qml).
@@ -71,6 +73,20 @@ ShellRoot {
     }
   }
 
+  // Their desktop may be running already, locked. Then this shows it and ends
+  // the login screen; otherwise it fails, and they get a new one here.
+  Process {
+    id: resume
+    command: ["sudo", "-n", "/usr/bin/omarchy-login-resume"]
+    onStarted: {
+      write(root.accepted + "\n")
+      root.accepted = ""
+    }
+    onExited: function(exitCode, exitStatus) {
+      if (exitCode !== 0) Greetd.launch(root.session, [], true)
+    }
+  }
+
   // Hyprland hides its pointer (greeter.lua) until it has moved with the field
   // up (Splash.qml); then it shows until it rests 3 seconds or a key is typed.
   function showPointer() {
@@ -82,8 +98,48 @@ ShellRoot {
     command: ["hyprctl", "eval", "hl.config({ cursor = { invisible = false } })"]
   }
 
+  function setDisplays(action) {
+    displays.command = ["hyprctl", "dispatch", `hl.dsp.dpms({ action = "${action}" })`]
+    displays.running = true
+  }
+
+  Process {
+    id: displays
+  }
+
+  // Input turns them back on (greeter.lua).
+  IdleMonitor {
+    id: idle
+    timeout: 30
+    respectInhibitors: false
+    onIsIdleChanged: if (isIdle && root.phase === "password") root.setDisplays("off")
+  }
+
+  // Waking from sleep brings no input, but the clock has jumped past the timer.
+  Timer {
+    property double last: 0
+    interval: 1000
+    repeat: true
+    running: idle.isIdle
+    onRunningChanged: last = Date.now()
+    onTriggered: {
+      const slept = Date.now() - last > 3000
+      last = Date.now()
+      if (!slept) return
+      root.setDisplays("on")
+      blankAgain.restart()
+    }
+  }
+
+  Timer {
+    id: blankAgain
+    interval: 30000
+    onTriggered: if (idle.isIdle && root.phase === "password") root.setDisplays("off")
+  }
+
   function refuse() {
     pending = ""
+    accepted = ""
     password.failed = true
     phase = "password"
     fakeProgress.stop()
@@ -103,11 +159,13 @@ ShellRoot {
         return
       }
       Greetd.respond(root.pending)
+      root.accepted = root.pending
       root.pending = ""
     }
 
     function onReadyToLaunch() {
-      Greetd.launch(root.session, [], true)
+      resume.stdinEnabled = true
+      resume.running = true
     }
 
     function onAuthFailure(message) {

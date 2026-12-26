@@ -39,7 +39,7 @@ const state = {
   fingerprintLastNudgeMs: 0, fingerprintLastSettleMs: 0, wokeAtMs: 0,
   fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(),
   fingerprintScanTimer: timer(), fingerprintRejectTimer: timer(), idleBlankTimer: timer(),
-  wakeProcess: { running: false }, blankProcess: { running: false }, fingerprintPam: { active: false },
+  wakeProcess: { running: false }, loginScreen: { running: false }, blankProcess: { running: false }, fingerprintPam: { active: false },
   isIdle: true
 }
 state.root = state
@@ -87,6 +87,10 @@ state.blankProcess.running = false
 fireBlankTimer()
 assert(!state.fingerprintPaused && !state.blankProcess.running, 'the countdown does not blank while input is still active')
 assert(!state.idleBlankTimer.running, 'a deferred blank leaves the countdown stopped')
+state.loginScreen.running = true
+state.runBlank()
+assert(!state.fingerprintPaused && !state.blankProcess.running, 'a desktop the login screen covers leaves the display to it')
+state.loginScreen.running = false
 input(true)
 assert(state.fingerprintPaused && state.blankProcess.running, 'the idle monitor blanks once the quiet window ends')
 
