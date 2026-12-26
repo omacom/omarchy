@@ -90,13 +90,12 @@ QtObject {
     return Util.alpha(flatColor(pick(colorKey, colorFallback), colorFallback), pickAlpha(alphaKey, alphaFallback))
   }
 
-  // The layer that dims the screen behind a card. Themes give it their
-  // background color, which on a light theme brightens the screen instead.
-  // A light color becomes a dark shade of its own hue, a little more
-  // transparent, as black shows more over a light screen. Dark ones stay.
-  function dim(color) {
+  // Only darken the default background tint. Keep custom scrims and the configured opacity.
+  function scrim(key) {
+    var color = composed(key, key + "-alpha", background, 0.5)
+    if (userShellValues[key] || !Qt.colorEqual(color, Util.alpha(background, color.a))) return color
     if (0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b < 0.5) return color
-    return Qt.hsla(Math.max(0, color.hslHue), Math.min(0.3, color.hslSaturation), 0.08, color.a * 0.8)
+    return Qt.hsla(Math.max(0, color.hslHue), Math.min(0.3, color.hslSaturation), 0.08, color.a)
   }
 
   readonly property QtObject bar: QtObject {
@@ -124,7 +123,7 @@ QtObject {
     property color background: root.composed("menu.background", "menu.background-alpha", root.background, 1.0)
     property color text: root.pick("menu.text", root.foreground)
     property color border: root.composed("menu.border", "menu.border-alpha", root.foreground, 1.0)
-    property color scrim: root.dim(root.composed("menu.scrim", "menu.scrim-alpha", root.background, 0.5))
+    property color scrim: root.scrim("menu.scrim")
     property color selectedBackground: root.composed("menu.selected-background", "menu.selected-background-alpha", root.foreground, 0.08)
     property color selectedText: root.pick("menu.selected-text", root.accent)
     property color selectedBorder: root.composed("menu.selected-border", "menu.selected-border-alpha", root.foreground, 0.0)
@@ -139,7 +138,7 @@ QtObject {
     property color border: root.composed("polkit.border", "polkit.border-alpha", root.accent, 1.0)
     property color borderError: root.composed("polkit.border-error", "polkit.border-alpha", root.urgent, 1.0)
     property color accent: root.pick("polkit.accent", root.accent)
-    property color scrim: root.dim(root.composed("polkit.scrim", "polkit.scrim-alpha", root.background, 0.5))
+    property color scrim: root.scrim("polkit.scrim")
   }
   readonly property QtObject lock: QtObject {
     property color background: root.composed("lock.background", "lock.background-alpha", root.background, 0.8)
