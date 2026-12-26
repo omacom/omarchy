@@ -188,7 +188,6 @@ class Model:
       raise Usage("--url is http://127.0.0.1:PORT/v1, or an https address if what the app shows may leave this machine")
     self.parts, self.model, self.key = parts, model, key
     self.connection = None
-    self.usage = {}
     self.first_ms = 0  # how long the last reply took to begin
     self.cut = False  # whether the last reply ran into its length limit, so its last line may be half a step
     self.think = False  # whether the next reply is worth thinking over first
@@ -254,8 +253,6 @@ class Model:
         message = json.loads(payload)
         if message.get("error"):
           raise ComputerError(f"The model stopped: {message['error']}")
-        if message.get("timings"):
-          self.usage = message["timings"]
         if begun:
           self.cut = message.get("stop_type") == "limit"
           if text := message.get("content"):

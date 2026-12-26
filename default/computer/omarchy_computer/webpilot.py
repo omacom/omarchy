@@ -566,7 +566,7 @@ class WebPilot(Pilot):
       came = self._came(n, 0.8 if entry["role"] == "combo box" and "editable" in states or verb == "choose" else 0.9 if entry.get("suggests") else 0)
       # A field that offers what fits what is typed there takes only one of those.
       offered = [e for e in came if e["role"] in OFFERED and begins(e["name"].casefold(), step["text"].casefold())]
-      if verb == "choose" and "editable" in states and (picked := [e for e in offered if _same(e["name"], step["text"])] or offered)[1:] == [] and picked:
+      if verb == "choose" and "editable" in states and len(picked := [e for e in offered if _same(e["name"], step["text"])] or offered) == 1:
         self._act("press", [str(picked[0]["n"]), "--no-changes"])
         self._fresh(n)
         return f'{n} = {_q(picked[0]["name"])}', True

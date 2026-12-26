@@ -154,7 +154,7 @@ def mask(tab) -> None:
 def places(tab, filled: bool = False) -> list:
   """Where the tab shows card fields still to be filled, or with filled, any."""
   found, sessions, seen = [], [tab.session], set()
-  others = [t for t in tab.conn.call("Target.getTargets", {"filter": [{"type": "iframe"}]})["targetInfos"]]
+  others = tab.conn.call("Target.getTargets", {"filter": [{"type": "iframe"}]})["targetInfos"]
   while sessions:
     session = sessions.pop()
     # A frame of another site is a target of its own, whose id is its frame's: this tab's are those with an owner in it.

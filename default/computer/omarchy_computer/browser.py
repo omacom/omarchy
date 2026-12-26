@@ -19,8 +19,8 @@ from pathlib import Path
 
 from . import browserd
 from .capture import image_size
-from .cli import Parser, _bounded, _stdin_or
-from .commitment import Confirmation, answers, bare, chooses, consequence
+from .cli import Parser, _bounded, _goal, _stdin_or
+from .commitment import SENDS, Confirmation, answers, bare, chooses, consequence
 from .errors import ComputerError, NotFound, Usage
 from .text import SECRET, _q, begins, control
 
@@ -1315,7 +1315,7 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--quantity", type=_bounded(1, 99), default=1, help="how many of it (default 1)")
     p.add_argument("--confirm", action="store_true", help="ask the person to approve the order on their desktop")
   elif verb == "do":
-    p.add_argument("goal", help="what to get done, in a sentence")
+    _goal(p, 60)
     p.add_argument("--start", help="the address to start at (default: the current tab)")
     p.add_argument("--url", help="an OpenAI-compatible address ending in /v1 (default: the running local model)")
     p.add_argument("--model", help="the model to ask for there")
