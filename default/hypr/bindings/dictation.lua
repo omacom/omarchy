@@ -22,7 +22,7 @@ local function default_dictation()
 end
 
 function o.dictation_installed()
-  if not o.mega() then
+  if o.tiny() then
     return false
   end
 

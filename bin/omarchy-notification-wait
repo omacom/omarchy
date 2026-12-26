@@ -6,8 +6,10 @@
 
 set -uo pipefail
 
-# Tiny and Cloud run no notification server; fail immediately instead of polling.
-omarchy-mega || exit 1
+# Tiny runs no notification server; fail immediately instead of polling.
+if [[ ${OMARCHY_TINY:-} == "1" || -f ${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-tiny ]]; then
+  exit 1
+fi
 
 timeout=${1:-10}
 

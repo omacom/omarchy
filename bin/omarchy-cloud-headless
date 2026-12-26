@@ -106,11 +106,20 @@ if ! drm_ready && ! has_drm_card; then
   echo "omarchy-cloud-headless: no DRM card under $dri_dir (is the vkms kernel module loaded?)" >&2
 fi
 
-# Mark this session as Cloud so omarchy-theme-set-cloud, omarchy-restart-shell,
-# omarchy-system-session, and omarchy-notification-send recognize it without a
-# login session wrapper.
+# Mark this session as Cloud, and default to Tiny (lean Hyprland without
+# Quickshell) unless the user opted into Full Omarchy (`omarchy system tiny off`
+# -> ~/.local/state/omarchy/cloud-full or OMARCHY_TINY=0).
 mkdir -p "$XDG_RUNTIME_DIR"
 touch "$XDG_RUNTIME_DIR/omarchy-cloud" "$XDG_RUNTIME_DIR/omarchy-cloud-headless"
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+if [[ ${OMARCHY_TINY:-} == "1" || ( ${OMARCHY_TINY:-} != "0" && ! -f "$state_dir/cloud-full" ) ]]; then
+  export OMARCHY_TINY=1
+  touch "$XDG_RUNTIME_DIR/omarchy-tiny"
+else
+  unset OMARCHY_TINY
+  rm -f "$XDG_RUNTIME_DIR/omarchy-tiny"
+fi
 
 # Finalize freshly cloud-init-created users once: seeds the default theme,
 # passwordless keyring, agent skill symlinks, and marks shipped migrations done

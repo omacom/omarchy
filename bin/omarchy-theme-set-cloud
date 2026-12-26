@@ -71,7 +71,9 @@ def resolve_wayland_display() -> str:
 
 def main() -> int:
   runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-  if os.environ.get("OMARCHY_CLOUD") != "1" and not os.path.exists(f"{runtime_dir}/omarchy-cloud"):
+  is_cloud = os.environ.get("OMARCHY_CLOUD") == "1" or os.path.exists(f"{runtime_dir}/omarchy-cloud")
+  is_tiny = os.environ.get("OMARCHY_TINY") == "1" or os.path.exists(f"{runtime_dir}/omarchy-tiny")
+  if not (is_cloud and is_tiny):
     return 0
   if not os.path.isdir(runtime_dir):
     return 0

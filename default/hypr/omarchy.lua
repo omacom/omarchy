@@ -1,17 +1,12 @@
 -- Omarchy Hyprland setup: helpers, defaults, and current theme overrides.
 
 require("default.hypr.helpers")
-local tiny = require("default.hypr.tiny")
 local cloud = require("default.hypr.cloud")
+local tiny = require("default.hypr.tiny")
 local require_optional = require("default.hypr.require_optional")
 
--- Full Omarchy: neither Tiny nor Cloud.
-function o.mega()
-  return not o.tiny() and not o.cloud()
-end
-
 -- Use Omarchy defaults, but don't edit these directly.
-if o.mega() then
+if not o.tiny() then
   require("default.hypr.autostart")
 end
 -- Before any monitor rule, so every one of them passes through it.
