@@ -1,45 +1,69 @@
 # Izrada vlastite teme
 
-Vlastite teme možete dodati u `~/.config/omarchy/themes`. Samo kopirajte jednu od postojećih kao osnovu (pogledajte u `/usr/share/omarchy/themes`), zatim je prilagodite po svojoj želji. Dokle god je vaša tema unutar te mape, bit će uključena u izbornik za odabir teme.
+Tema je mapa u `~/.config/omarchy/themes`. Srce joj je jedna datoteka s bojama, `colors.toml`, koju Omarchy pretvara u odgovarajuće konfiguracije za svaku aplikaciju kojoj mijenja temu. Dok god je vaša tema unutar te mape, uključena je u izbornik za odabir teme.
 
-Glavna datoteka koju morate prilagoditi jest `colors.toml`. Ona definira skup boja koji se zatim koristi za generiranje konfiguracija za terminal (Foot/Alacritty/Ghostty/Kitty), btop, Chromium, Hyprland, Neovim, Helix, VSCode, Obsidian i cijelu Omarchy ljusku (gornju traku, izbornik, obavijesti, OSD i zaključani zaslon).
+Postoje tri načina da je izradite:
 
-Možete upotrijebiti i priloženu aplikaciju Aether za izradu nove teme pomoću lijepog GUI sučelja za igranje bojama i pretraživanje pozadina. Samo je pokrenite iz mreže aplikacija na `Super + Alt + Space`.
+- **S agentom.** Odaberite _Vibe Studios > Tema_ na ploči agenata, otvorite Theme Studio iz pokretača aplikacija ili pokrenite `omarchy studio theme` i opišite izgled, ugođaj ili mjesto. Theme Studio crta temu kao radnu površinu dok vaš agent radi na njoj. Kliknite radnu površinu da biste vidjeli pozadinu bez prozora, sami promijenite bilo koju boju ili pozadinu i pritisnite _Primijeni temu_ kad vam se svidi.
+- **Ručno.** Kopirajte jednu od postojećih tema kao osnovu (pogledajte u `/usr/share/omarchy/themes`), zatim je dotjerujte po svojoj želji.
+- **Uz Aether.** Uključena aplikacija Aether omogućuje vam da izradite novu temu pomoću ljupkog GUI-ja za igranje bojama i pretraživanje pozadina. Pokrenite je iz rešetke aplikacija prečicom `Super + Alt + Space`.
 
-### Što instalirana tema može sadržavati
+### Što colors.toml tematizira
 
-Tema koju sami napišete u `~/.config/omarchy/themes` može sadržavati što god želite — to je vaše računalo i vaša datoteka, a Omarchy primjenjuje sve to.
+Glavna datoteka koju morate dotjerati je `colors.toml`. Ona definira skup boja koji se koristi za generiranje konfiguracija za:
 
-Tema koju instalirate iz tuđeg repozitorija pomoću `omarchy theme install` zadržava sve što je boja i gubi ono nekoliko datoteka koje bi pokretale kod na vašem računalu: svaku `.lua` datoteku, konfiguracije terminala (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) i `vscode.json`. `hyprland.lua` teme jest Lua koju vaš kompozitor pokreće pri prijavi, konfiguracija terminala imenuje program koji vaš terminal pokreće, a `vscode.json` imenuje VSCode proširenje koje se instalira. Instaliranje nečije teme trebalo bi promijeniti kako vaša radna površina izgleda, nikad što pokreće.
+- Cijelu Omarchy ljusku (gornju traku, izbornik, obavijesti, OSD i zaključani zaslon) i Hyprland
+- Terminal (Foot/Alacritty/Ghostty/Kitty) i btop
+- Chrome i druge Chromium preglednike
+- Neovim, Helix, VSCode i Obsidian
+- Qt aplikacije, ikone aplikacija, metodu unosa i birač za dijeljenje zaslona
+- Pozadinsko osvjetljenje tipkovnice
+- Nekoliko AI alata (Claude, Pi, Hermes, T3 Code, Herdr)
 
-Sve ostalo i dalje radi točno onako kako je autor teme napisao — `btop.theme`, `chromium.theme`, `helix.toml`, `icons.theme`, `shell.toml`, pozadine i pregledi sve se zadržava. Samo ono što je odbačeno ponovno se generira iz `colors.toml` na vašem računalu.
+### Svijetli način rada
 
-Omarchy ih razlikuje prema tome ima li tema vlastiti git repozitorij unutar sebe, što je ono što `omarchy theme install` ostavlja za sobom kad klonira. Tako tema koju ste napisali ostaje vaša, a ona koju ste povukli s interneta ostaje samo boje.
+Ako izrađujete temu sa svijetlim načinom rada, postavite `mode = "light"` na vrh svoje datoteke `colors.toml`. Tada će se automatski upariti sa svijetlim načinom rada za sve aplikacije. (Radi i to da u korijen svoje teme ubacite praznu datoteku pod nazivom `light.mode`.)
 
-### Svijetli način
+### Zaslon pri pokretanju i zaslon za prijavu
 
-Ako izrađujete temu sa svijetlim načinom, postavite `mode = "light"` na vrh svoje `colors.toml`. Tada će se automatski upariti sa svijetlim načinom za sve aplikacije. (Stari način ispuštanja prazne datoteke pod nazivom `light.mode` u korijen vaše teme također i dalje radi.)
+Zaslon koji pri pokretanju traži lozinku diska i zaslon za prijavu crtaju Omarchy logotip u boji `accent` vaše teme na njezinoj `background`, s poljem za lozinku u boji `foreground` i `red` za pogrešnu lozinku. Za njih ne morate isporučiti ništa dodatno, a datoteke `unlock.png` ili `preview-unlock.png` teme se ne koriste. Na Apple Silicon Mac računalima zaslon za lozinku diska zadržava zadani Omarchy izgled bez obzira na temu.
 
-### Boje ikona
+### Mijenjanje tema aplikacija koje Omarchy ne pokriva
 
-Ako želite uskladiti boje ikona upravitelja datoteka s vašom temom, dodajte datoteku pod nazivom `icons.theme` s nazivom skupa ikona koji želite koristiti. Prema zadanim postavkama, opcije su: `Yaru Yaru-blue Yaru-dark Yaru-magenta Yaru-olive Yaru-prussiangreen Yaru-purple Yaru-red Yaru-sage Yaru-wartybrown Yaru-yellow`.
+Ako koristite aplikaciju koja nije na gornjem popisu, možete i sami naučiti Omarchy da joj mijenja temu pomoću predloška. Ubacite datoteku u `~/.config/omarchy/themed/` nazvanu prema konfiguraciji koju generira plus ekstenzija `.tpl` i napišite konfiguraciju koristeći `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` do `{{ color15 }}` i ostatak palete kao rezervirana mjesta. Svaki put kad promijenite temu, datoteka se ponovno generira s bojama te teme.
 
-### Slika za otključavanje
+U toj mapi postoji potpuno komentirana datoteka `alacritty.toml.tpl.sample` koju možete kopirati. Ona navodi svaku varijablu koju možete koristiti, plus modifikatore `_strip` i `_rgb` za aplikacije koje žele svoje boje bez znaka `#` ili kao decimalni RGB. Vaši predlošci imaju prednost pred Omarchyjevima, pa ovo možete koristiti i da biste nadjačali način na koji se mijenja tema ugrađene aplikacije.
 
-Teme isporučene sa slikama `unlock.png` i `preview-unlock.png` bit će navedene pod _Izgled > Otključavanje_. Vaš `unlock.png` po mogućnosti bi trebao biti prozirni png. A sliku pregleda možete izraditi pomoću `omarchy plymouth preview`.
+### Dijeljenje vaše teme
 
-### Postavljanje teme aplikacijama koje Omarchy ne pokriva
+Da biste podijelili svoju temu, postavite je na javni git poslužitelj, poput GitHub. Tada je ljudi mogu instalirati pomoću _Izgled > Tema > Instaliraj_ u Omarchy izborniku (`Super + Space`) s tim URL-om.
 
-Ako koristite aplikaciju koja nije na tom popisu, možete naučiti Omarchy da joj sam postavi temu pomoću predloška. Umetnite datoteku u `~/.config/omarchy/themed/` nazvanu prema konfiguraciji koju generira plus ekstenzija `.tpl` i napišite konfiguraciju s `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` do `{{ color15 }}` i ostatkom palete kao rezerviranim mjestima. Svaki put kad promijenite temu, datoteka se ponovno generira s bojama te teme.
+Nazovite repozitorij `omarchy-[themename]-theme` i tema će se nakon instalacije u izborniku za odabir teme ispravno prikazati samo kao `[themename]`. Taj `[themename]` postaje naziv direktorija teme, pa za njega postoje pravila:
 
-U toj se mapi nalazi potpuno komentirana `alacritty.toml.tpl.sample` koju možete kopirati — navodi svaku varijablu koju možete koristiti, plus modifikatore `_strip` i `_rgb` za aplikacije koje žele svoje boje bez `#` ili kao decimalni RGB. Vaši predlošci imaju prednost pred Omarchyjevim vlastitima, pa ovo možete koristiti i za nadjačavanje načina na koji se postavlja tema ugrađenoj aplikaciji.
+- Mora početi slovom, znamenkom ili donjom crticom.
+- Ostatak smije sadržavati slova, znamenke, `.`, `_`, `+` i `-`.
+- Velika slova se za vas pretvaraju u mala slova.
+- Sve ostalo, poput razmaka, navodnika ili neengleskog znaka, odbija se pri instalaciji.
 
-### Distribucija vaše teme
-
-Ako želite distribuirati svoju temu kako bi je drugi mogli koristiti, morate je staviti na javni git poslužitelj, poput GitHuba. Tada je ljudi mogu instalirati pomoću _Instaliraj > Stil > Tema_ u izborniku Omarchy koristeći taj URL. Preporučuje se da slijedite konvenciju imenovanja `omarchy-[themename]-theme`, jer će se tema nakon instalacije ispravno prikazati kao samo `[themename]` u izborniku za odabir teme.
-
-Taj preostali `[themename]` postaje naziv direktorija teme, pa mora biti onaj koji Omarchy može sigurno prosljeđivati: mora počinjati slovom, znamenkom ili donjom crticom, a ostatak može sadržavati slova, znamenke, `.`, `_`, `+` i `-`. Velika se slova za vas pretvaraju u mala, ali sve ostalo — razmak, navodnik, znak koji nije engleski — odbija se u vrijeme instalacije umjesto da se pretvori u naziv direktorija. Tako se `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` i `omarchy-c++-theme` svi instaliraju bez problema.
-
-Zapamtite da se, nakon što se instalira iz repozitorija, svaka `.lua`, konfiguracija terminala ili `vscode.json` koju isporučuje odbacuje, pa nemojte graditi temu oko njih.
+Tako se `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` i `omarchy-c++-theme` svi instaliraju bez problema.
 
 Svoju temu možete dodati na [stranicu s dodatnim temama](https://omarchy.org/themes/) slanjem pull requesta u [repozitorij omarchy-site](https://github.com/omacom-io/omarchy-site).
+
+### Što instalirana tema smije sadržavati
+
+Instaliranje tuđe teme trebalo bi promijeniti kako vaša radna površina izgleda, nikad što pokreće. Zato Omarchy te dvije vrste tema tretira različito:
+
+- **Tema koju sami napišete** u `~/.config/omarchy/themes` može sadržavati što god želite. To je vaše računalo i vaša datoteka i Omarchy primjenjuje sve to.
+- **Tema instalirana iz tuđeg repozitorija** naredbom `omarchy theme install` zadržava sve što je boja i gubi šačicu datoteka koje bi pokretale kod na vašem računalu.
+
+Što se uklanja iz instalirane teme i zašto:
+
+| Datoteka | Zašto se uklanja |
+| --- | --- |
+| Bilo koja `.lua` datoteka | Datoteka `hyprland.lua` teme je Lua koju vaš kompozitor pokreće pri prijavi |
+| Konfiguracije terminala (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Konfiguracija terminala imenuje program koji vaš terminal pokreće |
+| `vscode.json` | Imenuje VSCode proširenje koje se instalira |
+
+Sve ostalo i dalje radi točno onako kako je autor teme napisao: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, pozadine i pregledi svi se zadržavaju. Samo ono što je uklonjeno ponovno se generira iz `colors.toml` na vašem računalu. Zato, ako dijelite temu, nemojte je graditi oko tih datoteka.
+
+Omarchy te dvije vrste razlikuje po tome ima li tema vlastiti git repozitorij unutar sebe, što je ono što `omarchy theme install` ostavlja za sobom kad klonira.

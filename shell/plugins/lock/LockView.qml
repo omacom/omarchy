@@ -10,8 +10,16 @@ Item {
   property string backgroundPath: ""
   property string videoPosterPath: ""
   property int backgroundVersion: 0
+  property string backgroundVersionPrefix: "v"
+  property size wallpaperDecodeSize: Qt.size(0, 0)
   property bool fingerprintConfigured: false
   property bool fingerprintUnavailable: false
+  // The reader has a finger and is matching it.
+  property bool fingerprintScanning: false
+  // The reader has just rejected a finger.
+  property bool fingerprintRejected: false
+  // Goes up by one with each rejected finger.
+  property int fingerprintRejectCount: 0
   property bool authenticatingPassword: false
   property string failureMessage: ""
   property int failedAttempts: 0
@@ -19,6 +27,7 @@ Item {
   property bool loadBackground: true
   property string passwordText: ""
   property bool syncingPasswordText: false
+  property bool viewReady: false
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
   readonly property int fieldWidth: 381
@@ -36,6 +45,9 @@ Item {
     ? Math.min(1, (passwordInput.width - 4) / dotMetrics.advanceWidth)
     : 1
   readonly property bool showPasswordCursor: inputEnabled && !authenticatingPassword && failureMessage.length === 0
+  // Either way of unlocking is being checked: the field says so in place of
+  // its prompt, so a touch of the reader reads as taken, like a typed password.
+  readonly property bool checking: authenticatingPassword || fingerprintScanning
   readonly property bool errorState: failureMessage.length > 0
   readonly property var inputBorderSpec: errorState
     ? Border.surfaceSpec("lock", "border-error", Commons.Color.lock.borderError, root.outlineThickness, "border-alpha")
@@ -72,11 +84,33 @@ Item {
     syncingPasswordText = false
   }
 
+  // The field loses focus while a password is checked (it is disabled then),
+  // and forcing focus onto it would not stick until the check ends.
+  function restorePasswordFocus() {
+    if (inputEnabled && passwordInput.enabled && !passwordInput.activeFocus) forcePasswordFocus()
+  }
+
   onPasswordTextChanged: syncPasswordText()
+  // Shake on a wrong password, not on initial construction or reset to 0.
+  onFailedAttemptsChanged: {
+    if (!viewReady) return
+    if (failedAttempts > 0 && !Style.reduceMotion) {
+      shakeAnimation.restart()
+    } else {
+      shakeAnimation.stop()
+      shakeTransform.x = 0
+    }
+  }
   onInputEnabledChanged: {
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
   }
+
+  // A VT switch, which the NVIDIA driver forces around every suspend, takes the
+  // keyboard away and Qt drops the field's focus with it. Nothing gives it back
+  // when the keyboard returns, so typing went nowhere until the field was clicked.
+  Window.onActiveFocusItemChanged: Qt.callLater(restorePasswordFocus)
   Component.onCompleted: {
+    viewReady = true
     syncPasswordText()
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
   }
@@ -101,13 +135,16 @@ Item {
       anchors.fill: parent
       path: root.loadBackground ? (root.video ? root.videoPosterPath : root.backgroundPath) : ""
       version: root.backgroundVersion
+      versionPrefix: root.backgroundVersionPrefix
       // Decode only once sized, at the lock's own size: an unsized first
       // request decoded the file at its native resolution, then again once
       // sized. That size is what the lock service keeps decoded ahead of the
       // lock, so the first frame has the wallpaper.
       cached: true
       constrainDecode: true
-      decodeSize: Qt.size(width, height)
+      decodeSize: root.wallpaperDecodeSize.width > 0 && root.wallpaperDecodeSize.height > 0
+        ? root.wallpaperDecodeSize
+        : Qt.size(width, height)
     }
 
     MultiEffect {
@@ -137,6 +174,21 @@ Item {
       borderSpec: root.inputBorderSpec
       radius: Style.cornerRadius
       clip: true
+
+      transform: Translate {
+        id: shakeTransform
+
+        // A head shaking no: four swings that die down, 250ms in all.
+        SequentialAnimation on x {
+          id: shakeAnimation
+          running: false
+          NumberAnimation { to: -14; duration: Style.duration(45); easing.type: Easing.OutQuad }
+          NumberAnimation { to: 12; duration: Style.duration(65); easing.type: Easing.InOutSine }
+          NumberAnimation { to: -8; duration: Style.duration(55); easing.type: Easing.InOutSine }
+          NumberAnimation { to: 4; duration: Style.duration(45); easing.type: Easing.InOutSine }
+          NumberAnimation { to: 0; duration: Style.duration(40); easing.type: Easing.OutQuad }
+        }
+      }
 
       TextInput {
         id: passwordInput
@@ -197,14 +249,15 @@ Item {
       }
 
       Text {
+        objectName: "passwordPlaceholder"
         textFormat: Text.PlainText
         anchors.fill: passwordInput
-        text: root.authenticatingPassword ? Commons.I18n.t("lock.checking") : (root.failureMessage.length > 0 ? root.failureMessage : root.placeholderText)
+        text: root.checking ? Commons.I18n.t("lock.checking") : (root.failureMessage.length > 0 ? root.failureMessage : root.placeholderText)
         visible: passwordInput.text.length === 0
-        color: root.authenticatingPassword ? Commons.Color.lock.text : (root.failureMessage.length > 0 ? Commons.Color.lock.textError : Commons.Color.lock.placeholder)
+        color: root.checking ? Commons.Color.lock.text : (root.failureMessage.length > 0 ? Commons.Color.lock.textError : Commons.Color.lock.placeholder)
         font.family: Style.font.family
         font.pixelSize: root.fieldFontSize
-        font.italic: !root.authenticatingPassword && root.failureMessage.length > 0
+        font.italic: !root.checking && root.failureMessage.length > 0
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
@@ -224,11 +277,56 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         visible: root.fingerprintConfigured
         text: root.fingerprintUnavailable ? "󰺱" : "󰈷"
-        color: root.fingerprintUnavailable ? Commons.Color.lock.textError : Commons.Color.lock.placeholder
+        // Red for a reader the shell can't reach, and for a moment after a
+        // finger it rejected; bright while it matches one.
+        color: root.fingerprintUnavailable || root.fingerprintRejected ? Commons.Color.lock.textError : (root.fingerprintScanning ? Commons.Color.lock.text : Commons.Color.lock.placeholder)
         font.family: Style.font.family
         font.pixelSize: Math.round(root.fieldFontSize * 1.1)
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
+
+        // While the reader matches, the icon breathes: the finger was taken
+        // and the verdict is on its way. The icon's brighter color carries that
+        // on its own where animations are off. A rejection's red moment holds
+        // the breath, so the red is seen even when the finger stays on the
+        // reader and is matched again at once; the breath resumes after it.
+        SequentialAnimation {
+          objectName: "fingerprintPulse"
+          running: fingerprintIcon.visible && !root.fingerprintUnavailable && root.fingerprintScanning && !root.fingerprintRejected && !Style.reduceMotion
+          loops: Animation.Infinite
+          NumberAnimation { target: fingerprintIcon; property: "opacity"; to: 0.3; duration: Style.duration(420); easing.type: Easing.InOutQuad }
+          NumberAnimation { target: fingerprintIcon; property: "opacity"; to: 1.0; duration: Style.duration(420); easing.type: Easing.InOutQuad }
+          // A rejection stops the breath and starts the dip from wherever the
+          // breath left the icon; drawing it whole first would flash it.
+          onStopped: if (!root.fingerprintRejected) fingerprintIcon.opacity = 1
+        }
+
+        // A rejected finger dips the icon once, in red: every wrong finger
+        // is seen, not only the lockout. The red alone carries it where
+        // animations are off.
+        SequentialAnimation {
+          id: fingerprintRejectDip
+          objectName: "fingerprintRejectDip"
+          NumberAnimation { target: fingerprintIcon; property: "opacity"; to: 0.3; duration: Style.duration(120); easing.type: Easing.OutCubic }
+          NumberAnimation { target: fingerprintIcon; property: "opacity"; to: 1.0; duration: Style.duration(240); easing.type: Easing.OutCubic }
+          onStopped: fingerprintIcon.opacity = 1
+        }
+
+        Connections {
+          target: root
+          function onFingerprintRejectedChanged() {
+            if (!root.fingerprintRejected && !fingerprintRejectDip.running) fingerprintIcon.opacity = 1
+          }
+          function onFingerprintRejectCountChanged() {
+            if (!root.viewReady) return
+            if (root.fingerprintRejectCount > 0 && root.fingerprintRejected && fingerprintIcon.visible && !root.fingerprintUnavailable && !Style.reduceMotion) {
+              fingerprintRejectDip.restart()
+            } else {
+              fingerprintRejectDip.stop()
+              fingerprintIcon.opacity = 1
+            }
+          }
+        }
       }
     }
 

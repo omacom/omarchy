@@ -63,6 +63,8 @@ PROBE_MIN_INTERVAL_SECONDS = 15
 # The scan cache's envelope. A file of another version, or another shape, is
 # a miss: rescanned and rewritten, never a crash or a garbage record.
 SCAN_CACHE_VERSION = 2
+# How many days, today last, a record's spend covers.
+SPEND_DAYS = 30
 STATS_KEYS = ("todayPrompts", "todayTotalTokens", "recentDays", "activeDates", "modelUsage")
 
 # Counts and times read from disk or the network are untrusted: a boolean,
@@ -137,6 +139,16 @@ def token_count(value: Any) -> int:
   if isinstance(value, bool) or not isinstance(value, (int, float)):
     return 0
   return number(value)
+
+
+def dollars(value: Any) -> float:
+  """A cost a store wrote beside a reply, 0.0 unless it is a plain JSON
+  number that is finite, positive and not absurdly large."""
+  if isinstance(value, bool) or not isinstance(value, (int, float)):
+    return 0.0
+  if not math.isfinite(value) or value <= 0 or value >= NUMBER_CEILING:
+    return 0.0
+  return float(value)
 
 
 def usage_tokens(usage: dict[str, Any], *keys: str) -> int:
@@ -422,6 +434,9 @@ class Stats:
     self.sessions: set[str] = set()
     self.active_dates: set[str] = set()
     self.model_usage: dict[str, dict[str, int]] = {}
+    # What the store said each of the last 30 days cost, for spend().
+    self.spend_days = [date_string(day - timedelta(days=offset)) for offset in range(SPEND_DAYS - 1, -1, -1)]
+    self.spend_costs = {d: 0.0 for d in self.spend_days}
 
   def add(
     self,
@@ -433,6 +448,7 @@ class Stats:
     cache_read: int,
     cache_write: int,
     prompts: int = 1,
+    cost: float = 0.0,
   ) -> None:
     """Tokens `model` spent on `day` in `session`, and the prompts they
     answered: one reply is one prompt, the default.
@@ -443,11 +459,14 @@ class Stats:
     row with no date to trust that still counts toward the lifetime totals,
     and a session of None is tokens no session is known for. With no tokens
     there is no model bucket, and with neither tokens nor prompts there is
-    nothing to count at all.
+    nothing to count at all. `cost` is what the store said the reply cost,
+    in dollars, for spend().
     """
     total = input_tokens + output_tokens + cache_read + cache_write
     if total <= 0 and prompts <= 0:
       return
+    if day in self.spend_costs:
+      self.spend_costs[day] += cost
     self.total_prompts += prompts
     if session is not None:
       self.sessions.add(session)
@@ -495,7 +514,26 @@ class Stats:
     if row.input_tokens + row.output_tokens + row.cache_read + row.cache_write <= 0:
       self.add_prompts(row.day, row.session, row.prompts)
       return
-    self.add(row.day, row.session, model, row.input_tokens, row.output_tokens, row.cache_read, row.cache_write, row.prompts)
+    self.add(row.day, row.session, model, row.input_tokens, row.output_tokens, row.cache_read, row.cache_write, row.prompts, row.cost)
+
+  def spend(self) -> dict[str, Any] | None:
+    """The last 30 days' spend on this machine, from the costs the stores wrote
+    beside each reply, as the record's `spend`: an estimate, since it sees
+    neither other machines nor the provider's own rating. None when nothing
+    the last 30 days had a cost."""
+    days = [round(self.spend_costs[d], 4) for d in self.spend_days]
+    if not any(days):
+      return None
+    return {"amount": round(sum(days), 4), "cap": 0.0, "currency": "USD", "days": days, "estimated": True, "through": self.spend_days[-1]}
+
+  def snapshot_with_spend(self) -> dict[str, Any]:
+    """snapshot(), plus `spend` when the last 30 days had any, for a pay-as-you-go
+    collector whose local stores are the only record of what it cost."""
+    snapshot = self.snapshot()
+    spend = self.spend()
+    if spend:
+      snapshot["spend"] = spend
+    return snapshot
 
   def snapshot(self) -> dict[str, Any]:
     return {
@@ -555,6 +593,10 @@ def read_cached_scan(cache_file: Path, max_age: float, match: dict[str, Any] | N
   return stats
 
 
+# Whether the scan cached_scan runs now is a forced one (`--force`).
+_forced_scan = False
+
+
 def cached_scan(
   agent_id: str,
   sources: Iterable[Any],
@@ -578,9 +620,21 @@ def cached_scan(
   The cache is a pure optimization: any failure in it (an unwritable cache
   root, a lock error, a full disk) degrades to a direct scan and a warning.
   The JSON record is the contract; the cache is not.
+
+  A scan that may reuse nothing (`--force`) runs with _forced_scan set so
+  the OpenCode reader knows to refresh its shared cache.
   """
   sources = list(sources)
   match = dict(match or {})
+
+  def run() -> tuple[dict[str, Any], bool]:
+    global _forced_scan
+    saved, _forced_scan = _forced_scan, max_age <= 0
+    try:
+      return scan()
+    finally:
+      _forced_scan = saved
+
   try:
     cache_file, lock_file = scan_cache_paths(agent_id, sources)
     cached = read_cached_scan(cache_file, max_age, match)
@@ -589,7 +643,7 @@ def cached_scan(
     lock = exclusive_lock(lock_file)
   except Exception as exc:
     warn(f"cache unavailable ({exc}); scanning directly")
-    stats, complete = scan()
+    stats, complete = run()
     return (stats, complete) if with_complete else stats
 
   with lock:
@@ -597,7 +651,7 @@ def cached_scan(
     cached = read_cached_scan(cache_file, max_age, match)
     if cached is not None:
       return (cached, True) if with_complete else cached
-    stats, complete = scan()
+    stats, complete = run()
     if complete:
       try:
         write_json(cache_file, {"schemaVersion": SCAN_CACHE_VERSION, "scanDate": today(), "scannedAtMs": now_ms(), **match, "stats": stats})
@@ -615,7 +669,8 @@ class UsageRow(NamedTuple):
   `session` is the session it counts toward: the realpath of a pi/omp
   session file, or "opencode:<session id>". `model` is the model id as the
   store wrote it, for the collector to name. `prompts` is how many prompts
-  it answered: tokens spent on a summary answered none.
+  it answered: tokens spent on a summary answered none. `cost` is the
+  dollars the store wrote beside the reply, 0.0 where it wrote none.
   """
 
   day: str
@@ -627,6 +682,7 @@ class UsageRow(NamedTuple):
   cache_read: int
   cache_write: int
   prompts: int = 1
+  cost: float = 0.0
 
 
 # accept(provider, model, entry) decides whether a reply bills this collector.
@@ -806,7 +862,8 @@ def _pi_row(entry: dict, timestamp: Any, path: str, provider: str, model: str, u
   day = local_day(timestamp)
   if day is None:
     return None
-  return _pi_key(entry, timestamp, path), UsageRow(day, path, provider, model, input_tokens, output_tokens, cache_read, cache_write, prompts)
+  cost = dollars(obj(usage.get("cost")).get("total"))
+  return _pi_key(entry, timestamp, path), UsageRow(day, path, provider, model, input_tokens, output_tokens, cache_read, cache_write, prompts, cost)
 
 
 def _pi_rows(path: str, lines: list[tuple[int, Any]], accept: Accept) -> Iterator[tuple[int, tuple, UsageRow, tuple, bool]]:
@@ -1145,6 +1202,33 @@ def opencode_db() -> Path:
   return legacy if not normal.is_file() and legacy.is_file() else normal
 
 
+def opencode_credential_key(integration: str) -> str:
+  """The key of opencode's active credential for an integration ("fireworks-ai",
+  "openrouter"), from the credential table in its database, where opencode 2
+  keeps what `opencode auth login` and `opencode auth import` save. Empty when
+  there is none or the database can't be read."""
+  path = opencode_db()
+  if not path.is_file():
+    return ""
+  try:
+    with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)) as conn:
+      row = conn.execute(
+        "SELECT value FROM credential WHERE integration_id = ? AND active = 1 ORDER BY time_updated DESC LIMIT 1",
+        (integration,),
+      ).fetchone()
+  except sqlite3.Error:
+    return ""
+  if not row:
+    return ""
+  try:
+    value = json.loads(row[0])
+  except (TypeError, ValueError):
+    return ""
+  if not isinstance(value, dict) or value.get("type") != "key":
+    return ""
+  return str(value.get("key") or "").strip()
+
+
 def _table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
   try:
     return {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
@@ -1185,7 +1269,212 @@ def _opencode_row(session_id: Any, entry: Any, row_type: str, created: Any, acce
   if day is None:
     return None
   # One key per session id across both stores: a migrated session is one.
-  return UsageRow(day, "opencode:" + str(session_id), provider, model, input_tokens, output_tokens, cache_read, cache_write)
+  cost = dollars(entry.get("cost")) if entry.get("role") != "user" else 0.0
+  return UsageRow(day, "opencode:" + str(session_id), provider, model, input_tokens, output_tokens, cache_read, cache_write, cost=cost)
+
+
+# The shape of the opencode cache: one written by another version is rebuilt.
+OPENCODE_INDEX_VERSION = 3
+
+# The columns of opencode's tables scan_opencode reads, which the cache keeps
+# where opencode.db has them. A message table is kept only with the columns
+# the reader needs of it, its `id` (else its rowid) first.
+OPENCODE_SESSION_COLUMNS = {"session": ("id", "parent_id", "time_created"), "session_v2": ("id", "fork_session_id", "time_created")}
+OPENCODE_MESSAGE_COLUMNS = {
+  "message": ({"session_id", "data"}, ("session_id", "time_created", "time_updated")),
+  "session_message": ({"id", "session_id", "type", "data"}, ("session_id", "type", "seq", "time_created", "time_updated")),
+}
+
+# The fields of a message's JSON scan_opencode reads; a reply's text and a
+# user row's file diffs, most of opencode.db, stay out of the cache.
+OPENCODE_FIELDS = frozenset({"role", "time", "providerID", "modelID", "model", "tokens", "cost", "parentID", "summary", "mode"})
+
+
+def _opencode_slim(raw: Any) -> str | None:
+  """An opencode message's JSON with only OPENCODE_FIELDS, in its own order,
+  or None (NULL) when it isn't a JSON object, which the reader skips either
+  way. Never raises: SQLite runs it over every row a sync copies, and one
+  raising row fails the sync."""
+  try:
+    # Normalize a non-finite number so the rest of the row survives.
+    entry = json.loads(raw, parse_float=finite, parse_constant=finite)
+    if not isinstance(entry, dict):
+      return None
+    # Only `summary: true` matters; a user row's summary holds its diffs.
+    kept = {key: value for key, value in entry.items() if key in OPENCODE_FIELDS and not (key == "summary" and isinstance(value, (dict, list)))}
+    slim = json.dumps(kept, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+  except Exception:
+    return None
+  try:
+    slim.encode("utf-8")
+    return slim
+  except UnicodeEncodeError:
+    # A lone surrogate from a JSON escape can't be handed back to SQLite as
+    # text, but escaped again it can.
+    return json.dumps(kept, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+
+
+def _opencode_sync(conn: sqlite3.Connection, source: Path, rebuild: bool, meta: dict[str, Any]) -> None:
+  """Bring the cache up to date with opencode.db at `source`, read as one
+  snapshot, and record `meta` with it.
+
+  The session tables are small and copied whole. A message table is copied
+  whole when the cache has none of its shape, it has no `time_updated` (a
+  same-size edit would show in no column), or `rebuild`, and otherwise only
+  its rows whose size or narrow columns differ from the copy's, gone ones
+  dropped: finding those reads no row's `data` past its size.
+  """
+  conn.execute("ATTACH DATABASE ? AS src", (source.as_uri() + "?mode=ro",))
+  conn.execute("BEGIN IMMEDIATE")
+
+  def columns(schema: str, table: str) -> list[str]:
+    return [row[1] for row in conn.execute(f"PRAGMA {schema}.table_info({table})")]
+
+  for table, wanted in OPENCODE_SESSION_COLUMNS.items():
+    kept = ", ".join(column for column in wanted if column in columns("src", table))
+    conn.execute(f"DROP TABLE IF EXISTS main.{table}")
+    if kept:
+      conn.execute(f"CREATE TABLE main.{table} ({kept})")
+      conn.execute(f"INSERT INTO main.{table} SELECT {kept} FROM src.{table}")
+  for table, (required, wanted) in OPENCODE_MESSAGE_COLUMNS.items():
+    have = columns("src", table)
+    if not required <= set(have):
+      conn.execute(f"DROP TABLE IF EXISTS main.{table}")
+      continue
+    key = "id" if "id" in have else "rowid"
+    kept_columns = [column for column in wanted if column in have]
+    narrow = ", ".join(kept_columns)
+    # As bytes, since SQLite can't hand it text that isn't UTF-8; a row that
+    # isn't a JSON object is kept as NULL, which the reader skips like the
+    # row itself.
+    copy = f"SELECT {key}, {narrow}, octet_length(data), _opencode_slim(CAST(data AS BLOB)) FROM src.{table}"
+    if rebuild or "time_updated" not in have or columns("main", table) != ["id", *kept_columns, "bytes", "data"]:
+      # The reader finds a session's rows by this index, as in opencode.db.
+      order = "seq" if "seq" in have else "time_created" if "time_created" in have else ""
+      conn.execute(f"DROP TABLE IF EXISTS main.{table}")
+      conn.execute(f"CREATE TABLE main.{table} (id, {narrow}, bytes, data)")
+      conn.execute(f"CREATE INDEX main.{table}_session ON {table} (session_id{', ' + order if order else ''})")
+      conn.execute(f"INSERT INTO main.{table} {copy}")
+      continue
+    # EXCEPT holds NULLs equal, so this finds every row edited or deleted. A
+    # row without an id can't be told from its copy, so it is copied again.
+    conn.execute(
+      f"DELETE FROM main.{table} WHERE id IS NULL OR id IN (SELECT id FROM (SELECT id, {narrow}, bytes FROM main.{table}"
+      f" EXCEPT SELECT {key}, {narrow}, octet_length(data) FROM src.{table}))"
+    )
+    conn.execute(f"INSERT INTO main.{table} {copy} WHERE {key} IS NULL OR {key} NOT IN (SELECT id FROM main.{table})")
+  conn.executemany("INSERT OR REPLACE INTO meta VALUES (?, ?)", meta.items())
+  conn.execute("COMMIT")
+  conn.execute("DETACH DATABASE src")
+
+
+def _opencode_forget(index: Path, opened: tuple[int, int] | None) -> None:
+  """Remove the opencode cache at `index` and its logs; given the (st_dev,
+  st_ino) it was `opened` at, only while it is still that file, not one
+  rebuilt since. The caller holds its lock. One that can't be removed fails
+  to open next time, and is read around."""
+  if opened is not None:
+    try:
+      info = index.stat()
+    except OSError:
+      return
+    if (info.st_dev, info.st_ino) != opened:
+      return
+  for suffix in ("", "-wal", "-shm", "-journal"):
+    with contextlib.suppress(OSError):
+      Path(str(index) + suffix).unlink(missing_ok=True)
+
+
+def _opencode_cache(source: Path, reread: bool = False) -> tuple[sqlite3.Connection, Path, tuple[int, int]] | None:
+  """The shared cache of opencode.db at `source`, up to date and holding one
+  read snapshot, with its path and the (st_dev, st_ino) it was opened at, or
+  None when the cache can't be used or brought up to date.
+
+  Every collector reads opencode.db through it, so it is synced once, by
+  whichever comes first, and only when opencode.db or its log changed since
+  (or, inside one refresh, not again at all). With `reread` it is copied
+  whole, once per refresh: a same-size edit that leaves a row's update time
+  shows in no narrow column.
+  """
+  # A sync finds the rows that changed by octet_length, new in SQLite 3.43.
+  if sqlite3.sqlite_version_info < (3, 43, 0):
+    return None
+  try:
+    index = cache_root() / f"opencode-index-{hashlib.sha1(str(source).encode('utf-8', 'surrogatepass')).hexdigest()[:16]}.sqlite3"
+  except OSError as exc:
+    warn(f"opencode cache unavailable ({exc}); reading opencode.db directly")
+    return None
+
+  def open_cache() -> tuple[sqlite3.Connection, tuple[int, int], dict[str, Any]]:
+    # Its meta is read in a transaction, the snapshot a fresh cache is read in.
+    conn = sqlite3.connect(index, timeout=5, isolation_level=None, uri=True)
+    try:
+      conn.execute("PRAGMA journal_mode=WAL")
+      conn.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value)")
+      conn.execute("BEGIN")
+      stored = dict(conn.execute("SELECT key, value FROM meta"))
+      info = index.stat()
+      return conn, (info.st_dev, info.st_ino), stored
+    except BaseException:
+      conn.close()
+      raise
+
+  with exclusive_lock(index.with_name(index.name + ".lock")):
+    try:
+      try:
+        conn, opened, stored = open_cache()
+      except sqlite3.OperationalError:
+        raise
+      except sqlite3.DatabaseError:
+        # Corrupt, or no database at all: start it over.
+        _opencode_forget(index, None)
+        conn, opened, stored = open_cache()
+    except (sqlite3.Error, OSError) as exc:
+      warn(f"opencode cache unavailable ({exc}); reading opencode.db directly")
+      return None
+    # Taken under the lock, so a collector that waited on another's sync never
+    # records an older one, and before its own, so a write landing during it
+    # is synced next time.
+    stamp = []
+    for path in (source, Path(str(source) + "-wal")):
+      try:
+        info = path.stat()
+        stamp.append([info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns])
+      except OSError:
+        stamp.append(None)
+    # Inside one refresh, the first collector's sync stands for the rest;
+    # outside one this is the time now, which no sync recorded.
+    meta = {"version": OPENCODE_INDEX_VERSION, "stamp": json.dumps(stamp), "refresh": _usage_refresh_started(time.time())}
+    # Another file at opencode.db's path can repeat the old one's ids, times
+    # and sizes with other contents, so it is copied whole.
+    try:
+      replaced = json.loads(stored["stamp"])[0][:2] != stamp[0][:2]
+    except (LookupError, TypeError, ValueError):
+      replaced = True
+    forced_rebuild = reread and stored.get("forced") != meta["refresh"]
+    rebuild = stored.get("version") != OPENCODE_INDEX_VERSION or replaced or forced_rebuild
+    # The refresh the cache was last copied whole in.
+    meta["forced"] = meta["refresh"] if rebuild else stored.get("forced")
+    if not rebuild and (stored.get("stamp") == meta["stamp"] or stored.get("refresh") == meta["refresh"]):
+      return conn, index, opened
+    conn.create_function("_opencode_slim", 1, _opencode_slim, deterministic=True)
+    try:
+      conn.execute("COMMIT")
+      _opencode_sync(conn, source, rebuild, meta)
+      conn.execute("BEGIN")
+      conn.execute("SELECT count(*) FROM meta").fetchone()
+    except sqlite3.Error as exc:
+      # Closing rolls the sync back. Anything but a lock, a full disk or a
+      # read-only file may be the cache itself broken: rebuild it next time.
+      conn.close()
+      if not isinstance(exc, sqlite3.OperationalError):
+        _opencode_forget(index, opened)
+      warn(f"opencode cache unavailable ({exc}); reading opencode.db directly")
+      return None
+    except BaseException:
+      conn.close()
+      raise
+  return conn, index, opened
 
 
 def scan_opencode(providers: Iterable[str], accept: Accept) -> tuple[list[UsageRow], bool]:
@@ -1198,18 +1487,42 @@ def scan_opencode(providers: Iterable[str], accept: Accept) -> tuple[list[UsageR
   parse; `accept` stays the authority for the rows that reach it.
 
   V2's `session_message` is read first, then the original `message` store,
-  deduplicated by message id, leaving out the copies a fork makes. Read-only:
-  opencode may be writing right now. A scan cut short by a database error
-  still hands back what it read, but says it is incomplete, so it is never
-  cached as the whole story.
+  deduplicated by message id, leaving out the copies a fork makes. They are
+  read from the cache every collector shares (_opencode_cache), which reads
+  opencode.db read-only, since opencode may be writing right now, and only
+  when it changed; from opencode.db itself when the cache can't be used or
+  read. Under a forced scan, the cache copies opencode.db whole first,
+  once per refresh. A scan cut short by a database error in
+  opencode.db still hands back what it read, but says it is incomplete, so it
+  is never cached as the whole story.
   """
   db = opencode_db()
   if not db.is_file():
     return [], True
+  path = db.resolve()
+  cache = _opencode_cache(path, _forced_scan)
+  if cache is not None:
+    conn, index, opened = cache
+    rows, error = _opencode_read(conn, providers, accept)
+    if error is None:
+      return rows, True
+    # Anything but a lock may be a page of the cache gone bad: the next scan
+    # builds it again.
+    if not isinstance(error, sqlite3.OperationalError):
+      with exclusive_lock(index.with_name(index.name + ".lock")):
+        _opencode_forget(index, opened)
+    warn(f"opencode cache unavailable ({error}); reading opencode.db directly")
   try:
-    conn = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
+    conn = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=2)
   except sqlite3.Error:
     return [], False
+  rows, error = _opencode_read(conn, providers, accept)
+  return rows, error is None
+
+
+def _opencode_read(conn: sqlite3.Connection, providers: Iterable[str], accept: Accept) -> tuple[list[UsageRow], sqlite3.Error | None]:
+  """What scan_opencode reads from opencode.db or its cache at `conn`, which
+  it closes, and the database error that cut the read short, if one did."""
   patterns = [f'%"providerID"%:%"{provider}%' for provider in providers]
   rows: list[UsageRow] = []
   # The typed prompt each row answers, and where it falls among the steps
@@ -1328,18 +1641,20 @@ def scan_opencode(providers: Iterable[str], accept: Accept) -> tuple[list[UsageR
         source += " LEFT JOIN session s ON s.id = m.session_id"
         session_created = "s.time_created"
       gate = " OR ".join("m.data LIKE ?" for _ in patterns)
-      # This collector's own steps and prompts, read before the first steps
-      # they need, which are looked up for their sessions alone.
-      own_steps = list(conn.execute(
-        f"SELECT {row_id}, m.session_id, m.data, {session_created} FROM {source}"
-        f" WHERE m.data LIKE '%\"role\"%:%\"assistant\"%' AND ({gate})",
+      # This collector's own steps and prompts, in one pass, read before the
+      # first steps they need, which are looked up for their sessions alone.
+      own_steps: list[tuple[Any, Any, Any, Any]] = []
+      own_prompts: list[tuple[Any, Any, Any, Any]] = []
+      for message_id, session_id, raw, since, is_step, is_prompt in conn.execute(
+        f"SELECT {row_id}, m.session_id, m.data, {session_created},"
+        " m.data LIKE '%\"role\"%:%\"assistant\"%', m.data LIKE '%\"role\"%:%\"user\"%'"
+        f" FROM {source} WHERE ({gate})",
         patterns,
-      ))
-      own_prompts = list(conn.execute(
-        f"SELECT {row_id}, m.session_id, m.data, {session_created} FROM {source}"
-        f" WHERE m.data LIKE '%\"role\"%:%\"user\"%' AND ({gate})",
-        patterns,
-      ))
+      ):
+        if is_step:
+          own_steps.append((message_id, session_id, raw, since))
+        if is_prompt:
+          own_prompts.append((message_id, session_id, raw, since))
       # The first step that spent tokens on each user message across every
       # provider, so a tool loop that switches providers books its prompt
       # once, on whichever collector took that step. Only valid JSON is read,
@@ -1428,13 +1743,13 @@ def scan_opencode(providers: Iterable[str], accept: Accept) -> tuple[list[UsageR
           seen.add(step_id)
           rows.append(row)
           turns.append((("asked", session_id, str(message_id)), (0, str(message_id))))
-  except sqlite3.Error:
+  except sqlite3.Error as exc:
     # Transient lock, schema migration, corruption: the numbers stop here,
     # incomplete.
-    return answered(), False
+    return answered(), exc
   finally:
     conn.close()
-  return answered(), True
+  return answered(), None
 
 
 # --------------------------------------------------- who bills an endpoint
@@ -2425,6 +2740,26 @@ def _codex_resume(handle: Any, previous: dict[str, Any]) -> dict[str, Any] | Non
     return None
 
 
+def _codex_rollout_files(root: Path) -> list[Path]:
+  """Every rollout under `root`, plain or compressed. Codex compresses a
+  finished rollout to .jsonl.zst and decompresses it again to append, so for
+  a moment both exist; the plain one is what Codex reads."""
+  paths = {path for path in root.rglob("*.jsonl*") if path.name.endswith((".jsonl", ".jsonl.zst"))}
+  return [path for path in paths if not (path.name.endswith(".zst") and path.with_suffix("") in paths)]
+
+
+# What reading a rollout can fail with: a truncated or damaged .zst too.
+_CODEX_READ_ERRORS = (OSError, EOFError) + (() if zstd is None else (zstd.ZstdError,))
+
+
+def _codex_open(path: Path) -> Any:
+  if not path.name.endswith(".zst"):
+    return path.open("rb")
+  if zstd is None:
+    raise OSError(f"no zstd support in this Python to read {path}")
+  return zstd.open(path, "rb")
+
+
 def read_codex_rollout(path: Path, stat_result: os.stat_result, previous: dict[str, Any] | None = None, native: bool = False) -> dict[str, Any]:
   """One rollout's provider, session (codex_rollout_session) and day ->
   model -> [input, output, cacheRead, cacheWrite, prompts]. A rollout on the
@@ -2456,15 +2791,17 @@ def read_codex_rollout(path: Path, stat_result: os.stat_result, previous: dict[s
   seen_responses: set[str] = set()
   offset = 0
   done = False
-  resumable = True
+  # A compressed rollout never grows in place, so it is always read whole.
+  compressed = path.name.endswith(".zst")
+  resumable = not compressed
   resume: dict[str, Any] = {}
 
   def bucket(day: str, model: str) -> list[int]:
     return record["days"].setdefault(day, {}).setdefault(model, [0, 0, 0, 0, 0])
 
   try:
-    with path.open("rb") as handle:
-      state = _codex_resume(handle, previous) if previous else None
+    with _codex_open(path) as handle:
+      state = _codex_resume(handle, previous) if previous and not compressed else None
       if previous and state is not None:
         record["provider"] = previous["provider"]
         record["session"] = previous["session"]
@@ -2614,7 +2951,7 @@ def read_codex_rollout(path: Path, stat_result: os.stat_result, previous: dict[s
           "model": current_model, "meta": seen_meta, "typed": typed, "pending": list(pending_prompts),
           "total": previous_total_usage, "records": seen_records, "responses": sorted(seen_responses), "done": done,
         }
-  except OSError:
+  except _CODEX_READ_ERRORS:
     record["mtime"] = None
     resumable = False
   # A prompt no request answered yet, or ever, was put to the last model.
@@ -2631,13 +2968,18 @@ def read_codex_rollout(path: Path, stat_result: os.stat_result, previous: dict[s
 CODEX_REFRESH_SECONDS = 300
 
 
-def _codex_refresh_started(now: float) -> float:
-  """When the refresh this collector runs in began, or `now` outside one."""
+def _usage_refresh_started(now: float) -> float:
+  """When the updater started this refresh, or `now` for a standalone scan."""
   try:
     started = float(os.environ.get("OMARCHY_AGENT_USAGE_REFRESH_AT", ""))
   except ValueError:
     return now
-  return started if now - CODEX_REFRESH_SECONDS <= started <= now else now
+  return started if 0 < started <= now else now
+
+
+def _codex_refresh_started(now: float) -> float:
+  started = _usage_refresh_started(now)
+  return started if now - CODEX_REFRESH_SECONDS <= started else now
 
 
 def codex_rollout_cache(agent_id: str | None = None) -> Path | None:
@@ -2683,7 +3025,7 @@ def codex_rollouts(cache_file: Path | None, reuse: bool = True, native: bool = F
     for root in (codex_home() / "sessions", codex_home() / "archived_sessions"):
       if not root.is_dir():
         continue
-      for path in root.rglob("*.jsonl"):
+      for path in _codex_rollout_files(root):
         try:
           stat_result = path.stat()
         except OSError:
@@ -3684,7 +4026,7 @@ def cursor_state_db() -> Path:
   return config_home() / "Cursor" / "User" / "globalStorage" / "state.vscdb"
 
 
-def _cursor_ide_token(state_db: Path) -> str:
+def _cursor_ide_value(state_db: Path, key: str) -> str:
   # The sign-in the Cursor editor keeps, for people who never ran the CLI.
   # Read-only: the editor may be writing its database right now. No
   # immutable=1, so a live database with an active WAL still reads.
@@ -3696,7 +4038,7 @@ def _cursor_ide_token(state_db: Path) -> str:
     return ""
   try:
     conn.execute("PRAGMA query_only = ON")
-    row = conn.execute("SELECT value FROM ItemTable WHERE key = 'cursorAuth/accessToken' LIMIT 1").fetchone()
+    row = conn.execute("SELECT value FROM ItemTable WHERE key = ? LIMIT 1", (key,)).fetchone()
   except sqlite3.Error:
     return ""
   finally:
@@ -3705,6 +4047,23 @@ def _cursor_ide_token(state_db: Path) -> str:
   if isinstance(value, bytes):
     value = value.decode("utf-8", errors="replace")
   return str(value or "").strip()
+
+
+def _cursor_ide_token(state_db: Path) -> str:
+  return _cursor_ide_value(state_db, "cursorAuth/accessToken")
+
+
+def cursor_account_name(token: str, state_db: Path | None = None) -> str:
+  """The email behind a Cursor token, when the token or editor store names it."""
+  email = str(jwt_claims(token).get("email") or "").strip()
+  if email:
+    return email
+  if os.environ.get("CURSOR_AUTH_TOKEN", "").strip() or os.environ.get("CURSOR_API_KEY", "").strip():
+    return ""
+  db = state_db or cursor_state_db()
+  if token and token == _cursor_ide_token(db):
+    return _cursor_ide_value(db, "cursorAuth/cachedEmail")
+  return ""
 
 
 def cursor_token(auth_path: Path | None = None, state_db: Path | None = None) -> str:
@@ -3745,7 +4104,7 @@ def cursor_token(auth_path: Path | None = None, state_db: Path | None = None) ->
 def registered_accounts(agent_id: str) -> list[dict[str, Any]]:
   """The accounts `omarchy agent account` registered for the agent, read
   straight from its registry, each marked `active` and carrying the
-  registry's `switch` settings. Only a registry holding a second account
+  registry's alert threshold as `switch`. Only a registry holding a second account
   matters: with one, the record is exactly what it always was."""
   state = Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state"))
   registry = read_json(state / "omarchy" / "agents" / "accounts" / f"{agent_id}.json")
@@ -3763,10 +4122,7 @@ def registered_accounts(agent_id: str) -> list[dict[str, Any]]:
     threshold = 95
   for account in accounts:
     account["active"] = account["id"] == active_id
-    account["switch"] = {
-      "mode": "auto" if registry.get("switch") == "auto" else "manual",
-      "threshold": threshold,
-    }
+    account["switch"] = {"threshold": threshold}
   return accounts
 
 
