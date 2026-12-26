@@ -168,9 +168,9 @@ Item {
     preparedBackgroundTimer.stop()
     lastTransitionPath = path
     // The incoming frame gates the reveal, so its size is read first.
-    requestNativeSize(path)
+    requestNativeSize(path, force)
     requestNativeSize(fromPath || displayedBackground)
-    requestNativeSize(finalPath)
+    requestNativeSize(finalPath, force)
     currentBackground = finalPath
     backgroundVersion += 1
     failedBackground = ""
@@ -283,8 +283,10 @@ Item {
     preparedBackgroundTimer.restart()
   }
 
-  function requestNativeSize(path) {
-    if (!path || String(path).charAt(0) !== "/" || isVideo(path) || nativeSizes[path] !== undefined || sizeQueue.indexOf(path) !== -1) return
+  // Pass reprobe=true on forced transitions so theme switches that reuse the
+  // same wallpaper filename refresh the file signature and reloadVersion.
+  function requestNativeSize(path, reprobe) {
+    if (!path || String(path).charAt(0) !== "/" || isVideo(path) || (!reprobe && nativeSizes[path] !== undefined) || sizeQueue.indexOf(path) !== -1) return
     sizeQueue = sizeQueue.concat([path])
     probeNextSize()
   }

@@ -136,3 +136,45 @@ ln -nsf "$CURRENT_THEME_PATH/backgrounds/first.png" "$CURRENT_BACKGROUND_LINK"
 choose_staged_theme_background
 [[ $CHOSEN_THEME_BACKGROUND == "$CURRENT_THEME_PATH/backgrounds/selected.mp4" ]] || fail "staged same-theme selection still cycles backgrounds"
 pass "staged same-theme selection still cycles backgrounds"
+
+# Forced transitions re-probe cached wallpaper paths so themes sharing a
+# filename (like 0-omarchy-wordmark.jpg) still refresh reloadVersion.
+run_node_test <<'JS'
+const fs = require('fs')
+const qml = fs.readFileSync(path.join(root, 'shell/plugins/background/Background.qml'), 'utf8')
+const source = qml.match(/^  function requestNativeSize\([\s\S]*?^  \}/m)[0]
+const request = new Function('path', 'reprobe', 'state', `
+  const nativeSizes = state.nativeSizes, isVideo = () => false, probeNextSize = () => {}
+  let sizeQueue = state.sizeQueue
+  ${source}
+  requestNativeSize(path, reprobe)
+  state.sizeQueue = sizeQueue
+`)
+const probed = reprobe => {
+  const state = { nativeSizes: { '/wall.jpg': {} }, sizeQueue: [] }
+  request('/wall.jpg', reprobe, state)
+  return state.sizeQueue.length
+}
+assertEqual(probed(false), 0, 'a cached wallpaper is not probed again')
+assertEqual(probed(true), 1, 'a forced transition probes a cached wallpaper again')
+
+const transition = qml.match(/^  function transitionBackground\([\s\S]*?^  \}/m)[0]
+const calls = []
+const runTransition = new Function('force', 'calls', `
+  let currentBackground = '/old.jpg', preparedBackground = '', lastTransitionPath = ''
+  let backgroundVersion = 0, failedBackground = '', revealStartedVersion = 0
+  let displayedBackground = '/old.jpg', incomingBackground = '', oldBackground = ''
+  let finishingTransition = false, revealProgress = 0
+  const preparedBackgroundTimer = { stop() {} }
+  const revealAnimation = { stop() {} }
+  const revealGraceTimer = { stop() {} }
+  const root = { suspended: false }
+  const isVideo = () => false
+  const requestNativeSize = (path, reprobe) => { calls.push([path, !!reprobe]) }
+  ${transition}
+  transitionBackground('/old.jpg', '/snap.jpg', '/wall.jpg', false, force)
+`)
+runTransition(true, calls)
+assert(calls.some(([path, reprobe]) => path === '/snap.jpg' && reprobe), 'a forced transition reprobes the snapshot wallpaper path')
+assert(calls.some(([path, reprobe]) => path === '/wall.jpg' && reprobe), 'a forced transition reprobes the final wallpaper path')
+JS
