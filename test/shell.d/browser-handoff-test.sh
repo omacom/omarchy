@@ -8,7 +8,11 @@ require_command python3
 require_command socat
 
 # The handoff only stands in for the packaged browser itself.
-if [[ $(type -P chromium) == "/usr/bin/chromium" ]]; then
+if [[ $(type -P yandex-browser-stable) == "/usr/bin/yandex-browser-stable" ]]; then
+  browser=yandex-browser-stable
+  profile=yandex-browser
+  flags_name=yandex-browser-flags.conf
+elif [[ $(type -P chromium) == "/usr/bin/chromium" ]]; then
   browser=chromium
   profile=chromium
   flags_name=chromium-flags.conf
@@ -17,7 +21,7 @@ elif [[ $(type -P google-chrome-stable) == "/usr/bin/google-chrome-stable" ]]; t
   profile=google-chrome
   flags_name=chrome-flags.conf
 else
-  skip "browser handoff needs /usr/bin/chromium or /usr/bin/google-chrome-stable"
+  skip "browser handoff needs a supported browser in /usr/bin"
   exit 0
 fi
 
@@ -29,7 +33,9 @@ socket="$XDG_CONFIG_HOME/$profile/SingletonSocket"
 received="$test_tmp/received"
 mkdir -p "${socket%/*}"
 flags_file="$XDG_CONFIG_HOME/$flags_name"
-cp "$ROOT/config/$flags_name" "$flags_file"
+source_flags="$ROOT/config/$flags_name"
+[[ $browser != "yandex-browser-stable" ]] || source_flags="$ROOT/config/chromium-flags.conf"
+cp "$source_flags" "$flags_file"
 echo "# A comment of the user's" >>"$flags_file"
 
 # A running browser's side of the singleton socket: take each command line and
@@ -66,7 +72,7 @@ pass "a command line is handed to the running browser over its singleton socket"
 
 # Process-wide startup flags in the flags file are already active on the running
 # browser and must not disable the singleton handoff.
-cp "$ROOT/config/$flags_name" "$flags_file"
+cp "$source_flags" "$flags_file"
 printf '%s\n' \
   '--enable-gpu-rasterization' \
   '--enable-zero-copy' \
@@ -89,7 +95,7 @@ chmod +x "$test_tmp/wrapper/$browser"
 # The handoff forwards no flags file, so any flag beyond process-wide startup
 # flags, which may be meant for each launch, needs the launcher.
 for flag in '--new-window' '--enable-features=A --profile-directory="Profile 1"'; do
-  cp "$ROOT/config/$flags_name" "$flags_file"
+  cp "$source_flags" "$flags_file"
   echo "$flag" >>"$flags_file"
   ! "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" https://example.test ||
     fail "a flags file with $flag is left to the launcher"

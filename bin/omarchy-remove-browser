@@ -76,10 +76,10 @@ ladybird)
   ;;
 yandex)
   echo "Removing Yandex Browser..."
+  "${OMARCHY_SUDO:-sudo}" bash -ec "omarchy-pkg-drop yandex-browser
+    rm -f /etc/opt/yandex/browser/policies/managed/color.json /etc/opt/yandex/browser/policies/managed/omarchy.json /etc/opt/yandex/browser/policies/managed/omarchy-low-memory.json /etc/opt/yandex/browser/policies/recommended/omarchy.json" || exit
   set_fallback_default_browser yandex-browser.desktop
-  omarchy-pkg-drop yandex-browser
   rm -f ~/.config/yandex-browser-flags.conf
-  sudo rm -f /opt/yandex/browser/libffmpeg.so
   ;;
 *)
   echo "Usage: omarchy-remove-browser <chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird|yandex>"

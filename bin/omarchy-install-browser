@@ -43,36 +43,6 @@ seed_system_title_bar() {
   fi
 }
 
-# Yandex's deb ships no libffmpeg.so, and its bundled update-ffmpeg script
-# reads codecs.json, whose newest entry targets Chromium 112 — far behind the
-# browser. The maintained manifest is codecs_snap.json, keyed by Chromium
-# major version and pointing at chromium-ffmpeg snaps with a full libffmpeg.so.
-# update-ffmpeg names the base the browser expects, so follow it on upgrades.
-install_yandex_ffmpeg_codecs() {
-  local browser_dir="$opt_path/yandex/browser"
-  local base manifest url path tmp
-
-  base=$(grep -m1 -oE '[0-9]+\.[0-9]+\.[0-9]+' "$browser_dir/update-ffmpeg" | cut -d. -f1)
-  manifest=$(wget -qO- https://browser-resources.s3.yandex.net/linux/codecs_snap.json)
-  url=$(jq -r --arg base "$base" '.[$base].url // empty' <<<"$manifest")
-  path=$(jq -r --arg base "$base" '.[$base].path // empty' <<<"$manifest")
-
-  if [[ -z $url || -z $path ]]; then
-    echo "No codec bundle published for Chromium base $base; H.264/AAC playback may not work."
-    return 0
-  fi
-
-  tmp=$(mktemp -d)
-  if wget -q "$url" -O "$tmp/codecs.snap" &&
-    unsquashfs -f -d "$tmp/root" "$tmp/codecs.snap" "$path" >/dev/null; then
-    as_root install -m 644 "$tmp/root/$path" "$browser_dir/libffmpeg.so"
-    echo "Installed full ffmpeg codecs for Chromium base $base."
-  else
-    echo "Failed to fetch the codec bundle; H.264/AAC playback may not work."
-  fi
-  rm -rf "$tmp"
-}
-
 setup_firefox_wayland() {
   mkdir -p ~/.config/environment.d
   echo "MOZ_ENABLE_WAYLAND=1" > ~/.config/environment.d/omarchy-firefox-wayland.conf
@@ -80,7 +50,7 @@ setup_firefox_wayland() {
 
 # Once the package is installed the menu no longer offers to set it up.
 case $1 in
-chromium | chrome | edge | brave | brave-origin | firefox | zen) omarchy-apply-app-setup --check ;;
+chromium | chrome | edge | brave | brave-origin | firefox | zen | yandex) omarchy-apply-app-setup --check ;;
 esac
 
 case $1 in
@@ -165,11 +135,12 @@ ladybird)
   ;;
 yandex)
   echo "Installing Yandex Browser..."
-  omarchy-pkg-aur-add yandex-browser || exit 1
+  # The AUR package installs and updates full ffmpeg codecs itself.
+  install_browser_package yandex-browser
 
-  omarchy-pkg-add squashfs-tools
-  install_yandex_ffmpeg_codecs
+  omarchy-apply-app-setup yandex
   copy_chromium_flags ~/.config/yandex-browser-flags.conf
+  seed_system_title_bar yandex-browser
   omarchy-theme-set-browser
   omarchy-lifecycle-dispatch post-install yandex
   announce_browser_installed "Yandex Browser"

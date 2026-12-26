@@ -8,6 +8,7 @@ BROWSER_POLICY_MANAGED_DIRS=(
   /etc/chromium/policies/managed
   /etc/opt/chrome/policies/managed
   /etc/opt/edge/policies/managed
+  /etc/opt/yandex/browser/policies/managed
   /etc/brave/policies/managed
 )
 
@@ -20,6 +21,9 @@ BROWSER_POLICY_PARENT_DIRS=(
   /etc/opt/chrome/policies
   /etc/opt/edge
   /etc/opt/edge/policies
+  /etc/opt/yandex
+  /etc/opt/yandex/browser
+  /etc/opt/yandex/browser/policies
   /etc/brave
   /etc/brave/policies
 )

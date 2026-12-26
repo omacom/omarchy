@@ -80,6 +80,7 @@ omarchy-pkg-add|omarchy-pkg-add-curated|omarchy-pkg-aur-add)
   chromium) command=chromium ;;
   firefox) command=firefox ;;
   zen-browser-bin) command=zen-browser ;;
+  yandex-browser) command=yandex-browser-stable ;;
   cursor-bin) command=cursor ;;
   sublime-text-4) command=subl ;;
   vim) command=vim ;;
@@ -99,6 +100,7 @@ omarchy-install-browser)
   firefox) command=firefox ;;
   zen) command=zen-browser ;;
   ladybird) command=ladybird ;;
+  yandex) command=yandex-browser-stable ;;
   esac
   ;;
 omarchy-install-terminal)
@@ -200,6 +202,7 @@ browser_cases=(
   'firefox firefox browser:firefox'
   'zen zen-browser browser:zen'
   'ladybird ladybird browser:ladybird'
+  'yandex yandex-browser-stable browser:yandex'
 )
 
 terminal_cases=(
@@ -275,6 +278,22 @@ grep -Fxq 'omarchy-install-chromium-ytdlp:' "$setup_log" ||
 grep -Fxq 'omarchy-theme-set-browser:' "$setup_log" ||
   fail "Chromium browser installer applies the current theme"
 pass "Chromium browser installer restores the complete Omarchy setup"
+
+: >"$install_log"
+: >"$setup_log"
+rm -f "$installed_dir/yandex-browser-stable"
+OMARCHY_TEST_REAL_BROWSER_INSTALL=true omarchy-default-browser --install yandex >/dev/null
+[[ $(<"$install_log") == "pkg:yandex-browser" ]] || fail "Yandex browser installer installs its package"
+cmp -s "$ROOT/config/chromium-flags.conf" "$test_home/.config/yandex-browser-flags.conf" ||
+  fail "Yandex browser installer copies the default flags"
+jq -e '.browser.custom_chrome_frame == false' "$test_home/.config/yandex-browser/Default/Preferences" >/dev/null ||
+  fail "Yandex browser installer seeds the system title bar"
+grep -Fxq 'sudo:install -d -m 0755 -o root -g root /etc/opt/yandex/browser/policies/managed' "$setup_log" ||
+  fail "Yandex browser installer creates its managed policy directory"
+grep -Fxq 'omarchy-theme-set-browser:' "$setup_log" ||
+  fail "Yandex browser installer applies the current theme"
+[[ $(omarchy-default-browser) == "yandex" ]] || fail "Yandex becomes the default after its full installer succeeds"
+pass "Yandex browser installer restores the complete Omarchy setup"
 
 : >"$install_log"
 : >"$setup_log"

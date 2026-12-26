@@ -289,6 +289,20 @@ grep -F -- '-- google-chrome-stable --app=https://example.test/app' "$launch_log
   fail "a web app falls back to Chrome over Chromium" "$(cat "$launch_log" 2>/dev/null)"
 pass "web app launcher falls back to Chrome, then Chromium, when the default is not Chromium-based"
 
+cat >"$XDG_DATA_DIRS/applications/yandex-browser.desktop" <<'EOF'
+[Desktop Entry]
+Exec=yandex-browser-stable %U
+EOF
+cp "$mock_bin/chromium" "$mock_bin/yandex-browser-stable"
+cat >"$XDG_CONFIG_HOME/mimeapps.list" <<'EOF'
+[Default Applications]
+x-scheme-handler/http=yandex-browser.desktop
+EOF
+launch_webapp
+grep -F -- '-- yandex-browser-stable --app=https://example.test/app' "$launch_log" >/dev/null ||
+  fail "a web app opens in Yandex when it is the default browser" "$(cat "$launch_log" 2>/dev/null)"
+pass "web app launcher opens web apps in Yandex"
+
 # An update restarts the hidden browser only while none of its windows, web
 # apps included, are open, and leaves it alone when they can't be listed.
 cat >"$mock_bin/systemctl" <<'SH'
