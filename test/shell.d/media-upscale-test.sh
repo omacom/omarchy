@@ -89,12 +89,13 @@ thread.start()
 try:
   resolver = root / "fake-local-ai"
   resolver.write_text(f"""#!/usr/bin/python3
-import json, sys
+import json, os, sys
 assert sys.argv[1:3] == ["resolve", "upscale"], sys.argv
 print("Starting nomos8k-sc-4x", file=sys.stderr, flush=True)
 if "--model" in sys.argv:
   sys.exit("Error: Not enough memory to start model")
 print(json.dumps({{
+  "remote": "FAKE_REMOTE" in os.environ,
   "label": "nomos8k-sc-4x",
   "endpoint": "http://127.0.0.1:{port}/v1",
   "key_file": {str(key_file)!r},
@@ -121,7 +122,7 @@ print(json.dumps({{
   second = root / "second.png"
   second.write_bytes(valid_imgs["png"])
   terminal, stderr = pty.openpty()
-  res = subprocess.run([os.environ["CLI"], "media", "upscale", str(src), str(second)], env=env, stdout=subprocess.PIPE, stderr=stderr, text=True)
+  res = subprocess.run([os.environ["CLI"], "media", "upscale", str(src), "--5k", str(second)], env=env, stdout=subprocess.PIPE, stderr=stderr, text=True)
   os.close(stderr)
   shown = os.read(terminal, 65536).decode()
   os.close(terminal)
@@ -143,6 +144,15 @@ print(json.dumps({{
   slow_done.set()
   assert (proc.returncode, out, err) == (130, "", ""), (proc.returncode, out, err)
   assert sorted(root.iterdir()) == before
+
+  # An older engine's pick of another machine is refused, and nothing is sent
+  sent = len(seen)
+  res = subprocess.run([os.environ["CLI"], "media", "upscale", str(src)], env={**env, "FAKE_REMOTE": "1"}, capture_output=True, text=True)
+  assert res.returncode == 1 and "update omarchy-local-ai" in res.stderr and len(seen) == sent, res.stderr
+
+  # An output extension it can't write is refused
+  res = subprocess.run([os.environ["CLI"], "media", "upscale", str(src), "-o", str(root / "photo.avif")], env=env, capture_output=True, text=True)
+  assert res.returncode == 1 and "Output must be" in res.stderr and not (root / "photo.avif").exists(), res.stderr
 
   # Why the upscaler couldn't start is passed on
   res = subprocess.run([os.environ["CLI"], "media", "upscale", str(src), "--model", "big"], env=env, capture_output=True, text=True)

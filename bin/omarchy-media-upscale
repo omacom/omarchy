@@ -92,9 +92,13 @@ def resolve_target(model: str | None) -> dict:
     raise RuntimeError(detail)
 
   try:
-    return json.loads(output)
+    target = json.loads(output)
   except json.JSONDecodeError as err:
     raise RuntimeError(f"Invalid response from omarchy-local-ai resolve: {err}")
+  # Before 0.33 it could pick a paired machine's
+  if target.get("remote"):
+    raise RuntimeError("Installed omarchy-local-ai would upscale on another machine; update omarchy-local-ai")
+  return target
 
 
 def read_key(target: dict) -> str:
@@ -123,6 +127,8 @@ def plan_output(src: Path, args: argparse.Namespace, output_path: Path | None, o
 
   if output_path and not output_is_dir:
     out_ext_fmt = EXT_TO_FORMAT.get(output_path.suffix.lower())
+    if output_path.suffix and not out_ext_fmt:
+      raise RuntimeError(f"Output must be a .webp, .png, or .jpg/.jpeg file (got {output_path.name})")
     if explicit_fmt and out_ext_fmt and explicit_fmt != out_ext_fmt:
       raise RuntimeError(f"--format {explicit_fmt} conflicts with output file extension {output_path.suffix}")
     dst_fmt = explicit_fmt or out_ext_fmt or src_fmt or "webp"
@@ -262,7 +268,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
   parser.add_argument("-o", "--output", help="Output file path (single input) or output directory")
   parser.add_argument("--in-place", action="store_true", help="Overwrite each input file in place")
   parser.add_argument("--model", help="Upscale model to use, when several are set up")
-  return parser.parse_args(argv)
+  # Options may stand between the files too
+  return parser.parse_intermixed_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
