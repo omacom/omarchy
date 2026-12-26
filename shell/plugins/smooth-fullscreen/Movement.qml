@@ -367,6 +367,8 @@ Item {
     property: "corners"
     to: 0
     duration: Commons.Style.duration(80)
+    easing.type: Easing.Bezier
+    easing.bezierCurve: Commons.Style.easeOut
   }
   NumberAnimation {
     id: out
@@ -383,6 +385,7 @@ Item {
     property: "lift"
     to: 1
     duration: Commons.Style.duration(80)
+    easing.type: Easing.OutCubic
   }
   function reveal() {
     if (busy && shown && !big && fromFull && !isFull && !run.running && lift === 0) {
