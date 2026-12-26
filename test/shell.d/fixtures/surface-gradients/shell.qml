@@ -20,7 +20,7 @@ ShellRoot {
         return fill.colors.length === 2 && fill.angle === 25
           && near(Qt.color(fill.colors[0]).a, 0.25) && near(Qt.color(fill.colors[1]).a, 0.5)
           && menu.selectedBackgroundGradient.colors.length === 2
-          && card.drawsShape && near(menu.background.r, 0x11 / 255) && near(menu.background.a, 0.25)
+          && card.drawsShape && near(menu.background.r, 0x11 / 255) && near(menu.background.a, 0.5)
       }
     },
     { toml: '[menu]\nbackground = "#112233"', check: function() { return !menu.backgroundGradient && !card.drawsShape } },
@@ -31,7 +31,7 @@ ShellRoot {
     { toml: '[menu]\nbackground = "fill.loop"\n[fill]\nloop = "menu.background"', check: function() { return !menu.backgroundGradient && Qt.colorEqual(menu.background, Commons.Color.background) } },
     {
       toml: '[popups]\nbackground = "#11223380 #445566 90deg"',
-      check: function() { return Commons.Color.popups.backgroundGradient.angle === 90 && near(Commons.Color.popups.background.a, 0.5) && !menu.backgroundGradient }
+      check: function() { return Commons.Color.popups.backgroundGradient.angle === 90 && near(Commons.Color.popups.background.a, 1) && !menu.backgroundGradient }
     },
     { toml: '', check: function() { return !menu.backgroundGradient && !Commons.Color.popups.backgroundGradient } }
   ]

@@ -26,8 +26,9 @@ Item {
   // What a native Rectangle cannot draw goes through a Shape.
   readonly property bool drawsShape: customCorners || !!fillGradient
   // Like a native Rectangle, a translucent border doesn't show the fill. An
-  // opaque one covers it, which leaves no seam between the two.
-  readonly property real fillInset: border.color.a < 1 ? border.width : 0
+  // opaque one covers it, which leaves no seam between the two, and an
+  // invisible one isn't there.
+  readonly property real fillInset: border.color.a > 0 && border.color.a < 1 ? border.width : 0
 
   Rectangle {
     anchors.fill: parent
