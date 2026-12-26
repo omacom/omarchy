@@ -22,11 +22,15 @@ if [[ -f $unlock ]]; then
   (( ${#people[@]} == 1 )) && person=${people[0]}
 fi
 
+if [[ -n $person ]] && omarchy-system-login "$person" --autologin; then
+  exit
+fi
+
 # The configuration may still name whoever started the last boot. When it can't
-# be rewritten, as with / read-only, having none is better than opening their
-# desktop.
-if [[ -n $person ]]; then
-  omarchy-system-login "$person" --autologin
-else
-  omarchy-system-login --no-autologin
-fi || { rm -f /etc/greetd/config.toml || mount --bind /dev/null /etc/greetd/config.toml; exit 1; }
+# be rewritten, as with / full or read-only, cover it with one that asks: only
+# the last section signs anyone in.
+config=/etc/greetd/config.toml
+omarchy-system-login --no-autologin || {
+  sed '/^\[initial_session\]/,$d' "$config" >/run/omarchy-login.toml
+  mount --bind /run/omarchy-login.toml "$config"
+}
