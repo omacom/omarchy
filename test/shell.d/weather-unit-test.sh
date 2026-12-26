@@ -77,6 +77,12 @@ assertEqual(weather.shouldUseImperial('', 'nl_NL', 'United States of America'), 
 assertEqual(weather.shouldUseImperial('metric', 'en_US', 'US'), false, 'explicit metric unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('imperial', 'nl_NL', 'NL'), true, 'explicit imperial unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('', 'es_US.UTF-8', ''), true, 'non-English US territory locale reads imperial when no country is known')
+
+for (const speed of [null, undefined, '', 0, 10]) {
+  const reading = weather.openMeteoCurrentCondition({ current: { temperature_2m: 6, wind_speed_10m: speed } })
+  const expected = speed === 10 ? ['10', '6'] : speed === 0 ? ['0', '0'] : ['', '']
+  assertDeepEqual([reading.windspeedKmph, reading.windspeedMiles], expected, 'wind distinguishes absent readings from calm for ' + JSON.stringify(speed))
+}
 JS
 
 # 6. CLI contract for omarchy-weather-location (--country optional, validated, backward compatible).
