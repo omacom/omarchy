@@ -29,30 +29,39 @@ BATTERY = bytes.fromhex("040004000400")
 LISTENING_MODE = bytes.fromhex("0400040009000d")
 
 MODES = {"anc": 2, "transparency": 3, "adaptive": 4}
-PARTS = {1: "single", 2: "right", 4: "left"}
+PARTS = {1: "single", 2: "right", 4: "left", 8: "case"}
 DISCONNECTED = 4
 # AirPods take up to two seconds to confirm a mode. Until then the one asked for
 # stands; afterwards their own report does, so a refused mode does not stick.
 SETTLE_SECONDS = 3
 
 
+def parse_battery(packet):
+    """Per-part battery updates in a packet (level or None if disconnected/invalid), or None."""
+    if not (packet.startswith(BATTERY) and len(packet) > 6):
+        return None
+    # A count, then per part: id, 1, level, charging status, 1.
+    parts = [packet[i:i + 5] for i in range(7, 7 + packet[6] * 5, 5)]
+    return {
+        PARTS[part[0]]: (part[2] if part[3] != DISCONNECTED and part[2] <= 100 else None)
+        for part in parts
+        if len(part) == 5 and part[0] in PARTS
+    }
+
+
 def parse(packet):
     """The state a packet carries, or {} for the many that carry none of ours."""
     if packet.startswith(LISTENING_MODE) and len(packet) > 7:
         return {"mode": next((name for name, value in MODES.items() if value == packet[7]), "")}
-    if packet.startswith(BATTERY) and len(packet) > 6:
-        # A count, then per part: id, 1, level, charging status, 1.
-        parts = [packet[i:i + 5] for i in range(7, 7 + packet[6] * 5, 5)]
-        return {"battery": {
-            PARTS[part[0]]: part[2]
-            for part in parts
-            if len(part) == 5 and part[0] in PARTS and part[3] != DISCONNECTED
-        }}
+    battery = parse_battery(packet)
+    if battery is not None:
+        return {"battery": {name: level for name, level in battery.items() if level is not None}}
     return {}
 
 
 def follow(sock):
     state = {}
+    battery = {}
     reported = ""
     settles = None
     while True:
@@ -63,10 +72,19 @@ def follow(sock):
             packet = sock.recv(4096)
             if not packet:
                 return
-            update = parse(packet)
-            reported = update.get("mode", reported)
-            if settles is not None:
-                update.pop("mode", None)
+            changes = parse_battery(packet)
+            if changes is not None:
+                for name, level in changes.items():
+                    if level is None:
+                        battery.pop(name, None)
+                    else:
+                        battery[name] = level
+                update = {"battery": dict(battery)}
+            else:
+                update = parse(packet)
+                reported = update.get("mode", reported)
+                if settles is not None:
+                    update.pop("mode", None)
         if sys.stdin in ready:
             names = os.read(sys.stdin.fileno(), 4096).decode().split()
             if not names:

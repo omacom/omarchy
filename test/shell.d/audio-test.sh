@@ -288,6 +288,12 @@ loader.exec_module(airpods)
 battery = airpods.BATTERY + bytes([3, 4, 1, 77, 2, 1, 2, 1, 72, 2, 1, 8, 1, 0, 4, 1])
 assert airpods.parse(battery) == {"battery": {"left": 77, "right": 72}}, "battery"
 
+battery_with_case = airpods.BATTERY + bytes([3, 4, 1, 86, 5, 1, 2, 1, 80, 1, 1, 8, 1, 100, 2, 1])
+assert airpods.parse(battery_with_case) == {"battery": {"left": 86, "right": 80, "case": 100}}, "battery with case and optimized charging"
+
+battery_invalid = airpods.BATTERY + bytes([2, 4, 1, 127, 2, 1, 8, 1, 55, 4, 1])
+assert airpods.parse(battery_invalid) == {"battery": {}}, "ignores out-of-range and disconnected parts"
+
 ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
 stdin, commands = os.pipe()
 sys.stdin = os.fdopen(stdin)
@@ -318,6 +324,20 @@ theirs.send(battery)  # always shown, so its line tells whether the late report 
 shown()
 choose("anc", 0)
 shown()
+
+# Partial AAP battery notifications omit unchanged components, so follow() must
+# preserve previously reported parts until an explicit disconnect or invalid level.
+theirs.send(battery_with_case)
+assert json.loads(lines.readline())["battery"] == {"left": 86, "right": 80, "case": 100}, "full battery"
+theirs.send(airpods.BATTERY + bytes([1, 4, 1, 84, 2, 1]))
+assert json.loads(lines.readline())["battery"] == {"left": 84, "right": 80, "case": 100}, "partial update keeps case"
+theirs.send(airpods.BATTERY + bytes([1, 8, 1, 0, 4, 1]))
+assert json.loads(lines.readline())["battery"] == {"left": 84, "right": 80}, "disconnected clears case"
+theirs.send(airpods.BATTERY + bytes([1, 8, 1, 95, 2, 1]))
+assert json.loads(lines.readline())["battery"] == {"left": 84, "right": 80, "case": 95}, "case restored"
+theirs.send(airpods.BATTERY + bytes([1, 8, 1, 127, 2, 1]))
+assert json.loads(lines.readline())["battery"] == {"left": 84, "right": 80}, "invalid level clears case"
+
 print(" ".join(modes), file=results)
 PY
 )
