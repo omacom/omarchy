@@ -175,11 +175,8 @@ password() {
   local name=$1 uid slot old=""
   grep -qx -- "$name" < <(omarchy-user-list) || fail "There is nobody named $name."
   check_new_password
-  if [[ ! -e $PEOPLE ]]; then
-    # The disk still has one password, which Update > Password changes.
-    [[ $name != "$caller" ]] || fail "Change your own password under Update > Password."
-    disk=""
-  fi
+  # With one person the disk has one password, which Update > Password changes.
+  [[ -e $PEOPLE || $name != "$caller" ]] || fail "Change your own password under Update > Password."
   if [[ -n $disk ]]; then
     prepare_disk
     uid=$(id -u "$name")
@@ -199,8 +196,6 @@ delete() {
   grep -qx -- "$name" < <(omarchy-user-list) || fail "There is nobody named $name."
   [[ $name != "$caller" ]] || fail "You can't delete yourself."
   uid=$(id -u "$name")
-  # Until someone is added here, the disk's keys are none of ours.
-  [[ -e $PEOPLE ]] || disk=""
   if [[ -n $disk ]]; then
     prepare_disk
     slots=$(slots_for "$uid")
@@ -264,7 +259,11 @@ mine=${input[-2]} new=${input[-1]}
 exec {lock}>/run/lock/omarchy-user.lock
 flock "$lock"
 grep -qx -- "$caller" < <(password_of "$mine") || fail "That isn't your password."
-disk=$(root_luks_device) || fail "Could not tell whether the disk is encrypted."
+disk=""
+# Until someone is added here, the disk's keys are none of ours.
+if [[ $1 == "add" || -e $PEOPLE ]]; then
+  disk=$(root_luks_device) || fail "Could not tell whether the disk is encrypted."
+fi
 if [[ -n $disk ]]; then
   cryptsetup isLuks --type luks2 "$disk" || fail "This disk's encryption (LUKS1) can't tell people apart."
   # A platform that checks the disk's key slots at boot allows only the owner's.
