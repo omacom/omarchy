@@ -62,7 +62,7 @@ But you can also choose to turn a workspace into the scrolling layout where wind
 
 Pressing `Super + L` turns a single workspace floating, pressing it again turns it scrolling, and a third press returns it to dwindle. `Super + Alt + L` goes through them the other way.
 
-The top bar marks the workspace you're on with its layout: a square for dwindle, a triangle for floating, and a circle for scrolling. Clicking that mark cycles the layout too, and so does the display key on laptops that have one.
+The top bar marks the workspace you're on with its layout: a square for dwindle, a triangle for floating, and a circle for scrolling. Clicking that mark moves through the same cycle as `Super + L`, and so does the display key on laptops that have one, but which layouts that cycle holds is yours to choose: `omarchy hyprland workspace layout cycle dwindle scrolling` leaves floating out of it, for the keys and the mark alike. dwindle is the layout the menu calls Tiling, and the name Hyprland itself uses for it. Naming a single layout — `omarchy hyprland workspace layout cycle dwindle` — leaves the mark nothing to cycle to: it brings a workspace on another layout into the cycle and otherwise does nothing. `omarchy hyprland workspace layout cycle` on its own prints the cycle in use, which is all three layouts until you change it.
 
 The choice is per workspace, and it sticks. So you can keep workspace 1 on dwindle for browsing and workspace 2 on scrolling for code, and they'll come back that way after a restart.
 
