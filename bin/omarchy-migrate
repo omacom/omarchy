@@ -96,20 +96,10 @@ fi
 # changed, counts as run: this account can't take it any further.
 left_out=""
 if (( EUID != 0 )) && [[ " $(id -nG) " != *" wheel "* && -n $(getent group wheel | cut -d: -f4) ]]; then
-  stand_in=$(mktemp -d)
-  trap 'rm -rf "$stand_in"' EXIT
-  export OMARCHY_SUDO_LEFT_OUT=$stand_in/left-out
-  left_out=$OMARCHY_SUDO_LEFT_OUT
-  # A command rather than a function, which exec sudo would go around.
-  cat >"$stand_in/sudo" <<'SH'
-#!/bin/bash
-echo "$*" >>"$OMARCHY_SUDO_LEFT_OUT"
-# Take what a pipe hands tee, so the writer doesn't fail.
-[[ " $* " != *" tee "* ]] || cat >/dev/null
-echo "Left to an administrator: sudo $*" >&2
-SH
-  chmod +x "$stand_in/sudo"
-  export PATH="$stand_in:$PATH"
+  left_out=$(mktemp)
+  trap 'rm -f "$left_out"' EXIT
+  export OMARCHY_SUDO_LEFT_OUT=$left_out
+  export PATH="$OMARCHY_PATH/default/migrate:$PATH"
 fi
 
 mkdir -p "$STATE_DIR"

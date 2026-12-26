@@ -207,6 +207,7 @@ pass "omarchy-migrate re-authenticates before pending migrations when update sud
 limited_root="$test_tmp/limited"
 limited_home="$test_tmp/limited-home"
 mkdir -p "$limited_root/migrations" "$limited_home" "$test_tmp/limited-bin"
+ln -s "$ROOT/default" "$limited_root/default"
 cat >"$limited_root/migrations/100-both.sh" <<'SH'
 printf 'x\n' | sudo tee "$TEST_CALLS.machine" >/dev/null
 echo own >>"$TEST_CALLS"
