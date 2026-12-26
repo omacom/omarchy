@@ -71,6 +71,7 @@ if o.tiny() then
 
   hl.on("hyprland.start", function()
     hl.exec_cmd("omarchy-system-session finalize")
+    hl.exec_cmd("omarchy-usb-lock-session activate")
     hl.exec_cmd("omarchy-provision-next-boot")
     hl.exec_cmd("omarchy-theme-set-tiny")
     hl.exec_cmd(o.launch("omarchy-tiny-status"))

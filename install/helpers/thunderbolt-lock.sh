@@ -15,8 +15,13 @@ TB_PATH=/org/freedesktop/bolt
 TB_APPROVAL=/etc/omarchy/usb-lock.approval
 TB_TRUST_JQ='def trusted($state): $state.trusted[.Uid] == {Uid,Name,Vendor,Secure} and
   ((.Secure | not) or (.Stored and (.Key | IN("have","new"))));
-  def domain_permits($domains): .Domain as $uid |
-    .Policy != "iommu" or any($domains[]; .Uid == $uid and .IOMMU == true);'
+  def authorized: .Status | IN("authorized","authorized-newkey","authorized-secure");
+  def automatic($state;$domains):
+    (.Status | IN("connected","auth-error")) and (.AuthFlags | contains("nopcie") | not) and
+    (.Domain as $uid | .Policy != "iommu" or any($domains[]; .Uid == $uid and .IOMMU == true)) and
+    ((.Policy | IN("default","auto","iommu")) or
+      (.Policy == "manual" and .Stored and (trusted($state) or
+        (.StoreTime > 0 and $state.enrolled[.Uid] == {Uid,Name,Vendor,StoreTime}))));'
 
 tb_fail() { printf '%s\n' "$*" >&2; return 1; }
 
@@ -125,18 +130,14 @@ tb_identity() {
 }
 
 tb_current() {
-  local expected=$1 inventory owner generation device identity
+  local expected=$1 state=${2:-null} inventory generation
   inventory=$(tb_read_inventory) || return 1
-  owner=$(jq -r .owner <<< "$inventory")
   generation=$(< "$TB_RUNTIME/generation") || return 1
-  while IFS= read -r device; do
-    identity=$(tb_identity "$owner" "$generation" <<< "$device") || return 1
-    if jq -e --argjson expected "$expected" '. == $expected' <<< "$identity" >/dev/null; then
-      jq -cn --arg owner "$owner" --argjson device "$device" '{owner:$owner,device:$device}'
-      return 0
-    fi
-  done < <(jq -c '.devices[]' <<< "$inventory")
-  tb_fail "That Thunderbolt device was removed or changed. Open its latest notification."
+  jq -ce --argjson expected "$expected" --argjson state "$state" --arg generation "$generation" "$TB_TRUST_JQ"'
+    .owner as $owner | .domains as $domains | .devices[] |
+    select($expected == {owner:$owner,generation:$generation,path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}) |
+    select($state == null or automatic($state;$domains)) | {owner:$owner,device:.}' <<<"$inventory" ||
+    tb_fail "That Thunderbolt device was removed or changed. Open its latest notification."
 }
 
 tb_prepare_key() (
@@ -171,8 +172,8 @@ tb_prepare_key() (
 # and use the same kernel provisioning (1) and secure challenge (2) interface.
 # Never enroll these devices or replace a failed challenge with a new key.
 tb_temporary_authorize() (
-  local identity=$1 initialize=$2 current binding digest path record key level key_fd auth_fd
-  current=$(tb_current "$identity") || return 1
+  local identity=$1 initialize=$2 state=$3 current binding digest path record key level key_fd auth_fd
+  current=$(tb_current "$identity" "$state") || return 1
   jq -e '.device.Secure and (.device.Stored | not)' <<<"$current" >/dev/null || return 1
   binding=$(jq -cS '{Uid,Name,Vendor,Secure}' <<<"$identity") || return 1
   digest=$(printf '%s' "$binding" | sha256sum) || return 1
@@ -205,7 +206,8 @@ tb_temporary_authorize() (
   tb_current "$identity" >/dev/null || return 1
   printf '%s' "$key" >&"$key_fd" || return 1
   [[ $(cat key) == $key ]] || return 1
-  tb_current "$identity" >/dev/null || return 1
+  current=$(tb_current "$identity" "$state") || return 1
+  jq -e '.device.Stored | not' <<<"$current" >/dev/null || return 1
   printf '%s' "$level" >&"$auth_fd" || return 1
   [[ $(cat authorized) == "1" || $(cat authorized) == "2" ]] || return 1
   # A pending provision may be retried only with unlocked admission. Once
@@ -214,7 +216,7 @@ tb_temporary_authorize() (
 )
 
 tb_approve() {
-  local identity=$1 permanent=$2 initialize=${3:-false} current owner path status state
+  local identity=$1 current owner path status state
   state=$(tb_state) || return 1
   jq -e .enabled <<< "$state" >/dev/null || { tb_fail "Thunderbolt protection is disabled"; return 1; }
   current=$(tb_current "$identity") || return 1
@@ -223,20 +225,9 @@ tb_approve() {
   status=$(jq -r .device.Status <<< "$current")
   case "$status" in
     connected|auth-error)
-      if [[ $permanent == "true" ]]; then
-        if [[ $initialize == "true" ]]; then
-          tb_prepare_key "$identity" || return 1
-        else
-          jq -e '(.device.Secure | not) or (.device.Stored and (.device.Key | IN("have","new")))' <<< "$current" >/dev/null || {
-            tb_fail 'A secure key requires explicit device approval'; return 1;
-          }
-        fi
-      fi
+      tb_prepare_key "$identity" || return 1
       current=$(tb_current "$identity") || return 1
-      # Only the write itself holds the watcher's lock across a Bolt call.
-      local timeout=10
-      if [[ -n ${tb_scan_fd:-} ]]; then timeout=1; fi
-      TB_BUS_TIMEOUT=$timeout tb_bus call "$owner" "$path" "$TB_DEVICE" Authorize s '' >/dev/null || return 1 ;;
+      tb_bus call "$owner" "$path" "$TB_DEVICE" Authorize s '' >/dev/null || return 1 ;;
     authorized|authorized-newkey|authorized-secure) ;;
     *) tb_fail "Device authorization is still in progress; try again"; return 1 ;;
   esac
@@ -244,28 +235,26 @@ tb_approve() {
   jq -e '.device.Status | IN("authorized","authorized-newkey","authorized-secure")' <<< "$current" >/dev/null || {
     tb_fail "Could not confirm device authorization; try again"; return 1;
   }
-  if [[ $permanent == "true" ]]; then
-    if ! jq -e .device.Stored <<< "$current" >/dev/null; then
-      # Save enrollment intent before Bolt writes its record, so a lost reply
-      # can be retried without confusing our record with a pre-existing one.
-      state=$(jq --argjson device "$(jq -c .device <<< "$current")" \
-        '.enrolled[$device.Uid] = ($device | {Uid,Name,Vendor})' <<< "$state") || return 1
-      tb_json_write "$TB_STATE" <<< "$state" || return 1
-      tb_bus call "$owner" "$TB_PATH" "$TB_MANAGER" EnrollDevice sss "$(jq -r .device.Uid <<< "$current")" manual '' >/dev/null || return 1
-    fi
-    current=$(tb_current "$identity") || return 1
-    jq -e .device.Stored <<< "$current" >/dev/null || { tb_fail "Could not confirm saved device information; try again"; return 1; }
-    jq -e '(.device.Secure | not) or (.device.Key | IN("have","new"))' <<< "$current" >/dev/null || {
-      tb_fail 'Secure approval has no saved key. Safely disconnect, reconnect, and approve the device again.'; return 1;
-    }
-    jq --argjson device "$(jq -c .device <<< "$current")" '
-      if .enrolled[$device.Uid] == ($device | {Uid,Name,Vendor}) then
-        .enrolled[$device.Uid] = ($device | {Uid,Name,Vendor,StoreTime})
-      else . end |
-      .trusted[$device.Uid] = ($device | {Uid,Name,Vendor,Secure})' <<< "$state" |
-      tb_json_write "$TB_STATE" || return 1
-    tb_snapshot
+  if ! jq -e .device.Stored <<< "$current" >/dev/null; then
+    # Save enrollment intent before Bolt writes its record, so a lost reply
+    # can be retried without confusing our record with a pre-existing one.
+    state=$(jq --argjson device "$(jq -c .device <<< "$current")" \
+      '.enrolled[$device.Uid] = ($device | {Uid,Name,Vendor})' <<< "$state") || return 1
+    tb_json_write "$TB_STATE" <<< "$state" || return 1
+    tb_bus call "$owner" "$TB_PATH" "$TB_MANAGER" EnrollDevice sss "$(jq -r .device.Uid <<< "$current")" manual '' >/dev/null || return 1
   fi
+  current=$(tb_current "$identity") || return 1
+  jq -e .device.Stored <<< "$current" >/dev/null || { tb_fail "Could not confirm saved device information; try again"; return 1; }
+  jq -e '(.device.Secure | not) or (.device.Key | IN("have","new"))' <<< "$current" >/dev/null || {
+    tb_fail 'Secure approval has no saved key. Safely disconnect, reconnect, and approve the device again.'; return 1;
+  }
+  jq --argjson device "$(jq -c .device <<< "$current")" '
+    if .enrolled[$device.Uid] == ($device | {Uid,Name,Vendor}) then
+      .enrolled[$device.Uid] = ($device | {Uid,Name,Vendor,StoreTime})
+    else . end |
+    .trusted[$device.Uid] = ($device | {Uid,Name,Vendor,Secure})' <<< "$state" |
+    tb_json_write "$TB_STATE" || return 1
+  tb_snapshot
 }
 
 tb_boot_apply() {
@@ -325,67 +314,167 @@ tb_snapshot() {
        identity:({owner:$owner,generation:$generation}+{path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}),
        trusted:($d | trusted($state)),status:.Status,flags:.AuthFlags}],
      warnings:([.domains[] | if .SecurityLevel=="none" then
-       "Firmware permits PCIe connections without authorization. Lock protection cannot block them."
+       "firmware-open"
        elif (.SecurityLevel | IN("user","secure","dponly","usbonly","nopcie") | not) then
-       "The Thunderbolt controller authorization mode could not be verified."
+       "controller-unknown"
        else empty end] + [.devices[] | select((.Status | startswith("authorized")) and (.AuthFlags | contains("boot"))) |
-       "Firmware authorized a Thunderbolt device before Linux started. This policy does not provide boot protection."] | unique)}' <<<"$inventory"
+       "firmware-boot"] | unique)}' <<<"$inventory"
+}
+
+# Publish each admission before another inventory can drop the transition
+# lock. Pin our own replacement so a later transition still supersedes us.
+tb_policy_write() {
+  tb_json_write "$TB_RUNTIME/policy.json" <<<"$1" || return 1
+  if [[ -n ${tb_scan_fd:-} ]]; then
+    exec {tb_scan_fd}<&-
+    exec {tb_scan_fd}<"$TB_RUNTIME/policy.json" || return 1
+  fi
+}
+
+tb_automatic_authorize() {
+  local identity=$1 state=$2 current owner path pid pending result sysfs
+  local -n policy=$3
+  current=$(tb_current "$identity" "$state") || return 1
+  # Losing a stored secure record must not silently switch Bolt to unkeyed
+  # authorization. Only the temporary key path can admit an unstored one.
+  jq -e '.device | (.Secure | not) or .Stored' <<<"$current" >/dev/null || return 1
+  owner=$(jq -r .owner <<<"$current")
+  path=$(jq -r .device.path <<<"$current")
+  pid=$(TB_BUS_TIMEOUT=250ms tb_bus call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus \
+    GetConnectionUnixProcessID s "$owner" | jq -er '.data[0] | select(type=="number" and .>0)') || return 1
+
+  # A client timeout (or death) does not cancel Bolt's worker. Journal this
+  # single outstanding request before sending it, even outside the watcher.
+  pending=$(jq -c --argjson id "$identity" --argjson current "$current" --argjson pid "$pid" '
+    .pending = ($current.device | {identity:$id,pid:$pid,Status,AuthorizeTime})' <<<"$policy") || return 1
+  tb_policy_write "$pending" || return 1
+  policy=$pending
+  TB_BUS_TIMEOUT=1 tb_bus call "$owner" "$path" "$TB_DEVICE" Authorize s '' >/dev/null || return 1
+  policy=$(jq -c 'del(.pending)' <<<"$policy") || return 1
+
+  # Authorize replies after updating Status. Recheck only this object under
+  # the mutex, not the whole topology. A reused object path isn't a connection.
+  result=$(TB_BUS_TIMEOUT=250ms tb_properties "$owner" "$path" "$TB_DEVICE") || return 1
+  jq -e --argjson current "$current" "$TB_TRUST_JQ"'
+    def connection: {Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Domain,Stored,Policy,StoreTime,
+      nokey:(.AuthFlags | contains("nokey"))};
+    authorized and (.AuthFlags | contains("nopcie") | not) and
+    (connection == ($current.device | connection))' <<<"$result" >/dev/null || return 1
+  sysfs=$(jq -er .SysfsPath <<<"$identity") || return 1
+  [[ $(stat -Lc '%i' -- "$sysfs") == $(jq -r .inode <<<"$identity") &&
+    $(cat -- "$sysfs/unique_id") == "$(jq -r .Uid <<<"$identity")" ]]
+}
+
+# Never turn a lost reply into consent. A terminal status for the same
+# connection settles the barrier, as does replacement of the Bolt process.
+# A generation change of our watcher alone proves neither.
+tb_recover_authorization() {
+  local -n policy=$1
+  local inventory=$2 generation=$3 pending owner pid progress
+  pending=$(jq -c .pending <<<"$policy") || return 1
+  [[ $pending != "null" ]] || return 0
+  owner=$(jq -er .owner <<<"$inventory") || return 1
+  pid=$(jq -er .pid <<<"$pending") || return 1
+  if [[ $owner != "$(jq -r .identity.owner <<<"$pending")" ]]; then
+    [[ ! -d /proc/$pid ]] || return 1
+  else
+    progress=$(jq -r --argjson request "$pending" "$TB_TRUST_JQ"'
+      .devices[] | select(($request.identity | del(.generation,.owner)) ==
+        {path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}) |
+      if authorized or (.Status=="auth-error" and
+          ($request.Status!="auth-error" or $request.started or
+           (.AuthorizeTime>0 and .AuthorizeTime!=$request.AuthorizeTime)))
+        then "done" else .Status end' <<<"$inventory") || return 1
+    case $progress in
+      done) ;;
+      authorizing)
+        jq -e '.started | not' <<<"$pending" >/dev/null || return 1
+        policy=$(jq -c '.pending.started=true' <<<"$policy") || return 1
+        tb_policy_write "$policy" || return 1
+        return 1 ;;
+      *)
+        # Polkit runs before Bolt enters "authorizing". An unchanged status
+        # cannot rule out a queued call, and rejection may emit no signal.
+        # Fence the old worker once; wait for owner turnover, never the job.
+        jq -e '.restarting | not' <<<"$pending" >/dev/null || return 1
+        [[ -f $TB_MARKER ]] && systemctl is-active --quiet bolt.service || return 1
+        systemctl --no-block try-restart bolt.service || return 1
+        policy=$(jq -c '.pending.restarting=true' <<<"$policy") || return 1
+        tb_policy_write "$policy" || return 1
+        return 1 ;;
+    esac
+  fi
+  # Carry every failure on the same kernel connection across our own Bolt
+  # restart, or two failing docks can take turns triggering restarts.
+  policy=$(jq -c --argjson inventory "$inventory" --arg generation "$generation" "$TB_TRUST_JQ"'
+    .pending.identity as $id | (.failed + [$id]) as $failed |
+    .admit |= map(select(.Uid!=$id.Uid)) |
+    .failed = [$inventory.devices[] | . as $d | select((authorized | not) and
+      any($failed[]; .Uid==$d.Uid and .inode==$d.inode)) |
+      {owner:$inventory.owner,generation:$generation,path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}] |
+    del(.pending)' <<<"$policy") || return 1
+  tb_policy_write "$policy"
 }
 
 tb_lock_reconcile() {
-  local state runtime inventory owner generation device identity authorize initialize snapshot error=""
+  local state runtime inventory owner generation device identity initialize result snapshot error=""
   state=$(tb_state) || return 1
   jq -e .enabled <<<"$state" >/dev/null || return 1
   inventory=$(tb_read_inventory) || return 1
   runtime=$(tb_runtime) || return 1
   owner=$(jq -r .owner <<<"$inventory")
   generation=$(<"$TB_RUNTIME/generation") || return 1
+  tb_recover_authorization runtime "$inventory" "$generation" || return 1
   # Carry pending unlock admission across watcher restarts only for the same
   # Bolt owner and exact live connection. Manual approvals still bind generation.
   # Keep the next lock's trust and prior denials ready, never learning in lock.
-  runtime=$(jq -c --argjson inventory "$inventory" --argjson state "$state" --arg owner "$owner" --arg generation "$generation" '
+  runtime=$(jq -c --argjson inventory "$inventory" --argjson state "$state" --arg owner "$owner" --arg generation "$generation" "$TB_TRUST_JQ"'
     .admit |= map(.generation=$generation | . as $admit | select(any($inventory.devices[];
       $admit == {owner:$owner,generation:$generation,path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}))) |
     .failed = [(.failed // [])[] | . as $failed | select(any($inventory.devices[];
       $failed == {owner:$owner,generation:$generation,path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}))] |
     if .mode=="locked" then . else
       .revoked as $revoked |
-      .trusted = ((.trusted + $state.trusted + ([$inventory.devices[] |
-        select(.Status | startswith("authorized")) | {key:.Uid,value:{Uid,Name,Vendor,Secure}}] | from_entries)) |
-        with_entries(select($revoked[.key] != .value))) |
-      .denied = ([$inventory.devices[] | select((.Status | startswith("authorized") | not) or
+      # Bolt also reports one-time authorizations by other clients. They
+      # are not a reusable Omarchy approval, even during an unlocked scan.
+      .trusted = ((.trusted + $state.trusted) | with_entries(select($revoked[.key] != .value))) |
+      .denied = ([$inventory.devices[] | select((authorized | not) or
         $revoked[.Uid] == {Uid,Name,Vendor,Secure}) | {key:.Uid,value:{Uid,Name,Vendor,Secure}}] | from_entries)
     end' <<<"$runtime") || return 1
   while IFS= read -r device; do
     identity=$(tb_identity "$owner" "$generation" <<<"$device") || return 1
-    authorize=tb_approve initialize=false
-    # Unstored secure devices authenticate with their private boot key.
+    initialize=$(jq -c --argjson identity "$identity" '.mode=="unlocked" or
+      (.mode=="approval" and any(.admit[]; .==$identity))' <<<"$runtime") || return 1
+    result=0
     if jq -e '.Secure and (.Stored | not)' <<<"$device" >/dev/null; then
-      authorize=tb_temporary_authorize
-      initialize=$(jq -c --argjson identity "$identity" '.mode=="unlocked" or
-        (.mode=="approval" and any(.admit[]; .==$identity))' <<<"$runtime") || return 1
+      tb_temporary_authorize "$identity" "$initialize" "$state" || result=1
+    else
+      tb_automatic_authorize "$identity" "$state" runtime || result=1
     fi
-    if "$authorize" "$identity" "$initialize" >/dev/null; then
-      # Remember successful automatic admissions before the device disappears.
-      # Later locks retain this runtime consent even while the dock is absent.
-      runtime=$(jq -c --argjson device "$device" '
+    if (( result == 0 )); then
+      runtime=$(jq -c --argjson device "$device" --argjson admitted "$initialize" '
         if .mode!="locked" then del(.denied[$device.Uid]) else . end |
-        if .mode=="unlocked" then .trusted[$device.Uid]=($device | {Uid,Name,Vendor,Secure}) else . end' <<<"$runtime") || return 1
+        if $admitted then .trusted[$device.Uid]=($device | {Uid,Name,Vendor,Secure}) else . end' <<<"$runtime") || return 1
     else
       tb_scan_current || return 1
-      runtime=$(jq -c --argjson identity "$identity" '.failed += [$identity] | .failed |= unique' <<<"$runtime") || return 1
+      if jq -e .pending <<<"$runtime" >/dev/null; then
+        inventory=$(tb_read_inventory) || return 1
+        tb_recover_authorization runtime "$inventory" "$generation" || return 1
+        continue
+      else
+        runtime=$(jq -c --argjson identity "$identity" '.failed += [$identity] | .failed |= unique' <<<"$runtime") || return 1
+      fi
     fi
+    tb_policy_write "$runtime" || return 1
     # Authorization can change both device status and the visible topology.
     inventory=""
   done < <(jq -c --argjson state "$state" --argjson runtime "$runtime" --arg owner "$owner" --arg generation "$generation" "$TB_TRUST_JQ"'
     .domains as $domains | .devices | sort_by(.SysfsPath | length)[] |
-    select(domain_permits($domains)) |
-    select((.Status | IN("connected","auth-error")) and (.AuthFlags | contains("nopcie") | not)) |
+    select(automatic($state;$domains)) |
     . as $d |
     select(all(($runtime.failed // [])[];
       . != ($d | {owner:$owner,generation:$generation,path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}))) |
-    select(($runtime.mode=="unlocked" and (.Policy!="manual" or
-      $state.enrolled[.Uid]=={Uid,Name,Vendor,StoreTime})) or
+    select($runtime.mode=="unlocked" or
       ($d | trusted($state)) or
       ($d | trusted({trusted:$runtime.trusted})) or
       (.Secure and (.Stored | not) and $runtime.trusted[.Uid]=={Uid,Name,Vendor,Secure}) or
@@ -393,21 +482,16 @@ tb_lock_reconcile() {
         . == ($d | {owner:$owner,generation:$generation,path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}))))' <<<"$inventory")
   # Failed secure challenges must not spin on their own PropertiesChanged
   # events. Retry only for a new connection/generation or an explicit action.
-  tb_json_write "$TB_RUNTIME/policy.json" <<<"$runtime" || return 1
+  if [[ -n $inventory ]]; then tb_policy_write "$runtime" || return 1; fi
   if jq -e '.failed | length > 0' <<<"$runtime" >/dev/null; then
-    error="A Thunderbolt device could not be authorized. Check omarchy-thunderbolt-lock.service."
-  fi
-  if [[ -n ${tb_scan_fd:-} ]]; then
-    exec {tb_scan_fd}<&-
-    exec {tb_scan_fd}<"$TB_RUNTIME/policy.json" || return 1
+    error="authorization-failed"
   fi
   snapshot=$(tb_snapshot "$error" "$inventory") || return 1
   tb_json_write "$TB_RUNTIME/snapshot.json" 644 <<<"$snapshot"
 }
 
 tb_lock_unavailable() {
-  local error="Thunderbolt protection could not be verified. Check omarchy-thunderbolt-lock.service."
-  jq -cn --arg error "$error" '{available:false,error:$error}' | tb_json_write "$TB_RUNTIME/snapshot.json" 644
+  printf '%s\n' '{"available":false,"error":"unavailable"}' | tb_json_write "$TB_RUNTIME/snapshot.json" 644
   return 1
 }
 
@@ -431,7 +515,7 @@ tb_lock_confirm() {
     systemctl --no-block start "$TB_SERVICE" || return 1
   fi
   tb_state | jq -e .enabled >/dev/null || return 1
-  tb_runtime | jq -e '.mode=="locked"' >/dev/null || return 1
+  tb_runtime | jq -e '.mode=="locked" and .pending==null' >/dev/null || return 1
   if ! TB_BUS_TIMEOUT=500ms tb_bus call "$TB_BOLT" "$TB_PATH" org.freedesktop.DBus.Properties Get ss "$TB_MANAGER" AuthMode |
     jq -e '.data[0].data=="disabled"' >/dev/null; then
     tb_lock_unavailable
@@ -447,9 +531,11 @@ tb_kernel_uids() {
   local paths path uid
   local -a uids=()
   [[ -d $TB_SYSFS ]] || return 1
-  paths=$(find "$TB_SYSFS" -mindepth 1 -maxdepth 1 -name '[0-9]*-*' ! -name '*:*' -print) || return 1
+  paths=$(find "$TB_SYSFS" -mindepth 1 -maxdepth 1 -name '[0-9]*-*' -print) || return 1
   while IFS= read -r path; do
-    [[ -n $path ]] || continue
+    # Linux names routers "%u-%llx". Exclude xdomain services (0-1.0),
+    # ports and other auxiliaries by name, never by missing attributes.
+    [[ ${path##*/} =~ ^[0-9]+-[[:xdigit:]]+$ ]] || continue
     uid=$(<"$path/unique_id") || return 1
     [[ -n $uid ]] || return 1
     uids+=("${uid,,}")
@@ -484,6 +570,10 @@ tb_lock_change() {
     systemctl start "$TB_SERVICE" || return 1
   fi
   inventory=$(tb_read_inventory) || return 1
+  if jq -e .pending <<<"$runtime" >/dev/null; then
+    tb_state | jq -e .enabled >/dev/null || return 1
+    tb_recover_authorization runtime "$inventory" "$(<"$TB_RUNTIME/generation")" || return 1
+  fi
   if [[ -e $TB_APPROVAL ]]; then
     if [[ $mode != "approval" ]]; then
       owner=$(jq -r .owner <<<"$inventory")
@@ -499,11 +589,9 @@ tb_lock_change() {
         (if $runtime.at_lock == null then [] else $present - $runtime.at_lock end) as $arrivals |
         [$inventory.devices[] | (.Uid | ascii_downcase) as $uid |
           select($runtime.mode=="unlocked" or ($arrivals | index($uid) != null)) |
-          select(domain_permits($inventory.domains)) | select($runtime.denied[.Uid] != {Uid,Name,Vendor,Secure} and
-          $runtime.revoked[.Uid] != {Uid,Name,Vendor,Secure}) | select(.Policy!="manual" or
-            (.Status | startswith("authorized")) or $state.enrolled[.Uid]=={Uid,Name,Vendor,StoreTime})] as $waiting |
+          select(automatic($state;$inventory.domains)) | select($runtime.denied[.Uid] != {Uid,Name,Vendor,Secure} and
+          $runtime.revoked[.Uid] != {Uid,Name,Vendor,Secure})] as $waiting |
         $runtime | del(.at_lock) | .mode="approval" | .failed=[] |
-        .trusted += ($waiting | map({key:.Uid,value:{Uid,Name,Vendor,Secure}}) | from_entries) |
         .admit = [$waiting[] | {owner:$owner,generation:$generation,path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}]') || return 1
       tb_json_write "$TB_RUNTIME/policy.json" <<<"$next" || return 1
     fi
@@ -523,7 +611,8 @@ tb_lock_require_approval() {
 tb_lock_approve() {
   local identity=$1 runtime uid
   tb_lock_require_approval || return 1
-  tb_approve "$identity" true true >/dev/null || return 1
+  tb_runtime | jq -e '.pending==null' >/dev/null || return 1
+  tb_approve "$identity" >/dev/null || return 1
   uid=$(jq -er .Uid <<<"$identity") || return 1
   runtime=$(tb_runtime) || return 1
   jq --arg uid "$uid" 'del(.revoked[$uid]) | .failed = [(.failed // [])[] | select(.Uid != $uid)]' <<<"$runtime" | tb_json_write "$TB_RUNTIME/policy.json" || return 1

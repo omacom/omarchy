@@ -42,7 +42,7 @@ usb_lock_portable_rule() {
   portable=(allow)
   for (( index=1; index<${#tokens[@]}; index++ )); do
     case "${tokens[index]}" in
-    via-port | parent-hash)
+    via-port | parent-hash | with-connect-type)
       (( ++index < ${#tokens[@]} )) || return 1
       [[ ${tokens[index]} == \"*\" ]] || return 1
       ;;
@@ -233,7 +233,7 @@ usb_lock_enable() {
   local start=${1:-now}
   # These files ship in omarchy-settings' recursive /etc tree. Refuse partial
   # installs before starting enforcement or publishing the enable marker.
-  if [[ ! -f $USB_LOCK_UNIT || ! -f $USB_LOCK_POLKIT || ! -f $USB_LOCK_WATCH ]]; then
+  if [[ ! -f $USB_LOCK_UNIT || ! -f $USB_LOCK_POLKIT || ( ! -f $USB_LOCK_WATCH && ! $USB_LOCK_WATCH -ef /dev/null ) ]]; then
     echo "USB lock service or permissions are missing. Update Omarchy before enabling this feature." >&2
     return 1
   fi
@@ -264,14 +264,33 @@ usb_lock_enable() {
   fi
 }
 
+# Print the unit whose policy prevents default activation. is-enabled exits
+# nonzero for masks as well as disabled units and actual lookup errors.
+usb_lock_default_conflict() {
+  local unit state
+  for unit in "$USB_LOCK_SERVICE" usbguard.service usbguard-dbus.service; do
+    if state=$(systemctl "$@" is-enabled "$unit"); then
+      [[ $unit != "$USB_LOCK_SERVICE" ]] || continue
+    else
+      case $state in
+        disabled | linked | linked-runtime | not-found) continue ;;
+        masked | masked-runtime) ;;
+        *) return 1 ;;
+      esac
+    fi
+    echo "$unit"
+    return 0
+  done
+}
+
 usb_lock_defaults() {
-  local start=${1:-now}
+  local start=${1:-now} conflict
 
   # Per-user migrations must preserve the machine-wide explicit opt-out and
   # optional mode. An independently managed USBGuard service stays untouched.
   [[ ! -e $USB_LOCK_DISABLED ]] || return 0
-  if systemctl is-enabled --quiet usbguard.service || systemctl is-active --quiet usbguard.service ||
-    systemctl is-enabled --quiet usbguard-dbus.service || systemctl is-active --quiet usbguard-dbus.service; then
+  conflict=$(usb_lock_default_conflict) || return 1
+  if [[ -n $conflict ]] || systemctl is-active --quiet usbguard.service || systemctl is-active --quiet usbguard-dbus.service; then
     echo "Existing USBGuard policy preserved; Omarchy USB defaults were not enabled."
     return 0
   fi
@@ -284,7 +303,7 @@ usb_lock_defaults() {
 }
 
 usb_lock_reset_root() {
-  local root=$1 directory
+  local root=$1 directory conflict
   # Reset consent for the new owner, but keep an independently enabled guard
   # in charge. Use the target root's unit links, never the running host state.
   for directory in etc etc/omarchy var var/lib var/lib/omarchy; do
@@ -294,8 +313,10 @@ usb_lock_reset_root() {
   rm -f "$root/etc/omarchy/usb-lock.approval" "$root/etc/omarchy/usb-lock.disabled" \
     "$root/etc/omarchy/usb-lock.enabled" || return 1
   if [[ -f $root/etc/systemd/system/omarchy-usb-lock.service ]]; then
-    if systemctl --root "$root" is-enabled --quiet usbguard.service ||
-      systemctl --root "$root" is-enabled --quiet usbguard-dbus.service; then
+    conflict=$(usb_lock_default_conflict --root "$root") || return 1
+    if [[ $conflict == "$USB_LOCK_SERVICE" ]]; then
+      return 0
+    elif [[ -n $conflict ]]; then
       systemctl --root "$root" disable omarchy-usb-lock.service || return 1
     else
       install -Dm644 /dev/null "$root/etc/omarchy/usb-lock.enabled" || return 1

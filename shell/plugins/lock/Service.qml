@@ -91,23 +91,54 @@ Item {
   property int usbInFlightGeneration: 0
   property bool usbFailureReported: false
   property bool usbRetried: false
-  readonly property bool usbPolicyReady: usbTarget !== "lock" || usbApplied === "lock"
+  property bool usbInactive: false
+  property bool usbHeld: false
+  property bool usbLogoutPending: false
+  readonly property bool usbPolicyReady: !sessionLocked || usbApplied === "lock"
 
   function requestUsbPolicy(action) {
     usbGeneration++
     usbRetried = false
     usbTarget = action
     usbApplied = ""
+    if (action && !usbSeatMonitor.running) usbSeatMonitor.running = true
     startUsbPolicy()
   }
 
   function startUsbPolicy() {
-    if (usbPolicyProc.running || usbTarget === "" || usbApplied === usbTarget) return
+    if (usbInactive || usbPolicyProc.running || usbTarget === "" || usbApplied === usbTarget) return
     usbPolicyRetry.stop()
     usbInFlight = usbTarget
+    usbLogoutPending = false
     usbInFlightGeneration = usbGeneration
     usbPolicyProc.command = [omarchyPath + "/bin/omarchy-usb-lock-session", usbInFlight]
     usbPolicyProc.running = true
+  }
+
+  function usbSeatChanged(event) {
+    if (event === "ready" && !usbInactive && !usbHeld) return
+    if (event === "logout" && !usbHeld && !usbFailureReported) {
+      // The owner can disappear between logind's inventory and a held reply.
+      if (usbPolicyProc.running && usbInFlight === "unlock") usbLogoutPending = true
+      return
+    }
+    usbInactive = event === "inactive"
+    if (usbInactive) {
+      // Even an in-flight reply belongs to the old activation.
+      usbGeneration++
+      usbPolicyRetry.stop()
+      usbApplied = ""
+    } else if (currentlyLocked() || strandedLock) {
+      requestUsbPolicy("lock")
+    } else {
+      // A VT switch or another owner's logout is not an unlock signal.
+      // Re-probe this compositor and discard any answer from before the edge.
+      requestUsbPolicy("")
+      strandedLockResolved = false
+      if (strandedLockCheckProc.running) strandedLockCheckProc.discard = true
+      strandedLockRetryTimer.rearm()
+      checkStrandedLock()
+    }
   }
 
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
@@ -973,11 +1004,17 @@ Item {
   Process {
     id: strandedLockCheckProc
     property bool checkAgain: false
+    property bool discard: false
     // $PPID is this shell: a crash re-execs in place, so its pid is the one to skip.
     command: ["bash", "-c", "omarchy-hyprland-session-lock-stranded \"$PPID\""]
     onExited: function(exitCode, exitStatus) {
       var retry = strandedLockCheckProc.checkAgain
       strandedLockCheckProc.checkAgain = false
+      if (strandedLockCheckProc.discard) {
+        strandedLockCheckProc.discard = false
+        Qt.callLater(root.checkStrandedLock)
+        return
+      }
       if (root.strandedLockResolved) return
       // Only an explicit unlocked reply may release an inherited policy.
       if (exitStatus !== 0 || (exitCode !== 0 && exitCode !== 1)) {
@@ -1231,6 +1268,26 @@ Item {
   }
 
   Process {
+    id: usbSeatMonitor
+    command: [root.omarchyPath + "/bin/omarchy-usb-lock-session", "watch"]
+    stdout: SplitParser {
+      onRead: function(line) { root.usbSeatChanged(line) }
+    }
+    onExited: function(exitCode) {
+      if (exitCode === 0) return
+      root.usbSeatChanged("inactive")
+      usbSeatRestart.restart()
+    }
+    Component.onDestruction: running = false
+  }
+
+  Timer {
+    id: usbSeatRestart
+    interval: 2000
+    onTriggered: usbSeatMonitor.running = true
+  }
+
+  Process {
     id: usbPolicyProc
     stdout: StdioCollector { id: usbPolicyOutput; waitForEnd: true }
     onExited: function(exitCode) {
@@ -1242,8 +1299,16 @@ Item {
       }
       var reply = usbPolicyOutput.text.trim()
       var expected = root.usbInFlight === "lock" ? "locked" : "unlocked"
+      if (exitCode === 0 && reply === "held" && root.usbInFlight === "unlock") {
+        // Another login still owns a lock. Wait for a seat event, not a timer.
+        root.usbHeld = true
+        root.usbFailureReported = false
+        if (root.usbLogoutPending) root.usbSeatChanged("logout")
+        return
+      }
       if (exitCode === 0 && (reply === expected || reply === "off")) {
         root.usbApplied = root.usbInFlight
+        root.usbHeld = false
         root.usbFailureReported = false
       } else {
         root.logEvent("usb-policy-failed:" + root.usbInFlight)

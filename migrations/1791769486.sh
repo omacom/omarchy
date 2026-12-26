@@ -53,7 +53,7 @@ usbguard_from_omarchy() {
   [[ $(sudo cat "/etc/usbguard/IPCAccessControl.d/$USER" 2>/dev/null) == "$usbguard_grant" ]]
 }
 
-if omarchy-pkg-present usbguard && usbguard_from_omarchy; then
+usb_removal_prepare() {
   sudo install -d -m700 "$usb_removal"
   printf 'allow\n' | usb_removal_write "$usb_removal/rules.conf" 600
   usb_removal_write "$usb_removal/daemon.conf" 600 <<EOF
@@ -76,6 +76,18 @@ EOF
   sudo systemctl reset-failed usbguard.service
   sudo systemctl enable usbguard.service
   sudo systemctl restart usbguard.service
+}
+
+usbguard_masked=0
+if omarchy-pkg-present usbguard && usbguard_from_omarchy; then
+  if ! state=$(systemctl is-enabled usbguard.service); then
+    case $state in
+      masked | masked-runtime) usbguard_masked=1 ;;
+      disabled | linked | linked-runtime) ;;
+      *) exit 1 ;;
+    esac
+  fi
+  if (( ! usbguard_masked )); then usb_removal_prepare; fi
 fi
 
 # The approval watchers. Their unit files are gone, so systemctl disable can't
@@ -84,8 +96,11 @@ for unit in omarchy-usb-authorization.service omarchy-thunderbolt-authorization.
   systemctl --user stop "$unit" 2>/dev/null || true
   rm -f "$HOME"/.config/systemd/user/*.{wants,requires}/"$unit"
 done
-rm -f "$HOME/.config/systemd/user/omarchy-usb-authorization.service"
-systemctl --user daemon-reload
+legacy_watcher=$HOME/.config/systemd/user/omarchy-usb-authorization.service
+if [[ ! $legacy_watcher -ef /dev/null && ( ! -f $legacy_watcher || -s $legacy_watcher ) ]]; then
+  rm -f "$legacy_watcher"
+fi
+systemctl --user daemon-reload || [[ ! -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/systemd/private ]]
 
 bolt_list() {
   sudo busctl --system --json=short call org.freedesktop.bolt /org/freedesktop/bolt org.freedesktop.bolt1.Manager "$1" | jq -r '.data[0][]'
@@ -238,7 +253,24 @@ if [[ -e $usb_boot_drop_in || -e $usb_boot_pending ]] || grep -Fqx '# Omarchy US
 fi
 
 if omarchy-pkg-present usbguard && usbguard_from_omarchy; then
-  sudo systemctl disable --now usbguard.service
+  if (( usbguard_masked )); then
+    # A mask doesn't stop an already running daemon, and disable ignores
+    # masked units. Remove only the old enablement links, never the mask.
+    if ! state=$(systemctl is-active usbguard.service); then
+      [[ -n $state ]] || exit 1
+    fi
+    case $state in
+      inactive | failed) ;;
+      *) sudo systemctl stop usbguard.service ;;
+    esac
+    for link in /{etc,run}/systemd/system/multi-user.target.wants/usbguard.service; do
+      if [[ -L $link && $link -ef /usr/lib/systemd/system/usbguard.service ]]; then
+        sudo rm -f "$link"
+      fi
+    done
+  else
+    sudo systemctl disable --now usbguard.service
+  fi
   # USBGuard leaves the root hubs denying new devices when it exits, until
   # the next boot. Restore the kernel default and authorize what it blocked.
   shopt -s nullglob

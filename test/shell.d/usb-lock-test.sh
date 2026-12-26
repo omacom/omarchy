@@ -63,12 +63,19 @@ usbguard() {
 }
 systemctl() {
   printf '%s\n' "$*" >>"$calls"
-  if [[ ${!#} == "usbguard.service" || ${!#} == "usbguard-dbus.service" ]]; then
+  if [[ $1 == "is-enabled" ]]; then
+    local status=$enabled
+    [[ $failure != "query" ]] || return 1
+    if [[ ${!#} == "${masked_unit:-}" ]]; then echo "$mask"; return 1; fi
+    if [[ ${!#} == "usbguard.service" || ${!#} == "usbguard-dbus.service" ]]; then status=$manual; fi
+    if [[ $2 != "--quiet" ]]; then
+      if (( status )); then echo enabled; else echo disabled; fi
+    fi
+    (( status ))
+  elif [[ ${!#} == "usbguard.service" || ${!#} == "usbguard-dbus.service" ]]; then
     (( manual ))
   elif [[ $1 == "is-active" ]]; then
     (( active ))
-  elif [[ $1 == "is-enabled" ]]; then
-    (( enabled ))
   elif [[ $1 == "is-failed" ]]; then
     (( limited ))
   elif [[ $1 == "show" ]]; then
@@ -133,7 +140,13 @@ pass "package tree includes service and permissions; missing files prevent enfor
 
 device='allow id 046d:c53a serial "" name "USB Receiver" hash "KCUFt1MumW4Pfs/8YXWzGQB6Hsnm8qkDqFVjfY0NIBY=" parent-hash "m7yTNWlczwBbYn+uRP6TRsY5AceKmAZ0Et6mgy58+/o=" via-port "3-1.1.2.1" with-interface { 03:01:01 03:01:02 03:00:00 } with-connect-type "unknown"'
 portable=$(usb_lock_portable_rule "$device")
-[[ $portable == "${device/ parent-hash* with-interface/ with-interface}" ]] || fail "portable policy must retain all other identity attributes"
+expected=${device/ parent-hash* with-interface/ with-interface}
+[[ $portable == "${expected% with-connect-type*}" ]] || fail "portable policy must retain all non-location attributes"
+for connection in hotplug hardwired; do
+  moved=${device/unknown/$connection}
+  moved=${moved/3-1.1.2.1/2-4}
+  [[ $(usb_lock_portable_rule "$moved") == "$portable" ]] || fail "moving a $connection device behind a hub changed its identity"
+done
 hostile='allow id 1234:5678 name "via-port \"fake\" parent-hash \"fake\" $(touch /tmp/usb-lock-injected)" hash "identity" via-port "1-2"'
 [[ $(usb_lock_portable_rule "$hostile") == "${hostile% via-port*}" ]] || fail "quoted device names must remain data"
 if usb_lock_portable_rule 'allow id 1234:5678 name "unterminated' >/dev/null; then fail "malformed identity must fail"; fi
@@ -241,10 +254,21 @@ manual=1
 usb_lock_defaults >/dev/null || fail "manual policy preservation must succeed"
 [[ ! -e $USB_LOCK_ENABLED ]] || fail "defaults replaced a manual USBGuard"
 manual=0
+for mask in masked masked-runtime; do
+  for masked_unit in usbguard.service usbguard-dbus.service "$USB_LOCK_SERVICE"; do
+    usb_lock_defaults >/dev/null || fail "a $mask $masked_unit must not block default setup"
+    [[ ! -e $USB_LOCK_ENABLED ]] || fail "defaults ignored a $mask $masked_unit"
+  done
+done
+unset masked_unit
+failure=query
+if usb_lock_defaults >/dev/null; then fail "failed policy lookup must not be treated as a mask"; fi
+[[ ! -e $USB_LOCK_ENABLED ]] || fail "defaults published a marker without establishing ownership"
 failure=enable
 if usb_lock_defaults >/dev/null; then fail "failed initial start must fail default setup"; fi
 failure=""
-usb_lock_defaults >/dev/null || fail "default setup must enable lock protection"
+ln -s /dev/null "$scratch/masked-watch.service"
+USB_LOCK_WATCH=$scratch/masked-watch.service usb_lock_defaults >/dev/null || fail "a masked watcher must not prevent default lock protection"
 [[ -e $USB_LOCK_ENABLED && ! -e $USB_LOCK_APPROVAL ]] || fail "default mode must protect only while locked"
 (( active )) || fail "default setup retry must start USBGuard after an initial failure"
 pass "defaults enable lock protection and preserve opt-outs and manual policy"
@@ -255,10 +279,11 @@ printf '1: allow id 1111:1111 name "Keyboard"\n' >"$device_inventory_file"
 usb_lock_mode approval
 usb_lock_change unlock >/dev/null
 [[ $(head -n1 "$scratch/loaded") == '# approval' ]] || fail "optional mode must deny new unlocked arrivals"
-printf '2: block id 2222:2222 name "Already denied"\n' >>"$device_inventory_file"
+printf '2: block id 2222:2222 name "Already denied" via-port "1-3" with-connect-type "hotplug"\n' >>"$device_inventory_file"
 usb_lock_change unlock >/dev/null
 ! grep -q 'Already denied' "$scratch/loaded" || fail "repeated unlock approved a new arrival"
 usb_lock_change lock >/dev/null
+sed -i 's/via-port "1-3" with-connect-type "hotplug"/via-port "4-2.1" with-connect-type "unknown"/' "$device_inventory_file"
 printf '3: block id 3333:3333 name "Arrived while locked"\n' >>"$device_inventory_file"
 usb_lock_change unlock >/dev/null
 [[ $(head -n1 "$scratch/loaded") == '# approval' ]] || fail "unlock must retain the optional mode"
@@ -499,6 +524,7 @@ const deferred = []
 const state = {
   usbTarget: '', usbApplied: '', usbInFlight: '', usbFailureReported: false,
   usbGeneration: 0, usbInFlightGeneration: 0,
+  usbInactive: false, usbHeld: false, usbLogoutPending: false, usbSeatMonitor: {running: false},
   strandedLockRetryTimer: {rearm() {state.rearmed = true}}, strandedLockCheckProc: {running: false},
   omarchyPath: '/test', usbPolicyProc: {running: false}, usbPolicyOutput: {text: ''},
   usbPolicyRetry: {restart() {state.retry = true}, stop() {state.retry = false}}, usbFailureNotice: {running: false},
@@ -506,7 +532,7 @@ const state = {
 }
 state.root = state
 vm.createContext(state)
-for (const name of ['requestUsbPolicy', 'startUsbPolicy', 'checkStrandedLock', 'retryStrandedLock']) {
+for (const name of ['requestUsbPolicy', 'startUsbPolicy', 'usbSeatChanged', 'checkStrandedLock', 'retryStrandedLock']) {
   const body = text.match(new RegExp('  function ' + name + '\\([^]*?\\n  }'))[0]
   vm.runInContext(body, state)
 }
@@ -593,6 +619,36 @@ assert(!state.strandedLockCheckProc.running, 'late events after discovery do not
 state.strandedLock = true
 state.refresh()
 assert(state.usbInFlight === 'lock' && state.usbPolicyProc.running, 'refresh protects a stranded session before recovery')
+finish('locked')
+state.usbSeatChanged('inactive')
+assert(!state.usbApplied && !state.usbPolicyProc.running, 'switching away invalidates the old lock acknowledgement')
+state.usbSeatChanged('active')
+assert(state.usbInFlight === 'lock' && state.usbPolicyProc.running, 'returning to a locked VT re-enforces both policies')
+state.usbSeatChanged('inactive')
+finish('locked')
+assert(!state.usbApplied && !state.usbPolicyProc.running, 'a delayed acknowledgement cannot follow the shell across VTs')
+state.usbSeatChanged('active')
+finish('locked')
+assert(state.usbApplied === 'lock', 'only a fresh acknowledgement restores readiness')
+
+state.strandedLock = false
+state.requestUsbPolicy('unlock')
+finish('held')
+assert(!state.retry && !state.usbApplied && state.usbHeld, 'a foreign lock neither claims release nor causes retries')
+state.usbSeatChanged('logout')
+assert(state.strandedLockCheckProc.running && !state.usbPolicyProc.running, 'owner logout asks the compositor before releasing policy')
+state.usbSeatChanged('inactive')
+state.usbSeatChanged('active')
+answer(1)
+assert(state.strandedLockCheckProc.running && !state.usbPolicyProc.running, 'a probe from before a seat change cannot release the inherited lock')
+answer(1)
+assert(state.usbInFlight === 'unlock' && state.usbPolicyProc.running, 'only a fresh compositor answer requests release')
+finish('unlocked')
+assert(state.usbApplied === 'unlock' && !state.usbHeld, 'a fresh unlocked probe resumes normal policy after owner logout')
+state.requestUsbPolicy('unlock')
+state.usbSeatChanged('logout')
+finish('held')
+assert(state.strandedLockCheckProc.running && !state.usbPolicyProc.running, 'an owner logout racing the held reply is not lost')
 JS
 
 # Drive the native subscription from a private Wayland socket. No window,

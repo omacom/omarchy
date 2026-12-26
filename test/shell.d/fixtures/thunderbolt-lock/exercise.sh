@@ -25,6 +25,16 @@ case $1 in
   lock) tb_lock_change lock; tb_lock_confirm ;;
   unlock) tb_lock_change unlock ;;
   optional) touch "$TB_APPROVAL"; tb_lock_change unlock ;;
+  manual)
+    device=$(tb_inventory | jq -ce --arg uid "$TB_TEST_UID" '.devices[] | select(.Uid==$uid)')
+    owner=$(tb_owner)
+    tb_bus call "$owner" "$(jq -r .path <<<"$device")" "$TB_DEVICE" Authorize s '' >/dev/null
+    tb_bus call "$owner" "$TB_PATH" "$TB_MANAGER" EnrollDevice sss "$TB_TEST_UID" manual '' >/dev/null
+    tb_inventory | jq -e --arg uid "$TB_TEST_UID" '.devices[] | select(.Uid==$uid) |
+      .Stored and .Policy=="manual" and .Status=="authorized"' >/dev/null
+    tb_lock_publish
+    jq -e --arg uid "$TB_TEST_UID" '.trusted[$uid]==null' "$TB_RUNTIME/policy.json" >/dev/null
+    ;;
   approve)
     identity=$(tb_snapshot | jq -ce --arg uid "$TB_TEST_UID" '.devices[] | select(.identity.Uid==$uid) | .identity')
     tb_lock_approve "$identity" >/dev/null

@@ -43,6 +43,8 @@ By default, Omarchy blocks unfamiliar USB and Thunderbolt/USB4 PCIe devices when
 
 Accounts outside the `wheel` group can lock the screen but cannot turn device protection on or release it. The screen can be locked even when device protection hasn't been confirmed. If you see that warning, don't rely on new devices being blocked. Preparing for sleep can take until the lock timeout, and the computer can still go to sleep.
 
+Switching accounts doesn't release another signed-in user's device lock. If you have more than one local session for the same account, sign out of the other sessions before unlocking devices. In Tiny, the configured approval policy applies after login even though the desktop shell is not running.
+
 _Setup > Security > USB & Thunderbolt_ can also require approval for devices first detected while unlocked. Choose **Always allow** to remember a device across connections and reboots, or **Keep blocked**. For any USB device, **Allow until reboot** lets you use it for this boot without saving permanent approval. Devices already awaiting approval before locking remain blocked after unlocking. Devices admitted automatically on unlock are trusted until reboot, even if disconnected and reconnected.
 
 A USB hub or Thunderbolt dock can hide connected devices until Omarchy allows the hub or dock itself. If Omarchy first sees a USB device after you unlock, it can't tell when you plugged it in. In approval mode, open the notification or _Setup > Security > USB Devices_ and choose **Allow until reboot** to use that USB device without saving permanent approval. Other devices stay blocked until you review them.

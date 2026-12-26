@@ -13,7 +13,7 @@ printf '%s\n' '{"version":1,"enabled":true,"trusted":{},"enrolled":{},"original_
 touch "$TB_MARKER"
 tb_runtime_prepare
 cat >"$T/inventory" <<'JSON'
-{"owner":":1.5","manager":{"AuthMode":"disabled"},"domains":[{"Uid":"host","SecurityLevel":"user","IOMMU":true,"SysfsPath":"/sys/domain","path":"/domain","BootACL":["",""]}],"devices":[]}
+{"owner":":1.5","manager":{"AuthMode":"disabled"},"domains":[{"Uid":"host","SecurityLevel":"user","IOMMU":true,"SysfsPath":"domain","path":"/domain","BootACL":["",""]}],"devices":[]}
 JSON
 edit() { jq "$@" "$T/inventory" >"$T/next"; mv "$T/next" "$T/inventory"; }
 check() { jq -e "$1" "$2" >/dev/null || fail "$1"; }
@@ -23,8 +23,12 @@ plug() {
   printf '%s\n' "$2" >"$TB_SYSFS/0-$1/unique_id"
 }
 add() {
-  edit --arg uid "$1" '.devices += [{Uid:$uid,Name:"Dock",Vendor:"Example",Parent:"host",SysfsPath:("/sys/"+$uid),ConnectTime:1,Status:"connected",Stored:false,Secure:false,Key:"missing",Policy:"default",AuthFlags:"",path:("/devices/"+$uid),inode:$uid}]'
-  plug "$(jq '.devices | length' "$T/inventory")" "$1"
+  local number path
+  number=$(jq '.devices | length+1' "$T/inventory")
+  plug "$number" "$1"
+  path=$TB_SYSFS/0-$number
+  edit --arg uid "$1" --arg path "$path" --arg inode "$(stat -Lc '%i' "$path")" \
+    '.devices += [{Uid:$uid,Name:"Dock",Vendor:"Example",Parent:"host",SysfsPath:$path,ConnectTime:1,Status:"connected",Stored:false,Secure:false,Key:"missing",Policy:"default",AuthFlags:"",path:("/devices/"+$uid),inode:$inode}]'
 }
 tb_inventory() { jq '. + {stored:[.devices[] | select(.Stored)]} | .devices |= map(select(.Status!="disconnected"))' "$T/inventory"; }
 tb_properties() { jq -c --arg path "$2" '(.devices + .domains)[] | select(.path==$path)' "$T/inventory"; }
@@ -35,8 +39,19 @@ tb_bus() {
     Get)
       [[ ! -e $T/manager-failure ]] || return 1
       jq -c '{data:[{type:"s",data:.manager.AuthMode}]}' "$T/inventory" ;;
+    GetConnectionUnixProcessID)
+      jq -cn --argjson pid "${bolt_pid:-$$}" '{data:[$pid]}' ;;
     Authorize)
-      [[ ! -e $T/auth-failure ]] || return 1
+      if [[ -e $T/dispatch-lost ]]; then return 1; fi
+      if [[ -e $T/auth-failure ]]; then
+        edit --arg path "$path" '(.devices[] | select(.path==$path)).Status="auth-error"'
+        return 1
+      fi
+      if [[ -e $T/slow-auth || -e $T/crash ]]; then
+        edit --arg path "$path" '(.devices[] | select(.path==$path)).Status="authorizing"'
+        if [[ -e $T/crash ]]; then exit 70; fi
+        return 1
+      fi
       edit --arg path "$path" '(.devices[] | select(.path==$path)).Status="authorized"' ;;
     EnrollDevice)
       edit --arg uid "$7" '(.devices[] | select(.Uid==$uid)) |= (.Stored=true | .Policy="manual" | .StoreTime=100)' ;;
@@ -48,6 +63,7 @@ tb_bus() {
 systemctl() {
   [[ ! -e $T/service-failure ]] || return 1
   if [[ $1 == "show" ]]; then printf 'ActiveState=active\nUnitFileState=enabled\n'; fi
+  if [[ $* == "--no-block try-restart bolt.service" ]]; then echo restart >>"$T/restarts"; fi
 }
 add initial
 tb_lock_publish
@@ -59,8 +75,9 @@ pass 'boot/unlocked devices are allowed without permanent consent'
   cp "$T/inventory" "$T/slow/inventory"
   cp "$TB_STATE" "$T/slow/state.json"
   T=$T/slow
-  TB_STATE=$T/state.json TB_RUNTIME=$T/runtime TB_MARKER=$T/enabled TB_LOCK=$T/root.lock TB_SYSFS=$T/routers
-  plug 1 initial
+  TB_STATE=$T/state.json TB_RUNTIME=$T/runtime TB_MARKER=$T/enabled TB_LOCK=$T/root.lock TB_SYSFS=$T/routers TB_APPROVAL=$T/approval
+  edit '.devices=[]'
+  add initial
   touch "$TB_MARKER"
   tb_runtime_prepare
   tb_watch_publish
@@ -75,7 +92,8 @@ pass 'boot/unlocked devices are allowed without permanent consent'
       tb_inventory() {
         local scan
         scan=$(jq . "$T/inventory")
-        if [[ $stage == "initial" || -f $T/scanned ]]; then
+        if [[ $stage == "initial" || ( $stage == "revalidation" && -f $T/scanned ) ]] ||
+          { [[ $stage == "completion" ]] && jq -e '.devices[-2].Status=="authorized"' <<<"$scan" >/dev/null; }; then
           echo scanning >&"$busy"
           read -rt 5 <&"$release" || return 1
         fi
@@ -131,6 +149,9 @@ pass 'boot/unlocked devices are allowed without permanent consent'
   pass 'Bolt outages freeze trust without confirming protection; recovery preserves prior denials'
 
   add pending
+  mkdir "$TB_SYSFS"/{0-1.0,0-1:1.0,0-1-port2,domain0}
+  mv "$TB_SYSFS/0-5" "$TB_SYSFS/12-a0f"
+  edit --arg path "$TB_SYSFS/12-a0f" '.devices[4].SysfsPath=$path'
   preempt_scan initial
   add later
   tb_watch_publish
@@ -138,7 +159,7 @@ pass 'boot/unlocked devices are allowed without permanent consent'
   tb_lock_change unlock
   check '.devices[4].Status=="connected" and .devices[5].Status=="authorized"' "$T/inventory"
   check '.trusted.pending==null and .trusted.later!=null and all(.admit[]; .Uid!="pending")' "$TB_RUNTIME/policy.json"
-  pass 'an interrupted approval scan cannot turn a pending dock into a locked arrival'
+  pass 'kernel snapshot includes hex routes and ignores xdomain services and ports without widening admission'
 
   add uncertain
   : >"$TB_SYSFS/0-7/unique_id"
@@ -148,6 +169,123 @@ pass 'boot/unlocked devices are allowed without permanent consent'
   check '.devices[6].Status=="connected"' "$T/inventory"
   check '.trusted.uncertain==null and .trusted.later!=null' "$TB_RUNTIME/policy.json"
   pass 'an incomplete lock inventory preserves existing trust but grants no uncertain admission'
+
+  rm "$TB_APPROVAL"
+  tb_lock_change unlock
+  add completed
+  add unprocessed
+  preempt_scan completion
+  check '.mode=="locked" and .trusted.completed!=null and .trusted.unprocessed==null' "$TB_RUNTIME/policy.json"
+  edit '.devices[-2] |= (.Status="connected" | .ConnectTime+=1)'
+  tb_watch_publish
+  check '.devices[-2].Status=="authorized" and .devices[-1].Status=="connected"' "$T/inventory"
+  pass 'a completed automatic admission survives lock preemption of the next scan without trusting queued docks'
+)
+(
+  mkdir "$T/late"
+  T=$T/late
+  TB_STATE=$T/state.json TB_RUNTIME=$T/runtime TB_MARKER=$T/enabled TB_APPROVAL=$T/approval TB_LOCK=$T/root.lock TB_SYSFS=$T/routers
+  printf '%s\n' '{"version":1,"enabled":true,"trusted":{},"enrolled":{}}' >"$TB_STATE"
+  printf '%s\n' '{"owner":":1.5","manager":{"AuthMode":"disabled"},"domains":[],"devices":[]}' >"$T/inventory"
+  touch "$TB_MARKER"
+  tb_runtime_prepare
+  add delayed
+  touch "$T/slow-auth"
+  reject tb_watch_publish
+  flock -n "$TB_LOCK" true || fail 'the timed-out client retained the transition mutex'
+  tb_lock_change lock
+  reject tb_lock_confirm
+  cat /proc/sys/kernel/random/uuid >"$TB_RUNTIME/generation"
+  reject tb_watch_publish
+  reject tb_lock_confirm
+  check '.mode=="locked" and .trusted=={}' "$TB_RUNTIME/policy.json"
+  rm "$T/slow-auth"
+  edit '.devices[0].Status="authorized"'
+  tb_watch_publish
+  tb_lock_confirm
+  edit '.devices[0] |= (.Status="connected" | .ConnectTime+=1)'
+  tb_watch_publish
+  check '.devices[0].Status=="connected"' "$T/inventory"
+  pass 'an outstanding Bolt worker prevents lock confirmation across watcher restarts; late success grants no trust'
+
+  tb_lock_change unlock
+  touch "$TB_APPROVAL"
+  tb_lock_change unlock
+  tb_lock_change lock
+  add interrupted
+  touch "$T/crash"
+  result=0
+  (tb_lock_change unlock) || result=$?
+  (( result == 70 )) || fail 'authorization did not interrupt the unlock'
+  rm "$T/crash"
+  tb_lock_change lock
+  reject tb_lock_confirm
+  cat /proc/sys/kernel/random/uuid >"$TB_RUNTIME/generation"
+  reject tb_watch_publish
+  edit '.devices[1].Status="auth-error"'
+  tb_watch_publish
+  tb_lock_confirm
+  check '.trusted.interrupted==null and .trusted.delayed!=null' "$TB_RUNTIME/policy.json"
+  tb_lock_change unlock
+  check '.devices[1].Status=="auth-error"' "$T/inventory"
+  pass 'a killed unlock cannot grant advance consent; terminal failure clears the barrier without replaying the request'
+
+  # An abandoned request in Bolt's Polkit dispatch can still be "connected".
+  # Model its process separately from the owner of the well-known bus name.
+  mkfifo "$T/stop"
+  exec {stop}<>"$T/stop"
+  (read -rt 10 <&"$stop") &
+  bolt_pid=$!
+  rm "$TB_APPROVAL"
+  touch "$T/dispatch-lost"
+  reject tb_lock_change unlock
+  tb_lock_change lock
+  reject tb_lock_confirm
+  edit '.devices[1] |= (.Status="authorized" | .ConnectTime+=1)'
+  reject tb_watch_publish
+  reject tb_lock_confirm
+  [[ $(<"$T/restarts") == restart ]] || fail 'ambiguous dispatch did not fence the worker exactly once'
+  edit '.owner=":1.8"'
+  reject tb_watch_publish
+  reject tb_lock_confirm
+  echo stop >&"$stop"
+  wait "$bolt_pid"
+  tb_watch_publish
+  tb_lock_confirm
+  check '.trusted.interrupted==null and .mode=="locked"' "$TB_RUNTIME/policy.json"
+  pass 'an inconclusive dispatch recovers only after the original Bolt worker is gone'
+
+  unset bolt_pid
+  rm "$T/dispatch-lost"
+  tb_lock_change unlock
+  add failed
+  touch "$T/auth-failure"
+  tb_watch_publish
+  rm "$T/auth-failure"
+  add abandoned
+  (read -rt 10 <&"$stop") &
+  bolt_pid=$!
+  touch "$T/dispatch-lost"
+  reject tb_watch_publish
+  echo stop >&"$stop"
+  wait "$bolt_pid"
+  unset bolt_pid
+  rm "$T/dispatch-lost"
+  edit '.owner=":1.9"'
+  tb_watch_publish
+  check '.devices[-2].Status=="auth-error" and .devices[-1].Status=="connected"' "$T/inventory"
+  pass 'a later recovery cannot retrigger an earlier failed dock on the same connection'
+
+  add replaced
+  tb_properties() {
+    edit '.devices[-1].ConnectTime+=1'
+    jq -c --arg path "$2" '.devices[] | select(.path==$path)' "$T/inventory"
+  }
+  tb_watch_publish
+  tb_watch_publish
+  check '.devices[-1].Status=="authorized"' "$T/inventory"
+  check '.trusted.replaced==null and .trusted.interrupted==null' "$TB_RUNTIME/policy.json"
+  pass 'neither a replacement at the same Bolt path nor an observed late success can acquire trust'
 )
 (
   mkdir "$T/default"
@@ -170,7 +308,7 @@ pass 'boot/unlocked devices are allowed without permanent consent'
   tb_lock_change lock
   tb_lock_change unlock
   tb_lock_change lock
-  edit '.devices[1] |= (.Status="connected" | .ConnectTime=2 | .inode="reconnected")'
+  edit '.devices[1] |= (.Status="connected" | .ConnectTime=2)'
   tb_lock_publish
   check '.devices[1].Status=="authorized"' "$T/inventory"
   edit '.devices[1] |= (.Status="connected" | .Name="Different dock")'
@@ -187,16 +325,30 @@ pass 'boot/unlocked devices are allowed without permanent consent'
 
   touch "$T/auth-failure"
   tb_lock_change unlock
-  check '.devices[1].Status=="connected"' "$T/inventory"
+  check '.devices[1].Status=="auth-error"' "$T/inventory"
   check '.trusted.dock==null' "$TB_RUNTIME/policy.json"
   add manual
   edit '.devices[2] |= (.Stored=true | .Policy="manual" | .StoreTime=200)'
   rm "$T/auth-failure"
-  edit '.devices[1].inode="retry-connection"'
+  edit '.devices[1].ConnectTime+=1'
   tb_lock_publish
   check '.devices[1].Status=="authorized" and .devices[2].Status=="connected"' "$T/inventory"
   check '.trusted.dock!=null and .trusted.manual==null' "$TB_RUNTIME/policy.json"
   pass 'default runtime trust requires successful admission and preserves independent manual restrictions'
+
+  edit '.devices[2].Status="authorized"'
+  tb_watch_publish
+  touch "$TB_APPROVAL"
+  tb_lock_change unlock
+  check '.trusted.manual==null and all(.admit[]; .Uid!="manual")' "$TB_RUNTIME/policy.json"
+  tb_lock_change lock
+  edit '.devices[2] |= (.Status="connected" | .ConnectTime+=1)'
+  tb_watch_publish
+  check '.devices[2].Status=="connected"' "$T/inventory"
+  rm "$TB_APPROVAL"
+  tb_lock_change unlock
+  check '.devices[2].Status=="connected"' "$T/inventory"
+  pass 'external one-time authorization of a manual dock grants no reusable access in either mode'
 
   add restricted
   edit '.devices[3] |= (.Domain="host" | .Stored=true | .Policy="iommu") | .domains[0].IOMMU=false'
@@ -318,8 +470,8 @@ edit '.devices[2].Status="disconnected"'
 tb_lock_change lock
 mv "$T/unplugged" "$TB_SYSFS/0-8"
 mv "$TB_SYSFS/0-4" "$TB_SYSFS/0-9"
-edit '.devices[2] |= (.Status="connected" | .SysfsPath="/sys/0-8" | .inode="8") |
-  .devices[3] |= (.SysfsPath="/sys/0-9" | .inode="9")'
+edit --arg root "$TB_SYSFS" '.devices[2] |= (.Status="connected" | .SysfsPath=($root+"/0-8")) |
+  .devices[3].SysfsPath=($root+"/0-9")'
 add later
 tb_lock_change unlock
 check '.devices[2].Status=="connected" and .devices[3].Status=="connected" and .devices[4].Status=="authorized"' "$T/inventory"
@@ -328,7 +480,7 @@ pass 'optional mode admits locked arrivals but not unprocessed or previously den
 edit '.devices[1].Status="disconnected"'
 tb_lock_change lock
 tb_lock_change unlock
-edit '.devices[1] |= (.Status="connected" | .ConnectTime=2 | .inode="reconnected")'
+edit '.devices[1] |= (.Status="connected" | .ConnectTime=2)'
 tb_lock_publish
 check '.devices[1].Status=="authorized"' "$T/inventory"
 tb_lock_change lock
@@ -366,7 +518,7 @@ count=$(wc -l <"$T/operations")
 tb_lock_publish
 [[ $(wc -l <"$T/operations") == "$count" ]] || fail 'failed authorization loops on its own events'
 rm "$T/auth-failure"
-edit '.devices[2].inode="new-connection"'
+edit '.devices[2].ConnectTime+=1'
 tb_lock_publish
 check '.devices[2].Status=="authorized"' "$T/inventory"
 edit '.devices[2].Status="connected" | .devices[2].Secure=false'
@@ -489,17 +641,22 @@ BASH
   sed -e "s|/etc/omarchy/thunderbolt-lock|$T/bolt|g" -e "s|/etc/omarchy/usb-lock|$T/usb|g" \
     "$ROOT/bin/omarchy-usb-lock-watch" >"$T/watch"
   touch "$T/bolt.enabled" "$T/offline"
-  echo '{"mode":"approval","devices":[{"status":"connected","flags":"","identity":"dock"}],"warnings":["old warning"],"error":""}' >"$T/snapshot"
+  echo '{"mode":"approval","devices":[{"status":"connected","flags":"","identity":"dock"}],"warnings":["controller-unknown"],"error":""}' >"$T/snapshot"
   bash "$T/notify"
   rm "$T/offline"
-  sed -i 's/old warning/current warning/' "$T/snapshot"
+  sed -i 's/controller-unknown/firmware-open/' "$T/snapshot"
+  export OMARCHY_PATH="$T/localized" OMARCHY_LANGUAGE_FILE="$T/language"
+  mkdir -p "$OMARCHY_PATH/default/i18n/da"
+  ln -s "$ROOT"/default/i18n/{en,locales.json,plural.jq} "$OMARCHY_PATH/default/i18n/"
+  echo da >"$OMARCHY_LANGUAGE_FILE"
+  jq -n '{"thunderbolt.firmwareOpen":"FIRMWARE-DA"}' >"$OMARCHY_PATH/default/i18n/da/cli.json"
   touch "$T/lock-during-wait"
   bash "$T/watch" --notifications
   [[ $(wc -l <"$T/sent") == 2 ]] || fail 'late Thunderbolt notices appeared over the lock'
   rm "$T/lock-during-wait"
   echo '{"locked":false}' >"$T/status"
   bash "$T/watch" --notifications
-  [[ $(wc -l <"$T/sent") == 4 ]] && grep -q 'current warning' "$T/sent" &&
+  [[ $(wc -l <"$T/sent") == 4 ]] && grep -q 'FIRMWARE-DA' "$T/sent" &&
     grep -q omarchy-thunderbolt-lock-review "$T/sent" || fail 'Notifications return must deliver the latest warning and pending dock once'
   touch "$T/offline"
   sed -i 's/"dock"/"other dock"/' "$T/snapshot"

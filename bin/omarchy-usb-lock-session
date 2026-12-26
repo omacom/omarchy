@@ -4,9 +4,44 @@
 # omarchy:summary=Request a USB policy transition from the desktop lock
 
 set -euo pipefail
-[[ $# == 1 && ( $1 == "lock" || $1 == "unlock" ) ]] || exit 64
-if [[ -e /etc/omarchy/usb-lock.enabled ]]; then
-  exec timeout --kill-after=1 6 pkexec --disable-internal-agent /usr/bin/omarchy-usb-lock-state "$1"
-else
-  echo off
+[[ $# == 1 && ( $1 == "lock" || $1 == "unlock" || $1 == "activate" || $1 == "watch" ) ]] || exit 64
+if [[ ! -e /etc/omarchy/usb-lock.enabled ]]; then
+  if [[ $1 != "watch" ]]; then echo off; fi
+  exit 0
 fi
+
+transition=(timeout --kill-after=1 6 pkexec --disable-internal-agent /usr/bin/omarchy-usb-lock-state)
+case "$1" in
+  lock|unlock) exec "${transition[@]}" "$1" ;;
+  activate)
+    # Tiny starts a new compositor after login and logs out instead of
+    # locking. As in the shell, retry a service failure once, never a denial.
+    if "${transition[@]}" unlock; then
+      exit 0
+    else
+      status=$?
+      if (( status == 126 || status == 127 )); then exit "$status"; fi
+      sleep 2
+      exec "${transition[@]}" unlock
+    fi
+    ;;
+  watch)
+    # This session ID only routes wakeups. The root helper independently
+    # checks pkexec's caller against logind before releasing any hold.
+    while IFS= read -r line; do
+      case "$line" in
+        "The name org.freedesktop.login1 is owned by "*) event=ready ;;
+        "The name org.freedesktop.login1 does not have an owner"*) echo inactive; continue ;;
+        *"org.freedesktop.login1.Seat"*"'ActiveSession'"*) event=active ;;
+        *"org.freedesktop.login1.Manager.SessionRemoved ("*) event=logout ;;
+        *) continue ;;
+      esac
+      if [[ $(loginctl show-session --property=Active --value -- "${XDG_SESSION_ID:-auto}") == "no" ]]; then
+        echo inactive
+      else
+        echo "$event"
+      fi
+    done < <(LC_ALL=C exec setpriv --pdeathsig TERM gdbus monitor --system --dest org.freedesktop.login1)
+    exit 1
+    ;;
+esac

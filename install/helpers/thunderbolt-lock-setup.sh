@@ -199,8 +199,21 @@ tb_lock_enable() {
   systemctl enable --now "$TB_SERVICE" || return 1
 }
 
+tb_lock_masked_unit() {
+  local unit state
+  for unit in "$TB_SERVICE" bolt.service; do
+    if ! state=$(systemctl "$@" is-enabled "$unit"); then
+      case $state in
+        masked | masked-runtime) echo "$unit"; return 0 ;;
+        disabled | linked | linked-runtime | not-found) ;;
+        *) return 1 ;;
+      esac
+    fi
+  done
+}
+
 tb_lock_defaults() {
-  local start=${1:-now}
+  local start=${1:-now} masked
   [[ -e /etc/omarchy/usb-lock.enabled && ! -e /etc/omarchy/usb-lock.disabled ]] || return 0
   [[ ! -f $TB_MARKER ]] || return 0
   if [[ -e /etc/omarchy/thunderbolt-authorization.enabled ||
@@ -208,11 +221,11 @@ tb_lock_defaults() {
         -e /var/lib/omarchy/thunderbolt-authorization/boot-recovery.json ]]; then
     tb_fail 'Finish the previous Thunderbolt removal before enabling device protection'; return 1
   fi
-  case $(systemctl is-enabled bolt.service 2>/dev/null) in
-    masked|masked-runtime)
-      echo 'Bolt is masked. Thunderbolt lock protection was not enabled.' >&2
-      return 0 ;;
-  esac
+  masked=$(tb_lock_masked_unit) || return 1
+  if [[ -n $masked ]]; then
+    echo "$masked is masked. Thunderbolt lock protection was not enabled." >&2
+    return 0
+  fi
   if [[ $(tb_config_authmode "$TB_CONFIG") == "disabled" && ! -e $TB_STATE ]]; then
     echo 'An independently managed Bolt policy was preserved; Thunderbolt lock protection was not enabled.' >&2
     return 0
@@ -220,8 +233,8 @@ tb_lock_defaults() {
   [[ -f /etc/systemd/system/omarchy-thunderbolt-lock.service &&
      -f /etc/systemd/system/bolt.service.d/omarchy-lock.conf &&
      -f /etc/polkit-1/rules.d/40-omarchy-thunderbolt-lock.rules &&
-     -f /etc/systemd/user/omarchy-thunderbolt-lock-notify.service &&
-     -f /etc/systemd/user/omarchy-thunderbolt-lock-watch.path ]] || {
+     ( -f /etc/systemd/user/omarchy-thunderbolt-lock-notify.service || /etc/systemd/user/omarchy-thunderbolt-lock-notify.service -ef /dev/null ) &&
+     ( -f /etc/systemd/user/omarchy-thunderbolt-lock-watch.path || /etc/systemd/user/omarchy-thunderbolt-lock-watch.path -ef /dev/null ) ]] || {
     tb_fail 'Thunderbolt lock support is incomplete. Update Omarchy before enabling it.'; return 1;
   }
   if [[ $start == "later" ]]; then
@@ -263,7 +276,7 @@ tb_lock_disable() {
 }
 
 tb_lock_reset_root() {
-  local root=$1 directory
+  local root=$1 directory masked
   # Both the staged factory and the retained root are new-owner environments.
   # The caller controls when they become active; do not touch live services.
   for directory in etc etc/omarchy var var/lib var/lib/omarchy var/lib/boltd; do
@@ -277,9 +290,12 @@ tb_lock_reset_root() {
   # No old consent or pending controller changes may survive into the new owner.
   rm -f "$root$TB_MARKER" || return 1
   if [[ -f $root/etc/systemd/system/omarchy-thunderbolt-lock.service ]]; then
-    # The session dispatches both policies through USB's enable marker. Match
-    # its decision when an independent USBGuard service owns the reset root.
-    if [[ -f $root/etc/omarchy/usb-lock.enabled ]]; then
+    # Match USB's decision, but never require acknowledgement from a masked
+    # Bolt. Inspect only the root being handed to the new owner.
+    masked=$(tb_lock_masked_unit --root "$root") || return 1
+    if [[ $masked == "$TB_SERVICE" ]]; then
+      return 0
+    elif [[ -f $root/etc/omarchy/usb-lock.enabled && -z $masked ]]; then
       install -d -m700 "$root${TB_STATE%/*}" || return 1
       printf '%s\n' '{"version":1,"enabled":true,"trusted":{},"enrolled":{},"original_authmode":"enabled"}' |
         tb_json_write "$root$TB_STATE" || return 1

@@ -139,7 +139,16 @@ assert_device_policy() {
   [[ ! -e $root/var/lib/omarchy/usb-lock && ! -e $root/etc/omarchy/usb-lock.approval && ! -e $root/etc/omarchy/usb-lock.disabled ]] ||
     fail "reset retained previous-owner USB consent"
   [[ ! -e $root/var/lib/boltd/keys && ! -e $root/var/lib/boltd/devices ]] || fail "reset retained previous-owner Bolt keys"
-  if [[ -n $vendor ]]; then
+  if [[ $vendor == "bolt.service" ]]; then
+    [[ $root/etc/systemd/system/bolt.service -ef /dev/null ]] || fail "reset removed the Bolt mask"
+    [[ -f $root/etc/omarchy/usb-lock.enabled ]] && systemctl --root "$root" is-enabled --quiet omarchy-usb-lock.service ||
+      fail "a masked Bolt disabled USB protection"
+    [[ ! -e $root/etc/omarchy/thunderbolt-lock.enabled && ! -e $root/var/lib/omarchy/thunderbolt-lock ]] ||
+      fail "reset requires a masked Bolt to acknowledge the new owner's policy"
+    if systemctl --root "$root" is-enabled --quiet omarchy-thunderbolt-lock.service; then
+      fail "reset kept the Thunderbolt policy service enabled without Bolt"
+    fi
+  elif [[ -n $vendor ]]; then
     systemctl --root "$root" is-enabled --quiet "$vendor" || fail "reset disabled independent USBGuard"
     [[ $(cat "$root/etc/usbguard/rules.conf") == 'block id 1234:5678' ]] || fail "reset changed manual USB rules"
     for name in usb thunderbolt; do
@@ -158,16 +167,21 @@ assert_device_policy() {
   fi
 }
 
-enable_vendor() {
+stage_vendor_policy() {
   local root=$1 vendor=$2
-  mkdir -p "$root/etc/usbguard"
-  printf 'block id 1234:5678\n' >"$root/etc/usbguard/rules.conf"
-  printf '[Service]\nExecStart=/usr/bin/true\n[Install]\nWantedBy=multi-user.target\n' >"$root/etc/systemd/system/$vendor"
-  systemctl --root "$root" enable "$vendor" omarchy-usb-lock.service omarchy-thunderbolt-lock.service
+  if [[ $vendor == "bolt.service" ]]; then
+    ln -s /dev/null "$root/etc/systemd/system/$vendor"
+  else
+    mkdir -p "$root/etc/usbguard"
+    printf 'block id 1234:5678\n' >"$root/etc/usbguard/rules.conf"
+    printf '[Service]\nExecStart=/usr/bin/true\n[Install]\nWantedBy=multi-user.target\n' >"$root/etc/systemd/system/$vendor"
+    systemctl --root "$root" enable "$vendor"
+  fi
+  systemctl --root "$root" enable omarchy-usb-lock.service omarchy-thunderbolt-lock.service
   touch "$root/etc/omarchy/usb-lock.enabled" "$root/etc/omarchy/thunderbolt-lock.enabled"
 }
 
-for scenario in normal locked usbguard.service usbguard-dbus.service; do
+for scenario in normal locked usbguard.service usbguard-dbus.service bolt.service; do
   top="$test_tmp/$scenario"
   vendor=""
   if [[ $scenario == "locked" ]]; then
@@ -177,7 +191,7 @@ for scenario in normal locked usbguard.service usbguard-dbus.service; do
   fi
   if [[ $scenario == *.service ]]; then
     vendor=$scenario
-    enable_vendor "$top/@factory" "$vendor"
+    stage_vendor_policy "$top/@factory" "$vendor"
   fi
   bash "$test_tmp/reset" "$test_tmp" "$top" || fail "$scenario reset stages successfully"
   assert_scrubbed "$top/@factory" "$vendor"
@@ -195,13 +209,13 @@ done
 # Run the actual degraded-reset worker function with filesystem paths redirected
 # into a retained-root fixture. Real systemctl operates only on that root.
 # The early boot service has no desktop OMARCHY_PATH environment.
-for vendor in "" usbguard.service usbguard-dbus.service; do
+for vendor in "" usbguard.service usbguard-dbus.service bolt.service; do
   (
     unset OMARCHY_PATH
     top="$test_tmp/degraded-${vendor:-default}"
     make_fixture "$top"
     retained="$top/@factory"
-    [[ -z $vendor ]] || enable_vendor "$retained" "$vendor"
+    [[ -z $vendor ]] || stage_vendor_policy "$retained" "$vendor"
     awk '/^scrub_legacy_degraded_state\(\)/ { copying=1 } copying { print } /^}/ { copying=0 }' \
       "$ROOT/bin/omarchy-system-factory-reset-finish" |
       sed -e "s|/etc/|$retained/etc/|g" -e "s|/var/|$retained/var/|g" \
