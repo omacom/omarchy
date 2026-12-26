@@ -1339,3 +1339,18 @@ output=$(OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" OMARCHY_PACKAGED_BIN_DIR="$PACKAGED_B
 jq -e 'all(.commands[]; .binary != "omarchy-retired-probe" and .binary != "omarchy-boot-old-probe")' <<<"$output" >/dev/null ||
   fail "command listings omit installed runtime copies"
 pass "command listings omit installed runtime copies"
+
+output=$("$CLI" media --help)
+assert_output_contains "media group help includes upscale" "$output" "omarchy media upscale"
+assert_output_contains "media group help includes transcode" "$output" "omarchy media transcode"
+assert_output_contains "media group help includes ascii" "$output" "omarchy media ascii"
+
+output=$("$CLI" upscale --help)
+assert_output_contains "upscale alias resolves to omarchy-media-upscale" "$output" "omarchy-media-upscale"
+
+output=$("$CLI" transcode --help)
+assert_output_contains "transcode legacy route preserves args in help" "$output" "[--path path] [input] [format] [resolution]"
+
+# Compatibility wrapper resolves sibling binary even when checkout bin/ is not on PATH
+output=$(PATH="/usr/bin:/bin" "$(dirname -- "$CLI")/omarchy-transcode-ascii" --help)
+assert_output_contains "transcode ascii compatibility wrapper works off PATH" "$output" "omarchy media ascii"
