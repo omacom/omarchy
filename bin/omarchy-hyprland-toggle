@@ -3,6 +3,9 @@
 # omarchy:summary=Toggle permanent Hyprland flags by copying them into a directory that's sourced entirely.
 # omarchy:args=<flag-name> [on|off|toggle]
 
+# Stop before a best-effort reload can mask a failed flag change.
+set -e
+
 usage() {
   echo "Usage: omarchy-hyprland-toggle <flag-name> [on|off|toggle]" >&2
 }
@@ -20,7 +23,7 @@ FLAG_SOURCE="$OMARCHY_PATH/default/hypr/toggles/$FLAG_NAME.lua"
 on() {
   if [[ -f $FLAG_SOURCE ]]; then
     mkdir -p "$(dirname "$FLAG_FILE")"
-    cp "$FLAG_SOURCE" "$FLAG_FILE"
+    cp -T "$FLAG_SOURCE" "$FLAG_FILE"
   else
     echo "Flag not found: $FLAG_NAME" >&2
     exit 1
