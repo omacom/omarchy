@@ -1402,6 +1402,57 @@ func TestTPM2AmbiguousNewSlotRefusalAndPendingRetained(t *testing.T) {
 			t.Fatal("tpm2.pending MUST be retained when rollback cleanup fails")
 		}
 	})
+
+	t.Run("unrecorded recovery slot does not wipe admin-added bare passphrase slot on retry", func(t *testing.T) {
+		fl := newFakeLUKS()
+		// Simulate power loss after writing RECOVERY_IN_PROGRESS=1 (no RECOVERY_SLOT),
+		// followed by an administrator adding a new bare passphrase in slot 1.
+		fl.slots["1"] = "admin-added-passphrase"
+		app, _, root := setupTPM2TestApp(t, fl)
+		var stderr bytes.Buffer
+		app.stderr = &stderr
+
+		pendingPath := filepath.Join(root, "var/lib/omarchy/tpm2.pending")
+		os.MkdirAll(filepath.Dir(pendingPath), 0o755)
+		os.WriteFile(pendingPath, []byte("DEVICE_UUID="+fl.uuid+"\nPRE_PIN_SLOTS=\nPRE_BARE_SLOTS=0\nRECOVERY_IN_PROGRESS=1\n"), 0o644)
+
+		app.stdin = strings.NewReader("admin-added-passphrase\x00")
+		if rc := app.run([]string{"enroll", "--stage-for", "alice"}); rc != 1 {
+			t.Fatalf("retry with unverified bare slot rc = %d, want 1", rc)
+		}
+		if fl.slots["1"] != "admin-added-passphrase" {
+			t.Fatalf("admin-added bare slot 1 must NOT be wiped: %+v", fl.slots)
+		}
+		if !strings.Contains(stderr.String(), "without a recorded RECOVERY_SLOT") {
+			t.Errorf("expected unrecorded RECOVERY_SLOT warning on stderr, got %q", stderr.String())
+		}
+		if !pathExists(pendingPath) {
+			t.Error("tpm2.pending should remain intact for admin inspection")
+		}
+	})
+
+	t.Run("recorded recovery slot matching caller passphrase is never wiped on retry", func(t *testing.T) {
+		fl := newFakeLUKS()
+		fl.slots["1"] = "caller-passphrase"
+		app, _, root := setupTPM2TestApp(t, fl)
+		var stderr bytes.Buffer
+		app.stderr = &stderr
+
+		pendingPath := filepath.Join(root, "var/lib/omarchy/tpm2.pending")
+		os.MkdirAll(filepath.Dir(pendingPath), 0o755)
+		os.WriteFile(pendingPath, []byte("DEVICE_UUID="+fl.uuid+"\nPRE_PIN_SLOTS=\nPRE_BARE_SLOTS=0\nRECOVERY_IN_PROGRESS=1\nRECOVERY_SLOT=1\n"), 0o644)
+
+		app.stdin = strings.NewReader("caller-passphrase\x00")
+		if rc := app.run([]string{"enroll", "--stage-for", "alice"}); rc != 1 {
+			t.Fatalf("retry where caller passphrase unlocks RECOVERY_SLOT rc = %d, want 1", rc)
+		}
+		if fl.slots["1"] != "caller-passphrase" {
+			t.Fatalf("slot unlocked by caller passphrase must NOT be wiped: %+v", fl.slots)
+		}
+		if !strings.Contains(stderr.String(), "unlocks with the provided passphrase") {
+			t.Errorf("expected passphrase-match refusal on stderr, got %q", stderr.String())
+		}
+	})
 }
 
 func TestTPM2EnrollSignalInterruptions(t *testing.T) {

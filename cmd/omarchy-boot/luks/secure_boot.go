@@ -23,7 +23,10 @@ var (
 
 // RunSecureBoot runs the omarchy-security-secure-boot CLI and returns the process exit code.
 func RunSecureBoot(args []string) int {
-	_ = args
+	if len(args) > 0 {
+		fmt.Fprintln(os.Stderr, "Usage: omarchy-security-secure-boot")
+		return 2
+	}
 	return newSecureBootApp().run()
 }
 

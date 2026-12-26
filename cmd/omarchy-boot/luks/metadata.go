@@ -360,6 +360,7 @@ type PendingEnrollment struct {
 	PrePinSlots        []string
 	PreBareSlots       []string
 	RecoveryInProgress bool
+	RecoverySlot       string
 }
 
 // Format encodes PendingEnrollment in the canonical KEY=VALUE file format.
@@ -368,6 +369,9 @@ func (p PendingEnrollment) Format() string {
 	fmt.Fprintf(&b, "DEVICE_UUID=%s\nPRE_PIN_SLOTS=%s\n", p.DeviceUUID, strings.Join(p.PrePinSlots, " "))
 	if p.RecoveryInProgress {
 		fmt.Fprintf(&b, "PRE_BARE_SLOTS=%s\nRECOVERY_IN_PROGRESS=1\n", strings.Join(p.PreBareSlots, " "))
+		if p.RecoverySlot != "" {
+			fmt.Fprintf(&b, "RECOVERY_SLOT=%s\n", p.RecoverySlot)
+		}
 	}
 	return b.String()
 }
@@ -390,6 +394,10 @@ func ParsePendingEnrollment(raw string) PendingEnrollment {
 			p.PreBareSlots = strings.Fields(val)
 		case "RECOVERY_IN_PROGRESS":
 			p.RecoveryInProgress = val == "1"
+		case "RECOVERY_SLOT":
+			if isDigits(val) {
+				p.RecoverySlot = val
+			}
 		}
 	}
 	return p

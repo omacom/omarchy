@@ -235,6 +235,14 @@ func (s *Syncer) log(format string, args ...any) {
 	fmt.Fprintf(s.Stdout, "omarchy-boot-sync: "+format+"\n", args...)
 }
 
+func (s *Syncer) warn(format string, args ...any) {
+	w := s.Stderr
+	if w == nil {
+		w = os.Stderr
+	}
+	fmt.Fprintf(w, "omarchy-boot-sync: warning: "+format+"\n", args...)
+}
+
 func (s *Syncer) stateGet(key string) (string, error) {
 	return KVGet(filepath.Join(s.Store, "state"), key)
 }
@@ -391,6 +399,7 @@ func (s *Syncer) RootKernels(root string) ([]KernelInfo, error) {
 	}
 
 	var all, owned []KernelInfo
+	emptyPkgbase := 0
 	for _, entry := range entries {
 		if strings.HasPrefix(entry.Name(), ".") {
 			continue
@@ -413,7 +422,9 @@ func (s *Syncer) RootKernels(root string) ([]KernelInfo, error) {
 		}
 		pkgbase := strings.TrimSpace(string(raw))
 		if pkgbase == "" {
-			return nil, fmt.Errorf("empty pkgbase in %s", pkgbaseFile)
+			s.warn("skipping empty pkgbase in %s", pkgbaseFile)
+			emptyPkgbase++
+			continue
 		}
 		kver := entry.Name()
 		info := KernelInfo{Pkgbase: pkgbase, Kver: kver}
@@ -431,6 +442,9 @@ func (s *Syncer) RootKernels(root string) ([]KernelInfo, error) {
 	chosen := owned
 	if len(chosen) == 0 {
 		chosen = all
+	}
+	if len(chosen) == 0 && emptyPkgbase > 0 {
+		return nil, fmt.Errorf("no valid kernels found in %s (skipped %d empty pkgbase file(s))", modulesDir, emptyPkgbase)
 	}
 	slices.SortFunc(chosen, func(a, b KernelInfo) int {
 		if a.Pkgbase != b.Pkgbase {
@@ -1028,7 +1042,8 @@ func (s *Syncer) CmdSync() error {
 			fmt.Sprintf("@/.snapshots/%d/snapshot", num),
 		)
 		if err != nil {
-			return err
+			s.warn("skipping snapshot %d: %v", num, err)
+			continue
 		}
 		profiles[img] = append(profiles[img], Profile{
 			ID:      fmt.Sprintf("snapshot-%d", num),
@@ -1058,19 +1073,20 @@ func (s *Syncer) CmdSync() error {
 			backup,
 		)
 		if err != nil {
-			return err
+			s.warn("skipping backup %s: %v", backup, err)
+		} else {
+			bDate, err := s.stateGet("backup_date")
+			if err != nil {
+				return err
+			}
+			profiles[backupImage] = append(profiles[backupImage], Profile{
+				ID:      "backup",
+				Pretty:  "Before restore",
+				Title:   bDate,
+				Order:   0,
+				Cmdline: bCmd,
+			})
 		}
-		bDate, err := s.stateGet("backup_date")
-		if err != nil {
-			return err
-		}
-		profiles[backupImage] = append(profiles[backupImage], Profile{
-			ID:      "backup",
-			Pretty:  "Before restore",
-			Title:   bDate,
-			Order:   0,
-			Cmdline: bCmd,
-		})
 	}
 
 	sbMode, err := s.effectiveSecureBoot()
@@ -1807,19 +1823,40 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 	}
 	if sb == "enabled" {
 		targetSync := ""
+		needsCore := false
 		for _, candidate := range []string{
 			filepath.Join(sourcePath, "usr/bin/omarchy-boot-sync"),
 			filepath.Join(sourcePath, "usr/share/omarchy/bin/omarchy-boot-sync"),
 		} {
 			if raw, err := os.ReadFile(candidate); err == nil {
-				if bytes.Contains(raw, []byte(SecureBootCapabilityMarker)) || bytes.Contains(raw, []byte("omarchy-boot-core")) {
+				isELF := bytes.HasPrefix(raw, []byte("\x7fELF"))
+				hasMarker := bytes.Contains(raw, []byte(SecureBootCapabilityMarker))
+				hasCoreRef := bytes.Contains(raw, []byte("omarchy-boot-core"))
+				if hasMarker || hasCoreRef {
 					targetSync = candidate
+					needsCore = !isELF && hasCoreRef
 				}
 				break
 			}
 		}
 		if targetSync == "" {
 			return fmt.Errorf("%s predates Secure Boot support; disable Secure Boot before restoring it", source)
+		}
+		if needsCore {
+			hasCoreBin := false
+			for _, coreCandidate := range []string{
+				filepath.Join(sourcePath, "usr/bin/omarchy-boot-core"),
+				filepath.Join(sourcePath, "usr/share/omarchy/bin/omarchy-boot-core"),
+				filepath.Join(sourcePath, "bin/omarchy-boot-core"),
+			} {
+				if info, err := os.Stat(coreCandidate); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+					hasCoreBin = true
+					break
+				}
+			}
+			if !hasCoreBin {
+				return fmt.Errorf("%s lacks an executable omarchy-boot-core binary; disable Secure Boot before restoring it", source)
+			}
 		}
 		sbvInfo, err := os.Stat(filepath.Join(sourcePath, "usr/bin/sbverify"))
 		if err != nil || sbvInfo.IsDir() || sbvInfo.Mode()&0o111 == 0 {
@@ -1956,6 +1993,7 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 		jbuf.WriteString("SAME_IMAGE=1\n")
 	}
 	if err := WriteFileAtomic(journal, []byte(jbuf.String()), 0o644); err != nil {
+		_ = os.Remove(journal)
 		return err
 	}
 	journalWritten = true

@@ -245,7 +245,7 @@ func DedupeWords(s string) string {
 // stripping any subvolid=, and setting passno to 0.
 func StoreFstabEntry(rootLine string) string {
 	fields := strings.Fields(rootLine)
-	if len(fields) < 6 {
+	if len(fields) < 4 {
 		return ""
 	}
 	fields[1] = "/var/lib/omarchy/boot"
@@ -261,6 +261,9 @@ func StoreFstabEntry(rootLine string) string {
 		opts = append(opts, opt)
 	}
 	fields[3] = strings.Join(opts, ",")
+	for len(fields) < 6 {
+		fields = append(fields, "0")
+	}
 	fields[5] = "0"
 	return strings.Join(fields, "\t")
 }

@@ -248,7 +248,9 @@ func WriteFileAtomicIfChanged(path string, data []byte, mode os.FileMode) (bool,
 }
 
 // syncPath fsyncs a file or directory and returns any error.
-func syncPath(path string) error {
+var syncPath = syncPathOS
+
+func syncPathOS(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err

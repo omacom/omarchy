@@ -16,19 +16,52 @@ func main() {
 	os.Exit(dispatch(os.Args))
 }
 
+type dispatchHandlers struct {
+	runSync       func([]string) int
+	runSwitch     func([]string, []string) int
+	runLuksTPM2   func([]string) int
+	runSecureBoot func([]string) int
+	executable    func() (string, error)
+}
+
+var defaultHandlers = dispatchHandlers{
+	runSync:       boot.RunSync,
+	runSwitch:     boot.RunSwitch,
+	runLuksTPM2:   luks.RunLuksTPM2,
+	runSecureBoot: luks.RunSecureBoot,
+	executable:    os.Executable,
+}
+
+func switchSelfCmd(argv0 string, executable func() (string, error)) []string {
+	exe := argv0
+	if executable != nil {
+		if resolved, err := executable(); err == nil && resolved != "" {
+			exe = resolved
+		}
+	}
+	if filepath.Base(exe) == "omarchy-boot-switch" {
+		return []string{exe}
+	}
+	return []string{exe, "switch"}
+}
+
 func dispatch(args []string) int {
+	return dispatchWith(args, defaultHandlers)
+}
+
+func dispatchWith(args []string, h dispatchHandlers) int {
 	if len(args) == 0 {
 		return usage()
 	}
 	switch filepath.Base(args[0]) {
 	case "omarchy-boot-sync":
-		return boot.RunSync(args[1:])
+		return h.runSync(args[1:])
 	case "omarchy-boot-switch":
-		return boot.RunSwitch(args[1:], []string{args[0]})
+		return h.runSwitch(args[1:], switchSelfCmd(args[0], h.executable))
 	case "omarchy-luks-tpm2":
-		return luks.RunLuksTPM2(args[1:])
+		return h.runLuksTPM2(args[1:])
 	case "omarchy-security-secure-boot":
-		return luks.RunSecureBoot(args[1:])
+		return h.runSecureBoot(args[1:])
 	}
 
 	if len(args) < 2 {
@@ -36,13 +69,13 @@ func dispatch(args []string) int {
 	}
 	switch args[1] {
 	case "sync":
-		return boot.RunSync(args[2:])
+		return h.runSync(args[2:])
 	case "switch":
-		return boot.RunSwitch(args[2:], []string{args[0], "switch"})
+		return h.runSwitch(args[2:], switchSelfCmd(args[0], h.executable))
 	case "luks-tpm2":
-		return luks.RunLuksTPM2(args[2:])
+		return h.runLuksTPM2(args[2:])
 	case "secure-boot":
-		return luks.RunSecureBoot(args[2:])
+		return h.runSecureBoot(args[2:])
 	default:
 		return usage()
 	}

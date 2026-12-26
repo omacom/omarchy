@@ -160,6 +160,17 @@ func TestStoreFstabEntry(t *testing.T) {
 			t.Fatalf("missing subvol=/@omarchy-boot in %q", entry)
 		}
 	}
+
+	// Optional dump/pass fields (4-field and 5-field fstab(5) lines) are valid.
+	if got := StoreFstabEntry("UUID=x / btrfs rw,subvol=/@"); got != "UUID=x\t/var/lib/omarchy/boot\tbtrfs\trw,subvol=/@omarchy-boot\t0\t0" {
+		t.Fatalf("4-field fstab entry = %q", got)
+	}
+	if got := StoreFstabEntry("UUID=x / btrfs rw,subvol=@ 1"); got != "UUID=x\t/var/lib/omarchy/boot\tbtrfs\trw,subvol=/@omarchy-boot\t1\t0" {
+		t.Fatalf("5-field fstab entry = %q", got)
+	}
+	if got := StoreFstabEntry("UUID=x / btrfs"); got != "" {
+		t.Fatalf("3-field malformed fstab entry should return empty, got %q", got)
+	}
 }
 
 func TestEditLoaderConfForWindows(t *testing.T) {

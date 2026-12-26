@@ -1114,3 +1114,296 @@ func TestProfileSortOrderAndEntries(t *testing.T) {
 		t.Fatalf("unexpected UKI cache key: %q", strings.TrimSpace(string(kRaw)))
 	}
 }
+
+func TestRestoreStageJournalSyncFailureCleansUpJournal(t *testing.T) {
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	top := filepath.Join(tmp, "top")
+	esp := filepath.Join(tmp, "esp")
+	os.MkdirAll(filepath.Join(store, "images/live"), 0o755)
+	os.MkdirAll(filepath.Join(store, "current"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.2"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@/.snapshots/5/snapshot/usr/lib/modules/7.2"), 0o755)
+	os.MkdirAll(esp, 0o755)
+
+	os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+	os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.2/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+	os.WriteFile(filepath.Join(top, "@/.snapshots/5/omarchy-boot-image"), []byte("live\n"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/vmlinuz"), []byte("k"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/initramfs.img"), []byte("i"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+	os.Symlink("../images/live", filepath.Join(store, "current/linux-omarchy"))
+	KVSet(filepath.Join(store, "state"), "phase", "active")
+	KVSet(filepath.Join(store, "state"), "preferred", "linux-omarchy")
+
+	deleted := false
+	s := &Syncer{
+		Store:         store,
+		ESP:           esp,
+		Boot:          esp,
+		Top:           top,
+		MachineIDFile: filepath.Join(tmp, "machine-id"),
+		SleepConfDir:  filepath.Join(tmp, "sleep.conf.d"),
+		CommitRoot:    filepath.Join(tmp, "commit-root"),
+		MaxSnapshots:  6,
+		EFIArch:       "x64",
+		TestMode:      true,
+		Stdout:        &bytes.Buffer{},
+		Stderr:        &bytes.Buffer{},
+		Runner: &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "lsinitcpio":
+					return CmdResult{Stdout: "hooks/omarchy-restore\n"}
+				case "btrfs":
+					if slices.Contains(args, "show") {
+						return CmdResult{Stdout: "\tSubvolume ID: 256\n\tUUID: uuid-1\n"}
+					}
+					if slices.Contains(args, "list") {
+						return CmdResult{}
+					}
+					if slices.Contains(args, "snapshot") {
+						os.MkdirAll(args[len(args)-1], 0o755)
+						return CmdResult{}
+					}
+					if slices.Contains(args, "delete") {
+						deleted = true
+						return CmdResult{}
+					}
+				}
+				return CmdResult{}
+			},
+		},
+	}
+
+	restoreDir := filepath.Join(store, "restore")
+	origSyncPath := syncPath
+	syncPath = func(p string) error {
+		if p == restoreDir {
+			return fmt.Errorf("simulated parent dir fsync failure")
+		}
+		return origSyncPath(p)
+	}
+	t.Cleanup(func() { syncPath = origSyncPath })
+
+	if err := s.CmdRestoreStage([]string{"5"}); err == nil {
+		t.Fatal("expected CmdRestoreStage to fail when journal parent dir fsync fails")
+	}
+	if !deleted {
+		t.Fatal("expected staged subvolume to be deleted on journal fsync failure")
+	}
+	if FileExists(filepath.Join(restoreDir, "journal")) {
+		t.Fatal("dangling pending journal left behind after post-rename WriteFileAtomic failure")
+	}
+}
+
+func TestRootKernelsSkipsEmptyPkgbase(t *testing.T) {
+	tmp := t.TempDir()
+	root := filepath.Join(tmp, "root")
+	os.MkdirAll(filepath.Join(root, "usr/lib/modules/7.1-corrupt"), 0o755)
+	os.MkdirAll(filepath.Join(root, "usr/lib/modules/7.2-good"), 0o755)
+	os.WriteFile(filepath.Join(root, "usr/lib/modules/7.1-corrupt/pkgbase"), []byte("  \n"), 0o644)
+	os.WriteFile(filepath.Join(root, "usr/lib/modules/7.2-good/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+
+	var errBuf bytes.Buffer
+	s := &Syncer{
+		Runner: &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				return CmdResult{ExitCode: 0}
+			},
+		},
+		Stdout: io.Discard,
+		Stderr: &errBuf,
+	}
+	kernels, err := s.RootKernels(root)
+	if err != nil {
+		t.Fatalf("RootKernels failed despite healthy kernel: %v", err)
+	}
+	if len(kernels) != 1 || kernels[0].Pkgbase != "linux-omarchy" || kernels[0].Kver != "7.2-good" {
+		t.Fatalf("unexpected kernels: %+v", kernels)
+	}
+	if !strings.Contains(errBuf.String(), "skipping empty pkgbase") {
+		t.Fatalf("expected warning for empty pkgbase, got %q", errBuf.String())
+	}
+
+	// Zero valid kernels remaining must still return an error.
+	onlyEmptyRoot := filepath.Join(tmp, "only-empty")
+	os.MkdirAll(filepath.Join(onlyEmptyRoot, "usr/lib/modules/7.1-corrupt"), 0o755)
+	os.WriteFile(filepath.Join(onlyEmptyRoot, "usr/lib/modules/7.1-corrupt/pkgbase"), []byte(""), 0o644)
+	if _, err := s.RootKernels(onlyEmptyRoot); err == nil {
+		t.Fatal("RootKernels must fail when all pkgbase files are empty")
+	}
+}
+
+func TestCmdSyncSkipsInvalidSnapshotAndBackupCmdline(t *testing.T) {
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	top := filepath.Join(tmp, "top")
+	esp := filepath.Join(tmp, "esp")
+	os.MkdirAll(filepath.Join(store, "images/live"), 0o755)
+	os.MkdirAll(filepath.Join(store, "images/bad"), 0o755)
+	os.MkdirAll(filepath.Join(store, "current"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.2"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@/.snapshots/1/snapshot"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@/.snapshots/2/snapshot"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@backup-1"), 0o755)
+	os.MkdirAll(esp, 0o755)
+
+	os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+	os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.2/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+	os.WriteFile(filepath.Join(top, "@/.snapshots/1/omarchy-boot-image"), []byte("bad\n"), 0o644)
+	os.WriteFile(filepath.Join(top, "@/.snapshots/2/omarchy-boot-image"), []byte("live\n"), 0o644)
+
+	for _, img := range []struct{ name, cmd string }{
+		{"live", "root=UUID=1 rootflags=subvol=@ rw"},
+		{"bad", "root=UUID=1 rootflags=subvolid=256,subvol=@ rw"},
+	} {
+		d := filepath.Join(store, "images", img.name)
+		os.WriteFile(filepath.Join(d, "vmlinuz"), []byte("k"), 0o644)
+		os.WriteFile(filepath.Join(d, "initramfs.img"), []byte("i"), 0o644)
+		os.WriteFile(filepath.Join(d, "manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE="+img.cmd+"\n"), 0o644)
+	}
+	os.Symlink("../images/live", filepath.Join(store, "current/linux-omarchy"))
+	os.WriteFile(filepath.Join(store, "state"), []byte("preferred=linux-omarchy\nsigning=off\nbackup=@backup-1\nbackup_image=bad\nbackup_date=Nov 1\n"), 0o644)
+
+	var errBuf bytes.Buffer
+	s := &Syncer{
+		Store: store, ESP: esp, Boot: esp, Top: top,
+		MachineIDFile: filepath.Join(tmp, "machine-id"),
+		UKIConfig:     filepath.Join(tmp, "uki.conf"),
+		HWIDs:         filepath.Join(tmp, "hwids"),
+		EFIVarsDir:    filepath.Join(tmp, "efivars"),
+		MaxSnapshots:  6,
+		EFIArch:       "x64",
+		TestMode:      true,
+		Stdout:        io.Discard,
+		Stderr:        &errBuf,
+		Runner: &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "ukify":
+					for _, a := range args {
+						if out, ok := strings.CutPrefix(a, "--output="); ok {
+							os.WriteFile(out, []byte("uki"), 0o644)
+						}
+					}
+				case "df":
+					return CmdResult{Stdout: "Avail\n1073741824\n"}
+				}
+				return CmdResult{}
+			},
+		},
+	}
+
+	if err := s.CmdSync(); err != nil {
+		t.Fatalf("CmdSync aborted on bad snapshot/backup cmdline: %v", err)
+	}
+	entries, err := os.ReadFile(filepath.Join(store, "entries"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(entries), "omarchy\t") || !strings.Contains(string(entries), "snapshot-2\t") {
+		t.Fatalf("healthy live and snapshot-2 entries missing:\n%s", string(entries))
+	}
+	if strings.Contains(string(entries), "snapshot-1\t") || strings.Contains(string(entries), "backup\t") {
+		t.Fatalf("invalid snapshot-1 or backup entry should have been skipped:\n%s", string(entries))
+	}
+	if !strings.Contains(errBuf.String(), "skipping snapshot 1") || !strings.Contains(errBuf.String(), "skipping backup @backup-1") {
+		t.Fatalf("expected warnings for skipped snapshot and backup, got %q", errBuf.String())
+	}
+}
+
+func TestRestoreStageSecureBootRequiresCoreForWrapper(t *testing.T) {
+	caPEM := filepath.Join("..", "..", "..", "default", "boot", "omarchy-secure-boot-ca.pem")
+	if !IsRegularFile(caPEM) {
+		t.Fatalf("committed Root CA PEM missing at %s", caPEM)
+	}
+
+	setupSBStage := func(t *testing.T, syncContent string, coreRelPath string, coreMode os.FileMode) *Syncer {
+		t.Helper()
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		top := filepath.Join(tmp, "top")
+		esp := filepath.Join(tmp, "esp")
+		snapRoot := filepath.Join(top, "@/.snapshots/5/snapshot")
+
+		os.MkdirAll(filepath.Join(store, "images/live"), 0o755)
+		os.MkdirAll(filepath.Join(store, "current"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.2"), 0o755)
+		os.MkdirAll(filepath.Join(snapRoot, "usr/lib/modules/7.2"), 0o755)
+		os.MkdirAll(filepath.Join(snapRoot, "usr/bin"), 0o755)
+		os.MkdirAll(filepath.Join(snapRoot, "usr/lib/systemd/boot/efi"), 0o755)
+		os.MkdirAll(esp, 0o755)
+
+		os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+		os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.2/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+		os.WriteFile(filepath.Join(top, "@/.snapshots/5/omarchy-boot-image"), []byte("live\n"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/live/vmlinuz"), []byte("k"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/live/vmlinuz.signed"), []byte("ks"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/live/initramfs.img"), []byte("i"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/live/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+		os.Symlink("../images/live", filepath.Join(store, "current/linux-omarchy"))
+		KVSet(filepath.Join(store, "state"), "phase", "active")
+		KVSet(filepath.Join(store, "state"), "preferred", "linux-omarchy")
+		KVSet(filepath.Join(store, "state"), "secure_boot", "enabled")
+
+		os.WriteFile(filepath.Join(snapRoot, "usr/bin/omarchy-boot-sync"), []byte(syncContent), 0o755)
+		if coreRelPath != "" {
+			cp := filepath.Join(snapRoot, coreRelPath)
+			os.MkdirAll(filepath.Dir(cp), 0o755)
+			os.WriteFile(cp, []byte("#!/bin/sh\n"), coreMode)
+			os.Chmod(cp, coreMode)
+		}
+		// Intentionally omit sbverify so a snapshot passing the core check stops at sbverify.
+		return &Syncer{
+			Store:         store,
+			ESP:           esp,
+			Boot:          esp,
+			Top:           top,
+			MachineIDFile: filepath.Join(tmp, "machine-id"),
+			CAPEM:         caPEM,
+			CASHA256:      DefaultCASHA256,
+			LoaderName:    "systemd-bootx64.efi",
+			TestMode:      true,
+			Stdout:        io.Discard,
+			Stderr:        io.Discard,
+			Runner: &fakeRunner{
+				handler: func(_ []string, name string, args ...string) CmdResult {
+					if name == "lsinitcpio" {
+						return CmdResult{Stdout: "hooks/omarchy-restore\n"}
+					}
+					return CmdResult{}
+				},
+			},
+		}
+	}
+
+	wrapper := "#!/bin/bash\n# effective_secure_boot: provided by omarchy-boot-core\nexec omarchy-boot-core sync \"$@\"\n"
+
+	// Wrapper without omarchy-boot-core binary is rejected.
+	sMissing := setupSBStage(t, wrapper, "", 0)
+	if err := sMissing.CmdRestoreStage([]string{"5"}); err == nil || !strings.Contains(err.Error(), "omarchy-boot-core") {
+		t.Fatalf("expected missing omarchy-boot-core error, got %v", err)
+	}
+
+	// Wrapper with non-executable omarchy-boot-core is rejected.
+	sNonExec := setupSBStage(t, wrapper, "usr/bin/omarchy-boot-core", 0o644)
+	if err := sNonExec.CmdRestoreStage([]string{"5"}); err == nil || !strings.Contains(err.Error(), "omarchy-boot-core") {
+		t.Fatalf("expected non-executable omarchy-boot-core error, got %v", err)
+	}
+
+	// Wrapper with executable omarchy-boot-core passes core check (reaches sbverify check).
+	for _, rel := range []string{"usr/bin/omarchy-boot-core", "usr/share/omarchy/bin/omarchy-boot-core", "bin/omarchy-boot-core"} {
+		sOK := setupSBStage(t, wrapper, rel, 0o755)
+		if err := sOK.CmdRestoreStage([]string{"5"}); err == nil || !strings.Contains(err.Error(), "sbverify") {
+			t.Fatalf("with executable %s, expected readiness check to advance past core check to sbverify, got %v", rel, err)
+		}
+	}
+
+	// Legacy Bash omarchy-boot-sync with effective_secure_boot does not require omarchy-boot-core.
+	legacy := "#!/bin/bash\neffective_secure_boot() { :; }\n"
+	sLegacy := setupSBStage(t, legacy, "", 0)
+	if err := sLegacy.CmdRestoreStage([]string{"5"}); err == nil || !strings.Contains(err.Error(), "sbverify") {
+		t.Fatalf("legacy Bash omarchy-boot-sync should pass without omarchy-boot-core, got %v", err)
+	}
+}

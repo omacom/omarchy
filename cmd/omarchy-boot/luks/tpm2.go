@@ -514,9 +514,16 @@ func (a *tpm2App) pendingUnmarkedRecoverySlots(uuid string, meta *LUKSMetadata) 
 	}
 
 	extra := newBareSlots(meta, p.PreBareSlots)
+	if len(extra) == 0 {
+		return nil, nil
+	}
 	if len(extra) > 1 {
 		fmt.Fprintf(a.stderr, "Multiple unmarked bare keyslots (%s) found after an interrupted recovery key enrollment; cannot determine ownership safely.\n", strings.Join(extra, " "))
 		return nil, fmt.Errorf("ambiguous pending recovery keyslots")
+	}
+	if p.RecoverySlot == "" || extra[0] != p.RecoverySlot {
+		fmt.Fprintf(a.stderr, "Unmarked bare keyslot %s found after an interrupted recovery key enrollment without a recorded RECOVERY_SLOT; inspect keyslots before retrying.\n", extra[0])
+		return nil, fmt.Errorf("unverified pending recovery keyslot")
 	}
 	return extra, nil
 }
@@ -817,7 +824,15 @@ func (a *tpm2App) enrollCore(unlockMode, stageUser string) (rc int) {
 	}
 	if len(pendingRecovery) == 1 {
 		// Clean up a single leftover unmarked recovery keyslot from an interrupted
-		// enrollment only when at least one other passphrase slot remains intact.
+		// enrollment only when at least one other passphrase slot remains intact
+		// and the caller's passphrase does not unlock that slot.
+		if unlockMode == "passphrase" && a.testPassphrase(dev, unlockSecret, pendingRecovery[0]) == 0 {
+			fmt.Fprintf(a.stderr, "Refusing to wipe keyslot %s because it unlocks with the provided passphrase.\n", pendingRecovery[0])
+			if sigRC := watcher.exitCode(); sigRC != 0 {
+				return sigRC
+			}
+			return 1
+		}
 		if len(metaBefore.PassphraseSlots()) <= 1 || !a.wipeSlot(dev, pendingRecovery[0]) {
 			if sigRC := watcher.exitCode(); sigRC != 0 {
 				return sigRC
@@ -929,6 +944,17 @@ func (a *tpm2App) enrollCore(unlockMode, stageUser string) (rc int) {
 			return 1
 		}
 		tx.newRecoverySlot = addedBareSlots[0]
+		// Record the exact recovery keyslot in the pending journal so a retry after
+		// a failed rollback never guesses ownership of an unmarked bare keyslot.
+		if err := a.writePending(PendingEnrollment{
+			DeviceUUID:         uuid,
+			PrePinSlots:        existingPinSlots,
+			PreBareSlots:       tx.preBareSlots,
+			RecoveryInProgress: true,
+			RecoverySlot:       tx.newRecoverySlot,
+		}); err != nil {
+			return 1
+		}
 
 		if sigRC := tx.checkInterrupted(); sigRC != 0 {
 			return sigRC

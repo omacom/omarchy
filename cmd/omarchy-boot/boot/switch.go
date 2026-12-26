@@ -128,6 +128,35 @@ func (w *Switcher) say(format string, args ...any) {
 	fmt.Fprintf(w.Stdout, format+"\n", args...)
 }
 
+func (w *Switcher) forwardStderr(res CmdResult) {
+	if res.Stderr == "" {
+		return
+	}
+	_, _ = io.WriteString(w.Stderr, res.Stderr)
+	if !strings.HasSuffix(res.Stderr, "\n") {
+		_, _ = io.WriteString(w.Stderr, "\n")
+	}
+}
+
+func (w *Switcher) runChecked(name string, args ...string) error {
+	res := w.Runner.Run(name, args...)
+	if res.Err != nil || res.ExitCode != 0 {
+		w.forwardStderr(res)
+		if res.Err != nil {
+			return res.Err
+		}
+		return fmt.Errorf("%s failed (exit %d)", name, res.ExitCode)
+	}
+	return nil
+}
+
+func filePermOrDefault(path string, def os.FileMode) os.FileMode {
+	if st, err := os.Stat(path); err == nil {
+		return st.Mode().Perm()
+	}
+	return def
+}
+
 func (w *Switcher) stateGet(key string) (string, error) {
 	return KVGet(filepath.Join(w.Store, "state"), key)
 }
@@ -713,6 +742,7 @@ func (w *Switcher) createStore() (mountedTop bool, mountedStore bool, err error)
 	}
 
 	fstabPath := w.rootPath("etc/fstab")
+	fstabPerm := filePermOrDefault(fstabPath, 0o644)
 	fstabRaw, err := os.ReadFile(fstabPath)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return mountedTop, false, err
@@ -724,7 +754,7 @@ func (w *Switcher) createStore() (mountedTop bool, mountedStore bool, err error)
 		if len(fields) >= 2 && fields[1] == "/var/lib/omarchy/boot" {
 			hasStoreEntry = true
 		}
-		if rootLine == "" && len(fields) >= 6 && !strings.HasPrefix(fields[0], "#") && fields[1] == "/" && fields[2] == "btrfs" {
+		if rootLine == "" && len(fields) >= 4 && !strings.HasPrefix(fields[0], "#") && fields[1] == "/" && fields[2] == "btrfs" {
 			rootLine = strings.TrimRight(line, "\r\n")
 		}
 	}
@@ -733,7 +763,7 @@ func (w *Switcher) createStore() (mountedTop bool, mountedStore bool, err error)
 			return mountedTop, false, w.die("/etc/fstab has no btrfs root line to copy the store's mount from.")
 		}
 		entry := StoreFstabEntry(rootLine)
-		f, err := os.OpenFile(fstabPath, os.O_APPEND|os.O_WRONLY, 0o644)
+		f, err := os.OpenFile(fstabPath, os.O_APPEND|os.O_WRONLY, fstabPerm)
 		if err != nil {
 			return mountedTop, false, err
 		}
@@ -834,14 +864,11 @@ func (w *Switcher) stagePackage() error {
 		if err := os.MkdirAll(pkgDir, 0o755); err != nil {
 			return err
 		}
-		if res := w.Runner.Run("pacman", "-Sw", "--noconfirm", "--cachedir", pkgDir, "omarchy-boot-systemd"); res.Err != nil {
-			return res.Err
+		if err := w.runChecked("pacman", "-Sw", "--noconfirm", "--cachedir", pkgDir, "omarchy-boot-systemd"); err != nil {
+			return err
 		}
 	}
-	if res := w.Runner.Run("omarchy-pkg-add", "systemd-ukify"); res.Err != nil {
-		return res.Err
-	}
-	return nil
+	return w.runChecked("omarchy-pkg-add", "systemd-ukify")
 }
 
 var splashColorRe = regexp.MustCompile(`^(background|foreground|accent|error)=#[0-9a-f]{6}$`)
@@ -1107,7 +1134,8 @@ func (w *Switcher) stage() error {
 	if w.Runner.RunAttached(w.Stdin, w.Stdout, w.Stderr, "omarchy-boot-rebuild") != 0 {
 		return w.die("Building the boot images failed. Nothing that boots has changed; fix the error above and run omarchy-boot-switch again, or revert.")
 	}
-	if w.Runner.Run("omarchy-boot-sync", "verify").ExitCode != 0 {
+	if res := w.Runner.Run("omarchy-boot-sync", "verify"); res.Err != nil || res.ExitCode != 0 {
+		w.forwardStderr(res)
 		return w.die("The boot images don't match the installed kernels.")
 	}
 
@@ -1185,9 +1213,17 @@ func (w *Switcher) Confirm() error {
 		if err != nil {
 			return err
 		}
+		verifyOK := false
 		if w.startedBySystemdBoot() && loaderEntry != "" && current != "" &&
 			(current == loaderEntry || w.startedOurLoader()) &&
-			w.liveRoot() && w.Runner.Run("omarchy-boot-sync", "verify").ExitCode == 0 {
+			w.liveRoot() {
+			verifyRes := w.Runner.Run("omarchy-boot-sync", "verify")
+			verifyOK = verifyRes.Err == nil && verifyRes.ExitCode == 0
+			if !verifyOK {
+				w.forwardStderr(verifyRes)
+			}
+		}
+		if verifyOK {
 			bid, err := w.bootID()
 			if err != nil {
 				return err
@@ -1222,19 +1258,20 @@ func (w *Switcher) Confirm() error {
 			return err
 		}
 		if w.startedBySystemdBoot() {
-			currentBootID, err := w.bootID()
-			if err != nil {
-				return err
-			}
-			if trialBootID == "" {
-				return errors.New("omarchy-boot-switch: missing trial_boot_id; refusing to finalize without verifying a reboot")
-			}
-			if trialBootID == currentBootID {
-				return nil
-			}
-			if loaderEntry != "" && current != "" &&
-				(current == loaderEntry || w.startedOurLoader()) &&
-				w.liveRoot() {
+			if trialBootID != "" {
+				currentBootID, err := w.bootID()
+				if err != nil {
+					return err
+				}
+				if trialBootID == currentBootID {
+					return nil
+				}
+				if loaderEntry != "" && current != "" &&
+					(current == loaderEntry || w.startedOurLoader()) &&
+					w.liveRoot() {
+					return w.Finalize()
+				}
+			} else if loaderEntry != "" && current == loaderEntry && w.liveRoot() {
 				return w.Finalize()
 			}
 		} else if finalStep != "" {
@@ -1256,7 +1293,9 @@ func (w *Switcher) Confirm() error {
 			w.notice("firmwareKeptLimine", "")
 		}
 	case "active":
-		res := strings.TrimSpace(w.Runner.Run("omarchy-boot-sync", "restore-commit").Stdout)
+		commitRes := w.Runner.Run("omarchy-boot-sync", "restore-commit")
+		w.forwardStderr(commitRes)
+		res := strings.TrimSpace(commitRes.Stdout)
 		if rest, ok := strings.CutPrefix(res, "restored:"); ok {
 			w.notice("restored", strings.TrimPrefix(rest, " "))
 		} else if rest, ok := strings.CutPrefix(res, "failed:"); ok {
@@ -1332,7 +1371,8 @@ func (w *Switcher) Finalize() error {
 		if err := w.stateSet("final_step", "packages-started"); err != nil {
 			return err
 		}
-		if w.Runner.Run("pacman", "-U", "--noconfirm", "--ask=4", pkg).ExitCode != 0 {
+		if res := w.Runner.Run("pacman", "-U", "--noconfirm", "--ask=4", pkg); res.Err != nil || res.ExitCode != 0 {
+			w.forwardStderr(res)
 			w.notice("finishInstallFailed", "")
 			return errors.New("pacman -U failed")
 		}
@@ -1367,7 +1407,8 @@ func (w *Switcher) Finalize() error {
 				pinImage = strings.TrimSpace(string(raw))
 			}
 			if pinImage == "" || !IsDir(filepath.Join(w.Store, "images", pinImage)) {
-				if w.Runner.Run("omarchy-boot-sync", "pin", number).ExitCode != 0 {
+				if res := w.Runner.Run("omarchy-boot-sync", "pin", number); res.Err != nil || res.ExitCode != 0 {
+					w.forwardStderr(res)
 					number = ""
 				}
 			}
@@ -1376,21 +1417,25 @@ func (w *Switcher) Finalize() error {
 		}
 		if number == "" {
 			res := w.Runner.Run("snapper", "-c", "root", "create", "-c", "number", "-p", "-d", "Switched to systemd-boot")
-			if res.Err != nil {
-				return res.Err
+			if res.Err != nil || res.ExitCode != 0 {
+				w.forwardStderr(res)
+				if res.Err != nil {
+					return res.Err
+				}
+				return errors.New("snapper create failed")
 			}
 			number = strings.TrimSpace(res.Stdout)
 			if err := w.stateSet("recovery_snapshot", number); err != nil {
 				return err
 			}
 			if !IsRegularFile(filepath.Join(w.SnapshotsDir, number, "omarchy-boot-image")) {
-				if res := w.Runner.Run("omarchy-boot-sync", "pin", number); res.Err != nil {
-					return res.Err
+				if err := w.runChecked("omarchy-boot-sync", "pin", number); err != nil {
+					return err
 				}
 			}
 		}
-		if res := w.Runner.Run("omarchy-boot-sync", "sync"); res.Err != nil {
-			return res.Err
+		if err := w.runChecked("omarchy-boot-sync", "sync"); err != nil {
+			return err
 		}
 		entriesRaw, err := os.ReadFile(filepath.Join(w.Store, "entries"))
 		if err != nil {
@@ -1569,10 +1614,11 @@ func (w *Switcher) InstallFresh(args []string) error {
 	}
 
 	var mountedTop, mountedStore bool
-	// Ensure chroot mounts we created are cleaned up even on error.
+	// Ensure chroot mounts are cleaned up even on error (omarchy-boot-rebuild ->
+	// omarchy-boot-sync mounts Top even when createStore did not).
 	defer func() {
 		if w.Runner.Run("systemd-detect-virt", "--chroot", "-q").ExitCode == 0 {
-			if mountedTop {
+			if mountedTop || w.Runner.Run("mountpoint", "-q", w.Top).ExitCode == 0 {
 				_ = w.Runner.Run("umount", w.Top)
 			}
 			if mountedStore {
@@ -1631,10 +1677,12 @@ func (w *Switcher) InstallFresh(args []string) error {
 	if err := w.installLoader(); err != nil {
 		return err
 	}
-	if w.Runner.Run("omarchy-boot-rebuild", rebuildArgs...).ExitCode != 0 {
+	if res := w.Runner.Run("omarchy-boot-rebuild", rebuildArgs...); res.Err != nil || res.ExitCode != 0 {
+		w.forwardStderr(res)
 		return w.die("Building the boot images failed.")
 	}
-	if w.Runner.Run("omarchy-boot-sync", "verify").ExitCode != 0 {
+	if res := w.Runner.Run("omarchy-boot-sync", "verify"); res.Err != nil || res.ExitCode != 0 {
+		w.forwardStderr(res)
 		return w.die("The boot images don't match the installed kernels.")
 	}
 	if fallback && w.Fallback != "" && !FileExists(filepath.Join(w.ESP, "EFI/Microsoft")) {
@@ -1754,6 +1802,7 @@ func (w *Switcher) Revert() error {
 	_ = w.Runner.Run("systemctl", "disable", "omarchy-boot-confirm.service")
 
 	fstabPath := w.rootPath("etc/fstab")
+	fstabPerm := filePermOrDefault(fstabPath, 0o644)
 	raw, err := os.ReadFile(fstabPath)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
@@ -1772,7 +1821,7 @@ func (w *Switcher) Revert() error {
 			}
 			buf.WriteString(line)
 		}
-		if _, err := WriteFileAtomicIfChanged(fstabPath, buf.Bytes(), 0o644); err != nil {
+		if _, err := WriteFileAtomicIfChanged(fstabPath, buf.Bytes(), fstabPerm); err != nil {
 			return fmt.Errorf("could not update %s (keeping @omarchy-boot): %w", fstabPath, err)
 		}
 	}
