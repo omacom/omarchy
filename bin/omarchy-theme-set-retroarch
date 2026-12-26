@@ -45,7 +45,7 @@ def rgb(value):
   """A color as a palette may write it (#rrggbb, #rrggbbaa, 0xAARRGGBB, rgb(), rgba()), or None."""
   if m := re.fullmatch(r"(?:#|rgba?\()([0-9A-Fa-f]{6})(?:[0-9A-Fa-f]{2})?\)?|0x[0-9A-Fa-f]{2}([0-9A-Fa-f]{6})", value, re.I):
     return tuple(int((m[1] or m[2])[i:i + 2], 16) for i in (0, 2, 4))
-  if m := re.fullmatch(r"rgba?\( *(\d+) *, *(\d+) *, *(\d+) *(?:, *[\d.]+ *)?\)", value, re.I):
+  if m := re.fullmatch(r"rgba?\( *(\d+) *, *(\d+) *, *(\d+) *(?:, *(?:\d+(?:\.\d+)?|\.\d+) *)?\)", value, re.I):
     return tuple(min(int(v), 255) for v in m.groups())
   return None
 

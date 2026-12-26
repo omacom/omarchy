@@ -61,3 +61,14 @@ rm "$out/rgui-theme.cfg"
 run
 grep -q '^rgui_entry_hover_color = "0xFFd6e2ee"$' "$out/rgui-theme.cfg" || fail "colors written with alpha or as rgb() are read" "$(cat "$out/rgui-theme.cfg" 2>&1)"
 pass "colors written with alpha or as rgb() are read"
+
+# A malformed alpha is not a color; leave the menu alone rather than guessing.
+cat >"$theme_dir/colors.toml" <<'TOML'
+accent = "#8bc9eb"
+background = "#16242d"
+foreground = "rgba(214,226,238,1.2.3)"
+TOML
+cp "$out/rgui-theme.cfg" "$test_dir/before-malformed.cfg"
+run
+cmp -s "$out/rgui-theme.cfg" "$test_dir/before-malformed.cfg" || fail "a malformed rgba alpha leaves the existing menu untouched"
+pass "a malformed rgba alpha leaves the existing menu untouched"

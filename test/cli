@@ -180,6 +180,42 @@ output=$("$CLI" agent look theme "$ROOT/themes/tokyo-night" --out 2>&1) || statu
 (( status == 2 )) || fail "theme preview with a missing output filename exits 2"
 assert_output_contains "theme preview with a missing output filename prints usage" "$output" "Usage: omarchy agent look theme"
 
+make_tmpdir PREVIEW_THEME
+cat >"$PREVIEW_THEME/colors.toml" <<'EOF'
+mode = "dark"
+accent = " rgb(50, 100, 235) "
+selection = "rgba(010203ee)"
+muted = "#888888"
+background = "0XFF16242D"
+dark_background = "#101820"
+darker_background = "#0a1015"
+lighter_background = "#20303a"
+foreground = " #faf8f4 "
+dark_foreground = "#d0d8e0"
+light_foreground = "#ffffff"
+bright_foreground = "#ffffff"
+red = "rgba(1,2,3,1.2.3)"
+yellow = "#f1fa8c"
+green = "#50fa7b"
+cyan = "#8be9fd"
+blue = "#6272a4"
+magenta = "#bd93f9"
+bright_red = "#ff5555"
+bright_yellow = "#f1fa8c"
+bright_green = "#50fa7b"
+bright_cyan = "#8be9fd"
+bright_blue = "#6272a4"
+bright_magenta = "#bd93f9"
+EOF
+status=0
+output=$("$CLI" agent look theme "$PREVIEW_THEME" --out "$PREVIEW_THEME/preview.png" 2>&1) || status=$?
+(( status == 1 )) || fail "theme preview without backgrounds exits 1"
+[[ $output == *$'\n  - colors.toml has colors that aren\'t #rrggbb: red rgba(1,2,3,1.2.3)\n'* ]] ||
+  fail "theme preview reports only genuinely unresolved colors" "$output"
+pixel=$(magick "$PREVIEW_THEME/preview.png" -format '%[pixel:p{230,526}]' info:)
+[[ $pixel == "srgba(50,100,235,1)" ]] || fail "theme preview draws the accent with its resolved color" "$pixel"
+pass "agent look theme resolves non-hex palette values before checking and drawing"
+
 output=$("$CLI" menu --help)
 assert_output_contains "menu group includes share fallback route" "$output" "omarchy menu share"
 
@@ -471,6 +507,8 @@ legacy-bright-foreground={{ bright_fg }}
 legacy-mix={{ mix bg fg 50% }}
 selection-background={{ selection_background }}
 selection-foreground={{ selection_foreground }}
+button-background={{ button_background }}
+button-foreground={{ button_foreground }}
 cursor-alias={{ cursor }}
 EOF
 
@@ -506,6 +544,8 @@ grep -qx 'legacy-bright-foreground=#eeeeee' "$NEXT_THEME/alias-test.txt" || fail
 grep -qx 'legacy-mix=#808080' "$NEXT_THEME/alias-test.txt" || fail "theme template mix helper accepts legacy palette aliases"
 grep -qx 'selection-background=#808080' "$NEXT_THEME/alias-test.txt" || fail "theme template derives selection background from selection"
 grep -qx 'selection-foreground=#eeeeee' "$NEXT_THEME/alias-test.txt" || fail "theme template derives selection foreground from bright_foreground"
+grep -qx 'button-background=#000000' "$NEXT_THEME/alias-test.txt" || fail "a light theme keeps its background on buttons"
+grep -qx 'button-foreground=#ffffff' "$NEXT_THEME/alias-test.txt" || fail "a light theme keeps its foreground on buttons"
 grep -qx 'cursor-alias=#eeeeee' "$NEXT_THEME/alias-test.txt" || fail "theme template derives cursor alias from bright_foreground"
 pass "theme template semantic aliases expose legacy palette helpers"
 
