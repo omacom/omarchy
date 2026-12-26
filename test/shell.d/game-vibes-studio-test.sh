@@ -832,12 +832,11 @@ out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" --new --provider fir
 [[ $out == *"agent:--provider fireworks"* ]] || fail "omarchy studio --provider fireworks game: got '$out'"
 pass "unsupported provider still falls back to omarchy-agent"
 
-
-mkdir -p "$make_tmp/home/Games/vibes/title-test"
+mkdir -p "$make_tmp/home/Games/vibes/arcade-demo"
 mkdir -p "$make_tmp/home/.local/state/omarchy/current/theme"
 cp "$ROOT/themes/tokyo-night/colors.toml" "$make_tmp/home/.local/state/omarchy/current/theme/"
-echo '<TITLE>Mixed Case Title</TITLE>' >"$make_tmp/home/Games/vibes/title-test/index.html"
-HOME="$make_tmp/home" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-games-vibes-launch" --url title-test >/dev/null
-grep -Fq '"title":"Mixed Case Title"' "$make_tmp/home/Games/vibes/index.html" ||
+echo '<TITLE>Mixed Case İzmir</TITLE>' >"$make_tmp/home/Games/vibes/arcade-demo/index.html"
+HOME="$make_tmp/home" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-games-vibes-launch" --url arcade-demo >/dev/null
+grep -Fq '"title":"Mixed Case İzmir"' "$make_tmp/home/Games/vibes/index.html" ||
   fail "the static game list lost a title with uppercase tags"
 pass "Game Vibes reads uppercase title tags"
