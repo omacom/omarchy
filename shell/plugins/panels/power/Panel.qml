@@ -1060,6 +1060,10 @@ Panel {
       id: pairValue
       text: parent.value
       color: parent.valueColor
+      elide: Text.ElideLeft
+      // Long translations such as the Ukrainian screen-on label otherwise
+      // push the duration into the next column.
+      width: Math.min(implicitWidth, Math.max(Style.space(48), parent.width * 0.45))
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
     }
