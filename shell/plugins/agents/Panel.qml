@@ -4127,7 +4127,7 @@ Panel {
         var lo = Math.min(c.r, c.g, c.b)
         return (hi > 0 ? (hi - lo) / hi : 0) < 0.25
       }
-      readonly property real along: root.clamp(meterTrack.width * root.clamp(meter.pace, 0, 1) - width / 2, 0, meterTrack.width - width)
+      readonly property real along: meterTrack.width * root.clamp(meter.pace, 0, 1) - width / 2
       x: LayoutMirroring.enabled ? meterTrack.width - width - along : along
       y: meterTrack.y - height + 1
       preferredRendererType: Shape.CurveRenderer
