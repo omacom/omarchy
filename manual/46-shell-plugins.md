@@ -38,6 +38,8 @@ omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
 
 Before it does anything, it shows you the URL and asks you to confirm. Take that seriously: a plugin is unsandboxed code running inside your desktop, with everything your user account can reach. Omarchy keeps its authentication services out of a third-party plugin's reach, but that's the only wall. Only add repos you're willing to run, and read them before you enable them.
 
+If Claude or Codex is your default agent, you're offered to have it look through the code for anything malicious before it's installed, and through the new version when you update. That usually takes a few seconds and catches the obvious, but finding nothing is not a promise that a plugin is safe. You can run it on any folder yourself with `omarchy agent review <folder>`.
+
 Adding a plugin only copies files. It downloads the repo, checks that it's a valid plugin, refuses if another plugin already claims the same id, and moves it into `~/.config/omarchy/plugins/<id>/`. It never runs anything from the plugin, never executes an install hook, and never asks for sudo. Without `--enable` it asks whether you want it on now, and you can say no and go read the code first.
 
 To say where a bar widget goes, give it a placement: `--section tray`, `--index 2`, or `--before`/`--after` another widget. That turns it on right there, without asking.

@@ -165,7 +165,15 @@ if [[ -e $target || -L $target ]]; then
   fail "plugin '$id' is already installed; update it with: omarchy plugin update $id"
 fi
 
-mv "$stage" "$target"
+if (( ! ASSUME_YES )) && ! omarchy-agent-review --offer "$stage"; then
+  rm -rf "$stage"
+  fail "aborted"
+fi
+
+if ! mv -T "$stage" "$target"; then
+  rm -rf "$stage"
+  fail "could not move the plugin into $target"
+fi
 echo "Added $id into $target"
 
 omarchy-shell shell rescanPlugins >/dev/null

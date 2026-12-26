@@ -28,7 +28,7 @@ Picking another of the skin's own themes, icons, cursors or screensavers doesn't
 
 ## Installing one
 
-`omarchy skin install <git-repo-url>` clones a repository laid out as above, with `skin.json` at its root, and sets it. `update` pulls the installed ones and sets the one in use again if it changed, and `remove` leaves it first if it is on. An installed skin is code, as a plugin is: its theme may ship Lua, and its `Login.qml` draws the lock screen inside the shell, where it could read what is typed. So installing warns about that, asks first unless given `--yes`, and always takes the sudo password, though nothing in it runs as root. With passwordless sudo on there is none to take, and the warning is all there is. Updating takes it too. The running shell keeps a `Login.qml` it has already loaded until it restarts.
+`omarchy skin install <git-repo-url>` clones a repository laid out as above, with `skin.json` at its root, and sets it. `update` pulls the installed ones and sets the one in use again if it changed, and `remove` leaves it first if it is on. An installed skin is code, as a plugin is: its theme may ship Lua, and its `Login.qml` draws the lock screen inside the shell, where it could read what is typed. So installing warns about that, asks first unless given `--yes`, offers the same review by the default agent as plugins get ([omarchy-shell.md](omarchy-shell.md)), and always takes the sudo password, though nothing in it runs as root. With passwordless sudo on there is none to take, and the warning is all there is. Updating offers the review of the new version, and takes the password too. The running shell keeps a `Login.qml` it has already loaded until it restarts.
 
 ## What the shell gained for them
 
