@@ -158,6 +158,7 @@ function snapshot(slug) {
     copyInto(theme, dir);
   } catch (error) {
     if (!stack.length) discardHistory(slug);
+    else fs.rmSync(dir, { recursive: true, force: true });
     throw error;
   }
   stack.push(dir);

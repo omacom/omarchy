@@ -216,10 +216,19 @@ try {
   assert.equal((await request('POST', '/api/theme/color', { theme: 'made', key: 'accent', value: '#abcdef' })).status, 400);
   assert.equal((await request('POST', '/api/vibe/stop', { theme: 'made' })).json().stopped, true);
 
-  // Reinstall under the same name without giving the watcher a missing theme to see.
   assert.equal((await change('color', { key: 'accent', value: '#123456' })).status, 200);
   const history = path.join(undoCache, 'tea-house');
-  assert.ok(fs.readdirSync(history).length > 0);
+  const snapshots = fs.readdirSync(history);
+  assert.ok(snapshots.length > 0);
+
+  // A pipe cannot be copied into a snapshot.
+  const pipe = path.join(theme, 'pipe');
+  execFileSync('mkfifo', [pipe]);
+  assert.equal((await change('color', { key: 'accent', value: '#112233' })).status, 400);
+  fs.unlinkSync(pipe);
+  assert.deepEqual(fs.readdirSync(history), snapshots, 'a failed copy leaves only the previous snapshots');
+
+  // Reinstall under the same name without giving the watcher a missing theme to see.
   const original = fs.statSync(theme, { bigint: true });
   fs.rmSync(theme, { recursive: true });
   fs.mkdirSync(theme);
