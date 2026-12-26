@@ -1,0 +1,40 @@
+#!/bin/bash
+
+# omarchy:summary=Put the Omarchy package repository ahead of Arch repositories
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# Package upgrades follow repository order. Migration 1791403252 applies this
+# same repair, but only after the upgrade and only when every earlier migration
+# has succeeded, so the update runs it first.
+set -euo pipefail
+
+pacman_conf=${OMARCHY_PACMAN_CONF:-/etc/pacman.conf}
+
+[[ -f $pacman_conf ]] || exit 0
+target=$(readlink -f -- "$pacman_conf")
+
+# Leave custom repositories ahead of Arch in place. Emit nothing when
+# the order is already right, even if the file lacks a final newline.
+updated=$(sudo awk '
+  /^[[:space:]]*\[[^]]+\]/ {
+    omarchy = /^[[:space:]]*\[omarchy\]/
+    if (omarchy && !arch) exit
+    if (/^[[:space:]]*\[((core|extra|multilib)(-testing)?|alarm)\]/) arch = 1
+  }
+  !arch { prefix = prefix $0 "\n"; next }
+  omarchy { section = section $0 "\n"; next }
+  { rest = rest $0 "\n" }
+  END { if (section) printf "%s%s%s", prefix, section, rest }
+' "$target")
+[[ -n $updated ]] || exit 0
+
+# Rename beside the real file so an interrupted update leaves it intact
+# and a symlink stays a symlink.
+staged=$(sudo mktemp "$target.XXXXXX")
+trap 'sudo rm -f -- "$staged"' EXIT
+sudo tee "$staged" >/dev/null <<<"$updated"
+sudo cp --attributes-only --preserve=mode,ownership "$target" "$staged"
+sudo cp -aT --remove-destination -- "$target" "$pacman_conf.bak"
+sudo mv -fT "$staged" "$target"
+trap - EXIT

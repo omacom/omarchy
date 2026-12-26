@@ -126,6 +126,7 @@ omarchy-update
   │  installed but unconfigured fails the snapshot loudly, pointing at
   │  install/config/snapper.sh, and the update continues without one)
   ├─ omarchy-update-stay-awake start
+  ├─ put `[omarchy]` ahead of the Arch repositories when it is listed later
   ├─ run system-package updates
   ├─ pair Apple Silicon graphics packages with linux-aurora 7.3 or later
   ├─ restart the shell when migrations are pending, so they reach current code
@@ -155,6 +156,7 @@ Important behavior:
 - The free-space requirement uses a 10 GiB threshold and stops the update before
   confirmation when it is not met. If free space cannot be determined, the
   check is silently skipped. Set `OMARCHY_UPDATE_FORCE=1` to bypass the check.
+- `omarchy update` puts `[omarchy]` ahead of the Arch repositories before the keyring refresh and package upgrade, even when an earlier migration blocks migration 1791403252. This requires the new updater to be installed already. If an older updater cannot resolve the upgrade, move the existing `[omarchy]` section above `[core]` in `/etc/pacman.conf` before retrying.
 - `omarchy update` checks/runs migrations in the same visible terminal via
   `omarchy-migrate` after pacman finishes.
 - A failure should leave enough output in `/tmp/omarchy-update.log` and the
@@ -282,6 +284,7 @@ scripts.
 | `omarchy-update-status` | Hidden compatibility helper that clears the shell update indicator. `omarchy-update` clears it directly now; an update started by an older `omarchy-update` still calls this after its upgrade. | **Temporary.** Keep only for updates started before the change. |
 | `omarchy-update-confirm` | Gum confirmation copy for `omarchy update`. | **Question.** Could be inlined into `omarchy-update`; separate file only helps keep copy isolated. |
 | `omarchy-update-dev` | Fast-forwards the active dev-linked checkout from its configured upstream; no-ops for package-backed installs. | **Keep.** Runs before package updates so a checkout conflict stops the update before system mutation. |
+| `omarchy-update-repo-priority` | Moves an existing `[omarchy]` section ahead of the Arch repositories in `pacman.conf` before the keyring refresh and package upgrade. Already-ordered files and configs without `[omarchy]` are left alone. | **Keep internal/hidden.** The same repair lives in migration 1791403252, but that runs after the upgrade and only when earlier migrations succeed. |
 | `omarchy-update-keyring` | Ensures Omarchy keyring and Arch keyring (and Arch Linux ARM keyring on aarch64, where installed) are current before the main transaction. | **Keep, but review.** It uses targeted `pacman -Sy` for keyring bootstrapping; acceptable for this special case but should remain tightly scoped. |
 | `omarchy-update-system-pkgs` | Runs `omarchy-update-pacman -Syu --noconfirm` with `--overwrite '/usr/share/omarchy/*'`, capturing stderr to a report file; on failure it execs `omarchy-update-system-pkgs-when-conflicted`. | **Keep for now.** Small leaf command, clear/testable. |
 | `omarchy-update-system-pkgs-when-conflicted` | Hidden conflict handler: quarantines unowned conflicting files under `/var/lib/omarchy/replaced`, retries the upgrade once, restores files the upgrade didn't claim, and hands package-vs-package conflicts to an interactive pacman run (never under `-y`). | **Keep internal/hidden.** Keeps conflict recovery out of the happy path. |

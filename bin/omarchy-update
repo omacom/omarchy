@@ -153,6 +153,9 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   omarchy-update-legacy-mac-check
   ensure_update_authorization
   pause_keyring_wkd_sync
+  # Keyring and package upgrades both follow repository order. Apply this
+  # before either pacman run, and independently of the migration queue.
+  omarchy-update-repo-priority
   omarchy-update-keyring
 
   # Migrations ship with the packages installed here and are written against
