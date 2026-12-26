@@ -1,0 +1,1 @@
+org.DolphinEmu.dolphin-emu.svg.tpl

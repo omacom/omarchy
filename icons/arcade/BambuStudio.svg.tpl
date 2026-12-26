@@ -1,0 +1,1 @@
+com.bambulab.BambuStudio.svg.tpl

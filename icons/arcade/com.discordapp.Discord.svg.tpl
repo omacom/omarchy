@@ -1,0 +1,1 @@
+omarchy-discord.svg.tpl

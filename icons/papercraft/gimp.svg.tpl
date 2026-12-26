@@ -1,0 +1,1 @@
+org.gimp.GIMP.svg.tpl

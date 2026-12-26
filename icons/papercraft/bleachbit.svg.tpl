@@ -1,0 +1,1 @@
+org.bleachbit.BleachBit.svg.tpl

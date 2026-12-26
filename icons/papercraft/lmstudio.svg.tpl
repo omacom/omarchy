@@ -1,0 +1,1 @@
+lmstudio-bin.svg.tpl

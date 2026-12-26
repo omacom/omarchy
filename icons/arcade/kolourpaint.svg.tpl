@@ -1,0 +1,1 @@
+org.kde.kolourpaint.svg.tpl
