@@ -3,7 +3,7 @@ function nameForPath(path) {
 }
 
 function labelForPath(path) {
-  return nameForPath(path).replace(/[-_]+/g, " ").replace(/\b\w/g, function(match) { return match.toUpperCase() })
+  return nameForPath(path).replace(/[-_]+/g, " ").replace(/\b\w/g, function(match) { return match.toUpperCase() }).replace(/\bOs\b/g, "OS")
 }
 
 // Extra (user-installed) theme names, one per line, as listed from the user

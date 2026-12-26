@@ -86,8 +86,9 @@ Item {
       Column {
         id: listing
 
+        // At the foot of the screen, clear of the notifications.
         x: panel.inset(this)
-        y: Style.space(12) + Style.bar.frame
+        y: panel.height - height - Style.space(12) - Style.bar.frame
         visible: root.list !== null
 
         Line { text: root.list ? String(root.list.title || "") : ""; reversed: true }
@@ -152,7 +153,7 @@ Item {
             required property var modelData
             readonly property bool lit: panel.selected === modelData.id
 
-            width: Style.space(84)
+            width: Style.desktopIconWidth
             height: Style.space(84)
             visible: picture.status !== Image.Error
 
@@ -187,8 +188,6 @@ Item {
               styleColor: "#80000000"
               font.family: Style.font.family
               font.pixelSize: Style.font.body
-              wrapMode: Text.Wrap
-              maximumLineCount: 2
               elide: Text.ElideRight
             }
 

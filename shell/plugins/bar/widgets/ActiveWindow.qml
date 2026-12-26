@@ -12,10 +12,12 @@ BarWidget {
   readonly property var toplevel: ToplevelManager.activeToplevel
   readonly property string title: toplevel ? (toplevel.title || toplevel.appId || "") : ""
   readonly property int maxLabelWidth: Number(setting("maxWidth", 280))
+  // Holds this much room whatever the title, so what stands beside it keeps still.
+  readonly property int minLabelWidth: Number(setting("minWidth", 0))
   readonly property bool tooltipHovered: visible && opacity > 0 && mouseArea.containsMouse
 
-  visible: title !== "" && !vertical
-  implicitWidth: visible ? Math.min(maxLabelWidth, labelText.implicitWidth) + Style.spacing.controlPaddingX * 2 : 0
+  visible: (title !== "" || minLabelWidth > 0) && !vertical
+  implicitWidth: visible ? Math.max(minLabelWidth, Math.min(maxLabelWidth, labelText.implicitWidth)) + Style.spacing.controlPaddingX * 2 : 0
   implicitHeight: barSize
 
   Behavior on implicitWidth {

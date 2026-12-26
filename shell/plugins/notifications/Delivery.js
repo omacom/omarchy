@@ -86,7 +86,7 @@ function barThickness(bar, screenName, defaultBarSize) {
 
 // The deck hangs from the top-right corner, so it clears the bar only on the
 // two edges it touches.
-function deckMargins(barPosition, thickness, gap) {
+function deckMargins(barPosition, thickness, gap, icons) {
   var position = String(barPosition || "top")
   var edge = Number(gap)
   if (!isFinite(edge)) edge = 0
@@ -94,6 +94,6 @@ function deckMargins(barPosition, thickness, gap) {
   if (!isFinite(bar)) bar = 0
   return {
     top: (position === "top" ? bar : 0) + edge,
-    right: (position === "right" ? bar : 0) + edge
+    right: (position === "right" ? bar : 0) + edge + (Number(icons) || 0)
   }
 }

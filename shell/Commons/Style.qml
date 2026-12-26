@@ -366,6 +366,9 @@ QtObject {
     readonly property int iconLarge:    root.fontToken("icon-large",    root.fontPx(1.5))     // 18
   }
 
+  // A desktop icon with its name, which the notifications stand beside.
+  readonly property int desktopIconWidth: space(104)
+
   readonly property QtObject bar: QtObject {
     readonly property int sizeHorizontal: root.barToken("size-horizontal", 26)
     readonly property int sizeVertical:   root.barToken("size-vertical",   28)

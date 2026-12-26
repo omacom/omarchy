@@ -62,7 +62,7 @@
         },
         {
           "id": "omarchy.active-window",
-          "maxWidth": 220
+          "minWidth": 130, "maxWidth": 130
         }
       ]
     }

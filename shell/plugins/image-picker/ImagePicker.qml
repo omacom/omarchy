@@ -1052,6 +1052,7 @@ Item {
           color: root.foreground
           style: Text.Outline
           styleColor: Util.alpha(root.dimColor, 0.7)
+          font.family: Style.font.family
           font.pixelSize: Style.font.display
           font.weight: Font.DemiBold
           horizontalAlignment: Text.AlignHCenter
@@ -1070,6 +1071,7 @@ Item {
           opacity: 0.85
           style: Text.Outline
           styleColor: Util.alpha(root.dimColor, 0.7)
+          font.family: Style.font.family
           font.pixelSize: Style.font.title
           horizontalAlignment: Text.AlignHCenter
           elide: Text.ElideRight

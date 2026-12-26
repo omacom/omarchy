@@ -12,6 +12,14 @@ scale-with-font  = true
 size-horizontal  = 24
 size-vertical    = 28
 
+[dock]
+icon-size          = 56
+apps-icon          = "skin-apps"
+background-alpha   = 0.75
+background-texture = "stripes(#f7f7f7 #e6e6e6 2)"
+border             = "#8a8a8a"
+border-width       = 1
+
 [hyprland]
 active-border            = "#b4b4b4"
 active-border-foreground = "#b4b4b4"
