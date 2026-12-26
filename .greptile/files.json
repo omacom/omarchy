@@ -209,6 +209,17 @@
       ]
     },
     {
+      "path": "docs/screensavers.md",
+      "description": "How a screensaver is launched, stopped and checked, and what the host gives it",
+      "scope": [
+        "bin/omarchy-screensaver-*",
+        "bin/omarchy-launch-screensaver",
+        "bin/omarchy-agent-look-screensaver",
+        "default/screensavers.qml",
+        "default/screensavers/**"
+      ]
+    },
+    {
       "path": "docs/boot.md",
       "description": "systemd-boot boot layout, ESP/XBOOTLDR partitions, omarchy-boot-* helpers, and Limine transition",
       "scope": [

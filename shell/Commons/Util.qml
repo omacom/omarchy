@@ -123,10 +123,10 @@ QtObject {
   }
 
   // A notification from the shell's own code, handed to the notification
-  // service in-process: "low" (the default), "normal" or "critical". The
+  // service in-process: "low", "normal" (the default) or "critical". The
   // command stands in only when that service isn't running here.
   function notify(summary, body, urgency) {
-    var level = urgency || "low"
+    var level = urgency || "normal"
     if (IpcRegistry.call("notifications", "notify", [summary, body || "", level]).ran) return
     execArgv(["omarchy-notification-send", "-u", level, summary].concat(body ? [body] : []))
   }
