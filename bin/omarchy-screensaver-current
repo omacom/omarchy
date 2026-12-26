@@ -5,7 +5,7 @@
 # Terminal Effects is in use until another is picked, and again once the one
 # picked is gone. Names are printed as their folders are named.
 if mapfile -t -n 2 names 2>/dev/null <~/.local/state/omarchy/current/screensaver.name &&
-  (( ${#names[@]} == 1 )) && [[ ${names[0]} =~ ^[a-z0-9][a-z0-9-]*$ ]] &&
+  (( ${#names[@]} == 1 )) &&
   omarchy-screensaver-list | grep -qxF -- "${names[0]}"; then
   echo "${names[0]}"
 else
