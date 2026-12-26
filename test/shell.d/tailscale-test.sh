@@ -832,9 +832,11 @@ pass "tailscale bridge connect routes each host to its own bridge"
 # named after.
 mkdir -p "$bridge_state/someone-gmail.com" "$bridge_state/someone.github"
 echo "MAGICDNS=tail1234.ts.net" >>"$bridge_state/example.com/env"
-printf 'TAILNET=someone@gmail.com\nPORT=1057\nMAGICDNS=tail5678.ts.net\n' >"$bridge_state/someone-gmail.com/env"
-printf 'TAILNET=someone.github\nPORT=1058\n' >"$bridge_state/someone.github/env"
+printf 'TAILNET=someone@gmail.com\nPORT=1057\nMAGICDNS=Tail5678.TS.Net.\n' >"$bridge_state/someone-gmail.com/env"
+printf 'TAILNET=someone.github\nPORT=1058\nMAGICDNS=evil.ts.net") || true; //\n' >"$bridge_state/someone.github/env"
 rules=$(XDG_STATE_HOME="$send_dir/state" "$ROOT/bin/omarchy-tailscale-bridge" proxy-rules)
+[[ $rules != *'evil.ts.net'* ]] || fail "bridge proxy rules ignore a malformed MagicDNS suffix" "$rules"
+pass "tailscale bridge ignores malformed MagicDNS suffixes"
 proxy_for() {
   RULES="$rules" node -e '
     const dnsDomainIs = (host, domain) => host.endsWith(domain)
@@ -930,7 +932,7 @@ if [[ $1 == --socket=* ]]; then
     sleep 0.3
     exit "${STUB_BRIDGE_UP_EXIT:-0}"
   elif [[ $1 == status ]]; then
-    printf '{"BackendState":"Running","AuthURL":"https://login.tailscale.com/a/bridge-new","CurrentTailnet":{"Name":"%s","MagicDNSSuffix":"tail9999.ts.net"}}\n' "${STUB_BRIDGE_JOINED:-37signals.com}"
+    printf '{"BackendState":"Running","AuthURL":"https://login.tailscale.com/a/bridge-new","CurrentTailnet":{"Name":"%s","MagicDNSSuffix":"Tail9999.TS.Net."}}\n' "${STUB_BRIDGE_JOINED:-37signals.com}"
     exit 0
   elif [[ $1 == logout ]]; then
     : >"$HOME/bridge-logged-out"

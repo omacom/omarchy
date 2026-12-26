@@ -59,19 +59,29 @@ bridges() {
 bridge_port() { sed -n 's/^PORT=//p' "$STATE_ROOT/$1/env"; }
 bridge_tailnet() { sed -n 's/^TAILNET=//p' "$STATE_ROOT/$1/env"; }
 
+valid_domain() {
+  [[ $1 =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]]
+}
+
 # The domains a bridge's websites live under: its MagicDNS suffix, known once
 # signed in, and the tailnet's own name when that's a domain the tailnet uses
 # (example.com), never one an account is named after (someone@gmail.com,
 # someone.github).
 bridge_domains() {
-  sed -n 's/^MAGICDNS=//p' "$STATE_ROOT/$1/env"
+  local magicdns
+  magicdns=$(sed -n 's/^MAGICDNS=//p' "$STATE_ROOT/$1/env")
+  magicdns="${magicdns,,}"
+  magicdns="${magicdns%.}"
+  if valid_domain "$magicdns"; then
+    echo "$magicdns"
+  fi
   tailnet_domain "$1"
 }
 
 tailnet_domain() {
   local tailnet
   tailnet=$(bridge_tailnet "$1")
-  if [[ $tailnet =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ && $tailnet != *.github ]]; then
+  if valid_domain "$tailnet" && [[ $tailnet != *.github ]]; then
     echo "$tailnet"
   fi
 }
@@ -220,8 +230,9 @@ offer_browser_restart() {
 
 # Remember the tailnet's MagicDNS suffix once signed in, for the proxy rules.
 record_magicdns() {
-  local suffix="$2" env="$STATE_ROOT/$1/env"
-  [[ -n $suffix ]] || return 0
+  local suffix="${2,,}" env="$STATE_ROOT/$1/env"
+  suffix="${suffix%.}"
+  valid_domain "$suffix" || return 0
   (
     flock 9
     sed -i '/^MAGICDNS=/d' "$env"
@@ -362,6 +373,8 @@ add_new() {
   status=$(timeout 5 tailscale --socket="$_stage/tailscaled.sock" status --json --peers=false 2>/dev/null || true)
   tailnet=$(jq -r '.CurrentTailnet.Name // empty' <<<"$status")
   magicdns=$(jq -r '.CurrentTailnet.MagicDNSSuffix // empty' <<<"$status")
+  magicdns="${magicdns,,}"
+  magicdns="${magicdns%.}"
   name=$(slug "$tailnet")
   [[ -n $name ]] || { echo "Could not determine which tailnet the bridge signed in to." >&2; refresh_shell; exit 1; }
 
@@ -394,7 +407,9 @@ add_new() {
       printf 'TAILNET=%s\nPORT=%s\nADDED_BY=%s\n' "$tailnet" "$(free_port)" "$attempt" >"$STATE_ROOT/$name/env"
     fi
     mv "$_stage/tailscaled.state" "$STATE_ROOT/$name/tailscaled.state"
-    [[ -n $magicdns ]] && printf 'MAGICDNS=%s\n' "$magicdns" >>"$STATE_ROOT/$name/env"
+    if valid_domain "$magicdns"; then
+      printf 'MAGICDNS=%s\n' "$magicdns" >>"$STATE_ROOT/$name/env"
+    fi
     write_config
   ) 9>"$STATE_ROOT/.lock"
 
