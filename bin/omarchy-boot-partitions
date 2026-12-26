@@ -43,9 +43,12 @@ refuse() {
 # The device an fstab source names, or nothing when it isn't there, or when a
 # FAT serial number names more than one partition.
 spec_device() {
-  local link
-  if [[ $1 == UUID=* ]] && (($(lsblk -nro UUID 2>/dev/null | grep -cxF "${1#UUID=}" || true) > 1)); then
-    return 0
+  local link uuids
+  if [[ $1 == UUID=* ]]; then
+    uuids=$(lsblk -nro UUID 2>/dev/null) || refuse "the partition UUIDs can't be listed"
+    if (($(grep -cxF -- "${1#UUID=}" <<<"$uuids" || true) > 1)); then
+      return 0
+    fi
   fi
   case $1 in
   UUID=*) link=$DISK_BY/by-uuid/${1#UUID=} ;;
@@ -63,7 +66,11 @@ spec_device() {
 # refusing where the two disagree.
 resolve() {
   local role=$1 mountpoint=$2 ftype="" fspec="" fdev="" ltype="" lsource="" ldev=""
-  read -r ftype fspec < <(awk -v m="$mountpoint" '$1 !~ /^#/ && $2 == m { print $3, $1; exit }' "$fstab" 2>/dev/null) || true
+  local row
+  row=$(awk -v m="$mountpoint" '$1 !~ /^#/ && $2 == m { print $3, $1 }' "$fstab") ||
+    refuse "can't read $fstab"
+  [[ $row != *$'\n'* ]] || refuse "multiple entries for $mountpoint in $fstab"
+  read -r ftype fspec <<<"$row"
   [[ -z $fspec ]] || fdev=$(spec_device "$fspec")
   if [[ $ftype == "vfat" && -z $fdev ]]; then
     refuse "fstab's $fspec for $mountpoint names no one partition that can be found"
@@ -74,6 +81,7 @@ resolve() {
     timeout 10 ls -d "$mountpoint/." >/dev/null 2>&1 || true
     read -r ltype lsource < <(findmnt -n -o FSTYPE,SOURCE --mountpoint "$mountpoint" 2>/dev/null | tail -n 1) || true
     [[ $ltype != "autofs" ]] || ltype=""
+    [[ $ltype != "vfat" || -n $lsource ]] || refuse "no source device for $mountpoint"
     [[ -z $ltype || -z $lsource ]] || ldev=$(readlink -f "${lsource%%\[*}")
   fi
   if [[ -n $ftype && -n $ltype && $ftype != "$ltype" ]]; then
@@ -108,7 +116,9 @@ if [[ -z $efi_type && -z $boot_type ]]; then
   refuse "no vfat EFI system partition at /efi or /boot"
 elif [[ -z $efi_type ]]; then
   # A lone XBOOTLDR partition isn't an ESP, whatever fstab forgot.
-  [[ $(lsblk -dno PARTTYPE "$boot_dev" 2>/dev/null) != "$XBOOTLDR_TYPE" ]] ||
+  parttype=$(lsblk -dno PARTTYPE "$boot_dev" 2>/dev/null) || parttype=""
+  [[ -n $parttype ]] || refuse "the partition type of /boot ($boot_dev) can't be read"
+  [[ $parttype != "$XBOOTLDR_TYPE" ]] ||
     refuse "/boot ($boot_dev) is an XBOOTLDR partition, but no ESP is at /efi"
   esp=/boot boot=/boot
 elif [[ -z $boot_type ]]; then

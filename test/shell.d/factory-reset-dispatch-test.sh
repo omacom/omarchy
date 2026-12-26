@@ -192,7 +192,13 @@ fixture() {
 mkdir -p "$tmp/helpers"
 ln -sfn "$ROOT/bin/omarchy-boot-partitions" "$tmp/helpers/omarchy-boot-partitions"
 printf '#!/bin/bash\necho limine\n' >"$tmp/helpers/omarchy-boot-backend"
-chmod +x "$tmp/helpers/omarchy-boot-backend"
+# The placeholder ESP is a regular file, so supply its partition type.
+cat >"$tmp/helpers/lsblk" <<'SH'
+#!/bin/bash
+[[ $* == "-dno PARTTYPE $TMP/esp" ]] || exit 1
+echo c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+SH
+chmod +x "$tmp/helpers/omarchy-boot-backend" "$tmp/helpers/lsblk"
 
 run() {
   local mode=$1 platform=$2
