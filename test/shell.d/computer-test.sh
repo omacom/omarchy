@@ -690,6 +690,9 @@ a11y._atspi = sheet_atspi
 
 # A note shows only what can be seen of its control, and never on another that took its place.
 from omarchy_computer import note
+import tempfile
+import time as _time
+from pathlib import Path
 class Placed(Tree):
   def __init__(self, role, name, box, *children):
     super().__init__(role, name, *children)
@@ -721,6 +724,21 @@ with patch.object(hypr, "monitors", return_value=[screen]), patch.object(hypr, "
   assert pointed.place() is None, "covered"
   there.return_value = [{**noted.window, "visible": False}]
   assert pointed.place() is None, "on another workspace"
+  # Nothing is looked for there until Hyprland tells of a change.
+  told, looked = Path(tempfile.mkdtemp()) / "events", []
+  with socket.socket(socket.AF_UNIX) as hyprland, patch.object(note.watch, "_socket_path", return_value=told), patch("builtins.print"), patch.object(note.Followed, "of", return_value=pointed), \
+       patch.object(pointed, "alive", return_value=True), patch.object(pointed, "place", side_effect=lambda: looked.append(1)):
+    hyprland.bind(str(told))
+    hyprland.listen()
+    pointed.hidden = True
+    following = threading.Thread(target=note.follow, args=("{}",))
+    following.start()
+    events, _ = hyprland.accept()
+    _time.sleep(0.6)
+    assert len(looked) <= 2, looked
+    events.close()
+    following.join(5)
+    assert not following.is_alive()
   there.return_value = []
   try:
     pointed.place()

@@ -6,10 +6,12 @@ workspace, so it never points at something else."""
 
 import json
 import os
+import select
+import socket
 import subprocess
 import time
 
-from . import a11y, hypr
+from . import a11y, hypr, watch
 from .errors import ComputerError, Usage
 
 LONGEST = 200
@@ -57,7 +59,7 @@ class Followed:
   def __init__(self, target, node, role: str):
     self.target, self.node, self.role = target, node, role
     self.name, self.rows = a11y._label(node), self._rows()
-    self.path = self._path()
+    self.path, self.hidden = self._path(), False
 
   @classmethod
   def of(cls, reference: dict):
@@ -107,7 +109,8 @@ class Followed:
     window = next((w for w in windows if w["address"] == target.window["address"]), None)
     if window is None:
       raise ComputerError("The window closed")
-    if not window["visible"]:
+    self.hidden = not window["visible"]
+    if self.hidden:
       return None
     if any(window[k] != target.window[k] for k in ("width", "height", "scale")):
       target.window = window
@@ -139,7 +142,7 @@ def follow(reference: str) -> None:
   reference, parent = json.loads(reference), os.getppid()
   hypr.FOREGROUND = True
   found, said, seen = Followed.of(reference), False, time.monotonic()
-  looked = seen
+  looked, events = seen, None
   while os.getppid() == parent and time.monotonic() - seen < GONE:
     if found is not None and not found.alive():
       found = None
@@ -151,4 +154,11 @@ def follow(reference: str) -> None:
     if place != said:
       print(json.dumps(place), flush=True)
       said = place
-    time.sleep(EVERY)
+    if found is None or not found.hidden:
+      events = None
+      time.sleep(EVERY)
+    elif events is None:  # on another workspace: nothing to look for until Hyprland tells of a change, from here on
+      events = socket.socket(socket.AF_UNIX)
+      events.connect(str(watch._socket_path()))
+    elif select.select([events], [], [], 60)[0] and not events.recv(65536):
+      return
