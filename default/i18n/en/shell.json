@@ -49,6 +49,10 @@
   "agents.lastUpdatedUnknown": "Last updated time unavailable",
   "agents.limitsPaused": "Limits paused",
   "agents.makeSomethingCool": "VIBE STUDIOS",
+  "agents.omiBrain": "Choose its brain",
+  "agents.omiConnect": "Connect %1",
+  "agents.omiSetUp": "Set up Omi",
+  "agents.omiTalk": "Talk to Omi",
   "agents.merged": {
     "one": "Merged from %1 device",
     "other": "Merged from %1 devices"

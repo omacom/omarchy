@@ -719,6 +719,8 @@ const evalKeyNav = (opts) => {
     pasteLinkShown: false,
     providers: [],
     makesOpenIndex: -1,
+    omiShown: false,
+    omiActions: [],
     starterShown: false,
     starterPrompts: [{ kind: 'web' }],
     starterColumns: 2,

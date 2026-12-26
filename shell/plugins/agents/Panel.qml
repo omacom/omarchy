@@ -199,6 +199,8 @@ Panel {
         if (needsSignIn(providers[p])) rows.push([{ kind: "providerSignin", index: p }])
         if (localLogsShown(providers[p])) rows.push([{ kind: "localLogs", index: p }])
       }
+      for (var i = 0; omiShown && i < omiActions.length; i += starterColumns)
+        rows.push(omiActions.slice(i, i + starterColumns).map(function(action, at) { return { kind: "omi", index: i + at } }))
       if (starterShown) {
         for (var j = 0; j < starterPrompts.length; j += starterColumns) {
           var tiles = []
@@ -1205,6 +1207,26 @@ Panel {
   })
   readonly property bool starterShown: indexShown && starterAgentReady
 
+  // Omi, the voice agent on Super + D. Until it has a voice there is only its
+  // setup, which asks first, as the hotkey does.
+  readonly property bool omiShown: indexShown
+  readonly property bool omiReady: Object.keys(localModels).some(function(id) {
+    return localModels[id] && localModels[id].kind === "voice" && ["installing", "removing"].indexOf(localModels[id].unit) < 0
+  })
+  readonly property var omiActions: omiReady ? [
+    { kind: "talk", glyph: "󰍬", label: Commons.I18n.t("agents.omiTalk") },
+    { kind: "brain", glyph: "󰧑", label: Commons.I18n.t("agents.omiBrain") },
+    { kind: "link", glyph: "󰿯", label: Commons.I18n.t("agents.omiConnect").arg("Link") },
+    { kind: "shop", glyph: "󰄐", label: Commons.I18n.t("agents.omiConnect").arg("Shop") }
+  ] : [{ kind: "talk", glyph: "󰍬", label: Commons.I18n.t("agents.omiSetUp") }]
+
+  function runOmi(kind) {
+    root.close()
+    if (kind === "talk") Util.execArgv(["omarchy-voice", "start"])
+    else if (kind === "brain") Util.execArgv(["omarchy-voice", "brain", "--menu"])
+    else Util.execArgv(["omarchy-launch-floating-terminal-with-presentation", "omarchy agent browser card --use " + kind])
+  }
+
   function startPrompt(kind) {
     root.close()
     Util.execArgv(["omarchy-studio", "--new", kind])
@@ -1327,6 +1349,7 @@ Panel {
     else if (target.kind === "makeToggle") openMakes(target.index)
     else if (target.kind === "providerDesktop") launchDesktop(providers[target.index])
     else if (target.kind.indexOf("make:") === 0) runLine(providers[target.index], target.kind.slice(5))
+    else if (target.kind === "omi") runOmi(omiActions[target.index].kind)
     else if (target.kind === "starter") startPrompt(starterPrompts[target.index].kind)
     else if (target.kind === "providerSignin") signInAgain(providers[target.index], providers[target.index].account || null)
     else if (target.kind === "localUpdate") runLocalAction(providers[target.index].localModel, "update")
@@ -2326,6 +2349,46 @@ Panel {
             }
           }
 
+          // ---------- Omi ----------
+          PanelSeparator {
+            visible: root.omiShown
+            foreground: root.foreground
+          }
+
+          Column {
+            visible: root.omiShown
+            width: parent.width
+            spacing: Style.space(12)
+
+            PanelSectionHeader {
+              text: "OMI"  // i18n: ignore
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+            }
+
+            Grid {
+              id: omiGrid
+              width: parent.width
+              columns: Math.min(root.starterColumns, root.omiActions.length)
+              spacing: Style.space(10)
+
+              Repeater {
+                model: root.omiActions
+
+                StarterTile {
+                  required property var modelData
+                  required property int index
+                  hasCursor: root.hasKey("omi", index)
+                  onHovered: root.hoverAt("omi", index)
+                  width: (omiGrid.width - omiGrid.spacing * (omiGrid.columns - 1)) / omiGrid.columns
+                  glyph: modelData.glyph
+                  title: modelData.label
+                  onClicked: root.runOmi(modelData.kind)
+                }
+              }
+            }
+          }
+
           // ---------- Vibe Studios ----------
           PanelSeparator {
             visible: root.starterShown
@@ -2360,6 +2423,7 @@ Panel {
                   width: (tileGrid.width - tileGrid.spacing * (tileGrid.columns - 1)) / tileGrid.columns
                   glyph: modelData.glyph
                   title: modelData.label
+                  tooltip: Commons.I18n.t("agents.startOnNew").arg(title.toLowerCase())
                   onClicked: root.startPrompt(modelData.kind)
                 }
               }
@@ -3715,6 +3779,7 @@ Panel {
     signal hovered()
     property string glyph: ""
     property string title: ""
+    property string tooltip: ""
     property bool hasCursor: false
     readonly property bool hot: hasCursor || tileMouse.containsMouse
     implicitHeight: tileBody.implicitHeight + Style.space(20)
@@ -3757,8 +3822,8 @@ Panel {
     }
 
     PanelToolTip {
-      visible: tileMouse.containsMouse
-      text: Commons.I18n.t("agents.startOnNew").arg(tile.title.toLowerCase())
+      visible: tile.tooltip !== "" && tileMouse.containsMouse
+      text: tile.tooltip
     }
   }
 
