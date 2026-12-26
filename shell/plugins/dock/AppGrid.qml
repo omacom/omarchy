@@ -221,6 +221,7 @@ Item {
       radius: Style.cornerRadius
       color: Commons.Color.menu.background
       fillGradient: Commons.Color.menu.backgroundGradient
+      shadowSection: "menu"
       borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, root.borderWidth)
       padding: root.contentMargin
       opacity: root.dragging ? 0 : 1
@@ -508,6 +509,7 @@ Item {
       radius: Style.cornerRadius
       color: Commons.Color.popups.background
       fillGradient: Commons.Color.popups.backgroundGradient
+      shadowSection: "popups"
       borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
       padding: Style.spacing.sm
 

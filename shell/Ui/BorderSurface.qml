@@ -9,6 +9,9 @@ import qs.Commons
 CornerRectangle {
   id: root
 
+  // Opt in only on outer cards, never ordinary controls or the bar.
+  property string shadowSection: ""
+  readonly property var shadowSpec: shadowSection ? Shadow.surfaceSpec(shadowSection) : null
   property var borderSpec: Border.none()
   property real padding: 0
   property real topPadding: padding
@@ -28,6 +31,17 @@ CornerRectangle {
 
   border.color: Border.canUseNative(borderSpec) ? Border.color(borderSpec) : "transparent"
   border.width: !drawsShape && Border.canUseNative(borderSpec) ? Border.uniformWidth(borderSpec) : 0
+
+  Loader {
+    anchors.fill: parent
+    z: -1
+    active: root.shadowSpec !== null && root.shadowSpec.enabled
+    sourceComponent: SurfaceShadow {
+      spec: root.shadowSpec
+      radius: root.radius
+      roundingPower: root.roundingPower
+    }
+  }
 
   Loader {
     anchors.fill: parent
