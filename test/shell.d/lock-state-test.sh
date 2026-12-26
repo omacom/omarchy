@@ -166,6 +166,10 @@ assertEqual(seq[2].version, 3, 'switching to B advances lock backgroundVersion t
 assertEqual(seq[3].version, 4, 'returning to A advances lock backgroundVersion to 4 even if mtime/size matched')
 assertEqual(seq[4].version, 5, 'subsequent overwrite of A advances lock backgroundVersion to 5')
 
+const dangling = runReadlink(['/wall/a.webp\nsig-a\n', '/wall/gone.webp\n\n'])
+assertEqual(dangling[1].path, '/wall/a.webp', 'a dangling link keeps the last usable lock wallpaper')
+assertEqual(dangling[1].version, 1, 'a failed stat does not invalidate the lock wallpaper cache')
+
 // Wire the REAL Background helpers into lock/Service helpers.
 const dp1 = { name: 'DP-1' }
 const hdmi1 = { name: 'HDMI-A-1' }
@@ -224,6 +228,13 @@ bgCtx.displayedBackground = '/wall/outgoing.webp'
 bgCtx.currentBackground = '/wall/a.webp'
 assertEqual(lockCtx.desktopStillEntry(dp1), null, 'animated transition does not claim desktop cache before displayedBackground switches')
 assertEqual(lockCtx.desktopStillPending(dp1), false, 'animated transition does not suppress lock preload')
+bgCtx.incomingBackground = '/wall/next.webp'
+assertEqual(lockCtx.desktopStillPending(dp1), true, 'a live reveal defers hidden preloads while the theme changes')
+lockCtx.lockRequested = true
+assertEqual(lockCtx.desktopStillPending(dp1), false, 'locking during a reveal loads the wallpaper immediately')
+lockCtx.lockRequested = false
+bgCtx.incomingBackground = ''
+assertEqual(lockCtx.desktopStillPending(dp1), false, 'the hidden preload resumes even if the displayed path did not change')
 bgCtx.displayedBackground = '/wall/a.webp'
 
 // Unsized desktop panel (0x0 decodeSize, no probe running): preload stays active.
@@ -323,6 +334,178 @@ probeCtx.path = '/home/user/.cache/omarchy/background-transitions/next-1234'
 probeCtx.sizeProbeOut.text = '1920 1080\nsig-tmp\n'
 probeCtx.runExited(0)
 assertEqual(probeCtx.seenPathSignatures[probeCtx.path], undefined, 'transient transition snapshot is not retained in seenPathSignatures')
+
+// Probing an incoming path whose signature changed while another wallpaper is
+// still displayed must defer reloadVersion until the incoming path takes over
+// base, so base never reloads a deleted outgoing theme file mid-transition.
+const consumePendingReloadFn = backgroundQml.match(/function consumePendingReload\(path\) \{[\s\S]*?\n  \}/)[0]
+const deferredProbeCtx = {
+  path: '/wall/next.webp',
+  displayedBackground: '/wall/old.webp',
+  nativeSizes: {},
+  seenPathSignatures: { '/wall/next.webp': 'sig-old' },
+  pendingReloadPaths: {},
+  reloadVersion: 4,
+  sizeQueue: ['/wall/next.webp'],
+  sizeProbeOut: { text: '1920 1080\nsig-new\n' },
+  probeNextSize() {}
+}
+deferredProbeCtx.root = deferredProbeCtx
+deferredProbeCtx.sizeProbe = deferredProbeCtx
+require('vm').runInNewContext(`function runExited(exitCode) {${sizeProbeExited}}\n${consumePendingReloadFn}`, deferredProbeCtx)
+deferredProbeCtx.runExited(0)
+assertEqual(deferredProbeCtx.reloadVersion, 4, 'probing changed incoming path does not bump reloadVersion while outgoing path is displayed')
+assertEqual(deferredProbeCtx.pendingReloadPaths['/wall/next.webp'], true, 'changed incoming path queues a deferred reloadVersion bump')
+deferredProbeCtx.consumePendingReload('/wall/next.webp')
+assertEqual(deferredProbeCtx.reloadVersion, 5, 'consuming deferred reload bumps reloadVersion when incoming path becomes displayed')
+assertEqual(deferredProbeCtx.pendingReloadPaths['/wall/next.webp'], undefined, 'deferred reload marker is cleared once consumed')
+
+// Exercise real recoverBackground, transitionBackground, and maybeFinishTransition:
+// - recoverBackground does not abort a running reveal
+// - transitionBackground resets revealProgress before assigning incomingBackground
+// - interrupting finishingTransition while base is unready queues the switch
+//   until base finishes handing off, avoiding an all-layers-empty dropout
+const recoverFn = backgroundQml.match(/function recoverBackground\(failedPath\) \{[\s\S]*?\n  \}/)[0]
+const transitionFn = backgroundQml.match(/function transitionBackground\(fromPath, path, finalPath, instant, force\) \{[\s\S]*?\n  \}/)[0]
+const anyFailedFn = backgroundQml.match(/function anyBackgroundFailed\(\) \{[\s\S]*?\n  \}/)[0]
+const maybeFinishFn = backgroundQml.match(/function maybeFinishTransition\(\) \{[\s\S]*?\n  \}/)[0]
+const replaceFailedBaseFn = backgroundQml.match(/function replaceFailedBase\(path\) \{[\s\S]*?\n  \}/)[0]
+const baseFailedFn = backgroundQml.match(/function baseFailed\(path\) \{[\s\S]*?\n  \}/)[0]
+const observedRevealProgress = []
+const panelMock = {
+  maskReady: false,
+  layerWarmed: false,
+  backgroundFailed: false,
+  maybeStartReveal() { observedRevealProgress.push(transCtx.revealProgress) }
+}
+let incomingVal = ''
+const transCtx = {
+  displayedBackground: '/wall/a.webp',
+  currentBackground: '/wall/a.webp',
+  oldBackground: '',
+  preparedBackground: '',
+  lastTransitionPath: '',
+  failedBackground: '',
+  pendingReloadPaths: {},
+  sizeQueue: [],
+  queuedTransition: null,
+  finishingTransition: false,
+  ready: true,
+  suspended: false,
+  backgroundVersion: 0,
+  reloadVersion: 0,
+  revealStartedVersion: -1,
+  recoverVersion: -1,
+  revealProgress: 1,
+  recoverProc: { running: false },
+  preparedBackgroundTimer: { stop() {} },
+  revealAnimation: { stop() {} },
+  revealGraceTimer: { stop() {} },
+  backgrounds: { instances: [panelMock] },
+  isVideo: path => path.endsWith('.mp4'),
+  requestNativeSize() {},
+  pruneNativeSizes() {}
+}
+Object.defineProperty(transCtx, 'incomingBackground', {
+  get() { return incomingVal },
+  set(v) {
+    incomingVal = v
+    if (v) observedRevealProgress.push(transCtx.revealProgress)
+  }
+})
+transCtx.root = transCtx
+const handoffReady = backgroundQml.match(/readonly property bool handoffReady: ([^\n]+)/)?.[1] || 'ready'
+require('vm').runInNewContext(`${consumePendingReloadFn}\n${recoverFn}\n${transitionFn}\n${anyFailedFn}\n${maybeFinishFn}\n${replaceFailedBaseFn}\n${baseFailedFn}`, transCtx)
+require('vm').runInNewContext(`Object.defineProperty(root, 'handoffReady', { get() { return ${handoffReady} } })`, transCtx)
+
+transCtx.transitionBackground('', '/wall/b.webp', '/wall/b.webp', false, false)
+assertEqual(observedRevealProgress[0], 0, 'revealProgress resets to 0 before incomingBackground is assigned')
+assertEqual(transCtx.incomingBackground, '/wall/b.webp', 'transition sets incomingBackground')
+
+transCtx.recoverBackground('/wall/a.webp')
+assertEqual(transCtx.recoverProc.running, false, 'recoverBackground ignores base errors while a transition covers base')
+
+// Interrupt during finishingTransition before base finishes decoding B.
+transCtx.displayedBackground = '/wall/b.webp'
+transCtx.finishingTransition = true
+transCtx.revealProgress = 1
+transCtx.ready = false
+transCtx.transitionBackground('', '/wall/c.webp', '/wall/c.webp', false, false)
+assertEqual(transCtx.incomingBackground, '/wall/b.webp', 'interrupting finishingTransition keeps incomingLayer covering unready base')
+assertEqual(transCtx.currentBackground, '/wall/c.webp', 'interrupting switch still updates currentBackground immediately')
+assert(transCtx.queuedTransition && transCtx.queuedTransition.path === '/wall/c.webp', 'interrupting switch is queued until base is ready')
+
+// A video chosen while a still is queued must not have that still replayed.
+transCtx.transitionBackground('', '/wall/d.mp4', '/wall/d.mp4', false, false)
+assertEqual(transCtx.queuedTransition, null, 'a video choice drops the older queued still')
+assertEqual(transCtx.currentBackground, '/wall/d.mp4', 'the video stays the current background')
+transCtx.transitionBackground('', '/wall/c.webp', '/wall/c.webp', false, false)
+
+// Once base becomes ready, maybeFinishTransition flushes the queued switch.
+transCtx.ready = true
+transCtx.maybeFinishTransition()
+assertEqual(transCtx.queuedTransition, null, 'maybeFinishTransition consumes queuedTransition once base is ready')
+assertEqual(transCtx.incomingBackground, '/wall/c.webp', 'queued transition starts once base has presented the previous still')
+assertEqual(transCtx.oldBackground, '/wall/b.webp', 'queued transition uses the settled still as oldBackground')
+
+// A same-path handoff keeps its cover while it refreshes the existing dimensions.
+const finishReveal = backgroundQml.match(/id: revealAnimation[\s\S]*?onFinished: \{([\s\S]*?)\n    \}/)[1]
+const requestNativeSize = backgroundQml.match(/function requestNativeSize\([^)]*\) \{[\s\S]*?\n  \}/)[0]
+Object.assign(transCtx, {
+  displayedBackground: '/wall/c.webp',
+  nativeSizes: { '/wall/c.webp': { width: 1920, height: 1080, signature: 'old' } },
+  Qt: { callLater: fn => fn() },
+  probeNextSize() {}
+})
+require('vm').runInNewContext(`${requestNativeSize}\nfunction finishReveal() {${finishReveal}}`, transCtx)
+transCtx.finishReveal()
+assertEqual(transCtx.sizeQueue[0], '/wall/c.webp', 'same-path handoff refreshes the wallpaper metadata')
+assertEqual(transCtx.nativeSizes['/wall/c.webp'].width, 1920, 'the existing decode size remains usable while probing')
+assertEqual(transCtx.incomingBackground, '/wall/c.webp', 'the handoff keeps the incoming frame until re-probed')
+transCtx.transitionBackground('', '/wall/d.webp', '/wall/d.webp', false, false)
+assertEqual(transCtx.queuedTransition.path, '/wall/d.webp', 'a switch waits for the same-path probe before replacing the cover')
+transCtx.sizeQueue = ['/wall/d.webp']
+transCtx.maybeFinishTransition()
+assertEqual(transCtx.incomingBackground, '/wall/d.webp', 'the waiting switch starts once the probe finishes')
+// The other cases below exercise transition state without a size probe.
+transCtx.sizeQueue = []
+transCtx.queuedTransition = null
+transCtx.incomingBackground = '/wall/c.webp'
+transCtx.requestNativeSize = () => {}
+
+// A base that fails with a switch queued takes the queued still under the
+// incoming frame, which stays as the cover.
+transCtx.displayedBackground = '/wall/c.webp'
+transCtx.finishingTransition = true
+transCtx.revealProgress = 1
+transCtx.ready = false
+transCtx.transitionBackground('', '/wall/e.webp', '/wall/e.webp', false, false)
+panelMock.backgroundFailed = true
+transCtx.baseFailed('/wall/c.webp')
+assertEqual(transCtx.displayedBackground, '/wall/e.webp', 'a failed base takes the queued still')
+assertEqual(transCtx.incomingBackground, '/wall/c.webp', 'the incoming frame keeps covering a failed base')
+assertEqual(transCtx.queuedTransition, null, 'the queued switch is consumed by the failed base')
+assertEqual(transCtx.recoverProc.running, false, 'a failed base with a queued switch does not start recovery')
+
+// A switch arriving after base already failed must not wait on a base that
+// will never become ready.
+transCtx.transitionBackground('', '/wall/f.webp', '/wall/f.webp', false, false)
+assertEqual(transCtx.queuedTransition, null, 'a switch is not queued behind a failed base')
+assertEqual(transCtx.displayedBackground, '/wall/f.webp', 'a switch after a failed base replaces it')
+assertEqual(transCtx.incomingBackground, '/wall/c.webp', 'the incoming frame still covers the replaced base')
+
+// With nothing queued, a base that fails after its reveal resolves the link
+// again, and what recovery finds also goes under the cover.
+transCtx.baseFailed('/wall/f.webp')
+assertEqual(transCtx.recoverProc.running, true, 'recoverBackground runs when the new background fails after its reveal')
+transCtx.transitionBackground('', '/wall/g.webp', '/wall/g.webp', true, true)
+assertEqual(transCtx.displayedBackground, '/wall/g.webp', 'recovery replaces a failed base')
+assertEqual(transCtx.incomingBackground, '/wall/c.webp', 'recovery keeps the incoming frame covering base')
+
+// A forced switch to the path base failed on reloads it rather than waiting.
+const reloadsBefore = transCtx.reloadVersion
+transCtx.transitionBackground('', '/wall/g.webp', '/wall/g.webp', false, true)
+assertEqual(transCtx.reloadVersion, reloadsBefore + 1, 'a failed base asked for the same path loads it again')
 
 // While readlinkProc is refreshing after desktop switched A -> B, unlocked preload defers instead of decoding outgoing A.
 bgCtx.displayedBackground = '/wall/c.webp'
