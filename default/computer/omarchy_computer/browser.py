@@ -1425,7 +1425,7 @@ def run(verb: str, argv: list, tab: str | None = None):
     return card.forget() if a.forget else card.ask(), a.json
   if verb == "shop":
     from . import offers
-    if (a.query is None) == (a.order is None):
+    if bool(a.query) == (a.order is not None):
       raise Usage("Say what to look for, or give --order the number of an offer")
     result = offers.search(a.query, buying=bool(whole)) if a.query else offers.order(a.order, a.quantity, a.confirm)
     if "open" not in result:
