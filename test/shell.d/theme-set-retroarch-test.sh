@@ -61,3 +61,11 @@ rm "$out/rgui-theme.cfg"
 run
 grep -q '^rgui_entry_hover_color = "0xFFd6e2ee"$' "$out/rgui-theme.cfg" || fail "colors written with alpha or as rgb() are read" "$(cat "$out/rgui-theme.cfg" 2>&1)"
 pass "colors written with alpha or as rgb() are read"
+
+# A partial set of cores is a successful listing, even without the final PSP core.
+mkdir "$test_dir/cores"
+touch "$test_dir/cores/mesen_libretro.so"
+sed "s|^core_dir=.*|core_dir=\"$test_dir/cores\"|" "$ROOT/bin/omarchy-games-retro-cores" >"$test_dir/list"
+cores=$(bash "$test_dir/list") || fail "listing installed cores returned failure"
+[[ $cores == "Nintendo NES / Famicom (mesen)" ]] || fail "expected only the NES core"
+pass "list installed RetroArch cores without PSP"
