@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Send files to a Circle machine or guest into ~/Downloads
+# omarchy:summary=Send files to a Circle machine's ~/Downloads. To send folders, pass their paths on the command line.
 # omarchy:args=<peer> [file...]
 # omarchy:complete=omarchy-circle-peers
 # omarchy:examples=omarchy circle drop nyc-a2 report.pdf | omarchy circle drop nyc-a2
