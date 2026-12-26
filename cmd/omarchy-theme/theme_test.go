@@ -2053,3 +2053,50 @@ func TestStagedBackgroundSelectionAndVideoSnapshots(t *testing.T) {
 		t.Fatalf("recovery failed: link=%q err=%v", linked, err)
 	}
 }
+
+func TestRunThemeHooksDoesNotBlockOnBackgroundChild(t *testing.T) {
+	tmp := t.TempDir()
+	home := filepath.Join(tmp, "home")
+	hookDir := filepath.Join(home, ".config/omarchy/hooks/theme-set.d")
+	if err := os.MkdirAll(hookDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	pidFile := filepath.Join(tmp, "bg.pid")
+	hookScript := fmt.Sprintf("#!/bin/bash\nsleep 5 &\necho $! > %q\n", pidFile)
+	if err := os.WriteFile(filepath.Join(hookDir, "bg-child"), []byte(hookScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		if data, err := os.ReadFile(pidFile); err == nil {
+			if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil && pid > 0 {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
+		}
+	})
+
+	repoBin, err := filepath.Abs("../../bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", repoBin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	errFile, err := os.Create(filepath.Join(tmp, "hook.stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer errFile.Close()
+
+	start := time.Now()
+	runThemeHooks("alpha", errFile)
+	elapsed := time.Since(start)
+
+	if !fileExists(pidFile) {
+		t.Fatal("theme-set.d hook did not execute")
+	}
+	if elapsed >= 2*time.Second {
+		t.Fatalf("runThemeHooks blocked for %v waiting on background child stdout", elapsed)
+	}
+}

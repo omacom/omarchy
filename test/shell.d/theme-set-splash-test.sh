@@ -296,9 +296,13 @@ if (( EUID == 0 )) || unshare --user --map-root-user --mount true 2>/dev/null; t
   ns_dir="$test_tmp/ns-login"
   ns_boot="$test_tmp/ns-boot"
   ns_bin="$test_tmp/ns-local-bin"
+  ns_untrusted="$test_tmp/ns-untrusted-bin"
   ns_decoy="$test_tmp/decoy-target"
-  mkdir -p "$ns_dir" "$ns_boot" "$ns_bin"
+  mkdir -p "$ns_dir" "$ns_boot" "$ns_bin" "$ns_untrusted"
+  ln -s "$ROOT/cmd/omarchy-theme/build/omarchy-theme-core" "$ns_bin/omarchy-theme-core"
   ln -s "$ROOT/bin/omarchy-theme-set-splash-icon" "$ns_bin/omarchy-theme-set-splash-icon"
+  printf '#!/bin/bash\nexit 99\n' >"$ns_untrusted/omarchy-theme-core"
+  chmod +x "$ns_untrusted/omarchy-theme-core"
   printf 'untouched' >"$ns_decoy"
   ln -s "$ns_decoy" "$ns_dir/shutdown.png"
 
@@ -331,7 +335,7 @@ EOF
     if (( EUID != 0 )); then
       unshare_cmd=(unshare --user --map-root-user --mount)
     fi
-    "${unshare_cmd[@]}" bash -euo pipefail -c '
+    PATH="$ns_untrusted:$PATH" "${unshare_cmd[@]}" bash -euo pipefail -c '
       mount --bind "$1" /var/lib/omarchy/login
       mount --bind "$2" "$3"
       mount --bind "$4" /usr/local/bin

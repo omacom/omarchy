@@ -1093,12 +1093,7 @@ func applyOtherThemeCommands(detached bool, themeName, appliedGen, introToken st
 		failed = append(failed, moreFailed...)
 	}
 	releaseFlock(retintLock)
-
-	// Call user hook after releasing the retint lock so hooks can switch themes without deadlocking.
-	hook := exec.Command("omarchy-hook", "theme-set", themeName)
-	hook.Stdout = io.Discard
-	hook.Stderr = batchIO.stderr
-	_ = hook.Run()
+	runThemeHooks(themeName, batchIO.stderr)
 
 	if themeStillCurrent(appliedGen) && len(failed) > 0 {
 		joined := strings.Join(failed, " ")
@@ -1109,6 +1104,15 @@ func applyOtherThemeCommands(detached bool, themeName, appliedGen, introToken st
 			_ = exec.Command("omarchy-notification-send", title, body).Run()
 		}
 	}
+}
+
+func runThemeHooks(themeName string, stderr io.Writer) {
+	// Call user hook after releasing the retint lock so hooks can switch themes without deadlocking.
+	// Leave Stdout nil (os.DevNull) rather than io.Discard so os/exec does not create an OS pipe
+	// that would block hook.Run() if a hook spawns a background process without closing stdout.
+	hook := exec.Command("omarchy-hook", "theme-set", themeName)
+	hook.Stderr = stderr
+	_ = hook.Run()
 }
 
 func spawnDetachedRetint(themeName, appliedGen, introToken string, failedVisible []string) error {
