@@ -452,7 +452,11 @@ Item {
   property bool jumpedSinceMove: false
 
   function queueSize(key, w, h) {
-    if (key === arriving) { noteSize(key, w, h); return }
+    if (key === arriving) {
+      if (Math.abs((widths[key] || 0) - w) >= 0.5) widths[key] = w
+      if (Math.abs((heights[key] || 0) - h) >= 0.5) heights[key] = h
+      return
+    }
     pendingSizes[key] = { width: w, height: h }
     Qt.callLater(flushSizes)
   }
@@ -498,16 +502,6 @@ Item {
       })
     }
     if (checkKeyboard) keepSelectionInReach()
-  }
-
-  // Fed target sizes, never mid-animation ones, so layout moves on events.
-  function noteSize(key, w, h, instant) {
-    if (key === arriving) {
-      if (Math.abs((widths[key] || 0) - w) >= 0.5) widths[key] = w
-      if (Math.abs((heights[key] || 0) - h) >= 0.5) heights[key] = h
-      return
-    }
-    applySizes([{ key: key, w: w, h: h }], instant)
   }
 
   // ------------------------------------------------------- the scene clock

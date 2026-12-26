@@ -1571,7 +1571,7 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
     settled() {},
     keepSelectionInReach() {},
   })
-  runIn(s, 'at', 'layoutWith', 'snapshot', 'commit', 'retarget', 'land', 'landed', 'queueSize', 'flushSizes', 'applySizes', 'noteSize')
+  runIn(s, 'at', 'layoutWith', 'snapshot', 'commit', 'retarget', 'land', 'landed', 'queueSize', 'flushSizes', 'applySizes')
   let notifyingPlacements = false, reentrantReads = 0, rev = 0, retargetCalls = 0
   const baseRetarget = s.retarget
   s.retarget = function(...args) { retargetCalls++; return baseRetarget.apply(this, args) }
@@ -1678,7 +1678,7 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
 { // Ending a hover during dismissal still supplies the size if the card comes back.
   const s = newCapacityScope()
   Object.assign(s, { expanded: false, jumpedSinceMove: false, sceneRun: { running: false } })
-  runIn(s, 'queueSize', 'flushSizes', 'applySizes', 'noteSize')
+  runIn(s, 'queueSize', 'flushSizes', 'applySizes')
   const note = s.fakeNotification(1, 'Compact toast')
   note.body = ''
   note.actions = []
