@@ -331,7 +331,8 @@ def main(argv: list[str] | None = None) -> int:
   if args.quality is not None:
     query_base["quality"] = str(args.quality)
 
-  opener = urllib.request.build_opener(_NoRedirect)
+  # The model is on this machine or the tailnet, which no proxy has a part in.
+  opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
   label = target.get("label", "upscale")
   endpoint = target["endpoint"]
 
