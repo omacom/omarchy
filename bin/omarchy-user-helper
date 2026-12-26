@@ -152,8 +152,7 @@ undo_add() {
   local name=$1 uid
   uid=$(id -u "$name" 2>/dev/null) || true
   [[ -z $disk ]] || (kill_slots $(slots_for "$uid")) || true
-  # Alone again, the owner's key goes back to being the only one.
-  [[ -z $disk || -e $PEOPLE ]] || prune_labels .
+  [[ -z $disk || -e $PEOPLE ]] || prune_labels "select(.uid == \"$caller_uid\")"
   userdel -r "$name" 2>/dev/null
 }
 
@@ -256,7 +255,12 @@ delete() {
 
   if [[ ( -e $PEOPLE || -n $disk ) && $(omarchy-user-list | wc -l) == 1 ]]; then
     rm -f "$PEOPLE"
-    [[ -z $disk ]] || prune_labels .
+    # Alone again, the caller's key goes back to being the only one, also when a
+    # restored snapshot forgot someone: it would open the caller's desktop.
+    if [[ -n $disk ]]; then
+      kill_slots $(header | jq -r --arg type "$TOKEN" --arg uid "$caller_uid" '.tokens[] | select(.type == $type and .uid != $uid) | .keyslots[]')
+      prune_labels .
+    fi
     omarchy-system-login "$caller" ${disk:+--autologin}
   fi
 }
@@ -272,7 +276,7 @@ esac
 caller_uid=$SUDO_UID
 caller=$(id -un "$caller_uid")
 
-mapfile -t input
+mapfile -t input < <(head -c 4096)
 (( ${#input[@]} >= 2 )) || fail "That isn't your password."
 mine=${input[-2]} new=${input[-1]}
 
