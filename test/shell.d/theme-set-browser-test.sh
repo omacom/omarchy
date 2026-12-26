@@ -27,6 +27,16 @@ exit 0
 FAKE
 chmod +x "$TMP_BIN/omarchy-theme-set-browser-policy"
 
+cat > "$TMP_BIN/id" <<'FAKE'
+#!/bin/bash
+if [[ $# == 1 && $1 == -Gn ]]; then
+  printf '%s\n' "${TEST_GROUPS:-user wheel}"
+else
+  exec /usr/bin/id "$@"
+fi
+FAKE
+chmod +x "$TMP_BIN/id"
+
 # A policy directory that already carries the target color, so the setter can
 # skip everything.
 policy_tmp="$TMPDIR/policies"
@@ -52,6 +62,18 @@ if [[ -e $CALL_LOG ]]; then
   fail "setter skipped the privileged write when color.json already matches"
 fi
 pass "setter skips the privileged write when color.json already matches"
+
+if (( EUID != 0 )); then
+  HOME="$TMPDIR" PATH="$stat_bin:$TMP_BIN:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" STAT_OWNER="user:user 666" \
+    OMARCHY_BROWSER_POLICY_DIRS="$policy_tmp" CALL_LOG="$CALL_LOG" TEST_GROUPS="user wheelhouse" \
+    bash "$ROOT/bin/omarchy-theme-set-browser" </dev/null >/dev/null ||
+    fail "setter succeeds for a user outside wheel"
+
+  [[ ! -e $CALL_LOG ]] || fail "setter skips the privileged write for a user outside wheel"
+  pass "setter skips the privileged write for a user outside wheel"
+else
+  skip "running as root; skipping the non-wheel browser policy check"
+fi
 
 # The same color in a file the writer did not leave behind is not trusted.
 HOME="$TMPDIR" PATH="$stat_bin:$TMP_BIN:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" STAT_OWNER="user:user 666" \
