@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/bash -p
 
 # omarchy:summary=Pick the skin the login screen is drawn as, or none
 # omarchy:args=<skin|none>
@@ -8,7 +8,12 @@
 # Root's half of `omarchy skin`. It writes one name, and only of a skin the
 # package ships: the login screen runs before anyone has signed in, so it never
 # loads QML a user could have written.
-# PATH is pinned, as a dev link puts the checkout's own bin/ ahead on sudo's.
+# PATH is pinned, as a dev link puts the checkout's own bin/ ahead on sudo's, and
+# -p keeps a root caller's exported functions out.
+if [[ $- != *p* ]]; then
+  echo "Refusing an unsafe Bash startup." >&2
+  exit 126
+fi
 export PATH=/usr/bin
 SKIN=/var/lib/omarchy/login/skin
 
