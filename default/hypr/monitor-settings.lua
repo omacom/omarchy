@@ -22,8 +22,8 @@ local STATE_FILE = paths.state_home .. "/omarchy/monitors/settings"
 
 local M = {}
 
-local automatic_gdk_scale = (os.getenv("GDK_SCALE") or "") == ""
-if automatic_gdk_scale then
+local explicit_gdk_scale = os.getenv("GDK_SCALE") or ""
+if explicit_gdk_scale == "" then
   hl.env("GDK_SCALE", "2")
 end
 
@@ -111,7 +111,9 @@ local function set_gdk_scale(settings, identities)
     end
   end
 
-  if lowest and (automatic_gdk_scale or chosen) then
+  if not chosen and explicit_gdk_scale ~= "" then
+    hl.env("GDK_SCALE", explicit_gdk_scale, true)
+  elseif lowest then
     hl.env("GDK_SCALE", tostring(math.max(1, math.floor(lowest + 0.5))), true)
   end
 end
@@ -157,10 +159,6 @@ hl.on("hyprland.start", function()
   M.apply(false)
 end)
 
--- Hyprland updates its own environment while loading, but exports to
--- activation services only after the configuration has finished loading.
-hl.on("config.reloaded", M.update_gdk_scale)
-
 hl.on("monitor.added", function(monitor)
   M.apply(false, monitor and monitor.name)
 end)
@@ -168,9 +166,7 @@ end)
 -- The removed monitor is still listed during teardown; read the remaining
 -- monitors once teardown has returned, without applying any monitor rules.
 hl.on("monitor.removed", function()
-  hl.timer(function()
-    M.update_gdk_scale()
-  end, { type = "oneshot", timeout = 1 })
+  hl.timer(M.update_gdk_scale, { type = "oneshot", timeout = 1 })
 end)
 
 o.monitor_settings = M

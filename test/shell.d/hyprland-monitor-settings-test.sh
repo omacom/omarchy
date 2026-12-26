@@ -97,6 +97,18 @@ check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 1.6
 ' || fail "monitor settings reapply only what differs when a monitor arrives"
 pass "monitor settings reapply only what differs when a monitor arrives"
 
+run_lua '
+plug("eDP-1", "Laptop", { scale = 1 })
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { scale = 2 })
+load_module("3")
+check(env.GDK_SCALE == "1", "a connected saved scale takes precedence")
+handlers["monitor.removed"]({ name = "DP-2" })
+table.remove(monitors, 2)
+timers[1].callback()
+check(env.GDK_SCALE == "3" and activation_scale == "3", "restores the explicit scale for new apps")
+' || fail "monitor settings restore the explicit GTK scale after unplugging the saved display"
+pass "monitor settings restore the explicit GTK scale after unplugging the saved display"
+
 # The external output still reports itself as mirrored during the reload that
 # removes its mirror rule. Restore its saved layout when Extend takes effect.
 run_lua '
