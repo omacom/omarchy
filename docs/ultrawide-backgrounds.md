@@ -1,8 +1,8 @@
 # 32:9 theme backgrounds
 
-The aspect-ratio resolver selects a same-stem `@32x9.svg` variant automatically on a 32:9 screen. The background picker and current-background link continue to identify the canonical image. A still without a variant keeps its usual framing.
+On a 32:9 screen the resolver looks for a variant beside the installed still, such as `1-cosmic@32x9.svg` beside `1-cosmic.webp`. The picker and current-background link keep the original selection. A still without a matching variant keeps its usual framing.
 
-The stills and variants ship together in [omacom/omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds). The current proposal covers 47 stills in 19 themes. Variants follow renamed originals, including Ethereal's Roadster and Jade Horse's three stills. A retired original takes its variant with it.
+The installed [omacom/omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds) package determines which variants are available. When a still is renamed, update both the variant filename and any reference to the still inside the SVG, as for Ethereal's Roadster and the three Jade Horse stills. Retire the variant when its original leaves the package.
 
 ## Original artwork
 
