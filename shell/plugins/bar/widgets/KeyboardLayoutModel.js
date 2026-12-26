@@ -33,6 +33,14 @@ function layoutBriefs(text) {
   return briefs
 }
 
+// Count code points explicitly. Qt's Array.from can split a surrogate pair.
+function labelPrefix(text) {
+  var end = 0
+  for (var i = 0; i < 3 && end < text.length; i++)
+    end += text.codePointAt(end) > 0xffff ? 2 : 1
+  return text.slice(0, end)
+}
+
 // The brief is a short language code rather than a country one, which keeps the
 // label sensible for the layouts named after a language: Esperanto reads EO and
 // Arabic reads AR. It is the same code GNOME shows in its own indicator.
@@ -51,7 +59,7 @@ function shortLabel(description, briefs) {
   // brief, so take the lookup only when it hands back the string it promises.
   var brief = (briefs || {})[description]
   var label = typeof brief === "string" && brief ? brief.split("-")[0] : description.split(/\s+/)[0]
-  return label.substring(0, 3).toUpperCase()
+  return labelPrefix(label.toUpperCase())
 }
 
 // Hyprland's activelayout event pairs the keyboard that switched with the layout
@@ -112,9 +120,11 @@ function selectKeyboard(typed, namedByEvent) {
 
 function inputLabel(state, fallback) {
   if (!state || !state.current || state.current.indexOf("keyboard-") === 0) return fallback
-  if (state.label) return String(state.label).substring(0, 3)
+  var label = String(state.label || "").trim()
+  if (label) return labelPrefix(label)
   var labels = { mozc: "あ", hangul: "한", pinyin: "拼", chewing: "注", cangjie5: "倉" }
-  return labels[state.current] || shortLabel(state.language || state.name, {})
+  var language = String(state.language || "").trim().split(/[-_]/)[0]
+  return labels[state.current] || shortLabel(language || state.name, {}) || fallback
 }
 
 function inputTooltip(state, layout, multipleLayouts) {
