@@ -1,0 +1,30 @@
+#!/bin/bash
+
+# Don't traverse links, video collections or directories we can't search.
+# A private file must not prevent rendering or staging its readable siblings.
+svg_assets() {
+  find . -regextype posix-extended \
+    \( -path './intros' -o -path './loops' -o \( -type d ! -executable \) -o \( ! -type l ! -readable \) \) -prune -o \
+    ! -iregex '.*\.(mp4|m4v|mov|webm|mkv|avi)' \( "$@" \)
+}
+
+# The desktop render must survive restaging and temporary hardlinks. Hash
+# contents and relative names, apart from the separately hashed source SVG.
+svg_asset_digest() (
+  cd -- "$1" || exit 1
+  set -o pipefail
+  {
+    svg_assets -type f ! -samefile "$2" -print0 | LC_ALL=C sort -z | xargs -0 -r md5sum --zero -- || exit 1
+    svg_assets -type l -printf '%P\t%l\0' | LC_ALL=C sort -z
+  } | md5sum
+)
+
+# Picker keys are local to one directory. One metadata scan covers all SVG
+# rows without reading the artwork. Nanosecond ctime catches same-size edits
+# with restored mtimes, and the inode distinguishes replacement files.
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  cd -- "$1" || exit 1
+  set -o pipefail
+  stamp=$(svg_assets \( -type f -o -type l \) -printf '%D:%i:%s:%T@:%C@:%P\t%l\0' | LC_ALL=C sort -z | md5sum) || exit 1
+  printf '%s\n' "${stamp%% *}"
+fi

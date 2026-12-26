@@ -28,6 +28,8 @@ Item {
   readonly property string startupSetupPicture: Quickshell.env("OMARCHY_STARTUP_COVER_IMAGE") || ""
   property string themeBackground: sessionConsumed && !Util.isVideoPath(startupBackgroundPath) ? startupBackgroundPath : ""
   property var themeNativeSize: null
+  property var themeFrames: ({})
+  onThemeBackgroundChanged: if (!themeBackground) themeFrames = ({})
   property string themeColors: ""
   property string themeShell: ""
   property real themeOpacity: 1
@@ -334,7 +336,7 @@ Item {
     function onPluginsChanged() { root.finishStartup() }
   }
 
-  function prepareTheme(fromPath, token, colors, shell) {
+  function prepareTheme(fromPath, token, colors, shell, frames) {
     framePoll.stop()
     frameStatus.consecutiveFailures = 0
     themeFade.stop()
@@ -348,6 +350,7 @@ Item {
       themeNativeSize = backgroundService && backgroundService.nativeSizes ? backgroundService.nativeSizes[backgroundService.displayedBackground] : null
     }
     themeBackground = fromPath
+    themeFrames = frames || (fromPath && backgroundService && !backgroundService.suspended && backgroundService.introFrames ? backgroundService.introFrames() : ({}))
     themeColors = colors
     themeShell = shell
     themeOpacity = 1
@@ -581,9 +584,21 @@ Item {
     PanelWindow {
       id: panel
       required property var modelData
+      readonly property var frame: root.themeFrames[modelData.name]
+      readonly property bool resolveCover: !frame && root.themeBackground !== "" &&
+        ((root.cover && !root.themeToken) || /\.svg$/i.test(root.themeBackground))
+      readonly property var wallpaper: frame || coverResolver
+      readonly property int coverImageStatus: {
+        if (frame) return resolvedFrame.status
+        if (!resolveCover) return plainFrame.status
+        if (!coverResolver.ready) return Image.Loading
+        return coverResolver.resolvedPath ? resolvedFrame.status : Image.Error
+      }
       property int coverFrames: 0
-      readonly property bool coverReady: outgoingFrame.status === Image.Ready && coverFrames >= 2
-      readonly property bool coverFailed: outgoingFrame.status === Image.Error
+      onFrameChanged: coverFrames = 0
+      onCoverImageStatusChanged: coverFrames = 0
+      readonly property bool coverReady: panel.coverImageStatus === Image.Ready && coverFrames >= 2
+      readonly property bool coverFailed: panel.coverImageStatus === Image.Error
       onCoverReadyChanged: root.coverPresented()
       onCoverFailedChanged: root.coverPresented()
       screen: modelData
@@ -597,6 +612,15 @@ Item {
       WlrLayershell.layer: WlrLayer.Bottom
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       WlrLayershell.namespace: "omarchy-background"
+
+      // A restart can need a cover before the desktop has a resolved frame.
+      BackgroundResolver {
+        id: coverResolver
+        canonicalPath: panel.resolveCover ? root.themeBackground : ""
+        screenWidth: panel.modelData.width
+        screenHeight: panel.modelData.height
+        devicePixelRatio: panel.modelData.devicePixelRatio
+      }
 
       Rectangle {
         anchors.fill: parent
@@ -630,9 +654,9 @@ Item {
         }
 
         Image {
-          id: outgoingFrame
+          id: plainFrame
           anchors.fill: parent
-          source: root.themeBackground ? Util.fileUrl(root.themeBackground) : ""
+          source: !panel.frame && !panel.resolveCover && root.themeBackground ? Util.fileUrl(root.themeBackground) : ""
           sourceSize: {
             var w = Math.ceil((parent.width || modelData.width) * modelData.devicePixelRatio)
             var h = Math.ceil((parent.height || modelData.height) * modelData.devicePixelRatio)
@@ -640,11 +664,25 @@ Item {
             return native && (native.width < w || native.height < h) ? Qt.size(native.width, native.height) : Qt.size(w, h)
           }
           fillMode: Image.PreserveAspectCrop
-          // Start decoding while the remaining theme configs render.
           asynchronous: true
-          // One-shot cover snapshots are unlinked once settled; keep them out of QQuickPixmapCache.
           cache: false
-          onStatusChanged: panel.coverFrames = 0
+        }
+
+        WallpaperImage {
+          id: resolvedFrame
+          anchors.fill: parent
+          visible: !!panel.frame || (panel.resolveCover && coverResolver.ready)
+          path: panel.frame ? panel.frame.path : (panel.resolveCover && coverResolver.ready ? coverResolver.resolvedPath : "")
+          sourceVersion: panel.frame ? panel.frame.version : coverResolver.resolveVersion
+          fill: panel.wallpaper.fill
+          backdrop: panel.wallpaper.backdrop
+          fillColor: panel.wallpaper.fillColor
+          focalX: panel.wallpaper.focalX
+          focalY: panel.wallpaper.focalY
+          responsiveRaster: panel.wallpaper.responsiveRaster
+          decodeSize: panel.frame ? panel.frame.decodeSize : Qt.size(0, 0)
+          useSourceSizeCap: true
+          constrainDecode: !!panel.frame
         }
 
         EdgeMist {
@@ -652,8 +690,8 @@ Item {
           readonly property var bar: root.host && root.host.bar && typeof root.host.bar.mistDepthFor === "function" ? root.host.bar : null
           readonly property int depth: bar ? bar.mistDepthFor(panel.screen) : 0
           // Not over the startup cover, which the bar's own mist maps above.
-          visible: !!bar && !root.cover && bar.requestedTransparent && !bar.barHidden && bar.mistLevel > 0 && outgoingFrame.status === Image.Ready
-          opacity: bar ? bar.mistLevel : 0
+          visible: !!bar && !root.cover && bar.requestedTransparent && !bar.barHidden && opacity > 0 && panel.coverImageStatus === Image.Ready
+          opacity: bar ? bar.mistLevelFor(panel.screen) : 0
           tint: bar ? bar.background : "black"
           edge: bar ? bar.position : "top"
           x: edge === "right" ? parent.width - width : 0
@@ -695,7 +733,7 @@ Item {
       // Give the ready image a frame to reach the compositor before OWE
       // releases the shell's wallpaper underneath this cover.
       FrameAnimation {
-        running: outgoingFrame.status === Image.Ready && panel.coverFrames < 2
+        running: panel.coverImageStatus === Image.Ready && panel.coverFrames < 2
         onTriggered: panel.coverFrames += 1
       }
     }
