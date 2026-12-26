@@ -77,8 +77,9 @@ def site(host: str) -> str:
 
 
 def hushed(url: str) -> str:
-  """An address without what in it may be a secret, such as the token of a link from a mail."""
-  return re.sub(r"(?=[\w.~%-]*\d)[\w.~%-]{6,}|[\w.~%-]{16,}", lambda m: m[0] if m.start() < url.find("/", 8) else "\u2026", re.split("[?#]", url)[0])
+  """An address without what may be a secret in it, as anywhere in a link from a mail."""
+  to = urlsplit(url)
+  return f"{to.scheme}://{to.netloc}/" + ("\u2026" if to.path.strip("/") or to.query or to.fragment else "")
 
 
 def filled(host: str, text: str, at: float) -> None:
@@ -228,7 +229,8 @@ def confirmation(host: str, sender: str, subject: str, text: str) -> dict | None
     return None
   parts = _Parts(text)
   lines = [" ".join(line.split()) for line in parts.lines if line.strip()]
-  if any(OTHER.search(said) and not re.search(r"\b(?:if|not|didn.t|never)\b", said, re.I) for line in lines for said in re.split(r"(?<=[.!?]) ", line)):
+  # Said of what else it may be, as in If you did not ask, reset your password. A warning behind it changes nothing.
+  if any((what := OTHER.search(said)) and not re.search(r"\b(?:if|not|didn.t|never)\b", said[:what.end()], re.I) for line in lines for said in re.split(r"(?<=[.!?]) ", line)):
     return None
   whole = f"{subject}\n" + "\n".join(lines)
   if theirs == own and re.search(WORD, whole):

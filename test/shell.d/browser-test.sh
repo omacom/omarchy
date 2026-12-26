@@ -368,7 +368,7 @@ for host, sender, subject, body, want in (
     ("boardly.com", "team@boardly.com", "Confirm your email", link("https://boardly.com/verify/1", "Confirm your email") + "<p>ZIP code 94105</p>", {"link": "https://boardly.com/verify/1"}),
     ("boardly.com", "team@boardly.com", "Your code", "<p>Your verification code is</p><p>2027 Boardly Inc</p>", None),
     ("boardly.net", "team@boardly.com", "Your code", "<b>482913</b> is your code", None),
-    ("boardly.com", "team@boardly.com", "Your code", "Your login code is 482913. Do not share it.", None),
+    ("boardly.com", "team@boardly.com", "Your code", "Your login code is 482913, do not share it.", None),
     ("boardly.com", "team@other.com", "Your code", "<b>482913</b> is your code", None),
     ("boardly.com", "team@boardly-login.com", "Verify your email", link("https://boardly.com/x", "Verify"), None),
     ("evil.github.io", "x@victim.github.io", "Your code", "<b>482913</b> is your code", None),
@@ -428,8 +428,7 @@ Server.mails[:] = [(time.time() + 1, raw("Confirm your email", "<a href='https:/
 mail.filled("www.notely.so", "ida@example.com", time.time())
 mail._password = lambda _kept: "secret"
 refused(lambda: mail.wait("notely.so", 1), "does not lead to notely.so")
-assert "48c1" not in mail.hushed("https://notely.so/verify/48c1f09ab2277de01?token=5") and mail.hushed("https://notely.so/home") == "https://notely.so/home"
-assert "abcdef" not in mail.hushed("https://notely.so/welcome#token=abcdefghijklmnop")
+assert mail.hushed("https://notely.so/verify/abcdef?token=5") == "https://notely.so/\u2026"
 Server.mails.clear()
 began = time.monotonic()
 refused(lambda: mail.wait("notely.so", 1), "No mail from")
