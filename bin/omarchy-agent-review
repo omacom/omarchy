@@ -109,6 +109,15 @@ def git(folder, *args, stdin=None):
     return done.stdout
 
 
+def blob(folder, sha):
+    """What is in a file of a commit, and of a video no more than tells what it is."""
+    with subprocess.Popen(["git", "-C", folder, "cat-file", "blob", sha.decode()], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+        data = process.stdout.read(LARGEST + 1)
+    if process.returncode and len(data) <= LARGEST:
+        raise Unreadable("could not read the add-on's git repository")
+    return data
+
+
 def on_disk(folder):
     """Yields each file's name and what is in it, or None where that can't be read."""
     def broken(error):
@@ -145,9 +154,9 @@ def in_commit(folder, commit):
         if mode == b"160000" or path in changed or (int(size) > LARGEST and not NOT_CODE.search(name)):
             yield name, None
         elif mode == b"120000":
-            yield name, ("link", os.fsdecode(git(folder, "cat-file", "blob", sha.decode())))
+            yield name, ("link", os.fsdecode(blob(folder, sha)))
         else:
-            yield name, git(folder, "cat-file", "blob", sha.decode())
+            yield name, blob(folder, sha)
 
 
 def gather(entries):
