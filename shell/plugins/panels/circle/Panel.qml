@@ -624,9 +624,8 @@ Panel {
               }
             }
 
-            // What the machines share: ~/Circle, then the keyboard and mouse.
             PanelSeparator {
-              visible: services.visible || reach.visible
+              visible: services.visible
               foreground: root.foreground
             }
 
@@ -647,6 +646,11 @@ Panel {
                   rowIndex: index
                 }
               }
+            }
+
+            PanelSeparator {
+              visible: reach.visible
+              foreground: root.foreground
             }
 
             Reach {
@@ -1093,8 +1097,9 @@ Panel {
         }
       }
 
+      // Copy is always there. The rest come out to its left while the machine is engaged.
       Row {
-        visible: peerRow.engaged && !peerRow.isArmed
+        visible: !peerRow.isArmed
         spacing: Style.space(2)
         Layout.alignment: Qt.AlignVCenter
 
@@ -1103,6 +1108,7 @@ Panel {
 
           PeerButton {
             required property var modelData
+            visible: peerRow.engaged
             peer: peerRow.peer
             rowIndex: peerRow.rowIndex
             stop: "plugin:" + modelData.id
@@ -1112,7 +1118,7 @@ Panel {
         }
 
         PeerButton {
-          visible: peerRow.canOpen
+          visible: peerRow.engaged && peerRow.canOpen
           peer: peerRow.peer
           rowIndex: peerRow.rowIndex
           stop: "screen"
@@ -1121,7 +1127,7 @@ Panel {
         }
 
         PeerButton {
-          visible: peerRow.canOpen
+          visible: peerRow.engaged && peerRow.canOpen
           peer: peerRow.peer
           rowIndex: peerRow.rowIndex
           stop: "files"
@@ -1130,7 +1136,7 @@ Panel {
         }
 
         PeerButton {
-          visible: peerRow.canOpen
+          visible: peerRow.engaged && peerRow.canOpen
           peer: peerRow.peer
           rowIndex: peerRow.rowIndex
           stop: "terminal"

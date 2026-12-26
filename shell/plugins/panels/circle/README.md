@@ -8,7 +8,7 @@ Native Omarchy bar widget for managing your trusted ring of Circle machines — 
 - Left click opens a keyboard-driven panel
 - Middle click refreshes machine and plugin state
 - One-click Add Machine picker combining online Linux Tailscale peers (`Anywhere`) and local-network Avahi `.local` peers (`LAN only`), plus direct `user@host` SSH input
-- Per-machine buttons, shown on the machine the pointer or the keyboard is on: plugin actions, its screen in Gliff, its drive in Folio, an SSH terminal, and a menu that copies its names and addresses or removes it
+- A copy button on every machine, with a menu that copies its names and addresses or removes it. On the machine the pointer or the keyboard is on, it expands into plugin actions, its screen in Gliff, its drive in Folio and an SSH terminal
 - CPU usage and the RAM that's left on every other machine that can be reached. It's read over SSH every 3 seconds, only while the panel is open
 - One keyboard and mouse across the machines on your desk, with [Reach](https://github.com/omacom/reach): a switch, and the machines in the order they sit. Drag one to move it, drag it away or press its × to leave it out, and click a dashed one to add it. Machines are never added by themselves
 - Two-click confirmation to remove a machine or leave the Circle
