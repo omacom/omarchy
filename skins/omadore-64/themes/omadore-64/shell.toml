@@ -1,6 +1,9 @@
 # Sixteen colors, and most of them blue. The bar is part of the border around the screen.
 
 [bar]
+icon-file        = "omadore-64-icons.ttf"
+icon-size        = 14
+icon-font        = 16
 background       = "#9a90ec"
 background-alpha = 1.0
 text             = "#2d2173"

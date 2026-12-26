@@ -1,6 +1,9 @@
 # Everything is a gray slab with a lit top left edge, and pushes in when held.
 
 [bar]
+icon-file        = "omarchy-95-icons.ttf"
+icon-size        = 14
+icon-font        = 16
 background       = "#c0c0c0"
 background-alpha = 1.0
 border           = "bevel(#ffffff #c0c0c0)"

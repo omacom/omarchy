@@ -1,6 +1,9 @@
 # Four colors: blue, white, black and orange. Windows are blue with white frames.
 
 [bar]
+icon-file        = "omiga-workbench-icons.ttf"
+icon-size        = 14
+icon-font        = 16
 background       = "#ffffff"
 background-alpha = 1.0
 text             = "#0055aa"

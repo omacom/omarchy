@@ -1,6 +1,9 @@
 # Platinum: a light gray face, a black hairline, and a soft lit edge inside it.
 
 [bar]
+icon-file        = "omac-os-9-icons.ttf"
+icon-size        = 14
+icon-font        = 16
 background       = "#dddddd"
 background-alpha = 1.0
 border           = "bevel(#ffffff #000000)"
