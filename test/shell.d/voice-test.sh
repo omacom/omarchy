@@ -3018,7 +3018,7 @@ pass "omarchy-voice doctor --json reports missing voice model with zero config"
 # The first start asks, a yes sets up the recommended voice once, and an unsupported machine is told why it can't
 first_bin="$TMP_ROOT/first-bin"
 mkdir -p "$first_bin" "$HOME/.local/state/omarchy/agent-local"
-export FIRST_LOG="$TMP_ROOT/first-log" FIRST_RELEASE="$TMP_ROOT/first-release"
+export FIRST_LOG="$TMP_ROOT/first-log" FIRST_VOICE="$ROOT/bin/omarchy-voice" FIRST_RELEASE="$TMP_ROOT/first-release"
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$FIRST_LOG"\n' >"$first_bin/omarchy-notification-send"
 cat >"$first_bin/omarchy-models" <<'SH'
 #!/bin/bash
@@ -3033,6 +3033,9 @@ cat >"$first_bin/omarchy-local-ai" <<'SH'
 #!/bin/bash
 if [[ $1 == "use" ]]; then
   echo "brain $*" >>"$FIRST_LOG"
+  # A press meanwhile must not start what cannot answer yet
+  timeout 10 "$FIRST_VOICE" toggle >/dev/null 2>&1 && echo "started early" >>"$FIRST_LOG"
+  exit 0
 else
   echo '{"voice_brains":["big-brain"]}'
 fi
@@ -3107,6 +3110,8 @@ wait "$first_yes_pid" || fail "the first setup failed"
 first_brain_line=$(grep -n '^brain use --for-voice big-brain' "$FIRST_LOG" | cut -d: -f1)
 (( ${first_brain_line:-0} > 0 && first_brain_line < $(grep -nF -- "$first_ready --exec" "$FIRST_LOG" | cut -d: -f1) )) ||
   fail "Voice was called ready before the model that answers was downloaded" "$(cat "$FIRST_LOG")"
+
+! grep -Fxq "started early" "$FIRST_LOG" || fail "a press before the model that answers was there started Voice"
 
 # Without a brain, Voice can't start yet, so it isn't called ready. A press that arrives as setup ends must not cover that.
 : >"$FIRST_LOG"

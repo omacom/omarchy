@@ -454,6 +454,14 @@ def _first_setup():
       yield True
 
 
+def first_setup_running() -> bool:
+  """Whether the first setup is still at it, which a start then says: the voice may be there before what answers."""
+  with _first_setup() as idle:
+    if not idle:
+      notify_installing(voice_language(), repeat=True)
+  return not idle
+
+
 def set_up_first_voice(language: str) -> int:
   """The yes to the offer. A voice setup started elsewhere is waited for, and an interrupted one taken over, by omarchy-models itself."""
   with _first_setup() as mine:

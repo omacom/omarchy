@@ -13,6 +13,7 @@ from .engine import (
   desktop_voice_language_changed,
   explain_not_ready,
   finish_voice_setup,
+  first_setup_running,
   list_available_effects,
   list_available_voices,
   load_brain_preference,
@@ -118,6 +119,8 @@ def main(argv: list[str] | None = None) -> int:
   if args.cmd == "doctor":
     report = collect_doctor_report()
     if args.for_start:
+      if first_setup_running():
+        return 1
       if report["ready"]:
         return 0
       explain_not_ready(report)
