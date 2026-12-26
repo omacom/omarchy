@@ -20,6 +20,20 @@ active           = "{{ red }}"
 scale-with-font  = true
 size-horizontal  = 26
 size-vertical    = 28
+# Off unless set: a font drawing the bar's icons, from a skin's fonts/, and the
+# bar's color carried on around the desktop, that many pixels wide.
+# icon-file        = "icons.ttf"
+# frame            = 8
+
+# The glassy dock's shelf, all off unless set. apps-icon names an icon for the
+# apps button.
+# [dock]
+# icon-size          = 56
+# apps-icon          = "skin-apps"
+# background-alpha   = 0.75
+# background-texture = "stripes(#f7f7f7 #e6e6e6 2)"
+# border             = "#8a8a8a"
+# border-width       = 1
 
 [hyprland]
 # Shared Hyprland-derived border tokens. Surface sections reference these so

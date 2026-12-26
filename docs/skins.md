@@ -28,7 +28,7 @@ Picking another of the skin's own themes, icons, cursors or screensavers doesn't
 
 ## Installing one
 
-`omarchy skin install <git-repo-url>` clones a repository laid out as above, with `skin.json` at its root, and sets it. `update` pulls the installed ones and sets the one in use again if it changed, and `remove` leaves it first if it is on. An installed skin is code, as a plugin is: its theme may ship Lua, and its `Login.qml` draws the lock screen inside the shell, where it could read what is typed. So installing warns about that, asks first unless given `--yes`, and always takes the sudo password, though nothing in it runs as root. Updating takes it too. The running shell keeps a `Login.qml` it has already loaded until it restarts.
+`omarchy skin install <git-repo-url>` clones a repository laid out as above, with `skin.json` at its root, and sets it. `update` pulls the installed ones and sets the one in use again if it changed, and `remove` leaves it first if it is on. An installed skin is code, as a plugin is: its theme may ship Lua, and its `Login.qml` draws the lock screen inside the shell, where it could read what is typed. So installing warns about that, asks first unless given `--yes`, and always takes the sudo password, though nothing in it runs as root. With passwordless sudo on there is none to take, and the warning is all there is. Updating takes it too. The running shell keeps a `Login.qml` it has already loaded until it restarts.
 
 ## What the shell gained for them
 
@@ -40,7 +40,7 @@ None of this is on in stock Omarchy, and any theme or `shell.json` can use it.
 
 ## Login and lock screens
 
-`skins/<slug>/Login.qml` only draws. It is given `length` (how many characters are typed), `shown` (the password, while the user is holding it visible), `failed` and `checking`, and emits `submit()`. The lock screen (`LockView.qml`) and the login screen (`Splash.qml`) keep the field, the keys and the password check, and draw their own look whenever a skin doesn't load. Like Omarchy's own, it has no words, so there is nothing to translate.
+`skins/<slug>/Login.qml` only draws. It is given `length` (how many characters are typed), `shown` (the password, while the user is holding it visible on the login screen; the lock screen never shows it), `failed` and `checking`, and emits `submit()`. The lock screen (`LockView.qml`) and the login screen (`Splash.qml`) keep the field, the keys and the password check, and draw their own look whenever a skin doesn't load. Like Omarchy's own, it has no words, so there is nothing to translate.
 
 The login screen runs before anyone has signed in, so an installed skin leaves it plain: it only loads the skins the package installed in `/usr/share/omarchy/skins/`, never one from a home directory. Which one is a name in `/var/lib/omarchy/login/skin`, written by `omarchy-skin-set-login`. `etc/sudoers.d/omarchy-skin-login` lets the menu run that without a password, and spells out each name it may be given.
 
