@@ -20,7 +20,8 @@ function parseKeyValue(raw) {
   return next
 }
 
-function parseProfiles(raw, previousIndex) {
+function parseProfiles(raw, previousIndex, exitCode) {
+  if (exitCode !== 0) return null
   var lines = String(raw || "").split("\n")
   var list = []
   var active = ""
@@ -174,6 +175,13 @@ function formatStandbyRemaining(batteryInfo, tr, fmt) {
   return t("power.durationDaysHours", "%1d %2h").replace("%1", f(days)).replace("%2", f(remHours))
 }
 
+function refreshFocus(row, hasLimit, hasTopUp, profileCount) {
+  if (hasLimit && row === "topup" && hasTopUp) return "topup"
+  if (hasLimit && (row === "limit" || row === "topup")) return "limit"
+  if (profileCount > 0) return "profile"
+  return hasLimit ? "limit" : ""
+}
+
 function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCount) {
   var rows = []
   if (hasLimit) rows.push("limit")
@@ -193,13 +201,8 @@ function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCo
       rowIdx = clampIndex(rowIdx + (dy > 0 ? 1 : -1), rows.length)
       return { focusRow: rows[rowIdx], profileIndex: pIdx }
     }
-    if (rows[0] === "profile") {
-      return { focusRow: "profile", profileIndex: clampIndex(pIdx + dy, profileCount) }
-    }
-    return { focusRow: rows[0], profileIndex: pIdx }
-  }
-
-  if (dx !== 0 && rows[rowIdx] === "profile") {
+    if (rows[0] === "profile") pIdx = clampIndex(pIdx + dy, profileCount)
+  } else if (dx !== 0 && rows[rowIdx] === "profile") {
     pIdx = clampIndex(pIdx + dx, profileCount)
   }
   return { focusRow: rows[rowIdx], profileIndex: pIdx }
@@ -266,6 +269,7 @@ if (typeof module !== "undefined") {
     formatSleepTooltip: formatSleepTooltip,
     formatStandbyRemaining: formatStandbyRemaining,
     isLowS0ix: isLowS0ix,
+    refreshFocus: refreshFocus,
     moveFocus: moveFocus,
     usageChart: usageChart
   }

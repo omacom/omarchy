@@ -256,25 +256,24 @@ Panel {
     if (!limitProc.running && next.limit_state) {
       activeChargeLimit = next.limit_state
     }
-    if (next.limit_supported !== "1" && focusRow !== "profile") {
-      focusRow = profiles.length > 0 ? "profile" : ""
-    } else if (focusRow === "topup" && !chargeLimitEnabled) {
-      focusRow = "limit"
-    }
+    refreshFocus()
   }
 
-  function updateProfiles(raw) {
-    var parsed = Model.parseProfiles(raw, profileIndex)
-    // Same guard as battery: preserve the last known profile list across
-    // transient empty payloads so the buttons don't blink out.
-    if (parsed.profiles.length === 0) return
+  function refreshFocus() {
+    focusRow = Model.refreshFocus(cursorActive ? focusRow : "", chargeLimitSupported, showTopUpButton, profiles.length)
+  }
+
+  function updateProfiles(raw, exitCode) {
+    var parsed = Model.parseProfiles(raw, profileIndex, exitCode)
+    profilesLoaded = parsed !== null
+    if (!parsed) return
     profiles = parsed.profiles
     activeProfile = parsed.activeProfile
     profileIndex = parsed.profileIndex
+    refreshFocus()
     if (opened && !cursorActive) {
       var idx = profiles.indexOf(activeProfile)
       if (idx >= 0) profileIndex = idx
-      if (focusRow === "") focusRow = "profile"
     }
   }
 
@@ -340,8 +339,8 @@ Panel {
       refresh()
       var idx = profiles.indexOf(activeProfile)
       profileIndex = idx >= 0 ? idx : 0
-      focusRow = profiles.length > 0 ? "profile" : (chargeLimitSupported ? "limit" : "")
       cursorActive = false
+      refreshFocus()
     }
   }
 
@@ -387,10 +386,8 @@ Panel {
   Process {
     id: profilesProc
     command: ["omarchy-powerprofiles-list", "--active-state"]
-    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.updateProfiles(text) }
-    onExited: function(exitCode) {
-      if (exitCode === 0) root.profilesLoaded = true
-    }
+    stdout: StdioCollector { id: profilesOutput; waitForEnd: true }
+    onExited: function(exitCode) { root.updateProfiles(profilesOutput.text, exitCode) }
   }
 
   Process {
