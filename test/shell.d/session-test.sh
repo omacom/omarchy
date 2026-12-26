@@ -76,11 +76,23 @@ run_app -- "" 2>/dev/null || rc=$?
 rc=0
 run_app 2>/dev/null || rc=$?
 [[ $rc == "2" ]] || fail "rejects missing command with exit 2" "rc=$rc"
-# Terminal emulator desktop entries launched via gtk-launch get OOMPolicy=continue
-# unless the caller already passed an explicit OOMPolicy property.
+
 xdg_home="$test_tmp/xdg-home"
 xdg_sys="$test_tmp/xdg-sys"
 mkdir -p "$xdg_home/applications" "$xdg_sys/applications"
+
+check_oom_policy() {
+  local expected=$1 arg
+  local -a args policies=()
+  shift
+  XDG_DATA_HOME="$xdg_home" XDG_DATA_DIRS="$xdg_sys" run_app "$@"
+  mapfile -d '' -t args <"$run_log"
+  for arg in "${args[@]}"; do
+    [[ $arg == --property=OOMPolicy=* ]] && policies+=("$arg")
+  done
+  [[ ${policies[*]} == "${expected:+--property=OOMPolicy=$expected}" ]] ||
+    fail "expected OOMPolicy=${expected:-unset} for $*" "${args[*]}"
+}
 
 cat >"$xdg_sys/applications/foot.desktop" <<'DESKTOP'
 [Desktop Entry]
@@ -88,8 +100,11 @@ Type=Application
 Name=Foot
 Exec=foot
 Terminal=false
-Categories=System;TerminalEmulator;
+  Categories = System;TerminalEmulator;
 DESKTOP
+check_oom_policy continue -- gtk-launch -- foot.desktop
+check_oom_policy continue -- gtk-launch foot
+check_oom_policy stop -p OOMPolicy=stop -- gtk-launch -- foot.desktop
 
 cat >"$xdg_sys/applications/btop.desktop" <<'DESKTOP'
 [Desktop Entry]
@@ -99,6 +114,7 @@ Exec=btop
 Terminal=true
 Categories=System;Monitor;
 DESKTOP
+check_oom_policy continue -- gtk-launch -- btop.desktop
 
 cat >"$xdg_sys/applications/browser.desktop" <<'DESKTOP'
 [Desktop Entry]
@@ -112,55 +128,11 @@ Categories=Network;WebBrowser;NotTerminalEmulator;
 Name=Decoy
 Categories=TerminalEmulator;
 DESKTOP
+check_oom_policy "" -- gtk-launch -- browser.desktop
 
-run_app_xdg() {
-  rm -f "$run_log"
-  env PATH="$stubs:/usr/bin" XDG_CURRENT_DESKTOP=Hyprland TEST_RUN_LOG="$run_log"     XDG_DATA_HOME="$xdg_home" XDG_DATA_DIRS="$xdg_sys"     "$ROOT/bin/omarchy-launch-app" "$@"
-}
-
-run_app_xdg -- gtk-launch -- foot.desktop
-mapfile -d '' -t args <"$run_log"
-printf '%s\n' "${args[@]}" | grep -qx -- '--property=OOMPolicy=continue' ||
-  fail "gtk-launch of TerminalEmulator desktop entry sets OOMPolicy=continue" "${args[*]}"
-
-run_app_xdg -- gtk-launch foot
-mapfile -d '' -t args <"$run_log"
-printf '%s\n' "${args[@]}" | grep -qx -- '--property=OOMPolicy=continue' ||
-  fail "gtk-launch without .desktop suffix also sets OOMPolicy=continue for TerminalEmulator" "${args[*]}"
-
-run_app_xdg -- gtk-launch -- btop.desktop
-mapfile -d '' -t args <"$run_log"
-printf '%s\n' "${args[@]}" | grep -qx -- '--property=OOMPolicy=continue' ||
-  fail "gtk-launch of Terminal=true desktop entry sets OOMPolicy=continue" "${args[*]}"
-
-run_app_xdg -- gtk-launch -- browser.desktop
-mapfile -d '' -t args <"$run_log"
-if printf '%s\n' "${args[@]}" | grep -q '^--property=OOMPolicy='; then
-  fail "non-terminal desktop entry does not get OOMPolicy=continue" "${args[*]}"
-fi
-
-# Explicit -p OOMPolicy=... is preserved and not overridden or duplicated.
-run_app_xdg -p OOMPolicy=stop -- gtk-launch -- foot.desktop
-mapfile -d '' -t args <"$run_log"
-[[ $(printf '%s\n' "${args[@]}" | grep -c '^--property=OOMPolicy=') == "1" ]] ||
-  fail "explicit OOMPolicy is not duplicated for terminal desktop entries" "${args[*]}"
-printf '%s\n' "${args[@]}" | grep -qx -- '--property=OOMPolicy=stop' ||
-  fail "explicit OOMPolicy=stop is preserved for terminal desktop entries" "${args[*]}"
-
-# XDG_DATA_HOME shadows XDG_DATA_DIRS, so the first matching desktop entry wins.
-cat >"$xdg_home/applications/foot.desktop" <<'DESKTOP'
-[Desktop Entry]
-Type=Application
-Name=Foot Override
-Exec=foot
-Terminal=false
-Categories=Utility;
-DESKTOP
-run_app_xdg -- gtk-launch -- foot.desktop
-mapfile -d '' -t args <"$run_log"
-if printf '%s\n' "${args[@]}" | grep -q '^--property=OOMPolicy='; then
-  fail "user XDG_DATA_HOME override without TerminalEmulator shadows system entry" "${args[*]}"
-fi
+# The user's override shadows the system terminal entry.
+cp "$xdg_sys/applications/browser.desktop" "$xdg_home/applications/foot.desktop"
+check_oom_policy "" -- gtk-launch -- foot.desktop
 
 pass "omarchy-launch-app names scopes cleanly, forwards properties, and rejects empty commands"
 

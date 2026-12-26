@@ -58,72 +58,50 @@ escape_unit() {
   printf '%s' "$out"
 }
 
-# Resolve a desktop ID the same way gtk-launch does (XDG_DATA_HOME first, then
-# XDG_DATA_DIRS) and report whether [Desktop Entry] declares TerminalEmulator
-# or Terminal=true.
+# The first matching desktop file wins, even if it removes a system entry's terminal category.
 desktop_entry_is_terminal() {
-  local id=$1
+  local id=$1 dir file line in_entry=0 categories="" terminal=""
+  local -a dirs
   [[ -n $id && $id != */* && $id != "." && $id != ".." ]] || return 1
 
-  local data_home=${XDG_DATA_HOME:-$HOME/.local/share}
-  local data_dirs=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
-  local -a search_dirs=("${data_home%/}/applications")
-  local -a extra_dirs=()
-  local dir file=""
+  IFS=: read -ra dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  for dir in "${XDG_DATA_HOME:-$HOME/.local/share}" "${dirs[@]}"; do
+    [[ -n $dir ]] || continue
+    file="${dir%/}/applications/$id.desktop"
+    [[ -f $file && -r $file ]] || continue
 
-  IFS=: read -r -a extra_dirs <<<"$data_dirs"
-  for dir in "${extra_dirs[@]}"; do
-    [[ -n $dir ]] && search_dirs+=("${dir%/}/applications")
-  done
-
-  for dir in "${search_dirs[@]}"; do
-    if [[ -f $dir/$id.desktop && -r $dir/$id.desktop ]]; then
-      file="$dir/$id.desktop"
-      break
-    fi
-  done
-  [[ -n $file ]] || return 1
-
-  local line in_entry=0 categories="" terminal=""
-  while IFS= read -r line || [[ -n $line ]]; do
-    line=${line%$'\r'}
-    case "$line" in
-      "[Desktop Entry]")
+    while IFS=$' \t\r' read -r line || [[ -n $line ]]; do
+      if [[ $line == "[Desktop Entry]" ]]; then
         in_entry=1
-        ;;
-      "["*"]")
-        (( in_entry )) && break
-        ;;
-      *)
-        if (( in_entry )); then
-          if [[ $line =~ ^Categories[[:space:]]*=[[:space:]]*(.*)$ ]]; then
-            categories=${BASH_REMATCH[1]}
-            categories=${categories%"${categories##*[![:space:]]}"}
-          elif [[ $line =~ ^Terminal[[:space:]]*=[[:space:]]*(.*)$ ]]; then
-            terminal=${BASH_REMATCH[1]}
-            terminal=${terminal%"${terminal##*[![:space:]]}"}
-          fi
+      elif (( in_entry )); then
+        [[ $line == "["*"]" ]] && break
+        if [[ $line =~ ^Categories[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+          categories=${BASH_REMATCH[1]}
+        elif [[ $line =~ ^Terminal[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+          terminal=${BASH_REMATCH[1]}
         fi
-        ;;
-    esac
-  done <"$file"
+      fi
+    done <"$file"
 
-  [[ ";$categories;" == *";TerminalEmulator;"* || $terminal == "true" ]]
+    [[ ";$categories;" == *";TerminalEmulator;"* || $terminal == "true" ]]
+    return
+  done
+  return 1
 }
 
 app_id=${1##*/}
-desktop_entry=""
 if [[ $app_id == "gtk-launch" ]]; then
   for arg in "${@:2}"; do
-    [[ $arg == "--" || $arg == -* ]] && continue
-    [[ -n $arg ]] && app_id=$arg && desktop_entry=$arg
+    [[ $arg == -* ]] && continue
+    [[ -n $arg ]] || break
+    app_id=$arg
+    if (( ! has_oom_policy )) && desktop_entry_is_terminal "${arg%.desktop}"; then
+      properties+=("--property=OOMPolicy=continue")
+    fi
     break
   done
 fi
 raw_app_id=${app_id%.desktop}
-if (( ! has_oom_policy )) && [[ -n $desktop_entry ]] && desktop_entry_is_terminal "$raw_app_id"; then
-  properties+=("--property=OOMPolicy=continue")
-fi
 app_id=$(escape_unit "$raw_app_id")
 desktop=${XDG_CURRENT_DESKTOP:-Hyprland}
 desktop=$(escape_unit "${desktop%%:*}")
