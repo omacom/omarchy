@@ -607,11 +607,11 @@ pass "regions and monitors above 4K are capped to stay on hardware H.264"
 # that fails and nothing else changes, so the user is told, once.
 cat >"$stub_bin/gpu-screen-recorder" <<'SH'
 #!/bin/bash
+echo "$$" >"$OMARCHY_TEST_DISK_FULL.pid"
 for i in "$@"; do
   [[ -n ${take_next:-} ]] && { : >"$i"; break; }
   [[ $i == "-o" ]] && take_next=1
 done
-echo "$$" >"$OMARCHY_TEST_DISK_FULL.pid"
 echo "update fps: 60, damage fps: 60" >&2
 until [[ -e $OMARCHY_TEST_DISK_FULL || ! -d ${OMARCHY_TEST_DISK_FULL%/*} ]]; do sleep 0.1; done
 for ((i = 0; i < 3000; i++)); do
