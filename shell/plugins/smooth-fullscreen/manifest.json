@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.smooth-fullscreen",
+  "name": "Smooth fullscreen",
+  "version": "1.0.0",
+  "description": "Grows a browser's video to full screen and back above everything while the browser switches underneath.",
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "SmoothFullscreen.qml"
+  }
+}

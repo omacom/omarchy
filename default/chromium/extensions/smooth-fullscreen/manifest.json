@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Smooth fullscreen",
+  "version": "1.0",
+  "description": "Grow YouTube and Twitch videos to full screen and back in one movement, this extension is installed by Omarchy",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoPlP5a9hjZPSDO2wVhJWfP+TylWRwi9Yk1MFlLIPpSGaLQiUXfF4Lx2zrPP1neeppkvCDnoQq4FWCsdIKJA4bEW2fbVUv16lnvJiTqMt8nR6GLmICpzaxdOpXRdZDhWb2XdGMzfk9uW69Ef6QkdUy74XkuviNCcjEotFSt2tMaOvVrUNuvuReEJM7jFylpE33HlFEFIqz2sFgwZ9BPjHEC/z6BdjjKFgFIyb0yIIZjKyhZwedBBHpmRIAMg+Ntfix2kxlII5e+y9y3km1b8hDTscybCZMBKb8MUYX2nQ7iRP/yxtyn2wxDvmeQ4Z59ZuqYMoShUnfRcilAM1Tu4fkwIDAQAB",
+  "permissions": [
+    "nativeMessaging",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://*.youtube.com/*",
+    "https://*.twitch.tv/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "icons": {
+    "16": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
+  }
+}

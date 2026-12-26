@@ -1,0 +1,2 @@
+-- Nothing for Hyprland to do: the shell looks for this file, and is told to look by the
+-- reload that comes with it. See shell/plugins/smooth-fullscreen.

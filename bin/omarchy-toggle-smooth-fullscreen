@@ -1,0 +1,22 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle growing YouTube and Twitch videos to full screen in one movement
+
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-toggle-smooth-fullscreen"
+  exit 0
+fi
+
+if (( $# > 0 )); then
+  echo "Usage: omarchy-toggle-smooth-fullscreen" >&2
+  exit 1
+fi
+
+if [[ $(omarchy-hyprland-toggle smooth-fullscreen) == "on" ]]; then
+  title=$(omarchy-i18n smoothFullscreen.enabled)
+else
+  title=$(omarchy-i18n smoothFullscreen.disabled)
+fi
+
+# The extension asks whether it is wanted when the browser starts.
+omarchy-notification-send -u low -g 󰊓 "$title" "$(omarchy-i18n smoothFullscreen.restartBrowser)"
