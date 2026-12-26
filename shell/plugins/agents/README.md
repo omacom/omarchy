@@ -92,9 +92,9 @@ per local coding model added.
   that subscription, switching to an account first when it isn't the one in use
   (pay-as-you-go providers open OpenCode through `omarchy agent --provider` on
   the model last used there, else most used, else first listed). Claude,
-  ChatGPT, Antigravity, and OpenCode install passwordlessly alongside the CLI on first
-  sign-in (outside China), and on demand if ever missing when clicked, in the
-  same notification as an install from the menu. A first sign-in also pins
+  ChatGPT, and Antigravity (outside China) and OpenCode (everywhere) install
+  passwordlessly alongside the CLI on first sign-in, and on demand if ever
+  missing when clicked, in the same notification as an install from the menu. A first sign-in also pins
   the subscription's desktop app to the dock when it's installed. The panel closes while any
   agent installs, and comes back for the ones that show a code or take a key;
   the rest of the desktop apps appear once installed. With several
