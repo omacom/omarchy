@@ -16,7 +16,7 @@ wake() {
 on() {
   if omarchy-hyprland-toggle-enabled $TOGGLE; then
     omarchy-hyprland-toggle $TOGGLE off
-    omarchy-notification-send -g 󰍹 "$(omarchy-i18n monitor.laptopEnabled)"
+    omarchy-notification-send -u low -g 󰍹 "$(omarchy-i18n monitor.laptopEnabled)"
   fi
 
   wake
@@ -42,7 +42,7 @@ off() {
 
   if omarchy-hyprland-toggle-disabled $TOGGLE && omarchy-hyprland-toggle-disabled $MIRROR_TOGGLE; then
     printf 'hl.monitor({ output = "%s", disabled = true })\n' "$INTERNAL" >"$TOGGLE_FLAG"
-    omarchy-notification-send -g 󰍹 "$(omarchy-i18n monitor.laptopDisabled)"
+    omarchy-notification-send -u low -g 󰍹 "$(omarchy-i18n monitor.laptopDisabled)"
     omarchy-restart-hyprctl
   fi
 }

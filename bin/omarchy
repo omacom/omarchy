@@ -34,9 +34,10 @@ declare -A ROUTE_IS_ALIAS
 declare -A BINARY_TO_KEY
 declare -A GROUP_DESCRIPTIONS
 
-GROUP_DESCRIPTIONS[agent]="AI coding agents, their usage, and subscription accounts"
+GROUP_DESCRIPTIONS[agent]="AI coding agents, their accounts, usage, and desktop tools"
 GROUP_DESCRIPTIONS[ascii]="Text drawn as ASCII art"
 GROUP_DESCRIPTIONS[audio]="Audio input and output controls"
+GROUP_DESCRIPTIONS[authenticated]="Checks for the accounts this computer is signed in to"
 GROUP_DESCRIPTIONS[bar]="Omarchy shell bar layout and settings"
 GROUP_DESCRIPTIONS[battery]="Battery status helpers"
 GROUP_DESCRIPTIONS[bluetooth]="Bluetooth device controls"
@@ -48,6 +49,7 @@ GROUP_DESCRIPTIONS[capture]="Screenshots and screen recording"
 GROUP_DESCRIPTIONS[channel]="Omarchy release channel management"
 GROUP_DESCRIPTIONS[cmd]="Command and shortcut helpers"
 GROUP_DESCRIPTIONS[crash]="Crash notification controls"
+GROUP_DESCRIPTIONS[cursors]="Mouse cursor set management"
 GROUP_DESCRIPTIONS[default]="Default application selection"
 GROUP_DESCRIPTIONS[dev]="Omarchy development tools"
 GROUP_DESCRIPTIONS[device]="Hardware controls and settings"
@@ -88,9 +90,12 @@ GROUP_DESCRIPTIONS[reminder]="Desktop notification reminders"
 GROUP_DESCRIPTIONS[remove]="Removal workflows"
 GROUP_DESCRIPTIONS[restart]="Restart Omarchy components"
 GROUP_DESCRIPTIONS[rollcall]="Hardware roll call: what answers, what is there but broken, what is absent"
+GROUP_DESCRIPTIONS[screensaver]="Screensaver selection, installation, and removal"
+GROUP_DESCRIPTIONS[security]="Passwords, login, sudo, remote access, and Secure Boot"
 GROUP_DESCRIPTIONS[setup]="Interactive setup wizards"
 GROUP_DESCRIPTIONS[shell]="Omarchy shell IPC helpers"
 GROUP_DESCRIPTIONS[snapshot]="System snapshots"
+GROUP_DESCRIPTIONS[studio]="Studios for making themes and games with an agent"
 GROUP_DESCRIPTIONS[sudo]="Sudo configuration helpers"
 GROUP_DESCRIPTIONS[system]="System status, suspend, hibernate, reboot, shutdown, logout, and lock"
 GROUP_DESCRIPTIONS[tailscale]="Tailscale helpers"
@@ -100,6 +105,7 @@ GROUP_DESCRIPTIONS[transcode]="Image and video transcoding"
 GROUP_DESCRIPTIONS[tui]="Terminal UI launchers"
 GROUP_DESCRIPTIONS[update]="Omarchy and system updates"
 GROUP_DESCRIPTIONS[version]="Version and channel information"
+GROUP_DESCRIPTIONS[voice]="Talk to Omarchy and hear it talk back"
 GROUP_DESCRIPTIONS[voxtype]="Voxtype dictation"
 GROUP_DESCRIPTIONS[weather]="Weather status"
 GROUP_DESCRIPTIONS[webapp]="Web app launchers"
@@ -707,14 +713,45 @@ group_has_binary_commands() {
 command_requires_args() {
   local key="$1"
   local args="${COMMAND_ARGS[$key]}"
-  local required="$args"
+  local segment=""
+  local segments=()
+  local depth=0
+  local i=0
+  local char=""
 
-  while [[ $required =~ ^(.*)\[[^][]*\](.*)$ ]]; do
-    required="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+  # A top-level | separates alternatives, and any one of them can satisfy the
+  # command: a bare invocation is only missing an argument when every
+  # alternative needs one. Pipes inside [], () or <> belong to one alternative.
+  for ((i = 0; i < ${#args}; i++)); do
+    char="${args:i:1}"
+    case "$char" in
+    '[' | '(' | '<') depth=$((depth + 1)) ;;
+    ']' | ')' | '>')
+      if ((depth > 0)); then depth=$((depth - 1)); fi
+      ;;
+    '|')
+      if ((depth == 0)); then
+        segments+=("$segment")
+        segment=""
+        continue
+      fi
+      ;;
+    esac
+    segment+="$char"
+  done
+  segments+=("$segment")
+
+  local required=""
+  for segment in "${segments[@]}"; do
+    required="$segment"
+    while [[ $required =~ ^(.*)\[[^][]*\](\.\.\.)?(.*)$ ]]; do
+      required="${BASH_REMATCH[1]}${BASH_REMATCH[3]}"
+    done
+    required="${required//[[:space:]]/}"
+    [[ -z $required ]] && return 1
   done
 
-  required="${required// /}"
-  [[ -n $required ]]
+  return 0
 }
 
 # A command whose documented arguments are all flags can't take a word, so a
@@ -1423,6 +1460,7 @@ dispatch_fast_or_help() {
 dispatch_or_help() {
   local args=("$@")
   local remaining=()
+  local prefix_args=()
   local key=""
   local binary_path=""
   local suggestion=""
@@ -1469,7 +1507,12 @@ dispatch_or_help() {
     return 0
   fi
 
-  if show_prefix_help "omarchy ${args[*]}"; then
+  prefix_args=("${args[@]}")
+  if (( ${#prefix_args[@]} > 1 )) && [[ ${prefix_args[-1]} == "--help" || ${prefix_args[-1]} == "-h" ]]; then
+    prefix_args=("${prefix_args[@]:0:${#prefix_args[@]}-1}")
+  fi
+
+  if show_prefix_help "omarchy ${prefix_args[*]}"; then
     return 0
   fi
 

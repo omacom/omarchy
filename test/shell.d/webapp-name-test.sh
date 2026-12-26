@@ -180,6 +180,46 @@ HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
   fail "tui remove deletes both launcher and fallback icon for punctuation-only names"
 pass "tui install and remove guard against path traversal, key injection, and icon clobbering"
 
+# TUI install rejects dot-prefixed names, refuses symlinked launchers before
+# touching icons, and cleanly replaces an existing normal launcher.
+if HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" ".Hidden" "btop" tile icon >"$tmp_dir/tui-out" 2>"$tmp_dir/tui-err"; then
+  fail "tui install refuses a dot-prefixed name"
+fi
+grep -Fq "App name cannot start with '.'" "$tmp_dir/tui-err" ||
+  fail "tui install explains why it refused a dot-prefixed name" "$(cat "$tmp_dir/tui-err")"
+[[ ! -e "$apps_dir/.Hidden.desktop" ]] ||
+  fail "tui install creates no hidden launcher"
+pass "tui install rejects dot-prefixed names"
+
+tui_linked="$apps_dir/LinkedTui.desktop"
+mkdir -p "$apps_dir" "$icons_dir"
+ln -s "$tmp_dir" "$tui_linked"
+printf 'previous icon\n' >"$icons_dir/linkedtui.png"
+if HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" "LinkedTui" "btop" tile "$ROOT/applications/icons/HEY.png" \
+  >"$tmp_dir/tui-out" 2>"$tmp_dir/tui-err"; then
+  fail "tui install refuses a symlink at the launcher path"
+fi
+grep -Fq "Refusing to overwrite a symlink" "$tmp_dir/tui-err" ||
+  fail "tui install explains why it refused the symlink" "$(cat "$tmp_dir/tui-err")"
+[[ -L $tui_linked ]] || fail "tui install preserves an existing symlink"
+grep -Fxq 'previous icon' "$icons_dir/linkedtui.png" ||
+  fail "tui install preserves the icon when it refuses the launcher"
+rm -f "$tui_linked" "$icons_dir/linkedtui.png"
+pass "tui install refuses a linked launcher path"
+
+tui_desktop="$apps_dir/ExampleTui.desktop"
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" "ExampleTui" "btop" tile icon >/dev/null
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" "ExampleTui" "htop" float icon >/dev/null
+grep -Fxq 'Exec=xdg-terminal-exec --app-id=TUI.float -e htop' "$tui_desktop" &&
+  [[ -x $tui_desktop ]] ||
+  fail "tui reinstall replaces the launcher with a complete executable entry" "$(cat "$tui_desktop")"
+rm -f "$tui_desktop"
+pass "tui reinstall replaces an existing launcher"
+
 # RetroArch launcher escapes special characters in ROM paths and resolves relative paths.
 rom_dir="$tmp_dir/roms"
 mkdir -p "$rom_dir"
