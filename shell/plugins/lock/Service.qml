@@ -661,7 +661,7 @@ Item {
   function desktopStillPending(screen) {
     if (!screen || lockRequested || videoBackground || !backgroundPath) return false
     if (!backgroundService || typeof backgroundService.stillPending !== "function") return false
-    if (readlinkProc.running) return true
+    if (readlinkProc.running || (backgroundService.incomingBackground && !backgroundService.suspended)) return true
     return backgroundService.stillPending(screen, backgroundPath, backgroundSignature)
   }
 
@@ -769,6 +769,7 @@ Item {
         var lines = String(text || "").split("\n")
         var next = String(lines[0] || "").trim()
         var signature = String(lines[1] || "").trim()
+        if (!next || !signature) return
         if (next !== root.backgroundPath) {
           root.videoPosterPath = ""
           root.backgroundPath = next

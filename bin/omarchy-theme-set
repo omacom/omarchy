@@ -244,6 +244,9 @@ set_theme_background() {
       shell_ipc shell finishThemeIntro "$theme_id" || true
     fi
   fi
+
+  # Recovery and the lock service can resolve the link as soon as the reveal starts.
+  ln -nsf "$new_background" "$CURRENT_BACKGROUND_LINK"
   new_background_snapshot=""
   if [[ -n $PREPARED_BACKGROUND_SNAPSHOT && $PREPARED_BACKGROUND == "$new_background" ]]; then
     new_background_snapshot="$PREPARED_BACKGROUND_SNAPSHOT"
@@ -269,8 +272,6 @@ set_theme_background() {
       (sleep 3; rm -f "$OLD_BACKGROUND_SNAPSHOT") </dev/null >/dev/null 2>&1 9>&- &
     fi
   fi
-
-  ln -nsf "$new_background" "$CURRENT_BACKGROUND_LINK"
 }
 
 is_denied_installed_file() {
@@ -507,9 +508,12 @@ if [[ $THEME_BACKGROUND_COVER == "true" ]]; then
   wait_for_theme_intro loading themeIntroCoverStatus "$(stat -Lc '%d:%i' "$NEXT_THEME_PATH")"
 fi
 
-# Swap next theme in as current
-rm -rf "$CURRENT_THEME_PATH"
-mv "$NEXT_THEME_PATH" "$CURRENT_THEME_PATH"
+# Keep current/theme available to readers on filesystems that support exchange.
+if [[ ! -e $CURRENT_THEME_PATH ]] || ! mv -T --exchange "$NEXT_THEME_PATH" "$CURRENT_THEME_PATH" 2>/dev/null; then
+  rm -rf "$CURRENT_THEME_PATH"
+  mv -T "$NEXT_THEME_PATH" "$CURRENT_THEME_PATH" || exit 1
+fi
+
 # Name this switch, so its deferred retints can tell when a later one replaced
 # the theme. A directory's inode would do, except that it can be reused.
 # A token that could not be written proves nothing either way, so then the
@@ -539,6 +543,9 @@ elif [[ $OMARCHY_THEME_SKIP_BACKGROUND == "1" ]]; then
 else
   set_theme_background
 fi
+
+# An exchange left the outgoing theme in the staging directory.
+rm -rf "$NEXT_THEME_PATH"
 
 # The shared staging/current symlinks are updated and the shell has accepted
 # the transition. Let another theme selection queue only behind that critical

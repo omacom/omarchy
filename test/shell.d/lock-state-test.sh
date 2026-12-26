@@ -142,6 +142,10 @@ assertEqual(seq[2].version, 3, 'switching to B advances lock backgroundVersion t
 assertEqual(seq[3].version, 4, 'returning to A advances lock backgroundVersion to 4 even if mtime/size matched')
 assertEqual(seq[4].version, 5, 'subsequent overwrite of A advances lock backgroundVersion to 5')
 
+const dangling = runReadlink(['/wall/a.webp\nsig-a\n', '/wall/gone.webp\n\n'])
+assertEqual(dangling[1].path, '/wall/a.webp', 'a dangling link keeps the last usable lock wallpaper')
+assertEqual(dangling[1].version, 1, 'a failed stat does not invalidate the lock wallpaper cache')
+
 // Wire the REAL Background helpers into lock/Service helpers.
 const dp1 = { name: 'DP-1' }
 const hdmi1 = { name: 'HDMI-A-1' }
@@ -200,6 +204,13 @@ bgCtx.displayedBackground = '/wall/outgoing.webp'
 bgCtx.currentBackground = '/wall/a.webp'
 assertEqual(lockCtx.desktopStillEntry(dp1), null, 'animated transition does not claim desktop cache before displayedBackground switches')
 assertEqual(lockCtx.desktopStillPending(dp1), false, 'animated transition does not suppress lock preload')
+bgCtx.incomingBackground = '/wall/next.webp'
+assertEqual(lockCtx.desktopStillPending(dp1), true, 'a live reveal defers hidden preloads while the theme changes')
+lockCtx.lockRequested = true
+assertEqual(lockCtx.desktopStillPending(dp1), false, 'locking during a reveal loads the wallpaper immediately')
+lockCtx.lockRequested = false
+bgCtx.incomingBackground = ''
+assertEqual(lockCtx.desktopStillPending(dp1), false, 'the hidden preload resumes even if the displayed path did not change')
 bgCtx.displayedBackground = '/wall/a.webp'
 
 // Unsized desktop panel (0x0 decodeSize, no probe running): preload stays active.
