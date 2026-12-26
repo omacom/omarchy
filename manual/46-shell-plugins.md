@@ -49,7 +49,7 @@ omarchy plugin update acme.weather
 omarchy plugin update
 ```
 
-With no id it updates every plugin you added from git. It shows you the diff before applying it, refuses to update if you've got local changes it can't fast-forward past, and keeps the installed version if the new one fails validation.
+With no id it updates every plugin you added from git. It shows you the diff before applying it, refuses to update if you've got local changes it can't fast-forward past, and rolls back if the new version fails validation.
 
 ### Removing
 
