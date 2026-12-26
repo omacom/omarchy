@@ -268,6 +268,17 @@ pass "first login starts Docker only for an initialized account"
   mkdir -p "$HOME/.config/windows" "$OMARCHY_WINDOWS_DIR"
   omarchy-hw-x86() { return 0; }
   source "$ROOT/bin/omarchy-windows-vm" help >/dev/null
+  (
+    ln -s "$HOME" "$test_dir/linked-home"
+    export HOME="$test_dir/linked-home"
+    source "$ROOT/bin/omarchy-windows-vm" help >/dev/null
+    priv() { local action=$1; shift; "__priv_$action" "$@"; }
+    preflight_windows_migration - || fail "a linked home blocked an upgrade without a Windows VM"
+    __priv_preflight - legacy 2>/dev/null && fail "a linked home passed the legacy mount check"
+    ln -s missing "$COMPOSE_FILE"
+    preflight_windows_migration - 2>/dev/null && fail "a broken Compose link was treated as an absent VM"
+    rm "$COMPOSE_FILE"
+  )
   resolve_caller() {
     CALLER_UID=1000 USERS_DIR="$RUNTIME_DIR/mounts/users"
     EXPECTED_STORAGE="$USERS_DIR/1000/storage" EXPECTED_SHARED="$USERS_DIR/1000/shared"
@@ -280,7 +291,7 @@ pass "first login starts Docker only for an initialized account"
   }
   priv() {
     [[ $1 == "preflight" ]] || return 1
-    __priv_preflight "$2"
+    __priv_preflight "$2" "$3"
   }
   check_preflight() {
     local status=0

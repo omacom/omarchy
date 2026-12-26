@@ -218,6 +218,33 @@ with tempfile.TemporaryDirectory() as directory:
         properties.return_value = f"u 4210\nt {(now_ns - 11 * second) // 1000}\n"
         (process / "stat").write_text(f"4242 (dockerd){fields} {20 * ticks}\n")
         assert migration.target_daemon_policy(proc)[0] == migration.TARGET_DAEMON_CONFIG
+        policy = migration.target_daemon_policy
+        with patch.object(migration, "target_daemon_policy", lambda: policy(proc)), \
+             patch.object(sys, "argv", ["migrate.py", "--check-target-policy"]), \
+             patch.dict(os.environ, XDG_STATE_HOME=directory):
+            for daemon in (service, process, helper):
+                link = daemon / "exe"
+                original = os.readlink(link)
+                link.unlink()
+                link.symlink_to(original + " (deleted)")
+                try:
+                    migration.main()
+                except SystemExit as error:
+                    assert error.code == os.EX_TEMPFAIL
+                else:
+                    raise AssertionError("a replaced service binary was trusted for transfer")
+                link.unlink()
+                link.symlink_to(original)
+            (process / "exe").unlink()
+            (process / "exe").symlink_to("/tmp/dockerd (deleted)")
+            try:
+                migration.main()
+            except RuntimeError:
+                pass
+            else:
+                raise AssertionError("an unknown daemon was accepted")
+            (process / "exe").unlink()
+            (process / "exe").symlink_to("/usr/bin/dockerd")
         for invalid in ("null", '{"init":true,"init":false}', '{"init":NaN}', "{"):
             config.write_text(invalid)
             try:
@@ -677,7 +704,7 @@ for named_user in ("root", "daemon", "root:root", "\u0660"):
 print("ok - numeric UID zero keeps its capabilities and ambiguous named users fail closed")
 
 image_accounts = {
-    "passwd": b"root:x:0:0::/:/bin/sh\nworker:x:123:456::/:/bin/sh\n",
+    "passwd": b"# Local service accounts\nroot:x:0:0::/:/bin/sh\n  # workers\nworker:x:123:456::/:/bin/sh\n",
     "group": "mapped:x:789:worker\u00a0\nother:x:100000:worker2,root\n".encode(),
 }
 account_user = copy.deepcopy(container)
@@ -698,6 +725,8 @@ with tempfile.TemporaryDirectory() as directory:
             archive.addfile(entry, io.BytesIO(content))
     maps = migration.target_user_maps()
     migration.validate_target_user(account_user, maps)
+    account_user["Config"]["User"] = ""
+    migration.validate_target_user(account_user, (maps[0], [range(100001)]))
     for user, excluded in (("123", 456), ("123", 789), ("", 100000)):
         account_user["Config"]["User"] = user
         try:

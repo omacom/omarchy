@@ -210,13 +210,21 @@ def inspect_target_daemon(proc, main_pid, main_token, service_start_ns):
             except (FileNotFoundError, PermissionError):
                 continue
             slirp_candidates.append(executable)
-    if len(candidates) != 1 or rootlesskit_executable != "/usr/bin/rootlesskit":
-        raise RuntimeError("the rootless Docker daemon process cannot be identified uniquely")
+    if len(candidates) != 1 or len(slirp_candidates) != 1:
+        raise RuntimeError("the rootless Docker service processes cannot be identified uniquely")
     dockerd_pid, dockerd_start_token, arguments, executable = candidates[0]
-    if executable != "/usr/bin/dockerd" or int(dockerd_start_token) < int(main_token):
+    if int(dockerd_start_token) < int(main_token):
         raise RuntimeError("the rootless Docker daemon does not match its service")
-    if slirp_candidates != ["/usr/bin/slirp4netns"]:
-        raise RuntimeError("the rootless Docker network helper cannot be identified uniquely")
+    replaced = False
+    for actual, expected in ((rootlesskit_executable, "/usr/bin/rootlesskit"),
+                             (executable, "/usr/bin/dockerd"),
+                             (slirp_candidates[0], "/usr/bin/slirp4netns")):
+        if actual == expected + " (deleted)":
+            replaced = True
+        elif actual != expected:
+            raise RuntimeError("the rootless Docker service does not use the packaged executables")
+    if replaced:
+        raise ValueError("a running rootless Docker executable was replaced; restart the user service or reboot when safe for running workloads")
     service_paths = [value.removeprefix("PATH=") for value in rootlesskit_environment
                      if value.startswith("PATH=")]
     config_homes = [value.removeprefix("XDG_CONFIG_HOME=") for value in rootlesskit_environment
@@ -854,9 +862,9 @@ def image_group_ids(container, uid):
     # passwd entry. Without a match it uses GID 0 and no supplementary groups.
     username, primary = None, 0
     for raw in io.BytesIO(source_account_file(container, "passwd")):
-        # Match Moby's Unicode whitespace trimming before comparing names.
+        # Moby trims whitespace and ignores whole-line passwd comments.
         line = raw.decode(errors="surrogateescape").strip()
-        if not line:
+        if not line or line.startswith("#"):
             continue
         fields = line.split(":", 4)
         if (len(raw) > 65536 or len(fields) < 4 or not fields[0] or
