@@ -142,3 +142,31 @@ pass "rsw rejects empty, missing, and non-directory sources without starting a w
   done
 ) || fail "rsw accepts root directory paths without stripping / to empty"
 pass "rsw accepts root directory paths without stripping / to empty"
+
+# 8. Limit process matching to this test's own children, even on a regression.
+(
+  source "$ROOT/default/bash/fns/ssh-port-forwarding"
+  owner=$BASHPID
+  pgrep() { command pgrep -P "$owner" "$@"; }
+  pkill() { command pkill -P "$owner" "$@"; }
+  (exec -a 'notssh -L 5941:localhost:5941' sleep 10) &
+  decoy=$!
+  (exec -a 'ssh -N -L 5941:localhost:59410 host' sleep 10) &
+  other=$!
+  (exec -a '/usr/bin/ssh -L 5941:localhost:5941 host' sleep 10) &
+  forward=$!
+  trap 'kill "$decoy" "$other" "$forward" 2>/dev/null || true; wait' EXIT
+  for attempt in {1..100}; do
+    ready=$(pgrep -cf '5941:localhost:5941')
+    (( ready == 3 )) && break
+    sleep 0.01
+  done
+  (( ready == 3 )) || exit 1
+  listed=$(lip)
+  dip 5941 >/dev/null
+  status=0
+  wait "$forward" 2>/dev/null || status=$?
+  [[ $listed == *"$forward /usr/bin/ssh "* && $listed != *"notssh "* ]] &&
+    (( status == 143 )) && kill -0 "$decoy" && kill -0 "$other"
+) || fail "lip and dip only match the SSH forward"
+pass "lip and dip only match the SSH forward"
