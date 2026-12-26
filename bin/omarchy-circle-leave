@@ -51,5 +51,5 @@ echo "This machine has left its Circle."
 if (( ! heard )); then
   echo "The others couldn't be reached. This machine tells them once they can be, or run 'omarchy circle remove $NAME' on one of them." >&2
 elif [[ -n $missed ]]; then
-  echo "Couldn't reach ${missed//$'\n'/ }. The others pass it on."
+  echo "Couldn't reach ${missed//$'\n'/ }. The others pass it on." >&2
 fi

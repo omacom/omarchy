@@ -789,7 +789,7 @@ rm "$test_dir/ring/bob/lan-only"
 
 # Whoever is off when a machine leaves hears it from the others.
 touch "$test_dir/ring/cleo/off"
-left=$(on bob leave 2>&1) || fail "a machine can leave" "$left"
+left=$(on bob leave 2>&1 >/dev/null) || fail "a machine can leave" "$left"
 grep -q "Couldn't reach cleo" <<<"$left" || fail "leaving says who doesn't know yet" "$left"
 [[ $(ring_peers bob) == "[]" && -z $(ring_keys bob) ]] || fail "a machine that left lets nobody in" "$(ring_keys bob)"
 [[ $(ring_peers ada) == '["cleo"]' && $(ring_keys ada) == "circle:cleo" ]] || fail "the others stop letting it in" "$(ring_keys ada)"
