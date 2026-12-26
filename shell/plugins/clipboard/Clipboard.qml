@@ -12,8 +12,9 @@ Item {
   id: root
 
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
+  property var shell: null
   property bool opened: false
-  property string targetWindowAddress: ""
+  property var targetWindowAddress: null
   property string filterText: ""
   property int selectedIndex: 0
   property bool cursorActive: false
@@ -52,11 +53,14 @@ Item {
   property int rowHeight: Math.max(Style.space(50), Style.font.body + Style.font.caption + Style.spacing.rowPaddingX * 2)
   property int historyLimit: 500
 
-  onOpenedChanged: if (!opened) root.targetWindowAddress = ""
+  onOpenedChanged: if (!opened) root.targetWindowAddress = null
 
   function open(payloadJson) {
-    if (!root.targetWindowAddress && Hyprland.activeToplevel)
-      root.targetWindowAddress = String(Hyprland.activeToplevel.address || "")
+    if (root.targetWindowAddress === null) {
+      root.targetWindowAddress = (root.shell && typeof root.shell.activeOriginWindowAddress === "function")
+        ? root.shell.activeOriginWindowAddress()
+        : Commons.Util.originWindowAddress(Hyprland.activeToplevel, Hyprland.focusedWorkspace, Hyprland.focusedMonitor, null, null)
+    }
     root.opened = true
     root.filterText = ""
     root.selectedIndex = 0
@@ -368,16 +372,18 @@ Item {
 
   function applySelected(row) {
     if (!row) return
-    var target = root.targetWindowAddress || (Hyprland.activeToplevel ? String(Hyprland.activeToplevel.address || "") : "")
+    var target = root.targetWindowAddress ? String(root.targetWindowAddress) : ""
     root.opened = false
     if (row.entryType === "image") {
       var fileCommand = [root.omarchyPath + "/bin/omarchy-clipboard-paste-file"]
       if (target) fileCommand.push("--window", target)
+      else fileCommand.push("--copy-only")
       fileCommand.push(row.mime, row.path)
       Quickshell.execDetached(fileCommand)
     } else if (row.fullText) {
-      var textCommand = [root.omarchyPath + "/bin/omarchy-clipboard-paste-text", "--universal"]
-      if (target) textCommand.push("--window", target)
+      var textCommand = [root.omarchyPath + "/bin/omarchy-clipboard-paste-text"]
+      if (target) textCommand.push("--universal", "--window", target)
+      else textCommand.push("--copy-only")
       textCommand.push("--history-index", String(row.historyIndex))
       Quickshell.execDetached(textCommand)
     }

@@ -1323,18 +1323,48 @@ ShellRoot {
   property string recentOverlayTargetWindow: ""
   property double recentOverlayTargetAt: 0
   property var pendingTargetWindows: ({})
+  property var activeSpecialByMonitor: ({})
+  property var hasLiveActiveWindow: null
+
+  Connections {
+    target: typeof Hyprland !== "undefined" ? Hyprland : null
+    function onRawEvent(event) {
+      if (!event || !event.name) return
+      var name = String(event.name)
+      if (name === "activewindowv2") {
+        shell.hasLiveActiveWindow = String(event.data || "").trim() !== ""
+      } else if (name === "activespecial" || name === "activespecialv2") {
+        var parsed = Commons.Util.parseSpecialEvent(name, event.data)
+        if (!parsed || !parsed.monitor) return
+        var next = ({})
+        for (var m in shell.activeSpecialByMonitor) next[m] = shell.activeSpecialByMonitor[m]
+        next[parsed.monitor] = parsed.workspace
+        shell.activeSpecialByMonitor = next
+      }
+    }
+  }
+
+  function activeOriginWindowAddress() {
+    if (typeof Hyprland === "undefined") return ""
+    return Commons.Util.originWindowAddress(
+      Hyprland.activeToplevel,
+      Hyprland.focusedWorkspace,
+      Hyprland.focusedMonitor,
+      shell.activeSpecialByMonitor,
+      shell.hasLiveActiveWindow
+    )
+  }
 
   function recordOverlayTargetWindow(pluginId, address) {
     var id = pluginId ? shell.pluginRegistry.resolveEnabledId(String(pluginId)) : ""
-    var addr = String(address || "")
-    if (!id || !addr) {
+    if (!id || address === null || address === undefined) {
       recentOverlayTargetPlugin = ""
       recentOverlayTargetWindow = ""
       recentOverlayTargetAt = 0
       return
     }
     recentOverlayTargetPlugin = id
-    recentOverlayTargetWindow = addr
+    recentOverlayTargetWindow = String(address)
     recentOverlayTargetAt = Date.now()
   }
 
@@ -1364,10 +1394,10 @@ ShellRoot {
       return summoned === true
     }
     var targetAddr = ""
-    if (shell.recentOverlayTargetPlugin === id && shell.recentOverlayTargetWindow && (Date.now() - shell.recentOverlayTargetAt) < 1000) {
-      targetAddr = shell.recentOverlayTargetWindow
-    } else if (typeof Hyprland !== "undefined" && Hyprland.activeToplevel) {
-      targetAddr = String(Hyprland.activeToplevel.address || "")
+    if (shell.recentOverlayTargetPlugin === id && (Date.now() - shell.recentOverlayTargetAt) < 1000) {
+      targetAddr = String(shell.recentOverlayTargetWindow || "")
+    } else if (typeof shell.activeOriginWindowAddress === "function") {
+      targetAddr = shell.activeOriginWindowAddress()
     }
     shell.recentOverlayTargetPlugin = ""
     shell.recentOverlayTargetWindow = ""

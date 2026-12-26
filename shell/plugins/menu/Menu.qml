@@ -15,6 +15,9 @@ Item {
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   property var shell: null
   property var manifest: null
+  property var targetWindowAddress: null
+
+  onOpenedChanged: if (!opened) root.targetWindowAddress = null
 
   // Plugin lifecycle hooks. The host calls open(payloadJson) after
   // `omarchy-shell shell summon omarchy.menu ...` and close() when hidden.
@@ -185,22 +188,23 @@ Item {
     var summon = MenuModel.summonAction(command)
     if (summon) {
       if (summon.id === "omarchy.menu") {
+        root.targetWindowAddress = targetWindowAddress
         root.open(summon.payload)
         return
       }
       if (root.shell) {
         if (typeof root.shell.recordOverlayTargetWindow === "function")
-          root.shell.recordOverlayTargetWindow(summon.id, targetWindowAddress || "")
+          root.shell.recordOverlayTargetWindow(summon.id, targetWindowAddress)
         if (root.shell.summon(summon.id, summon.payload)) return
       }
     }
 
     var targetOverlay = MenuModel.overlayTargetForAction(itemId, command)
     if (root.shell && typeof root.shell.recordOverlayTargetWindow === "function") {
-      if (targetOverlay && targetWindowAddress)
+      if (targetOverlay)
         root.shell.recordOverlayTargetWindow(targetOverlay, targetWindowAddress)
       else
-        root.shell.recordOverlayTargetWindow("", "")
+        root.shell.recordOverlayTargetWindow("", null)
     }
 
     Util.execDetached(command)
@@ -1036,7 +1040,11 @@ Item {
   function applySelected(id, action) {
     if (!id) { cancel(); return }
 
-    var targetAddr = Hyprland.activeToplevel ? String(Hyprland.activeToplevel.address || "") : ""
+    var targetAddr = root.targetWindowAddress !== null
+      ? String(root.targetWindowAddress)
+      : (root.shell && typeof root.shell.activeOriginWindowAddress === "function"
+          ? root.shell.activeOriginWindowAddress()
+          : Commons.Util.originWindowAddress(Hyprland.activeToplevel, Hyprland.focusedWorkspace, Hyprland.focusedMonitor, null, null))
     applySerial = requestSerial
     opened = false
     filterText = ""

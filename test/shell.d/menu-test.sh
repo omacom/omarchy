@@ -52,6 +52,42 @@ assertEqual(menu.overlayTargetForAction("trigger.clipboard-history", "wrapper --
 assertEqual(menu.overlayTargetForAction("personal.clipboard", "omarchy-menu-clipboard"), 'omarchy.clipboard', 'custom clipboard menu action using omarchy-menu-clipboard targets omarchy.clipboard')
 assertEqual(menu.overlayTargetForAction("root", "omarchy-shell shell summon omarchy.menu"), '', 'menu self-summon does not carry over a target window')
 
+const origin = requireFromRoot('shell/Commons/WindowOrigin.js')
+assertEqual(origin.normalizeAddress('BEEF'), '0xbeef', 'WindowOrigin normalizes bare hex addresses')
+assertEqual(origin.normalizeAddress('bad;id'), '', 'WindowOrigin rejects non-hex addresses')
+assertDeepEqual(origin.parseSpecialEvent('activespecial', 'special:magic,eDP-1'), { workspace: 'special:magic', monitor: 'eDP-1' }, 'WindowOrigin parses activespecial events')
+assertDeepEqual(origin.parseSpecialEvent('activespecialv2', '-98,special:magic,eDP-1'), { workspace: 'special:magic', monitor: 'eDP-1' }, 'WindowOrigin parses activespecialv2 events')
+assertEqual(
+  origin.originAddress({ address: 'ABCD', activated: true, workspace: { id: 2, name: '2' } }, { id: 2 }, { name: 'eDP-1' }, {}, true),
+  '0xabcd',
+  'WindowOrigin returns normalized address for active window on focused workspace'
+)
+assertEqual(
+  origin.originAddress({ address: '0xabcd', activated: true, workspace: { id: 1, name: '1' } }, { id: 2 }, { name: 'eDP-1' }, {}, true),
+  '',
+  'WindowOrigin rejects stale toplevel from another workspace'
+)
+assertEqual(
+  origin.originAddress({ address: '0xabcd', activated: true, workspace: { id: 2, name: '2' } }, { id: 2 }, { name: 'eDP-1' }, {}, false),
+  '',
+  'WindowOrigin returns empty string when activewindowv2 reports no active window'
+)
+assertEqual(
+  origin.originAddress({ address: '0xabcd', activated: false, workspace: { id: 2, name: '2' } }, { id: 2 }, { name: 'eDP-1' }, {}, null),
+  '',
+  'WindowOrigin returns empty string when toplevel is not activated'
+)
+assertEqual(
+  origin.originAddress({ address: '0xabcd', activated: true, workspace: { id: -98, name: 'special:magic' } }, { id: 2 }, { name: 'eDP-1' }, { 'eDP-1': 'special:magic' }, true),
+  '0xabcd',
+  'WindowOrigin accepts active window on visible special workspace tracked by activespecial'
+)
+assertEqual(
+  origin.originAddress({ address: '0xabcd', activated: true, workspace: { id: -98, name: 'special:magic' } }, { id: 2 }, { name: 'eDP-1', lastIpcObject: { specialWorkspace: { name: 'special:magic' } } }, { 'eDP-1': '' }, true),
+  '',
+  'WindowOrigin rejects special workspace window once activespecial clears it even if lastIpcObject is stale'
+)
+
 const parsed = menu.parseMenuJsonc(`
 {
   // comment

@@ -5,6 +5,7 @@
 # omarchy:args=[--window <address>] <emoji>
 # omarchy:hidden=true
 
+has_target_window=false
 target_window=""
 copy_pid=""
 
@@ -15,6 +16,7 @@ while (( $# > 0 )); do
         echo "Usage: omarchy-menu-emoji-insert [--window <address>] <emoji>" >&2
         exit 1
       fi
+      has_target_window=true
       target_window="$2"
       shift 2
       ;;
@@ -31,6 +33,15 @@ done
 emoji="${1:-}"
 
 [[ -n $emoji ]] || exit
+
+source "$OMARCHY_PATH/shell/plugins/clipboard/paste.sh" || exit 1
+
+if [[ $has_target_window == "true" ]]; then
+  if ! normalize_origin "$target_window"; then
+    echo "Invalid window address: $target_window" >&2
+    exit 1
+  fi
+fi
 
 cleanup() {
   if [[ -n $copy_pid ]]; then
@@ -57,29 +68,42 @@ clipboard_matches() {
   [[ $got == "${emoji}x" ]]
 }
 
+now_ms() {
+  local raw="${EPOCHREALTIME:-}"
+  if [[ $raw =~ ^([0-9]+)\.([0-9]{3}) ]]; then
+    printf '%s%s' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+  else
+    date +%s%3N
+  fi
+}
+
 ensure_clipboard_ready() {
-  local try attempt waited=false
+  local try deadline now
+
+  deadline=$(( $(now_ms) + 1500 ))
 
   for try in 1 2; do
     if [[ -z $copy_pid ]] || ! kill -0 "$copy_pid" 2>/dev/null; then
       start_wl_copy
-      waited=true
     fi
 
-    for attempt in {1..75}; do
+    while true; do
       if ! kill -0 "$copy_pid" 2>/dev/null; then
         break
       fi
       if clipboard_matches; then
-        if [[ $waited == "true" ]] || (( attempt > 1 )); then
-          sleep 0.05
-        fi
+        sleep 0.05
         return 0
+      fi
+      now=$(now_ms)
+      if (( now >= deadline )); then
+        return 1
       fi
       sleep 0.02
     done
 
-    if kill -0 "$copy_pid" 2>/dev/null; then
+    now=$(now_ms)
+    if (( now >= deadline )); then
       return 1
     fi
   done
@@ -87,46 +111,11 @@ ensure_clipboard_ready() {
   return 1
 }
 
-wait_for_overlay_close() {
-  local layers attempt
-
-  layers=$(hyprctl layers -j 2>/dev/null) || {
-    sleep 0.15
-    return 0
-  }
-
-  for attempt in {1..25}; do
-    jq -e 'any(.. | objects; .namespace? == "omarchy-emojis")' <<<"$layers" >/dev/null 2>&1 || break
-    sleep 0.02
-    layers=$(hyprctl layers -j 2>/dev/null) || break
-  done
-
-  sleep 0.05
-}
-
-refocus_window() {
-  local target=${1,,}
-  local active
-
-  [[ $target =~ ^(0x)?[0-9a-f]+$ ]] || return 0
-  [[ $target == 0x* ]] || target="0x$target"
-
-  active=$(hyprctl activewindow -j 2>/dev/null | jq -r '.address // empty' 2>/dev/null || true)
-  active=${active,,}
-  if [[ $active == "$target" ]]; then
-    return 0
-  fi
-
-  hyprctl dispatch "hl.dsp.focus({ window = \"address:$target\" })" >/dev/null 2>&1 ||
-    hyprctl dispatch focuswindow "address:$target" >/dev/null 2>&1 || true
-  sleep 0.05
-}
+wait_for_overlay_close "omarchy-emojis" || exit 0
+refocus_origin || exit 0
 
 start_wl_copy
-wait_for_overlay_close
-refocus_window "$target_window"
 ensure_clipboard_ready || exit 1
 
-hyprctl dispatch 'o.universal_paste' >/dev/null 2>&1 ||
-  wtype -M shift -k Insert -m shift 2>/dev/null || true
+paste_clipboard --universal || exit 0
 sleep 0.3

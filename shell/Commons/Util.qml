@@ -1,6 +1,7 @@
 pragma Singleton
 import Quickshell
 import QtQuick
+import "WindowOrigin.js" as WindowOrigin
 
 // Shared utility helpers used across plugins. Pure functions only — no
 // state. Anything stateful belongs on Color, Style, or a service.
@@ -228,5 +229,13 @@ QtObject {
     for (var i = 0; i < barSections.length; i++)
       out[barSections[i]] = normalizeLayoutSection(src[barSections[i]])
     return out
+  }
+
+  function parseSpecialEvent(eventName, eventData) {
+    return WindowOrigin.parseSpecialEvent(eventName, eventData)
+  }
+
+  function originWindowAddress(activeToplevel, focusedWorkspace, focusedMonitor, activeSpecialByMonitor, hasLiveActiveWindow) {
+    return WindowOrigin.originAddress(activeToplevel, focusedWorkspace, focusedMonitor, activeSpecialByMonitor, hasLiveActiveWindow)
   }
 }

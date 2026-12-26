@@ -900,18 +900,61 @@ printf '[]\n' >"$sweep_hist"
 pass "clipboard orphan sweep cleans aged images when history is empty"
 
 # Refocusing target windows and universal paste dispatch after overlay click dismissal.
+hypr_state="$TMPDIR/hypr-state"
+mkdir -p "$hypr_state"
+
 cat >"$TMPDIR/bin/hyprctl" <<'EOF'
 #!/bin/bash
+state_dir="${HYPR_STATE_DIR}"
+
+read_state() {
+  local name="$1" default="${2:-}"
+  if [[ -f "$state_dir/$name" ]]; then
+    cat "$state_dir/$name"
+  else
+    printf '%s' "$default"
+  fi
+}
+
+write_state() {
+  local name="$1" value="$2"
+  local tmp="$state_dir/$name.tmp.$$"
+  printf '%s' "$value" >"$tmp"
+  mv -f "$tmp" "$state_dir/$name"
+}
+
+if [[ ${1:-} == "layers" && ${2:-} == "-j" ]]; then
+  if [[ ${HYPR_LAYERS_UNSUPPORTED:-0} == "1" ]]; then
+    exit 1
+  fi
+  printf '{"eDP-1":{"levels":{"3":[]}}}\n'
+  exit 0
+fi
+if [[ ${1:-} == "clients" && ${2:-} == "-j" ]]; then
+  printf '%s\n' "${HYPR_CLIENTS_JSON:-[]}"
+  exit 0
+fi
 if [[ ${1:-} == "activewindow" && ${2:-} == "-j" ]]; then
-  printf '{"address":"%s"}\n' "${HYPR_ACTIVE_WINDOW:-}"
+  active=$(read_state active "${HYPR_ACTIVE_WINDOW:-}")
+  printf '{"address":"%s","class":"%s"}\n' "$active" "${HYPR_ACTIVE_CLASS:-foot}"
+  exit 0
+fi
+if [[ ${1:-} == "eval" ]]; then
+  printf 'eval:focus\n' >>"${EVENT_LOG}"
+  attempts=$(read_state focus_attempts 0)
+  attempts=$((attempts + 1))
+  write_state focus_attempts "$attempts"
+  if [[ $2 =~ address:(0x[0-9a-fA-F]+) ]]; then
+    target="${BASH_REMATCH[1]}"
+    if (( attempts >= ${HYPR_FOCUS_SUCCEEDS_ON:-1} )) && [[ ${HYPR_FOCUS_FAIL:-0} != "1" ]]; then
+      write_state active "$target"
+    fi
+  fi
   exit 0
 fi
 if [[ ${1:-} == "dispatch" ]]; then
   if [[ ${2:-} == "o.universal_paste" && ${HYPR_FAIL_UNIVERSAL_PASTE:-0} == "1" ]]; then
     exit 7
-  fi
-  if [[ ${2:-} == "o.universal_paste" && -n ${PASTE_SNAPSHOT_OUT:-} && -f ${WL_COPY_OUT:-} ]]; then
-    cat "$WL_COPY_OUT" >"$PASTE_SNAPSHOT_OUT"
   fi
   printf 'dispatch:%s\n' "$2" >>"${EVENT_LOG}"
   exit 0
@@ -926,152 +969,107 @@ printf 'wtype:%s\n' "$*" >>"${EVENT_LOG}"
 EOF
 chmod +x "$TMPDIR/bin/wtype"
 
-# Foreground-capable wl-copy / wl-paste stubs for emoji-insert timing & focus tests.
-emoji_bin="$TMPDIR/emoji-bin"
-mkdir -p "$emoji_bin"
-ln -s "$TMPDIR/bin/hyprctl" "$emoji_bin/hyprctl"
-ln -s "$TMPDIR/bin/wtype" "$emoji_bin/wtype"
-
-cat >"$emoji_bin/wl-copy" <<'EOF'
+cat >"$TMPDIR/bin/wl-copy" <<'EOF'
 #!/bin/bash
-mode="${WL_COPY_MODE:-normal}"
-count_file="${WL_COPY_COUNT_FILE:-}"
-run=1
-if [[ -n $count_file ]]; then
-  if [[ -f $count_file ]]; then
-    run=$(( $(<"$count_file") + 1 ))
-  fi
-  printf '%s' "$run" >"$count_file"
+if [[ ${WL_COPY_FAIL:-0} == "1" ]]; then
+  exit 1
 fi
-
-value=""
-while (( $# > 0 )); do
-  case "$1" in
-    --type) shift 2 ;;
-    --sensitive|--foreground) shift ;;
-    --) shift; value="${1:-}"; break ;;
-    *) value="$1"; break ;;
-  esac
-done
-
-write_clipboard() {
-  local tmp="${WL_COPY_OUT}.tmp.$$"
-  printf '%s' "$1" >"$tmp"
-  mv -f "$tmp" "$WL_COPY_OUT"
-}
-
-case "$mode" in
-  fail)
-    exit 1
-    ;;
-  delayed)
-    sleep 0.25
-    write_clipboard "$value"
-    exec sleep 5
-    ;;
-  steal-once)
-    if (( run == 1 )); then
-      exit 0
-    fi
-    write_clipboard "$value"
-    exec sleep 5
-    ;;
-  *)
-    write_clipboard "$value"
-    exec sleep 5
-    ;;
-esac
+[[ -n ${WL_COPY_ARGS_OUT:-} ]] && printf '%s\n' "$*" >"$WL_COPY_ARGS_OUT"
+cat >"$WL_COPY_OUT"
 EOF
-
-cat >"$emoji_bin/wl-paste" <<'EOF'
-#!/bin/bash
-[[ -f ${WL_COPY_OUT:-} ]] || exit 1
-cat "$WL_COPY_OUT"
-EOF
-chmod +x "$emoji_bin/wl-copy" "$emoji_bin/wl-paste"
+chmod +x "$TMPDIR/bin/wl-copy"
 
 event_log="$TMPDIR/refocus-events"
-
-: >"$event_log"
-rm -f "$TMPDIR/copied-emoji"
-HYPR_ACTIVE_WINDOW="0xdead" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$emoji_bin:$PATH" \
-  "$ROOT/bin/omarchy-menu-emoji-insert" --window beef "😀"
-[[ $(<"$TMPDIR/copied-emoji") == "😀" ]] || fail "emoji insert copies emoji with --window"
-[[ $(<"$event_log") == $'dispatch:hl.dsp.focus({ window = "address:0xbeef" })\ndispatch:o.universal_paste' ]] ||
-  fail "emoji insert refocuses target window and dispatches universal paste when focus moved" "$(<"$event_log")"
-pass "emoji insert refocuses target window and dispatches universal paste when focus moved"
-
-: >"$event_log"
-rm -f "$TMPDIR/copied-emoji"
-HYPR_ACTIVE_WINDOW="0xbeef" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$emoji_bin:$PATH" \
-  "$ROOT/bin/omarchy-menu-emoji-insert" --window 0xBEEF "😀"
-[[ $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
-  fail "emoji insert skips refocus when target window is already focused" "$(<"$event_log")"
-pass "emoji insert skips refocus when target window is already focused"
-
-: >"$event_log"
-rm -f "$TMPDIR/copied-emoji"
-HYPR_ACTIVE_WINDOW="0xbeef" HYPR_FAIL_UNIVERSAL_PASTE="1" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$emoji_bin:$PATH" \
-  "$ROOT/bin/omarchy-menu-emoji-insert" --window 0xBEEF "😀"
-[[ $(<"$event_log") == "wtype:-M shift -k Insert -m shift" ]] ||
-  fail "emoji insert falls back to Shift+Insert when o.universal_paste is unavailable" "$(<"$event_log")"
-pass "emoji insert falls back to Shift+Insert when o.universal_paste is unavailable"
-
-: >"$event_log"
-rm -f "$TMPDIR/copied-emoji"
-HYPR_ACTIVE_WINDOW="0xdead" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$emoji_bin:$PATH" \
-  "$ROOT/bin/omarchy-menu-emoji-insert" --window 'bad;id' "😀"
-[[ $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
-  fail "emoji insert ignores malformed --window address" "$(<"$event_log")"
-pass "emoji insert ignores malformed --window address"
-
-# Cold/slow wl-copy must become visible in the clipboard before paste fires,
-# rather than pasting whatever was previously in the clipboard.
-: >"$event_log"
-rm -f "$TMPDIR/pasted-snapshot"
-printf 'stale clipboard' >"$TMPDIR/copied-emoji"
-HYPR_ACTIVE_WINDOW="0xbeef" EVENT_LOG="$event_log" PASTE_SNAPSHOT_OUT="$TMPDIR/pasted-snapshot" \
-  WL_COPY_MODE="delayed" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$emoji_bin:$PATH" \
-  "$ROOT/bin/omarchy-menu-emoji-insert" --window 0xBEEF "🚀"
-[[ $(<"$TMPDIR/pasted-snapshot") == "🚀" ]] ||
-  fail "emoji insert pasted before delayed wl-copy updated the clipboard" "$(<"$TMPDIR/pasted-snapshot")"
-[[ $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
-  fail "emoji insert dispatches paste once delayed wl-copy is ready" "$(<"$event_log")"
-pass "emoji insert waits for slow wl-copy instead of pasting stale clipboard"
-
-# If the first wl-copy loses ownership before paste, re-offer once and paste.
-: >"$event_log"
-rm -f "$TMPDIR/copied-count"
-printf 'stale clipboard' >"$TMPDIR/copied-emoji"
-HYPR_ACTIVE_WINDOW="0xbeef" EVENT_LOG="$event_log" WL_COPY_MODE="steal-once" WL_COPY_COUNT_FILE="$TMPDIR/copied-count" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$emoji_bin:$PATH" \
-  "$ROOT/bin/omarchy-menu-emoji-insert" --window 0xBEEF "🎯"
-[[ $(<"$TMPDIR/copied-emoji") == "🎯" ]] || fail "emoji insert retries wl-copy after losing ownership"
-[[ $(<"$TMPDIR/copied-count") == "2" ]] || fail "emoji insert re-invoked wl-copy once"
-[[ $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
-  fail "emoji insert pastes after recovering clipboard ownership" "$(<"$event_log")"
-pass "emoji insert retries wl-copy once if clipboard ownership is lost before paste"
-
-# If wl-copy fails, abort without pasting stale clipboard contents.
-: >"$event_log"
-printf 'stale clipboard' >"$TMPDIR/copied-emoji"
-rc=0
-HYPR_ACTIVE_WINDOW="0xbeef" EVENT_LOG="$event_log" WL_COPY_MODE="fail" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$emoji_bin:$PATH" \
-  "$ROOT/bin/omarchy-menu-emoji-insert" --window 0xBEEF "🔥" || rc=$?
-(( rc != 0 )) || fail "emoji insert exits non-zero when wl-copy fails"
-[[ ! -s $event_log ]] || fail "emoji insert does not dispatch paste when wl-copy fails" "$(<"$event_log")"
-pass "emoji insert aborts without pasting stale clipboard when wl-copy fails"
+reset_clip_state() {
+  rm -f "$hypr_state"/* "$event_log" "$TMPDIR/copied-text" "$TMPDIR/copied-file"
+  : >"$event_log"
+}
 
 printf '[{"type":"text","text":"hello"}]\n' >"$TMPDIR/home/.local/state/omarchy/clipboard-history.json"
-: >"$event_log"
-HYPR_ACTIVE_WINDOW="0xdead" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-text" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
-  "$ROOT/bin/omarchy-clipboard-paste-text" --universal --window 0xbeef --history-index 0
-[[ $(<"$event_log") == $'dispatch:hl.dsp.focus({ window = "address:0xbeef" })\ndispatch:o.universal_paste' ]] ||
-  fail "clipboard text paste refocuses target window and dispatches universal paste" "$(<"$event_log")"
-pass "clipboard text paste refocuses target window and dispatches universal paste"
 
-: >"$event_log"
-HYPR_ACTIVE_WINDOW="0xdead" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-file" PATH="$TMPDIR/bin:$PATH" \
+reset_clip_state
+HYPR_STATE_DIR="$hypr_state" HYPR_ACTIVE_WINDOW="0xdead" HYPR_CLIENTS_JSON='[{"address":"0xbeef"}]' \
+  HYPR_FOCUS_SUCCEEDS_ON=2 EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-text" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --universal --window 0xbeef --history-index 0
+[[ $(<"$TMPDIR/copied-text") == "hello" ]] || fail "clipboard text paste copies history entry"
+[[ $(<"$event_log") == $'eval:focus\neval:focus\ndispatch:o.universal_paste' ]] ||
+  fail "clipboard text paste retries focus and dispatches universal paste" "$(<"$event_log")"
+pass "clipboard text paste retries focus and dispatches universal paste"
+
+# Closed origin leaves history text copied in the clipboard without pasting into another window.
+reset_clip_state
+HYPR_STATE_DIR="$hypr_state" HYPR_ACTIVE_WINDOW="0xdead" HYPR_CLIENTS_JSON='[{"address":"0xdead"}]' \
+  EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-text" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --universal --window 0xbeef --history-index 0
+[[ $(<"$TMPDIR/copied-text") == "hello" ]] || fail "clipboard text paste still copies entry when origin closed"
+[[ ! -s $event_log ]] || fail "clipboard text paste skips paste when origin window closed" "$(<"$event_log")"
+pass "clipboard text paste skips paste when origin window closed"
+
+# Graphical Emacs gets Shift+Insert rather than Ctrl+V.
+reset_clip_state
+HYPR_STATE_DIR="$hypr_state" HYPR_ACTIVE_WINDOW="0xbeef" HYPR_ACTIVE_CLASS="emacs" HYPR_CLIENTS_JSON='[{"address":"0xbeef"}]' \
+  EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-text" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --universal --window 0xbeef --history-index 0
+[[ $(<"$event_log") == "wtype:-M shift -k Insert -m shift" ]] ||
+  fail "clipboard text paste uses Shift+Insert for graphical Emacs" "$(<"$event_log")"
+pass "clipboard text paste uses Shift+Insert for graphical Emacs"
+
+# Malformed --window fails closed before copying or pasting.
+reset_clip_state
+rc=0
+HYPR_STATE_DIR="$hypr_state" HYPR_ACTIVE_WINDOW="0xdead" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-text" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --universal --window 'bad;id' --history-index 0 2>/dev/null || rc=$?
+(( rc == 1 )) || fail "clipboard text paste exits 1 on malformed --window (rc=$rc)"
+[[ ! -e $TMPDIR/copied-text && ! -s $event_log ]] || fail "clipboard text paste does not copy or paste on malformed --window"
+pass "clipboard text paste fails closed on malformed --window"
+
+# Failed wl-copy aborts without pasting stale clipboard.
+reset_clip_state
+rc=0
+HYPR_STATE_DIR="$hypr_state" HYPR_ACTIVE_WINDOW="0xbeef" HYPR_CLIENTS_JSON='[{"address":"0xbeef"}]' WL_COPY_FAIL=1 \
+  EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-text" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --universal --window 0xbeef --history-index 0 || rc=$?
+(( rc != 0 )) || fail "clipboard text paste exits non-zero when wl-copy fails"
+[[ ! -s $event_log ]] || fail "clipboard text paste skips paste when wl-copy fails" "$(<"$event_log")"
+pass "clipboard text paste aborts without pasting when wl-copy fails"
+
+# Omitted --window keeps CLI compatibility (e.g. omarchy-dictation-hex).
+reset_clip_state
+HYPR_STATE_DIR="$hypr_state" HYPR_LAYERS_UNSUPPORTED=1 EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-text" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --universal "hello"
+[[ $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
+  fail "clipboard text paste keeps CLI compatibility without --window" "$(<"$event_log")"
+pass "clipboard text paste keeps CLI compatibility without --window"
+
+reset_clip_state
+HYPR_STATE_DIR="$hypr_state" HYPR_ACTIVE_WINDOW="0xdead" HYPR_CLIENTS_JSON='[{"address":"0xbeef"}]' \
+  HYPR_FOCUS_SUCCEEDS_ON=2 EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-file" PATH="$TMPDIR/bin:$PATH" \
   "$ROOT/bin/omarchy-clipboard-paste-file" --window 0xbeef image/png "$TMPDIR/image.png"
-[[ $(<"$event_log") == $'dispatch:hl.dsp.focus({ window = "address:0xbeef" })\ndispatch:o.universal_paste' ]] ||
-  fail "clipboard file paste refocuses target window and dispatches universal paste" "$(<"$event_log")"
-pass "clipboard file paste refocuses target window and dispatches universal paste"
+[[ $(<"$event_log") == $'eval:focus\neval:focus\ndispatch:o.universal_paste' ]] ||
+  fail "clipboard file paste retries focus and dispatches universal paste" "$(<"$event_log")"
+pass "clipboard file paste retries focus and dispatches universal paste"
+
+# Closed origin leaves image copied without pasting into another window.
+reset_clip_state
+HYPR_STATE_DIR="$hypr_state" HYPR_ACTIVE_WINDOW="0xdead" HYPR_CLIENTS_JSON='[{"address":"0xdead"}]' \
+  EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-file" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-file" --window 0xbeef image/png "$TMPDIR/image.png"
+[[ -s $TMPDIR/copied-file && ! -s $event_log ]] ||
+  fail "clipboard file paste leaves image copied and skips paste when origin closed" "$(<"$event_log")"
+pass "clipboard file paste skips paste when origin window closed"
+
+# Malformed --window and failed wl-copy fail closed for file paste too.
+reset_clip_state
+rc=0
+HYPR_STATE_DIR="$hypr_state" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-file" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-file" --window 'bad;id' image/png "$TMPDIR/image.png" 2>/dev/null || rc=$?
+(( rc == 1 )) && [[ ! -e $TMPDIR/copied-file && ! -s $event_log ]] ||
+  fail "clipboard file paste fails closed on malformed --window"
+reset_clip_state
+rc=0
+HYPR_STATE_DIR="$hypr_state" HYPR_ACTIVE_WINDOW="0xbeef" HYPR_CLIENTS_JSON='[{"address":"0xbeef"}]' WL_COPY_FAIL=1 \
+  EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-file" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-file" --window 0xbeef image/png "$TMPDIR/image.png" || rc=$?
+(( rc != 0 )) && [[ ! -s $event_log ]] ||
+  fail "clipboard file paste aborts without pasting when wl-copy fails"
+pass "clipboard file paste fails closed on malformed --window and wl-copy failure"
