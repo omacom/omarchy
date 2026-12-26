@@ -145,12 +145,13 @@ show_status() {
     active="true"
   fi
 
-  if [[ -f $VOICE_STATE_FILE ]]; then
-    local state_json
-    state_json=$(jq --argjson active "$active" --arg pid "$pid" \
-      '.active = $active | .phase = (if $active then .phase else "idle" end) | .pid = (if $pid != "" then ($pid | tonumber) else null end)' \
-      "$VOICE_STATE_FILE" 2>/dev/null || printf '{"active":%s,"phase":"idle","pid":null}\n' "$active")
-  else
+  local state_json
+  if [[ ! -f $VOICE_STATE_FILE ]] || ! state_json=$(jq -se --argjson active "$active" --arg pid "$pid" '
+    select(length == 1 and (.[0] | type == "object")) | .[0]
+    | .active = $active
+    | .phase = (if $active then .phase else "idle" end)
+    | .pid = (if $pid != "" then ($pid | tonumber) else null end)
+  ' "$VOICE_STATE_FILE" 2>/dev/null); then
     state_json=$(printf '{"active":%s,"phase":"idle","mode":"live","user_text":"","assistant_text":"","brain":"","aec":false,"pid":%s}\n' \
       "$active" "${pid:-null}")
   fi
@@ -160,10 +161,10 @@ show_status() {
   else
     local phase mode brain aec
     IFS=$'\t' read -r phase mode brain aec < <(
-      jq -r '[.phase // "idle", .mode // "live", .brain // "", (.aec // false | tostring)] | @tsv' <<<"$state_json"
+      jq -r '[.phase // "idle", .mode // "live", (.brain // "" | if . == "" then "auto" else . end), (.aec // false | tostring)] | @tsv' <<<"$state_json"
     )
     if [[ $active == "true" ]]; then
-      echo "Omavoice: active ($phase, mode=$mode, brain=${brain:-auto}, aec=$aec, pid=$pid)"
+      echo "Omavoice: active ($phase, mode=$mode, brain=$brain, aec=$aec, pid=$pid)"
     else
       echo "Omavoice: idle"
     fi
