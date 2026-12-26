@@ -725,6 +725,7 @@
   "users.notChanged": "Nothing changed",
   "users.passwordChanged": "Changed the password for %1",
   "users.passwordFor": "New password for %1",
+  "users.passwordUnfinished": "Finish changing your password under Update > Password first",
   "users.role": "Account type for %1",
   "users.standard": "Standard",
   "users.turnOffDiskLock": "Turn off Disk Lock",

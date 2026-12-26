@@ -110,8 +110,11 @@ check_new_password() {
 }
 
 undo_add() {
-  local name=$1 uid=$2
+  local name=$1 uid
+  uid=$(id -u "$name" 2>/dev/null) || true
   [[ -z $disk ]] || (kill_slots $(slots_for "$uid")) || true
+  # Alone again, the owner's key goes back to being the only one.
+  [[ -z $disk || -e $PEOPLE ]] || prune_labels .
   userdel -r "$name" 2>/dev/null
 }
 
@@ -130,17 +133,18 @@ add() {
   fi
 
   [[ -z $disk ]] || prepare_disk
-  mkdir -p "${PEOPLE%/*}"
-  touch "$PEOPLE"
-  omarchy-system-login --no-autologin
 
+  # Expanded now: the locals are gone by the time it runs.
+  trap "undo_add '$name'" EXIT
   useradd -m "${groups[@]}" -s /bin/bash "$name"
   uid=$(id -u "$name")
-  # Expanded now: the locals are gone by the time it runs.
-  trap "undo_add '$name' '$uid'" EXIT
   [[ -z $disk ]] || add_slot "$uid" >/dev/null
   printf '%s:%s\n' "$name" "$new" | chpasswd
   trap - EXIT
+
+  mkdir -p "${PEOPLE%/*}"
+  touch "$PEOPLE"
+  omarchy-system-login --no-autologin
 }
 
 # The old key goes last, so one that opens the disk always remains.
