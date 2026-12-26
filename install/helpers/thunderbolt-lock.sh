@@ -15,6 +15,7 @@ TB_PATH=/org/freedesktop/bolt
 TB_APPROVAL=/etc/omarchy/usb-lock.approval
 TB_TRUST_JQ='def trusted($state): $state.trusted[.Uid] == {Uid,Name,Vendor,Secure} and
   ((.Secure | not) or (.Stored and (.Key | IN("have","new"))));
+  def automatic($state): .Policy!="manual" or $state.enrolled[.Uid]=={Uid,Name,Vendor,StoreTime};
   def domain_permits($domains): .Domain as $uid |
     .Policy != "iommu" or any($domains[]; .Uid == $uid and .IOMMU == true);'
 
@@ -343,7 +344,7 @@ tb_lock_reconcile() {
   # Carry pending unlock admission across watcher restarts only for the same
   # Bolt owner and exact live connection. Manual approvals still bind generation.
   # Keep the next lock's trust and prior denials ready, never learning in lock.
-  runtime=$(jq -c --argjson inventory "$inventory" --argjson state "$state" --arg owner "$owner" --arg generation "$generation" '
+  runtime=$(jq -c --argjson inventory "$inventory" --argjson state "$state" --arg owner "$owner" --arg generation "$generation" "$TB_TRUST_JQ"'
     .admit |= map(.generation=$generation | . as $admit | select(any($inventory.devices[];
       $admit == {owner:$owner,generation:$generation,path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}))) |
     .failed = [(.failed // [])[] | . as $failed | select(any($inventory.devices[];
@@ -351,7 +352,7 @@ tb_lock_reconcile() {
     if .mode=="locked" then . else
       .revoked as $revoked |
       .trusted = ((.trusted + $state.trusted + ([$inventory.devices[] |
-        select(.Status | startswith("authorized")) | {key:.Uid,value:{Uid,Name,Vendor,Secure}}] | from_entries)) |
+        select(automatic($state)) | select(.Status | startswith("authorized")) | {key:.Uid,value:{Uid,Name,Vendor,Secure}}] | from_entries)) |
         with_entries(select($revoked[.key] != .value))) |
       .denied = ([$inventory.devices[] | select((.Status | startswith("authorized") | not) or
         $revoked[.Uid] == {Uid,Name,Vendor,Secure}) | {key:.Uid,value:{Uid,Name,Vendor,Secure}}] | from_entries)
@@ -384,8 +385,8 @@ tb_lock_reconcile() {
     . as $d |
     select(all(($runtime.failed // [])[];
       . != ($d | {owner:$owner,generation:$generation,path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}))) |
-    select(($runtime.mode=="unlocked" and (.Policy!="manual" or
-      $state.enrolled[.Uid]=={Uid,Name,Vendor,StoreTime})) or
+    select(automatic($state) or trusted($state)) |
+    select($runtime.mode=="unlocked" or
       ($d | trusted($state)) or
       ($d | trusted({trusted:$runtime.trusted})) or
       (.Secure and (.Stored | not) and $runtime.trusted[.Uid]=={Uid,Name,Vendor,Secure}) or
@@ -447,7 +448,7 @@ tb_kernel_uids() {
   local paths path uid
   local -a uids=()
   [[ -d $TB_SYSFS ]] || return 1
-  paths=$(find "$TB_SYSFS" -mindepth 1 -maxdepth 1 -name '[0-9]*-*' ! -name '*:*' -print) || return 1
+  paths=$(find "$TB_SYSFS" -mindepth 1 -maxdepth 1 -name '[0-9]*-*' ! -name '*[:.]*' -print) || return 1
   while IFS= read -r path; do
     [[ -n $path ]] || continue
     uid=$(<"$path/unique_id") || return 1
@@ -500,8 +501,7 @@ tb_lock_change() {
         [$inventory.devices[] | (.Uid | ascii_downcase) as $uid |
           select($runtime.mode=="unlocked" or ($arrivals | index($uid) != null)) |
           select(domain_permits($inventory.domains)) | select($runtime.denied[.Uid] != {Uid,Name,Vendor,Secure} and
-          $runtime.revoked[.Uid] != {Uid,Name,Vendor,Secure}) | select(.Policy!="manual" or
-            (.Status | startswith("authorized")) or $state.enrolled[.Uid]=={Uid,Name,Vendor,StoreTime})] as $waiting |
+          $runtime.revoked[.Uid] != {Uid,Name,Vendor,Secure}) | select(automatic($state))] as $waiting |
         $runtime | del(.at_lock) | .mode="approval" | .failed=[] |
         .trusted += ($waiting | map({key:.Uid,value:{Uid,Name,Vendor,Secure}}) | from_entries) |
         .admit = [$waiting[] | {owner:$owner,generation:$generation,path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}]') || return 1

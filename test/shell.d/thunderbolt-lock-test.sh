@@ -130,6 +130,7 @@ pass 'boot/unlocked devices are allowed without permanent consent'
   check '.devices[2].Status=="connected" and .devices[3].Status=="authorized"' "$T/inventory"
   pass 'Bolt outages freeze trust without confirming protection; recovery preserves prior denials'
 
+  mkdir "$TB_SYSFS/0-1.0"
   add pending
   preempt_scan initial
   add later
@@ -196,6 +197,13 @@ pass 'boot/unlocked devices are allowed without permanent consent'
   tb_lock_publish
   check '.devices[1].Status=="authorized" and .devices[2].Status=="connected"' "$T/inventory"
   check '.trusted.dock!=null and .trusted.manual==null' "$TB_RUNTIME/policy.json"
+  edit '.devices[2].Status="authorized"'
+  tb_lock_publish
+  tb_lock_change lock
+  edit '.devices[2] |= (.Status="connected" | .ConnectTime=2)'
+  tb_lock_publish
+  check '.devices[2].Status=="connected"' "$T/inventory"
+  tb_lock_change unlock
   pass 'default runtime trust requires successful admission and preserves independent manual restrictions'
 
   add restricted
