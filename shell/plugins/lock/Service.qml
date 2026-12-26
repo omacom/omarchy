@@ -620,6 +620,9 @@ Item {
       }
 
       if (!locked && root.lockRequested) {
+        // Compositor-side unlock bypasses finishUnlock(); release the
+        // preload's decoded frame here too so it doesn't stay cached.
+        root.preloadEnabled = false
         root.lockRequested = false
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
