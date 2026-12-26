@@ -39,7 +39,9 @@ The installer offers two kinds of install:
 
 ### Use a wired or 2.4ghz keyboard!
 
-The full-disk encryption won't allow you to enter the password from a Bluetooth keyboard at startup, just like you can't use a Bluetooth keyboard to enter the BIOS on a PC. You'll need a keyboard that either uses a 2.4ghz dongle or a cable (which is much nicer for latency anyway!). I personally love the [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+Out of the box, the full-disk encryption won't allow you to enter the password from a Bluetooth keyboard at startup, just like you can't use a Bluetooth keyboard to enter the BIOS on a PC. You'll need a keyboard that either uses a 2.4ghz dongle or a cable (which is much nicer for latency anyway!). I personally love the [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+
+Once Omarchy is installed and your Bluetooth keyboard is paired, you can let it type the password at startup too. See [Bluetooth keyboard at boot](49-security.md#bluetooth-keyboard-at-boot).
 
 ### Installing for another owner
 

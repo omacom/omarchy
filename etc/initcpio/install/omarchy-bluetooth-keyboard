@@ -1,0 +1,144 @@
+#!/bin/bash
+# Lets a paired Bluetooth keyboard type at the disk unlock prompt: puts
+# bluetoothd, a private D-Bus daemon, the adapter's firmware and the keyboard's
+# pairing into the initramfs. Opt-in: omarchy-security-bluetooth-keyboard adds
+# this hook to HOOKS.
+#
+# Only the trusted keyboards that were agreed to there are carried, not the
+# other pairings. The image sits on the unencrypted boot partition, so whoever
+# can read that can read the keyboard's pairing key.
+
+build() {
+  local root="" info device adapter address file fw
+  local -a keyboards=() adapters=()
+
+  # The tests run as a user against a fixture; an image is built as root.
+  if (( EUID != 0 )); then
+    root=${OMARCHY_BLUETOOTH_KEYBOARD_TEST_ROOT:-}
+  fi
+
+  # A keyboard paired later waits until the command is run again.
+  while read -r info; do
+    device=${info#"$root/var/lib/bluetooth/"}
+    if grep -qsxF -- "${device%/info}" "$root/var/lib/omarchy/bluetooth-keyboards"; then
+      keyboards+=("$info")
+    fi
+  done < <(omarchy_bluetooth_keyboards "$root/var/lib/bluetooth")
+
+  # Never a reason to fail the boot image: a USB keyboard still works.
+  if (( ${#keyboards[@]} == 0 )); then
+    warning "omarchy-bluetooth-keyboard: none of the keyboards it was turned on for is paired; leaving Bluetooth out"
+    return 0
+  fi
+
+  for info in "${keyboards[@]}"; do
+    device=${info%/info}
+    adapter=${device%/*}
+    address=${device##*/}
+
+    for file in "$device"/*; do
+      [[ -f $file ]] && add_file "$file" "${file#"$root"}" 600
+    done
+    file=$adapter/cache/$address
+    [[ -f $file ]] && add_file "$file" "${file#"$root"}" 600
+
+    if [[ " ${adapters[*]} " != *" $adapter "* ]]; then
+      adapters+=("$adapter")
+      # The adapter's own identity key (Privacy = device) and settings.
+      for file in "$adapter/identity" "$adapter/settings"; do
+        [[ -f $file ]] && add_file "$file" "${file#"$root"}" 600
+      done
+    fi
+    plain "Bluetooth keyboard for the unlock prompt: %s" "$(sed -n 's/^Name=//p' "$info" | head -n1)"
+  done
+
+  # uhid: LE keyboards. hidp: classic ones. The rest is the crypto bluetoothd
+  # asks the kernel for.
+  map add_module btusb uhid hidp cmac algif_hash algif_skcipher
+
+  # btusb doesn't declare the firmware of newer Intel adapters. Take what the
+  # kernel says it loaded, with the .ddc settings beside each .sfi.
+  while read -r fw; do
+    for file in /usr/lib/firmware/"${fw%.*}".*; do
+      [[ -f $file ]] && add_file "$file"
+    done
+  done < <(omarchy_bluetooth_intel_firmware)
+
+  add_binary /usr/bin/dbus-daemon
+  add_binary /usr/lib/bluetooth/bluetoothd
+  for file in /etc/bluetooth/{main,input}.conf; do
+    [[ -f $file ]] && add_file "$file"
+  done
+
+  # dbus-daemon looks up who it runs as, and the image has no user database
+  # unless another hook brought one.
+  [[ -e $BUILDROOT/etc/passwd ]] || add_file - /etc/passwd 644 <<<"root:x:0:0:root:/root:/usr/bin/sh"
+  [[ -e $BUILDROOT/etc/group ]] || add_file - /etc/group 644 <<<"root:x:0:root"
+
+  # A bus only root can use, for bluetoothd alone.
+  add_file - /usr/lib/omarchy-bluetooth-keyboard/bus.conf 644 <<'BUS'
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>system</type>
+  <listen>unix:path=/run/omarchy-bluetooth-keyboard/bus</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <deny user="*"/>
+    <allow user="root"/>
+  </policy>
+  <policy user="root">
+    <allow own="*"/>
+    <allow send_type="method_call"/>
+    <allow send_type="signal"/>
+    <allow send_requested_reply="true" send_type="method_return"/>
+    <allow send_requested_reply="true" send_type="error"/>
+    <allow receive_type="method_call"/>
+    <allow receive_type="signal"/>
+    <allow receive_type="method_return"/>
+    <allow receive_type="error"/>
+  </policy>
+</busconfig>
+BUS
+
+  add_runscript
+}
+
+# Prints the bluetoothd record of every trusted keyboard under $1: by its LE
+# appearance (0x03c1), or by its classic device class (peripheral, keyboard).
+omarchy_bluetooth_keyboards() {
+  local info appearance class
+  for info in "$1"/*/*/info; do
+    [[ -f $info ]] && grep -qx 'Trusted=true' "$info" || continue
+    appearance=$(sed -n 's/^Appearance=//p' "$info" | head -n1)
+    class=$(sed -n 's/^Class=//p' "$info" | head -n1)
+    if [[ ${appearance,,} == "0x03c1" ]]; then
+      printf '%s\n' "$info"
+    elif [[ $class =~ ^0x[0-9a-fA-F]+$ ]] && (( (class & 0x1f00) == 0x0500 && (class & 0x40) )); then
+      printf '%s\n' "$info"
+    fi
+  done
+}
+
+# Intel adapters: the firmware named in the kernel log, of this boot or an
+# earlier one, else every ibt file.
+omarchy_bluetooth_intel_firmware() {
+  local names
+  grep -qsx 8087 /sys/bus/usb/devices/*/idVendor || return 0
+  names=$(journalctl -q --no-pager -o cat -n 20 -g 'Found device firmware: intel/' _TRANSPORT=kernel 2>/dev/null |
+    sed -n 's/.*Found device firmware: \(intel\/[A-Za-z0-9._-]*\).*/\1/p' | sort -u)
+  if [[ -n $names ]]; then
+    printf '%s\n' "$names"
+  else
+    find /usr/lib/firmware/intel -maxdepth 1 -name 'ibt-*.sfi*' -printf 'intel/%f\n' | sed 's/\.zst$//;s/\.xz$//'
+  fi
+}
+
+help() {
+  cat <<HELPEOF
+This hook lets a paired and trusted Bluetooth keyboard type at the disk unlock
+prompt. Turn it on with omarchy-security-bluetooth-keyboard, which puts it
+before encrypt. Skip it for one boot with
+disablehooks=omarchy-bluetooth-keyboard on the kernel command line.
+HELPEOF
+}

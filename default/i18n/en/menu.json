@@ -838,6 +838,10 @@
     "label": "Disk Lock",
     "description": "Make the disk open only in this computer, using its TPM security chip"
   },
+  "setup.security.bluetooth-keyboard": {
+    "label": "Bluetooth Keyboard",
+    "description": "Type the disk password at boot with a paired Bluetooth keyboard"
+  },
   "setup.git": {
     "label": "Git"
   },
@@ -1324,6 +1328,9 @@
   },
   "remove.security.sudoless-docker": {
     "label": "Sudoless Docker"
+  },
+  "remove.security.bluetooth-keyboard": {
+    "label": "Bluetooth Keyboard"
   },
   "remove.ai.desktop.hermes": {
     "label": "Hermes"
