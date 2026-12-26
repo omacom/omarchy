@@ -44,9 +44,8 @@ replacement_svg() {
     fi
   fi
   SVG_SOURCE="$source_dir/${name%.webp}.svg"
-  # A newer gallery can retire a still instead of replacing it. Only wait
-  # for a pending package when the old still or part of its replacement exists.
-  [[ -e $source_dir/$name || -f $SVG_SOURCE ]] || return 1
+  # Some pre-SVG releases already removed the original wordmarks. Their
+  # absence does not mean a surviving theme's saved selection was migrated.
   if [[ ! -f $SVG_SOURCE || -e $source_dir/$name || ! -f $source_dir/backgrounds.toml ]]; then
     echo "Waiting for omarchy-themes-backgrounds to replace $theme/$name"
     exit 75
