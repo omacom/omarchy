@@ -157,4 +157,24 @@ const probed = reprobe => {
 }
 assertEqual(probed(false), 0, 'a cached wallpaper is not probed again')
 assertEqual(probed(true), 1, 'a forced transition probes a cached wallpaper again')
+
+const transition = qml.match(/^  function transitionBackground\([\s\S]*?^  \}/m)[0]
+const calls = []
+const runTransition = new Function('force', 'calls', `
+  let currentBackground = '/old.jpg', preparedBackground = '', lastTransitionPath = ''
+  let backgroundVersion = 0, failedBackground = '', revealStartedVersion = 0
+  let displayedBackground = '/old.jpg', incomingBackground = '', oldBackground = ''
+  let finishingTransition = false, revealProgress = 0
+  const preparedBackgroundTimer = { stop() {} }
+  const revealAnimation = { stop() {} }
+  const revealGraceTimer = { stop() {} }
+  const root = { suspended: false }
+  const isVideo = () => false
+  const requestNativeSize = (path, reprobe) => { calls.push([path, !!reprobe]) }
+  ${transition}
+  transitionBackground('/old.jpg', '/wall.jpg', '/wall.jpg', false, force)
+`)
+runTransition(true, calls)
+assert(calls.some(([path, reprobe]) => path === '/wall.jpg' && reprobe), 'a forced transition asks requestNativeSize to reprobe the incoming wallpaper')
+assert(calls.some(([path, reprobe]) => path === '/wall.jpg' && reprobe) && calls.filter(([path]) => path === '/wall.jpg').every(([, reprobe]) => reprobe), 'a forced transition reprobes both incoming wallpaper paths')
 JS
