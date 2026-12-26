@@ -327,8 +327,9 @@ def used(host: str) -> None:
 
 
 def _forget() -> None:
-  """Leave no password of a mail that is not looked in any more."""
-  subprocess.run(["secret-tool", "clear", "application", "omarchy-agent-email"], capture_output=True)
+  """Leave no password of the mail that was looked in until now."""
+  if (old := account()).get("host"):
+    subprocess.run(["secret-tool", "clear", "application", "omarchy-agent-email", "user", old["address"], "host", old["host"]], capture_output=True)
 
 
 def use(kind: str, address: str, name: str, host: str, port: int) -> None:
@@ -341,7 +342,6 @@ def use(kind: str, address: str, name: str, host: str, port: int) -> None:
       raise ComputerError("HEY was not connected")
     kept = {"kind": kind, "address": address, "name": name}
     next(iter(Hey().recent("omarchy", time.time())), None)
-    _forget()
   else:
     known = SERVERS.get(kind)
     host, port = (known[0], port or known[1]) if known else (host, port or 993)
@@ -355,9 +355,10 @@ def use(kind: str, address: str, name: str, host: str, port: int) -> None:
       password = password.replace(" ", "")
     with Imap(kept, password)._open():
       pass
-    _forget()
     if subprocess.run(["secret-tool", "store", f"--label=Mail of {address}, for your agent", "application", "omarchy-agent-email", "user", address, "host", host], input=password, text=True).returncode:
       raise ComputerError("The password could not be saved in the keyring")
+  if (address, kept.get("host")) != (account().get("address"), account().get("host")):
+    _forget()  # only now that the new one is kept
   if kept != account():
     _state("agent-email-waits").unlink(missing_ok=True)
   _keep("agent-email", kept)
