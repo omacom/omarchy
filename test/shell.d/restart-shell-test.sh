@@ -5,14 +5,18 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
+export HOME="$test_tmp/home"
+mkdir -p "$HOME"
 restart_pid_one=""
 restart_pid_two=""
 restart_pid_three=""
+restart_launcher_pid=""
 
 cleanup() {
+  [[ -n $restart_launcher_pid ]] && kill "$restart_launcher_pid" 2>/dev/null || true
   [[ -n $restart_pid_one ]] && kill "$restart_pid_one" 2>/dev/null || true
   [[ -n $restart_pid_three ]] && kill "$restart_pid_three" 2>/dev/null || true
-  [[ -n $restart_pid_two ]] && kill "$restart_pid_two" 2>/dev/null || true
+  [[ -n $restart_pid_two ]] && kill -KILL "$restart_pid_two" 2>/dev/null || true
   rm -rf "$test_tmp"
 }
 trap cleanup EXIT
@@ -39,6 +43,9 @@ for display in ("wayland-1", "wayland-2"):
 os.utime(f"{runtime}/wayland-1", (1, 1))
 PYTHON
 touch "$restart_root/shell/shell.qml"
+# The IPC wrapper requires a Wayland display before reaching the stub client.
+export WAYLAND_DISPLAY=wayland-test
+touch "$runtime_dir/$WAYLAND_DISPLAY"
 ln -s "$ROOT/bin/omarchy-shell" "$restart_bin/omarchy-shell"
 ln -s "$ROOT/bin/omarchy-launch-shell" "$restart_bin/omarchy-launch-shell"
 ln -s "$ROOT/bin/omarchy-cmd-missing" "$restart_bin/omarchy-cmd-missing"
@@ -95,9 +102,15 @@ strays=${OMARCHY_TEST_QS_STRAYS:-/nonexistent}
 case " $* " in
   *' list '*)
     # Like Quickshell, list only instances still running.
-    [[ -f $strays ]] && while read -r dir pid _; do
+    {
+      if [[ ${OMARCHY_TEST_QS_HANG:-0} == 1 ]]; then
+        pid=$(head -n 1 "$OMARCHY_TEST_QS_STATE")
+        [[ $pid == 303 ]] || printf '%s %s\n' "$OMARCHY_TEST_SESSION_PATH/shell" "$pid"
+      fi
+      [[ ! -f $strays ]] || cat "$strays"
+    } | while read -r dir pid _; do
       [[ $(awk '{ print $3 }' "/proc/$pid/stat" 2>/dev/null) =~ ^[RSDT]$ ]] && printf '%s %s\n' "$dir" "$pid"
-    done <"$strays" | jq -R -s -c 'split("\n") | map(select(length > 0) | split(" ") | {config_path: (.[0] + "/shell.qml"), pid: (.[1] | tonumber)})'
+    done | jq -R -s -c 'split("\n") | map(select(length > 0) | split(" ") | {config_path: (.[0] + "/shell.qml"), pid: (.[1] | tonumber)})'
     ;;
   *' kill --pid '*)
     awk -v pid="$3" '$2 == pid { found = 1 } END { exit !found }' "$strays" 2>/dev/null || exit 1
@@ -116,9 +129,10 @@ case " $* " in
     ;;
   *' kill -p '*)
     [[ $3 == "$OMARCHY_TEST_SESSION_PATH/shell" ]] || exit 1
+    [[ ${OMARCHY_TEST_QS_HANG:-0} != 1 ]] || exec sleep 30
 
     pid=$(head -n 1 "$OMARCHY_TEST_QS_STATE")
-    [[ $pid =~ ^[0-9]+$ ]] || exit 1
+    [[ $pid =~ ^[0-9]+$ && $pid != 303 ]] || exit 1
     kill "$pid" 2>/dev/null
     while kill -0 "$pid" 2>/dev/null; do sleep 0.01; done
     awk 'NR > 1' "$OMARCHY_TEST_QS_STATE" >"$OMARCHY_TEST_QS_STATE.next"
@@ -126,6 +140,12 @@ case " $* " in
     ;;
   *' -n -p '*)
     printf '%s\n' "${OMARCHY_TEST_TRANSIENT_ENV-unset}" >"$OMARCHY_TEST_QS_ENV_LOG"
+    # Only the original supervised instance hangs. A respawn and a
+    # dispatched replacement both start normally and appear in the log.
+    if [[ ${OMARCHY_TEST_QS_SUPERVISED:-0} == 1 && ! -s $OMARCHY_TEST_QS_STATE ]]; then
+      printf '%s\n' "$$" >"$OMARCHY_TEST_QS_STATE"
+      exec sleep 30
+    fi
     printf '303\n' >"$OMARCHY_TEST_QS_STATE"
     [[ ! -f $strays ]] || cp "$strays" "$strays.at-launch"
     ;;
@@ -143,6 +163,7 @@ if [[ ${1:-} == "instances" && ${2:-} == "-j" ]]; then
     printf '[]\n'
   fi
 elif [[ ${1:-} == "-j" && ${2:-} == "monitors" ]]; then
+  [[ ${OMARCHY_TEST_COMPOSITOR_HANG:-0} != 1 ]] || exec sleep 30
   # Hyprland reports an active session lock as a reason the monitor cannot hand
   # a client the whole screen, not as a workspace.
   if [[ ${OMARCHY_TEST_SESSION_LOCKED:-0} == 1 ]]; then
@@ -178,6 +199,7 @@ if [[ ${1:-} == "--user" && ${2:-} == "show-environment" ]]; then
   printf 'OMARCHY_PATH=%s\n' "$OMARCHY_TEST_SESSION_PATH"
   [[ -n ${OMARCHY_TEST_SESSION_RUNTIME_DIR:-} ]] && printf 'XDG_RUNTIME_DIR=%s\n' "$OMARCHY_TEST_SESSION_RUNTIME_DIR"
 elif [[ ${1:-} == "--user" && ${2:-} == "try-restart" ]]; then
+  printf '%s\n' "$*" >>"$OMARCHY_TEST_IPC_LOG"
   exit 0
 else
   exit 1
@@ -400,6 +422,103 @@ restart_pid_three=""
 [[ $(<"$restart_state") == 303 ]] || fail "restart with a worktree shell leaves one fresh session shell"
 pass "restart stops a worktree's shell and leaves other Quickshell configs alone"
 
+# A blocked GUI thread cannot process Quickshell's IPC quit. Use a real child
+# as the stuck instance, so success requires the command to signal it.
+restart_hung="$test_tmp/restart-hung"
+sed -e 's/grace=1/grace=0.2/' -e 's/wait_for_shells 5/wait_for_shells 2/' -e 's/SECONDS + 60/SECONDS + 2/' \
+  "$ROOT/bin/omarchy-restart-shell" >"$restart_hung"
+chmod +x "$restart_hung"
+: >"$restart_log"
+(trap '' TERM; exec sleep 30) &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+rm -f "$restart_state.locked"
+
+PATH="$restart_bin:$PATH" \
+OMARCHY_PATH="$restart_root" \
+XDG_RUNTIME_DIR="$runtime_dir" \
+OMARCHY_TEST_QS_STATE="$restart_state" \
+OMARCHY_TEST_QS_LOG="$restart_log" \
+OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
+OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+OMARCHY_TEST_IPC_LOG="$ipc_log" \
+OMARCHY_TEST_SESSION_PATH="$restart_root" \
+OMARCHY_TEST_QS_HANG=1 \
+  timeout 10 "$restart_hung" || fail "restart recovers a shell that never answers IPC quit"
+
+[[ $(awk '{ print $3 }' "/proc/$restart_pid_one/stat" 2>/dev/null) =~ ^[RSDT]$ ]] &&
+  fail "restart left the unresponsive shell alive" "$(cat "$restart_log")"
+hung_status=0
+wait "$restart_pid_one" 2>/dev/null || hung_status=$?
+(( hung_status == 137 )) || fail "the hung shell was not killed (status $hung_status)"
+restart_pid_one=""
+[[ $(<"$restart_state") == 303 ]] || fail "restart did not replace the unresponsive shell"
+kill -0 "$restart_pid_two" 2>/dev/null || fail "recovering a hung shell stopped an unrelated config"
+pass "restart signals an unresponsive shell and leaves unrelated configs alone"
+
+# A compositor stuck in a display commit cannot report whether its lock is
+# held. Recovery must return an error without killing clients or waiting forever.
+: >"$restart_log"
+if PATH="$restart_bin:$PATH" OMARCHY_PATH="$restart_root" XDG_RUNTIME_DIR="$runtime_dir" \
+  OMARCHY_TEST_SESSION_PATH="$restart_root" OMARCHY_TEST_COMPOSITOR_HANG=1 \
+  OMARCHY_TEST_QS_LOG="$restart_log" \
+  timeout 5 "$ROOT/bin/omarchy-restart-shell" >"$test_tmp/compositor-hang.out" 2>&1; then
+  fail "restart succeeds without a compositor lock-state answer"
+fi
+grep -F 'Hyprland is not responding' "$test_tmp/compositor-hang.out" >/dev/null ||
+  fail "restart does not report the unresponsive compositor" "$(cat "$test_tmp/compositor-hang.out")"
+[[ ! -s $restart_log ]] || fail "restart touches shells without knowing the compositor lock state"
+pass "restart refuses promptly when the compositor cannot report lock state"
+
+# Use the real supervisor: a forced child exit used to respawn after one
+# second, while a second checkout was still shutting down. The new instance
+# escaped the captured cleanup list and made restart fail before restoration.
+cat >"$restart_bin/logger" <<'SH'
+#!/bin/bash
+exit 0
+SH
+chmod +x "$restart_bin/logger"
+kill "$restart_pid_two" 2>/dev/null || true
+wait "$restart_pid_two" 2>/dev/null || true
+# The second checkout ignores IPC and TERM and drains the old launcher's
+# output until EOF. It stays alive through any backoff, regardless of how
+# long the scheduler takes to run either process.
+mkfifo "$test_tmp/supervisor.pipe"
+(trap '' TERM; exec cat "$test_tmp/supervisor.pipe") >"$test_tmp/supervisor.out" 2>&1 &
+restart_pid_two=$!
+touch "$worktree_root/shell/shell.qml"
+printf '%s %s frozen\n' "$worktree_root/shell" "$restart_pid_two" >"$test_tmp/race-strays"
+: >"$restart_state"
+: >"$dispatch_log"
+: >"$ipc_log"
+rm -f "$restart_state.locked"
+
+supervised=(
+  env PATH="$restart_bin:$PATH" OMARCHY_PATH="$restart_root" XDG_RUNTIME_DIR="$runtime_dir"
+  OMARCHY_TEST_QS_STATE="$restart_state" OMARCHY_TEST_QS_LOG="$restart_log"
+  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" OMARCHY_TEST_DISPATCH_LOG="$dispatch_log"
+  OMARCHY_TEST_IPC_LOG="$ipc_log" OMARCHY_TEST_SESSION_PATH="$restart_root"
+  OMARCHY_TEST_QS_STRAYS="$test_tmp/race-strays" OMARCHY_TEST_QS_HANG=1 OMARCHY_TEST_QS_SUPERVISED=1
+)
+"${supervised[@]}" "$ROOT/bin/omarchy-launch-shell" >"$test_tmp/supervisor.pipe" 2>&1 &
+restart_launcher_pid=$!
+for _ in {1..100}; do
+  [[ -s $restart_state ]] && break
+  sleep 0.05
+done
+[[ -s $restart_state ]] || fail "the real supervisor starts the hung instance"
+: >"$restart_log"
+"${supervised[@]}" timeout 15 "$ROOT/bin/omarchy-restart-shell" || fail "restart coordinates supervision while another checkout stops"
+wait "$restart_launcher_pid" || fail "the stopped supervisor exits cleanly"
+restart_launcher_pid=""
+wait "$restart_pid_two" || fail "the second checkout was killed before the old supervisor exited"
+grep -Fx "kill --pid $restart_pid_two" "$restart_log" >/dev/null || fail "restart skipped the second checkout"
+restart_pid_two=""
+[[ $(grep -c '^-n -p ' "$restart_log") == 1 ]] || fail "the old supervisor relaunched alongside the dispatched shell" "$(cat "$restart_log")"
+[[ $(<"$restart_state") == 303 && -s $dispatch_log ]] || fail "restart did not dispatch a fresh shell after cleanup"
+grep -Fx -- '--user try-restart omarchy-*-invitation.service' "$ipc_log" >/dev/null || fail "restart skipped invitation restoration after the forced stop"
+pass "restart stops the supervisor before a slow second checkout and completes restoration"
+
 # A frozen shell never answers the IPC kill, and the fresh shell cannot start
 # beside it, so the restart kills it, with a signal it cannot ignore.
 (trap '' TERM; exec sleep 60) >/dev/null 2>&1 &
@@ -419,7 +538,7 @@ frozen_output=$(PATH="$restart_bin:$PATH" \
   OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
   OMARCHY_TEST_IPC_LOG="$ipc_log" \
   OMARCHY_TEST_SESSION_PATH="$restart_root" \
-  timeout 45 "$ROOT/bin/omarchy-restart-shell" 2>&1) || fail "restart with a frozen shell succeeds" "$frozen_output"
+  timeout 10 "$restart_hung" 2>&1) || fail "restart with a frozen shell succeeds" "$frozen_output"
 
 [[ $(awk '{ print $3 }' "/proc/$restart_pid_one/stat" 2>/dev/null) =~ ^[RSDT]$ ]] && fail "restart kills a shell that ignores the IPC kill"
 wait "$restart_pid_one" 2>/dev/null || true
@@ -442,7 +561,7 @@ restart_with_test_display() {
     OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
     OMARCHY_TEST_IPC_LOG="$ipc_log" \
     OMARCHY_TEST_SESSION_PATH="$restart_root" \
-    timeout "$deadline" "$ROOT/bin/omarchy-restart-shell"
+    timeout "$deadline" "$restart_hung"
 }
 
 # SSH callers inherit neither a display nor a Hyprland signature.
@@ -473,7 +592,7 @@ restart_pid_one=$!
 printf '%s\n' "$restart_pid_one" >"$restart_state"
 
 headless_status=0
-headless_output=$(restart_with_test_display "$runtime_dir_headless" 90 WAYLAND_DISPLAY=wayland-missing 2>&1) || headless_status=$?
+headless_output=$(restart_with_test_display "$runtime_dir_headless" 10 WAYLAND_DISPLAY=wayland-missing 2>&1) || headless_status=$?
 
 wait "$restart_pid_one" 2>/dev/null || true
 restart_pid_one=""

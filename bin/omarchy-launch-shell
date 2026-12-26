@@ -64,6 +64,7 @@ run_shell() {
   fi
 
   OMARCHY_STARTUP_BACKGROUND="$startup_background" \
+    OMARCHY_SHELL_WATCHDOG=1 \
     OMARCHY_STARTUP_COVER_IMAGE="$cover_image" \
     OMARCHY_STARTUP_NO_INTRO="$no_intro" \
     OMARCHY_CHILD_QT_QPA_PLATFORMTHEME="$saved_platformtheme" \
