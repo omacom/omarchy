@@ -2284,6 +2284,8 @@ try:
     "claude": [
       {"type": "stream_event", "event": {"content_block": {"type": "tool_use"}}},
       {"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": "Claude says hello."}}},
+      {"type": "stream_event", "event": {"type": "content_block_stop"}},
+      {"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": "Done."}}},
       {"type": "result", "result": "Claude says hello.", "is_error": False},
     ],
     "agy": [
@@ -2292,7 +2294,7 @@ try:
       {"event": "result", "result": {"status": "SUCCESS", "response": "Gemini says hello."}},
     ],
   }
-  cli_replies = {"claude": "Claude says hello.", "agy": "Gemini says hello."}
+  cli_replies = {"claude": "Claude says hello.\nDone.", "agy": "Gemini says hello."}
   for cli, events in cli_events.items():
     record = tmp / f"{cli}-stdin.txt"
     stub = agent_bin / cli
