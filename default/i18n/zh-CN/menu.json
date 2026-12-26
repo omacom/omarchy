@@ -1699,5 +1699,14 @@
   },
   "appearance.desktop-icons.off": {
     "label": "隐藏"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "智能体"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "终端"
   }
 }

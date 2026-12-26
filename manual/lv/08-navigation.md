@@ -1,130 +1,130 @@
 # Logi un darbvietas
 
-Omarchy ir mozaīkas darbvirsma: logi sakārtojas tā, lai aizpildītu ekrānu, nevis pārklātos, un tu pārvietojies starp tiem un starp darbvietām (virtuālajām darbvirsmām) no tastatūras. Viss Omarchy notiek ar tastatūru. _VISS!_
+Omarchy ir mozaīkas darbvirsma: logi paši izkārtojas tā, lai aizpildītu ekrānu, nevis pārklātos, un tu pārvietojies starp tiem un starp darbvietām (virtuālajām darbvirsmām) no tastatūras. Viss Omarchy notiek no tastatūras. _VISU!_
 
-Kad sistēma startējas pirmo reizi, tu saņem tukšu darbvietu ar augšējo joslu un doku, un vari noklikšķināt uz lietotnes dokā vai Omarchy logotipa augšējā joslā. Bet ātrais veids ir nospiest `Super + Space`, lai atvērtu Omarchy izvēlni, un no šejienes vari izdarīt gandrīz visu.
+Kad sistēma pirmo reizi startējas, tu saņem tukšu darbvietu ar augšējo joslu un doku, un tu vari noklikšķināt lietotni dokā vai Omarchy logo augšējā joslā. Bet ātrais veids ir nospiest `Super + Space`, lai atvērtu Omarchy izvēlni, un no šejienes tu vari izdarīt teju visu.
 
-![Tukša darbvieta ar augšējo joslu augšā un piespraustu lietotņu doku apakšā](images/navigation-dock.webp)
+![Tukša darbvieta ar augšējo joslu augšā un piestiprināto lietotņu doku lejā](images/navigation-dock.webp)
 
-Bet Omarchy izvēlne pat nav paredzēta kā galvenais veids, kā lielāko daļu laika darbināt sistēmu. Tu vari vēl ātrāk! Visas svarīgākās lietotnes ir piesaistītas tieši atsevišķiem karstajiem taustiņiem. Termināli palaiž ar `Super + Return`, bet pārlūku — ar `Super + Shift + Return`. Pamēģini vienu pēc otra, un redzēsi Hyprland mozaīkas maģiju darbībā:
+Bet Omarchy izvēlne pat nav paredzēta kā galvenais veids, kā lielāko daļu laika darboties ar sistēmu. Tu vari būt vēl ātrāks! Visas svarīgākās lietotnes ir piesaistītas tieši atsevišķiem karstajiem taustiņiem. Tu startē termināli ar `Super + Return` un pārlūku ar `Super + Shift + Return`. Pamēģini vienu pēc otra, un tu redzēsi Hyprland mozaīkas burvību darbībā:
 
-![Pārlūks un terminālis, kas sakārtoti mozaīkā blakus](images/navigation-browser-terminal.webp)
+![Pārlūks un terminālis, izkārtoti mozaīkā blakus](images/navigation-browser-terminal.webp)
 
-Pēc tam vari nospiest `Super + J`, lai sakārtotu tos vienu virs otra, nevis blakus:
+Pēc tam tu vari nospiest `Super + J`, lai sakrautu tos vienu virs otra, nevis blakus:
 
-![Pārlūks, kas sakrauts virs termināļa](images/navigation-stacked.webp)
+![Pārlūks sakrauts virs termināļa](images/navigation-stacked.webp)
 
 Nospied `Super + J` vēlreiz, lai atgrieztu tos blakus pozīcijās. Pēc tam pamēģini `Super + Shift + Arrow Right`, kamēr esi pārlūkā, lai samainītu logus vietām.
 
-Tagad pamēģini `Super + Shift + T`, lai palaistu Activity Monitor. Tas parādīsies kā peldošs logs ar virsrakstjoslu, aiz kuras to vilkt, un pogām, lai to minimizētu, maksimizētu, sakārtotu mozaīkā un aizvērtu. Katrs peldošs logs tādu saņem, lai kur tas atrastos. Vari to sakārtot mozaīkā ar tā mozaīkas pogu vai `Super + T` (un nospiest to vēlreiz, lai atkal padarītu to peldošu, jo mozaīkā sakārtotam logam virsrakstjoslas nav). Tagad nospied `Super + Shift + F`, lai atvērtu failu pārvaldnieku. Tev būs glīts četru logu izkārtojums:
+Tagad pamēģini `Super + Shift + T`, lai startētu Activity Monitor. Tas parādīsies kā peldošs logs, ar virsrakstjoslu, aiz kuras to vilkt, un pogām, lai to minimizētu, maksimizētu, izkārtotu mozaīkā un aizvērtu. Katrs peldošs logs tādu saņem, lai kur tas būtu. Tu vari to izkārtot mozaīkā, izmantojot tā mozaīkas pogu vai `Super + T` (un nospied to vēlreiz, lai padarītu to atkal peldošu, jo mozaīkas logam nav virsrakstjoslas). Tagad nospied `Super + Shift + F`, lai atvērtu failu pārvaldnieku. Tev būs glīts četru logu izkārtojums:
 
-![Četri mozaīkā sakārtoti logi: pārlūks, terminālis, aktivitātes monitors un failu pārvaldnieks](images/navigation-fourway-tiling.webp)
+![Četri mozaīkā izkārtoti logi: pārlūks, terminālis, activity monitor un failu pārvaldnieks](images/navigation-fourway-tiling.webp)
 
 ### Pārvietošanās
 
-Tie ir karstie taustiņi, ko lietosi visu dienu. Pilns saraksts ir sadaļā [karstie taustiņi](10-hotkeys.md), un `Super + K` to parāda ekrānā.
+Šie ir karstie taustiņi, ko tu izmantosi visu dienu. Pilns saraksts ir [karstajos taustiņos](10-hotkeys.md), un `Super + K` to parāda uz ekrāna.
 
 | Karstais taustiņš | Funkcija |
 | --- | --- |
-| `Super + Arrow` | Pārvieto fokusu uz logu tajā virzienā. Kursors pārvietojas uz tā centru, un ekrāna malā fokuss turpinās uz monitoru tajā pusē |
-| `Super + Shift + Arrow` | Samaina logu vietām ar logu tajā virzienā |
-| `Super + 2` | Pāriet uz otro darbvietu |
+| `Super + Arrow` | Pārvieto fokusu uz logu tajā virzienā. Kursors pārvietojas uz tā centru, un ekrāna malā fokuss pāriet uz monitoru tajā pusē |
+| `Super + Shift + Arrow` | Samaina logu ar to, kas ir tajā virzienā |
+| `Super + 2` | Dodas uz otro darbvietu |
 | `Super + Shift + 2` | Pārvieto fokusēto logu uz otro darbvietu (`Super + Shift + 1` to pārvieto atpakaļ) |
 | `Super + Shift + Alt + 2` | Pārvieto fokusēto logu uz otro darbvietu, nepārslēdzoties uz to |
-| `Super + W` or `Super + Q` | Aizver logu |
+| `Super + W` vai `Super + Q` | Aizver logu |
 | `Ctrl + Alt + Delete` | Aizver visus logus |
-| `Super + F` | Pilnekrāna režīms |
-| `Super + Alt + F` | Pilns platums, saglabājot augšējo joslu |
-| `Super + Ctrl + F` | Pilnekrāna režīms loga iekšienē (lieliski YouTube!) |
+| `Super + F` | Pilnekrāna |
+| `Super + Alt + F` | Pilnā platumā, saglabājot augšējo joslu |
+| `Super + Ctrl + F` | Pilnekrāna loga iekšienē (labi der YouTube!) |
 
-Ja turi nospiestu `Super` un ar peli noklikšķini uz loga, varēsi pārkārtot, kur tas atrodas. Ja turi `Super` un lieto peles labo pogu, vari brīvi mainīt loga izmēru.
+Ja tu turi nospiestu `Super` un ar peli noklikšķini uz loga, tu varēsi pārkārtot, kur tas atrodas. Ja tu turi `Super` un izmanto peles labo pogu, tu vari brīvi mainīt loga izmēru.
 
 ### Vairāk nekā viens monitors
 
-Ar vairāk nekā vienu monitoru katram monitoram ir savas darbvietas no 1 līdz 10, un katra monitora augšējā josla rāda tā darbvietas un to, kuru tas pašlaik rāda.
+Ar vairāk nekā vienu monitoru katram monitoram ir savas darbvietas no 1 līdz 10, un katra monitora augšējā josla rāda savas darbvietas un to, kuru tas pašlaik rāda.
 
-- `Super + 2` pāriet uz tā monitora otro darbvietu, kurā tu atrodies.
-- `Super + Tab` cikliski pāriet cauri tā monitora darbvietām, kurā tu atrodies.
-- `Super + Shift + Ctrl + Arrows` pārvieto logu, kurā tu atrodies, uz monitoru tajā virzienā, uz darbvietu, ko tas rāda.
-- `Super + Shift + Alt + Arrows` pārvieto darbvietu, kurā tu atrodies, uz monitoru tajā virzienā, kur tā iegūst to pašu numuru, ja tas ir brīvs.
+- `Super + 2` dodas uz monitora, kurā tu esi, otro darbvietu.
+- `Super + Tab` cikliski pārslēdzas caur monitora, kurā tu esi, darbvietām.
+- `Super + Shift + Ctrl + Arrows` pārvieto logu, kurā tu esi, uz monitoru tajā virzienā, uz darbvietu, ko tas rāda.
+- `Super + Shift + Alt + Arrows` pārvieto darbvietu, kurā tu esi, uz monitoru tajā virzienā, kur tā iegūst to pašu numuru, ja tas ir brīvs.
 
-Monitors saglabā savas darbvietas, kad to atvieno: tās pievienojas cita ekrāna darbvietām, numurētas pēc tām, kas tam jau ir, un atgriežas ar saviem vecajiem numuriem, kad monitors atgriežas.
+Monitors saglabā savas darbvietas, kad tu to atvieno: tās pievienojas cita ekrāna darbvietām, numurētas pēc tām, kas tam jau ir, un atgriežas ar saviem vecajiem numuriem, kad monitors atgriežas.
 
-### Dwindle pret ritināšanas izkārtojumu
+### Dwindle un ritināšanas izkārtojums
 
-Omarchy noklusējuma izkārtojumu sauc par dwindle. Tas visu laiku tur visus logus, ko atver vienā darbvietā, redzamus, pat ja tam tie jāsamazina.
+Omarchy noklusējuma izkārtojumu sauc dwindle. Tas tur visus logus, ko tu atver vienā darbvietā, visu laiku redzamus, pat ja tam tie jāsamazina.
 
 ![Dwindle izkārtojums ar trim logiem, kas dala vienu darbvietu](images/navigation-dwindle-layout.webp)
 
-Bet vari arī izvēlēties pārvērst darbvietu ritināšanas izkārtojumā, kur logi ir sarindoti blakus aiz displeja redzamās malas. Vai vari to padarīt peldošu, kur logi brīvi pārklājas un tu tos novieto pats.
+Bet tu vari arī izvēlēties pārvērst darbvietu ritināšanas izkārtojumā, kur logi ir sarindoti blakus, aiz displeja redzamās malas. Vai arī tu vari padarīt to peldošu, kur logi brīvi pārklājas un tu tos novieto pats.
 
 ![Ritināšanas izkārtojums ar diviem pilna augstuma logiem un paziņojumu, ka darbvietas izkārtojums ir iestatīts uz ritināšanu](images/navigation-scrolling-layout.webp)
 
-Nospiežot `Super + L`, viena darbvieta kļūst peldoša, nospiežot to vēlreiz, tā kļūst ritinoša, un trešā nospiešana to atgriež pie dwindle. `Super + Alt + L` iet cauri tiem pretējā virzienā.
+`Super + L` nospiešana pārvērš vienu darbvietu peldošā, vēlreiz nospiežot to pārvērš ritināšanas, un trešā nospiešana to atgriež dwindle. `Super + Alt + L` iet caur tiem otrādi.
 
-Augšējā josla atzīmē darbvietu, kurā atrodies, ar tās izkārtojumu: kvadrāts dwindle, trijstūris peldošajam un aplis ritināšanai. Noklikšķinot uz šīs atzīmes, izkārtojums arī mainās cikliski, un tāpat dara arī displeja taustiņš klēpjdatoros, kuriem tāds ir.
+Augšējā josla atzīmē darbvietu, kurā tu esi, ar tās izkārtojumu: kvadrāts dwindle, trijstūris peldošajam un aplis ritināšanas. Noklikšķinot uz šīs zīmes, izkārtojums arī cikliski mainās, un tāpat to dara displeja taustiņš klēpjdatoros, kuriem tāds ir.
 
-Izvēle ir katrai darbvietai atsevišķi, un tā saglabājas. Tāpēc vari turēt 1. darbvietu dwindle režīmā pārlūkošanai un 2. darbvietu ritināšanā kodam, un pēc restartēšanas tās atgriezīsies tieši tādas.
+Izvēle ir katrai darbvietai atsevišķa, un tā saglabājas. Tāpēc tu vari turēt 1. darbvietu dwindle pārlūkošanai un 2. darbvietu ritināšanā kodam, un tās tā atgriezīsies pēc restarta.
 
-Logs, kas jebkurā gadījumā peld (tāds, ko izcēli ar `Super + T`, vai lietotne, kas vienmēr atveras peldoša), turpina peldēt, kad darbvieta atgriežas mozaīkas režīmā.
+Logs, kas tāpat peld (tāds, ko tu iznēmi ar `Super + T`, vai lietotne, kas vienmēr atveras peldoša), paliek peldošs, kad darbvieta atgriežas mozaīkā.
 
 ### Noklusējuma izkārtojums
 
-Jaunas darbvietas un jebkura, kurai neesi ar `Super + L` piešķīris savu izkārtojumu, izmanto noklusējuma izkārtojumu. Izvēlies to sadaļā _Izskats > Darbvietas izkārtojums_: Tiling, Floating vai Scrolling. `omarchy hyprland workspace layout default scrolling` to iestata no termināļa.
+Jaunas darbvietas un ikviena, kurai tu neesi devis savu izkārtojumu ar `Super + L`, izmanto noklusējuma izkārtojumu. Izvēlies to zem _Izskats > Darbvietas izkārtojums_: Mozaīka, Peldošs vai Ritināšana. `omarchy hyprland workspace layout default scrolling` to iestata no termināļa.
 
-Noklusējuma maiņa atiestata uz to katru darbvietu bez logiem, savukārt darbvieta ar logiem saglabā esošo izkārtojumu. Logs, kas minimizēts dokā, joprojām skaitās logs darbvietā, kuru tas pameta.
+Noklusējuma maiņa atiestata katru darbvietu bez logiem uz to, savukārt tā, kurā ir logi, saglabā izkārtojumu, kas tai ir. Logs, kas minimizēts dokā, joprojām skaitās logs darbvietā, ko tas atstāja.
 
 ### Peldošās darbvietas
 
-Peldoša darbvieta darbojas kā tradicionāla darbvirsma: logi pārklājas, un tu pats tos pārvieto un maini to izmēru. Katrs logs saņem virsrakstjoslu tavas tēmas krāsās ar pogām minimizēšanai, maksimizēšanai, mozaīkas sakārtošanai un aizvēršanai.
+Peldoša darbvieta darbojas kā tradicionāla darbvirsma: logi pārklājas, un tu tos pārvieto un maini to izmērus pats. Katrs logs saņem virsrakstjoslu tavas tēmas krāsās, ar pogām minimizēšanai, maksimizēšanai, mozaīkai un aizvēršanai.
 
 ![Peldoša darbvieta ar pārklājošiem logiem, katram ar virsrakstjoslu un minimizēšanas, maksimizēšanas, mozaīkas un aizvēršanas pogām](images/navigation-floating-workspace.webp)
 
-- Noklikšķini uz loga, lai izceltu to priekšplānā.
+- Noklikšķini logu, lai to izceltu priekšā.
 - Maini tā izmēru no jebkuras malas vai stūra.
 - Veic dubultklikšķi uz virsrakstjoslas, lai maksimizētu logu, saglabājot augšējo joslu redzamu, un vēlreiz, lai atgūtu tā veco izmēru.
-- `Super + M` arī minimizē fokusēto logu. Minimizēts logs gaida dokā; noklikšķini uz tā lietotnes, lai to atgrieztu.
+- `Super + M` arī minimizē fokusēto logu. Minimizēts logs gaida dokā; noklikšķini tā lietotni, lai to atgrieztu.
 
-Chrome un citi pārlūki, kas balstīti uz Chromium, saņem to pašu virsrakstjoslu, jo Omarchy tiem iestata izmantot sistēmas virsraksta joslu. Pārlūks, kuru esi pārslēdzis atpakaļ uz tā paša ietvaru, virsrakstjoslu izlaiž un tā vietā izmanto savu galveni; `Super + Alt + F` to maksimizē, un `Super + M` to minimizē.
+Chrome un citi uz Chromium balstīti pārlūki saņem to pašu virsrakstjoslu, jo Omarchy tos iestata izmantot sistēmas virsrakstjoslu. Pārlūks, ko tu esi pārslēdzis atpakaļ uz tā paša rāmi, izlaiž virsrakstjoslu un tā vietā izmanto savu galveni; `Super + Alt + F` to maksimizē, un `Super + M` to minimizē.
 
 ### Doks
 
-Katrai darbvietai ir doks ar tavām piespraustajām lietotnēm, visu, kas darbojas, un lietotņu pogu, kas atver visu lietotņu režģi. `Super + Alt + Space` un _Lietotnes_ Omarchy izvēlnē arī atver šo režģi. Doks paliek ārpusē, kamēr darbvieta ir tukša, un, tiklīdz darbvietā ir logs, tas paslēpjas, līdz rādītājs sasniedz tā malu. Pilnekrāna logs to paslēpj pavisam.
+Katrai darbvietai ir doks, ar tavām piestiprinātajām lietotnēm, visu, kas darbojas, un lietotņu pogu, kas atver režģi ar katru lietotni. `Super + Alt + Space` un _Lietotnes_ Omarchy izvēlnē arī atver šo režģi. Doks paliek ārā, kamēr darbvieta ir tukša, un, tiklīdz darbvietā ir logs, tas slēpjas, līdz rādītājs sasniedz tā malu. Pilnekrāna logs to slēpj pilnībā.
 
-![Doks, kas parādīts virs diviem mozaīkā sakārtotiem logiem, failu pārvaldnieka un Neovim](images/navigation-dock-windows.webp)
+![Doks, parādīts virs diviem mozaīkā izkārtotiem logiem, failu pārvaldnieka un Neovim](images/navigation-dock-windows.webp)
 
 ![Lietotņu režģis ar meklēšanas lauku un ikonu katrai instalētajai lietotnei](images/navigation-apps-grid.webp)
 
 | Dari šo | Lai |
 | --- | --- |
-| Noklikšķini uz lietotnes | Atver to vai izcel tās logu priekšplānā. Noklikšķini vēlreiz, lai cikliski pārietu cauri tās logiem |
-| Noklikšķini ar vidējo pogu uz lietotnes | Atver jaunu logu |
-| Noklikšķini ar labo pogu uz lietotnes | Patur to dokā, izņem to no tā vai aizver to |
-| Velc ikonu gar doku | Pārvieto to. Ievelkot darbojošos lietotni starp pārējām, tā tur paliek |
-| Velc lietotņu pogu uz citu ekrāna malu | Pārvieto doku turp |
-| Noklikšķini ar labo pogu uz lietotņu pogas | Iestata _Pozīciju_, _Izkārtojumu_, _Redzamību_ un _Fonu_ |
-| Noklikšķini ar labo pogu uz lietotnes režģī vai nospied `Delete` | Atinstalē to |
+| Noklikšķini lietotni | Atver to vai izcel tās logu priekšā. Noklikšķini vēlreiz, lai cikliski ietu caur tās logiem |
+| Vidējais klikšķis uz lietotnes | Atver jaunu logu |
+| Labais klikšķis uz lietotnes | Paturi to dokā, izņem to vai aizver to |
+| Velc ikonu gar doku | Pārvieto to. Ievilkt darbojošos lietotni starp citām to tur patur |
+| Velc lietotņu pogu uz citu ekrāna malu | Pārvieto doku tur |
+| Labais klikšķis uz lietotņu pogas | Iestata _Novietojumu_, _Izkārtojumu_, _Redzamību_ un _Fonu_ |
+| Labais klikšķis uz lietotnes režģī vai nospied `Delete` | Atinstalē to |
 
-Dažas lietotnes uz klikšķi reaģē citādi. Files atgriež tikai logu no darbvietas, kurā atrodies, un citādi atver jaunu. Terminal un Agent vienmēr palaiž vēl vienu logu, lai gan minimizēts logs vispirms atgriežas. Lietotnes, ko turi dokā, ir izbalējušas, kamēr tās nedarbojas.
+Dažas lietotnes uz klikšķi atbild citādi. Files atgriež tikai logu no darbvietas, kurā tu esi, un citādi atver jaunu. Terminal un Agent vienmēr startē vēl vienu logu, taču minimizēts logs atgriežas pirmais. Lietotnes, ko tu turi dokā, ir izbalējušas, kamēr tās nedarbojas.
 
 Lietotņu pogas izvēlne, _Izskats_ Omarchy izvēlnē un komandas terminālī visas maina tos pašus iestatījumus:
 
 | Iestatījums | Ko tas dara | Omarchy izvēlnē | No termināļa |
 | --- | --- | --- | --- |
-| _Pozīcija_ | Izvēlas ekrāna malu, kurā doks atrodas | _Izskats > Doks > Pozīcija_ | `omarchy dock position left` |
+| _Novietojums_ | Izvēlas ekrāna malu, uz kuras doks atrodas | _Izskats > Doks > Novietojums_ | `omarchy dock position left` |
 | _Izkārtojums_ | Iestata [noklusējuma izkārtojumu](#the-default-layout) | _Izskats > Darbvietas izkārtojums_ | `omarchy hyprland workspace layout default scrolling` |
-| _Redzamība_ | Tur doku vienmēr ieslēgtu, liek pirmajai lietotnei to paslēpt vai tur to vienmēr paslēptu | _Izskats > Doks > Redzamība_ | `omarchy dock visibility always` |
-| _Fons_ | Tur ikonas vienmēr _Glassy_ vai _Clear_ | _Izskats > Doks > Fons_ | `omarchy dock background glassy` |
+| _Redzamība_ | Tur doku vienmēr ieslēgtu, liek pirmajai lietotnei to slēpt vai tur to vienmēr slēptu | _Izskats > Doks > Redzamība_ | `omarchy dock visibility always` |
+| _Fons_ | Tur ikonas _Glassy_ vai _Clear_ vienmēr | _Izskats > Doks > Fons_ | `omarchy dock background glassy` |
 
-Ja vien neiestati fonu, ikonas stāv kailas tukšā darbvietā un uz stiklaina plaukta, kas aizmiglo visu aiz tām, tiklīdz darbvietā ir logs.
+Ja vien tu neiestati fonu, ikonas stāv kailas tukšā darbvietā, un uz stiklotas virsmas, kas izpludina visu, kas ir aiz tām, tiklīdz darbvietā ir logs.
 
-Lai izslēgtu doku, lieto _Izskats > Doks > Redzamība > Atspējot_ vai `omarchy dock visibility off`.
+Lai izslēgtu doku, izmanto _Izskats > Doks > Redzamība > Atspējot_ vai `omarchy dock visibility off`.
 
 ### Darbvirsmas ikonas
 
-Darbvirsma sākotnēji ir kaila. _Izskats > Darbvirsmas ikonas_ novieto ikonas tās kreisajā vai labajā pusē tavam datoram, mājas mapei, dokumentiem, diskam, tīklam, pārlūkam, terminālim, iestatījumiem un atkritnei. Veic dubultklikšķi uz vienas, lai to atvērtu.
+Darbvirsma ir kaila, kāda tā nāk. _Izskats > Darbvirsmas ikonas_ liek ikonas gar tās kreiso vai labo pusi, tavam datoram, mājas mapei, dokumentiem, diskam, tīklam, pārlūkam, terminālim, iestatījumiem un atkritnei. Veic dubultklikšķi uz vienas, lai to atvērtu.
 
-Lai būtu tikai dažas no tām, nosauc tās, kuras vēlies, secībā:
+Lai būtu tikai dažas no tām, nosauc tās, ko vēlies, secībā:
 
 ```bash
 omarchy desktop icons left home documents trash
@@ -133,30 +133,32 @@ omarchy desktop icons off
 
 ### Logu grupēšana
 
-Grupa ir vairāki logi, kas dala vienu mozaīkas laukumu, līdzīgi kā cilnes. Logus grupē ar `Super + G`. Tiklīdz esi grupā, katrs logs, ko palaid, kamēr tā ir aktīva, piederēs grupai. Starp šiem grupētajiem logiem vari pārvietoties ar `Super + Ctrl + Arrow Left/Right` vai `Super + Alt + 1/2/3/4`, lai pārietu tieši uz grupētajiem logiem secībā.
+Grupa ir vairāki logi, kas dala vienu mozaīkas vietu, kā cilnes. Tu grupē logus, izmantojot `Super + G`. Tiklīdz tu esi grupā, katrs logs, ko tu startē, kamēr tā ir aktīva, piederēs grupai. Tu vari pārvietoties starp šiem grupētajiem logiem, izmantojot `Super + Ctrl + Arrow Left/Right` vai `Super + Alt + 1/2/3/4`, lai dotos tieši uz grupētajiem logiem secībā.
 
-Logu vari izņemt no grupas ar `Super + Alt + G` vai izjaukt visu grupu, vēlreiz nospiežot `Super + G`. Visbeidzot, logus ārpus grupas vari pārvietot tajā ar `Super + Alt + Arrows`.
+Tu vari pārvietot logu ārā no grupas ar `Super + Alt + G` vai izjaukt visu grupu, vēlreiz nospiežot `Super + G`. Visbeidzot, tu vari pārvietot logus ārpus grupas tajā ar `Super + Alt + Arrows`.
 
-### Logu izcelšana
+### Logu izņemšana
 
-Vari izcelt logu no tā darbvietas piešķīruma ar `Super + O`. Tas to piespraudīs kā peldošu logu, kas seko tev uz jebkuru darbvietu, uz kuru pārej. Lieliski video atskaņotājiem un līdzīgiem.
+Tu vari izņemt logu no tā darbvietas piešķīruma ar `Super + O`. Tas to piestiprinās kā peldošu logu, kas seko tev uz jebkuru darbvietu, uz kuru tu dodies. Lieliski video atskaņotājiem un līdzīgiem.
 
-![Aktivitātes monitors, kas izcelts un peld virs diviem mozaīkā sakārtotiem logiem](images/navigation-popped-window.webp)
+![Activity monitor, izņemts un peldošs virs diviem mozaīkā izkārtotiem logiem](images/navigation-popped-window.webp)
 
 ### Scratchpad darbvieta
 
-Ir īpaša pilna izmēra scratchpad darbvieta, kas pārklāj jebkuru darbvietu, kurā pašlaik atrodies. Tam, kas tajā ir, piekļūsti ar `Super + S`, un logus tur novieto ar `Super + Alt + S`.
+Ir īpaša pilna izmēra scratchpad darbvieta, kas pārklāj jebkuru darbvietu, kurā tu pašlaik esi. Tu piekļūsti tam, kas ir uz tās, izmantojot `Super + S`, un tu novieto logus tur, izmantojot `Super + Alt + S`.
 
-Tas labi noder vadīklām vai terminālim, ar ko vēlies ātri mijiedarboties, nepametot pašreizējo darbvietu.
+Tā labi darbojas vadīklām vai terminālim, ar ko tu vēlies ātri mijiedarboties, neatstājot pašreizējo darbvietu.
 
 ### Quake konsole
 
-Visbeidzot, ir pus-augstuma Quake konsole, kas nolaižas pāri jebkurai darbvietai, kurā pašlaik atrodies. Pārslēdz to ar `Super + the key above Tab` (grave ASV izkārtojumos) un novieto tur logu ar `Super + Shift + the key above Tab`.
+Visbeidzot, ir pusaugstuma Quake konsole, kas nolaižas pār jebkuru darbvietu, kurā tu pašlaik esi. Pārslēdz to ar `Super + the key above Tab` (grave ASV izkārtojumos), un novieto logu tur, izmantojot `Super + Shift + the key above Tab`.
 
-Pirmo reizi atveroties, tā palaiž tavu noklusējuma [aģentu](32-ai.md) vai lūdz izvēlēties vienu, ja vēl neesi izvēlējies. Kamēr konsolē ir tikai viens logs, tā nolaižas kā centrēts panelis, nevis stiepjas pāri ekrānam. Novieto tajā otru lietotni, un tā atgriežas pilnā platumā, lai abām būtu vieta blakus.
+Pirmo reizi, kad tā atveras, tā startē termināli. Ja tu tā vietā tur vēlētos savu noklusējuma [aģentu](32-ai.md), izvēlies to zem _Iestatīšana > Tastatūra > Qconsole_. Mašīnas, kas instalētas pirms šī iestatījuma pastāvēšanas, paliek uz aģenta, līdz tu to maini.
 
-Lai pārvietotu logu nost no scratchpad vai konsoles, nosūti to tieši uz citu darbvietu ar kaut ko līdzīgu `Super + Shift + 1`.
+Kamēr konsolē ir viens logs, tā nolaižas kā centrēts panelis, nevis stiepjas pāri visam ekrānam. Liec tur otru lietotni, un tā atgriežas pilnā platumā, lai abām būtu vieta sēdēt blakus.
+
+Lai pārvietotu logu nost no scratchpad vai konsoles, sūti to tieši uz citu darbvietu ar kaut ko līdzīgu `Super + Shift + 1`.
 
 ### Pie tā jāpierod!
 
-Paies mazliet laika, līdz pieradīsi šādi pārvietoties pa savu darbvirsmu, bet, tiklīdz pieradīsi, būs grūti atgriezties pie tradicionālas ar peli vadītas darbvirsmas pieredzes!
+Paiet kāds laiks, līdz pierod šādi pārvietoties pa darbvirsmu, bet, tiklīdz tu to izdarīsi, būs grūti atgriezties pie tradicionālas ar peli vadītas darbvirsmas pieredzes!

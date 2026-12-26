@@ -1699,5 +1699,14 @@
   },
   "appearance.desktop-icons.off": {
     "label": "إخفاء"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "الوكيل"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "الطرفية"
   }
 }

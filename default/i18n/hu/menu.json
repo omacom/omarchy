@@ -1699,5 +1699,14 @@
   },
   "appearance.desktop-icons.off": {
     "label": "Elrejtés"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Ügynök"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminál"
   }
 }
