@@ -24,32 +24,36 @@ clock_synced() {
   [[ $(timedatectl show --property=NTPSynchronized --value 2>/dev/null) == "yes" ]]
 }
 
-clock_wrong() {
-  ! clock_synced && clock_behind
+clock_time() {
+  LC_TIME="$(omarchy-language locale)" date
 }
 
 wait_for_clock() {
   local attempt
 
-  echo "The system clock reads $(date). Waiting for it to sync..."
+  echo "$(omarchy-i18n update.clockWaiting "$(clock_time)")"
   # Restart only timesyncd: if another NTP client is running, chrony for one,
   # starting timesyncd would stop it.
   if systemctl is-active --quiet systemd-timesyncd; then
     sudo systemctl restart systemd-timesyncd || true
   fi
+  # Wait for the sync itself, not just for a clock past the keyrings: a starting
+  # timesyncd first jumps to the time it last saved or was built, which can pass
+  # them while still being days behind.
   for ((attempt = 0; attempt < 30; attempt++)); do
     sleep 1
-    if ! clock_wrong; then
-      echo "Clock synced: $(date)"
+    if clock_synced; then
+      echo "$(omarchy-i18n update.clockSynced "$(clock_time)")"
       return 0
     fi
   done
-  return 1
+  ! clock_behind || return 1
+  echo -e "\e[33m$(omarchy-i18n update.clockUnsynced "$(clock_time)")\e[0m" >&2
 }
 
 if [[ ${1:-} == "--if-behind" ]]; then
-  if clock_wrong && ! wait_for_clock; then
-    echo -e "\e[31mThe system clock still reads $(date), which is earlier than the installed signing keys, so package signatures can't be checked.\nConnect to the network and retry the update once the clock is right, or set it with timedatectl set-time.\e[0m" >&2
+  if ! clock_synced && clock_behind && ! wait_for_clock; then
+    echo -e "\e[31m$(omarchy-i18n update.clockBehind "$(clock_time)")\n$(omarchy-i18n update.clockBehindHelp "timedatectl set-time")\e[0m" >&2
     exit 1
   fi
 else
