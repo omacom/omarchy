@@ -61,7 +61,7 @@ const surfaceReadyFn = new Function('shown', 'remapping', 'backingWindowVisible'
 const geometryReadyFn = new Function('backingWindowVisible', 'targetScreen', 'width', 'height', `return ${geometryExpression}`)
 const scaleReadyFn = new Function('targetMonitor', 'focusConfirmed', 'Hyprland', 'devicePixelRatio', `return ${scaleExpression}`)
 const strictReadyFn = new Function('geometryReady', 'scaleReady', `return ${strictExpression}`)
-const readyFn = new Function('strictReady', 'surfaceReady', 'revealFallbackReady', `return ${readyExpression}`)
+const readyFn = new Function('strictReady', 'surfaceReady', 'revealFallbackReady', 'geometryReady', 'hasRevealed', `return ${readyExpression}`)
 const ready = (shown, backingWindowVisible, width, height, targetScreen, targetMonitor, devicePixelRatio, opts = {}) => {
   const remapping = opts.remapping ?? false
   const revealFallbackReady = opts.revealFallbackReady ?? false
@@ -73,7 +73,7 @@ const ready = (shown, backingWindowVisible, width, height, targetScreen, targetM
   return readyFn(
     strictReadyFn(geom, scale),
     surfaceReadyFn(shown, remapping, backingWindowVisible, width, height),
-    revealFallbackReady
+    revealFallbackReady, geom, opts.hasRevealed ?? false
   )
 }
 
@@ -114,6 +114,22 @@ assert(ready(true, true, 1920, 1080, { name: 'DP-1', width: 1920, height: 1080 }
   'same-logical-size mixed-scale open reveals once entered at the focused scale')
 assert(ready(true, true, 1920, 1080, primary1080, primaryMon, 1, { focusedMonitor: focused4k, focusConfirmed: true }),
   'moving focus to another monitor after initial reveal does not blank a showing overlay')
+
+// After the first reveal Qt can report 1x briefly even though the output is still at 2x.
+assert(ready(true, true, 1200, 750, screen, focused4k, 1, { hasRevealed: true }),
+  'a revealed overlay stays ready when devicePixelRatio briefly wavers below the monitor scale')
+assert(!ready(true, true, 500, 500, screen, focused4k, 2, { hasRevealed: true }),
+  'a revealed overlay hides when its size no longer matches the screen')
+assert(ready(true, true, 1200, 750, screen, null, 1, { hasRevealed: true }),
+  'a revealed overlay stays ready while monitor scale lags behind Qt')
+assert(ready(true, true, 1920, 1080, primary1080, primaryMon, 1, { focusedMonitor: focused4k, hasRevealed: true }),
+  'a revealed overlay ignores both dpr and focus mismatches on later readiness changes')
+assert(!ready(true, true, 1200, 750, screen, monitor, 1, { hasRevealed: false }),
+  'before the first reveal a dpr mismatch still withholds content')
+assert(!ready(true, true, 1200, 750, screen, monitor, 1, { hasRevealed: true, remapping: true }),
+  'remapping still blanks a revealed overlay until the new surface settles')
+assert(!ready(false, true, 1200, 750, screen, monitor, 1, { hasRevealed: true }),
+  'closing still hides a revealed overlay')
 
 // Bounded fallback reveals a configured surface even if monitor scale is missing
 // or wl_surface.enter was missed, but never reveals an unconfigured 1x1 surface.
