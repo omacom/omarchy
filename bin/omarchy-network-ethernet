@@ -173,7 +173,7 @@ def ethernet_devices() -> list[dict]:
             {
                 "device": dev,
                 "state": state,
-                "connected": state == "connected",
+                "connected": state in ("connected", "connected (externally)"),
                 "carrier": carrier,
                 "connection": "" if conn in ("", "--") else conn,
                 "uuid": con_uuid,
@@ -245,6 +245,10 @@ def pick_ethernet_device(preferred: str | None = None) -> dict:
         raise RuntimeError(f"Ethernet interface '{preferred}' not found")
     if not devs:
         raise RuntimeError("no Ethernet interface found")
+    # An external connection is live, but prefer one NetworkManager owns.
+    for d in devs:
+        if d["state"] == "connected":
+            return d
     for d in devs:
         if d["connected"]:
             return d
@@ -265,29 +269,37 @@ def profile_for_device(dev: dict, profiles: list[dict]) -> dict | None:
     return None
 
 
-def resolve_profile_for_target(target: str | None) -> tuple[dict, str | None]:
-    """Resolve an optional interface/profile/UUID target to (profile_dict, iface_or_None)."""
+def matching_profiles(target: str, profiles: list[dict]) -> list[dict]:
+    for profile in profiles:
+        if profile["uuid"] == target:
+            return [profile]
+    return [profile for profile in profiles if profile["name"] == target]
+
+
+def resolve_target(target: str | None) -> tuple[dict | None, dict | None]:
+    """Return (device, profile), preferring interfaces over same-named profiles."""
+    if not target:
+        dev = pick_ethernet_device()
+    else:
+        dev = next((d for d in ethernet_devices() if d["device"] == target), None)
     profiles = saved_ethernet_profiles()
-    devs = ethernet_devices()
-
-    if target:
-        for p in profiles:
-            if p["uuid"] == target or p["name"] == target:
-                return p, p["device"] or p["interface"] or None
-        for d in devs:
-            if d["device"] == target:
-                matched = profile_for_device(d, profiles)
-                if matched:
-                    return matched, d["device"]
-                raise RuntimeError(
-                    f"no saved Ethernet profile for '{target}'; connect it first or pass a profile name"
-                )
+    if dev:
+        profile = profile_for_device(dev, profiles)
+        if not profile and target:
+            # A disconnected interface can have a namesake unbound profile.
+            profile = next((p for p in matching_profiles(target, profiles)
+                            if not p["device"] and not p["interface"]), None)
+        return dev, profile
+    matches = matching_profiles(target, profiles)
+    if not matches:
         raise RuntimeError(f"no Ethernet interface or profile matching '{target}'")
+    return None, matches[0]
 
-    dev = pick_ethernet_device()
-    matched = profile_for_device(dev, profiles)
-    if matched:
-        return matched, dev["device"]
+
+def resolve_profile_for_target(target: str | None) -> tuple[dict, str | None]:
+    dev, profile = resolve_target(target)
+    if profile:
+        return profile, dev["device"] if dev else profile["device"] or profile["interface"] or None
     raise RuntimeError(
         f"no saved Ethernet profile for '{dev['device']}'; connect it first or pass a profile name"
     )
@@ -357,24 +369,13 @@ def cmd_connect(args: list[str], as_json: bool) -> int:
     if len(pos) > 1:
         raise UsageError("Usage: omarchy network ethernet connect [interface|profile]")
     target = pos[0] if pos else None
-    devs = ethernet_devices()
-    profiles = saved_ethernet_profiles()
-
-    if target:
-        matched_dev = next((d for d in devs if d["device"] == target), None)
-        if matched_dev:
-            run_cmd(["nmcli", "device", "connect", matched_dev["device"]], check=True)
-            chosen_iface = matched_dev["device"]
-        else:
-            matched_prof = next((p for p in profiles if p["uuid"] == target or p["name"] == target), None)
-            if not matched_prof:
-                raise RuntimeError(f"no Ethernet interface or profile matching '{target}'")
-            run_cmd(["nmcli", "connection", "up", "uuid", matched_prof["uuid"]], check=True)
-            chosen_iface = matched_prof["device"] or None
-    else:
-        dev = pick_ethernet_device()
+    dev, profile = resolve_target(target)
+    if dev:
         run_cmd(["nmcli", "device", "connect", dev["device"]], check=True)
         chosen_iface = dev["device"]
+    else:
+        run_cmd(["nmcli", "connection", "up", "uuid", profile["uuid"]], check=True)
+        chosen_iface = profile["device"] or None
 
     if as_json:
         updated = ethernet_devices()
@@ -547,7 +548,7 @@ def cmd_forget(args: list[str], as_json: bool) -> int:
     if len(pos) != 1:
         raise UsageError("Usage: omarchy network ethernet forget <profile|uuid>")
     target = pos[0]
-    matches = [p for p in saved_ethernet_profiles() if p["uuid"] == target or p["name"] == target]
+    matches = matching_profiles(target, saved_ethernet_profiles())
     if not matches:
         raise RuntimeError(f"no saved Ethernet profile matching '{target}'")
     deleted = []
