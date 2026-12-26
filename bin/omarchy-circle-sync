@@ -169,10 +169,7 @@ share_identity() {
   [[ $SYNC_ID =~ $SYNC_ID_PATTERN ]] || return 1
 
   [[ $(jq -r '.self.shared.sync // ""' "$CIRCLE_CONFIG") != "$SYNC_ID" ]] || return 0
-  # Not circle_change, which would run this very command again and wait for it.
-  circle_jq_update --arg id "$SYNC_ID" --argjson now "$(date +%s)" "$CIRCLE_JQ_DEFS"'
-    .self.shared.sync = $id | .self.updated_at = ([$now, (.self.updated_at | num) + 1] | max)
-  '
+  omarchy-circle-core share sync "$SYNC_ID"
 }
 
 # Print Syncthing's configuration for the machines in circle.json. Without their names,
@@ -254,7 +251,7 @@ cmd_reconcile() (
   local unit_dst="$HOME/.config/systemd/user/$SYNC_SERVICE"
   local applied="$SYNC_HOME/applied.sha256" config checksum tmp
 
-  circle_ensure_config
+  omarchy-circle-core ensure
   install -d -m 700 "$SYNC_HOME" "$CIRCLE_RUNTIME_DIR"
   exec 9>"$SYNC_HOME/.lock"
   flock -x 9

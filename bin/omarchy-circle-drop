@@ -32,11 +32,6 @@ fi
 PEER="$1"
 shift
 
-if ! circle_valid_slug "$PEER"; then
-  echo "omarchy-circle-drop: invalid peer name '$PEER'." >&2
-  exit 2
-fi
-
 FILES=("$@")
 GUI_PICKED=0
 (( ${#FILES[@]} )) || GUI_PICKED=1
@@ -53,7 +48,7 @@ fail() {
   exit 1
 }
 
-circle_ensure_config
+omarchy-circle-core ensure
 PEER_KEY=$(jq -r --arg s "$PEER" '.peers[$s].host_key // ""' "$CIRCLE_CONFIG")
 [[ -n $PEER_KEY ]] || fail "peer '$PEER' is not in Circle." "$(omarchy-i18n circle.dropPeerMissing "$PEER")"
 

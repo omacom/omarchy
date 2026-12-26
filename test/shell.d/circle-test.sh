@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(dirname "$0")/base-test.sh"
+source "$SHELL_TEST_DIR/circle-core.sh"
 
 test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT
@@ -349,7 +350,7 @@ pass "status falls back to the Tailscale IP when DNS is empty"
 
 # Peer with empty identity_file override and non-empty identity_agent must not shift columns in ssh_config.
 jq '.peers["nyc-a2"].identity_file = "" | .peers["nyc-a2"].identity_agent = "/tmp/custom-agent.sock"' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
-(source "$ROOT/bin/omarchy-circle-functions" && circle_render_ssh_config)
+omarchy-circle-core ssh-config
 grep -q "IdentityFile \"$HOME/.ssh/id_ed25519\"" "$ssh_cfg" ||
   fail "ssh_config preserves self IdentityFile when peer identity_file is empty and identity_agent is set" "$(<"$ssh_cfg")"
 grep -q 'IdentityAgent "/tmp/custom-agent.sock"' "$ssh_cfg" ||
@@ -595,7 +596,7 @@ roster "$(member workstation "$desk_key" 102 "{\"ssh_pubkey\": \"$rekeyed\", \"s
 grep -qxF "$rekeyed circle:workstation" "$real_ak" && [[ $(grep -c "circle:workstation$" "$real_ak") == "1" ]] ||
   fail "a new SSH key replaces the old one"
 edit_circle "$cfg" --arg hk "$host_b_self" '.self.host_key = $hk'
-self_hk=$(source "$ROOT/bin/omarchy-circle-functions" && circle_self_host_key)
+self_hk=$(cut -d" " -f1,2 /etc/ssh/ssh_host_ed25519_key.pub 2>/dev/null || true)
 roster "$(member nickname "${self_hk:-$host_b_self}" 5)" | merge >/dev/null
 jq -e '.peers.nickname == null and (.peers | length) == 1' "$cfg" >/dev/null || fail "a machine must not join its own Circle"
 
@@ -700,7 +701,7 @@ grep -qxF "circle-laptop $omarchy3_key" "$names_kh" || fail "traded names keep t
 names_merge "$(named old-name "$omarchy3_key" 5)" >/dev/null
 jq -e '.peers.laptop and .peers["old-name"] == null' "$names_cfg" >/dev/null || fail "an older name doesn't come back"
 
-names_self_key=$(source "$ROOT/bin/omarchy-circle-functions" && circle_self_host_key)
+names_self_key=$(cut -d" " -f1,2 /etc/ssh/ssh_host_ed25519_key.pub 2>/dev/null || true)
 if [[ -z $names_self_key ]]; then
   names_self_key=$host_b_self
   edit_circle "$names_cfg" --arg hk "$names_self_key" '.self.host_key = $hk'
@@ -959,9 +960,7 @@ cat >"$test_dir/bin/avahi-browse" <<'STUB'
 printf '=;wlan0;IPv4;x;_ssh._tcp;local;%s;192.168.1.9;22;\n' unrelated.local away-2.local
 STUB
 chmod +x "$test_dir/bin/avahi-browse"
-PATH="$test_dir/bin:$PATH" OMARCHY_CIRCLE_CONFIG_HOME="$names_home" MOCK_HOST_KEY="$host_key_b" bash -c '
-  source "$OMARCHY_PATH/bin/omarchy-circle-functions"
-  circle_find_lan_peer away "$1"' _ "$host_key_b" || fail "a machine is found again under its new .local name"
+MOCK_SSH_MODE=offline MOCK_HOST_KEY="$host_key_b" names_circle refresh >/dev/null || fail "a machine is found again under its new .local name"
 [[ $(jq -r '.peers.away.lan_host' "$names_cfg") == "away-2.local" ]] || fail "the new .local name is saved"
 rm -f "$test_dir/bin/avahi-browse"
 pass "a swapped .local name is found by its host key"
@@ -998,7 +997,7 @@ done
 
 # Injection guard: tampered circle.json with whitespace/newlines in ssh_host is rejected by ssh_config renderer.
 jq '.peers["bad"] = {kind:"machine", via:"ssh", ssh_host:"1.2.3.4\nProxyCommand evil", ssh_user:"dhh", ssh_port:22, outbound:["drop"], inbound:[]}' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
-if (source "$ROOT/bin/omarchy-circle-functions" && circle_render_ssh_config) >/dev/null 2>&1; then
+if omarchy-circle-core ssh-config >/dev/null 2>&1; then
   fail "circle_render_ssh_config must reject newline injection in ssh_host"
 fi
 jq 'del(.peers["bad"])' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
@@ -1016,6 +1015,7 @@ cat >"$sshd_omarchy/bin/omarchy-security-sshd" <<STUB
 printf '%s\n' "\$*" >>"$sshd_calls"
 cp "$cfg" "$sshd_roster" || exit 98
 grep -q "circle:" "\$HOME/.ssh/authorized_keys" || exit 99
+[[ -z \${STUB_LOCK:-} ]] || chmod 500 "\$STUB_LOCK"
 exit "\${STUB_SSHD_RC:-0}"
 STUB
 chmod +x "$sshd_omarchy/bin/omarchy-security-sshd"
@@ -1051,6 +1051,9 @@ if OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE
   "$sshd_omarchy/bin/omarchy-circle-add" --name rollback-peer -- nyc-a2 >/dev/null 2>&1; then
   fail "circle add fails when enabling local sshd fails"
 fi
+OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=1 STUB_LOCK="$HOME/.config/omarchy" \
+  PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" \
+  "$sshd_omarchy/bin/omarchy-circle-add" --name rollback-peer -- nyc-a2 >/dev/null 2>&1 && fail "circle add fails when the Circle can't be saved"
 ! jq -e '.peers["rollback-peer"]' "$cfg" >/dev/null 2>&1 || fail "failed sshd setup rolls back peer from circle.json"
 ! grep -q "circle:rollback-peer" "$real_ak" || fail "failed sshd setup rolls back peer from authorized_keys"
 ! grep -q "circle-rollback-peer" "$kh" || fail "failed sshd setup rolls back peer from known_hosts"

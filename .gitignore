@@ -4,3 +4,6 @@ __pycache__/
 *.pyc
 
 .claude/
+
+# Circle's core, built for its tests
+/circle/build/

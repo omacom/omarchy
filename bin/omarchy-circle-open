@@ -27,8 +27,8 @@ fi
 WHAT="$1"
 PEER="$2"
 
-circle_ensure_config
-if ! circle_valid_slug "$PEER" || ! circle_peer_exists "$PEER"; then
+omarchy-circle-core ensure
+if ! circle_peer_exists "$PEER"; then
   echo "omarchy-circle-open: '$PEER' is not in Circle." >&2
   exit 1
 fi
@@ -47,7 +47,7 @@ if [[ ! -f $config ]] || ! grep -qxF "$include" "$config"; then
   } >"$new"
   mv "$new" "$config"
 fi
-[[ -e $CIRCLE_SSH_NAMES ]] || circle_render_ssh_config
+[[ -e $CIRCLE_SSH_NAMES ]] || omarchy-circle-core ssh-config
 host="$PEER.circle"
 circle_restore_locale
 
@@ -58,13 +58,14 @@ elif [[ $WHAT == "screen" ]]; then
 else
   # Folio only opens folders from here, so mount the drive for it first. Under the lock,
   # since a change in the Circle can give the name to another machine.
-  circle_lock_acquire
+  exec {lock}>>"$CIRCLE_LOCK_FILE"
+  flock "$lock"
   drive="$CIRCLE_DRIVES/sftp:host=$host"
   if [[ ! -d $drive ]] && ! error=$(timeout 30 gio mount "sftp://$host/" 2>&1 </dev/null) && [[ ! -d $drive ]]; then
     echo "omarchy-circle-open: couldn't open the files on $PEER: $error" >&2
     omarchy-notification-send -g "󰉋" -u critical "$(omarchy-i18n circle.filesFailed "$PEER")" --body-text "${error##*: }" >/dev/null 2>&1 || true
     exit 1
   fi
-  circle_lock_release
+  exec {lock}>&-
   exec folio "$drive"
 fi

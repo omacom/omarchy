@@ -5,6 +5,7 @@
 set -euo pipefail
 
 source "$(dirname "$0")/base-test.sh"
+source "$SHELL_TEST_DIR/circle-core.sh"
 
 test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT
