@@ -84,9 +84,7 @@ PanelWindow {
     if (yielding || !open) return
     focusPrimed = false
     beginFocusPrime()
-    if (focusTarget) Qt.callLater(function() {
-      if (root.open && !root.yielding && root.focusTarget) root.focusTarget.forceActiveFocus()
-    })
+    if (focusTarget) focusTarget.forceActiveFocus()
   }
 
   // Item that should take keyboard focus once the panel maps. Typically a
@@ -158,7 +156,15 @@ PanelWindow {
     ? (focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
     : WlrKeyboardFocus.None
 
-  onBackingWindowVisibleChanged: beginFocusPrime()
+  onBackingWindowVisibleChanged: {
+    beginFocusPrime()
+    // Force openingKeys to take Qt focus immediately while the surface is
+    // mapped and Exclusive is primed, so an Escape right after the summon
+    // hotkey is caught by the panel instead of leaking to foot. Qt.callLater
+    // defers past the 75ms focusPrimeTimer, which released Exclusive too
+    // early and let Escape reach foot at 80 ms.
+    if (root.open && !root.focusTarget) openingKeys.forceActiveFocus()
+  }
 
   // Full-screen layer-shell. The visible card is positioned inside via
   // `cardOrigin`. The `mask` below makes the bar area click-through (so
@@ -304,9 +310,7 @@ PanelWindow {
       if (content) contentRequested = true
       focusPrimed = false
       beginFocusPrime()
-      if (focusTarget) Qt.callLater(function() {
-        if (root.open && root.focusTarget) root.focusTarget.forceActiveFocus()
-      })
+      if (focusTarget) focusTarget.forceActiveFocus()
     } else {
       focusPrimeTimer.stop()
       focusPrimed = false
@@ -513,6 +517,28 @@ PanelWindow {
           acceptedButtons: Qt.AllButtons
           onPressed: root.close()
         }
+      }
+    }
+  }
+
+  // Keyboard focus lands on the surface before the lazy content exists to
+  // take it (a first open builds the tree after the surface maps, and the
+  // build can take 100ms+ on a slow machine), so there is a stretch where the
+  // compositor routes keys here but no content holds Qt focus. An Escape
+  // typed then — right after the summon hotkey — would be dropped and the
+  // panel would stay open holding focus. Hold Qt focus ourselves while the
+  // content is still loading and close on Escape; onFocusTargetChanged hands
+  // focus to loadedContent the moment it appears. A plain Item: it neither
+  // draws nor catches pointer events, and it accepts nothing but Escape (#24511).
+  Item {
+    id: openingKeys
+    anchors.fill: parent
+    visible: root.open
+    focus: root.open && !root.focusTarget
+    Keys.onPressed: function(event) {
+      if (event.key === Qt.Key_Escape) {
+        root.close()
+        event.accepted = true
       }
     }
   }
