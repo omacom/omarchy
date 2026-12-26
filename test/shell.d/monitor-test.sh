@@ -19,38 +19,38 @@ assertEqual(monitor.cleanScale(1.25, 1280, 800), '1.25', 'monitor preserves an a
 assertEqual(monitor.cleanScale(1.25, 6016, 3384), '1.33', 'monitor matches clean physical display scale')
 assertEqual(monitor.cleanScale(1.6, 0, 800), '', 'monitor rejects a missing display mode')
 assertEqual(
-  monitor.matchingScaleIndex(['1', '1.25', '1.6', '2', '3', '4'], 3.2, 1280, 800),
+  monitor.matchingScaleIndex(['1', '1.25', '1.5', '2', '3', '4'], 3.2, 1280, 800),
   4,
   'monitor selects an approximated VM scale'
 )
 assertEqual(
-  monitor.matchingScaleIndex(['1', '1.25', '1.6', '2', '3', '4'], 4, 4, 4),
+  monitor.matchingScaleIndex(['1', '1.25', '1.5', '2', '3', '4'], 4, 4, 4),
   5,
   'monitor selects an exact preset'
 )
 assertDeepEqual(
-  monitor.availableScales(['1', '1.25', '1.6', '2', '3', '4'], 1280, 800),
-  ['1', '1.25', '1.6', '2', '3', '4'],
+  monitor.availableScales(['1', '1.25', '1.5', '2', '3', '4'], 1280, 800),
+  ['1', '1.25', '1.5', '2', '3', '4'],
   'monitor keeps distinct approximated VM scales'
 )
 assertDeepEqual(
-  monitor.availableScales(['1', '1.25', '1.6', '2', '3', '4'], 6016, 3384),
-  ['1', '1.25', '1.6', '2', '3', '4'],
+  monitor.availableScales(['1', '1.25', '1.5', '2', '3', '4'], 6016, 3384),
+  ['1', '1.25', '1.5', '2', '3', '4'],
   'monitor keeps distinct approximated physical display scales'
 )
 assertDeepEqual(
-  monitor.availableScales(['1', '1.25', '1.6', '2', '3', '4'], 1280, 804),
+  monitor.availableScales(['1', '1.25', '1.5', '2', '3', '4'], 1280, 804),
   ['1', '1.25', '2', '4'],
   'monitor collapses presets with duplicate effective scales'
 )
 assertDeepEqual(
-  monitor.availableScales(['1', '1.25', '1.6', '2', '3', '4'], 5968, 3230),
+  monitor.availableScales(['1', '1.25', '1.5', '2', '3', '4'], 5968, 3230),
   ['1', '2'],
   'monitor hides presets the current mode cannot reach'
 )
 assertDeepEqual(
-  monitor.availableScales(['1', '1.25', '1.6', '2', '3', '4'], 0, 0),
-  ['1', '1.25', '1.6', '2', '3', '4'],
+  monitor.availableScales(['1', '1.25', '1.5', '2', '3', '4'], 0, 0),
+  ['1', '1.25', '1.5', '2', '3', '4'],
   'monitor keeps presets until display dimensions are known'
 )
 
@@ -72,9 +72,15 @@ assertDeepEqual(
   ['1920x1080', '2560x1440', '3840x2160'],
   'monitor offers nothing below 1080p'
 )
+assertDeepEqual(
+  monitor.resolutionOptions(['4096x2160@60.00Hz', '3840x2160@60.00Hz', '1920x1080@60.00Hz'], 4096, 2160),
+  ['3840x2160', '4096x2160'],
+  'monitor keeps UHD 4K selectable while DCI 4K is active'
+)
 assertDeepEqual(monitor.resolutionOptions(undefined, 0, 0), [], 'monitor offers no resolutions without modes')
 assertEqual(monitor.resolutionLabel('6016x3384'), '6K', 'monitor names 6K')
 assertEqual(monitor.resolutionLabel('3840x2160'), '4K', 'monitor names 4K')
+assertEqual(monitor.resolutionLabel('4096x2160'), 'DCI 4K', 'monitor distinguishes cinema 4K from UHD 4K')
 assertEqual(monitor.resolutionLabel('5120x2160'), '5K2K', 'monitor names ultrawide 5K2K rather than 4K')
 assertEqual(monitor.resolutionLabel('2560x1440'), '1440p', 'monitor names smaller modes by height')
 

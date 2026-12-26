@@ -1,16 +1,16 @@
 # Fondid
 
-Omarchy kasutab kõige jaoks üht püsilaiusega fonti: terminali, ülariba ja kõige muu jaoks, mis üht sellist küsib. Karbist võttes on see JetBrainsMono Nerd Font, välja arvatud lihtsustatud hiina keeles tehtud paigalduses, mis algab fondiga Maple Mono CN (vt allpool).
+Omarchy kasutab kõige jaoks ühte monospace-fonti: terminali, ülemise riba ja kõige muu jaoks, mis seda küsib. Vaikimisi on selleks JetBrainsMono Nerd Font, välja arvatud lihtsustatud hiina keeles paigaldamise korral, mis algab Maple Mono CN-iga (vt allpool).
 
-![Neovim kuvab Ruby koodi fondiga JetBrainsMono Nerd Font](images/fonts-jetbrainsmono.webp)
+![Neovim kuvab Ruby koodi fondis JetBrainsMono Nerd Font](images/fonts-jetbrainsmono.webp)
 
-Seda saad muuta Omarchy menüüs kohas _Välimus > Font_ (`Super + Space`).
+Muuda seda Omarchy menüüs jaotuses _Appearance > Font_ (`Super + Space`).
 
-Teisi populaarseid programmeerimisfonte saad paigaldada kohast _Paigalda > Stiil > Font_: Cascadia Mono, Meslo LG Mono, Fira Code, Victor Code, Bitstream Vera Mono, Iosevka ja Maple Mono CN on kõik ühe klõpsu kaugusel. Need tulevad oma Nerd Font versioonidena, mis lisavad ikooniglüüfid, millele ülariba ja terminal toetuvad. Ühe paigaldamine lülitab ka kogu süsteemi sellele üle ja sa saad igal ajal tagasi lülituda kohas _Välimus > Font_.
+Paigalda teisi populaarseid programmeerimisfonte jaotuse _Appearance > Font > Install_ kaudu: Cascadia Mono, Meslo LG Mono, Fira Code, Victor Code, Bitstream Vera Mono, Iosevka ja Maple Mono CN on kõik ühe klõpsu kaugusel. Need tulevad oma Nerd Font versioonides, mis lisavad ikoonide glüüfid, millele ülemine riba ja terminal tuginevad. Ühe paigaldamine lülitab ka kogu süsteemi sellele üle ja sa saad igal ajal tagasi lülituda jaotuses _Appearance > Font_.
 
 ## Hiina, jaapani ja korea keel
 
-Hiina, jaapani ja korea keel jagavad paljusid märke, kuid joonistavad mõnda neist erinevalt, nii et sama märk näeb ühe lugeja jaoks õige ja teise jaoks võõras välja. Ühe neist keeltest valimine kohas _Seadistus > Piirkond > Keel_ või selle sisestusmeetodi valimine määrab sulle sobivad vormid.
+Hiina, jaapani ja korea keelel on palju ühiseid märke, kuid mõnda neist joonistatakse erinevalt, nii et sama märk tundub ühele lugejale õige ja teisele võõras. Ühe neist keeltest valimine jaotuses _Setup > Region > Language_ või selle sisestusmeetodi valimine määrab sinu jaoks sobivad vormid.
 
 Nende ise valimiseks käivita terminalis `omarchy font cjk` ühega neist:
 
@@ -20,11 +20,11 @@ Nende ise valimiseks käivita terminalis `omarchy font cjk` ühega neist:
 | `kr` | Korea |
 | `sc` | Lihtsustatud hiina keel |
 | `tc` | Traditsiooniline hiina keel (Taiwan) |
-| `hk` | Traditsiooniline hiina keel (Hong Kong) |
+| `hk` | Traditsiooniline hiina keel (Hongkong) |
 | `default` | Süsteemi valik, milleks on jaapani vormid |
 
-Kaks asja säilitavad oma vormid olenemata sellest, mida sa määrad: tekst, mille veebileht või dokument märgib omaenda keelega, ja kogu töölaud, kui selle keel on üks neist kolmest.
+Kaks asja säilitavad oma vormid sõltumata sellest, mida sa määrad: tekst, mille veebileht või dokument märgib oma keelega, ja kogu töölaud, kuni selle keeleks on üks neist kolmest.
 
-Hiina keele kuvamiseks terminalis kasuta Maple Mono CN-i. See joonistab Hani märgid ise, igaüks täpselt kahe lahtri laiune, samas stiilis kui selle ladina tähed ja ikoonid. Lihtsustatud hiina keeles paigaldatud Omarchy algab sellega ja keele hilisem vahetamine fonti ei muuda.
+Hiina keelt kuvava terminali jaoks kasuta Maple Mono CN-i. See joonistab Hani märgid ise, igaüks täpselt kahe lahtri laiune, samas stiilis nagu selle ladina tähed ja ikoonid. Lihtsustatud hiina keeles paigaldatud Omarchy alustab sellega ja keele hilisem vahetamine fonti ei muuda.
 
-Maple Mono CN joonistab Hani märgid alati Mandri-Hiina vormides. Nii et kus iganes see on sinu püsilaiusega font, näeb püsilaiusega Hani tekst välja selle moodi ning seda ei muuda ei ülalolev vormide seade ega lehe enda keelemärgend. Need kehtivad ainult teiste fontide kohta.
+Maple Mono CN joonistab Hani märgid alati Mandri-Hiina vormides. Nii et kus iganes see on sinu monospace-font, näeb monospace-Hani tekst välja selle moodi ja seda ei muuda ei ülaltoodud vormide seade ega lehe enda keelemärgend. Need ulatuvad ainult teiste fontideni.
