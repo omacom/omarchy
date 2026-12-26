@@ -106,7 +106,7 @@ ShellRoot {
         root.surface = a ? root.bar.slotWindow(a) : null
         root.check(root.surface !== null && root.surface.visible, "bar surface maps on the primary screen")
         if (!root.surface) return
-        root.bar.barMist = true
+        root.surface.appliedAnswer = "mist"
         root.stressActive = true
         root.flipCount = 0
         root.stressStart = Date.now()
@@ -159,7 +159,7 @@ ShellRoot {
     interval: 200
     repeat: true
     running: root.stressActive
-    onTriggered: if (root.bar) root.bar.barMist = !root.bar.barMist
+    onTriggered: root.surface.appliedAnswer = root.surface.useMist ? "" : "mist"
   }
 
   Timer {
