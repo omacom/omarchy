@@ -379,6 +379,13 @@ SAVED="${SAVED/Some USB reader/Other reader}" run_setup
 ! grep -Eq '^(enroll|verify)$' "$CALL_LOG" || fail "a replacement reader cannot resume an old setup"
 SAVED="${SAVED/right-index-finger/right-thumb}" run_setup
 ! grep -Eq '^(enroll|verify)$' "$CALL_LOG" || fail "retry cannot use a different finger"
+LIST_STATUS=1 run_setup
+! grep -Eq '^(enroll|verify)$' "$CALL_LOG" || fail "exit 1 needs an explicit empty reader"
+LIST_STATUS=1 SAVED="$two
+$saved
+Using device $device/1
+User $ACCOUNT has no fingers enrolled for USB." VERIFY_STATUS=1 run_setup
+grep -qx verify "$CALL_LOG" && ! grep -qx enroll "$CALL_LOG" || fail "an empty second reader must not block retry on the default reader"
 VERIFY_STATUS=0 VERIFY_OUTPUT='Verify result: verify-no-match (done)' run_setup
 grep -qx verify "$CALL_LOG" && ! grep -qx enroll "$CALL_LOG" || fail "retry needs a fresh match without re-enrollment"
 : > "$CALL_LOG"

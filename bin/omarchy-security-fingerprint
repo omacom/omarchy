@@ -51,7 +51,8 @@ check_fingerprint_readers() {
       fi
       continue
     fi
-    (( status == 0 )) && [[ $path == "$device" && -f $pending &&
+    # Only the default reader can have a print, so any other reader must report empty.
+    (( status == 0 || count > 1 )) && [[ $path == "$device" && -f $pending &&
       $result == "Fingerprints for user $fingerprint_user on "?*" ("*"):" ]] || return 1
     read -r line && [[ $line == "- #0: $finger" ]] || return 1
     reader=${result#"Fingerprints for user $fingerprint_user on "}
