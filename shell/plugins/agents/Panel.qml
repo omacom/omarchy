@@ -753,7 +753,7 @@ Panel {
       return { title: String(model.error || "") || Commons.I18n.t("localModels.setupFailed"), value: -1, rate: "", failed: true, logs: true }
     // Stopped, and too big for the memory free now.
     if ((model.unit === "inactive" || model.unit === "failed") && model.fits === false)
-      return { title: Commons.I18n.t("localModels.notEnoughMemory"), value: -1, rate: "", failed: true }
+      return { title: String(model.fit_reason || "") || Commons.I18n.t("localModels.notEnoughMemory"), value: -1, rate: "", failed: true }
     if (model.unit === "installing" && install.phase === "dependencies") return timed(Commons.I18n.t("localModels.installingMeter"), 30)
     if (model.unit === "installing") {
       var total = Number(install.total_bytes) || 0
@@ -1260,8 +1260,9 @@ Panel {
   }
 
   // Focuses the account's desktop window when open, launches it for that
-  // account (switching active account when needed), or installs it on first
-  // use. Harness-backed apps delegate to omarchy-agent --gui so multi-account
+  // account, or installs it on first use. Claude and Codex leave the active
+  // account alone; the others have one sign-in, so they switch to it.
+  // Harness-backed apps delegate to omarchy-agent-desktop so multi-account
   // profiles, CODEX_HOME, and Antigravity keyring seating stay in one place.
   function launchDesktop(provider) {
     var app = desktopFor(provider)
@@ -1270,7 +1271,7 @@ Panel {
     root.close()
     var harness = harnessFor(provider)
     if (harness !== "") {
-      var command = ["omarchy-agent", "--gui", "--agent", harness]
+      var command = ["omarchy-agent-desktop", harness]
       if (provider.account && provider.account.id) command.push("--account", String(provider.account.id))
       Util.execArgv(command)
       return
@@ -2325,7 +2326,7 @@ Panel {
             }
           }
 
-          // ---------- Make something ----------
+          // ---------- Vibe Studios ----------
           PanelSeparator {
             visible: root.starterShown
             foreground: root.foreground
@@ -3325,7 +3326,7 @@ Panel {
           readonly property bool stops: !!section.localState && ["active", "activating"].indexOf(section.localState.unit) >= 0
           readonly property bool blocked: root.localStartBlocked(section.localState)
           iconText: stops ? "󰏤" : "󰐊"
-          tooltipText: blocked ? Commons.I18n.t("localModels.notEnoughMemory")
+          tooltipText: blocked ? String(section.localState.fit_reason || "") || Commons.I18n.t("localModels.notEnoughMemory")
             : stops ? Commons.I18n.t("localModels.stop") : Commons.I18n.t("localModels.start")
           foreground: blocked ? root.dim : root.foreground
           opacity: blocked ? 0.5 : 1
