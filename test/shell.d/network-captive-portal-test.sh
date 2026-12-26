@@ -171,9 +171,7 @@ check_route() {
     grep -Fxq "${field/ /$'\t'}" <<<"$details" || fail "$name $field" "$details"
   done
   grep -Fxq -- "-n -c 1 -W 1 $probe" "$TEST_CALLS" || fail "$name internet probe"
-  if [[ $gateway == *:* ]]; then
-    grep -Fxq -- "-n -c 1 -W 1 fe80::1%$dev" "$TEST_CALLS" || fail "$name router scope"
-  fi
+  grep -Fxq -- "-n -c 1 -W 1 $gateway" "$TEST_CALLS" || fail "$name router probe"
   if [[ $probe == *:* ]]; then
     ! grep -Fq ' 1.1.1.1' "$TEST_CALLS" || fail "$name sent an IPv4 probe"
   fi
@@ -185,10 +183,10 @@ export TEST_IP6_ROUTE=$v6
 TEST_IP_ROUTE=$v4 check_route dual-stack test0 192.168.77.10 24 192.168.77.1 1.1.1.1
 TEST_IP_ROUTE='[{"dev":"test0","prefsrc":"192.0.0.8","gateway":"192.168.77.1"}]' \
   check_route outside-clat test0 192.0.0.8 32 192.168.77.1 1.1.1.1
-TEST_IP_ROUTE=$clat TEST_IP6_ROUTE='' check_route clat-only clat0 192.0.0.5 32 fe80::1 1.1.1.1
+TEST_IP_ROUTE=$clat TEST_IP6_ROUTE='' check_route clat-only clat0 192.0.0.5 32 fe80::1%clat0 1.1.1.1
 
 check_ipv6() {
-  check_route "$1" test0 2001:db8::2 64 "${2:-fe80::1}" 2606:4700:4700::1111
+  check_route "$1" test0 2001:db8::2 64 fe80::1%test0 2606:4700:4700::1111
 }
 
 check_ipv6 ipv6
@@ -197,7 +195,7 @@ TEST_IP_ROUTE=$clat check_ipv6 clat
 TEST_IP_ROUTE='[{"dev":"clat0","prefsrc":"192.0.0.7"}]' check_ipv6 clat-address
 TEST_IP_ROUTE="${clat/192.0.0.5/192.0.2.2}" check_ipv6 via-ipv6
 TEST_IP6_ROUTE="${v6/prefsrc/src}" check_ipv6 ipv6-src
-TEST_IP6_ROUTE="${v6/fe80::1/fe80::1%test0}" check_ipv6 ipv6-scoped fe80::1%test0
+TEST_IP6_ROUTE="${v6/fe80::1/fe80::1%test0}" check_ipv6 ipv6-scoped
 
 out=$(TEST_IP6_ROUTE='[{"dev":"test0","prefsrc":"2001:db8::2"}]' omarchy-network-status --verbose)
 grep -qx $'ip\t2001:db8::2' <<<"$out" && grep -qx $'gateway\t' <<<"$out" || fail "IPv6 on-link address" "$out"
