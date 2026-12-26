@@ -17,4 +17,10 @@ if (( ${#launchers[@]} > 0 )); then
   cp -t ~/.local/share/applications -- "${launchers[@]}"
 fi
 
+# Later Falkon installs miss the one-shot migration, so refresh rewrites the
+# launcher whenever the packaged desktop entry is present.
+if [[ -f /usr/share/applications/org.kde.falkon.desktop || -f /usr/share/applications/falkon.desktop || -f /usr/local/share/applications/org.kde.falkon.desktop || -f /usr/local/share/applications/falkon.desktop ]]; then
+  omarchy-falkon-desktop
+fi
+
 update-desktop-database ~/.local/share/applications
