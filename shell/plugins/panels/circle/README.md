@@ -58,6 +58,6 @@ A machine has one name across the Circle. `omarchy circle add` numbers a name th
 
 Removals are kept by host key too. Only adding the machine again brings it back, not a new name or a new SSH key. A machine that hears of its own removal, or leaves, lets go of all the others and ignores their lists until it's added again. The machine you add it from has to know about the removal, so a removed machine can't come back by way of one that was off at the time.
 
-## Add to the bar
+## In the bar
 
-This widget ships as first-party plugin `omarchy.circle`. Add it with `omarchy plugin enable omarchy.circle`, then place it with `omarchy bar move omarchy.circle` if desired.
+`omarchy.circle` is in the default bar, to the left of the agents icon. Move it with `omarchy bar move omarchy.circle`, or add it back with `omarchy plugin enable omarchy.circle`.
