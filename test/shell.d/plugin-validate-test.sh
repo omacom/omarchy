@@ -198,7 +198,7 @@ fi
 STUB
 chmod +x "$TMPDIR/stubs/omarchy-plugin-validate"
 rc=0
-HOME="$TMPDIR/home" PATH="$TMPDIR/stubs:$ROOT/bin:$PATH" setsid -w omarchy-plugin-update --yes >"$TMPDIR/interrupt.log" 2>&1 || rc=$?
+HOME="$TMPDIR/home" PATH="$TMPDIR/stubs:$ROOT/bin:$PATH" setsid -w env --default-signal=INT omarchy-plugin-update --yes >"$TMPDIR/interrupt.log" 2>&1 || rc=$?
 [[ $rc == 130 && $(git -C "$installed" rev-parse HEAD) == "$head_before" && $(git -C "$next" rev-parse HEAD) == "$head_before" ]] ||
   fail "interrupting validation stops all plugin updates" "$(cat "$TMPDIR/interrupt.log")"
 rm "$TMPDIR/stubs/omarchy-plugin-validate"
