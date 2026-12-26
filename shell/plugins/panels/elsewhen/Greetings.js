@@ -926,7 +926,9 @@ function languageFor(zoneId) {
 }
 
 // { text, roman, language, key } for a zone at a local hour.
-function greeting(zoneId, hour) {
+function greeting(zoneId, hour, label) {
+  // Montreal shares Toronto's clock, but has its own language override.
+  if (zoneId === "America/Toronto" && /^Montr[eé]al$/i.test(label)) zoneId = "America/Montreal"
   var key = languageFor(zoneId)
   var bands = LANGUAGES[key].bands
   var h = Math.max(0, Math.min(23, Math.floor(Number(hour))))

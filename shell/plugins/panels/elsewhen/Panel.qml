@@ -171,7 +171,7 @@ Panel {
   function showFocusOnGlobe() {
     var g = globeLoader ? globeLoader.item : null
     if (!g) return
-    if (focusIndex >= 0 && focusKnown) g.goTo(focusZone.label, focusZone.id)
+    if (focusIndex >= 0 && focusKnown) g.goTo(focusZone.label, focusZone.id, focusPlace)
     else g.showHome()
   }
 
@@ -355,9 +355,6 @@ Panel {
   }
 
   readonly property var homePlace: homeCity === "" || localZone === "" ? null : placeOf(homeZone)
-
-  // Matched by name: Miami should not light up New York.
-  readonly property var trackedNames: zones.map(function(z) { return String(z.label).toLowerCase() })
 
   function globeRows(list, rank) {
     var out = []
@@ -1302,7 +1299,6 @@ Panel {
                 item.fontFamily = Qt.binding(function() { return root.fontFamily })
                 item.hour24 = Qt.binding(function() { return root.hour24 })
                 item.words = Qt.binding(function() { return root.words })
-                item.trackedNames = Qt.binding(function() { return root.trackedNames })
                 item.trackedCities = Qt.binding(function() { return root.trackedCities })
                 item.sessionCities = Qt.binding(function() { return root.sessionPlaces })
                 item.homeRow = Qt.binding(function() {
