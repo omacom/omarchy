@@ -136,7 +136,9 @@ cat >"$restart_bin/hyprctl" <<'SH'
 #!/bin/bash
 
 if [[ ${1:-} == "instances" && ${2:-} == "-j" ]]; then
-  if [[ -S $XDG_RUNTIME_DIR/wayland-1 ]]; then
+  if [[ -n ${OMARCHY_TEST_HYPRCTL_INSTANCES+x} ]]; then
+    printf '%s' "$OMARCHY_TEST_HYPRCTL_INSTANCES"
+  elif [[ -S $XDG_RUNTIME_DIR/wayland-1 ]]; then
     printf '[{"instance":"other-session","wl_socket":"wayland-2"},{"instance":"%s","wl_socket":"wayland-1"}]\n' \
       "${HYPRLAND_INSTANCE_SIGNATURE:-restart-test}"
   else
@@ -465,7 +467,7 @@ pass "restart over SSH recovers the display and keeps holding the cover"
 
 # Without a display, the restart should reach the launch and report its readiness failure.
 runtime_dir_headless="$test_tmp/runtime-headless"
-mkdir -p "$runtime_dir_headless"
+mkdir -p "$runtime_dir_headless/hypr/restart-test"
 : >"$cover_log"
 : >"$dispatch_log"
 sleep 30 &
@@ -535,7 +537,8 @@ printf '%s\n' "$restart_pid_one" >"$restart_state"
 : >"$cover_log"
 : >"$restart_log"
 
-env -u XDG_RUNTIME_DIR -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE \
+env -u XDG_RUNTIME_DIR -u DISPLAY \
+  HYPRLAND_INSTANCE_SIGNATURE=restart-test \
   WAYLAND_DISPLAY="$runtime_dir/wayland-2" \
   PATH="$restart_bin:$PATH" \
   OMARCHY_PATH="$restart_root" \
@@ -554,3 +557,44 @@ restart_pid_one=""
 [[ $(<"$restart_state") == 303 ]] || fail "restart with missing runtime dir still brings up a fresh shell"
 [[ ! -s $cover_log ]] || fail "restart skips the cover when XDG_RUNTIME_DIR cannot be resolved" "$(cat "$cover_log")"
 pass "restart skips the cover when XDG_RUNTIME_DIR does not exist"
+
+# Without any running Hyprland instance (e.g. headless SSH before login),
+# restart exits immediately without querying hyprctl, printing jq errors,
+# dispatching a launch, or stalling on shell readiness.
+runtime_dir_no_hypr="$test_tmp/runtime-no-hypr"
+mkdir -p "$runtime_dir_no_hypr"
+: >"$cover_log"
+: >"$dispatch_log"
+: >"$restart_log"
+
+no_hypr_status=0
+no_hypr_output=$(restart_with_test_display "$runtime_dir_no_hypr" 5 \
+  OMARCHY_TEST_HYPRCTL_INSTANCES=$'\n]\n' 2>&1) || no_hypr_status=$?
+
+(( no_hypr_status == 0 )) || fail "restart with no Hyprland instance exits 0 (status $no_hypr_status)" "$no_hypr_output"
+[[ -z $no_hypr_output ]] || fail "restart with no Hyprland instance stays quiet" "$no_hypr_output"
+[[ ! -s $dispatch_log ]] || fail "restart with no Hyprland instance does not dispatch a launch" "$(cat "$dispatch_log")"
+[[ ! -s $restart_log ]] || fail "restart with no Hyprland instance does not stop or launch Quickshell" "$(cat "$restart_log")"
+[[ ! -s $cover_log ]] || fail "restart with no Hyprland instance does not start the cover" "$(cat "$cover_log")"
+pass "restart with no Hyprland instance exits cleanly without stalling"
+
+# Malformed hyprctl instances JSON with a running Hyprland instance must not
+# emit a jq parse error; the restart skips the cover and still brings up the shell.
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+: >"$cover_log"
+: >"$restart_log"
+
+malformed_status=0
+malformed_output=$(restart_with_test_display "$runtime_dir" 5 \
+  HYPRLAND_INSTANCE_SIGNATURE=restart-test \
+  OMARCHY_TEST_HYPRCTL_INSTANCES=$'\n]\n' 2>&1) || malformed_status=$?
+
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+(( malformed_status == 0 )) || fail "restart with malformed hyprctl instances JSON succeeds (status $malformed_status)" "$malformed_output"
+[[ -z $malformed_output ]] || fail "restart with malformed hyprctl instances JSON emits no jq error" "$malformed_output"
+[[ $(<"$restart_state") == 303 ]] || fail "restart with malformed hyprctl instances JSON still brings up a fresh shell"
+[[ ! -s $cover_log ]] || fail "restart skips the cover when display recovery gets malformed JSON" "$(cat "$cover_log")"
+pass "restart ignores malformed hyprctl instances JSON without printing jq errors"
