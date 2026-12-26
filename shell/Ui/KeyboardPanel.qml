@@ -96,6 +96,14 @@ PanelWindow {
   // the focus through Qt.callLater so it runs after the surface is fully
   // mapped and child items have completed layout.
   property Item focusTarget: null
+  // First open builds the content lazily after the surface maps, so the
+  // target does not exist at onOpenChanged time. Hand it focus the moment it
+  // appears, the same way the open handler does for later opens.
+  onFocusTargetChanged: {
+    if (root.open && root.focusTarget) Qt.callLater(function() {
+      if (root.open && root.focusTarget) root.focusTarget.forceActiveFocus()
+    })
+  }
 
   default property alias contentItem: contentHolder.children
 
@@ -158,7 +166,17 @@ PanelWindow {
     ? (focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
     : WlrKeyboardFocus.None
 
-  onBackingWindowVisibleChanged: beginFocusPrime()
+  onBackingWindowVisibleChanged: {
+    beginFocusPrime()
+    // Build lazy content only after the surface has really mapped. Building
+    // it synchronously from onOpenChanged froze the Qt thread until the whole
+    // tree was up (tens of ms on a fast machine, 100ms+ on a slow one), so
+    // the panel surface could not map — and could not take keyboard focus —
+    // for the exact window in which an immediate Escape would have to land.
+    // Mapping and grabbing the Exclusive prime first confines the lost-key
+    // window to the map round-trip, and the card grows as content arrives.
+    if (root.open && root.content && !contentLoader.active) contentRequested = true
+  }
 
   // Full-screen layer-shell. The visible card is positioned inside via
   // `cardOrigin`. The `mask` below makes the bar area click-through (so
@@ -303,11 +321,18 @@ PanelWindow {
     heightLive = false
     if (open) {
       heightSettle.restart()
-      if (content) contentRequested = true
       focusPrimed = false
       beginFocusPrime()
       if (focusTarget) Qt.callLater(function() {
         if (root.open && root.focusTarget) root.focusTarget.forceActiveFocus()
+      })
+      // First open builds the lazy content after the surface maps, so
+      // focusTarget does not exist yet. openingKeys holds Qt focus until it
+      // appears and closes on Escape; force it now so an Escape typed right
+      // after the summon hotkey is caught instead of dropped while no item
+      // has active focus yet.
+      else Qt.callLater(function() {
+        if (root.open && !root.focusTarget) openingKeys.forceActiveFocus()
       })
     } else {
       focusPrimeTimer.stop()
@@ -519,6 +544,30 @@ PanelWindow {
     }
   }
 
+  // --- keys during the opening gap ----------------------------------------
+
+  // Keyboard focus lands on the surface before the lazy content exists to
+  // take it (a first open builds the tree after the surface maps, and the
+  // build can take 100ms+ on a slow machine), so there is a stretch where the
+  // compositor routes keys here but no content holds Qt focus. An Escape
+  // typed then — right after the summon hotkey — would be dropped and the
+  // panel would stay open holding focus. Hold Qt focus ourselves while the
+  // content is still loading and close on Escape; onFocusTargetChanged hands
+  // focus to loadedContent the moment it appears. A plain Item: it neither
+  // draws nor catches pointer events, and it accepts nothing but Escape.
+  Item {
+    id: openingKeys
+    anchors.fill: parent
+    visible: root.open
+    focus: root.open && !root.focusTarget
+    Keys.onPressed: function(event) {
+      if (event.key === Qt.Key_Escape) {
+        root.close()
+        event.accepted = true
+      }
+    }
+  }
+
   // --- card ----------------------------------------------------------------
 
   BorderSurface {
@@ -585,7 +634,13 @@ PanelWindow {
         id: contentLoader
         anchors.fill: parent
         focus: true
-        active: !!root.content && (root.open || root.contentRequested)
+        // Requested rather than merely open: opening must map and take the
+        // compositor's Exclusive prime before the lazy content builds (see
+        // onBackingWindowVisibleChanged), or the build freezes the Qt thread
+        // and the panel cannot grab keyboard focus in time for an immediate
+        // Escape. ensureContent() requests it while closed; a first open
+        // requests it once the surface is visible.
+        active: !!root.content && root.contentRequested
         sourceComponent: root.content
       }
 
