@@ -220,8 +220,10 @@ try {
   assert.equal((await change('color', { key: 'accent', value: '#123456' })).status, 200);
   const history = path.join(undoCache, 'tea-house');
   assert.ok(fs.readdirSync(history).length > 0);
-  fs.renameSync(theme, path.join(process.env.HOME, 'previous'));
+  const original = fs.statSync(theme, { bigint: true });
+  fs.rmSync(theme, { recursive: true });
   fs.mkdirSync(theme);
+  assert.notEqual(fs.statSync(theme, { bigint: true }).ino, original.ino, 'history pins the original inode');
   fs.writeFileSync(path.join(theme, 'colors.toml'), 'accent = "#654321"');
   assert.equal((await undone()).status, 404);
   assert.equal(colors(), 'accent = "#654321"');

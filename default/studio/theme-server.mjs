@@ -126,28 +126,40 @@ function copyInto(from, to) {
 }
 
 function discardHistory(slug) {
-  if (undoStacks.delete(slug)) fs.rmSync(path.join(UNDO_DIR, slug), { recursive: true, force: true });
+  const history = undoStacks.get(slug);
+  if (!history) return;
+  undoStacks.delete(slug);
+  fs.closeSync(history.fd);
+  fs.rmSync(path.join(UNDO_DIR, slug), { recursive: true, force: true });
 }
 
-// A reinstall can replace the directory between two scans without the name
-// ever disappearing. Check again on undo, even before the next list event.
+// Pin the directory while it has snapshots. A reinstall between scans cannot
+// reuse its inode, even on filesystems without a birth time.
 function undoStack(slug) {
-  const stat = fs.lstatSync(path.join(THEMES_DIR, slug), { bigint: true, throwIfNoEntry: false });
-  if (!stat?.isDirectory()) return [];
-  const { dev, ino, birthtimeNs } = stat;
-  const id = `${dev}:${ino}:${birthtimeNs}`;
-  if (undoStacks.get(slug)?.id !== id) {
-    discardHistory(slug);
-    undoStacks.set(slug, { id, stack: [] });
-  }
-  return undoStacks.get(slug).stack;
+  const history = undoStacks.get(slug);
+  if (!history) return [];
+  const original = fs.fstatSync(history.fd, { bigint: true });
+  const current = fs.lstatSync(path.join(THEMES_DIR, slug), { bigint: true, throwIfNoEntry: false });
+  if (current?.dev === original.dev && current.ino === original.ino) return history.stack;
+  discardHistory(slug);
+  return [];
 }
 
 function snapshot(slug) {
   const stack = undoStack(slug);
+  const theme = path.join(THEMES_DIR, slug);
   const dir = path.join(UNDO_DIR, slug, crypto.randomBytes(6).toString('hex'));
-  fs.mkdirSync(dir, { recursive: true });
-  copyInto(path.join(THEMES_DIR, slug), dir);
+  if (!stack.length) {
+    const fd = fs.openSync(theme, fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+    undoStacks.set(slug, { fd, stack });
+  }
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    copyInto(theme, dir);
+  } catch (error) {
+    if (!stack.length) discardHistory(slug);
+    throw error;
+  }
   stack.push(dir);
   if (stack.length > MAX_UNDO_STEPS) fs.rmSync(stack.shift(), { recursive: true, force: true });
 }
@@ -167,7 +179,8 @@ function undo(slug) {
     fs.rmSync(restored, { recursive: true, force: true });
   }
   stack.pop();
-  fs.rmSync(dir, { recursive: true, force: true });
+  if (stack.length) fs.rmSync(dir, { recursive: true, force: true });
+  else discardHistory(slug);
   return true;
 }
 
