@@ -14,11 +14,16 @@ echo '[]'
 SH
 cat >"$work/quickshell" <<'SH'
 #!/bin/bash
-echo shot >"${2%/config}/shot.png"
+if [[ -n ${REAL_MAGICK:-} ]]; then
+  "$REAL_MAGICK" -size 4x4 xc:blue "${2%/config}/shot.png"
+else
+  echo shot >"${2%/config}/shot.png"
+fi
 echo PREVIEW_SAVED 20x20 20x20
 SH
 cat >"$work/magick" <<'SH'
 #!/bin/bash
+[[ -z ${REAL_MAGICK:-} ]] || exec "$REAL_MAGICK" "$@"
 echo image >"${!#}"
 exit "${CONVERT_STATUS:-1}"
 SH
@@ -36,6 +41,11 @@ output=$(CONVERT_STATUS=0 "$ROOT/bin/omarchy-agent-look-plugin" "$work" --out "$
 [[ $output == *"screenshot: $work/widget.png"* && $(<"$work/widget.png") == "image" ]] ||
   fail "a completed screenshot was not published"
 pass "plugin previews publish only completed conversions"
+
+require_command /usr/bin/magick
+REAL_MAGICK=/usr/bin/magick "$ROOT/bin/omarchy-agent-look-plugin" "$work" --out "$work/widget.jpg" >/dev/null
+[[ $(/usr/bin/magick identify -format '%m' "$work/widget.jpg") == "JPEG" ]] || fail "JPEG preview contains another format"
+pass "plugin previews preserve the requested image format"
 
 cat >"$work/hyprctl" <<'SH'
 #!/bin/bash

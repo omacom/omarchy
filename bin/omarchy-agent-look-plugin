@@ -170,10 +170,12 @@ if [[ ! -s $work/shot.png ]]; then
   exit 1
 fi
 destination=${TMPDIR:-/tmp}
+suffix=.png
 if [[ -n $out ]]; then
   destination=$(dirname -- "$out")
+  [[ ${out##*/} == *.* ]] && suffix=".${out##*.}"
 fi
-converted=$(mktemp --suffix=.png -p "$destination" look-XXXXXX) || exit 1
+converted=$(mktemp --suffix="$suffix" -p "$destination" look-XXXXXX) || exit 1
 if ! magick "$work/shot.png" -resize '200%' "$converted" || [[ ! -s $converted ]]; then
   echo "Could not convert the widget screenshot." >&2
   exit 1
