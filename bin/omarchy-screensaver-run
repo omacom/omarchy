@@ -5,7 +5,9 @@
 # omarchy:hidden=true
 
 # A screensaver is a folder with a Screensaver.qml, in ~/.config/omarchy/screensavers
-# or among the ones Omarchy ships. Exits 1 for one that could not be shown.
+# or among the ones Omarchy ships. "theme" is the current theme's own, which has
+# no code: a shader or a movie, drawn by default/screensaver.qml. Exits 1 for one
+# that could not be shown.
 # --look runs it in a window for a few seconds and leaves early.png, late.png
 # and cpu in the directory given.
 
@@ -20,7 +22,9 @@ for folder in "$HOME/.config/omarchy/screensavers" "$OMARCHY_PATH/default/screen
   fi
 done
 
-if [[ -z ${source:-} ]]; then
+[[ $name != "theme" ]] || source="$HOME/.local/state/omarchy/current/theme/screensaver"
+
+if [[ ! -d ${source:-} ]]; then
   echo "No screensaver called '$name'" >&2
   exit 1
 fi
@@ -34,6 +38,16 @@ trap '[[ -n $host ]] && kill $host; exit 143' TERM INT HUP
 
 # It runs from a copy, so its shaders can be compiled beside it wherever it is.
 mkdir "$run/scene" && cp -r --no-preserve=mode "$source/." "$run/scene" && cp "$OMARCHY_PATH/default/screensavers.qml" "$run/shell.qml" || exit 1
+
+if [[ $name == "theme" ]]; then
+  cp "$OMARCHY_PATH/default/screensaver.qml" "$run/screensaver.qml" || exit 1
+
+  # Only these settings, and only as numbers and booleans.
+  settings=$(sed -nE 's/^ *(fps|rows|smooth|feedback) *= *([0-9]{1,4}|true|false) *(#.*)?$/{"\1":\2}/p' "$run/scene/screensaver.toml" 2>/dev/null)
+  export OMARCHY_SCREENSAVER_SETTINGS=$(cd "$run/scene" && shopt -s nullglob && jq -nc --argjson settings "$(jq -sc 'add // {}' <<<"$settings")" \
+    '$settings + ($ARGS.positional | {movie: map(select(startswith("screensaver.")))[0], images: map(select(startswith("image")) | {(.[5:6]): .}) | add})' \
+    --args screensaver.mp[4] screensaver.web[m] image[1-4].{png,jpg,webp})
+fi
 
 while IFS= read -r -d '' shader; do
   if ! /usr/lib/qt6/bin/qsb --qt6 -o "$shader.qsb" "$shader"; then

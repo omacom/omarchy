@@ -87,6 +87,8 @@ omarchy icons set <name>
 omarchy icons install <git-repo-url>
 ```
 
+A theme can bring its own in an `icons/` and a `cursors/` folder, laid out as a set is, and a screensaver in `screensaver/`. They replace what is picked while that theme is on, so a pick made then only shows under other themes.
+
 ## Branding
 
 The boot splash, its disk-unlock prompt and the login screen follow the theme's colors on their own. On Apple Silicon the disk-unlock prompt keeps Omarchy's default look, and nothing themes it.

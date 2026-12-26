@@ -122,6 +122,20 @@ run omarchy-screensaver-remove night-drive >/dev/null || fail "omarchy-screensav
   fail "Terminal Effects is shown again once the picked screensaver is removed" "$(run omarchy-screensaver-current)"
 pass "removing the picked screensaver brings back Terminal Effects"
 
+# A theme's own is a shader or a movie drawn by Omarchy's QML, with nothing but
+# numbers and booleans read from its settings. Quickshell and the shader
+# compiler are stubbed, so this sees what the drawing is told.
+themed="$home/.local/state/omarchy/current/theme/screensaver"
+mkdir -p "$themed"
+touch "$themed/screensaver.mp4" "$themed/image3.png" "$themed/Screensaver.qml"
+printf 'rows = 256 # big\nsmooth = true\nmovie = "/etc/passwd"\nfps = "9"\n' >"$themed/screensaver.toml"
+printf '#!/bin/bash\necho "$OMARCHY_SCREENSAVER_SETTINGS" >"$TOLD"\n' >"$mock_bin/quickshell"
+chmod +x "$mock_bin/quickshell"
+TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run theme >/dev/null || fail "a theme's own screensaver runs"
+[[ $(jq -c . "$test_tmp/told") == '{"rows":256,"smooth":true,"movie":"screensaver.mp4","images":{"3":"image3.png"}}' ]] ||
+  fail "a theme's screensaver is told only its own files and plain settings" "$(<"$test_tmp/told")"
+pass "a theme's own screensaver is drawn from its files and plain settings"
+
 # What the lock and the idle service stop by its command line.
 pattern=$(sed -n "s/^screensaver='\(.*\)'$/\1/p" "$ROOT/bin/omarchy-system-lock")
 for running in "/bin/bash /usr/share/omarchy/bin/omarchy-screensaver-run medusa" \

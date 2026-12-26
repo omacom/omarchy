@@ -547,6 +547,12 @@ Switching themes needs no retint for the palette. The first Qt process to start 
 
 The icon theme lives in the config rather than the theme, so `omarchy-theme-set-qt` writes `Adwaita`, the icons every theme uses as GTK does, into `.theme.iconTheme` on each switch, leaving the rest of the file alone. That write also makes running apps reload their icons. Native file dialogs are delegated to the XDG desktop portal (`misc.dialogTheme`), and `config/xdg-desktop-portal/hyprland-portals.conf` sends the file chooser to Files (`folio chooser`), falling back to the GTK one where Files doesn't provide it, so Qt and GTK apps alike get Files' Open and Save dialogs.
 
+## A theme's own icons, cursors and screensaver
+
+A theme can hold an `icons/` folder, laid out as an icon set, and a `cursors/` folder, laid out as a cursor set. They are used in place of the picked sets while the theme is on, and the picks are kept and come back with the next theme. Nothing is mixed: an app the theme draws no icon for shows its packaged one. Both are only pictures, held to the same checks as a set, so a theme from a git repo can ship them, without its symlinks. Cursors that don't pass the checks leave the picked set in use, and so does an account that never picked one.
+
+A `screensaver/` folder is shown in place of the picked screensaver in the same way. It has no code to run either, only a shader or a movie: [screensavers.md](screensavers.md#a-themes-own) says what goes in it.
+
 ## Mouse cursors
 
 `omarchy cursors set <name>` selects a directory under `default/cursors/sets/` or `~/.config/omarchy/cursors/`. Built-in names are reserved. A new account starts on Kite: `install/user/theme.sh` writes the pick before it sets the first theme. Migration `1798081780.sh` picks it for older accounts that had no pick. Without a pick, Omarchy leaves cursor settings alone. Adwaita uses the installed `adwaita-cursors` directly. _Appearance > Cursors > Choose_ uses the image picker with previews rendered in the current colors. `omarchy cursors install <git-url>` takes a shallow snapshot, strips `omarchy-` and `-cursors` from the repository name, validates and renders it before publishing, and refuses to overwrite a set. Remove and reinstall to replace a snapshot. Removing the set in use goes back to Kite.
@@ -627,7 +633,7 @@ The icons don't use palette keys directly, because a key means different things 
 | `icon_contrast` | what stands out most on the paper: `icon_shadow` in a dark theme, `foreground` in a light one |
 | `icon_red`, `icon_orange` | `red` and `orange`, whatever their hue; drawn from the accent's strength when the theme has none |
 
-A theme picks any role itself by setting it in `colors.toml` (for example `icon_mark = "#bb9af7"`); that is all a theme says about icons. Any theme gets a best guess, a custom one that only sets its accent, background and foreground included: colors written as `rgb()`, `rgba()`, `0xAARRGGBB` or `#rrggbbaa` are read as `#rrggbb`; a neutral the palette leaves out, or sets to the same color as its neighbor, is mixed from the background and foreground; and a palette that names no hues of its own gets its accent turned 40 degrees for the highlight. Under a theme whose background, foreground or accent can't be read as a color, templates are not drawn and those apps show their packaged icons; a set's finished `.svg` icons still show.
+A theme picks any role itself by setting it in `colors.toml` (for example `icon_mark = "#bb9af7"`); a theme can also [bring icons of its own](#a-themes-own-icons-cursors-and-screensaver). Any theme gets a best guess, a custom one that only sets its accent, background and foreground included: colors written as `rgb()`, `rgba()`, `0xAARRGGBB` or `#rrggbbaa` are read as `#rrggbb`; a neutral the palette leaves out, or sets to the same color as its neighbor, is mixed from the background and foreground; and a palette that names no hues of its own gets its accent turned 40 degrees for the highlight. Under a theme whose background, foreground or accent can't be read as a color, templates are not drawn and those apps show their packaged icons; a set's finished `.svg` icons still show.
 
 ## Adding or overriding theme files
 
