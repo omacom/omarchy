@@ -408,7 +408,7 @@ XCursor themes installed by packages or by hand (`~/.local/share/icons`, `~/.ico
 
 ### Drawing a set
 
-Start with Kite. The original artwork for Kite and Arcade lives in their SVG templates, released under this repository's MIT license. Each set has a flat `cursors.toml`. Keys are the standard cursor names in `default/cursors/render.py`. Coordinates are zero-based on a 24 × 24 canvas. A static shape gives its hotspot. An animation adds its frame duration in milliseconds and frame count.
+Start with Kite. The original artwork for Kite, Arcade and Monolith lives in their SVG templates, released under this repository's MIT license. Each set has a flat `cursors.toml`. Keys are the standard cursor names in `default/cursors/render.py`. Coordinates are zero-based on a 24 × 24 canvas. A static shape gives its hotspot. An animation adds its frame duration in milliseconds and frame count.
 
 ```toml
 default = [3, 2]
