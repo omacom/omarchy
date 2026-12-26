@@ -35,6 +35,8 @@ When `secure_boot=enabled` is set in `/var/lib/omarchy/boot/state`, `omarchy-boo
 | `$BOOT/loader/entries/omarchy-<ns>-<image>-previous.conf` | Previous verified signed image (`Omarchy (previous)`) when a distinct retained image exists | Preserved across kernel updates for rollback |
 | `$BOOT/loader/entries/omarchy-<ns>-<image>-snapshot-N.conf` | Read-only snapshot entries (`noresume` appended) | Generated from pinned signed images |
 
+On systems with Bluetooth hardware, TPM 2.0, and actively enforced UEFI Secure Boot (`SecureBoot=1`, `SetupMode=0`), `omarchy-bluetooth-boot-sync` (driven by `omarchy-bluetooth-boot-sync.service`) exports paired, trusted, unblocked HID bonds to `/boot/omarchy/bt-hid.cred` so the `omarchy-bluetooth-early` initramfs hook can connect Bluetooth keyboards and mice before LUKS unlock. Signed UKI boots bind the credential to TPM2 PCR 7; Type 1 Secure Boot boots seal it to a LUKS-protected RSA public key over PCR 7+9+12 and write `/boot/omarchy/bt-hid.sig.json` signing both the running PCRs and every published Omarchy Type 1 entry on `/boot`. Both files are removed when Secure Boot is not enforced, PCR 7 is unmeasured, PCR 9 or PCR 12 is unmeasured on a Type 1 boot, or no paired, trusted, unblocked Bluetooth HID devices remain.
+
 Every Type 1 entry generated under `secure_boot=enabled` carries these kernel command-line switches automatically (defined as `SECURE_BOOT_SWITCHES` in `bin/omarchy-boot-sync`):
 
 - `lockdown=integrity` — enforces Linux kernel integrity lockdown.
