@@ -147,6 +147,21 @@ HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
   fail "omarchy-transcode percent-encodes special characters in clipboard file URIs" "$(<"$tmp/wl-copy-out")"
 pass "omarchy-transcode percent-encodes clipboard file URIs"
 
+# An animated picture has to become one file: magick writes a numbered file per
+# frame unless the others are dropped before it writes.
+cat >"$tmp/bin/magick" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >"$tmp/magick-args"
+SH
+printf 'in' >"$tmp/pics/party.gif"
+for format in jpg png; do
+  HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-transcode" "$tmp/pics/party.gif" "$format" low >/dev/null
+  [[ $(<"$tmp/magick-args") == "$tmp/pics/party.gif -delete 1--1 "* ]] ||
+    fail "omarchy-transcode keeps only the first frame for $format" "$(<"$tmp/magick-args")"
+done
+pass "omarchy-transcode turns an animated picture into one file"
+
 # omarchy-hyprland-window-pop exits cleanly without dispatching on an empty workspace,
 # batches focused window operations, falls back when Lua dispatchers are rejected,
 # and avoids replaying toggles after a partial batch failure.

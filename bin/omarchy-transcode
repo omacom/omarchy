@@ -70,12 +70,15 @@ transcode_picture() {
     ;;
   esac
 
+  # Keep only the first frame: an animated picture would otherwise become one
+  # numbered file per frame, and nothing at $output. "$input[0]" would do the
+  # same, but it breaks names with a %d in them.
   case "$format" in
   jpg)
-    magick "$input" -resize "$resize" -quality 85 -strip "$output"
+    magick "$input" -delete 1--1 -resize "$resize" -quality 85 -strip "$output"
     ;;
   png)
-    magick "$input" -resize "$resize" -strip -define png:compression-filter=5 \
+    magick "$input" -delete 1--1 -resize "$resize" -strip -define png:compression-filter=5 \
       -define png:compression-level=9 \
       -define png:compression-strategy=1 \
       -define png:exclude-chunk=all \
