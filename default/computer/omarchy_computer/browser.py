@@ -242,7 +242,7 @@ class Tab:
   def frame(self, interrupt=None) -> str:
     return self.call("Page.getFrameTree", interrupt=interrupt)["frameTree"]["frame"]["id"]
 
-  def js(self, expression: str, timeout: float = 15.0, acts: bool = False):
+  def js(self, expression: str, timeout: float = 15.0, acts: bool = False, gesture: bool = False):
     """Evaluate in the agent's world, installing its script first on a page that does not have it yet. The
     tab's numbers carry on from where its last page left off, so no number ever means two controls."""
     state = _state(self.conn.home)
@@ -261,7 +261,7 @@ class Tab:
       try:
         # One that acts on the page runs its handlers, which may open a dialog: that ends the wait, as for input.
         reply = self.call("Runtime.evaluate", {"expression": wrapped, "contextId": self.context, "returnByValue": True,
-                                               "awaitPromise": True}, timeout, interrupt)
+                                               "awaitPromise": True, "userGesture": gesture}, timeout, interrupt)
       except ComputerError as e:
         if attempt == 1 and "context" in str(e).lower():
           self.context = self.script_context = None  # the page moved on to a new document
@@ -820,7 +820,10 @@ def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
   if (aim.get("hidden") or aim.get("offscreen")) and (address := tab.js(f"window.__omarchy.leads({what['n']})")):
     # A link of a closed menu goes where it says all the same.
     with contextlib.suppress(Interrupted):
-      tab.input("Page.navigate", {"url": address}, timeout=30)
+      if address["apart"]:
+        tab.js(f"void window.open({json.dumps(address['to'])})", acts=True, gesture=True)
+      else:
+        tab.input("Page.navigate", {"url": address["to"]}, timeout=30)
     return what
   if aim.get("hidden") or aim.get("offscreen"):
     raise ComputerError(f"{label} is not shown on the page, so it cannot be pressed")

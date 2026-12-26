@@ -1094,7 +1094,7 @@
       const el = element(n)?.closest("a[href]")
       const site = host => host.split(".").slice(-2).join(".")
       return el && /^https?:$/.test(el.protocol) && site(el.hostname) === site(location.hostname) && !el.hasAttribute("download")
-        && !el.hasAttribute("onclick") && el.href.split("#")[0] !== location.href.split("#")[0] ? el.href : null
+        && !el.hasAttribute("onclick") && el.href.split("#")[0] !== location.href.split("#")[0] ? { to: el.href, apart: el.target === "_blank" } : null
     },
 
     // Pressed by name: what the agent meant, so a change before the press is caught as for a listed one.
