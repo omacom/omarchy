@@ -44,8 +44,8 @@ def die(message: str, code: int = 1) -> int:
 
 
 @contextlib.contextmanager
-def progress(message: str):
-  """Keep the message and elapsed seconds on one terminal line until done, then clear it."""
+def progress(name: str, count: str):
+  """Keep the count, elapsed seconds and name on one terminal line until done, then clear it."""
   if not sys.stderr.isatty():
     yield
     return
@@ -55,8 +55,8 @@ def progress(message: str):
   def draw():
     started = time.monotonic()
     while True:
-      # Without wrapping, so a long name in a narrow window still redraws in place
-      print(f"\r\033[K\033[?7l{message} {time.monotonic() - started:.0f}s\033[?7h", end="", file=sys.stderr, flush=True)
+      # The name goes last and doesn't wrap, so a long one only loses its own end
+      print(f"\r\033[K\033[?7lUpscaling {count}{time.monotonic() - started:.0f}s: {name}\033[?7h", end="", file=sys.stderr, flush=True)
       if done.wait(1):
         break
     print("\r\033[K", end="", file=sys.stderr, flush=True)
@@ -184,7 +184,7 @@ def atomic_write(dst: Path, data: bytes, fmt: str, expected_stat: tuple[int, int
       if current != expected_stat:
         raise RuntimeError(f"{dst} changed while upscaling; refusing to overwrite")
     os.replace(tmp_name, dst)
-  except Exception:
+  except BaseException:
     try:
       os.unlink(tmp_name)
     except OSError:
@@ -336,10 +336,10 @@ def main(argv: list[str] | None = None) -> int:
   endpoint = target["endpoint"]
 
   for index, (src, dst, fmt) in enumerate(plans, 1):
-    count = f" ({index} of {len(plans)})" if len(plans) > 1 else ""
+    count = f"{index} of {len(plans)}, " if len(plans) > 1 else ""
     try:
       expected_stat = _file_identity(src) if args.in_place else None
-      with progress(f"Upscaling {src.name}{count}"):
+      with progress(src.name, count):
         data, out_w, out_h, elapsed = upscale_file(opener, endpoint, key, src, fmt, query_base)
       atomic_write(dst, data, fmt, expected_stat=expected_stat)
     except (RuntimeError, OSError, TimeoutError, http.client.HTTPException) as err:
@@ -355,4 +355,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-  sys.exit(main())
+  try:
+    sys.exit(main())
+  except KeyboardInterrupt:
+    sys.exit(130)

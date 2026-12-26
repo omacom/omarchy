@@ -13,9 +13,11 @@ import http.server
 import json
 import os
 import pty
+import signal
 import stat
 import subprocess
 import threading
+import time
 import urllib.parse
 from pathlib import Path
 
@@ -34,6 +36,7 @@ for fmt_key, ext in (("png", "png"), ("jpg", "jpg"), ("webp", "webp")):
 # Distinct valid PNG payloads to trigger specific server responses while still passing input sniffing
 bad_resp_input = valid_imgs["png"] + b"BAD-RESPONSE"
 corrupt_png_input = valid_imgs["png"] + b"CORRUPT-PNG"
+slow_input = valid_imgs["png"] + b"SLOW"
 
 class Handler(http.server.BaseHTTPRequestHandler):
   def log_message(self, *args):
@@ -50,6 +53,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     params = {k: v[-1] for k, v in urllib.parse.parse_qs(parsed.query).items() if v}
     seen.append((parsed.path, params, body))
     fmt = params.get("format", "webp")
+    if body.endswith(b"SLOW"):
+      time.sleep(3)
     if body.endswith(b"BAD-RESPONSE"):
       out = b'{"ok":true}'
       mime = "application/json"
@@ -122,8 +127,20 @@ print(json.dumps({{
   os.close(terminal)
   assert res.returncode == 0, shown
   assert shown.startswith("Starting nomos8k-sc-4x")
-  assert "Upscaling photo.png (1 of 2) 0s" in shown and "Upscaling second.png (2 of 2) 0s" in shown
+  assert "Upscaling 1 of 2, 0s: photo.png" in shown and "Upscaling 2 of 2, 0s: second.png" in shown
   assert len(res.stdout.splitlines()) == 2 and "Upscaling" not in res.stdout
+
+  # Ctrl+C stops quietly and leaves nothing behind
+  slow = root / "slow.png"
+  slow.write_bytes(slow_input)
+  before = sorted(root.iterdir())
+  proc = subprocess.Popen([os.environ["CLI"], "media", "upscale", str(slow)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+  while seen[-1][2] != slow_input:
+    time.sleep(0.02)
+  proc.send_signal(signal.SIGINT)
+  out, err = proc.communicate(timeout=2)
+  assert (proc.returncode, out, err) == (130, "", ""), (proc.returncode, out, err)
+  assert sorted(root.iterdir()) == before
 
   # Why the upscaler couldn't start is passed on
   res = subprocess.run([os.environ["CLI"], "media", "upscale", str(src), "--model", "big"], env=env, capture_output=True, text=True)
