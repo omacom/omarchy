@@ -61,6 +61,8 @@ for label in ("Delete", "Delete this item permanently", "Send this message", "Pu
     raise AssertionError(f"{label!r} needs a fresh desktop confirmation")
   except ComputerError as error:
     assert error.details.get("confirmation_required"), error.details
+for label in ("Confirm & Pay", "Subscribe for $9/month", "Send invoice", "Cancel and delete"):
+  assert consequence(label), label
 for label in ("Purchase history", "Send a receipt", "Search", "Learn how to permanently delete your account"):
   assert consequence(label) is None, label
 

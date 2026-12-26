@@ -104,20 +104,23 @@ def _sequence(text: str):
   return parsed
 
 
+def _goal(p: Parser, most: int) -> None:
+  """What `do` takes, on the desktop and in the browser."""
+  p.add_argument("goal", help="what to get done, in a sentence")
+  p.add_argument("--url", help="an OpenAI-compatible address ending in /v1 (default: the running local model)")
+  p.add_argument("--model", help="the model to ask for there")
+  p.add_argument("--max-steps", type=_bounded(1, 200), default=most, help=f"stop after this many actions (default {most})")
+
+
 def _parser(verb: str, step: bool = False) -> Parser:
   p = Parser(prog=f"omarchy agent computer {verb}", add_help=not step, allow_abbrev=False)
   window_help = ("a window address, or part of its class or title (default: the focused window on your own "
                  "desktop, or with --foreground the person's)")
-  if verb == "windows":
-    pass
-  elif verb == "serve":
+  if verb in ("windows", "serve"):
     pass
   elif verb == "do":
-    p.add_argument("goal", help="what to get done, in a sentence")
+    _goal(p, 40)
     p.add_argument("--window", help=window_help)
-    p.add_argument("--url", help="an OpenAI-compatible address ending in /v1 (default: the running local model)")
-    p.add_argument("--model", help="the model to ask for there")
-    p.add_argument("--max-steps", type=_bounded(1, 200), default=40, help="stop after this many actions (default 40)")
   elif verb == "watch":
     p.add_argument("--window", help="follow this window until it leaves the watched desktop or closes")
   elif verb == "screenshot":
