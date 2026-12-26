@@ -147,7 +147,10 @@ Panel {
   // Re-resolve whenever the selected output changes, and when nodes or links
   // come and go: a tuning being applied or removed underneath us, or a DSP sink
   // rerouted to another output, shows up as exactly that.
-  onSinkChanged: resolveVolumeSink()
+  onSinkChanged: {
+    volumeSinkName = ""
+    resolveVolumeSink()
+  }
   onNodesChanged: volumeSinkResolveTimer.restart()
 
   Connections {
@@ -225,7 +228,7 @@ Panel {
   // able to mute but never to unmute.
   readonly property bool hasOutput: !!(volumeSink && volumeSink.audio)
   // The panel can still show the previous output while the server resolves the new one.
-  readonly property bool canChangeOutput: hasOutput && !!PulseAudio.defaultSink
+  readonly property bool canChangeOutput: hasOutput && !!PulseAudio.defaultSink && volumeSinkName === volumeSink.name
   readonly property bool hasInput: !!(source && source.audio) || (inputViaWpctl && UntypedInput.known)
   readonly property bool anyAudible: (hasOutput && !outputMuted) || (hasInput && !inputMuted)
   readonly property string toggleHint: anyAudible ? Commons.I18n.t("audio.mute") : Commons.I18n.t("audio.unmute")
@@ -534,9 +537,8 @@ Panel {
   // at once. It reads as on while anything is still audible, which keeps
   // muting a single channel from the row below flipping the master switch.
   function toggleAllMuted() {
-    if (hasOutput && !canChangeOutput) return
     var mute = anyAudible
-    if (hasOutput) volumeSink.audio.muted = mute
+    if (canChangeOutput) volumeSink.audio.muted = mute
     if (hasInput && inputViaWpctl) UntypedInput.setMuted(mute)
     else if (hasInput) source.audio.muted = mute
   }

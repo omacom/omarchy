@@ -8,18 +8,10 @@ import "AudioNodesModel.js" as Model
 Singleton {
   id: root
 
-  // The strict volume target (#24541): null while a read is in flight, so the
-  // caller falls back to the script that resolves the server default at call
-  // time, and null when the fresh default names no tracked node, so a switch
-  // never sends a volume change back to the previous output.
-  //
-  // defaultPort is what a presentation consumer (the audio panel's AirPods row,
-  // the OSD) shows for the default output, so it takes the port of the sink the
-  // panel displays. A server event that changes only the default source still
-  // restarts the read; a port taken from the strict target would then blank the
-  // AirPods section for that window.
-  readonly property var defaultSink: defaultSnapshot.running || defaultSnapshot.stale ? null
-    : Model.defaultSinkFor(Pipewire.nodes?.values, defaultSinkName, Pipewire.defaultAudioSink)
+  // Only a server-confirmed node is safe to change. Keep the last output's
+  // port on screen during a refresh so a mic switch leaves AirPods connected.
+  readonly property var defaultSink: defaultSnapshot.inFlight || defaultSnapshot.stale ? null
+    : Model.defaultSinkFor(Pipewire.nodes?.values, defaultSinkName)
   readonly property var defaultPort: portFor(displaySink)
   property var ports: ({})
   property string defaultSinkName: ""
@@ -55,9 +47,9 @@ Singleton {
       snapshot.running = false
       defaultSnapshot.running = false
       defaultSnapshot.stale = false
+      root.defaultSinkName = ""
       defaultSnapshot.inFlight = false
       root.ports = {}
-      root.defaultSinkName = ""
       root.quickExits = Date.now() - root.subscribedAt < 1000 ? root.quickExits + 1 : 0
       reconnect.interval = Math.min(60000, 2000 * Math.pow(2, Math.max(0, root.quickExits - 4)))
       reconnect.start()
@@ -128,9 +120,9 @@ Singleton {
     environment: ({ LC_ALL: "C" })
     stdout: StdioCollector { id: defaultSnapshotOutput }
     onExited: function(exitCode) {
-      defaultSnapshot.inFlight = false
       if (defaultSnapshot.stale) Qt.callLater(root.refreshDefault)
       else root.defaultSinkName = exitCode === 0 && events.running ? Model.parseDefaultSinkName(defaultSnapshotOutput.text) : ""
+      defaultSnapshot.inFlight = false
     }
   }
 

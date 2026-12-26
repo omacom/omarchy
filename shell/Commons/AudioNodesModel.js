@@ -148,8 +148,8 @@ function parseDefaultSinkName(text) {
 
 // A live server default can disagree with a still-valid cached node. A missing
 // match must not send a volume change back to the previous output.
-function defaultSinkFor(nodes, name, cachedSink) {
-  if (!name) return cachedSink
+function defaultSinkFor(nodes, name) {
+  if (!name) return null
   var list = nodes || []
   for (var i = 0; i < list.length; i++) {
     var node = list[i]

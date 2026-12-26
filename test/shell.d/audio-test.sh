@@ -221,17 +221,16 @@ const earbuds = { name: 'bluez_output.AA_BB_CC_DD_EE_FF.1', isSink: true, audio:
 const dsp = { name: 'omarchy_speaker_tuning', isSink: true, audio: {} }
 // Pipewire.nodes.values is an indexed QML list, not a JS array.
 const devices = { 0: builtIn, 1: earbuds, 2: dsp, length: 3 }
-const target = (name, cached, list = devices) => nodes.pickVolumeTarget(nodes.defaultSinkFor(list, name, cached))
-assertEqual(target(earbuds.name, builtIn), earbuds, 'a fresh pactl default beats a stale cached sink')
-assertEqual(nodes.defaultSinkFor(devices, dsp.name, builtIn), dsp, 'the panel can resolve a DSP default')
-assertEqual(target(dsp.name, builtIn), null, 'a DSP default falls back to the script')
-assertEqual(target('bluez_output.GONE.1', builtIn), null, 'a default whose node is gone falls back to the script')
-assertEqual(target('', earbuds), earbuds, 'without a fresh read the cached hardware sink is the target')
-assertEqual(target('', null), null, 'without a fresh read and no cache there is no target')
-assertEqual(target(builtIn.name, builtIn, []), null, 'a default missing from the node list has no target')
+const target = (name, list = devices) => nodes.pickVolumeTarget(nodes.defaultSinkFor(list, name))
+assertEqual(target(earbuds.name), earbuds, 'a fresh pactl default selects the matching hardware sink')
+assertEqual(nodes.defaultSinkFor(devices, dsp.name), dsp, 'the panel can resolve a DSP default')
+assertEqual(target(dsp.name), null, 'a DSP default falls back to the script')
+assertEqual(target('bluez_output.GONE.1'), null, 'a default whose node is gone falls back to the script')
+assertEqual(target(''), null, 'an empty server response hands the press to the script')
+assertEqual(target(builtIn.name, []), null, 'a default missing from the node list has no target')
 for (const isPlaying of [true, false]) {
   const stream = { ...earbuds, isStream: true, isPlaying }
-  assertEqual(target(earbuds.name, builtIn, [stream, earbuds]), earbuds, 'a playing or paused stream cannot shadow the output')
+  assertEqual(target(earbuds.name, [stream, earbuds]), earbuds, 'a playing or paused stream cannot shadow the output')
 }
 JS
 
@@ -254,17 +253,17 @@ const pipe = (cached) => ({ nodes: { values: devices }, defaultAudioSink: cached
 
 const sinkExpr = new Function('defaultSnapshot', 'Pipewire', 'defaultSinkName', 'Model',
   'return (' + pulse.match(/readonly property var defaultSink: ([\s\S]*?)\n  readonly property var defaultPort/)[1] + ')')
-const resolveSink = (running, stale, name, pipewire) => sinkExpr({ running, stale }, pipewire, name, nodes)
+const resolveSink = (inFlight, stale, name, pipewire) => sinkExpr({ inFlight, stale }, pipewire, name, nodes)
 
 assertEqual(resolveSink(true, false, earbuds.name, pipe(builtIn)), null, 'a read in flight hands the press to the script')
 assertEqual(resolveSink(false, true, earbuds.name, pipe(builtIn)), null, 'a stale read hands the press to the script')
 assertEqual(resolveSink(false, false, earbuds.name, pipe(builtIn)), earbuds, 'the fresh default resolves to its tracked node')
 assertEqual(resolveSink(false, false, 'bluez_output.GONE.1', pipe(builtIn)), null, 'an untracked default has no target')
-assertEqual(resolveSink(false, false, '', pipe(builtIn)), builtIn, 'without a fresh read the cached sink is the target')
-assertEqual(resolveSink(false, false, '', { nodes: null, defaultAudioSink: builtIn }), builtIn, 'a missing node list keeps the cached sink')
+assertEqual(resolveSink(false, false, '', pipe(builtIn)), null, 'a failed read cannot restore a stale cached target')
+assertEqual(resolveSink(false, false, '', { nodes: null, defaultAudioSink: builtIn }), null, 'a missing node list cannot restore a stale cached target')
 assertEqual(resolveSink(false, false, earbuds.name, { nodes: null, defaultAudioSink: builtIn }), null, 'a missing node list yields no target')
-assertEqual(nodes.defaultSinkFor(undefined, earbuds.name, builtIn), null, 'defaultSinkFor tolerates a missing node list')
-assertEqual(nodes.defaultSinkFor(undefined, '', builtIn), builtIn, 'defaultSinkFor keeps the cache without a node list')
+assertEqual(nodes.defaultSinkFor(undefined, earbuds.name), null, 'defaultSinkFor tolerates a missing node list')
+assertEqual(nodes.defaultSinkFor(undefined, ''), null, 'defaultSinkFor needs a confirmed node')
 
 // The panel's display sink keeps the last resolved output across refresh
 // windows and untracked defaults; the keys stay strict on defaultSink.
@@ -289,7 +288,11 @@ assertEqual(displayExpr(null, coldState.resolvedSink, displayPipe), builtIn, 'wi
 const events = { running: true }
 let starts = 0
 let defaultReads = 0
-const snap = { stale: false, inFlight: false, running: false }
+const snap = {
+  stale: false, inFlight: false,
+  get running() { return this.active },
+  set running(value) { this.active = value; if (value) starts++ }
+}
 const deferred = []
 const qt = { callLater: (callback) => deferred.push(callback) }
 const refreshMock = { restarts: 0, stops: 0, restart() { this.restarts++ }, stop() { this.stops++ } }
@@ -302,17 +305,10 @@ const host = {
   quickExits: 0,
   sourceChanged() {},
   connected() {},
-  refreshDefault() { defaultReads++; refreshDefaultCounted(events, snap) }
+  refreshDefault() { defaultReads++; refreshDefaultFn(events, snap) }
 }
 const refreshDefaultFn = new Function('events', 'defaultSnapshot',
   pulse.match(/function refreshDefault\(\) \{([\s\S]*?)\n  \}/)[1])
-// Counts the calls that take the start branch, not the coalescing branch, so
-// a restart over a process that still reports running is counted too.
-const refreshDefaultCounted = (ev, sn) => {
-  const wasInFlight = sn.inFlight
-  refreshDefaultFn(ev, sn)
-  if (!wasInFlight) starts++
-}
 const snapshotExited = new Function('exitCode', 'defaultSnapshot', 'root', 'events', 'Model', 'defaultSnapshotOutput', 'Qt',
   pulse.match(/id: defaultSnapshot[\s\S]*?onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1])
 const readLine = new Function('line', 'root', 'refresh', 'defaultSink',
@@ -355,7 +351,7 @@ snapshotExited(0, snap, host, events, nodes, { text: '{"default_sink_name": "ear
 assertEqual(host.defaultSinkName, 'earbuds', 'the fresh read publishes the server default')
 assert(!snap.inFlight && !snap.stale, 'the read exits clean')
 
-// A failed read clears the fresh name, so the caller falls back to the cache.
+// A failed read clears the fresh name, so the keys use the script until the next successful read.
 resetState()
 snap.inFlight = true
 snap.running = true
@@ -414,17 +410,28 @@ assertEqual(
   'the panel shows the display sink, not the cached default'
 )
 const panel = read('shell/plugins/panels/audio/Panel.qml')
-const canChange = new Function('hasOutput', 'PulseAudio',
+const canChange = new Function('hasOutput', 'PulseAudio', 'volumeSinkName', 'volumeSink',
   'return ' + panel.match(/readonly property bool canChangeOutput: (.*)/)[1])
 const setVolume = new Function('v', 'volumeSink', 'outputVolume', 'canChangeOutput',
   panel.match(/function setOutputVolume\(v\) \{([\s\S]*?)\n  \}/)[1])
 const toggleMute = new Function('volumeSink', 'canChangeOutput',
   panel.match(/function toggleOutputMute\(\) \{([\s\S]*?)\n  \}/)[1])
-const shown = { audio: { volume: 0.35, muted: false } }
+const toggleAll = new Function('volumeSink', 'canChangeOutput', 'anyAudible', 'inputViaWpctl', 'hasInput', 'source', 'hasOutput',
+  panel.match(/function toggleAllMuted\(\) \{([\s\S]*?)\n  \}/)[1])
+const changed = new Function('state', 'resolveVolumeSink',
+  panel.match(/onSinkChanged: \{([\s\S]*?)\n  \}/)[1].replace(/\bvolumeSinkName\b/g, 'state.volumeSinkName'))
+const shown = { name: earbuds.name, audio: { volume: 0.35, muted: false } }
+const state = { volumeSinkName: shown.name }
+const mic = { audio: { muted: false } }
+const writable = (sink) => canChange(true, { defaultSink: sink }, state.volumeSinkName, shown)
+toggleAll(shown, writable(null), true, false, true, mic, true)
+assert(mic.audio.muted && !shown.audio.muted, 'the master switch can mute input without touching the previous output')
+changed(state, () => {})
+assert(!writable(dsp), 'a switch to a DSP output invalidates the old physical target until the helper answers')
+state.volumeSinkName = shown.name
 for (const defaultSink of [null, shown]) {
-  const writable = canChange(true, { defaultSink })
-  setVolume(0.3, shown, shown.audio.volume, writable)
-  toggleMute(shown, writable)
+  setVolume(0.3, shown, shown.audio.volume, writable(defaultSink))
+  toggleMute(shown, writable(defaultSink))
   assertEqual(shown.audio.volume, defaultSink ? 0.3 : 0.35, 'only a resolved output accepts volume changes')
   assertEqual(shown.audio.muted, !!defaultSink, 'only a resolved output accepts mute changes')
 }

@@ -133,7 +133,7 @@ real bugs:
   becomes the default output, and changing *its* volume would alter the level
   going into the processing — moving the display while the speakers stay put, and
   changing the tone of anything with a compressor or limiter in it.
-  The shell reads the default output with `pactl --format=json info` when its subscription starts and on server changes. If the read fails, the shell uses Quickshell’s cached default. The volume keys adjust a tracked ALSA or Bluetooth output directly. For a DSP sink or while the target is unresolved, they call `omarchy-audio-output-volume`, which asks `omarchy-audio-output-sink` for the current default's physical output. The audio panel also uses that helper for DSP sinks and keeps the last output visible during a refresh. The output switcher passes the selected sink to the helper for its OSD.
+  The shell reads the default output with `pactl --format=json info` when its subscription starts and on server changes. The volume keys adjust a tracked ALSA or Bluetooth output directly. For a DSP sink, a failed read or an unresolved output, they call `omarchy-audio-output-volume`, which asks `omarchy-audio-output-sink` for the current default's physical output. The audio panel calls `omarchy-audio-output-sink` for DSP sinks. It keeps the last output visible but waits for a confirmed target before changing its volume or mute state. The output switcher passes the selected sink to the helper for its OSD.
 - **The fronted sink is hidden.** The tuning and the physical speakers both exist
   in the graph, and selecting the physical one would only bypass the tuning. So
   `omarchy-audio-sink-availability` reports it unavailable and
