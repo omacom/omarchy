@@ -172,6 +172,7 @@ cmd_use() {
     commit "$NORMALIZE | del(.bar.id)"
   else
     commit "$NORMALIZE | .bar.id = \$plugin" --arg plugin "$plugin"
+    omarchy-hyprland-window-minimize --return-stranded
   fi
 }
 

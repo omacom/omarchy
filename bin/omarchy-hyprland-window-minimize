@@ -4,11 +4,14 @@
 # omarchy:args=[window-address|--return-stranded]
 
 # Without a dock, or a list of windows on the bar, there is nowhere to bring a
-# window back from. A bar down the side shows no list.
+# window back from. A bar down the side shows no list, and neither does a hidden
+# one or a bar of someone else's.
 lists_windows() {
-  jq -e '((.bar.position // "top") | . == "top" or . == "bottom")
-    and ([.bar.layout // {} | .. | .id? // empty] | any(. == "omarchy.window-list" or . == "omarchy.menu-bar"))' \
-    "$HOME/.config/omarchy/shell.json" >/dev/null 2>&1
+  ! omarchy-toggle-enabled bar-off &&
+    jq -e '((.bar.id // "omarchy.bar") == "omarchy.bar")
+      and ((.bar.position // "top") | . == "top" or . == "bottom")
+      and ([.bar.layout // {} | .. | strings] | any(. == "omarchy.window-list" or . == "omarchy.menu-bar"))' \
+      "$HOME/.config/omarchy/shell.json" >/dev/null 2>&1
 }
 
 can_return() {

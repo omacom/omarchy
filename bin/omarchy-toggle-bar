@@ -11,3 +11,5 @@ omarchy-toggle bar-off "${1:-toggle}"
 # Nudge the bar to re-read the flag; quiet best-effort so the toggle still
 # works when the shell is not up.
 omarchy-shell -q omarchy.bar syncHidden
+
+omarchy-hyprland-window-minimize --return-stranded

@@ -513,7 +513,7 @@ STUB
 cp "$home/.config/omarchy/shell.json" "$TMPDIR/shell.json.kept"
 for position in bottom left; do
   : >"$TMPDIR/hyprctl.log"
-  jq -n --arg position "$position" '{dock: {visibility: "off"}, bar: {position: $position, layout: {left: [{id: "omarchy.window-list"}]}}}' >"$home/.config/omarchy/shell.json"
+  jq -n --arg position "$position" '{dock: {visibility: "off"}, bar: {position: $position, layout: {left: ["omarchy.window-list"]}}}' >"$home/.config/omarchy/shell.json"
   minimize --return-stranded
   returned=$(grep -cxF 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0xabc" })' "$TMPDIR/hyprctl.log" || true)
   [[ $position:$returned == "bottom:0" || $position:$returned == "left:1" ]] || fail "minimized windows return when a $position bar is all there is" "$(cat "$TMPDIR/hyprctl.log")"
