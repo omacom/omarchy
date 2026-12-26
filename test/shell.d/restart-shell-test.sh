@@ -56,7 +56,9 @@ case "$*" in
       printf 'ok\n'
     ;;
   *'lock lock')
-    touch "$OMARCHY_TEST_QS_STATE.locked"
+    if [[ ${OMARCHY_TEST_LOCK_FAIL:-0} != 1 ]]; then
+      touch "$OMARCHY_TEST_QS_STATE.locked"
+    fi
     printf 'ok\n'
     ;;
   *'lock status')
@@ -149,6 +151,18 @@ elif [[ ${1:-} == "-j" && ${2:-} == "monitors" ]]; then
     printf '[{"name":"eDP-1","solitaryBlockedBy":["WINDOWED","LOCK","CANDIDATE"]}]\n'
   else
     printf '[{"name":"eDP-1","solitaryBlockedBy":["WINDOWED","CANDIDATE"]}]\n'
+  fi
+elif [[ ${1:-} == "getoption" && ${2:-} == "misc:lockdead_screen_delay" && ${3:-} == "-j" ]]; then
+  printf '{"int": %s}\n' "${OMARCHY_TEST_LOCKDEAD_DELAY:-1000}"
+elif [[ ${1:-} == "eval" ]]; then
+  if [[ -f ${OMARCHY_TEST_QS_STATE:-}.locked ]]; then
+    printf 'eval locked %s\n' "${2:-}" >>"$OMARCHY_TEST_DISPATCH_LOG"
+  else
+    printf 'eval unlocked %s\n' "${2:-}" >>"$OMARCHY_TEST_DISPATCH_LOG"
+  fi
+  printf 'ok\n'
+  if [[ ${OMARCHY_TEST_INTERRUPT_DELAY:-0} == "1" && $2 == *"lockdead_screen_delay = 0 "* ]]; then
+    kill -TERM "$PPID"
   fi
 elif [[ ${1:-} == "dispatch" && ${2:-} == hl.dsp.exec_cmd* ]]; then
   printf '%s\n' "${2:-}" >>"$OMARCHY_TEST_DISPATCH_LOG"
@@ -247,6 +261,7 @@ restart_pid_two=""
 grep -F "kill -p $restart_root/shell --any-display" "$restart_log" >/dev/null || fail "restart stops the shell from the session checkout"
 [[ $(<"$restart_env_log") == "unset" ]] || fail "restart uses the Hyprland session environment for the fresh shell"
 grep -F 'hl.dsp.exec_cmd("omarchy-launch-shell")' "$dispatch_log" >/dev/null || fail "restart launches the fresh shell through Hyprland"
+! grep -F 'lockdead_screen_delay' "$dispatch_log" >/dev/null || fail "unlocked restart does not change lockdead_screen_delay" "$(cat "$dispatch_log")"
 grep -F "ipc -n -p $restart_root/shell call -- shell ping" "$ipc_log" >/dev/null || fail "restart checks readiness in the session checkout"
 pass "restart replaces duplicate shell instances from the session checkout"
 [[ $(<"$test_tmp/notification-checks") == 4 ]] || fail "restart waits for the existing notification service after core IPC is ready"
@@ -288,49 +303,25 @@ rm -f "$runtime_dir/omarchy-tiny"
 [[ ! -s $restart_log && ! -s $dispatch_log ]] || fail "restart in Tiny neither stops nor launches a shell"
 pass "restart leaves Tiny without a shell"
 
-# A LOCK session without an active locker — dead shell or a launcher
-# relaunch holding no lock — is the failsafe: restart must proceed,
-# re-acquire the session lock, and wait for it to report secure.
-sleep 30 &
-restart_pid_one=$!
-printf '%s\n' "$restart_pid_one" >"$restart_state"
-rm -f "$restart_state.locked"
-: >"$restart_log"
-: >"$ipc_log"
+assert_lockdead_dispatch() {
+  local message=$1
+  shift
+  local expected actual
 
-PATH="$restart_bin:$PATH" \
-OMARCHY_PATH="$restart_root" \
-XDG_RUNTIME_DIR="$runtime_dir" \
-OMARCHY_TEST_SESSION_LOCKED=1 \
-OMARCHY_TEST_QS_STATE="$restart_state" \
-OMARCHY_TEST_QS_LOG="$restart_log" \
-OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
-OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
-OMARCHY_TEST_IPC_LOG="$ipc_log" \
-OMARCHY_TEST_SESSION_PATH="$restart_root" \
-  timeout 5 "$ROOT/bin/omarchy-restart-shell" || fail "locked restart recovers when the lock client is dead"
+  expected=$(printf '%s\n' "$@")
+  actual=$(awk '/lockdead_screen_delay/ || $0 == "hl.dsp.exec_cmd(\"omarchy-launch-shell\")"' "$dispatch_log")
+  [[ $actual == "$expected" ]] || fail "$message" "$(cat "$dispatch_log")"
+}
 
-if kill -0 "$restart_pid_one" 2>/dev/null; then
-  fail "dead-lock recovery stops the stale shell instance"
-fi
-wait "$restart_pid_one" 2>/dev/null || true
-restart_pid_one=""
-[[ $(<"$restart_state") == 303 ]] || fail "dead-lock recovery leaves one fresh shell instance"
-grep -F "ipc -n -p $restart_root/shell call -- lock lock" "$ipc_log" >/dev/null || fail "dead-lock recovery re-acquires the session lock"
-grep -F "ipc -n -p $restart_root/shell call -- lock status" "$ipc_log" >/dev/null || fail "dead-lock recovery waits for the lock to become secure"
-pass "restart recovers a locked session whose lock client died"
+restart_stranded() {
+  local deadline=$1
+  shift
+  : >"$dispatch_log"
+  : >"$restart_log"
+  : >"$ipc_log"
+  rm -f "$restart_state.locked"
 
-# Lock recovery must not wait on the notification plugin: a stranded user gets
-# the lock back even when notifications never return, and the restart then
-# reports the missing service rather than claiming success.
-sleep 30 &
-restart_pid_one=$!
-printf '%s\n' "$restart_pid_one" >"$restart_state"
-rm -f "$restart_state.locked" "$test_tmp/notification-checks"
-: >"$restart_log"
-: >"$ipc_log"
-
-if PATH="$restart_bin:$PATH" \
+  PATH="$restart_bin:$PATH" \
   OMARCHY_PATH="$restart_root" \
   XDG_RUNTIME_DIR="$runtime_dir" \
   OMARCHY_TEST_SESSION_LOCKED=1 \
@@ -340,17 +331,96 @@ if PATH="$restart_bin:$PATH" \
   OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
   OMARCHY_TEST_IPC_LOG="$ipc_log" \
   OMARCHY_TEST_SESSION_PATH="$restart_root" \
-  OMARCHY_TEST_NOTIFICATION_CHECKS="$test_tmp/notification-checks" \
-  OMARCHY_TEST_NOTIFICATIONS_DIE=1 \
-  timeout 10 "$ROOT/bin/omarchy-restart-shell" >"$test_tmp/dead-notifications.out" 2>&1; then
+    env "$@" timeout "$deadline" "$ROOT/bin/omarchy-restart-shell"
+}
+
+# A LOCK session without an active locker — dead shell or a launcher
+# relaunch holding no lock — is the failsafe: restart must proceed,
+# re-acquire the session lock, and wait for it to report secure.
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+restart_stranded 5 OMARCHY_TEST_LOCKDEAD_DELAY=1000 || fail "locked restart recovers when the lock client is dead"
+
+if kill -0 "$restart_pid_one" 2>/dev/null; then
+  fail "dead-lock recovery stops the stale shell instance"
+fi
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+[[ $(<"$restart_state") == 303 ]] || fail "dead-lock recovery leaves one fresh shell instance"
+grep -F "ipc -n -p $restart_root/shell call -- lock lock" "$ipc_log" >/dev/null || fail "dead-lock recovery re-acquires the session lock"
+grep -F "ipc -n -p $restart_root/shell call -- lock status" "$ipc_log" >/dev/null || fail "dead-lock recovery waits for the lock to become secure"
+assert_lockdead_dispatch \
+  "dead-lock recovery zeros lockdead_screen_delay before launch and restores it after relock" \
+  'eval unlocked hl.config({ misc = { lockdead_screen_delay = 0 } })' \
+  'hl.dsp.exec_cmd("omarchy-launch-shell")' \
+  'eval locked hl.config({ misc = { lockdead_screen_delay = 1000 } })'
+pass "restart recovers a locked session whose lock client died"
+
+# Lock recovery must not wait on the notification plugin: a stranded user gets
+# the lock back even when notifications never return, and the restart then
+# reports the missing service rather than claiming success.
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+rm -f "$test_tmp/notification-checks"
+if restart_stranded 10 OMARCHY_TEST_NOTIFICATION_CHECKS="$test_tmp/notification-checks" OMARCHY_TEST_NOTIFICATIONS_DIE=1 >"$test_tmp/dead-notifications.out" 2>&1; then
   fail "a restart whose notification service never returns must not report success"
 fi
 wait "$restart_pid_one" 2>/dev/null || true
 restart_pid_one=""
 grep -F "ipc -n -p $restart_root/shell call -- lock lock" "$ipc_log" >/dev/null || fail "lock recovery waited on the notification service" "$(cat "$ipc_log")"
 [[ -f $restart_state.locked ]] || fail "lock recovery did not re-secure the session without notifications"
+assert_lockdead_dispatch \
+  "dead-lock recovery restores lockdead_screen_delay once even when notifications fail" \
+  'eval unlocked hl.config({ misc = { lockdead_screen_delay = 0 } })' \
+  'hl.dsp.exec_cmd("omarchy-launch-shell")' \
+  'eval locked hl.config({ misc = { lockdead_screen_delay = 1000 } })'
 grep -q "notification service did not become ready" "$test_tmp/dead-notifications.out" || fail "a missing notification service is not reported" "$(cat "$test_tmp/dead-notifications.out")"
 pass "restart recovers the lock even when the notification service never returns"
+
+# When misc:lockdead_screen_delay is already 0, dead-lock recovery should not
+# alter or restore it.
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+restart_stranded 5 OMARCHY_TEST_LOCKDEAD_DELAY=0 || fail "dead-lock recovery succeeds when lockdead_screen_delay is already 0"
+
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+assert_lockdead_dispatch \
+  "dead-lock recovery skips changing lockdead_screen_delay when it is already 0" \
+  'hl.dsp.exec_cmd("omarchy-launch-shell")'
+pass "restart leaves lockdead_screen_delay untouched when it is already 0"
+
+: >"$restart_state"
+interrupt_status=0
+restart_stranded 5 OMARCHY_TEST_LOCKDEAD_DELAY=3000 OMARCHY_TEST_INTERRUPT_DELAY=1 || interrupt_status=$?
+(( interrupt_status == 143 )) || fail "interrupted recovery exits on TERM (got $interrupt_status)"
+assert_lockdead_dispatch \
+  "interruption during the delay change restores the original value" \
+  'eval unlocked hl.config({ misc = { lockdead_screen_delay = 0 } })' \
+  'eval unlocked hl.config({ misc = { lockdead_screen_delay = 3000 } })'
+pass "restart restores the delay when interrupted during the change"
+
+# If dead-lock recovery fails before the lock is re-secured, the EXIT trap
+# must still restore misc:lockdead_screen_delay.
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+failed_relock_status=0
+failed_relock_output=$(restart_stranded 45 OMARCHY_TEST_LOCKDEAD_DELAY=1000 OMARCHY_TEST_LOCK_FAIL=1 2>&1) || failed_relock_status=$?
+
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+(( failed_relock_status == 1 )) || fail "failed dead-lock recovery exits with status 1 (got $failed_relock_status)" "$failed_relock_output"
+[[ $failed_relock_output == *"session lock was not re-secured"* ]] || fail "failed dead-lock recovery reports why it failed" "$failed_relock_output"
+assert_lockdead_dispatch \
+  "failed dead-lock recovery restores lockdead_screen_delay on exit" \
+  'eval unlocked hl.config({ misc = { lockdead_screen_delay = 0 } })' \
+  'hl.dsp.exec_cmd("omarchy-launch-shell")' \
+  'eval unlocked hl.config({ misc = { lockdead_screen_delay = 1000 } })'
+pass "restart restores lockdead_screen_delay when dead-lock recovery fails"
 
 # A worktree's shell left running after a visual check holds the notification
 # server and is out of omarchy-shell's reach, so a restart stops it too. A

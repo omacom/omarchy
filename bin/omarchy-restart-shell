@@ -111,6 +111,26 @@ fi
 # desktop to hold. Its socket appears once it has every still, and a line
 # written there reveals.
 cover_socket="$runtime_dir/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-}/restart-cover.sock"
+cover_pid=""
+saved_lockdead_delay=""
+
+restore_lockdead_delay() {
+  if [[ -n $saved_lockdead_delay ]]; then
+    hyprctl eval "hl.config({ misc = { lockdead_screen_delay = $saved_lockdead_delay } })" >/dev/null 2>&1 || true
+    saved_lockdead_delay=""
+  fi
+}
+
+cleanup() {
+  if [[ -n $cover_pid ]]; then
+    echo reveal | socat - "UNIX-CONNECT:$cover_socket" 2>/dev/null || true
+  fi
+  restore_lockdead_delay
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # Without a display or runtime dir Qt aborts before the restart cover can quit.
 if (( relock == 0 )) && [[ -n ${WAYLAND_DISPLAY:-} && -d ${XDG_RUNTIME_DIR:-} ]]; then
@@ -119,7 +139,6 @@ if (( relock == 0 )) && [[ -n ${WAYLAND_DISPLAY:-} && -d ${XDG_RUNTIME_DIR:-} ]]
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
     quickshell -n -p "$CONFIG_DIR/restart-cover.qml" >/dev/null 2>&1 &
   cover_pid=$!
-  trap 'echo reveal | socat - "UNIX-CONNECT:$cover_socket" 2>/dev/null' EXIT
 
   deadline=$((SECONDS + 2))
   while (( SECONDS < deadline )) && kill -0 "$cover_pid" 2>/dev/null && [[ ! -S $cover_socket ]]; do
@@ -177,6 +196,19 @@ while (( SECONDS < deadline )) && [[ -n $(omarchy_shell_pids) ]]; do
   sleep 0.1
 done
 
+# While the fresh shell takes over a stranded session lock, Hyprland starts a
+# new lock timer and can draw windows on a monitor without a lock surface until
+# misc:lockdead_screen_delay elapses. Collapse that delay to zero for the
+# handover and restore it once the lock is re-secured (or on exit).
+if (( relock )); then
+  lockdead_delay=$(hyprctl getoption misc:lockdead_screen_delay -j 2>/dev/null | jq -r '.int // empty' 2>/dev/null)
+  if [[ $lockdead_delay =~ ^[1-9][0-9]*$ ]]; then
+    # A pending signal runs its trap as soon as hyprctl returns.
+    saved_lockdead_delay=$lockdead_delay
+    hyprctl eval 'hl.config({ misc = { lockdead_screen_delay = 0 } })' >/dev/null 2>&1 || saved_lockdead_delay=""
+  fi
+fi
+
 # Spawn from Hyprland so the shell inherits the canonical session environment,
 # not transient variables from a terminal, SSH connection, or development tool.
 hyprctl dispatch 'hl.dsp.exec_cmd("omarchy-launch-shell")' >/dev/null
@@ -212,9 +244,12 @@ fi
 # re-acquire the lock and let the user authenticate out of it. This comes
 # first and depends on nothing else: a user stranded behind the failsafe must
 # not wait on the notification plugin, which may be slow or absent.
-if (( relock )) && ! relock_session; then
-  echo "Omarchy shell restarted, but the session lock was not re-secured." >&2
-  exit 1
+if (( relock )); then
+  if ! relock_session; then
+    echo "Omarchy shell restarted, but the session lock was not re-secured." >&2
+    exit 1
+  fi
+  restore_lockdead_delay
 fi
 
 # Core IPC answers before the notification plugin has registered its bus
