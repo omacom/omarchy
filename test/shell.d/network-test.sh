@@ -1018,13 +1018,23 @@ grep -q "connection modify" "$NET_STATE_DIR/nmcli.log" &&
 pass "ethernet CLI refuses to overwrite another adapter's profile"
 
 : >"$NET_STATE_DIR/nmcli.log"
+out=$(eth_cli static 192.168.50.10/24 --gateway 192.168.50.1 eth0 --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["dns"] is None and d["interfaces"][0]["dns"] == ["1.1.1.1"], d
+PY
+
 out=$(eth_cli static 192.168.50.10/24 --gateway 192.168.50.1 --dns 1.1.1.1,9.9.9.9 eth0 --json)
 python3 - "$out" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
 assert d["method"] == "manual" and d["address"] == "192.168.50.10/24" and d["dns"] == ["1.1.1.1", "9.9.9.9"], d
+assert d["interfaces"][0]["dns"] == d["dns"], d
 PY
+: >"$NET_STATE_DIR/nmcli.log"
 for bad in \
+  "192.168.50.10/24 --gateway 192.168.50.1 --dns ,," \
   "192.168.50.10 --gateway 192.168.50.1" \
   "192.168.50.0/24 --gateway 192.168.50.1" \
   "192.168.50.255/24 --gateway 192.168.50.1" \
@@ -1036,6 +1046,13 @@ for bad in \
   eth_cli static $bad >/dev/null 2>&1 || status=$?
   (( status == 2 )) || fail "ethernet static should reject invalid input ($bad) with exit 2" "got $status"
 done
+grep -q "connection modify" "$NET_STATE_DIR/nmcli.log" && fail "invalid static input must leave the profile untouched"
+out=$(eth_cli static 192.168.50.10/24 --gateway 192.168.50.1 --dns "" eth0 --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["dns"] == [] and d["interfaces"][0]["dns"] == [], d
+PY
 : >"$NET_STATE_DIR/nmcli.log"
 out=$(eth_cli dhcp eth0 --json)
 python3 - "$out" <<'PY'
