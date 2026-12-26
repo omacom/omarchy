@@ -127,6 +127,22 @@ run_sync --pacman-hook >/dev/null
 (( $(rebuild_count) == 8 )) || fail "editing a boot splash file must trigger rebuild"
 pass "boot splash files trigger rebuild"
 
+# An incomplete digest must never replace a known good record.
+saved=$(<"$state")
+for tool in sort readlink sha256sum; do
+  ln -s /usr/bin/false "$bin_dir/$tool"
+  if PATH="$bin_dir:$PATH" run_sync --record; then
+    fail "recording must fail when $tool fails"
+  fi
+  rm "$bin_dir/$tool"
+  [[ $(<"$state") == "$saved" ]] || fail "$tool failure must preserve the previous record"
+done
+mkdir "$root/var/lib/omarchy/dir"
+if OMARCHY_INITCPIO_STATE="$root/var/lib/omarchy/dir" run_sync --record 2>/dev/null; then
+  fail "a directory cannot hold the state in place of a file"
+fi
+pass "record refuses incomplete hashes and invalid destinations"
+
 # 11. No installed kernels skips cleanly even if inputs differ.
 rm -rf "$root/usr/lib/modules/7.3.6-1-omarchy"
 printf 'COMPRESSION="gzip"\n' >"$linked_target"
