@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "أيقونات سطح المكتب"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "يسار"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "يمين"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "إخفاء"
   }
 }

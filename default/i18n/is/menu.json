@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Hægri"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Fela"
+  },
+  "appearance.desktop-icons": {
+    "label": "Skjáborðstákn"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Vinstri"
   }
 }

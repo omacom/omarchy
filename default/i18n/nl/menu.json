@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Bureaubladpictogrammen"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Links"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Rechts"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Verbergen"
   }
 }

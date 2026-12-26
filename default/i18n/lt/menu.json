@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Darbalaukio piktogramos"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Kairė"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Dešinė"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Slėpti"
   }
 }

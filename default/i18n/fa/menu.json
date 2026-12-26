@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "راست"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "پنهان"
+  },
+  "appearance.desktop-icons": {
+    "label": "آیکون‌های دسکتاپ"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "چپ"
   }
 }

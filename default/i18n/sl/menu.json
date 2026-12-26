@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Ikone namizja"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Levo"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Desno"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Skrij"
   }
 }

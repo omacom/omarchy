@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Darbvirsmas ikonas"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Pa kreisi"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Pa labi"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Paslēpt"
   }
 }

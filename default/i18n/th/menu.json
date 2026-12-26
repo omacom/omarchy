@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "ไอคอนเดสก์ท็อป"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "ซ้าย"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "ขวา"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "ซ่อน"
   }
 }

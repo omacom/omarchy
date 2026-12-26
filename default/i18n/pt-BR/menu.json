@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Ícones da Área de Trabalho"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Esquerda"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Direita"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Ocultar"
   }
 }

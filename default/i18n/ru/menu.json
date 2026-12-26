@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Значки рабочего стола"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Слева"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Справа"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Скрыть"
   }
 }

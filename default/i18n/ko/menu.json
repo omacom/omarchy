@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "데스크톱 아이콘"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "왼쪽"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "오른쪽"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "숨기기"
   }
 }

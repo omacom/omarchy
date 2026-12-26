@@ -1687,5 +1687,17 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Значки стільниці"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Ліворуч"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Праворуч"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Приховати"
   }
 }
