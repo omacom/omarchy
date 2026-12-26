@@ -52,8 +52,9 @@ Panel {
   function pick(index) {
     const person = people[index]
     close()
-    if (!person) Quickshell.execDetached(["omarchy-user-add"])
-    else if (person.name !== me) Quickshell.execDetached(["omarchy-system-lock"])
+    if (!person) {
+      if (status.admin) Quickshell.execDetached(["omarchy-user-add"])
+    } else if (person.name !== me) Quickshell.execDetached(["omarchy-system-lock"])
   }
 
   FileView {
