@@ -27,7 +27,7 @@ user_choose() {
   if [[ -t 0 ]]; then
     gum choose --header "$prompt" "$@"
   else
-    omarchy-menu-select "$prompt" "$@" -- --width 440
+    omarchy-menu-select "$prompt" "$@"
   fi
 }
 

@@ -718,7 +718,7 @@
   "users.delete": "Delete",
   "users.deleted": "Deleted %1",
   "users.deleteFiles": "Delete with files",
-  "users.diskLock": "Disk Lock works for one person",
+  "users.diskLock": "Disk Lock is for one user",
   "users.keepFiles": "Delete, keep files",
   "users.mismatch": "Passwords don't match",
   "users.name": "Username",
