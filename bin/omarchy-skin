@@ -79,7 +79,7 @@ check() {
   for file in skin.json preview.png Login.qml; do
     [[ -f $dir/$file ]] || fail "the skin has no $file"
   done
-  for file in theme:themes/NAME/colors.toml icons:icons/NAME cursors:cursors/NAME screensaver:screensavers/NAME/Screensaver.qml; do
+  for file in theme:themes/NAME/colors.toml icons:icons/NAME/ cursors:cursors/NAME/ screensaver:screensavers/NAME/Screensaver.qml; do
     kind=${file%%:*}
     name=$(piece "$dir" "$kind")
     file=${file#*:}
@@ -396,7 +396,12 @@ cmd_update() {
     agreed=true
     before=$(git -C "$dir" rev-parse HEAD)
     git -C "$dir" pull --ff-only || { status=1; continue; }
-    if [[ $(git -C "$dir" rev-parse HEAD) != "$before" && $(current) == "$dir" ]]; then
+    [[ $(git -C "$dir" rev-parse HEAD) != "$before" ]] || continue
+    # The one in use reads its pieces from here, so none may go missing.
+    if ! (check "$dir"); then
+      git -C "$dir" reset --quiet --keep "$before"
+      status=1
+    elif [[ $(current) == "$dir" ]]; then
       "$0" set "$name" || status=1
     fi
   done

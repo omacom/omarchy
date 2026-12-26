@@ -43,11 +43,13 @@ BarWidget {
     root.openMenu = -1
   }
 
-  // Once the menu is gone, to the window it was opened over.
+  // Once the menu is gone, to the window it was opened over, which can be a
+  // dialog of the active one.
   function send(command) {
     return function() {
-      if (!root.active || !open.target(root.active)) return
-      shortcut.command = "o.in_window('" + root.active.address + "', " + command + ")"
+      var window = Hyprland.toplevels.values.find(window => window.wayland && window.wayland === ToplevelManager.activeToplevel)
+      if (!window) return
+      shortcut.command = "o.in_window('0x" + String(window.address).replace(/^0x/, "") + "', " + command + ")"
       shortcut.restart()
     }
   }

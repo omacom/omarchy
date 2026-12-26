@@ -9,7 +9,7 @@
 # ~/.config/omarchy/screensavers, named after the repository, picked and shown.
 
 source omarchy-pieces
-adds_to_pieces
+changes_own_pieces
 
 if [[ -z $1 ]]; then
   REPO_URL=$(gum input --placeholder="$(omarchy-i18n screensaver.repoPlaceholder)" --header="")

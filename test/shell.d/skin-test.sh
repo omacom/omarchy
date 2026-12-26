@@ -128,6 +128,9 @@ omarchy-skin install "$repo" --yes >/dev/null 2>&1 || fail "a skin installs from
 [[ $(offered) == "beige charcoal Bits Hand drift" ]] || fail "only a skin's own pieces are offered while it is on" "$(offered)"
 [[ $(readlink -f "$(omarchy-theme-dir beige)") == "$HOME/.config/omarchy/skins/tiny-computer-2-0/themes/beige" && -e $HOME/.local/share/fonts/omarchy-skin/tiny.otf ]] || fail "a skin's themes and fonts are its own"
 ! omarchy-theme-install "$repo" >/dev/null 2>&1 || fail "nothing is installed among pieces a skin hides"
+mkdir -p "$HOME/.config/omarchy/icons/bits"
+! omarchy-icons-remove bits >/dev/null 2>&1 && [[ -d $HOME/.config/omarchy/icons/bits ]] || fail "the user's own are not removed while a skin hides them"
+rmdir "$HOME/.config/omarchy/icons/bits"
 ! omarchy-skin install "$repo" --yes >/dev/null 2>&1 || fail "an installed skin is not written over"
 
 mkdir "$repo/themes/avocado"
@@ -138,6 +141,9 @@ printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/sudo"
 printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/sudo"
 omarchy-skin update >/dev/null 2>&1 || fail "an installed skin updates"
 [[ $(omarchy-theme-list --folders | xargs) == "avocado beige charcoal" ]] || fail "an update brings what is new"
+git -C "$repo" mv screensavers/drift screensavers/drifting && git -C "$repo" commit -qm three
+! omarchy-skin update >/dev/null 2>&1 && [[ $(omarchy-screensaver-current) == "drift" && -d $HOME/.config/omarchy/skins/tiny-computer-2-0/screensavers/drift ]] || fail "an update that lacks a piece is undone"
+git -C "$repo" reset -q --hard HEAD~
 
 skin="$HOME/.config/omarchy/skins/tiny-computer-2-0"
 ln -sfn "$tmp/a-picture-since-renamed" "$state/background"

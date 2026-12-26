@@ -14,14 +14,15 @@ Singleton {
   function add(way) { ways = ways.concat([way]) }
   function remove(way) { ways = ways.filter(other => other !== way) }
 
-  onCanReturnChanged: canReturn ? gone.stop() : gone.restart()
+  // A bar that is laid out anew is gone for a moment, a shell that starts takes
+  // longer to have one, and there is none while no screen is on.
+  property bool started: false
+  onCanReturnChanged: if (canReturn) started = true
 
-  // A bar that is laid out anew is gone for a moment, and every bar is while no
-  // screen is on.
   Timer {
-    id: gone
-    interval: 1500
-    onTriggered: if (Quickshell.screens.length > 0) Util.execDetached("omarchy-hyprland-window-unminimize")
+    interval: root.started ? 1500 : 10000
+    running: !root.canReturn && Quickshell.screens.length > 0
+    onTriggered: Util.execDetached("omarchy-hyprland-window-unminimize")
   }
 
   ShellIpc {
