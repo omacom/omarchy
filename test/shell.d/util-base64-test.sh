@@ -8,8 +8,12 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 require_command node
 
 # Guard against deprecated Qt.atob / Qt.btoa calls anywhere under shell/.
-if deprecated=$(grep -rnE '\bQt\.(atob|btoa)\b' "$ROOT/shell"); then
+rc=0
+deprecated=$(grep -rnE '\bQt\.(atob|btoa)\b' "$ROOT/shell") || rc=$?
+if (( rc == 0 )); then
   fail "shell QML avoids deprecated Qt.atob and Qt.btoa" "$deprecated"
+elif (( rc != 1 )); then
+  fail "shell QML scan for deprecated Qt.atob and Qt.btoa completed" "grep exited $rc"
 fi
 pass "shell QML avoids deprecated Qt.atob and Qt.btoa"
 
