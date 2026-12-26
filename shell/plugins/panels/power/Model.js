@@ -178,7 +178,11 @@ function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCo
   var rows = []
   if (hasLimit) rows.push("limit")
   if (hasLimit && hasTopUp) rows.push("topup")
-  rows.push("profile")
+  if (profileCount > 0) rows.push("profile")
+
+  if (rows.length === 0) {
+    return { focusRow: "", profileIndex: 0 }
+  }
 
   var rowIdx = rows.indexOf(focusRow)
   if (rowIdx < 0) rowIdx = rows.length - 1
@@ -189,7 +193,10 @@ function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCo
       rowIdx = clampIndex(rowIdx + (dy > 0 ? 1 : -1), rows.length)
       return { focusRow: rows[rowIdx], profileIndex: pIdx }
     }
-    return { focusRow: "profile", profileIndex: clampIndex(pIdx + dy, profileCount) }
+    if (rows[0] === "profile") {
+      return { focusRow: "profile", profileIndex: clampIndex(pIdx + dy, profileCount) }
+    }
+    return { focusRow: rows[0], profileIndex: pIdx }
   }
 
   if (dx !== 0 && rows[rowIdx] === "profile") {

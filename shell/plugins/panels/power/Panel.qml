@@ -15,6 +15,7 @@ Panel {
   manageIpc: false
   property var batteryInfo: ({})
   property var profiles: []
+  property bool profilesLoaded: false
   property string activeProfile: ""
   property int profileIndex: 0
   property string activeChargeLimit: ""
@@ -243,7 +244,7 @@ Panel {
 
     refreshBatteryInfo()
     usage = Model.usageChart(batteryService ? batteryService.usage : null, Math.floor(Date.now() / 1000))
-    if (profiles.length === 0 && !profilesProc.running) profilesProc.running = true
+    if (!profilesLoaded && !profilesProc.running) profilesProc.running = true
   }
 
   function updateBatteryInfo(raw) {
@@ -256,13 +257,14 @@ Panel {
       activeChargeLimit = next.limit_state
     }
     if (next.limit_supported !== "1" && focusRow !== "profile") {
-      focusRow = "profile"
+      focusRow = profiles.length > 0 ? "profile" : ""
     } else if (focusRow === "topup" && !chargeLimitEnabled) {
       focusRow = "limit"
     }
   }
 
   function updateProfiles(raw) {
+    profilesLoaded = true
     var parsed = Model.parseProfiles(raw, profileIndex)
     // Same guard as battery: preserve the last known profile list across
     // transient empty payloads so the buttons don't blink out.
@@ -273,6 +275,7 @@ Panel {
     if (opened && !cursorActive) {
       var idx = profiles.indexOf(activeProfile)
       if (idx >= 0) profileIndex = idx
+      if (focusRow === "") focusRow = "profile"
     }
   }
 
@@ -334,10 +337,11 @@ Panel {
       if (batteryService && batteryService.activePowerProfile)
         syncActiveProfile(batteryService.activePowerProfile)
       chargeLimitError = ""
+      profilesLoaded = false
       refresh()
       var idx = profiles.indexOf(activeProfile)
       profileIndex = idx >= 0 ? idx : 0
-      focusRow = "profile"
+      focusRow = profiles.length > 0 ? "profile" : (chargeLimitSupported ? "limit" : "")
       cursorActive = false
     }
   }
@@ -983,10 +987,12 @@ Panel {
 
         // ---------- Power profile picker ----------
         PanelSeparator {
+          visible: root.profiles.length > 0
           foreground: root.bar.foreground
         }
 
         Column {
+          visible: root.profiles.length > 0
           width: parent.width
           spacing: Style.space(10)
 

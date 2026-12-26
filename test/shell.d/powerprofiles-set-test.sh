@@ -150,6 +150,77 @@ if POWERPROFILES_EMPTY=1 "$ROOT/bin/omarchy-powerprofiles-cycle" 2>/dev/null; th
 fi
 pass "power profile cycle fails cleanly when no profiles are available"
 
+# Placeholder-only profiles (no real CpuDriver/PlatformDriver/Driver) are ignored,
+# while profiles with a real CpuDriver alongside PlatformDriver: placeholder stay.
+cat >"$tmp_dir/bin/powerprofilesctl" <<'EOF'
+#!/bin/bash
+
+if [[ $1 == "list" ]]; then
+  if [[ ${POWERPROFILES_MODE:-placeholder} == "placeholder" ]]; then
+    printf '  balanced:\n    PlatformDriver:\tplaceholder\n\n* power-saver:\n    PlatformDriver:\tplaceholder\n'
+  elif [[ ${POWERPROFILES_MODE:-} == "legacy-placeholder" ]]; then
+    printf '* balanced:\n    Driver:\tplaceholder\n\n  power-saver:\n    Driver:\tplaceholder\n'
+  elif [[ ${POWERPROFILES_MODE:-} == "mixed" ]]; then
+    printf '* performance:\n    CpuDriver:\tintel_pstate\n    Degraded:   no\n\n  balanced:\n    CpuDriver:\tintel_pstate\n    PlatformDriver:\tplaceholder\n\n  power-saver:\n    PlatformDriver:\tplaceholder\n'
+  fi
+elif [[ $1 == "set" ]]; then
+  printf '%s\n' "$2" >>"$POWERPROFILES_LOG"
+fi
+EOF
+chmod +x "$tmp_dir/bin/powerprofilesctl"
+
+placeholder_out=$(POWERPROFILES_MODE=placeholder "$ROOT/bin/omarchy-powerprofiles-list" --active-state)
+[[ -z $placeholder_out ]] || fail "list omits placeholder-only PlatformDriver profiles" "$placeholder_out"
+legacy_out=$(POWERPROFILES_MODE=legacy-placeholder "$ROOT/bin/omarchy-powerprofiles-list")
+[[ -z $legacy_out ]] || fail "list omits placeholder-only Driver profiles" "$legacy_out"
+mixed_out=$(POWERPROFILES_MODE=mixed "$ROOT/bin/omarchy-powerprofiles-list" --active-state)
+[[ $mixed_out == $'balanced\t0\nperformance\t1' ]] ||
+  fail "list keeps profiles backed by a real CpuDriver even with PlatformDriver: placeholder" "$mixed_out"
+pass "power profile list filters placeholder-only profiles while preserving real drivers"
+
+calls_before=$(wc -l <"$POWERPROFILES_LOG")
+POWERPROFILES_MODE=placeholder "$ROOT/bin/omarchy-powerprofiles-set" ac ||
+  fail "automatic restore exits 0 when only placeholder profiles exist"
+(( $(wc -l <"$POWERPROFILES_LOG") == calls_before )) ||
+  fail "automatic restore does not call powerprofilesctl set on placeholder-only hardware"
+if POWERPROFILES_MODE=placeholder "$ROOT/bin/omarchy-powerprofiles-set" ac balanced 2>/dev/null; then
+  fail "explicit selection rejects placeholder-only profiles"
+fi
+pass "power profile setter skips automatic restore and rejects explicit selection on placeholder-only hardware"
+
+# Restore the mock powerprofilesctl used by the remaining serialization/floor/monitor tests.
+cat >"$tmp_dir/bin/powerprofilesctl" <<'EOF'
+#!/bin/bash
+
+active=$(<"$POWERPROFILES_ACTIVE")
+if [[ $1 == "list" ]]; then
+  if [[ ${POWERPROFILES_EMPTY:-0} == "1" ]]; then
+    exit 0
+  fi
+  for p in performance balanced power-saver; do
+    if [[ $p == "$active" ]]; then
+      printf '* %s:\n' "$p"
+    else
+      printf '  %s:\n' "$p"
+    fi
+  done
+elif [[ $1 == "set" ]]; then
+  [[ ${POWERPROFILES_SET_FAIL:-0} == "0" ]] || exit 1
+  if [[ -n ${POWERPROFILES_SET_ENTERED:-} && ! -e $POWERPROFILES_SET_ENTERED ]]; then
+    touch "$POWERPROFILES_SET_ENTERED"
+    while [[ -e $POWERPROFILES_SET_ENTERED && ! -e $POWERPROFILES_SET_RELEASE ]]; do
+      sleep 0.01
+    done
+  fi
+  printf '%s\n' "$2" >"$POWERPROFILES_ACTIVE"
+  printf '%s\n' "$2" >>"$POWERPROFILES_LOG"
+elif [[ $1 == "get" ]]; then
+  head -n 1 "$POWERPROFILES_QUEUE"
+  sed -i 1d "$POWERPROFILES_QUEUE"
+fi
+EOF
+chmod +x "$tmp_dir/bin/powerprofilesctl"
+
 mkdir -p "$tmp_dir/blocked/ac"
 if OMARCHY_POWERPROFILES_STATE_DIR="$tmp_dir/blocked" "$ROOT/bin/omarchy-powerprofiles-set" ac balanced 2>/dev/null; then
   fail "setter reports a failed preference write"

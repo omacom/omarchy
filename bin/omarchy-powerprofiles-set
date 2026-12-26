@@ -44,6 +44,8 @@ if [[ -n $requested_profile ]]; then
   }
 
   profile="$requested_profile"
+elif (( ${#profiles[@]} == 0 )); then
+  exit 0
 elif [[ -r $state_file ]]; then
   profile=$(<"$state_file")
 fi

@@ -132,6 +132,16 @@ assertDeepEqual(
   { focusRow: 'profile', profileIndex: 1 },
   'power keeps profile-row vertical movement when charge limit is unsupported'
 )
+assertDeepEqual(
+  power.moveFocus('limit', 0, 0, 1, true, false, 0),
+  { focusRow: 'limit', profileIndex: 0 },
+  'power keeps keyboard focus on charge limit when no power profiles exist'
+)
+assertDeepEqual(
+  power.moveFocus('profile', 0, 0, 1, false, false, 0),
+  { focusRow: '', profileIndex: 0 },
+  'power clears keyboard focus when neither charge limit nor power profiles exist'
+)
 const hour = 3600
 const now = 500 * hour + 120
 const chart = power.usageChart({
