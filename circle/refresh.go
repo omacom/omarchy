@@ -230,7 +230,7 @@ func ask(p *Peer, roster Roster) []byte {
 	// One that has no other address that works from here can be where the machine that added
 	// it found it. Once it answers there, with the right host key, that's its address.
 	port := cmp.Or(p.FoundPort, p.SSHPort, 22)
-	if p.SSHHost != "" || p.Route != "" || p.FoundAt == "" || scanHostKey(p.FoundAt, port) != p.HostKey {
+	if p.Route != "" || p.FoundAt == "" || p.SSHHost == p.FoundAt && p.SSHHostPort == port || scanHostKey(p.FoundAt, port) != p.HostKey {
 		return nil
 	}
 	store.change(func(c *Circle) error {
@@ -242,8 +242,9 @@ func ask(p *Peer, roster Roster) []byte {
 	return try()
 }
 
-// sayFarewell tells the others that this machine left, and gives the ones that didn't hear
-// it. Once one did, it tells the rest. Until then every refresh tries again, for a month.
+// sayFarewell tells the others that this machine left, and gives the ones that don't know
+// it yet. Every refresh tries those again, for a month: whoever did hear it passes it on,
+// but can't always reach a machine that's only on this one's network.
 func sayFarewell() (missed []string, heard bool) {
 	raw, err := os.ReadFile(store.farewell + "/left_at")
 	if err != nil {
@@ -266,24 +267,38 @@ func sayFarewell() (missed []string, heard bool) {
 	}); err != nil {
 		return nil, false
 	}
+	// One that's in a Circle with this machine again has nothing to hear.
+	current, err := store.read()
+	if err != nil {
+		return nil, false
+	}
+	for hostKey := range current.Peers {
+		delete(c.Peers, hostKey)
+	}
 	if then.reconnect(c) != nil {
 		return nil, false
 	}
 	peers := c.Sorted()
-	told := make([]bool, len(peers))
+	answers := make([]error, len(peers))
 	var telling sync.WaitGroup
 	for i, p := range peers {
-		telling.Go(func() { told[i] = then.sendRemoval(c, p, c.Self.HostKey, leftAt) })
+		telling.Go(func() { answers[i] = then.sendRemoval(c, p, c.Self.HostKey, leftAt) })
 	}
 	telling.Wait()
+	heard = c.Removed[c.Self.HostKey] >= leftAt || slices.Contains(answers, nil)
 	for i, p := range peers {
-		if !told[i] {
+		// One that doesn't let this machine in anymore heard it from another.
+		if answers[i] == nil || heard && strings.Contains(answers[i].Error(), "Permission denied") {
+			delete(c.Peers, p.HostKey)
+		} else {
 			missed = append(missed, p.Shown)
 		}
 	}
-	heard = len(missed) < len(peers)
-	if heard || now()-leftAt > 30*86400 {
+	if len(missed) == 0 || now()-leftAt > 30*86400 {
 		os.RemoveAll(store.farewell)
+	} else if heard {
+		c.remove(c.Self.HostKey, leftAt)
+		then.save(c)
 	}
 	return missed, heard
 }
@@ -295,9 +310,9 @@ func (s *Store) reconnect(c *Circle) error {
 	return errors.Join(s.writeKnownHosts(c), s.writeSSHConfig(c))
 }
 
-func (s *Store) sendRemoval(c *Circle, to *Peer, hostKey string, at Stamp) bool {
+func (s *Store) sendRemoval(c *Circle, to *Peer, hostKey string, at Stamp) error {
 	_, err := s.exchange(to.Shown, c.Removal(hostKey, at))
-	return err == nil
+	return err
 }
 
 // updateTimer refreshes every few minutes while there are other machines, ones that don't
@@ -307,7 +322,7 @@ func updateTimer(c *Circle) {
 		return
 	}
 	const name = "omarchy-circle-refresh"
-	units := filepath.Join(cmp.Or(os.Getenv("XDG_CONFIG_HOME"), home+"/.config"), "systemd/user")
+	units := home + "/.config/systemd/user"
 	systemctl := func(args ...string) { command("30", append([]string{"systemctl", "--user"}, args...)...).Run() }
 	if len(c.Peers) == 0 {
 		left, err := authorizedPeers()

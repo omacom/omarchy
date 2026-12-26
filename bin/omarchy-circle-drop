@@ -94,6 +94,8 @@ done
 # Choosing and packing takes time, and another machine can have the name by now.
 CURRENT_NAME=$(circle_peer_by_host_key "$PEER_KEY")
 [[ -n $CURRENT_NAME ]] || fail "peer '$PEER' is not in Circle." "$(omarchy-i18n circle.dropPeerMissing "$PEER")"
+# SSH's side of a new name can still be on its way.
+[[ $CURRENT_NAME == "$PEER" ]] || omarchy-circle-core ssh-config
 PEER="$CURRENT_NAME"
 
 SELF_NAME=$(jq -r '.self.name // ""' "$CIRCLE_CONFIG")

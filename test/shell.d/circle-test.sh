@@ -371,7 +371,7 @@ grep -q "IdentityAgent \"$XDG_RUNTIME_DIR/ssh-tpm-agent.sock\"" "$ssh_cfg" || fa
 pass "rekey switches Circle to TPM key and pins IdentityAgent"
 
 # A TPM reset can replace the key without changing either path.
-peer_socket() { ssh -G -F "$ssh_cfg" nyc-a2 2>/dev/null | sed -n 's/^controlpath //p'; }
+peer_socket() { sed -n '/^Host nyc-a2$/,/^$/s/.*# Connection //p' "$ssh_cfg"; }
 before_reset=$(peer_socket)
 cp "$test_dir/ecdsa.pub" "$HOME/.ssh/id_tpm.pub"
 run_circle rekey >/dev/null
@@ -545,11 +545,11 @@ cat >"$test_dir/timer-bin/systemctl" <<SH
 #!/bin/bash
 echo "\$*" >>"$test_dir/systemctl.log"
 [[ \$* != *enable* ]] || for unit in omarchy-circle-refresh.{service,timer}; do
-  cmp -s "$ROOT/default/systemd/user/\$unit" "$test_dir/timer/systemd/user/\$unit" || echo "not installed: \$unit" >>"$test_dir/systemctl.log"
+  cmp -s "$ROOT/default/systemd/user/\$unit" "$HOME/.config/systemd/user/\$unit" || echo "not installed: \$unit" >>"$test_dir/systemctl.log"
 done
 SH
 chmod +x "$test_dir/timer-bin/systemctl"
-timer_circle() { OMARCHY_CIRCLE_NO_TIMER="" OMARCHY_CIRCLE_CONFIG_HOME="$test_dir/timer" XDG_CONFIG_HOME="$test_dir/timer" PATH="$test_dir/timer-bin:$PATH" run_circle "$@"; }
+timer_circle() { OMARCHY_CIRCLE_NO_TIMER="" OMARCHY_CIRCLE_CONFIG_HOME="$test_dir/timer" XDG_CONFIG_HOME="$test_dir/elsewhere" PATH="$test_dir/timer-bin:$PATH" run_circle "$@"; }
 mkdir "$test_dir/locked"
 timer_circle refresh
 [[ ! -e $test_dir/systemctl.log ]] || fail "an empty Circle needs no timer" "$(<"$test_dir/systemctl.log")"
@@ -577,13 +577,13 @@ roster "$(member timed "$quick_key" 6 "{\"ssh_pubkey\": \"$(new_key timed_rekeye
 ! timer_circle remove timed >/dev/null 2>&1 || fail "removing a machine reports an older key of its that's still let in"
 chmod 700 "$test_dir/locked"
 # A failure with the timer keeps nobody from the news.
-mv "$test_dir/timer/systemd" "$test_dir/timer/systemd.off"
-touch "$test_dir/timer/systemd"
+mv "$HOME/.config/systemd" "$HOME/.config/systemd.off"
+touch "$HOME/.config/systemd"
 roster "$(member timed-too "$(new_key timed_too)" 5)" | timer_circle refresh --merge 2>/dev/null | jq -e '.members | length == 2' >/dev/null ||
   fail "a refresh goes on when the timer can't be set up"
 timer_circle remove timed-too >/dev/null 2>&1
-rm "$test_dir/timer/systemd"
-mv "$test_dir/timer/systemd.off" "$test_dir/timer/systemd"
+rm "$HOME/.config/systemd"
+mv "$HOME/.config/systemd.off" "$HOME/.config/systemd"
 timer_circle refresh
 grep -q -- "disable --now omarchy-circle-refresh.timer" "$test_dir/systemctl.log" || fail "the timer stops with the last machine"
 ln -sfn "$real_ak" "$HOME/.ssh/authorized_keys"
@@ -659,6 +659,11 @@ if names_circle add pinned.local >/dev/null 2>"$test_dir/taken.err"; then
 fi
 grep -q "HOST KEY CHANGED for 'pinned.local'" "$test_dir/taken.err" || fail "add explains the user's own pin" "$(<"$test_dir/taken.err")"
 rsa_key=$(ssh-keygen -q -t rsa -b 2048 -N "" -f "$test_dir/rsa" && cut -d' ' -f1,2 "$test_dir/rsa.pub")
+printf 'pinned.local %s\n[pinned.local]:2222 %s\n' "$host_key_b" "$rsa_key" >"$HOME/.ssh/known_hosts"
+if names_circle add pinned.local:2222 >/dev/null 2>"$test_dir/taken.err"; then
+  fail "add refuses a host key that differs from the one at that port"
+fi
+grep -qF "HOST KEY CHANGED for '[pinned.local]:2222'" "$test_dir/taken.err" || fail "another server on port 22 has nothing to do with it" "$(<"$test_dir/taken.err")"
 printf 'pinned.local %s\n' "$rsa_key" >"$HOME/.ssh/known_hosts"
 if names_circle add pinned.local >/dev/null 2>"$test_dir/taken.err"; then
   fail "add refuses a host that can't show the kind of key the user has for it"
@@ -748,7 +753,7 @@ while [[ \${1:-} == -* ]]; do shift 2; done
 [[ ! -e "$test_dir/ring/\$1/moved" ]] || grep -q "HostName 192.168.1.90" "\$config" || exit 255
 [[ ! -e "$test_dir/ring/\$1/lan-only" ]] || grep -q "HostName \$1.local" "\$config" || exit 255
 # It only lets in who is in its authorized_keys.
-grep -qF "\$(cut -d' ' -f2 "\$HOME/.ssh/id_ed25519.pub")" "$test_dir/ring/\$1/.ssh/authorized_keys" || exit 255
+grep -qF "\$(cut -d' ' -f2 "\$HOME/.ssh/id_ed25519.pub")" "$test_dir/ring/\$1/.ssh/authorized_keys" || { echo "Permission denied" >&2; exit 255; }
 echo "\$1" >>"$test_dir/exchanges.log"
 "$test_dir/ring-bin/on" "\$1" refresh --merge
 STUB
@@ -830,6 +835,9 @@ jq -c '{version: 2, members: [.self | . + {ssh_user: .user}], removed: {}}' "$(r
 [[ $(ring_peers bob) == "[]" ]] || fail "one that hasn't heard yet doesn't bring it back" "$(ring_peers bob)"
 on cleo refresh >/dev/null
 [[ $(ring_peers cleo) == '["ada"]' ]] || fail "leaving gets around" "$(ring_peers cleo)"
+[[ -e $test_dir/ring/bob/.config/omarchy/circle/farewell ]] || fail "a machine that left keeps telling the ones that were off"
+on bob refresh >/dev/null
+[[ ! -e $test_dir/ring/bob/.config/omarchy/circle/farewell ]] || fail "it stops once the last one doesn't let it in anymore"
 
 # A machine that's out can still have another key that lets it in here. It adds nobody.
 gone_key=$(new_key gone)
@@ -854,6 +862,15 @@ out=$(on ada refresh 2>&1)
 [[ $out == *"cleo: synced"* && $(jq -r '.peers.cleo | [.via, .ssh_host, .ssh_host_port] | join(" ")' "$(ring_cfg ada)") == "ssh 192.168.1.90 2222" ]] ||
   fail "a machine is found where another one added it" "$out $(jq -c .peers.cleo "$(ring_cfg ada)")"
 rm "$test_dir/ring/cleo/moved" "$test_dir/ring-bin/ssh-keyscan"
+# Its address there can change, while its name on the local network still works.
+edit_circle "$(ring_cfg ada)" '.peers.cleo |= . + {via: "ssh", ssh_host: "192.168.1.90", ssh_host_port: 2222, found_at: "192.168.1.90", found_port: 2222, lan_host: "cleo.local"}'
+printf '#!/bin/bash\n[[ "$*" != *" cleo.local" ]] || echo "${!#} %s"\n' "$(jq -r .self.host_key "$(ring_cfg cleo)")" >"$test_dir/ring-bin/ssh-keyscan"
+printf '#!/bin/bash\necho "=;eth0;IPv4;cleo;_ssh._tcp;local;cleo.local;192.168.1.91;22;"\n' >"$test_dir/ring-bin/avahi-browse"
+chmod +x "$test_dir/ring-bin"/{ssh-keyscan,avahi-browse}
+touch "$test_dir/ring/cleo/lan-only"
+out=$(on ada refresh 2>&1)
+[[ $out == *"cleo: synced"* ]] || fail "a machine whose address changed is found by its local name" "$out $(jq -c .peers.cleo "$(ring_cfg ada)")"
+rm "$test_dir/ring/cleo/lan-only" "$test_dir/ring-bin"/{ssh-keyscan,avahi-browse}
 pass "machines that left add nobody, and ones without an address are found"
 
 # A machine that's removed lets go as well, unless it's off.
@@ -891,6 +908,18 @@ rm "$test_dir/ring/ada/off"
 on bob refresh >/dev/null
 [[ $(ring_peers ada) == "[]" && -z $(ring_keys ada) ]] || fail "a machine that left tells the others once they're on" "$(ring_peers ada)"
 [[ ! -e $test_dir/ring/bob/.config/omarchy/circle/farewell ]] || fail "it stops telling them once they know"
+# One that heard can't always reach the rest, like a machine that's only on this network.
+for name in ada bob cleo; do edit_circle "$(ring_cfg "$name")" '.removed = {} | .peers = {} | .self.added_at = 99999999999'; done
+ring_members=()
+for name in ada bob cleo; do ring_members+=("$(jq -c '.self | . + {ssh_user: .user}' "$(ring_cfg "$name")")"); done
+for name in ada bob cleo; do roster "${ring_members[@]}" | on "$name" refresh --merge >/dev/null; done
+touch "$test_dir/ring/cleo/off"
+on bob leave >/dev/null 2>&1
+rm "$test_dir/ring/cleo/off"
+[[ $(ring_peers ada) == '["cleo"]' && $(ring_peers cleo) == '["ada","bob"]' ]] || fail "only one of the two has heard" "$(ring_peers ada) $(ring_peers cleo)"
+on bob refresh >/dev/null
+[[ $(ring_peers cleo) == '["ada"]' && ! -e $test_dir/ring/bob/.config/omarchy/circle/farewell ]] ||
+  fail "a machine that left tells each of the others itself" "$(ring_peers cleo)"
 # The power can go right after it said it leaves, before it let go of anyone.
 for name in ada bob; do edit_circle "$(ring_cfg "$name")" '.removed = {} | .peers = {} | .self.added_at = 5'; done
 for pair in "ada bob" "bob ada"; do
@@ -1021,8 +1050,9 @@ cat >"$sshd_omarchy/bin/omarchy-security-sshd" <<STUB
 #!/bin/bash
 printf '%s\n' "\$*" >>"$sshd_calls"
 cp "$cfg" "$sshd_roster" || exit 98
-grep -q "circle:" "\$HOME/.ssh/authorized_keys" || exit 99
-[[ -z \${STUB_LOCK:-} ]] || chmod 500 "\$STUB_LOCK"
+! grep -q "circle:setup-peer" "\$HOME/.ssh/authorized_keys" || exit 99
+# Others can bring news while this waits for a password.
+timeout 5 omarchy-circle-core share waiting yes || exit 97
 exit "\${STUB_SSHD_RC:-0}"
 STUB
 chmod +x "$sshd_omarchy/bin/omarchy-security-sshd"
@@ -1042,7 +1072,7 @@ chmod +x "$sshd_stub_bin/systemctl"
 OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=1 \
   PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" \
   "$sshd_omarchy/bin/omarchy-circle-add" --name setup-peer -- nyc-a2 >/dev/null
-grep -qxF -- "--existing-keys" "$sshd_calls" || fail "circle add automatically enables sshd with --existing-keys when inactive"
+grep -qxF -- "--no-key" "$sshd_calls" || fail "circle add automatically enables sshd when inactive, before it lets the machine in"
 jq -e '.peers["setup-peer"] == null' "$sshd_roster" >/dev/null || fail "pending SSH setup leaves the peer out of the shared roster"
 jq -e '.peers["setup-peer"] != null' "$cfg" >/dev/null || fail "successful SSH setup publishes the peer"
 run_circle remove setup-peer >/dev/null 2>&1
@@ -1058,9 +1088,6 @@ if OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE
   "$sshd_omarchy/bin/omarchy-circle-add" --name rollback-peer -- nyc-a2 >/dev/null 2>&1; then
   fail "circle add fails when enabling local sshd fails"
 fi
-OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=1 STUB_LOCK="$HOME/.config/omarchy" \
-  PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" \
-  "$sshd_omarchy/bin/omarchy-circle-add" --name rollback-peer -- nyc-a2 >/dev/null 2>&1 && fail "circle add fails when the Circle can't be saved"
 ! jq -e '.peers["rollback-peer"]' "$cfg" >/dev/null 2>&1 || fail "failed sshd setup rolls back peer from circle.json"
 ! grep -q "circle:rollback-peer" "$real_ak" || fail "failed sshd setup rolls back peer from authorized_keys"
 ! grep -q "circle-rollback-peer" "$kh" || fail "failed sshd setup rolls back peer from known_hosts"
@@ -1181,6 +1208,11 @@ jq -e 'any(.[]; .id == "pkgplugin" and .source == "package")' <<<"$pkg_json" >/d
   fail "circle plugins loads package-installed manifests from system plugins dir" "$pkg_json"
 jq -e 'any(.[]; .id == "hookonly" and (.hooks.reconcile[0] | endswith("/true")))' <<<"$pkg_json" >/dev/null ||
   fail "circle plugins loads a plugin that only has hooks" "$pkg_json"
+printf '%s' '{"circle": 1, "id": "hookonly", "name": "Mine", "icon": "★", "command": ["true"]}' >"$user_plugins/hookonly.json"
+OMARCHY_CIRCLE_SYSTEM_PLUGINS_DIR="$sys_plugins" run_circle plugins --json |
+  jq -e 'any(.[]; .id == "hookonly" and .name == "Mine" and (.hooks.reconcile[0] | endswith("/true")))' >/dev/null ||
+  fail "an override that says nothing about hooks keeps them"
+rm "$user_plugins/hookonly.json"
 pass "circle plugins loads package & user Folio-style manifests and resolves executables from PATH"
 
 # Plugins get to follow every change, and a broken one doesn't stop the others.

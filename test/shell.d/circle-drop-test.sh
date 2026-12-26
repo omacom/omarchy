@@ -290,6 +290,7 @@ STUB
 cat >"$test_dir/bin/ssh" <<STUB
 #!/bin/bash
 pins=\$(/usr/bin/ssh -G "\$@" 2>/dev/null | sed -n 's/^userknownhostsfile //p')
+[[ \$(/usr/bin/ssh -G "\$@" | sed -n 's/^hostname //p') == "100.121.105.104" ]] || exit 1
 grep -Fxq "circle-renamed-a2 $host_key" "\$pins" || exit 1
 cat >/dev/null
 echo "\$8" >"$test_dir/sent-to"

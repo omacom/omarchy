@@ -572,6 +572,8 @@ command_file_usable() {
   local file="$2"
 
   [[ -f $file && -x $file ]] || return 1
+  # The program inside omarchy circle, not a command.
+  [[ ${file##*/} != "omarchy-circle-core" ]] || return 1
 
   # A dev checkout replaces the runtime commands linked from the packaged tree.
   [[ $dir == "$OMARCHY_BIN_DIR" || ! $OMARCHY_PACKAGED_BIN_DIR/${file##*/} -ef $file ]]

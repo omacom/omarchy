@@ -62,7 +62,7 @@ func remove(args []string) error {
 	var telling sync.WaitGroup
 	telling.Go(func() {
 		before, err := then.load()
-		knows = err == nil && then.reconnect(before) == nil && then.sendRemoval(before, &p, p.HostKey, at)
+		knows = err == nil && then.reconnect(before) == nil && then.sendRemoval(before, &p, p.HostKey, at) == nil
 	})
 	refresh(true, "")
 	telling.Wait()
@@ -104,7 +104,7 @@ func leave(args []string) error {
 	}
 	name := ""
 	// Its own side goes first, so stopping this halfway doesn't leave the others let in.
-	// What it takes to tell them is kept until one of them knows.
+	// What it takes to tell them is kept until they know.
 	if _, err := store.change(func(c *Circle) error {
 		if len(c.Peers) == 0 {
 			return nil
@@ -146,7 +146,7 @@ func leave(args []string) error {
 	if !heard {
 		fmt.Fprintf(os.Stderr, "The others couldn't be reached. This machine tells them once they can be, or run 'omarchy circle remove %s' on one of them.\n", name)
 	} else if len(missed) > 0 {
-		fmt.Fprintf(os.Stderr, "Couldn't reach %s. The others pass it on.\n", strings.Join(missed, " "))
+		fmt.Fprintf(os.Stderr, "Couldn't reach %s yet. The others pass it on, and this machine keeps trying too.\n", strings.Join(missed, " "))
 	}
 	return nil
 }

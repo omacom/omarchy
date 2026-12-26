@@ -212,6 +212,15 @@ func authorize(tag, key, options string) error {
 	return failure(cmd)
 }
 
+// withStderr is the error of a program with what it said.
+func withStderr(err error) error {
+	var failed *exec.ExitError
+	if errors.As(err, &failed) {
+		return errors.New(strings.TrimSpace(string(failed.Stderr)))
+	}
+	return err
+}
+
 // failure has what a program said with the error.
 func failure(cmd *exec.Cmd) error {
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -307,7 +316,8 @@ func (s *Store) exchange(name string, roster Roster) ([]byte, error) {
 	cmd := command("90", "ssh", "-F", s.sshConfig, "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ControlPath=none",
 		name, "omarchy-circle-refresh --merge")
 	cmd.Stdin = bytes.NewReader(raw)
-	return cmd.Output()
+	out, err := cmd.Output()
+	return out, withStderr(err)
 }
 
 // findLANPeer looks for a peer that isn't where it was. Machines with the same hostname can
@@ -319,7 +329,9 @@ func findLANPeer(p *Peer) bool {
 	}
 	number := regexp.MustCompile(`-[0-9]+$`)
 	base := number.ReplaceAllString(current, "")
-	tried := map[string]bool{p.LANHost: true}
+	// An address it was found at once can be out of date, while its name still works.
+	outdated := p.Via == "ssh" && p.Route == "" && p.SSHHost == p.FoundAt
+	tried := map[string]bool{p.LANHost: !outdated}
 	for _, a := range browse("3") {
 		name := strings.TrimSuffix(a.host, ".local")
 		if tried[a.host] || !hostPattern.MatchString(a.host) || name != base && number.ReplaceAllString(name, "") != base {
@@ -330,6 +342,9 @@ func findLANPeer(p *Peer) bool {
 			_, err := store.change(func(c *Circle) error {
 				if peer := c.Peers[p.HostKey]; peer != nil {
 					peer.LANHost = a.host
+					if outdated && peer.SSHHost == p.SSHHost {
+						peer.SSHHost, peer.SSHHostPort = "", 0
+					}
 				}
 				return nil
 			})

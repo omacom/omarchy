@@ -182,11 +182,7 @@ func probe(user, address string, port int, hostKey, lanHost string, id Identity)
 	cmd := command("90", append(args, user+"@"+address, fmt.Sprintf("sh -s -- '%s' '%s'", lanHost, selfHostKey()))...)
 	cmd.Stdin = strings.NewReader(probeScript)
 	out, err := cmd.Output()
-	var failed *exec.ExitError
-	if errors.As(err, &failed) {
-		err = errors.New(strings.TrimSpace(string(failed.Stderr)))
-	}
-	return string(out), err
+	return string(out), withStderr(err)
 }
 
 // peerAt finds a peer with another host key at an address.
@@ -330,7 +326,7 @@ func add(args []string) error {
 	if settings.alias == "" {
 		pinNames = []string{o.target, address}
 		if port != 22 {
-			pinNames = append(pinNames, fmt.Sprintf("[%s]:%d", o.target, port), fmt.Sprintf("[%s]:%d", address, port))
+			pinNames = []string{fmt.Sprintf("[%s]:%d", o.target, port), fmt.Sprintf("[%s]:%d", address, port)}
 		}
 	}
 	for _, name := range pinNames {
@@ -424,6 +420,13 @@ func add(args []string) error {
 		}
 	}
 
+	// Before it's added and let in, and without the lock, since it can ask for a password.
+	if err := startSSHServer(name); err != nil {
+		return err
+	}
+	// From here on it's added.
+	finishAnyway()
+
 	var selfName string
 	_, err = store.change(func(c *Circle) error {
 		selfName = c.Self.Name
@@ -449,15 +452,6 @@ func add(args []string) error {
 		} else {
 			peer.NamedAt = max(peer.NamedAt, known.NamedAt+1)
 		}
-		shown := peer.Name
-		if known != nil && o.name == "" {
-			shown = known.Shown
-		}
-		if err := startSSHServer(shown, peer.SSHPubkey); err != nil {
-			return err
-		}
-		// From here on it's added.
-		finishAnyway()
 
 		// Record its own identity only when it isn't the one for all of them.
 		if id.File != c.Self.IdentityFile {
@@ -482,10 +476,6 @@ func add(args []string) error {
 		return nil
 	})
 	if err != nil {
-		// Its key can be let in already.
-		if undo := store.locked(func(c *Circle) error { return syncAuthorizedKeys(c, c.shownNames()) }); undo != nil {
-			fmt.Fprintln(os.Stderr, "omarchy-circle-add: could not restore the authorized keys.", undo)
-		}
 		return err
 	}
 
@@ -563,20 +553,13 @@ func ownAddresses() []string {
 }
 
 // startSSHServer turns on the SSH server here if it's off, so the new machine can connect
-// back. That takes an authorized key, so its key is let in before it's in the Circle.
-func startSSHServer(name, pubkey string) error {
+// back.
+func startSSHServer(name string) error {
 	if os.Getenv("OMARCHY_CIRCLE_NO_SSHD_CHECK") != "" || command("10", "systemctl", "is-active", "--quiet", "sshd.service").Run() == nil {
 		return nil
 	}
-	// Caught here, so Ctrl-C stops the setup and this can still put things back.
-	signal.Notify(make(chan os.Signal, 1), syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM)
-	if !isAuthorized(name, pubkey) {
-		if err := authorize("circle:"+name, pubkey, keyOptions(pubkey)); err != nil {
-			return err
-		}
-	}
 	// It can ask for a password, so it gets the terminal.
-	setup := exec.Command(helper("omarchy-security-sshd"), "--existing-keys")
+	setup := exec.Command(helper("omarchy-security-sshd"), "--no-key")
 	setup.Stdin, setup.Stdout, setup.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if setup.Run() != nil {
 		return fmt.Errorf("failed to enable local SSH server; run 'omarchy security sshd' so %s can connect back.", name)

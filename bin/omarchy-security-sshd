@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Set up the OpenSSH server with an authorized SSH key, or disable it
-# omarchy:args=[--key=<public-key>] [--gh-keys <github-username>] [--existing-keys] [--active|--disable]
+# omarchy:args=[--key=<public-key>] [--gh-keys <github-username>] [--no-key] [--active|--disable]
 # omarchy:examples=omarchy-security-sshd | omarchy-security-sshd --gh-keys dhh | omarchy-security-sshd --key="ssh-ed25519 AAAA... user@host" | omarchy-security-sshd --disable
 # omarchy:requires-sudo=true
 
@@ -10,7 +10,7 @@ set -e
 AUTHORIZED_KEYS="$HOME/.ssh/authorized_keys"
 KEY=""
 GITHUB_USER=""
-EXISTING_KEYS=0
+NO_KEY=0
 ACTION="setup"
 
 # Checked while parsing, before anything is installed or opened: an empty or
@@ -45,8 +45,8 @@ while (( $# > 0 )); do
     GITHUB_USER="${1:-}"
     require_github_user "$GITHUB_USER"
     ;;
-  --existing-keys)
-    EXISTING_KEYS=1
+  --no-key)
+    NO_KEY=1
     ;;
   --active | --disable)
     if [[ $ACTION != "setup" ]]; then
@@ -56,7 +56,7 @@ while (( $# > 0 )); do
     ACTION=${1#--}
     ;;
   -h | --help)
-    echo "Usage: omarchy-security-sshd [--key=<public-key>] [--gh-keys <github-username>] [--existing-keys] [--active|--disable]"
+    echo "Usage: omarchy-security-sshd [--key=<public-key>] [--gh-keys <github-username>] [--no-key] [--active|--disable]"
     echo
     echo "Sets up the OpenSSH server, opens the SSH port in the UFW firewall,"
     echo "and authorizes an SSH key (from GitHub, pasted, or passed via --key)."
@@ -65,6 +65,7 @@ while (( $# > 0 )); do
     echo
     echo "Passing --key or --gh-keys skips the prompts, so the command can run"
     echo "unattended from a script or a fresh machine's first login."
+    echo "--no-key sets up a server that's off without authorizing another key."
     echo
     echo "--active succeeds when the server is enabled. --disable stops it,"
     echo "removes the standard SSH firewall rules, and offers to remove the"
@@ -79,12 +80,12 @@ while (( $# > 0 )); do
   shift
 done
 
-if (( ( ${#KEY} > 0 ) + ( ${#GITHUB_USER} > 0 ) + EXISTING_KEYS > 1 )); then
-  echo "omarchy-security-sshd: pass only one of --key, --gh-keys, or --existing-keys." >&2
+if (( ( ${#KEY} > 0 ) + ( ${#GITHUB_USER} > 0 ) + NO_KEY > 1 )); then
+  echo "omarchy-security-sshd: pass only one of --key, --gh-keys, or --no-key." >&2
   exit 2
 fi
 
-if [[ $ACTION != "setup" ]] && (( ${#KEY} > 0 || ${#GITHUB_USER} > 0 || EXISTING_KEYS )); then
+if [[ $ACTION != "setup" ]] && (( ${#KEY} > 0 || ${#GITHUB_USER} > 0 || NO_KEY )); then
   echo "omarchy-security-sshd: key options are only available during setup." >&2
   exit 2
 fi
@@ -161,18 +162,18 @@ authorize_pasted_key() {
   authorize_key "$key" || exit 1
 }
 
-# Only called after a key is authorized. Disabling password authentication
-# before then could lock the owner out of the machine.
+# Disabling password authentication before a key is authorized could lock the
+# owner out of the machine, unless the server is off and nobody comes in yet.
 disable_password_auth() {
   local config=/etc/ssh/sshd_config.d/10-omarchy-hardening.conf
   local effective_config
 
-  if [[ ! -s $AUTHORIZED_KEYS ]]; then
+  if [[ ! -s $AUTHORIZED_KEYS ]] && { (( ! NO_KEY )) || systemctl is-active --quiet sshd.service; }; then
     echo -e "\e[31mCannot disable SSH password authentication without an authorized key.\e[0m" >&2
     return 1
   fi
 
-  echo "Disabling SSH password authentication, now that a key is authorized..."
+  echo "Disabling SSH password authentication..."
   sudo install -Dm644 /dev/stdin "$config" <<'CONF'
 # Written by omarchy-security-sshd once an SSH key was authorized.
 # Delete this file and reload sshd to allow password logins again.
@@ -202,17 +203,6 @@ CONF
 }
 
 setup_sshd() {
-  if (( EXISTING_KEYS )); then
-    # ssh-keygen reads a private key too, but the server doesn't.
-    if [[ ! -s $AUTHORIZED_KEYS ]] || grep -q -- "^-----BEGIN " "$AUTHORIZED_KEYS" ||
-      ! ssh-keygen -lf "$AUTHORIZED_KEYS" >/dev/null 2>&1; then
-      echo -e "\e[31mNo valid authorized SSH keys found in $AUTHORIZED_KEYS.\e[0m" >&2
-      exit 1
-    fi
-    chmod 700 "$HOME/.ssh"
-    chmod 600 "$AUTHORIZED_KEYS"
-  fi
-
   echo -e "\e[32mSetting up SSH server access with key-based authentication.\n\e[0m"
 
   # Nothing listens and no port opens until a key is authorized and passwords are
@@ -220,8 +210,8 @@ setup_sshd() {
   install_openssh
 
   echo
-  if (( EXISTING_KEYS )); then
-    echo "Using existing authorized keys in $AUTHORIZED_KEYS."
+  if (( NO_KEY )); then
+    echo "Only keys in $AUTHORIZED_KEYS are let in."
   elif [[ -n $KEY ]]; then
     authorize_key "$KEY" || exit 1
   elif [[ -n $GITHUB_USER ]]; then
@@ -246,6 +236,10 @@ setup_sshd() {
   # sshd brings this up whenever it starts, but it can already have been running.
   sudo systemctl start omarchy-ssh-advertise.service 2>/dev/null || true
 
+  if (( NO_KEY )); then
+    echo -e "\e[32m\nThe SSH server is running.\e[0m"
+    return
+  fi
   echo -e "\e[32m\nPerfect! The SSH server is running and your key is authorized.\e[0m"
   echo "Password logins are off; this machine now accepts authorized keys only."
   echo "You can now connect with: ssh $USER@$(hostname)"

@@ -12,12 +12,9 @@ function text(value) {
   return s.length > MAX_TEXT ? s.substring(0, MAX_TEXT) : s
 }
 
-function shortName(name) {
-  return String(name || "").split(".")[0].toLowerCase()
-}
-
+// A Circle name can have dots in it: box.work and box.home are two machines.
 function sameHost(a, b) {
-  return shortName(a) !== "" && shortName(a) === shortName(b)
+  return !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase()
 }
 
 function parseJson(raw) {

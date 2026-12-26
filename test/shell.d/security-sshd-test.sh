@@ -213,47 +213,23 @@ grep -q "Password logins are off" "$test_dir/mixed-gh.output" ||
   fail "SSH setup finishes hardening after authorizing valid GitHub keys"
 pass "SSH setup saves valid keys and completes when a GitHub key list contains an invalid entry"
 
-mkdir -p "$test_dir/existing-empty/home" "$test_dir/existing-empty/root"
-: >"$test_dir/existing-empty.calls"
-if HOME="$test_dir/existing-empty/home" TEST_ROOT="$test_dir/existing-empty/root" CALL_LOG="$test_dir/existing-empty.calls" \
-  PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --existing-keys >/dev/null 2>&1; then
-  fail "SSH setup --existing-keys must fail when authorized_keys is missing"
-fi
-[[ ! -s $test_dir/existing-empty.calls ]] || fail "--existing-keys with no keys must fail before touching the system"
-
-mkdir -p "$test_dir/existing-empty/home/.ssh"
-printf '  # %s\nnot-an-ssh-key\n' "$public_key" >"$test_dir/existing-empty/home/.ssh/authorized_keys"
-if HOME="$test_dir/existing-empty/home" TEST_ROOT="$test_dir/existing-empty/root" CALL_LOG="$test_dir/existing-empty.calls" \
-  PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --existing-keys >/dev/null 2>&1; then
-  fail "SSH setup --existing-keys must reject commented-out and invalid keys"
-fi
-[[ ! -s $test_dir/existing-empty.calls ]] || fail "--existing-keys with no valid keys must fail before touching the system"
-
+no_key() {
+  HOME="$test_dir/no-key/home" TEST_ROOT="$test_dir/no-key/root" CALL_LOG="$test_dir/no-key.calls" \
+    PATH="$1:$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --no-key "${@:2}"
+}
+mkdir -p "$test_dir/no-key/home" "$test_dir/no-key/root" "$test_dir/no-key/off"
+printf '#!/bin/bash\n[[ $1 != "is-active" ]] || exit 1\nexec "%s/systemctl" "$@"\n' "$stub_bin" >"$test_dir/no-key/off/systemctl"
+chmod +x "$test_dir/no-key/off/systemctl"
 status=0
-HOME="$test_dir/existing-empty/home" TEST_ROOT="$test_dir/existing-empty/root" CALL_LOG="$test_dir/existing-empty.calls" \
-  PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --existing-keys --key="$public_key" >/dev/null 2>&1 || status=$?
-(( status == 2 )) || fail "--existing-keys rejects combining with --key"
-
-mkdir -p "$test_dir/existing-ok/home/.ssh" "$test_dir/existing-ok/root"
-printf 'restrict,command="echo circle peer" %s circle:nyc-a2\n' "$(cut -d' ' -f1,2 <<<"$public_key")" >"$test_dir/existing-ok/home/.ssh/authorized_keys"
-chmod 770 "$test_dir/existing-ok/home/.ssh"
-chmod 660 "$test_dir/existing-ok/home/.ssh/authorized_keys"
-: >"$test_dir/existing-ok.calls"
-HOME="$test_dir/existing-ok/home" TEST_ROOT="$test_dir/existing-ok/root" CALL_LOG="$test_dir/existing-ok.calls" \
-  PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --existing-keys \
-  >"$test_dir/existing-ok.output" 2>&1 || fail "SSH setup --existing-keys succeeds when authorized_keys is populated"
-(( $(wc -l <"$test_dir/existing-ok/home/.ssh/authorized_keys") == 1 )) ||
-  fail "--existing-keys must not duplicate keys in authorized_keys"
-[[ $(stat -c %a "$test_dir/existing-ok/home/.ssh") == "700" && $(stat -c %a "$test_dir/existing-ok/home/.ssh/authorized_keys") == "600" ]] ||
-  fail "--existing-keys secures existing SSH key permissions"
-grep -q "systemctl reload-or-restart sshd.service" "$test_dir/existing-ok.calls" ||
-  fail "--existing-keys enables and starts sshd.service"
-pass "SSH setup --existing-keys hardens and starts sshd using existing authorized_keys"
-
-cp "$test_dir/key" "$test_dir/existing-ok/home/.ssh/authorized_keys"
-: >"$test_dir/private.calls"
-! HOME="$test_dir/existing-ok/home" TEST_ROOT="$test_dir/existing-ok/root" CALL_LOG="$test_dir/private.calls" \
-  PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --existing-keys >/dev/null 2>&1 ||
-  fail "SSH setup --existing-keys refuses a private key, which lets nobody in"
-[[ ! -s $test_dir/private.calls ]] || fail "SSH setup changes nothing without a usable key" "$(<"$test_dir/private.calls")"
-pass "SSH setup never takes a private key for an authorized one"
+no_key "$test_dir/no-key/off" --key="$public_key" >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "--no-key rejects combining with --key"
+: >"$test_dir/no-key.calls"
+no_key "$test_dir/no-key/off" >"$test_dir/no-key.output" 2>&1 || fail "SSH setup --no-key works before anyone is let in" "$(<"$test_dir/no-key.output")"
+[[ ! -e $test_dir/no-key/home/.ssh/authorized_keys ]] || fail "SSH setup --no-key lets nobody in"
+grep -q "systemctl reload-or-restart sshd.service" "$test_dir/no-key.calls" || fail "SSH setup --no-key starts the server" "$(<"$test_dir/no-key.calls")"
+grep -q "^PasswordAuthentication no" "$test_dir/no-key/root/etc/ssh/sshd_config.d/10-omarchy-hardening.conf" || fail "SSH setup --no-key turns passwords off"
+printf '#!/bin/bash\nexit 0\n' >"$test_dir/no-key/off/systemctl"
+: >"$test_dir/no-key.calls"
+! no_key "$test_dir/no-key/off" >/dev/null 2>&1 || fail "SSH setup --no-key doesn't lock out whoever logs in with a password"
+! grep -q "sshd_config.d" "$test_dir/no-key.calls" || fail "SSH setup --no-key leaves a running server's passwords alone"
+pass "SSH setup --no-key starts a server that lets nobody in yet"

@@ -37,6 +37,9 @@ themes/, applications/, config/. Files installed at fixed system paths
 creation) are NOT covered — for those, use omarchy-dev-pkg-test to build
 and install the package from the checkout.
 
+Circle's core is a Go program, built into the checkout's bin/ here. Link
+again after changing circle/.
+
 Also writes $sudoers_file so sudo resolves omarchy-*
 from the checkout instead of the packaged copies, and links every agent
 harness's Omarchy skills to the checkout's. Those take effect immediately,
@@ -112,6 +115,11 @@ fi
 sudo install -Dm440 -o root -g root "$staged_sudoers" "$sudoers_file"
 
 echo "Pointed Omarchy at $target"
+if [[ -e $target/circle/go.mod ]]; then
+  if omarchy-cmd-missing go || ! (cd "$target/circle" && CGO_ENABLED=0 go build -trimpath -o ../bin/omarchy-circle-core .); then
+    echo "Warning: couldn't build Circle's core, which takes Go. Circle keeps using the packaged one." >&2
+  fi
+fi
 echo "sudo now resolves omarchy-* from $target/bin"
 
 # Agents read the skills of the code they run. The checkout's own command
