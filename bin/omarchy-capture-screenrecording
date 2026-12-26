@@ -358,6 +358,20 @@ end_launched_recorder() {
   wait "$pid" 2>/dev/null
 }
 
+# Reads what gpu-screen-recorder logs. Once a write finds the disk full it goes on
+# running but never writes again, even with space free, and only its log says so.
+# This reads to the end, as a log nobody reads any more would kill the recorder.
+watch_recorder_log() {
+  local line told=false
+  while IFS= read -r line; do
+    echo "$line" >>"$LOG_FILE"
+    if [[ $told == "false" && $line == *"write frame"*"No space left on device"* ]]; then
+      told=true
+      omarchy-notification-send -u critical "$(omarchy-i18n capture.recordingCutShort)" "$(omarchy-i18n capture.recordingDiskFull)" &
+    fi
+  done
+}
+
 start_screenrecording() {
   # A pid left by a recording that ended without a stop would otherwise hide
   # this one from the toggle until it has started and saved its own.
@@ -424,7 +438,7 @@ start_screenrecording() {
 
       [[ -n $audio_devices ]] && audio_args+=(-a "$audio_devices" -ac aac)
 
-      gpu-screen-recorder "${capture_args[@]}" "${encoder_args[@]}" -k auto -f 60 -fm cfr -fallback-cpu-encoding yes -o "$filename" "${audio_args[@]}" 9>&- 2>>"$LOG_FILE" &
+      gpu-screen-recorder "${capture_args[@]}" "${encoder_args[@]}" -k auto -f 60 -fm cfr -fallback-cpu-encoding yes -o "$filename" "${audio_args[@]}" 9>&- 2> >(exec >/dev/null 2>&1; watch_recorder_log) &
       pid=$!
     fi
 
