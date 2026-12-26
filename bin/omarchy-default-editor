@@ -45,15 +45,15 @@ if omarchy-cmd-missing "$editor"; then
     exec omarchy-launch-floating-terminal-with-presentation omarchy-default-editor --install "$selection"
   else
     case "$selection" in
-    plain) echo "Installing $name..."; omarchy-pkg-add plain ;;
+    plain) echo "Installing $name..."; omarchy-pkg-add-curated plain ;;
     code) omarchy-install-editor-vscode ;;
-    cursor) echo "Installing $name..."; omarchy-pkg-add cursor-bin ;;
+    cursor) echo "Installing $name..."; omarchy-pkg-add-curated cursor-bin ;;
     zed) omarchy-install-editor-zed ;;
-    sublime_text) echo "Installing $name..."; omarchy-pkg-add sublime-text-4 ;;
+    sublime_text) echo "Installing $name..."; omarchy-pkg-add-curated sublime-text-4 ;;
     helix) omarchy-install-editor-helix ;;
-    vim) echo "Installing $name..."; omarchy-pkg-add vim ;;
+    vim) echo "Installing $name..."; omarchy-pkg-add-curated vim ;;
     emacs) omarchy-install-editor-emacs ;;
-    nvim) echo "Installing $name..."; omarchy-pkg-add neovim ;;
+    nvim) echo "Installing $name..."; omarchy-pkg-add-curated neovim ;;
     esac || exit 1
   fi
 fi
@@ -67,4 +67,4 @@ printf '%s\n' "$editor" >"$editor_file"
 # the one every app follows.
 omarchy-cmd-editor-mimetypes
 
-omarchy-notification-send -g $glyph "$(omarchy-i18n default.editorSet "$name")"
+omarchy-notification-send -u low -g $glyph "$(omarchy-i18n default.editorSet "$name")"
