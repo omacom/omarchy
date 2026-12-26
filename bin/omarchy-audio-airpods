@@ -53,6 +53,7 @@ def parse(packet):
 
 def follow(sock):
     state = {}
+    pending = b""
     reported = ""
     settles = None
     while True:
@@ -68,10 +69,12 @@ def follow(sock):
             if settles is not None:
                 update.pop("mode", None)
         if sys.stdin in ready:
-            names = os.read(sys.stdin.fileno(), 4096).decode().split()
-            if not names:
+            chunk = os.read(sys.stdin.fileno(), 4096)
+            if not chunk:
                 return
-            if names[-1] in MODES:
+            complete, _, pending = (pending + chunk).rpartition(b"\n")
+            names = complete.decode().split()
+            if names and names[-1] in MODES:
                 sock.send(LISTENING_MODE + bytes([MODES[names[-1]], 0, 0, 0]))
                 update["mode"] = names[-1]
                 settles = time.monotonic() + SETTLE_SECONDS

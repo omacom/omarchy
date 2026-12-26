@@ -246,6 +246,14 @@ sys.dont_write_bytecode = True
 airpods = importlib.util.module_from_spec(importlib.util.spec_from_loader("airpods", loader))
 loader.exec_module(airpods)
 
+# A read can end halfway through a mode, even when the previous line is complete.
+from unittest.mock import Mock, patch
+sock = Mock()
+with patch("select.select", return_value=([sys.stdin], [], [])), \
+     patch("os.read", side_effect=[b"anc\ntrans", b"parency\n", b""]), patch("builtins.print"):
+    airpods.follow(sock)
+assert [call.args[0][7] for call in sock.send.call_args_list] == [2, 3], "split mode command"
+
 battery = airpods.BATTERY + bytes([3, 4, 1, 77, 2, 1, 2, 1, 72, 2, 1, 8, 1, 0, 4, 1])
 assert airpods.parse(battery) == {"battery": {"left": 77, "right": 72}}, "battery"
 
