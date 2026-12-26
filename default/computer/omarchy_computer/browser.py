@@ -350,7 +350,7 @@ SECRET_FOCUS = ("The page's focus is on a password or other secret field, or ins
 def _send_keys(tab: Tab, combos: list, guard: bool = False, confirmation=None) -> None:
   events = [_key(c) for c in combos]  # every combo is checked before the first is sent
   try:
-    for combo, event in zip(combos, events):
+    for i, (combo, event) in enumerate(zip(combos, events)):
       # Looked at before each key that writes, since a key before it (Tab) can move focus to a secret field.
       if "text" in event and tab.js("window.__omarchy.checksPerson()"):
         raise ComputerError(PERSONAL, person=True)
@@ -366,13 +366,19 @@ def _send_keys(tab: Tab, combos: list, guard: bool = False, confirmation=None) -
         label = f"Press {combo}"
         action = None
         if erases:
-          label, action = "Delete", label
+          label, action = "Delete", f'{label} on "{target["name"]}"' if target["name"] else label
         if activates and target:
           nearby = next((name for _, name in target["buttons"] if consequence(name, _asked(target, name))), None)
           if nearby:
             action = f'{label} near "{nearby}"'
           label = nearby or target["name"] or label
-        if confirmation.check(label, action=action, question=_asked(target, label), order={} if activates else None) and tab.js(expression) != target:
+        try:
+          paused = confirmation.check(label, action=action, question=_asked(target, label), order={} if activates else None)
+        except ComputerError as error:
+          if i and error.details.get("confirmation_required"):  # those before it would act again
+            raise ComputerError(f'{error}. {" ".join(combos[:i])} went through: send only {" ".join(combos[i:])}', **error.details, left=combos[i:]) from None
+          raise
+        if paused and tab.js(expression) != target:
           raise ComputerError("The focused control changed during confirmation")
       tab.input("Input.dispatchKeyEvent", {**event, "type": "keyDown" if "text" in event else "rawKeyDown"})
       tab.input("Input.dispatchKeyEvent", {k: v for k, v in {**event, "type": "keyUp"}.items() if k not in ("text", "commands")})

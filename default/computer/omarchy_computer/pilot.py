@@ -471,7 +471,7 @@ class Pilot:
     answer = self.runner.run(verb, args)
     if not answer["ok"] and answer["details"].get("confirmation_required"):
       self.say("  waiting for your approval on the desktop")
-      answer = self.runner.run(verb, [*args, "--confirm"])
+      answer = self.runner.run(verb, [*answer["details"].get("left", args), "--confirm"])
     if not answer["ok"] and "did not confirm" in answer["error"]:
       raise Declined(answer["error"])
     if not answer["ok"]:
