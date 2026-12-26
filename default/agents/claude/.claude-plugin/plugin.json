@@ -1,0 +1,5 @@
+{
+  "name": "omarchy-theme",
+  "author": { "name": "Omarchy" },
+  "description": "Draws Claude Code sessions in the desktop app in the current Omarchy theme, and again on every theme switch"
+}
