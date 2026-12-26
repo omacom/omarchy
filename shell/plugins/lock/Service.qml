@@ -609,7 +609,7 @@ Item {
     id: loginScreen
     command: ["bash", "-c", "[[ -e /etc/omarchy/people ]] && exec sudo -n /usr/bin/omarchy-login-screen"]
     onExited: function(exitCode, exitStatus) {
-      if (exitCode === 0) {
+      if (exitCode === 0 && exitStatus === 0) {
         root.finishUnlock()
       } else if (root.lockRequested) {
         root.startFingerprint()
@@ -643,6 +643,7 @@ Item {
 
       if (!locked && root.lockRequested) {
         root.lockRequested = false
+        loginScreen.stdinEnabled = false
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
         root.resetAuthenticationState()

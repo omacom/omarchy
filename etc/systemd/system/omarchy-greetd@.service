@@ -5,9 +5,11 @@ Description=Login screen on console %i
 After=greetd.service
 # As for greetd itself: on shutdown its desktop stays until Plymouth takes over.
 Before=omarchy-shutdown-splash.service
+# greetd ends when its login screen can't start, as one caught by sleep can't,
+# and nothing else would bring this one back.
+StartLimitIntervalSec=0
 
 [Service]
-# greetd ends when its login screen can't start, as one caught by sleep can't.
 Restart=always
 RestartSec=1
 ExecStart=greetd --config /run/omarchy-login/%i.toml
