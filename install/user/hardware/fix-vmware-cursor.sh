@@ -7,13 +7,11 @@ if omarchy-cmd-present lspci &&
   LC_ALL=C lspci -k | grep -qi 'Kernel driver in use: vmwgfx'; then
   looknfeel="$HOME/.config/hypr/looknfeel.lua"
 
-  # A comment mentioning the setting is not an assignment — vmwgfx guests
-  # still have an invisible pointer until a real no_hardware_cursors = line exists.
-  if [[ -f $looknfeel ]] && ! awk '
-    { sub(/--.*/, "") }
-    /(^|[^[:alnum:]_])no_hardware_cursors[[:space:]]*=/ { found = 1 }
-    END { exit !found }
-  ' "$looknfeel"; then
+  # Lua block comments can span lines and use matching brackets like --[=[ ... ]=].
+  if [[ -f $looknfeel ]] && perl -0777 -ne '
+    s{--\[(=*)\[.*?\]\1\]|--[^\n]*}{ }gs;
+    exit 1 if /\bno_hardware_cursors\s*=(?!=)/;
+  ' <"$looknfeel"; then
     echo "Detected vmwgfx driver. Forcing software cursors so the mouse pointer stays visible."
 
     cat >>"$looknfeel" <<'EOF'

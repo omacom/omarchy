@@ -44,11 +44,11 @@ if grep -q 'no_hardware_cursors' "$looknfeel"; then
 fi
 pass "vmware cursor setup ignores other video drivers"
 
-printf '%s\n' '-- User look and feel' '-- no_hardware_cursors is mentioned in a comment' >"$looknfeel"
+printf '%s\n' '-- no_hardware_cursors = false' '--[[' '  no_hardware_cursors = false,' ']]' >"$looknfeel"
 run_fix >/dev/null
 grep -F 'no_hardware_cursors = true' "$looknfeel" >/dev/null ||
   fail "a comment mentioning the setting still gets a real assignment"
-pass "vmware cursor setup ignores a comment mentioning the setting"
+pass "vmware cursor setup ignores assignments in line and block comments"
 
 for setting in 'hl.config({ cursor = { no_hardware_cursors = false } })' '  no_hardware_cursors = false,'; do
   printf '%s\n' "$setting" >"$looknfeel"
