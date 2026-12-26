@@ -112,13 +112,6 @@ def columns(conn, table):
   return {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
 
 
-def route_columns(conn, table, alias):
-  """The route columns of a table, or NULLs where Hermes didn't keep them yet."""
-  if {"billing_provider", "billing_base_url"} <= columns(conn, table):
-    return f"{alias}.billing_provider, {alias}.billing_base_url"
-  return "NULL, NULL"
-
-
 # A column's sum over the rows whose count can be trusted: a negative row
 # would net out real usage, and text or a count past the ceiling is none.
 def trusted_sum(column):
@@ -142,20 +135,21 @@ def scan(path, owner):
   conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
   try:
     tables = {name for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    route_columns = {"billing_provider", "billing_base_url"}
     usage = []
     # A Hermes that keeps no usage table yet still has its sessions and
     # prompts to count.
     if "session_model_usage" in tables:
-      routes = route_columns(conn, "session_model_usage", "smu")
       usage_columns = columns(conn, "session_model_usage")
-      # Newer Hermes stores keep separate rows for a billing mode or task.
-      # An older store's row is the same as today's empty mode and task.
+      if not route_columns <= usage_columns:
+        usage_columns -= route_columns
+      # A copy upgraded by Hermes has empty fields where the original had no column.
       dimensions = ", ".join(f"COALESCE(smu.{name}, '')" if name in usage_columns else "''"
-                             for name in ("billing_mode", "task"))
+                             for name in ("billing_provider", "billing_base_url", "billing_mode", "task"))
       totals = ", ".join(trusted_sum("smu." + name) for name in (
         "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"))
       usage = conn.execute(
-        f"""SELECT smu.session_id, smu.model, {routes}, {dimensions}, {totals}
+        f"""SELECT smu.session_id, smu.model, {dimensions}, {totals}
             FROM session_model_usage smu
             GROUP BY 1, 2, 3, 4, 5, 6"""
       ).fetchall()
@@ -163,9 +157,11 @@ def scan(path, owner):
     for session_id, model, provider, url, *_ in usage:
       first_owner.setdefault(session_id, route_owner(provider, url, model))
 
-    model_column = "s.model" if "model" in columns(conn, "sessions") else "NULL"
-    session_routes = route_columns(conn, "sessions", "s")
-    unrouted = None if "session_model_usage" in tables and session_routes != "NULL, NULL" else AGENT_ID
+    session_columns = columns(conn, "sessions")
+    model_column = "s.model" if "model" in session_columns else "NULL"
+    has_routes = route_columns <= session_columns
+    session_routes = "s.billing_provider, s.billing_base_url" if has_routes else "NULL, NULL"
+    unrouted = None if "session_model_usage" in tables and has_routes else AGENT_ID
     sessions = {}
     for session_id, started, model, provider, url in conn.execute(f"SELECT s.id, s.started_at, {model_column}, {session_routes} FROM sessions s"):
       recorded = str(provider or "").strip() or str(url or "").strip()

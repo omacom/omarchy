@@ -1075,6 +1075,19 @@ for provider, url, owner in HERMES_ROUTES:
   conn.execute(usage_sql, (tag, f"h-{tag}", provider, url, tokens))
   conn.executemany(prompt_sql, ((tag, now), (tag, now + 0.01)))
   conn.execute(usage_sql, (tag, f"zero-{tag}", provider, url, 0))
+
+# Upgrading one copy fills in empty billing fields on older usage rows.
+legacy = hermes / "profiles" / "legacy"
+legacy.mkdir(parents=True)
+tag, tokens = cell("hermes", "usage before billing columns", "hermes")
+conn.execute(usage_sql, (hermes_sessions["nous"], f"h-{tag}", "", "", tokens))
+conn.execute("ATTACH DATABASE ? AS legacy", (str(legacy / "state.db"),))
+conn.executescript("""
+CREATE TABLE legacy.sessions AS SELECT id, started_at FROM sessions WHERE billing_provider = 'nous';
+CREATE TABLE legacy.messages AS SELECT * FROM messages WHERE 0;
+CREATE TABLE legacy.session_model_usage AS SELECT session_id, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens
+  FROM session_model_usage WHERE billing_provider = '';
+""")
 conn.commit()
 conn.close()
 
