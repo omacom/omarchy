@@ -984,3 +984,21 @@ sync_tight_esp >/dev/null || fail "sync runs once switch is active"
 ! grep -q '^snapshot-1	' "$test_tmp/store/entries" ||
   fail "once active, snapshot publishing returns to MAX_SNAPSHOTS" "$(cat "$test_tmp/store/entries")"
 pass "unfinished switch keeps recovery_snapshot published past MAX_SNAPSHOTS until active"
+
+# Re-importing unchanged inputs repairs an in-place modified stored kernel
+# (for example, after sbctl re-signed /var/lib/omarchy/boot/images/<id>/vmlinuz).
+new_machine
+printf 'clean-vmlinuz\n' >"$test_tmp/vmlinuz"
+printf 'clean-initramfs\n' >"$test_tmp/initramfs.img"
+printf 'clean-signed\n' >"$test_tmp/vmlinuz.efi.signed"
+env PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_TEST=1   OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top"   OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id"   OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf"   OMARCHY_BOOT_CMDLINE_ROOT="$test_tmp/root" OMARCHY_BOOT_CMDLINE_DEFAULTS=/dev/null   bash "$ROOT/bin/omarchy-boot-sync" import linux-omarchy 7.3 "$test_tmp/vmlinuz" "$test_tmp/initramfs.img" "$test_tmp/vmlinuz.efi.signed" >/dev/null 2>&1 ||
+  fail "initial import with signed kernel succeeds"
+printf 'double-signed-vmlinuz\n' >"$test_tmp/store/current/linux-omarchy/vmlinuz"
+printf 'double-signed-efi\n' >"$test_tmp/store/current/linux-omarchy/vmlinuz.efi.signed"
+env PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_TEST=1   OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top"   OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id"   OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf"   OMARCHY_BOOT_CMDLINE_ROOT="$test_tmp/root" OMARCHY_BOOT_CMDLINE_DEFAULTS=/dev/null   bash "$ROOT/bin/omarchy-boot-sync" import linux-omarchy 7.3 "$test_tmp/vmlinuz" "$test_tmp/initramfs.img" "$test_tmp/vmlinuz.efi.signed" >/dev/null 2>&1 ||
+  fail "repeat import succeeds"
+cmp -s "$test_tmp/vmlinuz" "$test_tmp/store/current/linux-omarchy/vmlinuz" ||
+  fail "repeat import restores modified stored vmlinuz"
+cmp -s "$test_tmp/vmlinuz.efi.signed" "$test_tmp/store/current/linux-omarchy/vmlinuz.efi.signed" ||
+  fail "repeat import restores modified stored vmlinuz.efi.signed"
+pass "repeat import repairs in-place modified stored kernel images"

@@ -208,6 +208,14 @@ else
 fi
 STUB
 
+cat >"$stub_bin/omarchy-boot-sync" <<'STUB'
+#!/bin/bash
+printf 'omarchy-boot-sync %s\n' "$*" >>"${CALL_LOG:?}"
+if [[ ${1:-} == "preferred" ]]; then
+  printf '%s\n' "${FAKE_PREFERRED_KERNEL:-linux-omarchy}"
+fi
+STUB
+
 cat >"$stub_bin/sbctl" <<'STUB'
 #!/bin/bash
 printf 'sbctl %s\n' "$*" >>"${CALL_LOG:?}"
@@ -1435,6 +1443,8 @@ grep -q "No TPM 2.0 device found" <<<"$out" ||
 pass "Unrelated preflight failure alongside sbctl extra signature skips remediation"
 
 # 27. Custom non-managed sbctl hook or unreadable sbctl database stops cleanly before reinstalling
+root="$test_dir/sbctl-guard-fail/root"
+write_efivar "$root" SecureBoot 0
 if out=$(run_case sbctl-guard-fail FAKE_CHECK_SBCTL_MODE=kernel FAKE_GUARD_SBCTL_FAIL=1 FAKE_CONFIRM_ANSWERS=yes 2>&1); then
   fail "failing guard-sbctl must exit non-zero"
 fi
@@ -1443,6 +1453,8 @@ grep -q "refusing to overwrite custom /etc/initcpio/post/sbctl" <<<"$out" ||
 ! grep -qE "sbctl remove-file|pacman -S|omarchy-boot-rebuild|enable" "$test_dir/sbctl-guard-fail.calls" ||
   fail "failing guard-sbctl must stop before untracking or reinstalling" "$(cat "$test_dir/sbctl-guard-fail.calls")"
 
+root="$test_dir/sbctl-track-err/root"
+write_efivar "$root" SecureBoot 0
 if out=$(run_case sbctl-track-err FAKE_CHECK_SBCTL_MODE=kernel FAKE_SBCTL_TRACK_ERR=1 FAKE_CONFIRM_ANSWERS=yes 2>&1); then
   fail "unreadable sbctl tracking status must exit non-zero"
 fi
@@ -1451,3 +1463,34 @@ grep -q "parse /var/lib/sbctl/files.json" <<<"$out" ||
 ! grep -qE "sbctl remove-file|pacman -S|omarchy-boot-rebuild|enable" "$test_dir/sbctl-track-err.calls" ||
   fail "unreadable sbctl tracking status must stop before reinstalling" "$(cat "$test_dir/sbctl-track-err.calls")"
 pass "Custom sbctl hook and unreadable sbctl DB stop cleanly before reinstalling"
+
+# 28. Enforcing SecureBoot=1 or unreadable SecureBoot efivar never rebuilds unsigned UKIs during sbctl cleanup
+root="$test_dir/sbctl-enforcing-sb/root"
+write_efivar "$root" SecureBoot 1
+out=$(run_case sbctl-enforcing-sb FAKE_CHECK_SBCTL_MODE=kernel FAKE_CONFIRM_ANSWERS=yes 2>&1)
+grep -q "Turn off Secure Boot in UEFI first" <<<"$out" ||
+  fail "SecureBoot=1 asks the user to disable Secure Boot in UEFI before cleanup" "$out"
+grep -qx "omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume" "$test_dir/sbctl-enforcing-sb.calls" ||
+  fail "SecureBoot=1 queues setup resume before UEFI reboot" "$(cat "$test_dir/sbctl-enforcing-sb.calls")"
+grep -qx "omarchy-system firmware" "$test_dir/sbctl-enforcing-sb.calls" ||
+  fail "SecureBoot=1 reboots into UEFI settings on confirm" "$(cat "$test_dir/sbctl-enforcing-sb.calls")"
+! grep -qE "guard-sbctl|sbctl remove-file|pacman -S|omarchy-boot-rebuild|enable" "$test_dir/sbctl-enforcing-sb.calls" ||
+  fail "SecureBoot=1 must not run cleanup mutations" "$(cat "$test_dir/sbctl-enforcing-sb.calls")"
+
+if out=$(run_case sbctl-unknown-sb FAKE_CHECK_SBCTL_MODE=kernel 2>&1); then
+  fail "unreadable SecureBoot efivar must exit non-zero without cleanup"
+fi
+! grep -qE "gum confirm|guard-sbctl|sbctl remove-file|pacman -S|omarchy-boot-rebuild" "$test_dir/sbctl-unknown-sb.calls" ||
+  fail "unreadable SecureBoot efivar must not run cleanup mutations" "$(cat "$test_dir/sbctl-unknown-sb.calls")"
+pass "Enforcing or unreadable SecureBoot blocks destructive sbctl cleanup"
+
+# 29. Preferred non-default Omarchy kernel (e.g. linux-omarchy-eevdf) is reinstalled instead of linux-omarchy
+root="$test_dir/sbctl-remediate-eevdf/root"
+write_efivar "$root" SetupMode 1
+write_efivar "$root" SecureBoot 0
+out=$(run_case sbctl-remediate-eevdf   FAKE_CHECK_SBCTL_MODE=kernel   FAKE_PREFERRED_KERNEL=linux-omarchy-eevdf   FAKE_CONFIRM_ANSWERS=yes,no 2>&1)
+grep -qx "pacman -S --noconfirm -- linux-omarchy-eevdf" "$test_dir/sbctl-remediate-eevdf.calls" ||
+  fail "remediation reinstalls preferred linux-omarchy-eevdf package" "$(cat "$test_dir/sbctl-remediate-eevdf.calls")"
+! grep -q "pacman -S --noconfirm -- linux-omarchy$" "$test_dir/sbctl-remediate-eevdf.calls" ||
+  fail "remediation must not reinstall linux-omarchy when linux-omarchy-eevdf is preferred" "$(cat "$test_dir/sbctl-remediate-eevdf.calls")"
+pass "sbctl remediation reinstalls the preferred Omarchy kernel variant"

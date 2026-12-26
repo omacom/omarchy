@@ -486,7 +486,7 @@ aarch64_install_signed_kernel() {
 }
 
 remediate_sbctl_signatures() {
-  local check_out=$1 line status_out="" tracked_line="" tracked_csv="" path
+  local check_out=$1 line sb="" kernel_pkg="" status_out="" tracked_line="" tracked_csv="" path
   local -a pkgs=() tracked_paths=()
   local needs_rebuild=0 other_problem=0
 
@@ -496,7 +496,8 @@ remediate_sbctl_signatures() {
       if [[ $line == *"reinstall linux-omarchy-efi-signed"* ]]; then
         pkgs+=(linux-omarchy-efi-signed)
       else
-        pkgs+=(linux-omarchy)
+        kernel_pkg=$(sudo omarchy-boot-sync preferred 2>/dev/null | head -n 1 || true)
+        pkgs+=("${kernel_pkg:-linux-omarchy}")
       fi
       needs_rebuild=1
     elif [[ $line == *"Signed systemd-boot loader has an extra signature (likely re-signed by sbctl):"* ]]; then
@@ -507,6 +508,28 @@ remediate_sbctl_signatures() {
   done <<<"$check_out"
 
   if (( other_problem || ${#pkgs[@]} == 0 )); then
+    return 1
+  fi
+
+  sb=$(efivar_bool SecureBoot)
+  if [[ $sb == "1" ]]; then
+    echo ""
+    printf '\033[1mTurn off Secure Boot in UEFI first\033[0m\n\n'
+    echo "Cleaning up sbctl signatures rebuilds boot files as unsigned until Omarchy Secure Boot is enabled."
+    if has_windows; then
+      echo "  1. Suspend BitLocker in Windows: manage-bde -protectors -disable C: -RebootCount 0"
+      echo "  2. Set Secure Boot to Disabled in UEFI settings."
+      echo "  3. Boot Omarchy. This setup reopens to clean up sbctl signatures."
+    else
+      echo "  1. Set Secure Boot to Disabled in UEFI settings."
+      echo "  2. Boot Omarchy. This setup reopens to clean up sbctl signatures."
+    fi
+    echo ""
+    if confirm "Reboot into UEFI settings now?"; then
+      restart_and_resume firmware
+    fi
+    exit 0
+  elif [[ $sb != "0" ]]; then
     return 1
   fi
 

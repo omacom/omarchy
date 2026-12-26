@@ -377,6 +377,25 @@ cmd_import() {
     sync "$dir.new/vmlinuz" ${signed_vmlinuz:+"$dir.new/vmlinuz.efi.signed"} "$dir.new/initramfs.img" "$dir.new/manifest" "$dir.new" 2>/dev/null || true
     mv "$dir.new" "$dir"
     sync "$(dirname "$dir")" 2>/dev/null || true
+  else
+    local refreshed=0
+    if ! cmp -s "$vmlinuz" "$dir/vmlinuz" 2>/dev/null; then
+      rm -f "$dir/.vmlinuz.new"
+      cp --reflink=auto "$vmlinuz" "$dir/.vmlinuz.new"
+      sync "$dir/.vmlinuz.new" 2>/dev/null || true
+      mv -f "$dir/.vmlinuz.new" "$dir/vmlinuz"
+      refreshed=1
+    fi
+    if [[ -n $signed_vmlinuz ]] && ! cmp -s "$signed_vmlinuz" "$dir/vmlinuz.efi.signed" 2>/dev/null; then
+      rm -f "$dir/.vmlinuz.efi.signed.new"
+      cp --reflink=auto "$signed_vmlinuz" "$dir/.vmlinuz.efi.signed.new"
+      sync "$dir/.vmlinuz.efi.signed.new" 2>/dev/null || true
+      mv -f "$dir/.vmlinuz.efi.signed.new" "$dir/vmlinuz.efi.signed"
+      refreshed=1
+    fi
+    if ((refreshed)); then
+      sync "$dir" 2>/dev/null || true
+    fi
   fi
 
   mkdir -p "$STORE/current"
