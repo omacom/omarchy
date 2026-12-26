@@ -159,15 +159,16 @@ Item {
 
   // ------------------------------------------------------------- lifetime
   readonly property int lowDuration: 5000
-  readonly property int normalDuration: 8000
+  readonly property int normalDuration: 16000
   readonly property int maxDuration: 30000
 
-  // Critical waits for you. Everything else gets at least its urgency's
-  // minimum, stretched up to 30s when the sender asks for longer.
-  function durationFor(urgency, requested) {
-    if (urgency === NotificationUrgency.Critical) return 0
-    var base = urgency === NotificationUrgency.Low ? lowDuration : normalDuration
-    return Math.min(maxDuration, Math.max(base, requested > 0 ? requested : 0))
+  // Critical and sticky wait for you. Low is brief only for Omarchy's own
+  // confirmations: other apps send news as low too, so theirs stay as long as
+  // normal. A sender can ask for longer, up to 30s.
+  function durationFor(row) {
+    if (row.sticky || row.urgency === NotificationUrgency.Critical) return 0
+    var brief = row.urgency === NotificationUrgency.Low && row.app === "omarchy-action"
+    return Math.min(maxDuration, Math.max(brief ? lowDuration : normalDuration, row.expireTimeout))
   }
 
   // ------------------------------------------------------------- state
@@ -628,6 +629,10 @@ Item {
   function handleNotification(notification) {
     // Replacements reuse the same slot, including before its first insertion.
     var known = keyForOriginal(notification.id)
+    if (Store.isOrphanedProgress(notification.hints, known)) {
+      notification.tracked = false
+      return
+    }
     var row = Store.snapshot(notification, known, NotificationUrgency)
     // So does an identical copy under a new id: it takes over the card it
     // repeats, and the copy it supersedes is closed at its sender.
@@ -644,7 +649,7 @@ Item {
     // Otherwise the object is destroyed when this handler returns.
     notification.tracked = true
 
-    row.duration = row.sticky ? 0 : durationFor(notification.urgency, row.expireTimeout)
+    row.duration = durationFor(row)
 
     var previous = refs[key]
     refs[key] = notification
@@ -667,7 +672,7 @@ Item {
     if (!reserveLive(key)) return
     row.key = key
     row.groupKey = Markup.regroup(row)
-    row.duration = durationFor(urgency, 0)
+    row.duration = durationFor(row)
     deliver(key, row)
   }
 
@@ -834,8 +839,8 @@ Item {
       }
       next[key] = reason || "dismissed"
       var ref = refs[key]
-      if (ref && ref.hints && ref.hints.resident === true) {
-        // Tell the sender now, before a countdown update can revive the departing card.
+      if (ref && ref.hints && (ref.hints.resident === true || Store.progressOf(ref.hints) >= 0)) {
+        // Tell the sender now, before a countdown or progress update can revive the departing card.
         liveKeys[key].row = null
         release(key, next[key])
       }
@@ -1050,7 +1055,12 @@ Item {
         // Copied: the row goes with its card, before the sender answers.
         var at = rowIndexFor(key)
         var row = at >= 0 ? toasts.get(at) : {}
-        raiseFor = { pid: Number(row.senderPid || 0), source: String(row.source || ""), app: String(row.app || "") }
+        raiseFor = {
+          pid: Number(row.senderPid || 0),
+          source: String(row.source || ""),
+          app: String(row.app || ""),
+          desktopEntry: row.desktopEntry || ""
+        }
         raiseUntil = Date.now() + 3000
         return true
       }
@@ -1070,8 +1080,12 @@ Item {
     if (Date.now() > raiseUntil || !raiseFor) return
     var want = "0x" + address
     var pid = raiseFor.pid
-    var own = windowsForSource(raiseFor.source).concat(windowsForSource(raiseFor.app))
-    if (pid) own = own.concat(openWindows().filter(function(w) { return w.pid === pid }))
+    var own = pid ? openWindows().filter(function(w) { return w.pid === pid }) : []
+    if (!own.length) {
+      own = windowsForSource(raiseFor.source).concat(windowsForSource(raiseFor.app))
+      if (raiseFor.desktopEntry)
+        own = own.concat(openWindows().filter(function(w) { return w.wmClass === raiseFor.desktopEntry }))
+    }
     for (var i = 0; i < own.length; i++) {
       if (own[i].address !== want) continue
       raiseUntil = 0
@@ -1640,6 +1654,14 @@ Item {
     // Put the last few back on screen.
     function showHistory(): string { service.replayHistory(); return "ok" }
 
+    // Two installs can have the same title while one waits for the other.
+    function dismissId(notificationId: int): string {
+      var key = service.keyForOriginal(notificationId)
+      if (!key) return "none"
+      service.closeToast(key, "dismissed")
+      return "ok"
+    }
+
     // Take cards off the screen by summary substring, used by the first-run
     // notifications once their action has been clicked.
     function dismiss(summary: string): string {
@@ -1680,10 +1702,13 @@ Item {
 
   // ------------------------------------------------------------- surface
   //
-  // One fixed-size layer per output, so the compositor never scales a stale
-  // buffer; the mask makes everything outside the deck click-through. It stays
-  // mapped while idle (remapping re-evaluates focus and drags a scrolling
-  // layout's viewport), except where it steps aside for a fullscreen window.
+  // Keep idle layers mapped at 1x1 so remapping never disturbs focus or a
+  // scrolling layout's viewport, while avoiding an empty full-height Glassy
+  // blur strip every frame (using 1x1 instead of BackgroundEffect.blurRegion
+  // keeps Hyprland layer rules such as a user's `blur = false` authoritative).
+  // While any toast is live (including dismissal), hold a constant width and
+  // full height so visible card buffers are never rescaled. An idle layer over
+  // a fullscreen window unmaps to allow direct scanout.
   Variants {
     id: surfaceVariants
     model: Quickshell.screens
@@ -1709,9 +1734,12 @@ Item {
       WlrLayershell.keyboardFocus: takesKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
       exclusionMode: ExclusionMode.Ignore
 
-      // Constant width and full height, so the buffer is allocated once.
-      anchors { top: true; bottom: true; right: true }
-      implicitWidth: clipper.width + Style.space(10)
+      // Collapse idle layers to 1x1 (fully transparent) so Glassy blur never
+      // processes an empty strip; hold constant width and full height while
+      // any toast remains in `toasts`, including during dismissal.
+      anchors { top: true; bottom: surface.hasSomethingToShow; right: true }
+      implicitWidth: surface.hasSomethingToShow ? clipper.width + Style.space(10) : 1
+      implicitHeight: surface.hasSomethingToShow ? 0 : 1
 
       mask: Region { item: surface.showingNotifications ? deck : null }
 

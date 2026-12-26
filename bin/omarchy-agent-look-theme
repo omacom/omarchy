@@ -94,7 +94,8 @@ images = sorted(name for name in names if name.lower().endswith((".jpg", ".jpeg"
 # a private copy with the same palette and sibling resources as theme staging.
 if not images and any(name.endswith(".svg.tpl") for name in names) and os.path.isfile(path):
   stage = render_directory.name
-  subprocess.run(["cp", "-r", "--reflink=auto", "--", bgdir, stage], check=True)
+  # Follow a linked backgrounds directory, not links inside its asset tree.
+  subprocess.run(["cp", "-rH", "--reflink=auto", "--", bgdir, stage], check=True)
   subprocess.run(["omarchy-theme-set-templates", "--backgrounds", theme, stage], check=True)
   bgdir = os.path.join(stage, "backgrounds")
   images = sorted(name[:-4] for name in names if name.endswith(".svg.tpl"))
@@ -103,8 +104,8 @@ if not images:
 
 preview_image = None
 for name in images:
-  image = os.path.abspath(os.path.join(bgdir, name))
-  is_svg = name.lower().endswith(".svg")
+  image = os.path.realpath(os.path.join(bgdir, name))
+  is_svg = name.lower().endswith(".svg") or image.lower().endswith(".svg")
   try:
     # Bound the raster before allocation and resolve linked images relative to the SVG.
     if is_svg:
