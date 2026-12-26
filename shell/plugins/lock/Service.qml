@@ -707,7 +707,13 @@ Item {
       // already owns this still (or is probing its native dimensions at startup).
       readonly property bool desktopOwnsOutput: root.desktopStillEntry(modelData) !== null || root.desktopStillPending(modelData)
       visible: false
-      source: desktopOwnsOutput ? "" : root.lockWallpaperUrl
+      // Warm the locked frame only while a lock is engaged. The source must go
+      // on every unlock path, so it is bound to the lock state instead of a
+      // clear call in finishUnlock: Qt's image cache keeps a decoded pixmap
+      // only while a live Image still references it, and an Image that kept
+      // its source across cycles held one screen-sized frame per screen after
+      // every unlock, growing quickshell's RSS unboundedly.
+      source: !root.locked || desktopOwnsOutput ? "" : root.lockWallpaperUrl
       sourceSize.width: modelData.width
       sourceSize.height: modelData.height
       fillMode: Image.PreserveAspectCrop
