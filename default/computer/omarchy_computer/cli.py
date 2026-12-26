@@ -121,9 +121,6 @@ def _parser(verb: str, step: bool = False) -> Parser:
   elif verb == "do":
     _goal(p, 40)
     p.add_argument("--window", help=window_help)
-    p.add_argument("--url", help="an OpenAI-compatible address ending in /v1 (default: the running local model)")
-    p.add_argument("--model", help="the model to ask for there")
-    p.add_argument("--max-steps", type=_bounded(1, 200), default=40, help="stop after this many actions (default 40)")
   elif verb == "watch":
     p.add_argument("--window", help="follow this window until it leaves the watched desktop or closes")
   elif verb == "screenshot":

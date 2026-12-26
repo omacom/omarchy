@@ -503,6 +503,14 @@ for verb, args in (("key", ["Return"]), ("press", ["Send"])):
     except ComputerError as error:
       assert "changed" in str(error) and "during confirmation" in str(error), error
 question_tab.js('document.getElementById("draft").remove()')
+# So does one right beside a chat's field, with neither a form nor a dialog around them.
+question_tab.js("""(() => { document.body.insertAdjacentHTML("afterbegin", '<div id="chat"><div><textarea aria-label="Message"></textarea></div><button>Send</button></div>') })()""")
+try:
+  run("press", "Message", "--text", "I'll take it", "--enter")
+  raise AssertionError("Enter in a chat sends")
+except ComputerError as error:
+  assert error.details.get("confirmation_required") and '"Send"' in str(error), error
+question_tab.js('document.getElementById("chat").remove()')
 for update in ('select.hidden = true', 'select.setAttribute("aria-label", "Other size")'):
   def change_select(*_):
     question_tab.js(f'(() => {{ const select = document.querySelector("select"); {update} }})()')
@@ -1110,6 +1118,11 @@ html("<title>Check</title><label><input type=checkbox> I am human</label>")
 try:
   run("press", "I am human")
   raise AssertionError("a human check must be left to the person")
+except ComputerError as error:
+  assert error.details.get("person"), error
+try:
+  run("key", "Tab", "Space")
+  raise AssertionError("nor is it ticked with the keys")
 except ComputerError as error:
   assert error.details.get("person"), error
 assert "checked" not in run("controls")["controls"][0].get("states", [])
