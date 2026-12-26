@@ -139,6 +139,21 @@ function sinkGlyph(node, port) {
   return "󰓃"
 }
 
+// Bar / OSD glyph for the default sink. Mute wins over device class so
+// headphones can show as muted; an unbound sink uses the device glyph
+// instead of the muted speaker (null .audio used to look like mute).
+function outputBarIcon(node, volume, muted, port) {
+  if (!node) return ""
+  if (muted) return ""
+  if (!node.audio) return sinkGlyph(node, port)
+  var v = volume === undefined || volume === null ? 0 : Number(volume)
+  if (v > 0 && isHeadphones(node, port)) return headphonesGlyph(port)
+  if (v >= 0.67) return ""
+  if (v >= 0.34) return ""
+  if (v > 0) return ""
+  return ""
+}
+
 // port is the output port of the same device, which knows AirPods.
 function sourceGlyph(node, port) {
   if (!node) return "󰍬"
@@ -310,6 +325,7 @@ if (typeof module !== "undefined") {
     nodeLabel: nodeLabel,
     sinkLabel: sinkLabel,
     isHeadphones: isHeadphones,
+    outputBarIcon: outputBarIcon,
     headphonesGlyph: headphonesGlyph,
     sinkGlyph: sinkGlyph,
     sourceGlyph: sourceGlyph,

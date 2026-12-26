@@ -142,6 +142,13 @@ function countryUsesImperial(countryName) {
   return false
 }
 
+function nextTempUnitOverride(current) {
+  var unit = String(current || "")
+  if (unit === "metric") return "imperial"
+  if (unit === "imperial") return ""
+  return "metric"
+}
+
 function measurementLocale(lcAll, lcMeasurement, fallbackLocale) {
   return String(lcAll || lcMeasurement || fallbackLocale || "").replace(/^\s+|\s+$/g, "")
 }
@@ -317,6 +324,7 @@ if (typeof module !== "undefined") {
     countryUsesImperial: countryUsesImperial,
     measurementLocale: measurementLocale,
     shouldUseImperial: shouldUseImperial,
+    nextTempUnitOverride: nextTempUnitOverride,
     dayName: dayName,
     openMeteoForecastDays: openMeteoForecastDays,
     openMeteoCurrentCondition: openMeteoCurrentCondition,

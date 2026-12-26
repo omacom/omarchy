@@ -39,6 +39,12 @@ assertEqual(
 const headphones = { ready: true, name: 'bluez_output.airpods', properties: { 'device.product.name': 'AirPods Headphones' } }
 assert(audio.isHeadphones(headphones), 'audio detects headphone devices')
 assertEqual(audio.sinkGlyph(headphones), '󰋋', 'audio uses headphone sink glyph')
+
+assertEqual(audio.outputBarIcon(headphones, 0.4, true), '', 'audio shows muted glyph for muted headphones')
+assertEqual(audio.outputBarIcon(headphones, 0.4, false), '󰋋', 'audio shows headphones glyph when unmuted')
+const unbound = { ready: true, name: 'bluez_output.airpods', properties: { 'device.product.name': 'AirPods Headphones' } }
+assertEqual(audio.outputBarIcon(unbound, 0, false), '󰋋', 'audio uses device glyph when sink.audio is unbound')
+assertEqual(audio.outputBarIcon(null, 0, false), '', 'audio shows muted glyph with no sink')
 assert(audio.sourceGlyph({ ready: true, properties: { 'device.icon-name': 'camera-webcam' } }).length > 0, 'audio maps webcam source glyph')
 
 assertEqual(audio.friendlyStreamLabel('spotify'), 'Spotify', 'audio normalizes known stream labels')

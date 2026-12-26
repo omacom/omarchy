@@ -659,6 +659,7 @@
   "power.durationHoursMinutes": "%1h %2m",
   "power.durationMinutes": "%1m",
   "power.fullyCharged": "Fully charged",
+  "power.notCharging": "Not charging",
   "power.holding": "Holding",
   "power.holdingAt": "Holding at %1",
   "power.onBattery": "On battery",

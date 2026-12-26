@@ -81,12 +81,12 @@ Panel {
 
   function batteryIcon() {
     var device = UPower.displayDevice
-    return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+    return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit, String(root.batteryInfo.threshold || ""), root.batteryInfo.limit_mode)
   }
 
   function modeLabel() {
     var device = UPower.displayDevice
-    return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit)
+    return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit, String(root.batteryInfo.threshold || ""), root.batteryInfo.limit_mode)
   }
 
   function profileIcon(name) {
@@ -117,10 +117,14 @@ Panel {
   }
   readonly property bool chargeThresholdActive: {
     var device = UPower.displayDevice
-    return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+    return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit, String(root.batteryInfo.threshold || ""), root.batteryInfo.limit_mode)
   }
   readonly property bool batteryFull: fullyCharged || (!root.discharging && batteryFraction >= 1)
-  readonly property bool batteryFlowIdle: batteryFull || chargeThresholdActive
+  readonly property bool pendingCharge: {
+    var device = UPower.displayDevice
+    return !!(device && device.isPresent && !UPower.onBattery && device.state === UPowerDeviceState.PendingCharge)
+  }
+  readonly property bool batteryFlowIdle: batteryFull || chargeThresholdActive || pendingCharge
 
   // 0..1 charge level, used by the visual progress bar.
   readonly property real batteryFraction: {
@@ -230,6 +234,10 @@ Panel {
 
   function refreshBatteryInfo() {
     if (!batteryPresent) return
+    if (root.batteryService) {
+      root.batteryService.refreshBatteryStatus()
+      return
+    }
     if (batteryProc.running) {
       batteryRefreshPending = true
       return
@@ -244,6 +252,19 @@ Panel {
     refreshBatteryInfo()
     usage = Model.usageChart(batteryService ? batteryService.usage : null, Math.floor(Date.now() / 1000))
     if (profiles.length === 0 && !profilesProc.running) profilesProc.running = true
+  }
+
+  function updateBatteryInfoFromStatus(next) {
+    if (!next || Object.keys(next).length === 0) return
+    batteryInfo = next
+    if (!limitProc.running && next.limit_state) {
+      activeChargeLimit = next.limit_state
+    }
+    if (next.limit_supported !== "1" && focusRow !== "profile") {
+      focusRow = "profile"
+    } else if (focusRow === "topup" && !chargeLimitEnabled) {
+      focusRow = "limit"
+    }
   }
 
   function updateBatteryInfo(raw) {
@@ -370,6 +391,9 @@ Panel {
       if (root.opened) root.refresh()
       else root.refreshBatteryInfo()
     }
+    function onBatteryStatusChanged() {
+      if (root.batteryService) root.updateBatteryInfoFromStatus(root.batteryService.batteryStatus)
+    }
   }
 
   Process {
@@ -417,6 +441,15 @@ Panel {
   }
 
   Timer { interval: 5000; running: root.opened; repeat: true; onTriggered: root.refresh() }
+
+  Component.onCompleted: {
+    if (root.batteryService) {
+      root.updateBatteryInfoFromStatus(root.batteryService.batteryStatus)
+      root.batteryService.refreshBatteryStatus()
+    } else {
+      root.refreshBatteryInfo()
+    }
+  }
 
   // Rotate the status phrase while the panel is open and we're in a
   // rotating state (charging or on battery). The text swap is wrapped in a
@@ -655,8 +688,8 @@ Panel {
               value: root.chargeThresholdActive ? (root.reading(root.batteryInfo.threshold) || "-") : (root.batteryFlowIdle ? "-" : (root.batteryInfo.time || "—"))
             }
             InfoPair {
-              label: root.chargeThresholdActive ? Commons.I18n.t("power.batteryState") : (root.discharging ? Commons.I18n.t("power.discharging") : Commons.I18n.t("power.charging"))
-              value: root.chargeThresholdActive ? Commons.I18n.t("power.holding") : (root.batteryFull ? "-" : root.reading(root.batteryInfo.rate))
+              label: (root.chargeThresholdActive || root.pendingCharge) ? Commons.I18n.t("power.batteryState") : (root.discharging ? Commons.I18n.t("power.discharging") : Commons.I18n.t("power.charging"))
+              value: root.chargeThresholdActive ? Commons.I18n.t("power.holding") : (root.pendingCharge ? Commons.I18n.t("power.notCharging") : (root.batteryFull ? "-" : root.reading(root.batteryInfo.rate)))
             }
           }
         }

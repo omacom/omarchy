@@ -18,11 +18,36 @@ Item {
   // shell started, so a one-off read on startup, on a power source change and
   // after omarchy-powerprofiles-set (which asks for it over IPC) recovers.
   property string activePowerProfile: ""
+  property bool lowBatteryClearPending: false
+  property bool lowBatteryWarningShown: false
+  property int lowBatteryClearAttempts: 0
   property bool powerProfileReadPending: false
   property int powerProfileSignals: 0
   property int powerProfileReadSignals: 0
   property int chargeLimitSignals: 0
   property bool lastOnBattery: UPower.onBattery
+  property var batteryStatus: ({})
+  property bool batteryStatusPending: false
+
+  function refreshBatteryStatus() {
+    if (batteryStatusProc.running) {
+      batteryStatusPending = true
+      return
+    }
+    batteryStatusPending = false
+    batteryStatusProc.running = true
+  }
+
+  function parseBatteryStatus(raw) {
+    var next = {}
+    var lines = String(raw || "").split("\n")
+    for (var i = 0; i < lines.length; i++) {
+      var idx = lines[i].indexOf("\t")
+      if (idx <= 0) continue
+      next[lines[i].substring(0, idx)] = lines[i].substring(idx + 1).trim()
+    }
+    return next
+  }
 
   readonly property string stateDir: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")
@@ -96,8 +121,34 @@ Item {
 
   function checkBattery() {
     var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, persisted.notifiedLowBattery)
+    var wasNotified = persisted.notifiedLowBattery
     persisted.notifiedLowBattery = state.notifiedLowBattery
-    if (state.notify) sendLowBatteryWarning(state.level)
+    // The latch holds while charging below the threshold, but the warning
+    // itself is stale as soon as the battery stops discharging.
+    if (state.notifiedLowBattery && BatteryModel.isDischarging(UPower.displayDevice, UPowerDeviceState.Discharging)) {
+      root.lowBatteryWarningShown = true
+      root.lowBatteryClearPending = false
+    } else if (root.lowBatteryWarningShown || (wasNotified && !state.notifiedLowBattery)) {
+      root.lowBatteryWarningShown = false
+      root.lowBatteryClearPending = true
+      root.lowBatteryClearAttempts = 3
+    }
+    if (state.notify) {
+      // Let an in-flight dismissal finish before posting a new warning.
+      // Leave the latch unset so its exit handler can recheck current power.
+      if (clearWarningProcess.running) persisted.notifiedLowBattery = false
+      else sendLowBatteryWarning(state.level)
+    }
+    // Dismissal can precede notification insertion or time out silently, so
+    // retry it a few times on the existing poll.
+    if (root.lowBatteryClearPending && !clearWarningProcess.running) {
+      if (root.lowBatteryClearAttempts > 0) {
+        root.lowBatteryClearAttempts--
+        clearLowBatteryWarning()
+      } else {
+        root.lowBatteryClearPending = false
+      }
+    }
   }
 
   function sendLowBatteryWarning(level) {
@@ -107,6 +158,15 @@ Item {
       String(level)
     ]
     warningProcess.running = true
+  }
+
+  function clearLowBatteryWarning() {
+    if (clearWarningProcess.running) return
+    clearWarningProcess.command = [
+      "omarchy-battery-low",
+      "--dismiss"
+    ]
+    clearWarningProcess.running = true
   }
 
   function applyPowerProfile() {
@@ -159,6 +219,10 @@ Item {
   }
 
   Process { id: warningProcess }
+  Process {
+    id: clearWarningProcess
+    onExited: if (!root.lowBatteryClearPending) root.checkBattery()
+  }
 
   // No exit handler: a successful omarchy-battery-limit refreshes the shell
   // itself, and re-checking after a failed one would retry it in a tight loop.
@@ -248,16 +312,35 @@ Item {
 
   Connections {
     target: UPower.displayDevice
-    function onStateChanged() { root.checkTopUpOnceRearm() }
+    function onStateChanged() {
+      root.checkTopUpOnceRearm()
+      root.checkBattery()
+    }
     function onPercentageChanged() {
       root.checkTopUpOnceRearm()
       root.recordUsage(false)
     }
   }
 
+  Process {
+    id: batteryStatusProc
+    command: ["omarchy-battery-status", "--shell"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var next = root.parseBatteryStatus(text)
+        if (Object.keys(next).length > 0) root.batteryStatus = next
+      }
+    }
+    onExited: {
+      if (root.batteryStatusPending) Qt.callLater(root.refreshBatteryStatus)
+    }
+  }
+
   Component.onCompleted: {
     root.refreshPowerProfile()
     root.checkTopUpOnceRearm()
+    root.refreshBatteryStatus()
   }
 
   Component.onDestruction: root.recordUsage(true)

@@ -108,6 +108,37 @@ rg -F '(temp === dayTemperature ? " && hyprctl hyprsunset identity" : "")' "$ROO
   fail "nightlight service resets to the identity matrix when turning off"
 pass "nightlight service resets to the identity matrix when turning off"
 
+# The indicator and --status call anything at or above identity daylight, so the
+# toggle has to warm those too. Comparing against one exact daylight value left
+# a band -- a hyprsunset started with its own -t, another tool setting one, a
+# gradual transition caught part way -- where the indicator read off and the
+# first press did nothing the user could see.
+toggle_from() {
+  printf '%s\n' "$1" >"$STATE"
+  nightlight_cli >/dev/null
+  cat "$STATE"
+}
+
+for daylight in 6000 6200 6499; do
+  [[ $(nightlight_status "$daylight" | jq -r .enabled) == "false" ]] ||
+    fail "nightlight status reports ${daylight}K as disabled"
+  landed=$(toggle_from "$daylight")
+  [[ $landed == 4000 ]] ||
+    fail "nightlight toggle warms the screen from ${daylight}K" "landed on $landed"
+done
+pass "nightlight toggle warms the screen from any temperature the indicator calls off"
+
+# And the other direction stays intact: anything the indicator calls on goes
+# back to daylight in one press.
+for warm in 3000 4000 5999; do
+  [[ $(nightlight_status "$warm" | jq -r .enabled) == "true" ]] ||
+    fail "nightlight status reports ${warm}K as enabled"
+  landed=$(toggle_from "$warm")
+  [[ $landed == 6500 ]] ||
+    fail "nightlight toggle restores daylight from ${warm}K" "landed on $landed"
+done
+pass "nightlight toggle restores daylight from any temperature the indicator calls on"
+
 # hyprsunset reports its age through ps. A boot still in progress applies its
 # default temperature on the first wait, overriding whatever was set before.
 BOOT_PENDING="$TMPDIR/boot-pending"
