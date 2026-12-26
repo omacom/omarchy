@@ -5,19 +5,17 @@ import sqlite3
 import subprocess
 import sys
 import time
-from pathlib import Path
 
 from gi.repository import Gio, GLib
 
 from names import FINGERS, Names
+import lock
 import sudo_pam
 
 SERVICE = "net.reactivated.Fprint"
 DEVICE = SERVICE + ".Device"
 MANAGER = "/net/reactivated/Fprint/Manager"
 APPLE = "Apple secure enclave fingerprint sensor"
-LOCK_PAM = Path("/etc/pam.d/omarchy-lock-fingerprint")
-LOCK_OFF = Path.home() / ".local/state/omarchy/toggles/lock-fingerprint-off"
 
 
 def report(data):
@@ -25,7 +23,7 @@ def report(data):
 
 
 def journal(*args):
-  result = subprocess.run(["journalctl", "--no-pager", *args], stdout=subprocess.PIPE,
+  result = subprocess.run(["journalctl", "--no-pager", "--quiet", *args], stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, text=True, errors="replace")
   return result.stdout if result.returncode == 0 else ""
 
@@ -62,6 +60,16 @@ class Readers:
     params = GLib.Variant(signature, args) if signature else None
     return self.bus.call_sync(self.owner, path, interface, method, params, None,
                               Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, 120000, None).unpack()
+
+  def cleanup(self, path, method):
+    # On disconnect even Stop and Release may fail. Keep the original result,
+    # but surface cleanup failures when the operation itself succeeded.
+    failed = sys.exception() is not None
+    try:
+      self.call(path, DEVICE, method)
+    except GLib.Error:
+      if not failed:
+        raise
 
   def selected(self, token):
     for path, props in self.devices:
@@ -124,23 +132,28 @@ class Readers:
           count = 0
         if count > 0:
           print("stages", count, flush=True)
-      loop.run()
-      if last is None:
-        raise ValueError("disconnected")
-      self.call(path, DEVICE, method + "Stop")
+      try:
+        loop.run()
+        if last in (None, "verify-disconnected", "enroll-disconnected"):
+          raise ValueError("disconnected")
+      finally:
+        self.cleanup(path, method + "Stop")
     finally:
       self.bus.signal_unsubscribe(sub)
       Gio.bus_unwatch_name(watch)
     # libfprint masks SEP storage exhaustion to keep fprintd from automatically
     # deleting another print. Never infer it from an old or unrelated error.
-    if last == "enroll-unknown-error" and cursor:
-      messages = journal("-u", "fprintd.service", "--after-cursor=" + cursor, "-o", "cat")
+    if last == "enroll-unknown-error" and props["name"] == APPLE:
+      messages = journal("-u", "fprintd.service", "--after-cursor=" + cursor, "-o", "cat") if cursor else ""
       if "SEP fingerprint slots or host store are full" in messages:
         raise ValueError("full")
+      # The local user may not be allowed to read the system journal. Offer
+      # the shared-capacity check as a possibility, not a diagnosis.
+      if not messages.strip():
+        raise ValueError("touch-id")
     if last != {"Verify": "verify-match", "Enroll": "enroll-completed"}[method]:
       raise ValueError({"verify-no-match": "no-match", "enroll-duplicate": "duplicate",
-                        "enroll-data-full": "full", "verify-disconnected": "disconnected",
-                        "enroll-disconnected": "disconnected"}.get(last, "enroll" if method == "Enroll" else "stopped"))
+                        "enroll-data-full": "full"}.get(last, "enroll" if method == "Enroll" else "stopped"))
 
   def initial(self, user, finger):
     path, props = self.devices[0]
@@ -157,12 +170,15 @@ class Readers:
     try:
       # A pre-authorization list can miss saved prints. These users belong
       # in management, not first setup (which would also enable PAM).
-      if self.fingers(path, user):
+      paths = self.call(MANAGER, SERVICE + ".Manager", "GetDevices")[0]
+      if path not in paths:
+        raise ValueError("disconnected")
+      if any(self.fingers(reader, user) for reader in paths):
         return False
       self.scan(path, "Enroll", finger, props)
       return True
     finally:
-      self.call(path, DEVICE, "Release")
+      self.cleanup(path, "Release")
 
   def operate(self, action, token, finger, label=None):
     path, props = self.selected(token)
@@ -204,7 +220,7 @@ class Readers:
         except (OSError, sqlite3.Error, GLib.Error) as error:
           print(error, file=sys.stderr)
     finally:
-      self.call(path, DEVICE, "Release")
+      self.cleanup(path, "Release")
 
 
 def capacity(props):
@@ -214,7 +230,7 @@ def capacity(props):
 def empty_snapshot():
   return {"readers": [], "reader": "", "prints": [], "capacity": 0,
           "systemPrompts": sudo_pam.enabled(sudo_pam.POLKIT, sudo_pam.VENDOR_POLKIT),
-          "lockPam": LOCK_PAM.exists(), "lock": LOCK_PAM.exists() and not LOCK_OFF.exists(),
+          "lockPam": lock.PAM.is_file(), "lock": lock.enabled(),
           "sudo": {True: "on", False: "off", None: "custom"}[sudo_pam.enabled()]}
 
 
@@ -321,9 +337,12 @@ if __name__ == "__main__":
       remote = Gio.DBusError.get_remote_error(error)
       if remote == "org.freedesktop.PolicyKit1.Error.Cancelled":
         sys.exit(126)
+      if remote in ("org.freedesktop.DBus.Error.NameHasNoOwner", "org.freedesktop.DBus.Error.ServiceUnknown",
+                    "org.freedesktop.DBus.Error.UnknownObject", SERVICE + ".Error.NoSuchDevice"):
+        reason = "disconnected"
       if remote in (SERVICE + ".Error.PermissionDenied", "org.freedesktop.DBus.Error.AccessDenied",
                     "org.freedesktop.PolicyKit1.Error.NotAuthorized"):
         reason = "denied"
     if args[:1] != ["watch"]:
       print("fail", reason, flush=True)
-    sys.exit(3 if reason == "no-match" else 1)
+    sys.exit({"no-match": 3, "disconnected": 5}.get(reason, 1))

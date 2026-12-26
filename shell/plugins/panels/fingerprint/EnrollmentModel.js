@@ -8,7 +8,7 @@ var FINGERS = ["right-index-finger", "left-index-finger", "right-thumb", "left-t
 var STEPS = ["packages", "sensor", "enroll", "verify", "secure"]
 var HINTS = ["short", "center", "lift", "fast", "again", "nomatch"]
 // Failures one line on the panel explains.
-var PLAIN_FAILURES = ["no-reader", "duplicate", "full", "disconnected", "enroll", "no-match", "denied"]
+var PLAIN_FAILURES = ["no-reader", "duplicate", "full", "touch-id", "disconnected", "enroll", "no-match", "denied", "unlock"]
 var MAX_STAGES = 100
 
 // One line of the helper's output as { kind, value }, or null for a line the

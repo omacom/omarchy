@@ -19,7 +19,8 @@ sed -e "s|/etc/pam.d/|$test_tmp/etc/pam.d/|g" \
   -e "s|/usr/lib/systemd/system-sleep/|$test_tmp/system-sleep/|g" \
   -e "s|/etc/systemd/system/fprintd.service.d|$test_tmp/fprintd.service.d|g" \
   -e "s|/var/lib/fprint/|$test_tmp/fprint/|g" \
-  -e "s|/usr/bin/id|$test_tmp/trusted-id|g" "$remove" >"$copy"
+  -e "s|/usr/bin/id|$test_tmp/trusted-id|g" \
+  -e "s|^  export PATH=.*|  export PATH=$test_tmp/bin:/usr/bin:/bin|" "$remove" >"$copy"
 
 cat >"$test_tmp/trusted-id" <<'SH'
 #!/bin/bash
@@ -45,6 +46,7 @@ case $1 in
   -H)
     [[ $2 == -u && $3 == "#${TEST_SUDO_UID:-0}" && $4 == -- && $5 == /bin/sh ]] || exit 91
     shift 4
+    export HOME="$TEST_FPRINT/../home"
     exec "$@"
     ;;
   -n) exit "${TEST_SUDO_CACHED:-0}" ;;
@@ -55,7 +57,7 @@ if [[ $* == "fprintd-delete $TEST_EXPECTED_USER" ]]; then
   (( ${TEST_PRINTS_FAIL:-0} == 0 )) || echo "${TEST_PRINTS_OUTPUT:-delete failed}"
   exit "${TEST_PRINTS_FAIL:-0}"
 fi
-if [[ $* == "omarchy-lifecycle-dispatch disable-fingerprint" ]]; then
+if [[ $* == "/usr/bin/omarchy-lifecycle-dispatch disable-fingerprint" ]]; then
   exit "${TEST_HOOK_FAIL:-0}"
 fi
 [[ $# == 4 && $1 == rm && $2 == -rf && $3 == -- && $4 == "$TEST_FPRINT/$TEST_EXPECTED_USER" ]] || exit 91
@@ -163,8 +165,8 @@ pass "prints are deleted in the reader first, and a delete that can't run doesn'
 # A platform that turned its reader on for setup turns it off again, after the
 # local files go and before the packages; a failure is reported, not fatal.
 run_remove || fail "removal on a platform with the hook succeeds" "$(cat "$output")"
-calls=$(grep -E '^(sudo rm|sudo omarchy-lifecycle-dispatch|package )' "$log")
-[[ $calls == "sudo rm -rf -- $test_tmp/fprint/alice"$'\nsudo omarchy-lifecycle-dispatch disable-fingerprint\npackage fprintd libfprint libfprint-git' ]] ||
+calls=$(grep -E '^(sudo rm|sudo /usr/bin/omarchy-lifecycle-dispatch|package )' "$log")
+[[ $calls == "sudo rm -rf -- $test_tmp/fprint/alice"$'\nsudo /usr/bin/omarchy-lifecycle-dispatch disable-fingerprint\npackage fprintd libfprint libfprint-git' ]] ||
   fail "the platform turns its reader off after the local files go and before the packages" "$calls"
 ! grep -q 'may still be turned on' "$output" || fail "a hook that worked warns about nothing" "$(cat "$output")"
 hook_fail=1
@@ -173,13 +175,13 @@ grep -q 'may still be turned on' "$output" || fail "a failed platform hook is re
 unset hook_fail
 resolve_fail=1
 run_remove || fail "a platform hook that can't be resolved does not stop removal" "$(cat "$output")"
-! grep -q '^sudo omarchy-lifecycle-dispatch' "$log" && grep -q 'cannot resolve' "$output" && grep -q 'may still be turned on' "$output" ||
+! grep -q '^sudo /usr/bin/omarchy-lifecycle-dispatch' "$log" && grep -q 'cannot resolve' "$output" && grep -q 'may still be turned on' "$output" ||
   fail "a platform hook that can't be resolved is reported, and nothing runs it" "$(cat "$log"; cat "$output")"
 unset resolve_fail
 disable_hook=
 run_remove || fail "removal on a platform without the hook succeeds" "$(cat "$output")"
 ! grep -q 'may' "$output" || fail "a platform without the hook warns about nothing" "$(cat "$output")"
-grep -qx 'resolve disable-fingerprint' "$log" && ! grep -q '^sudo omarchy-lifecycle-dispatch' "$log" ||
+grep -qx 'resolve disable-fingerprint' "$log" && ! grep -q '^sudo /usr/bin/omarchy-lifecycle-dispatch' "$log" ||
   fail "a platform without the hook runs nothing as root for it" "$(cat "$log")"
 unset disable_hook
 pass "the platform turns its reader off before the packages go, and a platform without the hook runs nothing for it"
@@ -260,17 +262,28 @@ if unshare -Ur true >/dev/null 2>&1; then
     [[ -v SUDO_UID ]] && sudo_env=("SUDO_UID=$SUDO_UID")
     TEST_LOG="$log" TEST_FPRINT="$test_tmp/fprint" TEST_EXPECTED_USER="$expected" \
       TEST_DIRECT_USER=root TEST_SUDO_USER="$sudo_user" TEST_SUDO_UID="${SUDO_UID:-}" \
-      HOME="$test_tmp/home" XDG_DATA_HOME="$test_tmp/data" USER=spoofed SUDO_USER=spoofed PATH="$test_tmp/bin:/usr/bin:/bin" \
-      env -u SUDO_UID "${sudo_env[@]}" unshare -Ur bash "$copy" --disable >"$output" 2>&1 || status=$?
+      HOME="$test_tmp/root" USER=spoofed SUDO_USER=spoofed PATH="$test_tmp/bin:/usr/bin:/bin" \
+      env -u SUDO_UID -u XDG_DATA_HOME "${sudo_env[@]}" unshare -Ur bash "$copy" --disable >"$output" 2>&1 || status=$?
     return "$status"
   }
 
   SUDO_UID=1000 sudo_user=alice expected=alice
-  touch "$lock_opt_out"
+  mkdir -p "$test_tmp/home/.local/share/omarchy"
+  names="$test_tmp/home/.local/share/omarchy/fingerprint-names.sqlite3"
+  touch "$lock_opt_out" "${lock_opt_out%-off}-on" "$names"
+  # Save a real label, then enter sudo with no hint of its custom data home.
+  HOME="$test_tmp/home" XDG_DATA_HOME="$test_tmp/data" PYTHONPATH="$ROOT/default/fingerprint" python3 -B - <<'PY'
+from names import Names
+names = Names("reader")
+names.sync(["right-thumb"])
+names.rename("right-thumb", "Work")
+PY
   mkdir -p "$test_tmp/fprint/alice"
   run_root || fail "root through sudo resolves numeric SUDO_UID" "$(cat "$output"; cat "$log")"
   [[ ! -e $test_tmp/fprint/alice ]] || fail "root through sudo deletes the caller's files"
-  [[ ! -e $lock_opt_out ]] || fail "root through sudo clears the caller's screen unlock choice"
+  [[ ! -e $lock_opt_out && ! -e ${lock_opt_out%-off}-on ]] || fail "root through sudo clears the caller's screen unlock choice"
+  [[ ! -e $names ]] || fail "root through sudo clears the caller's fingerprint names"
+  [[ ! -e $test_tmp/data/omarchy/fingerprint-names.sqlite3 ]] || fail "sudo without XDG_DATA_HOME left saved labels behind"
   grep -Fxq 'id -nu +1000' "$log" || fail "root through sudo uses numeric UID lookup"
   pass "root through sudo ignores spoofed SUDO_USER"
 

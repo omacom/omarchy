@@ -26,6 +26,8 @@ Item {
     case "no-reader": return Commons.I18n.t("fingerprint.failNoReader")
     case "duplicate": return Commons.I18n.t("fingerprint.failDuplicate")
     case "full": return Commons.I18n.t("fingerprint.failFull")
+    case "touch-id": return Commons.I18n.t("fingerprint.failTouchId")
+    case "unlock": return Commons.I18n.t("fingerprint.failUnlock")
     case "disconnected": return Commons.I18n.t("fingerprint.failDisconnected")
     case "enroll": return Commons.I18n.t("fingerprint.failEnroll")
     case "no-match": return Commons.I18n.t("fingerprint.failNoMatch")

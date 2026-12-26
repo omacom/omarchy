@@ -936,7 +936,7 @@ Item {
   Process {
     id: fingerprintCheckProc
     property int generation: 0
-    command: ["bash", "-c", "if [[ ! -f $HOME/.local/state/omarchy/toggles/lock-fingerprint-off && -f /etc/pam.d/omarchy-lock-fingerprint ]] && command -v fprintd-list >/dev/null 2>&1; then LC_ALL=C fprintd-list \"$USER\" 2>&1; else echo no; fi"]
+    command: ["python3", "-I", Quickshell.env("OMARCHY_PATH") + "/default/fingerprint/lock.py", "probe"]
     stdout: StdioCollector { id: fingerprintCheckStdout; waitForEnd: true }
     onExited: root.applyFingerprintProbe(fingerprintCheckStdout.text, generation)
   }

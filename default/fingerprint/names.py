@@ -3,6 +3,7 @@ import os
 import sqlite3
 from collections import Counter
 from contextlib import closing
+from hashlib import sha256
 from pathlib import Path
 
 FINGERS = [side + "-" + finger for side in ("right", "left") for finger in
@@ -12,7 +13,7 @@ FINGERS = [side + "-" + finger for side in ("right", "left") for finger in
 class Names:
   def __init__(self, reader):
     self.reader = reader
-    data = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     self.path = data / "omarchy/fingerprint-names.sqlite3"
 
   @classmethod
@@ -43,6 +44,18 @@ class Names:
 
   def connect(self):
     self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # sudo drops XDG_DATA_HOME. Leave the owner a way to find each custom
+    # directory during removal, even if the session's data home has changed.
+    if self.path.parent != Path.home() / ".local/share/omarchy":
+      locations = Path.home() / ".local/state/omarchy/fingerprint-data"
+      locations.mkdir(mode=0o700, parents=True, exist_ok=True)
+      directory = self.path.parent.absolute()
+      link = locations / sha256(os.fsencode(directory)).hexdigest()
+      try:
+        link.symlink_to(directory)
+      except FileExistsError:
+        if link.readlink() != directory:
+          raise
     # Create the label file privately even when the containing data directory is shared.
     os.close(os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600))
     db = sqlite3.connect(self.path)

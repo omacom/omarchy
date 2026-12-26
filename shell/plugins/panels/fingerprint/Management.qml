@@ -8,6 +8,7 @@ Item {
   id: root
   visible: false
   readonly property string helper: Quickshell.env("OMARCHY_PATH") + "/default/fingerprint/manage.py"
+  readonly property string lockHelper: Quickshell.env("OMARCHY_PATH") + "/default/fingerprint/lock.py"
   property var state: ({ readers: [], reader: "", prints: [], capacity: 0, lock: false, sudo: "custom" })
   property string reader: ""
   property string action: ""
@@ -65,7 +66,7 @@ Item {
   function changeLock(on) {
     notice = ""
     if (on) verify("any", "lock-on")
-    else run("lock-off", ["omarchy-toggle", "lock-fingerprint-off", "on"])
+    else run("lock-off", ["python3", "-I", lockHelper, "off"])
   }
 
   function changeSudo(on) {
@@ -74,14 +75,15 @@ Item {
     else sudoPam(false)
   }
 
-  function runAuthorized(name, command, reason) {
-    run(name, ["bash", "-c", 'omarchy-shell -q omarchy.polkit expect "$*" "$0"; exec pkexec "$@"', reason].concat(command))
+  function runAuthorized(name, mode, reason) {
+    // Only the packaged entrypoint can select code to execute as root.
+    run(name, ["bash", "-c", 'omarchy-shell -q omarchy.polkit expect "$*" "$0"; exec pkexec "$@"',
+      reason, "/usr/bin/omarchy-setup-security-fingerprint-enroll", mode])
   }
 
   function sudoPam(on) {
-    // pkexec must always execute the root-owned copy, including in a dev shell.
     const reason = on ? Commons.I18n.t("fingerprint.authorizeSudoEnable") : Commons.I18n.t("fingerprint.authorizeSudoDisable")
-    runAuthorized(on ? "sudo-on" : "sudo-off", ["/usr/share/omarchy/default/fingerprint/sudo_pam.py", on ? "enable" : "disable"], reason)
+    runAuthorized(on ? "sudo-on" : "sudo-off", on ? "enable-sudo" : "disable-sudo", reason)
   }
 
   function updateState(data) {
@@ -99,7 +101,7 @@ Item {
     } else if (mismatch && !data.prints.some(p => verification.slot === "any" || p.slot === verification.slot)) {
       clearMismatch()
     }
-    if (data.error) notice = Commons.I18n.t("fingerprint.failNoReader")
+    if (data.error) notice = previous ? Commons.I18n.t("fingerprint.failDisconnected") : Commons.I18n.t("fingerprint.failNoReader")
     refreshed(previous !== reader)
   }
 
@@ -135,32 +137,35 @@ Item {
     onExited: function(code) {
       const action = root.action
       root.action = ""
-      if (action === "cancel") root.notice = ""
-      else if (code !== 0) {
+      if (action === "cancel") {
+        if (root.state.error) return
+        root.notice = ""
+      } else if (code !== 0) {
         root.mismatch = action === "verify" && code === 3
         if (!root.mismatch) root.verification = null
-        root.notice = root.mismatch
-          ? Commons.I18n.t("fingerprint.savedNoMatch") : Commons.I18n.t("fingerprint.manageFailed")
+        root.notice = root.mismatch ? Commons.I18n.t("fingerprint.savedNoMatch")
+          : action === "verify" && code === 5 ? Commons.I18n.t("fingerprint.failDisconnected")
+          : Commons.I18n.t("fingerprint.manageFailed")
       } else if (action === "verify") {
         const next = root.verification.next
         root.verification = null
         root.matched = true
         root.notice = Commons.I18n.t("fingerprint.matched")
         if (next === "system-prompts") {
-          root.runAuthorized(next, ["/usr/share/omarchy/default/fingerprint/sudo_pam.py", "enable-system-prompts"], Commons.I18n.t("fingerprint.enableSystemPrompts"))
+          root.runAuthorized(next, "enable-system-prompts", Commons.I18n.t("fingerprint.enableSystemPrompts"))
           return
         }
         if (next === "sudo-on") { root.sudoPam(true); return }
         if (next === "lock-on") {
           if (!root.state.lockPam) {
-            root.runAuthorized("prepare-lock", ["/usr/bin/omarchy-setup-security-fingerprint-enroll", "enable-lock"], Commons.I18n.t("fingerprint.authorizeScreenUnlock"))
+            root.runAuthorized("prepare-lock", "enable-lock", Commons.I18n.t("fingerprint.authorizeScreenUnlock"))
           } else {
-            root.run("lock-on", ["omarchy-toggle", "lock-fingerprint-off", "off"])
+            root.run("lock-on", ["python3", "-I", root.lockHelper, "on"])
           }
           return
         }
       } else if (action === "prepare-lock") {
-        root.run("lock-on", ["omarchy-toggle", "lock-fingerprint-off", "off"])
+        root.run("lock-on", ["python3", "-I", root.lockHelper, "on"])
         return
       } else {
         root.notice = ""

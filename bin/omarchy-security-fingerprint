@@ -6,6 +6,11 @@
 
 set -e
 
+if (( EUID == 0 )); then
+  export PATH=/usr/bin:/bin
+  export OMARCHY_PATH=/usr/share/omarchy
+fi
+
 # On the desktop the setup is the full-screen fingerprint panel, which does
 # all of this in the background behind one authorization prompt. --terminal,
 # or a session whose shell doesn't answer (SSH, a console), runs it right here.
@@ -66,7 +71,12 @@ enroll_progress() {
       enroll-data-full) echo "  ✗ The reader has no room for another fingerprint." ;;
       enroll-disconnected) echo "  ✗ The reader was disconnected." ;;
       enroll-failed | enroll-unknown-error)
-        echo "  ✗ Enrollment stopped. If you stopped before it said Enrolled, run this again and keep going." ;;
+        if (( duplicate_check )) && [[ $line == "Enroll result: enroll-unknown-error" ]]; then
+          echo "  ✗ Touch ID couldn't save the print. Check whether all three slots are in use across accounts."
+        else
+          echo "  ✗ Enrollment stopped. If you stopped before it said Enrolled, run this again and keep going."
+        fi
+        ;;
       *) echo "  ${line#Enroll result: }" ;;
     esac
   done
@@ -159,12 +169,24 @@ setup_fingerprint() {
     enable_hook=
   fi
   if [[ -n $enable_hook ]]; then
-    if ! sudo omarchy-lifecycle-dispatch enable-fingerprint; then
+    if ! sudo /usr/bin/omarchy-lifecycle-dispatch enable-fingerprint; then
       echo -e "\e[31mThe fingerprint sensor was not turned on, so nothing was enrolled.\e[0m"
       exit 1
     fi
     # The owner may have read past sudo's timeout before answering.
     authenticate "Confirm it's you again."
+  fi
+
+  # The terminal can also be reached when a platform reader has just been
+  # turned on. Full setup is not the way to add to an existing enrollment.
+  local listing
+  if ! listing=$(LC_ALL=C sudo /usr/bin/fprintd-list "$USER" 2>&1); then
+    echo "Could not check saved fingerprints: $listing" >&2
+    exit 1
+  fi
+  if grep -qE '^[[:space:]]*-[[:space:]]*#[0-9]+:' <<<"$listing"; then
+    echo "You already have saved fingerprints. Use omarchy-security-fingerprint --manage to add another." >&2
+    exit 1
   fi
 
   echo -e "\e[32m\nLet's set up your right index finger as the first fingerprint.\e[0m"
@@ -213,11 +235,12 @@ setup_fingerprint() {
       # Editing the stacks up front would leave those machines pointing at
       # pam_fprintd with nothing to match.
       omarchy-apply-fingerprint-pam
-      "$OMARCHY_PATH/bin/omarchy-apply-lock"
+      sudo /usr/bin/omarchy-apply-lock --keep-password
       if [[ ! -f /etc/pam.d/omarchy-lock-fingerprint ]]; then
-        echo "Fingerprint enrollment succeeded, but lock-screen configuration could not be confirmed. Run omarchy-apply-lock and try again." >&2
+        echo "Fingerprint enrollment succeeded, but lock-screen configuration could not be confirmed. Open fingerprint management to enable screen unlock." >&2
         exit 1
       fi
+      /usr/bin/python3 -I "$OMARCHY_PATH/default/fingerprint/lock.py" initial
       echo -e "\e[32m\nPerfect! Fingerprint authentication is now configured.\e[0m"
       if omarchy-toggle-enabled lock-fingerprint-off; then
         echo "You can use your fingerprint for sudo and polkit. Fingerprint screen unlock is off."
@@ -315,23 +338,31 @@ remove_fingerprint() {
 
   sudo rm -rf -- "/var/lib/fprint/$fingerprint_user"
 
-  # Full removal clears the local names and the screen unlock choice for this account.
+  # Resolve all user-controlled locations only after dropping privileges.
+  # sudo need not preserve XDG_DATA_HOME: Names records custom directories.
+  local -a as_owner=()
   if (( EUID == 0 )); then
-    sudo -H -u "#${SUDO_UID:-0}" -- /bin/sh -c '
-      exec /usr/bin/rm -f -- "${1:-$HOME/.local/share}/omarchy/fingerprint-names.sqlite3" \
-        "$HOME/.local/state/omarchy/toggles/lock-fingerprint-off"
-    ' sh "${XDG_DATA_HOME:-}" ||
-      echo "Could not remove the local fingerprint settings." >&2
-  else
-    rm -f -- "${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/fingerprint-names.sqlite3" \
-      "$HOME/.local/state/omarchy/toggles/lock-fingerprint-off" ||
-      echo "Could not remove the local fingerprint settings." >&2
+    as_owner=(sudo -H -u "#${SUDO_UID:-0}" --)
   fi
+  "${as_owner[@]}" /bin/sh -c '
+    state="$HOME/.local/state/omarchy"
+    status=0
+    for dir in "$state"/fingerprint-data/*; do
+      [ -L "$dir" ] || continue
+      /usr/bin/rm -f -- "$dir/fingerprint-names.sqlite3" "$dir" || status=1
+    done
+    /usr/bin/rm -f -- "$HOME/.local/share/omarchy/fingerprint-names.sqlite3" \
+      "$state/toggles/lock-fingerprint-on" "$state/toggles/lock-fingerprint-off" || status=1
+    if [ -n "${XDG_DATA_HOME:-}" ]; then
+      /usr/bin/rm -f -- "$XDG_DATA_HOME/omarchy/fingerprint-names.sqlite3" || status=1
+    fi
+    exit "$status"
+  ' || echo "Could not remove the local fingerprint settings." >&2
 
   # A platform that turned its reader on for setup turns it off again. Failing to
   # doesn't stop the removal, but the owner is told the reader may stay on.
   if ! disable_hook=$(omarchy-lifecycle-dispatch --resolve disable-fingerprint) ||
-    { [[ -n $disable_hook ]] && ! sudo omarchy-lifecycle-dispatch disable-fingerprint; }; then
+    { [[ -n $disable_hook ]] && ! sudo /usr/bin/omarchy-lifecycle-dispatch disable-fingerprint; }; then
     echo -e "\e[33mThe fingerprint reader may still be turned on at the next boot.\e[0m"
   fi
 

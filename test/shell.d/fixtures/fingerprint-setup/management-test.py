@@ -1,4 +1,4 @@
-"""Exercise the panel helper on a private system bus with one three-slot reader."""
+"""Exercise the panel helper on a private system bus with independent readers."""
 import json
 import os
 import select
@@ -19,12 +19,14 @@ HELPER = Path(__file__).resolve().parents[4] / "default/fingerprint/manage.py"
 def serve(ready):
   bus = Gio.bus_get_sync(Gio.BusType.SESSION)
   loop = GLib.MainLoop()
-  fingers = ["right-index-finger"]
+  prints = {DEVICE_PATH: ["right-index-finger"]}
   claimed = None
   devices = {}
   def method(connection, sender, path, interface, name, args, reply):
     nonlocal claimed
     values = args.unpack()
+    fingers = prints.setdefault(path, [])
+    disconnected = Path(ready).with_suffix(".unplug").exists()
     if name == "SetConnected":
       device, connected = values
       if connected:
@@ -61,11 +63,17 @@ def serve(ready):
       result = None
       if name == "Release":
         claimed = None
-      elif name == "DeleteEnrolledFinger":
+      if disconnected and name in ("VerifyStop", "EnrollStop", "Release"):
+        reply.return_dbus_error(SERVICE + ".Error.NotOpen", "Reader is gone")
+        return
+      if name == "DeleteEnrolledFinger":
         fingers.remove(values[0])
       elif name in ("EnrollStart", "VerifyStart"):
         slot = values[0]
-        if name == "EnrollStart":
+        if disconnected:
+          method_name = name.removesuffix("Start")
+          signal, status = method_name + "Status", method_name.lower() + "-disconnected"
+        elif name == "EnrollStart":
           if slot == "left-little-finger":
             reply.return_dbus_error(SERVICE + ".Error.PermissionDenied", "Authorization declined")
             return
@@ -117,6 +125,7 @@ def exercise():
     env["PATH"] = tmp + ":" + env["PATH"]
     journal = Path(tmp) / "journalctl"
     journal.write_text("""#!/bin/bash
+[[ -z ${NO_JOURNAL:-} ]] || exit 1
 case "$*" in
   *--output-fields=__CURSOR*) echo '{"__CURSOR":"before"}' ;;
   *'-u fprintd.service --after-cursor=before'*) echo "$DIAGNOSTIC" ;;
@@ -145,10 +154,20 @@ esac
       assert "fail denied" in run("add", reader, "left-little-finger", ok=False)
       assert "done" in run("add", reader, "left-thumb")
       assert "selected " + finger in run("verify", reader, "any")
+      unplug = ready.with_suffix(".unplug")
+      unplug.touch()
+      assert "fail disconnected" in run("verify", reader, finger, ok=False)
+      assert "fail disconnected" in run("add", reader, "left-ring-finger", ok=False)
+      unplug.unlink()
+      assert "fail touch-id" in run("add", reader, "left-ring-finger", ok=False)
       env["DIAGNOSTIC"] = "Unrelated device: No space left on device"
       assert "fail enroll" in run("add", reader, "left-ring-finger", ok=False)
       env["DIAGNOSTIC"] = "SEP fingerprint slots or host store are full"
       assert "fail full" in run("add", reader, "left-ring-finger", ok=False)
+      env["NO_JOURNAL"] = "1"
+      assert "fail touch-id" in run("add", reader, "left-ring-finger", ok=False)
+      del env["NO_JOURNAL"]
+      assert [row["slot"] for row in snapshot()["prints"]] == [finger, "left-thumb"]
       run("add", reader, "right-thumb")
       assert "fail full" in run("add", reader, "left-index-finger", ok=False)
       # The default reader holds the same slot. Refreshing a stale selection
@@ -186,6 +205,9 @@ esac
       denied.unlink()
       assert [row["slot"] for row in snapshot()["prints"]] == ["left-thumb"]
       run("remove", reader, "left-thumb")
+      unplug.touch()
+      assert "fail disconnected" in initial("owner", finger).stdout
+      unplug.unlink()
       assert "fail full" in initial("owner", "left-ring-finger").stdout
       assert initial("owner", "left-thumb").returncode == 0
 
@@ -216,6 +238,14 @@ esac
         usb = together["readers"][1]["token"]
         assert json.loads(run("list", usb))["capacity"] == 10
         assert "fail enroll" in run("add", usb, "left-ring-finger", ok=False)
+        run("add", usb, "right-index-finger")
+        run("remove", reader, "left-thumb")
+        assert "finger right-index-finger" in preview()
+        denied.touch()
+        assert "finger right-index-finger" not in preview()
+        assert initial("owner", "right-thumb").returncode == 4
+        denied.unlink()
+        assert snapshot()["prints"] == []
         removed = connect_device(DEVICE_PATH, False)
         assert len(removed["readers"]) == 1 and not removed["reader"] and not removed["prints"]
         run("remove", reader, finger, ok=False)

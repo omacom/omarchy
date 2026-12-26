@@ -13,6 +13,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$scratch/bin"
 export CALL_LOG="$scratch/calls"
+export HOME="$scratch/home"
 export PATH="$scratch/bin:$ROOT/bin:$PATH"
 
 cat > "$scratch/bin/omarchy-hw-fingerprint" <<'STUB'
@@ -25,7 +26,9 @@ case "$1" in
   -n) exit "${SUDO_CACHED:-1}" ;;
   -v) echo "sudo authenticated" >> "$CALL_LOG"; exit "${SUDO_V_STATUS:-0}" ;;
   pacman | fprintd-enroll) exec "$@" ;;
-  omarchy-lifecycle-dispatch) echo "dispatch ${*:2}" >> "$CALL_LOG"; exit "${ENABLE_STATUS:-0}" ;;
+  /usr/bin/omarchy-lifecycle-dispatch) echo "dispatch ${*:2}" >> "$CALL_LOG"; exit "${ENABLE_STATUS:-0}" ;;
+  /usr/bin/fprintd-list) echo "${SAVED:-User has no fingers enrolled}"; exit "${LIST_STATUS:-0}" ;;
+  /usr/bin/omarchy-apply-lock) shift; exec omarchy-apply-lock "$@" ;;
   sed) printf 'pam %s\n' "$*" >> "$CALL_LOG" ;;
   tee) printf 'pam %s\n' "$*" >> "$CALL_LOG"; cat >/dev/null ;;
   *) echo "Unexpected privileged call: $*" >> "$CALL_LOG"; exit 99 ;;
@@ -96,6 +99,7 @@ chmod +x "$scratch/bin/"*
 
 cat > "$scratch/bin/omarchy-apply-lock" <<'STUB'
 #!/bin/bash
+[[ $* == "--keep-password" ]] || exit 2
 echo apply-lock >> "$CALL_LOG"
 if [[ ${LOCK_SETUP_UNKNOWN:-0} != "1" ]]; then
   touch "$TEST_LOCK_PAM"
@@ -123,8 +127,13 @@ STUB
 chmod +x "$scratch/bin/omarchy-apply-fingerprint-pam"
 
 export TEST_LOCK_PAM="$scratch/omarchy-lock-fingerprint"
+mkdir -p "$scratch/default/fingerprint"
+sed "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" "$ROOT/default/fingerprint/lock.py" > "$scratch/default/fingerprint/lock.py"
 setup_script="$scratch/omarchy-security-fingerprint"
-sed "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" "$ROOT/bin/omarchy-security-fingerprint" > "$setup_script"
+sed -e "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" \
+  -e "s|^  export PATH=.*|  export PATH=$scratch/bin:$ROOT/bin:/usr/bin|" \
+  -e "s|^  export OMARCHY_PATH=.*|  export OMARCHY_PATH=$scratch|" \
+  "$ROOT/bin/omarchy-security-fingerprint" > "$setup_script"
 chmod +x "$setup_script"
 
 run_setup() {
@@ -153,6 +162,13 @@ run_setup
 assert_installs "a fresh machine installs libfprint-git, fprintd and usbutils"
 grep -qx enroll "$CALL_LOG" || fail "installation is followed by enrollment"
 pass "a fresh machine installs libfprint-git and reaches enrollment"
+
+SAVED=$'User has no fingers enrolled for A.\nFingerprints for B:\n - #0: right-thumb' run_setup
+! grep -qx enroll "$CALL_LOG" && grep -q -- '--manage' "$scratch/output" ||
+  fail "the terminal setup protects prints on a non-default reader"
+LIST_STATUS=1 run_setup
+! grep -qx enroll "$CALL_LOG" || fail "an inconclusive terminal listing cannot start first enrollment"
+pass "terminal setup requires an empty list across readers"
 
 INSTALLED=$'libfprint\nfprintd\nusbutils' run_setup
 assert_installs "installed stock libfprint is replaced in the same transaction"
@@ -288,7 +304,7 @@ INSTALLED=$'libfprint-git\nfprintd\nusbutils' SCAN_TYPE=press READER_NAME='Apple
 expected=$'  ✓ Step 1 done. Keep lifting your finger and touching the sensor.
   That one didn\'t read. Keep lifting your finger and touching the sensor.
   ✓ Step 2 done. Keep lifting your finger and touching the sensor.
-  ✗ Enrollment stopped. If you stopped before it said Enrolled, run this again and keep going.'
+  ✗ Touch ID couldn\'t save the print. Check whether all three slots are in use across accounts.'
 [[ $(grep -E '^  ' "$scratch/output") == "$expected" ]] ||
   fail "enrollment results read as instructions, counting steps after the duplicate check" "$(cat "$scratch/output")"
 ! grep -q 'Enroll result:' "$scratch/output" || fail "no raw fprintd result reaches the owner" "$(cat "$scratch/output")"
@@ -437,8 +453,28 @@ pass "fingerprint management requires a connected reader when no fingers are sav
 if (( EUID == 0 )) || unshare -Ur true 2>/dev/null; then
   as_root=()
   (( EUID == 0 )) || as_root=(unshare -Ur)
-  sed -i "s|^  export PATH=.*|  export PATH=$scratch/bin:$ROOT/bin:/usr/bin|;s|^  export OMARCHY_PATH=.*|  export OMARCHY_PATH=$scratch|" "$helper"
-  mkdir -p "$scratch/default/fingerprint"
+  sed -i "s|^    export PATH=.*|    export PATH=$scratch/bin:$ROOT/bin:/usr/bin|;s|^    export OMARCHY_PATH=.*|    export OMARCHY_PATH=$scratch|" "$helper"
+  # Authorize against private stacks only, ignoring a dev-linked path.
+  mkdir -p "$scratch"/{pam,dev/default/fingerprint}
+  sed "s|/etc/pam.d/|$scratch/pam/|g; s|/usr/lib/pam.d/|$scratch/vendor/|g" \
+    "$ROOT/default/fingerprint/sudo_pam.py" > "$scratch/default/fingerprint/sudo_pam.py"
+  printf 'raise SystemExit(99)\n' > "$scratch/dev/default/fingerprint/sudo_pam.py"
+  printf 'auth include system-auth\n' > "$scratch/pam/sudo"
+  cp "$scratch/pam/sudo" "$scratch/pam/polkit-1"
+  authorize() {
+    PKEXEC_UID=0 OMARCHY_PATH="$scratch/dev" "${as_root[@]}" bash "$helper" "$@"
+  }
+  authorize enable-sudo
+  grep -q 'pam_fprintd.so' "$scratch/pam/sudo" && ! grep -q 'pam_fprintd.so' "$scratch/pam/polkit-1" ||
+    fail "sudo authorization changes only the packaged helper's sudo stack"
+  authorize disable-sudo
+  authorize enable-system-prompts
+  ! grep -q 'pam_fprintd.so' "$scratch/pam/sudo" && grep -q 'pam_fprintd.so' "$scratch/pam/polkit-1" ||
+    fail "system prompts do not undo the sudo preference"
+  : > "$CALL_LOG"
+  authorize enable-lock
+  [[ $(<"$CALL_LOG") == apply-lock ]] || fail "screen authorization runs only the fingerprint installer"
+  pass "individual authorizations stay on the packaged entrypoint and change only their own service"
   printf 'import sys\nsys.exit(4)\n' > "$scratch/default/fingerprint/manage.py"
   mkfifo "$scratch/cancel"
   exec {panel}<>"$scratch/cancel"

@@ -181,6 +181,8 @@
   "fingerprint.failNoMatch": "The new fingerprint didn't verify, so nothing else was changed",
   "fingerprint.failNoReader": "No fingerprint reader found",
   "fingerprint.failStopped": "Fingerprint setup stopped unexpectedly",
+  "fingerprint.failTouchId": "Touch ID couldn’t save the print. Check whether all three slots are in use across accounts.",
+  "fingerprint.failUnlock": "Fingerprint saved, but screen unlock couldn’t be enabled.",
   "fingerprint.manageFailed": "The change could not be completed.",
   "fingerprint.matched": "Fingerprint matched",
   "fingerprint.name": "Fingerprint name",

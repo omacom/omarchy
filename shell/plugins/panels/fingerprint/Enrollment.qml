@@ -31,7 +31,6 @@ Item {
   property string scanType: ""
   property var enrolled: []
   property var pendingEnrolled: []
-  readonly property bool allEnrolled: enrolled.length >= Model.FINGERS.length
 
   // idle | auth | setup | enroll | verify | secure | done | failed | full
   // (full: the reader already holds all ten fingers)
@@ -120,18 +119,13 @@ Item {
       run.command = ["bash", "-c", 'mkdir -p "${0%/*}"; exec "$@" 2>"$0"',
         logPath, helper, demoFails ? "demo-fail" : "demo", finger]
     } else {
-      // The polkit policy for packagedHelper gives the prompt its reason
-      // without showing the command line. On a dev checkout before that policy
-      // is installed, fall back to the helper on PATH with a polkit label.
+      // Without the packaged policy supply a label, never a helper from PATH.
       run.command = ["bash", "-c",
         'mkdir -p "${0%/*}"\n' +
-        'if [[ -f $1 && -x $2 ]]; then\n' +
-        '  exec pkexec "$2" enroll "$4" "${@:6}" 2>"$0"\n' +
-        'else\n' +
-        '  omarchy-shell -q omarchy.polkit expect "$3 enroll $4${6:+ $6}" "$5"\n' +
-        '  exec pkexec "$3" enroll "$4" "${@:6}" 2>"$0"\n' +
-        'fi',
-        logPath, policyPath, packagedHelper, helper, finger, reason].concat(resume ? ["--resume"] : [])
+        'policy=$1 reason=$2; shift 2\n' +
+        '[[ -f $policy ]] || omarchy-shell -q omarchy.polkit expect "$*" "$reason"\n' +
+        'exec pkexec "$@" 2>"$0"',
+        logPath, policyPath, reason, packagedHelper, "enroll", finger].concat(resume ? ["--resume"] : [])
     }
     run.running = true
   }
@@ -207,12 +201,25 @@ Item {
       hint = ""
       break
     case "done":
-      phase = "done"
+      if (managedReader || demo) phase = "done"
+      else optIn.running = true
       break
     case "fail":
       stopped.stop()
       fail(event.value)
       break
+    }
+  }
+
+  // Only completed first setup opts this account in. Never write user files
+  // from the privileged helper or reset an existing opt-out on retry.
+  Process {
+    id: optIn
+    command: ["python3", "-I", Quickshell.env("OMARCHY_PATH") + "/default/fingerprint/lock.py", "initial"]
+    onExited: function(code) {
+      if (root.phase !== "secure") return
+      if (code === 0) root.phase = "done"
+      else root.fail("unlock")
     }
   }
 
@@ -235,7 +242,8 @@ Item {
       // pkexec: 126 is a dismissed prompt, 127 a refused one.
       if (exitCode === 126 && root.phase === "auth") {
         root.phase = "idle"
-        root.dismissed = true
+        if (root.managedReader) root.managementRequested()
+        else root.dismissed = true
       } else if (exitCode === 127 && root.phase === "auth") {
         root.fail("denied")
       } else {

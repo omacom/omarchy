@@ -75,7 +75,7 @@ mkdir -p "$poison_bin" "$trusted_root_bin"
 
 # The runtime copy pins to this isolated root path. It contains every bare
 # command the exercised helper needs, but deliberately no fprintd-list.
-for helper in grep rm tee install rmdir dirname; do
+for helper in grep rm tee install rmdir dirname mktemp chmod ln; do
   ln -s "/usr/bin/$helper" "$trusted_root_bin/$helper"
 done
 
@@ -201,8 +201,9 @@ reset_runtime_files() {
 run_as_root() {
   local helper="$1" description="$2" output
 
+  shift 2
   if ! output=$(PATH="$poison_bin:/usr/bin:/bin" OMARCHY_INSTALL_USER="$target_user" \
-    "${root_runner[@]}" /bin/bash "$helper" 2>&1); then
+    "${root_runner[@]}" /bin/bash "$helper" "$@" 2>&1); then
     fail "$description" "$output"
   fi
 }
@@ -219,6 +220,50 @@ grep -Fx "$target_user" "$trusted_args" >/dev/null || fail "the trusted fprintd-
 [[ -f $test_tmp/fprintd.service.d/10-stop-timeout.conf ]] ||
   fail "the lock helper installs the stop-timeout drop-in beside the resume hook"
 pass "the hardened root lock helper uses the trusted fingerprint probe"
+
+echo 'auth required custom_password.so' > "$password_pam"
+rm "$fingerprint_pam"
+run_as_root "$patched_helper" "a screen-only opt-in can restore the fingerprint service" --keep-password
+[[ -s $fingerprint_pam && $(<"$password_pam") == "auth required custom_password.so" ]] ||
+  fail "fingerprint-only setup must leave custom password policy untouched"
+
+# Exercise both clients with the actual policy just installed. Neither the
+# label manager nor the live probe may acquire another account's preference.
+sed "s|/etc/pam.d/omarchy-lock-fingerprint|$fingerprint_pam|g" "$ROOT/default/fingerprint/lock.py" > "$test_tmp/lock.py"
+sed "s|/etc/pam.d/|$test_tmp/|g; s|/usr/lib/pam.d/|$test_tmp/vendor/|g" "$ROOT/default/fingerprint/sudo_pam.py" > "$test_tmp/sudo_pam.py"
+mkdir "$test_tmp/probe"
+ln -s "$trusted_fprintd" "$test_tmp/probe/fprintd-list"
+choice() {
+  HOME="$test_tmp/$1" USER="$1" PATH="$test_tmp/probe:/usr/bin" python3 -I "$test_tmp/lock.py" "$2"
+}
+check_unlock() {
+  local snapshot probe=no
+  snapshot=$(HOME="$test_tmp/$1" PYTHONPATH="$test_tmp:$ROOT/default/fingerprint" python3 -B -c 'import manage; print(manage.empty_snapshot()["lock"])')
+  [[ $2 == True ]] && probe=' - #0: right-index-finger'
+  [[ $snapshot == "$2" && $(choice "$1" probe) == "$probe" ]] || fail "unexpected screen unlock for $1: $snapshot"
+}
+choice alice on
+check_unlock alice True
+check_unlock bob False
+choice bob initial
+check_unlock bob True
+choice alice off
+choice alice initial
+check_unlock alice False
+check_unlock bob True
+pass "screen unlock is per account and first setup respects an opt-out"
+
+echo 'auth required custom_reader.so' > "$fingerprint_pam"
+check_unlock carol True
+run_as_root "$patched_helper" "a concurrent custom fingerprint service is not replaced" --keep-password
+[[ $(<"$fingerprint_pam") == "auth required custom_reader.so" ]] || fail "lost custom fingerprint policy"
+if TEST_FPRINTD_OUTPUT="User has no fingers enrolled" PATH="$poison_bin:/usr/bin:/bin" OMARCHY_INSTALL_USER="$target_user" \
+  "${root_runner[@]}" /bin/bash "$patched_helper" --keep-password > "$test_tmp/no-print" 2>&1; then
+  fail "screen-only setup must fail without a saved print"
+fi
+[[ $(<"$password_pam") == "auth required custom_password.so" && $(<"$fingerprint_pam") == "auth required custom_reader.so" ]] ||
+  fail "failed screen-only opt-in changed PAM"
+pass "screen-only enrollment recovery preserves custom PAM on success and failure"
 
 reset_runtime_files
 run_as_root "$absolute_only_helper" "the absolute-path-only lock helper runs in an isolated root context"
