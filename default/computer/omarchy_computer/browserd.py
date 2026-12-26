@@ -53,10 +53,13 @@ def profile(program: str = "chromium") -> Path:
 
 
 def adopt(program: str) -> None:
-  """Keep the sign-ins of when every browser had the one profile, which was Chromium's wherever that is installed."""
+  """Keep the sign-ins of when every browser had the one profile, which was Chromium's wherever that is installed. It is
+  copied, as nothing in it says whose it is: a Chromium that is installed again finds its own as it was."""
   first = next((name for name in ("chromium", "google-chrome-stable", "brave") if shutil.which(name)), None)
   if program == first and profile().is_dir() and not profile(program).exists():
-    profile().rename(profile(program))
+    part = profile(program).with_name(f"{profile(program).name}.part")
+    if not subprocess.run(["cp", "-aT", "--reflink=auto", profile(), part]).returncode:
+      part.rename(profile(program))
 
 
 def binary() -> str:

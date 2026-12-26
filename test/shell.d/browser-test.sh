@@ -78,13 +78,14 @@ for default, installed, chosen in (("chromium.desktop", {"google-chrome-stable",
        patched.object(browserd.shutil, "which", side_effect=lambda name: name in installed):
     assert browserd.binary() == chosen, (default, installed, browserd.binary())
 assert browserd.profile("brave") != browserd.profile("chromium")
-# The one profile there was before goes to the browser that had it.
+# The one profile there was before goes to the browser that had it, and stays for a Chromium that comes back.
 browserd.profile().mkdir(parents=True)
+(browserd.profile() / "Local State").write_text("{}")
 with patched.object(browserd.shutil, "which", side_effect=lambda name: name in {"google-chrome-stable", "brave"}):
   browserd.adopt("brave")
-  assert browserd.profile().exists(), "another browser's sign-ins were taken"
+  assert not browserd.profile("brave").exists(), "another browser's sign-ins were taken"
   browserd.adopt("google-chrome-stable")
-  assert browserd.profile("google-chrome-stable").exists() and not browserd.profile().exists()
+  assert (browserd.profile("google-chrome-stable") / "Local State").exists() and browserd.profile().exists()
 
 # An approval is headed by what is paid and where, since the shell cuts its text to two lines; an unclear total is not guessed.
 from omarchy_computer import commitment
