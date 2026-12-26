@@ -137,6 +137,20 @@ for tool in sort readlink sha256sum; do
   rm "$bin_dir/$tool"
   [[ $(<"$state") == "$saved" ]] || fail "$tool failure must preserve the previous record"
 done
+# Fail only one input at a time, leaving the final pipeline checksum intact.
+cat >"$bin_dir/sha256sum" <<'SH'
+#!/bin/bash
+[[ /dev/stdin -ef $FAIL_INPUT ]] && exit 1
+exec /usr/bin/sha256sum "$@"
+SH
+chmod +x "$bin_dir/sha256sum"
+for input in "$root/etc/initcpio/hooks/omarchy-restore" "$linked_target"; do
+  if FAIL_INPUT="$input" PATH="$bin_dir:$PATH" run_sync --record; then
+    fail "recording must fail when hashing $input fails"
+  fi
+  [[ $(<"$state") == "$saved" ]] || fail "input failure must preserve the previous record"
+done
+rm "$bin_dir/sha256sum"
 mkdir "$root/var/lib/omarchy/dir"
 if OMARCHY_INITCPIO_STATE="$root/var/lib/omarchy/dir" run_sync --record 2>/dev/null; then
   fail "a directory cannot hold the state in place of a file"
