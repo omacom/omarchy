@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'touch "$test_tmp/release" "$test_tmp/intro-done"; rm -rf "$test_tmp"' EXIT
@@ -138,7 +139,7 @@ wait_logged() {
 
 wait_for_detached_work() {
   for attempt in {1..250}; do
-    pgrep -f "^/bin/bash $ROOT/bin/omarchy-theme-set (alpha|beta)\$" >/dev/null || return 0
+    pgrep -f "omarchy-theme-core _detached-retint (alpha|beta) " >/dev/null || return 0
     sleep 0.02
   done
   fail "the detached retints finish"

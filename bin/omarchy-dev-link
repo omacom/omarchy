@@ -37,6 +37,9 @@ themes/, applications/, config/. Files installed at fixed system paths
 creation) are NOT covered — for those, use omarchy-dev-pkg-test to build
 and install the package from the checkout.
 
+Go cores under cmd/ are built into the checkout's bin/ here. Link again
+after changing cmd/.
+
 Also writes $sudoers_file so sudo resolves omarchy-*
 from the checkout instead of the packaged copies, and links every agent
 harness's Omarchy skills to the checkout's. Those take effect immediately,
@@ -112,6 +115,15 @@ fi
 sudo install -Dm440 -o root -g root "$staged_sudoers" "$sudoers_file"
 
 echo "Pointed Omarchy at $target"
+for mod in "$target"/cmd/*/go.mod; do
+  [[ -e $mod ]] || continue
+  dir=${mod%/go.mod}
+  name=${dir##*/}
+  if ! command -v go >/dev/null || ! (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$target/bin/${name}-core" .); then
+    rm -f -- "$target/bin/${name}-core"
+    echo "Warning: couldn't build ${name}-core, which takes Go. It now needs the packaged core." >&2
+  fi
+done
 echo "sudo now resolves omarchy-* from $target/bin"
 
 # Agents read the skills of the code they run. The checkout's own command

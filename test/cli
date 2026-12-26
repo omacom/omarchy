@@ -34,6 +34,8 @@ fail() {
   exit 1
 }
 
+source "$ROOT/test/shell.d/theme-core.sh"
+
 assert_output_contains() {
   local description="$1"
   local output="$2"

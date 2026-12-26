@@ -105,6 +105,20 @@ if grep -Eq '^(gum|reboot)' "$log_file"; then
 fi
 pass "dev link --no-reboot skips the reboot prompt"
 
+# The wrappers in bin/ would otherwise run the packaged Go cores.
+mkdir -p "$checkout/cmd/omarchy-theme"
+touch "$checkout/cmd/omarchy-theme/go.mod"
+printf '#!/bin/bash\n[[ $1 == "build" && $PWD == */cmd/omarchy-theme ]] && touch "${@: -2:1}"\n' >"$stub_bin/go"
+chmod +x "$stub_bin/go"
+run_dev link "$checkout" --no-reboot >/dev/null
+[[ -e $checkout/bin/omarchy-theme-core ]] || fail "dev link builds the checkout's Go cores"
+pass "dev link builds the checkout's Go cores"
+
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/go"
+run_dev link "$checkout" --no-reboot >/dev/null
+[[ ! -e $checkout/bin/omarchy-theme-core ]] || fail "a failed rebuild leaves a previous Go core ahead of the packaged one"
+pass "dev link drops a stale Go core when the rebuild fails"
+
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
 

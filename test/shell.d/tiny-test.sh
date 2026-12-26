@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -256,22 +257,32 @@ pass "Tiny without a battery of its own runs no idle timer"
 # Tiny's background: the screen takes the top-left pixel, so that is the theme's
 # background; the logo's top and bottom rows take the shutdown icon's first and
 # last bands, and TINY the foreground.
-PATH="$ROOT/bin:$PATH" python3 -I - "$ROOT/bin/omarchy-theme-set-tiny" "$ROOT/default/hypr/tiny.pam" <<'PY' || fail "Tiny's background draws the logo in the shutdown icon's bands on the theme"
-import sys
-from importlib.machinery import SourceFileLoader
-from importlib.util import module_from_spec, spec_from_loader
+tiny_home=$test_tmp/tiny-home
+tiny_bin=$test_tmp/tiny-bin
+mkdir -p "$tiny_home/.local/state/omarchy/current/theme" "$tiny_bin"
+cat >"$tiny_home/.local/state/omarchy/current/theme/colors.toml" <<'TOML'
+accent = "#e68e0d"
+background = "#102030"
+foreground = "#c0c0c0"
+TOML
+printf '#!/bin/bash\nexit 0\n' >"$tiny_bin/systemd-run"
+printf '#!/bin/bash\nexit 1\n' >"$tiny_bin/pgrep"
+chmod +x "$tiny_bin/systemd-run" "$tiny_bin/pgrep"
+OMARCHY_TINY=1 HOME="$tiny_home" XDG_RUNTIME_DIR="$test_tmp/run" OMARCHY_PATH="$ROOT" \
+  PATH="$tiny_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-tiny" ||
+  fail "omarchy-theme-set-tiny renders Tiny's background"
 
-loader = SourceFileLoader("tiny", sys.argv[1])
-tiny = module_from_spec(spec_from_loader("tiny", loader))
-loader.exec_module(tiny)
+PATH="$ROOT/bin:$PATH" python3 -I - "$tiny_home/.cache/omarchy/tiny-background.pam" <<'PY' || fail "Tiny's background draws the logo in the shutdown icon's bands on the theme"
+import subprocess, sys
 
-header, _, pixels = tiny.render(sys.argv[2], "#e68e0d", "#102030", "#c0c0c0").partition(b"ENDHDR\n")
+with open(sys.argv[1], "rb") as fh:
+    header, _, pixels = fh.read().partition(b"ENDHDR\n")
 fields = dict(line.split(None, 1) for line in header.decode().splitlines()[1:])
 width, height = int(fields["WIDTH"]), int(fields["HEIGHT"])
 assert fields["DEPTH"] == "3" and len(pixels) == width * height * 3
 rows = [{pixels[(y * width + x) * 3:(y * width + x) * 3 + 3] for x in range(width)} for y in range(height)]
 
-colors = tiny.subprocess.run(["omarchy-theme-logo-colors", "e68e0d"], capture_output=True, text=True).stdout.split()
+colors = subprocess.run(["omarchy-theme-logo-colors", "e68e0d"], capture_output=True, text=True).stdout.split()
 first, last = bytes.fromhex(colors[0][1:]), bytes.fromhex(colors[-1][1:])
 assert first != last and pixels[:3] == bytes.fromhex("102030")
 logo = [y for y in range(height) if first in rows[y] or last in rows[y]]
