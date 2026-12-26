@@ -9,6 +9,7 @@ TCP_PORTS=(47984 47989 48010)
 UDP_PORTS=(5353 47998 47999 48000 48002 48010)
 PRIVATE_CIDRS=(10.0.0.0/8 172.16.0.0/12 192.168.0.0/16)
 UFW_COMMENT="omarchy-sunshine"
+SUNSHINE_UNIT="app-dev.lizardbyte.app.Sunshine.service"
 SUNSHINE_ADMIN_APP="Sunshine Admin"
 SUNSHINE_ADMIN_URL="https://localhost:47990"
 SUNSHINE_ADMIN_EXEC="omarchy-launch-webapp $SUNSHINE_ADMIN_URL --ignore-certificate-errors"
@@ -62,15 +63,19 @@ echo "Installing Sunshine..."
 omarchy-pkg-add sunshine
 # The package ships sunshine.service only as an Alias=, which systemd resolves
 # after the unit has been enabled by its real name (#13877).
-systemctl --user enable --now app-dev.lizardbyte.app.Sunshine.service
+systemctl --user enable "$SUNSHINE_UNIT"
+
+# Once enabled, the unit will run at login even if starting it now fails.
 autostart="$HOME/.config/hypr/autostart.lua"
-if [[ -f $autostart ]]; then
-  target=$(readlink -f "$autostart" 2>/dev/null || printf '%s\n' "$autostart")
-  target_dir=$(dirname "$target")
-  if [[ -w $target && -w $target_dir ]]; then
+if [[ -f $autostart ]] && grep -Fxq 'o.launch_on_start("sunshine")' "$autostart"; then
+  if target=$(realpath -e "$autostart") && [[ -w $target && -w $(dirname "$target") ]]; then
     sed --follow-symlinks -i '\|^o\.launch_on_start("sunshine")$|d' "$autostart"
+  else
+    echo "Remove the Sunshine entry from $autostart to prevent a second launch at login." >&2
   fi
 fi
+
+systemctl --user start "$SUNSHINE_UNIT"
 
 echo "Opening Sunshine firewall ports..."
 open_ufw_ports
@@ -78,9 +83,6 @@ open_ufw_ports
 echo "Installing Sunshine admin web app..."
 install_admin_webapp
 $SUNSHINE_ADMIN_EXEC >/dev/null 2>&1 &
-
-# Start only via the systemd user unit. A Hyprland o.launch_on_start line would
-# race a second process onto the same RTSP port (#7218).
 
 echo ""
 echo "Sunshine has been installed and its Moonlight streaming ports are open for private LANs and Tailscale."

@@ -6,167 +6,68 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
+export HOME="$test_tmp/home" PATH="$test_tmp/bin:$PATH" OMARCHY_TEST_LOG="$test_tmp/calls.log"
+mkdir -p "$test_tmp/bin" "$HOME/.config/hypr"
+unit=app-dev.lizardbyte.app.Sunshine.service
+autostart="$HOME/.config/hypr/autostart.lua"
+entry='o.launch_on_start("sunshine")'
+install="$ROOT/bin/omarchy-install-service-sunshine"
 
-mock_bin="$test_tmp/bin"
-test_home="$test_tmp/home"
-log="$test_tmp/calls.log"
-systemctl_log="$test_tmp/systemctl.log"
-enabled_flag="$test_tmp/sunshine-enabled"
-mkdir -p "$mock_bin" "$test_home"
-
-cat >"$mock_bin/omarchy-pkg-add" <<'SH'
+cat >"$test_tmp/bin/mock" <<'SH'
 #!/bin/bash
-printf 'pkg-add:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
+printf '%s %s\n' "${0##*/}" "$*" >>"$OMARCHY_TEST_LOG"
+case ${0##*/} in
+  systemctl) [[ $2 != "${FAIL_ACTION:-}" ]] ;;
+  omarchy-cmd-missing) [[ ${HAS_UFW:-} != "1" ]] ;;
+  ip) exit 1 ;;
+esac
 SH
-
-cat >"$mock_bin/omarchy-cmd-missing" <<'SH'
-#!/bin/bash
-printf 'cmd-missing:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
-
-if [[ $1 == "ufw" && ${OMARCHY_TEST_UFW:-} == "1" ]]; then
-  exit 1
-fi
-
-exit 0
-SH
-
-cat >"$mock_bin/omarchy-webapp-install" <<'SH'
-#!/bin/bash
-printf 'webapp-install:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
-SH
-
-cat >"$mock_bin/omarchy-launch-webapp" <<'SH'
-#!/bin/bash
-printf 'webapp-launch:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
-SH
-
-cat >"$mock_bin/sudo" <<'SH'
-#!/bin/bash
-printf 'sudo %s\n' "$*" >>"$OMARCHY_TEST_LOG"
-SH
-
-cat >"$mock_bin/ufw" <<'SH'
-#!/bin/bash
-printf 'ufw %s\n' "$*" >>"$OMARCHY_TEST_LOG"
-SH
-
-cat >"$mock_bin/ip" <<'SH'
-#!/bin/bash
-printf 'ip %s\n' "$*" >>"$OMARCHY_TEST_LOG"
-exit 1
-SH
-
-cat >"$mock_bin/systemctl" <<'SH'
-#!/bin/bash
-printf '%s\n' "$*" >>"$OMARCHY_TEST_SYSTEMCTL_LOG"
-
-action=""
-unit=""
-for arg in "$@"; do
-  case $arg in
-    --user|--now|--quiet)
-      ;;
-    enable|disable|start|stop|is-enabled|is-active)
-      action=$arg
-      ;;
-    -*)
-      ;;
-    *)
-      unit=$arg
-      ;;
-  esac
+chmod +x "$test_tmp/bin/mock"
+for command in systemctl omarchy-pkg-add omarchy-cmd-missing omarchy-webapp-install omarchy-launch-webapp sudo ufw ip; do
+  ln -s mock "$test_tmp/bin/$command"
 done
 
-[[ $unit == "sunshine" ]] && unit=sunshine.service
-
-canonical=app-dev.lizardbyte.app.Sunshine.service
-
-if [[ $action == "is-enabled" ]]; then
-  if [[ $unit == "sunshine.service" || $unit == $canonical ]]; then
-    if [[ -f $OMARCHY_TEST_SUNSHINE_ENABLED ]]; then
-      exit 0
-    fi
-  fi
-  exit 1
-fi
-
-if [[ $action == "enable" ]]; then
-  if [[ $unit == $canonical ]]; then
-    printf '1\n' >"$OMARCHY_TEST_SUNSHINE_ENABLED"
-    exit 0
-  fi
-
-  if [[ $unit == "sunshine.service" ]]; then
-    if [[ -f $OMARCHY_TEST_SUNSHINE_ENABLED ]]; then
-      exit 0
-    fi
-
-    printf 'Failed to enable unit: Unit sunshine.service does not exist\n' >&2
-    exit 1
-  fi
-fi
-
-exit 0
-SH
-
-chmod +x "$mock_bin"/*
-
-run_install() {
-  HOME="$test_home" \
-  PATH="$mock_bin:$PATH" \
-  OMARCHY_TEST_LOG="$log" \
-  OMARCHY_TEST_SYSTEMCTL_LOG="$systemctl_log" \
-  OMARCHY_TEST_SUNSHINE_ENABLED="$enabled_flag" \
-  OMARCHY_TEST_UFW="${OMARCHY_TEST_UFW:-}" \
-    "$ROOT/bin/omarchy-install-service-sunshine"
-}
-
-wait_for_log() {
-  local pattern="$1"
-  local file="$2"
+check_install() {
   local attempt
-
+  grep -Fxq "systemctl --user enable $unit" "$OMARCHY_TEST_LOG" || fail "enables the canonical unit"
+  grep -Fxq "systemctl --user start $unit" "$OMARCHY_TEST_LOG" || fail "starts the canonical unit"
+  if grep -Eq '^systemctl --user enable (.* )?sunshine(\.service)?$' "$OMARCHY_TEST_LOG"; then
+    fail "does not enable the alias"
+  fi
+  grep -Fq 'omarchy-webapp-install Sunshine Admin' "$OMARCHY_TEST_LOG" || fail "installs the admin web app"
   for attempt in {1..50}; do
-    grep -q -- "$pattern" "$file" && return 0
+    grep -Fq 'omarchy-launch-webapp https://localhost:47990' "$OMARCHY_TEST_LOG" && return 0
     sleep 0.05
   done
-
-  return 1
+  fail "launches the admin web app"
 }
 
-: >"$log"
-: >"$systemctl_log"
-rm -f "$enabled_flag"
-
-output=$(run_install)
-
-grep -Fxq 'pkg-add:sunshine' "$log" || fail "sunshine install adds the sunshine package" "$output"
-grep -Fq 'enable --now app-dev.lizardbyte.app.Sunshine.service' "$systemctl_log" ||
-  fail "sunshine install enables the canonical Arch unit" "$(cat "$systemctl_log")"
-grep -E 'enable --now sunshine([.]service)?$' "$systemctl_log" &&
-  fail "sunshine install must not enable the alias before the canonical unit exists" "$(cat "$systemctl_log")"
-grep -Fxq 'cmd-missing:ufw' "$log" || fail "sunshine install still checks the firewall after enable" "$output"
-grep -Fq 'UFW is not installed; skipping Sunshine firewall rules.' <<<"$output" ||
-  fail "sunshine install skips ufw when it is missing" "$output"
-grep -Fq 'webapp-install:Sunshine Admin' "$log" ||
-  fail "sunshine install still installs the admin webapp after enable" "$log"
-wait_for_log 'webapp-launch:https://localhost:47990' "$log" ||
-  fail "sunshine install still launches the admin webapp after enable" "$log"
-if [[ -f $test_home/.config/hypr/autostart.lua ]] && grep -Fq 'o.launch_on_start("sunshine")' "$test_home/.config/hypr/autostart.lua"; then
-  fail "sunshine install must not add a Hyprland autostart line (systemd unit only)"
+output=$("$install")
+check_install
+grep -Fxq 'omarchy-pkg-add sunshine' "$OMARCHY_TEST_LOG" || fail "adds the Sunshine package"
+grep -Fxq 'omarchy-cmd-missing ufw' "$OMARCHY_TEST_LOG" || fail "checks for UFW"
+grep -Fq 'UFW is not installed; skipping Sunshine firewall rules.' <<<"$output" || fail "skips missing UFW"
+if [[ -f $autostart ]] && grep -Fq "$entry" "$autostart"; then
+  fail "fresh install must not add a Hyprland launcher"
 fi
-pass "fresh sunshine install enables the canonical unit and continues"
+pass "fresh Sunshine install enables the packaged service and continues setup"
 
-: >"$log"
-: >"$systemctl_log"
-OMARCHY_TEST_UFW=1 output=$(run_install)
-
-grep -Fq 'enable --now app-dev.lizardbyte.app.Sunshine.service' "$systemctl_log" ||
-  fail "reinstall enables the canonical unit again" "$(cat "$systemctl_log")"
-grep -Fq 'sudo ufw allow' "$log" || fail "sunshine install still opens firewall ports after enable" "$log"
-grep -Fq 'webapp-install:Sunshine Admin' "$log" ||
-  fail "re-running sunshine install still installs the admin webapp" "$log"
-if [[ -f $test_home/.config/hypr/autostart.lua ]] && grep -Fq 'o.launch_on_start("sunshine")' "$test_home/.config/hypr/autostart.lua"; then
-  fail "reinstall must not add a Hyprland autostart line"
+ln -s "$test_tmp/dotfile" "$autostart"
+printf '%s\n' '-- keep' "$entry" >"$autostart"
+if FAIL_ACTION=enable "$install" >/dev/null; then
+  fail "failed enable stops installation"
 fi
-pass "reinstalling sunshine is idempotent and later steps still run"
+grep -Fxq "$entry" "$autostart" || fail "failed enable keeps the only launcher"
+if FAIL_ACTION=start "$install" >/dev/null; then
+  fail "failed start stops installation"
+fi
+[[ -L $autostart && $(cat "$autostart") == "-- keep" ]] || fail "failed start leaves only the enabled unit"
+pass "Sunshine switches login paths as soon as enable succeeds"
+
+: >"$OMARCHY_TEST_LOG"
+printf '%s\n' "$entry" >>"$autostart"
+HAS_UFW=1 "$install" >/dev/null
+check_install
+grep -Fq 'sudo ufw allow' "$OMARCHY_TEST_LOG" || fail "opens firewall ports on reinstall"
+[[ -L $autostart && $(cat "$autostart") == "-- keep" ]] || fail "reinstall removes only the legacy launcher"
+pass "Sunshine reinstall preserves linked dotfiles and continues setup"
