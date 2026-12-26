@@ -1279,9 +1279,15 @@ class VoiceEngine:
       return not (_is_self_echo(text, self._last_spoken_text, since_spoken)
                   or _is_ack_loop(text, self._last_spoken_text, since_spoken))
 
+    external_stt = getattr(self.client, "external_stt", None)
+    has_primary_stt = getattr(self.client, "has_stt", True)
+    if external_stt is not None and has_primary_stt and time.monotonic() < getattr(self.client, "_ext_stt_cooldown_until", 0.0):
+      external_stt = None
     self._preview_worker = VoiceTurnPreview(
       brain, endpoint, prepare_pcm, SAMPLE_RATE, history,
       voice, DEFAULT_SPEED, accept_text, language=self.language if self.language != "en" else "",
+      external_stt=external_stt,
+      has_primary_stt=has_primary_stt,
     )
     return self._preview_worker
 
@@ -2238,7 +2244,10 @@ def collect_doctor_report(voice: str = "") -> dict:
       if voice_model is not None
       else None
     ),
-    "stt_override": describe_external_stt(_load_voice_config()),
+    "stt_override": describe_external_stt(
+      _load_voice_config(),
+      remote_voice=bool(voice_model is not None and voice_model.remote),
+    ),
     "audio": {
       "pw_record": shutil.which("pw-record") is not None,
       "pw_play": shutil.which("pw-play") is not None,

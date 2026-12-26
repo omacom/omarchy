@@ -12,6 +12,16 @@ I18N = Path(__file__).resolve().parents[2] / "i18n"
 _CODE = re.compile(r"([a-z]{2,3})(?:[-_]([a-z]{2}))?", re.IGNORECASE | re.ASCII)
 _VOICE_ONLY_NAMES = {"es": "Spanish (Spain)"}
 _LOCALE_ALIASES = {"tl": "fil", "iw": "he", "in": "id"}
+_LANGUAGE_NAME_ALIASES = {
+  "tagalog": "fil",
+  "castilian": "es",
+  "flemish": "nl",
+  "mandarin": "zh",
+  "cantonese": "yue",
+  "nynorsk": "no",
+  "bokmal": "no",
+  "bokmål": "no",
+}
 
 
 def language_code(value: object) -> str:
@@ -21,6 +31,38 @@ def language_code(value: object) -> str:
   base, region = match.groups()
   base = _LOCALE_ALIASES.get(base.lower(), base.lower())
   return f"{base}-{region.upper()}" if region else base
+
+
+@lru_cache
+def _english_language_names() -> dict[str, str]:
+  names = dict(_LANGUAGE_NAME_ALIASES)
+  registry = _catalog(I18N / "locales.json")
+  for code, entry in registry.items():
+    if not isinstance(entry, dict):
+      continue
+    base = language_code(code).split("-")[0]
+    english = str(entry.get("englishName") or "").strip()
+    if base and english:
+      names.setdefault(english.casefold(), base)
+      names.setdefault(english.split(" (", 1)[0].casefold(), base)
+  for code, english in _VOICE_ONLY_NAMES.items():
+    base = language_code(code).split("-")[0]
+    if base and english:
+      names.setdefault(english.casefold(), base)
+      names.setdefault(english.split(" (", 1)[0].casefold(), base)
+  return names
+
+
+def stt_language_code(value: object) -> str:
+  code = language_code(value)
+  if code:
+    return code
+  if not isinstance(value, str):
+    return ""
+  name = value.strip().casefold()
+  if not name or name in ("unknown", "auto"):
+    return ""
+  return _english_language_names().get(name, "")
 
 
 def language_matches(languages: tuple[str, ...], language: str) -> bool:

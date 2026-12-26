@@ -122,6 +122,7 @@ from omarchy_voice.client import (
   ExternalSTTEndpoint,
   VoiceAPIClient,
   VoiceEndpoint,
+  VoiceServerBusy,
   describe_external_stt,
   discover_external_stt,
   discover_voice_model,
@@ -832,10 +833,24 @@ try:
   assert cli.is_speech(b"\x01\x02" * 512) is True
   cli.close()
 
-  # Optional loopback external STT (e.g. Voxtype [api]) receives WAV multipart, surfaces 401, and falls back on 503.
+  # Optional loopback external STT (e.g. Voxtype [api]) validates URLs/keys safely,
+  # sends WAV multipart (with Whisper language mapping & verbose_json), surfaces 401,
+  # backs off on hung servers, and falls back on 503 when primary STT is available.
   assert discover_external_stt({"stt_endpoint": "http://192.168.1.5:8573/v1"}) is None
   bad_desc = describe_external_stt({"stt_endpoint": "http://192.168.1.5:8573/v1"})
   assert bad_desc is not None and bad_desc["active"] is False and "loopback" in bad_desc["warning"]
+  for unsafe_url in (
+    "http://user:topsecret@127.0.0.1:8573/v1?api_key=qsecret#frag",
+    "http://user:topsecret@127.0.0.1:85730/v1",
+    "http://127.0.0.1:0/v1",
+    "http://127.0.0.1:8573/bad path/v1",
+    "http://[::1",
+  ):
+    assert discover_external_stt({"stt_endpoint": unsafe_url}) is None
+    unsafe_desc = describe_external_stt({"stt_endpoint": unsafe_url})
+    assert unsafe_desc is not None and unsafe_desc["active"] is False
+    dumped = json.dumps(unsafe_desc)
+    assert "topsecret" not in dumped and "qsecret" not in dumped and "frag" not in dumped
   with __import__("tempfile").TemporaryDirectory() as key_tmp:
     real_key = Path(key_tmp) / "real-key"
     real_key.write_text("ext-secret\n")
@@ -845,18 +860,50 @@ try:
     assert sym_ep is not None and sym_ep.endpoint == f"http://127.0.0.1:{port}/v1" and sym_ep.api_key == ""
     sym_desc = describe_external_stt({"stt_endpoint": f"http://127.0.0.1:{port}", "stt_api_key_file": str(link_key)})
     assert sym_desc is not None and "symlink" in sym_desc["warning"] and "ext-secret" not in json.dumps(sym_desc)
+    multi_key = Path(key_tmp) / "multi-key"
+    multi_key.write_text("first-line\nsecond-secret\n")
+    multi_desc = describe_external_stt({"stt_endpoint": f"http://127.0.0.1:{port}", "stt_api_key_file": str(multi_key)})
+    assert multi_desc is not None and multi_desc["has_key"] is False and "single-line" in multi_desc["warning"]
+    assert "second-secret" not in json.dumps(multi_desc)
+    bin_key = Path(key_tmp) / "bin-key"
+    bin_key.write_bytes(b"\xff\xfe\x00\x01")
+    bin_desc = describe_external_stt({"stt_endpoint": f"http://127.0.0.1:{port}", "stt_api_key_file": str(bin_key)})
+    assert bin_desc is not None and bin_desc["has_key"] is False and "UTF-8" in bin_desc["warning"]
+    fifo_key = Path(key_tmp) / "fifo-key"
+    os.mkfifo(fifo_key)
+    fifo_desc = describe_external_stt({"stt_endpoint": f"http://127.0.0.1:{port}", "stt_api_key_file": str(fifo_key)})
+    assert fifo_desc is not None and fifo_desc["has_key"] is False and "regular file" in fifo_desc["warning"]
+    for bad_key_path in ("bad\x00key", "~nonexistent_omarchy_user_xyz/key"):
+      bad_path_desc = describe_external_stt({"stt_endpoint": f"http://127.0.0.1:{port}", "stt_api_key_file": bad_key_path})
+      assert bad_path_desc is not None and bad_path_desc["has_key"] is False and bad_path_desc["warning"]
     ok_ep = discover_external_stt({"stt_endpoint": f"http://127.0.0.1:{port}", "stt_api_key_file": str(real_key)})
     assert ok_ep is not None and ok_ep.api_key == "ext-secret"
-  ext_state = {"code": 200, "bodies": [], "auth": []}
+  ext_state = {"code": 200, "bodies": [], "auth": [], "resp_lang": "spanish", "reject_verbose": False, "hang": False}
   class StubExtSTTHandler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     def log_message(self, fmt, *args): pass
     def do_POST(self):
       n = int(self.headers.get("Content-Length") or 0)
-      ext_state["bodies"].append(self.rfile.read(n) if n else b"")
+      raw = self.rfile.read(n) if n else b""
+      ext_state["bodies"].append(raw)
       ext_state["auth"].append(self.headers.get("Authorization"))
+      if ext_state["hang"]:
+        time.sleep(0.8)
+        return
+      if ext_state["reject_verbose"] and b"verbose_json" in raw:
+        body = json.dumps({"error": "unsupported response_format"}).encode()
+        self.send_response(400)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        return
       code = ext_state["code"]
-      body = json.dumps({"text": "external npu heard"} if code == 200 else {"error": "busy"}).encode()
+      if ext_state.get("raw_payload") is not None:
+        payload = ext_state["raw_payload"]
+      else:
+        payload = {"text": "external npu heard", "language": ext_state["resp_lang"]} if code == 200 else {"error": "busy"}
+      body = json.dumps(payload).encode()
       self.send_response(code)
       self.send_header("Content-Type", "application/json")
       self.send_header("Content-Length", str(len(body)))
@@ -869,10 +916,40 @@ try:
     ext_ep = ExternalSTTEndpoint(f"http://127.0.0.1:{ext_srv.server_address[1]}/v1", api_key="ext-key")
     ext_cli = VoiceAPIClient(VoiceEndpoint("v", f"http://127.0.0.1:{port}/v1", "test-voice-key", "active"), external_stt=ext_ep)
     before_primary = len(stub_stt_requests)
-    assert ext_cli.transcribe(b"\x01\x02" * 32) == "external npu heard"
+    text, detected = ext_cli.transcribe_with_language(b"\x01\x02" * 32, 16000, "fil")
+    assert text == "external npu heard" and detected == "es"
     assert len(stub_stt_requests) == before_primary
     assert ext_state["auth"][-1] == "Bearer ext-key"
     assert b"RIFF" in ext_state["bodies"][-1] and b"WAVE" in ext_state["bodies"][-1]
+    assert b'name="language"\r\n\r\ntl\r\n' in ext_state["bodies"][-1]
+    assert b'name="response_format"\r\n\r\nverbose_json\r\n' in ext_state["bodies"][-1]
+    ext_state["resp_lang"] = "tagalog"
+    assert ext_cli.transcribe_with_language(b"\x01\x02" * 32, 16000, "en") == ("external npu heard", "fil")
+    ext_state["raw_payload"] = {"text": None, "language": "english"}
+    assert ext_cli.transcribe_with_language(b"\x01\x02" * 32, 16000, "en") == ("", "en")
+    ext_state["raw_payload"] = ["not", "an", "object"]
+    try:
+      ext_cli.transcribe(b"\x01\x02" * 32)
+      raise AssertionError("non-object JSON from external STT must raise RuntimeError")
+    except RuntimeError as exc:
+      assert "invalid JSON" in str(exc)
+    ext_state["raw_payload"] = None
+    ext_state["reject_verbose"] = True
+    ext_state["resp_lang"] = ""
+    assert ext_cli.transcribe(b"\x01\x02" * 32) == "external npu heard"
+    assert b'name="response_format"\r\n\r\njson\r\n' in ext_state["bodies"][-1]
+    ext_state["reject_verbose"] = False
+    # Direct multiline API key must fail without echoing the secret.
+    bad_key_cli = VoiceAPIClient(
+      VoiceEndpoint("v", f"http://127.0.0.1:{port}/v1", "test-voice-key", "active"),
+      external_stt=ExternalSTTEndpoint(f"http://127.0.0.1:{ext_srv.server_address[1]}/v1", api_key="top-secret\ninjected"),
+    )
+    try:
+      bad_key_cli.transcribe(b"\x01\x02" * 32)
+      raise AssertionError("multiline API key must be rejected")
+    except RuntimeError as exc:
+      assert "top-secret" not in str(exc) and "injected" not in str(exc)
+    bad_key_cli.close()
     ext_state["code"] = 401
     try:
       ext_cli.transcribe(b"\x01\x02" * 32)
@@ -883,13 +960,38 @@ try:
     ext_state["code"] = 503
     assert ext_cli.transcribe(b"\x01\x02" * 32) == "heard 64 bytes"
     assert len(stub_stt_requests) == before_primary + 1
+    # Without primary STT, external 503 raises VoiceServerBusy instead of hitting missing primary STT.
+    ext_cli._has_stt = False
+    try:
+      ext_cli.transcribe(b"\x01\x02" * 32)
+      raise AssertionError("external 503 without primary STT must raise VoiceServerBusy")
+    except VoiceServerBusy:
+      pass
+    assert len(stub_stt_requests) == before_primary + 1
+    ext_cli._has_stt = True
+    # Hung external server times out once and enters cooldown so the next turn skips it immediately.
+    ext_state["code"] = 200
+    ext_state["hang"] = True
+    hang_cli = VoiceAPIClient(VoiceEndpoint("v", f"http://127.0.0.1:{port}/v1", "test-voice-key", "active"), external_stt=ext_ep)
+    hang_cli._ext_stt_chan._timeout = 0.15
+    hang_cli._EXT_STT_COOLDOWN = 10.0
+    before_hang_ext = len(ext_state["bodies"])
+    t0 = time.monotonic()
+    assert hang_cli.transcribe(b"\x01\x02" * 32) == "heard 64 bytes"
+    assert time.monotonic() - t0 < 0.5
+    assert len(ext_state["bodies"]) == before_hang_ext + 1
+    t1 = time.monotonic()
+    assert hang_cli.transcribe(b"\x01\x02" * 32) == "heard 64 bytes"
+    assert time.monotonic() - t1 < 0.2
+    assert len(ext_state["bodies"]) == before_hang_ext + 1
+    hang_cli.close()
+    ext_state["hang"] = False
     ext_cli.abort_all()
     try:
       ext_cli.transcribe(b"\x01\x02" * 32)
       raise AssertionError("aborted client must not fall back to primary STT")
     except RuntimeError:
       pass
-    assert len(stub_stt_requests) == before_primary + 1
     ext_cli.close()
   finally:
     ext_srv.shutdown()
@@ -2857,6 +2959,27 @@ for partial in ("Set volume to 50.", "Partial."):
     finally:
       preview.cancel()
       preview_voice.release.set()
+
+# _start_preview forwards external_stt to VoiceTurnPreview so previews use the same recognizer.
+if preview_eng._preview_worker is not None:
+  preview_eng._preview_worker._worker.join(2)
+  preview_eng._preview_worker = None
+preview_ext_ep = ExternalSTTEndpoint("http://127.0.0.1:8573/v1", api_key="ext-key")
+crowded_client.external_stt = preview_ext_ep
+crowded_client._has_stt = False
+preview_voice = PreviewVoice("Partial.")
+with patch("omarchy_voice.preview.VoiceAPIClient", return_value=preview_voice) as preview_cli_cls:
+  preview = preview_eng._start_preview(quiet)
+  try:
+    assert preview is not None
+    preview_cli_cls.assert_called_once_with(crowded_client.endpoint, external_stt=preview_ext_ep)
+  finally:
+    if preview is not None:
+      preview.cancel()
+      preview._worker.join(2)
+    preview_voice.release.set()
+crowded_client.external_stt = None
+crowded_client._has_stt = True
 
 preview_srv.shutdown()
 preview_srv.server_close()

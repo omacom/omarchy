@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import errno
 import http.client
 import io
 import json
@@ -11,6 +12,7 @@ from pathlib import Path
 import select
 import shutil
 import socket
+import stat
 import subprocess
 import threading
 import time
@@ -18,7 +20,7 @@ import urllib.parse
 import uuid
 import wave
 
-from .language import language_code, language_matches, voice_phrase
+from .language import language_code, language_matches, stt_language_code, voice_phrase
 
 
 @dataclass(frozen=True)
@@ -40,52 +42,126 @@ class ExternalSTTEndpoint:
   model: str = "whisper-1"
 
 
+_MAX_KEY_FILE_BYTES = 16384
+_EXTERNAL_STT_LANGUAGE_ALIASES = {"fil": "tl"}
+
+
+def _is_valid_header_token(value: str) -> bool:
+  return bool(value) and all(0x21 <= ord(ch) <= 0x7E for ch in value)
+
+
 def _read_private_key_file(raw_path: str) -> tuple[str, str]:
-  """Read a regular user-owned key file (rejecting symlinks). Returns (key, warning)."""
+  """Read a regular user-owned key file safely without following symlinks or blocking on FIFOs."""
   if not raw_path:
     return "", ""
-  path = Path(raw_path).expanduser()
+  flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
   try:
-    if path.is_symlink():
+    path = Path(raw_path).expanduser()
+    fd = os.open(path, flags)
+  except (OSError, ValueError, RuntimeError) as exc:
+    if isinstance(exc, OSError) and exc.errno == errno.ELOOP:
       return "", "stt_api_key_file must not be a symlink"
-    st = path.stat()
-    if not path.is_file():
+    return "", "stt_api_key_file could not be read"
+  try:
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode):
       return "", "stt_api_key_file is not a regular file"
     if st.st_uid != os.getuid():
       return "", "stt_api_key_file must be owned by the current user"
-    key = path.read_text(encoding="utf-8").strip()
+    if st.st_size > _MAX_KEY_FILE_BYTES:
+      return "", "stt_api_key_file is too large"
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+      chunk = os.read(fd, _MAX_KEY_FILE_BYTES + 1 - total)
+      if not chunk:
+        break
+      chunks.append(chunk)
+      total += len(chunk)
+      if total > _MAX_KEY_FILE_BYTES:
+        return "", "stt_api_key_file is too large"
   except OSError:
     return "", "stt_api_key_file could not be read"
+  finally:
+    os.close(fd)
+  try:
+    key = b"".join(chunks).decode("utf-8").strip()
+  except UnicodeDecodeError:
+    return "", "stt_api_key_file must contain valid UTF-8 text"
   if not key:
     return "", "stt_api_key_file is empty"
+  if not _is_valid_header_token(key):
+    return "", "stt_api_key_file must contain a single-line ASCII key"
   return key, ""
 
 
 def _normalize_external_stt_url(raw_url: str) -> str:
-  cleaned = raw_url.strip().rstrip("/")
+  cleaned = raw_url.strip()
   if not cleaned:
     return ""
-  parsed = urllib.parse.urlsplit(cleaned)
-  if parsed.path in ("", "/"):
-    return cleaned + "/v1"
-  return cleaned
+  try:
+    parsed = urllib.parse.urlsplit(cleaned)
+    port = parsed.port
+  except ValueError:
+    return ""
+  if (
+    parsed.scheme != "http"
+    or parsed.hostname not in ("127.0.0.1", "localhost")
+    or not port
+    or parsed.username is not None
+    or parsed.password is not None
+    or parsed.query
+    or parsed.fragment
+  ):
+    return ""
+  path = parsed.path.rstrip("/") or "/v1"
+  if not _is_valid_header_token(path):
+    return ""
+  return f"http://{parsed.hostname}:{port}{path}"
 
 
-def describe_external_stt(config: dict | None = None) -> dict | None:
-  """Report configured external STT metadata for doctor (never includes the key)."""
+def _sanitize_endpoint_for_display(raw_url: str) -> str:
+  """Format a configured URL for doctor output without leaking credentials or query strings."""
+  try:
+    parsed = urllib.parse.urlsplit(raw_url.strip())
+  except ValueError:
+    return "(invalid URL)"
+  host = parsed.hostname or ""
+  if not parsed.scheme or not host:
+    return "(invalid URL)"
+  if ":" in host:
+    host = f"[{host}]"
+  try:
+    port = parsed.port
+  except ValueError:
+    return f"{parsed.scheme}://{host}:(invalid-port)"
+  port_part = f":{port}" if port is not None else ""
+  return f"{parsed.scheme}://{host}{port_part}{parsed.path or ''}"
+
+
+def describe_external_stt(config: dict | None = None, *, remote_voice: bool = False) -> dict | None:
+  """Report configured external STT metadata for doctor (never includes credentials)."""
   cfg = config if isinstance(config, dict) else {}
   raw_url = (os.environ.get("OMARCHY_VOICE_STT_URL") or str(cfg.get("stt_endpoint") or "")).strip()
   if not raw_url:
     return None
   normalized = _normalize_external_stt_url(raw_url)
   model = (os.environ.get("OMARCHY_VOICE_STT_MODEL") or str(cfg.get("stt_model") or "whisper-1")).strip() or "whisper-1"
-  if not _is_safe_local_endpoint(normalized):
+  if not normalized:
     return {
-      "endpoint": raw_url,
+      "endpoint": _sanitize_endpoint_for_display(raw_url),
       "model": model,
       "active": False,
       "has_key": False,
-      "warning": "ignored: stt_endpoint must be a loopback http:// URL with an explicit port",
+      "warning": "ignored: stt_endpoint must be a loopback http:// URL with an explicit port and no credentials or query",
+    }
+  if remote_voice:
+    return {
+      "endpoint": normalized,
+      "model": model,
+      "active": False,
+      "has_key": False,
+      "warning": "skipped for remote voice server",
     }
   key_file = (os.environ.get("OMARCHY_VOICE_STT_API_KEY_FILE") or str(cfg.get("stt_api_key_file") or "")).strip()
   key, warning = _read_private_key_file(key_file)
@@ -105,7 +181,7 @@ def discover_external_stt(config: dict | None = None) -> ExternalSTTEndpoint | N
   if not raw_url:
     return None
   normalized = _normalize_external_stt_url(raw_url)
-  if not _is_safe_local_endpoint(normalized):
+  if not normalized:
     return None
   key_file = (os.environ.get("OMARCHY_VOICE_STT_API_KEY_FILE") or str(cfg.get("stt_api_key_file") or "")).strip()
   key, _ = _read_private_key_file(key_file)
@@ -124,10 +200,17 @@ def _pcm_s16_to_wav(pcm_s16: bytes, sample_rate: int = 16000) -> bytes:
   return buf.getvalue()
 
 
-def _build_wav_multipart(wav_bytes: bytes, *, model: str = "whisper-1", language: str = "") -> tuple[bytes, str]:
+def _external_stt_language(language: str) -> str:
+  base = language_code(language).split("-")[0] if language else ""
+  return _EXTERNAL_STT_LANGUAGE_ALIASES.get(base, base)
+
+
+def _build_wav_multipart(
+  wav_bytes: bytes, *, model: str = "whisper-1", language: str = "", response_format: str = "verbose_json"
+) -> tuple[bytes, str]:
   boundary = f"omarchy-voice-{uuid.uuid4().hex}"
   parts: list[bytes] = []
-  fields = [("model", model), ("response_format", "json")]
+  fields = [("model", model), ("response_format", response_format)]
   if language:
     fields.append(("language", language))
   for name, value in fields:
@@ -203,8 +286,21 @@ def installed_voice_languages():
 
 
 def _is_safe_local_endpoint(url: str) -> bool:
-  parsed = urllib.parse.urlsplit(url)
-  return parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost") and parsed.port is not None
+  try:
+    parsed = urllib.parse.urlsplit(url)
+    port = parsed.port
+  except ValueError:
+    return False
+  return (
+    parsed.scheme == "http"
+    and parsed.hostname in ("127.0.0.1", "localhost")
+    and bool(port)
+    and parsed.username is None
+    and parsed.password is None
+    and not parsed.query
+    and not parsed.fragment
+    and (not parsed.path or _is_valid_header_token(parsed.path))
+  )
 
 
 def _is_verified_remote_endpoint(url: str, host: str, config_dir: Path) -> bool:
@@ -347,6 +443,10 @@ class ModelHold:
       self._proc = None
 
 
+class _InvalidAPIKeyError(RuntimeError):
+  """Configured API key contains characters illegal in an HTTP header."""
+
+
 class _KeepAliveChannel:
   """Thread-locked persistent HTTP/1.1 connection with TCP_NODELAY and immediate socket cancel."""
 
@@ -437,6 +537,8 @@ class _KeepAliveChannel:
     full_path = f"{self._prefix}{path}"
     req_headers = dict(headers or {})
     if self._api_key:
+      if not _is_valid_header_token(self._api_key):
+        raise _InvalidAPIKeyError("Invalid API key header value")
       req_headers["Authorization"] = f"Bearer {self._api_key}"
 
     attempts = 2 if retry else 1
@@ -466,7 +568,7 @@ class _KeepAliveChannel:
         except (http.client.HTTPException, OSError) as exc:
           last_err = exc
           self._reset_conn_locked()
-          if self._aborted:
+          if self._aborted or isinstance(exc, (TimeoutError, ConnectionRefusedError)):
             break
           tries += 1
       raise RuntimeError(f"voice server request {method} {path} failed: {last_err}")
@@ -483,6 +585,9 @@ class VoiceAPIClient:
   on a cancelled synthesis request.
   """
 
+  _EXT_STT_TIMEOUT = 15.0
+  _EXT_STT_COOLDOWN = 30.0
+
   def __init__(self, endpoint: VoiceEndpoint, *, external_stt: ExternalSTTEndpoint | None = None) -> None:
     self.endpoint = endpoint
     self.external_stt = external_stt
@@ -498,8 +603,11 @@ class VoiceAPIClient:
       ext_root = external_stt.endpoint.rstrip("/")
       if ext_root.endswith("/v1"):
         ext_root = ext_root[:-3]
-      self._ext_stt_chan = _KeepAliveChannel(ext_root, external_stt.api_key, timeout=30.0)
+      self._ext_stt_chan = _KeepAliveChannel(ext_root, external_stt.api_key, timeout=self._EXT_STT_TIMEOUT)
+    self._ext_stt_cooldown_until = 0.0
+    self._ext_stt_response_format = "verbose_json"
     self._session_id = uuid.uuid4().hex[:12]
+    self._has_stt = True
     self._has_vad = False
     self._has_turn = False
     self.tts_languages = ("en",)
@@ -507,6 +615,10 @@ class VoiceAPIClient:
     self._tts_language_aliases: dict[str, str] = {}
     self._speech_presets: dict[str, tuple[str, ...]] = {}
     self._energy_vad = EnergyVAD()
+
+  @property
+  def has_stt(self) -> bool:
+    return self._has_stt
 
   @property
   def has_turn(self) -> bool:
@@ -541,6 +653,8 @@ class VoiceAPIClient:
     props = json.loads(data.decode("utf-8", errors="replace"))
     models = props.get("models") if isinstance(props, dict) else {}
     if isinstance(models, dict):
+      if "stt" in models:
+        self._has_stt = bool(models.get("stt"))
       self._has_vad = bool(models.get("vad"))
       self._has_turn = bool(models.get("turn"))
     if isinstance(props, dict):
@@ -617,30 +731,57 @@ class VoiceAPIClient:
                                language: str = "") -> tuple[str, str]:
     if not pcm_s16:
       return "", ""
-    if self._ext_stt_chan is not None and self.external_stt is not None:
+    if (
+      self._ext_stt_chan is not None
+      and self.external_stt is not None
+      and (not self._has_stt or time.monotonic() >= self._ext_stt_cooldown_until)
+    ):
       wav_bytes = _pcm_s16_to_wav(pcm_s16, sample_rate=sample_rate)
-      ext_lang = language_code(language).split("-")[0] if language else ""
-      body, ctype = _build_wav_multipart(wav_bytes, model=self.external_stt.model, language=ext_lang)
-      try:
-        status, _, data = self._ext_stt_chan.request(
-          "POST",
-          "/v1/audio/transcriptions",
-          body=body,
-          headers={"Content-Type": ctype},
+      ext_lang = _external_stt_language(language)
+      fmt = self._ext_stt_response_format
+      transport_failed = False
+      while True:
+        body, ctype = _build_wav_multipart(
+          wav_bytes, model=self.external_stt.model, language=ext_lang, response_format=fmt
         )
-      except RuntimeError:
-        if self._ext_stt_chan._closed or self._ext_stt_chan._aborted:
+        try:
+          status, _, data = self._ext_stt_chan.request(
+            "POST",
+            "/v1/audio/transcriptions",
+            body=body,
+            headers={"Content-Type": ctype},
+            retry=True,
+          )
+        except _InvalidAPIKeyError:
           raise
-        status, data = 503, b""
+        except RuntimeError:
+          if self._ext_stt_chan._closed or self._ext_stt_chan._aborted:
+            raise
+          if not self._has_stt:
+            raise
+          transport_failed = True
+          self._ext_stt_cooldown_until = time.monotonic() + self._EXT_STT_COOLDOWN
+          status, data = 503, b""
+          break
+        if status in (400, 422) and fmt == "verbose_json":
+          fmt = "json"
+          continue
+        break
       if status == 200:
+        self._ext_stt_response_format = fmt
+        self._ext_stt_cooldown_until = 0.0
         try:
           result = json.loads(data.decode("utf-8", errors="replace"))
         except ValueError as exc:
           raise RuntimeError("External STT returned invalid JSON") from exc
-        return str(result.get("text", "")).strip(), language_code(result.get("language"))
+        if not isinstance(result, dict):
+          raise RuntimeError("External STT returned invalid JSON")
+        return str(result.get("text") or "").strip(), stt_language_code(result.get("language"))
       if status in (401, 403):
         raise RuntimeError(f"External STT rejected authentication ({status})")
-      if status not in (429, 500, 502, 503, 504):
+      if status in (429, 503) and not transport_failed and not self._has_stt:
+        raise VoiceServerBusy(f"External STT busy ({status})")
+      if status not in (429, 500, 502, 503, 504) or (not transport_failed and not self._has_stt):
         detail = data.decode("utf-8", errors="replace")
         raise RuntimeError(f"External STT failed ({status}): {detail}")
     params = {"sample_rate": int(sample_rate)}
