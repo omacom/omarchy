@@ -748,7 +748,7 @@ ON_CARD = re.compile(r"\b(?:card|cvc|cvv|security code|expir\w*|required|enter|i
 
 def _same_order(before: tuple, now: tuple, filled: bool = False) -> bool:
   """Whether an order still stands as the person approved it. A line that is new since, such as a chat's greeting, is no
-  change to it, but one that is gone may be the product or the address."""
+  change to it, but one that is gone may be the product or the address. With filled, the card was filled in meanwhile."""
   told = lambda target: target and {k: v for k, v in target.items() if k not in ("text", "question")}
   return told(before[0]) == told(now[0]) and before[1] == now[1] and not [
     line for line in before[2] - now[2] if not (filled and ON_CARD.search(line))]
@@ -826,7 +826,7 @@ def _buy(tab: Tab, n: int, confirmation, ready, about: str) -> dict:
 
 def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
   if (aim.get("hidden") or aim.get("offscreen")) and (address := tab.js(f"window.__omarchy.leads({what['n']})")):
-    # A link of a closed menu goes where it says all the same.
+    # A link of a closed menu goes where it says all the same, in a tab of its own if it says that.
     with contextlib.suppress(Interrupted):
       if address["apart"]:
         tab.js(f"void window.open({json.dumps(address['to'])})", acts=True, gesture=True)
@@ -1343,47 +1343,53 @@ def current() -> str | None:
   return _state(browserd.home()).get("current")
 
 
-def read_on(n: int) -> bool:
+@contextlib.contextmanager
+def _looking(tab: str | None):
+  """The tab a pilot works in, for what is no command of its own: in its turn, and only while that is the current one."""
+  with _one_command():
+    if tab and current() != tab:
+      raise ComputerError("Another command changed the browser's current tab, so nothing was done")
+    conn = Connection(start=False)
+    try:
+      yield Tab(conn)
+    finally:
+      conn.sock.close()
+
+
+def read_on(n: int, tab: str | None = None) -> bool:
   """Leave the field being filled in, and scroll what is around a disabled control to its end, such as the terms it accepts,
   as it may wait for either. Whether there was any of it to do."""
-  conn = Connection(start=False)
   try:
-    return bool(Tab(conn).js(f"window.__omarchy.readOn({int(n)})", acts=True))
+    with _looking(tab) as here:
+      return bool(here.js(f"window.__omarchy.readOn({int(n)})", acts=True))
   except (ComputerError, Interrupted):
     return False
-  finally:
-    conn.sock.close()
 
 
-def offers(n: int) -> list:
+def offers(n: int, tab: str | None = None) -> list:
   """What the browser itself suggests for a field, which is no part of the page."""
-  conn = Connection(start=False)
   try:
-    return Tab(conn).js(f"window.__omarchy.offers({int(n)})") or []
+    with _looking(tab) as here:
+      return here.js(f"window.__omarchy.offers({int(n)})") or []
   except (ComputerError, Interrupted):
     return []
-  finally:
-    conn.sock.close()
 
 
-def onward() -> str | None:
+def onward(tab: str | None = None) -> str | None:
   """Go to the end of the page, where it may "load" more, or on in a "list" that is scrolled by itself."""
-  conn = Connection(start=False)
   try:
-    tab = Tab(conn)
-    before = tab.js("window.__omarchy.onward()")
-    if before is True:
-      return "list"
-    until = time.monotonic() + 1.8
-    while time.monotonic() < until:
-      time.sleep(0.1)
-      if tab.js("document.documentElement.scrollHeight") > before:
-        return "load"
-    return None
+    with _looking(tab) as here:
+      before = here.js("window.__omarchy.onward()")
+      if before is True:
+        return "list"
+      until = time.monotonic() + 1.8
+      while time.monotonic() < until:
+        time.sleep(0.1)
+        if here.js("document.documentElement.scrollHeight") > before:
+          return "load"
   except ComputerError:
-    return None
-  finally:
-    conn.sock.close()
+    pass
+  return None
 
 
 def run(verb: str, argv: list, tab: str | None = None):

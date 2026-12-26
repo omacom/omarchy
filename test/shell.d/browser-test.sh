@@ -1414,6 +1414,13 @@ with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
           raise AssertionError("ordered again after one nobody confirmed")
         except ComputerError as error:
           assert "order nothing more" in str(error)
+        html(ORDER)
+        try:
+          pilot._look()
+          step('buy "Place your order" = "batteries"')
+          raise AssertionError("bought elsewhere after an order nobody confirmed")
+        except ComputerError as error:
+          assert "order nothing more" in str(error), error
 
 # What a shop repeats beside every product is told once, but never the only way to a thing, nor a day of a calendar.
 html("".join(f"<a href='https://s.example/{n}'>Battery {name}</a> <a href='https://s.example/{n}'>More info</a><button>Add to cart</button><input type=checkbox aria-label=Compare><br>"
@@ -1798,7 +1805,7 @@ apart = run("press", "Closed apart")
 assert apart["opened"][0]["url"].endswith("?apart") and apart["opened"][0].get("from_page") and not run("read")["url"].endswith("?apart"), apart
 run("close", str(apart["opened"][0]["n"]))
 # A site that says it does not allow agents is left to the person, whatever the model would press.
-html("<p>Continued access by an unauthorized AI agent violates our Conditions of Use.</p><button onclick=\"document.title='On'\">Continue</button>")
+html("<p>Continued access by an unauthorized AI agent violates our Conditions of Use.</p><p>" + "Read on. " * 300 + "</p><button onclick=\"document.title='On'\">Continue</button>")
 pilot = webpilot.WebPilot(None, "Buy batteries")
 pilot.begin()
 try:
@@ -1806,7 +1813,7 @@ try:
   raise AssertionError("went on where agents are not allowed")
 except ComputerError as error:
   assert "does not allow AI agents" in str(error) and run("read")["title"] != "On"
-html("<p>We help you write AI agents.</p><button>Continue</button>")
+html("<p>We help you write AI agents.</p><p>" + "Read on. " * 300 + "AI agents are not allowed in the pool.</p><button>Continue</button>")
 pilot.begin()
 step('press "Continue"')
 
