@@ -47,6 +47,9 @@ STUB
 cat >"$commands/omarchy-shell" <<'STUB'
 #!/bin/bash
 printf 'shell: %s\n' "$*" >>"$TEST_LOG"
+if [[ $1 == "background" && $2 == "themeTransition" ]]; then
+  printf 'linked: %s\n' "$(readlink "$HOME/.local/state/omarchy/current/background")" >>"$TEST_LOG"
+fi
 # A shell from before the handover knows neither call.
 if [[ $2 == "switchBackground" || $2 == "playThemeIntro" || $2 == "selectedBackground" ]]; then
   [[ ${TEST_OLD_SHELL:-false} != true ]] || exit 1
@@ -137,6 +140,7 @@ pass "switching themes hands the remembered background's intro to the shell"
 set_theme beta
 [[ $(readlink "$state/background") == "$sky" ]] || fail "reselecting the current theme cycles its background"
 grep -q '^shell: background themeTransition ' "$log" || fail "cycling to a background without an intro uses the normal still transition"
+grep -Fxq "linked: $sky" "$log" || fail "the new wallpaper is linked when the shell starts the reveal" "$(cat "$log")"
 ! grep -q ' playThemeIntro ' "$log" || fail "cycling to a background without an intro plays none"
 set_theme beta
 handed_over "$road $clip true" || fail "cycling to a background with an intro plays it" "$(cat "$log")"
