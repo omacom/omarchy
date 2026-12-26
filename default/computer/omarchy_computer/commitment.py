@@ -30,7 +30,7 @@ def _words(text: str) -> str:
 MANY = r"(?:all|everything|selected|\d+|this|these|the|my|your|an?)"
 ENGLISH = (
   (re.compile(
-    r"(?:(?:permanently|irreversibly) )?(?:delete|erase|destroy|purge|wipe|shred)(?: (?!key\b)|$)|"
+    r"(?:(?:permanently|irreversibly|\w+ and) )?(?:delete|erase|destroy|purge|wipe|shred)(?: (?!key\b)|$)|"
     r"(?:permanently|irreversibly) remove\b|remove .*\b(?:permanently|irreversibly|forever|for good|account|all records)\b|"
     rf"remove (?:all|everything)\b|empty (?:{MANY} )?(?:trash|recycle bin|bin|wastebasket)\b|"
     r"format (?:the |this )?(?:disk|drive|partition|volume|card)\b|factory reset\b|(?:reset|clear) (?:everything|all data)\b|"
@@ -39,16 +39,16 @@ ENGLISH = (
     r"overwrite\b|uninstall\b|close (?:my |your )?account\b|deactivate (?:my |your )?account\b"), ERASES),
   (re.compile(
     r"send(?:$| (?:\d+|now|anyway|all|later|and|to|(?:an? |the |this |my )?(?:message|e ?mail|mail|reply|invitations?|invites?|"
-    r"sms|text|request|file|files|report|newsletter|campaign))\b)|"
+    r"sms|text|request|invoice|quote|contract|file|files|report|newsletter|campaign))\b)|"
     r"(?:post|publish|tweet|broadcast)(?:$| (?:now|anyway|to|all|changes|(?:an? |the |this |my )?(?:message|reply|comment|article|"
     r"story|page|site|post|release|video|update))\b)|reply all\b|submit (?:review|post|comment|application|report)\b|"
     r"share (?:now|publicly|with everyone)\b|go live\b|invite (?:all|everyone|people|members)\b"), SENDS),
   (re.compile(
-    r"(?:buy|purchase|pay|donate|bid)\b|(?:swipe|slide) to (?:buy|pay|order|place)\b|(?:agree|accept|book|reserve|checkout|check out|verify|sign|submit|continue)(?: and| to)? (?:pay|buy|purchase|subscribe|place)\b|transfer (?:money|funds|now)\b|send (?:the )?(?:money|payment|funds)\b|"
+    r"(?:buy|purchase|pay|donate|bid)\b|(?:swipe|slide) to (?:buy|pay|order|place)\b|(?:agree|accept|confirm|book|reserve|checkout|check out|verify|sign|submit|continue)(?: and| to)? (?:pay|buy|purchase|subscribe|place)\b|transfer (?:money|funds|now)\b|send (?:the )?(?:money|payment|funds)\b|"
     r"(?:complete|finish) (?:checkout|purchase|order|payment)\b|"
     r"place (?:the |your |my |an? )?(?:order|bid)\b|(?:confirm|submit|authori[sz]e|approve) (?:the |your |my )?(?:and pay|purchase|"
     r"payment|booking|order|transfer|subscription)\b|(?:order|book|rent|reserve|subscribe|upgrade|renew) now\b|"
-    r"subscribe$|start (?:my |your )?(?:free )?(?:trial|subscription)\b|accept (?:the )?(?:offer|quote)\b"), SPENDS),
+    r"subscribe(?:$| for \d)|start (?:my |your )?(?:free )?(?:trial|subscription)\b|accept (?:the )?(?:offer|quote)\b"), SPENDS),
 )
 INFORMATION = re.compile(r"\b(?:history|settings|attention|help|guide|preferences|policy|options)\b")
 

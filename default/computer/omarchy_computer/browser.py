@@ -19,8 +19,8 @@ from pathlib import Path
 
 from . import browserd
 from .capture import image_size
-from .cli import Parser, _bounded, _stdin_or
-from .commitment import Confirmation, answers, bare, chooses, consequence
+from .cli import Parser, _bounded, _goal, _stdin_or
+from .commitment import SENDS, Confirmation, answers, bare, chooses, consequence
 from .errors import ComputerError, NotFound, Usage
 from .text import SECRET, _q, begins, control
 
@@ -359,6 +359,8 @@ def _send_keys(tab: Tab, combos: list, guard: bool = False, confirmation=None) -
       activates = event["key"] in ("Enter", " ")
       # What is chosen on the page goes, not letters.
       erases = confirmation is not None and event["key"] in ("Delete", "Backspace") and not tab.js("window.__omarchy.typing()")
+      if event["key"] == " " and is_human_check((tab.js("window.__omarchy.keyTarget(false)") or {}).get("name", "")):
+        raise ComputerError(PERSONAL, person=True)
       if confirmation is not None and (activates or erases or confirmation.requested):
         enter = event["key"] == "Enter"
         expression = f"window.__omarchy.keyTarget({json.dumps(enter)})"
@@ -368,7 +370,8 @@ def _send_keys(tab: Tab, combos: list, guard: bool = False, confirmation=None) -
         if erases:
           label, action = "Delete", f'{label} on "{target["name"]}"' if target["name"] else label
         if activates and target:
-          nearby = next((name for _, name in target["buttons"] if consequence(name, _asked(target, name))), None)
+          nearby = next((name for _, name in target["buttons"] if consequence(name, _asked(target, name))), None) or next(
+            (name for name in target["beside"] if consequence(name) == SENDS), None)
           if nearby:
             action = f'{label} near "{nearby}"'
           label = nearby or target["name"] or label
@@ -747,9 +750,9 @@ def _committing(tab: Tab, n: int) -> tuple:
   return tab.js(f"window.__omarchy.commitment({n})"), tab.js("window.__omarchy.order()"), _standing(tab)
 
 
-def _standing(tab: Tab) -> set:
-  """The page's lines, without the time a countdown has left."""
-  return {CLOCK.sub("", line) if COUNTDOWN.search(line) else line for line in tab.js("window.__omarchy.lines()")}
+def _standing(tab: Tab) -> collections.Counter:
+  """The page's lines and how many there are of each, as of a quantity, without the time a countdown has left."""
+  return collections.Counter(CLOCK.sub("", line) if COUNTDOWN.search(line) else line for line in tab.js("window.__omarchy.lines()"))
 
 
 # What a checkout says of a card until it is filled in.
@@ -1356,11 +1359,8 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--quantity", type=_bounded(1, 99), default=1, help="how many of it (default 1)")
     p.add_argument("--confirm", action="store_true", help="ask the person to approve the order on their desktop")
   elif verb == "do":
-    p.add_argument("goal", help="what to get done, in a sentence")
+    _goal(p, 60)
     p.add_argument("--start", help="the address to start at (default: the current tab)")
-    p.add_argument("--url", help="an OpenAI-compatible address ending in /v1 (default: the running local model)")
-    p.add_argument("--model", help="the model to ask for there")
-    p.add_argument("--max-steps", type=_bounded(1, 200), default=60, help="stop after this many actions (default 60)")
   elif verb == "download":
     p.add_argument("control", help="the download link or button's number or name")
     p.add_argument("--confirm", action="store_true", help="ask the person to confirm pressing the download control")

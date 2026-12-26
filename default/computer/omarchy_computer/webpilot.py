@@ -8,7 +8,7 @@ import sys
 import time
 from urllib.parse import urlsplit
 
-from . import browser, mail, offers, workspace
+from . import browser, cli, mail, offers, workspace
 from .commitment import adds
 from .errors import ComputerError
 from .pilot import PROMPT, Declined, Pilot, Repeated, find_model, parse
@@ -574,8 +574,8 @@ class WebPilot(Pilot):
       self._act("press", [str(n), "--new-password", "--no-changes"])
       self._fresh(n)
       return f"{n} holds a new password, saved for the person", True
-    if verb in ("fill", "enter") and OWN_NAME.search(entry["name"]) and mail.account():
-      known = f"{self.goal} {mail.account()['name']} {mail.account()['address']} {self._text()}".casefold()
+    if verb in ("fill", "enter") and OWN_NAME.search(entry["name"]) and (who := mail.account()):
+      known = f"{self.goal} {who['name']} {who['address']} {self._text()}".casefold()
       if made := [word for word in re.findall(r"\w+", step["text"].casefold()) if word not in known]:
         raise ComputerError(f'{_q(step["text"])} is made up: nothing here says {_q(" ".join(made))}. Fill in the name the goal gives, or write ask:')
     if verb in ("fill", "choose") or verb == "enter" and entry["role"] == "combo box" and "editable" not in states:
@@ -595,7 +595,7 @@ class WebPilot(Pilot):
       came = self._came(n, 0.8 if entry["role"] == "combo box" and "editable" in states or verb == "choose" else 0.9 if entry.get("suggests") else 0)
       # A field that offers what fits what is typed there takes only one of those.
       offered = [e for e in came if e["role"] in OFFERED and begins(e["name"].casefold(), step["text"].casefold())]
-      if verb == "choose" and "editable" in states and (picked := [e for e in offered if _same(e["name"], step["text"])] or offered)[1:] == [] and picked:
+      if verb == "choose" and "editable" in states and len(picked := [e for e in offered if _same(e["name"], step["text"])] or offered) == 1:
         self._act("press", [str(picked[0]["n"]), "--no-changes"])
         self._fresh(n)
         return f'{n} = {_q(picked[0]["name"])}', True
@@ -788,14 +788,18 @@ class WebPilot(Pilot):
     if left:
       lines.append("gone: " + ", ".join(_q(e["name"]) for e in left[:12]))
     lines += [f"now says: {_q(text)}" for text in self._news()[:15]]
-    if (refused := changes.get("refused")) and (acted.get("role") in ("button", "push button") or key[2:3] == ("enter",)):
+    refused = (acted.get("role") in ("button", "push button") or key[2:3] == ("enter",)) and changes.get("refused")
+    if refused:
       lines.insert(0, f'not sent: {_q(refused["name"])} says {_q(refused["why"])}')
     self.tried[key] = not lines
     self.unread = self.unread or bool(lines)
+    if refused:
+      raise ComputerError("\n".join(lines))
     return ("\n".join(lines), False) if lines else ("it went through, and nothing visible changed", None)
 
 
 def run(a) -> dict:
+  cli.STDIN = False  # a text of only a dash is one to fill in
   model = find_model(a.url, a.model)
   pilot = WebPilot(model, a.goal, a.max_steps, say=lambda line: print(line, file=sys.stderr, flush=True))
   try:

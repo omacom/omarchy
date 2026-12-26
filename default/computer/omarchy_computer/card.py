@@ -18,14 +18,14 @@ LOCAL = ("localhost", "127.0.0.1", "::1")
 
 # The card fields a document shows, kept for filling where they are empty and for hiding what they hold. A site's own mark for a field comes before its words.
 FIELDS_JS = r"""(() => {
-  const KINDS = [["number", /cc-number|card.?(?:number|no\b)|\bccn(?:um)?\b/i], ["code", /cc-csc|\bcv[cv]2?\b|\bcsc\b|security.?code|verification.?(?:code|value)/i],
+  const KINDS = [["number", /cc-number|card.?(?:number|no\b)|\bccn(?:um)?\b/i], ["code", /cc-csc|\bcv[cv]2?\b|\bcsc\b|security.?code|verification.?value|card.?verification/i],
     ["month", /cc-exp-month|exp\w*.{0,6}month|\bmonth\b|\bmm\b(?!\s*\/)/i], ["year", /cc-exp-year|exp\w*.{0,6}year|\byear\b|^yy(?:yy)?$/i],
     ["expiry", /cc-exp\b|expir|\bexp\b|mm\s*\/\s*yy/i], ["name", /cc-name|name.?on.?(?:the.?)?card|card.?holder/i]]
   const shown = el => {
     const r = el.getBoundingClientRect(), s = getComputedStyle(el)
     return r.width > 3 && r.height > 3 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0
   }
-  const found = []
+  let found = []
   const walk = root => {
     for (const el of root.querySelectorAll("*")) {
       if (el.shadowRoot) walk(el.shadowRoot)
@@ -39,6 +39,9 @@ FIELDS_JS = r"""(() => {
     }
   }
   walk(document)
+  // Another form beside the card's, as for a gift card or an account, asks for something else.
+  const card = found.find(f => f.kind === "number")?.el
+  if (card) found = found.filter(({ el }) => el.form === card.form)
   window.__omarchyCard = found.map(f => f.el)
   return found.map(({ el, kind }, i) => ({ i, kind, select: el.tagName === "SELECT", empty: !el.matches(":disabled, [readonly]") && (el.tagName === "SELECT" || !el.value),
     long: /yyyy/i.test(el.placeholder || "") || (kind === "year" && el.maxLength === 4) }))
@@ -154,7 +157,7 @@ def mask(tab) -> None:
 def places(tab, filled: bool = False) -> list:
   """Where the tab shows card fields still to be filled, or with filled, any."""
   found, sessions, seen = [], [tab.session], set()
-  others = [t for t in tab.conn.call("Target.getTargets", {"filter": [{"type": "iframe"}]})["targetInfos"]]
+  others = tab.conn.call("Target.getTargets", {"filter": [{"type": "iframe"}]})["targetInfos"]
   while sessions:
     session = sessions.pop()
     # A frame of another site is a target of its own, whose id is its frame's: this tab's are those with an owner in it.

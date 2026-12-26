@@ -608,6 +608,14 @@ for verb, args in (("key", ["Return"]), ("press", ["Send"])):
     except ComputerError as error:
       assert "changed" in str(error) and "during confirmation" in str(error), error
 question_tab.js('document.getElementById("draft").remove()')
+# So does one right beside a chat's field, with neither a form nor a dialog around them.
+question_tab.js("""(() => { document.body.insertAdjacentHTML("afterbegin", '<div id="chat"><div><textarea aria-label="Message"></textarea></div><button>Send</button></div>') })()""")
+try:
+  run("press", "Message", "--text", "I'll take it", "--enter")
+  raise AssertionError("Enter in a chat sends")
+except ComputerError as error:
+  assert error.details.get("confirmation_required") and '"Send"' in str(error), error
+question_tab.js('document.getElementById("chat").remove()')
 for update in ('select.hidden = true', 'select.setAttribute("aria-label", "Other size")'):
   def change_select(*_):
     question_tab.js(f'(() => {{ const select = document.querySelector("select"); {update} }})()')
@@ -1217,6 +1225,11 @@ try:
   raise AssertionError("a human check must be left to the person")
 except ComputerError as error:
   assert error.details.get("person"), error
+try:
+  run("key", "Tab", "Space")
+  raise AssertionError("nor is it ticked with the keys")
+except ComputerError as error:
+  assert error.details.get("person"), error
 assert "checked" not in run("controls")["controls"][0].get("states", [])
 
 # A saved card is typed in only after the approval, into the shop's fields or its payment company's frame, and told to nobody.
@@ -1797,7 +1810,11 @@ assert "is on" in pilot._do(pilot._parse('check "In stock" on'))[0]
 # Why a form was not sent is said, though the browser shows it in a bubble of its own.
 pilot, _ = told("<form><label>Plate <input required pattern='[A-Z0-9]+' title='No spaces'></label><button>Save</button></form>")
 pilot._do(pilot._parse('fill "Plate" = "ab 12"'))
-assert 'not sent: "Plate" says' in (said := pilot._do(pilot._parse('press "Save"'))[0]) and "No spaces" in said, said
+try:
+  pilot._do(pilot._parse('press "Save"'))
+  raise AssertionError("a form that was not sent is no step done")
+except ComputerError as error:
+  assert 'not sent: "Plate" says' in str(error) and "No spaces" in str(error), error
 # What a page asks for by a box of the browser's is written there.
 pilot, _ = told("<button onclick=\"document.title = prompt('Name?')\">New</button>")
 pilot._do(pilot._parse('press "New"'))
