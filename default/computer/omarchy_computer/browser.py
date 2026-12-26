@@ -1645,7 +1645,7 @@ def _run(verb: str, a):
           result = {"pressed": _click(tab, n, confirmation, watch.restart if watch and a.confirm else None, a.about)}
         else:
           from . import mail
-          at, host = time.time(), mail.account() and urllib.parse.urlsplit(tab.page()["url"]).hostname
+          at, host = time.time(), mail.account() and not tab.js(f"window.__omarchy.signsIn({n})") and urllib.parse.urlsplit(tab.page()["url"]).hostname
           result = fill(tab, n, text, a.enter, confirmation)
           if host:
             mail.filled(host, text, at)

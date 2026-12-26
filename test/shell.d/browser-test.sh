@@ -1466,9 +1466,16 @@ for args in [("key", "space")] + [("press", str(c["n"])) for c in sealed["contro
     assert error.details.get("person"), error
 assert run("read")["title"] == "Verify"
 # A mailed code goes in box by box, also where each opens only once the one before it is filled. It is not told.
-html("""<title>Code</title><div id=all></div><script>for (let n = 0; n < 6; n++) { const d = document.createElement('div'); d.role = 'textbox'; d.ariaLabel = 'Digit ' + (n + 1); d.style = 'width:40px;height:40px'; d.contentEditable = n == 0
+CODE_PAGE = ("""<title>Code</title><div id=all></div><script>for (let n = 0; n < 6; n++) { const d = document.createElement('div'); d.role = 'textbox'; d.ariaLabel = 'Digit ' + (n + 1); d.style = 'width:40px;height:40px'; d.contentEditable = n == 0
 d.oninput = () => { const next = d.nextSibling; if (next) { next.contentEditable = true; next.focus() } else document.title = all.textContent == '482913' ? 'Right' : 'Wrong' }; all.append(d) }</script>""")
 from omarchy_computer import mail
+for page, only in (("<h1>Create your account</h1><form><input aria-label=Email><button>Continue</button></form><a>Log in</a>", False), ("<h1>Welcome back</h1><form><input aria-label=Email><button>Log in</button></form><a>Sign up</a>", True)):
+  html(page)
+  n = next(c["n"] for c in run("controls")["controls"] if c["name"] == "Email")
+  signs = browser.Tab(browser.Connection(start=False))
+  assert signs.js(f"window.__omarchy.signsIn({n})") is only, page
+  signs.conn.sock.close()
+html(CODE_PAGE)
 with patch.object(mail, "wait", return_value={"code": "482913", "from": "hi@notely.so", "subject": "Your code"}):
   told = run("confirm-email")
 assert run("read")["title"] == "Right" and "482913" not in str(told), told

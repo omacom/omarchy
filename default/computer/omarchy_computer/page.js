@@ -4,6 +4,7 @@
 (() => {
   // A page Back restores from the cache keeps its script, and carries on from the tab's latest number too.
   if (window.__omarchy?.of === window.__omarchyOf) return window.__omarchy.after(window.__omarchyBase || 0)
+  const joins = text => /\b(sign[- ]?up|register|create (an? |my |your )?(\w+ )?account)\b/i.test(text), signs = text => /\b(log|sign)[- ]?in\b/i.test(text)
   const invalid = event => { state.invalid = event.target.form }  // the browser sends no form with such a field in it
   const state = { top: window.__omarchyBase || 0, elements: new Map() }
   const CONTROLS = [
@@ -1177,6 +1178,11 @@
       return x === undefined ? el.contains(document.activeElement) : x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
     }),
 
+    // Whether a page only signs in, and so sends nothing to confirm an address with.
+    signsIn: n => {
+      const el = element(n), said = [document.title, ...[...document.querySelectorAll("h1, h2, h3")].filter(box).map(e => e.innerText), ...[...(el?.form?.elements || [])].filter(e => e.type === "submit").map(name)].join("\n")
+      return signs(said) && !joins(said)
+    },
     // Whether a new password belongs here: not the one an account has already, a code or a card number.
     takesNewPassword: n => {
       const el = element(n)
@@ -1184,10 +1190,9 @@
       const fills = (el.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/), about = el.form || el.closest(DIALOG) || document.body
       if (fills.includes("new-password")) return true
       if (fills.some(f => /^(one-time-code|cc-.*)$/.test(f)) || /\b(current|old|existing)\b/i.test(name(el)) || /\bforg[eo]t/i.test(about.innerText)) return false
-      const joins = text => /\b(sign[- ]?up|register|create (an? |my |your )?(\w+ )?account)\b/i.test(text)
       // What the form's own button says, and not a way over from signing up to signing in, or back, beside it.
       const buttons = [...(el.form?.querySelectorAll("button, input[type=submit]") || [])], submit = buttons.find(b => b.type === "submit") || buttons[0]
-      const says = submit ? name(submit) : "", enters = /\b(log|sign)[- ]?in\b/i.test(says)
+      const says = submit ? name(submit) : "", enters = signs(says)
       const docs = [document, el.ownerDocument], heads = [...docs.map(d => d.title), ...docs.flatMap(d => [...d.querySelectorAll("h1, h2, h3, legend")]).filter(box).map(e => e.innerText)], several = about.querySelectorAll("input[type=password]").length > 1
       // Some mark the only field of their sign-up so by mistake: where both the page and the form's own button say what it is.
       if (fills.includes("current-password")) return !!el.form && !several && joins(heads.join(". ")) && joins(says) && !enters
