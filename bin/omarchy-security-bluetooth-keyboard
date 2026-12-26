@@ -38,6 +38,16 @@ has_managed_backend() {
   backends=$(sudo omarchy-boot-backend --managed) && [[ -n $backends && $backends != "none" ]]
 }
 
+# Two runs at once would write the same files and undo each other's steps. The
+# lock is on this script, which any user can open, and goes when the run ends.
+lock() {
+  exec 9<"$0"
+  if ! flock -n 9; then
+    echo "Bluetooth Keyboard is already being set up or removed in another terminal. No changes made." >&2
+    exit 1
+  fi
+}
+
 # Writes stdin to $1 with mode $2. pacman and mkinitcpio go by the file
 # extension, so an interrupted write never leaves them half a file to read.
 write_file() {
@@ -171,11 +181,14 @@ disable_bluetooth_keyboard() {
   fi
 
   [[ ! -f $DROPIN ]] || sudo mv "$DROPIN" "$DROPIN.disabled"
+  # Before the rebuild: another file can name the hook in HOOKS too, and with no
+  # keyboard agreed to it adds nothing to the image.
+  sudo rm -f "$APPROVED"
   if ! has_managed_backend || ! sudo omarchy-boot-rebuild; then
     echo "The boot images could not all be rebuilt, so they may still carry the pairing key. Fix the error above and run this again." >&2
     exit 1
   fi
-  sudo rm -f "$APPROVED" "$PACMAN_HOOK" "$DROPIN.disabled"
+  sudo rm -f "$PACMAN_HOOK" "$DROPIN.disabled"
 
   echo ""
   echo "Bluetooth Keyboard DISABLED. The disk password needs a wired or 2.4ghz keyboard"
@@ -188,8 +201,14 @@ disable_bluetooth_keyboard() {
 
 case "${1:-}" in
 --active) is_active ;;
---disable) disable_bluetooth_keyboard ;;
-"") enable_bluetooth_keyboard ;;
+--disable)
+  lock
+  disable_bluetooth_keyboard
+  ;;
+"")
+  lock
+  enable_bluetooth_keyboard
+  ;;
 *)
   echo "Usage: omarchy-security-bluetooth-keyboard [--active|--disable]" >&2
   exit 2

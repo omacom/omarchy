@@ -77,10 +77,11 @@ pass "only agreed and trusted keyboards' pairings are carried, readable by root 
 # The boot hook, with its programs replaced by ones that only wait. Each case
 # runs in a folder of its own, all at once, as they mostly sleep.
 #
-# Runs the hook, then $3 once $2 seconds have passed, and leaves what is still
-# running after the worker had time to finish in $tmp/$1/leftovers.
+# Runs the hook, then $3 once $2 seconds have passed, and waits for the worker to
+# finish. Leaves what is still running in $tmp/$1/leftovers, once that is $4
+# programs or 10 seconds have passed: a busy machine can take a while.
 boot_case() {
-  local boot=$tmp/$1 program pid
+  local boot=$tmp/$1 program pid try
   mkdir -p "$boot"
   for program in dbus-daemon bluetoothd; do
     printf '#!/bin/bash\necho $$ >>"%s/started"\n[[ $0 != *dbus-daemon ]] || python3 -c "import socket; socket.socket(socket.AF_UNIX).bind(\\"%s/run/bus\\")"\nexec sleep 30\n' "$boot" "$boot" >"$boot/$program"
@@ -93,23 +94,29 @@ boot_case() {
     modprobe() { sleep 0.5; }
     . "$1/hook"
     run_hook
+    worker=$!
     sleep "$2"
     eval "$3"
-    sleep 1.5
+    wait "$worker"
+    sleep 1
   ' _ "$boot" "$2" "$3"
+  for (( try = 0; try < 100; try++ )); do
+    while read -r pid; do
+      ! kill -0 "$pid" 2>/dev/null || echo "$pid"
+    done < <(cat "$boot/started" 2>/dev/null) >"$boot/leftovers"
+    [[ $(wc -l <"$boot/leftovers") != "$4" ]] || break
+    sleep 0.1
+  done
   while read -r pid; do
-    if kill -0 "$pid" 2>/dev/null; then
-      echo "$pid"
-      kill "$pid"
-    fi
-  done < <(cat "$boot/started" 2>/dev/null) >"$boot/leftovers"
+    kill "$pid" 2>/dev/null || true
+  done <"$boot/leftovers"
 }
 
 delays=(0 0.5 0.55 0.6 0.7 1.5)
-boot_case started 1.5 : &
-boot_case moved 0.1 'run_cleanuphook; rm -rf "$1/run"' &
+boot_case started 0 : 2 &
+boot_case moved 0.1 'run_cleanuphook; rm -rf "$1/run"' 0 &
 for delay in "${delays[@]}"; do
-  boot_case "cleanup-$delay" "$delay" run_cleanuphook &
+  boot_case "cleanup-$delay" "$delay" run_cleanuphook 0 &
 done
 wait
 
@@ -136,7 +143,22 @@ printf '#!/bin/bash\nexec "$@"\n' >"$tmp/bin/sudo"
 printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/gum"
 printf '#!/bin/bash\necho "$1"\n' >"$tmp/bin/omarchy-i18n"
 printf '#!/bin/bash\ncat "%s/backend"\n' "$tmp" >"$tmp/bin/omarchy-boot-backend"
-printf '#!/bin/bash\necho rebuilt >>"%s/rebuilds"\nexit "$(<"%s/rebuild-status")"\n' "$tmp" "$tmp" >"$tmp/bin/omarchy-boot-rebuild"
+# Runs the real install hook if HOOKS has it, as mkinitcpio would, so $tmp/added
+# is there when the image carries a pairing.
+cat >"$tmp/bin/omarchy-boot-rebuild" <<'REBUILD'
+#!/bin/bash
+echo rebuilt >>"$tmp/rebuilds"
+rm -f "$tmp/added"
+source <(cat "$sys"/etc/mkinitcpio.conf "$sys"/etc/mkinitcpio.conf.d/*.conf 2>/dev/null)
+if [[ " ${HOOKS[*]} " == *" omarchy-bluetooth-keyboard "* ]]; then
+  source "$ROOT/etc/initcpio/install/omarchy-bluetooth-keyboard"
+  omarchy_bluetooth_intel_firmware() { :; }
+  build
+fi
+exit "$(<"$tmp/rebuild-status")"
+REBUILD
+export tmp sys ROOT BUILDROOT OMARCHY_BLUETOOTH_KEYBOARD_TEST_ROOT
+export -f warning plain map add_binary add_runscript add_file
 chmod +x "$tmp/bin"/*
 
 dropin=$sys/etc/mkinitcpio.conf.d/99-omarchy-bluetooth-keyboard.conf
@@ -181,8 +203,14 @@ assert "an interrupted write leaves no partial file where it is read" staged
 printf '#!/bin/bash\nexec "$@"\n' >"$tmp/bin/sudo"
 rm "$dropin.new"
 
+# Another run, waiting at its question or rebuilding, holds the lock.
+exec 8<"$tmp/bin/command"
+flock 8
+assert "a second run at the same time changes nothing" refused
+exec 8<&-
+
 turned_on() {
-  [[ $(command_status) == 0 && -f $dropin && ! -e $dropin.disabled && -f $pacman_hook && -e $tmp/rebuilds ]] &&
+  [[ $(command_status) == 0 && -f $dropin && ! -e $dropin.disabled && -f $pacman_hook && -e $tmp/rebuilds && -e $tmp/added ]] &&
     [[ $(sort "$approved") == "$(printf '%s\n' "${adapter##*/}"/{classic-keyboard,later-keyboard,le-keyboard})" ]] &&
     [[ $(stat -c %a "$approved") == 600 && $(command_status --active) == 0 ]]
 }
@@ -190,7 +218,7 @@ assert "turning it on records the keyboards that were agreed to" turned_on
 
 pending() { [[ ! -e $dropin && -e $dropin.disabled && $(command_status --active) == 0 ]]; }
 turned_off() {
-  [[ $(command_status --disable) == 0 && -e $tmp/rebuilds ]] && [[ ! -e $dropin && ! -e $dropin.disabled && ! -e $approved && ! -e $pacman_hook ]] &&
+  [[ $(command_status --disable) == 0 && -e $tmp/rebuilds && ! -e $tmp/added ]] && [[ ! -e $dropin && ! -e $dropin.disabled && ! -e $approved && ! -e $pacman_hook ]] &&
     [[ $(command_status --active) == 1 ]]
 }
 
@@ -209,6 +237,8 @@ assert "undoing it rebuilds the boot images" turned_off
 echo '_hooks=" ${HOOKS[*]} "; HOOKS=(${_hooks/ encrypt / other-hook encrypt })' >"$sys/etc/mkinitcpio.conf.d/zz-local.conf"
 on_and_off() { turned_on && turned_off; }
 assert "another hook between this one and encrypt is fine" on_and_off
+echo 'HOOKS=(base udev block omarchy-bluetooth-keyboard other-hook encrypt filesystems)' >"$sys/etc/mkinitcpio.conf.d/zz-local.conf"
+assert "turning it off takes the keys out even where another file names the hook" on_and_off
 rm "$sys/etc/mkinitcpio.conf.d/zz-local.conf"
 
 # Every keyboard forgotten on the desktop while the boot image still has them.
@@ -219,7 +249,7 @@ declined() { [[ $(command_status) == 0 && -f $dropin && -e $approved && ! -e $tm
 assert "with every keyboard forgotten, saying no changes nothing" declined
 printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/gum"
 forgotten() {
-  [[ $(command_status) == 0 && -e $tmp/rebuilds ]] && [[ ! -e $dropin && ! -e $dropin.disabled && ! -e $approved && ! -e $pacman_hook ]] &&
+  [[ $(command_status) == 0 && -e $tmp/rebuilds && ! -e $tmp/added ]] && [[ ! -e $dropin && ! -e $dropin.disabled && ! -e $approved && ! -e $pacman_hook ]] &&
     [[ $(command_status --active) == 1 ]]
 }
 assert "with every keyboard forgotten, running it again takes their keys out" forgotten
