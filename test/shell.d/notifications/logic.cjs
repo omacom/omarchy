@@ -608,6 +608,15 @@ const summaries = rows => Array.from(rows, row => row.summary)
   desktop.expectFocusOn(sender)
 }
 
+{ // Claude sends no PID, and its app name alone does not match its window's class.
+  const desktop = newNotificationDesktop()
+  const claude = desktop.openWindow('com.anthropic.Claude')
+
+  desktop.clickNotification({ appName: 'Claude', desktopEntry: 'com.anthropic.Claude' })
+  desktop.markUrgent(claude)
+  desktop.expectFocusOn(claude)
+}
+
 { // When no window matches the sender PID, fall back to the desktop entry.
   const desktop = newNotificationDesktop()
   const obsidian = desktop.openWindow('md.obsidian.Obsidian', 41)
