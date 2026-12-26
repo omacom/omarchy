@@ -1,6 +1,7 @@
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
@@ -50,7 +51,11 @@ Item {
   property int rowHeight: Math.max(Style.space(50), Style.font.body + Style.font.caption + Style.spacing.rowPaddingX * 2)
   property int historyLimit: 500
 
+  // follow_mouse can change focus as soon as the picker closes.
+  property string targetWindow: ""
+
   function open(payloadJson) {
+    root.targetWindow = ClipboardHistory.originAddress(Hyprland.activeToplevel, Hyprland.focusedWorkspace)
     root.opened = true
     root.filterText = ""
     root.selectedIndex = 0
@@ -364,9 +369,9 @@ Item {
     if (!row) return
     root.opened = false
     if (row.entryType === "image") {
-      Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-file", row.mime, row.path])
+      Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-file", row.mime, row.path, root.targetWindow])
     } else if (row.fullText) {
-      Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-text", "--shift-insert", "--history-index", String(row.historyIndex)])
+      Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-text", root.targetWindow ? "--universal" : "--shift-insert", "--history-index", String(row.historyIndex), root.targetWindow])
     }
   }
 

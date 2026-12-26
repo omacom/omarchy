@@ -2,7 +2,7 @@
 
 # omarchy:summary=Copy text to the clipboard and type or paste it
 # omarchy:group=clipboard
-# omarchy:args=[--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]
+# omarchy:args=[--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>] [window-address]
 # omarchy:examples=omarchy clipboard paste text "hello" | omarchy clipboard paste text --shift-insert "hello"
 # omarchy:hidden=true
 
@@ -11,6 +11,7 @@ use_universal=false
 copy_only=false
 history_index=""
 text=""
+target=""
 
 while (( $# > 0 )); do
   case "$1" in
@@ -28,7 +29,7 @@ while (( $# > 0 )); do
       ;;
     --history-index)
       if (( $# < 2 )); then
-        echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]" >&2
+        echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>] [window-address]" >&2
         exit 1
       fi
       history_index="$2"
@@ -54,11 +55,13 @@ copy_history_entry() {
 
 if [[ -n $history_index ]]; then
   copy_history_entry
+  target="${1:-}"
   if [[ $copy_only != "true" ]]; then
     use_shift_insert=true
   fi
 else
   text=${1:-}
+  target="${2:-}"
   [[ -n $text ]] || exit
   printf '%s' "$text" | wl-copy
 fi
@@ -67,14 +70,15 @@ if [[ $copy_only == "true" ]]; then
   exit
 fi
 
-sleep 0.15
+source "$OMARCHY_PATH/shell/plugins/clipboard/paste.sh" || exit 1
+refocus_origin || exit 0
 
-# Universal paste presses SUPER + V's own action: Ctrl+Shift+V in terminals,
-# Ctrl+V everywhere else.
-if [[ $use_universal == "true" ]]; then
+if [[ $use_universal == "true" && -z $target ]]; then
   hyprctl dispatch 'o.universal_paste' >/dev/null 2>&1 || true
+elif [[ $use_universal == "true" ]]; then
+  paste_clipboard --universal
 elif [[ $use_shift_insert == "true" ]]; then
-  wtype -M shift -k Insert -m shift 2>/dev/null || true
+  paste_clipboard --shift-insert
 else
   wtype -- "$text" 2>/dev/null || true
 fi
