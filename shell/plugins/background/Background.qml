@@ -42,6 +42,7 @@ Item {
   property bool finishingTransition: false
   property int backgroundVersion: 0
   property int reloadVersion: 0
+  property int displayedVersion: 0
   property int revealStartedVersion: -1
   property int pendingThemeVersion: -1
   property string pendingColorsRaw: ""
@@ -91,7 +92,7 @@ Item {
     var size = panel.decodeSize(path)
     if (size.width <= 0 || size.height <= 0) return null
     return {
-      version: reloadVersion,
+      version: displayedVersion,
       width: size.width,
       height: size.height,
       ready: true
@@ -193,6 +194,7 @@ Item {
       incomingBackground = ""
       preparedBackground = ""
       displayedBackground = finalPath
+      displayedVersion = reloadVersion
       revealProgress = 1
       return
     }
@@ -344,7 +346,10 @@ Item {
       var probedSig = exitCode === 0 ? signature : ""
       if (probedSig && path.indexOf("/background-transitions/") === -1) {
         var prevSig = root.seenPathSignatures[path]
-        if (prevSig !== undefined && prevSig !== probedSig) root.reloadVersion += 1
+        if (prevSig !== undefined && prevSig !== probedSig) {
+          root.reloadVersion += 1
+          if (path === root.displayedBackground) root.displayedVersion = root.reloadVersion
+        }
         root.seenPathSignatures[path] = probedSig
       }
       known[path] = {
@@ -450,6 +455,7 @@ Item {
         // stays until OWE takes the background.
         root.displayedBackground = root.currentBackground && !root.isVideo(root.currentBackground)
           ? root.currentBackground : root.incomingBackground
+        root.displayedVersion = root.reloadVersion
         root.finishingTransition = true
       }
       root.revealProgress = 1
@@ -538,7 +544,7 @@ Item {
         id: base
         anchors.fill: parent
         path: root.displayedBackground
-        version: root.reloadVersion
+        version: root.displayedVersion
         cached: true
         constrainDecode: true
         decodeSize: panel.decodeSize(root.displayedBackground)

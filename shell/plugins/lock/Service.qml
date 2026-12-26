@@ -888,6 +888,8 @@ Item {
         var lines = String(text || "").split("\n")
         var next = String(lines[0] || "").trim()
         var signature = String(lines[1] || "").trim()
+        if (!next || !signature) return
+        if (!root.lockRequested && root.backgroundService && root.backgroundService.incomingBackground && next !== root.backgroundService.displayedBackground) return
         if (next !== root.backgroundPath) {
           root.videoPosterPath = ""
           root.backgroundPath = next
