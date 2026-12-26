@@ -57,6 +57,10 @@ if [[ -n $provider || ! $runner =~ ^(agy|claude|codex|opencode|pi|local|)$ ]]; t
     echo "The $kind studio can't run ${provider:-$runner}" >&2
     exit 1
   fi
+  if [[ -n $model ]]; then
+    echo "Cannot select a model when launching ${provider:-$runner} outside the studio" >&2
+    exit 1
+  fi
   [[ -d $launch_dir ]] || launch_dir=$HOME
   exec omarchy-agent ${provider:+--provider "$provider"} ${agent:+--agent "$agent"} ${account:+--account "$account"} \
     --pick --dir "$launch_dir" --prompt "$prompt"
