@@ -3034,7 +3034,8 @@ cat >"$first_bin/omarchy-local-ai" <<'SH'
 if [[ $1 == "use" ]]; then
   echo "brain $*" >>"$FIRST_LOG"
   # A press meanwhile must not start what cannot answer yet
-  timeout 10 "$FIRST_VOICE" toggle >/dev/null 2>&1 && echo "started early" >>"$FIRST_LOG"
+  timeout 10 "$FIRST_VOICE" toggle >/dev/null 2>&1
+  echo "toggle $?" >>"$FIRST_LOG"
   exit 0
 else
   echo '{"voice_brains":["big-brain"]}'
@@ -3116,7 +3117,7 @@ first_brain_line=$(grep -n '^brain use --for-voice big-brain' "$FIRST_LOG" | cut
 (( ${first_brain_line:-0} > 0 && first_brain_line < $(grep -nF -- "$first_ready --exec" "$FIRST_LOG" | cut -d: -f1) )) ||
   fail "Voice was called ready before the model that answers was downloaded" "$(cat "$FIRST_LOG")"
 
-! grep -Fxq "started early" "$FIRST_LOG" || fail "a press before the model that answers was there started Voice"
+grep -Fxq "toggle 1" "$FIRST_LOG" || fail "a press during the brain download did not reject the start" "$(cat "$FIRST_LOG")"
 
 # Without a brain, Voice can't start yet, so it isn't called ready. A press that arrives as setup ends must not cover that.
 : >"$FIRST_LOG"
