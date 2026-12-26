@@ -99,7 +99,7 @@ end
 
 function workspace_object(workspace)
   if not workspace then return nil end
-  return setmetatable({}, { __index = function(_, key)
+  return setmetatable({}, { __name = "HLWorkspace", __index = function(_, key)
     if key == "id" then return workspace.id end
     if key == "name" then return tostring(workspace.id) end
     if key == "special" then return false end
@@ -113,7 +113,12 @@ function monitor_object(monitor)
   return setmetatable({
     set_workspace = function(_, spec)
       world.calls = world.calls + 1
-      local workspace = workspace_numbered(tonumber(spec.id or spec.workspace))
+      -- Hyprland 0.57 takes a workspace object or selector, not an options table.
+      local mt = getmetatable(spec)
+      local id = mt and mt.__name == "HLWorkspace" and spec.id or spec
+      assert(type(id) == "string" or type(id) == "number",
+        "HLMonitor.set_workspace: expected a workspace object or selector")
+      local workspace = workspace_numbered(tonumber(id))
       if workspace and workspace.monitor == monitor.name then
         monitor.active = workspace.id
         world.focused = monitor.name
@@ -686,6 +691,55 @@ hl.dispatch(m.move_to_monitor("u"))
 check(world.windows["0xa"].workspace == 11 and world.focused == "DP-1", "a move toward no monitor did something")
 ' || fail "a window moves to the monitor in a direction, and nowhere when there is none"
 pass "a window moves to the monitor in a direction, and nowhere when there is none"
+
+run_lua replace-same-connector '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+window("0xb", 11)
+
+-- Replace DP-1 with a different monitor on the same connector before the
+-- deferred monitor.removed timer runs.
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+plug("DP-1", 2, "Dell", 2)
+world.handlers["monitor.added"]({ name = "DP-1" })
+
+fire_timers()
+check(state_file():find("\tDP-1\tDell", 1, true), "the replacement stayed in the workspace map after the old timer fired")
+check(m.workspace_id(hl.get_monitor("DP-1"), 1) == 21, "the replacement monitor got its own block")
+check(shows("DP-1") == 21 and on(21) == "DP-1", "the replacement monitor shows its own first workspace")
+check(world.windows["0xb"].workspace == 2 and on(2) == "eDP-1", "the old monitor'"'"'s workspace joined the laptop'"'"'s block")
+' || fail "replacing an external display on the same connector ignores the stale removal timer"
+pass "replacing an external display on the same connector ignores the stale removal timer"
+
+run_lua remove-replacement '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+plug("DP-2", 2, "BenQ", 21)
+world.focused = "eDP-1"
+load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+plug("DP-1", 3, "Dell", 2)
+world.handlers["monitor.added"]({ name = "DP-1" })
+window("0xb", 31)
+
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+world.timers[1]()
+check(world.windows["0xb"].workspace == 31, "the old timer reconciled the second removal")
+world.timers[2]()
+check(world.windows["0xb"].workspace == 2 and on(2) == "eDP-1", "the new timer handled the second removal")
+check(shows("DP-2") == 21 and on(21) == "DP-2", "the other connector kept its own workspace")
+' || fail "only the latest removal of a reused connector merges its workspaces"
+pass "only the latest removal of a reused connector merges its workspaces"
 
 run_lua lid_close_no_monitor '
 plug("eDP-1", 0, "Panel", 1)
