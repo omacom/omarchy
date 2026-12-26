@@ -160,6 +160,30 @@ headless_out=$(
   fail "test/headless retries the initial hyprctl probe before failing closed"
 pass "test/headless retries the host probe and fails closed instead of touching the active desktop"
 
+# The same holds for a compositor test file run on its own. This host answers,
+# so the file would run on it, but can't start the private compositor.
+cat >"$fake_bin/hyprctl" <<'SH'
+#!/bin/bash
+[[ $1 == "-j" ]]
+SH
+cat >"$test_dir/test/shell.d/e-direct-test.sh" <<'SH'
+set -euo pipefail
+source "$(dirname "$0")/base-test.sh"
+require_compositor "direct run"
+echo "ran-on-live"
+SH
+run_direct() {
+  PATH="$fake_bin:$PATH" XDG_RUNTIME_DIR="$fake_rt" WAYLAND_DISPLAY="wayland-1" HYPRLAND_INSTANCE_SIGNATURE="fake" \
+    OMARCHY_TEST_HEADLESS_ACTIVE=0 OMARCHY_TEST_USE_LIVE_COMPOSITOR="$1" \
+    bash "$test_dir/test/shell.d/e-direct-test.sh" 2>&1
+}
+direct_status=0
+direct_out=$(run_direct 0) || direct_status=$?
+(( direct_status == 1 )) && [[ $direct_out != *"ran-on-live"* && $direct_out == *"could not launch nested Hyprland"* ]] ||
+  fail "a compositor test run directly goes to the nested compositor" "$direct_out"
+[[ $(run_direct 1) == "ran-on-live" ]] || fail "OMARCHY_TEST_USE_LIVE_COMPOSITOR=1 runs a test file on the live compositor"
+pass "a compositor test run directly goes to the nested compositor, not the active desktop"
+
 # Group and shard filters partition the suite cleanly with zero overlap or
 # omissions, and --no-cli skips test/cli while forwarding shell flags.
 shard_dir=$(mktemp -d)

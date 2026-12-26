@@ -166,6 +166,18 @@ announced hyprland ||
   fail "un-muting a program brings its crash notifications back"
 pass "un-muting a program brings its crash notifications back"
 
+reset_entries
+crash_entry cmTC_ec671 "/tmp/my project/CMakeFiles/CMakeScratch/TryCompile-AbC123/cmTC_ec671"
+crash_entry cmTC_0bdb3 /tmp/build/CMakeFiles/CMakeScratch/TryCompile-DeF456/Debug/cmTC_0bdb3
+crash_entry cmTC_c0ffe /tmp/build/CMakeFiles/CMakeTmp/cmTC_c0ffe
+crash_entry cmTC_ec671 /usr/local/bin/cmTC_ec671
+run_watch
+! grep -Fq "/CMakeFiles/" "$NOTIFY_LOG" ||
+  fail "CMake try_run probes should not raise crash notifications"
+grep -Fq "/usr/local/bin/cmTC_ec671" "$NOTIFY_LOG" ||
+  fail "a binary with the same name outside CMake's probe directories still announces"
+pass "only CMake probe paths suppress crash notifications"
+
 # The diagnosis tells the user to mute the name the toast showed them, so the
 # toast has to show the name the watcher checks. COMM is truncated to 15
 # characters and the executable's basename is not, and announcing the truncated
