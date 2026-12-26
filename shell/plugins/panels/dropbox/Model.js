@@ -42,13 +42,17 @@ function parseStatus(raw) {
 
 // Dropbox reports transfer details as separate status lines, including speed and ETA.
 function isSyncing(status) {
-  return /\b(syncing|uploading|downloading)\b/i.test(String(status || ""))
+  return /^\s*(syncing|uploading|downloading)\b(?!\s+paused\b)/im.test(String(status || ""))
 }
 
 function syncDetails(status, fmt, tr) {
   var t = translator(tr)
   var f = formatter(fmt)
-  var lines = String(status || "").trim().split(/\n/)
+  // A single transfer names the file instead of giving a count. Keep the
+  // parenthesized statistics, but never read numbers from the name.
+  var lines = String(status || "").trim().split(/\n/).map(function(line) {
+    return line.trim().replace(/^(Downloading|Uploading)\s+".*"(?=\s*\(|$)/i, "$1 1 file")
+  })
   var transfers = lines.filter(function(line) { return /^(Downloading|Uploading)\b/i.test(line) })
   var transfer = transfers.filter(function(line) { return /B\/(?:sec|s)\b/i.test(line) })[0] || transfers[0] || lines[0] || ""
   var rate = transfer.match(/([\d,.]+)\s*([KMGT]?)B\/(?:sec|s)\b/i)
@@ -58,19 +62,28 @@ function syncDetails(status, fmt, tr) {
     speed = formatBytes(Number(rate[1].replace(/,/g, "")) * Math.pow(1000, unit), fmt) + "/s"
   }
   var overall = lines[0].match(/^Syncing\s+([\d,]+)\s+files?\b/i)
-  var count = transfer.match(/([\d,]+)\s+files?\b/i)
-  var remaining = overall ? Number(overall[1].replace(/,/g, "")) : count ? Number(count[1].replace(/,/g, "")) : 0
+  var transferCount = 0
+  for (var i = 0; i < transfers.length; i++) {
+    var count = transfers[i].match(/^(?:Downloading|Uploading)\s+([\d,]+)\s+files?\b/i)
+    if (count) transferCount += Number(count[1].replace(/,/g, ""))
+  }
+  var remaining = overall ? Number(overall[1].replace(/,/g, "")) : transferCount
   var action = transfers.length > 1 ? "syncing" : /^Downloading/i.test(transfer) ? "downloading" : /^Uploading/i.test(transfer) ? "uploading" : "syncing"
   var label = t("dropbox.syncing", "Syncing…")
-  if (count || overall) {
-    var labelCount = transfers.length > 1 ? remaining : count ? Number(count[1].replace(/,/g, "")) : remaining
+  if (transferCount || overall) {
+    var labelCount = transfers.length === 1 && transferCount ? transferCount : remaining
     var one = labelCount === 1
     var pattern = action === "downloading" ? (one ? t("dropbox.downloadingOne", "Downloading %1 file") : t("dropbox.downloadingFiles", "Downloading %1 files"))
       : action === "uploading" ? (one ? t("dropbox.uploadingOne", "Uploading %1 file") : t("dropbox.uploadingFiles", "Uploading %1 files"))
       : one ? t("dropbox.syncingOne", "Syncing %1 file") : t("dropbox.syncingFiles", "Syncing %1 files")
     label = pattern.replace("%1", f(labelCount))
   }
-  var etaMatch = (lines[0].split(/[•·]/)[1] || "").trim().match(/^(\d+)(\+?)\s*(sec(?:ond)?s?|min(?:ute)?s?|hours?|days?)$/i)
+  var etaText = lines[0].split(/[•·]/)[1]
+  if (!etaText && transfers.length === 1) {
+    var inline = transfer.match(/B\/(?:sec|s),\s*([^,)]+)\)$/i)
+    if (inline) etaText = inline[1]
+  }
+  var etaMatch = (etaText || "").trim().match(/^(\d+)(\+?)\s*(sec(?:ond)?s?|min(?:ute)?s?|hours?|days?)$/i)
   var eta = ""
   if (etaMatch) {
     var amount = Number(etaMatch[1])
