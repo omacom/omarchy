@@ -2,7 +2,9 @@
 """Manage the signed-in user's prints on a specific fprintd reader."""
 import json
 import sqlite3
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 from gi.repository import Gio, GLib
@@ -22,8 +24,20 @@ def report(data):
   print(json.dumps(data, ensure_ascii=False), flush=True)
 
 
+def journal(*args):
+  result = subprocess.run(["journalctl", "--no-pager", *args], stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, text=True, errors="replace")
+  return result.stdout if result.returncode == 0 else ""
+
+
+def journal_cursor():
+  # The service may not have written even one message yet.
+  entry = journal("-n1", "-o", "json", "--output-fields=__CURSOR")
+  return json.loads(entry)["__CURSOR"] if entry else ""
+
+
 class Readers:
-  def __init__(self, owner=None):
+  def __init__(self, owner=None, initial_device=None):
     self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
     if owner is None:
       manager = Gio.DBusProxy.new_sync(self.bus, Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES,
@@ -34,7 +48,13 @@ class Readers:
       raise ValueError("unavailable")
     self.prefix = self.bus.get_guid() + "|" + self.owner
     self.devices = []
-    for path in self.call(MANAGER, SERVICE + ".Manager", "GetDevices")[0]:
+    if initial_device:
+      if self.call(MANAGER, SERVICE + ".Manager", "GetDefaultDevice")[0] != initial_device:
+        raise ValueError("disconnected")
+      paths = [initial_device]
+    else:
+      paths = self.call(MANAGER, SERVICE + ".Manager", "GetDevices")[0]
+    for path in paths:
       props = self.call(path, "org.freedesktop.DBus.Properties", "GetAll", "(s)", DEVICE)[0]
       self.devices.append((path, props))
 
@@ -49,9 +69,9 @@ class Readers:
         return path, props
     raise ValueError("unavailable")
 
-  def fingers(self, path):
+  def fingers(self, path, user=""):
     try:
-      return self.call(path, DEVICE, "ListEnrolledFingers", "(s)", "")[0]
+      return self.call(path, DEVICE, "ListEnrolledFingers", "(s)", user)[0]
     except GLib.Error as error:
       if Gio.DBusError.get_remote_error(error) == SERVICE + ".Error.NoEnrolledPrints":
         return []
@@ -92,6 +112,7 @@ class Readers:
     watch = Gio.bus_watch_name_on_connection(self.bus, self.owner, Gio.BusNameWatcherFlags.NONE,
                                              None, lambda *_: loop.quit())
     try:
+      cursor = journal_cursor() if method == "Enroll" and props["name"] == APPLE else ""
       self.call(path, DEVICE, method + "Start", "(s)", finger)
       print("step " + method.lower(), flush=True)
       if method == "Enroll":
@@ -110,10 +131,38 @@ class Readers:
     finally:
       self.bus.signal_unsubscribe(sub)
       Gio.bus_unwatch_name(watch)
+    # libfprint masks SEP storage exhaustion to keep fprintd from automatically
+    # deleting another print. Never infer it from an old or unrelated error.
+    if last == "enroll-unknown-error" and cursor:
+      messages = journal("-u", "fprintd.service", "--after-cursor=" + cursor, "-o", "cat")
+      if "SEP fingerprint slots or host store are full" in messages:
+        raise ValueError("full")
     if last != {"Verify": "verify-match", "Enroll": "enroll-completed"}[method]:
       raise ValueError({"verify-no-match": "no-match", "enroll-duplicate": "duplicate",
                         "enroll-data-full": "full", "verify-disconnected": "disconnected",
-                        "enroll-disconnected": "disconnected"}.get(last, "stopped"))
+                        "enroll-disconnected": "disconnected"}.get(last, "enroll" if method == "Enroll" else "stopped"))
+
+  def initial(self, user, finger):
+    path, props = self.devices[0]
+    # The polkit prompt may itself have used this reader. Wait for pam_fprintd
+    # to release it, then hold the same claim across the list and enrollment.
+    for attempt in range(15):
+      try:
+        self.call(path, DEVICE, "Claim", "(s)", user)
+        break
+      except GLib.Error as error:
+        if Gio.DBusError.get_remote_error(error) != SERVICE + ".Error.AlreadyInUse" or attempt == 14:
+          raise
+        time.sleep(1)
+    try:
+      # A pre-authorization list can miss saved prints. These users belong
+      # in management, not first setup (which would also enable PAM).
+      if self.fingers(path, user):
+        return False
+      self.scan(path, "Enroll", finger, props)
+      return True
+    finally:
+      self.call(path, DEVICE, "Release")
 
   def operate(self, action, token, finger, label=None):
     path, props = self.selected(token)
@@ -253,7 +302,10 @@ def watch(selected):
 if __name__ == "__main__":
   args = sys.argv[1:]
   try:
-    if args[:1] == ["watch"] and len(args) == 2:
+    if args[:1] == ["initial"] and len(args) == 4 and args[3] in FINGERS:
+      if not Readers(initial_device=args[1]).initial(args[2], args[3]):
+        sys.exit(4)
+    elif args[:1] == ["watch"] and len(args) == 2:
       watch(args[1])
     elif args[:1] == ["list"] and len(args) in (1, 2):
       snapshot(args[1] if len(args) == 2 else "")

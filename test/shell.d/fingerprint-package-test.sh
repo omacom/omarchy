@@ -425,8 +425,6 @@ pass "setup opens a floating terminal when it has neither the panel nor a termin
 helper="$scratch/omarchy-setup-security-fingerprint-enroll"
 sed "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" "$ROOT/bin/omarchy-setup-security-fingerprint-enroll" > "$helper"
 touch "$TEST_LOCK_PAM"
-printf '#!/bin/bash\nexit 0\n' > "$scratch/bin/fprintd-list"
-chmod +x "$scratch/bin/fprintd-list"
 SCAN_TYPE="" bash "$helper" status > "$scratch/status"
 grep -qx ready "$scratch/status" && ! grep -qx configured "$scratch/status" ||
   fail "a disconnected reader leaves initial fingerprint setup available"
@@ -439,9 +437,16 @@ pass "fingerprint management requires a connected reader when no fingers are sav
 if (( EUID == 0 )) || unshare -Ur true 2>/dev/null; then
   as_root=()
   (( EUID == 0 )) || as_root=(unshare -Ur)
-  sed -i "s|^  export PATH=.*|  export PATH=$scratch/bin:$ROOT/bin:/usr/bin|" "$helper"
+  sed -i "s|^  export PATH=.*|  export PATH=$scratch/bin:$ROOT/bin:/usr/bin|;s|^  export OMARCHY_PATH=.*|  export OMARCHY_PATH=$scratch|" "$helper"
+  mkdir -p "$scratch/default/fingerprint"
+  printf 'import sys\nsys.exit(4)\n' > "$scratch/default/fingerprint/manage.py"
   mkfifo "$scratch/cancel"
   exec {panel}<>"$scratch/cancel"
+  : > "$CALL_LOG"
+  PKEXEC_UID=0 SCAN_TYPE=press INSTALLED=$'libfprint-git\nfprintd\nusbutils' \
+    "${as_root[@]}" bash "$helper" enroll right-index-finger <&"$panel" > "$scratch/initial" 2>&1
+  grep -qx configured "$scratch/initial" && [[ ! -s $CALL_LOG ]] ||
+    fail "a saved reader goes back to management without verification or PAM changes" "$(cat "$scratch/initial")"
   run_resume() {
     : > "$CALL_LOG"
     PKEXEC_UID=0 SCAN_TYPE=press INSTALLED=$'libfprint-git\nfprintd\nusbutils' \

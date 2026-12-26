@@ -74,7 +74,7 @@ device_string() {
 watch_cancel() {
   read -r _
   kill -TERM $$ 2>/dev/null
-  pkill -TERM -P $$ -x 'fprintd-enroll|fprintd-verify|sleep' 2>/dev/null
+  pkill -TERM -P $$ -x 'python3|fprintd-verify|sleep' 2>/dev/null
 }
 
 retry_reason() {
@@ -85,24 +85,6 @@ retry_reason() {
     *-too-fast) echo fast ;;
     *) echo again ;;
   esac
-}
-
-# fprintd-enroll's results as events. With a duplicate check the first stage is
-# fprintd looking for the finger among those enrolled, not a step of this one.
-enroll_events() {
-  local duplicate_check=$1 line stages=0
-  while IFS= read -r line; do
-    [[ $line == "Enroll result: "* ]] || continue
-    case ${line#Enroll result: } in
-      enroll-stage-passed) (( ++stages > duplicate_check )) && emit "stage $(( stages - duplicate_check ))" ;;
-      enroll-completed) emit "enrolled" ;;
-      enroll-duplicate) emit "fail duplicate" ;;
-      enroll-data-full) emit "fail full" ;;
-      enroll-disconnected) emit "fail disconnected" ;;
-      enroll-failed | enroll-unknown-error) ;;
-      *) emit "retry $(retry_reason "${line#Enroll result: }")" ;;
-    esac
-  done
 }
 
 # fprintd-verify marks each result " (done)" or " (not done)"; one that isn't
@@ -121,35 +103,21 @@ verify_events() {
 # Ends whatever a run left behind, however it ended.
 cleanup() {
   [[ -z $watcher ]] || kill "$watcher" 2>/dev/null
-  stop_stages_watcher
   [[ -z $tool_output ]] || rm -f "$tool_output"
-}
-
-stop_stages_watcher() {
-  [[ -n $stages_watcher ]] || return 0
-  pkill -P "$stages_watcher" 2>/dev/null
-  kill "$stages_watcher" 2>/dev/null
-  stages_watcher=""
 }
 
 status() {
   local device
   device=$(default_device)
   emit "scan $(device_string "$device" scan-type)"
-  # fprintd isn't installed before the first setup. Where it is, a list that
-  # fails (the daemon still starting) is not an empty one: ask again before
-  # letting the panel pick a finger the reader may already hold.
-  local listed attempt
-  if omarchy-cmd-present fprintd-list; then
-    for attempt in 1 2 3; do
-      if listed=$(fprintd-list "$(id -un)" 2>/dev/null); then
-        sed -n 's/^ - #[0-9]*: \([a-z-]*\)$/finger \1/p' <<<"$listed"
-        break
-      fi
-      sleep 0.5
-    done
+  # Only the default reader determines whether this is first setup. A denied
+  # preview is inconclusive: the authorized helper checks under claim.
+  if [[ -n $device ]]; then
+    busctl --system --allow-interactive-authorization=no --json=short call net.reactivated.Fprint \
+      "$device" net.reactivated.Fprint.Device ListEnrolledFingers s "" 2>/dev/null |
+      jq -r '.data[0][] | "finger \(.)"'
+    [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] && emit "configured"
   fi
-  [[ -n $device && -f /etc/pam.d/omarchy-lock-fingerprint ]] && emit "configured"
   emit "ready"
 }
 
@@ -181,42 +149,6 @@ demo() {
   emit "matched"
   emit "step secure"; sleep 1.2
   emit "done"
-}
-
-enroll_finger() {
-  local device=$1 finger=$2 user=$3 duplicate_check=0 stages attempt status
-  # Touch ID runs a duplicate check that needs no touch, as an extra first stage.
-  if [[ $(device_string "$device" name) == "Apple secure enclave fingerprint sensor" ]]; then
-    duplicate_check=1
-  fi
-
-  emit "step enroll"
-  # The stage count is only known while a device is claimed, so ask alongside.
-  (
-    for attempt in {1..80}; do
-      stages=$(device_property "$device" num-enroll-stages | sed -n 's/^i \([0-9]*\)$/\1/p')
-      if (( ${stages:-0} > duplicate_check )); then
-        emit "stages $(( stages - duplicate_check ))"
-        break
-      fi
-      sleep 0.25
-    done
-  ) </dev/null &
-  stages_watcher=$!
-  # The authorization that made this root may itself have been a fingerprint
-  # touch, and pam_fprintd can still hold the reader for a moment after it. A
-  # claim refused for that is tried again, not reported as a failed scan.
-  for attempt in {1..15}; do
-    fprintd-enroll -f "$finger" "$user" </dev/null 2>&1 | tee "$tool_output" | enroll_events "$duplicate_check"
-    status=${PIPESTATUS[0]}
-    grep -v '^Enroll result: ' "$tool_output" >&2
-    if (( status == 0 )) || ! grep -qi 'already claimed' "$tool_output"; then
-      break
-    fi
-    sleep 1
-  done
-  stop_stages_watcher
-  (( status == 0 )) || fail enroll
 }
 
 setup() {
@@ -264,7 +196,13 @@ setup() {
   emit "scan $(device_string "$device" scan-type)"
   tool_output=$(mktemp) || fail enroll
   if [[ $resume == false ]]; then
-    enroll_finger "$device" "$finger" "$user"
+    # Only the packaged module and its sibling imports, never user Python paths.
+    /usr/bin/python3 -EsB "$OMARCHY_PATH/default/fingerprint/manage.py" initial "$device" "$user" "$finger" </dev/null
+    case $? in
+      0) emit "enrolled" ;;
+      4) emit "configured"; return 0 ;;
+      *) exit 1 ;;
+    esac
   fi
 
   # Only a touch that didn't match is worth another try; a reader that went
@@ -323,7 +261,7 @@ if [[ $mode != "enroll" && $mode != "demo" && $mode != "demo-fail" ]] || ! valid
   exit 2
 fi
 
-watcher="" stages_watcher="" tool_output=""
+watcher="" tool_output=""
 trap 'exit 130' TERM
 trap cleanup EXIT
 watch_cancel <&0 &

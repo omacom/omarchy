@@ -195,6 +195,10 @@ Item {
     case "retry":
       hint = event.value
       break
+    case "configured":
+      phase = "idle"
+      managementRequested()
+      break
     case "enrolled":
       savedDuringSetup = !managedReader && !demo
       hint = ""

@@ -43,11 +43,18 @@ def serve(ready):
         return
       result = GLib.Variant("(o)", (next(iter(devices)),))
     elif name == "ListEnrolledFingers":
-      assert values == ("",)
+      if values != ("",):
+        assert claimed == sender
+      if values == ("denied",) or (not claimed and Path(ready).with_suffix(".deny").exists()):
+        reply.return_dbus_error(SERVICE + ".Error.PermissionDenied", "List denied")
+        return
+      if not fingers:
+        reply.return_dbus_error(SERVICE + ".Error.NoEnrolledPrints", "No prints")
+        return
       Path(ready).with_suffix(".client").write_text(sender)
       result = GLib.Variant("(as)", (fingers,))
     elif name == "Claim":
-      assert claimed is None and values == ("",)
+      assert claimed is None and values in (("",), ("owner",), ("denied",))
       claimed, result = sender, None
     else:
       assert claimed == sender, "the claim belongs to another connection"
@@ -63,8 +70,11 @@ def serve(ready):
             reply.return_dbus_error(SERVICE + ".Error.PermissionDenied", "Authorization declined")
             return
           assert slot not in fingers and len(fingers) < 3
-          fingers.append(slot)
-          signal, status = "EnrollStatus", "enroll-completed"
+          if slot == "left-ring-finger":
+            signal, status = "EnrollStatus", "enroll-unknown-error"
+          else:
+            fingers.append(slot)
+            signal, status = "EnrollStatus", "enroll-completed"
         else:
           assert slot in fingers or slot == "any"
           # This reader checks just one template even when the client asks for any.
@@ -77,7 +87,8 @@ def serve(ready):
   def register(path, interface, body):
     xml = '<node><interface name="' + interface + '">' + body + '</interface></node>'
     info = Gio.DBusNodeInfo.new_for_xml(xml).interfaces[0]
-    props = {"name": GLib.Variant("s", "Apple secure enclave fingerprint sensor"),
+    model = "Apple secure enclave fingerprint sensor" if path == DEVICE_PATH else "USB"
+    props = {"name": GLib.Variant("s", model),
              "scan-type": GLib.Variant("s", "press"), "num-enroll-stages": GLib.Variant("i", 37)}
     return bus.register_object(path, info, method, lambda *args: props[args[4]], None)
 
@@ -103,6 +114,16 @@ def exercise():
   with tempfile.TemporaryDirectory() as tmp:
     env = dict(os.environ, HOME=tmp, XDG_DATA_HOME=tmp, DBUS_SYSTEM_BUS_ADDRESS=os.environ["DBUS_SESSION_BUS_ADDRESS"])
     ready = Path(tmp) / "ready"
+    env["PATH"] = tmp + ":" + env["PATH"]
+    journal = Path(tmp) / "journalctl"
+    journal.write_text("""#!/bin/bash
+case "$*" in
+  *--output-fields=__CURSOR*) echo '{"__CURSOR":"before"}' ;;
+  *'-u fprintd.service --after-cursor=before'*) echo "$DIAGNOSTIC" ;;
+  *) exit 1 ;;
+esac
+""")
+    journal.chmod(0o755)
     service = subprocess.Popen([sys.executable, __file__, "serve", str(ready)], env=env)
     try:
       for _ in range(100):
@@ -124,6 +145,10 @@ def exercise():
       assert "fail denied" in run("add", reader, "left-little-finger", ok=False)
       assert "done" in run("add", reader, "left-thumb")
       assert "selected " + finger in run("verify", reader, "any")
+      env["DIAGNOSTIC"] = "Unrelated device: No space left on device"
+      assert "fail enroll" in run("add", reader, "left-ring-finger", ok=False)
+      env["DIAGNOSTIC"] = "SEP fingerprint slots or host store are full"
+      assert "fail full" in run("add", reader, "left-ring-finger", ok=False)
       run("add", reader, "right-thumb")
       assert "fail full" in run("add", reader, "left-index-finger", ok=False)
       # The default reader holds the same slot. Refreshing a stale selection
@@ -144,6 +169,25 @@ def exercise():
       assert [row["slot"] for row in snapshot()["prints"]] == ["left-thumb"]
 
       labels.unlink()
+      # A denied preview must not let first setup take over a saved reader.
+      setup = HELPER.parents[2] / "bin/omarchy-setup-security-fingerprint-enroll"
+      def preview():
+        return subprocess.check_output([setup, "status"], env=env, text=True, timeout=6)
+      assert "finger left-thumb" in preview()
+      denied = ready.with_suffix(".deny")
+      denied.touch()
+      assert "finger left-thumb" not in preview()
+      def initial(user, slot):
+        return subprocess.run([sys.executable, "-EsB", HELPER, "initial", DEVICE_PATH, user, slot],
+                              env=env, capture_output=True, text=True, timeout=6)
+      assert initial("owner", "left-thumb").returncode == 4
+      assert initial("owner", finger).returncode == 4
+      assert "fail denied" in initial("denied", finger).stdout
+      denied.unlink()
+      assert [row["slot"] for row in snapshot()["prints"]] == ["left-thumb"]
+      run("remove", reader, "left-thumb")
+      assert "fail full" in initial("owner", "left-ring-finger").stdout
+      assert initial("owner", "left-thumb").returncode == 0
 
       # fprintd keeps ListEnrolledFingers clients until their bus connection
       # closes. The panel holds one without claiming or polling the reader.
@@ -168,6 +212,10 @@ def exercise():
         second = DEVICE_PATH[:-1] + "1"
         together = connect_device(second, True)
         assert len(together["readers"]) == 2 and together["reader"] == reader
+        assert preview().count("finger left-thumb") == 1
+        usb = together["readers"][1]["token"]
+        assert json.loads(run("list", usb))["capacity"] == 10
+        assert "fail enroll" in run("add", usb, "left-ring-finger", ok=False)
         removed = connect_device(DEVICE_PATH, False)
         assert len(removed["readers"]) == 1 and not removed["reader"] and not removed["prints"]
         run("remove", reader, finger, ok=False)
