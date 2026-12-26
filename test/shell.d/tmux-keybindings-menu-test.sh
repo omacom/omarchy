@@ -1,8 +1,9 @@
 #!/bin/bash
 
-set -e
+set -euo pipefail
 
-source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
+test_file=$(realpath -e -- "${BASH_SOURCE[0]}")
+source "${test_file%/*}/base-test.sh"
 require_command tmux
 
 home=$(mktemp -d) || exit 1
