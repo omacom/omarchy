@@ -24,13 +24,18 @@ remote=$(git -C "$OMARCHY_PATH" for-each-ref --format='%(upstream:remotename)' "
 if git -C "$OMARCHY_PATH" config "remote.$remote.url" >/dev/null && ! git -C "$OMARCHY_PATH" config "remote.$remote.promisor" >/dev/null; then
   git -C "$OMARCHY_PATH" fetch --filter=blob:none "$remote"
 fi
+before_head=$(git -C "$OMARCHY_PATH" rev-parse HEAD)
 git -C "$OMARCHY_PATH" pull --ff-only
+after_head=$(git -C "$OMARCHY_PATH" rev-parse HEAD)
 
 system_bin_dir="${OMARCHY_SYSTEM_BIN_DIR-/usr/bin}"
 for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
   [[ -e $mod ]] || continue
   dir=${mod%/go.mod}
   name=${dir##*/}
+  if [[ $before_head == "$after_head" && -x $OMARCHY_PATH/bin/${name}-core ]]; then
+    continue
+  fi
   if ! command -v go >/dev/null || ! (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$OMARCHY_PATH/bin/${name}-core" .); then
     rm -f -- "$OMARCHY_PATH/bin/${name}-core"
     if [[ -n $system_bin_dir && -x $system_bin_dir/${name}-core ]]; then
