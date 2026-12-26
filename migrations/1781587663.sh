@@ -21,6 +21,8 @@ if [[ -d $nvim_config_dir ]]; then
 fi
 
 tmux_config="$HOME/.config/tmux/tmux.conf"
-if [[ -f $tmux_config ]] && ! grep -Eq '(^|[[:space:],"])\*:clipboard([[:space:]",]|$)' "$tmux_config"; then
+if [[ -f $tmux_config && -r $tmux_config && ! -w $tmux_config ]]; then
+  echo "Leaving read-only $tmux_config unchanged."
+elif [[ -f $tmux_config ]] && ! grep -Eq '(^|[[:space:],"])\*:clipboard([[:space:]",]|$)' "$tmux_config"; then
   printf '\n# Enable OSC 52 clipboard forwarding for remote Neovim yanks.\nset -as terminal-features ",*:clipboard"\n' >>"$tmux_config"
 fi

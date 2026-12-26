@@ -2,13 +2,20 @@ echo "Backfill hardware support and tmux settings added before Omarchy quattro"
 
 tmux_config="$HOME/.config/tmux/tmux.conf"
 if [[ -f $tmux_config ]]; then
-  sed -i 's/^set -g terminal-features\[3\] "xterm-kitty:extkeys"$/set -ag terminal-features "xterm-kitty:extkeys"/' "$tmux_config"
+  # sed -i replaces the file it edits. Keep dotfile links intact and check
+  # the directory where sed needs to create its temporary file.
+  IFS= read -r -d '' tmux_config < <(realpath -ze -- "$tmux_config")
+  if [[ -r $tmux_config && ( ! -w $tmux_config || ! -w ${tmux_config%/*} ) ]]; then
+    echo "Leaving read-only $tmux_config unchanged."
+  else
+    sed -i 's/^set -g terminal-features\[3\] "xterm-kitty:extkeys"$/set -ag terminal-features "xterm-kitty:extkeys"/' "$tmux_config"
 
-  if ! grep -q 'M-S-Enter' "$tmux_config"; then
-    sed -i '/^# Pane Controls$/a\bind -n M-Enter split-window -v -c "#{pane_current_path}"\nbind -n M-S-Enter split-window -h -c "#{pane_current_path}"\nbind -n M-Escape kill-pane\n' "$tmux_config"
+    if ! grep -q 'M-S-Enter' "$tmux_config"; then
+      sed -i '/^# Pane Controls$/a\bind -n M-Enter split-window -v -c "#{pane_current_path}"\nbind -n M-S-Enter split-window -h -c "#{pane_current_path}"\nbind -n M-Escape kill-pane\n' "$tmux_config"
+    fi
+
+    omarchy-restart-tmux
   fi
-
-  omarchy-restart-tmux
 fi
 
 hardware_packages=()

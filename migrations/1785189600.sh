@@ -5,7 +5,9 @@ tmux_config="$HOME/.config/tmux/tmux.conf"
 # Drop only the hooks Omarchy installed, wherever the migrations that wrote
 # them left them, and only the blank run around what goes: every other line
 # comes through untouched.
-if [[ -f $tmux_config ]]; then
+if [[ -f $tmux_config && -r $tmux_config && ! -w $tmux_config ]]; then
+  echo "Leaving read-only $tmux_config unchanged."
+elif [[ -f $tmux_config ]]; then
   tmp=$(mktemp)
 
   if awk '
