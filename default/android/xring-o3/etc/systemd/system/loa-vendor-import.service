@@ -1,0 +1,10 @@
+[Unit]
+Description=Mount Android super partitions and import XRING O3 modules/firmware
+After=loa-mdev.service local-fs.target
+Before=loa-modules.service loa-usb-gadget.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/loa/import-vendor.sh
+[Install]
+WantedBy=multi-user.target

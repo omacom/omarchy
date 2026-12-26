@@ -1,0 +1,13 @@
+[Unit]
+Description=LoA ktz8866b backlight restore on DSI panel wake
+After=loa-modules.service
+Before=loa-desktop.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/lib/loa/backlight-watch.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

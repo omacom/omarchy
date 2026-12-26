@@ -104,7 +104,7 @@ pass "render rejects channels without pacman templates"
 
 # ARM platforms take China's ARM mirrors from the profile directory named like
 # their template directory; Snapdragon shares plain aarch64's.
-for platform in aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10; do
+for platform in aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10 aarch64-android; do
   dir=aarch64
   [[ $platform == "aarch64-apple" ]] && dir=aarch64-apple
   templates="$ROOT/default/pacman/$dir"

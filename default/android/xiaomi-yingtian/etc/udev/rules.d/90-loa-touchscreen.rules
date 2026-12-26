@@ -1,0 +1,5 @@
+# Xiaomi Pad 9 Pro Max (yingtian) touchscreen (Xiaomi THP / NT36536E):
+# Leave libinput calibration at identity (1 0 0 0 1 0) to match Xiaomi_Touch_Stylus_Input_0_*.
+# Hyprland owns orientation transforms via input.touchdevice.transform and input.tablet.transform
+# so double-rotation is avoided and loa-autorotate can rotate display, touch, and stylus together.
+ACTION=="add|change", KERNEL=="event*", ATTRS{name}=="Xiaomi_Touch_Input_0", ENV{LIBINPUT_CALIBRATION_MATRIX}=""
