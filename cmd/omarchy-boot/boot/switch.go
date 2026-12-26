@@ -226,7 +226,7 @@ type bootEntryInfo struct {
 	desc   string
 }
 
-func isValidFallbackEntry(info bootEntryInfo) bool {
+func isValidFallbackEntry(info bootEntryInfo, isBootCurrent bool) bool {
 	if !info.active {
 		return false
 	}
@@ -259,7 +259,6 @@ func isValidFallbackEntry(info bootEntryInfo) bool {
 		"http",
 		"network",
 		"ethernet",
-		"usb",
 		"cdrom",
 		"cd/dvd",
 		"dvd",
@@ -289,7 +288,7 @@ func isValidFallbackEntry(info bootEntryInfo) bool {
 			return false
 		}
 	}
-	if strings.Contains(devPath, "usb(") && !strings.Contains(label, "limine") && !strings.Contains(devPath, `\efi\limine\`) && !strings.Contains(devPath, "/efi/limine/") {
+	if !isBootCurrent && (strings.Contains(label, "usb") || strings.Contains(devPath, "usb(")) && !strings.Contains(label, "limine") && !strings.Contains(devPath, `\efi\limine\`) && !strings.Contains(devPath, "/efi/limine/") {
 		return false
 	}
 	if strings.Contains(label, "linux boot manager") && !strings.Contains(devPath, `\efi\limine\`) && !strings.Contains(devPath, "/efi/limine/") {
@@ -355,10 +354,11 @@ func FilterBootOrder(table, want, required string, requireFallback bool) (string
 		return "", fmt.Errorf("omarchy-boot-switch: Boot%s is not listed by firmware", required)
 	}
 	if requireFallback {
+		bootCurrent := strings.ToUpper(ParseBootCurrent(table))
 		hasFallback := false
 		for _, item := range out {
 			k := strings.ToUpper(item)
-			if k != reqUpper && isValidFallbackEntry(entries[k]) {
+			if k != reqUpper && isValidFallbackEntry(entries[k], bootCurrent != "" && k == bootCurrent) {
 				hasFallback = true
 				break
 			}

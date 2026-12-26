@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -621,22 +622,20 @@ func VerifyCACertPEM(caPEM, expectedSHA256 string) bool {
 	return hex.EncodeToString(sum[:]) == expectedSHA256
 }
 
-// CmdPresent checks whether cmd is available, delegating to omarchy-cmd-present
-// when present in PATH so test stubs work identically.
+// CmdPresent checks whether cmd is available via omarchy-cmd-present.
 func CmdPresent(r Runner, cmd string) bool {
-	if _, err := r.LookPath("omarchy-cmd-present"); err == nil {
-		return r.Run("omarchy-cmd-present", cmd).ExitCode == 0
-	}
-	_, err := r.LookPath(cmd)
-	return err == nil
+	return r.Run("omarchy-cmd-present", cmd).ExitCode == 0
 }
 
 // IsAarch64 reports whether the machine is aarch64 via omarchy-hw-aarch64.
+// Falls back to runtime.GOARCH only if omarchy-hw-aarch64 is not on PATH so
+// an aarch64 host can never silently publish x64 boot artefacts.
 func IsAarch64(r Runner) bool {
-	if _, err := r.LookPath("omarchy-hw-aarch64"); err == nil {
-		return r.Run("omarchy-hw-aarch64").ExitCode == 0
+	res := r.Run("omarchy-hw-aarch64")
+	if errors.Is(res.Err, exec.ErrNotFound) {
+		return runtime.GOARCH == "arm64"
 	}
-	return false
+	return res.ExitCode == 0
 }
 
 // SwapHoldsHibernationImage checks whether <top>/@/swap/swapfile holds a hibernation
