@@ -1261,7 +1261,8 @@ Panel {
             Text {
               textFormat: Text.PlainText
               text: segment.modelData.label
-              color: segment.chosen ? root.bar.background : root.bar.foreground
+              // Opaque: a see-through bar background would take the label with it.
+              color: segment.chosen ? Util.alpha(root.bar.background, 1) : root.bar.foreground
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.bodySmall
               font.bold: segment.chosen
