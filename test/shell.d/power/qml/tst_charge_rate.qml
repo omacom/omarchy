@@ -64,6 +64,29 @@ TestCase {
     verify(!chargeRate.holding, "the first Charging update belongs to the observed plug")
   }
 
+  function test_transientPendingChargeDoesNotLatchWithoutALimit() {
+    chargeRate.limitState = ""
+    battery.state = states.PendingCharge
+    wait(20)
+    battery.state = states.Charging
+    verify(!chargeRate.rateFresh, "Charging at 0 W must still get a settling window")
+    verify(!chargeRate.holding)
+    battery.changeRate = 24
+    tryCompare(chargeRate, "rateFresh", true)
+    verify(!chargeRate.holding)
+  }
+
+  function test_limitReportedAfterPendingCharge() {
+    chargeRate.limitState = ""
+    battery.state = states.PendingCharge
+    wait(20)
+    verify(!chargeRate.atHeldCharge)
+    chargeRate.limitState = "on"
+    tryCompare(chargeRate, "atHeldCharge", true)
+    battery.state = states.Charging
+    verify(chargeRate.holding)
+  }
+
   function test_explicitHoldSurvivesDirectionChanges_data() {
     return [{ tag: "pending charge", state: states.PendingCharge },
       { tag: "fully charged below 99 percent", state: states.FullyCharged }]

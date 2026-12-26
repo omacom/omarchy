@@ -24,7 +24,8 @@ QtObject {
   readonly property bool holding: Model.chargeThresholdActive(device, onBattery, states, rateFresh, limitState, atHeldCharge)
 
   function rememberHold() {
-    if (holding && !atHeldCharge) heldCharge = fraction
+    // PendingCharge can be a transient reconnect state, even at 0 W.
+    if (limitState === "on" && holding && !atHeldCharge) heldCharge = fraction
   }
 
   function clearHoldOnCharging() {
@@ -79,7 +80,10 @@ QtObject {
 
   // A top-up or disabled limit releases the previous hold even before
   // UPower reports a new rate or percentage.
-  onLimitStateChanged: if (limitState === "off" || limitState === "once") heldCharge = -1
+  onLimitStateChanged: {
+    if (limitState !== "on") heldCharge = -1
+    else if (holding) Qt.callLater(root.rememberHold)
+  }
 
   onDeviceChanged: resetChargeEvidence()
   onBatteryPresentChanged: if (!batteryPresent) resetChargeEvidence()
