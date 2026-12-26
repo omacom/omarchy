@@ -147,6 +147,30 @@ HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
   fail "omarchy-transcode percent-encodes special characters in clipboard file URIs" "$(<"$tmp/wl-copy-out")"
 pass "omarchy-transcode percent-encodes clipboard file URIs"
 
+# MP4s have to come out in a pixel format that players support, whatever the source uses.
+cat >"$tmp/bin/file" <<'SH'
+#!/bin/bash
+echo "video/mp4"
+SH
+cat >"$tmp/bin/ffmpeg" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >"$tmp/ffmpeg-args"
+SH
+chmod +x "$tmp/bin/ffmpeg"
+printf 'in' >"$tmp/pics/clip.mp4"
+while read -r resolution filter; do
+  HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-transcode" "$tmp/pics/clip.mp4" mp4 "$resolution" >/dev/null
+  [[ $(<"$tmp/ffmpeg-args") == *" -vf $filter "* ]] ||
+    fail "omarchy-transcode sets the pixel format for a $resolution MP4" "$(<"$tmp/ffmpeg-args")"
+done <<'EOF'
+720p scale=-2:720,format=yuv420p
+1080p scale=-2:1080,format=yuv420p
+4k scale=-2:2160,format=yuv420p|yuv420p10le
+EOF
+rm "$tmp/bin/ffmpeg"
+pass "omarchy-transcode writes MP4s in a widely supported pixel format"
+
 # omarchy-hyprland-window-pop exits cleanly without dispatching on an empty workspace,
 # batches focused window operations, falls back when Lua dispatchers are rejected,
 # and avoids replaying toggles after a partial batch failure.

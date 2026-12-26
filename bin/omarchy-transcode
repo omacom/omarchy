@@ -104,10 +104,12 @@ transcode_video() {
 
   case "$format" in
   mp4)
+    # The encoders keep the source's pixel format, but many players and browsers
+    # only decode 8-bit 4:2:0 H.264, and HEVC in 4:2:0.
     if [[ $resolution == "4k" ]]; then
-      ffmpeg -i "$input" -vf "$scale" -c:v libx265 -preset slow -crf 24 -c:a aac -b:a 192k -movflags +faststart "$output"
+      ffmpeg -i "$input" -vf "$scale,format=yuv420p|yuv420p10le" -c:v libx265 -preset slow -crf 24 -c:a aac -b:a 192k -movflags +faststart "$output"
     else
-      ffmpeg -i "$input" -vf "$scale" -c:v libx264 -preset fast -crf 23 -c:a aac -b:a 192k -movflags +faststart "$output"
+      ffmpeg -i "$input" -vf "$scale,format=yuv420p" -c:v libx264 -preset fast -crf 23 -c:a aac -b:a 192k -movflags +faststart "$output"
     fi
     ;;
   gif)
