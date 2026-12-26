@@ -10,7 +10,7 @@ trap 'rm -rf "$test_tmp"' EXIT
 mkdir -p "$test_tmp/bin" "$test_tmp/run/omarchy/windows/test-sig"
 
 OMARCHY_PATH="$ROOT" XDG_RUNTIME_DIR="$test_tmp/run" HYPRLAND_INSTANCE_SIGNATURE="test-sig" TEST_RUNTIME_DIR="$test_tmp/run" lua - <<'LUA' || fail "a window moved to another monitor lands on screen there"
-local handlers, timers, dispatched, landed = {}, {}, {}, nil
+local handlers, timers, dispatched, landed, carried = {}, {}, {}, nil, {}
 local config = { ["general.border_size"] = 2 }
 
 hl = {
@@ -18,6 +18,7 @@ hl = {
   timer = function(callback, opts) table.insert(timers, { run = callback, opts = opts }) end,
   dispatch = function(dispatcher) table.insert(dispatched, dispatcher) end,
   get_window = function() return landed end,
+  get_workspace_windows = function() return carried end,
   get_config = function(key) return config[key] end,
   plugin = {},
   dsp = {
@@ -99,6 +100,29 @@ assert(#move({ tags = { "pop" }, at = { x = 2500, y = 1500 } }, landscape, lands
   "a window the user left partly off the edge keeps where it was put")
 
 assert(#move({ tags = { "pop" } }, portrait, nil) == 0, "a workspace without a monitor is not measured")
+
+-- Moving a whole workspace carries its windows without moving any of them to
+-- another workspace, and may renumber it before they are placed.
+local function move_workspace(windows, workspace, to)
+  timers, dispatched = {}, {}
+  carried = windows
+  handlers["workspace.move_to_monitor"](workspace, to)
+  carried = {}
+  for _, window in ipairs(windows) do window.monitor = to end
+  landed = windows[1]
+  for _, timer in ipairs(timers) do timer.run() end
+  return dispatched
+end
+
+local function low_window(tags)
+  return { address = "0xabc", tags = tags, floating = true, at = { x = 2121, y = 2243 }, size = { x = 1100, y = 734 }, monitor = portrait }
+end
+
+moved = move_workspace({ low_window() }, { id = 3 }, landscape)
+assert(#moved == 1 and moved[1].move.x == 1898 and moved[1].move.y == 1028, "a window carried along with its workspace is moved on screen")
+moved = move_workspace({ low_window({ "pop" }) }, { id = 3 }, landscape)
+assert(#moved == 1 and moved[1].center == "address:0xabc", "a popped window carried along with its workspace is centered")
+assert(#move_workspace({ low_window() }, { id = -98, special = true }, landscape) == 0, "a special workspace's windows keep their positions")
 
 -- Closing a popped floating window removes its session geometry file.
 local runtime_dir = os.getenv("TEST_RUNTIME_DIR")
