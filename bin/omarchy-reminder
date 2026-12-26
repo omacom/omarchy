@@ -130,7 +130,7 @@ clear_reminders() {
   local units
   local reminder_dir="${XDG_RUNTIME_DIR:-/tmp}/omarchy-reminders"
 
-  units=$(systemctl --user list-timers --all --no-legend --no-pager "omarchy-reminder-*.timer" 2>/dev/null | awk '{ print $(NF - 1), $NF }')
+  units=$(systemctl --user list-timers --all --no-legend --no-pager "omarchy-reminder-*.timer" | awk '{ print $(NF - 1), $NF }')
 
   if [[ -n $units ]]; then
     xargs -r systemctl --user stop <<<"$units"
