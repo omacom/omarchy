@@ -322,6 +322,67 @@ grep -F 'hl.monitor({ output = "DP-2", position = "1000x0" }) hl.monitor({ outpu
   fail "monitor layout untangles a pile-up a third screen blocks" "actual: $(<"$eval_out")"
 pass "monitor layout untangles a pile-up a third screen blocks"
 
+# Scaling a middle screen with a laptop below it tucks the laptop inside the
+# resized screen's new right edge so it closes the vertical gap without
+# overlapping the screen moving in from the right (both right-aligned and inset).
+fresh
+OMARCHY_TEST_MONITORS_JSON='[{"name":"DP-1","x":0,"y":0,"width":2560,"height":1440,"scale":1},{"name":"DP-2","x":2560,"y":0,"width":2560,"height":1440,"scale":1},{"name":"HDMI-A-1","x":5120,"y":0,"width":2560,"height":1440,"scale":1},{"name":"eDP-1","x":3072,"y":1440,"width":2560,"height":1600,"scale":1.25}]' \
+  run_layout --resized DP-2 2560x1440 1 2560x1440 1.25
+grep -F 'hl.monitor({ output = "HDMI-A-1", position = "4608x0" })' "$eval_out" >/dev/null &&
+  grep -F 'hl.monitor({ output = "eDP-1", position = "2560x1152" })' "$eval_out" >/dev/null ||
+  fail "monitor layout tucks a right-aligned stacked laptop under a shrunk middle screen" "actual: $(<"$eval_out")"
+[[ $(setting eDP-1) == "|2560x1152|1.25" ]] ||
+  fail "monitor layout saves the tucked right-aligned laptop position" "actual: $(setting eDP-1)"
+pass "monitor layout tucks a right-aligned stacked laptop under a shrunk middle screen"
+
+fresh
+OMARCHY_TEST_MONITORS_JSON='[{"name":"DP-1","x":0,"y":0,"width":2560,"height":1440,"scale":1},{"name":"DP-2","x":2560,"y":0,"width":2560,"height":1440,"scale":1},{"name":"HDMI-A-1","x":5120,"y":0,"width":2560,"height":1440,"scale":1},{"name":"eDP-1","x":3072,"y":1440,"width":2400,"height":1500,"scale":1.25}]' \
+  run_layout --resized DP-2 2560x1440 1 2560x1440 1.25
+grep -F 'hl.monitor({ output = "HDMI-A-1", position = "4608x0" })' "$eval_out" >/dev/null &&
+  grep -F 'hl.monitor({ output = "eDP-1", position = "2688x1152" })' "$eval_out" >/dev/null ||
+  fail "monitor layout tucks an inset stacked laptop under a shrunk middle screen" "actual: $(<"$eval_out")"
+[[ $(setting eDP-1) == "|2688x1152|1.25" ]] ||
+  fail "monitor layout saves the tucked inset laptop position" "actual: $(setting eDP-1)"
+pass "monitor layout tucks an inset stacked laptop under a shrunk middle screen"
+
+# A stacked screen that already fits inside the shrunk screen's new width moves
+# straight up without shifting horizontally.
+fresh
+OMARCHY_TEST_MONITORS_JSON='[{"name":"DP-1","x":0,"y":0,"width":2560,"height":1440,"scale":1},{"name":"DP-2","x":2560,"y":0,"width":2560,"height":1440,"scale":1},{"name":"HDMI-A-1","x":5120,"y":0,"width":2560,"height":1440,"scale":1},{"name":"eDP-1","x":2560,"y":1440,"width":1600,"height":1000,"scale":1.25}]' \
+  run_layout --resized DP-2 2560x1440 1 2560x1440 1.25
+grep -F 'hl.monitor({ output = "eDP-1", position = "2560x1152" })' "$eval_out" >/dev/null ||
+  fail "monitor layout leaves a stacked screen's X alone when it already fits" "actual: $(<"$eval_out")"
+pass "monitor layout leaves a stacked screen's X alone when it already fits"
+
+# Symmetrically, a shorter screen beside a shrunk screen tucks up inside its
+# new bottom edge so it doesn't collide with a screen moving up from below.
+fresh
+OMARCHY_TEST_MONITORS_JSON='[{"name":"DP-2","x":2560,"y":0,"width":2560,"height":1440,"scale":1},{"name":"HDMI-A-1","x":5120,"y":360,"width":1920,"height":1080,"scale":1},{"name":"eDP-1","x":2560,"y":1440,"width":2560,"height":1440,"scale":1}]' \
+  run_layout --resized DP-2 2560x1440 1 2560x1440 1.25
+grep -F 'hl.monitor({ output = "HDMI-A-1", position = "4608x72" })' "$eval_out" >/dev/null &&
+  grep -F 'hl.monitor({ output = "eDP-1", position = "2560x1152" })' "$eval_out" >/dev/null ||
+  fail "monitor layout tucks a side screen inside a shrunk screen's new bottom edge" "actual: $(<"$eval_out")"
+pass "monitor layout tucks a side screen inside a shrunk screen's new bottom edge"
+
+# Without a colliding neighbour, a stacked screen keeps its X so it stays
+# connected to a third screen below it.
+fresh
+OMARCHY_TEST_MONITORS_JSON='[{"name":"DP-1","x":0,"y":0,"width":2560,"height":1440,"scale":1},{"name":"DP-2","x":512,"y":1440,"width":2560,"height":1600,"scale":1.25},{"name":"DP-3","x":2400,"y":2720,"width":1920,"height":1080,"scale":1}]' \
+  run_layout --resized DP-1 2560x1440 1 2560x1440 1.25
+grep -F 'hl.monitor({ output = "DP-2", position = "512x1152" })' "$eval_out" >/dev/null &&
+  grep -F 'hl.monitor({ output = "DP-3", position = "2400x2432" })' "$eval_out" >/dev/null ||
+  fail "monitor layout does not tuck a stacked screen when nothing overlaps" "actual: $(<"$eval_out")"
+pass "monitor layout does not tuck a stacked screen when nothing overlaps"
+
+# When tucking would break contact with a display below the stack, leave the
+# side display at its old position so the lower display remains reachable.
+fresh
+OMARCHY_TEST_MONITORS_JSON='[{"name":"DP-2","x":0,"y":0,"width":2560,"height":1440,"scale":1},{"name":"HDMI-A-1","x":2560,"y":0,"width":2560,"height":1440,"scale":1},{"name":"eDP-1","x":512,"y":1440,"width":2560,"height":1600,"scale":1.25},{"name":"DP-3","x":2190,"y":2720,"width":1920,"height":1080,"scale":1}]' \
+  run_layout --resized DP-2 2560x1440 1 2560x1440 1.25
+[[ $(setting eDP-1) == "|512x1152|1.25" && $(setting DP-3) == "|2190x2432|1" ]] ||
+  fail "monitor layout preserves a lower display's connection when tucking would sever it" "actual: $(<"$eval_out")"
+pass "monitor layout preserves a lower display's connection when tucking would sever it"
+
 # The saved settings are read back on every config load, so a value out of
 # place (here a flag it doesn't know, shifting a connector into the scale)
 # saves nothing.
