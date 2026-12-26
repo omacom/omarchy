@@ -9,7 +9,7 @@ how it presents and routes; the keys are documented in
 This document covers what that guide does not: how resolution and dispatch
 actually work.
 
-When `bin/omarchy` runs outside `/usr/bin` (for example, in a dev-linked checkout), it also searches `OMARCHY_SYSTEM_BIN_DIR` (defaulting to `/usr/bin`, or empty to disable the fallback) for separately packaged `omarchy-*` binaries. `OMARCHY_BIN_DIR` always wins on duplicate filenames. The fallback skips executables linked from the installed Omarchy runtime at `/usr/share/omarchy/bin`, so removed commands stay removed and aliases for renamed commands reach the checkout.
+The dispatcher takes `OMARCHY_BIN_DIR` from the directory of the path used to invoke it. Installed packages place the real `omarchy` binary in `/usr/bin` and a symlink to it in `/usr/share/omarchy/bin`, so an invocation of that same installed file through `/usr/bin/omarchy`, a relative path, or another symlink is treated as the packaged runtime and uses `/usr/share/omarchy/bin` as `OMARCHY_BIN_DIR`. When `bin/omarchy` runs outside that primary directory (for example, in a dev-linked checkout, or as the packaged runtime beside separately packaged binaries), it also searches `OMARCHY_SYSTEM_BIN_DIR` (defaulting to `/usr/bin`, or empty to disable the fallback) for separately packaged `omarchy-*` binaries. `OMARCHY_BIN_DIR` always wins on duplicate filenames. The fallback skips executables linked from the installed Omarchy runtime at `/usr/share/omarchy/bin`, so removed commands stay removed and aliases for renamed commands reach the checkout.
 
 ## How a binary becomes routes
 
@@ -108,7 +108,7 @@ examples, aliases, `filename_route`, and `routes` (the union of everything
 that resolves to the binary). Per-command JSON comes from `omarchy <route>
 --help --json`.
 
-`omarchy commands --check` is the metadata lint, run by `test/cli`. It stays scoped to `OMARCHY_BIN_DIR` rather than the fallback system directory, so compiled binaries packaged into `/usr/bin` do not fail checkout checks and conflicts against packaged-only binaries are outside its scope. It fails on:
+`omarchy commands --check` is the metadata lint, run by `test/cli`. It stays scoped to `OMARCHY_BIN_DIR` rather than the fallback system directory, so compiled binaries packaged into `/usr/bin` do not fail checkout or installed-runtime checks and conflicts against packaged-only binaries are outside its scope. Because every path to the installed dispatcher uses the packaged tree as `OMARCHY_BIN_DIR`, `/usr/bin/omarchy commands --check` and `/usr/share/omarchy/bin/omarchy commands --check` validate the same set. It fails on:
 
 - route collisions between binaries
 - a missing explicit `# omarchy:summary=` — a plain-comment fallback renders
