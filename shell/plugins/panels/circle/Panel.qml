@@ -560,7 +560,6 @@ Panel {
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.body
                 wrapMode: Text.WordWrap
-                lineHeight: 1.25
               }
 
               Column {
