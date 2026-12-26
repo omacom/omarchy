@@ -218,11 +218,14 @@ try {
 
   // Reinstall under the same name without giving the watcher a missing theme to see.
   assert.equal((await change('color', { key: 'accent', value: '#123456' })).status, 200);
+  const history = path.join(undoCache, 'tea-house');
+  assert.ok(fs.readdirSync(history).length > 0);
   fs.renameSync(theme, path.join(process.env.HOME, 'previous'));
   fs.mkdirSync(theme);
   fs.writeFileSync(path.join(theme, 'colors.toml'), 'accent = "#654321"');
   assert.equal((await undone()).status, 404);
   assert.equal(colors(), 'accent = "#654321"');
+  assert.equal(fs.existsSync(history), false, 'discard snapshots for the replaced installation');
   assert.equal((await state()).find(t => t.name === 'tea-house').undoDepth, 0);
 } finally {
   server.kill('SIGTERM');

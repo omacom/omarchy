@@ -94,7 +94,7 @@ function listThemes() {
   let names = [];
   try { names = fs.readdirSync(THEMES_DIR).sort(); } catch {}
   // Another theme installed under a removed one's name must not undo to it.
-  for (const slug of undoStacks.keys()) if (!names.includes(slug)) undoStacks.delete(slug);
+  for (const slug of undoStacks.keys()) if (!names.includes(slug)) discardHistory(slug);
   return names
     // Only once known: until then a new theme is not yet its agent's.
     .filter(slug => isKnownItem(slug) && isContainedDir(THEMES_DIR, slug) && readFilePrefix(colorsFile(slug), 1) !== null)
@@ -125,6 +125,10 @@ function copyInto(from, to) {
   }
 }
 
+function discardHistory(slug) {
+  if (undoStacks.delete(slug)) fs.rmSync(path.join(UNDO_DIR, slug), { recursive: true, force: true });
+}
+
 // A reinstall can replace the directory between two scans without the name
 // ever disappearing. Check again on undo, even before the next list event.
 function undoStack(slug) {
@@ -132,7 +136,10 @@ function undoStack(slug) {
   if (!stat?.isDirectory()) return [];
   const { dev, ino, birthtimeNs } = stat;
   const id = `${dev}:${ino}:${birthtimeNs}`;
-  if (undoStacks.get(slug)?.id !== id) undoStacks.set(slug, { id, stack: [] });
+  if (undoStacks.get(slug)?.id !== id) {
+    discardHistory(slug);
+    undoStacks.set(slug, { id, stack: [] });
+  }
   return undoStacks.get(slug).stack;
 }
 
