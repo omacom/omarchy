@@ -2,4 +2,8 @@
 
 # omarchy:summary=Detect an Intel SOF-capable audio DSP
 
-lspci | grep -qiE '(Multimedia audio controller|Audio device).*Intel'
+# Match only the PCI class/subclass/prog-if values Linux intel-dsp-config routes
+# to SOF: 0x040100 (DSP-only multimedia audio) and 0x040380 (HD Audio with DSP).
+# 0x040300 is legacy HD Audio with no DSP (ICH8, discrete Arc HDMI audio) and
+# never loads SOF.
+omarchy-hw-pci --class 040100,040380 8086:*
