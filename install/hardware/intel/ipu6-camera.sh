@@ -2,7 +2,7 @@
 
 if omarchy-hw-intel-ipu6; then
   # The ov08x40 sensor (OVTI08F4) also sits behind IPU6 on Meteor Lake, and the
-  # IPU7 leaf's sensor-only gate installs intel-ipu7-camera there. That stack
+  # IPU7 leaf used to install intel-ipu7-camera there on the sensor alone. That stack
   # can't drive an IPU6 (#7697), and it disables WirePlumber's libcamera monitor
   # and blacklists ov08x40, so libcamera never gets a camera while it's present.
   # A plain -R keeps the GStreamer plugins and libraries it pulled in: other
@@ -11,13 +11,6 @@ if omarchy-hw-intel-ipu6; then
     sudo pacman -R --noconfirm intel-ipu7-camera
     # The blacklist and the WirePlumber profile only lift on a fresh boot.
     omarchy-state set reboot-required
-  fi
-
-  # During hardware setup the IPU7 leaf only queues its packages, so on a fresh
-  # install the check above finds nothing and the omarchy-pkg-add below would
-  # flush the queue and install the package. Take it off the queue instead.
-  if [[ -n ${OMARCHY_PKG_QUEUE_FILE:-} && -f $OMARCHY_PKG_QUEUE_FILE ]]; then
-    sed -i '/^intel-ipu7-camera$/d' "$OMARCHY_PKG_QUEUE_FILE"
   fi
 
   # The package's scriptlet copies its sleep hook in, unowned, and older

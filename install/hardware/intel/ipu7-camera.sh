@@ -1,6 +1,8 @@
 # Install MIPI camera support for Intel IPU7 hardware
 
-if grep -q "OVTI08F4" /sys/bus/acpi/devices/*/hid 2>/dev/null; then
+# The ov08x40 sensor (OVTI08F4) also sits behind IPU6 on Meteor Lake, where this
+# stack can't drive the camera (#7697). ipu6-camera.sh sets those machines up.
+if grep -q "OVTI08F4" "${OMARCHY_SYS_ROOT:-/sys}"/bus/acpi/devices/*/hid 2>/dev/null && ! omarchy-hw-intel-ipu6; then
   _ipu7_sole_linux_omarchy() {
     local found=0 pkgbase
     omarchy-hw-x86 && omarchy-pkg-present linux-omarchy || return 1

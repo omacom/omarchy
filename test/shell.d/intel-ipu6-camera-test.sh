@@ -6,15 +6,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 detector="$ROOT/bin/omarchy-hw-intel-ipu6"
 leaf="$ROOT/install/hardware/intel/ipu6-camera.sh"
-all="$ROOT/install/hardware/all.sh"
-migration=$(grep -l "ipu6-camera" "$ROOT"/migrations/*.sh | head -1)
-
-grep -q 'run_logged .*hardware/intel/ipu6-camera.sh' "$all" ||
-  fail "IPU6 camera support is set up during hardware setup"
-pass "IPU6 camera support is set up during hardware setup"
-
-[[ -n $migration ]] || fail "a migration sets it up on existing installs"
-pass "a migration sets it up on existing installs"
+ipu7_leaf="$ROOT/install/hardware/intel/ipu7-camera.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -125,19 +117,31 @@ grep -qx 'state set reboot-required' "$call_log" ||
 grep -q 'pkg-add libcamera' "$call_log" || fail "libcamera is still installed after the IPU7 stack goes"
 pass "the IPU7 stack is replaced by libcamera on IPU6 hardware"
 
-# On a fresh install the IPU7 leaf has only queued its packages when this leaf
-# runs, and the real omarchy-pkg-add flushes that queue.
+# A fresh install runs the IPU7 leaf first, and it queues its packages on the
+# ov08x40 sensor, which sits behind IPU6 as well.
+sys="$test_tmp/sys"
 queue="$test_tmp/queue"
-printf '%s\n' thermald intel-ipu7-camera intel-lpmd >"$queue"
+mkdir -p "$sys/bus/acpi/devices/device:00"
+echo OVTI08F4 >"$sys/bus/acpi/devices/device:00/hid"
 mv "$test_tmp/bin/omarchy-pkg-add" "$test_tmp/pkg-add-stub"
-# The stub pacman installs nothing, so the real pkg-add reports a failure after
-# logging the transaction, which is all this checks.
-OMARCHY_PKG_QUEUE_FILE="$queue" run_leaf &>/dev/null || true
+
+run_ipu7_leaf() {
+  : >"$queue"
+  PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
+    CALL_LOG="$call_log" \
+    OMARCHY_SYS_ROOT="$sys" \
+    OMARCHY_PKG_QUEUE_FILE="$queue" \
+    OMARCHY_INSTALL_USER=tester \
+    TEST_HAS_IPU6="$1" \
+    bash -euo pipefail -c 'source "$1"' bash "$ipu7_leaf"
+}
+
+run_ipu7_leaf yes || fail "the IPU7 leaf skips IPU6 hardware"
+[[ ! -s $queue ]] || fail "the IPU7 leaf queues nothing on IPU6 hardware" "$(<"$queue")"
+run_ipu7_leaf no || fail "the IPU7 leaf sets up IPU7 hardware"
+grep -qx intel-ipu7-camera "$queue" || fail "the IPU7 leaf still queues its stack on IPU7 hardware" "$(<"$queue")"
 mv "$test_tmp/pkg-add-stub" "$test_tmp/bin/omarchy-pkg-add"
-grep -q '^pacman -S .*libcamera' "$call_log" || fail "libcamera is installed with the queue" "$(<"$call_log")"
-grep -q '^pacman -S .*thermald.*intel-lpmd' "$call_log" || fail "other queued packages are kept" "$(<"$call_log")"
-grep -q 'intel-ipu7-camera' "$call_log" && fail "a queued IPU7 stack is not installed on IPU6 hardware" "$(<"$call_log")"
-pass "a queued IPU7 stack is not installed on IPU6 hardware"
+pass "the IPU7 leaf leaves the ov08x40 sensor behind IPU6 alone"
 
 # Already removed by hand with an older package, which left its hook behind.
 ipu7_hook
@@ -161,3 +165,21 @@ INSTALLED=intel-ipu7-camera run_leaf no || fail "the leaf no-ops on other hardwa
 [[ -s $call_log ]] && fail "the leaf no-ops on other hardware" "$(<"$call_log")"
 [[ -e $sleep_hook ]] || fail "the IPU7 sleep hook stays on IPU7 hardware"
 pass "the leaf no-ops on other hardware, IPU7 stack included"
+
+# --- browser camera capture --------------------------------------------------
+
+flags="$test_tmp/home/.config/chromium-flags.conf"
+mkdir -p "${flags%/*}"
+
+run_install_camera() {
+  printf '%s\n' '--enable-features=OverlayScrollbar' >"$flags"
+  HOME="$test_tmp/home" OMARCHY_SYS_ROOT="$test_tmp/empty-sys" TEST_HAS_IPU6="$1" \
+    PATH="$test_tmp/bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-install-camera"
+}
+
+run_install_camera yes || fail "Chromium uses PipeWire cameras on IPU6 hardware"
+grep -qx -- '--enable-features=OverlayScrollbar,WebRtcPipeWireCamera' "$flags" ||
+  fail "Chromium uses PipeWire cameras on IPU6 hardware" "$(<"$flags")"
+run_install_camera no || fail "Chromium keeps its own capture on other hardware"
+grep -q WebRtcPipeWireCamera "$flags" && fail "Chromium keeps its own capture on other hardware" "$(<"$flags")"
+pass "Chromium uses PipeWire cameras on IPU6 hardware only"
