@@ -53,13 +53,8 @@ omarchy tailscale send <machine> [file...]    # Taildrop to a tailnet machine (p
 omarchy tailscale receive [--once] [directory]  # Save incoming Taildrop files
 ```
 
-## Media Transcoding and Upscaling
-
-Shrink large captures before sharing them, or upscale images using a local or paired tailnet upscale model (`omarchy models use best upscale` or `omarchy models pair <host>`):
+Shrink large captures before sharing them:
 
 ```bash
-omarchy media transcode [input] [format] [resolution]   # Re-encode pictures/videos for sharing (alias: omarchy transcode)
-omarchy media upscale photo.png --5k                    # Upscale an image to 5K (alias: omarchy upscale)
-omarchy media upscale *.jpg --5k --in-place             # Batch-upscale images in place
-omarchy media ascii logo.svg logo.txt                   # Render an image as ASCII/Unicode art
+omarchy transcode [input] [format] [resolution]   # Re-encode pictures/videos for sharing (picker without input)
 ```
