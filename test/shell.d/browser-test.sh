@@ -1833,7 +1833,7 @@ assert "write enter in place of fill" in (said := pilot._do(pilot._parse("key Ta
 # Approving a key does not send those before it again, which would delete the next one, and says what it is for.
 pilot, seen = told("<ul onkeydown=\"event.key == 'Delete' && document.activeElement.remove()\">" + "".join(f"<li tabindex=0 role=option aria-label={f}>{f}</li>" for f in ("Taxes", "Photos", "Notes")) + "</ul>")
 with answer() as approve:
-  pilot._do(pilot._parse("key Tab Delete"))
+  pilot._do(pilot._parse("key Tab Delete Tab"))
 assert approve.call_count == 1 and "Taxes" in approve.call_args.args[0], approve.call_args_list
 assert "Taxes" not in (left := run("read")["text"]) and "Photos" in left and "Notes" in left, left
 pilot, seen = told("<input list=l aria-label=Town><datalist id=l><option value='Saint-Denis (93200)'><option value='Saint-Malo (35400)'></datalist>")

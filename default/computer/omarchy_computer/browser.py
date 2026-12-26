@@ -363,7 +363,8 @@ def _send_keys(tab: Tab, combos: list, guard: bool = False, confirmation=None) -
       erases = confirmation is not None and event["key"] in ("Delete", "Backspace") and not tab.js("window.__omarchy.typing()")
       if event["key"] == " " and is_human_check((tab.js("window.__omarchy.keyTarget(false)") or {}).get("name", "")):
         raise ComputerError(PERSONAL, person=True)
-      if confirmation is not None and (activates or erases or confirmation.requested):
+      # The pilot retries from the key that needed approval. A person giving --confirm asks about every key.
+      if confirmation is not None and (activates or erases or confirmation.requested and (not whole or i == 0)):
         enter = event["key"] == "Enter"
         expression = f"window.__omarchy.keyTarget({json.dumps(enter)})"
         target = tab.js(expression)
