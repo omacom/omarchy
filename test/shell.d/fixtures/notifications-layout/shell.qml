@@ -5,7 +5,6 @@ import Quickshell.Io
 ShellRoot {
   id: root
 
-  readonly property string resultPath: Quickshell.env("OMARCHY_QML_TEST_RESULT")
   readonly property string rootPath: Quickshell.env("OMARCHY_PATH")
   property var failures: []
   property var svc: null
@@ -30,22 +29,10 @@ ShellRoot {
     timer.start()
   }
 
-  Process {
-    id: resultWriter
-    onExited: Qt.quit()
-  }
+  FileView { id: result; path: Quickshell.env("OMARCHY_QML_TEST_RESULT"); atomicWrites: true }
 
-  function writeAndQuit() {
-    var payload = JSON.stringify({
-      ok: failures.length === 0,
-      failures: failures
-    })
-    if (resultPath) {
-      resultWriter.command = ["bash", "-c", 'printf "%s" "$1" > "$2"', "_", payload, resultPath]
-      resultWriter.running = true
-      return
-    }
-    Qt.quit()
+  function finish() {
+    result.setText(JSON.stringify({ ok: failures.length === 0, failures: failures }))
   }
 
   function makeNote(id, app, summary, body) {
@@ -87,13 +74,13 @@ ShellRoot {
     var comp = Qt.createComponent("file://" + root.rootPath + "/shell/plugins/notifications/Service.qml")
     if (comp.status !== Component.Ready) {
       fail("Service.qml failed to load: " + comp.errorString())
-      writeAndQuit()
+      finish()
       return
     }
     svc = comp.createObject(root, { shell: mockShell })
     if (!svc) {
       fail("Service.qml failed to instantiate")
-      writeAndQuit()
+      finish()
       return
     }
 
@@ -171,7 +158,7 @@ ShellRoot {
                       svc.closeToast(kd, "dismissed", true)
                       after(80, function() {
                         svc.clearAll("dismissed", true)
-                        after(60, writeAndQuit)
+                        after(60, finish)
                       })
                     })
                   })
