@@ -51,7 +51,7 @@ migration_entries() {
   done
 }
 
-pending_migrations() {
+pending_ordered_migrations() {
   local name file marker
 
   while IFS=$'\t' read -r name file marker; do
@@ -60,6 +60,10 @@ pending_migrations() {
       printf '%s\n' "$name"
     fi
   done < <(migration_entries)
+}
+
+pending_migrations() {
+  pending_ordered_migrations
   if docker_transfer_pending; then
     echo "rootless-docker"
   fi
@@ -94,13 +98,13 @@ wait_for_pacman_transaction
 
 # An older omarchy-update stays in memory across pacman -Syu when a package
 # upgrade revokes a temporary passwordless sudo grant, so re-authenticate once
-# here before running pending migrations.
-if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]] && [[ -n $(pending_migrations) ]] && ! sudo -n true 2>/dev/null; then
+# here before ordered repairs. The separate Docker transfer checks for a live
+# user manager and contention before requesting its own authorization.
+if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]] && [[ -n $(pending_ordered_migrations) ]] && ! sudo -n true 2>/dev/null; then
   sudo true || exit 1
 fi
 
 mkdir -p "$STATE_DIR"
-[[ -d $MIGRATIONS_DIR ]] || exit 0
 
 deferred=0
 while IFS=$'\t' read -r name file marker <&3; do

@@ -4,7 +4,7 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-Type=exec
+Type=notify
 ExecStart=/usr/bin/python3 /usr/share/omarchy/default/once/launch.py docker background run
 Restart=on-failure
 RestartSec=10

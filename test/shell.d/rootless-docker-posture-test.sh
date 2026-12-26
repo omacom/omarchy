@@ -8,6 +8,8 @@ trap 'rm -rf "$test_dir"' EXIT
 python3 - "$ROOT/install/helpers/rootless-docker.sh" <<'PY'
 from pathlib import Path
 from types import SimpleNamespace
+import fcntl
+import os
 import tempfile
 import sys
 
@@ -22,6 +24,42 @@ assigned_uids = namespace["assigned_uids"]
 assigned_gids = namespace["assigned_gids"]
 include_ranges_from = namespace["include_ranges_from"]
 account = SimpleNamespace(pw_name="migration-user", pw_uid=1000, pw_gid=1000)
+
+
+with tempfile.TemporaryDirectory() as directory:
+    run = Path(directory) / "run"
+    run.mkdir()
+    parent = run / "lock"
+    lock = parent / "omarchy-rootless-docker-subids.lock"
+    subid_lock = namespace["subid_lock"]
+    # Fresh arch-chroot: no tmpfiles-created lock directory yet.
+    with subid_lock(run, os.getuid()), lock.open() as contender:
+        try:
+            fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            pass
+        else:
+            raise AssertionError("a second allocator could enter the locked section")
+    parent.chmod(0o750)
+    with subid_lock(run, os.getuid()):
+        assert parent.stat().st_mode & 0o777 == 0o750
+    lock.unlink()
+    for unsafe in (parent, run):
+        unsafe.chmod(0o777)
+        try:
+            with subid_lock(run, os.getuid()):
+                raise AssertionError("a writable lock ancestor was accepted")
+        except SystemExit:
+            assert not lock.exists()
+        unsafe.chmod(0o755)
+    parent.rmdir()
+    parent.symlink_to(Path(directory))
+    try:
+        with subid_lock(run, os.getuid()):
+            raise AssertionError("a symlinked lock directory was accepted")
+    except NotADirectoryError:
+        assert not lock.exists()
+print("ok - subordinate-ID allocation serializes in a fresh /run and rejects unsafe parents")
 
 
 def expect_rejection(contents, assigned, message):
@@ -223,6 +261,76 @@ grep -Fxq -- '--user enable --no-reload docker.service' "$test_dir/initialized" 
 grep -Fxq -- '--user start docker.service' "$test_dir/initialized" || fail "initialized user starts Docker"
 pass "first login starts Docker only for an initialized account"
 
+# The account check must precede any privileged VM repair. Use the actual
+# Compose reader and owner classification, with only fixture accounts and API.
+(
+  export HOME="$test_dir/vm-home" OMARCHY_WINDOWS_DIR="$test_dir/vm"
+  mkdir -p "$HOME/.config/windows" "$OMARCHY_WINDOWS_DIR"
+  omarchy-hw-x86() { return 0; }
+  source "$ROOT/bin/omarchy-windows-vm" help >/dev/null
+  resolve_caller() {
+    CALLER_UID=1000 USERS_DIR="$RUNTIME_DIR/mounts/users"
+    EXPECTED_STORAGE="$USERS_DIR/1000/storage" EXPECTED_SHARED="$USERS_DIR/1000/shared"
+    LEGACY_STORAGE="$HOME/.windows" LEGACY_SHARED="$HOME/Windows"
+    OLD_EXPECTED_STORAGE="$test_dir/old/storage" OLD_EXPECTED_SHARED="$test_dir/old/shared"
+  }
+  getent() {
+    [[ $* == "passwd 2000" ]] || return 1
+    echo "other:x:2000:2000::/home/other:/bin/bash"
+  }
+  priv() {
+    [[ $1 == "preflight" ]] || return 1
+    __priv_preflight "$2"
+  }
+  check_preflight() {
+    local status=0
+    preflight_windows_migration "${2:--}" 2>"$test_dir/preflight.err" || status=$?
+    ((status == $1)) || fail "unexpected Windows preflight status: $status, expected $1" "$(cat "$test_dir/preflight.err")"
+  }
+  check_preflight 0
+  cat >"$LEGACY_COMPOSE_FILE" <<'LEG'
+      RAM_SIZE: "4G"
+      CPU_CORES: "2"
+      DISK_SIZE: "64G"
+      USERNAME: "legacyuser"
+      PASSWORD: "ambiguous\tvalue"
+LEG
+  check_preflight 75
+  grep -q 'omarchy-windows-vm install' "$test_dir/preflight.err" || fail "legacy settings require user guidance"
+  sed -i 's/ambiguous.*$/escaped$$value"/' "$LEGACY_COMPOSE_FILE"
+  check_preflight 0
+  echo '      TZ: ""' >>"$LEGACY_COMPOSE_FILE"
+  check_preflight 75
+  sed -i '/TZ:/d' "$LEGACY_COMPOSE_FILE"
+  [[ -f $LEGACY_COMPOSE_FILE && ! -e $COMPOSE_FILE && ! -e $CREDENTIALS_FILE && ! -e $HOME/.windows ]] ||
+    fail "preflight changed the legacy VM, credentials or data directories"
+
+  resolve_caller
+  printf '  - %s/2000/storage:/storage\n  - %s/2000/shared:/shared\n' "$USERS_DIR" "$USERS_DIR" >"$COMPOSE_FILE"
+  check_preflight 75
+  sed -i 's|2000/shared|1000/shared|' "$COMPOSE_FILE"
+  check_preflight 1
+  sed -i 's|2000/storage|1000/storage|' "$COMPOSE_FILE"
+  check_preflight 0
+  vm_id=$(printf '%064d' 1)
+  docker() {
+    [[ $* == "inspect --type container omarchy-windows" ]] || return 1
+    cat <<JSON
+[{"Id":"$vm_id","Name":"/omarchy-windows",
+  "Config":{"Image":"dockurr/windows","Labels":{"com.docker.compose.project":"windows","com.docker.compose.service":"windows"}},
+  "Mounts":[{"Type":"bind","Source":"$USERS_DIR/2000/storage","Destination":"/storage"},
+            {"Type":"bind","Source":"$USERS_DIR/2000/shared","Destination":"/shared"}]}]
+JSON
+  }
+  check_preflight 1 "$vm_id"
+  rm "$COMPOSE_FILE"
+  check_preflight 75 "$vm_id"
+  check_preflight 1 "$(printf '%064d' 2)"
+  priv() { return 75; }
+  check_preflight 1
+)
+pass "only a verified foreign Windows owner or incompatible legacy settings defer account setup"
+
 (
   export HOME="$home" XDG_RUNTIME_DIR="$test_dir/runtime" OMARCHY_PATH="$test_dir/client"
   export DOCKER_CONTEXT=remote DOCKER_HOST=tcp://remote:2375
@@ -269,17 +377,26 @@ spec.loader.exec_module(listeners)
 
 with tempfile.TemporaryDirectory() as directory:
     proc = Path(directory)
+    (proc / "etc/docker").mkdir(parents=True)
+    config = proc / "etc/docker/daemon.json"
+    config.write_bytes((Path(os.environ["ROOT"]) / "etc/docker/daemon.json").read_bytes())
+    config_ns = config.stat().st_ctime_ns
+    # The first proc lookup can allocate an inode *after* a stock config
+    # replaced the one loaded by an already running daemon.
     descriptors = proc / "4242/fd"
     descriptors.mkdir(parents=True)
     (proc / "4242/net").mkdir()
-    (proc / "etc/docker").mkdir(parents=True)
-    (proc / "etc/docker/daemon.json").write_bytes((Path(os.environ["ROOT"]) / "etc/docker/daemon.json").read_bytes())
     clock_ticks = os.sysconf("SC_CLK_TCK")
-    start_time = int((proc / "etc/docker/daemon.json").stat().st_ctime) + 10
-    (proc / "stat").write_text("btime 1\n")
-    (proc / "4242/stat").write_text(
-        "4242 (dockerd) S " + " ".join(["0"] * 18) + f" {(start_time - 1) * clock_ticks}\n"
-    )
+    second = 1_000_000_000
+    boot_ns = config_ns - 10 * second
+    (proc / "stat").write_text(f"btime {boot_ns // second}\n")
+
+    def process_started(seconds):
+        (proc / "4242/stat").write_text(
+            "4242 (dockerd) S " + " ".join(["0"] * 18) + f" {seconds * clock_ticks}\n"
+        )
+
+    process_started(20)
     (proc / "4242/cmdline").write_bytes(b"/usr/bin/dockerd\0-H\0fd://\0")
     (proc / "4242/exe").symlink_to("/usr/bin/dockerd")
     os.symlink("socket:[101]", descriptors / "3")
@@ -293,9 +410,12 @@ with tempfile.TemporaryDirectory() as directory:
     peer = lambda _endpoint: (4242, 0, 0)
     verify = listeners.verify
 
-    def check_status(status, credentials=peer):
+    def check_status(status, credentials=peer, service_ns=boot_ns + 20 * second):
         output, errors = io.StringIO(), io.StringIO()
-        with patch.object(sys, "argv", ["rootful-listeners.py", "4242"]), \
+        with patch.object(listeners.subprocess, "check_output", return_value=f"u 4242\nt {service_ns // 1000}\n"), \
+             patch.object(listeners.time, "time_ns", return_value=boot_ns + 30 * second), \
+             patch.object(listeners.time, "clock_gettime_ns", return_value=30 * second), \
+             patch.object(sys, "argv", ["rootful-listeners.py", "4242"]), \
              patch.object(listeners, "verify", lambda pid: verify(pid, proc, proc, os.getuid(), credentials)), \
              redirect_stdout(output), redirect_stderr(errors):
             assert listeners.main() == status, errors.getvalue()
@@ -305,7 +425,25 @@ with tempfile.TemporaryDirectory() as directory:
     check_status(0)
     check_status(1, lambda _endpoint: (9999, 0, 0))
 
-    config = proc / "etc/docker/daemon.json"
+    process_started(5)
+    assert "restart Docker" in check_status(os.EX_TEMPFAIL, service_ns=boot_ns + 5 * second)
+    assert "restart Docker" in check_status(os.EX_TEMPFAIL)
+    process_started(10)
+    assert "restart Docker" in check_status(os.EX_TEMPFAIL)
+    process_started(20)
+    check_status(0, service_ns=config_ns + 1_000_000)
+    assert "restart Docker" in check_status(os.EX_TEMPFAIL, service_ns=boot_ns + 5 * second)
+    check_status(1, service_ns=0)
+    process_started(31)
+    check_status(1)
+    process_started(20)
+
+    def replaced_daemon(endpoint):
+        process_started(21)
+        return peer(endpoint)
+
+    assert "service changed" in check_status(1, replaced_daemon)
+    process_started(20)
     trusted_config = proc / "etc/docker/daemon.trusted.json"
     config.replace(trusted_config)
     config.symlink_to(trusted_config)
@@ -320,9 +458,9 @@ with tempfile.TemporaryDirectory() as directory:
     )
     check_status(1)
     (proc / "4242/net/tcp").write_text(tcp_header)
-    with patch.object(listeners, "process_start_time", return_value=config.stat().st_ctime - 10):
-        assert "restart Docker" in check_status(os.EX_TEMPFAIL)
     check_status(0)
+    config.write_text("null")
+    check_status(1)
     for key, value in (
             ("runtimes", {"nvidia": {"args": [], "path": "nvidia-container-runtime"}}),
             ("init", True),

@@ -2,6 +2,7 @@ rootless_docker_ensure_subids() {
   local account="$1"
 
   /usr/bin/python3 - "$account" <<'PY'
+from contextlib import contextmanager, ExitStack
 import fcntl
 import grp
 import os
@@ -124,19 +125,42 @@ def ensure_range(account, path, option, assigned_ids, usermod="/usr/bin/usermod"
         raise SystemExit(f"could not verify subordinate-ID allocation for {account.pw_name} in {path}")
 
 
+@contextmanager
+def subid_lock(run="/run", trusted_uid=0):
+    with ExitStack() as stack:
+        def directory(name, parent=None):
+            fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+            stack.callback(os.close, fd)
+            metadata = os.fstat(fd)
+            if metadata.st_uid != trusted_uid or metadata.st_mode & 0o022:
+                raise SystemExit(f"unsafe subordinate-ID lock directory: {name}")
+            return fd
+
+        # arch-chroot supplies a fresh /run without boot-time tmpfiles.
+        run_fd = directory(run)
+        try:
+            os.mkdir("lock", 0o755, dir_fd=run_fd)
+        except FileExistsError:
+            pass
+        parent = directory("lock", run_fd)
+        name = "omarchy-rootless-docker-subids.lock"
+        fd = os.open(name, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK,
+                     0o600, dir_fd=parent)
+        stack.callback(os.close, fd)
+        metadata = os.fstat(fd)
+        if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != trusted_uid or
+                metadata.st_mode & 0o022 or metadata.st_nlink != 1):
+            raise SystemExit(f"unsafe subordinate-ID lock: {name}")
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+
+
 def main():
     account = pwd.getpwnam(sys.argv[1])
     if account.pw_uid == 0:
         raise SystemExit("rootless Docker cannot be configured for root")
 
-    lock_path = "/run/lock/omarchy-rootless-docker-subids.lock"
-    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "w") as lock:
-        metadata = os.fstat(lock.fileno())
-        if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != 0 or metadata.st_mode & 0o022:
-            raise SystemExit(f"unsafe subordinate-ID lock: {lock_path}")
-        fcntl.flock(lock, fcntl.LOCK_EX)
-
+    with subid_lock():
         ensure_range(account, "/etc/subuid", "--add-subuids",
                      lambda ranges: assigned_uids(
                          account, include_ranges_from(ranges, "/etc/subgid")

@@ -14,9 +14,15 @@ The root setup allocates each account a nonoverlapping subordinate UID and GID r
 
 Only an explicit first install creates the machine marker without a transfer. System setup in upgrade mode or a later setup run cannot publish it. Existing systems publish it only after the shared rootful inventory has migrated and `/run/docker.sock` has been restricted. When another account later runs the per-user migration, it initializes that account's rootless daemon and returns before inspecting the retained rootful recovery store. First login never enables or starts Docker without that account's private marker.
 
+The [Apple fresh-install acceptance harness](https://github.com/omacom/omarchy-mac-pkgs/pull/387) needs an authorized local rootful Docker engine for loop devices, not the desktop's user socket. [NVIDIA Workbench on GB10](https://github.com/omacom/omarchy-pkgs/pull/6798) has a separate proposed user-service adapter. It requires hardware qualification before rollout. Neither use justifies opening the system Docker socket to all desktop applications.
+
 ## Existing-install migration
 
 The Quattro upgrade keeps the system Docker service's existing boot policy until the shared workload transfer succeeds. If it was enabled, Docker can still restart applications with `restart: always` after a reboot without waiting for an API client. A socket-only installation stays socket-activated. Once the transfer verifies the final inventory, the system daemon switches to socket activation without stopping Windows, even if the transfer finishes on a later `omarchy-migrate` run.
+
+A boot-enabled Docker service can start `always` and `unless-stopped` workloads before the first login. The transfer waits if replacing it with a user service would lose this behavior. To let all your user services run at boot and after logout, explicitly authorize lingering with `sudo loginctl enable-linger "$USER"`, then run `omarchy-migrate`. Otherwise keep the existing rootful deployment. The transfer never turns on lingering for you.
+
+If a user manager is absent, a different account owns the transfer or Windows VM, or Windows has a custom definition that needs review, sign in as the owner and resolve the reported prerequisite before retrying. Failure to authenticate, inspect a workload, validate a recovery journal or verify the engine after cutover starts is an error, not a request to defer.
 
 `omarchy-migrate` runs `default/docker/rootless/migrate.sh` after all ordered system repairs. The separate `rootless-docker` entry stays in `--pending` until the account marker exists. A [legacy ONCE manager](once.md) or incompatible project defers only that transfer: subsequent updates still apply new ordered repairs before retrying it. No source is omitted from the batch or counted as transferred because it needs manual intervention. In particular, even Compose's default project network carries service names and aliases absent from the stock bridge. Use the original Compose definition, transfer and verify volumes and connections, then retire the rootful project and rerun `omarchy-migrate`.
 

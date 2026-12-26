@@ -1,6 +1,7 @@
 """Move compatible rootful containers into the desktop user's rootless Docker store."""
 
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -45,6 +46,14 @@ RESOURCE_FLAGS = {
     "CpuQuota": "--cpu-quota", "CpuPeriod": "--cpu-period",
     "CpusetCpus": "--cpuset-cpus", "CpusetMems": "--cpuset-mems",
 }
+CPU_REQUIREMENTS = {
+    "NanoCpus": ("cpu", "CpuCfsQuota", "CpuCfsPeriod"),
+    "CpuQuota": ("cpu", "CpuCfsQuota"),
+    "CpuPeriod": ("cpu", "CpuCfsPeriod"),
+    "CpuShares": ("cpu", "CPUShares"),
+    "CpusetCpus": ("cpuset", "CPUSet"),
+    "CpusetMems": ("cpuset", "CPUSet"),
+}
 DEFAULT_ZERO_HOST_CONFIG = {
     "BlkioWeight", "CpuCount", "CpuPercent", "CpuRealtimePeriod", "CpuRealtimeRuntime",
     "IOMaximumBandwidth", "IOMaximumIOps", "OomScoreAdj",
@@ -86,26 +95,28 @@ def unix_peer_credentials(path):
     return struct.unpack("3i", payload)
 
 
-def process_start_token(proc, pid):
-    try:
-        fields = (proc / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()
-        token = fields[19]
-    except (FileNotFoundError, PermissionError, IndexError) as error:
-        raise ValueError("the rootless Docker daemon process identity cannot be verified") from error
-    if not token.isdigit():
-        raise ValueError("the rootless Docker daemon process identity cannot be verified")
-    return token
+# Share the same process and clock checks in both directions. Only the
+# unprivileged migrator loads its sibling, never the privileged verifier.
+def load_listener_checks():
+    path = Path(__file__).with_name("rootful-listeners.py")
+    spec = importlib.util.spec_from_file_location("rootful_listeners", path)
+    checks = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(checks)
+    return checks
 
 
-def target_config(proc, dockerd_pid, config_home, dockerd_start):
+listeners = load_listener_checks()
+
+
+def target_config(proc, dockerd_pid, config_home, dockerd_start_ns):
     path = proc / str(dockerd_pid) / "root" / config_home.lstrip("/") / "docker/daemon.json"
     descriptor = None
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
         before = os.fstat(descriptor)
         if (not stat.S_ISREG(before.st_mode) or before.st_uid != os.getuid() or
-                before.st_mode & 0o022 or before.st_nlink != 1):
-            raise ValueError("the rootless Docker daemon configuration is not a trusted regular file")
+                before.st_mode & 0o022 or before.st_nlink != 1 or before.st_ctime_ns <= 0):
+            raise RuntimeError("the rootless Docker daemon configuration is not a trusted regular file")
         with os.fdopen(os.dup(descriptor), "rb") as source:
             payload = source.read(1024 * 1024 + 1)
         after = os.fstat(descriptor)
@@ -114,12 +125,13 @@ def target_config(proc, dockerd_pid, config_home, dockerd_start):
             value.st_nlink, value.st_size, value.st_mtime_ns, value.st_ctime_ns,
         )
         if len(payload) > 1024 * 1024 or identity(before) != identity(after):
-            raise ValueError("the rootless Docker daemon configuration changed while it was read")
-        if before.st_ctime > dockerd_start:
+            raise RuntimeError("the rootless Docker daemon configuration changed while it was read")
+        configured = listeners.parse_daemon_config(payload)
+        if before.st_ctime_ns >= dockerd_start_ns:
             raise ValueError("the rootless Docker configuration changed after the daemon started; restart it")
-        return json.loads(payload)
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ValueError("the rootless Docker daemon configuration cannot be verified") from error
+        return configured
+    except OSError as error:
+        raise RuntimeError("the rootless Docker daemon configuration cannot be verified") from error
     finally:
         if descriptor is not None:
             os.close(descriptor)
@@ -134,8 +146,8 @@ def verified_target_daemon(identity, proc=Path("/proc")):
     pid = identity["pid"]
     try:
         executable = os.readlink(proc / str(pid) / "exe")
-        current_start = process_start_token(proc, pid)
-    except (FileNotFoundError, PermissionError, ValueError) as error:
+        current_start = listeners.process_start_token(proc, pid)
+    except OSError as error:
         raise RuntimeError("the verified rootless Docker daemon is no longer running") from error
     if executable != "/usr/bin/dockerd" or current_start != identity["start"]:
         raise RuntimeError("the verified rootless Docker daemon changed during migration")
@@ -144,25 +156,24 @@ def verified_target_daemon(identity, proc=Path("/proc")):
         peer_pid, peer_uid, _peer_gid = unix_peer_credentials(str(endpoint))
     except ValueError as error:
         raise RuntimeError("the verified rootless Docker API socket is unavailable") from error
-    if peer_pid != pid or peer_uid != os.getuid():
+    if (peer_pid != pid or peer_uid != os.getuid() or
+            listeners.process_start_token(proc, pid) != current_start):
         raise RuntimeError("the verified rootless Docker API socket changed during migration")
     return pid, str(endpoint)
 
 
 def target_daemon_policy(proc=Path("/proc")):
-    try:
-        main_pid = int(run("/usr/bin/systemctl", "--user", "show", "docker.service",
-                           "--property=MainPID", "--value", capture=True))
-    except (OSError, ValueError) as error:
-        raise ValueError("the rootless Docker daemon configuration cannot be verified") from error
-    if main_pid <= 1:
-        raise ValueError("the rootless Docker daemon has no valid service process")
+    with listeners.docker_service(proc, user=True) as (main_pid, main_token, service_start_ns):
+        return inspect_target_daemon(proc, main_pid, main_token, service_start_ns)
+
+
+def inspect_target_daemon(proc, main_pid, main_token, service_start_ns):
     try:
         rootlesskit_arguments = [value.decode() for value in (proc / str(main_pid) / "cmdline").read_bytes().split(b"\0") if value]
         rootlesskit_environment = [value.decode() for value in (proc / str(main_pid) / "environ").read_bytes().split(b"\0") if value]
         rootlesskit_executable = os.readlink(proc / str(main_pid) / "exe")
     except (FileNotFoundError, PermissionError, UnicodeDecodeError) as error:
-        raise ValueError("the rootless Docker service process cannot be inspected") from error
+        raise RuntimeError("the rootless Docker service process cannot be inspected") from error
 
     descendants = {main_pid}
     changed = True
@@ -183,15 +194,16 @@ def target_daemon_policy(proc=Path("/proc")):
     slirp_candidates = []
     for pid in descendants - {main_pid}:
         try:
-            arguments = [value.decode() for value in (proc / str(pid) / "cmdline").read_bytes().split(b"\0") if value]
+            cmdline = (proc / str(pid) / "cmdline").read_bytes()
+            arguments = [value.decode() for value in cmdline.split(b"\0") if value]
         except (FileNotFoundError, PermissionError, UnicodeDecodeError):
             continue
         if arguments and Path(arguments[0]).name == "dockerd":
-            try:
-                executable = os.readlink(proc / str(pid) / "exe")
-            except (FileNotFoundError, PermissionError):
-                continue
-            candidates.append((pid, arguments, executable))
+            token = listeners.process_start_token(proc, pid)
+            if (proc / str(pid) / "cmdline").read_bytes() != cmdline:
+                raise RuntimeError("the rootless Docker daemon changed during process inspection")
+            executable = os.readlink(proc / str(pid) / "exe")
+            candidates.append((pid, token, arguments, executable))
         if arguments and Path(arguments[0]).name == "slirp4netns":
             try:
                 executable = os.readlink(proc / str(pid) / "exe")
@@ -199,12 +211,12 @@ def target_daemon_policy(proc=Path("/proc")):
                 continue
             slirp_candidates.append(executable)
     if len(candidates) != 1 or rootlesskit_executable != "/usr/bin/rootlesskit":
-        raise ValueError("the rootless Docker daemon process cannot be identified uniquely")
-    dockerd_pid, arguments, executable = candidates[0]
-    if executable != "/usr/bin/dockerd":
-        raise ValueError("the rootless Docker daemon does not use the packaged executable")
+        raise RuntimeError("the rootless Docker daemon process cannot be identified uniquely")
+    dockerd_pid, dockerd_start_token, arguments, executable = candidates[0]
+    if executable != "/usr/bin/dockerd" or int(dockerd_start_token) < int(main_token):
+        raise RuntimeError("the rootless Docker daemon does not match its service")
     if slirp_candidates != ["/usr/bin/slirp4netns"]:
-        raise ValueError("the rootless Docker network helper cannot be identified uniquely")
+        raise RuntimeError("the rootless Docker network helper cannot be identified uniquely")
     service_paths = [value.removeprefix("PATH=") for value in rootlesskit_environment
                      if value.startswith("PATH=")]
     config_homes = [value.removeprefix("XDG_CONFIG_HOME=") for value in rootlesskit_environment
@@ -214,18 +226,15 @@ def target_daemon_policy(proc=Path("/proc")):
         raise ValueError("the rootless Docker daemon does not use the packaged service PATH")
     if config_homes != [expected_config_home]:
         raise ValueError("the rootless Docker daemon does not use the packaged config directory")
-    try:
-        dockerd_start = (proc / str(dockerd_pid)).stat().st_ctime
-        dockerd_start_token = process_start_token(proc, dockerd_pid)
-    except (OSError, ValueError) as error:
-        raise ValueError("the rootless Docker daemon configuration cannot be verified") from error
+    started_ns = listeners.process_start_time(dockerd_start_token, service_start_ns)
     runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-    configuration = target_config(proc, dockerd_pid, config_homes[0], dockerd_start)
     identity = {"pid": dockerd_pid, "start": dockerd_start_token, "runtime": runtime}
+    verified_target_daemon(identity, proc)
     try:
-        verified_target_daemon(identity, proc)
-    except RuntimeError as error:
-        raise ValueError("the rootless Docker API socket belongs to a different daemon") from error
+        configuration = target_config(proc, dockerd_pid, config_homes[0], started_ns)
+    finally:
+        if listeners.process_start_token(proc, dockerd_pid) != dockerd_start_token:
+            raise RuntimeError("the rootless Docker daemon changed during policy inspection")
     return configuration, arguments, rootlesskit_arguments, service_paths[0], config_homes[0], identity
 
 
@@ -716,6 +725,79 @@ def allowed_capabilities(container):
     return set() if "ALL" in dropped else DOCKER_CAPABILITIES - dropped
 
 
+def cpu_ranges(mask):
+    # Keep intervals, not sets expanded from potentially large CPU IDs.
+    ranges = []
+    for part in mask.split(","):
+        match = re.fullmatch(r"([0-9]{1,10})(?:-([0-9]{1,10}))?", part)
+        if not match:
+            raise RuntimeError("cannot verify Docker CPU or memory node affinity")
+        first, last = int(match[1]), int(match[2] or match[1])
+        if first > last:
+            raise RuntimeError("cannot verify Docker CPU or memory node affinity")
+        ranges.append((first, last))
+    return ranges
+
+
+def target_cpu_support(containers, proc=Path("/proc")):
+    requested = {key for key in CPU_REQUIREMENTS if any(c["HostConfig"].get(key) for c in containers)}
+    if not requested:
+        return set(), 0, {}
+    # Query the pinned engine, not the CLI's default context. Formatted
+    # `docker info` can exit successfully with ServerErrors and zero values.
+    try:
+        info = json.loads(run(TARGET, "info", "--format", "{{json .}}", capture=True))
+    except json.JSONDecodeError as error:
+        raise RuntimeError("cannot parse rootless Docker CPU controller support") from error
+    if (not isinstance(info, dict) or info.get("ServerErrors") or
+            info.get("CgroupDriver") not in ("systemd", "cgroupfs", "none") or
+            info.get("CgroupVersion") not in ("1", "2") or
+            any(type(info.get(flag)) is not bool
+                for key in requested for flag in CPU_REQUIREMENTS[key][1:]) or
+            ("NanoCpus" in requested and (type(info.get("NCPU")) is not int or info["NCPU"] < 1))):
+        raise RuntimeError("cannot verify rootless Docker CPU controller support")
+    if info["CgroupDriver"] != "systemd" or info["CgroupVersion"] != "2":
+        return set(), 0, {}
+
+    # Moby checks the outer user slice, but its rootless scopes also need
+    # the controller delegated to this user's systemd manager.
+    pid, _ = verified_target_daemon(TARGET_DAEMON_IDENTITY, proc)
+    uid = os.getuid()
+    manager = proc / str(pid) / "root/sys/fs/cgroup/user.slice" / f"user-{uid}.slice" / f"user@{uid}.service"
+    masks = {}
+    try:
+        delegated = (manager / "cgroup.controllers").read_text().split()
+        # Moby strips the entire OCI CPU object (including affinity) when
+        # the outer slice has no cpu controller, even if cpuset is present.
+        if "cpuset" in delegated and "cpu" not in delegated and requested & {"CpusetCpus", "CpusetMems"}:
+            if "cpu" not in (manager.parent / "cgroup.controllers").read_text().split():
+                delegated.remove("cpuset")
+        enabled = {key for key in requested if CPU_REQUIREMENTS[key][0] in delegated
+                   and all(info[flag] for flag in CPU_REQUIREMENTS[key][1:])}
+        for key, field in (("CpusetCpus", "cpuset.cpus.effective"), ("CpusetMems", "cpuset.mems.effective")):
+            if key in enabled:
+                masks[key] = cpu_ranges((manager / field).read_text().strip())
+    except OSError as error:
+        raise RuntimeError("cannot read the rootless Docker user's delegated CPU controllers") from error
+    verified_target_daemon(TARGET_DAEMON_IDENTITY, proc)
+    return enabled, info["NCPU"] if "NanoCpus" in requested else 0, masks
+
+
+def validate_target_cpu(container, support):
+    enabled, count, masks = support
+    host = container["HostConfig"]
+    for key in CPU_REQUIREMENTS:
+        value = host.get(key)
+        if not value:
+            continue
+        if (key not in enabled or (key == "NanoCpus" and value > count * 1_000_000_000) or
+                (key in masks and any(not any(low <= first and last <= high for low, high in masks[key])
+                                      for first, last in cpu_ranges(value)))):
+            controller = CPU_REQUIREMENTS[key][0]
+            raise ValueError(f'{container["Name"].lstrip("/")}: rootless Docker cannot enforce {key} '
+                             f'with the delegated {controller} controller; use an explicit migration')
+
+
 def target_user_maps(proc=Path("/proc")):
     pid, _ = verified_target_daemon(TARGET_DAEMON_IDENTITY, proc)
     mappings = []
@@ -737,17 +819,81 @@ def target_user_maps(proc=Path("/proc")):
     return mappings
 
 
+def source_account_file(container, database):
+    # Inspect the writable container filesystem that will be committed, even
+    # for a stopped source. Never execute image code or unpack it onto the host.
+    identity = container["Id"]
+    path = f"/etc/{database}"
+    if any(mount["Destination"] in ("/", "/etc", path) for mount in container.get("Mounts", [])):
+        raise ValueError(f'{container["Name"].lstrip("/")}: a volume hides image account data at {path}')
+    command = local_command([SOURCE, "container", "cp", f"{identity}:{path}", "-"])
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as copy:
+        payload = copy.stdout.read(4 * 1024 * 1024 + 1)
+        if len(payload) > 4 * 1024 * 1024:
+            raise RuntimeError(f"the source container's {path} archive exceeds the inspection limit")
+    if copy.returncode:
+        # Scratch images need neither file. Only Docker's precise missing-file
+        # response proves absence; losing the container or daemon is a fault.
+        missing = f"Error response from daemon: Could not find the file {path} in container {identity}"
+        if copy.returncode == 1 and payload.strip() == missing.encode():
+            return b""
+        raise RuntimeError(f"cannot inspect the source container's {path}")
+    try:
+        with tarfile.open(fileobj=io.BytesIO(payload), mode="r:") as archive:
+            entry = archive.next()
+            if (not entry or entry.name != database or not entry.isreg() or
+                    not 0 <= entry.size <= len(payload) or archive.next() is not None):
+                raise RuntimeError(f"cannot verify the source container's {path} as a single regular file")
+            return archive.extractfile(entry).read()
+    except (tarfile.TarError, ValueError, OSError) as error:
+        raise RuntimeError(f"cannot read the source container's {path} archive") from error
+
+
+def image_group_ids(container, uid):
+    # Moby resolves even numeric/default UIDs through the first matching
+    # passwd entry. Without a match it uses GID 0 and no supplementary groups.
+    username, primary = None, 0
+    for raw in io.BytesIO(source_account_file(container, "passwd")):
+        # Match Moby's Unicode whitespace trimming before comparing names.
+        line = raw.decode(errors="surrogateescape").strip()
+        if not line:
+            continue
+        fields = line.split(":", 4)
+        if (len(raw) > 65536 or len(fields) < 4 or not fields[0] or
+                not all(re.fullmatch(r"[0-9]{1,10}", value) for value in fields[2:4])):
+            raise RuntimeError("cannot verify image user identities in /etc/passwd")
+        if username is None and int(fields[2]) == uid:
+            username, primary = fields[0], int(fields[3])
+    yield primary
+    if username is None:
+        return
+    for raw in io.BytesIO(source_account_file(container, "group")):
+        line = raw.decode(errors="surrogateescape").strip()
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split(":", 4)
+        if len(raw) > 1024 * 1024 or len(fields) < 3 or not re.fullmatch(r"[0-9]{1,10}", fields[2]):
+            raise RuntimeError("cannot verify image group memberships in /etc/group")
+        if len(fields) >= 4 and username in fields[3].split(","):
+            yield int(fields[2])
+
+
 def validate_target_user(container, mappings):
     user = container["Config"].get("User") or "0"
     uid, separator, gid = user.partition(":")
     name = container["Name"].lstrip("/")
-    for kind, value, ranges in (("UID", uid, mappings[0]), ("GID", gid, mappings[1])):
-        if kind == "GID" and not separator:
-            continue
-        if not re.fullmatch(r"[0-9]+", value):
-            raise ValueError(f"{name}: a named or invalid {kind} needs an explicit migration")
-        if not any(int(value) in mapped for mapped in ranges):
+
+    def require_mapping(kind, value, ranges):
+        if not any(value in mapped for mapped in ranges):
             raise ValueError(f"{name}: {kind} {value} is outside the rootless Docker mapping")
+
+    if not re.fullmatch(r"[0-9]+", uid) or (separator and not re.fullmatch(r"[0-9]+", gid)):
+        raise ValueError(f"{name}: a named or invalid UID or GID needs an explicit migration")
+    require_mapping("UID", int(uid), mappings[0])
+    # An explicit GID suppresses Docker's implicit image group memberships.
+    groups = (int(gid),) if separator else image_group_ids(container, int(uid))
+    for group in groups:
+        require_mapping("GID", group, mappings[1])
 
 
 def verify_environment(container, values):
@@ -1778,10 +1924,27 @@ def begin_quiesce(container, intent):
     return persist_migration_intent(container, intent)
 
 
+def windows_recovery_intent(container):
+    # The managed exception never transfers anything to the rootless store.
+    # A destination record here cannot be explained by a Windows quiesce.
+    intent = migration_intent(container)
+    if completion_path(container["Id"]).exists() or (intent is not None and (
+            intent["start_attempted"] or intent.get("destination") is not None or
+            intent["image"] is not None or intent["volume_event"] is not None or
+            intent["volumes"] or intent["source_volumes"])):
+        raise RuntimeError("omarchy-windows: unexpected transfer state; inspect both engines")
+    return intent
+
+
 def restore_source(identity, validator=validate):
     current = inspect(SOURCE, "container", identity)
     validator(current)
-    if completion_path(identity).exists():
+    if current["Id"] != identity:
+        raise RuntimeError("Rootful Docker source identity changed during recovery")
+    windows = validator is validate_windows_exception
+    if windows:
+        intent = windows_recovery_intent(current)
+    elif completion_path(identity).exists():
         try:
             target = inspect(TARGET, "container", current["Name"].lstrip("/"))
         except BaseException as error:
@@ -1793,11 +1956,20 @@ def restore_source(identity, validator=validate):
         raise RuntimeError(
             f'{current["Name"].lstrip("/")}: completion is durable but changed; inspect both engines'
         )
-    intent = migration_intent(current)
+    else:
+        intent = migration_intent(current)
     if intent is None:
         return
-    if intent["start_attempted"]:
-        raise RuntimeError(f'{current["Name"].lstrip("/")}: destination start was attempted; source recovery needs review')
+    name = current["Name"].lstrip("/")
+    if intent["start_attempted"] or intent.get("destination") is not None:
+        raise RuntimeError(f"{name}: destination creation or start is journaled; source recovery needs review")
+    if not windows:
+        # Creation can precede publication of the destination ID. Require a
+        # successful listing, including renamed copies and guards, rather than
+        # treating a failed inspect as evidence that nothing could have run.
+        for selector in (f"name=^/{re.escape(name)}$", f"label={LABEL}={identity}"):
+            if run(TARGET, "container", "ls", "--all", "--quiet", "--filter", selector, capture=True) != "":
+                raise RuntimeError(f"{name}: rootless destination still present; inspect both engines")
     planned = planned_source(current, intent)
     desired_restart = planned["HostConfig"].get("RestartPolicy") or {}
     if intent["target_running"] and not intent["restore_started"]:
@@ -1824,16 +1996,18 @@ def restore_source(identity, validator=validate):
     # earlier interrupted transfer. If a later workload then fails to quiesce,
     # restore this source without discarding the ownership needed to resume or
     # inspect those artifacts safely.
-    if not intent["volumes"] and intent.get("destination") is None and not intent["start_attempted"]:
-        intent = retire_volume_event_window(planned, intent)
-        intent = cleanup_transfer_images(current, intent)
+    if not intent["volumes"]:
+        if not windows:
+            intent = retire_volume_event_window(planned, intent)
+            cleanup_transfer_images(current, intent)
         clear_migration_intent(identity)
 
 
 def quiesce(container, source_nofile, validator=validate):
     container = refresh_source(container, validator)
     name = container["Name"].lstrip("/")
-    if exists("container", name) and completed(container, inspect(TARGET, "container", name)):
+    windows = validator is validate_windows_exception
+    if not windows and exists("container", name) and completed(container, inspect(TARGET, "container", name)):
         intent = migration_intent(container)
         if intent is not None:
             if intent.get("volume_event") is not None:
@@ -1842,9 +2016,9 @@ def quiesce(container, source_nofile, validator=validate):
         clear_migration_intent(container["Id"])
         print(f"{name}: already migrated")
         return
-    intent = migration_intent(container)
+    intent = windows_recovery_intent(container) if windows else migration_intent(container)
     planned = planned_source(container, intent)
-    if intent is not None and intent.get("volume_event") is None and not intent["volumes"]:
+    if not windows and intent is not None and intent.get("volume_event") is None and not intent["volumes"]:
         remove_volume_event_marker(planned, intent)
     if intent is None:
         intent = record_migration_intent(container, source_nofile=source_nofile)
@@ -1874,8 +2048,20 @@ def quiesce(container, source_nofile, validator=validate):
             snapshot_digest(disabled, ignore_restart=True) != snapshot_digest(planned, ignore_restart=True) or
             (disabled["HostConfig"].get("RestartPolicy") or {}).get("Name") != "no"):
         raise RuntimeError(f'{container["Name"].lstrip("/")}: source changed while being quiesced')
-    seal_quiesced_source_volumes(disabled, intent)
+    # Managed Windows keeps its validated bind mounts on the source. There are
+    # no Docker volumes to fingerprint, copy, or retire for this exception.
+    if not windows:
+        seal_quiesced_source_volumes(disabled, intent)
     print(f'{container["Name"].lstrip("/")}: quiesced before rootful Docker access revocation')
+
+
+def verify_destination_runtime(container, intent, identity):
+    # Runtime verification resolves the requested name. It must still denote
+    # the exact container we created, even if a replacement copied its labels.
+    target = verify_runtime(container, intent["target_ownership"], intent["source_nofile"])
+    if target.get("Id") != identity:
+        raise RuntimeError(f'{container["Name"].lstrip("/")}: rootless destination was replaced')
+    return target
 
 
 def verify_resumable_migration(container, target, intent):
@@ -1887,13 +2073,13 @@ def verify_resumable_migration(container, target, intent):
     planned = planned_source(container, intent)
     seal_quiesced_source_volumes(container, intent)
     destination = intent.get("destination")
-    if (not isinstance(destination, dict) or destination.get("id") != target.get("Id") or
-            destination.get("snapshot") != snapshot_digest(target) or
+    if (not isinstance(destination, dict) or not re.fullmatch(r"[a-f0-9]{64}", destination.get("id") or "") or
+            destination["id"] != target.get("Id") or destination.get("snapshot") != snapshot_digest(target) or
             not target_owned(container, target, intent)):
         raise ValueError(f"{name}: interrupted rootless destination changed; inspect both engines")
     if not target_never_started(target):
         raise ValueError(f"{name}: interrupted rootless destination may have run; inspect both engines")
-    verify_runtime(planned, intent["target_ownership"], intent["source_nofile"])
+    verify_destination_runtime(planned, intent, destination["id"])
 
     expected_volumes = {destination_volume(planned, mount): mount
                         for mount in planned.get("Mounts", [])}
@@ -1920,30 +2106,115 @@ def verify_resumable_migration(container, target, intent):
 
 def stop_unverified_destination(container, intent):
     """Retain both stores while fencing only the journal-owned destination."""
-    destination = intent.get("destination") or {}
-    identity = destination.get("id", "")
-    if not re.fullmatch(r"[a-f0-9]{64}", identity):
+    destination = intent.get("destination")
+    if (intent.get("source") != container["Id"] or
+            not re.fullmatch(r"[a-f0-9]{64}", intent.get("target_ownership") or "") or
+            not isinstance(destination, dict) or
+            not re.fullmatch(r"[a-f0-9]{64}", destination.get("id") or "") or
+            not re.fullmatch(r"[a-f0-9]{64}", destination.get("snapshot") or "")):
         raise RuntimeError("the unverified destination identity is not journaled")
-    target = inspect(TARGET, "container", identity)
-    if target.get("Id") != identity or not target_owned(container, target, intent):
-        raise RuntimeError("unverified destination ownership changed; it was left untouched")
-    failures = []
-    for command in ((TARGET, "update", "--restart=no", identity),
-                    (TARGET, "stop", "-t", str(configured_stop_timeout(container)), identity)):
+    identity = destination["id"]
+
+    def owned_destination():
+        target = inspect(TARGET, "container", identity)
+        if target.get("Id") != identity or not target_owned(container, target, intent):
+            raise RuntimeError("unverified destination ownership changed; it was left untouched")
+        return target
+
+    target = owned_destination()
+    failure = None
+    if (target["HostConfig"].get("RestartPolicy") or {}).get("Name") != "no":
         try:
-            run(*command)
-        except Exception as error:
-            failures.append(error)
-    target = inspect(TARGET, "container", identity)
-    if (failures or target.get("Id") != identity or not target_owned(container, target, intent) or
-            target["State"]["Running"] or
+            run(TARGET, "update", "--restart=no", identity)
+        except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+            # Still try to stop it if ownership can be proved again.
+            failure = error
+        target = owned_destination()
+    if target["State"]["Running"] or target["State"].get("Restarting"):
+        run(TARGET, "stop", "-t", str(configured_stop_timeout(target)), identity)
+        target = owned_destination()
+    if (failure or target["State"]["Running"] is not False or target["State"].get("Restarting") or
             (target["HostConfig"].get("RestartPolicy") or {}).get("Name") != "no"):
-        raise RuntimeError("unverified destination could not be fenced; inspect both engines")
+        raise RuntimeError("unverified destination could not be fenced; inspect both engines") from failure
+
+
+def read_recovery_record(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd) as record:
+        metadata = os.fstat(fd)
+        if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid() or
+                metadata.st_mode & 0o077):
+            raise ValueError("unsafe migration recovery record")
+        return json.load(record)
+
+
+def reject_unverified_start(container, intent, *, target_verified=True):
+    if intent is None or not intent["start_attempted"]:
+        return
+    try:
+        receipt = read_recovery_record(completion_path(container["Id"]))
+    except FileNotFoundError:
+        if target_verified:
+            stop_unverified_destination(container, intent)
+        raise ValueError("destination start was attempted; inspect both engines") from None
+
+    # Publication forbids rollback, even if the receipt has since changed.
+    # Check the overlap without touching the source; only completed() with
+    # both live engines can authorize clearing the journal.
+    destination = intent.get("destination")
+    stopped = intent.get("stopped")
+    if (not isinstance(receipt, dict) or
+            not all(re.fullmatch(r"[a-f0-9]{64}", receipt.get(key) or "")
+                    for key in ("target", "source_snapshot", "target_snapshot")) or
+            not isinstance(stopped, dict) or set(stopped) != {"StartedAt", "FinishedAt"} or
+            receipt.get("source") != stopped or receipt.get("target_running") is not True or
+            intent.get("target_running") is not True or
+            (not intent["restart_disabled"] and receipt["source_snapshot"] != intent["source_snapshot"]) or
+            (destination is not None and
+             (not isinstance(destination, dict) or destination.get("id") != receipt["target"]))):
+        raise ValueError("completion receipt conflicts with the interrupted migration; inspect both engines")
+    if target_verified:
+        target = inspect(TARGET, "container", receipt["target"])
+        if (target.get("Id") != receipt["target"] or target["State"].get("Running") is not True or
+                (target["Config"].get("Labels") or {}).get(LABEL) != container["Id"] or
+                (destination is not None and not target_owned(container, target, intent)) or
+                snapshot_digest(target) != receipt["target_snapshot"]):
+            raise ValueError("completed destination changed; inspect both engines")
+
+
+def fence_unverified_destinations(*, target_verified=True):
+    # A killed start cannot run the exception handler. Recover as soon as the
+    # target daemon is trusted, before source inventory, policy or probe errors
+    # can prevent us from fencing it. Never resolve a destination by name here.
+    try:
+        entries = os.scandir(nofile_probe_path().parent)
+    except FileNotFoundError:
+        return
+    failures = []
+    with entries:
+        for entry in entries:
+            match = re.fullmatch(r"([a-f0-9]{64})\.in-progress", entry.name)
+            if not match:
+                continue
+            identity = match[1]
+            try:
+                intent = read_recovery_record(entry.path)
+                if (not isinstance(intent, dict) or intent.get("source") != identity or
+                        type(intent.get("start_attempted")) is not bool):
+                    raise ValueError("invalid migration journal")
+                reject_unverified_start({"Id": identity}, intent, target_verified=target_verified)
+            except (OSError, KeyError, TypeError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+                # One broken claim must not leave another workload running.
+                failures.append(f"{identity}: {error}")
+    if failures:
+        raise RuntimeError("\n".join(failures))
 
 
 def resume_verified_migration(container, target, intent):
     name = container["Name"].lstrip("/")
+    reject_unverified_start(container, intent)
     planned, state = verify_resumable_migration(container, target, intent)
+    created_id = intent["destination"]["id"]
     if (container["HostConfig"].get("RestartPolicy") or {}).get("Name") != "no":
         intent = record_migration_intent(container, state, intent, restart_disabled=True)
         run(SOURCE, "update", "--restart=no", container["Id"])
@@ -1958,9 +2229,9 @@ def resume_verified_migration(container, target, intent):
         if intent["target_running"] and not target["State"]["Running"]:
             intent["start_attempted"] = True
             persist_migration_intent(source_after, intent)
-            run(TARGET, "start", name)
-        target = inspect(TARGET, "container", name)
-        if bool(target["State"]["Running"]) != intent["target_running"]:
+            run(TARGET, "start", created_id)
+        target = inspect(TARGET, "container", created_id)
+        if target.get("Id") != created_id or bool(target["State"]["Running"]) != intent["target_running"]:
             raise RuntimeError(f"{name}: resumed destination lifecycle differs from the source")
         expected_volumes = {destination_volume(planned, mount) for mount in planned.get("Mounts", [])}
         event_window = intent.get("volume_event")
@@ -1968,8 +2239,8 @@ def resume_verified_migration(container, target, intent):
             raise RuntimeError(f"{name}: interrupted destination volume event history is missing")
         if event_window is not None:
             verify_volume_event_window(planned, intent, event_window, expected_volumes,
-                                       target["Id"] if intent["target_running"] else None)
-        verified_target = verify_runtime(planned, intent["target_ownership"], intent["source_nofile"])
+                                       created_id if intent["target_running"] else None)
+        verified_target = verify_destination_runtime(planned, intent, created_id)
         try:
             record_completion(source_after, state, intent["target_running"], verified_target)
             completion_published = True
@@ -1996,6 +2267,7 @@ def migrate(container, source_nofile):
     name = container["Name"].lstrip("/")
     identity = container["Id"]
     intent = migration_intent(container)
+    reject_unverified_start(container, intent)
     if intent is not None and intent["source_nofile"] != source_nofile:
         raise ValueError(f"{name}: source container file-limit defaults changed during migration")
     planned_retry = planned_source(container, intent) if intent is not None else container
@@ -2014,13 +2286,13 @@ def migrate(container, source_nofile):
             clear_migration_intent(identity)
             print(f"{name}: already migrated")
             return
+        if completion_path(identity).exists():
+            raise ValueError(f"{name}: completed transfer changed; inspect both engines")
         if intent is not None and intent.get("volume_event") is not None:
             verify_volume_event_window(planned_retry, intent, intent["volume_event"],
                                        expected_retry_volumes)
         elif intent is not None and intent["volumes"]:
             raise RuntimeError(f"{name}: interrupted destination volume event history is missing")
-        if intent is not None and intent["start_attempted"]:
-            raise ValueError(f"{name}: destination start was attempted; inspect both engines")
         if intent is None:
             raise ValueError(f"{name}: an existing rootless Docker container needs review; no owned transfer matches it")
         if not target_owned(container, target, intent):
@@ -2039,6 +2311,8 @@ def migrate(container, source_nofile):
         if exists("container", name):
             intent = record_destination_may_have_run(container, intent)
             raise ValueError(f"{name}: rootless destination name was replaced during recovery")
+    if completion_path(identity).exists() or (intent is not None and intent.get("destination") is not None):
+        raise ValueError(f"{name}: a previously migrated destination is missing; inspect retained data before retrying")
     if intent is not None:
         if intent.get("volume_event") is None and not intent["volumes"]:
             remove_volume_event_marker(planned_retry, intent)
@@ -2054,13 +2328,11 @@ def migrate(container, source_nofile):
             intent = record_destination_may_have_run(container, intent)
             raise
         intent = cleanup_transfer_images(container, intent)
-    if intent is not None and intent["start_attempted"]:
-        raise ValueError(f"{name}: destination start was attempted; inspect both engines")
-    if completion_path(identity).exists():
-        raise ValueError(f"{name}: a previously migrated destination is missing; inspect retained data before retrying")
 
     container = refresh_source(container)
     intent = migration_intent(container)
+    if intent is not None and (intent["start_attempted"] or intent.get("destination") is not None):
+        raise ValueError(f"{name}: interrupted destination needs review; inspect both engines")
     planned = planned_source(container, intent)
     running = intent["target_running"] if intent is not None else bool(container["State"]["Running"])
     created_id = None
@@ -2078,10 +2350,6 @@ def migrate(container, source_nofile):
         expected_volume_names = {destination_volume(planned, mount) for mount in planned.get("Mounts", [])}
         if set(intent["volumes"]) - expected_volume_names:
             raise ValueError(f"{name}: interrupted destination volume inventory changed")
-        if intent.get("destination") is not None:
-            intent = deepcopy(intent)
-            intent.pop("destination")
-            persist_migration_intent(container, intent)
         intent = begin_quiesce(container, intent)
         container, intent = disable_source_restart(container, intent, planned)
         run(SOURCE, "stop", "-t", str(configured_stop_timeout(planned)), identity)
@@ -2250,13 +2518,15 @@ def migrate(container, source_nofile):
             if not volume_guard_owned(planned, guard, intent):
                 raise RuntimeError(f"{name}: rootless volume guard changed or ran during transfer")
         validate_target_policy()
-        run(*arguments)
-        target = inspect(TARGET, "container", name)
-        if (not re.fullmatch(r"[a-f0-9]{64}", target.get("Id") or "") or
-                not target_never_started(target) or not target_owned(planned, target, intent)):
+        result = run(*arguments, capture=True)
+        if not re.fullmatch(r"[a-f0-9]{64}", result or ""):
+            raise RuntimeError(f"{name}: Docker did not return a destination identity")
+        created_id = result
+        target = inspect(TARGET, "container", created_id)
+        if (target.get("Id") != created_id or not target_never_started(target) or
+                not target_owned(planned, target, intent)):
             raise RuntimeError(f"{name}: rootless destination ownership could not be proven")
-        created_id = target["Id"]
-        verify_runtime(planned, intent["target_ownership"], intent["source_nofile"])
+        verify_destination_runtime(planned, intent, created_id)
         for target_name, pending in pending_volumes.items():
             volume, ownership, _record = pending
             verify_volume_definition(volume, target_name, ownership)
@@ -2274,7 +2544,8 @@ def migrate(container, source_nofile):
             if set(volume_users(target_name)) != {created_id}:
                 raise RuntimeError(f"{name}: final destination volume references changed; retained it for inspection")
         target = inspect(TARGET, "container", created_id)
-        if not target_never_started(target) or not target_owned(planned, target, intent):
+        if (target.get("Id") != created_id or not target_never_started(target) or
+                not target_owned(planned, target, intent)):
             raise RuntimeError(f"{name}: rootless destination changed or ran during finalization")
         intent["destination"] = {"id": created_id, "snapshot": snapshot_digest(target)}
         persist_migration_intent(container, intent)
@@ -2289,16 +2560,16 @@ def migrate(container, source_nofile):
             start_attempted = True
             intent["start_attempted"] = True
             persist_migration_intent(source_after, intent)
-            run(TARGET, "start", name)
+            run(TARGET, "start", created_id)
         # A crash before this receipt leaves the destination for review. Its
         # label alone must never turn a partial transfer into a successful retry.
-        target_state = inspect(TARGET, "container", name)["State"]
-        if bool(target_state["Running"]) != bool(running):
+        target = inspect(TARGET, "container", created_id)
+        if target.get("Id") != created_id or bool(target["State"]["Running"]) != bool(running):
             raise RuntimeError(f"{name}: destination lifecycle differs from the source")
         if event_window is not None:
             verify_volume_event_window(planned, intent, event_window, set(pending_volumes),
                                        created_id if running else None)
-        verified_target = verify_runtime(planned, intent["target_ownership"], intent["source_nofile"])
+        verified_target = verify_destination_runtime(planned, intent, created_id)
         record_completion(source_after, state, bool(running), verified_target)
         completion_published = True
         if event_window is not None:
@@ -2327,7 +2598,7 @@ def migrate(container, source_nofile):
         destination_may_have_run = False
         try:
             owned_target = inspect(TARGET, "container", created_id or name)
-            if ((created_id and owned_target.get("Id") != created_id) or
+            if (created_id is None or owned_target.get("Id") != created_id or
                     not target_owned(planned, owned_target, intent)):
                 destination_may_have_run = True
                 raise RuntimeError("rootless destination ownership changed")
@@ -2428,11 +2699,17 @@ def main():
         try:
             validate_target_policy()
         except ValueError as error:
+            # A failed policy check forbids target access, but a previous
+            # start still makes this an interrupted cutover, not a deferral.
+            fence_unverified_destinations(target_verified=False)
             print(f"Rootless Docker transfer remains pending: {error}", file=sys.stderr)
             sys.exit(os.EX_TEMPFAIL)
+        fence_unverified_destinations()
         print("rootless Docker target policy verified")
         return
     if sys.argv[1:] == ["--cleanup-probes"]:
+        validate_target_policy()
+        fence_unverified_destinations()
         # This is the first live source policy check, still before cutover.
         # A failed query or probe cleanup is not a policy mismatch.
         options = daemon_security(SOURCE)
@@ -2442,7 +2719,6 @@ def main():
             print(f"Rootless Docker transfer remains pending: {error}. "
                   "Resolve the daemon policy and rerun omarchy-migrate.", file=sys.stderr)
             sys.exit(os.EX_TEMPFAIL)
-        validate_target_policy()
         cleanup_nofile_probe()
         return
     if sys.argv[1:2] == ["--restore-quiesced-all"]:
@@ -2450,16 +2726,20 @@ def main():
             raise ValueError("Expected a Windows identity placeholder before container names")
         validate_source_daemon(daemon_security(SOURCE))
         windows_identity = sys.argv[2]
-        members = [(name, validate) for name in sys.argv[3:]]
-        if windows_identity != "-":
-            members.append((windows_identity, validate_windows_exception))
         failures = []
-        for name, validator in reversed(members):
+        if windows_identity != "-":
+            try:
+                restore_source(windows_identity, validate_windows_exception)
+            except Exception as error:
+                failures.append(f"omarchy-windows: {error}")
+        names = sys.argv[3:]
+        if names:
+            validate_target_policy()
+        for name in reversed(names):
             try:
                 current = inspect(SOURCE, "container", name)
-                intent = migration_intent(current)
-                if intent is not None and not intent["start_attempted"] and not completion_path(current["Id"]).exists():
-                    restore_source(current["Id"], validator)
+                if intent_path(current["Id"]).exists():
+                    restore_source(current["Id"])
             except Exception as error:
                 failures.append(f"{name}: {error}")
         if failures:
@@ -2471,11 +2751,13 @@ def main():
             raise ValueError("Expected a Windows identity placeholder before container names")
         windows_identity = sys.argv[2]
         names = sys.argv[3:]
-        validate_source_daemon(daemon_security(SOURCE))
         validate_target_policy()
+        fence_unverified_destinations()
+        validate_source_daemon(daemon_security(SOURCE))
         source_nofile = source_default_nofile()
         containers = [inspect(SOURCE, "container", name) for name in names]
         mappings = target_user_maps() if containers else None
+        cpu_support = target_cpu_support(containers)
         volumes = set()
         blockers = []
         intents = {}
@@ -2483,6 +2765,7 @@ def main():
             try:
                 intent = migration_intent(container)
                 validate(container, intent=intent)
+                validate_target_cpu(container, cpu_support)
                 validate_target_user(container, mappings)
                 intents[container["Id"]] = intent
             except (ValueError, RuntimeError) as error:
@@ -2524,7 +2807,7 @@ def main():
         windows_nofile = source_nofile
         if windows is not None:
             try:
-                windows_intent = migration_intent(windows)
+                windows_intent = windows_recovery_intent(windows)
                 windows_nofile = container_nofile(windows, source_nofile, windows_intent)
             except (ValueError, RuntimeError) as error:
                 blockers.append(str(error))
@@ -2580,12 +2863,15 @@ def main():
     names = sys.argv[2:] if check_only else sys.argv[1:]
     source_nofile = None
     if names:
-        validate_source_daemon(daemon_security(SOURCE))
         validate_target_policy()
+        fence_unverified_destinations()
+        validate_source_daemon(daemon_security(SOURCE))
         if not check_completed:
             source_nofile = source_default_nofile()
     containers = [inspect(SOURCE, "container", name) for name in names]
     mappings = target_user_maps() if containers else None
+    cpu_support = target_cpu_support(containers)
+    can_defer = preflight
     volumes = set()
     blockers = []
     intents = {}
@@ -2593,8 +2879,12 @@ def main():
         # A broken recovery journal is not a workload we can defer. Validate
         # it once, outside the handler that permits a preflight reboot.
         intent = migration_intent(container)
+        # Do not treat an interrupted cutover as a fresh, deferrable batch.
+        if intent is not None:
+            can_defer = False
         try:
             validate(container, intent=intent)
+            validate_target_cpu(container, cpu_support)
             validate_target_user(container, mappings)
         except ValueError as error:
             blockers.append(str(error))
@@ -2612,12 +2902,41 @@ def main():
     if blockers:
         # Only known workload incompatibilities before cutover may defer.
         # Failed inspections and changes after quiescing must block reboot.
-        if preflight:
+        if can_defer:
             print("\n".join(blockers), file=sys.stderr)
             print("Rootful Docker and its data have been retained. Resolve the workload above and rerun omarchy-migrate.",
                   file=sys.stderr)
             sys.exit(os.EX_TEMPFAIL)
         raise ValueError("\n".join(blockers))
+    # A user unit alone cannot replace boot-time application availability.
+    # Use the original policy even on a retry with source restarts disabled.
+    if preflight and any(
+            ((intents[c["Id"]] or {}).get("source_restart_policy") or
+             c["HostConfig"].get("RestartPolicy") or {}).get("Name") in ("always", "unless-stopped")
+            for c in containers):
+        boot = subprocess.run(
+            ["/usr/bin/systemctl", "show", "docker.service", "--property=UnitFileState", "--value"],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        if boot == "enabled":
+            linger = subprocess.run(
+                ["/usr/bin/loginctl", "show-user", str(os.getuid()), "--property=Linger", "--value"],
+                capture_output=True, text=True, check=True,
+            ).stdout.strip()
+            if linger == "no":
+                message = (
+                    "Docker starts these workloads at boot. To keep them running outside login sessions, "
+                    f"authorize persistent user services with 'sudo loginctl enable-linger {os.getuid()}', "
+                    "then rerun omarchy-migrate. Otherwise keep the rootful deployment."
+                )
+                if not can_defer:
+                    raise ValueError(message)
+                print(message, file=sys.stderr)
+                sys.exit(os.EX_TEMPFAIL)
+            if linger != "yes":
+                raise RuntimeError("Cannot verify whether user services can run outside login sessions")
+        elif boot not in ("disabled", "enabled-runtime"):
+            raise RuntimeError("Cannot verify Docker service boot policy")
     source_nofiles = {}
     if not check_completed:
         for container in containers:
@@ -2660,12 +2979,13 @@ def main():
         for container in containers:
             name = container["Name"].lstrip("/")
             intent = migration_intent(container)
+            reject_unverified_start(container, intent)
             if exists("container", name):
                 target = inspect(TARGET, "container", name)
                 if completed(container, target):
                     continue
-                if intent is not None and intent["start_attempted"]:
-                    raise ValueError(f"{name}: destination start was attempted; inspect both engines")
+                if completion_path(container["Id"]).exists():
+                    raise ValueError(f"{name}: completed transfer changed; inspect both engines")
                 if intent is None or not target_owned(container, target, intent):
                     raise ValueError(f"{name}: an existing rootless Docker container needs review; no owned transfer matches it")
                 if intent.get("destination") is not None:
@@ -2673,9 +2993,7 @@ def main():
                 elif not target_never_started(target):
                     raise ValueError(f"{name}: an incomplete rootless destination may have run; inspect both engines")
                 continue
-            if intent is not None and intent["start_attempted"]:
-                raise ValueError(f"{name}: destination start was attempted; inspect both engines")
-            if completion_path(container["Id"]).exists():
+            if completion_path(container["Id"]).exists() or (intent is not None and intent.get("destination") is not None):
                 raise ValueError(f"{name}: a previously migrated destination is missing; inspect retained data before retrying")
             for mount in container.get("Mounts", []):
                 target = destination_volume(container, mount)

@@ -21,9 +21,11 @@ systemctl --user show-environment >/dev/null
 omarchy-pkg-add-curated once-rootless
 systemctl --user daemon-reload
 omarchy-launch-once list
+# Wait for the background runner itself before persisting login startup.
+systemctl --user start omarchy-once.service
 systemctl --user enable docker.service
 sudo loginctl enable-linger "$(id -un)"
-systemctl --user enable --now omarchy-once.service
+systemctl --user enable omarchy-once.service
 
 echo "ONCE runs as your user. Local apps use http://<app>.localhost:8080."
 echo "Existing ONCE namespaces and rootful application data are not moved by this installer."

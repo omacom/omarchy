@@ -56,16 +56,22 @@ pass "Omarchy 4 upgrade locks the Chromium policy directory to root"
 migrations_body=$(function_body run_post_upgrade_migrations)
 
 exercise_post_upgrade_migrations() {
-  local stub_migration_status="$1" stub_pending_status="$2" pending_list="${3:-}"
+  local stub_migration_status="$1" stub_pending_status="$2" pending_list="${3:-}" target_user=alice
 
   (
     log() { :; }
     warn() { echo "$*"; }
     fail() { exit 1; }
+    omarchy-migrate() {
+      printf '%s' "$pending_list"
+      return "$stub_pending_status"
+    }
+    export -f omarchy-migrate
+    export pending_list stub_pending_status
     run_as_user_omarchy() {
-      if [[ " $* " == *" --pending "* ]]; then
-        printf '%s' "$pending_list"
-        return "$stub_pending_status"
+      if [[ $1 == "/usr/bin/bash" ]]; then
+        [[ $stub_pending_status != "denied" ]] || return 1
+        "$@"
       else
         return "$stub_migration_status"
       fi
@@ -88,7 +94,10 @@ for pending_list in "" "100-repair.sh" $'100-repair.sh\nrootless-docker'; do
 done
 warning=$(exercise_post_upgrade_migrations 0 0 rootless-docker) ||
   fail "a deferred Docker transfer must not block the Quattro upgrade"
-[[ $warning == *"pending"*"omarchy-migrate"* ]] || fail "the upgrade explains how to finish the deferred transfer"
+[[ $warning == *"pending"*"alice"*"omarchy-migrate"* ]] || fail "the upgrade explains how to finish the deferred transfer"
+if exercise_post_upgrade_migrations 0 denied >/dev/null 2>&1; then
+  fail "a failed target-user switch was mistaken for an empty migration queue"
+fi
 if exercise_post_upgrade_migrations 0 2 >/dev/null 2>&1; then
   fail "Omarchy 4 upgrade accepts a failed pending-state check"
 fi
@@ -113,8 +122,9 @@ trap 'rm -rf "$pin_root"' EXIT
 }
 run_post_upgrade_migrations() { $migrations_body
 }"
+  target_user=alice
   run_as_user_omarchy() {
-    if [[ $* == "omarchy-migrate --pending" ]]; then echo rootless-docker; fi
+    if [[ $1 == "/usr/bin/bash" ]]; then echo rootless-docker; fi
   }
   apply_firewall_defaults() { :; }
   normalize_login() { :; }
@@ -268,14 +278,20 @@ run_upgrade_steps() {
     for step in $(grep -xE "[a-z_0-9]+" <<<"$1"); do
       eval "$step() { echo $step; }"
     done
-    run_as_user_omarchy() { :; }
-    warn() { :; }
+    target_user=alice
+    eval "run_post_upgrade_migrations() { $4
+}"
+    run_as_user_omarchy() {
+      if [[ $1 == "/usr/bin/bash" ]]; then echo rootless-docker; fi
+    }
+    fail() { exit 1; }
+    warn() { echo "$*"; }
     log() { :; }
     as_root() { echo "as_root $*"; }
     gum() { return 1; }
     boot_cmdline_unsafe=$2 auto_reboot=$3
     eval "$1"
-  ' bash "$upgrade_steps" "$@" </dev/null 2>/dev/null
+  ' bash "$upgrade_steps" "$@" "$migrations_body" </dev/null 2>/dev/null
 }
 
 steps=$(run_upgrade_steps 0 0)
@@ -297,8 +313,8 @@ runs_before install_omarchy_quattro_packages verify_kernel_cmdline_root &&
   fail "the upgrade checks root= in the boot entries after writing them" "$steps"
 pass "the upgrade snapshots first and pins root= around the kernel install"
 
-[[ $(run_upgrade_steps 0 1) == *"as_root systemctl reboot"* ]] ||
-  fail "the upgrade reboots when --reboot is passed"
+[[ $(run_upgrade_steps 0 1) == *"alice"*"omarchy-migrate"*"as_root systemctl reboot"* ]] ||
+  fail "the upgrade reboots when --reboot is passed and only Docker is deferred"
 [[ $(run_upgrade_steps 1 1) != *"as_root systemctl reboot"* ]] ||
   fail "the upgrade never reboots into boot entries missing root="
 pass "the upgrade reboots on --reboot only when root= is confirmed in the boot entries"

@@ -38,6 +38,7 @@ run_migrate() {
   OMARCHY_PATH="$root" \
   PATH="$stub_bin:$ROOT/bin:$PATH" \
   TEST_EXPECTED_OMARCHY_PATH="$root" \
+  TEST_MACHINE="${TEST_CALLS:-$calls}.machine" \
   TEST_CALLS="${TEST_CALLS:-$calls}" \
   TEST_DISMISSALS="$dismissals" \
     "$ROOT/bin/omarchy-migrate" "$@"
@@ -120,7 +121,10 @@ mkdir -p "$docker_root/migrations" "$docker_root/default/docker/rootless" "$dock
 # the system boundary and the active daemon's live inspection data.
 sed -e 's|^export XDG_RUNTIME_DIR=.*|export XDG_RUNTIME_DIR="$HOME"|' \
   -e 's|/usr/bin/docker |docker |g' \
-  -e 's|^/usr/bin/omarchy-windows-vm |windows_vm |' \
+  -e 's|/usr/bin/omarchy-windows-vm |windows_vm |g' \
+  -e 's|Path("/var/lib/omarchy/rootless-docker")|Path(os.environ["TEST_MACHINE"]) / "rootless-docker"|' \
+  -e 's|"/run/lock/omarchy-rootless-docker-owner.lock"|root.parent / "owner.lock"|' \
+  -e 's|metadata.st_uid != 0|metadata.st_uid != os.getuid()|g' \
   "$ROOT/default/docker/rootless/migrate.sh" >"$docker_root/default/docker/rootless/migrate.sh"
 ln -s "$ROOT/config" "$docker_root/config"
 ln -s "$ROOT/default/once" "$docker_root/default/once"
@@ -148,17 +152,34 @@ def inspect(engine, kind, name):
     assert (engine, kind, name) == (transfer.SOURCE, "container", "project-web")
     if os.environ["TEST_SOURCE"] == "failed-inspect":
         raise transfer.subprocess.CalledProcessError(1, ["docker", "inspect"])
+    boot_app = os.environ["TEST_SOURCE"].startswith("boot-")
+    policy = {"boot-unless": "unless-stopped", "boot-manual": "no"}.get(os.environ["TEST_SOURCE"], "always")
     return {
         "Id": "a" * 64, "Name": "/project-web", "State": {"Running": True},
-        "Config": {"Labels": {"com.docker.compose.project": "project"}},
-        "HostConfig": {"NetworkMode": "project_default", "RestartPolicy": {"Name": "always"},
+        "Config": {"User": "0:0", "Labels": {"com.docker.compose.project": "project"}},
+        "NetworkSettings": {"Networks": {"bridge": {}}},
+        "HostConfig": {"NetworkMode": "bridge" if boot_app else "project_default", "ShmSize": 67108864,
+                       "RestartPolicy": {"Name": policy},
                        "LogConfig": {"Type": transfer.TARGET_DAEMON_CONFIG["log-driver"],
                                      "Config": transfer.TARGET_DAEMON_CONFIG["log-opts"]}},
     }
 transfer.inspect = inspect
-def unexpected_command(*args, **kwargs):
+def service_query(args, **kwargs):
+    scenario = os.environ["TEST_SOURCE"]
+    if scenario.startswith("boot-") and scenario != "boot-manual":
+        if args == ["/usr/bin/systemctl", "show", "docker.service", "--property=UnitFileState", "--value"]:
+            state = "disabled" if scenario == "boot-socket" else "enabled"
+            return transfer.subprocess.CompletedProcess(args, 0, stdout=state)
+        if args == ["/usr/bin/loginctl", "show-user", str(os.getuid()), "--property=Linger", "--value"]:
+            assert scenario != "boot-socket"
+            if scenario == "boot-fault":
+                raise transfer.subprocess.CalledProcessError(1, args)
+            return transfer.subprocess.CompletedProcess(args, 0, stdout="yes" if scenario == "boot-linger" else "no")
     raise AssertionError("unexpected subprocess during Docker fixture")
-transfer.subprocess.run = unexpected_command
+transfer.subprocess.run = service_query
+transfer.container_nofile = lambda container, default, intent: default
+transfer.validate_target_nofile = lambda limits: None
+transfer.exists = lambda kind, name: False
 with open(os.environ["TEST_CALLS"], "a") as log:
     print("transfer", file=log)
 transfer.main()
@@ -170,14 +191,33 @@ PY
   id() {
     if [[ $1 == "-nG" ]]; then echo users; else command id "$@"; fi
   }
-  windows_vm() { echo "windows $*" >>"$TEST_CALLS"; }
+  windows_vm() {
+    echo "windows $*" >>"$TEST_CALLS"
+    case "$TEST_SOURCE:$1" in
+      windows-owner:__migration-preflight) return 75 ;;
+      windows-fault:__migration-preflight) return 1 ;;
+      windows-late:__migration-secure) return 75 ;;
+    esac
+  }
   dbus-update-activation-environment() { :; }
   systemctl() {
     if [[ -n ${TEST_SOURCE:-} ]]; then
       case "$*" in
         "--user daemon-reload"|"--user set-environment DOCKER_HOST=unix://$HOME/docker.sock") return 0 ;;
+        "--user show-environment")
+          [[ $TEST_SOURCE != "logged-out" && $TEST_SOURCE != "bus-fault" ]]
+          return "$?"
+          ;;
+        "show user@"*".service --property=ActiveState --value")
+          if [[ $TEST_SOURCE == "logged-out" ]]; then echo inactive; else echo active; fi
+          return 0
+          ;;
         "--user enable docker.service") echo user-enabled >>"$TEST_CALLS"; return 0 ;;
         "--user is-failed --quiet docker.service") return 1 ;;
+        "--user is-active --quiet docker.service")
+          [[ $TEST_SOURCE != "target-fault" ]] || return 1
+          return 0
+          ;;
       esac
     fi
     case "$*" in
@@ -190,16 +230,31 @@ PY
   sudo() {
     case "$*" in
       "/usr/bin/bash "*) return 0 ;;
-      "/usr/bin/test -f /var/lib/omarchy/rootless-docker/enabled") return 1 ;;
+      "/usr/bin/python3 - check "*|"/usr/bin/python3 - claim "*)
+        if [[ ${TEST_SOURCE:-} == "auth-failed" ]]; then return 1; fi
+        if [[ $3 == "claim" && $TEST_SOURCE == "lost-race" ]]; then
+          echo "2200:other" >"$TEST_MACHINE/rootless-docker/migration-owner"
+        fi
+        "$@"
+        return "$?"
+        ;;
     esac
     [[ -n ${TEST_SOURCE:-} ]] || return 1
     case "$*" in
       "/usr/bin/systemctl daemon-reload"|"/usr/bin/systemctl start docker.socket docker.service") ;;
       *" --property=SocketUser --value"|*" --property=SocketGroup --value") echo root ;;
-      *" --property=SocketMode --value") echo 0600 ;;
+      *" --property=SocketMode --value")
+        case "$TEST_SOURCE" in
+          custom-socket) echo 0660 ;;
+          socket-query-fault) return 1 ;;
+          *) echo 0600 ;;
+        esac
+        ;;
       *" --property=Listen --value") echo "/run/docker.sock (Stream)" ;;
       *" --property MainPID --value") echo 4242 ;;
-      "/usr/bin/test -L "*|"/usr/bin/test -S "*) return 1 ;;
+      "/usr/bin/test -S "*/run/docker.sock) ;;
+      "/usr/bin/setfacl -b "*/run/docker.sock) echo restrict >>"$TEST_CALLS" ;;
+      "/usr/bin/chown root:root "*/run/docker.sock|"/usr/bin/chmod 0600 "*/run/docker.sock) ;;
       "/usr/bin/test -f "*rootful-listeners.py) ;;
       "/usr/bin/stat "*rootful-listeners.py)
         if [[ $TEST_SOURCE == "untrusted" ]]; then echo 1000:1000:644; else echo 0:0:644; fi
@@ -222,7 +277,7 @@ PY
       "docker --host unix:///proc/4242/root/run/docker.sock info") echo source >>"$TEST_CALLS" ;;
       "docker --host unix:///proc/4242/root/run/docker.sock ps "*)
         case "$TEST_SOURCE" in
-          compose|failed-inspect) printf '%064d project-web\n' 1 ;;
+          compose|failed-inspect|boot-*) printf '%064d project-web\n' 1 ;;
           newcomer)
             if grep -qx verified "$TEST_CALLS"; then
               printf '%064d newcomer\n' 2
@@ -253,11 +308,74 @@ PY
   TEST_CALLS="$test_tmp/docker-calls" run_migrate "$docker_home" "$docker_root"
   [[ $(<"$test_tmp/docker-calls") == $'transfer\nrepair\ntransfer' ]] || fail "new repairs run before retrying blocked workloads"
 
-  for scenario in unsupported confinement broken untrusted wrong-pid late; do
+  # The updater must not ask a logged-out account to authenticate merely to
+  # learn that the user manager isn't running. An active but broken bus fails.
+  OMARCHY_UPDATE_LOGGED=1 TEST_SOURCE=logged-out TEST_CALLS="$test_tmp/logged-out" \
+    run_migrate "$docker_home" "$docker_root" 2>"$test_tmp/logged-out.err" ||
+    fail "a logged-out desktop must not block the updater"
+  grep -q 'Log in as .*rerun omarchy-migrate' "$test_tmp/logged-out.err" &&
+    [[ ! -e $test_tmp/logged-out.machine ]] || fail "logged-out transfer requested authorization or gave no guidance"
+
+  exec {lock_fd}<"$docker_home/omarchy-rootless-docker-migration.lock"
+  /usr/bin/flock -n "$lock_fd"
+  TEST_SOURCE=overlap TEST_CALLS="$test_tmp/overlap" run_migrate "$docker_home" "$docker_root" ||
+    fail "an overlapping migration should leave the transfer pending"
+  exec {lock_fd}<&-
+  [[ ! -e $test_tmp/overlap.machine ]] || fail "the second transfer passed the account lock"
+
+  for scenario in owner broken-owner busy; do
+    mkdir -p "$test_tmp/$scenario.machine/rootless-docker"
+  done
+  echo "2200:other" >"$test_tmp/owner.machine/rootless-docker/migration-owner"
+  echo "not an owner" >"$test_tmp/broken-owner.machine/rootless-docker/migration-owner"
+  exec {lock_fd}>"$test_tmp/busy.machine/owner.lock"
+  /usr/bin/flock -n "$lock_fd"
+  for scenario in owner busy lost-race windows-owner windows-fault windows-late auth-failed broken-owner bus-fault target-fault; do
     status=0
     TEST_SOURCE="$scenario" TEST_CALLS="$test_tmp/$scenario" run_migrate "$docker_home" "$docker_root" \
       2>"$test_tmp/$scenario.err" || status=$?
-    if [[ $scenario == "unsupported" || $scenario == "confinement" ]]; then
+    case "$scenario" in
+      owner|busy|lost-race|windows-owner)
+        (( status == 0 )) || fail "$scenario must defer before cutover" "$(cat "$test_tmp/$scenario.err")" ;;
+      *) (( status != 0 )) || fail "$scenario was treated as safe to reboot" ;;
+    esac
+    if [[ $scenario != "windows-late" && -e $test_tmp/$scenario ]]; then
+      ! grep -Eq '^(restrict|windows __migration-secure|revoked|user-enabled)' "$test_tmp/$scenario" ||
+        fail "$scenario changed source access or enabled a user daemon"
+    fi
+    [[ ! -f $docker_home/.local/state/omarchy/rootless-docker/enabled ]] || fail "$scenario completed the transfer"
+  done
+  exec {lock_fd}>&-
+  [[ ! -e $test_tmp/windows-owner.machine/rootless-docker/migration-owner ]] ||
+    fail "an account that cannot secure Windows claimed the shared store"
+  grep -qx 'windows __migration-secure' "$test_tmp/windows-late" ||
+    fail "a post-claim Windows failure must be fatal even on exit 75"
+
+  for scenario in boot-always boot-unless boot-fault; do
+    status=0
+    TEST_SOURCE="$scenario" TEST_CALLS="$test_tmp/$scenario" run_migrate "$docker_home" "$docker_root" \
+      2>"$test_tmp/$scenario.err" || status=$?
+    if [[ $scenario == "boot-fault" ]]; then
+      (( status != 0 )) || fail "failed loginctl was mistaken for disabled linger"
+    else
+      (( status == 0 )) && grep -q "sudo loginctl enable-linger $(id -u)" "$test_tmp/$scenario.err" ||
+        fail "automatic restart needs explicit linger authorization" "$(cat "$test_tmp/$scenario.err")"
+    fi
+    ! grep -Eq '^(restrict|windows |retired|user-enabled)' "$test_tmp/$scenario" ||
+      fail "$scenario disturbed an always-on deployment"
+  done
+  for scenario in boot-manual boot-socket boot-linger; do
+    TEST_SOURCE="$scenario" TEST_CALLS="$test_tmp/$scenario" HOME="$docker_home" \
+      /usr/bin/python3 "$docker_root/default/docker/rootless/migrate.py" --preflight project-web ||
+      fail "$scenario blocked compatible Docker workloads"
+  done
+  pass "the transfer defers only known conflicts and preserves boot availability until authorized"
+
+  for scenario in unsupported confinement broken untrusted wrong-pid late custom-socket socket-query-fault; do
+    status=0
+    TEST_SOURCE="$scenario" TEST_CALLS="$test_tmp/$scenario" run_migrate "$docker_home" "$docker_root" \
+      2>"$test_tmp/$scenario.err" || status=$?
+    if [[ $scenario == "unsupported" || $scenario == "confinement" || $scenario == "custom-socket" ]]; then
       (( status == 0 )) && grep -q 'rerun omarchy-migrate' "$test_tmp/$scenario.err" ||
         fail "unsupported source policy should defer with retry guidance" "$(cat "$test_tmp/$scenario.err")"
     else
@@ -289,6 +407,14 @@ PY
   done
   [[ $(run_migrate "$docker_home" "$docker_root" --pending) == "rootless-docker" ]] || fail "the blocked transfer remains pending"
   [[ ! -s $dismissals ]] || fail "blocked workloads keep the pending reminder"
+  mkdir -p "$test_tmp/secondary.machine/rootless-docker"
+  echo "2200:other" >"$test_tmp/secondary.machine/rootless-docker/migration-owner"
+  touch "$test_tmp/secondary.machine/rootless-docker/enabled"
+  TEST_SOURCE=secondary TEST_CALLS="$test_tmp/secondary" run_migrate "$test_tmp/secondary-home" "$docker_root"
+  [[ -f $test_tmp/secondary-home/.local/state/omarchy/rootless-docker/enabled ]] &&
+    grep -qx user-enabled "$test_tmp/secondary" &&
+    ! grep -Eq '^(source|restrict|windows |revoked|retired)' "$test_tmp/secondary" ||
+    fail "an additional account must initialize without touching the original owner's recovery store"
   TEST_SOURCE=complete TEST_CALLS="$test_tmp/complete" run_migrate "$docker_home" "$docker_root"
   grep -qx retired "$test_tmp/complete" && grep -qx socket-enabled "$test_tmp/complete" &&
     grep -qx machine-ready "$test_tmp/complete" && grep -qx user-enabled "$test_tmp/complete" ||

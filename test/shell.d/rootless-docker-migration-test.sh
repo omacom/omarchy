@@ -49,12 +49,10 @@ with tempfile.TemporaryDirectory() as directory:
     with open(os.path.join(volume, "durable"), "w") as output:
         output.write("new")
     manifest.sync_filesystem(volume)
-    archived = subprocess.run(
-        [sys.executable, manifest_path, "--archive", volume],
-        check=True, stdout=subprocess.PIPE,
-    ).stdout
-    with tarfile.open(fileobj=io.BytesIO(archived)) as archive:
-        assert sorted(archive.getnames()) == [".", "./durable"]
+    os.symlink(os.path.join(outside, "keep"), os.path.join(volume, "outside-link"))
+    digest = manifest.fingerprint(volume)
+    os.unlink(os.path.join(outside, "keep"))
+    assert manifest.fingerprint(volume) == digest
     volume_link = os.path.join(directory, "volume-link")
     os.symlink(volume, volume_link)
     try:
@@ -63,7 +61,79 @@ with tempfile.TemporaryDirectory() as directory:
         pass
     else:
         raise AssertionError("a symlinked privileged volume root was accepted")
-print("ok - volume helper pins real roots, stays on one filesystem, and archives through its descriptor")
+print("ok - volume helper pins real roots and never follows a link outside the volume")
+
+private_mounts = ["/usr/bin/unshare", "--user", "--map-root-user", "--mount", "--propagation", "private"]
+if subprocess.run([*private_mounts, "/usr/bin/true"], stderr=subprocess.DEVNULL).returncode:
+    print("skip - private user+mount namespace unavailable for volume archive and bind checks")
+else:
+    with tempfile.TemporaryDirectory() as directory:
+        volume = Path(directory) / "volume"
+        volume.mkdir()
+        (volume / "durable").write_text("new")
+        outside = Path(directory) / "outside"
+        outside.mkdir()
+        keep = outside / "keep"
+        keep.write_text("outside")
+        # Install a bind after validation, immediately before GNU tar starts.
+        archived = subprocess.run([*private_mounts, sys.executable, "-c", r'''
+import os, runpy, subprocess, sys
+archive = runpy.run_path(sys.argv[1])["archive"]
+execute = os.execvpe
+
+def bind_before_tar(*args):
+    subprocess.run(["/usr/bin/mount", "-n", "--bind", sys.argv[3], sys.argv[2] + "/durable"], check=True)
+    execute(*args)
+
+os.execvpe = bind_before_tar
+archive(sys.argv[2])
+''', manifest_path, volume, keep], check=True, stdout=subprocess.PIPE).stdout
+        with tarfile.open(fileobj=io.BytesIO(archived)) as archive:
+            assert sorted(archive.getnames()) == [".", "./durable"]
+            assert archive.extractfile("./durable").read() == b"new"
+        print("ok - a late same-device file bind cannot redirect the pinned archive")
+
+        (volume / "durable").unlink()
+        for name in ("one", "two"):
+            child = volume / name
+            child.mkdir()
+            (child / "old").write_text("retained")
+        # Put the bind after an ordinary sibling in cleanup traversal order.
+        ordinary, nested = (volume / name for name in os.listdir(volume))
+        os.link(ordinary / "old", ordinary / "alias")
+        (ordinary / "link").symlink_to("old")
+        for backing, mountpoint in ((outside, nested), (keep, nested / "old")):
+            assert backing.stat().st_dev == volume.stat().st_dev
+            for flags in ([], ["--archive"], ["--clear"], ["--clear"]):
+                result = subprocess.run([
+                    *private_mounts, "/usr/bin/bash", "-ec",
+                    '/usr/bin/mount -n --bind "$1" "$2"; shift 2; exec "$@"',
+                    "bind-test", backing, mountpoint, sys.executable, manifest_path, *flags, volume,
+                ], capture_output=True)
+                assert result.returncode != 0 and b"nested mount" in result.stderr, (flags, result.stderr)
+                assert not result.stdout
+                assert keep.read_text() == "outside"
+                assert (ordinary / "old").read_text() == "retained"
+                assert (nested / "old").read_text() == "retained"
+        print("ok - nested directory and file binds block fingerprints, archives and retry cleanup before deletion")
+
+        # A mount at the volume root itself is valid. Resolve it via another
+        # process's mount namespace just as the source helper does for dockerd.
+        source = Path(directory) / "source"
+        restored = Path(directory) / "restored"
+        source.mkdir()
+        restored.mkdir()
+        archived = subprocess.run([
+            *private_mounts, "/usr/bin/bash", "-ec", r'''
+/usr/bin/mount -n --bind "$1" "$2"
+/usr/bin/unshare --mount --propagation private "$3" "$4" --archive "/proc/$$/root$2" &
+wait "$!"
+''', "archive-test", volume, source, sys.executable, manifest_path,
+        ], check=True, stdout=subprocess.PIPE).stdout
+        subprocess.run(["/usr/bin/tar", "--no-same-owner", "--same-permissions", "--acls", "--xattrs",
+                        "--xattrs-include=*", "-C", restored, "-xpf", "-"], check=True, input=archived)
+        assert manifest.fingerprint(restored) == manifest.fingerprint(volume)
+        print("ok - a pinned mounted root preserves volume contents, links and metadata across namespaces")
 
 for operation in ("fingerprint", "clear"):
     with tempfile.TemporaryDirectory() as directory:
@@ -102,25 +172,71 @@ for operation in ("fingerprint", "clear"):
 print("ok - descriptor-relative volume traversal cannot follow raced child symlinks")
 
 with tempfile.TemporaryDirectory() as directory:
+    from unittest.mock import patch
+
     proc = Path(directory) / "proc"
+    root = Path(directory) / "filesystem"
     config_home = "/home/test/.config"
-    config_dir = proc / "4242/root/home/test/.config/docker"
+    config_dir = root / "home/test/.config/docker"
     config_dir.mkdir(parents=True)
     config = config_dir / "daemon.json"
     config.write_text(json.dumps(migration.TARGET_DAEMON_CONFIG))
     config.chmod(0o600)
-    assert migration.target_config(proc, 4242, config_home, config.stat().st_ctime + 10) == \
-        migration.TARGET_DAEMON_CONFIG
+    # Materialize the proc directory only after restoring daemon.json.
+    process = proc / "4242"
+    process.mkdir(parents=True)
+    (process / "root").symlink_to(root)
+    service = proc / "4210"
+    service.mkdir()
+    (service / "exe").symlink_to("/usr/bin/rootlesskit")
+    (service / "cmdline").write_bytes(b"rootlesskit\0")
+    (service / "environ").write_bytes(f"PATH=/usr/bin\0XDG_CONFIG_HOME={config_home}\0".encode())
+    ticks = os.sysconf("SC_CLK_TCK")
+    fields = " S " + " ".join(["0"] * 18)
+    (service / "stat").write_text(f"4210 (rootlesskit){fields} {2 * ticks}\n")
+    helper = proc / "4243"
+    helper.mkdir()
+    for pid_dir, program in ((process, "dockerd"), (helper, "slirp4netns")):
+        (pid_dir / "status").write_text("PPid:\t4210\n")
+        (pid_dir / "cmdline").write_bytes(program.encode() + b"\0")
+        (pid_dir / "exe").symlink_to(f"/usr/bin/{program}")
+    second = 1_000_000_000
+    now_ns = config.stat().st_ctime_ns + 20 * second
+    with patch.dict(os.environ, HOME="/home/test"), \
+         patch.object(migration.subprocess, "check_output", return_value=f"u 4210\nt {(now_ns - 28 * second) // 1000}\n") as properties, \
+         patch.object(migration.listeners.time, "time_ns", return_value=now_ns), \
+         patch.object(migration.listeners.time, "clock_gettime_ns", return_value=30 * second), \
+         patch.object(migration, "unix_peer_credentials", return_value=(4242, os.getuid(), os.getgid())):
+        (process / "stat").write_text(f"4242 (dockerd){fields} {5 * ticks}\n")
+        try:
+            migration.target_daemon_policy(proc)
+        except ValueError as error:
+            assert "restart" in str(error)
+        else:
+            raise AssertionError("a late proc lookup hid a replacement target configuration")
+        (service / "stat").write_text(f"4210 (rootlesskit){fields} {19 * ticks}\n")
+        properties.return_value = f"u 4210\nt {(now_ns - 11 * second) // 1000}\n"
+        (process / "stat").write_text(f"4242 (dockerd){fields} {20 * ticks}\n")
+        assert migration.target_daemon_policy(proc)[0] == migration.TARGET_DAEMON_CONFIG
+        for invalid in ("null", '{"init":true,"init":false}', '{"init":NaN}', "{"):
+            config.write_text(invalid)
+            try:
+                migration.target_daemon_policy(proc)
+            except RuntimeError:
+                pass
+            else:
+                raise AssertionError("a malformed target configuration was accepted or deferred")
+    config.write_text(json.dumps(migration.TARGET_DAEMON_CONFIG))
     trusted = config.with_name("daemon.trusted.json")
     config.rename(trusted)
     config.symlink_to(trusted)
     try:
-        migration.target_config(proc, 4242, config_home, trusted.stat().st_ctime + 10)
-    except ValueError:
+        migration.target_config(proc, 4242, config_home, now_ns)
+    except RuntimeError:
         pass
     else:
         raise AssertionError("a symlinked target daemon configuration was accepted")
-print("ok - target daemon configuration is read from its mount namespace through a pinned file")
+print("ok - target daemon configuration is pinned and predates the actual dockerd process")
 
 with tempfile.TemporaryDirectory() as directory:
     proc = Path(directory)
@@ -560,6 +676,165 @@ for named_user in ("root", "daemon", "root:root", "\u0660"):
         raise AssertionError(f"ambiguous named user passed preflight: {named_user}")
 print("ok - numeric UID zero keeps its capabilities and ambiguous named users fail closed")
 
+image_accounts = {
+    "passwd": b"root:x:0:0::/:/bin/sh\nworker:x:123:456::/:/bin/sh\n",
+    "group": "mapped:x:789:worker\u00a0\nother:x:100000:worker2,root\n".encode(),
+}
+account_user = copy.deepcopy(container)
+account_user["Config"]["User"] = "123"
+original_local_command = migration.local_command
+with tempfile.TemporaryDirectory() as directory:
+    def account_command(args):
+        assert args[:3] == [migration.SOURCE, "container", "cp"] and args[-1] == "-"
+        identity, path = args[3].split(":")
+        assert identity == account_user["Id"] and path in ("/etc/passwd", "/etc/group")
+        return ["/usr/bin/cat", str(Path(directory) / Path(path).name)]
+
+    migration.local_command = account_command
+    for filename, content in image_accounts.items():
+        with tarfile.open(Path(directory) / filename, "w") as archive:
+            entry = tarfile.TarInfo(filename)
+            entry.size = len(content)
+            archive.addfile(entry, io.BytesIO(content))
+    maps = migration.target_user_maps()
+    migration.validate_target_user(account_user, maps)
+    for user, excluded in (("123", 456), ("123", 789), ("", 100000)):
+        account_user["Config"]["User"] = user
+        try:
+            migration.validate_target_user(account_user, (maps[0], [range(excluded), range(excluded + 1, 65537)]))
+        except ValueError as error:
+            assert f"GID {excluded} is outside" in str(error), error
+        else:
+            raise AssertionError("unmapped image membership passed preflight")
+    account_user["Config"]["User"] = "123"
+    (Path(directory) / "group").unlink()
+    try:
+        migration.validate_target_user(account_user, maps)
+    except RuntimeError as error:
+        assert "/etc/group" in str(error), error
+    else:
+        raise AssertionError("a failed source account query was mistaken for an empty group database")
+    account_user["Config"]["User"] = "123:456"
+    migration.validate_target_user(account_user, maps)
+migration.local_command = original_local_command
+image_accounts["group"] = b"mapped:x:789:worker\noutside:x:100000:other,worker\n"
+migration.source_account_file = lambda member, database: image_accounts[database]
+print("ok - implicit image groups, including default UID zero, must map; an explicit GID overrides them")
+
+cpu_member = copy.deepcopy(container)
+cpu_member["Mounts"] = []
+cpu_member["HostConfig"]["Binds"] = []
+cpu_member["Config"]["User"] = "1000:1001"
+cpu_info = {
+    "CgroupVersion": "2", "CgroupDriver": "systemd", "NCPU": 4,
+    "CpuCfsQuota": True, "CpuCfsPeriod": True, "CPUShares": True, "CPUSet": True,
+}
+original_cpu_support = migration.target_cpu_support
+original_verified_daemon = migration.verified_target_daemon
+original_exists = migration.exists
+original_daemon_security = migration.daemon_security
+original_argv = sys.argv
+with tempfile.TemporaryDirectory() as directory:
+    os.environ["XDG_STATE_HOME"] = directory
+    proc = Path(directory) / "proc"
+    uid = os.getuid()
+    manager = proc / "4242/root/sys/fs/cgroup/user.slice" / f"user-{uid}.slice" / f"user@{uid}.service"
+    manager.mkdir(parents=True)
+    controllers = manager / "cgroup.controllers"
+    (manager / "cpuset.cpus.effective").write_text("0-1,3\n")
+    (manager / "cpuset.mems.effective").write_text("0\n")
+    migration.verified_target_daemon = lambda identity, root: (4242, "fixture")
+    migration.target_cpu_support = lambda members: original_cpu_support(members, proc)
+    migration.daemon_security = lambda engine: source_security if engine == migration.SOURCE else target_security
+    migration.inspect = lambda engine, kind, name: copy.deepcopy(cpu_member)
+    migration.exists = lambda kind, name: False
+
+    def cpu_query(*args, **kwargs):
+        if args[:2] == ("/usr/bin/sudo", "/usr/bin/cat"):
+            return "Max open files 32768 262144 files"
+        assert args[:2] == (migration.TARGET, "info"), args
+        if isinstance(response, Exception):
+            raise response
+        return response if isinstance(response, str) else json.dumps(response)
+
+    migration.run = cpu_query
+    for setting, value, delegated, feature in (
+            ("NanoCpus", 1000000000, "memory pids", "CpuCfsQuota"),
+            ("CpuQuota", 50000, "memory pids", "CpuCfsQuota"),
+            ("CpuPeriod", 100000, "memory pids", "CpuCfsPeriod"),
+            ("CpuShares", 1024, "memory pids", "CPUShares"),
+            ("CpusetCpus", "0", "cpu memory pids", "CPUSet"),
+            ("CpusetMems", "0", "cpu memory pids", "CPUSet")):
+        cpu_member["HostConfig"] = {**container["HostConfig"], "Binds": [], "NanoCpus": 0, setting: value}
+        response = cpu_info
+        controllers.write_text(delegated)
+        sys.argv = ["migrate.py", "--preflight", "project-worker"]
+        try:
+            migration.main()
+        except SystemExit as error:
+            assert error.code == os.EX_TEMPFAIL, error
+        else:
+            raise AssertionError(f"{setting} passed preflight without controller delegation")
+        controllers.write_text("cpu cpuset memory pids")
+        support = migration.target_cpu_support([cpu_member])
+        migration.validate_target_cpu(cpu_member, support)
+        if setting == "NanoCpus":
+            quota_support = support
+        response = {**cpu_info, feature: False}
+        sys.argv = ["migrate.py", "--quiesce-all", "-", "project-worker"]
+        try:
+            migration.main()
+        except ValueError as error:
+            assert setting in str(error), error
+        else:
+            raise AssertionError(f"daemon lost {feature} support before quiescing")
+    response = cpu_info
+    controllers.write_text("cpuset memory pids")
+    (manager.parent / "cgroup.controllers").write_text("cpuset memory pids")
+    try:
+        migration.main()
+    except ValueError as error:
+        assert "CpusetMems" in str(error), error
+    else:
+        raise AssertionError("affinity passed without Moby's outer CPU controller")
+    controllers.write_text("cpu cpuset memory pids")
+    (manager.parent / "cgroup.controllers").write_text("cpu cpuset memory pids")
+    cpu_member["HostConfig"].update(CpusetCpus="0-3")
+    try:
+        migration.main()
+    except ValueError as error:
+        assert "CpusetCpus" in str(error), error
+    else:
+        raise AssertionError("an unavailable pinned CPU passed the delegated affinity mask")
+    sys.argv = ["migrate.py", "--preflight", "project-worker"]
+    cpu_member["HostConfig"].update(CpusetCpus="0-1,3", NanoCpus=500000000)
+    migration.main()
+    for response in ("{", {}, {**cpu_info, "CPUSet": "false"}, {**cpu_info, "ServerErrors": ["unavailable"]},
+                     subprocess.CalledProcessError(1, ["docker", "info"])):
+        try:
+            migration.main()
+        except (RuntimeError, subprocess.CalledProcessError):
+            pass
+        else:
+            raise AssertionError("unknown Docker CPU support was accepted")
+    response = cpu_info
+    cpu_member["HostConfig"].update(CpusetCpus="0-3")
+    migration.record_migration_intent(cpu_member, source_nofile=source_nofile)
+    try:
+        migration.main()
+    except ValueError as error:
+        assert "CpusetCpus" in str(error), error
+    else:
+        raise AssertionError("an interrupted migration with unsupported CPU affinity was deferred")
+migration.target_cpu_support = lambda members: quota_support
+migration.verified_target_daemon = original_verified_daemon
+migration.daemon_security = original_daemon_security
+migration.run = original_run
+migration.inspect = original_inspect
+migration.exists = original_exists
+sys.argv = original_argv
+print("ok - CPU limits require live daemon support and delegated controllers before any workload is stopped")
+
 paused = copy.deepcopy(container)
 paused["State"]["Paused"] = True
 try:
@@ -936,6 +1211,7 @@ restore_retire_source = copy.deepcopy(container)
 restore_retire_source["Id"] = "2" * 64
 restore_retire_source["Name"] = "/restore-retire-event-window"
 original_restore_inspect = migration.inspect
+original_restore_run = migration.run
 original_restore_remove_marker = migration.remove_volume_event_marker
 original_restore_clear_intent = migration.clear_migration_intent
 with tempfile.TemporaryDirectory() as directory:
@@ -949,6 +1225,12 @@ with tempfile.TemporaryDirectory() as directory:
     }
     migration.persist_migration_intent(restore_retire_source, restore_retire_intent)
     migration.inspect = lambda engine, kind, name: copy.deepcopy(restore_retire_source)
+
+    def empty_destination(*args, **kwargs):
+        assert args[:3] == (migration.TARGET, "container", "ls")
+        return ""
+
+    migration.run = empty_destination
     marker_removals = []
     migration.remove_volume_event_marker = lambda source, intent: marker_removals.append(intent["volume_event"])
 
@@ -969,6 +1251,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert not migration.intent_path(restore_retire_source["Id"]).exists()
     assert marker_removals == [None, None]
 migration.inspect = original_restore_inspect
+migration.run = original_restore_run
 migration.remove_volume_event_marker = original_restore_remove_marker
 migration.clear_migration_intent = original_restore_clear_intent
 print("ok - restored-source event cleanup resumes after marker removal interruption")
@@ -1057,7 +1340,10 @@ unmapped_gid = copy.deepcopy(container)
 mapped["Name"], mapped["Config"]["User"] = "/mapped", "1000:1001"
 unmapped_uid["Name"], unmapped_uid["Config"]["User"] = "/unmapped-uid", "100000:1001"
 unmapped_gid["Name"], unmapped_gid["Config"]["User"] = "/unmapped-gid", "0:100000"
-mapping_records = {c["Name"][1:]: c for c in (mapped, unmapped_uid, unmapped_gid)}
+unmapped_member = copy.deepcopy(container)
+unmapped_member["Name"], unmapped_member["Config"]["User"] = "/unmapped-member", "123"
+unmapped_member["HostConfig"]["CapDrop"] = ["ALL"]
+mapping_records = {c["Name"][1:]: c for c in (mapped, unmapped_uid, unmapped_gid, unmapped_member)}
 for flags in (["--check"], ["--quiesce-all", "-"], []):
     sys.argv = ["migrate.py", *flags, *mapping_records]
     migration.inspect = lambda engine, kind, name: mapping_records[name] if kind == "container" else copy.deepcopy(source_volume)
@@ -1067,6 +1353,7 @@ for flags in (["--check"], ["--quiesce-all", "-"], []):
         message = str(error)
         assert "unmapped-uid: UID 100000 is outside" in message, message
         assert "unmapped-gid: GID 100000 is outside" in message, message
+        assert "unmapped-member: GID 100000 is outside" in message, message
     else:
         raise AssertionError("unmapped numeric identities passed preflight")
 print("ok - both rootless identity mappings are checked before quiescing or transferring the batch")
@@ -1225,10 +1512,15 @@ quiesce_calls = []
 restore_markers = []
 
 def quiesce_inspect(engine, kind, name):
+    assert (engine, kind) == (migration.SOURCE, "container")
     return copy.deepcopy(quiesce_source)
 
 def quiesce_run(*args, **kwargs):
     quiesce_calls.append(args)
+    if args[:3] == (migration.TARGET, "container", "ls"):
+        return ""
+    if args[:2] == ("/usr/bin/sudo", "/usr/bin/cat"):
+        return "Max open files 1024 4096 files"
     if args[:2] == (migration.SOURCE, "stop"):
         quiesce_source["State"] = {
             "Running": False, "StartedAt": "start", "FinishedAt": "quiesced", "ExitCode": 0,
@@ -1248,6 +1540,7 @@ with tempfile.TemporaryDirectory() as directory:
     os.environ["XDG_STATE_HOME"] = directory
     migration.inspect = quiesce_inspect
     migration.run = quiesce_run
+    migration.exists = lambda kind, name: False
     migration.quiesce(quiesce_source, source_nofile)
     quiesced_intent = migration.migration_intent(quiesce_source)
     assert quiesced_intent["target_running"] is True
@@ -1262,6 +1555,168 @@ with tempfile.TemporaryDirectory() as directory:
     assert restore_markers == [True]
     assert not migration.intent_path(quiesce_source["Id"]).exists()
 print("ok - batch quiesce durably disables restart and restores the exact source lifecycle")
+
+# Each restore invocation starts without a target daemon identity. Never let
+# these fixtures discover a real service, even on a host running Docker.
+def recovery_process():
+    process = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(process)
+    process.inspect = quiesce_inspect
+    process.run = quiesce_run
+    process.daemon_security = lambda engine: source_security if engine == process.SOURCE else None
+
+    def unexpected_target(*args):
+        raise AssertionError("source-only recovery contacted rootless Docker")
+
+    process.validate_target_policy = unexpected_target
+    process.exists = unexpected_target
+    return process
+
+for mode, running in (("--restore-windows", True), ("--restore-windows", False),
+                      ("--restore-quiesced-all", True)):
+    with tempfile.TemporaryDirectory() as directory:
+        os.environ["XDG_STATE_HOME"] = directory
+        quiesce_source = copy.deepcopy(windows)
+        quiesce_source["State"]["Running"] = running
+        quiesce_calls = []
+        sys.argv = ["migrate.py", "--quiesce-all", windows["Id"]]
+        migration.main()
+        assert not quiesce_source["State"]["Running"]
+        process = recovery_process()
+        sys.argv = ["migrate.py", mode, windows["Id"]]
+        if mode == "--restore-windows" and running:
+            saved = process.migration_intent(quiesce_source)
+            changed = copy.deepcopy(saved)
+            changed["volume_event"] = {"name": process.volume_event_marker_name(saved), "since": "before-stop"}
+            process.persist_migration_intent(quiesce_source, changed)
+            try:
+                process.main()
+            except RuntimeError as error:
+                assert "unexpected transfer state" in str(error)
+            else:
+                raise AssertionError("unexpected Windows destination artifacts allowed source restart")
+            assert not quiesce_source["State"]["Running"]
+            assert process.migration_intent(quiesce_source) == changed
+            process.persist_migration_intent(quiesce_source, saved)
+        process.main()
+        assert quiesce_source["State"]["Running"] == running
+        assert not process.intent_path(windows["Id"]).exists()
+        assert [args[1] for args in quiesce_calls if args[0] == migration.SOURCE] == (
+            ["stop", "start"] if running else []
+        )
+        assert all(args[0] != migration.TARGET for args in quiesce_calls)
+print("ok - managed Windows binds quiesce and restore in a fresh process without any destination")
+
+for fault in ("source", "target", "listing", "name", "renamed", "destination", "attempted", None):
+    with tempfile.TemporaryDirectory() as directory:
+        os.environ["XDG_STATE_HOME"] = directory
+        quiesce_source = copy.deepcopy(intent_source)
+        migration.quiesce(quiesce_source, source_nofile)
+        identity = quiesce_source["Id"]
+        if fault in ("destination", "attempted"):
+            interrupted = migration.migration_intent(quiesce_source)
+            if fault == "destination":
+                interrupted["destination"] = {"id": "b" * 64, "snapshot": "d" * 64}
+            else:
+                interrupted["start_attempted"] = True
+            migration.persist_migration_intent(quiesce_source, interrupted)
+
+        process = recovery_process()
+        quiesce_calls = []
+        verified = []
+        if fault == "source":
+            process.daemon_security = lambda engine: ["name=rootless"]
+
+        def verify_recovery_target():
+            if fault == "target":
+                raise RuntimeError("target daemon changed")
+            verified.append(True)
+
+        def recovery_run(*args, **kwargs):
+            if args[0] == process.TARGET:
+                assert verified and args[1:3] == ("container", "ls")
+                if fault == "listing":
+                    raise subprocess.CalledProcessError(1, ["docker", "container", "ls"])
+                if (fault == "name" and args[-1].startswith("name=") or
+                        fault == "renamed" and args[-1] == f"label={process.LABEL}={identity}"):
+                    return "bbbbbbbbbbbb"
+                return ""
+            return quiesce_run(*args, **kwargs)
+
+        process.validate_target_policy = verify_recovery_target
+        process.run = recovery_run
+        process.exists = lambda kind, name: False
+        sys.argv = ["migrate.py", "--restore-quiesced-all", "-", "project-worker"]
+        try:
+            process.main()
+        except (ValueError, RuntimeError):
+            assert fault is not None
+            assert not quiesce_calls and not quiesce_source["State"]["Running"]
+            assert quiesce_source["HostConfig"]["RestartPolicy"]["Name"] == "no"
+            assert process.intent_path(identity).exists()
+        else:
+            assert fault is None, fault
+            assert verified and quiesce_source["State"]["Running"]
+            assert quiesce_source["HostConfig"]["RestartPolicy"]["Name"] == "unless-stopped"
+            assert not process.intent_path(identity).exists()
+print("ok - only verified engines and an absent, never-attempted destination allow batch recovery")
+
+# Run the actual post-claim shell transaction with isolated service and CLI
+# boundaries. Model both a restart failure and a new PID before re-verification.
+transaction = (Path(os.environ["ROOT"]) / "default/docker/rootless/migrate.sh").read_text()
+transaction = transaction[transaction.index("if [[ -n $windows_id ]]; then\n  windows_arg="):
+                          transaction.index("latest_inventory=")]
+transaction = transaction.replace('/usr/bin/python3 "$migrator"', 'transfer')
+boundary = r'''
+windows_id=""
+container_names=(app)
+docker_inventory="id app"
+pid=101
+verify_rootful_socket_unit() { [[ $fault != "unit" ]]; }
+restrict_rootful_socket() { [[ $fault != "restriction" ]]; }
+verify_rootful_listeners() {
+  [[ $pid == "101" || $fault != "listener" ]] || return 1
+  source_host="unix:///proc/$pid/root/run/docker.sock"
+  export OMARCHY_ROOTFUL_DOCKER_HOST="$source_host"
+}
+verify_rootful_listeners
+sudo() {
+  case "$*" in
+    "/usr/bin/systemctl restart docker.service")
+      pid=202
+      [[ $fault != "restart" && $fault != "unavailable" ]] || return 75 ;;
+    "/usr/bin/systemctl start docker.socket") [[ $fault != "socket" ]] ;;
+    "/usr/bin/systemctl start docker.socket docker.service")
+      pid=303
+      [[ $fault != "unavailable" ]] ;;
+    "/usr/bin/docker --host unix:///proc/202/root/run/docker.sock ps "*) echo "$docker_inventory" ;;
+    *) return 2 ;;
+  esac
+}
+transfer() {
+  case "$1" in
+    --quiesce-all|--check) ;;
+    app) [[ $fault != "preflight" ]] ;;
+    --restore-quiesced-all|--check-completed) echo "$1 ${OMARCHY_ROOTFUL_DOCKER_HOST-unbound}" ;;
+    *) return 2 ;;
+  esac
+}
+'''
+for fault in ("restart", "socket", "preflight", "unavailable", "restriction", "unit", "listener", "none"):
+    result = subprocess.run(
+        ["/usr/bin/bash", "-euo", "pipefail", "-c", boundary + transaction],
+        env={"PATH": "/usr/bin:/bin", "fault": fault}, capture_output=True, text=True,
+    )
+    if fault == "none":
+        assert result.returncode == 0 and result.stdout.strip() == \
+            "--check-completed unix:///proc/202/root/run/docker.sock", result
+    else:
+        assert result.returncode == 1, result
+        if fault in ("restart", "socket", "preflight"):
+            assert result.stdout.strip() == "--restore-quiesced-all unix:///proc/303/root/run/docker.sock", result
+        else:
+            assert not result.stdout and "could not be verified" in result.stderr, result
+print("ok - shell recovery rebinds the restarted daemon, covers final preflight and rejects failed verification")
 
 with tempfile.TemporaryDirectory() as directory:
     os.environ["XDG_STATE_HOME"] = directory
@@ -1367,7 +1822,7 @@ print("ok - a fresh process removes both journal-owned image copies after interr
 
 def exercise_failed_transfer(after_start, mutate_source=False, preexisting_image=False,
                              replace_target=False, completed_cleanup_failure=False,
-                             wrong_loaded_image=False, completion_signal_window=False):
+                             wrong_loaded_image=False, completion_signal_window=False, replace_on_create=False):
     original_release_transfer_image = migration.release_transfer_image
     source = copy.deepcopy(container)
     source["Id"] = ("d" if after_start else "c") * 64
@@ -1444,11 +1899,17 @@ def exercise_failed_transfer(after_start, mutate_source=False, preexisting_image
                     labels[key] = value
             current_target = {"Id": "b" * 64, "Image": image_id,
                               "HostConfig": {"RestartPolicy": {"Name": "unless-stopped", "MaximumRetryCount": 0}},
-                              "Config": {"Labels": labels, "Image": (
-                                  image_id if preexisting_image else transfer_tag)},
+                              "Config": {"Labels": labels, "StopTimeout": source["Config"]["StopTimeout"],
+                                         "Image": image_id if preexisting_image else transfer_tag},
                               "State": {"Status": "created", "Running": False,
                                         "StartedAt": "0001-01-01T00:00:00Z",
                                         "FinishedAt": "0001-01-01T00:00:00Z"}}
+            created_id = current_target["Id"]
+            if replace_on_create:
+                # Another client takes the name and copies both migration labels.
+                current_target["Id"] = "6" * 64
+            if kwargs.get("capture"):
+                return created_id
         elif args[:3] == (migration.TARGET, "rm", "--force"):
             current_target = None
         elif args[:2] == (migration.TARGET, "start"):
@@ -1480,7 +1941,7 @@ def exercise_failed_transfer(after_start, mutate_source=False, preexisting_image
         except migration.subprocess.CalledProcessError:
             return None
     migration.docker_inspect_optional = fake_inspect_optional
-    if after_start or completed_cleanup_failure or completion_signal_window:
+    if after_start or completed_cleanup_failure or completion_signal_window or replace_on_create:
         migration.verify_runtime = lambda value, ownership=None, source_nofile=None: copy.deepcopy(current_target)
     else:
         def fail_verification(value, ownership=None, source_nofile=None):
@@ -1542,7 +2003,7 @@ assert intent_retained
 print("ok - source configuration changes during stop abort before image transfer")
 
 calls, source, pipes, intent_retained = exercise_failed_transfer(True)
-assert (migration.TARGET, "start", "post-start") in calls
+assert (migration.TARGET, "start", "b" * 64) in calls
 assert not any(call[:2] == (migration.TARGET, "rm") for call in calls)
 assert not any(call[:3] == (migration.TARGET, "image", "rm") for call in calls)
 assert not any(call[:2] == (migration.SOURCE, "start") for call in calls)
@@ -1563,6 +2024,12 @@ assert not any(call[:3] == (migration.TARGET, "rm", "--force") for call in calls
 assert not source["State"]["Running"]
 assert intent_retained
 print("ok - a concurrently replaced destination is retained without restarting its rootful source")
+
+calls, source, pipes, intent_retained = exercise_failed_transfer(False, replace_on_create=True)
+assert not any(call[:2] in ((migration.TARGET, "start"), (migration.TARGET, "rm"),
+                           (migration.TARGET, "update"), (migration.TARGET, "stop")) for call in calls)
+assert not source["State"]["Running"] and intent_retained
+print("ok - a name replacement with copied labels cannot claim the original create result")
 
 calls, source, pipes, intent_retained = exercise_failed_transfer(False, wrong_loaded_image=True)
 assert len(pipes) == 1
@@ -1642,6 +2109,7 @@ with tempfile.TemporaryDirectory() as directory:
                           "StartedAt": "0001-01-01T00:00:00Z",
                           "FinishedAt": "0001-01-01T00:00:00Z"},
             }
+            return retry_state["target"]["Id"]
         if args[:2] == (migration.TARGET, "start"):
             retry_state["target"]["State"]["Running"] = True
 
@@ -1669,7 +2137,7 @@ with tempfile.TemporaryDirectory() as directory:
     migration.migrate(retry_source, source_nofile)
     create_call = next(call for call in retry_calls if call[:2] == (migration.TARGET, "create"))
     assert create_call[create_call.index("--restart") + 1] == "unless-stopped"
-    assert (migration.TARGET, "start", "interrupted-retry") in retry_calls
+    assert (migration.TARGET, "start", retry_state["target"]["Id"]) in retry_calls
     assert not migration.intent_path(retry_source["Id"]).exists()
 print("ok - a fresh process resumes a stopped migration with the original running and restart intent")
 
@@ -1744,15 +2212,31 @@ with tempfile.TemporaryDirectory() as directory:
     else:
         raise AssertionError("post-start recovery restarted the rootful source")
     assert not resume_source["State"]["Running"]
+    missing_target = copy.deepcopy(resume_target)
+    missing_target["Id"] = "2" * 64
+    migration.inspect = lambda engine, kind, name: copy.deepcopy(
+        resume_source if engine == migration.SOURCE else missing_target
+    )
     try:
         migration.migrate(resume_source, source_nofile)
-    except ValueError:
-        pass
+    except RuntimeError as error:
+        assert "ownership changed" in str(error)
     else:
         raise AssertionError("a missing post-start destination allowed automatic recreation")
+    assert not resume_calls
+    migration.inspect = resume_inspect
     migration.persist_migration_intent(resume_source, resume_intent)
+    migration.verify_runtime = lambda *args: copy.deepcopy(missing_target)
+    try:
+        migration.resume_verified_migration(resume_source, resume_target, resume_intent)
+    except RuntimeError as error:
+        assert "replaced" in str(error)
+    else:
+        raise AssertionError("a replacement took over a verified destination during resume")
+    assert not resume_calls and not migration.migration_intent(resume_source)["start_attempted"]
+    migration.verify_runtime = lambda *args: copy.deepcopy(resume_target)
     migration.resume_verified_migration(resume_source, resume_target, resume_intent)
-    assert (migration.TARGET, "start", "interrupted-retry") in resume_calls
+    assert (migration.TARGET, "start", resume_target["Id"]) in resume_calls
     assert not migration.intent_path(resume_source["Id"]).exists()
 print("ok - a verified destination resumes safely across interruption before its first start")
 
@@ -1771,6 +2255,8 @@ original_remove_event_marker = migration.remove_volume_event_marker
 with tempfile.TemporaryDirectory() as directory:
     os.environ["XDG_STATE_HOME"] = directory
     receipt_intent = migration.record_migration_intent(receipt_source, source_nofile=source_nofile)
+    receipt_intent["destination"] = {"id": receipt_target["Id"], "snapshot": migration.snapshot_digest(receipt_target)}
+    migration.verify_runtime = lambda *args: copy.deepcopy(receipt_target)
     receipt_intent["volume_event"] = {
         "name": migration.volume_event_marker_name(receipt_intent),
         "since": "2026-09-12T00:00:00Z",
@@ -1983,6 +2469,7 @@ def pin_run(*args, **kwargs):
             pinned_guard = created
         else:
             pinned_target = created
+        return created["Id"]
     elif args[:3] == (migration.TARGET, "container", "ls"):
         return "\n".join(candidate["Id"] for candidate in (pinned_guard, pinned_target)
                          if candidate is not None)
@@ -2095,7 +2582,7 @@ assert any(event[:3] == (migration.TARGET, "container", "ls")
            for event in pin_events[guard_index + 1:clear_index])
 guard_remove_index = next(index for index, event in enumerate(pin_events)
                           if event[:3] == (migration.TARGET, "rm", "--force") and event[3] == "8" * 64)
-start_index = pin_events.index((migration.TARGET, "start", "pinned-volume"))
+start_index = pin_events.index((migration.TARGET, "start", pinned_target["Id"]))
 event_verify = [event for event in pin_events if event[:1] == ("event-window-verify",)][-1]
 event_verify_index = pin_events.index(event_verify)
 assert create_index < guard_remove_index < start_index < event_verify_index

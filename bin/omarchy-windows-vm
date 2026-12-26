@@ -122,7 +122,17 @@ with_vm_lock() {
   # install -d, but mkdir is atomic and they necessarily open the same stable
   # inode below the root-owned /run/lock parent.
   exec {fd}<"$VM_LOCK_DIR/." || return 1
-  flock -x "$fd" || { exec {fd}<&-; return 1; }
+  if [[ $1 == "__priv_preflight" ]]; then
+    flock -xn -E 99 "$fd" || {
+      rc=$?
+      exec {fd}<&-
+      ((rc == 99)) || return 1
+      echo busy
+      return 0
+    }
+  else
+    flock -x "$fd" || { exec {fd}<&-; return 1; }
+  fi
   "$@" || rc=$?
   flock -u "$fd" || rc=1
   exec {fd}<&-
@@ -144,7 +154,7 @@ valid_password() { [[ $1 =~ ^[[:print:]]{1,64}$ ]]; }
 # ../tmp/evil from running an arbitrary file as root.
 valid_priv_action() {
   case "$1" in
-  write_compose | secure | up | up_wait | down | status | remove) return 0 ;;
+  write_compose | preflight | secure | up | up_wait | down | status | remove) return 0 ;;
   *) return 1 ;;
   esac
 }
@@ -992,6 +1002,79 @@ assert_mounts_safe() {
   }
 }
 
+# Recognize only exact, single-account pairs from the three Omarchy layouts.
+# Mixed or arbitrary paths are not evidence that a different user owns the VM.
+migration_mount_uid() {
+  local storage="$1" shared="$2" entry home uid
+  if compose_mount_pair_is_migratable "$storage" "$shared" ||
+    [[ $storage == "$EXPECTED_STORAGE" && $shared == "$EXPECTED_SHARED" ]]; then
+    printf '%s' "$CALLER_UID"
+    return 0
+  fi
+  if [[ $storage =~ /users/([1-9][0-9]*)/storage$ ]]; then
+    uid=${BASH_REMATCH[1]}
+  elif [[ $storage == /*/.windows && $shared == "${storage%/.windows}/Windows" ]]; then
+    uid=$(stat -Lc '%u' -- "${storage%/.windows}") || return 1
+  else
+    return 1
+  fi
+  [[ $uid =~ ^[1-9][0-9]*$ ]] || return 1
+  entry=$(getent passwd "$uid") || return 1
+  IFS=: read -r _ _ _ _ _ home _ <<<"$entry"
+  [[ $home == /* ]] || return 1
+  if [[ $storage == "$USERS_DIR/$uid/storage" ||
+    $storage == "$(dirname -- "$home")/.omarchy-windows/users/$uid/storage" ]]; then
+    [[ $shared == "${storage%/storage}/shared" ]] || return 1
+  else
+    [[ $storage == "$home/.windows" && $shared == "$home/Windows" ]] || return 1
+  fi
+  printf '%s' "$uid"
+}
+
+# No writes, mount preparation or Compose reconciliation in this action. The
+# definition may predate protected anchors or have no container at present.
+__priv_preflight() {
+  local identity="$1" owner="" live_owner pair storage shared
+  resolve_caller || return 1
+  if [[ -e $RUNTIME_DIR || -L $RUNTIME_DIR ]]; then
+    assert_boundary_dir "$RUNTIME_DIR" "$(boundary_owner)" || return 1
+  fi
+  if [[ -e $SECURITY_MIGRATION_STATE || -L $SECURITY_MIGRATION_STATE ]]; then
+    read_security_migration_state >/dev/null || return 1
+  fi
+  if [[ -e $COMPOSE_FILE || -L $COMPOSE_FILE ]]; then
+    assert_compose_trusted || return 1
+    [[ $(mount_source_count /storage) == 1 && $(mount_source_count /shared) == 1 ]] || return 1
+    owner=$(migration_mount_uid "$(get_mount_source /storage)" "$(get_mount_source /shared)") || return 1
+  fi
+  if [[ $identity != "-" ]]; then
+    [[ $identity =~ ^[a-f0-9]{64}$ ]] || return 1
+    # Check the exact inventoried container, not just its name. Never trust a
+    # caller-supplied container selector or return credentials to the caller.
+    pair=$(set -o pipefail; docker inspect --type container "$CONTAINER" | jq -er --arg id "$identity" '
+      select(length == 1) | .[0] |
+      select(.Id == $id and .Name == "/omarchy-windows" and
+             (.Config.Image == "dockurr/windows" or .Config.Image == "dockurr/windows:latest") and
+             .Config.Labels["com.docker.compose.project"] == "windows" and
+             .Config.Labels["com.docker.compose.service"] == "windows") |
+      .Mounts | sort_by(.Destination) |
+      select(map(.Destination) == ["/shared", "/storage"] and all(.Type == "bind")) |
+      [.[1].Source, .[0].Source] | @tsv
+    ') || return 1
+    IFS=$'\t' read -r storage shared <<<"$pair"
+    live_owner=$(migration_mount_uid "$storage" "$shared") || return 1
+    [[ -z $owner || $owner == "$live_owner" ]] || return 1
+    owner=$live_owner
+  fi
+  if [[ -n $owner && $owner != "$CALLER_UID" ]]; then
+    echo other
+  elif [[ -f $COMPOSE_FILE ]]; then
+    echo managed
+  else
+    echo unconfigured
+  fi
+}
+
 __priv_up() { assert_mounts_safe && dc up -d; }
 
 __priv_secure() {
@@ -1237,7 +1320,7 @@ decode_legacy_field() {
   decode_legacy_scalar "$1" || {
     echo "The legacy Windows settings use unsupported YAML escaping or environment-dependent Compose interpolation." >&2
     echo "Run omarchy-windows-vm install to set them explicitly before migration." >&2
-    return 1
+    return 75
   }
 }
 
@@ -1321,23 +1404,25 @@ read_compose_value() {
 }
 
 read_legacy_compose_value() {
-  local key="$1" optional="${2:-0}" values=()
-  mapfile -t values < <(
-    sed -n "s/^[[:space:]]*${key}:[[:space:]]*\"\(.*\)\"[[:space:]]*$/\1/p" "$LEGACY_COMPOSE_FILE"
-  )
-  if ((optional == 1 && ${#values[@]} == 0)); then
+  local key="$1" optional="${2:-0}" line
+  line=$(sed -n "/^[[:space:]]*${key}:/p" "$LEGACY_COMPOSE_FILE") || return 1
+  if ((optional == 1)) && [[ -z $line ]]; then
+    # Only the oldest templates omitted TZ. An explicit empty or invalid
+    # value needs user input just like any other unsupported setting.
+    printf 'UTC'
     return 0
   fi
-  ((${#values[@]} == 1)) || return 1
-  printf '%s' "${values[0]}"
+  [[ $line != *$'\n'* && $line =~ ^[[:space:]]*${key}:[[:space:]]*\"(.*)\"[[:space:]]*$ ]] || return 75
+  printf '%s' "${BASH_REMATCH[1]}"
 }
 
 read_legacy_field() {
   local raw
   raw=$(read_legacy_compose_value "$1" "${2:-0}") || {
-    echo "The legacy Windows definition has missing or duplicate settings." >&2
+    (($? == 75)) || return 1
+    echo "The legacy Windows definition has missing, unsupported or duplicate settings." >&2
     echo "Run omarchy-windows-vm install to set them explicitly before migration." >&2
-    return 1
+    return 75
   }
   decode_legacy_field "$raw"
 }
@@ -1348,6 +1433,7 @@ read_legacy_field() {
 migrate_legacy_compose() {
   sync_legacy_compose_parent || return 1
   if [[ -f $COMPOSE_FILE ]]; then
+    [[ ${1:-} != "--preflight" ]] || return 1
     if [[ -f $LEGACY_COMPOSE_FILE ]]; then
       # This proves a replacement left by an interrupted rename before the
       # caller removes the remaining user-readable credential copy.
@@ -1358,20 +1444,24 @@ migrate_legacy_compose() {
   fi
   [[ -f $LEGACY_COMPOSE_FILE ]] || return 1
 
-  echo "Migrating Windows VM configuration to $COMPOSE_FILE ..."
   local ram cores disk username password tz
-  ram=$(read_legacy_field RAM_SIZE) || return 1
-  cores=$(read_legacy_field CPU_CORES) || return 1
-  disk=$(read_legacy_field DISK_SIZE) || return 1
-  username=$(read_legacy_field USERNAME) || return 1
-  password=$(read_legacy_field PASSWORD) || return 1
-  tz=$(read_legacy_field TZ 1) || return 1
-  [[ -z $tz ]] && tz="UTC"
-  valid_tz "$tz" || {
-    echo "The legacy Windows timezone cannot be migrated safely." >&2
-    echo "Run omarchy-windows-vm install to set it explicitly before migration." >&2
-    return 1
-  }
+  ram=$(read_legacy_field RAM_SIZE) || return "$?"
+  cores=$(read_legacy_field CPU_CORES) || return "$?"
+  disk=$(read_legacy_field DISK_SIZE) || return "$?"
+  username=$(read_legacy_field USERNAME) || return "$?"
+  password=$(read_legacy_field PASSWORD) || return "$?"
+  tz=$(read_legacy_field TZ 1) || return "$?"
+  if ! valid_ram "$ram" || ! valid_cores "$cores" || ! valid_disk "$disk" ||
+    ! valid_username "$username" || ! valid_password "$password" || ! valid_tz "$tz"; then
+    echo "The legacy Windows settings cannot be migrated safely." >&2
+    echo "Run omarchy-windows-vm install to set them explicitly before migration." >&2
+    return 75
+  fi
+  if [[ ${1:-} == "--preflight" ]]; then
+    preflight_user_mount_source "$HOME/.windows" storage && preflight_user_mount_source "$HOME/Windows" shared
+    return "$?"
+  fi
+  echo "Migrating Windows VM configuration to $COMPOSE_FILE ..."
   prepare_user_mount_sources || {
     echo "Could not validate the existing Windows VM data directories." >&2
     return 1
@@ -1414,6 +1504,35 @@ sync_legacy_compose_parent() {
     }
     fsync_directory "$parent"
   fi
+}
+
+preflight_windows_migration() {
+  local result
+  sync_legacy_compose_parent || return 1
+  result=$(priv preflight "$1") || {
+    echo "omarchy-windows-vm: could not authenticate or verify the existing VM's ownership" >&2
+    return 1
+  }
+  case "$result" in
+  other)
+    echo "The Windows VM belongs to another user. Log in as its owner and rerun omarchy-migrate." >&2
+    return 75
+    ;;
+  busy)
+    echo "A Windows VM operation is in progress. Let it finish, then rerun omarchy-migrate." >&2
+    return 75
+    ;;
+  managed) return 0 ;;
+  unconfigured)
+    if [[ -f $LEGACY_COMPOSE_FILE ]]; then
+      migrate_legacy_compose --preflight
+    elif [[ $1 != "-" ]]; then
+      echo "omarchy-windows-vm: the existing VM has no trusted or legacy Compose definition" >&2
+      return 1
+    fi
+    ;;
+  *) return 1 ;;
+  esac
 }
 
 secure_windows_migration() {
@@ -1904,6 +2023,9 @@ show_usage() {
 
 # Main command dispatcher
 case "$1" in
+__migration-preflight)
+  preflight_windows_migration "$2"
+  ;;
 __migration-secure)
   secure_windows_migration
   ;;

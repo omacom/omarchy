@@ -1,5 +1,6 @@
 """Verify that rootful Docker accepts API connections only through its protected Unix socket."""
 
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -7,7 +8,9 @@ import re
 import socket
 import stat
 import struct
+import subprocess
 import sys
+import time
 
 
 EXPECTED_SOCKET = "/run/docker.sock"
@@ -28,23 +31,85 @@ class UnsupportedPolicy(RuntimeError):
     """An identified daemon setting that prevents automatic transfer."""
 
 
-def process_start_time(pid, proc=Path("/proc")):
+def process_start_token(proc, pid):
     try:
-        process_directory_time = (proc / str(pid)).stat().st_ctime
-        process_fields = (proc / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()
-        start_ticks = int(process_fields[19])
-        boot_line = next(line for line in (proc / "stat").read_text().splitlines()
-                         if line.startswith("btime "))
-        boot_time = int(boot_line.split()[1])
-        ticks_per_second = os.sysconf("SC_CLK_TCK")
-    except (IndexError, OSError, StopIteration, ValueError) as error:
-        raise RuntimeError("rootful Docker process start time cannot be verified") from error
-    if start_ticks <= 0 or boot_time <= 0 or ticks_per_second <= 0:
-        raise RuntimeError("rootful Docker process start time is invalid")
-    # btime is reported at whole-second precision. The proc directory carries
-    # the kernel's finer process-creation timestamp, while the stat fields keep
-    # the check tied to the PID's start ticks rather than directory contents.
-    return max(process_directory_time, boot_time + start_ticks / ticks_per_second)
+        record = (proc / str(pid) / "stat").read_bytes()
+        # comm may itself contain spaces or closing parentheses.
+        fields = record.rsplit(b") ", 1)[1].split()
+        token = fields[19].decode("ascii")
+    except (IndexError, OSError, UnicodeDecodeError) as error:
+        raise RuntimeError("Docker process start identity cannot be verified") from error
+    if (not record.startswith(f"{pid} (".encode()) or fields[0] in (b"Z", b"X") or
+            not re.fullmatch(r"[1-9][0-9]{0,19}", token)):
+        raise RuntimeError("Docker process start identity is invalid")
+    return token
+
+
+def service_identity(user):
+    # Read systemd's historical realtime timestamp in microseconds, without
+    # rounding to a second or parsing a localized systemctl date.
+    try:
+        properties = subprocess.check_output([
+            "/usr/bin/busctl", "--user" if user else "--system", "get-property",
+            "org.freedesktop.systemd1", "/org/freedesktop/systemd1/unit/docker_2eservice",
+            "org.freedesktop.systemd1.Service", "MainPID", "ExecMainStartTimestamp",
+        ], text=True)
+    except (OSError, subprocess.CalledProcessError, UnicodeDecodeError) as error:
+        raise RuntimeError("Docker service start identity cannot be inspected") from error
+    match = re.fullmatch(r"u ([1-9][0-9]{0,9})\nt ([1-9][0-9]{0,19})\n?", properties)
+    if not match or int(match[1]) <= 1:
+        raise RuntimeError("Docker service has no valid main process and start time")
+    return int(match[1]), int(match[2]) * 1000
+
+
+@contextmanager
+def docker_service(proc, user=False):
+    pid, started_ns = service_identity(user)
+    token = process_start_token(proc, pid)
+    try:
+        yield pid, token, started_ns
+    finally:
+        if (process_start_token(proc, pid) != token or
+                service_identity(user) != (pid, started_ns)):
+            raise RuntimeError("Docker service changed while its policy was inspected")
+
+
+def process_start_time(token, service_start_ns):
+    # /proc/PID's inode may first be created long after exec. Field 22 of
+    # stat instead counts ticks since boot, including suspend. Sample realtime
+    # first so sampling latency can only move the lower bound earlier.
+    ticks = os.sysconf("SC_CLK_TCK")
+    now_ns = time.time_ns()
+    uptime_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+    if ticks <= 0 or not 0 < service_start_ns <= now_ns or not 0 < uptime_ns < now_ns:
+        raise RuntimeError("Docker service start time cannot be verified")
+    elapsed_ns = int(token) * 1_000_000_000 // ticks
+    if not 0 < elapsed_ns <= uptime_ns:
+        raise RuntimeError("Docker process start time is invalid")
+    # A realtime clock step must not make a later configuration look older.
+    # Require it to predate both dockerd and systemd's recorded service start
+    # (the parent RootlessKit process for the user service).
+    return min(service_start_ns, now_ns - uptime_ns + elapsed_ns)
+
+
+def parse_daemon_config(payload):
+    def unique_keys(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise RuntimeError("Docker daemon configuration contains duplicate keys")
+        return result
+
+    def invalid_number(value):
+        raise RuntimeError("Docker daemon configuration contains an invalid number")
+
+    try:
+        configured = json.loads(payload.decode("utf-8"), object_pairs_hook=unique_keys,
+                                parse_constant=invalid_number)
+    except ValueError as error:
+        raise RuntimeError("Docker daemon configuration is unreadable") from error
+    if not isinstance(configured, dict):
+        raise RuntimeError("Docker daemon configuration must be an object")
+    return configured
 
 
 def process_socket_inodes(pid, proc=Path("/proc")):
@@ -85,8 +150,7 @@ def has_tcp_listener(pid, inodes, proc=Path("/proc")):
     return False
 
 
-def trusted_configuration(pid, config_path, proc=Path("/proc"), filesystem=None,
-                          trusted_uid=0):
+def trusted_configuration(pid, config_path, started_ns, proc, filesystem, trusted_uid):
     if config_path != "/etc/docker/daemon.json":
         raise UnsupportedPolicy("rootful Docker uses a custom configuration path")
     root = Path(filesystem) if filesystem is not None else proc / str(pid) / "root"
@@ -121,22 +185,22 @@ def trusted_configuration(pid, config_path, proc=Path("/proc"), filesystem=None,
         descriptors.append(descriptor)
         metadata = os.fstat(descriptor)
         if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != trusted_uid or
-                metadata.st_mode & 0o022):
+                metadata.st_mode & 0o022 or metadata.st_ctime_ns <= 0):
             raise RuntimeError("rootful Docker daemon configuration is not trusted")
-        with os.fdopen(os.dup(descriptor), "r") as source:
-            configured = json.load(source)
+        with os.fdopen(os.dup(descriptor), "rb") as source:
+            configured = parse_daemon_config(source.read())
         latest = os.fstat(descriptor)
         if ((latest.st_dev, latest.st_ino, latest.st_mode, latest.st_uid,
              latest.st_gid, latest.st_size, latest.st_mtime_ns, latest.st_ctime_ns) !=
                 (metadata.st_dev, metadata.st_ino, metadata.st_mode, metadata.st_uid,
                  metadata.st_gid, metadata.st_size, metadata.st_mtime_ns, metadata.st_ctime_ns)):
             raise RuntimeError("rootful Docker daemon configuration changed while it was read")
-    except (OSError, json.JSONDecodeError) as error:
+    except OSError as error:
         raise RuntimeError("rootful Docker daemon configuration cannot be read safely") from error
     finally:
         for descriptor in reversed(descriptors):
             os.close(descriptor)
-    if metadata.st_ctime > process_start_time(pid, proc):
+    if metadata.st_ctime_ns >= started_ns:
         raise UnsupportedPolicy(
             "rootful Docker configuration changed after the daemon started; "
             "restart Docker or reboot when safe for running workloads"
@@ -144,7 +208,7 @@ def trusted_configuration(pid, config_path, proc=Path("/proc"), filesystem=None,
     return configured
 
 
-def daemon_configuration(pid, proc=Path("/proc"), filesystem=None, trusted_uid=0):
+def daemon_configuration(pid, started_ns, proc, filesystem, trusted_uid):
     try:
         arguments = (proc / str(pid) / "cmdline").read_bytes().split(b"\0")
         arguments = [argument.decode() for argument in arguments if argument]
@@ -192,10 +256,8 @@ def daemon_configuration(pid, proc=Path("/proc"), filesystem=None, trusted_uid=0
             raise UnsupportedPolicy(f"rootful Docker uses an unsupported daemon option: {argument}")
         index += 1
 
-    configured = trusted_configuration(pid, config_path, proc, filesystem, trusted_uid)
-    if not isinstance(configured, dict):
-        raise RuntimeError("rootful Docker has an invalid daemon configuration")
-    file_hosts = configured.get("hosts") or []
+    configured = trusted_configuration(pid, config_path, started_ns, proc, filesystem, trusted_uid)
+    file_hosts = configured.get("hosts", [])
     if not isinstance(file_hosts, list) or any(not isinstance(host, str) for host in file_hosts):
         raise RuntimeError("rootful Docker has an invalid hosts configuration")
     if hosts and file_hosts:
@@ -206,10 +268,6 @@ def daemon_configuration(pid, proc=Path("/proc"), filesystem=None, trusted_uid=0
             "rootful Docker has custom workload defaults; restore Omarchy's daemon.json or migrate containers explicitly"
         )
     return hosts or file_hosts or ["unix:///var/run/docker.sock"]
-
-
-def configured_hosts(pid, proc=Path("/proc"), filesystem=None, trusted_uid=0):
-    return daemon_configuration(pid, proc, filesystem, trusted_uid)
 
 
 def unix_peer_credentials(path):
@@ -227,9 +285,17 @@ def unix_peer_credentials(path):
 
 def verify(pid, proc=Path("/proc"), filesystem=None, trusted_uid=0,
            peer_credentials=unix_peer_credentials):
+    with docker_service(proc) as (main_pid, token, service_start_ns):
+        if pid != main_pid:
+            raise RuntimeError("rootful Docker service no longer owns the supplied process")
+        started_ns = process_start_time(token, service_start_ns)
+        return verify_listeners(pid, started_ns, proc, filesystem, trusted_uid, peer_credentials)
+
+
+def verify_listeners(pid, started_ns, proc, filesystem, trusted_uid, peer_credentials):
     inodes = process_socket_inodes(pid, proc)
     listeners = unix_listeners(pid, inodes, proc)
-    hosts = configured_hosts(pid, proc, filesystem, trusted_uid)
+    hosts = daemon_configuration(pid, started_ns, proc, filesystem, trusted_uid)
     safe_hosts = (["fd://"], ["unix:///run/docker.sock"], ["unix:///var/run/docker.sock"])
     if hosts not in safe_hosts:
         raise UnsupportedPolicy("rootful Docker uses custom API hosts; remove them before automatic migration")

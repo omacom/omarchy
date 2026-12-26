@@ -1291,25 +1291,26 @@ ensure_sleep_lock_service() {
 }
 
 run_post_upgrade_migrations() {
-  local pending pending_status
+  local pending
 
   log "Running Omarchy migrations"
   if ! run_as_user_omarchy OMARCHY_UPGRADE_TO_QUATTRO_LIVE=1 omarchy-migrate; then
     fail "Omarchy migrations did not complete. Fix the error above and rerun the upgrade before rebooting."
   fi
-  if pending=$(run_as_user_omarchy omarchy-migrate --pending); then
-    # Workload transfer runs separately, after every ordered system repair.
-    # It can require a maintenance window or a manual project migration.
-    if [[ $pending == "rootless-docker" ]]; then
-      warn "Rootless Docker transfer remains pending. After resolving the issue above, rerun omarchy-migrate."
+  # Interpret --pending's empty-queue status inside the target account. A
+  # failure to enter that account can itself return 1 and must block reboot.
+  if ! pending=$(run_as_user_omarchy /usr/bin/bash -c '
+    if items=$(omarchy-migrate --pending); then
+      [[ -n $items ]] && printf "%s\n" "$items"
     else
-      fail "Omarchy migrations are still pending. Rerun the upgrade before rebooting."
+      (( $? == 1 )) && [[ -z $items ]]
     fi
-  else
-    pending_status=$?
-    if (( pending_status != 1 )); then
-      fail "Could not verify that Omarchy migrations completed. Rerun the upgrade before rebooting."
-    fi
+  '); then
+    fail "Could not verify that Omarchy migrations completed. Rerun the upgrade before rebooting."
+  elif [[ $pending == "rootless-docker" ]]; then
+    warn "Rootless Docker transfer remains pending. Log in as $target_user, resolve the issue above and rerun omarchy-migrate."
+  elif [[ -n $pending ]]; then
+    fail "Omarchy migrations are still pending. Rerun the upgrade before rebooting."
   fi
 }
 

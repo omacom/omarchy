@@ -1,6 +1,8 @@
 # Rootless ONCE
 
-The optional installer uses the source-built `once-rootless` package from omarchy-pkgs. It provides the `once` executable, version `v0.3.2-omarchy1`, and conflicts with the vendor `once-bin` package. The launcher refuses an unpatched binary because the integration depends on proxy and backup behavior, not just API availability. The account must complete rootless Docker setup before installing or launching ONCE; run `omarchy-migrate` if setup remains pending.
+The optional installer uses the source-built `once-rootless` package from omarchy-pkgs. It provides the `once` executable, version `v0.3.2-omarchy2`, and conflicts with the vendor `once-bin` package. The launcher requires the patched proxy, backup and service readiness behavior. The account must complete rootless Docker setup before installing or launching ONCE; run `omarchy-migrate` if setup remains pending.
+
+The installer waits for the background runner to report ready before enabling login startup. The menu offers a retry if the unit is disabled or no longer active.
 
 `omarchy-launch-once` pins the engine socket to the current user's `/run/user/<uid>` directory, clears Docker environment overrides, checks that the engine reports rootless operation, and selects the `omarchy-once` namespace. It sets `ONCE_ROOTLESS=1`, disables ONCE's binary self-updater, and uses a private umask for backups. The package manager owns binary updates. The user service uses the same launcher implementation through its packaged absolute path.
 
