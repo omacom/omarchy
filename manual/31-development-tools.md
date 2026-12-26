@@ -30,7 +30,7 @@ Mise only manages the runtimes you set up from _Install > Development_ or with `
 
 ## Podman
 
-[Podman](https://podman.io/) runs containers without a root daemon. Use `podman run`, `podman build`, and `podman compose up`; the `d` alias also runs Podman. Compose uses Docker Compose with the rootless Podman backend by default, without installing Docker Engine. Explicit provider overrides in `containers.conf` or `PODMAN_COMPOSE_PROVIDER` are respected. The authenticated Windows helper uses Podman Compose separately. Press `Super + Shift + D` for [Podman TUI](https://github.com/containers/podman-tui), the terminal interface for containers, pods, images, volumes, and networks. You can also launch it with `omarchy launch podman-tui`. [Podman Desktop](https://podman-desktop.io/) remains available from the application launcher or `omarchy launch podman` for graphical management.
+[Podman](https://podman.io/) runs containers without a root daemon. Use `podman run`, `podman build`, and `podman compose up`; the `d` alias also runs Podman. Compose uses Docker Compose with the rootless Podman backend by default, without installing Docker Engine. Explicit provider overrides in `containers.conf` or `PODMAN_COMPOSE_PROVIDER` are respected. The authenticated Windows helper uses Podman Compose separately. Press `Super + Shift + D` for [Podman TUI](https://github.com/containers/podman-tui), the terminal interface for containers, pods, images, volumes, and networks. You can also launch it with `omarchy launch podman-tui`. On x86, [Podman Desktop](https://podman-desktop.io/) is available from the application launcher or `omarchy launch podman` for graphical management. Arch Linux ARM does not currently package Podman Desktop.
 
 Development containers run as your user. You do not need sudo or membership in a privileged group. Container images and volumes belong to your account; `sudo podman` has a separate store. The Windows VM uses that root-owned store and asks for authorization when needed.
 
@@ -48,6 +48,8 @@ journalctl --user -u omarchy-db-redis.service
 ```
 
 Services start when your user manager starts, normally at login. Stopping a service stops it for the current session; use `systemctl --user mask --now omarchy-db-redis.service` to keep it stopped across logins, and `systemctl --user unmask omarchy-db-redis.service` followed by `systemctl --user start omarchy-db-redis.service` to restore it. To keep services running after logout, enable lingering deliberately with `sudo loginctl enable-linger "$USER"`.
+
+MySQL and MariaDB both use localhost port 3306. To install both, install one first, change its `PublishPort` to a free port such as `127.0.0.1:3307:3306`, run `systemctl --user daemon-reload`, and restart that service before installing the other. If the first start of a new database fails, the installer leaves its files and data for inspection without enabling automatic restarts or login startup.
 
 Definitions live under `~/.config/containers/systemd/` (or `$XDG_CONFIG_HOME/containers/systemd/` when configured). The container names are `omarchy-db-mysql8`, `omarchy-db-postgres18`, `omarchy-db-mariadb11`, `omarchy-db-redis`, `omarchy-db-mongodb`, and `omarchy-db-mssql`; their service names add `.service`, and their data volumes add `-data`. Manage their lifecycle through systemd; Podman TUI can inspect the containers and logs. Service restarts recreate the container while retaining its named volume. Changes outside the mounted database data directory are disposable.
 

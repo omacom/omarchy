@@ -58,6 +58,10 @@ exec "$@"
     log.write_text('')
     result = subprocess.run([str(launcher)], env=dict(environment, FAIL_SOCKET='1'))
     assert result.returncode != 0 and 'desktop ' not in log.read_text()
+    (binary / 'desktop').unlink()
+    log.write_text('')
+    result = subprocess.run([str(launcher)], env=environment, capture_output=True)
+    assert result.returncode != 0 and b'podman-tui' in result.stderr and not log.read_text()
     script(binary / 'omarchy-launch-tui', '''#!/bin/bash
 printf '%s\\n' "$@" >>"$TEST_LOG"
 ''')

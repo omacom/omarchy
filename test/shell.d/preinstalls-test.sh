@@ -178,7 +178,23 @@ cp "$ROOT/applications/YouTube.desktop" "$launchers/" # as /etc/skel seeds it
 refresh_region() {
   HOME="$region_home" PATH="$refresh_bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_REGION_FILE="$test_tmp/region" "$ROOT/bin/omarchy-refresh-applications" "$@"
 }
-refresh_region
+for platform in aarch64 x86; do
+  fake_platform "$test_tmp" "$platform"
+  "$ROOT/bin/omarchy-install-preinstalls" >/dev/null
+  installed=$(<"$pkg_log")
+  "$ROOT/bin/omarchy-remove-preinstalls" >/dev/null
+  [[ $(<"$pkg_log") == "$installed" ]] || fail "$platform: preinstall restore and removal disagree"
+  refresh_region
+  grep -qx podman-tui <<<"$installed" && [[ -f "$launchers/Podman TUI.desktop" ]] || fail "$platform: Podman TUI unavailable"
+  if [[ $platform == "x86" ]]; then
+    grep -qx podman-desktop <<<"$installed" && [[ -f $launchers/io.podman_desktop.PodmanDesktop.desktop ]] ||
+      fail "x86: preinstalls do not restore Podman Desktop"
+  else
+    ! grep -qx podman-desktop <<<"$installed" && [[ ! -e $launchers/io.podman_desktop.PodmanDesktop.desktop ]] ||
+      fail "ARM: preinstalls try to install or launch unavailable Podman Desktop"
+  fi
+done
+pass "preinstalls and regional launchers include Podman TUI everywhere and Desktop on x86"
 [[ -f "$launchers/Bilibili.desktop" && -f "$launchers/Zoom.desktop" ]] || fail "a region installs the launchers on its list"
 for missing in X "Google Maps" Spotify HEY; do
   [[ ! -e "$launchers/$missing.desktop" ]] || fail "a region installs no launcher its list leaves off" "$missing"

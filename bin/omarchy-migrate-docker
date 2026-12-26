@@ -20,7 +20,8 @@ if (( migration_uid == 0 )); then
 fi
 export XDG_RUNTIME_DIR="/run/user/$migration_uid"
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-if ! systemctl --user show-environment >/dev/null; then
+source "$OMARCHY_PATH/install/helpers/docker-compat.sh"
+if ! docker_selection=$(docker_manager_selection); then
   echo "Log in as $USER and rerun omarchy migrate docker. Docker has not been changed." >&2
   exit 1
 fi
@@ -49,8 +50,15 @@ fi
 sudo python3 "$OMARCHY_PATH/default/podman/allocate-subids.py" "$USER"
 
 omarchy-pkg-add podman docker-compose podman-compose
+launchers=()
 if [[ ! -f $HOME/.local/state/omarchy/preinstalls-removed ]]; then
-  omarchy-pkg-add podman-desktop podman-tui
+  clients=(podman-tui)
+  launchers+=("Podman TUI.desktop")
+  if omarchy-hw-x86; then
+    clients+=(podman-desktop)
+    launchers+=(io.podman_desktop.PodmanDesktop.desktop)
+  fi
+  omarchy-pkg-add "${clients[@]}"
 fi
 
 # Check every workload before stopping any. Windows keeps its external disk;
@@ -88,10 +96,9 @@ sudo systemctl --global enable podman.socket podman-restart.service
 systemctl --user enable --now podman.socket
 systemctl --user enable podman-restart.service
 
-if [[ ! -f $HOME/.local/state/omarchy/preinstalls-removed ]]; then
-  install -Dm644 "$OMARCHY_PATH/applications/io.podman_desktop.PodmanDesktop.desktop" "$HOME/.local/share/applications/io.podman_desktop.PodmanDesktop.desktop"
-  install -Dm644 "$OMARCHY_PATH/applications/Podman TUI.desktop" "$HOME/.local/share/applications/Podman TUI.desktop"
-fi
+for launcher in "${launchers[@]}"; do
+  install -Dm644 "$OMARCHY_PATH/applications/$launcher" "$HOME/.local/share/applications/$launcher"
+done
 
 # The old TUI wrapper is gone even when Docker stays. Retire only the two
 # shipped launcher versions (authenticated wrapper and direct Lazydocker).
@@ -185,9 +192,8 @@ fi
 # Refresh activation only after the package transaction. A failed replacement
 # must not redirect Docker clients to a different store.
 systemctl --user daemon-reload
-if [[ -n $docker_provider && -z ${DOCKER_CONTEXT:-} ]]; then
-  export DOCKER_HOST="${DOCKER_HOST:-unix://$XDG_RUNTIME_DIR/podman/podman.sock}"
-  dbus-update-activation-environment --systemd DOCKER_HOST
+if [[ -n $docker_provider ]]; then
+  publish_docker_default "$docker_selection"
 fi
 
 # Retired package config may be a .pacsave after the package transaction. Keep

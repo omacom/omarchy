@@ -1,6 +1,7 @@
 [Desktop Entry]
 Version=1.0
 Name=Podman
+TryExec=/usr/bin/podman-desktop
 Exec=omarchy-launch-podman
 Terminal=false
 Type=Application

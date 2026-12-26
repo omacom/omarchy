@@ -83,6 +83,10 @@ project = copy.deepcopy(container)
 project['HostConfig']['NetworkMode'] = 'project_default'
 project['NetworkSettings']['Networks'] = {'project_default': {'Aliases': ['db']}}
 custom_cases.append(('custom networking', project))
+for key, value in [('ShmSize', 0), ('IpcMode', 'host'), ('PortBindings', {'80/tcp': [{'HostIp': '0.0.0.0', 'HostPort': '8080'}]})]:
+    changed = copy.deepcopy(project)
+    changed['HostConfig'][key] = value
+    custom_cases.append(({'ShmSize': 'ShmSize', 'IpcMode': 'custom IPC', 'PortBindings': 'localhost port'}[key], changed))
 for networks in ({'bridge': {}, 'project_net': {'Aliases': ['db']}}, {'project_net': {}}, {}):
     changed = copy.deepcopy(container)
     changed['NetworkSettings']['Networks'] = networks
@@ -120,7 +124,16 @@ for expected_error, changed in custom_cases:
         else:
             raise AssertionError(f'custom {expected_error} passed batch preflight')
         assert not calls, f'workloads changed before rejecting custom {expected_error}: {calls}'
+project['Mounts'][0]['Name'] = container['Mounts'][0]['Name']
+migration.inspect = lambda engine, kind, name: {'redis': container, 'postgres18': project}[name] if kind == 'container' else inspect_volume(engine, kind, name)
+try:
+    migration.main()
+except ValueError as error:
+    assert not isinstance(error, migration.NetworkReview) and 'shared volumes' in str(error), error
+else:
+    raise AssertionError('a project network hid a shared volume')
 migration.inspect = inspect_volume
+print('ok - custom networks cannot mask shared volumes, IPC, port or shared-memory blockers')
 print('ok - additional, replacement and disconnected networks fail preflight before any workload changes')
 print('ok - missing or invalid shared-memory sizes fail preflight before any workload changes')
 print('ok - volume subpaths fail preflight before any workload changes')

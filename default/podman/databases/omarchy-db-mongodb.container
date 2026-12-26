@@ -21,10 +21,5 @@ Environment=MONGO_INITDB_ROOT_PASSWORD=admin123
 
 [Service]
 RuntimeDirectory=%N
-Restart=on-failure
-RestartSec=5
 TimeoutStartSec=900
 TimeoutStopSec=130
-
-[Install]
-WantedBy=default.target

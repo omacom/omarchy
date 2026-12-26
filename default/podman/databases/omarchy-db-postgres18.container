@@ -20,10 +20,5 @@ Environment=POSTGRES_HOST_AUTH_METHOD=trust
 
 [Service]
 RuntimeDirectory=%N
-Restart=on-failure
-RestartSec=5
 TimeoutStartSec=900
 TimeoutStopSec=130
-
-[Install]
-WantedBy=default.target

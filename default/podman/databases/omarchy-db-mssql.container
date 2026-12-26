@@ -22,10 +22,5 @@ Environment=MSSQL_SA_PASSWORD=@dmin123
 
 [Service]
 RuntimeDirectory=%N
-Restart=on-failure
-RestartSec=5
 TimeoutStartSec=900
 TimeoutStopSec=130
-
-[Install]
-WantedBy=default.target

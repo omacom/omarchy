@@ -20,10 +20,5 @@ Exec=redis-server --appendonly yes
 
 [Service]
 RuntimeDirectory=%N
-Restart=on-failure
-RestartSec=5
 TimeoutStartSec=900
 TimeoutStopSec=130
-
-[Install]
-WantedBy=default.target

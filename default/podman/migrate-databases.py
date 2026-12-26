@@ -295,15 +295,6 @@ def validate(container):
     if health.get("StartInterval"):
         raise ValueError(f"{name}: custom health start intervals require an explicit configuration")
     host = container["HostConfig"]
-    if host.get("NetworkMode") not in ("default", "bridge"):
-        raise NetworkReview(f"{name}: custom networking requires its original Compose definition")
-    # Connecting another network does not update HostConfig.NetworkMode.
-    # Only the stock bridge attachment can be recreated without losing intent.
-    networks = container.get("NetworkSettings", {}).get("Networks") or {}
-    if set(networks) != {"bridge"}:
-        raise NetworkReview(f"{name}: custom network attachments require its original Compose definition")
-    if any(networks["bridge"].get(key) for key in ("IPAMConfig", "Links", "DriverOpts", "Aliases")):
-        raise NetworkReview(f"{name}: custom network addressing or aliases need an explicit migration")
     if not isinstance(host.get("ShmSize"), int) or host["ShmSize"] <= 0:
         raise ValueError(f"{name}: unsupported ShmSize")
     if host.get("PidMode") or host.get("UTSMode") or host.get("UsernsMode"):
@@ -320,6 +311,17 @@ def validate(container):
             if not max(1, minimum) <= int(binding["HostPort"]) <= 65535:
                 raise ValueError(f"{name}: published port needs explicit handling; host policy will not be weakened")
     validate_volumes(container)
+
+    # NetworkReview is deferrable only after every other container check.
+    if host.get("NetworkMode") not in ("default", "bridge"):
+        raise NetworkReview(f"{name}: custom networking requires its original Compose definition")
+    # Connecting another network does not update HostConfig.NetworkMode.
+    # Only the stock bridge attachment can be recreated without losing intent.
+    networks = container.get("NetworkSettings", {}).get("Networks") or {}
+    if set(networks) != {"bridge"}:
+        raise NetworkReview(f"{name}: custom network attachments require its original Compose definition")
+    if any(networks["bridge"].get(key) for key in ("IPAMConfig", "Links", "DriverOpts", "Aliases")):
+        raise NetworkReview(f"{name}: custom network addressing or aliases need an explicit migration")
     return name
 
 
@@ -534,6 +536,9 @@ def main():
     for container in containers:
         try:
             validate(container)
+        except NetworkReview as error:
+            # Mounts are valid, but their Docker volumes may be custom or shared.
+            blockers.append(error)
         except ValueError as error:
             blockers.append(error)
             continue
@@ -542,11 +547,8 @@ def main():
             if volume.get("Options") or mount["Name"] in volumes:
                 blockers.append(ValueError(f'{container["Name"].lstrip("/")}: custom or shared volumes require an explicit transfer'))
             volumes.add(mount["Name"])
-    if blockers:
-        message = "\n".join(map(str, blockers))
-        if check_only and not check_completed and all(isinstance(error, NetworkReview) for error in blockers):
-            raise NetworkReview(message)
-        raise ValueError(message)
+    if blockers and not (check_only and not check_completed and all(isinstance(error, NetworkReview) for error in blockers)):
+        raise ValueError("\n".join(map(str, blockers)))
     if check_completed:
         for container in containers:
             name = container["Name"].lstrip("/")
@@ -555,25 +557,25 @@ def main():
                     (container["HostConfig"].get("RestartPolicy") or {}).get("Name") != "no"):
                 raise ValueError(f"{name}: completed transfer changed; Docker must remain available for recovery")
         return
-    if not check_only:
-        # Check all destination names before stopping the first source.
-        for container in containers:
-            name = container["Name"].lstrip("/")
-            if exists("container", name):
-                target = inspect("podman", "container", name)
-                if not completed(container, target):
-                    raise ValueError(f"{name}: an existing Podman container needs review; no completed transfer matches it")
-                continue
-            if completion_path(container["Id"]).exists():
-                raise ValueError(f"{name}: a previously migrated destination is missing; inspect retained data before retrying")
-            for mount in container.get("Mounts", []):
-                if exists("volume", destination_volume(container, mount)):
-                    raise ValueError(f"{name}: destination volume already exists; retained it for inspection")
-    if check_only:
-        for container in containers:
+    # A destination collision or missing receipt must also block --keep-networks.
+    for container in containers:
+        name = container["Name"].lstrip("/")
+        if exists("container", name):
+            target = inspect("podman", "container", name)
+            if not completed(container, target):
+                raise ValueError(f"{name}: an existing Podman container needs review; no completed transfer matches it")
+            continue
+        if completion_path(container["Id"]).exists():
+            raise ValueError(f"{name}: a previously migrated destination is missing; inspect retained data before retrying")
+        for mount in container.get("Mounts", []):
+            if exists("volume", destination_volume(container, mount)):
+                raise ValueError(f"{name}: destination volume already exists; retained it for inspection")
+    if blockers:
+        raise NetworkReview("\n".join(map(str, blockers)))
+    for container in containers:
+        if check_only:
             print(f'{container["Name"].lstrip("/")}: ready for local rootless migration')
-    if not check_only:
-        for container in containers:
+        else:
             migrate(container)
 
 

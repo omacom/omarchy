@@ -22,6 +22,9 @@ SH
 cat >"$test_dir/bin/systemctl" <<'SH'
 #!/bin/bash
 echo "systemctl $*" >>"$TEST_LOG"
+if [[ $2 == start && $3 == "${FAIL_START:-}" ]]; then
+  exit 1
+fi
 [[ $* != *'--property=LoadState'* ]] || echo "$TEST_LOAD_STATE"
 exit 0
 SH
@@ -61,6 +64,26 @@ printf '\n# user customization\n' >>"$XDG_CONFIG_HOME/containers/systemd/omarchy
 grep -q '# user customization' "$XDG_CONFIG_HOME/containers/systemd/omarchy-db-redis.container" || fail "custom definition overwritten"
 pass "Quadlet install is native, private, deduplicated and preserves customization"
 
+quadlets="$XDG_CONFIG_HOME/containers/systemd"
+run_install MySQL || fail "first MySQL installation" "$(<"$test_dir/output")"
+! run_install MongoDB MariaDB || fail "a later MariaDB install can steal MySQL's port at login"
+[[ ! -e $quadlets/omarchy-db-mariadb11.container && ! -e $quadlets/omarchy-db-mongodb.container ]] ||
+  fail "a conflict in a later selection wrote Quadlets"
+sed -i 's/:3306:3306/:3307:3306/' "$quadlets/omarchy-db-mysql8.container"
+FAIL_START=omarchy-db-mariadb11.service
+! FAIL_START=$FAIL_START run_install MariaDB || fail "failed first start reported success"
+grep -qx "systemctl --user start $FAIL_START" "$TEST_LOG" || fail "a reconfigured MySQL port still blocks MariaDB"
+[[ -f $quadlets/omarchy-db-mariadb11-data.volume ]] || fail "failed start discarded the data definition"
+! grep -Eq '^(WantedBy|Restart)=' "$quadlets/omarchy-db-mariadb11.container" || fail "failed start enabled automatic retries"
+grep -qx 'WantedBy=default.target' "$quadlets/omarchy-db-mysql8.container" || fail "MySQL no longer starts at login"
+(
+  export XDG_CONFIG_HOME="$test_dir/reverse"
+  run_install MariaDB || fail "first MariaDB installation" "$(<"$test_dir/output")"
+  ! run_install MySQL || fail "a later MySQL install can steal MariaDB's port at login"
+  [[ ! -e $XDG_CONFIG_HOME/containers/systemd/omarchy-db-mysql8.container ]] || fail "conflict wrote a MySQL Quadlet"
+)
+pass "separate installs preserve port 3306 in both orders; failed first starts stay disabled"
+
 # Use the real generator to catch unsupported keys and accidental loss of
 # persistent mounts, local-only ports, or protection against name replacement.
 generator=/usr/lib/systemd/system-generators/podman-system-generator
@@ -72,6 +95,14 @@ if [[ -x $generator ]]; then
   [[ $(grep -c '^ExecStart=.*--publish 127.0.0.1:' "$test_dir/generated") == 6 ]] || fail "database exposed beyond localhost"
   ! grep -q '^After=podman-user-wait-network-online' "$test_dir/generated" || fail "database waits for an inactive network target"
   pass "all six definitions generate rootless database services"
+  mkdir "$test_dir/units"
+  QUADLET_UNIT_DIRS="$quadlets" "$generator" --user "$test_dir/units" >"$test_dir/generator-log" 2>&1 ||
+    fail "installed Quadlets generate valid services" "$(<"$test_dir/generator-log")"
+  wants="$test_dir/units/default.target.wants"
+  [[ -L $wants/omarchy-db-mysql8.service && ! -L $wants/omarchy-db-mariadb11.service ]] ||
+    fail "only successfully started databases belong to default.target"
+  grep -qx 'Restart=on-failure' "$test_dir/units/omarchy-db-mysql8.service" || fail "successful database lost restart policy"
+  pass "Quadlet enables automatic restarts and login startup only after successful installation"
 else
   skip "Quadlet generator unavailable; generated database services not checked"
 fi

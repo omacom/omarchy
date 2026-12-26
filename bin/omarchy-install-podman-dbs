@@ -46,9 +46,30 @@ for db in "${choices[@]}"; do
   fi
 done
 
-if [[ -v selected[mysql8] && -v selected[mariadb11] ]]; then
-  echo "MySQL and MariaDB both use localhost port 3306. Install one, then configure a different port before adding the other." >&2
-  exit 1
+# A stopped peer can still claim 3306 at the next login. Only accept an
+# existing definition if its localhost port has unambiguously been changed.
+if [[ -v selected[mysql8] || -v selected[mariadb11] ]]; then
+  peer=mysql8
+  if [[ -v selected[mysql8] ]]; then
+    peer=mariadb11
+  fi
+  definition="$quadlet_dir/omarchy-db-$peer.container"
+  if [[ -v selected[$peer] ]]; then
+    echo "MySQL and MariaDB both use localhost port 3306. Install one, then configure a different port before adding the other." >&2
+    exit 1
+  elif [[ -e $definition || -L $definition ]]; then
+    mapping=$(sed -nE 's/^[[:space:]]*PublishPort[[:space:]]*=[[:space:]]*//p' "$definition")
+    if [[ ! $mapping =~ ^127\.0\.0\.1:([0-9]{1,5}):3306(/tcp)?$ ]] || (( 10#${BASH_REMATCH[1]} == 3306 )); then
+      echo "Check $definition and configure a different localhost port before adding another database on 3306." >&2
+      exit 1
+    fi
+  else
+    load_state=$(systemctl --user show "omarchy-db-$peer.service" --property=LoadState --value)
+    if [[ $load_state != "not-found" ]]; then
+      echo "Check omarchy-db-$peer.service before adding another database on localhost port 3306." >&2
+      exit 1
+    fi
+  fi
 fi
 
 # Preflight every choice before creating definitions or starting a database.
@@ -72,20 +93,25 @@ for name in "${names[@]}"; do
 done
 
 umask 077
+templates="$OMARCHY_PATH/default/podman/databases"
+mkdir -p "$service_dir"
 for name in "${names[@]}"; do
   unit="omarchy-db-$name"
-  # noclobber also protects files created after preflight. On failure retain
-  # definitions and data for inspection instead of attempting destructive cleanup.
-  (set -o noclobber; cat "$OMARCHY_PATH/default/podman/databases/$unit-data.volume" >"$quadlet_dir/$unit-data.volume")
-  mkdir -p "$service_dir"
-  mkdir "$service_dir/$unit.service.d"
-  (set -o noclobber; cat "$OMARCHY_PATH/default/podman/databases/lifecycle.conf" >"$service_dir/$unit.service.d/10-omarchy-lifecycle.conf")
-  (set -o noclobber; cat "$OMARCHY_PATH/default/podman/databases/$unit.container" >"$quadlet_dir/$unit.container")
-done
-
-systemctl --user daemon-reload
-for name in "${names[@]}"; do
-  unit="omarchy-db-$name"
-  systemctl --user start "$unit.service"
+  (
+    # Never replace a file created after preflight. Keep the same descriptor
+    # through startup, even if someone edits the path during the image pull.
+    set -o noclobber
+    cat "$templates/$unit-data.volume" >"$quadlet_dir/$unit-data.volume"
+    mkdir "$service_dir/$unit.service.d"
+    cat "$templates/lifecycle.conf" >"$service_dir/$unit.service.d/10-omarchy-lifecycle.conf"
+    exec {definition_fd}>"$quadlet_dir/$unit.container"
+    cat "$templates/$unit.container" >&"$definition_fd"
+    systemctl --user daemon-reload
+    # A failed start retains the definition and data for inspection, but
+    # cannot keep retrying or take a port from another service at login.
+    systemctl --user start "$unit.service"
+    cat "$templates/autostart.conf" >&"$definition_fd"
+  )
   echo "Started $unit.service. Logs: journalctl --user -u $unit.service"
 done
+systemctl --user daemon-reload

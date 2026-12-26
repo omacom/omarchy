@@ -19,12 +19,10 @@ else
   pacman -Qq >/dev/null
 fi
 
-systemctl --user show-environment >/dev/null
+source "$OMARCHY_PATH/install/helpers/docker-compat.sh"
+docker_selection=$(docker_manager_selection)
 omarchy-pkg-add podman-docker
 systemctl --user enable --now podman.socket
 systemctl --user daemon-reload
-if [[ -z ${DOCKER_HOST:-} && -z ${DOCKER_CONTEXT:-} ]]; then
-  export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/podman/podman.sock"
-  dbus-update-activation-environment --systemd DOCKER_HOST
-fi
+publish_docker_default "$docker_selection"
 echo "Docker compatibility is installed. Open a new login session to refresh terminal environments."

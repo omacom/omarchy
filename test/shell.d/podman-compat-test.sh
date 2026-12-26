@@ -20,14 +20,20 @@ for command in systemctl omarchy-pkg-add omarchy-pkg-drop dbus-update-activation
 #!/bin/bash
 echo "${0##*/} $*" >>"$TEST_LOG"
 case "${0##*/} $*" in
-  "systemctl --user show-environment") printf '%s\n' "${MANAGER_ENV:-}" ;;
+  "systemctl --user show-environment")
+    if [[ -e $TEST_LOG.reloaded && -v AFTER_RELOAD ]]; then
+      printf '%s\n' "$AFTER_RELOAD"
+    else
+      printf '%s\n' "${MANAGER_ENV:-}"
+    fi ;;
+  "systemctl --user daemon-reload") touch "$TEST_LOG.reloaded" ;;
   "omarchy-pkg-drop podman-docker") exit "${DROP_STATUS:-0}" ;;
 esac
 SH
 done
 chmod +x "$test_dir/bin/"*
-export PATH="$test_dir/bin:$PATH"
-unset DOCKER_HOST DOCKER_CONTEXT
+export PATH="$test_dir/bin:$ROOT/bin:$PATH"
+unset DOCKER_HOST DOCKER_CONTEXT MANAGER_ENV AFTER_RELOAD
 
 for TEST_PROVIDER in docker docker-git; do
   : >"$TEST_LOG"
@@ -44,8 +50,22 @@ for variable in DOCKER_HOST DOCKER_CONTEXT; do
   : >"$TEST_LOG"
   env "$variable=custom" "$ROOT/bin/omarchy-install-docker-compat" >"$test_dir/output" 2>&1
   ! grep -q '^dbus-update' "$TEST_LOG" || fail "explicit $variable overwritten"
+  : >"$TEST_LOG"
+  MANAGER_ENV=$'OTHER=value\n'"$variable=remote" "$ROOT/bin/omarchy-install-docker-compat" >"$test_dir/output" 2>&1
+  ! grep -q '^dbus-update' "$TEST_LOG" || fail "manager-only $variable overwritten"
 done
 managed="DOCKER_HOST=unix://$XDG_RUNTIME_DIR/podman/podman.sock"
+for AFTER_RELOAD in 'DOCKER_HOST=ssh://remote' "$managed"; do
+  : >"$TEST_LOG"
+  rm -f "$TEST_LOG.reloaded"
+  AFTER_RELOAD="$AFTER_RELOAD" "$ROOT/bin/omarchy-install-docker-compat" >"$test_dir/output" 2>&1
+  if [[ $AFTER_RELOAD == "$managed" ]]; then
+    grep -q '^dbus-update' "$TEST_LOG" || fail "the generator default did not reach D-Bus"
+  else
+    ! grep -q '^dbus-update' "$TEST_LOG" || fail "a new manager selection was overwritten"
+  fi
+done
+pass "compatibility install preserves shell and manager selections, including changes during setup"
 for MANAGER_ENV in '' 'DOCKER_HOST=ssh://remote' "$managed.other"; do
   : >"$TEST_LOG"
   MANAGER_ENV="$MANAGER_ENV" DOCKER_HOST="${managed#*=}" "$ROOT/bin/omarchy-remove-docker-compat" >"$test_dir/output" 2>&1
@@ -89,31 +109,58 @@ TEST_DB_FAIL=1
 pass "package repair preserves existing engines and refuses unreadable package state"
 
 # Exercise the real batch preflight and the caller's distinction between a
-# project requiring its own networks and a failed inspection. Redirect only
-# the machine lock; no host engine, package manager or service is touched.
+# project requiring its own networks and a failed inspection. Redirect the
+# machine lock and pinned Podman binary; all engine and system calls are fixtures.
 (
   export HOME="$test_dir/home" TEST_PROVIDER=docker TEST_DB_FAIL=0
   mkdir -p "$HOME/.local/state/omarchy"
   touch "$HOME/.local/state/omarchy/preinstalls-removed" "$test_dir/lock"
-  sed "s|^migration_lock_path=.*|migration_lock_path=$test_dir/lock|" "$ROOT/bin/omarchy-migrate-docker" >"$test_dir/migrate"
+  sed -e "s|^migration_lock_path=.*|migration_lock_path=$test_dir/lock|" \
+    -e 's|$OMARCHY_PATH/default/podman/migrate-databases.py|'"$test_dir/migrate-databases.py"'|g' \
+    "$ROOT/bin/omarchy-migrate-docker" >"$test_dir/migrate"
+  sed "s|/usr/bin/podman|$test_dir/bin/podman|g" "$ROOT/default/podman/migrate-databases.py" >"$test_dir/migrate-databases.py"
   cat >"$test_dir/bin/sudo" <<'SH'
 #!/bin/bash
 case "$*" in
   '/usr/bin/systemd-tmpfiles --create -') cat >/dev/null ;;
   "python3 $OMARCHY_PATH/default/podman/allocate-subids.py "* | 'systemctl start docker.socket' | 'systemctl --global enable podman.socket podman-restart.service') ;;
   'docker --host unix:///var/run/docker.sock ps '*)
+    [[ ${EMPTY_ENGINE:-0} == 0 ]] || exit 0
     printf '%064d project-db\n' 1 ;;
   '/usr/bin/docker --host unix:///var/run/docker.sock info '*)
     echo '["name=seccomp,profile=builtin"]' ;;
   '/usr/bin/docker --host unix:///var/run/docker.sock container inspect project-db')
     [[ ${FAIL_INSPECT:-0} == 0 ]] || exit 1
-    printf '[{"Id":"%064d","Name":"/project-db","Config":{},"HostConfig":{"NetworkMode":"project_default"}}]\n' 1 ;;
+    mount='{"Type":"volume","Name":"project-data","Driver":"local","Destination":"/data","RW":true}'
+    [[ ${BLOCKER:-} != bind ]] || mount='{"Type":"bind","Source":"/srv/data","Destination":"/data"}'
+    printf '[{"Id":"%064d","Name":"/project-db","Config":{},"HostConfig":{"NetworkMode":"project_default","ShmSize":67108864},"Mounts":[%s]}]\n' 1 "$mount" ;;
+  '/usr/bin/docker --host unix:///var/run/docker.sock volume inspect project-data')
+    case ${BLOCKER:-} in
+      custom) echo '[{"Options":{"type":"nfs"}}]' ;;
+      unreadable) exit 1 ;;
+      *) echo '[{"Options":null}]' ;;
+    esac ;;
+  'test -f '*) exit 1 ;;
+  'python3 -') cat >/dev/null ;;
+  'systemctl disable --now docker.socket docker.service' | 'systemctl daemon-reload' | 'systemctl restart systemd-resolved' | \
+  'pacman -S --needed --noconfirm --ask 4 podman-docker' | 'ufw '*) echo "sudo $*" >>"$TEST_LOG" ;;
   *) echo "unexpected $*" >>"$TEST_LOG"; exit 1 ;;
 esac
 SH
-  printf '#!/bin/bash\n[[ $* == "--remote=false info" ]]\n' >"$test_dir/bin/podman"
-  printf '#!/bin/bash\n[[ $1 == "--user" ]]\n' >"$test_dir/bin/systemctl"
+  cat >"$test_dir/bin/podman" <<'SH'
+#!/bin/bash
+case "$*" in
+  '--remote=false info') exit 0 ;;
+  '--remote=false container exists project-db') exit 1 ;;
+  '--remote=false volume exists omarchy-migrated-project-data') [[ ${BLOCKER:-} == collision ]] ;;
+  *) exit 125 ;;
+esac
+SH
+  printf '#!/bin/bash\n[[ $* != "is-active "* && $* != "is-enabled "* ]] || exit 1\necho "systemctl $*" >>"$TEST_LOG"\nif [[ $* == "--user show-environment" ]]; then echo "${MANAGER_ENV:-}"; fi\n' >"$test_dir/bin/systemctl"
   printf '#!/bin/bash\ncase "$*" in "-T "*) exit 127 ;; "-Qq"*) echo docker ;; *) exit 1 ;; esac\n' >"$test_dir/bin/pacman"
+  printf '#!/bin/bash\n[[ $1 == "-nG" ]] && echo users || exec /usr/bin/id "$@"\n' >"$test_dir/bin/id"
+  printf '#!/bin/bash\necho "state $*" >>"$TEST_LOG"\n' >"$test_dir/bin/omarchy-state"
+  printf '#!/bin/bash\n[[ $1 == ufw ]]\n' >"$test_dir/bin/omarchy-cmd-present"
   chmod +x "$test_dir/bin/"*
   : >"$TEST_LOG"
   launcher="$HOME/.local/share/applications/Docker.desktop"
@@ -142,8 +189,41 @@ DESKTOP
   pass "retaining Docker retires the obsolete stock launcher but preserves custom files and symlinks"
   ! bash "$test_dir/migrate" >"$test_dir/output" 2>&1 || fail "manual transfer reports success with an unsupported network"
   ! FAIL_INSPECT=1 bash "$test_dir/migrate" --keep-networks >"$test_dir/output" 2>&1 || fail "failed inspection was treated as a network blocker"
-  ! grep -Eq '^unexpected |podman-docker|dbus-update' "$TEST_LOG" || fail "blocked migration touched Docker workloads or API" "$(<"$TEST_LOG")"
-  pass "project networks keep Docker intact without blocking setup or hiding inspection failures"
+  for BLOCKER in bind custom unreadable collision; do
+    ! BLOCKER=$BLOCKER bash "$test_dir/migrate" --keep-networks >"$test_dir/output" 2>&1 ||
+      fail "a project network hid a storage blocker: $BLOCKER"
+  done
+  ! grep -Eq '^unexpected |podman-docker|dbus-update|^sudo |podman-tui|podman-desktop' "$TEST_LOG" ||
+    fail "blocked migration changed Docker, its API or the preinstall opt-out" "$(<"$TEST_LOG")"
+  pass "only network-only objections allow side-by-side setup, respecting the preinstall opt-out"
+
+  export EMPTY_ENGINE=1
+  for platform in aarch64 x86; do
+    fake_platform "$test_dir" "$platform"
+    export HOME="$test_dir/$platform"
+    for selection in 'DOCKER_HOST=ssh://remote' 'DOCKER_CONTEXT=remote' ''; do
+      : >"$TEST_LOG"
+      MANAGER_ENV="$selection" bash "$test_dir/migrate" --keep-networks >"$test_dir/output" 2>&1 ||
+        fail "$platform: migration of an empty Docker engine" "$(<"$test_dir/output")"
+      if [[ -n $selection ]]; then
+        ! grep -q '^dbus-update' "$TEST_LOG" || fail "$platform: migration overwrote manager-only $selection"
+      else
+        grep -qx 'dbus-update-activation-environment --systemd DOCKER_HOST' "$TEST_LOG" || fail "$platform: migration missed API activation"
+      fi
+    done
+    apps="$HOME/.local/share/applications"
+    grep -qx 'omarchy-pkg-add podman docker-compose podman-compose' "$TEST_LOG" &&
+      grep -qw podman-tui "$TEST_LOG" && [[ -f "$apps/Podman TUI.desktop" ]] &&
+      grep -q '^sudo systemctl disable --now docker.socket' "$TEST_LOG" &&
+      grep -q '^sudo ufw route allow in on podman+' "$TEST_LOG" &&
+      grep -q '^sudo pacman .* podman-docker$' "$TEST_LOG" || fail "$platform: migration skipped core setup" "$(<"$TEST_LOG")"
+    if [[ $platform == "x86" ]]; then
+      grep -qw podman-desktop "$TEST_LOG" && [[ -f $apps/io.podman_desktop.PodmanDesktop.desktop ]] || fail "x86: Desktop not installed"
+    else
+      ! grep -qw podman-desktop "$TEST_LOG" && [[ ! -e $apps/io.podman_desktop.PodmanDesktop.desktop ]] || fail "ARM: migration requests unavailable Desktop"
+    fi
+  done
+  pass "migration preserves remote selections and completes engine and firewall setup on x86 and ARM"
 )
 
 (

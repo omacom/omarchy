@@ -22,19 +22,6 @@ if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-
   touch ~/.local/state/omarchy/preinstalls-removed
   omarchy-restart-hyprctl
 
-  omarchy-pkg-drop \
-    aether \
-    cliamp \
-    libreoffice-fresh \
-    obsidian \
-    podman-desktop \
-    podman-tui \
-    omacut \
-    monologue \
-    omacalc \
-    omawrite \
-    hype \
-    signed \
-    fantasi \
-    flowtunes
+  source "$OMARCHY_PATH/install/helpers/preinstalls.sh" || exit 1
+  omarchy-pkg-drop "${preinstalls[@]}"
 fi
