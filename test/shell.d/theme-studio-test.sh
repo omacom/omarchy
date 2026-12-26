@@ -85,7 +85,7 @@ const [, , root, themes, candidates] = process.argv;
   const requests = [];
   const page = new Function('BOOT', 'studio', 'document', 'window', 'matchMedia', 'setInterval', 'setTimeout', 'fetch',
     fs.readFileSync(path.join(root, 'default/studio/studio.js'), 'utf8') + `
-    return { chatOf, open(key) { activeItem = key; }, loadModelsForAgent, sendPrompt };`);
+    return { adoptNewChat, chatOf, open(key) { activeItem = key; }, loadModelsForAgent, sendPrompt };`);
   const deck = page({ token: 'test', agents: [{ id: 'a' }, { id: 'b' }] },
     { kind: 'theme', update() {}, emptyChat: () => '' }, document, { addEventListener() {} },
     () => ({}), () => {}, () => {}, (url, opts) => new Promise((resolve, reject) => {
@@ -99,11 +99,16 @@ const [, , root, themes, candidates] = process.argv;
   deck.chatOf('sky').messages.push({ role: 'user', text: 'sky' });
   const reset = nodes['btn-reset-chat'].click;
   const offline = reset();
+  nodes['prompt-input'].value = 'next prompt';
+  nodes['send-btn'].click();
+  nodes['queue-list'].click({ target: { closest: () => ({ dataset: { runQueue: '0' } }) } });
+  assert.equal(nodes['prompt-input'].value, 'next prompt');
+  assert.equal(requests.length, 1);
   requests.shift().reject(new Error('offline'));
   await offline;
   assert.equal(deck.chatOf('tea').messages[0].text, 'tea');
   assert.equal(deck.chatOf('tea').queue[0].text, 'pending');
-  assert.ok(nodes['toast-text'].textContent);
+  assert.match(nodes['toast-text'].textContent, /offline/);
 
   const retry = reset();
   deck.open('sky');
@@ -112,6 +117,16 @@ const [, , root, themes, candidates] = process.argv;
   assert.equal(deck.chatOf('tea').messages.length, 0);
   assert.equal(deck.chatOf('tea').queue.length, 0);
   assert.equal(deck.chatOf('sky').messages[0].text, 'sky');
+
+  deck.open('__new__');
+  const pending = reset();
+  deck.adoptNewChat('dusk');
+  deck.open('dusk');
+  requests.shift().reply({ ok: true });
+  await pending;
+  deck.sendPrompt('continue');
+  assert.equal(requests.shift()?.body.theme, 'dusk');
+  deck.open('sky');
 
   const models = id => ({ models: [{ id, label: id }] });
   const first = deck.loadModelsForAgent('a');

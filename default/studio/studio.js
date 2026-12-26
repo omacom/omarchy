@@ -507,8 +507,16 @@
     }
   }
 
+  function resetPending(chat) {
+    if (!chat.resetting) return false;
+    showToast('Chat is resetting. Try again in a moment.');
+    return true;
+  }
+
   async function sendPrompt(explicitText) {
     if (!activeItem || !AGENTS.length) return;
+    const chat = chatOf(activeItem);
+    if (resetPending(chat)) return;
     if (selectedModel === null) {
       showToast('Models are still loading. Try again in a moment.');
       return;
@@ -520,7 +528,6 @@
       input.value = '';
       input.style.height = 'auto';
     }
-    const chat = chatOf(activeItem);
     const entry = { text, agent: selectedAgent, model: selectedModel };
     if (chat.running) {
       chat.queue.push(entry);
@@ -727,12 +734,18 @@
   $('btn-reset-chat').addEventListener('click', async () => {
     const key = activeItem;
     if (!key) return;
+    const chat = chatOf(key);
+    if (resetPending(chat)) return;
+    chat.resetting = true;
     try {
       await api('POST', '/api/vibe/reset', target(key));
     } catch (err) {
       showToast(`Could not reset chat: ${err.message}. Try again.`);
       return;
+    } finally {
+      chat.resetting = false;
     }
+    if (chats.get(key) !== chat) return;
     chats.delete(key);
     if (activeItem !== key) return;
     renderChat();
@@ -743,7 +756,7 @@
     const run = e.target.closest('[data-run-queue]');
     if (run) {
       const chat = chatOf(activeItem);
-      if (chat.running) return;
+      if (chat.running || resetPending(chat)) return;
       const [entry] = chat.queue.splice(Number(run.dataset.runQueue), 1);
       renderQueue();
       if (entry) dispatchPrompt(activeItem, entry);
