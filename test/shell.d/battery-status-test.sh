@@ -678,3 +678,16 @@ out=$(light_usage 010)
 [[ $out == *'50.0 Wh (80% charged)'* ]] || fail "zero design voltage falls back to live voltage" "$out"
 [[ $out == *'Light load (10s)'* ]] || fail "padded durations are decimal seconds" "$out"
 pass "battery usage falls back from zero sensors and measures decimal durations"
+
+# A higher open-circuit voltage on wake must not look like charging.
+cat >"$usage_dir/bin/systemctl" <<STUB
+#!/bin/bash
+[[ \$1 == suspend ]] || exit 1
+echo '15400.00 0.00' >"$usage_dir/uptime"
+echo 5 >"$usage_dir/suspend_stats/success"
+echo 3975000 >"$bat/charge_now"
+echo 11000000 >"$bat/voltage_now"
+STUB
+out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
+[[ $out == *'0.25 W'* && $out == *'8d 8h'* ]] || fail "voltage recovery hid standby drain" "$out"
+pass "charge-based standby uses one conversion voltage across sleep"

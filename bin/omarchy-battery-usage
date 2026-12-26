@@ -207,8 +207,7 @@ read_machine_name() {
 
 # Aggregate present system batteries (excluding wireless peripherals with
 # scope=Device). Prefer energy_now/energy_full (µWh); on charge-based batteries
-# multiply µAh by voltage_min_design (µV) rather than instantaneous voltage_now
-# so open-circuit voltage recovery during sleep does not skew drain.
+# convert µAh using the same reference voltage at both ends of each phase.
 read_battery_energy_uwh() {
   local supply now_uwh=0 full_uwh=0 count=0
   local e_now e_full c_now c_full v_design
@@ -227,10 +226,8 @@ read_battery_energy_uwh() {
       full_uwh=$(( full_uwh + e_full ))
       (( ++count ))
     elif c_now=$(read_int "$supply/charge_now") && c_full=$(read_int "$supply/charge_full") && (( c_full > 0 )); then
-      if ! v_design=$(read_int "$supply/voltage_min_design") || (( v_design <= 0 )); then
-        v_design=$(read_int "$supply/voltage_now" || true)
-      fi
-      if [[ -n ${v_design:-} ]] && (( v_design > 0 )); then
+      v_design=${reference_uv[$supply]:-0}
+      if (( v_design > 0 )); then
         now_uwh=$(( now_uwh + (c_now * v_design) / 1000000 ))
         full_uwh=$(( full_uwh + (c_full * v_design) / 1000000 ))
         (( ++count ))
@@ -487,6 +484,17 @@ wait_for_battery_power() {
   done
   echo "  Running on battery."
 }
+
+# Capture the fallback once per battery. Voltage can rise during sleep even
+# as charge falls. Instantaneous power measurements still use live voltage.
+declare -A reference_uv=()
+for supply in "$power_supply_path"/*; do
+  [[ -r $supply/charge_full ]] || continue
+  if ! voltage=$(read_int "$supply/voltage_min_design") || (( voltage <= 0 )); then
+    voltage=$(read_int "$supply/voltage_now" || echo 0)
+  fi
+  reference_uv[$supply]=$voltage
+done
 
 # Verify a system battery is present before starting.
 initial_energy=$(read_battery_energy_uwh 2>/dev/null) || {
