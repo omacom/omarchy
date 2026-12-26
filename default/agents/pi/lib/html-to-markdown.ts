@@ -23,7 +23,9 @@ const ENTITIES: Record<string, string> = {
   mdash: "—", hellip: "…", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”",
   laquo: "«", raquo: "»", copy: "©", reg: "®", trade: "™", middot: "·",
   bull: "•", times: "×", deg: "°", euro: "€", pound: "£", larr: "←",
-  rarr: "→", uarr: "↑", darr: "↓", shy: "", zwj: "", zwnj: "",
+  rarr: "→", uarr: "↑", darr: "↓", shy: "", zwj: "\u200d", zwnj: "\u200c",
+  lArr: "⇐", rArr: "⇒", uArr: "⇑", dArr: "⇓",
+  AMP: "&", LT: "<", GT: ">", QUOT: '"', COPY: "©", REG: "®", TRADE: "™",
 };
 
 export function decodeEntities(text: string): string {
@@ -32,7 +34,7 @@ export function decodeEntities(text: string): string {
       const code = name[1] === "x" || name[1] === "X" ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
       return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
     }
-    return ENTITIES[name.toLowerCase()] ?? match;
+    return Object.hasOwn(ENTITIES, name) ? ENTITIES[name] : match;
   });
 }
 
