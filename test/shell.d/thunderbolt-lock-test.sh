@@ -8,7 +8,7 @@ source "$ROOT/install/helpers/thunderbolt-lock-setup.sh"
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 TB_STATE=$T/state.json TB_CONFIG=$T/boltd.conf TB_MARKER=$T/enabled TB_APPROVAL=$T/approval
-TB_RUNTIME=$T/runtime TB_LOCK=$T/root.lock
+TB_RUNTIME=$T/runtime TB_LOCK=$T/root.lock TB_SYSFS=$T/routers
 printf '%s\n' '{"version":1,"enabled":true,"trusted":{},"enrolled":{},"original_authmode":"enabled"}' >"$TB_STATE"
 touch "$TB_MARKER"
 tb_runtime_prepare
@@ -18,8 +18,13 @@ JSON
 edit() { jq "$@" "$T/inventory" >"$T/next"; mv "$T/next" "$T/inventory"; }
 check() { jq -e "$1" "$2" >/dev/null || fail "$1"; }
 reject() { if ("$@") >"$T/output" 2>"$T/error"; then fail "unexpected success: $*"; fi; }
+plug() {
+  mkdir -p "$TB_SYSFS/0-$1"
+  printf '%s\n' "$2" >"$TB_SYSFS/0-$1/unique_id"
+}
 add() {
   edit --arg uid "$1" '.devices += [{Uid:$uid,Name:"Dock",Vendor:"Example",Parent:"host",SysfsPath:("/sys/"+$uid),ConnectTime:1,Status:"connected",Stored:false,Secure:false,Key:"missing",Policy:"default",AuthFlags:"",path:("/devices/"+$uid),inode:$uid}]'
+  plug "$(jq '.devices | length' "$T/inventory")" "$1"
 }
 tb_inventory() { jq '. + {stored:[.devices[] | select(.Stored)]} | .devices |= map(select(.Status!="disconnected"))' "$T/inventory"; }
 tb_properties() { jq -c --arg path "$2" '(.devices + .domains)[] | select(.path==$path)' "$T/inventory"; }
@@ -54,7 +59,8 @@ pass 'boot/unlocked devices are allowed without permanent consent'
   cp "$T/inventory" "$T/slow/inventory"
   cp "$TB_STATE" "$T/slow/state.json"
   T=$T/slow
-  TB_STATE=$T/state.json TB_RUNTIME=$T/runtime TB_MARKER=$T/enabled TB_LOCK=$T/root.lock
+  TB_STATE=$T/state.json TB_RUNTIME=$T/runtime TB_MARKER=$T/enabled TB_LOCK=$T/root.lock TB_SYSFS=$T/routers
+  plug 1 initial
   touch "$TB_MARKER"
   tb_runtime_prepare
   tb_watch_publish
@@ -63,29 +69,34 @@ pass 'boot/unlocked devices are allowed without permanent consent'
   # The controller must still be able to lock, without its own device scan.
   mkfifo "$T/busy" "$T/release"
   exec {busy}<>"$T/busy" {release}<>"$T/release"
-  (
-    tb_inventory() {
-      if [[ -f $T/scanned ]]; then
-        echo scanning >&"$busy"
-        read -rt 5 <&"$release" || return 1
-      fi
-      touch "$T/scanned"
-      jq . "$T/inventory"
-    }
-    tb_watch_publish
-  ) &
-  watcher=$!
-  read -rt 5 <&"$busy" || fail 'watcher never tried the queued admission'
-  (
-    flock -n -x 9 || fail 'a slow Bolt inventory blocked the suspend lock'
-    tb_inventory() { return 1; }
-    tb_lock_change lock
-    tb_lock_confirm
-  ) 9>"$TB_LOCK"
-  echo continue >&"$release"
-  result=0
-  wait "$watcher" || result=$?
-  (( result == 75 )) || fail 'superseded watcher scan did not request fresh reconciliation'
+  preempt_scan() {
+    local stage=$1 watcher result=0
+    (
+      tb_inventory() {
+        local scan
+        scan=$(jq . "$T/inventory")
+        if [[ $stage == "initial" || -f $T/scanned ]]; then
+          echo scanning >&"$busy"
+          read -rt 5 <&"$release" || return 1
+        fi
+        touch "$T/scanned"
+        printf '%s\n' "$scan"
+      }
+      tb_watch_publish
+    ) &
+    watcher=$!
+    read -rt 5 <&"$busy" || fail "watcher never started $stage scan"
+    (
+      flock -n -x 9 || fail 'a slow Bolt inventory blocked the suspend lock'
+      tb_inventory() { return 1; }
+      tb_lock_change lock
+      tb_lock_confirm
+    ) 9>"$TB_LOCK"
+    echo continue >&"$release"
+    wait "$watcher" || result=$?
+    (( result == 75 )) || fail 'superseded watcher scan did not request fresh reconciliation'
+  }
+  preempt_scan revalidation
   check '.mode=="locked" and .trusted.initial!=null and .trusted.queued==null' "$TB_RUNTIME/policy.json"
   check '.mode=="locked" and .available' "$TB_RUNTIME/snapshot.json"
   tb_watch_publish
@@ -118,12 +129,32 @@ pass 'boot/unlocked devices are allowed without permanent consent'
   tb_lock_change unlock
   check '.devices[2].Status=="connected" and .devices[3].Status=="authorized"' "$T/inventory"
   pass 'Bolt outages freeze trust without confirming protection; recovery preserves prior denials'
+
+  add pending
+  preempt_scan initial
+  add later
+  tb_watch_publish
+  tb_lock_change lock
+  tb_lock_change unlock
+  check '.devices[4].Status=="connected" and .devices[5].Status=="authorized"' "$T/inventory"
+  check '.trusted.pending==null and .trusted.later!=null and all(.admit[]; .Uid!="pending")' "$TB_RUNTIME/policy.json"
+  pass 'an interrupted approval scan cannot turn a pending dock into a locked arrival'
+
+  add uncertain
+  : >"$TB_SYSFS/0-7/unique_id"
+  tb_lock_change lock
+  plug 7 uncertain
+  tb_lock_change unlock
+  check '.devices[6].Status=="connected"' "$T/inventory"
+  check '.trusted.uncertain==null and .trusted.later!=null' "$TB_RUNTIME/policy.json"
+  pass 'an incomplete lock inventory preserves existing trust but grants no uncertain admission'
 )
 (
   mkdir "$T/default"
   cp "$T/inventory" "$T/default/inventory"
   cp "$TB_STATE" "$T/default/state.json"
   T=$T/default
+  TB_SYSFS=$T/routers
   TB_STATE=$T/state.json TB_RUNTIME=$T/runtime TB_MARKER=$T/enabled TB_APPROVAL=$T/approval
   touch "$TB_MARKER"
   tb_runtime_prepare
@@ -183,14 +214,14 @@ pass 'boot/unlocked devices are allowed without permanent consent'
 (
   mkdir "$T/secure-temporary"
   T=$T/secure-temporary
+  TB_SYSFS=$T/routers
   TB_STATE=$T/state.json TB_RUNTIME=$T/runtime TB_MARKER=$T/enabled TB_APPROVAL=$T/approval
   printf '%s\n' '{"version":1,"enabled":true,"trusted":{},"enrolled":{}}' >"$TB_STATE"
   printf '%s\n' '{"owner":":1.5","manager":{"AuthMode":"disabled"},"domains":[],"devices":[]}' >"$T/inventory"
   touch "$TB_MARKER"
   tb_runtime_prepare
   add input
-  mkdir "$T/device"
-  printf 'input\n' >"$T/device/unique_id"
+  ln -s "$TB_SYSFS/0-1" "$T/device"
   printf '0\n' >"$T/device/authorized"
   : >"$T/device/key"
   edit --arg path "$T/device" --arg inode "$(stat -Lc '%i' "$T/device")" '.devices[0] |= (.Secure=true | .SysfsPath=$path | .inode=$inode)'
@@ -244,7 +275,9 @@ pass 'boot/unlocked devices are allowed without permanent consent'
   # admission may retry; a changed connection cannot initialize this key.
   for connection in same replacement; do
     TB_RUNTIME=$T/$connection
+    mv "$TB_SYSFS/0-1" "$T/unplugged"
     tb_lock_change lock
+    mv "$T/unplugged" "$TB_SYSFS/0-1"
     : >"$T/device/key"
     printf '1\n' >"$T/device/authorized"
     tb_lock_change unlock
@@ -277,11 +310,21 @@ check '.trusted=={}' "$TB_STATE"
 add denied
 tb_lock_change unlock
 check '.devices[2].Status=="connected"' "$T/inventory"
+add pending
+# No watcher scan before locking. The last published denial is briefly
+# unplugged, and both it and the unseen dock move to new ports while locked.
+mv "$TB_SYSFS/0-3" "$T/unplugged"
+edit '.devices[2].Status="disconnected"'
 tb_lock_change lock
+mv "$T/unplugged" "$TB_SYSFS/0-8"
+mv "$TB_SYSFS/0-4" "$TB_SYSFS/0-9"
+edit '.devices[2] |= (.Status="connected" | .SysfsPath="/sys/0-8" | .inode="8") |
+  .devices[3] |= (.SysfsPath="/sys/0-9" | .inode="9")'
 add later
 tb_lock_change unlock
-check '.devices[2].Status=="connected" and .devices[3].Status=="authorized"' "$T/inventory"
-pass 'optional mode admits locked arrivals temporarily and retains earlier denials'
+check '.devices[2].Status=="connected" and .devices[3].Status=="connected" and .devices[4].Status=="authorized"' "$T/inventory"
+check '.trusted.pending==null and .trusted.denied==null and .trusted.later!=null' "$TB_RUNTIME/policy.json"
+pass 'optional mode admits locked arrivals but not unprocessed or previously denied docks moved to new ports'
 edit '.devices[1].Status="disconnected"'
 tb_lock_change lock
 tb_lock_change unlock

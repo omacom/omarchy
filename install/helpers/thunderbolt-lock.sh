@@ -5,6 +5,7 @@ TB_STATE=/var/lib/omarchy/thunderbolt-lock/policy.json
 TB_MARKER=/etc/omarchy/thunderbolt-lock.enabled
 TB_RUNTIME=/run/omarchy-thunderbolt-lock
 TB_LOCK=/run/lock/omarchy-usb-lock.lock
+TB_SYSFS=/sys/bus/thunderbolt/devices
 TB_SERVICE=omarchy-thunderbolt-lock.service
 TB_BOLT=org.freedesktop.bolt
 TB_MANAGER=org.freedesktop.bolt1.Manager
@@ -439,15 +440,38 @@ tb_lock_confirm() {
   systemctl is-active --quiet "$TB_SERVICE"
 }
 
+# Bolt may not have published a pending dock yet. Read the kernel's router
+# UIDs, not port names or connection timestamps. Domain and service entries
+# aren't routers. An incomplete listing is different from an empty bus.
+tb_kernel_uids() {
+  local paths path uid
+  local -a uids=()
+  [[ -d $TB_SYSFS ]] || return 1
+  paths=$(find "$TB_SYSFS" -mindepth 1 -maxdepth 1 -name '[0-9]*-*' ! -name '*:*' -print) || return 1
+  while IFS= read -r path; do
+    [[ -n $path ]] || continue
+    uid=$(<"$path/unique_id") || return 1
+    [[ -n $uid ]] || return 1
+    uids+=("${uid,,}")
+  done <<<"$paths"
+  jq -cn --args '$ARGS.positional' "${uids[@]}"
+}
+
 tb_lock_change() {
-  local action=$1 runtime inventory owner generation mode next state
+  local action=$1 runtime inventory owner generation mode next state present='[]'
   [[ -f $TB_MARKER ]] || return 0
   tb_runtime_prepare || return 1
   runtime=$(tb_runtime) || return 1
   mode=$(jq -r .mode <<<"$runtime")
   if [[ $action == "lock" ]]; then
     if [[ $mode != "locked" ]]; then
-      jq '.mode="locked" | .admit=[]' <<<"$runtime" | tb_json_write "$TB_RUNTIME/policy.json" || return 1
+      # Freeze even if sysfs is unavailable. Never retry the boundary scan:
+      # a later successful read cannot tell us what was present at lock.
+      if [[ $mode == "approval" || -e $TB_APPROVAL ]]; then
+        present=$(tb_kernel_uids) || present=null
+      fi
+      jq --argjson present "$present" '.mode="locked" | .admit=[] | .at_lock=$present' <<<"$runtime" |
+        tb_json_write "$TB_RUNTIME/policy.json" || return 1
       if [[ -f $TB_RUNTIME/snapshot.json ]]; then
         jq '.mode="locked"' "$TB_RUNTIME/snapshot.json" | tb_json_write "$TB_RUNTIME/snapshot.json" 644 || return 1
       fi
@@ -465,17 +489,26 @@ tb_lock_change() {
       owner=$(jq -r .owner <<<"$inventory")
       generation=$(<"$TB_RUNTIME/generation") || return 1
       state=$(tb_state) || return 1
-      next=$(jq -cn --argjson runtime "$runtime" --argjson inventory "$inventory" --argjson state "$state" --arg owner "$owner" --arg generation "$generation" "$TB_TRUST_JQ"'
-        [$inventory.devices[] | select(domain_permits($inventory.domains)) | select($runtime.denied[.Uid] != {Uid,Name,Vendor,Secure} and
+      # Initial activation admits existing input. After a lock, only UIDs
+      # confirmed new by both kernel inventories can acquire new consent.
+      if [[ $mode == "locked" ]]; then
+        present=$(tb_kernel_uids) || present='[]'
+      fi
+      next=$(jq -cn --argjson runtime "$runtime" --argjson inventory "$inventory" --argjson state "$state" \
+        --argjson present "$present" --arg owner "$owner" --arg generation "$generation" "$TB_TRUST_JQ"'
+        (if $runtime.at_lock == null then [] else $present - $runtime.at_lock end) as $arrivals |
+        [$inventory.devices[] | (.Uid | ascii_downcase) as $uid |
+          select($runtime.mode=="unlocked" or ($arrivals | index($uid) != null)) |
+          select(domain_permits($inventory.domains)) | select($runtime.denied[.Uid] != {Uid,Name,Vendor,Secure} and
           $runtime.revoked[.Uid] != {Uid,Name,Vendor,Secure}) | select(.Policy!="manual" or
             (.Status | startswith("authorized")) or $state.enrolled[.Uid]=={Uid,Name,Vendor,StoreTime})] as $waiting |
-        $runtime | .mode="approval" | .failed=[] |
+        $runtime | del(.at_lock) | .mode="approval" | .failed=[] |
         .trusted += ($waiting | map({key:.Uid,value:{Uid,Name,Vendor,Secure}}) | from_entries) |
         .admit = [$waiting[] | {owner:$owner,generation:$generation,path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}]') || return 1
       tb_json_write "$TB_RUNTIME/policy.json" <<<"$next" || return 1
     fi
   else
-    jq '.mode="unlocked" | .denied={} | .admit=[] | .revoked={} | .failed=[]' <<<"$runtime" | tb_json_write "$TB_RUNTIME/policy.json" || return 1
+    jq 'del(.at_lock) | .mode="unlocked" | .denied={} | .admit=[] | .revoked={} | .failed=[]' <<<"$runtime" | tb_json_write "$TB_RUNTIME/policy.json" || return 1
   fi
   tb_lock_publish || return 1
   systemctl is-active --quiet "$TB_SERVICE"

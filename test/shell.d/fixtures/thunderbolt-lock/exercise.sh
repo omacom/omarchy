@@ -6,6 +6,7 @@ set -euo pipefail
 source "$ROOT/install/helpers/thunderbolt-lock.sh"
 source "$ROOT/install/helpers/thunderbolt-lock-setup.sh"
 TB_STATE=$TB_TEST_DIR/policy.json TB_RUNTIME=$TB_TEST_DIR/runtime
+TB_SYSFS=$UMOCKDEV_DIR/sys/bus/thunderbolt/devices
 TB_MARKER=$TB_TEST_DIR/enabled TB_APPROVAL=$TB_TEST_DIR/approval TB_LOCK=$TB_TEST_DIR/lock
 # The private fixture has no systemd unit; all device and policy operations are real.
 systemctl() { [[ $1 == "is-active" || ( $1 == "start" && $2 == "bolt.service" ) ]]; }
@@ -49,6 +50,9 @@ case $1 in
     inventory=$(tb_inventory)
     jq -e --arg uid "$TB_TEST_UID" --arg desired "$1" '
       .devices[] | select(.Uid==$uid) | if $desired=="allowed" then (.Status | startswith("authorized")) else .Status=="connected" end' <<<"$inventory" >/dev/null
+    ;;
+  denied)
+    jq -e --arg uid "$TB_TEST_UID" '.denied[$uid]!=null and .trusted[$uid]==null and all(.admit[]; .Uid!=$uid)' "$TB_RUNTIME/policy.json" >/dev/null
     ;;
   temporary)
     jq -e --arg uid "$TB_TEST_UID" '.trusted[$uid]==null' "$TB_STATE" >/dev/null
