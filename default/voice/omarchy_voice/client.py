@@ -40,16 +40,77 @@ class ExternalSTTEndpoint:
   model: str = "whisper-1"
 
 
+def _read_private_key_file(raw_path: str) -> tuple[str, str]:
+  """Read a regular user-owned key file (rejecting symlinks). Returns (key, warning)."""
+  if not raw_path:
+    return "", ""
+  path = Path(raw_path).expanduser()
+  try:
+    if path.is_symlink():
+      return "", "stt_api_key_file must not be a symlink"
+    st = path.stat()
+    if not path.is_file():
+      return "", "stt_api_key_file is not a regular file"
+    if st.st_uid != os.getuid():
+      return "", "stt_api_key_file must be owned by the current user"
+    key = path.read_text(encoding="utf-8").strip()
+  except OSError:
+    return "", "stt_api_key_file could not be read"
+  if not key:
+    return "", "stt_api_key_file is empty"
+  return key, ""
+
+
+def _normalize_external_stt_url(raw_url: str) -> str:
+  cleaned = raw_url.strip().rstrip("/")
+  if not cleaned:
+    return ""
+  parsed = urllib.parse.urlsplit(cleaned)
+  if parsed.path in ("", "/"):
+    return cleaned + "/v1"
+  return cleaned
+
+
+def describe_external_stt(config: dict | None = None) -> dict | None:
+  """Report configured external STT metadata for doctor (never includes the key)."""
+  cfg = config if isinstance(config, dict) else {}
+  raw_url = (os.environ.get("OMARCHY_VOICE_STT_URL") or str(cfg.get("stt_endpoint") or "")).strip()
+  if not raw_url:
+    return None
+  normalized = _normalize_external_stt_url(raw_url)
+  model = (os.environ.get("OMARCHY_VOICE_STT_MODEL") or str(cfg.get("stt_model") or "whisper-1")).strip() or "whisper-1"
+  if not _is_safe_local_endpoint(normalized):
+    return {
+      "endpoint": raw_url,
+      "model": model,
+      "active": False,
+      "has_key": False,
+      "warning": "ignored: stt_endpoint must be a loopback http:// URL with an explicit port",
+    }
+  key_file = (os.environ.get("OMARCHY_VOICE_STT_API_KEY_FILE") or str(cfg.get("stt_api_key_file") or "")).strip()
+  key, warning = _read_private_key_file(key_file)
+  return {
+    "endpoint": normalized,
+    "model": model,
+    "active": True,
+    "has_key": bool(key),
+    "warning": warning,
+  }
+
+
 def discover_external_stt(config: dict | None = None) -> ExternalSTTEndpoint | None:
   """Resolve an optional loopback-only external OpenAI STT endpoint from env or voice.json."""
   cfg = config if isinstance(config, dict) else {}
-  raw_url = (os.environ.get("OMARCHY_VOICE_STT_URL") or str(cfg.get("stt_endpoint") or "")).strip().rstrip("/")
-  if not raw_url or not _is_safe_local_endpoint(raw_url):
+  raw_url = (os.environ.get("OMARCHY_VOICE_STT_URL") or str(cfg.get("stt_endpoint") or "")).strip()
+  if not raw_url:
+    return None
+  normalized = _normalize_external_stt_url(raw_url)
+  if not _is_safe_local_endpoint(normalized):
     return None
   key_file = (os.environ.get("OMARCHY_VOICE_STT_API_KEY_FILE") or str(cfg.get("stt_api_key_file") or "")).strip()
-  key = _read_text(Path(key_file).expanduser()) if key_file else ""
+  key, _ = _read_private_key_file(key_file)
   model = (os.environ.get("OMARCHY_VOICE_STT_MODEL") or str(cfg.get("stt_model") or "whisper-1")).strip() or "whisper-1"
-  return ExternalSTTEndpoint(endpoint=raw_url, api_key=key, model=model)
+  return ExternalSTTEndpoint(endpoint=normalized, api_key=key, model=model)
 
 
 def _pcm_s16_to_wav(pcm_s16: bytes, sample_rate: int = 16000) -> bytes:
@@ -567,11 +628,21 @@ class VoiceAPIClient:
           body=body,
           headers={"Content-Type": ctype},
         )
-        if status == 200:
+      except RuntimeError:
+        if self._ext_stt_chan._closed or self._ext_stt_chan._aborted:
+          raise
+        status, data = 503, b""
+      if status == 200:
+        try:
           result = json.loads(data.decode("utf-8", errors="replace"))
-          return str(result.get("text", "")).strip(), language_code(result.get("language"))
-      except (RuntimeError, ValueError):
-        pass
+        except ValueError as exc:
+          raise RuntimeError("External STT returned invalid JSON") from exc
+        return str(result.get("text", "")).strip(), language_code(result.get("language"))
+      if status in (401, 403):
+        raise RuntimeError(f"External STT rejected authentication ({status})")
+      if status not in (429, 500, 502, 503, 504):
+        detail = data.decode("utf-8", errors="replace")
+        raise RuntimeError(f"External STT failed ({status}): {detail}")
     params = {"sample_rate": int(sample_rate)}
     if language:
       params["language"] = _endpoint_language(language, self._stt_language_aliases)

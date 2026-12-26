@@ -58,6 +58,7 @@ from .client import (
   VoiceAPIClient,
   VoiceEndpoint,
   VoiceServerBusy,
+  describe_external_stt,
   discover_external_stt,
   discover_voice_model,
   ensure_voice_model_running,
@@ -2081,10 +2082,11 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     if speech.speaks(chosen_voice, language):
       speech.warm(chosen_voice)
     with ModelHold(endpoint):
+      external_stt = None if endpoint.remote else discover_external_stt(_load_voice_config())
       client = (
         hearing.hearing()
         if endpoint is hearing.ENDPOINT
-        else VoiceAPIClient(endpoint, external_stt=discover_external_stt(_load_voice_config()))
+        else VoiceAPIClient(endpoint, external_stt=external_stt)
       )
       brain = None
       try:
@@ -2236,6 +2238,7 @@ def collect_doctor_report(voice: str = "") -> dict:
       if voice_model is not None
       else None
     ),
+    "stt_override": describe_external_stt(_load_voice_config()),
     "audio": {
       "pw_record": shutil.which("pw-record") is not None,
       "pw_play": shutil.which("pw-play") is not None,

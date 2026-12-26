@@ -122,6 +122,7 @@ from omarchy_voice.client import (
   ExternalSTTEndpoint,
   VoiceAPIClient,
   VoiceEndpoint,
+  describe_external_stt,
   discover_external_stt,
   discover_voice_model,
 )
@@ -831,8 +832,21 @@ try:
   assert cli.is_speech(b"\x01\x02" * 512) is True
   cli.close()
 
-  # Optional loopback external STT (e.g. Voxtype [api]) receives WAV multipart and falls back on 503.
+  # Optional loopback external STT (e.g. Voxtype [api]) receives WAV multipart, surfaces 401, and falls back on 503.
   assert discover_external_stt({"stt_endpoint": "http://192.168.1.5:8573/v1"}) is None
+  bad_desc = describe_external_stt({"stt_endpoint": "http://192.168.1.5:8573/v1"})
+  assert bad_desc is not None and bad_desc["active"] is False and "loopback" in bad_desc["warning"]
+  with __import__("tempfile").TemporaryDirectory() as key_tmp:
+    real_key = Path(key_tmp) / "real-key"
+    real_key.write_text("ext-secret\n")
+    link_key = Path(key_tmp) / "link-key"
+    link_key.symlink_to(real_key)
+    sym_ep = discover_external_stt({"stt_endpoint": f"http://127.0.0.1:{port}", "stt_api_key_file": str(link_key)})
+    assert sym_ep is not None and sym_ep.endpoint == f"http://127.0.0.1:{port}/v1" and sym_ep.api_key == ""
+    sym_desc = describe_external_stt({"stt_endpoint": f"http://127.0.0.1:{port}", "stt_api_key_file": str(link_key)})
+    assert sym_desc is not None and "symlink" in sym_desc["warning"] and "ext-secret" not in json.dumps(sym_desc)
+    ok_ep = discover_external_stt({"stt_endpoint": f"http://127.0.0.1:{port}", "stt_api_key_file": str(real_key)})
+    assert ok_ep is not None and ok_ep.api_key == "ext-secret"
   ext_state = {"code": 200, "bodies": [], "auth": []}
   class StubExtSTTHandler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -859,8 +873,22 @@ try:
     assert len(stub_stt_requests) == before_primary
     assert ext_state["auth"][-1] == "Bearer ext-key"
     assert b"RIFF" in ext_state["bodies"][-1] and b"WAVE" in ext_state["bodies"][-1]
+    ext_state["code"] = 401
+    try:
+      ext_cli.transcribe(b"\x01\x02" * 32)
+      raise AssertionError("401 from external STT must raise instead of silently falling back")
+    except RuntimeError as exc:
+      assert "401" in str(exc)
+    assert len(stub_stt_requests) == before_primary
     ext_state["code"] = 503
     assert ext_cli.transcribe(b"\x01\x02" * 32) == "heard 64 bytes"
+    assert len(stub_stt_requests) == before_primary + 1
+    ext_cli.abort_all()
+    try:
+      ext_cli.transcribe(b"\x01\x02" * 32)
+      raise AssertionError("aborted client must not fall back to primary STT")
+    except RuntimeError:
+      pass
     assert len(stub_stt_requests) == before_primary + 1
     ext_cli.close()
   finally:
