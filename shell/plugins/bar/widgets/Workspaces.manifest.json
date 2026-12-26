@@ -15,6 +15,15 @@
     "displayName": "Workspaces",
     "description": "Workspace number indicators",
     "category": "Compositor",
-    "allowMultiple": false
+    "allowMultiple": false,
+    "schema": [
+      {
+        "key": "global",
+        "type": "boolean",
+        "label": "Global workspaces",
+        "description": "Show the same workspaces 1-10 on every monitor instead of each monitor's own block. For setups whose o.workspaces bindings are global.",
+        "defaultValue": false
+      }
+    ]
   }
 }

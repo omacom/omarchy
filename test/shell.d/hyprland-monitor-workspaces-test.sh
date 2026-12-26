@@ -1349,3 +1349,68 @@ check(shows("DP-3") == 11 and shows("eDP-1") == 1 and world.active_window == "0x
   "monitors, focus, and cleanup stayed clean")
 ' || fail "restoring into empty persistent workspaces preserves groups with group_on_movetoworkspace enabled"
 pass "restoring into empty persistent workspaces preserves groups with group_on_movetoworkspace enabled"
+
+# The bar widget's own block logic: a monitor the state file puts in block 3
+# shows tags 31-35, unless the widget's global setting holds it to block 0,
+# where a workspace visiting this monitor past tag 10 still lists after the
+# shared tags.
+run_node_test <<'JS'
+const source = require('fs').readFileSync(path.join(root, 'shell/plugins/bar/widgets/Workspaces.qml'), 'utf8')
+
+function body(pattern) {
+  const match = source.match(pattern)
+  if (!match) fail('Workspaces.qml block logic can be extracted', String(pattern))
+  return match[1]
+}
+const args = ['root', 'Hyprland', 'id']
+const fn = name => new Function(...args, body(new RegExp(`\\n  function ${name}\\([^)]*\\) \\{([\\s\\S]*?)\\n  \\}`)))
+const blockFn = new Function('root', 'Hyprland', body(/readonly property int block: \{([\s\S]*?)\n  \}/))
+
+const hyprland = {
+  workspaces: {
+    values: [
+      { id: 1, monitor: { name: 'DP-1' } },
+      { id: 3, monitor: { name: 'eDP-1' } },
+      { id: 11, monitor: { name: 'DP-1' } },
+    ],
+  },
+}
+
+function makeWidget(globalWorkspaces) {
+  const widget = {
+    slots: 10,
+    blocks: { 'DP-1': 3 },
+    monitorName: 'DP-1',
+    globalWorkspaces,
+    monitor: { activeWorkspace: { id: 1 } },
+  }
+  for (const name of ['blockOf', 'slotOf', 'activeWorkspaceId', 'workspaceIds', 'focusWorkspace']) {
+    const call = fn(name)
+    widget[name] = id => call(widget, hyprland, id)
+  }
+  widget.dispatch = expression => { widget.dispatched = expression }
+  widget.block = blockFn(widget, hyprland)
+  return widget
+}
+
+const perMonitor = makeWidget(false)
+assertEqual(perMonitor.block, 3, 'per-monitor mode keeps the block from the state file')
+assertDeepEqual(perMonitor.workspaceIds(), [31, 32, 33, 34, 35, 1, 11], 'per-monitor mode lists its block, then visiting workspaces')
+
+const global = makeWidget(true)
+assertEqual(global.block, 0, 'global mode ignores the per-monitor blocks')
+assertDeepEqual(global.workspaceIds(), [1, 2, 3, 4, 5, 11], 'global mode lists the shared tags on every monitor')
+
+// Focusing a tag: per-monitor mode goes through the slot helper for the
+// monitor's own block, but in global mode tag 3 IS workspace 3 — passing
+// slot 3 to the helper would resolve it in the monitor's real block (33
+// on this block-3 monitor) instead.
+global.focusWorkspace(3)
+assertEqual(global.dispatched, 'hl.dsp.focus({ workspace = "3" })', 'global mode focuses the shared tag by id, not by slot')
+perMonitor.focusWorkspace(33)
+assertEqual(perMonitor.dispatched, 'o.workspaces.focus(3, "DP-1")', 'per-monitor mode focuses its own block by slot')
+perMonitor.focusWorkspace(1)
+assertEqual(perMonitor.dispatched, 'hl.dsp.focus({ workspace = "1" })', 'per-monitor mode focuses a visiting workspace by id')
+
+pass('the workspaces widget follows the global setting over the per-monitor blocks')
+JS
