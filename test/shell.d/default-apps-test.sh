@@ -167,6 +167,7 @@ SH
 # The real browser installer below calls the platform's post-install hook; on a
 # Mac with the platform package installed that would run, so answer it here.
 printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-lifecycle-dispatch"
+printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-hw-x86"
 chmod +x "$mock_bin"/*
 
 export HOME="$test_home"
@@ -294,6 +295,22 @@ grep -Fxq 'omarchy-theme-set-browser:' "$setup_log" ||
   fail "Yandex browser installer applies the current theme"
 [[ $(omarchy-default-browser) == "yandex" ]] || fail "Yandex becomes the default after its full installer succeeds"
 pass "Yandex browser installer restores the complete Omarchy setup"
+
+no_x86_bin="$test_tmp/no-x86-bin"
+mkdir -p "$no_x86_bin"
+printf '#!/bin/bash\nexit 1\n' >"$no_x86_bin/omarchy-hw-x86"
+chmod +x "$no_x86_bin/omarchy-hw-x86"
+omarchy-default-browser zen
+: >"$install_log"
+if OMARCHY_TEST_REAL_BROWSER_INSTALL=true PATH="$no_x86_bin:$PATH" omarchy-install-browser yandex >/dev/null 2>&1; then
+  fail "Yandex installation is refused off x86"
+fi
+if PATH="$no_x86_bin:$PATH" omarchy-default-browser --install yandex >/dev/null 2>&1; then
+  fail "Yandex default selection is refused off x86"
+fi
+[[ ! -s $install_log ]] || fail "unsupported Yandex attempts do not invoke its package installer"
+[[ $(omarchy-default-browser) == "zen" ]] || fail "unsupported Yandex attempts preserve the current default"
+pass "Yandex installation and default selection are refused off x86"
 
 : >"$install_log"
 : >"$setup_log"

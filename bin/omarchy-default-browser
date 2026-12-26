@@ -36,7 +36,13 @@ edge) browser="edge"; command="microsoft-edge-stable"; desktop_id="microsoft-edg
 firefox) browser="firefox"; command="firefox"; desktop_id="firefox.desktop"; name="Firefox"; glyph=󰈹 ;;
 zen) browser="zen"; command="zen-browser"; desktop_id="zen.desktop"; name="Zen"; glyph=󰖟 ;;
 ladybird) browser="ladybird"; command="ladybird"; desktop_id="org.ladybird.Ladybird.desktop"; name="Ladybird"; glyph= ;;
-yandex) browser="yandex"; command="yandex-browser-stable"; desktop_id="yandex-browser.desktop"; name="Yandex Browser"; glyph=󰖟 ;;
+yandex)
+  if ! omarchy-hw-x86; then
+    echo "Yandex Browser is only available on x86." >&2
+    exit 1
+  fi
+  browser="yandex"; command="yandex-browser-stable"; desktop_id="yandex-browser.desktop"; name="Yandex Browser"; glyph=󰖟
+  ;;
 *)
   echo "Usage: omarchy-default-browser <chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird|yandex>"
   exit 1

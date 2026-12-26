@@ -134,6 +134,10 @@ ladybird)
   announce_browser_installed "Ladybird"
   ;;
 yandex)
+  if ! omarchy-hw-x86; then
+    echo "Yandex Browser is only available on x86." >&2
+    exit 1
+  fi
   echo "Installing Yandex Browser..."
   # The AUR package installs and updates full ffmpeg codecs itself.
   install_browser_package yandex-browser
