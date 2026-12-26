@@ -81,7 +81,9 @@ opened_by() {
 
 # The slots nobody is labelled with that the password opens.
 bare_slots() {
-  opened_by "$1" $(header | jq -r '[.tokens[].keyslots[]] as $labelled | .keyslots | keys - $labelled | .[]')
+  local slots
+  slots=$(header | jq -r '[.tokens[].keyslots[]] as $labelled | .keyslots | keys - $labelled | .[]')
+  opened_by "$1" $slots
 }
 
 prune_labels() {
@@ -94,9 +96,6 @@ prune_labels() {
 # Gives a person a key slot with the new password, and prints it.
 add_slot() {
   local uid=$1 slot
-  # A key nobody is labelled with would go on opening the disk after they left.
-  slot=$(bare_slots "$new")
-  [[ -z $slot ]] || fail "That password already opens the disk. Choose another."
   slot=$(header | jq -er '.keyslots as $used | first(range(32) | tostring | select(in($used) | not))') || fail "The disk has no room for another password."
   cryptsetup luksAddKey --pbkdf argon2id --key-slot "${unlock%%$'\n'*}" --new-key-slot "$slot" --key-file <(printf '%s' "$mine") "$disk" <(printf '%s' "$new") >&2
   label_slot "$slot" "$uid" || { kill_slots "$slot"; fail "The disk has no room for another password."; }
@@ -130,22 +129,22 @@ prepare_disk() {
 check_new_password() {
   (( ${#new} >= 6 )) || fail "A password needs at least 6 characters."
   [[ -z $(password_of "$new") ]] || fail "That password is already used on this computer. Choose another."
+  # A key nobody is labelled with would go on opening the disk after they left.
+  local slot=""
+  [[ -z $disk ]] || slot=$(bare_slots "$new")
+  [[ -z $slot ]] || fail "That password already opens the disk. Choose another."
 }
 
 # A restored snapshot forgets the people added since, but not their files or
 # their slots, which a new account with their uid would take over.
 free_uid() {
-  local taken uid
-  taken=$(
+  {
+    echo 999
     getent passwd | cut -d: -f3
     getent group | cut -d: -f3
     find /home -mindepth 1 -maxdepth 1 -printf '%U\n'
     [[ -z $disk ]] || header | jq -r --arg type "$TOKEN" '.tokens[] | select(.type == $type) | .uid'
-  )
-  for uid in {1000..59999}; do
-    grep -qx "$uid" <<<"$taken" || { echo "$uid"; return; }
-  done
-  fail "This computer has no room for another account."
+  } | awk '$1 < 60000 && $1 > last { last = $1 } END { print last + 1 }'
 }
 
 undo_add() {
@@ -191,7 +190,7 @@ add() {
 # The old key goes last, so one that opens the disk always remains.
 password() {
   local name=$1 uid slot old=""
-  grep -qx -- "$name" < <(omarchy-user-list) || fail "There is nobody named $name."
+  grep -qxF -- "$name" < <(omarchy-user-list) || fail "There is nobody named $name."
   check_new_password
   # With one person the disk has one password, which Update > Password changes.
   [[ -e $PEOPLE || $name != "$caller" ]] || fail "Change your own password under Update > Password."
@@ -211,7 +210,7 @@ password() {
 delete() {
   local name=$1 flags=() uid home rule session owner slots=""
   [[ ${2:-} != "--delete-home" ]] || flags=(-r)
-  grep -qx -- "$name" < <(omarchy-user-list) || fail "There is nobody named $name."
+  grep -qxF -- "$name" < <(omarchy-user-list) || fail "There is nobody named $name."
   [[ $name != "$caller" ]] || fail "You can't delete yourself."
   uid=$(id -u "$name")
   if [[ -n $disk ]]; then
@@ -253,7 +252,7 @@ delete() {
   fi
 
   # Before the account goes, so stopping part way leaves it to delete again.
-  if [[ ( -e $PEOPLE || -n $disk ) && $(omarchy-user-list | grep -vcx -- "$name") == 1 ]]; then
+  if [[ ( -e $PEOPLE || -n $disk ) && $(omarchy-user-list | grep -vcxF -- "$name") == 1 ]]; then
     # Alone again, the caller's key goes back to being the only one, also when a
     # restored snapshot forgot someone: it would open the caller's desktop.
     if [[ -n $disk ]]; then
@@ -292,7 +291,7 @@ if [[ $* == "password" ]]; then
   own=true
   set -- password "$caller"
 fi
-grep -qx -- "$caller" < <(password_of "$mine") || fail "That isn't your password."
+grep -qxF -- "$caller" < <(password_of "$mine") || fail "That isn't your password."
 disk=""
 # Until someone is added here, the disk's keys are none of ours.
 if [[ $1 == "add" || -e $PEOPLE ]]; then

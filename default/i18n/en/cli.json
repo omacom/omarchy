@@ -746,5 +746,6 @@
   "users.standard": "Standard",
   "users.turnOffDiskLock": "Turn off Disk Lock",
   "users.working": "This takes a few seconds.",
+  "users.wrongPassword": "That isn't your password.",
   "users.yourPassword": "Your password"
 }
