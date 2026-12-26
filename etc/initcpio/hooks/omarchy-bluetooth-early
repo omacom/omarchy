@@ -4,7 +4,8 @@
 
 run_hook() {
   [ -r /usr/lib/omarchy-bluetooth-early/esp-partuuid ] || return 0
-  mkdir -m 0700 -p /run/omarchy-bluetooth-early /var/lib/omarchy-bluetooth-early
+  mkdir -p /run/omarchy-bluetooth-early /var/lib/omarchy-bluetooth-early
+  chmod 0700 /run/omarchy-bluetooth-early /var/lib/omarchy-bluetooth-early
   omarchy_bluetooth_early_start </dev/null >/run/omarchy-bluetooth-early/log 2>&1 &
   echo $! >/var/lib/omarchy-bluetooth-early/starter.pid
 }

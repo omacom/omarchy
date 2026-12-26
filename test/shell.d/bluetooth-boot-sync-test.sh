@@ -28,7 +28,6 @@ readonly ZERO_PCR="0000000000000000000000000000000000000000000000000000000000000
 readonly PCR7_A="1111111111111111111111111111111111111111111111111111111111111111"
 readonly PCR7_B="2222222222222222222222222222222222222222222222222222222222222222"
 readonly PCR9_A="3333333333333333333333333333333333333333333333333333333333333333"
-readonly PCR9_B="4444444444444444444444444444444444444444444444444444444444444444"
 readonly PCR12_A="5555555555555555555555555555555555555555555555555555555555555555"
 
 write_efivar_bool() {
@@ -290,8 +289,24 @@ fi
 
 # 11. Install hook adds 0 files without TPM2 or Bluetooth hardware, and bundles runtime + BLE crypto modules when both exist.
 FAKE_ROOT="$test_tmp/hookroot"
+HOOK_BIN="$test_tmp/hookbin"
+INSTALL_HOOK_COPY="$test_tmp/install-hook.sh"
 RUNTIME_HOOK="$ROOT/etc/initcpio/hooks/omarchy-bluetooth-early"
+mkdir -p "$HOOK_BIN"
+cat >"$HOOK_BIN/findmnt" <<'STUB'
+#!/bin/bash
+printf '448c8d8f-0aa5-49c1-b599-739df3a39c51\n'
+STUB
+cat >"$HOOK_BIN/journalctl" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+chmod +x "$HOOK_BIN/findmnt" "$HOOK_BIN/journalctl"
+sed "s|^  local root=\"\"|  local root=\"$FAKE_ROOT\"|" "$INSTALL_HOOK" >"$INSTALL_HOOK_COPY"
+grep -qF "local root=\"$FAKE_ROOT\"" "$INSTALL_HOOK_COPY" || fail "install hook test copy did not bind FAKE_ROOT"
+
 build_probe_items() (
+  export PATH="$HOOK_BIN:$PATH"
   added=()
   warning() { :; }
   add_file() { added+=("file:$*"); }
@@ -301,10 +316,8 @@ build_probe_items() (
   add_runscript() { added+=("runscript"); }
   map() { local f=$1; shift; for a; do "$f" "$a"; done; }
   # shellcheck disable=SC1090
-  source "$INSTALL_HOOK"
-  OMARCHY_BT_EARLY_TEST_ROOT="$FAKE_ROOT" \
-    OMARCHY_BT_EARLY_ESP_PARTUUID="448c8d8f-0aa5-49c1-b599-739df3a39c51" \
-    build
+  source "$INSTALL_HOOK_COPY"
+  build
   printf '%s\n' "${added[@]}"
 )
 
@@ -409,7 +422,8 @@ sed -e "s|/usr/lib/omarchy-bluetooth-early|$RT_ROOT/usr/lib/omarchy-bluetooth-ea
   "$RUNTIME_HOOK" >"$RT_HOOK"
 
 rt_rc=0
-PATH="$RT_BIN:$PATH" RT_EVENTS="$RT_EVENTS" RT_ESP_SRC="$RT_ESP_SRC" RT_STATE="$RT_STATE" \
+(
+  export PATH="$RT_BIN:$PATH" RT_EVENTS RT_ESP_SRC RT_STATE
   sh -c '
     . "$1"
     omarchy_bluetooth_early_start >/dev/null
@@ -422,7 +436,8 @@ PATH="$RT_BIN:$PATH" RT_EVENTS="$RT_EVENTS" RT_ESP_SRC="$RT_ESP_SRC" RT_STATE="$
       wait "$(cat "$2/dbus.pid")" 2>/dev/null || true
     fi
     exit "$rc"
-  ' sh "$RT_HOOK" "$RT_STATE" || rt_rc=$?
+  ' sh "$RT_HOOK" "$RT_STATE"
+) || rt_rc=$?
 
 bt_line=$(grep -n '^bluetoothd ' "$RT_EVENTS" | head -n1 | cut -d: -f1 || true)
 pre_bt_modprobes=""

@@ -13,9 +13,6 @@
 build() {
   local root="" esp_partuuid hci module file
   local -a files hcis
-  if (( EUID != 0 )); then
-    root=${OMARCHY_BT_EARLY_TEST_ROOT:-}
-  fi
 
   [[ -e $root/dev/tpmrm0 ]] || return 0
 
@@ -32,7 +29,7 @@ build() {
     fi
   done
 
-  esp_partuuid=${OMARCHY_BT_EARLY_ESP_PARTUUID:-$(findmnt -no PARTUUID /boot 2>/dev/null || true)}
+  esp_partuuid=$(findmnt -no PARTUUID /boot 2>/dev/null || true)
   if [[ -z $esp_partuuid ]]; then
     warning "omarchy-bluetooth-early: could not determine /boot PARTUUID; skipping"
     return 0
