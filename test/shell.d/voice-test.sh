@@ -3149,6 +3149,10 @@ for models, agent, said in (({}, "", "No space left on device"), ({}, "claude", 
        patch.object(engine, "replace_setup_notification"), patch.object(engine.subprocess, "run", return_value=failed), \
        patch.object(engine, "_resolve_default_agent_id", return_value=agent):
     assert engine._set_up_brain("en") == said, (models, agent)
+
+removing = {"models": {"big-brain": {"unit": "removing"}}, "voice_brains": ["big-brain"]}
+with patch.object(engine, "voice_model_status", return_value=removing), patch.object(engine, "_resolve_default_agent_id", return_value=""):
+  assert not engine.collect_doctor_report()["brain_ready"]
 PY
 rm "$HOME/.local/state/omarchy/agent-local/status.json"
 pass "the first Voice start asks, a yes installs the recommended voice once, or says why the machine can't run one"

@@ -2231,7 +2231,8 @@ def collect_doctor_report() -> dict:
   language, voice_model = _session_voice()
   status = voice_model_status()
   local_text = next(active_local_models(status), None)
-  local_picks = _voice_recipes(status)
+  models = status.get("models") or {}
+  local_picks = [rid for rid in _voice_recipes(status) if (models.get(rid) or {}).get("unit") != "removing"]
   preference = load_brain_preference()
   default_agent = _resolve_default_agent_id() if preference.route == "local" else ""
   cloud_ready = (
