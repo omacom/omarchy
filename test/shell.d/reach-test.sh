@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
-const reach = requireFromRoot('shell/plugins/panels/reach/Model.js')
+const reach = requireFromRoot('shell/plugins/panels/circle/ReachModel.js')
 
 const status = JSON.stringify({
   running: true,
@@ -29,38 +29,29 @@ assertEqual(s.ok, true, 'reach parses its status file')
 assertEqual(s.me, 'desk', 'reach reads this machine')
 assertDeepEqual(s.screens, ['laptop', 'desk'], 'reach reads the row')
 assertDeepEqual(s.connected, ['laptop'], 'reach reads who is connected')
-assertEqual(s.circleUp, true, 'reach reads whether Circle is up')
 const peers = s.peers
 assertDeepEqual(peers.map((p) => p.name), ['mini', 'laptop', 'spark', 'far'], 'reach reads the Circle machines')
-assertEqual(reach.nearbyCount(peers), 2, 'reach counts the machines close by')
 for (const raw of ['', 'nope', 'null', '[]', JSON.stringify({ screens: ['a'] })]) {
   assertEqual(reach.parseStatus(raw).ok, false, `reach rejects status ${JSON.stringify(raw)}`)
 }
-assertEqual(reach.parseStatus(JSON.stringify({ me: 'desk' })).circleUp, false, 'reach treats a missing Circle as down')
 
+const tile = (name, rest) => ({ name, self: false, loose: false, online: true, connected: true, ...rest })
 assertDeepEqual(
   reach.tiles(['laptop', 'desk', 'gone'], 'desk', peers, ['laptop']),
   [
-    { name: 'laptop', self: false, online: true, connected: true },
-    { name: 'desk', self: true, online: true, connected: true },
-    { name: 'gone', self: false, online: null, connected: false },
+    tile('laptop'),
+    tile('desk', { self: true }),
+    tile('gone', { online: null, connected: false }),
+    tile('spark', { loose: true, connected: false }),
   ],
-  'reach builds one tile per machine in the row'
+  'reach shows the row, then only the machines close by that are left out'
 )
-assertDeepEqual(reach.tiles([], 'desk', peers), [{ name: 'desk', self: true, online: true, connected: true }], 'reach shows this machine alone without a row')
-assertDeepEqual(reach.tiles(['a', 'b'], 'desk', peers).map((t) => t.name), ['desk'], 'reach ignores a row without this machine')
+assertDeepEqual(reach.tiles(['a', 'b'], 'desk', []).map((t) => t.name), ['desk'], 'reach ignores a row without this machine')
 
-assertDeepEqual(
-  reach.addable(['laptop', 'desk'], 'desk', peers).map((p) => p.name),
-  ['spark', 'far', 'mini'],
-  'reach offers the Circle machines not in the row, close by first, then online'
-)
+assertDeepEqual(reach.slot(3, 2, 4), { column: 3, line: 0, columns: 4 }, 'reach keeps four machines on one line')
+assertDeepEqual(reach.slot(6, 2, 7), { column: 0, line: 2, columns: 4 }, 'reach wraps the left out machines below the row')
 
-assertDeepEqual(reach.place([], 'desk', 'laptop', 'left'), ['laptop', 'desk'], 'reach starts a row')
-assertDeepEqual(reach.place(['laptop', 'desk'], 'desk', 'mini', 'right'), ['laptop', 'desk', 'mini'], 'reach adds on the right')
-assertDeepEqual(reach.place(['laptop', 'desk'], 'desk', 'mini', 'left'), ['mini', 'laptop', 'desk'], 'reach adds on the left')
-assertDeepEqual(reach.place(['laptop', 'desk', 'mini'], 'desk', 'laptop', 'right'), ['desk', 'mini', 'laptop'], 'reach moves rather than duplicates')
-
+assertDeepEqual(reach.moveTo([], 'desk', 'laptop', 1), ['desk', 'laptop'], 'reach starts a row')
 assertDeepEqual(reach.nudge(['a', 'desk', 'b'], 'desk', 'desk', 1), ['a', 'b', 'desk'], 'reach nudges right')
 assertDeepEqual(reach.nudge(['a', 'desk', 'b'], 'desk', 'desk', -1), ['desk', 'a', 'b'], 'reach nudges left')
 assertDeepEqual(reach.nudge(['a', 'desk'], 'desk', 'a', -1), ['a', 'desk'], 'reach keeps a nudge at the edge in place')
@@ -72,10 +63,12 @@ assertDeepEqual(reach.remove(['a', 'desk', 'b'], 'desk', 'b'), ['a', 'desk'], 'r
 assertDeepEqual(reach.remove(['a', 'desk'], 'desk', 'a'), [], 'reach clears a row of one')
 assertDeepEqual(reach.remove(['a', 'desk'], 'desk', 'desk'), ['a', 'desk'], 'reach keeps this machine in its own row')
 
-assertEqual(reach.dropIndex([10, 30, 50], 0, 40), 1, 'reach drops between the tiles it passed')
-assertEqual(reach.dropIndex([10, 30, 50], 0, 60), 2, 'reach drops past the last tile')
-assertEqual(reach.dropIndex([10, 30, 50], 2, 0), 0, 'reach drops before the first tile')
-assertEqual(reach.dropIndex([10, 30, 50], 1, 31), 1, 'reach keeps a tile that barely moved')
+
+// Three tiles, 20 apart, centered on 10, 30 and 50.
+assertEqual(reach.dropIndex(0, 40, 3, 0, 20), 1, 'reach drops between the tiles it passed')
+assertEqual(reach.dropIndex(0, 60, 3, 0, 20), 2, 'reach drops past the last tile')
+assertEqual(reach.dropIndex(2, 0, 3, 0, 20), 0, 'reach drops before the first tile')
+assertEqual(reach.dropIndex(1, 31, 3, 0, 20), 1, 'reach keeps a tile that barely moved')
 
 // Installed and running come from systemd, not from the state file, which is
 // gone after a reboot with Reach turned off.
@@ -96,15 +89,10 @@ fi
 SYSTEMCTL
 cat > "$QML_FIXTURE_TMP/bin/reach" <<'REACH'
 #!/bin/bash
-case $1 in
-  status) echo '{"me":"desk","screens":["desk","laptop","mini"]}' ;;
-  arrange)
-    echo "$*" > "$HOME/arrangement"
-    echo '{"ok":true}' > "$OMARCHY_QML_TEST_RESULT"
-    ;;
-esac
+echo "$*" > "$HOME/arrangement"
+echo '{"ok":true}' > "$OMARCHY_QML_TEST_RESULT"
 REACH
 chmod +x "$QML_FIXTURE_TMP/bin/"{systemctl,reach}
-run_qml_fixture reach "a retained row leaves Reach off until started and an edit then runs" Ui Commons plugins
-[[ $(<"$QML_FIXTURE_TMP/home/arrangement") == "arrange desk laptop mini spark" ]] || fail "Reach keeps the peer added since the last status file"
-pass "Reach keeps the peer added since the last status file"
+run_qml_fixture reach "Reach adds a machine only once it's on" Ui Commons plugins
+[[ $(<"$QML_FIXTURE_TMP/home/arrangement") == "arrange desk laptop spark" ]] || fail "Reach adds a machine at the end of the row"
+pass "Reach adds a machine at the end of the row"

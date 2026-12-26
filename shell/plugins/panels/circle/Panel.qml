@@ -16,7 +16,7 @@ Panel {
   readonly property Item hostField: panel.loadedContent ? panel.loadedContent.hostField : null
 
   // Keyboard navigation state
-  // focusSection: "leave" | "services" | "peers" | "addTrigger" | "candidates" | "hostInput"
+  // focusSection: "leave" | "services" | "peers" | "reach" | "desk" | "addTrigger" | "candidates" | "hostInput"
   property string focusSection: "peers"
   property int serviceIndex: 0
   property int peerIndex: 0
@@ -36,6 +36,7 @@ Panel {
   property int menuIndex: 0
   readonly property var menuOptions: Model.peerMenuOptions(menuPeer)
   property string hostDraft: ""
+  readonly property var reach: panel.loadedContent ? panel.loadedContent.reach : null
 
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
@@ -196,6 +197,10 @@ Panel {
     if (circle.peers.length > 0) list.push("leave")
     if (circle.servicePluginList.length > 0) list.push("services")
     if (circle.peers.length > 0) list.push("peers")
+    if (reach && reach.visible) {
+      list.push("reach")
+      if (reach.arranging && reach.tiles.length > 1) list.push("desk")
+    }
     if (circle.addPhase === "idle") {
       list.push("addTrigger")
     } else if (circle.addPhase === "picker") {
@@ -212,6 +217,7 @@ Panel {
       var stops = peerStops(selectedPeer())
       peerStopName = stops[Math.max(0, Math.min(stops.length - 1, stops.indexOf(peerStop) + dx))]
     }
+    if (dx !== 0 && focusSection === "desk") reach.moveCursor(dx)
     if (dy === 0) return
     peerStopName = "copy"
 
@@ -260,6 +266,8 @@ Panel {
       var peer = selectedPeer()
       if (peer && armedRemoveKey === peer.hostKey) armOrRemove(peer)
       else activatePeerStop(peer, peerStop)
+    } else if (focusSection === "reach" || focusSection === "desk") {
+      reach.activateCursor()
     } else if (focusSection === "addTrigger") {
       openAddFlow()
     } else if (focusSection === "candidates") {
@@ -379,17 +387,23 @@ Panel {
       property alias hostField: hostField
       property alias peerList: peerList
       property alias peerMenu: peerMenu
+      property alias reach: reach
       implicitHeight: column.implicitHeight
       anchors.fill: parent
       blocked: hostField.activeFocus
+      reorderableSideways: root.cursorActive && root.focusSection === "desk"
+      // The desk's left and right stay put in a right-to-left language.
+      function physical(dx) { return LayoutMirroring.enabled ? -dx : dx }
 
       onMoveRequested: function(dx, dy) {
         if (!root.cursorActive) {
           root.cursorActive = true
           return
         }
-        root.moveCursor(dx, dy)
+        root.moveCursor(root.focusSection === "desk" ? physical(dx) : dx, dy)
       }
+      onReorderSidewaysRequested: function(dx) { reach.nudgeCursor(physical(dx)) }
+      onDeleteRequested: if (root.cursorActive && root.focusSection === "desk") reach.leaveOutCursor()
       onActivateRequested: root.activateCursor()
       onCloseRequested: root.handleEscape()
       onTabRequested: function(direction) {
@@ -505,7 +519,7 @@ Panel {
             }
           }
 
-          // 2. Plugin service rows (e.g. ~/Circle sync, future Build / Reach / Models)
+          // 2. Plugin service rows (e.g. ~/Circle sync, future Build / Models)
           Column {
             visible: circle.servicePluginList.length > 0
             width: parent.width
@@ -623,6 +637,32 @@ Panel {
                 peer: modelData
                 rowIndex: index
               }
+            }
+
+            PanelSeparator {
+              visible: reach.visible
+              foreground: root.foreground
+            }
+
+            Reach {
+              id: reach
+              visible: offered && circle.peers.length > 0 && !root.isAddOpen
+              width: parent.width
+              opened: root.opened
+              cursorSection: root.cursorActive ? root.focusSection : ""
+              foreground: root.foreground
+              dim: root.dim
+              urgent: root.urgent
+              fontFamily: root.fontFamily
+              onHovered: function(section) {
+                root.cursorActive = true
+                root.focusSection = section
+              }
+            }
+
+            PanelSeparator {
+              visible: reach.visible
+              foreground: root.foreground
             }
 
             // Compact "+ Add machine" trigger row at the bottom of the machine list

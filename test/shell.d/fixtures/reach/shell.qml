@@ -1,21 +1,20 @@
 import QtQuick
 import Quickshell
-import "plugins/panels/reach" as Reach
+import "plugins/panels/circle" as Circle
 
 ShellRoot {
-  Reach.Panel {
+  Circle.Reach {
+    foreground: "white"
+    dim: "gray"
+    urgent: "red"
+    fontFamily: "monospace"
+    onArrangingChanged: if (arranging) moveTo("spark", rowCount)
     Component.onCompleted: {
-      // A late file reload after systemd reported a stop must only update the row.
-      available = true
-      running = false
-      applyStatus(JSON.stringify({ running: true, me: "desk", screens: ["desk", "laptop"] }))
-      if (active || arranging || tiles.length !== 2) {
+      // The state file outlives Reach, so the row alone doesn't mean it's on.
+      applyStatus(JSON.stringify({ me: "desk", screens: ["desk", "laptop"], circle: { peers: [{ name: "spark", online: true, nearby: true }] } }))
+      if (active || arranging || tiles.length !== 3) {
         Quickshell.execDetached(["sh", "-c", 'echo \'{"ok":false,"error":"stale service state"}\' > "$OMARCHY_QML_TEST_RESULT"'])
-        return
       }
-
-      running = true
-      editRow("spark", "right")
     }
   }
 }

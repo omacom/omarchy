@@ -5,6 +5,7 @@
 
 var MAX_ITEMS = 64
 var MAX_TEXT = 255
+var MAX_COLUMNS = 4
 
 function text(value) {
   var s = typeof value === "string" ? value : ""
@@ -33,14 +34,13 @@ function parseJson(raw) {
 function parseStatus(raw) {
   var data = parseJson(raw)
   var me = data ? text(data.me) : ""
-  var status = { ok: false, me: "", screens: [], connected: [], circleUp: false, peers: [] }
+  var status = { ok: false, me: "", screens: [], connected: [], peers: [] }
   if (me === "") return status
   var circle = data.circle && typeof data.circle === "object" ? data.circle : {}
   status.ok = true
   status.me = me
   status.screens = names(data.screens)
   status.connected = names(data.connected)
-  status.circleUp = circle.up === true
   status.peers = (Array.isArray(circle.peers) ? circle.peers.slice(0, MAX_ITEMS) : [])
     .filter(function(p) { return p && typeof p === "object" && text(p.name) !== "" })
     .map(function(p) { return { name: text(p.name), online: p.online === true, nearby: p.nearby === true } })
@@ -64,13 +64,6 @@ function parseUnitState(text) {
   return { installed: props.LoadState === "loaded", running: props.ActiveState === "active" }
 }
 
-// How many of the Circle machines are close by.
-function nearbyCount(peers) {
-  var n = 0
-  for (var i = 0; i < peers.length; i++) if (peers[i].nearby) n++
-  return n
-}
-
 function indexOf(screens, name) {
   for (var i = 0; i < screens.length; i++) if (sameHost(screens[i], name)) return i
   return -1
@@ -86,32 +79,34 @@ function ownRow(screens, me) {
   return indexOf(screens, me) === -1 ? [me] : screens.slice()
 }
 
-// One tile per machine in the row, left to right. `online` is unknown (null)
-// for a machine Circle doesn't list; `connected` is whether Reach has it.
+// The row left to right, then the machines close by that aren't in it.
+// `online` is unknown (null) for a machine Circle doesn't list; `connected` is
+// whether Reach has it.
 function tiles(screens, me, peers, connected) {
-  var live = connected || []
-  return ownRow(screens, me).map(function(name) {
+  var row = ownRow(screens, me)
+  return row.map(function(name) {
     var self = sameHost(name, me)
     var peer = self ? null : findPeer(peers, name)
     return {
       name: name,
       self: self,
+      loose: false,
       online: self ? true : (peer ? peer.online : null),
-      connected: self || indexOf(live, name) !== -1
+      connected: self || indexOf(connected || [], name) !== -1
     }
-  })
+  }).concat(peers
+    .filter(function(p) { return p.nearby && indexOf(row, p.name) === -1 && !sameHost(p.name, me) })
+    .sort(function(a, b) { return a.name.localeCompare(b.name) })
+    .map(function(p) { return { name: p.name, self: false, loose: true, online: true, connected: false } }))
 }
 
-// The Circle machines not in the row yet: close by first, then online, then by name.
-function addable(screens, me, peers) {
-  var row = ownRow(screens, me)
-  return peers
-    .filter(function(p) { return indexOf(row, p.name) === -1 && !sameHost(p.name, me) })
-    .sort(function(a, b) {
-      if (!!a.nearby !== !!b.nearby) return a.nearby ? -1 : 1
-      if (a.online !== b.online) return a.online ? -1 : 1
-      return a.name.localeCompare(b.name)
-    })
+// Where tile `i` goes: one line while they all fit, otherwise the loose ones
+// wrap below the row.
+function slot(i, rowCount, total) {
+  if (total <= MAX_COLUMNS) return { column: i, line: 0, columns: total }
+  if (i < rowCount) return { column: i, line: 0, columns: Math.max(rowCount, MAX_COLUMNS) }
+  var k = i - rowCount
+  return { column: k % MAX_COLUMNS, line: 1 + Math.floor(k / MAX_COLUMNS), columns: MAX_COLUMNS }
 }
 
 // A row of just this machine is no row at all.
@@ -125,12 +120,6 @@ function moveTo(screens, me, name, index) {
   var i = Math.max(0, Math.min(row.length, Math.round(index)))
   row.splice(i, 0, indexOf(screens, name) === -1 ? name : screens[indexOf(screens, name)])
   return finish(row)
-}
-
-// Add `name` at the far `side` ("left" or "right") of the row.
-function place(screens, me, name, side) {
-  var row = ownRow(screens, me)
-  return moveTo(screens, me, name, side === "left" ? 0 : row.length)
 }
 
 // Move `name` one step toward `delta` (-1 left, 1 right).
@@ -147,13 +136,12 @@ function remove(screens, me, name) {
   return finish(ownRow(screens, me).filter(function(s) { return !sameHost(s, name) }))
 }
 
-// Where a tile dragged to `centerX` would land, given the tiles' current
-// centers left to right, the dragged one (at `from`) included.
-function dropIndex(centers, from, centerX) {
+// Where the tile dragged from `from` to `centerX` lands in a row of `count`
+// tiles, `pitch` apart starting at `left`.
+function dropIndex(from, centerX, count, left, pitch) {
   var index = 0
-  for (var i = 0; i < centers.length; i++) {
-    if (i === from) continue
-    if (centerX > centers[i]) index++
+  for (var i = 0; i < count; i++) {
+    if (i !== from && centerX > left + (i + 0.5) * pitch) index++
   }
   return index
 }
@@ -162,11 +150,9 @@ if (typeof module !== "undefined") {
   module.exports = {
     parseStatus: parseStatus,
     parseUnitState: parseUnitState,
-    nearbyCount: nearbyCount,
     tiles: tiles,
-    addable: addable,
+    slot: slot,
     moveTo: moveTo,
-    place: place,
     nudge: nudge,
     remove: remove,
     dropIndex: dropIndex
