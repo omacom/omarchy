@@ -188,6 +188,7 @@ border           = "hyprland.active-border"
 border-alpha     = 1.0
 # border-width     = 2
 countdown        = "{{ accent }}"
+# background-texture = "stripes(#ffffff #eeeeee 2)"
 
 [launcher]
 # Same six tokens as [menu], applied to the launcher overlay. Alpha
@@ -223,6 +224,7 @@ selected-background-alpha = 0.08
 selected-text             = "{{ accent }}"
 selected-border           = "hyprland.active-border-foreground"
 selected-border-alpha     = 0.25
+# background-texture = "stripes(#ffffff #eeeeee 2)"
 
 [polkit]
 # Polkit authentication prompt (sudo/password dialogs). scrim is the
@@ -241,6 +243,7 @@ scrim            = "{{ background }}"
 scrim-alpha      = 0.5
 # accent is the lock-icon glyph color + text-selection tint.
 accent           = "{{ accent }}"
+# background-texture = "stripes(#ffffff #eeeeee 2)"
 
 [lock]
 # Lock screen password input. background/background-alpha control the
