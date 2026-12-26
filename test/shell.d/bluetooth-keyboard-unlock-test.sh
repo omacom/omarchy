@@ -170,6 +170,8 @@ rm "$sys/etc/mkinitcpio.conf.d/50-local.conf"
 
 echo 'HOOKS=(base udev block encrypt filesystems)' >"$sys/etc/mkinitcpio.conf.d/zz-local.conf"
 assert "it refuses where a later drop-in replaces HOOKS" refused
+echo 'HOOKS=(base udev block encrypt omarchy-bluetooth-keyboard filesystems)' >"$sys/etc/mkinitcpio.conf.d/zz-local.conf"
+assert "it refuses where a later drop-in puts the hook after encrypt" refused
 rm "$sys/etc/mkinitcpio.conf.d/zz-local.conf"
 
 # A sudo that is cut off before anything is renamed into place.
@@ -203,6 +205,11 @@ failed_on() { [[ $(command_status) == 1 ]] && pending; }
 assert "a failed rebuild while turning it on can be undone" failed_on
 echo 0 >"$tmp/rebuild-status"
 assert "undoing it rebuilds the boot images" turned_off
+
+echo '_hooks=" ${HOOKS[*]} "; HOOKS=(${_hooks/ encrypt / other-hook encrypt })' >"$sys/etc/mkinitcpio.conf.d/zz-local.conf"
+on_and_off() { turned_on && turned_off; }
+assert "another hook between this one and encrypt is fine" on_and_off
+rm "$sys/etc/mkinitcpio.conf.d/zz-local.conf"
 
 # Every keyboard forgotten on the desktop while the boot image still has them.
 assert "turning it on again works after that" turned_on

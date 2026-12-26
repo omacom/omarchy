@@ -138,8 +138,9 @@ enable_bluetooth_keyboard() {
   [[ ! -f $DROPIN ]] || was_enabled=1
   write_dropin
 
-  # A drop-in that sorts later can set HOOKS again and drop the hook.
-  if [[ $(effective_hooks) != *" omarchy-bluetooth-keyboard encrypt "* ]]; then
+  # A drop-in that sorts later can set HOOKS again and drop the hook. Other hooks
+  # between this one and encrypt are fine.
+  if [[ $(effective_hooks) != *" omarchy-bluetooth-keyboard"*" encrypt "* ]]; then
     (( was_enabled )) || sudo rm -f "$DROPIN"
     echo "Another file in /etc/mkinitcpio.conf.d replaces the HOOKS this needs. The boot image was not changed." >&2
     exit 1
