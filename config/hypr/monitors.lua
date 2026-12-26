@@ -16,6 +16,10 @@
 -- omarchy_monitor_panel_settings = false
 
 -- Scale every monitor without a choice of its own (Omarchy picks "auto").
+-- An empty output is the fallback for every display without its own rule.
+-- Leave mode at "preferred"; a fixed mode here spreads to every display that
+-- has no named rule and no mode saved in the panel (and to every display when
+-- the panel is switched off above). Name the output instead.
 -- hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1.6 })
 
 -- GTK and XWayland scale, a whole number (Omarchy sets 2 until a scale is
