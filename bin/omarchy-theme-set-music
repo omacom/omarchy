@@ -1,0 +1,73 @@
+#!/bin/bash
+
+# omarchy:summary=Apply the current theme background music
+# omarchy:hidden=true
+
+# Fast path: when no music daemon is running and neither the active theme nor
+# user overlays/fallback supply any music, return without starting Python.
+if [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
+  runtime_dir="$XDG_RUNTIME_DIR/omarchy-theme-music"
+else
+  runtime_dir="/tmp/omarchy-theme-music-$UID"
+fi
+runtime_pid="$runtime_dir/daemon.pid"
+toggle_off="$HOME/.local/state/omarchy/toggles/theme-music-off"
+current_theme_name="$HOME/.local/state/omarchy/current/theme.name"
+current_theme_music="$HOME/.local/state/omarchy/current/theme/music"
+user_music_dir="$HOME/.config/omarchy/music"
+config_file="$HOME/.config/omarchy/theme-music.toml"
+
+if [[ -f $toggle_off && ! -f $runtime_pid ]]; then
+  exit 0
+fi
+
+if [[ ! -f $runtime_pid ]]; then
+  has_music=0
+
+  if [[ -d $current_theme_music ]]; then
+    shopt -s nullglob
+    bundled=("$current_theme_music"/*)
+    shopt -u nullglob
+    (( ${#bundled[@]} > 0 )) && has_music=1
+  fi
+
+  if (( has_music == 0 )) && [[ -f $current_theme_name && -d $user_music_dir ]]; then
+    theme=$(<"$current_theme_name")
+    theme="${theme#"${theme%%[![:space:]]*}"}"
+    theme="${theme%"${theme##*[![:space:]]}"}"
+    slug="${theme,,}"
+    slug="${slug// /-}"
+    shopt -s nullglob
+    overlays=("$user_music_dir/$theme"/* "$user_music_dir/$theme".*)
+    if [[ $slug != "$theme" ]]; then
+      overlays+=("$user_music_dir/$slug"/* "$user_music_dir/$slug".*)
+    fi
+    shopt -u nullglob
+    (( ${#overlays[@]} > 0 )) && has_music=1
+  fi
+
+  if (( has_music == 0 )) && [[ -f $config_file ]]; then
+    while IFS= read -r line; do
+      if [[ $line =~ ^[[:space:]]*fallback[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+        val="${BASH_REMATCH[1]}"
+        val="${val%%#*}"
+        val="${val#"${val%%[![:space:]]*}"}"
+        val="${val%"${val##*[![:space:]]}"}"
+        if [[ -n $val && $val != '""' && $val != "''" && $val != '""""""' && $val != "''''''" ]]; then
+          has_music=1
+          break
+        fi
+      fi
+    done <"$config_file"
+  fi
+
+  if (( has_music == 0 )); then
+    exit 0
+  fi
+fi
+
+if [[ ${1:-} == "--boot" ]]; then
+  exec omarchy-theme-music play --boot --quiet
+else
+  exec omarchy-theme-music play --quiet
+fi

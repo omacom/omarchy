@@ -286,6 +286,7 @@ All style options are also accessible under _Appearance_ in the Omarchy menu (`S
 | `Shift + Play` | Switch to next media source |
 | `Super + Shift + Backspace` | Toggle window gaps |
 | `Super + Ctrl + Alt + F` | Toggle full screen desktop (top bar + window gaps) |
+| `Super + Ctrl + M` | Toggle theme music |
 
 ## Reminders
 

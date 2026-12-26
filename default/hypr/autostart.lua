@@ -49,6 +49,9 @@ hl.on("hyprland.start", function()
   -- Encrypted drives unlock with their keyfile or ask for their password in the shell (omarchy-drive-unlock).
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
 
+  -- Start the current theme's background music, if any, once the session is up.
+  hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-theme-set-music --boot"))
+
   -- Run post-boot hooks after startup config has loaded.
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-hook post-boot"))
 end)
