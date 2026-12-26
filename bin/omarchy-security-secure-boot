@@ -64,7 +64,7 @@ vendor_bios_guidance() {
           "Framework: Security > Secure Boot > PK Options > delete only the Platform Key (PK)." \
           "Leave Enforce Secure Boot as it is when deleting the PK." \
           "Avoid Erase all Secure Boot Settings. It can hide Secure Boot state from Linux." \
-          "If you already erased the keys, turn Enforce Secure Boot off, choose Restore Secure Boot to Factory Settings, then save and boot Omarchy once. Return to firmware to delete the PK and leave Enforce Secure Boot off until Omarchy enrolls its keys."
+          "If you already erased the keys, turn Enforce Secure Boot off, choose Restore Secure Boot to Factory Settings, then save and boot Omarchy once. Return to firmware to delete the PK and leave Enforce Secure Boot off until Omarchy enrolls its keys. After enrolling and rebooting, turn Enforce Secure Boot back on in UEFI if Secure Boot stays off."
         return 0
         ;;
     esac
@@ -588,7 +588,7 @@ handle_setup() {
     fi
   fi
   if (( win )); then
-    echo "To re-enable BitLocker, boot Windows directly and run: manage-bde -protectors -enable C:"
+    echo "Once Secure Boot is active, boot Windows directly and run: manage-bde -protectors -enable C:"
   fi
   echo ""
   if confirm "$reboot_prompt"; then

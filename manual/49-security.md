@@ -176,7 +176,7 @@ Use the steps for your firmware to enter Setup Mode. On other brands, choose the
 | **Gigabyte / AORUS** | _Boot > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Reset to Setup Mode_. Answer no if it offers to **Reset without saving**. |
 | **ASRock** | _Security > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Clear Secure Boot Keys_. |
 | **HP / OMEN** | _Security > Secure Boot Configuration_ (or _Boot Options_ on OmniBook): **Clear All Secure Boot Keys**, then confirm when you reboot. |
-| **Framework** | _Security > Secure Boot > PK Options_: delete only the **Platform Key (PK)**. Leave **Enforce Secure Boot** as it is while deleting the PK. Avoid **Erase all Secure Boot Settings**, which can hide the Secure Boot state from Linux on affected firmware. If you already erased the keys, turn **Enforce Secure Boot** off, choose **Restore Secure Boot to Factory Settings**, then save and boot Omarchy once. Return to firmware to delete the PK and leave **Enforce Secure Boot** off until Omarchy enrolls its keys. |
+| **Framework** | _Security > Secure Boot > PK Options_: delete only the **Platform Key (PK)**. Leave **Enforce Secure Boot** as it is while deleting the PK. Avoid **Erase all Secure Boot Settings**, which can hide the Secure Boot state from Linux on affected firmware. If you already erased the keys, turn **Enforce Secure Boot** off, choose **Restore Secure Boot to Factory Settings**, then save and boot Omarchy once. Return to firmware to delete the PK and leave **Enforce Secure Boot** off until Omarchy enrolls its keys. After enrolling and rebooting, turn **Enforce Secure Boot** back on in UEFI if Secure Boot stays off. |
 
 ### Windows and BitLocker
 
