@@ -21,9 +21,11 @@ run=/run/omarchy-login
 
 (( $# == 0 && EUID == 0 )) && [[ -e /etc/omarchy/people && -n ${SUDO_UID:-} ]] || exit 1
 
-mine=$(loginctl list-sessions --json=short |
-  jq -r ".[] | select(.seat == \"seat0\" and .class == \"user\" and .uid == $SUDO_UID) | .session" | head -1)
-[[ -n $mine ]] || exit 1
+read -r mine _ < <(omarchy-user-desktops | awk -v uid="$SUDO_UID" '$2 == uid') || exit 1
+
+showing() {
+  [[ $(loginctl show-session "$mine" -p Active --value) == "yes" ]]
+}
 
 install -d -m 700 "$run"
 back=$run/back-$SUDO_UID
@@ -32,11 +34,12 @@ rm -f "$back"
 # Only whoever is at the screen gets to change what is on it. A desktop locked
 # while someone else's is up just waits for its owner.
 waiting=""
-if [[ $(loginctl show-session "$mine" -p Active --value) == "yes" ]]; then
+if showing; then
   # Past the consoles logind starts a text login on (NAutoVTs).
   for vt in {8..24}; do
     systemctl is-active -q "omarchy-greetd@$vt" || break
   done
+  ! systemctl is-active -q "omarchy-greetd@$vt" || exit 1
   # greetd would also switch when a desktop on its console ends unseen, away
   # from whoever is at the screen, so the switch is made here instead.
   sed -e "s/^vt = .*/vt = $vt\nswitch = false/" -e '/^switch = /d' -e '/^\[initial_session\]/,$d' /etc/greetd/config.toml >"$run/$vt.toml"
@@ -58,7 +61,15 @@ trap '[[ -z $finger ]] || kill "$finger" 2>/dev/null || true' EXIT
 while [[ ! -e $back ]]; do
   status=0
   read -r -t 0.2 _ || status=$?
-  (( status > 128 )) || exit 1
+  if (( status <= 128 )); then
+    # Unlocked on its own console: nobody needs the login screen. While that is
+    # showing it stays, since only the desktop's shell has gone, to come back.
+    if [[ -e $waiting ]] && showing; then
+      rm -f "$waiting"
+      systemctl stop --no-block "omarchy-greetd@$vt"
+    fi
+    exit 1
+  fi
 
   # For good: the console's next login screen covers someone else's desktop.
   [[ -e $waiting ]] || waiting=""
@@ -67,7 +78,8 @@ while [[ ! -e $back ]]; do
       kill "$finger" 2>/dev/null || true
       finger=""
     elif ! kill -0 "$finger" 2>/dev/null; then
-      ! wait "$finger" || omarchy-login-resume "$SUDO_USER" "$vt"
+      # su asks PAM whether the account may still be used.
+      ! { wait "$finger" && su -s /usr/bin/true "$SUDO_USER"; } || omarchy-login-resume "$SUDO_USER" "$vt"
       finger=""
     fi
   # Not while the display is off, so the reader isn't held awake all night.

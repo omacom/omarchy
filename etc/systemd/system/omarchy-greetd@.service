@@ -3,6 +3,8 @@
 [Unit]
 Description=Login screen on console %i
 After=greetd.service
+# As for greetd itself: on shutdown its desktop stays until Plymouth takes over.
+Before=omarchy-shutdown-splash.service
 
 [Service]
 # greetd ends when its login screen can't start, as one caught by sleep can't.

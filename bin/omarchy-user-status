@@ -6,9 +6,9 @@
 set -euo pipefail
 
 declare -A since
-while read -r session name; do
+while read -r session _ name; do
   since[$name]=$(date -d "$(loginctl show-session "$session" -p Timestamp --value)" +%s)
-done < <(loginctl list-sessions --json=short | jq -r '.[] | select(.seat == "seat0" and .class == "user") | "\(.session) \(.user)"')
+done < <(omarchy-user-desktops)
 
 admin=false
 [[ " $(id -nG) " != *" wheel "* ]] || admin=true

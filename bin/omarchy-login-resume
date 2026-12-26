@@ -27,15 +27,16 @@ else
 fi
 rm -f "$run/waiting-$vt"
 
-session=$(loginctl list-sessions --json=short |
-  jq -r --arg user "$name" '.[] | select(.user == $user and .seat == "seat0" and .class == "user") | .session' | head -1)
-[[ -n $session ]] || exit 1
+read -r session _ < <(omarchy-user-desktops | awk -v name="$name" '$3 == name') || exit 1
 
 # Shown before it is unlocked: a compositor off screen doesn't paint, and would
 # come back with its lock screen's last frame.
 loginctl activate "$session"
-until [[ $(loginctl show-session "$session" -p Active --value) == "yes" ]]; do
+# Fails when the desktop is gone meanwhile.
+active=no
+while [[ $active != "yes" ]]; do
   sleep 0.02
+  active=$(loginctl show-session "$session" -p Active --value)
 done
 # logind says so before the compositor has its display back.
 sleep 0.2

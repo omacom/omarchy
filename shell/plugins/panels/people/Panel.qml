@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import qs.Commons
@@ -107,6 +108,7 @@ Panel {
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
     content: PanelKeyCatcher {
+      property alias flick: flick
       implicitHeight: column.implicitHeight
       anchors.fill: parent
 
@@ -117,70 +119,85 @@ Panel {
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
 
-      Column {
-        id: column
-        width: parent.width
-        spacing: Style.space(14)
+      Flickable {
+        id: flick
+        anchors.fill: parent
+        contentHeight: column.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: contentHeight > height
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-        PanelHero {
-          title: Commons.I18n.t("people.users")
-          meta: Commons.I18n.t("people.signedInCount")
-            .arg(Commons.I18n.formatNumber(root.people.filter(person => person.since).length))
-            .arg(Commons.I18n.formatNumber(root.people.length))
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-          iconComponent: Component {
-            Text {
-              textFormat: Text.PlainText
-              text: button.text
-              color: root.foreground
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.display
-            }
-          }
+        function reveal(row) {
+          const top = row.mapToItem(column, 0, 0).y
+          contentY = Math.max(0, Math.min(top, Math.max(contentY, top + row.height - height)))
         }
 
-        PanelSeparator { foreground: root.foreground }
-
         Column {
-          width: parent.width
-          spacing: Style.space(10)
+          id: column
+          width: flick.width
+          spacing: Style.space(14)
 
-          PanelSectionHeader {
-            text: Commons.I18n.t("people.title")
+          PanelHero {
+            title: Commons.I18n.t("people.users")
+            meta: Commons.I18n.t("people.signedInCount")
+              .arg(Commons.I18n.formatNumber(root.people.filter(person => person.since).length))
+              .arg(Commons.I18n.formatNumber(root.people.length))
             foreground: root.foreground
             fontFamily: root.fontFamily
-          }
-
-          Column {
-            width: parent.width
-            spacing: Style.space(4)
-
-            Repeater {
-              model: root.people
-              ChoiceRow {
-                required property var modelData
-                icon: "\uf007"
-                faded: !modelData.since
-                title: modelData.name
-                detail: root.statusText(modelData)
-                trailing: root.sizes[modelData.name] ? root.size(root.sizes[modelData.name]) : ""
-                current: modelData.name === root.me
+            iconComponent: Component {
+              Text {
+                textFormat: Text.PlainText
+                text: button.text
+                color: root.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.display
               }
             }
           }
-        }
 
-        PanelSeparator {
-          visible: root.status.admin
-          foreground: root.foreground
-        }
+          PanelSeparator { foreground: root.foreground }
 
-        ChoiceRow {
-          visible: root.status.admin
-          index: root.people.length
-          icon: "\uf234"
-          title: Commons.I18n.t("people.add")
+          Column {
+            width: parent.width
+            spacing: Style.space(10)
+
+            PanelSectionHeader {
+              text: Commons.I18n.t("people.title")
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+            }
+
+            Column {
+              width: parent.width
+              spacing: Style.space(4)
+
+              Repeater {
+                model: root.people
+                ChoiceRow {
+                  required property var modelData
+                  icon: "\uf007"
+                  faded: !modelData.since
+                  title: modelData.name
+                  detail: root.statusText(modelData)
+                  trailing: root.sizes[modelData.name] ? root.size(root.sizes[modelData.name]) : ""
+                  current: modelData.name === root.me
+                }
+              }
+            }
+          }
+
+          PanelSeparator {
+            visible: root.status.admin
+            foreground: root.foreground
+          }
+
+          ChoiceRow {
+            visible: root.status.admin
+            index: root.people.length
+            icon: "\uf234"
+            title: Commons.I18n.t("people.add")
+          }
         }
       }
     }
@@ -207,6 +224,7 @@ Panel {
     implicitHeight: info.implicitHeight + Style.spacing.rowPaddingX
     foreground: root.foreground
     hasCursor: root.cursor === index
+    onHasCursorChanged: if (hasCursor) panel.loadedContent.flick.reveal(row)
 
     Label {
       id: iconLabel
