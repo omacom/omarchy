@@ -2034,7 +2034,17 @@ for language, yes, no in (("de", "Ja", "Nein"), ("es-MX", "Sí", "No"), ("ja", "
   assert destructive.accepts_answer(yes, language)
   assert destructive.accepts_answer("confirm", language)
   assert not destructive.accepts_answer(no, language)
-from omarchy_voice.language import is_local_stop_phrase
+from omarchy_voice.language import is_local_stop_phrase, voice_phrase
+import unicodedata
+
+def stop_word(code):
+  return voice_phrase(code, "voice.stopPhrases").split("|")[0]
+
+for code, word in (("es", "¡" + stop_word("es") + "!"),
+                   ("fr", unicodedata.normalize("NFD", stop_word("fr"))),
+                   ("uz", stop_word("uz").replace("ʻ", "'"))):
+  assert is_local_stop_phrase(code, word), word
+  assert not is_local_stop_phrase(code, word + " now")
 assert is_local_stop_phrase("ja", "やめて。")
 assert is_local_stop_phrase("ja", "止めて！")
 assert is_local_stop_phrase("zh-CN", "停下。")

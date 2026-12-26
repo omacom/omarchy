@@ -38,7 +38,15 @@ def normalize_spoken_command(text: str) -> str:
 
 
 def is_local_stop_phrase(language: str, text: str) -> bool:
-  return normalize_spoken_command(text) in voice_phrase(language, "voice.stopPhrases").split("|")
+  def spoken(value: str) -> str:
+    word = unicodedata.normalize("NFC", normalize_spoken_command(value.lstrip().lstrip("¡¿")))
+    # Uzbek oʻ is also transcribed with a straight or curly apostrophe.
+    if language_code(language).split("-")[0] == "uz":
+      word = re.sub("[ʻ‘’ʼ]", "'", word)
+    return word
+
+  command = spoken(text)
+  return bool(command) and any(command == spoken(phrase) for phrase in voice_phrase(language, "voice.stopPhrases").split("|"))
 
 
 @lru_cache
