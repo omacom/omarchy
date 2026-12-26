@@ -126,6 +126,22 @@ git -C "$games/plain" config --unset remote.origin.uploadpack
 [[ $(git -C "$games/plain" branch --list 'omarchy-vibes-*') == "" ]] || fail "update left a temporary branch"
 pass "updates follow an amended upstream without replaying the old tip"
 
+# A rebase can write a path neither tip tracks while replaying local commits.
+echo example >"$games/plain/progress"
+git -C "$games/plain" add progress
+git -C "$games/plain" commit -qm example
+git -C "$games/plain" rm -q progress
+git -C "$games/plain" commit -qm remove
+echo progress >>"$games/plain/.git/info/exclude"
+echo player >"$games/plain/progress"
+echo next >>"$work/plain/index.html"
+git -C "$work/plain" commit -qam next
+if omarchy-games-vibes-update; then fail "rebase accepted a local save collision"; fi
+[[ $(<"$games/plain/progress") == "player" ]] || fail "rebase lost an ignored save"
+mv "$games/plain/progress" "$work/progress"
+omarchy-games-vibes-update || fail "rebase after moving the save"
+pass "replaying local commits preserves ignored saves"
+
 echo nested/ >>"$games/plain/.git/info/exclude"
 git init -q "$games/plain/nested"
 echo personal >"$games/plain/nested/save"
@@ -137,6 +153,17 @@ if omarchy-games-vibes-update; then fail "update accepted a collision in an igno
 [[ $(<"$games/plain/nested/save") == "personal" ]] || fail "update overwrote an ignored repository"
 mv "$games/plain/nested" "$work/nested"
 pass "updates preserve ignored nested repositories"
+
+mkdir "$games/plain/scores"
+echo scores/ >>"$games/plain/.git/info/exclude"
+echo player >"$games/plain/scores/best"
+echo shipped >"$work/plain/scores"
+git -C "$work/plain" add scores
+git -C "$work/plain" commit -qm scores
+if omarchy-games-vibes-update; then fail "update replaced an ignored directory"; fi
+[[ $(<"$games/plain/scores/best") == "player" ]] || fail "update lost a nested save"
+mv "$games/plain/scores" "$work/scores"
+pass "an incoming file cannot replace a directory of saves"
 
 unlink "$games/demo/index.html"
 if omarchy-games-vibes-install "$repo"; then

@@ -3,8 +3,9 @@
 # omarchy:summary=Update the Game Vibes games installed from git repositories
 
 fetch_tip() {
-  git -C "$game" fetch -- "$remote" "$ref" &&
-    tip=$(git -C "$game" rev-parse --verify FETCH_HEAD)
+  git -C "$game" fetch -- "$remote" "$ref" || return 1
+  tip=$(git -C "$game" rev-parse --verify FETCH_HEAD) || return 1
+  fork=$(git -C "$game" merge-base --fork-point '@{upstream}' HEAD) || fork=
 }
 
 # Pull can overwrite ignored saves. Compare complete paths and both kinds
@@ -14,7 +15,14 @@ check_saves() (
   {
     git -C "$game" ls-files --others --ignored --exclude-standard -z || exit 1
     printf '\0'
-    git -C "$game" ls-tree -r --name-only -z "$tip"
+    git -C "$game" ls-tree -r --name-only -z "$tip" || exit 1
+
+    # Rebase can write a save path in one local commit and delete it in the next.
+    rebase=$(git -C "$game" config --type=bool-or-str --get "branch.$branch.rebase" ||
+      git -C "$game" config --type=bool-or-str --get pull.rebase || echo false)
+    if [[ $rebase != "false" ]] && ! git -C "$game" merge-base --is-ancestor "$tip" HEAD; then
+      git -C "$game" log -z --format= --name-only --no-renames --diff-filter=AMT "$tip..HEAD" ${fork:+"^$fork"} --
+    fi
   } | LC_ALL=C awk -v RS='\0' '
     !length { incoming = 1; next }
     !incoming {
@@ -35,8 +43,7 @@ check_saves() (
 pull_game() (
   if [[ -z $tip ]]; then
     git -C "$game" pull
-  elif fork=$(git -C "$game" merge-base --fork-point '@{upstream}' HEAD) &&
-    ! git -C "$game" merge-base --is-ancestor "$fork" "$tip"; then
+  elif [[ -n $fork ]] && ! git -C "$game" merge-base --is-ancestor "$fork" "$tip"; then
     pin="refs/heads/omarchy-vibes-$BASHPID-$RANDOM"
     git -C "$game" update-ref --create-reflog "$pin" "$fork" "" || exit 1
     trap 'git -C "$game" update-ref -d "$pin" "$fork"' EXIT
