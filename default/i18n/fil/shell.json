@@ -155,6 +155,7 @@
   "audio.level.easyListening": "Madaling pakinggan",
   "audio.level.murmur": "Bulong-bulong",
   "audio.level.muted": "Naka-mute",
+  "audio.level.outputMuted": "Naka-mute ang output",
   "audio.level.partyMode": "Pang-party na mode",
   "audio.level.silenced": "Tahimik na",
   "audio.level.steadyGroove": "Matatag na tugtog",

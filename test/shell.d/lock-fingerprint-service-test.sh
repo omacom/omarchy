@@ -285,5 +285,5 @@ printf "Fingerprints for user %s on Stub:\n - #0: right-index-finger\n" "$1"
 SH
 chmod +x "$QML_FIXTURE_TMP/bin/fprintd-list"
 
-run_qml_fixture lock-fingerprint-service "fingerprint service handles enrollment, failures and recovery" Ui Commons
+run_qml_fixture lock-fingerprint-service "fingerprint service handles enrollment, failures and recovery" Ui Commons services
 run_qml_fixture lock-fingerprint-scan "fingerprint service shows the reader matching a finger" Ui Commons

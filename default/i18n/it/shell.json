@@ -163,6 +163,7 @@
   "audio.level.easyListening": "Ascolto leggero",
   "audio.level.murmur": "Mormorio",
   "audio.level.muted": "Muto",
+  "audio.level.outputMuted": "Uscita muta",
   "audio.level.partyMode": "Modalità festa",
   "audio.level.silenced": "Silenziato",
   "audio.level.steadyGroove": "Ritmo costante",

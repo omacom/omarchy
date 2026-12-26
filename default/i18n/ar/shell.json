@@ -187,6 +187,7 @@
   "audio.level.easyListening": "استماع هادئ",
   "audio.level.murmur": "تمتمة",
   "audio.level.muted": "مكتوم",
+  "audio.level.outputMuted": "الإخراج مكتوم",
   "audio.level.partyMode": "وضع الحفلة",
   "audio.level.silenced": "صامت",
   "audio.level.steadyGroove": "إيقاع ثابت",

@@ -147,6 +147,7 @@
   "audio.level.easyListening": "Santai",
   "audio.level.murmur": "Gumaman",
   "audio.level.muted": "Dibisukan",
+  "audio.level.outputMuted": "Output dibisukan",
   "audio.level.partyMode": "Mode pesta",
   "audio.level.silenced": "Senyap",
   "audio.level.steadyGroove": "Alunan stabil",

@@ -163,6 +163,7 @@
   "audio.level.easyListening": "Ascultare ușoară",
   "audio.level.murmur": "Murmur",
   "audio.level.muted": "Pe silențios",
+  "audio.level.outputMuted": "Ieșire pe silențios",
   "audio.level.partyMode": "Mod petrecere",
   "audio.level.silenced": "Liniște completă",
   "audio.level.steadyGroove": "Ritm constant",

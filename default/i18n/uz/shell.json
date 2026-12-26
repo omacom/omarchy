@@ -155,6 +155,7 @@
   "audio.level.easyListening": "Yengil tinglash",
   "audio.level.murmur": "Shivirlash",
   "audio.level.muted": "Ovozsiz",
+  "audio.level.outputMuted": "Chiqish ovozsiz",
   "audio.level.partyMode": "Bazm rejimi",
   "audio.level.silenced": "Jimjit",
   "audio.level.steadyGroove": "Barqaror ritm",
