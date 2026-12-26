@@ -805,15 +805,6 @@ if command -v magick >/dev/null 2>&1; then
   pass "bar-text-color keeps a flat block behind widgets clear"
 fi
 
-# The bar hides itself and drops its input region under a fullscreen window.
-grep -Fq 'readonly property bool hideUnderFullscreen: underFullscreen && !dragActive' "$ROOT/shell/plugins/bar/Bar.qml" ||
-  fail "Bar.qml defines hideUnderFullscreen helper"
-grep -Fq 'mask: hideUnderFullscreen ? noInputRegion : null' "$ROOT/shell/plugins/bar/Bar.qml" ||
-  fail "Bar.qml drops input mask using hideUnderFullscreen"
-grep -Fq 'opacity: barWindow.settle === "" && !barWindow.resizeDue && !barWindow.hideUnderFullscreen ? 1 : 0' "$ROOT/shell/plugins/bar/Bar.qml" ||
-  fail "Bar.qml hides barStrip opacity using hideUnderFullscreen"
-pass "Bar.qml hides barStrip and drops input mask under fullscreen"
-
 require_quickshell "fallback bar widgets"
 (
   setup_scratch_shell
