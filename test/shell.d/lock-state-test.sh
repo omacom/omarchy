@@ -337,9 +337,9 @@ lockCtx.readlinkProc.running = false
 // wallpaper, or Qt reloads the deleted path and logs Cannot open.
 const baseBlock = backgroundQml.match(/BackgroundMedia \{[\s\S]*?id: base[\s\S]*?\n      \}/)
 assert(baseBlock, 'Background.qml defines base BackgroundMedia')
-const baseVerMatch = baseBlock[0].match(/version:\s*root\.(\w+)/)
-assert(baseVerMatch, 'base BackgroundMedia binds version to a root property')
-assertEqual(baseVerMatch[1], 'displayedVersion', 'base BackgroundMedia binds to displayedVersion rather than global reloadVersion')
+const baseVerMatch = baseBlock[0].match(/version:\s*([^\n]+)/)
+assert(baseVerMatch, 'base BackgroundMedia defines a version binding')
+const evalBaseVersion = ctx => require('vm').runInNewContext(baseVerMatch[1], ctx)
 
 const raceProbeCtx = {
   path: '/state/current/theme/backgrounds/new-theme.webp',
@@ -355,11 +355,12 @@ const raceProbeCtx = {
 raceProbeCtx.root = raceProbeCtx
 raceProbeCtx.sizeProbe = raceProbeCtx
 require('vm').runInNewContext(`function runExited(exitCode) {${sizeProbeExited}}`, raceProbeCtx)
+assertEqual(evalBaseVersion(raceProbeCtx), 0, 'base version starts at 0 before incoming probe')
 raceProbeCtx.runExited(0)
 assertEqual(raceProbeCtx.reloadVersion, 1, 'probing a returning theme path advances reloadVersion for the incoming reveal')
-assertEqual(raceProbeCtx.displayedVersion, 0, 'probing an incoming path leaves displayedVersion unchanged for the outgoing base')
+assertEqual(evalBaseVersion(raceProbeCtx), 0, 'probing an incoming path does not change base version while outgoing wallpaper is displayed')
 
-// Re-probing the currently displayed path with a changed signature still bumps displayedVersion.
+// Re-probing the currently displayed path with a changed signature still advances base version.
 raceProbeCtx.path = '/state/current/theme/backgrounds/old-theme.webp'
 raceProbeCtx.seenPathSignatures['/state/current/theme/backgrounds/old-theme.webp'] = 'sig-disp-1'
 raceProbeCtx.sizeQueue = ['/state/current/theme/backgrounds/old-theme.webp']
