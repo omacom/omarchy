@@ -128,7 +128,7 @@ compositor_active() {
   local units
   units=$(run_bounded "$status_timeout_ms" systemctl --user list-units \
     --type=service --state=active,activating,deactivating \
-    --no-legend --plain 'wayland-wm@*.service' 2>/dev/null) || return 0
+    --no-legend --plain 'omarchy-hyprland.service' 'wayland-wm@*.service' 2>/dev/null) || return 0
   [[ -n $units ]]
 }
 
