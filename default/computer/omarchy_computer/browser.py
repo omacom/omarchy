@@ -26,7 +26,8 @@ from .errors import ComputerError, NotFound, Usage
 from .text import SECRET, _q, begins, control
 
 PAGE_JS = Path(__file__).with_name("page.js").read_text()
-WORLD = f"omarchy-{hashlib.sha256(PAGE_JS.encode()).hexdigest()[:8]}"  # a tab still open from before an update gets the new script
+WORLD = "omarchy"
+PAGE_JS_OF = hashlib.sha256(PAGE_JS.encode()).hexdigest()[:8]  # a tab still open from before an update gets the new script
 worked_in = None  # the tab that was current as the last command here ended
 SCHEMES = ("http://", "https://", "about:", "file://", "data:")
 
@@ -261,7 +262,7 @@ class Tab:
         wrapped = (f"typeof window.__omarchy?.after === 'function' ? (window.__omarchy.after({int(base)}), "
                    f"{evaluate}) : ({{scriptMissing: true}})")
       else:
-        wrapped = f"window.__omarchyBase = {int(base)};\n{PAGE_JS}\n;{evaluate}"
+        wrapped = f"window.__omarchyBase = {int(base)}; window.__omarchyOf = '{PAGE_JS_OF}';\n{PAGE_JS}\n;{evaluate}"
       try:
         # One that acts on the page runs its handlers, which may open a dialog: that ends the wait, as for input.
         reply = self.call("Runtime.evaluate", {"expression": wrapped, "contextId": self.context, "returnByValue": True,
