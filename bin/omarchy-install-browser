@@ -37,7 +37,7 @@ copy_chromium_flags() {
 seed_system_title_bar() {
   local preferences="${XDG_CONFIG_HOME:-$HOME/.config}/$1/Default/Preferences"
 
-  if [[ ! -e $preferences ]]; then
+  if [[ ! -e $preferences && ! -L $preferences ]]; then
     mkdir -p "$(dirname "$preferences")"
     printf '{"browser":{"custom_chrome_frame":false}}\n' >"$preferences"
   fi
