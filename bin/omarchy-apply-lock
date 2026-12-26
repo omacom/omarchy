@@ -1,6 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Configure Quickshell lock screen authentication
+# omarchy:args=[--keep-password]
 # omarchy:requires-sudo=true
 # omarchy:hidden=true
 
@@ -26,9 +27,10 @@ as_root() {
   fi
 }
 
-echo "Configuring lock screen password authentication..."
+if [[ ${1:-} != "--keep-password" || ! -e /etc/pam.d/omarchy-lock-password ]]; then
+  echo "Configuring lock screen password authentication..."
 
-as_root tee /etc/pam.d/omarchy-lock-password >/dev/null <<'EOF'
+  as_root tee /etc/pam.d/omarchy-lock-password >/dev/null <<'EOF'
 #%PAM-1.0
 auth       required                    pam_faillock.so preauth silent deny=10 unlock_time=120
 -auth      [success=2 default=ignore]  pam_systemd_home.so
@@ -39,6 +41,7 @@ auth       required                    pam_env.so
 auth       required                    pam_faillock.so authsucc
 account    include                     system-local-login
 EOF
+fi
 
 # Install resume recovery alongside fingerprint PAM, so setup and upgrades
 # cannot leave one configured without the other.

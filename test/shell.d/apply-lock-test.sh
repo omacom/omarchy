@@ -202,7 +202,7 @@ run_as_root() {
   local helper="$1" description="$2" output
 
   if ! output=$(PATH="$poison_bin:/usr/bin:/bin" OMARCHY_INSTALL_USER="$target_user" \
-    "${root_runner[@]}" /bin/bash "$helper" 2>&1); then
+    "${root_runner[@]}" /bin/bash "$helper" "${@:3}" 2>&1); then
     fail "$description" "$output"
   fi
 }
@@ -219,6 +219,13 @@ grep -Fx "$target_user" "$trusted_args" >/dev/null || fail "the trusted fprintd-
 [[ -f $test_tmp/fprintd.service.d/10-stop-timeout.conf ]] ||
   fail "the lock helper installs the stop-timeout drop-in beside the resume hook"
 pass "the hardened root lock helper uses the trusted fingerprint probe"
+
+reset_runtime_files
+echo 'auth include custom-password' >"$password_pam"
+run_as_root "$patched_helper" "configure just fingerprint unlock" --keep-password
+[[ $(<"$password_pam") == "auth include custom-password" && -s $fingerprint_pam ]] ||
+  fail "fingerprint setup overwrote the password policy or skipped fingerprint PAM"
+pass "fingerprint setup preserves a custom lock password policy"
 
 reset_runtime_files
 run_as_root "$absolute_only_helper" "the absolute-path-only lock helper runs in an isolated root context"

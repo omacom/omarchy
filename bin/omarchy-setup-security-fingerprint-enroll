@@ -226,7 +226,7 @@ setup() {
   # can't drive never leaves the stacks pointing at pam_fprintd.
   emit "step secure"
   omarchy-apply-fingerprint-pam >&2 </dev/null || fail secure
-  omarchy-apply-lock >&2 </dev/null || fail secure
+  omarchy-apply-lock --keep-password >&2 </dev/null || fail secure
   [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] || fail secure
   emit "done"
 }
@@ -240,7 +240,7 @@ if [[ $mode == "enable-lock" && $# == 1 ]]; then
   export OMARCHY_PATH=/usr/share/omarchy
   export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
   cd / || fail secure
-  /usr/bin/omarchy-apply-lock && [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] || fail secure
+  /usr/bin/omarchy-apply-lock --keep-password && [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] || fail secure
   exit 0
 fi
 
