@@ -56,18 +56,38 @@ Item {
       // Beside the bar and the dock, and claiming no room of its own.
       exclusionMode: ExclusionMode.Normal
       exclusiveZone: 0
-      // Only as wide as the column, and no input beside the icons, so the rest
-      // of the desktop keeps its own double-clicks.
+      // Only as wide as the icons, and no input beside them, so the rest of the
+      // desktop keeps its own double-clicks. The last column can be a short one.
       anchors { top: true; bottom: true; left: !root.onRight; right: root.onRight }
       implicitWidth: grid.width + Style.space(24)
       WlrLayershell.namespace: "omarchy-desktop-icons"
       WlrLayershell.layer: WlrLayer.Bottom
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-      mask: Region { item: grid }
+      mask: Region {
+        item: fullColumns
+        Region { item: lastColumn }
+      }
 
       function open(id) {
         selected = ""
         root.open(id)
+      }
+
+      Item {
+        id: fullColumns
+        x: grid.x + (root.onRight ? grid.width - width : 0)
+        y: grid.y
+        width: Math.floor(root.icons.length / grid.rows) * Style.space(100)
+        height: grid.height
+      }
+
+      Item {
+        id: lastColumn
+        readonly property int count: root.icons.length % grid.rows
+        x: root.onRight ? grid.x : grid.x + fullColumns.width
+        y: grid.y
+        width: count > 0 ? Style.space(100) : 0
+        height: count * (Style.space(92) + grid.rowSpacing)
       }
 
       Grid {

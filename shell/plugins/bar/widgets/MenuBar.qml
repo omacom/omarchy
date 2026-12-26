@@ -106,6 +106,8 @@ BarWidget {
   readonly property var menus: {
     var t = Commons.I18n.t
     var has = !!root.active
+    // A terminal has no undo, cut or select all to send a shortcut for.
+    var edits = has && !(root.entry && root.entry.categories.indexOf("TerminalEmulator") >= 0)
     var out = !root.systemMenu ? [] : [{ mark: true, title: "\ue900", items: [
       { text: t("menuBar.about"), run: function() { root.run("omarchy-launch-about") } },
       null,
@@ -132,12 +134,12 @@ BarWidget {
       { text: t("menuBar.closeWindow"), enabled: has, run: function() { root.active.toplevel.close() } }
     ] })
     out.push({ title: t("menuBar.edit"), items: [
-      { text: t("menuBar.undo"), enabled: has, run: root.send("o.send_app_shortcut('CTRL', 'Z')") },
+      { text: t("menuBar.undo"), enabled: edits, run: root.send("o.send_app_shortcut('CTRL', 'Z')") },
       null,
-      { text: t("menuBar.cut"), enabled: has, run: root.send("o.send_app_shortcut('CTRL', 'X')") },
+      { text: t("menuBar.cut"), enabled: edits, run: root.send("o.send_app_shortcut('CTRL', 'X')") },
       { text: t("menuBar.copy"), enabled: has, run: root.send("o.universal_copy") },
       { text: t("menuBar.paste"), enabled: has, run: root.send("o.universal_paste") },
-      { text: t("menuBar.selectAll"), enabled: has, run: root.send("o.send_app_shortcut('CTRL', 'A')") }
+      { text: t("menuBar.selectAll"), enabled: edits, run: root.send("o.send_app_shortcut('CTRL', 'A')") }
     ] })
     out.push({ title: t("menuBar.go"), items: [
       { text: t("menuBar.home"), run: function() { root.run("xdg-open \"$HOME\"") } },

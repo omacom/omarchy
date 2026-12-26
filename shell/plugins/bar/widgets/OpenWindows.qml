@@ -27,7 +27,9 @@ QtObject {
       if (!toplevel || !workspace) continue
       var minimized = String(workspace.name) === "special:minimized"
       if (toplevel.parent && !minimized) continue
-      if (!minimized && workspace.id !== root.workspaceId) continue
+      // One in the scratchpad is over the workspace while it has the focus.
+      var overlaid = toplevel.activated && workspace.id < 0 && workspace.monitor === root.monitor
+      if (!minimized && !overlaid && workspace.id !== root.workspaceId) continue
       out.push({
         address: "0x" + String(toplevels[i].address || "").replace(/^0x/, ""),
         appId: String(toplevel.appId || ""),
