@@ -37,13 +37,13 @@ def _bounded(low: int, high: int, signed: bool = False):
   return parse
 
 
-# Whether standard input is this command's own, and not the requests serve.py reads.
+# Whether standard input is this command's own, and not the requests serve.py reads. None where a dash is only a dash.
 STDIN = True
 
 
 def _stdin_or(text: str) -> str:
   # Drop the newline `echo` ends with, which would otherwise be typed as an Enter.
-  if text != "-":
+  if text != "-" or STDIN is None:
     return text
   if not STDIN:
     raise Usage("Give the text itself: standard input carries the requests")
