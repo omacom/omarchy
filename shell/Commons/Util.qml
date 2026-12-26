@@ -139,12 +139,58 @@ QtObject {
     return String(id || "")
   }
 
-  // Best-effort base64 decode. Returns "" on parse failure rather than
-  // surfacing garbage downstream.
+  // Best-effort RFC 4648 base64 -> UTF-8 decode. Returns "" on parse failure
+  // rather than surfacing garbage downstream.
   function decodeBase64(value) {
-    var s = String(value || "")
+    var s = String(value || "").replace(/[\t\n\f\r ]+/g, "")
     if (!s) return ""
-    try { return Qt.atob(s) } catch (e) { return "" }
+    if (s.length % 4 === 1 || (s.indexOf("=") !== -1 && s.length % 4 !== 0)) return ""
+    var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    var bytes = []
+    for (var i = 0; i < s.length;) {
+      var c0 = alphabet.indexOf(s.charAt(i++))
+      var c1 = alphabet.indexOf(s.charAt(i++))
+      var p2 = i < s.length ? s.charAt(i++) : "="
+      var p3 = i < s.length ? s.charAt(i++) : "="
+      var c2 = p2 === "=" ? -1 : alphabet.indexOf(p2)
+      var c3 = p3 === "=" ? -1 : alphabet.indexOf(p3)
+      if (c0 < 0 || c1 < 0) return ""
+      if (p2 === "=") {
+        if (p3 !== "=" || i < s.length) return ""
+      } else if (c2 < 0) {
+        return ""
+      } else if (p3 === "=") {
+        if (i < s.length) return ""
+      } else if (c3 < 0) {
+        return ""
+      }
+      bytes.push((c0 << 2) | (c1 >> 4))
+      if (p2 !== "=") bytes.push(((c1 & 0x0F) << 4) | (c2 >> 2))
+      if (p3 !== "=") bytes.push(((c2 & 0x03) << 6) | c3)
+    }
+    var out = ""
+    for (var j = 0; j < bytes.length;) {
+      var b0 = bytes[j++]
+      if (b0 < 0x80) {
+        out += String.fromCharCode(b0)
+      } else if (b0 >= 0xC2 && b0 <= 0xDF && j < bytes.length && (bytes[j] & 0xC0) === 0x80) {
+        out += String.fromCharCode(((b0 & 0x1F) << 6) | (bytes[j++] & 0x3F))
+      } else if (b0 >= 0xE0 && b0 <= 0xEF && j + 1 < bytes.length &&
+                 (bytes[j] & 0xC0) === 0x80 && (bytes[j + 1] & 0xC0) === 0x80 &&
+                 !(b0 === 0xE0 && bytes[j] < 0xA0) && !(b0 === 0xED && bytes[j] >= 0xA0)) {
+        out += String.fromCharCode(((b0 & 0x0F) << 12) | ((bytes[j] & 0x3F) << 6) | (bytes[j + 1] & 0x3F))
+        j += 2
+      } else if (b0 >= 0xF0 && b0 <= 0xF4 && j + 2 < bytes.length &&
+                 (bytes[j] & 0xC0) === 0x80 && (bytes[j + 1] & 0xC0) === 0x80 && (bytes[j + 2] & 0xC0) === 0x80 &&
+                 !(b0 === 0xF0 && bytes[j] < 0x90) && !(b0 === 0xF4 && bytes[j] >= 0x90)) {
+        var cp = (((b0 & 0x07) << 18) | ((bytes[j] & 0x3F) << 12) | ((bytes[j + 1] & 0x3F) << 6) | (bytes[j + 2] & 0x3F)) - 0x10000
+        out += String.fromCharCode(0xD800 + (cp >> 10), 0xDC00 + (cp & 0x3FF))
+        j += 3
+      } else {
+        out += "\uFFFD"
+      }
+    }
+    return out
   }
 
   function cloneJson(value) {
