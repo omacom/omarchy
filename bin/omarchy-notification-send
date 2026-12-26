@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Send an Omarchy desktop notification
-# omarchy:args=[--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]
+# omarchy:args=[--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--progress <0-100>] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]
 # omarchy:examples=omarchy notification send "Reminder" "5 minutes are up" -g 󰢌
 
 set -euo pipefail
@@ -10,7 +10,7 @@ headline=""
 description=""
 plain_body=0
 glyph=
-urgency="low"
+urgency="normal"
 app_name="omarchy-action"
 app_icon=""
 image=
@@ -19,6 +19,7 @@ replaces_id=0
 print_id=0
 transient=0
 sticky=0
+progress=
 exec_args=()
 exec_present=0
 action_labels=()
@@ -27,7 +28,7 @@ with_args=()
 parsed_option_args=0
 
 usage() {
-  echo "Usage: omarchy-notification-send [--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]" >&2
+  echo "Usage: omarchy-notification-send [--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--progress <0-100>] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]" >&2
 }
 
 # Recognize a known option, in both `--flag value` and `--flag=value` forms.
@@ -66,7 +67,7 @@ parse_omarchy_option() {
   esac
 
   case $opt in
-  -g | --glyph | -u | --urgency | --app-name | -i | --icon | --image | --body-text | -r | --replace-id | -t | --expire-time) ;;
+  -g | --glyph | -u | --urgency | --app-name | -i | --icon | --image | --body-text | --progress | -r | --replace-id | -t | --expire-time) ;;
   *) return 1 ;;
   esac
 
@@ -81,6 +82,13 @@ parse_omarchy_option() {
   --app-name) app_name=$val ;;
   -i | --icon) app_icon=$val ;;
   --image) image=$val ;;
+  --progress)
+    [[ $val =~ ^[0-9]{1,3}$ ]] && ((10#$val <= 100)) || {
+      echo "Invalid $opt value (0 to 100 expected): $val" >&2
+      exit 1
+    }
+    progress=$((10#$val))
+    ;;
   --body-text)
     description=$val
     plain_body=1
@@ -131,8 +139,8 @@ shift
 # Only a recognized option flag or --exec in that slot is not the description.
 known_flag() {
   case $1 in
-  -g | --glyph | -u | --urgency | --app-name | -i | --icon | -t | --expire-time | --image | -r | --replace-id | -p | --print-id | --transient | --sticky | --body-text | --exec | --action) return 0 ;;
-  --glyph=* | --urgency=* | --app-name=* | --icon=* | --expire-time=* | --image=* | --body-text=* | --replace-id=*) return 0 ;;
+  -g | --glyph | -u | --urgency | --app-name | -i | --icon | -t | --expire-time | --image | -r | --replace-id | -p | --print-id | --transient | --sticky | --progress | --body-text | --exec | --action) return 0 ;;
+  --glyph=* | --urgency=* | --app-name=* | --icon=* | --expire-time=* | --image=* | --progress=* | --body-text=* | --replace-id=*) return 0 ;;
   esac
   return 1
 }
@@ -230,6 +238,15 @@ fi
 # comes back for, like an agent signed in while they were in the browser.
 if ((sticky)); then
   hints+=(omarchy-sticky b true)
+fi
+
+# How far along the work is, drawn as a bar along the card. With -r it only moves
+# a card that is still up: one the user closed does not come back.
+if [[ -n $progress ]]; then
+  hints+=(omarchy-progress i "$progress")
+  if ((replaces_id > 0)); then
+    hints+=(omarchy-progress-update b true)
+  fi
 fi
 
 if ((exec_present)); then
