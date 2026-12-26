@@ -128,8 +128,71 @@ setup_xbox_controllers() {
   modprobe hid_xpadneo || true
 }
 
+# Credentials stay in a mode-600 file owned by the caller. The password is
+# passed through that file, never as a docker command argument.
+caller_home() {
+  local uid=${PKEXEC_UID:-${SUDO_UID:-}}
+
+  if [[ $uid =~ ^[0-9]+$ ]] && (( uid != 0 )); then
+    getent passwd "$uid" | cut -d: -f6
+    return
+  fi
+  # Direct root, including the user-namespace test harness, keeps the caller's HOME.
+  if [[ -n ${HOME:-} && $HOME != /root ]]; then
+    printf '%s\n' "$HOME"
+    return
+  fi
+  printf '%s\n' /root
+}
+
+generate_secret() {
+  openssl rand -base64 24 | tr -d '\n' | tr '+/' 'AB'
+}
+
+stage_database_creds() {
+  local name=$1
+  shift
+  local home dir stage file uid
+  home=$(caller_home)
+  dir="$home/.config/omarchy/docker-dbs"
+  mkdir -p -m 700 "$dir"
+  file="$dir/${name}.env"
+  stage=$(umask 077; mktemp "$dir/.${name}.env.XXXXXX")
+  chmod 600 "$stage"
+  printf '%s\n' "$@" >"$stage"
+  uid=${PKEXEC_UID:-${SUDO_UID:-}}
+  if [[ $uid =~ ^[0-9]+$ ]] && (( uid != 0 )); then
+    chown "$uid" "$dir" "$stage"
+  fi
+  printf '%s\n' "$stage" "$file"
+}
+
+publish_database_creds() {
+  local stage=$1 file=$2 uid
+  mv -f -- "$stage" "$file"
+  uid=${PKEXEC_UID:-${SUDO_UID:-}}
+  if [[ $uid =~ ^[0-9]+$ ]] && (( uid != 0 )); then
+    chown "$uid" "$file"
+  fi
+  chmod 600 "$file"
+}
+
 run_database() {
   docker run -d --restart unless-stopped "$@"
+}
+
+start_database() {
+  local name=$1
+  shift
+  local stage file staged
+  staged=$(stage_database_creds "$name" "$@")
+  stage=${staged%%$'\n'*}
+  file=${staged#*$'\n'}
+  if ! run_database --env-file "$stage" "${DATABASE_ARGS[@]}"; then
+    echo "Setup did not complete; candidate credentials retained at $stage (mode 600)." >&2
+    return 1
+  fi
+  publish_database_creds "$stage" "$file"
 }
 
 case $1 in
@@ -155,12 +218,37 @@ lutris)
   sed -i '/env python3/ c\#!/bin/python3' /usr/bin/lutris
   ;;
 xbox-controllers) setup_xbox_controllers ;;
-mysql) run_database -p "127.0.0.1:3306:3306" --name=mysql8 -e MYSQL_ROOT_PASSWORD= -e MYSQL_ALLOW_EMPTY_PASSWORD=true mysql:8.4 ;;
-postgresql) run_database -p "127.0.0.1:5432:5432" --name=postgres18 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:18 ;;
-mariadb) run_database -p "127.0.0.1:3306:3306" --name=mariadb11 -e MARIADB_ROOT_PASSWORD= -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=true mariadb:11.8 ;;
-redis) run_database -p "127.0.0.1:6379:6379" --name=redis redis:7 ;;
-mongodb) run_database -p "127.0.0.1:27017:27017" --name mongodb -e MONGO_INITDB_ROOT_USERNAME=admin -e MONGO_INITDB_ROOT_PASSWORD=admin123 mongo:noble ;;
-mssql) run_database -p "127.0.0.1:1433:1433" --name mssql -e MSSQL_PID=Developer -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=@dmin123" mcr.microsoft.com/mssql/server:2022-CU12-ubuntu-22.04 ;;
+mysql)
+  password=$(generate_secret)
+  DATABASE_ARGS=(-p "127.0.0.1:3306:3306" --name=mysql8 mysql:8.4)
+  start_database mysql "MYSQL_ROOT_PASSWORD=$password" "MYSQL_HOST=127.0.0.1" "MYSQL_PORT=3306"
+  ;;
+postgresql)
+  password=$(generate_secret)
+  DATABASE_ARGS=(-p "127.0.0.1:5432:5432" --name=postgres18 postgres:18)
+  start_database postgres "POSTGRES_PASSWORD=$password" "POSTGRES_USER=postgres" "POSTGRES_HOST=127.0.0.1" "POSTGRES_PORT=5432"
+  ;;
+mariadb)
+  password=$(generate_secret)
+  DATABASE_ARGS=(-p "127.0.0.1:3306:3306" --name=mariadb11 mariadb:11.8)
+  start_database mariadb "MARIADB_ROOT_PASSWORD=$password" "MARIADB_HOST=127.0.0.1" "MARIADB_PORT=3306"
+  ;;
+redis)
+  password=$(generate_secret)
+  DATABASE_ARGS=(-p "127.0.0.1:6379:6379" --name=redis --user redis redis:7 sh -c 'umask 077; config=$(mktemp) || exit 1; printf "requirepass %s\n" "$REDIS_PASSWORD" >"$config" || exit 1; unset REDIS_PASSWORD; exec redis-server "$config"')
+  start_database redis "REDIS_PASSWORD=$password" "REDIS_HOST=127.0.0.1" "REDIS_PORT=6379"
+  ;;
+mongodb)
+  password=$(generate_secret)
+  DATABASE_ARGS=(-p "127.0.0.1:27017:27017" --name mongodb mongo:noble)
+  start_database mongodb "MONGO_INITDB_ROOT_USERNAME=admin" "MONGO_INITDB_ROOT_PASSWORD=$password" "MONGO_HOST=127.0.0.1" "MONGO_PORT=27017"
+  ;;
+mssql)
+  # MSSQL requires complexity: upper, lower, digit, symbol, length >= 8.
+  password="Ad$(openssl rand -hex 12)!"
+  DATABASE_ARGS=(-p "127.0.0.1:1433:1433" --name mssql -e MSSQL_PID=Developer -e ACCEPT_EULA=Y mcr.microsoft.com/mssql/server:2022-CU12-ubuntu-22.04)
+  start_database mssql "MSSQL_SA_PASSWORD=$password" "MSSQL_HOST=127.0.0.1" "MSSQL_PORT=1433"
+  ;;
 *)
   echo "omarchy-apply-app-setup: '$1' has no system setup" >&2
   exit 1
