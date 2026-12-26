@@ -102,10 +102,13 @@ def _phrases(text: str) -> str:
 
 
 # Not sending is no risk, while not saving is one: those phrases are listed above with their negation.
-# Some of these words mean something else further in (Danish nu is now), so only the Germanic ones count anywhere.
-NEGATED = re.compile(r"^(?:ne pas|no|nao|non|ala|nie|ne|nu|\u043d\u0435|jangan|khong|\u0644\u0627|\u05dc\u05d0) |(?<!\w)(?:nicht|niet|ikke|inte)(?!\w)")
+# Some of these words mean something else further in, so only the Germanic ones count anywhere. Nu is not in Romanian, and now in
+# Dutch and Danish, as in nu kopen.
+NEGATED = re.compile(r"^(?:ne pas|no|nao|non|ala|nie|ne|nu(?= (?:sterge|stergeti|goleste|trimite|publica|cumpara|plateste)(?!\w))|\u043d\u0435|jangan|khong|\u0644\u0627|\u05dc\u05d0) |(?<!\w)(?:nicht|niet|ikke|inte)(?!\w)")
 
-SPACED = [(re.compile(rf"^(?:{(some := _phrases(text))})(?!\w)|(?<!\w)(?:{some})$"), loss) for loss, text in ELSEWHERE.items()]
+# Placing an order is more than placing: what spends is looked for before what sends.
+PHRASES = [(loss, ELSEWHERE[loss]) for loss in (ERASES, SPENDS, SENDS)]
+SPACED = [(re.compile(rf"^(?:{(some := _phrases(text))})(?!\w)|(?<!\w)(?:{some})$"), loss) for loss, text in PHRASES]
 UNSAVED = re.compile("|".join(rf"(?<!\w){re.escape(p)}(?!\w)" for p in sorted({
   _words(p) for line in ELSEWHERE[ERASES].split("\n") for p in line.split("|") if p.strip()}) if NEGATED.search(p)))
 JOINED = [(re.compile(_phrases(text)), loss) for loss, text in UNSPACED.items()]
@@ -221,7 +224,7 @@ def _asked(question: str) -> str | None:
   return None
 
 
-ANYWHERE = [(re.compile(rf"(?<!\w)(?:{_phrases(text)})(?!\w)"), loss) for loss, text in ELSEWHERE.items()]
+ANYWHERE = [(re.compile(rf"(?<!\w)(?:{_phrases(text)})(?!\w)"), loss) for loss, text in PHRASES]
 NOTIFICATIONS = "org.freedesktop.Notifications"
 NOTIFICATION_PATH = "/org/freedesktop/Notifications"
 
