@@ -404,6 +404,17 @@ if ! cmp -s "$OMARCHY_TEST_HYPRCTL_ARGS" "$expected_hyprctl_args"; then
 fi
 pass "webcam sizes stay distinct and inside a narrow region"
 
+# Even both default margins together are wider than this region.
+echo "64x600+0+0" >"$region_file"
+for size in large larger; do
+  : >"$OMARCHY_TEST_HYPRCTL_ARGS"
+  "$ROOT/bin/omarchy-capture-webcam-resize" "$size"
+  read -r width x < <(awk -F 'x = ' '/resize/ {w = $2} /move/ {print w+0, $2+0}' "$OMARCHY_TEST_HYPRCTL_ARGS")
+  ((width > 0 && x >= 0 && x + width <= 64)) ||
+    fail "webcam fits a region narrower than its margins" "$(cat "$OMARCHY_TEST_HYPRCTL_ARGS")"
+done
+pass "webcam fits a region narrower than its margins"
+
 rm -f "$region_file"
 
 # The stop path reads the recording state file back and uses its contents as a
