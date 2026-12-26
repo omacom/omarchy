@@ -3132,6 +3132,16 @@ XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PYTHONPATH="$ROOT/default/voice" PATH="$fi
   'from omarchy_voice.voice_setup import notify_installing; notify_installing("en", repeat=True)'
 [[ ! -s $FIRST_LOG ]] || fail "a late press covered the finished setup" "$(cat "$FIRST_LOG")"
 
+XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PYTHONPATH="$ROOT/default/voice" python3 - <<'PY' || fail "a timeout dismissing the ready notice blocked Voice"
+from subprocess import TimeoutExpired
+from unittest.mock import patch
+from omarchy_voice.voice_setup import dismiss_ready
+
+with patch("subprocess.run", side_effect=TimeoutExpired("omarchy-notification-dismiss", 3)) as dismiss:
+  dismiss_ready("en")
+  dismiss.assert_called_once()
+PY
+
 # Nor when the installed model has to wait for memory, or readiness can't be checked, and an unwritable record doesn't stop setup
 : >"$FIRST_LOG"
 first_status '"unit":"inactive","fits":false,"fit_reason":"Needs 2 GiB more memory"'
