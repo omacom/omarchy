@@ -1,0 +1,41 @@
+#!/bin/bash
+
+# omarchy:summary=Show or switch between a theme's light and dark mode
+# omarchy:args=[light|dark|toggle]
+# omarchy:examples=omarchy theme mode | omarchy theme mode light | omarchy theme mode toggle
+
+# The choice holds for every theme that comes in both.
+
+CURRENT_THEME="$HOME/.local/state/omarchy/current/theme"
+CHOSEN_MODE="$HOME/.local/state/omarchy/theme-mode"
+
+current=$(omarchy-theme-color mode)
+mode="${1:-}"
+
+case "$mode" in
+  "")
+    echo "$current"
+    exit
+    ;;
+  light | dark) ;;
+  toggle) [[ $current == "light" ]] && mode="dark" || mode="light" ;;
+  *)
+    echo "Usage: omarchy theme mode [light|dark|toggle]" >&2
+    exit 1
+    ;;
+esac
+
+if [[ ! -f $CURRENT_THEME/theme.toml ]] || ! omarchy-theme-unpack --modes "$CURRENT_THEME/theme.toml" 2>/dev/null | grep -qx "$mode"; then
+  echo "$(omarchy-theme-current) has no $mode mode" >&2
+  exit 1
+fi
+
+echo "$mode" >"$CHOSEN_MODE"
+
+# A theme with wallpapers for each mode changes to one of the new mode's.
+theme=$(<"$HOME/.local/state/omarchy/current/theme.name")
+if [[ -d $(omarchy-theme-dir "$theme")/backgrounds/$mode ]]; then
+  omarchy-theme-set "$theme"
+else
+  omarchy-theme-refresh
+fi

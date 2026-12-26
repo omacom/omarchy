@@ -325,18 +325,55 @@ apply_shell_section_overrides() {
   done
 }
 
-append_hyprland_toml() {
-  local settings="$NEXT_THEME_DIR/hyprland.toml"
-  local output="$NEXT_THEME_DIR/hyprland.lua"
-  local generated
+# What theme.toml sets, over what the templates made. A setting replaces the
+# generated one, and the rest of its section stays.
+apply_theme_toml() {
+  local hyprland="$NEXT_THEME_DIR/theme.hyprland.lua"
+  local shell="$NEXT_THEME_DIR/theme.shell.toml"
+  local tmp
 
-  [[ -f $settings && -f $output ]] || return 0
-
-  if generated=$(omarchy-theme-hyprland "$settings" "$COLORS_FILE"); then
-    printf '%s\n' "$generated" >>"$output"
-  else
-    printf 'omarchy-theme-set-templates: ignoring invalid hyprland.toml\n' >&2
+  if [[ -f $hyprland ]]; then
+    cat "$hyprland" >>"$NEXT_THEME_DIR/hyprland.lua"
+    rm "$hyprland"
   fi
+
+  [[ -f $shell ]] || return 0
+  tmp=$(mktemp)
+
+  awk '
+    function finish_section(    i) {
+      for (i = 1; i <= count[section]; i++) if (!((section, names[section, i]) in used)) print lines[section, i]
+      delete count[section]
+    }
+
+    { name = "" }
+    /^\[/ { name = $0; sub(/^\[/, "", name); sub(/\].*/, "", name) }
+
+    NR == FNR {
+      if (name != "") { section = name; order[++sections] = name; next }
+      key = $1
+      names[section, ++count[section]] = key
+      lines[section, count[section]] = $0
+      set[section, key] = $0
+      next
+    }
+
+    FNR == 1 { section = "" }
+    name != "" { finish_section(); section = name }
+    (section, $1) in set && $2 == "=" { print set[section, $1]; used[section, $1] = 1; next }
+    { print }
+
+    END {
+      finish_section()
+      for (i = 1; i <= sections; i++) {
+        section = order[i]
+        if (section in count) { print "\n[" section "]"; finish_section() }
+      }
+    }
+  ' "$shell" "$NEXT_THEME_DIR/shell.toml" >"$tmp"
+
+  mv "$tmp" "$NEXT_THEME_DIR/shell.toml"
+  rm "$shell"
 }
 
 # Substitute every template in one awk process. Each {{ ... }} span is looked
@@ -492,20 +529,14 @@ if [[ -f $COLORS_FILE ]]; then
     add_template_value "$key" "${THEME_COLORS[$key]}"
   done
 
-  hyprland_already_exists=false
-  [[ -f $NEXT_THEME_DIR/hyprland.lua ]] && hyprland_already_exists=true
-
   add_function_values
   render_templates
-
-  if [[ $hyprland_already_exists == "false" || ${OMARCHY_THEME_HYPRLAND_LUA_FROM_STOCK:-0} == "1" ]]; then
-    append_hyprland_toml
-  fi
 
   rm "$value_table" "$mix_table"
 fi
 
 if [[ $ICONS_ONLY != "true" ]]; then
+  apply_theme_toml
   apply_shell_section_overrides
   omarchy-theme-set-glass "$NEXT_THEME_DIR"
 fi

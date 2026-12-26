@@ -375,7 +375,7 @@ report_ignored_theme_files() {
   (( ${#IGNORED_THEME_FILES[@]} > 0 )) || return 0
 
   echo "Ignored in $USER_THEMES_PATH/$THEME_NAME: ${IGNORED_THEME_FILES[*]}" >&2
-  echo "A theme installed from a git repo cannot supply Lua, a terminal config, or vscode.json." >&2
+  echo "A theme installed from a git repo cannot supply Lua, a terminal config, or vscode.json. It can set those looks in theme.toml." >&2
 }
 
 # A folder of exactly the given name wins, so a hand-made "Walk Handmade Theme" or "Gruvbox" is reachable;
@@ -429,19 +429,21 @@ if [[ -d $packaged_backgrounds ]]; then
   cp -r --update=none "$packaged_backgrounds/." "$NEXT_THEME_PATH/backgrounds/"
 fi
 
-HYPRLAND_LUA_FROM_STOCK=0
-if [[ -f $NEXT_THEME_PATH/hyprland.lua ]]; then
-  HYPRLAND_LUA_FROM_STOCK=1
-fi
-
 if theme_came_from_a_repo "$USER_THEMES_PATH/$THEME_NAME"; then
   stage_installed_theme "$USER_THEMES_PATH/$THEME_NAME"
   report_ignored_theme_files
 else
-  if [[ -e $USER_THEMES_PATH/$THEME_NAME/hyprland.lua || -L $USER_THEMES_PATH/$THEME_NAME/hyprland.lua ]]; then
-    HYPRLAND_LUA_FROM_STOCK=0
-  fi
   cp -r "$USER_THEMES_PATH/$THEME_NAME/"* "$NEXT_THEME_PATH/" 2>/dev/null
+fi
+
+# A theme.toml is the whole theme, so it takes the place of the files it covers.
+if [[ -f $NEXT_THEME_PATH/theme.toml ]]; then
+  unpack_options=()
+  theme_came_from_a_repo "$USER_THEMES_PATH/$THEME_NAME" && unpack_options=(--untrusted)
+  if ! omarchy-theme-unpack "$NEXT_THEME_PATH" "${unpack_options[@]}"; then
+    rm -rf "$NEXT_THEME_PATH"
+    exit 1
+  fi
 fi
 
 # Generate colors.toml from alacritty.toml if theme is missing colors.toml
@@ -507,9 +509,8 @@ if [[ $THEME_HEADLESS != "1" && $OMARCHY_THEME_SKIP_BACKGROUND != "1" ]]; then
   fi
 fi
 
-# Generate dynamic configs. A declarative user overlay may extend bundled Lua,
-# while a trusted user-supplied hyprland.lua remains authoritative.
-OMARCHY_THEME_HYPRLAND_LUA_FROM_STOCK="$HYPRLAND_LUA_FROM_STOCK" omarchy-theme-set-templates
+# Generate dynamic configs
+omarchy-theme-set-templates
 
 # Replacing the theme's still can cancel an active OWE intro even before the
 # background link changes. Present its cover before replacing either path.

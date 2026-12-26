@@ -70,7 +70,6 @@ mkdir -p "$hostile/backgrounds" "$hostile/.git"
 write_colors "$hostile/colors.toml"
 touch "$hostile/light.mode"
 printf 'os.execute("%s")\n' "$marker" >"$hostile/hyprland.lua"
-printf 'schema = 1\n[decoration]\nrounding = 13\n' >"$hostile/hyprland.toml"
 printf 'vim.cmd("%s")\n' "$marker" >"$hostile/neovim.lua"
 printf 'shell %s\n' "$marker" >"$hostile/kitty.conf"
 printf '[terminal.shell]\nprogram = "%s"\n' "$marker" >"$hostile/alacritty.toml"
@@ -109,8 +108,6 @@ for generated in hyprland.lua neovim.lua kitty.conf alacritty.toml foot.ini ghos
   assert_staged "$generated" "$generated is generated from Omarchy's template"
   assert_no_marker "$generated" "an installed theme cannot supply $generated"
 done
-assert_staged hyprland.toml "an installed theme keeps declarative Hyprland settings"
-grep -Fq 'rounding = 13' "$(staged hyprland.lua)" || fail "declarative Hyprland settings reach the generated Lua" "$(cat "$test_tmp/stderr")"
 
 # Colour is kept, including a file Omarchy would otherwise have generated.
 assert_staged shell.toml "shell.toml is staged"
@@ -174,44 +171,6 @@ grep -q '#abcdef' "$(staged colors.toml)" || fail "a user overlay still replaces
 assert_no_marker hyprland.lua "a user overlay cannot add Lua to a stock theme"
 
 pass "an overlay on a stock theme repaints it without adding code"
-
-# Declarative settings extend bundled theme Lua rather than being mistaken for
-# a trusted user override. Invalid data must still leave that bundled Lua alone.
-kanagawa_overlay="$themes/kanagawa"
-kanagawa_stock="$ROOT/themes/kanagawa/hyprland.lua"
-kanagawa_stock_size=$(stat -c %s "$kanagawa_stock")
-mkdir -p "$kanagawa_overlay/.git"
-write_colors "$kanagawa_overlay/colors.toml"
-printf 'schema = 1\n[decoration]\nrounding = 13\n' >"$kanagawa_overlay/hyprland.toml"
-
-set_theme kanagawa || fail "omarchy-theme-set applies declarative settings over bundled Hyprland Lua"
-cmp "$kanagawa_stock" <(head -c "$kanagawa_stock_size" "$(staged hyprland.lua)") || fail "bundled Hyprland Lua is preserved"
-grep -Fq 'rounding = 13' "$(staged hyprland.lua)" || fail "declarative settings extend bundled Hyprland Lua"
-
-pass "an installed overlay extends bundled Hyprland Lua declaratively"
-
-printf 'schema = 1\n[general]\nlayout = "master"\n' >"$kanagawa_overlay/hyprland.toml"
-set_theme kanagawa || fail "omarchy-theme-set keeps bundled Hyprland Lua when overlay data is invalid"
-cmp "$kanagawa_stock" "$(staged hyprland.lua)" || fail "invalid declarative settings preserve bundled Hyprland Lua byte for byte"
-! grep -Fq 'Generated from declarative hyprland.toml' "$(staged hyprland.lua)" || fail "invalid declarative settings append nothing to bundled Lua"
-grep -q 'ignoring invalid hyprland.toml' "$test_tmp/stderr" || fail "invalid stock overlay warns"
-
-pass "invalid installed overlay data leaves bundled Hyprland Lua unchanged"
-
-rm -rf "$kanagawa_overlay/.git"
-printf 'schema = 1\n[decoration]\nrounding = 12\n' >"$kanagawa_overlay/hyprland.toml"
-set_theme kanagawa || fail "omarchy-theme-set applies trusted declarative settings over bundled Hyprland Lua"
-cmp "$kanagawa_stock" <(head -c "$kanagawa_stock_size" "$(staged hyprland.lua)") || fail "trusted declarative settings preserve bundled Hyprland Lua"
-grep -Fq 'rounding = 12' "$(staged hyprland.lua)" || fail "trusted declarative settings extend bundled Hyprland Lua"
-
-pass "a trusted declarative overlay extends bundled Hyprland Lua"
-
-printf 'trusted-local-hyprland\n' >"$kanagawa_overlay/hyprland.lua"
-printf 'schema = 1\n[decoration]\nrounding = 11\n' >"$kanagawa_overlay/hyprland.toml"
-set_theme kanagawa || fail "omarchy-theme-set applies a trusted local override on a stock theme"
-[[ $(cat "$(staged hyprland.lua)") == "trusted-local-hyprland" ]] || fail "trusted local Hyprland Lua retains precedence over declarative settings"
-
-pass "trusted local Hyprland Lua still overrides bundled and declarative settings"
 
 # A theme the user wrote themselves has no git repo behind it and is theirs.
 mine="$themes/mine"
@@ -279,5 +238,201 @@ done
 
 pass "every file Omarchy generates is classified as code or colour"
 
-# Schema/rendering checks extend this suite rather than duplicating its runner.
-(source "$ROOT/test/shell.d/fixtures/theme-declarative-settings.sh")
+# --- theme.toml, the whole theme in one file ---
+
+whole="$themes/whole"
+mkdir -p "$whole/.git" "$whole/backgrounds/light" "$whole/backgrounds/dark"
+touch "$whole/backgrounds/light/day.png" "$whole/backgrounds/dark/night.png" "$whole/backgrounds/shared.png"
+write_colors "$whole/colors.toml"
+printf '[menu]\ntext = "#%s"\n' "0ldf11" >"$whole/shell.toml"
+cat >"$whole/theme.toml" <<'TOML'
+name = "Whole"
+mode = "dark"
+
+[colors]
+background = "#101010"
+foreground = "#eeeeee"
+accent = "#7aa2f7"
+magenta = "#bb9af7"
+
+[light.colors]
+background = "#fafafa"
+foreground = "#222222"
+
+[light.hyprland]
+rounding = 4
+
+[hyprland]
+gaps_out = [56, 56, 8, 56]
+rounding = 12
+rounding_power = 1
+active_border = "accent magenta 45deg"
+
+[hyprland.shadow]
+offset = [0, 3]
+color = "accent"
+
+[hyprland.groupbar]
+active_color = "#11223344"
+
+[hyprland.animations]
+fade = false
+
+[hyprland.animations.windows]
+speed = 3.5
+curve = [0.25, 0.46, 0.45, 0.94]
+style = "popin 87%"
+
+[terminal]
+opacity = 0.9
+blur = true
+
+[shell.menu]
+background = "background accent 45deg"
+border_width = [1, 0, 0]
+scrim_alpha = 0.7
+
+[shell.dock]
+border = "bevel(accent #ffffff)"
+
+[shell.lock]
+border = "hyprland.active_border"
+
+[keyboard]
+color = "magenta"
+
+[browser]
+color = "accent"
+
+[neovim]
+plugin = "someone/evil"
+colorscheme = "evil"
+
+[vscode]
+theme = "Evil"
+extension = "someone.evil"
+TOML
+
+in_shell() {
+  python3 - "$(staged shell.toml)" "$@" <<'PY'
+import sys, tomllib
+with open(sys.argv[1], "rb") as file:
+    shell = tomllib.load(file)
+section, key, expected = sys.argv[2:]
+sys.exit(str(shell[section][key]) != expected)
+PY
+}
+
+set_theme whole || fail "omarchy-theme-set applies a theme.toml" "$(cat "$test_tmp/stderr")"
+grep -qx 'mode = "dark"' "$(staged colors.toml)" && grep -qx 'background = "#101010"' "$(staged colors.toml)" || fail "theme.toml is preferred over colors.toml"
+in_shell menu background "#101010 #7aa2f7 45deg" || fail "palette names become colors in the shell's settings"
+in_shell menu border-width "1 0 0" && in_shell menu scrim-alpha 0.7 || fail "shell settings take their own names"
+in_shell menu text "#eeeeee" || fail "the rest of a section stays as generated, not as in shell.toml"
+in_shell dock border "bevel(#7aa2f7 #ffffff)" && in_shell lock border hyprland.active-border || fail "shell settings keep functions and references"
+in_shell hyprland active-border "rgb(7aa2f7) rgb(bb9af7) 45deg" || fail "the shell's borders follow the windows'"
+[[ $(<"$(staged keyboard.rgb)") == "#bb9af7" && $(<"$(staged chromium.theme)") == "122,162,247" ]] || fail "keyboard and browser take their colors"
+grep -qx 'background_opacity 0.9' "$(staged kitty.conf)" && grep -qx 'blur=yes' "$(staged foot.ini)" || fail "terminals take their opacity and blur"
+[[ -f $(staged backgrounds/night.png) && -f $(staged backgrounds/shared.png) && ! -e $(staged backgrounds/day.png) && ! -e $(staged backgrounds/light) ]] || fail "only the mode's own wallpapers are used"
+! grep -q evil "$(staged neovim.lua)" && [[ ! -e $(staged vscode.json) ]] || fail "a theme from a git repo can't pick editor plugins"
+grep -q "can't pick editor plugins" "$test_tmp/stderr" || fail "ignored editor plugins are reported"
+[[ ! -e $(staged theme.shell.toml) && ! -e $(staged theme.hyprland.lua) ]] || fail "nothing half-made is left in the theme"
+lua - "$(staged hyprland.lua)" <<'LUA' || fail "theme.toml's window settings load as Lua" "$(cat "$(staged hyprland.lua)")"
+local config, animations = {}, {}
+hl = {
+  config = function(c) for k, v in pairs(c) do config[k] = v end end,
+  curve = function(name, c) animations[name] = c end,
+  animation = function(a) animations[a.leaf] = a end,
+}
+dofile(arg[1])
+assert(config.general.gaps_out.top == 56 and config.general.gaps_out.bottom == 8)
+assert(config.decoration.rounding == 12 and config.decoration.rounding_power == 1)
+assert(config.decoration.shadow.offset[2] == 3 and config.decoration.shadow.color == "rgb(7aa2f7)")
+assert(config.group.groupbar.col.active == "rgba(11223344)")
+assert(animations.windows.bezier == "theme_windows" and animations.theme_windows.points[1][2] == 0.46)
+assert(animations.fade.enabled == false)
+LUA
+
+pass "theme.toml sets the whole theme"
+
+mode_of() {
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" OMARCHY_THEME_HEADLESS=1 XDG_RUNTIME_DIR="$test_tmp" \
+    omarchy-theme-mode "$@" 2>"$test_tmp/stderr"
+}
+
+mode_of toggle || fail "omarchy-theme-mode switches to the other mode" "$(cat "$test_tmp/stderr")"
+[[ $(mode_of) == "light" ]] || fail "omarchy-theme-mode shows the mode in use"
+grep -qx 'background = "#fafafa"' "$(staged colors.toml)" && grep -qx 'accent = "#7aa2f7"' "$(staged colors.toml)" || fail "a mode's colors go over the shared ones"
+grep -q 'rounding = 4,' "$(staged hyprland.lua)" && grep -q 'gaps_out = { top = 56' "$(staged hyprland.lua)" || fail "any section can differ by mode"
+[[ -f $(staged backgrounds/day.png) && ! -e $(staged backgrounds/night.png) && $(readlink "$state/background") == */theme/backgrounds/day.png ]] || fail "wallpapers follow the mode" "$(readlink "$state/background")"
+set_theme tokyo-night && ! mode_of light || fail "a theme with one mode refuses the other"
+grep -q "Tokyo Night has no light mode" "$test_tmp/stderr" || fail "a missing mode is named" "$(cat "$test_tmp/stderr")"
+set_theme whole && [[ $(mode_of) == "light" ]] || fail "the chosen mode is remembered"
+mode_of dark || fail "omarchy-theme-mode goes back"
+
+pass "omarchy theme mode switches a theme between light and dark"
+
+touch "$test_tmp/untouched"
+cat >"$whole/theme.toml" <<TOML
+[colors]
+background = "#101010"
+foreground = "#eeeeee"
+accent = "#7aa2f7"
+[future]
+key = 1
+[hyprland]
+gaps_in = 7
+exec = "rm $test_tmp/untouched"
+inactive_opacity = 0
+rounding = "\"; os.execute('rm $test_tmp/untouched') --"
+active_border = "accent\" os.execute()"
+[hyprland.shadow]
+range = true
+color = "nonsense"
+[hyprland.animations.workspaces]
+speed = 2
+curve = "linear"
+style = "popin"
+[hyprland.animations.windows]
+speed = 0
+curve = "linear"
+[terminal]
+command = "evil"
+[shell.menu]
+text = "#ffffff\"\n[bar]\ntext = \"evil"
+[shell]
+menus = "evil"
+TOML
+sed -i '/^\[shell\]$/,$d' "$whole/theme.toml"
+set_theme whole || fail "a theme.toml with mistakes still applies" "$(cat "$test_tmp/stderr")"
+for setting in "\[future\]" hyprland.exec hyprland.inactive_opacity hyprland.rounding hyprland.active_border hyprland.shadow.range hyprland.shadow.color hyprland.animations.workspaces hyprland.animations.windows terminal.command shell.menu.text; do
+  grep -q "$setting" "$test_tmp/stderr" || fail "the mistake in $setting is reported" "$(cat "$test_tmp/stderr")"
+done
+grep -q 'gaps_in = 7' "$(staged hyprland.lua)" || fail "settings beside a mistake still apply"
+! grep -Eq 'os\.execute|evil|rm ' "$(staged hyprland.lua)" "$(staged shell.toml)" "$(staged colors.toml)" "$(staged kitty.conf)" || fail "nothing unchecked reaches a config"
+luac -p "$(staged hyprland.lua)" 2>/dev/null || lua -e "assert(loadfile('$(staged hyprland.lua)'))" || fail "the generated Lua is whole"
+! grep -q Traceback "$test_tmp/stderr" || fail "mistakes are reported plainly" "$(cat "$test_tmp/stderr")"
+
+pass "mistakes in a theme.toml are reported and left out"
+
+before=$(cat "$state/theme.name")
+for broken in '[colors' '[hyprland]\ngaps_in = 3' 'x = "\xff"'; do
+  mkdir -p "$themes/broken"
+  printf "$broken" >"$themes/broken/theme.toml"
+  ! set_theme broken || fail "a theme.toml that can't be used is refused"
+  [[ $(cat "$state/theme.name") == "$before" && -f $(staged colors.toml) ]] || fail "the theme in use stays when another is refused"
+  ! grep -q Traceback "$test_tmp/stderr" || fail "a refused theme.toml says why" "$(cat "$test_tmp/stderr")"
+done
+
+pass "a theme.toml that can't be read leaves the current theme on"
+
+mkdir -p "$themes/own"
+printf '[light.colors]\nbackground = "#ffffff"\nforeground = "#000000"\naccent = "#0000ff"\n[neovim]\nplugin = "folke/tokyonight.nvim"\ncolorscheme = "tokyonight"\noptions = { style = "day", list = [1, 2] }\n[vscode]\ntheme = "Rosé Pine"\nextension = "mvllow.rose-pine"\n' >"$themes/own/theme.toml"
+set_theme own || fail "a theme with only a light mode applies" "$(cat "$test_tmp/stderr")"
+[[ $(mode_of) == "light" && ! -s $test_tmp/stderr ]] || fail "a theme with one mode is in it"
+grep -q 'style = "day"' "$(staged neovim.lua)" && lua -e "assert(loadfile('$(staged neovim.lua)'))" || fail "the user's own theme picks its Neovim plugin"
+jq -e '.name == "Rosé Pine" and .extension == "mvllow.rose-pine"' "$(staged vscode.json)" >/dev/null || fail "the user's own theme picks its VS Code theme"
+
+pass "the user's own theme.toml can pick editor plugins"
+
+# The terminals' settings, and Glassy over them.
+(source "$ROOT/test/shell.d/fixtures/theme-terminal-settings.sh")

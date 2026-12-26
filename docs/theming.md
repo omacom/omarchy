@@ -58,13 +58,69 @@ A theme switch only replaces that file: it never contacts Herdr, touches its `se
 
 The helper holds the theme-switch staging lock while it reads and publishes, so a queued run can't publish an older palette. A palette with unresolved or invalid colors keeps the last good theme and skips without failing the switch.
 
-## Where a setting goes
+## `theme.toml`
 
-- `colors.toml` holds the palette and the few values several generated files share, such as `terminal_opacity`, which reaches all four terminals.
-- `hyprland.toml` holds the look of windows, which only Hyprland reads.
-- `shell.toml` holds everything the Omarchy shell draws.
+A theme can be one `theme.toml`, light and dark included, with only its graphics beside it: `backgrounds/`, `preview.png` and the like. `omarchy-theme-set` has `omarchy-theme-unpack` check it and write the files described below, so nothing that reads those has to know about it. When a theme has one, every file Omarchy would otherwise generate comes from it alone, and a `colors.toml`, `shell.toml` or `hyprland.lua` beside it is ignored. A theme that should also work on an older Omarchy can ship both.
 
-All three are data, so a theme installed from a git repo may ship them.
+```toml
+mode = "dark"
+
+[hyprland]
+gaps_out = 12
+rounding = 12
+active_border = "accent magenta 45deg"
+
+[hyprland.shadow]
+range = 18
+color = "darker_background"
+
+[hyprland.animations.windows]
+speed = 3.5
+curve = [0.25, 0.46, 0.45, 0.94]
+style = "popin 87%"
+
+[terminal]
+opacity = 0.92
+blur = true
+
+[shell.menu]
+selected_background = "accent"
+
+[dark.colors]
+background = "#1a1b26"
+foreground = "#a9b1d6"
+accent = "#7aa2f7"
+
+[light.colors]
+background = "#e1e2e7"
+foreground = "#3760bf"
+accent = "#2e7de9"
+
+[light.terminal]
+opacity = 0.98
+```
+
+| Section | What it sets |
+| --- | --- |
+| `[colors]` | The palette, with the keys of [`colors.toml`](#colorstoml) |
+| `[hyprland]` | `gaps_in`, `gaps_out` (one number, or top, right, bottom and left), `border_size`, `rounding`, `rounding_power` (1 cuts the corners off, 2 rounds them, higher is squarer), `active_border` and `inactive_border` (colors and an angle), `active_opacity`, `inactive_opacity` and `fullscreen_opacity` (0.2 to 1), `dim_inactive`, `dim_strength` |
+| `[hyprland.blur]` | `enabled`, `size`, `passes`, `noise`, `contrast`, `brightness`, `vibrancy`, `vibrancy_darkness`, `ignore_opacity` |
+| `[hyprland.shadow]` | `enabled`, `range`, `render_power`, `scale`, `color`, `color_inactive`, `offset` (two numbers) |
+| `[hyprland.groupbar]` | `enabled`, `render_titles`, `scrolling`, `font_size`, `height`, `indicator_height`, `indicator_gap`, `gaps_in`, `gaps_out`, `gradients`, `gradient_rounding`, `gradient_round_only_edges`, `text_color`, `text_color_inactive`, `active_color`, `inactive_color` |
+| `[hyprland.animations]` | One entry per Hyprland animation: `false`, or a table with `speed`, `curve` (four numbers, or a curve Omarchy has) and optionally `style` |
+| `[terminal]` | `opacity` (0 to 1), `blur`, `blur_radius` (0 to 64), for all four terminals |
+| `[shell.<section>]` | What [`shell.toml`](#surface-tokens) sets, over the generated values, with `_` for `-` |
+| `[keyboard]`, `[browser]` | `color`, for the keyboard's lights and the browser's toolbar |
+| `[neovim]` | `plugin`, `colorscheme` and `options`, for a theme of your own |
+| `[vscode]` | `theme` and `extension`, for a theme of your own |
+
+A color is `#rrggbb`, `#rrggbbaa`, `rgb(rrggbb)`, `rgba(rrggbbaa)` or a key from `[colors]`.
+
+Sections at the top hold for both modes, and `[light.*]` and `[dark.*]` go over them, whichever section it is. A theme has a mode when it has colors for it, and `mode` says which to start in. One with a single palette just has `[colors]`. Wallpapers for one mode go in `backgrounds/light/` or `backgrounds/dark/`, and the others are used in both. `omarchy theme mode light` switches, and the choice holds for every theme that has both.
+
+A mistake or a setting this version doesn't know is reported and left out, and the rest still applies. A file that isn't TOML, or has no colors, is refused and the current theme stays.
+
+All of it is data, so a theme installed from a git repo may ship it, apart from `[neovim]` and `[vscode]`: those name plugins, which run code. New Hyprland settings are added in `omarchy-theme-unpack`, with a check of their own. A key added to `shell.toml` works without a change there.
 
 ## What an installed theme may not ship
 
@@ -204,72 +260,6 @@ The second argument is a fallback. For example,
 `{{ shell_gradient hyprland_active_border accent }}` means: use
 `hyprland_active_border` if the theme defines it; otherwise use `accent`.
 The helper does not choose the first color unless you use `gradient_start`.
-
-## `hyprland.toml`
-
-A theme may add an optional `hyprland.toml` to override presentation settings that cannot be expressed by the palette alone. Omarchy validates the declaration and appends safe settings to its generated `hyprland.lua`; a hand-written `hyprland.lua` in a trusted local theme still takes precedence.
-
-```toml
-schema = 1
-
-[general]
-gaps_in = 6
-gaps_out = 12
-border_size = 2
-
-[decoration]
-rounding = 12
-inactive_opacity = 0.96
-
-[decoration.blur]
-enabled = true
-size = 4
-passes = 3
-
-[decoration.shadow]
-enabled = true
-range = 18
-render_power = 4
-color = "background"
-offset = "0 3"
-
-[group.groupbar]
-height = 24
-text_color = "foreground"
-active_color = "accent"
-
-[[beziers]]
-name = "themeEase"
-x1 = 0.25
-y1 = 0.46
-x2 = 0.45
-y2 = 0.94
-
-[[animations]]
-name = "windows"
-enabled = true
-speed = 3.5
-curve = "themeEase"
-style = "popin 87%"
-```
-
-Color fields accept a Hyprland `rgb(...)`/`rgba(...)` value, `#RRGGBB`/`#RRGGBBAA`, or a key from `colors.toml`. The supported settings are:
-
-| Table | Keys |
-| --- | --- |
-| `general` | `gaps_in`, `gaps_out`, `border_size` |
-| `decoration` | `rounding`, `rounding_power` (1 cuts the corners off, 2 rounds them, higher is squarer), active/inactive/fullscreen opacity (0.2 to 1), `dim_inactive`, `dim_strength` |
-| `decoration.blur` | `enabled`, `size`, `passes`, `noise`, `contrast`, `brightness`, `vibrancy`, `vibrancy_darkness`, `ignore_opacity` |
-| `decoration.shadow` | `enabled`, `range`, `render_power`, `color`, `color_inactive`, `offset`, `scale` |
-| `group.groupbar` | enabled, titles, scrolling, sizing, spacing, text and active/inactive colors, gradients and gradient rounding |
-| `beziers` | `name`, `x1`, `y1`, `x2`, `y2` |
-| `animations` | `name`, `enabled`, `speed`, `curve`, `style` |
-
-Enabled animations require a `speed` greater than `0` and at most `100`, plus a `curve`. A declaration that only disables an animation needs just `name` and `enabled = false`.
-
-Animation styles must match their leaf: windows accept `slide` and `popin` variants; workspaces accept `slide` variants and `fade`; layers accept all three. The angle leaves (`borderangle`, `glowangle`, and `shadowangle`) accept `loop` or `once`. Other leaves, such as `fade` and `border`, take no `style` field. For example, a looping border can declare `name = "borderangle"`, `enabled = true`, `speed = 100`, `curve = "linear"`, and `style = "loop"` in an `[[animations]]` entry.
-
-Unknown keys, invalid values, commands, rules, bindings, monitors, input, environment settings, layouts, and raw Lua are rejected. If the optional file is invalid, Omarchy reports it and keeps the normal generated Hyprland appearance.
 
 ## `shell.toml`
 
