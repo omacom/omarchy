@@ -1245,6 +1245,25 @@ with answer() as approve:
   assert "Placed" in step('buy "Place your order" = "2 packs of batteries"')[0]
 approve.assert_called_once()
 
+# It opens no file of the person's that they did not name, and works on in the tab its own command ended in.
+try:
+  step("open file:///etc/hostname")
+  raise AssertionError("a local file was opened for a web task")
+except ComputerError as error:
+  assert "did not ask for" in str(error), error
+import contextlib
+turn = []
+@contextlib.contextmanager
+def our_turn():
+  turn.append(1)
+  try: yield
+  finally: turn.clear()
+with patch.object(browser, "_one_command", our_turn), patch.object(browser, "current", side_effect=lambda: "ours" if turn else "theirs"), \
+     patch.object(browser, "_run", return_value=({}, False)), patch.object(browser, "render", return_value=""):
+  runner = webpilot.WebRunner()
+  runner.run("controls", [])
+  assert runner.tab == "ours", runner.tab
+
 # A site's check that a person is there is put to them, and do goes on once they answered it. It never answers for them.
 CHECK = """<title>Check</title><label><input type=checkbox onchange="setTimeout(() => { document.title = 'Shop'; document.body.innerHTML = '<button>Batteries</button>' }, 300)"> I am human</label>"""
 def person_ticks(*_):

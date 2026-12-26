@@ -26,6 +26,7 @@ from .text import SECRET, _q, begins, control
 
 PAGE_JS = Path(__file__).with_name("page.js").read_text()
 WORLD = "omarchy"
+worked_in = None  # the tab that was current as the last command here ended
 SCHEMES = ("http://", "https://", "about:", "file://", "data:")
 
 
@@ -1394,6 +1395,7 @@ def onward(tab: str | None = None) -> str | None:
 
 def run(verb: str, argv: list, tab: str | None = None):
   """One command. With tab, only if that is still the current one: another agent may have changed it."""
+  global worked_in
   a = _parser(verb).parse_args(argv)
   if verb == "key":
     for combo in a.combos:
@@ -1422,7 +1424,10 @@ def run(verb: str, argv: list, tab: str | None = None):
   with _one_command():
     if tab and current() != tab:
       raise ComputerError("Another command changed the browser's current tab, so nothing was done")
-    return _run(verb, a, url if verb == "open" else None)
+    try:
+      return _run(verb, a, url if verb == "open" else None)
+    finally:
+      worked_in = current()
 
 
 @contextlib.contextmanager

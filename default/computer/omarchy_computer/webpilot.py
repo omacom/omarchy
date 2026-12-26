@@ -12,7 +12,7 @@ from . import browser, offers, workspace
 from .commitment import adds
 from .errors import ComputerError
 from .pilot import PROMPT, Declined, Pilot, Repeated, find_model, parse
-from .pilot import QUOTED, _aimed, _q, _same, _unquote, _unremarked
+from .pilot import QUOTED, _aimed, _combos, _q, _same, _unquote, _unremarked
 from .text import begins
 
 ROLES = {"checkbox": "check box", "radio": "radio button", "combobox": "combo box", "searchbox": "search box"}
@@ -124,7 +124,7 @@ class WebRunner:
       finally:
         browser.whole = None
       if verb in ("open", "tab", "shop") or self.tab is None:
-        self.tab = browser.current()
+        self.tab = browser.worked_in
       return {"ok": True, "text": browser.render(verb, result), "result": result}
     except ComputerError as error:
       return {"ok": False, "code": error.code, "error": str(error), "details": error.details}
@@ -464,6 +464,8 @@ class WebPilot(Pilot):
         return self._look("now on page", self._act("back", [])["result"]), False
       except ComputerError:  # the first page of a tab that a link opened: what is before it is in the other one
         return self._look("back in the first tab, on page", self._act("tab", [self.behind.pop()])["result"]), False
+    if verb == "open" and step["text"].strip().casefold().startswith("file:") and step["text"].strip() not in self.goal:
+      raise ComputerError("That is a file on the person's computer, which they did not ask for: open web pages only")
     if verb in ("open", "back"):
       return self._look("now on page", self._act(verb, [step["text"]] if verb == "open" else [])["result"]), False
     if verb == "find":
@@ -503,7 +505,7 @@ class WebPilot(Pilot):
         raise
       return (bought["text"] if "placed" in bought["result"] else self._look("its checkout opened, now on page", bought["result"])), False
     if verb == "key":
-      return self._told(self._act("key", [step["text"]] if step["text"] else []), {}, (self._state(), "key", step["text"]))
+      return self._told(self._act("key", _combos(step["text"])), {}, (self._state(), "key", step["text"]))
     if verb == "drag":
       return self._drag(step)
     entry = self._find(step)
