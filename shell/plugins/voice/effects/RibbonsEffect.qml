@@ -317,7 +317,7 @@ Item {
       width: Math.min(effect.wordsWidth, stage.width - Style.space(12))
       horizontalAlignment: Text.AlignRight
       wrapMode: Text.Wrap
-      maximumLineCount: 3
+      maximumLineCount: 6
       elide: Text.ElideRight
       text: effect.caption
       font.family: Style.font.family
