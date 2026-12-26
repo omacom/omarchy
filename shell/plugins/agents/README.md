@@ -457,6 +457,11 @@ when its stats are account-global rather than machine-local (Fireworks'
 billing API); those merge by taking the widest value instead of summing, so
 the same account synced from two machines is not counted twice.
 
+Each machine uses its own date for Today. If a sender crosses midnight
+before its next collection, its previous counters stay with their date.
+Once the sender collects a new day, only the token total is available
+for the previous day, not its prompt, session or model breakdown.
+
 One caveat on "all-time": the Codex collector only reads native session files
 touched in the last 30 days, and Fireworks requests the last 30 days from its
 billing API, so their totals and day counts cover that window. Claude's and

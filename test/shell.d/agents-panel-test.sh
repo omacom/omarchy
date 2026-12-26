@@ -105,6 +105,44 @@ for (const id of ['opencode-other', 'pi-other', 'local']) {
       id + ' ' + surface + ' keeps the dated usage')
     assertEqual(data.modelUsage.fixture.inputTokens, 114, id + ' ' + surface + ' keeps cumulative usage')
   }
+
+  // A retained publication can cross midnight on the sender before it
+  // does on the receiver. Exercise the wire format, not a shared object.
+  const overnight = JSON.parse(JSON.stringify(usageCalendar.providerSnapshot(recorded)))
+  assert(!recorded.recentDays.at(-1).counters, id + ' leaves the collector record unchanged')
+  const sentAfterMidnight = {deviceId: 'east', providers: { [id]: overnight }}
+  const readCounters = sources => {
+    const stats = usageCalendar.aggregateSnapshots(sources).providers[id]
+    return [stats.todayTotalTokens, stats.todayPrompts, stats.todaySessions, stats.todayTokensByModel,
+      stats.recentDays.find(day => day.date === '2026-01-07').messageCount, stats.modelUsage.fixture.inputTokens]
+  }
+  assertDeepEqual(readCounters([sentAfterMidnight]), [0, 0, 0, {}, 114, 114],
+    id + ' keeps yesterday out of today past midnight')
+  wallTime = new Date(2026, 0, 7, 23, 59)
+  assertDeepEqual(readCounters([sentAfterMidnight]), [114, 2, 1, { fixture: 114 }, 114, 114],
+    id + ' keeps current counters in an earlier time zone')
+  assertDeepEqual(readCounters([sentAfterMidnight, snapshot]), [228, 4, 2, { fixture: 228 }, 228, 228],
+    id + ' mixed device snapshots contribute exactly once')
+  const account = data => ({deviceId: data.deviceId, providers: { [id]: { ...data.providers[id], scope: 'account' } }})
+  assertDeepEqual(readCounters([account(sentAfterMidnight), account(snapshot)]), [114, 2, 1, { fixture: 114 }, 114, 114],
+    id + ' replicated account snapshots never add a second copy')
+  // After the next successful collection, the older day only has tokens.
+  // Don't borrow the newer day's prompt, session or model breakdown.
+  wallTime = new Date(2026, 0, 8, 0, 1)
+  const refreshed = usageCalendar.providerSnapshot({
+    ...recorded, todayTotalTokens: 7, todayPrompts: 1, todayTokensByModel: { fixture: 7 },
+    recentDays: recorded.recentDays.slice(1).concat({date: '2026-01-08', messageCount: 7}),
+    modelUsage: {fixture: {inputTokens: 121}}
+  })
+  const nextDay = {deviceId: 'east', providers: { [id]: JSON.parse(JSON.stringify(refreshed)) }}
+  assertDeepEqual(readCounters([nextDay]), [7, 1, 1, { fixture: 7 }, 114, 121],
+    id + ' shows the new counters on their own day')
+  wallTime = new Date(2026, 0, 7, 23, 59)
+  assertDeepEqual(readCounters([nextDay]), [114, 0, 0, {}, 114, 121],
+    id + ' keeps only dated tokens from a newer publication')
+  wallTime = new Date(2026, 0, 8, 0, 1)
+  assertDeepEqual(readCounters([sentAfterMidnight]), [0, 0, 0, {}, 114, 114],
+    id + ' rolls over on the receiving device date')
 }
 
 // A reworded collector line would silently fall back to English, so every

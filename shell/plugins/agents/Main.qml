@@ -821,7 +821,17 @@ Item {
     // day. Neither the file's updatedAt nor a device's sync time dates usage.
     var days = stats.recentDays
     var last = Array.isArray(days) ? days[days.length - 1] : null
-    return last && last.date && last.date !== today ? ({}) : stats
+    if (!last || !last.date) return stats
+    if (last.date === today) return last.counters || stats
+
+    // A sender in a later time zone may already have collected a new day.
+    // Earlier buckets only record tokens, not prompts, sessions or models.
+    for (var i = days.length - 2; i >= 0; i--) {
+      var day = days[i]
+      if (day && day.date === today && tokenCount(day.messageCount))
+        return { todayTotalTokens: day.messageCount }
+    }
+    return ({})
   }
 
   function recentDateStrings() {
@@ -983,28 +993,39 @@ Item {
     }
   }
 
-  // Snapshots keep the field names older Omarchy versions wrote, so a fleet
-  // of machines on mixed versions still merges cleanly in both directions.
-  function providerSnapshot(record) {
-    var daily = dailyStats(record, dateString(new Date()))
+  function snapshotCounters(stats) {
     return {
+      todayPrompts: numberValue(stats.todayPrompts),
+      todaySessions: numberValue(stats.todaySessions),
+      todayTotalTokens: tokenCount(stats.todayTotalTokens) ? stats.todayTotalTokens : 0,
+      todayTokensByModel: cloneValue(stats.todayTokensByModel, ({}))
+    }
+  }
+
+  function providerSnapshot(record) {
+    var days = cloneValue(record.recentDays, [])
+    var last = Array.isArray(days) ? days[days.length - 1] : null
+    var counters = snapshotCounters(record)
+    // A receiver may still be on this publication's day. Keep its counters
+    // on that date, leaving the legacy fields zero for older readers.
+    if (last && last.date && last.date !== dateString(new Date())) {
+      last.counters = counters
+      counters = snapshotCounters({})
+    }
+    return Object.assign(counters, {
       providerId: String(record.id),
       providerName: String(record.name || record.id),
       ready: record.ready === true,
       hasLocalStats: record.hasLocalStats !== false,
       hasPromptStats: record.hasPromptStats !== false,
       scope: String(record.scope || "device"),
-      todayPrompts: numberValue(daily.todayPrompts),
-      todaySessions: numberValue(daily.todaySessions),
-      todayTotalTokens: tokenCount(daily.todayTotalTokens) ? daily.todayTotalTokens : 0,
-      todayTokensByModel: cloneValue(daily.todayTokensByModel, ({})),
-      recentDays: cloneValue(record.recentDays, []),
+      recentDays: days,
       totalPrompts: numberValue(record.totalPrompts),
       totalSessions: numberValue(record.totalSessions),
       activeDays: numberValue(record.activeDays),
       activeDates: cloneValue(record.activeDates, []),
       modelUsage: cloneValue(record.modelUsage, ({}))
-    }
+    })
   }
 
   function localSnapshot() {
