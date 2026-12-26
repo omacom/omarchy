@@ -4,7 +4,7 @@ A theme is a folder in `~/.config/omarchy/themes`. Its heart is one file of colo
 
 There are three ways to make one:
 
-- **With an agent.** Choose _Make something cool > Theme_ in the agents panel, open Theme Studio from the app launcher, or run `omarchy studio theme`, and describe a look, a mood, or a place. Theme Studio draws the theme as a desktop while your agent works on it. Click the desktop to see the wallpaper without windows, change any color or wallpaper yourself, and press _Apply theme_ when you like it.
+- **With an agent.** Choose _Vibe Studios > Theme_ in the agents panel, open Theme Studio from the app launcher, or run `omarchy studio theme`, and describe a look, a mood, or a place. Theme Studio draws the theme as a desktop while your agent works on it. Click the desktop to see the wallpaper without windows, change any color or wallpaper yourself, and press _Apply theme_ when you like it.
 - **By hand.** Copy one of the existing themes as a base (look in `/usr/share/omarchy/themes`), then tweak to your delight.
 - **With Aether.** The included Aether application lets you create a new theme using a lovely GUI to play with colors and search for backgrounds. Start it from the apps grid on `Super + Alt + Space`.
 

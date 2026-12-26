@@ -25,11 +25,9 @@ Item {
   // Auto unless set to glassy or none, or turned on or off as the
   // backdrop it used to be.
   readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
-  // Hyprland blurs behind the dock only while its toggle follows a dock that is
-  // turned on and may show its shelf, so whatever wrote shell.json, the shell
-  // brings it along, from its first start onwards.
-  readonly property bool blurred: background !== "none" && visibility !== "off"
-  onBlurredChanged: Util.execDetached("omarchy-dock sync-glass")
+  // Keep Hyprland's blur and titlebar buttons in sync with shell.json.
+  readonly property string hyprlandDockStyle: visibility === "off" ? "off" : (background === "none" ? "clear" : "blurred")
+  onHyprlandDockStyleChanged: Util.execDetached("omarchy-dock sync-glass")
 
   // A dock being dragged by its apps button: the screen it is on, the edge it
   // would land on, and its size, for the outline that previews the move.
@@ -44,12 +42,18 @@ Item {
   // order.
   property var order: []
 
+  // The app list is read here so pins resolve again once the entries load.
+  function savedPins() {
+    var appsRevision = DesktopEntries.applications.values.length
+    return DockModel.pinnedIds(dockConfig, defaultDockConfig, function(id) { return !!DesktopEntries.byId(id) })
+  }
+
   // A reorder shows at once rather than when the saved config comes back.
   // Pins saved from outside the dock in another order, such as a reset to the
   // defaults, take over from the session's order.
   property var pendingPins: null
   onDockConfigChanged: {
-    if (!pendingPins && !DockModel.orderKeepsPins(order, DockModel.pinnedIds(dockConfig, defaultDockConfig))) order = []
+    if (!pendingPins && !DockModel.orderKeepsPins(order, savedPins())) order = []
     pendingPins = null
   }
 
@@ -90,7 +94,7 @@ Item {
   // out until it is. Windows are matched to the desktop entry that claims them.
   readonly property var items: {
     var appsRevision = DesktopEntries.applications.values.length
-    var pinned = (root.pendingPins || DockModel.pinnedIds(dockConfig, defaultDockConfig)).filter(function(id) {
+    var pinned = (root.pendingPins || root.savedPins()).filter(function(id) {
       return !!DesktopEntries.byId(id)
     })
 
@@ -298,16 +302,16 @@ Item {
     for (var i = 0; i < windows.length; i++) windows[i].toplevel.close()
   }
 
-  function openApps() {
+  function openApps(search) {
     if (root.shell) root.shell.hide("omarchy.menu")
-    appGrid.open()
+    appGrid.open(search)
   }
 
   function closeApps() {
     if (appGrid.opened) appGrid.close()
   }
 
-  readonly property var pinnedKeys: root.pendingPins || DockModel.pinnedIds(root.dockConfig, root.defaultDockConfig)
+  readonly property var pinnedKeys: root.pendingPins || root.savedPins()
 
   function isPinned(key) {
     return root.pinnedKeys.indexOf(key) >= 0
@@ -445,6 +449,8 @@ Item {
     // The layout commands call this after changing a workspace's mode.
     function refresh(): void { root.refresh() }
     function apps(): void { appGrid.opened ? appGrid.close() : root.openApps() }
+    // Opens the grid with a search already typed in.
+    function searchApps(query: string): void { root.openApps(query) }
   }
 
   // An app dragged out of the app grid: the grid holds the pointer and

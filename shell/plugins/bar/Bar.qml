@@ -1977,8 +1977,11 @@ Item {
     id: mistWindow
 
     readonly property int depth: root.mistDepthFor(screen)
+    property string surfaceEdge: root.position
+    readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
+    property bool reanchoring: false
 
-    visible: root.requestedTransparent && !root.barHidden
+    visible: !reanchoring && root.requestedTransparent && !root.barHidden
     color: "transparent"
     surfaceFormat.opaque: false
     exclusionMode: ExclusionMode.Ignore
@@ -1988,14 +1991,35 @@ Item {
     mask: Region {}
 
     anchors {
-      top: root.position === "top" || root.vertical
-      bottom: root.position === "bottom" || root.vertical
-      left: root.position === "left" || !root.vertical
-      right: root.position === "right" || !root.vertical
+      top: surfaceEdge === "top" || surfaceVertical
+      bottom: surfaceEdge === "bottom" || surfaceVertical
+      left: surfaceEdge === "left" || !surfaceVertical
+      right: surfaceEdge === "right" || !surfaceVertical
     }
 
-    implicitWidth: root.vertical ? depth : 0
-    implicitHeight: root.vertical ? 0 : depth
+    implicitWidth: surfaceVertical ? depth : 0
+    implicitHeight: surfaceVertical ? 0 : depth
+
+    function syncSurfaceEdge() {
+      var nextVertical = root.position === "left" || root.position === "right"
+      var remapping = surfaceVertical !== nextVertical && visible
+      if (remapping) reanchoring = true
+      surfaceEdge = root.position
+      if (remapping) reanchoring = false
+    }
+
+    onVisibleChanged: {
+      if (reanchoring) return
+      if (visible) syncSurfaceEdge()
+      else surfaceEdge = Qt.binding(function() { return root.position })
+    }
+
+    Component.onCompleted: if (visible) surfaceEdge = root.position
+
+    Connections {
+      target: root
+      function onPositionChanged() { if (mistWindow.visible) mistWindow.syncSurfaceEdge() }
+    }
 
     EdgeMist {
       visible: root.mistLevel > 0
@@ -2022,7 +2046,10 @@ Item {
     // before it maps (see BarModel.cutoutPending), so it maps at its floor
     // instead of growing once the windows are laid out. The wait ends once, for
     // good: when the mode settles it, or after two seconds without one.
-    visible: cutoutWaitOver || !cutoutPending
+    property string surfaceEdge: root.position
+    readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
+    property bool reanchoring: false
+    visible: !reanchoring && (cutoutWaitOver || !cutoutPending)
     // An explicit zone instead of Auto, so it moves with the surface's
     // thickness in the same commit (settle below).
     exclusionMode: root.barHidden ? ExclusionMode.Ignore : ExclusionMode.Normal
@@ -2085,9 +2112,7 @@ Item {
     // buffer, and the strip comes back once a frame at the new size is up.
     // Until its first frame is up the surface follows the bar directly, so a
     // bar that waits for its notch floor maps at it.
-    property string surfaceEdge: root.position
     property int surfaceThickness: thickness
-    readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
     implicitWidth: surfaceVertical ? surfaceThickness : 0
     implicitHeight: surfaceVertical ? 0 : surfaceThickness
 
@@ -2100,9 +2125,21 @@ Item {
     // position and thickness handlers run in.
     readonly property bool resizeDue: presented && (root.vertical !== surfaceVertical || thickness !== surfaceThickness)
 
+    // Flipping between horizontal and vertical edges switches which axis is
+    // doubly anchored (size 0 in zwlr_layer_surface_v1). Quickshell updates
+    // set_size before set_anchor on the GUI thread while the render thread can
+    // still commit a frame on the live surface, which Hyprland rejects with a
+    // protocol error. Unmapping across the orientation flip destroys the old
+    // layer surface so the new one commits its new size and anchors together
+    // before rendering resumes.
     function holdSurface() {
+      var nextVertical = root.position === "left" || root.position === "right"
+      var remapping = surfaceVertical !== nextVertical && visible
+      if (remapping) reanchoring = true
       surfaceEdge = root.position
       surfaceThickness = thickness
+      if (remapping) reanchoring = false
+      return remapping
     }
 
     function finishSettle() {
@@ -2132,11 +2169,29 @@ Item {
       }
     }
 
-    Component.onCompleted: if (!cutoutPending) cutoutWaitOver = true
+    Component.onCompleted: {
+      if (!cutoutPending) cutoutWaitOver = true
+      if (visible) surfaceEdge = root.position
+    }
+    onVisibleChanged: {
+      if (reanchoring) return
+      if (visible) {
+        if (surfaceEdge !== root.position) holdSurface()
+        else surfaceEdge = root.position
+      } else if (!presented) {
+        surfaceEdge = Qt.binding(function() { return root.position })
+      }
+    }
     onThicknessChanged: followLater.restart()
     Connections {
       target: root
-      function onPositionChanged() { followLater.restart() }
+      function onPositionChanged() {
+        if (!barWindow.presented) {
+          if (barWindow.visible && barWindow.surfaceEdge !== root.position) barWindow.holdSurface()
+        } else {
+          followLater.restart()
+        }
+      }
       function onBarHiddenChanged() { if (root.barHidden && barWindow.settle !== "") barWindow.finishSettle() }
     }
 
@@ -2171,7 +2226,7 @@ Item {
         barWindow.settleFrames++
         if (barWindow.settle === "clearing") {
           if (barWindow.settleFrames >= 2) {
-            barWindow.holdSurface()
+            if (barWindow.holdSurface()) settleWatchdog.restart()
             barWindow.settle = "revealing"
             barWindow.settleFrames = 0
           }
@@ -2261,7 +2316,7 @@ Item {
     PopupWindow {
       id: tooltipWindow
 
-      visible: root.tooltipShown && root.tooltipTarget !== null && root.tooltipText !== "" && root.targetBelongsToWindow(root.tooltipTarget, barWindow)
+      visible: barWindow.visible && root.tooltipShown && root.tooltipTarget !== null && root.tooltipText !== "" && root.targetBelongsToWindow(root.tooltipTarget, barWindow)
       color: "transparent"
       implicitWidth: Math.ceil(tooltipBubble.implicitWidth)
       implicitHeight: Math.ceil(tooltipBubble.implicitHeight)

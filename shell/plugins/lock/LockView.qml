@@ -7,6 +7,10 @@ import qs.Ui
 Item {
   id: root
 
+  // Right-to-left languages read the lock screen mirrored.
+  LayoutMirroring.enabled: Commons.I18n.rightToLeft
+  LayoutMirroring.childrenInherit: true
+
   property string backgroundPath: ""
   property string videoPosterPath: ""
   property int backgroundVersion: 0
@@ -14,6 +18,7 @@ Item {
   property size wallpaperDecodeSize: Qt.size(0, 0)
   property bool fingerprintConfigured: false
   property bool fingerprintUnavailable: false
+  property bool fingerprintReady: false
   // The reader has a finger and is matching it.
   property bool fingerprintScanning: false
   // The reader has just rejected a finger.
@@ -275,7 +280,7 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: inputField.borderRight + 18
         anchors.verticalCenter: parent.verticalCenter
-        visible: root.fingerprintConfigured
+        visible: root.fingerprintConfigured && (root.fingerprintReady || root.fingerprintRejected || root.fingerprintUnavailable)
         text: root.fingerprintUnavailable ? "󰺱" : "󰈷"
         // Red for a reader the shell can't reach, and for a moment after a
         // finger it rejected; bright while it matches one.

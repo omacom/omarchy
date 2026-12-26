@@ -42,6 +42,7 @@ function snapshot(n, key, urgencyEnum) {
     originalId: n.id || 0,
     // A terminal relaying a notification owns a window; its pid says which.
     senderPid: Number(hints["sender-pid"] || 0) || 0,
+    desktopEntry: n.desktopEntry,
     execArgv: argv ? JSON.stringify(argv) : "",
     execActions: actions ? JSON.stringify(actions) : "",
     glyph: hints["omarchy-glyph"],
@@ -83,7 +84,7 @@ function isOrphanedProgress(hints, knownKey) {
 }
 
 // The fields an in-place update (replaces_id) must write through to the row.
-var ROLES = ["originalId", "senderPid", "execArgv", "execActions", "glyph", "transient", "sticky", "progress", "app", "appIcon", "summary", "body", "rawBody", "plainBody", "bodyRich",
+var ROLES = ["originalId", "senderPid", "desktopEntry", "execArgv", "execActions", "glyph", "transient", "sticky", "progress", "app", "appIcon", "summary", "body", "rawBody", "plainBody", "bodyRich",
              "bodyLine", "source", "groupKey", "image", "urgency",
              "expireTimeout", "duration", "ts",
              "code", "codes", "link"]
@@ -121,7 +122,7 @@ var RESTORE_GRACE = 20000
 // from the first row it sees and silently drops keys that row lacked, so every
 // row goes through normalise() and carries every field.
 var SHAPE = {
-  key: "", originalId: 0, senderPid: 0, execArgv: "", execActions: "", glyph: "", transient: false, sticky: false, progress: -1, app: "", appIcon: "", summary: "", body: "", plainBody: false,
+  key: "", originalId: 0, senderPid: 0, desktopEntry: "", execArgv: "", execActions: "", glyph: "", transient: false, sticky: false, progress: -1, app: "", appIcon: "", summary: "", body: "", plainBody: false,
   bodyRich: "", bodyLine: "", rawBody: "", source: "", groupKey: "", image: "",
   code: "", codes: "", link: "",
   urgency: 1, expireTimeout: 0, duration: 0, ts: 0,
