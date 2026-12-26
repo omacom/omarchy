@@ -6,17 +6,12 @@ ShellRoot {
   id: root
 
   readonly property string rootPath: Quickshell.env("OMARCHY_PATH")
-  readonly property string resultPath: Quickshell.env("OMARCHY_QML_TEST_RESULT")
-  readonly property string sampledPath: Quickshell.env("OMARCHY_QML_TEST_SAMPLED")
-  readonly property string releasePath: Quickshell.env("OMARCHY_QML_TEST_RELEASE")
+  readonly property string testDir: Quickshell.env("OMARCHY_QML_TEST_DIR")
   property var service: null
   property var probe: null
   property var failures: []
   property bool finished: false
   property int stage: 0
-  property bool finalChoiceApplied: false
-  property bool staleChoiceObserved: false
-  property string markerResult: ""
 
   function fail(message) { failures.push(String(message)) }
 
@@ -24,15 +19,6 @@ ShellRoot {
     for (var i = 0; i < service.data.length; i++) {
       var child = service.data[i]
       if (child && child.command && child.command.join(" ").indexOf(fragment) !== -1) return child
-    }
-    return null
-  }
-
-  function findWriter() {
-    for (var i = 0; i < service.data.length; i++) {
-      var child = service.data[i]
-      var command = child && child.command ? child.command.join(" ") : ""
-      if (command.indexOf("touch ") !== -1 || command.indexOf("rm -f") !== -1) return child
     }
     return null
   }
@@ -46,36 +32,34 @@ ShellRoot {
 
   FileView {
     id: resultFile
-    path: root.resultPath
+    path: Quickshell.env("OMARCHY_QML_TEST_RESULT")
     atomicWrites: true
     printErrors: false
   }
 
   FileView {
     id: sampledFile
-    path: root.sampledPath
-    watchChanges: true
+    path: root.testDir + "/sampled"
     printErrors: false
-    onFileChanged: reload()
   }
 
   FileView {
     id: releaseFile
-    path: root.releasePath
+    path: root.testDir + "/release"
     printErrors: false
   }
 
   Connections {
     target: root.service
     function onStayAwakeChanged() {
-      if (root.finalChoiceApplied && root.service.stayAwake) root.staleChoiceObserved = true
+      if (root.stage > 0 && root.service.stayAwake) root.fail("stale stdout restored Stay Awake after the final IPC choice")
     }
   }
 
   Timer {
     interval: 10
     repeat: true
-    running: true
+    running: !root.finished
     onTriggered: root.advance()
   }
 
@@ -86,41 +70,27 @@ ShellRoot {
       if ((sampledFile.text() || "").trim() !== "yes") fail("delayed startup probe sampled the initial enabled marker")
 
       // Rapid IPC reversals must apply immediately; the old startup sample
-      // must never restore the initial value while the serialized writes run.
+      // must never restore the initial value once the serialized writes finish.
       service.setIdleEnabled(false)
       if (!service.stayAwake) fail("first IPC choice applies immediately")
       service.setIdleEnabled(true)
       if (service.stayAwake) fail("reversed IPC choice applies immediately")
       service.setIdleEnabled(true)
       if (service.stayAwake) fail("latest IPC choice applies immediately")
-      finalChoiceApplied = true
-
-      releaseFile.setText("release\n")
       stage = 1
       return
     }
 
     if (stage === 1) {
-      var currentWriter = findWriter()
-      if (!currentWriter || currentWriter.running || probe.running || service.hasPendingStayAwakePersist || service.stayAwakeStateRefreshPending) return
-      if (service.stayAwake || staleChoiceObserved) fail("stale stdout never restores Stay Awake after the final IPC choice")
+      // A running writer would mask a missing check for a superseded read.
+      var writer = processWithCommand("rm -f")
+      if (!writer || writer.running || service.hasPendingStayAwakePersist) return
+      releaseFile.setText("release")
       stage = 2
-      markerProbe.command = ["/bin/bash", "-c", "[[ -f \"$HOME/.local/state/omarchy/indicators/stay-awake\" ]] && echo yes || echo no"]
-      markerProbe.running = true
       return
     }
 
-    if (stage === 2 && markerResult) {
-      if (markerResult !== "no") fail("marker converges to the latest IPC choice")
-      finish()
-    }
-  }
-
-  Process {
-    id: markerProbe
-    stdout: SplitParser {
-      onRead: function(line) { root.markerResult = String(line).trim() }
-    }
+    if (!probe.running) finish()
   }
 
   Component.onCompleted: {
