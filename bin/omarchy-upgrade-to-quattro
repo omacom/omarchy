@@ -1536,17 +1536,16 @@ DNSStubListenerExtra=172.17.0.1
 EOF
   as_root ln -sfn ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
 
-  # Fresh Omarchy socket-activates Docker and CUPS. Disable the old always-on
-  # services if an upgraded install had enabled them, without stopping active
-  # containers or print jobs mid-upgrade. cups.service declares
-  # Also=cups.socket cups.path, so it must be disabled before enabling them.
-  as_root systemctl disable docker.service >/dev/null 2>&1 || true
+  # cups.service declares Also=cups.socket cups.path, so disable it before
+  # enabling them, without stopping active print jobs.
   as_root systemctl disable cups.service >/dev/null 2>&1 || true
 
   enable_system_service cups.socket
   enable_system_service cups.path
   enable_system_service avahi-daemon.service
   enable_system_service linux-modules-cleanup.service
+  # Only the verified workload transfer can retire an always-on docker.service.
+  # Until then a socket alone won't bring published ports back after reboot.
   enable_system_service docker.socket
   enable_system_service systemd-resolved.service
   # NetworkManager replaces iwd, and both halves of that swap belong in one

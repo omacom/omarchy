@@ -2573,8 +2573,9 @@ def main():
         validate_windows_exception(inspect(SOURCE, "container", sys.argv[2]))
         print("omarchy-windows: verified managed rootful exception")
         return
+    preflight = sys.argv[1:2] == ["--preflight"]
     check_completed = sys.argv[1:2] == ["--check-completed"]
-    check_only = check_completed or sys.argv[1:2] == ["--check"]
+    check_only = preflight or check_completed or sys.argv[1:2] == ["--check"]
     names = sys.argv[2:] if check_only else sys.argv[1:]
     source_nofile = None
     if names:
@@ -2591,11 +2592,10 @@ def main():
         try:
             validate(container)
             validate_target_user(container, mappings)
-            intent = migration_intent(container)
-            intents[container["Id"]] = intent
-        except (ValueError, RuntimeError) as error:
+        except ValueError as error:
             blockers.append(str(error))
             continue
+        intents[container["Id"]] = migration_intent(container)
         for mount in container.get("Mounts", []):
             volume = inspect(SOURCE, "volume", mount["Name"])
             try:
@@ -2606,6 +2606,13 @@ def main():
                 blockers.append(f'{container["Name"].lstrip("/")}: custom or shared volumes require an explicit transfer')
             volumes.add(mount["Name"])
     if blockers:
+        # Only known workload incompatibilities before cutover may defer.
+        # Failed inspections and changes after quiescing must block reboot.
+        if preflight:
+            print("\n".join(blockers), file=sys.stderr)
+            print("Rootful Docker and its data have been retained. Resolve the workload above and rerun omarchy-migrate.",
+                  file=sys.stderr)
+            sys.exit(os.EX_TEMPFAIL)
         raise ValueError("\n".join(blockers))
     source_nofiles = {}
     if not check_completed:

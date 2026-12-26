@@ -206,10 +206,7 @@ while read -r container_id container_name; do
 done <<<"$docker_inventory"
 
 if (( ${#container_names[@]} )); then
-  if ! /usr/bin/python3 "$migrator" --check "${container_names[@]}"; then
-    echo "Rootful Docker and its data have been retained. Resolve the workload above and rerun omarchy-migrate." >&2
-    exit 75
-  fi
+  /usr/bin/python3 "$migrator" --preflight "${container_names[@]}"
 fi
 
 # Prevent new unprivileged clients. The daemon restart below revokes accepted
@@ -338,6 +335,12 @@ if [[ $latest_inventory != "$docker_inventory" ]]; then
   echo "Rootful Docker containers changed during migration. Both stores were retained; review them and rerun." >&2
   exit 1
 fi
+
+# Only now are all development sources verified recovery copies. Retire
+# always-on startup without stopping Windows, including on a later retry
+# after a deferred Quattro upgrade. Keep authenticated socket activation.
+sudo /usr/bin/systemctl enable docker.socket
+sudo /usr/bin/systemctl disable docker.service
 
 sudo /usr/bin/touch /var/lib/omarchy/rootless-docker/enabled
 sudo /usr/bin/chown root:root /var/lib/omarchy/rootless-docker/enabled

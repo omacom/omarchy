@@ -109,12 +109,24 @@ trap 'rm -rf "$pin_root"' EXIT
   eval "${transition//\/usr\//$pin_root/usr/}"
   log() { :; }
   warn() { :; }
-  enable_system_service() { :; }
+  eval "enable_system_service() { $(function_body enable_system_service)
+}
+run_post_upgrade_migrations() { $migrations_body
+}"
+  run_as_user_omarchy() {
+    if [[ $* == "omarchy-migrate --pending" ]]; then echo rootless-docker; fi
+  }
   apply_firewall_defaults() { :; }
   normalize_login() { :; }
   as_root() {
     case $1 in
       test) return 1 ;;
+      systemctl)
+        case "$*" in
+          "systemctl enable docker.socket") docker_socket=enabled ;;
+          *docker.service*) docker_boot="$2" ;;
+        esac
+        ;;
       install|tee)
         [[ ${!#} == "$pin_root/"* ]] || fail "unexpected system transition destination"
         "$@"
@@ -124,14 +136,22 @@ trap 'rm -rf "$pin_root"' EXIT
   daemon="$pin_root/etc/docker/daemon.json"
   cp "$ROOT/etc/docker/daemon.json" "$daemon"
   before=$(stat -c '%i:%z' "$daemon")
+  docker_boot=enable docker_socket=disabled
   apply_system_transition
+  run_post_upgrade_migrations
+  [[ $docker_boot == "enable" && $docker_socket == "enabled" ]] ||
+    fail "deferred Docker apps must still start at boot before any socket client connects"
   [[ $(stat -c '%i:%z' "$daemon") == "$before" ]] || fail "the upgrade rewrote stock Docker defaults"
   custom='{"runtimes":{"nvidia":{"path":"nvidia-container-runtime"}}}'
   echo "$custom" >"$daemon"
+  docker_boot=disable docker_socket=disabled
   apply_system_transition
+  run_post_upgrade_migrations
+  [[ $docker_boot == "disable" && $docker_socket == "enabled" ]] ||
+    fail "a deferred transfer must not turn socket-only Docker into an always-on service"
   [[ $(<"$daemon") == "$custom" ]] || fail "the upgrade erased a custom Docker runtime"
 )
-pass "the Quattro transition preserves stock Docker timestamps and custom runtimes"
+pass "the Quattro transition preserves Docker boot policy, stock timestamps and custom runtimes"
 
 as_root() {
   local script=${3//\/etc\//$pin_root/etc/}

@@ -120,7 +120,7 @@ mkdir -p "$docker_root/migrations" "$docker_root/default/docker/rootless" "$dock
 # the system boundary and the active daemon's live inspection data.
 sed -e 's|^export XDG_RUNTIME_DIR=.*|export XDG_RUNTIME_DIR="$HOME"|' \
   -e 's|/usr/bin/docker |docker |g' \
-  -e 's|^/usr/bin/omarchy-windows-vm .*|exit 99|' \
+  -e 's|^/usr/bin/omarchy-windows-vm |windows_vm |' \
   "$ROOT/default/docker/rootless/migrate.sh" >"$docker_root/default/docker/rootless/migrate.sh"
 ln -s "$ROOT/config" "$docker_root/config"
 ln -s "$ROOT/default/once" "$docker_root/default/once"
@@ -142,6 +142,23 @@ def security(engine):
         options.append("name=userns")
     return options
 transfer.daemon_security = security
+transfer.source_default_nofile = lambda: {"soft": 1024, "hard": 1024}
+transfer.target_user_maps = lambda: ([range(65536)], [range(65536)])
+def inspect(engine, kind, name):
+    assert (engine, kind, name) == (transfer.SOURCE, "container", "project-web")
+    if os.environ["TEST_SOURCE"] == "failed-inspect":
+        raise transfer.subprocess.CalledProcessError(1, ["docker", "inspect"])
+    return {
+        "Id": "a" * 64, "Name": "/project-web", "State": {"Running": True},
+        "Config": {"Labels": {"com.docker.compose.project": "project"}},
+        "HostConfig": {"NetworkMode": "project_default", "RestartPolicy": {"Name": "always"},
+                       "LogConfig": {"Type": transfer.TARGET_DAEMON_CONFIG["log-driver"],
+                                     "Config": transfer.TARGET_DAEMON_CONFIG["log-opts"]}},
+    }
+transfer.inspect = inspect
+def unexpected_command(*args, **kwargs):
+    raise AssertionError("unexpected subprocess during Docker fixture")
+transfer.subprocess.run = unexpected_command
 with open(os.environ["TEST_CALLS"], "a") as log:
     print("transfer", file=log)
 transfer.main()
@@ -150,10 +167,16 @@ PY
 (
   pacman() { [[ $1 == "-Qq" ]] || return 127; }
   omarchy-pkg-add() { :; }
+  id() {
+    if [[ $1 == "-nG" ]]; then echo users; else command id "$@"; fi
+  }
+  windows_vm() { echo "windows $*" >>"$TEST_CALLS"; }
+  dbus-update-activation-environment() { :; }
   systemctl() {
     if [[ -n ${TEST_SOURCE:-} ]]; then
       case "$*" in
-        "--user daemon-reload") return 0 ;;
+        "--user daemon-reload"|"--user set-environment DOCKER_HOST=unix://$HOME/docker.sock") return 0 ;;
+        "--user enable docker.service") echo user-enabled >>"$TEST_CALLS"; return 0 ;;
         "--user is-failed --quiet docker.service") return 1 ;;
       esac
     fi
@@ -197,11 +220,32 @@ PY
         echo unix:///proc/4242/root/run/docker.sock
         ;;
       "docker --host unix:///proc/4242/root/run/docker.sock info") echo source >>"$TEST_CALLS" ;;
-      "docker --host unix:///proc/4242/root/run/docker.sock ps "*) ;;
+      "docker --host unix:///proc/4242/root/run/docker.sock ps "*)
+        case "$TEST_SOURCE" in
+          compose|failed-inspect) printf '%064d project-web\n' 1 ;;
+          newcomer)
+            if grep -qx verified "$TEST_CALLS"; then
+              printf '%064d newcomer\n' 2
+            elif grep -qx revoked "$TEST_CALLS"; then
+              echo verified >>"$TEST_CALLS"
+            fi
+            ;;
+        esac
+        ;;
+      "/usr/bin/python3 -"*) cat >/dev/null ;;
+      "/usr/bin/systemctl restart docker.service") echo revoked >>"$TEST_CALLS" ;;
+      "/usr/bin/systemctl start docker.socket") ;;
+      "/usr/bin/systemctl disable docker.service") echo retired >>"$TEST_CALLS" ;;
+      "/usr/bin/systemctl enable docker.socket")
+        [[ $TEST_SOURCE != "socket-failure" ]] || return 1
+        echo socket-enabled >>"$TEST_CALLS"
+        ;;
+      "/usr/bin/touch /var/lib/omarchy/rootless-docker/enabled") echo machine-ready >>"$TEST_CALLS" ;;
+      "/usr/bin/chown root:root "*"/enabled"|"/usr/bin/chmod 0644 "*"/enabled") ;;
       *) echo "unexpected privileged operation: $*" >>"$TEST_CALLS"; return 1 ;;
     esac
   }
-  export -f pacman omarchy-pkg-add systemctl sudo docker
+  export -f pacman omarchy-pkg-add id windows_vm dbus-update-activation-environment systemctl sudo docker
   TEST_CALLS="$test_tmp/docker-calls" run_migrate "$docker_home" "$docker_root" 2>"$test_tmp/docker-reason"
   grep -Fq 'custom daemon defaults' "$test_tmp/docker-reason" || fail "a blocked transfer must explain the incompatible policy"
   grep -Fq 'rerun omarchy-migrate' "$test_tmp/docker-reason" || fail "a blocked transfer must show how to retry"
@@ -226,11 +270,30 @@ PY
     fi
   done
   grep -qx changed "$test_tmp/late" || fail "the cutover did not recheck the source policy"
+
+  for scenario in compose failed-inspect newcomer socket-failure; do
+    status=0
+    TEST_SOURCE="$scenario" TEST_CALLS="$test_tmp/$scenario" run_migrate "$docker_home" "$docker_root" \
+      2>"$test_tmp/$scenario.err" || status=$?
+    if [[ $scenario == "compose" ]]; then
+      (( status == 0 )) && grep -q 'Compose default network' "$test_tmp/$scenario.err" ||
+        fail "the unsupported project network must defer before cutover" "$(cat "$test_tmp/$scenario.err")"
+    else
+      (( status == 1 )) || fail "$scenario must block reboot"
+    fi
+    if [[ $scenario == "compose" || $scenario == "failed-inspect" ]]; then
+      ! grep -Eq '^(windows |revoked)' "$test_tmp/$scenario" || fail "preflight disturbed Windows"
+    fi
+    ! grep -qx retired "$test_tmp/$scenario" || fail "$scenario retired always-on Docker"
+    ! grep -qx machine-ready "$test_tmp/$scenario" || fail "$scenario published the machine marker"
+  done
+  [[ $(run_migrate "$docker_home" "$docker_root" --pending) == "rootless-docker" ]] || fail "the blocked transfer remains pending"
+  [[ ! -s $dismissals ]] || fail "blocked workloads keep the pending reminder"
+  TEST_SOURCE=complete TEST_CALLS="$test_tmp/complete" run_migrate "$docker_home" "$docker_root"
+  grep -qx retired "$test_tmp/complete" && grep -qx socket-enabled "$test_tmp/complete" &&
+    grep -qx machine-ready "$test_tmp/complete" && grep -qx user-enabled "$test_tmp/complete" ||
+    fail "successful retry must leave rootful Docker socket-activated and user Docker enabled"
 )
-[[ $(run_migrate "$docker_home" "$docker_root" --pending) == "rootless-docker" ]] || fail "the blocked transfer remains pending"
-[[ ! -s $dismissals ]] || fail "blocked workloads keep the pending reminder"
-mkdir -p "$docker_home/.local/state/omarchy/rootless-docker"
-touch "$docker_home/.local/state/omarchy/rootless-docker/enabled"
 if run_migrate "$docker_home" "$docker_root" --pending; then
   fail "initialized accounts do not reenter workload transfer"
 fi
