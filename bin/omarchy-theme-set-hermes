@@ -178,10 +178,7 @@ publish_skin_everywhere() {
 
   for profile in "$HERMES_HOME"/profiles/*/; do
     [[ -d $profile ]] || continue
-    publish_skin "${profile%/}/skins" || {
-      note "Could not publish the skin to the Hermes profile $(basename "$profile")."
-      status=1
-    }
+    publish_skin "${profile%/}/skins" || note "Could not publish the skin to the Hermes profile $(basename "$profile")."
   done
   return "$status"
 }
