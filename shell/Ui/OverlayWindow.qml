@@ -138,13 +138,7 @@ PanelWindow {
     }
     if (shown) Hyprland.refreshMonitors()
   }
-  onDevicePixelRatioChanged: {
-    if (shown) Hyprland.refreshMonitors()
-    // A scale change while showing makes strictReady false; drop hasRevealed
-    // so the overlay hides until the new scale is ready instead of keeping a
-    // wrong-size frame visible (observed 45 ms mismatch at 2x).
-    if (shown && !remapping && !scaleReady) hasRevealed = false
-  }
+  onDevicePixelRatioChanged: if (shown) Hyprland.refreshMonitors()
 
   // A geometry change while showing makes strictReady false; drop hasRevealed
   // so the overlay hides until the new size is ready instead of keeping a
