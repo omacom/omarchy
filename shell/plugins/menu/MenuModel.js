@@ -466,6 +466,15 @@ function matchesQuery(items, entry, query, visible, activeMenu) {
   // it takes a term from the path to tell which On is meant.
   if (entry.localSearch && entry.parent !== activeMenu && pathTerms === 0) return false
 
+  // Typing an app's name is asking to open it, not to uninstall it, so a
+  // Remove row waits for a search that names Remove ("remove steam",
+  // "uninstall steam") or one made inside the Remove menu.
+  var removeMenu = item(items, "remove")
+  if (removeMenu && entry.id.indexOf("remove.") === 0 && String(activeMenu || "root").indexOf("remove") !== 0) {
+    var removeText = nameSearchText(removeMenu)
+    if (!terms.some(function(term) { return termPrefixesWord(term, removeText) })) return false
+  }
+
   return terms.length === 0 || ownTerms > 0
 }
 
