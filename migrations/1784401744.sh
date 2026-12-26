@@ -5,8 +5,8 @@ if [[ -f $tmux_config ]]; then
   # sed -i replaces the file it edits. Keep dotfile links intact and check
   # the directory where sed needs to create its temporary file.
   IFS= read -r -d '' tmux_config < <(realpath -ze -- "$tmux_config")
-  if [[ -r $tmux_config && ( ! -w $tmux_config || ! -w ${tmux_config%/*} ) ]]; then
-    echo "Leaving read-only $tmux_config unchanged."
+  if [[ ! -r $tmux_config || ! -w $tmux_config || ! -w ${tmux_config%/*} ]]; then
+    echo "Skipping $tmux_config because it cannot be edited."
   else
     sed -i 's/^set -g terminal-features\[3\] "xterm-kitty:extkeys"$/set -ag terminal-features "xterm-kitty:extkeys"/' "$tmux_config"
 
