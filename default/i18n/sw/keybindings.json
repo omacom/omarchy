@@ -1,7 +1,6 @@
 {
   "Activity": "Shughuli",
   "Agent": "Agent",
-  "Agent dialogue": "Mazungumzo ya Agent",
   "Agents": "Agents",
   "Amap": "Amap",
   "Apps": "Programu",
@@ -112,6 +111,7 @@
   "Next workspace": "Eneo la kazi linalofuata",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Menyu ya Omarchy",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Fungua historia ya arifa",
   "Passwords": "Nywila",

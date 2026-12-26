@@ -87,19 +87,29 @@ class LiveCameraRelay:
 
         Gst.init(None)
 
+        self.pipe_fmt = self.fmt if self.fmt in ("NV12", "I420") else "I420"
+
         # Keep the output pipeline alive for the lifetime of the service so
-        # consumers never see /dev/videoN disappear.
+        # consumers never see /dev/videoN disappear. Specifying interlace-mode
+        # and colorimetry lets appsrc negotiate directly with v4l2sink with zero
+        # videoconvert when pipe_fmt matches fmt.
+        convert = (
+            ""
+            if self.pipe_fmt == self.fmt
+            else f"videoconvert n-threads=4 ! video/x-raw,format={self.fmt} ! "
+        )
         out_desc = (
             f"appsrc name=appsrc is-live=true format=time do-timestamp=true "
-            f"caps=video/x-raw,format=I420,width={self.width},height={self.height},framerate={self.fps} ! "
-            f"videoconvert n-threads=4 ! video/x-raw,format={self.fmt} ! "
+            f"caps=video/x-raw,format={self.pipe_fmt},width={self.width},height={self.height},"
+            f"framerate={self.fps},pixel-aspect-ratio=1/1,interlace-mode=progressive,colorimetry=bt709 ! "
+            f"{convert}"
             f"v4l2sink name=v4l2sink device={self.dev_path} sync=false"
         )
         self.out_pipe = Gst.parse_launch(out_desc)
         self.appsrc = self.out_pipe.get_by_name("appsrc")
         self.out_pipe.set_state(Gst.State.PLAYING)
 
-        # Push one black I420 frame so v4l2sink calls VIDIOC_S_FMT and switches
+        # Push one black YUV frame so v4l2sink calls VIDIOC_S_FMT and switches
         # v4l2loopback to Video Capture immediately without waking libcamera.
         y_size = self.width * self.height
         uv_size = y_size // 2
@@ -178,19 +188,26 @@ class LiveCameraRelay:
                 if ok:
                     try:
                         y_size = self.width * self.height
-                        uv_size = y_size // 4
-                        if info.size == y_size + 2 * uv_size:
+                        uv_size = y_size // 2
+                        if info.size == y_size + uv_size:
                             raw = info.data
-                            framed = (
-                                raw[:y_size]
-                                + raw[y_size : y_size + uv_size].translate(u_lut)
-                                + raw[y_size + uv_size :].translate(v_lut)
-                            )
+                            if self.pipe_fmt == "NV12":
+                                uv = bytearray(raw[y_size:])
+                                uv[0::2] = uv[0::2].translate(u_lut)
+                                uv[1::2] = uv[1::2].translate(v_lut)
+                                framed = raw[:y_size] + bytes(uv)
+                            else:
+                                u_size = y_size // 4
+                                framed = (
+                                    raw[:y_size]
+                                    + raw[y_size : y_size + u_size].translate(u_lut)
+                                    + raw[y_size + u_size :].translate(v_lut)
+                                )
                             out_buf = Gst.Buffer.new_wrapped(framed)
                     finally:
                         buf.unmap(info)
             if out_buf is None:
-                out_buf = buf.copy()
+                out_buf = buf.copy_region(Gst.BufferCopyFlags.MEMORY, 0, buf.get_size())
             out_buf.pts = Gst.CLOCK_TIME_NONE
             out_buf.dts = Gst.CLOCK_TIME_NONE
             out_buf.duration = Gst.CLOCK_TIME_NONE
@@ -205,7 +222,7 @@ class LiveCameraRelay:
                 f"libcamerasrc camera-name={self.camera_name} "
                 f"gamma={self.base_gamma:.3f} contrast={self.base_contrast:.3f} saturation=1.0 ! "
                 f"video/x-raw,width={self.width},height={self.height} ! "
-                f"videoconvert n-threads=4 ! video/x-raw,format=I420 ! "
+                f"videoconvert n-threads=4 ! video/x-raw,format={self.pipe_fmt},colorimetry=bt709 ! "
                 f"gamma name=gamma gamma={self._rel_gamma():.4f} ! "
                 f"videobalance name=balance brightness={self.brightness:.4f} "
                 f"contrast={self.contrast:.4f} saturation={self.saturation:.4f} ! "
