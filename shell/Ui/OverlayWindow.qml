@@ -68,15 +68,9 @@ PanelWindow {
     && Math.round(devicePixelRatio * 120) === Math.round(targetMonitor.scale * 120)
   readonly property bool strictReady: geometryReady && scaleReady
   property bool revealFallbackReady: false
-  // Once content has revealed on this mapping, keep it ready while the
-  // surface holds: the scale/geometry notifications that revealed the overlay
-  // can re-fire a few milliseconds later with a stale devicePixelRatio
-  // (observed as 2 -> 1 -> 2 on a scale-2 display), and dropping readiness
-  // for that gap blanks a showing overlay in a visible flicker. hasRevealed
-  // latches for the mapping exactly as focusConfirmed latches the focus
-  // clause of scaleReady; remap() and onShownChanged clear it, so closing,
-  // hiding, and remapping still hide content until the next reveal.
-  readonly property bool contentReady: strictReady || (surfaceReady && (revealFallbackReady || hasRevealed))
+  // Qt can briefly report 1x after the first reveal on a scaled display.
+  // Keep the overlay visible through that dip only while it still fits the screen.
+  readonly property bool contentReady: strictReady || (hasRevealed && geometryReady) || (surfaceReady && revealFallbackReady)
   property bool contentRevealed: false
 
   // Bounded fallback once configured so a stale monitor record or missed
@@ -139,12 +133,6 @@ PanelWindow {
     if (shown) Hyprland.refreshMonitors()
   }
   onDevicePixelRatioChanged: if (shown) Hyprland.refreshMonitors()
-
-  // A geometry change while showing makes strictReady false; drop hasRevealed
-  // so the overlay hides until the new size is ready instead of keeping a
-  // previously revealed frame visible on a resized output.
-  onWidthChanged: if (shown && !remapping && !geometryReady) hasRevealed = false
-  onHeightChanged: if (shown && !remapping && !geometryReady) hasRevealed = false
 
   // When a monitor disconnects while showing, the compositor closes this layer
   // surface. Remap once on the next turn so the compositor places it on a live

@@ -61,12 +61,11 @@ const surfaceReadyFn = new Function('shown', 'remapping', 'backingWindowVisible'
 const geometryReadyFn = new Function('backingWindowVisible', 'targetScreen', 'width', 'height', `return ${geometryExpression}`)
 const scaleReadyFn = new Function('targetMonitor', 'focusConfirmed', 'Hyprland', 'devicePixelRatio', `return ${scaleExpression}`)
 const strictReadyFn = new Function('geometryReady', 'scaleReady', `return ${strictExpression}`)
-const readyFn = new Function('strictReady', 'surfaceReady', 'revealFallbackReady', 'hasRevealed', `return ${readyExpression}`)
+const readyFn = new Function('strictReady', 'surfaceReady', 'revealFallbackReady', 'geometryReady', 'hasRevealed', `return ${readyExpression}`)
 const ready = (shown, backingWindowVisible, width, height, targetScreen, targetMonitor, devicePixelRatio, opts = {}) => {
   const remapping = opts.remapping ?? false
   const revealFallbackReady = opts.revealFallbackReady ?? false
   const focusConfirmed = opts.focusConfirmed ?? false
-  const hasRevealed = opts.hasRevealed ?? false
   const focusedMonitor = 'focusedMonitor' in opts ? opts.focusedMonitor : targetMonitor
   const activeScreen = shown && !remapping ? targetScreen : null
   const geom = geometryReadyFn(backingWindowVisible, activeScreen, width, height)
@@ -74,8 +73,7 @@ const ready = (shown, backingWindowVisible, width, height, targetScreen, targetM
   return readyFn(
     strictReadyFn(geom, scale),
     surfaceReadyFn(shown, remapping, backingWindowVisible, width, height),
-    revealFallbackReady,
-    hasRevealed
+    revealFallbackReady, geom, opts.hasRevealed ?? false
   )
 }
 
@@ -123,8 +121,10 @@ assert(ready(true, true, 1920, 1080, primary1080, primaryMon, 1, { focusedMonito
 // overlay in a visible flicker. Mirroring focusConfirmed, hasRevealed keeps a
 // mapping ready while the surface holds, so the waiver is a no-op. remap() and
 // onShownChanged clear the latch, so close/remap still hide until re-reveal.
-assert(ready(true, true, 1200, 750, screen, monitor, 1, { hasRevealed: true }),
+assert(ready(true, true, 1200, 750, screen, focused4k, 1, { hasRevealed: true }),
   'a revealed overlay stays ready when devicePixelRatio briefly wavers below the monitor scale')
+assert(!ready(true, true, 500, 500, screen, focused4k, 2, { hasRevealed: true }),
+  'a revealed overlay hides when its size no longer matches the screen')
 assert(ready(true, true, 1200, 750, screen, null, 1, { hasRevealed: true }),
   'a revealed overlay stays ready while monitor scale lags behind Qt')
 assert(ready(true, true, 1920, 1080, primary1080, primaryMon, 1, { focusedMonitor: focused4k, hasRevealed: true }),
