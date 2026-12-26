@@ -736,6 +736,14 @@ SVG
   }
   preview_theme
   rm "$theme/backgrounds/other.svg.tpl"
+  # Linked artwork resolves its texture beside the original, not the link.
+  mv "$theme/backgrounds" "$test_tmp/artwork"
+  mkdir "$theme/backgrounds"
+  ln -s "$test_tmp/artwork/photo.svg" "$theme/backgrounds/photo.svg"
+  preview_theme
+  rm "$theme/backgrounds/photo.svg"
+  rmdir "$theme/backgrounds"
+  ln -s "$test_tmp/artwork" "$theme/backgrounds"
   mv "$theme/backgrounds/photo.svg" "$theme/backgrounds/photo.svg.tpl"
   preview_theme
   [[ ! -e $theme/backgrounds/photo.svg ]] || fail "preview leaves source templates untouched"
