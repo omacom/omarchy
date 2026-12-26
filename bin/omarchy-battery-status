@@ -187,7 +187,9 @@ if awk -v rate="${power_rate_raw:-0}" 'BEGIN { if (rate < 0) rate = -rate; exit 
 fi
 
 charge_holding=false
-if [[ $ac_online == "true" && -n $threshold_end ]]; then
+if [[ $ac_online == "true" && -n $threshold_end ]] &&
+  (( percentage >= ${threshold_start:-threshold_end} )) &&
+  { [[ $state == "pending-charge" ]] || (( percentage <= threshold_end )); }; then
   if [[ $state == "pending-charge" ]]; then
     charge_holding=true
   elif [[ $state == "fully-charged" ]] && (( percentage < 99 )); then
@@ -280,8 +282,15 @@ if [[ $shell_output == "true" ]]; then
       limit_state="once"
     fi
 
-    limit_end=$upower_threshold_end
-    [[ -n $limit_end ]] || limit_end=$threshold_end
+    # Keep the active range together: UPower may advertise a different
+    # pair of defaults for the next time the limit is enabled.
+    if [[ -n $threshold_end ]]; then
+      limit_start=$threshold_start
+      limit_end=$threshold_end
+    else
+      limit_start=$upower_threshold_start
+      limit_end=$upower_threshold_end
+    fi
     if [[ -z $limit_end && $limit_mode == "threshold" ]]; then
       limit_end=80
     fi
@@ -289,7 +298,7 @@ if [[ $shell_output == "true" ]]; then
     printf 'limit_state\t%s\n' "$limit_state"
     printf 'limit_mode\t%s\n' "$limit_mode"
     [[ -n $limit_end ]] && printf 'limit_end\t%s\n' "$limit_end"
-    [[ -n $upower_threshold_start ]] && printf 'limit_start\t%s\n' "$upower_threshold_start"
+    [[ -n $limit_start ]] && printf 'limit_start\t%s\n' "$limit_start"
   fi
 
   # Last sleep drain telemetry written by /usr/lib/systemd/system-sleep/omarchy-sleep-stats.
