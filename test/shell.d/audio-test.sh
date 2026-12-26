@@ -170,6 +170,18 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   assertEqual(set(1.25, 1.3, false, 43, () => {}), undefined, 'a new virtual input never inherits the previous boost')
 }
 {
+  const body = read('shell/plugins/bar/widgets/Microphone.qml').match(/onWheelMoved: function\(delta\) \{([\s\S]*?)\n    \}/)[1]
+  const wheel = new Function('delta', 'root', body)
+  const mic = { volume: 1.3, source: { audio: { volume: 1.3 } } }
+  wheel(1, mic)
+  assertEqual(mic.source.audio.volume, 1.3, 'scrolling up preserves a boosted microphone')
+  wheel(-1, mic)
+  assertEqual(mic.source.audio.volume, 1.25, 'scrolling down lowers a boosted microphone by one step')
+  mic.volume = 0.98
+  wheel(1, mic)
+  assertEqual(mic.source.audio.volume, 1, 'scrolling cannot boost an ordinary microphone')
+}
+{
   const body = panel.match(/function adjustVolume\(delta\) \{([\s\S]*?)\n  \}/)[1]
   const stream = { audio: { volume: 1.7 } }
   const adjust = new Function('delta', 'focusSection', 'selectedIndex', 'displayAudioStreams', 'nodeFor', 'setOutputVolume', 'setInputVolume', 'outputVolume', 'inputVolume', body)
