@@ -879,7 +879,7 @@ bin_dir = os.path.join(os.environ['ROOT'], 'bin')
 removed_re = re.compile(r'^# omarchy:(legacy|usage|visibility|mutates|interactive)=')
 
 for name in sorted(os.listdir(bin_dir)):
-  if not name.startswith('omarchy-'):
+  if not name.startswith('omarchy-') or name.endswith('-core'):
     continue
   # Compiled Go cores built by omarchy dev link are not wrapper scripts.
   if name.endswith('-core'):

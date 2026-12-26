@@ -177,8 +177,11 @@ import "fmt"
 func main() { fmt.Println("sample-core-ok") }
 GO
 
+  printf '#!/bin/bash\nexec omarchy-sample-core "$@"\n' >"$go_checkout/bin/omarchy-sample-wrapper"
+  chmod +x "$go_checkout/bin/omarchy-sample-wrapper"
+
   run_dev link "$go_checkout" --no-reboot >/dev/null
-  [[ -x $go_checkout/bin/omarchy-sample-core && $("$go_checkout/bin/omarchy-sample-core") == "sample-core-ok" ]] ||
+  [[ -x $go_checkout/bin/omarchy-sample-core && $(PATH="$go_checkout/bin:$PATH" "$go_checkout/bin/omarchy-sample-wrapper") == "sample-core-ok" ]] ||
     fail "dev link builds cmd/*/go.mod cores into bin/<name>-core"
   pass "dev link builds cmd/*/go.mod cores into bin/<name>-core"
 
@@ -186,33 +189,34 @@ GO
   empty_sysbin="$test_tmp/empty-sysbin"
   mkdir -p "$empty_sysbin"
   : >"$log_file"
-  if OMARCHY_SYSTEM_BIN_DIR="$empty_sysbin" run_dev link "$go_checkout" --no-reboot >/dev/null 2>"$test_tmp/go-fail-no-pkg.err"; then
+  if OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$empty_sysbin" run_dev link "$go_checkout" --no-reboot >/dev/null 2>"$test_tmp/go-fail-no-pkg.err"; then
     fail "dev link fails when building a Go core fails and no packaged binary exists"
   fi
-  [[ ! -e $go_checkout/bin/omarchy-sample-core ]] ||
-    fail "dev link removes a stale bin/<name>-core when rebuilding fails"
+  [[ -x $go_checkout/bin/omarchy-sample-core && $(PATH="$go_checkout/bin:$PATH" "$go_checkout/bin/omarchy-sample-wrapper") == "sample-core-ok" ]] ||
+    fail "failed relink preserves existing working bin/<name>-core"
   grep -F "couldn't build omarchy-sample-core" "$test_tmp/go-fail-no-pkg.err" >/dev/null ||
     fail "dev link explains missing packaged Go core on build failure" "$(cat "$test_tmp/go-fail-no-pkg.err")"
   if grep -q 'sudo' "$log_file"; then
     fail "dev link does not write /etc/omarchy.conf when a Go core fails without a packaged fallback" "$(cat "$log_file")"
   fi
-  pass "dev link fails before writing config when Go core build fails without packaged fallback"
+  pass "dev link fails without breaking an existing Go core or writing config"
 
   pkg_sysbin="$test_tmp/pkg-sysbin"
   mkdir -p "$pkg_sysbin"
   printf '#!/bin/sh\necho packaged\n' >"$pkg_sysbin/omarchy-sample-core"
   chmod +x "$pkg_sysbin/omarchy-sample-core"
-  printf '#!/bin/sh\necho stale\n' >"$go_checkout/bin/omarchy-sample-core"
-  chmod +x "$go_checkout/bin/omarchy-sample-core"
   : >"$log_file"
-  OMARCHY_SYSTEM_BIN_DIR="$pkg_sysbin" run_dev link "$go_checkout" --no-reboot >/dev/null 2>"$test_tmp/go-fail-pkg.err"
+  PATH="$pkg_sysbin:$PATH" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$pkg_sysbin" \
+    run_dev link "$go_checkout" --no-reboot >/dev/null 2>"$test_tmp/go-fail-pkg.err"
   [[ ! -e $go_checkout/bin/omarchy-sample-core ]] ||
     fail "dev link removes a stale bin/<name>-core when falling back to packaged binary"
-  grep -F "Falling back to the packaged binary" "$test_tmp/go-fail-pkg.err" >/dev/null ||
+  grep -F "Falling back to $pkg_sysbin/omarchy-sample-core" "$test_tmp/go-fail-pkg.err" >/dev/null ||
     fail "dev link warns when falling back to a packaged Go core" "$(cat "$test_tmp/go-fail-pkg.err")"
   grep -Fx $'sudo\ttee\t/etc/omarchy.conf' "$log_file" >/dev/null ||
     fail "dev link proceeds to write /etc/omarchy.conf when a packaged Go core fallback exists" "$(cat "$log_file")"
-  pass "dev link warns and removes stale Go core when packaged fallback exists"
+  [[ $(PATH="$go_checkout/bin:$pkg_sysbin:$PATH" "$go_checkout/bin/omarchy-sample-wrapper") == "packaged" ]] ||
+    fail "checkout wrapper runs packaged fallback Go core on PATH"
+  pass "dev link warns, removes stale Go core, and falls back to packaged core on PATH"
 
   # Verify omarchy-update-dev rebuilds cmd/*/go.mod cores after fast-forwarding.
   git_remote="$test_tmp/update-remote.git"
