@@ -78,8 +78,7 @@ while [[ ! -e $back ]]; do
       kill "$finger" 2>/dev/null || true
       finger=""
     elif ! kill -0 "$finger" 2>/dev/null; then
-      # su asks PAM whether the account may still be used.
-      ! { wait "$finger" && su -s /usr/bin/true "$SUDO_USER"; } || omarchy-login-resume "$SUDO_USER" "$vt"
+      ! wait "$finger" || omarchy-login-resume "$SUDO_USER" "$vt" || true
       finger=""
     fi
   # Not while the display is off, so the reader isn't held awake all night.

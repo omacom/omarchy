@@ -25,6 +25,8 @@ elif (( $# == 0 )); then
 else
   exit 2
 fi
+# Through su, PAM says whether the account may still be used.
+su -s /usr/bin/true "$name" </dev/null
 rm -f "$run/waiting-$vt"
 
 read -r session _ < <(omarchy-user-desktops | awk -v name="$name" '$3 == name') || exit 1
