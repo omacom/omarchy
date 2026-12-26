@@ -12,23 +12,16 @@ const verticalPresets = clock.clockFormats(true)
 const customFormat = 'ddd HH:mm:ss'
 const defaultAlt = "d MMMM 'W'ww yyyy"
 
-// One click of the widget: advance the ring and store the settings back the
-// way cycleFormat writes them, collecting the format saved after each click.
-function cycle(format, formatAlt, vertical, clicks) {
+function cycle(format, alt, vertical, clicks) {
   const presets = clock.clockFormats(vertical)
-  const formatKey = vertical ? 'verticalFormat' : 'format'
-  const altKey = vertical ? 'verticalFormatAlt' : 'formatAlt'
-  const settings = { [formatKey]: format, [altKey]: formatAlt }
   const saved = []
   for (let i = 0; i < clicks; i++) {
-    const step = clock.nextClockFormatSettings(settings[formatKey], settings[altKey], presets)
-    if (step) {
-      settings[formatKey] = step.format
-      if (step.alt !== settings[altKey]) settings[altKey] = step.alt
-    }
-    saved.push(settings[formatKey])
+    const step = clock.nextClockFormatSettings(format, alt, presets)
+    format = step.format
+    alt = step.alt
+    saved.push(format)
   }
-  return { saved, settings }
+  return { saved, alt }
 }
 
 // Starting on a preset walks every preset in order and wraps, and leaves
@@ -37,7 +30,7 @@ function cycle(format, formatAlt, vertical, clicks) {
   const walk = cycle(horizontalPresets[9], defaultAlt, false, 11)
   assertDeepEqual(walk.saved.slice(0, 10), horizontalPresets, 'the presets cycle in order')
   assertEqual(walk.saved[10], horizontalPresets[0], 'the ring wraps after the last preset')
-  assertEqual(walk.settings.formatAlt, defaultAlt, 'a preset walk leaves formatAlt as configured')
+  assertEqual(walk.alt, defaultAlt, 'a preset walk leaves formatAlt as configured')
 }
 
 // A custom format stays in the ring: ten presets and the custom pattern repeat
@@ -48,14 +41,16 @@ function cycle(format, formatAlt, vertical, clicks) {
   assertDeepEqual(walk.saved.slice(0, 10), horizontalPresets, 'all ten presets follow the custom format')
   assertEqual(walk.saved[10], customFormat, 'the custom format returns on the eleventh click')
   assertEqual(walk.saved[11], horizontalPresets[0], 'the custom format wraps into the first preset')
-  assertEqual(walk.settings.formatAlt, customFormat, 'the custom format is parked in formatAlt')
+  assertEqual(walk.alt, customFormat, 'the custom format is parked in formatAlt')
 }
+
+assertEqual(cycle(customFormat, '', false, 11).saved[10], customFormat, 'an empty alternate leaves room for the custom format')
 
 // A custom formatAlt is in the ring to begin with and stays there.
 {
   const walk = cycle(customFormat, customFormat, false, 12)
   assertEqual(walk.saved[10], customFormat, 'a custom formatAlt returns on the eleventh click')
-  assertEqual(walk.settings.formatAlt, customFormat, 'a custom formatAlt is left as configured')
+  assertEqual(walk.alt, customFormat, 'a custom formatAlt is left as configured')
 }
 
 // When both settings are custom the configured alternate is kept, not replaced.
@@ -64,7 +59,7 @@ function cycle(format, formatAlt, vertical, clicks) {
   const walk = cycle(customFormat, otherAlt, false, 12)
   assertDeepEqual(walk.saved.slice(0, 10), horizontalPresets, 'the presets follow a custom format with a custom formatAlt')
   assertEqual(walk.saved[10], otherAlt, 'the custom formatAlt stays in the ring')
-  assertEqual(walk.settings.formatAlt, otherAlt, 'the custom formatAlt is not overwritten')
+  assertEqual(walk.alt, otherAlt, 'the custom formatAlt is not overwritten')
 }
 
 // Vertical bars use the same ring with their own presets and settings.
@@ -76,6 +71,6 @@ function cycle(format, formatAlt, vertical, clicks) {
   assertDeepEqual(walk.saved.slice(0, 4), verticalPresets, 'all four vertical presets follow the custom format')
   assertEqual(walk.saved[4], verticalCustom, 'the vertical custom format returns on the fifth click')
   assertEqual(walk.saved[5], verticalPresets[0], 'the vertical ring wraps into the first preset')
-  assertEqual(walk.settings.verticalFormatAlt, verticalCustom, 'the custom vertical format is parked in verticalFormatAlt')
+  assertEqual(walk.alt, verticalCustom, 'the custom vertical format is parked in verticalFormatAlt')
 }
 JS

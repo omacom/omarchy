@@ -89,7 +89,7 @@ function nextClockFormatSettings(configured, configuredAlt, presets) {
   var alt = String(configuredAlt === undefined || configuredAlt === null ? "" : configuredAlt)
   var next = nextClockFormat(clockFormatRing(current, alt, list), current)
   if (next === "" || next === current) return null
-  if (current !== "" && list.indexOf(current) === -1 && alt !== current && list.indexOf(alt) !== -1) alt = current
+  if (current !== "" && list.indexOf(current) === -1 && (alt === "" || list.indexOf(alt) !== -1)) alt = current
   return { format: next, alt: alt }
 }
 
