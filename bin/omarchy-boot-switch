@@ -239,10 +239,11 @@ cmdline_values() {
 }
 
 # Equal as a set of kernel parameters (exact duplicate tokens before --
-# collapse to their last occurrence, matching omarchy-boot-sync's assembly),
-# with distinct values of the same key in the same relative order (the kernel
-# and mkinitcpio take the last one; ro/rw count as one parameter), and init
-# arguments after -- identical.
+# collapse to their last occurrence, except order-sensitive console parameters
+# which only collapse consecutive identical entries, matching omarchy-boot-sync's
+# assembly), with distinct values of the same key in the same relative order
+# (the kernel and mkinitcpio take the last one; ro/rw count as one parameter),
+# and init arguments after -- identical.
 cmdline_equivalent() {
   python3 -I - "$1" "$2" <<'EOF'
 import sys
@@ -274,15 +275,34 @@ def split_init(tokens):
         return tokens[:i], tokens[i:]
     return tokens, []
 
-def dedup_last(tokens):
-    last = {t: i for i, t in enumerate(tokens)}
-    return [t for i, t in enumerate(tokens) if last[t] == i]
+def order_key(t):
+    if t.startswith("console="):
+        return "console"
+    if t == "earlycon" or t.startswith("earlycon="):
+        return "earlycon"
+    if t == "earlyprintk" or t.startswith("earlyprintk="):
+        return "earlyprintk"
+    return ""
+
+def canonicalize(tokens):
+    last = {t: i for i, t in enumerate(tokens) if not order_key(t)}
+    out = []
+    prev_order = {}
+    for i, t in enumerate(tokens):
+        okey = order_key(t)
+        if okey:
+            if prev_order.get(okey) != t:
+                out.append(t)
+                prev_order[okey] = t
+        elif last[t] == i:
+            out.append(t)
+    return out
 
 ka, ia = split_init(tokenize(sys.argv[1]))
 kb, ib = split_init(tokenize(sys.argv[2]))
 if ia != ib:
     sys.exit(1)
-a, b = dedup_last(ka), dedup_last(kb)
+a, b = canonicalize(ka), canonicalize(kb)
 if set(a) != set(b):
     sys.exit(1)
 key = lambda t: "ro/rw" if t in ("ro", "rw") else t.split("=", 1)[0]

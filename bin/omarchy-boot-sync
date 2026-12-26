@@ -193,9 +193,11 @@ with_lock() {
 # /etc/kernel/cmdline (the root and encryption parameters the installer
 # wrote), Omarchy's defaults, then every /etc/cmdline.d/*.conf in name order,
 # comments dropped, as one line. Exact duplicate tokens before -- collapse to
-# their last occurrence so later drop-ins keep precedence; init arguments after
-# -- are kept verbatim. An /etc/cmdline.d/omarchy-defaults.conf replaces the
-# packaged defaults.
+# their last occurrence so later drop-ins keep precedence, except order-sensitive
+# console parameters (console=*, earlycon, earlyprintk), which only collapse
+# consecutive identical entries so both first-of-type selection and the final
+# /dev/console target are preserved; init arguments after -- are kept verbatim.
+# An /etc/cmdline.d/omarchy-defaults.conf replaces the packaged defaults.
 # OMARCHY_PATH has a default: this runs as root from units and pacman hooks,
 # outside the session that sets it.
 assemble_cmdline() {
@@ -210,14 +212,29 @@ assemble_cmdline() {
       if [[ -f $file ]]; then grep -v '^[[:space:]]*#' "$file" || true; fi
     done
   } | awk '
-    function emit(tok) {
+    function order_key(tok) {
+      if (tok ~ /^console=/) return "console"
+      if (tok ~ /^earlycon(=|$)/) return "earlycon"
+      if (tok ~ /^earlyprintk(=|$)/) return "earlyprintk"
+      return ""
+    }
+    function emit(tok,    okey) {
       if (tok == "") return
       if (in_init || tok == "--") {
         in_init = 1
         init[++n_init] = tok
       } else {
-        kernel[++n_kernel] = tok
-        last["" tok] = n_kernel
+        okey = order_key(tok)
+        if (okey != "") {
+          if (tok != prev_order[okey]) {
+            kernel[++n_kernel] = tok
+            keep[n_kernel] = 1
+            prev_order[okey] = tok
+          }
+        } else {
+          kernel[++n_kernel] = tok
+          last["" tok] = n_kernel
+        }
       }
     }
     {
@@ -242,7 +259,7 @@ assemble_cmdline() {
     END {
       first = 1
       for (i = 1; i <= n_kernel; i++) {
-        if (last["" kernel[i]] == i) {
+        if (keep[i] || last["" kernel[i]] == i) {
           printf "%s%s", (first ? "" : " "), kernel[i]
           first = 0
         }

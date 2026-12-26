@@ -74,6 +74,30 @@ out=$(assemble "$tmp/quoted-root") && [[ $out == "$expected_quoted" ]] ||
   fail "quoted parameters with spaces are tokenized intact and exact duplicates collapse to last occurrence" "$out"
 pass "quoted parameters with spaces are tokenized intact and exact duplicates collapse to last occurrence"
 
+# Order-sensitive console parameters (console=*, earlycon, earlyprintk) keep
+# non-consecutive repeats in order so both the first console of a given device
+# type and the final /dev/console target are preserved, while consecutive
+# identical console entries still collapse.
+mkdir -p "$tmp/console-root/etc/kernel" "$tmp/console-root/etc/cmdline.d"
+printf 'root=/dev/mapper/root console=ttyS0 console=ttyS1 earlycon=uart,io,0x3f8\n' >"$tmp/console-root/etc/kernel/cmdline"
+printf 'console=ttyS0 earlycon=uart,io,0x2f8 earlycon=uart,io,0x3f8\n' >"$tmp/console-root/etc/cmdline.d/01-console.conf"
+expected_console='root=/dev/mapper/root console=ttyS0 console=ttyS1 earlycon=uart,io,0x3f8 quiet splash console=ttyS0 earlycon=uart,io,0x2f8 earlycon=uart,io,0x3f8'
+out=$(assemble "$tmp/console-root") && [[ $out == "$expected_console" ]] ||
+  fail "non-consecutive console and earlycon repeats preserve both first and last positions" "$out"
+
+printf 'root=/dev/mapper/root console=tty0 console=ttyS0\n' >"$tmp/console-root/etc/kernel/cmdline"
+printf 'console=tty0\n' >"$tmp/console-root/etc/cmdline.d/01-console.conf"
+out=$(assemble "$tmp/console-root") &&
+  [[ $out == "root=/dev/mapper/root console=tty0 console=ttyS0 quiet splash console=tty0" ]] ||
+  fail "console=tty0 console=ttyS0 console=tty0 keeps both first registration order and final /dev/console target" "$out"
+
+printf 'root=/dev/mapper/root console=tty0 acpi=nospcr\n' >"$tmp/console-root/etc/kernel/cmdline"
+printf 'console=tty0 console=ttyS0 console=ttyS0\n' >"$tmp/console-root/etc/cmdline.d/01-console.conf"
+out=$(assemble "$tmp/console-root") &&
+  [[ $out == "root=/dev/mapper/root console=tty0 acpi=nospcr quiet splash console=ttyS0" ]] ||
+  fail "consecutive identical console tokens collapse without altering console order" "$out"
+pass "order-sensitive console parameters preserve non-consecutive repeats and collapse consecutive duplicates"
+
 # A restored root's swapfile moved: its image is derived with the new
 # resume_offset. The command line goes into the manifest as it is, whatever
 # characters it holds.

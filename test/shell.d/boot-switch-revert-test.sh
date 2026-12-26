@@ -184,6 +184,15 @@ run '
   cmdline_equivalent \
     "root=/dev/mapper/root acpi_osi=\"Windows 2022\" acpi_osi=\"Windows 2020\"" \
     "root=/dev/mapper/root acpi_osi=\"Windows 2020\" acpi_osi=\"Windows 2022\" acpi_osi=\"Windows 2020\""
+  cmdline_equivalent \
+    "root=/dev/mapper/root console=tty0 quiet" \
+    "root=/dev/mapper/root console=tty0 quiet console=tty0"
+  cmdline_equivalent \
+    "root=/dev/mapper/root console=tty0 console=ttyS0" \
+    "root=/dev/mapper/root console=tty0 console=ttyS0 console=ttyS0"
+  cmdline_equivalent \
+    "root=/dev/mapper/root console=ttyS0 console=ttyS1 console=ttyS0" \
+    "root=/dev/mapper/root console=ttyS0 console=ttyS1 console=ttyS0"
   reject() {
     if cmdline_equivalent "$1" "$2"; then
       exit 1
@@ -207,6 +216,21 @@ run '
   reject \
     "root=/dev/mapper/root acpi_osi=\"Windows 2020\" acpi_osi=\"Windows 2022\"" \
     "root=/dev/mapper/root acpi_osi=\"Windows 2022\" acpi_osi=\"Windows 2020\""
+  reject \
+    "root=/dev/mapper/root console=ttyS0 console=ttyS1" \
+    "root=/dev/mapper/root console=ttyS1 console=ttyS0"
+  reject \
+    "root=/dev/mapper/root console=ttyS0 console=ttyS1 console=ttyS0" \
+    "root=/dev/mapper/root console=ttyS1 console=ttyS0"
+  reject \
+    "root=/dev/mapper/root console=ttyS0 console=ttyS1 console=ttyS0" \
+    "root=/dev/mapper/root console=ttyS0 console=ttyS1"
+  reject \
+    "root=/dev/mapper/root console=tty0 console=ttyS0 console=tty0" \
+    "root=/dev/mapper/root console=tty0 console=ttyS0"
+  reject \
+    "root=/dev/mapper/root earlycon=uart,io,0x3f8 earlycon=uart,io,0x2f8 earlycon=uart,io,0x3f8" \
+    "root=/dev/mapper/root earlycon=uart,io,0x2f8 earlycon=uart,io,0x3f8"
   reject \
     "root=/dev/mapper/root rw -- init-arg" \
     "root=/dev/mapper/root rw -- init-arg init-arg"
