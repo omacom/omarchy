@@ -26,11 +26,19 @@ A collapsed deck draws its cards at the front card's height; hovering opens it. 
 
 Live `Notification` objects are kept in a plain JS map (`refs`), never a ListModel role, which would dangle once the server destroys the object. At most 100 are live.
 
-The surface is one fixed-width `WlrLayer.Overlay` window per output (namespace `omarchy-notifications`), input-masked to the deck. It stays mapped while idle, because a layer surface coming and going makes Hyprland re-evaluate focus and drags a scrolling layout's viewport. The exception is a fullscreen window: the surface unmaps over it when nothing is showing so the window can be scanned out directly.
+The surface is one `WlrLayer.Overlay` window per output (namespace `omarchy-notifications`), input-masked to the deck. Each idle surface stays mapped at `1×1` so remapping never disturbs focus or a scrolling layout's viewport while keeping Hyprland's Glassy blur rule from processing an empty full-height strip every frame (without using `BackgroundEffect.blurRegion`, so Hyprland layer rules such as a user's `blur = false` remain authoritative). While any card remains in `toasts` (including during dismissal), the active output expands to a fixed width and full monitor height so visible toast buffers never rescale. The exception is a fullscreen window: the surface unmaps over it when nothing is showing so the window can be scanned out directly.
 
 ## Toast lifecycle
 
-A card stays at least 5s (low), 8s (normal), or until dismissed (critical), stretched up to 30s by a longer `expire_timeout`. Its time pauses while the deck is open, hovered, or held or dragged by touch; a content update restarts it. Left-click or a touch tap activates; right-click, middle-click, the close mark on hover, or a sideways or upward touch swipe dismisses (downward touch drags are left alone).
+Urgency decides how long a card stays:
+
+| Urgency | Meaning | Stays |
+| --- | --- | --- |
+| `low` | Confirms something the user just did | 5s |
+| `normal` | News they didn't just trigger, or something to read or act on | 16s |
+| `critical` | Something failed or is blocked and needs them | until dismissed |
+
+Pick by meaning rather than passing a timeout. The 5s applies only to Omarchy's own toasts (`app_name` `omarchy-action`): other apps send news as low too, so theirs stay 16s. A longer `expire_timeout` stretches a card up to 30s. Its time pauses while the deck is open, hovered, or held or dragged by touch; a content update restarts it. Left-click or a touch tap activates; right-click, middle-click, the close mark on hover, or a sideways or upward touch swipe dismisses (downward touch drags are left alone).
 
 A click tries, in order: the card's `omarchy-exec-argv` command; the sender's `default` action; the sender's window by pid; a window showing the source (exact class, then for a site a browser window whose title names it); the site itself; the first link in the text; `omarchy-hyprland-focus-app` by app name. A sender answers its action by raising a window, which Hyprland only marks urgent, since the click landed on the shell and the sender has no input of its own to show for it; a window of the sender's (by pid, source or app name) that goes urgent within three seconds of an action is focused.
 
@@ -56,7 +64,7 @@ Icons are resolved in the shell, the way the dock resolves its own, by each card
 
 1. The sender's image: an in-memory `image-data` picture (`image://qsimage/…`), or a local file named by the `image-path` hint.
 2. The icon theme (`Quickshell.iconPath`): for a browser notification the site's own names first (`app.slack.com`, then `slack`), then the app's icon hint (or its `desktop-entry` hint), source and name. An icon of your own under one of those names in `~/.local/share/icons/hicolor/` is found here, unless the active theme has its own by that name.
-3. The icon of a desktop entry matching the hint, source or app (`DesktopEntries.heuristicLookup`); for a site, only the browser's, since a fuzzy match on a domain label would put Google Contacts on `mail.google.com`.
+3. The icon of a desktop entry matching the hint, source or app (`DesktopEntries.heuristicLookup`, falling back to an exact case-insensitive `Name=` match via `Icons.entryByName`); for a site, only the browser's, since a fuzzy match on a domain label would put Google Contacts on `mail.google.com`.
 4. The glyph an Omarchy sender asked for, else the first letter of the source.
 
 When Qt's themed lookup misses a name, the card also checks the app library's file index, which refreshes when desktop entries change. This picks up newly installed app icons without restarting the shell, including names whose earlier lookup failed. The index contains app and device icons across installed themes and `/usr/share/pixmaps`; it is checked only when the active theme misses. Copying an icon file alone does not trigger a rescan. A missing name still falls through to the glyph or letter.
@@ -101,14 +109,21 @@ flags map onto that call:
 | `--image` | hint `image-path` | the standard freedesktop image hint |
 | `-i` / `--icon` | `app_icon` | themed icon name for the toast |
 | `--app-name` | `app_name` | defaults to `omarchy-action` |
-| `-u` / `--urgency` | hint `urgency` (byte) | `low`/`normal`/`critical`; defaults to `low` |
+| `-u` / `--urgency` | hint `urgency` (byte) | `low`/`normal`/`critical`; defaults to `normal`; quick confirmations pass `low` |
 | `-t` / `--expire-time` | `expire_timeout` | milliseconds on screen; server default otherwise |
+| `--progress <0-100>` | hint `omarchy-progress` (int32) | a bar along the bottom of the card; with `-r` it also sets `omarchy-progress-update`, and a step for a card the user has closed is dropped instead of bringing it back |
 | `--transient` | hint `transient` (boolean) | not restored after a restart or kept in history; for reminders that are sent again whenever they still apply |
 
 Unknown flags are a hard error, not a silent pass-through: `--exec` and `--action` are the only doors to a command, and there is no generic option pass-through to smuggle one through.
 
+Shell QML doesn't spawn the command for a plain notice. `Util.notify(summary, body, urgency)` in `shell/Commons/Util.qml` hands it to the service's `notify` IPC method in-process: the same normal-urgency `omarchy-action` toast by default, with no sender, no D-Bus call and no process. It falls back to the command only when the notifications service isn't running in this shell. A notice that needs a glyph, an image, a click command or buttons still goes through `omarchy-notification-send`.
+
+`omarchy-remove-app <name> <command> [args…]` is what the Remove menu and the launcher run. It runs the command without a terminal and sends one card when it's over: "Blender was uninstalled" with the space its packages returned (`low`), or "Blender wasn't uninstalled" with the reason (`critical`). Dismissing the password dialog, exit status 126, sends nothing. A command whose last line starts with `Note: ` has the rest shown in place of the space, for something left to do.
+
+`omarchy-install-progress [--open <desktop-id>] [--] <name> <command> [args…]` is what the Install menu runs for anything that needs no answers. It runs the command without a terminal, follows pacman's output in one card, and ends that card as "Blender is ready", with what it takes on the drive, or "Blender didn't install" with Try again, View log and Terminal. `--open` gives the ready card the app's icon and opens it when clicked. Installs queue behind one another, and each that fails leaves its output in a file of its own in `~/.local/state/omarchy/installs/`. Over SSH the command runs in that terminal instead, with no card. A command says something at the end with `omarchy-install-note`. An installer that asks questions, or needs `sudo`, still belongs in a terminal. `omarchy-agent-desktop` runs it with `--foreground`, which waits for the install, before opening a desktop app it had to install first. The agents panel's setup adds `--quiet`, which clears the card at the end instead of calling the agent ready, since its sign-in comes next.
+
 The defaults are the point: an unadorned `omarchy-notification-send "Done"`
-is a low-urgency user-action toast that pops through DND and is treated as
+is a normal-urgency user-action toast that pops through DND and is treated as
 ephemeral noise when silenced.
 
 The click command is deliberately not a libnotify action. An action keeps the
@@ -200,13 +215,13 @@ Keybindings live in `default/hypr/bindings/utilities.lua`: `Super+comma` variant
 
 `keyboard` (`Super+Ctrl+comma`) is the only way the notifications take the keyboard: a card that grabbed focus as it arrived would swallow whatever you were typing. It selects the newest card and opens its deck, and the surface on that display takes exclusive keyboard focus. Arrows (or `j`/`k`, `Tab`) move through the cards deck by deck, `1`–`9` press a button in `Delivery.deeds` order (the card numbers them), `Enter` clicks the card, `Delete` dismisses it and selects the next, and `Escape`, any choice, or ten idle seconds end it. While it lasts the deck stays open and new cards wait, as under the pointer. `invokeAction <n>` presses button `n` on the newest card without the mode.
 
-The `notifications` IPC target also answers `ping` (used by `omarchy-notification-wait`), `dismiss <summary>`, `count`, and two for scripts and visual checks: `expand` (open the deck and hover its front card, as the pointer would) and `probe` (what the daemon thinks is true).
+The `notifications` IPC target also answers `ping` (used by `omarchy-notification-wait`), `dismiss <summary>`, `dismissId <id>` (only the card with the ID returned by `omarchy-notification-send -p`), `count`, and two for scripts and visual checks: `expand` (open the deck and hover its front card, as the pointer would) and `probe` (what the daemon thinks is true).
 
 ## How subsystems plug in
 
 Everything goes through the same sender contract, so the pieces are small:
 
-- **Low battery** — `omarchy-battery-low` sends a normal toast that expires after 30 seconds (paused, like any card, while the deck is open) and runs the `battery-low` hook. Not critical: a critical toast never expires and comes back on every shell start, so the warning would outlive the charger going in. As an `omarchy-action` toast it still gets through Do Not Disturb.
+- **Low battery** — `omarchy-battery-low` sends a normal toast that expires after 16 seconds (paused, like any card, while the deck is open) and runs the `battery-low` hook. Not critical: a critical toast never expires and comes back on every shell start, so the warning would outlive the charger going in. As an `omarchy-action` toast it still gets through Do Not Disturb.
 - **Crash capture** — `omarchy-crash-watch` follows the systemd-coredump
   journal stream and announces each crashed program (deduped per minute) as a
   critical toast whose click runs `omarchy-agent-crash` (via `--exec`, so a

@@ -1,35 +1,35 @@
 # Mandharinyuma
 
-Kila mandhari huja na seti yake ya mandharinyuma. Bonyeza `Super + Ctrl + W` kuchagua kati ya zile za mandhari yako ya sasa. Mandhari isiyokuwa na mandharinyuma yake yenyewe hupata moja inayotokana na rangi zake: nembo ya Omarchy katika rangi ya msisitizo ya mandhari juu ya rangi yake ya mandharinyuma.
+Kila mandhari huja na seti yake ya mandharinyuma. Bonyeza `Super + Ctrl + W` kuchagua kati ya zile za mandhari yako ya sasa. Mandhari isiyo na mandharinyuma zake yenyewe hupata moja inayotokana na rangi zake: nembo ya Omarchy yenye rangi ya msisitizo ya mandhari hiyo juu ya rangi yake ya mandharinyuma.
 
-## Kuongeza yako mwenyewe
+## Kuongeza zako mwenyewe
 
-Mandharinyuma ya ziada huhifadhiwa kwa kila mandhari, hivyo unayoiongeza huonekana tu na mandhari uliyoiongezea. Kuongeza moja:
+Mandharinyuma za ziada huhifadhiwa kwa kila mandhari, hivyo unayoiongeza huonekana tu pamoja na mandhari uliyoiongezea. Kuongeza moja:
 
-1. Nenda kwenye _Install > Style > Background_ katika menyu ya Omarchy (`Super + Space`). Hiyo hufungua folda ambapo mandharinyuma ya mandhari yako ya sasa huhifadhiwa.
-2. Bonyeza `Super + Shift + F` kuanzisha kidhibiti faili kingine, tafuta mandharinyuma yako, na uinakili huko.
-3. Bonyeza `Super + Ctrl + W`, na imejumuishwa katika chaguo.
+1. Nenda kwenye _Mwonekano > Mandharinyuma > Sakinisha_ katika menyu ya Omarchy (`Super + Space`). Hiyo hufungua folda ambamo mandharinyuma za mandhari yako ya sasa huhifadhiwa.
+2. Bonyeza `Super + Shift + F` kuwasha kidhibiti kingine cha faili, tafuta mandharinyuma yako, na uinakili huko.
+3. Bonyeza `Super + Ctrl + W`, na itajumuishwa katika chaguo.
 
 Kuongeza yako mwenyewe kwenye mandhari ambayo haikuwa na yoyote hubadilisha mandharinyuma ya nembo iliyochorwa.
 
-Unaweza kupata mkusanyiko mkubwa wa mandharinyuma bora zilizochaguliwa kwa uangalifu katika [dharmx/walls](https://github.com/dharmx/walls).
+Unaweza kupata mkusanyiko mkubwa wa mandharinyuma nzuri zilizochaguliwa kwa umakini katika [dharmx/walls](https://github.com/dharmx/walls).
 
-## Mandharinyuma ya video
+## Mandharinyuma za video
 
-Mandharinyuma yanaweza kuwa video pia, pamoja na picha tuli. Weka faili ya `mp4`, `m4v`, `mov`, `webm`, `mkv`, au `avi` katika folda hiyo hiyo na inaonekana pamoja na picha.
+Mandharinyuma zinaweza kuwa video na pia picha tuli. Dondosha faili ya `mp4`, `m4v`, `mov`, `webm`, `mkv`, au `avi` katika folda hiyo hiyo na itaonekana pamoja na picha.
 
-Video huchezwa na injini ya mandharinyuma ya OWE. Inasimba video mara moja kwa vichunguzi vyote, hucheza sauti yake kupitia kutoa sauti chaguomsingi, na husitisha uchezaji wakati wowote ambapo hakuna kinachoweza kuiona. Mandharinyuma ya video bado hutumia nguvu nyingi zaidi kuliko ile tuli.
+Video huchezwa na injini ya mandharinyuma ya OWE. Huibua video mara moja kwa vichunguzi vyote, hucheza sauti yake kupitia kitoa sauti chaguomsingi, na husitisha uchezaji wakati wowote ambapo hakuna kinachoweza kuiona. Mandharinyuma ya video bado hutumia nguvu nyingi zaidi kuliko ile tuli.
 
-Skrini ya kufunga huonyesha fremu tuli ya mandharinyuma ya video, sawa na jinsi inavyoonyesha fremu tuli ya GIF inayosonga.
+Skrini ya kufunga huonyesha fremu tuli ya mandharinyuma ya video, vivyo hivyo inavyoonyesha fremu tuli ya GIF iliyohuishwa.
 
-## Vitangulizi na mizunguko
+## Utangulizi na vitanzi
 
-Mandhari inaweza kuipa mandharinyuma tuli aina mbili za video shirikishi. Hakuna hata moja kati yake inayoonekana katika kichaguzi cha mandharinyuma.
+Mandhari inaweza kuipa mandharinyuma tuli aina mbili za video zinazoambatana nayo. Hakuna hata moja inayoonekana katika kichaguzi cha mandharinyuma.
 
-| | Utangulizi | Mzunguko |
+| | Utangulizi | Kitanzi |
 | --- | --- | --- |
-| Ni nini | Video fupi inayocheza mara moja, kisha hurudi kwenye picha tuli | Toleo tulivu la picha hiyo hiyo linaloendelea kusonga, linaloonyeshwa badala ya picha tuli |
-| Faili kwa `backgrounds/road.webp` | `backgrounds/intros/road.mp4` | `backgrounds/loops/road.mp4` |
-| Hucheza lini | Wakati wa kuwasha, unapobadilisha kwenda kwenye mandhari yenye mandharinyuma hiyo iliyochaguliwa, na unapochagua mandharinyuma hiyo. Si wakati wa kuonyesha upya mandhari. | Wakati wote, baada ya utangulizi ikiwa upo. Kwenye betri, picha tuli huonekana badala yake, na mzunguko hurudi mara tu unapochomeka. |
+| Ni nini | Video fupi inayochezwa mara moja, kisha hurudi kwenye picha tuli | Toleo tulivu la picha hiyo hiyo linaloendelea kusonga, linaloonyeshwa badala ya picha tuli |
+| Faili ya `backgrounds/road.webp` | `backgrounds/intros/road.mp4` | `backgrounds/loops/road.mp4` |
+| Huchezwa lini | Wakati wa kuwasha, unapobadilisha kwenda kwenye mandhari yenye mandharinyuma hiyo iliyochaguliwa, na unapoichagua mandharinyuma hiyo. Si wakati wa kuiburudisha mandhari. | Wakati wote, baada ya utangulizi ikiwa upo. Kwenye betri, picha tuli huonekana badala yake, na kitanzi hurudi mara tu unapoiunganisha kwenye umeme. |
 
-Kuchagua _Appearance > Animations Off_ huzima vitangulizi na mizunguko yote miwili, na Omarchy hufanya hivi kwa chaguomsingi katika VM. Kuzima vitangulizi tu, endesha `omarchy theme bg intro toggle`.
+Kuchagua _Mwonekano > Zima Uhuishaji_ huzima utangulizi na vitanzi vyote, na Omarchy hufanya hivi kwa chaguomsingi katika mashine pepe. Kuzima utangulizi tu, endesha `omarchy theme bg intro toggle`.

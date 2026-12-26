@@ -95,9 +95,10 @@ set_language() {
     exit 1
   fi
 
-  local locale name
+  local locale name previous
   locale=$(locale_for "$code")
   name=$(name_for "$code")
+  previous=$(current_language)
 
   generate_locale "$code" "$locale"
 
@@ -109,6 +110,9 @@ set_language() {
   apply_session_locale "$locale"
 
   omarchy-notification-send -g  "$(omarchy-i18n language.changed "$name")" "$(omarchy-i18n language.newApps)"
+  if [[ $previous != "$code" ]] && ! omarchy-voice language --desktop-change "$previous"; then
+    omarchy-notification-send "$(omarchy-i18n voice.modelMissing)" "$(omarchy-i18n voice.cleanupDeferred)"
+  fi
 }
 
 case "${1:-}" in

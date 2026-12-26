@@ -1,7 +1,6 @@
 {
   "Activity": "Aktivitet",
   "Agent": "Agent",
-  "Agent dialogue": "Agentdialog",
   "Agents": "Agenter",
   "Amap": "Amap",
   "Apps": "Apper",
@@ -112,6 +111,7 @@
   "Next workspace": "Neste arbeidsområde",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy-meny",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Åpne varslingshistorikk",
   "Passwords": "Passord",
@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "Tmux-tastebindinger",
   "Toggle Quake console": "Veksle Quake-konsoll",
+  "Toggle agent workspace": "Veksle agentarbeidsområde",
   "Toggle dictation": "Slå på/av diktering",
   "Toggle full screen desktop": "Slå på/av fullskjerm-skrivebord",
   "Toggle laptop display": "Slå på/av skjerm på bærbar",

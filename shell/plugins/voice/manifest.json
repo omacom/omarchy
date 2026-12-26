@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "omarchy.voice",
-  "name": "Voice",
+  "name": "Omavoice",
   "version": "1.0.0",
   "description": "Quickshell live voice mode overlay.",
   "kinds": [
