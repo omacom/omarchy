@@ -98,6 +98,45 @@ run_priority || fail "a pacman.conf without [omarchy] failed" "$(cat "$test_tmp/
 cmp -s "$test_tmp/no-omarchy.conf" "$pacman_conf" || fail "a pacman.conf without [omarchy] was rewritten"
 pass "a pacman.conf without [omarchy] is left unchanged"
 
+write_conf <<'EOF'
+[options]
+HoldPkg = pacman glibc
+
+[site]
+Server = https://example.invalid/$repo
+
+[omarchy]
+Server = https://pkgs.omarchy.org/stable/$arch
+
+[core]
+Include = /etc/pacman.d/mirrorlist
+EOF
+cp "$pacman_conf" "$test_tmp/site-ahead.conf"
+run_priority || fail "a custom repository ahead of [omarchy] failed" "$(cat "$test_tmp/err")"
+cmp -s "$test_tmp/site-ahead.conf" "$pacman_conf" ||
+  fail "a custom repository already ahead of [omarchy] and Arch was rewritten" "$(repo_list)"
+[[ ! -e $pacman_conf.bak ]] || fail "leaving a custom repository ahead of [omarchy] wrote a backup"
+pass "a custom repository ahead of [omarchy] stays ahead when [omarchy] already precedes Arch"
+
+write_conf <<'EOF'
+[options]
+HoldPkg = pacman glibc
+
+[site]
+Server = https://example.invalid/$repo
+
+[core]
+Include = /etc/pacman.d/mirrorlist
+
+[omarchy]
+Server = https://pkgs.omarchy.org/stable/$arch
+EOF
+run_priority || fail "moving [omarchy] ahead of Arch while keeping a custom repository failed" "$(cat "$test_tmp/err")"
+[[ $(repo_list) == "site omarchy core " ]] ||
+  fail "[omarchy] was not moved to just before the first Arch repository" "$(repo_list)"
+grep -qxF '[site]' "$pacman_conf" || fail "moving [omarchy] dropped the custom repository"
+pass "when [omarchy] follows an Arch repository it moves to just before that repository and keeps custom repositories ahead of Arch"
+
 # Drive the real update far enough to record repository order at the package
 # upgrade, with migrations failing afterwards.
 source "$SHELL_TEST_DIR/fixtures/sudo-boundary-test.sh"

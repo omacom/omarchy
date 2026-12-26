@@ -17,19 +17,55 @@ grep -Eq '^[[:space:]]*\[omarchy\]' "$pacman_conf" || exit 0
 pacman_config=$(mktemp)
 trap 'rm -f "$pacman_config"' EXIT
 
-# Move the existing section rather than replacing pacman.conf so channel URLs,
-# custom repositories, and administrator options survive.
+# Move [omarchy] only when an Arch repository still precedes it. Custom
+# repositories already ahead of Arch stay ahead of [omarchy], and channel URLs
+# plus administrator options stay with their sections.
 awk '
-  /^[[:space:]]*\[[^]]+\]/ {
-    section = $0
-    sub(/^[[:space:]]*\[/, "", section)
-    sub(/\].*$/, "", section)
-    if (section != "options") repositories = 1
+  function section_name(line, name) {
+    name = line
+    sub(/^[[:space:]]*\[/, "", name)
+    sub(/\].*$/, "", name)
+    return name
   }
-  !repositories { prefix = prefix $0 "\n"; next }
-  section == "omarchy" { omarchy = omarchy $0 "\n"; next }
-  { others = others $0 "\n" }
-  END { printf "%s%s%s", prefix, omarchy, others }
+  function is_arch(name) {
+    return name == "core" || name == "extra" || name == "multilib" ||
+      name == "core-testing" || name == "extra-testing" || name == "multilib-testing" ||
+      name == "alarm"
+  }
+  {
+    lines[++n] = $0
+    if ($0 ~ /^[[:space:]]*\[[^]]+\]/) {
+      name = section_name($0)
+      if (name != "options") {
+        repos[++r] = name
+        start[r] = n
+      }
+    }
+  }
+  END {
+    omarchy = 0
+    first_arch = 0
+    for (i = 1; i <= r; i++) {
+      if (!omarchy && repos[i] == "omarchy") omarchy = i
+      if (!first_arch && is_arch(repos[i])) first_arch = i
+    }
+    if (!omarchy || !first_arch || omarchy < first_arch) {
+      for (i = 1; i <= n; i++) print lines[i]
+      exit
+    }
+
+    omarchy_from = start[omarchy]
+    omarchy_to = (omarchy < r) ? start[omarchy + 1] - 1 : n
+    arch_from = start[first_arch]
+
+    for (i = 1; i < arch_from; i++) {
+      if (i < omarchy_from || i > omarchy_to) print lines[i]
+    }
+    for (i = omarchy_from; i <= omarchy_to; i++) print lines[i]
+    for (i = arch_from; i <= n; i++) {
+      if (i < omarchy_from || i > omarchy_to) print lines[i]
+    }
+  }
 ' "$pacman_conf" >"$pacman_config"
 
 if ! cmp -s "$pacman_conf" "$pacman_config"; then
