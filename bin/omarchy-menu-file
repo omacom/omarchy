@@ -42,7 +42,27 @@ for format in "${formats[@]}"; do
   format="${format#.}"
   find_args+=(-iname "*.$format")
 done
-find_args+=(")" -printf '%T@\t%p\n')
+find_args+=(")" -printf '%T@\t%p\0')
 
-find "${find_args[@]}" 2>/dev/null | sort -rn | cut -f2- |
-  omarchy-menu-select "$label" -- --width 800 --maxheight 500 "$@"
+# Menu rows are lines and tabs separate columns. Use JSON string escaping
+# without the surrounding quotes so each path stays on one row.
+path_filter='("\"" + . + "\"") | fromjson'
+decode=$path_filter
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case "${args[i]}" in
+    # The menu returns an array of selected labels in this mode.
+    --multiple) decode="fromjson | map($path_filter)" ;;
+    --selected)
+      if (( ++i < ${#args[@]} )); then
+        args[i]=$(jq -nr --arg path "${args[i]}" '$path | @json | .[1:-1]')
+      fi
+      ;;
+    *) ((i += 1)) ;; # Every other selector flag takes one value.
+  esac
+done
+
+find "${find_args[@]}" 2>/dev/null | sort -zrn | cut -zf2- |
+  jq -Rrs 'split("\u0000")[] | select(length > 0) | @json | .[1:-1]' |
+  omarchy-menu-select "$label" -- --width 800 --maxheight 500 "${args[@]}" |
+  jq -Rrc "$decode"
