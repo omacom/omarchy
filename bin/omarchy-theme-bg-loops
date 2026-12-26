@@ -18,11 +18,11 @@ case ${1:-} in
     mode=""
     if [[ -r $CONFIG ]]; then
       mode=$(awk '
-        /^[[:space:]]*\[/ { loops = /^[[:space:]]*\[loops\]/ }
+        { sub(/[[:space:]]*(#.*)?$/, "") }
+        /^[[:space:]]*\[/ { loops = /^[[:space:]]*\[loops\]$/ }
         loops && /^[[:space:]]*mode[[:space:]]*=/ {
           sub(/^[^=]*=[[:space:]]*/, "")
-          sub(/[[:space:]]*(#.*)?$/, "")
-          gsub(/^["\047]|["\047]$/, "")
+          if (/^".*"$/ || /^\047.*\047$/) $0 = substr($0, 2, length($0) - 2)
           if ($0 == "on" || $0 == "off" || $0 == "auto") mode = $0
         }
         END { print mode }

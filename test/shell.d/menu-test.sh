@@ -465,12 +465,12 @@ assert(
   assertDeepEqual(checked(), ['off'], 'menu checks Off after setting loops off')
   assertEqual(fs.readFileSync(loopsConfig, 'utf8'), '[loops]\nmode = "off"\n', 'setting loops off writes loops.toml')
 
-  const readMode = () => execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), { env, encoding: 'utf8' }).trim()
   fs.writeFileSync(loopsConfig, '[loops]\nmode="off" # no animation\n')
-  assertEqual(readMode(), 'off', 'compact loop mode with a comment is read')
+  assertDeepEqual(checked(), ['off'], 'menu reads a compact loop mode with a comment')
   fs.writeFileSync(loopsConfig, "[loops]\n  mode = 'on'\n[other]\nmode = \"off\"\n")
-  assertEqual(readMode(), 'on', 'only the loops section supplies the mode')
-
+  assertDeepEqual(checked(), ['on'], 'only the loops section supplies the mode')
+  fs.writeFileSync(loopsConfig, '[loops]\nmode="off#paused"\n')
+  assertDeepEqual(checked(), ['auto'], 'a hash inside quotes does not turn an invalid mode into off')
 
   execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), ['on'], { env })
   assertDeepEqual(checked(), ['on'], 'menu checks On after setting loops on')
