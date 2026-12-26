@@ -242,6 +242,7 @@ echo "${DEFAULT_AGENT:-}"
 SH2
 chmod +x "$test_tmp/bin/omarchy-default-agent"
 make_theme() { PATH="$test_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" theme --new "$@"; }
+make_theme --provider fireworks --model chosen 2>/dev/null && fail "an unsupported model is never silently discarded"
 [[ $(make_theme) == "studio:theme-studio studio/theme-server.mjs  true   false" ]] || fail "make theme opens Theme Studio"
 [[ $(make_theme --agent codex) == "studio:theme-studio studio/theme-server.mjs  true codex  false" ]] || fail "make theme pre-selects the agent"
 [[ $(DEFAULT_AGENT=grok make_theme) == "agent:--pick"* ]] || fail "a default agent Theme Studio can't run makes the theme on its own"
