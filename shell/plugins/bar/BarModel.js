@@ -747,10 +747,35 @@ function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceNam
   return false
 }
 
+// Keep explicit closes so stale snapshots cannot reopen the fill.
+function noteSpecial(events, workspace, monitorName) {
+  if (!monitorName) return events
+  var next = Object.assign(Object.create(null), events)
+  if (workspace === undefined) delete next[monitorName]
+  else next[monitorName] = workspace !== ""
+  return next
+}
+
+function specialShown(events, monitors) {
+  var states = events || {}
+  if (Object.keys(states).some(function(name) { return states[name] })) return true
+  var list = monitors || []
+  for (var i = 0; i < list.length; i++) {
+    var monitor = list[i]
+    if (!monitor || Object.prototype.hasOwnProperty.call(states, monitor.name)) continue
+    var ipc = monitor.lastIpcObject
+    var special = ipc ? ipc.specialWorkspace : null
+    if (special && special.name) return true
+  }
+  return false
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     barSizeFor: barSizeFor,
     fullscreenOn: fullscreenOn,
+    noteSpecial: noteSpecial,
+    specialShown: specialShown,
     centerBesideRight: centerBesideRight,
     notchSpan: notchSpan,
     notchFit: notchFit,
