@@ -15,7 +15,7 @@ import qs.Commons as Commons
 // switch. Then the cover goes.
 Item {
     id: root
-    readonly property int time: 300
+    readonly property int time: big ? 280 : 200
     readonly property real depth: 0.035
     property var client: null
     readonly property var browserClass: /^((google-)?chrom(e|ium)|brave-(browser|origin)|microsoft-edge|vivaldi-stable|helium)/i // as o.chromium_browsers
@@ -320,8 +320,8 @@ Item {
         property: "t"
         to: root.big ? 1 : 0
         duration: Commons.Style.duration(root.time)
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: [0.25, 0, 0, 1, 1, 1]
+        easing.type: Easing.Bezier
+        easing.bezierCurve: Commons.Style.easeOut
         onFinished: {
             root.reveal();
             root.settle();
@@ -332,8 +332,8 @@ Item {
         target: root
         property: "dark"
         to: root.big ? 1 : 0
-        duration: Commons.Style.duration(root.big ? 165 : 230)
-        easing.type: Easing.InOutQuad
+        duration: Commons.Style.duration(root.big ? 165 : 190)
+        easing.type: Easing.OutCubic
         onFinished: {
             root.settle();
         }
@@ -351,7 +351,7 @@ Item {
         property: "gone"
         to: 1
         duration: Commons.Style.duration(80)
-        easing.type: Easing.InOutQuad
+        easing.type: Easing.OutCubic
         onFinished: root.close()
     }
     NumberAnimation {
