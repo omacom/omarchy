@@ -200,6 +200,10 @@ try {
   assert.equal((await change('apply')).status, 200);
   assert.equal((await state())[0].applied, true);
   assert.match(fs.readlinkSync(path.join(process.env.HOME, '.local/state/omarchy/current/background')), /1-lantern\.jpg$/, 'the first wallpaper is shown');
+  fs.writeFileSync(path.join(theme, 'backgrounds/intros/2-garden.mp4'), 'changed');
+  assert.equal((await state())[0].applied, false, 'a replacement intro can be applied');
+  fs.writeFileSync(path.join(theme, 'backgrounds/intros/2-garden.mp4'), 'opening');
+  assert.equal((await state())[0].applied, true);
   fs.writeFileSync(path.join(theme, 'backgrounds/1-lantern.jpg'), 'LANTERN');
   assert.equal((await state())[0].applied, false, 'an equal-size replacement under the same name can be applied');
   await change('color', { key: 'accent', value: '#abcdef' });
@@ -234,12 +238,22 @@ try {
   const backgrounds = path.join(theme, 'backgrounds');
   fs.rmSync(backgrounds, { recursive: true });
   fs.mkdirSync(path.join(backgrounds, 'loops'), { recursive: true });
-  const edit = async (action, name) => {
-    const response = await change('wallpaper', { action, name });
+  const edit = async (action, name, preview) => {
+    const response = await change('wallpaper', { action, name, preview });
     assert.equal(response.status, 200, response.text);
     return response.json();
   };
   const tea = async () => (await state()).find(t => t.name === 'tea-house');
+  fs.writeFileSync(path.join(candidates, '1-sea.jpg'), 'red');
+  fs.writeFileSync(path.join(candidates, '2-sea.jpg'), 'teal');
+  const seas = async () => (await tea()).candidates.map(i => i.name).filter(name => name.endsWith('sea.jpg'));
+  await edit('pick', '1-sea.jpg');
+  assert.deepEqual(await seas(), ['2-sea.jpg'], 'only the matching candidate is hidden');
+  await edit('pick', '2-sea.jpg');
+  await edit('drop', '1-sea.jpg');
+  assert.deepEqual(await seas(), ['1-sea.jpg']);
+  await edit('drop', '1-sea.jpg');
+  assert.deepEqual(await seas(), ['1-sea.jpg', '2-sea.jpg'], 'reuse the numbered candidate');
   fs.writeFileSync(path.join(candidates, 'sky.jpg'), 'another sky');
   fs.writeFileSync(path.join(backgrounds, 'sky.jpg'), 'morning');
   await edit('drop', 'sky.jpg');
@@ -267,6 +281,8 @@ try {
   fs.writeFileSync(path.join(candidates, 'snow.jpg'), 'snow');
   await edit('pick', 'snow.jpg');
   assert.deepEqual((await tea()).wallpapers.map(i => parseInt(i.name, 10)), [1,2,3,4,5,6,7,8,9,10]);
+  const dropped = await edit('drop', '01-lake.jpg', '10-snow.jpg');
+  assert.equal(dropped.name, '9-snow.jpg', 'the preview follows a renumbered wallpaper');
 
   // A new theme shows up, and is the turn's, while the agent is still working on it.
   await request('POST', '/api/vibe', { newTheme: true, prompt: 'fog', agent: 'claude' });

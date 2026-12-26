@@ -523,10 +523,12 @@
       return;
     }
     const slug = activeItem;
-    shownWallpaper = null;
-    const result = await change('wallpaper', { action, name });
-    if (result?.name && slug === activeItem) {
-      shownWallpaper = { name: result.name, picked: true };
+    const shown = shownWallpaper;
+    const preview = action === 'drop' && shown?.picked ? shown.name : undefined;
+    const result = await change('wallpaper', { action, name, preview });
+    if (result && slug === activeItem && shown === shownWallpaper) {
+      if (result.name) shownWallpaper = { name: result.name, picked: true };
+      else if (action === 'first' || preview) shownWallpaper = null;
       update();
     }
   });

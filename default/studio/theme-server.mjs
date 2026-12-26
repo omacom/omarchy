@@ -87,7 +87,8 @@ function sameMedia(source, target) {
     if (!stat.isFile()) throw new Error('Expected a media file');
     return `${stat.dev}:${stat.ino}:${stat.ctimeNs}`;
   }).join('/');
-  const cached = comparisons.get(source);
+  const key = `${source}\0${target}`;
+  const cached = comparisons.get(key);
   if (cached?.versions === versions) return cached.equal;
   let equal = true;
   try {
@@ -96,7 +97,7 @@ function sameMedia(source, target) {
     if (err.status !== 1) throw err;
     equal = false;
   }
-  comparisons.set(source, { versions, equal });
+  comparisons.set(key, { versions, equal });
   return equal;
 }
 
@@ -110,7 +111,7 @@ function isApplied(slug, wallpapers) {
     return fs.readFileSync(path.join(CURRENT_DIR, 'theme', 'colors.toml'), 'utf8') === fs.readFileSync(colorsFile(slug), 'utf8')
       && current.length === wallpapers.length
       && wallpapers.every(({ name, size }, i) => name === current[i].name && size === current[i].size
-        && sameMedia(path.join(wallpaperDir(slug, true), name), path.join(dir, name)));
+        && sameWallpaper(wallpaperDir(slug, true), name, dir, name));
   } catch {
     return false;
   }
@@ -125,15 +126,17 @@ function listThemes() {
     // Only once known: until then a new theme is not yet its agent's.
     .filter(slug => isKnownItem(slug) && isContainedDir(THEMES_DIR, slug) && readFilePrefix(colorsFile(slug), 1) !== null)
     .map(slug => {
-      const wallpapers = listImages(wallpaperDir(slug, true));
-      const picked = new Set(wallpapers.map(i => baseName(i.name)));
+      const dir = wallpaperDir(slug, true);
+      const cache = wallpaperDir(slug, false);
+      const wallpapers = listImages(dir);
       return {
         name: slug,
         title: slug.split(/[-_]/).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' '),
         colors: readColors(slug),
         drawn: resolveColors(slug),
         wallpapers,
-        candidates: listImages(wallpaperDir(slug, false)).filter(i => !picked.has(baseName(i.name))),
+        candidates: listImages(cache).filter(item => !wallpapers.some(({ name }) =>
+          baseName(name) === baseName(item.name) && sameWallpaper(dir, name, cache, item.name))),
         applied: isApplied(slug, wallpapers),
         undoDepth: undoStacks.get(slug)?.length || 0,
       };
@@ -197,6 +200,18 @@ function companions(dir, name) {
     .map(video => ({ sub, name: video.name })));
 }
 
+function sameWallpaper(dir, name, otherDir, otherName, videos = companions(dir, name)) {
+  try {
+    if (!sameMedia(path.join(dir, name), path.join(otherDir, otherName))) return false;
+    const other = companions(otherDir, otherName);
+    return videos.length === other.length && videos.every((video, i) =>
+      video.sub === other[i].sub && path.extname(video.name) === path.extname(other[i].name)
+      && sameMedia(path.join(dir, video.sub, video.name), path.join(otherDir, video.sub, other[i].name)));
+  } catch {
+    return false;
+  }
+}
+
 // Copy the whole selection before removing anything. A cache entry can have
 // the same name but different contents, or belong to a different loop.
 function copyWallpaper(from, to, name, next, videos) {
@@ -254,7 +269,7 @@ function orderWallpapers(dir, names) {
 }
 
 // Pick a candidate, put a wallpaper back among them, or show one first.
-function changeWallpaper(slug, action, name) {
+function changeWallpaper(slug, action, name, preview) {
   const dir = wallpaperDir(slug, true);
   const cache = wallpaperDir(slug, false);
   const picked = listImages(dir).map(i => i.name);
@@ -270,16 +285,11 @@ function changeWallpaper(slug, action, name) {
     const remaining = picked.filter(other => other !== name);
     const videos = remaining.some(other => stem(other) === stem(name)) ? [] : companions(dir, name);
     const base = baseName(name);
-    const kept = path.join(cache, base);
-    const used = new Set(remaining.map(other => stem(baseName(other))));
-    const saved = companions(cache, base);
-    const reusable = !used.has(stem(base)) && saved.length === videos.length
-      && fs.lstatSync(kept, { throwIfNoEntry: false })?.isFile() && sameMedia(path.join(dir, name), kept)
-      && videos.every((video, i) => video.sub === saved[i].sub
-        && path.extname(video.name) === path.extname(saved[i].name)
-        && sameMedia(path.join(dir, video.sub, video.name), path.join(cache, saved[i].sub, saved[i].name)));
-    if (!reusable) {
-      for (const item of listImages(cache)) used.add(stem(item.name));
+    const candidates = listImages(cache);
+    const matches = (folder, other) => baseName(other) === base && sameWallpaper(dir, name, folder, other, videos);
+    if (!candidates.some(item => matches(cache, item.name)) || remaining.some(other => matches(dir, other))) {
+      const used = new Set(remaining.map(other => stem(baseName(other))));
+      for (const item of candidates) used.add(stem(item.name));
       let next = base;
       for (let n = 2; used.has(stem(next)) || companions(cache, next).length; n++)
         next = `${stem(base)}-${n}${path.extname(base)}`;
@@ -288,6 +298,8 @@ function changeWallpaper(slug, action, name) {
     for (const video of videos) fs.unlinkSync(path.join(dir, video.sub, video.name));
     fs.unlinkSync(path.join(dir, name));
     orderWallpapers(dir, remaining);
+    const index = remaining.indexOf(preview);
+    if (index !== -1) return numbered(preview, index + 1, remaining.length);
   } else {
     orderWallpapers(dir, [name, ...picked.filter(other => other !== name)]);
   }
@@ -398,7 +410,7 @@ async function themeRoute(req, res, url) {
       setColor(slug, body.key, body.value);
     } else {
       if (!['pick', 'drop', 'first'].includes(body.action)) throw new Error('Invalid action');
-      name = changeWallpaper(slug, body.action, body.name);
+      name = changeWallpaper(slug, body.action, body.name, body.preview);
     }
     broadcastList();
     sendJson(res, 200, { ok: true, name });
