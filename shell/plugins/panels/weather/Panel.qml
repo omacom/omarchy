@@ -772,6 +772,7 @@ Panel {
           Row {
             id: weatherStats
             visible: !!root.current
+            width: parent.width
             spacing: Style.space(16)
 
             Column {
@@ -784,7 +785,7 @@ Panel {
                 font.pixelSize: Style.font.bodySmall
                 font.letterSpacing: 1
                 elide: Text.ElideRight
-                width: Math.min(implicitWidth, Style.space(88))
+                width: Math.min(implicitWidth, Math.max(Style.space(48), (weatherStats.width - weatherStats.spacing * 2) / 3))
               }
               Text {
                 textFormat: Text.PlainText
@@ -805,7 +806,7 @@ Panel {
                 font.pixelSize: Style.font.bodySmall
                 font.letterSpacing: 1
                 elide: Text.ElideRight
-                width: Math.min(implicitWidth, Style.space(88))
+                width: Math.min(implicitWidth, Math.max(Style.space(48), (weatherStats.width - weatherStats.spacing * 2) / 3))
               }
               Text {
                 textFormat: Text.PlainText
@@ -826,7 +827,7 @@ Panel {
                 font.pixelSize: Style.font.bodySmall
                 font.letterSpacing: 1
                 elide: Text.ElideRight
-                width: Math.min(implicitWidth, Style.space(88))
+                width: Math.min(implicitWidth, Math.max(Style.space(48), (weatherStats.width - weatherStats.spacing * 2) / 3))
               }
               Text {
                 textFormat: Text.PlainText
