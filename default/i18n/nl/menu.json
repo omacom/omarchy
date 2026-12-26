@@ -196,16 +196,18 @@
     "label": "Positie"
   },
   "appearance.workspace-layout": {
-    "label": "Werkbladindeling",
+    "label": "Werkbladindeling"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Standaard werkbladindeling"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Tegelen"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Scrollen"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Zwevend"
   },
   "trigger.toggle": {

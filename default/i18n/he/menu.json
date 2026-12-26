@@ -196,16 +196,18 @@
     "label": "מיקום"
   },
   "appearance.workspace-layout": {
-    "label": "פריסת סביבת עבודה",
+    "label": "פריסת סביבת עבודה"
+  },
+  "appearance.workspace-layout.default": {
     "title": "פריסת סביבת עבודה כברירת מחדל"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "ריצוף"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "גלילה"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "צף"
   },
   "trigger.toggle": {

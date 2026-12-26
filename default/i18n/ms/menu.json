@@ -196,16 +196,18 @@
     "label": "Kedudukan"
   },
   "appearance.workspace-layout": {
-    "label": "Susun Atur Ruang Kerja",
+    "label": "Susun Atur Ruang Kerja"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Susun Atur Ruang Kerja Lalai"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Jubinan"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Penatalan"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Terapung"
   },
   "trigger.toggle": {

@@ -196,16 +196,18 @@
     "label": "Poziție"
   },
   "appearance.workspace-layout": {
-    "label": "Aranjare spații",
+    "label": "Aranjare spații"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Aranjare implicită spații"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Mozaic"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Defilant"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Plutitor"
   },
   "trigger.toggle": {

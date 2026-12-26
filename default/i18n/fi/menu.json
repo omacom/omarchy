@@ -196,16 +196,18 @@
     "label": "Sijainti"
   },
   "appearance.workspace-layout": {
-    "label": "Työtilan asettelu",
+    "label": "Työtilan asettelu"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Oletustyötilan asettelu"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Laatoitus"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Vieritys"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Kelluva"
   },
   "trigger.toggle": {

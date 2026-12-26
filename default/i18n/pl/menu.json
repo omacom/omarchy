@@ -196,16 +196,18 @@
     "label": "Położenie"
   },
   "appearance.workspace-layout": {
-    "label": "Układ obszarów",
+    "label": "Układ obszarów"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Domyślny układ obszarów"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Kafelki"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Przewijanie"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Pływające"
   },
   "trigger.toggle": {

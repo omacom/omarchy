@@ -196,16 +196,18 @@
     "label": "موضع"
   },
   "appearance.workspace-layout": {
-    "label": "تخطيط مساحة العمل",
+    "label": "تخطيط مساحة العمل"
+  },
+  "appearance.workspace-layout.default": {
     "title": "تخطيط مساحة العمل الافتراضي"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "تبليط"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "تمرير"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "عائم"
   },
   "trigger.toggle": {

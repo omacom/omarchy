@@ -196,16 +196,18 @@
     "label": "Posición"
   },
   "appearance.workspace-layout": {
-    "label": "Distribución de espacios",
+    "label": "Distribución de espacios"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Distribución predeterminada de espacios"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Mosaico"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Desplazamiento"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Flotante"
   },
   "trigger.toggle": {

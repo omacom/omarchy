@@ -196,16 +196,18 @@
     "label": "நிலை"
   },
   "appearance.workspace-layout": {
-    "label": "பணியிட அமைப்பு",
+    "label": "பணியிட அமைப்பு"
+  },
+  "appearance.workspace-layout.default": {
     "title": "இயல்புநிலை பணியிட அமைப்பு"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "அடுக்குதல்"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "உருட்டுதல்"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "மிதக்கும்"
   },
   "trigger.toggle": {

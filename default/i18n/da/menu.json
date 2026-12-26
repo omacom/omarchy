@@ -196,16 +196,18 @@
     "label": "Placering"
   },
   "appearance.workspace-layout": {
-    "label": "Arbejdsområdelayout",
+    "label": "Arbejdsområdelayout"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Standard arbejdsområdelayout"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Fliselægning"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Rulning"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Flydende"
   },
   "trigger.toggle": {

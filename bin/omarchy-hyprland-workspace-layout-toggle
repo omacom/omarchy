@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# omarchy:summary=Cycle the current active workspace through the dwindle, floating, and scrolling layouts, or set one
-# omarchy:args=[back|dwindle|floating|scrolling]
+# omarchy:summary=Cycle the current active workspace through the enabled layouts, or set one
+# omarchy:args=[back|dwindle|floating|scrolling|master|monocle]
 
 # Layout changes replace one notification instead of stacking a new one for
 # each press, so cycling through the layouts leaves a single, current one.
@@ -15,8 +15,8 @@ notify_layout() {
 }
 
 TARGET=${1:-next}
-if [[ ! $TARGET =~ ^(next|back|dwindle|floating|scrolling)$ ]]; then
-  echo "Usage: omarchy-hyprland-workspace-layout-toggle [back|dwindle|floating|scrolling]" >&2
+if [[ ! $TARGET =~ ^(next|back|dwindle|floating|scrolling|master|monocle)$ ]]; then
+  echo "Usage: omarchy-hyprland-workspace-layout-toggle [back|dwindle|floating|scrolling|master|monocle]" >&2
   exit 1
 fi
 
@@ -30,18 +30,23 @@ MODE_FILE="$MODES_DIR/$ACTIVE_WORKSPACE.lua"
 
 CURRENT_MODE=$(omarchy-hyprland-workspace-layout-current)
 
-if [[ $TARGET == "back" ]]; then
-  case "$CURRENT_MODE" in
-    dwindle) NEW_MODE=scrolling ;;
-    scrolling) NEW_MODE=floating ;;
-    *) NEW_MODE=dwindle ;;
-  esac
-elif [[ $TARGET == "next" ]]; then
-  case "$CURRENT_MODE" in
-    dwindle) NEW_MODE=floating ;;
-    floating) NEW_MODE=scrolling ;;
-    *) NEW_MODE=dwindle ;;
-  esac
+if [[ $TARGET == "next" || $TARGET == "back" ]]; then
+  mapfile -t ENABLED < <(omarchy-hyprland-workspace-layout-enabled)
+  COUNT=${#ENABLED[@]}
+
+  # A workspace on a layout outside the cycle moves onto its first entry, or its
+  # last going back.
+  INDEX=-1
+  for i in "${!ENABLED[@]}"; do
+    [[ ${ENABLED[i]} == $CURRENT_MODE ]] && INDEX=$i
+  done
+
+  if [[ $TARGET == "back" ]]; then
+    (( INDEX < 0 )) && INDEX=0
+    NEW_MODE=${ENABLED[(INDEX - 1 + COUNT) % COUNT]}
+  else
+    NEW_MODE=${ENABLED[(INDEX + 1) % COUNT]}
+  fi
 else
   NEW_MODE=$TARGET
 fi
@@ -60,9 +65,17 @@ case $NEW_MODE in
     SET_MESSAGE=$(omarchy-i18n layout.workspaceTiling)
     UNSAVED_MESSAGE=$(omarchy-i18n layout.workspaceTilingUnsaved)
     ;;
+  master)
+    SET_MESSAGE=$(omarchy-i18n layout.workspaceMaster)
+    UNSAVED_MESSAGE=$(omarchy-i18n layout.workspaceMasterUnsaved)
+    ;;
   scrolling)
     SET_MESSAGE=$(omarchy-i18n layout.workspaceScrolling)
     UNSAVED_MESSAGE=$(omarchy-i18n layout.workspaceScrollingUnsaved)
+    ;;
+  monocle)
+    SET_MESSAGE=$(omarchy-i18n layout.workspaceMonocle)
+    UNSAVED_MESSAGE=$(omarchy-i18n layout.workspaceMonocleUnsaved)
     ;;
   *)
     SET_MESSAGE=$(omarchy-i18n layout.workspaceFloating)
