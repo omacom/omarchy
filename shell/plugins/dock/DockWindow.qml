@@ -83,8 +83,34 @@ PanelWindow {
   // icons and shelf inset when the extra space comes before them.
   readonly property int iconInset: Style.spacing.md
   readonly property int slotSize: iconSize + iconInset * 2
-  readonly property int leftInset: position === "left" ? gap : 0
-  readonly property int topInset: position === "top" ? gap : 0
+  // Whole pixels after scaling. See DockModel.markMetrics.
+  readonly property var markMetrics: DockModel.markMetrics(iconSize)
+  readonly property int markThickness: markMetrics.thickness
+  readonly property int markShort: markMetrics.short
+  readonly property int markLong: markMetrics.long
+  readonly property int markGap: markMetrics.gap
+  readonly property int markFromIcon: markMetrics.fromIcon
+  readonly property int markFromShelf: markMetrics.fromShelf
+  // What the shelf already leaves between an icon and its screen-edge side.
+  readonly property int shelfOuterPad: vertical ? iconInset : Style.spacing.sm
+  // Reserved on every slot, running or not, so the first window does not
+  // resize the dock. The shelf then clears the marks by the rounded
+  // markFromShelf (5px at a 48px icon, 4px at 36).
+  readonly property int indicatorReserve: Math.max(0, markFromIcon + markThickness + markFromShelf - shelfOuterPad)
+  readonly property int dockDepth: slotSize + gap + indicatorReserve
+  // Accent, unless its contrast against Commons.Color.background — the theme
+  // background, not the shelf's translucent paint — is under 3:1. Then 30%
+  // of the theme text is mixed in. No shadow.
+  readonly property color markColor: {
+    var accent = Commons.Color.accent
+    var background = Commons.Color.background
+    var lighter = Math.max(Util.luminance(accent), Util.luminance(background))
+    var darker = Math.min(Util.luminance(accent), Util.luminance(background))
+    var ratio = (lighter + 0.05) / (darker + 0.05)
+    return ratio < 3 ? Util.mix(accent, Commons.Color.foreground, 0.3) : accent
+  }
+  readonly property int leftInset: position === "left" ? gap + indicatorReserve : 0
+  readonly property int topInset: position === "top" ? gap + indicatorReserve : 0
   // An app that is starting pulses down to this.
   readonly property real pulseOpacity: 0.7
   // Room inward of the dock for its menus: the tallest, the apps button's,
@@ -161,7 +187,7 @@ PanelWindow {
     if (!window.dock) return
     window.dock.moveScreen = window.screen
     window.dock.moveLength = window.vertical ? body.height : body.width
-    window.dock.moveThickness = window.slotSize
+    window.dock.moveThickness = window.slotSize + window.indicatorReserve
     window.dock.moveEdge = DockModel.nearestEdge(point.x, point.y, window.screen.width, window.screen.height, window.barEdge)
   }
 
@@ -344,8 +370,8 @@ PanelWindow {
     right: window.position !== "left"
   }
 
-  implicitWidth: window.vertical ? window.gap + window.slotSize + window.popupRoom + window.submenuRoom : 0
-  implicitHeight: window.vertical ? 0 : window.gap + window.slotSize + window.popupRoom
+  implicitWidth: window.vertical ? window.dockDepth + window.popupRoom + window.submenuRoom : 0
+  implicitHeight: window.vertical ? 0 : window.dockDepth + window.popupRoom
 
   mask: Region {
     item: window.contentShown ? body : null
@@ -375,7 +401,7 @@ PanelWindow {
     id: edgeTrigger
 
     readonly property int margin: Math.round((window.slotSize + window.gap) / 2)
-    readonly property int depth: window.tucked ? (window.gap + Style.spacing.xxs) * 2 : window.gap + window.slotSize + margin
+    readonly property int depth: window.tucked ? (window.gap + Style.spacing.xxs) * 2 : Math.round(window.dockDepth + margin)
     readonly property int length: (window.vertical ? body.height : body.width) + margin * 2
 
     x: window.position === "left" ? 0 : window.position === "right" ? window.width - depth : body.x - margin
@@ -436,14 +462,17 @@ PanelWindow {
       function onGlassyChanged() { Qt.callLater(shelf.place) }
     }
 
-    visible: on && window.present && body.tuck < window.slotSize + window.gap
+    visible: on && window.present && body.tuck < window.dockDepth
     opacity: body.opacity
     color: Util.alpha(Commons.Color.background, 0.35)
     radius: Math.round(window.slotSize * 0.2)
-    x: window.vertical ? body.x + window.leftInset : body.x - past
-    y: window.vertical ? body.y - past : body.y + window.topInset + inset
-    width: window.vertical ? window.slotSize : body.width + past * 2
-    height: window.vertical ? body.height + past * 2 : window.slotSize - inset * 2
+    // The screen-edge side grows by indicatorReserve. On the top and the
+    // left the inset already moved the shelf inward with the icons, so that
+    // growth is taken back off the inset and the shelf reaches the marks.
+    x: window.vertical ? body.x + window.leftInset - (window.position === "left" ? window.indicatorReserve : 0) : body.x - past
+    y: window.vertical ? body.y - past : body.y + window.topInset + inset - (window.position === "top" ? window.indicatorReserve : 0)
+    width: window.vertical ? window.slotSize + window.indicatorReserve : body.width + past * 2
+    height: window.vertical ? body.height + past * 2 : window.slotSize - inset * 2 + window.indicatorReserve
   }
 
   Item {
@@ -465,7 +494,7 @@ PanelWindow {
     // one arriving with a switch of workspace, is where it belongs at once.
     // Switching happens all day, and a dock sliding off as the windows come
     // in says nothing about where either went.
-    readonly property real tuckTarget: window.tucked ? window.slotSize + window.gap : 0
+    readonly property real tuckTarget: window.tucked ? window.dockDepth : 0
     property real tuck: 0
     // The workspace the dock has been placed on. It follows a switch only
     // once everything the switch changes has settled, so whatever comes of
@@ -564,8 +593,8 @@ PanelWindow {
     property bool pressed: mouse.pressed
     property alias mouse: mouse
 
-    width: window.slotSize + (window.vertical ? window.gap : 0)
-    height: window.slotSize + (window.vertical ? 0 : window.gap)
+    width: window.slotSize + (window.vertical ? window.gap + window.indicatorReserve : 0)
+    height: window.slotSize + (window.vertical ? 0 : window.gap + window.indicatorReserve)
 
     MouseArea {
       id: mouse
@@ -777,11 +806,33 @@ PanelWindow {
         return
       }
       window.closeMenu()
-      if (event.button === Qt.MiddleButton) window.dock.launch(appSlot.modelData)
+      // Shift+left click opens another window, the same as the middle button.
+      // event.modifiers stays empty: the layer has no keyboard focus.
+      if (DockModel.clickLaunches(event.button, event.modifiers, Qt.LeftButton, Qt.MiddleButton, Qt.ShiftModifier, window.dock && window.dock.shiftHeld))
+        window.dock.launch(appSlot.modelData)
       else window.dock.activate(appSlot.modelData)
     }
 
     // Apps are drawn in full, running or not, and one that is starting pulses.
+    // The marks sit in the cell, not on the icon, so the hover scale leaves
+    // them where they are. minimized comes from the dock: a window on the
+    // special:minimized workspace. Focus is that window's Wayland toplevel
+    // activated flag, the same one a click walks when it picks a window.
+    readonly property var windowMarks: {
+      var item = appSlot.modelData
+      var windows = item && item.windows ? item.windows : []
+      var projected = []
+      for (var i = 0; i < windows.length; i++) {
+        var entry = windows[i]
+        var toplevel = entry ? entry.toplevel : null
+        projected.push({
+          minimized: !!(entry && entry.minimized),
+          activated: !!(toplevel && toplevel.activated)
+        })
+      }
+      return DockModel.indicatorMarks(projected)
+    }
+
     AppIcon {
       x: window.leftInset + window.iconInset
       y: window.topInset + window.iconInset
@@ -797,6 +848,183 @@ PanelWindow {
       transformOrigin: window.popOrigin
 
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+    }
+
+    // One mark per window, up to three, centered on the icon along the dock.
+    // A new one grows in, a closed one shrinks away, and the row recenters
+    // as the lengths change. Slots are the sorted order, not one sprite per
+    // window: closing one that is not last retargets the earlier slots and
+    // fades the last.
+    Item {
+      id: runningMarks
+
+      property var spans: [0, 0, 0]
+
+      readonly property real along: {
+        var end = 0
+        var seen = false
+        for (var i = 0; i < 3; i++) {
+          var span = runningMarks.spans[i] || 0
+          if (span <= 0) continue
+          if (seen) end += window.markGap
+          end += span
+          seen = true
+        }
+        return end
+      }
+
+      function offset(index) {
+        var end = 0
+        var seen = false
+        for (var i = 0; i < index; i++) {
+          var span = runningMarks.spans[i] || 0
+          if (span <= 0) continue
+          if (seen) end += window.markGap
+          end += span
+          seen = true
+        }
+        var mine = runningMarks.spans[index] || 0
+        if (seen && mine > 0) end += window.markGap
+        return end
+      }
+
+      // Layout follows whole pixels. A width animation may sit between them;
+      // the row only hears about it when the rounded length changes.
+      function noteSpan(index, value) {
+        var rounded = Math.round(value)
+        if (runningMarks.spans[index] === rounded) return
+        var next = runningMarks.spans.slice()
+        next[index] = rounded
+        runningMarks.spans = next
+      }
+
+      readonly property real iconX: window.leftInset + window.iconInset
+      readonly property real iconY: window.topInset + window.iconInset
+      readonly property bool acrossVertical: window.position === "left" || window.position === "right"
+
+      // Round the centered axis. An odd group length would otherwise land on
+      // a half pixel: x while the dock is horizontal, y while it is on a side.
+      x: Math.round(acrossVertical
+        ? (window.position === "left"
+          ? iconX - window.markFromIcon - window.markThickness
+          : iconX + window.iconSize + window.markFromIcon)
+        : iconX + (window.iconSize - width) / 2)
+      y: Math.round(acrossVertical
+        ? iconY + (window.iconSize - height) / 2
+        : (window.position === "top"
+          ? iconY - window.markFromIcon - window.markThickness
+          : iconY + window.iconSize + window.markFromIcon))
+      width: acrossVertical ? window.markThickness : along
+      height: acrossVertical ? along : window.markThickness
+      transform: Translate {
+        x: window.vertical ? 0 : appSlot.displayedShift
+        y: window.vertical ? appSlot.displayedShift : 0
+      }
+
+      Repeater {
+        model: 3
+
+        delegate: Rectangle {
+          id: mark
+
+          required property int index
+
+          readonly property var entry: {
+            var marks = appSlot.windowMarks.marks
+            return marks && index < marks.length ? marks[index] : null
+          }
+          readonly property bool longMark: !!entry && index === 0 && appSlot.windowMarks.focused
+          readonly property real goal: entry ? (longMark ? window.markLong : window.markShort) : 0
+          readonly property real goalOpacity: entry ? (entry.minimized ? 0.5 : 1) : 0
+
+          property real span: 0
+          property real shown: 0
+          property bool ready: false
+          property bool closing: false
+
+          function play(anim, field, value, ms, easing) {
+            closeAnim.stop()
+            closing = false
+            anim.stop()
+            if (Style.duration(ms) === 0) {
+              if (field === "span") span = value
+              else shown = value
+              return
+            }
+            anim.duration = Style.duration(ms)
+            anim.easing.type = easing
+            anim.from = field === "span" ? span : shown
+            anim.to = value
+            anim.start()
+          }
+
+          // Width and opacity leave together. Either binding may update first.
+          function playClose() {
+            if (closing) return
+            closing = true
+            spanAnim.stop()
+            opacityAnim.stop()
+            var ms = Style.duration(140)
+            if (ms === 0) {
+              span = 0
+              shown = 0
+              closing = false
+              return
+            }
+            closeSpan.from = span
+            closeSpan.to = 0
+            closeSpan.duration = ms
+            closeShown.from = shown
+            closeShown.to = 0
+            closeShown.duration = ms
+            closeAnim.start()
+          }
+
+          Component.onCompleted: {
+            span = goal
+            shown = goalOpacity
+            ready = true
+          }
+
+          // The animation keeps the target it was started toward. Stop it when
+          // the value is already there, or it finishes at the old one.
+          onGoalChanged: {
+            if (!ready) return
+            if (span === goal) { spanAnim.stop(); return }
+            if (goal === 0) { mark.playClose(); return }
+            var birth = span === 0
+            mark.play(spanAnim, "span", goal, birth ? 180 : 200, Easing.OutCubic)
+          }
+
+          onGoalOpacityChanged: {
+            if (!ready) return
+            if (shown === goalOpacity) { opacityAnim.stop(); return }
+            if (goalOpacity === 0 || goal === 0) { mark.playClose(); return }
+            mark.play(opacityAnim, "shown", goalOpacity, 160, Easing.OutCubic)
+          }
+
+          onSpanChanged: runningMarks.noteSpan(index, span)
+
+          NumberAnimation { id: spanAnim; target: mark; property: "span" }
+          NumberAnimation { id: opacityAnim; target: mark; property: "shown" }
+          ParallelAnimation {
+            id: closeAnim
+            onFinished: mark.closing = false
+            NumberAnimation { id: closeSpan; target: mark; property: "span"; easing.type: Easing.InCubic }
+            NumberAnimation { id: closeShown; target: mark; property: "shown"; easing.type: Easing.InCubic }
+          }
+
+          x: runningMarks.acrossVertical ? 0 : runningMarks.offset(index)
+          y: runningMarks.acrossVertical ? runningMarks.offset(index) : 0
+          width: runningMarks.acrossVertical ? window.markThickness : span
+          height: runningMarks.acrossVertical ? span : window.markThickness
+          radius: window.markThickness / 2
+          color: window.markColor
+          opacity: shown
+          visible: span > 0 || shown > 0 || closing
+          antialiasing: false
+        }
+      }
     }
 
     // With animations off it holds still rather than spinning through
