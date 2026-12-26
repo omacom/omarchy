@@ -4,10 +4,10 @@
 
 [[ $(herdr status server --json 2>/dev/null | jq -r '.running') == "true" ]] || exit 0
 
-reload=$(herdr server reload-config)
+reload=$(herdr server reload-config) || exit 1
 
 jq -r '.result.diagnostics[]?, (.error.message | select(. != null))' <<<"$reload" >&2
 
-if [[ $(jq -r '.result.status // "failed"' <<<"$reload") == "failed" ]]; then
+if ! jq -e '.result.status | type == "string" and length > 0 and . != "failed"' <<<"$reload" >/dev/null; then
   exit 1
 fi
