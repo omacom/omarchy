@@ -74,7 +74,7 @@ def load_dir(directory, source):
         norm_hooks = {}
         # A manifest that says nothing about hooks keeps the ones it had, so an override for
         # the panel doesn't stop Sync from letting go of removed machines.
-        if "hooks" not in data and pid in by_id:
+        if "hooks" not in data and isinstance(pid, str) and pid in by_id:
             norm_hooks = by_id[pid]["hooks"]
         elif isinstance(hooks, dict):
             norm_hooks = {hk: resolve_argv(hv) for hk, hv in hooks.items() if valid_argv(hv)}

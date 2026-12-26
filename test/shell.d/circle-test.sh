@@ -1190,7 +1190,9 @@ cat >"$user_plugins/uninstalled.json" <<'JSON'
 }
 JSON
 
-pl_json=$(run_circle plugins --json)
+printf '%s' '{"circle": 1, "id": []}' >"$user_plugins/malformed.json"
+pl_json=$(run_circle plugins --json) || fail "a malformed plugin id must not stop the other plugins from loading"
+rm "$user_plugins/malformed.json"
 [[ $(jq -r 'map(select(.source == "user") | .id) | join(",")' <<<"$pl_json") == "sample,custom" ]] ||
   fail "circle plugins loads available user plugins and hides unavailable ones" "$pl_json"
 [[ $(jq -r 'map(select(.id == "custom"))[0].command[0]' <<<"$pl_json") == "$test_dir/bin/omarchy-circle-custom" ]] ||
