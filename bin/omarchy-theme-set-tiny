@@ -78,8 +78,15 @@ def main() -> int:
 
   # The new background goes up before the old one goes, so the screen never
   # shows bare between them.
-  old = subprocess.run(["pgrep", "-f", r"^(\S*/)?omarchy-tiny-background "], capture_output=True, text=True).stdout.split()
-  subprocess.Popen(
+  # Each scope starts a new process session. Match the desktop by its socket.
+  display = os.environ.get("WAYLAND_DISPLAY")
+  old = []
+  if display:
+    old = subprocess.run(
+        ["pgrep", "-u", str(os.geteuid()), "--env", f"WAYLAND_DISPLAY={display}", "-f", r"^(\S*/)?omarchy-tiny-background "],
+        capture_output=True, text=True,
+    ).stdout.split()
+  replacement = subprocess.Popen(
       [
           "systemd-run", "--user", "--scope", "--slice=app-graphical.slice",
           "--collect", "--quiet", "--same-dir", "--", "omarchy-tiny-background", image,
@@ -88,11 +95,14 @@ def main() -> int:
   )
   if old:
     time.sleep(0.2)
-    for pid in old:
-      try:
-        os.kill(int(pid), signal.SIGTERM)
-      except ProcessLookupError:
-        pass
+  if replacement.poll() is not None:
+    print("omarchy-theme-set-tiny: background exited during startup", file=sys.stderr)
+    return 1
+  for pid in old:
+    try:
+      os.kill(int(pid), signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+      pass
   return 0
 
 
