@@ -814,10 +814,26 @@ printf 'root=UUID=1 rw\n' >"$test_tmp/top/@/etc/kernel/cmdline"
 printf 'RAW-ARM64-IMAGE\n' >"$test_tmp/raw-vmlinuz"
 printf 'SIGNED-BY-OMARCHY-CA SYSTEMD-STUB-AA64\n' >"$test_tmp/signed-vmlinuz"
 printf 'initramfs-aa64\n' >"$test_tmp/initramfs-aa64.img"
-run_sb_sync import linux-omarchy 7.2 "$test_tmp/raw-vmlinuz" "$test_tmp/initramfs-aa64.img" "$test_tmp/signed-vmlinuz" >/dev/null
+import_args=(import linux-omarchy 7.2 "$test_tmp/raw-vmlinuz" "$test_tmp/initramfs-aa64.img" "$test_tmp/signed-vmlinuz")
+run_sb_sync "${import_args[@]}" >/dev/null
 aa_img=$(basename "$(readlink "$test_tmp/store/current/linux-omarchy")")
 cmp -s "$test_tmp/raw-vmlinuz" "$test_tmp/store/images/$aa_img/vmlinuz" || fail "import preserves raw vmlinuz for UKI mode"
 cmp -s "$test_tmp/signed-vmlinuz" "$test_tmp/store/images/$aa_img/vmlinuz.efi.signed" || fail "import stores vmlinuz.efi.signed beside vmlinuz"
+
+# A failed flush must leave the original kernel in place for the next boot.
+stored="$test_tmp/store/images/$aa_img"
+echo extra >>"$stored/vmlinuz"
+echo extra >>"$stored/vmlinuz.efi.signed"
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/sync"
+chmod +x "$test_tmp/bin/sync"
+! run_sb_sync "${import_args[@]}" >/dev/null 2>&1 || fail "import must report a failed kernel flush"
+grep -qx extra "$stored/vmlinuz" || fail "a failed flush must preserve the stored kernel"
+rm -f "$test_tmp/bin/sync"
+run_sb_sync "${import_args[@]}" >/dev/null
+cmp -s "$test_tmp/raw-vmlinuz" "$stored/vmlinuz" || fail "repeat import restores modified stored vmlinuz"
+cmp -s "$test_tmp/signed-vmlinuz" "$stored/vmlinuz.efi.signed" || fail "repeat import restores modified stored vmlinuz.efi.signed"
+pass "repeat import repairs in-place modified stored kernel images"
+
 : >"$test_tmp/ukify.log"
 run_sb_sync sync >/dev/null
 grep -q -- "--linux=$test_tmp/store/images/$aa_img/vmlinuz " "$test_tmp/ukify.log" ||
@@ -984,21 +1000,3 @@ sync_tight_esp >/dev/null || fail "sync runs once switch is active"
 ! grep -q '^snapshot-1	' "$test_tmp/store/entries" ||
   fail "once active, snapshot publishing returns to MAX_SNAPSHOTS" "$(cat "$test_tmp/store/entries")"
 pass "unfinished switch keeps recovery_snapshot published past MAX_SNAPSHOTS until active"
-
-# Re-importing unchanged inputs repairs an in-place modified stored kernel
-# (for example, after sbctl re-signed /var/lib/omarchy/boot/images/<id>/vmlinuz).
-new_machine
-printf 'clean-vmlinuz\n' >"$test_tmp/vmlinuz"
-printf 'clean-initramfs\n' >"$test_tmp/initramfs.img"
-printf 'clean-signed\n' >"$test_tmp/vmlinuz.efi.signed"
-env PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_TEST=1   OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top"   OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id"   OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf"   OMARCHY_BOOT_CMDLINE_ROOT="$test_tmp/root" OMARCHY_BOOT_CMDLINE_DEFAULTS=/dev/null   bash "$ROOT/bin/omarchy-boot-sync" import linux-omarchy 7.3 "$test_tmp/vmlinuz" "$test_tmp/initramfs.img" "$test_tmp/vmlinuz.efi.signed" >/dev/null 2>&1 ||
-  fail "initial import with signed kernel succeeds"
-printf 'double-signed-vmlinuz\n' >"$test_tmp/store/current/linux-omarchy/vmlinuz"
-printf 'double-signed-efi\n' >"$test_tmp/store/current/linux-omarchy/vmlinuz.efi.signed"
-env PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_TEST=1   OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top"   OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id"   OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf"   OMARCHY_BOOT_CMDLINE_ROOT="$test_tmp/root" OMARCHY_BOOT_CMDLINE_DEFAULTS=/dev/null   bash "$ROOT/bin/omarchy-boot-sync" import linux-omarchy 7.3 "$test_tmp/vmlinuz" "$test_tmp/initramfs.img" "$test_tmp/vmlinuz.efi.signed" >/dev/null 2>&1 ||
-  fail "repeat import succeeds"
-cmp -s "$test_tmp/vmlinuz" "$test_tmp/store/current/linux-omarchy/vmlinuz" ||
-  fail "repeat import restores modified stored vmlinuz"
-cmp -s "$test_tmp/vmlinuz.efi.signed" "$test_tmp/store/current/linux-omarchy/vmlinuz.efi.signed" ||
-  fail "repeat import restores modified stored vmlinuz.efi.signed"
-pass "repeat import repairs in-place modified stored kernel images"

@@ -351,9 +351,9 @@ refresh_stored_kernel() {
   rm -f "$tmp"
   cp --reflink=auto "$src" "$tmp" || { rm -f "$tmp"; die "could not stage $dst"; }
   cmp -s "$src" "$tmp" || { rm -f "$tmp"; die "staged copy of $dst did not match $src"; }
-  sync "$tmp" 2>/dev/null || true
+  sync "$tmp" || { rm -f "$tmp"; die "could not flush $dst"; }
   mv -f "$tmp" "$dst"
-  sync "$dir" 2>/dev/null || true
+  sync "$dir"
 }
 
 cmd_import() {
