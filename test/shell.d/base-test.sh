@@ -29,7 +29,7 @@ for _omarchy_go_mod in "$ROOT"/cmd/*/go.mod; do
       flock -x 9
       if [[ ! -x $_omarchy_go_bin || -n $(find "$_omarchy_go_dir" -maxdepth 3 \( -name '*.go' -o -name 'go.mod' \) -newer "$_omarchy_go_bin" 2>/dev/null) ]]; then
         _omarchy_go_tmp="$_omarchy_go_bin.$$"
-        (cd "$_omarchy_go_dir" && CGO_ENABLED=0 go build -trimpath -o "$_omarchy_go_tmp" .) && mv -f "$_omarchy_go_tmp" "$_omarchy_go_bin" || rm -f "$_omarchy_go_tmp"
+        (cd "$_omarchy_go_dir" && CGO_ENABLED=0 go build -trimpath -o "$_omarchy_go_tmp" .) && mv -f "$_omarchy_go_tmp" "$_omarchy_go_bin" || rm -f "$_omarchy_go_tmp" "$_omarchy_go_bin"
       fi
     ) 9>"$_omarchy_go_dir/build/.lock" || true
   fi

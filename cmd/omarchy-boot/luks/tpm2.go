@@ -1488,6 +1488,10 @@ func (a *tpm2App) rotate() int {
 		return 1
 	}
 	stale = appendUnique(stale, pendingOut...)
+	_, stateActive := a.readState()
+	if !stateActive && len(stale) == 0 {
+		return 0
+	}
 	pendingRecovery, err := a.pendingUnmarkedRecoverySlots(uuid, meta)
 	if err != nil {
 		return 1
@@ -1500,7 +1504,7 @@ func (a *tpm2App) rotate() int {
 		if len(meta.PassphraseSlots()) == 0 {
 			return 1
 		}
-		if _, ok := a.readState(); ok {
+		if stateActive {
 			if secret == "" || a.testPassphrase(dev, secret, "") != 0 {
 				return 1
 			}

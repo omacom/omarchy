@@ -856,6 +856,21 @@ func TestTPM2SettleReconcileAndRotate(t *testing.T) {
 	if app.run([]string{"--active"}) == 0 {
 		t.Fatal("__reconcile should clear stale state when disk has bare passphrase only")
 	}
+
+	// __rotate succeeds cleanly when TPM2 is not active (no TPM2 token enrolled),
+	// even if a leftover RECOVERY_IN_PROGRESS=1 pending file without RECOVERY_SLOT
+	// exists after luksChangeKey moved the bare passphrase to a new slot.
+	fl.slots = map[string]string{"1": "rotated-bare-pass"}
+	fl.tokens = map[string]LUKSToken{}
+	pendingPath := filepath.Join(root, "var/lib/omarchy/tpm2.pending")
+	os.WriteFile(pendingPath, []byte("DEVICE_UUID="+fl.uuid+"\nPRE_PIN_SLOTS=\nPRE_BARE_SLOTS=0\nRECOVERY_IN_PROGRESS=1\n"), 0o644)
+	app.stdin = strings.NewReader("rotated-bare-pass\x00")
+	if rc := app.run([]string{"__rotate"}); rc != 0 {
+		t.Fatalf("__rotate should return 0 when TPM2 is not active despite leftover RECOVERY_IN_PROGRESS=1 pending file, got %d", rc)
+	}
+	if fl.slots["1"] != "rotated-bare-pass" {
+		t.Fatalf("__rotate must leave rotated bare slot untouched: %+v", fl.slots)
+	}
 }
 
 func TestSecureBootSbctlConfJSONAndLingeringSetupMode(t *testing.T) {

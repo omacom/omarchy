@@ -387,15 +387,16 @@ func (s *Syncer) MountTop() error {
 
 // RootKernels lists installed kernels in root. Those whose modules.builtin is owned
 // by a pacman package in root's db win; if none are owned, all are kept.
-func (s *Syncer) RootKernels(root string) ([]KernelInfo, error) {
+// incomplete is true if any kernel directory had an empty pkgbase file.
+func (s *Syncer) RootKernels(root string) ([]KernelInfo, bool, error) {
 	trimmed := strings.TrimRight(root, "/")
 	modulesDir := filepath.Join(root, "usr/lib/modules")
 	entries, err := os.ReadDir(modulesDir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
+			return nil, false, nil
 		}
-		return nil, err
+		return nil, false, err
 	}
 
 	var all, owned []KernelInfo
@@ -411,14 +412,14 @@ func (s *Syncer) RootKernels(root string) ([]KernelInfo, error) {
 			if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 				continue
 			}
-			return nil, err
+			return nil, false, err
 		}
 		if !st.Mode().IsRegular() {
 			continue
 		}
 		raw, err := os.ReadFile(pkgbaseFile)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		pkgbase := strings.TrimSpace(string(raw))
 		if pkgbase == "" {
@@ -444,7 +445,7 @@ func (s *Syncer) RootKernels(root string) ([]KernelInfo, error) {
 		chosen = all
 	}
 	if len(chosen) == 0 && emptyPkgbase > 0 {
-		return nil, fmt.Errorf("no valid kernels found in %s (skipped %d empty pkgbase file(s))", modulesDir, emptyPkgbase)
+		return nil, true, fmt.Errorf("no valid kernels found in %s (skipped %d empty pkgbase file(s))", modulesDir, emptyPkgbase)
 	}
 	slices.SortFunc(chosen, func(a, b KernelInfo) int {
 		if a.Pkgbase != b.Pkgbase {
@@ -452,7 +453,7 @@ func (s *Syncer) RootKernels(root string) ([]KernelInfo, error) {
 		}
 		return strings.Compare(a.Kver, b.Kver)
 	})
-	return slices.Compact(chosen), nil
+	return slices.Compact(chosen), emptyPkgbase > 0, nil
 }
 
 func (s *Syncer) PreferredKernel(root string) (string, error) {
@@ -464,7 +465,7 @@ func (s *Syncer) PreferredKernel(root string) (string, error) {
 		return preferred, nil
 	}
 	currentDirExists := IsDir(filepath.Join(s.Store, "current"))
-	kernels, err := s.RootKernels(root)
+	kernels, incomplete, err := s.RootKernels(root)
 	if err != nil {
 		return "", err
 	}
@@ -472,6 +473,15 @@ func (s *Syncer) PreferredKernel(root string) (string, error) {
 	for _, k := range kernels {
 		if IsSymlink(filepath.Join(s.Store, "current", k.Pkgbase)) || !currentDirExists {
 			candidates = append(candidates, k.Pkgbase)
+		}
+	}
+	if incomplete && currentDirExists {
+		if entries, err := os.ReadDir(filepath.Join(s.Store, "current")); err == nil {
+			for _, e := range entries {
+				if IsSymlink(filepath.Join(s.Store, "current", e.Name())) && !slices.Contains(candidates, e.Name()) {
+					candidates = append(candidates, e.Name())
+				}
+			}
 		}
 	}
 	for _, k := range candidates {
@@ -486,9 +496,13 @@ func (s *Syncer) PreferredKernel(root string) (string, error) {
 }
 
 func (s *Syncer) pruneCurrent(root string) error {
-	kernels, err := s.RootKernels(root)
+	kernels, incomplete, err := s.RootKernels(root)
 	if err != nil {
 		return err
+	}
+	if incomplete {
+		s.warn("skipping current/ prune because %s has an empty pkgbase file", root)
+		return nil
 	}
 	if len(kernels) == 0 {
 		return nil
@@ -752,37 +766,73 @@ func snapshotDetails(infoPath string) string {
 	return desc + " · " + formattedDate
 }
 
-func (s *Syncer) bootableSnapshots() ([]int, error) {
+type bootableSnapshot struct {
+	Num     int
+	Image   string
+	Cmdline string
+}
+
+func (s *Syncer) snapshotCmdline(num int) (img, snapCmd string, ok bool, err error) {
+	dir := filepath.Join(s.snapshotsDir(), strconv.Itoa(num))
+	pinPath := filepath.Join(dir, "omarchy-boot-image")
+	snapPath := filepath.Join(dir, "snapshot")
+	if !IsRegularFile(pinPath) || !IsDir(snapPath) {
+		return "", "", false, nil
+	}
+	raw, readErr := os.ReadFile(pinPath)
+	if readErr != nil {
+		return "", "", false, nil
+	}
+	img = strings.TrimSpace(string(raw))
+	if img == "" || !IsDir(s.imageDir(img)) {
+		return "", "", false, nil
+	}
+	imgCmd, err := s.imageGet(img, "CMDLINE")
+	if err != nil {
+		return "", "", false, err
+	}
+	snapCmd, cmdErr := CmdlineWithSubvol(
+		CmdlineWithout(imgCmd, "resume")+" noresume",
+		fmt.Sprintf("@/.snapshots/%d/snapshot", num),
+	)
+	if cmdErr != nil {
+		s.warn("skipping snapshot %d: %v", num, cmdErr)
+		return "", "", false, nil
+	}
+	return img, snapCmd, true, nil
+}
+
+func (s *Syncer) bootableSnapshots() ([]bootableSnapshot, error) {
 	snapsDir := s.snapshotsDir()
 	dirEntries, err := os.ReadDir(snapsDir)
-	var nums []int
+	var candidates []int
 	if err == nil {
 		for _, e := range dirEntries {
 			if !e.IsDir() || !digitsRe.MatchString(e.Name()) {
 				continue
 			}
-			pinPath := filepath.Join(snapsDir, e.Name(), "omarchy-boot-image")
-			snapPath := filepath.Join(snapsDir, e.Name(), "snapshot")
-			if !IsRegularFile(pinPath) || !IsDir(snapPath) {
-				continue
-			}
-			raw, err := os.ReadFile(pinPath)
-			if err != nil {
-				continue
-			}
-			image := strings.TrimSpace(string(raw))
-			if image != "" && IsDir(s.imageDir(image)) {
-				if n, err := strconv.Atoi(e.Name()); err == nil {
-					nums = append(nums, n)
-				}
+			if n, err := strconv.Atoi(e.Name()); err == nil {
+				candidates = append(candidates, n)
 			}
 		}
 	}
-	slices.SortFunc(nums, func(a, b int) int { return cmp.Compare(b, a) })
-	if s.MaxSnapshots <= 0 {
-		nums = nil
-	} else if len(nums) > s.MaxSnapshots {
-		nums = nums[:s.MaxSnapshots]
+	slices.SortFunc(candidates, func(a, b int) int { return cmp.Compare(b, a) })
+
+	var selected []bootableSnapshot
+	if s.MaxSnapshots > 0 {
+		for _, n := range candidates {
+			img, snapCmd, ok, err := s.snapshotCmdline(n)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				continue
+			}
+			selected = append(selected, bootableSnapshot{Num: n, Image: img, Cmdline: snapCmd})
+			if len(selected) >= s.MaxSnapshots {
+				break
+			}
+		}
 	}
 
 	// Keep an unfinished switch's recovery snapshot published past MAX_SNAPSHOTS.
@@ -795,21 +845,21 @@ func (s *Syncer) bootableSnapshots() ([]int, error) {
 		return nil, err
 	}
 	if phase != "active" && digitsRe.MatchString(recStr) {
-		pinPath := filepath.Join(snapsDir, recStr, "omarchy-boot-image")
-		snapPath := filepath.Join(snapsDir, recStr, "snapshot")
-		if IsRegularFile(pinPath) && IsDir(snapPath) {
-			if raw, err := os.ReadFile(pinPath); err == nil {
-				image := strings.TrimSpace(string(raw))
-				if image != "" && IsDir(s.imageDir(image)) {
-					if n, err := strconv.Atoi(recStr); err == nil && !slices.Contains(nums, n) {
-						nums = append(nums, n)
-					}
+		if n, err := strconv.Atoi(recStr); err == nil {
+			already := slices.ContainsFunc(selected, func(bs bootableSnapshot) bool { return bs.Num == n })
+			if !already {
+				img, snapCmd, ok, err := s.snapshotCmdline(n)
+				if err != nil {
+					return nil, err
+				}
+				if ok {
+					selected = append(selected, bootableSnapshot{Num: n, Image: img, Cmdline: snapCmd})
 				}
 			}
 		}
 	}
-	slices.SortFunc(nums, func(a, b int) int { return cmp.Compare(b, a) })
-	return slices.Compact(nums), nil
+	slices.SortFunc(selected, func(a, b bootableSnapshot) int { return cmp.Compare(b.Num, a.Num) })
+	return selected, nil
 }
 
 // --- Sync ---------------------------------------------------------------------
@@ -932,9 +982,29 @@ func (s *Syncer) CmdSync() error {
 
 	profiles := map[string][]Profile{}
 	order := 999999
-	liveKernels, err := s.RootKernels(s.LiveRoot())
+	liveKernels, incomplete, err := s.RootKernels(s.LiveRoot())
 	if err != nil {
 		return err
+	}
+	if incomplete {
+		seen := make(map[string]bool, len(liveKernels))
+		for _, k := range liveKernels {
+			seen[k.Pkgbase] = true
+		}
+		if entries, err := os.ReadDir(filepath.Join(s.Store, "current")); err == nil {
+			for _, e := range entries {
+				if seen[e.Name()] || !IsSymlink(filepath.Join(s.Store, "current", e.Name())) {
+					continue
+				}
+				img := s.currentImage(e.Name())
+				if img == "" {
+					continue
+				}
+				kver, _ := s.imageGet(img, "KVER")
+				liveKernels = append(liveKernels, KernelInfo{Pkgbase: e.Name(), Kver: kver})
+				seen[e.Name()] = true
+			}
+		}
 	}
 	for _, k := range liveKernels {
 		img := s.currentImage(k.Pkgbase)
@@ -1022,35 +1092,18 @@ func (s *Syncer) CmdSync() error {
 	}
 
 	// Snapshots, newest first.
-	snapNums, err := s.bootableSnapshots()
+	snaps, err := s.bootableSnapshots()
 	if err != nil {
 		return err
 	}
-	for _, num := range snapNums {
-		dir := filepath.Join(s.snapshotsDir(), strconv.Itoa(num))
-		raw, err := os.ReadFile(filepath.Join(dir, "omarchy-boot-image"))
-		if err != nil {
-			continue
-		}
-		img := strings.TrimSpace(string(raw))
-		imgCmd, err := s.imageGet(img, "CMDLINE")
-		if err != nil {
-			return err
-		}
-		snapCmd, err := CmdlineWithSubvol(
-			CmdlineWithout(imgCmd, "resume")+" noresume",
-			fmt.Sprintf("@/.snapshots/%d/snapshot", num),
-		)
-		if err != nil {
-			s.warn("skipping snapshot %d: %v", num, err)
-			continue
-		}
-		profiles[img] = append(profiles[img], Profile{
-			ID:      fmt.Sprintf("snapshot-%d", num),
-			Pretty:  fmt.Sprintf("Snapshot %d", num),
+	for _, snap := range snaps {
+		dir := filepath.Join(s.snapshotsDir(), strconv.Itoa(snap.Num))
+		profiles[snap.Image] = append(profiles[snap.Image], Profile{
+			ID:      fmt.Sprintf("snapshot-%d", snap.Num),
+			Pretty:  fmt.Sprintf("Snapshot %d", snap.Num),
 			Title:   snapshotDetails(filepath.Join(dir, "info.xml")),
-			Order:   num,
-			Cmdline: snapCmd,
+			Order:   snap.Num,
+			Cmdline: snap.Cmdline,
 		})
 	}
 
@@ -1426,9 +1479,12 @@ func (s *Syncer) CmdVerify() error {
 		}
 		srcDir := s.imageDir(live)
 		installedKver := ""
-		sbKernels, err := s.RootKernels(vroot)
+		sbKernels, incomplete, err := s.RootKernels(vroot)
 		if err != nil {
 			return err
+		}
+		if incomplete {
+			failMsg("Incomplete kernel metadata in %s (empty pkgbase file)", vroot)
 		}
 		for _, k := range sbKernels {
 			if k.Pkgbase == preferred {
@@ -1440,7 +1496,9 @@ func (s *Syncer) CmdVerify() error {
 		if err != nil {
 			return err
 		}
-		if installedKver != "" && liveKver != installedKver {
+		if installedKver == "" {
+			failMsg("Preferred kernel %s is not installed in %s", preferred, vroot)
+		} else if liveKver != installedKver {
 			failMsg("The boot image for %s is %s, but %s is installed", preferred, liveKver, installedKver)
 		}
 		confName := type1ConfName(ns, live, "omarchy")
@@ -1537,12 +1595,20 @@ func (s *Syncer) CmdVerify() error {
 		return nil
 	}
 
-	kernels, err := s.RootKernels(vroot)
+	kernels, incomplete, err := s.RootKernels(vroot)
 	if err != nil {
 		return err
 	}
+	if incomplete {
+		failMsg("Incomplete kernel metadata in %s (empty pkgbase file)", vroot)
+	}
 	if len(kernels) == 0 {
 		failMsg("No installed kernels found in %s", vroot)
+	}
+	if pref, err := s.PreferredKernel(vroot); err != nil {
+		return err
+	} else if pref != "" && !slices.ContainsFunc(kernels, func(k KernelInfo) bool { return k.Pkgbase == pref }) {
+		failMsg("Preferred kernel %s is not installed in %s", pref, vroot)
 	}
 	for _, k := range kernels {
 		img := s.currentImage(k.Pkgbase)
@@ -1843,18 +1909,8 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 			return fmt.Errorf("%s predates Secure Boot support; disable Secure Boot before restoring it", source)
 		}
 		if needsCore {
-			hasCoreBin := false
-			for _, coreCandidate := range []string{
-				filepath.Join(sourcePath, "usr/bin/omarchy-boot-core"),
-				filepath.Join(sourcePath, "usr/share/omarchy/bin/omarchy-boot-core"),
-				filepath.Join(sourcePath, "bin/omarchy-boot-core"),
-			} {
-				if info, err := os.Stat(coreCandidate); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
-					hasCoreBin = true
-					break
-				}
-			}
-			if !hasCoreBin {
+			corePath := filepath.Join(sourcePath, "usr/bin/omarchy-boot-core")
+			if info, err := os.Stat(corePath); err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
 				return fmt.Errorf("%s lacks an executable omarchy-boot-core binary; disable Secure Boot before restoring it", source)
 			}
 		}
@@ -1993,7 +2049,9 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 		jbuf.WriteString("SAME_IMAGE=1\n")
 	}
 	if err := WriteFileAtomic(journal, []byte(jbuf.String()), 0o644); err != nil {
-		_ = os.Remove(journal)
+		if curTX, txErr := KVGet(journal, "TX"); txErr == nil && curTX == tx {
+			_ = os.Remove(journal)
+		}
 		return err
 	}
 	journalWritten = true
@@ -2138,10 +2196,7 @@ func (s *Syncer) CmdRestoreCommit() error {
 		return errors.New("@ is not the staged root; leaving the restore journal for inspection")
 	}
 	commitUUID, err := s.subvolUUID(s.CommitRoot)
-	if err != nil {
-		return err
-	}
-	if commitUUID != stagedUUID {
+	if err != nil || commitUUID != stagedUUID {
 		fmt.Fprintln(s.Stderr, "omarchy-boot-sync: this boot isn't the restored root; the restore commits on its next boot")
 		return nil
 	}
@@ -2163,7 +2218,7 @@ func (s *Syncer) CmdRestoreCommit() error {
 		return err
 	}
 
-	kernels, err := s.RootKernels(s.CommitRoot)
+	kernels, incomplete, err := s.RootKernels(s.CommitRoot)
 	if err != nil {
 		return fmt.Errorf("could not discover installed kernels in %s: %w", s.CommitRoot, err)
 	}
@@ -2194,22 +2249,24 @@ func (s *Syncer) CmdRestoreCommit() error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	for _, e := range entries {
-		if e.Name() == pkgbase {
-			continue
-		}
-		link := filepath.Join(s.Store, "current", e.Name())
-		target, err := os.Readlink(link)
-		if err != nil {
-			continue
-		}
-		imgName := filepath.Base(target)
-		imgKver, err := s.imageGet(imgName, "KVER")
-		if err != nil {
-			return err
-		}
-		if !installedSet[e.Name()+" "+imgKver] {
-			_ = os.Remove(link)
+	if !incomplete {
+		for _, e := range entries {
+			if e.Name() == pkgbase {
+				continue
+			}
+			link := filepath.Join(s.Store, "current", e.Name())
+			target, err := os.Readlink(link)
+			if err != nil {
+				continue
+			}
+			imgName := filepath.Base(target)
+			imgKver, err := s.imageGet(imgName, "KVER")
+			if err != nil {
+				return err
+			}
+			if !installedSet[e.Name()+" "+imgKver] {
+				_ = os.Remove(link)
+			}
 		}
 	}
 	pref, err := s.stateGet("preferred")

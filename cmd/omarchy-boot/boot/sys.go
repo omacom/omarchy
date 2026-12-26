@@ -227,12 +227,15 @@ func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpName, path); err != nil {
+	if err := renameFile(tmpName, path); err != nil {
 		return err
 	}
 	success = true
 	return syncPath(dir)
 }
+
+// renameFile is os.Rename, swappable in tests to simulate pre-rename failures.
+var renameFile = os.Rename
 
 // WriteFileAtomicIfChanged writes data atomically only if path doesn't already
 // have identical contents. Returns true if the file was written.

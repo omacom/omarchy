@@ -119,17 +119,29 @@ pass "dev link builds the checkout's Go cores"
 # When the rebuild fails and a packaged fallback exists, drop the stale core and warn.
 printf '#!/bin/bash\nexit 1\n' >"$stub_bin/go"
 : >"$log_file"
-OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/fallback.err"
+OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/fallback.err"
 [[ ! -e $checkout/bin/omarchy-boot-core ]] || fail "a failed rebuild leaves a stale Go core ahead of the packaged one"
 grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-boot-core" "$test_tmp/fallback.err" >/dev/null ||
   fail "dev link warns when falling back to packaged core" "$(cat "$test_tmp/fallback.err")"
 grep -q 'sudo' "$log_file" || fail "dev link completes when packaged fallback core exists" "$(cat "$log_file")"
 pass "dev link drops a stale Go core and falls back when packaged core exists"
 
+# A fallback outside sudo's secure_path is rejected unless the test override is used.
+touch "$checkout/bin/omarchy-boot-core"
+: >"$log_file"
+if OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/offpath.err"; then
+  fail "dev link rejects a packaged core outside sudo secure_path"
+fi
+[[ ! -e $checkout/bin/omarchy-boot-core ]] || fail "dev link drops stale Go core when rejecting off-secure_path fallback"
+if grep -Eq '^(sudo|gum|reboot)' "$log_file"; then
+  fail "dev link writes nothing when fallback is outside sudo secure_path" "$(cat "$log_file")"
+fi
+pass "dev link rejects a packaged Go core outside sudo's secure_path"
+
 # When the rebuild fails and no packaged fallback exists, abort before touching system config.
 touch "$checkout/bin/omarchy-boot-core"
 : >"$log_file"
-if OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/nofallback.err"; then
+if OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/nofallback.err"; then
   fail "dev link fails when Go core build fails and no packaged fallback exists"
 fi
 [[ ! -e $checkout/bin/omarchy-boot-core ]] || fail "dev link drops stale Go core even when aborting"
@@ -169,11 +181,12 @@ grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-boot-core" "$test_t
 pass "omarchy-update-dev drops stale Go core and falls back when packaged core exists"
 
 touch "$git_work/bin/omarchy-boot-core"
-if OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-nofallback.err"; then
-  fail "omarchy-update-dev fails when rebuild fails and no packaged core exists"
-fi
-[[ ! -e $git_work/bin/omarchy-boot-core ]] || fail "omarchy-update-dev drops stale Go core when aborting"
-pass "omarchy-update-dev exits non-zero when Go core build fails without fallback"
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-nofallback.err" ||
+  fail "omarchy-update-dev continues when rebuild fails without a packaged core so package updates can supply one" "$(cat "$test_tmp/update-nofallback.err")"
+[[ ! -e $git_work/bin/omarchy-boot-core ]] || fail "omarchy-update-dev drops stale Go core when continuing without fallback"
+grep -F "Warning: couldn't build omarchy-boot-core" "$test_tmp/update-nofallback.err" >/dev/null ||
+  fail "omarchy-update-dev warns when continuing without a packaged core" "$(cat "$test_tmp/update-nofallback.err")"
+pass "omarchy-update-dev drops stale Go core, warns, and continues when no packaged core exists yet"
 
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
