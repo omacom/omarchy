@@ -30,6 +30,33 @@ grep -Fq -- '-- existing user config' "$backup" ||
 
 pass "refresh-config copies from OMARCHY_PATH/config and backs up existing files"
 
+
+mkdir -p "$tmpdir/bin"
+for app in tmux herdr; do
+  printf '#!/bin/bash\ntouch "$HOME/restarted"\n' >"$tmpdir/bin/omarchy-restart-$app"
+  chmod +x "$tmpdir/bin/omarchy-restart-$app"
+  HOME="$home" OMARCHY_PATH="$omarchy_path" PATH="$tmpdir/bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-refresh-$app" 2>/dev/null && fail "$app reports a missing config"
+  [[ ! -e $home/restarted ]] || fail "$app reloads only after copying the config"
+done
+
+cat >"$tmpdir/bin/herdr" <<'SH'
+#!/bin/bash
+if [[ $1 == "status" ]]; then
+  echo '{"running":true}'
+else
+  printf '%s' "$RELOAD_REPLY"
+  exit "$RELOAD_EXIT"
+fi
+SH
+chmod +x "$tmpdir/bin/herdr"
+RELOAD_EXIT=1 RELOAD_REPLY='{"result":{"status":"applied"}}' PATH="$tmpdir/bin:$PATH" \
+  "$ROOT/bin/omarchy-restart-herdr" && fail "a successful reply cannot mask a failed reload command"
+RELOAD_EXIT=0 RELOAD_REPLY='' PATH="$tmpdir/bin:$PATH" \
+  "$ROOT/bin/omarchy-restart-herdr" && fail "a successful command cannot mask an empty reload reply"
+
+pass "refresh and reload failures propagate"
+
 if HOME="$home" OMARCHY_PATH="$omarchy_path" "$ROOT/bin/omarchy-refresh-config" hypr/missing.lua >"$tmpdir/out" 2>"$tmpdir/err"; then
   fail "refresh-config rejects configs missing from OMARCHY_PATH/config"
 fi
