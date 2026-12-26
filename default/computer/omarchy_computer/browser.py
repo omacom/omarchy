@@ -7,6 +7,7 @@ import base64
 import collections
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -25,7 +26,7 @@ from .errors import ComputerError, NotFound, Usage
 from .text import SECRET, _q, begins, control
 
 PAGE_JS = Path(__file__).with_name("page.js").read_text()
-WORLD = "omarchy"
+WORLD = f"omarchy-{hashlib.sha256(PAGE_JS.encode()).hexdigest()[:8]}"  # a tab still open from before an update gets the new script
 worked_in = None  # the tab that was current as the last command here ended
 SCHEMES = ("http://", "https://", "about:", "file://", "data:")
 
@@ -410,7 +411,7 @@ class Watch:
 
   def __init__(self, tab: Tab):
     self.tab = tab
-    self.before = tab.js("window.__omarchy.list({shown: false})")
+    self.before = tab.js("(window.__omarchy.forms(), window.__omarchy.list({shown: false}))")
     tab.call("Network.enable")
     self.mark = len(tab.conn.events)
 

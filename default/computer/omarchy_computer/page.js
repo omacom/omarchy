@@ -4,6 +4,7 @@
 (() => {
   // A page Back restores from the cache keeps its script, and carries on from the tab's latest number too.
   if (window.__omarchy) return window.__omarchy.after(window.__omarchyBase || 0)
+  const invalid = event => { state.invalid = event.target.form }  // the browser sends no form with such a field in it
   const state = { top: window.__omarchyBase || 0, elements: new Map() }
   const CONTROLS = [
     "a[href]", "button", "input:not([type=hidden])", "select", "textarea", "summary", "[contenteditable='']",
@@ -1185,10 +1186,10 @@
       const submit = [...(el.form?.elements || [])].find(e => e.type === "submit"), about = el.form || el.closest(DIALOG) || document.body
       if (fills.some(f => /^(current-password|one-time-code|cc-.*)$/.test(f)) || /\b(current|old|existing)\b/i.test(name(el)) || submit && /^(log|sign) ?in\b/i.test(name(submit)) || /\bforg[eo]t/i.test(about.innerText)) return false
       // A sign-in may ask for no more than a password too, so the page has to say that it makes an account or a password.
-      const heads = [...document.querySelectorAll("h1, h2, h3, legend")].filter(box).map(e => e.innerText)
+      const doc = el.ownerDocument, heads = [document, doc].flatMap(d => [...d.querySelectorAll("h1, h2, h3, legend")]).filter(box).map(e => e.innerText)
       return about.querySelectorAll("input[type=password]").length > 1 ||
         /sign[- ]?up|regist|creat|join|get started|new password|(choose|pick|set)\b.{0,12}\bpassword|at least \d|\d\+? characters|opret|erstell|inscri|cr[e\u00e9]e[rz]|crear|criar/i
-          .test([document.title, location.pathname, ...heads, submit && name(submit), name(el), el.placeholder, el.parentElement.innerText].join("\n"))
+          .test([document.title, doc.title, location.pathname, doc.location.pathname, ...heads, submit && name(submit), name(el), el.placeholder, el.parentElement.innerText].join("\n"))
     },
     longest: n => element(n)?.maxLength ?? -1,
 
@@ -1230,9 +1231,13 @@
     },
 
     // The field that kept a form from being sent, and why, which the browser tells only in a bubble of its own.
+    forms: () => {
+      state.invalid = null
+      for (const doc of [document, ...[...document.querySelectorAll("iframe, frame")].map(inside)]) doc?.addEventListener("invalid", invalid, true)
+    },
     refused: () => {
       const el = active()
-      if (!el?.form || el.form.noValidate || el.validity?.valid !== false || secret(el)) return null
+      if (!el?.form || el.form !== state.invalid || el.validity?.valid !== false || secret(el)) return null
       return { name: name(el), why: clean([el.validationMessage, el.validity.patternMismatch && el.title].filter(Boolean).join(" ")) }
     },
 
