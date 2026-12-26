@@ -33,8 +33,8 @@ Item {
   }
 
   // The catalog's recipes as this machine sees them (fits, best, installed),
-  // which the agents panel's + offers from.
-  property var localRecipes: []
+  // which the agents panel's + offers from. Null means no listing has loaded.
+  property var localRecipes: null
 
   FileView {
     id: localRecipesFile

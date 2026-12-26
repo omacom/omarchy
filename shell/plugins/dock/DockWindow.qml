@@ -15,7 +15,8 @@ import "DockModel.js" as DockModel
 // back to a workspace that shows it.
 PanelWindow {
   id: window
-  visible: window.present
+  property bool reanchoring: false
+  visible: window.present && !window.reanchoring
   // Right-to-left languages read this window mirrored.
   Binding { target: window.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
   Binding { target: window.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }
@@ -25,6 +26,8 @@ PanelWindow {
 
   readonly property string position: dock ? dock.position : "bottom"
   readonly property bool vertical: dock ? dock.vertical : false
+  property string surfaceEdge: position
+  readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
   readonly property var monitor: Hyprland.monitorFor(screen)
   readonly property var workspace: monitor ? monitor.activeWorkspace : null
   readonly property int workspaceId: workspace ? workspace.id : -1
@@ -140,10 +143,29 @@ PanelWindow {
     Util.execDetached("omarchy-dock position " + edge)
   }
 
+  // Flipping between horizontal and vertical edges switches which axis is
+  // doubly anchored (size 0 in zwlr_layer_surface_v1). Unmapping across the
+  // orientation change destroys the live layer surface so the new size and
+  // anchors commit together before the render thread resumes.
+  function syncSurfaceEdge() {
+    var nextVertical = window.position === "left" || window.position === "right"
+    var remapping = window.surfaceVertical !== nextVertical && window.visible
+    if (remapping) window.reanchoring = true
+    window.surfaceEdge = window.position
+    if (remapping) window.reanchoring = false
+  }
+
   onPositionChanged: {
+    if (window.visible) window.syncSurfaceEdge()
     if (!window.moveRequested) return
     window.moveRequested = false
     window.holdOpenBriefly()
+  }
+
+  onVisibleChanged: {
+    if (window.reanchoring) return
+    if (window.visible) window.syncSurfaceEdge()
+    else window.surfaceEdge = Qt.binding(function() { return window.position })
   }
 
   Timer {
@@ -239,7 +261,10 @@ PanelWindow {
     endMove()
     window.revealed = false
   }
-  Component.onCompleted: if (dock) dock.readMode(workspaceId)
+  Component.onCompleted: {
+    if (window.visible) window.surfaceEdge = window.position
+    if (dock) dock.readMode(workspaceId)
+  }
 
   function openMenu(item, slot) {
     window.settingsMenu = false
@@ -338,14 +363,14 @@ PanelWindow {
   exclusiveZone: 0
 
   anchors {
-    top: window.position !== "bottom"
-    bottom: window.position !== "top"
-    left: window.position !== "right"
-    right: window.position !== "left"
+    top: window.surfaceEdge !== "bottom"
+    bottom: window.surfaceEdge !== "top"
+    left: window.surfaceEdge !== "right"
+    right: window.surfaceEdge !== "left"
   }
 
-  implicitWidth: window.vertical ? window.gap + window.slotSize + window.popupRoom + window.submenuRoom : 0
-  implicitHeight: window.vertical ? 0 : window.gap + window.slotSize + window.popupRoom
+  implicitWidth: window.surfaceVertical ? window.gap + window.slotSize + window.popupRoom + window.submenuRoom : 0
+  implicitHeight: window.surfaceVertical ? 0 : window.gap + window.slotSize + window.popupRoom
 
   mask: Region {
     item: window.contentShown ? body : null
@@ -393,9 +418,9 @@ PanelWindow {
   }
 
   HyprlandFocusGrab {
-    active: window.menuOpen
+    active: window.menuOpen && window.visible
     windows: [window]
-    onCleared: window.closeMenu()
+    onCleared: if (!window.reanchoring) window.closeMenu()
   }
 
   // A glassy dock stands its icons on a see-through shelf of the theme's
