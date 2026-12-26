@@ -37,19 +37,25 @@ is_tunnel_iface() {
   [[ $iface_type == 65534 || $iface_type == 512 ]]
 }
 
-wifi_connected_device() {
+connected_device_of_type() {
+  local want=$1
   LC_ALL=C nmcli -t -f DEVICE,TYPE,STATE device status 2>/dev/null |
-    awk -F: '$2 == "wifi" && $3 == "connected" { print $1; exit }'
+    awk -F: -v want="$want" '$2 == want && $3 == "connected" { print $1; exit }'
 }
 
 prefer_wifi_over_tunnel() {
   local device=$1
-  local wifi_device
+  local physical
 
   if is_tunnel_iface "$device"; then
-    wifi_device=$(wifi_connected_device)
-    if [[ -n $wifi_device ]]; then
-      printf '%s' "$wifi_device"
+    # A docked laptop can keep Wi-Fi associated while Ethernet carries the
+    # VPN. Prefer the connected Ethernet uplink over the first Wi-Fi device.
+    physical=$(connected_device_of_type ethernet)
+    if [[ -z $physical ]]; then
+      physical=$(connected_device_of_type wifi)
+    fi
+    if [[ -n $physical ]]; then
+      printf '%s' "$physical"
       return
     fi
   fi
