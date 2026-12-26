@@ -116,7 +116,7 @@ has_targets() {
 
 reboot_macos() {
   local cmd=(asahi-bless --next --set-boot-macos --yes)
-  omarchy-shell -q omarchy.polkit expect "${cmd[*]}" "Reboot into macOS once" 2>/dev/null || true
+  omarchy-shell -q omarchy.polkit expect "${cmd[*]}" "$(omarchy-i18n system.rebootToReason macOS)" 2>/dev/null || true
   omarchy-sudo-prompt "${cmd[@]}" && omarchy-system reboot
 }
 
@@ -161,7 +161,7 @@ reboot_uefi() {
   fi
 
   local cmd=(efibootmgr --quiet --bootnext "$matched_num")
-  omarchy-shell -q omarchy.polkit expect "${cmd[*]}" "Reboot into ${matched_label} once" 2>/dev/null || true
+  omarchy-shell -q omarchy.polkit expect "${cmd[*]}" "$(omarchy-i18n system.rebootToReason "$matched_label")" 2>/dev/null || true
   omarchy-sudo-prompt "${cmd[@]}" && omarchy-system reboot
 }
 
