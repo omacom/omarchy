@@ -677,6 +677,9 @@ JS
   cp "$default" copy.ttf
   echo "# Icons" >README.md
   echo "<svg viewBox='0 0 10 10'><path d='M0 0H10V10ZL0 10L5 9Z'/></svg>" >mark.svg
+  if "$font" --font "" add empty mark.svg; then
+    fail "dev font treated an empty path as the default font"
+  fi
   "$font" --font copy.ttf add fixture mark.svg --codepoint U+E001 >/dev/null
   cmp "$default" "$ROOT/$default"
   "$font" list --font copy.ttf | grep -E '^U\+E001 .*fixture'
@@ -686,6 +689,14 @@ JS
     if "$font" add duplicate mark.svg --font copy.ttf --codepoint "$slot"; then
       fail "dev font accepted occupied or invalid slot $slot"
     fi
+    cmp saved.ttf copy.ttf
+  done
+  for target in copy.ttf README.md; do
+    chmod a-w "$target"
+    if [[ ! -w $target ]] && "$font" add readonly mark.svg --font copy.ttf; then
+      fail "dev font replaced read-only $target"
+    fi
+    chmod u+w "$target"
     cmp saved.ttf copy.ttf
   done
   printf '\xff' >README.md
