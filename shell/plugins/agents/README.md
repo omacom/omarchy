@@ -83,7 +83,8 @@ per local coding model added.
   notifications, and Make tasks for themes, plugins, and apps) follow the
   active account's preference, while the Quake console, `--inline`, and
   terminal `omarchy agent prompt` launches stay in a terminal. The monitor
-  button opens each subscription's desktop app (Claude, ChatGPT for Codex,
+  button opens each subscription's desktop app through
+  `omarchy agent desktop` (Claude, ChatGPT for Codex,
   Antigravity, Grok Bot, Cursor, Hermes, OpenCode), passing Make prompts via
   deep link (`claude://code/new`, `codex://threads/new`, `antigravity://open`)
   pre-filled in the composer. The terminal button opens the harness made for
@@ -92,13 +93,15 @@ per local coding model added.
   the model last used there, else most used, else first listed). Claude,
   ChatGPT, and Antigravity install passwordlessly alongside the CLI on first
   sign-in (outside China), and on demand if ever missing when clicked, in the
-  same notification as an install from the menu. The panel closes while any
+  same notification as an install from the menu. A first sign-in also pins
+  the subscription's desktop app to the dock when it's installed. The panel closes while any
   agent installs, and comes back for the ones that show a code or take a key;
   the rest of the desktop apps appear once installed. With several
   accounts, added Claude and Codex accounts launch in isolated `--user-data-dir`
   profiles under `~/.local/state/omarchy/agents/accounts/<provider>/.desktop/`
   (plus `CODEX_HOME` for Codex) so multiple accounts can stay open side by side
-  without ever overwriting `~/.config/Claude` or `~/.config/Codex`, while
+  without ever overwriting `~/.config/Claude` or `~/.config/Codex`, and
+  opening one leaves the active account alone, while
   Antigravity reads the seated keyring entry and restarts cleanly onto the
   chosen account when already open on another.
 - **Spend** — pay-as-you-go agents show what the account spent in the last
@@ -112,7 +115,7 @@ per local coding model added.
   OpenRouter without a management key add up the costs pi and opencode wrote
   beside each reply on this machine, and mark the amount ≈ as an estimate.
   A section with a balance shows the balance alone, without the spend.
-- **Make something cool** — a new theme or game, side by side, through
+- **Vibe Studios** — a new theme or game, side by side, through
   `omarchy studio`.
   Themes open in Theme Studio and games in Game Vibes Studio, for the agents those run.
 - **Adding a subscription** — the + in the hero's corner swaps the page for
