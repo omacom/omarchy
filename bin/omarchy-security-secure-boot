@@ -491,7 +491,7 @@ remediate_sbctl_signatures() {
   local needs_rebuild=0 other_problem=0
 
   while IFS= read -r line; do
-    [[ $line == "  - "* ]] || continue
+    [[ $line =~ ^[[:space:]]+-[[:space:]] ]] || continue
     if [[ $line == *"Stored kernel image has an extra signature (likely re-signed by sbctl):"* ]]; then
       if [[ $line == *"reinstall linux-omarchy-efi-signed"* ]]; then
         pkgs+=(linux-omarchy-efi-signed)
@@ -545,13 +545,13 @@ remediate_sbctl_signatures() {
   sudo omarchy-boot-secure guard-sbctl || return $?
 
   status_out=$(sudo omarchy-boot-secure status 2>&1 || true)
-  if [[ $status_out != *"PASS  sbctl tracking"* && $status_out != *"FAIL  sbctl tracking"* ]]; then
+  tracked_line=$(awk '/^(PASS|FAIL)[[:space:]]+sbctl tracking[[:space:]]+/{print; exit}' <<<"$status_out")
+  if [[ -z $tracked_line ]]; then
     printf '%s\n' "$status_out" >&2
     return 1
   fi
 
-  tracked_line=$(awk '/^FAIL  sbctl tracking[[:space:]]+/{print; exit}' <<<"$status_out")
-  if [[ -n $tracked_line ]]; then
+  if [[ $tracked_line == FAIL* ]]; then
     if [[ $tracked_line == *"tracked by sbctl ("*"): "* ]]; then
       tracked_csv=${tracked_line#*"): "}
       IFS=, read -r -a tracked_paths <<<"$tracked_csv"
