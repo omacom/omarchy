@@ -28,6 +28,8 @@ ShellRoot {
     running: true
     onTriggered: {
       try {
+        // The per-screen resolver runs asynchronously, even for a plain still.
+        if (root.view && !root.view.resolution.ready) return
         if (root.step === 0) {
           var component = Qt.createComponent("file://" + Quickshell.env("OMARCHY_PATH") + "/shell/plugins/lock/LockView.qml")
           check(component.status === Component.Ready, component.errorString())

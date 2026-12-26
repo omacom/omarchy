@@ -3,52 +3,23 @@
 image_dirs=${1:-}
 cache_dir=${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/image-selector
 index_file="$cache_dir/index.tsv"
-pending_video_file=$(mktemp)
+pending_raster_file=$(mktemp)
 resolved_file=$(mktemp)
 
 mkdir -p "$cache_dir"
-trap 'rm -f "$pending_video_file" "$resolved_file"' EXIT
+trap 'rm -f "$pending_raster_file" "$resolved_file"' EXIT
 
-generate_video_thumbnail() {
-  local image="$1"
-  local thumbnail="$2"
-  local lock="$thumbnail.lock"
-  local lock_fd
-  local tmp="$thumbnail.$$.jpg"
+drain_pending_raster_thumbnails() {
+  local raster_jobs
 
-  if [[ -d $lock ]] && (( $(date +%s) - $(stat -c '%Y' "$lock" 2>/dev/null || date +%s) > 120 )); then
-    rmdir "$lock" 2>/dev/null
-  fi
+  [[ -s $pending_raster_file ]] || return 0
 
-  exec {lock_fd}>"$lock" || return
-  flock -w 30 "$lock_fd" || return
-  rm -f "$thumbnail".*.jpg
-
-  [[ -f $thumbnail ]] && return
-
-  if timeout -k 5 10 ffmpegthumbnailer -i "$image" -o "$tmp" -s 1536 -q 8 {lock_fd}>&-; then
-    mv -f "$tmp" "$thumbnail"
-  else
-    status=$?
-    rm -f "$tmp" "$thumbnail"
-    # Remember a rejected video so it costs nothing on the next scan; the key
-    # covers size and mtime, so a repaired file starts clean. A timeout is
-    # left to retry: the machine may only have been busy.
-    (( status == 124 || status == 137 )) || : >"$thumbnail.failed"
-    return 1
-  fi
-}
-
-drain_pending_video_thumbnails() {
-  local video_jobs
-
-  [[ -s $pending_video_file ]] || return 0
-
-  video_jobs=$(( $(nproc) / 4 ))
-  (( video_jobs > 0 )) || video_jobs=1
-  export -f generate_video_thumbnail
-  xargs -a "$pending_video_file" -0 -n 2 -P "$video_jobs" \
-    bash -c 'generate_video_thumbnail "$1" "$2"' _ >/dev/null 2>&1 || true
+  raster_jobs=$(( $(nproc) / 4 ))
+  (( raster_jobs > 0 )) || raster_jobs=1
+  source "$OMARCHY_PATH/shell/plugins/image-picker/thumbnail.sh"
+  export -f generate_thumbnail is_video_path render_svg_thumbnail
+  xargs -a "$pending_raster_file" -0 -n 2 -P "$raster_jobs" \
+    bash -c 'generate_thumbnail "$1" "$2"' _ >/dev/null 2>&1 || true
 }
 
 # Resolve signatures, index lookups, and thumbnail hashes in one pass instead
@@ -57,8 +28,9 @@ drain_pending_video_thumbnails() {
 {
   while IFS= read -r dir; do
     [[ -n $dir && -d $dir ]] || continue
-    find -L "$dir" -maxdepth 1 -type f \
-      \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' -o -iname '*.bmp' -o -iname '*.webp' \
+    find -L "$dir" -maxdepth 1 -type f -readable \
+      ! -name '*@*' \
+      \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' -o -iname '*.bmp' -o -iname '*.webp' -o -iname '*.svg' \
          -o -iname '*.mp4' -o -iname '*.m4v' -o -iname '*.mov' -o -iname '*.webm' -o -iname '*.mkv' -o -iname '*.avi' \) \
       -print0 2>/dev/null
   done <<<"$image_dirs" | sort -z
@@ -68,7 +40,7 @@ import os
 import sys
 
 cache_dir, index_file, pending_path, resolved_path = sys.argv[1:5]
-VIDEO_EXTS = (".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi")
+RASTER_REQUIRED = (".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".svg")
 
 indexed = {}
 try:
@@ -98,6 +70,7 @@ except OSError:
 raw_paths = sys.stdin.buffer.read().split(b"\0")
 entries = []
 matched_jpgs = set()
+svg_digests = {}
 
 for raw in raw_paths:
   if not raw:
@@ -108,21 +81,34 @@ for raw in raw_paths:
   except OSError:
     continue
   sig = f"{st.st_size}:{int(st.st_mtime)}"
+  if image.lower().endswith(".svg"):
+    import subprocess
+    original = os.path.realpath(image)
+    directory = os.path.dirname(original)
+    if directory not in svg_digests:
+      helper = os.path.join(os.environ["OMARCHY_PATH"], "default/bash/svg-assets")
+      try:
+        svg_digests[directory] = subprocess.check_output(["bash", helper, directory], text=True).strip()
+      except subprocess.CalledProcessError:
+        svg_digests[directory] = None
+    if not svg_digests[directory]:
+      continue
+    sig += ":" + svg_digests[directory] + ":" + os.path.basename(original)
   h = indexed.get((image, sig))
   if not h:
     h = hashlib.md5(f"{image}\t{sig}".encode("utf-8", "surrogateescape")).hexdigest()
   jpg_name = f"{h}.jpg"
   if jpg_name in cached_jpgs:
     matched_jpgs.add(jpg_name)
-  is_video = image.lower().endswith(VIDEO_EXTS)
-  entries.append((image, is_video, os.path.join(cache_dir, jpg_name), jpg_name))
+  needs_raster = image.lower().endswith(RASTER_REQUIRED)
+  entries.append((image, needs_raster, os.path.join(cache_dir, jpg_name), jpg_name))
 
 has_legacy_candidates = bool(cached_jpgs - matched_jpgs)
 pending = []
 resolved = []
 
-for image, is_video, thumbnail, jpg_name in entries:
-  if is_video:
+for image, needs_raster, thumbnail, jpg_name in entries:
+  if needs_raster:
     if jpg_name in cached_jpgs:
       resolved.append((image, True, thumbnail))
     elif f"{jpg_name}.failed" not in failed_markers:
@@ -148,22 +134,22 @@ if pending:
     for image, thumbnail in pending:
       pf.write(os.fsencode(image) + b"\0" + os.fsencode(thumbnail) + b"\0")
   with open(resolved_path, "wb") as rf:
-    for image, is_video, thumbnail in resolved:
+    for image, needs_raster, thumbnail in resolved:
       rf.write(
         os.fsencode(image) + b"\0"
-        + (b"1" if is_video else b"0") + b"\0"
+        + (b"1" if needs_raster else b"0") + b"\0"
         + os.fsencode(thumbnail) + b"\0"
       )
 else:
   out = sys.stdout.buffer
   for image, _, thumbnail in resolved:
     out.write(os.fsencode(image) + b"\t" + os.fsencode(thumbnail) + b"\n")
-' "$cache_dir" "$index_file" "$pending_video_file" "$resolved_file"
+' "$cache_dir" "$index_file" "$pending_raster_file" "$resolved_file"
 
-if [[ -s $pending_video_file ]]; then
-  drain_pending_video_thumbnails
-  while IFS= read -r -d '' image && IFS= read -r -d '' is_video && IFS= read -r -d '' thumbnail; do
-    if [[ $is_video == "0" || -f $thumbnail ]]; then
+if [[ -s $pending_raster_file ]]; then
+  drain_pending_raster_thumbnails
+  while IFS= read -r -d '' image && IFS= read -r -d '' needs_raster && IFS= read -r -d '' thumbnail; do
+    if [[ $needs_raster == "0" || -f $thumbnail ]]; then
       printf '%s\t%s\n' "$image" "$thumbnail"
     fi
   done <"$resolved_file"

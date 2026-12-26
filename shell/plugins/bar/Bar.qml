@@ -55,9 +55,6 @@ Item {
   property bool requestedTransparent: false
   property bool useTransparentForeground: false
   property bool transparent: false
-  // A soft edge gradient behind a clear bar when the wallpaper strip cannot
-  // hold readable contrast on its own, matching the dock's mist.
-  property bool barMist: false
   // The shell has just started. A bar going clear at runtime keeps its
   // background until its text color is known, but at startup there is no bar
   // on screen to keep: holding the background there shows a solid bar for the
@@ -85,8 +82,7 @@ Item {
   // While the Quake console is down, a clear or glassy bar fills in with the
   // theme background so it reads as the top of the console panel rather than a
   // strip of dimmed wallpaper, and its text goes back to the theme color. Every
-  // screen's bar fills: the text color is one for the whole bar, like the
-  // wallpaper-contrast color it replaces, so a screen left clear would show
+  // screen's bar fills, as a screen left clear would show
   // theme text over its wallpaper.
   //
   // The monitor the console is open on, from Hyprland's activespecial events,
@@ -265,6 +261,8 @@ Item {
   property var widgetHosts: []
   property var centerBoxes: []
   property var pluginBarApis: ({})
+  // Keep screen ownership private; plugin facades expose scalar presentation.
+  property var pluginBarApiScreens: ({})
   // target -> { target, pluginId, clickTarget, popout }. Keyed by object so a
   // registration edits one entry in place instead of copying and rescanning an
   // array in QML; Qt's Map still finds a key by a native linear scan.
@@ -280,10 +278,10 @@ Item {
     return JSON.parse(JSON.stringify(root.layoutConfig || {}))
   }
 
-  function bindPluginBarApi(api) {
+  function bindPluginBarApi(api, screen) {
     if (!api) return
     api.foreground = Qt.binding(function() { return root.foreground })
-    api.barForeground = Qt.binding(function() { return root.barForeground })
+    api.barForeground = Qt.binding(function() { return root.foregroundForScreen(screen) })
     api.background = Qt.binding(function() { return root.background })
     api.urgent = Qt.binding(function() { return root.urgent })
     api.fontFamily = Qt.binding(function() { return root.fontFamily })
@@ -321,7 +319,7 @@ Item {
     var record = root.pluginObjectRecord(target)
     if (record && record.pluginId !== key) return false
     if (!record) {
-      record = { target: target, pluginId: key, clickTarget: false, popout: false }
+      record = { target: target, pluginId: key, screenName: root.targetWindow(target)?.screen?.name || "", clickTarget: false, popout: false }
       pluginObjectOwners.set(target, record)
     }
     record[role] = true
@@ -385,20 +383,27 @@ Item {
   // A plugin may read api.activePopout right after asking for its popout, so
   // its own api is brought up to date inline; everyone else waits for the
   // coalesced resync.
+  function syncPluginBarApisFor(pluginId) {
+    for (var id in pluginBarApis) {
+      var api = pluginBarApis[id]
+      if (api && api.pluginId === String(pluginId || "")) root.syncPluginBarApiObjects(api)
+    }
+  }
+
   function requestPluginPopout(pluginId, owner) {
     if (!root.markPluginObject(pluginId, owner, "popout")) return
     root.requestPopout(owner)
-    root.syncPluginBarApiObjects(pluginBarApis[String(pluginId || "")])
+    root.syncPluginBarApisFor(pluginId)
   }
 
   function releasePluginPopout(pluginId, owner) {
     if (!root.pluginOwnsBarObject(pluginId, owner)) return
     root.releasePopout(owner)
     root.unmarkPluginObject(pluginId, owner, "popout")
-    root.syncPluginBarApiObjects(pluginBarApis[String(pluginId || "")])
+    root.syncPluginBarApisFor(pluginId)
   }
 
-  function pluginBarApiFor(pluginId, moduleName, registered) {
+  function pluginBarApiFor(pluginId, moduleName, registered, screen) {
     var key = String(pluginId || "")
     if (!key) return null
 
@@ -414,15 +419,18 @@ Item {
       pluginShell = root.shell.pluginShellForBarEntry(key, moduleName)
     }
 
-    if (pluginBarApis[key]) {
-      pluginBarApis[key].shell = pluginShell
-      return pluginBarApis[key]
+    var cacheKey = key + "@" + (screen ? screen.name : "")
+    if (pluginBarApis[cacheKey]) {
+      pluginBarApis[cacheKey].shell = pluginShell
+      root.bindPluginBarApi(pluginBarApis[cacheKey], screen)
+      return pluginBarApis[cacheKey]
     }
 
     var api = pluginBarApiComponent.createObject(null, {
       pluginId: key,
       moduleName: String(moduleName || ""),
       shell: pluginShell,
+      _foregroundForItem: function(target) { return root.foregroundForItem(target) },
       _showTooltip: function(target, text) { root.showTooltip(target, text) },
       _hideTooltip: function(target) { root.hideTooltip(target) },
       _registerClickTarget: function(target) { root.registerPluginClickTarget(key, target) },
@@ -441,28 +449,31 @@ Item {
       _run: function(command) { root.run(command) }
     })
     if (!api) return null
-    root.bindPluginBarApi(api)
+    root.bindPluginBarApi(api, screen)
 
     var next = ({})
     for (var id in pluginBarApis) next[id] = pluginBarApis[id]
-    next[key] = api
+    next[cacheKey] = api
     pluginBarApis = next
+    var screens = Object.assign({}, pluginBarApiScreens)
+    screens[cacheKey] = screen ? screen.name : ""
+    pluginBarApiScreens = screens
     return api
   }
 
-  function pluginBarApiUsed(pluginId) {
+  function pluginBarApiUsed(pluginId, screenName) {
     for (var i = 0; i < widgetHosts.length; i++) {
       var host = widgetHosts[i]
-      if (host && host.pluginApiId === pluginId) return true
+      if (host && host.pluginApiId === pluginId && (screenName === undefined || (root.targetWindow(host.activeItem)?.screen?.name || "") === screenName)) return true
     }
     return false
   }
 
-  function releasePluginObjects(pluginId) {
+  function releasePluginObjects(pluginId, screenName) {
     var owned = Array.from(pluginObjectOwners.values())
     for (var i = 0; i < owned.length; i++) {
       var record = owned[i]
-      if (!record || record.pluginId !== pluginId) continue
+      if (!record || record.pluginId !== pluginId || (screenName !== undefined && record.screenName !== screenName)) continue
       if (record.clickTarget) root.unregisterClickTarget(record.target)
       if (record.popout && root.activePopout === record.target) root.releasePopout(record.target)
       pluginObjectOwners.delete(record.target)
@@ -470,17 +481,20 @@ Item {
   }
 
   function prunePluginBarApis() {
-    var next = ({})
+    var next = ({}), screens = ({})
     for (var id in pluginBarApis) {
       var api = pluginBarApis[id]
-      if (root.pluginBarApiUsed(id)) {
+      var screenName = pluginBarApiScreens[id] || ""
+      if (root.pluginBarApiUsed(api.pluginId, screenName)) {
         next[id] = api
+        screens[id] = screenName
         continue
       }
-      root.releasePluginObjects(id)
+      root.releasePluginObjects(api.pluginId, screenName)
       if (api && typeof api.destroy === "function") api.destroy()
     }
     pluginBarApis = next
+    pluginBarApiScreens = screens
   }
 
   onActivePopoutChanged: schedulePluginBarApiSync()
@@ -496,11 +510,13 @@ Item {
 
   Component.onDestruction: {
     for (var id in pluginBarApis) {
-      root.releasePluginObjects(id)
+      var api = pluginBarApis[id]
+      if (api) root.releasePluginObjects(api.pluginId)
       if (pluginBarApis[id] && typeof pluginBarApis[id].destroy === "function")
         pluginBarApis[id].destroy()
     }
     pluginBarApis = ({})
+    pluginBarApiScreens = ({})
   }
 
   function registerClickTarget(target) {
@@ -1558,13 +1574,26 @@ Item {
     return "#" + hexChannel(c.r) + hexChannel(c.g) + hexChannel(c.b)
   }
 
+  function foregroundForScreen(screen) {
+    if (useTransparentForeground && screen) {
+      for (const panel of panels.instances) {
+        if (panel.screen === screen) return panel.textColor
+      }
+    }
+    return barForeground
+  }
+
+  function foregroundForItem(target) {
+    var window = targetWindow(target)
+    return foregroundForScreen(window ? window.screen : null)
+  }
+
   function setRequestedTransparency(value) {
     var nextTransparent = value === true
     requestedTransparent = nextTransparent
     if (!nextTransparent) {
       foregroundAnimationWanted = false
       useTransparentForeground = false
-      barMist = false
       transparent = false
       transparentForeground = themeForeground
       restoreForegroundAnimation()
@@ -1588,51 +1617,18 @@ Item {
     transparentForegroundTimer.restart()
   }
 
-  property bool transparentForegroundRefreshPending: false
-
-  // A theme or background switch holds a still of the outgoing wallpaper over
-  // the desktop while the new one loads underneath, then reveals it, on its
-  // first intro frame where it has an intro. The bar's text color and mist
-  // belong to what is on screen, so they keep to the old wallpaper until the
-  // reveal and move to the new one's with it, in one motion. Two wallpapers
-  // that both want the mist never see it leave.
+  // Hold each output's answer until its outgoing wallpaper is uncovered.
   readonly property bool backgroundCovered: !!shell && !!shell.bootIntro && shell.bootIntro.themeToken !== ""
-  onBackgroundCoveredChanged: settleTransparentForeground()
-
-  // What an answer is for: the theme's colors, the bar's edge, and the
-  // wallpaper, counted by its changes. An answer is used only while all of
-  // it still stands (settleTransparentForeground). Widgets that shift while
-  // it is worked out do not void it: it is used, and refined by asking again
-  // (widgetSpansTimer), so a widget that never rests cannot hold the bar up.
   property int wallpaperSerial: 0
-  function sampleKey() {
-    return [colorHex(themeForeground), colorHex(themeContrastForeground), position, wallpaperSerial].join(" ")
-  }
-  // The key and widget stretches last asked with, and the answer once in.
-  property string sampledKey: ""
-  property string sampledSpans: ""
-  property string sampledAnswer: ""
-
-  // Uses the answer in hand once the wallpaper it is for is on screen, or
-  // asks again where it has been overtaken. A background change keeps the
-  // theme, so the answer worked out under the cover is ready the moment the
-  // reveal starts. A theme change brings new colors at the reveal, and asks
-  // then.
-  function settleTransparentForeground() {
-    if (backgroundCovered || !requestedTransparent) return
-    if (sampledKey !== sampleKey()) refreshTransparentForeground()
-    else if (sampledAnswer) applyTransparentForeground(sampledAnswer)
-  }
 
   // The stretches of the bar that hold widgets, as "start-end" fractions of
   // its length, neighbours joined. omarchy-bar-text-color checks the wallpaper
   // behind each on its own, so a busy patch under the clock gets the mist
   // though the strip as a whole reads fine.
-  function widgetSpans() {
+  function widgetSpans(screen) {
     var spans = []
     // The wallpaper is sampled as one screen shows it, so the widgets are
     // read from one screen's bar: another's may be laid out differently.
-    var screen = null
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
       if (!slot || !slot.enabled || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
@@ -1683,36 +1679,21 @@ Item {
     id: widgetSpansTimer
     interval: 300
     onTriggered: {
-      if (root.requestedTransparent && !root.trayDrawerOut() && root.widgetSpans() !== root.sampledSpans) root.scheduleTransparentForegroundRefresh()
+      if (!root.requestedTransparent || root.trayDrawerOut()) return
+      for (const panel of panels.instances) {
+        if (root.widgetSpans(panel.screen) !== panel.sampledSpans) panel.refreshForeground()
+      }
     }
   }
 
   function refreshTransparentForeground() {
     if (!requestedTransparent) return
-    if (transparentForegroundProc.running) {
-      transparentForegroundRefreshPending = true
-      return
-    }
-    transparentForegroundRefreshPending = false
-    transparentForegroundTimer.stop()
-
-    sampledKey = sampleKey()
-    sampledSpans = widgetSpans()
-    sampledAnswer = ""
-    transparentForegroundProc.command = [
-      "omarchy-bar-text-color",
-      root.position,
-      String(root.barSize),
-      colorHex(root.themeForeground),
-      colorHex(root.themeContrastForeground),
-      "--spans",
-      sampledSpans
-    ]
-    transparentForegroundProc.running = true
+    for (const panel of panels.instances) panel.refreshForeground()
   }
 
   onRequestedTransparentChanged: scheduleTransparentForegroundRefresh()
   onPositionChanged: scheduleTransparentForegroundRefresh()
+  onBarSizeChanged: scheduleTransparentForegroundRefresh()
   onThemeForegroundChanged: scheduleTransparentForegroundRefresh()
   onThemeContrastForegroundChanged: scheduleTransparentForegroundRefresh()
 
@@ -1729,44 +1710,6 @@ Item {
     interval: 50
     repeat: false
     onTriggered: root.refreshTransparentForeground()
-  }
-
-  Process {
-    id: transparentForegroundProc
-    stdout: SplitParser {
-      onRead: function(line) {
-        var value = String(line || "").trim()
-        var useMist = value === "mist"
-        if (!useMist && !/^#[0-9A-Fa-f]{6}$/.test(value)) return
-
-        root.sampledAnswer = value
-        root.settleTransparentForeground()
-      }
-    }
-    onExited: {
-      if (root.transparentForegroundRefreshPending) {
-        root.transparentForegroundRefreshPending = false
-        root.scheduleTransparentForegroundRefresh()
-      }
-    }
-  }
-
-  function applyTransparentForeground(value) {
-    var useMist = value === "mist"
-    // Jump when entering clear mode from opaque/glassy or at startup, but
-    // cross-fade when switching wallpapers on an already-clear bar so the
-    // text color glides with the mist fade.
-    var animateForeground = root.transparent && !root.starting
-    root.starting = false
-    if (!animateForeground) root.foregroundAnimationWanted = false
-    root.transparentForeground = useMist ? root.themeForeground : value
-    if (root.requestedTransparent) {
-      root.glassy = false
-      root.barMist = useMist
-      root.useTransparentForeground = !useMist
-      root.transparent = true
-    }
-    if (!animateForeground) root.restoreForegroundAnimation()
   }
 
   // FileView also fires for any change in its path's parent directory, so watch
@@ -1967,8 +1910,12 @@ Item {
   // on the bar's one color fade. It is tinted with the bar's fill color. A
   // background switch's cover sits above the mist windows and draws the mist
   // itself from these (BackgroundIntro).
-  property real mistLevel: barMist && !barHidden ? 1 : 0
-  Behavior on mistLevel { NumberAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
+  function mistLevelFor(screen) {
+    for (const panel of panels.instances) {
+      if (panel.screen === screen) return panel.mistLevel
+    }
+    return 0
+  }
   function mistDepthFor(screen) {
     return Math.round(thicknessFor(screen) * 1.5)
   }
@@ -2022,9 +1969,9 @@ Item {
     }
 
     EdgeMist {
-      visible: root.mistLevel > 0
+      visible: opacity > 0
       anchors.fill: parent
-      opacity: root.mistLevel
+      opacity: root.mistLevelFor(mistWindow.screen)
       tint: root.background
       edge: root.position
     }
@@ -2032,6 +1979,85 @@ Item {
 
   component BarPanel: PanelWindow {
     id: barWindow
+
+    readonly property real sampleScale: screen ? screen.devicePixelRatio : 1
+    readonly property string sampleScreen: screen
+      ? Math.round(screen.width * sampleScale) + "x" + Math.round(screen.height * sampleScale) : ""
+    readonly property int sampleThickness: Math.ceil(thickness * sampleScale)
+    readonly property string sampleKey: [root.colorHex(root.themeForeground), root.colorHex(root.themeContrastForeground),
+      root.position, root.wallpaperSerial, sampleScreen, sampleScale, sampleThickness].join(" ")
+    property string sampledKey: ""
+    property string sampledSpans: ""
+    property string sampledAnswer: ""
+    property string appliedAnswer: ""
+    property bool samplePending: false
+    readonly property color sampleColor: appliedAnswer && !useMist ? appliedAnswer : root.themeForeground
+    readonly property bool useMist: appliedAnswer === "mist"
+    property real mistLevel: root.requestedTransparent && useMist && !root.barHidden ? 1 : 0
+    Behavior on mistLevel { NumberAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
+    property color textColor: root.requestedTransparent && appliedAnswer && !useMist
+      ? Util.mix(sampleColor, root.themeForeground, root.consoleBlend) : root.themeForeground
+    Behavior on textColor { enabled: root.foregroundAnimationEnabled; ColorAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
+
+    function refreshForeground() {
+      if (!root.requestedTransparent || !screen || !sampleScreen || sampleThickness <= 0) return
+      if (foregroundProc.running) {
+        samplePending = true
+        return
+      }
+      samplePending = false
+      sampledKey = sampleKey
+      sampledSpans = root.widgetSpans(screen)
+      sampledAnswer = ""
+      foregroundProc.command = [
+        "omarchy-bar-text-color", root.position, String(sampleThickness),
+        root.colorHex(root.themeForeground), root.colorHex(root.themeContrastForeground),
+        "--screen", sampleScreen, "--scale", String(sampleScale), "--spans", sampledSpans
+      ]
+      foregroundProc.running = true
+    }
+
+    // A moving widget refines the next sample, but a changed wallpaper,
+    // geometry or palette invalidates the answer entirely.
+    function settleForeground() {
+      if (root.backgroundCovered || !root.requestedTransparent) return
+      if (sampledKey !== sampleKey) {
+        root.scheduleTransparentForegroundRefresh()
+        return
+      }
+      if (!sampledAnswer) return
+      const animate = root.transparent && !root.starting
+      if (!animate) root.foregroundAnimationWanted = false
+      root.starting = false
+      appliedAnswer = sampledAnswer
+      if (screen === Quickshell.screens[0]) root.transparentForeground = useMist ? root.themeForeground : sampledAnswer
+      root.glassy = false
+      root.useTransparentForeground = true
+      root.transparent = true
+      if (!animate) root.restoreForegroundAnimation()
+    }
+
+    onSampleKeyChanged: root.scheduleTransparentForegroundRefresh()
+    Connections {
+      target: root
+      function onBackgroundCoveredChanged() { barWindow.settleForeground() }
+      function onRequestedTransparentChanged() {
+        if (!root.requestedTransparent) barWindow.appliedAnswer = ""
+      }
+    }
+
+    Process {
+      id: foregroundProc
+      stdout: SplitParser {
+        onRead: function(line) {
+          const value = String(line || "").trim()
+          if (value !== "mist" && !/^#[0-9A-Fa-f]{6}$/.test(value)) return
+          barWindow.sampledAnswer = value
+          barWindow.settleForeground()
+        }
+      }
+      onExited: if (barWindow.samplePending) barWindow.refreshForeground()
+    }
 
     onWidthChanged: root.noteWidgetsMoved()
     onHeightChanged: root.noteWidgetsMoved()
@@ -2172,6 +2198,7 @@ Item {
     Component.onCompleted: {
       if (!cutoutPending) cutoutWaitOver = true
       if (visible) surfaceEdge = root.position
+      root.scheduleTransparentForegroundRefresh()
     }
     onVisibleChanged: {
       if (reanchoring) return
@@ -2717,7 +2744,7 @@ Item {
         width: edgeVertical ? edgeSize : parent.width
         height: edgeVertical ? parent.height : edgeSize
         color: root.transparent ? "transparent" : root.background
-        borderSpec: Border.flat(root.barForeground, 1)
+        borderSpec: Border.flat(root.foregroundForItem(this), 1)
         visible: opacity > 0
         opacity: root.barMoveCandidate === modelData ? (root.transparent ? 0.45 : 0.7) : 0
 
@@ -2935,7 +2962,7 @@ Item {
     anchors.fill: parent
     anchors.margins: Style.space(1)
     color: root.transparent ? "transparent" : root.background
-    borderSpec: Border.flat(root.barForeground, 1)
+    borderSpec: Border.flat(root.foregroundForItem(this), 1)
     radius: Math.min(Style.cornerRadius, Math.min(width, height) / 2)
     opacity: root.transparent ? 0.22 : 0.32
   }
@@ -2951,7 +2978,7 @@ Item {
     width: root.vertical ? across : Math.max(1, length)
     height: root.vertical ? Math.max(1, length) : across
     color: "transparent"
-    borderSpec: Border.flat(dropInto ? Commons.Color.accent : root.barForeground, 1)
+    borderSpec: Border.flat(dropInto ? Commons.Color.accent : root.foregroundForItem(this), 1)
     radius: Math.min(Style.cornerRadius, Math.min(width, height) / 2)
     opacity: dropInto ? 1 : 0.5
   }
@@ -3361,7 +3388,7 @@ Item {
       if ("fixedEdge" in target) target.fixedEdge = fixedEdge
       if ("inTraySection" in target) target.inTraySection = inTraySection
       if ("bar" in target) target.bar = firstParty
-        ? root : root.pluginBarApiFor(pluginApiId, moduleName, registered)
+        ? root : root.pluginBarApiFor(pluginApiId, moduleName, registered, root.targetWindow(target)?.screen)
       if ("moduleName" in target) target.moduleName = moduleName
       if ("settings" in target) target.settings = moduleSettings
       if ("underFullscreen" in target && ((registered && firstParty) || target.acceptsUnderFullscreen === true))

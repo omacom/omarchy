@@ -137,6 +137,16 @@
       ]
     },
     {
+      "path": "docs/ultrawide-backgrounds.md",
+      "description": "Panoramic wallpaper variants, asset layout and provenance",
+      "scope": ["themes/*/backgrounds/**", "docs/assets/ultrawide/**"]
+    },
+    {
+      "path": "docs/assets/ultrawide/gallery.md",
+      "description": "Visual reference for the 32:9 theme backgrounds",
+      "scope": ["themes/*/backgrounds/**", "docs/assets/ultrawide/**"]
+    },
+    {
       "path": "docs/i18n.md",
       "description": "Catalogs, plural and number rules, translation sync and the translator brief",
       "scope": [
