@@ -565,6 +565,13 @@ cat >"$TMPDIR/bin/hyprctl" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$HYPRCTL_OUT"
 case "$*" in
+  "layers -j")
+    layer=omarchy-bar
+    if [[ -n ${MENU_ON_FOCUS:-} ]] && grep -q activewindow "$HYPRCTL_OUT"; then
+      layer=omarchy-menu
+    fi
+    printf '{"monitor":{"levels":{"3":[{"namespace":"%s"}]}}}\n' "$layer"
+    ;;
   "dispatch o.universal_paste")
     [[ -z ${LOSE_FOCUS:-} ]] || printf '0x1234' >"$HYPRCTL_STATE_FILE"
     exit "${UNIVERSAL_STATUS:-7}"
@@ -641,6 +648,13 @@ env "${focus_env[@]}" WTYPE_OUT="$TMPDIR/wtype-focus-active" SLEEP_OUT="$TMPDIR/
   "$ROOT/bin/omarchy-clipboard-paste-text" --shift-insert --history-index 1 "0xdeadbeef"
 ! grep -q "address:" "$TMPDIR/hyprctl-focus" || fail "clipboard paste helper stops refocusing once the origin window is active"
 pass "clipboard paste helper stops refocusing once the origin window is active"
+
+: >"$TMPDIR/hyprctl-focus"
+env "${focus_env[@]}" MENU_ON_FOCUS=1 HYPRCTL_ADDRESS=0xdeadbeef WTYPE_OUT="$TMPDIR/wtype-menu" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --universal --history-index 1 "0xdeadbeef"
+! grep -q '^dispatch' "$TMPDIR/hyprctl-focus" || fail "clipboard must not send shortcuts into the menu"
+[[ ! -e $TMPDIR/wtype-menu ]] || fail "clipboard must not fall back to Shift+Insert in the menu"
+pass "clipboard skips paste while the menu has exclusive keyboard focus"
 
 env "${focus_env[@]}" WTYPE_OUT="$TMPDIR/wtype-emacs" UNIVERSAL_STATUS=0 \
   HYPRCTL_ACTIVE='{"address": "0xdeadbeef", "class": "emacs"}' \
