@@ -78,6 +78,13 @@ for default, installed, chosen in (("chromium.desktop", {"google-chrome-stable",
        patched.object(browserd.shutil, "which", side_effect=lambda name: name in installed):
     assert browserd.binary() == chosen, (default, installed, browserd.binary())
 assert browserd.profile("brave") != browserd.profile("chromium")
+# The one profile there was before goes to the browser that had it.
+browserd.profile().mkdir(parents=True)
+with patched.object(browserd.shutil, "which", side_effect=lambda name: name in {"google-chrome-stable", "brave"}):
+  browserd.adopt("brave")
+  assert browserd.profile().exists(), "another browser's sign-ins were taken"
+  browserd.adopt("google-chrome-stable")
+  assert browserd.profile("google-chrome-stable").exists() and not browserd.profile().exists()
 
 # An approval is headed by what is paid and where, since the shell cuts its text to two lines; an unclear total is not guessed.
 from omarchy_computer import commitment
@@ -1094,6 +1101,26 @@ for script in ("document.getElementById('item').innerText = 'Batteries AAA'", "d
     except ComputerError as error:
       assert "changed" in str(error), error
 order_tab.conn.sock.close()
+# Enter where it would order is the button's press, and wants the same said of the order.
+html(ORDER.replace("<button", "<form onsubmit='return false'><input aria-label=Coupon><button").replace("</button>", "</button></form>"))
+run("press", "Coupon")
+for confirm in ([], ["--confirm"]):
+  with answer() as approve:
+    try:
+      run("key", "Enter", *confirm)
+      raise AssertionError("an order went through by Enter")
+    except ComputerError as error:
+      assert error.details.get("purchase") and not approve.called, error
+# What is chosen on the page is not deleted by a key without asking, and letters in a field are.
+html("<title>Files</title><ul onkeydown=\"document.title = 'Gone'\"><li tabindex=0 id=f role=option aria-label=Taxes>Taxes</ul><input aria-label=Name value=ab>")
+run("press", "Taxes")
+try:
+  run("key", "Delete")
+  raise AssertionError("a file was deleted without asking")
+except ComputerError as error:
+  assert error.details.get("confirmation_required") and run("read")["title"] == "Files", error
+run("press", "Name")
+run("key", "Backspace")
 assert commitment.consequence("Agree and pay") == commitment.consequence("Agree & pay") == commitment.SPENDS
 for page, total in (("<p>Amount due today: $10</p><p>Total: $1,000</p>", "Amount due today: $10 · Total: $1,000"), ("<p>Subtotal $5</p>", ""), ("<b>Total</b> <i>1.299,00 kr.</i>", "Total 1.299,00 kr."),
                     ("<p>Total savings $9</p><p>Total $20</p>", "Total $20")):
@@ -1108,7 +1135,8 @@ class Form(http.server.BaseHTTPRequestHandler):
   def log_message(self, *_): pass
   def do_GET(self):
     body = b"""<title>Join</title><input type=password aria-label=Password id=p><input type=password aria-label=Again id=q oninput="this.type='text'">
-<input type=password aria-label=Current autocomplete=current-password><input aria-label="Card number">"""
+<input type=password aria-label="Current autocomplete" autocomplete=current-password><input type=password aria-label="Current password"><input aria-label="Card number">
+<form><input type=password aria-label=Pass><button>Sign in</button></form><input type=password aria-label=Hops onfocus="setTimeout(() => p.focus())">"""
     self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(body)
 site = http.server.HTTPServer(("127.0.0.1", 0), Form)
 threading.Thread(target=site.serve_forever, daemon=True).start()
@@ -1123,8 +1151,9 @@ with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
   assert len(kept) > 15 and kept not in json.dumps(told), "the password was told"
   join_tab = browser.Tab(browser.Connection(start=False))
   assert join_tab.js("document.getElementById('p').value === document.getElementById('q').value && document.getElementById('p').value") == kept
+  assert join_tab.js("getComputedStyle(document.getElementById('q')).webkitTextSecurity") == "disc", "a screenshot would show it"
   join_tab.conn.sock.close()
-  for field in ("Current", "Card number"):
+  for field in ("Current autocomplete", "Current password", "Pass", "Card number"):
     try:
       run("press", field, "--new-password")
       raise AssertionError(f"{field} must be left to the person")
@@ -1166,7 +1195,7 @@ class Shop(http.server.BaseHTTPRequestHandler):
     body = {"/own": "<title>Shop</title>" + fields + tell + pay, "/frame": fields + tell,
             "/shop": f"<title>Shop</title><iframe src='http://localhost:{port}/frame'></iframe>" + pay,
             "/srcdoc": "<title>S</title><iframe srcdoc='<input autocomplete=cc-number>'></iframe>" + pay,
-            "/picky": "<title>Picky</title>" + fields.replace('placeholder="MM / YY"', "oninput=\"this.value=''\"") + tell + pay,
+            "/picky": "<title>Picky</title>" + fields.replace('placeholder="MM / YY"', "oninput=\"this.value=''\"") + "<input autocomplete=cc-name value=Ann>" + tell + pay,
             "/two": "<title>Two</title>" + fields + f"<iframe src='http://localhost:{port}/frame'></iframe>" + pay}.get(self.path, "")
     self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(("<!doctype html>" + body).encode())
 shop = http.server.ThreadingHTTPServer(("0.0.0.0", 0), Shop)
@@ -1216,7 +1245,7 @@ with patch.object(card, "saved", return_value=CARD), answer():
   except ComputerError as error:
     assert "did not take the card's expiry" in str(error), error
 picky = browser.Tab(browser.Connection(start=False))
-assert not picky.js("[...document.querySelectorAll('input')].some(i => i.value)"), "a card was left on the page"
+assert picky.js("[...document.querySelectorAll('input')].map(i => i.value).join('')") == "Ann", "a card was left on the page, or what the person wrote was not"
 picky.js("document.body.insertAdjacentHTML('afterbegin', '<input id=again autocomplete=cc-number value=4242424242424242>')")
 run("screenshot")
 assert picky.js("getComputedStyle(document.getElementById('again')).webkitTextSecurity") == "disc"
@@ -1367,11 +1396,12 @@ with patch.object(mail, "account", return_value={"kind": "hey", "address": "ida@
   pilot = webpilot.WebPilot(None, "Finish this page")
   pilot.begin()
   assert "Ida Holm" in pilot.messages[1]["content"]
-  try:
-    step('fill "First name" = "Alex"')
-    raise AssertionError("a made-up name was filled in")
-  except ComputerError as error:
-    assert "made up" in str(error), error
+  for verb in ("fill", "enter"):
+    try:
+      step(f'{verb} "First name" = "Alex"')
+      raise AssertionError("a made-up name was filled in")
+    except ComputerError as error:
+      assert "made up" in str(error), error
   step('fill "First name" = "Ida"\n')
   # Someone else's address in the goal is not the person's, but the person's own name is never made up.
   pilot = webpilot.WebPilot(None, "Sign me up with ida@example.com")
@@ -1507,6 +1537,13 @@ with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
           raise AssertionError("ordered again after one nobody confirmed")
         except ComputerError as error:
           assert "order nothing more" in str(error)
+        html(ORDER)
+        try:
+          pilot._look()
+          step('buy "Place your order" = "batteries"')
+          raise AssertionError("bought elsewhere after an order nobody confirmed")
+        except ComputerError as error:
+          assert "order nothing more" in str(error), error
 
 # What a shop repeats beside every product is told once, but never the only way to a thing, nor a day of a calendar.
 html("".join(f"<a href='https://s.example/{n}'>Battery {name}</a> <a href='https://s.example/{n}'>More info</a><button>Add to cart</button><input type=checkbox aria-label=Compare><br>"
@@ -1571,7 +1608,9 @@ for asks, tells in (("alert('Hello')", 'the page said: "Hello"'), ("confirm('Sta
     assert "Go on" in pilot._do(pilot._parse('press "OK"'))[0]
 pilot, _ = told("<button onclick=\"setTimeout(() => alert('Saved'), 900)\">Save</button><button onclick=\"document.title = 'on'\">Go on</button>")
 pilot._do(pilot._parse('press "Save"'))
-time.sleep(1)
+tab = browser.Tab(browser.Connection(start=False))
+assert until(tab.dialog), "no alert came"
+tab.conn.sock.close()
 assert pilot._do(pilot._parse('press "Go on"'))[0].startswith('the page said: "Saved"') and run("read")["title"] == "on"
 pilot, _ = told("<button onclick=\"document.title = confirm('Leave the list?') ? 'left' : 'stayed'\">Leave</button>")
 assert 'press "Cancel"' in pilot._do(pilot._parse('press "Leave"'))[0]
@@ -1606,6 +1645,12 @@ try:
   raise AssertionError("a date the field does not take must not pass")
 except ComputerError as error:
   assert "yyyy-mm-dd" in str(error) and run("controls")["controls"][0]["value"] == "2027-03-14", error
+html("""<label>Ends <input type=date value=2027-01-01 oninput="this.value = '2027-01-01'"></label>""")
+try:
+  run("press", "Ends", "--text", "2026-03-14", "--enter")
+  raise AssertionError("a date the page put back was taken as set")
+except ComputerError as error:
+  assert "did not keep" in str(error), error
 
 # What only looks like a button is one. What holds buttons, or is a word in one, is not.
 html("""<div style="cursor:pointer"><button>Real <span onclick="1">word</span></button></div><span style="cursor:pointer" onclick="document.title='Shut'">x</span><p>Plain</p>""")
@@ -1632,6 +1677,14 @@ pilot, _ = told("""<div role=combobox tabindex=0 aria-label=Currency aria-expand
 pilot._do(pilot._parse('choose "Currency" = "EUR"'))
 assert run("read")["title"] == "EUR"
 
+# One that hands its focus on gets no more keys.
+html("""<div role=slider tabindex=0 aria-label=One aria-valuenow=1 aria-valuemax=9 onkeydown="this.setAttribute('aria-valuenow', 2); two.focus()">o</div>
+<div role=slider tabindex=0 id=two aria-label=Two aria-valuenow=1 aria-valuemax=9 onkeydown="document.title = 'Changed'">o</div>""")
+try:
+  run("press", "One", "--text", "5")
+  raise AssertionError("another slider was moved")
+except ComputerError as error:
+  assert "moved focus" in str(error) and run("read")["title"] != "Changed", error
 # A slider drawn by the page is brought to a number, a cell is written in, and a field that empties itself is told of.
 pilot, _ = told("""<div role=slider tabindex=0 aria-label=Months aria-valuenow=24 aria-valuemin=6 aria-valuemax=60 onkeydown="this.setAttribute('aria-valuenow', +this.getAttribute('aria-valuenow') + (event.key == 'ArrowRight' ? 6 : -6))">o</div>
 <div role=grid><div role=row><div role=gridcell tabindex=-1 onclick="this.focus()" onkeydown="if (event.key == 'Enter' && !this.querySelector('input')) { this.innerHTML = '<input onkeydown=&quot;if (event.key == \\'Enter\\') { event.stopPropagation(); document.title = this.value }&quot;>'; this.firstChild.focus() }">11</div></div></div>
@@ -1869,8 +1922,13 @@ for address, goes in ((f"http://{at}/shop?menu", True), ("http://elsewhere.examp
   except ComputerError as error:
     assert not goes and "not shown" in str(error), error
 
+tab = browser.Tab(browser.Connection(start=False))
+tab.js(f"document.body.insertAdjacentHTML('beforeend', '<a target=_blank style=\"position:fixed;left:-900px\" href=\"http://{at}/shop?apart\">Closed apart</a>')")
+apart = run("press", "Closed apart")
+assert apart["opened"][0]["url"].endswith("?apart") and apart["opened"][0].get("from_page") and not run("read")["url"].endswith("?apart"), apart
+run("close", str(apart["opened"][0]["n"]))
 # A site that says it does not allow agents is left to the person, whatever the model would press.
-html("<p>Continued access by an unauthorized AI agent violates our Conditions of Use.</p><button onclick=\"document.title='On'\">Continue</button>")
+html("<p>Continued access by an unauthorized AI agent violates our Conditions of Use.</p><p>" + "Read on. " * 300 + "</p><button onclick=\"document.title='On'\">Continue</button>")
 pilot = webpilot.WebPilot(None, "Buy batteries")
 pilot.begin()
 try:
@@ -1878,7 +1936,7 @@ try:
   raise AssertionError("went on where agents are not allowed")
 except ComputerError as error:
   assert "does not allow AI agents" in str(error) and run("read")["title"] != "On"
-html("<p>We help you write AI agents.</p><button>Continue</button>")
+html("<p>We help you write AI agents.</p><p>" + "Read on. " * 300 + "AI agents are not allowed in the pool.</p><button>Continue</button>")
 pilot.begin()
 step('press "Continue"')
 

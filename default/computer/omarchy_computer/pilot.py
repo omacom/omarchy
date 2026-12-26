@@ -240,7 +240,7 @@ class Model:
       said = response.read(500).decode(errors="replace")
       self.close()
       raise ComputerError(f"The model at {self.parts.netloc} answered {response.status}: {said}")
-    whole = self.cut = False
+    whole = ended = self.cut = False
     try:
       for raw in response:
         line = raw.decode("utf-8", errors="replace").strip()
@@ -267,9 +267,12 @@ class Model:
             return
         for choice in message.get("choices") or []:
           self.cut = self.cut or choice.get("finish_reason") == "length"
+          ended = ended or bool(choice.get("finish_reason"))
           if text := (choice.get("delta") or {}).get("content"):
             self.first_ms = self.first_ms or round(1000 * (time.monotonic() - asked))
             yield text
+      if not ended:  # what came last may be half a step
+        raise ComputerError("The model's reply broke off")
       whole = True
     except (OSError, ValueError, http.client.HTTPException) as error:
       raise ComputerError(f"The model's reply broke off: {error}") from error

@@ -41,9 +41,8 @@ class Runner:
         raise Usage(f"serve takes {', '.join(sorted(verbs))}")
       if not isinstance(args, list) or any(not isinstance(arg, str) for arg in args):
         raise Usage("args is a list of strings")
-      # What follows a launch's command is the app's own, a --foreground included.
-      own = args if verb != "launch" else args[:next((i for i, arg in enumerate(args) if not arg.startswith("-")), len(args))]
-      if "--foreground" in own and not self.foreground:
+      # Read as the command reads it: what follows a launch's command is the app's own, a --foreground included.
+      if not self.foreground and getattr(cli._parser(verb).parse_args(args), "foreground", False):
         raise Usage("Start serve with --foreground to work on the person's screen")
       late = self.opened()
       # Before the other arguments, since a launch passes on everything after its command.

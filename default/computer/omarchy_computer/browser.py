@@ -170,6 +170,8 @@ def _opened(conn: Connection, before: set, waited: bool = False) -> list:
 class Tab:
   """The current tab, through the helper's session for it and an isolated world of the agent's own."""
 
+  world = WORLD
+
   def __init__(self, conn: Connection, target: dict | None = None, navigating: bool = False):
     self.conn = conn
     choose = False
@@ -242,7 +244,7 @@ class Tab:
   def frame(self, interrupt=None) -> str:
     return self.call("Page.getFrameTree", interrupt=interrupt)["frameTree"]["frame"]["id"]
 
-  def js(self, expression: str, timeout: float = 15.0, acts: bool = False):
+  def js(self, expression: str, timeout: float = 15.0, acts: bool = False, gesture: bool = False):
     """Evaluate in the agent's world, installing its script first on a page that does not have it yet. The
     tab's numbers carry on from where its last page left off, so no number ever means two controls."""
     state = _state(self.conn.home)
@@ -261,7 +263,7 @@ class Tab:
       try:
         # One that acts on the page runs its handlers, which may open a dialog: that ends the wait, as for input.
         reply = self.call("Runtime.evaluate", {"expression": wrapped, "contextId": self.context, "returnByValue": True,
-                                               "awaitPromise": True}, timeout, interrupt)
+                                               "awaitPromise": True, "userGesture": gesture}, timeout, interrupt)
       except ComputerError as e:
         if attempt == 1 and "context" in str(e).lower():
           self.context = self.script_context = None  # the page moved on to a new document
@@ -354,18 +356,22 @@ def _send_keys(tab: Tab, combos: list, guard: bool = False, confirmation=None) -
       if guard and "text" in event and _secret_focused(tab):
         raise ComputerError(SECRET_FOCUS)
       activates = event["key"] in ("Enter", " ")
-      if confirmation is not None and (activates or confirmation.requested):
+      # What is chosen on the page goes, not letters.
+      erases = confirmation is not None and event["key"] in ("Delete", "Backspace") and not tab.js("window.__omarchy.typing()")
+      if confirmation is not None and (activates or erases or confirmation.requested):
         enter = event["key"] == "Enter"
         expression = f"window.__omarchy.keyTarget({json.dumps(enter)})"
         target = tab.js(expression)
         label = f"Press {combo}"
         action = None
+        if erases:
+          label, action = "Delete", label
         if activates and target:
           nearby = next((name for _, name in target["buttons"] if consequence(name, _asked(target, name))), None)
           if nearby:
             action = f'{label} near "{nearby}"'
           label = nearby or target["name"] or label
-        if confirmation.check(label, action=action, question=_asked(target, label)) and tab.js(expression) != target:
+        if confirmation.check(label, action=action, question=_asked(target, label), order={} if activates else None) and tab.js(expression) != target:
           raise ComputerError("The focused control changed during confirmation")
       tab.input("Input.dispatchKeyEvent", {**event, "type": "keyDown" if "text" in event else "rawKeyDown"})
       tab.input("Input.dispatchKeyEvent", {k: v for k, v in {**event, "type": "keyUp"}.items() if k not in ("text", "commands")})
@@ -736,11 +742,16 @@ def _standing(tab: Tab) -> set:
   return {CLOCK.sub("", line) if COUNTDOWN.search(line) else line for line in tab.js("window.__omarchy.lines()")}
 
 
-def _same_order(before: tuple, now: tuple) -> bool:
+# What a checkout says of a card until it is filled in.
+ON_CARD = re.compile(r"\b(?:card|cvc|cvv|security code|expir\w*|required|enter|incomplete|invalid)\b", re.I)
+
+
+def _same_order(before: tuple, now: tuple, filled: bool = False) -> bool:
   """Whether an order still stands as the person approved it. A line that is new since, such as a chat's greeting, is no
-  change to it, but one that is gone may be the product or the address."""
+  change to it, but one that is gone may be the product or the address. With filled, the card was filled in meanwhile."""
   told = lambda target: target and {k: v for k, v in target.items() if k not in ("text", "question")}
-  return told(before[0]) == told(now[0]) and before[1] == now[1] and before[2] <= now[2]
+  return told(before[0]) == told(now[0]) and before[1] == now[1] and not [
+    line for line in before[2] - now[2] if not (filled and ON_CARD.search(line))]
 
 
 # A site's check that nobody but a person is there. Saying so for them would be untrue.
@@ -804,8 +815,9 @@ def _buy(tab: Tab, n: int, confirmation, ready, about: str) -> dict:
     if ready is not None:
       ready()
     aim, what, label = _ready(tab, n)
-    if what["name"] != before["name"] or tab.js("window.__omarchy.order()") != order:
-      raise ComputerError("The page changed the action or its total, so nothing was pressed. List its controls again")
+    if not _same_order(approved, _committing(tab, n), filled=payment.pays):
+      raise ComputerError("The page changed the action, its total or the order, so nothing was pressed. List its controls again")
+    _pressable(tab, aim, label)
   except BaseException:
     payment.undo()
     raise
@@ -814,16 +826,14 @@ def _buy(tab: Tab, n: int, confirmation, ready, about: str) -> dict:
 
 def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
   if (aim.get("hidden") or aim.get("offscreen")) and (address := tab.js(f"window.__omarchy.leads({what['n']})")):
-    # A link of a closed menu goes where it says all the same.
+    # A link of a closed menu goes where it says all the same, in a tab of its own if it says that.
     with contextlib.suppress(Interrupted):
-      tab.input("Page.navigate", {"url": address}, timeout=30)
+      if address["apart"]:
+        tab.js(f"void window.open({json.dumps(address['to'])})", acts=True, gesture=True)
+      else:
+        tab.input("Page.navigate", {"url": address["to"]}, timeout=30)
     return what
-  if aim.get("hidden") or aim.get("offscreen"):
-    raise ComputerError(f"{label} is not shown on the page, so it cannot be pressed")
-  if aim.get("unpressable"):
-    raise ComputerError(f"{label} does not take a press at its middle, which would land on what holds it instead")
-  if tab.js(f"window.__omarchy.checksPerson({aim['x']}, {aim['y']})"):
-    raise ComputerError(PERSONAL, person=True)
+  _pressable(tab, aim, label)
   # No move first: a hidden window draws no frames, and a move waits for one.
   try:
     for kind in ("mousePressed", "mouseReleased"):
@@ -834,6 +844,15 @@ def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
     if not _gone(tab):
       raise  # else the press closed the tab before its release, as a popup closing on mousedown does
   return what
+
+
+def _pressable(tab: Tab, aim: dict, label: str) -> None:
+  if aim.get("hidden") or aim.get("offscreen"):
+    raise ComputerError(f"{label} is not shown on the page, so it cannot be pressed")
+  if aim.get("unpressable"):
+    raise ComputerError(f"{label} does not take a press at its middle, which would land on what holds it instead")
+  if tab.js(f"window.__omarchy.checksPerson({aim['x']}, {aim['y']})"):
+    raise ComputerError(PERSONAL, person=True)
 
 
 # What is dropped there is thrown away.
@@ -1107,8 +1126,9 @@ def fill_new_password(tab: Tab, n: int) -> dict:
   if (urlsplit(tab.page()["url"]).hostname != where.hostname or not tab.js(f"window.__omarchy.focused({n})")
       or not tab.js(f"window.__omarchy.takesNewPassword({n})")):
     raise ComputerError(f"The page moved focus away from {label}, so nothing was typed")
-  tab.js(f"window.__omarchy.keepSecret({n})")
-  tab.input("Input.insertText", {"text": made})
+  # In one breath, so that the page cannot move focus in between.
+  if not tab.js(f"window.__omarchy.putSecret({n}, {json.dumps(made)})", acts=True):
+    raise ComputerError(f"The page moved focus away from {label}, so nothing was typed")
   if not tab.js(f"window.__omarchy.holds({n}, {json.dumps(made)})"):
     raise ComputerError(f"{label} did not take the password as it is saved: ask the person to choose one")
   return {"filled": _shown(tab, n), "note": f"A new password, saved in the person's keyring for {where.hostname}"}
@@ -1170,6 +1190,8 @@ def _slide(tab: Tab, n: int, text: str, label: str) -> bool:
     now = tab.js(f"window.__omarchy.slider({n})")["now"]
     if now == goal:
       return True
+    if not tab.js(f"window.__omarchy.focused({n})"):
+      raise ComputerError(f"The page moved focus away from {label}, which stands at {now:g}")
     _send_keys(tab, ["Right" if now < goal else "Left"])
     after = tab.js(f"window.__omarchy.slider({n})")["now"]
     if after == now or (after - goal) * (now - goal) < 0:
@@ -1224,9 +1246,12 @@ def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
     put = tab.js(f"window.__omarchy.set({n}, {json.dumps(text)})", acts=True)
   except Interrupted:
     return {"filled": what, "note": "The page opened a dialog when the field was set"}
-  if isinstance(put, dict):
+  if put and "takes" in put:
     raise ComputerError(f'{label} is written as {put["takes"]}, which {_q(text)} is not')
   if put:
+    reads = tab.js(f"window.__omarchy.value({n})")
+    if reads is not None and reads != put["is"]:
+      raise ComputerError(f'{label} reads {_q(reads)} after setting it: the page did not keep {_q(text)}')
     return _entered(tab, n, enter, confirmation)
   if _slide(tab, n, text, label):
     return {"filled": _shown(tab, n)}
@@ -1359,47 +1384,53 @@ def current() -> str | None:
   return _state(browserd.home()).get("current")
 
 
-def read_on(n: int) -> bool:
+@contextlib.contextmanager
+def _looking(tab: str | None):
+  """The tab a pilot works in, for what is no command of its own: in its turn, and only while that is the current one."""
+  with _one_command():
+    if tab and current() != tab:
+      raise ComputerError("Another command changed the browser's current tab, so nothing was done")
+    conn = Connection(start=False)
+    try:
+      yield Tab(conn)
+    finally:
+      conn.sock.close()
+
+
+def read_on(n: int, tab: str | None = None) -> bool:
   """Leave the field being filled in, and scroll what is around a disabled control to its end, such as the terms it accepts,
   as it may wait for either. Whether there was any of it to do."""
-  conn = Connection(start=False)
   try:
-    return bool(Tab(conn).js(f"window.__omarchy.readOn({int(n)})", acts=True))
+    with _looking(tab) as here:
+      return bool(here.js(f"window.__omarchy.readOn({int(n)})", acts=True))
   except (ComputerError, Interrupted):
     return False
-  finally:
-    conn.sock.close()
 
 
-def offers(n: int) -> list:
+def offers(n: int, tab: str | None = None) -> list:
   """What the browser itself suggests for a field, which is no part of the page."""
-  conn = Connection(start=False)
   try:
-    return Tab(conn).js(f"window.__omarchy.offers({int(n)})") or []
+    with _looking(tab) as here:
+      return here.js(f"window.__omarchy.offers({int(n)})") or []
   except (ComputerError, Interrupted):
     return []
-  finally:
-    conn.sock.close()
 
 
-def onward() -> str | None:
+def onward(tab: str | None = None) -> str | None:
   """Go to the end of the page, where it may "load" more, or on in a "list" that is scrolled by itself."""
-  conn = Connection(start=False)
   try:
-    tab = Tab(conn)
-    before = tab.js("window.__omarchy.onward()")
-    if before is True:
-      return "list"
-    until = time.monotonic() + 1.8
-    while time.monotonic() < until:
-      time.sleep(0.1)
-      if tab.js("document.documentElement.scrollHeight") > before:
-        return "load"
-    return None
+    with _looking(tab) as here:
+      before = here.js("window.__omarchy.onward()")
+      if before is True:
+        return "list"
+      until = time.monotonic() + 1.8
+      while time.monotonic() < until:
+        time.sleep(0.1)
+        if here.js("document.documentElement.scrollHeight") > before:
+          return "load"
   except ComputerError:
-    return None
-  finally:
-    conn.sock.close()
+    pass
+  return None
 
 
 def run(verb: str, argv: list, tab: str | None = None):
@@ -1465,7 +1496,7 @@ def _run(verb: str, a, url: str | None):
   if verb == "open":
     if not a.new_tab:
       tab = Tab(conn, navigating=True)
-      if conn.started:
+      if tab.target["url"] in ("", "about:blank"):
         tab.frame()  # sent on before it has answered once, the page Chrome starts with now and then never answers again
       dialog = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
       if dialog:

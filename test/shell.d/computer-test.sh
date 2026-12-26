@@ -67,10 +67,10 @@ for label in ("Purchase history", "Send a receipt", "Search", "Learn how to perm
 # The same labels in other languages, behind mnemonic marks or invisible characters, and after a yes.
 for label in ("_Delete", "D\u200belete", "Yes, delete", "Discard changes", "Don\u2019t save", "Konto l\u00f6schen", "Supprimer le compte",
               "\u0423\u0434\u0430\u043b\u0438\u0442\u044c", "\u30a2\u30ab\u30a6\u30f3\u30c8\u3092\u524a\u9664", "Jetzt kaufen", "Slet fil", "Nachricht senden",
-              "Nu verwijderen", "Send (Ctrl+Enter)", "\u5c65\u6b74\u3092\u524a\u9664", "Nicht speichern"):
+              "Nu verwijderen", "\u5220\u9664\u5df2\u9009", "\u6e05\u7a7a\u5df2\u5220\u9664\u90ae\u4ef6", "\u9001\u4fe1\u6e08\u307f\u3092\u524a\u9664", "Send (Ctrl+Enter)", "\u5c65\u6b74\u3092\u524a\u9664", "Nicht speichern"):
   assert consequence(label), label
 for label in ("Save", "Cancel", "Delete key", "Post office", "Abbrechen", "\u8cfc\u5165\u5c65\u6b74", "Payment settings", "Silver",
-              "Nicht senden", "Ne pas envoyer", "Nu trimite", "\u5df2\u5220\u9664"):
+              "Nicht senden", "Ne pas envoyer", "Nu trimite", "\u524a\u9664\u6e08\u307f", "\u5df2\u5220\u9664"):
   assert consequence(label) is None, label
 from omarchy_computer.commitment import SPENDS
 for label in ("Nu kopen", "Nu bestellen", "K\u00f8b nu", "Bestelling plaatsen"):
@@ -690,6 +690,9 @@ a11y._atspi = sheet_atspi
 
 # A note shows only what can be seen of its control, and never on another that took its place.
 from omarchy_computer import note
+import tempfile
+import time as _time
+from pathlib import Path
 class Placed(Tree):
   def __init__(self, role, name, box, *children):
     super().__init__(role, name, *children)
@@ -721,6 +724,21 @@ with patch.object(hypr, "monitors", return_value=[screen]), patch.object(hypr, "
   assert pointed.place() is None, "covered"
   there.return_value = [{**noted.window, "visible": False}]
   assert pointed.place() is None, "on another workspace"
+  # Nothing is looked for there until Hyprland tells of a change.
+  told, looked = Path(tempfile.mkdtemp()) / "events", []
+  with socket.socket(socket.AF_UNIX) as hyprland, patch.object(note.watch, "_socket_path", return_value=told), patch("builtins.print"), patch.object(note.Followed, "of", return_value=pointed), \
+       patch.object(pointed, "alive", return_value=True), patch.object(pointed, "place", side_effect=lambda: looked.append(1)):
+    hyprland.bind(str(told))
+    hyprland.listen()
+    pointed.hidden = True
+    following = threading.Thread(target=note.follow, args=("{}",))
+    following.start()
+    events, _ = hyprland.accept()
+    _time.sleep(0.6)
+    assert len(looked) <= 2, looked
+    events.close()
+    following.join(5)
+    assert not following.is_alive()
   there.return_value = []
   try:
     pointed.place()
@@ -744,6 +762,7 @@ with patch.object(cli, "run", return_value=({}, False)) as ran, patch("omarchy_c
   assert runner.run("launch", ["app", "--foreground"])["ok"]
   assert ran.call_args.args == ("launch", ["--foreground", "app", "--foreground"]), ran.call_args
   assert serve.Runner().run("launch", ["app", "--foreground"])["ok"] and not serve.Runner().run("launch", ["--foreground", "app"])["ok"]
+  assert not serve.Runner().run("launch", ["--app-id", "app", "--foreground"])["ok"]
   shown_now.return_value = [{"address": "0xd", "class": "app", "title": "Late", "pid": 1}]
   ran.side_effect = Usage("no")
   assert [w["address"] for w in runner.run("click", ["x"])["opened"]] == ["0xd"]
@@ -1045,7 +1064,7 @@ for url in ("http://example.com/v1", "ftp://127.0.0.1/v1"):
 import http.server, threading
 asked = []
 class Llama(http.server.BaseHTTPRequestHandler):
-  protocol_version, opens = "HTTP/1.1", "<|start|>assistant"
+  protocol_version, opens, breaks = "HTTP/1.1", "<|start|>assistant", False
   def log_message(self, *_): pass
   def do_POST(self):
     body = _json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -1055,7 +1074,7 @@ class Llama(http.server.BaseHTTPRequestHandler):
     elif self.path == "/completion":
       said = b'data: {"content":"done: ","stop":false}\n\ndata: {"content":"quick","stop":true,"stop_type":"eos"}\n\n'
     else:
-      said = b'data: {"choices":[{"delta":{"content":"done: thought"}}]}\n\ndata: [DONE]\n\n'
+      said = b'data: {"choices":[{"delta":{"content":"done: thought"}}]}\n\n' + (b"" if self.breaks else b"data: [DONE]\n\n")
     self.send_response(200 if said != b"no such thing" else 404)
     self.send_header("Content-Length", str(len(said)))
     self.end_headers()
@@ -1075,6 +1094,12 @@ for opens, paths in (("<|start|>assistant", ["/apply-template", "/completion", "
   assert [path for path, _ in asked] == paths and second == "done: thought", (opens, asked)
   assert first == ("done: quick" if "/completion" in paths else "done: thought"), first
   assert "/completion" not in paths or asked[1][1]["prompt"].endswith("assistant to=user<|message|>")
+Llama.breaks = True
+try:
+  list(model.stream([{"role": "user", "content": "hi"}]))
+  raise AssertionError("a reply that stopped short was taken as whole")
+except ComputerError as error:
+  assert "broke off" in str(error), error
 llama.shutdown()
 capture.controls_file("0xf").unlink()
 

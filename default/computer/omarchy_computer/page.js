@@ -883,8 +883,19 @@
 
     order: () => ({ site: location.host, shop: cut(clean(document.querySelector("meta[property='og:site_name']")?.content) || location.host), total: orderTotal() }),
     lines: () => window.__omarchy.text(200000).text.split("\n").map(clean).filter(Boolean),
-    // Holds a password made for the person, whatever the page turns its field into.
+    // A password made for the person is put in, and stays a secret whatever the page turns its field into.
+    putSecret: (n, text) => {
+      const el = element(n)
+      if (!el) return false
+      el.__omarchySecret = true
+      el.style.setProperty("-webkit-text-security", "disc", "important")
+      el.focus()
+      el.select()
+      return active() === el && document.execCommand("insertText", false, text)
+    },
     keepSecret: n => { const el = element(n); if (el) el.__omarchySecret = true },
+    // Whether keys write where the focus is.
+    typing: () => { const el = active(); return !!el && typed(el) },
     holds: (n, text) => element(n)?.value === text,
     commitment(n) {
       const el = element(n)
@@ -1084,7 +1095,7 @@
       const el = element(n)?.closest("a[href]")
       const site = host => host.split(".").slice(-2).join(".")
       return el && /^https?:$/.test(el.protocol) && site(el.hostname) === site(location.hostname) && !el.hasAttribute("download")
-        && !el.hasAttribute("onclick") && el.href.split("#")[0] !== location.href.split("#")[0] ? el.href : null
+        && !el.hasAttribute("onclick") && el.href.split("#")[0] !== location.href.split("#")[0] ? { to: el.href, apart: el.target === "_blank" } : null
     },
 
     // Pressed by name: what the agent meant, so a change before the press is caught as for a listed one.
@@ -1143,10 +1154,11 @@
         put(was)
         return { takes }
       }
+      const is = el.value  // what the page may yet put back
       el.focus({ preventScroll: true })
       el.dispatchEvent(new Event("input", { bubbles: true }))
       el.dispatchEvent(new Event("change", { bubbles: true }))
-      return true
+      return { is }
     },
 
     value: n => {
@@ -1171,12 +1183,13 @@
       const el = element(n)
       if (!el || tag(el) !== "input" || el.type !== "password") return false
       const kind = el.getAttribute("autocomplete") || "", joins = text => /\b(sign[- ]?up|register|create (an? |my |your )?(\w+ )?account)\b/i.test(text)
-      if (/one-time-code|cc-/.test(kind)) return false
-      if (!/current-password/.test(kind)) return true
+      if (/new-password/.test(kind)) return true
+      if (/one-time-code|cc-/.test(kind) || /\b(current|old|existing)\b/i.test(name(el))) return false
+      const buttons = [...(el.form?.querySelectorAll("button, input[type=submit]") || [])], enters = buttons.some(b => /\b(log|sign)[- ]?in\b/i.test(b.innerText || b.value))
+      if (!/current-password/.test(kind)) return !enters || buttons.some(b => joins(b.innerText || b.value))
       // Some mark the only field of their sign-up so by mistake: where both the page and the form's own button say what it is.
-      const buttons = [...(el.form?.querySelectorAll("button, input[type=submit]") || [])]
       return el.form?.querySelectorAll("input[type=password]").length === 1 && joins([document.title, ...[...document.querySelectorAll("h1, h2")].map(h => h.innerText)].join(". "))
-        && buttons.some(b => joins(b.innerText || b.value)) && !buttons.some(b => /\b(log|sign)[- ]?in\b/i.test(b.innerText || b.value))
+        && buttons.some(b => joins(b.innerText || b.value)) && !enters
     },
     longest: n => element(n)?.maxLength ?? -1,
     // Where a code sent to the person goes: one field, or one for each of its letters.

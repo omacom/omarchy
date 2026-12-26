@@ -268,7 +268,8 @@ class WebPilot(Pilot):
     self.perhaps = page.get("drags") == ""
     if self.perhaps and not self.drags:
       lines.append('If something is to be moved here, try: drag "its words" to "place"')
-    self.unwelcome = (urlsplit(self.url).hostname or "This page") if len(text) < 1500 and UNWELCOME.search(text) else None
+    # Further down a long page it is a story about agents, or its terms.
+    self.unwelcome = (urlsplit(self.url).hostname or "This page") if UNWELCOME.search(text if len(text) < 1500 else text[:600]) else None
     if words := self._news(text):
       lines += ["it says:", *words]
     if mail.account() and MAILED.search(text):
@@ -447,11 +448,11 @@ class WebPilot(Pilot):
     self.onto = self.onto and verb == "read"
     if self.reads > 1 and (self.onto or not self._changed()):
       was = self._text(200000)
-      if (kind := browser.onward()) and (now := self._text(200000)) != was:
+      if (kind := browser.onward(self.runner.tab)) and (now := self._text(200000)) != was:
         more = now[len(os.path.commonprefix([was, now])):]
         if kind == "list":  # which holds only what is in view, so a screen of it at a time would take a step each
           more, last = "\n".join(self._further_down(was.splitlines(), now.splitlines())), now
-          while len(more) < 6000 and browser.onward() == "list" and (now := self._text(200000)) != last:
+          while len(more) < 6000 and browser.onward(self.runner.tab) == "list" and (now := self._text(200000)) != last:
             more += "\n" + "\n".join(self._further_down(last.splitlines(), now.splitlines()))
             last = now
         self.reads, self.onto = 1, True
@@ -516,9 +517,9 @@ class WebPilot(Pilot):
     if verb == "shop":
       found = self._act("shop", ["--", step["text"]])
       return found["text"] + ("\nwrite order N x 1 to take one of offer N to its checkout" if found["result"]["offers"] else ""), False
+    if verb in ("order", "buy") and self.unsure:
+      raise ComputerError("An order before this one may have been placed: order nothing more, and write ask: with that")
     if verb == "order":
-      if self.unsure:
-        raise ComputerError("An order before this one may have been placed: order nothing more, and write ask: with that")
       self.say("  ordering through Shop, which may ask for your approval on the desktop")
       try:
         bought = self._act("shop", ["--order", step["offer"], "--quantity", step["quantity"], "--confirm"])
@@ -534,7 +535,7 @@ class WebPilot(Pilot):
     n, states = entry["n"], set(entry.get("states", []))
     if "disabled" in states and verb != "buy":  # which may wait for the card that buy fills in
       entry = self._fresh(n) or entry  # often only until the fields before it are filled in
-      if "disabled" in entry.get("states", []) and browser.read_on(n):
+      if "disabled" in entry.get("states", []) and browser.read_on(n, self.runner.tab):
         until = time.monotonic() + 1.5  # as a site that is asked whether a name is taken
         while "disabled" in entry.get("states", []) and time.monotonic() < until:
           time.sleep(0.1)
@@ -567,14 +568,16 @@ class WebPilot(Pilot):
       self._act("press", [str(n), "--new-password", "--no-changes"])
       self._fresh(n)
       return f"{n} holds a new password, saved for the person", True
+    if verb in ("fill", "enter") and OWN_NAME.search(entry["name"]) and mail.account():
+      known = f"{self.goal} {mail.account()['name']} {mail.account()['address']} {self._text()}".casefold()
+      if made := [word for word in re.findall(r"\w+", step["text"].casefold()) if word not in known]:
+        raise ComputerError(f'{_q(step["text"])} is made up: nothing here says {_q(" ".join(made))}. Fill in the name the goal gives, or write ask:')
     if verb in ("fill", "choose") or verb == "enter" and entry["role"] == "combo box" and "editable" not in states:
       self._keeps(entry, step["text"], False)
-      if verb == "fill" and OWN_NAME.search(entry["name"]) and mail.account():
-        known = f"{self.goal} {mail.account()['name']} {mail.account()['address']} {self._text()}".casefold()
-        if made := [word for word in re.findall(r"\w+", step["text"].casefold()) if word not in known]:
-          raise ComputerError(f'{_q(step["text"])} is made up: nothing here says {_q(" ".join(made))}. Fill in the name the goal gives, or write ask:')
       try:
         filled = self._act("press", [str(n), f'--text={step["text"]}', "--no-changes"])
+      except Declined:
+        raise
       except ComputerError:
         if entry["role"] in ("gridcell", "control") and step["text"]:
           return self._edit(n, entry, step["text"]), False
@@ -592,7 +595,7 @@ class WebPilot(Pilot):
         return f'{n} = {_q(picked[0]["name"])}', True
       told = [f'{n} = {_q(step["text"])}', *self._lines({e["n"] for e in came})[:40]]
       if verb == "fill" and not came and "editable" in states:
-        if suggested := browser.offers(n):
+        if suggested := browser.offers(n, self.runner.tab):
           told.append("the browser suggests for it, in case only one of these is taken: " + ", ".join(map(_q, suggested)))
         elif MENTION.search(step["text"]):
           told.append('A person is only mentioned once picked: fill it with a text that ends in @ and the start of the name, then press the one it offers')
@@ -693,7 +696,7 @@ class WebPilot(Pilot):
     """Whether the page came with more at its end. Not asked again of one that did not, or that goes on for long."""
     went = self.ends.get(self.url, 0)
     # What a page loads takes a second or so each time, and may go on without end.
-    self.ends[self.url] = went + {"list": 1, "load": 8, None: MOST_ON}[browser.onward()] if went < MOST_ON else went
+    self.ends[self.url] = went + {"list": 1, "load": 8, None: MOST_ON}[browser.onward(self.runner.tab)] if went < MOST_ON else went
     return self.ends[self.url] < MOST_ON
 
   def _emptied(self, n: int | None) -> str:

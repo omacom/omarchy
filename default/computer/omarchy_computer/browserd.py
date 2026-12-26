@@ -52,6 +52,13 @@ def profile(program: str = "chromium") -> Path:
   return state / "omarchy" / ("browser" if program == "chromium" else f"browser-{program}")
 
 
+def adopt(program: str) -> None:
+  """Keep the sign-ins of when every browser had the one profile, which was Chromium's wherever that is installed."""
+  first = next((name for name in ("chromium", "google-chrome-stable", "brave") if shutil.which(name)), None)
+  if program == first and profile().is_dir() and not profile(program).exists():
+    profile().rename(profile(program))
+
+
 def binary() -> str:
   """The person's default browser, or where it cannot be driven, as with Firefox, the first installed that can."""
   try:
@@ -645,6 +652,7 @@ def serve(timeout: float = 30.0) -> None:
   end_orphans()
   # Omarchy's browser policy restores the last session; the agent's browser starts with one empty tab.
   program = binary()
+  adopt(program)
   shutil.rmtree(profile(program) / "Default" / "Sessions", ignore_errors=True)
   argv = command(program, d)
   hypr.dispatch(workspace.exec_lua(argv, True), "exec", f"[workspace {hypr.AGENT_WORKSPACE} silent] {shlex.join(argv)}")
