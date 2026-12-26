@@ -39,13 +39,16 @@ valid_plugin_id() {
 update_one() {
   local id="$1"
   local dir="$PLUGINS_DIR/$id"
+  local new
 
   if ! git -C "$dir" fetch --quiet origin HEAD; then
     echo "omarchy-plugin-update: fetch failed for '$id'" >&2
     return 1
   fi
 
-  if [[ $(git -C "$dir" rev-parse HEAD) == $(git -C "$dir" rev-parse FETCH_HEAD) ]]; then
+  # Named once, so what is shown, reviewed and installed is the same.
+  new=$(git -C "$dir" rev-parse FETCH_HEAD)
+  if [[ $(git -C "$dir" rev-parse HEAD) == "$new" ]]; then
     echo "$id is up to date."
     return 0
   fi
@@ -53,18 +56,18 @@ update_one() {
   if (( ! ASSUME_YES )); then
     echo "Changes for $id:"
     if omarchy-cmd-present delta; then
-      git -C "$dir" diff HEAD FETCH_HEAD | delta --paging=never
+      git -C "$dir" diff HEAD "$new" | delta --paging=never
     else
-      git -C "$dir" diff HEAD FETCH_HEAD
+      git -C "$dir" diff HEAD "$new"
     fi
     echo
-    confirm "Update $id?" || {
+    { omarchy-agent-review --offer "$dir" "$new" && confirm "Update $id?"; } || {
       echo "Skipped $id."
       return 0
     }
   fi
 
-  if ! git -C "$dir" merge --ff-only FETCH_HEAD >/dev/null 2>&1; then
+  if ! git -C "$dir" merge --ff-only "$new" >/dev/null 2>&1; then
     echo "omarchy-plugin-update: cannot fast-forward '$id'; you have local changes in $dir" >&2
     return 1
   fi
