@@ -47,6 +47,8 @@ replacement_svg() {
   # Some pre-SVG releases already removed the original wordmarks. Their
   # absence does not mean a surviving theme's saved selection was migrated.
   if [[ ! -f $SVG_SOURCE || -e $source_dir/$name || ! -f $source_dir/backgrounds.toml ]]; then
+    # A package update cannot supply missing artwork in a custom gallery.
+    [[ $packaged_themes -ef $(env -u OMARCHY_PACKAGED_THEMES_PATH omarchy-theme-dir --packaged-root) ]] || return 1
     echo "Waiting for omarchy-themes-backgrounds to replace $theme/$name"
     exit 75
   fi
