@@ -258,6 +258,12 @@ assertEqual(
   'dependency installation keeps its titled meter'
 )
 
+assertEqual(
+  localMeter({ unit: 'inactive', fits: false, fit_reason: 'Needs 48 GiB memory (only 21.0 GiB free)' }, false).title,
+  'Needs 48 GiB memory (only 21.0 GiB free)',
+  'a stopped model that does not fit says how much memory it is short'
+)
+
 const localActions = new Function(fn('localActions') + '\nreturn localActions')()
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active' }, true), ['share', 'toggle'], 'a running model can be shared and stopped')
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active' }, false), ['toggle'], 'without Tailscale set up, sharing is not offered')
@@ -297,27 +303,6 @@ const fetched = update({ unit: 'active', update_progress: { phase: 'downloading'
 const stopping = update({ unit: 'deactivating', since_ms: now - 1000, expected_stop_seconds: 2 })
 const loading = update({ unit: 'activating', since_ms: now - 30000, expected_load_seconds: 60 })
 assert(waiting > 0 && waiting < half && half < fetched && fetched <= stopping && stopping < loading && loading < 1, 'an update fills one way through its phases', [waiting, half, fetched, stopping, loading])
-
-// A CLI package install fills one way too: gentle creep before the first byte,
-// then real download bytes, verification, and extraction/hooks, with stage titles.
-const cliProgress = new Function('Commons', 'clamp', ['phaseProgress', 'cliInstallProgress', 'cliInstallTitle'].map(fn).join('\n') + '\nreturn { cliInstallProgress, cliInstallTitle }')(
-  { I18n: { t: key => key } },
-  (v, lo, hi) => Math.max(lo, Math.min(hi, v))
-)
-const cliStart = cliProgress.cliInstallProgress('', 0, 0, now, now)
-const cliCreep = cliProgress.cliInstallProgress('', 0, 0, now - 4000, now)
-const cliDlHalf = cliProgress.cliInstallProgress('downloading', 50, 100, now - 5000, now)
-const cliDlDone = cliProgress.cliInstallProgress('downloading', 100, 100, now - 8000, now)
-const cliVerify = cliProgress.cliInstallProgress('verifying', 50, 100, now - 9000, now)
-const cliExtract = cliProgress.cliInstallProgress('installing', 50, 100, now - 11000, now)
-const cliHooks = cliProgress.cliInstallProgress('installing', 98, 100, now - 12000, now)
-assert(cliStart > 0 && cliStart < cliCreep && cliCreep < cliDlHalf && cliDlHalf < cliDlDone && cliDlDone < cliVerify && cliVerify < cliExtract && cliExtract < cliHooks && cliHooks < 1,
-  'a CLI install fills one way across its stages', [cliStart, cliCreep, cliDlHalf, cliDlDone, cliVerify, cliExtract, cliHooks])
-assertDeepEqual(
-  ['', 'downloading', 'verifying', 'installing'].map(cliProgress.cliInstallTitle),
-  ['agents.installingMeter', 'agents.downloadingMeter', 'agents.verifyingMeter', 'agents.installingMeter'],
-  'a CLI install labels each stage'
-)
 
 // A model the memory free can't start is held back: one set up when the
 // engine says so, a recipe when it needs more than is free.
@@ -465,16 +450,12 @@ const pasteState = {
   addStatus: '',
   addCode: '',
   addUrl: '',
-  addDownloading: false,
-  addPhase: 'signin',
-  addFetched: false,
-  addHeldStatus: '',
+  addSigningIn: true,
+  addReopens: false,
   addResult: '',
   addStage: 'running',
   addProvider: 'claude',
   addProviderEntry: null,
-  addFetchTimer: { stop() {}, restart() {} },
-  beginSignIn(s) { this.addStatus = s; this.addPhase = 'signin' },
   reopenSignIn() {},
   setProviderShown() {},
   usage: { refreshLimits() {}, enabledProviders: [{}] },
@@ -492,27 +473,25 @@ handleAddLine('Paste code here:')
 assertEqual(pasteState.addNeedsPaste, true, 'a re-prompt brings the paste field back')
 assertEqual(pasteState.addCheckingCode, false, 'a re-prompt leaves the checking state')
 
-// CLI install progress lines update stage, rate, and monotonic bar fill.
-Object.assign(pasteState, {
-  addPhase: '', addRateBytes: 0,
-  addInstallStage: '', addInstallStartedMs: 0, addInstallFill: 0,
-  nowMs: 0,
-  cliInstallProgress: cliProgress.cliInstallProgress
-})
-handleAddLine('@@omarchy progress 0 0 0')
-const initialFill = pasteState.addInstallFill
-assert(initialFill > 0 && pasteState.addPhase === 'get' && pasteState.addInstallStage === '', 'initial progress starts a visible fill')
-pasteState.addInstallFill = 0.1
-handleAddLine('@@omarchy progress 1 100 18000000 downloading')
-assertEqual(pasteState.addInstallStage, 'downloading', 'progress updates the install stage')
-assertEqual(pasteState.addRateBytes, 18000000, 'progress updates the download rate')
-assertEqual(pasteState.addInstallFill, 0.1, 'entering downloading never pulls the bar backward')
-handleAddLine('@@omarchy progress 100 100 20000000 downloading')
-assertEqual(pasteState.addInstallFill, 0.75, 'a completed download caps at the download phase boundary')
-handleAddLine('@@omarchy progress 50 100 0 verifying')
-assertEqual(pasteState.addInstallStage, 'verifying', 'verifying stage updates the label')
-assertEqual(pasteState.addRateBytes, 0, 'verifying clears the download rate')
-assert(pasteState.addInstallFill > 0.75 && pasteState.addInstallFill < 0.82, 'verifying advances past downloading')
+// The panel gets out of the way of an install's notification, and comes back
+// for a sign-in that shows a code, unless it was closed all along.
+for (const [provider, opened, reopens] of [['claude', true, false], ['codex', true, false], ['agy', true, false], ['grok', true, true], ['grok', false, false]]) {
+  Object.assign(pasteState, { addProvider: provider, addStage: 'pick', addSigningIn: false, addReopens: false, addStatus: '' })
+  Object.assign(pasteState.root, { opened, close() { this.opened = false }, open() { this.opened = true } })
+  handleAddLine('@@omarchy install Installing')
+  assertDeepEqual([pasteState.root.opened, pasteState.addStage, pasteState.addStatus], [false, 'pick', 'Installing'], provider + ' goes from the picker to its install, with nothing in between')
+  handleAddLine('@@omarchy status Sign in')
+  assertDeepEqual([pasteState.root.opened, pasteState.addStage, pasteState.addSigningIn], [reopens, 'running', true], provider + (reopens ? ' brings the panel back' : ' leaves the panel closed') + ' to sign in')
+}
+
+// Backing out right after a pick, before anything shows, still cancels it.
+for (const [stage, running, after] of [['more', true, ''], ['', true, ''], ['more', false, 'pick']]) {
+  const signals = []
+  const state = { addStage: stage, addProvider: running ? 'deepseek' : '', addReauth: false, addCheckingCode: false,
+    addProcess: { running, signal: s => signals.push(s) }, root: { focusKeys() {} } }
+  new Function('with (this) { ' + fn('cancelAdd') + '\nreturn cancelAdd }').call(state)()
+  assertDeepEqual([state.addStage, state.addProvider, signals], [after, '', running ? [15] : []], 'backing out of "' + stage + '"' + (running ? ' cancels a setup that is starting' : ' steps back to the picker'))
+}
 
 // On a blank-slate machine, starting a local model download keeps AddView up
 // and must not also render a duplicate ProviderSection underneath it. Already-
@@ -886,14 +865,14 @@ assertEqual(cnGui.prefersGui({ providerId: 'claude' }), false, 'cn installs stay
 assertEqual(freshGui.usage.launchModeKey({ providerId: 'claude', accounts: [{ id: 'work' }] }), 'claude/main',
   'an only account is keyed as main')
 
-// Clicking GUI remembers gui for that account and delegates to omarchy-agent --gui.
+// Clicking GUI remembers gui for that account and delegates to omarchy-agent-desktop.
 freshGui.launchDesktop({ providerId: 'codex' })
 assertDeepEqual(freshGui.modeCalls, [['codex/main', 'gui']], 'launching desktop app remembers gui preference for that account')
-assertDeepEqual(freshGui.execCalls, [['omarchy-agent', '--gui', '--agent', 'codex']],
-  'GUI launch delegates to omarchy-agent --gui')
+assertDeepEqual(freshGui.execCalls, [['omarchy-agent-desktop', 'codex']],
+  'GUI launch delegates to omarchy-agent-desktop')
 freshGui.launchDesktop({ providerId: 'claude', account: { id: 'work', active: false } })
-assertDeepEqual(freshGui.execCalls[1], ['omarchy-agent', '--gui', '--agent', 'claude', '--account', 'work'],
-  'multi-account GUI launch forwards --account to omarchy-agent')
+assertDeepEqual(freshGui.execCalls[1], ['omarchy-agent-desktop', 'claude', '--account', 'work'],
+  'multi-account GUI launch forwards --account to omarchy-agent-desktop')
 
 // Clicking CLI switches only that specific account to cli, leaving other
 // accounts and providers on gui; make prompts and CLI-only providers change nothing.

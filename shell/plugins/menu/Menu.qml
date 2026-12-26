@@ -373,6 +373,18 @@ Item {
       },
       actionFor: function(value) { return "omarchy-powerprofiles-set autodetect " + Util.shellQuote(value) }
     },
+    // Terminal Effects is the screensaver Omarchy draws itself; the rest are
+    // named after their folders, as themes are.
+    "screensavers": {
+      script: "current=$(omarchy-screensaver-current); omarchy-screensaver-list | while read -r s; do printf '%s\\t%s\\t%s\\n' \"$s\" \"$s\" \"$current\"; done",
+      icon: "\udb84\udd04",
+      volatile: true,
+      labelFor: function(value) {
+        if (value === "terminal-effects") return Commons.I18n.t("menu.screensaverTerminalEffects")
+        return value.split("-").map(function(word) { return word.charAt(0).toUpperCase() + word.slice(1) }).join(" ")
+      },
+      actionFor: function(value) { return "omarchy-screensaver-set " + Util.shellQuote(value) }
+    },
     // Kernel names are package names, the same in every language.
     "kernels": {
       script: "current=$(omarchy-kernel get 2>/dev/null); omarchy-kernel list 2>/dev/null | while read -r k; do [[ -z $k ]] && continue; printf '%s\\t%s\\t%s\\n' \"$k\" \"$k\" \"$current\"; done",
@@ -636,7 +648,7 @@ Item {
   // list around it is the point. Search is a list of what you can do, so it
   // leaves them out.
   function matchesQuery(entry, query, activeMenu) {
-    return MenuModel.matchesQuery(entry, query, root.isVisible(entry) && !root.isDisabled(entry), activeMenu)
+    return MenuModel.matchesQuery(root.items, entry, query, root.isVisible(entry) && !root.isDisabled(entry), activeMenu)
   }
 
   function searchScore(entry, query) {
@@ -1006,7 +1018,7 @@ Item {
     root.deleteTarget = null
     if (!target) return
     // The menu stays open: the app drops out of the list once it is gone, and
-    // only an uninstall that needs a terminal closes it.
+    // only an uninstall that asks for a password closes it.
     deleteConfirm.selectedIndex = 1
     root.disarmPointer()
     Qt.callLater(function() { filterInput.forceActiveFocus() })
@@ -1828,7 +1840,9 @@ Item {
                   opacity: root.isSnapshotRow(row.itemId) ? 0.85 : 0.52
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.bodySmall
-                  elide: Text.ElideRight
+                  // The end of a path says which Off or Install this is, so
+                  // a long one loses its start.
+                  elide: row.kind === "dmenu" || root.isSnapshotRow(row.itemId) ? Text.ElideRight : Text.ElideLeft
                 }
               }
 

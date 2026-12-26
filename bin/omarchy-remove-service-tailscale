@@ -10,23 +10,24 @@ echo "Removing Tailscale..."
 # Authenticate before any teardown, with a command: sudo -v prompts even under passwordless sudo.
 # Keep actual Ctrl+C distinct from authentication or sudo-policy failures.
 trap 'exit 130' INT
-sudo true
+"${OMARCHY_SUDO:-sudo}" true
 trap - INT
 
 # A package can remain installed after its service file has gone. Query before
 # teardown so lookup errors remain visible; show reports an absent unit as not-found and exits 0.
 daemon_load=$(systemctl show --property=LoadState --value tailscaled.service)
 
-tailscale down 2>/dev/null || true
+# Signing a bridge out needs Tailscale itself, so the bridges go first.
 omarchy-tailscale-bridge list | cut -f1 | while read -r tailnet; do
   omarchy-tailscale-bridge remove "$tailnet"
 done
+tailscale down 2>/dev/null || true
 systemctl --user disable --now omarchy-tailscale-receive.service 2>/dev/null || true
 if [[ $daemon_load == "not-found" ]]; then
   # The unit file can be gone while its enablement link or running daemon remains.
-  sudo systemctl disable --now tailscaled.service 2>/dev/null || true
+  "${OMARCHY_SUDO:-sudo}" systemctl disable --now tailscaled.service 2>/dev/null || true
 else
-  sudo systemctl disable --now tailscaled.service
+  "${OMARCHY_SUDO:-sudo}" systemctl disable --now tailscaled.service
 fi
 omarchy-pkg-drop tailscale
 omarchy-plugin-disable omarchy.tailscale || true
