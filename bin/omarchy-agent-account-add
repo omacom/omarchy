@@ -160,10 +160,11 @@ finish() {
   if [[ $events == "true" ]]; then
     printf '@@omarchy done %s\n' "$1"
     # A key's provider runs in OpenCode, which only a terminal opens on it.
+    ready_launch=(omarchy-agent --app-id="org.omarchy.$harness")
     if [[ -n $key_provider ]]; then
-      ready_launch=(omarchy-agent --provider "$provider")
+      ready_launch+=(--provider "$provider")
     else
-      ready_launch=(omarchy-agent --pick --agent "$harness" --app-id="org.omarchy.$harness")
+      ready_launch+=(--pick --agent "$harness")
     fi
     if [[ ${2:-} == "ready" ]]; then
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
