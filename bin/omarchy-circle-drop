@@ -54,7 +54,8 @@ fail() {
 }
 
 circle_ensure_config
-circle_peer_exists "$PEER" || fail "peer '$PEER' is not in Circle." "$(omarchy-i18n circle.dropPeerMissing "$PEER")"
+PEER_KEY=$(jq -r --arg s "$PEER" '.peers[$s].host_key // ""' "$CIRCLE_CONFIG")
+[[ -n $PEER_KEY ]] || fail "peer '$PEER' is not in Circle." "$(omarchy-i18n circle.dropPeerMissing "$PEER")"
 
 if (( GUI_PICKED )); then
   status=0
@@ -94,6 +95,11 @@ for item in "${FILES[@]}"; do
     fail "unsupported file type: $item" "$(omarchy-i18n circle.dropUnsupported "$item")"
   fi
 done
+
+# Choosing and packing takes time, and another machine can have the name by now.
+CURRENT_NAME=$(circle_peer_by_host_key "$PEER_KEY")
+[[ -n $CURRENT_NAME ]] || fail "peer '$PEER' is not in Circle." "$(omarchy-i18n circle.dropPeerMissing "$PEER")"
+PEER="$CURRENT_NAME"
 
 SELF_NAME=$(jq -r '.self.name // ""' "$CIRCLE_CONFIG")
 printf -v safe_self '%q' "$SELF_NAME"

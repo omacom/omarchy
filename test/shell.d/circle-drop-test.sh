@@ -10,6 +10,7 @@ test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT
 
 export HOME="$test_dir/home"
+unset "${!OMARCHY_CIRCLE_@}"
 export XDG_CONFIG_HOME="$HOME/.config"
 export XDG_STATE_HOME="$HOME/.local/state"
 export XDG_RUNTIME_DIR="$test_dir/run"
@@ -276,3 +277,16 @@ printf 'CIRCLE-DROP 1\nFILE 1 <b>a<&#47;b>\nxEND\n' | PATH="$test_dir/bin:$PATH"
 expected=$(omarchy-i18n circle.dropSavedFile '<b>a<&#47;b>' "$drop_dir")
 grep -Fq -- "--body-text $expected" "$HOME/notice" || fail "circle-receive announces a filename as plain text" "$(<"$HOME/notice")"
 pass "circle-receive explains failures and announces plain filenames"
+
+# Another machine can take the name while someone is still choosing files.
+circle_json="$XDG_CONFIG_HOME/omarchy/circle.json"
+cat >"$test_dir/bin/omarchy-file-select" <<STUB
+#!/bin/bash
+jq --arg key "$peer_key" '.peers["renamed-a2"] = (.peers["nyc-a2"] + {name: "renamed-a2"}) | .peers["nyc-a2"].host_key = \$key' "$circle_json" >"$test_dir/swapped"
+cat "$test_dir/swapped" >"$circle_json"
+printf '%s\0' "$test_dir/peer.pub"
+STUB
+printf '#!/bin/bash\ncat >/dev/null\necho "$4" >%q\n' "$test_dir/sent-to" >"$test_dir/bin/ssh"
+run_circle drop nyc-a2 >/dev/null
+[[ $(<"$test_dir/sent-to") == "renamed-a2" ]] || fail "Drop sends to the machine that was picked, whatever it's called now" "$(<"$test_dir/sent-to")"
+pass "files go to the machine that was picked"

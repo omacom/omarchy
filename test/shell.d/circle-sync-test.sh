@@ -10,6 +10,8 @@ test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT
 
 export HOME="$test_dir/home"
+unset XDG_CACHE_HOME "${!OMARCHY_CIRCLE_@}"
+export OMARCHY_CIRCLE_SYSTEM_PLUGINS_DIR="$test_dir/no-plugins"
 export XDG_CONFIG_HOME="$HOME/.config"
 export XDG_STATE_HOME="$HOME/.local/state"
 export XDG_RUNTIME_DIR="$test_dir/run"
@@ -299,6 +301,7 @@ cat >"$test_dir/bin/curl" <<STUB
 case "\${!#}" in
 */rest/db/status*) echo '{"state":"idle","needTotalItems":2}' ;;
 */rest/system/connections) echo '{"connections":{"$peer_st_id":{"connected":true}}}' ;;
+*/rest/db/completion*"device=$peer_st_id") echo '{"needItems":1}' ;;
 esac
 STUB
 chmod +x "$test_dir/bin/curl"
@@ -307,6 +310,11 @@ sed -i 's/"needTotalItems":2/"needTotalItems":0/; s/"connected":true/"connected"
 sed -i 's/"needTotalItems":0/"needTotalItems":2/; s/"connected":false/"connected":true/' "$test_dir/bin/curl"
 run_circle sync status --json | jq -e --arg pending "$(text syncPending 2)" '.summary == $pending and .peers[0].connected' >/dev/null ||
   fail "a connection doesn't mean both folders are up to date"
+sed -i 's/"needTotalItems":2/"needTotalItems":0/' "$test_dir/bin/curl"
+run_circle sync status --json | jq -e --arg busy "$(text syncBusy)" '.summary == $busy and .busy' >/dev/null ||
+  fail "it isn't up to date while another machine is still getting files from here"
+sed -i 's/"needItems":1/"needItems":0/' "$test_dir/bin/curl"
+[[ $(run_circle sync status --json | jq -r .summary) == "$(text syncUpToDate)" ]] || fail "it's up to date once everyone has everything"
 pass "peer status reports the connection separately from pending files"
 
 # Removing its package doesn't stop a Syncthing that's running.

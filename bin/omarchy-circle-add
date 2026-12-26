@@ -139,7 +139,14 @@ if ssh_g=$(ssh -G "$RAW_HOST" 2>/dev/null); then
     user) SSH_CFG_USER="$val" ;;
     port) SSH_CFG_PORT="$val" ;;
     hostkeyalias) SSH_CFG_ALIAS="$val" ;;
-    userknownhostsfile) read -ra SSH_CFG_KNOWN_HOSTS <<<"$val" ;;
+    userknownhostsfile)
+      # Written without quotes, so a name with a space in it looks like two files.
+      if [[ -e ${val/#\~/$HOME} ]]; then
+        SSH_CFG_KNOWN_HOSTS=("${val/#\~/$HOME}")
+      else
+        read -ra SSH_CFG_KNOWN_HOSTS <<<"$val"
+      fi
+      ;;
     esac
   done <<<"$ssh_g"
 fi

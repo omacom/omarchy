@@ -937,6 +937,9 @@ circle_use_farewell() {
 circle_say_farewell() (
   [[ -s $CIRCLE_FAREWELL/left_at ]] || return 0
   left_at=$(<"$CIRCLE_FAREWELL/left_at")
+  # Leaving can have been cut off before this machine let go of the others.
+  circle_change --arg hk "$(jq -r '.self.host_key' "$CIRCLE_FAREWELL/circle.json")" --argjson at "$left_at" \
+    '.removed[$hk] = ([.removed[$hk] // 0, $at] | max)' >/dev/null || return 1
   circle_use_farewell "$CIRCLE_FAREWELL" || return 1
   host_key=$(jq -r '.self.host_key' "$CIRCLE_CONFIG")
   mapfile -t slugs < <(jq -r '.peers | keys[]' "$CIRCLE_CONFIG")

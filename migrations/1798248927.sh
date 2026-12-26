@@ -19,5 +19,5 @@ jq '
   else
     .bar.layout.right = ((.bar.layout.right // []) + [{ id: "omarchy.circle" }])
   end
-' "$config_file" >"$tmp" || exit
-cat "$tmp" >"$config_file"
+' "$config_file" >"$tmp" || { echo "Left alone, since it isn't valid JSON: $config_file"; exit 0; }
+cmp -s "$tmp" "$config_file" || cat "$tmp" >"$config_file" || echo "Add omarchy.circle to the bar yourself, since this can't be written: $config_file"

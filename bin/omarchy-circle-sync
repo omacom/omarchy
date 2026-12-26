@@ -332,24 +332,28 @@ api_get() {
 }
 
 cmd_status() {
-  local running=false set_up=false db="{}" connections="{}" status config='{"peers":{}}'
+  local running=false set_up=false db="{}" connections="{}" sending=0 id status config='{"peers":{}}'
   [[ ! -s $CIRCLE_CONFIG ]] || config=$(<"$CIRCLE_CONFIG")
   if systemctl --user is-active --quiet "$SYNC_SERVICE" 2>/dev/null; then
     running=true
     db=$(api_get "/rest/db/status?folder=circle")
     connections=$(api_get "/rest/system/connections")
+    # What the others still have to get from here, before this one can be switched off.
+    for id in $(jq -r '.connections // {} | to_entries[] | select(.value.connected == true) | .key' <<<"$connections"); do
+      sending=$((sending + $(api_get "/rest/db/completion?folder=circle&device=$id" | jq '(.needItems // 0) + (.needDeletes // 0)')))
+    done
   fi
 
   ! is_set_up || set_up=true
 
   # Syncthing answers with a state once it has looked at the folder.
-  status=$(jq --argjson running "$running" --argjson set_up "$set_up" --argjson db "$db" --argjson conn "$connections" '
+  status=$(jq --argjson running "$running" --argjson set_up "$set_up" --argjson db "$db" --argjson conn "$connections" --argjson sending "$sending" '
     (.peers != {}) as $enabled |
     any(.peers[]; $conn.connections[.shared.sync | strings]?.connected == true) as $connected | ($db.state // "starting") as $state | ($db.needTotalItems // 0) as $need |
     {
       enabled: $enabled,
       active: ($enabled and $running),
-      busy: ($enabled and $running and ($state | IN("idle", "error") | not)),
+      busy: ($enabled and $running and (($state | IN("idle", "error") | not) or ($state == "idle" and $sending > 0))),
       error: ($enabled and (($running | not) or $state == "error")),
       summary: (
         if ($enabled | not) then "no other machines"
@@ -360,7 +364,7 @@ cmd_status() {
         elif $state == "scanning" then "scanning…"
         elif $need > 0 then "\($need) pending"
         elif $state == "idle" and ($connected | not) then "no machines connected"
-        elif $state == "idle" then "up to date"
+        elif $state == "idle" and $sending == 0 then "up to date"
         else "syncing…" end
       ),
       peers: [.peers | to_entries[] |

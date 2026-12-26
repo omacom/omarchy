@@ -874,6 +874,19 @@ rm "$test_dir/ring/ada/off"
 on bob refresh >/dev/null
 [[ $(ring_peers ada) == "[]" && -z $(ring_keys ada) ]] || fail "a machine that left tells the others once they're on" "$(ring_peers ada)"
 [[ ! -e $test_dir/ring/bob/.config/omarchy/circle/farewell ]] || fail "it stops telling them once they know"
+# The power can go right after it said it leaves, before it let go of anyone.
+for name in ada bob; do edit_circle "$(ring_cfg "$name")" '.removed = {} | .peers = {} | .self.added_at = 5'; done
+for pair in "ada bob" "bob ada"; do
+  read -r from to <<<"$pair"
+  roster "$(jq -c '.self | . + {ssh_user: .user}' "$(ring_cfg "$from")")" | on "$to" refresh --merge >/dev/null
+done
+[[ $(ring_keys bob) == "circle:ada" ]] || fail "bob lets ada in to begin with" "$(ring_keys bob)"
+mkdir -p "$test_dir/ring/bob/.config/omarchy/circle/farewell"
+cp "$(ring_cfg bob)" "$test_dir/ring/bob/.config/omarchy/circle/farewell/circle.json"
+echo 9 >"$test_dir/ring/bob/.config/omarchy/circle/farewell/left_at"
+on bob refresh >/dev/null
+[[ -z $(ring_keys bob) && $(ring_peers bob) == "[]" && $(ring_peers ada) == "[]" ]] ||
+  fail "an interrupted leave is finished on both sides" "$(ring_keys bob) $(ring_peers bob) $(ring_peers ada)"
 pass "leaving reaches machines that were off"
 
 # Another add of the same machine finishes while this one is still asking it for its key.
