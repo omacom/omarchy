@@ -87,6 +87,8 @@
   "appearance.cursors.choose": {"icon":"󰍽","label":"Choose","searchTerms":["change"],"action":"cursor=$(omarchy-cursors switcher); [[ -n $cursor ]] && omarchy-cursors set \"$cursor\""},
   "appearance.cursors.install": {"icon":"󰉉","label":"Install","action":"omarchy-launch-floating-terminal-with-presentation omarchy-cursors install"},
   "appearance.cursors.remove": {"icon":"󰭌","label":"Remove","when":"find \"$HOME/.config/omarchy/cursors\" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | grep -q .","action":"omarchy-cursors remove"},
+  "appearance.wallpaper": {"icon":"","label":"Live Wallpaper"},
+  "appearance.wallpaper.asciipaper": {"icon":"","label":"ASCII Paper","disabled":"omarchy-cmd-present asciipaper-engine","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-wallpaper-asciipaper"},
   "appearance.icons": {"icon":"󰠱","label":"Icons"},
   "appearance.icons.choose": {"icon":"󰠱","label":"Choose","searchTerms":["change"],"action":"icons=$(omarchy-icons-switcher); [[ -n $icons ]] && omarchy-icons-set \"$icons\""},
   "appearance.icons.install": {"icon":"󰉉","label":"Install","action":"omarchy-launch-floating-terminal-with-presentation omarchy-icons-install"},

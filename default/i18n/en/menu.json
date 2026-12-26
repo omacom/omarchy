@@ -151,6 +151,12 @@
   "appearance.cursors.remove": {
     "label": "Remove"
   },
+  "appearance.wallpaper": {
+    "label": "Live Wallpaper"
+  },
+  "appearance.wallpaper.asciipaper": {
+    "label": "ASCII Paper"
+  },
   "appearance.icons.choose": {
     "label": "Choose"
   },
