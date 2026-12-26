@@ -205,8 +205,8 @@ class _Parts(html.parser.HTMLParser):
     for link in re.finditer(r"\[([^\]]+)\]\((https?://[^\s<>)]+)\)|https?://[^\s<>]+", text):
       href = link[2] or link[0].rstrip(".,;:!?)'\"")
       # A bare address is said what it is for by its own line, or else by the paragraph before it.
-      before, line = re.fullmatch(r"(?s)(.*\n|)(.*)", text[after:link.start()].rstrip(" <(")).groups()
-      self.links.append([href, link[1] or (before.rstrip().split("\n\n")[-1] if LEADS.fullmatch(line) else line) + " " + href])
+      before, _, line = text[after:link.start()].rstrip(" <(").rpartition("\n")
+      self.links.append([href, link[1] or (before.rstrip().split("\n\n")[-1] if LEADS.fullmatch(line.lstrip()) else line) + " " + href])
       after = link.end()
 
   def handle_starttag(self, tag, attrs):
