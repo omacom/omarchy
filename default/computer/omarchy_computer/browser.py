@@ -26,6 +26,7 @@ from .text import SECRET, _q, begins, control
 
 PAGE_JS = Path(__file__).with_name("page.js").read_text()
 WORLD = "omarchy"
+worked_in = None  # the tab that was current as the last command here ended
 SCHEMES = ("http://", "https://", "about:", "file://", "data:")
 
 
@@ -746,11 +747,17 @@ def _standing(tab: Tab) -> set:
 ON_CARD = re.compile(r"\b(?:card|cvc|cvv|security code|expir\w*|required|enter|incomplete|invalid)\b", re.I)
 
 
+# What a new line must not add to an order: something to pay, or terms.
+TERMS = re.compile(r"[$\u20ac\u00a3\u00a5\u20b9]\s?\d|\d\s?(?:[\u20ac\u00a3]|(?:kr|USD|EUR|GBP|DKK|SEK|NOK|CHF|PLN)\b)|\b(?:renew\w*|recurring|subscri\w+|membership|trial|billed|charged|"
+                   r"(?:per|a|each|every|/) ?(?:week|month|quarter|year)|weekly|monthly|yearly|annual\w*|non-?refundable|final sale|no (?:returns|refunds)|cancel\w*)\b|/ ?(?:mo|yr)\b", re.I)
+
+
 def _same_order(before: tuple, now: tuple, filled: bool = False) -> bool:
   """Whether an order still stands as the person approved it. A line that is new since, such as a chat's greeting, is no
-  change to it, but one that is gone may be the product or the address. With filled, the card was filled in meanwhile."""
+  change to it unless it tells of money or terms, but one that is gone may be the product or the address. With filled, the
+  card was filled in meanwhile."""
   told = lambda target: target and {k: v for k, v in target.items() if k not in ("text", "question")}
-  return told(before[0]) == told(now[0]) and before[1] == now[1] and not [
+  return told(before[0]) == told(now[0]) and before[1] == now[1] and not any(map(TERMS.search, now[2] - before[2])) and not [
     line for line in before[2] - now[2] if not (filled and ON_CARD.search(line))]
 
 
@@ -829,7 +836,7 @@ def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
     # A link of a closed menu goes where it says all the same, in a tab of its own if it says that.
     with contextlib.suppress(Interrupted):
       if address["apart"]:
-        tab.js(f"void window.open({json.dumps(address['to'])})", acts=True, gesture=True)
+        tab.js(f"void window.open({json.dumps(address['to'])}, '_blank', {json.dumps(address['apart'])})", acts=True, gesture=True)
       else:
         tab.input("Page.navigate", {"url": address["to"]}, timeout=30)
     return what
@@ -1435,6 +1442,7 @@ def onward(tab: str | None = None) -> str | None:
 
 def run(verb: str, argv: list, tab: str | None = None):
   """One command. With tab, only if that is still the current one: another agent may have changed it."""
+  global worked_in
   a = _parser(verb).parse_args(argv)
   if verb == "key":
     for combo in a.combos:
@@ -1463,7 +1471,10 @@ def run(verb: str, argv: list, tab: str | None = None):
   with _one_command():
     if tab and current() != tab:
       raise ComputerError("Another command changed the browser's current tab, so nothing was done")
-    return _run(verb, a, url if verb == "open" else None)
+    try:
+      return _run(verb, a, url if verb == "open" else None)
+    finally:
+      worked_in = current()
 
 
 @contextlib.contextmanager

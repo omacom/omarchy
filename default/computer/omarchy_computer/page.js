@@ -60,9 +60,9 @@
     tag(el) === "textarea" || el.isContentEditable || ["textbox", "searchbox", "spinbutton"].includes(el.getAttribute("role"))
 
   // Every word the page uses for a field, not only the one shown as its name, and ids split at their capitals.
-  const secret = el => {
+  const secret = (el, marked = true) => {
     if (!typed(el) && tag(el) !== "select") return false
-    if (el.__omarchySecret || el.type === "password" || SECRET_FILL.test(el.getAttribute("autocomplete") || "")) return true
+    if (marked && el.__omarchySecret || el.type === "password" || SECRET_FILL.test(el.getAttribute("autocomplete") || "")) return true
     const said = [el.getAttribute("aria-label"), labelledBy(el), el.labels && [...el.labels].map(labelText).join(" "),
                   el.getAttribute("name"), el.id, el.getAttribute("placeholder"), el.getAttribute("title")]
       .join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ")
@@ -404,13 +404,14 @@
     const fields = new Set([...(form?.elements || []), ...(container ? controls(container) : [el])])
     const values = []
     for (const field of fields) {
-      if (secret(field) || field.matches("input[type=hidden], input[type=file]")) continue
+      const was = field.__omarchyWas  // before the person's card was filled in
+      if (secret(field, was === undefined) || field.matches("input[type=hidden], input[type=file]")) continue
       if (field.matches("input[type=checkbox], input[type=radio]")) {
         values.push([number(field), field.value, field.checked])
       } else if (tag(field) === "select") {
-        values.push([number(field), [...field.selectedOptions].map(o => o.value)])
+        values.push([number(field), was === undefined ? [...field.selectedOptions].map(o => o.value) : [field.options[was]?.value].filter(v => v !== undefined)])
       } else if (typed(field)) {
-        values.push([number(field), field.value ?? field.getAttribute("aria-valuenow") ?? field.textContent])
+        values.push([number(field), was ?? field.value ?? field.getAttribute("aria-valuenow") ?? field.textContent])
       }
     }
     const action = (el.hasAttribute("formaction") ? el.formAction : form?.action) || el.closest("a[href]")?.href || ""
@@ -891,7 +892,7 @@
       el.style.setProperty("-webkit-text-security", "disc", "important")
       el.focus()
       el.select()
-      return active() === el && document.execCommand("insertText", false, text)
+      return active() === el && el.ownerDocument.execCommand("insertText", false, text)
     },
     keepSecret: n => { const el = element(n); if (el) el.__omarchySecret = true },
     // Whether keys write where the focus is.
@@ -1090,12 +1091,12 @@
       return Promise.race([Promise.allSettled(moving.map(a => a.finished)), new Promise(r => setTimeout(r, 1000))]).then(() => moving.length)
     },
 
-    // Where a link goes, on this site and in this tab.
+    // Where a link goes, on this site, and how it opens one apart, as the browser would for a press.
     leads: n => {
       const el = element(n)?.closest("a[href]")
       const site = host => host.split(".").slice(-2).join(".")
       return el && /^https?:$/.test(el.protocol) && site(el.hostname) === site(location.hostname) && !el.hasAttribute("download")
-        && !el.hasAttribute("onclick") && el.href.split("#")[0] !== location.href.split("#")[0] ? { to: el.href, apart: el.target === "_blank" } : null
+        && !el.hasAttribute("onclick") && el.href.split("#")[0] !== location.href.split("#")[0] ? { to: el.href, apart: el.target === "_blank" && (el.relList.contains("noreferrer") ? "noreferrer" : el.relList.contains("opener") ? "popup=0" : "noopener") } : null
     },
 
     // Pressed by name: what the agent meant, so a change before the press is caught as for a listed one.
@@ -1182,14 +1183,18 @@
     takesNewPassword: n => {
       const el = element(n)
       if (!el || tag(el) !== "input" || el.type !== "password") return false
-      const kind = el.getAttribute("autocomplete") || "", joins = text => /\b(sign[- ]?up|register|create (an? |my |your )?(\w+ )?account)\b/i.test(text)
-      if (/new-password/.test(kind)) return true
-      if (/one-time-code|cc-/.test(kind) || /\b(current|old|existing)\b/i.test(name(el))) return false
-      const buttons = [...(el.form?.querySelectorAll("button, input[type=submit]") || [])], enters = buttons.some(b => /\b(log|sign)[- ]?in\b/i.test(b.innerText || b.value))
-      if (!/current-password/.test(kind)) return !enters || buttons.some(b => joins(b.innerText || b.value))
+      const fills = (el.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/), about = el.form || el.closest(DIALOG) || document.body
+      if (fills.includes("new-password")) return true
+      if (fills.some(f => /^(one-time-code|cc-.*)$/.test(f)) || /\b(current|old|existing)\b/i.test(name(el)) || /\bforg[eo]t/i.test(about.innerText)) return false
+      const says = b => b.innerText || b.value || "", joins = text => /\b(sign[- ]?up|register|create (an? |my |your )?(\w+ )?account)\b/i.test(text)
+      const buttons = [...(el.form?.querySelectorAll("button, input[type=submit]") || [])], joining = buttons.some(b => joins(says(b))), enters = buttons.some(b => /\b(log|sign)[- ]?in\b/i.test(says(b)))
+      const heads = [document.title, ...[...document.querySelectorAll("h1, h2, h3, legend")].filter(box).map(e => e.innerText)], several = about.querySelectorAll("input[type=password]").length > 1
       // Some mark the only field of their sign-up so by mistake: where both the page and the form's own button say what it is.
-      return el.form?.querySelectorAll("input[type=password]").length === 1 && joins([document.title, ...[...document.querySelectorAll("h1, h2")].map(h => h.innerText)].join(". "))
-        && buttons.some(b => joins(b.innerText || b.value)) && !enters
+      if (fills.includes("current-password")) return !!el.form && !several && joins(heads.join(". ")) && joining && !enters
+      // A sign-in may ask for no more than a password too, so the page has to say that it makes an account or a password.
+      return (!enters || joining) && (several ||
+        /sign[- ]?up|regist|creat|join|get started|new password|(choose|pick|set)\b.{0,12}\bpassword|at least \d|\d\+? characters|opret|erstell|inscri|cr[e\u00e9]e[rz]|crear|criar/i
+          .test([...heads, location.pathname, ...buttons.map(says), name(el), el.placeholder, el.parentElement.innerText].join("\n")))
     },
     longest: n => element(n)?.maxLength ?? -1,
     // Where a code sent to the person goes: one field, or one for each of its letters.

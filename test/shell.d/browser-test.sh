@@ -78,13 +78,14 @@ for default, installed, chosen in (("chromium.desktop", {"google-chrome-stable",
        patched.object(browserd.shutil, "which", side_effect=lambda name: name in installed):
     assert browserd.binary() == chosen, (default, installed, browserd.binary())
 assert browserd.profile("brave") != browserd.profile("chromium")
-# The one profile there was before goes to the browser that had it.
+# The one profile there was before goes to the browser that had it, and stays for a Chromium that comes back.
 browserd.profile().mkdir(parents=True)
+(browserd.profile() / "Local State").write_text("{}")
 with patched.object(browserd.shutil, "which", side_effect=lambda name: name in {"google-chrome-stable", "brave"}):
   browserd.adopt("brave")
-  assert browserd.profile().exists(), "another browser's sign-ins were taken"
+  assert not browserd.profile("brave").exists(), "another browser's sign-ins were taken"
   browserd.adopt("google-chrome-stable")
-  assert browserd.profile("google-chrome-stable").exists() and not browserd.profile().exists()
+  assert (browserd.profile("google-chrome-stable") / "Local State").exists() and browserd.profile().exists()
 
 # An approval is headed by what is paid and where, since the shell cuts its text to two lines; an unclear total is not guessed.
 from omarchy_computer import commitment
@@ -377,7 +378,8 @@ class Server(socketserver.StreamRequestHandler):
   def handle(self):
     self.wfile.write(b"* OK ready\r\n")
     for line in self.rfile:
-      tag, what = line.decode().split(" ", 1)
+      tag, _, what = line.decode("latin-1").partition(" ")
+      if not what: return  # the TLS that is tried first
       verb = what.split()[0].upper()
       if verb == "CAPABILITY": self.wfile.write(b"* CAPABILITY IMAP4REV1\r\n")
       elif verb == "LOGIN" and '"secret"' not in what:
@@ -1111,10 +1113,11 @@ with answer("document.getElementById('left').innerText = 'Order within 2 hrs 9 m
   run(*buy)
 assert "Placed" in run("read")["text"]
 order_tab.conn.sock.close()
-# Something swapped at the same price is another order, and so is another time of day.
+# Something swapped at the same price is another order, and so is another time of day, or terms that nobody was shown.
 html(ORDER.replace("<table>", "<p id=item>Batteries AA</p><p id=when>Departure 10:30</p><table>"))
 order_tab = browser.Tab(browser.Connection(start=False))
-for script in ("document.getElementById('item').innerText = 'Batteries AAA'", "document.getElementById('when').innerText = 'Departure 18:45'"):
+for script in ("document.getElementById('item').innerText = 'Batteries AAA'", "document.getElementById('when').innerText = 'Departure 18:45'",
+               "document.getElementById('when').insertAdjacentHTML('afterend', '<p>Renews at $30/month</p>')"):
   with answer(script):
     try:
       run(*buy)
@@ -1183,6 +1186,20 @@ with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
   assert kept not in json.dumps([run("controls"), run("read")]), "a field the page turned readable was told"
   (tools / "secret-tool").write_text("#!/bin/bash\necho locked >&2\nexit 1\n")
   run("reload")
+  join_tab = browser.Tab(browser.Connection(start=False))
+  for page, field, takes in (("<h1>Welcome</h1><form><input type=password aria-label=Password><button>Continue</button></form>", "Password", False),
+                             ("<h1>Create your account</h1><form><input type=password aria-label=Password><button>Continue</button></form>", "Password", True),
+                             ("<h1>New here? Join</h1><form><input type=password aria-label=Password><a>Forgot password?</a><button>Continue</button></form>", "Password", False),
+                             ("<h1>Change password</h1><input type=password aria-label=Now autocomplete='section-new-password current-password'>", "Now", False)):
+    join_tab.js(f"document.title = 'Site', document.body.innerHTML = {json.dumps(page)}")
+    n = next(c["n"] for c in run("controls")["controls"] if c["name"] == field)
+    assert join_tab.js(f"window.__omarchy.takesNewPassword({n})") is takes, page
+  join_tab.js("""document.body.innerHTML = '<iframe srcdoc="<input type=password aria-label=Framed autocomplete=new-password>"></iframe>'""")
+  assert until(lambda: any(c["name"] == "Framed" for c in run("controls")["controls"]))
+  n = next(c["n"] for c in run("controls")["controls"] if c["name"] == "Framed")
+  assert join_tab.js(f"window.__omarchy.putSecret({n}, 'abc')", acts=True) and join_tab.js(f"window.__omarchy.holds({n}, 'abc')"), "a field in a frame took no password"
+  join_tab.conn.sock.close()
+  run("reload")
   try:
     run("press", "Password", "--new-password")
     raise AssertionError("a password that could not be saved must not be used")
@@ -1217,6 +1234,7 @@ class Shop(http.server.BaseHTTPRequestHandler):
             "/shop": f"<title>Shop</title><iframe src='http://localhost:{port}/frame'></iframe>" + pay,
             "/srcdoc": "<title>S</title><iframe srcdoc='<input autocomplete=cc-number>'></iframe>" + pay,
             "/picky": "<title>Picky</title>" + fields.replace('placeholder="MM / YY"', "oninput=\"this.value=''\"") + "<input autocomplete=cc-name value=Ann>" + tell + pay,
+            "/whole": "<title>Whole</title><form onsubmit='return false'>" + fields.replace("autocomplete=cc-exp", "autocomplete=cc-name") + "<select autocomplete=cc-exp-month><option>Month<option>03<option>04</select><select autocomplete=cc-exp-year><option>Year<option>2039</select>" + tell + pay + "</form>",
             "/two": "<title>Two</title>" + fields + f"<iframe src='http://localhost:{port}/frame'></iframe>" + pay}.get(self.path, "")
     self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(("<!doctype html>" + body).encode())
 shop = http.server.ThreadingHTTPServer(("0.0.0.0", 0), Shop)
@@ -1256,6 +1274,13 @@ for page, kept, words in (("shop", None, "saved none"), ("two", CARD, "more than
       raise AssertionError("no card should be filled in")
     except ComputerError as error:
       assert words in str(error) and not approve.called, error
+# What the card fills in beside its number is no change to the order.
+paid.clear()
+run("open", f"http://{at}/whole")
+assert until(lambda: typed() == 5), typed()
+with patch.object(card, "saved", return_value=CARD), answer():
+  run(*pay)
+assert until(lambda: paid) and paid[0][1:] == ["Ida Holm", "737"], paid
 # A card the page does not take is not left in it, and one that is shown again in a plain field is drawn as dots.
 run("open", f"http://{at}/picky")
 assert until(lambda: typed() == 3), typed()
@@ -1267,9 +1292,9 @@ with patch.object(card, "saved", return_value=CARD), answer():
     assert "did not take the card's expiry" in str(error), error
 picky = browser.Tab(browser.Connection(start=False))
 assert picky.js("[...document.querySelectorAll('input')].map(i => i.value).join('')") == "Ann", "a card was left on the page, or what the person wrote was not"
-picky.js("document.body.insertAdjacentHTML('afterbegin', '<input id=again autocomplete=cc-number value=4242424242424242>')")
+picky.js("document.body.insertAdjacentHTML('afterbegin', '<input id=again autocomplete=cc-number value=4242424242424242><input id=review readonly name=card-number value=4242424242424242>')")
 run("screenshot")
-assert picky.js("getComputedStyle(document.getElementById('again')).webkitTextSecurity") == "disc"
+assert picky.js("['again', 'review'].map(id => getComputedStyle(document.getElementById(id)).webkitTextSecurity)") == ["disc", "disc"]
 picky.conn.sock.close()
 
 # With Link or Shop, the card is one of theirs for the exact total, asked for once and only when they approved it there.
@@ -1343,6 +1368,25 @@ with answer() as approve:
     assert "buy N" in str(error) and not approve.called, error
   assert "Placed" in step('buy "Place your order" = "2 packs of batteries"')[0]
 approve.assert_called_once()
+
+# It opens no file of the person's that they did not name, and works on in the tab its own command ended in.
+try:
+  step("open file:///etc/hostname")
+  raise AssertionError("a local file was opened for a web task")
+except ComputerError as error:
+  assert "did not ask for" in str(error), error
+import contextlib
+turn = []
+@contextlib.contextmanager
+def our_turn():
+  turn.append(1)
+  try: yield
+  finally: turn.clear()
+with patch.object(browser, "_one_command", our_turn), patch.object(browser, "current", side_effect=lambda: "ours" if turn else "theirs"), \
+     patch.object(browser, "_run", return_value=({}, False)), patch.object(browser, "render", return_value=""):
+  runner = webpilot.WebRunner()
+  runner.run("controls", [])
+  assert runner.tab == "ours", runner.tab
 
 # A site's check that a person is there is put to them, and do goes on once they answered it. It never answers for them.
 CHECK = """<title>Check</title><label><input type=checkbox onchange="setTimeout(() => { document.title = 'Shop'; document.body.innerHTML = '<button>Batteries</button>' }, 300)"> I am human</label>"""
@@ -1960,7 +2004,11 @@ tab = browser.Tab(browser.Connection(start=False))
 tab.js(f"document.body.insertAdjacentHTML('beforeend', '<a target=_blank style=\"position:fixed;left:-900px\" href=\"http://{at}/shop?apart\">Closed apart</a>')")
 apart = run("press", "Closed apart")
 assert apart["opened"][0]["url"].endswith("?apart") and apart["opened"][0].get("from_page") and not run("read")["url"].endswith("?apart"), apart
-run("close", str(apart["opened"][0]["n"]))
+run("tab", str(apart["opened"][0]["n"]))
+new_tab = browser.Tab(browser.Connection(start=False))
+assert new_tab.js("window.opener") is None, "a link was opened with a hold on the page it came from"
+new_tab.conn.sock.close()
+run("close")
 # A site that says it does not allow agents is left to the person, whatever the model would press.
 html("<p>Continued access by an unauthorized AI agent violates our Conditions of Use.</p><p>" + "Read on. " * 300 + "</p><button onclick=\"document.title='On'\">Continue</button>")
 pilot = webpilot.WebPilot(None, "Buy batteries")

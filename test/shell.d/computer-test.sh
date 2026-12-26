@@ -726,7 +726,7 @@ with patch.object(hypr, "monitors", return_value=[screen]), patch.object(hypr, "
   assert pointed.place() is None, "on another workspace"
   # Nothing is looked for there until Hyprland tells of a change.
   told, looked = Path(tempfile.mkdtemp()) / "events", []
-  with socket.socket(socket.AF_UNIX) as hyprland, patch.object(note.watch, "_socket_path", return_value=told), patch("builtins.print"), patch.object(note.Followed, "of", return_value=pointed), \
+  with socket.socket(socket.AF_UNIX) as hyprland, patch.object(note.watch, "_socket_path", return_value=told), patch.object(note, "GONE", 0.4), patch("builtins.print"), patch.object(note.Followed, "of", return_value=pointed), \
        patch.object(pointed, "alive", return_value=True), patch.object(pointed, "place", side_effect=lambda: looked.append(1)):
     hyprland.bind(str(told))
     hyprland.listen()
@@ -736,6 +736,9 @@ with patch.object(hypr, "monitors", return_value=[screen]), patch.object(hypr, "
     events, _ = hyprland.accept()
     _time.sleep(0.6)
     assert len(looked) <= 2, looked
+    events.sendall(b"workspace>>2\n")
+    _time.sleep(0.2)
+    assert len(looked) > 2 and following.is_alive(), "a note was gone after a while on another workspace"
     events.close()
     following.join(5)
     assert not following.is_alive()

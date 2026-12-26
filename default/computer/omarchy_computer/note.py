@@ -160,5 +160,7 @@ def follow(reference: str) -> None:
     elif events is None:  # on another workspace: nothing to look for until Hyprland tells of a change, from here on
       events = socket.socket(socket.AF_UNIX)
       events.connect(str(watch._socket_path()))
-    elif select.select([events], [], [], 60)[0] and not events.recv(65536):
-      return
+    else:
+      if select.select([events], [], [], 60)[0] and not events.recv(65536):
+        return
+      seen = time.monotonic()  # it was not looked for meanwhile, so it is not gone for that long

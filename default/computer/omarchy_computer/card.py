@@ -16,7 +16,7 @@ from .errors import ComputerError
 NAMES = ["application", "omarchy-agent-browser", "kind", "payment-card"]
 LOCAL = ("localhost", "127.0.0.1", "::1")
 
-# The empty card fields a document shows, kept for filling. A site's own mark for a field comes before its words.
+# The card fields a document shows, kept for filling where they are empty and for hiding what they hold. A site's own mark for a field comes before its words.
 FIELDS_JS = r"""(() => {
   const KINDS = [["number", /cc-number|card.?(?:number|no\b)|\bccn(?:um)?\b/i], ["code", /cc-csc|\bcv[cv]2?\b|\bcsc\b|security.?code|verification.?(?:code|value)/i],
     ["month", /cc-exp-month|exp\w*.{0,6}month|\bmonth\b|\bmm\b(?!\s*\/)/i], ["year", /cc-exp-year|exp\w*.{0,6}year|\byear\b|^yy(?:yy)?$/i],
@@ -30,7 +30,7 @@ FIELDS_JS = r"""(() => {
     for (const el of root.querySelectorAll("*")) {
       if (el.shadowRoot) walk(el.shadowRoot)
       if (!el.matches("input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]), select")) continue
-      if (!shown(el) || el.matches(":disabled, [readonly]")) continue
+      if (!shown(el)) continue
       const mark = (el.getAttribute("autocomplete") || "").split(/\s+/).find(w => w.startsWith("cc-"))
       const words = mark ? [mark] : [[...(el.labels || [])].map(l => l.innerText).join(" "), el.getAttribute("aria-label"), el.name, el.id, el.placeholder]
       const said = words.filter(Boolean).map(w => w.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, mark ? "-" : " "))
@@ -40,7 +40,7 @@ FIELDS_JS = r"""(() => {
   }
   walk(document)
   window.__omarchyCard = found.map(f => f.el)
-  return found.map(({ el, kind }, i) => ({ i, kind, select: el.tagName === "SELECT", empty: el.tagName === "SELECT" || !el.value,
+  return found.map(({ el, kind }, i) => ({ i, kind, select: el.tagName === "SELECT", empty: !el.matches(":disabled, [readonly]") && (el.tagName === "SELECT" || !el.value),
     long: /yyyy/i.test(el.placeholder || "") || (kind === "year" && el.maxLength === 4) }))
 })()"""
 
