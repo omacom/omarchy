@@ -22,13 +22,15 @@ fi
 MIME_TYPE=$(file -b --mime-type "$BACKGROUND")
 BACKGROUND_VALID=false
 if [[ $MIME_TYPE == "image/svg+xml" ]]; then
-  BACKGROUND_VALID=true
-elif [[ $MIME_TYPE == image/* ]]; then
-  magick identify -quiet "$BACKGROUND[0]" >/dev/null 2>&1 && BACKGROUND_VALID=true
-fi
-if [[ $BACKGROUND_VALID == false ]] &&
-  ffmpeg -v error -i "$BACKGROUND" -frames:v 1 -f null - >/dev/null 2>&1; then
-  BACKGROUND_VALID=true
+  /usr/bin/python3 -I -c 'import sys, xml.etree.ElementTree as ET; root = ET.parse(sys.argv[1]).getroot(); sys.exit(0 if root.tag in ("svg", "{http://www.w3.org/2000/svg}svg") else 1)' "$BACKGROUND" >/dev/null 2>&1 && BACKGROUND_VALID=true
+else
+  if [[ $MIME_TYPE == image/* ]]; then
+    magick identify -quiet "$BACKGROUND[0]" >/dev/null 2>&1 && BACKGROUND_VALID=true
+  fi
+  if [[ $BACKGROUND_VALID == false ]] &&
+    ffmpeg -v error -i "$BACKGROUND" -map 0:V:0 -frames:v 1 -f null - >/dev/null 2>&1; then
+    BACKGROUND_VALID=true
+  fi
 fi
 
 if [[ $BACKGROUND_VALID == false ]]; then
