@@ -67,3 +67,23 @@ refuses hypr/..
 refuses /etc/passwd
 
 pass "refresh-config rejects paths escaping .config"
+
+mkdir -p "$tmpdir/bin"
+keys="$tmpdir/herdr-app/keys.json"
+mkdir -p "${keys%/*}"
+refresh_keys() {
+  HERDR_APP_HOME="${keys%/*}" PATH="$tmpdir/bin:$PATH" "$ROOT/bin/omarchy-refresh-herdr-app"
+}
+printf '#!/bin/bash\necho 123\n' >"$tmpdir/bin/date"
+chmod +x "$tmpdir/bin/date"
+echo first >"$keys"
+refresh_keys || fail "refresh Herdr keys"
+echo second >"$keys"
+chmod 444 "$keys"
+refresh_keys || fail "refresh Herdr keys twice"
+grep -qx first "$keys".bak.* && grep -qx second "$keys".bak.* || fail "both edits survive same-second refreshes"
+rm "$keys"
+mkdir "$keys"
+refresh_keys 2>/dev/null && fail "a directory cannot be the Herdr key file"
+[[ ! -e $keys/keys.json ]] || fail "refresh never nests a key file"
+pass "Herdr refresh protects key backups"
