@@ -29,79 +29,42 @@ if [[ -e $chrome_conf && $conf -ef $chrome_conf ]]; then
   exit 0
 fi
 
-# Parse switches identically to /usr/bin/chromium (chromium.sh): strip CR, skip
-# blank and full-line comment lines, and split shell-style quotes via xargs
-# without performing any expansion. Use sed (not grep) so empty or comment-only
-# files succeed while xargs quote errors still fail wait.
-flags=()
-exec 3< <(tr -d '\r' <"$conf" | sed -E '/^[[:space:]]*(#|$)/d' | xargs -r printf '%s\0' 2>/dev/null)
-parse_pid=$!
-mapfile -d '' flags <&3
-exec 3<&-
-if ! wait "$parse_pid"; then
-  # Unbalanced quotes in a user-edited file: leave it untouched.
-  exit 0
-fi
+# Use the launcher's quoting rules. Check xargs itself because mapfile
+# also succeeds when an unmatched quote cuts the argument list short.
+mapfile -d '' flags < <(sed -E '/^[[:space:]]*(#|$)/d' "$conf" | tr -d '\r' | xargs -r printf '%s\0' 2>/dev/null)
+wait "$!" || exit 0
 
-# Add a line, starting a new one first if the file doesn't end in a newline.
-append_line() {
-  if [[ -s $1 && -n $(tail -c1 "$1") ]]; then
-    echo >>"$1" || return
-  fi
-  printf '%s\n' "$2" >>"$1"
-}
+angle=--use-angle=vulkan
+graphite=--enable-skia-graphite
+backend=--skia-graphite-dawn-backend=vulkan
+disabled_features='(^|,)[[:space:]]*SkiaGraphite[[:space:]]*([,:<]|$)'
 
-feature_list_has() {
-  local list=$1 target=$2 item name
-  local IFS=,
-  for item in $list; do
-    name=${item%%[:<]*}
-    [[ $name == "$target" ]] && return 0
-  done
-  return 1
-}
-
-has_angle=0
-has_graphite_enable=0
-has_graphite_backend=0
-graphite_disabled=0
-
-for flag in "${flags[@]+"${flags[@]}"}"; do
+for flag in "${flags[@]}"; do
+  # Chromium accepts a single dash too. After -- it treats switches as URLs or paths.
+  [[ $flag == -[!-]* ]] && flag=-$flag
   case $flag in
-  --use-angle=*)
-    has_angle=1
-    ;;
-  --enable-skia-graphite)
-    has_graphite_enable=1
-    ;;
-  --disable-skia-graphite)
-    graphite_disabled=1
-    ;;
-  --skia-graphite-dawn-backend=* | --skia-graphite-vulkan-backend)
-    has_graphite_backend=1
-    ;;
+  --) exit 0 ;;
+  --use-angle=*) angle="" ;;
+  --enable-skia-graphite) graphite="" ;;
+  --skia-graphite-dawn-backend=* | --skia-graphite-vulkan-backend) backend="" ;;
+  --disable-skia-graphite) graphite="" backend="" ;;
   --disable-features=*)
-    if feature_list_has "${flag#--disable-features=}" SkiaGraphite; then
-      graphite_disabled=1
+    if [[ ${flag#*=} =~ $disabled_features ]]; then
+      graphite="" backend=""
     fi
     ;;
   esac
 done
 
-if (( ! has_angle )); then
-  append_line "$conf" '--use-angle=vulkan'
-fi
-
-# Respect an explicit user opt-out via --disable-skia-graphite or
-# --disable-features=...SkiaGraphite. On Linux, Chromium gates Graphite on the
-# explicit --enable-skia-graphite switch (IsSkiaGraphiteSupportedByDevice
-# rejects --enable-features=SkiaGraphite alone) and selects the Dawn backend via
-# --skia-graphite-dawn-backend=vulkan.
-if (( ! graphite_disabled )); then
-  if (( ! has_graphite_enable )); then
-    append_line "$conf" '--enable-skia-graphite'
+[[ -n $angle$graphite$backend ]] || exit 0
+# A trailing escape can join the first new switch to the user's last argument.
+[[ $(tail -n1 "$conf") == *\\ ]] && exit 0
+{
+  if [[ -n $(tail -c1 "$conf") ]]; then
+    echo
   fi
-  if (( ! has_graphite_backend )); then
-    append_line "$conf" '--skia-graphite-dawn-backend=vulkan'
-  fi
-fi
+  for flag in "$angle" "$graphite" "$backend"; do
+    [[ -n $flag ]] || continue
+    printf '%s\n' "$flag"
+  done
+} >>"$conf"

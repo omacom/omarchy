@@ -596,3 +596,74 @@ HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/om
 [[ $(cat "$vdec_chromium_conf") == "$vdec_before" ]] ||
   fail "omarchy-install-video-decode must be idempotent" "$(cat "$vdec_chromium_conf")"
 pass "Snapdragon video-decode setup configures V4L2 features idempotently"
+
+apple_bin="$test_tmp/apple-bin"
+apple_config="$test_tmp/apple-config"
+mkdir -p "$apple_bin" "$apple_config"
+printf '#!/bin/bash\n[[ ${MOCK_APPLE:-1} == 1 ]]\n' >"$apple_bin/omarchy-hw-aarch64-apple"
+chmod +x "$apple_bin/omarchy-hw-aarch64-apple"
+
+setup_apple_gpu() {
+  XDG_CONFIG_HOME="$apple_config" PATH="$apple_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-install-apple-chromium-gpu"
+}
+
+chromium_conf="$apple_config/chromium-flags.conf"
+chrome_conf="$apple_config/chrome-flags.conf"
+setup_apple_gpu
+[[ ! -e $chromium_conf ]] || fail "GPU setup leaves a missing flags file alone"
+cp "$ROOT/config/chromium-flags.conf" "$chromium_conf"
+cp "$ROOT/config/chrome-flags.conf" "$chrome_conf"
+MOCK_APPLE=0 setup_apple_gpu
+cmp -s "$ROOT/config/chromium-flags.conf" "$chromium_conf" || fail "non-Apple hosts keep the shipped flags"
+pass "Apple GPU setup skips missing files and other platforms"
+
+angle=--use-angle=vulkan
+graphite=--enable-skia-graphite
+backend=--skia-graphite-dawn-backend=vulkan
+
+# Check both the original arguments and exactly which defaults were appended.
+check_apple_flags() {
+  local input=$1
+  shift
+  printf '%s' "$input" >"$chromium_conf"
+  cp "$chromium_conf" "$test_tmp/expected"
+  if (( $# )); then
+    if [[ -n $input && $input != *$'\n' ]]; then
+      echo >>"$test_tmp/expected"
+    fi
+    printf '%s\n' "$@" >>"$test_tmp/expected"
+  fi
+  setup_apple_gpu
+  cmp -s "$test_tmp/expected" "$chromium_conf" || fail "unexpected GPU flags for '$input'" "$(cat "$chromium_conf")"
+  setup_apple_gpu
+  cmp -s "$test_tmp/expected" "$chromium_conf" || fail "GPU setup must be idempotent for '$input'"
+}
+
+check_apple_flags "$(cat "$ROOT/config/chromium-flags.conf")"$'\n' "$angle" "$graphite" "$backend"
+check_apple_flags '' "$angle" "$graphite" "$backend"
+check_apple_flags $'# --use-angle=gl --disable-skia-graphite\n\n' "$angle" "$graphite" "$backend"
+check_apple_flags $'--use-angle=gles-egl\n--skia-graphite-dawn-backend=opengles' "$graphite"
+check_apple_flags '--skia-graphite-vulkan-backend' "$angle" "$graphite"
+check_apple_flags '-use-angle=gl -disable-skia-graphite'
+check_apple_flags '--disable-skia-graphite' "$angle"
+check_apple_flags '--disable-features=Foo,SkiaGraphite,Bar' "$angle"
+check_apple_flags '--disable-features="Foo, SkiaGraphite, Bar"' "$angle"
+check_apple_flags '"--use-angle=gles-egl" "--skia-graphite-dawn-backend=opengles" "--disable-skia-graphite"'
+check_apple_flags '--user-agent="test --enable-skia-graphite --use-angle=gl value"' "$angle" "$graphite" "$backend"
+check_apple_flags '--user-agent="draft'
+check_apple_flags '--user-agent=abc\'
+check_apple_flags '--'
+cmp -s "$ROOT/config/chrome-flags.conf" "$chrome_conf" || fail "only Chromium should get Apple GPU flags"
+pass "Apple GPU defaults preserve quoted arguments, overrides and opt-outs"
+
+ln -sfn "$chrome_conf" "$chromium_conf"
+setup_apple_gpu
+ln -f "$chrome_conf" "$chromium_conf"
+setup_apple_gpu
+cmp -s "$ROOT/config/chrome-flags.conf" "$chrome_conf" || fail "Apple GPU flags must not reach Chrome through a link"
+cp "$ROOT/config/chromium-flags.conf" "$test_tmp/read-only"
+chmod 444 "$test_tmp/read-only"
+ln -sfn "$test_tmp/read-only" "$chromium_conf"
+setup_apple_gpu
+cmp -s "$ROOT/config/chromium-flags.conf" "$test_tmp/read-only" || fail "read-only dotfiles must stay untouched"
+pass "Apple GPU setup skips shared Chrome files and read-only symlinks"

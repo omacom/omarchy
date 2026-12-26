@@ -74,6 +74,10 @@ declare -A flags=(
 )
 for browser in chromium chrome edge brave brave-origin firefox zen ladybird; do
   run apple "$ROOT/bin/omarchy-install-browser" "$browser" || fail "apple: $browser installs" "$(cat "$tmp/output")"
+  if [[ $browser == "chromium" ]]; then
+    grep -Fxq -- '--enable-skia-graphite' "$tmp/home/.config/chromium-flags.conf" ||
+      fail "apple: installing Chromium enables Graphite"
+  fi
   [[ $(grep -c '^post-install ' "$tmp/calls") == 1 ]] && grep -qx "post-install $browser" "$tmp/calls" ||
     fail "apple: a $browser install runs post-install $browser once" "$(cat "$tmp/calls")"
   [[ $(cat "$tmp/flags-at-hook") == "${flags[$browser]}" ]] ||
