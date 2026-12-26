@@ -43,7 +43,7 @@ interface Tag {
 }
 
 function parseTag(raw: string): Tag | null {
-  const match = /^<\s*(\/)?\s*([a-zA-Z][a-zA-Z0-9-]*)([\s\S]*?)\/?\s*>$/.exec(raw);
+  const match = /^<\s*(\/)?\s*([a-zA-Z][a-zA-Z0-9-]*)([\s\S]*)>$/.exec(raw);
   if (!match) return null;
   const attrs: Record<string, string> = {};
   const attrPattern = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
@@ -64,7 +64,7 @@ function resolveUrl(href: string, base: string | undefined): string {
 }
 
 // A tag, with > allowed inside its quoted attribute values.
-const TAG = /<(?:[^>"']|"[^"]*"|'[^']*')*>|[^<]+|</g;
+const TAG = /<(?=[!?]|\/?[a-zA-Z])(?:[^>"']|"[^"]*"|'[^']*')*>|[^<]+|</g;
 
 // Elements whose content is text rather than markup end at their first closing
 // tag, so they go before tokenizing: a < in a script must not open a tag.
@@ -92,8 +92,14 @@ export function titleOf(html: string): string | undefined {
 // next to nothing (a stub some layouts leave), and otherwise its <body>.
 export function htmlToMarkdown(html: string, baseUrl?: string): string {
   const source = withoutRawText(html);
-  const baseHref = /<base\s(?:[^>"']|"[^"]*"|'[^']*')*?href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(source);
-  const base = baseHref ? resolveUrl(decodeEntities(baseHref[1] ?? baseHref[2] ?? baseHref[3]), baseUrl) : baseUrl;
+  let base = baseUrl;
+  for (const [raw] of source.matchAll(/<base\s(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
+    const href = parseTag(raw)?.attrs.href;
+    if (href !== undefined) {
+      base = resolveUrl(href, baseUrl);
+      break;
+    }
+  }
   const body = inner(source, "body") ?? source;
 
   const focused = inner(body, "main") ?? inner(body, "article");
@@ -106,6 +112,12 @@ export function htmlToMarkdown(html: string, baseUrl?: string): string {
   return convert(body, base);
 }
 
+// A code delimiter must be longer than any run of backticks in its content.
+function codeFence(code: string, minimum: number): string {
+  const longest = (code.match(/`+/g) ?? []).reduce((max, run) => Math.max(max, run.length), 0);
+  return "`".repeat(Math.max(minimum, longest + 1));
+}
+
 function convert(source: string, baseUrl: string | undefined): string {
   const tokens = source.match(TAG) ?? [];
 
@@ -113,6 +125,7 @@ function convert(source: string, baseUrl: string | undefined): string {
   let dropDepth = 0;
   let dropTag = "";
   let preDepth = 0;
+  let inCode = false;
   const lists: Array<{ ordered: boolean; index: number }> = [];
   const links: Array<{ href: string; start: number }> = [];
   let fenceAt = 0;
@@ -161,6 +174,11 @@ function convert(source: string, baseUrl: string | undefined): string {
     const inner = out.slice(start + marker.length);
     if (inner.trim() === "") {
       out = out.slice(0, start) + inner;
+    } else if (marker === "`" && inner.includes("`")) {
+      const code = inner.trimEnd();
+      const fence = codeFence(code, 1);
+      const pad = code.startsWith("`") || code.endsWith("`") ? " " : "";
+      out = out.slice(0, start) + fence + pad + code + pad + fence + inner.slice(code.length);
     } else {
       const trailing = /\s*$/.exec(inner)![0];
       out = out.slice(0, out.length - trailing.length) + marker + trailing;
@@ -185,7 +203,8 @@ function convert(source: string, baseUrl: string | undefined): string {
     out += collapsed;
   };
 
-  for (const token of tokens) {
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
     if (token[0] !== "<" || token === "<") {
       if (dropDepth > 0) continue;
       appendText(decodeEntities(token));
@@ -217,6 +236,8 @@ function convert(source: string, baseUrl: string | undefined): string {
     }
 
     const name = tag.name;
+    // Highlighted code often links symbols or emphasizes keywords.
+    if ((preDepth > 0 || inCode) && ["a", "strong", "b", "em", "i"].includes(name)) continue;
     if (/^h[1-6]$/.test(name)) {
       ensureBreak(2);
       if (!tag.closing && !flat()) out += `${"#".repeat(Number(name[1]))} `;
@@ -237,11 +258,8 @@ function convert(source: string, baseUrl: string | undefined): string {
         if (tag.closing) {
           if (preDepth > 0) preDepth--;
           if (preDepth === 0) {
-            // The fence has to outrun any backticks in the code, such as a
-            // Markdown example's own fences.
             const code = out.slice(out.indexOf("\n", fenceAt) + 1);
-            const longest = (code.match(/`+/g) ?? []).reduce((max, run) => Math.max(max, run.length), 0);
-            const fence = "`".repeat(Math.max(3, longest + 1));
+            const fence = codeFence(code, 3);
             out = out.slice(0, fenceAt) + fence + out.slice(fenceAt + 3).replace(/\n*$/, "") + "\n" + fence;
             ensureBreak(2);
           }
@@ -257,6 +275,15 @@ function convert(source: string, baseUrl: string | undefined): string {
         continue;
       case "code":
         if (preDepth === 0) {
+          // Adjacent spans share one fence so their backticks cannot merge.
+          if (inCode && tag.closing && /^<code[\s>]/i.test(tokens[index + 1] ?? "")) {
+            const next = parseTag(tokens[index + 1]);
+            if (next && next.attrs["aria-hidden"] !== "true") {
+              index++;
+              continue;
+            }
+          }
+          inCode = !tag.closing;
           inline(tag.closing, "`");
         } else if (!tag.closing && out.endsWith("```\n")) {
           // Highlighters put the language on the <code> inside the <pre>.
