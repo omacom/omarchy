@@ -500,3 +500,208 @@ dir=$(cache_case no-runtime)
 [[ $(batch "$dir" XDG_RUNTIME_DIR=) == "bash:w:1 vim:w:1 zen:w:0 " ]] || fail "a batch without a runtime dir still answers"
 [[ -z $(ls -A "$dir/runtime") ]] || fail "a batch without a runtime dir stores nothing"
 pass "a batch without a runtime dir asks pacman and stores nothing"
+
+# Inline pure-bash helpers must agree with the real bin/ commands across
+# present, absent, and custom-env cases without spawning those binaries.
+inline_home="$test_tmp/inline-home"
+mkdir -p "$inline_home/.local/state/omarchy/toggles/hypr" "$inline_home/sleep-conf"
+: >"$inline_home/.local/state/omarchy/toggles/bar-off"
+: >"$inline_home/.local/state/omarchy/toggles/hypr/no-animations.lua"
+printf 'cn\n' >"$inline_home/region-cn"
+
+assert_inline_agrees() {
+  local description="$1" helper="$2"
+  shift 2
+  local real=0 shadowed=0
+  local real_out shadowed_out
+  real_out=$(HOME="$inline_home" OMARCHY_REGION_FILE="$inline_home/region-cn" OMARCHY_SLEEP_CONFIG_DIR="$inline_home/sleep-conf" \
+    PATH="$ROOT/bin:$PATH" "$ROOT/bin/$helper" "$@" 2>/dev/null) || real=$?
+  shadowed_out=$(HOME="$inline_home" OMARCHY_REGION_FILE="$inline_home/region-cn" OMARCHY_SLEEP_CONFIG_DIR="$inline_home/sleep-conf" \
+    XDG_RUNTIME_DIR="" PATH="$stub_dir:$PATH" bash -c "$guard_prelude"$'\n'"$helper \"\$@\"" "$helper" "$@" 2>/dev/null) || shadowed=$?
+  ((real == shadowed)) && [[ $real_out == "$shadowed_out" ]] ||
+    fail "$description" "$helper $*: real=($real,$real_out) shadowed=($shadowed,$shadowed_out)"
+}
+
+for toggle in bar-off missing-toggle ""; do
+  assert_inline_agrees "guard prelude shadows omarchy-toggle-enabled accurately" omarchy-toggle-enabled "$toggle"
+done
+for htoggle in no-animations missing-toggle ""; do
+  assert_inline_agrees "guard prelude shadows omarchy-hyprland-toggle-enabled accurately" omarchy-hyprland-toggle-enabled "$htoggle"
+done
+assert_inline_agrees "guard prelude shadows omarchy-hw-x86 accurately" omarchy-hw-x86
+assert_inline_agrees "guard prelude shadows omarchy-hw-aarch64 accurately" omarchy-hw-aarch64
+assert_inline_agrees "guard prelude shadows omarchy-region accurately" omarchy-region
+assert_inline_agrees "guard prelude shadows omarchy-region-global accurately" omarchy-region-global
+assert_inline_agrees "guard prelude shadows omarchy-region-cn accurately" omarchy-region-cn
+assert_inline_agrees "guard prelude shadows omarchy-sleep-disabled when absent" omarchy-sleep-disabled
+: >"$inline_home/sleep-conf/omarchy-sleep-disabled.conf"
+assert_inline_agrees "guard prelude shadows omarchy-sleep-disabled when present" omarchy-sleep-disabled
+
+# Verify those helpers never spawn the external bin/ command inside the batch.
+inline_probe_bin="$test_tmp/inline-probe-bin"
+mkdir -p "$inline_probe_bin"
+: >"$test_tmp/inline-spawns"
+for cmd in omarchy-toggle-enabled omarchy-hyprland-toggle-enabled omarchy-hw-x86 omarchy-hw-aarch64 omarchy-region omarchy-region-global omarchy-region-cn omarchy-sleep-disabled; do
+  cat >"$inline_probe_bin/$cmd" <<STUB
+#!/bin/bash
+echo "$cmd" >>"$test_tmp/inline-spawns"
+exit 1
+STUB
+  chmod +x "$inline_probe_bin/$cmd"
+done
+inline_script=$(menu_js 'return menu.guardScript({
+  t1: { id: "t1", when: "omarchy-toggle-enabled bar-off" },
+  t2: { id: "t2", when: "omarchy-hyprland-toggle-enabled no-animations" },
+  r1: { id: "r1", when: "omarchy-region-global" },
+  r2: { id: "r2", when: "omarchy-region-cn" },
+  r3: { id: "r3", checked: "[[ $(omarchy-region) == cn ]]" },
+  a1: { id: "a1", when: "omarchy-hw-x86 || omarchy-hw-aarch64" },
+  s1: { id: "s1", when: "omarchy-sleep-disabled" }
+})')
+HOME="$inline_home" OMARCHY_REGION_FILE="$inline_home/region-cn" OMARCHY_SLEEP_CONFIG_DIR="$inline_home/sleep-conf" \
+  XDG_RUNTIME_DIR="" PATH="$inline_probe_bin:$stub_dir:$PATH" bash -c "$inline_script" >/dev/null
+[[ ! -s $test_tmp/inline-spawns ]] ||
+  fail "inlined menu guard helpers do not spawn external binaries" "$(cat "$test_tmp/inline-spawns")"
+pass "inlined guard helpers agree with bin/ and avoid spawning external commands"
+
+# Repeated boolean predicates (e.g. omarchy-hw-laptop) run once per batch
+# instead of once per row, while still passing through when given arguments.
+pred_bin="$test_tmp/pred-bin"
+mkdir -p "$pred_bin"
+: >"$test_tmp/pred-calls"
+cat >"$pred_bin/omarchy-hw-laptop" <<STUB
+#!/bin/bash
+printf "laptop:%s\n" "\$*" >>"$test_tmp/pred-calls"
+[[ \$# == 0 ]]
+STUB
+chmod +x "$pred_bin/omarchy-hw-laptop"
+pred_script=$(menu_js 'return menu.guardScript({
+  a: { id: "a", when: "omarchy-hw-laptop" },
+  b: { id: "b", when: "! omarchy-hw-laptop" },
+  c: { id: "c", when: "omarchy-hw-laptop && true" },
+  d: { id: "d", when: "omarchy-hw-laptop --extra" }
+})')
+pred_out=$(XDG_RUNTIME_DIR="" PATH="$pred_bin:$stub_dir:$PATH" bash -c "$pred_script" | sort | tr '\n' ' ')
+[[ $pred_out == "a:w:1 b:w:0 c:w:1 d:w:0 " ]] ||
+  fail "deduplicated guard predicates preserve exit status and arg passthrough" "$pred_out"
+(( $(grep -cx "laptop:" "$test_tmp/pred-calls") == 1 )) ||
+  fail "repeated 0-arg guard predicate runs only once per batch" "$(cat "$test_tmp/pred-calls")"
+(( $(grep -cx "laptop:--extra" "$test_tmp/pred-calls") == 1 )) ||
+  fail "guard predicate with arguments falls through to the real binary" "$(cat "$test_tmp/pred-calls")"
+pass "repeated boolean guard predicates run once per batch and fall through on args"
+
+# Precomputed readers from QML shell state match omarchy-bar/dock/shell CLI
+# output and eliminate spawning those readers in guardScript.
+run_node_test <<'JS'
+const fs = require('fs')
+const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
+
+assertEqual(typeof menu.precomputedGuardReaders, 'function', 'MenuModel exports precomputedGuardReaders')
+
+const cfg = {
+  version: 1,
+  bar: {
+    position: 'bottom',
+    background: 'glassy',
+    layout: {
+      center: [{ id: 'omarchy.clock', format: 'HH:mm', verticalFormat: 'HH\nmm' }],
+      right: [{ id: 'omarchy.power', showPercentage: true }]
+    }
+  },
+  dock: {
+    position: 'left',
+    background: 'none',
+    visibility: 'HIDDEN'
+  }
+}
+const pre = menu.precomputedGuardReaders(cfg, true, ['omarchy.audio', 'omarchy.network'])
+assertEqual(pre['omarchy-bar position'], 'bottom', 'precomputed bar position')
+assertEqual(pre['omarchy-bar background'], 'glassy', 'precomputed bar background')
+assertEqual(pre['omarchy-bar get omarchy.power showPercentage'], 'true', 'precomputed power showPercentage')
+assertEqual(pre['omarchy-bar get omarchy.clock format'], 'HH:mm', 'precomputed clock format')
+assertEqual(pre['omarchy-bar get omarchy.clock verticalFormat'], 'HH\nmm', 'precomputed clock verticalFormat')
+assertEqual(pre['omarchy-dock position'], 'left', 'precomputed dock position')
+assertEqual(pre['omarchy-dock background'], 'none', 'precomputed dock background')
+assertEqual(pre['omarchy-dock visibility'], 'hidden', 'precomputed dock visibility trims and lowercases')
+assertEqual(pre['omarchy-shell notifications isDnd'], 'on', 'precomputed notifications DND')
+assertEqual(pre['omarchy-shell shell listOpenablePanels'], 'omarchy.audio omarchy.network', 'precomputed openable panels')
+
+const legacy = menu.precomputedGuardReaders({ bar: { transparent: false }, dock: { backdrop: true, autohide: true } }, false, [])
+assertEqual(legacy['omarchy-bar position'], 'top', 'legacy bar position defaults to top')
+assertEqual(legacy['omarchy-bar background'], 'opaque', 'legacy bar transparent:false maps to opaque')
+assertEqual(legacy['omarchy-bar get omarchy.power showPercentage'], '', 'missing bar widget option maps to empty string')
+assertEqual(legacy['omarchy-dock position'], 'bottom', 'legacy dock position defaults to bottom')
+assertEqual(legacy['omarchy-dock background'], 'glassy', 'legacy dock backdrop:true maps to glassy')
+assertEqual(legacy['omarchy-dock visibility'], 'hidden', 'legacy dock autohide:true maps to hidden')
+assertEqual(legacy['omarchy-shell notifications isDnd'], 'off', 'precomputed DND off')
+
+const script = menu.guardScript({
+  barBg: { id: 'barBg', checked: '[[ $(omarchy-bar background) == "glassy" ]]' },
+  dnd: { id: 'dnd', when: '[[ $(omarchy-shell notifications isDnd) == on ]]' },
+  audio: { id: 'audio', when: '[[ " $(omarchy-shell shell listOpenablePanels) " == *" omarchy.audio "* ]]' }
+}, pre)
+assert(!script.includes('<(omarchy-bar background'), 'precomputed bar reader is not spawned')
+assert(!script.includes('<(omarchy-shell notifications isDnd'), 'precomputed notifications reader is not spawned')
+assert(!script.includes('<(omarchy-shell shell listOpenablePanels'), 'precomputed panels reader is not spawned')
+
+// Trailing newlines in precomputed strings are stripped just like $(...).
+const nlPre = menu.precomputedGuardReaders({
+  bar: { layout: { center: [{ id: 'omarchy.clock', format: 'HH:mm\n' }] } }
+})
+const nlScript = menu.guardScript({
+  clock: { id: 'clock', checked: '[[ $(omarchy-bar get omarchy.clock format) == "HH:mm" ]]' }
+}, nlPre)
+assertEqual(
+  require('child_process').execFileSync('bash', ['-c', nlScript], { encoding: 'utf8' }).trim(),
+  'clock:c:1',
+  'precomputed guard readers strip trailing newlines like Bash command substitution'
+)
+assert(!menu.guardPredicates.includes('omarchy-hw-touchpad'), 'stdout-printing omarchy-hw-touchpad is not exit-code-only cached')
+assert(!menu.guardPredicates.includes('omarchy-hw-touchscreen'), 'stdout-printing omarchy-hw-touchscreen is not exit-code-only cached')
+
+const answers = require('child_process').execFileSync('bash', ['-c', script], { encoding: 'utf8' })
+  .trim().split('\n').sort()
+assertDeepEqual(answers, ['audio:w:1', 'barBg:c:1', 'dnd:w:1'], 'precomputed guard script evaluates identically')
+
+JS
+
+# Verify precomputedGuardReaders matches real bin/omarchy-bar and bin/omarchy-dock
+# output on a concrete shell.json, including boolean false options.
+parity_home="$test_tmp/parity-home"
+mkdir -p "$parity_home/.config/omarchy"
+cat >"$parity_home/.config/omarchy/shell.json" <<'JSON'
+{
+  "version": 1,
+  "bar": {
+    "position": "right",
+    "background": "glassy",
+    "layout": {
+      "center": [{ "id": "omarchy.clock", "format": "HH:mm", "verticalFormat": "HH\nmm" }],
+      "right": [{ "id": "omarchy.power", "showPercentage": false }]
+    }
+  },
+  "dock": {
+    "position": "left",
+    "backdrop": false,
+    "autohide": true
+  }
+}
+JSON
+for pair in \
+  "omarchy-bar position" \
+  "omarchy-bar background" \
+  "omarchy-bar get omarchy.power showPercentage" \
+  "omarchy-bar get omarchy.clock format" \
+  "omarchy-bar get omarchy.clock verticalFormat" \
+  "omarchy-dock position" \
+  "omarchy-dock background" \
+  "omarchy-dock visibility"; do
+  cli_out=$(HOME="$parity_home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" bash -c "$pair")
+  js_out=$(node -e '
+    const fs = require("fs"), m = require(process.argv[1])
+    const pre = m.precomputedGuardReaders(JSON.parse(fs.readFileSync(process.argv[2], "utf8")))
+    process.stdout.write(String(pre[process.argv[3]]))
+  ' "$ROOT/shell/plugins/menu/MenuModel.js" "$parity_home/.config/omarchy/shell.json" "$pair")
+  [[ $cli_out == "$js_out" ]] || fail "precomputedGuardReaders agrees with $pair" "cli=$cli_out js=$js_out"
+done
+pass "precomputedGuardReaders agrees with real omarchy-bar and omarchy-dock CLI output"

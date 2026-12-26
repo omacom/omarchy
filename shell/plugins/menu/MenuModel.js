@@ -688,6 +688,79 @@ function guardPackageSnapshot() {
     + 'fi\n'
 }
 
+// Boolean predicates referenced by more than one row in the shipped menu.
+// Evaluated once in parallel during the prelude so the worker subshells reuse
+// the exit code instead of re-spawning the same hardware/status probes.
+var GUARD_PREDICATES = [
+  "omarchy-hw-laptop",
+  "omarchy-hw-tpm2",
+  "omarchy-hw-dell-xps-haptic-touchpad",
+  "omarchy-hw-hybrid-gpu",
+  "omarchy-hyprland-animations-off"
+]
+
+function shellQuote(value) {
+  return "'" + String(value).replace(/'/g, "'\\''") + "'"
+}
+
+// Compute the exact strings `omarchy-bar`, `omarchy-dock`, and `omarchy-shell`
+// readers print, directly from Quickshell's live in-process state so opening
+// the menu does not fork jq or socat back into itself.
+function precomputedGuardReaders(shellConfig, dndOn, openablePanels) {
+  var out = ({})
+
+  if (shellConfig && typeof shellConfig === "object") {
+    var bar = (shellConfig.bar && typeof shellConfig.bar === "object") ? shellConfig.bar : ({})
+    var dock = (shellConfig.dock && typeof shellConfig.dock === "object") ? shellConfig.dock : ({})
+
+    out["omarchy-bar position"] = bar.position ? String(bar.position) : "top"
+    out["omarchy-bar background"] = bar.background
+      ? String(bar.background)
+      : (bar.transparent === false ? "opaque" : "none")
+
+    var barGet = function(id, key) {
+      var layout = (bar.layout && typeof bar.layout === "object") ? bar.layout : null
+      if (!layout) return ""
+      var sections = Object.keys(layout)
+      for (var s = 0; s < sections.length; s++) {
+        var entries = layout[sections[s]]
+        if (!Array.isArray(entries)) continue
+        for (var e = 0; e < entries.length; e++) {
+          var item = entries[e]
+          if (!item || item.id !== id) continue
+          var val = item[key]
+          if (val === null || val === undefined) continue
+          return typeof val === "string" ? val : JSON.stringify(val)
+        }
+      }
+      return ""
+    }
+    out["omarchy-bar get omarchy.power showPercentage"] = barGet("omarchy.power", "showPercentage")
+    out["omarchy-bar get omarchy.clock format"] = barGet("omarchy.clock", "format")
+    out["omarchy-bar get omarchy.clock verticalFormat"] = barGet("omarchy.clock", "verticalFormat")
+
+    out["omarchy-dock position"] = dock.position ? String(dock.position) : "bottom"
+    out["omarchy-dock background"] = dock.background
+      ? String(dock.background)
+      : (dock.backdrop === false ? "none" : (dock.backdrop === true ? "glassy" : "auto"))
+
+    var vis = typeof dock.visibility === "string" ? dock.visibility.trim().toLowerCase() : ""
+    if (vis !== "always" && vis !== "first-app" && vis !== "hidden" && vis !== "off") {
+      vis = dock.autohide === true ? "hidden" : "first-app"
+    }
+    out["omarchy-dock visibility"] = vis
+  }
+
+  if (typeof dndOn === "boolean") {
+    out["omarchy-shell notifications isDnd"] = dndOn ? "on" : "off"
+  }
+  if (Array.isArray(openablePanels)) {
+    out["omarchy-shell shell listOpenablePanels"] = openablePanels.join(" ")
+  }
+
+  return out
+}
+
 function guardHelpers() {
   return 'declare -A __omarchy_pkgs=()\n'
     + guardPackageSnapshot()
@@ -698,6 +771,19 @@ function guardHelpers() {
     + 'omarchy-pkg-missing() { local p; for p in "$@"; do __omarchy_pkg_has "$p" || return 0; done; return 1; }\n'
     + 'omarchy-cmd-present() { local c; for c in "$@"; do command -v "$c" &>/dev/null || return 1; done; return 0; }\n'
     + 'omarchy-cmd-missing() { local c; for c in "$@"; do command -v "$c" &>/dev/null || return 0; done; return 1; }\n'
+    + 'omarchy-toggle-enabled() { [[ -f "$HOME/.local/state/omarchy/toggles/$1" ]]; }\n'
+    + 'omarchy-hyprland-toggle-enabled() { [[ -f "$HOME/.local/state/omarchy/toggles/hypr/$1.lua" ]]; }\n'
+    + 'omarchy-sleep-disabled() { [[ -f "${OMARCHY_SLEEP_CONFIG_DIR:-/etc/systemd/sleep.conf.d}/omarchy-sleep-disabled.conf" ]]; }\n'
+    + '__omarchy_arch=$(uname -m)\n'
+    + 'omarchy-hw-x86() { [[ $__omarchy_arch == "x86_64" ]]; }\n'
+    + 'omarchy-hw-aarch64() { [[ $__omarchy_arch == "aarch64" ]]; }\n'
+    + '__omarchy_region_file=${OMARCHY_REGION_FILE:-/etc/omarchy/region}\n'
+    + '__omarchy_region=""\n'
+    + '[[ -f $__omarchy_region_file ]] && __omarchy_region=$(<"$__omarchy_region_file") || :\n'
+    + '__omarchy_region=${__omarchy_region:-global}\n'
+    + 'omarchy-region() { printf "%s\\n" "$__omarchy_region"; }\n'
+    + 'omarchy-region-global() { [[ $__omarchy_region == "global" ]]; }\n'
+    + 'omarchy-region-cn() { [[ $__omarchy_region == "cn" ]]; }\n'
 }
 
 // Substitute the captured answer into the expression rather than shadowing
@@ -712,22 +798,44 @@ function guardHelpers() {
 // of its own; the batch then reads each one's output in turn. Run one after
 // another they were a quarter of the batch. Reading to EOF and dropping the
 // trailing newlines is what `$(...)` does with the same output.
-function guardPrelude(guards) {
+function guardPrelude(guards, precomputed) {
   var start = ""
   var collect = ""
+  var pre = (precomputed && typeof precomputed === "object") ? precomputed : null
 
   for (var i = 0; i < GUARD_READERS.length; i++) {
     // The guards arrive already substituted, so what marks a reader as wanted
     // is the slot standing in for it, not the call it replaced.
     if (guards.indexOf(guardReaderSlot(i)) < 0) continue
+    var reader = GUARD_READERS[i]
     var value = "__omarchy_read_" + i
+    if (pre && Object.prototype.hasOwnProperty.call(pre, reader) && typeof pre[reader] === "string") {
+      collect += value + "=" + shellQuote(String(pre[reader]).replace(/\n+$/, "")) + "\n"
+      continue
+    }
+    if (reader === "omarchy-region") {
+      collect += value + '="$__omarchy_region"\n'
+      continue
+    }
     var fd = "__omarchy_read_fd_" + i
-    start += "exec {" + fd + "}< <(" + GUARD_READERS[i] + " 2>/dev/null)\n"
-    // `|| :` because read reports the EOF it stops at, and a login shell may
+    start += "exec {" + fd + "}< <(" + reader + " 2>/dev/null)\n"
+    // `|| :` because read reports the EOF it stops at, and the shell may
     // have turned on errexit.
     collect += "IFS= read -r -d '' " + value + " <&$" + fd + " || :\n"
       + "exec {" + fd + "}<&-\n"
       + value + "=${" + value + "%\"${" + value + "##*[!$'\\n']}\"}\n"
+  }
+
+  for (var p = 0; p < GUARD_PREDICATES.length; p++) {
+    var pred = GUARD_PREDICATES[p]
+    var pattern = new RegExp("(^|[^A-Za-z0-9_-])" + pred + "([^A-Za-z0-9_-]|$)")
+    if (!pattern.test(guards)) continue
+    var pval = "__omarchy_pred_" + p
+    var pfd = "__omarchy_pred_fd_" + p
+    start += "exec {" + pfd + "}< <(if " + pred + " >/dev/null 2>&1; then echo 0; else echo $?; fi)\n"
+    collect += "IFS= read -r " + pval + " <&$" + pfd + " || " + pval + "=1\n"
+      + "exec {" + pfd + "}<&-\n"
+      + pred + '() { (( $# == 0 )) && return "${' + pval + ':-1}"; command ' + pred + ' "$@"; }\n'
   }
 
   return start + guardHelpers() + collect
@@ -772,7 +880,7 @@ var GUARD_GROUPS = 8
 // has left its remaining rows unanswered, and the menu keeps the last full
 // set only when the batch fails. So each group is waited for by pid, and the
 // batch's status is nonzero if any of them was.
-function guardScript(items) {
+function guardScript(items, precomputed) {
   var lines = []
   var ids = Object.keys(items || {})
 
@@ -791,7 +899,7 @@ function guardScript(items) {
     groups[group] = (groups[group] || "") + lines[j]
   }
 
-  var script = guardPrelude(lines.join("")) + "__omarchy_groups=()\n"
+  var script = guardPrelude(lines.join(""), precomputed) + "__omarchy_groups=()\n"
   for (var k = 0; k < groups.length; k++) script += "{\n" + groups[k] + "} &\n__omarchy_groups+=($!)\n"
   return script + "__omarchy_failed=0\n"
     + 'for __omarchy_group in "${__omarchy_groups[@]}"; do wait "$__omarchy_group" || __omarchy_failed=1; done\n'
@@ -895,6 +1003,8 @@ if (typeof module !== "undefined") {
   module.exports = {
     summonAction: summonAction,
     guardReaders: GUARD_READERS,
+    guardPredicates: GUARD_PREDICATES,
+    precomputedGuardReaders: precomputedGuardReaders,
     guardScript: guardScript,
     stripJsonc: stripJsonc,
     normalizeAliases: normalizeAliases,

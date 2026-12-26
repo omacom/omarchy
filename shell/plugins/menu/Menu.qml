@@ -121,7 +121,7 @@ Item {
   property var deleteTarget: null
   onOpenedChanged: {
     heldModifiers = 0
-    if (!opened) { deleteConfirmOpen = false; deleteTarget = null }
+    if (!opened) { deleteConfirmOpen = false; deleteTarget = null; guardsRefreshOnReveal = false }
   }
   // Bound to the central [menu] section in shell.toml via Commons.Color.qml.
   // Each color already includes its alpha companion (composed in the
@@ -1059,15 +1059,20 @@ Item {
     selectedIndex = 0
     cursorActive = true
     root.disarmPointer()
-    root.evaluateGuards()
     opened = true
     rebuildDisplay()
     invalidateVolatileProvider(activeMenu)
     loadProviderForMenu(activeMenu)
-    // The shell may start before first-install packages have finished placing
-    // their icons. Refresh here even when the desktop entry list did not change.
-    if (root.appLibrary) root.appLibrary.refreshIcons()
+    // AppLibrary already refreshes on desktop-entry and icon-revision changes;
+    // only trigger a scan on open if the icon index has not populated yet.
+    if (root.appLibrary && Object.keys(root.appLibrary.iconIndex || {}).length === 0) root.appLibrary.refreshIcons()
 
+    if (panel.contentRevealed) {
+      root.guardsRefreshOnReveal = false
+      Qt.callLater(function() { if (root.opened && root.mode === "menu") root.evaluateGuards() })
+    } else {
+      root.guardsRefreshOnReveal = true
+    }
     Qt.callLater(function() { filterInput.forceActiveFocus() })
   }
 
@@ -1415,6 +1420,7 @@ Item {
   property var checkedResults: ({})    // id → true|false (show ✓)
   property var disabledResults: ({})   // id → true|false (dim, skip cursor)
   property bool guardsPending: false
+  property bool guardsRefreshOnReveal: false
 
   function evaluateGuards() {
     // Process ignores a command change while it is running, and `collected`
@@ -1429,7 +1435,17 @@ Item {
     }
     root.guardsPending = false
 
-    var script = MenuModel.guardScript(root.items)
+    var precomputed = null
+    if (root.shell) {
+      var cfg = !root.shell.userConfigUnreadable ? root.shell.shellConfig : null
+      var notif = typeof root.shell.firstPartyServiceFor === "function"
+        ? root.shell.firstPartyServiceFor("omarchy.notifications") : null
+      var dndOn = (notif && typeof notif.doNotDisturb === "boolean") ? notif.doNotDisturb : undefined
+      var panels = typeof root.shell.openablePanels === "function" ? root.shell.openablePanels() : undefined
+      precomputed = MenuModel.precomputedGuardReaders(cfg, dndOn, panels)
+    }
+
+    var script = MenuModel.guardScript(root.items, precomputed)
     if (!script) {
       root.whenResults = ({})
       root.checkedResults = ({})
@@ -1437,7 +1453,7 @@ Item {
       return
     }
     guardProc.collected = ""
-    guardProc.command = ["bash", "-lc", script]
+    guardProc.command = ["bash", "-c", script]
     guardProc.running = true
   }
 
@@ -1489,6 +1505,14 @@ Item {
     id: panel
     shown: root.opened && root.rowsLoaded
     WlrLayershell.namespace: "omarchy-menu"
+    onContentRevealedChanged: {
+      if (contentRevealed && root.guardsRefreshOnReveal) {
+        root.guardsRefreshOnReveal = false
+        Qt.callLater(function() {
+          if (root.opened && root.mode === "menu") root.evaluateGuards()
+        })
+      }
+    }
 
     // The card opens centered exactly as always. The first search keystroke
     // or submenu move freezes the top line where it currently sits — from

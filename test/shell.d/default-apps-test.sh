@@ -544,10 +544,34 @@ printf '# comment\nkitty.desktop\n' >"$test_home/.config/xdg-terminals.list"
   fail "default terminal fast path avoids spawning xdg-terminal-exec"
 printf 'custom.desktop\n' >"$test_home/.config/hyprland-xdg-terminals.list"
 [[ $(XDG_CURRENT_DESKTOP=Hyprland omarchy-default-terminal) == "alacritty" ]] ||
-  fail "default terminal falls back to xdg-terminal-exec for desktop-specific lists"
+  fail "default terminal falls back to xdg-terminal-exec for unknown desktop-list entries"
 [[ -s $test_tmp/xdg-term-calls ]] ||
-  fail "default terminal invokes xdg-terminal-exec when a desktop-specific list exists"
-rm -f "$test_home/.config/hyprland-xdg-terminals.list"
+  fail "default terminal invokes xdg-terminal-exec when a desktop list names an unknown entry"
+rm -f "$test_home/.config/hyprland-xdg-terminals.list" "$test_home/.config/xdg-terminals.list"
+mkdir -p "$test_tmp/xdg-data/xdg-terminal-exec"
+printf '# shipped default\nfoot.desktop\n' >"$test_tmp/xdg-data/xdg-terminal-exec/hyprland-xdg-terminals.list"
+printf '#!/bin/bash\nexit 0\n' >"$mock_bin/foot"
+chmod +x "$mock_bin/foot"
+: >"$test_tmp/xdg-term-calls"
+[[ $(XDG_CURRENT_DESKTOP=Hyprland XDG_CONFIG_DIRS="$test_tmp/no-etc" XDG_DATA_DIRS="$test_tmp/xdg-data" omarchy-default-terminal) == "foot" ]] ||
+  fail "default terminal fast path reads shipped XDG_DATA_DIRS hyprland-xdg-terminals.list"
+[[ ! -s $test_tmp/xdg-term-calls ]] ||
+  fail "default terminal fast path avoids spawning xdg-terminal-exec for shipped desktop list"
+# XDG_DATA_HOME/xdg-terminal-exec is ignored by upstream xdg-terminal-exec.
+mkdir -p "$test_tmp/xdg-user-data/xdg-terminal-exec" "$test_tmp/xdg-user-data/applications"
+printf 'kitty.desktop\n' >"$test_tmp/xdg-user-data/xdg-terminal-exec/hyprland-xdg-terminals.list"
+: >"$test_tmp/xdg-term-calls"
+[[ $(XDG_CURRENT_DESKTOP=Hyprland XDG_CONFIG_DIRS="$test_tmp/no-etc" XDG_DATA_HOME="$test_tmp/xdg-user-data" XDG_DATA_DIRS="$test_tmp/xdg-data" omarchy-default-terminal) == "foot" ]] ||
+  fail "default terminal fast path ignores XDG_DATA_HOME/xdg-terminal-exec like upstream"
+[[ ! -s $test_tmp/xdg-term-calls ]] ||
+  fail "default terminal fast path still avoids xdg-terminal-exec when XDG_DATA_HOME has a list"
+# Hidden=true on the shadowed desktop entry falls back to xdg-terminal-exec.
+printf '[Desktop Entry]\nHidden=true\n' >"$test_tmp/xdg-user-data/applications/foot.desktop"
+: >"$test_tmp/xdg-term-calls"
+[[ $(XDG_CURRENT_DESKTOP=Hyprland XDG_CONFIG_DIRS="$test_tmp/no-etc" XDG_DATA_HOME="$test_tmp/xdg-user-data" XDG_DATA_DIRS="$test_tmp/xdg-data" omarchy-default-terminal) == "alacritty" ]] ||
+  fail "default terminal fast path falls back when the desktop entry is Hidden=true"
+[[ -s $test_tmp/xdg-term-calls ]] ||
+  fail "Hidden=true desktop entry delegates to xdg-terminal-exec"
 pass "default terminal fast path answers standard configs and falls back cleanly"
 
 # Snapdragon video-decode setup configures ANGLE GLES-EGL plus AcceleratedVideoDecoder
