@@ -154,7 +154,11 @@ Panel {
   readonly property string reportTempNum:   current ? displayNumber(useImperial ? current.temp_F : current.temp_C) : ""
   readonly property string tempUnit:        "°" + (useImperial ? "F" : "C")
   readonly property string reportFeels:     current ? formatTemp(useImperial ? current.FeelsLikeF : current.FeelsLikeC) : ""
-  readonly property string reportWind:      current ? (useImperial ? (displayNumber(current.windspeedMiles) + " mph") : (displayNumber(current.windspeedKmph) + " km/h")) : ""
+  readonly property string reportWind: {
+    if (!current) return ""
+    var speed = displayNumber(useImperial ? current.windspeedMiles : current.windspeedKmph)
+    return speed === "" ? "" : speed + (useImperial ? " mph" : " km/h")
+  }
   // The one-line reading a right-click on the bar icon sends as a notification.
   readonly property string status: current && reportLocation ? Commons.I18n.t("weather.status").arg(reportLocation).arg(reportTempNum + tempUnit).arg(reportWind)
                                                              : Commons.I18n.t("weather.unavailable")
