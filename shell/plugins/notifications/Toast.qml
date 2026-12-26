@@ -750,6 +750,10 @@ Item {
       acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
       cursorShape: Qt.PointingHandCursor
 
+      // A finger held to keep the card up is reading, not tapping. Accepting
+      // the hold skips the click on release.
+      onPressAndHold: function(mouse) { mouse.accepted = card.fingerHeld }
+
       onClicked: function(mouse) {
         if (mouse.button === Qt.LeftButton) card.activated()
         else card.dismissed()

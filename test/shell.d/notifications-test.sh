@@ -153,6 +153,7 @@ QtObject {
   }
   function space(px) { return Math.max(1, Math.round(Number(px) || 0)) }
   function duration(ms) { return 0 }
+  readonly property var easeOut: [0.23, 1.0, 0.32, 1.0, 1.0, 1.0]
   function normalFillFor(fg) { return Qt.rgba(fg.r, fg.g, fg.b, 0.04) }
   function hoverFillFor(fg) { return Qt.rgba(fg.r, fg.g, fg.b, 0.08) }
 }
@@ -291,14 +292,18 @@ Item {
       compare(c.fingerHeld, true, "fingerHeld becomes true on touch press")
       compare(c.ticking, false, "ticking pauses while fingerHeld")
       var heldRemaining = c.remaining
-      wait(700)
+      // Hold past both Qt's pressAndHoldInterval (800ms) and the card's 1200ms duration.
+      wait(1400)
       compare(c.remaining, heldRemaining, "remaining does not decrease while held")
       compare(harness.expiredCount, 0)
+      compare(harness.activatedCount, 0, "holding does not activate toast")
 
       touch.release(0, c, cx, cy)
       touch.commit()
       compare(c.fingerHeld, false, "fingerHeld clears on release")
       compare(c.ticking, true, "ticking resumes after release")
+      compare(harness.activatedCount, 0, "releasing a touch hold does not activate toast")
+      compare(harness.dismissedCount, 0, "releasing a touch hold does not dismiss toast")
       tryCompare(harness, "expiredCount", 1, 2200)
     }
 
@@ -316,6 +321,14 @@ Item {
       compare(c.fingerHeld, false, "mouse press does not activate touch-only fingerHeld")
       mouseRelease(c, cx, cy)
       compare(harness.activatedCount, 1, "mouse left-click still activates toast")
+
+      // A slow mouse click held past pressAndHoldInterval still activates on release.
+      mousePress(c, cx, cy)
+      wait(1000)
+      compare(c.fingerHeld, false, "slow mouse press keeps fingerHeld false")
+      mouseRelease(c, cx, cy)
+      compare(harness.activatedCount, 2, "slow mouse click still activates toast")
+
       mouseClick(c, cx, cy, Qt.RightButton)
       compare(harness.dismissedCount, 1, "mouse right-click still dismisses toast")
     }
@@ -332,6 +345,17 @@ Item {
       compare(harness.activatedCount, 1, "touch tap activates toast")
       compare(harness.dismissedCount, 0)
 
+      // A tap that drifts within the 12px drag threshold still activates.
+      touch = touchEvent(c)
+      touch.press(0, c, cx, cy)
+      touch.commit()
+      touch.move(0, c, cx + 8, cy)
+      touch.commit()
+      touch.release(0, c, cx + 8, cy)
+      touch.commit()
+      compare(harness.activatedCount, 2, "touch tap with 8px drift still activates toast")
+      compare(harness.dismissedCount, 0)
+
       // Tap inside the bottom action bar invokes the action, not card activation.
       var ay = Math.round(c.height - 12)
       touch = touchEvent(c)
@@ -341,7 +365,7 @@ Item {
       touch.commit()
       compare(harness.invokedActions.length, 1, "touch tap invokes action button")
       compare(harness.invokedActions[0], "reply")
-      compare(harness.activatedCount, 1, "action button tap does not fall through to activate")
+      compare(harness.activatedCount, 2, "action button tap does not fall through to activate")
     }
 
     function test_touch_tap_close_button_when_hovered() {
