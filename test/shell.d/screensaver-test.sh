@@ -19,9 +19,10 @@ cat >"$mock_bin/git" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_GIT_CALLS"
 [[ $* == *"config --get remote.origin.url" ]] && { cat "$2/.git/origin" 2>/dev/null; exit 0; }
-[[ $* == *" status --ignored --porcelain" ]] && { printf '%s' "${OMARCHY_TEST_GIT_STATUS:-}"; exit 0; }
+[[ $* == *" status --ignored --porcelain"* ]] && { printf '%s' "${OMARCHY_TEST_GIT_STATUS:-}"; exit 0; }
 if [[ $1 == "clone" ]]; then
   mkdir -p "${*: -1}/.git"
+  touch "${*: -1}/.git/HEAD" "${*: -1}/.git/config"
   printf '%s' "${*: -2:1}" >"${*: -1}/.git/origin"
   [[ -n ${OMARCHY_TEST_GIT_EMPTY:-} ]] || printf 'cloned\n' >"${*: -1}/Screensaver.qml"
 fi
@@ -121,6 +122,106 @@ run omarchy-screensaver-remove night-drive >/dev/null || fail "omarchy-screensav
 [[ $(run omarchy-screensaver-current) == "terminal-effects" ]] ||
   fail "Terminal Effects is shown again once the picked screensaver is removed" "$(run omarchy-screensaver-current)"
 pass "removing the picked screensaver brings back Terminal Effects"
+
+# Exercise real checkouts without launching a screensaver.
+(
+  export HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH"
+  rm "$mock_bin/git"
+  ln -s /bin/true "$mock_bin/omarchy-screensaver-set"
+  repo="$test_tmp/night"
+  scene="$screensavers/night"
+  git init -q "$repo"
+  publish() {
+    git -C "$repo" add -A
+    git -C "$repo" -c user.name=test -c user.email=test@example.org commit -qm change
+  }
+  echo original >"$repo/Screensaver.qml"
+  publish
+  git clone -q "$repo" "$scene"
+
+  git -C "$scene" worktree add -q --detach "$test_tmp/linked"
+  if install_screensaver "$repo"; then fail "reinstall refuses linked worktrees"; fi
+  git -C "$test_tmp/linked" status --porcelain
+  git -C "$scene" worktree remove "$test_tmp/linked"
+
+  git -C "$scene" config status.showUntrackedFiles no
+  touch "$scene/art"
+  if install_screensaver "$repo"; then fail "reinstall detects hidden untracked files"; fi
+  rm "$scene/art"
+
+  cat >"$mock_bin/git" <<'SH'
+#!/bin/bash
+[[ $1 == "clone" ]] && touch "$HOME/.config/omarchy/screensavers/night/note"
+exec /usr/bin/git "$@"
+SH
+  chmod +x "$mock_bin/git"
+  if install_screensaver "$repo"; then fail "reinstall detects edits during clone"; fi
+  rm "$scene/note" "$mock_bin/git"
+
+  ln -s /bin/false "$mock_bin/mv"
+  if install_screensaver "$repo"; then fail "reinstall reports a failed move"; fi
+  [[ -f $scene/Screensaver.qml ]] || fail "a failed move keeps the installed copy"
+  rm "$mock_bin/mv"
+
+  cat >"$mock_bin/mv" <<'SH'
+#!/bin/bash
+echo sketch >"$HOME/.config/omarchy/screensavers/night/art"
+/usr/bin/mv "$@" || exit 1
+kill -TERM $$
+SH
+  chmod +x "$mock_bin/mv"
+  if install_screensaver "$repo"; then fail "reinstall reports an interrupted exchange"; fi
+  grep -qx sketch "$screensavers"/.install.*/screensaver/art || fail "an interrupted exchange keeps late edits"
+  rm "$mock_bin/mv"
+
+  git -C "$scene" switch -qc alternate
+  if install_screensaver "$repo"; then fail "reinstall refuses a different checked-out branch"; fi
+  git -C "$scene" switch -q -
+  install_screensaver "$repo" || fail "a clean checkout can be reinstalled"
+  [[ $(git -C "$scene" config status.showUntrackedFiles) == "no" ]] ||
+    fail "reinstall preserves local Git settings"
+  git -C "$repo" branch -m renamed-default
+  install_screensaver "$repo" || fail "a reinstall follows the renamed default branch"
+  [[ $(git -C "$scene" rev-parse --abbrev-ref '@{upstream}') == "origin/renamed-default" ]] ||
+    fail "the reinstalled clone tracks the new branch"
+  pass "reinstall protects local files and linked checkouts"
+
+  echo score >"$scene/.git/info/exclude"
+  echo local >"$scene/score"
+  echo shipped >"$repo/score"
+  publish
+  if omarchy-screensaver-update; then fail "update refuses an ignored file collision"; fi
+  [[ $(<"$scene/score") == "local" ]] || fail "update keeps the local score"
+  rm "$scene/score"
+  mkdir "$scene/score"
+  touch "$scene/score/local"
+  if omarchy-screensaver-update; then fail "update refuses to replace an ignored directory"; fi
+  rm "$scene/score/local"
+  rmdir "$scene/score"
+  echo local >"$scene/score"
+  rm "$repo/score"
+  mkdir "$repo/score"
+  touch "$repo/score/data"
+  publish
+  if omarchy-screensaver-update; then fail "update refuses to replace an ignored file with a directory"; fi
+  rm "$scene/score"
+  omarchy-screensaver-update
+  [[ -f $scene/score/data ]] || fail "a conflict-free update fast forwards"
+
+  mv "$repo/Screensaver.qml" "$repo/Real.qml"
+  ln -s Real.qml "$repo/Screensaver.qml"
+  publish
+  omarchy-screensaver-update || fail "an in-tree link to the scene is valid"
+  [[ -L $scene/Screensaver.qml ]] || fail "the linked entry point was installed"
+  rm "$repo/Real.qml"
+  publish
+  if omarchy-screensaver-update; then fail "update rejects a dangling entry point"; fi
+  rm "$repo/Screensaver.qml"
+  publish
+  if omarchy-screensaver-update; then fail "update requires Screensaver.qml"; fi
+  [[ -f $scene/Screensaver.qml ]] || fail "update keeps the working screensaver"
+  pass "updates preserve ignored files and require a screensaver"
+)
 
 # What the lock and the idle service stop by its command line.
 pattern=$(sed -n "s/^screensaver='\(.*\)'$/\1/p" "$ROOT/bin/omarchy-system-lock")
