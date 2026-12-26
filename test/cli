@@ -1343,10 +1343,14 @@ pass "command listings omit installed runtime copies"
 output=$("$CLI" media --help)
 assert_output_contains "media group help includes upscale" "$output" "omarchy media upscale"
 assert_output_contains "media group help includes transcode" "$output" "omarchy media transcode"
+assert_output_contains "media group help includes transcribe" "$output" "omarchy media transcribe"
 assert_output_contains "media group help includes ascii" "$output" "omarchy media ascii"
 
 output=$("$CLI" upscale --help)
 assert_output_contains "upscale alias resolves to omarchy-media-upscale" "$output" "omarchy-media-upscale"
+
+output=$("$CLI" transcribe --help)
+assert_output_contains "transcribe alias resolves to omarchy-media-transcribe" "$output" "omarchy-media-transcribe"
 
 output=$("$CLI" transcode --help)
 assert_output_contains "transcode legacy route preserves args in help" "$output" "[--path path] [input] [format] [resolution]"
