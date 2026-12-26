@@ -70,14 +70,18 @@ kill_slots() {
   prune_labels 'select(.keyslots == [])'
 }
 
+# Which of the slots after $1 that password opens.
+opened_by() {
+  local slot
+  for slot in "${@:2}"; do
+    ! printf '%s' "$1" | cryptsetup open --test-passphrase --token-type passphrase-only --key-slot "$slot" --key-file - "$disk" 2>/dev/null ||
+      echo "$slot"
+  done
+}
+
 # The slots nobody is labelled with that the password opens.
 bare_slots() {
-  local bare unlabelled
-  unlabelled=$(header | jq -r '[.tokens[].keyslots[]] as $labelled | .keyslots | keys - $labelled | .[]')
-  for bare in $unlabelled; do
-    ! printf '%s' "$1" | cryptsetup open --test-passphrase --token-type passphrase-only --key-slot "$bare" --key-file - "$disk" 2>/dev/null ||
-      echo "$bare"
-  done
+  opened_by "$1" $(header | jq -r '[.tokens[].keyslots[]] as $labelled | .keyslots | keys - $labelled | .[]')
 }
 
 prune_labels() {
@@ -89,16 +93,15 @@ prune_labels() {
 
 # Gives a person a key slot with the new password, and prints it.
 add_slot() {
-  local uid=$1 slot mine_slots unlock=()
+  local uid=$1 slot unlock
   # A key nobody is labelled with would go on opening the disk after they left.
   slot=$(bare_slots "$new")
   [[ -z $slot ]] || fail "That password already opens the disk. Choose another."
   slot=$(header | jq -er '.keyslots as $used | first(range(32) | tostring | select(in($used) | not))') || fail "The disk has no room for another password."
-  # Naming the caller's slot saves trying everyone's, which are slow by design.
-  # They have two after a password change that was cut short.
-  mapfile -t mine_slots < <(slots_for "$caller_uid")
-  (( ${#mine_slots[@]} != 1 )) || unlock=(--key-slot "${mine_slots[0]}")
-  cryptsetup luksAddKey --pbkdf argon2id "${unlock[@]}" --new-key-slot "$slot" --key-file <(printf '%s' "$mine") "$disk" <(printf '%s' "$new") >&2
+  # passwd, or a restored snapshot, changes the login password alone.
+  unlock=$(opened_by "$mine" $(slots_for "$caller_uid"))
+  [[ -n $unlock ]] || fail "Your login password doesn't open the disk. Make them the same first."
+  cryptsetup luksAddKey --pbkdf argon2id --key-slot "${unlock%%$'\n'*}" --new-key-slot "$slot" --key-file <(printf '%s' "$mine") "$disk" <(printf '%s' "$new") >&2
   label_slot "$slot" "$uid" || { kill_slots "$slot"; fail "The disk has no room for another password."; }
   echo "$slot"
 }
@@ -129,6 +132,22 @@ check_new_password() {
   [[ -z $(password_of "$new") ]] || fail "That password is already used on this computer. Choose another."
 }
 
+# A restored snapshot forgets the people added since, but not their files or
+# their slots, which a new account with their uid would take over.
+free_uid() {
+  local taken uid
+  taken=$(
+    getent passwd | cut -d: -f3
+    getent group | cut -d: -f3
+    find /home -mindepth 1 -maxdepth 1 -printf '%U\n'
+    [[ -z $disk ]] || header | jq -r --arg type "$TOKEN" '.tokens[] | select(.type == $type) | .uid'
+  )
+  for uid in {1000..59999}; do
+    grep -qx "$uid" <<<"$taken" || { echo "$uid"; return; }
+  done
+  fail "This computer has no room for another account."
+}
+
 undo_add() {
   local name=$1 uid
   uid=$(id -u "$name" 2>/dev/null) || true
@@ -144,6 +163,7 @@ add() {
   ! getent passwd "$name" >/dev/null && ! getent group "$name" >/dev/null || fail "$name is already taken."
   [[ ! -e /home/$name ]] || fail "/home/$name already exists. Move it away first."
   check_new_password
+  uid=$(free_uid)
 
   [[ $admin != "--admin" ]] || groups=wheel
   # Setup puts the owner in video where the camera needs it.
@@ -151,8 +171,7 @@ add() {
 
   # Expanded now: the locals are gone by the time it runs.
   trap "undo_add '$name'" EXIT
-  useradd -m -G "$groups" -s /bin/bash "$name"
-  uid=$(id -u "$name")
+  useradd -m -u "$uid" -G "$groups" -s /bin/bash "$name"
   if [[ -n $disk ]]; then
     prepare_disk
     add_slot "$uid" >/dev/null
@@ -235,8 +254,8 @@ delete() {
   fi
   userdel "${flags[@]}" "$name"
 
-  if [[ -e $PEOPLE && $(omarchy-user-list | wc -l) == 1 ]]; then
-    rm "$PEOPLE"
+  if [[ ( -e $PEOPLE || -n $disk ) && $(omarchy-user-list | wc -l) == 1 ]]; then
+    rm -f "$PEOPLE"
     [[ -z $disk ]] || prune_labels .
     omarchy-system-login "$caller" ${disk:+--autologin}
   fi
@@ -272,6 +291,10 @@ disk=""
 # Until someone is added here, the disk's keys are none of ours.
 if [[ $1 == "add" || -e $PEOPLE ]]; then
   disk=$(root_luks_device) || fail "Could not tell whether the disk is encrypted."
+else
+  # Unless adding the first person stopped part way, with their key on it.
+  disk=$(root_luks_device) || disk=""
+  [[ -n $disk && -n $(header 2>/dev/null | jq -r --arg type "$TOKEN" '.tokens[] | select(.type == $type) | .keyslots[]') ]] || disk=""
 fi
 if [[ -n $disk ]]; then
   ! $own || fail "Your password opens the disk too, so an administrator changes it."
