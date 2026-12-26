@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Launch the default coding agent
-# omarchy:args=[--inline] [--pick] [--cli] [--local-model <recipe>] [--agent <id>] [--account <id>] [--provider <fireworks|openrouter|deepseek|minimax|synthetic|zai>] [--session <id>|--continue] [--dir <path>] [--app-id=<app-id>]
+# omarchy:args=[--inline] [--pick] [--cli] [--local-model <recipe>] [--agent <id>] [--account <id>] [--provider <fireworks|openrouter|deepseek|minimax|moonshot|synthetic|zai>] [--session <id>|--continue] [--dir <path>] [--app-id=<app-id>]
 # omarchy:examples=omarchy agent | omarchy agent --inline | omarchy agent --agent codex | omarchy agent --provider fireworks
 
 inline=false
@@ -127,8 +127,8 @@ else
 fi
 
 # --provider opens a pay-as-you-go provider with no harness of its own
-# (Fireworks, OpenRouter, and the agents panel's More list) in OpenCode, where
-# the panel's sign-in saves its key.
+# (Fireworks, OpenRouter, Moonshot, and the agents panel's More list) in
+# OpenCode, where the panel's sign-in saves its key.
 [[ -n $provider ]] && agent=opencode
 
 # A default of "local" is the local model. It opens in pi, as --local-model
@@ -462,11 +462,23 @@ fi
 # it knows it by ("accounts/fireworks/models/deepseek-v4p1-flash"). An agent
 # that lists no models for the provider opens as it was.
 if [[ -n $provider ]]; then
-  provider_id=$provider
-  [[ $provider == "fireworks" ]] && provider_id="fireworks-ai"
-  provider_models=$(opencode models 2>/dev/null | sed -n "s|^$provider_id/||p")
+  provider_ids=("$provider")
+  case $provider in
+    fireworks) provider_ids=("fireworks-ai") ;;
+    moonshot) provider_ids=("moonshotai" "moonshotai-cn" "moonshot") ;;
+  esac
+  provider_models=$(opencode models 2>/dev/null | while IFS= read -r model_id; do
+    for provider_id in "${provider_ids[@]}"; do
+      if [[ $model_id == "$provider_id/"* ]]; then
+        printf '%s\n' "$model_id"
+        break
+      fi
+    done
+  done)
+  provider_ids_json=$(printf '%s\n' "${provider_ids[@]}" | jq -R . | jq -sc .)
   # OpenCode keeps the models it used, latest first.
-  provider_last=$(jq -r --arg provider "$provider_id" 'first(.recent[]? | select(.providerID == $provider) | .modelID) // empty' \
+  provider_last=$(jq -r --argjson providers "$provider_ids_json" \
+    'first(.recent[]? | select(.providerID as $id | ($providers | index($id)) != null) | "\(.providerID)/\(.modelID)") // empty' \
     "${XDG_STATE_HOME:-$HOME/.local/state}/opencode/model.json" 2>/dev/null)
 
   provider_record="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/usage/$provider.json"
@@ -491,7 +503,7 @@ if [[ -n $provider ]]; then
 
   if [[ -n $provider_model ]]; then
     # The shared background service never sees the choice, so run a private one.
-    model=$(jq -nc --arg model "$provider_id/$provider_model" '{model: $model}')
+    model=$(jq -nc --arg model "$provider_model" '{model: $model}')
     command=(env "OPENCODE_CONFIG_CONTENT=$model" "${command[@]}" --standalone)
   fi
 fi
