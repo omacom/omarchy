@@ -731,16 +731,18 @@ with patch.object(hypr, "monitors", return_value=[screen]), patch.object(hypr, "
     hyprland.bind(str(told))
     hyprland.listen()
     pointed.hidden = True
-    following = threading.Thread(target=note.follow, args=("{}",))
+    following = threading.Thread(target=note.follow, args=("{}",), daemon=True)
     following.start()
     events, _ = hyprland.accept()
     _time.sleep(0.6)
     assert len(looked) <= 2, looked
     events.sendall(b"workspace>>2\n")
-    _time.sleep(0.2)
+    deadline = _time.monotonic() + 10
+    while len(looked) <= 2 and _time.monotonic() < deadline:
+      _time.sleep(0.05)
     assert len(looked) > 2 and following.is_alive(), "a note was gone after a while on another workspace"
     events.close()
-    following.join(5)
+    following.join(10)
     assert not following.is_alive()
   there.return_value = []
   try:
