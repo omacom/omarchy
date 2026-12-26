@@ -1,0 +1,50 @@
+#!/bin/bash
+
+# omarchy:summary=Point the Falkon launcher at the Fusion style wrapper
+# omarchy:hidden=true
+
+set -euo pipefail
+
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+dest="$data_home/applications/org.kde.falkon.desktop"
+mkdir -p "$data_home/applications"
+
+src=""
+if [[ -f $dest ]]; then
+  src="$dest"
+else
+  for dir in /usr/local/share/applications /usr/share/applications; do
+    for name in org.kde.falkon.desktop falkon.desktop; do
+      if [[ -f $dir/$name ]]; then
+        src="$dir/$name"
+        break 2
+      fi
+    done
+  done
+fi
+
+if [[ -n $src ]]; then
+  dest="$data_home/applications/${src##*/}"
+  tmp=$(mktemp "$data_home/applications/.falkon.XXXXXX")
+  awk '
+    BEGIN { replaced = 0 }
+    /^Exec=/ && !replaced {
+      print "Exec=omarchy-launch-falkon %U"
+      replaced = 1
+      next
+    }
+    { print }
+  ' "$src" >"$tmp"
+  mv "$tmp" "$dest"
+else
+  cat >"$dest" <<'EOF'
+[Desktop Entry]
+Name=Falkon
+Comment=Qt web browser
+Exec=omarchy-launch-falkon %U
+Icon=falkon
+Terminal=false
+Type=Application
+Categories=Network;WebBrowser;
+EOF
+fi
