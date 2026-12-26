@@ -124,12 +124,9 @@ def set_on_battery(value):
 
 
 def set_device_props(**updates):
-  changed = {}
-  for name, value in updates.items():
-    props[name] = value
-    changed[name] = value
+  props.update(updates)
   bus.emit_signal(None, BATTERY, "org.freedesktop.DBus.Properties", "PropertiesChanged",
-                  GLib.Variant("(sa{sv}as)", (DEVICE, changed, [])))
+                  GLib.Variant("(sa{sv}as)", (DEVICE, updates, [])))
 
 
 def wait_until(predicate, timeout_ms):
@@ -235,6 +232,14 @@ ShellRoot {
       set_device_props(Percentage=GLib.Variant("d", 99.6), State=GLib.Variant("u", 1))
       assert not wait_until(lambda: len(restorations) > 2 or not marker.exists(), 300), \
         "top-up ended while still charging below unrounded 100%"
+      # Line power can come back before the display device stops reporting discharge.
+      set_on_battery(True)
+      assert wait_until(lambda: logged("fixture on battery true") >= 4, 1000), "missed unplug near full"
+      set_device_props(State=GLib.Variant("u", 2))
+      set_on_battery(False)
+      assert wait_until(lambda: logged("fixture on battery false") >= 4, 1000), "missed reconnect near full"
+      assert not wait_until(lambda: len(restorations) > 2 or not marker.exists(), 300), \
+        "reconnecting while still discharging ended the top-up"
       set_device_props(State=GLib.Variant("u", 4))
       assert wait_until(lambda: len(restorations) > 2 and not marker.exists(), 2000), \
         "stopping charge at rounded 100% did not restore the limit and clear the request"

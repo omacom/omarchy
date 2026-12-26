@@ -78,47 +78,47 @@ assertEqual(
 
 const fullyCharged = 4
 assert(
-  battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 1.0, state: fullyCharged }, false, charging),
+  battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 1.0, state: fullyCharged }, false, charging, discharging),
   'battery re-arms charge limit once a one-time top-up reaches fully charged'
 )
 assert(
-  battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 1.0, state: charging }, false, charging),
+  battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 1.0, state: charging }, false, charging, discharging),
   'battery re-arms charge limit once a one-time top-up reaches unrounded 100% while charging'
 )
 assert(
-  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.9957, state: charging }, false, charging),
+  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.9957, state: charging }, false, charging, discharging),
   'battery keeps one-time top-up active while actively charging below unrounded 100%'
 )
 assert(
-  battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.996, state: fullyCharged }, false, charging),
+  battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.996, state: fullyCharged }, false, charging, discharging),
   'battery re-arms charge limit once charging stops at rounded 100%'
 )
 assert(
-  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.88, state: charging }, false, charging),
+  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.88, state: charging }, false, charging, discharging),
   'battery keeps one-time top-up active while still charging below 100%'
 )
 assert(
-  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.91, state: fullyCharged }, false, charging),
+  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.91, state: fullyCharged }, false, charging, discharging),
   'battery keeps one-time top-up active when UPower reports fully charged at 91%'
 )
 assert(
-  !battery.shouldRearmChargeLimit(true, { isPresent: true, state: fullyCharged }, false, charging),
+  !battery.shouldRearmChargeLimit(true, { isPresent: true, state: fullyCharged }, false, charging, discharging),
   'battery keeps one-time top-up active when the percentage is missing'
 )
 assert(
-  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: Infinity, state: fullyCharged }, false, charging),
+  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: Infinity, state: fullyCharged }, false, charging, discharging),
   'battery keeps one-time top-up active when the percentage is not finite'
 )
 assert(
-  !battery.shouldRearmChargeLimit(true, { isPresent: false, percentage: 1 }, false, charging),
+  !battery.shouldRearmChargeLimit(true, { isPresent: false, percentage: 1 }, false, charging, discharging),
   'battery keeps one-time top-up active when the device is missing'
 )
 assert(
-  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 1, state: discharging }, true, charging),
+  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 1, state: discharging }, true, charging, discharging),
   'battery leaves charge limit re-arm on battery to the unplug debounce'
 )
 assert(
-  !battery.shouldRearmChargeLimit(false, { isPresent: true, percentage: 1.0, state: fullyCharged }, false, charging),
+  !battery.shouldRearmChargeLimit(false, { isPresent: true, percentage: 1.0, state: fullyCharged }, false, charging, discharging),
   'battery does not re-arm charge limit when one-time top-up is not active'
 )
 // Usage history: hourly tallies of screen-on and plugged-in seconds.
