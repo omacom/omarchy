@@ -46,6 +46,7 @@ submenu. The fields:
 | `localSearch` | `true` keeps the entry out of search results unless you are searching inside its own parent submenu — for generic labels like On, Off, and Auto. Naming its path (`loops off`) finds it from anywhere |
 | `belowList` | `true` puts the entry after the rows its submenu's provider lists, so Font opens on your fonts with Install below them. Without it the entry comes first, as Restore This Snapshot does |
 | `when` / `checked` / `disabled` | Shell conditions (see Guards) |
+| `value` | Shell command whose output shows in brackets before a checked row's ✓ (see Guards) |
 | `alt` | Id of another action entry that stands in for this row while Alt is held |
 | `ctrl` | Id of another action entry that stands in for this row while Ctrl is held |
 
@@ -115,7 +116,9 @@ The three guards differ in what failure means:
   are all hidden disappears with them (provider-backed submenus stay, since
   their rows load on demand).
 - `checked` appends ✓ when it succeeds — the "this is the current choice"
-  marker on defaults, DNS, channel rows.
+  marker on defaults, DNS, channel rows. With a `value`, the row also shows
+  what that command prints: a typed cursor size reads `Custom (56 px) ✓`. It
+  runs in the same batch, and only for a checked row.
 - `disabled` keeps the row listed but dims it, marks it ✓, and makes it
   unselectable: cursor, pointer, and Enter all step over it, and search omits
   it. The Install submenus use it so software already on the machine reads as

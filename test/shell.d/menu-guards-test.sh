@@ -31,6 +31,22 @@ assertDeepEqual(
 )
 assertEqual(menu.guardScript({ plain: items.plain }), '', 'guard script is empty when no item carries a guard')
 
+const valued = require('child_process').execFileSync('bash', ['-c', menu.guardScript({
+  picked: { id: 'picked', checked: 'true', value: 'echo "a: 1"' },
+  silent: { id: 'silent', checked: 'true', value: 'false' },
+  other: { id: 'other', checked: 'false', value: 'echo unused' }
+})], { encoding: 'utf8', env: { ...process.env, XDG_RUNTIME_DIR: '' } }).trim().split('\n').sort().map(menu.guardAnswer)
+assertDeepEqual(
+  valued,
+  [
+    { id: 'other', tag: 'c', passed: false, value: '' },
+    { id: 'picked', tag: 'c', passed: true, value: 'a: 1' },
+    { id: 'silent', tag: 'c', passed: true, value: '' }
+  ],
+  'a checked row reports its value, and an unchecked one does not'
+)
+assertEqual(menu.guardAnswer('a login shell greeting'), null, 'output that answers no guard is ignored')
+
 // The cost the menu is paying is per fork, not per expression, so what makes
 // the batch fast is asking each command once however many rows want it.
 assertEqual(

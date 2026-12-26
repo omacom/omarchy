@@ -81,6 +81,7 @@ assertDeepEqual(
     searchTerms: [],
     when: '',
     checked: '',
+    value: '',
     disabled: '',
     alt: '',
     ctrl: '',
@@ -120,6 +121,8 @@ assertEqual(menu.parentPathFor(merged.items, 'style.theme'), 'Style', 'menu buil
 assert(menu.isDescendantOf(merged.items, 'style.theme', 'style'), 'menu detects descendants')
 assertEqual(menu.childCount(merged.items, merged.itemOrder, 'style'), 1, 'menu counts children')
 assertEqual(menu.labelFor({ id: 'style.theme', label: 'Theme', checked: 'cmd' }, { 'style.theme': true }), 'Theme ✓', 'menu appends checked marker')
+assertEqual(menu.labelFor({ id: 'size.custom', label: 'Custom', checked: 'cmd' }, { 'size.custom': '56 px' }), 'Custom (56 px) ✓', 'menu shows the value of a checked row beside its marker')
+assertEqual(menu.labelFor({ id: 'size.custom', label: 'Custom', checked: 'cmd' }, { 'size.custom': false }), 'Custom', 'menu shows no value on an unchecked row')
 assertEqual(menu.labelFor({ id: 'install.browser.zen', label: 'Zen', disabled: 'cmd' }, {}, { 'install.browser.zen': true }), 'Zen ✓', 'menu marks a disabled row as something you already have')
 assertEqual(menu.labelFor({ id: 'install.browser.zen', label: 'Zen', disabled: 'cmd' }, {}, { 'install.browser.zen': false }), 'Zen', 'menu leaves an uninstalled row unmarked')
 
@@ -412,6 +415,24 @@ assert(
   assertDeepEqual(checked({ background: 'none' }), ['clear'], 'menu checks the bar\'s Clear while the bar has no background')
   assertDeepEqual(checked({ transparent: true }), ['clear'], 'menu checks the bar\'s Clear for a bar made transparent before backgrounds')
   assertDeepEqual(checked({ transparent: false }), ['opaque'], 'menu checks the bar\'s Opaque for a bar explicitly opaque before backgrounds')
+  fs.rmSync(home, { recursive: true, force: true })
+}
+
+// The cursor size typed by hand shows on Custom; a preset shows on its own row.
+{
+  const os = require('os')
+  const { execFileSync } = require('child_process')
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'menu-cursor-size-'))
+  const state = path.join(home, '.local/state/omarchy/current')
+  fs.mkdirSync(state, { recursive: true })
+  const custom = defaultById['appearance.cursors.size.custom']
+  const answer = size => {
+    fs.writeFileSync(path.join(state, 'cursors.size'), `${size}\n`)
+    const script = menu.guardScript({ [custom.id]: custom })
+    return menu.guardAnswer(execFileSync('bash', ['-c', script], { encoding: 'utf8', env: { ...process.env, HOME: home, XDG_RUNTIME_DIR: '' } }).trim())
+  }
+  assertEqual(answer(56).value, '56 px', 'menu shows the cursor size typed by hand')
+  assertEqual(answer(32).passed, false, 'menu leaves Custom unchecked for a preset cursor size')
   fs.rmSync(home, { recursive: true, force: true })
 }
 

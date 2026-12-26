@@ -39,6 +39,7 @@ function normalizeItem(id, raw) {
     searchTerms: normalizeAliases(value.searchTerms),
     when: value.when || "",
     checked: value.checked || "",
+    value: value.value || "",
     disabled: value.disabled || "",
     alt: value.alt || "",
     ctrl: value.ctrl || "",
@@ -353,7 +354,8 @@ function isDisabled(disabledResults, entry) {
 function labelFor(entry, checkedResults, disabledResults) {
   if (!entry) return ""
   var marked = (entry.checked && checkedResults && checkedResults[entry.id]) || isDisabled(disabledResults, entry)
-  return marked ? entry.label + " ✓" : entry.label
+  if (!marked) return entry.label
+  return entry.label + (typeof marked === "string" ? " (" + marked + ")" : "") + " ✓"
 }
 
 function searchableToken(value) {
@@ -744,9 +746,15 @@ function substituteGuardReaders(expression) {
   return expression
 }
 
-function guardLine(id, tag, expression) {
+function guardLine(id, tag, expression, value) {
+  var detail = value ? '" $(' + substituteGuardReaders(value) + ' 2>/dev/null)"' : ""
   return "if { " + substituteGuardReaders(expression) + "; } >/dev/null 2>&1; then echo "
-    + id + ":" + tag + ":1; else echo " + id + ":" + tag + ":0; fi\n"
+    + id + ":" + tag + ":1" + detail + "; else echo " + id + ":" + tag + ":0; fi\n"
+}
+
+function guardAnswer(line) {
+  var match = /^(.+?):([wcd]):([01])(?: (.*))?$/.exec(line)
+  return match ? { id: match[1], tag: match[2], passed: match[3] === "1", value: match[4] || "" } : null
 }
 
 // How many subshells share the guards. Most of what is left of the batch is
@@ -758,7 +766,8 @@ function guardLine(id, tag, expression) {
 var GUARD_GROUPS = 8
 
 // One bash script for every `when:`, `checked:` and `disabled:` in the menu,
-// reporting `<id>:<w|c|d>:<0|1>` per line. Speed is the whole point: the menu
+// reporting `<id>:<w|c|d>:<0|1>` per line, and after a checked row's 1 what
+// its `value:` printed. Speed is the whole point: the menu
 // opens on the last evaluation's answers, so however long this takes is how
 // long a row can contradict the state it describes.
 //
@@ -780,7 +789,7 @@ function guardScript(items) {
     var entry = items[ids[i]]
     if (!entry) continue
     if (entry.when) lines.push(guardLine(ids[i], "w", entry.when))
-    if (entry.checked) lines.push(guardLine(ids[i], "c", entry.checked))
+    if (entry.checked) lines.push(guardLine(ids[i], "c", entry.checked, entry.value))
     if (entry.disabled) lines.push(guardLine(ids[i], "d", entry.disabled))
   }
   if (lines.length === 0) return ""
@@ -896,6 +905,7 @@ if (typeof module !== "undefined") {
     summonAction: summonAction,
     guardReaders: GUARD_READERS,
     guardScript: guardScript,
+    guardAnswer: guardAnswer,
     stripJsonc: stripJsonc,
     normalizeAliases: normalizeAliases,
     normalizeItem: normalizeItem,
