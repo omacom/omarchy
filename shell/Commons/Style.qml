@@ -434,14 +434,6 @@ QtObject {
       cornerRoundingPower = Math.max(1, Math.min(json.float, 10))
   }
 
-  function applyRoundingPowerJson(raw) {
-    try {
-      applyRoundingPowerOption(JSON.parse(raw || "{}"))
-    } catch (e) {
-      // Keep the previous value when Hyprland is unavailable.
-    }
-  }
-
   function applyGapsOutJson(raw) {
     try {
       applyGapsOutOption(JSON.parse(raw || "{}"))
@@ -538,9 +530,10 @@ QtObject {
       onStreamFinished: root.applyBatchOptionsJson(text)
     }
     onExited: {
+      // Deferred: the process still reports running while it signals exit.
       if (root.refreshPending) {
         root.refreshPending = false
-        running = true
+        Qt.callLater(root.refresh)
       }
     }
   }
@@ -578,7 +571,7 @@ QtObject {
     onExited: {
       if (root.fontResolvePending) {
         root.fontResolvePending = false
-        running = true
+        Qt.callLater(root.resolveFontFamily)
       }
     }
   }

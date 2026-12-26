@@ -301,7 +301,7 @@ Item {
         anchors.bottomMargin: card.contentBottomInset
         spacing: root.headerSpacing
 
-        Rectangle {
+        CornerRectangle {
           x: root.cellGutter
           width: parent.width - root.cellGutter * 2
           height: root.headerHeight
@@ -375,7 +375,7 @@ Item {
               }
 
               // The selection marks the app's name, not the whole cell.
-              Rectangle {
+              CornerRectangle {
                 anchors.centerIn: label
                 width: Math.min(cell.width - root.cellGutter * 2, label.contentWidth + Style.spacing.md * 2)
                 height: label.contentHeight + Style.spacing.xs * 2
@@ -547,7 +547,7 @@ Item {
     }
   }
 
-  component MenuRow: Rectangle {
+  component MenuRow: CornerRectangle {
     id: row
 
     property string text: ""

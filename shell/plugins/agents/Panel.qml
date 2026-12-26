@@ -2625,7 +2625,7 @@ Panel {
                 elide: Text.ElideRight
               }
 
-              Rectangle {
+              CornerRectangle {
                 id: ownModelRecommended
                 visible: ownModel.recommended
                 opacity: ownModel.shortfall ? 0.5 : 1

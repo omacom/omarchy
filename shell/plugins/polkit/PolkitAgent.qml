@@ -671,7 +671,7 @@ Item {
       }
     }
 
-    Rectangle {
+    CornerRectangle {
       id: cancelPill
       property real shown: root.cancelRevealed ? 1 : 0
       Behavior on shown {

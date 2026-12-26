@@ -5,25 +5,25 @@ run_node_test <<'JS'
 const fs = require('fs')
 const vm = require('vm')
 const style = fs.readFileSync(path.join(root, 'shell/Commons/Style.qml'), 'utf8')
-const context = { cornerRadius: 0, cornerRoundingPower: 2, gapsOut: 0, reduceMotion: false }
+const context = { cornerRadius: 0, cornerRoundingPower: 2, gapsOut: 0, hyprlandReduceMotion: false }
 context.root = context
 vm.createContext(context)
-for (const name of ['applyRoundingOption', 'applyRoundingPowerOption', 'applyRoundingPowerJson', 'applyGapsOutOption', 'applyBatchOptionsJson']) {
+for (const name of ['applyRoundingOption', 'applyRoundingPowerOption', 'applyGapsOutOption', 'applyBatchOptionsJson']) {
   const fn = style.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`))
   if (!fn) fail(`Style.qml provides ${name}`)
   vm.runInContext(fn[0], context)
 }
 for (const power of [1, 1.5, 2, 4, 10]) {
-  context.applyRoundingPowerJson(JSON.stringify({ float: power }))
+  context.applyRoundingPowerOption({ float: power })
   assertEqual(context.cornerRoundingPower, power, `Style accepts rounding power ${power}`)
 }
-for (const [raw, expected] of [['{"float":0}', 1], ['{"float":0.5}', 1], ['{"float":11}', 10]]) {
-  context.applyRoundingPowerJson(raw)
-  assertEqual(context.cornerRoundingPower, expected, `Style clamps out-of-range power ${raw}`)
+for (const [power, expected] of [[0, 1], [0.5, 1], [11, 10]]) {
+  context.applyRoundingPowerOption({ float: power })
+  assertEqual(context.cornerRoundingPower, expected, `Style clamps out-of-range power ${power}`)
 }
-for (const raw of ['', 'bad json', '{}', 'null', '{"float":null}', '{"float":"1"}', '{"int":1}']) {
-  context.applyRoundingPowerJson(raw)
-  assertEqual(context.cornerRoundingPower, 10, `Style preserves previous power for ${JSON.stringify(raw)}`)
+for (const json of [null, {}, { float: null }, { float: '1' }, { int: 1 }]) {
+  context.applyRoundingPowerOption(json)
+  assertEqual(context.cornerRoundingPower, 10, `Style preserves previous power for ${JSON.stringify(json)}`)
 }
 context.applyBatchOptionsJson(
   JSON.stringify({ option: 'decoration:rounding', int: 8 }) + '\n\n' +
@@ -32,7 +32,7 @@ context.applyBatchOptionsJson(
 )
 assertEqual(context.cornerRadius, 8, 'batch refresh applies rounding')
 assertEqual(context.cornerRoundingPower, 3.5, 'batch refresh applies rounding_power')
-assertEqual(context.reduceMotion, true, 'batch refresh applies animations:enabled')
+assertEqual(context.hyprlandReduceMotion, true, 'batch refresh applies animations:enabled')
 
 const geometry = {}
 vm.runInNewContext(
