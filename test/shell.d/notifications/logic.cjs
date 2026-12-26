@@ -1027,6 +1027,18 @@ for (const held of [true, false]) { // Capacity: at most 100 live senders, held 
   assert.equal(replacements[0].body, 'Synthetic body: Latest replacement')
 }
 
+{ // What its sender withdraws stays readable, but a resident one, whose buttons only that sender hears, goes.
+  const s = newCapacityScope()
+  const message = s.fakeNotification(1, 'Message'), approval = s.fakeNotification(2, 'Approve?')
+  approval.hints = { resident: true }
+  s.admit(message, approval)
+  message.dismiss()
+  approval.dismiss()
+  s.finishLeaving()
+  s.drainCallLater()
+  assert.deepEqual(summaries(s.toasts.rows), ['Message'])
+}
+
 { // Visible replacements keep their position and expose only the latest sender's actions.
   const s = newCapacityScope()
   const updated = s.fakeNotification(1, 'Original')

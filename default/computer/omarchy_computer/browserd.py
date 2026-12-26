@@ -19,6 +19,7 @@ import shlex
 import shutil
 import signal
 import socket
+import subprocess
 import stat
 import sys
 import threading
@@ -28,7 +29,9 @@ from pathlib import Path
 from . import hypr, workspace
 from .errors import ComputerError
 
-BINARIES = ("chromium", "google-chrome-stable", "google-chrome", "brave")
+# The browsers that can be driven, by the desktop entry that makes each the person's default.
+BROWSERS = {"chromium.desktop": "chromium", "google-chrome.desktop": "google-chrome-stable", "brave-browser.desktop": "brave",
+            "brave-origin.desktop": "brave-origin", "microsoft-edge.desktop": "microsoft-edge-stable"}
 CLASS = "omarchy-browser"
 
 
@@ -43,16 +46,33 @@ def home() -> Path:
   return d
 
 
-def profile() -> Path:
+def profile(program: str = "chromium") -> Path:
+  """The agent's own profile, one for each browser: none can read the sign-ins another encrypted."""
   state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
-  return state / "omarchy/browser"
+  return state / "omarchy" / ("browser" if program == "chromium" else f"browser-{program}")
+
+
+def adopt(program: str) -> None:
+  """Keep the sign-ins of when every browser had the one profile, which was Chromium's wherever that is installed. It is
+  copied, as nothing in it says whose it is: a Chromium that is installed again finds its own as it was."""
+  first = next((name for name in ("chromium", "google-chrome-stable", "brave") if shutil.which(name)), None)
+  if program == first and profile().is_dir() and not profile(program).exists():
+    part = profile(program).with_name(f"{profile(program).name}.part")
+    if subprocess.run(["cp", "-aT", "--reflink=auto", profile(), part]).returncode:
+      raise ComputerError(f"The sign-ins of the agent's browser could not be copied to {part}: is the disk full?")
+    part.rename(profile(program))
 
 
 def binary() -> str:
-  for name in BINARIES:
-    if shutil.which(name):
+  """The person's default browser, or where it cannot be driven, as with Firefox, the first installed that can."""
+  try:
+    default = subprocess.run(["omarchy-cmd-default-browser"], capture_output=True, text=True, timeout=5).stdout.strip()
+  except (OSError, subprocess.SubprocessError):
+    default = ""
+  for name in (BROWSERS.get(default), *BROWSERS.values()):
+    if name and shutil.which(name):
       return name
-  raise ComputerError("No Chromium, Chrome or Brave is installed for the agent's browser")
+  raise ComputerError("No Chrome, Chromium, Brave or Edge is installed for the agent's browser")
 
 
 def disabled_features(program: str) -> str:
@@ -71,7 +91,7 @@ def disabled_features(program: str) -> str:
 def command(program: str, d: Path) -> list:
   """The browser's command line, with its DevTools pipe on fds 3 and 4 opened from the FIFOs in d."""
   # Without the File System Access pickers, a page asks for a file through a file field, whose chooser is held.
-  args = [program, "--remote-debugging-pipe", f"--user-data-dir={profile()}", f"--class={CLASS}",
+  args = [program, "--remote-debugging-pipe", f"--user-data-dir={profile(program)}", f"--class={CLASS}",
           f"--disable-features={disabled_features(program)}", *workspace.CHROMIUM_FLAGS, "about:blank"]
   return ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"', str(d), *args]
 
@@ -418,6 +438,9 @@ class Relay:
       # A file chooser is the desktop portal's window, not the browser's, and would open on the person's
       # screen: the page's ask is held and reported instead.
       self.call(None, None, "Page.setInterceptFileChooserDialog", {"enabled": not self.looking}, session)
+      # Some seconds into a hidden workspace the browser takes its window for covered, and from then on drops every
+      # click and key while answering that they went through. A page held to have focus stays awake.
+      self.call(None, None, "Emulation.setFocusEmulationEnabled", {"enabled": True}, session)
     if waiting:
       self.call(None, None, "Runtime.runIfWaitingForDebugger", {}, session)
     for c, i in self.attaching.pop(target, []):
@@ -572,9 +595,9 @@ def _alive(pid: int) -> bool:
 
 
 def orphans() -> list:
-  """Browsers of the agent's profile still running with no helper, which no command could reach. A new
+  """Browsers of the agent's profiles still running with no helper, which no command could reach. A new
   browser on the same profile would only hand its launch to one of them."""
-  wanted = f"--user-data-dir={profile()}".encode()
+  wanted = {f"--user-data-dir={profile(program)}".encode() for program in BROWSERS.values()}
   found = []
   for entry in os.scandir("/proc"):
     if not entry.name.isdigit():
@@ -585,7 +608,7 @@ def orphans() -> list:
       argv = Path(entry.path, "cmdline").read_bytes().split(b"\0")
     except OSError:
       continue
-    if wanted in argv and b"--remote-debugging-pipe" in argv and not any(a.startswith(b"--type=") for a in argv):
+    if wanted.intersection(argv) and b"--remote-debugging-pipe" in argv and not any(a.startswith(b"--type=") for a in argv):
       found.append(int(entry.name))
   return found
 
@@ -632,8 +655,10 @@ def serve(timeout: float = 30.0) -> None:
   os.mkfifo(d / "out", 0o600)
   end_orphans()
   # Omarchy's browser policy restores the last session; the agent's browser starts with one empty tab.
-  shutil.rmtree(profile() / "Default" / "Sessions", ignore_errors=True)
-  argv = command(binary(), d)
+  program = binary()
+  adopt(program)
+  shutil.rmtree(profile(program) / "Default" / "Sessions", ignore_errors=True)
+  argv = command(program, d)
   hypr.dispatch(workspace.exec_lua(argv, True), "exec", f"[workspace {hypr.AGENT_WORKSPACE} silent] {shlex.join(argv)}")
   to_browser = os.open(d / "in", os.O_RDWR)  # held, so the browser never reads an end to its commands
   try:

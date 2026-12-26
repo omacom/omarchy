@@ -723,7 +723,9 @@ Item {
       service.refsRevision += 1
       // Visible snapshots outlive their sender; pending rows must not appear
       // after the sender withdraws them.
+      // One that stays for an answer goes with it: nobody hears its buttons now.
       if (service.rowIndexFor(key) < 0) service.finishClose(key, "closed")
+      else if (notification.hints && notification.hints.resident === true) service.closeToast(key, "closed")
     })
     // NotificationServer emits onNotification only for new objects. A
     // replaces_id update mutates this QObject and emits its property signals,

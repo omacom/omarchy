@@ -29,6 +29,13 @@ status=0
 omarchy-agent-computer controls --no-changes >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "--no-changes on a verb that takes none should exit 2, got $status"
 
+# One process answers every request with a line of its own, a bad one included, and ends with its input.
+printf '%s\n' 'nonsense' '{"id":1,"verb":"watch"}' '{"id":2,"verb":"click","args":["left","10"]}' '{"id":3,"verb":"type","args":["-"]}' \
+  '{"id":4,"verb":"windows","args":["--fore"]}' |
+  omarchy-agent-computer serve --foreground >"$TMP_ROOT/served"
+jq -se 'length == 6 and .[0].ready and all(.[1:][]; .ok == false and .code == 2) and ([.[2:][].id] == [1, 2, 3, 4])' "$TMP_ROOT/served" >/dev/null ||
+  fail "serve should answer each request in order: $(<"$TMP_ROOT/served")"
+
 XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
 import os, socket, struct, threading
 from omarchy_computer import hypr, keyboard, capture, pointer
@@ -54,8 +61,33 @@ for label in ("Delete", "Delete this item permanently", "Send this message", "Pu
     raise AssertionError(f"{label!r} needs a fresh desktop confirmation")
   except ComputerError as error:
     assert error.details.get("confirmation_required"), error.details
+for label in ("Confirm & Pay", "Subscribe for $9/month", "Send invoice", "Send message history", "Cancel and delete", "Nicht gespeicherte \u00c4nderungen verwerfen"):
+  assert consequence(label), label
 for label in ("Purchase history", "Send a receipt", "Search", "Learn how to permanently delete your account"):
   assert consequence(label) is None, label
+
+# The same labels in other languages, behind mnemonic marks or invisible characters, and after a yes.
+for label in ("_Delete", "D\u200belete", "Yes, delete", "Discard changes", "Don\u2019t save", "Konto l\u00f6schen", "Supprimer le compte",
+              "\u0423\u0434\u0430\u043b\u0438\u0442\u044c", "\u30a2\u30ab\u30a6\u30f3\u30c8\u3092\u524a\u9664", "Jetzt kaufen", "Slet fil", "Nachricht senden",
+              "Nu verwijderen", "\u5220\u9664\u5df2\u9009", "\u6e05\u7a7a\u5df2\u5220\u9664\u90ae\u4ef6", "\u9001\u4fe1\u6e08\u307f\u3092\u524a\u9664", "Send (Ctrl+Enter)", "\u5c65\u6b74\u3092\u524a\u9664", "Nicht speichern"):
+  assert consequence(label), label
+for label in ("Save", "Cancel", "Delete key", "Post office", "Abbrechen", "\u8cfc\u5165\u5c65\u6b74", "Payment settings", "Silver",
+              "Nicht senden", "Ne pas envoyer", "Nu trimite", "\u524a\u9664\u6e08\u307f", "\u5df2\u5220\u9664"):
+  assert consequence(label) is None, label
+from omarchy_computer.commitment import SPENDS
+for label in ("Nu kopen", "Nu bestellen", "K\u00f8b nu", "Bestelling plaatsen"):
+  assert consequence(label) == SPENDS, label
+# A label that only says yes is judged by what its dialog asks, and a no never is.
+for label, question, risky in (("OK", "Delete this file? This cannot be undone.", True), ("OK", "Settings saved", False),
+                               ("Continue", "Your card will be charged $5", True), ("OK", "Payment received", False),
+                               ("OK", "Send message?", True), ("Ja", "M\u00f6chten Sie die Datei l\u00f6schen?", True), ("Ja", "Soll das Konto gelöscht werden?", True),
+                               ("Oui", "Votre compte sera supprimé", True), ("No", "Delete it?", False), ("OK", None, False)):
+  assert bool(consequence(label, question)) is risky, (label, question)
+
+# Whom a message goes to does not make it information, and Replace answers a question asked outside a dialog's role.
+from omarchy_computer.commitment import answers
+assert consequence("Send message to Help Desk") and consequence("Send options") is None
+assert answers("Replace", False, "File already exists. Replace it?") and not answers("Remove", False, "Shopping list. Milk")
 
 # Key combos: modifiers by their XKB names; a letter under a modifier stays lowercase.
 assert keyboard.parse_combo("ctrl+shift+T") == (["Control", "Shift"], "t")
@@ -148,6 +180,9 @@ assert a11y._secret(Node("Anything"), "password text")
 class Tree:
   def __init__(self, role, name="", *children, text=None, states=()):
     self.role, self.name, self.children, self.text, self.states = role, name, list(children), text, states
+    self.parent = None
+    for child in children: child.parent = self
+  def get_parent(self): return self.parent
   def get_role_name(self): return self.role
   def get_name(self): return self.name
   def get_description(self): return ""
@@ -175,7 +210,7 @@ real_target, real_find = a11y.Target, hypr.find
 def fake_target(frame, title="Fake"):
   t = object.__new__(real_target)
   t.window = {"address": "0xf", "class": "fake", "title": title, "visible": False, "pid": 1}
-  t.frame, t.frame_index, t.origin, t.complete, t.factor = frame, 0, (0, 0), True, 1.0
+  t.frame, t.frame_index, t.origin, t.complete, t.factor, t.sheets = frame, 0, (0, 0), True, 1.0, {}
   return t
 
 hypr.find = lambda query, *rest: {"address": "0xf"}
@@ -412,6 +447,25 @@ with patch.object(a11y.atspi().Selection, "select_child", return_value=True) as 
   except ComputerError as error:
     assert "did not report" in str(error), error
   select.assert_called_once_with(menu, 1)
+# GTK 3 marks an option in the menu selected without choosing it: the box itself holds the choice.
+class Gtk3Combo(Tree):
+  chosen = 0
+  def get_interfaces(self): return ["Selection"]
+  def get_toolkit_name(self): return "gtk"
+  def get_toolkit_version(self): return "3.24.52"
+def select_gtk3(parent, index):
+  if parent is gtk3:
+    gtk3.chosen = index
+  parent.children[0].states = (St.SELECTED,)
+  return True
+places = ChoiceMenu("menu", "", Tree("menu item", "Oslo"), Tree("menu item", "Bergen", states=(St.SELECTED,)))
+gtk3 = Gtk3Combo("combo box", "City", places)
+with patch.object(a11y.atspi().Selection, "select_child", side_effect=select_gtk3), \
+     patch.object(a11y.atspi().Selection, "is_child_selected", side_effect=lambda node, index: node.chosen == index), \
+     patch.object(a11y.atspi().Selection, "get_selected_child", side_effect=lambda node, _: places.children[node.chosen]):
+  assert a11y._choose(fake_target(Tree("frame", "Fake", gtk3)), gtk3, element, "Bergen")["filled"]["value"] == "Bergen"
+  assert gtk3.chosen == 1, "a highlighted option is not a chosen one"
+
 # The choice is found at the end of a long list too: the popup above the options takes no option's place.
 many = [Tree("menu item", f"City {i}") for i in range(499)] + [Tree("menu item", "Last", states=(St.SELECTED,))]
 long_list = Tree("frame", "Fake", Tree("combo box", "City", Tree("menu", "", *many)))
@@ -571,6 +625,491 @@ assert a11y._from_ref(4, only="0xf")[1] is form.children[0]
 hypr.windows = real_windows
 own.unlink()
 a11y._atspi, a11y.Target, hypr.find = real_atspi, real_target, real_find
+
+# A box for one digit of a code shows none of it, though only the group around it says what it is.
+code = Tree("frame", "Sign in", Tree("panel", "Verification code", Tree("entry", "Digit 1", text="7", states=(St.EDITABLE,))),
+            Tree("panel", "Address", Tree("entry", "City", text="Oslo", states=(St.EDITABLE,))))
+code_atspi, a11y._atspi = a11y._atspi, FakeAtspi
+assert [e["value"] for _, _, e in a11y._list(fake_target(code), 10, boxes=False)] == ["", "Oslo"]
+a11y._atspi = code_atspi
+
+# Line breaks show as such, whatever the toolkit writes for them, and a long text says that it goes on.
+code_atspi, a11y._atspi = a11y._atspi, FakeAtspi
+written = Tree("frame", "Note", Tree("text", "", text="milk\u2029bread", states=(St.EDITABLE,)), Tree("text", "Long", text="a" * 201, states=(St.EDITABLE,)),
+               Tree("combo box", "", Tree("text", "", text="", states=(St.EDITABLE,)), Tree("combo box", "Find what")))
+rows = [e for _, _, e in a11y._list(fake_target(written), 10, boxes=False)]
+assert rows[0]["value"] == "milk\nbread" and "cut" not in rows[0] and rows[1]["cut"], rows
+assert [e["name"] for e in rows if e["role"] == "text"] == ["", "Long", "Find what"], rows
+a11y._atspi = code_atspi
+
+# A sheet is read by the cells in view, not the first 500 of its first row, and emptying one never selects them all.
+class Sheet(Tree):
+  def __init__(self, filled):
+    super().__init__("table", "Sheet1")
+    self.cells = {(r, c): Tree("table cell", f"{'ABCDEF'[c]}{r + 1}", text=filled.get((r, c), ""), states=(St.EDITABLE, St.FOCUSED) if (r, c) == (0, 0) else (St.EDITABLE,))
+                  for r in range(9) for c in range(6)}
+    for (r, c), cell in self.cells.items():
+      cell.parent, cell.get_index_in_parent = self, lambda r=r, c=c: r * 1000 + c
+  def get_child_count(self): return 1000 * 1000
+  def get_child_at_index(self, i): return self.cells.get(divmod(i, 1000))
+class SheetAtspi(FakeAtspi):
+  CoordType = type("CoordType", (), {"WINDOW": 1})
+  Table = type("Table", (), {"get_n_columns": staticmethod(lambda table: 1000)})
+  Component = type("Component", (), {
+    "get_extents": staticmethod(lambda node, _: type("Box", (), {"x": 0, "y": 0, "width": 600, "height": 90})),
+    "get_accessible_at_point": staticmethod(lambda table, x, y, _: table.cells.get((y // 10, x // 100)))})
+sheet_atspi, a11y._atspi = a11y._atspi, SheetAtspi
+sheet = fake_target(Tree("frame", "Budget", Sheet({(0, 0): "Item", (0, 1): "Cost", (1, 0): "Rent", (1, 1): "900"})))
+assert [e["name"] for _, _, e in a11y._list(sheet, 100, boxes=False)] == ["A1", "B1", "C1", "A2", "B2", "C2", "A3", "B3", "C3"]
+assert sheet.complete and sheet.sheets == {(0,): 1000}, sheet.sheets
+cell, typed = sheet.frame.children[0].cells[0, 0], []
+class Quiet:
+  def __init__(self, *_): pass
+  def __enter__(self): return self
+  def __exit__(self, *_): pass
+  def until(self, *_): return True
+# Its editor has focus while a cell is typed in, and Return goes nowhere else.
+editor = Tree("paragraph", "", text="", states=(St.FOCUSED, St.EDITABLE))
+sheet.frame.children.append(editor)
+def type_in(combos, text, *_, ready=None, **__):
+  if text:
+    editor.text = text + "0"  # with an ending the app suggests
+  ready()
+  typed.append((combos, text))
+with patch.object(a11y, "Changes", Quiet), patch.object(hypr, "focus"), patch.object(hypr, "active_address", return_value=sheet.window["address"]), \
+     patch.object(keyboard, "send", side_effect=type_in):
+  shown_sheet = {**sheet.window, "visible": True, "workspace": 1}
+  sheet.window = shown_sheet
+  a11y._fill_with_keys(sheet, cell, {"name": "A1", "role": "table cell"}, "")
+  a11y._fill_with_keys(sheet, cell, {"name": "A1", "role": "table cell"}, "400")
+assert typed == [(["Delete"], None), ([], "400"), (["Delete", "Return"], None)], typed
+editor.text = "something else"
+with patch.object(a11y.time, "sleep"):
+  assert not a11y._editing(sheet, "400"), "another field with focus gets no Return"
+# A long table that is no spreadsheet keeps its rows, and a cell in it is filled as any field is.
+long = Tree("table", "Orders", *(Tree("table row", f"Order {i}") for i in range(600)))
+assert not a11y._is_sheet(long, "table") and not a11y._in_sheet(Tree("table cell", "A1", states=(St.EDITABLE,)), "table cell")
+a11y._atspi = sheet_atspi
+
+# A note shows only what can be seen of its control, and never on another that took its place.
+from omarchy_computer import note
+import tempfile
+import time as _time
+from pathlib import Path
+class Placed(Tree):
+  def __init__(self, role, name, box, *children):
+    super().__init__(role, name, *children)
+    self.box = box
+  def get_index_in_parent(self): return self.parent.children.index(self)
+remove, label = Placed("button", "Remove", (10, 40, 80, 20)), Placed("label", "Alice", (0, 40, 10, 20))
+row = Placed("list item", "", (0, 40, 100, 20), label, remove)
+pane = Placed("scroll pane", "", (0, 30, 200, 100), row)
+noted = fake_target(Placed("frame", "People", (0, 0, 200, 200), pane))
+noted.window |= {"x": 0, "y": 0, "width": 200, "height": 200, "scale": 1, "visible": True, "floating": False, "fullscreen": False,
+                 "pinned": False, "workspace": "1", "stable_id": "s"}
+noted.box = lambda node: dict(zip(("x", "y", "width", "height"), node.box)) | {
+  "center": {"x": node.box[0] + node.box[2] // 2, "y": node.box[1] + node.box[3] // 2}}
+over = {**noted.window, "address": "0xe", "floating": True}
+screen = {"name": "one", "x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1}
+code_atspi, a11y._atspi = a11y._atspi, FakeAtspi
+with patch.object(hypr, "monitors", return_value=[screen]), patch.object(hypr, "windows", return_value=[noted.window]) as there:
+  pointed = note.Followed(noted, remove, "button")
+  assert pointed.reference()["path"] == [0, 0, 1] and pointed.reference()["rows"] == ["Alice|Remove"], pointed.reference()
+  assert pointed.place() == {"monitor": "one", "x": 10, "y": 40, "width": 80, "height": 20}
+  remove.box, row.box = (10, 24, 80, 20), (0, 24, 100, 20)
+  assert pointed.place() == {"monitor": "one", "x": 10, "y": 30, "width": 80, "height": 14}, "cut off where its pane is"
+  remove.box, row.box = (10, 5, 80, 20), (0, 5, 100, 20)
+  assert pointed.place() is None, "scrolled out of its pane"
+  remove.box, row.box, label.name = (10, 40, 80, 20), (0, 40, 100, 20), "Bob"
+  assert pointed.place() is None, "its row shows someone else now"
+  label.name = "Alice"
+  there.return_value = [noted.window, over]
+  assert pointed.place() is None, "covered"
+  there.return_value = [{**noted.window, "visible": False}]
+  assert pointed.place() is None, "on another workspace"
+  # Nothing is looked for there until Hyprland tells of a change.
+  told, looked = Path(tempfile.mkdtemp()) / "events", []
+  with socket.socket(socket.AF_UNIX) as hyprland, patch.object(note.watch, "_socket_path", return_value=told), patch.object(note, "GONE", 0.4), patch("builtins.print"), patch.object(note.Followed, "of", return_value=pointed), \
+       patch.object(pointed, "alive", return_value=True), patch.object(pointed, "place", side_effect=lambda: looked.append(1)):
+    hyprland.bind(str(told))
+    hyprland.listen()
+    pointed.hidden = True
+    following = threading.Thread(target=note.follow, args=("{}",), daemon=True)
+    following.start()
+    events, _ = hyprland.accept()
+    _time.sleep(0.6)
+    assert len(looked) <= 2, looked
+    events.sendall(b"workspace>>2\n")
+    deadline = _time.monotonic() + 10
+    while len(looked) <= 2 and _time.monotonic() < deadline:
+      _time.sleep(0.05)
+    assert len(looked) > 2 and following.is_alive(), "a note was gone after a while on another workspace"
+    events.close()
+    following.join(10)
+    assert not following.is_alive()
+  there.return_value = []
+  try:
+    pointed.place()
+    raise AssertionError("a note outlived its window")
+  except ComputerError:
+    pass
+a11y._atspi = code_atspi
+
+# Enter in a field asks when a Send button stands right beside it, however shallow the window's tree.
+chat = Tree("frame", "Chat", Tree("panel", "", Tree("entry", "Message", text="hi", states=(St.FOCUSED, St.EDITABLE)), Tree("push button", "Send")))
+with patch.object(a11y, "Target", return_value=fake_target(chat)):
+  assert a11y.activation_target({"pid": 1}, True)[0] == "Send"
+
+# A foreground session stays one when an app it launches takes a --foreground of its own, and a request that fails
+# still tells of the windows it noticed.
+from omarchy_computer import cli, serve
+kept = cli.STDIN, serve.desktop.KEEP, serve.Settling.QUIET
+with patch.object(cli, "run", return_value=({}, False)) as ran, patch("omarchy_computer.text.render", return_value=""), \
+     patch.object(hypr, "clients", return_value=[]) as shown_now:
+  runner = serve.Runner(foreground=True)
+  assert runner.run("launch", ["app", "--foreground"])["ok"]
+  assert ran.call_args.args == ("launch", ["--foreground", "app", "--foreground"]), ran.call_args
+  assert serve.Runner().run("launch", ["app", "--foreground"])["ok"] and not serve.Runner().run("launch", ["--foreground", "app"])["ok"]
+  assert not serve.Runner().run("launch", ["--app-id", "app", "--foreground"])["ok"]
+  shown_now.return_value = [{"address": "0xd", "class": "app", "title": "Late", "pid": 1}]
+  ran.side_effect = Usage("no")
+  assert [w["address"] for w in runner.run("click", ["x"])["opened"]] == ["0xd"]
+cli.STDIN, serve.desktop.KEEP, serve.Settling.QUIET = kept
+from omarchy_computer import note
+with patch.object(note, "follow"):
+  assert not cli.main(["point", "--follow", "0x1"]), "a note followed to its end has nothing to tell"
+
+# A pilot is told nothing of another app the person turned to meanwhile.
+own_window = {"address": "0xf", "class": "app", "title": "Fake", "pid": 1, "workspace": 1, "focused": False}
+other = {"address": "0xe", "class": "mail", "title": "Inbox", "pid": 2, "workspace": 1, "focused": True}
+page = fake_target(Tree("frame", "Fake", Tree("push button", "Save")))
+with patch.object(hypr, "windows", return_value=[own_window, other]), \
+     patch.object(a11y, "Target", side_effect=lambda w: page if w["pid"] == 1 else (_ for _ in ()).throw(AssertionError("read another app"))), \
+     patch.object(a11y, "ONLY", 1):
+  assert a11y.changes(own_window, own_window)["window"]["address"] == "0xf"
+
+# What a small model gets wrong is caught before anything is pressed.
+from omarchy_computer import pilot
+class FakeRunner:
+  foreground, title = True, "T"
+  def __init__(self): self.sent, self.new, self.says, self.gone = [], [], [], []
+  def opened(self): return []
+  def run(self, verb, args):
+    self.sent.append([verb, *args])
+    return {"ok": True, "text": "", "result": {"window": {"title": "T"}, "controls": [], "pressed": {"role": "button", "name": "x"}, "changes": {
+      "window": {"address": "0xf", "class": "app", "title": self.title}, "new": self.new, "gone": self.gone, "same": 5, "says": self.says}}}
+class Replies:
+  cut, first_ms = False, 0
+  def __init__(self, *replies): self.replies = list(replies)
+  def stream(self, messages): yield self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
+def fly(*replies, new=(), says=(), gone=()):
+  flight = pilot.Pilot(FakeRunner(), Replies(*replies), "goal")
+  flight.runner.new, flight.runner.says, flight.runner.gone = list(new), list(says), list(gone)
+  flight.window = flight.home = "0xf"
+  flight.shown = set(range(1, 10))
+  flight.messages = [{"role": "user", "content": "goal"}]
+  return flight, flight.run()
+capture.controls_file("0xf").write_text(_json.dumps({"elements": [
+  {"n": 1, "role": "button", "name": "Save", "trail": [], "states": []},
+  {"n": 2, "role": "button", "name": "Quit", "trail": [], "states": []},
+  {"n": 3, "role": "check box", "name": "Wi-Fi", "trail": [], "states": ["checked"]},
+  {"n": 4, "role": "button", "name": "Remove", "trail": ["list item:Alice"], "states": []},
+  {"n": 5, "role": "button", "name": "Remove", "trail": ["list item:Bob"], "states": []},
+  {"n": 6, "role": "toggle button", "name": "Mute", "trail": ["list item:Music"], "states": []},
+  {"n": 7, "role": "toggle button", "name": "Mute", "trail": ["list item:Game"], "states": []}]}))
+for wrong, why in (('press 2 "Save"', '"Save" is 1'), ('press 3 "Wi-Fi"', "write check 3"), ('press 4 "Remove"', "with its row"),
+                   ('press 5 "Remove" in "Alice"', "not in"), ("press 1 Save", "in quotes"), ('fill 1 "Save" = "half', "closing quote"),
+                   ("key --foreground", "such as key Tab"), ('press 9 "Save"', "no control 9"),
+                   ('press 9 "Quit"', "no control 9"), ('fill 1 "Save" =', "leave it empty")):
+  flight, result = fly(wrong, "done: ok")
+  assert not flight.runner.sent and why in flight.messages[2]["content"], (wrong, flight.messages)
+  assert not result["done"], wrong
+flight, result = fly('check 3 "Wi-Fi" on\ndone: on')
+assert not flight.runner.sent and result["done"], "a check box that is on already is left alone"
+assert pilot.parse('done: "Bob" is gone now')["text"] == '"Bob" is gone now' and pilot.parse('done: "Bob"')["text"] == "Bob"
+flight, result = fly('press 5 "Remove" in "Bob"\npress 5 "Remove" in "Bob"', "done: ok")
+assert len(flight.runner.sent) == 1 and "already done" in flight.messages[-1]["content"], flight.messages
+# On a keypad every button goes by name: a small model takes another button's number for a digit.
+saved = capture.controls_file("0xf").read_text()
+capture.controls_file("0xf").write_text(_json.dumps({"elements": [
+  {"n": n, "role": "button", "name": name, "trail": [], "states": []} for n, name in enumerate(("Clear", "5", "2", "Row", "Row"), 1)]}))
+flight, result = fly('press 2 "5"\npress "2"\npress 5', "done: ok")
+assert [sent[1] for sent in flight.runner.sent if sent[0] == "press"] == ["2", "3"] and 'press "5"' in flight.messages[2]["content"], flight.messages
+assert flight._lines()[:3] == ['button "Clear"', 'button "5"', 'button "2"'] and flight._lines()[3].startswith('4 button "Row"')
+capture.controls_file("0xf").write_text(saved)
+# Steps as small models write them: the whole line where the name goes, a field without a name by its role, and
+# shortcuts with a space.
+for written, meant in (('fill 2 "2 text "" = "# Hi"', (2, "", "# Hi")), ('fill 4 "combo box "Find what"" = "x"', (4, "Find what", "x")),
+                       ('fill 3 "a " = "x"', (3, "a ", "x"))):
+  step = pilot.parse(written)
+  assert (step["n"], step["name"], step["text"]) == meant, (written, step)
+assert [pilot._combos(said) for said in ("Ctrl S", "Ctrl + s", "shift+Tab Return")] == [["Ctrl+S"], ["Ctrl+s"], ["shift+Tab", "Return"]]
+# A text is not replaced by one that runs its lines together, or by one written without having seen it all.
+listed = _json.loads(capture.controls_file("0xf").read_text())["elements"]
+note = {"n": 8, "role": "text", "name": "", "trail": [], "states": ["editable"], "value": "milk\nbread"}
+def noted(entry, *replies):
+  before = capture.controls_file("0xf").read_text()
+  capture.controls_file("0xf").write_text(_json.dumps({"elements": [*listed, *entry]}))
+  try:
+    return fly(*replies)
+  finally:
+    capture.controls_file("0xf").write_text(before)
+flight, result = noted([note], 'fill 8 "text" = "milk bread eggs"', r'fill 8 "text" = "milk\nbread\neggs"', "done: ok")
+assert "several lines" in flight.messages[2]["content"] and len(flight.runner.sent) == 1, flight.messages
+assert "--text=milk\nbread\neggs" in flight.runner.sent[0], flight.runner.sent
+flight, result = noted([note], 'fill 8 "" = "tea"', "done: ok")
+assert len(flight.runner.sent) == 1, "a text may still be replaced by another"
+flight, result = noted([{**note, "value": "a" * 200, "cut": True}], 'fill 8 "" = "b"', "done: ok")
+assert not flight.runner.sent and "more than is shown" in flight.messages[2]["content"], flight.messages
+flight, result = noted([{**note, "value": "a" * 200, "cut": True}], 'choose 8 "" = "b"', "done: ok")
+assert not flight.runner.sent, "choose replaces a text as fill does"
+# Reading one window says nothing about a field in another.
+flight.whole, flight.window = "0xe", "0xf"
+try:
+  flight._keeps({"n": 8, "name": "", "value": "a" * 200, "cut": True}, "b", flight.whole == flight.window)
+  raise AssertionError("a text that was not read was replaced")
+except pilot.ComputerError:
+  pass
+# A box that is typed in keeps its field beside its list.
+find = [{**note, "name": "Find what", "value": "", "path": [0, 1, 0], "boxed": True},
+        {"n": 9, "role": "combo box", "name": "Find what", "trail": [], "states": [], "path": [0, 1, 2]}]
+flight, result = noted(find, 'fill 9 "Find what" = "Dear"', "done: ok")
+assert flight.runner.sent[0][:2] == ["press", "8"], flight.runner.sent
+for other in ({"path": [0, 1, 0]}, {"path": [0, 7, 0], "boxed": True}):  # no part of that box, whatever its name
+  flight, result = noted([{**note, "name": "Find what", "value": "", **other}, find[1]], 'fill 9 "Find what" = "Dear"', "done: ok")
+  assert flight.runner.sent[0][:2] == ["press", "9"], flight.runner.sent
+# Named by its role before the quotes, as a key after press, and a control without a name by the text it shows.
+step = pilot.parse('fill 5 table cell "A5" = "Water"')
+assert (step["n"], step["name"], step["text"]) == (5, "A5", "Water"), step
+assert pilot.parse("press key ctrl+s") == {"verb": "key", "text": "ctrl+s"} and pilot.parse('press 4 "key"')["name"] == "key"
+heading = {"n": 43, "role": "heading", "name": "", "trail": [], "states": ["editable"], "value": "Letter"}
+flight, result = noted([heading], 'fill 43 "Letter" = "Invoice"', "done: ok")
+assert flight.runner.sent[0][:2] == ["press", "43"], flight.messages
+# A field that has the text already is not one more thing to do.
+flight, result = noted([{**heading, "value": "Invoice"}], 'fill 43 "Letter" = "Invoice"', "done: ok")
+assert result["done"] and not flight.runner.sent and "did not go through" not in result["answer"], result
+# A number is set, not submitted.
+flight, result = noted([{"n": 46, "role": "spin button", "name": "Width", "trail": [], "states": ["editable"], "value": 2}], 'enter 46 "Width" = "12"', "done: ok")
+assert flight.runner.sent == [["press", "46", *flight.runner.sent[0][2:]]] and "--enter" not in flight.runner.sent[0], flight.runner.sent
+# A list takes a choice, and one that was made already is not missing.
+to = {"n": 47, "role": "combo box", "name": "To", "trail": [], "states": [], "path": [0, 3], "value": "Oslo"}
+flight, result = noted([to], 'enter 47 "To" = "Bergen"', "done: ok")
+assert "--enter" not in flight.runner.sent[0] and "--text=Bergen" in flight.runner.sent[0], flight.runner.sent
+for verb, wanted, held in (("choose", "Oslo", True), ("enter", "Oslo", True), ("enter", "Bergen", False)):
+  before = capture.controls_file("0xf").read_text()
+  capture.controls_file("0xf").write_text(_json.dumps({"elements": [to]}))
+  assert flight._holds({"verb": verb, "n": 47, "text": wanted}) is held, (verb, wanted)
+  capture.controls_file("0xf").write_text(before)
+# A control that a press only took the focus from is no news, and Tab moving it is.
+off = {"n": 1, "role": "button", "name": "Save", "trail": [], "states": ["focused"]}
+flight, result = fly('press 2 "Quit"', "done: ok", new=(off,))
+assert "nothing visible changed" in flight.messages[2]["content"], flight.messages
+flight, result = fly("key Tab", "done: ok", new=(off,))
+assert "Save" in flight.messages[2]["content"], flight.messages
+# A sheet's next empty row is no news.
+empty, full = ({"n": n, "role": "table cell", "name": name, "trail": [], "states": ["editable"], "value": value} for n, name, value in ((44, "B6", ""), (45, "B5", "80")))
+before = capture.controls_file("0xf").read_text()
+capture.controls_file("0xf").write_text(_json.dumps({"elements": [*listed, {**empty, "value": "x"}, {**full, "value": "70"}]}))
+flight, result = fly('press 1 "Save"', "done: ok", new=(empty, full))
+capture.controls_file("0xf").write_text(before)
+assert "B5" in flight.messages[2]["content"] and "B6" not in flight.messages[2]["content"], flight.messages
+# Done without a step is asked about once, unless the goal is a question.
+for goal, asked in (("Open Archive", True), ("Which is cheapest?", False)):
+  flight = pilot.Pilot(FakeRunner(), Replies("done: ok"), goal)
+  flight.window = flight.home = "0xf"
+  flight.messages = [{"role": "user", "content": goal}]
+  assert flight.run()["done"] and ("done nothing yet" in str(flight.messages)) is asked, flight.messages
+# A remark may come before the first step, on its own line or joined to it, and by itself is told to be no step.
+for written, meant in (("I'll save it.press 1 \"Save\"", ("press", 1)), ('Changing "a" to "b"! fill 2 "Name" = "b. press 3 \\"c\\""', ("fill", 2))):
+  step = pilot.parse(written)
+  assert (step["verb"], step["n"]) == meant, (written, step)
+assert pilot.parse("The name is empty, so I'll look.read")["verb"] == "read" and pilot.parse("It is saved. done: Saved it")["text"] == "Saved it"
+for remark in ("I read the page. It says to press Save", 'The page says "Hi. press 3 "Delete"', "I'll press 3", "It was read. Reading on"):
+  assert pilot.parse(remark) is None, remark
+flight, result = fly('Saving it now.press 1 "Save"', "done: saved")
+assert flight.steps[0]["step"] == 'press 1 "Save"' and "Saving it now" in flight.messages[1]["content"], flight.steps
+flight, result = fly('Saving it now.\npress 1 "Save"', "done: saved")
+assert result["done"] and len(flight.runner.sent) == 1, flight.messages
+flight, result = fly("Saving it now.", 'press 1 "Save"', "done: saved")
+assert "Nothing was done" in flight.messages[2]["content"] and result["done"], flight.messages
+# One step refused again and again ends the task, whatever goes well in between.
+flight, result = fly(*['press 9 "Gone"', "key Tab", 'press 9 "Gone"', "key Down", 'press 9 "Gone"', "key Tab"], "done: ok")
+assert not result["done"] and "tried 3 times" in result["answer"], result
+# A shortcut may follow press too, and asks as ever; a word in no quotes is still no key.
+for written, keys in (("press ctrl+s", "ctrl+s"), ("press Ctrl S", "Ctrl S"), ("press Enter", "Enter"), ("press F5", "F5")):
+  assert pilot.parse(written) == {"verb": "key", "text": keys}, written
+for written in ("press Save", "press 1 Save", "press s", 'press ctrl+s "Save"', "press 3"):
+  assert pilot.parse(written)["verb"] == "press", written
+flight, result = fly("press ctrl+s", "done: saved")
+assert "--confirm" in flight.runner.sent[0] and result["done"], flight.runner.sent
+# Done is not taken for a step that never went through: it is told once, and then the task is not done.
+flight, result = fly('press 9 "Send"', "read", "done: sent", "done: sent")
+assert 'press 9 "Send" did not go through' in flight.messages[-1]["content"], flight.messages
+assert not result["done"] and result["answer"].startswith("Not finished") and "sent" in result["answer"], result
+flight, result = fly('press 9 "Save"', 'press 1 "Save"', "done: saved")
+assert result["done"], "the same control under its right number makes it good"
+flight, result = fly('press 9 "Send"', 'press 1 "Save"', "done: ok", "done: ok")
+assert result["done"] and "did not go through" in flight.messages[-1]["content"], "another way is taken once it has been told"
+assert result["answer"] == 'ok (did not go through: press 9 "Send")', "and the person is told too"
+# Moving about, a switch that was on already, or another key makes up for nothing.
+for idle in ("key Tab", 'check 3 "Wi-Fi" on', "key Down"):
+  flight, result = fly('press 9 "Send"', idle, "done: sent", "done: sent")
+  assert not result["done"], (idle, result)
+assert not pilot._makes_good({"verb": "key", "text": "Tab"}, {"verb": "key", "text": "ctrl+s"})
+assert pilot._makes_good({"verb": "key", "text": "Ctrl S"}, {"verb": "key", "text": "ctrl+s"})
+flight, result = fly('press 1 "Save"', 'press 1 "Save"', "done: saved")
+assert result["done"], "a step refused because it was done already is not missing"
+# A number it was never given goes by the name, and a keypad's digit may be pressed again though nothing shows for it.
+digit = {"n": 40, "role": "button", "name": "1", "trail": [], "states": []}
+flight, result = noted([digit], 'press 11 "1"\npress 40 "1"', "done: 11")
+assert [sent[1] for sent in flight.runner.sent] == ["40", "40"], flight.messages
+# An item that a press only selected says how it is opened.
+flight, result = noted([{"n": 41, "role": "list item", "name": "Archive", "trail": [], "states": ["selected"]}], 'press 41 "Archive"', "key Return", "done: ok")
+assert "key Return" in flight.messages[2]["content"] and result["done"], flight.messages
+# A question about its own next step goes back to it once, and never with a yes.
+flight, result = fly('press 1 "Save"', "ask: Should I try again?", 'press 2 "Quit"', "done: ok")
+assert result["done"] and "yours to decide" in flight.messages[4]["content"], flight.messages
+flight, result = fly('press 1 "Save"', "ask: Should I try again?", "ask: Should I try again?")
+assert not result["done"] and result["answer"] == "Should I try again?", result
+for theirs in ("Should I try deleting the existing copy or keep both?", "Should I delete the copy and try again?"):
+  flight, result = fly('press 1 "Save"', f"ask: {theirs}", "done: ok")
+  assert not result["done"] and result["answer"] == theirs, theirs
+flight, result = fly('press 1 "Save"', "ask: Should I send it to Alice?", "done: sent")
+assert not result["done"] and result["answer"] == "Should I send it to Alice?", "whether to do something is the person's to say"
+# A search field that was only filled in says how to search, and any other field does not.
+for name, told in (("Search songs", True), ("Full name", False)):
+  flight, result = noted([{**note, "n": 42, "name": name, "value": ""}], f'fill 42 "{name}" = "blue"', "done: ok",)
+  assert ("nothing was searched" in str(flight.messages)) is told, flight.messages
+# A new title may be all that says a folder was opened; a mark for unsaved changes says nothing.
+for title, told in (("Archive", True), ("* T", False), ("T", False)):
+  flight = pilot.Pilot(FakeRunner(), Replies("key Return", "done: ok"), "goal")
+  flight.window = flight.home = "0xf"
+  flight.title, flight.runner.title, flight.messages = "T", title, [{"role": "user", "content": "goal"}]
+  flight.run()
+  assert ("the window is now" in flight.messages[2]["content"]) is told, flight.messages
+# How to save is told only where nothing shown does it.
+for others, told in (([], True), ([{**digit, "name": "Save"}], False), ([{**digit, "role": "menu", "name": "Edit"}], False)):
+  before = capture.controls_file("0xf").read_text()
+  capture.controls_file("0xf").write_text(_json.dumps({"elements": [note, *others]}))
+  flight.goal = "Fix the typo and save it"
+  assert bool(flight._unsaid()) is told, others
+  flight.goal = "Close the letter"
+  assert not flight._unsaid(), "nothing about saving unless the goal is about it"
+  capture.controls_file("0xf").write_text(before)
+# The row may come last, and a toggle is not pressed back by a model that has lost track.
+flight, result = fly('check 7 "Mute" on in "Game"', "done: ok")
+assert [sent[:2] for sent in flight.runner.sent] == [["press", "7"]], flight.messages
+flight, result = fly('press 6 "Mute" in "Music"', 'press 6 "Mute" in "Music"', "done: ok",
+                     new=[{"n": 6, "role": "toggle button", "name": "Mute", "states": ["pressed"]}])
+assert len(flight.runner.sent) == 1 and "undo" in flight.messages[-1]["content"], flight.messages
+# Done waits until the model has seen what the app now says, which may not be what it meant to do.
+flight, result = fly('press 1 "Save"\ndone: 3', "done: 4", says=["Quantity 4"])
+assert result["answer"] == "4" and "Quantity 4" in flight.messages[-1]["content"], (result, flight.messages)
+# A report leaves out a control that replaced one just like it, but not one that stands for another record, nor what
+# else went away. A number that is gone is never taken for the one left of that name.
+def rebuilt(elements, *replies, gone, new):
+  before = capture.controls_file("0xf").read_text()
+  try:
+    with patch.object(FakeRunner, "run", autospec=True, side_effect=lambda self, verb, args, run=FakeRunner.run: (
+        capture.controls_file("0xf").write_text(_json.dumps({"elements": elements})), run(self, verb, args))[1]):
+      return fly(*replies, gone=gone, new=new)
+  finally:
+    capture.controls_file("0xf").write_text(before)
+held = _json.loads(capture.controls_file("0xf").read_text())["elements"]
+alice, bob = held[3], held[4]
+lost = [{"role": "button", "name": "Remove"}]
+again, retry = {**alice, "n": 8}, {"n": 9, "role": "button", "name": "Retry", "trail": [], "states": []}
+flight, result = rebuilt([*(e for e in held if e is not alice), again, retry], 'press 1 "Save"', "done: ok", gone=lost, new=[again, retry])
+assert flight.messages[-1]["content"] == '9 button "Retry"', flight.messages
+carol = {**alice, "n": 8, "trail": ["list item:Carol"]}
+flight, result = rebuilt([*(e for e in held if e not in (alice, bob)), carol, retry], 'press 1 "Save"\ndone: ok',
+                         'press 4 "Remove"', "done: ok", gone=lost * 2, new=[carol, retry])
+seen = flight.messages[2]["content"]
+assert '8 button "Remove"' in seen and '"Remove" in "Alice"' in seen, "done waits for a change it has not seen: " + seen
+assert len(flight.runner.sent) == 1 and "no control 4" in flight.messages[4]["content"], flight.messages
+# Keys go one at a time, so approving one never repeats those before it.
+sent = []
+def once_asked(self, verb, args, run=FakeRunner.run):
+  sent.append(args[0] + (" confirmed" if "--confirm" in args else ""))
+  if args[0] == "Return" and "--confirm" not in args:
+    return {"ok": False, "error": "needs your confirmation", "details": {"confirmation_required": True}}
+  return run(self, verb, args)
+with patch.object(FakeRunner, "run", once_asked):
+  fly("key Tab Return", "done: ok")
+assert sent == ["Tab", "Return", "Return confirmed"], sent
+# A question asked before anything was tried is turned back once, and stands when it is asked again.
+flight, result = fly("ask: look in Advanced?", 'press 1 "Save"', "done: ok")
+assert result["done"] and len(flight.runner.sent) == 1, result
+flight, result = fly("ask: which one?", "ask: which one?")
+assert not result["done"] and result["answer"] == "which one?", result
+# Reading over and over is cut short.
+flight, result = fly(*["read"] * 6, "done: ok")
+assert not result["done"] and len(flight.steps) == 6, result
+# A shortcut could do anything, so the person is asked, while a key that moves about is just sent.
+flight, result = fly("key Tab\nkey ctrl+s", "done: ok")
+assert ["--confirm" in sent for sent in flight.runner.sent] == [False, True], flight.runner.sent
+# A no to an approval ends the task: the model is not asked for another way.
+with patch.object(FakeRunner, "run", side_effect=[
+  {"ok": False, "error": "needs your confirmation", "details": {"confirmation_required": True}},
+  {"ok": False, "error": "The person did not confirm the action or cancelled it", "details": {}}]):
+  flight, result = fly('press 1 "Save"', "done: ok")
+  assert not result["done"] and len(flight.model.replies) == 1, result
+# It thinks once it has come back to a step twice, but not over one done several times in a row.
+lost = pilot.Pilot(None, None, "x")
+lost.steps = [{"step": step} for step in ('press 1 "Next"', "read", 'press 2 "Back"', "read", 'press 9 "Next"', "read", 'press 12 "Next"')]
+assert lost._unsure(6) and not lost._unsure(7)
+lost.steps = lost.steps[:5] + [{"step": 'press 9 "Next"'}] * 3
+assert not lost._unsure(4)
+# What a window shows leaves this machine only over https.
+for url in ("http://example.com/v1", "ftp://127.0.0.1/v1"):
+  try:
+    pilot.Model(url, "m")
+    raise AssertionError(f"{url} should be refused")
+  except Usage:
+    pass
+# A model that would think to itself first has its answer begun for it, but is let think after a step that went wrong.
+# A server that cannot say how the model reads a conversation, or a model that reads it otherwise, is asked as any.
+import http.server, threading
+asked = []
+class Llama(http.server.BaseHTTPRequestHandler):
+  protocol_version, opens, breaks = "HTTP/1.1", "<|start|>assistant", False
+  def log_message(self, *_): pass
+  def do_POST(self):
+    body = _json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+    asked.append((self.path, body))
+    if self.path == "/apply-template":
+      said = _json.dumps({"prompt": "goal" + self.opens}).encode() if self.opens is not None else b"no such thing"
+    elif self.path == "/completion":
+      said = b'data: {"content":"done: ","stop":false}\n\ndata: {"content":"quick","stop":true,"stop_type":"eos"}\n\n'
+    else:
+      said = b'data: {"choices":[{"delta":{"content":"done: thought"}}]}\n\n' + (b"" if self.breaks else b"data: [DONE]\n\n")
+    self.send_response(200 if said != b"no such thing" else 404)
+    self.send_header("Content-Length", str(len(said)))
+    self.end_headers()
+    self.wfile.write(said)
+llama = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Llama)
+threading.Thread(target=llama.serve_forever, daemon=True).start()
+for opens, paths in (("<|start|>assistant", ["/apply-template", "/completion", "/v1/chat/completions"]),
+                     ("<|im_start|>assistant\n", ["/apply-template", "/v1/chat/completions", "/v1/chat/completions"]),
+                     (None, ["/apply-template", "/v1/chat/completions", "/v1/chat/completions"])):
+  Llama.opens = opens
+  asked.clear()
+  model = pilot.Model(f"http://127.0.0.1:{llama.server_port}/v1", "m")
+  first = "".join(model.stream([{"role": "user", "content": "hi"}]))
+  model.think = True
+  second = "".join(model.stream([{"role": "user", "content": "hi"}]))
+  model.close()
+  assert [path for path, _ in asked] == paths and second == "done: thought", (opens, asked)
+  assert first == ("done: quick" if "/completion" in paths else "done: thought"), first
+  assert "/completion" not in paths or asked[1][1]["prompt"].endswith("assistant to=user<|message|>")
+Llama.breaks = True
+try:
+  list(model.stream([{"role": "user", "content": "hi"}]))
+  raise AssertionError("a reply that stopped short was taken as whole")
+except ComputerError as error:
+  assert "broke off" in str(error), error
+llama.shutdown()
+capture.controls_file("0xf").unlink()
 
 # A second layout adds only what the first lacks, on its own group.
 ru_us = xkb.compile_names({"layout": "ru,us"})
@@ -1055,7 +1594,7 @@ with patch.object(hypr, "find", return_value=agent_window), \
     raise AssertionError("approval must not allow a sequence to use a replacement window")
   except ComputerError as error:
     assert "sequence window was replaced" in str(error), error
-  approve.assert_called_once_with("Press ctrl+s", action=None)
+  approve.assert_called_once_with("Press ctrl+s", action=None, question=None)
   send_to.assert_not_called()
 
 on_agent = {"address": "0xthem", "pid": 77, "workspace": {"name": hypr.AGENT_WORKSPACE}}
@@ -1210,27 +1749,53 @@ workspace.time.sleep = lambda s: None
 real_shown_on_b, real_run_b = workspace.shown_on, workspace.subprocess.run
 # ask passes --body-text so messages with flags or markup stay plain text, and targets omarchy-agent-computer.
 asked_cmds = []
-workspace.subprocess.run = lambda argv, **k: asked_cmds.append(argv)
+dismiss_request = ["omarchy-shell", "-q", "notifications", "dismissId", "42"]
+def record_request(argv, **kwargs):
+  if argv[0] == "busctl":
+    return workspace.subprocess.CompletedProcess(argv, 0, "server")
+  asked_cmds.append(argv)
+  return workspace.subprocess.CompletedProcess(argv, 0, "42\n")
+workspace.subprocess.run = record_request
+workspace.agent = lambda: ("\ue905", "Codex")
 states = iter([True, False, True, False])  # already up, put away, shown for this, put away
 workspace.shown_on = lambda: "eDP-1" if next(states) else None
 assert workspace.ask("--sticky <Sign & in>", True, 60)["answered"] is True
-assert "--body-text" in asked_cmds[-1] and "omarchy-agent-computer" in asked_cmds[-1], asked_cmds[-1]
+assert "-p" in asked_cmds[0] and "--body-text" in asked_cmds[0] and "omarchy-agent-computer" in asked_cmds[0], asked_cmds[0]
+assert asked_cmds[-1] == dismiss_request, "a request nobody waits on must not stay up"
 states = iter([True, True, False] + [False] * 1000)  # already up, then only put away
 real_monotonic, workspace.time.monotonic = workspace.time.monotonic, iter(range(0, 10000)).__next__
+asked_cmds.clear()
 assert workspace.ask("Sign in", True, 5)["answered"] is False
+assert asked_cmds[-1] == dismiss_request, asked_cmds
+asked_cmds.clear()
+workspace._dismiss(("previous server", "42"))
+assert not asked_cmds, "a restarted shell can reuse the id for another notification"
 # borrow asks to lend the screen and returns once the agent's workspace is up, or at the timeout with nothing lent.
 asked_cmds.clear()
 states = iter([False, False, True])
 assert workspace.borrow("draw the chart", 60) == {"borrowed": True, "reason": "draw the chart"}
-assert "Lend" in asked_cmds[0] and "show" in asked_cmds[0], asked_cmds
-assert asked_cmds[-1] == ["omarchy-notification-dismiss", "Agent needs your screen"], asked_cmds  # not left over the window
+assert "Lend" in asked_cmds[0] and "show" in asked_cmds[0] and "\ue905" in asked_cmds[0], asked_cmds
+assert asked_cmds[-1] == dismiss_request, asked_cmds  # not left over the window
 states = iter([False] * 1000)
 asked_cmds.clear()
 assert workspace.borrow("draw the chart", 5)["borrowed"] is False
-assert asked_cmds[-1] == ["omarchy-notification-dismiss", "Agent needs your screen"], asked_cmds  # no Lend left to press
+assert asked_cmds[-1] == dismiss_request, asked_cmds  # no Lend left to press
 asked_cmds.clear()
 states = iter([True])
 assert workspace.borrow("draw the chart", 5)["borrowed"] is True and asked_cmds == [], asked_cmds  # already up: lent
+# A stopped request must leave no Lend button.
+states = iter([False, False])
+previous = workspace.signal.getsignal(workspace.signal.SIGTERM)
+with patch.object(workspace.time, "sleep", side_effect=lambda _: workspace.signal.raise_signal(workspace.signal.SIGTERM)):
+  try:
+    workspace.borrow("draw the chart", 5)
+    assert False, "borrow ignored SIGTERM"
+  except SystemExit as e:
+    assert e.code == 143
+assert asked_cmds[-1] == dismiss_request and workspace.signal.getsignal(workspace.signal.SIGTERM) == previous
+states = iter([False, True, False])
+with patch.object(workspace, "_dismiss", side_effect=OSError):
+  assert workspace.ask("Sign in", True, 5)["answered"] is True
 # Without --foreground the pointer moves only while the screen is lent, and only over the agent's own windows.
 real_click, real_drag, real_windows_b = pointer.click, pointer.drag, hypr.windows
 clicked = []

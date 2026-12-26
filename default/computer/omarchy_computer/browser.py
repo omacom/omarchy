@@ -7,23 +7,28 @@ import base64
 import collections
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 
 from . import browserd
 from .capture import image_size
-from .cli import Parser, _bounded, _stdin_or
-from .commitment import Confirmation, consequence
+from .cli import Parser, _bounded, _goal, _stdin_or
+from .commitment import SENDS, Confirmation, answers, bare, chooses, consequence
 from .errors import ComputerError, NotFound, Usage
 from .text import SECRET, _q, begins, control
 
 PAGE_JS = Path(__file__).with_name("page.js").read_text()
 WORLD = "omarchy"
+PAGE_JS_OF = hashlib.sha256(PAGE_JS.encode()).hexdigest()[:8]  # a tab still open from before an update gets the new script
+worked_in = None  # the tab that was current as the last command here ended
 SCHEMES = ("http://", "https://", "about:", "file://", "data:")
 
 
@@ -115,12 +120,14 @@ class Connection:
         if interrupt and interrupt(reply):
           raise Interrupted()
 
-  def pump(self, seconds: float) -> None:
-    """Take in the events that arrive within seconds."""
+  def pump(self, seconds: float, until=None) -> None:
+    """Take in the events that arrive within seconds, or up to the first that until is waiting for."""
     deadline = time.monotonic() + seconds
     while (event := self._message(deadline)) is not None:
       if "id" not in event:
         self.events.append(event)
+        if until and until(event):
+          return
 
 
 def _state(home: Path) -> dict:
@@ -160,11 +167,13 @@ def _opened(conn: Connection, before: set, waited: bool = False) -> list:
   if (not opened and not waited) or any(t["url"] in ("", "about:blank") for t in opened):
     conn.pump(0.1)  # Chromium can expose the tab before it commits its first URL.
     opened = [t for t in pages(conn) if t["targetId"] not in before]
-  return [{k: t[k] for k in ("n", "title", "url")} for t in opened]
+  return [{**{k: t[k] for k in ("n", "title", "url")}, **({"from_page": True} if t.get("openerId") else {})} for t in opened]
 
 
 class Tab:
   """The current tab, through the helper's session for it and an isolated world of the agent's own."""
+
+  world = WORLD
 
   def __init__(self, conn: Connection, target: dict | None = None, navigating: bool = False):
     self.conn = conn
@@ -187,6 +196,7 @@ class Tab:
     self.session = conn.call("omarchy.session", {"targetId": target["targetId"]})["sessionId"]
     self.context = None
     self.script_context = None
+    self.arrived = None  # the look at a page taken as it arrived, not told yet
     if choose:
       self.choose()
 
@@ -202,6 +212,17 @@ class Tab:
   def _dialog(self, event: dict) -> bool:
     return event.get("sessionId") == self.session and event.get("method") == "Page.javascriptDialogOpening"
 
+  def last(self, mark: int, *methods) -> int | None:
+    """Where the page itself, not a frame in it, last did one of these since."""
+    return next((i for i in range(len(self.conn.events) - 1, mark - 1, -1) if self.its(self.conn.events[i], *methods)), None)
+
+  def its(self, event: dict, *methods) -> bool:
+    return (event.get("method") in methods and event.get("sessionId") == self.session
+            and (event["params"].get("frameId") or event["params"].get("frame", {}).get("id")) == self.target["targetId"])
+
+  def moved(self, mark: int, *methods) -> bool:
+    return self.last(mark, *methods) is not None
+
   def dialog(self) -> dict | None:
     self.conn.pump(0)
     return self.conn.call("omarchy.dialog", {"sessionId": self.session})["dialog"]
@@ -211,10 +232,22 @@ class Tab:
     the page answers only once the dialog is closed."""
     return self.conn.call(method, params, self.session, timeout, interrupt=self._dialog)
 
+  @contextlib.contextmanager
+  def drawing(self):
+    """Have the page draw meanwhile. On a hidden workspace it is given no frames, so what slides or fades in, such as a
+    shop's cart, would never get there. A film of it, however small, makes it draw them."""
+    with contextlib.suppress(ComputerError):
+      self.call("Page.startScreencast", {"format": "jpeg", "quality": 1, "maxWidth": 32, "maxHeight": 32}, timeout=2)
+    try:
+      yield
+    finally:
+      with contextlib.suppress(ComputerError, OSError):
+        self.call("Page.stopScreencast", timeout=2)
+
   def frame(self, interrupt=None) -> str:
     return self.call("Page.getFrameTree", interrupt=interrupt)["frameTree"]["frame"]["id"]
 
-  def js(self, expression: str, timeout: float = 15.0, acts: bool = False):
+  def js(self, expression: str, timeout: float = 15.0, acts: bool = False, gesture: bool = False):
     """Evaluate in the agent's world, installing its script first on a page that does not have it yet. The
     tab's numbers carry on from where its last page left off, so no number ever means two controls."""
     state = _state(self.conn.home)
@@ -229,11 +262,11 @@ class Tab:
         wrapped = (f"typeof window.__omarchy?.after === 'function' ? (window.__omarchy.after({int(base)}), "
                    f"{evaluate}) : ({{scriptMissing: true}})")
       else:
-        wrapped = f"window.__omarchyBase = {int(base)};\n{PAGE_JS}\n;{evaluate}"
+        wrapped = f"window.__omarchyBase = {int(base)}; window.__omarchyOf = '{PAGE_JS_OF}';\n{PAGE_JS}\n;{evaluate}"
       try:
         # One that acts on the page runs its handlers, which may open a dialog: that ends the wait, as for input.
         reply = self.call("Runtime.evaluate", {"expression": wrapped, "contextId": self.context, "returnByValue": True,
-                                               "awaitPromise": True}, timeout, interrupt)
+                                               "awaitPromise": True, "userGesture": gesture}, timeout, interrupt)
       except ComputerError as e:
         if attempt == 1 and "context" in str(e).lower():
           self.context = self.script_context = None  # the page moved on to a new document
@@ -319,23 +352,39 @@ SECRET_FOCUS = ("The page's focus is on a password or other secret field, or ins
 def _send_keys(tab: Tab, combos: list, guard: bool = False, confirmation=None) -> None:
   events = [_key(c) for c in combos]  # every combo is checked before the first is sent
   try:
-    for combo, event in zip(combos, events):
+    for i, (combo, event) in enumerate(zip(combos, events)):
       # Looked at before each key that writes, since a key before it (Tab) can move focus to a secret field.
+      if "text" in event and tab.js("window.__omarchy.checksPerson()"):
+        raise ComputerError(PERSONAL, person=True)
       if guard and "text" in event and _secret_focused(tab):
         raise ComputerError(SECRET_FOCUS)
       activates = event["key"] in ("Enter", " ")
-      if confirmation is not None and (activates or confirmation.requested):
+      # What is chosen on the page goes, not letters.
+      erases = confirmation is not None and event["key"] in ("Delete", "Backspace") and not tab.js("window.__omarchy.typing()")
+      if event["key"] == " " and is_human_check((tab.js("window.__omarchy.keyTarget(false)") or {}).get("name", "")):
+        raise ComputerError(PERSONAL, person=True)
+      # The pilot retries from the key that needed approval. A person giving --confirm asks about every key.
+      if confirmation is not None and (activates or erases or confirmation.requested and (not whole or i == 0)):
         enter = event["key"] == "Enter"
         expression = f"window.__omarchy.keyTarget({json.dumps(enter)})"
         target = tab.js(expression)
         label = f"Press {combo}"
         action = None
+        if erases:
+          label, action = "Delete", f'{label} on "{target["name"]}"' if target["name"] else label
         if activates and target:
-          nearby = next((name for _, name in target["buttons"] if consequence(name)), None)
+          nearby = next((name for _, name in target["buttons"] if consequence(name, _asked(target, name))), None) or next(
+            (name for name in target["beside"] if consequence(name) == SENDS), None)
           if nearby:
             action = f'{label} near "{nearby}"'
           label = nearby or target["name"] or label
-        if confirmation.check(label, action=action) and tab.js(expression) != target:
+        try:
+          paused = confirmation.check(label, action=action, question=_asked(target, label), order={} if activates else None)
+        except ComputerError as error:
+          if i and error.details.get("confirmation_required"):  # those before it would act again
+            raise ComputerError(f'{error}. {" ".join(combos[:i])} went through: send only {" ".join(combos[i:])}', **error.details, left=combos[i:]) from None
+          raise
+        if paused and tab.js(expression) != target:
           raise ComputerError("The focused control changed during confirmation")
       tab.input("Input.dispatchKeyEvent", {**event, "type": "keyDown" if "text" in event else "rawKeyDown"})
       tab.input("Input.dispatchKeyEvent", {k: v for k, v in {**event, "type": "keyUp"}.items() if k not in ("text", "commands")})
@@ -354,46 +403,101 @@ def _url(text: str) -> str:
   return ("http://" if text.startswith(("localhost", "127.0.0.1")) else "https://") + text
 
 
+# How many of a page's controls a caller wants with its words as it arrives, in one look: each one waits for whatever the
+# page's own scripts are busy with, which on a shop is most of the time. None for a command, which lists what is in view.
+whole: int | None = None
+
+
 class Watch:
   """What an action did to the tab: a new page, a dialog, or changed controls."""
 
   def __init__(self, tab: Tab):
     self.tab = tab
-    self.before = tab.js("window.__omarchy.list({shown: false})")
+    self.before = tab.js("(window.__omarchy.forms(), window.__omarchy.list({shown: false}))")
+    tab.call("Network.enable")
     self.mark = len(tab.conn.events)
 
-  def _mine(self, method: str) -> list:
-    return [e for e in self.tab.conn.events[self.mark:]
-            if e.get("method") == method and e.get("sessionId") == self.tab.session]
+  def restart(self) -> None:
+    self.tab.conn.pump(0)
+    self.mark = len(self.tab.conn.events)
+
+  def _asking(self) -> tuple:
+    """Whether the page is still fetching something of its own site's that it asked for since the action, and whether
+    it was answered any of it."""
+    site = lambda url: ".".join((urllib.parse.urlsplit(url).hostname or "").split(".")[-2:])
+    here, waiting, answered = site(self.before["url"]), set(), False
+    for event in self.tab.conn.events[self.mark:]:
+      if event.get("sessionId") != self.tab.session:
+        continue
+      method, params = event.get("method"), event.get("params", {})
+      if method == "Network.requestWillBeSent" and params.get("type") in ("Fetch", "XHR") and site(params["request"]["url"]) == here:
+        waiting.add(params["requestId"])
+      elif method in ("Network.loadingFinished", "Network.loadingFailed") and params["requestId"] in waiting:
+        waiting.discard(params["requestId"])
+        answered = True
+    return bool(waiting), answered
+
+  def _wait_asking(self, leaving) -> None:
+    """Many a page fetches what comes next and only then shows it. Once it was answered and shows it, what it goes on to
+    fetch, such as recommendations, is not waited for."""
+    conn, longest, last = self.tab.conn, time.monotonic() + 4, None
+    was = {e["n"]: e for e in self.before["controls"]}
+    held = lambda e: "disabled" in e.get("states", []) and "disabled" not in was.get(e["n"], {}).get("states", [])
+    while time.monotonic() < longest and not self.tab.dialog() and not leaving():
+      waiting, answered = self._asking()
+      if not waiting:
+        return
+      if answered:
+        try:
+          now = self.tab.js("window.__omarchy.list({shown: false})", timeout=2, acts=True)["controls"]
+        except (ComputerError, Interrupted):
+          now = None
+        if now is not None and now == last and now != self.before["controls"] and not any(map(held, now)):
+          return
+        last = now
+      conn.pump(0.1 if answered else 0.05)
 
   def report(self) -> dict:
+    with self.tab.drawing():
+      return self._reported()
+
+  def _reported(self) -> dict:
     try:
       return {"closed": True} if _gone(self.tab) else self._report()
     except ComputerError:
       if not _gone(self.tab):
         raise
       return {"closed": True}  # the action closed its own tab, as a sign-in popup does
+    finally:
+      self.close()
+
+  def close(self) -> None:
+    with contextlib.suppress(ComputerError, OSError):
+      self.tab.call("Network.disable", timeout=2)
 
   def _report(self) -> dict:
     conn, tab = self.tab.conn, self.tab
-    conn.pump(0.1)
-    # A dialog first: while it is open the page answers nothing, whatever else the action started.
-    dialog = tab.dialog()
-    if dialog:
-      return {"dialog": dialog}
-    if self._mine("Page.frameRequestedNavigation") or self._mine("Page.frameStartedLoading"):
-      note = wait_loaded(tab, self.mark)
-      return _after_load(tab, note, navigated=True)
+    # A page on its way out never hears back.
+    away = ("Page.frameRequestedNavigation", "Page.frameStartedLoading", "Page.frameNavigated")
+    leaving = lambda: tab.moved(self.mark, *away)
+
+    def left():
+      # A dialog first: while it is open the page answers nothing, whatever else the action started.
+      if dialog := tab.dialog():
+        return {"dialog": dialog}
+      return _after_load(tab, wait_loaded(tab, self.mark), navigated=True) if leaving() else None
+
+    if not leaving():
+      conn.pump(0.1, until=lambda event: tab.its(event, *away) or tab._dialog(event))
+    self._wait_asking(leaving)
+    if there := left():
+      return there
     try:
-      tab.js("window.__omarchy.settle(150, 2000)", timeout=5, acts=True)
+      tab.js("window.__omarchy.settle(150, 1200)", timeout=5, acts=True)
     except (ComputerError, Interrupted):
       pass
-    dialog = tab.dialog()
-    if dialog:
-      return {"dialog": dialog}
-    if self._mine("Page.frameStartedLoading"):
-      note = wait_loaded(tab, self.mark)
-      return _after_load(tab, note, navigated=True)
+    if there := left():
+      return there
     # Compare against both pre-action controls and the last labels actually shown, and only mark controls
     # printed to the agent (at most 40) so a silently renamed button never gets approved behind its back.
     after = tab.js("window.__omarchy.list({shown: false, check: true})")
@@ -406,11 +510,13 @@ class Watch:
         changed.append(e)
     gone = [e for n, e in was.items() if n not in now_ids]
     if changed:
-      tab.js(f"window.__omarchy.markAll({json.dumps([[e['n'], e['role'], e['name']] for e in changed[:40]])})")
+      _said(tab, changed[:40])
     result = {"page": {"title": after["title"], "url": after["url"]}, "new": changed, "gone": gone,
               "same": len(now_ids) - len(changed)}
     if after["url"] != self.before["url"]:
       result["moved"] = True
+    elif refused := tab.js("window.__omarchy.refused()"):
+      result["refused"] = refused
     return result
 
 
@@ -418,17 +524,17 @@ def _gone(tab: Tab) -> bool:
   return not any(t["targetId"] == tab.target["targetId"] for t in pages(tab.conn))
 
 
-def _noted(tab: Tab, result: dict, before: set, reported: bool) -> dict:
+def _noted(tab: Tab, result: dict, before: set, reported: bool, filled: bool = False) -> dict:
   """What else the action did: tabs it opened, a file its page asked for, which the browser holds rather than
   shows (the helper keeps the ask until a command looks, so a late one is told by the next), and without a change
   report, a dialog it left open."""
-  if opened := _opened(tab.conn, before, waited=reported and not result["changes"].get("closed")):
+  if opened := _opened(tab.conn, before, waited=filled or reported and not result["changes"].get("closed")):
     result["opened"] = opened
   if tab.conn.call("omarchy.asked", {"sessionId": tab.session})["asked"]:
     result["asked"] = "The page asked for a file to upload, which is the person's to choose: ask them"
   if not reported and _gone(tab):
     result["closed"] = True
-  elif not reported and (dialog := tab.conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]):
+  elif not reported and (dialog := tab.dialog()):
     result["dialog"] = dialog
   return result
 
@@ -437,8 +543,7 @@ def _secret_focused(tab: Tab) -> bool:
   if tab.js("window.__omarchy.secretFocused()"):
     return True
   # A closed shadow root hides where keys go: the page shows only its host as focused, so one is not typed into.
-  found = tab.call("Runtime.evaluate", {"contextId": tab.context, "expression": "(() => { let e = document.activeElement; "
-                   "while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; return e })()"})
+  found = tab.call("Runtime.evaluate", {"contextId": tab.context, "expression": "window.__omarchy.active()"})
   handle = found.get("result", {}).get("objectId")
   if not handle:
     return False
@@ -450,15 +555,29 @@ def _secret_focused(tab: Tab) -> bool:
 
 
 def wait_loaded(tab: Tab, mark: int, started: bool = True, timeout: float = 20.0) -> str | None:
-  """Wait for the tab's page to finish loading; stops immediately if a dialog opens."""
-  conn, deadline = tab.conn, time.monotonic() + timeout
+  """Wait for the tab's page to be there to work with; stops immediately if a dialog opens. That is once it is written
+  out and shows controls, not once its last picture, advertisement and tracker is in, which on a shop takes seconds more."""
+  conn, asked, deadline = tab.conn, time.monotonic(), time.monotonic() + timeout
   tab.context = None
   while time.monotonic() < deadline:
     if tab.dialog():
       return None
-    done = [e for e in conn.events[mark:] if e.get("sessionId") == tab.session
-            and e.get("method") in ("Page.loadEventFired", "Page.frameStoppedLoading")]
-    if done:
+    if tab.moved(mark, "Page.frameNavigated"):
+      # One that draws itself later has next to nothing yet, and is waited for to the end.
+      try:
+        look = f"window.__omarchy.look({whole})" if whole else "{ controls: window.__omarchy.list({shown: false}).controls }"
+        there = tab.js("window.__omarchy.written().then(there => there && window.__omarchy.settle(80, 250))"
+                       f".then(there => there ? ({look}) : null)", timeout=10, acts=True)
+        if there and len(there["controls"]) >= 5 and not there.get("bare"):
+          tab.arrived = there if whole else None
+          return None
+      except Interrupted:
+        return None
+      except ComputerError:
+        pass
+    # The page before it stops too, just before this one starts, and so does each frame inside either.
+    begun = tab.last(mark, "Page.frameStartedLoading")
+    if tab.moved(begun or mark, "Page.frameStoppedLoading") and (begun or time.monotonic() > asked + 1):
       break
     if not started:
       try:
@@ -468,7 +587,7 @@ def wait_loaded(tab: Tab, mark: int, started: bool = True, timeout: float = 20.0
         return None
       except ComputerError:
         pass
-    conn.pump(0.1)
+    conn.pump(0.1, until=lambda event: tab.its(event, "Page.frameNavigated", "Page.frameStoppedLoading") or tab._dialog(event))
   else:
     return f"The page was still loading after {timeout:g}s: what is listed may change"
   if tab.dialog():
@@ -480,17 +599,54 @@ def wait_loaded(tab: Tab, mark: int, started: bool = True, timeout: float = 20.0
   return None
 
 
+def _pulled(tab: Tab) -> str | None:
+  """The words of something in a list that can probably be dragged, or none if only the whole page listens for it: on most pages nothing shows it, but that the list
+  listens for being pressed and held."""
+  handles = []
+  try:
+    page = tab.call("Runtime.evaluate", {"expression": "document"})["result"]["objectId"]
+    handles.append(page)
+    kinds = {}
+    for heard in tab.call("DOMDebugger.getEventListeners", {"objectId": page, "depth": -1, "pierce": True})["listeners"]:
+      kinds.setdefault(heard.get("backendNodeId"), set()).add(heard["type"])
+    # Some listen for everything, on behalf of whatever is in them.
+    holders = [n for n, of in kinds.items() if n and len(of) < 25 and of & {"mousedown", "pointerdown", "touchstart", "dragstart"}][:40]
+    if not holders and not any(of & {"mousedown", "pointerdown"} for of in kinds.values()):
+      return None
+    handles += [tab.call("DOM.resolveNode", {"backendNodeId": n, "executionContextId": tab.context})["object"]["objectId"] for n in holders]
+    return tab.call("Runtime.callFunctionOn", {"functionDeclaration": "(...holders) => window.__omarchy.pulled(...holders)", "executionContextId": tab.context,
+                                               "arguments": [{"objectId": h} for h in handles[1:]], "returnByValue": True})["result"].get("value")
+  except (ComputerError, KeyError):
+    return None  # only a hint, and the page may have moved on meanwhile
+  finally:
+    for handle in handles:
+      with contextlib.suppress(ComputerError):
+        tab.call("Runtime.releaseObject", {"objectId": handle})
+
+
 def _after_load(tab: Tab, note: str | None = None, **extra) -> dict:
   """List the tab's controls after a load, or report a dialog if one opened and blocked scripts."""
   dialog = tab.dialog()
   if dialog:
     return {"dialog": dialog}
-  return {**fresh(tab), **extra, **({"note": note} if note else {})}
+  there, tab.arrived = tab.arrived, None
+  there = there or (tab.js(f"window.__omarchy.look({whole})") if whole else fresh(tab))
+  if whole and "drags" in there and not there["drags"]:
+    there["drags"] = _pulled(tab)
+  return {**there, **extra, **({"note": note} if note else {})}
 
 
 def fresh(tab: Tab, **opts) -> dict:
   """The tab's controls as shown to the agent."""
-  return tab.js(f"window.__omarchy.list({json.dumps(opts)})")
+  page = tab.js(f"window.__omarchy.list({json.dumps(opts)})")
+  if whole and "drags" in page and not page["drags"]:
+    page["drags"] = _pulled(tab)
+  return page
+
+
+def _said(tab: Tab, controls: list) -> None:
+  """These are what the agent was told or meant, so one that changes before it is pressed is caught."""
+  tab.js(f"window.__omarchy.said({json.dumps([[e['n'], e['role'], e['name']] for e in controls])})")
 
 
 def _target(tab: Tab, control: str, role: str | None) -> int:
@@ -511,11 +667,11 @@ def _target(tab: Tab, control: str, role: str | None) -> int:
                      (False, lambda e: wanted in e["name"].casefold())):
     matches = [e for e in found if kind(e)]
     if len(matches) == 1 and acts:
-      tab.js(f"window.__omarchy.mark({matches[0]['n']}, {json.dumps(matches[0]['role'])}, {json.dumps(matches[0]['name'])})")
+      _said(tab, matches)
       return matches[0]["n"]
     if matches:
       # The candidates are printed with their numbers, so they count as shown.
-      tab.js(f"window.__omarchy.markAll({json.dumps([[e['n'], e['role'], e['name']] for e in matches[:20]])})")
+      _said(tab, matches[:20])
       raise NotFound(f'"{control}" matches {len(matches)} controls: press one by its number' if acts else
                      f'No control is named "{control}", but {len(matches)} contain it: press one by its number',
                      candidates=matches[:20])
@@ -539,15 +695,27 @@ def _aim(tab: Tab, n: int, scroll: bool = True) -> dict:
 
 
 def _ready(tab: Tab, n: int) -> tuple:
+  # A page is listed once it is written out, which is before its scripts have made its buttons work.
+  with contextlib.suppress(ComputerError):
+    tab.js("window.__omarchy.written(true)", timeout=5)
   aim = _aim(tab, n, scroll=False)
   if aim.get("offscreen") or aim.get("covered") or aim.get("unpressable"):
+    with contextlib.suppress(ComputerError):
+      tab.js(f"window.__omarchy.still({n})", timeout=3)
     _aim(tab, n)
     # A scroll can bring in a banner that covers the control. Hidden windows cannot wait for a frame.
     try:
       tab.js("new Promise(r => setTimeout(r, 50))", timeout=3)
     except ComputerError:
       pass
-  return _checked_aim(_aim(tab, n, scroll=False))
+  aim = _aim(tab, n, scroll=False)
+  if aside := aim.get("covered") and aim.get("aside"):
+    with contextlib.suppress(ComputerError):
+      for kind in ("mousePressed", "mouseReleased"):
+        tab.input("Input.dispatchMouseEvent", {"type": kind, **aside, "button": "left", "clickCount": 1})
+      tab.js("new Promise(r => setTimeout(r, 50))", timeout=3)
+    aim = _aim(tab, n, scroll=False)
+  return _checked_aim(aim)
 
 
 def _checked_aim(aim: dict) -> tuple:
@@ -564,34 +732,130 @@ def _checked_aim(aim: dict) -> tuple:
   return aim, what, label
 
 
-def _click(tab: Tab, n: int, confirmation=None, ready=None) -> dict:
+def _question(tab: Tab, n: int) -> str:
+  """What a control answers, for a button such as OK that does not say what it does."""
+  return _asked(tab.js(f"window.__omarchy.commitment({n})"))
+
+
+def _asked(target: dict | None, label: str | None = None) -> str:
+  if not target:
+    return ""
+  return target["question"] if answers(target["name"] if label is None else label, target["dialog"], target["question"]) else ""
+
+
+# A shop's countdown, as in Order within 2 hrs 13 mins, which moves on while the person decides.
+COUNTDOWN = re.compile(r"\b(?:within|left|remaining|ends? in|expires? in|in the next|held for)\b", re.I)
+CLOCK = re.compile(r"\b\d+\s*(?:h|hrs?|hours?|m|mins?|minutes?|s|secs?|seconds?)\b|\b\d{1,2}(?::\d\d){1,2}\b", re.I)
+
+
+def _committing(tab: Tab, n: int) -> tuple:
+  """What a control commits to and what the page says of the order, to compare from before the person's approval to after."""
+  return tab.js(f"window.__omarchy.commitment({n})"), tab.js("window.__omarchy.order()"), _standing(tab)
+
+
+def _standing(tab: Tab) -> collections.Counter:
+  """The page's lines and how many there are of each, as of a quantity, without the time a countdown has left."""
+  return collections.Counter(CLOCK.sub("", line) if COUNTDOWN.search(line) else line for line in tab.js("window.__omarchy.lines()"))
+
+
+# What a checkout says of a card until it is filled in.
+ON_CARD = re.compile(r"\b(?:card|cvc|cvv|security code|expir\w*|required|enter|incomplete|invalid)\b", re.I)
+
+
+# What a new line must not add to an order: something to pay, or terms.
+TERMS = re.compile(r"[$\u20ac\u00a3\u00a5\u20b9]\s?\d|\d\s?(?:[\u20ac\u00a3]|(?:kr|USD|EUR|GBP|DKK|SEK|NOK|CHF|PLN)\b)|\b(?:renew\w*|recurring|subscri\w+|membership|trial|billed|charged|"
+                   r"(?:per|a|each|every|/) ?(?:week|month|quarter|year)|weekly|monthly|yearly|annual\w*|non-?refundable|final sale|no (?:returns|refunds)|cancel\w*)\b|/ ?(?:mo|yr)\b", re.I)
+
+
+def _same_order(before: tuple, now: tuple, filled: bool = False) -> bool:
+  """Whether an order still stands as the person approved it. A line that is new since, such as a chat's greeting, is no
+  change to it unless it tells of money or terms, but one that is gone may be the product or the address. With filled, the
+  card was filled in meanwhile."""
+  told = lambda target: target and {k: v for k, v in target.items() if k not in ("text", "question")}
+  return told(before[0]) == told(now[0]) and before[1] == now[1] and not any(map(TERMS.search, now[2] - before[2])) and not [
+    line for line in before[2] - now[2] if not (filled and ON_CARD.search(line))]
+
+
+# A site's check that nobody but a person is there. Saying so for them would be untrue.
+HUMAN = re.compile(r"\b(?:slide|drag)\b[^.]{0,40}\b(?:verify|puzzle|captcha)\b|\b(?:i ?a?m|you(?: a)?re|verify you are) (?:a )?human\b|\bnot a robot\b|\bcaptcha\b", re.I)
+
+
+PERSONAL = "That is the site's check that a person is there, which only the person can answer: ask them to"
+
+
+def is_human_check(name: str) -> bool:
+  return bool(HUMAN.search(name.replace("'", "").replace("\u2019", "")))
+
+
+def _click(tab: Tab, n: int, confirmation=None, ready=None, about: str | None = None) -> dict:
+  if about:
+    return _buy(tab, n, confirmation, ready, about)
   aim, what, label = _ready(tab, n)
+  if is_human_check(what["name"]):
+    raise ComputerError(f"{label} is the site's check that a person is there, which only the person can answer: ask them to", person=True)
   confirmation = confirmation or Confirmation()
   if confirmation.requested:
     expression = f"window.__omarchy.commitment({n})"
     before = tab.js(expression)
     if not before or before["name"] != what["name"]:
       raise ComputerError("The page changed the action. List its controls again")
-    confirmation.check(before["name"])
+    confirmation.check(before["name"], question=_asked(before), order={})
     aim, what, label = _ready(tab, n)
-  else:
-    confirmation.check(what["name"])
+  elif not chooses(what["name"], what["role"]):
+    confirmation.check(what["name"], question=lambda: _question(tab, n))
   if ready is not None:
     ready()
     aim, what, label = _checked_aim(_aim(tab, n, scroll=False))
-    if not confirmation.requested:
-      confirmation.check(what["name"])
+    if not confirmation.requested and not chooses(what["name"], what["role"]):
+      confirmation.check(what["name"], question=lambda: _question(tab, n))
   if confirmation.requested:
     if what["name"] != before["name"] or tab.js(expression) != before:
       raise ComputerError("The page changed the action during confirmation. List its controls again")
   return _click_ready(tab, aim, what, label)
 
 
+def _buy(tab: Tab, n: int, confirmation, ready, about: str) -> dict:
+  """Press the button that spends money, once the person approved the order as the page shows it. Where the page asks for
+  a card, theirs is filled in first, on that same approval."""
+  from .card import Payment
+  payment = Payment(tab)
+  if not payment.pays:
+    _ready(tab, n)
+  approved = _committing(tab, n)
+  before, order, _ = approved
+  if not before:
+    raise ComputerError("The page changed the action. List its controls again")
+  confirmation.check(before["name"], question=_asked(before), order={**order, **payment.shown()}, about=about, wallet=payment.wallet)
+  try:
+    if not _same_order(approved, _committing(tab, n)):
+      raise ComputerError("The page changed the action or its total during confirmation, so nothing was pressed. List its controls again")
+    payment.fill()
+    # A shop often turns its button on only once the card is complete.
+    deadline = time.monotonic() + (3 if payment.pays else 0)
+    while "disabled" in (_aim(tab, n).get("control") or {}).get("states", []) and time.monotonic() < deadline:
+      tab.conn.pump(0.1)
+    if ready is not None:
+      ready()
+    aim, what, label = _ready(tab, n)
+    if not _same_order(approved, _committing(tab, n), filled=payment.pays):
+      raise ComputerError("The page changed the action, its total or the order, so nothing was pressed. List its controls again")
+    _pressable(tab, aim, label)
+  except BaseException:
+    payment.undo()
+    raise
+  return _click_ready(tab, aim, what, label)
+
+
 def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
-  if aim.get("hidden") or aim.get("offscreen"):
-    raise ComputerError(f"{label} is not shown on the page, so it cannot be pressed")
-  if aim.get("unpressable"):
-    raise ComputerError(f"{label} does not take a press at its middle, which would land on what holds it instead")
+  if (aim.get("hidden") or aim.get("offscreen")) and (address := tab.js(f"window.__omarchy.leads({what['n']})")):
+    # A link of a closed menu goes where it says all the same, in a tab of its own if it says that.
+    with contextlib.suppress(Interrupted):
+      if address["apart"]:
+        tab.js(f"void window.open({json.dumps(address['to'])}, '_blank', {json.dumps(address['apart'])})", acts=True, gesture=True)
+      else:
+        tab.input("Page.navigate", {"url": address["to"]}, timeout=30)
+    return what
+  _pressable(tab, aim, label)
   # No move first: a hidden window draws no frames, and a move waits for one.
   try:
     for kind in ("mousePressed", "mouseReleased"):
@@ -602,6 +866,201 @@ def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
     if not _gone(tab):
       raise  # else the press closed the tab before its release, as a popup closing on mousedown does
   return what
+
+
+def _pressable(tab: Tab, aim: dict, label: str) -> None:
+  if aim.get("hidden") or aim.get("offscreen"):
+    raise ComputerError(f"{label} is not shown on the page, so it cannot be pressed")
+  if aim.get("unpressable"):
+    raise ComputerError(f"{label} does not take a press at its middle, which would land on what holds it instead")
+  if tab.js(f"window.__omarchy.checksPerson({aim['x']}, {aim['y']})"):
+    raise ComputerError(PERSONAL, person=True)
+
+
+# What is dropped there is thrown away.
+DISCARDS = re.compile(r"^(?:trash|bin|recycle bin|wastebasket|rubbish|papirkurv|papperskorg|papierkorb|corbeille|papelera|cestino|prullenbak)\b", re.I)
+
+SLIDES = re.compile(r"(?:slide|swipe|drag|pull) (?:right )?to (.+)", re.I)
+
+
+HOWS = {"to": "in", "before": "before", "after": "after", "above": "above", "below": "below", "left": "left of", "right": "right of"}
+
+
+def _drag(tab: Tab, control: str, place: str, how: str, confirmation) -> dict:
+  """Drag a card or a line of a list to a place, or before or after another, by the pointer as a person does. Pages differ in
+  what they make of where it is let go, so where it came to lie is looked at, and it is put right."""
+  # A number in quotes is words, such as the day of a month.
+  numbered = lambda said: int(said) if said.isascii() and said.isdigit() else said[1:-1] if re.fullmatch(r'"\d+"', said) else said
+  if isinstance(numbered(control), int):
+    _target(tab, control, None)
+  if isinstance(numbered(place), int):
+    try:
+      _target(tab, place, None)
+    except NotFound:
+      if how != "to":
+        raise
+      place = f'"{place}"'  # no control's, so its place in the list
+  with contextlib.suppress(ComputerError):
+    tab.js("window.__omarchy.written(true)", timeout=5)
+  until = time.monotonic() + 2
+  while True:
+    took = tab.js(f"window.__omarchy.take({json.dumps(numbered(control))}, {json.dumps(numbered(place))}, {json.dumps(how)}, {json.dumps(time.monotonic() > until - 1.2)})")
+    if took.get("error") != "none" or time.monotonic() > until:
+      break
+    tab.conn.pump(0.15)  # a page may draw its things only a while after it opened
+  if took.get("error") == "same":
+    raise ComputerError("That is the thing itself: say where to drag it")
+  if took.get("error") == "apart":
+    raise ComputerError(f'{_q(took["what"])} is in another part of the page than {_q(took["place"])}, so it is not what is dragged there: say what is, by its words')
+  if took.get("error"):
+    raise NotFound(f'{took["count"] or "Nothing"} on the page {"are" if took["count"] else "is"} called {_q(took["what"])}'
+                   + (": give the number" if took["count"] else ""), **({"candidates": took["which"]} if took["count"] else {}))
+  if is_human_check(took["dragged"]) or is_human_check(took["label"]) or is_human_check(took["place"]):
+    raise ComputerError(f'{_q(took["dragged"])} is the site\'s check that a person is there, which only the person can answer: ask them to', person=True)
+  how = took["how"]
+  if took["there"]:
+    now = tab.js("window.__omarchy.landed()")
+    return {**_lies(took, how, now, now), "already": True}
+  if slides := SLIDES.match(took["dragged"]):  # a button in all but name
+    confirmation.check(slides[1], action=took["dragged"])
+  elif how == "to":
+    discards = DISCARDS.search(took["place"])
+    confirmation.check("Delete" if discards else took["place"], action=f'Drag {took["item"]} to {took["place"]}')
+  elif confirmation.requested:
+    confirmation.check("", action=f'Drag {took["item"]} {HOWS[how]} {took["place"]}')
+  # Of the page only the part that holds both: elsewhere an advertisement may come at any time.
+  look = "window.__omarchy.landed()"
+  before, asks = tab.js(look), tab.js("window.__omarchy.asks()")
+  now = {}
+  with tab.drawing():
+    for slow in (0, 0.3, 0.6):
+      if not _carry(tab, slow, took):
+        break  # a dialog opened, or the page went on to another: the report says so
+      if tab.js("window.__omarchy.copied()"):
+        now = {**tab.js(look), "there": True}
+        break
+      # On a page that did nothing when it was picked up, there is little to wait for.
+      until, last, stirred = time.monotonic() + 0.9, None, tab.js("window.__omarchy.stirred()")
+      while True:  # it may still slide into place, or be drawn anew
+        after = now = tab.js(look)
+        # What is dropped on a place need not come to lie in it: the page may only say so.
+        if now["there"] or time.monotonic() > until or not stirred and time.monotonic() > until - 0.6 or how == "to" and after != before and after == last:
+          break
+        last = after
+        tab.conn.pump(0.06)
+      if now["there"] or how == "to" and after != before or tab.js("window.__omarchy.asks()") > asks:
+        break
+    else:
+      if took.get("covered"):
+        raise ComputerError(f'{_q(took["place"])} is covered by {_q(took["covered"])}, so nothing could be dropped there: deal with that first, such as a cookie banner or an advertisement')
+      if after == before:
+        raise ComputerError(f'{_q(took["item"])} did not move: the page may have no dragging there, or another way to do it, such as a menu or the keyboard'
+                            + (f'. Or {_q(took["place"])} is what is dragged, to {_q(took["item"])}' if how == "to" else ""))
+  return _lies(took, how, now, before)
+
+
+def _lies(took: dict, how: str, now: dict, was: dict) -> dict:
+  return {"dragged": took["item"], how: took["place"], "there": now.get("there"), "order": now.get("order", []), "sorted": now.get("order", []) != was.get("order", [])}
+
+
+def _carry(tab: Tab, slow: float, took: dict) -> bool:
+  """Pick the thing up, take it there and let go. Whether the page is still there and answering."""
+  mark, held, over = len(tab.conn.events), None, None
+
+  def move(x, y):
+    nonlocal held, over
+    over = {"x": x, "y": y}
+    if held is None:
+      tab.input("Input.dispatchMouseEvent", {"type": "mouseMoved", **over, "button": "left", "buttons": 1})
+      # What the browser itself would carry is handed over here, so that nothing is dragged on the person's desktop.
+      for event in tab.conn.events[mark:]:
+        if event.get("method") == "Input.dragIntercepted" and event.get("sessionId") == tab.session:
+          held = event["params"]["data"]
+          tab.input("Input.dispatchDragEvent", {"type": "dragEnter", **over, "data": held})
+    if held is not None:
+      tab.input("Input.dispatchDragEvent", {"type": "dragOver", **over, "data": held})
+
+  look = lambda: tab.js("window.__omarchy.landed()", acts=True)
+  lies, order = lambda: look()["there"], look()["order"]
+  until = time.monotonic() + 1.2
+  while "x" not in (start := tab.js("window.__omarchy.grip()", acts=True)) and slow and time.monotonic() < until:
+    tab.conn.pump(0.1)  # what was carried before may still slide back
+  if "x" not in start:
+    raise ComputerError(f'It is covered by {_q(start["covered"])}: deal with that first, such as a cookie banner or a dialog' if start.get("covered")
+                        else "It is not shown on the page, so it cannot be dragged")
+  native = start.pop("native")
+  tab.call("Input.setInterceptDrags", {"enabled": True})
+  down = False
+  try:
+    tab.input("Input.dispatchMouseEvent", {"type": "mouseMoved", **start})
+    tab.input("Input.dispatchMouseEvent", {"type": "mousePressed", **start, "button": "left", "buttons": 1, "clickCount": 1})
+    down = True
+    tab.conn.pump(slow or 0.16)  # some wait to see that it is held
+    for step in (3, 7, 12):
+      move(start["x"] + step / 2, start["y"] + step)
+    until = time.monotonic() + 0.6
+    while native and held is None and time.monotonic() < until:  # a busy page takes a while to let the browser have it
+      tab.conn.pump(0.03)
+      move(**over)
+    tab.conn.pump(0.03 + slow / 3)
+    at, goal = dict(over), {}
+    until = time.monotonic() + 2.5
+    while took.get("later"):
+      sought = tab.js("window.__omarchy.seek()", acts=True)
+      if sought["found"]:
+        took["later"] = False
+      elif time.monotonic() > until - (0 if "x" in sought else 1.5):
+        move(**start)
+        if held is not None:
+          tab.input("Input.dispatchDragEvent", {"type": "dragCancel", **start, "data": held})
+          held = None
+        raise NotFound(f'Nothing on the page is called {_q(took["place"])}'
+                       + (f'. While {_q(took["item"])} is held it also shows: {", ".join(map(_q, sought["shows"]))}' if sought["shows"] else ""))
+      else:
+        if "x" in sought:
+          for n in range(1, 5):
+            move(at["x"] + (sought["x"] - at["x"]) * n / 4, at["y"] + (sought["y"] - at["y"]) * n / 4)
+          at = dict(over)
+        else:
+          move(at["x"] + 1, at["y"] + 1)
+        tab.conn.pump(0.1)
+    for _ in range(3):
+      # What it passes makes room, so where that goes now is no longer where to let go. Unless that did not do.
+      # Nor where it took its place among them already, only the wrong one.
+      if goal and not slow and not goal["scrolled"] and now["order"] == order:
+        break
+      goal = tab.js("window.__omarchy.spot()", acts=True)
+      took["covered"] = goal.get("covered")
+      if "x" not in goal or abs(goal["x"] - at["x"]) + abs(goal["y"] - at["y"]) < 3:
+        break
+      steps = 16 if slow else 8
+      for n in range(1, steps + 1):
+        move(at["x"] + (goal["x"] - at["x"]) * n / steps, at["y"] + (goal["y"] - at["y"]) * n / steps)
+      at = {"x": goal["x"], "y": goal["y"]}
+      tab.conn.pump(0.04 + slow / 3)
+      now = look()
+      if now["there"]:
+        break
+      if now["order"] != order:
+        tab.conn.pump(0.15)  # they slide to their new places
+    # Let go where the page shows it in its place. Some have it change places with what is under it at every move.
+    for nudge in (1, 0, 1):
+      if lies():
+        break
+      at = {"x": at["x"], "y": goal.get("y", at["y"]) + nudge}
+      move(**at)
+    if held is not None:
+      tab.input("Input.dispatchDragEvent", {"type": "drop", **at, "data": held})
+    tab.input("Input.dispatchMouseEvent", {"type": "mouseReleased", **at, "button": "left", "clickCount": 1})
+    down = False
+    return not tab.moved(mark, "Page.frameRequestedNavigation", "Page.frameStartedLoading") and not tab.dialog()
+  except Interrupted:
+    return False
+  finally:
+    with contextlib.suppress(ComputerError, OSError):
+      if down and not tab.dialog():
+        tab.input("Input.dispatchMouseEvent", {"type": "mouseReleased", **(over or start), "button": "left", "clickCount": 1}, timeout=2)
+      tab.call("Input.setInterceptDrags", {"enabled": False}, timeout=2)
 
 
 def _download(tab: Tab, n: int, folder: str | None, timeout: int, confirmation: Confirmation) -> dict:
@@ -645,6 +1104,92 @@ def _download(tab: Tab, n: int, folder: str | None, timeout: int, confirmation: 
   raise ComputerError(f"No download started from {_q(what['name'])} within {timeout}s")
 
 
+def _new_password(host: str, longest: int = -1) -> str:
+  """The password made for this site before, or a new one, which is in the person's keyring before it is used."""
+  import secrets
+  import string
+  names = ["application", "omarchy-agent-browser", "host", host]
+  try:
+    kept = subprocess.run(["secret-tool", "lookup", *names], capture_output=True, text=True, timeout=20)
+    if kept.stdout.strip():
+      return kept.stdout.strip()
+    if kept.stderr.strip():  # not merely missing: a new one could replace the password of an account that exists
+      raise ComputerError("The person's keyring could not be read, so no password was made")
+    kinds = (string.ascii_lowercase, string.ascii_uppercase, string.digits)
+    more = min(16, longest - 4) if longest > 0 else 16
+    if more < 4:
+      raise ComputerError(f"The site takes a password of {longest} characters at most, which is too short to be safe")
+    letters = [secrets.choice(kind) for kind in kinds] + [secrets.choice("".join(kinds)) for _ in range(more)] + ["-"]
+    secrets.SystemRandom().shuffle(letters)
+    made = "".join(letters)
+    subprocess.run(["secret-tool", "store", f"--label=Password for {host}, made by your agent", *names], input=made,
+                   capture_output=True, text=True, timeout=20, check=True)
+    if subprocess.run(["secret-tool", "lookup", *names], capture_output=True, text=True, timeout=20).stdout.strip() != made:
+      raise ComputerError("The new password could not be saved in the person's keyring, so it was not used")
+  except (OSError, subprocess.SubprocessError) as error:
+    raise ComputerError("The new password could not be saved in the person's keyring, so it was not used: "
+                        f"{type(error).__name__}") from None
+  return made
+
+
+def fill_new_password(tab: Tab, n: int) -> dict:
+  """Fill a sign-up's password field with a password nobody is shown."""
+  from urllib.parse import urlsplit
+  aim, what, label = _ready(tab, n)
+  where = urlsplit(tab.page()["url"])
+  if where.scheme != "https" and where.hostname not in ("localhost", "127.0.0.1", "::1"):
+    raise ComputerError("A new password is only made for a page over https")
+  if aim.get("hidden") or not tab.js(f"window.__omarchy.takesNewPassword({n})"):
+    raise ComputerError(f"{label} does not ask for a new password: the person has to fill it in")
+  made = _new_password(where.netloc.rpartition("@")[2], tab.js(f"window.__omarchy.longest({n})"))
+  if not tab.js(f"window.__omarchy.focus({n})", acts=True):
+    raise ComputerError(f"{label} did not take focus, so nothing was typed")
+  _send_keys(tab, ["ctrl+a"])
+  if (urlsplit(tab.page()["url"]).hostname != where.hostname or not tab.js(f"window.__omarchy.focused({n})")
+      or not tab.js(f"window.__omarchy.takesNewPassword({n})")):
+    raise ComputerError(f"The page moved focus away from {label}, so nothing was typed")
+  # In one breath, so that the page cannot move focus in between.
+  if not tab.js(f"window.__omarchy.putSecret({n}, {json.dumps(made)})", acts=True):
+    raise ComputerError(f"The page moved focus away from {label}, so nothing was typed")
+  if not tab.js(f"window.__omarchy.holds({n}, {json.dumps(made)})"):
+    raise ComputerError(f"{label} did not take the password as it is saved: ask the person to choose one")
+  return {"filled": _shown(tab, n), "note": f"A new password, saved in the person's keyring for {where.hostname}"}
+
+
+def _slide(tab: Tab, n: int, text: str, label: str) -> bool:
+  """Bring a slider the page draws itself to a number by its keys, which is how one is set without a mouse."""
+  at = tab.js(f"window.__omarchy.slider({n})")
+  if at is None:
+    return False
+  try:
+    goal = float(text)
+  except ValueError:
+    goal = None
+  if goal is None or not at["least"] <= goal <= at["most"]:
+    raise ComputerError(f'{label} takes a number from {at["least"]:g} to {at["most"]:g}')
+  if not tab.js(f"window.__omarchy.focus({n})", acts=True):
+    raise ComputerError(f"{label} did not take focus, so it was not set")
+  for _ in range(200):
+    now = tab.js(f"window.__omarchy.slider({n})")["now"]
+    if now == goal:
+      return True
+    if not tab.js(f"window.__omarchy.focused({n})"):
+      raise ComputerError(f"The page moved focus away from {label}, which stands at {now:g}")
+    _send_keys(tab, ["Right" if now < goal else "Left"])
+    after = tab.js(f"window.__omarchy.slider({n})")["now"]
+    if after == now or (after - goal) * (now - goal) < 0:
+      break
+  raise ComputerError(f"{label} stands at {after:g}: it does not come to {goal:g} by its keys")
+
+
+def _bare(text: str) -> str:
+  """What was typed without the spaces and marks a field sets out its numbers with, as in 12 34 56 78."""
+  if any(c.isdigit() for c in text) and not re.search(r"[^\W\d_]{3}", text):
+    text = re.sub(r"[.,]0{1,2}$", "", re.sub(r"[^\w.,+-]", "", text))
+    return re.sub(r"(?<=\d)[,-](?=\d{3}(\D|$))", "", text).casefold()
+  return re.sub(r"\s+", " ", text).strip()
+
+
 def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
   confirmation = confirmation or Confirmation()
   aim, what, label = _ready(tab, n)
@@ -657,7 +1202,11 @@ def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
   if isinstance(chosen, dict) and (expected := chosen.get("choice")) is not None:
     if expected["control"] != what["name"]:
       raise ComputerError(f"{label} changed before confirmation. List its options again")
-    confirmation.check(expected["label"], action=f'Choose {_q(expected["label"])} in {label}')
+    around = tab.js(f"window.__omarchy.commitment({n})")
+    if (confirmation.check(expected["label"], action=f'Choose {_q(expected["label"])} in {label}',
+                           question=f'{what["name"]}\n{(around or {}).get("question", "")}')
+        and tab.js(f"window.__omarchy.commitment({n})") != around):
+      raise ComputerError(f"The page around {label} changed during confirmation. List its options again")
     try:
       chosen = tab.js(f"{choose}, false, {json.dumps(expected)})", acts=True)
     except Interrupted:
@@ -675,6 +1224,19 @@ def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
                           candidates=[{"option": o} for o in chosen["options"]])
     if isinstance(chosen, dict):
       raise NotFound(f"{label} has no one option {_q(text)}: name it as listed", candidates=[{"option": o} for o in chosen["options"]])
+    return {"filled": _shown(tab, n) or what}  # a page may draw the menu anew once it is set
+  try:
+    put = tab.js(f"window.__omarchy.set({n}, {json.dumps(text)})", acts=True)
+  except Interrupted:
+    return {"filled": what, "note": "The page opened a dialog when the field was set"}
+  if put and "takes" in put:
+    raise ComputerError(f'{label} is written as {put["takes"]}, which {_q(text)} is not')
+  if put:
+    reads = tab.js(f"window.__omarchy.value({n})")
+    if reads is not None and reads != put["is"]:
+      raise ComputerError(f'{label} reads {_q(reads)} after setting it: the page did not keep {_q(text)}')
+    return _entered(tab, n, enter, confirmation)
+  if _slide(tab, n, text, label):
     return {"filled": _shown(tab, n)}
   if "editable" not in what.get("states", []):
     raise ComputerError(f"{label} is not a field that takes text: press it instead")
@@ -683,7 +1245,7 @@ def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
   except Interrupted:
     return {"filled": what, "note": "The page opened a dialog when the field was focused, so nothing was typed"}
   if not took:
-    _click(tab, n, confirmation if consequence(what["name"]) else None)
+    _click(tab, n, confirmation if bare(what["name"]) or consequence(what["name"]) else None)
     if not tab.js(f"window.__omarchy.focused({n})"):
       raise ComputerError(f"{label} did not take focus, so nothing was typed")
   # Looked at again where the keys will go: a page can make a field secret, or move focus, when it is focused.
@@ -701,12 +1263,18 @@ def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
       _send_keys(tab, ["Delete"])
   except Interrupted:
     return {"filled": what, "note": "The page opened a dialog while the field was filled"}
-  if tab.conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]:
+  if tab.dialog():
     return {"filled": what, "note": "The page opened a dialog while the field was filled"}
   reads = tab.js(f"window.__omarchy.value({n})")
-  if reads is not None and reads.rstrip() != text.rstrip():
+  lines = lambda said: [bare_ for line in said.split("\n") if (bare_ := _bare(line))]
+  if reads is not None and lines(reads) != lines(text):
     shown = reads if len(reads) <= 200 else reads[:200] + "…"
     raise ComputerError(f'{label} reads "{shown}" after filling it, not the text given')
+  return _entered(tab, n, enter, confirmation)
+
+
+def _entered(tab: Tab, n: int, enter: bool, confirmation) -> dict:
+  """A field that was filled in, and Enter pressed there if asked, unless the page moved on to another by itself."""
   result = {"filled": _shown(tab, n)}
   if enter:
     if not tab.js(f"window.__omarchy.focused({n})"):
@@ -732,7 +1300,29 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--role", help="only controls with this role")
     p.add_argument("--text", help="fill the field with this text instead (- reads stdin)")
     p.add_argument("--enter", action="store_true", help="press Enter in the field once the fill is checked")
+    p.add_argument("--new-password", action="store_true", help="fill a sign-up's password field with a new password, saved in the person's keyring")
     p.add_argument("--confirm", action="store_true", help="ask the person to confirm this action on their desktop")
+    p.add_argument("--about", help="with --confirm, what is being bought, shown to the person beside the page's total")
+  elif verb == "drag":
+    p.add_argument("control", help="what to drag, by its number from controls or its words")
+    where = p.add_mutually_exclusive_group(required=True)
+    where.add_argument("--to", help="the list or place to drop it in, by its heading, words or number")
+    where.add_argument("--before", help="the item to put it before")
+    for side in ("above", "below", "left", "right"):
+      where.add_argument(f"--{side}", help=f"the thing to put it {HOWS[side]}")
+    where.add_argument("--after", help="the item to put it after")
+    p.add_argument("--confirm", action="store_true", help="ask the person to confirm this action on their desktop")
+  elif verb == "card":
+    p.add_argument("--use", choices=["link", "shop", "saved"], help="pay with a one-time card from Link or Shop, connected here, or with the saved card")
+    p.add_argument("--forget", action="store_true", help="take the card out of the keyring")
+  elif verb == "shop":
+    p.add_argument("query", nargs="?", help="what to look for, in every shop at once")
+    p.add_argument("--order", type=_bounded(1, 50), help="the number of an offer from the last search to buy")
+    p.add_argument("--quantity", type=_bounded(1, 99), default=1, help="how many of it (default 1)")
+    p.add_argument("--confirm", action="store_true", help="ask the person to approve the order on their desktop")
+  elif verb == "do":
+    _goal(p, 60)
+    p.add_argument("--start", help="the address to start at (default: the current tab)")
   elif verb == "download":
     p.add_argument("control", help="the download link or button's number or name")
     p.add_argument("--confirm", action="store_true", help="ask the person to confirm pressing the download control")
@@ -761,23 +1351,101 @@ def _parser(verb: str) -> Parser:
     pass
   else:
     raise Usage(f"Unknown verb {verb}")
-  if verb in ("press", "type", "key"):
+  if verb in ("press", "type", "key", "drag"):
     p.add_argument("--no-changes", action="store_true", help="skip reporting what changed on the page")
   p.add_argument("--json", action="store_true", help="print JSON, for programs")
   return p
 
 
-def run(verb: str, argv: list):
+def current() -> str | None:
+  """The tab commands work in."""
+  return _state(browserd.home()).get("current")
+
+
+@contextlib.contextmanager
+def _looking(tab: str | None):
+  """The tab a pilot works in, for what is no command of its own: in its turn, and only while that is the current one."""
+  with _one_command():
+    if tab and current() != tab:
+      raise ComputerError("Another command changed the browser's current tab, so nothing was done")
+    conn = Connection(start=False)
+    try:
+      yield Tab(conn)
+    finally:
+      conn.sock.close()
+
+
+def read_on(n: int, tab: str | None = None) -> bool:
+  """Leave the field being filled in, and scroll what is around a disabled control to its end, such as the terms it accepts,
+  as it may wait for either. Whether there was any of it to do."""
+  try:
+    with _looking(tab) as here:
+      return bool(here.js(f"window.__omarchy.readOn({int(n)})", acts=True))
+  except (ComputerError, Interrupted):
+    return False
+
+
+def offers(n: int, tab: str | None = None) -> list:
+  """What the browser itself suggests for a field, which is no part of the page."""
+  try:
+    with _looking(tab) as here:
+      return here.js(f"window.__omarchy.offers({int(n)})") or []
+  except (ComputerError, Interrupted):
+    return []
+
+
+def onward(tab: str | None = None) -> str | None:
+  """Go to the end of the page, where it may "load" more, or on in a "list" that is scrolled by itself."""
+  try:
+    with _looking(tab) as here:
+      before = here.js("window.__omarchy.onward()")
+      if before is True:
+        return "list"
+      until = time.monotonic() + 1.8
+      while time.monotonic() < until:
+        time.sleep(0.1)
+        if here.js("document.documentElement.scrollHeight") > before:
+          return "load"
+  except ComputerError:
+    pass
+  return None
+
+
+def run(verb: str, argv: list, tab: str | None = None):
+  """One command. With tab, only if that is still the current one: another agent may have changed it."""
+  global worked_in
   a = _parser(verb).parse_args(argv)
   if verb == "key":
     for combo in a.combos:
       _key(combo)  # a bad combo is a usage error before the browser is started
   if verb == "open":
-    url = _url(a.url)
+    a.url = _url(a.url)
+  if verb == "do":  # each of its steps takes its own turn
+    from . import webpilot
+    a.start = a.start and _url(a.start)
+    return webpilot.run(a), a.json
+  if verb == "card":
+    from . import card, wallet
+    if a.use:
+      return wallet.use(a.use), a.json
+    return card.forget() if a.forget else card.ask(), a.json
+  if verb == "shop":
+    from . import offers
+    if bool(a.query) == (a.order is not None):
+      raise Usage("Say what to look for, or give --order the number of an offer")
+    result = offers.search(a.query, buying=bool(whole)) if a.query else offers.order(a.order, a.quantity, a.confirm)
+    if "open" not in result:
+      return result, a.json
+    verb, a.url, a.new_tab = "open", _url(result["open"]), False
   if verb in ("press", "type") and a.text is not None:
     a.text = _stdin_or(a.text)  # before taking turns, so a slow pipe holds up no other command
   with _one_command():
-    return _run(verb, a, url if verb == "open" else None)
+    if tab and current() != tab:
+      raise ComputerError("Another command changed the browser's current tab, so nothing was done")
+    try:
+      return _run(verb, a)
+    finally:
+      worked_in = current()
 
 
 @contextlib.contextmanager
@@ -789,7 +1457,13 @@ def _one_command():
     yield
 
 
-def _run(verb: str, a, url: str | None):
+def _no_dialog(dialog: dict | None) -> None:
+  if dialog:
+    raise ComputerError(f"The page has a {dialog.get('type', '')} dialog open: {_q(dialog.get('message', ''))}. "
+                        "Answer it with omarchy agent browser dialog accept or dismiss", dialog=dialog)
+
+
+def _run(verb: str, a):
   if verb == "quit":
     try:
       conn = Connection(start=False)
@@ -806,24 +1480,23 @@ def _run(verb: str, a, url: str | None):
       raise ComputerError("The agent's browser did not close")
     return {"quit": "closed"}, a.json
   conn = Connection(start=verb == "open")
-  report = verb in ("press", "type", "key") and not a.json and not a.no_changes
+  report = verb in ("press", "type", "key", "drag") and not a.json and not a.no_changes
   if verb == "open":
     if not a.new_tab:
       tab = Tab(conn, navigating=True)
-      dialog = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
-      if dialog:
-        raise ComputerError(f"The page has a {dialog.get('type', '')} dialog open: {_q(dialog.get('message', ''))}. "
-                            "Answer it with omarchy agent browser dialog accept or dismiss", dialog=dialog)
-    if a.new_tab:
+      if tab.target["url"] in ("", "about:blank"):
+        tab.frame()  # sent on before it has answered once, the page Chrome starts with now and then never answers again
+      _no_dialog(tab.dialog())
+    else:
       tab = Tab(conn, _new_tab(conn))
       tab.choose()
     mark = len(conn.events)
     try:
-      went = tab.input("Page.navigate", {"url": url}, timeout=30)
+      went = tab.input("Page.navigate", {"url": a.url}, timeout=30)
     except Interrupted:
-      return {"dialog": conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]}, a.json
+      return {"dialog": tab.dialog()}, a.json
     if went.get("errorText"):
-      raise ComputerError(f"{url} did not open: {went['errorText']}")
+      raise ComputerError(f"{a.url} did not open: {went['errorText']}")
     note = wait_loaded(tab, mark, started=bool(went.get("loaderId")))
     return _after_load(tab, note), a.json
   if verb == "tabs":
@@ -850,15 +1523,17 @@ def _run(verb: str, a, url: str | None):
       conn.pump(0.05)
     return {"closed": {"title": target["title"], "url": target["url"]}}, a.json
   tab = Tab(conn)
-  before = {t["targetId"] for t in pages(conn)} if verb in ("press", "type", "key") else set()
-  dialog = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
+  before = {t["targetId"] for t in pages(conn)} if verb in ("press", "type", "key", "drag") else set()
+  dialog = tab.dialog()
   if verb == "dialog":
     if not dialog:
       raise NotFound("No dialog is open on the page")
     params = {"accept": a.answer == "accept"}
     if params["accept"]:
-      if Confirmation(a.confirm).check(dialog.get("message") or "Accept browser dialog"):
-        current = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
+      message = dialog.get("message") or "Accept browser dialog"
+      # The dialog's own button is a bare OK: the message is the question it answers.
+      if Confirmation(a.confirm).check("OK", action=message, question=message):
+        current = tab.dialog()
         if current != dialog:
           raise ComputerError("The browser dialog changed during confirmation")
     if a.text is not None:
@@ -878,9 +1553,7 @@ def _run(verb: str, a, url: str | None):
     elif tab.dialog():
       result["page"] = {"dialog": tab.dialog()}
     return result, a.json
-  if dialog:
-    raise ComputerError(f"The page has a {dialog.get('type', '')} dialog open: {_q(dialog.get('message', ''))}. "
-                        "Answer it with omarchy agent browser dialog accept or dismiss", dialog=dialog)
+  _no_dialog(dialog)
   if verb == "controls":
     return fresh(tab, all=a.all, find=a.find, role=a.role, limit=a.limit), a.json
   if verb == "download":
@@ -892,36 +1565,55 @@ def _run(verb: str, a, url: str | None):
       conn.sock.close()
   if verb == "read":
     return tab.js(f"window.__omarchy.text({a.limit})"), a.json
-  if verb in ("press", "type", "key"):
+  if verb in ("press", "type", "key", "drag"):
+    text = None
     if verb == "press":
       if a.enter and a.text is None:
         raise Usage("--enter goes with --text")
+      if a.about and (not a.confirm or a.text is not None or a.new_password):
+        raise Usage("--about goes with --confirm, on a button that buys")
+      if a.new_password and (a.text is not None or a.enter):
+        raise Usage("--new-password makes the text itself: leave out --text and --enter")
       n, text = _target(tab, a.control, a.role), a.text
     elif verb == "type":
       text = a.text
       if not text:
         raise Usage("Nothing to type")
     watch = Watch(tab) if report else None
-    if verb == "press":
-      confirmation = Confirmation(a.confirm)
-      if text is None:
-        result = {"pressed": _click(tab, n, confirmation)}
+    try:
+      if verb == "press":
+        confirmation = Confirmation(a.confirm)
+        if a.new_password:
+          result = fill_new_password(tab, n)
+        elif text is None:
+          # What the page did while the person decided is not what the press did.
+          result = {"pressed": _click(tab, n, confirmation, watch.restart if watch and a.confirm else None, a.about)}
+        else:
+          result = fill(tab, n, text, a.enter, confirmation)
+      elif verb == "drag":
+        how = next(h for h in HOWS if getattr(a, h) is not None)
+        result = _drag(tab, a.control, getattr(a, how), how, Confirmation(a.confirm))
+        if not watch:  # it may still slide into place, where it cannot be taken up again
+          with contextlib.suppress(ComputerError, Interrupted):
+            tab.js("window.__omarchy.settle(150, 800)", timeout=3, acts=True)
+      elif verb == "type":
+        if _secret_focused(tab):  # looked at after the report's snapshot, which a page can answer by moving focus
+          raise ComputerError(SECRET_FOCUS)
+        try:
+          tab.input("Input.insertText", {"text": text})
+        except Interrupted:
+          pass
+        result = {"typed": len(text)}
       else:
-        result = fill(tab, n, text, a.enter, confirmation)
-    elif verb == "type":
-      if _secret_focused(tab):  # looked at after the report's snapshot, which a page can answer by moving focus
-        raise ComputerError(SECRET_FOCUS)
-      try:
-        tab.input("Input.insertText", {"text": text})
-      except Interrupted:
-        pass
-      result = {"typed": len(text)}
-    else:
-      _send_keys(tab, a.combos, guard=True, confirmation=Confirmation(a.confirm))
-      result = {"keys": a.combos}
+        _send_keys(tab, a.combos, guard=True, confirmation=Confirmation(a.confirm))
+        result = {"keys": a.combos}
+    except BaseException:
+      if watch:
+        watch.close()
+      raise
     if watch:
       result["changes"] = watch.report()
-    return _noted(tab, result, before, report), a.json
+    return _noted(tab, result, before, report, text is not None and not a.enter if verb == "press" else False), a.json
   if verb == "scroll":
     view = tab.call("Page.getLayoutMetrics")["cssLayoutViewport"]
     tab.call("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": view["clientWidth"] / 2, "y": view["clientHeight"] / 2,
@@ -943,10 +1635,12 @@ def _run(verb: str, a, url: str | None):
           raise ComputerError(f"There is no page to go {verb} to")
         tab.input("Page.navigateToHistoryEntry", {"entryId": history["entries"][index]["id"]})
     except Interrupted:
-      return {"dialog": conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]}, a.json
+      return {"dialog": tab.dialog()}, a.json
     note = wait_loaded(tab, mark)
     return _after_load(tab, note), a.json
   if verb == "screenshot":
+    from . import card
+    card.mask(tab)
     params = {"format": "jpeg" if a.jpeg else "png"}
     if a.jpeg:
       params["quality"] = 80
@@ -970,6 +1664,8 @@ def _listing(r: dict) -> list:
   lines = [_page_line(r)] + [control(e) + (" [offscreen]" if e.get("offscreen") else "") for e in r["controls"]]
   if not r["controls"]:
     lines.append("no controls in view" if not r.get("above") and not r.get("below") else "no controls in view here")
+  if r.get("puzzle"):
+    lines.append("the page waits for its check that a person is there: ask the person to answer it")
   more = [f"{r['below']} more below" if r.get("below") else "", f"{r['above']} above" if r.get("above") else ""]
   if any(more):
     lines.append(", ".join(filter(None, more)) + ": scroll, or controls --find or --all")
@@ -998,7 +1694,26 @@ def _changes(c: dict) -> list:
   return lines
 
 
+def lies(r: dict) -> str:
+  """Where what was dragged lies now."""
+  how = next(h for h in HOWS if h in r)
+  place = f'{HOWS[how]} {_q(r[how])}'
+  said = (f'{_q(r["dragged"])} is already {place}' if r.get("already") else f'{_q(r["dragged"])} is now {place}' if r["there"]
+          else f'{_q(r["dragged"])} was dropped there' if how == "to" else f'{_q(r["dragged"])} was dragged, but is not {place}')
+  if how == "to" and r["sorted"] and r["order"].count(r["dragged"]) == r["order"].count(r[how]) == 1 and abs(side := r["order"].index(r["dragged"]) - r["order"].index(r[how])) == 1:
+    said = f'{_q(r["dragged"])} is now right {"before" if side < 0 else "after"} {_q(r[how])}'
+  order = r["order"] if r["there"] or how != "to" or r["sorted"] else []
+  return said + (f'. The order there: {", ".join(f"{n}. {what}" for n, what in enumerate(order, 1))}' if 1 < len(order) <= 20 else "")
+
+
 def render(verb: str, r: dict) -> str:
+  if verb == "shop":
+    from . import offers
+    if "offers" in r:
+      return offers.listing(r["offers"])
+    if "placed" in r:
+      return f'order placed: {r["placed"]["what"]} for {r["placed"]["total"]} at {r["placed"]["shop"]}, order {r["placed"]["order"]}'
+    verb = "open"
   if "dialog" in r and verb in ("open", "tab", "scroll", "back", "forward", "reload"):
     return "\n".join(_changes({"dialog": r["dialog"]}))
   if verb in ("open", "controls", "tab", "scroll", "back", "forward", "reload"):
@@ -1013,6 +1728,13 @@ def render(verb: str, r: dict) -> str:
     return "\n".join(f"{t['n']} {_q(t['title'])} {t['url']}" + (" [current]" if t["current"] else "") for t in r["tabs"]) or "no tabs"
   if verb == "close":
     return f"closed {_q(r['closed']['title'])} {r['closed']['url']}"
+  if verb == "do":
+    return r["answer"]
+  if verb == "card" and "use" in r:
+    return {"saved": "pays with the saved card", "link": "pays with a one-time card from Link, for each order you approve there",
+            "shop": "pays with a one-time card from Shop, for each order you approve there"}[r["use"]]
+  if verb == "card":
+    return f'saved the card ending {r["card"]}: it is typed in only where you approve a purchase' if r["card"] else "no card is saved"
   if verb == "quit":
     return "browser closed" if r["quit"] == "closed" else "browser was not running"
   if verb == "dialog":
@@ -1033,9 +1755,13 @@ def render(verb: str, r: dict) -> str:
         lines.append(r["note"])
   elif verb == "type":
     lines.append(f"typed {r['typed']} characters")
+  elif verb == "drag":
+    lines.append(lies(r))
   elif verb == "key":
     lines.append(f"sent {' '.join(r['keys'])}")
   if r.get("changes"):
+    if refused := r["changes"].get("refused"):
+      lines.append(f'not sent: {_q(refused["name"])} says {_q(refused["why"])}')
     lines += _changes(r["changes"])
   elif r.get("closed"):
     lines += _changes({"closed": True})
@@ -1073,7 +1799,7 @@ def main(argv: list) -> int:
   except Exception as e:  # still a reason on stderr and status 1, never a traceback
     print(f"omarchy agent browser {verb} failed: {type(e).__name__}: {e}", file=sys.stderr)
     return 1
-  return 0
+  return 1 if verb == "do" and not result["done"] else 0
 
 
 if __name__ == "__main__":

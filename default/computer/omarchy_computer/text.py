@@ -21,7 +21,7 @@ def control(e: dict, boxes: bool = False, row: bool = True) -> str:
   parts = [str(e["n"])] if "n" in e else []
   parts += [e["role"], _q(e["name"])]
   if "value" in e:
-    parts.append(f"= {_q(e['value'])}")
+    parts.append(f"= {_q(e['value'])}" + (" and more" if e.get("cut") else ""))
   label = next((part for part in str(e.get("row", "")).split("|") if any(ch.isalnum() for ch in part)), "")
   if row and label:
     parts.append(f"in {_q(label)}")
@@ -46,6 +46,11 @@ def changes(c: dict) -> list:
   w = c["window"]
   if c.get("closed"):
     return [f"{w['class']} {_q(w['title'])} closed"]
+  if c.get("says"):
+    return changes({key: value for key, value in c.items() if key != "says"}) + ["now says: " + "; ".join(map(_q, c["says"]))]
+  if c.get("reordered"):
+    told = changes({key: value for key, value in c.items() if key != "reordered"}) if c["new"] or c["gone"] else [f"now {w['class']} {_q(w['title'])}:"]
+    return told + ["the controls are in a new order: omarchy agent computer controls"] + ([c["note"]] if c.get("note") and not (c["new"] or c["gone"]) else [])
   head = f"now {w['class']} {_q(w['title'])}"
   if "controls" in c:
     shown = c["controls"][:60]
@@ -97,6 +102,10 @@ def render(verb: str, result: dict) -> str:
     entered = " and pressed Enter" if result.get("entered") else ""
     return "\n".join([f"{done} {control(result[done])} via {result['via']}{entered}"] + _notes(result)
                      + (changes(result["changes"]) if result.get("changes") else []))
+  if verb == "point":
+    if "cleared" in result:
+      return "the note is gone" if result["cleared"] else "there was no note"
+    return "\n".join([f"pointing at {control(result['pointed'])}: {result['note_text']}"] + _notes(result))
   if verb == "screenshot":
     image = result["image"]
     line = (f"{result['path']} {image['width']}x{image['height']} showing {result['width']}x{result['height']}"
