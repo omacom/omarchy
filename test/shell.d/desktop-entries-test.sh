@@ -41,3 +41,21 @@ pass "hidden entries preserve nested IDs, unusual filenames, overrides, and desk
 clicks=$(awk -F'\t' '$1 == "dock-click" { print $2 " " $3 }' <<<"$actual")
 [[ $clicks == $'new agent\nworkspace files' ]] || fail "dock click modes ignore X-Omarchy-Dock-Click or its overrides: $clicks"
 pass "dock click modes come from X-Omarchy-Dock-Click, with the user's entry winning"
+
+# A key can have spaces or tabs on either side of the equals sign.
+entry "$scratch/system/applications/spaced.desktop" $'Hidden \t= true\nX-Omarchy-Dock-Click = new'
+entry "$scratch/system/applications/empty-list.desktop" 'OnlyShowIn='
+actual=$(bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland')
+grep -Fxq $'hidden\tspaced' <<< "$actual" || fail "spaces around = lost Hidden"
+grep -Fxq $'dock-click\tnew\tspaced' <<< "$actual" || fail "spaces around = lost the dock mode"
+grep -Fxq $'hidden\tempty-list' <<< "$actual" || fail "an empty OnlyShowIn matched Hyprland"
+pass "desktop entries honor spaced assignments and an empty OnlyShowIn list"
+
+# An unusable filename must not shift another launcher's visibility or dock mode.
+entry "$scratch/system/applications/.desktop" 'Hidden=true'
+entry "$scratch/system/applications/"$'broken\nname.desktop' 'Hidden=true'
+entry "$scratch/system/applications/z-last.desktop" $'Hidden=true\nX-Omarchy-Dock-Click=new'
+actual=$(bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland')
+grep -Fxq $'hidden\tz-last' <<< "$actual" || fail "lost the final hidden launcher"
+grep -Fxq $'dock-click\tnew\tz-last' <<< "$actual" || fail "misassigned the final dock mode"
+pass "invalid desktop IDs leave subsequent records intact"

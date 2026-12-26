@@ -24,6 +24,8 @@ collect_dir() {
     id=${file#"$dir"/}
     id=${id%.desktop}
     id=${id//\//-}
+    # IDs travel as one field per line, both into awk and back to the shell.
+    [[ -n $id && $id != *[$'\t\r\n']* ]] || continue
     [[ -n ${seen_ids[$id]+set} ]] && continue
     seen_ids[$id]=1
     files+=("$file")
@@ -62,6 +64,7 @@ awk -v desktop_names="$desktop_names" '
     if ((getline id < "/dev/fd/3") <= 0) id = ""
     in_desktop_entry = 0
     hidden = 0
+    has_only_show_in = 0
     only_show_in = ""
     not_show_in = ""
     dock_click = ""
@@ -80,10 +83,13 @@ awk -v desktop_names="$desktop_names" '
 
     key = substr($0, 1, eq - 1)
     value = substr($0, eq + 1)
+    sub(/[ \t]+$/, "", key)
+    sub(/^[ \t]+/, "", value)
 
     if ((key == "Hidden" || key == "NoDisplay") && value == "true") {
       hidden = 1
     } else if (key == "OnlyShowIn") {
+      has_only_show_in = 1
       only_show_in = value
     } else if (key == "NotShowIn") {
       not_show_in = value
@@ -94,7 +100,7 @@ awk -v desktop_names="$desktop_names" '
 
   ENDFILE {
     if (id != "") {
-      if (only_show_in != "" && !desktop_matches(only_show_in)) hidden = 1
+      if (has_only_show_in && !desktop_matches(only_show_in)) hidden = 1
       if (not_show_in != "" && desktop_matches(not_show_in)) hidden = 1
       if (hidden) printf "hidden\t%s\n", id
       if (dock_click != "") printf "dock-click\t%s\t%s\n", dock_click, id
