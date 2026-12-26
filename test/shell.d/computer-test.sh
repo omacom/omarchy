@@ -1045,7 +1045,7 @@ for url in ("http://example.com/v1", "ftp://127.0.0.1/v1"):
 import http.server, threading
 asked = []
 class Llama(http.server.BaseHTTPRequestHandler):
-  protocol_version, opens = "HTTP/1.1", "<|start|>assistant"
+  protocol_version, opens, breaks = "HTTP/1.1", "<|start|>assistant", False
   def log_message(self, *_): pass
   def do_POST(self):
     body = _json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -1075,6 +1075,12 @@ for opens, paths in (("<|start|>assistant", ["/apply-template", "/completion", "
   assert [path for path, _ in asked] == paths and second == "done: thought", (opens, asked)
   assert first == ("done: quick" if "/completion" in paths else "done: thought"), first
   assert "/completion" not in paths or asked[1][1]["prompt"].endswith("assistant to=user<|message|>")
+Llama.breaks = True
+try:
+  list(model.stream([{"role": "user", "content": "hi"}]))
+  raise AssertionError("a reply that stopped short was taken as whole")
+except ComputerError as error:
+  assert "broke off" in str(error), error
 llama.shutdown()
 capture.controls_file("0xf").unlink()
 
