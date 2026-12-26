@@ -134,12 +134,49 @@ function parseSinkPorts(text) {
   return ports
 }
 
+function parseDefaultSinkName(text) {
+  var data = null
+  try {
+    data = JSON.parse(String(text || ""))
+  } catch (e) {
+    return ""
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return ""
+  var name = data.default_sink_name
+  return typeof name === "string" ? name : ""
+}
+
+// A live server default can disagree with a still-valid cached node. A missing
+// match must not send a volume change back to the previous output.
+function defaultSinkFor(nodes, name) {
+  if (!name) return null
+  var list = nodes || []
+  for (var i = 0; i < list.length; i++) {
+    var node = list[i]
+    if (node && node.isSink && !node.isStream && node.name === name) return node
+  }
+  return null
+}
+
+// The script resolves DSP sinks through to their physical output. Keep these
+// prefixes in step with bin/omarchy-audio-output-sink, which reports an
+// alsa_output.* or bluez_output.* sink as its own physical output and resolves
+// anything else through the stream it feeds.
+function pickVolumeTarget(sink) {
+  if (!sink || !sink.audio) return null
+  var name = String(sink.name)
+  return name.indexOf("alsa_output.") === 0 || name.indexOf("bluez_output.") === 0 ? sink : null
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     isShellLevelMeter: isShellLevelMeter,
     parsePlatformAudio: parsePlatformAudio,
     platformHidesNode: platformHidesNode,
     parseWpctlVolume: parseWpctlVolume,
-    parseSinkPorts: parseSinkPorts
+    parseSinkPorts: parseSinkPorts,
+    parseDefaultSinkName: parseDefaultSinkName,
+    defaultSinkFor: defaultSinkFor,
+    pickVolumeTarget: pickVolumeTarget
   }
 }

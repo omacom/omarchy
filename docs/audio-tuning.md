@@ -133,13 +133,7 @@ real bugs:
   becomes the default output, and changing *its* volume would alter the level
   going into the processing — moving the display while the speakers stay put, and
   changing the tone of anything with a compressor or limiter in it.
-  `omarchy-audio-output-sink` is the single definition of "which sink does this
-  output's volume really use": it resolves a sink through any DSP sink to the
-  physical one, and with no argument resolves the current default output. The
-  volume keys, the output switcher's OSD and the audio panel all use it, so they
-  cannot disagree. Resolving the *current default* rather than "whatever a tuning
-  fronts" is what keeps it correct when headphones or HDMI are selected while a
-  tuning still exists.
+  The shell reads the default output with `pactl --format=json info` when its subscription starts and on server changes. The volume keys adjust a tracked ALSA or Bluetooth output directly. For a DSP sink, a failed read or an unresolved output, they call `omarchy-audio-output-volume`, which asks `omarchy-audio-output-sink` for the current default's physical output. The audio panel calls `omarchy-audio-output-sink` for DSP sinks. It keeps the last output visible but waits for a confirmed target before changing its volume or mute state. The output switcher passes the selected sink to the helper for its OSD.
 - **The fronted sink is hidden.** The tuning and the physical speakers both exist
   in the graph, and selecting the physical one would only bypass the tuning. So
   `omarchy-audio-sink-availability` reports it unavailable and

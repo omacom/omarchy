@@ -7,6 +7,7 @@ import Quickshell.Services.Pipewire
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
+import "../../../Commons/AudioNodesModel.js" as AudioModel
 import "Model.js" as Model
 
 Panel {
@@ -14,7 +15,9 @@ Panel {
   moduleName: "omarchy.audio"
   ipcTarget: "omarchy.audio"
 
-  readonly property var sink: Pipewire.defaultAudioSink
+  // Display state only — the last output a fresh read resolved, kept across
+  // refresh windows. The volume keys read the strict PulseAudio.defaultSink.
+  readonly property var sink: PulseAudio.displaySink
   readonly property var source: Pipewire.defaultAudioSource
   readonly property var nodes: Pipewire.nodes ? Pipewire.nodes.values : []
   readonly property var mprisPlayers: Mpris.players ? Mpris.players.values : []
@@ -145,7 +148,10 @@ Panel {
   // Re-resolve whenever the selected output changes, and when nodes or links
   // come and go: a tuning being applied or removed underneath us, or a DSP sink
   // rerouted to another output, shows up as exactly that.
-  onSinkChanged: resolveVolumeSink()
+  onSinkChanged: {
+    volumeSinkName = ""
+    resolveVolumeSink()
+  }
   onNodesChanged: volumeSinkResolveTimer.restart()
 
   Connections {
@@ -222,9 +228,14 @@ Panel {
   // would otherwise report "input unmuted" forever, leaving the hero switch
   // able to mute but never to unmute.
   readonly property bool hasOutput: !!(volumeSink && volumeSink.audio)
+  // A DSP can change physical outputs without changing its own name.
+  readonly property bool resolvingVolumeSink: volumeSinkResolveTimer.running || volumeSinkProc.running || volumeSinkRequest !== volumeSinkGeneration
+  readonly property bool canChangeOutput: hasOutput && !!PulseAudio.defaultSink && volumeSinkName === volumeSink.name
+    && (!resolvingVolumeSink || !!AudioModel.pickVolumeTarget(PulseAudio.defaultSink))
   readonly property bool hasInput: !!(source && source.audio) || (inputViaWpctl && UntypedInput.known)
-  readonly property bool anyAudible: (hasOutput && !outputMuted) || (hasInput && !inputMuted)
-  readonly property string toggleHint: anyAudible ? Commons.I18n.t("audio.mute") : Commons.I18n.t("audio.unmute")
+  // The switch and its hint must agree on whether a click will unmute the microphone.
+  readonly property bool heroSwitchMutes: (canChangeOutput && !outputMuted) || (hasInput && !inputMuted)
+  readonly property string toggleHint: heroSwitchMutes ? Commons.I18n.t("audio.mute") : Commons.I18n.t("audio.unmute")
 
   readonly property color hoverFill: bar
     ? Style.hoverFillFor(bar.foreground, Commons.Color.accent)
@@ -492,7 +503,7 @@ Panel {
   }
 
   function setOutputVolume(v) {
-    if (!volumeSink || !volumeSink.audio) return outputVolume
+    if (!canChangeOutput) return outputVolume
     var volume = Math.max(0, Math.min(1, v))
     volumeSink.audio.volume = volume
     return volume
@@ -516,7 +527,7 @@ Panel {
   }
 
   function toggleOutputMute() {
-    if (volumeSink && volumeSink.audio) volumeSink.audio.muted = !volumeSink.audio.muted
+    if (canChangeOutput) volumeSink.audio.muted = !volumeSink.audio.muted
   }
 
   function toggleInputMute() {
@@ -526,12 +537,10 @@ Panel {
     else if (source && source.audio) source.audio.muted = !source.audio.muted
   }
 
-  // The hero switch is the whole panel's on/off, so it carries both channels
-  // at once. It reads as on while anything is still audible, which keeps
-  // muting a single channel from the row below flipping the master switch.
+  // Only change channels whose current target is known.
   function toggleAllMuted() {
-    var mute = anyAudible
-    if (hasOutput) volumeSink.audio.muted = mute
+    var mute = heroSwitchMutes
+    if (canChangeOutput) volumeSink.audio.muted = mute
     if (hasInput && inputViaWpctl) UntypedInput.setMuted(mute)
     else if (hasInput) source.audio.muted = mute
   }
@@ -784,7 +793,7 @@ Panel {
     }
 
     onWheelMoved: function(delta) {
-      if (!root.hasOutput) return
+      if (!root.canChangeOutput) return
       var wheel = Util.wheelSteps(root.wheelAccumulator, delta)
       root.wheelAccumulator = wheel.remainder
       if (wheel.steps === 0) return
@@ -869,12 +878,9 @@ Panel {
               anchors.verticalCenter: parent.verticalCenter
             }
 
-            // Compact on/off switch on the trailing edge of the hero, and the
-            // header's only cursor target. Checked means something is still
-            // audible, so muting everything reads as switching audio off.
             ToggleSwitch {
               id: powerSwitch
-              checked: root.anyAudible
+              checked: root.heroSwitchMutes
               hasCursor: root.headerHasCursor
               foreground: root.bar.foreground
               anchors.right: parent.right

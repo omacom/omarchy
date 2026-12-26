@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 import "MediaModel.js" as MediaModel
+import "../../../Commons/AudioNodesModel.js" as Model
 import qs.Commons
 
 Item {
@@ -439,21 +440,16 @@ Item {
   PwObjectTracker { objects: root.playbackStreams }
 
   // ------------------------------------------------------------- volume keys
-  //
-  // The volume keys arrive as global shortcuts and change the volume here,
-  // with no process per press, stepping, clamping, unmuting and debouncing the
-  // way omarchy-audio-output-volume does, so either path lands on the same
-  // volume and OSD. That script resolves a DSP sink through to the physical
-  // An ALSA or Bluetooth sink is its own physical sink, so keys act here; any
-  // other default sink (such as a DSP filter-chain) falls back to the script.
-  readonly property var defaultSink: Pipewire.defaultAudioSink
-  readonly property var volumeSink: defaultSink && (String(defaultSink.name).indexOf("alsa_output.") === 0 || String(defaultSink.name).indexOf("bluez_output.") === 0) ? defaultSink : null
+  // Strict volume target (#24541): null while a fresh read is in flight, or
+  // when the fresh default names no tracked node, so the press falls back to
+  // the script that resolves the server default at call time.
+  readonly property var defaultSink: PulseAudio.defaultSink
   property double lastMuteToggle: 0
 
-  // Returns false when the default sink is not one to control here, so the
-  // caller falls back to the script.
+  // Return false for the script to resolve a DSP or unavailable output.
   function handleVolumeKey(action) {
-    var audio = volumeSink && volumeSink.audio
+    var target = Model.pickVolumeTarget(defaultSink)
+    var audio = target && target.audio
     if (!audio) return false
 
     var step = MediaModel.volumeKeyStep(action, Math.round(audio.volume * 100), audio.muted)

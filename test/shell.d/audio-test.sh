@@ -209,16 +209,302 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
 }
 JS
 
+run_node_test <<'JS'
+const nodes = requireFromRoot('shell/Commons/AudioNodesModel.js')
+
+assertEqual(nodes.parseDefaultSinkName('{"default_sink_name": "bluez_output.AA_BB_CC_DD_EE_FF.1", "server_string": "PulseAudio (on PipeWire 1.6.12)"}'), 'bluez_output.AA_BB_CC_DD_EE_FF.1', 'the pactl default name parses from info output')
+for (const text of ['', 'not json', '[]', 'null', '{"default_sink_name": 5}', '{"default_sink_name": null}', '{"server_string": "x"}'])
+  assertEqual(nodes.parseDefaultSinkName(text), '', 'a missing or malformed default name parses empty: ' + JSON.stringify(text))
+
+const builtIn = { name: 'alsa_output.pci-0000_00_1f.3.analog-stereo', isSink: true, audio: {} }
+const earbuds = { name: 'bluez_output.AA_BB_CC_DD_EE_FF.1', isSink: true, audio: {} }
+const dsp = { name: 'omarchy_speaker_tuning', isSink: true, audio: {} }
+// Pipewire.nodes.values is an indexed QML list, not a JS array.
+const devices = { 0: builtIn, 1: earbuds, 2: dsp, length: 3 }
+const target = (name, list = devices) => nodes.pickVolumeTarget(nodes.defaultSinkFor(list, name))
+assertEqual(target(earbuds.name), earbuds, 'a fresh pactl default selects the matching hardware sink')
+assertEqual(nodes.defaultSinkFor(devices, dsp.name), dsp, 'the panel can resolve a DSP default')
+assertEqual(target(dsp.name), null, 'a DSP default falls back to the script')
+assertEqual(target('bluez_output.GONE.1'), null, 'a default whose node is gone falls back to the script')
+assertEqual(target(''), null, 'an empty server response hands the press to the script')
+assertEqual(target(builtIn.name, []), null, 'a default missing from the node list has no target')
+for (const isPlaying of [true, false]) {
+  const stream = { ...earbuds, isStream: true, isPlaying }
+  assertEqual(target(earbuds.name, [stream, earbuds]), earbuds, 'a playing or paused stream cannot shadow the output')
+}
+JS
+
+run_node_test <<'JS'
+// The QML wiring of Commons/PulseAudio.qml (#24541): the strict target, the
+// display sink and the read state machine are extracted from the file and
+// driven with mocks, because that is where the original bug and the regression
+// risk live — not in the pure helpers above.
+const fs = require('fs')
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
+const pulse = read('shell/Commons/PulseAudio.qml')
+const nodes = requireFromRoot('shell/Commons/AudioNodesModel.js')
+
+const builtIn = { name: 'alsa_output.pci-0000_00_1f.3.analog-stereo', isSink: true, audio: {} }
+const earbuds = { name: 'bluez_output.AA_BB_CC_DD_EE_FF.1', isSink: true, audio: {} }
+const dsp = { name: 'omarchy_speaker_tuning', isSink: true, audio: {} }
+// Pipewire.nodes.values is an indexed QML list, not a JS array.
+const devices = { 0: builtIn, 1: earbuds, length: 2 }
+const pipe = (cached) => ({ nodes: { values: devices }, defaultAudioSink: cached })
+
+const sinkExpr = new Function('defaultSnapshot', 'Pipewire', 'defaultSinkName', 'Model',
+  'return (' + pulse.match(/readonly property var defaultSink: ([\s\S]*?)\n  readonly property var defaultPort/)[1] + ')')
+const resolveSink = (inFlight, stale, name, pipewire) => sinkExpr({ inFlight, stale }, pipewire, name, nodes)
+
+assertEqual(resolveSink(true, false, earbuds.name, pipe(builtIn)), null, 'a read in flight hands the press to the script')
+assertEqual(resolveSink(false, true, earbuds.name, pipe(builtIn)), null, 'a stale read hands the press to the script')
+assertEqual(resolveSink(false, false, earbuds.name, pipe(builtIn)), earbuds, 'the fresh default resolves to its tracked node')
+assertEqual(resolveSink(false, false, 'bluez_output.GONE.1', pipe(builtIn)), null, 'an untracked default has no target')
+assertEqual(resolveSink(false, false, '', pipe(builtIn)), null, 'a failed read cannot restore a stale cached target')
+assertEqual(resolveSink(false, false, '', { nodes: null, defaultAudioSink: builtIn }), null, 'a missing node list cannot restore a stale cached target')
+assertEqual(resolveSink(false, false, earbuds.name, { nodes: null, defaultAudioSink: builtIn }), null, 'a missing node list yields no target')
+assertEqual(nodes.defaultSinkFor(undefined, earbuds.name), null, 'defaultSinkFor tolerates a missing node list')
+assertEqual(nodes.defaultSinkFor(undefined, ''), null, 'defaultSinkFor needs a confirmed node')
+
+// The panel's display sink keeps the last resolved output across refresh
+// windows and untracked defaults; the keys stay strict on defaultSink.
+const displayExpr = new Function('defaultSink', 'resolvedSink', 'Pipewire',
+  'return (' + pulse.match(/readonly property var displaySink: (.*)/)[1] + ')')
+const remember = new Function('defaultSink', 'state',
+  pulse.match(/onDefaultSinkChanged: (.*)/)[1].replace(/\bresolvedSink\b/g, 'state.resolvedSink'))
+const displayState = { resolvedSink: null }
+const displayPipe = { defaultAudioSink: builtIn }
+remember(earbuds, displayState)
+assertEqual(displayExpr(earbuds, displayState.resolvedSink, displayPipe), earbuds, 'the display sink shows the resolved output')
+remember(null, displayState)
+assertEqual(displayExpr(null, displayState.resolvedSink, displayPipe), earbuds, 'the display sink keeps the last output while a read is in flight')
+remember(dsp, displayState)
+assertEqual(displayExpr(dsp, displayState.resolvedSink, displayPipe), dsp, 'the display sink follows a new target')
+remember(null, displayState)
+assertEqual(displayExpr(null, displayState.resolvedSink, displayPipe), dsp, 'the display sink keeps the last output for an untracked default')
+const coldState = { resolvedSink: null }
+assertEqual(displayExpr(null, coldState.resolvedSink, displayPipe), builtIn, 'with nothing resolved the display sink falls back to the cached default')
+
+// The read state machine: event triggers, coalescing and exit handling.
+const events = { running: true }
+let starts = 0
+let defaultReads = 0
+const snap = {
+  stale: false, inFlight: false,
+  get running() { return this.active },
+  set running(value) { this.active = value; if (value) starts++ }
+}
+const deferred = []
+const qt = { callLater: (callback) => deferred.push(callback) }
+const refreshMock = { restarts: 0, stops: 0, restart() { this.restarts++ }, stop() { this.stops++ } }
+const snapshotMock = { running: true }
+const reconnectMock = { interval: 0, starts: 0, start() { this.starts++ } }
+const host = {
+  defaultSinkName: 'old',
+  ports: null,
+  subscribedAt: 0,
+  quickExits: 0,
+  sourceChanged() {},
+  connected() {},
+  refreshDefault() { defaultReads++; refreshDefaultFn(events, snap) }
+}
+const refreshDefaultFn = new Function('events', 'defaultSnapshot',
+  pulse.match(/function refreshDefault\(\) \{([\s\S]*?)\n  \}/)[1])
+const snapshotExited = new Function('exitCode', 'defaultSnapshot', 'root', 'events', 'Model', 'defaultSnapshotOutput', 'Qt',
+  pulse.match(/id: defaultSnapshot[\s\S]*?onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1])
+const readLine = new Function('line', 'root', 'refresh', 'defaultSink',
+  pulse.match(/onRead: function\(line\) \{([\s\S]*?)\n      \}/)[1])
+const started = new Function('root', 'refresh',
+  pulse.match(/id: events[\s\S]*?onStarted: \{([\s\S]*?)\n    \}/)[1])
+const eventsExited = new Function('root', 'refresh', 'snapshot', 'defaultSnapshot', 'reconnect',
+  pulse.match(/id: events[\s\S]*?onExited: \{([\s\S]*?)\n    \}/)[1])
+const resetState = () => {
+  snap.inFlight = false
+  snap.stale = false
+  snap.running = false
+  deferred.length = 0
+  starts = 0
+  defaultReads = 0
+  host.defaultSinkName = 'old'
+}
+
+// A server event starts the read; balousen's VM showed that
+// set-default-sink emits only that event.
+resetState()
+readLine("Event 'change' on server #1", host, refreshMock, builtIn)
+assert(snap.inFlight && snap.running && !snap.stale, 'a server event starts a fresh default read')
+assertEqual(starts, 1, 'the server event starts exactly one read')
+assertEqual(refreshMock.restarts, 0, 'a server event does not restart the ports snapshot')
+
+// An event during the read coalesces into one retry, and the retry does not
+// depend on Process.running, which still reads true while it signals exit.
+readLine("Event 'change' on server #1", host, refreshMock, builtIn)
+assert(snap.stale && snap.inFlight, 'an event during the read marks it stale without a second spawn')
+assertEqual(starts, 1, 'the coalesced event does not start a second read')
+snapshotExited(0, snap, host, events, nodes, { text: '{"default_sink_name": "earbuds"}' }, qt)
+assert(!snap.inFlight && deferred.length === 1, 'the stale read exits and schedules one retry')
+assertEqual(host.defaultSinkName, 'old', 'a stale exit does not publish its name')
+deferred.shift()()
+assert(snap.inFlight && snap.running && !snap.stale, 'the retry starts a fresh read even when the process still reports running')
+assertEqual(starts, 2, 'the coalesced event produced exactly one extra read')
+snap.running = false
+snapshotExited(0, snap, host, events, nodes, { text: '{"default_sink_name": "earbuds"}' }, qt)
+assertEqual(host.defaultSinkName, 'earbuds', 'the fresh read publishes the server default')
+assert(!snap.inFlight && !snap.stale, 'the read exits clean')
+
+// A failed read clears the fresh name, so the keys use the script until the next successful read.
+resetState()
+snap.inFlight = true
+snap.running = true
+snapshotExited(1, snap, host, events, nodes, { text: 'not json' }, qt)
+assertEqual(host.defaultSinkName, '', 'a failed read clears the fresh name')
+assert(!snap.inFlight && deferred.length === 0, 'the failed read exits without a retry')
+
+// A sink event retries only while no target is verified; a verified target
+// keeps ordinary volume presses free of extra spawns.
+resetState()
+const readsBefore = defaultReads
+const restartsBefore = refreshMock.restarts
+readLine("Event 'change' on sink #42", host, refreshMock, null)
+assert(snap.inFlight && defaultReads === readsBefore + 1, 'a sink event retries while no target is verified')
+snap.inFlight = false
+snap.running = false
+readLine("Event 'change' on sink #42", host, refreshMock, builtIn)
+assert(!snap.inFlight && defaultReads === readsBefore + 1, 'a sink event does not respawn while a target is verified')
+assertEqual(refreshMock.restarts, restartsBefore + 2, 'the ports snapshot still folds sink events')
+readLine("Event 'change' on card #7", host, refreshMock, null)
+assert(snap.inFlight, 'a card event retries while no target is verified')
+snap.inFlight = false
+snap.running = false
+const sourceCalls = []
+host.sourceChanged = () => sourceCalls.push(1)
+readLine("Event 'change' on source #3", host, refreshMock, null)
+assert(!snap.inFlight && sourceCalls.length === 1, 'a source event signals only the source change')
+
+// The subscription restart resets the read and reads again.
+resetState()
+snap.inFlight = true
+snap.stale = true
+snap.running = true
+host.defaultSinkName = 'earbuds'
+eventsExited(host, refreshMock, snapshotMock, snap, reconnectMock)
+assert(!snap.running && !snap.stale && !snap.inFlight, 'the subscription exit resets the read state')
+assertEqual(host.defaultSinkName, '', 'the subscription exit clears the fresh name')
+assert(refreshMock.stops > 0 && reconnectMock.starts > 0, 'the subscription exit stops the ports read and schedules the reconnect')
+started(host, refreshMock)
+assert(snap.inFlight && snap.running, 'the subscription restart reads the default again')
+
+// The consumers, exercised through the binding they actually evaluate: each
+// expression is taken from the file and run with the two candidates told
+// apart, so the old Pipewire.defaultAudioSink binding fails here instead of
+// matching a comment.
+const bindingOf = (file, name) => {
+  const source = read(file)
+  const match = source.match(new RegExp('readonly property var ' + name + ': (.*)'))
+  if (!match) throw new Error('no ' + name + ' binding in ' + file)
+  return new Function('PulseAudio', 'Pipewire', 'return (' + match[1] + ')')
+}
+const panelSink = bindingOf('shell/plugins/panels/audio/Panel.qml', 'sink')
+assertEqual(
+  panelSink({ defaultSink: null, displaySink: earbuds }, { defaultAudioSink: builtIn }),
+  earbuds,
+  'the panel shows the display sink, not the cached default'
+)
+const panel = read('shell/plugins/panels/audio/Panel.qml')
+const canChange = new Function('hasOutput', 'PulseAudio', 'volumeSinkName', 'volumeSink', 'resolvingVolumeSink', 'AudioModel',
+  'return (' + panel.match(/readonly property bool canChangeOutput: ([\s\S]*?)\n  readonly property bool hasInput/)[1] + ')')
+const setVolume = new Function('v', 'volumeSink', 'outputVolume', 'canChangeOutput',
+  panel.match(/function setOutputVolume\(v\) \{([\s\S]*?)\n  \}/)[1])
+const toggleMute = new Function('volumeSink', 'canChangeOutput',
+  panel.match(/function toggleOutputMute\(\) \{([\s\S]*?)\n  \}/)[1])
+const heroSwitch = new Function('canChangeOutput', 'outputMuted', 'hasInput', 'inputMuted',
+  'return (' + panel.match(/readonly property bool heroSwitchMutes: (.*)/)[1] + ')')
+const hint = new Function('heroSwitchMutes', 'anyAudible', 'Commons',
+  'return ' + panel.match(/readonly property string toggleHint: (.*)/)[1])
+const toggleAll = new Function('volumeSink', 'canChangeOutput', 'heroSwitchMutes', 'anyAudible', 'inputViaWpctl', 'hasInput', 'source', 'hasOutput',
+  panel.match(/function toggleAllMuted\(\) \{([\s\S]*?)\n  \}/)[1])
+const changed = new Function('state', 'resolveVolumeSink',
+  panel.match(/onSinkChanged: \{([\s\S]*?)\n  \}/)[1].replace(/\bvolumeSinkName\b/g, 'state.volumeSinkName'))
+const shown = { name: earbuds.name, audio: { volume: 0.35, muted: false } }
+const state = { volumeSinkName: shown.name }
+const mic = { audio: { muted: false } }
+const writable = (sink, pending = false) => canChange(true, { defaultSink: sink }, state.volumeSinkName, shown, pending, nodes)
+assert(!writable(dsp, true), 'a DSP reroute protects the previous physical output until the lookup returns')
+assert(writable(dsp), 'a DSP can control its resolved physical output')
+assert(writable(shown, true), 'an unrelated graph change cannot stall a hardware output')
+toggleAll(shown, writable(null), true, true, false, true, mic, true)
+assert(mic.audio.muted && !shown.audio.muted, 'the master switch can mute input without touching the previous output')
+assertEqual(hint(heroSwitch(false, false, true, mic.audio.muted), true, { I18n: { t: key => key } }), 'audio.unmute',
+  'the switch warns that pressing it will unmute the microphone')
+// The same state one press later: the output is still shown as audible but cannot
+// be written, so only the microphone is left to flip. Counting the unwritable
+// output as audible would keep writing mute and strand the microphone muted.
+toggleAll(shown, writable(null), heroSwitch(false, false, true, mic.audio.muted), true, false, true, mic, true)
+assert(!mic.audio.muted && !shown.audio.muted, 'the master switch unmutes input while the output cannot be written')
+// A writable output still gets a vote in both directions.
+assert(heroSwitch(true, false, true, true), 'an audible writable output asks the master switch to mute')
+assert(!heroSwitch(true, true, true, true), 'a silent writable output and muted input ask it to unmute')
+assert(!heroSwitch(false, false, true, true), 'an output the panel cannot write does not ask it to mute')
+assert(heroSwitch(false, false, true, false), 'an unmuted input still asks it to mute')
+changed(state, () => {})
+assert(!writable(dsp), 'a switch to a DSP output invalidates the old physical target until the helper answers')
+state.volumeSinkName = shown.name
+for (const defaultSink of [null, shown]) {
+  setVolume(0.3, shown, shown.audio.volume, writable(defaultSink))
+  toggleMute(shown, writable(defaultSink))
+  assertEqual(shown.audio.volume, defaultSink ? 0.3 : 0.35, 'only a resolved output accepts volume changes')
+  assertEqual(shown.audio.muted, !!defaultSink, 'only a resolved output accepts mute changes')
+}
+const keySink = bindingOf('shell/plugins/services/media/Service.qml', 'defaultSink')
+assertEqual(
+  keySink({ defaultSink: earbuds, displaySink: dsp }, { defaultAudioSink: builtIn }),
+  earbuds,
+  'the volume keys read the strict target, not the display sink or the cache'
+)
+
+// defaultPort feeds the presentation consumers (the audio panel's AirPods row,
+// the OSD). A server event that changes only the default source restarts the
+// default read, which makes the strict target null for that window; a port
+// taken from it would tear the AirPods section down on a microphone change.
+const portOf = new Function('portFor', 'defaultSink', 'displaySink',
+  'return (' + pulse.match(/readonly property var defaultPort: (.*)/)[1] + ')')
+const airpodsPort = { headphones: true, airpods: { earbuds: true, adaptive: true } }
+const sinkPorts = { [earbuds.name]: airpodsPort }
+const portFor = (node) => node ? sinkPorts[node.name] : undefined
+assertEqual(
+  portOf(portFor, null, earbuds),
+  airpodsPort,
+  'the default port follows the displayed sink while a read is in flight'
+)
+assertEqual(
+  portOf(portFor, builtIn, earbuds),
+  airpodsPort,
+  'the default port ignores a strict target the panel does not display'
+)
+assertEqual(portOf(portFor, null, null), undefined, 'with no displayed sink there is no default port')
+JS
+
 require_quickshell "live audio port test"
 qml_fixture_scratch
 mkfifo "$QML_FIXTURE_TMP/home/events"
 printf '%s\n' speaker >"$QML_FIXTURE_TMP/home/port"
+printf '%s\n' analog >"$QML_FIXTURE_TMP/home/default"
 cat >"$QML_FIXTURE_TMP/bin/pactl" <<'PACTLSCRIPT'
 #!/bin/bash
 case "$*" in
   subscribe)
     exec 3<>"$HOME/events"
     exec cat <&3
+    ;;
+  "--format=json info")
+    jq -cn --arg name "$(<"$HOME/default")" '{default_sink_name:$name}'
+    ;;
+  test-default)
+    echo earbuds >"$HOME/default"
+    printf "Event 'change' on server #4294967295\n" >"$HOME/events"
+    ;;
+  test-default-sink)
+    echo sinkswitch >"$HOME/default"
+    printf "Event 'change' on sink #43\n" >"$HOME/events"
     ;;
   "--format=json list sinks")
     jq -cn --arg port "$(<"$HOME/port")" '[
@@ -235,7 +521,7 @@ case "$*" in
 esac
 PACTLSCRIPT
 chmod +x "$QML_FIXTURE_TMP/bin/pactl"
-run_qml_fixture audio-ports "sink events refresh the active port on the same audio output" Commons
+run_qml_fixture audio-ports "sink events refresh the port, server events refresh the default, and a sink event retries while no target is verified" Commons
 
 # Stands in for the AirPods on one end of a socket pair and drives the helper on the other.
 output=$(timeout 60 python3 - "$ROOT/bin/omarchy-audio-airpods" <<'PY'

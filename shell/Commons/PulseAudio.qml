@@ -8,11 +8,22 @@ import "AudioNodesModel.js" as Model
 Singleton {
   id: root
 
-  readonly property var defaultSink: Pipewire.defaultAudioSink
-  readonly property var defaultPort: portFor(defaultSink)
+  // Only a server-confirmed node is safe to change. Keep the last output's
+  // port on screen during a refresh so a mic switch leaves AirPods connected.
+  readonly property var defaultSink: defaultSnapshot.inFlight || defaultSnapshot.stale ? null
+    : Model.defaultSinkFor(Pipewire.nodes?.values, defaultSinkName)
+  readonly property var defaultPort: portFor(displaySink)
   property var ports: ({})
+  property string defaultSinkName: ""
   property real subscribedAt: 0
   property int quickExits: 0
+
+  // The last output a fresh read resolved. The panel shows displaySink so a
+  // refresh window or a default whose node is not tracked does not blank it;
+  // the volume keys stay strict on defaultSink.
+  property var resolvedSink: null
+  onDefaultSinkChanged: if (defaultSink) resolvedSink = defaultSink
+  readonly property var displaySink: defaultSink || resolvedSink || Pipewire.defaultAudioSink
 
   signal sourceChanged
   signal connected
@@ -28,11 +39,16 @@ Singleton {
     onStarted: {
       root.subscribedAt = Date.now()
       refresh.restart()
+      root.refreshDefault()
       root.connected()
     }
     onExited: {
       refresh.stop()
       snapshot.running = false
+      defaultSnapshot.running = false
+      defaultSnapshot.stale = false
+      root.defaultSinkName = ""
+      defaultSnapshot.inFlight = false
       root.ports = {}
       root.quickExits = Date.now() - root.subscribedAt < 1000 ? root.quickExits + 1 : 0
       reconnect.interval = Math.min(60000, 2000 * Math.pow(2, Math.max(0, root.quickExits - 4)))
@@ -41,7 +57,16 @@ Singleton {
     stdout: SplitParser {
       onRead: function(line) {
         if (line.indexOf(" on source #") !== -1) root.sourceChanged()
-        if (line.indexOf(" on sink #") !== -1 || line.indexOf(" on card #") !== -1) refresh.restart()
+        if (line.indexOf(" on sink #") !== -1 || line.indexOf(" on card #") !== -1) {
+          refresh.restart()
+          // A volume change emits a sink event too, so retry the default only
+          // while the shell holds no verified target: an ordinary press spawns
+          // nothing, and a default whose node is gone re-resolves once its
+          // node appears.
+          if (defaultSink === null) root.refreshDefault()
+        }
+        // Switching between existing outputs can emit only a server event.
+        if (line.indexOf(" on server #") !== -1) root.refreshDefault()
       }
     }
   }
@@ -69,6 +94,35 @@ Singleton {
     stdout: StdioCollector { id: snapshotOutput }
     onExited: function(exitCode) {
       root.ports = exitCode === 0 && events.running ? Model.parseSinkPorts(snapshotOutput.text) : {}
+    }
+  }
+
+  // Start a fresh default read, coalescing a burst into one: an event during a
+  // read marks it stale and it re-runs after the read exits. inFlight tracks
+  // the read explicitly, so the retry cannot depend on Process.running, which
+  // still reads true while a process signals its exit, and stale cannot latch.
+  function refreshDefault() {
+    if (!events.running) return
+    if (defaultSnapshot.inFlight) {
+      defaultSnapshot.stale = true
+      return
+    }
+    defaultSnapshot.inFlight = true
+    defaultSnapshot.stale = false
+    defaultSnapshot.running = true
+  }
+
+  Process {
+    id: defaultSnapshot
+    property bool stale: false
+    property bool inFlight: false
+    command: ["pactl", "--format=json", "info"]
+    environment: ({ LC_ALL: "C" })
+    stdout: StdioCollector { id: defaultSnapshotOutput }
+    onExited: function(exitCode) {
+      if (defaultSnapshot.stale) Qt.callLater(root.refreshDefault)
+      else root.defaultSinkName = exitCode === 0 && events.running ? Model.parseDefaultSinkName(defaultSnapshotOutput.text) : ""
+      defaultSnapshot.inFlight = false
     }
   }
 
