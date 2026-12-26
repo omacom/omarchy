@@ -6,7 +6,7 @@ Omarchy ships with [Google Chrome](https://www.google.com/chrome/) as the defaul
 
 Chrome opens straight to a browser window: there's no welcome screen or sign-in prompt, usage statistics and crash reports aren't sent to Google, and the ad privacy prompts are switched off. You can still sign in to your Google account from the profile button whenever you want sync.
 
-If Chrome isn't your taste, you're not stuck with it. Under _Install > Browser_ in the Omarchy menu you'll find [Chromium](https://www.chromium.org/) (the plain open-source build Chrome is made from), Edge, Brave, Brave Origin, Firefox, [Zen](https://zen-browser.app/), and [Ladybird](https://ladybird.org/) (Edge on x86 machines only). Pick one and Omarchy installs it, sets it up with sensible defaults, and applies your current theme to it.
+If Chrome isn't your taste, you're not stuck with it. Under _Install > Browser_ in the Omarchy menu you'll find [Chromium](https://www.chromium.org/) (the plain open-source build Chrome is made from), Edge, Brave, Brave Origin, Firefox, [Zen](https://zen-browser.app/), [Ladybird](https://ladybird.org/), and Yandex Browser (Edge and Yandex Browser on x86 machines only). Pick one and Omarchy installs it, sets it up with sensible defaults, and applies your current theme to it.
 
 ## Making one the default
 
@@ -32,7 +32,7 @@ Both extensions talk to Omarchy through a small helper that gets installed for y
 
 **WhatsApp Slim** makes WhatsApp Web follow your system theme and collapses its chat list when the window is narrow.
 
-These are Chromium-family only. Firefox and Zen don't get them.
+These are Chromium-family only. Firefox, Zen, and Yandex Browser don't get them.
 
 ## Firefox and Zen
 
@@ -43,6 +43,10 @@ They don't get the Chromium extensions above, and they're not themed by Omarchy,
 ## Ladybird
 
 Ladybird is a browser written from scratch, with its own engine rather than Chromium's or Firefox's. It's still in alpha, so expect sites that don't work yet, and Omarchy installs it as it comes: no extensions, no theme, no policies. It has no private window either, so `Super + Shift + Alt + B` opens it with a temporary profile that's deleted when you close it. [Web apps](19-web-apps.md) keep running in Chrome or Chromium.
+
+## Yandex Browser
+
+Yandex Browser is available on x86 machines. Omarchy applies your current theme and managed policies to it, and [web apps](19-web-apps.md) can run in it. Its vendor launcher uses different flags from Chromium's, so it doesn't get the Omarchy extensions above.
 
 ## Removing one again
 
