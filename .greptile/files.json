@@ -259,6 +259,20 @@
       ]
     },
     {
+      "path": "docs/lab-development.md",
+      "description": "Keep native and standalone Omarchy Lab behavior, fixes, and regression coverage in sync while preserving their packaging differences",
+      "scope": [
+        "bin/omarchy-lab-*",
+        "default/agents/skills/omarchy-lab/**",
+        "default/hypr/apps/lab-vm.lua",
+        "default/lab-vm/**",
+        "shell/plugins/panels/lab/**",
+        "test/lab-*",
+        "test/shell.d/lab-*-test.sh",
+        "manual/52-lab-vm.md"
+      ]
+    },
+    {
       "path": "docs/local-models.md",
       "description": "Local open-model integration via omarchy-local-ai, Podman/crun, and NVIDIA CDI setup",
       "scope": [
