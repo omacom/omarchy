@@ -44,7 +44,7 @@ missing = [k for k in REQUIRED if k not in colors]
 if not os.path.exists(path):
     problems.append("no colors.toml")
 elif missing:
-    problems.append("colors.toml is missing: " + ", ".join(missing))
+    problems.append(f"{os.path.basename(path)} is missing: " + ", ".join(missing))
 
 
 def valid(key):
@@ -54,7 +54,7 @@ def valid(key):
 # The preview draws gray for a color it can't read, so say which those are.
 invalid = [f"{k} {colors[k]}" for k in REQUIRED if k != "mode" and k in colors and not valid(k)]
 if invalid:
-    problems.append("colors.toml has colors that aren't #rrggbb: " + ", ".join(invalid))
+    problems.append(f"{os.path.basename(path)} has colors that aren't #rrggbb: " + ", ".join(invalid))
 
 
 def c(key, fallback="#888888"):
