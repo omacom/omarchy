@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Networking
 import qs.Commons
 import qs.Commons as Commons
@@ -38,6 +39,80 @@ ShellRoot {
   property Net home: Net { name: "Home"; known: true; signalStrength: 0.9 }
   property Net cafe: Net { name: "Cafe"; signalStrength: 0.3 }
   property Net guest: Net { name: "Guest"; security: WifiSecurityType.Open; signalStrength: 0.4 }
+  property Net phone: Net { name: "Phone"; signalStrength: 0.7 }
+
+  Process {
+    id: armLateBeacon
+    command: ["touch", Quickshell.env("NETWORK_TEST_LATE_BEACON")]
+    onExited: function(exitCode) {
+      test.check(exitCode === 0, "late beacon marker is created cleanly")
+      if (test.latePhase !== "waitArm") return
+      test.latePhase = "waitLate"
+      lateHotspotTimeout.restart()
+      NetworkMock.wifi.networks = { values: [home, cafe, guest, phone] }
+      test.advanceLateHotspotTest()
+    }
+  }
+
+  property string latePhase: ""
+  property bool initialScanDoneSeen: false
+
+  function advanceLateHotspotTest() {
+    if (latePhase === "waitInitial") {
+      if (!initialScanDoneSeen
+          || panel.testScanRestart.running
+          || panel.testScanDone.running
+          || panel.testHotspotScanProc.running
+          || panel.testHotspotScanProc.request !== panel.hotspotRequest)
+        return
+      check(!panel.hotspotSsids["Phone"], "initial open reads saw no Phone hotspot yet")
+      latePhase = "waitArm"
+      armLateBeacon.running = true
+    } else if (latePhase === "waitLate") {
+      var phoneRow = row("Phone")
+      if (phoneRow !== null && phoneRow.hotspot === true) {
+        latePhase = "done"
+        lateHotspotTimeout.stop()
+        panel.close()
+        if (!test.failed) console.log("RESULT pass")
+        Qt.quit()
+      }
+    }
+  }
+
+  Connections {
+    target: panel.testScanDone
+    function onTriggered() {
+      test.initialScanDoneSeen = true
+      Qt.callLater(test.advanceLateHotspotTest)
+    }
+  }
+
+  Connections {
+    target: panel.testHotspotScanProc
+    function onRunningChanged() {
+      if (!panel.testHotspotScanProc.running) Qt.callLater(test.advanceLateHotspotTest)
+    }
+  }
+
+  Connections {
+    target: panel
+    function onWifiNetworksChanged() {
+      if (test.latePhase === "waitLate") test.advanceLateHotspotTest()
+    }
+  }
+
+  Timer {
+    id: lateHotspotTimeout
+    interval: 8000
+    repeat: false
+    onTriggered: {
+      if (test.latePhase === "done") return
+      test.check(false, "a hotspot listed by a later scan picks up its chain icon (phase: " + test.latePhase + ")")
+      panel.close()
+      Qt.quit()
+    }
+  }
 
   Item {
     Network.Panel {
@@ -181,13 +256,22 @@ ShellRoot {
         cancelBtn.clicked()
         check(panel.passwordSsid === "" && rowMouse.cursorShape === Qt.PointingHandCursor, "clicking Cancel closes the password prompt cleanly")
       }
-      if (!test.failed) console.log("RESULT pass")
-      Qt.quit()
+      // Open the panel, wait for its initial and scanDone beacon reads to finish,
+      // then arm the beacon marker and add Phone as a later scan result.
+      stepTimer.stop()
+      latePhase = "waitInitial"
+      lateHotspotTimeout.start()
+      panel.open()
+      if (!panel.testScanRestart.running && !panel.testScanDone.running) {
+        initialScanDoneSeen = true
+        Qt.callLater(advanceLateHotspotTest)
+      }
     }
   ]
   property int step: 0
 
   Timer {
+    id: stepTimer
     interval: 100
     running: true
     repeat: true

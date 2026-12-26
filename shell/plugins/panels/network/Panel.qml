@@ -75,6 +75,24 @@ Panel {
   readonly property string wifiStateKey: Model.wifiStateKey(wifiNetworkObjects)
   readonly property var connectedWifiNetwork: findConnectedWifiNetwork()
   property var wifiNetworks: []
+  // SSIDs whose cached beacon advertised a phone hotspot, and whether the
+  // active Wi-Fi link is one (see Model.parseHotspotScan).
+  property var hotspotSsids: ({})
+  property bool activeHotspot: false
+  // The active Wi-Fi profile, the link's live metering, and the profile's own
+  // connection.metered setting, which is what the data-limit action writes.
+  property string hotspotConnection: ""
+  property string hotspotMetered: ""
+  // The profile the panel last limited on its own, so a refused write is not
+  // retried on every refresh.
+  property string autoLimitedConnection: ""
+  // Bumped by every hotspot read request. A read started for an older request
+  // may describe the network the link just left, so its result is dropped and
+  // the read runs again.
+  property int hotspotRequest: 0
+  // The latest data-limit write asked for while another runs. It starts when
+  // that one exits, so a click during the automatic write is not lost.
+  property var pendingMetered: null
   property bool scanning: false
   property bool wifiStationAvailable: false
   property string dnsProvider: ""
@@ -151,12 +169,15 @@ Panel {
   // radio to switch. On a wired box it would otherwise sit there reading
   // "off" beside a perfectly live Ethernet connection.
   readonly property bool canToggleWifi: networkManagerAvailable && wifiStationAvailable
+  readonly property bool canLimitData: hotspotLink && hotspotConnection !== ""
   readonly property int qrHeaderIndex: canShareWifi ? 0 : -1
   readonly property int speedHeaderIndex: canRunSpeedTest ? (canShareWifi ? 1 : 0) : -1
-  readonly property int toggleHeaderIndex: canToggleWifi ? (canShareWifi ? 1 : 0) + (canRunSpeedTest ? 1 : 0) : -1
-  readonly property int headerActionCount: (canShareWifi ? 1 : 0) + (canRunSpeedTest ? 1 : 0) + (canToggleWifi ? 1 : 0)
+  readonly property int dataHeaderIndex: canLimitData ? (canShareWifi ? 1 : 0) + (canRunSpeedTest ? 1 : 0) : -1
+  readonly property int toggleHeaderIndex: canToggleWifi ? (canShareWifi ? 1 : 0) + (canRunSpeedTest ? 1 : 0) + (canLimitData ? 1 : 0) : -1
+  readonly property int headerActionCount: (canShareWifi ? 1 : 0) + (canRunSpeedTest ? 1 : 0) + (canLimitData ? 1 : 0) + (canToggleWifi ? 1 : 0)
   readonly property bool qrHeaderHasCursor: cursorActive && focusSection === "header" && headerIndex === qrHeaderIndex
   readonly property bool speedHeaderHasCursor: cursorActive && focusSection === "header" && headerIndex === speedHeaderIndex
+  readonly property bool dataHeaderHasCursor: cursorActive && focusSection === "header" && headerIndex === dataHeaderIndex
   readonly property bool toggleHeaderHasCursor: cursorActive && focusSection === "header" && headerIndex === toggleHeaderIndex
   readonly property string toggleHint: Networking.wifiEnabled ? Commons.I18n.t("network.turnWifiOff") : Commons.I18n.t("network.turnWifiOn")
   // China offers Alibaba's resolver in place of Cloudflare's and Google's
@@ -252,6 +273,7 @@ Panel {
   function activateHeader() {
     if (headerIndex === qrHeaderIndex) summonWifiQr()
     else if (headerIndex === speedHeaderIndex) summonSpeedTest()
+    else if (headerIndex === dataHeaderIndex) toggleDataLimit()
     else if (headerIndex === toggleHeaderIndex) toggleNetwork()
   }
 
@@ -373,6 +395,8 @@ Panel {
       // the 100ms window reuses the running timer and re-enables the scanner
       // almost immediately, undoing the deferral #6605 restored.
       scanRestart.stop()
+      scanDone.stop()
+      hotspotScanDelay.stop()
       // Reset throughput tracking so the next open doesn't compute a fake
       // rate from a sample taken minutes ago.
       prevSampleTime = 0
@@ -436,7 +460,10 @@ Panel {
     resetActiveApSignal()
   }
 
-  onWifiNetworkObjectsChanged: syncWifiNetworks()
+  onWifiNetworkObjectsChanged: {
+    syncWifiNetworks()
+    if (opened && wifiDevice) hotspotScanDelay.restart()
+  }
   onWifiStateKeyChanged: Qt.callLater(rebuildWifiRows)
 
   function selectByDelta(delta) {
@@ -592,7 +619,8 @@ Panel {
   }
   readonly property bool hasCaptivePortal: connectivity === "portal"
   readonly property bool restricted: hasCaptivePortal || connectivity === "limited"
-  readonly property string icon: Model.connectionIcon(kind, signalStrength, connectivity)
+  readonly property bool hotspotLink: kind === "wifi" && activeHotspot
+  readonly property string icon: Model.connectionIcon(kind, signalStrength, connectivity, hotspotLink)
   // Keyed on the device rather than the SSID: on an OWE transition-mode
   // network the listed network comes and goes with every scan while the link
   // stays up, and a real network switch already passes through "disconnected".
@@ -602,7 +630,11 @@ Panel {
 
   onConnectionKeyChanged: {
     resetPortalIface()
+    activeHotspot = false
+    hotspotConnection = ""
+    hotspotMetered = ""
     Qt.callLater(checkConnectivity)
+    Qt.callLater(scanHotspots)
   }
   onConnectivityChecksEnabledChanged: {
     if (!connectivityChecksEnabled) resetPortalIface()
@@ -686,6 +718,60 @@ Panel {
       }
     }
     syncWifiNetworks()
+    scanHotspots()
+  }
+
+  // Reads the cached beacons and NetworkManager's metered guess for the Wi-Fi
+  // interface. A failed or empty dump leaves every row as ordinary Wi-Fi.
+  function scanHotspots() {
+    hotspotScanDelay.stop()
+    hotspotRequest++
+    if (!wifiDevice || !wifiDevice.name) {
+      hotspotSsids = ({})
+      activeHotspot = false
+      hotspotConnection = ""
+      hotspotMetered = ""
+      return
+    }
+    if (hotspotScanProc.running) return
+    hotspotScanProc.command = ["bash", "-c", Model.hotspotScanScript, "omarchy-network-hotspot", wifiDevice.name]
+    hotspotScanProc.running = true
+  }
+
+  function updateHotspots(raw) {
+    var scan = Model.parseHotspotScan(raw)
+    hotspotSsids = scan.ssids
+    activeHotspot = scan.active
+    hotspotConnection = scan.connection
+    hotspotMetered = scan.metered
+    syncWifiNetworks()
+
+    if (Model.shouldLimitHotspot(scan) && autoLimitedConnection !== scan.connection) {
+      autoLimitedConnection = scan.connection
+      setMetered(scan.connection, "yes", true)
+    }
+  }
+
+  // The adapter is fixed when the change is asked for, so a write queued
+  // behind another one still reapplies to the link that runs the profile,
+  // even if a different adapter has become wifiDevice by then.
+  function setMetered(connection, value, onlyIfUnset, device) {
+    var iface = device || (wifiDevice ? wifiDevice.name : "")
+    if (!connection || !iface) return
+    if (meteredProc.running) {
+      pendingMetered = { connection: connection, value: value, onlyIfUnset: onlyIfUnset, device: iface }
+      return
+    }
+    meteredProc.command = ["bash", "-c", Model.meteredScript, "omarchy-network-metered",
+      connection, value, iface, onlyIfUnset ? "1" : ""]
+    meteredProc.running = true
+  }
+
+  // Sets this profile only. Other software that honors NetworkManager's flag
+  // (package managers, sync clients) follows it from there.
+  function toggleDataLimit() {
+    if (!canLimitData) return
+    setMetered(hotspotConnection, Model.isMetered(hotspotMetered) ? "no" : "yes", false)
   }
 
   function formatHeaderSpeed(mbps) {
@@ -806,7 +892,7 @@ Panel {
       var network = networks[i]
       if (!network) continue
       checkActionCompletion(network)
-      var row = Model.wifiRow(network)
+      var row = Model.wifiRow(network, Model.isHotspotSsid(hotspotSsids, network.name) || (!!network.connected && activeHotspot))
       if (row) nets.push(row)
     }
     nets = Model.sortWifiRows(nets, passwordSsid !== "" ? wifiNetworks : null)
@@ -1183,7 +1269,40 @@ Panel {
     id: scanDone
     interval: 1500
     repeat: false
-    onTriggered: root.syncWifiNetworks()
+    onTriggered: {
+      root.syncWifiNetworks()
+      root.scanHotspots()
+    }
+  }
+
+  // Coalesce bursts of AP updates from a late or periodic scan into one
+  // cached-beacon read so newly listed hotspots pick up their chain icon.
+  Timer {
+    id: hotspotScanDelay
+    interval: 200
+    repeat: false
+    onTriggered: if (root.opened) root.scanHotspots()
+  }
+
+  Process {
+    id: meteredProc
+    onExited: {
+      var next = root.pendingMetered
+      root.pendingMetered = null
+      if (next) Qt.callLater(function() { root.setMetered(next.connection, next.value, next.onlyIfUnset, next.device) })
+      else root.scanHotspots()
+    }
+  }
+
+  Process {
+    id: hotspotScanProc
+    property int request: 0
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: if (hotspotScanProc.request === root.hotspotRequest) root.updateHotspots(text)
+    }
+    onRunningChanged: if (running) request = root.hotspotRequest
+    onExited: if (request !== root.hotspotRequest) Qt.callLater(root.scanHotspots)
   }
 
   Process {
@@ -1334,7 +1453,7 @@ Panel {
     text: root.icon
     active: root.restricted
     tooltipText: root.hasCaptivePortal ? Commons.I18n.t("network.signInToNetwork")
-      : (root.restricted ? Commons.I18n.t("network.limitedAccess") : "")
+      : (root.restricted ? Commons.I18n.t("network.limitedAccess") : (root.hotspotLink ? Commons.I18n.t("network.mobileHotspot") : ""))
 
     onPressed: function(b) {
       if (root.opened) root.close()
@@ -1522,7 +1641,7 @@ Panel {
             visible: root.canRunSpeedTest || (root.switchingNetwork && root.switchHeldSpeed)
             enabled: root.canRunSpeedTest
             iconText: "󰓅"
-            tooltipText: Commons.I18n.t("network.runSpeedTest")
+            tooltipText: root.hotspotLink ? Commons.I18n.t("network.runSpeedTestMobileData") : Commons.I18n.t("network.runSpeedTest")
             foreground: root.bar.foreground
             fontFamily: root.bar.fontFamily
             fontSize: Style.font.subtitle * 1.5
@@ -1530,6 +1649,25 @@ Panel {
             Layout.alignment: Qt.AlignVCenter
             onHovered: function(on) { if (on) root.setHeaderCursor(root.speedHeaderIndex) }
             onClicked: root.summonSpeedTest()
+          }
+
+          // nf-md-download_lock. Lit while NetworkManager treats the hotspot
+          // as metered; clicking flips this profile's own setting.
+          Button {
+            id: dataAction
+            visible: root.canLimitData
+            iconText: "󱌠"
+            tooltipText: Model.isMetered(root.hotspotMetered) ? Commons.I18n.t("network.unlimitData") : Commons.I18n.t("network.limitData")
+            active: Model.isMetered(root.hotspotMetered)
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+            iconSize: Style.font.subtitle * 1.5
+            horizontalPadding: Style.space(5)
+            verticalPadding: Style.space(2)
+            hasCursor: root.dataHeaderHasCursor
+            Layout.alignment: Qt.AlignVCenter
+            onHovered: function(on) { if (on) root.setHeaderCursor(root.dataHeaderIndex) }
+            onClicked: root.toggleDataLimit()
           }
 
           ToggleSwitch {
@@ -2022,6 +2160,7 @@ Panel {
       ? (net.security === WifiSecurityType.Wpa2Eap || net.security === WifiSecurityType.WpaEap)
       : false
     readonly property bool canForget: root.canForgetNetwork(net)
+    readonly property bool isHotspot: !!(net && net.hotspot)
     readonly property bool isSelected: root.focusSection === "wifi" && root.selectedIndex === index
     readonly property bool forgetFocused: isSelected && root.wifiActionFocused && canForget
     readonly property bool forgetVisible: canForget && (!requiresCredentials || forgetFocused || rightMouse.containsMouse)
@@ -2063,6 +2202,7 @@ Panel {
       if (isBusy && root.actionKind === "forget") return Commons.I18n.t("network.forgetting")
       if (isFailed) return root.failureReason || Commons.I18n.t("network.failed")
       if (isConnected && root.kind === "wifi" && root.hasCaptivePortal) return Commons.I18n.t("network.signInRequired")
+      if (isConnected && net.hotspot) return Commons.I18n.t("network.mobileHotspot")
       if (isConnected) return Commons.I18n.t("network.connected")
       return ""
     }
@@ -2133,6 +2273,8 @@ Panel {
       Text {
         id: networkIcon
         textFormat: Text.PlainText
+        // Bars stay on the left even for a hotspot, so strength stays visible;
+        // the chain goes on the right edge in the lock's place.
         text: row.net ? Model.connectionIcon("wifi", row.net.signal,
           row.isConnected && root.kind === "wifi" ? root.connectivity : "") : ""
         color: row.statusColor
@@ -2147,7 +2289,7 @@ Panel {
       // directly rather than reserving an invisible or misleading target.
       Item {
         id: rightAction
-        visible: row.requiresCredentials || row.canForget
+        visible: row.requiresCredentials || row.canForget || row.isHotspot
         width: Style.space(22)
         implicitHeight: lockIndicator.implicitHeight
         anchors.right: parent.right
@@ -2156,11 +2298,11 @@ Panel {
         Text {
           id: lockIndicator
           textFormat: Text.PlainText
-          visible: row.requiresCredentials || row.forgetVisible
+          visible: row.requiresCredentials || row.forgetVisible || row.isHotspot
           width: parent.width
           anchors.verticalCenter: parent.verticalCenter
           horizontalAlignment: Text.AlignHCenter
-          text: row.forgetVisible ? "󰅙" : "󰌾"
+          text: row.forgetVisible ? "󰅙" : (row.isHotspot ? Model.hotspotIcon : "󰌾")
           color: row.forgetVisible ? root.bar.urgent : Qt.darker(root.bar.foreground, 1.4)
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.subtitle
@@ -2188,7 +2330,7 @@ Panel {
 
         PanelToolTip {
           visible: rightMouse.containsMouse || row.forgetFocused
-          text: Commons.I18n.t("network.forgetNetwork")
+          text: row.canForget ? Commons.I18n.t("network.forgetNetwork") : Commons.I18n.t("network.mobileHotspot")
           fontFamily: root.bar.fontFamily
         }
       }
