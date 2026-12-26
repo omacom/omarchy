@@ -57,6 +57,64 @@ grep -qF "plugin id 'acme.same' is already used by" <<<"$output" ||
   fail "plugin add leaves a target behind after refusing a duplicate id"
 pass "plugin add refuses an installed manifest id regardless of directory name"
 
+# --- Placement ---------------------------------------------------------------
+#
+# A placement flag enables the plugin where it says, with no prompt and no
+# separate enable call by the caller. Stubs stand in for the shell: the list
+# names the plugin at once, and enable records the arguments it was given.
+
+placement_stubs="$TMPDIR/placement-stubs"
+mkdir -p "$placement_stubs"
+cp "$stub_dir/omarchy-shell" "$placement_stubs/omarchy-shell"
+cat >"$placement_stubs/omarchy-plugin-list" <<'STUB'
+#!/bin/bash
+echo '[{"id":"acme.placed"}]'
+STUB
+enable_log="$TMPDIR/enable-args"
+cat >"$placement_stubs/omarchy-plugin-enable" <<STUB
+#!/bin/bash
+printf '%s\n' "\$*" >"$enable_log"
+STUB
+chmod +x "$placement_stubs"/*
+
+placed="$TMPDIR/placed"
+write_plugin "$placed" "acme.placed" "Placed"
+git -C "$placed" init -q
+git -C "$placed" add .
+git -C "$placed" -c user.name=Test -c user.email=test@example.com commit -qm "Initial"
+
+placement_home="$TMPDIR/placement-home"
+add_placed() {
+  rm -rf "$placement_home" "$enable_log"
+  HOME="$placement_home" OMARCHY_PATH="$ROOT" PATH="$placement_stubs:$ROOT/bin:$PATH" \
+    omarchy-plugin-add "$placed" "$@" 2>&1
+}
+
+output=$(add_placed --section tray --yes) ||
+  fail "plugin add enables a plugin into a named section" "$output"
+[[ $(<"$enable_log") == "acme.placed --section tray" ]] ||
+  fail "plugin add passes --section to enable, implying --enable" "$(<"$enable_log")"
+pass "plugin add --section enables the plugin in that section"
+
+output=$(add_placed --enable --after omarchy.clock --yes) ||
+  fail "plugin add enables a plugin beside a widget" "$output"
+[[ $(<"$enable_log") == "acme.placed --after omarchy.clock" ]] ||
+  fail "plugin add passes --after to enable" "$(<"$enable_log")"
+pass "plugin add passes a relative placement to enable"
+
+output=$(add_placed --yes) || fail "plugin add without a placement" "$output"
+[[ ! -e $enable_log ]] || fail "plugin add --yes without a placement leaves the plugin disabled"
+pass "plugin add --yes without a placement still lands disabled"
+
+for bad in "--section nowhere" "--index first" "--before a --after b" "--section"; do
+  # shellcheck disable=SC2086 # each case is a list of arguments
+  output=$(add_placed $bad --yes) &&
+    fail "plugin add refuses a bad placement: $bad" "$output"
+  [[ ! -e $placement_home/.config/omarchy/plugins/acme.placed ]] ||
+    fail "plugin add cloned before refusing a bad placement: $bad"
+done
+pass "plugin add refuses a bad placement before cloning"
+
 # --- URL transport-helper guard -------------------------------------------
 #
 # The guard refuses git transport helpers (`<name>::…`) and option-shaped URLs
