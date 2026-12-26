@@ -47,8 +47,8 @@ def main(engine, args):
     env = {key: value for key, value in os.environ.items() if not key.startswith("DOCKER_")}
     env.update(XDG_RUNTIME_DIR=str(runtime), DBUS_SESSION_BUS_ADDRESS=f"unix:path={runtime}/bus", ONCE_NO_SELF_UPDATE="1", ONCE_ROOTLESS="1")
     version = subprocess.check_output(["once", "version"], env=env, text=True).strip()
-    if version != "v0.3.2-omarchy1":
-        raise RuntimeError(f"This ONCE integration is tested with v0.3.2-omarchy1, found {version}.")
+    if version != "v0.3.2-omarchy2":
+        raise RuntimeError(f"This ONCE integration is tested with v0.3.2-omarchy2, found {version}.")
     if engine == "podman":
         unit, endpoint = "podman.socket", runtime / "podman/podman.sock"
     elif engine == "docker":

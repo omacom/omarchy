@@ -56,6 +56,19 @@ if ! docker_provider=$(pacman -Qq docker 2>/dev/null); then
   docker_provider=""
 fi
 
+# The old TUI wrapper is gone even when a manual transfer keeps Docker.
+# Retire only the shipped launchers, not custom or symlink-managed copies.
+docker_launcher="$HOME/.local/share/applications/Docker.desktop"
+if [[ -f $docker_launcher && ! -L $docker_launcher ]]; then
+  digest=$(sha256sum <"$docker_launcher")
+  case ${digest%% *} in
+    40547b625a95c2d6c1109bd4228ccbb1fd4df28c317e2ef5331c59ed4395aa63 | \
+    a7a03e04d0070ac7a65d922847cf57e0c4fc0c7a7c80f36666f3ffb1c08d8c64)
+      rm -- "$docker_launcher"
+      ;;
+  esac
+fi
+
 # The preflight helpers reserve EX_UNAVAILABLE for an identified workload
 # that needs its owner's intervention, not a failed inspection.
 "$OMARCHY_PATH/default/once/check-legacy.sh" || {
@@ -113,6 +126,16 @@ if [[ -n $docker_provider && $docker_provider != "podman-docker" ]]; then
   fi
 fi
 
+# A user mask is an explicit choice, not a reason to force-enable the API
+# on each update. A failed service-manager query is still an error.
+for unit in podman.socket podman-restart.service; do
+  state=$(systemctl --user show "$unit" --property=LoadState --value)
+  if [[ $state == "masked" ]]; then
+    echo "$unit is masked for $USER. Review it before transferring Docker workloads." >&2
+    manual_transfer
+  fi
+done
+
 podman --remote=false info >/dev/null
 sudo systemctl --global enable podman.socket podman-restart.service
 systemctl --user enable --now podman.socket
@@ -121,19 +144,6 @@ systemctl --user enable podman-restart.service
 for launcher in "${launchers[@]}"; do
   install -Dm644 "$OMARCHY_PATH/applications/$launcher" "$HOME/.local/share/applications/$launcher"
 done
-
-# The old TUI wrapper is gone even when Docker stays. Retire only the two
-# shipped launcher versions (authenticated wrapper and direct Lazydocker).
-docker_launcher="$HOME/.local/share/applications/Docker.desktop"
-if [[ -f $docker_launcher && ! -L $docker_launcher ]]; then
-  digest=$(sha256sum <"$docker_launcher")
-  case ${digest%% *} in
-    40547b625a95c2d6c1109bd4228ccbb1fd4df28c317e2ef5331c59ed4395aa63 | \
-    a7a03e04d0070ac7a65d922847cf57e0c4fc0c7a7c80f36666f3ffb1c08d8c64)
-      rm -- "$docker_launcher"
-      ;;
-  esac
-fi
 
 # Only the initial read-only check can select a side-by-side installation.
 # Never retire Docker, change its firewall, or transfer part of a project.

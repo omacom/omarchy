@@ -24,7 +24,7 @@ spec.loader.exec_module(launcher)
 class Executed(Exception):
     pass
 
-def simulate(engine='podman', uid=1000, version='v0.3.2-omarchy1', rootless=True, socket_owner=1000, missing_socket=False, repair_fails=False):
+def simulate(engine='podman', uid=1000, version='v0.3.2-omarchy2', rootless=True, socket_owner=1000, missing_socket=False, repair_fails=False):
     captured = {}
     socket_probes = 0
     def metadata(path):
@@ -115,6 +115,10 @@ if [[ ${0##*/} == pacman ]]; then
   esac
 elif [[ ${0##*/} == systemctl && $* == "--user is-enabled --quiet omarchy-once.service" ]]; then
   [[ ${TEST_ONCE_ENABLED:-0} == 1 ]]
+elif [[ ${0##*/} == systemctl && $* == "--user is-active --quiet omarchy-once.service" ]]; then
+  [[ ${TEST_ONCE_ACTIVE:-0} == 1 ]]
+elif [[ ${0##*/} == systemctl && $* == "--user start omarchy-once.service" ]]; then
+  [[ ${TEST_START_FAIL:-0} != 1 ]]
 elif [[ ${0##*/} == systemctl && $1 != --user ]]; then
   [[ ${TEST_LEGACY:-none} == "$1" ]]
 elif [[ ${0##*/} == omarchy-launch-once && ${TEST_FAIL_LAUNCH:-0} == 1 ]]; then
@@ -145,21 +149,25 @@ fi
         assert calls.index('pacman|-Qq') < calls.index('omarchy-pkg-add-curated|once-rootless'), calls
     result, calls = install(TEST_FAIL_LAUNCH='1')
     assert result.returncode != 0
-    assert not any('enable --now' in call or call.startswith('sudo|') for call in calls), calls
+    assert not any(call.startswith(('systemctl|--user start', 'sudo|')) for call in calls), calls
+    result, calls = install(TEST_START_FAIL='1')
+    assert result.returncode != 0 and 'omarchy-launch-once|list' in calls
+    assert not any(call.startswith(('systemctl|--user enable', 'sudo|')) for call in calls), calls
     result, calls = install()
     assert result.returncode == 0, (result.stderr, calls)
     assert 'omarchy-pkg-add-curated|once-rootless' in calls
-    assert calls.index('omarchy-launch-once|list') < calls.index('systemctl|--user enable --now omarchy-once.service')
+    assert calls.index('systemctl|--user start omarchy-once.service') < calls.index('systemctl|--user enable omarchy-once.service')
     assert not any('sudo|once' in call or 'docker.socket' in call for call in calls), calls
     menu_line = next(line for line in (root / 'default/omarchy/omarchy-menu.jsonc').read_text().splitlines()
                      if '"install.service.once":' in line)
     menu = json.loads('{' + menu_line.strip().rstrip(',') + '}')['install.service.once']
-    for enabled in ('0', '1'):
+    for enabled, active in (('0', '0'), ('0', '1'), ('1', '0'), ('1', '1')):
         result = subprocess.run(['bash', '-c', menu['disabled']],
-                                env=dict(os.environ, PATH=f'{directory}:/usr/bin', TEST_LOG=str(log), TEST_ONCE_ENABLED=enabled),
+                                env=dict(os.environ, PATH=f'{directory}:/usr/bin', TEST_LOG=str(log),
+                                         TEST_ONCE_ENABLED=enabled, TEST_ONCE_ACTIVE=active),
                                 capture_output=True, text=True)
-        assert (result.returncode == 0) == (enabled == '1'), result
-print('ok - ONCE setup remains available from the menu until its user service is enabled')
+        assert (result.returncode == 0) == (enabled == active == '1'), result
+print('ok - ONCE setup remains available unless its user service is enabled and running')
 print('ok - installer preserves legacy services, validates startup, and enables only user background tasks')
 print('ok - installer accepts only the source ONCE package or an absent package, preserving foreign providers and refusing database failures')
 PY

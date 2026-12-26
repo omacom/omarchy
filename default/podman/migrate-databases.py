@@ -566,11 +566,16 @@ def main():
                     (container["HostConfig"].get("RestartPolicy") or {}).get("Name") != "no"):
                 raise ValueError(f"{name}: completed transfer changed; Docker must remain available for recovery")
         return
-    # A destination collision or missing receipt must also block --keep-networks.
+    # A manually recreated project may coexist with its Docker original.
+    # Never adopt it or confuse it with an interrupted automatic transfer.
     for container in containers:
         name = container["Name"].lstrip("/")
         if exists("container", name):
             target = inspect("podman", "container", name)
+            if (check_only and LABEL not in (target["Config"].get("Labels") or {}) and
+                    not completion_path(container["Id"]).exists()):
+                blockers.append(ManualReview(f"{name}: verify the independent Podman container before retiring its Docker original"))
+                continue
             if not completed(container, target):
                 raise ValueError(f"{name}: an existing Podman container needs review; no completed transfer matches it")
             if blockers:

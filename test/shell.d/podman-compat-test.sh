@@ -156,13 +156,27 @@ SH
 #!/bin/bash
 case "$*" in
   '--remote=false info') exit 0 ;;
-  '--remote=false container exists project-db') [[ ${DESTINATION:-0} == 1 ]] ;;
-  '--remote=false container inspect project-db') printf '[{"Id":"target","Config":{"Labels":{"io.omarchy.docker-id":"%064d"}}}]\n' 1 ;;
+  '--remote=false container exists project-db') [[ ${DESTINATION:-0} != 0 ]] ;;
+  '--remote=false container inspect project-db')
+    if [[ $DESTINATION == manual ]]; then
+      echo '[{"Id":"manual","Config":{"Labels":{"com.docker.compose.project":"restored"}}}]'
+    else
+      printf '[{"Id":"target","Config":{"Labels":{"io.omarchy.docker-id":"%064d"}}}]\n' 1
+    fi ;;
   '--remote=false volume exists omarchy-migrated-project-data') [[ ${BLOCKER:-} == collision ]] ;;
   *) exit 125 ;;
 esac
 SH
-  printf '#!/bin/bash\n[[ $* != "is-active "* && $* != "is-enabled "* ]] || exit 1\necho "systemctl $*" >>"$TEST_LOG"\nif [[ $* == "--user show-environment" ]]; then echo "${MANAGER_ENV:-}"; fi\n' >"$test_dir/bin/systemctl"
+  cat >"$test_dir/bin/systemctl" <<'SH'
+#!/bin/bash
+[[ $* != "is-active "* && $* != "is-enabled "* ]] || exit 1
+echo "systemctl $*" >>"$TEST_LOG"
+case "$*" in
+  "--user show-environment") echo "${MANAGER_ENV:-}" ;;
+  "--user show "*" --property=LoadState --value")
+    if [[ $3 == "${MASKED_UNIT:-}" ]]; then echo masked; else echo loaded; fi ;;
+esac
+SH
   printf '#!/bin/bash\ncase "$*" in "-T once-bin") exit "${ONCE_CHECK:-127}" ;; "-T once") exit 127 ;; "-Qq"*) echo docker ;; *) exit 1 ;; esac\n' >"$test_dir/bin/pacman"
   printf '#!/bin/bash\n[[ $1 == "-nG" ]] && echo users || exec /usr/bin/id "$@"\n' >"$test_dir/bin/id"
   printf '#!/bin/bash\necho "state $*" >>"$TEST_LOG"\n' >"$test_dir/bin/omarchy-state"
@@ -216,12 +230,16 @@ DESKTOP
     runner="$ROOT/bin/omarchy-migrate"
     transfer="$OMARCHY_MIGRATION_STATE/docker-transfer"
     touch "$transfer"
-    for scenario in 'BLOCKER=bind' 'BLOCKER=custom' 'WINDOWS_CHECK=69' 'ONCE_CHECK=0'; do
+    rm "$launcher"
+    for scenario in 'BLOCKER=bind' 'BLOCKER=custom' 'WINDOWS_CHECK=69' 'ONCE_CHECK=0' \
+      'MASKED_UNIT=podman.socket' 'MASKED_UNIT=podman-restart.service' 'DESTINATION=manual'; do
       : >"$TEST_LOG"
+      cp "$test_dir/stock" "$launcher"
       env "$scenario" "$runner" >"$test_dir/output" 2>&1 || fail "$scenario: blocked update" "$(<"$test_dir/output")"
+      [[ ! -e $launcher ]] || fail "$scenario: left a shortcut to the retired Docker command"
       [[ $("$runner" --pending) == "docker-transfer" ]] || fail "$scenario: lost transfer or held back a system migration"
       grep -q 'omarchy migrate docker' "$test_dir/output" &&
-        grep -Eq 'host mounts|custom or shared volumes|omarchy-windows|Legacy ONCE' "$test_dir/output" ||
+        grep -Eq 'host mounts|custom or shared volumes|omarchy-windows|Legacy ONCE|is masked|independent Podman container' "$test_dir/output" ||
         fail "$scenario: no blocker and retry instructions" "$(<"$test_dir/output")"
       ! grep -Eq 'dismissed|^sudo |unexpected|dbus-update|systemctl --user enable' "$TEST_LOG" ||
         fail "$scenario: deferred transfer changed engines or cleared the reminder" "$(<"$TEST_LOG")"
@@ -234,13 +252,14 @@ DESKTOP
       fail "network-only setup must leave the actual transfer pending"
     pass "host binds, custom storage, Windows Compose and legacy ONCE defer only the workload transfer"
 
-    for scenario in 'FAIL_INSPECT=1' 'BLOCKER=unreadable' 'BLOCKER=collision' 'WINDOWS_CHECK=1' 'ONCE_CHECK=1'; do
+    for scenario in 'FAIL_INSPECT=1' 'BLOCKER=unreadable' 'BLOCKER=collision' 'WINDOWS_CHECK=1' 'ONCE_CHECK=1' 'DESTINATION=1'; do
       ! env "$scenario" "$runner" >"$test_dir/output" 2>&1 || fail "$scenario: update hid an error"
       [[ -f $transfer ]] || fail "$scenario: failed transfer no longer pending"
     done
     receipt="$HOME/.local/state/omarchy/podman-migration/$(printf '%064d' 1)"
     mkdir -p "$(dirname "$receipt")"
     echo corrupt >"$receipt"
+    ! DESTINATION=manual "$runner" >"$test_dir/output" 2>&1 || fail "an unlabeled target hid a corrupt automatic receipt"
     ! BLOCKER=bind "$runner" >"$test_dir/output" 2>&1 || fail "host bind hid a missing recovery destination"
     ! DESTINATION=1 BLOCKER=custom "$runner" >"$test_dir/output" 2>&1 || fail "custom volume hid a corrupt receipt"
     echo '{"target":"target","source":{"StartedAt":"start","FinishedAt":"stop"}}' >"$receipt"
