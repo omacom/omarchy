@@ -218,7 +218,7 @@ jobs:
 
   verify-lockfile:
     name: verify-lockfile
-    runs-on: ubuntu-26.04
+    runs-on: ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && 'namespace-profile-default' || 'ubuntu-26.04' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1

@@ -260,6 +260,11 @@ assertEqual(
   'image://icon/application-x-executable',
   'dock falls back to Quickshell.iconPath when application-x-executable is not indexed yet'
 )
+libState.iconIndex = null
+let themedLookups = 0
+libCtx.Quickshell.iconPath = () => { themedLookups++; return '' }
+iconDockCtx.iconFor({ key: 'xeyes' })
+assertEqual(themedLookups, 0, 'dock leaves the themed lookup alone until the icons are indexed')
 
 // The root menu and the app grid never stack: opening one closes the other.
 const appGrid = { opened: false, open(search) { this.opened = true; this.search = search }, close() { this.opened = false } }
@@ -539,4 +544,5 @@ require_quickshell "app grid context menu test"
 qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT
 run_qml_fixture dock-menu "clicking another app dismisses the open context menu without launching" Ui Commons
+run_qml_fixture dock-position "moving the dock across edges reanchors without Wayland errors" Ui Commons
 run_qml_fixture launch-panel "a bar panel opening ends the launch OSD and the dock pulse" Ui Commons
