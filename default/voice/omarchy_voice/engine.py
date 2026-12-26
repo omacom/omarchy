@@ -1749,6 +1749,11 @@ class VoiceEngine:
           except queue.Empty:
             if synth_done.is_set() and pcm_queue.empty():
               return
+            if self._speaking_event.is_set() and time.monotonic() - self._last_spoken_at > 0.5 and not cancelled():
+              # Said so far, and still at work, or waiting for the person.
+              self._speaking_event.clear()
+              self._thinking_event.set()
+              self.overlay.update(active=True, phase="thinking", assistant_text=self._last_spoken_text)
             continue
           pcm, sr, clause, is_filler = item
           if isinstance(is_filler, Confirmation):
