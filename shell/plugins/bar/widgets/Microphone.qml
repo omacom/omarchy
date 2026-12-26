@@ -73,7 +73,7 @@ BarWidget {
         return
       }
       if (!root.source || !root.source.audio) return
-      root.source.audio.volume = Math.max(0, Math.min(1, root.volume + (delta > 0 ? step : -step)))
+      root.source.audio.volume = Math.max(0, Math.min(Math.max(1, root.volume), root.volume + (delta > 0 ? step : -step)))
     }
   }
 }

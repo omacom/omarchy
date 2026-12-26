@@ -337,7 +337,11 @@ Panel {
     }
     if (focusSection === "streams" && selectedIndex >= 0 && selectedIndex < displayAudioStreams.length) {
       var s = nodeFor(displayAudioStreams[selectedIndex])
-      if (s && s.audio) s.audio.volume = Math.max(0, Math.min(1.5, s.audio.volume + delta))
+      if (s && s.audio) {
+        var ceiling = Math.max(1.5, s.audio.volume)
+        var next = Math.max(0, Math.min(ceiling, s.audio.volume + delta))
+        if (next !== s.audio.volume) s.audio.volume = next
+      }
     }
   }
 
@@ -493,8 +497,9 @@ Panel {
 
   function setOutputVolume(v) {
     if (!volumeSink || !volumeSink.audio) return outputVolume
-    var volume = Math.max(0, Math.min(1, v))
-    volumeSink.audio.volume = volume
+    // Keep a boost set elsewhere, but never raise it further.
+    var volume = Math.max(0, Math.min(Math.max(1, outputVolume), v))
+    if (volume !== outputVolume) volumeSink.audio.volume = volume
     return volume
   }
 
@@ -512,7 +517,8 @@ Panel {
       return
     }
     if (!source || !source.audio) return
-    source.audio.volume = Math.max(0, Math.min(1, v))
+    var volume = Math.max(0, Math.min(Math.max(1, inputVolume), v))
+    if (volume !== inputVolume) source.audio.volume = volume
   }
 
   function toggleOutputMute() {

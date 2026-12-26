@@ -333,6 +333,13 @@ Item {
       mouseWheel(slider, slider.width / 2, slider.height / 2, 0, -120)
       compare(slider.liveValue, 5)
       compare(moved, [6, 5])
+
+      // Another control can set an output above the slider's maximum.
+      slider.value = 13
+      mouseWheel(slider, slider.width / 2, slider.height / 2, 0, 120)
+      compare(slider.liveValue, 13)
+      mouseWheel(slider, slider.width / 2, slider.height / 2, 0, -120)
+      compare(slider.liveValue, 12)
     }
 
     function test_wheel_scroll_horizontal_passthrough() {

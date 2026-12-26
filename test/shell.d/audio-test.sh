@@ -167,6 +167,43 @@ for (const file of sources)
 
 const panel = read('shell/plugins/panels/audio/Panel.qml')
 {
+  const body = panel.match(/function setOutputVolume\(v\) \{([\s\S]*?)\n  \}/)[1]
+  const set = new Function('v', 'volumeSink', 'outputVolume', body)
+  const sink = { audio: { volume: 1.3 } }
+  set(1.35, sink, 1.3)
+  assertEqual(sink.audio.volume, 1.3, 'raising a boosted panel output leaves it alone')
+  assertEqual(set(1.25, sink, 1.3), 1.25, 'lowering a boosted panel output takes one step')
+  assertEqual(set(1.03, sink, 0.98), 1, 'ordinary panel raises still stop at 100%')
+}
+{
+  const body = read('shell/Commons/UntypedInput.qml').match(/function setVolume\(value\) \{([\s\S]*?)\n  \}/)[1]
+  const set = new Function('value', 'volume', 'known', 'nodeId', 'flush', 'let pendingVolume;' + body + ';return pendingVolume')
+  assertEqual(set(1.35, 1.3, true, 42, () => {}), undefined, 'raising a boosted virtual input skips the wpctl write')
+  assertDeepEqual(set(1.25, 1.3, true, 42, () => {}), ['42', '1.25'], 'lowering a boosted virtual input takes one step')
+  assertEqual(set(1.25, 1.3, false, 43, () => {}), undefined, 'a new virtual input never inherits the previous boost')
+}
+{
+  const body = read('shell/plugins/bar/widgets/Microphone.qml').match(/onWheelMoved: function\(delta\) \{([\s\S]*?)\n    \}/)[1]
+  const wheel = new Function('delta', 'root', body)
+  const mic = { volume: 1.3, source: { audio: { volume: 1.3 } } }
+  wheel(1, mic)
+  assertEqual(mic.source.audio.volume, 1.3, 'scrolling up preserves a boosted microphone')
+  wheel(-1, mic)
+  assertEqual(mic.source.audio.volume, 1.25, 'scrolling down lowers a boosted microphone by one step')
+  mic.volume = 0.98
+  wheel(1, mic)
+  assertEqual(mic.source.audio.volume, 1, 'scrolling cannot boost an ordinary microphone')
+}
+{
+  const body = panel.match(/function adjustVolume\(delta\) \{([\s\S]*?)\n  \}/)[1]
+  const stream = { audio: { volume: 1.7 } }
+  const adjust = new Function('delta', 'focusSection', 'selectedIndex', 'displayAudioStreams', 'nodeFor', 'setOutputVolume', 'setInputVolume', 'outputVolume', 'inputVolume', body)
+  adjust(0.05, 'streams', 0, ['s1'], () => stream, () => {}, () => {}, 1, 1)
+  assertEqual(stream.audio.volume, 1.7, 'raising a boosted stream leaves it alone')
+  adjust(-0.05, 'streams', 0, ['s1'], () => stream, () => {}, () => {}, 1, 1)
+  assertEqual(Math.round(stream.audio.volume * 100), 165, 'lowering a boosted stream takes one step')
+}
+{
   const body = panel.match(/function outputIcon\(volume\) \{([\s\S]*?)\n  \}/)[1]
   const outputIcon = new Function('volume', 'outputVolume', 'outputMuted', 'volumeSink', 'Model', 'PulseAudio', body)
   const sink = { ...analog, audio: {} }

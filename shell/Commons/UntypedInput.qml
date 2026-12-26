@@ -55,8 +55,10 @@ Singleton {
   }
 
   function setVolume(value) {
-    if (nodeId < 0) return
-    volume = Math.max(0, Math.min(1, value))
+    if (nodeId < 0 || !known) return
+    var next = Math.max(0, Math.min(Math.max(1, volume), value))
+    if (next === volume) return
+    volume = next
     pendingVolume = [String(nodeId), volume.toFixed(2)]
     flush()
   }
