@@ -15,11 +15,13 @@ if (( EUID == 0 )); then
   power_supply_path=/sys/class/power_supply
   sys_module_path=/sys/module
   lock_file=/run/omarchy-wifi-powersave.lock
+  aurora_status_file=/run/aurora-power-modes/status.json
 else
   net_path=${OMARCHY_NET_PATH:-/sys/class/net}
   power_supply_path=${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}
   sys_module_path=${OMARCHY_SYS_MODULE_PATH:-/sys/module}
   lock_file=${OMARCHY_WIFI_POWERSAVE_LOCK:-}
+  aurora_status_file=${OMARCHY_AURORA_POWER_MODES_STATUS:-/run/aurora-power-modes/status.json}
 fi
 
 mode="${1:-auto}"
@@ -162,12 +164,22 @@ radio_is_verified() {
   return 1
 }
 
+# The profile service knows which station interfaces it manages, including
+# any local driver overrides. Leave those alone across udev and NM events.
+aurora_power_modes_manages() {
+  [[ -r $aurora_status_file ]] || return 1
+  jq -e --arg iface "$1" '
+    .wifi_ps_interfaces | arrays | index($iface) != null
+  ' "$aurora_status_file" >/dev/null 2>&1
+}
+
 apply_iface() {
   local iface=$1 target=$2
 
   [[ -d $net_path/$iface/wireless ]] || return 0
 
   if [[ $mode == "auto" ]]; then
+    aurora_power_modes_manages "$iface" && return 0
     profile_allows_auto "$iface" || return 0
   fi
 

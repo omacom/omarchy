@@ -87,6 +87,7 @@ run_wifi_ps() {
     OMARCHY_POWER_SUPPLY_PATH="$root/ps" \
     OMARCHY_SYS_MODULE_PATH="$root/modules" \
     OMARCHY_WIFI_POWERSAVE_LOCK="$root/lock" \
+    OMARCHY_AURORA_POWER_MODES_STATUS="$root/aurora-status.json" \
     "$ROOT/bin/omarchy-network-wifi-powersave" "$@"
 }
 
@@ -223,3 +224,22 @@ pass "single-interface targeting and argument validation work"
 bash -n "$ROOT/etc/NetworkManager/dispatcher.d/90-omarchy-wifi-powersave" ||
   fail "NM dispatcher script must parse cleanly"
 pass "NetworkManager dispatcher script is executable and parses cleanly"
+
+# 9. The same driver can have interfaces inside and outside Aurora policy.
+case_dir="$test_tmp/aurora-handoff"
+mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
+add_power_supply "$case_dir" BAT0 Battery
+add_wifi_iface "$case_dir" wlan0 brcmfmac 0x14e4 0x4434 phy0
+add_wifi_iface "$case_dir" wlan01 brcmfmac 0x14e4 0x4434 phy1
+echo '{"legs":{"wifi_ps":"off"},"wifi_ps_interfaces":["wlan01"]}' >"$case_dir/aurora-status.json"
+run_wifi_ps "$case_dir" auto
+[[ $(<"$iw_log") == "dev wlan0 set power_save on" ]] ||
+  fail "auto must skip only the interface Aurora manages" "$(<"$iw_log")"
+run_wifi_ps "$case_dir" off wlan01
+[[ $(<"$iw_log") == "dev wlan01 set power_save off" ]] ||
+  fail "explicit commands must still apply" "$(<"$iw_log")"
+echo '{"profile":null,"legs":{}}' >"$case_dir/aurora-status.json"
+run_wifi_ps "$case_dir" auto wlan01
+[[ $(<"$iw_log") == "dev wlan01 set power_save on" ]] ||
+  fail "auto must resume when Aurora stops" "$(<"$iw_log")"
+pass "auto defers only listed interfaces to aurora-power-modes and resumes when it stops"
