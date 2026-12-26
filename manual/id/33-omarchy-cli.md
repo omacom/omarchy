@@ -1,10 +1,10 @@
 # Perintah omarchy
 
-Omarchy biasanya dikontrol lewat hotkey dan menu Omarchy (`Super + Space`). Tapi semua yang mereka lakukan juga adalah perintah yang bisa kamu ketik di terminal: `omarchy`, CLI (command-line interface) milik Omarchy. Ini sangat berguna untuk skrip, untuk hotkey kamu sendiri, dan saat kamu mengajak agen AI bekerja bersamamu dalam kustomisasi atau konfigurasi.
+Omarchy biasanya dikendalikan lewat hotkey dan menu Omarchy (`Super + Space`). Tetapi semua yang dilakukan keduanya juga merupakan perintah yang bisa kamu ketik di terminal: `omarchy`, CLI (command-line interface) milik Omarchy. Ini sangat membantu untuk skrip, untuk hotkey kamu sendiri, dan saat kamu meminta agen AI bekerja bersamamu dalam kustomisasi atau konfigurasi.
 
 Kamu bisa melihat semua yang tersedia dengan menjalankan `omarchy` di terminal.
 
-Tampilannya kira-kira seperti ini:
+Tampilannya kurang lebih seperti ini:
 
 ```
 ~ ❯ omarchy
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-Dan kamu bisa menyelami lebih dalam setiap grup:
+Dan kamu bisa menyelami setiap grup lebih dalam:
 
 ```
 ~ ❯ omarchy capture
@@ -58,11 +58,11 @@ Capture commands — Screenshots and screen recording:
 
 Output aslinya juga mencantumkan opsi yang diterima setiap perintah.
 
-Setiap perintah juga menerima `--help`, baik kamu memintanya untuk satu grup penuh (`omarchy capture --help`) maupun satu perintah tunggal (`omarchy capture screenshot --help`).
+Setiap perintah juga menerima `--help`, baik saat kamu menanyakan seluruh grup (`omarchy capture --help`) maupun satu perintah tunggal (`omarchy capture screenshot --help`).
 
 ### Membuka menu dari terminal
 
-Menu Omarchy juga bisa diskrip, yang praktis untuk hotkey kamu sendiri. `omarchy menu` membukanya di root, dan kamu bisa langsung melompat ke titik mana pun di pohonnya dengan menyebut namanya: `omarchy menu summon appearance.theme` langsung menuju ke pemilih tema, `omarchy menu toggle system` membuka menu sistem dan menutupnya lagi jika sudah terbuka, dan `omarchy menu close` menyingkirkannya.
+Menu Omarchy juga bisa diskrip, yang berguna untuk hotkey kamu sendiri. `omarchy menu` membukanya di akar, dan kamu bisa langsung melompat ke titik mana pun di pohonnya dengan menamainya: `omarchy menu summon theme` langsung menuju ke pemilih tema, `omarchy menu toggle system` membuka menu sistem dan menutupnya lagi jika sudah terbuka, dan `omarchy menu close` menutupnya.
 
 ### Diagnostik
 
