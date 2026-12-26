@@ -39,7 +39,7 @@ for dir in "$@"; do
 
   # The actual opaque pixels at 1x: antialiasing can lose an outline that the
   # colors alone say is there.
-  HOME="$tmp" XDG_DATA_HOME="$tmp" PYTHONPATH="$ROOT/default/cursors" /usr/bin/python -B - "$dir" <<'PY' || fail "$name has cursors that stand out"
+  HOME="$tmp" XDG_DATA_HOME="$tmp" PATH="$ROOT/bin:$PATH" PYTHONPATH="$ROOT/default/cursors" /usr/bin/python -B - "$dir" <<'PY' || fail "$name has cursors that stand out"
 from render import ALIASES, ICONS, luminance, palette, render
 import struct, sys
 from pathlib import Path
