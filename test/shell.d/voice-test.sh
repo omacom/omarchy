@@ -3093,6 +3093,11 @@ first_yes() {
   OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --first-setup en
 }
 : >"$FIRST_LOG"
+printf 'da\n' >"$TMP_ROOT/changed-language"
+OMARCHY_LANGUAGE_FILE="$TMP_ROOT/changed-language" first_yes
+grep -Fq -- "--first-setup da" "$FIRST_LOG" || fail "A stale setup offer did not ask again for Danish"
+! grep -q '^models\|^root' "$FIRST_LOG" || fail "A stale offer installed the previous language"
+: >"$FIRST_LOG"
 first_yes &
 first_yes_pid=$!
 # A password that isn't given leaves out the cards, not the voice

@@ -411,8 +411,8 @@ def offer_voice_install(language: str = "", *, check_best: bool = False) -> None
     _vlog("install_offer_failed", error=type(exc).__name__)
 
 
-def offer_first_voice() -> None:
-  """Ask whether to set up Omi, or say why this machine can't run it."""
+def _first_voice_language() -> str:
+  """Pick a language Omi can use, or say why this machine can't run it."""
   language = voice_language()
   candidates = [language]
   # An explicit language never falls back, so an English model wouldn't start Voice there.
@@ -428,16 +428,9 @@ def offer_first_voice() -> None:
     except Exception as exc:
       # Let setup itself run into, and report, whatever is wrong with the catalog.
       _vlog("voice_lookup_failed", error=type(exc).__name__)
-    break
-  else:
-    notify(voice_phrase(language, "voice.machineUnsupported"), reason, options=("-u", "critical"))
-    return
-
-  with _first_setup() as mine:
-    if mine:
-      offer_first_setup(candidate)
-    else:
-      notify_installing(candidate, repeat=True)
+    return candidate
+  notify(voice_phrase(language, "voice.machineUnsupported"), reason, options=("-u", "critical"))
+  return ""
 
 
 @contextmanager
@@ -462,10 +455,20 @@ def first_setup_running() -> bool:
   return not idle
 
 
-def set_up_first_voice(language: str) -> int:
-  """The yes to the offer. A voice setup started elsewhere is waited for, and an interrupted one taken over, by omarchy-models itself."""
+def set_up_first_voice(accepted: str = "") -> int:
+  """Ask first. A sticky offer can outlive a language change or a setup done elsewhere."""
   with _first_setup() as mine:
     if not mine:
+      if not accepted:
+        notify_installing(voice_language(), repeat=True)
+      return 0
+    if accepted and _session_voice()[1] is not None:
+      return 0
+    language = _first_voice_language()
+    if not language:
+      return 1
+    if language != accepted:
+      offer_first_setup(language)
       return 0
     install_cards(language)
     return setup_with_notifications(language, finish=lambda: _set_up_brain(language))
@@ -493,7 +496,7 @@ def explain_not_ready(report: dict) -> None:
     if any(installed_voice_languages()):
       offer_voice_install()
     else:
-      offer_first_voice()
+      set_up_first_voice()
   elif not report["brain_ready"]:
     language = voice_language()
     notify(voice_phrase(language, "voice.modelMissing"), voice_phrase(language, "voice.brainUnavailable"))
