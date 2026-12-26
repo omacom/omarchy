@@ -309,7 +309,9 @@ PanelWindow {
         field.visible, window.layouts.count
       )
       if (action === "toggleReveal") {
-        window.reveal(!window.password.revealed)
+        // A skin has no eye to say the password is showing, so there it only
+        // shows for as long as Alt+F8 is held.
+        if (!window.skinned) window.reveal(!window.password.revealed)
       } else if (action === "nextLayout") {
         window.layouts.next()
         window.password.touchReveal()
