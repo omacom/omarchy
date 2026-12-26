@@ -68,7 +68,7 @@ report_failed_theme_commands() {
 
   echo "Theme retint failed: ${FAILED_THEME_COMMANDS[*]}" >&2
   if [[ $detached == "detached" ]]; then
-    omarchy-notification-send -u normal "$(omarchy-i18n theme.notAppliedEverywhere)" \
+    omarchy-notification-send "$(omarchy-i18n theme.notAppliedEverywhere)" \
       "$(omarchy-i18n theme.commandsFailed "${FAILED_THEME_COMMANDS[*]}" "$THEME_SET_LOG")" >/dev/null 2>&1 || true
   fi
 }
@@ -219,7 +219,7 @@ set_theme_background() {
 
   if [[ -z $CHOSEN_THEME_BACKGROUND || ! -f $CHOSEN_THEME_BACKGROUND ]]; then
     if ! choose_theme_background; then
-      omarchy-notification-send "$(omarchy-i18n theme.noBackground)" -t 2000
+      omarchy-notification-send -u low "$(omarchy-i18n theme.noBackground)"
       shell_ipc shell applyTheme "$colors_payload" "$shell_payload" || true
       return
     fi

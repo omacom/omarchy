@@ -271,7 +271,7 @@ All capture options are also accessible under _Trigger > Capture_ in the Omarchy
 | `Super + Backspace` | Toggle transparency on a window |
 | `Super + Ctrl + Backspace` | Toggle single-window square aspect |
 
-Add your own background images with _Install > Style > Background_ in the Omarchy menu.
+Add your own background images with _Appearance > Background > Install_ in the Omarchy menu.
 
 All style options are also accessible under _Appearance_ in the Omarchy menu (`Super + Space`).
 
