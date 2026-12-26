@@ -1018,7 +1018,7 @@ Item {
     root.deleteTarget = null
     if (!target) return
     // The menu stays open: the app drops out of the list once it is gone, and
-    // only an uninstall that needs a terminal closes it.
+    // only an uninstall that asks for a password closes it.
     deleteConfirm.selectedIndex = 1
     root.disarmPointer()
     Qt.callLater(function() { filterInput.forceActiveFocus() })

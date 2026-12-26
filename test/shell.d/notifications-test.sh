@@ -69,3 +69,39 @@ layers=$(node -e '
 ' "$service")
 [[ $layers == "Top Overlay Overlay Overlay" ]] || fail "notifications sit below the boot startup cover until reveal finishes" "$layers"
 pass "notifications sit below the boot startup cover until reveal finishes"
+
+# Reload the real Toast image as a change in device pixel ratio would. Qt's
+# DPR walk may still hold its effect sibling, so it must survive Loading.
+require_quickshell "notification image reload"
+qml_fixture_scratch
+trap 'rm -rf "$tmp"; qml_fixture_cleanup' EXIT
+# Style reads rounding asynchronously, including after config reloads. Give
+# this fixture a fixed rounded theme rather than racing the real desktop.
+cat >"$QML_FIXTURE_TMP/bin/hyprctl" <<'STUB'
+#!/bin/bash
+if [[ $* == "-j --batch getoption decoration:rounding ; getoption general:gaps_out ; getoption animations:enabled" ]]; then
+  printf '%s\n\n' '{"option":"decoration:rounding","int":8}' '{"option":"general:gaps_out","css":"8 8 8 8"}' '{"option":"animations:enabled","bool":true}'
+else
+  exec /usr/bin/hyprctl "$@"
+fi
+STUB
+chmod +x "$QML_FIXTURE_TMP/bin/hyprctl"
+image="$QML_FIXTURE_TMP/photo.svg"
+printf '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="red"/></svg>' >"$image"
+OMARCHY_NOTIFICATION_TEST_IMAGE="$image" run_qml_fixture notification-image-layer "notification image keeps its effect through a reload" Ui Commons plugins
+
+if ! command -v dbus-run-session >/dev/null 2>&1; then
+  skip "dbus-run-session not installed; skipping notification QML binding-loop test"
+  exit 0
+fi
+
+# Keep the fixture's notification server off the desktop session bus.
+quickshell() { exec dbus-run-session -- quickshell "$@"; }
+run_qml_fixture notifications-layout "notification deck QML layout invariants hold" Ui Commons
+unset -f quickshell
+
+if grep -q 'Binding loop detected' "$QML_FIXTURE_LOG"; then
+  grep -A 1 'Binding loop detected' "$QML_FIXTURE_LOG" >&2
+  fail "notification deck avoids placements and layout binding loops"
+fi
+pass "notification deck avoids placements and layout binding loops"

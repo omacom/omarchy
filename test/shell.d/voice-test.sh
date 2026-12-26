@@ -2645,6 +2645,14 @@ with patch.object(preferred, "_status", return_value=voice_status), \
   voice_status["models"]["voice-pick"]["unit"] = "inactive"
   preferred._warm_models()
   assert warm_run.call_args.args[0] == ["/bin/omarchy-models", "use", "--for-voice", "voice-pick"]
+  with patch("omarchy_voice.brain.notify") as told, patch.dict(voice_status["models"]):
+    preferred._attempts.clear()
+    preferred._warm_models()
+    assert not told.called, "starting a model that is set up isn't announced"
+    del voice_status["models"]["voice-pick"]
+    preferred._attempts.clear()
+    preferred._warm_models()
+    told.assert_called_once_with("Getting Omavoice ready…", "Downloading voice-pick to answer you on this machine.")
   warm_run.reset_mock()
   preferred.close()
   preferred._attempts.clear()
