@@ -521,6 +521,18 @@ fi
 # Generate dynamic configs
 omarchy-theme-set-templates
 
+# Qt keeps a font by its path for as long as the shell runs, and would draw this
+# theme's letters with an earlier one's font of the same name. So the folder is
+# named after what is in it, and shell.toml says so. A theme's own shell.toml may
+# be a link, which is replaced rather than written through.
+if [[ -d $NEXT_THEME_PATH/fonts ]]; then
+  fonts="fonts-$(cat "$NEXT_THEME_PATH"/fonts/* 2>/dev/null | sha256sum | cut -c1-12)"
+  mv "$NEXT_THEME_PATH/fonts" "$NEXT_THEME_PATH/$fonts"
+  shell_toml=$(cat "$NEXT_THEME_PATH/shell.toml" 2>/dev/null)
+  rm -f "$NEXT_THEME_PATH/shell.toml"
+  printf '%s\n\n[fonts]\nfolder = "%s"\n' "$shell_toml" "$fonts" >"$NEXT_THEME_PATH/shell.toml"
+fi
+
 # Replacing the theme's still can cancel an active OWE intro even before the
 # background link changes. Present its cover before replacing either path.
 if [[ $THEME_BACKGROUND_COVER == "true" ]]; then

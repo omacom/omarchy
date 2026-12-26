@@ -214,6 +214,23 @@ set_theme gruvbox >/dev/null && [[ $(cat "$state/theme.name") == gruvbox ]] || f
 
 pass "a theme is set by the name omarchy-theme-list shows"
 
+# Fonts are staged under a name of their own, so the shell never mixes up two
+# themes' fonts, without writing through a linked shell.toml.
+mkdir -p "$themes/lettered/fonts"
+write_colors "$themes/lettered/colors.toml"
+printf '[font]\nfile = "letters.ttf"\n' >"$test_tmp/shell.toml"
+ln -s "$test_tmp/shell.toml" "$themes/lettered/shell.toml"
+folder=""
+for font in one two; do
+  printf '%s' "$font" >"$themes/lettered/fonts/letters.ttf"
+  set_theme lettered || fail "omarchy-theme-set applies a theme with fonts" "$(cat "$test_tmp/stderr")"
+  last=$folder
+  folder=$(sed -n '/^\[fonts\]$/,$s/^folder = "\(.*\)"$/\1/p' "$(staged shell.toml)")
+  [[ $folder != "$last" && $(cat "$(staged "$folder/letters.ttf")") == "$font" ]] || fail "a theme's fonts folder is named after what is in it"
+done
+[[ $(wc -l <"$test_tmp/shell.toml") == 2 ]] || fail "a linked shell.toml is left as it was"
+pass "a theme's fonts are staged under a name of their own"
+
 # A denylist is only correct while someone adding a template classifies what it
 # generates. Every generated theme file is either denied to an installed theme or
 # recorded here as carrying colour, so a new template fails until it is placed.

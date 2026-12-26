@@ -32,13 +32,14 @@ The screen that asks for the drive password at boot, and the login screen, draw 
 
 A theme can greet you with a sound when you log in. Add a `startup.mp3`, `startup.ogg` or `startup.wav` of about two seconds to the root of your theme; anything past two and a half seconds is cut off. Startup sounds are off until you turn them on under _Appearance > Sounds > Startup_, which also plays the current theme's sound so you can hear it. To hear it again, run `omarchy theme startup sound play`.
 
-### Icons, cursors and a screensaver
+### Icons, cursors, a screensaver and fonts
 
 A theme can go beyond colors and bring its own of each. They show while your theme is on, and what people had picked themselves comes back with the next one:
 
 - `icons/` holds app icons, laid out like [an icon set](39-themes.md).
 - `cursors/` holds mouse cursors, laid out like a cursor set.
 - `screensaver/` holds a `screensaver.mp4` that loops, or a `screensaver.frag` shader for the graphics card to draw.
+- `fonts/` holds fonts for the bar, menus and notifications, named in `theme.toml` or `shell.toml`. The terminal keeps the font people picked.
 
 ### Theming apps Omarchy doesn't cover
 
@@ -76,7 +77,7 @@ What gets dropped from an installed theme, and why:
 | The terminal configs (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | A terminal config names the program your terminal starts |
 | `vscode.json` | It names a VSCode extension to install |
 
-Unless the theme has a `theme.toml`, everything else still works exactly as the theme author wrote it: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, the backgrounds, the previews, and any icons, cursors and screensaver are all kept. Only what was dropped gets regenerated from `colors.toml` on your machine. So if you're distributing a theme, don't build it around those files. Put the same looks in a `theme.toml` instead, and they work for everyone who installs it.
+Unless the theme has a `theme.toml`, everything else still works exactly as the theme author wrote it: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, the backgrounds, the previews, and any icons, cursors, screensaver and fonts are all kept. Only what was dropped gets regenerated from `colors.toml` on your machine. So if you're distributing a theme, don't build it around those files. Put the same looks in a `theme.toml` instead, and they work for everyone who installs it.
 
 Omarchy tells the two kinds apart by whether the theme has its own git repo inside it, which is what `omarchy theme install` leaves behind when it clones.
 

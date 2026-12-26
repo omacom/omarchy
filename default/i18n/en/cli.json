@@ -210,8 +210,6 @@
   "hermes.deleteData": "Also delete ~/.hermes and ~/.config/Hermes (%1: chats, memories, skills, connections and tokens)?",
   "cursors.removeExtraTitle": "Remove extra cursor set",
   "cursors.repoPlaceholder": "Cursor set git repository URL",
-  "cursors.themed": "This theme has its own cursors",
-  "cursors.themedBody": "Your pick will show with other themes",
   "icons.removeExtraTitle": "Remove extra icon set",
   "icons.removed": "Icon set removed",
   "icons.repoPlaceholder": "Git repo URL (https or git@host:org/repo.git)",

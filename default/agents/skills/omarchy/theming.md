@@ -87,7 +87,7 @@ omarchy icons set <name>
 omarchy icons install <git-repo-url>
 ```
 
-A theme can bring its own in an `icons/` and a `cursors/` folder, laid out as a set is, and a screensaver in `screensaver/`. They replace what is picked while that theme is on, so a pick made then only shows under other themes.
+A theme can bring its own in an `icons/` and a `cursors/` folder, laid out as a set is, a screensaver in `screensaver/`, and fonts for the shell in `fonts/`. They replace what is picked while that theme is on, so a pick made then only shows under other themes.
 
 ## Branding
 
