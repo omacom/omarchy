@@ -1297,6 +1297,24 @@ func TestDisappearingLoginDoesNotPanic(t *testing.T) {
 	if oauth := claudeOAuth(primaryHome("claude")); oauth["accessToken"] != "tok-main" {
 		t.Fatalf("primary token was modified despite vanished relogin credentials: %v", oauth)
 	}
+	// setThreshold refuses out-of-range values instead of clamping.
+	for _, bad := range []string{"-5", "0", "49", "101", "150", "abc"} {
+		if err := setThreshold("claude", bad); err == nil {
+			t.Fatalf("expected setThreshold(%q) to fail", bad)
+		}
+	}
+	if err := setThreshold("claude", "85"); err != nil {
+		t.Fatalf("expected setThreshold(85) to succeed: %v", err)
+	}
+	if got := loadRegistry("claude").Threshold; got != 85 {
+		t.Fatalf("expected threshold 85, got %d", got)
+	}
+	if err := setThreshold("claude", "150"); err == nil {
+		t.Fatal("expected out-of-range setThreshold(150) to fail")
+	}
+	if got := loadRegistry("claude").Threshold; got != 85 {
+		t.Fatalf("failed setThreshold should keep previous threshold 85, got %d", got)
+	}
 }
 
 func TestAlertSettleErrorPropagatesAndFollowAccountErrorCaught(t *testing.T) {

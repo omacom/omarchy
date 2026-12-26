@@ -1213,10 +1213,10 @@ func removeAccount(provider, target string) (*removedAccount, error) {
 func setThreshold(provider, raw string) error {
 	return withLock(provider, true, func(reg *Registry) error {
 		n, err := strconv.Atoi(strings.TrimSpace(raw))
-		if err != nil {
+		if err != nil || n < 50 || n > 100 {
 			return accountErr("The threshold is a percentage between 50 and 100")
 		}
-		reg.Threshold = max(50, min(100, n))
+		reg.Threshold = n
 		reg.Alert = ""
 		return nil
 	})

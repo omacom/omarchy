@@ -466,6 +466,24 @@ function matchesQuery(items, entry, query, visible, activeMenu) {
   // it takes a term from the path to tell which On is meant.
   if (entry.localSearch && entry.parent !== activeMenu && pathTerms === 0) return false
 
+  // Typing an app's name is asking to open it, not to uninstall it, so a row
+  // in one of Remove's submenus waits for a search that names Remove ("remove
+  // steam", "uninstall steam") or one made inside the Remove menu. Rows right
+  // under Remove are its categories and tools like Factory Reset, which have
+  // no app to be mistaken for.
+  // The submenus are titled Remove too, and a translation may word that title
+  // differently from the menu's own label.
+  var removeMenu = item(items, "remove")
+  if (removeMenu && entry.id.indexOf("remove.") === 0 && entry.parent !== "remove" && String(activeMenu || "root").indexOf("remove") !== 0) {
+    var removeText = nameSearchText(removeMenu)
+    var above = item(items, entry.parent)
+    for (var guard = 0; above && above !== removeMenu && guard < 32; guard++) {
+      removeText += " " + (above.title || "")
+      above = item(items, above.parent)
+    }
+    if (!terms.some(function(term) { return termPrefixesWord(singular(term), removeText) })) return false
+  }
+
   return terms.length === 0 || ownTerms > 0
 }
 
