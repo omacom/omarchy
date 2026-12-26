@@ -656,3 +656,25 @@ chmod +x "$usage_dir/bin/systemctl"
 s2idle_usage_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
 grep -q 'Deep sleep.*0.25 W.*S0ix 95%' <<<"$s2idle_usage_out" || fail "battery-usage computes s2idle S0ix residency from total_hw_sleep delta" "$s2idle_usage_out"
 pass "omarchy-battery-usage measures load, deep sleep, and standby from full"
+
+# A zero reading need not mean the driver has no other useful telemetry.
+bat="$usage_dir/power/BAT0"
+printf '#!/bin/bash\nexit 0\n' >"$usage_dir/bin/sleep"
+chmod +x "$usage_dir/bin/sleep"
+echo 0 >"$bat/power_now"
+echo -1000000 >"$bat/current_now"
+echo 10000000 >"$bat/voltage_now"
+light_usage() {
+  env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-sleep --yes --light-seconds "$1"
+}
+out=$(light_usage 1)
+[[ $out == *'10.0 W (5h from full)'* ]] || fail "zero power falls back to signed current and voltage" "$out"
+
+rm "$bat/energy_now" "$bat/energy_full"
+echo 4000000 >"$bat/charge_now"
+echo 5000000 >"$bat/charge_full"
+echo 0 >"$bat/voltage_min_design"
+out=$(light_usage 010)
+[[ $out == *'50.0 Wh (80% charged)'* ]] || fail "zero design voltage falls back to live voltage" "$out"
+[[ $out == *'Light load (10s)'* ]] || fail "padded durations are decimal seconds" "$out"
+pass "battery usage falls back from zero sensors and measures decimal durations"

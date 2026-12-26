@@ -45,13 +45,13 @@ USAGE
 while (($#)); do
   case "$1" in
     --heavy-seconds)
-      [[ ${2:-} =~ ^[0-9]+$ ]] && (( ${2:-0} > 0 )) || { echo "Invalid --heavy-seconds value" >&2; exit 2; }
-      heavy_seconds=$2
+      [[ ${2:-} =~ ^[0-9]+$ ]] && (( 10#$2 > 0 )) || { echo "Invalid --heavy-seconds value" >&2; exit 2; }
+      heavy_seconds=$(( 10#$2 ))
       shift 2
       ;;
     --light-seconds)
-      [[ ${2:-} =~ ^[0-9]+$ ]] && (( ${2:-0} > 0 )) || { echo "Invalid --light-seconds value" >&2; exit 2; }
-      light_seconds=$2
+      [[ ${2:-} =~ ^[0-9]+$ ]] && (( 10#$2 > 0 )) || { echo "Invalid --light-seconds value" >&2; exit 2; }
+      light_seconds=$(( 10#$2 ))
       shift 2
       ;;
     --skip-heavy)
@@ -227,7 +227,9 @@ read_battery_energy_uwh() {
       full_uwh=$(( full_uwh + e_full ))
       (( ++count ))
     elif c_now=$(read_int "$supply/charge_now") && c_full=$(read_int "$supply/charge_full") && (( c_full > 0 )); then
-      v_design=$(read_int "$supply/voltage_min_design" || read_int "$supply/voltage_now" || true)
+      if ! v_design=$(read_int "$supply/voltage_min_design") || (( v_design <= 0 )); then
+        v_design=$(read_int "$supply/voltage_now" || true)
+      fi
       if [[ -n ${v_design:-} ]] && (( v_design > 0 )); then
         now_uwh=$(( now_uwh + (c_now * v_design) / 1000000 ))
         full_uwh=$(( full_uwh + (c_full * v_design) / 1000000 ))
@@ -251,7 +253,7 @@ read_battery_power_uw() {
       continue
     fi
 
-    if p_now=$(read_int "$supply/power_now"); then
+    if p_now=$(read_int "$supply/power_now") && (( p_now != 0 )); then
       if (( p_now < 0 )); then
         p_now=$(( -p_now ))
       fi
