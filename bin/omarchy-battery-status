@@ -56,7 +56,9 @@ while read -r candidate; do
 done < <(upower -e 2>/dev/null | grep '/battery_')
 [[ -z $battery ]] && exit 0
 
-percentage=$(awk '/percentage/ { print int($2); exit }' <<<"$battery_info")
+# Match the bar's rounding for display. Charge limits and standby estimates
+# still use whole points reached, so 79.5% stays below an 80% limit.
+read -r percentage display_percentage < <(awk '/percentage/ { print int($2), int($2 + 0.5); exit }' <<<"$battery_info")
 capacity=$(awk '/energy-full:/ { printf "%d", $2; exit }' <<<"$battery_info")
 energy=$(awk '/^ *energy:/ { print $2; exit }' <<<"$battery_info")
 energy_full=$(awk '/energy-full:/ { print $2; exit }' <<<"$battery_info")
@@ -214,7 +216,7 @@ compute_health() {
 }
 
 if [[ $shell_output == "true" ]]; then
-  printf 'percentage\t%s\n' "${percentage}%"
+  printf 'percentage\t%s\n' "${display_percentage}%"
   if [[ $charge_holding == "true" ]]; then
     printf 'state\tholding\n'
   else
@@ -404,7 +406,7 @@ elif [[ $ac_online == "true" ]] && (( percentage >= 100 )); then
   fi
 fi
 
-parts=("$(omarchy-i18n battery.statusLabel "$percentage")")
+parts=("$(omarchy-i18n battery.statusLabel "$display_percentage")")
 
 if [[ $charge_holding == "true" ]]; then
   if [[ -n $threshold_start && $threshold_start != $threshold_end ]]; then
