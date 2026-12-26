@@ -24,6 +24,30 @@ assert(
   'lock, isLocked and status decide from the current lock state'
 )
 
+// With every output gone, waiting for one let the machine suspend unlocked.
+const requestSessionLockFn = serviceQml.match(/function requestSessionLock\(\) \{[\s\S]*?\n  \}/)[0]
+const withoutScreens = {
+  lockRequested: true,
+  pendingSessionLock: true,
+  lastEvent: '',
+  sessionLock: { locked: false, secure: false },
+  hasRealScreen: () => false,
+  realScreenCount: () => 0,
+  logEvent() {},
+  sessionLockStabilizeTimer: { running: false, start() { this.running = true } },
+  pendingSessionLockTimer: { running: true, start() {}, stop() {} }
+}
+require('vm').runInNewContext(requestSessionLockFn, withoutScreens)
+withoutScreens.sessionLock.secure = true
+withoutScreens.requestSessionLock()
+assert(!withoutScreens.sessionLock.locked && withoutScreens.sessionLockStabilizeTimer.running,
+  'a pending lock retries while another plugin holds the session lock')
+
+withoutScreens.sessionLock.secure = false
+withoutScreens.sessionLockStabilizeTimer.running = false
+withoutScreens.requestSessionLock()
+assert(withoutScreens.sessionLock.locked, 'the session locks with no screen connected')
+
 // Exercise the real password failure settlement handlers: PAM can emit both
 // onError and onCompleted for a single attempt, which must count once and
 // always scrub pendingPassword.
@@ -103,6 +127,7 @@ function conversation() {
     PamResult: { Success: 0, Failed: 1 },
     I18n: { t: () => ({ arg: v => `Failed (${v})` }), formatNumber: n => String(n) },
     runWake() { this.woke += 1 },
+    wakeForInput() { this.woke += 1 },
     passwordPam: {
       active: true, message: '', messageIsError: false, responseRequired: false, responseVisible: false,
       respond(r) { ctx.responses.push(r); this.responseRequired = false },
@@ -483,11 +508,28 @@ const idleMonitorBody = serviceQml.match(/id: lockIdleMonitor[\s\S]*?onIsIdleCha
 function idleBlanks(authenticatingPassword, awaitingResponse) {
   const ctx = { isIdle: true, idleBlankTimer: { running: false }, blanked: false }
   ctx.root = { lockRequested: true, authenticatingPassword, awaitingResponse, runBlank() { ctx.blanked = true } }
-  require('vm').runInNewContext(idleMonitorBody, ctx)
+  require('vm').runInNewContext(`(function() {${idleMonitorBody}})()`, ctx)
   return ctx.blanked
 }
 assertEqual(idleBlanks(true, true), true, 'quiet input at a waiting prompt blanks the lock')
 assertEqual(idleBlanks(true, false), false, 'quiet input while PAM checks keeps the lock lit')
 assertEqual(idleBlanks(false, false), true, 'quiet input with no check blanks the lock')
+
+// A finger on the reader holds the display, and the hold's end arms the
+// countdown again: at a waiting prompt too, since the input was idle already
+// and the monitor won't fire a second time.
+const holdBody = serviceQml.match(/onFingerprintHoldsDisplayChanged: \{([\s\S]*?)\n  \}/)[1]
+function holdEndArms(authenticatingPassword, awaitingResponse) {
+  const ctx = {
+    lockRequested: true, fingerprintHoldsDisplay: false, fingerprintPaused: false,
+    authenticatingPassword, awaitingResponse, armed: false,
+    armBlankTimer() { ctx.armed = true }, idleBlankTimer: { stop() {} }
+  }
+  require('vm').runInNewContext(`(function() {${holdBody}})()`, ctx)
+  return ctx.armed
+}
+assertEqual(holdEndArms(true, true), true, 'a finger leaving the reader at a waiting prompt arms the blank')
+assertEqual(holdEndArms(true, false), false, 'a finger leaving the reader while PAM checks arms no blank')
+assertEqual(holdEndArms(false, false), true, 'a finger leaving the reader with no check arms the blank')
 
 JS

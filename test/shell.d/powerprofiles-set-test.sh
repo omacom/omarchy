@@ -28,7 +28,7 @@ chmod +x "$tmp_dir/bin/powerprofilesctl"
 cat >"$tmp_dir/bin/busctl" <<'EOF'
 #!/bin/bash
 
-if [[ ${ON_BATTERY:-0} == "1" ]]; then
+if [[ ${ON_BATTERY:-0} == "1" || -e $OMARCHY_POWERPROFILES_STATE_DIR/on-battery ]]; then
   echo "b true"
 else
   echo "b false"
@@ -77,6 +77,140 @@ pass "power profile retains performance as AC default"
 [[ $(tail -n 1 "$tmp_dir/calls") == "power-saver" ]] || fail "init restores the autodetected preference"
 pass "power profile init restores the autodetected preference"
 
+cat >"$tmp_dir/bin/omarchy-osd" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OSD_LOG"
+EOF
+cat >"$tmp_dir/bin/omarchy-shell" <<'EOF'
+#!/bin/bash
+exit 0
+EOF
+cat >"$tmp_dir/bin/powerprofilesctl" <<'EOF'
+#!/bin/bash
+
+active=$(<"$POWERPROFILES_ACTIVE")
+if [[ $1 == "list" ]]; then
+  if [[ ${POWERPROFILES_EMPTY:-0} == "1" ]]; then
+    exit 0
+  fi
+  for p in performance balanced power-saver; do
+    if [[ $p == "$active" ]]; then
+      printf '* %s:\n' "$p"
+    else
+      printf '  %s:\n' "$p"
+    fi
+  done
+elif [[ $1 == "set" ]]; then
+  [[ ${POWERPROFILES_SET_FAIL:-0} == "0" ]] || exit 1
+  if [[ -n ${POWERPROFILES_SET_ENTERED:-} && ! -e $POWERPROFILES_SET_ENTERED ]]; then
+    touch "$POWERPROFILES_SET_ENTERED"
+    while [[ -e $POWERPROFILES_SET_ENTERED && ! -e $POWERPROFILES_SET_RELEASE ]]; do
+      sleep 0.01
+    done
+  fi
+  printf '%s\n' "$2" >"$POWERPROFILES_ACTIVE"
+  printf '%s\n' "$2" >>"$POWERPROFILES_LOG"
+elif [[ $1 == "get" ]]; then
+  head -n 1 "$POWERPROFILES_QUEUE"
+  sed -i 1d "$POWERPROFILES_QUEUE"
+fi
+EOF
+chmod +x "$tmp_dir/bin/omarchy-osd" "$tmp_dir/bin/omarchy-shell" "$tmp_dir/bin/powerprofilesctl"
+
+export OMARCHY_PATH="$ROOT"
+export XDG_RUNTIME_DIR="$tmp_dir/runtime"
+mkdir -p "$XDG_RUNTIME_DIR"
+export POWERPROFILES_ACTIVE="$tmp_dir/active"
+export OSD_LOG="$tmp_dir/osd"
+printf '%s\n' balanced >"$POWERPROFILES_ACTIVE"
+
+ON_BATTERY=0 "$ROOT/bin/omarchy-powerprofiles-cycle"
+[[ $(<"$POWERPROFILES_ACTIVE") == "performance" && $(<"$tmp_dir/state/ac") == "performance" ]] ||
+  fail "cycle moves from balanced to performance and saves AC preference"
+[[ $(tail -n 1 "$OSD_LOG") == "-i power-profile-performance -m Performance" ]] ||
+  fail "cycle shows performance OSD" "$(tail -n 1 "$OSD_LOG")"
+pass "power profile cycle advances balanced to performance with OSD"
+
+ON_BATTERY=0 "$ROOT/bin/omarchy-powerprofiles-cycle"
+[[ $(<"$POWERPROFILES_ACTIVE") == "power-saver" ]] ||
+  fail "cycle wraps from performance to power-saver"
+[[ $(tail -n 1 "$OSD_LOG") == "-i power-profile-power-saver -m Power-saver" ]] ||
+  fail "cycle shows power-saver OSD" "$(tail -n 1 "$OSD_LOG")"
+pass "power profile cycle wraps performance to power-saver with OSD"
+
+osd_lines=$(wc -l <"$OSD_LOG")
+ON_BATTERY=1 "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd
+[[ $(<"$POWERPROFILES_ACTIVE") == "balanced" && $(<"$tmp_dir/state/battery") == "balanced" ]] ||
+  fail "cycle advances power-saver to balanced and saves battery preference"
+(( $(wc -l <"$OSD_LOG") == osd_lines )) || fail "cycle --no-osd suppresses OSD"
+pass "power profile cycle --no-osd advances and saves battery preference quietly"
+
+if POWERPROFILES_EMPTY=1 "$ROOT/bin/omarchy-powerprofiles-cycle" 2>/dev/null; then
+  fail "cycle fails when no profiles are available"
+fi
+pass "power profile cycle fails cleanly when no profiles are available"
+
+mkdir -p "$tmp_dir/blocked/ac"
+if OMARCHY_POWERPROFILES_STATE_DIR="$tmp_dir/blocked" "$ROOT/bin/omarchy-powerprofiles-set" ac balanced 2>/dev/null; then
+  fail "setter reports a failed preference write"
+fi
+pass "setter reports a failed preference write"
+
+wait_for_file() {
+  local path=$1 deadline=$(( SECONDS + 5 ))
+  while (( SECONDS < deadline )); do
+    [[ -e $path ]] && return 0
+    sleep 0.01
+  done
+  return 1
+}
+
+wait_for_flock() {
+  local pid=$1 deadline=$(( SECONDS + 5 ))
+  while (( SECONDS < deadline )); do
+    if /usr/bin/pgrep -P "$pid" -x flock >/dev/null 2>&1; then
+      return 0
+    fi
+    if ! kill -0 "$pid" 2>/dev/null; then
+      return 1
+    fi
+    sleep 0.01
+  done
+  return 1
+}
+
+printf '%s\n' balanced >"$POWERPROFILES_ACTIVE"
+ON_BATTERY=0 POWERPROFILES_SET_ENTERED="$tmp_dir/cycle1.entered" POWERPROFILES_SET_RELEASE="$tmp_dir/cycle1.release" \
+  "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd &
+cycle_pid1=$!
+wait_for_file "$tmp_dir/cycle1.entered" || fail "first cycle enters setter under lock"
+ON_BATTERY=0 "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd &
+cycle_pid2=$!
+wait_for_flock "$cycle_pid2" || fail "second cycle blocks on shared lock while first is active"
+touch "$tmp_dir/cycle1.release"
+wait "$cycle_pid1" "$cycle_pid2"
+[[ $(<"$POWERPROFILES_ACTIVE") == "power-saver" ]] ||
+  fail "overlapping cycle invocations serialize instead of collapsing into one step" "$(<"$POWERPROFILES_ACTIVE")"
+pass "overlapping power profile cycle presses advance sequentially"
+
+# A queued restore must read both the source and its preference after locking.
+printf '%s\n' balanced >"$POWERPROFILES_ACTIVE"
+printf '%s\n' balanced >"$tmp_dir/state/battery"
+ON_BATTERY=1 POWERPROFILES_SET_ENTERED="$tmp_dir/cycle2.entered" POWERPROFILES_SET_RELEASE="$tmp_dir/cycle2.release" \
+  "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd &
+cycle_pid=$!
+wait_for_file "$tmp_dir/cycle2.entered" || fail "cycle enters setter before automatic restore starts"
+ON_BATTERY=0 "$ROOT/bin/omarchy-powerprofiles-set" autodetect &
+restore_pid=$!
+wait_for_flock "$restore_pid" || fail "automatic restore blocks on shared lock while cycle is active"
+touch "$tmp_dir/state/on-battery"
+touch "$tmp_dir/cycle2.release"
+wait "$cycle_pid" "$restore_pid"
+rm "$tmp_dir/state/on-battery"
+[[ $(<"$POWERPROFILES_ACTIVE") == "performance" && $(<"$tmp_dir/state/battery") == "performance" ]] ||
+  fail "cycle and automatic battery restore serialize cleanly" "active=$(<"$POWERPROFILES_ACTIVE") saved=$(<"$tmp_dir/state/battery")"
+pass "power profile cycle serializes with automatic restore"
+
 cat >"$tmp_dir/bin/loginctl" <<'EOF'
 #!/bin/bash
 
@@ -115,6 +249,47 @@ expected=$'-m 768 -a -p 4242\n-m 1024 -a -p 4242\n-m 0 -a -p 4242'
 [[ $(<"$UCLAMP_LOG") == "$expected" ]] ||
   fail "power profile floor follows the profile once listening, on profile changes and logins" "$(<"$UCLAMP_LOG")"
 pass "power profile floor follows the profile once listening, on profile changes and logins"
+
+# A platform with small cores floors balanced at their capacity, and only when it asks
+mkdir -p "$tmp_dir/cpu/cpu0" "$tmp_dir/cpu/cpu4"
+echo 531 >"$tmp_dir/cpu/cpu0/cpu_capacity"
+echo 1024 >"$tmp_dir/cpu/cpu4/cpu_capacity"
+floor_with() {
+  : >"$UCLAMP_LOG"
+  echo balanced >"$POWERPROFILES_QUEUE"
+  OMARCHY_CPU_SYSFS_DIR="$tmp_dir/cpu" OMARCHY_POWERPROFILES_FLOOR_BALANCED="$1" "$ROOT/bin/omarchy-powerprofiles-floor" apply
+  cat "$UCLAMP_LOG"
+}
+[[ $(floor_with smallest-core) == "-m 531 -a -p 4242" ]] ||
+  fail "balanced floors at the smallest core's capacity when asked" "$(floor_with smallest-core)"
+[[ $(floor_with "") == "-m 768 -a -p 4242" ]] ||
+  fail "balanced keeps 768 by default" "$(floor_with "")"
+[[ $(floor_with 600) == "-m 600 -a -p 4242" && $(floor_with 2000) == "-m 768 -a -p 4242" ]] ||
+  fail "balanced takes a number up to 1024" "$(floor_with 600) / $(floor_with 2000)"
+[[ $(floor_with 0600) == "-m 600 -a -p 4242" && $(floor_with 02000) == "-m 768 -a -p 4242" ]] ||
+  fail "balanced reads a number with leading zeros as decimal" "$(floor_with 0600) / $(floor_with 02000)"
+[[ $(floor_with 18446744073709551617) == "-m 768 -a -p 4242" ]] ||
+  fail "balanced falls back to 768 for a number too large for bash" "$(floor_with 18446744073709551617)"
+mkdir -p "$tmp_dir/cpu/cpu1"
+echo 0 >"$tmp_dir/cpu/cpu1/cpu_capacity"
+[[ $(floor_with smallest-core) == "-m 531 -a -p 4242" ]] ||
+  fail "smallest-core ignores a bogus zero cpu_capacity" "$(floor_with smallest-core)"
+echo 0 >"$tmp_dir/cpu/cpu0/cpu_capacity"
+echo 0 >"$tmp_dir/cpu/cpu4/cpu_capacity"
+[[ $(floor_with smallest-core) == "-m 768 -a -p 4242" ]] ||
+  fail "smallest-core falls back to 768 when every cpu_capacity is zero" "$(floor_with smallest-core)"
+pass "smallest-core ignores zero cpu_capacity values"
+echo 1024 >"$tmp_dir/cpu/cpu0/cpu_capacity"
+echo 1024 >"$tmp_dir/cpu/cpu1/cpu_capacity"
+echo 1024 >"$tmp_dir/cpu/cpu4/cpu_capacity"
+[[ $(floor_with smallest-core) == "-m 768 -a -p 4242" ]] ||
+  fail "smallest-core never raises the floor above 768" "$(floor_with smallest-core)"
+"$ROOT/bin/omarchy-powerprofiles-floor" supports smallest-core ||
+  fail "supports smallest-core exits 0"
+! "$ROOT/bin/omarchy-powerprofiles-floor" supports unknown &&
+  ! "$ROOT/bin/omarchy-powerprofiles-floor" supports ||
+  fail "supports exits non-zero for unknown or missing capabilities"
+pass "the balanced floor can follow the smallest core's capacity"
 
 # A machine without a battery gets the AC profile once and no watcher.
 mkdir -p "$tmp_dir/power_supply/AC"
