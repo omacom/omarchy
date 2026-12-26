@@ -149,7 +149,7 @@ const extractFn = (name, required = true) => {
   }
   return m[0]
 }
-const activeHandler = agentSource.match(/onIsActiveChanged:\s*\{([\s\S]*?)\n    \}/)[1]
+const activeHandler = agentSource.match(/^( *)onIsActiveChanged:\s*\{([\s\S]*?)\n\1\}/m)[2]
 const succeededBody = agentSource.match(/function onAuthenticationSucceeded\(\)\s*\{([\s\S]*?)\n    \}/)[0]
 const cancelledBody = agentSource.match(/function onAuthenticationRequestCancelled\(\)\s*\{([\s\S]*?)\n    \}/)[0]
 
@@ -388,3 +388,6 @@ multiline_raw="/usr/bin/sh -c $multiline_script"
 multiline_shown="${multiline_raw:0:38} ... ${multiline_raw: -37}"
 [[ $(requester "$multiline_shown") == $'agy\tAntigravity\t1' ]] || fail "polkit still recognizes the agent behind a multi-line pkexec command"
 pass "polkit still recognizes the agent behind a multi-line pkexec command"
+
+# Recovery is exercised by polkit-agent-recovery-test.sh. Source-name checks
+# here would still pass if recreate never ran.

@@ -59,6 +59,9 @@ Item {
   // to the password even when a sensor is enrolled. Refreshed per request.
   property bool laptopClosed: false
   property int shakeOffset: 0
+  // Cap recovery attempts so a legitimate foreign agent does not get hammered.
+  property int registerAttempts: 0
+  readonly property int maxRegisterAttempts: 5
   // The encrypted drive being asked for (omarchy-drive-unlock), not polkit:
   // the card unlocks it with the password itself, so a wrong one is asked again.
   property string driveDevice: ""
@@ -66,7 +69,8 @@ Item {
   // Drives waiting their turn, as { device, label }: one card at a time.
   property var driveQueue: []
 
-  readonly property bool dialogVisible: (polkitAgent.isActive && !dismissed) || driveDevice !== ""
+  readonly property var polkitAgent: agentLoader.item
+  readonly property bool dialogVisible: (polkitAgent && polkitAgent.isActive && !dismissed) || driveDevice !== ""
 
   onSubmittedChanged: if (submitted) hideCancel()
 
@@ -146,7 +150,7 @@ Item {
   }
 
   function syncFromFlow() {
-    var flow = polkitAgent.flow
+    var flow = polkitAgent ? polkitAgent.flow : null
     if (!flow) return
 
     currentMessage = String(flow.message || "")
@@ -166,7 +170,7 @@ Item {
   }
 
   function nextDrive() {
-    if (driveDevice !== "" || (polkitAgent.isActive && !dismissed) || driveQueue.length === 0) return
+    if (driveDevice !== "" || (polkitAgent && polkitAgent.isActive && !dismissed) || driveQueue.length === 0) return
     var next = driveQueue[0]
     driveQueue = driveQueue.slice(1)
     beginDrive(next.device, next.label)
@@ -268,7 +272,7 @@ Item {
       keyCatcher.forceActiveFocus()
       return
     }
-    var flow = polkitAgent.flow
+    var flow = polkitAgent ? polkitAgent.flow : null
     if (!flow || !flow.isResponseRequired) return
     submitted = true
     errorFlash = false
@@ -278,10 +282,10 @@ Item {
   }
 
   function cancelRequest() {
-    var flow = polkitAgent.flow
+    var flow = polkitAgent ? polkitAgent.flow : null
     var hadDrive = driveDevice !== ""
     driveDevice = ""
-    if (!hadDrive && polkitAgent.isActive) dismissed = true
+    if (!hadDrive && polkitAgent && polkitAgent.isActive) dismissed = true
     resetSnapshot()
     if (!hadDrive && flow) flow.cancelAuthenticationRequest()
     nextDrive()
@@ -296,11 +300,48 @@ Item {
     Qt.callLater(refocus)
   }
 
+  function scheduleAgentRecovery() {
+    if (registerAttempts >= maxRegisterAttempts) {
+      console.warn("omarchy polkit agent registration failed; giving up after "
+        + registerAttempts + " attempts")
+      return
+    }
+    reregisterTimer.restart()
+  }
+
+  function recreateAgent() {
+    if (polkitAgent && polkitAgent.isRegistered) return
+    if (registerAttempts >= maxRegisterAttempts) return
+    registerAttempts += 1
+    console.warn("omarchy polkit agent recreating after failed registration (attempt "
+      + registerAttempts + "/" + maxRegisterAttempts + ")")
+    agentLoader.active = false
+    agentReloadTimer.restart()
+  }
+
   Timer {
     id: errorTimer
     interval: 1200
     repeat: false
     onTriggered: root.errorFlash = false
+  }
+
+  // Wait for a competing listener (stale same-session agent, or a briefly
+  // overlapping Quickshell process) to drop before retrying registration.
+  Timer {
+    id: reregisterTimer
+    interval: 1500
+    repeat: false
+    onTriggered: root.recreateAgent()
+  }
+
+  // Quickshell binds one agent per process and the Loader frees the old one with
+  // deleteLater, which a pending Qt.callLater batch can overtake.
+  Timer {
+    id: agentReloadTimer
+    interval: 50
+    repeat: false
+    onTriggered: agentLoader.active = true
   }
 
   SequentialAnimation {
@@ -364,33 +405,62 @@ Item {
     onExited: function(exitCode) { root.driveChecked(device, exitCode, String(driveUnlockError.text || "")) }
   }
 
-  PolkitAgent {
-    id: polkitAgent
-    path: "/org/omarchy/PolkitAgent"
+  // Host the native agent in a Loader so a failed registration can destroy the
+  // previous listener and construct a fresh one once the subject is free.
+  Loader {
+    id: agentLoader
+    active: true
+    asynchronous: false
+    sourceComponent: Component {
+      PolkitAgent {
+        path: "/org/omarchy/PolkitAgent"
 
-    onAuthenticationRequestStarted: root.beginFlow()
-    onIsActiveChanged: {
-      if (isActive) root.syncFromFlow()
-      else {
-        root.dismissed = false
-        if (root.driveDevice === "") {
-          root.resetSnapshot()
-          root.nextDrive()
+        onAuthenticationRequestStarted: root.beginFlow()
+        onIsActiveChanged: {
+          if (isActive) root.syncFromFlow()
+          else {
+            root.dismissed = false
+            if (root.driveDevice === "") {
+              root.resetSnapshot()
+              root.nextDrive()
+            }
+          }
         }
+        onIsRegisteredChanged: {
+          if (isRegistered) {
+            root.registerAttempts = 0
+            reregisterTimer.stop()
+            startupRegisterTimer.stop()
+            console.log("omarchy polkit agent registered")
+          } else {
+            console.warn("omarchy polkit agent is not registered; another agent may be running")
+            root.scheduleAgentRecovery()
+          }
+        }
+        Component.onCompleted: startupRegisterTimer.restart()
       }
     }
-    onIsRegisteredChanged: {
-      if (isRegistered) console.log("omarchy polkit agent registered")
-      else console.warn("omarchy polkit agent is not registered; another agent may be running")
+  }
+
+  // Registration is asynchronous. isRegistered starts false and stays false on
+  // failure without a change signal, so poll once after a short grace period.
+  Timer {
+    id: startupRegisterTimer
+    interval: 2000
+    repeat: false
+    onTriggered: {
+      if (root.polkitAgent && !root.polkitAgent.isRegistered)
+        root.scheduleAgentRecovery()
     }
   }
 
   Connections {
-    target: polkitAgent.flow
+    target: root.polkitAgent ? root.polkitAgent.flow : null
 
     function onIsResponseRequiredChanged() {
       root.syncFromFlow()
-      if (!polkitAgent.flow || !polkitAgent.flow.isResponseRequired) passwordInput.text = ""
+      if (!root.polkitAgent || !root.polkitAgent.flow || !root.polkitAgent.flow.isResponseRequired)
+        passwordInput.text = ""
       Qt.callLater(root.refocus)
     }
 
