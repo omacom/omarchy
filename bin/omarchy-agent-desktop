@@ -47,6 +47,7 @@ if [[ -n $launch_dir ]]; then
     exit 1
   fi
   launch_dir=$(CDPATH="" cd -- "$launch_dir" >/dev/null && pwd) || exit 1
+  cd -- "$launch_dir" || exit 1
 fi
 
 [[ -n $agent ]] || agent=$(omarchy-default-agent)
