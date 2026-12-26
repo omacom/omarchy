@@ -43,8 +43,12 @@ else
   [[ $'\n'$zones$'\n' == *$'\n'"$zone"$'\n'* ]] || exit 0
 
   now=$(date +%s)
-  here=$(TZ="$current" date -d "@$now" +%H:%M)
-  there=$(TZ="$zone" date -d "@$now" +%H:%M)
+  here=$(TZ="$current" date -d "@$now" '+%F %H:%M')
+  there=$(TZ="$zone" date -d "@$now" '+%F %H:%M')
+  if [[ ${here% *} == "${there% *}" ]]; then
+    here=${here#* }
+    there=${there#* }
+  fi
   [[ $here != "$there" && $(connection) == "$network" ]] || exit 0
 
   # A dismissal or timeout should not nag on every wake or reconnect.
