@@ -98,7 +98,7 @@ printf '%s %s\n' "${0##*/}" "$*" >> "$DICTATION_LOG"
 if [[ -n ${CLIP_FILE:-} && ${PASTE_SETS_CLIPBOARD:-1} == 1 ]]; then
   printf '%s' "${*: -1}" >"$CLIP_FILE"
 fi
-if [[ -n ${CLIP_FILE:-} && -n ${PASTE_REPLACE_CLIPBOARD:-} ]]; then
+if [[ -n ${CLIP_FILE:-} && -n ${PASTE_REPLACE_CLIPBOARD:-} && -z ${PASTE_REPLACE_AFTER_PROBE:-} ]]; then
   printf '%s' "$PASTE_REPLACE_CLIPBOARD" >"$CLIP_FILE"
 fi
 exit "${SETUP_EXIT:-0}"
@@ -212,6 +212,9 @@ if [[ $1 == "--list-types" ]]; then
 fi
 [[ -f ${CLIP_FILE:-} ]] || exit 1
 cat "$CLIP_FILE"
+if [[ -n ${PASTE_REPLACE_AFTER_PROBE:-} && $(cat "$CLIP_FILE") == hello ]]; then
+  printf '%s' "$PASTE_REPLACE_CLIPBOARD" >"$CLIP_FILE"
+fi
 SH
 for hint in "" x-kde-passwordManagerHint; do
   printf 'keep me' >"$CLIP_FILE"
@@ -225,6 +228,11 @@ omarchy-dictation-hex start
 PASTE_REPLACE_CLIPBOARD='newer copy' omarchy-dictation-hex stop
 [[ $(cat "$CLIP_FILE") == 'newer copy' ]] ||
   fail "Hex leaves a newer clipboard copy in place" "$(cat "$CLIP_FILE")"
+printf 'keep me' >"$CLIP_FILE"
+omarchy-dictation-hex start
+PASTE_REPLACE_CLIPBOARD='newer copy' PASTE_REPLACE_AFTER_PROBE=1 omarchy-dictation-hex stop
+[[ $(cat "$CLIP_FILE") == 'newer copy' ]] ||
+  fail "Hex leaves a newer copy that arrived after the transcript probe" "$(cat "$CLIP_FILE")"
 : >"$CLIP_FILE"
 omarchy-dictation-hex start
 PASTE_SETS_CLIPBOARD=0 omarchy-dictation-hex stop
