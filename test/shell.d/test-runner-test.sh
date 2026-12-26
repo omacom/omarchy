@@ -184,6 +184,40 @@ direct_out=$(run_direct 0) || direct_status=$?
 [[ $(run_direct 1) == "ran-on-live" ]] || fail "OMARCHY_TEST_USE_LIVE_COMPOSITOR=1 runs a test file on the live compositor"
 pass "a compositor test run directly goes to the nested compositor, not the active desktop"
 
+# A runner can disappear without running its EXIT trap. Only its private
+# session should exit. Use a sleeping stand-in instead of a real display.
+(
+  source "$ROOT/test/headless"
+  HEADLESS_DIR="$test_dir/private"
+  mkdir -p "$HEADLESS_DIR"/{cfg,rt}
+  mkfifo "$HEADLESS_DIR/ready"
+  exec {ready_fd}<>"$HEADLESS_DIR/ready"
+  cat >"$fake_bin/Hyprland" <<SH
+#!/bin/bash
+echo ready >&$ready_fd
+exec sleep 60
+SH
+  sleep 60 &
+  owner=$!
+  trap 'kill "$owner" 2>/dev/null || true' EXIT
+  headless_write_launcher "$fake_rt/wayland-1" "$owner"
+  PATH="$fake_bin:$PATH" "$HEADLESS_DIR/run-hypr.sh" &
+  leader=$!
+  trap 'kill "$owner" 2>/dev/null || true
+    kill -KILL -- "-$leader" "$leader" 2>/dev/null || true' EXIT
+  read -r -t 10 -u "$ready_fd" || fail "private test compositor started"
+  [[ -s $HEADLESS_DIR/hypr.pid && $(<"$HEADLESS_DIR/hypr.pid") == "$leader" ]] || fail "private test session recorded its leader"
+  kill -0 "$leader" || fail "test session survives while its owner lives"
+  # A stopped compositor cannot handle TERM from the watcher.
+  kill -STOP "$leader"
+  kill -KILL "$owner"
+  wait "$owner" 2>/dev/null || true
+  waitpid --exited --timeout 10 "$leader" || fail "orphaned test session stopped with its runner"
+  wait "$leader" 2>/dev/null || true
+  trap - EXIT
+)
+pass "the private compositor exits if its runner disappears"
+
 # Group and shard filters partition the suite cleanly with zero overlap or
 # omissions, and --no-cli skips test/cli while forwarding shell flags.
 shard_dir=$(mktemp -d)
