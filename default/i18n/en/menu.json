@@ -525,6 +525,9 @@
   "trigger.hardware.touchpad-off": {
     "label": "Disable Touchpad"
   },
+  "trigger.hardware.natural-scroll": {
+    "label": "Natural Scroll"
+  },
   "trigger.hardware.touchpad-haptics": {
     "label": "Touchpad Haptics"
   },

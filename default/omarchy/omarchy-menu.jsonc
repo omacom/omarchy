@@ -211,6 +211,7 @@
   "trigger.hardware.hybrid-gpu-off": {"icon":"","label":"Switch to iGPU","description":"Use integrated GPU only","when":"omarchy-hw-hybrid-gpu && ! grep -q '\"mode\": \"Integrated\"' /etc/supergfxd.conf","action":"omarchy-launch-floating-terminal-with-presentation omarchy-device-gpu-hybrid"},
   "trigger.hardware.touchpad-on": {"icon":"󰟸","label":"Enable Touchpad","when":"omarchy-hw-touchpad && [[ -f ~/.local/state/omarchy/toggles/hypr/touchpad-disabled-name ]]","action":"omarchy-device-touchpad"},
   "trigger.hardware.touchpad-off": {"icon":"󰟸","label":"Disable Touchpad","when":"omarchy-hw-touchpad && [[ ! -f ~/.local/state/omarchy/toggles/hypr/touchpad-disabled-name ]]","action":"omarchy-device-touchpad"},
+  "trigger.hardware.natural-scroll": {"icon":"󰟸","label":"Natural Scroll","when":"omarchy-hw-touchpad","checked":"[[ -f ~/.local/state/omarchy/toggles/hypr/natural-scroll.lua ]]","action":"omarchy-toggle-natural-scroll"},
   "trigger.hardware.touchpad-haptics": {"icon":"󰌌","label":"Touchpad Haptics"},
   "trigger.hardware.touchpad-haptics.low": {"icon":"󰌌","label":"low","when":"omarchy-hw-dell-xps-haptic-touchpad && omarchy-cmd-present dell-xps-touchpad-haptics","checked":"[[ \"$(dell-xps-touchpad-haptics get)\" == \"low\" ]]","action":"dell-xps-touchpad-haptics set low"},
   "trigger.hardware.touchpad-haptics.mid": {"icon":"󰌌","label":"mid","when":"omarchy-hw-dell-xps-haptic-touchpad && omarchy-cmd-present dell-xps-touchpad-haptics","checked":"[[ \"$(dell-xps-touchpad-haptics get)\" == \"mid\" ]]","action":"dell-xps-touchpad-haptics set mid"},

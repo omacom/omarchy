@@ -216,6 +216,8 @@
   "input.keyboardLayoutRequired": "Select at least one keyboard layout",
   "input.keyboardLayoutOverride": "Your personal keyboard layout override takes precedence over this selection",
   "input.installEngineToUse": "Install %1 to use %2",
+  "input.naturalScrollDisabled": "Natural scroll disabled",
+  "input.naturalScrollEnabled": "Natural scroll enabled",
   "input.touchpadDisabled": "Touchpad disabled",
   "input.touchpadEnabled": "Touchpad enabled",
   "input.touchscreenDisabled": "Touchscreen disabled",
