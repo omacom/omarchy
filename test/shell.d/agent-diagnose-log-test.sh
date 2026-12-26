@@ -42,7 +42,9 @@ done
 if AGENT_STATUS=7 run "$tmp/build output.log"; then fail 'propagate launch failure'; else [[ $? == 7 ]] || fail 'wrong status'; fi
 pass 'missing, non-file and empty logs are rejected; harness failures propagate'
 printf '%s\n' 'failed in ${HOME}' >"$tmp/-"
-(cd "$tmp" && run - </dev/null)
+mkdir -p "$tmp/home-systemd/.config/omarchy/defaults"
+printf 'codex\n' >"$tmp/home-systemd/.config/omarchy/defaults/agent"
+(cd "$tmp" && HOME="$tmp/home-systemd" PATH="$tmp/bin:$ROOT/bin:$PATH" run - </dev/null)
 grep -qaF 'failed in $${HOME}' "$CAPTURE" || fail 'a log named - is read, with dollars kept literal for systemd-run'
 run --inline "$tmp/-"
 grep -qaF 'failed in ${HOME}' "$CAPTURE" || fail 'an inline launch gets the log unchanged'
