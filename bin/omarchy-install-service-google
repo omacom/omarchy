@@ -1,0 +1,36 @@
+#!/bin/bash
+
+# omarchy:summary=Install Gmail and Google Calendar, Contacts, Docs, Drive, Meet, Messages, Photos, Sheets, and Slides as web apps.
+
+set -e
+
+ICONS="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png"
+
+# Remove > Preinstalls keeps the apps named here, since the user asked for them.
+INSTALLED="$HOME/.local/state/omarchy/google-service-apps"
+mkdir -p "${INSTALLED%/*}"
+
+install_app() {
+  echo "Installing $1..."
+  omarchy-webapp-install "$@"
+  echo "$1" >>"$INSTALLED"
+}
+
+# Omarchy ships the icons given by name alone.
+install_app "Gmail" "https://mail.google.com/" "$ICONS/gmail.png"
+echo "Keywords=Google;" >>"$HOME/.local/share/applications/Gmail.desktop" # so searching for Google finds it
+install_app "Google Calendar" "https://calendar.google.com/" "$ICONS/google-calendar.png"
+install_app "Google Contacts" "https://contacts.google.com/" google-contacts
+install_app "Google Docs" "https://docs.google.com/document/" "$ICONS/google-docs.png"
+install_app "Google Drive" "https://drive.google.com/" "$ICONS/google-drive.png"
+install_app "Google Meet" "https://meet.google.com/" "$ICONS/google-meet.png"
+install_app "Google Messages" "https://messages.google.com/web/conversations" google-messages
+install_app "Google Photos" "https://photos.google.com/" google-photos
+install_app "Google Sheets" "https://docs.google.com/spreadsheets/" "$ICONS/google-sheets.png"
+install_app "Google Slides" "https://docs.google.com/presentation/" "$ICONS/google-slides.png"
+
+# The Google Services launcher becomes the apps it installed.
+rm -f "$HOME/.local/share/applications/Google Services.desktop"
+
+echo ""
+echo "You can now find Gmail and Google Calendar, Contacts, Docs, Drive, Meet, Messages, Photos, Sheets, and Slides using the app launcher (SUPER + SPACE)"

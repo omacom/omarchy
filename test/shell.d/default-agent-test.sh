@@ -290,6 +290,8 @@ declare -A expected_agents=(
   [musecode]="muse"
 )
 
+# The desktop apps installed on this machine don't decide who gets a launcher.
+export XDG_DATA_DIRS="$test_home/no-data"
 for selection in "${!expected_agents[@]}"; do
   expected=${expected_agents[$selection]}
   : >"$agent_open_log"
@@ -317,6 +319,15 @@ for selection in "${!expected_agents[@]}"; do
 done
 pass "default agent selects and opens every supported provider and alias"
 pass "each installed harness gets a launcher with its icon in the icon sets"
+
+launchers="$test_home/.local/share/applications"
+rm "$launchers/omarchy-agent-claude.desktop"
+touch "$launchers/com.anthropic.Claude.desktop"
+OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent claude
+[[ ! -e $launchers/omarchy-agent-claude.desktop ]] || fail "an agent whose desktop app is installed gets no terminal launcher"
+rm "$launchers/com.anthropic.Claude.desktop"
+pass "an agent whose desktop app is installed gets no terminal launcher"
+unset XDG_DATA_DIRS
 [[ -f $agent_file && ! -e $test_home/.local/state/omarchy/defaults/agent ]] ||
   fail "default agent stores its selection in Omarchy user config"
 pass "default agent stores its selection in Omarchy user config"
@@ -617,9 +628,9 @@ pass "agent launcher starts the selected agent without an initial prompt"
 mkdir -p "$test_tmp/make-cli-state/omarchy/agents"
 printf '{"claude/main":"cli"}\n' >"$test_tmp/make-cli-state/omarchy/agents/launch-modes.json"
 : >"$launch_log"
-XDG_STATE_HOME="$test_tmp/make-cli-state" omarchy-agent-make --agent claude theme
+XDG_STATE_HOME="$test_tmp/make-cli-state" omarchy-studio --new --agent grok theme
 mapfile -d '' -t launch_args <"$launch_log"
-[[ ${launch_args[*]} == *"claude"*"Make me a new Omarchy theme."* && ${launch_args[*]} != *opencode* ]] ||
+[[ ${launch_args[*]} == *"grok"*"Make me a new Omarchy theme."* && ${launch_args[*]} != *opencode* ]] ||
   fail "make starts the named agent on the task: ${launch_args[*]}"
 pass "make starts the named agent on the task"
 
@@ -655,8 +666,7 @@ gui_state="$test_tmp/gui-state"
 gui_data="$test_tmp/gui-data"
 gui_app_log="$test_tmp/gui-app"
 gui_pkg_log="$test_tmp/gui-pkg"
-gui_osd_log="$test_tmp/gui-osd"
-gui_shell_log="$test_tmp/gui-shell"
+gui_notify_log="$test_tmp/gui-notify"
 gui_focus_log="$test_tmp/gui-focus"
 gui_bin="$test_tmp/gui-bin"
 mkdir -p "$gui_state/omarchy/agents" "$gui_data/applications" "$gui_bin"
@@ -665,13 +675,9 @@ cat >"$gui_bin/omarchy-launch-app" <<SH
 #!/bin/bash
 printf '%s\0' "\$@" >"$gui_app_log"
 SH
-cat >"$gui_bin/omarchy-osd" <<SH
+cat >"$gui_bin/omarchy-notification-send" <<SH
 #!/bin/bash
-printf '%s\n' "\$*" >>"$gui_osd_log"
-SH
-cat >"$gui_bin/omarchy-shell" <<SH
-#!/bin/bash
-printf '%s\n' "\$*" >>"$gui_shell_log"
+printf '%s\n' "\$*" >>"$gui_notify_log"
 SH
 cat >"$gui_bin/omarchy-pkg-add-curated" <<SH
 #!/bin/bash
@@ -683,7 +689,11 @@ printf ' %s-1.0  50.0 MiB  25.0 MiB/s 00:02 [#####-----]  50%%\r' "\$1"
 sleep 0.3
 printf ' %s-1.0 100.0 MiB  25.0 MiB/s 00:00 [##########] 100%%\n' "\$1"
 sleep 0.3
+printf '(1/1) checking package integrity [##########] 100%%\n'
+printf ':: Processing package changes...\n'
 printf '(1/1) installing %s [##########] 100%%\n' "\$1"
+printf ':: Running post-transaction hooks...\n'
+sleep 0.3
 case "\$1" in
   claude-desktop) printf '[Desktop Entry]\nName=Claude\nStartupWMClass=com.anthropic.Claude\n' >"$gui_data/applications/com.anthropic.Claude.desktop" ;;
   openai-codex-desktop) printf '[Desktop Entry]\nName=ChatGPT\nStartupWMClass=chatgpt\n' >"$gui_data/applications/chatgpt.desktop" ;;
@@ -702,13 +712,13 @@ chmod +x "$gui_bin"/*
 
 # New setup (no launch-mode file) with no desktop app installed yet installs
 # Claude, Codex, and Antigravity passwordlessly via omarchy-pkg-add-curated
-# while streaming progress to the OSD, then launches the newly installed app.
+# while a notification follows the progress, then launches the newly installed app.
 for pair in "claude:claude-desktop:com.anthropic.Claude.desktop" \
             "codex:openai-codex-desktop:chatgpt.desktop" \
             "agy:antigravity:antigravity.desktop"; do
   IFS=: read -r agent_name pkg_name desktop_name <<<"$pair"
   : >"$gui_pkg_log"
-  : >"$gui_osd_log"
+  : >"$gui_notify_log"
   : >"$gui_app_log"
   : >"$launch_log"
   printf '%s\n' "$agent_name" >"$agent_file"
@@ -716,26 +726,22 @@ for pair in "claude:claude-desktop:com.anthropic.Claude.desktop" \
     OMARCHY_REGION_FILE="$test_tmp/global-region" omarchy-agent --pick
   [[ $(<"$gui_pkg_log") == "$pkg_name" && ! -s $launch_log ]] ||
     fail "fresh $agent_name --pick installs $pkg_name by default" "$(<"$gui_pkg_log")"
-  grep -Fq -- '-i 󰇚 -p 0 -d 8000' "$gui_osd_log" &&
-    grep -Fq -- '-i 󰇚 -p 75 -d 8000' "$gui_osd_log" &&
-    grep -Fq -- '-i 󰇚 -p 98 -d 8000' "$gui_osd_log" &&
-    grep -Fq -- '-i 󰇚 -p 100 -d 1200' "$gui_osd_log" ||
-    fail "fresh $agent_name install streams download and completion progress to OSD" "$(<"$gui_osd_log")"
+  grep -Fq -- '--progress' "$gui_notify_log" && [[ $(tail -n 1 "$gui_notify_log") == *"gtk-launch ${desktop_name%.desktop}" ]] ||
+    fail "fresh $agent_name install is followed in a notification" "$(<"$gui_notify_log")"
   [[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch $desktop_name " ]] ||
-    fail "fresh $agent_name launches $desktop_name once OSD install finishes" "$(tr '\0' ' ' <"$gui_app_log")"
+    fail "fresh $agent_name launches $desktop_name once the install finishes" "$(tr '\0' ' ' <"$gui_app_log")"
 done
 
-# A failed desktop install closes the OSD and sends a critical notification.
+# A failed desktop install says so in its notification.
 rm -f "$gui_data/applications/com.anthropic.Claude.desktop"
-: >"$gui_shell_log"
-: >"$notification_history"
+: >"$gui_notify_log"
 printf '%s\n' claude >"$agent_file"
 if PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
   OMARCHY_REGION_FILE="$test_tmp/global-region" OMARCHY_TEST_CURATED_FAIL=true omarchy-agent --pick; then
   fail "failed desktop install should exit non-zero"
 fi
-grep -Fq -- '-q osd close' "$gui_shell_log" || fail "failed desktop install closes the OSD" "$(<"$gui_shell_log")"
-grep -Fq 'Could not install Claude Desktop' "$notification_history" || fail "failed desktop install notifies the user"
+failed=$(omarchy-i18n install.failed "Claude Desktop")
+[[ $(tail -n 1 "$gui_notify_log") == *"$failed"* ]] || fail "failed desktop install notifies the user" "$(<"$gui_notify_log")"
 
 # When the desktop entry is installed, --pick launches it via gtk-launch and
 # focuses an already-open desktop window without matching terminal harnesses.
@@ -784,15 +790,15 @@ PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_
 [[ -s $launch_log && ! -s $gui_app_log ]] || fail "--prompt without --pick always launches the CLI harness"
 
 # With --pick, supported native GUIs receive prompts via their deep link
-# (preferring --gui-prompt when provided), and include the Make folder when present.
+# and include the folder when one is given.
 make_dir="$test_tmp/make-themes"
 mkdir -p "$make_dir"
 : >"$launch_log"
 : >"$gui_app_log"
 PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
-  omarchy-agent --pick --dir "$make_dir" --gui-prompt "Make theme: " --prompt "Ask me first"
+  omarchy-agent --pick --dir "$make_dir" --prompt "Make theme: "
 [[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch com.anthropic.Claude.desktop claude://code/new?prompt=Make%20theme%3A%20&folder=$(jq -rn --arg v "$make_dir" '$v | @uri') " && ! -s $launch_log ]] ||
-  fail "Claude GUI --pick --prompt passes deep link with --gui-prompt and folder" "$(tr '\0' ' ' <"$gui_app_log")"
+  fail "Claude GUI --pick --prompt passes deep link with the prompt and folder" "$(tr '\0' ' ' <"$gui_app_log")"
 
 printf '%s\n' codex >"$agent_file"
 : >"$gui_app_log"
@@ -811,26 +817,23 @@ PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_
 [[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch antigravity.desktop antigravity://open?prompt=Build%20app " ]] ||
   fail "Antigravity GUI --pick --prompt passes antigravity://open" "$(tr '\0' ' ' <"$gui_app_log")"
 
-# When an account prefers CLI, omarchy-agent-make uses the TUI prompt in a terminal.
+# When an account prefers CLI, a prompt opens in a terminal even with --pick.
 printf '%s\n' claude >"$agent_file"
 printf '{"claude/main":"cli"}\n' >"$gui_state/omarchy/agents/launch-modes.json"
 : >"$launch_log"
 : >"$gui_app_log"
 PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
-  omarchy-agent-make theme
-[[ -s $launch_log && ! -s $gui_app_log ]] && grep -Fq "Ask me what look or inspiration" "$launch_log" ||
-  fail "Make opens in CLI with the interactive TUI prompt when account prefers CLI" "$(cat "$launch_log")"
+  omarchy-agent --pick --prompt "Fix tests"
+[[ -s $launch_log && ! -s $gui_app_log ]] && grep -Fq "Fix tests" "$launch_log" ||
+  fail "--pick --prompt opens in CLI when account prefers CLI" "$(cat "$launch_log")"
 
-# --gui rejects CLI-only flags instead of silently ignoring them.
+# An agent without a desktop app exits with 3, which has --pick open a terminal.
 printf '{"claude/main":"gui"}\n' >"$gui_state/omarchy/agents/launch-modes.json"
-if PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
-  omarchy-agent --gui --agent codex --session abc >/dev/null 2>&1; then
-  fail "--gui rejects CLI-only flags like --session"
-fi
-if PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
-  omarchy-agent --gui --check --agent codex >/dev/null 2>&1; then
-  fail "--gui rejects --check"
-fi
+: >"$gui_app_log"
+status=0
+PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  omarchy-agent-desktop pi >/dev/null 2>&1 || status=$?
+(( status == 3 )) && [[ ! -s $gui_app_log ]] || fail "omarchy-agent-desktop exits with 3 for an agent without a desktop app" "$status"
 
 # --dir also sets the working directory when launching in CLI mode.
 cli_pwd_log="$test_tmp/cli-pwd"
@@ -904,7 +907,7 @@ claude_work_pid=$!
 : >"$gui_focus_log"
 PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
   OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"com.anthropic.Claude\",\"address\":\"0xmain\",\"pid\":$claude_main_pid}]" \
-  omarchy-agent --gui --agent claude
+  omarchy-agent-desktop claude
 [[ $(tr '\0' ' ' <"$gui_app_log") == "-- claude-desktop --user-data-dir=$multi_state/omarchy/agents/accounts/claude/.desktop/work " && ! -s $gui_focus_log ]] ||
   fail "Claude Work launches with its own --user-data-dir rather than focusing Claude Main" "$(tr '\0' ' ' <"$gui_app_log")"
 grep -qx 'ACCOUNT=work' "$multi_env_log" || fail "Claude Work launch exports OMARCHY_AGENT_ACCOUNT=work"
@@ -915,7 +918,7 @@ grep -qx 'ACCOUNT=work' "$multi_env_log" || fail "Claude Work launch exports OMA
 : >"$gui_focus_log"
 PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
   OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"com.anthropic.Claude\",\"address\":\"0xmain\",\"pid\":$claude_main_pid},{\"class\":\"com.anthropic.Claude\",\"address\":\"0xwork\",\"pid\":$claude_work_pid}]" \
-  omarchy-agent --gui --agent claude
+  omarchy-agent-desktop claude
 [[ $(<"$gui_focus_log") == *'address:0xwork'* && ! -s $gui_app_log ]] ||
   fail "Claude Work focuses its own open window" "$(<"$gui_focus_log")"
 
@@ -932,14 +935,81 @@ PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$m
 : >"$multi_use_log"
 PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
   OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"com.anthropic.Claude\",\"address\":\"0xmain\",\"pid\":$claude_main_pid},{\"class\":\"com.anthropic.Claude\",\"address\":\"0xwork\",\"pid\":$claude_work_pid}]" \
-  omarchy-agent --gui --agent claude --account main
-[[ $(<"$gui_focus_log") == *'address:0xmain'* && $(<"$multi_use_log") == "claude main" ]] ||
-  fail "--account main switches active account and focuses Claude Main" "$(<"$gui_focus_log") / $(<"$multi_use_log")"
+  omarchy-agent-desktop claude --account main
+[[ $(<"$gui_focus_log") == *'address:0xmain'* && ! -s $gui_app_log && ! -s $multi_use_log ]] ||
+  fail "--account main focuses Claude Main without switching the active account" "$(<"$gui_focus_log") / $(<"$multi_use_log")"
+
+# Claude's real process joins its command line into one string, which must not
+# pass Work's window off as Main's.
+(exec -a "claude-desktop --user-data-dir=$multi_state/omarchy/agents/accounts/claude/.desktop/work claude://code/new" sleep 30) &
+claude_joined_pid=$!
+sleep 0.2
+: >"$gui_app_log"
+: >"$gui_focus_log"
+for joined_account in main work; do
+  PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+    OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"com.anthropic.Claude\",\"address\":\"0xjoined\",\"pid\":$claude_joined_pid}]" \
+    omarchy-agent-desktop claude --account "$joined_account"
+  if [[ $joined_account == "main" ]]; then
+    [[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch com.anthropic.Claude.desktop " && ! -s $gui_focus_log ]] ||
+      fail "Main opens beside a Work window with a joined command line" "$(<"$gui_focus_log")"
+    : >"$gui_app_log"
+  else
+    [[ $(<"$gui_focus_log") == *'address:0xjoined'* && ! -s $gui_app_log ]] ||
+      fail "Work's window is found by its joined command line" "$(tr '\0' ' ' <"$gui_app_log")"
+  fi
+done
+kill "$claude_joined_pid"
+wait "$claude_joined_pid" 2>/dev/null || true
+: >"$gui_app_log"
+
+# An account that isn't there is an error, not the active account's window.
+: >"$gui_focus_log"
+if PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  omarchy-agent-desktop claude --account nobody >/dev/null 2>&1; then
+  fail "omarchy-agent-desktop rejects an unknown --account"
+fi
+[[ ! -s $gui_app_log && ! -s $gui_focus_log && ! -s $multi_use_log ]] || fail "an unknown --account opens nothing"
+
+# A requested Codex account that isn't active opens with its own profile and home.
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  CODEX_HOME="$test_tmp/other-codex-home" omarchy-agent-desktop codex --account main
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch chatgpt.desktop " && ! -s $multi_use_log ]] &&
+  grep -qx 'ACCOUNT=main' "$multi_env_log" && grep -qx 'CODEX_HOME=unset' "$multi_env_log" ||
+  fail "--account main opens Codex Main without switching the active account" "$(<"$multi_env_log") / $(<"$multi_use_log")"
+
+# Antigravity has a single sign-in, so opening another account switches to it.
+: >"$gui_app_log"
+cp "$multi_state/omarchy/agents/accounts/agy.json" "$test_tmp/agy-registry.json"
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  OMARCHY_TEST_HYPR_CLIENTS="[]" omarchy-agent-desktop agy --account main
+[[ $(<"$multi_use_log") == "agy main" && $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch antigravity.desktop " ]] ||
+  fail "--account switches the active Antigravity account" "$(<"$multi_use_log")"
+mv "$test_tmp/agy-registry.json" "$multi_state/omarchy/agents/accounts/agy.json"
+
+# Where there's no desktop app to open, nothing is launched or switched to.
+no_desktop_bin="$test_tmp/no-desktop-bin"
+mkdir -p "$no_desktop_bin" "$test_tmp/no-desktop-data"
+printf '#!/bin/bash\nexit 1\n' >"$no_desktop_bin/omarchy-region-global"
+chmod +x "$no_desktop_bin/omarchy-region-global"
+: >"$launch_log"
+: >"$gui_app_log"
+: >"$multi_use_log"
+status=0
+PATH="$no_desktop_bin:$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$test_tmp/no-desktop-data" XDG_DATA_DIRS="$test_tmp/no-desktop-data" \
+  omarchy-agent-desktop agy --account main >/dev/null 2>&1 || status=$?
+(( status == 3 )) && [[ ! -s $multi_use_log && ! -s $launch_log && ! -s $gui_app_log ]] ||
+  fail "a missing desktop app leaves the active account alone" "$status / $(<"$multi_use_log")"
+
+# --pick answers that with a terminal.
+PATH="$no_desktop_bin:$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$test_tmp/no-desktop-data" XDG_DATA_DIRS="$test_tmp/no-desktop-data" \
+  omarchy-agent --pick --agent claude 2>/dev/null
+[[ -s $launch_log && ! -s $gui_app_log ]] || fail "--pick opens a terminal when there is no desktop app"
 
 # Codex Work launches ChatGPT with both CODEX_HOME and --user-data-dir.
 : >"$gui_app_log"
 PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
-  omarchy-agent --gui --agent codex
+  omarchy-agent-desktop codex
 [[ $(tr '\0' ' ' <"$gui_app_log") == "-- chatgpt --user-data-dir=$multi_state/omarchy/agents/accounts/codex/.desktop/work " ]] ||
   fail "Codex Work launches ChatGPT Desktop with its own --user-data-dir" "$(tr '\0' ' ' <"$gui_app_log")"
 grep -qx "CODEX_HOME=$multi_state/omarchy/agents/accounts/codex/work" "$multi_env_log" ||
@@ -951,7 +1021,7 @@ jq --arg desktop "$codex_desktop" '.accounts |= map(select(.id == "work") | .pri
   "$codex_registry" >"$codex_registry.tmp"
 mv "$codex_registry.tmp" "$codex_registry"
 PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
-  CODEX_HOME="$test_tmp/other-codex-home" omarchy-agent --gui --agent codex
+  CODEX_HOME="$test_tmp/other-codex-home" omarchy-agent-desktop codex
 [[ $(tr '\0' ' ' <"$gui_app_log") == "-- chatgpt --user-data-dir=$codex_desktop " ]] && grep -qx 'CODEX_HOME=unset' "$multi_env_log" ||
   fail "promoted Codex uses the default CLI home with its existing desktop profile" "$(<"$multi_env_log")"
 
@@ -964,7 +1034,7 @@ for running_account in main ""; do
   PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
     XDG_CONFIG_HOME="$test_tmp/no-antigravity-profile" \
     OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"Antigravity\",\"address\":\"0xagy\",\"pid\":$agy_main_pid}]" \
-    omarchy-agent --gui --agent agy
+    omarchy-agent-desktop agy
   ! kill -0 "$agy_main_pid" 2>/dev/null || fail "switching Antigravity from ${running_account:-an unknown account} stops the old instance"
   [[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch antigravity.desktop " && ! -s $gui_focus_log ]] ||
     fail "Antigravity relaunches onto the newly seated account" "$(tr '\0' ' ' <"$gui_app_log")"
@@ -977,7 +1047,7 @@ agy_main_pid=$!
 : >"$gui_focus_log"
 PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
   OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"Antigravity\",\"address\":\"0xagy\",\"pid\":$agy_main_pid}]" \
-  omarchy-agent --gui --agent agy
+  omarchy-agent-desktop agy
 kill -0 "$agy_main_pid" 2>/dev/null && [[ $(<"$gui_focus_log") == *'address:0xagy'* && ! -s $gui_app_log ]] ||
   fail "Antigravity already on the active account focuses instead of restarting" "$(<"$gui_focus_log")"
 cleanup_multi_pids
