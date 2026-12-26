@@ -13,6 +13,13 @@ if omarchy-hw-intel-ipu6; then
     omarchy-state set reboot-required
   fi
 
+  # During hardware setup the IPU7 leaf only queues its packages, so on a fresh
+  # install the check above finds nothing and the omarchy-pkg-add below would
+  # flush the queue and install the package. Take it off the queue instead.
+  if [[ -n ${OMARCHY_PKG_QUEUE_FILE:-} && -f $OMARCHY_PKG_QUEUE_FILE ]]; then
+    sed -i '/^intel-ipu7-camera$/d' "$OMARCHY_PKG_QUEUE_FILE"
+  fi
+
   # The package's scriptlet copies its sleep hook in, unowned, and older
   # releases left it behind on removal, restarting IPU7 relay units on every
   # resume. Only that exact hook is removed: unowned and naming the IPU7 relay.

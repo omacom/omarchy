@@ -125,6 +125,20 @@ grep -qx 'state set reboot-required' "$call_log" ||
 grep -q 'pkg-add libcamera' "$call_log" || fail "libcamera is still installed after the IPU7 stack goes"
 pass "the IPU7 stack is replaced by libcamera on IPU6 hardware"
 
+# On a fresh install the IPU7 leaf has only queued its packages when this leaf
+# runs, and the real omarchy-pkg-add flushes that queue.
+queue="$test_tmp/queue"
+printf '%s\n' thermald intel-ipu7-camera intel-lpmd >"$queue"
+mv "$test_tmp/bin/omarchy-pkg-add" "$test_tmp/pkg-add-stub"
+# The stub pacman installs nothing, so the real pkg-add reports a failure after
+# logging the transaction, which is all this checks.
+OMARCHY_PKG_QUEUE_FILE="$queue" run_leaf &>/dev/null || true
+mv "$test_tmp/pkg-add-stub" "$test_tmp/bin/omarchy-pkg-add"
+grep -q '^pacman -S .*libcamera' "$call_log" || fail "libcamera is installed with the queue" "$(<"$call_log")"
+grep -q '^pacman -S .*thermald.*intel-lpmd' "$call_log" || fail "other queued packages are kept" "$(<"$call_log")"
+grep -q 'intel-ipu7-camera' "$call_log" && fail "a queued IPU7 stack is not installed on IPU6 hardware" "$(<"$call_log")"
+pass "a queued IPU7 stack is not installed on IPU6 hardware"
+
 # Already removed by hand with an older package, which left its hook behind.
 ipu7_hook
 run_leaf || fail "a leftover IPU7 sleep hook is cleaned up"
