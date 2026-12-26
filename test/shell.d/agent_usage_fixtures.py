@@ -377,9 +377,15 @@ class _DayClock(datetime):
 
 
 def freeze_today() -> None:
-  """Hold "today" to the local day it is now, for the rest of the process."""
+  """Hold "today" to the local day it is now, waiting past local midnight when
+  started within two minutes of it so Go collector subprocesses stay on the same day."""
   global _frozen_day
   if _frozen_day is None:
+    now = datetime.now()
+    midnight = datetime.combine(now.date() + timedelta(days=1), datetime.min.time())
+    remaining = (midnight - now).total_seconds()
+    if 0 <= remaining < 120:
+      time.sleep(remaining + 1)
     _frozen_day = datetime.now().date()
 
 
