@@ -262,7 +262,7 @@ The bar itself, ordinary controls and rows, fullscreen scrims, wallpaper, image 
 
 Sizes are logical pixels, independent of the font and spacing scale. Finite values are clamped to these bounds, malformed ones use the defaults, and an invalid color falls back to black. Colors take the border solid-color syntax, named Qt colors, roles such as `accent`, and references such as `"menu.text"`.
 
-A shadow follows the card's corner shape and opacity and never shows through a translucent card. Popup cards and bar tooltips are windows of their own, so they reserve transparent, click-through room for the blur; near a screen edge the compositor may slide the window inward to fit it. Elsewhere a shadow is cut off at the edge of the window or screen it is drawn in. Notifications stay 8px apart, so a shadow can darken a translucent neighbor.
+A shadow never shows through a translucent card. It meets the card along the theme's corner shape, but its own corners are always round, which only shows with little or no blur. Popup cards and bar tooltips are windows of their own, so they reserve transparent, click-through room for the blur; near a screen edge the compositor may slide the window inward to fit it. Elsewhere a shadow is cut off at the edge of the window or screen it is drawn in. Notifications stay 8px apart, so a shadow can darken a translucent neighbor.
 
 Plugin authors can set `shadowSection: "popups"` on an outer `BorderSurface`. A card that clips its content needs a sibling `Loader` with a `SurfaceShadow` instead, as in `KeyboardPanel.qml`.
 

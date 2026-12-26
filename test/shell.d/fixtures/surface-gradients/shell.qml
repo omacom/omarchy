@@ -20,17 +20,18 @@ ShellRoot {
         return fill.colors.length === 2 && fill.angle === 25
           && near(Qt.color(fill.colors[0]).a, 0.25) && near(Qt.color(fill.colors[1]).a, 0.5)
           && menu.selectedBackgroundGradient.colors.length === 2
-          && card.drawsShape && card.usesOverlayBorder && near(menu.background.r, 0x11 / 255)
+          && card.drawsShape && near(menu.background.r, 0x11 / 255) && near(menu.background.a, 0.25)
       }
     },
-    { toml: '[menu]\nbackground = "#112233"', check: function() { return !menu.backgroundGradient && !card.drawsShape && !card.usesOverlayBorder } },
+    { toml: '[menu]\nbackground = "#112233"', check: function() { return !menu.backgroundGradient && !card.drawsShape } },
+    { toml: '[menu]\nbackground = "red blue"', check: function() { return near(menu.background.r, 1) && near(Qt.color(menu.backgroundGradient.colors[1]).b, 1) } },
     { toml: '[menu]\nbackground = "fill.shared"\n[fill]\nshared = "#112233 #445566 -45deg"', check: function() { return menu.backgroundGradient.angle === -45 } },
     { toml: '[menu]\nbackground = "' + Array(12).fill("#112233").join(" ") + '"', check: function() { return menu.backgroundGradient.colors.length === 10 } },
     { toml: '[menu]\nbackground = "#broken #445566"', check: function() { return Qt.colorEqual(menu.backgroundGradient.colors[0], Commons.Color.background) } },
     { toml: '[menu]\nbackground = "fill.loop"\n[fill]\nloop = "menu.background"', check: function() { return !menu.backgroundGradient && Qt.colorEqual(menu.background, Commons.Color.background) } },
     {
-      toml: '[popups]\nbackground = "#112233 #445566 90deg"',
-      check: function() { return Commons.Color.popups.backgroundGradient.angle === 90 && !menu.backgroundGradient }
+      toml: '[popups]\nbackground = "#11223380 #445566 90deg"',
+      check: function() { return Commons.Color.popups.backgroundGradient.angle === 90 && near(Commons.Color.popups.background.a, 0.5) && !menu.backgroundGradient }
     },
     { toml: '', check: function() { return !menu.backgroundGradient && !Commons.Color.popups.backgroundGradient } }
   ]
@@ -50,6 +51,8 @@ ShellRoot {
     width: 160
     height: 100
     radius: 12
+    // Round corners, whatever the compositor the test runs in is set to.
+    roundingPower: 2
     color: root.menu.background
     fillGradient: root.menu.backgroundGradient
     borderSpec: Border.flat("white", 1)
