@@ -7,12 +7,12 @@ TOGGLE="internal-monitor-mirror"
 TOGGLE_FLAG="$HOME/.local/state/omarchy/toggles/hypr/$TOGGLE.lua"
 DISABLE_TOGGLE="internal-monitor-disable"
 
-INTERNAL=$(omarchy-hyprland-monitor-laptop)
-# Every active external monitor shows the internal display, as a Mac mirrors
-# all its displays.
-mapfile -t EXTERNALS < <(hyprctl monitors -j | jq -r '.[] | select(.name | test("^(eDP|LVDS|DSI)-") | not).name')
-
 on() {
+  local INTERNAL
+  local -a EXTERNALS
+  INTERNAL=$(omarchy-hyprland-monitor-laptop)
+  mapfile -t EXTERNALS < <(hyprctl monitors -j | jq -r '.[] | select(.name | test("^(eDP|LVDS|DSI)-") | not).name')
+
   if (( ${#EXTERNALS[@]} == 0 )); then
     omarchy-notification-send -g 󰍹 "$(omarchy-i18n monitor.noExternalForMirror)"
     exit 1
@@ -57,8 +57,13 @@ toggle() {
 }
 
 recover() {
-  if ! omarchy-hyprland-monitor-external-active && omarchy-hyprland-toggle-enabled $TOGGLE; then
-    omarchy-hyprland-toggle $TOGGLE off
+  local state=0
+  omarchy-hyprland-monitor-external-active || state=$?
+
+  # An unanswered query (2) can happen during a modeset. Only a confirmed
+  # absence (1) should clear the saved mirror rule.
+  if (( state == 1 )); then
+    off
   fi
 }
 
