@@ -1,0 +1,411 @@
+#!/bin/bash
+
+# omarchy:summary=Keep ~/Circle the same on every Circle machine
+# omarchy:subcommand=[status [--json]] — Show whether ~/Circle is up to date and which machines are connected
+# omarchy:subcommand=open — Open ~/Circle in your file manager, and get its files back if it's gone
+# omarchy:subcommand=setup — Install Syncthing and open its port, once there's another machine
+# omarchy:examples=omarchy circle sync | omarchy circle sync open
+
+set -e
+
+# Other machines run this over SSH, outside a login shell.
+if [[ -z ${OMARCHY_PATH:-} && -r /etc/profile.d/omarchy.sh ]]; then
+  source /etc/profile.d/omarchy.sh
+fi
+
+# Needed to reach the user's services when another machine triggers this over SSH.
+if [[ -z ${XDG_RUNTIME_DIR:-} && -d /run/user/$UID ]]; then
+  export XDG_RUNTIME_DIR="/run/user/$UID"
+fi
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+# Not XDG_STATE_HOME, which systemd and the machines that come in over SSH can have another
+# value for, or none.
+SYNC_HOME="$HOME/.local/state/omarchy/circle-syncthing"
+SYNC_SOCKET="$CIRCLE_RUNTIME_DIR/syncthing.sock"
+SYNC_FOLDER="$HOME/Circle"
+SYNC_SERVICE="omarchy-circle-sync.service"
+SYNC_ID_PATTERN='^[A-Z2-7]{7}(-[A-Z2-7]{7}){7}$'
+SYNC_PORT=22737
+
+usage() {
+  cat <<'EOT'
+Usage: omarchy circle sync [status [--json] | open | setup]
+
+Keeps ~/Circle the same on every machine in your Circle, straight between them
+and without a cloud account. When a file is replaced or deleted elsewhere, its
+last version stays in ~/Circle/.stversions for 30 days.
+
+Subcommands:
+  status [--json]  Show whether ~/Circle is up to date and which machines are connected
+  open             Open ~/Circle in your file manager, and get its files back if it's gone
+  setup            Install Syncthing and open its port. Runs by itself after you add
+                   the first machine, unless it needs your password
+EOT
+}
+
+has_peers() {
+  [[ -s $CIRCLE_CONFIG ]] && jq -e '.peers != {}' "$CIRCLE_CONFIG" >/dev/null
+}
+
+# Where the service runs it from.
+is_installed() {
+  [[ -x ${OMARCHY_SYNCTHING:-/usr/bin/syncthing} ]]
+}
+
+is_set_up() {
+  is_installed && [[ -e $SYNC_HOME/port-open ]]
+}
+
+mark_port_changing() {
+  touch "$SYNC_HOME/port-opening"
+  rm -f -- "$SYNC_HOME/port-open"
+}
+
+# Whether sudo works without a password, not counting one typed a moment ago.
+sudo_is_free() {
+  sudo -k -n true 2>/dev/null
+}
+
+# ufw keeps one rule for the same traffic, so one that someone else made would be
+# replaced by ours, or deleted as if it were. Those stay as they are.
+change_firewall() { # allow, or --force delete allow
+  local rules from rule ours
+  rules=$(sudo ufw show added) || return 1
+  local networks=("in on tailscale0" "from 192.168.0.0/16" "from 10.0.0.0/8" "from 172.16.0.0/12")
+  # ufw refuses these when it leaves IPv6 alone.
+  ! grep -qi '^IPV6=yes' "${OMARCHY_UFW_DEFAULTS:-/etc/default/ufw}" 2>/dev/null || networks+=("from fe80::/10" "from fc00::/7")
+  for from in "${networks[@]}"; do
+    rule="$from to any port $SYNC_PORT proto tcp"
+    ours="ufw allow $rule comment 'omarchy-circle-sync'"
+    if grep -xF -- "$ours" <<<"$rules" >/dev/null; then
+      [[ $1 != "allow" ]] || continue
+    elif [[ $1 != "allow" ]] || sed -E 's/ log(-all)? / /' <<<"$rules" | grep -E -- "^ufw (allow|deny|reject|limit) $rule" >/dev/null; then
+      continue
+    fi
+    sudo ufw "$@" $rule comment omarchy-circle-sync >/dev/null || return 1
+  done
+}
+
+notify_setup() { # password or failed: why it needs someone
+  omarchy-notification-send --sticky -g "󰉋" "$(omarchy-i18n circle.syncSetupTitle)" "$(omarchy-i18n circle.syncSetupBody)" \
+    --exec omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup" >/dev/null 2>&1 &&
+    echo "$1" >"$SYNC_HOME/asked"
+}
+
+# Nothing is installed or opened on a machine without a Circle. The first other
+# machine can come from anywhere, so when this takes a password, or fails, say so
+# with a notification. Once is enough, since the panel says it too. While nobody is
+# logged in it waits: there's no one to tell, and logind would cut an install off.
+start_setup() {
+  local asked=""
+  [[ ! -e $SYNC_HOME/asked ]] || asked=$(<"$SYNC_HOME/asked")
+  [[ $asked != "failed" ]] && systemctl --user is-active --quiet graphical-session.target || return 0
+  if sudo_is_free; then
+    # Not from here, where an install that takes long would be cut off.
+    systemd-run --user --quiet --collect --unit=omarchy-circle-sync-setup --setenv=OMARCHY_PATH="$OMARCHY_PATH" --setenv=PATH="$PATH" \
+      "$OMARCHY_PATH/bin/omarchy-circle-sync" setup --notify
+  elif [[ -z $asked ]]; then
+    notify_setup password
+  fi >/dev/null 2>&1 9>&- || true
+}
+
+cmd_setup() { # --open: show ~/Circle afterwards, even if setup fails
+  local open=""
+  if [[ ${1:-} == "--open" ]]; then
+    open="open"
+    trap open_folder EXIT
+  fi
+  if ! has_peers; then
+    echo "omarchy-circle-sync: add a machine to your Circle first." >&2
+    exit 1
+  fi
+  install -d -m 700 "$SYNC_HOME"
+  # The panel, a notification and Circle itself can all start this.
+  exec 8>"$SYNC_HOME/.setup.lock"
+  flock -x 8
+  if ! is_set_up; then
+    echo "Setting up ~/Circle: installing Syncthing and opening port $SYNC_PORT to your tailnet and local network."
+  fi
+  if ! is_installed && ! omarchy-pkg-add syncthing; then
+    echo "omarchy-circle-sync: couldn't install Syncthing. Try again after: omarchy update" >&2
+    exit 1
+  fi
+  # Ask for the password now, since Circle's refreshes wait for the lock below.
+  if ! sudo true; then
+    echo "omarchy-circle-sync: opening port $SYNC_PORT takes your password." >&2
+    exit 1
+  fi
+  # Serialize firewall changes with last-peer cleanup, including its roster check.
+  exec 9>"$SYNC_HOME/.lock"
+  flock -x 9
+  if ! has_peers; then
+    echo "omarchy-circle-sync: there's no other machine in your Circle any more." >&2
+    exit 1
+  fi
+  # Even if it was open before, since a firewall can be reset. An interrupted setup
+  # can leave rules to remove without being ready to sync.
+  mark_port_changing
+  if ! change_firewall allow; then
+    change_firewall --force delete allow && rm -f -- "$SYNC_HOME/port-opening"
+    echo "omarchy-circle-sync: couldn't open port $SYNC_PORT." >&2
+    exit 1
+  fi
+  mv "$SYNC_HOME/port-opening" "$SYNC_HOME/port-open"
+  rm -f -- "$SYNC_HOME/asked"
+  exec 9>&-
+  cmd_reconcile "$open"
+  # Tell the others this machine is ready, rather than on their next refresh.
+  "$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet || true
+  echo "~/Circle now syncs with your other machines."
+}
+
+# Create this machine's Syncthing identity and tell the others its device ID.
+share_identity() {
+  [[ -r $SYNC_HOME/cert.pem ]] || syncthing generate --home "$SYNC_HOME" >/dev/null || return 1
+  [[ -s $SYNC_HOME/api.key ]] || (umask 077 && od -An -N16 -tx1 /dev/urandom | tr -d ' \n' >"$SYNC_HOME/api.key") || return 1
+  SYNC_ID=$(syncthing device-id --home "$SYNC_HOME")
+  [[ $SYNC_ID =~ $SYNC_ID_PATTERN ]] || return 1
+
+  [[ $(jq -r '.self.shared.sync // ""' "$CIRCLE_CONFIG") != "$SYNC_ID" ]] || return 0
+  # Not circle_change, which would run this very command again and wait for it.
+  circle_jq_update --arg id "$SYNC_ID" --argjson now "$(date +%s)" "$CIRCLE_JQ_DEFS"'
+    .self.shared.sync = $id | .self.updated_at = ([$now, (.self.updated_at | num) + 1] | max)
+  '
+}
+
+# Print Syncthing's configuration for the machines in circle.json.
+sync_config() {
+  jq -r --arg me "$SYNC_ID" --arg id_pattern "$SYNC_ID_PATTERN" --arg folder "$SYNC_FOLDER" \
+    --arg socket "$SYNC_SOCKET" --arg api_key "$(<"$SYNC_HOME/api.key")" --argjson port "$SYNC_PORT" '
+    # Whether every machine in the Circle has an address for it. Only the machine that
+    # added it by IP address knows that one.
+    def listed: any((.tailscale_ip | strings | . != ""), (.lan_host | strings | endswith(".local")); .);
+    (.self | listed) as $self_listed |
+    ([.peers | to_entries[] | {
+        id: (.value.shared.sync | strings | select(test($id_pattern) and . != $me)),
+        name: .key,
+        listed: (.value | listed),
+        # Syncthing tries them all, and checks the device ID of whoever answers.
+        hosts: ([.value | .lan_host, .tailscale_ip, .ssh_host | strings | select(. != "")] | unique)
+      }] | unique_by(.id)) as $peers |
+    @html "<configuration version=\"51\">
+    <folder id=\"circle\" label=\"Circle\" path=\"\($folder)\" type=\"sendreceive\" rescanIntervalS=\"3600\" fsWatcherEnabled=\"true\">",
+    (($me, $peers[].id) | @html "        <device id=\"\(.)\"></device>"),
+    "        <versioning type=\"trashcan\">
+            <param key=\"cleanoutDays\" val=\"30\"></param>
+        </versioning>
+    </folder>",
+    @html "    <device id=\"\($me)\" name=\"\(.self.name)\" compression=\"metadata\"></device>",
+    ($peers[] |
+      @html "    <device id=\"\(.id)\" name=\"\(.name)\" compression=\"metadata\">",
+      # Two machines that dial each other at the same moment both fail, again and
+      # again. So only the one with the higher ID dials, and the other one listens,
+      # or the other way around when only the higher one can be found by everyone.
+      (if ($me > .id and (.listed or ($self_listed | not))) or ($me < .id and .listed and ($self_listed | not)) then .hosts[] | if contains(":") then "[\(.)]" else . end | "tcp://\(.):\($port)" else "dynamic" end |
+        @html "        <address>\(.)</address>"),
+      "    </device>"),
+    @html "    <gui enabled=\"true\">
+        <address>\($socket)</address>
+        <apikey>\($api_key)</apikey>
+        <unixSocketPermissions>0600</unixSocketPermissions>
+    </gui>
+    <options>
+        <listenAddress>tcp://:\($port)</listenAddress>
+        <globalAnnounceEnabled>false</globalAnnounceEnabled>
+        <localAnnounceEnabled>false</localAnnounceEnabled>
+        <relaysEnabled>false</relaysEnabled>
+        <natEnabled>false</natEnabled>
+        <urAccepted>-1</urAccepted>
+        <crashReportingEnabled>false</crashReportingEnabled>
+    </options>
+</configuration>"
+  ' "$CIRCLE_CONFIG"
+}
+
+# One that can't be set up is stopped, since it may still let in a machine that
+# was removed.
+stop_broken() {
+  systemctl --user stop "$SYNC_SERVICE" >/dev/null 2>&1 || true
+  rm -f -- "$SYNC_HOME/applied.sha256" "$SYNC_HOME/config.xml"
+  echo "omarchy-circle-sync: couldn't start Syncthing, so ~/Circle isn't syncing." >&2
+  exit 1
+}
+
+# 5 means systemd doesn't know the service, so there's nothing to stop.
+stop_sync() {
+  systemctl --user stop "$SYNC_SERVICE" 2>/dev/null || (( $? == 5 ))
+}
+
+# Make Syncthing match circle.json: running while there are other machines, and
+# with just those. Circle runs this whenever its machines change, and every few
+# minutes, so whatever went wrong is put right.
+#
+# Syncthing stops when .stfolder is gone, so a ~/Circle that got deleted or isn't
+# mounted doesn't count as deleting every file on the other machines. It stays that
+# way until someone opens it, which starts over without the old index and so gets the
+# files back. Syncthing has to be stopped first, or it would see an empty folder.
+#
+# This runs in a subshell, so the lock is gone before a file manager could inherit it.
+cmd_reconcile() (
+  local unit_src="$OMARCHY_PATH/default/systemd/user/$SYNC_SERVICE"
+  # SSH, the desktop and the user manager can each have a different XDG_CONFIG_HOME.
+  local unit_dst="$HOME/.config/systemd/user/$SYNC_SERVICE"
+  local applied="$SYNC_HOME/applied.sha256" config checksum tmp
+
+  circle_ensure_config
+  install -d -m 700 "$SYNC_HOME" "$CIRCLE_RUNTIME_DIR"
+  exec 9>"$SYNC_HOME/.lock"
+  flock -x 9
+  trap '(( $? == 0 )) || stop_broken' EXIT
+  trap 'exit 1' HUP INT TERM
+
+  if [[ ${1:-} == "open" && ! -e $SYNC_FOLDER/.stfolder ]] && compgen -G "$SYNC_HOME/index-v*" >/dev/null; then
+    stop_sync
+    rm -rf -- "$SYNC_HOME"/index-v*
+  fi
+
+  if ! has_peers; then
+    # The unit needs config.xml, so it can't start again even if disabling it fails.
+    rm -f -- "$applied" "$SYNC_HOME/config.xml" "$SYNC_HOME/asked"
+    local disable_status=0
+    # Not by its unit, which over SSH can seem to be missing when XDG_CONFIG_HOME differs.
+    [[ ! -e $SYNC_HOME/cert.pem ]] || systemctl --user disable --now "$SYNC_SERVICE" || disable_status=$?
+    # Without free sudo the port stays open, with nothing listening on it.
+    if [[ -e $SYNC_HOME/port-open || -e $SYNC_HOME/port-opening ]] && sudo_is_free; then
+      mark_port_changing
+      ! change_firewall --force delete allow || rm -f -- "$SYNC_HOME/port-opening"
+    fi
+    return "$disable_status"
+  fi
+  if ! is_set_up; then
+    # Syncthing keeps running when its package is removed, with the machines it knew.
+    rm -f -- "$applied" "$SYNC_HOME/config.xml"
+    [[ ! -e $SYNC_HOME/cert.pem ]] || stop_sync
+    start_setup
+    return 0
+  fi
+
+  share_identity
+  compgen -G "$SYNC_HOME/index-v*" >/dev/null || mkdir -p "$SYNC_FOLDER/.stfolder"
+
+  config=$(sync_config)
+  checksum=$(cat "$unit_src" - <<<"$config" | sha256sum)
+  if [[ -r $applied && $(<"$applied") == "$checksum" ]] && systemctl --user is-active --quiet "$SYNC_SERVICE"; then
+    return 0
+  fi
+
+  rm -f -- "$applied"
+  tmp=$(umask 077 && mktemp "$SYNC_HOME/config.XXXXXX")
+  printf '%s\n' "$config" >"$tmp"
+  mv "$tmp" "$SYNC_HOME/config.xml"
+  install -Dm644 "$unit_src" "$unit_dst"
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
+  systemctl --user enable --quiet "$unit_dst" 2>/dev/null
+  systemctl --user restart "$SYNC_SERVICE" >/dev/null 2>&1
+  printf '%s\n' "$checksum" >"$applied"
+  circle_notify_shell
+)
+
+# Without the locks, which the file manager would hold for as long as it's open.
+open_folder() {
+  (circle_restore_locale; exec setsid xdg-open "$SYNC_FOLDER") >/dev/null 2>&1 8>&- 9>&- &
+}
+
+cmd_open() {
+  mkdir -p "$SYNC_FOLDER"
+  if has_peers && ! is_set_up; then
+    # That terminal asks for a password, so the file manager can't open on top of it
+    # and take the keyboard. It opens when setup is over.
+    (circle_restore_locale; exec omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup --open") >/dev/null 2>&1 &
+    return 0
+  fi
+  # Local files stay accessible even if restoring sync fails.
+  trap open_folder EXIT
+  cmd_reconcile open
+}
+
+api_get() {
+  curl -fsS --max-time 3 --unix-socket "$SYNC_SOCKET" -H "X-API-Key: $(<"$SYNC_HOME/api.key")" \
+    "http://localhost$1" 2>/dev/null || echo "{}"
+}
+
+cmd_status() {
+  local running=false set_up=false db="{}" connections="{}" status config='{"peers":{}}'
+  [[ ! -s $CIRCLE_CONFIG ]] || config=$(<"$CIRCLE_CONFIG")
+  if systemctl --user is-active --quiet "$SYNC_SERVICE" 2>/dev/null; then
+    running=true
+    db=$(api_get "/rest/db/status?folder=circle")
+    connections=$(api_get "/rest/system/connections")
+  fi
+
+  ! is_set_up || set_up=true
+
+  # Syncthing answers with a state once it has looked at the folder.
+  status=$(jq --argjson running "$running" --argjson set_up "$set_up" --argjson db "$db" --argjson conn "$connections" '
+    (.peers != {}) as $enabled |
+    any(.peers[]; $conn.connections[.shared.sync | strings]?.connected == true) as $connected | ($db.state // "starting") as $state | ($db.needTotalItems // 0) as $need |
+    {
+      enabled: $enabled,
+      active: ($enabled and $running),
+      busy: ($enabled and $running and ($state | IN("idle", "error") | not)),
+      error: ($enabled and (($running | not) or $state == "error")),
+      summary: (
+        if ($enabled | not) then "no other machines"
+        elif ($set_up | not) then "needs setup"
+        elif ($running | not) then "not running"
+        elif $state == "error" then "can\u0027t read ~/Circle"
+        elif $state == "starting" then "starting…"
+        elif $state == "scanning" then "scanning…"
+        elif $need > 0 then "\($need) pending"
+        elif $state == "idle" and ($connected | not) then "no machines connected"
+        elif $state == "idle" then "up to date"
+        else "syncing…" end
+      ),
+      peers: [.peers | to_entries[] |
+        (.value.shared.sync | strings // "") as $id |
+        ($conn.connections[$id].connected == true) as $connected |
+        {name: .key, connected: $connected}]
+    }
+  ' <<<"$config")
+
+  if [[ ${1:-} == "--json" ]]; then
+    # For the panel, which shows it in the user's language.
+    local summary
+    summary=$(jq -r .summary <<<"$status")
+    case "$summary" in
+    "no other machines") summary=$(omarchy-i18n circle.syncAlone) ;;
+    "needs setup") summary=$(omarchy-i18n circle.syncNeedsSetup) ;;
+    "not running") summary=$(omarchy-i18n circle.syncNotRunning) ;;
+    "can't read"*) summary=$(omarchy-i18n circle.syncUnreadable) ;;
+    "starting…") summary=$(omarchy-i18n circle.syncStarting) ;;
+    "scanning…") summary=$(omarchy-i18n circle.syncScanning) ;;
+    *" pending") summary=$(omarchy-i18n --count "${summary%%[^0-9]*}" circle.syncPending "${summary%%[^0-9]*}") ;;
+    "no machines connected") summary=$(omarchy-i18n circle.syncNotConnected) ;;
+    "up to date") summary=$(omarchy-i18n circle.syncUpToDate) ;;
+    *) summary=$(omarchy-i18n circle.syncBusy) ;;
+    esac
+    jq --arg summary "$summary" '.summary = $summary' <<<"$status"
+  else
+    jq -r '"~/Circle: \(.summary)", (.peers[] | "  \(.name): \(if .connected then "connected" else "not connected" end)")' <<<"$status"
+  fi
+}
+
+case "${1:-status}" in
+status) cmd_status "${2:-}" ;;
+open) cmd_open ;;
+setup)
+  if [[ ${2:-} == "--notify" ]]; then
+    "$0" setup || ! has_peers || notify_setup failed
+  else
+    cmd_setup "${2:-}"
+  fi
+  ;;
+reconcile) cmd_reconcile "${2:-}" ;;
+-h | --help) usage ;;
+*)
+  echo "omarchy-circle-sync: unknown subcommand '$1'. Try --help." >&2
+  exit 2
+  ;;
+esac

@@ -156,6 +156,8 @@ Additional capabilities plug in as normal packages installing manifests under `/
 
 To hand off a one-off file to a Circle machine, click the send button on its row (or press `s`), or run `omarchy circle drop <machine> [file...]`. Sent files land in the other computer's `~/Downloads` without overwriting existing ones and announce themselves with a notification.
 
+Once you add your first machine, every machine in your Circle keeps `~/Circle` the same. Setting that up installs Syncthing and opens its port in the firewall, so you may get a notification asking you to finish it with your password. After that, put a file there on one and it shows up on the others. It goes straight between your machines with no cloud account, and when a file is replaced or deleted on another machine, its last version stays in `~/Circle/.stversions` for 30 days. If you delete the whole folder by accident, open it from the Circle panel (or run `omarchy circle sync open`) to get the files back.
+
 ## Other VPNs
 
 Tailscale and NordVPN have installers under _Install > Service_ (see [commercial apps and services](22-commercial-apps-services.md)). For a VPN your employer or provider hands you as a config file, you use NetworkManager directly from the terminal. The network panel doesn't list VPN connections, so turning them on and off happens there too.

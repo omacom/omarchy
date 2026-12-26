@@ -218,6 +218,10 @@ esac
 STUB
 chmod +x "$test_dir/bin"/*
 
+# Sync must neither start setup nor send a desktop notification during rekey.
+ln -s /usr/bin/false "$test_dir/bin/sudo"
+ln -s /usr/bin/true "$test_dir/bin/busctl"
+
 # Edit a Circle by hand.
 edit_circle() { # file, jq arguments
   jq "${@:2}" "$1" >"$1.tmp" && mv "$1.tmp" "$1"
@@ -269,7 +273,7 @@ rm -f "$HOME/.ssh/id_tpm.pub" "$XDG_RUNTIME_DIR/ssh-tpm-agent.sock"
 pass "Circle keeps the session SSH agent after the TPM probe fails"
 
 # A long private fallback path must still allow ordinary SSH connections.
-env -u XDG_RUNTIME_DIR XDG_STATE_HOME="$HOME/$(printf '%080d' 0)" \
+env -u XDG_RUNTIME_DIR XDG_STATE_HOME="$HOME/$(printf '%080d' 0)" PATH="$test_dir/bin:$PATH" \
   "$ROOT/bin/omarchy-circle-rekey" >/dev/null
 ssh_settings=$(ssh -G -F "$ssh_cfg" nyc-a2 2>/dev/null)
 grep -qxF 'controlmaster false' <<<"$ssh_settings" ||

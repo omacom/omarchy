@@ -184,10 +184,12 @@ Item {
   }
 
   function openPluginService(plugin) {
-    if (!plugin || !plugin.service || !plugin.service.openCommand || plugin.service.openCommand.length === 0) return
-    if (!serviceState(plugin.id).enabled) return
+    if (!plugin || !plugin.service || !plugin.service.openCommand || plugin.service.openCommand.length === 0) return false
+    if (!serviceState(plugin.id).enabled) return false
     var argv = Model.expandPluginCommand(plugin.service.openCommand, null)
-    if (argv.length > 0) Util.execArgv(argv)
+    if (argv.length === 0) return false
+    Util.execArgv(argv)
+    return true
   }
 
   function openAddPicker() {
