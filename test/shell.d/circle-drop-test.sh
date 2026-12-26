@@ -72,8 +72,8 @@ if [[ \${MOCK_SSH_MODE:-add} == "refuse" ]]; then
 fi
 if [[ \${MOCK_SSH_MODE:-add} == "drop" ]]; then
   sender=\$(jq -r .self.name "$XDG_CONFIG_HOME/omarchy/circle.json")
-  [[ \$1 == "-F" && \$2 == "$XDG_CONFIG_HOME/omarchy/circle/ssh_config" && \$3 == "-T" && \$4 == "nyc-a2" &&
-    \$5 == "omarchy-circle-receive \$sender" ]] || exit 1
+  [[ \$1 == "-F" && \$2 == "$XDG_CONFIG_HOME/omarchy/circle/ssh_config" && \$3 == "-S" && \$4 == none &&
+    \$5 == "-o" && \$7 == "-T" && \$8 == "nyc-a2" && \$9 == "omarchy-circle-receive \$sender" ]] || exit 1
   exec "$ROOT/bin/omarchy-circle-receive" "\$sender"
 fi
 cat <<EOF
@@ -286,7 +286,13 @@ jq --arg key "$peer_key" '.peers["renamed-a2"] = (.peers["nyc-a2"] + {name: "ren
 cat "$test_dir/swapped" >"$circle_json"
 printf '%s\0' "$test_dir/peer.pub"
 STUB
-printf '#!/bin/bash\ncat >/dev/null\necho "$4" >%q\n' "$test_dir/sent-to" >"$test_dir/bin/ssh"
+cat >"$test_dir/bin/ssh" <<STUB
+#!/bin/bash
+pins=\$(/usr/bin/ssh -G "\$@" 2>/dev/null | sed -n 's/^userknownhostsfile //p')
+grep -Fxq "circle-renamed-a2 $host_key" "\$pins" || exit 1
+cat >/dev/null
+echo "\$8" >"$test_dir/sent-to"
+STUB
 run_circle drop nyc-a2 >/dev/null
 [[ $(<"$test_dir/sent-to") == "renamed-a2" ]] || fail "Drop sends to the machine that was picked, whatever it's called now" "$(<"$test_dir/sent-to")"
 pass "files go to the machine that was picked"

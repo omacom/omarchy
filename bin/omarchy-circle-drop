@@ -143,7 +143,9 @@ else
   WHAT=$(omarchy-i18n --count "${#SEND_NAMES[@]}" circle.dropFileCount "${#SEND_NAMES[@]}")
 fi
 
-if SAVED=$(stream_files 2>"$STAGE_DIR/stream.err" | ssh -F "$CIRCLE_SSH_CONFIG" -T "$PEER" "$REMOTE_CMD" 2>"$STAGE_DIR/ssh.err"); then
+# A refresh can still reassign the name before SSH connects. Require the selected key on a fresh connection.
+printf 'circle-%s %s\n' "$PEER" "$PEER_KEY" >"$STAGE_DIR/known_hosts"
+if SAVED=$(stream_files 2>"$STAGE_DIR/stream.err" | ssh -F "$CIRCLE_SSH_CONFIG" -S none -o "UserKnownHostsFile=\"$STAGE_DIR/known_hosts\"" -T "$PEER" "$REMOTE_CMD" 2>"$STAGE_DIR/ssh.err"); then
   echo "Sent $WHAT to $PEER."
   sed 's/^/  /' <<<"$SAVED"
   notify "$(omarchy-i18n circle.dropSent "$PEER")" --body-text "$WHAT"
