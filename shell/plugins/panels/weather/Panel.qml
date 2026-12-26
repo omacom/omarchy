@@ -155,6 +155,9 @@ Panel {
   readonly property string tempUnit:        "°" + (useImperial ? "F" : "C")
   readonly property string reportFeels:     current ? formatTemp(useImperial ? current.FeelsLikeF : current.FeelsLikeC) : ""
   readonly property string reportWind:      current ? (useImperial ? (displayNumber(current.windspeedMiles) + " mph") : (displayNumber(current.windspeedKmph) + " km/h")) : ""
+  // The one-line reading a right-click on the bar icon sends as a notification.
+  readonly property string status: current && reportLocation ? Commons.I18n.t("weather.status").arg(reportLocation).arg(reportTempNum + tempUnit).arg(reportWind)
+                                                             : Commons.I18n.t("weather.unavailable")
   readonly property string reportHumidity:  current ? (displayNumber(current.humidity) + "%") : ""
 
   // The report's numbers arrive as strings ("13"), and blank when missing.

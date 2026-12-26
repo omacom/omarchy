@@ -42,6 +42,11 @@ assertEqual(
   'polkit translates the fingerprint setup policy message through the shell catalog'
 )
 assertEqual(
+  polkit.authorizationLabel('Change how your disk is locked', key => key === 'disklock.authorize' ? 'Skift disklås' : key),
+  'Skift disklås',
+  'polkit translates the disk lock policy message through the shell catalog'
+)
+assertEqual(
   polkit.promptProgram('Set up fingerprint authentication'),
   '',
   'fingerprint setup policy message hides the command line'
