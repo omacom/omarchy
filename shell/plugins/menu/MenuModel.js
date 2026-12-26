@@ -474,7 +474,11 @@ function matchesQuery(items, entry, query, visible, activeMenu) {
   var removeMenu = item(items, "remove")
   if (removeMenu && entry.id.indexOf("remove.") === 0 && String(activeMenu || "root").indexOf("remove") !== 0) {
     var removeText = nameSearchText(removeMenu)
-    for (var above = item(items, entry.parent); above && above !== removeMenu; above = item(items, above.parent)) removeText += " " + (above.title || "")
+    var above = item(items, entry.parent)
+    for (var guard = 0; above && above !== removeMenu && guard < 32; guard++) {
+      removeText += " " + (above.title || "")
+      above = item(items, above.parent)
+    }
     if (!terms.some(function(term) { return termPrefixesWord(singular(term), removeText) })) return false
   }
 
