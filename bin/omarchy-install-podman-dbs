@@ -1,0 +1,117 @@
+#!/bin/bash
+
+# omarchy:summary=Install development databases as rootless Podman Quadlet services
+# omarchy:args=[MySQL|PostgreSQL|Redis|MongoDB|MariaDB|MSSQL...]
+
+set -euo pipefail
+
+options=("MySQL" "PostgreSQL" "Redis" "MongoDB" "MariaDB" "MSSQL")
+
+if (( $# == 0 )); then
+  choice=$(printf "%s\n" "${options[@]}" | gum choose --header "$(omarchy-i18n docker.selectDatabase)") || exit 130
+  choices=("$choice")
+else
+  choices=("$@")
+fi
+
+if (( EUID == 0 )); then
+  echo "Run this command as your desktop user." >&2
+  exit 1
+fi
+systemctl --user show-environment >/dev/null
+podman --remote=false info >/dev/null
+
+quadlet_dir="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd"
+service_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+mkdir -p "$quadlet_dir"
+# Serialize this installer; existing user files are never replaced.
+exec {install_lock}>"$quadlet_dir/.omarchy-databases.lock"
+flock "$install_lock"
+
+names=()
+declare -A selected=()
+for db in "${choices[@]}"; do
+  case $db in
+    MySQL) name=mysql8 ;;
+    PostgreSQL) name=postgres18 ;;
+    MariaDB) name=mariadb11 ;;
+    Redis) name=redis ;;
+    MongoDB) name=mongodb ;;
+    MSSQL) name=mssql ;;
+    *) echo "Unknown database: $db" >&2; exit 1 ;;
+  esac
+  if [[ ! -v selected[$name] ]]; then
+    names+=("$name")
+    selected[$name]=1
+  fi
+done
+
+# A stopped peer can still claim 3306 at the next login. Only accept an
+# existing definition if its localhost port has unambiguously been changed.
+if [[ -v selected[mysql8] || -v selected[mariadb11] ]]; then
+  peer=mysql8
+  if [[ -v selected[mysql8] ]]; then
+    peer=mariadb11
+  fi
+  definition="$quadlet_dir/omarchy-db-$peer.container"
+  if [[ -v selected[$peer] ]]; then
+    echo "MySQL and MariaDB both use localhost port 3306. Install one, then configure a different port before adding the other." >&2
+    exit 1
+  elif [[ -e $definition || -L $definition ]]; then
+    mapping=$(sed -nE 's/^[[:space:]]*PublishPort[[:space:]]*=[[:space:]]*//p' "$definition")
+    if [[ ! $mapping =~ ^127\.0\.0\.1:([0-9]{1,5}):3306(/tcp)?$ ]] || (( 10#${BASH_REMATCH[1]} == 3306 )); then
+      echo "Check $definition and configure a different localhost port before adding another database on 3306." >&2
+      exit 1
+    fi
+  else
+    load_state=$(systemctl --user show "omarchy-db-$peer.service" --property=LoadState --value)
+    if [[ $load_state != "not-found" ]]; then
+      echo "Check omarchy-db-$peer.service before adding another database on localhost port 3306." >&2
+      exit 1
+    fi
+  fi
+fi
+
+# Preflight every choice before creating definitions or starting a database.
+containers=$(podman --remote=false ps --all --format '{{.Names}}')
+volumes=$(podman --remote=false volume ls --format '{{.Name}}')
+for name in "${names[@]}"; do
+  unit="omarchy-db-$name"
+  if [[ -e $quadlet_dir/$unit.container || -L $quadlet_dir/$unit.container ||
+        -e $quadlet_dir/$unit-data.volume || -L $quadlet_dir/$unit-data.volume ||
+        -e $service_dir/$unit.service.d || -L $service_dir/$unit.service.d ]] ||
+    grep -Fxq -e "$name" -e "$unit" <<<"$containers" ||
+    grep -Fxq "$unit-data" <<<"$volumes"; then
+    echo "An existing $name container, volume, or Quadlet definition needs your attention; nothing has been replaced." >&2
+    exit 1
+  fi
+  load_state=$(systemctl --user show "$unit.service" --property=LoadState --value)
+  if [[ $load_state != "not-found" ]]; then
+    echo "$unit.service already exists; manage it with systemctl --user." >&2
+    exit 1
+  fi
+done
+
+umask 077
+templates="$OMARCHY_PATH/default/podman/databases"
+mkdir -p "$service_dir"
+for name in "${names[@]}"; do
+  unit="omarchy-db-$name"
+  (
+    # Never replace a file created after preflight. Keep the same descriptor
+    # through startup, even if someone edits the path during the image pull.
+    set -o noclobber
+    cat "$templates/$unit-data.volume" >"$quadlet_dir/$unit-data.volume"
+    mkdir "$service_dir/$unit.service.d"
+    cat "$templates/lifecycle.conf" >"$service_dir/$unit.service.d/10-omarchy-lifecycle.conf"
+    exec {definition_fd}>"$quadlet_dir/$unit.container"
+    cat "$templates/$unit.container" >&"$definition_fd"
+    systemctl --user daemon-reload
+    # A failed start retains the definition and data for inspection, but
+    # cannot keep retrying or take a port from another service at login.
+    systemctl --user start "$unit.service"
+    cat "$templates/autostart.conf" >&"$definition_fd"
+  )
+  echo "Started $unit.service. Logs: journalctl --user -u $unit.service"
+done
+systemctl --user daemon-reload

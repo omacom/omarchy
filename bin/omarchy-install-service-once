@@ -1,16 +1,26 @@
 #!/bin/bash
 
-# omarchy:summary=Install the ONCE service, enable its background service, and launch the TUI.
+# omarchy:summary=Install ONCE with a rootless user service and launch its TUI
+# omarchy:requires-sudo=true
 
-set -e
+set -euo pipefail
 
-echo "Installing ONCE..."
-omarchy-pkg-add-curated once-bin
+if (( EUID == 0 )); then
+  echo "Run this command as your desktop user, without sudo." >&2
+  exit 1
+fi
 
-echo "Enabling ONCE background service..."
-omarchy-apply-app-setup once
+"$OMARCHY_PATH/default/once/check-legacy.sh"
+systemctl --user show-environment >/dev/null
+omarchy-pkg-add-curated once-rootless
+systemctl --user daemon-reload
+omarchy-launch-once list
+# Wait for the background runner itself before persisting login startup.
+systemctl --user start omarchy-once.service
+systemctl --user enable podman-restart.service
+sudo loginctl enable-linger "$(id -un)"
+systemctl --user enable omarchy-once.service
 
-echo -e "\nLaunching ONCE..."
-# It drives Docker, which is as good as root, so opening it asks for the password,
-# as the Docker TUI does.
-exec omarchy-sudo-prompt /usr/bin/env TERM="${TERM:-xterm-256color}" once
+echo "ONCE runs as your user. Local apps use http://<app>.localhost:8080."
+echo "Existing ONCE namespaces and rootful application data are not moved by this installer."
+exec omarchy-launch-once

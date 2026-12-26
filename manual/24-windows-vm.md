@@ -13,7 +13,7 @@ Then:
 
 1. Pick _Install > Windows_ from the Omarchy menu (`Super + Space`).
 2. Answer how much RAM, how many CPU cores, and how much disk to hand over (64GB or more is the sensible floor).
-3. Pick a Windows username and password. Leave those blank and you get `docker` / `admin`.
+3. Pick a Windows username and password. Leave those blank and you get `omarchy` / `admin`. An existing VM keeps its original credentials.
 4. Wait for the download. 10-15 minutes is normal, and you can follow the progress in the browser at `http://127.0.0.1:8006`. The browser prompts for the same username and password before opening the console.
 
 ![A Windows desktop with Outlook open, running in a window on Omarchy](images/windows-vm.webp)
@@ -52,6 +52,8 @@ If this computer shipped with Windows, the OEM key is still in firmware even aft
 
 To change the resource allocation later, run `omarchy windows vm install` in a terminal, which rewrites the VM's configuration from your answers.
 
-The VM's Docker Compose file lives at `/var/lib/omarchy/windows/docker-compose.yml` and is owned by root, so a process running as you can't rewrite it. If you need to hand-edit it (for example to mount a USB device), edit it with `sudo` and see all the options on [the Dockur Windows project](https://github.com/dockur/windows).
+Windows uses rootful Podman for KVM and asks for authorization. If an update kept Docker for a project that needs manual transfer, `omarchy windows vm status` and `omarchy windows vm stop` still work. Finish [moving your containers](31-development-tools.md#moving-existing-containers) before installing, launching or removing Windows, so two engines never write to the same disk.
+
+The VM's Compose file lives at `/var/lib/omarchy/windows/docker-compose.yml` and is owned by root, so a process running as you can't rewrite it. If you need to hand-edit it (for example to mount a USB device), edit it with `sudo` and see all the options on [the Dockur Windows project](https://github.com/dockur/windows).
 
 To get rid of the whole thing, use _Remove > Windows_ from the Omarchy menu. That deletes the VM's disk in `~/.windows` and everything installed inside Windows, so copy anything you need out of the VM first. Your shared `~/Windows` folder is left alone.

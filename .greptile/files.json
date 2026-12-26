@@ -110,6 +110,28 @@
       ]
     },
     {
+      "path": "docs/once.md",
+      "description": "Rootless ONCE installation, service lifecycle and legacy deployment safeguards",
+      "scope": [
+        "bin/omarchy-*once*",
+        "default/once/**",
+        "default/systemd/user/omarchy-once.service",
+        "test/shell.d/once-*"
+      ]
+    },
+    {
+      "path": "docs/podman-migration.md",
+      "description": "Safe Docker workload transfer, incompatible project networks and recovery on Podman",
+      "scope": [
+        "bin/omarchy-migrate-docker",
+        "bin/omarchy-*podman*",
+        "bin/omarchy-windows-vm",
+        "default/podman/**",
+        "migrations/1788886195.sh",
+        "test/shell.d/podman-*"
+      ]
+    },
+    {
       "path": "docs/menu.md",
       "description": "Menu schema, guards, providers and select/input modes",
       "scope": [

@@ -1,0 +1,269 @@
+#!/bin/bash
+
+# omarchy:summary=Transfer compatible local Docker workloads to rootless Podman and replace Docker Engine
+# omarchy:args=[--keep-networks|--update]
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+mode=${1:-}
+if (( $# > 1 )) || { (( $# == 1 )) && [[ $mode != "--keep-networks" && $mode != "--update" ]]; }; then
+  echo "Usage: omarchy migrate docker [--keep-networks|--update]" >&2
+  exit 2
+fi
+
+transfer_request="${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}/docker-transfer"
+if [[ $mode == "--update" && ! -f $transfer_request ]]; then
+  echo "No Docker transfer is queued. For a manual transfer, run omarchy migrate docker." >&2
+  exit 1
+fi
+
+# Only the update runner can leave a known manual transfer queued. Never
+# classify a command's exit status as a deferral after preflight.
+manual_transfer() {
+  echo "Docker and its data have been retained. Resolve the reported blockers, then run: omarchy migrate docker" >&2
+  if [[ $mode == "--update" ]]; then
+    exit 0
+  else
+    exit 1
+  fi
+}
+
+# sudo-run upgrades drop the session environment when returning to this user.
+# Pin the local user runtime before Podman opens its database or Docker changes.
+migration_uid=$(id -u)
+if (( migration_uid == 0 )); then
+  echo "Run the migration as the desktop user" >&2
+  exit 1
+fi
+export XDG_RUNTIME_DIR="/run/user/$migration_uid"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+source "$OMARCHY_PATH/install/helpers/docker-compat.sh"
+if ! docker_selection=$(docker_manager_selection); then
+  echo "Log in as $USER and rerun omarchy migrate docker. Docker has not been changed." >&2
+  exit 1
+fi
+
+# Coordinate the machine-wide inventory, transfer and provider replacement
+# across desktop users. tmpfiles preserves the inode on subsequent calls.
+# /run is root-owned; desktop users can take the lock but cannot replace it.
+migration_lock_path=/run/omarchy-podman-migration.lock
+printf 'f %s 0644 root root - -\n' "$migration_lock_path" | sudo /usr/bin/systemd-tmpfiles --create -
+exec {migration_lock}<"$migration_lock_path"
+if ! flock --nonblock "$migration_lock"; then
+  echo "Another Podman migration is running. Retry omarchy migrate docker when it finishes." >&2
+  exit 1
+fi
+
+# Pacman resolves virtual providers too. A failed package database query must
+# not turn an installed engine into an apparently empty machine.
+if ! docker_provider=$(pacman -Qq docker 2>/dev/null); then
+  pacman -Qq >/dev/null
+  docker_provider=""
+fi
+
+# The old TUI wrapper is gone even when a manual transfer keeps Docker.
+# Retire only the shipped launchers, not custom or symlink-managed copies.
+docker_launcher="$HOME/.local/share/applications/Docker.desktop"
+if [[ -f $docker_launcher && ! -L $docker_launcher ]]; then
+  digest=$(sha256sum <"$docker_launcher")
+  case ${digest%% *} in
+    40547b625a95c2d6c1109bd4228ccbb1fd4df28c317e2ef5331c59ed4395aa63 | \
+    a7a03e04d0070ac7a65d922847cf57e0c4fc0c7a7c80f36666f3ffb1c08d8c64)
+      rm -- "$docker_launcher"
+      ;;
+  esac
+fi
+
+# The preflight helpers reserve EX_UNAVAILABLE for an identified workload
+# that needs its owner's intervention, not a failed inspection.
+"$OMARCHY_PATH/default/once/check-legacy.sh" || {
+  (( $? == 69 )) && manual_transfer
+  exit 1
+}
+
+# Validate existing grants and allocate safe ranges before any engine work.
+sudo python3 "$OMARCHY_PATH/default/podman/allocate-subids.py" "$USER"
+
+omarchy-pkg-add podman docker-compose podman-compose
+launchers=()
+if [[ ! -f $HOME/.local/state/omarchy/preinstalls-removed ]]; then
+  clients=(podman-tui)
+  launchers+=("Podman TUI.desktop")
+  if omarchy-hw-x86; then
+    clients+=(podman-desktop)
+    launchers+=(io.podman_desktop.PodmanDesktop.desktop)
+  fi
+  omarchy-pkg-add "${clients[@]}"
+fi
+
+# Check every workload before stopping any. Windows keeps its external disk;
+# compatible unprivileged containers transfer their images and volumes rootlessly.
+docker_installed=0
+keep_docker=0
+container_names=()
+# Only the Podman shim is already migrated. Alternate real engines need the
+# same workload inventory and verification before their provider is replaced.
+if [[ -n $docker_provider && $docker_provider != "podman-docker" ]]; then
+  docker_installed=1
+  sudo systemctl start docker.socket
+  docker_inventory=$(sudo docker --host unix:///var/run/docker.sock ps -a --no-trunc --format '{{.ID}} {{.Names}}' | sort)
+  docker_names=$(printf '%s\n' "$docker_inventory" | awk '{print $2}')
+  windows_check=0
+  if printf '%s\n' "$docker_names" | grep -qx omarchy-windows; then
+    # Older installations may not yet have the base Ruby/Psych YAML reader.
+    omarchy-pkg-add ruby
+    sudo python3 "$OMARCHY_PATH/default/podman/migrate-windows.py" --check "$USER" || windows_check=$?
+    (( windows_check == 0 || windows_check == 69 )) || exit 1
+  fi
+  mapfile -t container_names < <(printf '%s\n' "$docker_names" | sed '/^omarchy-windows$/d; /^$/d')
+  preflight=0
+  python3 "$OMARCHY_PATH/default/podman/migrate-databases.py" --check "${container_names[@]}" || preflight=$?
+  # EX_CONFIG is reserved for an otherwise eligible batch requiring its
+  # original network definitions. Inspection failures must still stop setup.
+  if (( preflight != 0 && preflight != 69 && preflight != 78 )); then
+    echo "Docker and its data have been retained. Resolve the reported errors before retrying." >&2
+    exit 1
+  elif (( windows_check == 69 || preflight == 69 )); then
+    manual_transfer
+  elif (( preflight == 78 )); then
+    [[ -n $mode ]] || manual_transfer
+    keep_docker=1
+  fi
+fi
+
+# A user mask is an explicit choice, not a reason to force-enable the API
+# on each update. A failed service-manager query is still an error.
+for unit in podman.socket podman-restart.service; do
+  state=$(systemctl --user show "$unit" --property=LoadState --value)
+  if [[ $state == "masked" ]]; then
+    echo "$unit is masked for $USER. Review it before transferring Docker workloads." >&2
+    manual_transfer
+  fi
+done
+
+podman --remote=false info >/dev/null
+sudo systemctl --global enable podman.socket podman-restart.service
+systemctl --user enable --now podman.socket
+systemctl --user enable podman-restart.service
+
+for launcher in "${launchers[@]}"; do
+  install -Dm644 "$OMARCHY_PATH/applications/$launcher" "$HOME/.local/share/applications/$launcher"
+done
+
+# Only the initial read-only check can select a side-by-side installation.
+# Never retire Docker, change its firewall, or transfer part of a project.
+if (( keep_docker )); then
+  echo "Podman is installed alongside Docker. No containers were transferred." >&2
+  echo "Recreate and verify the listed projects with their original networks and data." >&2
+  echo "After retiring those Docker containers, run: omarchy migrate docker" >&2
+  exit 0
+fi
+if ((docker_installed)); then
+  python3 "$OMARCHY_PATH/default/podman/migrate-databases.py" "${container_names[@]}"
+  if printf '%s\n' "$docker_names" | grep -qx omarchy-windows; then
+    sudo python3 "$OMARCHY_PATH/default/podman/migrate-windows.py" --stop "$USER"
+  fi
+  # A long transfer is not a lock on the Docker daemon. Confirm every completed
+  # source still matches its receipt, and catch added/replaced/renamed containers
+  # before retiring the engine. Any change keeps the migration pending.
+  python3 "$OMARCHY_PATH/default/podman/migrate-databases.py" --check-completed "${container_names[@]}"
+  latest_inventory=$(sudo docker --host unix:///var/run/docker.sock ps -a --no-trunc --format '{{.ID}} {{.Names}}' | sort)
+  if [[ $latest_inventory != "$docker_inventory" ]]; then
+    echo "Docker containers changed during migration. Docker and its data have been retained; rerun after reviewing both engines." >&2
+    exit 1
+  fi
+  # Keep Docker's stopped containers and volume data as recovery copies.
+  sudo systemctl disable --now docker.socket docker.service
+  # Docker leaves bridge interfaces and netfilter chains behind when stopped.
+  # Reboot clears that transient state without flushing administrator rules.
+  omarchy-state set reboot-required
+fi
+
+# Replace only Omarchy's Docker DNS rules, leaving unrelated firewall policy.
+ufw_available=0
+if omarchy-cmd-present ufw; then
+  ufw_available=1
+  sudo ufw --force delete allow in proto udp from 172.16.0.0/12 to 172.17.0.1 port 53
+  sudo ufw --force delete allow in proto udp from 192.168.0.0/16 to 172.17.0.1 port 53
+  sudo ufw allow in on podman+ to any port 53 proto udp comment omarchy-podman-dns
+  sudo ufw allow in on podman+ to any port 53 proto tcp comment omarchy-podman-dns
+  sudo ufw route allow in on podman+ comment omarchy-podman-egress
+fi
+
+# Remove the retired managed block, preserving administrator rules around it.
+# Archive it first so a later failure or a deliberate rollback is recoverable.
+sudo python3 - <<'PY'
+from pathlib import Path
+import shutil
+
+for name in ('after.rules', 'after6.rules'):
+    path = Path('/etc/ufw') / name
+    if not path.exists():
+        continue
+    contents = path.read_text()
+    begin, end = '# BEGIN UFW AND DOCKER', '# END UFW AND DOCKER'
+    if begin in contents and end in contents:
+        first = contents.index(begin)
+        last = contents.index(end, first) + len(end)
+        backup = path.with_name(name + '.before-podman')
+        if not backup.exists():
+            shutil.copy2(path, backup)
+        path.write_text(contents[:first] + contents[last:].lstrip('\n'))
+PY
+
+if ((ufw_available)) && sudo ufw status | grep '^Status: active' >/dev/null; then
+  sudo ufw reload
+fi
+
+# Keep the real Docker CLI until all transfers finish. Its replacement also
+# provides docker to packages requiring a compatible CLI. Replace the engine in the same
+# transaction so those dependencies remain satisfied. --ask 4 accepts only
+# package-conflict removal, which --noconfirm alone would refuse.
+# Native-only users keep compatibility optional, including on a later retry
+# after they have deliberately removed the shim.
+if [[ -n $docker_provider ]]; then
+  sudo pacman -S --needed --noconfirm --ask 4 podman-docker
+  omarchy-pkg-drop docker-buildx ufw-docker lazydocker lazydocker-bin
+fi
+
+# Refresh activation only after the package transaction. A failed replacement
+# must not redirect Docker clients to a different store.
+systemctl --user daemon-reload
+if [[ -n $docker_provider ]]; then
+  publish_docker_default "$docker_selection"
+fi
+
+# Retired package config may be a .pacsave after the package transaction. Keep
+# custom content as inactive backups instead of deleting it.
+for retired in /etc/docker/daemon.json \
+  /etc/systemd/resolved.conf.d/20-docker-dns.conf \
+  /etc/systemd/system/docker.service.d/no-block-boot.conf; do
+  if sudo test -f "$retired"; then
+    sudo mv --backup=numbered -- "$retired" "$retired.before-podman"
+  fi
+done
+sudo systemctl daemon-reload
+sudo systemctl restart systemd-resolved
+
+if id -nG "$USER" | grep -qw docker; then
+  sudo gpasswd -d "$USER" docker
+  omarchy-state set reboot-required
+fi
+
+# Keep the established Windows configuration path and credentials. Only the
+# registry qualification changes; storage paths and disk contents stay intact.
+if sudo test -f /var/lib/omarchy/windows/docker-compose.yml; then
+  sudo sed -i 's|^    image: dockurr/windows$|    image: docker.io/dockurr/windows|' /var/lib/omarchy/windows/docker-compose.yml
+  sudo chown root:root /var/lib/omarchy/windows/docker-compose.yml
+  sudo chmod 0600 /var/lib/omarchy/windows/docker-compose.yml
+fi
+
+if [[ -f $HOME/.local/share/applications/windows-vm.desktop ]]; then
+  sed -i -e 's/Windows VM via Docker/Windows VM via Podman/' \
+    -e 's/^Exec=uwsm app -- omarchy-windows-vm launch$/Exec=omarchy-launch-app -- omarchy-windows-vm launch/' \
+    "$HOME/.local/share/applications/windows-vm.desktop"
+fi
+
+rm -f -- "$transfer_request"
+echo "Podman is ready. Existing Docker storage remains on disk for recovery."

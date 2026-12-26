@@ -23,8 +23,6 @@ cups-filters
 cups-pk-helper
 ddcutil
 disktree-bin
-docker
-docker-buildx
 docker-compose
 dosfstools
 exfatprogs
@@ -132,6 +130,9 @@ plocate
 # Silicon's); omarchy-splash draws it in the busybox one.
 plymouth
 podman
+podman-compose
+podman-desktop
+podman-tui
 postgresql-libs
 python-cairo
 python-gobject
@@ -171,7 +172,6 @@ ttf-jetbrains-mono-nerd-basic
 tzupdate
 udisks2
 ufw
-ufw-docker
 unzip
 usage
 uv

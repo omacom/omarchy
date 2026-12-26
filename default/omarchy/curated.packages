@@ -69,7 +69,7 @@ ollama-cuda
 ollama-rocm
 ollama-vulkan
 omarchy-emacs
-once-bin
+once-rootless
 openai-codex
 openai-codex-desktop
 openclaw
@@ -186,6 +186,8 @@ retroarch-joypad-autoconfig-git
 cliamp
 libreoffice-fresh
 obsidian
+podman-desktop
+podman-tui
 omacut
 monologue
 omacalc

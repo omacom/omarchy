@@ -9,21 +9,19 @@ if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-
   omarchy-tui-remove-all
   rm -f ~/.local/share/applications/"Google Services.desktop"
 
+  podman_launcher="$HOME/.local/share/applications/io.podman_desktop.PodmanDesktop.desktop"
+  if [[ -f $podman_launcher ]] && grep -qx 'Exec=omarchy-launch-podman' "$podman_launcher"; then
+    rm -f "$podman_launcher"
+  fi
+  podman_tui_launcher="$HOME/.local/share/applications/Podman TUI.desktop"
+  if [[ -f $podman_tui_launcher ]] && grep -qx 'Exec=omarchy-launch-podman-tui' "$podman_tui_launcher"; then
+    rm -f "$podman_tui_launcher"
+  fi
+
   mkdir -p ~/.local/state/omarchy
   touch ~/.local/state/omarchy/preinstalls-removed
   omarchy-restart-hyprctl
 
-  omarchy-pkg-drop \
-    aether \
-    cliamp \
-    libreoffice-fresh \
-    obsidian \
-    omacut \
-    monologue \
-    omacalc \
-    omawrite \
-    hype \
-    signed \
-    fantasi \
-    flowtunes
+  source "$OMARCHY_PATH/install/helpers/preinstalls.sh" || exit 1
+  omarchy-pkg-drop "${preinstalls[@]}"
 fi

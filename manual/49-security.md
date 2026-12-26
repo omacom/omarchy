@@ -74,12 +74,12 @@ The firewall is on by default and blocks all incoming traffic, with a few except
 | Port 53317 | [LocalSend](https://localsend.org/) file sharing |
 | Multicast DNS (port 5353) | Lets printers and other devices on your network find each other. It also announces your computer's name there. |
 | Ping, DHCP, and UPnP discovery | UFW's standard allowances, including getting an address from your router |
-| DNS queries from Docker containers | Accepted only at the Docker bridge address (172.17.0.1), the computer's own resolver, from the private address ranges Docker gives its containers |
+| DNS queries from rootful Podman containers | Accepted on Podman bridge interfaces only, on port 53 (TCP and UDP) |
 
 Two more things are locked down that you might expect to be open:
 
 - **SSH is off** until you turn it on via _Setup > Security > SSH > Allow Logins_, which authorizes your SSH key, turns off password logins, and only then opens port 22 (rate limited against brute force). _Stop Logins_ in the same menu turns it off again.
-- **Docker can't open ports to the world by accident.** Omarchy uses the [ufw-docker](https://github.com/chaifeng/ufw-docker) setup to keep your containers from being exposed.
+- **Development containers run as your user.** Published ports follow the normal host firewall policy. Omarchy binds its database ports to localhost. The [Windows VM](24-windows-vm.md) uses rootful Podman and only listens on localhost for RDP and its web console.
 
 ## Where your software comes from
 

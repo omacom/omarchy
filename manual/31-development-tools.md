@@ -1,6 +1,6 @@
 # Development Tools
 
-Omarchy is made for programming. This chapter covers the editors, language environments, Docker, and Git tools that are either installed already or one pick away in the Omarchy menu.
+Omarchy is made for programming. This chapter covers the editors, language environments, Podman, and Git tools that are either installed already or one pick away in the Omarchy menu.
 
 ## Alternative Editors
 
@@ -28,17 +28,62 @@ Mise only manages the runtimes you set up from _Install > Development_ or with `
 
 `uv`, Node.js, and `playwright-cli` (for agents to drive a browser, using the installed Chrome) come installed as packages, and `omarchy update` keeps them current with the rest of the system. [Hunk](https://github.com/modem-dev/hunk) and the GitHub, Basecamp, Cloudflare and HEY CLIs are a pick away under _Install > CLI_, and [coding agents](32-ai.md) under _Install > AI > CLI_.
 
-## Docker
+## Podman
 
-[Docker](https://www.docker.com/) hardly needs any introduction. It allows you to run isolated containers, and Omarchy installs everything needed to run it well, including Docker itself and [Docker Compose](https://docs.docker.com/compose/).
+[Podman](https://podman.io/) runs containers without a root daemon. Use `podman run`, `podman build`, and `podman compose up`; the `d` alias also runs Podman. Compose uses Docker Compose with the rootless Podman backend by default, without installing Docker Engine. Explicit provider overrides in `containers.conf` or `PODMAN_COMPOSE_PROVIDER` are respected. The authenticated Windows helper uses Podman Compose separately. Press `Super + Shift + D` for [Podman TUI](https://github.com/containers/podman-tui), the terminal interface for containers, pods, images, volumes, and networks. You can also launch it with `omarchy launch podman-tui`. On x86, [Podman Desktop](https://podman-desktop.io/) is available from the application launcher or `omarchy launch podman` for graphical management. Arch Linux ARM does not currently package Podman Desktop.
 
-On the command line you run Docker with `sudo`: `sudo docker ps`, `sudo docker compose up`. The graphical tools that talk to Docker, like the [Windows VM](24-windows-vm.md), ask for authorization when they need it.
+Development containers run as your user. You do not need sudo or membership in a privileged group. Container images and volumes belong to your account; `sudo podman` has a separate store. The Windows VM uses that root-owned store and asks for authorization when needed.
 
-That's because by default your user is *not* in the `docker` group. That group is effectively passwordless root: anything in it can `docker run -v /:/host` and take over the machine, so a single rogue script or dependency running as you would otherwise be one command away from root.
+### Database services
 
-If you want the convenience of running Docker without `sudo` and understand the tradeoff, enable it from _Setup > Security > Sudoless Docker_ (or run `omarchy security sudoless docker`), which adds you to the `docker` group after a warning. Then plain `docker` and the `d` alias work without `sudo`.
+Install common development databases from _Install > Development > Podman DB_ or run `omarchy install podman-dbs Redis PostgreSQL`. New databases use [Quadlet](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html), which gives each database a systemd user service and a persistent named Podman volume. Ports bind to localhost. Redis enables append-only persistence. The development credentials and authentication settings are intended for local development.
 
-You can set up the common databases for local development in Docker using _Install > Development > Docker DB_ in the Omarchy menu.
+For Redis, use:
+
+```bash
+systemctl --user status omarchy-db-redis.service
+systemctl --user restart omarchy-db-redis.service
+systemctl --user stop omarchy-db-redis.service
+journalctl --user -u omarchy-db-redis.service
+```
+
+Services start when your user manager starts, normally at login. Stopping a service stops it for the current session; use `systemctl --user mask --now omarchy-db-redis.service` to keep it stopped across logins, and `systemctl --user unmask omarchy-db-redis.service` followed by `systemctl --user start omarchy-db-redis.service` to restore it. To keep services running after logout, enable lingering deliberately with `sudo loginctl enable-linger "$USER"`.
+
+MySQL and MariaDB both use localhost port 3306. To install both, install one first and wait for it to finish initializing. For MariaDB, run `podman exec omarchy-db-mariadb11 healthcheck.sh --connect --innodb_initialized` and wait for it to succeed before stopping or restarting the service. Interrupting the first startup can force crash recovery.
+
+Change the first database's `PublishPort` to a free port such as `127.0.0.1:3307:3306`, run `systemctl --user daemon-reload`, and restart that service before installing the other. If the first start of a new database fails, the installer leaves its files and data for inspection without enabling automatic restarts or login startup.
+
+Definitions live under `~/.config/containers/systemd/` (or `$XDG_CONFIG_HOME/containers/systemd/` when configured). The container names are `omarchy-db-mysql8`, `omarchy-db-postgres18`, `omarchy-db-mariadb11`, `omarchy-db-redis`, `omarchy-db-mongodb`, and `omarchy-db-mssql`; their service names add `.service`, and their data volumes add `-data`. Manage their lifecycle through systemd; Podman TUI can inspect the containers and logs. Service restarts recreate the container while retaining its named volume. Changes outside the mounted database data directory are disposable.
+
+The installer preserves existing definitions, containers, and volumes and refuses conflicts. It does not convert migrated databases to a new image or service definition. Migrated containers retain their previous restart policies and resume through `podman-restart.service`; continue managing those with Podman until you explicitly transfer them. To remove a new database service, stop it, remove its `.container` and `-data.volume` definitions and its matching drop-in directory under `~/.config/systemd/user/` (or `$XDG_CONFIG_HOME/systemd/user/`), then run `systemctl --user daemon-reload`. The data volume remains until you explicitly remove it with `podman volume rm`.
+
+### Docker compatibility
+
+Omarchy's container commands and database services use Podman directly. Fresh installations do not include the `docker` command. Add it from _Install > Development > Docker Compatibility_ or with `omarchy install docker-compat`. The optional `podman-docker` package provides commands such as `docker ps`, `docker build`, and `docker compose up`. Docker Engine is not installed; the command shim follows Podman's supported commands, while Compose uses the same Docker Compose provider as `podman compose`. The installer refuses to replace an existing Docker engine before migration.
+
+Upgrades from Docker retain this layer to preserve existing scripts and satisfy installed packages that depend on `docker`. To remove it, run `omarchy remove docker-compat`; package dependencies may require keeping it. Native Podman and its containers remain available. Log out and back in after changing compatibility to refresh terminal and application environments.
+
+With compatibility installed, Docker SDK clients in the desktop session use the rootless socket through `DOCKER_HOST`. An explicitly configured endpoint is preserved. For an SSH session or a tool with its own environment, set `DOCKER_HOST=unix://$XDG_RUNTIME_DIR/podman/podman.sock` as needed. Native CLI and Quadlet operations do not require this compatibility API; TUI, Desktop, and API clients use the socket-activated Podman service.
+
+Projects that mount `/var/run/docker.sock` need a separate configuration change: use `${XDG_RUNTIME_DIR}/podman/podman.sock` as the host source while retaining the container's expected socket path. `DOCKER_HOST` does not rewrite Compose mounts. Grant socket access only to trusted applications; it permits control of your containers and access as your account. Verify the application's container-management operations as well as its health checks, since engine API requirements can still differ.
+
+## Moving existing containers
+
+During the update, Omarchy moves compatible unprivileged containers, including its development databases, into the Podman store of the account running the update. It stops each container, snapshots its image and writable layer, transfers and verifies volume contents, numeric ownership, permissions, timestamps, ACLs and extended attributes, and restores its previous running state in Podman. Windows keeps its existing virtual disk and shared folder. The old Docker data stays on disk as a recovery copy. Restart when the updater asks to clear Docker's temporary networking state.
+
+Ordinary containers can migrate automatically regardless of their name or image when they use the default bridge, localhost ports, private local volumes and supported resource limits. Simple named volumes retain their names; CPU, memory, PID and shared-memory limits and restrictive security settings are preserved and checked before the application starts.
+
+Privileged containers, GPUs and other devices, host-directory or socket mounts, custom networks, shared volumes and unsupported settings need an explicit transfer using the project's own configuration. Customized Windows Compose projects and legacy ONCE deployments also need your attention. Omarchy reports the blocker and keeps Docker and its data. System updates continue, and the transfer stays pending for the next update or login reminder. Inspection errors and failures during the switch still stop the update.
+
+If a project network is the only blocker, Omarchy sets up Podman alongside Docker without moving any containers. Docker keeps its command, socket and networking. Back up the project, stop its writers, transfer the data and recreate its network and aliases with `podman compose`. Verify the application before retiring the old containers. For legacy ONCE, export and verify your applications before restoring them. Once the blockers are resolved, run `omarchy migrate docker` to transfer the remaining workloads and switch engines.
+
+The automatic transfer stays rootless and uses only the local engines. It never silently retries with sudo, grants additional capabilities, disables confinement or weakens host permissions to make a container start. It does not transfer every cached image, unused volume, GPU worker, CI runner, or persistent BuildKit builder. A familiar database name does not make a custom configuration safe to migrate automatically.
+
+For a custom transfer, inventory all containers, images, volumes and networks first, including stopped containers and unattached volumes. Keep the original image versions and writable layers, mount options, health checks, resource limits, network aliases, and running/stopped state. Transfer volume contents only while their writers are stopped; preserve and verify metadata as well as file contents. Do not let a newer project Compose file implicitly upgrade an old database's major version.
+
+Privileged Docker-in-Docker runners may need rootful Podman; rootless and rootful stores are separate. NVIDIA workloads require the NVIDIA Container Toolkit's CDI devices and a real GPU test. A persistent BuildKit daemon can use the optional `buildkit` client through `sudo buildctl --addr=podman-container://CONTAINER ...`; Podman's `buildx` compatibility does not cover every Docker Buildx workflow. Enable startup for these custom services deliberately and verify it after reboot.
+
+Retained Docker data is a recovery checkpoint, not a synchronized backup. After Podman accepts new writes, preserve those writes before rolling back. Root filesystem snapshots may exclude your home directory and its rootless containers. Keep application backups and recovery copies until you have verified the migrated workloads and reboot behavior.
 
 ## GitHub CLI
 

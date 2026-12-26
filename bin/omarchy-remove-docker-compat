@@ -1,0 +1,25 @@
+#!/bin/bash
+
+# omarchy:summary=Remove optional Docker compatibility while retaining native Podman
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+if (( EUID == 0 )); then
+  echo "Run this command as your desktop user." >&2
+  exit 1
+fi
+
+managed="DOCKER_HOST=unix://$XDG_RUNTIME_DIR/podman/podman.sock"
+endpoint=$(systemctl --user show-environment | sed -n '/^DOCKER_HOST=/p')
+omarchy-pkg-drop podman-docker
+
+# A lingering manager outlives logout. Reloading drops the generator default
+# but not an endpoint imported over IPC. D-Bus can only replace it with an
+# empty value, which dbus-broker may also forward to the user manager.
+if [[ $endpoint == "$managed" ]]; then
+  dbus-update-activation-environment DOCKER_HOST=
+  systemctl --user unset-environment "$managed" DOCKER_HOST=
+fi
+systemctl --user daemon-reload
+echo "Docker compatibility is removed. Log out and back in to refresh application environments."
