@@ -1,6 +1,7 @@
 #!/bin/bash
 
-set -e
+set -euo pipefail
+
 test_file=$(realpath -e -- "${BASH_SOURCE[0]}")
 source "${test_file%/*}/base-test.sh"
 
