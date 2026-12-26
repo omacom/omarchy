@@ -76,6 +76,92 @@ run_app -- "" 2>/dev/null || rc=$?
 rc=0
 run_app 2>/dev/null || rc=$?
 [[ $rc == "2" ]] || fail "rejects missing command with exit 2" "rc=$rc"
+# Terminal emulator desktop entries launched via gtk-launch get OOMPolicy=continue
+# unless the caller already passed an explicit OOMPolicy property.
+xdg_home="$test_tmp/xdg-home"
+xdg_sys="$test_tmp/xdg-sys"
+mkdir -p "$xdg_home/applications" "$xdg_sys/applications"
+
+cat >"$xdg_sys/applications/foot.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Foot
+Exec=foot
+Terminal=false
+Categories=System;TerminalEmulator;
+DESKTOP
+
+cat >"$xdg_sys/applications/btop.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=btop
+Exec=btop
+Terminal=true
+Categories=System;Monitor;
+DESKTOP
+
+cat >"$xdg_sys/applications/browser.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Browser
+Exec=browser
+Terminal=false
+Categories=Network;WebBrowser;NotTerminalEmulator;
+
+[Desktop Action Terminal]
+Name=Decoy
+Categories=TerminalEmulator;
+DESKTOP
+
+run_app_xdg() {
+  rm -f "$run_log"
+  env PATH="$stubs:/usr/bin" XDG_CURRENT_DESKTOP=Hyprland TEST_RUN_LOG="$run_log"     XDG_DATA_HOME="$xdg_home" XDG_DATA_DIRS="$xdg_sys"     "$ROOT/bin/omarchy-launch-app" "$@"
+}
+
+run_app_xdg -- gtk-launch -- foot.desktop
+mapfile -d '' -t args <"$run_log"
+printf '%s\n' "${args[@]}" | grep -qx -- '--property=OOMPolicy=continue' ||
+  fail "gtk-launch of TerminalEmulator desktop entry sets OOMPolicy=continue" "${args[*]}"
+
+run_app_xdg -- gtk-launch foot
+mapfile -d '' -t args <"$run_log"
+printf '%s\n' "${args[@]}" | grep -qx -- '--property=OOMPolicy=continue' ||
+  fail "gtk-launch without .desktop suffix also sets OOMPolicy=continue for TerminalEmulator" "${args[*]}"
+
+run_app_xdg -- gtk-launch -- btop.desktop
+mapfile -d '' -t args <"$run_log"
+printf '%s\n' "${args[@]}" | grep -qx -- '--property=OOMPolicy=continue' ||
+  fail "gtk-launch of Terminal=true desktop entry sets OOMPolicy=continue" "${args[*]}"
+
+run_app_xdg -- gtk-launch -- browser.desktop
+mapfile -d '' -t args <"$run_log"
+if printf '%s\n' "${args[@]}" | grep -q '^--property=OOMPolicy='; then
+  fail "non-terminal desktop entry does not get OOMPolicy=continue" "${args[*]}"
+fi
+
+# Explicit -p OOMPolicy=... is preserved and not overridden or duplicated.
+run_app_xdg -p OOMPolicy=stop -- gtk-launch -- foot.desktop
+mapfile -d '' -t args <"$run_log"
+[[ $(printf '%s\n' "${args[@]}" | grep -c '^--property=OOMPolicy=') == "1" ]] ||
+  fail "explicit OOMPolicy is not duplicated for terminal desktop entries" "${args[*]}"
+printf '%s\n' "${args[@]}" | grep -qx -- '--property=OOMPolicy=stop' ||
+  fail "explicit OOMPolicy=stop is preserved for terminal desktop entries" "${args[*]}"
+
+# XDG_DATA_HOME shadows XDG_DATA_DIRS, so the first matching desktop entry wins.
+cat >"$xdg_home/applications/foot.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Foot Override
+Exec=foot
+Terminal=false
+Categories=Utility;
+DESKTOP
+run_app_xdg -- gtk-launch -- foot.desktop
+mapfile -d '' -t args <"$run_log"
+if printf '%s\n' "${args[@]}" | grep -q '^--property=OOMPolicy='; then
+  fail "user XDG_DATA_HOME override without TerminalEmulator shadows system entry" "${args[*]}"
+fi
+
 pass "omarchy-launch-app names scopes cleanly, forwards properties, and rejects empty commands"
 
 # 2. omarchy-system-session start, finalize, stop, cleanup-env
