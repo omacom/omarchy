@@ -5,6 +5,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import suppress
 from pathlib import Path
 
 from gi.repository import Gio, GLib
@@ -125,7 +126,7 @@ class Readers:
         if count > 0:
           print("stages", count, flush=True)
       loop.run()
-      if last is None:
+      if last in (None, "enroll-disconnected", "verify-disconnected"):
         raise ValueError("disconnected")
       self.call(path, DEVICE, method + "Stop")
     finally:
@@ -133,14 +134,23 @@ class Readers:
       Gio.bus_unwatch_name(watch)
     # libfprint masks SEP storage exhaustion to keep fprintd from automatically
     # deleting another print. Never infer it from an old or unrelated error.
-    if last == "enroll-unknown-error" and cursor:
-      messages = journal("-u", "fprintd.service", "--after-cursor=" + cursor, "-o", "cat")
+    if last == "enroll-unknown-error" and props["name"] == APPLE:
+      messages = journal("-u", "fprintd.service", "--after-cursor=" + cursor, "-o", "cat") if cursor else ""
       if "SEP fingerprint slots or host store are full" in messages:
         raise ValueError("full")
+      if not messages.strip():
+        raise ValueError("touch-id")
     if last != {"Verify": "verify-match", "Enroll": "enroll-completed"}[method]:
       raise ValueError({"verify-no-match": "no-match", "enroll-duplicate": "duplicate",
-                        "enroll-data-full": "full", "verify-disconnected": "disconnected",
-                        "enroll-disconnected": "disconnected"}.get(last, "enroll" if method == "Enroll" else "stopped"))
+                        "enroll-data-full": "full"}.get(last, "enroll" if method == "Enroll" else "stopped"))
+
+  def release(self, path):
+    # A lost reader cannot acknowledge Release. Keep the original failure.
+    if sys.exception() is not None:
+      with suppress(GLib.Error):
+        self.call(path, DEVICE, "Release")
+    else:
+      self.call(path, DEVICE, "Release")
 
   def initial(self, user, finger):
     path, props = self.devices[0]
@@ -157,12 +167,15 @@ class Readers:
     try:
       # A pre-authorization list can miss saved prints. These users belong
       # in management, not first setup (which would also enable PAM).
-      if self.fingers(path, user):
+      paths = self.call(MANAGER, SERVICE + ".Manager", "GetDevices")[0]
+      if path not in paths:
+        raise ValueError("disconnected")
+      if any(self.fingers(reader, user) for reader in paths):
         return False
       self.scan(path, "Enroll", finger, props)
       return True
     finally:
-      self.call(path, DEVICE, "Release")
+      self.release(path)
 
   def operate(self, action, token, finger, label=None):
     path, props = self.selected(token)
@@ -204,7 +217,7 @@ class Readers:
         except (OSError, sqlite3.Error, GLib.Error) as error:
           print(error, file=sys.stderr)
     finally:
-      self.call(path, DEVICE, "Release")
+      self.release(path)
 
 
 def capacity(props):

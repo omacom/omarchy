@@ -107,15 +107,17 @@ cleanup() {
 }
 
 status() {
-  local device
+  local device reader
   device=$(default_device)
   emit "scan $(device_string "$device" scan-type)"
-  # Only the default reader determines whether this is first setup. A denied
-  # preview is inconclusive: the authorized helper checks under claim.
+  # A print on any reader belongs in management. A denied preview is
+  # inconclusive, so the authorized helper checks again under claim.
   if [[ -n $device ]]; then
-    busctl --system --allow-interactive-authorization=no --json=short call net.reactivated.Fprint \
-      "$device" net.reactivated.Fprint.Device ListEnrolledFingers s "" 2>/dev/null |
-      jq -r '.data[0][] | "finger \(.)"'
+    local bus=(busctl --system --allow-interactive-authorization=no --json=short call net.reactivated.Fprint)
+    "${bus[@]}" /net/reactivated/Fprint/Manager net.reactivated.Fprint.Manager GetDevices 2>/dev/null |
+      jq -r '.data[0][]' | while read -r reader; do
+        "${bus[@]}" "$reader" net.reactivated.Fprint.Device ListEnrolledFingers s "" 2>/dev/null
+      done | jq -r '.data[0][] | "finger \(.)"' | sort -u
     [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] && emit "configured"
   fi
   emit "ready"

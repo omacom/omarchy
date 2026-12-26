@@ -31,7 +31,6 @@ Item {
   property string scanType: ""
   property var enrolled: []
   property var pendingEnrolled: []
-  readonly property bool allEnrolled: enrolled.length >= Model.FINGERS.length
 
   // idle | auth | setup | enroll | verify | secure | done | failed | full
   // (full: the reader already holds all ten fingers)
@@ -235,7 +234,8 @@ Item {
       // pkexec: 126 is a dismissed prompt, 127 a refused one.
       if (exitCode === 126 && root.phase === "auth") {
         root.phase = "idle"
-        root.dismissed = true
+        if (root.managedReader) root.managementRequested()
+        else root.dismissed = true
       } else if (exitCode === 127 && root.phase === "auth") {
         root.fail("denied")
       } else {

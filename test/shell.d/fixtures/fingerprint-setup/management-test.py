@@ -19,12 +19,13 @@ HELPER = Path(__file__).resolve().parents[4] / "default/fingerprint/manage.py"
 def serve(ready):
   bus = Gio.bus_get_sync(Gio.BusType.SESSION)
   loop = GLib.MainLoop()
-  fingers = ["right-index-finger"]
+  slots = {DEVICE_PATH: ["right-index-finger"]}
   claimed = None
   devices = {}
   def method(connection, sender, path, interface, name, args, reply):
     nonlocal claimed
     values = args.unpack()
+    fingers = slots.setdefault(path, [])
     if name == "SetConnected":
       device, connected = values
       if connected:
@@ -59,8 +60,16 @@ def serve(ready):
     else:
       assert claimed == sender, "the claim belongs to another connection"
       result = None
+      if name == "EnrollStop" and Path(ready).with_suffix(".unplugged").exists():
+        reply.return_dbus_error(SERVICE + ".Error.NoSuchDevice", "Reader unplugged")
+        return
       if name == "Release":
         claimed = None
+        unplugged = Path(ready).with_suffix(".unplugged")
+        if unplugged.exists():
+          unplugged.unlink()
+          reply.return_dbus_error(SERVICE + ".Error.NoSuchDevice", "Reader unplugged")
+          return
       elif name == "DeleteEnrolledFinger":
         fingers.remove(values[0])
       elif name in ("EnrollStart", "VerifyStart"):
@@ -70,7 +79,10 @@ def serve(ready):
             reply.return_dbus_error(SERVICE + ".Error.PermissionDenied", "Authorization declined")
             return
           assert slot not in fingers and len(fingers) < 3
-          if slot == "left-ring-finger":
+          if slot == "right-middle-finger":
+            Path(ready).with_suffix(".unplugged").touch()
+            signal, status = "EnrollStatus", "enroll-disconnected"
+          elif slot == "left-ring-finger":
             signal, status = "EnrollStatus", "enroll-unknown-error"
           else:
             fingers.append(slot)
@@ -142,9 +154,11 @@ esac
       run("rename", reader, finger, "Right index")
       assert snapshot()["prints"][0]["name"] == "Right index"
       assert "matched" in run("verify", reader, finger)
+      assert "fail disconnected" in run("add", reader, "right-middle-finger", ok=False)
       assert "fail denied" in run("add", reader, "left-little-finger", ok=False)
       assert "done" in run("add", reader, "left-thumb")
       assert "selected " + finger in run("verify", reader, "any")
+      assert "fail touch-id" in run("add", reader, "left-ring-finger", ok=False)
       env["DIAGNOSTIC"] = "Unrelated device: No space left on device"
       assert "fail enroll" in run("add", reader, "left-ring-finger", ok=False)
       env["DIAGNOSTIC"] = "SEP fingerprint slots or host store are full"
@@ -216,6 +230,12 @@ esac
         usb = together["readers"][1]["token"]
         assert json.loads(run("list", usb))["capacity"] == 10
         assert "fail enroll" in run("add", usb, "left-ring-finger", ok=False)
+        run("add", usb, "right-thumb")
+        run("remove", reader, "left-thumb")
+        assert initial("owner", finger).returncode == 4, "a print on USB must prevent first setup"
+        assert "finger right-thumb" in preview()
+        assert not snapshot()["prints"]
+        run("add", reader, "left-thumb")
         removed = connect_device(DEVICE_PATH, False)
         assert len(removed["readers"]) == 1 and not removed["reader"] and not removed["prints"]
         run("remove", reader, finger, ok=False)

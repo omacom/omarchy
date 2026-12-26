@@ -181,6 +181,7 @@
   "fingerprint.failNoMatch": "The new fingerprint didn't verify, so nothing else was changed",
   "fingerprint.failNoReader": "No fingerprint reader found",
   "fingerprint.failStopped": "Fingerprint setup stopped unexpectedly",
+  "fingerprint.failTouchId": "The scan stopped. Touch ID storage may be full.",
   "fingerprint.manageFailed": "The change could not be completed.",
   "fingerprint.matched": "Fingerprint matched",
   "fingerprint.name": "Fingerprint name",
