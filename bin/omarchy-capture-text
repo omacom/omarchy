@@ -6,12 +6,8 @@
 
 # Keep hyprpicker alive until after grim captures so the screenshot sees the
 # frozen overlay rather than live content shifting during teardown.
-# Bash 5.3 makes the EXIT trap's last command decide the exit status, so this
-# must not end on a false test once a finished capture has cleared PID.
 cleanup_freeze() {
-  if [[ -n $PID ]]; then
-    kill $PID 2>/dev/null
-  fi
+  kill "$PID" 2>/dev/null
 }
 
 capture() {
@@ -28,7 +24,7 @@ capture() {
   # The screen is live again, so the next capture may start. wl-copy stays
   # behind to own the clipboard and must not hold the lock while it does.
   cleanup_freeze
-  PID=""
+  trap - EXIT
   exec 9>&-
 
   [[ -z $TEXT ]] && exit 1
