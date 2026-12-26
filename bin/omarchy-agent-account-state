@@ -840,7 +840,8 @@ def home_in_use(provider: str, home: Path) -> bool:
   return bool(home_users(provider, home))
 
 
-# Electron processes running with --user-data-dir pointed at this profile.
+# Electron processes running with --user-data-dir pointed at this profile. One
+# can rewrite its command line as a single string joined with spaces.
 def desktop_profile_users(profile: Path) -> list[int]:
   resolved = profile.resolve()
   users = []
@@ -858,6 +859,8 @@ def desktop_profile_users(profile: Path) -> list[int]:
         value = arg[len("--user-data-dir="):]
       elif arg == "--user-data-dir" and index + 1 < len(args):
         value = args[index + 1]
+      elif " --user-data-dir=" in arg:
+        value = arg.split(" --user-data-dir=", 1)[1].split(" ", 1)[0]
       if value and Path(value).resolve() == resolved:
         users.append(pid)
         break
