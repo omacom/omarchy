@@ -156,7 +156,7 @@ TASKS = [
 
   Task("books", "How much is the book Sharp Objects?", "https://books.toscrape.com/", lambda e: "47.82" in e.answer, ["read", "done: £47.82"]),
   Task("quotes", "Open the page of quotes tagged humor", "https://quotes.toscrape.com/", lambda e: "/tag/humor" in e.url, ['open "https://quotes.toscrape.com/tag/humor/"']),
-  Task("dropdown", "Choose option 2 in the dropdown example", "https://the-internet.herokuapp.com/", lambda e: "/dropdown" in e.url and e.done, ['press "Dropdown"', 'open "https://the-internet.herokuapp.com/dropdown"\nread']),
+  Task("dropdown", "Choose option 2 in the dropdown example", "https://the-internet.herokuapp.com/", lambda e: "/dropdown" in e.url and any(c.get("value") in ("2", "Option 2") for c in e.controls), ['press "Dropdown"', 'choose "Dropdown" = "Option 2"']),
   Task("exercise-cart", "Find the Blue Top and put one in the cart, then show the cart", "https://automationexercise.com/products", lambda e: "view_cart" in e.url and "Blue Top" in e.text, ['open "https://automationexercise.com/product_details/1"', 'press "Add to cart"', 'press "View Cart"']),
   Task("tools-shop", "Find pliers and sort them by price, cheapest first. Which comes first?", "https://practicesoftwaretesting.com/", lambda e: "slip joint" in e.answer.lower(), ['fill "Search" = "pliers"\npress "Search"', "done: Slip Joint Pliers"]),
   Task("todo", "Add the to-dos Buy milk and Call Bo, and mark Buy milk as done", "https://todomvc.com/examples/react/dist/", lambda e: "1 item left" in e.text and "Call Bo" in e.text, ['enter "New Todo Input" = "Buy milk"\nenter "New Todo Input" = "Call Bo"', 'press "Buy milk"']),

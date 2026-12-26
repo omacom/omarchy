@@ -206,7 +206,7 @@ def main() -> int:
     parser.error("run it through test/headless, so nothing opens on the desktop in use")
   tasks = [task for file in sorted(HERE.glob(f"web_{a.set}*.py")) for task in importlib.import_module(file.stem).TASKS]
   part, parts = map(int, a.part.split("/"))
-  tasks = [t for t in tasks if (not a.only or t.name in a.only.split(",")) and (not a.kind or t.kind == a.kind)][part - 1::parts]
+  tasks = [t for t in tasks if (not a.only or t.name in a.only.split(",")) and (not a.kind or t.kind.split("-")[0] == a.kind)][part - 1::parts]
   from omarchy_computer import browser
   from omarchy_computer.pilot import find_model
   site, attempts = Site(), []
