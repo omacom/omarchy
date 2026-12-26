@@ -1,0 +1,63 @@
+#!/bin/bash
+
+# Checks that skins hold every piece they name, and only use what Omarchy has:
+#   ./test/skin <folder>...
+# Each skin Omarchy ships runs this from its own repository.
+
+set -euo pipefail
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/shell.d/base-test.sh"
+
+(( $# > 0 )) || fail "usage: $0 <folder>..."
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+for dir in "$@"; do
+  file="$dir/skin.json"
+  jq -e 'type == "object"' "$file" >/dev/null 2>&1 || fail "$dir has a skin.json"
+  piece() { jq -r ".$1 // empty" "$file"; }
+  name=$(piece name)
+  [[ -n $name ]] || fail "$dir has a name"
+  [[ -f $dir/preview.png ]] || fail "$name has a picture to be picked by"
+  [[ -f $dir/Login.qml ]] || fail "$name draws the login screen"
+  [[ -f $dir/themes/$(piece theme)/colors.toml ]] || fail "$name names a theme there is"
+  [[ -n $(piece icons) && -d $dir/icons/$(piece icons) ]] || fail "$name names an icon set there is"
+  [[ -n $(piece cursors) && -d $dir/cursors/$(piece cursors) ]] || fail "$name names a cursor set there is"
+  [[ -f $dir/screensavers/$(piece screensaver)/Screensaver.qml ]] || fail "$name names a screensaver there is"
+  [[ $(piece workspaces) =~ ^(|dwindle|floating|scrolling)$ ]] || fail "$name lays workspaces out a way there is"
+  [[ -n $(piece greeting.title) ]] || fail "$name has something to say for itself"
+  for font in "$dir"/fonts/*.tt[cf]; do
+    [[ ! -f $font ]] || grep -qE "^(icon-)?file *= \"${font##*/}\"" "$dir"/themes/*/shell.toml || fail "$name names its font's file, or a running shell never sees it" "$font"
+  done
+  while read -r icon; do
+    [[ -f $dir/icons/$(piece icons)/skin-$icon.svg || -f $dir/icons/$(piece icons)/skin-$icon.svg.tpl ]] || fail "$name has a picture for its $icon icon"
+    grep -q "^    $icon: " "$ROOT/shell/plugins/desktop-icons/DesktopIcons.qml" || fail "the desktop knows what $name's $icon icon opens"
+  done < <(jq -r '.desktop.icons[]? | .id? // .' "$file")
+  while read -r widget; do
+    grep -rqs "\"id\": \"$widget\"" "$ROOT"/shell/plugins --include=*manifest.json || fail "$name has only bar widgets there are" "$widget"
+  done < <(jq -r '.bar.layout[]?[].id' "$file")
+
+  # The actual opaque pixels at 1x: antialiasing can lose an outline that the
+  # colors alone say is there.
+  HOME="$tmp" XDG_DATA_HOME="$tmp" PYTHONPATH="$ROOT/default/cursors" /usr/bin/python -B - "$dir" <<'PY' || fail "$name has cursors that stand out"
+from render import ALIASES, ICONS, luminance, palette, render
+import struct, sys
+from pathlib import Path
+
+skin = Path(sys.argv[1])
+for theme in skin.glob("themes/*/colors.toml"):
+  colors = palette(theme.parent)
+  for folder in skin.glob("cursors/*"):
+    cursors = ICONS / render(folder, colors) / "cursors"
+    for shape in ALIASES:
+      data = (cursors/shape).read_bytes()
+      _, _, _, count = struct.unpack_from("<4sIII", data)
+      for _, size, offset in struct.iter_unpack("<III", data[16:16+12*count]):
+        if size == 24:
+          w, h = struct.unpack_from("<2I", data, offset+16)
+          pixels = data[offset+36:offset+36+4*w*h]
+          solid = [luminance(f"#{r:02x}{g:02x}{b:02x}") for b, g, r, a in struct.iter_unpack("4B", pixels) if a == 255]
+          assert (max(solid)+.05)/(min(solid)+.05) >= 3, (theme, folder, shape)
+PY
+  pass "$name holds the pieces it names"
+done

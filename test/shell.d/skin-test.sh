@@ -3,33 +3,6 @@
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-for file in "$ROOT"/skins/*/skin.json; do
-  dir=$(dirname "$file")
-  slug=$(basename "$dir")
-  piece() { jq -r ".$1" "$file"; }
-  [[ $(piece name | tr '[:upper:] ' '[:lower:]-') == "$slug" ]] || fail "$slug is set by the name it is listed under"
-  [[ -f $dir/themes/$(piece theme)/colors.toml ]] || fail "$slug names a theme there is"
-  [[ -d $dir/icons/$(piece icons) ]] || fail "$slug names an icon set there is"
-  [[ -d $dir/cursors/$(piece cursors) ]] || fail "$slug names a cursor set there is"
-  [[ -f $dir/screensavers/$(piece screensaver)/Screensaver.qml ]] || fail "$slug names a screensaver there is"
-  [[ $(piece workspaces) =~ ^(dwindle|floating|scrolling)$ ]] || fail "$slug lays workspaces out a way there is"
-  [[ -n $(piece greeting.title) && $(piece greeting.title) != "null" ]] || fail "$slug has something to say for itself"
-  [[ -f $dir/preview.png ]] || fail "$slug has a picture to be picked by"
-  [[ -f $ROOT/skins/$slug/Login.qml ]] || fail "$slug draws the login screen"
-  grep -q "omarchy-skin-set-login $slug[,]" "$ROOT/etc/sudoers.d/omarchy-skin-login" || fail "$slug may dress the login screen"
-  for font in "$dir"/fonts/*.tt[cf]; do
-    [[ ! -f $font ]] || grep -qE "^(icon-)?file *= \"${font##*/}\"" "$dir"/themes/*/shell.toml || fail "$slug names its font's file, or a running shell never sees it" "$font"
-  done
-  while read -r icon; do
-    [[ -f $dir/icons/$(piece icons)/skin-$icon.svg || -f $dir/icons/$(piece icons)/skin-$icon.svg.tpl ]] || fail "$slug has a picture for its $icon icon"
-    grep -q "^    $icon: " "$ROOT/shell/plugins/desktop-icons/DesktopIcons.qml" || fail "the desktop knows what $slug's $icon icon opens"
-  done < <(jq -r '.desktop.icons[] | .id? // .' "$file")
-  while read -r widget; do
-    grep -rqs "\"id\": \"$widget\"" "$ROOT"/shell/plugins --include=*manifest.json || fail "$slug has only bar widgets there are" "$widget"
-  done < <(jq -r '.bar.layout[][].id' "$file")
-done
-pass "every skin holds the pieces it names"
-
 login_skin="$ROOT/bin/omarchy-skin-set-login"
 status=0
 "$login_skin" -p >/dev/null 2>&1 || status=$?
@@ -42,7 +15,7 @@ pass "the login helper requires privileged Bash at startup"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp/home" XDG_STATE_HOME="$tmp/home/.local/state" XDG_CONFIG_HOME="$tmp/home/.config" XDG_DATA_HOME="$tmp/home/.local/share" XDG_RUNTIME_DIR="$tmp" OMARCHY_PATH="$ROOT"
-export PATH="$tmp/bin:$ROOT/bin:$PATH"
+export OMARCHY_PACKAGED_SKINS_PATH="$tmp/packaged" PATH="$tmp/bin:$ROOT/bin:$PATH"
 state="$HOME/.local/state/omarchy/current"
 mkdir -p "$tmp/bin" "$state" "$HOME/.config/omarchy"
 
@@ -68,6 +41,15 @@ if [[ $1 == "set" ]]; then echo "$2" >"$HOME/cursors"; elif [[ $1 == "list" ]]; 
 SH
 chmod +x "$tmp"/bin/*
 
+# Two that came in packages.
+for slug in box-95 bench; do
+  packaged="$tmp/packaged/$slug"
+  mkdir -p "$packaged"/{themes,icons,cursors,screensavers}/"$slug"
+  touch "$packaged/themes/$slug/colors.toml" "$packaged/screensavers/$slug/Screensaver.qml" "$packaged/cursors/$slug/default.svg.tpl"
+done
+echo '{"name":"Box 95","bar":{"position":"bottom","layout":{"left":[{"id":"omarchy.window-list"}]}},"dock":{"visibility":"off"}}' >"$tmp/packaged/box-95/skin.json"
+echo '{"name":"Bench","bar":{"position":"top"}}' >"$tmp/packaged/bench/skin.json"
+
 echo gruvbox >"$state/theme.name"
 echo arcade >"$HOME/icons"
 echo kite >"$HOME/cursors"
@@ -78,30 +60,32 @@ mkdir -p "$layouts"
 echo 'o.workspace_mode({ workspace = "3", mode = "scrolling" })' >"$layouts/3.lua"
 printf '#!/bin/bash\nrm -f "%s"/*.lua; echo "$1" >"%s/default.lua"\n' "$layouts" "$layouts" >"$tmp/bin/omarchy-hyprland-workspace-layout-default"
 
+[[ $(omarchy-skin list | xargs) == "Omarchy Bench Box 95" && $(OMARCHY_PACKAGED_SKINS_PATH=$tmp/none omarchy-skin list 2>&1) == "Omarchy" ]] || fail "the skins there are packages for are listed"
+
 desktop() { cat "$HOME/icons" "$HOME/cursors"; tail -n +1 "$layouts"/*; omarchy-screensaver-current; jq -S . "$HOME/.config/omarchy/shell.json"; }
-omarchy-skin set "Omarchy 95" 2>/dev/null
+omarchy-skin set "Box 95" 2>/dev/null
 [[ ! -e $layouts/3.lua ]] || fail "the stub drops workspace layouts, as a new default does"
 before=$(jq -S '.shell' "$HOME/.local/state/omarchy/skin/before.json")
 omarchy-skin set Omarchy 2>/dev/null
 [[ $(<"$layouts/3.lua") == *'"3", mode = "scrolling"'* && ! -e $layouts/default.lua ]] || fail "leaving brings back the layouts of single workspaces"
 start=$(desktop)
 
-omarchy-skin set "Omarchy 95" 2>/dev/null
-[[ $(omarchy-skin current) == "Omarchy 95" && $(<"$HOME/icons") == "omarchy-95" && $(omarchy-screensaver-current) == "pipes" ]] || fail "a skin sets its pieces"
+omarchy-skin set "Box 95" 2>/dev/null
+[[ $(omarchy-skin current) == "Box 95" && $(<"$HOME/icons") == "box-95" && $(omarchy-screensaver-current) == "box-95" ]] || fail "a skin sets its pieces"
 [[ $(jq -r '.bar.position, .dock.pinned[0], .idle.lock' "$HOME/.config/omarchy/shell.json" | xargs) == "bottom foot 600" ]] || fail "a skin lays out the bar and leaves pinned apps and the rest of shell.json alone"
-omarchy-skin set "omiga workbench" 2>/dev/null
+omarchy-skin set "bench" 2>/dev/null
 [[ $(jq -S '.shell' "$HOME/.local/state/omarchy/skin/before.json") == "$before" ]] || fail "a second skin keeps the desktop from before the first"
 omarchy-skin set Omarchy 2>/dev/null
 [[ $(desktop) == "$start" && $(<"$state/theme.name") == "gruvbox" && $(omarchy-skin current) == "Omarchy" ]] || fail "leaving brings back what was there"
 [[ ! -e $HOME/.local/share/fonts/omarchy-skin ]] || fail "leaving takes the skin's fonts away"
 pass "leaving a skin brings back the desktop from before the first one"
 
-omarchy-skin set "Omarchy 95" 2>/dev/null
+omarchy-skin set "Box 95" 2>/dev/null
 echo "$tmp/a-skin-since-removed" >"$state/skin"
 omarchy-skin set Omarchy 2>/dev/null
 [[ $(desktop) == "$start" && $(omarchy-skin current) == "Omarchy" ]] || fail "leaving needs nothing of the skin itself"
 
-omarchy-skin set omac-os-x 2>/dev/null
+omarchy-skin set bench 2>/dev/null
 cp "$HOME/.config/omarchy/shell.json" "$tmp/shell.json"
 jq '.dock.pinned += ["omacalc"]' "$tmp/shell.json" >"$HOME/.config/omarchy/shell.json"
 jq '.theme = "long-gone" | .icons = "long-gone"' "$HOME/.local/state/omarchy/skin/before.json" >"$tmp/before.json"
@@ -126,7 +110,7 @@ git -C "$repo" init -q && git -C "$repo" add . && git -C "$repo" commit -qm one
 
 offered() { { omarchy-theme-list --folders; omarchy-icons-list; "$ROOT/bin/omarchy-cursors" list; omarchy-screensaver-list; } | xargs; }
 everything=$(offered)
-[[ $everything == *nord* && $everything == *Papercraft* && $everything == *Kite* && $everything == *medusa* && $everything != *omarchy-95* && $everything != *pipes* ]] ||
+[[ $everything == *nord* && $everything == *Papercraft* && $everything == *Kite* && $everything == *medusa* && $everything != *box-95* ]] ||
   fail "without a skin, Omarchy's own pieces are offered and no skin's" "$everything"
 
 ! omarchy-skin install "$repo" </dev/null >/dev/null 2>&1 || fail "a skin's code is not installed unasked"
@@ -176,5 +160,5 @@ omarchy-skin set Omarchy >/dev/null 2>&1
 
 omarchy-skin remove "Tiny Computer 2.0" >/dev/null 2>&1
 [[ $(desktop) == "$start" && $(offered) == "$everything" && -z $(ls -A "$HOME/.config/omarchy/skins") ]] || fail "removing a skin leaves it, and nothing of it behind"
-! omarchy-skin remove omarchy-95 >/dev/null 2>&1 || fail "a skin Omarchy ships is not removed"
+! omarchy-skin remove box-95 >/dev/null 2>&1 || fail "a skin Omarchy ships is not removed"
 pass "a self-contained skin installs from git, hides everything but its own pieces, updates and goes"
