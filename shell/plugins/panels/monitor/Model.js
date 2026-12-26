@@ -193,19 +193,19 @@ function overlaps(a, b) {
 }
 
 // A pointer can cross a shared edge, but not a gap or a single corner.
-function connectedLayout(rects) {
-  var reached = [rects[0]]
+function reachableDisplays(start, others) {
+  var reached = [start]
   for (var i = 0; i < reached.length; i++) {
     var a = reached[i]
-    for (var j = 0; j < rects.length; j++) {
-      var b = rects[j]
+    for (var j = 0; j < others.length; j++) {
+      var b = others[j]
       if (reached.indexOf(b) !== -1) continue
       var x = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)
       var y = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)
       if ((x === 0 && y > 0) || (y === 0 && x > 0)) reached.push(b)
     }
   }
-  return reached.length === rects.length
+  return reached.slice(1)
 }
 
 function layoutBounds(rects) {
@@ -283,8 +283,14 @@ function dropDisplay(rects, name, x, y, snap) {
   }
   if (!best) return null
 
-  var layout = all.map(function(rect) { return rect.name === name ? best : rect })
-  return connectedLayout(layout) ? normalizeLayout(layout) : null
+  // Only connections through the moved display can change. Allow a partial
+  // repair if it joins groups without losing any previously reachable screen.
+  var after = reachableDisplays(best, others)
+  if (after.length < others.length) {
+    var before = reachableDisplays(moving, others)
+    if (after.length <= before.length || before.some(function(rect) { return after.indexOf(rect) === -1 })) return null
+  }
+  return normalizeLayout(all.map(function(rect) { return rect.name === name ? best : rect }))
 }
 
 // Move a display to one side of all the others, centered along it.

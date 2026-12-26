@@ -113,6 +113,15 @@ const strip = ['A', 'B', 'C'].map((name, i) => ({ name, x: i * 1920, y: 0, w: 19
 assertEqual(monitor.dropDisplay(strip, 'B', 0, 1080, 100), null, 'moving the middle screen cannot strand C')
 assert(monitor.dropDisplay(strip, 'C', 0, 1080, 100), 'moving an end screen keeps a connected layout')
 
+const separated = strip.map((rect, i) => ({ ...rect, x: i * 3000 }))
+const partial = monitor.placeDisplay(separated, 'B', 'left')
+assert(partial && partial[1].x + partial[1].w === partial[0].x, 'a first move can join two of three isolated screens')
+assertDeepEqual(monitor.placeDisplay(partial, 'C', 'right').map(rect => rect.x), [1920, 0, 3840], 'a second move can finish the repair')
+assertEqual(monitor.placeDisplay(partial, 'B', 'right'), null, 'a repair cannot swap one isolated screen for another')
+
+const pairs = partial.concat({ ...partial[2], name: 'D', x: partial[2].x + partial[2].w })
+assertEqual(monitor.placeDisplay(pairs, 'B', 'right'), null, 'joining a larger group cannot leave A behind')
+
 // A laptop at 1280x800 with a 6K at 3008x1692 to its right, tops aligned.
 const desk = [{ name: 'eDP-1', x: 0, y: 0, w: 1280, h: 800 }, { name: 'DP-1', x: 1280, y: 0, w: 3008, h: 1692 }]
 assertDeepEqual(
