@@ -78,6 +78,7 @@ omarchy-pkg-add|omarchy-pkg-add-curated|omarchy-pkg-aur-add)
   printf 'pkg:%s\n' "$package" >>"$OMARCHY_TEST_INSTALL_LOG"
   case $package in
   chromium) command=chromium ;;
+  google-chrome) command=google-chrome-stable ;;
   firefox) command=firefox ;;
   zen-browser-bin) command=zen-browser ;;
   cursor-bin) command=cursor ;;
@@ -275,6 +276,12 @@ grep -Fxq 'omarchy-install-chromium-ytdlp:' "$setup_log" ||
 grep -Fxq 'omarchy-theme-set-browser:' "$setup_log" ||
   fail "Chromium browser installer applies the current theme"
 pass "Chromium browser installer restores the complete Omarchy setup"
+
+mkdir -p "$test_home/.config/google-chrome/Default"
+ln -s "$test_tmp/managed" "$test_home/.config/google-chrome/Default/Preferences"
+OMARCHY_TEST_REAL_BROWSER_INSTALL=true omarchy-install-browser chrome >/dev/null
+[[ -L $test_home/.config/google-chrome/Default/Preferences && ! -e $test_tmp/managed ]] ||
+  fail "Chrome installation leaves dangling preference links alone"
 
 : >"$install_log"
 : >"$setup_log"
