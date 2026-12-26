@@ -32,7 +32,7 @@ done
 # commented `# action = "binding"` line, and the user config overrides those.
 output_keybindings() (
   set -o pipefail
-  herdr --default-config | python3 - "$config_file" 3<&0 <<'PYTHON'
+  herdr --default-config | /usr/bin/python3 -I - "$config_file" 3<&0 <<'PYTHON'
 import os
 import re
 import sys

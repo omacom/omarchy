@@ -13,6 +13,8 @@ echo '[keys]
 # new_tab = "prefix+c"'
 STUB
 chmod +x "$home/herdr"
+# A mise-selected Python may predate tomllib.
+ln -s /usr/bin/false "$home/python3"
 cat >"$home/config.toml" <<'CONF'
 [keys]
 "help" = "f1"
