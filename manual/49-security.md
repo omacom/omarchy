@@ -165,7 +165,7 @@ Then check each of these:
 
 ### Clearing Secure Boot keys
 
-Use the steps for your firmware to enter Setup Mode. Choose **Restore Factory Keys** only when those steps call for it. Avoid **Reset All Keys** and **Reset BIOS Defaults**. Menu names vary between models, so check your computer's manual if you can't find the option.
+Use the steps for your firmware to enter Setup Mode. On other brands, choose the option that clears **all** Secure Boot keys. Choose **Restore Factory Keys** only when those steps call for it. Avoid **Reset All Keys** and **Reset BIOS Defaults**. Menu names vary between models, so check your computer's manual if you can't find the option.
 
 | Brand | Where to find it |
 |---|---|
