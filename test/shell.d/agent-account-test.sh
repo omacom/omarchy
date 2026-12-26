@@ -109,6 +109,17 @@ cat >"$mock_bin/omarchy-default-agent" <<'SH'
 echo "${OMARCHY_TEST_DEFAULT_AGENT-claude}"
 SH
 
+# Gemini signs in through agy, and signs out where agy keeps its session.
+cat >"$mock_bin/agy" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_AGY_LOG"
+case "$*" in
+"help login") echo "Usage: agy login [flags]" ;;
+login) "${BROWSER:-omarchy-test-default-browser}" "https://accounts.google.com/o/oauth2/auth" ;;
+esac
+exit 0
+SH
+
 # Removing a sign-in hides the agent through the running shell and signs out
 # through the CLIs and the keyring, none of which a test may reach.
 cat >"$mock_bin/omarchy-shell" <<'SH'
@@ -126,8 +137,14 @@ if [[ -e $OMARCHY_TEST_KEYRING.broken ]]; then
   exit 1
 fi
 case $1 in
-lookup) [[ -e $OMARCHY_TEST_KEYRING ]] ;;
-clear) [[ -e $OMARCHY_TEST_KEYRING.stuck ]] || rm -f "$OMARCHY_TEST_KEYRING" ;;
+lookup)
+  printf 'lookup %s\n' "$5" >>"$OMARCHY_TEST_KEYRING.log"
+  [[ -e $OMARCHY_TEST_KEYRING ]]
+  ;;
+clear)
+  printf 'clear %s\n' "$5" >>"$OMARCHY_TEST_KEYRING.log"
+  [[ -e $OMARCHY_TEST_KEYRING.stuck ]] || rm -f "$OMARCHY_TEST_KEYRING"
+  ;;
 esac
 SH
 
@@ -149,6 +166,7 @@ export OMARCHY_TEST_NOTIFICATIONS="$notifications"
 export OMARCHY_TEST_BROWSER_LOG="$test_tmp/browser"
 export OMARCHY_TEST_EXTENSION_LOG="$test_tmp/extension"
 export OMARCHY_TEST_BAR_LOG="$test_tmp/bar" OMARCHY_TEST_LOGOUTS="$test_tmp/logouts" OMARCHY_TEST_KEYRING="$test_tmp/keyring"
+export OMARCHY_TEST_AGY_LOG="$test_tmp/agy-log"
 # A session started by an account launch pins its home through these, and
 # a run from inside one (an agent working on Omarchy) must not inherit it.
 unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME BROWSER
@@ -696,10 +714,10 @@ PATH="$remove_bin:$PATH" omarchy-agent-account-remove minimax </dev/null >/dev/n
 grep -qx 'omarchy.agents showAgent fireworks false' "$OMARCHY_TEST_BAR_LOG" ||
   fail "removing Fireworks hides it, so a key read elsewhere doesn't bring it back" "$(cat "$OMARCHY_TEST_BAR_LOG")"
 
-# Gemini has no logout, so its sign-in is cleared where agy keeps it, and a
-# keyring that won't let it go fails the removal, hiding nothing.
+# A keyring that won't let go of Gemini's sign-in fails the removal, hiding nothing.
 mkdir -p "$HOME/.gemini/antigravity-cli"
 echo '{}' >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+echo '{}' >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token-unified"
 touch "$OMARCHY_TEST_KEYRING" "$OMARCHY_TEST_KEYRING.stuck"
 : >"$OMARCHY_TEST_BAR_LOG"
 if omarchy-agent-account-remove gemini </dev/null >/dev/null 2>&1 || grep -q " false$" "$OMARCHY_TEST_BAR_LOG"; then
@@ -709,14 +727,30 @@ rm "$OMARCHY_TEST_KEYRING.stuck"
 # A keyring that can't be asked isn't one without the sign-in.
 touch "$OMARCHY_TEST_KEYRING.broken"
 if omarchy-agent-account-remove gemini </dev/null >/dev/null 2>&1 || grep -q " false$" "$OMARCHY_TEST_BAR_LOG" ||
-  [[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token ]]; then
+  [[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token || ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token-unified ]]; then
   fail "a keyring that can't be asked fails the Gemini removal and touches nothing"
 fi
 rm "$OMARCHY_TEST_KEYRING.broken"
+: >"$OMARCHY_TEST_KEYRING.log"
 omarchy-agent-account-remove gemini </dev/null >/dev/null
-[[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token && ! -e $OMARCHY_TEST_KEYRING ]] ||
-  fail "removing Gemini clears agy's keyring entry and token file"
+[[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token &&
+  ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token-unified && ! -e $OMARCHY_TEST_KEYRING ]] ||
+  fail "removing Gemini clears agy's keyring entry and both token files"
+grep -qx 'clear antigravity' "$OMARCHY_TEST_KEYRING.log" &&
+  grep -qx 'clear antigravity-unified' "$OMARCHY_TEST_KEYRING.log" ||
+  fail "removing Gemini clears both keyring entries agy keeps" "$(cat "$OMARCHY_TEST_KEYRING.log")"
 pass "removing a sign-in without accounts forgets it where its CLI keeps it"
+
+# Current agy signs in through `agy login`, finishing in the browser; only
+# older releases need a pasted code from `agy acp --login`.
+: >"$OMARCHY_TEST_AGY_LOG"
+omarchy-agent-account-add --events agy </dev/null >"$test_tmp/agy-add-output" 2>&1 ||
+  fail "adding Gemini uses agy login" "$(cat "$test_tmp/agy-add-output")"
+[[ $(cat "$OMARCHY_TEST_AGY_LOG") == $'help login\nlogin' ]] ||
+  fail "Gemini sign-in checks for agy login and uses it" "$(cat "$OMARCHY_TEST_AGY_LOG")"
+! grep -q '^@@omarchy paste' "$test_tmp/agy-add-output" ||
+  fail "agy login asks for no pasted code" "$(cat "$test_tmp/agy-add-output")"
+pass "adding Gemini signs in through agy login"
 
 : >"$notifications"
 OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com \

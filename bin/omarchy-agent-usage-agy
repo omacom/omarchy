@@ -68,6 +68,10 @@ AUTH_HELP = "Run `agy` to sign in, or sign in to Antigravity in omp, pi, or open
 # How each source of a sign-in is named when it needs attention.
 SOURCE_NAMES = {"agy": "`agy`", "omp": "omp", "pi": "pi", "opencode": "opencode"}
 DEFAULT_CLOUD_CODE_URL = "https://daily-cloudcode-pa.googleapis.com"
+# agy 1.6 keeps its unified Google session in its own keyring entry and file;
+# older releases use the originals.
+KEYRING_USERS = ("antigravity", "antigravity-unified")
+TOKEN_FILES = ("antigravity-oauth-token", "antigravity-oauth-token-unified")
 
 
 def app_root():
@@ -114,22 +118,27 @@ def local_day(value):
 # whether a refresh token stands behind it, and which kind of account it is.
 # Without a Secret Service, agy keeps the same sign-in in a file of its own.
 def login():
-  try:
-    raw = subprocess.check_output(
-      ["secret-tool", "lookup", "service", "gemini", "username", "antigravity"],
-      text=True, stderr=subprocess.DEVNULL, timeout=3,
-    )
-    data = json.loads(raw) if raw.strip() else None
-  except Exception:
-    data = None
-  if not isinstance(data, dict):
-    data = read_json(app_root() / "antigravity-oauth-token") or None
-  if not isinstance(data, dict):
+  found = []
+  for username in KEYRING_USERS:
+    try:
+      raw = subprocess.check_output(
+        ["secret-tool", "lookup", "service", "gemini", "username", username],
+        text=True, stderr=subprocess.DEVNULL, timeout=3,
+      )
+      entry = json.loads(raw) if raw.strip() else None
+    except Exception:
+      entry = None
+    if isinstance(entry, dict):
+      found.append(entry)
+  if not found:
+    found = [entry for name in TOKEN_FILES if (entry := read_json(app_root() / name))]
+  data = pick_sign_in(found)
+  if data is None:
     return None
 
-  token = data.get("token") if isinstance(data.get("token"), dict) else {}
+  token = sign_in_token(data)
   expires = parse_time(token.get("expiry") or data.get("expiry"))
-  raw_tier = str(data.get("user_tier") or "").strip()
+  raw_tier = sign_in_tier(data)
   return {
     "source": "agy",
     "accessToken": str(token.get("access_token") or data.get("access_token") or ""),
@@ -139,6 +148,36 @@ def login():
     "email": str(data.get("id_token_email") or "") or email_of(data.get("id_token")),
     "tier": normalize_tier_label(raw_tier) if raw_tier else "",
   }
+
+
+# agy's versions each keep an entry (and a file) for the same account: the
+# one with a refresh token that lasts longest is the sign-in it will use.
+# Entries for different accounts leave no telling whose limits agy reports.
+def pick_sign_in(found):
+  if len({sign_in_identity(entry) for entry in found}) > 1:
+    return None
+  return max(found, key=sign_in_rank) if found else None
+
+
+def sign_in_token(data):
+  token = data.get("token")
+  return token if isinstance(token, dict) else data
+
+
+def sign_in_identity(data):
+  claims = jwt_claims(data.get("id_token"))
+  email = str(data.get("id_token_email") or claims.get("email") or "")
+  return email.lower() or str(claims.get("sub") or sign_in_token(data).get("refresh_token") or "")
+
+
+def sign_in_tier(data):
+  return str(data.get("user_tier") or data.get("tier_display_name") or "").strip()
+
+
+def sign_in_rank(data):
+  token = sign_in_token(data)
+  expiry = parse_time(token.get("expiry"))
+  return (bool(token.get("refresh_token")), expiry.timestamp() if expiry else 0.0, bool(sign_in_tier(data)))
 
 
 # omp, pi, and opencode's Antigravity plugin sign in with the same Google
