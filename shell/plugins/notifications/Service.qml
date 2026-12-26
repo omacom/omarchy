@@ -176,6 +176,9 @@ Item {
   // Live Notification objects stay in a JS map, never the model: a QObject in a
   // ListModel role dangles once the server destroys it and crashes the next read.
   property var refs: ({})
+  // Senders of cards that left the screen unread, by history key: kept open
+  // so a click on the replayed card still reaches them.
+  property var parked: ({})
   property int refsRevision: 0
   property int keySeed: 0
 
@@ -731,7 +734,7 @@ Item {
         // cannot overwrite this newer update in history.
         storeDrop(key)
       }
-      release(key)
+      release(key, "expired")
       // A replacement for a card already on screen leaves that card as it was;
       // one still waiting to be shown is gone, and so is its saved row.
       if (rowIndexFor(key) < 0) {
@@ -762,6 +765,7 @@ Item {
   function watchNotification(notification, key) {
     var reservation = liveKeys[key]
     notification.closed.connect(function() {
+      if (service.parked[key] === notification) delete service.parked[key]
       if (service.refs[key] !== notification) return
       delete service.refs[key]
       service.refsRevision += 1
@@ -777,11 +781,19 @@ Item {
       if (!queued) return
       queued = false
       if (reservation.refresh === refresh) reservation.refresh = null
+      // An update to a parked notification is news: it arrives as a new card.
+      if (service.parked[key] === notification) {
+        delete service.parked[key]
+        service.handleNotification(notification)
+        return
+      }
       if (service.liveKeys[key] !== reservation || service.refs[key] !== notification) return
       service.handleNotification(notification)
     }
     var schedule = function() {
-      if (queued || service.liveKeys[key] !== reservation || service.refs[key] !== notification) return
+      if (queued) return
+      if (service.parked[key] !== notification
+          && (service.liveKeys[key] !== reservation || service.refs[key] !== notification)) return
       queued = true
       reservation.refresh = refresh
       Qt.callLater(refresh)
@@ -857,11 +869,45 @@ Item {
     // synchronously and must not cancel a row or release a newer sender.
     delete refs[key]
     refsRevision += 1
+    if (reason === "expired" && parkable(key, ref)) {
+      parked[key] = ref
+      return
+    }
     try {
       if (reason === "expired") ref.expire()
       else if (reason) ref.dismiss()
       else ref.tracked = false
     } catch (e) {}
+  }
+
+  // Worth keeping open: a sender that answers a click, whose card history can
+  // replay. A resident or progress card updates itself instead.
+  function parkable(key, ref) {
+    var row = Store.liveEntry(liveEntries, key) || Store.liveEntry(historyEntries, key)
+    return !!row && !Delivery.isEphemeral(row)
+      && (ref.actions || []).some(function(a) { return String(a.identifier) === "default" })
+      && !(ref.hints && (ref.hints.resident === true || Store.progressOf(ref.hints) >= 0))
+  }
+
+  // Only what a replay can show stays open; the rest expires at its sender.
+  function pruneParked() {
+    var recent = historyEntries.slice(0, replayCount)
+    for (var key in parked) {
+      if (Store.liveEntry(recent, key)) continue
+      var ref = parked[key]
+      delete parked[key]
+      try { ref.expire() } catch (e) {}
+    }
+  }
+
+  // A replayed card gets its sender back, if that is still open.
+  function unpark(key) {
+    var ref = parked[key]
+    if (!ref) return
+    delete parked[key]
+    refs[key] = ref
+    refsRevision += 1
+    watchNotification(ref, key)
   }
 
   // ------------------------------------------------------------- departure
@@ -1056,8 +1102,8 @@ Item {
     return !!(windowForPid(row.senderPid) || Markup.hostname(row.source) || String(row.link || ""))
   }
 
-  // What the sender said can be done with this notification. A restored row
-  // has no live sender, so it has none of these.
+  // What the sender said can be done with this notification. A row restored
+  // after a restart has no live sender, so it has none of these.
   function actionsOf(key, revision) { return senderActions(refs[key]) }
 
   function senderActions(ref) {
@@ -1102,6 +1148,8 @@ Item {
     if (!ref || !ref.actions) return false
     for (var i = 0; i < Math.min(ref.actions.length, Security.MAX_ACTIONS); i++) {
       if (String(ref.actions[i].identifier) === identifier) {
+        // Read first: invoking closes the notification.
+        var desktopEntry = ref.desktopEntry || ""
         try { ref.actions[i].invoke() } catch (e) { return false }
         // Copied: the row goes with its card, before the sender answers.
         var at = rowIndexFor(key)
@@ -1110,7 +1158,7 @@ Item {
           pid: Number(row.senderPid || 0),
           source: String(row.source || ""),
           app: String(row.app || ""),
-          desktopEntry: row.desktopEntry || ""
+          desktopEntry: desktopEntry
         }
         raiseUntil = Date.now() + 3000
         return true
@@ -1427,6 +1475,7 @@ Item {
   function storeRecord(row, reason) {
     var now = Date.now() / 1000
     historyEntries = Store.addHistory(historyEntries, Store.closedEntry(row, reason, now), now)
+    pruneParked()
     saveSoon("history")
   }
 
@@ -1596,6 +1645,7 @@ Item {
         row.groupKey = Markup.regroup(row)
       }
       if (!reserveLive(row.key)) break
+      if (replay) unpark(row.key)
       showRow(row)
     }
   }
@@ -1615,7 +1665,8 @@ Item {
 
   // ------------------------------------------------------------- history replay
   //
-  // The last few come back as restored rows: no live sender, a short grace.
+  // The last few come back as restored rows with a short grace, and with their
+  // sender while it is still open.
   readonly property int replayCount: 6
 
   function replayHistory() {
