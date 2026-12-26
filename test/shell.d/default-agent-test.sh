@@ -1377,17 +1377,19 @@ pass "local model launchers preserve icon-set symlinks while seeding fallbacks"
 # every launcher where it was and says so.
 write_status "$(model qwen-fast "Qwen3.8 Flash Next" qwen inactive)"
 omarchy-models-launchers
-echo '{"models":{"partial":{},"bad":"oops","qwen-fast":{}}}' >"$status_file"
-if omarchy-models-launchers 2>/dev/null; then
-  fail "a malformed model fails the sync"
-fi
-[[ $(launchers) == "omarchy-models-qwen-fast.desktop" ]] || fail "a partial reading changed the launchers" "$(launchers)"
-echo "not json" >"$status_file"
-if omarchy-models-launchers 2>/dev/null; then
-  fail "a status that can't be read fails the sync"
-fi
-[[ $(launchers) == "omarchy-models-qwen-fast.desktop" && -f $icons/omarchy-models-qwen.svg ]] ||
-  fail "a status that can't be read leaves the launchers alone" "$(launchers)"
+for bad_status in \
+  'not json' \
+  '{"models":{}} {"models":{}}' \
+  '{"models":{"partial":{},"bad":"oops","qwen-fast":{}}}' \
+  '{"models":{"bad":null}}' \
+  '{"models":{"partial":{},"bad":{"vendor":[]}}}'; do
+  echo "$bad_status" >"$status_file"
+  if omarchy-models-launchers 2>/dev/null; then
+    fail "an unreadable model list fails the sync" "$bad_status"
+  fi
+  [[ $(launchers) == "omarchy-models-qwen-fast.desktop" && -f $icons/omarchy-models-qwen.svg ]] ||
+    fail "an unreadable model list leaves the launchers alone" "$bad_status: $(launchers)"
+done
 pass "a status that can't be read leaves the launchers alone"
 
 # The warm-up starts a stopped model before its agent opens. Without a
