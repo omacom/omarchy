@@ -39,9 +39,8 @@ BarWidget {
   onDrawerCoverStartChanged: syncOverflowApi()
   onDrawerCoverLengthChanged: syncOverflowApi()
   onOverflowCountChanged: {
-    // A normal tray opened by hover must not stay open when folding starts;
-    // the overflow drawer opens by click instead.
-    if (previousOverflowCount === 0 && overflowCount > 0) expanded = false
+    expanded = TrayModel.expandedAfterOverflowChange(previousOverflowCount, overflowCount, expanded,
+      trayContent.item ? trayContent.item.hoverActive : false)
     previousOverflowCount = overflowCount
     syncOverflowApi()
   }
@@ -343,6 +342,7 @@ BarWidget {
       readonly property real drawerCoverStart: drawerArea.x
       readonly property real drawerCoverLength: drawerArea.width
       readonly property var sectionShown: root.shownSection(drawerArea.x + trayClip.x, trayClip.width, drawerArea.x + trayClip.x + drawerContent.x + section.x, section.width)
+      readonly property bool hoverActive: hoverHandler.hovered
 
       implicitWidth: pinnedRow.implicitWidth + chevronWidth + root.revealExtent
       implicitHeight: root.barSize
@@ -355,6 +355,7 @@ BarWidget {
         visible: root.hasDrawer
 
         HoverHandler {
+          id: hoverHandler
           // The normal tray keeps its hover reveal. An overflow drawer is
           // large enough to cover the center, so it waits for a click.
           enabled: root.overflowCount === 0
@@ -444,6 +445,7 @@ BarWidget {
       readonly property real drawerCoverStart: drawerArea.y
       readonly property real drawerCoverLength: drawerArea.height
       readonly property var sectionShown: root.shownSection(drawerArea.y + trayClip.y, trayClip.height, drawerArea.y + trayClip.y + drawerContent.y + section.y, section.height)
+      readonly property bool hoverActive: hoverHandler.hovered
 
       implicitWidth: root.barSize
       implicitHeight: pinnedCol.implicitHeight + chevronHeight + root.revealExtent
@@ -456,6 +458,7 @@ BarWidget {
         visible: root.hasDrawer
 
         HoverHandler {
+          id: hoverHandler
           // Same as the horizontal drawer: normal tray hovers, overflow
           // waits for a click.
           enabled: root.overflowCount === 0
