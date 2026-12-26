@@ -14,7 +14,8 @@ omarchy_bluetooth_early_log() {
 }
 
 omarchy_bluetooth_early_start() {
-  local lib=/usr/lib/omarchy-bluetooth-early state=/var/lib/omarchy-bluetooth-early i partuuid esp_dev esp_mnt="$state/esp"
+  local lib=/usr/lib/omarchy-bluetooth-early state=/var/lib/omarchy-bluetooth-early i partuuid esp_dev esp_mnt
+  esp_mnt="$state/esp"
 
   read -r partuuid <"$lib/esp-partuuid" 2>/dev/null || return 0
   [ -n "$partuuid" ] || return 0
