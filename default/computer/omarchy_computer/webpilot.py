@@ -581,7 +581,7 @@ class WebPilot(Pilot):
       self._fresh(n)
       return f"{n} holds a new password, saved for the person", True
     if verb in ("fill", "enter") and OWN_NAME.search(entry["name"]) and (who := mail.account()):
-      known = f"{self.goal} {who['name']} {who['address']} {self._text()}".casefold()
+      known = re.findall(r"\w+", f"{self.goal} {who['name']} {who['address']} {self._text()}".casefold())
       if made := [word for word in re.findall(r"\w+", step["text"].casefold()) if word not in known]:
         raise ComputerError(f'{_q(step["text"])} is made up: nothing here says {_q(" ".join(made))}. Fill in the name the goal gives, or write ask:')
     if verb in ("fill", "choose") or verb == "enter" and entry["role"] == "combo box" and "editable" not in states:

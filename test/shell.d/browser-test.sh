@@ -1546,14 +1546,14 @@ for button, title, takes in (("Sign up with Email", "Sign up free", True), ("Log
   assert probe.js(f"window.__omarchy.takesNewPassword({n})") is takes, (button, title)
   probe.conn.sock.close()
 # A name nobody gave is not filled in for the person.
-html("<title>You</title><input aria-label='First name'><input aria-label='Workspace name'>")
+html("<title>You</title><p>What should we call you?</p><input aria-label='First name'><input aria-label='Workspace name'>")
 with patch.object(mail, "account", return_value={"kind": "hey", "address": "ida@example.com", "name": "Ida Holm"}):
   pilot = webpilot.WebPilot(None, "Finish this page")
   pilot.begin()
   assert "Ida Holm" in pilot.messages[1]["content"]
-  for verb in ("fill", "enter"):
+  for verb, name in (("fill", "Alex"), ("enter", "Alex"), ("fill", "Al")):  # "call" does not say Al
     try:
-      step(f'{verb} "First name" = "Alex"')
+      step(f'{verb} "First name" = "{name}"')
       raise AssertionError("a made-up name was filled in")
     except ComputerError as error:
       assert "made up" in str(error), error
