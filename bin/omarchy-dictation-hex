@@ -49,7 +49,44 @@ stop() {
   text=$(hex dictation stop --print 2>"${error:-/dev/stderr}")
   result=$?
   if (( result == 0 )); then
+    # Paste uses the clipboard as a transit buffer. Put back whatever the
+    # user had copied so dictation does not replace the live selection.
+    # Reads are bounded because a stalled clipboard owner would otherwise hold
+    # up the paste. A password copy is not saved: put back as plain text it
+    # would lose the hint that keeps it out of clipboard history.
+    saved=""
+    empty=0
+    types=$(timeout 1 wl-paste --list-types 2>/dev/null)
+    listed=$?
+    mime=${types%%$'\n'*}
+    if (( listed != 0 && listed != 124 )); then
+      empty=1
+    elif [[ -n $mime && $types != *x-kde-passwordManagerHint* ]]; then
+      saved=$(mktemp 2>/dev/null) || saved=""
+      if [[ -n $saved ]] && ! timeout 1 wl-paste --no-newline --type "$mime" >"$saved" 2>/dev/null; then
+        rm -f "$saved"
+        saved=""
+      fi
+    fi
     omarchy-clipboard-paste-text --universal "$text"
+    # Wait until the transcript is on the clipboard, then give the focused app
+    # a moment to read it. Restore only while this paste still owns the
+    # clipboard, so a newer copy is left alone.
+    for ((attempt = 0; attempt < 20; attempt++)); do
+      current=$(timeout 1 wl-paste --no-newline --type text/plain 2>/dev/null || true)
+      [[ $current == "$text" ]] && break
+      sleep 0.05
+    done
+    sleep 0.2
+    current=$(timeout 1 wl-paste --no-newline --type text/plain 2>/dev/null || true)
+    if [[ $current == "$text" ]]; then
+      if [[ -n $saved ]]; then
+        wl-copy --type "$mime" <"$saved" 2>/dev/null || true
+      elif (( empty )); then
+        wl-copy --clear >/dev/null 2>&1 || true
+      fi
+    fi
+    [[ -z $saved ]] || rm -f "$saved"
   elif (( result == no_speech || result == not_running )) || hex_idle; then
     # Nothing heard, Hex not running, or Hex confirms nothing is recording.
     result=0

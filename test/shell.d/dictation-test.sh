@@ -85,11 +85,29 @@ elif [[ $* == "dictation stop --print" ]]; then
   echo hello
 fi
 SH
-for command in omarchy-pkg-add omarchy-pkg-add-curated omarchy-clipboard-paste-text omarchy-notification-send hyprctl omarchy-restart-hyprctl omarchy-restart-shell; do
+for command in omarchy-pkg-add omarchy-pkg-add-curated omarchy-notification-send hyprctl omarchy-restart-hyprctl omarchy-restart-shell; do
   cat > "$test_tmp/bin/$command" <<'SH'
 #!/bin/bash
 printf '%s %s\n' "${0##*/}" "$*" >> "$DICTATION_LOG"
 exit "${SETUP_EXIT:-0}"
+SH
+done
+cat > "$test_tmp/bin/omarchy-clipboard-paste-text" <<'SH'
+#!/bin/bash
+printf '%s %s\n' "${0##*/}" "$*" >> "$DICTATION_LOG"
+if [[ -n ${CLIP_FILE:-} && ${PASTE_SETS_CLIPBOARD:-1} == 1 ]]; then
+  printf '%s' "${*: -1}" >"$CLIP_FILE"
+fi
+if [[ -n ${CLIP_FILE:-} && -n ${PASTE_REPLACE_CLIPBOARD:-} && -z ${PASTE_REPLACE_AFTER_PROBE:-} ]]; then
+  printf '%s' "$PASTE_REPLACE_CLIPBOARD" >"$CLIP_FILE"
+fi
+exit "${SETUP_EXIT:-0}"
+SH
+chmod +x "$test_tmp/bin/omarchy-clipboard-paste-text"
+for command in wl-paste wl-copy; do
+  cat > "$test_tmp/bin/$command" <<'SH'
+#!/bin/bash
+exit 1
 SH
 done
 cat > "$test_tmp/bin/systemctl" <<'SH'
@@ -170,6 +188,59 @@ omarchy-dictation-hex stop || fail "stopping Hex succeeds when it is not running
 omarchy-dictation-hex start
 [[ $(cat "$DICTATION_LOG") == $'hex dictation start\nhex start\nhex dictation start' ]] || fail "starting launches a stopped Hex, then records"
 pass "Hex pastes its transcript itself, stops quietly when idle, and starts Hex to record"
+
+cp "$test_tmp/bin/wl-paste" "$test_tmp/wl-paste.stub"
+cp "$test_tmp/bin/wl-copy" "$test_tmp/wl-copy.stub"
+cat > "$test_tmp/bin/wl-paste" <<'SH'
+#!/bin/bash
+[[ $1 == "--list-types" ]] && { printf '%s\n' text/plain ${CLIP_HINT:-}; exit 0; }
+printf 'keep me'
+[[ $1 == "--no-newline" ]] || echo
+SH
+cat > "$test_tmp/bin/wl-copy" <<'SH'
+#!/bin/bash
+[[ $1 == "--clear" ]] && { echo cleared >"$CLIP_FILE"; exit; }
+cat >"$CLIP_FILE"
+SH
+export CLIP_FILE="$test_tmp/clipboard"
+cat > "$test_tmp/bin/wl-paste" <<'SH'
+#!/bin/bash
+if [[ $1 == "--list-types" ]]; then
+  [[ -s ${CLIP_FILE:-/dev/null} ]] || exit 1
+  printf '%s\n' text/plain ${CLIP_HINT:-}
+  exit 0
+fi
+[[ -f ${CLIP_FILE:-} ]] || exit 1
+cat "$CLIP_FILE"
+if [[ -n ${PASTE_REPLACE_AFTER_PROBE:-} && $(cat "$CLIP_FILE") == hello ]]; then
+  printf '%s' "$PASTE_REPLACE_CLIPBOARD" >"$CLIP_FILE"
+fi
+SH
+for hint in "" x-kde-passwordManagerHint; do
+  printf 'keep me' >"$CLIP_FILE"
+  omarchy-dictation-hex start
+  CLIP_HINT=$hint omarchy-dictation-hex stop
+  [[ $(cat "$CLIP_FILE"; echo .) == "$([[ $hint ]] && echo hello || echo 'keep me')." ]] ||
+    fail "Hex restores an ordinary clipboard exactly and never re-copies a password" "$(cat "$CLIP_FILE")"
+done
+printf 'keep me' >"$CLIP_FILE"
+omarchy-dictation-hex start
+PASTE_REPLACE_CLIPBOARD='newer copy' omarchy-dictation-hex stop
+[[ $(cat "$CLIP_FILE") == 'newer copy' ]] ||
+  fail "Hex leaves a newer clipboard copy in place" "$(cat "$CLIP_FILE")"
+printf 'keep me' >"$CLIP_FILE"
+omarchy-dictation-hex start
+PASTE_REPLACE_CLIPBOARD='newer copy' PASTE_REPLACE_AFTER_PROBE=1 omarchy-dictation-hex stop
+[[ $(cat "$CLIP_FILE") == 'newer copy' ]] ||
+  fail "Hex leaves a newer copy that arrived after the transcript probe" "$(cat "$CLIP_FILE")"
+: >"$CLIP_FILE"
+omarchy-dictation-hex start
+PASTE_SETS_CLIPBOARD=0 omarchy-dictation-hex stop
+[[ ! -s $CLIP_FILE ]] ||
+  fail "Hex does not restore the clipboard when paste never landed" "$(cat "$CLIP_FILE")"
+cp "$test_tmp/wl-paste.stub" "$test_tmp/bin/wl-paste"
+cp "$test_tmp/wl-copy.stub" "$test_tmp/bin/wl-copy"
+pass "Hex restores the clipboard it borrowed to paste"
 
 cat > "$test_tmp/bin/omarchy-dictation-future-backend" <<'SH'
 #!/bin/bash
