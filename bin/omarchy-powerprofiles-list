@@ -11,7 +11,6 @@ if [[ ${1:-} != "" && ${1:-} != "--active-state" ]]; then
 fi
 
 raw=$(powerprofilesctl list 2>/dev/null) || exit
-[[ -n $raw ]] || exit 0
 
 printf '%s\n' "$raw" |
   awk -v with_state="${1:+1}" '
@@ -34,7 +33,7 @@ printf '%s\n' "$raw" |
     name != "" && /^[[:space:]]*(CpuDriver|PlatformDriver|Driver):[[:space:]]*/ {
       has_driver = 1
       driver = $0
-      sub(/^[[:space:]]*(CpuDriver|PlatformDriver|Driver):[[:space:]]*/, "", driver)
+      sub(/^[^:]+:[[:space:]]*/, "", driver)
       sub(/[[:space:]]+$/, "", driver)
       if (driver != "" && driver != "placeholder") {
         has_real_driver = 1
