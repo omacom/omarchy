@@ -46,21 +46,47 @@ package_pids() {
   done
 }
 
+# Whether one of these PIDs is the browser omarchy-browser-prewarm.service keeps running
+# hidden: its main process, or the child of one that is a vendor wrapper, like Brave Origin's.
+prewarmed_among() {
+  local main pid
+
+  main=$(systemctl --user show --property=MainPID --value omarchy-browser-prewarm.service 2>/dev/null)
+  [[ ${main:-0} != "0" ]] || return 1
+
+  for pid in "$main" $(pgrep -P "$main"); do
+    [[ " $* " != *" $pid "* ]] || return 0
+  done
+  return 1
+}
+
 # A browser left running on its deleted install crashes every child process it spawns,
 # so ask it to quit before removal and kill whatever is still there after 10 seconds.
 close_browser() {
-  local name=$1 package=$2 pids
+  local name=$1 package=$2 prewarmed="" pids
 
   mapfile -t pids < <(package_pids "$package")
 
   if (( ${#pids[@]} > 0 )); then
     echo "Closing $name..."
+
+    # Once this is done, prewarm whichever browser is the default by then: the new one,
+    # or this one again when the removal failed or its password prompt was cancelled.
+    if prewarmed_among "${pids[@]}"; then
+      prewarmed=1
+      trap 'omarchy-restart-browser --quiet || true' EXIT
+    fi
+
     kill -TERM "${pids[@]}" 2>/dev/null
 
     for _ in {1..100}; do
       kill -0 "${pids[@]}" 2>/dev/null || break
       sleep 0.1
     done
+
+    # The service starts the browser again when it was killed or its wrapper reports a
+    # failure, so stop it before the last scan
+    [[ -z $prewarmed ]] || systemctl --user stop omarchy-browser-prewarm.service
 
     # Scan again rather than reuse the list, so late children are caught and a recycled PID is not
     mapfile -t pids < <(package_pids "$package")
@@ -127,6 +153,7 @@ zen)
   set_fallback_default_browser zen.desktop
   ;;
 ladybird)
+  close_browser Ladybird ladybird-bin
   echo "Removing Ladybird..."
   omarchy-pkg-drop ladybird-bin || exit
   set_fallback_default_browser org.ladybird.Ladybird.desktop

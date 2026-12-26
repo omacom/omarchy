@@ -47,9 +47,23 @@ for pid in $(cat "$REMOVE_TEST_PIDS"); do
 done
 echo "drop $1 alive=${alive[*]}" >>"$REMOVE_TEST_LOG"
 SH
-printf '#!/bin/bash\necho "sudo $*" >>"$REMOVE_TEST_LOG"\n' >"$stub_bin/sudo"
+# Runs only the package removal out of the root step, never its other commands.
+cat >"$stub_bin/sudo" <<'SH'
+#!/bin/bash
+[[ $* =~ omarchy-pkg-drop\ ([a-z-]+) ]] && omarchy-pkg-drop "${BASH_REMATCH[1]}"
+exit "${REMOVE_TEST_SUDO_STATUS:-0}"
+SH
+# The hidden browser's service, whose main process is REMOVE_TEST_PREWARM.
+cat >"$stub_bin/systemctl" <<'SH'
+#!/bin/bash
+if [[ $2 == "show" ]]; then
+  echo "${REMOVE_TEST_PREWARM:-0}"
+else
+  echo "systemctl $*" >>"$REMOVE_TEST_LOG"
+fi
+SH
+printf '#!/bin/bash\necho "restart-browser $*" >>"$REMOVE_TEST_LOG"\n' >"$stub_bin/omarchy-restart-browser"
 printf '#!/bin/bash\nexit 0\n' >"$stub_bin/omarchy-pkg-present"
-printf '#!/bin/bash\nexit 1\n' >"$stub_bin/omarchy-pkg-missing"
 printf '#!/bin/bash\necho none.desktop\n' >"$stub_bin/omarchy-cmd-default-browser"
 # The wait between SIGTERM and SIGKILL is not what is under test.
 printf '#!/bin/bash\nexit 0\n' >"$stub_bin/sleep"
@@ -125,3 +139,37 @@ grep -Fx "drop brave-bin alive=" "$log" >/dev/null ||
   fail "a browser that ignores SIGTERM is killed" "$(cat "$log")"
 pass "a browser that ignores SIGTERM is killed before removal"
 stop_fakes
+
+# The hidden browser's service is stopped before the package goes, so it can't
+# start that browser again, and prewarms the default once removal is over, even
+# a failed one. The service runs Brave Origin through a wrapper that is not in
+# the package, so its browser is found as the main process's child.
+stop_line="systemctl --user stop omarchy-browser-prewarm.service"
+restart_line="restart-browser --quiet"
+start_fake brave-bin /usr/bin/sleep 300
+REMOVE_TEST_PREWARM=${fake_pids[0]} remove brave
+[[ $(cat "$log") == "$stop_line"$'\n'"drop brave-bin alive="$'\n'"$restart_line" ]] ||
+  fail "the hidden browser's service is stopped before removal and restarted after" "$(cat "$log")"
+stop_fakes
+
+start_fake brave-origin-bin /usr/bin/sleep 300
+REMOVE_TEST_PREWARM=$$ remove brave-origin
+grep -Fx "$stop_line" "$log" >/dev/null ||
+  fail "a hidden browser started by a wrapper is recognized" "$(cat "$log")"
+stop_fakes
+
+start_fake brave-bin /usr/bin/sleep 300
+if (REMOVE_TEST_SUDO_STATUS=1 REMOVE_TEST_PREWARM=${fake_pids[0]} remove brave) >/dev/null 2>&1; then
+  fail "a failed removal is reported"
+fi
+[[ $(tail -1 "$log") == "$restart_line" ]] ||
+  fail "a failed removal brings the hidden browser back" "$(cat "$log")"
+stop_fakes
+
+# Another browser running hidden keeps running, with whatever windows it has.
+start_fake brave-bin /usr/bin/sleep 300
+REMOVE_TEST_PREWARM=1 remove brave
+[[ $(cat "$log") == "drop brave-bin alive=" ]] ||
+  fail "another browser's prewarm is left alone" "$(cat "$log")"
+stop_fakes
+pass "the hidden browser's service is stopped for the removal and prewarms the default after it"
