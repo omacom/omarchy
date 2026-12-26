@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# omarchy:summary=Remove the legacy Sunshine launcher from Hyprland autostart
+# omarchy:hidden=true
+
+autostart="$HOME/.config/hypr/autostart.lua"
+[[ -f $autostart ]] || exit 0
+grep -Fxq 'o.launch_on_start("sunshine")' "$autostart" || exit 0
+
+# sed needs a temporary file beside the resolved target. Leave managed files alone.
+if target=$(realpath -e "$autostart") && [[ -w $target && -w $(dirname "$target") ]]; then
+  sed --follow-symlinks -i '\|^o\.launch_on_start("sunshine")$|d' "$autostart"
+else
+  echo "Remove the Sunshine entry from $autostart to stop Hyprland from launching it at login." >&2
+fi
