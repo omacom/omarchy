@@ -150,7 +150,10 @@ PanelWindow {
   function syncSurfaceEdge() {
     var nextVertical = window.position === "left" || window.position === "right"
     var remapping = window.surfaceVertical !== nextVertical && window.visible
-    if (remapping) window.reanchoring = true
+    if (remapping) {
+      remapTimer.restart()
+      window.reanchoring = true
+    }
     window.surfaceEdge = window.position
     if (remapping) window.reanchoring = false
   }
@@ -166,6 +169,11 @@ PanelWindow {
     if (window.reanchoring) return
     if (window.visible) window.syncSurfaceEdge()
     else window.surfaceEdge = Qt.binding(function() { return window.position })
+  }
+
+  Timer {
+    id: remapTimer
+    interval: 200
   }
 
   Timer {
@@ -418,9 +426,11 @@ PanelWindow {
   }
 
   HyprlandFocusGrab {
-    active: window.menuOpen && window.visible
+    // Let go while the dock is remapped on another edge: Hyprland ends a grab
+    // whose surface goes away, and says so only after the new one is up.
+    active: window.menuOpen && window.visible && !remapTimer.running
     windows: [window]
-    onCleared: if (!window.reanchoring) window.closeMenu()
+    onCleared: window.closeMenu()
   }
 
   // A glassy dock stands its icons on a see-through shelf of the theme's
