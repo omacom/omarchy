@@ -8,7 +8,8 @@ test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
 stub_bin="$test_tmp/bin"
-mkdir -p "$stub_bin"
+pci_root="$test_tmp/pci"
+mkdir -p "$stub_bin" "$pci_root"
 
 cat >"$stub_bin/omarchy-hw-hybrid-gpu" <<'SH'
 #!/bin/bash
@@ -29,44 +30,86 @@ done
 [[ $vendor == amd && ${HAS_AMD:-0} == 1 ]] && exit 0
 exit 1
 SH
+cat >"$stub_bin/sudo" <<'SH'
+#!/bin/bash
+if [[ $1 == cp ]]; then
+  cp "$2" "$3"
+  exit
+fi
+if [[ $1 == omarchy-boot-rebuild ]]; then
+  printf 'rebuild\n' >>"$REBUILD_LOG"
+  exit "${REBUILD_EXIT:-0}"
+fi
+exec "$@"
+SH
+cat >"$stub_bin/omarchy-boot-rebuild" <<'SH'
+#!/bin/bash
+printf 'rebuild\n' >>"$REBUILD_LOG"
+exit "${REBUILD_EXIT:-0}"
+SH
 chmod +x "$stub_bin"/*
 
-write_modules() {
-  local conf=$1
-  HYBRID_GPU="${HYBRID_GPU:-1}" HAS_INTEL="${HAS_INTEL:-0}" HAS_AMD="${HAS_AMD:-0}" \
-    PATH="$stub_bin:$PATH" bash -c '
-    nvidia_modules="nvidia nvidia_modeset nvidia_uvm nvidia_drm"
-    igpu_modules=""
-    if omarchy-hw-hybrid-gpu; then
-      omarchy-hw-pci --class 03 8086:* && igpu_modules+="i915 "
-      omarchy-hw-pci --class 03 1002:* && igpu_modules+="amdgpu "
-    fi
-    printf "MODULES+=(%s%s)\n" "$igpu_modules" "$nvidia_modules"
-  ' >"$conf"
+export HYBRID_GPU HAS_INTEL HAS_AMD
+export OMARCHY_PCI_DEVICES_PATH="$pci_root"
+export REBUILD_LOG="$test_tmp/rebuild.log"
+: >"$REBUILD_LOG"
+
+add_intel() {
+  local driver=$1
+  mkdir -p "$pci_root/0000:00:02.0" "$test_tmp/drivers/$driver"
+  printf '0x8086\n' >"$pci_root/0000:00:02.0/vendor"
+  printf '0x030000\n' >"$pci_root/0000:00:02.0/class"
+  ln -sfn "$test_tmp/drivers/$driver" "$pci_root/0000:00:02.0/driver"
 }
 
-# The stubs read these, so they have to be in the environment of bash -c.
-export HYBRID_GPU HAS_INTEL HAS_AMD
+run_migration() {
+  PATH="$stub_bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_MKINITCPIO_NVIDIA_CONF="$conf" \
+    bash "$ROOT/migrations/1797756431.sh"
+}
 
 conf="$test_tmp/nvidia.conf"
 
-HYBRID_GPU=0 HAS_INTEL=1 write_modules "$conf"
+HYBRID_GPU=0 HAS_INTEL=1
+printf 'MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)\n' >"$conf"
+run_migration
 [[ $(cat "$conf") == "MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)" ]] ||
   fail "an NVIDIA-only machine keeps the NVIDIA modules first" "$(cat "$conf")"
 pass "an NVIDIA-only machine keeps the NVIDIA modules first"
 
-HYBRID_GPU=1 HAS_INTEL=1 HAS_AMD=0 write_modules "$conf"
+HYBRID_GPU=1 HAS_INTEL=1 HAS_AMD=0
+add_intel i915
+printf 'MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)\n' >"$conf"
+run_migration
 [[ $(cat "$conf") == "MODULES+=(i915 nvidia nvidia_modeset nvidia_uvm nvidia_drm)" ]] ||
   fail "a hybrid Intel laptop loads i915 before NVIDIA" "$(cat "$conf")"
 pass "a hybrid Intel laptop loads i915 before NVIDIA"
 
-HYBRID_GPU=1 HAS_INTEL=0 HAS_AMD=1 write_modules "$conf"
+add_intel xe
+printf 'MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)\n' >"$conf"
+run_migration
+[[ $(cat "$conf") == "MODULES+=(xe nvidia nvidia_modeset nvidia_uvm nvidia_drm)" ]] ||
+  fail "a hybrid Intel xe laptop loads xe before NVIDIA" "$(cat "$conf")"
+pass "a hybrid Intel xe laptop loads xe before NVIDIA"
+
+HYBRID_GPU=1 HAS_INTEL=0 HAS_AMD=1
+printf 'MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)\n' >"$conf"
+run_migration
 [[ $(cat "$conf") == "MODULES+=(amdgpu nvidia nvidia_modeset nvidia_uvm nvidia_drm)" ]] ||
   fail "a hybrid AMD laptop loads amdgpu before NVIDIA" "$(cat "$conf")"
 pass "a hybrid AMD laptop loads amdgpu before NVIDIA"
 
-grep -q 'omarchy-hw-hybrid-gpu' "$ROOT/install/hardware/nvidia.sh" ||
-  fail "NVIDIA hardware setup loads the iGPU before NVIDIA on hybrid machines"
-grep -q 'i915' "$ROOT/install/hardware/nvidia.sh" ||
-  fail "NVIDIA hardware setup names i915 for hybrid Intel laptops"
-pass "NVIDIA hardware setup loads the iGPU before NVIDIA on hybrid machines"
+HYBRID_GPU=1 HAS_INTEL=1 HAS_AMD=0
+add_intel i915
+printf 'MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)\nFILES+=(/crypto_keyfile.bin)\n' >"$conf"
+run_migration
+grep -qx 'FILES+=(/crypto_keyfile.bin)' "$conf" ||
+  fail "the hybrid repair keeps extra boot settings" "$(cat "$conf")"
+pass "the hybrid repair keeps extra boot settings"
+
+: >"$REBUILD_LOG"
+printf 'MODULES+=(i915 nvidia nvidia_modeset nvidia_uvm nvidia_drm)\n' >"$conf"
+REBUILD_EXIT=1 run_migration && fail "a failed rebuild leaves the migration retryable"
+REBUILD_EXIT=0 run_migration
+[[ $(cat "$REBUILD_LOG") == $'rebuild\nrebuild' ]] ||
+  fail "an interrupted repair rebuilds on retry" "$(cat "$REBUILD_LOG")"
+pass "an interrupted repair rebuilds on retry"

@@ -68,9 +68,9 @@ EOF
   mkdir -p /etc/mkinitcpio.conf.d
   nvidia_modules="nvidia nvidia_modeset nvidia_uvm nvidia_drm"
   igpu_modules=""
-  if omarchy-hw-hybrid-gpu; then
-    omarchy-hw-pci --class 03 8086:* && igpu_modules+="i915 "
-    omarchy-hw-pci --class 03 1002:* && igpu_modules+="amdgpu "
-  fi
-  printf 'MODULES+=(%s%s)\n' "$igpu_modules" "$nvidia_modules" >/etc/mkinitcpio.conf.d/nvidia.conf
+  # shellcheck source=/dev/null
+  source "${OMARCHY_INSTALL:-$OMARCHY_PATH/install}/hardware/nvidia-hybrid-modules.sh"
+  igpu_modules=$(nvidia_hybrid_igpu_modules)
+  [[ -n $igpu_modules ]] && igpu_modules+=" "
+  printf 'MODULES+=(%s%s)\n' "$igpu_modules" "$nvidia_modules" >"${OMARCHY_MKINITCPIO_NVIDIA_CONF:-/etc/mkinitcpio.conf.d/nvidia.conf}"
 fi
