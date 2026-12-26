@@ -1,5 +1,7 @@
 #!/bin/bash
 
+set -e
+
 source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 require_command tmux
 
