@@ -754,7 +754,8 @@ TERMS = re.compile(r"[$\u20ac\u00a3\u00a5\u20b9]\s?\d|\d\s?(?:[\u20ac\u00a3]|(?:
 
 def _same_order(before: tuple, now: tuple, filled: bool = False) -> bool:
   """Whether an order still stands as the person approved it. A line that is new since, such as a chat's greeting, is no
-  change to it, but one that is gone may be the product or the address. With filled, the card was filled in meanwhile."""
+  change to it unless it tells of money or terms, but one that is gone may be the product or the address. With filled, the
+  card was filled in meanwhile."""
   told = lambda target: target and {k: v for k, v in target.items() if k not in ("text", "question")}
   return told(before[0]) == told(now[0]) and before[1] == now[1] and not any(map(TERMS.search, now[2] - before[2])) and not [
     line for line in before[2] - now[2] if not (filled and ON_CARD.search(line))]

@@ -16,7 +16,7 @@ from .errors import ComputerError
 NAMES = ["application", "omarchy-agent-browser", "kind", "payment-card"]
 LOCAL = ("localhost", "127.0.0.1", "::1")
 
-# The empty card fields a document shows, kept for filling. A site's own mark for a field comes before its words.
+# The card fields a document shows, kept for filling where they are empty and for hiding what they hold. A site's own mark for a field comes before its words.
 FIELDS_JS = r"""(() => {
   const KINDS = [["number", /cc-number|card.?(?:number|no\b)|\bccn(?:um)?\b/i], ["code", /cc-csc|\bcv[cv]2?\b|\bcsc\b|security.?code|verification.?(?:code|value)/i],
     ["month", /cc-exp-month|exp\w*.{0,6}month|\bmonth\b|\bmm\b(?!\s*\/)/i], ["year", /cc-exp-year|exp\w*.{0,6}year|\byear\b|^yy(?:yy)?$/i],

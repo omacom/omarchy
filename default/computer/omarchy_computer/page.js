@@ -892,7 +892,7 @@
       el.style.setProperty("-webkit-text-security", "disc", "important")
       el.focus()
       el.select()
-      return active() === el && document.execCommand("insertText", false, text)
+      return active() === el && el.ownerDocument.execCommand("insertText", false, text)
     },
     // Whether keys write where the focus is.
     typing: () => { const el = active(); return !!el && typed(el) },
@@ -1182,10 +1182,15 @@
     takesNewPassword: n => {
       const el = element(n)
       if (!el || tag(el) !== "input" || el.type !== "password") return false
-      const fills = el.getAttribute("autocomplete") || ""
-      if (/new-password/.test(fills)) return true
-      const submit = [...(el.form?.elements || [])].find(e => e.type === "submit")
-      return !/current-password|one-time-code|cc-/.test(fills) && !/\b(current|old|existing)\b/i.test(name(el)) && !(submit && /^(log|sign) ?in\b/i.test(name(submit)))
+      const fills = (el.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/)
+      if (fills.includes("new-password")) return true
+      const submit = [...(el.form?.elements || [])].find(e => e.type === "submit"), about = el.form || el.closest(DIALOG) || document.body
+      if (fills.some(f => /^(current-password|one-time-code|cc-.*)$/.test(f)) || /\b(current|old|existing)\b/i.test(name(el)) || submit && /^(log|sign) ?in\b/i.test(name(submit)) || /\bforg[eo]t/i.test(about.innerText)) return false
+      // A sign-in may ask for no more than a password too, so the page has to say that it makes an account or a password.
+      const heads = [...document.querySelectorAll("h1, h2, h3, legend")].filter(box).map(e => e.innerText)
+      return about.querySelectorAll("input[type=password]").length > 1 ||
+        /sign[- ]?up|regist|creat|join|get started|new password|(choose|pick|set)\b.{0,12}\bpassword|at least \d|\d\+? characters|opret|erstell|inscri|cr[e\u00e9]e[rz]|crear|criar/i
+          .test([document.title, location.pathname, ...heads, submit && name(submit), name(el), el.placeholder, el.parentElement.innerText].join("\n"))
     },
     longest: n => element(n)?.maxLength ?? -1,
 

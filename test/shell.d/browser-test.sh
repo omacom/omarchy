@@ -1012,7 +1012,7 @@ with answer("document.getElementById('left').innerText = 'Order within 2 hrs 9 m
   run(*buy)
 assert "Placed" in run("read")["text"]
 order_tab.conn.sock.close()
-# Something swapped at the same price is another order, and so is another time of day.
+# Something swapped at the same price is another order, and so is another time of day, or terms that nobody was shown.
 html(ORDER.replace("<table>", "<p id=item>Batteries AA</p><p id=when>Departure 10:30</p><table>"))
 order_tab = browser.Tab(browser.Connection(start=False))
 for script in ("document.getElementById('item').innerText = 'Batteries AAA'", "document.getElementById('when').innerText = 'Departure 18:45'",
@@ -1084,6 +1084,20 @@ with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
       assert "the person has to fill it in" in str(error), error
   assert kept not in json.dumps([run("controls"), run("read")]), "a field the page turned readable was told"
   (tools / "secret-tool").write_text("#!/bin/bash\necho locked >&2\nexit 1\n")
+  run("reload")
+  join_tab = browser.Tab(browser.Connection(start=False))
+  for page, field, takes in (("<h1>Welcome</h1><form><input type=password aria-label=Password><button>Continue</button></form>", "Password", False),
+                             ("<h1>Create your account</h1><form><input type=password aria-label=Password><button>Continue</button></form>", "Password", True),
+                             ("<h1>New here? Join</h1><form><input type=password aria-label=Password><a>Forgot password?</a><button>Continue</button></form>", "Password", False),
+                             ("<h1>Change password</h1><input type=password aria-label=Now autocomplete='section-new-password current-password'>", "Now", False)):
+    join_tab.js(f"document.title = 'Site', document.body.innerHTML = {json.dumps(page)}")
+    n = next(c["n"] for c in run("controls")["controls"] if c["name"] == field)
+    assert join_tab.js(f"window.__omarchy.takesNewPassword({n})") is takes, page
+  join_tab.js("""document.body.innerHTML = '<iframe srcdoc="<input type=password aria-label=Framed autocomplete=new-password>"></iframe>'""")
+  assert until(lambda: any(c["name"] == "Framed" for c in run("controls")["controls"]))
+  n = next(c["n"] for c in run("controls")["controls"] if c["name"] == "Framed")
+  assert join_tab.js(f"window.__omarchy.putSecret({n}, 'abc')", acts=True) and join_tab.js(f"window.__omarchy.holds({n}, 'abc')"), "a field in a frame took no password"
+  join_tab.conn.sock.close()
   run("reload")
   try:
     run("press", "Password", "--new-password")
