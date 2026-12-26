@@ -1194,14 +1194,17 @@
     longest: n => element(n)?.maxLength ?? -1,
     // Where a code sent to the person goes: one field, or one for each of its letters.
     codeFields: () => {
-      const open = [...every(document)].filter(el => el.matches("input:not([type=hidden], [type=checkbox], [type=radio], [type=submit], [type=button], [type=password]), [role=textbox]") && box(el) && !el.matches(":disabled, [readonly]"))
-      const single = open.filter(el => el.maxLength === 1), narrow = open.filter(el => el.offsetWidth < 90 && !(el.value ?? el.textContent).trim())  // not all say that they take but one
+      const shown = [...every(document)].filter(el => el.matches("input:not([type=hidden], [type=checkbox], [type=radio], [type=submit], [type=button], [type=password]), [role=textbox]") && box(el)), open = shown.filter(el => !el.matches(":disabled, [readonly]"))
+      // Some keep each box shut until the one before it is filled.
+      const single = shown.filter(el => el.maxLength === 1), narrow = shown.filter(el => el.offsetWidth < 90 && !(el.value ?? el.textContent).trim())  // not all say that they take but one
       const each = single.length > 3 ? single : narrow
-      if (each.length > 3 && each.length < 9) return each.map(number)
+      if (each.length > 3 && each.length < 9 && open.includes(each[0])) return each.map(number)
       const says = el => [name(el), el.name, el.id, el.placeholder].join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ")
       const marked = open.filter(el => /one-time-code/.test(el.getAttribute("autocomplete") || "")), named = open.filter(el => /\b(code|otp|pin)\b/i.test(says(el)) && !/zip|post|promo|coupon|discount|country|voucher|gift|referral|invit/i.test(says(el)))
       return (marked.length ? marked : named).slice(0, 1).map(number)
     },
+
+    opens: n => !!element(n) && !element(n).matches(":disabled, [readonly]"),
 
     active,
 

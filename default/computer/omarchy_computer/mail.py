@@ -35,9 +35,9 @@ LASTS = 30 * 60  # seconds that a site's mail is waited for after the address wa
 CODE = re.compile(r"^(?:[A-Z0-9]{3}[- ][A-Z0-9]{3}|\d{4,8}|(?=[A-Z0-9]*\d)[A-Z0-9]{5,8})$")
 TOLD = re.compile(r"\bcode\b(?:\s+(?:is|to\s+\w+(?:\s+\w+){0,5}))?\s*[:\-]?\s*((?=[A-Z0-9-]*\d)[A-Z0-9]{3}-[A-Z0-9]{3}|\d{4,8})\b")
 CONFIRMS = re.compile(r"\b(?:confirm|verif(?:y|ication)|activat|validat|complete (?:your )?(?:sign|registration)|finish (?:signing|setting)|bekr\u00e6ft|best\u00e4tig|confirme|bevestig)", re.I)
-BEGINS = re.compile(r"\b(?:get started|sign[- ]?up|continue|log ?in|sign ?in)\b", re.I)  # said of a link to the site itself, where the mail is about confirming
+BEGINS = re.compile(r"\b(?:get started|sign[- ]?up|continue)\b", re.I)  # said of a link to the site itself, where the mail is about confirming
 # What must not be answered in the person's name, whoever asked for it.
-OTHER = re.compile(r"\b(?:reset|forgot|change)\w*\b.{0,30}\bpassword|password reset|new (?:sign|log)[- ]?in|two[- ]?factor|\b2fa\b|suspicious|payment|transfer|purchase", re.I)
+OTHER = re.compile(r"\b(?:reset|forgot|change)\w*\b.{0,30}\bpassword|password reset|new (?:sign|log)[- ]?in|(?:sign|log)[- ]?in (?:code|link)|(?:code|link) (?:to|for) (?:sign|log)(?:ging|ing)?[- ]?in|two[- ]?factor|\b2fa\b|suspicious|payment|transfer|purchase", re.I)
 
 
 def _state(name: str) -> Path:
@@ -75,7 +75,7 @@ def site(host: str) -> str:
 
 def hushed(url: str) -> str:
   """An address without what in it may be a secret, such as the token of a link from a mail."""
-  return re.sub(r"(?=[\w.~%-]*\d)[\w.~%-]{16,}", lambda m: m[0] if m.start() < url.find("/", 8) else "\u2026", url.split("?")[0])
+  return re.sub(r"(?=[\w.~%-]*\d)[\w.~%-]{16,}", lambda m: m[0] if m.start() < url.find("/", 8) else "\u2026", re.split("[?#]", url)[0])
 
 
 def filled(host: str, text: str, at: float) -> None:
@@ -120,9 +120,12 @@ class Imap:
     if self.host in LOCAL:  # Bridge's own certificate, which nobody else vouches for, and nothing leaves this machine
       context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
     try:
-      if self.port == 993:
-        server = imaplib.IMAP4_SSL(self.host, self.port, ssl_context=context, timeout=20)
-      else:
+      server = None
+      # Bridge can be set to either on the one port. Its greeting where it speaks plainly is no answer to this, and ends it at once.
+      with contextlib.suppress(*([ssl.SSLError] if self.host in LOCAL else [])):
+        if self.port == 993 or self.host in LOCAL:
+          server = imaplib.IMAP4_SSL(self.host, self.port, ssl_context=context, timeout=20)
+      if server is None:
         server = imaplib.IMAP4(self.host, self.port, timeout=20)
         if "STARTTLS" in server.capabilities:
           server.starttls(context)
@@ -221,14 +224,15 @@ def confirmation(host: str, sender: str, subject: str, text: str) -> dict | None
     return None
   whole = f"{subject}\n" + "\n".join(lines)
   if re.search(r"\bcode\b", whole, re.I):
-    if code := next((line for line in lines if CODE.match(line)), None) or next((m[1] for m in [TOLD.search(whole)] if m), None) or next(iter(re.findall(r"\b\d{6}\b|\b[A-Z0-9]{3}-[A-Z0-9]{3}\b", subject)), None):
+    if code := next((m[1] for m in [TOLD.search(whole)] if m), None) or next((line for line in lines if CODE.match(line)), None) or next(iter(re.findall(r"\b\d{6}\b|\b[A-Z0-9]{3}-[A-Z0-9]{3}\b", subject)), None):
       return {"code": code}
   for href, said in parts.links:
     to = urlsplit(href)
-    if to.scheme == "https" and site(to.hostname) == own and BEGINS.search(said) and CONFIRMS.search(subject):
-      return {"link": href}
     # Many send every link by way of a service that counts it: only where the sender's address is the site's own.
     if (to.scheme == "https" or own in LOCAL) and (site(to.hostname) == own or theirs == own) and CONFIRMS.search(f"{said} {to.path if site(to.hostname) == own else ''}"):
+      return {"link": href}
+  for href, said in parts.links:  # only where none says that it confirms
+    if urlsplit(href).scheme == "https" and site(urlsplit(href).hostname) == own and BEGINS.search(said) and CONFIRMS.search(subject):
       return {"link": href}
   return None
 
@@ -273,7 +277,7 @@ def wait(host: str, timeout: float = 120) -> dict:
         return {**found, "from": sender, "subject": subject}
       if site(sender.rpartition("@")[2]) == site(host):
         others.add(subject)
-    if time.monotonic() > until:
+    if until - time.monotonic() < 3:  # no time for another look
       raise ComputerError(f"No mail from {site(host)} with a code or a link to confirm came within {round(timeout)} s"
                           + (f'. It did send: {", ".join(sorted(others)[:3])}' if others else ". It may be in the spam folder"))
     time.sleep(3)
@@ -295,7 +299,7 @@ def use(kind: str, address: str, name: str, host: str, port: int) -> dict:
     next(iter(Hey().recent("omarchy", time.time())), None)
   else:
     known = SERVERS.get(kind)
-    host, port = (known[0], known[1]) if known else (host, port or 993)
+    host, port = (known[0], port or known[1]) if known else (host, port or 993)
     if not host:
       raise Usage("imap takes --host too, such as imap.example.com")
     if not sys.stdin.isatty():

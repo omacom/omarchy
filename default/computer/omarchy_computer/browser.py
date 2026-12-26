@@ -1154,7 +1154,7 @@ def _confirm_email(tab: Tab, timeout: float) -> dict:
     for n, part in zip(fields, code if len(fields) > 1 else [code]):
       # Some open a box only once the one before it is filled, and go on to it by themselves.
       until = time.monotonic() + 1
-      while not (there := tab.js(f"window.__omarchy.focused({n})") or tab.js(f"window.__omarchy.focus({n})", acts=True)) and time.monotonic() < until:
+      while not (there := tab.js(f"window.__omarchy.opens({n})") and (tab.js(f"window.__omarchy.focused({n})") or tab.js(f"window.__omarchy.focus({n})", acts=True))) and time.monotonic() < until:
         tab.conn.pump(0.05)
       if mail.site(urlsplit(tab.page()["url"]).hostname) != mail.site(host) or not there:
         raise ComputerError("The page changed while the code was filled in")
@@ -1592,6 +1592,8 @@ def _run(verb: str, a, url: str | None):
       except ComputerError as error:
         raise ComputerError(str(error).replace(found["link"], "the link in the mail")) from None
       mail.used(found["host"])  # only now, so that one that did not open can be tried again
+      if (there := urllib.parse.urlsplit(came.get("url", "")).hostname) and mail.site(there) != mail.site(found["host"]):
+        raise ComputerError(f"The link in the mail led on to {there}, so the address may not be confirmed: look at the page")
       return {**came, **({"url": mail.hushed(came["url"])} if "url" in came else {}), "confirmed": "link"}, a.json
     return {"confirmed": "code", "from": found["from"]}, a.json
   if verb in ("press", "type", "key", "drag"):

@@ -359,6 +359,9 @@ for host, sender, subject, body, want in (
     ("chatter.com", "no-reply@chatter.com", "Welcome", "Use the code 119 204 to go on, or 55 of us will wait. Your verification code: 119204", {"code": "119204"}),
     ("app.boardly.co.uk", "team@boardly.co.uk", "Confirm your address", link("https://click.mailer.example/x1", "Confirm my email"), {"link": "https://click.mailer.example/x1"}),
     ("boardly.com", "team@boardly.com", "Verify your email", link("https://app.boardly.com/t/1", "Get started"), {"link": "https://app.boardly.com/t/1"}),
+    ("boardly.com", "team@boardly.com", "Your sign-in code", "<b>482913</b> is your code", None),
+    ("boardly.com", "team@boardly.com", "Your code", "<p>Your verification code is 482913.</p><table><tr><td>500 Main Street</td><td>94107</td></tr></table>", {"code": "482913"}),
+    ("boardly.com", "team@boardly.com", "Confirm your email address", link("https://boardly.com/login", "Log in") + link("https://boardly.com/start", "Continue") + link("https://boardly.com/c/1", "Confirm my email"), {"link": "https://boardly.com/c/1"}),
     ("boardly.com", "team@boardly.com", "Ten things to try", link("https://example.com/guide", "Get started with boards"), None),
     ("boardly.com", "team@boardly.com", "Reset your password", link("https://boardly.com/r", "Confirm it is you"), None),
     ("boardly.com", "team@other.com", "Your code", "<b>482913</b> is your code", None),
@@ -420,8 +423,26 @@ mail.filled("www.notely.so", "ida@example.com", time.time())
 mail._password = lambda _kept: "secret"
 refused(lambda: mail.wait("notely.so", 1), "does not lead to notely.so")
 assert "48c1" not in mail.hushed("https://notely.so/verify/48c1f09ab2277de01?token=5") and mail.hushed("https://notely.so/home") == "https://notely.so/home"
+assert "abcdef" not in mail.hushed("https://notely.so/welcome#token=abcdefghijklmnop")
+Server.mails.clear()
+began = time.monotonic()
+refused(lambda: mail.wait("notely.so", 1), "No mail from")
+assert time.monotonic() - began < 2, "it waited for longer than it was told"
 mail._password = lambda _kept: "wrong"
 refused(lambda: mail.wait("notely.so", 1), "did not let the agent in")
+# Proton's Bridge may speak TLS from the start on the same port.
+import ssl, subprocess, tempfile
+pem = tempfile.mkdtemp() + "/pem"
+subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", pem, "-out", pem + ".crt", "-subj", "/CN=bridge", "-days", "1"], check=True, capture_output=True)
+sealed = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+sealed.load_cert_chain(pem + ".crt", pem)
+bridge = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Server)
+bridge.socket = sealed.wrap_socket(bridge.socket, server_side=True)
+threading.Thread(target=bridge.serve_forever, daemon=True).start()
+Server.mails[:] = [(time.time() + 1, raw("Your code", "<p>Your code:</p><b>482913</b>"))]
+mail._keep("agent-email", {**kept, "port": bridge.server_address[1]})
+mail._password = lambda _kept: "secret"
+assert mail.wait("notely.so", 1)["code"] == "482913"
 PY
 pass "omarchy agent email finds only what confirms the address it gave"
 
@@ -1375,6 +1396,11 @@ from omarchy_computer import mail
 with patch.object(mail, "wait", return_value={"code": "482913", "from": "hi@notely.so", "subject": "Your code"}):
   told = run("confirm-email")
 assert run("read")["title"] == "Right" and "482913" not in str(told), told
+html("""<title>Code</title><div id=all></div><script>for (let n = 0; n < 6; n++) { const d = document.createElement('input'); d.maxLength = 1; d.disabled = n > 0
+d.oninput = () => { const next = d.nextSibling; if (next) { next.disabled = false; next.focus() } else document.title = [...all.children].map(e => e.value).join('') == '482913' ? 'Right' : 'Wrong' }; all.append(d) }</script>""")
+with patch.object(mail, "wait", return_value={"code": "482913", "from": "hi@notely.so", "subject": "Your code"}):
+  run("confirm-email")
+assert run("read")["title"] == "Right"
 # A mailed link that did not open is still waited for, and can be tried again.
 with patch.object(mail, "wait", return_value={"link": "http://127.0.0.1:9/confirm", "from": "hi@notely.so", "subject": "Confirm"}), patch.object(mail, "used") as used:
   try:
@@ -1383,6 +1409,14 @@ with patch.object(mail, "wait", return_value={"link": "http://127.0.0.1:9/confir
   except ComputerError as error:
     assert "the link in the mail" in str(error) or "127.0.0.1:9" not in str(error), error
   assert not used.called
+# Nor is one that leads on to another site said to have confirmed anything.
+with patch.object(mail, "wait", return_value={"link": f"http://127.0.0.1:{site.server_port}/", "from": "hi@notely.so", "subject": "Confirm"}), patch.object(mail, "used"), \
+     patch.object(browser, "_confirm_email", return_value={"link": f"http://127.0.0.1:{site.server_port}/", "host": "notely.so"}):
+  try:
+    run("confirm-email")
+    raise AssertionError("another site confirmed the address")
+  except ComputerError as error:
+    assert "led on to 127.0.0.1" in str(error), error
 # Some call the one password of their sign-up the current one, which only their words tell from signing in.
 for button, title, takes in (("Sign up with Email", "Sign up free", True), ("Log in", "Sign up free", False), ("Sign up", "Welcome back", False)):
   html(f"<title>{title}</title><form><input type=password aria-label=Password autocomplete=current-password><button>{button}</button></form>")
