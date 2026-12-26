@@ -41,7 +41,7 @@ ShellRoot {
       failures: failures
     })
     if (resultPath) {
-      resultWriter.command = ["bash", "-c", "printf '%s' "$1" > "$2"", "_", payload, resultPath]
+      resultWriter.command = ["bash", "-c", 'printf "%s" "$1" > "$2"', "_", payload, resultPath]
       resultWriter.running = true
       return
     }

@@ -91,6 +91,7 @@ printf '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect w
 OMARCHY_NOTIFICATION_TEST_IMAGE="$image" run_qml_fixture notification-image-layer "notification image keeps its effect through a reload" Ui Commons plugins
 
 qml_fixture_cleanup
+QML_FIXTURE_TMP=""
 
 require_quickshell "notification deck layout binding-loop test"
 
