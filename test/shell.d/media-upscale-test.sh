@@ -57,6 +57,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     fmt = params.get("format", "webp")
     if body.endswith(b"SLOW"):
       slow_done.wait(30)
+      return
     if body.endswith(b"BAD-RESPONSE"):
       out = b'{"ok":true}'
       mime = "application/json"
@@ -89,17 +90,14 @@ try:
   resolver = root / "fake-local-ai"
   resolver.write_text(f"""#!/usr/bin/python3
 import json, sys
-assert sys.argv[1:4] == ["resolve", "upscale", "--start"], sys.argv
+assert sys.argv[1:3] == ["resolve", "upscale"], sys.argv
 print("Starting nomos8k-sc-4x", file=sys.stderr, flush=True)
 if "--model" in sys.argv:
   sys.exit("Error: Not enough memory to start model")
 print(json.dumps({{
-  "label": "gpu-box/nomos8k-sc-4x",
-  "kind": "upscale",
+  "label": "nomos8k-sc-4x",
   "endpoint": "http://127.0.0.1:{port}/v1",
   "key_file": {str(key_file)!r},
-  "keyless": False,
-  "remote": True,
 }}))
 """, encoding="utf-8")
   resolver.chmod(0o755)
@@ -113,7 +111,7 @@ print(json.dumps({{
   assert res.returncode == 0, res.stderr
   default_out = root / "photo-5k.png"
   assert default_out.read_bytes() == valid_imgs["png"]
-  assert "5120x2880" in res.stdout and "gpu-box/nomos8k-sc-4x" in res.stdout
+  assert "5120x2880" in res.stdout and "nomos8k-sc-4x" in res.stdout
   assert seen[-1][0] == "/v1/images/upscale"
   assert seen[-1][1] == {"max_edge": "5120", "format": "png"}
 

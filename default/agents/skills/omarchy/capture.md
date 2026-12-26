@@ -55,7 +55,7 @@ omarchy tailscale receive [--once] [directory]  # Save incoming Taildrop files
 
 ## Media Transcoding and Upscaling
 
-Shrink large captures before sharing them, or upscale images using a local or paired tailnet upscale model (`omarchy models use best upscale` or `omarchy models pair <host>`):
+Shrink large captures before sharing them, or upscale images using a local model (`omarchy models use best upscale` sets it up):
 
 ```bash
 omarchy media transcode [input] [format] [resolution]   # Re-encode pictures/videos for sharing (alias: omarchy transcode)

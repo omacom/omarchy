@@ -2,8 +2,8 @@
 
 # omarchy:group=media
 # omarchy:name=upscale
-# omarchy:summary=Upscale images using a local or paired tailnet upscale model
-# omarchy:args=[--5k] [--scale 2|3|4] [--width N] [--height N] [--max-edge N] [--format webp|png|jpg] [--quality N] [--in-place] [-o output] [--model recipe|host/recipe] [--host host] [--local] <file...>
+# omarchy:summary=Upscale images using a local model
+# omarchy:args=[--5k] [--scale 2|3|4] [--width N] [--height N] [--max-edge N] [--format webp|png|jpg] [--quality N] [--in-place] [-o output] [--model recipe] <file...>
 # omarchy:aliases=omarchy upscale
 # omarchy:examples=omarchy media upscale photo.png --5k | omarchy upscale photo.png -o photo-5k.webp --5k | omarchy media upscale *.jpg --5k --in-place
 
@@ -31,11 +31,6 @@ EXT_TO_FORMAT = {
   ".jpeg": "jpg",
 }
 REQUEST_TIMEOUT_SECONDS = 600
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-  def redirect_request(self, req, fp, code, msg, headers, newurl):
-    return None
 
 
 def die(message: str, code: int = 1) -> int:
@@ -70,14 +65,11 @@ def progress(name: str, count: str):
     thread.join()
 
 
-def resolve_target(model: str | None, host: str | None, local_only: bool) -> dict:
-  cmd = [os.environ.get("OMARCHY_LOCAL_AI", "omarchy-local-ai"), "resolve", "upscale", "--start"]
+def resolve_target(model: str | None) -> dict:
+  """Find the local upscaler, which this starts if it isn't running"""
+  cmd = [os.environ.get("OMARCHY_LOCAL_AI", "omarchy-local-ai"), "resolve", "upscale"]
   if model:
     cmd += ["--model", model]
-  if host:
-    cmd += ["--host", host]
-  if local_only:
-    cmd.append("--local")
 
   try:
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -95,7 +87,7 @@ def resolve_target(model: str | None, host: str | None, local_only: bool) -> dic
   if proc.returncode != 0:
     # Only the error, not what starting the upscaler said before it
     detail = (errors or output or f"exit {proc.returncode}").split("Error: ", 1)[-1].strip()
-    if "Unknown command: resolve" in detail or "unrecognized arguments: --start" in detail:
+    if "Unknown command: resolve" in detail:
       raise RuntimeError("Installed omarchy-local-ai does not support upscale yet; update omarchy-local-ai")
     raise RuntimeError(detail)
 
@@ -106,11 +98,7 @@ def resolve_target(model: str | None, host: str | None, local_only: bool) -> dic
 
 
 def read_key(target: dict) -> str:
-  if target.get("keyless"):
-    return ""
-  key_file = target.get("key_file", "")
-  if not key_file:
-    raise RuntimeError(f"No API key file configured for {target.get('label', 'upscaler')}")
+  key_file = target["key_file"]
   try:
     key = Path(key_file).read_text(encoding="utf-8").strip()
   except OSError as err:
@@ -229,9 +217,7 @@ def valid_image_bytes(data: bytes, fmt: str) -> bool:
 def upscale_file(opener, endpoint: str, key: str, src: Path, fmt: str, query_base: dict) -> tuple[bytes, str, str, float]:
   params = {**query_base, "format": fmt}
   url = f"{endpoint.rstrip('/')}/images/upscale?{urllib.parse.urlencode(params)}"
-  headers = {"Content-Type": "application/octet-stream"}
-  if key:
-    headers["Authorization"] = f"Bearer {key}"
+  headers = {"Content-Type": "application/octet-stream", "Authorization": f"Bearer {key}"}
   req = urllib.request.Request(url, data=src.read_bytes(), headers=headers, method="POST")
 
   started = time.monotonic()
@@ -263,7 +249,7 @@ def upscale_file(opener, endpoint: str, key: str, src: Path, fmt: str, query_bas
 def parse_args(argv: list[str]) -> argparse.Namespace:
   parser = argparse.ArgumentParser(
     prog="omarchy media upscale",
-    description="Upscale images using a local or paired tailnet upscale model.",
+    description="Upscale images using a local model.",
   )
   parser.add_argument("files", nargs="+", metavar="file", help="Image file(s) to upscale")
   parser.add_argument("--5k", dest="five_k", action="store_true", help="Cap the longest edge at 5120px (5K)")
@@ -275,9 +261,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
   parser.add_argument("--quality", type=int, help="Encoder quality for webp/jpg (1-100, default: 95)")
   parser.add_argument("-o", "--output", help="Output file path (single input) or output directory")
   parser.add_argument("--in-place", action="store_true", help="Overwrite each input file in place")
-  parser.add_argument("--model", help="Target local <recipe> or paired <host>/<recipe>")
-  parser.add_argument("--host", help="Target an active paired upscaler on <host>")
-  parser.add_argument("--local", action="store_true", help="Use a local upscaler only")
+  parser.add_argument("--model", help="Upscale model to use, when several are set up")
   return parser.parse_args(argv)
 
 
@@ -312,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
       dst, fmt = plan_output(src, args, output_path, output_is_dir)
       plans.append((src, dst, fmt))
     validate_batch_plans(plans, args.in_place)
-    target = resolve_target(args.model, args.host, args.local)
+    target = resolve_target(args.model)
     key = read_key(target)
   except RuntimeError as err:
     return die(str(err))
@@ -331,9 +315,9 @@ def main(argv: list[str] | None = None) -> int:
   if args.quality is not None:
     query_base["quality"] = str(args.quality)
 
-  # The model is on this machine or the tailnet, which no proxy has a part in.
-  opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
-  label = target.get("label", "upscale")
+  # The model is on this machine, which no proxy has a part in.
+  opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+  label = target["label"]
   endpoint = target["endpoint"]
 
   for index, (src, dst, fmt) in enumerate(plans, 1):
