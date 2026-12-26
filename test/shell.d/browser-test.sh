@@ -1635,7 +1635,11 @@ assert "is on" in pilot._do(pilot._parse('check "In stock" on'))[0]
 # Why a form was not sent is said, though the browser shows it in a bubble of its own.
 pilot, _ = told("<form><label>Plate <input required pattern='[A-Z0-9]+' title='No spaces'></label><button>Save</button></form>")
 pilot._do(pilot._parse('fill "Plate" = "ab 12"'))
-assert 'not sent: "Plate" says' in (said := pilot._do(pilot._parse('press "Save"'))[0]) and "No spaces" in said, said
+try:
+  pilot._do(pilot._parse('press "Save"'))
+  raise AssertionError("a form that was not sent is no step done")
+except ComputerError as error:
+  assert 'not sent: "Plate" says' in str(error) and "No spaces" in str(error), error
 # What a page asks for by a box of the browser's is written there.
 pilot, _ = told("<button onclick=\"document.title = prompt('Name?')\">New</button>")
 pilot._do(pilot._parse('press "New"'))
