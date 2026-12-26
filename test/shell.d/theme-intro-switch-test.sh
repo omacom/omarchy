@@ -260,3 +260,12 @@ read_monotonic_ms
 elapsed_ms=$((REPLY - start))
 (( elapsed_ms < 2000 )) || fail "captured theme switch does not wait 3s for snapshot cleanup (${elapsed_ms}ms)"
 pass "captured theme switch closes stdio on background snapshot cleanup (${elapsed_ms}ms)"
+
+fallback_home="$test_tmp/fallback-home"
+mkdir -p "$fallback_home"
+printf 'x\n' >"$fallback_home/pic.png"
+env -u XDG_RUNTIME_DIR HOME="$fallback_home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" \
+  /bin/bash "$ROOT/bin/omarchy-theme-bg-set" "$fallback_home/pic.png" >/dev/null 2>&1 || true
+[[ -e $fallback_home/.local/state/omarchy/omarchy-theme-set.lock && ! -L $fallback_home/.local/state/omarchy/omarchy-theme-set.lock ]] ||
+  fail "background selection lock is kept in the private state dir"
+pass "background selection lock stays out of /tmp"

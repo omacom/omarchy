@@ -113,7 +113,7 @@ set_theme() {
 }
 
 switch_theme() {
-  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" \
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="${2-$test_tmp}" \
     TEST_LOG="$log" TEST_TMP="$test_tmp" TEST_STATE="$state" TEST_ROOT="$ROOT" \
     /bin/bash "$ROOT/bin/omarchy-theme-set" "$1" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" ||
     fail "theme selection completes" "$(cat "$test_tmp/stderr")"
@@ -310,3 +310,13 @@ wait_logged '^omarchy-theme-set-gnome$' "other apps retint when the switch token
 wait_for_detached_work
 rmdir "$state/theme.generation"
 pass "a switch whose token cannot be written still retints the other apps"
+
+rm -f "$test_tmp/release" "$test_tmp/held"
+OMARCHY_THEME_SKIP_BACKGROUND=1 set_theme alpha ""
+wait_held
+retint_lock="$home/.local/state/omarchy/omarchy-theme-set-retint.lock"
+[[ -f $retint_lock ]] || fail "the retint batch creates its private fallback lock"
+! flock -n "$retint_lock" true || fail "the running batch holds the private retint lock"
+touch "$test_tmp/release"
+wait_for_detached_work
+pass "retints hold a private lock without a runtime directory"
