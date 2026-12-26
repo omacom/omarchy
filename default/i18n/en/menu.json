@@ -594,6 +594,15 @@
   "setup.keyboard.input-methods": {
     "label": "Input Methods"
   },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
   "setup.hardware": {
     "label": "Hardware"
   },
