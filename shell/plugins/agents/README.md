@@ -7,6 +7,8 @@ and draws whatever appears there. `Panel.qml` owns the bar button and the
 popup; `Main.qml` discovers and watches the records (and handles the optional
 cross-device aggregation); `Agent.qml` is the per-record file watcher.
 
+`LocalStatistics.qml` shows [optional local router observations](../../../docs/local-agent-statistics.md) from a separate snapshot. Those counters can overlap with local transcripts, so they never enter the panel total or device sync.
+
 ## Panel
 
 Every agent you use on one page, as one list of lines in the order you drag

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Opt-in llama.cpp router observations. No model loading or inference."""
 import argparse
+from contextlib import contextmanager, nullcontext
 import datetime as dt
 from decimal import Decimal, InvalidOperation
 import fcntl
@@ -724,6 +725,11 @@ def publication_temporary(path):
     return path.with_name('.local-' + hashlib.sha256(os.fsencode(path.name)).hexdigest()[:24] + '.tmp')
 
 
+def publication_lock(path):
+    # The target inode changes on every atomic replacement. Its lock must not.
+    return publication_temporary(path).with_suffix('.lock')
+
+
 def publish(path, record):
     path = Path(path)
     safe_directory(path.parent)
@@ -788,10 +794,12 @@ def validate_publication_paths(state_dir, output):
 
     This is admission-time alias rejection, not atomic compare-and-swap against
     non-cooperating same-UID writers. Existing traversal/type guards still apply.
-    Reserve the deterministic private sibling as well as the final output.
+    Reserve both private siblings as well as the final output.
     """
     if output is None:
         return
+    if re.fullmatch(r'\.local-[0-9a-f]{24}\.(tmp|lock)', Path(output).name):
+        raise PublicationAliasError('publication path aliases protected storage')
     state_dir = Path(state_dir)
     protected = [state_dir/'collector.lock',
                  *(state_dir/('tokens.sqlite3' + suffix)
@@ -809,12 +817,28 @@ def validate_publication_paths(state_dir, output):
         return canonical, identity
 
     protected_keys = [keys(path) for path in protected]
-    for path in (Path(output), publication_temporary(output)):
+    for path in (Path(output), publication_temporary(output), publication_lock(output)):
         canonical, identity = keys(path)
         if any(canonical == name or (identity is not None and identity == inode)
                for name, inode in protected_keys):
             raise PublicationAliasError('publication path aliases protected storage')
         protected_keys.append((canonical, identity))
+
+
+@contextmanager
+def collector_lock(path, resource):
+    file_identity(path)
+    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with os.fdopen(fd, 'a') as lock:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                or info.st_nlink != 1 or info.st_mode & 0o022):
+            raise ValueError('unsafe lock')
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(f'Another local-router collector owns this {resource}.') from None
+        yield
 
 
 def main():
@@ -842,22 +866,14 @@ def main():
     except (OSError, RuntimeError, ValueError):
         parser.error('cannot validate publication paths')
     os.umask(0o077)
+    output_lock = nullcontext()
     if args.output:
         safe_directory(args.output.parent, create=True)
         file_identity(args.output)
+        output_lock = collector_lock(publication_lock(args.output), 'publication target')
     args.state_dir = safe_directory(args.state_dir, create=True)
-    lock_path = args.state_dir/'collector.lock'
-    file_identity(lock_path)
-    lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
-    lock = os.fdopen(lock_fd, 'a')
-    try:
-        info = os.fstat(lock_fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
-            raise ValueError('unsafe lock')
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            parser.exit(1, 'Another local-router collector owns this state directory.\n')
+    # Different ledgers can publish to the same target, even between samples.
+    with collector_lock(args.state_dir/'collector.lock', 'state directory'), output_lock:
         for suffix in ('', '-wal', '-shm', '-journal'):
             file_identity(args.state_dir/('tokens.sqlite3' + suffix))
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
@@ -866,8 +882,6 @@ def main():
             collect(args, ledger)
         finally:
             ledger.db.close()
-    finally:
-        lock.close()
 
 
 def collect(args, ledger):

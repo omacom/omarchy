@@ -1001,7 +1001,8 @@ class PublicationAliasTests(unittest.TestCase):
 
   def test_absent_reserved_names_refuse_before_any_creation(self):
     names = ['tokens.sqlite3', 'collector.lock', 'tokens.sqlite3-wal',
-             'tokens.sqlite3-shm', 'tokens.sqlite3-journal']
+             'tokens.sqlite3-shm', 'tokens.sqlite3-journal',
+             '.local-' + 'a'*24 + '.tmp', '.local-' + 'b'*24 + '.lock']
     for relative in (False, True):
       for index, name in enumerate(names):
         with self.subTest(name=name, relative=relative):
@@ -1037,6 +1038,31 @@ class PublicationAliasTests(unittest.TestCase):
         finally:
           if held:
             held.close()
+
+  def test_publishers_with_distinct_ledgers_share_one_output_lock(self):
+    import subprocess, sys, time
+    target = self.root/'xdg/omarchy/local-router/agents/local.json'
+    other = self.root/'other'
+    cli = [sys.executable, '-I', '-B', str(SOURCE), '--render-only', '--publish']
+    with subprocess.Popen(cli + ['--run', '--interval', '3600'], env=self.env) as owner:
+      try:
+        deadline = time.monotonic() + 5
+        while not target.exists() and owner.poll() is None and time.monotonic() < deadline:
+          time.sleep(0.02)
+        before = target.stat().st_ino
+        for run in (self.run_cli(other, target),
+                    subprocess.run(cli + ['--state-dir', str(other)], env=self.env,
+                                   capture_output=True, text=True, timeout=10)):
+          self.assertEqual(run.returncode, 1, run.stderr)
+          self.assertIn('publication target', run.stderr)
+        self.assertEqual(target.stat().st_ino, before)
+        self.assertFalse((other/'tokens.sqlite3').exists())
+        independent = self.run_cli(other, target.with_name('other.json'))
+        self.assertEqual(independent.returncode, 0, independent.stderr)
+      finally:
+        owner.kill()
+    recovered = self.run_cli(other, target)
+    self.assertEqual(recovered.returncode, 0, recovered.stderr)
 
   def test_ordinary_output_succeeds_and_retains_measured_history(self):
     state = self.root/'ordinary'
