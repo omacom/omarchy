@@ -2332,7 +2332,8 @@ finally:
 
 i18n_root = Path(os.environ["OMARCHY_PATH"]) / "default/i18n"
 da_unavailable = json.loads((i18n_root / "da/cli.json").read_text(encoding="utf-8"))["voice.agentUnavailable"].replace("%1", "claude")
-en_unavailable = json.loads((i18n_root / "en/cli.json").read_text(encoding="utf-8"))["voice.agentUnavailable"].replace("%1", "claude")
+en_cli = json.loads((i18n_root / "en/cli.json").read_text(encoding="utf-8"))
+en_unavailable = en_cli["voice.agentUnavailable"].replace("%1", "claude")
 assert da_unavailable != en_unavailable
 with patch.object(DefaultAgentBrain, "_build_command", return_value=["/usr/bin/false"]):
   agent = DefaultAgentBrain("claude", allow_desktop_actions=False)
@@ -2684,7 +2685,7 @@ with patch.object(preferred, "_status", return_value=voice_status), \
     del voice_status["models"]["voice-pick"]
     preferred._attempts.clear()
     preferred._warm_models()
-    told.assert_called_once_with("Getting Omi ready…", "Downloading voice-pick to answer you on this machine.")
+    told.assert_called_once_with(en_cli["voice.settingUp"], en_cli["voice.brainDownloading"].replace("%1", "voice-pick"))
   warm_run.reset_mock()
   preferred.close()
   preferred._attempts.clear()
