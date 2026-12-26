@@ -151,6 +151,13 @@ assert_device_policy() {
     [[ ! -e $root/var/lib/omarchy/thunderbolt-lock/policy.json ]] || fail "reset retained Thunderbolt consent"
   else
     for name in usb thunderbolt; do
+      if [[ $name == "thunderbolt" && -L $root/etc/systemd/system/bolt.service ]]; then
+        [[ ! -e $root/etc/omarchy/thunderbolt-lock.enabled ]] || fail "reset marked masked Bolt as protected"
+        if systemctl --root "$root" is-enabled --quiet omarchy-thunderbolt-lock.service; then
+          fail "reset enabled the watcher for masked Bolt"
+        fi
+        return
+      fi
       [[ -e $root/etc/omarchy/$name-lock.enabled ]] || fail "reset lost default $name protection"
       systemctl --root "$root" is-enabled --quiet "omarchy-$name-lock.service" || fail "reset did not enable $name protection"
     done
@@ -167,13 +174,17 @@ enable_vendor() {
   touch "$root/etc/omarchy/usb-lock.enabled" "$root/etc/omarchy/thunderbolt-lock.enabled"
 }
 
-for scenario in normal locked usbguard.service usbguard-dbus.service; do
+for scenario in normal locked masked-bolt usbguard.service usbguard-dbus.service; do
   top="$test_tmp/$scenario"
   vendor=""
   if [[ $scenario == "locked" ]]; then
     make_fixture "$top" '!'
   else
     make_fixture "$top"
+  fi
+  if [[ $scenario == "masked-bolt" ]]; then
+    ln -s /dev/null "$top/@factory/etc/systemd/system/bolt.service"
+    systemctl --root "$top/@factory" enable omarchy-thunderbolt-lock.service
   fi
   if [[ $scenario == *.service ]]; then
     vendor=$scenario

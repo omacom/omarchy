@@ -40,25 +40,30 @@ fi
 
 watchers=(omarchy-usb-lock-watch.service omarchy-thunderbolt-lock-watch.path omarchy-thunderbolt-lock-notify.service)
 if systemctl --user daemon-reload; then
-  systemctl --user enable "${watchers[@]}"
   # A TTY update may share a manager with a desktop. Check the environment
   # the units actually see, not the terminal that launched the update.
+  graphical=false
   if systemctl --user is-active --quiet graphical-session.target &&
     systemctl --user show-environment | grep '^WAYLAND_DISPLAY=.' >/dev/null; then
-    for unit in "${watchers[@]}"; do
-      if ! systemctl --user start "$unit"; then
-        echo "Could not start $unit. It is enabled for the next graphical login." >&2
-      fi
-    done
+    graphical=true
   fi
+  for unit in "${watchers[@]}"; do
+    [[ $(systemctl --user is-enabled "$unit" 2>/dev/null) == masked* ]] && continue
+    systemctl --user enable "$unit"
+    if [[ $graphical == "true" ]] && ! systemctl --user start "$unit"; then
+      echo "Could not start $unit. It is enabled for the next graphical login." >&2
+    fi
+  done
 elif [[ -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/systemd/private ]]; then
   echo "Could not reload the running user service manager" >&2
   exit 1
 else
   # No user manager yet. Arrange the same activation at graphical login.
-  wants_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/graphical-session.target.wants"
+  user_units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+  wants_dir=$user_units/graphical-session.target.wants
   mkdir -p "$wants_dir"
   for unit in "${watchers[@]}"; do
+    [[ $user_units/$unit -ef /dev/null ]] && continue
     ln -sfn "/etc/systemd/user/$unit" "$wants_dir/$unit"
   done
 fi

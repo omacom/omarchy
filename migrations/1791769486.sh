@@ -73,9 +73,11 @@ ExecStart=
 ExecStart=/usr/bin/usbguard-daemon -f -s -c $usb_removal/daemon.conf
 EOF
   sudo systemctl daemon-reload
-  sudo systemctl reset-failed usbguard.service
-  sudo systemctl enable usbguard.service
-  sudo systemctl restart usbguard.service
+  if [[ $(systemctl is-enabled usbguard.service 2>/dev/null) != masked* ]]; then
+    sudo systemctl reset-failed usbguard.service
+    sudo systemctl enable usbguard.service
+    sudo systemctl restart usbguard.service
+  fi
 fi
 
 # The approval watchers. Their unit files are gone, so systemctl disable can't

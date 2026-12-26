@@ -279,7 +279,7 @@ tb_lock_reset_root() {
   if [[ -f $root/etc/systemd/system/omarchy-thunderbolt-lock.service ]]; then
     # The session dispatches both policies through USB's enable marker. Match
     # its decision when an independent USBGuard service owns the reset root.
-    if [[ -f $root/etc/omarchy/usb-lock.enabled ]]; then
+    if [[ -f $root/etc/omarchy/usb-lock.enabled && $(systemctl --root "$root" is-enabled bolt.service 2>/dev/null) != masked* ]]; then
       install -d -m700 "$root${TB_STATE%/*}" || return 1
       printf '%s\n' '{"version":1,"enabled":true,"trusted":{},"enrolled":{},"original_authmode":"enabled"}' |
         tb_json_write "$root$TB_STATE" || return 1
