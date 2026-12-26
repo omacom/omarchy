@@ -29,8 +29,8 @@ install_app "Google Photos" "https://photos.google.com/" google-photos
 install_app "Google Sheets" "https://docs.google.com/spreadsheets/" "$ICONS/google-sheets.png"
 install_app "Google Slides" "https://docs.google.com/presentation/" "$ICONS/google-slides.png"
 
-# The Google Services launcher becomes the apps it installed.
-rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/applications/Google Services.desktop"
+# Provisioning always puts the offer here, even if the user later moves XDG_DATA_HOME.
+rm -f "$HOME/.local/share/applications/Google Services.desktop"
 
 echo ""
 echo "You can now find Gmail and Google Calendar, Contacts, Docs, Drive, Meet, Messages, Photos, Sheets, and Slides using the app launcher (SUPER + SPACE)"
