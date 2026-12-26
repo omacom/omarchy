@@ -568,8 +568,14 @@ if rg -q '\{\{[^}]+\}\}' "$LEGACY_NEXT_THEME"; then
 fi
 pass "legacy short palette renders the complete generated theme"
 
-touch "$PI_TMPDIR/1-my-background.jpg"
+[[ $(HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-bg-current") == "Unknown" ]] || fail "theme bg current reports Unknown without a background link"
+pass "theme bg current reports Unknown without a background link"
+
 ln -s "$PI_TMPDIR/1-my-background.jpg" "$PI_TMPDIR/.local/state/omarchy/current/background"
+[[ $(HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-bg-current") == "Unknown" ]] || fail "theme bg current reports Unknown for a deleted background"
+pass "theme bg current reports Unknown for a deleted background"
+
+touch "$PI_TMPDIR/1-my-background.jpg"
 # The marker keeps the final newline, which $(...) would otherwise strip.
 bg_current=$(HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-bg-current"; printf 'x')
 [[ $bg_current == $'My Background\nx' ]] || fail "theme bg current prints the background name on its own line"
