@@ -162,3 +162,148 @@ printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/hyprctl"
 ! OMARCHY_THEME_HEADLESS=0 HYPRLAND_INSTANCE_SIGNATURE=stub DBUS_SESSION_BUS_ADDRESS=stub omarchy-cursors set Kite || fail "a failed live update is reported"
 grep -q "cursor-theme $(<"$state/cursors.theme")" "$HOME/calls" || fail "one failing client doesn't stop the rest"
 pass "live settings and newly launched apps get the rendered cursor"
+
+for cmd in hyprctl omarchy-notification-send; do
+  printf '#!/bin/bash\necho "${0##*/} $* $XCURSOR_SIZE" >>"$HOME/calls"\n' >"$tmp/bin/$cmd"
+done
+chmod +x "$tmp/bin/"*
+live() {
+  : >"$HOME/calls"
+  OMARCHY_THEME_HEADLESS=0 HYPRLAND_INSTANCE_SIGNATURE=stub DBUS_SESSION_BUS_ADDRESS=stub DISPLAY=:stub XCURSOR_SIZE=24 "$@"
+}
+called() {
+  grep -Fq -- "$1" "$HOME/calls" || fail "$2" "$(<"$HOME/calls")"
+}
+drawn() {
+  PYTHONPATH="$ROOT/default/cursors" /usr/bin/python -B - "$icons/$(<"$state/cursors.theme")/cursors/${1:-default}" <<'PY'
+import sys
+from pathlib import Path
+from render import picture, table
+with Path(sys.argv[1]).open("rb") as f:
+  print(*(f"{size}:{w}x{h}+{x}+{y}@{delay}" for size, offset in table(f) for w, h, x, y, delay, _ in [picture(f, offset)]))
+PY
+}
+omarchy-cursors set Kite
+[[ $(XCURSOR_SIZE= omarchy-cursors size) == 24 ]] || fail "the size starts at 24"
+live omarchy-cursors size 40
+theme=$(<"$state/cursors.theme")
+[[ $(omarchy-cursors size) == 40 && $(omarchy-cursors current) == "Kite" ]] || fail "a size is saved and keeps the pick"
+[[ $(drawn) == *"40:40x40"*"80:80x80"* ]] || fail "a set is drawn at the size picked and for a 2x screen" "$(drawn)"
+called "hyprctl setcursor $theme 40" "Hyprland gets the size"
+called "hl.env('XCURSOR_SIZE', '40')" "apps Hyprland starts get the size"
+called "gsettings set org.gnome.desktop.interface cursor-size 40" "GTK gets the size"
+called "--env=XCURSOR_SIZE=40" "Flatpak gets the size"
+printf '#!/bin/bash\necho "launched $XCURSOR_SIZE $HYPRCURSOR_SIZE" >>"$HOME/calls"\n' >"$tmp/bin/systemd-run"
+XCURSOR_SIZE=24 HYPRCURSOR_SIZE=24 omarchy-launch-app -- true
+called "launched 40 40" "newly launched apps get the size"
+live omarchy-theme-set-cursors
+called "hyprctl setcursor $theme 40" "a theme switch keeps the saved size"
+rm "$repo/link"
+fixture
+omarchy-cursors install "$repo" 2>/dev/null
+[[ $(drawn) == *"40:40x40"*"80:80x80"* ]] || fail "a newly installed set is drawn at the saved size" "$(drawn)"
+omarchy-cursors remove test
+live omarchy-cursors size 24
+live omarchy-theme-set-cursors
+[[ $(XCURSOR_SIZE=64 omarchy-cursors size) == 24 ]] || fail "24 is remembered like any other size"
+pass "a cursor size is drawn, saved and given to everything that shows a cursor"
+
+for size in 15 129 048 32.5 large -32 '32")' "4 0"; do
+  ! live omarchy-cursors size "$size" 2>/dev/null || fail "size '$size' is refused"
+  [[ $(omarchy-cursors size) == 24 && ! -s $HOME/calls ]] || fail "a refused size changes nothing"
+done
+echo '99"); os.exit() --' >"$state/cursors.size"
+[[ $(XCURSOR_SIZE=32 omarchy-cursors size) == 32 ]] || fail "a damaged saved size is ignored"
+printf '#!/bin/bash\necho 9000\n' >"$tmp/bin/omarchy-menu-input"
+chmod +x "$tmp/bin/omarchy-menu-input"
+! live omarchy-cursors size custom 2>/dev/null || fail "a typed size is checked"
+called "omarchy-notification-send" "a refused typed size is explained"
+printf '#!/bin/bash\necho 56\n' >"$tmp/bin/omarchy-menu-input"
+live omarchy-cursors size custom
+[[ $(omarchy-cursors size) == 56 ]] || fail "a typed size is used"
+pass "only sizes from 16 to 128 are accepted"
+
+if command -v lua >/dev/null; then
+  login_env() {
+    (cd "$ROOT" && lua - <<'LUA'
+package.path = "./?.lua;" .. package.path
+local env = {}
+hl = setmetatable({ env = function(name, value) env[name] = value end }, { __index = function() return function() end end })
+package.preload["default.hypr.nvidia"] = function() end
+require("default.hypr.envs")
+print(env.XCURSOR_SIZE, env.HYPRCURSOR_SIZE)
+LUA
+    )
+  }
+  [[ $(login_env) == $'56\t56' ]] || fail "login restores the size" "$(login_env)"
+  for damaged in '99"); os.exit() --' 9 200 ""; do
+    echo "$damaged" >"$state/cursors.size"
+    [[ $(login_env) == $'24\t24' ]] || fail "login ignores a damaged size" "$(login_env)"
+  done
+  pass "login restores a valid size only"
+else
+  skip "lua is not installed"
+fi
+
+PYTHONPATH="$ROOT/default/cursors" /usr/bin/python -B - "$icons/Small/cursors" <<'PY'
+import struct, sys
+from pathlib import Path
+folder = Path(sys.argv[1])
+folder.mkdir(parents=True)
+def cursor(images):
+  head, body = struct.pack("<4sIII", b"Xcur", 16, 0x10000, len(images)), b""
+  for size, x, y, delay, pixel in images:
+    head += struct.pack("<III", 0xfffd0002, size, 16+12*len(images)+len(body))
+    body += struct.pack("<9I", 36, 0xfffd0002, size, 1, size, size, x, y, delay) + pixel*size*size
+  return head + body
+red, blue = b"\0\0\xff\xff", b"\xff\0\0\xff"
+(folder/"left_ptr").write_bytes(cursor([(32, 8, 4, 0, red)]))
+(folder/"wait").write_bytes(cursor([(32, 16, 16, 50, red), (32, 16, 16, 70, blue)]))
+(folder/"arrow").symlink_to("left_ptr")
+(folder/"notes.txt").write_text("not a cursor")
+PY
+before=$(cd "$icons/Small" && find . -type f -exec sha256sum {} + | sort)
+omarchy-cursors size 24
+omarchy-cursors set Small
+omarchy-cursors size 64
+[[ $(drawn left_ptr) == "64:64x64+16+8@0 128:128x128+32+16@0" ]] || fail "a scaled copy has the size, its double and moved hotspots" "$(drawn left_ptr)"
+[[ $(drawn wait) == "64:64x64+32+32@50 64:64x64+32+32@70 128:"*"@50 128:"*"@70" ]] || fail "a scaled copy keeps its animation" "$(drawn wait)"
+copy="$icons/$(<"$state/cursors.theme")"
+[[ -L $copy/cursors/arrow && ! -e $copy/cursors/notes.txt ]] || fail "a scaled copy keeps aliases and only cursors"
+[[ $(omarchy-cursors current) == "Small" && $(omarchy-cursors list | grep -c Small) == 1 ]] || fail "a scaled copy stays out of the list"
+[[ $(cd "$icons/Small" && find . -type f -exec sha256sum {} + | sort) == "$before" ]] || fail "the original theme is not changed"
+touch -d @1 "$copy/cursors/left_ptr"
+omarchy-theme-set-cursors
+[[ $(stat -c %Y "$copy/cursors/left_ptr") == 1 ]] || fail "a scaled copy is reused"
+for size in 40 41 42; do
+  omarchy-cursors size "$size"
+done
+[[ $(find "$icons" -maxdepth 2 -name .omarchy-scaled | wc -l) == 2 && -d $icons/$(<"$state/cursors.theme") ]] || fail "only the current and previous scaled copies are kept"
+omarchy-cursors set Adwaita
+[[ $(drawn) == "42:"*"84:"* ]] || fail "Adwaita is scaled too" "$(drawn)"
+omarchy-cursors size 24
+[[ $(<"$state/cursors.theme") == "Adwaita" ]] || fail "a theme that has the size is used as it is"
+cp "$icons/Small/cursors/left_ptr" "$icons/Small/cursors/broken"
+truncate -s 200 "$icons/Small/cursors/broken"
+live omarchy-cursors set Small 2>/dev/null
+live omarchy-cursors size 48 2>/dev/null
+[[ $(<"$state/cursors.theme") == "Small" && $(omarchy-cursors size) == 48 ]] || fail "a theme that can't be scaled is used as it is"
+called "omarchy-notification-send" "a theme that can't be scaled is explained"
+/usr/bin/python - "$icons/Small/cursors/broken" <<'PY'
+import struct, sys
+w = 1024
+with open(sys.argv[1], "wb") as f:
+  f.write(struct.pack("<4sIII", b"Xcur", 16, 0x10000, 4096) + struct.pack("<III", 0xfffd0002, 32, 16+12*4096)*4096)
+  f.write(struct.pack("<9I", 36, 0xfffd0002, 32, 1, w, w, 0, 0, 0) + bytes(4*w*w))
+PY
+(ulimit -v 2000000 && omarchy-cursors size 47 2>"$tmp/huge.err")
+[[ $(<"$state/cursors.theme") == "Small" ]] && grep -q "can't be scaled: Oversized" "$tmp/huge.err" || fail "a cursor that repeats a huge picture is refused" "$(<"$tmp/huge.err")"
+[[ -z $(find "$icons" -maxdepth 1 -name 'tmp*') ]] || fail "a failed copy leaves nothing behind"
+pass "installed themes are scaled to the size picked without changing them"
+
+rm "$state"/cursors.{name,theme}
+live omarchy-cursors size 32
+[[ ! -e $state/cursors.name && ! -e $state/cursors.theme ]] || fail "a size alone picks no cursor"
+called "cursor-size 32" "a size alone still applies"
+! grep -q "XCURSOR_THEME\|cursor-theme\|Xcursor.theme" "$HOME/calls" || fail "a size alone leaves the cursor theme alone" "$(<"$HOME/calls")"
+pass "a size works without a cursor picked in Omarchy"

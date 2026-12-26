@@ -95,6 +95,10 @@ cursor_file="$HOME/.local/state/omarchy/current/cursors.theme"
 if [[ -r $cursor_file ]] && read -r cursor <"$cursor_file" && [[ $cursor =~ ^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$ ]]; then
   export XCURSOR_THEME="$cursor" HYPRCURSOR_THEME="$cursor"
 fi
+size_file="$HOME/.local/state/omarchy/current/cursors.size"
+if [[ -r $size_file ]] && read -r size <"$size_file" && [[ $size =~ ^[1-9][0-9]{1,2}$ ]] && (( size >= 16 && size <= 128 )); then
+  export XCURSOR_SIZE="$size" HYPRCURSOR_SIZE="$size"
+fi
 
 exec systemd-run --user --scope \
   --unit="app-${desktop}-${app_id:-app}-$$.scope" \
