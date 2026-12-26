@@ -515,6 +515,8 @@ export function parseAgentLine(format, line, ctx) {
     return;
   }
 
+  if (!obj || typeof obj !== 'object') return;
+
   if (format === 'agy') {
     if (obj.conversation_id) ctx.setSession(obj.conversation_id);
     if (obj.event === 'step_update' && obj.step_update) {
@@ -567,11 +569,12 @@ export function parseAgentLine(format, line, ctx) {
         else if (d.type === 'input_json_delta' && d.partial_json) ctx.appendToolDraft(ev.index, d.partial_json);
       }
     } else if (obj.type === 'assistant' && Array.isArray(obj.message?.content)) {
+      const { sawMsgThinking, sawMsgText } = ctx;
       for (const block of obj.message.content) {
-        if (block.type === 'thinking' && block.thinking && !ctx.sawMsgThinking) {
+        if (block.type === 'thinking' && block.thinking && !sawMsgThinking) {
           ctx.startThinking();
           ctx.emitThinking(block.thinking);
-        } else if (block.type === 'text' && block.text && !ctx.sawMsgText) {
+        } else if (block.type === 'text' && block.text && !sawMsgText) {
           ctx.startText();
           ctx.emitDelta(block.text);
         } else if (block.type === 'tool_use') {
@@ -605,7 +608,7 @@ export function parseAgentLine(format, line, ctx) {
     } else if (item.type === 'command_execution') {
       ctx.activity(id, formatToolStatus('bash', { command: item.command }), { state: state(item.exit_code && item.exit_code !== 0) });
     } else if (item.type === 'file_change') {
-      ctx.activity(id, formatCodexFileChange(item.changes), { state: state(false) });
+      ctx.activity(id, formatCodexFileChange(item.changes), { state: state(item.status === 'failed') });
     } else if (item.type === 'mcp_tool_call') {
       ctx.activity(id, formatToolStatus(item.tool || 'tool', item.arguments || {}), { state: state(item.error) });
     } else if (item.type === 'web_search') {
@@ -644,9 +647,10 @@ export function parseAgentLine(format, line, ctx) {
     } else if (obj.type === 'compaction_start') {
       ctx.emitStatus('Compacting context…');
     } else if (obj.type === 'message_end' && obj.message?.role === 'assistant' && Array.isArray(obj.message.content)) {
+      const { sawMsgThinking, sawMsgText } = ctx;
       for (const block of obj.message.content) {
-        if (block.type === 'thinking' && block.thinking && !ctx.sawMsgThinking) ctx.emitThinking(block.thinking);
-        else if (block.type === 'text' && block.text && !ctx.sawMsgText) { ctx.startText(); ctx.emitDelta(block.text); }
+        if (block.type === 'thinking' && block.thinking && !sawMsgThinking) ctx.emitThinking(block.thinking);
+        else if (block.type === 'text' && block.text && !sawMsgText) { ctx.startText(); ctx.emitDelta(block.text); }
       }
       ctx.resetMessage();
     }
