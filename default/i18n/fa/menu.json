@@ -26,11 +26,11 @@
   "update": {
     "label": "به‌روزرسانی"
   },
-  "about": {
-    "label": "درباره"
-  },
   "system": {
     "label": "سیستم"
+  },
+  "system.about": {
+    "label": "درباره"
   },
   "system.screensaver": {
     "label": "محافظ صفحه"
@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -83,38 +71,42 @@
   "appearance.theme": {
     "label": "تم"
   },
+  "appearance.theme.choose": {
+    "label": "انتخاب"
+  },
+  "appearance.theme.install": {
+    "label": "نصب"
+  },
+  "appearance.theme.update": {
+    "label": "به‌روزرسانی"
+  },
+  "appearance.theme.remove": {
+    "label": "حذف"
+  },
   "appearance.background": {
     "label": "پس‌زمینه"
   },
   "appearance.font": {
     "label": "قلم"
   },
+  "appearance.font.install": {
+    "label": "نصب",
+    "title": "نصب فونت"
+  },
   "appearance.top-bar": {
     "label": "نوار منو"
   },
-  "appearance.top-bar.hide": {
-    "label": "پنهان کردن نوار"
-  },
-  "appearance.top-bar.show": {
-    "label": "نمایش نوار"
-  },
   "appearance.top-bar.position": {
-    "label": "موقعیت نوار"
+    "title": "موقعیت نوار",
+    "label": "موقعیت"
   },
   "appearance.top-bar.background": {
-    "label": "پس‌زمینه نوار"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "نوار مات"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "نوار شیشه‌ای"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "نوار شفاف"
+    "title": "پس‌زمینه نوار",
+    "label": "پس‌زمینه"
   },
   "appearance.top-bar.indicators": {
-    "label": "نشانگرهای نوار"
+    "title": "نشانگرهای نوار",
+    "label": "نشانگرها"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "ساعت"
@@ -161,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "نوار بالا"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "نوار پایین"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "نوار چپ"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "نوار راست"
-  },
   "appearance.windows.corners": {
-    "label": "گوشه‌های پنجره"
+    "title": "گوشه‌های پنجره",
+    "label": "گوشه‌ها"
   },
   "appearance.windows.corners.theme": {
-    "label": "گوشه‌های تم"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "گوشه‌های تیز"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "گوشه‌های گرد"
+    "label": "تم"
   },
   "appearance.windows.transparency": {
-    "label": "کدری پنجره"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "پنجره‌های مات"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "پنجره‌های شفاف"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "پنجره‌های شیشه‌ای"
+    "title": "کدری پنجره",
+    "label": "کدری"
   },
   "appearance.branding.screensaver": {
     "label": "محافظ صفحه"
@@ -224,26 +191,9 @@
   "appearance.dock": {
     "label": "داک"
   },
-  "appearance.dock.autohide": {
-    "label": "پنهان‌شدن خودکار داک"
-  },
-  "appearance.dock.always-on": {
-    "label": "داک همیشه روشن"
-  },
   "appearance.dock.position": {
-    "label": "موقعیت داک"
-  },
-  "appearance.dock.position.top": {
-    "label": "داک بالا"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "داک پایین"
-  },
-  "appearance.dock.position.left": {
-    "label": "داک چپ"
-  },
-  "appearance.dock.position.right": {
-    "label": "داک راست"
+    "title": "موقعیت داک",
+    "label": "موقعیت"
   },
   "appearance.workspace-layout": {
     "label": "چیدمان فضای کاری",
@@ -257,9 +207,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "شناور"
-  },
-  "appearance.unlock": {
-    "label": "باز کردن قفل"
   },
   "trigger.toggle": {
     "label": "روشن/خاموش"
@@ -352,16 +299,16 @@
     "label": "دریافت"
   },
   "trigger.tests.network-speedtest": {
-    "label": "تست سرعت شبکه"
+    "label": "شبکه"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "تست سرعت دیسک"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "ورودی"
   },
-  "setup.language": {
+  "setup.region.language": {
     "label": "زبان"
+  },
+  "setup.region.timezone": {
+    "label": "منطقه زمانی"
   },
   "setup.network": {
     "label": "شبکه"
@@ -386,54 +333,6 @@
   },
   "setup.default": {
     "label": "پیش‌فرض‌ها"
-  },
-  "agent": {
-    "label": "عامل"
-  },
-  "agent.harness.agy": {
-    "label": "Antigravity"
-  },
-  "agent.harness.claude": {
-    "label": "Claude"
-  },
-  "agent.harness.codex": {
-    "label": "Codex"
-  },
-  "agent.harness.copilot": {
-    "label": "Copilot"
-  },
-  "agent.harness.crush": {
-    "label": "Crush"
-  },
-  "agent.harness.cursor-agent": {
-    "label": "Cursor CLI"
-  },
-  "agent.harness.grok": {
-    "label": "Grok"
-  },
-  "agent.harness.hermes": {
-    "label": "Hermes"
-  },
-  "agent.harness.kimi": {
-    "label": "Kimi"
-  },
-  "agent.harness.muse": {
-    "label": "Muse Code"
-  },
-  "agent.harness.omp": {
-    "label": "omp"
-  },
-  "agent.harness.openclaw": {
-    "label": "OpenClaw"
-  },
-  "agent.harness.opencode": {
-    "label": "OpenCode"
-  },
-  "agent.harness.ori": {
-    "label": "Ori"
-  },
-  "agent.harness.pi": {
-    "label": "Pi"
   },
   "setup.default.browser": {
     "label": "مرورگر",
@@ -497,7 +396,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -517,20 +416,8 @@
   "setup.plugin": {
     "label": "افزونه‌ها"
   },
-  "setup.plugin.enable": {
-    "label": "فعال کردن افزونه"
-  },
-  "setup.plugin.disable": {
-    "label": "غیرفعال کردن افزونه"
-  },
-  "setup.plugin.add": {
-    "label": "افزودن افزونه"
-  },
-  "setup.plugin.clone": {
-    "label": "کپی افزونه"
-  },
   "setup.plugin.remove": {
-    "label": "حذف افزونه"
+    "label": "حذف"
   },
   "setup.security": {
     "label": "امنیت"
@@ -542,13 +429,8 @@
     "label": "اثر انگشت"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "کلید امنیتی",
+    "description": "استفاده از YubiKey یا کلید FIDO2 دیگر برای sudo و درخواست‌های مدیر"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker بدون sudo"
@@ -565,11 +447,8 @@
   "setup.config.xcompose": {
     "label": "XCompose"
   },
-  "setup.direct-boot": {
-    "label": "بوت مستقیم"
-  },
-  "setup.reset": {
-    "label": "بازنشانی رایانه"
+  "remove.factory-reset": {
+    "label": "بازنشانی کارخانه"
   },
   "install.package": {
     "label": "بسته"
@@ -586,34 +465,22 @@
   "install.editor": {
     "label": "ویرایشگر"
   },
-  "install.style": {
-    "label": "ظاهر"
-  },
-  "install.style.theme": {
-    "label": "تم"
-  },
-  "install.style.background": {
-    "label": "پس‌زمینه"
-  },
-  "install.style.font": {
-    "label": "قلم"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -689,7 +556,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -718,33 +585,6 @@
   "install.terminal.kitty": {
     "label": "Kitty"
   },
-  "install.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "install.ai.claude": {
-    "label": "Claude Desktop"
-  },
-  "install.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "install.ai.hermes": {
-    "label": "Hermes Desktop"
-  },
-  "install.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "install.ai.ollama": {
-    "label": "Ollama"
-  },
-  "install.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "install.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "install.ai.t3-code": {
-    "label": "T3 Code"
-  },
   "install.gaming.steam": {
     "label": "Steam"
   },
@@ -770,7 +610,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "لانچر بازی RetroArch"
@@ -852,15 +692,12 @@
     "label": "دیکته"
   },
   "remove.service": {
-    "label": "سرویس‌ها",
+    "label": "سرویس",
     "title": "حذف"
   },
   "remove.development": {
     "label": "توسعه",
     "title": "حذف"
-  },
-  "remove.theme": {
-    "label": "تم"
   },
   "remove.gaming": {
     "label": "بازی",
@@ -890,16 +727,10 @@
     "label": "اثر انگشت"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "کلید امنیتی"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker بدون sudo"
-  },
-  "remove.ai.hermes": {
-    "label": "Hermes Desktop"
   },
   "remove.browser.chrome": {
     "label": "Chrome"
@@ -928,38 +759,11 @@
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
-  },
-  "remove.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "remove.ai.claude": {
-    "label": "Claude Desktop"
-  },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
   "remove.dictation.voxtype": {
     "label": "Voxtype"
-  },
-  "remove.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "remove.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "remove.ai.ollama": {
-    "label": "Ollama"
-  },
-  "remove.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "remove.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "remove.ai.t3-code": {
-    "label": "T3 Code"
   },
   "remove.gaming.steam": {
     "label": "Steam"
@@ -977,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "کنترلرهای Xbox (󰂯)"
+    "label": "کنترلرهای Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -986,7 +790,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1064,25 +868,18 @@
     "label": "پیکربندی",
     "title": "بازنشانی به پیش‌فرض"
   },
-  "update.themes": {
-    "label": "تم‌های اضافی"
-  },
   "update.process": {
     "label": "فرایند",
     "title": "راه‌اندازی مجدد"
   },
   "update.hardware": {
-    "label": "سخت‌افزار",
-    "title": "راه‌اندازی مجدد"
+    "label": "سخت‌افزار"
   },
   "update.firmware": {
     "label": "میان‌افزار"
   },
   "update.password": {
     "label": "گذرواژه"
-  },
-  "update.timezone": {
-    "label": "منطقه زمانی"
   },
   "update.time": {
     "label": "زمان"
@@ -1111,9 +908,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1131,18 +925,6 @@
   },
   "update.hardware.trackpad": {
     "label": "ترک‌پد"
-  },
-  "update.password.drive": {
-    "label": "رمزگذاری درایو"
-  },
-  "update.password.user": {
-    "label": "کاربر"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "فاصله پنجره‌ها روشن"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "فاصله پنجره‌ها خاموش"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "نسبت تک‌پنجره روشن"
@@ -1208,13 +990,15 @@
     "label": "پنجره‌ها"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "خاموش کردن نمایش آینه‌ای"
+    "label": "نمایش آینه‌ای خاموش"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "تغییر به GPU هیبریدی"
+    "label": "تغییر به dGPU",
+    "description": "فعال‌کردن GPU اختصاصی هیبریدی"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "تغییر به GPU مجتمع"
+    "label": "تغییر به iGPU",
+    "description": "استفاده فقط از GPU مجتمع"
   },
   "trigger.hardware.touchpad-on": {
     "label": "فعال‌سازی تاچ‌پد"
@@ -1228,34 +1012,7 @@
   "trigger.hardware.touchscreen-off": {
     "label": "غیرفعال‌سازی صفحه لمسی"
   },
-  "agent.harness.amp": {
-    "label": "Amp"
-  },
-  "agent.harness.commandcode": {
-    "label": "Command Code"
-  },
-  "agent.harness.devin": {
-    "label": "Devin CLI"
-  },
-  "agent.harness.dsh": {
-    "label": "DeepSeek Harness"
-  },
-  "agent.harness.freebuff": {
-    "label": "Freebuff"
-  },
-  "agent.harness.kilo": {
-    "label": "Kilo"
-  },
-  "agent.harness.kiro-cli": {
-    "label": "Kiro CLI"
-  },
-  "agent.harness.mcode": {
-    "label": "MiniMax Code"
-  },
-  "agent.harness.qwen": {
-    "label": "Qwen Code"
-  },
-  "setup.config.git": {
+  "setup.git": {
     "label": "Git"
   },
   "remove.service.1password": {
@@ -1276,20 +1033,8 @@
   "setup.keyboard.keybindings": {
     "label": "میانبرها"
   },
-  "setup.keyboard.inputs": {
-    "label": "ورودی‌های صفحه‌کلید"
-  },
   "setup.keyboard.input-methods": {
     "label": "روش‌های ورودی"
-  },
-  "install.ai.herdr": {
-    "label": "Herdr Desktop"
-  },
-  "install.ai.amp": {
-    "label": "Amp Desktop"
-  },
-  "remove.ai.amp": {
-    "label": "Amp Desktop"
   },
   "install.service.notion": {
     "label": "Notion"
@@ -1303,25 +1048,6 @@
   "setup.default.editor.plain": {
     "label": "ساده"
   },
-  "agent.harness": {
-    "label": "هارنس",
-    "title": "هارنس پیش‌فرض"
-  },
-  "agent.instructions": {
-    "label": "دستورالعمل‌ها"
-  },
-  "agent.make": {
-    "label": "چیزی بساز"
-  },
-  "agent.make.theme": {
-    "label": "تم بساز"
-  },
-  "agent.make.plugin": {
-    "label": "افزونه بساز"
-  },
-  "agent.make.app": {
-    "label": "برنامه بساز"
-  },
   "install.browser.chromium": {
     "label": "Chromium"
   },
@@ -1331,17 +1057,635 @@
   "appearance.icons": {
     "label": "آیکون‌ها"
   },
-  "install.style.icons": {
-    "label": "آیکون‌ها"
+  "appearance.cursors.choose": {
+    "label": "انتخاب"
   },
-  "remove.icons": {
-    "label": "آیکون‌ها"
+  "appearance.cursors.install": {
+    "label": "نصب"
   },
-  "update.icons": {
-    "label": "آیکون‌های اضافی"
+  "appearance.cursors.remove": {
+    "label": "حذف"
+  },
+  "appearance.icons.choose": {
+    "label": "انتخاب"
+  },
+  "appearance.icons.install": {
+    "label": "نصب"
+  },
+  "appearance.icons.update": {
+    "label": "به‌روزرسانی"
+  },
+  "appearance.icons.remove": {
+    "label": "حذف"
   },
   "system.firmware": {
     "label": "راه‌اندازی مجدد به BIOS",
     "description": "راه‌اندازی مجدد به تنظیمات میان‌افزار UEFI"
+  },
+  "setup.region": {
+    "label": "منطقه"
+  },
+  "setup.region.formats": {
+    "label": "قالب‌ها",
+    "description": "نحوهٔ نوشتن تاریخ‌ها، ساعت‌ها، اعداد و واحدها"
+  },
+  "install.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "remove.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "update.games": {
+    "label": "بازی‌های Game Vibes"
+  },
+  "setup.network.hostname": {
+    "label": "نام میزبان"
+  },
+  "install.service.wechat": {
+    "label": "WeChat"
+  },
+  "setup.network.dns.alidns": {
+    "label": "AliDNS"
+  },
+  "install.service.dingtalk": {
+    "label": "DingTalk"
+  },
+  "install.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "install.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "install.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "install.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "install.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "install.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "install.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "install.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "install.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "install.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "install.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "install.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "install.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "install.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "install.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "install.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "install.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "install.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "remove.cli": {
+    "label": "CLI",
+    "title": "حذف"
+  },
+  "remove.ai.desktop": {
+    "label": "دسکتاپ",
+    "title": "حذف"
+  },
+  "remove.ai.cli": {
+    "label": "CLI",
+    "title": "حذف"
+  },
+  "remove.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "remove.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "remove.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "remove.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "remove.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "remove.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "remove.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "remove.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "remove.cli.github": {
+    "label": "GitHub"
+  },
+  "remove.cli.hey": {
+    "label": "HEY"
+  },
+  "remove.cli.hunk": {
+    "label": "Hunk"
+  },
+  "remove.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "install.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop": {
+    "label": "دسکتاپ"
+  },
+  "install.ai.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "install.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "install.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "install.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "install.ai.desktop.herdr": {
+    "label": "Herdr"
+  },
+  "install.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "install.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "install.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "install.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "install.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "install.cli.github": {
+    "label": "GitHub"
+  },
+  "install.cli.hey": {
+    "label": "HEY"
+  },
+  "install.cli.hunk": {
+    "label": "Hunk"
+  },
+  "install.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "install.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "remove.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "remove.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "remove.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "remove.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "remove.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "remove.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "remove.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "remove.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "remove.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "remove.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "remove.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "remove.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "remove.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "remove.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "remove.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "system.snapshots": {
+    "label": "اسنپ‌شات‌ها"
+  },
+  "system.snapshots.restore": {
+    "label": "بازیابی این اسنپ‌شات"
+  },
+  "setup.security.passwordless-login": {
+    "label": "ورود بدون رمز"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "title": "نمایش Dock",
+    "label": "نمایش"
+  },
+  "update.config.dock": {
+    "label": "داک"
+  },
+  "update.process.browser": {
+    "label": "مرورگر"
+  },
+  "setup.region.edition": {
+    "label": "نسخه",
+    "description": "برنامه‌ها، میانبرها و آینه‌های چین یا جهانی"
+  },
+  "setup.region.edition.global": {
+    "label": "جهانی"
+  },
+  "setup.region.edition.cn": {
+    "label": "چین"
+  },
+  "appearance.font.install.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "title": "پس‌زمینه Dock",
+    "label": "پس‌زمینه"
+  },
+  "system.tiny": {
+    "label": "راه‌اندازی مجدد در Tiny",
+    "description": "Hyprland به‌تنهایی، برای حافظهٔ کم یا به‌عنوان راه بازگشت. هنگام خواب قفل نمی‌شود. تا omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "بوت امن"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "description": "ساخت کلید SSH این رایانه و افزودن آن به GitHub",
+    "label": "انتشار کلید در GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "description": "حذف کلید SSH این رایانه یا یک رایانهٔ گم‌شده از GitHub",
+    "label": "ابطال کلید در GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "description": "اجازهٔ ورود به کلیدهای SSH موجود در GitHub و حذف کلیدهای حذف‌شده از آنجا",
+    "label": "همگام‌سازی کلیدها از GitHub"
+  },
+  "setup.security.ssh.sshd": {
+    "description": "اجازهٔ ورود رایانه‌های دیگر به این رایانه از طریق SSH با یک کلید مجاز",
+    "label": "اجازهٔ ورود"
+  },
+  "setup.security.ssh.stop-logins": {
+    "description": "خاموش کردن سرور SSH و بستن درگاه آن",
+    "label": "توقف ورود"
+  },
+  "setup.security.ssh.switch": {
+    "description": "جایگزینی عامل SSH ‏gcr با عامل TPM که کلید این رایانه را نگه می‌دارد",
+    "label": "تغییر به TPM"
+  },
+  "setup.security.ssh.gcr-off": {
+    "description": "توقف عامل SSH ‏gcr تا SSH از عاملی که خودتان راه‌اندازی کرده‌اید استفاده کند",
+    "label": "خاموش کردن عامل gcr"
+  },
+  "appearance.voice-effect": {
+    "label": "جلوهٔ Omavoice"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "روبان‌های هارمونیک"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "هالهٔ کسوف"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "صدای پیش‌فرض"
+  },
+  "setup.default.voice.woman": {
+    "label": "زن"
+  },
+  "setup.default.voice.man": {
+    "label": "مرد"
+  },
+  "setup.security.tpm": {
+    "label": "قفل دیسک",
+    "description": "با تراشهٔ امنیتی TPM، دیسک را فقط در همین رایانه قابل‌بازشدن کنید"
+  },
+  "setup.default.voice-brain": {
+    "label": "مغز Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "نصب"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "تنظیم RAM",
+    "description": "بازتنظیم zram، بازیابی حافظه و حافظه GPU بر اساس RAM نصب‌شده"
+  },
+  "appearance.background.choose": {
+    "label": "انتخاب"
+  },
+  "appearance.background.install": {
+    "label": "نصب"
+  },
+  "appearance.background.loops": {
+    "label": "حلقه‌ها",
+    "title": "حلقه‌های پس‌زمینه"
+  },
+  "appearance.background.loops.on": {
+    "label": "روشن"
+  },
+  "appearance.background.loops.off": {
+    "label": "خاموش"
+  },
+  "appearance.background.loops.auto": {
+    "label": "خودکار"
+  },
+  "appearance.background.intros": {
+    "label": "مقدمه‌ها",
+    "title": "مقدمه‌های پس‌زمینه"
+  },
+  "appearance.background.intros.on": {
+    "label": "روشن"
+  },
+  "appearance.background.intros.off": {
+    "label": "خاموش"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "رسانه"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "رسانه",
+    "title": "حذف"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "نشانگرها"
+  },
+  "appearance.top-bar.hide": {
+    "label": "پنهان"
+  },
+  "appearance.top-bar.show": {
+    "label": "نمایش"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "مات"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "شیشه‌ای"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "شفاف"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "بالا"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "پایین"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "چپ"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "راست"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "فاصله روشن"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "فاصله خاموش"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "تیز"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "گرد"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "مات"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "شفاف"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "شیشه‌ای"
+  },
+  "appearance.dock.background.auto": {
+    "label": "خودکار"
+  },
+  "appearance.dock.background.clear": {
+    "label": "شفاف"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "شیشه‌ای"
+  },
+  "appearance.dock.position.top": {
+    "label": "بالا"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "پایین"
+  },
+  "appearance.dock.position.left": {
+    "label": "چپ"
+  },
+  "appearance.dock.position.right": {
+    "label": "راست"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "نمایش"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "پنهان با برنامه"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "پنهان"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "غیرفعال"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "دیسک"
+  },
+  "setup.keyboard.inputs": {
+    "label": "چیدمان‌ها"
+  },
+  "setup.plugin.enable": {
+    "label": "فعال کردن"
+  },
+  "setup.plugin.disable": {
+    "label": "غیرفعال کردن"
+  },
+  "setup.plugin.add": {
+    "label": "افزودن"
+  },
+  "setup.plugin.clone": {
+    "label": "کلون کردن"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "سخت‌افزار"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "بلوتوث"
+  },
+  "setup.hardware.audio": {
+    "label": "صدا"
+  },
+  "setup.hardware.display": {
+    "label": "نمایشگر"
+  },
+  "setup.hardware.power": {
+    "label": "برق"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "محافظ صفحه"
+  },
+  "appearance.screensaver.install": {
+    "label": "نصب"
+  },
+  "appearance.screensaver.update": {
+    "label": "به‌روزرسانی"
+  },
+  "appearance.screensaver.remove": {
+    "label": "حذف"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
   }
 }

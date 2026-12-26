@@ -72,7 +72,6 @@ Panel {
   }
 
   property var sinkAvailability: ({})
-  property bool sinkAvailabilityLoaded: false
   property var sourceAvailability: ({})
 
   // Identify true playback streams without reading node.properties here:
@@ -93,19 +92,8 @@ Panel {
   property var cachedAudioSinks: []
   property var cachedAudioSources: []
 
-  readonly property var rawAudioSinks: {
-    var list = []
-    for (var i = 0; i < candidateSinks.length; i++)
-      if (sinkAvailable(candidateSinks[i])) list.push(candidateSinks[i])
-    if (sink && list.indexOf(sink) < 0) list.unshift(sink)
-    return list
-  }
-
-  readonly property var rawAudioSources: {
-    var list = candidateSources.slice()
-    if (source && list.indexOf(source) < 0) list.unshift(source)
-    return list
-  }
+  readonly property var rawAudioSinks: Model.availableDevices(candidateSinks, sinkAvailability, sink)
+  readonly property var rawAudioSources: Model.availableDevices(candidateSources, sourceAvailability, source)
 
   readonly property var audioSinks: rawAudioSinks.length > 0 ? rawAudioSinks : cachedAudioSinks
   readonly property var audioSources: rawAudioSources.length > 0 ? rawAudioSources : cachedAudioSources
@@ -173,10 +161,12 @@ Panel {
 
   function resolveVolumeSink() {
     volumeSinkGeneration++
-    // A hardware output is its own volume sink, as omarchy-audio-output-sink
-    // reports without looking further, so only a DSP sink needs the script.
-    if (sink && String(sink.name).indexOf("alsa_output.") === 0) {
-      volumeSinkName = String(sink.name)
+    // A hardware output (ALSA or Bluetooth) is its own volume sink, as
+    // omarchy-audio-output-sink reports without looking further, so only a DSP
+    // sink needs the script.
+    var name = sink ? String(sink.name) : ""
+    if (name.indexOf("alsa_output.") === 0 || name.indexOf("bluez_output.") === 0) {
+      volumeSinkName = name
       return
     }
     if (volumeSinkProc.running) {
@@ -328,12 +318,17 @@ Panel {
   // Adjust the slider associated with the focused section. Output and
   // input sliders are real volume controls; on stream rows h/l adjusts
   // that stream's volume (so keyboard parity with the inline slider).
-  // For device rows (selectedIndex >= 0 in output/input) h/l is a no-op
+  // On the selected AirPods' row h/l steps through the listening modes.
+  // For other device rows (selectedIndex >= 0 in output/input) h/l is a no-op
   // — the cursor is on a discrete row, not on the slider, and silently
   // moving the global slider would surprise the user.
   function adjustVolume(delta) {
     if (focusSection === "output" && selectedIndex === -1) {
       setOutputVolume(outputVolume + delta)
+      return
+    }
+    if (focusSection === "output" && sink && nodeFor(displayAudioSinks[selectedIndex]) === sink) {
+      stepListeningMode(delta > 0 ? 1 : -1)
       return
     }
     if (focusSection === "input" && selectedIndex === -1) {
@@ -475,10 +470,10 @@ Panel {
   function outputIcon(volume) {
     // Match the old Waybar pulseaudio glyph set. The Material Design speaker
     // icons render visually smaller in JetBrainsMono Nerd Font.
-    if (!sink || !sink.audio) return ""
-    if (isHeadphones(sink)) return "󰋋"
-    if (outputMuted) return ""
+    if (!volumeSink || !volumeSink.audio || outputMuted) return ""
     var v = volume === undefined ? outputVolume : volume
+    var port = PulseAudio.portFor(volumeSink)
+    if (v > 0 && Model.isHeadphones(volumeSink, port)) return Model.headphonesGlyph(port)
     if (v >= 0.67) return ""
     if (v >= 0.34) return ""
     if (v > 0) return ""
@@ -566,16 +561,6 @@ Panel {
     }
   }
 
-  function sinkAvailable(node) {
-    if (!node || !node.name || !sinkAvailabilityLoaded) return true
-    var name = String(node.name)
-    return sinkAvailability[name] !== false
-  }
-
-  function updateSinkAvailability(raw) {
-    sinkAvailability = Model.parseSinkAvailability(raw)
-    sinkAvailabilityLoaded = true
-  }
 
   function friendlyDeviceLabel(text) {
     return Model.friendlyDeviceLabel(text)
@@ -589,16 +574,18 @@ Panel {
     return Model.nodeProps(node)
   }
 
-  function isHeadphones(node) {
-    return Model.isHeadphones(node)
+  function sinkLabel(node) {
+    return Model.sinkLabel(node, PulseAudio.portFor(node), Commons.I18n.t)
   }
 
   function sinkGlyph(node) {
-    return Model.sinkGlyph(node)
+    return Model.sinkGlyph(node, PulseAudio.portFor(node))
   }
 
   function sourceGlyph(node) {
-    return Model.sourceGlyph(node)
+    var device = nodeProps(node)["device.id"]
+    var output = device ? candidateSinks.find(s => nodeProps(s)["device.id"] === device) : null
+    return Model.sourceGlyph(node, PulseAudio.portFor(output))
   }
 
   function friendlyStreamLabel(label) {
@@ -655,6 +642,59 @@ Panel {
     return Model.streamRepresentsPlayer(node, player, mprisPlayers, audioStreams)
   }
 
+  // ---- AirPods: listening modes and battery on the selected output's row ----
+
+  readonly property var airpods: PulseAudio.defaultPort?.airpods ?? null
+  readonly property string airpodsAddress: airpods ? String(nodeProps(sink)["api.bluez5.address"] || "") : ""
+  // What the AirPods last reported; empty while the panel is closed.
+  property var airpodsState: ({})
+  // Only models with listening modes report one. These two are plain booleans so
+  // a battery update does not rebuild the buttons under the pointer.
+  readonly property bool hasListeningModes: airpodsState.mode !== undefined
+  readonly property bool hasAdaptive: !!airpods?.adaptive
+  readonly property var listeningModes: !hasListeningModes ? [] : [
+    { id: "anc", label: Commons.I18n.t("audio.airpods.anc"), hint: Commons.I18n.t("audio.airpods.ancHint") },
+    { id: "adaptive", label: Commons.I18n.t("audio.airpods.adaptive"), hint: Commons.I18n.t("audio.airpods.adaptiveHint") },
+    { id: "transparency", label: Commons.I18n.t("audio.airpods.transparency"), hint: Commons.I18n.t("audio.airpods.transparencyHint") }
+  ].filter(mode => mode.id !== "adaptive" || hasAdaptive)
+
+  readonly property string airpodsBattery: {
+    var battery = airpodsState.battery || {}
+    function level(value) { return Commons.I18n.formatNumber(value) + "%" }
+    var parts = []
+    if (battery.left !== undefined) parts.push(Commons.I18n.t("audio.airpods.left").arg(level(battery.left)))
+    if (battery.right !== undefined) parts.push(Commons.I18n.t("audio.airpods.right").arg(level(battery.right)))
+    if (battery.single !== undefined) parts.push(level(battery.single))
+    return parts.join("  ")
+  }
+
+  function setListeningMode(mode) {
+    if (airpodsLink.object) airpodsLink.object.write(mode + "\n")
+  }
+
+  function stepListeningMode(delta) {
+    var next = listeningModes.findIndex(mode => mode.id === airpodsState.mode) + delta
+    if (next >= 0 && next < listeningModes.length) setListeningMode(listeningModes[next].id)
+  }
+
+  // One connection to the selected AirPods, only while the panel is open.
+  Instantiator {
+    id: airpodsLink
+    model: root.opened && root.airpodsAddress !== "" ? [root.airpodsAddress] : []
+    onObjectRemoved: root.airpodsState = {}
+
+    delegate: Process {
+      required property string modelData
+      command: ["omarchy-audio-airpods", modelData]
+      running: true
+      stdinEnabled: true
+      stdout: SplitParser {
+        onRead: function(line) { root.airpodsState = JSON.parse(line) }
+      }
+      onExited: root.airpodsState = {}
+    }
+  }
+
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
@@ -673,7 +713,7 @@ Panel {
     command: ["omarchy-audio-sink-availability"]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.updateSinkAvailability(text)
+      onStreamFinished: root.sinkAvailability = Model.parseSinkAvailability(text)
     }
   }
 
@@ -852,7 +892,7 @@ Panel {
             Column {
               id: heroLabels
               anchors.left: heroIcon.right
-              anchors.leftMargin: Style.space(14)
+              anchors.leftMargin: Style.heroTitleInset(heroIcon.width)
               anchors.right: parent.right
               anchors.rightMargin: powerSwitch.width + Style.space(12)
               anchors.verticalCenter: parent.verticalCenter
@@ -1047,9 +1087,12 @@ Panel {
                   onRightClicked: root.toggleInputMute()
                 }
 
+                // Inset like the slider's track, so the meter starts and
+                // ends where the track does rather than under the knob's overhang.
                 Rectangle {
                   visible: root.inputLevelShown
-                  width: parent.width
+                  x: inputSlider.knobSize / 2
+                  width: parent.width - inputSlider.knobSize
                   height: Math.max(Style.space(5), Style.spacing.xs)
                   color: Util.alpha(root.bar.foreground, 0.18)
                   opacity: root.inputMuted ? 0.35 : 1.0
@@ -1137,12 +1180,14 @@ Panel {
     fill: root.hoverFill
     currentFill: root.selectedFill
     implicitHeight: sinkInner.implicitHeight + Style.spacing.xl
+      + (modeRow.visible ? modeRow.implicitHeight + Style.spacing.md : 0)
 
     Row {
       id: sinkInner
       anchors.left: parent.left
       anchors.right: parent.right
-      anchors.verticalCenter: parent.verticalCenter
+      anchors.top: parent.top
+      anchors.topMargin: Style.spacing.xl / 2
       anchors.leftMargin: Style.space(6)
       anchors.rightMargin: Style.space(6)
       spacing: Style.space(8)
@@ -1160,13 +1205,26 @@ Panel {
 
       Text {
         textFormat: Text.PlainText
-        text: root.nodeLabel(sinkRow.node)
+        text: root.sinkLabel(sinkRow.node)
         color: root.bar.foreground
         font.family: root.bar.fontFamily
         font.pixelSize: Style.font.body
         font.bold: sinkRow.isActive
         elide: Text.ElideRight
         width: parent.width - Style.space(22) - Style.space(8)
+          - (battery.visible ? battery.implicitWidth + Style.space(8) : 0)
+        anchors.verticalCenter: parent.verticalCenter
+      }
+
+      Text {
+        id: battery
+        visible: sinkRow.isActive && text !== ""
+        textFormat: Text.PlainText
+        text: root.airpodsBattery
+        color: Qt.darker(root.bar.foreground, 1.4)
+        font.family: root.bar.fontFamily
+        font.pixelSize: Style.font.caption
+        font.bold: true
         anchors.verticalCenter: parent.verticalCenter
       }
     }
@@ -1181,6 +1239,40 @@ Panel {
         root.selectedIndex = sinkRow.rowIndex
       }
       onClicked: root.setDefaultSink(sinkRow.node)
+    }
+
+    Row {
+      id: modeRow
+      visible: sinkRow.isActive && root.listeningModes.length > 0
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.bottom: parent.bottom
+      anchors.margins: Style.spacing.md
+      spacing: Style.spacing.sm
+
+      Repeater {
+        model: sinkRow.isActive ? root.listeningModes : []
+
+        Button {
+          required property var modelData
+          width: (modeRow.width - modeRow.spacing * (root.listeningModes.length - 1)) / root.listeningModes.length
+          text: modelData.label
+          tooltipText: modelData.hint
+          selected: modelData.id === root.airpodsState.mode
+          bordered: true
+          horizontalPadding: Style.spacing.sm
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          fontSize: Style.font.bodySmall
+          onClicked: root.setListeningMode(modelData.id)
+          onHovered: function(isHovered) {
+            if (!isHovered) return
+            root.cursorActive = true
+            root.focusSection = "output"
+            root.selectedIndex = sinkRow.rowIndex
+          }
+        }
+      }
     }
   }
 

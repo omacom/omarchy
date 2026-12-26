@@ -9,57 +9,163 @@ cross-device aggregation); `Agent.qml` is the per-record file watcher.
 
 ## Panel
 
-Every subscription on one page, limits first.
+Every agent you use on one page, as one list of lines in the order you drag
+them into: a line per subscription account, per pay-as-you-go provider, and
+per local coding model added.
 
 - **Hero** — the agents robot, and a line that rotates through what the
   token counts add up to across every agent: tokens this week and today, the
   most used model, the busiest day, and today's prompts and sessions. Its
   corner has + to add a subscription and >_ to start the default agent.
-- **One section per subscription** — an agent with limits, a balance, a plan,
+- **One line per subscription** — an agent with limits, a balance, a plan,
   or accounts to show gets one; local history alone only feeds the hero's
-  line. Its mark, name, and plan, then a compact line
+  line. Its mark, name, and plan (the account name or email on hover when known), then a compact line
   per limit window: its meter and the time until it resets (the exact percentage
   on hover). A model-scoped allowance on the same clock (Claude's Fable weekly
   limit) is a tick on that window's meter rather than a line of its own; the
-  row's tooltip names it. A lapsed or missing Claude, Codex, or Grok sign-in
+  row's tooltip names it. A lapsed or missing sign-in of an agent the panel
+  can add (see Adding a subscription; all but Copilot, whose limits are asked
+  with `gh`'s sign-in)
   shows a _Sign-in required_ link that signs that account in again from the
   panel. Any other trouble — a paused token, another agent's sign-in, an
   endpoint that didn't answer — leaves the last known limits on show, with a
-  small info mark beside the name whose tooltip says why they aren't current
-  and what to do; each meter's tooltip says how old it is.
+  small info mark whose tooltip says why they aren't current and what to do:
+  in the first limit row's empty time-left slot when it has no time to show,
+  else beside the name. Each meter's tooltip says how old it is. The name,
+  account, and plan stop short of the line's controls and shorten to fit.
 - **Accounts** — an agent with more than one subscription account (see
-  `omarchy agent account`) lists each: name and plan on one line (the email on hover), and its own limit
-  lines. An _ACTIVE_ label marks the account new sessions start as; the
-  others get a _Use_ link. Hovering the line also reveals Autoswitch, which
-  moves new sessions over on their own once the active account reaches its
-  threshold; while it's on it stands in for Use, which shows only when you're
-  on the line, and clicking it again goes back to notifying. Click a name to
-  rename the account in place.
+  `omarchy agent account`) gets a line for each, read as the agent's name and
+  then the account's beside its plan, Claude Work · Max 20x (the email on
+  hover), with its own limits. `Main.qml`'s `accountLines` splits the record
+  into these; each is keyed by the account's email, or its id without one,
+  so a renamed account keeps its place. Click an account's name to rename it
+  in place. Only the account in use can turn the bar icon urgent.
+- **Local models** — every coding model set up on this machine (from the add
+  screen or the CLI) gets a line, in whatever state, as does each coding model
+  added from a paired machine that's online and running, and the one a default
+  of "local" opens. The paired models added are kept in
+  `~/.local/state/omarchy/agents/local-models.json`. A line shows its
+  maker's mark, its name, the machine for a paired one, and its memory,
+  speed, and context where a subscription shows limits. While it runs, its
+  terminal button opens Pi on it (`omarchy agent --local-model`); until
+  then the play button is its only one. A model on this machine has a play or pause button to start
+  or stop it (greyed out, saying so, when there isn't the memory to start
+  it), the Tailscale mark to share it on the tailnet while it runs, and an
+  update button when the catalog has a newer version, and under its name
+  the download, load, stop, update, or removal as it goes, an error that
+  opens its logs, or why sharing failed. Stopped, it steps back. Delete on
+  a model on this machine removes it, download and all
+  (`omarchy-models remove`), after asking, and + can set it up again; on a
+  paired machine's, it unlinks it from the panel, still running there. The
+  default's line hands the default to the highest line that can take it,
+  or stays when none can. Pairing is `omarchy models pair`'s; image, video
+  and music models aren't shown.
+- **Default** — each line that can be the default carries a star, filled on
+  the default agent (`omarchy default agent`) and, for an agent with several
+  accounts, on the account in use. Any other line's star shows while the line
+  is hovered or the keyboard is on it, and makes it the default without
+  opening it, through `omarchy default agent --select`: starring an account
+  also switches to it, starring a pay-as-you-go provider chooses OpenCode, and
+  starring a local model pins it (`omarchy default agent local <model>`),
+  which the default then opens instead of the model started last.
+- **Make icons** — the line in use also shows a sparkles icon beside its
+  terminal button, which opens into a theme and a game icon that
+  start that line's agent on the task through `omarchy studio`, as the
+  starter tiles do with the default. They fold back when the line is left.
 - **Balance** — prepaid agents show a credit ledger instead of limits: a
-  fuel-gauge meter that drains toward empty, the remaining credit, and
-  funded-versus-spent detail.
+  meter that fills as the funded credit is spent, and the remaining credit.
+- **Terminal and desktop app buttons** — at the end of a line, the panel shows
+  whichever launch mode that account used last, saved per account in
+  `~/.local/state/omarchy/agents/launch-modes.json` and defaulting to GUI on
+  new setups and newly added accounts; the other mode reveals beside it when
+  the line is hovered or focused. Interactive default-agent launches
+  (`Super + Shift + Ctrl + A`, bar right-click, dock `Agent`, sign-in ready
+  notifications, and Make tasks for themes, plugins, and apps) follow the
+  active account's preference, while the Quake console, `--inline`, and
+  terminal `omarchy agent prompt` launches stay in a terminal. The monitor
+  button opens each subscription's desktop app through
+  `omarchy agent desktop` (Claude, ChatGPT for Codex,
+  Antigravity, Grok Bot, Cursor, Hermes, OpenCode), passing Make prompts via
+  deep link (`claude://code/new`, `codex://threads/new`, `antigravity://open`)
+  pre-filled in the composer. The terminal button opens the harness made for
+  that subscription, switching to an account first when it isn't the one in use
+  (pay-as-you-go providers open OpenCode through `omarchy agent --provider` on
+  the model last used there, else most used, else first listed). Claude,
+  ChatGPT, and Antigravity install passwordlessly alongside the CLI on first
+  sign-in (outside China), and on demand if ever missing when clicked, in the
+  same notification as an install from the menu. A first sign-in also pins
+  the subscription's desktop app to the dock when it's installed. The panel closes while any
+  agent installs, and comes back for the ones that show a code or take a key;
+  the rest of the desktop apps appear once installed. With several
+  accounts, added Claude and Codex accounts launch in isolated `--user-data-dir`
+  profiles under `~/.local/state/omarchy/agents/accounts/<provider>/.desktop/`
+  (plus `CODEX_HOME` for Codex) so multiple accounts can stay open side by side
+  without ever overwriting `~/.config/Claude` or `~/.config/Codex`, and
+  opening one leaves the active account alone, while
+  Antigravity reads the seated keyring entry and restarts cleanly onto the
+  chosen account when already open on another.
 - **Spend** — pay-as-you-go agents show what the account spent in the last
   30 days, a bar a day, or, against a monthly cap when there is one, this
-  month's spend as a meter. Fireworks and OpenRouter with a management key
+  month's spend as a meter. Hovering a bar lights it up and names its day,
+  what it cost, and the tokens it took when they're among the last week's the
+  record keeps. Days are the ones the record dates them by (`spend.through`):
+  Fireworks counts in UTC days (`spend.utc`), which aren't paired with the
+  local days tokens are counted in. Fireworks and OpenRouter with a management key
   report the account's own figures; DeepSeek, Kimchi, Ollama Cloud, and
   OpenRouter without a management key add up the costs pi and opencode wrote
   beside each reply on this machine, and mark the amount ≈ as an estimate.
-- **Make something cool** — starter prompts (a new theme, plugin, or app) that
-  start the default agent on the task through `omarchy agent prompt`.
+  A section with a balance shows the balance alone, without the spend.
+- **Vibe Studios** — a new theme or game, side by side, through
+  `omarchy studio`.
+  Themes open in Theme Studio and games in Game Vibes Studio, for the agents those run.
 - **Adding a subscription** — the + in the hero's corner swaps the page for
-  Claude Code, Codex, and Grok as large marks, three across, with the first
-  one focused, and the hero's line reads Add an account. The + becomes the
-  X that goes back. An agent that can't be added is dimmed and says why on
-  hover. A further account asks for a name first, and Enter signs it in. The
+  three blocks: _Use a subscription_ (Claude, Codex, Grok, Gemini,
+  signed in through Antigravity, Muse, Cursor, Copilot, and More: the
+  coding plans: OpenCode Go, on the OpenCode sign-in, and MiniMax, Synthetic,
+  and Z.ai, which sign in with a key),
+  _Use pay as you go_ (Fireworks, OpenCode Zen and Go, and OpenRouter, all
+  run in OpenCode, and More: DeepSeek, then OpenCode's own sign-in for any
+  other provider; every key is checked like Fireworks'), each a
+  large mark four across — on mainland China installs (`/etc/omarchy/region` is
+  `cn`), _Use a subscription_ offers MiniMax, Z.ai, and Kimi (signing in
+  through `kimi login` in a terminal) and _Use pay as you go_ offers DeepSeek,
+  without the More tiles — then _Use a network model_: a line for each coding model not added yet
+  that a paired, online machine is running, then one for each a machine on
+  the tailnet shares but isn't paired with yet, and _Use a local model_: the
+  recommended coding model first (marked Recommended when more than one local
+  model is offered), then any others set up on this machine and not added or in
+  the local models catalog that fit this computer, then another DGX Spark cabled
+  to this one, which
+  sets both up in a terminal (`omarchy models link setup`). The first one is
+  focused and the hero reads Add an agent. A model on this machine the
+  memory free now can't start, set up or not, is dimmed, says so (what it
+  needs and what's free, from `/proc/meminfo` read as the add screen opens),
+  and can't be chosen, so one that couldn't run is never downloaded.
+  Choosing a model adds it. One that's running steps straight back to the
+  panel; one stopped starts, and one to set up is set up, staying on the add screen
+  with its installing, download, and loading under it until it runs and the
+  add screen steps back to the panel. One not paired yet is paired with in
+  the background the same way, its row saying so, or why pairing failed, and
+  choosing it again retries. With no default agent yet, the local
+  model becomes it once the chosen model is ready, as the first sign-in does. Copilot, Cursor, and Muse are added with `omarchy
+  agent account add`, and a lapsed sign-in of theirs still gets its link here. The + becomes
+  the X that goes back. A further Claude, Codex, Grok, or Gemini account asks for a
+  name first, and Enter signs it in; the others keep one sign-in each, which
+  signing in again replaces. The
   panel then runs `omarchy-agent-account-add --events` and follows it: the
-  status, the code Grok asks you to confirm in the browser, a field to paste
-  Claude's code back if its page shows one instead of finishing, and a link to
-  reopen the sign-in page. Esc or the X stops the login. The browser taking focus may close the panel; the sign-in
-  carries on and its result arrives as a notification.
+  status, the code Grok, Muse, or OpenCode asks you to confirm in the browser,
+  a field to paste back the code Claude's page shows, if it shows one
+  instead of finishing, and a link to
+  reopen the sign-in page. Fireworks and OpenRouter have no login and open
+  no browser: the panel asks for an API key, which is checked against the
+  provider, then saved in OpenCode, which is installed first if it's missing. Esc or the X stops the login. The browser taking focus may close the panel; the sign-in
+  carries on and its result arrives as a notification. Signing in to an
+  agent that was hidden from the panel shows it again.
+- **Deleting** — Delete (or X) on a line forgets its sign-in through `omarchy agent account remove`, then hides the agent, so a key it still reads from the environment, pi, or omp doesn't bring it back. One of several Claude, Codex, Grok, or Gemini accounts is only forgotten, its sessions moving to another account first when it's the one in use; the last Gemini account's sign-in is cleared from the keyring and agy's token file. Cursor and Muse run their own logout, a key is logged out of OpenCode, and Copilot opens a terminal on its own `/logout`. An agent with no sign-in of its own is only hidden.
 
 The icon is always in the bar. On a machine with no agent yet, the panel is
-the blank slate for setting one up: it opens on the same choice of Claude,
-Codex, or Grok, and the first agent signed in becomes the default agent if
+the blank slate for setting one up: it opens on the same choice of agents,
+and the first one signed in that has a harness of its own becomes the default agent if
 none was picked. An agent appears once it is enabled in settings and has
 recorded usage, on this machine or a synced one; a CLI installed
 mid-session shows up at the next refresh. Drop the widget with
@@ -85,7 +191,7 @@ Adding an agent needs no QML changes: ship a collector that follows the contract
 | `grokbot` | Grok Bot's weekly included usage from Cursor's `GetSandUsageStatus` RPC, asked as the Cursor sign-in | none; limit only |
 | `copilot` | Account-wide AI credit allowance (GitHub quota endpoint, or estimated locally) | the Copilot CLI session store's `assistant_usage_events`, with `~/.copilot/session-state` transcripts as fallback |
 | `muse` | The client's key endpoint (session + weekly percents), else local metering only — never estimated | native `muse` CLI session files, with prompt and session counts from its `session-index.db`, plus pi/omp and opencode sessions on the `meta` provider and omp's `muse-code` |
-| `agy` | Google's Cloud Code API (`loadCodeAssist` for the plan, `retrieveUserQuotaSummary` for the 5-hour and weekly windows and any touched Claude/GPT allowance), asked with the sign-in agy, omp, pi, or opencode's Antigravity plugin keeps | `history.jsonl`, `conversation_summaries.db`, and each conversation's `transcript.jsonl` under `~/.gemini/antigravity-cli/` (`AGY_DIR`), plus pi, omp, and OpenClaw sessions on the `google-antigravity` provider and opencode's `antigravity-` models |
+| `agy` | `agy -p /usage --output-format json` only (5-hour and weekly Gemini windows plus any touched Claude/GPT allowance), per account: an added account is asked with `HOME` set to a copy of its own home, the keyring out of reach, and `--no-server`. No token is sent anywhere by the collector, and no other harness's sign-in is read | `history.jsonl`, `conversation_summaries.db`, and each conversation's `transcript.jsonl` under `~/.gemini/antigravity-cli/` (`AGY_DIR`), plus pi, omp, and OpenClaw sessions on the `google-antigravity` provider and opencode's `antigravity-` models |
 | `kimchi` | The plan, prepaid credits, and any spend budgets from the gateway's `/v1/credits` and `/v1/budget`, the endpoints Kimchi's own status line reads | Kimchi's pi session files under `~/.config/kimchi/harness/sessions` (`KIMCHI_CODING_AGENT_DIR`): tokens by model per assistant reply on Kimchi's own `kimchi` and `kimchi-dev` routes; a session `--provider openrouter` is OpenRouter's, and one on a custom provider counts nowhere. Also pi/omp sessions and opencode replies on those provider ids, and Claude Code turns and Codex rollouts sent to Kimchi's gateway (`llm.kimchi.dev`, `llm.eu.kimchi.dev`), as `kimchi claudecode` and `kimchi codex` set them up |
 | `hermes` | None (Hermes has no subscription of its own) | `state.db` in Hermes' home and in each named profile under its root's `profiles/`, read-only, scanned once per refresh window: the sessions Nous Portal billed, and those from before Hermes kept the route |
 | `devin` | The daily and weekly quota (plus credit buckets on credit plans) from the GetUserStatus answer the Devin CLI caches in `$XDG_CACHE_HOME/devin/cli/user_status.*.bin`; no network call | the CLI's `$XDG_DATA_HOME/devin/cli/sessions.db` (per-message metrics and `prompt_history`), plus pi/omp and opencode sessions on the `devin` provider |
@@ -103,7 +209,7 @@ Adding an agent needs no QML changes: ship a collector that follows the contract
 
 Every collector follows the same rules, so the same situation reads the same for every agent: a recent answer is reused for 15 seconds unless refresh is pressed, each credential or account keeps its own last good answer, a failed check keeps it with its age on hover and windows that have since reset back at zero, an endpoint that can't be reached is retried soon, and an agent the machine doesn't use stays out of the panel. Tokens are counted once, under the provider that bills them: pi, omp, and opencode sessions are split by provider into the matching collector. A pi compaction's usage counts, but omp records only the context's size before and after one, not what its summary request used, so omp's compactions are missing from the tokens. pi and omp sessions are read from every profile, and from `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR`, and a `settings.json` `sessionDir` as well as the defaults when set, a forked session's copied messages once; opencode is read from both its `message` and V2 `session_message` stores in the database `OPENCODE_DB` names, a message migrated into both once and a fork's copied history not at all. A machine with none of an agent's home, CLI, or usage prints an empty record the panel skips; one that has them but no sign-in says it is waiting for one. The sections below cover where each agent's sign-in and data come from.
 
-When `~/.local/state/omarchy/agents/accounts/<claude|codex|grok>.json` registers more than one account, the `claude`, `codex`, and `grok` records also carry `accounts: [{ id, label, email, plan, active, primary, limits, stale, fetchedAt, retryAdvised, usageStatusText, authHelpText }]`, each account probed with its own sign-in (each account caches its own last limits; Codex runs one app-server per account home), and `accountSwitch: { mode, threshold }`. The record's top-level `limits` and `tierLabel` keep describing the active account, and local stats stay one set, since every account shares the primary home's history. After each run, `omarchy-agent-usage-update` hands the fresh limits to `omarchy-agent-account-state autoswitch`, which notifies or switches when the active account crosses its threshold, and re-collects the record if the active account changed.
+When `~/.local/state/omarchy/agents/accounts/<claude|codex|grok>.json` registers more than one account, the `claude`, `codex`, and `grok` records also carry `accounts: [{ id, label, email, plan, active, primary, limits, stale, fetchedAt, retryAdvised, usageStatusText, authHelpText }]`, each account probed with its own sign-in (each account caches its own last limits; Codex runs one app-server per account home), and `accountSwitch: { threshold }`. The record's top-level `limits` and `tierLabel` keep describing the active account, and local stats stay one set, since every account shares the primary home's history. After each run, `omarchy-agent-usage-update` hands the fresh limits to `omarchy-agent-account-state alert`, which notifies when the active account crosses its threshold and offers the switch as the notification's click.
 
 ### Claude Code
 
@@ -176,9 +282,11 @@ A session's subagent logs roll up into it. Every billed call a child agent made 
 
 The collector asks the client's own key endpoint for the subscription's session and weekly percents with reset times — the same figures the TUI's `/usage` overlay shows. Minting is idempotent (the same Model API key comes back every call), so polling is safe; the token travels only in the `Authorization` header and neither it nor the returned key is persisted. `MUSE_KEY_ENDPOINT` moves the endpoint, over https only (plain http only to this machine). Pay-as-you-go accounts have no subscription windows and no plan name, so the tab shows measured local usage with no meters — never estimated, never zeroed. An active plan that returns no `subs_usage` (Muse Code Power Usage answers this way on every probe) behaves the same way, except the tab keeps the plan name.
 
-### Antigravity
+### Gemini
 
-The record's id is `agy`, the name the default agent knows it by. The plan and limits are asked of Google's Cloud Code API with whichever Antigravity sign-in is on the machine: the one `agy` keeps in the Secret Service keyring (service `gemini`, username `antigravity`) or, without a keyring, in `antigravity-oauth-token` under `AGY_DIR`; omp's `google-antigravity` sign-in in `~/.omp/agent/agent.db`; pi's in `auth.json` (under `PI_CODING_AGENT_DIR` when set); and opencode's `google` sign-in, only when the Antigravity plugin's `antigravity-accounts.json` is there. The token refreshed most recently is asked first, and one Google refuses gives way to the next. Those stores are only ever read. A lapsed token shows the last limits as paused until the harness that owns it runs again; a lapsed omp sign-in is asked through `omp usage`, which renews it. Each Google account keeps its own last answer, so another account's limits never stand in. `CLOUD_CODE_URL` moves the endpoint, over https only.
+The panel names the section for the subscription, Gemini; Antigravity is the harness that codes on it. The record's id is `agy`, the name the default agent knows it by. agy keeps one sign-in per machine, in the Secret Service keyring under service `gemini` (username `antigravity`, or `antigravity-unified` in newer releases), or in `~/.gemini/antigravity-cli/antigravity-oauth-token` or `antigravity-oauth-token-unified` without one. Limits come only from `agy -p /usage --output-format json`, so the official CLI handles auth, token refresh, and Google's API itself: Antigravity's terms keep its sign-in inside the Antigravity runtime, so the collector never sends a token anywhere and never reads omp's, pi's, or opencode's Antigravity sign-ins. agy doesn't report the plan, so the line shows one only when the sign-in names its tier. Each Google account keeps its own last answer, so another account's limits never stand in.
+
+Several Gemini accounts work as Claude's do, seated: the account in use has its sign-in where agy looks, and every other waits in its own home under `accounts/agy/<id>/`, laid out as a `HOME`. An added account signs in with `HOME` set to that home and the session bus disabled, so agy writes its sign-in to a file there and never touches the seated one. Each is probed the same way, from a scratch copy. Switching moves sign-ins in and out of the keyring and agy's file. A running agy read its sign-in when it started and keeps that account until it's restarted; when its token runs out it renews it in memory and never writes it over the sign-in that replaced it.
 
 Local stats count `agy`'s history prompts, its conversations (a subagent's conversation counts toward the one that spawned it), and the tokens each transcript step reports, under the model the step or the last Model Selection names. Antigravity answers that pi, omp, OpenClaw (`OPENCLAW_STATE_DIR`), and opencode's plugin recorded count too, a forked copy once. No other collector counts these.
 
@@ -256,7 +364,7 @@ Without a management key, tokens come from the local opencode database (`provide
 
 ### DeepSeek
 
-DeepSeek reads `DEEPSEEK_API_KEY` first, then the key pi stores in `~/.pi/agent/auth.json` (under `PI_CODING_AGENT_DIR` when set), then omp's `~/.omp/agent/auth.json`, never a `!command` or `$VAR` entry, then the key opencode stores in its own `auth.json` when DeepSeek is signed in there, and last the key DeepSeek Harness keeps in `$DSH_HOME/.credentials.yaml` (or the `.env` beside it; `$DSH_HOME` defaults to `~/.dsh`). Each key keeps its own last balance. DeepSeek answers one balance per currency (CNY or USD), and the panel shows the one holding credit, or the first when none does. When DeepSeek says the balance no longer covers API calls (`is_available` false), or it is spent, the status reads Out of credits in the urgent color. Local usage also counts dsh's own session logs under `$DSH_HOME/sessions` on its DeepSeek routes (`deepseek-official`, `deepseek-account`, and its pi-ai adapter's `deepseek` route), leaving out the history a forked session inherits, and Claude Code turns sent to `api.deepseek.com` or answered by a `deepseek-*` model, by the [Claude Code](#claude-code) rule. dsh's other pi-ai routes are billed by that provider: its `openrouter` route counts under OpenRouter, and a hand-declared gateway counts nowhere. DeepSeek says what is left but never what was bought, so the balance shows the remaining credit without a meter; what was spent shows below it as the last 30 days' spend, a bar a day, from the costs pi and opencode wrote beside each DeepSeek reply on this machine, its amount marked ≈ as an estimate.
+DeepSeek reads `DEEPSEEK_API_KEY` first, then the key pi stores in `~/.pi/agent/auth.json` (under `PI_CODING_AGENT_DIR` when set), then omp's `~/.omp/agent/auth.json`, never a `!command` or `$VAR` entry, then the key opencode stores in its own `auth.json` when DeepSeek is signed in there, and last the key DeepSeek Harness keeps in `$DSH_HOME/.credentials.yaml` (or the `.env` beside it; `$DSH_HOME` defaults to `~/.dsh`). Each key keeps its own last balance. DeepSeek answers one balance per currency (CNY or USD), and the panel shows the one holding credit, or the first when none does. When DeepSeek says the balance no longer covers API calls (`is_available` false), or it is spent, the status reads Out of credits in the urgent color. Local usage also counts dsh's own session logs under `$DSH_HOME/sessions` on its DeepSeek routes (`deepseek-official`, `deepseek-account`, and its pi-ai adapter's `deepseek` route), leaving out the history a forked session inherits, and Claude Code turns sent to `api.deepseek.com` or answered by a `deepseek-*` model, by the [Claude Code](#claude-code) rule. dsh's other pi-ai routes are billed by that provider: its `openrouter` route counts under OpenRouter, and a hand-declared gateway counts nowhere. DeepSeek says what is left but never what was bought, so the balance shows the remaining credit without a meter.
 
 ### Fireworks
 
@@ -272,7 +380,7 @@ Synthetic reads `SYNTHETIC_API_KEY` first, then the key pi stores in `~/.pi/agen
 
 ### Local models
 
-The Local models section counts work that ran on hardware you own: Codex rollouts, pi and omp sessions, and opencode messages whose provider is a well-known local runtime (Ollama, LM Studio, llama.cpp, vLLM, ...), a provider named in `~/.config/omarchy/agents/local.json`, or a Codex `model_providers` entry whose `base_url` is on a loopback, private, link-local or LAN address:
+The `local` record counts work that ran on hardware you own: Codex rollouts, pi and omp sessions, and opencode messages whose provider is a well-known local runtime (Ollama, LM Studio, llama.cpp, vLLM, ...), a provider named in `~/.config/omarchy/agents/local.json`, or a Codex `model_providers` entry whose `base_url` is on a loopback, private, link-local or LAN address:
 
 ```json
 { "providers": ["homelab", "my-gateway"] }
@@ -285,22 +393,24 @@ It is the exact complement of the provider collectors: a provider id another col
 ## Interactions
 
 - Bar icon: left = panel, right = launch agent, middle = refresh. It turns
-  urgent when any account new sessions use is at 90% of a window, or a
-  prepaid balance is down to its last 10%.
+  urgent when any account new sessions use is at 90% of one of its rows, or
+  a prepaid balance is down to its last 10%. A model-scoped allowance drawn
+  as a tick on a row (Antigravity's Claude/GPT Weekly) never lights it.
 - Panel: the arrows (or `h`/`j`/`k`/`l`) walk a cursor over everything that
-  does something, row by row: the hero's buttons, each agent's header, each
-  switchable account (landing on Use, with Autoswitch to its left), and the
-  starter tiles, or the agents to add. Ctrl+Up/Down (or Ctrl+`k`/`j`) moves the
-  agent the cursor is in up or down the page; dragging an agent by its mark
-  does the same, lighting the header it will land on. The order is kept in
-  `~/.local/state/omarchy/agents/order.json`. Hovering moves the same cursor. Enter acts on it, or
-  refreshes when nothing is lit; `r` refreshes, Tab moves to the neighboring
-  bar panel, Esc closes.
-- Accounts: `1`–`9` jump to an account across every agent, and Enter makes it
-  active (picking alone never switches). `m` toggles automatic switching for
-  the picked account's agent. While an agent
-  with several accounts has its active one within 15 points of its switch
-  threshold (80% at the default), the limits refresh every three minutes.
+  does something, row by row: the hero's button, each line's star, a local
+  model's update, share, and play or pause, sparkles (or make icons once
+  opened), desktop app, and terminal button, a local model's error link,
+  and the starter tiles, or the agents to add.
+  Up and Down land on a line's terminal button, so Down then Enter starts the
+  next one. Ctrl+Up/Down (or Ctrl+`k`/`j`) moves the line the cursor is in up
+  or down the page; dragging a line by its mark does the same, lighting the
+  line it will land on. The order is kept by line in
+  `~/.local/state/omarchy/agents/order.json`. Hovering moves the same cursor.
+  Enter acts on it, or refreshes when nothing is lit; `1`–`9` jump to that
+  line, `r` refreshes, Tab moves to the neighboring bar panel, Esc closes.
+- Accounts: while an agent with several accounts has its active one within
+  15 points of its alert threshold (80% at the default), the limits refresh
+  every three minutes.
 - IPC: `omarchy-shell omarchy.agents <open|close|toggle|refresh>`.
 
 ## Settings
