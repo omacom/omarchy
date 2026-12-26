@@ -1,0 +1,4 @@
+# The 21QT updates AC/online without sending an AC change event.
+ACTION=="change", SUBSYSTEM=="power_supply", KERNEL=="BAT0|ucsi-source-psy-*", \
+  ATTR{[dmi/id]sys_vendor}=="LENOVO", ATTR{[dmi/id]product_name}=="21QT*", \
+  ATTR{[power_supply/AC]uevent}="change"
