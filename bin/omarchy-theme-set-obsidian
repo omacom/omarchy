@@ -7,7 +7,9 @@ CURRENT_THEME_DIR="$HOME/.local/state/omarchy/current/theme"
 
 [[ -f $CURRENT_THEME_DIR/obsidian.css ]] || exit 0
 
-jq -r '.vaults | values[].path' ~/.config/obsidian/obsidian.json 2>/dev/null | while read -r vault_path; do
+# Vault names can include newlines and trailing spaces. Ignore malformed records.
+jq --raw-output0 '.vaults[]? | objects | .path | strings | select(startswith("/") and (index("\u0000") == null))' \
+  ~/.config/obsidian/obsidian.json 2>/dev/null | while IFS= read -r -d '' vault_path; do
   [[ -d $vault_path/.obsidian ]] || continue
 
   theme_dir="$vault_path/.obsidian/themes/Omarchy"
