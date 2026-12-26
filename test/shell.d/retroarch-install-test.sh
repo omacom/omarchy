@@ -11,8 +11,9 @@ mkdir -p "$tmp/bin"
 # Packages are not installed and no file manager opens here; vulkaninfo reports
 # whatever device the case asks for, or fails the way it does when no device
 # enumerates.
-printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/omarchy-pkg-add"
-printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/folio"
+for command in omarchy-pkg-add omarchy-pkg-add-curated folio; do
+  printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/$command"
+done
 cat >"$tmp/bin/vulkaninfo" <<'SH'
 #!/bin/bash
 [[ -n ${VULKAN_DEVICE_TYPE:-} ]] || exit 1
@@ -26,12 +27,12 @@ SH
 chmod +x "$tmp/bin/"*
 
 video_driver_for() (
-  local home="$tmp/home-$1"
+  local home
+  home=$(mktemp -d "$tmp/home.XXXXXX") || return 1
 
   export SHELLOPTS
-  mkdir -p "$home"
   HOME="$home" VULKAN_DEVICE_TYPE=$1 PATH="$tmp/bin:$ROOT/bin:$PATH" \
-    "$ROOT/bin/omarchy-install-gaming-retroarch" >/dev/null
+    "$ROOT/bin/omarchy-install-gaming-retroarch" >/dev/null || return 1
   sed -n 's/^video_driver = "\(.*\)"$/\1/p' "$home/.config/retroarch/retroarch.cfg"
 )
 
