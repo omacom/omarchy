@@ -41,8 +41,11 @@ select_theme() {
 
   conf=$(realpath -m "$CLASSICUI_CONF")
   original=""
-  if [[ -f $conf ]]; then
-    original=$(cat "$conf")
+  # Install and migration can still refresh the theme when we cannot tell
+  # whether the user selected a custom one. Leave their choice alone.
+  if [[ -f $conf ]] && ! original=$(cat "$conf"); then
+    echo "Skipping Fcitx theme selection, cannot read $conf" >&2
+    return 0
   fi
   updated=$original
 

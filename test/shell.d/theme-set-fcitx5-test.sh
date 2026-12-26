@@ -21,7 +21,7 @@ grep -qx 'Theme=omarchy' "$conf"
 [[ $(<"$conf.omarchy-tmp") == draft ]] || fail "Fcitx activation replaced an unrelated draft"
 echo 'Font=Sans 12' >"$conf"
 ln -s /usr/bin/false "$HOME/bin/cat"
-if "$sync_theme" --activate; then fail "activation ignored a config read failure"; fi
+"$sync_theme" --activate || fail "an unreadable Fcitx config blocked activation"
 [[ $(<"$conf") == 'Font=Sans 12' ]] || fail "activation erased the existing font"
 rm "$HOME/bin/cat"
 for file in "$target" "$conf"; do
@@ -30,4 +30,4 @@ for file in "$target" "$conf"; do
   if "$sync_theme" --activate; then fail "Fcitx published into a directory"; fi
   rmdir "$file"
 done
-pass "Fcitx theme sync preserves drafts and stops on read or publication errors"
+pass "Fcitx theme sync preserves drafts, skips unreadable settings and rejects directory targets"
