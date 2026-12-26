@@ -101,8 +101,10 @@ omarchy-theme-set-retroarch
 set_cfg video_shader_enable "true"
 set_cfg auto_shaders_enable "true"
 mkdir -p ~/.config/retroarch/config
-echo '#reference "/usr/share/libretro/shaders/shaders_slang/crt/crt-royale.slangp"' \
-  > ~/.config/retroarch/config/global.slangp
+preset="$HOME/.config/retroarch/config/global.slangp"
+if [[ ! -e $preset && ! -L $preset ]]; then
+  echo '#reference "/usr/share/libretro/shaders/shaders_slang/crt/crt-royale.slangp"' > "$preset"
+fi
 
 # Hide Images and Video tabs in the main menu sidebar
 set_cfg content_show_images "false"
