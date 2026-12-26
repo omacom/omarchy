@@ -1,6 +1,8 @@
 #!/bin/bash
 
-source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
+set -e
+test_file=$(realpath -e -- "${BASH_SOURCE[0]}")
+source "${test_file%/*}/base-test.sh"
 
 home=$(mktemp -d) || exit 1
 trap 'rm -rf "$home"' EXIT
