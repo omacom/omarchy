@@ -393,6 +393,37 @@ env "${sleep_env[@]}" OMARCHY_SLEEP_RUN_DIR="$wrap32_dir/sleep-run" OMARCHY_SLEE
 grep -Fx $'s0ix_pct\t100' "$wrap32_dir/sleep-run/last-sleep" >/dev/null || fail "32-bit wrapped last_hw_sleep on >71.6m sleep falls back to 64-bit LPI" "$(cat "$wrap32_dir/sleep-run/last-sleep")"
 rm -rf "$wrap32_dir"
 
+# Platform-vetoed deep sleep (e.g. Apple Silicon falling back from deep to s2idle
+# without changing /sys/power/mem_sleep) records actual mode=s2idle rather than deep.
+veto_dir=$(mktemp -d)
+mkdir -p "$veto_dir/sleep-run" "$veto_dir/sleep-state" "$veto_dir/bin"
+printf 's2idle [deep]\n' >"$veto_dir/mem_sleep"
+printf '1000.00 0.00\n' >"$hwdb_dir/uptime"
+printf '4800000\n' >"$hwdb_dir/power/BAT1/charge_now"
+cat >"$veto_dir/bin/journalctl" <<'JCTL'
+#!/bin/bash
+printf '%s\n' \
+  'apple-sleep 2a05c4000.sleep-controller: deep sleep vetoed: apple_sep PM is not registered' \
+  'PM: deep sleep vetoed by the platform, suspending to idle' \
+  'PM: suspend entry (s2idle)'
+JCTL
+chmod +x "$veto_dir/bin/journalctl"
+env "${sleep_env[@]}" PATH="$veto_dir/bin:$PATH" \
+  OMARCHY_MEM_SLEEP_PATH="$veto_dir/mem_sleep" \
+  OMARCHY_SLEEP_RUN_DIR="$veto_dir/sleep-run" \
+  OMARCHY_SLEEP_STATE_DIR="$veto_dir/sleep-state" \
+  "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '4600.00 0.00\n' >"$hwdb_dir/uptime"
+printf '4680000\n' >"$hwdb_dir/power/BAT1/charge_now"
+env "${sleep_env[@]}" PATH="$veto_dir/bin:$PATH" \
+  OMARCHY_MEM_SLEEP_PATH="$veto_dir/mem_sleep" \
+  OMARCHY_SLEEP_RUN_DIR="$veto_dir/sleep-run" \
+  OMARCHY_SLEEP_STATE_DIR="$veto_dir/sleep-state" \
+  "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+grep -Fx $'mode\ts2idle' "$veto_dir/sleep-run/last-sleep" >/dev/null || fail "platform-vetoed deep sleep records actual s2idle mode in last-sleep" "$(cat "$veto_dir/sleep-run/last-sleep")"
+[[ $(awk -F'\t' '{ print $2 }' "$veto_dir/sleep-state/sleep-history.tsv") == "s2idle" ]] || fail "platform-vetoed deep sleep records actual s2idle mode in sleep-history.tsv" "$(cat "$veto_dir/sleep-state/sleep-history.tsv")"
+rm -rf "$veto_dir"
+
 # AC-plugged sleep is not reported as battery drain when no qualifying battery
 # sleep exists in history.
 ac_only_dir=$(mktemp -d)

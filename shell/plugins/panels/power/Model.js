@@ -130,6 +130,13 @@ function chargeLimitLabel(batteryInfo, tr, fmt) {
   return t("power.chargeLimitTo", "Charge to only %1").replace("%1", localizeReading(info.limit_end + "%", fmt))
 }
 
+function sleepLabel(batteryInfo, tr) {
+  var t = typeof tr === "function" ? tr : function(key, english) { return english }
+  var info = batteryInfo || {}
+  if (info.sleep_mode === "s2idle") return t("power.sleep", "Sleep")
+  return t("power.deepSleep", "Deep sleep")
+}
+
 function formatSleepShort(batteryInfo, fmt) {
   var info = batteryInfo || {}
   if (!info.sleep_duration) return ""
@@ -145,7 +152,10 @@ function formatSleepTooltip(batteryInfo, fmt) {
   if (info.sleep_drain_pct) parts.push("−" + localizeReading(info.sleep_drain_pct, fmt))
   if (info.sleep_drain_pct_hr) parts.push(localizeReading(info.sleep_drain_pct_hr, fmt))
   if (info.sleep_drain_w) parts.push(localizeReading(info.sleep_drain_w, fmt))
-  if (info.sleep_mode === "s2idle" && info.sleep_s0ix) parts.push("S0ix " + localizeReading(info.sleep_s0ix, fmt))
+  if (info.sleep_mode === "s2idle") {
+    if (info.sleep_s0ix) parts.push("S0ix " + localizeReading(info.sleep_s0ix, fmt))
+    else parts.push("s2idle")
+  }
   return parts.join(" · ")
 }
 
@@ -255,6 +265,7 @@ if (typeof module !== "undefined") {
     localizeReading: localizeReading,
     chargeLimitFraction: chargeLimitFraction,
     chargeLimitLabel: chargeLimitLabel,
+    sleepLabel: sleepLabel,
     formatSleepShort: formatSleepShort,
     formatSleepTooltip: formatSleepTooltip,
     formatStandbyRemaining: formatStandbyRemaining,
