@@ -9,6 +9,7 @@ Native Omarchy bar widget for managing your trusted ring of Circle machines — 
 - Middle click refreshes machine and plugin state
 - One-click Add Machine picker combining online Linux Tailscale peers (`Anywhere`) and local-network Avahi `.local` peers (`LAN only`), plus direct `user@host` SSH input
 - Per-machine buttons, as in the Tailscale panel: plugin actions, its screen in Gliff, its drive in Folio, an SSH terminal, and a menu that copies its names and addresses or removes it
+- One keyboard and mouse across the machines on your desk, with [Reach](https://github.com/omacom/reach): a switch, and the machines in the order they sit. Drag one to move it, drag it away or press its × to leave it out, and click a dashed one to add it. Machines are never added by themselves
 - Two-click confirmation to remove a machine or leave the Circle
 - Pure plugin host: loads Folio-style JSON manifests from `$OMARCHY_PATH/default/circle/plugins/*.json`, `/usr/share/omarchy/circle/plugins/*.json` (pacman packages), and `~/.config/omarchy/circle/plugins/*.json` (user overrides)
 
@@ -25,6 +26,7 @@ Inside the panel:
 - `o`: open an SSH terminal on it
 - `c` / `n`: copy its address or name
 - `d` then `d`: remove selected machine from Circle
+- on the desk, `h` / `l`: pick a machine, `ctrl+h` / `ctrl+l`: move it, `x`: leave it out, `enter`: add a dashed one
 - `esc`: step back or close
 
 ## Circle plugins
