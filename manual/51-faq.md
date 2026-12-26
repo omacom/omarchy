@@ -60,6 +60,8 @@ This will display Sunday 10:55 AM.
 
 Run _Setup > Region > Timezone_ in the Omarchy menu and pick from the list. If the timezone is right but the clock itself has drifted, _Update > Time_ restarts the time synchronization for you.
 
+To have it follow you automatically instead, turn on _Trigger > Toggle > Auto Timezone_ (or run `omarchy toggle timezone auto`). Whenever you connect to a network or wake the machine, Omarchy looks up nearby Wi-Fi networks with [BeaconDB](https://beacondb.net) so it gets the right answer even with a VPN on, moves the clock, and shows a notification with Undo. It's off by default because it sends the addresses of nearby access points to BeaconDB. Without usable Wi-Fi it falls back to locating your internet connection, but never while a VPN carries your traffic.
+
 ## Network and disks
 
 ### How do I change my DNS, share my Wi-Fi, or check my connection speed?

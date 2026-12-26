@@ -1,14 +1,30 @@
 #!/bin/bash
 
-# omarchy:summary=Offer to switch to the network's local time
+# omarchy:summary=Suggest or automatically switch to the network's local time
 # omarchy:hidden=true
 
 set -euo pipefail
 
+readonly BEACONDB_URL=${OMARCHY_TIMEZONE_BEACONDB_URL:-https://api.beacondb.net/v1/geolocate}
+readonly OPEN_METEO_URL=${OMARCHY_TIMEZONE_OPEN_METEO_URL:-https://api.open-meteo.com/v1/forecast}
+readonly GEO_URL=${OMARCHY_TIMEZONE_GEO_URL:-https://geo.omarchy.org/}
+readonly max_accuracy=${OMARCHY_TIMEZONE_MAX_ACCURACY:-5000}
+readonly min_access_points=2
+
+# nf-cod-globe (the timezone menu's glyph), escaped so this file reads without a Nerd Font.
+readonly GLOBE_GLYPH=$'\ueb01'
+
+user_agent() {
+  local version
+  version=$(omarchy-version 2>/dev/null) || version=""
+  version=${version%% *}
+  echo "omarchy-timezone${version:+/$version} (+https://omarchy.org)"
+}
+
 # Ask the kernel where internet traffic goes, without sending a packet.
 # An exit node routes over tailscale0, ordinary mesh traffic leaves the
 # internet routes alone. Skip tunnels and ambiguous dual-stack routes.
-connection() {
+direct_connection() {
   local address route device="" info
   for address in 1.1.1.1 2606:4700:4700::1111; do
     route=$(ip route get "$address" 2>/dev/null) || continue
@@ -22,38 +38,174 @@ connection() {
   echo "${BASH_REMATCH[2]}"
 }
 
-network=$(connection) || exit 0
+# When behind a VPN, direct_connection declines IP geolocation; Wi-Fi
+# geolocation still has an underlying physical connection to stamp against.
+active_physical_connection() {
+  local type uuid fallback=""
+  while IFS=: read -r type uuid; do
+    [[ $uuid =~ ^[0-9a-f-]{36}$ ]] || continue
+    if [[ $type == "802-11-wireless" ]]; then
+      echo "$uuid"
+      return 0
+    elif [[ $type == "802-3-ethernet" && -z $fallback ]]; then
+      fallback=$uuid
+    fi
+  done < <(nmcli -t -f TYPE,UUID connection show --active 2>/dev/null)
+  [[ -n $fallback ]] && echo "$fallback"
+}
+
+current_network() {
+  direct_connection || active_physical_connection
+}
+
+# Nearby Wi-Fi BSSIDs -> BeaconDB coordinates -> Open-Meteo timezone.
+# Neither answer depends on the client's IP, so a VPN cannot throw it off.
+detect_from_wifi() {
+  local line bssid signal ssid request response code lat lng accuracy ua
+  local -a points=()
+
+  while IFS= read -r line; do
+    line=${line//\\:/$'\x01'}
+    IFS=: read -r bssid signal ssid <<<"$line"
+    bssid=${bssid//$'\x01'/:}
+    ssid=${ssid//$'\x01'/:}
+
+    [[ $bssid =~ ^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$ ]] || continue
+    [[ $signal =~ ^[0-9]+$ ]] || continue
+    [[ $ssid == *_nomap ]] && continue
+
+    points+=("$signal ${bssid,,}")
+  done < <(nmcli -t -f BSSID,SIGNAL,SSID device wifi list --rescan auto 2>/dev/null)
+
+  ((${#points[@]} >= min_access_points)) || return 1
+
+  # Recheck after the Wi-Fi scan in case Auto Timezone was turned off mid-scan.
+  omarchy-toggle-enabled timezone-auto || return 1
+
+  # Strongest first; IP fallbacks off so BeaconDB never echoes the VPN's IP.
+  request=$(printf '%s\n' "${points[@]}" | sort -rn |
+    jq -cRs '[split("\n")[] | select(. != "") | split(" ")
+              | {macAddress: .[1], signalStrength: ((.[0] | tonumber) / 2 - 100 | floor)}]
+             | {considerIp: false, fallbacks: {ipf: false, lacf: false}, wifiAccessPoints: .}')
+
+  ua=$(user_agent)
+  response=$(curl -sS --max-time 10 -A "$ua" -w '\n%{http_code}' \
+    -H "Content-Type: application/json" --data "$request" "$BEACONDB_URL" 2>/dev/null) || return 1
+
+  code=${response##*$'\n'}
+  response=${response%$'\n'*}
+  [[ $code == "200" ]] || return 1
+
+  read -r lat lng accuracy < <(jq -r '[.location.lat, .location.lng, .accuracy] | map(tostring) | join(" ")' <<<"$response" 2>/dev/null) || return 1
+  [[ $lat =~ ^-?[0-9]+([.][0-9]+)?$ && $lng =~ ^-?[0-9]+([.][0-9]+)?$ ]] || return 1
+  [[ $accuracy =~ ^[0-9]+([.][0-9]+)?$ ]] || return 1
+  accuracy=${accuracy%%.*}
+  ((accuracy <= max_accuracy)) || return 1
+
+  curl -fsS --max-time 10 -A "$ua" \
+    "$OPEN_METEO_URL?latitude=$lat&longitude=$lng&timezone=auto&forecast_days=1" 2>/dev/null |
+    jq -er '.timezone | strings' 2>/dev/null
+}
+
+detect_from_ip() {
+  curl -fsS --max-time 5 -A "$(user_agent)" "$GEO_URL" 2>/dev/null | jq -er '.timezone | strings' 2>/dev/null
+}
+
 current=$(timedatectl show -p Timezone --value)
-stamp="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-timezone-$network"
+runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$UID}"
+
 if [[ ${1:-} == "switch" ]]; then
+  network=$(direct_connection) || exit 0
+  stamp="$runtime_dir/omarchy-timezone-$network"
   # The notification may have outlived its network or a manual clock change.
-  [[ $network == "$2" && $current == "$3" ]] || exit 0
+  [[ $network == "${2:-}" && $current == "${3:-}" && -n ${4:-} ]] || exit 0
   [[ -f $stamp && $(<"$stamp") == "$current $4" ]] || exit 0
   if sudo -n /usr/bin/omarchy-apply-timezone "$4"; then
     rm -f "$stamp"
-    omarchy-shell -q omarchy.clock refresh
+    omarchy-shell -q omarchy.clock refresh >/dev/null 2>&1 || true
     omarchy-notification-send -u low "$(omarchy-i18n timezone.changed "$4")"
   else
     omarchy-notification-send "$(omarchy-i18n timezone.failed "$4")"
   fi
+elif [[ ${1:-} == "undo" ]]; then
+  network=$(current_network) || exit 0
+  stamp="$runtime_dir/omarchy-timezone-$network"
+  # Ignore stale Undo clicks after roaming, another switch, or a manual pick.
+  [[ $network == "${2:-}" && $current == "${3:-}" && -n ${4:-} ]] || exit 0
+  [[ -f $stamp && $(<"$stamp") == "auto $current $4" ]] || exit 0
+  if sudo -n /usr/bin/omarchy-apply-timezone "$4"; then
+    echo "declined $4 $current" >"$stamp"
+    omarchy-shell -q omarchy.clock refresh >/dev/null 2>&1 || true
+    omarchy-notification-send -u low -g "$GLOBE_GLYPH" "$(omarchy-i18n timezone.changed "$4")"
+  else
+    omarchy-notification-send -g "$GLOBE_GLYPH" "$(omarchy-i18n timezone.failed "$4")"
+  fi
 else
-  zone=$(curl -fsS --max-time 5 https://geo.omarchy.org/ 2>/dev/null | jq -er '.timezone | strings' 2>/dev/null) || exit 0
+  auto=0
+  if omarchy-toggle-enabled timezone-auto; then
+    auto=1
+  fi
+
+  direct=$(direct_connection) || direct=""
+  if ((auto)); then
+    network=${direct:-$(active_physical_connection || true)}
+    [[ -n $network ]] || exit 0
+    if zone=$(detect_from_wifi); then
+      source="wifi"
+    elif [[ -n $direct ]] && zone=$(detect_from_ip); then
+      source="ip"
+    else
+      exit 0
+    fi
+  else
+    [[ -n $direct ]] || exit 0
+    network=$direct
+    zone=$(detect_from_ip) || exit 0
+  fi
+
+  # Skip invalid zones and open-sea Etc/UTC/GMT answers.
   [[ $zone != "$current" && $zone != *$'\n'* ]] || exit 0
+  [[ $zone != Etc/* && $zone != "UTC" && $zone != "GMT" ]] || exit 0
   zones=$(timedatectl list-timezones)
   [[ $'\n'$zones$'\n' == *$'\n'"$zone"$'\n'* ]] || exit 0
 
-  now=$(date +%s)
-  here=$(TZ="$current" date -d "@$now" +%H:%M)
-  there=$(TZ="$zone" date -d "@$now" +%H:%M)
-  [[ $here != "$there" && $(connection) == "$network" ]] || exit 0
+  stamp="$runtime_dir/omarchy-timezone-$network"
 
-  # A dismissal or timeout should not nag on every wake or reconnect.
-  [[ ! -f $stamp || $(<"$stamp") != "$current $zone" ]] || exit 0
+  if ((auto)); then
+    # Drop the lookup if Auto Timezone was turned off or the network/clock moved.
+    omarchy-toggle-enabled timezone-auto || exit 0
+    [[ $(current_network || true) == "$network" && $(timedatectl show -p Timezone --value) == "$current" ]] || exit 0
+    [[ ! -f $stamp || $(<"$stamp") != "declined $current $zone" ]] || exit 0
 
-  city=${zone##*/}
-  omarchy-notification-send -g '󰴞' --transient \
-    "$(omarchy-i18n timezone.suggest "${city//_/ }")" "$(omarchy-i18n timezone.preview "$here" "$there")" \
-    --action "$(omarchy-i18n timezone.switch)" omarchy-network-suggest-timezone switch \
-    --action "$(omarchy-i18n timezone.keep)" true --with "$network" "$current" "$zone"
-  echo "$current $zone" >"$stamp"
+    if sudo -n /usr/bin/omarchy-apply-timezone "$zone"; then
+      echo "auto $zone $current" >"$stamp"
+      omarchy-shell -q omarchy.clock refresh >/dev/null 2>&1 || true
+      if [[ $source == "wifi" ]]; then
+        reason=$(omarchy-i18n timezone.detectedFromWifi)
+      else
+        reason=$(omarchy-i18n timezone.detectedFromIp)
+      fi
+      omarchy-notification-send -g "$GLOBE_GLYPH" \
+        "$(omarchy-i18n timezone.detected "$zone")" "$reason" \
+        --action "$(omarchy-i18n timezone.undo)" omarchy-network-suggest-timezone undo \
+        --with "$network" "$zone" "$current"
+    else
+      omarchy-notification-send -g "$GLOBE_GLYPH" "$(omarchy-i18n timezone.failed "$zone")"
+    fi
+  else
+    now=$(date +%s)
+    here=$(TZ="$current" date -d "@$now" +%H:%M)
+    there=$(TZ="$zone" date -d "@$now" +%H:%M)
+    [[ $here != "$there" ]] || exit 0
+    [[ $(direct_connection || true) == "$network" && $(timedatectl show -p Timezone --value) == "$current" ]] || exit 0
+    # A dismissal or timeout should not nag on every wake or reconnect.
+    [[ ! -f $stamp || $(<"$stamp") != "$current $zone" ]] || exit 0
+
+    city=${zone##*/}
+    omarchy-notification-send -g '󰴞' --transient \
+      "$(omarchy-i18n timezone.suggest "${city//_/ }")" "$(omarchy-i18n timezone.preview "$here" "$there")" \
+      --action "$(omarchy-i18n timezone.switch)" omarchy-network-suggest-timezone switch \
+      --action "$(omarchy-i18n timezone.keep)" true --with "$network" "$current" "$zone"
+    echo "$current $zone" >"$stamp"
+  fi
 fi

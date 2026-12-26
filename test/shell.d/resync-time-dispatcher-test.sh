@@ -103,7 +103,8 @@ pass "events other than up leave timesyncd alone"
 
 # The desktop can suggest local time on a direct connection. A VPN must
 # suppress the lookup itself, including when it only takes the IPv6 route.
-export XDG_RUNTIME_DIR=$tmpdir PATH="$mock_bin:$ROOT/bin:$PATH"
+mkdir -p "$tmpdir/home"
+export HOME="$tmpdir/home" XDG_RUNTIME_DIR=$tmpdir PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT"
 export profile=12345678-1234-1234-1234-123456789abc
 ip() {
   if [[ $3 == *:* ]]; then
@@ -143,3 +144,181 @@ profile=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa "$suggest" switch "$profile" Americ
 [[ $(<"$tmpdir/changes") == "-n /usr/bin/omarchy-apply-timezone Europe/Copenhagen" ]] ||
   fail "accepting the current suggestion sets the offered zone"
 pass "timezone suggestions respect VPN routes, dismissals and network changes"
+
+# Opt-in Auto Timezone locates via nearby Wi-Fi networks (BeaconDB + Open-Meteo),
+# so it works behind a VPN, applies the change automatically, and offers Undo.
+unset -f ip nmcli curl timedatectl omarchy-notification-send sudo omarchy-shell
+auto_dir="$tmpdir/auto"
+mkdir -p "$auto_dir/bin" "$auto_dir/home" "$auto_dir/run" "$auto_dir/stub"
+export AUTO_STUB="$auto_dir/stub"
+
+cat >"$auto_dir/bin/ip" <<'SH'
+#!/bin/bash
+if [[ $3 == *:* ]]; then
+  echo "$3 dev ${AUTO_IPV6:-wlan0}"
+else
+  echo "$3 dev ${AUTO_IPV4:-wlan0}"
+fi
+SH
+
+cat >"$auto_dir/bin/nmcli" <<'SH'
+#!/bin/bash
+case "$*" in
+  *"device show tailscale0"*) printf 'tun\n99999999-9999-9999-9999-999999999999\n' ;;
+  *"device show"*) printf '%s\n%s\n' wifi "$(cat "$AUTO_STUB/profile")" ;;
+  *"connection show --active"*) printf '802-11-wireless:%s\nwireguard:99999999-9999-9999-9999-999999999999\n' "$(cat "$AUTO_STUB/profile")" ;;
+  *"device wifi list"*) cat "$AUTO_STUB/scan" 2>/dev/null ;;
+esac
+SH
+
+cat >"$auto_dir/bin/curl" <<'SH'
+#!/bin/bash
+url=${*: -1}
+while (($#)); do
+  case $1 in
+    -A) printf '%s\n' "$2" >"$AUTO_STUB/user-agent"; shift 2 ;;
+    --data) printf '%s' "$2" >"$AUTO_STUB/request"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+case $url in
+  *geolocate*)
+    cat "$AUTO_STUB/beacon"
+    printf '\n%s' "$(cat "$AUTO_STUB/beacon-status" 2>/dev/null || echo 200)"
+    ;;
+  *forecast*)
+    printf '{"timezone":"%s"}' "$(cat "$AUTO_STUB/meteo")"
+    ;;
+  *geo.omarchy.org*)
+    echo called >>"$AUTO_STUB/geo-log"
+    printf '{"timezone":"%s"}' "$(cat "$AUTO_STUB/ip-zone")"
+    ;;
+esac
+SH
+
+cat >"$auto_dir/bin/timedatectl" <<'SH'
+#!/bin/bash
+if [[ $1 == "show" ]]; then
+  cat "$AUTO_STUB/zone"
+else
+  printf '%s\n' America/New_York America/Chicago America/Denver America/Phoenix Europe/Copenhagen
+fi
+SH
+
+cat >"$auto_dir/bin/sudo" <<'SH'
+#!/bin/bash
+[[ $1 == "-n" && $2 == "/usr/bin/omarchy-apply-timezone" ]] || exit 1
+printf '%s\n' "$3" >"$AUTO_STUB/zone"
+printf '%s\n' "$*" >>"$AUTO_STUB/changes"
+SH
+
+cat >"$auto_dir/bin/omarchy-shell" <<'SH'
+#!/bin/bash
+exit 0
+SH
+
+cat >"$auto_dir/bin/omarchy-version" <<'SH'
+#!/bin/bash
+echo "4.2.0-1"
+SH
+
+cat >"$auto_dir/bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$AUTO_STUB/notify"
+SH
+
+chmod +x "$auto_dir/bin"/*
+
+run_auto() {
+  HOME="$auto_dir/home" XDG_RUNTIME_DIR="$auto_dir/run" OMARCHY_PATH="$ROOT" \
+    PATH="$auto_dir/bin:$ROOT/bin:$PATH" "$@"
+}
+
+reset_auto() {
+  rm -rf "${AUTO_STUB:?}"/* "$auto_dir/run"/*
+  echo "12345678-1234-1234-1234-123456789abc" >"$AUTO_STUB/profile"
+  echo "America/New_York" >"$AUTO_STUB/zone"
+  echo "America/Chicago" >"$AUTO_STUB/meteo"
+  echo '{"location":{"lat":36.16,"lng":-86.78},"accuracy":30}' >"$AUTO_STUB/beacon"
+  echo "Europe/Copenhagen" >"$AUTO_STUB/ip-zone"
+  cat >"$AUTO_STUB/scan" <<'EOF'
+A4\:2B\:B0\:11\:22\:33:62:Cafe\: Upstairs
+F2\:11\:22\:33\:44\:55:90:ISP Guest
+A4\:2B\:B0\:11\:22\:44:40:Neighbors_nomap
+00\:1A\:2B\:3C\:4D\:5E:80:Library
+EOF
+}
+
+reset_auto
+run_auto omarchy-toggle timezone-auto on
+AUTO_IPV4=tailscale0 AUTO_IPV6=tailscale0 run_auto "$suggest"
+[[ $(cat "$AUTO_STUB/zone") == "America/Chicago" ]] ||
+  fail "auto timezone moves the clock from nearby Wi-Fi even behind a VPN" "$(cat "$AUTO_STUB/zone")"
+jq -e '.considerIp == false and .fallbacks.ipf == false' "$AUTO_STUB/request" >/dev/null ||
+  fail "BeaconDB requests disable IP fallback" "$(cat "$AUTO_STUB/request")"
+macs=$(jq -r '[.wifiAccessPoints[].macAddress] | join(",")' "$AUTO_STUB/request")
+[[ $macs == "f2:11:22:33:44:55,00:1a:2b:3c:4d:5e,a4:2b:b0:11:22:33" ]] ||
+  fail "_nomap APs stay off the wire while locally administered ISP APs are kept, strongest first" "$macs"
+[[ $(cat "$AUTO_STUB/user-agent") == "omarchy-timezone/4.2.0-1 (+https://omarchy.org)" ]] ||
+  fail "User-Agent carries the Omarchy version" "$(cat "$AUTO_STUB/user-agent")"
+undo_label=$(run_auto omarchy-i18n timezone.undo)
+grep -Fq -- "--action $undo_label omarchy-network-suggest-timezone undo --with 12345678-1234-1234-1234-123456789abc America/Chicago America/New_York" "$AUTO_STUB/notify" ||
+  fail "auto switch announces Undo with network and zone guards" "$(cat "$AUTO_STUB/notify")"
+pass "auto timezone locates via BeaconDB behind a VPN and offers Undo"
+
+# Stale Undo clicks (wrong network or cleared stamp) are ignored; a valid Undo
+# restores the old timezone and declines that switch for the rest of the session.
+echo "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" >"$AUTO_STUB/profile"
+AUTO_IPV4=tailscale0 AUTO_IPV6=tailscale0 run_auto "$suggest" undo 12345678-1234-1234-1234-123456789abc America/Chicago America/New_York
+[[ $(cat "$AUTO_STUB/zone") == "America/Chicago" ]] || fail "Undo after switching networks is ignored"
+
+echo "12345678-1234-1234-1234-123456789abc" >"$AUTO_STUB/profile"
+AUTO_IPV4=tailscale0 AUTO_IPV6=tailscale0 run_auto "$suggest" undo 12345678-1234-1234-1234-123456789abc America/Chicago America/New_York
+[[ $(cat "$AUTO_STUB/zone") == "America/New_York" ]] || fail "Undo restores the previous timezone"
+AUTO_IPV4=tailscale0 AUTO_IPV6=tailscale0 run_auto "$suggest"
+[[ $(cat "$AUTO_STUB/zone") == "America/New_York" ]] || fail "an undone zone stays declined on the same network"
+pass "auto timezone Undo reverts cleanly and suppresses re-switching on that network"
+
+# Imprecise fixes and open-sea Etc zones are rejected, and IP fallback works
+# only without a VPN.
+reset_auto
+echo '{"location":{"lat":36.16,"lng":-86.78},"accuracy":40000}' >"$AUTO_STUB/beacon"
+AUTO_IPV4=tailscale0 AUTO_IPV6=tailscale0 run_auto "$suggest"
+[[ $(cat "$AUTO_STUB/zone") == "America/New_York" && ! -f $AUTO_STUB/geo-log ]] ||
+  fail "imprecise Wi-Fi fixes are rejected and never fall back to IP behind a VPN"
+
+echo '{"location":{"lat":36.16,"lng":-86.78},"accuracy":30}' >"$AUTO_STUB/beacon"
+echo "Etc/GMT" >"$AUTO_STUB/meteo"
+AUTO_IPV4=tailscale0 AUTO_IPV6=tailscale0 run_auto "$suggest"
+[[ $(cat "$AUTO_STUB/zone") == "America/New_York" ]] || fail "open-sea Etc zones are rejected"
+
+echo '00\:1A\:2B\:3C\:4D\:5E:80:Library' >"$AUTO_STUB/scan"
+run_auto "$suggest"
+[[ $(cat "$AUTO_STUB/zone") == "Europe/Copenhagen" && -f $AUTO_STUB/geo-log ]] ||
+  fail "auto timezone falls back to geo.omarchy.org when Wi-Fi cannot locate and no VPN is active"
+
+# Different DST rules (e.g. Denver vs Phoenix in winter) still switch in auto mode.
+reset_auto
+echo "America/Denver" >"$AUTO_STUB/zone"
+echo "America/Phoenix" >"$AUTO_STUB/meteo"
+AUTO_IPV4=tailscale0 AUTO_IPV6=tailscale0 run_auto "$suggest"
+[[ $(cat "$AUTO_STUB/zone") == "America/Phoenix" ]] ||
+  fail "auto timezone switches zones with different DST rules even when their current offset matches"
+pass "auto timezone rejects imprecise/Etc fixes, honors DST zone changes, and falls back to IP only off VPN"
+
+# Toggle flips the flag and announces both states.
+rm -rf "$auto_dir/home/.local" "$AUTO_STUB/notify"
+cat >"$auto_dir/bin/omarchy-network-suggest-timezone" <<'SH'
+#!/bin/bash
+touch "$AUTO_STUB/checked-on-enable"
+SH
+chmod +x "$auto_dir/bin/omarchy-network-suggest-timezone"
+run_auto omarchy-toggle-timezone-auto
+[[ -f $auto_dir/home/.local/state/omarchy/toggles/timezone-auto ]] || fail "toggle turns auto timezone on"
+enabled_text=$(run_auto omarchy-i18n timezone.autoEnabled)
+grep -Fq -- "$enabled_text" "$AUTO_STUB/notify" || fail "enabling notifies with translated text"
+run_auto omarchy-toggle-timezone-auto
+[[ ! -f $auto_dir/home/.local/state/omarchy/toggles/timezone-auto ]] || fail "toggle turns auto timezone off"
+disabled_text=$(run_auto omarchy-i18n timezone.autoDisabled)
+grep -Fq -- "$disabled_text" "$AUTO_STUB/notify" || fail "disabling notifies with translated text"
+pass "auto timezone toggle switches the flag and notifies"

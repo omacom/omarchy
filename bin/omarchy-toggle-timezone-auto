@@ -1,0 +1,27 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle setting the timezone automatically from nearby Wi-Fi networks
+
+set -euo pipefail
+
+if (($# == 1)) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-toggle-timezone-auto"
+  exit 0
+fi
+
+if (($# > 0)); then
+  echo "Usage: omarchy-toggle-timezone-auto" >&2
+  exit 1
+fi
+
+# nf-cod-globe (the timezone menu's glyph), escaped so this file reads without a Nerd Font.
+readonly GLOBE_GLYPH=$'\ueb01'
+
+omarchy-toggle timezone-auto
+
+if omarchy-toggle-enabled timezone-auto; then
+  omarchy-notification-send -u low -g "$GLOBE_GLYPH" "$(omarchy-i18n timezone.autoEnabled)" "$(omarchy-i18n timezone.autoEnabledDetail)"
+  omarchy-network-suggest-timezone </dev/null >/dev/null 2>&1 &
+else
+  omarchy-notification-send -u low -g "$GLOBE_GLYPH" "$(omarchy-i18n timezone.autoDisabled)"
+fi
