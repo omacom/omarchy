@@ -323,18 +323,42 @@ fi
   sudo() { [[ $1 == "-v" ]]; }
   preserve_checkpoints() { :; }
   guest_user() { echo agent; }
+  lab_resource_plan() { echo '4 4 8 8 16 16 24 24'; }
+  timedatectl() { echo UTC; }
+  gum() { :; }
+  check_space() { [[ -f $CONFIG_FILE && $1 == 32 ]]; }
+  ensure_hypervisor() { :; }
+  ensure_pool() { echo fixture; }
+  ensure_ssh_key() { :; }
+  touch "$test_tmp/verified.iso"
+  ensure_iso() {
+    [[ -f $CONFIG_FILE ]] || return 1
+    echo "$test_tmp/verified.iso"
+  }
   run_virsh() {
-    if [[ $1 == "vcpucount" ]]; then echo 6
-    elif [[ $1 == "dominfo" ]]; then echo 'Max memory: 8388608 KiB'
-    else fail "unexpected mocked rebuild query: $*"
-    fi
+    case $1 in
+      vcpucount) echo 6 ;;
+      dominfo) echo 'Max memory: 8388608 KiB' ;;
+      pool-refresh) : ;;
+      *) fail "unexpected mocked rebuild query: $*" ;;
+    esac
+  }
+  gold_status_json() { echo '{}'; }
+  install_prepared_lab() {
+    [[ ! -e $CONFIG_FILE && $1 == fixture && $2 == "$test_tmp/verified.iso" ]] || fail "installer did not reuse the prepared pool and ISO after removal"
+    printf '%s\n' "$INSTALL_USER $INSTALL_DISK $INSTALL_CORES $INSTALL_RAM" >"$test_tmp/rebuild-values"
+    [[ $fault != "install" ]]
   }
   remove_lab() { return 1; }
-  install_lab() { printf '%s\n' "$OMARCHY_LAB_USER $OMARCHY_LAB_DISK $OMARCHY_LAB_CORES $OMARCHY_LAB_RAM" >"$test_tmp/rebuild-values"; }
   if rebuild_gold --yes >/dev/null; then fail "rebuild reported success after failed removal"; fi
   [[ ! -e $test_tmp/rebuild-values ]] || fail "rebuild installed over a failed removal"
-  remove_lab() { [[ $1 == "--yes" ]]; }
-  rebuild_gold --yes >/dev/null
+  remove_lab() { [[ $1 == "--yes" && $2 == "--keep-key" ]] && rm "$CONFIG_FILE"; }
+  fault=install
+  if rebuild_gold --yes --json >"$test_tmp/rebuild-json"; then fail "rebuild reported success after failed install"; fi
+  [[ -e $test_tmp/rebuild-values && ! -s $test_tmp/rebuild-json ]] || fail "failed install emitted a rebuilt response"
+  printf 'DISK=32G\n' >"$CONFIG_FILE"
+  fault=none
+  rebuild_gold --yes --json | jq -e '.rebuilt == true' >/dev/null
 )
 [[ $(<"$test_tmp/rebuild-values") == "agent 32G 6 8G" ]] || fail "gold rebuild preserves current VM sizing and user"
-pass "gold rebuild preserves current VM sizing and user"
+pass "gold rebuild reuses verified media and current sizing and reports success only after installation"

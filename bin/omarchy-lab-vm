@@ -697,12 +697,12 @@ remove_ssh_artifacts() {
 }
 
 ensure_ssh_key() {
-  mkdir -p "$(dirname "$KEY")"
-  chmod 700 "$(dirname "$KEY")"
+  mkdir -p "$(dirname "$KEY")" || return 1
+  chmod 700 "$(dirname "$KEY")" || return 1
   if [[ ! -f $KEY ]]; then
-    ssh-keygen -q -t ed25519 -f "$KEY" -N "" -C omarchy-lab
+    ssh-keygen -q -t ed25519 -f "$KEY" -N "" -C omarchy-lab || return 1
   fi
-  chmod 600 "$KEY"
+  chmod 600 "$KEY" || return 1
   [[ -f $KEY.pub ]]
 }
 
@@ -1195,23 +1195,30 @@ install_lab() (
     launch_lifecycle_terminal "$OMARCHY_PATH/bin/omarchy-lab-vm" install "$@"
     return
   fi
-  local pool iso memory_mib
-  local -a vi_args
-  INSTALL_YES=0
+  local INSTALL_YES=0
   if [[ ${1:-} == "--yes" ]]; then
     INSTALL_YES=1
   fi
 
   trap "echo; echo 'Installation cancelled'" INT
+  check_install_state || return 1
+  prepare_lab_install || return 1
+  close_viewers
+  install_prepared_lab "$INSTALL_POOL" "$INSTALL_ISO"
+)
 
+check_install_state() {
   if [[ -f $CONFIG_FILE || -f $DESKTOP_FILE ]]; then
     echo "An existing or unfinished Lab installation was found. Remove it first: omarchy lab vm remove" >&2
     return 1
   fi
+}
 
+# Resolve the inputs and verify the media once, while a rebuild can still
+# leave the running guest and its disks untouched.
+prepare_lab_install() {
   prompt_or_default || return 1
   check_space "${INSTALL_DISK%G}" || return 1
-  close_viewers
 
   gum style --border normal --padding "1 2" --margin "1" --align left --bold \
     "Omarchy Lab" \
@@ -1223,7 +1230,7 @@ install_lab() (
     "Hostname: $INSTALL_HOSTNAME" \
     "" \
     "Unencrypted, autologin, SSH key, passwordless sudo." \
-    "The gold image is frozen after first boot."
+    "The gold image is frozen after first boot." || return 1
   echo
   if ((INSTALL_YES == 0)) && is_tty; then
     if ! gum confirm "Install the lab VM with this configuration?"; then
@@ -1233,16 +1240,20 @@ install_lab() (
   fi
 
   ensure_hypervisor || return 1
-  pool=$(ensure_pool --create) || return 1
-  ensure_ssh_key
-  iso=$(ensure_iso)
-  iso=${iso##*$'\n'}
-  if [[ $iso != /* || ! -f $iso ]]; then
-    echo "Could not find the Omarchy ISO at: $iso" >&2
+  INSTALL_POOL=$(ensure_pool --create) || return 1
+  ensure_ssh_key || return 1
+  INSTALL_ISO=$(ensure_iso) || return 1
+  INSTALL_ISO=${INSTALL_ISO##*$'\n'}
+  if [[ $INSTALL_ISO != /* || ! -f $INSTALL_ISO ]]; then
+    echo "Could not find the Omarchy ISO at: $INSTALL_ISO" >&2
     return 1
   fi
-  run_virsh pool-refresh "$pool" >/dev/null || return 1
+  run_virsh pool-refresh "$INSTALL_POOL" >/dev/null
+}
 
+install_prepared_lab() {
+  local pool=$1 iso=$2 memory_mib
+  local -a vi_args
   if have_domain; then
     echo "Domain $NAME already exists. To remove it and its disks: omarchy lab vm remove" >&2
     return 1
@@ -1254,8 +1265,8 @@ install_lab() (
     "$INSTALL_TIMEZONE" "$INSTALL_KEYBOARD" "$INSTALL_DISK" "$iso"
 
   run_virsh vol-delete --pool "$pool" "$BASE_VOL" >/dev/null 2>&1 || true
-  run_virsh vol-create-as "$pool" "$BASE_VOL" "$INSTALL_DISK" --format qcow2 >/dev/null
-  sudo chown libvirt-qemu:libvirt-qemu "$IMAGES/$BASE_VOL"
+  run_virsh vol-create-as "$pool" "$BASE_VOL" "$INSTALL_DISK" --format qcow2 >/dev/null || return 1
+  sudo chown libvirt-qemu:libvirt-qemu "$IMAGES/$BASE_VOL" || return 1
 
   memory_mib=$((10#${INSTALL_RAM%G} * 1024))
   echo "Creating $NAME..."
@@ -1271,16 +1282,16 @@ install_lab() (
   echo "Waiting for the unattended install to finish (often 5–15 minutes)."
   echo "virt-viewer can watch the console; SSH comes up after the guest reboots into the installed system."
   rm -f "$KNOWN_HOSTS"
-  wait_ssh
+  wait_ssh || return 1
   configure_guest "$INSTALL_USER" "$INSTALL_PASSWORD" "$INSTALL_TIMEZONE"
   freeze_gold "$pool" "$INSTALL_DISK" "$iso"
   write_desktop
   write_ssh_config "$INSTALL_USER"
   enable_lab_controls
 
-  lab_with_operation_lock run_virsh start "$NAME" >/dev/null
+  lab_with_operation_lock run_virsh start "$NAME" >/dev/null || return 1
   ensure_viewer
-  wait_ssh
+  wait_ssh || return 1
   wait_hypr || true
 
   echo
@@ -1289,8 +1300,7 @@ install_lab() (
   echo "  omarchy lab vm ssh"
   echo "  omarchy lab vm push ~/Work/omarchy"
   echo "  omarchy lab vm reset"
-  trap - INT
-)
+}
 
 list_lab_volumes() {
   run_virsh pool-refresh "$1" >/dev/null || return 1

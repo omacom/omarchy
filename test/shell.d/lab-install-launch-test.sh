@@ -4,14 +4,14 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 export OMARCHY_PATH="$ROOT"
 source "$ROOT/bin/omarchy-lab-install-launch"
 test_tmp=$(mktemp -d)
-trap 'if [[ -f $test_tmp/installer-pid ]]; then kill "$(cat "$test_tmp/installer-pid")" 2>/dev/null || true; fi; rm -rf -- "$test_tmp"' EXIT
+trap 'rm -rf -- "$test_tmp"' EXIT
 export XDG_RUNTIME_DIR="$test_tmp/runtime" LAB_INSTALL_TEST_DIR="$test_tmp"
 mkdir -p "$XDG_RUNTIME_DIR" "$test_tmp/Lab package/bin"
 OMARCHY_PATH="$test_tmp/Lab package"
 cat >"$OMARCHY_PATH/bin/omarchy-lab-vm" <<'SH'
 #!/bin/bash
 [[ $1 == "install" && -t 0 && -t 1 ]] || exit 2
-echo "$$" >"$LAB_INSTALL_TEST_DIR/installer-pid"
+echo "$$" >"$LAB_INSTALL_TEST_DIR/installer-pid" || exit 1
 exec sleep 30
 SH
 chmod +x "$OMARCHY_PATH/bin/omarchy-lab-vm"
@@ -22,11 +22,16 @@ chmod +x "$OMARCHY_PATH/bin/omarchy-lab-vm"
     printf -v command '%q ' "$@"
     script -q -e -c "$command" /dev/null
   }
+  # The terminal acknowledges before exec. Wait separately for the installer.
+  mkfifo "$test_tmp/installer-pid"
+  exec {pid_fd}<>"$test_tmp/installer-pid"
   SECONDS=0
   launch_installer >"$test_tmp/result"
-  ((SECONDS < 5)) || fail "launch waited for installation completion"
-  [[ -f $test_tmp/installer-pid ]] || fail "terminal did not enter the installer"
-  kill -0 "$(cat "$test_tmp/installer-pid")" || fail "installer died after handoff"
+  launch_seconds=$SECONDS
+  read -r -t 5 installer_pid <&"$pid_fd" && [[ $installer_pid =~ ^[1-9][0-9]*$ ]] || fail "terminal did not enter the installer"
+  trap 'kill "$installer_pid" 2>/dev/null || true' EXIT
+  ((launch_seconds < 5)) || fail "launch waited for installation completion"
+  kill -0 "$installer_pid" || fail "installer died after handoff"
   rg -q 'Lab action opened' "$test_tmp/result" || fail "missing startup acknowledgement"
 )
 pass "real PTY startup acknowledges before installer exit, with spaces in package path"

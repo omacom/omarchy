@@ -138,7 +138,7 @@ promote_gold() (
 
 rebuild_gold() (
   lab_operation_lock || return 1
-  local yes=0 json=false user disk cores memory_kib memory_gib
+  local yes=0 json=false user disk cores memory_kib memory_gib INSTALL_YES=1 status
   if ! is_tty; then
     launch_lifecycle_terminal "$OMARCHY_PATH/bin/omarchy-lab-gold" rebuild "$@"
     return
@@ -152,22 +152,23 @@ rebuild_gold() (
     shift
   done
   confirm_destructive "$yes" "Reinstall the entire Lab from the newest Omarchy ISO?" || return 0
-  require_lab
+  require_lab || return 1
   sudo -v || return 1
   preserve_checkpoints || return 1
-  user=$(guest_user)
-  disk=$(sed -n 's/^DISK=//p' "$CONFIG_FILE" | head -1)
+  user=$(guest_user) || return 1
+  disk=$(sed -n 's/^DISK=//p' "$CONFIG_FILE" | head -1) || return 1
   [[ -n $disk ]] || disk=$DISK_DEFAULT
-  cores=$(run_virsh vcpucount "$NAME" --maximum --config 2>/dev/null | head -1)
-  memory_kib=$(run_virsh dominfo "$NAME" | awk -F: '/^Max memory/ {gsub(/[^0-9]/, "", $2); print $2; exit}')
+  cores=$(run_virsh vcpucount "$NAME" --maximum --config 2>/dev/null | head -1) || return 1
+  memory_kib=$(run_virsh dominfo "$NAME" | awk -F: '/^Max memory/ {gsub(/[^0-9]/, "", $2); print $2; exit}') || return 1
   memory_gib=$((memory_kib / 1024 / 1024))
-  export OMARCHY_LAB_USER=$user
-  export OMARCHY_LAB_DISK=$disk
-  export OMARCHY_LAB_CORES=$cores
-  export OMARCHY_LAB_RAM="${memory_gib}G"
-  export OMARCHY_LAB_PASSWORD=${OMARCHY_LAB_PASSWORD:-$PASSWORD_DEFAULT}
+  OMARCHY_LAB_USER=$user OMARCHY_LAB_DISK=$disk OMARCHY_LAB_CORES=$cores OMARCHY_LAB_RAM="${memory_gib}G" \
+    prepare_lab_install >&2 || return 1
   remove_lab --yes --keep-key >&2 || return 1
-  install_lab --yes >&2
+  check_install_state || return 1
+  # An || list here would disable errexit throughout the installer.
+  install_prepared_lab "$INSTALL_POOL" "$INSTALL_ISO" >&2
+  status=$?
+  ((status == 0)) || return "$status"
   if $json; then gold_status_json | jq '. + {rebuilt:true}'; else echo "Rebuilt the Lab from the newest ISO."; fi
 )
 

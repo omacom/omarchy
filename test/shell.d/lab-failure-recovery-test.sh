@@ -70,7 +70,7 @@ pass "checkout sync propagates restart failure after copying"
 pass "gold status reports a compatible ISO and works without a checkpoint directory"
 
 (
-  source "$ROOT/bin/omarchy-lab-vm"
+  source "$ROOT/bin/omarchy-lab-gold"
   IMAGES="$task_tmp/removal images"
   mkdir -p "$(dirname "$KEY")" "$(dirname "$DESKTOP_FILE")" "$STATE_DIR" "$IMAGES"
   printf 'private fixture key\n' >"$KEY"
@@ -135,6 +135,8 @@ JS
   run_virsh() {
     local file
     case $1 in
+    vcpucount) echo 2 ;;
+    dominfo) echo 'Max memory: 4194304 KiB' ;;
     pool-list) if [[ ! -f $task_tmp/pool-running ]]; then echo fixture; fi ;;
     pool-start) [[ $fault != pool-start && $2 == fixture ]] && touch "$task_tmp/pool-running" ;;
     pool-refresh) [[ $fault != "pool-refresh" && -e $task_tmp/pool-running ]] ;;
@@ -155,6 +157,38 @@ JS
     *) fail "unexpected removal operation: $*" ;;
     esac
   }
+  (
+    write_state fixture 80G
+    is_tty() { return 0; }
+    sudo() { [[ $1 == "-v" ]]; }
+    timedatectl() { echo UTC; }
+    gum() { :; }
+    ensure_hypervisor() { :; }
+    df() {
+      local available=100
+      if [[ $fault == "space" ]]; then available=64; fi
+      printf 'Filesystem blocks used available\nfixture 0 0 %s\n' "$((available * 1024 * 1024))"
+    }
+    ensure_iso() {
+      touch "$task_tmp/iso-attempt"
+      echo "$IMAGES/cached.iso"
+      return 1
+    }
+    for fault in space iso; do
+      if rebuild_gold --yes --json >"$task_tmp/rebuild-output" 2>"$task_tmp/rebuild-error"; then fail "rebuild ignored failed $fault"; fi
+      [[ ! -s $task_tmp/rebuild-output ]] || fail "failed $fault emitted a rebuilt response"
+      [[ -f $task_tmp/domain && -f $task_tmp/remove-running && -f $IMAGES/$BASE_VOL && -f $IMAGES/$OVERLAY_VOL && -f $IMAGES/$CIDATA_VOL ]] ||
+        fail "failed $fault disturbed the working Lab"
+      [[ -f $CONFIG_FILE && -f $DESKTOP_FILE && -f $KEY && ! -e $task_tmp/disabled ]] || fail "failed $fault discarded local state"
+      if [[ $fault == "space" ]]; then
+        [[ ! -e $task_tmp/iso-attempt ]] && rg -q '88G needed' "$task_tmp/rebuild-error" || fail "rebuild skipped the configured disk space check"
+      else
+        [[ -e $task_tmp/iso-attempt ]] || fail "rebuild did not attempt ISO verification"
+      fi
+    done
+    rm -f "$task_tmp/pool-running"
+  )
+  pass "rebuild keeps the running guest and disks on space and ISO failures"
   fault=none
   if remove_lab --yes --keep-keys >"$task_tmp/removal-output" 2>&1; then fail "unknown removal option was accepted"; fi
   [[ -f $task_tmp/domain && -f $task_tmp/remove-running && -f $KEY ]] || fail "bad removal arguments changed the running Lab"
