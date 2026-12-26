@@ -26,9 +26,32 @@ if [[ -z $SET_NAME || $SET_NAME == .* || $SET_NAME == */* ]]; then
   exit 1
 fi
 
-# Only fall back to the lowercase display name when no exact entry exists.
-if [[ -n $1 && ! -e $SETS_DIR/$SET_NAME && ! -L $SETS_DIR/$SET_NAME ]]; then
-  SET_NAME=${SET_NAME,,}
+# Only an actual folder name is exact. A display name like "Solar Pack"
+# can describe both Solar-Pack and solar-pack. Never guess which to delete.
+resolve_name() {
+  local LC_ALL=C
+  local wanted=${SET_NAME,,} path folder match=""
+  if [[ $1 != *" "* ]]; then
+    if [[ ! -e $SETS_DIR/$SET_NAME && ! -L $SETS_DIR/$SET_NAME ]]; then
+      SET_NAME=$wanted
+    fi
+    return 0
+  fi
+
+  for path in "$SETS_DIR"/*; do
+    folder=${path##*/}
+    [[ -d $path && ${folder,,} == "$wanted" ]] || continue
+    if [[ -n $match ]]; then
+      echo "Ambiguous icon set '$1'. Use the exact folder name." >&2
+      return 1
+    fi
+    match=$folder
+  done
+  SET_NAME=${match:-$SET_NAME}
+}
+
+if [[ -n $1 ]]; then
+  resolve_name "$1" || exit 1
 fi
 
 SET_PATH="$SETS_DIR/$SET_NAME"

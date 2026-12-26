@@ -316,11 +316,31 @@ rm -r "$sets/drawn" "$sets/papercraft/preview.png"
 pass "the icon switcher shows one preview per set and opens on the set in use"
 
 mkdir "$sets/solar-pack"
+icons icons-set "Solar Pack"
+[[ $(icons icons-current --id) == "solar-pack" ]] || fail "a display name prefers the lowercase folder"
+if icons icons-remove "$(icons icons-current)" >/dev/null 2>&1; then
+  fail "an ambiguous display name removed an icon set"
+fi
+[[ -d $sets/Solar-Pack && -d $sets/solar-pack && $(icons icons-current --id) == "solar-pack" ]] ||
+  fail "ambiguous removal must leave both folders and the selection alone"
 icons icons-set Solar-Pack
 icons icons-remove Solar-Pack >/dev/null
 [[ ! -d $sets/Solar-Pack && -d $sets/solar-pack && $(icons icons-current --id) == "papercraft" ]] ||
   fail "removing a mixed-case set removed its lowercase neighbor or left the selection behind"
+icons icons-remove "Solar Pack" >/dev/null
+[[ ! -d $sets/solar-pack ]] || fail "an unambiguous display name still removes its set"
 pass "removing an icon set respects the exact folder picked"
+
+if LC_ALL=tr_TR.UTF-8 locale charmap 2>/dev/null | grep -qx UTF-8; then
+  mkdir "$sets/indigo"
+  LC_ALL=tr_TR.UTF-8 icons icons-set Indigo
+  [[ $(icons icons-current --id) == "indigo" ]] || fail "Turkish lookup missed indigo"
+  LC_ALL=tr_TR.UTF-8 icons icons-remove Indigo >/dev/null
+  [[ ! -d $sets/indigo ]] || fail "Turkish removal missed indigo"
+  pass "icon names use ASCII case folding under Turkish"
+else
+  skip "no Turkish locale installed; skipping icon case folding"
+fi
 
 # A set picked while another is being removed is kept. The stand-in for
 # omarchy-icons-current answers with the set being removed and, as a second

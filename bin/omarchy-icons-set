@@ -22,16 +22,20 @@ if ! (LC_ALL=C; [[ $SET_NAME =~ ^[A-Za-z0-9_][A-Za-z0-9._+-]*$ ]]); then
 fi
 
 # Prefer an exact folder from the picker, then the lowercase spelling for display names.
-wanted=${SET_NAME,,}
-if [[ $wanted == "original" ]]; then
-  SET_NAME=original
-elif [[ ! -d $HOME/.config/omarchy/icons/$SET_NAME && ! -d $OMARCHY_PATH/icons/$SET_NAME ]]; then
-  while IFS= read -r folder; do
-    [[ ${folder,,} == $wanted ]] || continue
-    SET_NAME=$folder
-    [[ $folder == $wanted ]] && break
-  done < <(omarchy-icons-list --folders)
-fi
+resolve_name() {
+  local LC_ALL=C
+  local wanted=${SET_NAME,,} folder
+  if [[ $wanted == "original" ]]; then
+    SET_NAME=original
+  elif [[ $1 == *" "* || ( ! -d $HOME/.config/omarchy/icons/$SET_NAME && ! -d $OMARCHY_PATH/icons/$SET_NAME ) ]]; then
+    while IFS= read -r folder; do
+      [[ ${folder,,} == "$wanted" ]] || continue
+      SET_NAME=$folder
+      [[ $folder == "$wanted" ]] && break
+    done < <(omarchy-icons-list --folders)
+  fi
+}
+resolve_name "$1"
 
 if [[ $SET_NAME != "original" && ! -d $HOME/.config/omarchy/icons/$SET_NAME && ! -d $OMARCHY_PATH/icons/$SET_NAME ]]; then
   echo "Icon set '$SET_NAME' does not exist"
