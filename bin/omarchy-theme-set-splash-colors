@@ -85,6 +85,35 @@ publish() {
   staged=""
 }
 
+# True when Plymouth is configured to use Omarchy's theme (or no custom theme
+# is configured). Only the [Daemon] section's effective Theme= setting counts.
+uses_omarchy_plymouth_theme() {
+  local conf=${1:-/etc/plymouth/plymouthd.conf}
+  local section="" theme="" line key value
+  if [[ ! -f $conf || ! -r $conf ]]; then
+    return 0
+  fi
+  while IFS= read -r line || [[ -n $line ]]; do
+    line=${line%$'\r'}
+    line=${line%%#*}
+    line=${line#"${line%%[![:space:]]*}"}
+    line=${line%"${line##*[![:space:]]}"}
+    [[ -n $line ]] || continue
+    if [[ $line =~ ^\[([^]]*)\]$ ]]; then
+      section=${BASH_REMATCH[1]}
+    elif [[ $section == "Daemon" && $line == *=* ]]; then
+      key=${line%%=*}
+      key=${key%"${key##*[![:space:]]}"}
+      if [[ $key == "Theme" ]]; then
+        value=${line#*=}
+        value=${value#"${value%%[![:space:]]*}"}
+        theme=$value
+      fi
+    fi
+  done <"$conf"
+  [[ -z $theme || $theme == "omarchy" ]]
+}
+
 # Renders the 180x180 Omarchy shutdown icon via omarchy-theme-set-splash-icon
 # and publishes it atomically beside the login colors so both Plymouth and
 # ShutdownCover.qml display the exact same file.
@@ -155,15 +184,18 @@ mapfile -t backends < <(omarchy-boot-backend --managed 2>/dev/null || true)
 write_esp_credentials /etc/default/limine "${backends[@]}" || failed=1
 
 install -d -m 0755 -o root -g root "$SYSTEM_DIR"
-if ! publish_shutdown_icon "$3" "$SYSTEM_DIR/shutdown.png"; then
-  echo "omarchy-theme-set-splash-colors: cannot write $SYSTEM_DIR/shutdown.png" >&2
-  failed=1
+if uses_omarchy_plymouth_theme /etc/plymouth/plymouthd.conf; then
+  if ! publish_shutdown_icon "$3" "$SYSTEM_DIR/shutdown.png"; then
+    echo "omarchy-theme-set-splash-colors: cannot write $SYSTEM_DIR/shutdown.png" >&2
+    failed=1
+  fi
 fi
 
 # The login screen's copy goes last. omarchy-theme-set-splash skips this command
-# while that copy holds the theme's colors and the shutdown icon exists, so it
-# says when the boot splash's copy or the shutdown icon did not take them, and
-# the next theme change writes everything again.
+# while that copy holds the theme's colors and (for the omarchy Plymouth theme)
+# the shutdown icon exists, so it says when the boot splash's copy or the
+# shutdown icon did not take them, and the next theme change writes everything
+# again.
 if (( failed )); then
   colors+=$'\n'"# The boot splash or shutdown copy did not take these colors."
 fi
