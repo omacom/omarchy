@@ -286,12 +286,41 @@ sn_heredoc=$(WAYLAND_DISPLAY="" bash "$shard_dir/test/shell" --group=noncomp 2>&
   fail "heredoc require_compositor fixtures stay in noncomp" "comp:\n$sc_heredoc\nnoncomp:\n$sn_heredoc"
 pass "heredoc require_compositor fixtures stay in noncomp"
 
-# Acceptance runner and helpers refuse a host that is not a VM unless
-# OMARCHY_ACCEPTANCE_ALLOW_HOST=1 is set, and window_focused matches only the
-# focused window's class.
+# Acceptance runner and helpers refuse a host or container that is not a VM
+# unless OMARCHY_ACCEPTANCE_ALLOW_HOST=1 is set, and window_focused matches
+# only the focused window's class.
 acc_dir="$test_dir/acceptance"
 mkdir -p "$acc_dir/bin" "$acc_dir/runtime"
-printf '#!/bin/bash\nexit "$VIRT_STATUS"\n' >"$acc_dir/bin/systemd-detect-virt"
+cat >"$acc_dir/bin/systemd-detect-virt" <<'SH'
+#!/bin/bash
+vm_only=0
+quiet=0
+for arg in "$@"; do
+  case $arg in
+    --vm|-v) vm_only=1 ;;
+    --quiet|-q) quiet=1 ;;
+  esac
+done
+case ${VIRT_KIND:-none} in
+  vm)
+    (( quiet )) || echo "kvm"
+    exit 0
+    ;;
+  container)
+    if (( vm_only )); then
+      (( quiet )) || echo "none"
+      exit 1
+    else
+      (( quiet )) || echo "docker"
+      exit 0
+    fi
+    ;;
+  *)
+    (( quiet )) || echo "none"
+    exit 1
+    ;;
+esac
+SH
 cat >"$acc_dir/bin/hyprctl" <<'SH'
 #!/bin/bash
 if [[ ${1:-} == "-j" && ${2:-} == "activewindow" ]]; then
@@ -307,18 +336,31 @@ source_acceptance_helpers() {
     bash -c 'source "$1" && echo sourced' _ "$ROOT/test/acceptance.d/base-test.sh" 2>&1
 }
 
+run_acceptance_runner() {
+  env -u OMARCHY_ACCEPTANCE_ALLOW_HOST -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY \
+    PATH="$acc_dir/bin:$PATH" OMARCHY_PATH="$acc_dir" OMARCHY_ACCEPTANCE_DIR="$acc_dir/artifacts" \
+    XDG_RUNTIME_DIR="$acc_dir/runtime" DISPLAY=:0 LANG=C.UTF-8 OMARCHY_ACCEPTANCE_BOOT_TIMEOUT=0 "$@" \
+    bash "$ROOT/test/acceptance" 2>&1
+}
+
 acc_status=0
-output=$(source_acceptance_helpers VIRT_STATUS=1) || acc_status=$?
+output=$(source_acceptance_helpers VIRT_KIND=none) || acc_status=$?
 (( acc_status == 1 )) && [[ $output == *"refusing to run outside a virtual machine"*"OMARCHY_ACCEPTANCE_ALLOW_HOST=1"* ]] ||
   fail "acceptance helpers refuse a host that is not a VM" "$output"
 pass "acceptance helpers refuse a host that is not a VM"
 
-output=$(source_acceptance_helpers VIRT_STATUS=1 OMARCHY_ACCEPTANCE_ALLOW_HOST=1) ||
+acc_status=0
+output=$(source_acceptance_helpers VIRT_KIND=container) || acc_status=$?
+(( acc_status == 1 )) && [[ $output == *"refusing to run outside a virtual machine"*"OMARCHY_ACCEPTANCE_ALLOW_HOST=1"* ]] ||
+  fail "acceptance helpers refuse a container on bare metal" "$output"
+pass "acceptance helpers refuse a container on bare metal"
+
+output=$(source_acceptance_helpers VIRT_KIND=none OMARCHY_ACCEPTANCE_ALLOW_HOST=1) ||
   fail "acceptance helpers load on a host with the override" "$output"
 [[ $output == "sourced" ]] || fail "acceptance helpers load on a host with the override" "$output"
 pass "acceptance helpers load on a host with the override"
 
-output=$(source_acceptance_helpers VIRT_STATUS=0) || fail "acceptance helpers load in a VM" "$output"
+output=$(source_acceptance_helpers VIRT_KIND=vm) || fail "acceptance helpers load in a VM" "$output"
 [[ $output == "sourced" ]] || fail "acceptance helpers load in a VM" "$output"
 pass "acceptance helpers load in a VM"
 
@@ -326,13 +368,16 @@ pass "acceptance helpers load in a VM"
 # the empty runtime dir, zero boot timeout and failing hyprctl stop it at
 # "session never came up", so no acceptance file can reach this desktop.
 acc_status=0
-output=$(env -u OMARCHY_ACCEPTANCE_ALLOW_HOST -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY \
-  PATH="$acc_dir/bin:$PATH" VIRT_STATUS=1 OMARCHY_PATH="$acc_dir" OMARCHY_ACCEPTANCE_DIR="$acc_dir/artifacts" \
-  XDG_RUNTIME_DIR="$acc_dir/runtime" DISPLAY=:0 LANG=C.UTF-8 OMARCHY_ACCEPTANCE_BOOT_TIMEOUT=0 \
-  bash "$ROOT/test/acceptance" 2>&1) || acc_status=$?
+output=$(run_acceptance_runner VIRT_KIND=none) || acc_status=$?
 (( acc_status == 1 )) && [[ $output == *"refusing to run outside a virtual machine"*"OMARCHY_ACCEPTANCE_ALLOW_HOST=1"* ]] ||
   fail "acceptance runner refuses a host that is not a VM" "$output"
 pass "acceptance runner refuses a host that is not a VM"
+
+acc_status=0
+output=$(run_acceptance_runner VIRT_KIND=container) || acc_status=$?
+(( acc_status == 1 )) && [[ $output == *"refusing to run outside a virtual machine"*"OMARCHY_ACCEPTANCE_ALLOW_HOST=1"* ]] ||
+  fail "acceptance runner refuses a container on bare metal" "$output"
+pass "acceptance runner refuses a container on bare metal"
 
 check_window_focused() {
   ACTIVE_JSON="$1" PATH="$acc_dir/bin:$PATH" OMARCHY_ACCEPTANCE_ALLOW_HOST=1 OMARCHY_ACCEPTANCE_DIR="$acc_dir/artifacts" \
