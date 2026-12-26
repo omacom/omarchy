@@ -51,23 +51,14 @@ usage() {
   echo "Factory-reset this machine back to its freshly-installed state."
 }
 
-if (( $# > 0 )); then
-  case "$1" in
-  -h | --help)
-    if (( $# == 1 )); then
-      usage
-      exit 0
-    fi
-    echo "Error: unknown argument: $2" >&2
-    usage >&2
-    exit 2
-    ;;
-  *)
-    echo "Error: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
-  esac
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  if (( $# == 1 )); then
+    usage
+    exit 0
+  fi
+  echo "Error: unknown argument: $2" >&2
+  usage >&2
+  exit 2
 fi
 
 # Never replace a newer checkout reset with a different installed implementation.
@@ -1100,6 +1091,15 @@ main() {
   fi
   if [[ $(boot_state secure_boot) == "enabled" ]]; then
     fail "Omarchy Secure Boot is enabled. Disable Secure Boot in firmware and run omarchy-boot-secure disable before factory resetting."
+  fi
+
+  # Reject unknown arguments after self-elevation and the Secure Boot guard so
+  # non-help args still forward through sudo (factory-reset-elevation-test.sh)
+  # and callers passing --yes still reach the Secure Boot refusal.
+  if (( $# > 0 )); then
+    echo "Error: unknown argument: $1" >&2
+    usage >&2
+    exit 2
   fi
 
   omarchy-cmd-present btrfs || { echo "Error: btrfs-progs is required" >&2; exit 1; }
