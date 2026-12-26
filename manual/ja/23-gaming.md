@@ -1,31 +1,30 @@
 # ゲーミング
 
-Omarchy は _pRoDUcTiVItY_ のためだけのものじゃない。楽しむためのものでもある。そしてゲームほど楽しいものがあるだろうか？Windows ゲームを Linux で動かせるようにする Valve の [Proton 互換レイヤー](https://en.wikipedia.org/wiki/Proton_(software)) に関する素晴らしい仕事のおかげで、今では何万本ものモダンなゲームがここで遊べる。しかも、[Steam Deck](https://store.steampowered.com/steamdeck/) が実は Arch で動いているって知ってた？
+Omarchy は _pRoDUcTiVItY_ のためだけのものじゃなく、楽しむためのものでもある。そしてゲームより楽しいものがあるだろうか？ Windows ゲームを Linux で動かせるようにした [Proton 互換レイヤー](https://en.wikipedia.org/wiki/Proton_(software)) に対する Valve の素晴らしい仕事のおかげで、今では何万本もの現代のゲームがここでプレイできる。ああ、それと、[Steam Deck](https://store.steampowered.com/steamdeck/) が実は Arch で動いているって知ってた？
 
-ゲーミング向けインストーラーはすべて Omarchy メニュー（`Super + Space`）の _Install > Gaming_ にあり、_Remove > Gaming_ でどれも取り消せる。インストール後は、他のアプリと同じように、そこで名前を入力してそれぞれを起動する。
+すべてのゲーミングインストーラーは、Omarchy メニュー（`Super + Space`）の _Install > Gaming_ にあり、_Remove > Gaming_ でどれも取り消せる。インストールしたら、他のアプリと同じように、そこで名前を入力してそれぞれを起動する。
 
 | インストーラー | 用途 | 対応マシン |
 | --- | --- | --- |
-| [Steam](#steam) | Steam ライブラリ。Windows ゲームが Proton 経由で動く | すべて |
-| [Epic Games](#epic-games) | Epic Games Launcher。Fortnite を含む | x86 のみ |
+| [Steam](#steam) | Proton 経由で Windows ゲームを動かす、あなたの Steam ライブラリ | すべて |
+| [Epic Games](#epic-games) | Fortnite を含む Epic Games Launcher | x86 のみ |
 | [Battle.net](#battlenet) | Diablo、Starcraft、World of Warcraft | x86 のみ |
-| [Lutris](#lutris-windows-games) | EA や Ubisoft Connect のようなストアの Windows ゲーム | x86 のみ |
-| [Heroic Launcher](#heroic-launcher) | GOG、Amazon Prime Gaming、そして Epic ライブラリ | x86 のみ |
-| [RetroArch](#retroarch) | 往年のシステムのエミュレーション | すべて |
+| [Lutris](#lutris-windows-games) | EA や Ubisoft Connect などのストアの Windows ゲーム | x86 のみ |
+| [Heroic Launcher](#heroic-launcher) | GOG、Amazon Prime Gaming、そしてあなたの Epic ライブラリ | x86 のみ |
+| [RetroArch](#retroarch) | クラシックなシステムのエミュレーション | すべて |
 | [Minecraft](#minecraft) | Minecraft | x86 のみ |
 | [Xbox Cloud Gaming](#xbox-cloud-gaming) | Microsoft からのクラウドストリーミング | すべて |
 | [NVIDIA GeForce NOW](#nvidia-geforce-now) | NVIDIA からのクラウドストリーミング | x86 のみ |
 | [Moonlight](#moonlight-game-streaming-from-a-pc) | 自分のゲーミング PC からのストリーミング | すべて |
-| [Gaming Tools](#gaming-tools) | MangoHud、Gamescope、GameMode | すべて |
 | [Xbox Controllers](#xbox-controllers) | ペアリングできないワイヤレスコントローラー向けの修正 | すべて |
 
-ゲームにフォーカスがある間、マウスカーソルは邪魔にならない。数秒間静止すると消え、マウスを動かすと戻ってくる。コントローラーで遊ぶときに便利だ。
+ゲームがフォーカスされている間、マウスカーソルは邪魔にならない。数秒間静止していると消え、マウスを動かすと戻ってくる。コントローラーでプレイするときに便利だ。
 
 ## Steam
 
 _Install > Gaming > Steam_ で [Steam](https://store.steampowered.com/) をインストールする。
 
-Steam の起動には 10～20 秒かかることがあり、読み込み中であることを示す視覚的なフィードバックは一切ないので注意。
+Steam の起動には 10-20 秒かかることがあり、読み込み中であることを示す視覚的なフィードバックは一切ないので注意すること。
 
 ![Omarchy で動く Steam ストア](images/gaming-steam.webp)
 
@@ -35,45 +34,45 @@ _Install > Gaming > Epic Games_ で [Epic Games Launcher](https://launcher.epicg
 
 ### Fortnite
 
-Fortnite は、Secure Boot を設定した Intel および AMD PC 上で、Epic の Linux ベータ版として Omarchy で動く。
+Fortnite は、Secure Boot をセットアップした Intel および AMD PC 上で、Epic の Linux ベータ版として Omarchy で動く。
 
-1. [Secure Boot](49-security.md#secure-boot) を設定する。
+1. [Secure Boot](49-security.md#secure-boot) をセットアップする。
 2. Epic Games Launcher をインストールし、サインインして、Fortnite をインストールする。
 3. Fortnite を起動し、Easy Anti-Cheat のプロンプトがあればそれに従う。
 
-トーナメントは Linux ベータ版ではまだ利用できない。詳しくは [Epic の Linux ベータ FAQ](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta) を参照。
+トーナメントは Linux ベータ版ではまだ利用できない。[Epic の Linux ベータ FAQ](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta) を参照すること。
 
 ## Battle.net
 
-_Install > Gaming > Battle.net_ で [Battle.net](https://eu.shop.battle.net/en-us) をインストールする。これで Diablo、Starcraft、World of Warcraft といったタイトルを、GE-Proton（Proton のコミュニティビルド）の下で動く単体インストールとして利用できる。Steam も Lutris も Heroic もいらない。
+_Install > Gaming > Battle.net_ で [Battle.net](https://eu.shop.battle.net/en-us) をインストールする。これにより、Diablo、Starcraft、World of Warcraft のようなタイトルを、GE-Proton（Proton のコミュニティビルド）の下で動くスタンドアロンインストールとして手に入れられるので、Steam、Lutris、Heroic は必要ない。
 
 ![Battle.net 経由で動く StarCraft](images/gaming-starcraft.webp)
 
 ## Lutris (Windows games)
 
-_Install > Gaming > Lutris_ で [Lutris](https://lutris.net/) をインストールする。Lutris は、ここに専用インストーラーがない EA や Ubisoft Connect のようなストアの Windows ゲームを遊ぶための手段だ。
+_Install > Gaming > Lutris_ で [Lutris](https://lutris.net/) をインストールする。Lutris は、ここに専用インストーラーがない EA や Ubisoft Connect のようなストアの Windows ゲームをプレイする方法だ。
 
-インストールは少々ぎこちなく、ときどき何も起きていないように見える。でも慌てないで。裏側ではちゃんと動いている。
+インストールは少しぎくしゃくしていて、時々何も起きていないように見える。ただ我慢すること。バックグラウンドで動いている。
 
 ## Heroic Launcher
 
-_Install > Gaming > Heroic Launcher_ で [Heroic Launcher](https://heroicgameslauncher.com/) をインストールする。Heroic は GOG や Amazon Prime Gaming のゲーム向けのオープンソースランチャーで、Epic Games ライブラリも動かせる。
+_Install > Gaming > Heroic Launcher_ で [Heroic Launcher](https://heroicgameslauncher.com/) をインストールする。Heroic は GOG と Amazon Prime Gaming のゲーム向けのオープンソースランチャーで、あなたの Epic Games ライブラリも動かせる。
 
-Lutris と同じく、ゲームのインストール中は動作が遅くぎこちなく感じることがある。時間をかけて待とう。
+Lutris と同様に、ゲームのインストール中は動作が遅くぎくしゃくした感じがすることがある。時間を与えること。
 
 ## RetroArch
 
-_Install > Gaming > RetroArch_ で [RetroArch](https://www.retroarch.com/) をインストールする。libretro コア（エミュレーターそのもの）のフルセットが付属するので、往年のシステムはすべてカバーしている。
+_Install > Gaming > RetroArch_ で [RetroArch](https://www.retroarch.com/) をインストールする。libretro コア（エミュレータそのもの）のフルセットが付属しているので、クラシックなシステムはすべてカバーされている。
 
-RetroArch は美しい CRT Royale シェーダーで完全に事前設定されており、あの完璧なレトロな見た目が得られる。そのメニューはネオングリッドの上に描かれたピクセルアートの夕日で、現在のテーマの色で描かれ、ROM をスキャンすれば各ゲームの隣にボックスアートが並ぶ。テーマを切り替えると、次に RetroArch を起動したときにメニューもそれに追随する。
+RetroArch は、完璧なレトロな見た目のための美しい CRT Royale シェーダーで完全に事前設定されている。そのメニューは、ネオングリッドの上に描かれたピクセルアートの夕日で、現在のテーマの色で描かれ、ROM をスキャンすると各ゲームの横にボックスアートが表示される。テーマを切り替えると、次に RetroArch を起動したときにメニューもそれに追従する。
 
 始めるには：
 
 1. BIOS ファイルを `~/Games/bios` に、ROM を `~/Games/roms` に入れる。
 2. `Super + Space` を押して `retro` と入力し、RetroArch を起動する。
-3. `~/Games/roms` ディレクトリをスキャンすれば、遊ぶ準備は完了だ。
+3. `~/Games/roms` ディレクトリをスキャンすれば、プレイする準備は完了だ。
 
-_Install > Gaming > RetroArch Game Launcher_ を使えば、お気に入りのゲームに Omarchy メニューで独自の項目を持たせることもできる。コアと ROM を選び、`Super + Space` からゲームへ直行できる。
+_Install > Gaming > RetroArch Game Launcher_ を使えば、お気に入りのゲームに Omarchy メニュー独自のエントリーを与えることもできる。これによりコアと ROM を選んで、`Super + Space` から直接ゲームに飛び込める。
 
 ![CRT フィルター付きで RetroArch で動くアーケードゲーム](images/gaming-retroarch.webp)
 
@@ -81,59 +80,47 @@ _Install > Gaming > RetroArch Game Launcher_ を使えば、お気に入りの�
 
 _Install > Gaming > Minecraft_ で Minecraft をインストールする。
 
-Steam と同じく、ログイン後や起動後に次の画面が表示されるまで時間がかかることがあり、待っている間は何のフィードバックも得られない。
+Steam と同様に、ログイン後や起動後、次の画面が表示されるまでに時間がかかることがあり、待っている間フィードバックは一切得られない。
 
 ![Minecraft ランチャー](images/gaming-minecraft.webp)
 
 ## Xbox Cloud Gaming
 
-_Install > Gaming > Xbox Cloud Gaming_ で Xbox Cloud Gaming の Web アプリをインストールする。「ただの」Web アプリだが、起動は速く、1080p で快適に動く。
+_Install > Gaming > Xbox Cloud Gaming_ で Xbox Cloud Gaming ウェブアプリをインストールする。これはそのサービスの「ただの」ウェブアプリだが、起動は速く、1080p で素晴らしく動く。
 
-サービスが利用できる地域では、Fortnite は Microsoft アカウントで無料でストリーミングでき、クラウドプレイ付きの Game Pass プランで残りのカタログが開放される。
+サービスが利用できる地域では、Fortnite は Microsoft アカウントで無料でストリーミングでき、クラウドプレイ付きの Game Pass プランでカタログの残りが解放される。
 
 ![Xbox Cloud Gaming ライブラリ](images/gaming-xbox-cloud.webp)
 
 ## NVIDIA GeForce NOW
 
-_Install > Gaming > NVIDIA GeForce NOW_ でクラウドゲーミングサービス [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) をインストールする。Linux でネイティブに利用できないタイトルを遊ぶための、これまた素晴らしい方法だ。
+_Install > Gaming > NVIDIA GeForce NOW_ でクラウドゲーミングサービス [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) をインストールする。Linux でネイティブに利用できないタイトルをプレイするもう一つの素晴らしい方法だ。
 
-![NVIDIA GeForce NOW のゲームライブラリ](images/gaming-geforce-now.webp)
+![NVIDIA GeForce NOW ゲームライブラリ](images/gaming-geforce-now.webp)
 
 ## Moonlight (Game streaming from a PC)
 
 _Install > Gaming > Moonlight_ で [Moonlight client](https://github.com/moonlight-stream/moonlight-qt) をインストールすれば、[Sunshine](https://app.lizardbyte.dev/Sunshine/) を動かしている Windows PC からゲームをストリーミングできる。
 
-両方のマシンが有線接続なら、ストリームはローカルのように感じる。ネイティブ解像度、120Hz、最大ビットレートに設定すれば、Valorant や Call of Duty のような Windows 専用ゲームを Omarchy デスクトップから遊べる。
+両方のマシンが有線接続なら、ストリームはローカルに感じる。ネイティブ解像度、120Hz、最大ビットレートを設定すれば、Valorant や Call of Duty のような Windows 専用ゲームを Omarchy デスクトップからプレイできる。
 
-`omarchy install service sunshine` を実行すれば、Omarchy マシンをホストにすることもできる。これにより Sunshine がインストールされ、LAN と Tailscale 向けに Moonlight ストリーミングポートが開かれる。
+`omarchy install service sunshine` を実行すれば、Omarchy マシンをホストに変えることもできる。これにより Sunshine がインストールされ、あなたの LAN と Tailscale 向けに Moonlight ストリーミングポートが開かれる。
 
-## Gaming Tools
+## Laptops with two GPUs
 
-_Install > Gaming > Gaming Tools_ で MangoHud、Gamescope、GameMode をまとめてインストールする。これらは Steam や他のランチャーでゲームの起動オプションから使う。
+ASUS ROG Zephyrus G14 のような一部のゲーミングノート PC は、電力消費の少ない統合 GPU とゲーム用の専用 GPU の両方を搭載している。そうしたマシンでは、Omarchy メニューの _Trigger > Hardware_（`Super + Ctrl + H`）の下にスイッチがある。
 
-| 起動オプション | 動作 |
-| --- | --- |
-| `MANGOHUD=1 %command%` | FPS とフレーム時間を表示するオーバーレイを表示する |
-| `gamemoderun %command%` | ゲームに CPU の優先度を与える |
-| `gamescope -f -- %command%` | ゲームを独自の小さなコンポジターの中でフルスクリーンで実行し、デスクトップから分離する |
+- _Switch to iGPU_ は統合 GPU のみを使い、専用 GPU をオフに保つ。バッテリー持ちのための選択肢だ。
+- _Switch to dGPU_ は、専用 GPU をゲームに利用できるハイブリッドモードに戻る。
 
-インストール後は一度ログアウトしてログインし直し、GameMode が優先度ブーストを適用できるようにする。
+現在ではない方のみが表示される。それを選ぶと確認を求められ、その後再起動する。変更は新規起動時にのみ有効になるからだ。初めてのときは、切り替えを行う `supergfxctl` ツールもインストールされる。
 
-## GPU を 2 つ搭載したノート PC
-
-ASUS ROG Zephyrus G14 のような一部のゲーミングノート PC は、電力消費の少ない統合 GPU と、ゲーム用の専用 GPU の両方を搭載している。そうしたマシンでは、Omarchy メニューの _Trigger > Hardware_（`Super + Ctrl + H`）の下にスイッチがある。
-
-- _Switch to iGPU_ は統合 GPU のみを使い、専用 GPU はオフのままにする。バッテリー持ちを重視するならこれだ。
-- _Switch to dGPU_ はハイブリッドモードに戻り、専用 GPU がゲームで利用可能になる。
-
-表示されるのは、現在自分が入っていない方だけだ。それを選ぶと確認を求められ、その後再起動する。変更はフレッシュな起動時にしか有効にならないためだ。初回は、切り替えを行う `supergfxctl` ツールもインストールされる。
-
-ターミナルからなら、`omarchy device gpu hybrid` でも同じことができる。GPU が 1 つしかないマシンでは、その項目はメニューにまったく表示されない。
+ターミナルからは、`omarchy device gpu hybrid` で同じことができる。GPU が1つしかないマシンでは、そのエントリーはメニューに一切表示されない。
 
 ## Xbox Controllers
 
-Xbox コントローラーはそのまま使える。USB ケーブルで接続するか、Bluetooth（`Super + Ctrl + B`）でペアリングする。
+Xbox コントローラーはそのまま動く。USB ケーブルで接続するか、Bluetooth（`Super + Ctrl + B`）経由でペアリングすること。
 
-ワイヤレスコントローラーがペアリング後も点滅し続ける場合は、_Install > Gaming > Xbox Controllers_ があればそれを実行し、次にコントローラーを登録解除して再びペアリングする。他の Bluetooth デバイスも再ペアリングが必要になることがある。
+ワイヤレスコントローラーがペアリング後に点滅し続ける場合は、あれば _Install > Gaming > Xbox Controllers_ を実行し、それからコントローラーを忘れて再度ペアリングする。他の Bluetooth デバイスも再度ペアリングが必要になる場合がある。
 
-別のカーネルをインストールしている場合や、Omarchy のカーネルのアップデートを保留している場合、_Install > Gaming > Xbox Controllers_ が追加する Bluetooth サポートは [Secure Boot](49-security.md#secure-boot) がオフのときだけ動作する。署名済みドライバーに切り替えるには、Omarchy のカーネルだけに戻し、アップデートさせてから、`omarchy install gaming xbox-controllers` を実行する。
+別のカーネルをインストールした場合や、Omarchy のカーネルのアップデートを保留した場合、_Install > Gaming > Xbox Controllers_ は [Secure Boot](49-security.md#secure-boot) がオフのときにのみ動作する Bluetooth サポートを追加する。署名済みドライバーに切り替えるには、Omarchy のカーネルのみに戻し、アップデートさせてから、`omarchy install gaming xbox-controllers` を実行する。

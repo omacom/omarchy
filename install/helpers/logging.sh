@@ -117,6 +117,10 @@ omarchy_leaf_platform() {
       hardware/hp/fix-hp-omnibook-x14-kr1-sleep.sh | \
       hardware/lenovo/fix-lenovo-ideacentre-mini-boot.sh | \
       hardware/lenovo/yoga-slim7x.sh | \
+      hardware/lenovo/fix-lenovo-yoga-slim-7-14q8y11-boot.sh | \
+      hardware/lenovo/fix-lenovo-yoga-slim-7-14q8y11-sleep.sh | \
+      hardware/lenovo/fix-lenovo-yoga-slim-7-14q8y11-speakers.sh | \
+      hardware/lenovo/fix-lenovo-yoga-slim-7-14q8y11-camera.sh | \
       hardware/lenovo/thinkpad-t14s-camera.sh | \
       hardware/lenovo/ideapad-slim-5x.sh | \
       hardware/microsoft/surface-pro-11.sh | \
@@ -126,6 +130,7 @@ omarchy_leaf_platform() {
       hardware/microsoft/surface-laptop-7.sh | \
       hardware/microsoft/surface-laptop8.sh | \
       hardware/samsung/galaxy-book4-edge-14.sh | \
+      hardware/samsung/galaxy-book4-edge-16.sh | \
       user/hardware/qualcomm/video-decode.sh)
       _platform_out=aarch64-qualcomm
       return 0
