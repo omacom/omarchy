@@ -57,7 +57,7 @@ printf '%s\n' "$1" >"$current/theme.name"
 # As the real one does for the theme already on: on to the next wallpaper.
 ln -sfn "$current/theme/backgrounds/2-garden.jpg" "$current/background"
 SET
-printf '#!/bin/bash\nln -sfn "$1" "$HOME/.local/state/omarchy/current/background"\n' >"$test_tmp/omarchy/bin/omarchy-theme-bg-set"
+printf '#!/bin/bash\n[[ ! -e $HOME/bg-fails ]] || exit 1\nln -sfn "$1" "$HOME/.local/state/omarchy/current/background"\n' >"$test_tmp/omarchy/bin/omarchy-theme-bg-set"
 chmod +x "$test_tmp"/omarchy/bin/omarchy-{theme-set,theme-bg-set,shell}
 
 # Only the user's own themes are offered, changes by hand and by the agent land
@@ -109,6 +109,22 @@ try {
   assert.ok(!page.text.includes('/*STUDIO_'), 'the shared style and script are filled in');
   headers.Cookie = page.cookie.split(';')[0];
   headers['X-Vibes-Token'] = page.text.match(/"token":"([0-9a-f]{64})"/)[1];
+
+  // Drive the page's actual click handler and renderer with two equal labels.
+  const source = fs.readFileSync(path.join(root, 'default/studio/theme-studio.html'), 'utf8');
+  const elements = {};
+  const view = id => elements[id] ??= { style: {}, classList: { toggle() {} }, addEventListener(_, fn) { this.click = fn; } };
+  const display = { wallpapers: [{ name: '1-sky.jpg' }, { name: '2-sky.jpg' }], candidates: [] };
+  const { runInNewContext } = await import('node:vm');
+  const render = source.slice(source.indexOf('function renderWallpapers('), source.indexOf('function renderProblems('));
+  const click = source.slice(source.indexOf("$('theme-stage').addEventListener"), source.indexOf("$('btn-fix').addEventListener"));
+  runInNewContext('let shownWallpaper = null; function update() { renderWallpapers(display); }' + render + click, {
+    $: view, display, paintBar() {}, wallpaperUrl: image => image.name,
+    esc: text => text, baseName: name => name.replace(/^\d+-/, ''),
+  });
+  await view('theme-stage').click({ target: { dataset: {}, closest: () => ({ dataset: { name: '2-sky.jpg', picked: 'true' } }) } });
+  assert.equal(view('desk').style.backgroundImage, 'url("2-sky.jpg")');
+  assert.equal(view('wallpapers').innerHTML.match(/class="wall on"/g).length, 1);
 
   const [listed, ...others] = await state();
   assert.equal(others.length, 0, 'stock themes are not offered');
@@ -176,11 +192,16 @@ try {
   assert.equal((await change('apply')).status, 400, 'a desktop that cannot be reached is not called applied');
   assert.equal((await state())[0].applied, false);
   fs.writeFileSync(path.join(process.env.HOME, 'shell-runs'), '');
+  const failBackground = path.join(process.env.HOME, 'bg-fails');
+  fs.writeFileSync(failBackground, '');
+  assert.equal((await change('apply')).status, 400, 'report a failed wallpaper switch');
+  assert.equal((await state())[0].applied, false, 'allow another attempt');
+  fs.unlinkSync(failBackground);
   assert.equal((await change('apply')).status, 200);
   assert.equal((await state())[0].applied, true);
   assert.match(fs.readlinkSync(path.join(process.env.HOME, '.local/state/omarchy/current/background')), /1-lantern\.jpg$/, 'the first wallpaper is shown');
-  fs.writeFileSync(path.join(theme, 'backgrounds/1-lantern.jpg'), 'another picture');
-  assert.equal((await state())[0].applied, false, 'another image under the same name can be applied');
+  fs.writeFileSync(path.join(theme, 'backgrounds/1-lantern.jpg'), 'LANTERN');
+  assert.equal((await state())[0].applied, false, 'an equal-size replacement under the same name can be applied');
   await change('color', { key: 'accent', value: '#abcdef' });
   assert.equal((await state())[0].applied, false, 'a change after applying can be applied again');
 
@@ -209,6 +230,43 @@ try {
   fs.writeFileSync(path.join(process.env.HOME, 'finish'), '');
   await until(async () => (await change('color', { key: 'red', value: '#aa0000' })).status === 200);
   assert.match(colors(), /^accent = "#445566"$/m);
+
+  const backgrounds = path.join(theme, 'backgrounds');
+  fs.rmSync(backgrounds, { recursive: true });
+  fs.mkdirSync(path.join(backgrounds, 'loops'), { recursive: true });
+  const edit = async (action, name) => {
+    const response = await change('wallpaper', { action, name });
+    assert.equal(response.status, 200, response.text);
+    return response.json();
+  };
+  const tea = async () => (await state()).find(t => t.name === 'tea-house');
+  fs.writeFileSync(path.join(candidates, 'sky.jpg'), 'another sky');
+  fs.writeFileSync(path.join(backgrounds, 'sky.jpg'), 'morning');
+  await edit('drop', 'sky.jpg');
+  assert.equal(fs.readFileSync(path.join(candidates, 'sky.jpg'), 'utf8'), 'another sky');
+  assert.ok((await tea()).candidates.some(i => fs.readFileSync(path.join(candidates, i.name), 'utf8') === 'morning'));
+
+  for (const [i, text] of [[1, 'blue'], [2, 'gray']]) {
+    fs.writeFileSync(path.join(backgrounds, i + '-lake.jpg'), text);
+    fs.writeFileSync(path.join(backgrounds, 'loops', i + '-lake.mp4'), text);
+  }
+  fs.writeFileSync(path.join(backgrounds, '.moving-0'), 'notes');
+  await edit('drop', '1-lake.jpg');
+  assert.equal(fs.readFileSync(path.join(backgrounds, '.moving-0'), 'utf8'), 'notes');
+  assert.equal(fs.readFileSync(path.join(backgrounds, 'loops/1-lake.mp4'), 'utf8'), 'gray');
+  const blue = (await tea()).candidates.find(i => fs.readFileSync(path.join(candidates, i.name), 'utf8') === 'blue');
+  const added = await edit('pick', blue.name);
+  assert.equal(fs.readFileSync(path.join(backgrounds, 'loops', path.parse(added.name).name + '.mp4'), 'utf8'), 'blue');
+
+  const cached = fs.readdirSync(candidates);
+  await edit('drop', added.name);
+  assert.deepEqual(fs.readdirSync(candidates), cached, 'dropping a picked loop again reuses its candidate');
+  await edit('pick', blue.name);
+
+  for (let i = 3; i <= 9; i++) fs.writeFileSync(path.join(backgrounds, i + '-hill.jpg'), String(i));
+  fs.writeFileSync(path.join(candidates, 'snow.jpg'), 'snow');
+  await edit('pick', 'snow.jpg');
+  assert.deepEqual((await tea()).wallpapers.map(i => parseInt(i.name, 10)), [1,2,3,4,5,6,7,8,9,10]);
 
   // A new theme shows up, and is the turn's, while the agent is still working on it.
   await request('POST', '/api/vibe', { newTheme: true, prompt: 'fog', agent: 'claude' });
