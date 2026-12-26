@@ -20,6 +20,11 @@ ln -s "$background" "$intro_state/background"
 
 resolved=$(HOME="$intro_home" "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-only)
 [[ $resolved == "$theme_intro_dir/road.mp4" ]] || fail "a sibling intro matches the current image by filename" "$resolved"
+svg_background="$intro_state/theme/backgrounds/road.svg"
+printf '<svg/>\n' >"$svg_background"
+resolved=$(HOME="$intro_home" "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-only "$svg_background")
+[[ $resolved == "$theme_intro_dir/road.mp4" ]] || fail "a responsive SVG keeps its matching theme intro" "$resolved"
+rm "$svg_background"
 rm "$theme_intro_dir/road.mp4"
 resolved=$(HOME="$intro_home" "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-only)
 [[ -z $resolved ]] || fail "a background without a matching video has no intro" "$resolved"
@@ -267,12 +272,40 @@ cover_snapshot_next="$QML_FIXTURE_TMP/previous-2.ppm"
 printf 'P6\n4 4\n255\n' >"$cover_snapshot"
 dd if=/dev/zero bs=48 count=1 status=none >>"$cover_snapshot"
 cp "$cover_snapshot" "$cover_snapshot_next"
+mkdir -p "$QML_FIXTURE_TMP/backgrounds"
+cover_svg="$QML_FIXTURE_TMP/backgrounds/cover.svg"
+cat >"$cover_svg" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100">
+  <rect width="100%" height="100%" fill="#26364b"/>
+  <rect x="90%" width="10%" height="100%" fill="#e7b450"/>
+</svg>
+SVG
+printf '[cover]\nsvg_layout = "responsive"\n' >"$QML_FIXTURE_TMP/backgrounds/backgrounds.toml"
 
+# The intrinsic square's red strip spans a quarter of its width. In the
+# responsive viewport it is only 16 physical pixels wide on any output.
+cover_art="$QML_FIXTURE_TMP/art"
+mkdir -p "$cover_art"
+printf '[defaults]\nsvg_layout = "responsive"\n' >"$cover_art/backgrounds.toml"
+cat >"$cover_art/restart.svg" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <rect width="100%" height="100%" fill="#21db47"/>
+  <rect width="16" height="100%" fill="#a61538"/>
+</svg>
+SVG
+cover_capture="${OMARCHY_TEST_ARTIFACT_DIR:-$QML_FIXTURE_TMP}/restart-cover.png"
+OMARCHY_STARTUP_BACKGROUND="$cover_art/restart.svg" \
+OMARCHY_QML_TEST_COVER="$cover_capture" \
 OMARCHY_SESSION_ID=framepoll-test-session \
 OMARCHY_QML_TEST_OWE_LOG="$owe_poll_log" \
 OMARCHY_QML_TEST_SNAPSHOT="$cover_snapshot" \
 OMARCHY_QML_TEST_SNAPSHOT_NEXT="$cover_snapshot_next" \
+OMARCHY_QML_TEST_SVG="$cover_svg" \
   run_qml_fixture background-intro "BackgroundIntro stops framePoll after persistent owe failures and does not cache cover snapshots" services Commons Ui
+
+[[ $(magick "$cover_capture" -format '%[fx:p{w/10,h/2}.g > 0.7 && p{w/10,h/2}.r < 0.3]' info:) == 1 ]] ||
+  fail "the restart cover uses the responsive SVG viewport rather than its intrinsic aspect"
+pass "a shell restart shows the responsive SVG before the desktop is ready"
 
 poll_count=$(grep -c '^render-status$' "$owe_poll_log" || true)
 (( poll_count == 5 )) || fail "BackgroundIntro stops polling owe after 5 consecutive failures" "expected 5, got $poll_count"

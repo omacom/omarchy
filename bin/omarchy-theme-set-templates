@@ -13,11 +13,17 @@ COLORS_FILE="$NEXT_THEME_DIR/colors.toml"
 # omarchy-theme-set-icons does this after the theme is on screen, so drawing
 # icons never holds up a switch.
 ICONS_ONLY=false
+BACKGROUNDS_ONLY=false
 if [[ ${1:-} == "--icons" ]]; then
   ICONS_ONLY=true
   COLORS_FILE="$2/colors.toml"
   NEXT_THEME_DIR="$3"
   ICON_SET_DIR="$4"
+elif [[ ${1:-} == "--backgrounds" ]]; then
+  # Preview a scratch copy without generating application configs or icons.
+  BACKGROUNDS_ONLY=true
+  COLORS_FILE="$2/colors.toml"
+  NEXT_THEME_DIR="${3:?missing preview directory}"
 fi
 
 # Theme switching waits on this script before the transition starts, so it
@@ -234,7 +240,7 @@ add_function_values() {
   local token
   local -A seen=()
 
-  (( ${#template_files[@]} > 0 )) || return
+  (( ${#template_files[@]} + ${#background_templates[@]} > 0 )) || return
 
   while IFS= read -r token; do
     [[ -n ${seen[$token]:-} ]] && continue
@@ -245,7 +251,7 @@ add_function_values() {
     else
       add_gradient_function_value "$token"
     fi
-  done < <(grep -hEo "$MIX_TOKEN_PATTERN|$GRADIENT_TOKEN_PATTERN" "${template_files[@]}" 2>/dev/null || true)
+  done < <(grep -hEo "$MIX_TOKEN_PATTERN|$GRADIENT_TOKEN_PATTERN" "${template_files[@]}" "${background_templates[@]}" 2>/dev/null || true)
 }
 
 strip_shell_section_header() {
@@ -340,6 +346,14 @@ render_templates() {
     if [[ ! -f $NEXT_THEME_DIR/$filename && -z ${rendered[$filename]:-} ]]; then
       rendered[$filename]=1
       pairs+=("$tpl" "$NEXT_THEME_DIR/$filename")
+    fi
+  done
+
+  # Background templates render beside their images in the staged copy. A
+  # shipped output wins, and a symlinked directory must never be written to.
+  for tpl in "${background_templates[@]}"; do
+    if [[ ! -f ${tpl%.tpl} && ! -L ${tpl%.tpl} ]]; then
+      pairs+=("$tpl" "${tpl%.tpl}")
     fi
   done
 
@@ -444,10 +458,17 @@ if [[ -f $COLORS_FILE ]]; then
   declare -A rendered=()
 
   shopt -s nullglob
+  background_templates=()
   if [[ $ICONS_ONLY == "true" ]]; then
     template_files=()
   else
-    template_files=("$USER_TEMPLATES_DIR"/*.tpl "$TEMPLATES_DIR"/*.tpl)
+    template_files=()
+    if [[ $BACKGROUNDS_ONLY != "true" ]]; then
+      template_files=("$USER_TEMPLATES_DIR"/*.tpl "$TEMPLATES_DIR"/*.tpl)
+    fi
+    if [[ -d $NEXT_THEME_DIR/backgrounds && ! -L $NEXT_THEME_DIR/backgrounds ]]; then
+      background_templates=("$NEXT_THEME_DIR/backgrounds"/*.svg.tpl)
+    fi
   fi
 
   # Parsing and alias/fallback resolution (legacy colorN names, derived
@@ -481,10 +502,13 @@ if [[ -f $COLORS_FILE ]]; then
   add_function_values
   render_templates
 
+  if (( ${#background_templates[@]} > 0 )); then
+    rm -- "${background_templates[@]}"
+  fi
   rm "$value_table" "$mix_table"
 fi
 
-if [[ $ICONS_ONLY != "true" ]]; then
+if [[ $ICONS_ONLY != "true" && $BACKGROUNDS_ONLY != "true" ]]; then
   apply_shell_section_overrides
   omarchy-theme-set-glass "$NEXT_THEME_DIR"
 fi

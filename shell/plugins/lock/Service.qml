@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Services.Pam
 import Quickshell.Wayland
 import qs.Commons
+import qs.Ui
 import qs.Commons as Commons
 import "FingerprintModel.js" as FingerprintModel
 
@@ -636,6 +637,8 @@ Item {
       LockView {
         id: lockView
         anchors.fill: parent
+        viewScreen: lockSurface.screen
+        preparedBackground: wallpaperRequest.resolution || root.preloadedBackground(lockSurface.screen)
         readonly property var wallpaperRequest: root.lockWallpaperRequest(lockSurface.screen, width, height)
         backgroundPath: root.backgroundPath
         videoPosterPath: root.videoPosterPath
@@ -678,6 +681,8 @@ Item {
 
     LockView {
       anchors.fill: parent
+      viewScreen: previewWindow.screen
+      preparedBackground: wallpaperRequest.resolution || root.preloadedBackground(previewWindow.screen)
       readonly property var wallpaperRequest: root.lockWallpaperRequest(previewWindow.screen, width, height)
       backgroundPath: root.backgroundPath
       videoPosterPath: root.videoPosterPath
@@ -762,13 +767,19 @@ Item {
     return root.shell ? root.shell.serviceFor("omarchy.background") : null
   }
   readonly property string lockWallpaperPath: videoBackground ? videoPosterPath : backgroundPath
-  readonly property string lockWallpaperUrl: lockWallpaperPath && !Util.isVideoPath(lockWallpaperPath)
-    ? Util.fileUrl(lockWallpaperPath) + "?lockv=" + backgroundVersion
-    : ""
+
+  function preloadedBackground(screen) {
+    if (!screen) return null
+    const preloads = preloadVariants.instances
+    for (let i = 0; i < preloads.length; i++) {
+      if (preloads[i].modelData.name === screen.name) return preloads[i].resolution
+    }
+    return null
+  }
 
   Connections {
     target: root.backgroundService
-    function onDisplayedBackgroundChanged() {
+    function onDisplayedVersionChanged() {
       root.refreshBackground()
     }
   }
@@ -780,7 +791,7 @@ Item {
   }
 
   function desktopStillPending(screen) {
-    if (!screen || lockRequested || videoBackground || !backgroundPath) return false
+    if (!screen || lockRequested || previewVisible || videoBackground || !backgroundPath) return false
     if (!backgroundService || typeof backgroundService.stillPending !== "function") return false
     if (readlinkProc.running) return true
     return backgroundService.stillPending(screen, backgroundPath, backgroundSignature)
@@ -790,6 +801,7 @@ Item {
     var entry = desktopStillEntry(screen)
     if (entry) {
       return {
+        resolution: entry.resolution,
         version: entry.version,
         versionPrefix: "v",
         width: entry.width,
@@ -798,29 +810,60 @@ Item {
       }
     }
     return {
+      resolution: null,
       version: backgroundVersion,
       versionPrefix: "lockv",
-      width: fallbackWidth,
-      height: fallbackHeight,
+      width: Math.round(fallbackWidth * (screen?.devicePixelRatio || 1)),
+      height: Math.round(fallbackHeight * (screen?.devicePixelRatio || 1)),
       shared: false
     }
   }
 
   Variants {
+    id: preloadVariants
     model: Quickshell.screens
 
-    Image {
+    Item {
+      id: preload
       required property var modelData
       // Skip the hidden preload on outputs where the desktop background panel
       // already owns this still (or is probing its native dimensions at startup).
       readonly property bool desktopOwnsOutput: root.desktopStillEntry(modelData) !== null || root.desktopStillPending(modelData)
+      property alias resolution: preloadResolver
       visible: false
-      source: desktopOwnsOutput ? "" : root.lockWallpaperUrl
-      sourceSize.width: modelData.width
-      sourceSize.height: modelData.height
-      fillMode: Image.PreserveAspectCrop
-      asynchronous: true
-      cache: true
+      width: modelData.width
+      height: modelData.height
+
+      BackgroundResolver {
+        id: preloadResolver
+        canonicalPath: preload.desktopOwnsOutput ? "" : root.lockWallpaperPath
+        screenWidth: preload.modelData.width
+        screenHeight: preload.modelData.height
+        devicePixelRatio: preload.modelData.devicePixelRatio
+        refreshToken: root.backgroundVersion
+      }
+
+      BackgroundMedia {
+        anchors.fill: parent
+        path: preloadResolver.ready ? preloadResolver.resolvedPath : ""
+        onFailedChanged: {
+          if (failed) {
+            const failedPath = path
+            Qt.callLater(function() { preloadResolver.retryCanonical(failedPath) })
+          }
+        }
+        version: root.backgroundVersion
+        versionPrefix: "lockv"
+        fill: preloadResolver.fill
+        backdrop: preloadResolver.backdrop
+        fillColor: preloadResolver.fillColor
+        focalX: preloadResolver.focalX
+        focalY: preloadResolver.focalY
+        responsiveRaster: preloadResolver.responsiveRaster
+        cached: true
+        constrainDecode: true
+        decodeSize: Qt.size(Math.round(preload.width * preload.modelData.devicePixelRatio), Math.round(preload.height * preload.modelData.devicePixelRatio))
+      }
     }
   }
 

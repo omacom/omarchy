@@ -37,11 +37,14 @@ Item {
   // decode up to cover sourceSize, so a smaller wallpaper would cost the
   // screen's worth of pixels instead of its own.
   property var nativeSizes: ({})
-  property var seenPathSignatures: ({})
   property var sizeQueue: []
   property bool finishingTransition: false
   property int backgroundVersion: 0
-  property int reloadVersion: 0
+  // Bumps whenever displayedBackground is assigned, even to an identical
+  // string: a forced theme transition can re-render the same canonical path
+  // in place (new SVG raster, new mtime), so the displayed resolvers must
+  // re-resolve on assignment, not only on string change.
+  property int displayedVersion: 0
   property int revealStartedVersion: -1
   property int pendingThemeVersion: -1
   property string pendingColorsRaw: ""
@@ -49,16 +52,16 @@ Item {
   property real revealProgress: 1
   readonly property bool ready: {
     if (isVideo(displayedBackground)) return true
-    if (backgrounds.instances.length === 0) return false
-    for (var panel of backgrounds.instances) {
+    if (panelVariants.instances.length === 0) return false
+    for (var panel of panelVariants.instances) {
       if (!panel.backgroundReady) return false
     }
     return true
   }
   // An unreadable wallpaper must not hold the boot cover after recovery fails.
   readonly property bool startupReady: ready || (unreadableBackgroundVersion === backgroundVersion
-    && backgrounds.instances.length > 0
-    && backgrounds.instances.every(panel => panel.backgroundReady || panel.backgroundFailed))
+    && panelVariants.instances.length > 0
+    && panelVariants.instances.every(panel => panel.backgroundReady || panel.backgroundFailed))
 
   function isVideo(path) {
     return Util.isVideoPath(path)
@@ -70,7 +73,7 @@ Item {
 
   function panelForScreen(screen) {
     if (!screen) return null
-    for (var panel of backgrounds.instances) {
+    for (var panel of panelVariants.instances) {
       if (panel.screen && (panel.screen === screen || panel.screen.name === screen.name)) return panel
     }
     return null
@@ -87,11 +90,12 @@ Item {
     var meta = nativeSizes[path]
     if (!meta || !meta.signature || meta.signature !== signature) return null
     var panel = panelForScreen(screen)
-    if (!panel || !panel.backgroundReady) return null
-    var size = panel.decodeSize(path)
+    if (!panel || !panel.backgroundReady || panel.lastDisplayedCanonical !== path) return null
+    var size = panel.decodeSize(panel.lastDisplayedPath)
     if (size.width <= 0 || size.height <= 0) return null
     return {
-      version: reloadVersion,
+      resolution: panel.displayedResolution,
+      version: panel.lastDisplayedVersion,
       width: size.width,
       height: size.height,
       ready: true
@@ -109,10 +113,12 @@ Item {
     if (!panel) return false
     if (displayedBackground === "") return readlinkProc.running
     if (panel.backgroundReady || panel.backgroundFailed) return false
+    if (!panel.displayedResolution.ready) return true
     var meta = nativeSizes[path]
     if (meta === undefined) return sizeProbe.running || sizeQueue.indexOf(path) !== -1
     if (signature && (!meta.signature || meta.signature !== signature)) return false
-    var size = panel.decodeSize(path)
+    if (sizeQueue.indexOf(panel.lastDisplayedPath) !== -1) return true
+    var size = panel.decodeSize(panel.lastDisplayedPath)
     return size.width > 0 && size.height > 0
   }
 
@@ -155,7 +161,6 @@ Item {
   }
 
   function setBackground(path, instant) {
-    if (instant) reloadVersion += 1
     transitionBackground("", path, path, instant, instant)
   }
 
@@ -170,7 +175,7 @@ Item {
     // The incoming frame gates the reveal, so its size is read first.
     requestNativeSize(path)
     requestNativeSize(fromPath || displayedBackground)
-    requestNativeSize(finalPath)
+    requestNativeSize(finalPath, force)
     currentBackground = finalPath
     backgroundVersion += 1
     failedBackground = ""
@@ -193,6 +198,7 @@ Item {
       incomingBackground = ""
       preparedBackground = ""
       displayedBackground = finalPath
+      displayedVersion += 1
       revealProgress = 1
       return
     }
@@ -209,7 +215,7 @@ Item {
     pendingThemeFallbackTimer.restart()
   }
 
-  function applyPendingTheme() {
+  function applyPendingTheme(refreshStill) {
     // Background polling can advance backgroundVersion while a theme switch is
     // pending; the latest theme payload should still apply.
     if (pendingThemeVersion < 0) return
@@ -222,6 +228,14 @@ Item {
     pendingThemeVersion = -1
     pendingColorsRaw = ""
     pendingShellRaw = ""
+
+    // A palette-only refresh can also replace the file or its framing in
+    // place. An active reveal will invalidate the base when it finishes;
+    // don't reload the outgoing frame underneath it.
+    if (refreshStill && currentBackground && !isVideo(currentBackground)) {
+      requestNativeSize(currentBackground, true)
+      if (!incomingBackground || finishingTransition) displayedVersion += 1
+    }
   }
 
   function transitionBackgroundWithTheme(fromPath, path, finalPath, colorsB64, shellB64) {
@@ -240,7 +254,7 @@ Item {
       panel.maskReady = true
       return
     }
-    for (var other of backgrounds.instances) {
+    for (var other of panelVariants.instances) {
       if (!other.incomingReady()) {
         revealGraceTimer.start()
         return
@@ -253,18 +267,41 @@ Item {
     if (!incomingBackground || revealStartedVersion === backgroundVersion) return
     revealGraceTimer.stop()
     revealStartedVersion = backgroundVersion
-    for (var panel of backgrounds.instances) {
+    for (var panel of panelVariants.instances) {
       if (panel.incomingReady()) panel.maskReady = true
     }
     applyPendingTheme()
     revealAnimation.restart()
   }
 
-  // The incoming frame stays over the base until the base has drawn the new
-  // background on every screen. Ending it when the first screen is ready
-  // left a larger screen, still decoding, black for a moment.
+  function finishTransitionWithoutReveal() {
+    const panels = panelVariants.instances
+    for (let i = 0; i < panels.length; i++) {
+      if (!panels[i].incomingAbandoned) return
+    }
+    revealAnimation.stop()
+    displayedBackground = currentBackground || displayedBackground
+    displayedVersion += 1
+    incomingBackground = ""
+    oldBackground = ""
+    preparedBackground = ""
+    finishingTransition = false
+    revealProgress = 1
+    applyPendingTheme()
+    pruneNativeSizes()
+  }
+
   function maybeFinishTransition() {
-    if (!finishingTransition || !ready) return
+    // Multi-monitor resolves and decodes land with real skew (a large panel's
+    // cold SVG raster can trail a small one by hundreds of ms), so the shared
+    // incoming/old sources are only cleared once EVERY panel's base layer has
+    // settled on the final background — clearing on the first ready panel
+    // would yank the slower panels back to the old wallpaper.
+    if (!finishingTransition) return
+    const panels = panelVariants.instances
+    for (let i = 0; i < panels.length; i++) {
+      if (!panels[i].incomingAbandoned && (!panels[i].baseSettled() || !panels[i].backgroundReady)) return
+    }
     incomingBackground = ""
     oldBackground = ""
     preparedBackground = ""
@@ -283,8 +320,8 @@ Item {
     preparedBackgroundTimer.restart()
   }
 
-  function requestNativeSize(path) {
-    if (!path || String(path).charAt(0) !== "/" || isVideo(path) || nativeSizes[path] !== undefined || sizeQueue.indexOf(path) !== -1) return
+  function requestNativeSize(path, refresh) {
+    if (!path || String(path).charAt(0) !== "/" || isVideo(path) || (!refresh && nativeSizes[path] !== undefined) || sizeQueue.indexOf(path) !== -1) return
     sizeQueue = sizeQueue.concat([path])
     probeNextSize()
   }
@@ -307,6 +344,12 @@ Item {
     var paths = [displayedBackground, incomingBackground, oldBackground, preparedBackground]
     for (var i = 0; i < paths.length; i++) {
       if (paths[i] && nativeSizes[paths[i]] !== undefined) kept[paths[i]] = nativeSizes[paths[i]]
+    }
+    const panels = panelVariants.instances
+    for (let i = 0; i < panels.length; i++) {
+      for (const path of [panels[i].lastDisplayedPath, panels[i].incomingPath]) {
+        if (path && nativeSizes[path] !== undefined) kept[path] = nativeSizes[path]
+      }
     }
     nativeSizes = kept
   }
@@ -342,11 +385,6 @@ Item {
       var known = Object.assign({}, root.nativeSizes)
       // An unreadable header records 0x0, which decodes at screen size.
       var probedSig = exitCode === 0 ? signature : ""
-      if (probedSig && path.indexOf("/background-transitions/") === -1) {
-        var prevSig = root.seenPathSignatures[path]
-        if (prevSig !== undefined && prevSig !== probedSig) root.reloadVersion += 1
-        root.seenPathSignatures[path] = probedSig
-      }
       known[path] = {
         width: width > 0 ? width : 0,
         height: height > 0 ? height : 0,
@@ -373,7 +411,7 @@ Item {
     command: [
       "bash", "-c",
       'target=$(readlink -f "$1"); if [[ -e $target ]]; then echo "$target"; else ' +
-      'find "$2" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" \\) | sort | head -n 1; fi',
+      'find "$2" -maxdepth 1 -type f ! -name "*@*" \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" -o -iname "*.svg" \\) | sort | head -n 1; fi',
       "resolve", root.currentBackgroundLink, root.currentThemeBackgrounds
     ]
     stdout: StdioCollector {
@@ -450,6 +488,7 @@ Item {
         // stays until OWE takes the background.
         root.displayedBackground = root.currentBackground && !root.isVideo(root.currentBackground)
           ? root.currentBackground : root.incomingBackground
+        root.displayedVersion += 1
         root.finishingTransition = true
       }
       root.revealProgress = 1
@@ -461,8 +500,18 @@ Item {
 
   Component.onCompleted: refreshBackground()
 
+  // Freeze the per-screen pixels and framing before the next wallpaper resolves.
+  function introFrames() {
+    const frames = {}
+    for (const panel of panelVariants.instances) {
+      const frame = panel.introFrame()
+      if (frame) frames[panel.modelData.name] = frame
+    }
+    return frames
+  }
+
   Variants {
-    id: backgrounds
+    id: panelVariants
     model: Quickshell.screens
 
     PanelWindow {
@@ -480,15 +529,12 @@ Item {
       // wallpaper costs nothing to keep enabled. OWE manages video layers.
       updatesEnabled: true
 
-      property bool maskReady: false
-      // A function, not a binding: onStatusChanged can run before a binding
-      // on the same status has caught up.
-      function incomingReady() {
-        return root.incomingBackground !== "" && incomingFrame.status === Image.Ready
-      }
       property int readyFrames: 0
-      readonly property bool backgroundReady: base.ready && readyFrames >= 2
-      readonly property bool backgroundFailed: base.failed
+      readonly property var displayedResolution: displayedResolver
+      readonly property bool backgroundReady: displayedResolver.ready && lastDisplayedCanonical === root.displayedBackground
+        && lastDisplayedVersion === root.displayedVersion && base.ready && readyFrames >= 2
+      onBackgroundReadyChanged: root.maybeFinishTransition()
+      readonly property bool backgroundFailed: base.failed || (displayedResolver.ready && !displayedResolver.resolvedPath)
 
       FrameAnimation {
         running: base.ready && panel.readyFrames < 2
@@ -519,7 +565,130 @@ Item {
         return Qt.size(decodeWidth, decodeHeight)
       }
 
+      property bool maskReady: false
+      // Read the decode status directly; its binding can trail the callback.
+      function incomingReady() {
+        return root.incomingBackground !== "" && incomingLockedVersion === root.backgroundVersion && incomingFrame.status === Image.Ready
+      }
+
+      // Last successful displayed resolution for this panel. It drives the
+      // base layer throughout the outgoing reveal and supplies fallback meta
+      // for an incoming snapshot whose directory carries no metadata.
+      property string lastDisplayedCanonical: ""
+      property string lastDisplayedPath: ""
+      property int lastDisplayedVersion: 0
+      property string lastDisplayedFill: "crop"
+      property string lastDisplayedBackdrop: "solid"
+      property color lastDisplayedFillColor: Commons.Color.background
+      property real lastDisplayedFocalX: 0.5
+      property real lastDisplayedFocalY: 0.5
+      property bool lastDisplayedResponsive: false
+
+      // Commit incoming pixels with their own metadata once per transition.
+      // Keep the outgoing layer while resolving instead of revealing a new
+      // image using the previous wallpaper's fill and focal settings.
+      property int incomingLockedVersion: -1
+      property bool incomingFallbackTried: false
+      property bool incomingAbandoned: false
+      property string incomingPath: ""
+      property string incomingFill: "crop"
+      property string incomingBackdrop: "solid"
+      property color incomingFillColor: Commons.Color.background
+      property real incomingFocalX: 0.5
+      property real incomingFocalY: 0.5
+      property bool incomingResponsive: false
+
+      function lockIncoming(path, fillMode, backdropMode, tint, fx, fy, responsive) {
+        // A raw SVG snapshot cannot decode in WallpaperImage. Leave the lock
+        // free for its bounded raster, or keep that raster decoding.
+        if (incomingAbandoned || !path || /\.svg$/i.test(path)) return
+        if (incomingLockedVersion === root.backgroundVersion) {
+          // Between deadlines a snapshot can rescue a stalled variant, or a
+          // late variant a broken snapshot. Never replace a ready frame.
+          if (!incomingFallbackTried || maskReady || incomingPath === path || incomingFrame.status === Image.Ready) return
+        }
+        incomingLockedVersion = root.backgroundVersion
+        root.requestNativeSize(path)
+        incomingPath = path
+        incomingFill = fillMode
+        incomingBackdrop = backdropMode
+        incomingFillColor = tint
+        incomingFocalX = fx
+        incomingFocalY = fy
+        incomingResponsive = responsive === true
+        maybeStartReveal()
+      }
+
+      // True once this panel's base layer is painting the final background:
+      // its resolver has published for the current displayed canonical and
+      // the decode is no longer in flight.
+      function recoverDisplayedImage() {
+        if (!displayedResolver.canonicalOnly && panel.lastDisplayedPath !== root.displayedBackground) {
+          // Qt may reject a variant whose header ImageMagick can probe. Retry
+          // this screen using the canonical asset rather than the same variant.
+          displayedResolver.canonicalOnly = true
+        } else {
+          root.recoverBackground(root.displayedBackground)
+        }
+      }
+
+      function tryIncomingFallback() {
+        if (!root.incomingBackground || maskReady || incomingAbandoned) return
+        if (incomingFallbackTried) {
+          // Abandon only this panel and let its base resolve independently.
+          // Other panels retain their incoming pixels until their bases settle.
+          incomingAbandoned = true
+          incomingPath = ""
+          root.finishTransitionWithoutReveal()
+          root.maybeFinishTransition()
+          return
+        }
+        incomingFallbackTried = true
+        lockSnapshotFallback()
+        incomingFallbackTimer.restart()
+      }
+
+      function lockSnapshotFallback() {
+        // Metadata can be read without waiting for variant probing, cold SVG
+        // rasterization or edge sampling. Never frame new pixels with old meta.
+        if (!incomingFallbackTried || incomingAbandoned || !snapshotResolver.ready || snapshotResolver.usedFallback) return
+        lockIncoming(root.incomingBackground, snapshotResolver.fill,
+          snapshotResolver.backdrop, snapshotResolver.fillColor,
+          snapshotResolver.focalX, snapshotResolver.focalY)
+      }
+
+      Timer {
+        id: incomingFallbackTimer
+        interval: 1500
+        repeat: false
+        onTriggered: panel.tryIncomingFallback()
+      }
+
+      function introFrame() {
+        if (base.status !== Image.Ready || !lastDisplayedPath) return null
+        return {
+          path: lastDisplayedPath,
+          version: lastDisplayedVersion,
+          fill: lastDisplayedFill,
+          backdrop: lastDisplayedBackdrop,
+          fillColor: lastDisplayedFillColor,
+          focalX: lastDisplayedFocalX,
+          focalY: lastDisplayedFocalY,
+          responsiveRaster: lastDisplayedResponsive,
+          decodeSize: decodeSize(lastDisplayedPath)
+        }
+      }
+
+      function baseSettled() {
+        if (root.displayedBackground === "") return true
+        if (!displayedResolver.ready || lastDisplayedCanonical !== root.displayedBackground) return false
+        return base.status === Image.Ready || base.status === Image.Error
+      }
+
       function maybeStartReveal() {
+        // Join tolerance: a panel whose incoming frame becomes ready after
+        // the reveal's first tick still raises its mask at the current
+        // spread instead of staying hidden for the rest of the animation.
         if (!incomingReady() || root.revealProgress >= 1 || maskReady) return
         Qt.callLater(function() {
           if (!incomingReady() || root.revealProgress >= 1 || maskReady) return
@@ -532,34 +701,101 @@ Item {
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       exclusionMode: ExclusionMode.Ignore
 
-      // OWE owns video backgrounds. This layer draws stills, and stays empty
-      // behind a video so OWE's own layer shows through.
+      BackgroundResolver {
+        id: displayedResolver
+        canonicalPath: panel.incomingAbandoned ? root.currentBackground : root.displayedBackground
+        screenWidth: panel.modelData.width
+        screenHeight: panel.modelData.height
+        devicePixelRatio: panel.effectiveDpr
+        refreshToken: panel.incomingAbandoned ? root.backgroundVersion : root.displayedVersion
+        onResolveVersionChanged: {
+          if (ready && resolvedPath === "" && canonicalPath !== "" && screenWidth > 0 && screenHeight > 0) {
+            // A failed SVG resolution has no Qt image to emit a decode error.
+            root.recoverBackground(canonicalPath)
+          } else if (ready && resolvedPath !== "") {
+            root.requestNativeSize(resolvedPath)
+          }
+          root.maybeFinishTransition()
+        }
+
+        // Even after the reveal deadline, keep the old source until the new
+        // one can load. An empty source during the probe would clear it.
+        readonly property bool sizedResolution: ready && resolvedPath !== "" && root.nativeSizes[resolvedPath] !== undefined
+        onSizedResolutionChanged: {
+          if (!sizedResolution) return
+          if (resolvedPath !== canonicalPath && resolvedPath === panel.lastDisplayedPath)
+            root.requestNativeSize(resolvedPath, true)
+          // Publish the new identity last: a synchronous ready signal from
+          // the old base would release the incoming layer and prune its size.
+          panel.readyFrames = 0
+          panel.lastDisplayedPath = resolvedPath
+          panel.lastDisplayedFill = fill
+          panel.lastDisplayedBackdrop = backdrop
+          panel.lastDisplayedFillColor = fillColor
+          panel.lastDisplayedFocalX = focalX
+          panel.lastDisplayedFocalY = focalY
+          panel.lastDisplayedResponsive = responsiveRaster
+          panel.lastDisplayedVersion = refreshToken
+          panel.lastDisplayedCanonical = canonicalPath
+        }
+      }
+
+      BackgroundResolver {
+        id: snapshotResolver
+        canonicalPath: root.incomingBackground !== "" ? root.currentBackground : ""
+        screenWidth: panel.modelData.width
+        screenHeight: panel.modelData.height
+        devicePixelRatio: panel.effectiveDpr
+        refreshToken: root.backgroundVersion
+        metadataOnly: true
+        onResolveVersionChanged: panel.lockSnapshotFallback()
+      }
+
+      // A theme switch hands transitionBackground a snapshot copy for pixels
+      // while root.currentBackground already holds the real post-swap
+      // canonical, whose directory carries the variants and metadata — so the
+      // incoming layer resolves against the final path and only falls back to
+      // the snapshot when that resolve fails or has not landed yet.
+      BackgroundResolver {
+        id: incomingResolver
+        canonicalPath: root.incomingBackground ? root.currentBackground || root.incomingBackground : ""
+        screenWidth: panel.modelData.width
+        screenHeight: panel.modelData.height
+        devicePixelRatio: panel.effectiveDpr
+        // A forced theme transition can keep the canonical string identical
+        // while re-rendering its content in place; keying on the version
+        // guarantees a fresh resolve for every transition.
+        refreshToken: root.backgroundVersion
+        onResolveVersionChanged: {
+          if (!ready || root.incomingBackground === "") return
+          panel.lockIncoming(usedFallback || resolvedPath === canonicalPath ? root.incomingBackground : resolvedPath, fill, backdrop, fillColor, focalX, focalY, responsiveRaster)
+        }
+      }
+
+      // Keep the already-decoded per-screen pixels beneath the reveal. The
+      // canonical snapshot can differ from this variant, and the old theme
+      // directory may already have been replaced. Only advance the base once
+      // the reveal finishes; no outgoing source needs to be decoded again.
       BackgroundMedia {
         id: base
         anchors.fill: parent
-        path: root.displayedBackground
-        version: root.reloadVersion
+        path: panel.lastDisplayedPath
+        version: panel.lastDisplayedVersion
+        fill: panel.lastDisplayedFill
+        backdrop: panel.lastDisplayedBackdrop
+        fillColor: panel.lastDisplayedFillColor
+        focalX: panel.lastDisplayedFocalX
+        focalY: panel.lastDisplayedFocalY
+        responsiveRaster: panel.lastDisplayedResponsive
         cached: true
+        retainWhileLoading: !panel.maskReady
         constrainDecode: true
-        decodeSize: panel.decodeSize(root.displayedBackground)
-        onFailedChanged: if (failed) root.recoverBackground(path)
-        onReadyChanged: panel.readyFrames = 0
-      }
-
-      Image {
-        id: oldFrame
-        anchors.fill: parent
-        readonly property size decode: panel.decodeSize(root.oldBackground)
-        source: decode.width > 0 ? root.imageUrl(root.oldBackground) : ""
-        sourceSize.width: decode.width
-        sourceSize.height: decode.height
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: true
-        cache: false
-        smooth: true
-        mipmap: true
-        visible: root.oldBackground !== "" && root.revealProgress < 1
-        onStatusChanged: panel.maybeStartReveal()
+        decodeSize: panel.decodeSize(panel.lastDisplayedPath)
+        onFailedChanged: if (failed) panel.recoverDisplayedImage()
+        onStatusChanged: {
+          panel.readyFrames = 0
+          root.maybeFinishTransition()
+        }
       }
 
       Item {
@@ -577,17 +813,23 @@ Item {
           maskSpreadAtMin: 0.02
         }
 
-        Image {
+        WallpaperImage {
           id: incomingFrame
           anchors.fill: parent
-          // The same URL and size as a prepared frame keeps its decoded
-          // image, so a transition to it can reveal at once.
-          readonly property string framePath: root.incomingBackground || root.preparedBackground
-          readonly property size decode: panel.decodeSize(framePath)
-          source: decode.width > 0 ? root.imageUrl(framePath) : ""
-          sourceSize.width: decode.width
-          sourceSize.height: decode.height
-          fillMode: Image.PreserveAspectCrop
+          // Lock the resolved pixels and metadata for the whole reveal.
+          // Canonical raster snapshots retain the predecoded preparation;
+          // variants and SVG rasters come from the per-screen resolver.
+          readonly property string framePath: panel.incomingPath || root.preparedBackground
+          path: framePath
+          useSourceSizeCap: true
+          constrainDecode: true
+          decodeSize: panel.decodeSize(framePath)
+          fill: panel.incomingFill
+          backdrop: panel.incomingBackdrop
+          fillColor: panel.incomingFillColor
+          focalX: panel.incomingFocalX
+          focalY: panel.incomingFocalY
+          responsiveRaster: panel.incomingResponsive
           asynchronous: true
           cache: false
           smooth: true
@@ -629,6 +871,12 @@ Item {
         target: root
         function onIncomingBackgroundChanged() {
           panel.maskReady = false
+          panel.incomingLockedVersion = -1
+          panel.incomingFallbackTried = false
+          panel.incomingAbandoned = false
+          panel.incomingPath = ""
+          if (root.incomingBackground) incomingFallbackTimer.restart()
+          else incomingFallbackTimer.stop()
           panel.maybeStartReveal()
         }
       }
