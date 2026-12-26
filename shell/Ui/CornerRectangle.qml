@@ -20,6 +20,9 @@ Item {
   property real roundingPower: Style.cornerRoundingPower
   readonly property real effectiveRadius: Geometry.effectiveRadius(radius, roundingPower)
   readonly property bool customCorners: radius > 0 && Geometry.roundingPower(roundingPower) !== 2
+  // Like a native Rectangle, a translucent border doesn't show the fill. An
+  // opaque one covers it, which leaves no seam between the two.
+  readonly property real fillInset: border.color.a < 1 ? border.width : 0
 
   Rectangle {
     anchors.fill: parent
@@ -41,7 +44,7 @@ Item {
         ShapePath {
           strokeWidth: 0
           fillColor: root.color
-          PathSvg { path: Geometry.surfacePath(root.width, root.height, root.effectiveRadius, root.roundingPower) }
+          PathSvg { path: Geometry.surfacePath(root.width, root.height, root.effectiveRadius, root.roundingPower, root.fillInset) }
         }
       }
 

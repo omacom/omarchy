@@ -42,6 +42,13 @@ vm.runInNewContext(
 assertEqual(geometry.surfacePath(100, 50, 10, 1),
   'M 10 0 L 90 0 L 100 10 L 100 40 L 90 50 L 10 50 L 0 40 L 0 10 L 10 0 Z',
   'power one produces exact chamfers')
+for (const power of [1, 3]) {
+  const inner = geometry.surfacePath(100, 50, 10, power, 2)
+  assert(geometry.borderPaths(100, 50, 10, { top: 2, right: 2, bottom: 2, left: 2 }, power)[0]
+    .startsWith(geometry.surfacePath(100, 50, 10, power)), `power ${power} fill meets the border's outer edge`)
+  assert(inner.startsWith('M ') && !inner.includes('NaN') && inner !== geometry.surfacePath(100, 50, 10, power),
+    `power ${power} fill can stop at a translucent border's inner edge`)
+}
 assertEqual(geometry.surfacePath(100, 50, 10), geometry.surfacePath(100, 50, 10, 2),
   'default power retains circular arc geometry')
 for (const [radius, power, expected] of [[10, 1, 5], [10, 2, 10], [6, 3, 9], [10, 4, 20]]) {
