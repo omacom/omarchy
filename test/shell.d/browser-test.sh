@@ -73,6 +73,7 @@ assert os.stat(browserd.home()).st_mode & 0o777 == 0o700
 # It is the person's default browser, each with a profile of its own, or one that can be driven where theirs cannot.
 from unittest.mock import patch as patched
 for default, installed, chosen in (("chromium.desktop", {"google-chrome-stable", "chromium"}, "chromium"), ("firefox.desktop", {"chromium", "firefox", "brave"}, "chromium"),
+                                   ("firefox.desktop", {"chromium", "google-chrome-stable"}, "chromium"),
                                    ("brave-browser.desktop", {"google-chrome-stable", "brave"}, "brave"), ("chromium.desktop", {"google-chrome-stable"}, "google-chrome-stable")):
   with patched.object(browserd.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, default + "\n")), \
        patched.object(browserd.shutil, "which", side_effect=lambda name: name in installed):
@@ -1204,6 +1205,10 @@ with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
   join_tab = browser.Tab(browser.Connection(start=False))
   assert join_tab.js("document.getElementById('p').value === document.getElementById('q').value && document.getElementById('p').value") == kept
   assert join_tab.js("getComputedStyle(document.getElementById('q')).webkitTextSecurity") == "disc", "a screenshot would show it"
+  join_tab.js("delete window.__omarchy.said")
+  with patch.object(browser, "PAGE_JS_OF", "updated"):
+    assert kept not in json.dumps(run("controls")), "a page script update lost the password mark"
+    assert join_tab.js("typeof window.__omarchy.said") == "function"
   join_tab.conn.sock.close()
   for field in ("Current autocomplete", "Current password", "Pass", "Card number"):
     try:
@@ -1342,7 +1347,7 @@ picky.conn.sock.close()
 
 # With Link or Shop, the card is one of theirs for the exact total, asked for once and only when they approved it there.
 from omarchy_computer import wallet
-for line, sum_ in (("Total 1.299,00 EUR", (129900, "EUR")), ("Total: $48.38 CAD", (4838, "CAD")), ("Total $5 \u00b7 Total $9", None), ("Total HK$50.00", None), ("Total: CAD $48.38", (4838, "CAD")), ("AUD$12.00", (1200, "AUD")), ("TOTAL $48.38", (4838, "USD")), ("Total $10 20% off", (1000, "USD")), ("Total 1.5 USD", None)):
+for line, sum_ in (("Total 1.299,00 EUR", (129900, "EUR")), ("Total: $48.38 CAD", (4838, "CAD")), ("Total $5 \u00b7 Total $9", None), ("Total HK$50.00", None), ("Total: CAD $48.38", (4838, "CAD")), ("AUD$12.00", (1200, "AUD")), ("TOTAL $48.38", (4838, "USD")), ("Total $10 20% off", (1000, "USD")), ("Total 50,000 UGX", None), ("Total 1 KWD", None), ("Total 1.5 USD", None)):
   try:
     assert wallet.amount(line) == sum_, (line, wallet.amount(line))
   except ComputerError:
@@ -1858,6 +1863,7 @@ try:
   raise AssertionError("a form that was not sent is no step done")
 except ComputerError as error:
   assert 'not sent: "Plate" says' in str(error) and "No spaces" in str(error), error
+assert "No spaces" in browser.render("press", run("press", "Save"))
 # A button that only opens one, with the pointer put in a field that must be filled in, has sent nothing.
 pilot, _ = told("""<form><button type=button onclick="f.hidden = false; n.focus()">Edit</button><div id=f hidden><input id=n aria-label=Street required></div></form>""")
 assert "not sent" not in pilot._do(pilot._parse('press "Edit"'))[0]
@@ -2031,7 +2037,7 @@ assert "write enter in place of fill" in (said := pilot._do(pilot._parse("key Ta
 # Approving a key does not send those before it again, which would delete the next one, and says what it is for.
 pilot, seen = told("<ul onkeydown=\"event.key == 'Delete' && document.activeElement.remove()\">" + "".join(f"<li tabindex=0 role=option aria-label={f}>{f}</li>" for f in ("Taxes", "Photos", "Notes")) + "</ul>")
 with answer() as approve:
-  pilot._do(pilot._parse("key Tab Delete"))
+  pilot._do(pilot._parse("key Tab Delete Tab"))
 assert approve.call_count == 1 and "Taxes" in approve.call_args.args[0], approve.call_args_list
 assert "Taxes" not in (left := run("read")["text"]) and "Photos" in left and "Notes" in left, left
 pilot, seen = told("<input list=l aria-label=Town><datalist id=l><option value='Saint-Denis (93200)'><option value='Saint-Malo (35400)'></datalist>")
@@ -2063,7 +2069,7 @@ for typed, reads, same in (("1500", "1,500.00", True), ("DK5000400440116243", "D
 
 # A hidden page draws while a command waits on it, or what slides in never gets there.
 html("""<button onclick="const f = () => { at -= 100; d.style.left = at + 'px'; if (at > 0) requestAnimationFrame(f) }; requestAnimationFrame(f)">Cart</button>
-<script>let at = 3000</script><div id=d style="position:fixed;top:60px;left:3000px"><button onclick="document.title='Paid'">Checkout</button></div>""")
+<script>let at = 3000</script><div id=d style="position:fixed;top:60px;left:3000px"><button onclick="if (at === 0) document.title='Paid'">Checkout</button></div>""")
 run("press", "Cart")
 run("press", "Checkout")
 assert run("read")["title"] == "Paid"

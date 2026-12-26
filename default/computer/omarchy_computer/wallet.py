@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 
 from .errors import ComputerError
 
+DIGITS = {**dict.fromkeys(("BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF"), 0),
+          **dict.fromkeys(("BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"), 3)}
 SIGNS = {"$": "USD", "US$": "USD", "CA$": "CAD", "C$": "CAD", "A$": "AUD", "AU$": "AUD", "\u20ac": "EUR", "\u00a3": "GBP", "\u20b9": "INR"}
 DOLLARS = "USD|CAD|AUD|NZD|SGD|HKD|MXN|TWD"
 SUM = re.compile(rf"(?:((?:\b(?:{DOLLARS})\s?)?[A-Z]{{0,3}}[$\u20ac\u00a3\u20b9])|\b([A-Z]{{3}})\b)?\s?(?<![\d.,])(\d+(?:[.,\u00a0' ]\d{{3}})*(?:[.,]\d{{2}})?(?![\d.,]*\d))\s?(\u20ac|\u00a3|\b[A-Z]{{3}}\b)?")
@@ -61,7 +63,7 @@ def amount(line: str) -> tuple:
       code = after  # $48.38 CAD
     digits = re.sub(r"[\s\u00a0']", "", digits)
     whole, cents = re.fullmatch(r"(.*?)(?:[.,](\d{2}))?", digits).groups()
-    if code and re.fullmatch(r"\d+|\d{1,3}([.,]\d{3})+", whole) and code not in ("JPY", "KRW", "ISK", "HUF", "CLP", "VND"):
+    if code and re.fullmatch(r"\d+|\d{1,3}([.,]\d{3})+", whole) and code not in DIGITS and code != "HUF":
       return int(re.sub(r"\D", "", whole)) * 100 + int(cents or 0), code
   raise ComputerError("The page does not state one clear total, so no one-time card could be asked for: ask the person to pay there")
 
