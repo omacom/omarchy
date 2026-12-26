@@ -745,6 +745,9 @@ watch_events() {
       last_guard=$now
     fi
   done
+  # disable can land while the shell is restarting, so restore again on the
+  # way out if the marker is still there.
+  restore_guardian_dnd
   exec 3<&-
 }
 
@@ -787,6 +790,7 @@ case "${1:-status}" in
   disable)
     restore_guardian_dnd
     rm -f "$ENABLED_FILE"
+    restore_guardian_dnd
     printf 'sense is off; learned history is kept. omarchy sense forget deletes it\n'
     ;;
   status)
