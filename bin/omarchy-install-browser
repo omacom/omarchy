@@ -6,28 +6,18 @@
 
 set -e
 
-source "$OMARCHY_PATH/install/helpers/browser-policy.sh"
-
-opt_path="${OMARCHY_OPT_PATH:-/opt}"
-
-setup_chromium_policy_directory() {
-  browser_policy_setup_dir "$1"
+# Omarchy's repository has these on x86. Where it lacks one, the AUR does.
+install_browser_package() {
+  if omarchy-pkg-present "$1" || pacman -Si "$1" &>/dev/null; then
+    omarchy-pkg-add-curated "$1"
+  else
+    omarchy-pkg-aur-add "$1"
+  fi
 }
 
 announce_browser_installed() {
   echo ""
   echo "$1 browser installed. Make it the default via Setup > Defaults > Browser."
-}
-
-# The widevine package registers its CDM for Chromium and Firefox only; Brave
-# looks for one in its own install directory.
-link_widevine_cdm() {
-  local cdm="$opt_path/WidevineCdm/chromium"
-  local install_dir="$opt_path/$1"
-
-  if [[ -d $cdm && -d $install_dir && ! -e $install_dir/WidevineCdm ]]; then
-    as_root ln -sfn "$cdm" "$install_dir/WidevineCdm"
-  fi
 }
 
 copy_chromium_flags() {
@@ -58,12 +48,17 @@ setup_firefox_wayland() {
   echo "MOZ_ENABLE_WAYLAND=1" > ~/.config/environment.d/omarchy-firefox-wayland.conf
 }
 
+# Once the package is installed the menu no longer offers to set it up.
+case $1 in
+chromium | chrome | edge | brave | brave-origin | firefox | zen) omarchy-apply-app-setup --check ;;
+esac
+
 case $1 in
 chromium)
   echo "Installing Chromium..."
-  omarchy-pkg-add chromium
+  omarchy-pkg-add-curated chromium
 
-  setup_chromium_policy_directory /etc/chromium/policies/managed
+  omarchy-apply-app-setup chromium
   copy_chromium_flags ~/.config/chromium-flags.conf
   omarchy-theme-set-browser
   omarchy-lifecycle-dispatch post-install chromium
@@ -71,9 +66,9 @@ chromium)
   ;;
 chrome)
   echo "Installing Chrome..."
-  omarchy-pkg-add google-chrome
+  omarchy-pkg-add-curated google-chrome
 
-  setup_chromium_policy_directory /etc/opt/chrome/policies/managed
+  omarchy-apply-app-setup chrome
   copy_chromium_flags ~/.config/chrome-flags.conf
   seed_system_title_bar google-chrome
   omarchy-theme-set-browser
@@ -82,9 +77,9 @@ chrome)
   ;;
 edge)
   echo "Installing Edge..."
-  omarchy-pkg-aur-add microsoft-edge-stable-bin || exit 1
+  install_browser_package microsoft-edge-stable-bin
 
-  setup_chromium_policy_directory /etc/opt/edge/policies/managed
+  omarchy-apply-app-setup edge
   copy_chromium_flags ~/.config/microsoft-edge-stable-flags.conf
   seed_system_title_bar microsoft-edge
   omarchy-theme-set-browser
@@ -93,49 +88,47 @@ edge)
   ;;
 brave)
   echo "Installing Brave..."
-  omarchy-pkg-aur-add brave-bin || exit 1
+  install_browser_package brave-bin
 
-  setup_chromium_policy_directory /etc/brave/policies/managed
+  omarchy-apply-app-setup brave
   copy_chromium_flags ~/.config/brave-flags.conf
   seed_system_title_bar BraveSoftware/Brave-Browser
-  link_widevine_cdm brave-bin
   omarchy-theme-set-browser
   omarchy-lifecycle-dispatch post-install brave
   announce_browser_installed "Brave"
   ;;
 brave-origin)
   echo "Installing Brave Origin..."
-  omarchy-pkg-aur-add brave-origin-bin || exit 1
+  install_browser_package brave-origin-bin
 
-  setup_chromium_policy_directory /etc/brave/policies/managed
+  omarchy-apply-app-setup brave-origin
   copy_chromium_flags ~/.config/brave-origin-flags.conf
   seed_system_title_bar BraveSoftware/Brave-Origin
-  link_widevine_cdm brave-origin-bin
   omarchy-theme-set-browser
   omarchy-lifecycle-dispatch post-install brave-origin
   announce_browser_installed "Brave Origin"
   ;;
 firefox)
   echo "Installing Firefox..."
-  omarchy-pkg-add firefox || exit 1
+  omarchy-pkg-add-curated firefox
 
-  browser_policy_setup_firefox_distribution /usr/lib/firefox/distribution
+  omarchy-apply-app-setup firefox
   setup_firefox_wayland
   omarchy-lifecycle-dispatch post-install firefox
   announce_browser_installed "Firefox"
   ;;
 zen)
   echo "Installing Zen..."
-  omarchy-pkg-aur-add zen-browser-bin || exit 1
+  install_browser_package zen-browser-bin
 
-  browser_policy_setup_firefox_distribution /opt/zen-browser/distribution
+  omarchy-apply-app-setup zen
   setup_firefox_wayland
   omarchy-lifecycle-dispatch post-install zen
   announce_browser_installed "Zen"
   ;;
 ladybird)
   echo "Installing Ladybird..."
-  omarchy-pkg-add ladybird-bin || exit 1
+  omarchy-pkg-add-curated ladybird-bin || exit 1
 
   omarchy-lifecycle-dispatch post-install ladybird
   announce_browser_installed "Ladybird"
