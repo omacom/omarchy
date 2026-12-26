@@ -3131,6 +3131,19 @@ grep -Fq "Needs 2 GiB more memory" "$FIRST_LOG" || fail "a model waiting for mem
 XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR=broken PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
   fail "setup failed when readiness could not be checked"
 ! grep -Fq -- "$first_ready" "$FIRST_LOG" || fail "Voice was called ready when it could not start" "$(cat "$FIRST_LOG")"
+# A model that could not be downloaded is told of, unless an agent is there to answer
+PYTHONPATH="$ROOT/default/voice" python3 - <<'PY' || fail "a failed download of the model that answers was not told"
+from types import SimpleNamespace
+from unittest.mock import patch
+from omarchy_voice import engine
+
+failed = SimpleNamespace(returncode=1, stderr="Downloading\nNo space left on device\n")
+for agent, said in (("", "No space left on device"), ("claude", "")):
+  with patch.object(engine, "voice_model_status", return_value={"models": {}, "voice_brains": ["big-brain"]}), \
+       patch.object(engine, "replace_setup_notification"), patch.object(engine.subprocess, "run", return_value=failed), \
+       patch.object(engine, "_resolve_default_agent_id", return_value=agent):
+    assert engine._set_up_brain("en") == said, agent
+PY
 rm "$HOME/.local/state/omarchy/agent-local/status.json"
 pass "the first Voice start asks, a yes installs the recommended voice once, or says why the machine can't run one"
 
