@@ -106,7 +106,10 @@ theme=$(starting_theme)
 [[ $theme == "$(<"$ROOT/default/regions/global/theme")" ]] || fail "a hardware theme without colors falls back to the region"
 pass "a hardware theme without colors falls back to the region"
 
-printf '[colors.primary]\nbackground = "#101010"\nforeground = "#eeeeee"\n' >"$test_tmp/themes/partial/alacritty.toml"
+{
+  echo '[colors.normal]'
+  printf '%s = "#101010"\n' black red green yellow blue magenta cyan white
+} >"$test_tmp/themes/partial/alacritty.toml"
 ln -s "$ROOT/themes/anduril-bluechip" "$test_tmp/themes/ready"
 [[ $(starting_theme) == ready ]] || fail "a legacy palette must not displace a later hardware theme with colors.toml"
 pass "setup skips an Alacritty-only match and selects the next complete hardware theme"
