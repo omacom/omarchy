@@ -1681,5 +1681,11 @@
   },
   "appearance.screensaver.remove": {
     "label": "Poista"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
   }
 }
