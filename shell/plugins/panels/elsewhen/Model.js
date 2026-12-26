@@ -404,17 +404,21 @@ function hereAfterPick(zones, current, pick, localZone) {
   var name = cleanLabel(pick.label)
   if (name === "") return null
   var place = withPlace({}, pick)
+  var at = current ? indexOfZone(zones, current.label, zone) : -1
+  if (current && current.id === zone && current.label === name && place.lat === undefined) {
+    place = withPlace(withPlace({}, zones[at]), current)
+    withPlace(place, pick)
+  }
   var bare = name === labelForZoneId(zone) && place.lat === undefined
-  var here = bare ? null : withPlace({ name: name, zone: zone }, pick)
+  var here = bare ? null : withPlace({ name: name, zone: zone }, place)
   if (zone !== local) return { here: here, zones: zones, zoneChange: zone }
 
   var out = zones
-  var at = current ? indexOfZone(zones, current.label, zone) : -1
   if (at >= 0 && (name === current.label || !hasEntry(zones, zone, name))) {
     var row = { label: name, id: zone }
     if (zones[at].people) row.people = zones[at].people
     out = zones.slice()
-    out[at] = withPlace(row, pick)
+    out[at] = withPlace(row, place)
   }
   return { here: here, zones: out, zoneChange: "" }
 }
@@ -640,7 +644,7 @@ function removeZone(zones, id) {
   if (zones.length <= 1) return zones
   var out = []
   for (var i = 0; i < zones.length; i++) if (zones[i].id !== id) out.push(zones[i])
-  return out.length === zones.length ? zones : out
+  return out.length === 0 || out.length === zones.length ? zones : out
 }
 
 // `timedatectl list-timezones` plus CITY_ALIASES -> picker options, minus `existing`.
@@ -991,7 +995,7 @@ function parseForecast(text, keys, nowMs, points) {
 // Twenty minutes old, or read for somewhere other than `coords`.
 function weatherStale(entry, nowMs, coords) {
   if (!entry || nowMs - entry.at >= WEATHER_TTL_MS) return true
-  return !!coords && entry.lat !== undefined && !nearPlace(entry, coords)
+  return !!coords && !nearPlace(entry, coords)
 }
 
 // { "label|zone": { lat, lon, c, w } }, each field only when known.
@@ -1000,7 +1004,7 @@ function mergeFacts(keys, coords, weather) {
   keys.forEach(function(key) {
     var entry = {}
     if (coords[key]) { entry.lat = coords[key].lat; entry.lon = coords[key].lon }
-    if (weather[key]) {
+    if (weather[key] && coords[key] && nearPlace(weather[key], coords[key])) {
       entry.c = weather[key].c
       if (weather[key].w !== undefined && weather[key].w !== null) entry.w = weather[key].w
     }
