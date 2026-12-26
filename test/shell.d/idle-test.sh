@@ -133,3 +133,33 @@ no_bus_status=0
 env -u DBUS_SESSION_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS="" /usr/bin/python3 "$ROOT/shell/plugins/services/idle/screensaver.py" </dev/null >/dev/null 2>&1 || no_bus_status=$?
 (( no_bus_status == 78 )) || fail "screensaver helper exits 78 without a session bus" "got $no_bus_status"
 pass "screensaver helper exits 78 without a session bus"
+
+run_node_test <<'JS'
+const fs = require('fs')
+const childProcess = require('child_process')
+const idleQml = fs.readFileSync(path.join(root, 'shell/plugins/services/idle/Service.qml'), 'utf8')
+const cancelFn = idleQml.match(/function cancelIdleCycle\(reason\) \{[\s\S]*?\n  \}/)[0]
+const ctx = {}
+require('vm').runInNewContext(`
+const commands = []
+function logEvent() {}
+const screensaverTimer = { stop() {} }
+const lockTimer = { stop() {} }
+const screensaverLaunchGraceTimer = { stop() {} }
+const wakeProcess = {}
+function runProcess(_process, _name, command) { commands.push(command) }
+const root = { idledThisCycle: true, screensaverStartedThisCycle: true }
+${cancelFn}
+cancelIdleCycle('activity')
+this.commands = commands
+`, ctx)
+assertEqual(ctx.commands.length, 1, 'leaving idle wakes once')
+// Run the captured command against stand-ins for the lock service and the wake.
+const wake = (reply) => childProcess.execFileSync('bash', ['-c', `
+omarchy-system-wake() { echo system-wake; }
+exec 4>&1
+omarchy-shell() { echo "$*" >&4; echo "$LOCK_REPLY"; }
+` + ctx.commands[0]], { env: { ...process.env, LOCK_REPLY: reply }, encoding: 'utf8' }).trim().split('\n')
+assertDeepEqual(wake('ok'), ['lock wake'], 'activity while locked wakes through the lock service only')
+assertDeepEqual(wake('unlocked'), ['lock wake', 'system-wake'], 'activity while unlocked still wakes the display')
+JS
