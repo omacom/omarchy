@@ -147,7 +147,7 @@ set_theme() {
 
   if [[ -f "$VS_CODE_THEME_DESCRIPTOR" ]]; then
     # Theme specifies a preferred 3rd-party extension/theme pair. Both fields
-    # come from the theme, so neither is trusted as a shell or sed argument.
+    # come from the theme, so neither is trusted as a shell argument.
     local extension
     theme_name=$(jq -r '.name // empty' "$VS_CODE_THEME_DESCRIPTOR")
     extension=$(jq -r '.extension // empty' "$VS_CODE_THEME_DESCRIPTOR")
@@ -172,19 +172,57 @@ set_theme() {
     mkdir -p "$(dirname "$settings_path")"
     [[ -f $settings_path ]] || printf '{\n}\n' >"$settings_path"
 
-    # settings.json is JSONC: comments and trailing commas are legal there and
-    # common in practice, so it's edited in place rather than round-tripped
-    # through a strict JSON parser that would reject it and reformat the rest.
-    local escaped=${theme_name//&/\\&}
-    escaped=${escaped//|/\\|}
+    # Keep JSONC comments and formatting by editing only top-level value spans.
+    python3 -I - "$settings_path" "$theme_name" <<'PY'
+import json, re, shutil, sys, tempfile
+from pathlib import Path
 
-    if ! grep -q '"workbench.colorTheme"' "$settings_path"; then
-      sed -i --follow-symlinks -E '0,/\{/{s/\{/{\ "workbench.colorTheme": "",/}' "$settings_path"
-    fi
+path = Path(sys.argv[1]).resolve()
+text = path.read_text(encoding="utf-8", newline="")
+theme = json.dumps(sys.argv[2], ensure_ascii=False)
+tokens = [m for m in re.finditer(r'"(?:[^"\\]|\\.)*"|//[^\r\n]*|/\*.*?\*/|\w+|[^\s\ufeff]', text, re.S)
+          if not m[0].startswith('/')]
+if not tokens or tokens[0][0] != '{' or tokens[-1][0] != '}':
+  sys.exit(0)
 
-    sed -i --follow-symlinks -E \
-      "s|(\"workbench.colorTheme\"[[:space:]]*:[[:space:]]*\")[^\"]*(\")|\1$escaped\2|" \
-      "$settings_path"
+values = {}
+depth = 0
+for i, token in enumerate(tokens):
+  if token[0] in ('{', '['):
+    depth += 1
+  elif token[0] in ('}', ']'):
+    depth -= 1
+  elif depth == 1 and token[0] == ':':
+    values[json.loads(tokens[i - 1][0])] = tokens[i + 1]
+
+keys = ['workbench.colorTheme']
+auto = values.get('window.autoDetectColorScheme')
+if auto and auto[0] == 'true':
+  keys += ['workbench.preferredDarkColorTheme', 'workbench.preferredLightColorTheme']
+
+missing = []
+edits = []
+for key in keys:
+  value = values.get(key)
+  if not value:
+    missing.append(f'"{key}": {theme}')
+  elif value[0].startswith('"') or value[0] == 'null':
+    edits.append(value.span())
+
+for start, end in sorted(edits, reverse=True):
+  text = text[:start] + theme + text[end:]
+if missing:
+  at = tokens[0].end()
+  indent = '\r\n    ' if '\r\n' in text else '\n    '
+  insert = (',' + indent).join(missing) + (',' if len(tokens) > 2 else '')
+  text = text[:at] + indent + insert + text[at:]
+
+with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+  updated = Path(tmp) / path.name
+  updated.write_text(text, encoding="utf-8", newline="")
+  shutil.copymode(path, updated)
+  updated.replace(path)
+PY
   elif [[ -f $settings_path ]]; then
     sed -i --follow-symlinks -E 's/\"workbench\.colorTheme\"[[:space:]]*:[^,}]*,?//' "$settings_path"
   fi

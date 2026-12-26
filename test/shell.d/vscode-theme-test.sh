@@ -87,6 +87,47 @@ run_vscode_sync
 grep -q '"workbench.colorTheme": "Hackerman"' "$TEST_HOME/.config/Code/User/settings.json" || fail "VS Code theme sync selects the theme of a registered extension"
 pass "VS Code theme sync finds a registered extension without starting the editor"
 
+settings="$TEST_HOME/.config/Code/User/settings.json"
+cat >"$settings" <<'EOF'
+{
+    "window.autoDetectColorScheme": true,
+    "workbench.colorTheme": "Default Dark Modern"
+}
+EOF
+run_vscode_sync
+jq -e '."workbench.preferredDarkColorTheme" == "Hackerman" and ."workbench.preferredLightColorTheme" == "Hackerman"' "$settings" >/dev/null ||
+  fail "VS Code theme sync sets both preferred themes when auto-detect is on"
+pass "VS Code theme sync sets preferred themes when auto-detect is on"
+
+cat >"$settings" <<'EOF'
+{
+    // "window.autoDetectColorScheme": true,
+    "window.autoDetectColorScheme": false,
+    "workbench.preferredDarkColorTheme": "Default Dark Modern",
+    "workbench.preferredLightColorTheme": "Default Light Modern"
+}
+EOF
+run_vscode_sync
+sed '/^ *\/\//d' "$settings" | jq -e '."workbench.preferredDarkColorTheme" == "Default Dark Modern" and ."workbench.preferredLightColorTheme" == "Default Light Modern"' >/dev/null ||
+  fail "VS Code theme sync ignores commented auto-detect settings"
+pass "VS Code theme sync leaves preferred themes alone when auto-detect is off"
+
+cat >"$settings" <<'EOF'
+// Previous settings: { }
+{
+    "window.autoDetectColorScheme": /* follow system */ true /* enabled */,
+    // "workbench.preferredDarkColorTheme": "Saved",
+    "workbench.preferredLightColorTheme": "Old",
+}
+EOF
+run_vscode_sync
+grep -Fxq '// Previous settings: { }' "$settings" &&
+  grep -Fq '// "workbench.preferredDarkColorTheme": "Saved"' "$settings" &&
+  grep -Eq '^[[:space:]]*"workbench\.preferredDarkColorTheme": "Hackerman"' "$settings" &&
+  grep -Fq '"workbench.preferredLightColorTheme": "Hackerman"' "$settings" ||
+  fail "VS Code theme sync inserts and updates active preferences around JSONC comments"
+pass "VS Code theme sync preserves commented preferences"
+
 printf '{"bjarne.hackerman-omarchy-1.0.0":true}\n' >"$EXTENSIONS/.obsolete"
 run_vscode_sync
 [[ $(editor_calls) == "--install-extension Bjarne.hackerman-omarchy" ]] || fail "VS Code theme sync reinstalls an extension marked obsolete" "$(editor_calls)"
