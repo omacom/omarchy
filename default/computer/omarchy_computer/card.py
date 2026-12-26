@@ -34,14 +34,15 @@ FIELDS_JS = r"""(() => {
       const mark = (el.getAttribute("autocomplete") || "").split(/\s+/).find(w => w.startsWith("cc-"))
       const words = mark ? [mark] : [[...(el.labels || [])].map(l => l.innerText).join(" "), el.getAttribute("aria-label"), el.name, el.id, el.placeholder]
       const said = words.filter(Boolean).map(w => w.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, mark ? "-" : " "))
+      if (!mark && said.some(w => /\b(gift|loyalty|rewards?|birth\w*|dob)\b/i.test(w))) continue
       const kind = KINDS.find(([, pattern]) => said.some(w => pattern.test(w)))?.[0]
       if (kind) found.push({ el, kind })
     }
   }
   walk(document)
-  // Another form beside the card's, as for a gift card or an account, asks for something else.
-  const card = found.find(f => f.kind === "number")?.el
-  if (card) found = found.filter(({ el }) => el.form === card.form)
+  // Another form beside the card's, as for an account, asks for something else.
+  const forms = found.filter(f => f.kind === "number").map(f => f.el.form)
+  if (forms.length) found = found.filter(({ el }) => forms.includes(el.form))
   window.__omarchyCard = found.map(f => f.el)
   return found.map(({ el, kind }, i) => ({ i, kind, select: el.tagName === "SELECT", empty: !el.matches(":disabled, [readonly]") && (el.tagName === "SELECT" || !el.value),
     long: /yyyy/i.test(el.placeholder || "") || (kind === "year" && el.maxLength === 4) }))

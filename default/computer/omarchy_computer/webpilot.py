@@ -770,7 +770,7 @@ class WebPilot(Pilot):
 
 
 def run(a) -> dict:
-  cli.STDIN = False  # a text of only a dash is one to fill in
+  cli.STDIN = None
   model = find_model(a.url, a.model)
   pilot = WebPilot(model, a.goal, a.max_steps, say=lambda line: print(line, file=sys.stderr, flush=True))
   try:
