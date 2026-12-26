@@ -17,10 +17,8 @@ if [[ -z $1 ]]; then
     exit 1
   fi
 else
-  SET_NAME=$(tr '[:upper:]' '[:lower:]' <<<"$1" | tr ' ' '-')
+  SET_NAME=${1// /-}
 fi
-
-SET_PATH="$SETS_DIR/$SET_NAME"
 
 # Ensure a set was named, and that the name cannot climb out of SETS_DIR on
 # its way into the rm below.
@@ -28,6 +26,12 @@ if [[ -z $SET_NAME || $SET_NAME == .* || $SET_NAME == */* ]]; then
   exit 1
 fi
 
+# Only fall back to the lowercase display name when no exact entry exists.
+if [[ -n $1 && ! -e $SETS_DIR/$SET_NAME && ! -L $SETS_DIR/$SET_NAME ]]; then
+  SET_NAME=${SET_NAME,,}
+fi
+
+SET_PATH="$SETS_DIR/$SET_NAME"
 if [[ ! -d $SET_PATH ]]; then
   echo "Error: Icon set '$SET_NAME' not found."
   exit 1

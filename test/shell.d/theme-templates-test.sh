@@ -315,6 +315,13 @@ fi
 rm -r "$sets/drawn" "$sets/papercraft/preview.png"
 pass "the icon switcher shows one preview per set and opens on the set in use"
 
+mkdir "$sets/solar-pack"
+icons icons-set Solar-Pack
+icons icons-remove Solar-Pack >/dev/null
+[[ ! -d $sets/Solar-Pack && -d $sets/solar-pack && $(icons icons-current --id) == "papercraft" ]] ||
+  fail "removing a mixed-case set removed its lowercase neighbor or left the selection behind"
+pass "removing an icon set respects the exact folder picked"
+
 # A set picked while another is being removed is kept. The stand-in for
 # omarchy-icons-current answers with the set being removed and, as a second
 # command would at that moment, picks Arcade under the lock: at once if the lock

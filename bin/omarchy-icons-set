@@ -21,17 +21,15 @@ if ! (LC_ALL=C; [[ $SET_NAME =~ ^[A-Za-z0-9_][A-Za-z0-9._+-]*$ ]]); then
   exit 1
 fi
 
-# Prefer an exact folder from the picker. Display names like "Paper Craft"
-# also need to resolve to their on-disk spelling, such as paper-craft.
-if [[ ${SET_NAME,,} == "original" ]]; then
+# Prefer an exact folder from the picker, then the lowercase spelling for display names.
+wanted=${SET_NAME,,}
+if [[ $wanted == "original" ]]; then
   SET_NAME=original
 elif [[ ! -d $HOME/.config/omarchy/icons/$SET_NAME && ! -d $OMARCHY_PATH/icons/$SET_NAME ]]; then
-  SET_NAME=${SET_NAME,,}
   while IFS= read -r folder; do
-    if [[ ${folder,,} == ${SET_NAME,,} ]]; then
-      SET_NAME=$folder
-      [[ $folder == ${folder,,} ]] && break
-    fi
+    [[ ${folder,,} == $wanted ]] || continue
+    SET_NAME=$folder
+    [[ $folder == $wanted ]] && break
   done < <(omarchy-icons-list --folders)
 fi
 
