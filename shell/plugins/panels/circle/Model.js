@@ -180,10 +180,10 @@ function parseUsage(line) {
   return match ? { cpu: Number(match[1]), memoryLeft: Number(match[2]) / 1024 / 1024 } : null
 }
 
-function usageText(usage, separator, t, formatNumber) {
+function usageText(usage, t, formatNumber) {
   if (!usage) return ""
-  return t("circle.cpu").arg(formatNumber(usage.cpu)) + separator
-    + t("circle.memoryLeft").arg(formatNumber(usage.memoryLeft, usage.memoryLeft < 10 ? 1 : 0))
+  return t("circle.cpu").arg(formatNumber(usage.cpu))
+    + " · " + t("circle.memoryLeft").arg(formatNumber(usage.memoryLeft, usage.memoryLeft < 10 ? 1 : 0))
 }
 
 function peerMenuOptions(peer) {

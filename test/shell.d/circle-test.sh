@@ -1413,9 +1413,9 @@ assertEqual(Model.peerProblem({ state: 'offline', reach: 'anywhere' }, t), catal
 assertEqual(Model.peerProblem({ state: 'offline', online: true }, t), '', 'a machine a plugin is connected to is not offline')
 const withArg = (k) => ({ arg: (v) => catalog[k].replace('%1', v) })
 const rounded = (n, decimals) => n.toFixed(decimals || 0)
-assertEqual(Model.usageText(Model.parseUsage('12 19398656'), ' · ', withArg, rounded), 'CPU 12% · 19 GB RAM left', 'a machine says how busy it is and how much memory it has left')
-assertEqual(Model.usageText(Model.parseUsage('0 3355443'), ' · ', withArg, rounded), 'CPU 0% · 3.2 GB RAM left', 'the last few gigabytes have a decimal')
-assertEqual(Model.usageText(Model.parseUsage('Welcome to desk'), ' · ', withArg, rounded), '', 'anything else a machine prints is no usage')
+assertEqual(Model.usageText(Model.parseUsage('12 19398656'), withArg, rounded), 'CPU 12% · 19 GB RAM left', 'a machine says how busy it is and how much memory it has left')
+assertEqual(Model.usageText(Model.parseUsage('0 3355443'), withArg, rounded), 'CPU 0% · 3.2 GB RAM left', 'the last few gigabytes have a decimal')
+assertEqual(Model.usageText(Model.parseUsage('Welcome to desk'), withArg, rounded), '', 'anything else a machine prints is no usage')
 assertEqual(
   Model.peerMenuOptions({ name: 'desk', tailscaleDns: '', tailscaleIp: '100.64.0.5', lanHost: 'desk.local', address: '100.64.0.5' }).map(o => o.label || o.kind).join(' '),
   'desk 100.64.0.5 desk.local remove',

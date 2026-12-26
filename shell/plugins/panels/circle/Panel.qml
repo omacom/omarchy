@@ -486,26 +486,12 @@ Panel {
             trailingControl: Component {
               Item {
                 visible: circle.peers.length > 0
-                implicitWidth: root.leaveArmed ? leaveConfirm.implicitWidth : leaveButton.implicitWidth + ownUsage.implicitWidth + Style.space(8)
-                implicitHeight: Math.max(leaveConfirm.implicitHeight, leaveButton.implicitHeight, ownUsage.implicitHeight)
-
-                Text {
-                  id: ownUsage
-                  anchors.left: parent.left
-                  anchors.verticalCenter: parent.verticalCenter
-                  visible: !root.leaveArmed
-                  textFormat: Text.PlainText
-                  text: Model.usageText(circle.usage[""], "\n", Commons.I18n.t, Commons.I18n.formatNumber)
-                  horizontalAlignment: Text.AlignRight
-                  color: root.dim
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.caption
-                }
+                implicitWidth: root.leaveArmed ? leaveConfirm.implicitWidth : leaveButton.implicitWidth
+                implicitHeight: Math.max(leaveConfirm.implicitHeight, leaveButton.implicitHeight)
 
                 PanelActionButton {
                   id: leaveButton
-                  anchors.right: parent.right
-                  anchors.verticalCenter: parent.verticalCenter
+                  anchors.centerIn: parent
                   visible: !root.leaveArmed
                   iconText: "󰍃"
                   tooltipText: Commons.I18n.t("circle.leave")
@@ -1030,6 +1016,8 @@ Panel {
     readonly property bool isArmed: peer && peer.hostKey !== "" && root.armedRemoveKey === peer.hostKey
     readonly property bool canOpen: Model.canOpen(peer)
     readonly property var usage: peer ? circle.usage[peer.name] : null
+    // The pointer or the keyboard, whichever moved last, is on this machine.
+    readonly property bool engaged: root.cursorActive && root.focusSection === "peers" && root.peerIndex === rowIndex
 
     // Only the machine's buttons are stops, so the row itself is never lit.
     hasCursor: false
@@ -1038,6 +1026,11 @@ Panel {
     currentFill: root.selectedFill
     // Room for both lines from the start, so the list stays put as machines answer.
     implicitHeight: Math.max(peerName.implicitHeight + peerNote.implicitHeight, copyButton.implicitHeight) + Style.spacing.rowPaddingX
+
+    // The open menu takes the pointer, but still belongs to this machine.
+    HoverHandler {
+      onHoveredChanged: if (!hovered && peerRow.engaged && !root.peerMenu.visible) root.cursorActive = false
+    }
 
     MouseArea {
       anchors.fill: parent
@@ -1087,7 +1080,7 @@ Panel {
           width: parent.width
           visible: text !== ""
           textFormat: Text.PlainText
-          text: Model.usageText(peerRow.usage, " · ", Commons.I18n.t, Commons.I18n.formatNumber) || Model.peerProblem(peerRow.peer, Commons.I18n.t)
+          text: Model.usageText(peerRow.usage, Commons.I18n.t, Commons.I18n.formatNumber) || Model.peerProblem(peerRow.peer, Commons.I18n.t)
           color: root.dim
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
@@ -1096,7 +1089,7 @@ Panel {
       }
 
       Row {
-        visible: !peerRow.isArmed
+        visible: peerRow.engaged && !peerRow.isArmed
         spacing: Style.space(2)
         Layout.alignment: Qt.AlignVCenter
 

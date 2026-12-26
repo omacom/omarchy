@@ -46,7 +46,7 @@ ShellRoot {
         circle.applyLocalConfigSnapshot('{"peers":{"new-peer":{},"asleep":{}}}')
         circle.watching = true
       } else if (root.step === 3) {
-        if (!circle.usage[""] || !circle.usage["new-peer"]) return
+        if (!circle.usage["new-peer"]) return
         root.openUsage = circle.usage
         circle.watching = false
       } else if (root.step < 8) {

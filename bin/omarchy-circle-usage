@@ -2,7 +2,7 @@
 
 # omarchy:hidden=true
 # omarchy:summary=Keep printing how busy a Circle machine's CPU is and how much memory it has left
-# omarchy:args=[machine]
+# omarchy:args=<machine>
 
 set -euo pipefail
 
@@ -26,8 +26,4 @@ program='BEGIN {
   }
 }'
 
-if (( $# == 0 )); then
-  exec awk "$program"
-else
-  exec ssh -n -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -- "$1" "exec awk '$program'"
-fi
+exec ssh -n -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -- "$1" "exec awk '$program'"

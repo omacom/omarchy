@@ -16,7 +16,7 @@ Item {
   property var candidates: []
   property var plugins: []
   property var serviceStates: ({})
-  property var usage: ({}) // by machine name, with this one under ""
+  property var usage: ({}) // by machine name
   property bool loaded: false
   property bool watching: false // the panel is open
 
@@ -276,7 +276,7 @@ Item {
   // Each machine tells how busy it is while the panel is open. One that's asleep doesn't
   // hold up the others, and is tried again in case it wakes up.
   Variants {
-    model: root.watching && root.peers.length > 0 ? [""].concat(root.peers.map(peer => peer.name)) : []
+    model: root.watching ? root.peers.map(peer => peer.name) : []
 
     Scope {
       id: machine
@@ -285,7 +285,7 @@ Item {
       Process {
         id: usageProc
         running: true
-        command: [root.binPath("omarchy-circle-usage")].concat(machine.modelData || [])
+        command: [root.binPath("omarchy-circle-usage"), machine.modelData]
         stdout: SplitParser {
           onRead: line => root.setUsage(machine.modelData, line)
         }
