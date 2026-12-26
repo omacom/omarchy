@@ -263,6 +263,48 @@ idleState.fireIdle(true)
 assertEqual(idleState.blanks, 1, 'the idle monitor blanks once nothing holds the display')
 idleState.fireBlank()
 assertEqual(idleState.blanks, 2, 'the countdown firing with nothing holding it blanks')
+
+const abortTimerBlock = serviceQml.match(/Timer \{\s*id: fingerprintPostResumeAbortTimer[\s\S]*?\n  \}/)[0]
+const abortBody = blockAfter(abortTimerBlock, 'onTriggered:')
+
+const resumeState = {
+  lockRequested: true,
+  fingerprintAuthenticating: true,
+  fingerprintResumedAtMs: 0,
+  fingerprintPam: { active: true, aborts: 0, abort() { this.aborts += 1; this.active = false } },
+  fingerprintRetryTimer: { running: false },
+  fingerprintPostResumeAbortTimer: makeTimer(),
+  resumed: 0,
+  settled: 0,
+  noteFingerprintResumed() { resumeState.resumed += 1; resumeState.fingerprintResumedAtMs = Date.now() },
+  settleFingerprintAttempt() { this.settled += 1; this.fingerprintAuthenticating = false },
+  armFingerprintRetry() {}
+}
+resumeState.root = resumeState
+vm.runInNewContext(
+  `${fnSource('restartFingerprintAfterSleep')}\n` +
+  `function firePostResumeAbort() {${abortBody}}`,
+  resumeState
+)
+resumeState.restartFingerprintAfterSleep()
+assertEqual(resumeState.fingerprintPostResumeAbortTimer.running, true, 'resume arms the post-resume abort defer timer')
+assertEqual(resumeState.fingerprintPostResumeAbortTimer.interval, 150, 'wall-clock fallback resume defers abort by 150 ms for logind')
+assertEqual(resumeState.fingerprintPam.aborts, 0, 'resume does not abort PAM before PrepareForSleep(false) arrives')
+resumeState.firePostResumeAbort()
+assertEqual(resumeState.fingerprintPam.aborts, 1, 'post-resume defer aborts the stale PAM conversation')
+assertEqual(resumeState.settled, 1, 'post-resume defer settles the attempt so a fresh verify starts')
+
+// Deduplication: a wall-clock tick right after PrepareForSleep(false) must
+// not abort the fresh post-wake verification attempt.
+resumeState.fingerprintAuthenticating = true
+resumeState.fingerprintPam.active = true
+resumeState.fingerprintPam.aborts = 0
+resumeState.fingerprintPostResumeAbortTimer.running = false
+resumeState.restartFingerprintAfterSleep(true)
+assertEqual(resumeState.fingerprintPostResumeAbortTimer.interval, 20, 'logind PrepareForSleep(false) uses fast 20 ms abort defer')
+resumeState.fingerprintPostResumeAbortTimer.running = false
+resumeState.restartFingerprintAfterSleep(false)
+assertEqual(resumeState.fingerprintPostResumeAbortTimer.running, false, 'wall-clock fallback right after logind resume does not double-abort')
 JS
 
 require_quickshell "lock fingerprint service test"

@@ -55,6 +55,11 @@ Item {
   property bool errorFlash: false
   // pam_fprintd appears in the polkit PAM stack (a sensor is enrolled).
   property bool fingerprintConfigured: false
+  // Live reader feedback while polkit is waiting on a finger.
+  property bool fingerprintReady: false
+  property bool fingerprintScanning: false
+  property bool fingerprintRejected: false
+  property double lastFingerprintRejectAtMs: 0
   // Lid shut right now — the reader is physically unreachable, so we fall back
   // to the password even when a sensor is enrolled. Refreshed per request.
   property bool laptopClosed: false
@@ -130,6 +135,77 @@ Item {
     requestSerial++
   }
 
+  function resetFingerprintState() {
+    fingerprintReady = false
+    fingerprintScanning = false
+    fingerprintRejected = false
+    lastFingerprintRejectAtMs = 0
+    fpReadyFallbackTimer.stop()
+    fpScanTimer.stop()
+    fpRejectTimer.stop()
+  }
+
+  function triggerFingerprintReject() {
+    // Both fprintd's VerifyStatus D-Bus signal and pam_fprintd's retry
+    // supplementaryMessage arrive for the same failed touch; debounce so each
+    // mismatch shakes once while a new finger-present resets the guard.
+    var now = Date.now()
+    if (lastFingerprintRejectAtMs > 0 && now - lastFingerprintRejectAtMs < 400) return
+    lastFingerprintRejectAtMs = now
+    fingerprintScanning = false
+    fpScanTimer.stop()
+    fingerprintRejected = true
+    fpRejectTimer.restart()
+    shakeAnimation.restart()
+  }
+
+  function applyFingerprintMonitorLine(line) {
+    if (!fingerprintMode) return
+    if (PolkitModel.parseNameOwnerLost(line)) {
+      fingerprintScanning = false
+      fpScanTimer.stop()
+      return
+    }
+    var needed = PolkitModel.parseFingerNeeded(line)
+    if (needed === true) {
+      fingerprintReady = true
+      fpReadyFallbackTimer.stop()
+    } else if (needed === false) {
+      fingerprintScanning = false
+      fpScanTimer.stop()
+    }
+    var present = PolkitModel.parseFingerPresent(line)
+    if (present === true) {
+      fingerprintReady = true
+      fpReadyFallbackTimer.stop()
+      fingerprintRejected = false
+      lastFingerprintRejectAtMs = 0
+      fpRejectTimer.stop()
+      fingerprintScanning = true
+      fpScanTimer.restart()
+    } else if (present === false) {
+      fingerprintScanning = false
+      fpScanTimer.stop()
+    }
+    var status = PolkitModel.parseVerifyStatus(line)
+    if (status === "reject") triggerFingerprintReject()
+    else if (status === "match") {
+      fingerprintScanning = false
+      fingerprintRejected = false
+      lastFingerprintRejectAtMs = 0
+      fpScanTimer.stop()
+      fpRejectTimer.stop()
+    }
+  }
+
+  onFingerprintModeChanged: {
+    if (fingerprintMode) {
+      if (!fingerprintReady) fpReadyFallbackTimer.restart()
+    } else {
+      resetFingerprintState()
+    }
+  }
+
   function resetSnapshot() {
     currentMessage = ""
     currentLabel = ""
@@ -141,6 +217,7 @@ Item {
     failed = false
     errorFlash = false
     submitted = false
+    resetFingerprintState()
     hideCancel()
     passwordInput.text = ""
   }
@@ -151,10 +228,19 @@ Item {
 
     currentMessage = String(flow.message || "")
     currentPrompt = String(flow.inputPrompt || "")
+    var prevSupplementary = currentSupplementary
     currentSupplementary = String(flow.supplementaryMessage || "")
     responseRequired = !!flow.isResponseRequired
     responseVisible = !!flow.responseVisible
     failed = !!flow.failed
+
+    if (fingerprintMode && currentSupplementary !== "") {
+      fingerprintReady = true
+      fpReadyFallbackTimer.stop()
+      if (currentSupplementary !== prevSupplementary && PolkitModel.supplementaryLooksRetry(currentSupplementary)) {
+        triggerFingerprintReject()
+      }
+    }
 
     if (responseRequired) submitted = false
   }
@@ -301,6 +387,42 @@ Item {
     interval: 1200
     repeat: false
     onTriggered: root.errorFlash = false
+  }
+
+  // If the reader was already armed before gdbus attached, don't leave the
+  // glyph dimmed past the short initial arming window.
+  Timer {
+    id: fpReadyFallbackTimer
+    interval: 400
+    repeat: false
+    onTriggered: if (root.fingerprintMode) root.fingerprintReady = true
+  }
+
+  Timer {
+    id: fpScanTimer
+    interval: PolkitModel.FINGERPRINT_SCAN_TIMEOUT_MS
+    repeat: false
+    onTriggered: root.fingerprintScanning = false
+  }
+
+  Timer {
+    id: fpRejectTimer
+    interval: PolkitModel.FINGERPRINT_REJECT_SHOW_MS
+    repeat: false
+    onTriggered: root.fingerprintRejected = false
+  }
+
+  Process {
+    id: polkitFingerprintMonitor
+    running: root.fingerprintMode
+    command: ["gdbus", "monitor", "--system", "--dest", "net.reactivated.Fprint"]
+    stdout: SplitParser {
+      onRead: function(line) { root.applyFingerprintMonitorLine(line) }
+    }
+    onExited: {
+      root.fingerprintScanning = false
+      fpScanTimer.stop()
+    }
   }
 
   SequentialAnimation {
@@ -478,17 +600,52 @@ Item {
         }
       }
 
-      // Fingerprint mode shows just the sensor icon, centered and alone \u2014 no
-      // padlock, no field, no prompt text.
-      OpticalGlyph {
+      // Fingerprint mode shows the centered sensor icon with live arming,
+      // tap-registered pulse, and per-tap rejection feedback matching LockView.
+      Item {
         anchors.centerIn: parent
         width: Math.round(root.fieldHeight * 0.7)
         height: width
         visible: root.fingerprintMode
-        text: "\udb80\ude37"
-        fontFamily: root.fontFamily
-        fontSize: Math.round(root.fieldHeight * 0.7)
-        color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
+
+        Rectangle {
+          id: polkitScanHalo
+          anchors.centerIn: parent
+          width: parent.width * 1.35
+          height: width
+          radius: width / 2
+          visible: root.fingerprintScanning || root.fingerprintRejected
+          color: root.fingerprintRejected ? Commons.Color.polkit.textError : root.accent
+          opacity: root.fingerprintScanning ? 0.24 : 0.18
+        }
+
+        OpticalGlyph {
+          id: polkitFingerprintGlyph
+          anchors.centerIn: parent
+          width: parent.width
+          height: parent.height
+          text: "\udb80\ude37"
+          fontFamily: root.fontFamily
+          fontSize: Math.round(root.fieldHeight * 0.7)
+          color: (root.errorFlash || root.fingerprintRejected) ? Commons.Color.polkit.textError : root.accent
+          readonly property real idleOpacity: (root.fingerprintReady || root.errorFlash || root.fingerprintRejected) ? 1.0 : 0.15
+          opacity: idleOpacity
+          scale: root.fingerprintScanning ? 1.12 : 1.0
+          Behavior on scale {
+            enabled: !Style.reduceMotion
+            NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic }
+          }
+          onIdleOpacityChanged: if (!polkitFpPulse.running) opacity = idleOpacity
+
+          SequentialAnimation {
+            id: polkitFpPulse
+            running: root.fingerprintMode && root.fingerprintScanning && !root.fingerprintRejected && !Style.reduceMotion
+            loops: Animation.Infinite
+            NumberAnimation { target: polkitFingerprintGlyph; property: "opacity"; to: 0.45; duration: Style.duration(280); easing.type: Easing.InOutQuad }
+            NumberAnimation { target: polkitFingerprintGlyph; property: "opacity"; to: 1.0; duration: Style.duration(280); easing.type: Easing.InOutQuad }
+            onStopped: polkitFingerprintGlyph.opacity = polkitFingerprintGlyph.idleOpacity
+          }
+        }
       }
 
       Row {

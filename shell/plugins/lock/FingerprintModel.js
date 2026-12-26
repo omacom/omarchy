@@ -99,6 +99,43 @@ function parseFingerPresent(line) {
   return match[1] === "true"
 }
 
+// True when fprintd reports the reader is actively waiting for a finger,
+// false when verification stops, null for any other line.
+function parseFingerNeeded(line) {
+  var text = String(line || "")
+  if (text.indexOf("PropertiesChanged") === -1) return null
+  var match = /'finger-needed':\s*<(true|false)>/.exec(text)
+  if (!match) return null
+  return match[1] === "true"
+}
+
+// Parse fprintd's VerifyStatus signal lines from `gdbus monitor`:
+//   /net/reactivated/Fprint/Device/0: net.reactivated.Fprint.Device.VerifyStatus ('verify-match', true)
+// Returns "match", "reject", "error", or null.
+function parseVerifyStatus(line) {
+  var text = String(line || "")
+  if (text.indexOf("VerifyStatus") === -1) return null
+  var match = /'(verify-[a-z0-9-]+)'/.exec(text)
+  if (!match) return null
+  var status = match[1]
+  if (status === "verify-match") return "match"
+  if (status === "verify-disconnected" || status === "verify-unknown-error") return "error"
+  return "reject"
+}
+
+// True when fprintd exits or loses its D-Bus name, so indicators clear any
+// active/scanning state instead of staying wedged.
+function parseNameOwnerLost(line) {
+  var text = String(line || "")
+  if (text.indexOf("does not have an owner") !== -1) return true
+  if (text.indexOf("NameOwnerChanged") !== -1 &&
+      text.indexOf("net.reactivated.Fprint") !== -1 &&
+      /,\s*''\)\s*$/.test(text)) {
+    return true
+  }
+  return false
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     MATCH_RETRY_MS: MATCH_RETRY_MS,
@@ -121,6 +158,9 @@ if (typeof module !== "undefined") {
     MONITOR_RESTART_GRACE_EXITS: MONITOR_RESTART_GRACE_EXITS,
     monitorRestartDelayMs: monitorRestartDelayMs,
     parseFingerPresent: parseFingerPresent,
+    parseFingerNeeded: parseFingerNeeded,
+    parseVerifyStatus: parseVerifyStatus,
+    parseNameOwnerLost: parseNameOwnerLost,
     spannedSleep: spannedSleep,
     classifyProbe: classifyProbe,
     inResumeGrace: inResumeGrace,

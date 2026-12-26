@@ -134,6 +134,10 @@ auth required pam_unix.so
   'polkit reports no fingerprint when pam_fprintd is absent'
 )
 
+assert(polkit.supplementaryLooksRetry('Failed to match fingerprint'), 'polkit detects failed-to-match retry message')
+assert(polkit.supplementaryLooksRetry('Place your finger on the reader again — try again'), 'polkit detects try-again retry message')
+assert(!polkit.supplementaryLooksRetry('Place your right index finger on the fingerprint reader'), 'polkit does not treat initial prompt as a retry')
+
 // Auth completion, drive unlock completion, and Escape must drop the
 // exclusive-focus overlay immediately instead of holding it behind a timer.
 const fs = require('fs')
@@ -181,6 +185,15 @@ const makeScope = () => {
     responseVisible: false,
     failed: false,
     errorFlash: false,
+    fingerprintMode: false,
+    fingerprintReady: false,
+    fingerprintScanning: false,
+    fingerprintRejected: false,
+    lastFingerprintRejectAtMs: 0,
+    fpReadyFallbackTimer: { stop: () => {}, restart: () => {} },
+    fpScanTimer: { stop: () => {}, restart: () => {} },
+    fpRejectTimer: { stop: () => {}, restart: () => {} },
+    shakeAnimation: { shakes: 0, restart() { this.shakes += 1 } },
     passwordInput: { text: 'secret' },
     I18n: { t: key => key === 'polkit.unlockDrive' ? 'Unlock %1' : key },
     refreshLidState: () => {},
@@ -195,6 +208,9 @@ const makeScope = () => {
     extractFn('authorizationLabel'),
     extractFn('hideCancel'),
     extractFn('clearRequester'),
+    extractFn('resetFingerprintState'),
+    extractFn('triggerFingerprintReject'),
+    extractFn('applyFingerprintMonitorLine'),
     extractFn('resetSnapshot'),
     extractFn('syncFromFlow'),
     extractFn('nextDrive'),
@@ -293,6 +309,24 @@ const makeScope = () => {
   s.cancelRevealed = true
   s.beginFlow()
   assertEqual(s.cancelRevealed, false, 'preempting an active drive prompt with polkit resets cancelRevealed')
+}
+{
+  // Self-contained plugin check: PolkitAgent.qml must not import JS from
+  // sibling plugins, or omarchy-plugin-clone breaks the cloned polkit agent.
+  assert(!/import\s+["']\.\.\//.test(agentSource), 'PolkitAgent.qml has no cross-plugin relative imports')
+
+  // Debounce check: VerifyStatus (verify-no-match) and PAM supplementaryMessage
+  // arriving for the same failed touch must shake once, not twice; a fresh
+  // finger-present resets the guard for the next attempt.
+  const s = makeScope()
+  s.fingerprintMode = true
+  s.polkitAgent.flow = { message: 'auth', inputPrompt: '', supplementaryMessage: 'Failed to match fingerprint', isResponseRequired: false, responseVisible: false, failed: false }
+  s.applyFingerprintMonitorLine("/net/reactivated/Fprint/Device/0: net.reactivated.Fprint.Device.VerifyStatus ('verify-no-match', true)")
+  s.syncFromFlow()
+  assertEqual(s.shakeAnimation.shakes, 1, 'VerifyStatus and PAM retry message for the same failed touch shake once')
+  s.applyFingerprintMonitorLine("/net/reactivated/Fprint/Device/0: org.freedesktop.DBus.Properties.PropertiesChanged ('net.reactivated.Fprint.Device', {'finger-present': <true>}, @as [])")
+  s.applyFingerprintMonitorLine("/net/reactivated/Fprint/Device/0: net.reactivated.Fprint.Device.VerifyStatus ('verify-no-match', true)")
+  assertEqual(s.shakeAnimation.shakes, 2, 'a new finger touch followed by mismatch shakes again')
 }
 JS
 

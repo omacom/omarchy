@@ -1,6 +1,52 @@
+var FINGERPRINT_SCAN_TIMEOUT_MS = 4000
+var FINGERPRINT_REJECT_SHOW_MS = 1200
+
+function parseFingerPresent(line) {
+  var text = String(line || "")
+  if (text.indexOf("PropertiesChanged") === -1) return null
+  var match = /'finger-present':\s*<(true|false)>/.exec(text)
+  return match ? match[1] === "true" : null
+}
+
+function parseFingerNeeded(line) {
+  var text = String(line || "")
+  if (text.indexOf("PropertiesChanged") === -1) return null
+  var match = /'finger-needed':\s*<(true|false)>/.exec(text)
+  return match ? match[1] === "true" : null
+}
+
+function parseVerifyStatus(line) {
+  var text = String(line || "")
+  if (text.indexOf("VerifyStatus") === -1) return null
+  var match = /'(verify-[a-z0-9-]+)'/.exec(text)
+  if (!match) return null
+  if (match[1] === "verify-match") return "match"
+  if (match[1] === "verify-disconnected" || match[1] === "verify-unknown-error") return "error"
+  return "reject"
+}
+
+function parseNameOwnerLost(line) {
+  var text = String(line || "")
+  if (text.indexOf("does not have an owner") !== -1) return true
+  return text.indexOf("NameOwnerChanged") !== -1 &&
+    text.indexOf("net.reactivated.Fprint") !== -1 &&
+    /,\s*''\)\s*$/.test(text)
+}
+
 function promptLooksFingerprint(text) {
   var s = String(text || "").toLowerCase()
   return s.indexOf("finger") !== -1 || s.indexOf("fprint") !== -1 || s.indexOf("swipe") !== -1
+}
+
+function supplementaryLooksRetry(text) {
+  var s = String(text || "").toLowerCase()
+  if (!s) return false
+  return s.indexOf("failed to match") !== -1 ||
+    s.indexOf("try again") !== -1 ||
+    s.indexOf("not centered") !== -1 ||
+    s.indexOf("too short") !== -1 ||
+    s.indexOf("too fast") !== -1 ||
+    s.indexOf("verification timed out") !== -1
 }
 
 function fingerprintConfiguredFromPamConfig(raw) {
@@ -103,7 +149,14 @@ function authorizationLabel(message, tr, agentName) {
 
 if (typeof module !== "undefined") {
   module.exports = {
+    FINGERPRINT_SCAN_TIMEOUT_MS: FINGERPRINT_SCAN_TIMEOUT_MS,
+    FINGERPRINT_REJECT_SHOW_MS: FINGERPRINT_REJECT_SHOW_MS,
+    parseFingerPresent: parseFingerPresent,
+    parseFingerNeeded: parseFingerNeeded,
+    parseVerifyStatus: parseVerifyStatus,
+    parseNameOwnerLost: parseNameOwnerLost,
     promptLooksFingerprint: promptLooksFingerprint,
+    supplementaryLooksRetry: supplementaryLooksRetry,
     fingerprintConfiguredFromPamConfig: fingerprintConfiguredFromPamConfig,
     singleLine: singleLine,
     authorizationLabel: authorizationLabel,

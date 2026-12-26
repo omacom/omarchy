@@ -49,6 +49,7 @@ ShellRoot {
     if (!service) throw new Error(component.errorString())
     try {
       var retry = timer(service, 250, false)
+      var postResumeAbort = timer(service, 150, false)
       var reach = timer(service, 20000, false)
       var recheck = timer(service, 1000, false)
       service.lockRequested = true
@@ -153,8 +154,17 @@ ShellRoot {
       check(retry.interval === 40000, "input at the cap preserves the daemon's idle window")
 
       service.fingerprintAuthenticating = true
+      service.fingerprintAttemptReachedDevice = false
+      check(!service.fingerprintReady, "reader is not ready before the device prompt arrives")
+      service.noteFingerprintReachedDevice()
+      check(service.fingerprintReady, "reader is ready once the device prompt arrives")
+
+      service.fingerprintAttemptReachedDevice = false
       service.restartFingerprintAfterSleep()
-      check(!service.fingerprintAuthenticating, "resume settles an in-flight attempt")
+      check(postResumeAbort.running && service.fingerprintAuthenticating, "resume defers aborting an in-flight attempt so logind can wake fprintd first")
+      postResumeAbort.stop()
+      postResumeAbort.triggered()
+      check(!service.fingerprintAuthenticating && !service.fingerprintReady, "post-resume defer settles the in-flight attempt")
       check(service.fingerprintUnreachedStreak === 1 && !service.fingerprintUnavailable, "resume grace suppresses an unavailable notice")
       check(retry.running && retry.interval === 1000, "resume retries without retaining the capped wait")
       check(service.lockRequested, "resume never unlocks")

@@ -360,6 +360,11 @@ ShellRoot {
     root.scanView.fingerprintScanning = false
     root.scanView.fingerprintRejected = false
     root.assertTrue(root.scanIndicator.opacity === 1, "the icon is drawn whole once it all ends, at opacity " + root.scanIndicator.opacity)
+
+    root.scanView.fingerprintReady = false
+    root.assertTrue(Math.abs(root.scanIndicator.opacity - 0.15) < 0.01, "an unarmed reader dims the fingerprint icon, at opacity " + root.scanIndicator.opacity)
+    root.scanView.fingerprintReady = true
+    root.assertTrue(root.scanIndicator.opacity === 1, "an armed reader restores full opacity, at opacity " + root.scanIndicator.opacity)
     root.finishScan()
   }
 

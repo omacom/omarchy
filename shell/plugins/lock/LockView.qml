@@ -13,6 +13,8 @@ Item {
   property string backgroundVersionPrefix: "v"
   property size wallpaperDecodeSize: Qt.size(0, 0)
   property bool fingerprintConfigured: false
+  // The reader is armed and actively listening for a finger.
+  property bool fingerprintReady: true
   property bool fingerprintUnavailable: false
   // The reader has a finger and is matching it.
   property bool fingerprintScanning: false
@@ -284,6 +286,15 @@ Item {
         font.pixelSize: Math.round(root.fieldFontSize * 1.1)
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
+        // Dimmed until the reader is armed and listening for a finger.
+        readonly property real idleOpacity: (root.fingerprintReady || root.fingerprintUnavailable || root.fingerprintRejected) ? 1.0 : 0.15
+        opacity: idleOpacity
+        scale: (root.fingerprintScanning && !root.fingerprintRejected && !root.fingerprintUnavailable) ? 1.12 : 1.0
+        Behavior on scale {
+          enabled: !Style.reduceMotion
+          NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic }
+        }
+        onIdleOpacityChanged: if (!fingerprintPulse.running && !fingerprintRejectDip.running) opacity = idleOpacity
 
         // While the reader matches, the icon breathes: the finger was taken
         // and the verdict is on its way. The icon's brighter color carries that
@@ -291,6 +302,7 @@ Item {
         // the breath, so the red is seen even when the finger stays on the
         // reader and is matched again at once; the breath resumes after it.
         SequentialAnimation {
+          id: fingerprintPulse
           objectName: "fingerprintPulse"
           running: fingerprintIcon.visible && !root.fingerprintUnavailable && root.fingerprintScanning && !root.fingerprintRejected && !Style.reduceMotion
           loops: Animation.Infinite
@@ -298,7 +310,7 @@ Item {
           NumberAnimation { target: fingerprintIcon; property: "opacity"; to: 1.0; duration: Style.duration(420); easing.type: Easing.InOutQuad }
           // A rejection stops the breath and starts the dip from wherever the
           // breath left the icon; drawing it whole first would flash it.
-          onStopped: if (!root.fingerprintRejected) fingerprintIcon.opacity = 1
+          onStopped: if (!root.fingerprintRejected) fingerprintIcon.opacity = fingerprintIcon.idleOpacity
         }
 
         // A rejected finger dips the icon once, in red: every wrong finger
@@ -309,13 +321,13 @@ Item {
           objectName: "fingerprintRejectDip"
           NumberAnimation { target: fingerprintIcon; property: "opacity"; to: 0.3; duration: Style.duration(120); easing.type: Easing.OutCubic }
           NumberAnimation { target: fingerprintIcon; property: "opacity"; to: 1.0; duration: Style.duration(240); easing.type: Easing.OutCubic }
-          onStopped: fingerprintIcon.opacity = 1
+          onStopped: fingerprintIcon.opacity = fingerprintIcon.idleOpacity
         }
 
         Connections {
           target: root
           function onFingerprintRejectedChanged() {
-            if (!root.fingerprintRejected && !fingerprintRejectDip.running) fingerprintIcon.opacity = 1
+            if (!root.fingerprintRejected && !fingerprintRejectDip.running) fingerprintIcon.opacity = fingerprintIcon.idleOpacity
           }
           function onFingerprintRejectCountChanged() {
             if (!root.viewReady) return
@@ -323,7 +335,7 @@ Item {
               fingerprintRejectDip.restart()
             } else {
               fingerprintRejectDip.stop()
-              fingerprintIcon.opacity = 1
+              fingerprintIcon.opacity = fingerprintIcon.idleOpacity
             }
           }
         }

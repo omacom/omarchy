@@ -6,10 +6,17 @@ BarWidget {
   id: root
   moduleName: "omarchy.indicators"
 
-  readonly property var defaultIndicatorEntries: [ "PasswordlessSudo", "PasswordlessLogin", "ScreenRecording", "RemoteSession", "Reminder", "NightLight", "Dnd", "StayAwake" ]
+  readonly property var defaultIndicatorEntries: [ "Fingerprint", "PasswordlessSudo", "PasswordlessLogin", "ScreenRecording", "RemoteSession", "Reminder", "NightLight", "Dnd", "StayAwake" ]
   readonly property var indicatorEntries: indicatorEntriesFromSettings(settings)
   property var activeIndicatorIds: []
   property var indicatorActiveStates: ({})
+  property var indicatorSharedStates: ({})
+
+  function setIndicatorSharedState(id, state) {
+    var next = Object.assign({}, indicatorSharedStates)
+    next[id] = state
+    indicatorSharedStates = next
+  }
   property bool indicatorAreaHovered: false
   property var hoveredIndicatorItems: []
   readonly property bool indicatorItemHovered: hoveredIndicatorItems.length > 0
