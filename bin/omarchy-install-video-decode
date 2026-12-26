@@ -4,11 +4,12 @@
 
 set -euo pipefail
 
-# The Snapdragon video chip is a V4L2 decoder. Omarchy's aarch64 Chromium
-# compiles both VA-API and V4L2 (defaulting to VA-API) and needs ANGLE on GLES,
-# AcceleratedVideoDecoder, and PreferV4L2VideoAcceleration to use V4L2. Arch
-# Linux ARM's V4L2-only build ignores the extra feature flag. Other machines
-# keep Chromium's defaults.
+# The Snapdragon video chip is a V4L2 stateful codec (Qualcomm Iris).
+# Omarchy's aarch64 Chromium compiles both VA-API and V4L2 (defaulting to
+# VA-API) and needs ANGLE on GLES, AcceleratedVideoDecoder, and
+# PreferV4L2VideoAcceleration to use V4L2. Upstream Google Chrome on Linux
+# ARM64 is VA-API-only and uses qcom-va-driver (msm_drv_video.so), which needs
+# --ignore-gpu-blocklist and VaapiIgnoreDriverChecks on Freedreno/MSM.
 
 # Chromium's launcher splits each line into arguments, so a switch can share a
 # line with others or end in a comment. Look for switches with comments removed.
@@ -34,10 +35,14 @@ setup_chromium() {
     if ! chromium_args "$conf" | grep -E -- '(^|[[:space:]])--use-angle=' >/dev/null; then
       append_line "$conf" '--use-angle=gles-egl' || status=$?
     fi
+    if ! chromium_args "$conf" | grep -E -- '(^|[[:space:]])--ignore-gpu-blocklist([[:space:]]|$)' >/dev/null; then
+      append_line "$conf" '--ignore-gpu-blocklist' || status=$?
+    fi
   done
 
   omarchy-chromium-add-feature AcceleratedVideoDecoder || status=$?
   omarchy-chromium-add-feature PreferV4L2VideoAcceleration || status=$?
+  omarchy-chromium-add-feature VaapiIgnoreDriverChecks || status=$?
   return "$status"
 }
 

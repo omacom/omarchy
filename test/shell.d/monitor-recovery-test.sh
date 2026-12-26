@@ -95,3 +95,23 @@ pass "unanswered monitor recheck keeps Laptop Display Off"
 OMARCHY_TEST_DISPLAY_TURNED_ON=1 recover "$undocked"
 [[ ! -e $flag && ! -e $woke ]] || fail "recovery woke displays after the user already turned the panel on"
 pass "recovery leaves an already restored laptop display alone"
+
+mirror="$external_tmp/.local/state/omarchy/toggles/hypr/internal-monitor-mirror.lua"
+mkdir -p "$(dirname "$mirror")"
+echo "saved" >"$mirror"
+printf '#!/bin/bash\necho reload >>"$HOME/reloads"\n' >"$external_tmp/omarchy-restart-hyprctl"
+chmod +x "$external_tmp/omarchy-restart-hyprctl"
+
+recover_mirror() {
+  HOME="$external_tmp" PATH="$external_tmp:$ROOT/bin:$PATH" OMARCHY_TEST_MONITORS="$1" \
+    "$ROOT/bin/omarchy-hyprland-monitor-internal-mirror" recover
+}
+
+OMARCHY_TEST_HYPRCTL_FAIL=1 recover_mirror ''
+recover_mirror '[{"name":"HDMI-A-1","disabled":false}]'
+[[ -f $mirror && $(<"$mirror") == "saved" && ! -e $external_tmp/reloads ]] ||
+  fail "mirror recovery keeps the rule when Hyprland is unreachable or still sees an external monitor"
+recover_mirror '[{"name":"FALLBACK","disabled":false}]'
+[[ ! -e $mirror && -s $external_tmp/reloads ]] || fail "mirror recovery clears the rule after a confirmed unplug"
+pass "mirror recovery waits for a confirmed unplug"
+
