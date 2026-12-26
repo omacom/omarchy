@@ -463,15 +463,19 @@ def set_up_first_voice(language: str) -> int:
     return setup_with_notifications(language, finish=lambda: _set_up_brain(language))
 
 
-def _set_up_brain(language: str) -> None:
-  """Download the model that answers, if it's to be one on this machine. Without it an agent answers, where there is one."""
+def _set_up_brain(language: str) -> str:
+  """Download the model that answers, if it's to be one on this machine. Without it an agent answers, and where there is none
+  this says what is missing."""
   status = voice_model_status()
   recipe = next(iter(_voice_recipes(status)), None)
   if recipe and recipe not in status.get("models", {}) and load_brain_preference().route == "local":
     replace_setup_notification(
       voice_phrase(language, "voice.settingUp"), voice_phrase(language, "voice.brainDownloading", recipe), options=("--transient",),
     )
-    subprocess.run(["omarchy-local-ai", "use", "--for-voice", recipe], stdin=subprocess.DEVNULL, capture_output=True)
+    done = subprocess.run(["omarchy-local-ai", "use", "--for-voice", recipe], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if done.returncode and not _resolve_default_agent_id():
+      return (done.stderr.strip().splitlines() or [voice_phrase(language, "voice.brainUnavailable")])[-1]
+  return ""
 
 
 def explain_not_ready(report: dict) -> None:

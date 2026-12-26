@@ -172,8 +172,8 @@ def blocked_start(language, output):
   return output[-1] if output else voice_phrase(language, "voice.speechUnavailable", voice_locale(language).get("name", language))
 
 
-def setup_with_notifications(language, finish=lambda: None):
-  """`finish` is what else has to be there before it is called ready."""
+def setup_with_notifications(language, finish=lambda: ""):
+  """`finish` sets up what else has to be there before it is called ready, and says what is missing if it could not."""
   name = voice_locale(language).get("name", language)
   notify_installing(language)
   try:
@@ -184,13 +184,11 @@ def setup_with_notifications(language, finish=lambda: None):
     )
   except OSError as exc:
     result = subprocess.CompletedProcess([], 1, "", str(exc))
-  if result.returncode == 0:
-    finish()
   output = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", "\n".join((result.stdout, result.stderr))).strip().splitlines()
   if result.returncode != 0:
     reason = next((line for line in reversed(output) if line.startswith("Error:")), output[-1] if output else "")
     replace_setup_notification(voice_phrase(language, "voice.setupFailed"), reason, finished=True, options=("-u", "critical"))
-  elif blocked := blocked_start(language, output):
+  elif blocked := finish() or blocked_start(language, output):
     replace_setup_notification(voice_phrase(language, "voice.modelMissing"), blocked, finished=True, options=("--sticky",))
   else:
     # Setup can succeed while the departing model is still in use.
