@@ -170,5 +170,5 @@ pass "nouveau keeps the workaround for an unplugged display connector"
   [[ -d $HOME/.codex/skills/omarchy ]] || fail "relative checkout yields working skill links"
   mkdir -p empty/default/agents/skills
   "$ROOT/bin/omarchy-agent-skills-link" empty
-  [[ ! -L "$HOME/.codex/skills/*" ]] || fail "an empty checkout must not install a literal wildcard"
+  [[ ! -L $HOME/.codex/skills/* ]] || fail "an empty checkout must not install a literal wildcard"
 )
