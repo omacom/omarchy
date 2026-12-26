@@ -221,13 +221,14 @@ pass "argument-less toggle commands handle help and reject bogus arguments witho
 
 printf '#!/bin/bash\n[[ $1 == "-q" ]]\n' >"$guard_bin/omarchy-shell"
 printf '#!/bin/bash\nexit 1\n' >"$guard_bin/systemctl"
-cp "$guard_bin/systemctl" "$guard_bin/omarchy-hyprland-toggle"
 export GUARD_SIDE_EFFECTS="$side_effects" PATH="$guard_bin:$PATH"
 HOME="$guard_home" omarchy-toggle-notification-silencing && fail "indicator refresh cannot hide a failed DND toggle"
 HOME="$guard_home" omarchy-toggle-crash-capture && fail "a failed service stop propagates"
 mv "$guard_home/.local/state/omarchy/toggles" "$guard_home/saved"
 touch "$guard_home/.local/state/omarchy/toggles"
 HOME="$guard_home" omarchy-toggle-screensaver 2>/dev/null && fail "a failed flag write propagates"
-cpu_session omarchy-toggle-animations on && fail "a failed animation toggle propagates"
+# A directory in the flag's place makes the real rm fail even as root.
+mkdir -p "$animations_flag"
+cpu_session omarchy-toggle-animations on 2>/dev/null && fail "a failed animation flag removal propagates"
 [[ ! -e $without_gpu && ! -s $side_effects ]] || fail "failed toggles leave no override or success notification"
 pass "toggle failures propagate without announcing success"
