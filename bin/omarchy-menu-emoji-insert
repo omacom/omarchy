@@ -32,6 +32,78 @@ emoji="${1:-}"
 
 [[ -n $emoji ]] || exit
 
+cleanup() {
+  if [[ -n $copy_pid ]]; then
+    kill "$copy_pid" 2>/dev/null || true
+    wait "$copy_pid" 2>/dev/null || true
+  fi
+}
+
+trap cleanup EXIT
+
+start_wl_copy() {
+  wl-copy --type text/plain --sensitive --foreground -- "$emoji" </dev/null >/dev/null 2>&1 &
+  copy_pid=$!
+}
+
+clipboard_matches() {
+  local got status
+  got=$(
+    timeout 0.2 wl-paste --type text/plain --no-newline 2>/dev/null
+    status=$?
+    printf x
+    exit "$status"
+  ) || return 1
+  [[ $got == "${emoji}x" ]]
+}
+
+ensure_clipboard_ready() {
+  local try attempt waited=false
+
+  for try in 1 2; do
+    if [[ -z $copy_pid ]] || ! kill -0 "$copy_pid" 2>/dev/null; then
+      start_wl_copy
+      waited=true
+    fi
+
+    for attempt in {1..75}; do
+      if ! kill -0 "$copy_pid" 2>/dev/null; then
+        break
+      fi
+      if clipboard_matches; then
+        if [[ $waited == "true" ]] || (( attempt > 1 )); then
+          sleep 0.05
+        fi
+        return 0
+      fi
+      sleep 0.02
+    done
+
+    if kill -0 "$copy_pid" 2>/dev/null; then
+      return 1
+    fi
+  done
+
+  return 1
+}
+
+wait_for_overlay_close() {
+  local layers attempt
+
+  layers=$(hyprctl layers -j 2>/dev/null) || {
+    sleep 0.15
+    return 0
+  }
+
+  for attempt in {1..25}; do
+    jq -e 'any(.. | objects; .namespace? == "omarchy-emojis")' <<<"$layers" >/dev/null 2>&1 || break
+    sleep 0.02
+    layers=$(hyprctl layers -j 2>/dev/null) || break
+  done
+
+  sleep 0.05
+}
+
 refocus_window() {
   local target=${1,,}
   local active
@@ -50,13 +122,11 @@ refocus_window() {
   sleep 0.05
 }
 
-printf '%s' "$emoji" | wl-copy --type text/plain --sensitive --foreground &
-copy_pid=$!
-
-sleep 0.15
+start_wl_copy
+wait_for_overlay_close
 refocus_window "$target_window"
+ensure_clipboard_ready || exit 1
+
 hyprctl dispatch 'o.universal_paste' >/dev/null 2>&1 ||
   wtype -M shift -k Insert -m shift 2>/dev/null || true
-sleep 0.25
-
-kill "$copy_pid" 2>/dev/null || true
+sleep 0.3

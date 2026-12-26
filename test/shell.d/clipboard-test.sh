@@ -910,6 +910,9 @@ if [[ ${1:-} == "dispatch" ]]; then
   if [[ ${2:-} == "o.universal_paste" && ${HYPR_FAIL_UNIVERSAL_PASTE:-0} == "1" ]]; then
     exit 7
   fi
+  if [[ ${2:-} == "o.universal_paste" && -n ${PASTE_SNAPSHOT_OUT:-} && -f ${WL_COPY_OUT:-} ]]; then
+    cat "$WL_COPY_OUT" >"$PASTE_SNAPSHOT_OUT"
+  fi
   printf 'dispatch:%s\n' "$2" >>"${EVENT_LOG}"
   exit 0
 fi
@@ -923,10 +926,75 @@ printf 'wtype:%s\n' "$*" >>"${EVENT_LOG}"
 EOF
 chmod +x "$TMPDIR/bin/wtype"
 
+# Foreground-capable wl-copy / wl-paste stubs for emoji-insert timing & focus tests.
+emoji_bin="$TMPDIR/emoji-bin"
+mkdir -p "$emoji_bin"
+ln -s "$TMPDIR/bin/hyprctl" "$emoji_bin/hyprctl"
+ln -s "$TMPDIR/bin/wtype" "$emoji_bin/wtype"
+
+cat >"$emoji_bin/wl-copy" <<'EOF'
+#!/bin/bash
+mode="${WL_COPY_MODE:-normal}"
+count_file="${WL_COPY_COUNT_FILE:-}"
+run=1
+if [[ -n $count_file ]]; then
+  if [[ -f $count_file ]]; then
+    run=$(( $(<"$count_file") + 1 ))
+  fi
+  printf '%s' "$run" >"$count_file"
+fi
+
+value=""
+while (( $# > 0 )); do
+  case "$1" in
+    --type) shift 2 ;;
+    --sensitive|--foreground) shift ;;
+    --) shift; value="${1:-}"; break ;;
+    *) value="$1"; break ;;
+  esac
+done
+
+write_clipboard() {
+  local tmp="${WL_COPY_OUT}.tmp.$$"
+  printf '%s' "$1" >"$tmp"
+  mv -f "$tmp" "$WL_COPY_OUT"
+}
+
+case "$mode" in
+  fail)
+    exit 1
+    ;;
+  delayed)
+    sleep 0.25
+    write_clipboard "$value"
+    exec sleep 5
+    ;;
+  steal-once)
+    if (( run == 1 )); then
+      exit 0
+    fi
+    write_clipboard "$value"
+    exec sleep 5
+    ;;
+  *)
+    write_clipboard "$value"
+    exec sleep 5
+    ;;
+esac
+EOF
+
+cat >"$emoji_bin/wl-paste" <<'EOF'
+#!/bin/bash
+[[ -f ${WL_COPY_OUT:-} ]] || exit 1
+cat "$WL_COPY_OUT"
+EOF
+chmod +x "$emoji_bin/wl-copy" "$emoji_bin/wl-paste"
+
 event_log="$TMPDIR/refocus-events"
 
 : >"$event_log"
-HYPR_ACTIVE_WINDOW="0xdead" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$TMPDIR/bin:$PATH" \
+rm -f "$TMPDIR/copied-emoji"
+HYPR_ACTIVE_WINDOW="0xdead" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$emoji_bin:$PATH" \
   "$ROOT/bin/omarchy-menu-emoji-insert" --window beef "😀"
 [[ $(<"$TMPDIR/copied-emoji") == "😀" ]] || fail "emoji insert copies emoji with --window"
 [[ $(<"$event_log") == $'dispatch:hl.dsp.focus({ window = "address:0xbeef" })\ndispatch:o.universal_paste' ]] ||
@@ -934,25 +1002,64 @@ HYPR_ACTIVE_WINDOW="0xdead" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-e
 pass "emoji insert refocuses target window and dispatches universal paste when focus moved"
 
 : >"$event_log"
-HYPR_ACTIVE_WINDOW="0xbeef" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$TMPDIR/bin:$PATH" \
+rm -f "$TMPDIR/copied-emoji"
+HYPR_ACTIVE_WINDOW="0xbeef" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$emoji_bin:$PATH" \
   "$ROOT/bin/omarchy-menu-emoji-insert" --window 0xBEEF "😀"
 [[ $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
   fail "emoji insert skips refocus when target window is already focused" "$(<"$event_log")"
 pass "emoji insert skips refocus when target window is already focused"
 
 : >"$event_log"
-HYPR_ACTIVE_WINDOW="0xbeef" HYPR_FAIL_UNIVERSAL_PASTE="1" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$TMPDIR/bin:$PATH" \
+rm -f "$TMPDIR/copied-emoji"
+HYPR_ACTIVE_WINDOW="0xbeef" HYPR_FAIL_UNIVERSAL_PASTE="1" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$emoji_bin:$PATH" \
   "$ROOT/bin/omarchy-menu-emoji-insert" --window 0xBEEF "😀"
 [[ $(<"$event_log") == "wtype:-M shift -k Insert -m shift" ]] ||
   fail "emoji insert falls back to Shift+Insert when o.universal_paste is unavailable" "$(<"$event_log")"
 pass "emoji insert falls back to Shift+Insert when o.universal_paste is unavailable"
 
 : >"$event_log"
-HYPR_ACTIVE_WINDOW="0xdead" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$TMPDIR/bin:$PATH" \
+rm -f "$TMPDIR/copied-emoji"
+HYPR_ACTIVE_WINDOW="0xdead" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$emoji_bin:$PATH" \
   "$ROOT/bin/omarchy-menu-emoji-insert" --window 'bad;id' "😀"
 [[ $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
   fail "emoji insert ignores malformed --window address" "$(<"$event_log")"
 pass "emoji insert ignores malformed --window address"
+
+# Cold/slow wl-copy must become visible in the clipboard before paste fires,
+# rather than pasting whatever was previously in the clipboard.
+: >"$event_log"
+rm -f "$TMPDIR/pasted-snapshot"
+printf 'stale clipboard' >"$TMPDIR/copied-emoji"
+HYPR_ACTIVE_WINDOW="0xbeef" EVENT_LOG="$event_log" PASTE_SNAPSHOT_OUT="$TMPDIR/pasted-snapshot" \
+  WL_COPY_MODE="delayed" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$emoji_bin:$PATH" \
+  "$ROOT/bin/omarchy-menu-emoji-insert" --window 0xBEEF "🚀"
+[[ $(<"$TMPDIR/pasted-snapshot") == "🚀" ]] ||
+  fail "emoji insert pasted before delayed wl-copy updated the clipboard" "$(<"$TMPDIR/pasted-snapshot")"
+[[ $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
+  fail "emoji insert dispatches paste once delayed wl-copy is ready" "$(<"$event_log")"
+pass "emoji insert waits for slow wl-copy instead of pasting stale clipboard"
+
+# If the first wl-copy loses ownership before paste, re-offer once and paste.
+: >"$event_log"
+rm -f "$TMPDIR/copied-count"
+printf 'stale clipboard' >"$TMPDIR/copied-emoji"
+HYPR_ACTIVE_WINDOW="0xbeef" EVENT_LOG="$event_log" WL_COPY_MODE="steal-once" WL_COPY_COUNT_FILE="$TMPDIR/copied-count" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$emoji_bin:$PATH" \
+  "$ROOT/bin/omarchy-menu-emoji-insert" --window 0xBEEF "🎯"
+[[ $(<"$TMPDIR/copied-emoji") == "🎯" ]] || fail "emoji insert retries wl-copy after losing ownership"
+[[ $(<"$TMPDIR/copied-count") == "2" ]] || fail "emoji insert re-invoked wl-copy once"
+[[ $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
+  fail "emoji insert pastes after recovering clipboard ownership" "$(<"$event_log")"
+pass "emoji insert retries wl-copy once if clipboard ownership is lost before paste"
+
+# If wl-copy fails, abort without pasting stale clipboard contents.
+: >"$event_log"
+printf 'stale clipboard' >"$TMPDIR/copied-emoji"
+rc=0
+HYPR_ACTIVE_WINDOW="0xbeef" EVENT_LOG="$event_log" WL_COPY_MODE="fail" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$emoji_bin:$PATH" \
+  "$ROOT/bin/omarchy-menu-emoji-insert" --window 0xBEEF "🔥" || rc=$?
+(( rc != 0 )) || fail "emoji insert exits non-zero when wl-copy fails"
+[[ ! -s $event_log ]] || fail "emoji insert does not dispatch paste when wl-copy fails" "$(<"$event_log")"
+pass "emoji insert aborts without pasting stale clipboard when wl-copy fails"
 
 printf '[{"type":"text","text":"hello"}]\n' >"$TMPDIR/home/.local/state/omarchy/clipboard-history.json"
 : >"$event_log"
