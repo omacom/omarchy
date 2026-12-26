@@ -1,3 +1,21 @@
+# Drives are mounted when plugged in. Formatting refuses a mounted drive, and an
+# image written to one is damaged by whatever its old filesystem still writes.
+_free_drive() {
+  local mounts device mountpoint
+
+  mounts=$(lsblk -nrpo NAME,MOUNTPOINTS "$1") || return 1
+  while read -r device mountpoint; do
+    [[ $mountpoint == /run/media/* ]] || continue
+    omarchy-drive-unmount "$device" || return 1
+  done <<<"$mounts"
+
+  mounts=$(lsblk -nro MOUNTPOINTS "$1") || return 1
+  if [[ -n $mounts ]]; then
+    echo "Error: $1 is still in use."
+    return 1
+  fi
+}
+
 # Write iso file to sd card
 iso2sd() {
   if (( $# < 1 )); then
@@ -35,7 +53,9 @@ iso2sd() {
     return 1
   fi
 
-  sudo dd bs=4M status=progress oflag=sync if="$iso" of="$drive"
+  _free_drive "$drive" || return 1
+
+  sudo dd bs=4M status=progress oflag=sync if="$iso" of="$drive" || return 1
   sudo eject "$drive"
 }
 
@@ -54,6 +74,7 @@ format-drive() {
     read -rp "Are you sure you want to continue? (y/N): " confirm
 
     if [[ $confirm =~ ^[Yy]$ ]]; then
+      _free_drive "$1" || return 1
       sudo wipefs -a "$1" || { echo "Error: failed to wipe $1."; return 1; }
       sudo dd if=/dev/zero of="$1" bs=1M count=100 status=progress || { echo "Error: failed to zero $1."; return 1; }
       sudo parted -s "$1" mklabel gpt mkpart primary 1MiB 100% set 1 msftdata on || { echo "Error: failed to partition $1."; return 1; }
