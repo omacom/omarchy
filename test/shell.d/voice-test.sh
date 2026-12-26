@@ -3141,10 +3141,10 @@ from unittest.mock import patch
 from omarchy_voice.language import voice_phrase
 from omarchy_voice.voice_setup import dismiss_ready
 
-with patch("subprocess.run", side_effect=TimeoutExpired("omarchy-notification-dismiss", 3)) as dismiss:
+with patch("subprocess.run", side_effect=TimeoutExpired("omarchy-shell", 3)) as dismiss:
   dismiss_ready()
   # The title it was shown with, though the language may have changed since.
-  assert dismiss.call_args.args[0] == ["omarchy-notification-dismiss", voice_phrase("en", "voice.modelMissing")]
+  assert dismiss.call_args.args[0] == ["omarchy-shell", "-q", "notifications", "dismissExact", "omarchy-action", voice_phrase("en", "voice.modelMissing")]
 PY
 
 # Nor when the installed model has to wait for memory, or readiness can't be checked, and an unwritable record doesn't stop setup

@@ -125,7 +125,7 @@ def dismiss_ready():
     summary = record.read_text().partition(" finished ")[2]  # as it was shown, whatever the language is now
     if summary:
       record.unlink()
-      subprocess.run(["omarchy-notification-dismiss", summary], capture_output=True, timeout=3)
+      subprocess.run(["omarchy-shell", "-q", "notifications", "dismissExact", "omarchy-action", summary], capture_output=True, timeout=3)
 
 
 def offer_first_setup(language):
