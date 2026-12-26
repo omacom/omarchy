@@ -84,6 +84,8 @@ elif [[ $NEW_MODE == "$(omarchy-hyprland-workspace-layout-default)" ]] && rm -f 
   # change of the default reaches it too.
   notify_layout "$SET_MESSAGE"
 elif mkdir -p "$MODES_DIR" && printf '%s\n' "$APPLY" >"$MODE_FILE"; then
+  # Kept through a theme with a layout too, by omarchy-theme-set-layout.
+  cp "$MODE_FILE" "$HOME/.local/state/omarchy/theme-layout/own/" 2>/dev/null
   notify_layout "$SET_MESSAGE"
 else
   # The mode is on screen but nothing will bring it back, and the next press
