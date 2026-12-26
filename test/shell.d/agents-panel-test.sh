@@ -57,11 +57,18 @@ JS
 run_node_test <<'JS'
 const fs = require('fs')
 const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
-const panelRoot = { nowMs: Date.now() }
+const panelRoot = {
+  nowMs: Date.now(),
+  clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v))
+}
 const start = source.indexOf('function windowIsLong')
-const end = source.indexOf('function resetMsFor')
+const end = source.indexOf('function formatDuration')
 assert(start > 0 && end > start, 'agents panel exposes its limit-window helpers')
-eval(source.slice(start, end).replaceAll('root.nowMs', 'panelRoot.nowMs'))
+eval(source.slice(start, end).replaceAll('root.nowMs', 'panelRoot.nowMs').replaceAll('root.clamp', 'panelRoot.clamp'))
+
+const FIVE_HOURS = 5 * 3600 * 1000
+const ONE_WEEK = 7 * 24 * 3600 * 1000
+const THIRTY_DAYS = 30 * 24 * 3600 * 1000
 
 assertDeepEqual(
   limitWindows({ limits: [
@@ -69,15 +76,15 @@ assertDeepEqual(
     { label: 'Opus 5 (1M context) Weekly', title: 'Opus 5 (1M context) Weekly', percent: 0.42, resetsAt: '' }
   ] }),
   [
-    { title: 'Session', percent: 0.78, resetAt: '' },
-    { title: 'Opus 5 (1M context) Weekly', percent: 0.42, resetAt: '' }
+    { title: 'Session', percent: 0.78, resetAt: '', spanMs: FIVE_HOURS },
+    { title: 'Opus 5 (1M context) Weekly', percent: 0.42, resetAt: '', spanMs: ONE_WEEK }
   ],
   'agents panel titles a limit off the collector when it states one'
 )
 
 assertDeepEqual(
   limitWindows({ limits: [{ label: 'Weekly (7-day)', percent: 0.12, resetsAt: '' }] }),
-  [{ title: 'Weekly', percent: 0.12, resetAt: '' }],
+  [{ title: 'Weekly', percent: 0.12, resetAt: '', spanMs: ONE_WEEK }],
   'agents panel still reads a window out of a label that carries no title'
 )
 
@@ -85,8 +92,41 @@ const resetAt = new Date(panelRoot.nowMs + 1000).toISOString()
 const measured = { limits: [{ label: 'Session (5-hour)', percent: 0.78, resetsAt: resetAt }] }
 assertEqual(limitWindows(measured)[0].percent, 0.78, 'usage remains until the reset time')
 panelRoot.nowMs += 1000
-assertDeepEqual(limitWindows(measured), [{ title: 'Session', percent: 0, resetAt: '' }], 'usage resets at the deadline while the panel stays open')
+assertDeepEqual(limitWindows(measured), [{ title: 'Session', percent: 0, resetAt: '', spanMs: FIVE_HOURS }], 'usage resets at the deadline while the panel stays open')
 assertEqual(measured.limits[0].percent, 0.78, 'display reset leaves the measured record intact')
+
+// Expected pace tracks linear progress across 5-hour session and 7-day weekly
+// windows, and stays hidden when the reset or span isn't eligible.
+assertEqual(
+  expectedPercentFor(limitWindow('Session (5-hour)', 0.4, new Date(panelRoot.nowMs + FIVE_HOURS / 4).toISOString())),
+  0.75,
+  'expected pace computes elapsed fraction for a 5-hour session window'
+)
+assertEqual(
+  expectedPercentFor(limitWindow('Weekly (7-day)', 0.2, new Date(panelRoot.nowMs + ONE_WEEK / 2).toISOString())),
+  0.5,
+  'expected pace computes elapsed fraction for a 7-day weekly window'
+)
+assertEqual(
+  expectedPercentFor(limitWindow('Session (5-hour)', 0.4, '')),
+  -1,
+  'expected pace stays hidden without a reset time'
+)
+assertEqual(
+  expectedPercentFor(limitWindow('30m window', 0.4, new Date(panelRoot.nowMs + 15 * 60 * 1000).toISOString())),
+  -1,
+  'expected pace stays hidden for non-5h/7d windows'
+)
+assertEqual(
+  expectedPercentFor(limitWindow('Session (5-hour)', 0, new Date(panelRoot.nowMs + FIVE_HOURS + 5 * 1000).toISOString())),
+  0,
+  'expected pace clamps minor server clock skew on a freshly reset window to 0'
+)
+assertEqual(
+  expectedPercentFor(limitWindow('Session (5-hour)', 0.4, new Date(panelRoot.nowMs + FIVE_HOURS + 60 * 1000).toISOString())),
+  -1,
+  'expected pace stays hidden when remaining time exceeds window span'
+)
 
 // A model's weekly allowance rides under the Weekly row; one whose window has
 // no row of its own keeps a row.
@@ -98,9 +138,9 @@ assertDeepEqual(
     { label: 'Opus Monthly', title: 'Opus Monthly', percent: 0.5, resetsAt: '' }
   ] }),
   [
-    { title: 'Session', percent: 0.94, resetAt: '', scoped: [] },
-    { title: 'Weekly', percent: 0.25, resetAt: 'w', scoped: [{ title: 'Fable', percent: 0.09, resetAt: 'w' }] },
-    { title: 'Opus Monthly', percent: 0.5, resetAt: '', scoped: [] }
+    { title: 'Session', percent: 0.94, resetAt: '', spanMs: FIVE_HOURS, scoped: [] },
+    { title: 'Weekly', percent: 0.25, resetAt: 'w', spanMs: ONE_WEEK, scoped: [{ title: 'Fable', percent: 0.09, resetAt: 'w' }] },
+    { title: 'Opus Monthly', percent: 0.5, resetAt: '', spanMs: THIRTY_DAYS, scoped: [] }
   ],
   'agents panel shows a model-scoped window under the window it runs on'
 )
@@ -113,7 +153,7 @@ assertDeepEqual(
     { label: 'Weekly (7-day)', title: 'Weekly', percent: 0.6, resetsAt: '' },
     { label: 'Claude/GPT Weekly', title: 'Claude/GPT Weekly', percent: 1, resetsAt: '' }
   ] }),
-  { title: 'Weekly', percent: 0.6, resetAt: '', scoped: [{ title: 'Claude/GPT', percent: 1, resetAt: '' }] },
+  { title: 'Weekly', percent: 0.6, resetAt: '', spanMs: ONE_WEEK, scoped: [{ title: 'Claude/GPT', percent: 1, resetAt: '' }] },
   'agents panel judges room by the rows, not a model-scoped allowance under one'
 )
 assertEqual(
