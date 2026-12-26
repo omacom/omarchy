@@ -17,6 +17,28 @@ export ROOT
 # shared module from it.
 export OMARCHY_PATH=$ROOT
 
+# Put any Go core built under cmd/ on PATH for every shell test. CI builds them
+# before booting the VM (which has no Go); locally we build lazily under a lock.
+for _omarchy_go_mod in "$ROOT"/cmd/*/go.mod; do
+  [[ -f $_omarchy_go_mod ]] || continue
+  _omarchy_go_dir="${_omarchy_go_mod%/go.mod}"
+  _omarchy_go_bin="$_omarchy_go_dir/build/${_omarchy_go_dir##*/}-core"
+  if command -v go >/dev/null && [[ ! -x $_omarchy_go_bin || -n $(find "$_omarchy_go_dir" -maxdepth 3 \( -name '*.go' -o -name 'go.mod' \) -newer "$_omarchy_go_bin" 2>/dev/null) ]]; then
+    mkdir -p "$_omarchy_go_dir/build"
+    (
+      flock -x 9
+      if [[ ! -x $_omarchy_go_bin || -n $(find "$_omarchy_go_dir" -maxdepth 3 \( -name '*.go' -o -name 'go.mod' \) -newer "$_omarchy_go_bin" 2>/dev/null) ]]; then
+        _omarchy_go_tmp="$_omarchy_go_bin.$$"
+        (cd "$_omarchy_go_dir" && CGO_ENABLED=0 go build -trimpath -o "$_omarchy_go_tmp" .) && mv -f "$_omarchy_go_tmp" "$_omarchy_go_bin" || { rm -f "$_omarchy_go_tmp"; exit 1; }
+      fi
+    ) 9>"$_omarchy_go_dir/build/.lock"
+  fi
+  if [[ -x $_omarchy_go_bin && :$PATH: != *":$_omarchy_go_dir/build:"* ]]; then
+    export PATH="$_omarchy_go_dir/build:$PATH"
+  fi
+done
+unset _omarchy_go_mod _omarchy_go_dir _omarchy_go_bin _omarchy_go_tmp
+
 # Commands print user-facing text in the language picked under Setup >
 # Language, so pin tests to English (a missing file means English) rather than
 # whatever the machine running them is set to. Tests of other languages point
