@@ -78,6 +78,21 @@ function nextClockFormat(ring, current) {
   return ring[(index + 1) % ring.length]
 }
 
+// One click of the format ring: returns the settings to write, or null when
+// there is nothing to advance. `format` moves to the next ring entry; when the
+// walk leaves a custom format, `alt` takes it over so the next ring still has
+// it. The write replaces the only copy of the custom pattern otherwise. A
+// custom formatAlt is left alone.
+function nextClockFormatSettings(configured, configuredAlt, presets) {
+  var list = presets || []
+  var current = String(configured === undefined || configured === null ? "" : configured)
+  var alt = String(configuredAlt === undefined || configuredAlt === null ? "" : configuredAlt)
+  var next = nextClockFormat(clockFormatRing(current, alt, list), current)
+  if (next === "" || next === current) return null
+  if (current !== "" && list.indexOf(current) === -1 && (alt === "" || list.indexOf(alt) !== -1)) alt = current
+  return { format: next, alt: alt }
+}
+
 // Two-digit ISO week, substituted into a format's 'ww' token before Qt
 // formats it -- Qt has no ISO week specifier of its own.
 function isoWeekLiteral(year, month, day) {
@@ -320,6 +335,7 @@ if (typeof module !== "undefined") {
     clockNeedsSeconds: clockNeedsSeconds,
     clockFormatRing: clockFormatRing,
     nextClockFormat: nextClockFormat,
+    nextClockFormatSettings: nextClockFormatSettings,
     isoWeekLiteral: isoWeekLiteral
   }
 }
