@@ -73,6 +73,7 @@ assert os.stat(browserd.home()).st_mode & 0o777 == 0o700
 # It is the person's default browser, each with a profile of its own, or one that can be driven where theirs cannot.
 from unittest.mock import patch as patched
 for default, installed, chosen in (("chromium.desktop", {"google-chrome-stable", "chromium"}, "chromium"), ("firefox.desktop", {"chromium", "firefox", "brave"}, "chromium"),
+                                   ("firefox.desktop", {"chromium", "google-chrome-stable"}, "chromium"),
                                    ("brave-browser.desktop", {"google-chrome-stable", "brave"}, "brave"), ("chromium.desktop", {"google-chrome-stable"}, "google-chrome-stable")):
   with patched.object(browserd.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, default + "\n")), \
        patched.object(browserd.shutil, "which", side_effect=lambda name: name in installed):
@@ -1083,6 +1084,10 @@ with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
   join_tab = browser.Tab(browser.Connection(start=False))
   assert join_tab.js("document.getElementById('p').value === document.getElementById('q').value && document.getElementById('p').value") == kept
   assert join_tab.js("getComputedStyle(document.getElementById('q')).webkitTextSecurity") == "disc", "a screenshot would show it"
+  join_tab.js("delete window.__omarchy.said")
+  with patch.object(browser, "PAGE_JS_OF", "updated"):
+    assert kept not in json.dumps(run("controls")), "a page script update lost the password mark"
+    assert join_tab.js("typeof window.__omarchy.said") == "function"
   join_tab.conn.sock.close()
   for field in ("Current autocomplete", "Current password", "Pass", "Card number"):
     try:
