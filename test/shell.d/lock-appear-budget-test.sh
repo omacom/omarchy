@@ -7,7 +7,7 @@
 # session and need a password to leave). The real lock-before-suspend
 # path is bounded separately by omarchy-system-sleep-lock and its
 # sleep-lock test. Fastest of three; the appearances are scaled to machine
-# process speed, the view build to how fast the shell itself starts.
+# process speed, the service start to how fast the shell itself starts.
 
 set -euo pipefail
 
@@ -65,9 +65,9 @@ wait_scratch_quiet() {
   fail "scratch shell settles before measuring lock preview"
 }
 
-# The view build and the first appearance happen once per shell start, so
-# each of their samples is a cold start; the reappearances are timed on the
-# last shell.
+# Service readiness and the first appearance (which builds the lazy preview
+# LockView) happen once per shell start, so each of their samples is a cold
+# start; the reappearances are timed on the last shell.
 ready_best=""
 answer_best=""
 first_best=""
@@ -81,9 +81,10 @@ for round in 1 2 3; do
   answer_ms=$(( (${end/[.,]/} - ${launch_start/[.,]/}) / 1000 ))
   if [[ -z $answer_best ]] || (( answer_ms < answer_best )); then answer_best=$answer_ms; fi
 
-  # The lock handler answers once its service is registered, which is
-  # after the service's LockView has been built: this measurement
-  # includes view construction, the reappearances only show/hide it.
+  # The lock handler answers once its service is registered, confirming
+  # plugin services still come up ahead of panels and bar widgets. The
+  # preview LockView is lazy-loaded and timed in appear_ms on first open;
+  # reappearances only show and hide it.
   ready_ms=""
   for _ in {1..80}; do
     if [[ $(scratch_ipc lock status 2>/dev/null || true) == '{"locked":'* ]]; then
@@ -112,15 +113,16 @@ done
 [[ $(scratch_ipc lock status) == '{"locked":false'* ]] || fail "lock preview never engages the session lock"
 pass "lock preview never engages the session lock"
 
-# The view build is budgeted against this machine's own shell start, not its
+# Service readiness is budgeted against this machine's own shell start, not its
 # process speed: the shell answers once Quickshell has loaded its config, and
 # the lock answers once the plugin services are built after that, both QML
 # work on the same thread. Process starts do not scale like it: an Intel VM
 # starts them a third faster than an AMD one and builds the shell no faster.
+# The lazy preview LockView build is included in first_best below.
 READY_BUDGET_MS=$(( answer_best * ${OMARCHY_LOCK_READY_BUDGET_PERCENT:-250} / 100 ))
-(( ready_best <= READY_BUDGET_MS )) || fail "lock view is built within ${READY_BUDGET_MS}ms of shell start" "Fastest of three starts answered after ${ready_best}ms; the shell itself answered after ${answer_best}ms."
-pass "lock view is built within ${READY_BUDGET_MS}ms of shell start (${ready_best}ms; the shell answered after ${answer_best}ms)"
-(( first_best <= BUDGET_MS )) || fail "lock screen first appears within ${BUDGET_MS}ms" "Fastest of three first appearances took ${first_best}ms."
-pass "lock screen first appears within ${BUDGET_MS}ms (${first_best}ms)"
+(( ready_best <= READY_BUDGET_MS )) || fail "lock service is ready within ${READY_BUDGET_MS}ms of shell start" "Fastest of three starts answered after ${ready_best}ms; the shell itself answered after ${answer_best}ms."
+pass "lock service is ready within ${READY_BUDGET_MS}ms of shell start (${ready_best}ms; the shell answered after ${answer_best}ms)"
+(( first_best <= BUDGET_MS )) || fail "lock view builds and first appears within ${BUDGET_MS}ms" "Fastest of three first appearances took ${first_best}ms."
+pass "lock view builds and first appears within ${BUDGET_MS}ms (${first_best}ms)"
 (( reopen_best <= REOPEN_BUDGET_MS )) || fail "lock screen reappears within ${REOPEN_BUDGET_MS}ms" "Fastest reappearance took ${reopen_best}ms."
 pass "lock screen reappears within ${REOPEN_BUDGET_MS}ms (${reopen_best}ms)"
