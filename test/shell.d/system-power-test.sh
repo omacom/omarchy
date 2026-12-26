@@ -285,3 +285,135 @@ if FIRMWARE_SETUP=yes SHUTDOWN_COVER_MS=400 FAIL_EXIT=true bash "$CALL_LOG.worke
 fi
 grep -q '^omarchy-shell -q shell hideShutdownCover$' "$CALL_LOG" || fail "rejected exit hides the shutdown cover when shown"
 pass "firmware reboot checks support before closing applications"
+
+# --- omarchy-system-reboot-to ---
+
+reboot_to_tmp="$test_tmp/reboot-to"
+efivars_dir="$reboot_to_tmp/efivars"
+rt_bin="$reboot_to_tmp/bin"
+rt_log="$reboot_to_tmp/calls.log"
+mkdir -p "$efivars_dir" "$rt_bin"
+
+write_efivars() {
+  rm -f "$efivars_dir"/*
+  python3 - "$efivars_dir" "$@" <<'PY'
+import os, struct, sys
+
+out = sys.argv[1]
+guid = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+attrs = struct.pack("<I", 7)
+
+def write(name, payload):
+    with open(os.path.join(out, f"{name}-{guid}"), "wb") as f:
+        f.write(attrs + payload)
+
+for spec in sys.argv[2:]:
+    kind, rest = spec.split(":", 1)
+    if kind == "cur":
+        write("BootCurrent", struct.pack("<H", int(rest, 16)))
+    elif kind == "order":
+        nums = [int(x, 16) for x in rest.split(",") if x]
+        write("BootOrder", struct.pack(f"<{len(nums)}H", *nums))
+    elif kind == "entry":
+        num_hex, active_flag, label = rest.split(":", 2)
+        load_attrs = 1 if active_flag == "1" else 0
+        payload = struct.pack("<IH", load_attrs, 0) + label.encode("utf-16le") + b"\x00\x00"
+        write(f"Boot{num_hex.upper()}", payload)
+PY
+}
+
+cat >"$rt_bin/omarchy-hw-aarch64-apple" <<'SH'
+#!/bin/bash
+[[ ${MOCK_APPLE_SILICON:-false} == "true" ]]
+SH
+cat >"$rt_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+printf 'omarchy-shell %s\n' "$*" >>"$RT_LOG"
+SH
+cat >"$rt_bin/omarchy-sudo-prompt" <<'SH'
+#!/bin/bash
+printf 'omarchy-sudo-prompt %s\n' "$*" >>"$RT_LOG"
+[[ ${MOCK_SUDO_FAIL:-false} != "true" ]]
+SH
+cat >"$rt_bin/omarchy-system" <<'SH'
+#!/bin/bash
+printf 'omarchy-system %s\n' "$*" >>"$RT_LOG"
+SH
+chmod +x "$rt_bin"/*
+
+run_reboot_to() {
+  env PATH="$rt_bin:$PATH" OMARCHY_EFIVARS_DIR="$efivars_dir" RT_LOG="$rt_log" \
+    "$ROOT/bin/omarchy-system-reboot-to" "$@"
+}
+
+# Single-OS UEFI: only BootCurrent + generic hardware entries (EFI/UEFI:) -> hidden.
+write_efivars \
+  "cur:0005" \
+  "order:0005,0000,2001,2002,2003,2004,2005" \
+  "entry:0005:1:Omarchy Boot" \
+  "entry:0000:1:EFI Hard Drive (NVMe)" \
+  "entry:2001:1:EFI USB Device" \
+  "entry:2002:1:UEFI: PXE IPv4 Intel(R) Ethernet" \
+  "entry:2003:1:UEFI: USB, Partition 1" \
+  "entry:2004:1:UEFI: Built-in EFI Shell" \
+  "entry:2005:1:UEFI: Hard Drive"
+if run_reboot_to has-targets; then
+  fail "single-OS UEFI reports no alternate reboot targets"
+fi
+[[ -z $(run_reboot_to list) ]] || fail "single-OS UEFI lists no alternate targets"
+
+# Dual-boot UEFI: preserves BootOrder, drops BootCurrent, inactive, generic, and unlisted BootXXXX entries (e.g. Apple MultiUpdater).
+write_efivars \
+  "cur:0005" \
+  "order:0005,0002,0001,0080" \
+  "entry:0005:1:Omarchy Boot" \
+  "entry:0001:1:Windows Boot Manager" \
+  "entry:0002:1:Fedora" \
+  "entry:0003:0:Inactive Entry" \
+  "entry:0004:1:EFI PXE 0 for IPv4" \
+  "entry:0080:1:macOS" \
+  "entry:0081:1:Mac OS X"
+run_reboot_to has-targets || fail "dual-boot UEFI detects alternate targets"
+expected_uefi=$(printf 'Fedora\t0002\t\tBoot0002\nWindows Boot Manager\t0001\t\tBoot0001\nmacOS\t0080\t\tBoot0080')
+[[ $(run_reboot_to list) == "$expected_uefi" ]] || fail "UEFI targets follow BootOrder and exclude unlisted/current/inactive/generic entries" "$(run_reboot_to list)"
+
+: >"$rt_log"
+run_reboot_to macos || fail "macos target falls through to UEFI matching on non-Apple-Silicon"
+grep -q 'omarchy-sudo-prompt efibootmgr --quiet --bootnext 0080$' "$rt_log" || fail "macos on UEFI selects matching UEFI BootNum" "$(<"$rt_log")"
+
+: >"$rt_log"
+run_reboot_to windows || fail "UEFI target matches label case-insensitively"
+expected_win_reason=$("$ROOT/bin/omarchy-i18n" system.rebootToReason "Windows Boot Manager")
+grep -q "omarchy-shell -q omarchy.polkit expect .* --quiet --bootnext 0001 ${expected_win_reason}" "$rt_log" || fail "UEFI reboot registers polkit reason" "$(<"$rt_log")"
+grep -q 'omarchy-sudo-prompt .* --quiet --bootnext 0001' "$rt_log" || fail "UEFI reboot sets BootNext via omarchy-sudo-prompt" "$(<"$rt_log")"
+grep -q '^omarchy-system reboot$' "$rt_log" || fail "UEFI reboot triggers omarchy-system reboot" "$(<"$rt_log")"
+
+: >"$rt_log"
+if MOCK_SUDO_FAIL=true run_reboot_to 0001; then
+  fail "cancelled polkit prompt propagates failure"
+fi
+! grep -q '^omarchy-system reboot$' "$rt_log" || fail "failed BootNext never reboots the machine"
+
+# Exact BootNum and exact label beat earlier partial label matches in BootOrder.
+write_efivars \
+  "cur:0005" \
+  "order:0005,0002,0001" \
+  "entry:0005:1:Omarchy Boot" \
+  "entry:0002:1:Windows Boot Manager (old 0001 drive)" \
+  "entry:0001:1:Windows Boot Manager"
+: >"$rt_log"
+run_reboot_to 0001 || fail "exact BootNum match succeeds"
+grep -q 'omarchy-sudo-prompt .* --quiet --bootnext 0001' "$rt_log" || fail "exact BootNum beats earlier label containing 0001" "$(<"$rt_log")"
+: >"$rt_log"
+run_reboot_to "Windows Boot Manager" || fail "exact label match succeeds"
+grep -q 'omarchy-sudo-prompt .* --quiet --bootnext 0001' "$rt_log" || fail "exact label beats earlier partial label match" "$(<"$rt_log")"
+
+# Apple Silicon backend: always exposes macOS and runs asahi-bless --next.
+MOCK_APPLE_SILICON=true run_reboot_to has-targets || fail "Apple Silicon reports macOS target"
+[[ $(MOCK_APPLE_SILICON=true run_reboot_to list) == $'macOS\tmacos\t\tapple' ]] || fail "Apple Silicon lists macOS target"
+: >"$rt_log"
+MOCK_APPLE_SILICON=true run_reboot_to macos || fail "Apple Silicon macos target succeeds"
+expected_mac_reason=$("$ROOT/bin/omarchy-i18n" system.rebootToReason macOS)
+grep -q "omarchy-shell -q omarchy.polkit expect .* --next --set-boot-macos --yes ${expected_mac_reason}" "$rt_log" || fail "Apple Silicon reboot registers polkit reason" "$(<"$rt_log")"
+grep -q '^omarchy-system reboot$' "$rt_log" || fail "Apple Silicon reboot triggers omarchy-system reboot" "$(<"$rt_log")"
+pass "omarchy-system-reboot-to handles UEFI BootNext and Apple Silicon backends"
