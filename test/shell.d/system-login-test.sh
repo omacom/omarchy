@@ -148,6 +148,25 @@ assert_sddm_configuration() {
 }
 
 new_tree
+mkdir -p "$tree/usr/share/omarchy/install/login"
+cp -a "$ROOT/install/login/sddm-fallback" "$tree/usr/share/omarchy/install/login/"
+wayland="$tree/etc/sddm.conf.d/10-wayland.conf"
+printf '[General]\nDisplayServer=wayland\n\n[Wayland]\nCompositorCommand=start-hyprland -- --config /usr/share/sddm/hyprland.conf\n' >"$wayland"
+printf '[Autologin]\nUser=alice\nSession=omarchy\n\n[Theme]\nCurrent=omarchy\n' >"$tree/etc/sddm.conf.d/autologin.conf"
+assert_sddm_configuration "stock Omarchy 3.8.4 login files can migrate" stock
+sed -i 's/Current=omarchy/Current=breeze/' "$tree/etc/sddm.conf.d/autologin.conf"
+assert_sddm_configuration "a custom theme in the 3.x autologin file keeps SDDM" custom
+printf 'EnableHiDPI=true\n' >>"$wayland"
+login --restore-sddm
+[[ $(<"$wayland") == *$'hyprland.lua\nEnableHiDPI=true' && -s $tree/usr/share/sddm/hyprland.lua &&
+  $(<"$tree/etc/sddm.conf.d/autologin.conf") == *"Current=breeze" ]] ||
+  fail "a retained 3.x greeter needs the Lua compositor config and its local changes"
+sed -i 's|/usr/share/sddm/hyprland.lua|/etc/local-greeter.conf|' "$wayland"
+login --restore-sddm
+[[ $(<"$wayland") == *"/etc/local-greeter.conf"* ]] || fail "a custom compositor command must survive restoration"
+pass "retained 3.x SDDM uses Lua without overwriting local changes"
+
+new_tree
 printf '[Theme]\nCurrent=omarchy\n' >"$tree/etc/sddm.conf.d/10-theme.conf"
 printf '[General]\nDisplayServer=wayland\n\n[Wayland]\nCompositorCommand=start-hyprland -- --config /usr/share/sddm/hyprland.lua\n' >"$tree/etc/sddm.conf.d/10-wayland.conf"
 printf '[Users]\nRememberLastUser=true\nRememberLastSession=true\n' >"$tree/etc/sddm.conf.d/99-omarchy-login.conf"

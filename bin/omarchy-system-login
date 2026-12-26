@@ -35,6 +35,7 @@ fi
 
 config=$root/etc/greetd/config.toml
 keep_sddm=$root/var/lib/omarchy/login/keep-sddm
+sddm_compositor="CompositorCommand=start-hyprland -- --config /usr/share/sddm/hyprland"
 splash=/usr/share/omarchy/default/splash
 username_pattern='^[a-z_][a-z0-9_-]*[$]?$'
 
@@ -127,7 +128,8 @@ sddm_configuration() (
       /etc/sddm.conf.d/10-theme.conf)
         [[ $contents == $'[Theme]\nCurrent=omarchy' ]] && continue ;;
       /etc/sddm.conf.d/10-wayland.conf)
-        [[ $contents == $'[General]\nDisplayServer=wayland\n\n[Wayland]\nCompositorCommand=start-hyprland -- --config /usr/share/sddm/hyprland.lua' ]] && continue ;;
+        [[ $contents == $'[General]\nDisplayServer=wayland\n\n[Wayland]\n'"$sddm_compositor.conf" ||
+          $contents == $'[General]\nDisplayServer=wayland\n\n[Wayland]\n'"$sddm_compositor.lua" ]] && continue ;;
       /etc/sddm.conf.d/99-omarchy-login.conf)
         # Older stock installs also set the Omarchy theme in this file.
         case $contents in
@@ -136,7 +138,10 @@ sddm_configuration() (
         esac ;;
       /etc/sddm.conf.d/autologin.conf)
         user=$(sddm_ini_value Autologin User "$file") || return 1
-        [[ $user =~ $username_pattern && $contents == "$(printf '[Autologin]\nUser=%s\nSession=omarchy.desktop' "$user")" ]] && continue ;;
+        if [[ $user =~ $username_pattern ]]; then
+          [[ $contents == "$(printf '[Autologin]\nUser=%s\nSession=omarchy.desktop' "$user")" ||
+            $contents == "$(printf '[Autologin]\nUser=%s\nSession=omarchy\n\n[Theme]\nCurrent=omarchy' "$user")" ]] && continue
+        fi ;;
     esac
 
     echo custom
@@ -185,6 +190,12 @@ restore_sddm() (
       mv --update=none -- "$dest.pacsave" "$dest"
     fi
   done
+
+  # Hyprland no longer reads the 3.x greeter config. Change only the old
+  # stock command, preserving other settings in a retained drop-in.
+  if [[ -f $wayland && ! -L $wayland ]] && grep -Fxq -- "$sddm_compositor.conf" "$wayland"; then
+    sed -i "s|^$sddm_compositor[.]conf$|$sddm_compositor.lua|" "$wayland"
+  fi
 
   # The old Wayland default disappeared from unmodified configs. Keep it when
   # the installation has no other choice of backend to respect.

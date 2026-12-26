@@ -300,7 +300,7 @@ rm -rf "$package_calls" "$repair_bin" "$package_root_path"
 # Every privileged call is recorded on fd 3, past the script's redirections.
 eval "$(sed -n '/^normalize_sddm_login() {$/,/^}$/p;/^normalize_login() {$/,/^}$/p' "$upgrade_to_quattro")"
 exercise_login() {
-  local greetd=$1 login_status=$2
+  local greetd=$1 login_status=$2 configuration=${3:-stock}
 
   (
     log() { :; }
@@ -314,7 +314,14 @@ exercise_login() {
       case $1 in
         awk) echo gone ;;
         tee) cat >/dev/null ;;
-        env) [[ $3 != omarchy-system-login ]] || return "$login_status" ;;
+        env)
+          if [[ $3 == "omarchy-system-login" ]]; then
+            case $4 in
+              --sddm-configuration) echo "$configuration" ;;
+              *) return "$login_status" ;;
+            esac
+          fi ;;
+        test) [[ $3 != */sddm-fallback/hyprland.lua || $configuration != "unavailable" ]] ;;
       esac
     }
     target_user=alice root_path=/usr/bin
@@ -335,3 +342,14 @@ keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM when greetd's co
 login_calls=$(exercise_login no 0)
 keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM on a channel without greetd" "$login_calls"
 pass "Omarchy 4 upgrade switches to greetd only once its configuration is written"
+
+for greetd in yes no; do
+  login_calls=$(exercise_login "$greetd" 0 custom)
+  [[ $login_calls == *"omarchy-system-login --restore-sddm"* && $login_calls != *"greetd.service"* &&
+    $login_calls != *"disable sddm"* && $login_calls != *"tee /etc/sddm"* && $login_calls != *"rm -f /etc/sddm"* ]] ||
+    fail "the 3.x upgrade must leave a custom SDDM login in place" "$login_calls"
+done
+login_calls=$(exercise_login yes 0 unavailable)
+[[ $login_calls == *"omarchy-system-login alice --autologin"* && $login_calls != *"--sddm-configuration"* ]] ||
+  fail "an older channel without SDDM detection still uses its login helper" "$login_calls"
+pass "the 3.x upgrade respects customized SDDM when the channel supports it"
