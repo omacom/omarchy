@@ -45,10 +45,10 @@ Architecture = auto
 HoldPkg = pacman glibc
 
 [core]
-Include = /etc/pacman.d/mirrorlist
+Server = https://example.invalid/$repo/os/$arch
 
 [extra]
-Include = /etc/pacman.d/mirrorlist
+Server = https://example.invalid/$repo/os/$arch
 
 [custom]
 Server = https://example.invalid/$repo
@@ -57,7 +57,7 @@ Server = https://example.invalid/$repo
 Server = https://pkgs.omarchy.org/stable/$arch
 
 [multilib]
-Include = /etc/pacman.d/mirrorlist
+Server = https://example.invalid/$repo/os/$arch
 EOF
 cp "$pacman_conf" "$test_tmp/before.conf"
 run_priority || fail "reordering a last-listed [omarchy] section failed" "$(cat "$test_tmp/err")"
@@ -85,10 +85,10 @@ Architecture = auto
 HoldPkg = pacman glibc
 
 [core]
-Include = /etc/pacman.d/mirrorlist
+Server = https://example.invalid/$repo/os/$arch
 
 [extra]
-Include = /etc/pacman.d/mirrorlist
+Server = https://example.invalid/$repo/os/$arch
 EOF
 cp "$pacman_conf" "$test_tmp/no-omarchy.conf"
 run_priority || fail "a pacman.conf without [omarchy] failed" "$(cat "$test_tmp/err")"
@@ -107,7 +107,7 @@ Server = https://example.invalid/$repo
 Server = https://pkgs.omarchy.org/stable/$arch
 
 [core]
-Include = /etc/pacman.d/mirrorlist
+Server = https://example.invalid/$repo/os/$arch
 EOF
 cp "$pacman_conf" "$test_tmp/site-ahead.conf"
 run_priority || fail "a custom repository ahead of [omarchy] failed" "$(cat "$test_tmp/err")"
@@ -125,7 +125,7 @@ HoldPkg = pacman glibc
 Server = https://example.invalid/$repo
 
 [core]
-Include = /etc/pacman.d/mirrorlist
+Server = https://example.invalid/$repo/os/$arch
 
 [omarchy]
 Server = https://pkgs.omarchy.org/stable/$arch
@@ -181,10 +181,10 @@ Architecture = auto
 HoldPkg = pacman glibc
 
 [core]
-Include = /etc/pacman.d/mirrorlist
+Server = https://example.invalid/$repo/os/$arch
 
 [extra]
-Include = /etc/pacman.d/mirrorlist
+Server = https://example.invalid/$repo/os/$arch
 
 [omarchy]
 Server = https://pkgs.omarchy.org/stable/$arch
