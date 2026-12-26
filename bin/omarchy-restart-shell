@@ -202,10 +202,10 @@ done
 # handover and restore it once the lock is re-secured (or on exit).
 if (( relock )); then
   lockdead_delay=$(hyprctl getoption misc:lockdead_screen_delay -j 2>/dev/null | jq -r '.int // empty' 2>/dev/null)
-  if [[ $lockdead_delay =~ ^[0-9]+$ ]] && (( lockdead_delay > 0 )); then
-    if hyprctl eval 'hl.config({ misc = { lockdead_screen_delay = 0 } })' >/dev/null 2>&1; then
-      saved_lockdead_delay=$lockdead_delay
-    fi
+  if [[ $lockdead_delay =~ ^[1-9][0-9]*$ ]]; then
+    # A pending signal runs its trap as soon as hyprctl returns.
+    saved_lockdead_delay=$lockdead_delay
+    hyprctl eval 'hl.config({ misc = { lockdead_screen_delay = 0 } })' >/dev/null 2>&1 || saved_lockdead_delay=""
   fi
 fi
 

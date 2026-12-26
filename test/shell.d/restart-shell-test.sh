@@ -161,6 +161,9 @@ elif [[ ${1:-} == "eval" ]]; then
     printf 'eval unlocked %s\n' "${2:-}" >>"$OMARCHY_TEST_DISPATCH_LOG"
   fi
   printf 'ok\n'
+  if [[ ${OMARCHY_TEST_INTERRUPT_DELAY:-0} == "1" && $2 == *"lockdead_screen_delay = 0 "* ]]; then
+    kill -TERM "$PPID"
+  fi
 elif [[ ${1:-} == "dispatch" && ${2:-} == hl.dsp.exec_cmd* ]]; then
   printf '%s\n' "${2:-}" >>"$OMARCHY_TEST_DISPATCH_LOG"
   OMARCHY_PATH="$OMARCHY_TEST_SESSION_PATH" \
@@ -303,19 +306,32 @@ pass "restart leaves Tiny without a shell"
 assert_lockdead_dispatch() {
   local message=$1
   shift
-  local expected="" actual="" line
+  local expected actual
 
-  for line in "$@"; do
-    expected+="$line"$'\n'
-  done
-
-  while IFS= read -r line || [[ -n $line ]]; do
-    if [[ $line == *"lockdead_screen_delay"* || $line == 'hl.dsp.exec_cmd("omarchy-launch-shell")' ]]; then
-      actual+="$line"$'\n'
-    fi
-  done <"$dispatch_log"
-
+  expected=$(printf '%s\n' "$@")
+  actual=$(awk '/lockdead_screen_delay/ || $0 == "hl.dsp.exec_cmd(\"omarchy-launch-shell\")"' "$dispatch_log")
   [[ $actual == "$expected" ]] || fail "$message" "$(cat "$dispatch_log")"
+}
+
+restart_stranded() {
+  local deadline=$1
+  shift
+  : >"$dispatch_log"
+  : >"$restart_log"
+  : >"$ipc_log"
+  rm -f "$restart_state.locked"
+
+  PATH="$restart_bin:$PATH" \
+  OMARCHY_PATH="$restart_root" \
+  XDG_RUNTIME_DIR="$runtime_dir" \
+  OMARCHY_TEST_SESSION_LOCKED=1 \
+  OMARCHY_TEST_QS_STATE="$restart_state" \
+  OMARCHY_TEST_QS_LOG="$restart_log" \
+  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
+  OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+  OMARCHY_TEST_IPC_LOG="$ipc_log" \
+  OMARCHY_TEST_SESSION_PATH="$restart_root" \
+    env "$@" timeout "$deadline" "$ROOT/bin/omarchy-restart-shell"
 }
 
 # A LOCK session without an active locker — dead shell or a launcher
@@ -324,23 +340,7 @@ assert_lockdead_dispatch() {
 sleep 30 &
 restart_pid_one=$!
 printf '%s\n' "$restart_pid_one" >"$restart_state"
-rm -f "$restart_state.locked"
-: >"$restart_log"
-: >"$dispatch_log"
-: >"$ipc_log"
-
-PATH="$restart_bin:$PATH" \
-OMARCHY_PATH="$restart_root" \
-XDG_RUNTIME_DIR="$runtime_dir" \
-OMARCHY_TEST_SESSION_LOCKED=1 \
-OMARCHY_TEST_LOCKDEAD_DELAY=1000 \
-OMARCHY_TEST_QS_STATE="$restart_state" \
-OMARCHY_TEST_QS_LOG="$restart_log" \
-OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
-OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
-OMARCHY_TEST_IPC_LOG="$ipc_log" \
-OMARCHY_TEST_SESSION_PATH="$restart_root" \
-  timeout 5 "$ROOT/bin/omarchy-restart-shell" || fail "locked restart recovers when the lock client is dead"
+restart_stranded 5 OMARCHY_TEST_LOCKDEAD_DELAY=1000 || fail "locked restart recovers when the lock client is dead"
 
 if kill -0 "$restart_pid_one" 2>/dev/null; then
   fail "dead-lock recovery stops the stale shell instance"
@@ -363,24 +363,8 @@ pass "restart recovers a locked session whose lock client died"
 sleep 30 &
 restart_pid_one=$!
 printf '%s\n' "$restart_pid_one" >"$restart_state"
-rm -f "$restart_state.locked" "$test_tmp/notification-checks"
-: >"$restart_log"
-: >"$dispatch_log"
-: >"$ipc_log"
-
-if PATH="$restart_bin:$PATH" \
-  OMARCHY_PATH="$restart_root" \
-  XDG_RUNTIME_DIR="$runtime_dir" \
-  OMARCHY_TEST_SESSION_LOCKED=1 \
-  OMARCHY_TEST_QS_STATE="$restart_state" \
-  OMARCHY_TEST_QS_LOG="$restart_log" \
-  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
-  OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
-  OMARCHY_TEST_IPC_LOG="$ipc_log" \
-  OMARCHY_TEST_SESSION_PATH="$restart_root" \
-  OMARCHY_TEST_NOTIFICATION_CHECKS="$test_tmp/notification-checks" \
-  OMARCHY_TEST_NOTIFICATIONS_DIE=1 \
-  timeout 10 "$ROOT/bin/omarchy-restart-shell" >"$test_tmp/dead-notifications.out" 2>&1; then
+rm -f "$test_tmp/notification-checks"
+if restart_stranded 10 OMARCHY_TEST_NOTIFICATION_CHECKS="$test_tmp/notification-checks" OMARCHY_TEST_NOTIFICATIONS_DIE=1 >"$test_tmp/dead-notifications.out" 2>&1; then
   fail "a restart whose notification service never returns must not report success"
 fi
 wait "$restart_pid_one" 2>/dev/null || true
@@ -400,23 +384,7 @@ pass "restart recovers the lock even when the notification service never returns
 sleep 30 &
 restart_pid_one=$!
 printf '%s\n' "$restart_pid_one" >"$restart_state"
-rm -f "$restart_state.locked"
-: >"$restart_log"
-: >"$dispatch_log"
-: >"$ipc_log"
-
-PATH="$restart_bin:$PATH" \
-OMARCHY_PATH="$restart_root" \
-XDG_RUNTIME_DIR="$runtime_dir" \
-OMARCHY_TEST_SESSION_LOCKED=1 \
-OMARCHY_TEST_LOCKDEAD_DELAY=0 \
-OMARCHY_TEST_QS_STATE="$restart_state" \
-OMARCHY_TEST_QS_LOG="$restart_log" \
-OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
-OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
-OMARCHY_TEST_IPC_LOG="$ipc_log" \
-OMARCHY_TEST_SESSION_PATH="$restart_root" \
-  timeout 5 "$ROOT/bin/omarchy-restart-shell" || fail "dead-lock recovery succeeds when lockdead_screen_delay is already 0"
+restart_stranded 5 OMARCHY_TEST_LOCKDEAD_DELAY=0 || fail "dead-lock recovery succeeds when lockdead_screen_delay is already 0"
 
 wait "$restart_pid_one" 2>/dev/null || true
 restart_pid_one=""
@@ -425,30 +393,23 @@ assert_lockdead_dispatch \
   'hl.dsp.exec_cmd("omarchy-launch-shell")'
 pass "restart leaves lockdead_screen_delay untouched when it is already 0"
 
+: >"$restart_state"
+interrupt_status=0
+restart_stranded 5 OMARCHY_TEST_LOCKDEAD_DELAY=3000 OMARCHY_TEST_INTERRUPT_DELAY=1 || interrupt_status=$?
+(( interrupt_status == 143 )) || fail "interrupted recovery exits on TERM (got $interrupt_status)"
+assert_lockdead_dispatch \
+  "interruption during the delay change restores the original value" \
+  'eval unlocked hl.config({ misc = { lockdead_screen_delay = 0 } })' \
+  'eval unlocked hl.config({ misc = { lockdead_screen_delay = 3000 } })'
+pass "restart restores the delay when interrupted during the change"
+
 # If dead-lock recovery fails before the lock is re-secured, the EXIT trap
 # must still restore misc:lockdead_screen_delay.
 sleep 30 &
 restart_pid_one=$!
 printf '%s\n' "$restart_pid_one" >"$restart_state"
-rm -f "$restart_state.locked"
-: >"$restart_log"
-: >"$dispatch_log"
-: >"$ipc_log"
-
 failed_relock_status=0
-failed_relock_output=$(PATH="$restart_bin:$PATH" \
-  OMARCHY_PATH="$restart_root" \
-  XDG_RUNTIME_DIR="$runtime_dir" \
-  OMARCHY_TEST_SESSION_LOCKED=1 \
-  OMARCHY_TEST_LOCKDEAD_DELAY=1000 \
-  OMARCHY_TEST_LOCK_FAIL=1 \
-  OMARCHY_TEST_QS_STATE="$restart_state" \
-  OMARCHY_TEST_QS_LOG="$restart_log" \
-  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
-  OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
-  OMARCHY_TEST_IPC_LOG="$ipc_log" \
-  OMARCHY_TEST_SESSION_PATH="$restart_root" \
-  timeout 45 "$ROOT/bin/omarchy-restart-shell" 2>&1) || failed_relock_status=$?
+failed_relock_output=$(restart_stranded 45 OMARCHY_TEST_LOCKDEAD_DELAY=1000 OMARCHY_TEST_LOCK_FAIL=1 2>&1) || failed_relock_status=$?
 
 wait "$restart_pid_one" 2>/dev/null || true
 restart_pid_one=""
