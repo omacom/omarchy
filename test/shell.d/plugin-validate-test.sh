@@ -185,3 +185,14 @@ grep -qF "cannot unpack" <<<"$output" && ! grep -qF "failed validation" <<<"$out
 [[ $(git -C "$installed" rev-parse HEAD) == "$head_before" ]] || fail "an unpack failure keeps the installed version" "$output"
 rm "$TMPDIR/stubs/git"
 pass "an update that cannot be checked says so and keeps the installed version"
+
+# An incoming tracked file must not overwrite runtime data Git ignores.
+echo 'state.json' >>"$installed/.git/info/exclude"
+echo 'local' >"$installed/state.json"
+echo 'default' >"$upstream/state.json"
+upstream_git add state.json
+upstream_git commit -qm 'Ship initial state'
+HOME="$TMPDIR/home" PATH="$TMPDIR/stubs:$ROOT/bin:$PATH" omarchy-plugin-update acme.widget --yes >/dev/null 2>&1 &&
+  fail "plugin update accepted a collision with ignored state"
+[[ $(<"$installed/state.json") == "local" ]] || fail "the update overwrote ignored plugin state"
+pass "plugin update protects ignored local data"

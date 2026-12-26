@@ -12,10 +12,6 @@ export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -oBatchMode=yes}"
 PLUGINS_DIR="$HOME/.config/omarchy/plugins"
 ASSUME_YES=0
 UPDATED_ANY=0
-STAGE=""
-
-trap '[[ -z $STAGE ]] || rm -rf "$STAGE"' EXIT
-trap 'exit 130' INT TERM
 
 fail() {
   echo "omarchy-plugin-update: $*" >&2
@@ -40,16 +36,40 @@ valid_plugin_id() {
   [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && $1 != *..* ]]
 }
 
+validate_update() (
+  local id="$1" dir="$2" incoming="$3" stage
+
+  # The shell loads merged code at once, so validate it before merging.
+  # A temporary index includes files marked export-ignore.
+  stage=$(mktemp -d) || {
+    echo "omarchy-plugin-update: cannot make a temporary folder to check '$id'; kept the installed version" >&2
+    return 1
+  }
+  trap 'rm -rf -- "$stage"' EXIT
+  trap 'exit 130' INT TERM
+
+  if ! GIT_INDEX_FILE=$stage/index git -C "$dir" read-tree "$incoming" ||
+    ! GIT_INDEX_FILE=$stage/index git -C "$dir" checkout-index --all --prefix="$stage/tree/"; then
+    echo "omarchy-plugin-update: cannot unpack the update of '$id' to check it (is the temporary folder full or read-only?); kept the installed version" >&2
+    return 1
+  fi
+  if ! omarchy-plugin-validate "$stage/tree"; then
+    echo "omarchy-plugin-update: update of '$id' failed validation; kept the installed version" >&2
+    return 1
+  fi
+)
+
 update_one() {
   local id="$1"
-  local dir="$PLUGINS_DIR/$id"
+  local dir="$PLUGINS_DIR/$id" incoming
 
   if ! git -C "$dir" fetch --quiet origin HEAD; then
     echo "omarchy-plugin-update: fetch failed for '$id'" >&2
     return 1
   fi
 
-  if [[ $(git -C "$dir" rev-parse HEAD) == $(git -C "$dir" rev-parse FETCH_HEAD) ]]; then
+  incoming=$(git -C "$dir" rev-parse FETCH_HEAD) || return 1
+  if [[ $(git -C "$dir" rev-parse HEAD) == "$incoming" ]]; then
     echo "$id is up to date."
     return 0
   fi
@@ -57,9 +77,9 @@ update_one() {
   if (( ! ASSUME_YES )); then
     echo "Changes for $id:"
     if omarchy-cmd-present delta; then
-      git -C "$dir" diff HEAD FETCH_HEAD | delta --paging=never
+      git -C "$dir" diff HEAD "$incoming" | delta --paging=never
     else
-      git -C "$dir" diff HEAD FETCH_HEAD
+      git -C "$dir" diff HEAD "$incoming"
     fi
     echo
     confirm "Update $id?" || {
@@ -68,29 +88,8 @@ update_one() {
     }
   fi
 
-  # The shell loads merged code at once, so validate it before merging.
-  # A throwaway index keeps the plugin's own index and files out of it, and
-  # unlike git archive it ignores .gitattributes, so these are the files the
-  # merge installs.
-  local unpacked=1 valid=1
-  STAGE=$(mktemp -d) || {
-    echo "omarchy-plugin-update: cannot make a temporary folder to check '$id'; kept the installed version" >&2
-    return 1
-  }
-  GIT_INDEX_FILE=$STAGE/index git -C "$dir" read-tree FETCH_HEAD &&
-    GIT_INDEX_FILE=$STAGE/index git -C "$dir" checkout-index --all --prefix="$STAGE/tree/" || unpacked=0
-  (( ! unpacked )) || omarchy-plugin-validate "$STAGE/tree" || valid=0
-  rm -rf "$STAGE"
-  if (( ! unpacked )); then
-    echo "omarchy-plugin-update: cannot unpack the update of '$id' to check it (is the temporary folder full or read-only?); kept the installed version" >&2
-    return 1
-  fi
-  if (( ! valid )); then
-    echo "omarchy-plugin-update: update of '$id' failed validation; kept the installed version" >&2
-    return 1
-  fi
-
-  if ! git -C "$dir" merge --ff-only FETCH_HEAD >/dev/null 2>&1; then
+  validate_update "$id" "$dir" "$incoming" || return 1
+  if ! git -C "$dir" merge --ff-only --no-overwrite-ignore "$incoming" >/dev/null 2>&1; then
     echo "omarchy-plugin-update: cannot fast-forward '$id'; you have local changes in $dir" >&2
     return 1
   fi
