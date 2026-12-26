@@ -43,14 +43,17 @@ QML
 cat >"$hot_reload_dir/Service.qml" <<'QML'
 import QtQuick
 import Quickshell.Io
+import qs.Ui
 
 Item {
   id: root
   property var shell: null
   property string delivered: ""
+  FilterNavigation { id: navigation; shell: root.shell }
 
   IpcHandler {
     target: "acme-hot-reload"
+    function vimMode(): bool { return navigation.vimMode }
     function replacePendingSummon(): bool {
       var id = "acme.hot-reload"
       return root.shell.summon(id, '{"tag":"cancelled"}')
@@ -486,6 +489,21 @@ pass "hiding a loading panel cancels its queued open"
 [[ $(scratch_ipc shell summon omarchy.emojis "{}") == "ok" ]] ||
   fail_with_log "calls to a cloned source id do not reach its enabled clone"
 scratch_ipc_quiet shell hide omarchy.emojis >/dev/null
+
+# The loaded emoji clone must see both changes through its scoped shell API.
+for setting in on off; do
+  (scratch_exec omarchy-toggle-vim-navigation "$setting")
+  expected=false
+  if [[ $setting == "on" ]]; then expected=true; fi
+  for _ in {1..50}; do
+    mode=$(scratch_ipc acme-hot-reload vimMode)
+    [[ $mode == "$expected" ]] && break
+    sleep 0.1
+  done
+  [[ $mode == "$expected" ]] || fail_with_log "cloned picker follows Vim navigation $setting"
+done
+pass "cloned picker follows live Vim navigation changes"
+
 scratch_ipc_quiet shell setPluginEnabled "$hot_reload_id" false >/dev/null
 pass "shell IPC routes built-in ids to enabled clones"
 

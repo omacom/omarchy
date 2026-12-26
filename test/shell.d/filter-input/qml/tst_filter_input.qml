@@ -7,7 +7,7 @@ Item {
   id: root
   width: 200
   height: 100
-  property var shellConfig: ({})
+  property bool vimNavigation: false
   FilterNavigation { id: navigation; shell: root }
 
   Item {
@@ -38,7 +38,7 @@ Item {
     when: windowShown
 
     function init() {
-      root.shellConfig = {}
+      root.vimNavigation = false
       navigation.filterable = true
       input.readOnly = false
       input.text = ""
@@ -52,7 +52,7 @@ Item {
       keyClick("/")
       compare(input.text, "j/")
       input.clear()
-      root.shellConfig = {navigation: {vimMode: true}}
+      root.vimNavigation = true
       keyClick("x")
       keyClick(Qt.Key_J, Qt.ControlModifier)
       keyClick("j")
@@ -68,13 +68,13 @@ Item {
       keyClick("/")
       keyClick("k")
       compare(input.text, "j/k")
-      root.shellConfig = {navigation: {vimMode: false}}
+      root.vimNavigation = false
       keyClick("j")
       compare(input.text, "j/kj")
     }
 
     function test_heldSearchKeyDoesNotType() {
-      root.shellConfig = {navigation: {vimMode: true}}
+      root.vimNavigation = true
       input.text = "term"
       keyPress("/")
       const repeat = {key: Qt.Key_Slash, text: "/", modifiers: Qt.NoModifier, isAutoRepeat: true, accepted: false}
@@ -91,7 +91,7 @@ Item {
     }
 
     function test_unfilterablePickerStaysInNavigation() {
-      root.shellConfig = {navigation: {vimMode: true}}
+      root.vimNavigation = true
       navigation.filterable = false
       keyClick("/")
       keyClick("j")
