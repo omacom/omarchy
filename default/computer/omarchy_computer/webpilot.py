@@ -3,7 +3,6 @@
 import difflib
 import os
 import re
-import subprocess
 import sys
 import time
 from urllib.parse import urlsplit
@@ -399,9 +398,9 @@ class WebPilot(Pilot):
     if self.runner.tab:  # in front of whatever else is open there, such as an extension's greeting
       self.runner.run("tab", [str(tab["n"]) for tab in self.runner.run("tabs", [])["result"]["tabs"] if tab.get("current")])
     title = f"{workspace.agent()[1]} needs you"
-    workspace._notify(title, f"{urlsplit(self.url).hostname or 'The site'} wants to know a person is there. Answer its check, and the task goes on by itself.", "Show")
-    deadline, passed, laid, before = time.monotonic() + PERSON_WAIT, 0, False, self._outcome()
-    try:
+    body = f"{urlsplit(self.url).hostname or 'The site'} wants to know a person is there. Answer its check, and the task goes on by itself."
+    with workspace.request(title, body, "Show"):
+      deadline, passed, laid, before = time.monotonic() + PERSON_WAIT, 0, False, self._outcome()
       while time.monotonic() < deadline:
         time.sleep(1)
         now = self.runner.run("controls", ["--all", "--limit", "5000"])
@@ -416,8 +415,6 @@ class WebPilot(Pilot):
           if laid and not now["result"].get("solved") and now["result"]["url"].split("#")[0] == self.url and self._outcome() == before:
             raise Declined(f"{urlsplit(self.url).hostname or 'The site'} asks for a puzzle to be solved by a person, and it closed without an answer. It was not finished: ask again when the person is there to answer it")
           return
-    finally:
-      subprocess.run(["omarchy-notification-dismiss", title], capture_output=True, timeout=10)
     raise ComputerError("The person did not answer the site's check in time: write ask:")
 
   def _step(self, step: dict) -> tuple:

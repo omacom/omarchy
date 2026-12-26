@@ -210,13 +210,41 @@ def _make_current(window: dict) -> None:
   os.replace(partial, refs)
 
 
-def _notify(title: str, body: str, button: str) -> None:
+def _notification_server() -> str:
+  return subprocess.run(["busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                         "org.freedesktop.DBus", "GetNameOwner", "s", "org.freedesktop.Notifications"],
+                        capture_output=True, text=True, timeout=10).stdout.strip()
+
+
+def _notify(title: str, body: str, button: str, wait: bool = True) -> tuple[str, str]:
   try:
-    subprocess.run(["omarchy-notification-send", "-u", "critical", "-g", agent()[0], "--body-text", body,
-                    title, "--action", button, "omarchy-agent-computer", "show"],
-                   check=True, capture_output=True, timeout=10)
+    server = _notification_server() if wait else ""
+    flags = ["--transient"] if wait else []
+    sent = subprocess.run(["omarchy-notification-send", "-p", *flags, "-u", "critical", "-g", agent()[0], "--body-text", body,
+                           title, "--action", button, "omarchy-agent-computer", "show"],
+                          check=True, capture_output=True, text=True, timeout=10)
+    return server, sent.stdout.strip()
   except (OSError, subprocess.SubprocessError) as e:
     raise ComputerError(f"Could not notify the person: {e}")
+
+
+def _dismiss(request: tuple[str, str]) -> None:
+  # Two requests can have the same title, and a restarted shell reuses ids.
+  server, ident = request
+  if server and server == _notification_server():
+    subprocess.run(["omarchy-shell", "-q", "notifications", "dismissId", ident], capture_output=True, timeout=10)
+
+
+@contextlib.contextmanager
+def request(title: str, body: str, button: str):
+  notice = _notify(title, body, button)
+  previous = signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+  try:
+    yield
+  finally:
+    signal.signal(signal.SIGTERM, previous)
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+      _dismiss(notice)
 
 
 def borrow(reason: str, timeout: float = 300.0) -> dict:
@@ -225,13 +253,13 @@ def borrow(reason: str, timeout: float = 300.0) -> dict:
   if not reason.strip():
     raise Usage("Say what you need the screen for")
   if not shown_on():
-    _notify(f"{agent()[1]} needs your screen", f"{reason}. Your pointer will move while it works: Super + U takes the screen back.", "Lend")
-    deadline = time.monotonic() + timeout
-    while not (lent := shown_on() is not None) and time.monotonic() < deadline:
-      time.sleep(0.3)
+    body = f"{reason}. Your pointer will move while it works: Super + U takes the screen back."
     # Taken away either way: once lent, a click on the agent's window would land on it; once given up on, its Lend
     # button would put the workspace up for a request nobody is waiting on.
-    subprocess.run(["omarchy-notification-dismiss", f"{agent()[1]} needs your screen"], capture_output=True, timeout=10)
+    with request(f"{agent()[1]} needs your screen", body, "Lend"):
+      deadline = time.monotonic() + timeout
+      while not (lent := shown_on() is not None) and time.monotonic() < deadline:
+        time.sleep(0.3)
     if not lent:
       return {"borrowed": False, "reason": reason}
   return {"borrowed": True, "reason": reason}
@@ -242,15 +270,15 @@ def ask(message: str, wait: bool = False, timeout: float = 600.0) -> dict:
   once they have shown it and hidden it again, or at the timeout."""
   if not message.strip():
     raise Usage("Say what you need from the person")
-  _notify(f"{agent()[1]} needs you", message, "Show")
+  title = f"{agent()[1]} needs you"
   result = {"asked": message}
   if not wait:
+    _notify(title, message, "Show", wait=False)
     return result
   # Only a showing that starts after the ask counts, then its hiding: a workspace already up that the person
   # puts away may not have been looked at for this.
-  deadline, hidden_since, seen = time.monotonic() + timeout, shown_on() is None, False
-  signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # an agent that is stopped waits for nobody any more
-  try:
+  with request(title, message, "Show"):
+    deadline, hidden_since, seen = time.monotonic() + timeout, shown_on() is None, False
     while time.monotonic() < deadline:
       shown = shown_on() is not None
       if not shown:
@@ -260,6 +288,4 @@ def ask(message: str, wait: bool = False, timeout: float = 600.0) -> dict:
       elif hidden_since:
         seen = True
       time.sleep(0.5)
-  finally:
-    subprocess.run(["omarchy-notification-dismiss", f"{agent()[1]} needs you"], capture_output=True, timeout=10)
   return {**result, "answered": False, "seen": seen}

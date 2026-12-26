@@ -1749,29 +1749,53 @@ workspace.time.sleep = lambda s: None
 real_shown_on_b, real_run_b = workspace.shown_on, workspace.subprocess.run
 # ask passes --body-text so messages with flags or markup stay plain text, and targets omarchy-agent-computer.
 asked_cmds = []
-workspace.subprocess.run = lambda argv, **k: asked_cmds.append(argv)
+dismiss_request = ["omarchy-shell", "-q", "notifications", "dismissId", "42"]
+def record_request(argv, **kwargs):
+  if argv[0] == "busctl":
+    return workspace.subprocess.CompletedProcess(argv, 0, "server")
+  asked_cmds.append(argv)
+  return workspace.subprocess.CompletedProcess(argv, 0, "42\n")
+workspace.subprocess.run = record_request
 workspace.agent = lambda: ("\ue905", "Codex")
 states = iter([True, False, True, False])  # already up, put away, shown for this, put away
 workspace.shown_on = lambda: "eDP-1" if next(states) else None
 assert workspace.ask("--sticky <Sign & in>", True, 60)["answered"] is True
-assert "--body-text" in asked_cmds[0] and "omarchy-agent-computer" in asked_cmds[0], asked_cmds[0]
-assert asked_cmds[-1] == ["omarchy-notification-dismiss", "Codex needs you"], "a request nobody waits on must not stay up"
+assert "-p" in asked_cmds[0] and "--body-text" in asked_cmds[0] and "omarchy-agent-computer" in asked_cmds[0], asked_cmds[0]
+assert asked_cmds[-1] == dismiss_request, "a request nobody waits on must not stay up"
 states = iter([True, True, False] + [False] * 1000)  # already up, then only put away
 real_monotonic, workspace.time.monotonic = workspace.time.monotonic, iter(range(0, 10000)).__next__
+asked_cmds.clear()
 assert workspace.ask("Sign in", True, 5)["answered"] is False
+assert asked_cmds[-1] == dismiss_request, asked_cmds
+asked_cmds.clear()
+workspace._dismiss(("previous server", "42"))
+assert not asked_cmds, "a restarted shell can reuse the id for another notification"
 # borrow asks to lend the screen and returns once the agent's workspace is up, or at the timeout with nothing lent.
 asked_cmds.clear()
 states = iter([False, False, True])
 assert workspace.borrow("draw the chart", 60) == {"borrowed": True, "reason": "draw the chart"}
 assert "Lend" in asked_cmds[0] and "show" in asked_cmds[0] and "\ue905" in asked_cmds[0], asked_cmds
-assert asked_cmds[-1] == ["omarchy-notification-dismiss", "Codex needs your screen"], asked_cmds  # not left over the window
+assert asked_cmds[-1] == dismiss_request, asked_cmds  # not left over the window
 states = iter([False] * 1000)
 asked_cmds.clear()
 assert workspace.borrow("draw the chart", 5)["borrowed"] is False
-assert asked_cmds[-1] == ["omarchy-notification-dismiss", "Codex needs your screen"], asked_cmds  # no Lend left to press
+assert asked_cmds[-1] == dismiss_request, asked_cmds  # no Lend left to press
 asked_cmds.clear()
 states = iter([True])
 assert workspace.borrow("draw the chart", 5)["borrowed"] is True and asked_cmds == [], asked_cmds  # already up: lent
+# A stopped request must leave no Lend button.
+states = iter([False, False])
+previous = workspace.signal.getsignal(workspace.signal.SIGTERM)
+with patch.object(workspace.time, "sleep", side_effect=lambda _: workspace.signal.raise_signal(workspace.signal.SIGTERM)):
+  try:
+    workspace.borrow("draw the chart", 5)
+    assert False, "borrow ignored SIGTERM"
+  except SystemExit as e:
+    assert e.code == 143
+assert asked_cmds[-1] == dismiss_request and workspace.signal.getsignal(workspace.signal.SIGTERM) == previous
+states = iter([False, True, False])
+with patch.object(workspace, "_dismiss", side_effect=OSError):
+  assert workspace.ask("Sign in", True, 5)["answered"] is True
 # Without --foreground the pointer moves only while the screen is lent, and only over the agent's own windows.
 real_click, real_drag, real_windows_b = pointer.click, pointer.drag, hypr.windows
 clicked = []

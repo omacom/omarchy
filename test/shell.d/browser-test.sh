@@ -1330,7 +1330,7 @@ for ticks in (True, False):
   pilot = webpilot.WebPilot(None, "Find batteries")
   pilot.begin()
   with patch.object(webpilot.workspace, "_notify", side_effect=person_ticks if ticks else None) as told_person, \
-       patch.object(webpilot, "PERSON_WAIT", 20 if ticks else 1), patch.object(webpilot.subprocess, "run") as dismissed:
+       patch.object(webpilot, "PERSON_WAIT", 20 if ticks else 1), patch.object(webpilot.workspace, "_dismiss") as dismissed:
     try:
       said, more = step('check "I am human" on')
       assert ticks and '"Batteries"' in said and not more, said
@@ -1347,7 +1347,7 @@ def person_solves(*_):
   solving.conn.sock.close()
 pilot = webpilot.WebPilot(None, "Join")
 pilot.begin()
-with patch.object(webpilot.workspace, "_notify", side_effect=person_solves) as told_person, patch.object(webpilot, "PERSON_WAIT", 20), patch.object(webpilot.subprocess, "run"):
+with patch.object(webpilot.workspace, "_notify", side_effect=person_solves) as told_person, patch.object(webpilot, "PERSON_WAIT", 20), patch.object(webpilot.workspace, "_dismiss"):
   said, _ = step('press "Join"')
   said = said if "Welcome" in said else step('press "Join"')[0]
 assert '"Welcome"' in said and told_person.call_count == 1, said
@@ -1367,7 +1367,7 @@ assert run("read")["title"] == "Verify"
 html("""<title>Join</title><button onclick="const f = document.createElement('iframe'); f.title = 'hCaptcha challenge'; f.style = 'position:fixed;inset:0;width:400px;height:600px'; document.body.append(f); setTimeout(() => f.remove(), 4000)">Join</button>""")
 pilot = webpilot.WebPilot(None, "Join")
 pilot.begin()
-with patch.object(webpilot.workspace, "_notify"), patch.object(webpilot, "PERSON_WAIT", 20), patch.object(webpilot.subprocess, "run"):
+with patch.object(webpilot.workspace, "_notify"), patch.object(webpilot, "PERSON_WAIT", 20), patch.object(webpilot.workspace, "_dismiss"):
   try:
     for _ in range(2):
       step('press "Join"')
