@@ -26,4 +26,5 @@ program='BEGIN {
   }
 }'
 
-exec ssh -n -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -- "$1" "exec awk '$program'"
+# Uses a connection that's already open, but doesn't leave one behind.
+exec ssh -n -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ControlMaster=no -- "$1" "exec awk '$program'"

@@ -1428,6 +1428,7 @@ pass "Model.js says why a machine can't be reached, how busy it is, and what to 
 mkdir "$test_dir/usage-bin"
 cat >"$test_dir/usage-bin/ssh" <<'STUB'
 #!/bin/bash
+[[ " $* " == *" ControlMaster=no "* ]] || { echo "leaves a connection open"; exit 1; }
 exec "$LOGIN_SHELL" -c "${@: -1}"
 STUB
 chmod +x "$test_dir/usage-bin/ssh"
