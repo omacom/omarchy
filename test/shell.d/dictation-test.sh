@@ -38,7 +38,7 @@ cat > "$test_tmp/bin/omarchy-local-ai" <<'SH'
 #!/bin/bash
 [[ -n ${LOCAL_VOICE:-} ]] || exit 1
 echo "$*" >> "$LOCAL_AI_LOG"
-sleep "${LOCAL_VOICE_START:-0}"
+while [[ -e ${LOCAL_AI_LOG%/*}/model-loading ]]; do sleep 0.05; done
 echo "{\"label\":\"$LOCAL_VOICE\",\"endpoint\":\"http://127.0.0.1:11436/v1\",\"key_file\":\"${LOCAL_AI_LOG%/*}/local-key\"}"
 SH
 cat > "$test_tmp/bin/curl" <<'SH'
@@ -156,7 +156,7 @@ for backend in voxtype superwhisper hex; do
   : > "$DICTATION_LOG"
   for action in start stop toggle; do omarchy dictation "$action"; done
   if [[ $backend == "voxtype" ]]; then
-    expected=$'voxtype record start\nvoxtype status\nvoxtype record stop\nvoxtype record toggle'
+    expected=$'voxtype record start\nvoxtype status\nvoxtype record stop\nvoxtype status\nvoxtype record start'
   elif [[ $backend == "superwhisper" ]]; then
     expected=$'superwhisper start\nsuperwhisper stop\nsuperwhisper record'
   else
@@ -279,20 +279,30 @@ LOCAL_VOICE=parakeet omarchy-install-dictation-voxtype
 if grep -q 'voxtype setup --download' "$DICTATION_LOG"; then fail "a local voice model spares Voxtype's own download"; fi
 [[ $(cat "$VOXTYPE_SETTINGS"/whisper.{mode,remote_endpoint,remote_model,remote_api_key_file}) == $'remote\nhttp://127.0.0.1:11436/v1\nparakeet\n'"$test_tmp/local-key" ]] ||
   fail "a new Voxtype setup uses the local voice model" "$(tail -n +1 "$VOXTYPE_SETTINGS"/*)"
+wait_for_log() {
+  for ((i = 0; i < 400; i++)); do ! grep -q "$1" "$2" || return 0; sleep 0.05; done
+  fail "waited for $1" "$(cat "$2")"
+}
 : > "$LOCAL_AI_LOG"
 : > "$DICTATION_LOG"
-started=$(date +%s%N)
-LOCAL_VOICE=parakeet LOCAL_VOICE_START=0.6 omarchy-dictation-voxtype start
-(($(date +%s%N) - started < 500000000)) || fail "recording starts without waiting for the model"
-sleep 0.2
+touch "$test_tmp/model-loading"
+LOCAL_VOICE=parakeet omarchy-dictation-voxtype start
+wait_for_log 'resolve voice' "$LOCAL_AI_LOG"
 omarchy-dictation-voxtype stop
-(($(date +%s%N) - started >= 600000000)) || fail "the end of a recording waits for a model that is starting"
-for ((i = 0; i < 40; i++)); do grep -q curl "$LOCAL_AI_LOG" && break; sleep 0.05; done
+VOXTYPE_STATUS=recording omarchy-dictation-voxtype toggle
+[[ $(grep record "$DICTATION_LOG") == $'voxtype record start\nvoxtype record cancel\nvoxtype record cancel' ]] || fail "a recording that ends before the model has started is dropped at once" "$(cat "$DICTATION_LOG")"
+rm "$test_tmp/model-loading"
+wait_for_log curl "$LOCAL_AI_LOG"
 [[ $(cat "$LOCAL_AI_LOG") == $'resolve voice --model parakeet\ncurl http://127.0.0.1:11436/v1/audio/transcriptions 16000' ]] || fail "a recording wakes the local model" "$(cat "$LOCAL_AI_LOG")"
+: > "$DICTATION_LOG"
+omarchy-dictation-voxtype stop
+grep -qx 'voxtype record stop' "$DICTATION_LOG" || fail "a recording is transcribed once the model is up"
+if FAIL_SETUP_STEP='--whisper-mode local setup --download --no-post-install' omarchy-voxtype-local off 2>/dev/null; then fail "a failed download is reported"; fi
+[[ $(voxtype config get whisper.mode) == "remote" ]] || fail "a failed download leaves dictation as it was"
 SERVICE_EXIT=1 LOCAL_VOICE=parakeet omarchy-voxtype-local >/dev/null || fail "switching models works before Voxtype has a service"
 omarchy-voxtype-local off
 [[ $(voxtype config get whisper.mode) == "local" ]] || fail "Voxtype goes back to its own model"
-pass "Voxtype dictates with the local voice model, awake by the time the recording ends"
+pass "Voxtype dictates with the local voice model, woken as a recording starts"
 
 : > "$DICTATION_LOG"
 if DICTATION_EXIT=7 omarchy-dictation-use superwhisper > "$test_tmp/output" 2>&1; then fail "failed stop must prevent switching"; fi

@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Dictate through Voxtype with the voice model running on this machine
-# omarchy:args=[off|wake|wait]
+# omarchy:args=[off|wake|starting]
 # omarchy:examples=omarchy voxtype local | omarchy voxtype local off
 
 set -e
@@ -25,13 +25,14 @@ case "${1:-}" in
     echo "Voxtype now uses $(jq -r .label <<<"$target")"
     ;;
   off)
+    # The download comes first, so a failed one leaves dictation as it was.
+    voxtype --whisper-mode local setup --download --no-post-install
     voxtype config set whisper.mode local >/dev/null
-    voxtype setup --download --no-post-install
     restart_voxtype
     ;;
   wake)
     # Run as a recording starts. An NPU lets go of its model after a few seconds, so half a second of silence has
-    # it ready by the time the person is done talking. A stopped model starts, and the end of the recording waits for it.
+    # it ready by the time the person is done talking. A stopped model starts.
     [[ $(voxtype config get whisper.mode) == "remote" && $(voxtype config get whisper.remote_endpoint) == http://127.0.0.1:* ]] || exit 0
     exec 9>"$lock"
     flock 9
@@ -40,11 +41,12 @@ case "${1:-}" in
     head -c 16000 /dev/zero | curl -s -o /dev/null -m 30 -H @<(printf 'Authorization: Bearer %s' "$(<"$(jq -r .key_file <<<"$target")")") \
       -H "Content-Type: application/octet-stream" --data-binary @- "$(jq -r .endpoint <<<"$target")/audio/transcriptions"
     ;;
-  wait)
-    flock -w 60 "$lock" true
+  starting)
+    # Checking on a running model holds the lock for a moment too.
+    ! flock -w 0.3 "$lock" true
     ;;
   *)
-    echo "Usage: omarchy voxtype local [off|wake|wait]" >&2
+    echo "Usage: omarchy voxtype local [off|wake|starting]" >&2
     exit 1
     ;;
 esac
