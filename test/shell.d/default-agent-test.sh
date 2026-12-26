@@ -861,6 +861,10 @@ multi_env_log="$test_tmp/multi-gui-env"
 multi_use_log="$test_tmp/multi-gui-use"
 mkdir -p "$multi_state/omarchy/agents/accounts/claude/work" "$multi_state/omarchy/agents/accounts/codex/work" "$multi_data/applications" "$multi_bin"
 printf '[Desktop Entry]\nName=Claude\nStartupWMClass=com.anthropic.Claude\n' >"$multi_data/applications/com.anthropic.Claude.desktop"
+mkdir -p "$test_tmp/mask/applications"
+printf '[Desktop Entry]\nHidden=true\n' >"$test_tmp/mask/applications/chatgpt.desktop"
+XDG_DATA_HOME="$test_tmp/mask" XDG_DATA_DIRS="$gui_data" "$ROOT/bin/omarchy-agent-app-id" codex &&
+  fail "a hidden user entry masks the installed desktop app"
 printf '[Desktop Entry]\nName=ChatGPT\nStartupWMClass=chatgpt\n' >"$multi_data/applications/chatgpt.desktop"
 printf '[Desktop Entry]\nName=Antigravity\nStartupWMClass=Antigravity\n' >"$multi_data/applications/antigravity.desktop"
 

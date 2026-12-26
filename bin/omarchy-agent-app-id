@@ -17,6 +17,14 @@ esac
 IFS=: read -r -a dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 for dir in "${dirs[@]}"; do
   if [[ -n $dir && -f $dir/applications/$id.desktop ]]; then
+    # A hidden user entry masks the same desktop ID in all lower-priority directories.
+    if awk '
+      /^[[:space:]]*\[/ { entry = $0 ~ /^[[:space:]]*\[Desktop Entry\][[:space:]]*$/ }
+      entry && /^[[:space:]]*Hidden[[:space:]]*=[[:space:]]*true[[:space:]]*$/ { hidden = 1 }
+      END { exit !hidden }
+    ' "$dir/applications/$id.desktop"; then
+      exit 1
+    fi
     printf '%s\n' "$id"
     exit 0
   fi
