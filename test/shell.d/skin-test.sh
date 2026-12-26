@@ -136,6 +136,9 @@ omarchy-skin install "$repo" --yes >/dev/null 2>&1 || fail "a skin installs from
 mkdir "$repo/themes/avocado"
 touch "$repo/themes/avocado/colors.toml"
 git -C "$repo" add . && git -C "$repo" commit -qm two
+printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/sudo"
+! omarchy-skin update >/dev/null 2>&1 && [[ $(omarchy-theme-list --folders | xargs) == "beige charcoal" ]] || fail "a skin is not updated without the password"
+printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/sudo"
 omarchy-skin update >/dev/null 2>&1 || fail "an installed skin updates"
 [[ $(omarchy-theme-list --folders | xargs) == "avocado beige charcoal" ]] || fail "an update brings what is new"
 
