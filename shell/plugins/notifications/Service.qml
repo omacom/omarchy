@@ -252,18 +252,19 @@ Item {
     id: collapseGrace
     interval: 120
     onTriggered: {
-      // The keyboard holds the deck open while the pointer passes through.
-      if (service.keyboardMode) return
+      // The keyboard holds the deck open while the pointer passes through, and
+      // so does a clear button: what it clears must not change before the click.
+      if (service.keyboardMode || service.clearAllHovered) return
       service.commit(function() { service.expanded = false; service.openDeck = "" })
-      // On a clear button, what is held waits until the pointer leaves it.
       if (!service.holding()) service.releaseHeld()
     }
   }
 
-  // New cards wait while the deck is held open, so nothing moves mid-read.
+  // New cards wait while the deck is held open, so nothing moves mid-read, and
+  // just after a clear, or one could land under the second half of a double click.
   property var held: []
 
-  function holding() { return ((pointerIn || keyboardMode) && expanded) || clearAllHovered }
+  function holding() { return ((pointerIn || keyboardMode) && expanded) || clearAllHovered || clearPause.running }
 
   function releaseHeld() {
     if (!held.length) return
@@ -1060,14 +1061,18 @@ Item {
   onShownCountChanged: Qt.callLater(updateClearAll)
   onClearAllHoveredChanged: {
     Qt.callLater(updateClearAll)
-    // Lets go of what was held, unless the pointer went on to the cards.
+    // Closes the deck and shows what was held, unless the pointer went on to the cards.
     if (!clearAllHovered && !pointerIn) collapseGrace.restart()
   }
 
   // What the buttons do. Neither touches a card still held back, which nobody
   // has seen. Clearing brings up the next cards under the same button, so the
   // second half of a double click must not take those too.
-  Timer { id: clearPause; interval: 500 }
+  Timer {
+    id: clearPause
+    interval: 500
+    onTriggered: if (!service.holding()) service.releaseHeld()
+  }
   function clearCards(keys) {
     if (clearPause.running) return
     clearPause.restart()
@@ -1946,7 +1951,6 @@ Item {
           label: service.unseenCount > 0 ? I18n.t("notifications.clearVisible") : I18n.t("notifications.clearAll")
           count: service.visibleKeys.length
           shown: service.clearAllShown
-          onRoomChanged: service.clearAllRoom = room
           onClicked: service.clearCards(service.visibleKeys)
         }
 
@@ -1961,11 +1965,21 @@ Item {
           onClicked: service.clearCards(service.shownKeys)
         }
 
+        // Only the screen with the deck speaks for the buttons. Restoring would
+        // put an old value over the next screen's when the deck changes screens.
+        Binding {
+          target: service
+          property: "clearAllRoom"
+          value: clearVisibleButton.room
+          when: surface.showingNotifications
+          restoreMode: Binding.RestoreNone
+        }
         Binding {
           target: service
           property: "clearAllHovered"
           value: clearVisibleButton.hovered || clearAllButton.hovered
           when: surface.showingNotifications
+          restoreMode: Binding.RestoreNone
         }
 
         Item {

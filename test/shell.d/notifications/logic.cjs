@@ -443,17 +443,24 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   assert.equal(s.showActions(false, true, true), true)
 }
 
-{ // Going from the cards to a clear button closes the deck, but what is held stays held.
+{ // A clear button keeps the deck as it is, and what is held stays held: also
+  // just after the click, when the button may be gone from under the pointer.
   const s = runIn({ pointerIn: false, keyboardMode: false, expanded: true, openDeck: 'a', clearAllHovered: true,
-    released: 0, commit: change => change(), releaseHeld() { this.released++ } }, 'holding')
+    clearPause: { running: false }, released: 0, commit: change => change(), releaseHeld() { this.released++ } }, 'holding')
   s.service = s
   const grace = source.match(/id: collapseGrace\n[^]*?onTriggered: (\{[^]*?\n    \})/)[1]
-  vm.runInContext(grace.replace('{', 'function graceOver() {'), s)
+  const pause = source.match(/id: clearPause\n[^]*?onTriggered: (.*)/)[1]
+  vm.runInContext(grace.replace('{', 'function graceOver() {') + `\nfunction pauseOver() { ${pause} }`, s)
   s.graceOver()
-  assert.deepEqual([s.expanded, s.released], [false, 0], 'nothing new appears under the pointer')
+  s.pauseOver()
+  assert.deepEqual([s.expanded, s.openDeck, s.released], [true, 'a', 0], 'nothing changes under the pointer')
   s.clearAllHovered = false
+  s.clearPause.running = true
   s.graceOver()
-  assert.equal(s.released, 1, 'it appears once the pointer leaves the button')
+  assert.deepEqual([s.expanded, s.released], [false, 0], 'nothing new appears under a double click')
+  s.clearPause.running = false
+  s.pauseOver()
+  assert.equal(s.released, 1, 'it appears after the pause')
 }
 
 { // A cached themed miss must not hide an installed icon, or invent a generic one.
