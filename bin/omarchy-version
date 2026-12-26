@@ -17,12 +17,9 @@ if [[ $omarchy_path != "/usr/share/omarchy" ]]; then
   exit 0
 fi
 
-# The edge channel installs omarchy-dev instead of omarchy, so check both.
-for package in omarchy-dev omarchy; do
-  version=$(pacman -Q "$package" 2>/dev/null | awk '{ print $2 }')
-  [[ -n $version ]] && break
-done
-
+# Query both packages in one pass, preferring the edge package. Pacman prints
+# the installed one even though it exits nonzero for the missing one.
+version=$(pacman -Q omarchy-dev omarchy 2>/dev/null | awk 'NR == 1 { print $2 }')
 [[ -n $version ]] || exit 1
 
 echo "$version"
