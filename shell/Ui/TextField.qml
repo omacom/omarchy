@@ -42,6 +42,17 @@ TextField {
 
   readonly property bool _masked: password && !revealed
 
+  // Mirror font.pixelSize outside the `font` grouped value-type property:
+  // reading font.pixelSize directly inside font.letterSpacing subscribes the
+  // binding to fontChanged(), which loops whenever font.letterSpacing updates.
+  property int _dotFontPixelSize: 0
+  function _syncDotFontPixelSize() {
+    var px = Math.max(0, font.pixelSize)
+    if (px !== _dotFontPixelSize) _dotFontPixelSize = px
+  }
+  onFontChanged: _syncDotFontPixelSize()
+  Component.onCompleted: _syncDotFontPixelSize()
+
   // The password dot (U+25CF) is wider than a monospace cell, so masked
   // text runs together. Space the dots apart, as the lock screen does, but
   // only while there are dots so the placeholder keeps its normal spacing.
@@ -49,7 +60,7 @@ TextField {
   passwordCharacter: "\u25CF"
   font.family: Style.font.family
   font.pixelSize: Style.font.body
-  font.letterSpacing: _masked && text.length > 0 ? Math.round(font.pixelSize * 0.25) : 0
+  font.letterSpacing: _masked && text.length > 0 ? Math.round(_dotFontPixelSize * 0.25) : 0
   color: foreground
   selectionColor: selectionTint
   selectedTextColor: foreground
