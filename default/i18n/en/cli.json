@@ -448,6 +448,7 @@
   "system.logoutRetry": "Could not complete logout. Please try again.",
   "system.rebootFailed": "Reboot failed",
   "system.rebootRetry": "Could not complete reboot. Please try again.",
+  "system.rebootToReason": "Reboot into %1 once",
   "system.rebooting": "Rebooting",
   "system.rebootingToFirmware": "Rebooting to BIOS",
   "system.shutdownFailed": "Shutdown failed",

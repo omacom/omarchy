@@ -383,7 +383,8 @@ grep -q 'omarchy-sudo-prompt efibootmgr --quiet --bootnext 0080$' "$rt_log" || f
 
 : >"$rt_log"
 run_reboot_to windows || fail "UEFI target matches label case-insensitively"
-grep -q 'omarchy-shell -q omarchy.polkit expect .* --quiet --bootnext 0001 Reboot into Windows Boot Manager once' "$rt_log" || fail "UEFI reboot registers polkit reason" "$(<"$rt_log")"
+expected_win_reason=$("$ROOT/bin/omarchy-i18n" system.rebootToReason "Windows Boot Manager")
+grep -q "omarchy-shell -q omarchy.polkit expect .* --quiet --bootnext 0001 ${expected_win_reason}" "$rt_log" || fail "UEFI reboot registers polkit reason" "$(<"$rt_log")"
 grep -q 'omarchy-sudo-prompt .* --quiet --bootnext 0001' "$rt_log" || fail "UEFI reboot sets BootNext via omarchy-sudo-prompt" "$(<"$rt_log")"
 grep -q '^omarchy-system reboot$' "$rt_log" || fail "UEFI reboot triggers omarchy-system reboot" "$(<"$rt_log")"
 
@@ -412,6 +413,7 @@ MOCK_APPLE_SILICON=true run_reboot_to has-targets || fail "Apple Silicon reports
 [[ $(MOCK_APPLE_SILICON=true run_reboot_to list) == $'macOS\tmacos\t\tapple' ]] || fail "Apple Silicon lists macOS target"
 : >"$rt_log"
 MOCK_APPLE_SILICON=true run_reboot_to macos || fail "Apple Silicon macos target succeeds"
-grep -q 'omarchy-shell -q omarchy.polkit expect .* --next --set-boot-macos --yes Reboot into macOS once' "$rt_log" || fail "Apple Silicon reboot registers polkit reason" "$(<"$rt_log")"
+expected_mac_reason=$("$ROOT/bin/omarchy-i18n" system.rebootToReason macOS)
+grep -q "omarchy-shell -q omarchy.polkit expect .* --next --set-boot-macos --yes ${expected_mac_reason}" "$rt_log" || fail "Apple Silicon reboot registers polkit reason" "$(<"$rt_log")"
 grep -q '^omarchy-system reboot$' "$rt_log" || fail "Apple Silicon reboot triggers omarchy-system reboot" "$(<"$rt_log")"
 pass "omarchy-system-reboot-to handles UEFI BootNext and Apple Silicon backends"
