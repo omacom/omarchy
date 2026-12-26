@@ -864,6 +864,10 @@ pass "--pick follows per-account GUI/CLI preference and delivers GUI Make deep l
   echo custom >"$launcher"
   "$ROOT/bin/omarchy-agent-launcher" codex
   [[ $(<"$launcher") == "custom" ]] || fail "choosing Codex again preserves a customized launcher"
+  rm "$launcher"
+  mkdir "$launcher"
+  "$ROOT/bin/omarchy-agent-launcher" codex || fail "a directory at the launcher path must not block migration"
+  rmdir "$launcher" || fail "the launcher directory must stay empty"
 )
 
 # Multi-account GUI launches isolate Claude and Codex added accounts in

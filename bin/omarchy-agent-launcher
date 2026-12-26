@@ -19,7 +19,7 @@ omarchy-agent-app-id "$agent" >/dev/null && exit 0
 
 if [[ $agent =~ ^[a-z0-9-]+$ && -f $OMARCHY_PATH/default/applications/$entry ]]; then
   # A user may have edited the terminal launcher or linked their own.
-  [[ -f $applications/$entry || -L $applications/$entry ]] && exit 0
+  [[ -e $applications/$entry || -L $applications/$entry ]] && exit 0
 
   # A launcher that couldn't be written fails, so the migration adding one
   # stays pending until it can be.
