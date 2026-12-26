@@ -106,16 +106,20 @@ done
 reset_grant
 (
   source "$library"
-  legacy=$(legacy_rule_file 1000)
+  legacy="$test_tmp/etc/sudoers.d/99-omarchy-permanent-nopasswd-1000"
   printf 'audituser ALL=(ALL) NOPASSWD: ALL\n' >"$legacy"
   chmod 0440 "$legacy"
   assert_status 0 status_locked 1000
   assert_status 0 enable_locked 1000
-  [[ $(rule_file 1000) == */zz-omarchy-permanent-nopasswd-1000 ]]
+  [[ -f $legacy && ! -e $(rule_file 1000) ]]
+  disable_locked 1000
+  [[ ! -e $legacy ]]
+  enable_locked 1000
+  cp "$(rule_file 1000)" "$legacy"
   disable_locked 1000
   [[ -z $(ls -A "$test_tmp/etc/sudoers.d") ]]
 )
-pass "a legacy 99- grant stays active and is revoked by disable"
+pass "enable keeps a legacy grant in place and disable revokes both grants"
 
 /usr/bin/bash -p "$command" __migration-complete || fail "migration must record its completion"
 pass "package changes, migration and boot remove leftover timed grants and keep the current one"

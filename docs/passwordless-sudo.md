@@ -6,7 +6,11 @@ The menu bar's `PasswordlessSudo` indicator runs `--active` when the shell start
 
 ## The grant
 
-The sudoers rule in `/etc/sudoers.d/zz-omarchy-permanent-nopasswd-<uid>` is the only grant record. It uses a `zz-` prefix so it sorts after every other drop-in, because sudo applies the last matching entry. Grants an earlier release published as `99-omarchy-permanent-nopasswd-<uid>` are still recognized and are removed when access is disabled. Publication validates a dot-prefixed temporary file with `visudo`, then atomically renames it into place. The rule survives reboots and package upgrades and removal; disable it before uninstalling the command, or remove the file as an administrator afterward.
+The sudoers file is the only grant record. New grants use `/etc/sudoers.d/zz-omarchy-permanent-nopasswd-<uid>`. This sorts after `allow-users-in-wheel`, but a later matching rule such as `zzz-local` still takes precedence.
+
+The command recognizes existing `99-omarchy-permanent-nopasswd-<uid>` grants in place. Revoking an active grant removes both names. If a later rule already requires a password, `--disable` can report inactive without removing the old file. An administrator must review that file before changing the overriding policy.
+
+Publication validates a dot-prefixed temporary file with `visudo`, then atomically renames it into place. The rule survives reboots, package upgrades and removal. Disable it before uninstalling the command, or remove the file as an administrator afterward.
 
 An internal status result is `0` for an active, validated grant and `3` for confirmed inactive access. All other results are errors, including failed authentication and failed revocation. The user interface offers to enable access after result `3` and turns it off after result `0`. It must not turn an inspection failure into a claim that no grant exists. Mismatched accounts, symlinks, and administrator-modified rules are errors, and are left alone.
 
