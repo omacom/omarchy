@@ -138,6 +138,22 @@ The 2017 27-inch iMac has no T2 chip, so the installer sets it up like the other
 
 A community patcher for this model fixes the display, sound and brightness: [omarchy-imac18-3](https://github.com/ahmadtv/omarchy-imac18-3).
 
+#### MacBook 12-inch (2015): experimental deep sleep
+
+On this Mac (MacBook8,1), the built-in keyboard and trackpad can stay dead after waking from deep sleep (`deep`). Keep the lighter `s2idle` sleep unless you want to test an experimental fix, which saves the keyboard controller's state before sleep and restores it on wake. It needs a boot with the `initcall_blacklist=dw_pci_driver_init` kernel parameter.
+
+Save your work and have a USB keyboard or SSH at hand, then turn the fix on and try one deep sleep:
+
+```bash
+omarchy setup macbook81-s3 enable
+echo deep | sudo tee /sys/power/mem_sleep
+sudo systemctl suspend
+```
+
+After waking, `sudo journalctl -b -t omarchy-macbook81-s3` shows whether the keyboard came back. If it didn't, the Mac goes back to `s2idle` until the next reboot. Deep sleep itself isn't kept across reboots either, and Bluetooth after deep sleep isn't covered.
+
+`omarchy setup macbook81-s3 disable` removes the fix. It refuses while deep sleep is set permanently, in the kernel parameters or systemd's sleep settings, and tells you where. Don't combine it with another MacBook8,1 sleep patch.
+
 ### The FaceTime HD camera
 
 Two things to know about the built-in camera on Intel Macs:
