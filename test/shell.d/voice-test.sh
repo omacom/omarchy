@@ -3093,6 +3093,11 @@ first_yes() {
   OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --first-setup en
 }
 : >"$FIRST_LOG"
+printf 'da\n' >"$TMP_ROOT/changed-language"
+OMARCHY_LANGUAGE_FILE="$TMP_ROOT/changed-language" first_yes
+grep -Fq -- "--first-setup da" "$FIRST_LOG" || fail "A stale setup offer did not ask again for Danish"
+! grep -q '^models\|^root' "$FIRST_LOG" || fail "A stale offer installed the previous language"
+: >"$FIRST_LOG"
 first_yes &
 first_yes_pid=$!
 # A password that isn't given leaves out the cards, not the voice
@@ -3143,11 +3148,16 @@ from unittest.mock import patch
 from omarchy_voice import engine
 
 failed = SimpleNamespace(returncode=1, stderr="Downloading\nNo space left on device\n")
-for agent, said in (("", "No space left on device"), ("claude", "")):
-  with patch.object(engine, "voice_model_status", return_value={"models": {}, "voice_brains": ["big-brain"]}), \
+interrupted = {"big-brain": {"unit": "installing", "install": {"phase": "failed"}}}
+for models, agent, said in (({}, "", "No space left on device"), ({}, "claude", ""), (interrupted, "", "No space left on device")):
+  with patch.object(engine, "voice_model_status", return_value={"models": models, "voice_brains": ["big-brain"]}), \
        patch.object(engine, "replace_setup_notification"), patch.object(engine.subprocess, "run", return_value=failed), \
        patch.object(engine, "_resolve_default_agent_id", return_value=agent):
-    assert engine._set_up_brain("en") == said, agent
+    assert engine._set_up_brain("en") == said, (models, agent)
+
+removing = {"models": {"big-brain": {"unit": "removing"}}, "voice_brains": ["big-brain"]}
+with patch.object(engine, "voice_model_status", return_value=removing), patch.object(engine, "_resolve_default_agent_id", return_value=""):
+  assert not engine.collect_doctor_report()["brain_ready"]
 PY
 rm "$HOME/.local/state/omarchy/agent-local/status.json"
 pass "the first Voice start asks, a yes installs the recommended voice once, or says why the machine can't run one"

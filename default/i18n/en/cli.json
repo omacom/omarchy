@@ -626,7 +626,7 @@
   "voice.modelMissing": "Omi",
   "voice.machineUnsupported": "This machine can't run Omi",
   "voice.setupOffer": "Talk to Omi to control your computer?",
-  "voice.setupOfferBody": "Download all models and tooling for Omi.",
+  "voice.setupOfferBody": "Download Omi’s models and install Link and Shop for payments.",
   "voice.yesAction": "Yes",
   "voice.noAction": "No",
   "voice.cardsReason": "Omi pays through Link and Shop with these packages",
