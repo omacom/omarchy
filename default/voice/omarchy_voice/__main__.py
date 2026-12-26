@@ -122,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
       if first_setup_running():
         return 1
       if report["ready"]:
-        dismiss_ready(voice_language())
+        dismiss_ready()
         return 0
       explain_not_ready(report)
     if args.as_json:

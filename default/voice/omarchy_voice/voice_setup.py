@@ -106,7 +106,7 @@ def replace_setup_notification(summary, body="", *, repeat=False, finished=False
     fcntl.flock(record, fcntl.LOCK_EX)
     record.seek(0)
     last, _, state = record.read().partition(" ")
-    if repeat and state == "finished":
+    if repeat and state.startswith("finished"):
       return
     replace = ("-r", last) if last.isascii() and last.isdecimal() else ()
     sent = notify(summary, body, options=("-p", *options, *replace), actions=actions).stdout.strip()
@@ -114,17 +114,18 @@ def replace_setup_notification(summary, body="", *, repeat=False, finished=False
       last = sent
     with suppress(OSError):
       record.truncate(0)
-      record.write(f"{last} {'finished' if finished else 'running'}")
+      record.write(f"{last} {f'finished {summary}' if finished else 'running'}")
       record.flush()
 
 
-def dismiss_ready(language):
+def dismiss_ready():
   """The setup's last word is no news once Omi is started."""
   record = Path(os.environ.get("XDG_RUNTIME_DIR") or "/nonexistent", "omarchy-voice-setup-notification")
   with suppress(OSError, subprocess.TimeoutExpired):
-    if record.read_text().endswith(" finished"):
+    summary = record.read_text().partition(" finished ")[2]  # as it was shown, whatever the language is now
+    if summary:
       record.unlink()
-      subprocess.run(["omarchy-notification-dismiss", voice_phrase(language, "voice.ready")], capture_output=True, timeout=3)
+      subprocess.run(["omarchy-notification-dismiss", summary], capture_output=True, timeout=3)
 
 
 def offer_first_setup(language):

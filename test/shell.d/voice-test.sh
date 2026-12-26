@@ -3138,11 +3138,13 @@ XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PYTHONPATH="$ROOT/default/voice" PATH="$fi
 XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PYTHONPATH="$ROOT/default/voice" python3 - <<'PY' || fail "a timeout dismissing the ready notice blocked Voice"
 from subprocess import TimeoutExpired
 from unittest.mock import patch
+from omarchy_voice.language import voice_phrase
 from omarchy_voice.voice_setup import dismiss_ready
 
 with patch("subprocess.run", side_effect=TimeoutExpired("omarchy-notification-dismiss", 3)) as dismiss:
-  dismiss_ready("en")
-  dismiss.assert_called_once()
+  dismiss_ready()
+  # The title it was shown with, though the language may have changed since.
+  assert dismiss.call_args.args[0] == ["omarchy-notification-dismiss", voice_phrase("en", "voice.modelMissing")]
 PY
 
 # Nor when the installed model has to wait for memory, or readiness can't be checked, and an unwritable record doesn't stop setup
