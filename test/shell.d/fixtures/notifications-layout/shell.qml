@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 
 ShellRoot {
   id: root
@@ -29,8 +30,9 @@ ShellRoot {
     timer.start()
   }
 
-  function shellQuote(value) {
-    return "'" + String(value).replace(/'/g, "'\\''") + "'"
+  Process {
+    id: resultWriter
+    onExited: Qt.quit()
   }
 
   function writeAndQuit() {
@@ -39,9 +41,11 @@ ShellRoot {
       failures: failures
     })
     if (resultPath) {
-      Quickshell.execDetached(["bash", "-lc", "printf '%s' " + shellQuote(payload) + " > " + shellQuote(resultPath)])
+      resultWriter.command = ["bash", "-c", "printf '%s' "$1" > "$2"", "_", payload, resultPath]
+      resultWriter.running = true
+      return
     }
-    after(50, function() { Qt.quit() })
+    Qt.quit()
   }
 
   function makeNote(id, app, summary, body) {
