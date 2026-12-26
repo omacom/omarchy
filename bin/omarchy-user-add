@@ -1,0 +1,20 @@
+#!/bin/bash
+
+# omarchy:summary=Add a person to this computer, who signs in with a password of their own
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+source "$OMARCHY_PATH/install/helpers/user-prompts.sh"
+
+if omarchy-luks-tpm2 --active; then
+  turn_off=$(omarchy-i18n users.turnOffDiskLock)
+  [[ $(user_choose "$(omarchy-i18n users.diskLock)" "$(omarchy-i18n users.cancel)" "$turn_off") == "$turn_off" ]] || exit 1
+fi
+
+name=$(omarchy-menu-input "$(omarchy-i18n users.name)" --width 440)
+administrator=$(omarchy-i18n users.administrator)
+role=$(user_choose "$(omarchy-i18n users.role "$name")" "$(omarchy-i18n users.standard)" "$administrator")
+flags=()
+[[ $role != "$administrator" ]] || flags=(--admin)
+password=$(user_new_password "$(omarchy-i18n users.passwordFor "$name")")
+user_helper "$(omarchy-i18n users.added "$name")" "$password" add "$name" "${flags[@]}"

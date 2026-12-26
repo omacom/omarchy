@@ -1,0 +1,17 @@
+[Unit]
+Description=Sign in whoever unlocked the disk
+# The second is for a snapshot from before there were several people: its greetd
+# configuration signs in the owner, but the disk opens for everyone.
+ConditionPathExists=|/etc/omarchy/people
+ConditionPathExists=|/run/omarchy-unlock
+# The splash and greetd both read greetd's configuration, and the hold starts as
+# soon as / is writable.
+DefaultDependencies=no
+After=systemd-remount-fs.service
+Before=omarchy-splash-hold.service omarchy-splash-stop.service greetd.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/omarchy-login-select

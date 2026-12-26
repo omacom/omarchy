@@ -1,0 +1,219 @@
+#!/bin/bash
+
+# omarchy:summary=Add, change and delete the people who use this computer, as root
+# omarchy:args=add NAME [--admin] | password NAME | delete NAME [--delete-home]
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# A password alone says who someone is, at the disk prompt and the login screen,
+# so each person's is their own and nobody else's. On an encrypted computer it
+# also opens the disk, with a key slot labelled with their uid (an omarchy-user
+# token in the LUKS header), which is how a slot is found again when they get a
+# new password or leave. /etc/omarchy/people exists while the disk opens for
+# more than one person: omarchy-login-select then picks the desktop at boot.
+#
+# Stdin has the caller's own password, then for add and password the new one.
+
+# Passwords live in variables; never trace them.
+set +x
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin
+
+readonly PEOPLE=/etc/omarchy/people
+readonly TOKEN=omarchy-user
+
+fail() {
+  echo "$1" >&2
+  exit 1
+}
+
+# The LUKS partition beneath /, or nothing when / is not encrypted. Fails when
+# it cannot tell, including a crypt layer whose LUKS partition lsblk cannot name.
+root_luks_device() {
+  local root_source ancestry device
+  root_source=$(findmnt -no SOURCE /) && [[ -n $root_source ]] || return 1
+  ancestry=$(lsblk -nsrpo NAME,TYPE,FSTYPE "${root_source%%[*}") || return 1
+  device=$(awk '$3 == "crypto_LUKS" { print $1; exit }' <<<"$ancestry")
+  if [[ -n $device ]]; then
+    readlink -f "$device"
+  elif awk '$2 == "crypt" { found = 1 } END { exit !found }' <<<"$ancestry"; then
+    return 1
+  fi
+}
+
+# The people whose login password this is.
+password_of() {
+  omarchy-login-match <<<"$1"
+}
+
+# The key slot the password opens, or nothing.
+slot_of() {
+  { printf '%s' "$1" | LC_ALL=C cryptsetup open --test-passphrase --verbose --token-type passphrase-only --key-file - "$disk" 2>&1 || true; } |
+    sed -n 's/^Key slot \([0-9]*\) unlocked.*/\1/p'
+}
+
+header() {
+  cryptsetup luksDump --dump-json-metadata "$disk"
+}
+
+slots_for() {
+  header | jq -r --arg type "$TOKEN" --arg uid "$1" '.tokens[] | select(.type == $type and .uid == $uid) | .keyslots[]'
+}
+
+label_slot() {
+  jq -nc --arg type "$TOKEN" --arg slot "$1" --arg uid "$2" '{type: $type, keyslots: [$slot], uid: $uid}' |
+    cryptsetup token import "$disk"
+}
+
+kill_slots() {
+  local slot
+  for slot in "$@"; do
+    # -q with no passphrase removes it, and says there was nothing to read.
+    cryptsetup luksKillSlot -q "$disk" "$slot" </dev/null 2>/dev/null || fail "Could not remove an old password from the disk."
+  done
+  prune_labels 'select(.keyslots == [])'
+}
+
+prune_labels() {
+  local id
+  for id in $(header | jq -r --arg type "$TOKEN" ".tokens | to_entries[] | select(.value.type == \$type) | select(.value | $1) | .key"); do
+    cryptsetup token remove --token-id "$id" "$disk"
+  done
+}
+
+# Gives a person a key slot with the new password, and prints it.
+add_slot() {
+  local uid=$1 slot
+  slot=$(header | jq -er '.keyslots as $used | first(range(32) | tostring | select(in($used) | not))') || fail "The disk has no room for another password."
+  # Naming the caller's slot saves trying everyone's, which are slow by design.
+  cryptsetup luksAddKey --pbkdf argon2id --key-slot "$(slots_for "$caller_uid" | head -1)" --new-key-slot "$slot" --key-file <(printf '%s' "$mine") "$disk" <(printf '%s' "$new") >&2
+  label_slot "$slot" "$uid"
+  echo "$slot"
+}
+
+# Whoever makes the change must have a labelled slot of their own first.
+prepare_disk() {
+  local slot
+  if omarchy-luks-tpm2 --active; then
+    # Disk Lock keeps one password, and counts everyone else's as a wrong guess.
+    printf '%s\0' "$mine" | omarchy-luks-tpm2 disable --clear-staged-for "$caller" || fail "Could not turn off Disk Lock."
+  fi
+  [[ -z $(slots_for "$caller_uid") ]] || return 0
+  slot=$(slot_of "$mine")
+  [[ -n $slot ]] || fail "Your login password doesn't open the disk. Make them the same first."
+  label_slot "$slot" "$caller_uid"
+}
+
+check_new_password() {
+  (( ${#new} >= 6 )) || fail "A password needs at least 6 characters."
+  [[ -z $(password_of "$new") ]] || fail "That password is already used on this computer. Choose another."
+}
+
+undo_add() {
+  local name=$1 uid=$2
+  [[ -z $disk ]] || (kill_slots $(slots_for "$uid")) || true
+  userdel -r "$name" 2>/dev/null
+}
+
+add() {
+  local name=$1 admin=${2:-} uid groups=()
+  [[ $name =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || fail "A username starts with a letter and has only lowercase letters, numbers, - and _."
+  ! getent passwd "$name" >/dev/null && ! getent group "$name" >/dev/null || fail "$name is already taken."
+  [[ ! -e /home/$name ]] || fail "/home/$name already exists. Move it away first."
+  check_new_password
+
+  if [[ $admin == "--admin" ]]; then
+    groups=(-G wheel)
+    # The ISO grants its owner sudo by name.
+    echo "%wheel ALL=(ALL:ALL) ALL" >/etc/sudoers.d/00-omarchy-wheel
+    chmod 440 /etc/sudoers.d/00-omarchy-wheel
+  fi
+
+  if [[ -n $disk ]]; then
+    prepare_disk
+    mkdir -p "${PEOPLE%/*}"
+    touch "$PEOPLE"
+    omarchy-system-login --no-autologin
+  fi
+
+  useradd -m "${groups[@]}" -s /bin/bash "$name"
+  uid=$(id -u "$name")
+  # Expanded now: the locals are gone by the time it runs.
+  trap "undo_add '$name' '$uid'" EXIT
+  [[ -z $disk ]] || add_slot "$uid" >/dev/null
+  printf '%s:%s\n' "$name" "$new" | chpasswd
+  trap - EXIT
+}
+
+# The old key goes last, so one that opens the disk always remains.
+password() {
+  local name=$1 uid slot old=""
+  grep -qx -- "$name" < <(omarchy-user-list) || fail "There is nobody named $name."
+  check_new_password
+  if [[ -n $disk ]]; then
+    prepare_disk
+    uid=$(id -u "$name")
+    old=$(slots_for "$uid")
+    slot=$(add_slot "$uid")
+  fi
+  if ! printf '%s:%s\n' "$name" "$new" | chpasswd; then
+    [[ -z $disk ]] || kill_slots "$slot"
+    fail "Could not set the password."
+  fi
+  [[ -z $disk ]] || kill_slots $old
+}
+
+delete() {
+  local name=$1 flags=() uid
+  [[ ${2:-} != "--delete-home" ]] || flags=(-r)
+  grep -qx -- "$name" < <(omarchy-user-list) || fail "There is nobody named $name."
+  [[ $name != "$caller" ]] || fail "You can't delete yourself."
+  uid=$(id -u "$name")
+  [[ -z $disk ]] || prepare_disk
+
+  # Out of the account and the disk before anything else, so stopping part way
+  # leaves no way in, and deleting again finishes it.
+  usermod -L -e 1 "$name"
+  [[ -z $disk ]] || kill_slots $(slots_for "$uid")
+  loginctl terminate-user "$name" 2>/dev/null || true
+  pkill -KILL -u "$uid" || true
+  # Setup gives root the owner's password, and this may be the owner.
+  printf 'root:%s\n' "$mine" | chpasswd
+  rm -f /etc/sudoers.d/99-omarchy-nopasswd-"$uid" /etc/sudoers.d/99-omarchy-permanent-nopasswd-"$uid"
+  { grep -lZ "^$name[[:space:]]" /etc/sudoers.d/* || true; } | xargs -0r sed -i "/^$name[[:space:]]/d"
+  # Files that stay go to the caller, or the next person given this uid has them.
+  (( ${#flags[@]} )) || chown -Rh --from="$uid" "$caller:" "$(getent passwd "$name" | cut -d: -f6)"
+  userdel "${flags[@]}" "$name"
+
+  if [[ -n $disk && $(omarchy-user-list | wc -l) == 1 ]]; then
+    prune_labels .
+    rm -f "$PEOPLE"
+    omarchy-system-login "$caller" --autologin
+  fi
+}
+
+case "${1:-} $#" in
+  "add 2" | "password 2" | "delete 2") ;;
+  "add 3") [[ $3 == "--admin" ]] || fail "Unknown option: $3" ;;
+  "delete 3") [[ $3 == "--delete-home" ]] || fail "Unknown option: $3" ;;
+  *) fail "Usage: omarchy-user-helper add NAME [--admin] | password NAME | delete NAME [--delete-home]" ;;
+esac
+(( EUID == 0 )) && [[ ${SUDO_UID:-0} != "0" ]] || fail "Run this through sudo."
+caller_uid=$SUDO_UID
+caller=$(id -un "$caller_uid")
+
+mine="" new=""
+IFS= read -r mine || true
+[[ $1 == "delete" ]] || IFS= read -r new || true
+
+exec {lock}>/run/lock/omarchy-user.lock
+flock "$lock"
+grep -qx -- "$caller" < <(password_of "$mine") || fail "That isn't your password."
+disk=$(root_luks_device) || fail "Could not tell whether the disk is encrypted."
+if [[ -n $disk ]]; then
+  cryptsetup isLuks --type luks2 "$disk" || fail "This disk's encryption (LUKS1) can't tell people apart."
+  # A platform that checks the disk's key slots at boot allows only the owner's.
+  [[ -z $(omarchy-lifecycle-dispatch --resolve luks-slots 2>/dev/null || true) ]] || fail "This computer's encrypted disk opens for one person only."
+fi
+
+"$@"

@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Pick whether to change a person's password or delete them
+# omarchy:args=NAME
+# omarchy:hidden=true
+
+set -euo pipefail
+source "$OMARCHY_PATH/install/helpers/user-prompts.sh"
+
+name=${1:?Usage: omarchy-user-manage NAME}
+[[ $name != "$(id -un)" ]] || exec omarchy-user-password "$name"
+
+delete=$(omarchy-i18n users.delete)
+case $(user_choose "$name" "$(omarchy-i18n users.changePassword)" "$delete") in
+  "") exit 1 ;;
+  "$delete") exec omarchy-user-delete "$name" ;;
+  *) exec omarchy-user-password "$name" ;;
+esac

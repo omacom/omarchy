@@ -18,6 +18,7 @@
 # answer still arrives.
 
 run=/run/omarchy-splash
+unlock=/run/omarchy-unlock
 tpm_token_plugin=${OMARCHY_TPM2_TOKEN_PLUGIN:-/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so}
 console_mode=0
 if [ "${1:-}" = "--console" ]; then
@@ -151,6 +152,14 @@ omarchy_tpm2_probe() {
       exit 0
     }
   '
+}
+
+# Whether people have keys of their own on the device, which omarchy-user-helper
+# labels with their account. Then the password that unlocked it says who is at
+# the computer, and omarchy-login-select reads it once the system is up, and
+# deletes it. With one person it never leaves this script.
+several_people() {
+  cryptsetup luksDump --dump-json-metadata "$1" 2>/dev/null | grep -q '"type":[ ]*"omarchy-user"'
 }
 
 # Whether the file $1 holds a recovery key — either Omarchy's 24-character
@@ -299,11 +308,11 @@ exec 3<&0
       has_bare=${probe#* }
     fi
   fi
+  pwfile="$run/pw.$$"
+  trap 'rm -f "$pwfile"' EXIT
+  ( umask 077; cat >"$pwfile" ) <&3
+  exec 3<&-
   if [ -n "$token_id" ]; then
-    pwfile="$run/pw.$$"
-    trap 'rm -f "$pwfile"' EXIT
-    ( umask 077; cat >"$pwfile" ) <&3
-    exec 3<&-
     if is_recovery_key_file "$pwfile"; then
       if "$@" <"$pwfile"; then
         status=0
@@ -320,12 +329,14 @@ exec 3<&0
     else
       status=2
     fi
-    rm -f "$pwfile"
   else
-    exec 0<&3 3<&-
-    "$@"
+    "$@" <"$pwfile"
     status=$?
   fi
+  if [ "$status" = 0 ] && [ -n "$device" ] && several_people "$device"; then
+    mv "$pwfile" "$unlock"
+  fi
+  rm -f "$pwfile"
   # The dot is the byte ask-for-password waits for with a time limit.
   printf '.%s %s\n' "$id" "$status" >"$run/result"
   exit "$status"

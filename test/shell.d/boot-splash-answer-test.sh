@@ -59,3 +59,33 @@ for status in 0 2; do
   (( got == status )) || fail "an answer cut short by the read's time limit still arrives" "unlock exited $status, ask-for-password $got"
 done
 pass "an answer cut short by the read's time limit still arrives"
+
+# The password that unlocks the disk is kept for the login only when people have
+# keys of their own on it, and never when it was wrong.
+mkdir "$test_tmp/bin"
+cat >"$test_tmp/bin/cryptsetup" <<'SH'
+#!/bin/bash
+if [[ $1 == "luksDump" ]]; then
+  echo "$TOKENS"
+else
+  [[ $(cat) == "right" ]] || exit 2
+fi
+SH
+chmod +x "$test_tmp/bin/cryptsetup"
+sed -i "s|/run/omarchy-unlock|$test_tmp/unlock|" "$test_tmp/answer"
+
+unlock_with() {
+  printf '%s' "$1" | TOKENS=$2 PATH="$test_tmp/bin:$PATH" timeout 10 \
+    bash "$test_tmp/answer" 1 cryptsetup open --type luks /dev/fake root || true
+}
+
+people='{"tokens":{"0":{"type":"omarchy-user","keyslots":["0"],"uid":"1000"}}}'
+unlock_with right '{"tokens":{}}'
+[[ ! -e $test_tmp/unlock ]] || fail "one person's password is not kept"
+unlock_with wrong "$people"
+[[ ! -e $test_tmp/unlock ]] || fail "a wrong password is not kept"
+unlock_with right "$people"
+[[ $(<"$test_tmp/unlock") == "right" && $(stat -c %a "$test_tmp/unlock") == "600" ]] ||
+  fail "the password that unlocks a disk several people have keys to reaches the login, for root alone"
+! compgen -G "$run/pw.*" >/dev/null || fail "no copy of a password is left behind"
+pass "only a disk several people have keys to hands its password to the login"

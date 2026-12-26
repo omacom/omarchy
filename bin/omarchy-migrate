@@ -89,6 +89,18 @@ if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]] && [[ -n $(pending_migrations) ]] && 
   sudo true || exit 1
 fi
 
+# The machine-wide steps of a migration are an administrator's, done by their own
+# run of it. For anyone else sudo would refuse them, and the migration would ask
+# again at every login, so leave them out and run the account's own part.
+if [[ " $(id -nG) " != *" wheel "* && -n $(getent group wheel | cut -d: -f4) ]]; then
+  sudo() {
+    # Take what a pipe hands tee, so the writer doesn't fail.
+    [[ " $* " != *" tee "* ]] || cat >/dev/null
+    echo "Left to an administrator: sudo $*" >&2
+  }
+  export -f sudo
+fi
+
 mkdir -p "$STATE_DIR"
 [[ -d $MIGRATIONS_DIR ]] || exit 0
 
