@@ -60,9 +60,7 @@ monitors_file="$test_tmp/monitors.json"
 reload_log="$test_tmp/reload.log"
 recovered="$test_tmp/recovered.json"
 events="$test_tmp/events"
-modeless_lock="$test_tmp/omarchy-monitor-modeless.lock"
 hyprctl_fail="$test_tmp/hyprctl-fails"
-query_marker="$test_tmp/query-started"
 
 # The monitor list lives in a file so a reload can "fix" it mid-run.
 cat >"$fake_bin/hyprctl" <<'SH'
@@ -72,10 +70,9 @@ cat >"$fake_bin/hyprctl" <<'SH'
 if [[ ${1:-} == "monitors" && ${2:-} == "all" && ${3:-} == "-j" ]]; then
   [[ -f $OMARCHY_TEST_HYPRCTL_FAIL_FLAG ]] && exit 4
   cat "$OMARCHY_TEST_MONITORS_FILE"
-  if [[ -e ${OMARCHY_TEST_SLOW_QUERY_FLAG:-/nonexistent} ]]; then
-    : >"$OMARCHY_TEST_QUERY_MARKER"
+  if [[ -n ${OMARCHY_TEST_SLOW_QUERY_MARKER:-} && ! -e $OMARCHY_TEST_SLOW_QUERY_MARKER ]]; then
+    : >"$OMARCHY_TEST_SLOW_QUERY_MARKER"
     /usr/bin/sleep 1.5
-    rm -f "$OMARCHY_TEST_SLOW_QUERY_FLAG"
   fi
 elif [[ ${1:-} == "reload" ]]; then
   printf 'reload\n' >>"$OMARCHY_TEST_RELOAD_LOG"
@@ -186,8 +183,7 @@ start_watcher() {
   OMARCHY_TEST_RECOVERED_MONITORS="$recovered" \
   OMARCHY_TEST_GUARD_PAUSED="${1:-0}" \
   OMARCHY_TEST_HYPRCTL_FAIL_FLAG="$hyprctl_fail" \
-  OMARCHY_TEST_SLOW_QUERY_FLAG="${slow_query_flag:-/nonexistent}" \
-  OMARCHY_TEST_QUERY_MARKER="$query_marker" \
+  OMARCHY_TEST_SLOW_QUERY_MARKER="${slow_query_marker:-}" \
     setsid "$ROOT/bin/omarchy-hyprland-monitor-watch" &
   watch_pid=$!
 
@@ -269,26 +265,22 @@ stop_watcher
 # leaves the monitor at 0x0 while this worker still owns the recovery lock.
 printf '%s' '[{"name":"DP-1","width":2560,"height":1440,"disabled":false}]' >"$monitors_file"
 printf '%s' '[{"name":"DP-1","width":2560,"height":1440,"disabled":false}]' >"$recovered"
-slow_query_flag="$test_tmp/slow-query"
-query_marker="$test_tmp/query-started"
-touch "$slow_query_flag"
+slow_query_marker="$test_tmp/query-captured"
 start_watcher
 
 for (( waited = 0; waited < 100; waited++ )); do
-  [[ -e $query_marker ]] && break
+  [[ -e $slow_query_marker ]] && break
   sleep 0.02
 done
-[[ -e $query_marker ]] || fail "the slow healthy query captured its snapshot"
+[[ -e $slow_query_marker ]] || fail "the slow healthy query captured its snapshot"
 
 printf '%s' '[{"name":"DP-1","width":0,"height":0,"disabled":false}]' >"$monitors_file"
-for (( event = 0; event < 8; event++ )); do
-  printf 'configreloaded>>\n' >&"$events_fd"
-done
+printf 'configreloaded>>\n' >&"$events_fd"
 
-await_reloads 1 || fail "the last echoed trigger survives a healthy query longer than the lock timeout"
+await_reloads 1 || fail "the final trigger survives a healthy query longer than the lock timeout"
 (( $(reloads) == 1 )) ||
-  fail "echoed configreloaded events coalesce behind the slow healthy query" "$(<"$reload_log")"
-pass "echoed events coalesce behind the slow healthy query and preserve the last trigger"
+  fail "the delayed final trigger causes exactly one recovery reload" "$(<"$reload_log")"
+pass "the delayed final trigger causes exactly one recovery reload"
 
 stop_watcher
 

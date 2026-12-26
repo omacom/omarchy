@@ -94,7 +94,7 @@ recover_modeless() {
   (
     close_fds
     flock -n 8 || exit 0
-    flock 9
+    flock 9 || exit 0
     exec 8>&-
 
     local delay=3 state reloaded unanswered=0
@@ -336,8 +336,8 @@ while true; do
       recover_modeless
       ;;
     # A reload while the monitor is unpowered leaves it at 0x0 with no hotplug
-    # to notice, same as at boot. Our own recovery reload lands here too, and is
-    # a no-op while its loop still holds the pid.
+    # to notice, same as at boot. Our own reload can echo here too; the coalesced
+    # waiter makes sure a later query rechecks the display after this loop exits.
     configreloaded\>\>*)
       recover_modeless
       (( logind_watch_recheck )) && sync_logind_watch
