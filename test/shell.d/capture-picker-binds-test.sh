@@ -102,7 +102,7 @@ LUA
 
 pass "screenshot picker leaves the user's binds on its keys alone"
 
-# A bare click on a monitor other than the focused one snaps to that monitor.
+# The second monitor has a tiled window, two overlapping floating windows and a gap.
 stub_bin=$(mktemp -d)
 trap 'rm -rf "$stub_bin"' EXIT
 
@@ -121,6 +121,8 @@ clients)
     {"at": [10, 40], "size": [1900, 1150], "hidden": false, "visible": true, "workspace": {"id": 1}},
     {"at": [10, 40], "size": [940, 1030], "hidden": false, "visible": false, "workspace": {"id": 1}},
     {"at": [2000, 100], "size": [800, 600], "hidden": false, "visible": true, "workspace": {"id": 2}},
+    {"at": [2300, 300], "size": [400, 300], "hidden": false, "visible": true, "workspace": {"id": 2}},
+    {"at": [2350, 350], "size": [400, 300], "hidden": false, "visible": true, "workspace": {"id": 2}},
     {"at": [2100, 200], "size": [300, 300], "hidden": false, "visible": true, "workspace": {"id": 3}}
   ]'
   ;;
@@ -130,8 +132,23 @@ printf '#!/bin/bash\ncat >"$SLURP_RECTS"\necho "$SLURP_OUT"\n' >"$stub_bin/slurp
 printf '#!/bin/bash\n' >"$stub_bin/hyprpicker"
 chmod +x "$stub_bin"/*
 
-picked=$(SLURP_OUT="2200,300 1x1" SLURP_RECTS="$stub_bin/rects" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-capture-region" smart --match-monitor)
-[[ $picked == "monitor:DP-1" ]] || fail "a bare click on an unfocused monitor snaps to it (got: $picked)"
+assert_pick() {
+  local click=$1 expected=$2 picked
+  shift 2
+  picked=$(SLURP_OUT="$click" SLURP_RECTS="$stub_bin/rects" XDG_RUNTIME_DIR="$stub_bin" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-capture-region" smart "$@")
+  [[ $picked == "$expected" ]] || fail "expected $click to select $expected" "actual: $picked"
+}
+
+assert_pick "2200,300 1x1" "2000,100 800x600" --match-monitor
+assert_pick "2310,310 2x2" "2300,300 400x300"
+assert_pick "2400,400 1x1" "2350,350 400x300"
+pass "a click picks the smallest window on the other monitor and the last one on a tie"
+
+assert_pick "2400,400 120x90" "2400,400 120x90"
+pass "a dragged selection is left alone"
+
+assert_pick "3000,300 1x1" "1920,0 2560x1440"
+assert_pick "3000,300 1x1" "monitor:DP-1" --match-monitor
 
 rects=$(<"$stub_bin/rects")
 [[ $rects == *"2000,100 800x600"* && $rects != *"2100,200 300x300"* ]] || fail "the picker hints windows on every visible workspace and no hidden one (got: $rects)"
