@@ -69,7 +69,7 @@ pass "a Swedish desktop gets a multilingual model and Swedish"
 # A config someone already pointed at another model is not rewritten.
 printf 'sv\n' >"$test_tmp/language"
 mkdir -p "$test_tmp/home/.config/voxtype"
-printf 'model = "large-v3"\nlanguage = "ja"\n' >"$swedish"
+printf '[whisper]\nmodel = "large-v3"\nlanguage = "ja"\n' >"$swedish"
 OMARCHY_LANGUAGE_FILE="$test_tmp/language" PATH="$stub_bin:$ROOT/bin:$PATH" \
   XDG_CONFIG_HOME="$test_tmp/home/.config" HOME="$test_tmp/home" \
   bash "$ROOT/bin/omarchy-voxtype-language" apply-stock
@@ -141,7 +141,9 @@ mv "$test_tmp/linked-config.toml" "$test_tmp/store/config.toml"
 ln -sfn "$test_tmp/store/config.toml" "$test_tmp/home/.config/voxtype/config.toml"
 chmod 500 "$test_tmp/store"
 : >"$calls"
-if (( EUID != 0 )); then
+if (( EUID == 0 )); then
+  skip "running as root; skipping the read-only managed config check"
+else
   run_stock_update 0 || fail "a read-only managed config does not fail the update"
   [[ ! -s $calls ]] || fail "a read-only managed config downloads nothing"
   grep -q 'model = "base.en"' "$test_tmp/store/config.toml" || fail "a read-only managed config is left alone"
