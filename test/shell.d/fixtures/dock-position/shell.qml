@@ -34,6 +34,15 @@ ShellRoot {
     fakeShell.shellConfig = { dock: { position: edge, visibility: visibility || "always", background: "glassy" } }
   }
 
+  function checkEdge(edge) {
+    var a = dockWindow.anchors
+    check(a.top === (edge !== "bottom") && a.bottom === (edge !== "top") &&
+      a.left === (edge !== "right") && a.right === (edge !== "left"), "dock anchors to " + edge)
+    var vertical = edge === "left" || edge === "right"
+    var full = vertical ? dockWindow.height === dockWindow.screen.height : dockWindow.width === dockWindow.screen.width
+    check(dockWindow.visible && dockWindow.position === edge && full, edge + " dock spans its full edge: " + dockWindow.width + "x" + dockWindow.height)
+  }
+
   QtObject {
     id: fakeBar
     property var activePopout: null
@@ -84,18 +93,17 @@ ShellRoot {
           root.step--
           return
         }
-        if (dockWindow) dockWindow.movingDock = false
+        if (dockWindow) {
+          dockWindow.movingDock = false
+          // Measure the whole output without the running desktop's reserved edges.
+          dockWindow.exclusionMode = ExclusionMode.Ignore
+        }
         verifyIndex = 0
         setDock(edges[0])
       }, 300],
       [function() {
         if (!dockWindow) return
-        var edge = edges[verifyIndex]
-        var vertical = edge === "left" || edge === "right"
-        var okSpan = vertical
-          ? dockWindow.height > dockWindow.screen.height / 2
-          : dockWindow.width > dockWindow.screen.width / 2
-        check(dockWindow.position === edge && okSpan, edge + " dock spans its full edge: " + dockWindow.width + "x" + dockWindow.height)
+        checkEdge(edges[verifyIndex])
         verifyIndex++
         if (verifyIndex < edges.length) {
           setDock(edges[verifyIndex])
@@ -112,7 +120,7 @@ ShellRoot {
       }, 300],
       [function() {
         if (!dockWindow) return
-        check(dockWindow.visible && dockWindow.position === "right" && dockWindow.height > dockWindow.screen.height / 2, "hidden dock remapping to right spans its vertical edge: " + dockWindow.width + "x" + dockWindow.height)
+        checkEdge("right")
 
         // An open dock menu stays open when configuration moves the dock across
         // orientations rather than being dismissed by the surface remap.

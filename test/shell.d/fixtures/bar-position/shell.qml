@@ -117,6 +117,10 @@ ShellRoot {
           root.step--
           return
         }
+        // Measure the whole output without the running desktop's reserved edges.
+        if (!root.surface) return
+        root.surface.exclusiveZone = 0
+        root.surface.exclusionMode = ExclusionMode.Ignore
         root.verifyIndex = 0
         setBarPosition(root.edges[0], "none")
       }, 500],
@@ -124,10 +128,13 @@ ShellRoot {
         if (!root.surface) return
         var edge = root.edges[root.verifyIndex]
         var vertical = edge === "left" || edge === "right"
-        root.check(root.surface.settle === "" && root.surface.surfaceEdge === edge, edge + " edge settles after flips: " + root.surface.settle + " " + root.surface.surfaceEdge)
+        root.check(root.surface.visible && root.surface.settle === "" && root.surface.surfaceEdge === edge, edge + " edge settles after flips: " + root.surface.settle + " " + root.surface.surfaceEdge)
+        var a = root.surface.anchors
+        root.check(a.top === (edge !== "bottom") && a.bottom === (edge !== "top") &&
+          a.left === (edge !== "right") && a.right === (edge !== "left"), "bar anchors to " + edge)
         var okSpan = vertical
-          ? root.surface.width === root.surface.thickness && root.surface.height > root.surface.screen.height / 2
-          : root.surface.height === root.surface.thickness && root.surface.width > root.surface.screen.width / 2
+          ? root.surface.width === root.surface.thickness && root.surface.height === root.surface.screen.height
+          : root.surface.height === root.surface.thickness && root.surface.width === root.surface.screen.width
         root.check(okSpan, edge + " bar spans its full edge: " + root.surface.width + "x" + root.surface.height + " on " + root.surface.screen.width + "x" + root.surface.screen.height)
         root.verifyIndex++
         if (root.verifyIndex < root.edges.length) {
