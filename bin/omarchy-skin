@@ -235,7 +235,7 @@ cmd_relay() {
 }
 
 cmd_set() {
-  local name dir skin before theme icons cursors screensaver workspaces title
+  local entering=false name dir skin before theme icons cursors screensaver workspaces title
   name=$(slug "${1:-}")
 
   if [[ $name == "omarchy" ]]; then
@@ -264,6 +264,7 @@ cmd_set() {
   screensaver=$(piece "$dir" screensaver screensavers "$before") || exit 1
   [[ -s $BEFORE ]] || write "$BEFORE" <<<"$before" || fail "could not save the desktop, so nothing was changed"
 
+  [[ $(current) == "$dir" ]] || entering=true
   cover
   # Another skin's theme by the same name is another theme.
   [[ $(current) == "$dir" || ! -d $dir/themes || $theme != "$(cat "$CURRENT/theme.name" 2>/dev/null)" ]] || rm -f "$CURRENT/theme.name"
@@ -282,6 +283,14 @@ cmd_set() {
   omarchy-cursors set "$cursors" || omarchy-cursors set adwaita || exit 1
   name_piece screensaver "$screensaver" || exit 1
   omarchy-hyprland-workspace-layout-default "$workspaces" --quiet || exit 1
+  # That leaves workspaces with windows as they were, and a tiled one has no
+  # titlebar. The snapshot has the layouts to go back to.
+  if [[ $entering == "true" ]] && compgen -G "$LAYOUTS/[0-9]*.lua" >/dev/null; then
+    rm -f "$LAYOUTS"/[0-9]*.lua
+    omarchy-restart-hyprctl
+    omarchy-shell -q omarchy.workspaces refresh
+    omarchy-shell -q omarchy.dock refresh
+  fi
   if [[ $dir == "$INSTALLED"/* ]]; then skin_login none; else skin_login "$name"; fi
   title=$(jq -r '.greeting.title? // empty' <<<"$skin")
   [[ -z $title ]] || omarchy-notification-send -u low "$title" "$(jq -r '.greeting.body? // empty' <<<"$skin")" >/dev/null 2>&1

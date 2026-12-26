@@ -58,13 +58,14 @@ echo '{"version":1,"idle":{"lock":600},"bar":{"position":"left","layout":{"left"
 layouts="$XDG_STATE_HOME/omarchy/workspace-layouts"
 mkdir -p "$layouts"
 echo 'o.workspace_mode({ workspace = "3", mode = "scrolling" })' >"$layouts/3.lua"
-printf '#!/bin/bash\nrm -f "%s"/*.lua; echo "$1" >"%s/default.lua"\n' "$layouts" "$layouts" >"$tmp/bin/omarchy-hyprland-workspace-layout-default"
+printf '#!/bin/bash\nrm -f "%s"/*.lua; echo "$1" >"%s/default.lua"; echo busy >"%s/5.lua"\n' "$layouts" "$layouts" "$layouts" >"$tmp/bin/omarchy-hyprland-workspace-layout-default"
 
 [[ $(omarchy-skin list | xargs) == "Omarchy Bench Box 95" && $(OMARCHY_PACKAGED_SKINS_PATH=$tmp/none omarchy-skin list 2>&1) == "Omarchy" ]] || fail "the skins there are packages for are listed"
 
 desktop() { cat "$HOME/icons" "$HOME/cursors"; tail -n +1 "$layouts"/*; omarchy-screensaver-current; jq -S . "$HOME/.config/omarchy/shell.json"; }
 omarchy-skin set "Box 95" 2>/dev/null
 [[ ! -e $layouts/3.lua ]] || fail "the stub drops workspace layouts, as a new default does"
+[[ ! -e $layouts/5.lua ]] || fail "windows already open take the skin's layout too"
 before=$(jq -S '.shell' "$HOME/.local/state/omarchy/skin/before.json")
 omarchy-skin set Omarchy 2>/dev/null
 [[ $(<"$layouts/3.lua") == *'"3", mode = "scrolling"'* && ! -e $layouts/default.lua ]] || fail "leaving brings back the layouts of single workspaces"
