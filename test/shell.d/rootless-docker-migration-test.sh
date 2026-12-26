@@ -1206,6 +1206,18 @@ with tempfile.TemporaryDirectory() as directory:
     else:
         raise AssertionError("interrupted source configuration drift was accepted")
     assert migration.intent_path(intent_source["Id"]).stat().st_mode & 0o777 == 0o600
+
+    changed = copy.deepcopy(disabled_source)
+    changed["State"].update(Status="exited", StartedAt="restarted", FinishedAt="exited-again")
+    migration.inspect = lambda engine, kind, name: copy.deepcopy(changed)
+    sys.argv = ["migrate.py", "--preflight", changed["Name"].lstrip("/")]
+    try:
+        migration.main()
+    except ValueError as error:
+        assert "interrupted migration state changed" in str(error)
+    else:
+        raise AssertionError("preflight allowed reboot after the interrupted source restarted and exited")
+print("ok - interrupted source drift stops preflight instead of deferring through reboot")
 print("ok - durable migration intent restores lifecycle and restart policy after interruption")
 
 quiesce_source = copy.deepcopy(intent_source)

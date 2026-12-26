@@ -1332,7 +1332,7 @@ def record_completion(container, source_state, target_running, verified_target):
     })
 
 
-def validate(container):
+def validate(container, *, intent=...):
     name = container["Name"].lstrip("/")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", name):
         raise ValueError("Unsupported container name")
@@ -1346,7 +1346,8 @@ def validate(container):
             state.get("RemovalInProgress")):
         raise ValueError(f"{name}: paused or transitional lifecycle state requires an explicit migration")
     if not state["Running"] and state.get("Status") != "created":
-        intent = migration_intent(container)
+        if intent is ...:
+            intent = migration_intent(container)
         if ((intent is None or intent["target_running"] is not True) and
                 not completion_path(container["Id"]).is_file()):
             raise ValueError(f"{name}: an exited container needs an explicit migration to preserve its exit state")
@@ -2480,9 +2481,9 @@ def main():
         intents = {}
         for container in containers:
             try:
-                validate(container)
-                validate_target_user(container, mappings)
                 intent = migration_intent(container)
+                validate(container, intent=intent)
+                validate_target_user(container, mappings)
                 intents[container["Id"]] = intent
             except (ValueError, RuntimeError) as error:
                 blockers.append(str(error))
@@ -2589,13 +2590,16 @@ def main():
     blockers = []
     intents = {}
     for container in containers:
+        # A broken recovery journal is not a workload we can defer. Validate
+        # it once, outside the handler that permits a preflight reboot.
+        intent = migration_intent(container)
         try:
-            validate(container)
+            validate(container, intent=intent)
             validate_target_user(container, mappings)
         except ValueError as error:
             blockers.append(str(error))
             continue
-        intents[container["Id"]] = migration_intent(container)
+        intents[container["Id"]] = intent
         for mount in container.get("Mounts", []):
             volume = inspect(SOURCE, "volume", mount["Name"])
             try:
