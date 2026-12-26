@@ -310,6 +310,24 @@ grep -qP '→ Terminal\texec\tcustom-terminal$' <<<"$records_updated" ||
 cp "$ROOT/config/hypr/bindings.lua" "$home/.config/hypr/bindings.lua"
 pass "editing a Lua binding invalidates the keybindings cache"
 
+# With Window Snapping on, the arrows are bound again, by window-snapping.lua,
+# to a function that snaps or moves focus. Picking one from the menu has to run
+# that function, though the menu reads the config without the titlebars plugin.
+mkdir -p "$home/.local/state/omarchy/toggles/hypr"
+cp "$ROOT/default/hypr/toggles/window-snapping.lua" "$home/.local/state/omarchy/toggles/hypr/"
+stub_hyprctl <<BINDS
+$(lua_bind 64 "SUPER + LEFT" "Focus on left window, or snap left when floating")
+$(lua_bind 64 "SUPER + UP" "Focus on above window, or snap up when floating")
+BINDS
+records_snapping=$(env -i PATH="$stub_bin:$ROOT/bin:$PATH" HOME="$home" \
+  XDG_CACHE_HOME="$tmpdir/cache-snapping" OMARCHY_PATH="$ROOT" \
+  bash "$menu" --records)
+grep -qP '→ Focus on left window, or snap left when floating\tlua\to\.snap\.key\("left"\)$' <<<"$records_snapping" &&
+  grep -qP '→ Focus on above window, or snap up when floating\tlua\to\.snap\.key\("up"\)$' <<<"$records_snapping" ||
+  fail "picking a snapping arrow from the menu snaps or moves focus" "$records_snapping"
+rm -rf "$home/.local/state/omarchy/toggles/hypr"
+pass "picking a snapping arrow from the menu snaps or moves focus"
+
 # Nested regional binding files (loaded by default/hypr/bindings/applications.lua)
 # must also invalidate the cache key when edited.
 region_root="$tmpdir/region-omarchy"
