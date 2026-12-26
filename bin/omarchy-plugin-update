@@ -40,6 +40,11 @@ update_one() {
   local id="$1"
   local dir="$PLUGINS_DIR/$id"
 
+  if [[ -n $(git -C "$dir" ls-files --unmerged) ]]; then
+    echo "omarchy-plugin-update: cannot update '$id'; unresolved merge conflicts in $dir" >&2
+    return 1
+  fi
+
   if ! git -C "$dir" fetch --quiet origin HEAD; then
     echo "omarchy-plugin-update: fetch failed for '$id'" >&2
     return 1
@@ -64,8 +69,13 @@ update_one() {
     }
   fi
 
-  if ! git -C "$dir" merge --ff-only FETCH_HEAD >/dev/null 2>&1; then
+  if ! git -C "$dir" merge --ff-only --no-autostash FETCH_HEAD >/dev/null 2>&1; then
     echo "omarchy-plugin-update: cannot fast-forward '$id'; you have local changes in $dir" >&2
+    return 1
+  fi
+
+  if [[ -n $(git -C "$dir" ls-files --unmerged) ]]; then
+    echo "omarchy-plugin-update: update of '$id' left unresolved merge conflicts in $dir" >&2
     return 1
   fi
 
