@@ -1,10 +1,10 @@
 # Lệnh omarchy
 
-Omarchy thường được điều khiển qua các phím tắt và menu Omarchy (`Super + Space`). Nhưng mọi thứ chúng làm cũng đều là một lệnh bạn có thể gõ trong terminal: `omarchy`, CLI (command-line interface) của Omarchy. Điều này đặc biệt hữu ích cho các script, cho phím tắt của riêng bạn, và khi bạn để một AI agent cùng làm việc với bạn về tùy chỉnh hoặc cấu hình.
+Omarchy thường được điều khiển qua các phím tắt và menu Omarchy (`Super + Space`). Nhưng mọi thứ chúng làm cũng đều là một lệnh bạn có thể gõ trong terminal: `omarchy`, CLI (command-line interface) của Omarchy. Điều này đặc biệt hữu ích cho các script, cho phím tắt riêng của bạn, và khi bạn đang để một AI agent làm việc cùng bạn về tùy chỉnh hoặc cấu hình.
 
-Bạn có thể xem mọi thứ hiện có bằng cách chạy `omarchy` trong terminal.
+Bạn có thể xem mọi thứ có sẵn bằng cách chạy `omarchy` trong terminal.
 
-Trông nó đại khái như thế này:
+Nó trông đại khái như thế này:
 
 ```
 ~ ❯ omarchy
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-Và bạn có thể đào sâu hơn vào từng nhóm:
+Và bạn có thể đi sâu hơn vào từng nhóm:
 
 ```
 ~ ❯ omarchy capture
@@ -62,8 +62,8 @@ Mọi lệnh cũng đều nhận `--help`, dù bạn hỏi cả một nhóm (`om
 
 ### Mở menu từ terminal
 
-Menu Omarchy cũng có thể dùng trong script, rất tiện cho các phím tắt của riêng bạn. `omarchy menu` mở nó ở cấp gốc, và bạn có thể nhảy thẳng tới bất kỳ điểm nào trong cây bằng cách gọi tên nó: `omarchy menu summon appearance.theme` đi thẳng tới bộ chọn theme, `omarchy menu toggle system` mở menu hệ thống và đóng nó lại nếu nó đã đang mở, còn `omarchy menu close` thì cất nó đi.
+Menu Omarchy cũng có thể dùng trong script, điều này rất tiện cho các phím tắt riêng của bạn. `omarchy menu` mở nó ở gốc, và bạn có thể nhảy thẳng tới bất kỳ điểm nào trong cây bằng cách gọi tên nó: `omarchy menu summon theme` đi thẳng tới bộ chọn theme, `omarchy menu toggle system` mở menu hệ thống và đóng lại nếu nó đang mở, và `omarchy menu close` cất nó đi.
 
 ### Chẩn đoán
 
-Chạy `omarchy debug --no-sudo --print` để in thông tin chẩn đoán và ghi vào `/tmp/omarchy-debug.log` mà không cần lời nhắc sudo. Xem thêm tại [khắc phục sự cố](50-troubleshooting.md).
+Chạy `omarchy debug --no-sudo --print` để in thông tin chẩn đoán và ghi `/tmp/omarchy-debug.log` mà không cần lời nhắc sudo. Xem [khắc phục sự cố](50-troubleshooting.md) để biết thêm.

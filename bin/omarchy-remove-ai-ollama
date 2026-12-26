@@ -8,12 +8,11 @@ set -e
 echo "Removing Ollama..."
 
 # The service is what holds the models open, so it goes before the package.
-sudo systemctl disable --now ollama.service 2>/dev/null || true
-
 # Whichever acceleration variant is installed provides the same command.
+"${OMARCHY_SUDO:-sudo}" bash -ec "systemctl disable --now ollama.service 2>/dev/null || true
 omarchy-pkg-drop ollama ollama-cuda ollama-rocm ollama-vulkan
+rm -rf /var/lib/ollama"
 
-sudo rm -rf /var/lib/ollama
 rm -rf "$HOME/.ollama"
 
 echo ""

@@ -1,7 +1,6 @@
 {
   "Activity": "Hoạt động",
   "Agent": "Agent",
-  "Agent dialogue": "Đối thoại Agent",
   "Agents": "Agent",
   "Amap": "Amap",
   "Apps": "Ứng dụng",
@@ -112,6 +111,7 @@
   "Next workspace": "Không gian làm việc tiếp theo",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Menu Omarchy",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Mở lịch sử thông báo",
   "Passwords": "Mật khẩu",
