@@ -365,6 +365,8 @@ for host, sender, subject, body, want in (
     ("boardly.com", "team@boardly.com", "Confirm your email address", link("https://boardly.com/login", "Log in") + link("https://boardly.com/start", "Continue") + link("https://boardly.com/c/1", "Confirm my email"), {"link": "https://boardly.com/c/1"}),
     ("boardly.com", "team@boardly.com", "Ten things to try", link("https://example.com/guide", "Get started with boards"), None),
     ("boardly.com", "team@boardly.com", "Reset your password", link("https://boardly.com/r", "Confirm it is you"), None),
+    ("boardly.com", "team@boardly.com", "Confirm your email", link("https://boardly.com/verify/1", "Confirm your email") + "<p>ZIP code 94105</p>", {"link": "https://boardly.com/verify/1"}),
+    ("boardly.com", "team@boardly.com", "Your code", "<p>Your verification code is</p><p>2027 Boardly Inc</p>", None),
     ("boardly.com", "team@other.com", "Your code", "<b>482913</b> is your code", None),
     ("boardly.com", "team@boardly-login.com", "Verify your email", link("https://boardly.com/x", "Verify"), None),
     ("evil.github.io", "x@victim.github.io", "Your code", "<b>482913</b> is your code", None),
@@ -400,7 +402,7 @@ Server.mails += [(time.time() - 900, raw("Your code", "<b>111111</b> is your cod
 socketserver.ThreadingTCPServer.allow_reuse_address = True
 server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Server)
 threading.Thread(target=server.serve_forever, daemon=True).start()
-kept = {"kind": "imap", "address": "ida@example.com", "name": "Ida", "host": "127.0.0.1", "port": server.server_address[1], "user": "ida@example.com"}
+kept = {"kind": "imap", "address": "ida@example.com", "name": "Ida", "host": "127.0.0.1", "port": server.server_address[1]}
 def refused(what, says):
   try:
     what()

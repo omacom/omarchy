@@ -33,7 +33,10 @@ SERVERS = {"gmail": ("imap.gmail.com", 993, "an app password, made at myaccount.
 KINDS = ("hey", *SERVERS, "imap")
 LASTS = 30 * 60  # seconds that a site's mail is waited for after the address was filled in there
 CODE = re.compile(r"^(?:[A-Z0-9]{3}[- ][A-Z0-9]{3}|\d{4,8}|(?=[A-Z0-9]*\d)[A-Z0-9]{5,8})$")
-TOLD = re.compile(r"\bcode\b(?:\s+(?:is|to\s+\w+(?:\s+\w+){0,5}))?\s*[:\-]?\s*((?=[A-Z0-9-]*\d)[A-Z0-9]{3}-[A-Z0-9]{3}|\d{4,8})\b")
+# The word code, where it is not a place's or a voucher's.
+WORD = r"(?i:" + "".join(rf"(?<!\b{w}[ -])" for w in ("zip", "post", "postal", "area", "country", "promo", "coupon", "discount", "gift")) + r"\bcode\b)"
+# What it says the code is: right behind that, or alone on the next line.
+TOLD = re.compile(WORD + r"(?:\s+(?:is|to\s+\w+(?:\s+\w+){0,5}))? *[:\-]?(?: *|\s*(?=\S+$))((?=[A-Z0-9-]*\d)[A-Z0-9]{3}-[A-Z0-9]{3}|\d{4,8})\b", re.M)
 CONFIRMS = re.compile(r"\b(?:confirm|verif(?:y|ication)|activat|validat|complete (?:your )?(?:sign|registration)|finish (?:signing|setting)|bekr\u00e6ft|best\u00e4tig|confirme|bevestig)", re.I)
 BEGINS = re.compile(r"\b(?:get started|sign[- ]?up|continue)\b", re.I)  # said of a link to the site itself, where the mail is about confirming
 # What must not be answered in the person's name, whoever asked for it.
@@ -91,7 +94,10 @@ def expected(host: str) -> bool:
 
 class Hey:
   def _run(self, *args) -> str:
-    done = subprocess.run(["hey", *args], capture_output=True, text=True, timeout=60)
+    try:
+      done = subprocess.run(["hey", *args], capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+      raise ComputerError("HEY did not answer in time") from None
     if done.returncode:
       raise ComputerError("HEY did not answer: sign in with hey auth login")
     return done.stdout
@@ -112,7 +118,7 @@ class Hey:
 
 class Imap:
   def __init__(self, kept: dict, password: str = ""):
-    self.host, self.port, self.user, self.password = kept["host"], kept["port"], kept["user"], password or _password(kept)
+    self.host, self.port, self.user, self.password = kept["host"], kept["port"], kept["address"], password or _password(kept)
 
   @contextlib.contextmanager
   def _open(self):
@@ -136,6 +142,8 @@ class Imap:
       raise ComputerError(f"{self.host} did not let the agent in: {error}") from None
     try:
       yield server
+    except (OSError, imaplib.IMAP4.error) as error:
+      raise ComputerError(f"{self.host} stopped answering: {error}") from None
     finally:
       with contextlib.suppress(OSError, imaplib.IMAP4.error):
         server.logout()
@@ -163,7 +171,7 @@ def _when(said: str) -> float:
 
 
 def _password(kept: dict) -> str:
-  found = subprocess.run(["secret-tool", "lookup", "application", "omarchy-agent-email", "user", kept["user"], "host", kept["host"]], capture_output=True, text=True, timeout=20)
+  found = subprocess.run(["secret-tool", "lookup", "application", "omarchy-agent-email", "user", kept["address"], "host", kept["host"]], capture_output=True, text=True, timeout=20)
   if not found.stdout.strip():
     raise ComputerError("The password for the mail is not in the keyring: the person sets it with omarchy agent email use")
   return found.stdout.strip()
@@ -223,7 +231,7 @@ def confirmation(host: str, sender: str, subject: str, text: str) -> dict | None
   if any(OTHER.search(line) and not re.search(r"\b(?:if|not|didn.t|never)\b", line, re.I) for line in lines):
     return None
   whole = f"{subject}\n" + "\n".join(lines)
-  if re.search(r"\bcode\b", whole, re.I):
+  if re.search(WORD, whole):
     if code := next((m[1] for m in [TOLD.search(whole)] if m), None) or next((line for line in lines if CODE.match(line)), None) or next(iter(re.findall(r"\b\d{6}\b|\b[A-Z0-9]{3}-[A-Z0-9]{3}\b", subject)), None):
       return {"code": code}
   for href, said in parts.links:
@@ -288,7 +296,7 @@ def used(host: str) -> None:
   _keep("agent-email-waits", {h: at for h, at in _kept("agent-email-waits").items() if h != site(host)})
 
 
-def use(kind: str, address: str, name: str, host: str, port: int) -> dict:
+def use(kind: str, address: str, name: str, host: str, port: int) -> None:
   """Let the agent look in the person's mail, once it was seen to work."""
   if kind == "hey":
     if not shutil.which("hey"):
@@ -304,7 +312,7 @@ def use(kind: str, address: str, name: str, host: str, port: int) -> dict:
       raise Usage("imap takes --host too, such as imap.example.com")
     if not sys.stdin.isatty():
       raise ComputerError("The person types the password at a terminal: omarchy agent email use " + kind)
-    kept = {"kind": kind, "address": address, "name": name, "host": host, "port": port, "user": address}
+    kept = {"kind": kind, "address": address, "name": name, "host": host, "port": port}
     password = getpass.getpass(f'Password for {address} at {host}{f" ({known[2]})" if known else ""}: ').replace("\u00a0", " ").strip()
     if kind == "gmail":
       password = password.replace(" ", "")
@@ -313,7 +321,6 @@ def use(kind: str, address: str, name: str, host: str, port: int) -> dict:
     if subprocess.run(["secret-tool", "store", f"--label=Mail of {address}, for your agent", "application", "omarchy-agent-email", "user", address, "host", host], input=password, text=True).returncode:
       raise ComputerError("The password could not be saved in the keyring")
   _keep("agent-email", kept)
-  return kept
 
 
 def main() -> int:

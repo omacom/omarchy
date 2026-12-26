@@ -1606,10 +1606,10 @@ def _run(verb: str, a):
   if verb == "confirm-email":
     found = _confirm_email(tab, a.timeout)
     if "link" in found:
-      a.new_tab = False
+      a.url, a.new_tab = found["link"], False
       from . import mail
       try:
-        came = _run("open", a, found["link"])[0]
+        came = _run("open", a)[0]
       except ComputerError as error:
         raise ComputerError(str(error).replace(found["link"], "the link in the mail")) from None
       mail.used(found["host"])  # only now, so that one that did not open can be tried again
