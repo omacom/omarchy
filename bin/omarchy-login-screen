@@ -48,7 +48,7 @@ if showing; then
   waiting=$run/waiting-$vt
   touch "$waiting"
   chvt "$vt"
-  systemctl start "omarchy-greetd@$vt"
+  systemctl start "omarchy-greetd@$vt" || { rm -f "$waiting"; loginctl activate "$mine"; exit 1; }
 fi
 
 fingers=0
