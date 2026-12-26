@@ -66,15 +66,7 @@ omarchy-pkg-add sunshine
 systemctl --user enable "$SUNSHINE_UNIT"
 
 # Once enabled, the unit will run at login even if starting it now fails.
-autostart="$HOME/.config/hypr/autostart.lua"
-if [[ -f $autostart ]] && grep -Fxq 'o.launch_on_start("sunshine")' "$autostart"; then
-  if target=$(realpath -e "$autostart") && [[ -w $target && -w $(dirname "$target") ]]; then
-    sed --follow-symlinks -i '\|^o\.launch_on_start("sunshine")$|d' "$autostart"
-  else
-    echo "Remove the Sunshine entry from $autostart to prevent a second launch at login." >&2
-  fi
-fi
-
+omarchy-sunshine-cleanup-autostart
 systemctl --user start "$SUNSHINE_UNIT"
 
 echo "Opening Sunshine firewall ports..."

@@ -6,7 +6,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
-export HOME="$test_tmp/home" PATH="$test_tmp/bin:$PATH" OMARCHY_TEST_LOG="$test_tmp/calls.log"
+export HOME="$test_tmp/home" PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_TEST_LOG="$test_tmp/calls.log"
 mkdir -p "$test_tmp/bin" "$HOME/.config/hypr"
 unit=app-dev.lizardbyte.app.Sunshine.service
 autostart="$HOME/.config/hypr/autostart.lua"
@@ -23,7 +23,7 @@ case ${0##*/} in
 esac
 SH
 chmod +x "$test_tmp/bin/mock"
-for command in systemctl omarchy-pkg-add omarchy-cmd-missing omarchy-webapp-install omarchy-launch-webapp sudo ufw ip; do
+for command in systemctl omarchy-pkg-add omarchy-pkg-drop omarchy-webapp-remove omarchy-cmd-missing omarchy-webapp-install omarchy-launch-webapp sudo ufw ip; do
   ln -s mock "$test_tmp/bin/$command"
 done
 
@@ -71,3 +71,11 @@ check_install
 grep -Fq 'sudo ufw allow' "$OMARCHY_TEST_LOG" || fail "opens firewall ports on reinstall"
 [[ -L $autostart && $(cat "$autostart") == "-- keep" ]] || fail "reinstall removes only the legacy launcher"
 pass "Sunshine reinstall preserves linked dotfiles and continues setup"
+
+: >"$OMARCHY_TEST_LOG"
+printf '%s\n' "$entry" >>"$autostart"
+HAS_UFW=1 "$ROOT/bin/omarchy-remove-service-sunshine" >/dev/null
+grep -Fxq "systemctl --user disable --now $unit" "$OMARCHY_TEST_LOG" || fail "disables the canonical unit"
+grep -Fxq 'sudo ufw reload' "$OMARCHY_TEST_LOG" || fail "finishes firewall cleanup"
+[[ -L $autostart && $(cat "$autostart") == "-- keep" ]] || fail "removal strips only the legacy launcher"
+pass "Sunshine removal cleans up the service, launcher and firewall"
