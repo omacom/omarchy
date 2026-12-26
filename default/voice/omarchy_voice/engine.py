@@ -67,7 +67,8 @@ from .language import (
 )
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 from .voice_setup import (
-  VoiceUnavailable, best_voice, notify, notify_installing, recommended_voice, send_offer, setup_with_notifications,
+  VoiceUnavailable, best_voice, install_cards, notify, notify_installing, offer_first_setup, recommended_voice,
+  replace_setup_notification, send_offer, setup_with_notifications,
 )
 
 SAMPLE_RATE = 16000
@@ -410,8 +411,8 @@ def offer_voice_install(language: str = "", *, check_best: bool = False) -> None
     _vlog("install_offer_failed", error=type(exc).__name__)
 
 
-def set_up_first_voice() -> None:
-  """Install the recommended voice in the background, or say why this machine can't run one."""
+def _first_voice_language() -> str:
+  """Pick a language Omi can use, or say why this machine can't run it."""
   language = voice_language()
   candidates = [language]
   # An explicit language never falls back, so an English model wouldn't start Voice there.
@@ -427,26 +428,72 @@ def set_up_first_voice() -> None:
     except Exception as exc:
       # Let setup itself run into, and report, whatever is wrong with the catalog.
       _vlog("voice_lookup_failed", error=type(exc).__name__)
-    break
-  else:
-    notify(voice_phrase(language, "voice.machineUnsupported"), reason, options=("-u", "critical"))
-    return
+    return candidate
+  notify(voice_phrase(language, "voice.machineUnsupported"), reason, options=("-u", "critical"))
+  return ""
 
+
+@contextmanager
+def _first_setup():
+  """Whether no other first setup is running; none can start meanwhile."""
   rdir = runtime_dir()
   rdir.mkdir(parents=True, exist_ok=True)
   with (rdir / "setup.lock").open("a") as lock:
     try:
       fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-      notify_installing(candidate, repeat=True)
-      return
-    # The installer inherits the lock, so it's held until the download is done. One started
-    # elsewhere is waited for, and an interrupted one taken over, by omarchy-models itself.
-    subprocess.Popen(
-      ["omarchy-voice", "language", "--install", candidate],
-      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-      start_new_session=True, pass_fds=(lock.fileno(),),
+      yield False
+    else:
+      yield True
+
+
+def first_setup_running() -> bool:
+  """Whether the first setup is still at it, which a start then says: the voice may be there before what answers."""
+  with _first_setup() as idle:
+    if not idle:
+      notify_installing(voice_language(), repeat=True)
+  return not idle
+
+
+def set_up_first_voice(accepted: str = "") -> int:
+  """Ask first. A sticky offer can outlive a language change or a setup done elsewhere."""
+  with _first_setup() as mine:
+    if not mine:
+      if not accepted:
+        notify_installing(voice_language(), repeat=True)
+      return 0
+    if accepted and _session_voice()[1] is not None:
+      return 0
+    language = _first_voice_language()
+    if not language:
+      return 1
+    if language != accepted:
+      offer_first_setup(language)
+      return 0
+    install_cards(language)
+    return setup_with_notifications(language, finish=lambda: _set_up_brain(language))
+
+
+def _set_up_brain(language: str) -> str:
+  """Download the model that answers, if it's to be one on this machine. Without it an agent answers, and where there is none
+  this says what is missing."""
+  status = voice_model_status()
+  recipe = next(iter(_voice_recipes(status)), None)
+  model = (status.get("models") or {}).get(recipe)
+  if recipe and (not model or model.get("unit") == "installing") and load_brain_preference().route == "local":
+    replace_setup_notification(
+      voice_phrase(language, "voice.settingUp"), voice_phrase(language, "voice.brainDownloading", recipe), options=("--transient",),
     )
+    done = subprocess.run(["omarchy-local-ai", "use", "--for-voice", recipe], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if done.returncode and not _resolve_default_agent_id():
+      status = voice_model_status()
+      models = status.get("models") or {}
+      if any(active_local_models(status)) or any(
+        (models.get(rid) or {}).get("unit") in ("inactive", "activating") for rid in _voice_recipes(status) if rid != recipe
+      ):
+        return ""
+      return (done.stderr.strip().splitlines() or [voice_phrase(language, "voice.brainUnavailable")])[-1]
+  return ""
 
 
 def explain_not_ready(report: dict) -> None:
@@ -1702,6 +1749,11 @@ class VoiceEngine:
           except queue.Empty:
             if synth_done.is_set() and pcm_queue.empty():
               return
+            if self._speaking_event.is_set() and time.monotonic() - self._last_spoken_at > 0.5 and not cancelled():
+              # Said so far, and still at work, or waiting for the person.
+              self._speaking_event.clear()
+              self._thinking_event.set()
+              self.overlay.update(active=True, phase="thinking", assistant_text=self._last_spoken_text)
             continue
           pcm, sr, clause, is_filler = item
           if isinstance(is_filler, Confirmation):
@@ -1713,7 +1765,7 @@ class VoiceEngine:
           display_text = clause if is_filler and not spoken_parts else " ".join(spoken_parts)
           self._last_spoken_text = display_text
           self._last_spoken_at = time.monotonic()
-          self.overlay.update(active=True, phase="speaking", assistant_text=display_text)
+          self.overlay.update(active=True, phase="speaking", assistant_text=clause)  # what is heard now, as there is no room for all
           played = self.player.play_pcm_s16(pcm, sr)
           self._last_spoken_at = time.monotonic()
           if not played:
@@ -2193,7 +2245,8 @@ def collect_doctor_report() -> dict:
   language, voice_model = _session_voice()
   status = voice_model_status()
   local_text = next(active_local_models(status), None)
-  local_picks = _voice_recipes(status)
+  models = status.get("models") or {}
+  local_picks = [rid for rid in _voice_recipes(status) if (models.get(rid) or {}).get("unit") != "removing"]
   preference = load_brain_preference()
   default_agent = _resolve_default_agent_id() if preference.route == "local" else ""
   cloud_ready = (

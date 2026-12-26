@@ -1185,7 +1185,7 @@ assert "Background analysis finished." in bg_cli.synthesized
 # Local reply happened BEFORE the background task even finished!
 assert bg_cli.synthesized.index("Switched to workspace 3.") < bg_cli.synthesized.index("Background analysis finished.")
 
-# --- AudioDucker: ducks music streams, skips DSP filter & Omavoice, restores exact volume ---
+# --- AudioDucker: ducks music streams, skips DSP filter & Omi, but not Chromium, restores exact volume ---
 sample_si = """Sink Input #43
 \tMute: no
 \tVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB
@@ -1198,10 +1198,11 @@ Sink Input #999
 Sink Input #1001
 \tMute: no
 \tVolume: front-left: 65536 / 100% / 0.00 dB
-\t\tapplication.name = "Omavoice"
+\t\tapplication.name = "Omi"
 """
+sample_si += sample_si[sample_si.index("Sink Input #999"):sample_si.index("Sink Input #1001")].replace("999", "1002").replace("PipeWire ALSA [cliamp]", "Chromium")
 parsed_si = parse_sink_inputs(sample_si)
-assert len(parsed_si) == 3 and parsed_si[1]["volume_pct"] == 100 and parsed_si[1]["volumes"] == [100, 80]
+assert len(parsed_si) == 4 and parsed_si[1]["volume_pct"] == 100 and parsed_si[1]["volumes"] == [100, 80]
 duck_cmds = []
 def fake_pactl(cmd):
   duck_cmds.append(cmd)
@@ -1209,8 +1210,8 @@ def fake_pactl(cmd):
     return subprocess.CompletedProcess(cmd, 0, stdout=sample_si, stderr="")
   return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 ducker = AudioDucker(state_dir=tmp / "duck", duck_pct=12, runner=fake_pactl, watch_new=False)
-assert ducker.start() == 1
-assert ["pactl", "set-sink-input-volume", "999", "12%"] in duck_cmds
+assert ducker.start() == 2
+assert all(["pactl", "set-sink-input-volume", one, "12%"] in duck_cmds for one in ("999", "1002"))
 assert not any(len(c) > 2 and c[2] in ("43", "1001") for c in duck_cmds)
 ducker.stop()
 assert ["pactl", "set-sink-input-volume", "999", "100%", "80%"] in duck_cmds
@@ -2283,6 +2284,8 @@ try:
     "claude": [
       {"type": "stream_event", "event": {"content_block": {"type": "tool_use"}}},
       {"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": "Claude says hello."}}},
+      {"type": "stream_event", "event": {"type": "content_block_stop"}},
+      {"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": "Done."}}},
       {"type": "result", "result": "Claude says hello.", "is_error": False},
     ],
     "agy": [
@@ -2291,7 +2294,7 @@ try:
       {"event": "result", "result": {"status": "SUCCESS", "response": "Gemini says hello."}},
     ],
   }
-  cli_replies = {"claude": "Claude says hello.", "agy": "Gemini says hello."}
+  cli_replies = {"claude": "Claude says hello.\n\nDone.", "agy": "Gemini says hello."}
   for cli, events in cli_events.items():
     record = tmp / f"{cli}-stdin.txt"
     stub = agent_bin / cli
@@ -2329,7 +2332,8 @@ finally:
 
 i18n_root = Path(os.environ["OMARCHY_PATH"]) / "default/i18n"
 da_unavailable = json.loads((i18n_root / "da/cli.json").read_text(encoding="utf-8"))["voice.agentUnavailable"].replace("%1", "claude")
-en_unavailable = json.loads((i18n_root / "en/cli.json").read_text(encoding="utf-8"))["voice.agentUnavailable"].replace("%1", "claude")
+en_cli = json.loads((i18n_root / "en/cli.json").read_text(encoding="utf-8"))
+en_unavailable = en_cli["voice.agentUnavailable"].replace("%1", "claude")
 assert da_unavailable != en_unavailable
 with patch.object(DefaultAgentBrain, "_build_command", return_value=["/usr/bin/false"]):
   agent = DefaultAgentBrain("claude", allow_desktop_actions=False)
@@ -2681,7 +2685,7 @@ with patch.object(preferred, "_status", return_value=voice_status), \
     del voice_status["models"]["voice-pick"]
     preferred._attempts.clear()
     preferred._warm_models()
-    told.assert_called_once_with("Getting Omavoice ready…", "Downloading voice-pick to answer you on this machine.")
+    told.assert_called_once_with(en_cli["voice.settingUp"], en_cli["voice.brainDownloading"].replace("%1", "voice-pick"))
   warm_run.reset_mock()
   preferred.close()
   preferred._attempts.clear()
@@ -3014,10 +3018,10 @@ jq -e '.ready == false and .voice_model == null and (.audio | has("pw_record") a
   fail "unexpected doctor json: $doctor_json"
 pass "omarchy-voice doctor --json reports missing voice model with zero config"
 
-# The first start sets up the recommended voice in the background, once, or says why it can't
+# The first start asks, a yes sets up the recommended voice once, and an unsupported machine is told why it can't
 first_bin="$TMP_ROOT/first-bin"
 mkdir -p "$first_bin" "$HOME/.local/state/omarchy/agent-local"
-export FIRST_LOG="$TMP_ROOT/first-log" FIRST_RELEASE="$TMP_ROOT/first-release"
+export FIRST_LOG="$TMP_ROOT/first-log" FIRST_VOICE="$ROOT/bin/omarchy-voice" FIRST_RELEASE="$TMP_ROOT/first-release"
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$FIRST_LOG"\n' >"$first_bin/omarchy-notification-send"
 cat >"$first_bin/omarchy-models" <<'SH'
 #!/bin/bash
@@ -3028,7 +3032,20 @@ for (( i = 0; i < 200; i++ )); do
 done
 exit 1
 SH
-printf '#!/bin/bash\necho "{}"\n' >"$first_bin/omarchy-local-ai"
+cat >"$first_bin/omarchy-local-ai" <<'SH'
+#!/bin/bash
+if [[ $1 == "use" ]]; then
+  echo "brain $*" >>"$FIRST_LOG"
+  # A press meanwhile must not start what cannot answer yet
+  timeout 10 "$FIRST_VOICE" toggle >/dev/null 2>&1
+  echo "toggle $?" >>"$FIRST_LOG"
+  exit 0
+else
+  echo '{"voice_brains":["big-brain"]}'
+fi
+SH
+printf '#!/bin/bash\n' >"$first_bin/omarchy-pkg-missing"
+printf '#!/bin/bash\necho "root $*" >>"$FIRST_LOG"\nexit 126\n' >"$first_bin/omarchy-sudo-prompt"
 cat >"$first_bin/omarchy-voice" <<SH
 #!/bin/bash
 [[ \$* == "doctor --json" && -n \${FIRST_DOCTOR:-} ]] || exec "$ROOT/bin/omarchy-voice" "\$@"
@@ -3074,24 +3091,36 @@ first_log_has "$(jq -r '."voice.machineUnsupported"' "$ROOT/default/i18n/en/cli.
 
 : >"$FIRST_LOG"
 first_start && fail "Voice started before its model was installed"
-first_log_has "models use best voice --language en" || fail "the first start did not set up a voice" "$(cat "$FIRST_LOG")"
+first_log_has "$(jq -r '."voice.setupOffer"' "$ROOT/default/i18n/en/cli.json")" || fail "the first start did not ask to set up" "$(cat "$FIRST_LOG")"
+! grep -q '^models\|^root' "$FIRST_LOG" || fail "the first start installed something unasked" "$(cat "$FIRST_LOG")"
+first_yes() {
+  OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --first-setup en
+}
+: >"$FIRST_LOG"
+printf 'da\n' >"$TMP_ROOT/changed-language"
+OMARCHY_LANGUAGE_FILE="$TMP_ROOT/changed-language" first_yes
+grep -Fq -- "--first-setup da" "$FIRST_LOG" || fail "A stale setup offer did not ask again for Danish"
+! grep -q '^models\|^root' "$FIRST_LOG" || fail "A stale offer installed the previous language"
+: >"$FIRST_LOG"
+first_yes &
+first_yes_pid=$!
+# A password that isn't given leaves out the cards, not the voice
+first_log_has "models use best voice --language en" || fail "a yes did not set up a voice" "$(cat "$FIRST_LOG")"
+grep -q '^root pacman .*link-cli-bin shop-cli' "$FIRST_LOG" || fail "a yes did not ask to install the cards" "$(cat "$FIRST_LOG")"
 first_start && fail "Voice started while its model was still installing"
-# The first installer holds the lock until it's released below, so count launches here instead of waiting for a stray one
-second_launches=$(OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PYTHONPATH="$ROOT/default/voice" PATH="$first_bin:$PATH" python3 - <<'PY'
-import subprocess
-from types import SimpleNamespace
-from omarchy_voice import engine
-launches = []
-engine.subprocess = SimpleNamespace(Popen=lambda command, **_: launches.append(command), DEVNULL=subprocess.DEVNULL)
-engine.set_up_first_voice()
-print(len(launches))
-PY
-)
-[[ $second_launches == 0 ]] || fail "a second press started a second setup" "$second_launches"
+! grep -Fq -- "--first-setup" "$FIRST_LOG" || fail "a press during the setup asked again" "$(cat "$FIRST_LOG")"
+first_yes
+(( $(grep -c '^models' "$FIRST_LOG") == 1 )) || fail "a second yes started a second setup" "$(cat "$FIRST_LOG")"
 first_status '"unit":"active","fits":true'
 touch "$FIRST_RELEASE"
 first_ready=$(jq -r '."voice.ready"' "$ROOT/default/i18n/en/cli.json")
 first_log_has "$first_ready --exec omarchy-voice start" || fail "the finished setup did not offer to start Voice" "$(cat "$FIRST_LOG")"
+wait "$first_yes_pid" || fail "the first setup failed"
+first_brain_line=$(grep -n '^brain use --for-voice big-brain' "$FIRST_LOG" | cut -d: -f1)
+(( ${first_brain_line:-0} > 0 && first_brain_line < $(grep -nF -- "$first_ready --exec" "$FIRST_LOG" | cut -d: -f1) )) ||
+  fail "Voice was called ready before the model that answers was downloaded" "$(cat "$FIRST_LOG")"
+
+grep -Fxq "toggle 1" "$FIRST_LOG" || fail "a press during the brain download did not reject the start" "$(cat "$FIRST_LOG")"
 
 # Without a brain, Voice can't start yet, so it isn't called ready. A press that arrives as setup ends must not cover that.
 : >"$FIRST_LOG"
@@ -3106,6 +3135,18 @@ XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PYTHONPATH="$ROOT/default/voice" PATH="$fi
   'from omarchy_voice.voice_setup import notify_installing; notify_installing("en", repeat=True)'
 [[ ! -s $FIRST_LOG ]] || fail "a late press covered the finished setup" "$(cat "$FIRST_LOG")"
 
+XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PYTHONPATH="$ROOT/default/voice" python3 - <<'PY' || fail "a timeout dismissing the ready notice blocked Voice"
+from subprocess import TimeoutExpired
+from unittest.mock import patch
+from omarchy_voice.language import voice_phrase
+from omarchy_voice.voice_setup import dismiss_ready
+
+with patch("subprocess.run", side_effect=TimeoutExpired("omarchy-shell", 3)) as dismiss:
+  dismiss_ready()
+  # The title it was shown with, though the language may have changed since.
+  assert dismiss.call_args.args[0] == ["omarchy-shell", "-q", "notifications", "dismissExact", "omarchy-action", voice_phrase("en", "voice.modelMissing")]
+PY
+
 # Nor when the installed model has to wait for memory, or readiness can't be checked, and an unwritable record doesn't stop setup
 : >"$FIRST_LOG"
 first_status '"unit":"inactive","fits":false,"fit_reason":"Needs 2 GiB more memory"'
@@ -3116,8 +3157,31 @@ grep -Fq "Needs 2 GiB more memory" "$FIRST_LOG" || fail "a model waiting for mem
 XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR=broken PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
   fail "setup failed when readiness could not be checked"
 ! grep -Fq -- "$first_ready" "$FIRST_LOG" || fail "Voice was called ready when it could not start" "$(cat "$FIRST_LOG")"
+# Tell of a failed download unless another model or agent can answer
+PYTHONPATH="$ROOT/default/voice" python3 - <<'PY' || fail "a failed download of the model that answers was not told"
+from types import SimpleNamespace
+from unittest.mock import patch
+from omarchy_voice import engine
+
+failed = SimpleNamespace(returncode=1, stderr="Downloading\nNo space left on device\n")
+interrupted = {"big-brain": {"unit": "installing", "install": {"phase": "failed"}}}
+active = {"other": {"unit": "active", "endpoint": "http://127.0.0.1:11437/v1"}}
+for models, agent, said in (
+  ({}, "", "No space left on device"), ({}, "claude", ""), (interrupted, "", "No space left on device"),
+  (active, "", ""), ({"small": {"unit": "inactive"}}, "", ""), ({"small": {"unit": "activating"}}, "", ""),
+  ({"small": {"unit": "removing"}}, "", "No space left on device"),
+):
+  with patch.object(engine, "voice_model_status", return_value={"models": models, "voice_brains": ["big-brain", "small"]}), \
+       patch.object(engine, "replace_setup_notification"), patch.object(engine.subprocess, "run", return_value=failed), \
+       patch.object(engine, "_resolve_default_agent_id", return_value=agent):
+    assert engine._set_up_brain("en") == said, (models, agent)
+
+removing = {"models": {"big-brain": {"unit": "removing"}}, "voice_brains": ["big-brain"]}
+with patch.object(engine, "voice_model_status", return_value=removing), patch.object(engine, "_resolve_default_agent_id", return_value=""):
+  assert not engine.collect_doctor_report()["brain_ready"]
+PY
 rm "$HOME/.local/state/omarchy/agent-local/status.json"
-pass "the first Voice start installs the recommended voice once, or says why the machine can't run one"
+pass "the first Voice start asks, a yes installs the recommended voice once, or says why the machine can't run one"
 
 mkdir -p "$HOME/.local/state/omarchy/agent-local"
 printf '{"models":{"parakeet-kokoro-voice":{"kind":"voice","unit":"active","endpoint":"http://127.0.0.1:11435/v1"},"qwen4-35b":{"kind":"text","unit":"active","endpoint":"http://127.0.0.1:11437/v1"}}}\n' \
@@ -3158,7 +3222,7 @@ if "$ROOT/bin/omarchy-voice" language xx; then
   fail "Voice accepted an unknown language"
 fi
 "$ROOT/bin/omarchy-voice" language auto
-pass "Omavoice follows the desktop language with an English fallback and saves an explicit override"
+pass "Omi follows the desktop language with an English fallback and saves an explicit override"
 
 [[ $("$ROOT/bin/omarchy-voice" brain) == local ]] || fail "Voice does not default to best local"
 "$ROOT/bin/omarchy-voice" brain agent claude haiku

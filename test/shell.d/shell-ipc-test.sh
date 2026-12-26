@@ -275,6 +275,9 @@ for entry in \
   [[ $output == "answer to $target $method $arg" && $(tail -n1 "$requests") == "$entry" ]] ||
     fail "$target $method forwards arguments as a single field" "output=$output req=$(tail -n1 "$requests")"
 done
+QS_FAIL_PATH="$caller_root/shell" session_call "$caller_root" -q notifications dismissExact omarchy-action "Setup complete"
+[[ $(tail -n1 "$requests") == "notifications|dismissExact|omarchy-action|Setup complete" ]] ||
+  fail "exact dismissal forwards both the app and the title to the session shell"
 # A BASH_ENV that sources /etc/omarchy.conf (even when marked readonly) must not reset OMARCHY_PATH and loop on re-exec.
 readonly_bash_env="$test_tmp/readonly-bash-env"
 printf 'readonly BASH_ENV\nexport OMARCHY_PATH="%s"\n' "$caller_root" >"$readonly_bash_env"

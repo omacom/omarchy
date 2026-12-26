@@ -315,6 +315,12 @@ Item {
       Region { item: replyPreview.visible ? replyPreview : null }
     }
 
+    // Nobody touches anything while Omi works or talks. Listening alone lets the screen rest.
+    IdleInhibitor {
+      window: panel
+      enabled: root.opened && (root.bgTasks > 0 || root.phase === "thinking" || root.phase === "speaking")
+    }
+
     Rectangle {
       id: commandPreview
       visible: root.confirmation !== ""

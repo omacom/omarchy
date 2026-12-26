@@ -68,7 +68,7 @@ SPOKEN_REPLY_STYLE = "Reply in 1 to 3 concise spoken sentences with no markdown,
 TEXT_REPLY_STYLE = "Reply concisely for a text panel. Include complete links, paths and code blocks when useful."
 
 VOICE_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, dictate_text, see_screen, web_lookup. "
+  "You are Omi, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, dictate_text, see_screen, web_lookup. "
   "You CANNOT open apps, type into windows, or see the screen by text alone — you MUST emit a tool call first. "
   "Always use open_app for programs, and if it returns not_installed say so briefly. "
   "Use dictate_text ONLY when the user explicitly asks to type, dictate, or write text into the focused window. "
@@ -1518,11 +1518,11 @@ class LocalModelBrain:
 
 
 AGENT_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop, with full access to the machine. "
+  "You are Omi, a fast voice assistant on the user's Omarchy Linux desktop, with full access to the machine. "
   "Do what the user asks, as you would in their terminal. "
 )
 AGENT_READONLY_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant answering questions in strict read-only mode. "
+  "You are Omi, a fast voice assistant answering questions in strict read-only mode. "
   "Do not modify files or run state-changing commands. "
 )
 VOICE_AGENTS = tuple(AGENTS)
@@ -1535,6 +1535,8 @@ def _agent_event(agent_id: str, event: dict, streamed: bool) -> tuple[str, bool]
       chunk = event.get("event") or {}
       delta = chunk.get("delta") or {}
       block = chunk.get("content_block") or {}
+      if chunk.get("type") == "content_block_stop":  # what it said before a tool is said while the tool runs
+        return "\n\n" if streamed else "", False
       return delta.get("text", "") if delta.get("type") == "text_delta" else "", block.get("type") == "tool_use"
     if event.get("type") == "assistant":
       blocks = (event.get("message") or {}).get("content") or []
@@ -1828,7 +1830,8 @@ class DefaultAgentBrain:
 
     def _cancel_watchdog() -> None:
       while not done_ev.wait(timeout=0.15) and proc.poll() is None:
-        limit = 180 if yielded_any or used_tool else 30
+        # What it does with a tool may wait for the person, as a website's check or an approval does.
+        limit = 15 * 60 if used_tool else 180 if yielded_any else 30
         if (cancel_check and cancel_check()) or time.monotonic() - started >= limit:
           _kill_proc_group(signal.SIGTERM)
           if not done_ev.wait(timeout=1.0) and proc.poll() is None:

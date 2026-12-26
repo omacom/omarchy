@@ -315,13 +315,14 @@ assertEqual(short('r', 8, null), null, 'a recipe that fits can be set up')
 assertEqual(short('r', 42, { unit: 'installing' }), null, 'one already being set up goes on')
 const ownOffersBody = source.match(/readonly property var ownModelOffers: \{([\s\S]*?)\n  \}/)[1]
 const evalOffers = (localRecipes, memoryFreeGib) => new Function(
-  'localModelLines', 'usage', 'settingUpLocal', 'localModelsService', 'Commons',
+  'localModelLines', 'usage', 'settingUpLocal', 'localModelsService', 'networkModels', 'Commons',
   fn('localSettingUp') + fn('localModelState') + fn('memoryShort') + fn('sortLocalOffers') + '\n' + ownOffersBody
 )(
   [],
   { localModelAdded: () => true },
   '',
-  { memoryFreeGib, localRecipes, networkModels: {}, localModel: {} },
+  { memoryFreeGib, localRecipes, localModel: {} },
+  {},
   { I18n: { t: k => k } }
 )
 const discreteOffers = evalOffers([
@@ -719,6 +720,8 @@ const evalKeyNav = (opts) => {
     pasteLinkShown: false,
     providers: [],
     makesOpenIndex: -1,
+    omiShown: false,
+    omiActions: [],
     starterShown: false,
     starterPrompts: [{ kind: 'web' }],
     starterColumns: 2,
@@ -762,6 +765,10 @@ const evalKeyNav = (opts) => {
 }
 
 const localStopped = { providerId: 'local', providerName: 'Inkling 2 Mini', localModel: { target: 'inkling-2-mini-tensorfold', host: '' } }
+// Omi can be set up by keyboard before there is any agent, below what there is to choose from.
+assertDeepEqual(evalKeyNav({ picking: true, addGroup: () => [], ownModelOffers: [{}], omiShown: true, omiActions: [{}] }).keyRows.slice(-2),
+  [[{ kind: 'ownModel', index: 0 }], [{ kind: 'omi', index: 0 }]], 'a first setup reaches Omi')
+
 const nav = evalKeyNav({ providers: [localStopped] })
 assertDeepEqual(
   nav.keyRows[1].map(stop => stop.kind),

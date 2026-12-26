@@ -1520,6 +1520,16 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(s.dismissBySummary('Update needs your password'), false)
 }
 
+{
+  const s = newCapacityScope()
+  const meeting = s.fakeNotification(3, 'Setup')
+  meeting.appName = 'Calendar'
+  s.admit(s.fakeNotification(1, 'Setup'), s.fakeNotification(2, 'Setup notes'), meeting)
+  assert.equal(s.dismissBySummary('Setup', 'Fixture'), true)
+  s.finishLeaving()
+  eq(s.toasts.rows.map(row => row.originalId).sort(), [2, 3], 'only the matching app and title are dismissed')
+}
+
 { // A progress step for a card the user closed does not bring it back.
   const step = { 'omarchy-progress': 40, 'omarchy-progress-update': true }
   assert.equal(Store.isOrphanedProgress(step, ''), true)

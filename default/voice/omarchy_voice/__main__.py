@@ -13,6 +13,7 @@ from .engine import (
   desktop_voice_language_changed,
   explain_not_ready,
   finish_voice_setup,
+  first_setup_running,
   list_available_effects,
   list_available_voices,
   load_brain_preference,
@@ -28,10 +29,11 @@ from .engine import (
   save_voice_language,
   save_voice_preference,
   session_language,
+  set_up_first_voice,
   voice_language,
 )
 from .language import language_code, known_language, voice_phrase
-from .voice_setup import setup_with_notifications
+from .voice_setup import dismiss_ready, setup_with_notifications
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -58,6 +60,7 @@ def main(argv: list[str] | None = None) -> int:
   language_mode.add_argument("--desktop-change", action="store_true", help=argparse.SUPPRESS)
   language_mode.add_argument("--clean-up", action="store_true", help=argparse.SUPPRESS)
   language_mode.add_argument("--install", action="store_true", help=argparse.SUPPRESS)
+  language_mode.add_argument("--first-setup", action="store_true", help=argparse.SUPPRESS)
   language_mode.add_argument("--decline", action="store_true", help=argparse.SUPPRESS)
 
   p_confirm = sub.add_parser("confirm-destructive-actions", help="Show or change voice command confirmation")
@@ -88,6 +91,10 @@ def main(argv: list[str] | None = None) -> int:
         desktop_voice_language_changed(args.code)
       elif args.clean_up:
         finish_voice_setup()
+      elif args.first_setup:
+        if not args.code or not known_language(args.code):
+          p_language.error("--first-setup needs an Omarchy language code")
+        return set_up_first_voice(args.code)
       elif args.install and not args.token:
         language = language_code(args.code) if args.code else voice_language()
         if not known_language(language):
@@ -112,7 +119,10 @@ def main(argv: list[str] | None = None) -> int:
   if args.cmd == "doctor":
     report = collect_doctor_report()
     if args.for_start:
+      if first_setup_running():
+        return 1
       if report["ready"]:
+        dismiss_ready()
         return 0
       explain_not_ready(report)
     if args.as_json:
@@ -121,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
       vm = report["voice_model"]
       a = report["audio"]
       b = report["brain"]
-      print(f"Omavoice Doctor ({'READY' if report['ready'] else 'NOT SET UP'})")
+      print(f"Omi Doctor ({'READY' if report['ready'] else 'NOT SET UP'})")
       if vm:
         where = f"remote:{vm['host']}" if vm["remote"] else "local"
         print(f"  Voice model: {vm['recipe']} ({vm['unit']}, {where}, {vm['endpoint']})")

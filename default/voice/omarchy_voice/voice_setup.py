@@ -58,6 +58,7 @@ def recommended_voice(language):
 
 # The Omarchy logo in the omarchy icon font.
 OMARCHY_LOGO = "\ue900"
+CARD_PACKAGES = ("link-cli-bin", "shop-cli")
 
 
 def notify(summary, body="", *, options=(), actions=()):
@@ -105,7 +106,7 @@ def replace_setup_notification(summary, body="", *, repeat=False, finished=False
     fcntl.flock(record, fcntl.LOCK_EX)
     record.seek(0)
     last, _, state = record.read().partition(" ")
-    if repeat and state == "finished":
+    if repeat and state.startswith("finished"):
       return
     replace = ("-r", last) if last.isascii() and last.isdecimal() else ()
     sent = notify(summary, body, options=("-p", *options, *replace), actions=actions).stdout.strip()
@@ -113,8 +114,41 @@ def replace_setup_notification(summary, body="", *, repeat=False, finished=False
       last = sent
     with suppress(OSError):
       record.truncate(0)
-      record.write(f"{last} {'finished' if finished else 'running'}")
+      record.write(f"{last} {f'finished {summary}' if finished else 'running'}")
       record.flush()
+
+
+def dismiss_ready():
+  """The setup's last word is no news once Omi is started."""
+  record = Path(os.environ.get("XDG_RUNTIME_DIR") or "/nonexistent", "omarchy-voice-setup-notification")
+  with suppress(OSError, subprocess.TimeoutExpired):
+    summary = record.read_text().partition(" finished ")[2]  # as it was shown, whatever the language is now
+    if summary:
+      record.unlink()
+      subprocess.run(["omarchy-shell", "-q", "notifications", "dismissExact", "omarchy-action", summary], capture_output=True, timeout=3)
+
+
+def offer_first_setup(language):
+  replace_setup_notification(
+    voice_phrase(language, "voice.setupOffer"), voice_phrase(language, "voice.setupOfferBody"),
+    options=("--sticky",),
+    actions=(
+      "--action", voice_phrase(language, "voice.yesAction"), "omarchy-voice", "language", "--first-setup", language,
+      "--action", voice_phrase(language, "voice.noAction"), "true",
+    ),
+  )
+
+
+def install_cards(language):
+  """What Omi pays with. It works without them, so a password not given just leaves them out."""
+  if subprocess.run(["omarchy-pkg-missing", *CARD_PACKAGES]).returncode:
+    return
+  installed = subprocess.run(
+    ["omarchy-sudo-prompt", "pacman", "-S", "--noconfirm", "--needed", "--", *CARD_PACKAGES],
+    stdin=subprocess.DEVNULL, env={**os.environ, "OMARCHY_SUDO_REASON": voice_phrase(language, "voice.cardsReason")},
+  )
+  if installed.returncode not in (0, 126):
+    notify(voice_phrase(language, "voice.cardsFailed"), voice_phrase(language, "voice.cardsFailedBody"))
 
 
 def notify_installing(language, *, repeat=False):
@@ -148,7 +182,8 @@ def blocked_start(language, output):
   return output[-1] if output else voice_phrase(language, "voice.speechUnavailable", voice_locale(language).get("name", language))
 
 
-def setup_with_notifications(language):
+def setup_with_notifications(language, finish=lambda: ""):
+  """`finish` sets up what else has to be there before it is called ready, and says what is missing if it could not."""
   name = voice_locale(language).get("name", language)
   notify_installing(language)
   try:
@@ -163,7 +198,7 @@ def setup_with_notifications(language):
   if result.returncode != 0:
     reason = next((line for line in reversed(output) if line.startswith("Error:")), output[-1] if output else "")
     replace_setup_notification(voice_phrase(language, "voice.setupFailed"), reason, finished=True, options=("-u", "critical"))
-  elif blocked := blocked_start(language, output):
+  elif blocked := finish() or blocked_start(language, output):
     replace_setup_notification(voice_phrase(language, "voice.modelMissing"), blocked, finished=True, options=("--sticky",))
   else:
     # Setup can succeed while the departing model is still in use.
