@@ -168,6 +168,11 @@ choose_theme_background() {
       current_background="$theme_path/backgrounds/${current_background##*/}"
     fi
 
+    if [[ ${THEME_KEEP_BACKGROUND:-} == "1" && -f $current_background ]]; then
+      CHOSEN_THEME_BACKGROUND="$current_background"
+      return
+    fi
+
     index=-1
     for i in "${!backgrounds[@]}"; do
       if [[ ${backgrounds[$i]} == $current_background ]]; then
@@ -388,6 +393,15 @@ THEME_HEADLESS=0
 if [[ ${OMARCHY_THEME_HEADLESS:-} == "1" || ${OMARCHY_THEME_OFFLINE:-} == "1" ]]; then
   THEME_HEADLESS=1
 fi
+THEME_KEEP_BACKGROUND=0
+if [[ ${OMARCHY_THEME_KEEP_BACKGROUND:-} == "1" ]]; then
+  THEME_KEEP_BACKGROUND=1
+fi
+THEME_ONLY_IF_CURRENT=0
+if [[ ${OMARCHY_THEME_ONLY_IF_CURRENT:-} == "1" ]]; then
+  THEME_ONLY_IF_CURRENT=1
+fi
+unset OMARCHY_THEME_KEEP_BACKGROUND OMARCHY_THEME_ONLY_IF_CURRENT
 
 if [[ -z $THEME_NAME || $THEME_NAME == .* || $THEME_NAME == */* ]]; then
   echo "Invalid theme name: $1"
@@ -405,13 +419,17 @@ fi
 exec 9>"$THEME_SET_LOCK"
 flock 9
 
+PREVIOUS_THEME_NAME=$(cat "$CURRENT_THEME_NAME_PATH" 2>/dev/null || true)
+if [[ $THEME_ONLY_IF_CURRENT == "1" && $PREVIOUS_THEME_NAME != "$THEME_NAME" ]]; then
+  exit 0
+fi
+
 # A current video frame only represents the screen after its opening fade.
 # Finish that short reveal before capturing the next outgoing cover.
 if [[ $THEME_HEADLESS != "1" && $OMARCHY_THEME_SKIP_BACKGROUND != "1" ]]; then
   wait_for_theme_intro pending themeIntroBusy
 fi
 
-PREVIOUS_THEME_NAME=$(cat "$CURRENT_THEME_NAME_PATH" 2>/dev/null || true)
 remember_current_theme_background
 
 # Setup clean next theme directory (for atomic theme config swapping)
