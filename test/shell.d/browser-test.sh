@@ -1396,6 +1396,7 @@ pilot = webpilot.WebPilot(None, "Buy 2 packs of batteries")
 pilot.begin()
 assert pilot._parse("Mail has been sent") is None
 assert pilot._parse("mail")["verb"] == "mail"
+assert not webpilot.STOPS.search("Verify my email and stop once the address is verified")
 stopped = webpilot.WebPilot(None, "Stop before confirming the email")
 with patch.object(stopped, "_act") as act:
   try:
