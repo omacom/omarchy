@@ -573,7 +573,7 @@
   "update.process": {"icon":"","label":"Process","title":"Restart"},
   "update.hardware": {"icon":"󰇅","label":"Hardware"},
   "update.firmware": {"icon":"","label":"Firmware","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update-firmware"},
-  "update.password": {"icon":"","label":"Password","searchTerms":["change"],"action":"omarchy-launch-floating-terminal-with-presentation omarchy-security-password"},
+  "update.password": {"icon":"","label":"Password","searchTerms":["change"],"action":"omarchy-user-password"},
   "update.time": {"icon":"","label":"Time","searchTerms":["date"],"action":"omarchy-launch-floating-terminal-with-presentation omarchy-update-time"},
   "update.channel.stable": {"icon":"🟢","label":"Stable","checked":"[[ \"$(omarchy-channel-current)\" == \"stable\" ]]","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-channel-set stable'"},
   "update.channel.rc": {"icon":"🟡","label":"RC","checked":"[[ \"$(omarchy-channel-current)\" == \"rc\" ]]","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-channel-set rc'"},

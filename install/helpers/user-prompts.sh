@@ -7,18 +7,14 @@ set +x
 
 user_say() {
   if [[ -t 0 ]]; then
-    printf '%s\n' "$@" >&2
+    printf '%s\n' "${@: -2}" >&2
   else
-    omarchy-notification-send -g 󰀄 "$@"
+    omarchy-notification-send "$@"
   fi
 }
 
 user_problem() {
-  if [[ -t 0 ]]; then
-    user_say "$@"
-  else
-    omarchy-notification-send -u critical -g 󰀄 "$@"
-  fi
+  user_say -u critical -g 󰀅 "$@"
 }
 
 user_choose() {
@@ -46,24 +42,25 @@ user_new_password() {
   password=$(user_input "$1" --password) || return 1
   confirmation=$(user_input "$(omarchy-i18n users.confirmPassword)" --password) || return 1
   if [[ $password != "$confirmation" ]]; then
-    user_problem "$(omarchy-i18n users.mismatch)"
+    user_problem "$(omarchy-i18n users.mismatch)" "$(omarchy-i18n users.mismatchBody)"
     return 1
   fi
   printf '%s' "$password"
 }
 
-# Asks for the caller's own password, runs omarchy-user-helper with the
-# arguments after $2, and says $1 when it worked or why it didn't. $2 is the new
-# password, or empty. The first line is for sudo, which may not need it.
+# Asks for the caller's own password and runs omarchy-user-helper with the
+# arguments after $6, giving it the new password $1, or none. One notification
+# with the glyph $2 says $3 meanwhile, and then $5 and $6, or $4 and why. The
+# first line is for sudo, which may not need it.
 user_helper() {
-  local done=$1 new=$2 mine output
-  shift 2
+  local new=$1 glyph=$2 doing=$3 failed=$4 done=$5 body=$6 mine output id
+  shift 6
   mine=$(user_input "$(omarchy-i18n users.yourPassword)" --password) || return 1
-  user_say "$(omarchy-i18n users.working)"
+  id=$(user_say -p -g "$glyph" "$doing" "$(omarchy-i18n users.working)")
   if output=$(printf '%s\n' "$mine" "$mine" "$new" | sudo -k -S -p '' omarchy-user-helper "$@" 2>&1); then
-    user_say "$done"
+    user_say ${id:+-r "$id"} -g "$glyph" "$done" "$body"
   else
-    user_problem "$(omarchy-i18n users.notChanged)" "$(tail -n 1 <<<"$output")"
+    user_problem ${id:+-r "$id"} "$failed" "$(tail -n 1 <<<"$output")"
     return 1
   fi
 }
