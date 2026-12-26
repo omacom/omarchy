@@ -2045,11 +2045,14 @@ Item {
     // A top bar that can't tell its notch floor yet waits for Hyprland's mode
     // before it maps (see BarModel.cutoutPending), so it maps at its floor
     // instead of growing once the windows are laid out. The wait ends once, for
-    // good: when the mode settles it, or after two seconds without one.
+    // good: when the mode settles it, or after two seconds without one. Only
+    // cutoutWaitOver maps it, never cutoutPending directly: mapping from inside
+    // the cutoutPending change re-enters the bindings on the screen's mode,
+    // a binding loop whenever the mode ended the wait (#20721).
     property string surfaceEdge: root.position
     readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
     property bool reanchoring: false
-    visible: !reanchoring && (cutoutWaitOver || !cutoutPending)
+    visible: !reanchoring && cutoutWaitOver
     // An explicit zone instead of Auto, so it moves with the surface's
     // thickness in the same commit (settle below).
     exclusionMode: root.barHidden ? ExclusionMode.Ignore : ExclusionMode.Normal
@@ -2087,7 +2090,8 @@ Item {
 
     readonly property bool cutoutPending: BarModel.cutoutPending(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode)
     property bool cutoutWaitOver: false
-    onCutoutPendingChanged: if (!cutoutPending) cutoutWaitOver = true
+    onCutoutPendingChanged: if (!cutoutPending) Qt.callLater(endCutoutWait)
+    function endCutoutWait() { cutoutWaitOver = true }
 
     Timer {
       interval: 2000
