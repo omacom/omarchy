@@ -1,7 +1,7 @@
 #!/bin/bash
 
-active_address() {
-  hyprctl activewindow -j 2>/dev/null | jq -r '.address // ""'
+origin_focused() {
+  origin_class=$(hyprctl activewindow -j 2>/dev/null | jq -er --arg target "$target" 'select(.address == $target) | .class // ""')
 }
 
 refocus_origin() {
@@ -15,18 +15,19 @@ refocus_origin() {
   [[ $target == 0x* ]] || target="0x$target"
 
   for _ in {1..15}; do
-    [[ $(active_address) == $target ]] && return 0
+    origin_focused && return 0
     hyprctl dispatch "hl.dsp.focus({ window = \"address:$target\" })" >/dev/null 2>&1 ||
       hyprctl dispatch focuswindow "address:$target" >/dev/null 2>&1
     sleep 0.04
   done
-  [[ $(active_address) == $target ]]
+  origin_focused
 }
 
 paste_clipboard() {
-  if [[ -n $target && $1 == "--universal" ]]; then
+  # Graphical Emacs binds Ctrl+V to scroll-up-command and Shift+Insert to yank.
+  if [[ -n $target && $1 == "--universal" && ${origin_class,,} != "emacs" ]]; then
     hyprctl dispatch 'o.universal_paste' >/dev/null 2>&1 && return
-    [[ $(active_address) == $target ]] || return 0
+    origin_focused || return 0
   fi
   wtype -M shift -k Insert -m shift 2>/dev/null || true
 }

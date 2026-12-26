@@ -642,6 +642,12 @@ env "${focus_env[@]}" WTYPE_OUT="$TMPDIR/wtype-focus-active" SLEEP_OUT="$TMPDIR/
 ! grep -q "address:" "$TMPDIR/hyprctl-focus" || fail "clipboard paste helper stops refocusing once the origin window is active"
 pass "clipboard paste helper stops refocusing once the origin window is active"
 
+env "${focus_env[@]}" WTYPE_OUT="$TMPDIR/wtype-emacs" UNIVERSAL_STATUS=0 \
+  HYPRCTL_ACTIVE='{"address": "0xdeadbeef", "class": "emacs"}' \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --universal --history-index 1 "deadbeef"
+[[ $(<"$TMPDIR/wtype-emacs") == "-M shift -k Insert -m shift" ]] || fail "clipboard must not scroll Emacs with Ctrl+V"
+pass "clipboard pastes into graphical Emacs with Shift+Insert"
+
 env "${focus_env[@]}" WTYPE_OUT="$TMPDIR/wtype-no-target" HYPRCTL_OUT="$TMPDIR/hyprctl-no-target" \
   SLEEP_OUT="$TMPDIR/sleep-no-target" \
   "$ROOT/bin/omarchy-clipboard-paste-text" --shift-insert --history-index 1
