@@ -93,9 +93,11 @@ function authorizationLabel(message, tr, agentName) {
   // udisks formatting a drive, named as udisks names it.
   match = clean.match(/^Authentication is required to format (.+)$/i)
   if (match) return t("polkit.authorizeFormatting", "Authorize formatting of %1").replace("%1", function() { return match[1] })
-  // Fingerprint setup policy message, translated through the shell catalog.
+  // Omarchy's own policy messages, translated through the shell catalog.
   if (clean === "Set up fingerprint authentication")
     return t("fingerprint.authorize", "Set up fingerprint authentication")
+  if (clean === "Change how your disk is locked")
+    return t("disklock.authorize", "Change how your disk is locked")
   return clean
 }
 

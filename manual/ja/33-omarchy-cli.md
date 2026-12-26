@@ -1,10 +1,10 @@
 # omarchy コマンド
 
-Omarchy は通常、ホットキーと Omarchy メニュー（`Super + Space`）で操作します。しかし、それらで行えることはすべて、ターミナルで入力できるコマンドでもあります：`omarchy`、Omarchy の CLI (command-line interface) です。これは特に、スクリプト用、自分専用のホットキー用、そして AI エージェントにカスタマイズや設定を手伝ってもらうときに役立ちます。
+Omarchy は通常、ホットキーと Omarchy メニュー (`Super + Space`) で操作します。でも、それらが行うことはすべて、ターミナルで入力できるコマンドでもあります。それが `omarchy`、Omarchy の CLI (command-line interface) です。これは特に、スクリプトや、独自のホットキー、そしてカスタマイズや設定を AI エージェントに手伝ってもらうときに役立ちます。
 
-ターミナルで `omarchy` を実行すれば、利用できるものすべてが表示されます。
+利用できるものをすべて見るには、ターミナルで `omarchy` を実行します。
 
-大体こんな感じです：
+見た目はこんな感じです:
 
 ```
 ~ ❯ omarchy
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-そして、すべてのグループについてさらに詳しく見られます：
+そして、すべてのグループをさらに深く掘り下げられます:
 
 ```
 ~ ❯ omarchy capture
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-実際の出力には、各コマンドが受け付けるオプションも一覧表示されます。
+実際の出力には、各コマンドが受け取るオプションも一覧表示されます。
 
-すべてのコマンドは `--help` も受け付けます。グループ全体を指定する場合（`omarchy capture --help`）でも、個別のコマンドを指定する場合（`omarchy capture screenshot --help`）でも使えます。
+すべてのコマンドは `--help` も受け付けます。グループ全体 (`omarchy capture --help`) でも、単一のコマンド (`omarchy capture screenshot --help`) でも同じです。
 
 ### ターミナルからメニューを開く
 
-Omarchy メニューはスクリプトからも操作でき、自分専用のホットキーに便利です。`omarchy menu` はルートで開きます。名前を指定すれば、ツリー内の任意の場所に直接移動できます：`omarchy menu summon appearance.theme` はテーマピッカーに直接移動し、`omarchy menu toggle system` はシステムメニューを開き、すでに開いている場合は閉じます。そして `omarchy menu close` で片付けられます。
+Omarchy メニューもスクリプト化できるので、独自のホットキーに便利です。`omarchy menu` はルートでメニューを開きます。名前を指定すれば、ツリー内の任意の場所へ直接ジャンプできます。`omarchy menu summon theme` はテーマピッカーへまっすぐ移動し、`omarchy menu toggle system` はシステムメニューを開き、すでに開いている場合は閉じます。そして `omarchy menu close` はメニューを閉じます。
 
 ### 診断
 
-`omarchy debug --no-sudo --print` を実行すると、sudo プロンプトなしで診断情報を表示し、`/tmp/omarchy-debug.log` に書き込みます。詳しくは [トラブルシューティング](50-troubleshooting.md) を参照してください。
+`omarchy debug --no-sudo --print` を実行すると、sudo プロンプトなしで診断情報を出力し、`/tmp/omarchy-debug.log` に書き込みます。詳細は[トラブルシューティング](50-troubleshooting.md)を参照してください。

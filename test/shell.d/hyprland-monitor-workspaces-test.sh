@@ -99,7 +99,7 @@ end
 
 function workspace_object(workspace)
   if not workspace then return nil end
-  return setmetatable({}, { __index = function(_, key)
+  return setmetatable({}, { __name = "HLWorkspace", __index = function(_, key)
     if key == "id" then return workspace.id end
     if key == "name" then return tostring(workspace.id) end
     if key == "special" then return false end
@@ -113,7 +113,12 @@ function monitor_object(monitor)
   return setmetatable({
     set_workspace = function(_, spec)
       world.calls = world.calls + 1
-      local workspace = workspace_numbered(tonumber(spec.workspace))
+      -- Hyprland 0.57 takes a workspace object or selector, not an options table.
+      local mt = getmetatable(spec)
+      local id = mt and mt.__name == "HLWorkspace" and spec.id or spec
+      assert(type(id) == "string" or type(id) == "number",
+        "HLMonitor.set_workspace: expected a workspace object or selector")
+      local workspace = workspace_numbered(tonumber(id))
       if workspace and workspace.monitor == monitor.name then
         monitor.active = workspace.id
         world.focused = monitor.name
@@ -163,7 +168,8 @@ hl = {
   end,
   get_window = function(selector)
     local address = selector:match("^address:(.+)$")
-    return world.windows[address] and { address = address } or nil
+    local window = world.windows[address]
+    return window and { address = address, workspace = workspace_object(workspace_numbered(window.workspace)) } or nil
   end,
   dsp = {
     focus = function(spec)
@@ -171,6 +177,8 @@ hl = {
         if spec.monitor then
           world.focused = spec.monitor
         elseif spec.window then
+          -- Hyprland 0.57.2 segfaults in rawWindowFocus when no monitor is active.
+          assert(world.focused, "focused a window while no monitor was active")
           local window = world.windows[spec.window:match("^address:(.+)$")]
           world.active_window = spec.window:match("^address:(.+)$")
           world.focused = workspace_numbered(window.workspace).monitor
@@ -662,6 +670,33 @@ check(shows("eDP-1") == 1, "the monitor it left shows one of its own")
 ' || fail "moving a workspace to a monitor makes it that monitor's"
 pass "moving a workspace to a monitor makes it that monitor's"
 
+run_lua move-lid-closed '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+plug("DP-2", 2, "Dell", 21)
+local m = load_module()
+world.handlers["hyprland.start"]()
+unplug("eDP-1")
+world.handlers["monitor.removed"]({ name = "eDP-1" })
+fire_timers()
+hl.dispatch(m.focus(1, "DP-2"))
+window("0xa", 21)
+
+hl.dispatch(m.move_to_monitor("DP-1"))
+check(on(world.windows["0xa"].workspace) == "DP-1", "the workspace moved")
+check(shows("DP-2") == 21, "the monitor it left shows one of its own, not the unplugged one'"'"'s " .. shows("DP-2"))
+
+-- With no room to renumber the next workspace, it stays a guest on DP-1.
+hl.dispatch(m.focus(1, "DP-1"))
+for id = 11, 20 do window("busy" .. id, id) end
+hl.dispatch(m.focus(1, "DP-2"))
+window("0xb", 21)
+hl.dispatch(m.move_to_monitor("DP-1"))
+check(on(21) == "DP-1", "the moved workspace stays on the full monitor")
+check(shows("DP-2") == 22, "the source takes its next free slot")
+' || fail "a monitor left empty with another unplugged shows one of its own"
+pass "a monitor left empty with another unplugged shows one of its own"
+
 run_lua window_to_monitor '
 plug("eDP-1", 0, "Panel", 1)
 plug("DP-1", 1, "LG", 11)
@@ -683,3 +718,73 @@ hl.dispatch(m.move_to_monitor("u"))
 check(world.windows["0xa"].workspace == 11 and world.focused == "DP-1", "a move toward no monitor did something")
 ' || fail "a window moves to the monitor in a direction, and nowhere when there is none"
 pass "a window moves to the monitor in a direction, and nowhere when there is none"
+
+run_lua replace-same-connector '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+window("0xb", 11)
+
+-- Replace DP-1 with a different monitor on the same connector before the
+-- deferred monitor.removed timer runs.
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+plug("DP-1", 2, "Dell", 2)
+world.handlers["monitor.added"]({ name = "DP-1" })
+
+fire_timers()
+check(state_file():find("\tDP-1\tDell", 1, true), "the replacement stayed in the workspace map after the old timer fired")
+check(m.workspace_id(hl.get_monitor("DP-1"), 1) == 21, "the replacement monitor got its own block")
+check(shows("DP-1") == 21 and on(21) == "DP-1", "the replacement monitor shows its own first workspace")
+check(world.windows["0xb"].workspace == 2 and on(2) == "eDP-1", "the old monitor'"'"'s workspace joined the laptop'"'"'s block")
+' || fail "replacing an external display on the same connector ignores the stale removal timer"
+pass "replacing an external display on the same connector ignores the stale removal timer"
+
+run_lua remove-replacement '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+plug("DP-2", 2, "BenQ", 21)
+world.focused = "eDP-1"
+load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+plug("DP-1", 3, "Dell", 2)
+world.handlers["monitor.added"]({ name = "DP-1" })
+window("0xb", 31)
+
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+world.timers[1]()
+check(world.windows["0xb"].workspace == 31, "the old timer reconciled the second removal")
+world.timers[2]()
+check(world.windows["0xb"].workspace == 2 and on(2) == "eDP-1", "the new timer handled the second removal")
+check(shows("DP-2") == 21 and on(21) == "DP-2", "the other connector kept its own workspace")
+' || fail "only the latest removal of a reused connector merges its workspaces"
+pass "only the latest removal of a reused connector merges its workspaces"
+
+run_lua lid_close_no_monitor '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+world.active_window = "0xa"
+
+-- Lid close drops the laptop panel. Hyprland can report no active monitor
+-- while the previously focused window is still around, and a config reload
+-- then reconciles workspaces.
+unplug("eDP-1")
+world.focused = nil
+world.handlers["config.reloaded"]()
+check(world.focused == nil or monitor_named(world.focused), "reconcile focused a monitor that is gone")
+check(world.windows["0xa"], "the laptop window disappeared during reconcile")
+check(shows("DP-1") == world.windows["0xa"].workspace, "the laptop window was left on a hidden workspace")
+' || fail "lid close does not refocus a window while no monitor is active"
+pass "lid close does not refocus a window while no monitor is active"

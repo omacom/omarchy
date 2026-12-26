@@ -7,6 +7,34 @@ const S = load('Security'), M = load('Markup'), D = load('Detect'), Store = load
 const Layout = load('Layout'), Delivery = load('Delivery'), Icons = load('Icons')
 const snap = (n, key = 'k') => Store.snapshot(n, key, { Normal: 1 })
 
+function newNotificationDesktop() {
+  const service = runIn(newCapacityScope(), 'windowsForSource', 'raiseUrgent')
+  const windows = [], commands = []
+  service.Hyprland.toplevels = { values: windows }
+  service.Hyprland.dispatch = command => commands.push(command)
+
+  function openWindow(wmClass, pid) {
+    const id = (windows.length + 1).toString(16)
+    windows.push({ lastIpcObject: { class: wmClass, pid, address: '0x' + id } })
+    return id
+  }
+
+  function clickNotification({ senderPid, ...fields }) {
+    const notification = Object.assign(service.fakeNotification(1), fields)
+    if (senderPid) notification.hints = { 'sender-pid': senderPid }
+    // Quickshell dismisses a non-resident notification without waiting for the app to raise its window.
+    notification.actions = [{ identifier: 'default', invoke: () => notification.dismiss() }]
+    service.admit(notification)
+    service.activate(service.newestLive())
+  }
+
+  function expectFocusOn(id) {
+    assert.deepEqual(commands, ['hl.dsp.focus({window = hl.get_window("address:0x' + id + '")})'])
+  }
+  function expectNoFocusChange() { assert.deepEqual(commands, []) }
+  return { openWindow, clickNotification, markUrgent: service.raiseUrgent, expectFocusOn, expectNoFocusChange }
+}
+
 // ---------------------------------------------------------------- URL policy
 // Hosts a WHATWG parser reads as IPv4. Node's URL proves each canonicalisation
 // is real before the policy is checked to refuse it.
@@ -269,6 +297,22 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   same(Icons.candidates(snap({ appName: 'notify-send', appIcon: 'dialog-information', summary: 'Hi' })).themed, ['dialog-information'])
   assert.equal(Icons.slug('  Google Chrome!! '), 'google-chrome')
   assert.equal(Icons.slug('../../etc/passwd'), 'etc-passwd')
+  // Fall back to exact case-insensitive desktop entry Name= matching for apps
+  // like Claude and Codex whose Name differs from desktop ID and WM_CLASS.
+  const entries = [
+    { name: 'No Icon', icon: '' },
+    { name: 'Claude', icon: 'claude-desktop' },
+    { name: 'Codex', icon: 'omarchy-agent-codex' },
+    { name: 'Claude Code', icon: 'omarchy-agent-claude' }
+  ]
+  assert.equal(Icons.entryByName(entries, 'Claude').icon, 'claude-desktop')
+  assert.equal(Icons.entryByName(entries, 'claude').icon, 'claude-desktop')
+  assert.equal(Icons.entryByName(entries, 'Codex').icon, 'omarchy-agent-codex')
+  assert.equal(Icons.entryByName(entries, 'Claude Code').icon, 'omarchy-agent-claude')
+  assert.equal(Icons.entryByName(entries, 'No Icon'), null)
+  assert.equal(Icons.entryByName(entries, 'Missing'), null)
+  assert.equal(Icons.entryByName(entries, ''), null)
+  assert.equal(Icons.entryByName(null, 'Claude'), null)
   // One-colour icons go by their freedesktop name, as a theme name or a file.
   for (const mono of ['image://icon/audio-volume-high-symbolic', 'file:///usr/share/icons/Adwaita/symbolic/apps/x.svg',
                       'file:///icons/signal-symbolic.svg', 'image://icon/x-symbolic?fallback=y'])
@@ -352,6 +396,56 @@ function runIn(scope, ...names) {
   return scope
 }
 
+for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending through a reload or an overlapping write.
+  const historyEntries = [{ key: 'pending' }]
+  const saved = [], warnings = []
+  let cached = '[]\n'
+  let canWrite = false
+  let reloadPending = false
+  const fileView = source.match(/^    id: historyFile\n[^]*?^  }/m)[0]
+  const failed = fileView.match(/^    onSaveFailed: (.*)$/m)
+  const methods = ['flushFile', 'storeSaveFailed', 'storeRead', 'storeResumed'].filter(name => source.includes('function ' + name + '('))
+  const s = runIn({
+    Store, historyEntries, historyLoaded: true, unsaved: { history: true }, storeReloads: {},
+    console: { warn: message => warnings.push(message) },
+    text: () => cached,
+    saveTimer: { running: false, start() { this.running = true } },
+    historyFile: {
+      setText(text) {
+        if (cached === text) return
+        cached = text
+        if (canWrite) saved.push(JSON.parse(text))
+      },
+      reload() { reloadPending = true }
+    }
+  }, 'flushStore', 'saveSoon', 'loadHistory', ...methods)
+  s.service = s
+  s.flushStore()
+  if (failed) vm.runInContext('(' + failed[1] + ')(1)', s)
+
+  s.flushStore(true)
+  assert.equal(reloadPending, false, 'shutdown starts no recovery read')
+  canWrite = true
+  s.flushStore()
+  if (reloadPending) {
+    cached = '[]\n' // The file was read, or an older payload finished writing.
+    vm.runInContext(fileView.match(new RegExp('^    ' + completion + ': (.*)$', 'm'))[1], s)
+    assert.equal(s.saveTimer.running, true, 'FileView completion schedules the retry')
+  }
+  s.flushStore()
+  s.flushStore()
+  assert.deepEqual(saved, [historyEntries], 'the next flush retries the lost write once')
+  assert.equal(warnings.length, 1)
+}
+
+{ // Leaving the bottom edge must not hide actions until the deck collapses.
+  const s = runIn({ pointerIn: false, keyboardMode: false }, 'showActions')
+  assert.equal(s.showActions(true, true, false), true)
+  s.keyboardMode = true
+  assert.equal(s.showActions(true, true, false), false)
+  assert.equal(s.showActions(false, true, true), true)
+}
+
 { // A cached themed miss must not hide an installed icon, or invent a generic one.
   const toast = fs.readFileSync(load.dir + '/Toast.qml', 'utf8')
   const library = { iconIndex: {}, themeRevision: 0, userIconsPath: '/user/icons/' }
@@ -418,10 +512,14 @@ function runIn(scope, ...names) {
 // signals, the deferred event loop and external effects are faked.
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
-  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'watchNotification', 'showRow', 'release', 'closeToast',
+  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
+
+// The service's own display times, so the tests hold what the shell uses.
+const durations = Object.fromEntries(['lowDuration', 'normalDuration', 'maxDuration'].map(name =>
+  [name, Number(source.match(new RegExp('property int ' + name + ': (\\d+)'))[1])]))
 
 function newCapacityScope() {
   const toasts = { rows: [],
@@ -446,7 +544,7 @@ function newCapacityScope() {
       return this.displayNames.indexOf(this.deckDisplayName) >= 0 ? this.deckDisplayName : this.focusedDisplayName
     },
     Quickshell: { screens: [] }, Hyprland: { monitorFor: screen => screen.monitor },
-    lowDuration: 5000, normalDuration: 8000, maxDuration: 30000,
+    ...durations,
     Security: S, Delivery, Store, Markup: M,
     NotificationUrgency: { Critical: 2, Normal: 1, Low: 0 },
     Qt: { callLater: f => later.push(f),
@@ -489,6 +587,7 @@ function newCapacityScope() {
       replace(properties) {
         const changed = Object.keys(properties).filter(field => n[field] !== properties[field])
         Object.assign(n, properties)
+        if (properties.hints) n.desktopEntry = properties.hints['desktop-entry'] || ''
         for (const field of changed) n[field + 'Changed'].emit()
       },
     }
@@ -500,6 +599,50 @@ function newCapacityScope() {
   return s
 }
 const summaries = rows => Array.from(rows, row => row.summary)
+
+{ // When two windows share a desktop entry, focus the one that responds to the click.
+  const desktop = newNotificationDesktop()
+  desktop.openWindow('org.omarchy.agent')
+  const sender = desktop.openWindow('org.omarchy.agent')
+
+  // Some apps (e.g. Ghostty) omit appName but provide desktopEntry.
+  desktop.clickNotification({ appName: '', desktopEntry: 'org.omarchy.agent' })
+  desktop.markUrgent(sender)
+  desktop.expectFocusOn(sender)
+}
+
+{ // Claude sends no PID, and its app name alone does not match its window's class.
+  const desktop = newNotificationDesktop()
+  const claude = desktop.openWindow('com.anthropic.Claude')
+
+  desktop.clickNotification({ appName: 'Claude', desktopEntry: 'com.anthropic.Claude' })
+  desktop.markUrgent(claude)
+  desktop.expectFocusOn(claude)
+}
+
+{ // When no window matches the sender PID, fall back to the desktop entry.
+  const desktop = newNotificationDesktop()
+  const obsidian = desktop.openWindow('md.obsidian.Obsidian', 41)
+  const notifySendPid = 42
+
+  // A script sends a reminder via notify-send and asks Obsidian to raise its window on click.
+  desktop.clickNotification({ appName: 'Daily reminder', desktopEntry: 'md.obsidian.Obsidian', senderPid: notifySendPid })
+  desktop.markUrgent(obsidian)
+  desktop.expectFocusOn(obsidian)
+}
+
+{ // The sender PID identifies the right Firefox profile even when another matches the app name.
+  const desktop = newNotificationDesktop()
+  const personal = desktop.openWindow('firefox', 41)
+  // Firefox launched with --name firefox-work --class firefox-work still sends "firefox".
+  const work = desktop.openWindow('firefox-work', 42)
+
+  desktop.clickNotification({ appName: 'Firefox', desktopEntry: 'firefox', senderPid: 42 })
+  desktop.markUrgent(personal)
+  desktop.expectNoFocusChange()
+  desktop.markUrgent(work)
+  desktop.expectFocusOn(work)
+}
 
 { // Step aside for fullscreen windows, but not merely maximised ones.
   const s = newCapacityScope()
@@ -791,6 +934,32 @@ const summaries = rows => Array.from(rows, row => row.summary)
   assert.equal(sender.expiries, 0, 'the fresh notification must not be reported expired')
 }
 
+{ // An approval updates the resident card even with quiet mode and the deck held open.
+  const s = newCapacityScope()
+  const notice = s.fakeNotification(1, 'Confirm agent action')
+  notice.appName = 'omarchy-action'
+  notice.hints = { resident: true }
+  let continued = false
+  notice.actions = [{ identifier: 'continue', text: 'Continue', invoke: () => { continued = true } }]
+  s.doNotDisturb = true
+  s.admit(notice)
+  const key = s.keyForOriginal(1)
+  s.holding = () => true
+  s.invokeAction(key, 'continue')
+  assert.ok(continued && !s.leaving[key], 'Continue must keep the card visible for the countdown')
+  notice.replace({ summary: 'Agent continues in 3s', actions: [{ identifier: 'cancel', text: 'Cancel' }] })
+  s.drainCallLater()
+  assert.equal(s.toasts.get(0).summary, 'Agent continues in 3s')
+  assert.equal(s.senderActions(notice)[0].id, 'cancel')
+  notice.replace({ summary: 'Agent continues in 2s' })
+  s.closeToast(key, 'dismissed')
+  assert.equal(notice.dismissals, 1, 'dismissal must tell the sender before the animation finishes')
+  s.drainCallLater()
+  assert.ok(s.leaving[key], 'a queued replacement must not revive the dismissed confirmation')
+  s.finishClose(key, 'dismissed')
+  assert.equal(notice.closeAttempts, 1)
+}
+
 { // A code must not outlive its toast, even in source metadata.
   const s = newCapacityScope()
   const code = s.fakeNotification(1, 'Your verification code is 938271')
@@ -870,12 +1039,12 @@ for (const held of [true, false]) { // Capacity: at most 100 live senders, held 
   const key = s.keyForOriginal(1), index = s.rowIndexFor(key)
   s.pointerHolding = true
   updated.replace({ summary: 'Updated', actions: [{ identifier: 'open', text: 'Updated' }] })
-  updated.replace({ summary: 'Same object latest', body: 'Latest body', expireTimeout: 12345 })
+  updated.replace({ summary: 'Same object latest', body: 'Latest body', expireTimeout: 23456 })
   s.drainCallLater()
   assert.equal(s.rowIndexFor(key), index)
   assert.equal(s.toasts.get(index).summary, 'Same object latest')
   assert.equal(s.toasts.get(index).body, 'Latest body')
-  assert.equal(s.toasts.get(index).duration, 12345)
+  assert.equal(s.toasts.get(index).duration, 23456)
   assert.equal(s.actionsOf(key)[0].text, 'Updated')
   assert.equal(s.held.length, 0)
   assert.equal(s.toasts.count, 100)
@@ -1001,7 +1170,19 @@ for (const holding of [false, true]) { // Silencing closes a muted update; only 
   assert.equal(s.actionsOf(s.keyForOriginal(1)).length, 0)
 }
 
-{ // Non-text updates refresh the snapshot too: urgency, and the sender-pid hint.
+{ // Low is brief only from Omarchy itself; any sender may ask for up to 30s.
+  const s = newCapacityScope()
+  const lasts = (app, urgency, expireTimeout = 0, sticky = false) => s.durationFor({ app, urgency, expireTimeout, sticky })
+  assert.equal(lasts('omarchy-action', 0), 5000)
+  assert.equal(lasts('omarchy-action', 1), 16000)
+  assert.equal(lasts('Claude', 0), 16000)
+  assert.equal(lasts('Claude', 0, 20000), 20000)
+  assert.equal(lasts('Claude', 1, 60000), 30000)
+  assert.equal(lasts('Claude', 2), 0)
+  assert.equal(lasts('omarchy-action', 0, 0, true), 0)
+}
+
+{ // Non-text updates refresh the snapshot too, including urgency and sender identity.
   const s = newCapacityScope()
   const n = s.fakeNotification(1, 'Unchanged text')
   s.admit(n)
@@ -1009,9 +1190,10 @@ for (const holding of [false, true]) { // Silencing closes a muted update; only 
   s.drainCallLater()
   assert.equal(s.toasts.get(0).urgency, 2)
   assert.equal(s.toasts.get(0).duration, 0)
-  n.replace({ hints: { 'sender-pid': 1234 } })
+  n.replace({ hints: { 'sender-pid': 1234, 'desktop-entry': 'org.gnome.Fractal' } })
   s.drainCallLater()
   assert.equal(s.toasts.get(0).senderPid, 1234)
+  assert.equal(s.toasts.get(0).desktopEntry, 'org.gnome.Fractal')
   assert.equal(s.toasts.count, 1)
 }
 
@@ -1246,6 +1428,23 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.ok(s.unsaved.live && s.unsaved.history)
 }
 
+{ // The shell's own notification has no sender: it is shown and closed like
+  // any other card and, as an Omarchy notice, gets through Do Not Disturb.
+  const s = newCapacityScope()
+  s.notify('Could not update charge limit', '', 1)
+  s.drainCallLater()
+  // A repeat within moments refreshes the card instead of stacking a copy.
+  s.notify('Could not update charge limit', '', 1)
+  s.drainCallLater()
+  eq(summaries(s.toasts.rows), ['Could not update charge limit'])
+  s.finishClose(s.toasts.get(0).key, 'dismissed')
+  eq([s.toasts.count, s.liveCount()], [0, 0])
+  s.doNotDisturb = true
+  s.notify('Still shown', '', 1)
+  s.drainCallLater()
+  eq(summaries(s.toasts.rows), ['Still shown'])
+}
+
 { // A transient card is shown but never stored, so the next login does not
   // restore it next to the sender's fresh copy; it leaves no history either.
   const s = newCapacityScope()
@@ -1384,6 +1583,15 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   eq([s.toasts.count, s.liveCount(), s.held.length], [1, 1, 0])
   assert.equal(s.toasts.get(0).summary, 'Keep me')
   assert.equal(s.dismissBySummary('Update needs your password'), false)
+}
+
+{ // A progress step for a card the user closed does not bring it back.
+  const step = { 'omarchy-progress': 40, 'omarchy-progress-update': true }
+  assert.equal(Store.isOrphanedProgress(step, ''), true)
+  assert.equal(Store.isOrphanedProgress(step, 'k'), false, 'a card still up takes the step')
+  assert.equal(Store.isOrphanedProgress({ 'omarchy-progress': 0 }, ''), false, 'the first step makes the card')
+  assert.equal(snap({ hints: step }).progress, 40)
+  assert.equal(snap({ hints: {} }).progress, -1, 'the result takes the bar off')
 }
 
 console.log('notification logic: passed')
