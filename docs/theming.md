@@ -146,7 +146,7 @@ in that ramp; Omarchy derives `selection_background = selection` and
 A theme's own `shell.toml` can go further than colors. `default/themed/shell.toml.tpl` lists every key; these are the ones for a look from another time:
 
 - A border can be `bevel(a b)`, one lit ring from the light top left to the dark bottom right, or `bevel(a b c d)`, an outer and an inner one. Reversed, the edge is sunken.
-- `background-texture` in `[bar]`, `[popups]`, `[menu]` and `[notifications]` is `stripes(a b [px])` or `gradient(a b ...)`, from top to bottom, over the background color. `[controls]` takes one per state, as `normal-texture`.
+- `background-texture` in `[bar]`, `[popups]`, `[menu]`, `[notifications]` and `[polkit]` is `stripes(a b [px])` or `gradient(a b ...)`, from top to bottom, over the background color. `[controls]` takes one per state, as `normal-texture`.
 - `[controls]` `pressed-border`, `field-border` and `field-background` set a held button and a text field apart from a button at rest.
 - `[bar]` `icon-file` names a font in the skin's `fonts/` that draws the bar's icons, at the code points the bar already uses. One it lacks stays as it is. With glyphs 14 pixels across on a grid of 16, `icon-size = 14` and `icon-font = 16` show them pixel for pixel.
 - `[dock]` draws the glassy dock's shelf as a plate, with `background-texture`, `background-alpha`, `border` and `border-width`. `icon-size` is its icons' size, and `apps-icon` names an icon for the apps button.
