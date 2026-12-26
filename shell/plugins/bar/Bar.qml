@@ -2250,6 +2250,13 @@ Item {
     WlrLayershell.namespace: "omarchy-bar"
     WlrLayershell.layer: WlrLayer.Top
 
+    // Grab unclaimed right presses before Qt can dereference a null activeFocusItem
+    // at window (0,0). Remove once Qt ships qtdeclarative 4360d8e157 (QTBUG-146671).
+    MouseArea {
+      anchors.fill: parent
+      acceptedButtons: Qt.RightButton
+    }
+
     // Only drop input while fullscreen covers the screen. A special workspace
     // exposes the bar above the normal workspace beneath it.
     readonly property bool underFullscreen: {
