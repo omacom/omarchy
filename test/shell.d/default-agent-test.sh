@@ -850,6 +850,22 @@ PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_
 rm -f "$gui_bin/omarchy-launch-tui"
 pass "--pick follows per-account GUI/CLI preference and delivers GUI Make deep links"
 
+(
+  export HOME="$test_tmp/mask" XDG_DATA_DIRS="$gui_data"
+  export XDG_DATA_HOME="$HOME/.local/share"
+  apps="$XDG_DATA_HOME/applications"
+  mkdir -p "$apps"
+  [[ $("$ROOT/bin/omarchy-agent-app-id" codex) == "chatgpt" ]] || fail "Codex finds the installed ChatGPT app"
+  printf '[Desktop Entry]\nHidden=true\n' >"$apps/chatgpt.desktop"
+  "$ROOT/bin/omarchy-agent-app-id" codex && fail "a hidden entry masks the installed desktop app"
+  launcher="$apps/omarchy-agent-codex.desktop"
+  "$ROOT/bin/omarchy-agent-launcher" codex
+  [[ -f $launcher ]] || fail "a masked app gets a terminal launcher"
+  echo custom >"$launcher"
+  "$ROOT/bin/omarchy-agent-launcher" codex
+  [[ $(<"$launcher") == "custom" ]] || fail "choosing Codex again preserves a customized launcher"
+)
+
 # Multi-account GUI launches isolate Claude and Codex added accounts in
 # per-account --user-data-dir profiles (plus CODEX_HOME for Codex), match only
 # the requested account's window, and gracefully restart Antigravity when
@@ -861,10 +877,6 @@ multi_env_log="$test_tmp/multi-gui-env"
 multi_use_log="$test_tmp/multi-gui-use"
 mkdir -p "$multi_state/omarchy/agents/accounts/claude/work" "$multi_state/omarchy/agents/accounts/codex/work" "$multi_data/applications" "$multi_bin"
 printf '[Desktop Entry]\nName=Claude\nStartupWMClass=com.anthropic.Claude\n' >"$multi_data/applications/com.anthropic.Claude.desktop"
-mkdir -p "$test_tmp/mask/applications"
-printf '[Desktop Entry]\nHidden=true\n' >"$test_tmp/mask/applications/chatgpt.desktop"
-XDG_DATA_HOME="$test_tmp/mask" XDG_DATA_DIRS="$gui_data" "$ROOT/bin/omarchy-agent-app-id" codex &&
-  fail "a hidden user entry masks the installed desktop app"
 printf '[Desktop Entry]\nName=ChatGPT\nStartupWMClass=chatgpt\n' >"$multi_data/applications/chatgpt.desktop"
 printf '[Desktop Entry]\nName=Antigravity\nStartupWMClass=Antigravity\n' >"$multi_data/applications/antigravity.desktop"
 
