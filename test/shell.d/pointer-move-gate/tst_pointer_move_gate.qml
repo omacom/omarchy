@@ -29,9 +29,10 @@ Item {
     function test_cooldown_blocks_synthetic_hover_moves() {
       gate.disarmFor(200)
       verify(!gate.moved(row, { x: 10, y: 10 }))
-      verify(!gate.moved(row, { x: 10, y: 10 }))
-      verify(!gate.moved(row, { x: 10.4, y: 10.2 }))
-      verify(!gate.movedDuringCooldown)
+      // A real pointer move must stay blocked while cooldown is active. Jitter
+      // under the 1 px threshold would pass even if cooldown were ignored.
+      verify(!gate.moved(row, { x: 10, y: 50 }))
+      verify(gate.movedDuringCooldown)
     }
 
     function test_cooldown_allows_initial_sample_override() {
