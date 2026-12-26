@@ -65,7 +65,7 @@ $(journalctl -b -p 4..1)
 =========================================
 INSTALLED PACKAGES
 =========================================
-$({ expac -S '%n %v (%r)' $(pacman -Qqe) 2>/dev/null; comm -13 <(pacman -Sql | sort) <(pacman -Qqe | sort) | xargs -r expac -Q '%n %v (AUR)'; } | sort)
+$(pacman -Qe)
 EOF
 
 if publish=$(mktemp /tmp/omarchy-debug.XXXXXX.log 2>/dev/null); then
