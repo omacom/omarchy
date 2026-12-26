@@ -326,11 +326,11 @@ tb_snapshot() {
        identity:({owner:$owner,generation:$generation}+{path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}),
        trusted:($d | trusted($state)),status:.Status,flags:.AuthFlags}],
      warnings:([.domains[] | if .SecurityLevel=="none" then
-       "Firmware permits PCIe connections without authorization. Lock protection cannot block them."
+       "firmwareOpen"
        elif (.SecurityLevel | IN("user","secure","dponly","usbonly","nopcie") | not) then
-       "The Thunderbolt controller authorization mode could not be verified."
+       "modeUnknown"
        else empty end] + [.devices[] | select((.Status | startswith("authorized")) and (.AuthFlags | contains("boot"))) |
-       "Firmware authorized a Thunderbolt device before Linux started. This policy does not provide boot protection."] | unique)}' <<<"$inventory"
+       "bootAuthorized"] | unique)}' <<<"$inventory"
 }
 
 tb_lock_reconcile() {
@@ -396,7 +396,7 @@ tb_lock_reconcile() {
   # events. Retry only for a new connection/generation or an explicit action.
   tb_json_write "$TB_RUNTIME/policy.json" <<<"$runtime" || return 1
   if jq -e '.failed | length > 0' <<<"$runtime" >/dev/null; then
-    error="A Thunderbolt device could not be authorized. Check omarchy-thunderbolt-lock.service."
+    error="authorizationFailed"
   fi
   if [[ -n ${tb_scan_fd:-} ]]; then
     exec {tb_scan_fd}<&-
@@ -407,7 +407,7 @@ tb_lock_reconcile() {
 }
 
 tb_lock_unavailable() {
-  local error="Thunderbolt protection could not be verified. Check omarchy-thunderbolt-lock.service."
+  local error="unavailable"
   jq -cn --arg error "$error" '{available:false,error:$error}' | tb_json_write "$TB_RUNTIME/snapshot.json" 644
   return 1
 }

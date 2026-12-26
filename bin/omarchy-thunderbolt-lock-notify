@@ -40,9 +40,21 @@ ready_to_notify() {
 available=true
 if ! snapshot=$(tb_public_snapshot); then
   available=false
-  snapshot='{"mode":"unavailable","devices":[],"warnings":[],"error":"Thunderbolt protection could not be verified. Check omarchy-thunderbolt-lock.service."}'
+  snapshot='{"mode":"unavailable","devices":[],"warnings":[],"error":"unavailable"}'
 fi
-warning=$(jq -r '[.warnings[],.error] | map(select(. != "")) | join(" ")' <<<"$snapshot")
+warnings=$(jq -r '.warnings[], .error | select(. != "")' <<<"$snapshot")
+warning=""
+while IFS= read -r code; do
+  case "$code" in
+    authorizationFailed) message=$(omarchy-i18n thunderbolt.authorizationFailed) ;;
+    bootAuthorized) message=$(omarchy-i18n thunderbolt.bootAuthorized) ;;
+    firmwareOpen) message=$(omarchy-i18n thunderbolt.firmwareOpen) ;;
+    modeUnknown) message=$(omarchy-i18n thunderbolt.modeUnknown) ;;
+    unavailable) message=$(omarchy-i18n thunderbolt.unavailable) ;;
+    *) message=$code ;;
+  esac
+  warning+="${warning:+ }$message"
+done <<<"$warnings"
 if [[ -z $warning ]]; then
   omarchy-notification-dismiss "$protection_title" || true
   rm -f "$notices/warning"
