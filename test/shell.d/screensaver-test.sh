@@ -162,6 +162,18 @@ SH
   if install_screensaver "$repo"; then fail "reinstall reports a failed move"; fi
   [[ -f $scene/Screensaver.qml ]] || fail "a failed move keeps the installed copy"
   rm "$mock_bin/mv"
+
+  cat >"$mock_bin/mv" <<'SH'
+#!/bin/bash
+echo sketch >"$HOME/.config/omarchy/screensavers/night/art"
+/usr/bin/mv "$@" || exit 1
+kill -TERM $$
+SH
+  chmod +x "$mock_bin/mv"
+  if install_screensaver "$repo"; then fail "reinstall reports an interrupted exchange"; fi
+  grep -qx sketch "$screensavers"/.install.*/screensaver/art || fail "an interrupted exchange keeps late edits"
+  rm "$mock_bin/mv"
+
   git -C "$scene" switch -qc alternate
   if install_screensaver "$repo"; then fail "reinstall refuses a different checked-out branch"; fi
   git -C "$scene" switch -q -

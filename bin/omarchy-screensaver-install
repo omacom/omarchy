@@ -95,15 +95,17 @@ if [[ -e $SCREENSAVER_PATH || -L $SCREENSAVER_PATH ]]; then
     fi
   fi
 
-  # Exchange atomically. Once the old checkout can be in FRESH, never let
-  # the exit trap remove it. Check again for edits racing the exchange.
+  # mv can be interrupted after the exchange. On failure only discard the
+  # staging directory if it still holds the clone we made.
+  staged=$(stat -c '%d:%i' "$FRESH/screensaver") || exit 1
   trap - EXIT
-  if ! mv -T --exchange --no-copy "$FRESH/screensaver" "$SCREENSAVER_PATH"; then
-    rm -rf "$FRESH"
-    exit 1
-  fi
-  if ! replaceable "$FRESH/screensaver" || ! cmp -s "$FRESH/screensaver/.git/config" "$FRESH/original-config"; then
-    echo "Original screensaver saved at $FRESH/screensaver" >&2
+  if ! mv -T --exchange --no-copy "$FRESH/screensaver" "$SCREENSAVER_PATH" ||
+    ! replaceable "$FRESH/screensaver" || ! cmp -s "$FRESH/screensaver/.git/config" "$FRESH/original-config"; then
+    if [[ $(stat -c '%d:%i' "$FRESH/screensaver") == "$staged" ]]; then
+      rm -rf "$FRESH"
+    else
+      echo "Replacement installed. Original screensaver saved at $FRESH/screensaver" >&2
+    fi
     exit 1
   fi
   rm -rf "$FRESH"
