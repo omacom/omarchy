@@ -155,6 +155,7 @@
   "audio.level.easyListening": "Leichtes Hören",
   "audio.level.murmur": "Murmeln",
   "audio.level.muted": "Stumm",
+  "audio.level.outputMuted": "Ausgabe stumm",
   "audio.level.partyMode": "Partymodus",
   "audio.level.silenced": "Ganz leise",
   "audio.level.steadyGroove": "Stabiler Groove",

@@ -147,6 +147,7 @@
   "audio.level.easyListening": "輕鬆聆聽",
   "audio.level.murmur": "低語",
   "audio.level.muted": "靜音",
+  "audio.level.outputMuted": "輸出靜音",
   "audio.level.partyMode": "派對模式",
   "audio.level.silenced": "完全靜音",
   "audio.level.steadyGroove": "穩定律動",

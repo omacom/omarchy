@@ -163,6 +163,7 @@
   "audio.level.easyListening": "Pohodové počúvanie",
   "audio.level.murmur": "Šumenie",
   "audio.level.muted": "Stlmené",
+  "audio.level.outputMuted": "Výstup stlmený",
   "audio.level.partyMode": "Párty režim",
   "audio.level.silenced": "Ticho",
   "audio.level.steadyGroove": "Stály rytmus",

@@ -155,6 +155,7 @@
   "audio.level.easyListening": "সহজ শ্রবণ",
   "audio.level.murmur": "গুনগুন",
   "audio.level.muted": "মিউট",
+  "audio.level.outputMuted": "আউটপুট মিউট",
   "audio.level.partyMode": "পার্টি মোড",
   "audio.level.silenced": "নীরব",
   "audio.level.steadyGroove": "স্থির তাল",

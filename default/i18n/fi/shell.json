@@ -155,6 +155,7 @@
   "audio.level.easyListening": "Kevyt kuuntelu",
   "audio.level.murmur": "Mumina",
   "audio.level.muted": "Mykistetty",
+  "audio.level.outputMuted": "Ulostulo mykistetty",
   "audio.level.partyMode": "Juhlatila",
   "audio.level.silenced": "Vaiennettu",
   "audio.level.steadyGroove": "Tasainen groove",
