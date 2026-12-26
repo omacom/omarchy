@@ -108,9 +108,7 @@ grep -Fx $'cycles\t0' <<<"$(cycles_output)" >/dev/null || fail "an unreadable Su
 rm -r "$surface_dir" "$tmp_dir/power/CMB0/cycle_count"
 pass "battery status takes the Surface EC's cycle count when the battery reports none"
 
-# Display rounding is half-up to match the bar widget, but the charge-hold
-# check must compare UPower's raw percentage: 79.5% displays as 80%, and an
-# 80% hold threshold must not trip while the raw value is still below it.
+# 79.5% displays as 80% while the battery is still below the hold threshold.
 hold_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir" "$hold_dir"' EXIT
 
@@ -219,8 +217,10 @@ fi
 exit 1
 STUB
 printf '0\n' >"$hold_dir/power/BAT0/power_now"
+full_label=$(jq -er '."battery.statusLabel" | sub("%1"; "100")' "$ROOT/default/i18n/en/cli.json")
+fully_charged=$(jq -er '."battery.fullyCharged"' "$ROOT/default/i18n/en/cli.json")
 full_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status")
-[[ $full_output == "Battery 100%  ·  Fully charged  ·  53Wh" ]] || fail "a full battery shows no time or draw" "$full_output"
+[[ $full_output == "$full_label  ·  $fully_charged  ·  53Wh" ]] || fail "a full battery shows no time or draw" "$full_output"
 
 # A load bigger than the adapter drains a battery still reading 100%.
 sed -i 's/state:                fully-charged/state:                discharging/' "$hold_dir/bin/upower"
@@ -231,11 +231,10 @@ draining_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bi
 # 99.5% shows as 100%, but a battery still charging there is not full yet.
 sed -i 's/state:                discharging/state:                charging/; s/percentage:           100%/percentage:           99.5%/' "$hold_dir/bin/upower"
 nearly_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status")
-[[ $nearly_output == "Battery 100%  ·  "* && $nearly_output != *"Fully charged"* ]] || fail "a battery charging at 99.5% is not fully charged" "$nearly_output"
-sed -i 's/state:                charging/state:                fully-charged/; s/percentage:           99.5%/percentage:           100%/' "$hold_dir/bin/upower"
+[[ $nearly_output == "$full_label  ·  "* && $nearly_output != *"$fully_charged"* ]] || fail "a battery charging at 99.5% is not fully charged" "$nearly_output"
 
 # A battery with no time estimate and no capacity reading leaves both out.
-sed -i 's/state:                fully-charged/state:                discharging/; s/percentage:           100%/percentage:           60%/; /energy/d' "$hold_dir/bin/upower"
+sed -i 's/state:                charging/state:                discharging/; s/percentage:           99.5%/percentage:           60%/; /energy/d' "$hold_dir/bin/upower"
 printf '0\n' >"$hold_dir/power/ac/online"
 printf '9000000\n' >"$hold_dir/power/BAT0/power_now"
 sparse_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status")
