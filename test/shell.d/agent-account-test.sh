@@ -214,9 +214,15 @@ echo '{"theme":"custom:omarchy"}' >"$HOME/.claude/settings.json"
 [[ ! -e $accounts/claude.json ]] || fail "reading the active home never creates a registry"
 pass "a machine with one account launches exactly as before"
 
-list=$(omarchy-agent-account-list claude --json)
+mkdir -p "$XDG_STATE_HOME/omarchy/agents/usage"
+echo '{' >"$XDG_STATE_HOME/omarchy/agents/usage/grok.json"
+list=$(omarchy-agent-account-list claude --json 2>"$test_tmp/list-errors")
+[[ ! -s $test_tmp/list-errors ]] || fail "listing Claude ignores a damaged Grok cache" "$(cat "$test_tmp/list-errors")"
 [[ $(jq -c '.[0].accounts | map({id, label, plan, email, active, primary})' <<<"$list") == '[{"id":"main","label":"Main","plan":"Max 20x","email":"me@example.com","active":true,"primary":true}]' ]] ||
   fail "the existing login is listed as the primary account" "$list"
+[[ $(omarchy-agent-account-list --json 2>/dev/null | jq -c '.[] | select(.provider == "grok") | .accounts[0].limits') == "[]" ]] ||
+  fail "listing all providers keeps Grok with empty limits when its cache is damaged"
+rm "$XDG_STATE_HOME/omarchy/agents/usage/grok.json"
 pass "the existing login is listed as the primary account"
 
 # ------------------------------------------------------------------------- add

@@ -27,9 +27,10 @@ accounts=$(omarchy-agent-account-state list $provider) || exit 1
 accounts=$(jq -c --arg dir "$usage_dir" '
   map(. as $p | .accounts |= map(. + {limits: []}))' <<<"$accounts")
 for p in claude codex grok agy; do
+  [[ -n $provider && $provider != "$p" ]] && continue
   record="$usage_dir/$p.json"
   [[ -f $record ]] || continue
-  accounts=$(jq -c --arg p "$p" --slurpfile record "$record" '
+  updated=$(jq -c --arg p "$p" --slurpfile record "$record" '
     map(if .provider == $p then
       .accounts |= map(. as $a | . + {limits: (
         if ($record[0].accounts // []) | length > 0 then
@@ -39,7 +40,8 @@ for p in claude codex grok agy; do
         else
           []
         end)})
-    else . end)' <<<"$accounts")
+    else . end)' <<<"$accounts") || continue
+  accounts=$updated
 done
 
 if [[ $json == "true" ]]; then
