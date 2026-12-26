@@ -180,19 +180,45 @@ grep -qxF cloud-test-editor "$headless_out.env" || fail "Cloud loads the legacy 
 grep -qxF C "$headless_out.env" || fail "Cloud loads the saved regional setting"
 grep -qxF LC_TIME "$headless_run/omarchy-session-cleanup-vars" || fail "Cloud records the saved regional setting for cleanup"
 
-# Opting into Full Omarchy via ~/.local/state/omarchy/cloud-full disables Tiny and runs Quickshell.
+# Opting into Full Omarchy via ~/.local/state/omarchy/cloud-full disables Tiny and runs Quickshell,
+# even when uwsm/env.d exports a conflicting OMARCHY_TINY=1.
 mkdir -p "$headless_home/.local/state/omarchy"
 touch "$headless_home/.local/state/omarchy/cloud-full"
 : >"$test_tmp/provision.log"
-run_headless -u OMARCHY_TINY LIBGL_ALWAYS_SOFTWARE=0 AQ_DRM_DEVICES="$headless_dri/card0" OMARCHY_CLOUD_DRM_WAIT_SECONDS=1
+run_headless OMARCHY_TINY=1 LIBGL_ALWAYS_SOFTWARE=0 AQ_DRM_DEVICES="$headless_dri/card0" OMARCHY_CLOUD_DRM_WAIT_SECONDS=1
 [[ $(cat "$headless_out") == "CLOUD=1 TINY= SW=0 DRM=$headless_dri/card0 OUT=" ]] ||
-  fail "omarchy-cloud-headless runs Full mode when cloud-full exists and respects GPU overrides" "$(cat "$headless_out")"
+  fail "omarchy-cloud-headless runs Full mode when cloud-full exists even if OMARCHY_TINY=1 is set" "$(cat "$headless_out")"
 [[ -f $headless_run/omarchy-cloud && -f $headless_run/omarchy-cloud-headless && ! -e $headless_run/omarchy-tiny ]] ||
   fail "omarchy-cloud-headless clears omarchy-tiny runtime marker in Full mode"
 [[ ! -s $test_tmp/provision.log ]] || fail "omarchy-cloud-headless skips user finalization once marked done"
+# Switching back to Tiny via ~/.local/state/omarchy/tiny overrides a conflicting OMARCHY_TINY=0.
 rm -f "$headless_home/.local/state/omarchy/cloud-full"
+touch "$headless_home/.local/state/omarchy/tiny"
+run_headless OMARCHY_TINY=0 LIBGL_ALWAYS_SOFTWARE=0 AQ_DRM_DEVICES="$headless_dri/card0" OMARCHY_CLOUD_DRM_WAIT_SECONDS=1
+[[ $(cat "$headless_out") == "CLOUD=1 TINY=1 SW=0 DRM=$headless_dri/card0 OUT=" ]] ||
+  fail "omarchy-cloud-headless runs Tiny mode when state/tiny exists even if OMARCHY_TINY=0 is set" "$(cat "$headless_out")"
+rm -f "$headless_home/.local/state/omarchy/tiny"
 touch "$headless_run/omarchy-tiny"
-pass "omarchy-cloud-headless defaults to Tiny, supports Full via cloud-full, pins DRM/output, and finalizes users once"
+
+# start-cloud resolves omarchy-cloud-headless from OMARCHY_PATH/bin ahead of PATH.
+checkout_dir="$test_tmp/fake-checkout"
+shadow_bin="$test_tmp/shadow-bin"
+mkdir -p "$checkout_dir/bin" "$shadow_bin"
+cat >"$checkout_dir/bin/omarchy-cloud-headless" <<'SH'
+#!/bin/bash
+printf 'checkout:%s\n' "$PATH" >"$HEADLESS_OUT.launcher"
+SH
+cat >"$shadow_bin/omarchy-cloud-headless" <<'SH'
+#!/bin/bash
+printf 'packaged\n' >"$HEADLESS_OUT.launcher"
+SH
+chmod +x "$checkout_dir/bin/omarchy-cloud-headless" "$shadow_bin/omarchy-cloud-headless"
+env HEADLESS_OUT="$headless_out" HOME="$headless_home" XDG_CONFIG_HOME="$headless_home/.config" \
+  XDG_RUNTIME_DIR="$headless_run" OMARCHY_PATH="$checkout_dir" PATH="$shadow_bin:/usr/bin:/bin" \
+  "$ROOT/bin/omarchy-system-session" start-cloud
+[[ $(cat "$headless_out.launcher") == checkout:"$checkout_dir/bin":* ]] ||
+  fail "start-cloud must run OMARCHY_PATH/bin/omarchy-cloud-headless and prepend OMARCHY_PATH/bin to PATH" "$(cat "$headless_out.launcher")"
+pass "omarchy-cloud-headless defaults to Tiny, honors state files over env overrides, resolves checkout launcher, pins DRM/output, and finalizes users once"
 
 # Cloud background renders cloud.pam (logo in accent bands, CLOUD in foreground),
 # launches via systemd --user env lookup in Cloud+Tiny, and stays off in Cloud+Full.

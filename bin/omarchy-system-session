@@ -101,6 +101,13 @@ cmd_start() {
   printf '%s\n' "${cleanup_vars[@]}" >"$CLEANUP_FILE"
 
   if [[ $1 == "cloud" ]]; then
+    if [[ -n ${OMARCHY_PATH:-} && -x $OMARCHY_PATH/bin/omarchy-cloud-headless ]]; then
+      case ":$PATH:" in
+        *":$OMARCHY_PATH/bin:"*) ;;
+        *) export PATH="$OMARCHY_PATH/bin:$PATH" ;;
+      esac
+      exec "$OMARCHY_PATH/bin/omarchy-cloud-headless"
+    fi
     exec omarchy-cloud-headless
   fi
 

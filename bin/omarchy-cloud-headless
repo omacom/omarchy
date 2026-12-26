@@ -113,7 +113,16 @@ mkdir -p "$XDG_RUNTIME_DIR"
 touch "$XDG_RUNTIME_DIR/omarchy-cloud" "$XDG_RUNTIME_DIR/omarchy-cloud-headless"
 
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
-if [[ ${OMARCHY_TINY:-} == "1" || ( ${OMARCHY_TINY:-} != "0" && ! -f "$state_dir/cloud-full" ) ]]; then
+if [[ -f $state_dir/cloud-full ]]; then
+  cloud_tiny=0
+elif [[ -f $state_dir/tiny ]]; then
+  cloud_tiny=1
+elif [[ ${OMARCHY_TINY:-} == "0" ]]; then
+  cloud_tiny=0
+else
+  cloud_tiny=1
+fi
+if (( cloud_tiny == 1 )); then
   export OMARCHY_TINY=1
   touch "$XDG_RUNTIME_DIR/omarchy-tiny"
 else
