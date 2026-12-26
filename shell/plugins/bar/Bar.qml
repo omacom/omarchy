@@ -1179,7 +1179,10 @@ Item {
     var candidates = []
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (!slot || !slot.enabled || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
+      // A concealed slot is disabled only so it takes no clicks through the
+      // open drawer; it still has its room, so a drop over it must land
+      // there rather than falling through to the centre.
+      if (!slot || (!slot.enabled && !slot.listConcealed) || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
       if (sourceWindow && !root.sameWindow(root.slotWindow(slot), sourceWindow)) continue
       if (slot.region === "tray" && !intoTraySection) continue
       // A folded widget is drawn in the drawer but is not a saved tray entry;
@@ -1322,7 +1325,9 @@ Item {
     var drawn = {}
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (slot && slot.enabled && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0 && sameWindow(slotWindow(slot), window))
+      // Concealed slots are laid out and drawn (blanked by the open drawer),
+      // so they count here too — see moduleDropAtScene.
+      if (slot && (slot.enabled || slot.listConcealed) && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0 && sameWindow(slotWindow(slot), window))
         drawn[slot.region + "\n" + slot.widgetKey] = true
     }
     return function(region, key) { return drawn[region + "\n" + key] === true }
