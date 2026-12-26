@@ -284,8 +284,8 @@ pass "Chromium browser installer restores the complete Omarchy setup"
 rm -f "$installed_dir/yandex-browser-stable"
 OMARCHY_TEST_REAL_BROWSER_INSTALL=true omarchy-default-browser --install yandex >/dev/null
 [[ $(<"$install_log") == "pkg:yandex-browser" ]] || fail "Yandex browser installer installs its package"
-cmp -s "$ROOT/config/chromium-flags.conf" "$test_home/.config/yandex-browser-flags.conf" ||
-  fail "Yandex browser installer copies the default flags"
+[[ ! -e $test_home/.config/yandex-browser-flags.conf ]] ||
+  fail "Yandex browser installer avoids the Chromium flags file its vendor launcher ignores"
 jq -e '.browser.custom_chrome_frame == false' "$test_home/.config/yandex-browser/Default/Preferences" >/dev/null ||
   fail "Yandex browser installer seeds the system title bar"
 grep -Fxq 'sudo:install -d -m 0755 -o root -g root /etc/opt/yandex/browser/policies/managed' "$setup_log" ||
@@ -422,6 +422,15 @@ grep -Fxq 'omarchy-install-browser-extensions:chromium' "$setup_log" ||
 omarchy-default-browser chrome
 [[ ! -s $terminal_log && ! -s $setup_log ]] || fail "an installed browser with current extensions is selected immediately"
 pass "picking a Chromium-based browser repairs its bundled extensions when they are stale"
+
+touch "$installed_dir/yandex-browser-stable"
+: >"$terminal_log"
+: >"$setup_log"
+OMARCHY_TEST_BROWSER_EXTENSIONS_STALE=true omarchy-default-browser yandex
+[[ ! -s $terminal_log && ! -s $setup_log ]] ||
+  fail "Yandex skips the Chromium extension repair its vendor launcher cannot load"
+[[ $(omarchy-default-browser) == "yandex" ]] || fail "Yandex becomes the default without the Chromium extension repair"
+pass "picking Yandex skips unsupported Chromium extension repair"
 
 # Picking an editor points every text type at the editor handler in the
 # user's mimeapps.list, replacing what was there and keeping everything else.

@@ -139,7 +139,6 @@ yandex)
   install_browser_package yandex-browser
 
   omarchy-apply-app-setup yandex
-  copy_chromium_flags ~/.config/yandex-browser-flags.conf
   seed_system_title_bar yandex-browser
   omarchy-theme-set-browser
   omarchy-lifecycle-dispatch post-install yandex

@@ -127,7 +127,7 @@ HOME="$home" XDG_CONFIG_HOME="$home/.config" OMARCHY_PATH="$ROOT" PATH="$ROOT/bi
 
 for template in "$ROOT"/default/chromium/native-messaging-hosts/*.json; do
   host=$(basename "$template" .json)
-  for profile in chromium BraveSoftware/Brave-Origin yandex-browser; do
+  for profile in chromium BraveSoftware/Brave-Origin; do
     installed="$home/.config/$profile/NativeMessagingHosts/$host.json"
     [[ -f $installed ]] || fail "a fresh install registers native host $host for $profile"
     path=$(jq -r .path "$installed")
@@ -137,7 +137,7 @@ for template in "$ROOT"/default/chromium/native-messaging-hosts/*.json; do
       fail "native host $host for $profile admits the bundled extension"
   done
 done
-pass "a fresh install registers every native messaging host for Chromium, Brave Origin, and Yandex"
+pass "a fresh install registers every native messaging host for Chromium and Brave Origin"
 
 # Chrome has no profile on a fresh install, and would make its first on a frame
 # of its own, so the user install gives it one on the system title bar.
@@ -182,21 +182,6 @@ repair brave-origin || fail "a commented-out --load-extension switch can be repa
 [[ $(sed -n 2p "$flags_file") == "--load-extension=$(sed -n 's/^--load-extension=//p' "$ROOT/config/chromium-flags.conf")" ]] ||
   fail "the repair adds a live --load-extension switch" "$(<"$flags_file")"
 pass "switching to a browser repairs the bundled extensions it lacks and keeps the user's own"
-
-flags_file=$home/.config/yandex-browser-flags.conf
-if repair --check yandex; then
-  fail "Yandex without bundled extensions is reported stale"
-fi
-repair yandex || fail "Yandex's bundled extensions can be repaired without root"
-repair --check yandex || fail "Yandex's repaired extensions are reported current"
-cmp -s "$ROOT/config/chromium-flags.conf" "$flags_file" ||
-  fail "Yandex's repair installs the shipped flags"
-for template in "$ROOT"/default/chromium/native-messaging-hosts/*.json; do
-  host=$(basename "$template" .json)
-  [[ -f $home/.config/yandex-browser/NativeMessagingHosts/$host.json ]] ||
-    fail "Yandex's repair registers native host $host"
-done
-pass "switching to Yandex repairs its bundled extensions and native hosts"
 
 # --- WhatsApp Slim ---
 
