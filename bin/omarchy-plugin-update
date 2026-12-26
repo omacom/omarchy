@@ -39,7 +39,7 @@ valid_plugin_id() {
 update_one() {
   local id="$1"
   local dir="$PLUGINS_DIR/$id"
-  local new
+  local new reviewed
 
   if ! git -C "$dir" fetch --quiet origin HEAD; then
     echo "omarchy-plugin-update: fetch failed for '$id'" >&2
@@ -61,7 +61,11 @@ update_one() {
       git -C "$dir" diff HEAD "$new"
     fi
     echo
-    { omarchy-agent-review --offer "$dir" "$new" && confirm "Update $id?"; } || {
+    reviewed=0
+    omarchy-agent-review --offer "$dir" "$new" || reviewed=$?
+    # 1 is a no. Anything else, such as Ctrl+C, is not one to this plugin alone.
+    (( reviewed <= 1 )) || return "$reviewed"
+    { (( reviewed == 0 )) && confirm "Update $id?"; } || {
       echo "Skipped $id."
       return 0
     }
@@ -127,7 +131,8 @@ fi
 
 rc=0
 for id in "${targets[@]}"; do
-  update_one "$id" || rc=1
+  update_one "$id" || rc=$?
+  (( rc < 128 )) || break
 done
 
 if (( UPDATED_ANY )); then

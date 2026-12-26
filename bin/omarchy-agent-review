@@ -80,9 +80,8 @@ CODEX = ["codex", "exec", "-s", "read-only", "--ephemeral", "--skip-git-repo-che
          "-c", "model_reasoning_effort=low", "--output-schema", "schema"]
 
 
-def fail(message):
-    print(f"omarchy-agent-review: {message}", file=sys.stderr)
-    sys.exit(2)
+class Unreadable(Exception):
+    """There can be no whole review, and why."""
 
 
 def not_code(name, data):
@@ -104,14 +103,14 @@ def plain(text, most=300):
 def git(folder, *args, stdin=None):
     done = subprocess.run(["git", "-C", folder, *args], input=stdin, capture_output=True)
     if done.returncode:
-        fail("could not read the add-on's git repository")
+        raise Unreadable("could not read the add-on's git repository")
     return done.stdout
 
 
 def on_disk(folder):
     """Yields each file's name and what is in it, or None where that can't be read."""
     def broken(error):
-        fail(f"could not read {plain(str(error.filename))}")
+        raise error
 
     for here, dirs, files in os.walk(folder, onerror=broken):
         if here == folder:
@@ -191,22 +190,27 @@ def gather(entries):
     return [part for part in parts[:PARTS] if part], not_shown, unread, about
 
 
-def answer(agent, question, work, seconds):
+def answer(agent, question, work, seconds, running):
     """The findings, or None without a usable answer."""
     command = CLAUDE if agent == "claude" else CODEX + ["-o", "answer", "-"]
+    process = subprocess.Popen(["omarchy-agent-account-exec", *command], cwd=work,
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    running.append(process)
     try:
-        done = subprocess.run(["omarchy-agent-account-exec", *command], input=question.encode(errors="replace"),
-                              capture_output=True, cwd=work, timeout=seconds)
-        if done.returncode:
+        output, _ = process.communicate(question.encode(errors="replace"), timeout=seconds)
+        if process.returncode:
             return None
         if agent == "claude":
-            findings = json.loads(done.stdout)["structured_output"]["findings"]
+            findings = json.loads(output)["structured_output"]["findings"]
         else:
             with open(os.path.join(work, "answer")) as file:
                 findings = json.load(file)["findings"]
-        return [{key: str(finding[key]) for key in ("file", "code", "harm")} for finding in findings]
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+        process.kill()
         return None
+    usable = isinstance(findings, list) and all(
+        isinstance(finding, dict) and all(isinstance(finding.get(key), str) for key in ("file", "code", "harm")) for finding in findings)
+    return findings if usable else None
 
 
 def place(finding, part):
@@ -215,23 +219,28 @@ def place(finding, part):
     if len(code) >= 4:
         for number, line in enumerate(part.get(finding["file"], "").split("\n"), 1):
             if code in line:
-                return f"{finding['file']}:{number}  {plain(finding['harm'])}"
+                return f"{finding['file']}:{number}"
     return None
 
 
-def ask(agent, question, part, until):
-    """What was found in one part, and whether that can be relied on. Asks once more if not."""
-    found, misquoted = [], False
+def ask(agent, question, part, until, running):
+    """What was found in one part, by place, and whether it was all of it. Asks once more if not."""
+    found, misquoted = {}, False
     for _ in range(2):
+        seconds = until - time.monotonic()
+        if seconds < 1:
+            break
         with tempfile.TemporaryDirectory() as work:
             # Away from the add-on, so none of its instructions to agents are picked up.
             with open(os.path.join(work, "schema"), "w") as file:
                 json.dump(SCHEMA, file)
-            findings = answer(agent, question, work, max(1, until - time.monotonic()))
+            findings = answer(agent, question, work, seconds, running)
         if findings is None:
             continue
         placed = [place(finding, part) for finding in findings]
-        found += [line for line in placed if line and line not in found]
+        for where, finding in zip(placed, findings):
+            if where:
+                found.setdefault(where, plain(finding["harm"]))
         if None not in placed:
             return found, not misquoted
         misquoted = True
@@ -239,9 +248,10 @@ def ask(agent, question, part, until):
 
 
 def review(agent, folder, commit):
+    """Prints what was found and what wasn't read. Returns whether anything was, and whether that was all of it."""
     parts, not_shown, unread, about = gather(in_commit(folder, commit) if commit else on_disk(folder))
     if not parts and not unread:
-        fail("there is no code to read")
+        raise Unreadable("there is no code to read")
 
     mark = secrets.token_hex(8)
     start = ASK.format(mark=mark, scope="all the code" if len(parts) == 1 and not unread else "a part of the code")
@@ -251,20 +261,26 @@ def review(agent, folder, commit):
         start += f"\n[{mark}] Files that are there but not shown\n" + "\n".join(not_shown)[:20_000] + "\n"
     questions = [start + "".join(f"\n[{mark}] {name}\n{text}\n" for name, text in part.items()) for part in parts]
 
-    until = time.monotonic() + SECONDS
-    with ThreadPoolExecutor(PARTS) as pool:
-        answers = list(pool.map(lambda question, part: ask(agent, question, part, until), questions, parts))
+    until, running = time.monotonic() + SECONDS, []
+    pool = ThreadPoolExecutor(PARTS)
+    try:
+        answers = list(pool.map(lambda question, part: ask(agent, question, part, until, running), questions, parts))
+    except KeyboardInterrupt:
+        for process in running:
+            process.kill()
+        os._exit(130)
 
-    found = [line for lines, _ in answers for line in lines]
-    for line in found:
-        print(line)
-    if not all(sure for _, sure in answers):
-        print("omarchy-agent-review: the agent gave no usable answer", file=sys.stderr)
+    found = {where: harm for places, _ in answers for where, harm in places.items()}
+    for where, harm in found.items():
+        print(f"{where}  {harm}")
+    answered = all(whole for _, whole in answers)
+    if not answered:
+        print("The agent gave no usable answer" + (" about the rest" if found else ""), file=sys.stderr)
     for name in unread[:5]:
         print(f"Not read: {name}")
     if len(unread) > 5:
         print(f"Not read: {len(unread) - 5} more")
-    return 1 if found else 0 if not unread and all(sure for _, sure in answers) else 2
+    return bool(found), answered and not unread
 
 
 def words(command, *args):
@@ -272,10 +288,10 @@ def words(command, *args):
 
 
 def confirm(question, *options):
-    """No is False. Anything else, such as Ctrl+C, ends it here."""
+    """Yes or no. Anything else, such as Ctrl+C, ends it here."""
     status = subprocess.run(["gum", "confirm", "--affirmative", words("omarchy-i18n common.yes"), "--negative", words("omarchy-i18n common.no"), *options, question]).returncode
-    if status > 1:
-        sys.exit(status)
+    if status not in (0, 1):
+        sys.exit(status if status > 0 else 128 - status)
     return status == 0
 
 
@@ -285,27 +301,32 @@ def main():
     if offer:
         args = args[1:]
     if not 1 <= len(args) <= 2 or not os.path.isdir(args[0]):
-        fail("takes a folder")
+        sys.exit("Usage: omarchy-agent-review [--offer] <folder> [commit]")
     folder, commit = os.path.realpath(args[0]), args[1] if len(args) == 2 else None
-    if commit:
-        commit = git(folder, "rev-parse", "--verify", "--end-of-options", commit + "^{commit}").decode().strip()
 
     agent = subprocess.run(["omarchy-default-agent"], capture_output=True, text=True).stdout.strip()
     able = agent in NAMES and shutil.which(agent)
-    if not offer:
-        return review(agent, folder, commit) if able else fail("no agent that can review is set up")
-    if not able or not sys.stdin.isatty() or not sys.stdout.isatty() or not confirm(words("omarchy-i18n agentReview.offer", NAMES[agent])):
-        return 0
+    if offer:
+        if not able or not sys.stdin.isatty() or not sys.stdout.isatty() or not confirm(words("omarchy-i18n agentReview.offer", NAMES[agent])):
+            return 0
+        print(words("omarchy-i18n agentReview.reading", NAMES[agent]), flush=True)
 
-    print(words("omarchy-i18n agentReview.reading", NAMES[agent]), flush=True)
     try:
-        result = review(agent, folder, commit)
-    except SystemExit:
-        result = 2
-    if result == 0:
+        if not able:
+            raise Unreadable("no agent that can review is set up")
+        if commit:
+            commit = git(folder, "rev-parse", "--verify", "--end-of-options", commit + "^{commit}").decode().strip()
+        found, whole = review(agent, folder, commit)
+    except (OSError, Unreadable) as error:
+        print(f"omarchy-agent-review: {plain(str(error))}", file=sys.stderr)
+        found, whole = False, False
+
+    if not offer:
+        return 1 if found else 0 if whole else 2
+    if whole and not found:
         print(words("omarchy-i18n agentReview.clean"))
         return 0
-    if result == 2:
+    if not whole:
         print(words("omarchy-i18n agentReview.incomplete"), flush=True)
     return 0 if confirm(words("omarchy-i18n agentReview.continue"), "--default=false") else 1
 

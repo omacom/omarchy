@@ -66,6 +66,11 @@ review .
 answers "[${found:1:-1},${lost:1:-1}]" '[]'
 review .
 (( status == 1 )) && [[ $output == *"Widget.qml:3"* ]] || fail "a second look keeps what the first one found" "$output"
+for unusable in '{}' '""' '[{"file":"Widget.qml"}]' '["x"]' null; do
+  answers "$unusable"
+  review .
+  (( status == 2 )) || fail "$unusable is not an answer" "$output"
+done
 answers '[]'
 echo 1 >"$tmp/status"
 review .
@@ -104,6 +109,17 @@ for unreadable in "printf 'a\0b' >helper" "ln -s '$tmp/canary' link.qml" "ln -s 
   (( status == 2 )) && [[ $output == "Not read: $name" ]] || fail "a review that could not read $name is not clean" "$output"
   rm "$name"
 done
+mkdir shut && touch shut/file && chmod 000 shut
+review .
+chmod 755 shut && rm -r shut
+(( EUID == 0 || status == 2 )) || fail "a folder that can't be opened is not a finding" "$output"
+printf 'x%.0s' {1..200} >"$tmp/line"
+for n in 1 2; do for i in {1..700}; do cat "$tmp/line"; echo "// part$n"; done >"part$n.js"; done
+answers '[{"file":"part1.js","code":"// part1","harm":"Bad."}]'
+review .
+(( status == 1 )) && [[ $output == *"part1.js:1  Bad."* && $output == *"no usable answer about the rest"* ]] || fail "a finding in one part does not vouch for the other" "$output"
+answers '[]'
+rm part1.js part2.js
 pass "all of an add-on is read, or what isn't is named and the review not clean"
 
 git init -q
@@ -154,3 +170,31 @@ for agent in "" pi; do
   (( status == 0 )) && [[ ! -s $tmp/gum ]] || fail "no review is offered without an agent that can do one" "$output"
 done
 pass "a review is offered only when an agent can do it, and can only stop an install"
+
+echo claude >"$HOME/.config/omarchy/defaults/agent"
+printf '#!/bin/bash\nsleep 30\n' >"$tmp/bin/claude"
+python3 - "$ROOT/bin/omarchy-agent-review" <<'PY' || fail "Ctrl+C ends a review at once"
+import signal, subprocess, sys, time
+start = time.monotonic()
+process = subprocess.Popen([sys.argv[1], "."], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(1)
+process.send_signal(signal.SIGINT)
+sys.exit(not (process.wait(10) == 130 and time.monotonic() - start < 5))
+PY
+pass "Ctrl+C ends a review at once"
+
+for name in one two; do
+  git init -q "$tmp/$name" && git -C "$tmp/$name" commit -q --allow-empty -m one
+  git clone -q "$tmp/$name" "$HOME/.config/omarchy/plugins/$name"
+  git -C "$tmp/$name" commit -q --allow-empty -m two
+done
+for refused in 1:0 130:130; do
+  printf '#!/bin/bash\necho x >>"%s"\nexit %s\n' "$tmp/reviews" "${refused%:*}" >"$tmp/bin/omarchy-agent-review"
+  chmod +x "$tmp/bin/omarchy-agent-review"
+  rm -f "$tmp/reviews"
+  status=0
+  omarchy-plugin-update >/dev/null 2>&1 || status=$?
+  [[ $status == "${refused#*:}" && $(wc -l <"$tmp/reviews") == $(( status == 0 ? 2 : 1 )) ]] || fail "a no skips one plugin, and Ctrl+C the rest" "$status"
+  [[ $(git -C "$HOME/.config/omarchy/plugins/one" log --format=%s) == "one" ]] || fail "a refused update is not installed"
+done
+pass "a refused update leaves the plugin as it was"

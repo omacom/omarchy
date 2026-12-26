@@ -369,14 +369,14 @@ cmd_install() {
   fi
 
   [[ $yes == "true" ]] || omarchy-agent-review --offer "$fresh/skin" || exit 1
-  mv "$fresh/skin" "$INSTALLED/$name"
+  mv -T "$fresh/skin" "$INSTALLED/$name" || fail "could not move the skin into $INSTALLED/$name"
   "$0" set "$name"
 }
 
 # As omarchy-screensaver-update: only clones with somewhere to pull from, and
 # only a pull that fast forwards. The one in use is set again to show what is new.
 cmd_update() {
-  local dir name new agreed=false status=0
+  local dir name new reviewed agreed=false status=0
   for dir in "$INSTALLED"/*; do
     [[ ! -L $dir && -d $dir/.git ]] || continue
     git -C "$dir" rev-parse --verify --quiet '@{upstream}' >/dev/null || continue
@@ -390,7 +390,11 @@ cmd_update() {
       status=1
       continue
     fi
-    omarchy-agent-review --offer "$dir" "$new" || continue
+    reviewed=0
+    omarchy-agent-review --offer "$dir" "$new" || reviewed=$?
+    # 1 is a no. Anything else, such as Ctrl+C, is not one to this skin alone.
+    (( reviewed <= 1 )) || return "$reviewed"
+    (( reviewed == 0 )) || continue
     # New code, so it takes the password as installing does, once for them all.
     [[ $agreed == "true" ]] || sudo -k true || fail "updating a skin takes your password"
     agreed=true

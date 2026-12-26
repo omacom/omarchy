@@ -170,7 +170,10 @@ if (( ! ASSUME_YES )) && ! omarchy-agent-review --offer "$stage"; then
   fail "aborted"
 fi
 
-mv "$stage" "$target"
+if ! mv -T "$stage" "$target"; then
+  rm -rf "$stage"
+  fail "could not move the plugin into $target"
+fi
 echo "Added $id into $target"
 
 omarchy-shell shell rescanPlugins >/dev/null
