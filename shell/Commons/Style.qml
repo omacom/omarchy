@@ -1,4 +1,5 @@
 pragma Singleton
+pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Commons as Commons
 import Quickshell
@@ -234,7 +235,8 @@ QtObject {
     return (isFinite(n) && n >= 0) ? Math.round(n) : space(fallback)
   }
 
-  readonly property QtObject spacing: QtObject {
+  readonly property SpacingTokens spacing: SpacingTokens {}
+  component SpacingTokens: QtObject {
     readonly property real scale: root.effectiveSpacingScale
 
     readonly property int hairline: root.space(1)
@@ -352,7 +354,8 @@ QtObject {
     readonly property int iconLarge:    root.fontToken("icon-large",    root.fontPx(1.5))     // 18
   }
 
-  readonly property QtObject bar: QtObject {
+  readonly property BarTokens bar: BarTokens {}
+  component BarTokens: QtObject {
     readonly property int sizeHorizontal: root.barToken("size-horizontal", 26)
     readonly property int sizeVertical:   root.barToken("size-vertical",   28)
     // Calibrated notch cutout height in logical px, for panels whose real
