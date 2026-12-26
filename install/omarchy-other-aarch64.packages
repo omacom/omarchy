@@ -26,6 +26,9 @@ microsoft-surface-pro-12th-edition-support
 # Samsung Galaxy Book4 Edge 14 (Snapdragon) support packages
 samsung-galaxy-book4-edge-14-support
 
+# Samsung Galaxy Book4 Edge 16 (Snapdragon) support packages
+samsung-galaxy-book4-edge-16-support
+
 # Raspberry Pi 4 support packages
 raspberry-pi-4-bluetooth-firmware
 
@@ -40,6 +43,7 @@ hp-omnibook-ultra-14-support
 
 # Lenovo laptop support packages
 lenovo-yoga-slim-7-14q8y11-audio
+lenovo-yoga-slim-7-14q8y11-support
 
 # Anduril laptop support packages
 anduril-bluechip-support

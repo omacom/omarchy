@@ -20,5 +20,7 @@ NotifyAccess=all
 # The stop waits for it.
 TimeoutStartSec=5
 ExecStart=/usr/share/omarchy/default/splash/hold
+# The splash of a boot whose login never came to take it down.
+ExecStopPost=-/bin/sh /usr/share/omarchy/default/splash/stop --login
 RuntimeDirectory=omarchy-splash-hold
 SyslogIdentifier=omarchy-splash-hold

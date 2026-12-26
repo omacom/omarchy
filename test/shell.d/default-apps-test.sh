@@ -73,7 +73,7 @@ if [[ $installer == omarchy-install-editor-* && ${OMARCHY_TEST_REAL_EDITOR_INSTA
 fi
 
 case $installer in
-omarchy-pkg-add|omarchy-pkg-aur-add)
+omarchy-pkg-add|omarchy-pkg-add-curated|omarchy-pkg-aur-add)
   package=$1
   printf 'pkg:%s\n' "$package" >>"$OMARCHY_TEST_INSTALL_LOG"
   case $package in
@@ -123,6 +123,7 @@ SH
 
 for installer in \
   omarchy-pkg-add \
+  omarchy-pkg-add-curated \
   omarchy-pkg-aur-add \
   omarchy-install-browser \
   omarchy-install-terminal \
@@ -132,6 +133,14 @@ for installer in \
   omarchy-install-editor-emacs; do
   ln -s omarchy-test-installer "$mock_bin/$installer"
 done
+# The helper's root half, run as the user so its as_root goes to the sudo above.
+# Model a fresh install even when this machine already has Firefox or Zen policies.
+sed -e 's|^if (( EUID != 0 )); then|if false; then|' -e '/^export PATH=/d' \
+  -e 's|^packaged=.*|packaged=${OMARCHY_TEST_SETUP_PATH:-$0}|' \
+  -e 's|^export OMARCHY_PATH=.*|export OMARCHY_PATH=$ROOT|' \
+  -e '/source .*browser-policy\.sh/a\  browser_policy_firefox_policy_file_ok() { return 1; }' \
+  "$ROOT/bin/omarchy-apply-app-setup" >"$mock_bin/omarchy-apply-app-setup"
+chmod +x "$mock_bin/omarchy-apply-app-setup"
 # omarchy-install-video-decode and omarchy-install-camera add flags on
 # Snapdragon hardware, so the real ones would make the copied flags file
 # depend on the machine running the test.
@@ -270,6 +279,11 @@ pass "Chromium browser installer restores the complete Omarchy setup"
 : >"$install_log"
 : >"$setup_log"
 rm -f "$installed_dir/firefox"
+if OMARCHY_TEST_SETUP_PATH="$test_tmp/missing" OMARCHY_TEST_REAL_BROWSER_INSTALL=true omarchy-default-browser --install firefox >/dev/null 2>&1; then
+  fail "Firefox needs the installed app setup helper"
+fi
+[[ ! -s $install_log ]] || fail "Firefox stops before installing if setup is unavailable"
+pass "Firefox stops before installing if setup is unavailable"
 OMARCHY_TEST_REAL_BROWSER_INSTALL=true omarchy-default-browser --install firefox >/dev/null
 [[ $(<"$install_log") == "pkg:firefox" ]] || fail "Firefox browser installer installs the package"
 [[ $(omarchy-default-browser) == "firefox" ]] || fail "Firefox becomes the default after its full installer succeeds"
@@ -288,11 +302,11 @@ rm -f "$installed_dir/zen-browser"
 OMARCHY_TEST_REAL_BROWSER_INSTALL=true omarchy-default-browser --install zen >/dev/null
 [[ $(<"$install_log") == "pkg:zen-browser-bin" ]] || fail "Zen browser installer installs the package"
 [[ $(omarchy-default-browser) == "zen" ]] || fail "Zen becomes the default after its full installer succeeds"
-grep -Fxq 'sudo:install -d -m 0755 -o root -g root /opt/zen-browser/distribution' "$setup_log" ||
+grep -Fxq 'sudo:install -d -m 0755 -o root -g root /opt/zen-browser-bin/distribution' "$setup_log" ||
   fail "Zen browser installer creates its distribution directory"
-grep -Fxq 'sudo:find /opt/zen-browser/distribution -mindepth 1 -maxdepth 1 ! -user root -exec rm -rf -- {} +' "$setup_log" ||
+grep -Fxq 'sudo:find /opt/zen-browser-bin/distribution -mindepth 1 -maxdepth 1 ! -user root -exec rm -rf -- {} +' "$setup_log" ||
   fail "Zen browser installer drops non-root files from its distribution directory"
-grep -Fxq "sudo:install -m 644 -o root -g root -T $ROOT/default/firefox/policies.json /opt/zen-browser/distribution/policies.json" "$setup_log" ||
+grep -Fxq "sudo:install -m 644 -o root -g root -T $ROOT/default/firefox/policies.json /opt/zen-browser-bin/distribution/policies.json" "$setup_log" ||
   fail "Zen browser installer copies policies.json without following a destination symlink"
 [[ -e $installed_dir/zen-browser ]] || fail "Zen browser installer marks zen-browser installed"
 pass "Zen browser installer restores the complete Omarchy setup"
@@ -562,14 +576,18 @@ HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=0 "$ROOT/bin/om
 HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/omarchy-install-video-decode"
 grep -Fqx -- '--use-angle=gles-egl' "$vdec_chromium_conf" ||
   fail "Qualcomm host adds --use-angle=gles-egl when unset" "$(cat "$vdec_chromium_conf")"
-grep -Fqx -- '--enable-features=TouchpadOverscrollHistoryNavigation,AcceleratedVideoDecoder,PreferV4L2VideoAcceleration' "$vdec_chromium_conf" ||
-  fail "Qualcomm host appends AcceleratedVideoDecoder and PreferV4L2VideoAcceleration" "$(cat "$vdec_chromium_conf")"
+grep -Fqx -- '--ignore-gpu-blocklist' "$vdec_chromium_conf" ||
+  fail "Qualcomm host adds --ignore-gpu-blocklist when unset" "$(cat "$vdec_chromium_conf")"
+grep -Fqx -- '--enable-features=TouchpadOverscrollHistoryNavigation,AcceleratedVideoDecoder,PreferV4L2VideoAcceleration,VaapiIgnoreDriverChecks' "$vdec_chromium_conf" ||
+  fail "Qualcomm host appends AcceleratedVideoDecoder, PreferV4L2VideoAcceleration, and VaapiIgnoreDriverChecks" "$(cat "$vdec_chromium_conf")"
 grep -Fqx -- '--use-angle=vulkan' "$vdec_chrome_conf" ||
   fail "existing --use-angle choice is preserved" "$(cat "$vdec_chrome_conf")"
 ! grep -Fq -- '--use-angle=gles-egl' "$vdec_chrome_conf" ||
   fail "existing --use-angle choice must not get a second --use-angle flag" "$(cat "$vdec_chrome_conf")"
-grep -Fqx -- '--enable-features=AcceleratedVideoDecoder,PreferV4L2VideoAcceleration' "$vdec_chrome_conf" ||
-  fail "chrome-flags.conf gets both video-decode features" "$(cat "$vdec_chrome_conf")"
+grep -Fqx -- '--ignore-gpu-blocklist' "$vdec_chrome_conf" ||
+  fail "chrome-flags.conf gets --ignore-gpu-blocklist" "$(cat "$vdec_chrome_conf")"
+grep -Fqx -- '--enable-features=AcceleratedVideoDecoder,PreferV4L2VideoAcceleration,VaapiIgnoreDriverChecks' "$vdec_chrome_conf" ||
+  fail "chrome-flags.conf gets video-decode and VA-API driver check features" "$(cat "$vdec_chrome_conf")"
 
 vdec_before=$(cat "$vdec_chromium_conf")
 HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/omarchy-install-video-decode"
