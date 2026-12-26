@@ -255,12 +255,19 @@ pass "removing the icon set in use falls back to the default"
 printf '#!/bin/bash\nprintf "%%s\\n" "$@" >"%s"\nls "${@: -1}" >"%s"\necho arcade\n' "$test_tmp/picker-args" "$test_tmp/picker-previews" >"$test_tmp/stubs/omarchy-menu-images"
 chmod +x "$test_tmp/stubs/omarchy-menu-images"
 mkdir -p "$sets/papercraft" "$sets/drawn"
+mkdir "$sets/Solar-Pack"
+printf 'solar\n' >"$sets/Solar-Pack/preview.png"
+icons icons-set "Solar Pack"
+[[ $(icons icons-current --id) == "Solar-Pack" ]] || fail "icon selection lost the folder's case"
 printf 'mine\n' >"$sets/papercraft/preview.png"
 printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="{{ icon_main }}"/></svg>\n' >"$sets/drawn/mpv.svg.tpl"
 icons icons-set Papercraft
+touch -d @1234567890.1 "$sets/drawn/mpv.svg.tpl"
 picked=$(XDG_CACHE_HOME="$test_tmp/cache" icons icons-switcher)
 previews="$test_tmp/cache/omarchy/icons-selector/previews"
 [[ $picked == "arcade" ]] || fail "the icon switcher prints the set that was picked"
+[[ $(readlink "$previews/Solar-Pack.png") == "$sets/Solar-Pack/preview.png" ]] ||
+  fail "a mixed-case icon folder keeps its preview"
 [[ $(readlink "$previews/arcade.png") == "$ROOT/icons/arcade/preview.png" && $(readlink "$previews/original.png") == "$ROOT/icons/original/preview.png" ]] || fail "the icon switcher shows each built-in set's preview"
 [[ $(<"$previews/papercraft.png") == "mine" ]] || fail "a user's preview goes ahead of the built-in set's"
 grep -Fxq -- "$previews/papercraft.png" "$test_tmp/picker-args" && grep -Fxq -- "--print-name" "$test_tmp/picker-args" || fail "the icon switcher opens the picker on the set in use"
@@ -276,6 +283,12 @@ if command -v rsvg-convert >/dev/null && command -v magick >/dev/null; then
   touch -d '2001-01-01' "$drawn"
   switcher
   [[ $(stat -c '%Y' "$drawn") == "$(date -d '2001-01-01' +%s)" ]] || fail "a drawn preview is kept while its set and theme are as they were"
+  sed -i 's/width="8"/width="4"/' "$sets/drawn/mpv.svg.tpl"
+  touch -d @1234567890.7 "$sets/drawn/mpv.svg.tpl"
+  switcher
+  ! cmp -s "$drawn" "$test_tmp/drawn-first.png" || fail "a same-size edit within a second refreshes the preview"
+  cp "$drawn" "$test_tmp/drawn-first.png"
+
   # Writing over an icon leaves its directory's time as it was.
   set_time=$(stat -c '%Y' "$sets/drawn")
   printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="{{ icon_main }}"/></svg>\n' >"$sets/drawn/mpv.svg.tpl"
@@ -301,6 +314,43 @@ else
 fi
 rm -r "$sets/drawn" "$sets/papercraft/preview.png"
 pass "the icon switcher shows one preview per set and opens on the set in use"
+
+mkdir "$sets/solar-pack"
+icons icons-set "Solar Pack"
+[[ $(icons icons-current --id) == "solar-pack" ]] || fail "a display name prefers the lowercase folder"
+if icons icons-remove "$(icons icons-current)" >/dev/null 2>&1; then
+  fail "an ambiguous display name removed an icon set"
+fi
+! icons icons-remove SOLAR-PACK >/dev/null 2>&1 || fail "a non-exact folder name chose between two sets"
+[[ -d $sets/Solar-Pack && -d $sets/solar-pack && $(icons icons-current --id) == "solar-pack" ]] ||
+  fail "ambiguous removal must leave both folders and the selection alone"
+icons icons-set Solar-Pack
+icons icons-remove Solar-Pack >/dev/null
+! icons icons-remove Solar-Pack >/dev/null 2>&1 || fail "retrying removal deleted the lowercase neighbor"
+[[ ! -d $sets/Solar-Pack && -d $sets/solar-pack && $(icons icons-current --id) == "papercraft" ]] ||
+  fail "removing a mixed-case set removed its lowercase neighbor or left the selection behind"
+ln -s nowhere "$sets/Solar-Pack"
+! icons icons-remove "Solar Pack" >/dev/null 2>&1 || fail "a dangling link redirected removal to its lowercase neighbor"
+unlink "$sets/Solar-Pack"
+icons icons-remove "Solar Pack" >/dev/null
+[[ ! -d $sets/solar-pack ]] || fail "an unambiguous display name still removes its set"
+mkdir "$sets/Indigo" "$sets/indigo"
+! icons icons-remove Indigo >/dev/null 2>&1 || fail "a single-word label chose between two sets"
+icons icons-remove indigo >/dev/null
+! icons icons-remove indigo >/dev/null 2>&1 || fail "retrying removal deleted the mixed-case neighbor"
+rmdir "$sets/Indigo"
+pass "removing an icon set respects the exact folder picked"
+
+if LC_ALL=tr_TR.UTF-8 locale charmap 2>/dev/null | grep -qx UTF-8; then
+  mkdir "$sets/indigo"
+  LC_ALL=tr_TR.UTF-8 icons icons-set Indigo
+  [[ $(icons icons-current --id) == "indigo" ]] || fail "Turkish lookup missed indigo"
+  LC_ALL=tr_TR.UTF-8 icons icons-remove Indigo >/dev/null
+  [[ ! -d $sets/indigo ]] || fail "Turkish removal missed indigo"
+  pass "icon names use ASCII case folding under Turkish"
+else
+  skip "no Turkish locale installed; skipping icon case folding"
+fi
 
 # A set picked while another is being removed is kept. The stand-in for
 # omarchy-icons-current answers with the set being removed and, as a second
