@@ -3,12 +3,13 @@
 # omarchy:summary=Reset the trackpad by unbinding and rebinding its driver.
 # omarchy:requires-sudo=true
 
-# Only reset I2C HID devices that udev marks as a touchpad, so the keyboard and
-# touchscreen sharing the i2c_hid_acpi driver are left alone.
+# Only reset devices that udev marks as a touchpad, so keyboards, touchscreens,
+# and mice sharing i2c_hid_acpi or magicmouse are left alone.
 is_touchpad() {
   local input
 
-  for input in "$1"/*/input/input*; do
+  for input in "$1"/input/input* "$1"/*/input/input*; do
+    [[ -e $input ]] || continue
     if udevadm info --query=property "$input" 2>/dev/null | grep -qx "ID_INPUT_TOUCHPAD=1"; then
       return 0
     fi
@@ -17,21 +18,37 @@ is_touchpad() {
   return 1
 }
 
+rebind_device() {
+  local driver="$1"
+  local label="$2"
+  local dev="$3"
+  local device
+
+  [[ -e $dev ]] || return 0
+  is_touchpad "$dev" || return 0
+
+  device=$(basename "$dev")
+  echo "Resetting $device via $label unbind/rebind..."
+  echo "$device" | sudo tee "$driver/unbind" > /dev/null
+  sleep 1
+  echo "$device" | sudo tee "$driver/bind" > /dev/null
+  echo "Done"
+}
+
 echo "Releasing the trackpad in Hyprland..."
 omarchy-toggle-input-device touchpad cycle
 
-driver="${OMARCHY_I2C_HID_DRIVER_PATH:-/sys/bus/i2c/drivers/i2c_hid_acpi}"
+i2c_driver="${OMARCHY_I2C_HID_DRIVER_PATH:-/sys/bus/i2c/drivers/i2c_hid_acpi}"
+for dev in "$i2c_driver"/i2c-*; do
+  rebind_device "$i2c_driver" i2c_hid_acpi "$dev"
+done
 
-for dev in "$driver"/i2c-*; do
-  [[ -e $dev ]] || continue
-  is_touchpad "$dev" || continue
-
-  I2C_DEVICE=$(basename "$dev")
-  echo "Resetting $I2C_DEVICE via i2c_hid_acpi unbind/rebind..."
-  echo "$I2C_DEVICE" | sudo tee "$driver/unbind" > /dev/null
-  sleep 1
-  echo "$I2C_DEVICE" | sudo tee "$driver/bind" > /dev/null
-  echo "Done"
+# Apple Silicon trackpads are HID devices on SPI (M1) or DockChannel (M2+),
+# whose transport also carries the internal keyboard. Rebind only the
+# magicmouse HID driver so the keyboard stays usable.
+magicmouse_driver="${OMARCHY_HID_MAGICMOUSE_DRIVER_PATH:-/sys/bus/hid/drivers/magicmouse}"
+for dev in "$magicmouse_driver"/*:*:*.*; do
+  rebind_device "$magicmouse_driver" magicmouse "$dev"
 done
 
 # Also try THC path
