@@ -80,7 +80,7 @@ print('ok - root, an unpatched binary, uninitialized Docker, foreign sockets and
 with tempfile.TemporaryDirectory() as directory:
     directory = Path(directory)
     log = directory / 'calls'
-    for name in ('systemctl', 'sudo', 'pacman', 'omarchy-pkg-add', 'omarchy-launch-once'):
+    for name in ('systemctl', 'sudo', 'pacman', 'omarchy-pkg-add-curated', 'omarchy-launch-once'):
         script = directory / name
         script.write_text('''#!/bin/bash
 echo "${0##*/}|$*" >> "$TEST_LOG"
@@ -122,11 +122,11 @@ fi
     for state in ('is-active', 'is-enabled'):
         result, calls = install(TEST_LEGACY=state)
         assert result.returncode != 0, result
-        assert not any(call.startswith(('sudo|', 'omarchy-pkg-add|', 'omarchy-launch-once|')) for call in calls), calls
+        assert not any(call.startswith(('sudo|', 'omarchy-pkg-add-curated|', 'omarchy-launch-once|')) for call in calls), calls
     for provider in ('once', 'once-bin', 'once-custom', 'legacy', 'broken', 'broken-deps'):
         result, calls = install(TEST_ONCE_PROVIDER=provider)
         assert result.returncode != 0, (provider, result)
-        assert not any(call.startswith(('sudo|', 'omarchy-pkg-add|', 'omarchy-launch-once|', 'systemctl|--user')) for call in calls), calls
+        assert not any(call.startswith(('sudo|', 'omarchy-pkg-add-curated|', 'omarchy-launch-once|', 'systemctl|--user')) for call in calls), calls
         if provider.startswith('broken'):
             assert result.returncode == 1 and 'Cannot verify' in result.stderr, result.stderr
         else:
@@ -134,16 +134,16 @@ fi
     for provider in ('once-rootless', 'missing'):
         result, calls = install(TEST_ONCE_PROVIDER=provider)
         assert result.returncode == 0, (provider, result.stderr, calls)
-        assert calls.index('pacman|-Qq') < calls.index('omarchy-pkg-add|once-rootless'), calls
+        assert calls.index('pacman|-Qq') < calls.index('omarchy-pkg-add-curated|once-rootless'), calls
     result, calls = install(engine_ready=False)
     assert result.returncode != 0 and 'not initialized' in result.stderr, result
-    assert not any(call.startswith(('sudo|', 'omarchy-pkg-add|', 'omarchy-launch-once|', 'systemctl|--user')) for call in calls), calls
+    assert not any(call.startswith(('sudo|', 'omarchy-pkg-add-curated|', 'omarchy-launch-once|', 'systemctl|--user')) for call in calls), calls
     result, calls = install(TEST_FAIL_LAUNCH='1')
     assert result.returncode != 0
     assert not any('enable --now' in call or call.startswith('sudo|') for call in calls), calls
     result, calls = install()
     assert result.returncode == 0, (result.stderr, calls)
-    assert 'omarchy-pkg-add|once-rootless' in calls
+    assert 'omarchy-pkg-add-curated|once-rootless' in calls
     assert calls.index('omarchy-launch-once|list') < calls.index('systemctl|--user enable --now omarchy-once.service')
     assert not any('sudo|once' in call or 'docker.socket' in call for call in calls), calls
     menu_line = next(line for line in (root / 'default/omarchy/omarchy-menu.jsonc').read_text().splitlines()

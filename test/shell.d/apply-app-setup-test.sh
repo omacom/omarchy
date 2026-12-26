@@ -11,12 +11,20 @@ if ! unshare -r true 2>/dev/null; then
   exit 0
 fi
 
-setup() { unshare -r bash "$ROOT/bin/omarchy-apply-app-setup" "$@" 2>&1; }
+setup() (
+  # A user namespace alone does not isolate the host's service sockets.
+  docker() { return 99; }
+  systemctl() { return 99; }
+  export -f docker systemctl
+  unshare -r bash "$ROOT/bin/omarchy-apply-app-setup" "$@" 2>&1
+)
 
 setup --check || fail "a browser install as root passes the setup check"
 pass "a browser install as root passes the setup check"
 
-for args in "" "nope" "../chromium" "/etc/passwd" "chromium /etc" "mysql --privileged" "nordvpn docker"; do
+# Rootless workloads must not have a second, passwordless rootful entry point.
+for args in "" "nope" "../chromium" "/etc/passwd" "chromium /etc" "mysql --privileged" "nordvpn docker" \
+  once mysql postgresql mariadb redis mongodb mssql; do
   read -ra list <<<"$args"
   if output=$(setup "${list[@]}"); then
     fail "app setup takes one known name" "$args: $output"
@@ -28,8 +36,7 @@ pass "app setup takes one known name and refuses the rest before doing anything"
 # Every name an installer passes exists.
 while read -r name; do
   grep -Eq "^(.* \\| )?$name( \\| .*)?\\)" "$ROOT/bin/omarchy-apply-app-setup" || fail "every installer names a known setup" "$name"
-done < <(grep -hoP '^\s*omarchy-apply-app-setup \K[a-z0-9-]+' "$ROOT"/bin/omarchy-install-*
-  sed -n 's/^options=(\(.*\))/\1/p' "$ROOT/bin/omarchy-install-docker-dbs" | tr -d '"' | tr ' A-Z' '\na-z')
+done < <(grep -hoP '^\s*omarchy-apply-app-setup \K[a-z0-9-]+' "$ROOT"/bin/omarchy-install-*)
 pass "every installer names a known setup"
 
 # An administrator's Firefox policies survive a setup nobody typed a password for.

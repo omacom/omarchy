@@ -236,7 +236,11 @@ pass "first login starts Docker only for an initialized account"
   tui="$ROOT/bin/omarchy-launch-docker-tui"
   dbs="$ROOT/bin/omarchy-install-docker-dbs"
   [[ $("$tui") == "lazydocker|unix://$XDG_RUNTIME_DIR/docker.sock||" ]] || fail "TUI selects the local user daemon"
-  [[ $("$dbs" Redis) == *"docker|unix://$XDG_RUNTIME_DIR/docker.sock||run "* ]] || fail "database installer selects the local user daemon"
+  databases=$("$dbs" Redis postgresql)
+  [[ $databases == *"docker|unix://$XDG_RUNTIME_DIR/docker.sock||run "*"127.0.0.1:6379:6379 "* &&
+     $databases == *"docker|unix://$XDG_RUNTIME_DIR/docker.sock||run "*"127.0.0.1:5432:5432 "* ]] ||
+    fail "database installer publishes each selection on the local user daemon's loopback" "$databases"
+  if "$dbs" "redis --privileged"; then fail "database installer must reject unknown selections"; fi
   rm "$home/.local/state/omarchy/rootless-docker/enabled"
   [[ $("$tui") == "sudo|unix:///run/docker.sock||/usr/bin/env DOCKER_HOST=unix:///run/docker.sock /usr/bin/lazydocker" ]] || fail "pending TUI authenticates"
   [[ $("$dbs" Redis) == *"sudo|unix:///run/docker.sock||/usr/bin/docker --host unix:///run/docker.sock run "* ]] || fail "pending database installer authenticates"
