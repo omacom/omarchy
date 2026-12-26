@@ -2011,6 +2011,33 @@ func TestRestoreCommitUnownedRestoredKernelAndStaleOtherPrune(t *testing.T) {
 		if err := s.CmdVerify(); err != nil {
 			t.Fatalf("CmdVerify failed on restored preferred kernel: %v", err)
 		}
+
+		// Removing the last owned kernel (linux-lts) must NOT clear restored_kernel
+		// while linux-omarchy is still unowned, so later installing another kernel
+		// (linux-zen) keeps the restored default intact.
+		os.RemoveAll(filepath.Join(commitRoot, "usr/lib/modules/6.12.20"))
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("CmdSync after removing linux-lts failed: %v", err)
+		}
+		if pin, _ := s.stateGet("restored_kernel"); pin != "linux-omarchy 7.1" {
+			t.Fatalf("restored_kernel pin cleared prematurely when no owned kernels remained: got %q", pin)
+		}
+		os.MkdirAll(filepath.Join(commitRoot, "usr/lib/modules/6.12.20-zen"), 0o755)
+		os.WriteFile(filepath.Join(commitRoot, "usr/lib/modules/6.12.20-zen/pkgbase"), []byte("linux-zen\n"), 0o644)
+		os.MkdirAll(filepath.Join(store, "images/zen"), 0o755)
+		os.WriteFile(filepath.Join(store, "images/zen/vmlinuz"), []byte("k"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/zen/initramfs.img"), []byte("i"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/zen/manifest"), []byte("PKGBASE=linux-zen\nKVER=6.12.20-zen\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+		os.Symlink("../images/zen", filepath.Join(store, "current/linux-zen"))
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("CmdSync after installing linux-zen failed: %v", err)
+		}
+		if s.currentImage("linux-omarchy") != "restored" {
+			t.Fatalf("restored default linux-omarchy disappeared after installing linux-zen: got %q", s.currentImage("linux-omarchy"))
+		}
+		if err := s.CmdVerify(); err != nil {
+			t.Fatalf("CmdVerify failed after installing linux-zen alongside restored linux-omarchy: %v", err)
+		}
 	})
 
 	t.Run("removed preferred kernel with leftover kernel-modules-hook pkgbase is pruned", func(t *testing.T) {

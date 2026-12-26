@@ -418,11 +418,41 @@ func (s *Syncer) MountTop() error {
 
 // --- Kernels & Images ---------------------------------------------------------
 
+func (s *Syncer) isModulesDirOwned(root, dir string) bool {
+	trimmed := strings.TrimRight(root, "/")
+	pacArgs := []string{"--root", root}
+	if trimmed != "" {
+		pacArgs = append(pacArgs, "--dbpath", trimmed+"/var/lib/pacman")
+	}
+	pacArgs = append(pacArgs, "-Qo", "--", filepath.Join(dir, "modules.builtin"))
+	return s.Runner.Run("pacman", pacArgs...).ExitCode == 0
+}
+
+func (s *Syncer) isPkgbaseOwned(root, pkgbase string) bool {
+	entries, err := os.ReadDir(filepath.Join(root, "usr/lib/modules"))
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		dir := filepath.Join(root, "usr/lib/modules", entry.Name())
+		raw, err := os.ReadFile(filepath.Join(dir, "pkgbase"))
+		if err != nil || strings.TrimSpace(string(raw)) != pkgbase {
+			continue
+		}
+		if s.isModulesDirOwned(root, dir) {
+			return true
+		}
+	}
+	return false
+}
+
 // RootKernels lists installed kernels in root. Those whose modules.builtin is owned
 // by a pacman package in root's db win; if none are owned, all are kept.
 // incomplete is true if any kernel directory had an empty pkgbase file.
 func (s *Syncer) RootKernels(root string) ([]KernelInfo, bool, error) {
-	trimmed := strings.TrimRight(root, "/")
 	modulesDir := filepath.Join(root, "usr/lib/modules")
 	entries, err := os.ReadDir(modulesDir)
 	if err != nil {
@@ -450,12 +480,7 @@ func (s *Syncer) RootKernels(root string) ([]KernelInfo, bool, error) {
 		if !st.Mode().IsRegular() {
 			continue
 		}
-		pacArgs := []string{"--root", root}
-		if trimmed != "" {
-			pacArgs = append(pacArgs, "--dbpath", trimmed+"/var/lib/pacman")
-		}
-		pacArgs = append(pacArgs, "-Qo", "--", filepath.Join(dir, "modules.builtin"))
-		isOwned := s.Runner.Run("pacman", pacArgs...).ExitCode == 0
+		isOwned := s.isModulesDirOwned(root, dir)
 
 		raw, err := os.ReadFile(pkgbaseFile)
 		if err != nil {
@@ -610,14 +635,15 @@ func (s *Syncer) pruneCurrent(root string) error {
 		s.warn("skipping current/ prune because %s has an empty pkgbase file", root)
 		return nil
 	}
-	// Clear a stale restored_kernel pin once pacman owns the kernel again or
-	// the pinned image/modules tree no longer matches.
+	// Clear a stale restored_kernel pin only once pacman actually owns that
+	// pkgbase again (verified via pacman -Qo, not RootKernels' unowned fallback)
+	// or the pinned image/modules tree no longer matches.
 	kernels := rootKernels
 	if pin, err := s.stateGet("restored_kernel"); err == nil && pin != "" {
 		pinPkg, pinKver, ok := s.restoredPin(root)
-		if !ok || slices.ContainsFunc(rootKernels, func(k KernelInfo) bool { return k.Pkgbase == pinPkg }) {
+		if !ok || s.isPkgbaseOwned(root, pinPkg) {
 			_ = s.stateSet("restored_kernel", "")
-		} else {
+		} else if !slices.ContainsFunc(rootKernels, func(k KernelInfo) bool { return k.Pkgbase == pinPkg }) {
 			kernels = append(slices.Clone(rootKernels), KernelInfo{Pkgbase: pinPkg, Kver: pinKver})
 		}
 	}
@@ -2358,7 +2384,7 @@ func (s *Syncer) CmdRestoreCommit() error {
 	if err := AtomicSymlink("../images/"+image, filepath.Join(s.Store, "current", pkgbase)); err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(kernels, func(k KernelInfo) bool { return k.Pkgbase == pkgbase }) {
+	if !s.isPkgbaseOwned(s.CommitRoot, pkgbase) {
 		if err := s.stateSet("restored_kernel", pkgbase+" "+restoredKver); err != nil {
 			return err
 		}

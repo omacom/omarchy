@@ -218,6 +218,16 @@ func TestFilterBootOrderAndRegisterTrial(t *testing.T) {
 			table: "BootOrder: 0001,0004,0003\nBoot0001* Windows Boot Manager\nBoot0004* Linux Boot Manager\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\BOOT\\BOOTX64.EFI)\nBoot0003* Omarchy Boot\n",
 			want:  "0001,0004,0003",
 		},
+		{
+			name:  "UEFI Ethernet controller with MAC/IPv4 device path",
+			table: "BootOrder: 0001,0006,0003\nBoot0001* Windows Boot Manager\nBoot0006* UEFI: Intel(R) Ethernet Controller\tPciRoot(0x0)/Pci(0x1f,0x6)/MAC(001122334455,1)/IPv4(0.0.0.0)\nBoot0003* Omarchy Boot\n",
+			want:  "0001,0006,0003",
+		},
+		{
+			name:  "generic vendor label with MAC/IPv6 network device path",
+			table: "BootOrder: 0001,0007,0003\nBoot0001* Windows Boot Manager\nBoot0007* Realtek NIC Boot\tPciRoot(0x0)/Pci(0x1c,0x0)/MAC(001122334455,1)/IPv6(::)\nBoot0003* Omarchy Boot\n",
+			want:  "0001,0007,0003",
+		},
 	}
 	for _, tc := range badTables {
 		if _, err := FilterBootOrder(tc.table, tc.want, "0003", true); err == nil {

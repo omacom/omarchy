@@ -258,6 +258,7 @@ func isValidFallbackEntry(info bootEntryInfo) bool {
 		"ipv6",
 		"http",
 		"network",
+		"ethernet",
 		"usb",
 		"cdrom",
 		"cd/dvd",
@@ -278,6 +279,11 @@ func isValidFallbackEntry(info bootEntryInfo) bool {
 		"bootmgfw.efi",
 		`\efi\systemd\`,
 		"/efi/systemd/",
+		"mac(",
+		"ipv4(",
+		"ipv6(",
+		"uri(",
+		"cdrom(",
 	} {
 		if strings.Contains(devPath, blockedPath) || strings.Contains(label, blockedPath) {
 			return false
