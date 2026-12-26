@@ -116,6 +116,8 @@ assert(ready(true, true, 1920, 1080, primary1080, primaryMon, 1, { focusedMonito
   'moving focus to another monitor after initial reveal does not blank a showing overlay')
 
 const revealed = { focusConfirmed: true, hasRevealed: true }
+assert(ready(true, true, 1200, 750, screen, null, 2, revealed),
+  'a revealed overlay stays visible while its monitor record is missing')
 assert(ready(true, true, 1200, 750, screen, focused4k, 1, revealed),
   'a transient 1x reading after revealing at 2x does not blank the overlay')
 assert(!ready(true, true, 500, 500, screen, focused4k, 1, revealed),
