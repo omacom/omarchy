@@ -10,7 +10,8 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
-trap 'rm -rf "$test_tmp"' EXIT
+# The activation cases below make files unreadable or read-only on purpose.
+trap 'chmod -R u+rwX "$test_tmp"; rm -rf "$test_tmp"' EXIT
 
 home="$test_tmp/home"
 state="$home/.local/state/omarchy/current"
@@ -237,3 +238,121 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
 done
 
 pass "every file Omarchy generates is classified as code or colour"
+
+# Activation stages the whole theme before it touches the active one, so a
+# staging step that fails leaves the working theme, its name and its files as
+# they were. Use unreadable files for copy failures and stub the converter.
+scratch="$test_tmp/activation"
+test_home="$scratch/home"
+state="$test_home/.local/state/omarchy/current"
+shipped="$scratch/omarchy"
+packaged="$scratch/packaged"
+user_theme="$test_home/.config/omarchy/themes/new"
+stub_bin="$scratch/bin"
+mkdir -p "$stub_bin" "$scratch/runtime"
+
+cat >"$stub_bin/omarchy-theme-colors-from-alacritty" <<'STUB'
+#!/bin/bash
+[[ ${TEST_FAILURE:-} != "legacy-palette" ]] || exit 42
+exec "$ROOT/bin/omarchy-theme-colors-from-alacritty" "$@"
+STUB
+chmod +x "$stub_bin/omarchy-theme-colors-from-alacritty"
+
+reset_fixture() {
+  chmod -R u+rwX "$scratch"
+  rm -rf "$test_home" "$shipped" "$packaged" "$scratch/expected"
+  mkdir -p "$state/theme" "$shipped/themes/new" "$shipped/default/themed" "$scratch/expected"
+  printf 'previous working configuration\n' >"$state/theme/working.conf"
+  printf 'old-theme\n' >"$state/theme.name"
+  cp -a "$state/." "$scratch/expected/"
+  cp "$ROOT/themes/tokyo-night/colors.toml" "$shipped/themes/new/colors.toml"
+  printf 'accent={{ accent }}\n' >"$shipped/default/themed/example.conf.tpl"
+}
+
+run_theme() {
+  HOME="$test_home" OMARCHY_PATH="$shipped" OMARCHY_PACKAGED_THEMES_PATH="$packaged" \
+    PATH="$stub_bin:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$scratch/runtime" TEST_FAILURE="${1:-}" \
+    OMARCHY_THEME_HEADLESS=1 OMARCHY_THEME_SKIP_BACKGROUND=1 \
+    bash "$ROOT/bin/omarchy-theme-set" new >"$scratch/output" 2>&1
+}
+
+expect_failure() {
+  local description="$1" failure="${2:-}"
+  if run_theme "$failure"; then
+    fail "$description stops activation" "$(cat "$scratch/output")"
+  fi
+  diff -r "$scratch/expected/theme" "$state/theme" || fail "$description keeps the current theme files"
+  cmp -s "$scratch/expected/theme.name" "$state/theme.name" || fail "$description keeps the current theme name"
+  [[ ! -e $state/next-theme ]] || fail "$description removes the staged theme"
+  pass "$description keeps the current theme"
+}
+
+# Root reads unreadable files, so the permission cases need an ordinary user.
+if (( EUID == 0 )); then
+  skip "unreadable theme files need an unprivileged user"
+else
+  reset_fixture
+  chmod 000 "$shipped/themes/new/colors.toml"
+  expect_failure "an unreadable built-in theme file"
+
+  reset_fixture
+  mkdir -p "$packaged/new/backgrounds"
+  printf 'image\n' >"$packaged/new/backgrounds/1.png"
+  chmod 000 "$packaged/new/backgrounds/1.png"
+  expect_failure "an unreadable packaged background"
+
+  reset_fixture
+  mkdir -p "$user_theme"
+  printf 'user customization\n' >"$user_theme/custom.conf"
+  chmod 000 "$user_theme/custom.conf"
+  expect_failure "an unreadable user theme file"
+
+  reset_fixture
+  mkdir -p "$user_theme/.git" "$user_theme/nested"
+  printf 'nested\n' >"$user_theme/nested/keep.txt"
+  chmod 000 "$user_theme/nested/keep.txt"
+  expect_failure "an unreadable file in an installed theme"
+fi
+
+for kind in local installed; do
+  reset_fixture
+  rm -rf "$shipped/themes/new"
+  mkdir -p "$user_theme"
+  if [[ $kind == "installed" ]]; then mkdir "$user_theme/.git"; fi
+  printf '[colors.normal]\nblack = "#000000"\n' >"$user_theme/alacritty.toml"
+  expect_failure "a failed $kind legacy palette conversion" legacy-palette
+done
+
+# A user's backgrounds folder may be a link to pictures kept elsewhere; staged
+# over the packaged backgrounds it adds its pictures instead of failing.
+reset_fixture
+mkdir -p "$packaged/new/backgrounds" "$scratch/pictures" "$user_theme"
+printf 'packaged\n' >"$packaged/new/backgrounds/1.png"
+printf 'mine\n' >"$scratch/pictures/mine.png"
+ln -s "$scratch/pictures" "$user_theme/backgrounds"
+run_theme || fail "a symlinked backgrounds folder activates" "$(cat "$scratch/output")"
+[[ -f $state/theme/backgrounds/1.png && -f $state/theme/backgrounds/mine.png ]] || fail "a symlinked backgrounds folder adds its pictures"
+pass "a symlinked user backgrounds folder joins the packaged backgrounds"
+
+# A theme copied from a read-only place keeps its modes. Switching away from it
+# must replace it, not move the new theme inside what rm -rf could not remove.
+reset_fixture
+mkdir -p "$state/theme/locked"
+printf 'kept\n' >"$state/theme/locked/file"
+chmod 555 "$state/theme/locked"
+run_theme || fail "a read-only directory in the current theme is replaced" "$(cat "$scratch/output")"
+[[ $(cat "$state/theme.name") == "new" ]] || fail "the new theme name is published"
+grep -Fx 'accent=#7aa2f7' "$state/theme/example.conf" >/dev/null || fail "the new theme is published in place"
+[[ ! -e $state/theme/next-theme && ! -e $state/theme/locked && ! -e $state/next-theme ]] || fail "the previous theme is fully replaced"
+[[ -z $(compgen -G "$state/theme.old.*") ]] || fail "the previous theme is removed after the switch"
+run_theme || fail "an applied theme can be applied again" "$(cat "$scratch/output")"
+pass "a read-only directory in the current theme does not stop the switch"
+
+reset_fixture
+mv "$state/theme" "$scratch/linked-theme"
+chmod 555 "$scratch/linked-theme"
+ln -s "$scratch/linked-theme" "$state/theme"
+run_theme || fail "a symlinked current theme is replaced" "$(cat "$scratch/output")"
+[[ ! -L $state/theme && -f $state/theme/example.conf ]] || fail "the new theme replaces the symlink"
+[[ $(stat -c %a "$scratch/linked-theme") == 555 ]] || fail "replacing a symlink leaves its target read-only"
+pass "the symlinked current theme is replaced without changing its target"
