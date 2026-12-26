@@ -296,6 +296,17 @@ if command -v rsvg-convert >/dev/null && command -v magick >/dev/null; then
   [[ $(file -b --mime-type "$(readlink -f "$previews/linked-icons.png")") == "image/png" ]] || fail "a set of linked icons still gets a preview and shows in the picker"
   rm -r "$sets/linked-icons"
   pass "the icon switcher draws a preview for a set that came without one"
+
+  # A full sheet can exceed ImageMagick's height limit before it is scaled
+  # down. Lower the limit to exercise that case with a small set.
+  mkdir "$sets/large"
+  for i in {1..90}; do
+    printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>\n' >"$sets/large/$i.svg"
+  done
+  MAGICK_HEIGHT_LIMIT=1800 switcher
+  [[ -s $previews/large.png ]] || fail "a large icon set still gets a preview in the picker"
+  rm -r "$sets/large"
+  pass "a large icon set still gets a preview in the picker"
 else
   skip "no rsvg-convert or magick; skipping the drawn icon set preview"
 fi
