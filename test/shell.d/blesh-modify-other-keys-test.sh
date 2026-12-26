@@ -1,8 +1,8 @@
-#!/usr/bin/env bash
+#!/bin/bash
 set -euo pipefail
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-init_file="$repo_root/default/bash/init"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+init_file="$ROOT/default/bash/init"
 
 # Extract _omarchy_wrap_blesh_modify_other_keys without running the full init.
 extract_wrapper() {

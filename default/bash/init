@@ -209,7 +209,7 @@ _omarchy_wrap_blesh_modify_other_keys() {
 
   eval "$(declare -f ble/term/modifyOtherKeys/leave | sed '1s/^ble\/term\/modifyOtherKeys\/leave /_omarchy_orig_ble_modifyOtherKeys_leave /')"
   ble/term/modifyOtherKeys/leave() {
-    if [[ ${bleopt_term_modifyOtherKeys_external:-auto} == auto && ${_ble_term_DA2R-} == '1;'* ]]; then
+    if [[ ${bleopt_term_modifyOtherKeys_external:-auto} == "auto" && ${_ble_term_DA2R-} == '1;'* ]]; then
       ble/term/modifyOtherKeys/.update 1
       return
     fi
