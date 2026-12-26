@@ -53,10 +53,12 @@ from .brain import (
 )
 from .brain_settings import BrainPreference, api_key
 from .client import (
+  ExternalSTTEndpoint,
   ModelHold,
   VoiceAPIClient,
   VoiceEndpoint,
   VoiceServerBusy,
+  discover_external_stt,
   discover_voice_model,
   ensure_voice_model_running,
   installed_voice_languages,
@@ -2079,7 +2081,11 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     if speech.speaks(chosen_voice, language):
       speech.warm(chosen_voice)
     with ModelHold(endpoint):
-      client = hearing.hearing() if endpoint is hearing.ENDPOINT else VoiceAPIClient(endpoint)
+      client = (
+        hearing.hearing()
+        if endpoint is hearing.ENDPOINT
+        else VoiceAPIClient(endpoint, external_stt=discover_external_stt(_load_voice_config()))
+      )
       brain = None
       try:
         client.connect()

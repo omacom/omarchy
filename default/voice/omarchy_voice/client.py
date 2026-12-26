@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import http.client
+import io
 import json
+import os
 from pathlib import Path
 import select
 import shutil
@@ -14,6 +16,7 @@ import threading
 import time
 import urllib.parse
 import uuid
+import wave
 
 from .language import language_code, language_matches, voice_phrase
 
@@ -26,6 +29,63 @@ class VoiceEndpoint:
   unit: str
   remote: bool = False
   host: str = ""
+
+
+@dataclass(frozen=True)
+class ExternalSTTEndpoint:
+  """Optional local OpenAI-compatible STT endpoint (e.g. Voxtype [api])."""
+
+  endpoint: str
+  api_key: str = ""
+  model: str = "whisper-1"
+
+
+def discover_external_stt(config: dict | None = None) -> ExternalSTTEndpoint | None:
+  """Resolve an optional loopback-only external OpenAI STT endpoint from env or voice.json."""
+  cfg = config if isinstance(config, dict) else {}
+  raw_url = (os.environ.get("OMARCHY_VOICE_STT_URL") or str(cfg.get("stt_endpoint") or "")).strip().rstrip("/")
+  if not raw_url or not _is_safe_local_endpoint(raw_url):
+    return None
+  key_file = (os.environ.get("OMARCHY_VOICE_STT_API_KEY_FILE") or str(cfg.get("stt_api_key_file") or "")).strip()
+  key = _read_text(Path(key_file).expanduser()) if key_file else ""
+  model = (os.environ.get("OMARCHY_VOICE_STT_MODEL") or str(cfg.get("stt_model") or "whisper-1")).strip() or "whisper-1"
+  return ExternalSTTEndpoint(endpoint=raw_url, api_key=key, model=model)
+
+
+def _pcm_s16_to_wav(pcm_s16: bytes, sample_rate: int = 16000) -> bytes:
+  even = len(pcm_s16) - (len(pcm_s16) % 2)
+  buf = io.BytesIO()
+  with wave.open(buf, "wb") as wf:
+    wf.setnchannels(1)
+    wf.setsampwidth(2)
+    wf.setframerate(int(sample_rate))
+    wf.writeframes(pcm_s16[:even])
+  return buf.getvalue()
+
+
+def _build_wav_multipart(wav_bytes: bytes, *, model: str = "whisper-1", language: str = "") -> tuple[bytes, str]:
+  boundary = f"omarchy-voice-{uuid.uuid4().hex}"
+  parts: list[bytes] = []
+  fields = [("model", model), ("response_format", "json")]
+  if language:
+    fields.append(("language", language))
+  for name, value in fields:
+    parts.append(
+      f"--{boundary}\r\n"
+      f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
+      f"{value}\r\n".encode("utf-8")
+    )
+  parts.append(
+    (
+      f"--{boundary}\r\n"
+      f'Content-Disposition: form-data; name="file"; filename="audio.wav"\r\n'
+      f"Content-Type: audio/wav\r\n\r\n"
+    ).encode("utf-8")
+    + wav_bytes
+    + b"\r\n"
+    + f"--{boundary}--\r\n".encode("utf-8")
+  )
+  return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
 
 def _voice_languages(value: object) -> tuple[str, ...]:
@@ -362,8 +422,9 @@ class VoiceAPIClient:
   on a cancelled synthesis request.
   """
 
-  def __init__(self, endpoint: VoiceEndpoint) -> None:
+  def __init__(self, endpoint: VoiceEndpoint, *, external_stt: ExternalSTTEndpoint | None = None) -> None:
     self.endpoint = endpoint
+    self.external_stt = external_stt
     root = endpoint.endpoint.rstrip("/")
     if root.endswith("/v1"):
       root = root[:-3]
@@ -371,6 +432,12 @@ class VoiceAPIClient:
     self._vad_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=1.5)
     self._stt_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=30.0)
     self._tts_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=30.0)
+    self._ext_stt_chan: _KeepAliveChannel | None = None
+    if external_stt is not None and _is_safe_local_endpoint(external_stt.endpoint):
+      ext_root = external_stt.endpoint.rstrip("/")
+      if ext_root.endswith("/v1"):
+        ext_root = ext_root[:-3]
+      self._ext_stt_chan = _KeepAliveChannel(ext_root, external_stt.api_key, timeout=30.0)
     self._session_id = uuid.uuid4().hex[:12]
     self._has_vad = False
     self._has_turn = False
@@ -392,11 +459,15 @@ class VoiceAPIClient:
     """Abort all in-flight VAD/turn, STT, and TTS requests without locking."""
     self._vad_chan.abort_inflight(permanent=True)
     self._stt_chan.abort_inflight(permanent=True)
+    if self._ext_stt_chan is not None:
+      self._ext_stt_chan.abort_inflight(permanent=True)
     self._tts_chan.abort_inflight(permanent=True)
 
   def close(self) -> None:
     self._vad_chan.close()
     self._stt_chan.close()
+    if self._ext_stt_chan is not None:
+      self._ext_stt_chan.close()
     self._tts_chan.close()
 
   def connect(self) -> dict:
@@ -485,6 +556,22 @@ class VoiceAPIClient:
                                language: str = "") -> tuple[str, str]:
     if not pcm_s16:
       return "", ""
+    if self._ext_stt_chan is not None and self.external_stt is not None:
+      wav_bytes = _pcm_s16_to_wav(pcm_s16, sample_rate=sample_rate)
+      ext_lang = language_code(language).split("-")[0] if language else ""
+      body, ctype = _build_wav_multipart(wav_bytes, model=self.external_stt.model, language=ext_lang)
+      try:
+        status, _, data = self._ext_stt_chan.request(
+          "POST",
+          "/v1/audio/transcriptions",
+          body=body,
+          headers={"Content-Type": ctype},
+        )
+        if status == 200:
+          result = json.loads(data.decode("utf-8", errors="replace"))
+          return str(result.get("text", "")).strip(), language_code(result.get("language"))
+      except (RuntimeError, ValueError):
+        pass
     params = {"sample_rate": int(sample_rate)}
     if language:
       params["language"] = _endpoint_language(language, self._stt_language_aliases)

@@ -119,8 +119,10 @@ from omarchy_voice.brain import (
 from omarchy_voice.brain_settings import BrainPreference, choose_brain, store_api_key
 from omarchy_voice.client import (
   EnergyVAD,
+  ExternalSTTEndpoint,
   VoiceAPIClient,
   VoiceEndpoint,
+  discover_external_stt,
   discover_voice_model,
 )
 from omarchy_voice.engine import (
@@ -828,6 +830,42 @@ try:
       pass
   assert cli.is_speech(b"\x01\x02" * 512) is True
   cli.close()
+
+  # Optional loopback external STT (e.g. Voxtype [api]) receives WAV multipart and falls back on 503.
+  assert discover_external_stt({"stt_endpoint": "http://192.168.1.5:8573/v1"}) is None
+  ext_state = {"code": 200, "bodies": [], "auth": []}
+  class StubExtSTTHandler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, fmt, *args): pass
+    def do_POST(self):
+      n = int(self.headers.get("Content-Length") or 0)
+      ext_state["bodies"].append(self.rfile.read(n) if n else b"")
+      ext_state["auth"].append(self.headers.get("Authorization"))
+      code = ext_state["code"]
+      body = json.dumps({"text": "external npu heard"} if code == 200 else {"error": "busy"}).encode()
+      self.send_response(code)
+      self.send_header("Content-Type", "application/json")
+      self.send_header("Content-Length", str(len(body)))
+      self.end_headers()
+      self.wfile.write(body)
+  ext_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), StubExtSTTHandler)
+  ext_srv.handle_error = lambda request, client_address: None
+  threading.Thread(target=ext_srv.serve_forever, daemon=True).start()
+  try:
+    ext_ep = ExternalSTTEndpoint(f"http://127.0.0.1:{ext_srv.server_address[1]}/v1", api_key="ext-key")
+    ext_cli = VoiceAPIClient(VoiceEndpoint("v", f"http://127.0.0.1:{port}/v1", "test-voice-key", "active"), external_stt=ext_ep)
+    before_primary = len(stub_stt_requests)
+    assert ext_cli.transcribe(b"\x01\x02" * 32) == "external npu heard"
+    assert len(stub_stt_requests) == before_primary
+    assert ext_state["auth"][-1] == "Bearer ext-key"
+    assert b"RIFF" in ext_state["bodies"][-1] and b"WAVE" in ext_state["bodies"][-1]
+    ext_state["code"] = 503
+    assert ext_cli.transcribe(b"\x01\x02" * 32) == "heard 64 bytes"
+    assert len(stub_stt_requests) == before_primary + 1
+    ext_cli.close()
+  finally:
+    ext_srv.shutdown()
+    ext_srv.server_close()
 finally:
   srv.shutdown()
   srv.server_close()
