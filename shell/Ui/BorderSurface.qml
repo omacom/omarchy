@@ -24,10 +24,10 @@ CornerRectangle {
   readonly property real contentRightInset: borderRight + rightPadding
   readonly property real contentBottomInset: borderBottom + bottomPadding
   readonly property real contentLeftInset: borderLeft + leftPadding
-  readonly property bool usesOverlayBorder: Border.needsOverlay(borderSpec) || (customCorners && !Border.isNone(borderSpec))
+  readonly property bool usesOverlayBorder: Border.needsOverlay(borderSpec) || (drawsShape && !Border.isNone(borderSpec))
 
   border.color: Border.canUseNative(borderSpec) ? Border.color(borderSpec) : "transparent"
-  border.width: !customCorners && Border.canUseNative(borderSpec) ? Border.uniformWidth(borderSpec) : 0
+  border.width: !drawsShape && Border.canUseNative(borderSpec) ? Border.uniformWidth(borderSpec) : 0
 
   Loader {
     anchors.fill: parent

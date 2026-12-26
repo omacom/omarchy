@@ -186,6 +186,7 @@ Item {
       radius: root.cornerRadius
       anchors.centerIn: parent
       color: root.background
+      fillGradient: Commons.Color.menu.backgroundGradient
       borderSpec: root.borderSpec
       padding: root.contentMargin
 
@@ -299,6 +300,7 @@ Item {
               height: root.cellHeight
               radius: root.cornerRadius
               color: hasCursor ? root.selectedBackground : "transparent"
+              fillGradient: hasCursor ? Commons.Color.menu.selectedBackgroundGradient : null
 
               Text {
                 textFormat: Text.PlainText

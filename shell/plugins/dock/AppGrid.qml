@@ -220,6 +220,7 @@ Item {
       anchors.centerIn: parent
       radius: Style.cornerRadius
       color: Commons.Color.menu.background
+      fillGradient: Commons.Color.menu.backgroundGradient
       borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, root.borderWidth)
       padding: root.contentMargin
       opacity: root.dragging ? 0 : 1
@@ -381,6 +382,7 @@ Item {
                 height: label.contentHeight + Style.spacing.xs * 2
                 radius: Style.cornerRadius
                 color: cell.selected ? Commons.Color.menu.selectedBackground : "transparent"
+                fillGradient: cell.selected ? Commons.Color.menu.selectedBackgroundGradient : null
               }
 
               Text {

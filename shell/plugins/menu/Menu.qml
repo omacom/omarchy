@@ -127,6 +127,7 @@ Item {
   // Each color already includes its alpha companion (composed in the
   // singleton), so consumers can drop them straight into a Rectangle.
   property color background: Commons.Color.menu.background
+  readonly property color scrollFade: Commons.Color.menu.backgroundGradient ? Util.alpha(foreground, 0.18) : background
   property color foreground: Commons.Color.menu.text
   property color border: Commons.Color.menu.border
   property var borderSpec: Border.surfaceSpec("menu", "border", border, Math.max(1, Style.space(2)))
@@ -1528,6 +1529,7 @@ Item {
       anchors.horizontalCenter: parent.horizontalCenter
       y: panel.effectiveCardTop
       color: root.background
+      fillGradient: Commons.Color.menu.backgroundGradient
       borderSpec: root.borderSpec
       padding: root.contentMargin
 
@@ -1748,6 +1750,7 @@ Item {
                 ? root.heldVariantFor(row.itemId) : null
               radius: root.cornerRadius
               color: row.hasCursor ? root.selectedBackground : "transparent"
+              fillGradient: row.hasCursor ? Commons.Color.menu.selectedBackgroundGradient : null
               borderSpec: row.hasCursor ? root.selectedBorderSpec : Border.none()
 
               CornerRectangle {
@@ -1920,6 +1923,8 @@ Item {
           // tracks the distance still hidden past each edge rather than
           // animating on a clock, so a programmatic jump — wrapping from the
           // last row back to the first — lands with the fade already applied.
+          // Over a gradient card a faint wash of the text color stands in, as
+          // no single color matches the fill behind it.
           Rectangle {
             anchors.left: parent.left
             anchors.right: parent.right
@@ -1930,8 +1935,8 @@ Item {
               ? Math.max(0, Math.min(1, (resultList.contentY - resultList.originY) / height))
               : 0
             gradient: Gradient {
-              GradientStop { position: 0; color: root.background }
-              GradientStop { position: 1; color: Util.alpha(root.background, 0) }
+              GradientStop { position: 0; color: root.scrollFade }
+              GradientStop { position: 1; color: Util.alpha(root.scrollFade, 0) }
             }
           }
 
@@ -1945,8 +1950,8 @@ Item {
               ? Math.max(0, Math.min(1, (resultList.originY + resultList.contentHeight - resultList.height - resultList.contentY) / height))
               : 0
             gradient: Gradient {
-              GradientStop { position: 0; color: Util.alpha(root.background, 0) }
-              GradientStop { position: 1; color: root.background }
+              GradientStop { position: 0; color: Util.alpha(root.scrollFade, 0) }
+              GradientStop { position: 1; color: root.scrollFade }
             }
           }
 

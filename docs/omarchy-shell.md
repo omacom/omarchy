@@ -259,7 +259,7 @@ The shell exposes these tokens to QML via three singletons in
 - `Border` — border-spec helpers for QML surfaces. Use with
   `BorderSurface` from `qs.Ui` when a border should honor shell theme
   gradients or per-side widths. `Commons.Color.<section>.border` is only the
-  flat-color fallback for code that cannot render a real border.
+  flat-color fallback for code that cannot render a real border. `fillGradient` on `BorderSurface` and `CornerRectangle` draws a gradient fill such as `Commons.Color.menu.backgroundGradient` in place of `color`; it is null when the theme sets a solid color.
 
 ### Corner geometry
 

@@ -552,6 +552,7 @@ Item {
       radius: root.cornerRadius
       anchors.centerIn: parent
       color: root.background
+      fillGradient: Commons.Color.menu.backgroundGradient
       borderSpec: root.borderSpec
       padding: root.contentMargin
 
@@ -718,6 +719,7 @@ Item {
                   height: root.rowHeight
                   radius: root.cornerRadius
                   color: hasCursor ? root.selectedBackground : "transparent"
+                  fillGradient: hasCursor ? Commons.Color.menu.selectedBackgroundGradient : null
 
                   HoverHandler { id: rowHover }
 

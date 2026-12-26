@@ -80,7 +80,7 @@ QtObject {
     if (role === "transparent") return Qt.rgba(0, 0, 0, 0)
 
     var color = Geometry.canonicalColor(token, 1)
-    if (typeof color === "string" && color === token && token.charAt(0) !== "#") return fallback
+    if (typeof color === "string" && color === token && !/^#(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/.test(token)) return fallback
     return color
   }
 
@@ -88,6 +88,21 @@ QtObject {
   // base token is a gradient, color-only consumers use the first stop.
   function composed(colorKey, alphaKey, colorFallback, alphaFallback) {
     return Util.alpha(flatColor(pick(colorKey, colorFallback), colorFallback), pickAlpha(alphaKey, alphaFallback))
+  }
+
+  // The gradient in a surface fill, written like a border's ("#111 #333 45deg"),
+  // or null for a solid color, which the matching color role covers. The alpha
+  // companion multiplies every stop's own alpha.
+  function fillGradient(colorKey, alphaKey, colorFallback, alphaFallback) {
+    var parts = Border.resolveValueRef(pick(colorKey, "")).split(/\s+/)
+    var alpha = pickAlpha(alphaKey, alphaFallback)
+    var colors = []
+    var angle = 0
+    for (var i = 0; i < parts.length; i++) {
+      if (/^-?\d+(?:\.\d+)?deg$/.test(parts[i])) angle = parseFloat(parts[i])
+      else colors.push(Border.cssColor(flatColor(parts[i], colorFallback), alpha))
+    }
+    return colors.length > 1 ? { colors: colors.slice(0, 10), angle: angle } : null
   }
 
   readonly property QtObject bar: QtObject {
@@ -113,10 +128,12 @@ QtObject {
   }
   readonly property QtObject menu: QtObject {
     property color background: root.composed("menu.background", "menu.background-alpha", root.background, 1.0)
+    property var backgroundGradient: root.fillGradient("menu.background", "menu.background-alpha", root.background, 1.0)
     property color text: root.pick("menu.text", root.foreground)
     property color border: root.composed("menu.border", "menu.border-alpha", root.foreground, 1.0)
     property color scrim: root.composed("menu.scrim", "menu.scrim-alpha", root.background, 0.5)
     property color selectedBackground: root.composed("menu.selected-background", "menu.selected-background-alpha", root.foreground, 0.08)
+    property var selectedBackgroundGradient: root.fillGradient("menu.selected-background", "menu.selected-background-alpha", root.foreground, 0.08)
     property color selectedText: root.pick("menu.selected-text", root.accent)
     property color selectedBorder: root.composed("menu.selected-border", "menu.selected-border-alpha", root.foreground, 0.0)
   }
