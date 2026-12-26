@@ -380,6 +380,21 @@ for change in ('none', 'running', 'restarted', 'restart-policy', 'missing-target
     else:
         assert change == 'none', change
 print('ok - final completion check is read-only and rejects resumed sources, changed policy and missing/replaced destinations')
+
+manual = copy.deepcopy(completed_source)
+manual.update(Name='/manual', Id='e' * 64)
+sources = {'redis': completed_source, 'manual': manual}
+targets = {'redis': completed_target, 'manual': {'Id': 'f' * 64, 'Config': {}}}
+migration.inspect = lambda engine, kind, name: (sources if engine == 'docker' else targets)[name]
+for names in (['manual', 'redis'], ['redis', 'manual']):
+    sys.argv = ['migrate-databases.py', '--check', *names]
+    try:
+        migration.main()
+    except migration.ManualReview as error:
+        assert 'manual:' in str(error) and not isinstance(error, migration.NetworkReview)
+    else:
+        raise AssertionError('a manual destination was adopted as an automatic transfer')
+print('ok - manual and completed transfers defer in either order without adopting the manual copy')
 PY
 
 # Source drift and final completion.

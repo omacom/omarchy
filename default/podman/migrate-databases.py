@@ -566,15 +566,16 @@ def main():
                     (container["HostConfig"].get("RestartPolicy") or {}).get("Name") != "no"):
                 raise ValueError(f"{name}: completed transfer changed; Docker must remain available for recovery")
         return
-    # A manually recreated project may coexist with its Docker original.
-    # Never adopt it or confuse it with an interrupted automatic transfer.
+    # A manual copy is not an interrupted transfer. Keep it separate from
+    # source blockers until all automatic receipts have been checked.
+    manual_copies = []
     for container in containers:
         name = container["Name"].lstrip("/")
         if exists("container", name):
             target = inspect("podman", "container", name)
             if (check_only and LABEL not in (target["Config"].get("Labels") or {}) and
                     not completion_path(container["Id"]).exists()):
-                blockers.append(ManualReview(f"{name}: verify the independent Podman container before retiring its Docker original"))
+                manual_copies.append(ManualReview(f"{name}: verify the independent Podman container before retiring its Docker original"))
                 continue
             if not completed(container, target):
                 raise ValueError(f"{name}: an existing Podman container needs review; no completed transfer matches it")
@@ -587,6 +588,7 @@ def main():
         for mount in container.get("Mounts", []):
             if mount["Type"] == "volume" and exists("volume", destination_volume(container, mount)):
                 raise ValueError(f"{name}: destination volume already exists; retained it for inspection")
+    blockers.extend(manual_copies)
     if blockers:
         review = NetworkReview if all(isinstance(error, NetworkReview) for error in blockers) else ManualReview
         raise review("\n".join(map(str, blockers)))
