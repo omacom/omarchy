@@ -1437,6 +1437,22 @@ ShellRoot {
     return openPanelIds[id] === true
   }
 
+  // The bar panels summon would open right now, clones under the built-in id
+  // their callers keep using.
+  function openablePanels() {
+    var ids = []
+    if (!shell.bar || typeof shell.bar.summonBarWidget !== "function") return ids
+    for (var id in shell.pluginRegistry.installedPlugins) {
+      var target = shell.pluginRegistry.resolveEnabledId(id)
+      if (!shell.isBarWidgetPanelPlugin(target) || !shell.pluginRegistry.isEnabled(target)) continue
+      // A replacement bar may not answer, which leaves the widget's place on it.
+      if (typeof shell.bar.canSummonBarWidget === "function"
+          ? shell.bar.canSummonBarWidget(target)
+          : shell.pluginRegistry.inBar(target)) ids.push(id)
+    }
+    return ids
+  }
+
   function toggle(pluginId, payloadJson) {
     var id = shell.pluginRegistry.resolveEnabledId(pluginId)
     return isPluginOpen(id) ? hide(id) : summon(id, payloadJson)
@@ -2129,10 +2145,8 @@ ShellRoot {
         background.applyPendingTheme()
         return "ok"
       }
-      var colorsRaw = ""
-      var shellRaw = ""
-      try { colorsRaw = Qt.atob(String(colorsB64 || "")) } catch (e) { colorsRaw = "" }
-      try { shellRaw = Qt.atob(String(shellB64 || "")) } catch (e2) { shellRaw = "" }
+      var colorsRaw = Commons.Util.decodeBase64(colorsB64)
+      var shellRaw = Commons.Util.decodeBase64(shellB64)
       Commons.Color.loadColors(colorsRaw)
       Commons.Color.loadShell(shellRaw)
       Style.scheduleRefresh()
@@ -2252,6 +2266,11 @@ ShellRoot {
         return String(left.id).localeCompare(String(right.id))
       })
       return JSON.stringify(out)
+    }
+
+    // Space separated, for a menu row to ask whether its panel would open.
+    function listOpenablePanels(): string {
+      return shell.openablePanels().join(" ")
     }
 
     // Returns the effective shell.json content as JSON. Useful for debugging

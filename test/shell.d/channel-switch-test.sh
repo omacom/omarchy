@@ -19,7 +19,7 @@ p = Path(sys.argv[1])
 p.write_text(p.read_text().replace('/usr/share/omarchy', sys.argv[2]).replace('/run/systemd/system', sys.argv[3]))
 PY
 
-for command in omarchy-dev-link omarchy-dev-unlink omarchy-state gum git; do
+for command in omarchy-dev-link omarchy-dev-unlink omarchy-done omarchy-state gum git; do
   cat >"$SUDO_TEST_ROOT/bin/$command" <<'STUB'
 #!/bin/bash
 set -euo pipefail
@@ -60,8 +60,15 @@ run_channel() {
 }
 for channel in stable rc edge dev; do
   reset_boundary
-  run_channel "$channel" || fail "$channel failed" "$(<"$boundary_tmp/output")"
+  SUDO_TEST_PACKAGES="omarchy-dev omarchy-settings-dev" run_channel "$channel" || fail "$channel failed" "$(<"$boundary_tmp/output")"
   assert_channel_order
+  refresh=$(grep -m1 '^step:pacman -Syyuu ' "$SUDO_TEST_LOG") || fail "$channel skipped the refresh"
+  if [[ $channel == "stable" || $channel == "rc" ]]; then
+    [[ $refresh == *"--ignore omarchy-dev,omarchy-settings-dev"* && $refresh == *"--ask 4"* && $refresh == *" omarchy omarchy-settings" ]] ||
+      fail "$channel must replace the ignored dev packages during the downgrade" "$refresh"
+  else
+    [[ $refresh == "step:pacman -Syyuu --noconfirm" ]] || fail "$channel unexpectedly changed the refresh" "$refresh"
+  fi
   pass "$channel runs the refresh hook before the transaction and hands off to one update authorization"
 done
 
