@@ -30,6 +30,92 @@ Item {
   property real minWidth: Style.space(160)
   property real maxWidth: Style.space(560)
   property var actions: []                   // what the sender put on the wire
+  property real swipeOffsetX: 0
+  property real swipeOffsetY: 0
+  property string swipeAxis: ""
+  readonly property bool fingerHeld: touchHold.active
+  readonly property bool dragging: swipeHandler.active
+
+  function updateSwipe(dx, dy) {
+    if (swipeAxis === "") {
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return
+      if (Math.abs(dx) >= Math.abs(dy)) swipeAxis = "x"
+      else if (dy < 0) swipeAxis = "y"
+      else swipeAxis = "down"
+    }
+    if (swipeAxis === "x") {
+      swipeOffsetX = dx
+      swipeOffsetY = 0
+    } else if (swipeAxis === "y") {
+      swipeOffsetX = 0
+      swipeOffsetY = Math.min(0, dy)
+    } else {
+      swipeOffsetX = 0
+      swipeOffsetY = 0
+    }
+  }
+
+  function resetSwipe() {
+    swipeOffsetX = 0
+    swipeOffsetY = 0
+    swipeAxis = ""
+  }
+
+  transform: Translate { x: card.swipeOffsetX; y: card.swipeOffsetY }
+
+  // A touchscreen has no hover: pause expiry while a finger rests on the card.
+  // Keep the PointHandler in an overlay Item so sibling MouseAreas do not
+  // starve it of touch events.
+  Item {
+    anchors.fill: parent
+    z: 100
+    PointHandler {
+      id: touchHold
+      target: null
+      enabled: !card.place.hidden && !card.place.leaving
+      acceptedDevices: PointerDevice.TouchScreen
+    }
+  }
+
+  // Sideways or upward touch swipes dismiss the card; downward drags stay
+  // untouched so top-edge pull-down gestures are not interfered with.
+  DragHandler {
+    id: swipeHandler
+    target: null
+    dragThreshold: Style.space(12)
+    enabled: !card.place.hidden && !card.place.leaving
+    acceptedDevices: PointerDevice.TouchScreen
+    xAxis.enabled: true
+    yAxis.enabled: true
+
+    function syncSwipe() {
+      card.updateSwipe(
+        centroid.scenePosition.x - centroid.scenePressPosition.x,
+        centroid.scenePosition.y - centroid.scenePressPosition.y
+      )
+    }
+
+    onActiveTranslationChanged: if (active) syncSwipe()
+    onActiveChanged: {
+      if (active) {
+        syncSwipe()
+      } else {
+        var dismiss = false
+        if (enabled) {
+          if (card.swipeAxis === "x")
+            dismiss = Math.abs(card.swipeOffsetX) >= Math.min(Style.space(90), card.width * 0.25)
+          else if (card.swipeAxis === "y")
+            dismiss = -card.swipeOffsetY >= Math.min(Style.space(60), Math.max(Style.space(32), card.height * 0.35))
+        }
+        if (dismiss) {
+          card.swipeAxis = ""
+          card.dismissed()
+        } else {
+          card.resetSwipe()
+        }
+      }
+    }
+  }
 
   // The pointer in the deck's coordinates: the deck owns hover, so cards and
   // their buttons work out what is under it themselves.
@@ -157,11 +243,12 @@ Item {
   // time, and gets a fresh display period of its own duration. Its picture
   // may be new at the same path, so the image is read again too.
   property real remaining: Number(row.duration || 0)
-  readonly property bool ticking: Number(row.duration || 0) > 0 && !paused
+  readonly property bool ticking: Number(row.duration || 0) > 0 && !paused && !hovered && !fingerHeld && !dragging
   readonly property string arrival: String(row.ts) + ":" + String(row.duration)
   property bool reloading: false
   onArrivalChanged: {
     remaining = Number(row.duration || 0)
+    if (!dragging) resetSwipe()
     thumb.failed = 0
     reloading = true
     Qt.callLater(function() { card.reloading = false })
@@ -662,6 +749,10 @@ Item {
       hoverEnabled: false
       acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
       cursorShape: Qt.PointingHandCursor
+
+      // A finger held to keep the card up is reading, not tapping. Accepting
+      // the hold skips the click on release.
+      onPressAndHold: function(mouse) { mouse.accepted = card.fingerHeld }
 
       onClicked: function(mouse) {
         if (mouse.button === Qt.LeftButton) card.activated()
