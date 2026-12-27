@@ -27,6 +27,8 @@ from render import CURRENT, HOME, ICONS, INVALID, STOCK, USER, palette, preview,
 
 CHOICE = CURRENT / "cursors.name"
 ACTIVE = CURRENT / "cursors.theme"
+THEMED = CURRENT / "theme/cursors"
+NAMED = CURRENT / "theme/unpacked/cursors"
 # Where libXcursor and Hyprland look for cursor themes, first match wins.
 ROOTS = (ICONS, HOME/".icons", Path("/usr/local/share/icons"), Path("/usr/share/icons"))
 # Installed theme names reach hyprctl, Lua and the environment: keep them plain.
@@ -143,10 +145,24 @@ def resolve(name):
   require(name in installed(), "Cursor theme is no longer installed")
   return name
 
+# A theme may bring cursors, or name a set. Those show in place of the pick, which
+# is back with the next theme.
+def themed():
+  try:
+    if THEMED.is_dir():
+      return render(THEMED, palette(CURRENT/"theme"))
+    if NAMED.is_file():
+      return resolve(find(NAMED.read_text().strip(), choices()))
+  except INVALID as e:
+    print(f"The theme's cursors: {e}", file=sys.stderr)
+
 def pick(name, theme=None):
   theme = theme or resolve(name)
   write(CHOICE, name)
-  publish(theme)
+  shown = themed() or theme
+  publish(shown)
+  if shown != theme:
+    subprocess.run(["omarchy-notification-send", "-u", "low", "-g", "󰍽", ask(*"omarchy-i18n cursors.themed".split()), ask(*"omarchy-i18n cursors.themedBody".split())])
 
 def switcher():
   cache = Path(os.getenv("XDG_CACHE_HOME") or Path.home()/".cache") / "omarchy/cursors-selector"
@@ -219,7 +235,7 @@ def lock():
 
 def refresh():
   try:
-    theme = resolve(current())
+    theme = themed() or resolve(current())
   except INVALID:
     publish("Adwaita")
     raise
