@@ -208,16 +208,7 @@ fstab_top_subvolumes() {
 
 delete_extra_subvolumes() {
   local confirmed_file="$PROVISIONING_DIR/wipe-extra-subvolumes"
-  [[ -f $confirmed_file ]] || return 0
-
-  local -a confirmed=()
-  local name
-  while IFS= read -r name; do
-    [[ -n $name ]] || continue
-    [[ $name != */* && $name != "." && $name != ".." ]] || continue
-    confirmed+=("$name")
-  done <"$confirmed_file"
-  (( ${#confirmed[@]} > 0 )) || return 0
+  [[ -s $confirmed_file ]] || return 0
 
   local fstab_preserved preserved
   fstab_preserved=$(fstab_top_subvolumes "$FSTAB_PATH" "$TOP_MNT") ||
@@ -227,19 +218,31 @@ delete_extra_subvolumes() {
     [[ -z $fstab_preserved ]] || printf '%s\n' "$fstab_preserved"
   )
 
-  local entry
-  for name in "${confirmed[@]}"; do
-    entry="$TOP_MNT/$name"
-    [[ -d $entry ]] || continue
+  local entry record name id current
+  while IFS= read -r record; do
+    id=${record%% *}
+    name=${record#* }
+    [[ $id =~ ^[0-9]+$ && $name != "$record" && -n $name && $name != */* && $name != "." && $name != ".." ]] ||
+      abort "invalid subvolume in wipe list"
     if grep -qxF -- "$name" <<<"$preserved"; then
       continue
     fi
-    btrfs subvolume show "$entry" >/dev/null 2>&1 || continue
+
+    # A retry may find a previous deletion complete. Never wipe a replacement.
+    entry="$TOP_MNT/$name"
+    if [[ ! -e $entry ]]; then
+      btrfs inspect-internal subvolid-resolve "$id" "$TOP_MNT" >/dev/null 2>&1 || continue
+      abort "subvolume $name moved since confirmation"
+    fi
+    [[ ! -L $entry ]] && btrfs subvolume show "$entry" >/dev/null 2>&1 ||
+      abort "$name is no longer a subvolume"
+    current=$(btrfs inspect-internal rootid "$entry") || abort "could not identify $name"
+    [[ $current == "$id" ]] || abort "subvolume $name changed since confirmation"
     log "deleting extra top-level subvolume $name"
     if ! delete_subvolume "$entry"; then
       abort "could not delete extra subvolume $name"
     fi
-  done
+  done <"$confirmed_file" || abort "could not read wipe list"
 }
 
 # Only for a reset staged by an Omarchy that still had the degraded path: the

@@ -549,25 +549,23 @@ fstab_top_subvolumes() {
 # Top-level Btrfs subvolumes outside the factory layout and reset/boot
 # bookkeeping. Shown in the confirmation prompt and removed on the next boot by
 # omarchy-system-factory-reset-finish.
-extra_top_level_subvolumes() {
+extra_top_level_subvolumes() (
   local top="${1:-$TOP_MNT}"
   [[ -d $top ]] || return 0
 
-  local fstab_preserved preserved entry name
+  local fstab_preserved preserved entry name id
   fstab_preserved=$(fstab_top_subvolumes "$top/@factory/etc/fstab" "$top") || return 1
   preserved=$(
     printf '%s\n' @ @factory @home @log @pkg @omarchy-boot @omarchy-boot-next @omarchy-reset-next
     [[ -z $fstab_preserved ]] || printf '%s\n' "$fstab_preserved"
   )
 
-  local old_nullglob old_dotglob
-  old_nullglob=$(shopt -p nullglob || true)
-  old_dotglob=$(shopt -p dotglob || true)
   shopt -s nullglob dotglob
 
   for entry in "$top"/*; do
-    [[ -d $entry ]] || continue
-    name=$(basename "$entry")
+    [[ -d $entry && ! -L $entry ]] || continue
+    name=${entry##*/}
+    [[ $name != *[[:cntrl:]]* ]] || return 1
     case $name in
       @omarchy-old-* | @omarchy-boot-retired-* | @backup-* | @restore-*) continue ;;
     esac
@@ -575,12 +573,10 @@ extra_top_level_subvolumes() {
       continue
     fi
     btrfs subvolume show "$entry" >/dev/null 2>&1 || continue
-    printf '%s\n' "$name"
+    id=$(btrfs inspect-internal rootid "$entry") || return 1
+    printf '%s %s\n' "$id" "$name"
   done
-
-  eval "$old_nullglob"
-  eval "$old_dotglob"
-}
+)
 
 confirm_reset() {
   echo
@@ -590,15 +586,12 @@ confirm_reset() {
   gum style "  • $(omarchy-i18n reset.eraseAccounts)"
   gum style "  • $(omarchy-i18n reset.erasePackages)"
   gum style "  • $(omarchy-i18n reset.eraseIdentity)"
-  local -a extra_subvols=()
-  local extra_list=""
+  local extra_list joined
   extra_list=$(extra_top_level_subvolumes "$TOP_MNT") ||
-    fail "could not determine which Btrfs subvolumes are required by the factory fstab"
-  [[ -z $extra_list ]] || mapfile -t extra_subvols <<<"$extra_list"
-  CONFIRMED_EXTRA_SUBVOLUMES=("${extra_subvols[@]}")
-  if (( ${#extra_subvols[@]} > 0 )); then
-    local joined
-    joined=$(printf '%s, ' "${extra_subvols[@]}")
+    fail "could not safely identify extra Btrfs subvolumes"
+  if [[ -n $extra_list ]]; then
+    mapfile -t CONFIRMED_EXTRA_SUBVOLUMES <<<"$extra_list"
+    joined=$(printf '%s, ' "${CONFIRMED_EXTRA_SUBVOLUMES[@]#* }")
     gum style "  • $(omarchy-i18n reset.eraseSubvolumes "${joined%, }")"
   fi
   echo

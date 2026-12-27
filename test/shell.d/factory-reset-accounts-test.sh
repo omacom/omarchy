@@ -233,6 +233,9 @@ run_finish() {
     }
     btrfs() {
       case "$1 $2" in
+        "inspect-internal rootid")
+          echo "${PROJECT_ID:-270}"
+          ;;
         "subvolume delete")
           local target="${@: -1}"
           [[ -n ${FAIL_DELETE:-} && $(basename "$target") == "$FAIL_DELETE" ]] && return 1
@@ -272,7 +275,7 @@ mkdir -p "$finish_top/@" "$finish_top/@factory" "$finish_top/@home/seller" \
   "$finish_top/@log/old" "$finish_top/@pkg" "$finish_top/@projects" \
   "$finish_top/@projects/my data" "$finish_top/data" "$finish_top/@added-later" "$finish_top/@by-label" \
   "$finish_top/@omarchy-boot" "$finish_top/@omarchy-boot-next" \
-  "$finish_top/@omarchy-old-1234" "$finish_top/plain-dir" \
+  "$finish_top/@omarchy-old-1234" \
   "$finish_top/@my data" "$finish_top/@by-id" "$finish_top/@by-dev-uuid" \
   "$finish_prov" "$finish_systemd/sysinit.target.wants"
 printf 'seller-home\n' >"$finish_top/@home/seller/notes.txt"
@@ -286,11 +289,10 @@ printf 'recovery-boot-store\n' >"$finish_top/@omarchy-boot-next/state"
 printf 'spaced-data\n' >"$finish_top/@my data/keep"
 printf 'by-id-data\n' >"$finish_top/@by-id/keep"
 printf 'by-dev-uuid-data\n' >"$finish_top/@by-dev-uuid/keep"
-printf 'plain\n' >"$finish_top/plain-dir/keep"
 touch "$finish_prov/wipe-pending" \
   "$finish_systemd/omarchy-system-factory-reset-finish.service" \
   "$finish_systemd/sysinit.target.wants/omarchy-system-factory-reset-finish.service"
-printf '%s\n' @projects @by-label @omarchy-boot-next plain-dir >"$finish_prov/wipe-extra-subvolumes"
+printf '%s\n' "270 @projects" "271 @by-label" "272 @omarchy-boot-next" >"$finish_prov/wipe-extra-subvolumes"
 cat >"$finish_fstab" <<'EOF'
 UUID=1111-2222 / btrfs rw,subvol=/@ 0 0
 UUID=1111-2222 /home btrfs rw,subvol=/@home 0 0
@@ -325,8 +327,6 @@ run_finish "$finish_top" "$finish_prov" "$finish_fstab" "$finish_systemd" >/dev/
   fail "factory wipe preserves fstab subvolumes mounted by subvolid"
 [[ -f "$finish_top/@by-dev-uuid/keep" ]] ||
   fail "factory wipe preserves fstab subvolumes referenced via /dev/disk/by-uuid"
-[[ -f $finish_top/plain-dir/keep ]] ||
-  fail "factory wipe does not delete non-subvolume directories"
 [[ ! -e $finish_prov/wipe-pending ]] ||
   fail "factory wipe clears wipe-pending after completing"
 [[ ! -e $finish_systemd/omarchy-system-factory-reset-finish.service && ! -e $finish_systemd/sysinit.target.wants/omarchy-system-factory-reset-finish.service ]] ||
@@ -342,7 +342,20 @@ mkdir -p "$finish_fail_top/@" "$finish_fail_top/@factory" "$finish_fail_top/@hom
   "$finish_fail_top/@log" "$finish_fail_top/@pkg" "$finish_fail_top/@projects" \
   "$finish_fail_prov" "$finish_fail_systemd"
 touch "$finish_fail_prov/wipe-pending"
-printf '%s\n' @projects >"$finish_fail_prov/wipe-extra-subvolumes"
+mkdir "$finish_fail_top/plain-dir"
+printf '%s\n' "270 plain-dir" >"$finish_fail_prov/wipe-extra-subvolumes"
+status=0
+run_finish "$finish_fail_top" "$finish_fail_prov" "$finish_fstab" "$finish_fail_systemd" >/dev/null || status=$?
+(( status == 1 )) && [[ -d $finish_fail_top/plain-dir && -f $finish_fail_prov/wipe-pending ]] ||
+  fail "factory wipe must stop if a directory replaced the confirmed subvolume"
+
+printf '%s\n' "270 @projects" >"$finish_fail_prov/wipe-extra-subvolumes"
+status=0
+PROJECT_ID=280 run_finish "$finish_fail_top" "$finish_fail_prov" "$finish_fstab" "$finish_fail_systemd" >/dev/null || status=$?
+(( status == 1 )) && [[ -d $finish_fail_top/@projects && -f $finish_fail_prov/wipe-pending ]] ||
+  fail "factory wipe must stop if a different subvolume replaced the confirmed one"
+pass "factory wipe refuses a replacement with the same name"
+
 status=0
 FAIL_DELETE=@projects run_finish "$finish_fail_top" "$finish_fail_prov" "$finish_fstab" "$finish_fail_systemd" >/dev/null || status=$?
 (( status == 1 )) ||
@@ -363,7 +376,7 @@ mkdir -p "$uncertain_top/@" "$uncertain_top/@factory" "$uncertain_top/@home" \
   "$uncertain_top/@log" "$uncertain_top/@pkg" "$uncertain_top/@projects" "$uncertain_top/@srv" \
   "$uncertain_prov" "$uncertain_systemd"
 touch "$uncertain_prov/wipe-pending"
-printf '%s\n' @projects @srv >"$uncertain_prov/wipe-extra-subvolumes"
+printf '%s\n' "270 @projects" "271 @srv" >"$uncertain_prov/wipe-extra-subvolumes"
 cat >"$uncertain_fstab" <<'EOF'
 UUID=1111-2222 / btrfs rw,subvol=/@ 0 0
 LABEL=unresolved-root /srv btrfs rw,subvol=/@srv 0 0

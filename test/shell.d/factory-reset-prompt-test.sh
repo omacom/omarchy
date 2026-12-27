@@ -196,16 +196,26 @@ pass "factory reset preserves Secure Boot refusal for --yes and rejects unknown 
 # the confirmation prompt so the seller knows they will be erased too.
 mkdir -p "$tmp/top/@" "$tmp/top/@factory/etc" "$tmp/top/@home" "$tmp/top/@log" \
   "$tmp/top/@pkg" "$tmp/top/@omarchy-boot" "$tmp/top/@projects" "$tmp/top/plain-dir" \
-  "$tmp/top/@my data" "$tmp/top/@by-id" "$tmp/top/@by-dev-uuid"
+  "$tmp/top/@by-label" "$tmp/top/@my data" "$tmp/top/@by-id" "$tmp/top/@by-dev-uuid"
 cat >"$tmp/top/@factory/etc/fstab" <<'EOF'
 UUID=1111-2222 / btrfs rw,subvol=/@ 0 0
+LABEL=omarchy-root /srv/by-label btrfs rw,subvol=/@by-label 0 0
 UUID=1111-2222 /srv/spaced btrfs rw,subvol=/@my\040data 0 0
 UUID=1111-2222 /srv/by-id btrfs rw,subvolid=265 0 0
 /dev/disk/by-uuid/1111-2222 /srv/by-dev-uuid btrfs rw,subvol=/@by-dev-uuid 0 0
 UUID=other-disk /mnt/external btrfs rw,subvolid=270 0 0
 EOF
+cat >"$tmp/bin/blkid" <<'SH'
+#!/bin/bash
+[[ $2 == "LABEL=omarchy-root" ]] && echo 1111-2222
+SH
+chmod +x "$tmp/bin/blkid"
 cat >"$tmp/bin/btrfs" <<'SH'
 #!/bin/bash
+if [[ $1 == "inspect-internal" && $2 == "rootid" ]]; then
+  echo 270
+  exit 0
+fi
 if [[ $1 == "subvolume" && $2 == "list" ]]; then
   cat <<'EOF'
 ID 265 gen 12 top level 5 path @by-id
@@ -224,6 +234,6 @@ unshare -Ur env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp" \
 (( status == 0 )) || fail "factory reset accepts confirmation when extra subvolumes exist" "$(cat "$tmp/errors")"
 grep -Fq "@projects" "$tmp/screen" ||
   fail "factory reset lists extra top-level subvolumes in its confirmation prompt" "$(cat "$tmp/screen")"
-! grep -Eq 'Extra.*(@factory|@home|@log|@pkg|@omarchy-boot|@my data|@by-id|@by-dev-uuid|plain-dir)' "$tmp/screen" ||
+! grep -Eq 'Extra.*(@factory|@home|@log|@pkg|@omarchy-boot|@my data|@by-label|@by-id|@by-dev-uuid|plain-dir)' "$tmp/screen" ||
   fail "factory reset lists only extra top-level subvolumes" "$(cat "$tmp/screen")"
 pass "factory reset lists extra top-level subvolumes in its confirmation prompt"
