@@ -31,10 +31,12 @@ mkdir -p "$state_dir" "$data_dir" "${XDG_CONFIG_HOME:-$HOME/.config}/omarchy"
 exec 9>"$state_dir/tooltip-trial.lock"
 flock -n 9 || { echo "Another tooltip installation is active." >&2; exit 1; }
 
+# Pass a default for a key that records from earlier versions do not have.
 read_state() {
-  python3 - "$1" "$2" <<'PY'
+  python3 - "$@" <<'PY'
 import json, sys
-print(json.load(open(sys.argv[1]))[sys.argv[2]])
+record = json.load(open(sys.argv[1]))
+print(record.get(sys.argv[2], sys.argv[3]) if len(sys.argv) > 3 else record[sys.argv[2]])
 PY
 }
 restore_selection() {
@@ -77,9 +79,11 @@ if (( remove )); then
   previous=$(read_state "$record" previousOmarchy)
   selected=$(read_state "$record" trialOmarchy)
   package=$(read_state "$record" previousPackage)
+  replaced=$(read_state "$record" replacedOmarchy "$previous")
   # Do not overwrite a dev link changed by another development task.
   configured=$(configured_selection)
-  if [[ $configured != "$selected" && ( $record == "$state_file" || $configured != "$previous" ) ]]; then
+  # An unfinished record may still have the selection it was replacing.
+  if [[ $configured != "$selected" && ( $record == "$state_file" || ( $configured != "$previous" && $configured != "$replaced" ) ) ]]; then
     echo "Omarchy selection changed after this trial; review before uninstalling." >&2
     exit 1
   fi
@@ -174,16 +178,31 @@ fi
 previous_package=$stock
 previous_root=$selected_root
 if [[ $installed_version != 0.3.1-* ]]; then
-  # A prior local trial's manifest names the original package it was built from.
-  previous_package=$(python3 - "$selected_root" "$installed_version" <<'PY'
+  # A prior local trial's manifest names the original package and the tree it
+  # was built from. Roll back to both: the trial tree needs the trial package.
+  # That tree may itself be a trial, so follow the manifests to the first one.
+  mapfile -t original < <(python3 - "$selected_root" <<'PY'
 import json, sys
 from pathlib import Path
-p = Path(sys.argv[1]).parent / 'manifest.json'
-d = json.loads(p.read_text()) if p.is_file() else {}
-print(d.get('originalPackage') or d.get('package') or '')
+def manifest(root):
+  path = Path(root).parent / 'manifest.json'
+  return json.loads(path.read_text()) if path.is_file() else {}
+def base(root):
+  # The first trials recorded their base as previousOmarchy.
+  return manifest(root).get('baseOmarchy') or manifest(root).get('previousOmarchy') or ''
+trial = manifest(sys.argv[1])
+print(trial.get('originalPackage') or trial.get('package') or '')
+root, seen = base(sys.argv[1]), set()
+while root not in seen:
+  seen.add(root)
+  root = base(root) or root
+print(root)
 PY
 )
+  previous_package=${original[0]:-}
+  previous_root=${original[1]:-}
   [[ -f $previous_package ]] || { echo "Save the current custom Quickshell package before replacing it." >&2; exit 1; }
+  [[ -d $previous_root/shell ]] || { echo "The Omarchy tree the current trial was built from is missing: ${previous_root:-not recorded}. It is required for safe rollback." >&2; exit 1; }
 fi
 run_dir=$(mktemp -d "$data_dir/install.XXXXXX")
 TOOLTIP_BUILD_DIR="$cache_dir/runtime" bash "$source_root/default/tooltips/build-runtime"
@@ -200,15 +219,19 @@ package=$(cd "$trial/package" && makepkg --packagelist)
 cp -a "$previous_package" "$trial/backup/previous.pkg.tar"
 previous_package=$trial/backup/previous.pkg.tar
 # State is staged before the first system mutation, so recovery paths are ready.
-python3 - "$state_file.pending" "$previous_root" "$trial/omarchy" "$previous_package" <<'PY'
+python3 - "$state_file.pending" "$previous_root" "$trial/omarchy" "$previous_package" "$selected_root" <<'PY'
 import json, sys
 from pathlib import Path
-Path(sys.argv[1]).write_text(json.dumps(dict(previousOmarchy=sys.argv[2], trialOmarchy=sys.argv[3], previousPackage=sys.argv[4])) + '\n')
+Path(sys.argv[1]).write_text(json.dumps(dict(previousOmarchy=sys.argv[2], trialOmarchy=sys.argv[3], previousPackage=sys.argv[4], replacedOmarchy=sys.argv[5])) + '\n')
 PY
 # A package hook may fail after files have been installed. Restore even when
 # pacman reports failure rather than assuming no mutation occurred.
 if ! sudo pacman -U --noconfirm "$package"; then
   if sudo pacman -U --noconfirm "$previous_package"; then
+    # Replacing an earlier trial restores the original tree with its package.
+    if [[ $previous_root != "$selected_root" ]]; then
+      restore_selection "$previous_root"
+    fi
     rm -f "$state_file.pending"
   else
     echo "Automatic runtime restoration failed; recovery details: $state_file.pending" >&2

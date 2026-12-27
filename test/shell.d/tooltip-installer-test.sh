@@ -166,23 +166,66 @@ for d in ['backup','package','omarchy/shell','omarchy/test/shell.d']: (t/d).mkdi
     assert not state.exists() and not state.with_name(state.name+'.pending').exists()
   print('ok - tooltip uninstall keeps a Quickshell upgraded after the trial')
 
-  # A selected trial without its installation record can still be replaced: its
-  # manifest, as prepare-trial.py writes it, names the package to roll back to.
-  work,selection,env=prepare('existing-trial')
-  selected=work/'earlier/omarchy'
-  (selected/'shell').mkdir(parents=True)
-  original=work/'earlier/backup/quickshell-0.3.1-1-any.pkg.tar.xz'
-  original.parent.mkdir()
-  original.write_text('original package')
-  (work/'earlier/manifest.json').write_text(json.dumps({'originalPackage':str(original)}))
-  selection.write_text(configured(selected))
-  (work/'installed').write_text('0.3.1.tooltip2-1\n')
-  run=subprocess.run(['/bin/bash',str(root/'default/tooltips/install'),'--base',str(source)],env=env,capture_output=True,text=True)
-  assert run.returncode==0,(run.stdout,run.stderr)
-  saved=json.loads((work/'state/omarchy/tooltip-trial.json').read_text())
-  assert pathlib.Path(saved['previousPackage']).read_text()=='original package',saved
-  assert saved['previousOmarchy']==str(selected),saved
-  print('ok - tooltip installer replaces an existing trial')
+  # A selected trial without its installation record can still be replaced. Its
+  # manifest, as prepare-trial.py writes it, names the package and tree to roll
+  # back to; a trial built from another trial leads to that one's original tree.
+  # Stock Quickshell must never be left with a trial tree.
+  def existing_trial(name, chained=False):
+    work,selection,env=prepare(name)
+    stock_tree=work/'stock-tree'
+    (stock_tree/'shell').mkdir(parents=True)
+    tree=stock_tree
+    for trial in ['first','second'] if chained else ['first']:
+      original=work/trial/'backup/quickshell-0.3.1-1-any.pkg.tar.xz'
+      original.parent.mkdir(parents=True)
+      original.write_text('original package')
+      selected=work/trial/'omarchy'
+      (selected/'shell').mkdir(parents=True)
+      (work/trial/'manifest.json').write_text(json.dumps({'baseOmarchy':str(tree),'trialOmarchy':str(selected),'originalPackage':str(original)}))
+      tree=selected
+    selection.write_text(configured(selected))
+    (work/'installed').write_text('0.3.1.tooltip2-1\n')
+    return work,selection,env,stock_tree,selected
+  def installer(env, *args):
+    return subprocess.run(['/bin/bash',str(root/'default/tooltips/install'),*args],env=env,capture_output=True,text=True)
+  def assert_stock(work, selection, stock_tree):
+    log=(work/'log').read_text()
+    assert (work/'installed').read_text()=='0.3.1-1\n', log
+    assert selection.read_text()==configured(stock_tree), log
+    state=work/'state/omarchy/tooltip-trial.json'
+    assert not state.exists() and not state.with_name(state.name+'.pending').exists(), log
+  for chained in [False,True]:
+    work,selection,env,stock_tree,selected=existing_trial(f'existing-trial-{chained}',chained)
+    run=installer(env,'--base',str(source))
+    assert run.returncode==0,(run.stdout,run.stderr)
+    saved=json.loads((work/'state/omarchy/tooltip-trial.json').read_text())
+    assert pathlib.Path(saved['previousPackage']).read_text()=='original package',saved
+    assert saved['previousOmarchy']==str(stock_tree),saved
+    undone=installer(env,'--uninstall')
+    assert undone.returncode==0,(undone.stdout,undone.stderr)
+    assert_stock(work,selection,stock_tree)
+  print('ok - uninstall after replacing an existing trial restores stock Quickshell and its tree')
+  for fault in ['package','link']:
+    work,selection,env,stock_tree,selected=existing_trial('existing-trial-'+fault)
+    run=installer({**env,'FAULT':fault},'--base',str(source))
+    assert run.returncode!=0,(run.stdout,run.stderr)
+    assert_stock(work,selection,stock_tree)
+  print('ok - a failed replacement of an existing trial restores stock Quickshell and its tree')
+  # Automatic restoration failed, so the earlier trial is still selected.
+  work,selection,env,stock_tree,selected=existing_trial('existing-trial-package-rollback')
+  run=installer({**env,'FAULT':'package-rollback'},'--base',str(source))
+  assert run.returncode!=0 and selection.read_text()==configured(selected),(run.stdout,run.stderr)
+  recovered=installer(env,'--uninstall')
+  assert recovered.returncode==0,(recovered.stdout,recovered.stderr)
+  assert_stock(work,selection,stock_tree)
+  print('ok - uninstall recovers an unfinished replacement of an existing trial')
+  # Without the original tree nothing is built or replaced.
+  work,selection,env,stock_tree,selected=existing_trial('existing-trial-no-tree')
+  (stock_tree/'shell').rmdir()
+  run=installer(env,'--base',str(source))
+  assert run.returncode!=0 and str(stock_tree) in run.stderr,(run.stdout,run.stderr)
+  assert not (work/'log').exists() and selection.read_text()==configured(selected)
+  print('ok - tooltip installer refuses to replace a trial whose original tree is missing')
 
   # Rollback needs the installed release, not another cached or newer one.
   work=base/'other-release'
