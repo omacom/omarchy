@@ -21,6 +21,12 @@ list=/usr/share/omarchy/default/omarchy/curated.packages
 
 curated() {
   local package
+  # The `=~` charset check below follows the session locale: under tr_TR.UTF-8 the
+  # `[a-z]` range does not match the letter i, so valid curated names such as firefox
+  # and chromium were rejected as "not one of Omarchy's curated packages". Pin the
+  # locale for this builtin match. `local` keeps it from affecting pacman/pkexec, and
+  # the external grep is a fixed-string match, which is not locale-sensitive.
+  local LC_ALL=C
 
   for package in "$@"; do
     if [[ ! $package =~ ^[a-z0-9][a-z0-9+._-]*$ ]] || ! /usr/bin/grep -qxF -- "$package" "$list" 2>/dev/null; then
