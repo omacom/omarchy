@@ -111,6 +111,26 @@ grep -Fx 'pacman <-Q> <--> <--hookdir=/tmp/hooks>' "$package_calls" >/dev/null |
   fail "pkg-aur-add verifies an option-shaped package name literally" "$(<"$package_calls")"
 pass "pkg-aur-add keeps option-shaped package names out of package-manager option parsing"
 
+for cmd_help in "omarchy-pkg-add" "omarchy-pkg-aur-add"; do
+  for args in "--help" "-h" "bash --help"; do
+    : >"$package_calls"
+    # shellcheck disable=SC2086
+    help_out=$(PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
+      OMARCHY_PKG_DEFER=1 OMARCHY_PKG_QUEUE_FILE="$test_tmp/pkg-help-queue" \
+      "$ROOT/bin/$cmd_help" $args </dev/null) || fail "$cmd_help $args exits 0"
+    [[ $help_out == *"Usage:"* && $help_out == *"$cmd_help"* && ! -s $package_calls && ! -e $test_tmp/pkg-help-queue ]] ||
+      fail "$cmd_help $args prints usage without invoking pacman/yay or queuing" "$help_out"
+  done
+done
+for args in "--help" "-h" "bash --help"; do
+  # shellcheck disable=SC2086
+  help_out=$(PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-pkg-add-curated" $args </dev/null) ||
+    fail "omarchy-pkg-add-curated $args exits 0"
+  [[ $help_out == "Usage: omarchy-pkg-add-curated <packages...>" ]] ||
+    fail "omarchy-pkg-add-curated $args prints usage" "$help_out"
+done
+pass "pkg-add, pkg-aur-add, and pkg-add-curated print usage for -h and --help"
+
 cat >"$mock_bin/grep" <<'STUB'
 #!/bin/bash
 
