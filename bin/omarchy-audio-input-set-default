@@ -12,11 +12,12 @@ if [[ -z $node_id || -z $source_name ]]; then
   exit 1
 fi
 
-# Only an audio source can be the default input. Calling wpctl set-default on a
-# sink id silently changes the default output instead, so refuse any name that
-# is not listed as a source.
-if ! LC_ALL=C pactl list short sources 2>/dev/null | awk '{ print $2 }' | grep -qxF -- "$source_name"; then
-  echo "omarchy-audio-input-set-default: $source_name is not an audio source" >&2
+# A monitor is listed as a source but shares its sink's PipeWire id.
+# Match the name and object.id together before wpctl can switch the output.
+if ! LC_ALL=C pactl -f json list sources 2>/dev/null | jq -e --arg id "$node_id" --arg name "$source_name" '
+  any(.[]; .name == $name and .properties["object.id"] == $id and .properties["device.class"] != "monitor")
+' >/dev/null; then
+  echo "omarchy-audio-input-set-default: node $node_id is not an audio source named $source_name" >&2
   exit 1
 fi
 
