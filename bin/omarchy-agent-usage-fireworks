@@ -151,6 +151,13 @@ def summarize_usage(payload: dict[str, Any], today: date | None = None) -> dict[
   return {key: snapshot[key] for key in ("todayTotalTokens", "todayTokensByModel", "recentDays", "activeDays", "activeDates", "modelUsage")}
 
 
+def strip_ini_quotes(value: str) -> str:
+  value = value.strip()
+  if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+    return value[1:-1].strip()
+  return value
+
+
 def read_auth_file(path: Path) -> tuple[str, str]:
   if not path.is_file():
     return "", ""
@@ -166,8 +173,8 @@ def read_auth_file(path: Path) -> tuple[str, str]:
   sections = [parser.defaults()]
   sections.extend(parser[section] for section in parser.sections())
   for values in sections:
-    api_key = api_key or str(values.get("api_key", values.get("api-key", ""))).strip()
-    account_id = account_id or str(values.get("account_id", values.get("account-id", ""))).strip()
+    api_key = api_key or strip_ini_quotes(str(values.get("api_key", values.get("api-key", ""))))
+    account_id = account_id or strip_ini_quotes(str(values.get("account_id", values.get("account-id", ""))))
   return api_key, account_id
 
 
@@ -244,12 +251,25 @@ def normalize_account_id(value: str) -> str:
 
 
 def timezone_name() -> str:
+  marker = "/zoneinfo/"
   configured = str(os.environ.get("TZ", "")).strip()
+  if configured.startswith(":"):
+    configured = configured[1:].strip()
+    if configured:
+      if marker in configured:
+        return configured.split(marker, 1)[1]
+      if configured.startswith("/"):
+        try:
+          resolved = Path(configured).resolve().as_posix()
+          if marker in resolved:
+            return resolved.split(marker, 1)[1]
+        except OSError:
+          pass
+        configured = ""
   if configured:
     return configured
   try:
     target = (Path("/etc/localtime").resolve()).as_posix()
-    marker = "/zoneinfo/"
     if marker in target:
       return target.split(marker, 1)[1]
   except OSError:
@@ -606,8 +626,8 @@ def main() -> int:
   parser.add_argument("--force", action="store_true", help="re-fetch usage and spend, ignoring caches")
   parser.add_argument("--limits-only", action="store_true", help="reuse any recent usage answer; only the spend must be fresh")
   parser.add_argument("--check-key", action="store_true", help="only check that Fireworks takes the key, reading no usage or spend")
-  parser.add_argument("--auth-path", default=os.environ.get("FIREWORKS_AUTH_PATH", "~/.fireworks/auth.ini"))
-  parser.add_argument("--api-base-url", default=os.environ.get("FIREWORKS_API_BASE_URL", API_BASE_URL))
+  parser.add_argument("--auth-path", default=os.environ.get("FIREWORKS_AUTH_PATH", "").strip() or "~/.fireworks/auth.ini")
+  parser.add_argument("--api-base-url", default=os.environ.get("FIREWORKS_API_BASE_URL", "").strip() or API_BASE_URL)
   args = parser.parse_args()
 
   try:
