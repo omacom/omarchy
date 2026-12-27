@@ -136,6 +136,21 @@ TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run th
   fail "a theme's screensaver is told only its own files and plain settings" "$(<"$test_tmp/told")"
 pass "a theme's own screensaver is drawn from its files and plain settings"
 
+printf '# /**/ inc\\\nlude "/etc/passwd"\n' >"$themed/screensaver.frag"
+rm "$test_tmp/told"
+if TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run theme >"$test_tmp/err" 2>&1 || [[ -e $test_tmp/told ]]; then
+  fail "a theme's shader that includes a file is refused"
+fi
+grep -q "word include" "$test_tmp/err" || fail "a refused shader says why" "$(<"$test_tmp/err")"
+rm "$themed/screensaver.frag"
+printf '#!/bin/bash\nexit 1\n' >"$mock_bin/jq"
+chmod +x "$mock_bin/jq"
+if TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run theme >/dev/null 2>&1 || [[ -e $test_tmp/told ]]; then
+  fail "a theme's screensaver without settings doesn't run"
+fi
+rm "$mock_bin/jq"
+pass "a theme's screensaver can't include files, and never falls back to its own QML"
+
 # What the lock and the idle service stop by its command line.
 pattern=$(sed -n "s/^screensaver='\(.*\)'$/\1/p" "$ROOT/bin/omarchy-system-lock")
 for running in "/bin/bash /usr/share/omarchy/bin/omarchy-screensaver-run medusa" \

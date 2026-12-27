@@ -22,7 +22,7 @@ A theme with a `screensaver/` folder shows that one while it is on, and the pick
 
 The shader declares whichever of these it uses, after `mat4 qt_Matrix; float qt_Opacity;` in a `std140` uniform block at binding 0: `float time` in seconds, `float seed`, a random number for each showing, `vec2 size` in the shader's own pixels, and as `vec4` the theme's `background`, `foreground`, `accent`, `red`, `orange`, `yellow`, `green`, `cyan`, `blue` and `magenta`. The images are `sampler2D image1` to `image4`, and the last frame is `sampler2D last`, transparent at first. What a screensaver must remember goes in the last frame's pixels.
 
-A shader can't read files or reach the network. It can still keep the GPU too busy for the desktop, which nothing here prevents.
+A shader can't read files or reach the network, and one that so much as uses the word `include` is refused. It can still keep the GPU too busy for the desktop, which nothing here prevents.
 
 ## Checking one
 

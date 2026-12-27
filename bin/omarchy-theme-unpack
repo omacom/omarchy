@@ -279,7 +279,7 @@ def shell_value(value):
     if isinstance(value, list):
         check(all(type(item) in (int, float) for item in value), "may only list numbers")
         return '"' + " ".join(map(str, value)) + '"'
-    check(isinstance(value, str) and re.fullmatch(r"[\w #(),.+/%:-]{0,300}", value, re.ASCII),
+    check(isinstance(value, str) and re.fullmatch(r"[\w #(),.+/%:\[\]-]{0,300}", value, re.ASCII),
           "has characters that can't be used here")
     if value.startswith("bevel(") or value.startswith("stripes("):
         value = re.sub(r"[a-z_0-9]+", lambda match: palette.get(match[0], match[0]) if match.start() else match[0], value)

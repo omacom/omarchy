@@ -97,8 +97,15 @@ Rectangle {
         sourceItem: scene
         textureSize: root.grid
         recursive: root.settings.feedback ?? false
+        // Live, one that draws on itself would never stop: it goes on when the time does.
+        live: !recursive
         hideSource: true
         smooth: root.soft
+
+        Connections {
+          target: shown.recursive ? root : null
+          function onTimeChanged() { shown.scheduleUpdate() }
+        }
       }
     }
   }
