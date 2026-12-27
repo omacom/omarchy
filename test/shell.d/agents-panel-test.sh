@@ -258,6 +258,12 @@ assertEqual(
   'dependency installation keeps its titled meter'
 )
 
+assertEqual(
+  localMeter({ unit: 'inactive', fits: false, fit_reason: 'Needs 48 GiB memory (only 21.0 GiB free)' }, false).title,
+  'Needs 48 GiB memory (only 21.0 GiB free)',
+  'a stopped model that does not fit says how much memory it is short'
+)
+
 const localActions = new Function(fn('localActions') + '\nreturn localActions')()
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active' }, true), ['share', 'toggle'], 'a running model can be shared and stopped')
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active' }, false), ['toggle'], 'without Tailscale set up, sharing is not offered')
@@ -841,7 +847,7 @@ const evalLaunch = (opts) => {
 }
 
 const freshGui = evalLaunch({})
-for (const [providerId, name] of [['claude', 'Claude'], ['codex', 'ChatGPT'], ['agy', 'Antigravity']]) {
+for (const [providerId, name] of [['claude', 'Claude'], ['codex', 'ChatGPT'], ['agy', 'Antigravity'], ['opencode', 'OpenCode']]) {
   const p = { providerId }
   const app = freshGui.desktopFor(p)
   assert(app && app.entry === null && app.name === name && app.installable === true,
@@ -853,20 +859,21 @@ assertEqual(freshGui.desktopFor({ providerId: 'cursor' }), null, 'non-default de
 const cnGui = evalLaunch({ isChinaRegion: true })
 assertEqual(cnGui.desktopFor({ providerId: 'claude' }), null, 'cn installs do not offer uninstalled global desktop apps')
 assertEqual(cnGui.prefersGui({ providerId: 'claude' }), false, 'cn installs stay on CLI when no desktop app is installed')
+assertEqual(cnGui.prefersGui({ providerId: 'opencode' }), true, 'cn installs still offer OpenCode, which is reachable there')
 
 // An only account is remembered under main, whatever its id, as the Agent
 // hotkey looks it up.
 assertEqual(freshGui.usage.launchModeKey({ providerId: 'claude', accounts: [{ id: 'work' }] }), 'claude/main',
   'an only account is keyed as main')
 
-// Clicking GUI remembers gui for that account and delegates to omarchy-agent --gui.
+// Clicking GUI remembers gui for that account and delegates to omarchy-agent-desktop.
 freshGui.launchDesktop({ providerId: 'codex' })
 assertDeepEqual(freshGui.modeCalls, [['codex/main', 'gui']], 'launching desktop app remembers gui preference for that account')
-assertDeepEqual(freshGui.execCalls, [['omarchy-agent', '--gui', '--agent', 'codex']],
-  'GUI launch delegates to omarchy-agent --gui')
+assertDeepEqual(freshGui.execCalls, [['omarchy-agent-desktop', 'codex']],
+  'GUI launch delegates to omarchy-agent-desktop')
 freshGui.launchDesktop({ providerId: 'claude', account: { id: 'work', active: false } })
-assertDeepEqual(freshGui.execCalls[1], ['omarchy-agent', '--gui', '--agent', 'claude', '--account', 'work'],
-  'multi-account GUI launch forwards --account to omarchy-agent')
+assertDeepEqual(freshGui.execCalls[1], ['omarchy-agent-desktop', 'claude', '--account', 'work'],
+  'multi-account GUI launch forwards --account to omarchy-agent-desktop')
 
 // Clicking CLI switches only that specific account to cli, leaving other
 // accounts and providers on gui; make prompts and CLI-only providers change nothing.

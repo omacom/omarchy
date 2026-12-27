@@ -109,7 +109,7 @@ You can find the signature for any ISO release by adding `.sig` to its URL, like
 
 Secure Boot makes your computer check that the bootloader (the small program that starts Omarchy) and the kernel are signed before it starts them, so nothing tampered with can load at boot. You don't need it for everyday use, but some games do, like [Fortnite](23-gaming.md#fortnite).
 
-It works on most Intel and AMD PCs, and on UEFI ARM64 machines with TPM 2.0, ARM SMMU, and the signed ARM64 kernel (`linux-omarchy-efi-signed`, such as supported Snapdragon laptops). It isn't available on Macs, the Raspberry Pi, the Steam Deck, the HP ZBook Ultra G3a 16, or ARM machines without TPM 2.0 or UEFI Secure Boot key management. The ZBook needs a sleep workaround that conflicts with Secure Boot.
+It works on most Intel and AMD PCs, and on UEFI ARM64 machines with TPM 2.0, ARM SMMU, and the signed ARM64 kernel (`linux-omarchy-efi-signed`, such as supported Snapdragon laptops). It isn't available on Macs, the Raspberry Pi, the Steam Deck, or ARM machines without TPM 2.0 or UEFI Secure Boot key management.
 
 The easiest way to set it up is _Setup > Security > Secure Boot_ in the Omarchy menu (`Super + Space`), which guides you through setup and reopens after each reboot. If that menu item isn't there, Secure Boot isn't available on this install. The steps below are the same thing done by hand. On MSI boards, also check the firmware preset in step 4 of [Turn on Secure Boot](#turn-on-secure-boot).
 
