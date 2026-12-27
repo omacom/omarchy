@@ -1,0 +1,156 @@
+#!/bin/bash
+
+# omarchy:summary=Run a media decoder on one untrusted file inside a sandbox
+# omarchy:args=--in <file> [--out <file>] --timeout <secs> -- [NAME=VALUE...] <command> [args]
+# omarchy:hidden=true
+
+# {in} and {out} in the arguments become the paths the decoder sees. The
+# decoder gets no network, home, host environment or host processes, and one
+# writable directory whose only surviving file is --out.
+#
+# Exits with the decoder's status. 124 and 137 mean a timeout or kill. 125
+# means the sandbox could not start, so nothing was decoded.
+
+usage() {
+  echo "Usage: omarchy-decode-sandbox --in <file> [--out <file>] --timeout <secs> -- [NAME=VALUE...] <command> [args]" >&2
+  exit 125
+}
+
+refuse() {
+  echo "omarchy-decode-sandbox: $1" >&2
+  exit 125
+}
+
+input=""
+output=""
+seconds=""
+while (( $# > 0 )); do
+  case "$1" in
+  --in) input=${2:-}; shift 2 || usage ;;
+  --out) output=${2:-}; [[ -n $output ]] || usage; shift 2 ;;
+  --timeout) seconds=${2:-}; shift 2 || usage ;;
+  --) shift; break ;;
+  *) usage ;;
+  esac
+done
+
+settings=()
+while [[ ${1:-} =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
+  settings+=(--setenv "${1%%=*}" "${1#*=}")
+  shift
+done
+
+[[ -n $input && $seconds =~ ^[1-9][0-9]{0,3}$ && $# -gt 0 ]] || usage
+[[ -f $input && -r $input ]] || refuse "not a readable file: $input"
+
+# bwrap passes open descriptors through, and one is enough to reach a host file.
+for fd in /proc/self/fd/*; do
+  fd=${fd##*/}
+  if (( fd > 2 && fd != 255 )); then
+    exec {fd}>&-
+  fi
+done
+
+command_path=$(type -P -- "$1") || refuse "command not found: $1"
+shift
+binds=()
+if [[ $command_path != /usr/* ]]; then
+  binds+=(--ro-bind "$(realpath -- "$command_path")" /decoder)
+  command_path=/decoder
+fi
+
+# Decoders read the extension as a format hint. The rest of the name is
+# untrusted and can hold characters they expand, so it stays outside.
+extension='\.[A-Za-z0-9]{1,8}$'
+inside_input=/in/media
+[[ ${input##*/} =~ $extension ]] && inside_input+=${BASH_REMATCH[0]}
+inside_output=""
+staging=""
+if [[ -n $output ]]; then
+  [[ $output == */* ]] || output="./$output"
+  inside_output=/out/media
+  [[ ${output##*/} =~ $extension ]] && inside_output+=${BASH_REMATCH[0]}
+  # Beside the destination, so publishing is a rename.
+  staging=$(mktemp -d -- "${output%/*}/.decode-XXXXXX") || refuse "cannot write beside $output"
+  trap 'rm -rf -- "$staging"' EXIT
+  trap 'exit 143' TERM
+  trap 'exit 130' INT
+  trap 'exit 129' HUP
+  binds+=(--bind "$staging" /out)
+fi
+
+arguments=()
+for argument in "$@"; do
+  argument=${argument//"{in}"/"$inside_input"}
+  [[ -z $output ]] || argument=${argument//"{out}"/"$inside_output"}
+  arguments+=("$argument")
+done
+
+# A log file or terminal handed over as stdout could be reopened for reading
+# through /proc/self/fd, so anything but a pipe is relayed.
+relays=()
+needs_relay() {
+  [[ ! -p /proc/self/fd/$1 && ! /proc/self/fd/$1 -ef /dev/null ]]
+}
+if needs_relay 1; then
+  exec {out_fd}> >(exec cat)
+  relays+=("$!")
+else
+  exec {out_fd}>&1
+fi
+if needs_relay 2; then
+  exec {err_fd}> >(exec cat >&2)
+  relays+=("$!")
+else
+  exec {err_fd}>&2
+fi
+
+# Limits are set inside, where the process limit counts only the sandbox.
+# Bash stays as PID 1: when it exits the kernel has already killed every other
+# process in the sandbox, so nothing can alter the output once it is checked.
+# setpriv restores the parent-death signal that --die-with-parent arms, which
+# AppArmor clears when it switches profile on exec. Without it a hung decoder
+# outlives its timeout.
+limits='ulimit -c 0 && ulimit -v 4194304 && ulimit -f 262144 && ulimit -n 256 && ulimit -u 256 && ulimit -t "$1" || exit 125
+shift
+"$@"
+exit $?'
+
+report=$(
+  timeout -k 1 "$seconds" bwrap \
+    --unshare-all --unshare-user --disable-userns --uid 65534 --gid 65534 --hostname sandbox \
+    --die-with-parent --new-session --as-pid-1 --cap-drop ALL \
+    --clearenv --setenv PATH /usr/bin --setenv HOME /tmp --setenv LANG C.UTF-8 --setenv MALLOC_ARENA_MAX 4 \
+    "${settings[@]}" \
+    --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
+    --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache --ro-bind-try /etc/fonts /etc/fonts \
+    --ro-bind-try /etc/ImageMagick-7 /etc/ImageMagick-7 \
+    --proc /proc --dev /dev --remount-ro /dev --size 268435456 --tmpfs /tmp \
+    --ro-bind "$input" "$inside_input" "${binds[@]}" --remount-ro / --chdir /tmp \
+    --json-status-fd 3 \
+    -- /usr/bin/setpriv --pdeathsig KILL /usr/bin/bash -c "$limits" sandbox "$(( seconds * 4 ))" "$command_path" "${arguments[@]}" \
+    3>&1 </dev/null >&"$out_fd" 2>&"$err_fd" {out_fd}>&- {err_fd}>&-
+)
+status=$?
+
+exec {out_fd}>&- {err_fd}>&-
+(( ${#relays[@]} == 0 )) || wait "${relays[@]}"
+
+# bwrap reports an exit code only for a command it managed to start; its own
+# failures exit 1 like a decoder's would.
+if (( status != 124 && status != 137 )) && [[ $report != *'"exit-code"'* ]]; then
+  refuse "the sandbox could not start"
+fi
+
+if (( status == 0 )) && [[ -n $output ]]; then
+  staged="$staging/${inside_output##*/}"
+  # A symlink here would point the caller at a host file of the decoder's choice.
+  if [[ -L $staged || ! -f $staged || ! -s $staged ]]; then
+    echo "omarchy-decode-sandbox: the decoder wrote no output" >&2
+    exit 1
+  fi
+  # An omitted "who" applies the umask.
+  chmod =rw -- "$staged" && mv -fT -- "$staged" "$output" || exit 125
+fi
+
+exit "$status"
