@@ -89,3 +89,19 @@ bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
 grep -Fxq '{invalid json' "$OPENCODE_CONFIG_DIR/cli.json" ||
   fail "theme sync leaves an unparseable cli.json alone" "$(<"$OPENCODE_CONFIG_DIR/cli.json")"
 pass "theme sync skips an unparseable cli.json without failing"
+
+# A trailing comma followed by a comment is still a trailing comma.
+printf '{\n  "theme": {"name": "custom"},\n  "plugins": ["./herdr-opencode", /* keep this */]\n}\n' >"$OPENCODE_CONFIG_DIR/cli.json"
+bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
+jq -e '.theme.name == "omarchy" and (.plugins | length) == 2 and .plugins[0] == "./herdr-opencode"' "$OPENCODE_CONFIG_DIR/cli.json" >/dev/null ||
+  fail "theme sync activates past a trailing comma and comment" "$(<"$OPENCODE_CONFIG_DIR/cli.json")"
+pass "theme sync activates past a trailing comma followed by a comment"
+
+# An already-registered cli.json is left byte-for-byte alone on later
+# switches, comments and commented-out entries included.
+printf '{\n  // "plugins": ["./disabled-later"],\n  "theme": {"name": "omarchy"},\n  "plugins": ["./herdr-opencode", "%s/omarchy-theme"]\n}\n' "$OPENCODE_CONFIG_DIR" >"$OPENCODE_CONFIG_DIR/cli.json"
+cp "$OPENCODE_CONFIG_DIR/cli.json" "$test_dir/cli.before"
+bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
+cmp "$test_dir/cli.before" "$OPENCODE_CONFIG_DIR/cli.json" ||
+  fail "theme sync leaves an already-registered cli.json untouched" "$(<"$OPENCODE_CONFIG_DIR/cli.json")"
+pass "theme sync preserves comments when cli.json is already registered"
