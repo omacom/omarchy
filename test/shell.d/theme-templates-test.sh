@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -41,7 +42,7 @@ printf 'no newline {{ accent }}' >"$themed/tail.txt.tpl"
 # Function arguments may be separated by any whitespace, tabs included.
 printf '{{ mix\tbackground accent 30%% }} {{\tmix_rgb red\tblue 50%%\t}} {{ gradient_start\thyprland_active_border accent }}\n' >"$themed/tabs.txt.tpl"
 
-HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-theme-set-templates"
 
 # Expected values were produced by the sed-based renderer this replaced, so
 # every theme keeps rendering byte for byte the same.
@@ -134,7 +135,7 @@ ln -s "$test_tmp/gone/omacalc.svg" "$apps/omacalc.svg"
 mkdir -p "$test_tmp/stubs"
 printf '#!/bin/bash\nexit 0\n' >"$test_tmp/stubs/omarchy-notification-send"
 chmod +x "$test_tmp/stubs/omarchy-notification-send"
-icons() { HOME="$home" XDG_DATA_HOME="$home/.local/share" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stubs:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-$1" "${@:2}"; }
+icons() { HOME="$home" XDG_DATA_HOME="$home/.local/share" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stubs:$PATH" "$ROOT/bin/omarchy-$1" "${@:2}"; }
 set_icons() { icons theme-set-icons; }
 set_icons
 for tpl in "$ROOT"/icons/papercraft/*.tpl; do
@@ -323,7 +324,7 @@ fi 9>"$state/.icons.lock"
 echo going
 SH
 chmod +x "$test_tmp/racing/omarchy-icons-current"
-HOME="$home" XDG_DATA_HOME="$home/.local/share" OMARCHY_PATH="$ROOT" PATH="$test_tmp/racing:$test_tmp/stubs:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-icons-remove" Going >/dev/null
+HOME="$home" XDG_DATA_HOME="$home/.local/share" OMARCHY_PATH="$ROOT" PATH="$test_tmp/racing:$test_tmp/stubs:$PATH" "$ROOT/bin/omarchy-icons-remove" Going >/dev/null
 for _ in {1..40}; do
   [[ $(cat "$state/icons.name" 2>/dev/null) == "arcade" ]] && break
   sleep 0.05
@@ -357,7 +358,7 @@ shell={{ shell_gradient hyprland_active_border blue }}
 start={{ gradient_start hyprland_active_border blue }}
 literal={{ gradient_start hyprland_active_border 0xff112233 }}
 EOF
-HOME="$empty_home" XDG_STATE_HOME="$empty_home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+HOME="$empty_home" XDG_STATE_HOME="$empty_home/.local/state" OMARCHY_PATH="$ROOT" \
   "$ROOT/bin/omarchy-theme-set-templates" 2>"$test_tmp/empty.err"
 [[ ! -s $test_tmp/empty.err ]] ||
   fail "empty theme colors render without errors" "$(cat "$test_tmp/empty.err")"
@@ -375,7 +376,7 @@ pass "empty theme colors fall back cleanly in gradient helpers"
 # An empty fallback alias keeps the literal name, as a missing fallback does.
 printf 'background = "#111111"\nforeground = "#eeeeee"\n' >"$empty_next/colors.toml"
 printf '{{ gradient_start missing_border accent }}\n' >"$empty_themed/empty-alias.txt.tpl"
-HOME="$empty_home" XDG_STATE_HOME="$empty_home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+HOME="$empty_home" XDG_STATE_HOME="$empty_home/.local/state" OMARCHY_PATH="$ROOT" \
   "$ROOT/bin/omarchy-theme-set-templates" 2>"$test_tmp/empty-alias.err"
 [[ ! -s $test_tmp/empty-alias.err ]] || fail "an empty fallback alias renders without errors" "$(cat "$test_tmp/empty-alias.err")"
 [[ $(<"$empty_next/empty-alias.txt") == "accent" ]] || fail "an empty fallback alias keeps its literal name"
