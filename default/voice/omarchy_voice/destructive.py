@@ -459,8 +459,20 @@ def _text(invocation: str, english: str, *args: str, language: str = "") -> str:
   return re.sub(r"%([1-9])", lambda match: args[int(match[1]) - 1], english)
 
 
+def _target_path(path: Path) -> Path:
+  if ".." not in path.parts:
+    return path
+  # Follow links before stepping up, but keep the final link that rm would unlink.
+  try:
+    return path.resolve(strict=True) if path.name == ".." else path.parent.resolve(strict=True) / path.name
+  except OSError:
+    return path
+
+
 def _spoken_path(path: Path, folder: Path, text: Callable[..., str]) -> str:
   home = Path.home()
+  if not path.is_relative_to(home):
+    home = home.resolve()
   if path == home:
     return text("omarchy-i18n voice.confirmHome", "your home folder")
   if path.is_relative_to(home):
@@ -478,7 +490,9 @@ def _describe(action: Action, directory: str, text: Callable[..., str]) -> str:
     folder = Path(directory)
     if any(target.startswith("~") or re.search(r"[$`*?{}\[\]]", target) for target in targets):
       return text(*_ACTION_TEXT["unknown"])
-    paths = tuple(folder / path for path in targets)
+    paths = tuple(_target_path(folder / path) for path in targets)
+    if any(_redact_secrets(str(path)) != str(path) for path in paths):
+      return text(*_ACTION_TEXT["unknown"])
     if kind == "deleteParents" and len(paths) == 1:
       return text("omarchy-i18n voice.confirmDeleteParents", "delete %1 and its empty parent folders", _spoken_path(paths[0], folder, text))
     if kind == "deleteParents" and len(paths) > 1:

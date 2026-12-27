@@ -1998,6 +1998,16 @@ for secret in ("'TOKEN='fixture", "'TOKEN=fix'ture", '"TOKEN=fix' + "\\\n" + 'tu
 home = tmp / "voice-home"
 downloads = home / "Downloads"
 (downloads / "old-builds").mkdir(parents=True)
+(home / "Documents").mkdir()
+(home / "projects/work").mkdir(parents=True)
+(downloads / "link").symlink_to(home / "projects/work")
+(home / "projects/old").symlink_to(home / "Documents")
+(home / "token=private/work").mkdir(parents=True)
+(downloads / "private").symlink_to(home / "token=private/work")
+alias = tmp / "home-link"
+alias.symlink_to(home)
+with patch.object(Path, "home", return_value=alias):
+  assert destructive.question("rm -r ../Documents", str(alias / "Downloads")) == "Are you sure you want to delete the folder Documents? Say yes to proceed."
 with patch.object(Path, "home", return_value=home):
   for assignment in empty_credentials:
     command = f"env {assignment} rm -rf -- 'old builds'"
@@ -2007,6 +2017,10 @@ with patch.object(Path, "home", return_value=home):
     (downloads / f"draft{index}").touch()
   for command, action in {
     "rm -r old-builds": "delete the folder Downloads/old-builds",
+    "rm -r ../Documents": "delete the folder Documents",
+    "rm -r link/../old": "delete projects/old",
+    "find link/.. -delete": "delete matching files in projects",
+    "find private/.. -delete": "run this command",
     "rm -- draft": "delete Downloads/draft",
     "rmdir -vp -- staging/empty": "delete Downloads/staging/empty and its empty parent folders",
     "rmdir --parents one/empty two/empty": "delete the listed paths and their empty parent folders",
