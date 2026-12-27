@@ -98,6 +98,11 @@ ShellRoot {
       check(view.layout.dim === 1 && view.layout.blur === 1, where + ": numbers are clamped")
       check(find(view, "lockField").parent.children.length > 0 && view.inputEnabled, where + ": the field still takes a password")
 
+      Style.fontOverrides = { heading: 400 }
+      view.shellValues = { "lock-screen.field": positions[(s * 2) % 9] }
+      check(inside(view, box(view, "lockField")), where + ": huge text leaves the field on screen")
+      Style.fontOverrides = {}
+
       view.shellValues = { "lock-screen.clock": "top" }
       view.loadBackground = false
       check(!find(view, "lockDecorations").active, where + ": nothing is drawn while the lock is not showing")

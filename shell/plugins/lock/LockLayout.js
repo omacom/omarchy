@@ -54,7 +54,9 @@ function parse(values) {
 // cell of its own, such as a portrait display, has a single column instead, and
 // one too short to stack a clock above it has a single row.
 function grid(width, height, fieldWidth, fieldHeight, minMargin) {
-  var margin = Math.max(minMargin, Math.round(Math.min(width, height) * 0.06))
+  // Never so wide that the field has no room, however large a theme's text is.
+  var room = Math.max(0, Math.min((width - fieldWidth) / 2, (height - fieldHeight) / 2))
+  var margin = Math.min(room, Math.max(minMargin, Math.round(Math.min(width, height) * 0.06)))
   var gap = 24
   var third = (width - 2 * margin - 2 * gap) / 3
   var single = third < fieldWidth
