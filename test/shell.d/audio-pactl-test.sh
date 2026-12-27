@@ -156,112 +156,95 @@ mkdir -p "$work/slow"
 cat >"$work/slow/pactl" <<'SH'
 #!/bin/bash
 sleep 0.02
+if [[ $1 == "${BLOCK:-}" ]]; then
+  touch "$GATE/entered"
+  for ((i = 0; i < 500; i++)); do
+    [[ ! -e $GATE/release ]] || break
+    sleep 0.01
+  done
+  [[ -e $GATE/release && $GATE == */success ]] || exit 1
+fi
 case "$*" in
-  "get-default-sink") echo "alsa_output.speakers" ;;
-  "get-sink-volume "*)
-    if [[ -n ${READ_GATE:-} ]]; then
-      touch "$READ_GATE/entered"
-      for ((i = 0; i < 500; i++)); do
-        [[ ! -e $READ_GATE/release ]] || exit 1
-        sleep 0.01
-      done
-      exit 1
-    fi
-    echo "Volume: front-left: 0 /  $(<"$VOLUME")% / 0 dB"
-    ;;
-  "set-sink-volume "*)
-    if [[ -n ${WRITE_GATE:-} ]]; then
-      touch "$WRITE_GATE/entered"
-      for ((i = 0; i < 500; i++)); do
-        [[ ! -e $WRITE_GATE/release ]] || exit 1
-        sleep 0.01
-      done
-      exit 1
-    fi
-    echo "${3%\%}" >"$VOLUME"
-    ;;
+  "get-default-sink") echo "${OUTPUT:-alsa_output.speakers_1}" ;;
+  "get-sink-volume "*) echo "Volume: front-left: 0 /  $(<"$VOLUME")% / 0 dB" ;;
+  "set-sink-volume "*) echo "${3%\%}" >"$VOLUME" ;;
   "get-sink-mute "*) echo "Mute: no" ;;
 esac
 SH
 chmod +x "$work/slow/pactl"
-echo 50 >"$work/volume"
 (
-  export PATH="$work/slow:$PATH" VOLUME="$work/volume"
+  export PATH="$work/slow:$PATH" VOLUME="$work/volume" XDG_RUNTIME_DIR="$work/slow"
+  echo 50 >"$VOLUME"
   for _ in {1..10}; do
-    omarchy-audio-output-volume -1 >/dev/null 2>&1 &
+    omarchy-audio-output-volume -1 &
+    pids+=("$!")
     sleep 0.01
   done
-  wait
-)
-[[ $(<"$work/volume") == 40 ]] ||
-  fail 'audio-output-volume applies every step of a held key' "ten -1 steps from 50 left $(<"$work/volume")"
-pass 'audio-output-volume applies every step of a held key'
-
-# A failed holder must not leave other presses queued for an unrelated key.
-echo 50 >"$work/volume"
-mkdir "$work/read-gate"
-(
-  export PATH="$work/slow:$PATH" VOLUME="$work/volume"
-  READ_GATE="$work/read-gate" omarchy-audio-output-volume -1 >/dev/null 2>&1 &
-  holder=$!
-  for ((i = 0; i < 500; i++)); do
-    [[ ! -e $work/read-gate/entered ]] || break
-    sleep 0.01
+  for pid in "${pids[@]}"; do
+    wait "$pid" || fail 'audio-output-volume finishes each held key step'
   done
-  if [[ ! -e $work/read-gate/entered ]]; then
-    touch "$work/read-gate/release"
-    wait "$holder" || true
-    fail 'audio-output-volume reaches the failed read'
-  fi
-  omarchy-audio-output-volume -5 >/dev/null 2>&1
-  touch "$work/read-gate/release"
-  if wait "$holder"; then
-    fail 'audio-output-volume reports a failed volume read'
-  fi
-  omarchy-audio-output-volume +1 >/dev/null 2>&1
-)
-[[ $(<"$work/volume") == 51 ]] ||
-  fail 'audio-output-volume discards stale steps after a failed read' "expected 51, got $(<"$work/volume")"
-pass 'audio-output-volume discards stale steps after a failed read'
+  [[ $(<"$VOLUME") == 40 ]] ||
+    fail 'audio-output-volume applies every step of a held key' "ten -1 steps from 50 left $(<"$VOLUME")"
+  pass 'audio-output-volume applies every step of a held key'
 
-echo 50 >"$work/volume"
-mkdir "$work/write-gate"
-(
-  export PATH="$work/slow:$PATH" VOLUME="$work/volume"
-  WRITE_GATE="$work/write-gate" omarchy-audio-output-volume -1 >/dev/null 2>&1 &
-  holder=$!
-  for ((i = 0; i < 500; i++)); do
-    [[ ! -e $work/write-gate/entered ]] || break
-    sleep 0.01
+  echo 120 >"$VOLUME"
+  omarchy-audio-output-volume -1
+  [[ $(<"$VOLUME") == 119 ]] ||
+    fail 'audio-output-volume lowers boosted volume gradually' "expected 119, got $(<"$VOLUME")"
+  pass 'audio-output-volume lowers boosted volume gradually'
+
+  pending_files=("$XDG_RUNTIME_DIR"/omarchy-audio-output-volume.*.pending)
+  pending=${pending_files[0]}
+  [[ -f $pending ]] || fail 'audio-output-volume created the pending file for the test'
+  echo 50 >"$VOLUME"
+  echo -5 >"$pending"
+  omarchy-audio-output-volume +08
+  [[ $(<"$VOLUME") == 58 ]] ||
+    fail 'audio-output-volume ignores steps from a dead holder' "expected 58, got $(<"$VOLUME")"
+  pass 'audio-output-volume applies a padded decimal step after an interrupted adjustment'
+
+  for operation in get-sink-volume set-sink-volume success; do
+    echo 50 >"$VOLUME"
+    export GATE="$work/$operation"
+    mkdir "$GATE"
+    block=$operation
+    [[ $operation != "success" ]] || block=get-sink-volume
+    BLOCK="$block" omarchy-audio-output-volume -2 >"$work/holder.log" 2>&1 &
+    holder=$!
+    for ((i = 0; i < 500; i++)); do
+      [[ ! -e $GATE/entered ]] || break
+      sleep 0.01
+    done
+    [[ -e $GATE/entered ]] || fail "audio-output-volume reaches $block" "$(<"$work/holder.log")"
+
+    if [[ $operation == "success" ]]; then
+      # A second output whose name differs only by punctuation must move immediately.
+      echo 60 >"$work/other"
+      OUTPUT=alsa_output.speakers:1 VOLUME="$work/other" omarchy-audio-output-volume -5
+      [[ $(<"$work/other") == 55 ]] || fail 'audio-output-volume separates outputs'
+      pass 'audio-output-volume separates outputs'
+
+      # Corrupt the live queue, then add a real keypress while the holder is blocked.
+      printf 'a[$(touch %s)]\n' "$work/ran" >"$pending"
+      omarchy-audio-output-volume +1
+      touch "$GATE/release"
+      wait "$holder" || fail 'audio-output-volume finishes after a malformed total'
+      [[ ! -e $work/ran ]] || fail 'audio-output-volume never evaluates a tampered pending file'
+      [[ $(<"$VOLUME") == 49 ]] || fail 'audio-output-volume applies +1 after a malformed total' "expected 49, got $(<"$VOLUME")"
+      pass 'audio-output-volume ignores a malformed total and applies the next step'
+    else
+      omarchy-audio-output-volume -5
+      touch "$GATE/release"
+      if wait "$holder"; then
+        fail "audio-output-volume reports a failed $operation"
+      fi
+      omarchy-audio-output-volume +1
+      [[ $(<"$VOLUME") == 51 ]] ||
+        fail "audio-output-volume discards stale steps after a failed $operation" "expected 51, got $(<"$VOLUME")"
+      pass "audio-output-volume discards stale steps after a failed $operation"
+    fi
   done
-  if [[ ! -e $work/write-gate/entered ]]; then
-    touch "$work/write-gate/release"
-    wait "$holder" || true
-    fail 'audio-output-volume reaches the failed write'
-  fi
-  omarchy-audio-output-volume -5 >/dev/null 2>&1
-  touch "$work/write-gate/release"
-  if wait "$holder"; then
-    fail 'audio-output-volume reports a failed volume write'
-  fi
-  omarchy-audio-output-volume +1 >/dev/null 2>&1
 )
-[[ $(<"$work/volume") == 51 ]] ||
-  fail 'audio-output-volume discards stale steps after a failed write' "expected 51, got $(<"$work/volume")"
-pass 'audio-output-volume discards stale steps after a failed write'
-
-echo 120 >"$work/volume"
-PATH="$work/slow:$PATH" VOLUME="$work/volume" omarchy-audio-output-volume -1 >/dev/null 2>&1
-[[ $(<"$work/volume") == 119 ]] ||
-  fail 'audio-output-volume lowers boosted volume gradually' "expected 119, got $(<"$work/volume")"
-pass 'audio-output-volume lowers boosted volume gradually'
-
-# The pending total is read back from a file; only a plain number may reach
-# arithmetic, which would otherwise run a command substitution inside it.
-printf 'a[$(touch %s)]\n' "$work/ran" >"$work/omarchy-audio-output-volume.alsa_output.speakers.pending"
-omarchy-audio-output-volume +1 >/dev/null 2>&1 || true
-[[ ! -e $work/ran ]] || fail 'audio-output-volume never evaluates a tampered pending file'
-pass 'audio-output-volume never evaluates a tampered pending file'
 
 : >"$CALLS"
 SINK_VOLUME='Volume: front-left: 32768 /  50% / -18.06 dB,   front-right: 52428 /  80% / -5.81 dB' \

@@ -108,17 +108,7 @@ read_pending() {
   fi
 }
 
-# Clears failed work before letting the apply lock go, so a later press neither
-# replays the old steps nor strands its own.
-abandon_steps() {
-  flock "$pending_fd"
-  printf '0\n' >"$pending_file"
-  flock -u "$apply_fd"
-  flock -u "$pending_fd"
-  exit 1
-}
-
-runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"
+runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$UID}"
 
 if [[ $action == "mute-toggle" ]]; then
   debounce_file="$runtime_dir/omarchy-audio-output-volume-mute-toggle.last"
@@ -138,44 +128,39 @@ if [[ $action == "mute-toggle" ]]; then
   else
     show_osd
   fi
-elif [[ $action =~ ^[+-][0-9]+$ ]]; then
-  # Key repeat starts runs faster than one finishes, and each run reads the
-  # volume and writes it back. So every run adds its step to a pending total,
-  # and only the run holding the apply lock reads and writes the volume. It
-  # lets the lock go only once the total is empty, both under the pending lock,
-  # so no step is left behind. Each output keeps its own total, so a step
-  # always lands on the output it was pressed for.
-  state="$runtime_dir/omarchy-audio-output-volume.${sink//[^A-Za-z0-9._-]/_}"
+elif [[ $action =~ ^([+-])([0-9]+)$ ]]; then
+  step=$((${BASH_REMATCH[1]}10#${BASH_REMATCH[2]}))
+  # Sink names can contain punctuation and need to fit in a single filename.
+  key=$(sha256sum <<<"$sink") || exit 1
+  state="$runtime_dir/omarchy-audio-output-volume.${key%% *}"
   pending_file="$state.pending"
-  exec {pending_fd}>"$state.pending.lock" {apply_fd}>"$state.apply.lock"
+  exec {pending_fd}<>"$pending_file" {apply_fd}>"$state.apply.lock" || exit 1
 
-  applying=false
-  flock "$pending_fd"
-  pending=$(read_pending)
-  printf '%s\n' $((pending + action)) >"$pending_file"
-  flock -n "$apply_fd" && applying=true
-  flock -u "$pending_fd"
+  # Only queue behind a live holder. A new holder discards any steps left by
+  # an interrupted adjustment before accepting more presses.
+  flock "$pending_fd" || exit 1
+  if flock -n "$apply_fd"; then
+    while true; do
+      printf '0\n' >"$pending_file" || exit 1
+      flock -u "$pending_fd" || exit 1
 
-  while [[ $applying == "true" ]]; do
-    flock "$pending_fd"
-    step=$(read_pending)
-    printf '0\n' >"$pending_file"
-    if ((step == 0)); then
-      flock -u "$apply_fd"
-      applying=false
-    fi
-    flock -u "$pending_fd"
-
-    if ((step != 0)); then
       if ! read_volume; then
         echo "Could not read volume for $sink." >&2
-        abandon_steps
+        exit 1
       fi
-
-      apply_step "$step" || abandon_steps
+      apply_step "$step" || exit 1
       show_osd
-    fi
-  done
+
+      flock "$pending_fd" || exit 1
+      step=$(read_pending)
+      ((step != 0)) || break
+    done
+    # Release while still holding the pending lock so no press is stranded.
+    flock -u "$apply_fd"
+  else
+    pending=$(read_pending)
+    printf '%s\n' "$((pending + step))" >"$pending_file"
+  fi
 else
   echo "Unknown volume action: $action"
   exit 1
