@@ -10,5 +10,5 @@ BarIndicator {
   activeTooltipText: I18n.t("bar.stopDictation")
   revealWhenInactive: false
 
-  onPressed: if (bar) bar.run("omarchy-dictation stop")
+  onPressed: if (bar) bar.run("omarchy-dictation-dictate stop")
 }
