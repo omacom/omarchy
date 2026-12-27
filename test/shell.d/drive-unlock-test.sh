@@ -139,7 +139,7 @@ printf "InterfacesAdded (objectpath '%s', {})\n" "$TEST_OBJECT"
 if [[ -n ${TEST_EXPECT_MOUNT:-} ]]; then
   while [[ ! -e $TEST_LOG.mounted ]]; do sleep 0.05; done
 else
-  sleep 0.2
+  while [[ ! -e $TEST_LOG.checked ]]; do sleep 0.05; done
 fi
 STUB
 
@@ -148,8 +148,14 @@ STUB
 [[ $1 == get-property ]] || exit 0
 case $5 in
   CryptoBackingDevice) printf 'o "/"\n' ;;
-  HintAuto) printf 'b false\nb false\nb %s\ns "%s"\n' "$TEST_HINT_SYSTEM" "$TEST_ID_TYPE" ;;
-  MountPoints) printf 'aay 0\n' ;;
+  HintAuto)
+    printf 'b false\nb false\nb %s\ns "%s"\n' "$TEST_HINT_SYSTEM" "$TEST_ID_TYPE"
+    touch "$TEST_LOG.checked"
+    ;;
+  MountPoints)
+    touch "$TEST_LOG.mounting"
+    printf 'aay 0\n'
+    ;;
 esac
 STUB
 
@@ -160,31 +166,31 @@ touch "$TEST_LOG.mounted"
 STUB
   chmod +x "$fake_bin/gdbus" "$fake_bin/busctl" "$fake_bin/udisksctl"
 
-  rm -f "$test_tmp/calls.log.mounted"
-  : >"$test_tmp/calls.log"
-  TEST_LOG="$test_tmp/calls.log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" \
+  ext4_log="$test_tmp/ext4-removable.log"
+  : >"$ext4_log"
+  TEST_LOG="$ext4_log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" \
     TEST_HINT_SYSTEM=false TEST_ID_TYPE=ext4 TEST_EXPECT_MOUNT=1 PATH="$fake_bin:$PATH" \
     timeout 8 bash "$ROOT/bin/omarchy-drive-automount" &&
-    grep -qFx "mount --no-user-interaction -b $test_device" "$test_tmp/calls.log" ||
-    fail "a non-system ext4 drive with HintAuto=false is automounted" "$(cat "$test_tmp/calls.log")"
+    grep -qFx "mount --no-user-interaction -b $test_device" "$ext4_log" ||
+    fail "a non-system ext4 drive with HintAuto=false is automounted" "$(cat "$ext4_log")"
   pass "a non-system ext4 drive with HintAuto=false is automounted"
 
-  rm -f "$test_tmp/calls.log.mounted"
-  : >"$test_tmp/calls.log"
-  TEST_LOG="$test_tmp/calls.log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" \
+  sys_ext4_log="$test_tmp/ext4-system.log"
+  : >"$sys_ext4_log"
+  TEST_LOG="$sys_ext4_log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" \
     TEST_HINT_SYSTEM=true TEST_ID_TYPE=ext4 PATH="$fake_bin:$PATH" \
     timeout 8 bash "$ROOT/bin/omarchy-drive-automount" &&
-    [[ ! -s $test_tmp/calls.log ]] ||
-    fail "a system ext4 drive with HintAuto=false is not automounted" "$(cat "$test_tmp/calls.log")"
+    [[ -e $sys_ext4_log.checked && ! -e $sys_ext4_log.mounting && ! -s $sys_ext4_log ]] ||
+    fail "a system ext4 drive with HintAuto=false is not automounted" "$(cat "$sys_ext4_log")"
   pass "a system ext4 drive with HintAuto=false is not automounted"
 
-  rm -f "$test_tmp/calls.log.mounted"
-  : >"$test_tmp/calls.log"
-  TEST_LOG="$test_tmp/calls.log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" \
+  vfat_log="$test_tmp/vfat-removable.log"
+  : >"$vfat_log"
+  TEST_LOG="$vfat_log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" \
     TEST_HINT_SYSTEM=false TEST_ID_TYPE=vfat PATH="$fake_bin:$PATH" \
     timeout 8 bash "$ROOT/bin/omarchy-drive-automount" &&
-    [[ ! -s $test_tmp/calls.log ]] ||
-    fail "a non-ext drive with HintAuto=false is not automounted" "$(cat "$test_tmp/calls.log")"
+    [[ -e $vfat_log.checked && ! -e $vfat_log.mounting && ! -s $vfat_log ]] ||
+    fail "a non-ext drive with HintAuto=false is not automounted" "$(cat "$vfat_log")"
   pass "a non-ext drive with HintAuto=false is not automounted"
 fi
 
