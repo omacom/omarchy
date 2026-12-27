@@ -44,6 +44,7 @@ elif [[ \$1 == "-j" && \$2 == "layers" ]]; then
   else
     echo '{}'
   fi
+  exit 0
 elif [[ \$1 == "-j" && \$2 == "activewindow" ]]; then
   printf 'hyprctl-activewindow\n' >>"$log"
   active=\${TEST_ACTIVE_WINDOW:-}
