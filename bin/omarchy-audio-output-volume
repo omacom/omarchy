@@ -108,6 +108,16 @@ read_pending() {
   fi
 }
 
+# Clears failed work before letting the apply lock go, so a later press neither
+# replays the old steps nor strands its own.
+abandon_steps() {
+  flock "$pending_fd"
+  printf '0\n' >"$pending_file"
+  flock -u "$apply_fd"
+  flock -u "$pending_fd"
+  exit 1
+}
+
 runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"
 
 if [[ $action == "mute-toggle" ]]; then
@@ -159,14 +169,10 @@ elif [[ $action =~ ^[+-][0-9]+$ ]]; then
     if ((step != 0)); then
       if ! read_volume; then
         echo "Could not read volume for $sink." >&2
-        flock "$pending_fd"
-        printf '0\n' >"$pending_file"
-        flock -u "$apply_fd"
-        flock -u "$pending_fd"
-        exit 1
+        abandon_steps
       fi
 
-      apply_step "$step" || exit 1
+      apply_step "$step" || abandon_steps
       show_osd
     fi
   done

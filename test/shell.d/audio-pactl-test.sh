@@ -169,7 +169,17 @@ case "$*" in
     fi
     echo "Volume: front-left: 0 /  $(<"$VOLUME")% / 0 dB"
     ;;
-  "set-sink-volume "*) echo "${3%\%}" >"$VOLUME" ;;
+  "set-sink-volume "*)
+    if [[ -n ${WRITE_GATE:-} ]]; then
+      touch "$WRITE_GATE/entered"
+      for ((i = 0; i < 500; i++)); do
+        [[ ! -e $WRITE_GATE/release ]] || exit 1
+        sleep 0.01
+      done
+      exit 1
+    fi
+    echo "${3%\%}" >"$VOLUME"
+    ;;
   "get-sink-mute "*) echo "Mute: no" ;;
 esac
 SH
@@ -213,6 +223,32 @@ mkdir "$work/read-gate"
 [[ $(<"$work/volume") == 51 ]] ||
   fail 'audio-output-volume discards stale steps after a failed read' "expected 51, got $(<"$work/volume")"
 pass 'audio-output-volume discards stale steps after a failed read'
+
+echo 50 >"$work/volume"
+mkdir "$work/write-gate"
+(
+  export PATH="$work/slow:$PATH" VOLUME="$work/volume"
+  WRITE_GATE="$work/write-gate" omarchy-audio-output-volume -1 >/dev/null 2>&1 &
+  holder=$!
+  for ((i = 0; i < 500; i++)); do
+    [[ ! -e $work/write-gate/entered ]] || break
+    sleep 0.01
+  done
+  if [[ ! -e $work/write-gate/entered ]]; then
+    touch "$work/write-gate/release"
+    wait "$holder" || true
+    fail 'audio-output-volume reaches the failed write'
+  fi
+  omarchy-audio-output-volume -5 >/dev/null 2>&1
+  touch "$work/write-gate/release"
+  if wait "$holder"; then
+    fail 'audio-output-volume reports a failed volume write'
+  fi
+  omarchy-audio-output-volume +1 >/dev/null 2>&1
+)
+[[ $(<"$work/volume") == 51 ]] ||
+  fail 'audio-output-volume discards stale steps after a failed write' "expected 51, got $(<"$work/volume")"
+pass 'audio-output-volume discards stale steps after a failed write'
 
 echo 120 >"$work/volume"
 PATH="$work/slow:$PATH" VOLUME="$work/volume" omarchy-audio-output-volume -1 >/dev/null 2>&1
