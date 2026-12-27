@@ -149,6 +149,7 @@ assert_input "explicit bd variant is preserved" "[us,bd] [,basic] [$toggle_optio
 XKBVARIANT=,basic
 '
 TEST_INPUT_PREFERENCE=$'INPUT_METHOD=none\nXKB_LAYOUT=bd:probhat\n' assert_input "Bengali Probhat selection gets probhat behind US on the desktop" "[us,bd] [,probhat] [$toggle_options]" $'XKBLAYOUT=us\n'
+TEST_INPUT_PREFERENCE=$'INPUT_METHOD=none\nXKB_LAYOUT=bd:basic\n' assert_input "Bengali basic selection keeps basic behind US on the desktop" "[us,bd] [,basic] [$toggle_options]" $'XKBLAYOUT=us\n'
 TEST_INPUT_PREFERENCE=$'INPUT_METHOD=none\nXKB_LAYOUT=bd\n' assert_input "plain bd selection defaults to probhat behind US on the desktop" "[us,bd] [,probhat] [$toggle_options]" $'XKBLAYOUT=us\n'
 
 caps=$(xkbcli compile-keymap --include "$ROOT/etc/xkb" --include-defaults --layout us,ru --options omarchy:shift_caps_compose | grep -A5 'key <CAPS>')
