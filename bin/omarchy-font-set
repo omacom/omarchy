@@ -9,6 +9,11 @@ usage() {
   echo "Usage: omarchy-font-set <font-name>"
 }
 
+if (( $# != 1 )); then
+  usage >&2
+  exit 1
+fi
+
 font_name="${1:-}"
 
 case "$font_name" in

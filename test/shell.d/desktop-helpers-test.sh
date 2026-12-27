@@ -78,6 +78,25 @@ chmod +x "$tmp/list-bin/fc-list"
   fail "the font list offers single and dual width monospace fonts once each" "$(PATH="$tmp/list-bin:$PATH" "$ROOT/bin/omarchy-font-list")"
 pass "the font list offers single and dual width monospace fonts once each"
 
+# Font commands reject unexpected, empty, and extra arguments with usage on stderr.
+assert_font_rejected() {
+  local expected_usage=$1 expected_status=$2
+  shift 2
+  local status=0
+  "$@" >"$tmp/font.out" 2>"$tmp/font.err" || status=$?
+  (( status == expected_status )) && [[ ! -s $tmp/font.out && $(<"$tmp/font.err") == "$expected_usage" ]] ||
+    fail "$* rejected with usage on stderr and exit $expected_status" "status $status stdout=$(<"$tmp/font.out") stderr=$(<"$tmp/font.err")"
+}
+assert_font_rejected "Usage: omarchy-font-current" 2 "$ROOT/bin/omarchy" font current extra
+assert_font_rejected "Usage: omarchy-font-current" 2 "$ROOT/bin/omarchy" font current --bogus
+assert_font_rejected "Usage: omarchy-font-current" 2 "$ROOT/bin/omarchy-font-current" extra
+assert_font_rejected "Usage: omarchy-font-list" 2 "$ROOT/bin/omarchy-font-list" extra
+assert_font_rejected "Usage: omarchy-font-cjk [jp|kr|sc|tc|hk|default]" 1 "$ROOT/bin/omarchy-font-cjk" ""
+assert_font_rejected "Usage: omarchy-font-cjk [jp|kr|sc|tc|hk|default]" 1 "$ROOT/bin/omarchy-font-cjk" jp extra
+assert_font_rejected "Usage: omarchy-font-set <font-name>" 1 "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN" extra
+assert_font_rejected "Usage: omarchy-font-set <font-name>" 1 "$ROOT/bin/omarchy-font-set" --help extra
+pass "font commands reject unexpected and surplus arguments"
+
 # Stub gsettings and treat foot as not running for omarchy-display-text-size
 # (after omarchy-font-set has run with the original pgrep=0 stub above).
 printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/gsettings"

@@ -3,6 +3,11 @@
 # omarchy:summary=Show current monospace font
 # omarchy:examples=omarchy font current
 
+if (( $# != 0 )); then
+  echo "Usage: omarchy-font-current" >&2
+  exit 2
+fi
+
 # fontconfig is the source of truth. fc-match returns a comma-separated
 # alias list (e.g. "JetBrainsMono Nerd Font,JetBrainsMono NF") so take
 # the first entry.

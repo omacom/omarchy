@@ -10,8 +10,8 @@ set -euo pipefail
 # a CJK session language keep their own forms regardless.
 preference=${XDG_CONFIG_HOME:-$HOME/.config}/fontconfig/conf.d/50-omarchy-input-method.conf
 
-case "${1:-}" in
-"")
+case "$#:${1:-}" in
+0:)
   variant=""
   if [[ -f $preference ]]; then
     variant=$(sed -n 's|.*<family>Noto Sans CJK \([A-Z]*\)</family>.*|\1|p' "$preference" | head -n 1)
@@ -19,7 +19,7 @@ case "${1:-}" in
   variant=${variant,,}
   echo "${variant:-default}"
   ;;
-jp | kr | sc | tc | hk | default)
+1:jp | 1:kr | 1:sc | 1:tc | 1:hk | 1:default)
   /usr/bin/python3 "$OMARCHY_PATH/default/input-methods/configure.py" font "$1"
   omarchy-restart-shell
   omarchy-notification-send -g  "$(omarchy-i18n font.cjkChanged)" "$(omarchy-i18n font.restartAppsToSeeChange)"

@@ -3,6 +3,11 @@
 # omarchy:summary=List available monospace fonts
 # omarchy:examples=omarchy font list | omarchy font set "CaskaydiaMono Nerd Font"
 
+if (( $# != 0 )); then
+  echo "Usage: omarchy-font-list" >&2
+  exit 2
+fi
+
 # Dual-width fonts (spacing 90) are monospace too: their Latin glyphs are one
 # cell wide and their CJK glyphs exactly two, which is how a terminal draws CJK.
 {
