@@ -71,6 +71,17 @@ pass "refresh-config rejects paths escaping .config"
 printf -- '-- keep me\n' >"$home/.config/hypr/bindings.lua"
 rm -f "$home/.config/hypr"/bindings.lua.bak.*
 
+status=0
+HOME="$home" OMARCHY_PATH="$omarchy_path" "$ROOT/bin/omarchy-refresh-config" >"$tmpdir/out" 2>"$tmpdir/err" || status=$?
+(( status == 1 )) || fail "refresh-config rejects missing argument with exit 1" "status $status: $(cat "$tmpdir/err")"
+[[ ! -s $tmpdir/out ]] || fail "refresh-config writes nothing to stdout on missing argument" "$(cat "$tmpdir/out")"
+grep -Fq "Usage:" "$tmpdir/err" ||
+  fail "refresh-config prints usage to stderr on missing argument" "$(cat "$tmpdir/err")"
+[[ $(cat "$home/.config/hypr/bindings.lua") == "-- keep me" ]] ||
+  fail "refresh-config leaves target untouched on missing argument"
+[[ -z $(find "$home/.config/hypr" -name 'bindings.lua.bak.*' -print -quit) ]] ||
+  fail "refresh-config creates no backup on missing argument"
+
 for extra in extra-arg --help; do
   status=0
   HOME="$home" OMARCHY_PATH="$omarchy_path" "$ROOT/bin/omarchy-refresh-config" hypr/bindings.lua "$extra" >"$tmpdir/out" 2>"$tmpdir/err" || status=$?
