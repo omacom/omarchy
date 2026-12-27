@@ -1,151 +1,164 @@
-# 視窗與工作區
+# 視窗與工作空間
 
-Omarchy 是平鋪式桌面：視窗會自動排列以填滿螢幕，而不是彼此重疊，而且你能從鍵盤在視窗之間、以及工作區（虛擬桌面）之間移動。在 Omarchy 中，一切都透過鍵盤完成。_一切！_
+Omarchy 是平鋪式桌面：視窗會自動排列並填滿螢幕，而不是彼此重疊，而且你可以用鍵盤在視窗之間，以及在工作空間（虛擬桌面）之間切換。Omarchy 裡的一切都靠鍵盤操作。_一切！_
 
-系統首次啟動時，你會得到一個空白的工作區，上面有頂部列，下面有 dock，而且你可以點擊 dock 中的某個 app，或頂部列中的 Omarchy 標誌。但快速的做法是按下 `Super + Space` 顯示 Omarchy 選單，從這裡你幾乎可以做所有事情。
+系統第一次啟動時，你會看到一個空的工作空間，上面有頂部列，下面有 Dock，你可以點 Dock 裡的應用程式，或頂部列裡的 Omarchy 標誌。不過更快的作法是按下 `Super + Space` 叫出 Omarchy 選單，而且從這裡幾乎什麼都能做。
 
-![上方有頂部列、下方有已釘選 app 的 dock 的空白工作區](images/navigation-dock.webp)
+![一個空的工作空間，上方是頂部列，下方是釘選應用程式的 Dock](images/navigation-dock.webp)
 
-但 Omarchy 選單甚至不是設計來在大多數時候作為操作系統的主要方式。你還可以更快！所有最重要的 app 都直接綁定到個別的快速鍵。你用 `Super + Return` 啟動終端機，用 `Super + Shift + Return` 啟動瀏覽器。試著接連執行這兩個動作，你就會看到 Hyprland 平鋪功能的魔力：
+但 Omarchy 選單甚至不是設計來讓你大部分時間操作系統的主要方式。你還可以更快！所有最重要的應用程式都直接綁定到個別快速鍵。你用 `Super + Return` 啟動終端機，用 `Super + Shift + Return` 啟動瀏覽器。試著接連使用這兩個快速鍵，你就會看到 Hyprland 平鋪功能的魔力：
 
 ![瀏覽器和終端機並排平鋪](images/navigation-browser-terminal.webp)
 
-接著你可以按下 `Super + J`，將它們上下堆疊，而不是並排：
+接著你可以按下 `Super + J`，讓它們上下堆疊，而不是並排：
 
 ![瀏覽器堆疊在終端機上方](images/navigation-stacked.webp)
 
-再次按下 `Super + J` 可將它們恢復到並排位置。接著在瀏覽器中試著按下 `Super + Shift + Arrow Right` 來交換視窗。
+再按一次 `Super + J`，讓它們回到並排位置。接著在瀏覽器中試試 `Super + Shift + Arrow Right`，交換這些視窗。
 
-現在試著按下 `Super + Shift + T` 啟動 Activity Monitor。它會以浮動視窗的形式出現，帶有可拖曳的標題列，以及最小化、最大化、平鋪和關閉按鈕。每個浮動視窗都會有一個，無論它在哪裡。你可以使用它的平鋪按鈕或 `Super + T` 將它平鋪（再按一次則可讓它再次浮動，因為平鋪視窗沒有標題列）。現在按下 `Super + Shift + F` 開啟檔案管理員。你會得到一個整齊的四格配置：
+現在試試 `Super + Shift + T` 啟動 Activity Monitor。它會以浮動視窗出現，帶有可拖曳的標題列，以及最小化、最大化、平鋪和關閉按鈕。每個浮動視窗都有一個，不管它在哪裡。你可以用它的平鋪按鈕或 `Super + T` 讓它平鋪（再按一次就會讓它再次浮動，因為平鋪視窗沒有標題列）。現在按下 `Super + Shift + F` 開啟檔案管理器。你會得到一個整齊的四格配置：
 
-![四個平鋪視窗：瀏覽器、終端機、活動監視器和檔案管理員](images/navigation-fourway-tiling.webp)
+![四個平鋪視窗：瀏覽器、終端機、Activity Monitor 和檔案管理器](images/navigation-fourway-tiling.webp)
 
-### 四處移動
+### 移動焦點
 
-這些是你整天都會用到的快速鍵。完整清單在 [快速鍵](10-hotkeys.md) 中，按下 `Super + K` 就會在螢幕上顯示它。
+這些是你每天都會用到的快速鍵。完整清單在 [快速鍵](10-hotkeys.md)，而且 `Super + K` 會在螢幕上顯示它。
 
 | 快速鍵 | 功能 |
 | --- | --- |
-| `Super + Arrow` | 將焦點移到該方向的視窗。游標會移到它的中央，在螢幕邊緣時，焦點會繼續移到該側的螢幕 |
+| `Super + Arrow` | 將焦點移到該方向的視窗。游標會移到它的中央，而且在螢幕邊緣時，焦點會繼續移到該側的螢幕 |
 | `Super + Shift + Arrow` | 將視窗與該方向的視窗交換 |
-| `Super + 2` | 前往第二個工作區 |
-| `Super + Shift + 2` | 將焦點所在的視窗移到第二個工作區（`Super + Shift + 1` 將它移回） |
-| `Super + Shift + Alt + 2` | 將焦點所在的視窗移到第二個工作區，而不切換到該工作區 |
+| `Super + 2` | 前往第二個工作空間 |
+| `Super + Shift + 2` | 將焦點所在的視窗移到第二個工作空間（`Super + Shift + 1` 會把它移回來） |
+| `Super + Shift + Alt + 2` | 將焦點所在的視窗移到第二個工作空間，但不切換到該工作空間 |
 | `Super + W` 或 `Super + Q` | 關閉視窗 |
 | `Ctrl + Alt + Delete` | 關閉所有視窗 |
 | `Super + F` | 全螢幕 |
-| `Super + Alt + F` | 全寬，保留頂部列 |
+| `Super + Alt + F` | 全寬度，並保留頂部列 |
 | `Super + Ctrl + F` | 在視窗內全螢幕（很適合 YouTube！） |
 
-如果你按住 `Super` 並用滑鼠點擊某個視窗，你就能重新安排它的位置。如果你按住 `Super` 並使用滑鼠右鍵，你可以自由調整視窗大小。
+如果你按住 `Super` 並用滑鼠點視窗，你就能重新安排它所在的位置。如果你按住 `Super` 並使用滑鼠右鍵，你可以自由調整視窗大小。
 
-### 不只一台螢幕
+### 多個螢幕
 
-如果有不只一台螢幕，每台螢幕都有自己的 1 到 10 號工作區，而且每台螢幕的頂部列都顯示自己的工作區和目前顯示的工作區。
+使用多個螢幕時，每個螢幕都有自己的 1 到 10 號工作空間，而且每個螢幕的頂部列會顯示它自己的工作空間，以及它目前正在顯示的那一個。
 
-- `Super + 2` 前往你所在螢幕的第二個工作區。
-- `Super + Tab` 在你所在螢幕的工作區之間循環切換。
-- `Super + Shift + Ctrl + Arrows` 將你所在的視窗移到該方向的螢幕，放到它正在顯示的工作區上。
-- `Super + Shift + Alt + Arrows` 將你所在的工作區移到該方向的螢幕，如果該編號空著，它會在那裡佔用相同的編號。
+- `Super + 2` 會前往你所在螢幕的第二個工作空間。
+- `Super + Tab` 會循環切換你所在螢幕上的工作空間。
+- `Super + Shift + Ctrl + Arrows` 會將你所在的視窗移到該方向的螢幕，並放到它目前顯示的工作空間上。
+- `Super + Shift + Alt + Arrows` 會將你所在的工作空間移到該方向的螢幕，而且如果該編號空著，它會在那裡取得相同的編號。
 
-當你拔除一台螢幕時，它會保留它自己的工作區：它們會加入另一台螢幕的工作區，編號排在它已有的工作區之後，而且當該螢幕回來時，它們會回到舊的編號之下。
+當你拔除一個螢幕時，它會保留自己的工作空間：它們會加入另一個螢幕，接在它已有的工作空間編號之後，而且當螢幕回來時，會回到它們原來的編號下。
 
-### Dwindle 與滾動式版面配置
+### Dwindle 與捲動版面配置
 
-Omarchy 的預設版面配置稱為 dwindle。它讓你在單一工作區上開啟的所有視窗始終可見，即使它得因此將它們縮小。
+Omarchy 的預設版面配置叫做 dwindle。它會讓你開啟在單一工作空間上的所有視窗隨時都可見，就算必須把它們縮小也一樣。
 
-![Dwindle 版面配置中三個視窗共用一個工作區](images/navigation-dwindle-layout.webp)
+![dwindle 版面配置，三個視窗共用一個工作空間](images/navigation-dwindle-layout.webp)
 
-但你也可以選擇將工作區轉變成滾動式版面配置，其中視窗並排排列，延伸到顯示器可見邊緣之外。或者你也可以將它設為浮動式，其中視窗自由重疊，由你自己放置它們。
+但你也可以選擇將工作空間改為捲動版面配置，讓視窗並排排列，延伸到顯示器可見邊緣之外。或者你可以讓它浮動，讓視窗自由重疊，並由你自己放置它們。
 
-![滾動式版面配置中有兩個全高視窗和一則工作區版面配置已設為滾動式的工作區的通知](images/navigation-scrolling-layout.webp)
+![捲動版面配置，有兩個全高度視窗，以及一則工作空間版面配置已設為捲動的通知](images/navigation-scrolling-layout.webp)
 
-按下 `Super + L` 會將單一工作區變成浮動式，再按一次會將它變成滾動式，第三次則將它恢復到 dwindle。`Super + Alt + L` 會以相反的方向循環。
+按下 `Super + L` 會讓單一工作空間變成浮動，再按一次會讓它變成捲動，第三次按下會讓它回到 dwindle。`Super + Alt + L` 會以相反方向循環切換它們。
 
-頂部列會用其版面配置標記你所在的工作區：正方形代表 dwindle，三角形代表浮動式，圓形代表滾動式。點擊該標記也可以循環切換版面配置，具有顯示鍵的筆記型電腦上的該按鍵也可以。
+頂部列會用它的版面配置標記你所在的工作空間：方形代表 dwindle，三角形代表浮動，圓形代表捲動。點該標記也會循環切換版面配置，筆記型電腦上的顯示鍵（如果有的話）也一樣。
 
-此選擇是依工作區分別設定的，而且會持續保留。所以你可以讓工作區 1 在 dwindle 上瀏覽，工作區 2 在滾動式上寫程式，而且它們在重新啟動後會以那樣回來。
+這個選擇是依工作空間而定，而且會保留下來。所以你可以讓工作空間 1 保持 dwindle 用來瀏覽，工作空間 2 保持捲動用來寫程式，而且它們在重新啟動後會以同樣方式回來。
 
-無論如何都會浮動的視窗（你用 `Super + T` 彈出的視窗，或總是以浮動方式開啟的 app）在工作區回到平鋪式時仍會保持浮動。
+本來就會浮動的視窗（你用 `Super + T` 彈出的視窗，或永遠以浮動方式開啟的應用程式），當工作空間回到平鋪時仍會保持浮動。
 
 ### 預設版面配置
 
-新工作區，以及任何你尚未用 `Super + L` 給它自己版面配置的工作區，都使用預設版面配置。在 _Appearance > Workspace Layout_ 下選擇它：Tiling、Floating 或 Scrolling。`omarchy hyprland workspace layout default scrolling` 從終端機設定它。
+新工作空間，以及任何你尚未用 `Super + L` 給予專屬版面配置的工作空間，都會使用預設版面配置。在 _外觀 > 工作空間版面配置_ 下選擇它：平鋪、浮動或捲動。`omarchy hyprland workspace layout default scrolling` 會從終端機設定它。
 
-變更預設值會將每個沒有視窗的工作區重設為它，而有視窗的工作區會保留它擁有的版面配置。已最小化到 dock 的視窗仍算作它離開的工作區上的視窗。
+變更預設值會將每個沒有視窗的工作空間重設為該預設值，而有視窗的工作空間會保留它目前的版面配置。最小化到 Dock 的視窗仍然算作它離開的工作空間上的一個視窗。
 
-### 浮動工作區
+### 浮動工作空間
 
-浮動工作區像傳統桌面一樣運作：視窗會重疊，你可以自行移動它們並調整它們的大小。每個視窗都會獲得你主題色彩的標題列，以及最小化、最大化、平鋪和關閉按鈕。
+浮動工作空間的運作方式像傳統桌面：視窗重疊，而且你自己移動和調整它們的大小。每個視窗都會得到一個使用你主題顏色的標題列，帶有最小化、最大化、平鋪和關閉按鈕。
 
-![浮動工作區中有重疊視窗，每個視窗都帶有標題列和最小化、最大化、平鋪和關閉按鈕](images/navigation-floating-workspace.webp)
+![一個浮動工作空間，視窗彼此重疊，每個都有標題列以及最小化、最大化、平鋪和關閉按鈕](images/navigation-floating-workspace.webp)
 
-- 點擊視窗即可將它帶到前方。
+- 點視窗將它帶到前面。
 - 從任何邊緣或角落調整它的大小。
-- 雙擊標題列可最大化視窗同時保持頂部列可見，再雙擊一次則可恢復其舊大小。
-- `Super + M` 也能最小化焦點所在的視窗。最小化的視窗會等在 dock 中；點擊它的 app 即可將它帶回。
+- 雙擊標題列可最大化視窗，同時保持頂部列可見，再雙擊一次可讓它回到原來的大小。
+- `Super + M` 也會最小化焦點所在的視窗。最小化的視窗會在 Dock 中等待；點它的應用程式將它帶回來。
 
-Chrome 及其他基於 Chromium 的瀏覽器會獲得相同的標題列，因為 Omarchy 將它們設定為使用系統標題列。你已切換回它自己的框架的瀏覽器會略過標題列並改用自己的標頭；`Super + Alt + F` 可將它最大化，`Super + M` 可將它最小化。
+Chrome 和其他以 Chromium 為基礎的瀏覽器會得到相同的標題列，因為 Omarchy 將它們設為使用系統標題列。你切換回使用自己框架的瀏覽器會跳過標題列，改用它自己的標頭；`Super + Alt + F` 會將它最大化，而且 `Super + M` 會將它最小化。
 
 ### Dock
 
-每個工作區都有一個 dock，裡面有你已釘選的 app、所有正在執行的內容，以及一個開啟每個 app 網格的 apps 按鈕。`Super + Alt + Space` 和 Omarchy 選單中的 _Apps_ 也會開啟該網格。工作區空白時 dock 會保持顯示，一旦工作區有視窗，它就會隱藏，直到指標到達它的邊緣。全螢幕視窗會將它完全隱藏。
+每個工作空間都有一個 Dock，裡面有你釘選的應用程式、所有正在執行的程式，以及一個會開啟每個應用程式網格的應用程式按鈕。`Super + Alt + Space` 和 Omarchy 選單中的 _Apps_ 也會開啟該網格。工作空間是空的時候，Dock 會保持顯示，而且一旦工作空間有視窗，它會隱藏起來，直到指標到達它的邊緣。全螢幕視窗會讓它完全隱藏。
 
-![Dock 顯示在兩個平鋪視窗（檔案管理員和 Neovim）上方](images/navigation-dock-windows.webp)
+![Dock 顯示在兩個平鋪視窗上方，檔案管理器和 Neovim](images/navigation-dock-windows.webp)
 
-![Apps 網格帶有搜尋欄位和每個已安裝 app 的圖示](images/navigation-apps-grid.webp)
+![應用程式網格，帶有搜尋欄位和每個已安裝應用程式的圖示](images/navigation-apps-grid.webp)
 
-| 這樣做 | 就能 |
+| 這樣做 | 用來 |
 | --- | --- |
-| 點擊某個 app | 開啟它，或將其視窗帶到前方。再次點擊以循環瀏覽其視窗 |
-| 中鍵點擊某個 app | 開啟新視窗 |
-| 右鍵點擊某個 app | 將它保留在 dock 中、將它移出，或結束它 |
-| 沿著 dock 拖曳圖示 | 移動它。將執行中的 app 拖曳到其他 app 之間會將它保留在那裡 |
-| 將 apps 按鈕拖向螢幕的另一邊緣 | 將 dock 移到那裡 |
-| 右鍵點擊 apps 按鈕 | 設定 _Position_、_Layout_、_Visibility_ 和 _Background_ |
-| 在網格上右鍵點擊某個 app，或按下 `Delete` | 解除安裝它 |
+| 點應用程式 | 開啟它，或將它的視窗帶到前面。再點一次可循環切換它的視窗 |
+| 中鍵點應用程式 | 開啟新視窗 |
+| 右鍵點應用程式 | 將它保留在 Dock 中、將它從 Dock 中取出，或結束它 |
+| 沿著 Dock 拖曳圖示 | 移動它。將正在執行的應用程式拖到其他應用程式之中會將它保留在那裡 |
+| 將應用程式按鈕朝螢幕的另一個邊緣拖曳 | 將 Dock 移到那裡 |
+| 右鍵點應用程式按鈕 | 設定 _Position_、_Layout_、_Visibility_ 和 _Background_ |
+| 右鍵點網格上的應用程式，或按下 `Delete` | 解除安裝它 |
 
-有些 app 對點擊的回應方式不同。Files 僅會從你所在的工作區帶回一個視窗，否則會開啟新視窗。Terminal 和 Agent 總是啟動另一個視窗，不過最小化的視窗會先回來。已保留在 dock 中的 app 在未執行時會變淡。
+有幾個應用程式對點按的回應不同。Files 只會從你所在的工作空間帶回一個視窗，否則會開啟新視窗。Terminal 和 Agent 永遠會啟動另一個視窗，不過最小化的視窗會先回來。你保留在 Dock 中的應用程式在未執行時會呈現淡色。
 
-Apps 按鈕的選單、Omarchy 選單中的 _Appearance_，以及終端機中的命令，都變更相同的設定：
+應用程式按鈕的選單、Omarchy 選單中的 _外觀_，以及終端機中的命令，都會變更相同的設定：
 
 | 設定 | 作用 | 在 Omarchy 選單中 | 從終端機 |
 | --- | --- | --- | --- |
-| _Position_ | 選擇 dock 位於螢幕的哪個邊緣 | _Appearance > Dock > Position_ | `omarchy dock position left` |
-| _Layout_ | 設定[預設版面配置](#the-default-layout) | _Appearance > Workspace Layout_ | `omarchy hyprland workspace layout default scrolling` |
-| _Visibility_ | 讓 dock 始終顯示、讓第一個 app 隱藏它，或讓它始終保持隱藏 | _Appearance > Dock > Visibility_ | `omarchy dock visibility always` |
-| _Background_ | 讓圖示始終保持 _Glassy_ 或 _Clear_ | _Appearance > Dock > Background_ | `omarchy dock background glassy` |
+| _Position_ | 選擇 Dock 所在的螢幕邊緣 | _外觀 > Dock > Position_ | `omarchy dock position left` |
+| _Layout_ | 設定[預設版面配置](#the-default-layout) | _外觀 > Workspace Layout_ | `omarchy hyprland workspace layout default scrolling` |
+| _Visibility_ | 讓 Dock 永遠開啟、讓第一個應用程式隱藏它，或讓它永遠隱藏 | _外觀 > Dock > Visibility_ | `omarchy dock visibility always` |
+| _Background_ | 讓圖示永遠保持 _Glassy_ 或 _Clear_ | _外觀 > Dock > Background_ | `omarchy dock background glassy` |
 
-除非你設定了背景，否則圖示會在空白工作區上裸立著，而在一旦工作區有了視窗，就會將背後任何東西模糊化的玻璃質感置架上。
+除非你設定背景，否則圖示在空的工作空間上會單獨站立，而在有視窗的工作空間上，它們會站在玻璃質感的架子上，讓它們後方的任何東西變得模糊。
 
-若要關閉 dock，請使用 _Appearance > Dock > Visibility > Disable_ 或 `omarchy dock visibility off`。
+要關閉 Dock，使用 _外觀 > Dock > Visibility > Disable_ 或 `omarchy dock visibility off`。
+
+### 桌面圖示
+
+桌面預設是空的。_外觀 > Desktop Icons_ 會將圖示放在它的左側或右側，包括你的電腦、家目錄資料夾、文件、磁碟、網路、瀏覽器、終端機、設定和垃圾桶。雙擊一個即可開啟它。
+
+若只要其中一部分，請依順序命名你想要的那些：
+
+```bash
+omarchy desktop icons left home documents trash
+omarchy desktop icons off
+```
 
 ### 將視窗分組
 
-群組是共用一個方格的多個視窗，像分頁一樣。你使用 `Super + G` 將視窗分組。一旦你進入群組，你在該狀態處於作用中時啟動的每個視窗都將屬於該群組。你可以使用 `Super + Ctrl + Arrow Left/Right` 在這些已分組視窗之間移動，或使用 `Super + Alt + 1/2/3/4` 直接依序前往已分組視窗。
+群組是共用一個圖磚的數個視窗，就像分頁一樣。你使用 `Super + G` 將視窗分組。一旦你進入群組，你在該群組作用中啟動的每個視窗都會屬於該群組。你可以使用 `Super + Ctrl + Arrow Left/Right` 在這些分組視窗之間移動，或使用 `Super + Alt + 1/2/3/4` 依順序直接前往分組視窗。
 
-你可以使用 `Super + Alt + G` 將視窗移出群組，或是再次按下 `Super + G` 將整個群組解散。最後，你可以使用 `Super + Alt + Arrows` 將群組外的視窗移入其中。
+你可以用 `Super + Alt + G` 將視窗移出群組，或再次按下 `Super + G` 解散整個群組。最後，你可以用 `Super + Alt + Arrows` 將群組外的視窗移到群組中。
 
 ### 彈出視窗
 
-你可以使用 `Super + O` 將視窗彈出其工作區配置。那會將它釘選為浮動視窗，無論你前往哪個工作區，它都會跟著你。非常適合影片播放器之類的東西。
+你可以用 `Super + O` 將視窗彈出它在工作空間中的分配位置。那會將它釘選為浮動視窗，跟著你前往你去的任何工作空間。非常適合影片播放器之類的程式。
 
 ![Activity Monitor 已彈出並浮動在兩個平鋪視窗上方](images/navigation-popped-window.webp)
 
-### Scratchpad 工作區
+### Scratchpad 工作空間
 
-有一個特殊的全尺寸 scratchpad 工作區會疊加在你目前所在的工作區上。你使用 `Super + S` 存取它上面的內容，你使用 `Super + Alt + S` 在那裡放置視窗。
+有一個特殊的全尺寸 scratchpad 工作空間，會覆蓋在你目前所在的工作空間上。你使用 `Super + S` 存取它上面的內容，而且你使用 `Super + Alt + S` 將視窗放在那裡。
 
-它很適合控制介面或你想在快速互動的同時不需離開目前工作區的終端機。
+它很適合用於你想快速互動，又不想離開目前工作空間的控制項或終端機。
 
-### Quake console
+### Quake 主控台
 
-最後，有一個半高的 Quake console 會從上方拉下覆蓋在你目前所在的工作區上。用 `Super + the key above Tab`（在 US 布局上為 grave）切換它，並使用 `Super + Shift + the key above Tab` 在那裡放置視窗。
+最後，有一個半高度的 Quake 主控台，會在你目前所在的工作空間上降下來。用 `Super + Tab 上方的鍵`（美式配置上的重音符鍵）切換它，而且使用 `Super + Shift + Tab 上方的鍵` 將視窗放在那裡。
 
-第一次開啟時，它會啟動你的預設 [agent](32-ai.md)，或是如果你尚未選擇一個，它會要求你挑一個。當 console 只有一個視窗時，它會以下拉的置中面板形式出現，而不是橫跨螢幕。在上面放第二個 app，它就會恢復全寬，如此兩個 app 就有空間可以並排排列。
+第一次開啟時，它會啟動終端機。如果你寧願讓你的預設 [agent](32-ai.md) 在那裡，在 _Setup > Keyboard > Qconsole_ 下選擇它。在這項設定出現之前就安裝好的機器會保持使用 agent，直到你變更它為止。
 
-若要將視窗移出 scratchpad 或 console，請使用像 `Super + Shift + 1` 這樣的快速鍵將它直接送到另一個工作區。
+當主控台只容納單一視窗時，它會以置中的面板降下來，而不是橫跨螢幕。在它上面放第二個應用程式，它就會回到全寬度，如此這兩個就有空間並排坐著。
+
+要將視窗從 scratchpad 或主控台移走，用像是 `Super + Shift + 1` 的快速鍵直接將它送到另一個工作空間。
 
 ### 需要一點時間習慣！
 
-需要一點時間習慣像這樣在你的桌面上進行導航，但一旦你習慣了，就很難再回去體驗傳統的滑鼠驅動桌面了！
+習慣像這樣瀏覽你的桌面需要一點時間，但一旦習慣了，你就會很難回到傳統的滑鼠驅動桌面體驗！

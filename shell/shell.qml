@@ -979,6 +979,13 @@ ShellRoot {
     return serviceFor(shell.pluginRegistry.resolveEnabledId(pluginId))
   }
 
+  // The dock that is loaded, a clone too, brings minimized windows back.
+  Binding {
+    target: MinimizedWindows
+    property: "dock"
+    value: shell.firstPartyServiceFor("omarchy.dock")
+  }
+
   function isAuthenticationService(manifest, pluginId) {
     var key = String(pluginId || (manifest && manifest.id) || "")
     return AuthServiceStore.isTrusted(key)

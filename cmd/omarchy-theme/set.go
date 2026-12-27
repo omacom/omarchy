@@ -46,6 +46,7 @@ var visibleThemeCommands = []string{
 	"omarchy-restart-helix",
 	"omarchy-theme-set-hunk",
 	"omarchy-theme-set-tiny",
+	"omarchy-theme-set-cloud",
 }
 
 var otherThemeCommands = []string{
