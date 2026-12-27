@@ -836,5 +836,15 @@
     "one": "%1 task",
     "other": "%1 tasks"
   },
-  "voice.thinking": "Thinking"
+  "voice.thinking": "Thinking",
+  "vm.title": "Omamox",
+  "vm.openApp": "Open Omamox (O)",
+  "vm.newVm": "New VM (N)",
+  "vm.scratchTiny": "Scratch Tiny",
+  "vm.screen": "Screen",
+  "vm.goneWhenClosed": "Gone when closed",
+  "vm.terminal": "Terminal",
+  "vm.goneOnExit": "Gone on exit",
+  "vm.instances": "Instances",
+  "vm.noInstances": "No instances yet"
 }

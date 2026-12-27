@@ -19,6 +19,7 @@ Panel {
   // and only the stop the cursor is on is lit.
   property string focusSection: "scratch"
   property int vmIndex: 0
+  property string vmName: ""
   property string keyStopName: "screen"
   property bool cursorActive: false
 
@@ -67,7 +68,25 @@ Panel {
   }
 
   function ensureCursor() {
-    vmIndex = Math.max(0, Math.min(vmIndex, omamox.vms.length - 1))
+    if (vmName !== "") {
+      var found = -1
+      for (var i = 0; i < omamox.vms.length; i++) {
+        if (omamox.vms[i] && omamox.vms[i].name === vmName) {
+          found = i
+          break
+        }
+      }
+      if (found >= 0) {
+        vmIndex = found
+      } else {
+        vmIndex = Math.max(0, Math.min(vmIndex, omamox.vms.length - 1))
+        vmName = omamox.vms[vmIndex] ? omamox.vms[vmIndex].name : ""
+        if (focusSection === "vms") keyStopName = lineStops("vms", vmIndex)[0]
+      }
+    } else {
+      vmIndex = Math.max(0, Math.min(vmIndex, omamox.vms.length - 1))
+      vmName = omamox.vms[vmIndex] ? omamox.vms[vmIndex].name : ""
+    }
     if (navSections().indexOf(focusSection) === -1) focusSection = "scratch"
   }
 
@@ -82,9 +101,13 @@ Panel {
     var si = sections.indexOf(focusSection)
     if (focusSection === "vms" && vmIndex + dy >= 0 && vmIndex + dy < omamox.vms.length) {
       vmIndex += dy
+      vmName = omamox.vms[vmIndex] ? omamox.vms[vmIndex].name : ""
     } else if (si + dy >= 0 && si + dy < sections.length) {
       focusSection = sections[si + dy]
-      if (focusSection === "vms") vmIndex = dy > 0 ? 0 : omamox.vms.length - 1
+      if (focusSection === "vms") {
+        vmIndex = dy > 0 ? 0 : omamox.vms.length - 1
+        vmName = omamox.vms[vmIndex] ? omamox.vms[vmIndex].name : ""
+      }
     }
     keyStopName = lineStops(focusSection, vmIndex)[0]
     scrollCursorIntoView()
@@ -93,7 +116,10 @@ Panel {
   function setCursor(section, stop, index) {
     cursorActive = true
     focusSection = section
-    if (section === "vms") vmIndex = index
+    if (section === "vms") {
+      vmIndex = index
+      vmName = omamox.vms[vmIndex] ? omamox.vms[vmIndex].name : ""
+    }
     keyStopName = stop || lineStops(section, vmIndex)[0]
   }
 
@@ -266,7 +292,7 @@ Panel {
           spacing: Style.space(12)
 
           PanelHero {
-            title: "Omamox"
+            title: Commons.I18n.t("vm.title")
             meta: Model.headerMeta(
               omamox.installed,
               omamox.checkedInstall,
@@ -290,14 +316,14 @@ Panel {
 
                 HeroAction {
                   iconText: "󰏌"
-                  tooltipText: "Open Omamox (O)"
+                  tooltipText: Commons.I18n.t("vm.openApp")
                   stop: "open"
                   onClicked: root.triggerOpenApp()
                 }
 
                 HeroAction {
                   iconText: "󰐕"
-                  tooltipText: "New VM (N)"
+                  tooltipText: Commons.I18n.t("vm.newVm")
                   stop: "new"
                   onClicked: root.triggerNewVm()
                 }
@@ -319,7 +345,7 @@ Panel {
 
               PanelSectionHeader {
                 id: scratchHeader
-                text: "Scratch Tiny"
+                text: Commons.I18n.t("vm.scratchTiny")
                 foreground: root.foreground
                 fontFamily: root.fontFamily
                 bottomPadding: Style.space(6)
@@ -341,8 +367,8 @@ Panel {
 
               ScratchTile {
                 glyph: "󰍹"
-                title: "Screen"
-                subtitle: Model.scratchHint(omamox.installed, omamox.daemonRunning, omamox.hasBaseImage, "Gone when closed")
+                title: Commons.I18n.t("vm.screen")
+                subtitle: Model.scratchHint(omamox.installed, omamox.daemonRunning, omamox.hasBaseImage, Commons.I18n.t("vm.goneWhenClosed"))
                 available: omamox.canLaunchScratch
                 hasCursor: root.hasStop("scratch", "screen")
                 onEntered: root.setCursor("scratch", "screen")
@@ -351,8 +377,8 @@ Panel {
 
               ScratchTile {
                 glyph: "󰞷"
-                title: "Terminal"
-                subtitle: Model.scratchHint(omamox.installed, omamox.daemonRunning, omamox.hasBaseImage, "Gone on exit")
+                title: Commons.I18n.t("vm.terminal")
+                subtitle: Model.scratchHint(omamox.installed, omamox.daemonRunning, omamox.hasBaseImage, Commons.I18n.t("vm.goneOnExit"))
                 available: omamox.canLaunchScratch
                 hasCursor: root.hasStop("scratch", "terminal")
                 onEntered: root.setCursor("scratch", "terminal")
@@ -372,7 +398,7 @@ Panel {
             spacing: Style.space(4)
 
             PanelSectionHeader {
-              text: "Instances"
+              text: Commons.I18n.t("vm.instances")
               foreground: root.foreground
               fontFamily: root.fontFamily
               bottomPadding: Style.space(6)
@@ -381,7 +407,7 @@ Panel {
             Label {
               visible: omamox.vms.length === 0
               width: parent.width
-              text: "No instances yet"
+              text: Commons.I18n.t("vm.noInstances")
               color: root.dim
               font.pixelSize: Style.font.bodySmall
             }

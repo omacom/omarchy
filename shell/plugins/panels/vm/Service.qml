@@ -129,10 +129,7 @@ Item {
 
   function execInTerminal(argv) {
     if (!argv || argv.length === 0) return
-    var script = 'if command -v omarchy-launch-terminal >/dev/null 2>&1; then exec omarchy-launch-terminal -- "$@"; '
-      + 'elif command -v xdg-terminal-exec >/dev/null 2>&1; then exec xdg-terminal-exec "$@"; '
-      + 'else exec ghostty -e "$@"; fi'
-    Quickshell.execDetached(Util.childEnvPrefix().concat(["bash", "-lc", script, "bash"]).concat(argv))
+    Quickshell.execDetached(Util.childEnvPrefix().concat(["omarchy-launch-terminal", "--"]).concat(argv))
   }
 
   function launchScratchGliff() {
@@ -230,7 +227,14 @@ Item {
     return true
   }
 
+  onPanelOpenChanged: if (!panelOpen) {
+    delayedRefresh.stop()
+    settleTimer.stop()
+    settleTimer.ticks = 0
+  }
+
   function kickSettle() {
+    if (!root.panelOpen) return
     settleTimer.ticks = 0
     settleTimer.restart()
     delayedRefresh.restart()
@@ -245,19 +249,10 @@ Item {
   }
 
   Timer {
-    id: idleRefreshTimer
-    interval: root.refreshIntervalSec * 1000
-    repeat: true
-    running: !root.panelOpen
-    triggeredOnStart: true
-    onTriggered: root.refresh()
-  }
-
-  Timer {
     id: delayedRefresh
     interval: 1000
     repeat: false
-    onTriggered: root.refresh()
+    onTriggered: if (root.panelOpen) root.refresh()
   }
 
   Timer {
@@ -267,6 +262,11 @@ Item {
     repeat: true
     running: false
     onTriggered: {
+      if (!root.panelOpen) {
+        settleTimer.ticks = 0
+        settleTimer.running = false
+        return
+      }
       settleTimer.ticks += 1
       root.refresh()
       if (settleTimer.ticks >= 4) {
