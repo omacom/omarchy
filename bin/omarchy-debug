@@ -77,9 +77,11 @@ if [[ $PRINT_ONLY = "true" ]]; then
   exit 0
 fi
 
-# ICMP can be filtered while HTTPS works. Let the upload itself report a
-# connectivity failure, with bounded waits now that no ping preflight runs.
-OPTIONS=("Upload log" "View log" "Save in current directory")
+# Keep the old default order without using ICMP to hide a working HTTPS upload.
+OPTIONS=("View log" "Upload log" "Save in current directory")
+if ping -c 1 8.8.8.8 >/dev/null 2>&1; then
+  OPTIONS=("Upload log" "View log" "Save in current directory")
+fi
 
 ACTION=$(gum choose "${OPTIONS[@]}")
 

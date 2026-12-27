@@ -94,8 +94,8 @@ assert_curl_option() {
 }
 
 # A filtered ICMP echo must not hide an upload that the actual HTTPS operation
-# can complete. PING_RC drives the old implementation; the fixed result must
-# not depend on it. The gum stub can select only actions actually offered.
+# can complete. PING_RC drives the old implementation and the default ordering;
+# Upload must remain available in both cases. Gum selects only offered actions.
 out=$(run_debug_menu filtered-success 1 'Upload log' success 2>"$work/filtered-success.err") ||
   fail "an ICMP-filtered but HTTPS-working upload succeeds" "$(cat "$work/filtered-success.err")"
 grep -Fxq 'Upload log' "$work/filtered-success.gum" ||
@@ -125,21 +125,24 @@ calls=$(grep -c '^called$' "$work/filtered-failure.curl" || true)
 [[ $out == *'Error: Failed to upload log file'* ]] || fail "the failed upload explains the error" "$out"
 pass "omarchy-debug reports upload failure instead of hiding the action"
 
-# The pre-existing online behavior remains the same.
-out=$(run_debug_menu online-success 0 'Upload log' success 2>"$work/online-success.err") ||
+# The pre-existing online default remains Upload, selected by an empty choice.
+out=$(run_debug_menu online-success 0 '' success 2>"$work/online-success.err") ||
   fail "the online upload control succeeds" "$(cat "$work/online-success.err")"
-grep -Fxq 'Upload log' "$work/online-success.gum" || fail "the online upload action remains available"
+[[ $(awk 'NR == 2 { print; exit }' "$work/online-success.gum") == 'Upload log' ]] ||
+  fail "the online default remains Upload" "$(cat "$work/online-success.gum")"
 [[ $out == *'Log uploaded successfully'* ]] || fail "the online upload control reports success" "$out"
-pass "omarchy-debug preserves the working-online upload path"
+pass "omarchy-debug preserves the working-online upload default"
 
-# Removing the gate must not displace the non-network actions.
-out=$(run_debug_menu filtered-view 1 'View log' success 2>"$work/filtered-view.err") ||
+# Filtered ICMP must preserve the old safe View default, not upload on Enter.
+out=$(run_debug_menu filtered-view 1 '' success 2>"$work/filtered-view.err") ||
   fail "the view action still runs" "$(cat "$work/filtered-view.err")"
+[[ $(awk 'NR == 2 { print; exit }' "$work/filtered-view.gum") == 'View log' ]] ||
+  fail "the filtered default remains View" "$(cat "$work/filtered-view.gum")"
 calls=$(grep -c '^called$' "$work/filtered-view.less" || true)
 (( calls == 1 )) || fail "the view action reaches less once"
 calls=$(grep -c '^called$' "$work/filtered-view.curl" || true)
 (( calls == 0 )) || fail "the view action does not upload"
-pass "omarchy-debug preserves the view action"
+pass "omarchy-debug preserves the filtered offline View default"
 
 out=$(run_debug_menu filtered-save 1 'Save in current directory' success 2>"$work/filtered-save.err") ||
   fail "the save action still runs" "$(cat "$work/filtered-save.err")"
