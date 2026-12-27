@@ -80,9 +80,6 @@ detect_from_wifi() {
 
   ((${#points[@]} >= min_access_points)) || return 1
 
-  # Recheck after the Wi-Fi scan in case Auto Timezone was turned off mid-scan.
-  omarchy-toggle-enabled timezone-auto || return 1
-
   # Strongest first; IP fallbacks off so BeaconDB never echoes the VPN's IP.
   request=$(printf '%s\n' "${points[@]}" | sort -rn |
     jq -cRs '[split("\n")[] | select(. != "") | split(" ")
@@ -90,6 +87,8 @@ detect_from_wifi() {
              | {considerIp: false, fallbacks: {ipf: false, lacf: false}, wifiAccessPoints: .}')
 
   ua=$(user_agent)
+  # The user can turn Auto Timezone off while a scan or lookup is in flight.
+  omarchy-toggle-enabled timezone-auto || return 1
   response=$(curl -sS --max-time 10 -A "$ua" -w '\n%{http_code}' \
     -H "Content-Type: application/json" --data "$request" "$BEACONDB_URL" 2>/dev/null) || return 1
 
@@ -103,6 +102,7 @@ detect_from_wifi() {
   accuracy=${accuracy%%.*}
   ((accuracy <= max_accuracy)) || return 1
 
+  omarchy-toggle-enabled timezone-auto || return 1
   curl -fsS --max-time 10 -A "$ua" \
     "$OPEN_METEO_URL?latitude=$lat&longitude=$lng&timezone=auto&forecast_days=1" 2>/dev/null |
     jq -er '.timezone | strings' 2>/dev/null
@@ -151,7 +151,7 @@ else
     network=$(current_network) || exit 0
     if zone=$(detect_from_wifi); then
       source="wifi"
-    elif [[ $(direct_connection) == "$network" ]] && zone=$(detect_from_ip); then
+    elif [[ $(direct_connection) == "$network" ]] && omarchy-toggle-enabled timezone-auto && zone=$(detect_from_ip); then
       source="ip"
     else
       exit 0

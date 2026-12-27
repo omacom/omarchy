@@ -171,7 +171,7 @@ case "$*" in
   *"connection show --active"*) printf '802-11-wireless:%s\nwireguard:99999999-9999-9999-9999-999999999999\n' "$(cat "$AUTO_STUB/profile")" ;;
   *"device wifi list"*)
     [[ $VPN_DURING == "scan" ]] && touch "$AUTO_STUB/vpn"
-    [[ $DISABLE_DURING_SCAN == 1 ]] && omarchy-toggle timezone-auto off
+    [[ $DISABLE_DURING == "scan" ]] && omarchy-toggle timezone-auto off
     cat "$AUTO_STUB/scan" 2>/dev/null ;;
 esac
 SH
@@ -188,10 +188,12 @@ while (($#)); do
 done
 case $url in
   *geolocate*)
+    [[ $DISABLE_DURING == "beacon" ]] && omarchy-toggle timezone-auto off
     cat "$AUTO_STUB/beacon"
     printf '\n%s' "$(cat "$AUTO_STUB/beacon-status" 2>/dev/null || echo 200)"
     ;;
   *forecast*)
+    touch "$AUTO_STUB/forecast"
     printf '{"timezone":"%s"}' "$(cat "$AUTO_STUB/meteo")"
     ;;
   *geo.omarchy.org*)
@@ -324,8 +326,13 @@ AUTO_IPV4=tailscale0 AUTO_IPV6=tailscale0 run_auto "$suggest"
 pass "auto timezone rejects imprecise/Etc fixes, honors DST zone changes, and falls back to IP only off VPN"
 
 reset_auto
-DISABLE_DURING_SCAN=1 run_auto "$suggest"
-[[ ! -f $AUTO_STUB/request && ! -f $AUTO_STUB/changes ]] ||
+DISABLE_DURING=beacon run_auto "$suggest"
+[[ -f $AUTO_STUB/request && ! -f $AUTO_STUB/forecast && ! -f $AUTO_STUB/geo-log ]] ||
+  fail "turning off auto timezone during BeaconDB lookup stops further requests"
+reset_auto
+run_auto omarchy-toggle timezone-auto on
+DISABLE_DURING=scan run_auto "$suggest"
+[[ ! -f $AUTO_STUB/request && ! -f $AUTO_STUB/geo-log && ! -f $AUTO_STUB/changes ]] ||
   fail "turning off auto timezone during a scan keeps access points private and the clock unchanged"
 
 # Toggle flips the flag, checks immediately and announces both states.

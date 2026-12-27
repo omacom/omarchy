@@ -509,7 +509,7 @@
   "time.now": "%1  ·  %2  ·  Week %3",
   "timezone.autoDisabled": "Automatic timezone disabled",
   "timezone.autoEnabled": "Automatic timezone enabled",
-  "timezone.autoEnabledDetail": "BeaconDB locates nearby Wi-Fi networks. Open-Meteo maps the coordinates to a timezone.",
+  "timezone.autoEnabledDetail": "Wi-Fi via BeaconDB and Open-Meteo, or IP via geo.omarchy.org",
   "timezone.changed": "Timezone is now set to %1",
   "timezone.detected": "Clock moved to %1",
   "timezone.detectedFromIp": "Detected from your internet connection",
