@@ -659,6 +659,11 @@ def main():
   if current:
     limits = {"limits": current["limits"], "tierLabel": current["plan"], "accountName": current["email"], "usageStatusText": current["usageStatusText"],
               "authHelpText": current["authHelpText"], "live": not current["stale"], "fetchedAtMs": current["fetchedAt"], "retryAdvised": current["retryAdvised"]}
+  elif ready and not seated and t3_roots():
+    # T3 Code runs Antigravity on a sign-in of its own, which is never read
+    # here: say what limits need rather than call Gemini signed out.
+    limits = {"limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "Gemini limits unavailable",
+              "authHelpText": "Gemini's limits need `agy` signed in. Usage from T3 Code is still shown.", "live": False, "fetchedAtMs": 0, "retryAdvised": False}
   elif ready:
     limits = collect_limits(seated, agy_bin, args.force)
   else:

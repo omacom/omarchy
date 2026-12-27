@@ -261,11 +261,14 @@ t3_acp = plant_t3(
     ],
   },
 )
-record, _ = agy({})
+record, http = agy({})
 expect("T3 Code USER_INPUT steps count as prompts without history.jsonl, excluding subagents",
        (record["hasLocalStats"], record["todayPrompts"], record["totalPrompts"],
         record["todaySessions"], record["totalSessions"], record["todayTotalTokens"]),
        (True, 3, 3, 2, 2, 610), record)
+expect("T3 Code-only usage reports limits unavailable, not a signed-out Gemini",
+       (record["usageStatusText"], record["limits"], record["retryAdvised"], http.requests),
+       ("Gemini limits unavailable", [], False, []), record)
 
 # Pointing AGY_DIR directly at a T3 antigravity-acp directory does not double-count it.
 os.environ["AGY_DIR"] = str(t3_acp)
