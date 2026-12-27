@@ -13,8 +13,9 @@ sessions that ran on the `mistral` provider. Vibe also drives other providers
 the model it ran on is served by Mistral; one on a server you run is the
 local collector's, which reads it through harness_rows(). The plan comes from the whoami
 answer Vibe caches in whoami_cache.json, and the meters from Mistral's billing
-API, asked with the API key Vibe uses: the plan's monthly Vibe Code and API
-allowances. The agents panel only ever reads the JSON this prints.
+API: the plan's monthly Vibe Code and API allowances, asked with the API key
+Vibe uses when there is one, and through Vibe's own sign-in otherwise. The
+agents panel only ever reads the JSON this prints.
 """
 
 import argparse
@@ -22,6 +23,8 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import time
 import tomllib
@@ -73,6 +76,65 @@ DEFAULT_MODEL_ALIAS = "mistral-medium-3.5"
 BUDGET_URL = "https://api.mistral.ai/v1/billing/budget"
 API_KEY_NAME = "MISTRAL_API_KEY"
 AUTH_HELP_BAD_KEY = "Mistral refused the API key Vibe uses. Run vibe --setup to set a new one. Local stats are still shown."
+AUTH_HELP_SIGNIN = "Mistral refused Vibe's sign-in. Run vibe --setup to sign in again. Local stats are still shown."
+RETRY_DETAIL = "Couldn't reach Mistral's billing API. Retrying shortly."
+INVALID_DETAIL = "Mistral's billing API returned an invalid response. Local stats are still shown."
+
+# When no API key exists, the billing read runs in Vibe's own Python, which
+# reads and renews Vibe's own sign-in under its own lock, so the collector
+# never handles a token. The helper's source travels on stdin, keeping the
+# collector one file. Its exit 3 keeps in step with VIBE_HELPER_UNSUPPORTED.
+VIBE_HELPER_TIMEOUT = 60
+VIBE_HELPER_UNSUPPORTED = 3
+VIBE_BILLING_HELPER = '''
+import asyncio
+import json
+import sys
+
+try:
+  from vibe.app_server._credential_selection import cli_process_credentials
+  from vibe.core.platform_auth import MistralPlatformHTTPClient, PlatformCredentialUnavailable
+except ImportError:
+  raise SystemExit(3)
+
+API_BASE = "https://api.mistral.ai/v1"
+API_HOST = "api.mistral.ai"
+MAX_RESPONSE_BYTES = 64 * 1024
+
+
+async def ask(client, path):
+  # Vibe's client never follows redirects; asked outright so a later Vibe
+  # can't change that. An answer from anywhere but the API's own HTTPS host
+  # is not read.
+  response = await client.get(path, follow_redirects=False)
+  url = response.request.url
+  if url.scheme != "https" or url.host != API_HOST:
+    raise ValueError("answer from outside the Mistral API")
+  body = None
+  if response.status_code == 200 and len(response.content) <= MAX_RESPONSE_BYTES:
+    try:
+      body = response.json()
+    except ValueError:
+      pass
+  return {"status": response.status_code, "body": body}
+
+
+async def read():
+  credentials = cli_process_credentials("MISTRAL_API_KEY")
+  async with MistralPlatformHTTPClient(base_url=API_BASE, credentials=credentials, timeout=15) as client:
+    try:
+      return {"budget": await ask(client, "billing/budget")}
+    except PlatformCredentialUnavailable as error:
+      return {"unavailable": error.required.reason}
+
+
+try:
+  print(json.dumps(asyncio.run(read())))
+except Exception as error:
+  # Only the type: a message could quote the request.
+  print(type(error).__name__, file=sys.stderr)
+  raise SystemExit(1)
+'''
 
 # Version 1 kept only the sessions Mistral served, so it named no owner,
 # version 2 gave a mistral-backend provider to Mistral wherever its api_base
@@ -615,7 +677,7 @@ def tier_label():
   kind = str(newest[1].get("plan_type") or "").strip().lower()
   name = str(newest[1].get("plan_name") or "").strip().upper()
   if kind == "chat":
-    return {"FREE": "Free", "INDIVIDUAL": "Pro", "EDU": "Student", "TEAM": "Team"}.get(name, "")
+    return {"FREE": "Free", "INDIVIDUAL": "Pro", "EDU": "Student", "TEAM": "Team", "MAX": "Max"}.get(name, "")
   if kind == "mistral_code":
     return {"F": "Free Codestral", "E": "Code Enterprise"}.get(name, "")
   if kind == "api" and name:
@@ -648,6 +710,31 @@ def api_key():
     if name.strip() == API_KEY_NAME:
       return dotenv_value(value)
   return ""
+
+
+def oidc_principal():
+  """The principal of the newest OIDC sign-in Vibe cached, or "" when the
+  whoami cache names none. It is the identity the limits cache answers to,
+  so one account's kept limits never serve another's."""
+  entries = read_json(vibe_home() / "whoami_cache.json")
+  newest = None
+  for principal, entry in entries.items():
+    if not str(principal).startswith("oidc:v1:"):
+      continue
+    stored = obj(entry).get("stored_at_timestamp")
+    if isinstance(stored, bool) or not isinstance(stored, (int, float)):
+      continue
+    if newest is None or stored > newest[0]:
+      newest = (stored, str(principal))
+  return newest[1] if newest else ""
+
+
+def vibe_python():
+  """The Python of the environment Vibe is installed in (uv tool, pipx), or
+  None. The panel's PATH may lack ~/.local/bin, where uv links it."""
+  command = shutil.which("vibe") or Path.home() / ".local" / "bin" / "vibe"
+  python = Path(command).resolve().with_name("python3")
+  return python if python.is_file() and os.access(python, os.X_OK) else None
 
 
 def allowance(title, detail):
@@ -697,38 +784,87 @@ def balance_of(limits, allowance_info):
   return {"remaining": round(max(0.0, funded - spent), 2), "funded": round(funded, 2), "spent": spent, "currency": currency, "estimated": False}
 
 
-def fetch_budget(key):
-  """The allowances, as {"ok": True, "limits": [...]}, or {"ok": False, ...}
-  saying why not."""
-  request = urllib.request.Request(BUDGET_URL, headers={"Authorization": f"Bearer {key}", "Accept": "application/json"})
-  try:
-    answer = open_json(request, timeout=15)
-  except HttpError as error:
-    if error.status == 401:
-      return {"ok": False, "refused": True, "detail": AUTH_HELP_BAD_KEY}
-    # A member without the see_org_inference_usage permission, or a plan the
-    # API doesn't serve: nothing to show, which is no trouble.
-    if error.status in (403, 404):
-      return {"ok": True, "limits": []}
-    if error.transport:
-      return {"ok": False, "transport": True, "detail": "Couldn't reach Mistral's billing API. Retrying shortly."}
-    if error.status:
-      return {"ok": False, "detail": f"Mistral's billing API returned HTTP {error.status}. Local stats are still shown."}
-    return {"ok": False, "detail": "Mistral's billing API returned an invalid response. Local stats are still shown."}
-  if not isinstance(answer, dict) or not ("vibe_budget" in answer or "api_budget" in answer):
-    return {"ok": False, "detail": "Mistral's billing API returned an invalid response. Local stats are still shown."}
-  vibe_budget = obj(answer.get("vibe_budget"))
+def budget_probe(status, body, refused_help):
+  """One billing answer as a probe: the allowances, or why there are none."""
+  if status == 401:
+    return {"ok": False, "refused": True, "detail": refused_help}
+  # A member without the see_org_inference_usage permission, or a plan the
+  # API doesn't serve: nothing to show, which is no trouble.
+  if status in (403, 404):
+    return {"ok": True, "limits": [], "allowance": {}}
+  if status != 200:
+    return {"ok": False, "detail": f"Mistral's billing API returned HTTP {status}. Local stats are still shown."}
+  if not isinstance(body, dict) or not ("vibe_budget" in body or "api_budget" in body):
+    return {"ok": False, "detail": INVALID_DETAIL}
+  vibe_budget = obj(body.get("vibe_budget"))
   return {
     "ok": True,
-    "limits": allowance("Vibe", vibe_budget) + allowance("API", answer.get("api_budget")),
+    "limits": allowance("Vibe", vibe_budget) + allowance("API", body.get("api_budget")),
     "allowance": {"funded": finite(vibe_budget.get("initial_budget")), "currency": vibe_budget.get("currency")},
   }
 
 
-def collect_limits(key, force):
-  """The allowances now, or the last known ones past a failed check."""
+def fetch_budget(key):
+  """The allowances asked with an API key, as a probe."""
+  request = urllib.request.Request(BUDGET_URL, headers={"Authorization": f"Bearer {key}", "Accept": "application/json"})
+  try:
+    answer = open_json(request, timeout=15)
+  except HttpError as error:
+    if error.transport:
+      return {"ok": False, "transport": True, "detail": RETRY_DETAIL}
+    if error.status:
+      # A redirect answers as its 3xx status: the shared module refuses it,
+      # so the key is never carried to another host.
+      return budget_probe(error.status, None, AUTH_HELP_BAD_KEY)
+    return {"ok": False, "detail": INVALID_DETAIL}
+  return budget_probe(200, answer, AUTH_HELP_BAD_KEY)
+
+
+def fetch_budget_via_vibe(python):
+  """The allowances asked through Vibe's own sign-in, in Vibe's Python."""
+  try:
+    run = subprocess.run(
+      [str(python), "-I", "-B", "-"], input=VIBE_BILLING_HELPER, text=True, capture_output=True, timeout=VIBE_HELPER_TIMEOUT
+    )
+  except subprocess.TimeoutExpired:
+    return {"ok": False, "transport": True, "detail": RETRY_DETAIL}
+  except OSError:
+    return {"ok": False, "quiet": True}
+  if run.returncode == VIBE_HELPER_UNSUPPORTED:
+    # This Vibe lacks the modules the helper borrows: no meters, no trouble.
+    return {"ok": False, "quiet": True}
+  if run.returncode != 0:
+    warn(f"billing helper exited {run.returncode}")
+    return {"ok": False, "detail": "Vibe's billing read failed. Local stats are still shown."}
+  lines = [line for line in run.stdout.splitlines() if line.strip()]
+  try:
+    answer = json.loads(lines[-1]) if lines else None
+  except ValueError:
+    answer = None
+  if not isinstance(answer, dict):
+    return {"ok": False, "detail": INVALID_DETAIL}
+  reason = answer.get("unavailable")
+  if reason == "transient":
+    return {"ok": False, "transport": True, "detail": RETRY_DETAIL}
+  if reason == "missing":
+    # No stored sign-in left: no meters, no trouble.
+    return {"ok": False, "quiet": True}
+  if reason is not None:
+    return {"ok": False, "refused": True, "detail": AUTH_HELP_SIGNIN}
+  budget = obj(answer.get("budget"))
+  status = budget.get("status")
+  if isinstance(status, bool) or not isinstance(status, int):
+    return {"ok": False, "detail": INVALID_DETAIL}
+  return budget_probe(status, budget.get("body"), AUTH_HELP_SIGNIN)
+
+
+def collect_limits(credential, force, python=None):
+  """The allowances now, or the last known ones past a failed check. Asked
+  with an API key, or through Vibe's own Python when `python` names it; the
+  cache answers to the credential, so one sign-in's kept limits never serve
+  another's."""
   result = {"limits": [], "balance": None, "live": False, "fetchedAt": 0, "usageStatusText": "", "authHelpText": "", "retryAdvised": False}
-  cache = LimitsCache(AGENT_ID, key)
+  cache = LimitsCache(AGENT_ID, credential)
 
   def reuse():
     result.update(limits=cache.limits, balance=balance_of(cache.limits, cache.data.get("allowance")), live=True, fetchedAt=cache.fetched_at)
@@ -742,7 +878,7 @@ def collect_limits(key, force):
       cache.reload()
       if cache.fresh(force, allow_empty=True):
         return reuse()
-    probe = fetch_budget(key)
+    probe = fetch_budget_via_vibe(python) if python else fetch_budget(credential)
     if probe["ok"]:
       fetched_at = cache.save(probe["limits"], only_if_newer=True, allowance=probe.get("allowance"))
       result.update(limits=probe["limits"], balance=balance_of(probe["limits"], probe.get("allowance")), live=True, fetchedAt=fetched_at)
@@ -752,6 +888,10 @@ def collect_limits(key, force):
   result.update(limits=kept, balance=balance_of(kept, cache.data.get("allowance")), fetchedAt=fetched_at, retryAdvised=bool(probe.get("transport")))
   if probe.get("refused"):
     result.update(usageStatusText="Sign-in expired", authHelpText=probe["detail"])
+  elif probe.get("quiet"):
+    # No credential left to ask with, or a Vibe that can't be asked: the kept
+    # limits stay, and no status claims trouble there isn't.
+    pass
   elif kept:
     result["authHelpText"] = probe["detail"]
   elif not cache.fetched_at:
@@ -828,16 +968,20 @@ def main():
   stats = cached_local_stats(scan_max_age(args.force, args.limits_only))
   tier = tier_label()
 
-  # With no key to read, the status stays empty and local stats show alone: Vibe
-  # may be signed in through the keyring, so it isn't waiting for anything. A
-  # machine with no key, Mistral usage or cached plan prints a record the panel
-  # skips.
+  # With no credential to ask with, the status stays empty and local stats
+  # show alone. A machine with no key, no OIDC sign-in, Mistral usage or
+  # cached plan prints a record the panel skips.
   in_use = stats["totalSessions"] > 0
   record = base_record(AGENT_ID, AGENT_NAME, ready=in_use or bool(tier), hasLocalStats=in_use, tierLabel=tier)
   record.update(stats)
   key = api_key()
-  if key:
-    limits = collect_limits(key, args.force)
+  # No key: an OIDC sign-in is asked through Vibe's own Python, which reads
+  # and renews its own tokens. The whoami cache names the sign-in's principal,
+  # which the limits cache answers to.
+  python = None if key else vibe_python()
+  credential = key or (oidc_principal() if python else "")
+  if credential:
+    limits = collect_limits(credential, args.force, python)
     record.update(
       ready=True,
       limits=limits["limits"],
