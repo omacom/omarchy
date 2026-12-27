@@ -70,11 +70,11 @@ close_browser() {
   if (( ${#pids[@]} > 0 )); then
     echo "Closing $name..."
 
-    # Once this is done, prewarm whichever browser is the default by then: the new one,
-    # or this one again when the removal failed or its password prompt was cancelled.
+    # Start just the service with the new default, or the old one on cancellation.
+    # omarchy-restart-browser would also quit unrelated browsers running without windows.
     if prewarmed_among "${pids[@]}"; then
       prewarmed=1
-      trap 'omarchy-restart-browser --quiet || true' EXIT
+      trap 'systemctl --user start omarchy-browser-prewarm.service || true' EXIT
     fi
 
     kill -TERM "${pids[@]}" 2>/dev/null

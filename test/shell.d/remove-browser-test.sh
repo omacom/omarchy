@@ -90,7 +90,7 @@ start_fake() {
 
 remove() {
   : >"$log"
-  HOME="$test_tmp/home" REMOVE_TEST_LOG="$log" REMOVE_TEST_PIDS="$test_tmp/pids" PATH="$stub_bin:$PATH" \
+  HOME="$test_tmp/home" OMARCHY_SUDO=sudo REMOVE_TEST_LOG="$log" REMOVE_TEST_PIDS="$test_tmp/pids" PATH="$stub_bin:$PATH" \
     "$ROOT/bin/omarchy-remove-browser" "$1" >"$test_tmp/out" 2>&1 ||
     fail "removing $1 succeeds" "$(cat "$test_tmp/out" "$log")"
 }
@@ -145,10 +145,10 @@ stop_fakes
 # a failed one. The service runs Brave Origin through a wrapper that is not in
 # the package, so its browser is found as the main process's child.
 stop_line="systemctl --user stop omarchy-browser-prewarm.service"
-restart_line="restart-browser --quiet"
+start_line="systemctl --user start omarchy-browser-prewarm.service"
 start_fake brave-bin /usr/bin/sleep 300
 REMOVE_TEST_PREWARM=${fake_pids[0]} remove brave
-[[ $(cat "$log") == "$stop_line"$'\n'"drop brave-bin alive="$'\n'"$restart_line" ]] ||
+[[ $(cat "$log") == "$stop_line"$'\n'"drop brave-bin alive="$'\n'"$start_line" ]] ||
   fail "the hidden browser's service is stopped before removal and restarted after" "$(cat "$log")"
 stop_fakes
 
@@ -162,7 +162,7 @@ start_fake brave-bin /usr/bin/sleep 300
 if (REMOVE_TEST_SUDO_STATUS=1 REMOVE_TEST_PREWARM=${fake_pids[0]} remove brave) >/dev/null 2>&1; then
   fail "a failed removal is reported"
 fi
-[[ $(tail -1 "$log") == "$restart_line" ]] ||
+[[ $(tail -1 "$log") == "$start_line" ]] ||
   fail "a failed removal brings the hidden browser back" "$(cat "$log")"
 stop_fakes
 
