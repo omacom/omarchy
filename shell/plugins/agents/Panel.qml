@@ -1546,9 +1546,12 @@ Panel {
 
   function windowTitle(label) {
     var text = String(label || "").toLowerCase()
-    if (text.indexOf("month") >= 0 || text.indexOf("30-day") >= 0) return "Monthly"
+    // Codex can send an untitled "720h window". Use the same monthly
+    // cutoff as the collector uses for model-specific limits.
+    var span = windowSpanMs(label)
+    if (span >= 28 * 24 * 3600 * 1000) return "Monthly"
     if (windowIsLong(text)) return "Weekly"
-    if (text.indexOf("session") >= 0 || windowSpanMs(label) > 0) return "Session"
+    if (text.indexOf("session") >= 0 || span > 0) return "Session"
     var plain = String(label || "").replace(/\s*\(.*\)\s*/, "").trim()
     return plain === "" ? "Limit" : plain
   }

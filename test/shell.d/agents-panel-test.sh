@@ -136,6 +136,17 @@ assertDeepEqual(summary.rows.map(row => row[0].now), [40, 20, undefined], 'each 
 assertEqual(limitSummary([measured]).now, 0, 'a reset session still counts')
 assertEqual(limitSummary([measured]).week, -1, 'no weekly allowance hides the column')
 
+// Codex's general bucket reports durations without a title, including cached records.
+const monthly = limitSummary([
+  { limits: [{ label: '720h window', percent: 0.9 }] },
+  { limits: [{ label: 'Session (5-hour)', percent: 0.3 }] }
+])
+assertEqual(monthly.now, 30, 'a Codex monthly limit does not raise the session average')
+assertEqual(monthly.week, -1, 'a monthly limit does not create a weekly average')
+assertEqual(monthly.rows[0][0].title, 'Monthly', 'the monthly meter remains visible')
+assertEqual(windowTitle('672h window'), 'Monthly', 'a 28-day Codex window is monthly')
+assertEqual(windowTitle('40321m window'), 'Monthly', 'non-hour durations use the same monthly cutoff')
+
 const midpoint = limitSummary([0, 0.29].map(percent => ({ limits: [{ label: 'Session', percent }] })))
 assertEqual(midpoint.now, 15, 'a 14.5% average rounds up despite floating-point error')
 assertDeepEqual(midpoint.rows.map(row => row[0].now), [0, 15], 'the extra point goes to the contributing session')
