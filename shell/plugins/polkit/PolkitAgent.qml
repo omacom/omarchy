@@ -59,9 +59,12 @@ Item {
   // to the password even when a sensor is enrolled. Refreshed per request.
   property bool laptopClosed: false
   property int shakeOffset: 0
-  // Cap recovery attempts so a legitimate foreign agent does not get hammered.
+  // Cap the fast recovery attempts so a legitimate foreign agent does not get
+  // hammered; past the cap a slow watch keeps looking, so a listener that
+  // exits later is still picked up without a shell restart.
   property int registerAttempts: 0
   readonly property int maxRegisterAttempts: 5
+  property int recoveryWatchInterval: 30000
   // The encrypted drive being asked for (omarchy-drive-unlock), not polkit:
   // the card unlocks it with the password itself, so a wrong one is asked again.
   property string driveDevice: ""
@@ -301,20 +304,20 @@ Item {
   }
 
   function scheduleAgentRecovery() {
-    if (registerAttempts >= maxRegisterAttempts) {
-      console.warn("omarchy polkit agent registration failed; giving up after "
-        + registerAttempts + " attempts")
-      return
+    if (registerAttempts < maxRegisterAttempts) {
+      reregisterTimer.restart()
+    } else if (!recoveryWatchTimer.running) {
+      console.warn("omarchy polkit agent registration failed after "
+        + registerAttempts + " attempts; retrying slowly until the competing listener exits")
+      recoveryWatchTimer.restart()
     }
-    reregisterTimer.restart()
   }
 
   function recreateAgent() {
     if (polkitAgent && polkitAgent.isRegistered) return
-    if (registerAttempts >= maxRegisterAttempts) return
     registerAttempts += 1
     console.warn("omarchy polkit agent recreating after failed registration (attempt "
-      + registerAttempts + "/" + maxRegisterAttempts + ")")
+      + registerAttempts + ")")
     agentLoader.active = false
     agentReloadTimer.restart()
   }
@@ -332,6 +335,17 @@ Item {
     id: reregisterTimer
     interval: 1500
     repeat: false
+    onTriggered: root.recreateAgent()
+  }
+
+  // Past the fast retries, keep checking slowly: a competing listener that
+  // stays registered through them can exit at any time, and the shell should
+  // take the agent back over then instead of staying without pkexec dialogs
+  // until it restarts.
+  Timer {
+    id: recoveryWatchTimer
+    interval: root.recoveryWatchInterval
+    repeat: true
     onTriggered: root.recreateAgent()
   }
 
@@ -430,6 +444,7 @@ Item {
           if (isRegistered) {
             root.registerAttempts = 0
             reregisterTimer.stop()
+            recoveryWatchTimer.stop()
             startupRegisterTimer.stop()
             console.log("omarchy polkit agent registered")
           } else {

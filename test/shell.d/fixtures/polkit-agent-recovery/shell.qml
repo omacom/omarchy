@@ -8,6 +8,8 @@ ShellRoot {
   readonly property string rootPath: Quickshell.env("OMARCHY_PATH")
   property var agent: null
   property bool loaded: false
+  property bool autoRetried: false
+  property bool cappedRetried: false
   property string error: ""
 
   function shellQuote(value) {
@@ -15,7 +17,12 @@ ShellRoot {
   }
 
   function writeResult() {
-    var payload = JSON.stringify({ loaded: loaded, error: error })
+    var payload = JSON.stringify({
+      loaded: loaded,
+      autoRetried: autoRetried,
+      cappedRetried: cappedRetried,
+      error: error
+    })
     if (resultPath) {
       Quickshell.execDetached(["bash", "-lc", "printf '%s' " + shellQuote(payload) + " > " + shellQuote(resultPath)])
     }
@@ -36,30 +43,33 @@ ShellRoot {
       }
       root.agent = component.createObject(host)
       root.loaded = root.agent !== null
-      recreate.start()
+      automatic.start()
     }
   }
 
-  // Recreate while another component's Qt.callLater batch is pending, as the
-  // live shell can, before the agent's own 2s startup poll gets a chance.
+  // Hands off: the agent's own startup poll (2s) and reregister timer (1.5s)
+  // must retry registration on their own, with nothing calling recreateAgent.
   Timer {
-    id: recreate
-    interval: 500
+    id: automatic
+    interval: 4500
     repeat: false
     onTriggered: {
-      Qt.callLater(function() {})
-      root.agent.recreateAgent()
-      finish.start()
+      root.autoRetried = root.agent.registerAttempts >= 1
+      // A competing listener that outlives the fast retries: past the cap the
+      // slow watch must keep looking instead of giving up permanently.
+      root.agent.recoveryWatchInterval = 300
+      root.agent.registerAttempts = root.agent.maxRegisterAttempts
+      root.agent.scheduleAgentRecovery()
+      capped.start()
     }
   }
 
   Timer {
-    id: finish
-    interval: 500
+    id: capped
+    interval: 1000
     repeat: false
-    // Its own startup poll would retry about 4s in; stop it so the log the
-    // harness counts holds only the attempts made so far.
     onTriggered: {
+      root.cappedRetried = root.agent.registerAttempts > root.agent.maxRegisterAttempts
       root.agent.destroy()
       root.writeResult()
     }

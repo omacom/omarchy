@@ -44,7 +44,9 @@ PATH="$ROOT/bin:$PATH" \
   quickshell -p "$config_dir" --no-color >"$log" 2>&1 &
 QS_PID=$!
 
-for _ in {1..80}; do
+# The fixture waits out the agent's own startup poll and reregister timers
+# before reporting, so it needs longer than a load-and-check pass.
+for _ in {1..200}; do
   [[ -s $result ]] && break
   if ! kill -0 "$QS_PID" 2>/dev/null; then
     sed -n '1,220p' "$log" >&2
@@ -64,10 +66,22 @@ if ! jq -e '.loaded == true' "$result" >/dev/null; then
   fail "polkit agent loads for the recovery test"
 fi
 
-attempts=$(grep -c 'failed to register listener on path' "$log" || true)
-if (( attempts != 2 )); then
+if ! jq -e '.autoRetried == true' "$result" >/dev/null; then
+  jq . "$result" >&2
   sed -n '1,220p' "$log" >&2
-  fail "recreating the polkit agent makes a fresh registration attempt (saw $attempts of 2)"
+  fail "the polkit agent retries registration on its own after a failed attempt"
 fi
 
-pass "recreating the polkit agent makes a fresh registration attempt"
+if ! jq -e '.cappedRetried == true' "$result" >/dev/null; then
+  jq . "$result" >&2
+  sed -n '1,220p' "$log" >&2
+  fail "the polkit agent keeps retrying past the fast attempt cap, so a competing listener that exits later is picked up"
+fi
+
+attempts=$(grep -c 'failed to register listener on path' "$log" || true)
+if (( attempts < 3 )); then
+  sed -n '1,220p' "$log" >&2
+  fail "automatic recovery makes fresh registration attempts (saw $attempts, expected at least 3)"
+fi
+
+pass "the polkit agent recovers automatically and keeps retrying past the attempt cap"
