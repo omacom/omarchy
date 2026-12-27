@@ -5,6 +5,11 @@
 
 set -euo pipefail
 
+was_installed=false
+if omarchy-install-ai-cli --check agy; then
+  was_installed=true
+fi
+
 OMARCHY_INSTALL_AI_CLI_BASE=1 omarchy-install-ai-cli agy
 
 # Antigravity CLI's default inline rendering clears and replays scrollback on
@@ -23,4 +28,8 @@ elif jq -e --argjson defaults "$defaults" 'type == "object" and ($defaults | key
   target=$(realpath "$settings")
   tmp=$(mktemp "$target.XXXXXX")
   jq --argjson defaults "$defaults" '$defaults + .' "$target" >"$tmp" && mv "$tmp" "$target"
+fi
+
+if [[ $was_installed == "false" ]]; then
+  omarchy-hook agent-install agy >/dev/null || true
 fi
