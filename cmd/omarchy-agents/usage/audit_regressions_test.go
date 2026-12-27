@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -389,10 +390,13 @@ func TestTimezonesProtoOverflowKimiGrokbotUTF8SyntheticHermesLazyCreds(t *testin
 		t.Fatalf("parseISO +0200 failed: ok=%v ts=%v", ok, ts)
 	}
 
-	// 2. LimitWindowOpen parses naive ISO as UTC
-	t.Setenv("TZ", "Asia/Tokyo")
+	// 2. LimitWindowOpen parses naive ISO as UTC even when time.Local is UTC+9
+	prevLocal := time.Local
+	time.Local = time.FixedZone("JST", 9*3600)
 	now := time.Date(2026, 12, 27, 9, 30, 0, 0, time.UTC)
-	if !LimitWindowOpen(map[string]any{"resetsAt": "2026-12-27T10:00:00"}, now) {
+	open := LimitWindowOpen(map[string]any{"resetsAt": "2026-12-27T10:00:00"}, now)
+	time.Local = prevLocal
+	if !open {
 		t.Fatal("naive future UTC resetsAt treated as expired")
 	}
 
@@ -590,9 +594,29 @@ func TestRunUpdateLocalAndCodexRace(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(codexDir, "config.toml"), []byte("model_provider = \"local\"\n[model_providers.local]\nbase_url = \"http://127.0.0.1:11434/v1\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	code := RunUpdate([]string{"local", "codex"}, nil)
-	if code != 0 {
-		t.Fatalf("RunUpdate local codex exited %d", code)
+	// Exercise Agents["local"] and Agents["codex"] concurrently against one shared
+	// snapshot so -race always tests Snapshot.getCodexURLs() regardless of OMARCHY_PATH.
+	snap := NewSharedSnapshot(false)
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for _, name := range []string{"local", "codex"} {
+		wg.Add(1)
+		go func(agent string) {
+			defer wg.Done()
+			rec, err := Agents[agent](CollectOptions{Snapshot: snap})
+			if err != nil {
+				errs <- err
+				return
+			}
+			if Str(rec["id"]) != agent {
+				errs <- os.ErrInvalid
+			}
+		}(name)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent local/codex collector failed: %v", err)
 	}
 }
 
@@ -632,7 +656,10 @@ INSERT INTO message VALUES ('m1', 's1', ` + Str(nowMs) + `, ` + sqlQuote(badMsg)
 }
 
 func TestParseISOUTCBareDateLocalTimezone(t *testing.T) {
-	t.Setenv("TZ", "America/New_York")
+	prevLocal := time.Local
+	time.Local = time.FixedZone("EDT", -4*3600)
+	defer func() { time.Local = prevLocal }()
+
 	ts, ok := parseISOUTC("2026-04-15")
 	if !ok {
 		t.Fatal("parseISOUTC failed on bare date")
@@ -857,9 +884,22 @@ func TestAgyUsageKillsChildProcessGroup(t *testing.T) {
 	if err != nil || pid <= 0 {
 		t.Fatalf("bad child pid %q", string(raw))
 	}
+	isGoneOrZombie := func(p int) bool {
+		if err := syscall.Kill(p, 0); err != nil {
+			return true
+		}
+		if status, err := os.ReadFile("/proc/" + strconv.Itoa(p) + "/status"); err == nil {
+			for _, line := range strings.Split(string(status), "\n") {
+				if strings.HasPrefix(line, "State:") && strings.Contains(line, "Z") {
+					return true
+				}
+			}
+		}
+		return false
+	}
 	deadline := time.Now().Add(1 * time.Second)
 	for time.Now().Before(deadline) {
-		if err := syscall.Kill(pid, 0); err != nil {
+		if isGoneOrZombie(pid) {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
