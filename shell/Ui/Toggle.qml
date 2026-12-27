@@ -84,7 +84,7 @@ BorderSurface {
         textFormat: Text.PlainText
         visible: root.description !== ""
         text: root.description
-        color: Qt.darker(root.foreground, 1.5)
+        color: Util.dim(root.foreground, 1.5)
         font.family: root.fontFamily
         font.pixelSize: root.descriptionSize
         wrapMode: Text.WordWrap

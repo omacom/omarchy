@@ -41,7 +41,7 @@ BarWidget {
       // Only the dimming of a paused player is faded here: the bar fades
       // its foreground itself, and a second fade on top would trail it.
       property real dim: activePlayer && activePlayer.isPlaying ? 1 : 1.5
-      color: Qt.darker(root.bar.barForeground, dim)
+      color: Util.dim(root.bar.barForeground, dim)
       font.family: root.bar.fontFamily
       font.pixelSize: Style.font.body
       Behavior on dim {
@@ -179,7 +179,7 @@ BarWidget {
           Text {
             textFormat: Text.PlainText
             text: root.artist
-            color: Qt.darker(root.bar.foreground, 1.3)
+            color: Util.dim(root.bar.foreground, 1.3)
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.bodySmall
             elide: Text.ElideRight
@@ -190,7 +190,7 @@ BarWidget {
           Text {
             textFormat: Text.PlainText
             text: root.activePlayer && root.activePlayer.trackAlbum ? root.activePlayer.trackAlbum : ""
-            color: Qt.darker(root.bar.foreground, 1.6)
+            color: Util.dim(root.bar.foreground, 1.6)
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.caption
             elide: Text.ElideRight
@@ -309,7 +309,7 @@ BarWidget {
                 Text {
                   textFormat: Text.PlainText
                   text: sourceRow.sourceDetail
-                  color: Qt.darker(root.bar.foreground, 1.5)
+                  color: Util.dim(root.bar.foreground, 1.5)
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.caption
                   elide: Text.ElideRight

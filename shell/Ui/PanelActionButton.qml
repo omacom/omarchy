@@ -99,7 +99,7 @@ BorderSurface {
     text: root.iconText
     color: root.enabled
       ? (root._hot ? (root.outlined ? Commons.Color.accent : root.hoverColor) : root.foreground)
-      : Qt.darker(root.foreground, 2.0)
+      : Util.dim(root.foreground, 2.0)
     font.family: root.fontFamily
     font.pixelSize: root.fontSize
   }

@@ -23,7 +23,7 @@ Panel {
 
   readonly property color foreground: bar ? bar.foreground : Commons.Color.popups.text
   readonly property color accent: Commons.Color.accent
-  readonly property color dim: Qt.darker(foreground, 1.4)
+  readonly property color dim: Util.dim(foreground, 1.4)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property real rowInset: Style.space(6)
 

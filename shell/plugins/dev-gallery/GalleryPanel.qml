@@ -364,7 +364,7 @@ Item {
             }
             Text {
               text: "Live previews of every type exported from qs.Ui. Use this as the visual reference when porting panels or building plugins. j/k or arrows to walk; h/l within rows; Enter to activate; Esc to close."
-              color: Qt.darker(root.foreground, 1.4)
+              color: Util.dim(root.foreground, 1.4)
               font.family: root.fontFamily
               font.pixelSize: Style.font.bodySmall
               width: parent.width
@@ -406,7 +406,7 @@ Item {
                 Text {
                   width: parent.width
                   wrapMode: Text.WordWrap
-                  color: Qt.darker(root.foreground, 1.4)
+                  color: Util.dim(root.foreground, 1.4)
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.bodySmall
                   text: "Theme. qs.Commons.Style exposes cornerRadius plus shared normal / hover-cursor / selected / focus state tokens (state colors, fill alphas, border widths, and border alphas), spacing tokens, typography, and bar dimensions. Focus defaults to hover-cursor; selected borders are off by default. Border widths are the theme-level on/off switch for state borders. qs.Commons.Color exposes foreground / background / accent / urgent plus per-surface roles. Components default-bind to these so a caller with no overrides matches the active theme."
@@ -414,7 +414,7 @@ Item {
                 Text {
                   width: parent.width
                   wrapMode: Text.WordWrap
-                  color: Qt.darker(root.foreground, 1.4)
+                  color: Util.dim(root.foreground, 1.4)
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.bodySmall
                   text: "Single cursor. Most reusable panel primitives expose hasCursor: bool and emit hovered(bool); composed rows (including sliders) wrap their content in CursorSurface. The panel root owns cursorActive + focusSection + selectedIndex; each element binds hasCursor: root.cursorActive && root.focusSection === 'X' && root.selectedIndex === N, and onHovered flips cursorActive on while updating the same state. No initial highlight, then one highlight on screen once the keyboard or mouse enters. See plugins/panels/audio/Panel.qml for the canonical recipe."
@@ -422,7 +422,7 @@ Item {
                 Text {
                   width: parent.width
                   wrapMode: Text.WordWrap
-                  color: Qt.darker(root.foreground, 1.4)
+                  color: Util.dim(root.foreground, 1.4)
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.bodySmall
                   text: "Popups + editors. Dropdown / SearchableDropdown expose popupOpen plus open() / close() / toggle(); inline TextField uses activeFocus. While any of those own the keys, set PanelKeyCatcher.blocked so the panel's cursor model freezes and the active widget handles input."
@@ -430,7 +430,7 @@ Item {
                 Text {
                   width: parent.width
                   wrapMode: Text.WordWrap
-                  color: Qt.darker(root.foreground, 1.4)
+                  color: Util.dim(root.foreground, 1.4)
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.bodySmall
                   text: "Adding a component. Drop the QML in Ui/, add a line to Ui/qmldir, then add a section here using the real type (not a copy). The gallery doubles as a smoke test — if a component starts misbehaving this is the fastest place to see it."
@@ -461,7 +461,7 @@ Item {
                 + "individual tokens (caption, heading, display, etc.) for stylistic "
                 + "emphasis. The family follows the fontconfig monospace alias \u2014 "
                 + "set it with `omarchy font set <name>`."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.bodySmall
               width: parent.width
@@ -486,7 +486,7 @@ Item {
 
                 Text {
                   text: "Scale"
-                  color: Qt.darker(root.foreground, 1.4)
+                  color: Util.dim(root.foreground, 1.4)
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.caption
                   font.bold: true
@@ -530,7 +530,7 @@ Item {
                       Text {
                         textFormat: Text.PlainText
                         text: modelData.size + " px"
-                        color: Qt.darker(root.foreground, 1.5)
+                        color: Util.dim(root.foreground, 1.5)
                         font.family: root.fontFamily
                         font.pixelSize: Style.font.caption
                       }
@@ -560,7 +560,7 @@ Item {
 
                 Text {
                   text: "Theme tokens"
-                  color: Qt.darker(root.foreground, 1.4)
+                  color: Util.dim(root.foreground, 1.4)
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.caption
                   font.bold: true
@@ -574,7 +574,7 @@ Item {
 
                   Text {
                     text: "Style.font.family"
-                    color: Qt.darker(root.foreground, 1.5)
+                    color: Util.dim(root.foreground, 1.5)
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.bodySmall
                   }
@@ -588,7 +588,7 @@ Item {
 
                   Text {
                     text: "Style.font.resolvedFamily"
-                    color: Qt.darker(root.foreground, 1.5)
+                    color: Util.dim(root.foreground, 1.5)
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.bodySmall
                   }
@@ -602,7 +602,7 @@ Item {
 
                   Text {
                     text: "Style.font.baseSize"
-                    color: Qt.darker(root.foreground, 1.5)
+                    color: Util.dim(root.foreground, 1.5)
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.bodySmall
                   }
@@ -616,7 +616,7 @@ Item {
 
                   Text {
                     text: "Style.bar.sizeHorizontal"
-                    color: Qt.darker(root.foreground, 1.5)
+                    color: Util.dim(root.foreground, 1.5)
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.bodySmall
                   }
@@ -630,7 +630,7 @@ Item {
 
                   Text {
                     text: "Style.bar.sizeVertical"
-                    color: Qt.darker(root.foreground, 1.5)
+                    color: Util.dim(root.foreground, 1.5)
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.bodySmall
                   }
@@ -644,7 +644,7 @@ Item {
 
                   Text {
                     text: "Style.spacing.scale"
-                    color: Qt.darker(root.foreground, 1.5)
+                    color: Util.dim(root.foreground, 1.5)
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.bodySmall
                   }
@@ -658,7 +658,7 @@ Item {
 
                   Text {
                     text: "Style.spacing.panelPadding"
-                    color: Qt.darker(root.foreground, 1.5)
+                    color: Util.dim(root.foreground, 1.5)
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.bodySmall
                   }
@@ -690,7 +690,7 @@ Item {
             }
             Text {
               text: "Small-caps-style intro label for a section."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
             }
@@ -745,7 +745,7 @@ Item {
             }
             Text {
               text: "1px horizontal rule. Default 0.12 alpha on foreground; tweak via strength."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
             }
@@ -787,7 +787,7 @@ Item {
             }
             Text {
               text: "Single highlight chrome for keyboard+mouse navigable items. Press h/l (anywhere in this window) to move the demo cursor. The middle item is also marked `current` to show how the two states layer."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               width: parent.width
@@ -872,7 +872,7 @@ Item {
             }
             Text {
               text: "The kit's only button. State flags compose from shared tokens: hasCursor / hover paints the hover-cursor fill; active/selected add the selected fill; selected borders are off by default; bordered opts into normal/hover-cursor borders; focusable uses the same defaults as hover-cursor. Click below or press h/l to walk the demo cursor."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               width: parent.width
@@ -912,7 +912,7 @@ Item {
                   Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "idle"
-                    color: Qt.darker(root.foreground, 1.5)
+                    color: Util.dim(root.foreground, 1.5)
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -934,7 +934,7 @@ Item {
                   Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "active"
-                    color: Qt.darker(root.foreground, 1.5)
+                    color: Util.dim(root.foreground, 1.5)
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -957,7 +957,7 @@ Item {
                   Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "icon only"
-                    color: Qt.darker(root.foreground, 1.5)
+                    color: Util.dim(root.foreground, 1.5)
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -980,7 +980,7 @@ Item {
                   Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "icon + active"
-                    color: Qt.darker(root.foreground, 1.5)
+                    color: Util.dim(root.foreground, 1.5)
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -1002,7 +1002,7 @@ Item {
                   Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "bordered + focusable"
-                    color: Qt.darker(root.foreground, 1.5)
+                    color: Util.dim(root.foreground, 1.5)
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.caption
                   }
@@ -1028,7 +1028,7 @@ Item {
             }
             Text {
               text: "Mutually-exclusive row of Buttons. Each chip uses Button's bordered chrome; selected and cursor states come from the same shared Style tokens as every other control. Click to pick or press h/l + Enter."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               width: parent.width
@@ -1078,7 +1078,7 @@ Item {
             }
             Text {
               text: "22×22 right-edge action button. Two flavors via hoverColor: default (foreground tint, e.g. confirm) and urgent (red tint, e.g. forget/unpair). Hover and click states are intrinsic; the row that owns it stays responsible for the cursor highlight."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               width: parent.width
@@ -1169,7 +1169,7 @@ Item {
             }
             Text {
               text: "Hover the swatch below to see the styled tooltip. Use this whenever a custom button or row needs a hover hint."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               width: parent.width
@@ -1233,7 +1233,7 @@ Item {
             }
             Text {
               text: "Outer-only shadow on a real BorderSurface. Set [popups] shadow-alpha in shell.toml to enable; translucent fills retain their color. Off by default."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               width: parent.width
@@ -1287,7 +1287,7 @@ Item {
             }
             Text {
               text: "Volume / progress slider. Drag, click anywhere on the track, or scroll the wheel."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               width: parent.width
@@ -1367,7 +1367,7 @@ Item {
             }
             Text {
               text: "Single-line input. Inherits Qt Quick Controls TextField, swaps in the kit's focus chrome and selection styling. Toggle `password: true` for masked entry."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               width: parent.width
@@ -1450,7 +1450,7 @@ Item {
             }
             Text {
               text: "Labeled spin box for integer settings. Up/down arrows step the value; the field accepts typed input. Pair with `from`/`to`/`stepSize` to constrain range."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               width: parent.width
@@ -1500,7 +1500,7 @@ Item {
             }
             Text {
               text: "Title + description + switch. Click anywhere on the row to flip; caller updates `checked` in response. Uses the same normal / hover-cursor / focus tokens as Button and the checked switch track uses selected tokens."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               width: parent.width
@@ -1561,7 +1561,7 @@ Item {
             }
             Text {
               text: "The bare switch Toggle puts at the end of its row, for places with no room for a labeled row — a panel hero's trailingControl, for instance. Caller owns `checked` and flips it on `toggled()`. Set `busy` while an operation is in flight to swallow further clicks without disturbing hover or tooltips; services that track a desired state optimistically get an instant knob throw because `checked` is already the optimistic value."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               width: parent.width
@@ -1602,7 +1602,7 @@ Item {
 
             Text {
               text: "The second switch is `busy: true` — hover still responds, clicks do not."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               width: parent.width
@@ -1624,7 +1624,7 @@ Item {
             }
             Text {
               text: "Themed single-select with a panel-styled popup. Tab to focus the trigger, Enter/Space opens, j/k or arrows walk options, Enter selects. Options can be plain strings or { value, label } objects."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               width: parent.width
@@ -1679,7 +1679,7 @@ Item {
             }
             Text {
               text: "Dropdown with an embedded filter input. Type to narrow the list, Down to jump from the search to the first match, Enter to select. Use this for long option lists where plain scrolling is friction."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               width: parent.width
@@ -1750,7 +1750,7 @@ Item {
             }
             Text {
               text: "A miniature wifi-style row built from CursorSurface + PanelActionButton + PanelToolTip. This is what new panel rows should look like — no inline Rectangle/Text/MouseArea reimplementation."
-              color: Qt.darker(root.foreground, 1.5)
+              color: Util.dim(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               width: parent.width
@@ -1881,7 +1881,7 @@ Item {
                       anchors.left: parent.left
                       anchors.verticalCenter: parent.verticalCenter
                       text: "󰖩"
-                      color: Qt.darker(root.foreground, 1.4)
+                      color: Util.dim(root.foreground, 1.4)
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.title
                     }
