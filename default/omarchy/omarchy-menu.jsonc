@@ -202,7 +202,7 @@
   "trigger.transcode": {"icon":"󰧸","label":"Transcode","action":"omarchy-transcode"},
   "trigger.share": {"icon":"","label":"Share","aliases":["share"]},
   "trigger.scratch": {"icon":"","label":"Scratch"},
-  "trigger.scratch.add": {"icon":"","label":"Add Note","action":"text=$(omarchy-menu-input 'Scratch note') && omarchy-scratch add \"$text\""},
+  "trigger.scratch.add": {"icon":"","label":"Add Note","action":"omarchy-scratch prompt"},
   "trigger.scratch.paste": {"icon":"","label":"Save Clipboard","action":"omarchy-scratch paste"},
   "trigger.scratch.show": {"icon":"","label":"Show Recent","action":"omarchy-scratch show"},
   "trigger.scratch.open": {"icon":"","label":"Open Note","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-scratch open'"},

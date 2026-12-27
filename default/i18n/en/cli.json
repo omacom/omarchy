@@ -392,6 +392,7 @@
   "reset.willErase": "This will permanently erase:",
   "scratch.clipboardSaved": "Clipboard saved to scratch",
   "scratch.empty": "Nothing saved yet",
+  "scratch.notePrompt": "Scratch note",
   "scratch.saved": "Saved to scratch",
   "scratch.title": "Scratch",
   "reset.switchPending": "Finish the switch to systemd-boot first, or undo it with omarchy-boot-switch revert.",

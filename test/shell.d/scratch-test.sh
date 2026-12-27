@@ -45,3 +45,24 @@ mapfile -d '' -t arguments <"$EDITOR_ARGS"
 [[ ${#arguments[@]} == 2 && ${arguments[0]} == "--inline" && ${arguments[1]} == "$file" ]] ||
   fail "the editor receives its flag and the note path as separate arguments"
 pass "the default editor command opens a note whose path contains spaces"
+
+cat >"$work/bin/omarchy-menu-input" <<'STUB'
+#!/bin/bash
+printf '%s' "$PROMPT_TEXT"
+STUB
+chmod +x "$work/bin/omarchy-menu-input"
+PROMPT_TEXT="a prompted note" "$ROOT/bin/omarchy-scratch" prompt
+grep -Fq 'a prompted note' "$file" || fail "the prompted note text is saved"
+pass "the prompt path saves the entered text"
+
+prompt_seen=""
+cat >"$work/bin/omarchy-menu-input" <<'STUB'
+#!/bin/bash
+printf '%s' "$1" >"$PROMPT_CAPTURE"
+exit 1
+STUB
+chmod +x "$work/bin/omarchy-menu-input"
+PROMPT_CAPTURE="$work/prompt-captured" PROMPT_TEXT="" "$ROOT/bin/omarchy-scratch" prompt
+prompt_seen=$(cat "$work/prompt-captured")
+[[ $prompt_seen == "Scratch note" ]] || fail "the prompt is localized through the catalog (got: $prompt_seen)"
+pass "the prompt is localized through the catalog"
