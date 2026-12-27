@@ -306,8 +306,8 @@ func cmdIconPalette(_ []string, cio cmdIO) error {
 	return nil
 }
 
-// cmdSetIcons draws the current icon set in the current theme's colors and
-// links it into the user's hicolor icon directory.
+// cmdSetIcons draws the current icon set, or the theme's own icons, in the
+// current theme's colors and links it into the user's hicolor icon directory.
 func cmdSetIcons(_ []string, cio cmdIO) error {
 	current := currentStateDir()
 	themeDir := filepath.Join(current, "theme")
@@ -347,8 +347,14 @@ func cmdSetIcons(_ []string, cio cmdIO) error {
 		return err
 	}
 
+	// A theme's own icons are drawn instead of the set.
+	sources := []string{builtInSet, userSet}
+	if own := filepath.Join(themeDir, "icons"); isDir(own) {
+		sources = []string{own}
+	}
+
 	selected := map[string]string{}
-	for _, dir := range []string{builtInSet, userSet} {
+	for _, dir := range sources {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
