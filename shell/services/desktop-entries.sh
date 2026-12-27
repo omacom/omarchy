@@ -15,20 +15,20 @@ files=()
 ids=()
 
 collect_dir() {
-  local dir=$1
+  local dir=${1%/}
   local file id
 
   [[ -d $dir ]] || return 0
 
   while IFS= read -r -d '' file; do
-    id=${file#"$dir"/}
+    id=${file#"$dir/./"}
     id=${id%.desktop}
     id=${id//\//-}
     [[ -n ${seen_ids[$id]+set} ]] && continue
     seen_ids[$id]=1
     files+=("$file")
     ids+=("$id")
-  done < <(find "$dir" -type f -name '*.desktop' -print0 2>/dev/null | sort -z)
+  done < <(find "$dir/." -xtype f -name '*.desktop' -print0 2>/dev/null | sort -z)
 }
 
 collect_dir "$HOME/.local/share/applications"
