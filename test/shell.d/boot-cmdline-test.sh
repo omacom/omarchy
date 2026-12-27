@@ -78,15 +78,15 @@ boot_cmdline has ux3407na msm.psr_enabled=1 || fail "has finds standalone parame
 boot_cmdline remove ux3407na msm.psr_enabled=1
 [[ $(<"$cmdline/ux3407na.conf") == 'systemd.setenv="FOO=hello world"' ]] ||
   fail "remove preserves quoted systemd-boot options" "$(cat "$cmdline/ux3407na.conf")"
-if boot_cmdline has ux3407na msm.psr_enabled=1; then
-  fail "has returns 1 after parameter is removed"
-fi
+rc=0
+boot_cmdline has ux3407na msm.psr_enabled=1 || rc=$?
+(( rc == 1 )) || fail "has returns 1 after parameter is removed" "$rc"
 pass "has and remove preserve quoted systemd-boot options"
 
 printf 'systemd.setenv="FOO=msm.psr_enabled=1" bar=1\n' >"$cmdline/ux3407na.conf"
-if boot_cmdline has ux3407na msm.psr_enabled=1; then
-  fail "has ignores parameter inside a quoted value"
-fi
+rc=0
+boot_cmdline has ux3407na msm.psr_enabled=1 || rc=$?
+(( rc == 1 )) || fail "has returns 1 for parameter inside a quoted value" "$rc"
 boot_cmdline remove ux3407na msm.psr_enabled=1
 [[ $(<"$cmdline/ux3407na.conf") == 'systemd.setenv="FOO=msm.psr_enabled=1" bar=1' ]] ||
   fail "remove leaves quoted parameter values untouched" "$(cat "$cmdline/ux3407na.conf")"
@@ -121,4 +121,6 @@ if (( EUID != 0 )); then
   (( rc == 2 )) || fail "remove returns 2 on unreadable drop-in" "$rc"
   chmod 644 "$cmdline/unreadable.conf"
   pass "has and remove report unreadable drop-ins with exit 2"
+else
+  skip "running as root; skipping unreadable drop-in checks"
 fi
