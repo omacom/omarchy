@@ -60,8 +60,7 @@ function describe(file, text) {
 }
 
 const described = new Map();      // slug -> { key, theme }
-function readTheme(slug) {
-  const file = mainFile(slug);
+function readTheme(slug, file = mainFile(slug)) {
   const text = file ? readFilePrefix(file, 262144) : '';
   // The chosen mode is part of the answer.
   const key = [file, text, readFilePrefix(MODE_FILE, 16)].join('\0');
@@ -138,14 +137,16 @@ function listThemes() {
   for (const slug of undoStacks.keys()) if (!names.includes(slug)) undoStacks.delete(slug);
   return names
     // Only once known: until then a new theme is not yet its agent's.
-    .filter(slug => isKnownItem(slug) && isContainedDir(THEMES_DIR, slug) && mainFile(slug))
-    .map(slug => {
-      const { mode, modes } = readTheme(slug);
+    .filter(slug => isKnownItem(slug) && isContainedDir(THEMES_DIR, slug))
+    .flatMap(slug => {
+      const file = mainFile(slug);
+      if (!file) return [];
+      const { mode, modes } = readTheme(slug, file);
       const candidates = listImages(wallpaperDir(slug, false));
       return {
         name: slug,
         title: slug.split(/[-_]/).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' '),
-        full: path.basename(mainFile(slug)) === 'theme.toml',
+        full: path.basename(file) === 'theme.toml',
         cursors: Boolean(isContainedDir(path.join(THEMES_DIR, slug), 'cursors')),
         mode,
         modes: Object.fromEntries(Object.entries(modes).map(([name, { palette, settings }]) => {
