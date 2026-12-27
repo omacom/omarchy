@@ -20,6 +20,9 @@ if (( EUID == 0 )); then
   echo "Run this as your user, from a terminal where sudo can prompt." >&2
   exit 1
 fi
+# The omarchy command finds this one only while the trial, or a checkout that
+# has it, is selected. This form works before the reboot and after a failure too.
+printf -v uninstall_command 'OMARCHY_PATH=%q %q --uninstall' "$source_root" "$source_root/bin/omarchy-install-tooltips"
 state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
 state_file=$state_dir/tooltip-trial.json
 data_dir=${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/tooltips
@@ -80,7 +83,19 @@ if (( remove )); then
     echo "Omarchy selection changed after this trial; review before uninstalling." >&2
     exit 1
   fi
-  [[ -f $package ]] || { echo "Rollback package missing: $package" >&2; exit 1; }
+  # Quickshell may have been upgraded since the trial. Only the trial build, or
+  # the release an unfinished installation may have damaged, is replaced.
+  installed_version=$({ pacman -Q quickshell || :; } | cut -d' ' -f2)
+  restore_package=1
+  if [[ -n $installed_version && $installed_version != 0.3.1.tooltip* ]]; then
+    if [[ ! -f $package || $installed_version != "$(pacman -Qp "$package" | cut -d' ' -f2)" ]]; then
+      restore_package=0
+    fi
+  fi
+  if (( restore_package )) && [[ ! -f $package ]]; then
+    echo "Rollback package missing: $package" >&2
+    exit 1
+  fi
   # Removal is marked pending before anything changes. Restoring the selection
   # can write it and then fail (omarchy-dev-link writes /etc/omarchy.conf before
   # its sudoers file), and a pending record accepts the restored selection, so
@@ -89,16 +104,22 @@ if (( remove )); then
     mv "$state_file" "$state_file.pending"
     record=$state_file.pending
   fi
-  sudo pacman -U --noconfirm "$package"
+  if (( restore_package )); then
+    sudo pacman -U --noconfirm "$package"
+  fi
   restore_selection "$previous"
   mv "$record" "$state_file.removed"
-  echo "Restored the previous runtime and Omarchy selection. Reboot after saving your work."
+  if (( restore_package )); then
+    echo "Restored the previous runtime and Omarchy selection. Reboot after saving your work."
+  else
+    echo "Restored the previous Omarchy selection and kept Quickshell $installed_version, installed after the trial. Reboot after saving your work."
+  fi
   exit 0
 fi
 
 if [[ -f $state_file.pending ]]; then
   echo "An earlier tooltip installation or removal did not finish: $state_file.pending" >&2
-  echo "Run 'omarchy install tooltips --uninstall' to restore the previous runtime and selection first." >&2
+  echo "Run '$uninstall_command' to restore the previous runtime and selection first." >&2
   exit 1
 fi
 if [[ -f $state_file ]]; then
@@ -127,7 +148,7 @@ installed_arch=$(LC_ALL=C pacman -Qi quickshell | sed -n 's/^Architecture *: *//
 [[ -n $installed_arch ]] || { echo "Could not read the installed Quickshell architecture." >&2; exit 1; }
 stock_version=$installed_version
 # A prior trial is rebuilt from an original 0.3.1 release; rollback restores
-# that trial's own package instead (checked below).
+# the package that trial recorded instead (checked below).
 [[ $installed_version == 0.3.1-* ]] || stock_version='0.3.1-*'
 find_stock() {
   python3 - "$cache_dir/stock" "quickshell-$stock_version-$installed_arch.pkg.tar.*" <<'PY'
@@ -153,13 +174,13 @@ fi
 previous_package=$stock
 previous_root=$selected_root
 if [[ $installed_version != 0.3.1-* ]]; then
-  # A prior local trial records its exact package for restoration.
+  # A prior local trial's manifest names the original package it was built from.
   previous_package=$(python3 - "$selected_root" "$installed_version" <<'PY'
 import json, sys
 from pathlib import Path
 p = Path(sys.argv[1]).parent / 'manifest.json'
 d = json.loads(p.read_text()) if p.is_file() else {}
-print(d.get('package', ''))
+print(d.get('originalPackage') or d.get('package') or '')
 PY
 )
   [[ -f $previous_package ]] || { echo "Save the current custom Quickshell package before replacing it." >&2; exit 1; }
@@ -203,4 +224,4 @@ else
   exit 1
 fi
 echo "Tooltip trial installed. Reboot after saving your work so all launchers inherit it."
-echo "Rollback: omarchy install tooltips --uninstall"
+echo "Rollback: $uninstall_command"

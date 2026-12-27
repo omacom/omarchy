@@ -57,9 +57,15 @@ The standalone provider is packaged in Qt's standard QML module directory with i
 
 ### Reversible local trial
 
-Run `omarchy install tooltips` from the feature checkout. It builds the pinned Quickshell 0.3.1 source and packages the existing official package payload with the tested runtime and style provider. It copies the currently selected Omarchy release (or the explicit `--base` source) and applies only the tooltip integration, then selects that copy with the existing dev-link mechanism. It does not replace the installed Omarchy source tree or restart the desktop. The original runtime package and previous Omarchy selection read from `/etc/omarchy.conf` are retained for rollback. An explicit `--base` changes only the copy source, never the selection restored on uninstall or failure. A reboot is required for all launchers to inherit the environment.
+Run this from the feature checkout, as your user:
 
-The installer refuses incompatible runtime versions, requires the original package archive, and needs an Omarchy base that already has themed surface shadows (`shell/Commons/Shadow.qml`). It uses terminal sudo for package installation and dev-link changes. Run `omarchy install tooltips --uninstall` to restore the previous runtime and selection, then reboot after saving your work. An uninstall that stops partway can be run again to finish. An unrelated later change to the selected Omarchy tree prevents automatic uninstall rather than overwriting that selection. Runtime updates must be reconciled with this compatibility patch before using a different Quickshell release.
+```bash
+OMARCHY_PATH="$PWD" ./bin/omarchy-install-tooltips
+```
+
+`OMARCHY_PATH` names the checkout for this one command; an installed system otherwise points it at `/usr/share/omarchy`, whose package has neither the command nor its files. It does not become the copy source or the selection to restore. The command builds the pinned Quickshell 0.3.1 source and packages the existing official package payload with the tested runtime and style provider. It copies the currently selected Omarchy release (or the explicit `--base` source) and applies only the tooltip integration, then selects that copy with the existing dev-link mechanism. It does not replace the installed Omarchy source tree or restart the desktop. The original runtime package and previous Omarchy selection, read from `/etc/omarchy.conf` or the package tree when that file is absent, are retained for rollback. An explicit `--base` changes only the copy source, never the selection restored on uninstall or failure. A reboot is required for all launchers to inherit the environment.
+
+The installer refuses incompatible runtime versions, requires the original package archive, and needs an Omarchy base that already has themed surface shadows (`shell/Commons/Shadow.qml`). It uses terminal sudo for package installation and dev-link changes. To restore the previous runtime and selection, run `omarchy install tooltips --uninstall` once the trial is running, or the command above with `--uninstall` from the checkout at any time, then reboot after saving your work. If Quickshell was upgraded after the trial, uninstall keeps the newer package and restores only the selection. An uninstall that stops partway can be run again to finish. An unrelated later change to the selected Omarchy tree prevents automatic uninstall rather than overwriting that selection. Runtime updates must be reconciled with this compatibility patch before using a different Quickshell release.
 
 ## Validation
 

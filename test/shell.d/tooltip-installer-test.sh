@@ -18,8 +18,10 @@ with tempfile.TemporaryDirectory(prefix='tooltip-installer-test.') as temp:
   def configured(path):
     return f'export OMARCHY_PATH="{path}"\n'
   write(fake/'omarchy-pkg-add' , '#!/bin/bash\nexit 0\n')
+  # HOME/installed holds the installed release; an archive is the original one.
   write(fake/'pacman', '''#!/bin/bash
-if [[ $1 == -Q ]]; then echo 'quickshell 0.3.1-1'; exit 0; fi
+if [[ $1 == -Q ]]; then echo "quickshell $(cat "$HOME/installed" 2>/dev/null || echo 0.3.1-1)"; exit 0; fi
+if [[ $1 == -Qp ]]; then echo 'quickshell 0.3.1-1'; exit 0; fi
 if [[ $1 == -Qi ]]; then printf 'Name            : quickshell\\nArchitecture    : any\\n'; exit 0; fi
 exit 99
 ''')
@@ -30,6 +32,7 @@ if [[ $1 == pacman && $2 == -Sw ]]; then touch "$5/quickshell-0.3.1-3-any.pkg.ta
 [[ $1 == pacman && $2 == -U ]] || exit 99
 if [[ $* == *new.pkg.tar* && $FAULT == package* ]]; then exit 42; fi
 if [[ $* == *previous.pkg.tar* && $FAULT == package-rollback ]]; then exit 43; fi
+if [[ $* == *new.pkg.tar* ]]; then echo 0.3.1.tooltip2-1 > "$HOME/installed"; else echo 0.3.1-1 > "$HOME/installed"; fi
 ''')
   write(fake/'makepkg', '''#!/bin/bash
 if [[ ${1:-} == --packagelist ]]; then printf '%s/new.pkg.tar\\n' "$PWD"; else touch new.pkg.tar; fi
@@ -82,6 +85,7 @@ for d in ['backup','package','omarchy/shell','omarchy/test/shell.d']: (t/d).mkdi
       assert pathlib.Path(saved['previousPackage']).exists()
       undone=subprocess.run(['/bin/bash',str(root/'default/tooltips/install'),'--uninstall'],env=env,capture_output=True,text=True)
       assert undone.returncode==0,(undone.stdout,undone.stderr)
+      assert (work/'installed').read_text()=='0.3.1-1\n'
       assert selection.read_text()==configured(selected)
       assert not state.exists()
     else:
@@ -128,6 +132,57 @@ for d in ['backup','package','omarchy/shell','omarchy/test/shell.d']: (t/d).mkdi
   assert not pending.exists() and not state.exists()
   assert selection.read_text()==configured(selected)
   print('ok - an interrupted tooltip uninstall can be run again')
+
+  def prepare(name):
+    work=base/name
+    stock=work/'cache/omarchy/tooltips/stock/quickshell-0.3.1-1-any.pkg.tar.xz'
+    stock.parent.mkdir(parents=True)
+    stock.touch()
+    selection=work/'selection'
+    env={**os.environ, 'PATH':str(fake)+':'+os.environ['PATH'], 'HOME':str(work),
+      'XDG_STATE_HOME':str(work/'state'), 'XDG_DATA_HOME':str(work/'data'),
+      'XDG_CACHE_HOME':str(work/'cache'), 'XDG_CONFIG_HOME':str(work/'config'),
+      'OMARCHY_PATH':str(source), 'TEST_SELECTION':str(selection), 'TOOLTIP_OMARCHY_CONF':str(selection),
+      'FAULT':'none', 'TEST_LOG':str(work/'log')}
+    return work,selection,env
+
+  # Quickshell upgraded past the trial stays; only the selection is restored.
+  # A trial whose rollback archive is gone no longer needs it either.
+  for upgraded,archive in [('0.3.2-1',True),('0.3.1-3',True),('0.3.2-1',False)]:
+    work,selection,env=prepare(f'upgraded-{upgraded}-{archive}')
+    selected=work/'selected'
+    (selected/'shell').mkdir(parents=True)
+    selection.write_text(configured(selected))
+    run=subprocess.run(['/bin/bash',str(root/'default/tooltips/install'),'--base',str(source)],env=env,capture_output=True,text=True)
+    assert run.returncode==0,(run.stdout,run.stderr)
+    state=work/'state/omarchy/tooltip-trial.json'
+    if not archive: pathlib.Path(json.loads(state.read_text())['previousPackage']).unlink()
+    (work/'installed').write_text(upgraded+'\n')
+    undone=subprocess.run(['/bin/bash',str(root/'default/tooltips/install'),'--uninstall'],env=env,capture_output=True,text=True)
+    assert undone.returncode==0,(undone.stdout,undone.stderr)
+    assert (work/'installed').read_text()==upgraded+'\n', (work/'log').read_text()
+    assert 'kept Quickshell '+upgraded in undone.stdout, undone.stdout
+    assert selection.read_text()==configured(selected)
+    assert not state.exists() and not state.with_name(state.name+'.pending').exists()
+  print('ok - tooltip uninstall keeps a Quickshell upgraded after the trial')
+
+  # A selected trial without its installation record can still be replaced: its
+  # manifest, as prepare-trial.py writes it, names the package to roll back to.
+  work,selection,env=prepare('existing-trial')
+  selected=work/'earlier/omarchy'
+  (selected/'shell').mkdir(parents=True)
+  original=work/'earlier/backup/quickshell-0.3.1-1-any.pkg.tar.xz'
+  original.parent.mkdir()
+  original.write_text('original package')
+  (work/'earlier/manifest.json').write_text(json.dumps({'originalPackage':str(original)}))
+  selection.write_text(configured(selected))
+  (work/'installed').write_text('0.3.1.tooltip2-1\n')
+  run=subprocess.run(['/bin/bash',str(root/'default/tooltips/install'),'--base',str(source)],env=env,capture_output=True,text=True)
+  assert run.returncode==0,(run.stdout,run.stderr)
+  saved=json.loads((work/'state/omarchy/tooltip-trial.json').read_text())
+  assert pathlib.Path(saved['previousPackage']).read_text()=='original package',saved
+  assert saved['previousOmarchy']==str(selected),saved
+  print('ok - tooltip installer replaces an existing trial')
 
   # Rollback needs the installed release, not another cached or newer one.
   work=base/'other-release'
