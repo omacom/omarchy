@@ -998,3 +998,11 @@ if TEST_FORCE_LE=1 bt_cli pair "Bose QC Earbuds" --json 2>"$cli_tmp/error"; then
 fi
 grep -q "Bluetooth Classic" "$cli_tmp/error" || fail "explain the failed Classic recovery" "$(cat "$cli_tmp/error")"
 pass "bluetooth CLI reports a retry that still connected over LE only"
+
+: >"$BT_STATE_DIR/bt.log"
+if bt_cli pair "Bose QC Earbuds" --json 2>"$cli_tmp/error"; then
+  fail "a cached Class does not mean a saved LE connection has Classic audio"
+fi
+grep -q "Bluetooth Classic" "$cli_tmp/error" || fail "report the missing Classic connection"
+! grep -q "remove AA:BB:CC:DD:EE:05" "$BT_STATE_DIR/bt.log" || fail "a cached Class cannot justify removing a saved pairing"
+pass "bluetooth CLI reports missing Classic audio without discarding a saved pairing"

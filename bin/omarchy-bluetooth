@@ -745,6 +745,8 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
                     discovered = discover_bredr(addr)
                 if discovered:
                     updated = pair_over_bredr(addr, label)
+                elif has_bredr(updated_transport):
+                    raise RuntimeError(f"{label} ({addr}) connected without Bluetooth Classic audio")
 
         if as_json:
             print(json.dumps(updated))
