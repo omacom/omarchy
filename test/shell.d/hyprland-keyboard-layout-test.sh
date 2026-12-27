@@ -135,6 +135,10 @@ assert_input "a trailing us is not duplicated, so the toggle has one stop per la
 assert_input "moving us keeps every layout paired with its variant" "[us,ru] [intl,phonetic] [$toggle_options]" 'XKBLAYOUT=ru,us
 XKBVARIANT=phonetic,intl
 '
+assert_input "spaces around comma-separated layouts and variants are trimmed" "[us,ru] [intl,phonetic] [$toggle_options]" 'XKBLAYOUT="ru , us"
+XKBVARIANT="phonetic , intl"
+'
+
 assert_input "a third layout keeps its place and variant" "[us,ua,de] [,,nodeadkeys] [$toggle_options]" 'XKBLAYOUT=ua,us,de
 XKBVARIANT=,,nodeadkeys
 '
@@ -185,6 +189,7 @@ TEST_INPUT_PREFERENCE=$'INPUT_METHOD=hangul\nXKB_LAYOUT=kr\n' assert_input "a la
 TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us,fr\nXKBVARIANT=intl,\n' assert_input "menu selections replace installer desktop defaults" "[us,fr] [intl,] [$base_options]" $'XKBLAYOUT=jp\n'
 
 TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us,ru\nXKBVARIANT=,phonetic\n' assert_input "saved non-Latin selections retain the layout shortcut" "[us,ru] [,phonetic] [$toggle_options]" $'XKBLAYOUT=us\n'
+TEST_KEYBOARD_SELECTION=$'XKBLAYOUT="us, ru"\nXKBVARIANT=", phonetic"\n' assert_input "spaced saved non-Latin layout still enables layout toggle" "[us,ru] [,phonetic] [$toggle_options]" $'XKBLAYOUT=us\n'
 assert_input "Serbian Latin stays native on the desktop without a forced US prefix" "[rs] [latin] [$base_options]" $'XKBLAYOUT=rs\nXKBVARIANT=latin\n'
 assert_input "Serbian Latin Unicode still gets US first because Q/W/X are replaced" "[us,rs] [,latinunicode] [$toggle_options]" $'XKBLAYOUT=rs\nXKBVARIANT=latinunicode\n'
 assert_input "existing US + Serbian Latin keeps the desktop toggle shortcut" "[us,rs] [,latin] [$toggle_options]" $'XKBLAYOUT=us,rs\nXKBVARIANT=,latin\n'

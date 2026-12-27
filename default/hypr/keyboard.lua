@@ -17,6 +17,9 @@ local function read_values(path)
       value = value:gsub("%s+#.*$", "")
       value = value:gsub('^"(.*)"$', "%1")
       value = value:gsub("^'(.*)'$", "%1")
+      if key == "XKBLAYOUT" or key == "XKBVARIANT" then
+        value = value:match("^%s*(.-)%s*$"):gsub("%s*,%s*", ",")
+      end
       values[key] = value
     end
   end
