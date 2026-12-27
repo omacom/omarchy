@@ -552,10 +552,13 @@ echo busy >"$layouts/1.lua"; echo empty >"$layouts/3.lua"
 theme_layout floating && [[ ! -e $layouts/3.lua ]] && echo now >"$layouts/1.lua" && theme_layout tiling && theme_layout "" || fail "themes with layouts follow each other"
 [[ $(<"$layouts/3.lua") == "empty" && $(<"$layouts/1.lua") == "busy" && ! -e $theme_state/theme-layout ]] || fail "layouts saved for empty workspaces come back"
 theme_layout floating && BUSY=3 theme_layout tiling && theme_layout floating && BUSY=3 theme_layout "" && [[ $(<"$layouts/3.lua") == "empty" ]] || fail "a saved layout comes back to a workspace in use too"
-theme_layout floating
-NOTIFICATION_LOG="$notification_log" HYPRCTL_LOG="$log_file" HOME="$theme_home" XDG_STATE_HOME="$theme_home/.local/state" PATH="$stub_dir:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-hyprland-workspace-layout-toggle" dwindle
+toggle_layout() {
+  NOTIFICATION_LOG="$notification_log" HYPRCTL_LOG="$log_file" HOME="$theme_home" XDG_STATE_HOME="$theme_home/.local/state" PATH="$stub_dir:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-hyprland-workspace-layout-toggle" "$1"
+}
+theme_layout floating && toggle_layout dwindle
 theme_layout "" && grep -q dwindle "$layouts/3.lua" || fail "a layout picked for a workspace under a theme stays"
-rm "$layouts"/[13].lua
+theme_layout floating && toggle_layout scrolling && [[ -e $layouts/3.lua ]] && toggle_layout floating && theme_layout "" && [[ ! -e $layouts/3.lua ]] || fail "a workspace put back on the default under a theme keeps following it"
+rm "$layouts/1.lua"
 pick scrolling && theme_layout tiling && default_is dwindle && theme_layout floating && default_is floating && theme_layout "" && default_is scrolling || fail "the user's default comes back after several themes"
 theme_layout floating && pick dwindle && theme_layout floating && default_is dwindle && theme_layout "" && default_is dwindle || fail "a default picked under a theme stays"
 
