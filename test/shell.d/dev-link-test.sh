@@ -167,7 +167,7 @@ git_work="$test_tmp/work-checkout"
 git_pusher="$test_tmp/pusher-checkout"
 git init --bare -q "$git_remote"
 git clone -q "$git_remote" "$git_work" 2>/dev/null
-mkdir -p "$git_work/bin" "$git_work/cmd/omarchy-boot"
+mkdir -p "$git_work/bin" "$git_work/default" "$git_work/shell" "$git_work/cmd/omarchy-boot"
 touch "$git_work/cmd/omarchy-boot/go.mod"
 git -C "$git_work" config user.email test@example.com
 git -C "$git_work" config user.name Test
@@ -201,6 +201,7 @@ OMARCHY_PATH="$git_work" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >
 pass "omarchy-update-dev rebuilds Go cores on a no-op pull when go is available"
 
 # If build fails on a no-op pull and an executable checkout core exists, keep it and succeed.
+cp "$stub_bin/go" "$test_tmp/build-go"
 printf '#!/bin/bash\nexit 1\n' >"$stub_bin/go"
 OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-keep.err"
 [[ -x $git_work/bin/omarchy-boot-core && $("$git_work/bin/omarchy-boot-core") == "built-v2" ]] ||
@@ -213,15 +214,27 @@ if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-e
   fail "omarchy-update-dev must not keep stale core when cmd/omarchy-boot has uncommitted edits and build fails"
 fi
 git -C "$git_work" checkout -- cmd/omarchy-boot/go.mod
-printf 'package broken\n' >"$git_work/cmd/omarchy-boot/untracked_broken.go"
+
+relink_with_go() {
+  cp "$test_tmp/build-go" "$stub_bin/go"
+  run_dev link "$git_work" --no-reboot >/dev/null
+  printf '#!/bin/bash\nexit 1\n' >"$stub_bin/go"
+}
+
+# The rejected update cleared the stamp. Start again with a clean build.
+relink_with_go
+printf 'package main\n' >"$git_work/cmd/omarchy-boot/local.go"
 git -C "$git_work" config status.showUntrackedFiles no
 if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-untracked.err"; then
-  rm -f "$git_work/cmd/omarchy-boot/untracked_broken.go"
-  git -C "$git_work" config --unset status.showUntrackedFiles || true
   fail "omarchy-update-dev must not keep stale core when an untracked Go file exists under status.showUntrackedFiles=no"
 fi
-rm -f "$git_work/cmd/omarchy-boot/untracked_broken.go"
-git -C "$git_work" config --unset status.showUntrackedFiles || true
+
+relink_with_go
+rm -f "$git_work/cmd/omarchy-boot/local.go"
+git -C "$git_work" config --unset status.showUntrackedFiles
+if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-discarded.err"; then
+  fail "omarchy-update-dev reused a dev-link build after its untracked source was removed"
+fi
 pass "omarchy-update-dev refuses to keep stale core when cmd/omarchy-boot is dirty"
 
 # If HEAD changed and build fails with a packaged fallback on PATH+secure_path, drop stale core and warn.
