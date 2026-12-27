@@ -431,6 +431,20 @@ const writable = (sink, pending = false) => canChange(true, { defaultSink: sink 
 assert(!writable(dsp, true), 'a DSP reroute protects the previous physical output until the lookup returns')
 assert(writable(dsp), 'a DSP can control its resolved physical output')
 assert(writable(shown, true), 'an unrelated graph change cannot stall a hardware output')
+// A DSP that is its own resolved output -- a Mac's tuning sink, which the helper
+// answers with the DSP sink itself -- has no other output to protect. Waiting out
+// the lookup would switch a usable output off on every graph change (an app
+// starting or stopping, not just a switch): the master switch would then offer
+// "Unmute" and turn a muted microphone live instead of muting the speakers.
+const dspState = { name: dsp.name, audio: { volume: 0.5, muted: false } }
+assert(
+  canChange(true, { defaultSink: dsp }, dsp.name, dspState, true, nodes),
+  'a DSP that is its own resolved output keeps working while the lookup runs'
+)
+assert(
+  !canChange(true, { defaultSink: dsp }, shown.name, shown, true, nodes),
+  'a stale physical target still waits while a DSP lookup runs'
+)
 toggleAll(shown, writable(null), true, true, false, true, mic, true)
 assert(mic.audio.muted && !shown.audio.muted, 'the master switch can mute input without touching the previous output')
 assertEqual(hint(heroSwitch(false, false, true, mic.audio.muted), true, { I18n: { t: key => key } }), 'audio.unmute',

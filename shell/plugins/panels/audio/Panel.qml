@@ -230,8 +230,14 @@ Panel {
   readonly property bool hasOutput: !!(volumeSink && volumeSink.audio)
   // A DSP can change physical outputs without changing its own name.
   readonly property bool resolvingVolumeSink: volumeSinkResolveTimer.running || volumeSinkProc.running || volumeSinkRequest !== volumeSinkGeneration
+  // Writes wait out a DSP lookup because the physical output can change under an
+  // unchanged DSP name. When the DSP is its own resolved output there is nothing
+  // else to protect, and waiting would switch a usable output off on every graph
+  // change -- an app starting or stopping, not just a switch -- so the master
+  // switch would offer "Unmute" and turn a muted microphone live instead of
+  // muting the speakers.
   readonly property bool canChangeOutput: hasOutput && !!PulseAudio.defaultSink && volumeSinkName === volumeSink.name
-    && (!resolvingVolumeSink || !!AudioModel.pickVolumeTarget(PulseAudio.defaultSink))
+    && (!resolvingVolumeSink || volumeSinkName === String(PulseAudio.defaultSink.name) || !!AudioModel.pickVolumeTarget(PulseAudio.defaultSink))
   readonly property bool hasInput: !!(source && source.audio) || (inputViaWpctl && UntypedInput.known)
   // The switch and its hint must agree on whether a click will unmute the microphone.
   readonly property bool heroSwitchMutes: (canChangeOutput && !outputMuted) || (hasInput && !inputMuted)
