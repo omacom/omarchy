@@ -22,6 +22,16 @@ elif omarchy-hw-nvidia; then
     done
     # A Pascal card still beside the new one needs them.
     if (( ${#leftover_r580[@]} )) && ! omarchy-hw-nvidia-without-gsp; then
+      # One transaction with --ask 4: the open packages conflict with the
+      # 580xx ones, so pacman replaces the family in place instead of
+      # refusing to remove a Vulkan provider (e.g. for Steam) that nothing
+      # replaces yet. lib32-nvidia-utils joins when its legacy counterpart
+      # is installed, to keep Steam's lib32-vulkan-driver satisfied.
+      replace=(linux-omarchy-nvidia-open nvidia-utils libva-nvidia-driver)
+      if omarchy-pkg-present lib32-nvidia-580xx-utils; then
+        replace+=(lib32-nvidia-utils)
+      fi
+      sudo pacman -S --noconfirm --ask 4 --needed -- "${replace[@]}"
       omarchy-pkg-drop "${leftover_r580[@]}"
     fi
     PACKAGES=(linux-omarchy-nvidia-open nvidia-utils libva-nvidia-driver)
