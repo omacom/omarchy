@@ -116,3 +116,31 @@ if weather_location --set "" "34.02577,-118.7804" 2>/dev/null; then
   fail "weather location rejects an empty name even when coordinates follow"
 fi
 pass "weather location rejects an empty name even when coordinates follow"
+
+assert_usage_rejected() {
+  local label=$1
+  shift
+  local status=0
+  weather_location "$@" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?
+  (( status == 1 )) || fail "weather location rejects $label with exit 1" "status $status"
+  [[ ! -s $test_tmp/out ]] || fail "weather location prints nothing to stdout for $label" "$(<"$test_tmp/out")"
+  [[ $(<"$test_tmp/err") == "$usage" ]] || fail "weather location prints usage to stderr for $label" "$(<"$test_tmp/err")"
+}
+
+usage="Usage: omarchy-weather-location [--set <name> [lat,lon] [--country <code>]|--clear]"
+loc_file="$test_tmp/.local/state/omarchy/settings/weather.json"
+weather_location --set "OnlyName"
+
+assert_usage_rejected "--clear extra" --clear extra
+assert_usage_rejected "--clear --bogus" --clear --bogus
+[[ -f $loc_file && $(jq -c . "$loc_file") == '{"name":"OnlyName"}' ]] || fail "weather location preserves weather.json on invalid --clear"
+pass "weather location rejects extra arguments after --clear without deleting weather.json"
+
+assert_usage_rejected "empty first argument" ""
+assert_usage_rejected "empty first argument with extra" "" extra
+pass "weather location rejects empty first argument with or without extra arguments"
+
+[[ $(weather_location) == "OnlyName" ]] || fail "weather location returns saved name with no arguments"
+weather_location --clear
+[[ ! -e $loc_file ]] || fail "weather location removes weather.json on valid --clear"
+pass "weather location keeps no-arg lookup and valid --clear working"
