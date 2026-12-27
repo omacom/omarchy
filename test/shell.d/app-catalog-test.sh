@@ -229,6 +229,15 @@ fi
 pass "unset HOME fails safely before package drop or cleanup"
 
 : >"$TEST_LOG"
+mkdir -p "$tmp_dir/home/.config/amp-desktop" "$tmp_dir/home/.cache/amp-desktop-updater"
+PATH="$tmp_dir/bin:$ROOT/bin:$PATH" HOME="$tmp_dir/home" env -u OMARCHY_PATH "$ROOT/bin/omarchy-remove-ai-amp" >/dev/null
+grep -Fxq 'omarchy-pkg-drop:amp-desktop-bin' "$TEST_LOG" ||
+  fail "wrapper works when OMARCHY_PATH is unset" "$(cat "$TEST_LOG")"
+[[ ! -e $tmp_dir/home/.config/amp-desktop && ! -e $tmp_dir/home/.cache/amp-desktop-updater ]] ||
+  fail "wrapper cleans up config when OMARCHY_PATH is unset"
+pass "wrapper works when OMARCHY_PATH is unset"
+
+: >"$TEST_LOG"
 if err=$(run_with_stubs env OMARCHY_PATH="$tmp_dir/fixture" "$ROOT/bin/omarchy-app-catalog-run" remove demo-unsafe 2>&1); then
   fail "unsafe cleanup path fails non-zero"
 fi

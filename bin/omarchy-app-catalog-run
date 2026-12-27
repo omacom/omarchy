@@ -40,7 +40,11 @@ if [[ $action != "install" && $action != "remove" ]]; then
   exit 1
 fi
 
-catalog="$OMARCHY_PATH/default/apps/catalog.tsv"
+if [[ -n ${OMARCHY_PATH:-} ]]; then
+  catalog="$OMARCHY_PATH/default/apps/catalog.tsv"
+else
+  catalog="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd)/default/apps/catalog.tsv"
+fi
 if [[ ! -r $catalog ]]; then
   echo "omarchy-app-catalog-run: catalog not readable at '$catalog'" >&2
   exit 1
