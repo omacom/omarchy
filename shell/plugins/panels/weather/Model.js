@@ -85,7 +85,7 @@ function parseGeocodingResults(raw) {
       if (!point) continue
       var region = [r.admin1, r.country].filter(function(part) { return !!part }).join(", ")
       out.push({
-        name: String(r.name),
+        name: r.name,
         description: region,
         latitude: point.latitude,
         longitude: point.longitude,
@@ -221,16 +221,14 @@ function openMeteoCurrentCondition(dailyForecastReport) {
     FeelsLikeF: roundedTemp(celsiusToFahrenheit(current.apparent_temperature)),
     windspeedKmph: roundedTemp(current.wind_speed_10m),
     windspeedMiles: roundedTemp(current.wind_speed_10m * 0.621371),
-    humidity: roundedTemp(current.relative_humidity_2m),
-    openMeteoWeatherCode: current.weather_code,
-    isDay: current.is_day
+    humidity: roundedTemp(current.relative_humidity_2m)
   }
 }
 
 function currentIcon(current, fallback) {
   if (!current) return fallback || ""
-  if (current.openMeteoWeatherCode !== undefined && current.openMeteoWeatherCode !== null)
-    return iconForOpenMeteoCode(current.openMeteoWeatherCode, Number(current.isDay) === 0)
+  var code = reading(current.weather_code)
+  if (code !== null) return iconForOpenMeteoCode(code, Number(current.is_day) === 0)
   if (current.weatherCode !== undefined && current.weatherCode !== null)
     return iconForCode(current.weatherCode, false)
   return fallback || ""

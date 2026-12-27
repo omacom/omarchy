@@ -14,7 +14,9 @@ const places = [
   { name: 'Valid', latitude: 0, longitude: 0 }
 ]
 assertDeepEqual(weather.parseGeocodingResults(JSON.stringify({ results: places })).map(place => place.name), ['Valid'], 'only usable geocoding results can be selected')
-assertEqual(weather.openMeteoCurrentCondition({ current: { temperature_2m: ' ' } }), null, 'an empty temperature leaves the current conditions fallback available')
+const partial = { current: { temperature_2m: ' ', weather_code: 0, is_day: 0 } }
+assertEqual(weather.openMeteoCurrentCondition(partial), null, 'an empty temperature leaves the current conditions fallback available')
+assertEqual(weather.currentIcon(partial.current, ''), weather.iconForCode(113, true), 'a missing temperature keeps the clear-night icon')
 const backup = { weather: [{ date: '2026-03-02', maxtempC: '12' }] }
 const unavailable = { daily: { time: ['2026-03-02'], temperature_2m_max: [null], temperature_2m_min: [null] } }
 assertDeepEqual(weather.buildForecastDays(backup, unavailable, '2026-03-01'), backup.weather, 'days without readings do not suppress the backup forecast')
