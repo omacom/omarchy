@@ -39,16 +39,13 @@ _omarchy_sudo_keepalive_stop_pid() {
 _omarchy_sudo_keepalive_cleanup() {
   local exit_status=$?
   local pid="${SUDO_KEEPALIVE_PID:-}"
-  local prev_trap="${_OMARCHY_SUDO_KEEPALIVE_PREV_EXIT_TRAP:-}"
 
   SUDO_KEEPALIVE_PID=""
-  _OMARCHY_SUDO_KEEPALIVE_PREV_EXIT_TRAP=""
 
   _omarchy_sudo_keepalive_stop_pid "$pid"
 
-  if [[ -n $prev_trap ]]; then
+  if [[ -n ${_OMARCHY_SUDO_KEEPALIVE_PREV_EXIT_TRAP:-} ]]; then
     _omarchy_sudo_keepalive_debug "running chained EXIT trap"
-    eval "$prev_trap"
   fi
 
   return "$exit_status"
@@ -86,4 +83,8 @@ unset _OMARCHY_SUDO_KEEPALIVE_PARSED_TRAP
 SUDO_KEEPALIVE_PID=$!
 _omarchy_sudo_keepalive_debug "started keepalive process (pid=$SUDO_KEEPALIVE_PID)"
 
-trap '_omarchy_sudo_keepalive_cleanup' EXIT
+if [[ -n ${_OMARCHY_SUDO_KEEPALIVE_PREV_EXIT_TRAP:-} ]]; then
+  trap 'if _omarchy_sudo_keepalive_cleanup; then eval "${_OMARCHY_SUDO_KEEPALIVE_PREV_EXIT_TRAP:-}"; else eval "${_OMARCHY_SUDO_KEEPALIVE_PREV_EXIT_TRAP:-}"; fi' EXIT
+else
+  trap '_omarchy_sudo_keepalive_cleanup' EXIT
+fi

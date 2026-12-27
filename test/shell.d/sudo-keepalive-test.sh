@@ -109,3 +109,33 @@ fi
 OMARCHY_SYSTEM_BIN_DIR="" "$ROOT/bin/omarchy" commands --all --json | jq -e '.commands[] | select(.binary == "omarchy-sudo-keepalive" and .hidden == true)' >/dev/null ||
   fail "omarchy-sudo-keepalive is marked hidden in commands --all"
 pass "omarchy-sudo-keepalive metadata is hidden and passes commands --check"
+
+# 6. Preserves $? (including trap 'exit "$?"' EXIT), caller positional parameters, and caller variables.
+rc=0
+PATH="$TMPDIR/bin:$PATH" KEEPALIVE="$KEEPALIVE" \
+  bash -euo pipefail -c '
+    trap '\''exit "$?"'\'' EXIT
+    source "$KEEPALIVE"
+    exit 42
+  ' || rc=$?
+(( rc == 42 )) || fail "caller trap 'exit \"\$?\"' EXIT preserves non-zero exit status 42" "got $rc"
+
+ctx_trace="$TMPDIR/context.trace"
+ctx_pid_file="$TMPDIR/context.pid"
+rc=0
+PATH="$TMPDIR/bin:$PATH" KEEPALIVE="$KEEPALIVE" TRACE="$ctx_trace" PID_FILE="$ctx_pid_file" \
+  bash -euo pipefail -c '
+    exit_status="caller-status"
+    pid="caller-pid"
+    prev_trap="caller-prev"
+    trap '\''rc=$?; printf "rc=%s args=%s argc=%s vars=%s:%s:%s\n" "$rc" "$*" "$#" "$exit_status" "$pid" "$prev_trap" >"$TRACE"; exit "$rc"'\'' EXIT
+    source "$KEEPALIVE"
+    printf "%s\n" "$SUDO_KEEPALIVE_PID" >"$PID_FILE"
+    (exit 42)
+  ' _ alpha beta || rc=$?
+(( rc == 42 )) || fail "caller EXIT trap preserves exit status under set -e" "got $rc"
+ctx_pid=$(<"$ctx_pid_file")
+wait_pid_dead "$ctx_pid" || fail "keepalive process stops on non-zero exit with chained trap"
+[[ $(<"$ctx_trace") == "rc=42 args=alpha beta argc=2 vars=caller-status:caller-pid:caller-prev" ]] ||
+  fail "caller EXIT trap sees original \$?, positional params, and variables" "$(cat "$ctx_trace" 2>/dev/null || true)"
+pass "chained EXIT trap preserves \$?, positional parameters, and caller variables"
