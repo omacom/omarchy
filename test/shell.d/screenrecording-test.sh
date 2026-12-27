@@ -7,6 +7,28 @@ source "$(dirname "$0")/base-test.sh"
 tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
 
+# A loud passage followed by a quiet tail exposes loudnorm's end-of-stream gain change.
+# Let the video run on after the audio stops to catch trimming either stream to the other.
+require_command ffmpeg
+require_command ffprobe
+source <(sed -n '/^finalize_recording() {/,/^}/p' "$ROOT/bin/omarchy-capture-screenrecording")
+recording="$tmp_dir/recording.mp4"
+ffmpeg -loglevel error -f lavfi -i "color=size=64x64:rate=30:d=15" \
+  -f lavfi -i "aevalsrc='(0.02+0.9*between(t,6,7.5))*sin(2*PI*300*t)':d=10" \
+  -c:v libx264 -c:a aac -ar 48000 "$recording"
+RECORDING_FILE="$tmp_dir/latest"
+echo "$recording" >"$RECORDING_FILE"
+finalize_recording
+
+peak=$(ffmpeg -ss 8 -i "$recording" -vn -af volumedetect -f null - 2>&1 | awk '/max_volume/ { print $(NF-1) }')
+awk -v p="$peak" 'BEGIN { exit !(p > -39 && p < -29) }' ||
+  fail "the loudness pass preserves the quiet tail" "tail peak $peak dB (input ~-34 dB)"
+audio=$(ffprobe -v error -select_streams a -show_entries stream=duration -of csv=p=0 "$recording")
+video=$(ffprobe -v error -select_streams v -show_entries stream=duration -of csv=p=0 "$recording")
+awk -v a="$audio" -v v="$video" 'BEGIN { exit !(a > 9.5 && a < 10 && v > 14.5 && v < 15) }' ||
+  fail "only the opening trim changes the stream lengths" "audio $audio s, video $video s"
+pass "the loudness pass preserves the quiet tail and the rest of the video"
+
 stub_bin="$tmp_dir/bin"
 mkdir -p "$stub_bin"
 
