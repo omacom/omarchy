@@ -157,6 +157,8 @@
   "dictation.hexReady": "Hex ඩික්ටේෂනය සූදානම්",
   "dictation.hint": "ඩික්ටේට් කිරීමට දකුණු Alt ඔබාගෙන සිටින්න, නැතිනම් Alt + Space යොදා ටොගල් කරන්න.",
   "dictation.installVoxtype": "ඩික්ටේෂනය සක්‍රිය කිරීමට Voxtype + AI ආකෘතිය (~150MB) ස්ථාපනය කරන්නද?",
+  "dictation.modelStarting": "හඬ ආකෘතිය තවමත් ආරම්භ වෙමින් පවතී",
+  "dictation.modelStartingBody": "මොහොතකින් නැවත උත්සාහ කරන්න.",
   "dictation.superwhisperReady": "Superwhisper ඩික්ටේෂනය සූදානම්",
   "dictation.voxtypeReady": "Voxtype ඩික්ටේෂනය සූදානම්",
   "display.restartFootForFontSize": "අලුත් ටර්මිනල් ෆොන්ට ප්‍රමාණය යෙදීමට Foot නැවත අරඹන්න",

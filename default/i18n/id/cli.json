@@ -156,6 +156,8 @@
   "dictation.hexReady": "Dikte Hex Siap",
   "dictation.hint": "Tahan Right Alt untuk mendikte, atau alihkan dengan Alt + Space.",
   "dictation.installVoxtype": "Pasang Voxtype + model AI (~150MB) untuk mengaktifkan dikte?",
+  "dictation.modelStarting": "Model suara masih dimulai",
+  "dictation.modelStartingBody": "Coba lagi sebentar lagi.",
   "dictation.superwhisperReady": "Dikte Superwhisper Siap",
   "dictation.voxtypeReady": "Dikte Voxtype Siap",
   "display.restartFootForFontSize": "Mulai ulang Foot untuk menerapkan ukuran font terminal baru",

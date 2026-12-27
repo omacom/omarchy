@@ -158,6 +158,8 @@
   "dictation.hexReady": "Dictare Hex pregătită",
   "dictation.hint": "Ține apăsat Alt dreapta pentru a dicta sau comută cu Alt + Space.",
   "dictation.installVoxtype": "Instalezi Voxtype + modelul AI (~150MB) pentru a activa dictarea?",
+  "dictation.modelStarting": "Modelul vocal încă pornește",
+  "dictation.modelStartingBody": "Încearcă din nou peste puțin timp.",
   "dictation.superwhisperReady": "Dictare Superwhisper pregătită",
   "dictation.voxtypeReady": "Dictare Voxtype pregătită",
   "display.restartFootForFontSize": "Repornește Foot pentru a aplica noua mărime a fontului",
