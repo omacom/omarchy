@@ -23,4 +23,10 @@ if [[ -n $pkg_names ]]; then
   # Convert newline-separated selections to space-separated for pacman
   echo "$pkg_names" | tr '\n' ' ' | xargs sudo pacman -S --noconfirm
   omarchy-show-done $?
+
+  # Okular's PDF launcher ships NoDisplay, which hides it from Opens with.
+  # Unhide it as soon as the package lands, since migrations no longer run.
+  if grep -qx okular <<<"$pkg_names" && command -v omarchy-okular-pdf-desktop >/dev/null; then
+    omarchy-okular-pdf-desktop || true
+  fi
 fi

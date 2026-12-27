@@ -38,3 +38,12 @@ HOME="$test_tmp/home" XDG_DATA_HOME="$test_tmp/home/.local/share" \
 grep -qx 'Exec=okular --presentation %U' "$dest" || fail "a customized Okular launcher was replaced" "$(cat "$dest")"
 grep -q '^NoDisplay=' "$dest" && fail "a customized Okular launcher is still hidden" "$(cat "$dest")"
 pass "a customized Okular launcher keeps its settings"
+
+# Installs after the migration must still unhide the launcher.
+grep -q 'omarchy-okular-pdf-desktop' "$ROOT/bin/omarchy-pkg-add" ||
+  fail "omarchy pkg add does not unhide Okular's PDF launcher"
+grep -q 'omarchy-okular-pdf-desktop' "$ROOT/bin/omarchy-pkg-install" ||
+  fail "the package picker does not unhide Okular's PDF launcher"
+grep -q 'omarchy-okular-pdf-desktop' "$ROOT/bin/omarchy-refresh-applications" ||
+  fail "omarchy-refresh-applications does not unhide Okular's PDF launcher"
+pass "later installs and fresh setups unhide Okular's PDF launcher"
