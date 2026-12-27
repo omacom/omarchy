@@ -87,13 +87,13 @@ pass "snapshot create snapshots every configured Snapper config"
 cat >"$fake_bin/snapper" <<'STUB'
 #!/bin/bash
 printf 'snapper %s\n' "$*" >>"$TEST_LOG"
-if [[ "$*" == *"list-configs"* ]]; then
+if [[ $* == *"list-configs"* ]]; then
   echo "Place your right index finger on the fingerprint reader"
   echo "Verification timed out"
   echo "config,subvolume"
   echo "root,/"
   echo 'data,"/mnt/data,backup"'
-elif [[ "$*" == *" create "*" -p" ]]; then
+elif [[ $* == *" create "*" -p" ]]; then
   echo 10
 fi
 STUB
@@ -115,7 +115,7 @@ pass "snapshot create ignores PAM stdout noise and handles quoted CSV subvolume 
 cat >"$fake_bin/snapper" <<'STUB'
 #!/bin/bash
 printf 'snapper %s\n' "$*" >>"$TEST_LOG"
-if [[ "$*" == *"list-configs"* ]]; then
+if [[ $* == *"list-configs"* ]]; then
   exit 1
 fi
 STUB
@@ -137,10 +137,10 @@ pass "snapshot create propagates list-configs failure without claiming no config
 cat >"$fake_bin/snapper" <<'STUB'
 #!/bin/bash
 printf 'snapper %s\n' "$*" >>"$TEST_LOG"
-if [[ "$*" == *"list-configs"* ]]; then
+if [[ $* == *"list-configs"* ]]; then
   echo "config,subvolume"
   echo "root,/"
-elif [[ "$*" == *" create "*" -p" ]]; then
+elif [[ $* == *" create "*" -p" ]]; then
   echo 9
 fi
 STUB
