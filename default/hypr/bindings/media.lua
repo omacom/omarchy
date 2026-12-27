@@ -7,6 +7,8 @@ o.bind("XF86WebCam", "Sync camera privacy", "omarchy-camera-privacy", { locked =
 o.bind("XF86CameraAccessToggle", "Sync camera privacy", "omarchy-camera-privacy", { locked = true, non_consuming = true })
 o.bind("XF86MonBrightnessUp", "Brightness up", { brightness = "raise" }, { locked = true, repeating = true })
 o.bind("XF86MonBrightnessDown", "Brightness down", { brightness = "lower" }, { locked = true, repeating = true })
+-- On release, as Hyprland lights the display again on any key event.
+o.bind("XF86MonBrightnessDown", "Screen off at minimum brightness", [[(( $(omarchy-brightness-display) <= 1 )) && hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })']], { locked = true, release = true })
 o.bind("SHIFT + XF86MonBrightnessUp", "Brightness maximum", "omarchy-brightness-display 100%", { locked = true, repeating = true })
 o.bind("SHIFT + XF86MonBrightnessDown", "Brightness minimum", "omarchy-brightness-display 1%", { locked = true, repeating = true })
 o.bind("XF86KbdBrightnessUp", "Keyboard brightness up", "omarchy-brightness-keyboard up", { locked = true, repeating = true })

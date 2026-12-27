@@ -35,7 +35,7 @@ That takes a pixel size between 9 and 20, and moves the Omarchy shell, GTK appli
 
 ### Controlling brightness
 
-Monitor brightness is controlled by the dedicated function keys for brightness up/down. Hold `Shift` while pressing them to go to maximum or minimum brightness. The keys control the display you're focused on, so external monitors are adjusted the same way as the laptop screen, either through a kernel backlight the monitor exposes or over DDC/CI (the standard for controlling a monitor over its cable).
+Monitor brightness is controlled by the dedicated function keys for brightness up/down. Hold `Shift` while pressing them to go to maximum or minimum brightness. Reaching the minimum with brightness down turns the screen off, and any key or pointer movement turns it back on. The keys control the display you're focused on, so external monitors are adjusted the same way as the laptop screen, either through a kernel backlight the monitor exposes or over DDC/CI (the standard for controlling a monitor over its cable).
 
 ### Extending and mirroring laptop displays
 
