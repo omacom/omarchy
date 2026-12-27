@@ -1,0 +1,4 @@
+# The Yoga Pro 7 14IAH10 can lose the BE200's PCIe link on wake from s2idle.
+ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x8086", ATTR{device}=="0x272b", \
+  ATTR{[dmi/id]sys_vendor}=="LENOVO", ATTR{[dmi/id]product_version}=="Yoga Pro 7 14IAH10", \
+  ATTR{d3cold_allowed}="0"
