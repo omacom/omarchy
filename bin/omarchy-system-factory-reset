@@ -46,10 +46,10 @@ NEXT_NAME=@omarchy-reset-next
 LOG_FILE=/var/log/omarchy-system-factory-reset.log
 
 # Let sole --yes reach the Secure Boot guard (omarchy-iso SB-4).
-if [[ $# -eq 1 && ( $1 == -h || $1 == --help ) ]]; then
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
   echo "Usage: $(basename "$0")"
   exit 0
-elif (( $# > 0 )) && ! [[ $# -eq 1 && $1 == --yes ]]; then
+elif (( $# > 1 )) || { (( $# == 1 )) && [[ $1 != "--yes" ]]; }; then
   echo "Usage: $(basename "$0")" >&2
   exit 2
 fi
