@@ -58,10 +58,21 @@ ShellRoot {
     id: silenced
     command: ["bash", "-c",
       "printf '<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\"><rect width=\"64\" height=\"64\"/></svg>' >\"$1\"\n" +
-      "timeout 10 gdbus monitor --session --dest org.freedesktop.Notifications | { grep -m1 -q NotificationClosed && rm -f \"$1\"; } &\n" +
-      "sleep 0.5\n" +
-      "gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify Files 0 '' Silenced 'A body' '[]' \"{'image-path': <'$1'>}\" 0",
+      // Listening before it sends, and done once it has deleted the file.
+      "exec 3< <(exec timeout 10 gdbus monitor --session --dest org.freedesktop.Notifications)\n" +
+      "monitor=$!\n" +
+      "while read -r line <&3; do\n" +
+      "  if [[ $line == *'is owned by'* ]]; then\n" +
+      "    gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify Files 0 '' Silenced 'A body' '[]' \"{'image-path': <'$1'>}\" 0\n" +
+      "  elif [[ $line == *NotificationClosed* ]]; then\n" +
+      "    rm -f \"$1\"\n" +
+      "    break\n" +
+      "  fi\n" +
+      "done\n" +
+      "kill $monitor\n" +
+      "[[ ! -e $1 ]]",
       "silenced", root.sent]
+    onExited: function(code) { if (code !== 0) root.finish("the sender was never told of the close") }
   }
   Process {
     id: pixels
@@ -111,7 +122,7 @@ ShellRoot {
         root.step = 6
         svc.setDoNotDisturb(true)
         silenced.running = true
-      } else if (root.step === 6 && root.pictured(svc.historyEntries) === 3
+      } else if (root.step === 6 && !silenced.running && root.pictured(svc.historyEntries) === 3
                  && root.listing.split("\n").length === 3) {
         root.step = 7
         svc.setDoNotDisturb(false)
