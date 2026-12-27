@@ -104,7 +104,11 @@ grep -F "OMARCHY_PATH is not a git checkout: $checkout" "$test_tmp/invalid.err" 
   fail "invalid dev checkout reports the configured path" "$(cat "$test_tmp/invalid.err")"
 pass "invalid dev checkout fails with a useful error"
 
-if /usr/bin/readlink -e / >/dev/null 2>&1; then
+# omarchy_security_adopt_root needs GNU readlink (-e); without it the
+# no-OMARCHY_PATH case cannot run, so skip loudly instead of passing silently.
+if ! /usr/bin/readlink -e / >/dev/null 2>&1; then
+  skip "GNU readlink is unavailable; skipping the no-OMARCHY_PATH update test"
+else
   : >"$git_log"
   env -u OMARCHY_PATH TEST_GIT_LOG="$git_log" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" ||
     fail "an update with no OMARCHY_PATH still runs"
