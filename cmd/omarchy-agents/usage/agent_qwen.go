@@ -11,12 +11,15 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 )
 
 const (
 	qwenAPIResponseEvent = "qwen-code.api_response"
 	qwenAPIErrorEvent    = "qwen-code.api_error"
 	qwenMaxModelNameLen  = 120
+	qwenIndexVersion     = 4
+	qwenIndexHeadBytes   = 4096
 )
 
 var (
@@ -105,7 +108,9 @@ func qwenEnvFiles(home string) []string {
 	cands := []string{
 		filepath.Join(home, ".env"),
 		filepath.Join(homeDir(), ".qwen", ".env"),
-		filepath.Join(homeDir(), ".env"),
+	}
+	if dirExists(home) || dirExists(filepath.Join(homeDir(), ".qwen")) || FindCommand("qwen") != "" {
+		cands = append(cands, filepath.Join(homeDir(), ".env"))
 	}
 	var out []string
 	seen := map[string]bool{}
@@ -275,17 +280,201 @@ func QwenHarnessMatch() map[string]any {
 	return map[string]any{"qwenRoutes": hex.EncodeToString(h[:])}
 }
 
-type qwenParsedRow struct {
-	kind     string // "p", "r", "e"
-	key      string
-	day      string
-	session  string
-	model    string
-	counts   [3]int64
-	authType string
-	rawModel string
-	billed   string
-	isCopy   bool
+type qwenIndexRow struct {
+	Kind     string   `json:"k"` // "p", "r", "e"
+	Key      string   `json:"id"`
+	Stamp    any      `json:"ts,omitempty"`
+	Session  string   `json:"s"`
+	Model    string   `json:"m,omitempty"`
+	Counts   [3]int64 `json:"c,omitempty"`
+	AuthType string   `json:"a,omitempty"`
+	RawModel string   `json:"rm,omitempty"`
+	IsCopy   bool     `json:"cp,omitempty"`
+}
+
+type qwenIndexEntry struct {
+	Size    int64          `json:"size"`
+	MtimeNs int64          `json:"mtime"`
+	Dev     uint64         `json:"dev"`
+	Ino     uint64         `json:"ino"`
+	Offset  int64          `json:"offset"`
+	Head    string         `json:"head"`
+	Tail    string         `json:"tail,omitempty"`
+	Rows    []qwenIndexRow `json:"rows,omitempty"`
+}
+
+type qwenDiskIndex struct {
+	Version int                       `json:"version"`
+	Files   map[string]qwenIndexEntry `json:"files"`
+}
+
+func qwenIndexPath() string {
+	root, err := CacheRoot()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(root, "qwen-index-"+sha256Hex16(strings.Join(QwenHarnessSources(), "\x00"))+".json")
+}
+
+func qwenReadDigests(path string, length int64) (head, tail string) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", ""
+	}
+	defer f.Close()
+	if length <= 0 {
+		empty := hex.EncodeToString(sha1.New().Sum(nil))
+		return empty, empty
+	}
+	n := length
+	if n > qwenIndexHeadBytes {
+		n = qwenIndexHeadBytes
+	}
+	h := sha1.New()
+	if _, err := io.CopyN(h, f, n); err != nil {
+		return "", ""
+	}
+	head = hex.EncodeToString(h.Sum(nil))
+	if length <= qwenIndexHeadBytes {
+		return head, head
+	}
+	if _, err := f.Seek(length-qwenIndexHeadBytes, io.SeekStart); err != nil {
+		return "", ""
+	}
+	ht := sha1.New()
+	if _, err := io.CopyN(ht, f, qwenIndexHeadBytes); err != nil {
+		return "", ""
+	}
+	return head, hex.EncodeToString(ht.Sum(nil))
+}
+
+func loadQwenDiskIndex(path string) map[string]qwenIndexEntry {
+	if path == "" {
+		return map[string]qwenIndexEntry{}
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return map[string]qwenIndexEntry{}
+	}
+	var idx qwenDiskIndex
+	if err := json.Unmarshal(raw, &idx); err != nil || idx.Version != qwenIndexVersion || idx.Files == nil {
+		return map[string]qwenIndexEntry{}
+	}
+	return idx.Files
+}
+
+func saveQwenDiskIndex(path string, files map[string]qwenIndexEntry) {
+	if path == "" {
+		return
+	}
+	raw, err := json.Marshal(qwenDiskIndex{Version: qwenIndexVersion, Files: files})
+	if err != nil {
+		return
+	}
+	WithExclusiveLock(path+".lock", func() {
+		_ = writeAtomicFile(path, raw, 0o700, 0o600, false)
+	})
+}
+
+func qwenParseLine(raw []byte, stem string, mtimeMs int64) (qwenIndexRow, bool) {
+	if !bytes.Contains(raw, []byte(`"user"`)) &&
+		!bytes.Contains(raw, []byte(qwenAPIResponseEvent)) &&
+		!bytes.Contains(raw, []byte(qwenAPIErrorEvent)) {
+		return qwenIndexRow{}, false
+	}
+	var rec map[string]any
+	if json.Unmarshal(raw, &rec) != nil || rec == nil {
+		return qwenIndexRow{}, false
+	}
+	sess := Str(rec["sessionId"])
+	if sess == "" {
+		sess = stem
+	}
+	uuid := Str(rec["uuid"])
+	isCopy := rec["forkedFrom"] != nil
+
+	if rec["type"] == "user" {
+		sub := rec["subtype"]
+		if sub != nil && sub != "mid_turn_user_message" {
+			return qwenIndexRow{}, false
+		}
+		stVal, ok := qwenTrustedTime(rec["timestamp"])
+		if !ok || uuid == "" {
+			return qwenIndexRow{}, false
+		}
+		if stVal == nil {
+			stVal = mtimeMs
+		}
+		return qwenIndexRow{Kind: "p", Key: uuid, Stamp: stVal, Session: sess, IsCopy: isCopy}, true
+	}
+	if rec["type"] != "system" || rec["subtype"] != "ui_telemetry" {
+		return qwenIndexRow{}, false
+	}
+	ev := Obj(Obj(rec["systemPayload"])["uiEvent"])
+	evName := Str(ev["event.name"])
+	if evName == qwenAPIErrorEvent && uuid != "" {
+		stVal, _ := qwenTrustedTime(ev["event.timestamp"], rec["timestamp"])
+		if stVal == nil {
+			stVal = mtimeMs
+		}
+		return qwenIndexRow{
+			Kind: "e", Key: uuid, Stamp: stVal, Session: sess,
+			AuthType: Str(ev["auth_type"]), RawModel: Str(ev["model"]), IsCopy: isCopy,
+		}, true
+	}
+	if evName != qwenAPIResponseEvent {
+		return qwenIndexRow{}, false
+	}
+	stVal, ok := qwenTrustedTime(ev["event.timestamp"], rec["timestamp"])
+	model, mOK := qwenModelLabel(ev["model"])
+	if !ok || !mOK {
+		return qwenIndexRow{}, false
+	}
+	if stVal == nil {
+		stVal = mtimeMs
+	}
+	if _, dOK := LocalDay(stVal); !dOK {
+		return qwenIndexRow{}, false
+	}
+	cached := TokenCount(ev["cached_content_token_count"])
+	prompt := TokenCount(ev["input_token_count"])
+	if prompt == 0 {
+		prompt = cached
+	}
+	if cached > prompt {
+		cached = prompt
+	}
+	output := TokenCount(ev["output_token_count"])
+	authType := Str(ev["auth_type"])
+	if !qwenThoughtsInOutput[authType] {
+		thoughts := TokenCount(ev["thoughts_token_count"])
+		total := TokenCount(ev["total_token_count"])
+		if total > 0 {
+			rem := total - prompt - output
+			if rem < 0 {
+				rem = 0
+			}
+			if thoughts > rem {
+				thoughts = rem
+			}
+		}
+		output += thoughts
+	}
+	if prompt+output <= 0 {
+		return qwenIndexRow{}, false
+	}
+	key := uuid
+	if key == "" {
+		key = Str(ev["response_id"])
+	}
+	if key == "" {
+		return qwenIndexRow{}, false
+	}
+	return qwenIndexRow{
+		Kind: "r", Key: key, Stamp: stVal, Session: sess, Model: model,
+		Counts:   [3]int64{prompt - cached, output, cached},
+		AuthType: authType, RawModel: Str(ev["model"]), IsCopy: isCopy,
+	}, true
 }
 
 type qwenHarnessSnapshot struct {
@@ -310,6 +499,11 @@ func loadQwenHarnessSnapshot() *qwenHarnessSnapshot {
 	snap := &qwenHarnessSnapshot{byOwner: map[string][]UsageRow{}, complete: true}
 	rc := loadQwenRouteConfig(qwenHome())
 
+	indexPath := qwenIndexPath()
+	prevIndex := loadQwenDiskIndex(indexPath)
+	currIndex := make(map[string]qwenIndexEntry, len(prevIndex))
+	indexDirty := false
+
 	type keyedRow struct {
 		rowKey [2]string
 		owner  string
@@ -324,172 +518,122 @@ func loadQwenHarnessSnapshot() *qwenHarnessSnapshot {
 			snap.complete = false
 			continue
 		}
-		f, err := os.Open(path)
-		if err != nil {
-			Warn("skipping " + path + ": " + err.Error())
-			snap.complete = false
-			continue
+		var dev, ino uint64
+		if st, ok := info.Sys().(*syscall.Stat_t); ok {
+			dev, ino = uint64(st.Dev), uint64(st.Ino)
 		}
-		stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-		mtimeMs := info.ModTime().UnixNano() / 1_000_000
-		var parsed []qwenParsedRow
-		reader := bufio.NewReaderSize(f, 64*1024)
-		for {
-			raw, err := reader.ReadBytes('\n')
-			if len(raw) == 0 && err == io.EOF {
-				break
-			}
-			if err != nil && err != io.EOF {
-				snap.complete = false
-				break
-			}
-			if len(raw) == 0 || raw[len(raw)-1] != '\n' {
-				break
-			}
-			if !bytes.Contains(raw, []byte(`"user"`)) &&
-				!bytes.Contains(raw, []byte(qwenAPIResponseEvent)) &&
-				!bytes.Contains(raw, []byte(qwenAPIErrorEvent)) {
-				continue
-			}
-			var rec map[string]any
-			if json.Unmarshal(raw, &rec) != nil || rec == nil {
-				continue
-			}
-			sess := Str(rec["sessionId"])
-			if sess == "" {
-				sess = stem
-			}
-			uuid := Str(rec["uuid"])
-			isCopy := rec["forkedFrom"] != nil
+		size := info.Size()
+		mtimeNs := info.ModTime().UnixNano()
 
-			if rec["type"] == "user" {
-				sub := rec["subtype"]
-				if sub != nil && sub != "mid_turn_user_message" {
+		entry, hasPrev := prevIndex[path]
+		if !hasPrev || entry.Size != size || entry.MtimeNs != mtimeNs || entry.Dev != dev || entry.Ino != ino {
+			var offset int64
+			var rows []qwenIndexRow
+			if hasPrev && entry.Offset > 0 && size > entry.Offset && entry.Dev == dev && entry.Ino == ino && entry.Head != "" && entry.Tail != "" {
+				h, tl := qwenReadDigests(path, entry.Offset)
+				if h == entry.Head && tl == entry.Tail {
+					offset = entry.Offset
+					rows = append([]qwenIndexRow(nil), entry.Rows...)
+				}
+			}
+			f, err := os.Open(path)
+			if err != nil {
+				Warn("skipping " + path + ": " + err.Error())
+				snap.complete = false
+				continue
+			}
+			if offset > 0 {
+				if _, err := f.Seek(offset, io.SeekStart); err != nil {
+					f.Close()
+					Warn("skipping " + path + ": " + err.Error())
+					snap.complete = false
 					continue
 				}
-				stVal, ok := qwenTrustedTime(rec["timestamp"])
-				if !ok || uuid == "" {
-					continue
+			}
+			stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+			mtimeMs := mtimeNs / 1_000_000
+			reader := bufio.NewReaderSize(f, 64*1024)
+			readOK := true
+			for {
+				raw, err := reader.ReadBytes('\n')
+				if len(raw) == 0 && err == io.EOF {
+					break
 				}
-				if stVal == nil {
-					stVal = mtimeMs
+				if err != nil && err != io.EOF {
+					snap.complete = false
+					readOK = false
+					break
 				}
-				day, dOK := LocalDay(stVal)
-				if !dOK {
-					continue
+				if len(raw) == 0 || raw[len(raw)-1] != '\n' {
+					break
 				}
-				parsed = append(parsed, qwenParsedRow{kind: "p", key: uuid, day: day, session: sess, isCopy: isCopy})
-				continue
-			}
-			if rec["type"] != "system" || rec["subtype"] != "ui_telemetry" {
-				continue
-			}
-			ev := Obj(Obj(rec["systemPayload"])["uiEvent"])
-			evName := Str(ev["event.name"])
-			if evName == qwenAPIErrorEvent && uuid != "" {
-				stVal, _ := qwenTrustedTime(ev["event.timestamp"], rec["timestamp"])
-				if stVal == nil {
-					stVal = mtimeMs
+				offset += int64(len(raw))
+				if row, ok := qwenParseLine(raw, stem, mtimeMs); ok {
+					rows = append(rows, row)
 				}
-				day, _ := LocalDay(stVal)
-				at := Str(ev["auth_type"])
-				rm := Str(ev["model"])
-				parsed = append(parsed, qwenParsedRow{
-					kind: "e", key: uuid, day: day, session: sess,
-					authType: at, rawModel: rm, billed: rc.owner(at, rm), isCopy: isCopy,
-				})
-				continue
 			}
-			if evName != qwenAPIResponseEvent {
-				continue
+			f.Close()
+			h, tl := qwenReadDigests(path, offset)
+			entry = qwenIndexEntry{
+				Size:    size,
+				MtimeNs: mtimeNs,
+				Dev:     dev,
+				Ino:     ino,
+				Offset:  offset,
+				Head:    h,
+				Tail:    tl,
+				Rows:    rows,
 			}
-			stVal, ok := qwenTrustedTime(ev["event.timestamp"], rec["timestamp"])
-			model, mOK := qwenModelLabel(ev["model"])
-			if !ok || !mOK {
-				continue
+			if readOK {
+				currIndex[path] = entry
+				indexDirty = true
 			}
-			if stVal == nil {
-				stVal = mtimeMs
-			}
-			day, dOK := LocalDay(stVal)
-			if !dOK {
-				continue
-			}
-			cached := TokenCount(ev["cached_content_token_count"])
-			prompt := TokenCount(ev["input_token_count"])
-			if prompt == 0 {
-				prompt = cached
-			}
-			if cached > prompt {
-				cached = prompt
-			}
-			output := TokenCount(ev["output_token_count"])
-			authType := Str(ev["auth_type"])
-			if !qwenThoughtsInOutput[authType] {
-				thoughts := TokenCount(ev["thoughts_token_count"])
-				total := TokenCount(ev["total_token_count"])
-				if total > 0 {
-					rem := total - prompt - output
-					if rem < 0 {
-						rem = 0
-					}
-					if thoughts > rem {
-						thoughts = rem
-					}
-				}
-				output += thoughts
-			}
-			if prompt+output <= 0 {
-				continue
-			}
-			key := uuid
-			if key == "" {
-				key = Str(ev["response_id"])
-			}
-			if key == "" {
-				continue
-			}
-			rawModel := Str(ev["model"])
-			parsed = append(parsed, qwenParsedRow{
-				kind: "r", key: key, day: day, session: sess, model: model,
-				counts:   [3]int64{prompt - cached, output, cached},
-				authType: authType, rawModel: rawModel, billed: rc.owner(authType, rawModel), isCopy: isCopy,
-			})
+		} else {
+			currIndex[path] = entry
 		}
-		f.Close()
 
 		// Backward pass: assign each prompt the owner of the next request.
+		billed := make([]string, len(entry.Rows))
 		answered := rc.owner(rc.selAuth, rc.selModel)
-		for i := len(parsed) - 1; i >= 0; i-- {
-			if parsed[i].kind == "r" || parsed[i].kind == "e" {
-				answered = parsed[i].billed
+		for i := len(entry.Rows) - 1; i >= 0; i-- {
+			r := entry.Rows[i]
+			if r.Kind == "r" || r.Kind == "e" {
+				answered = rc.owner(r.AuthType, r.RawModel)
+				billed[i] = answered
 			} else {
-				parsed[i].billed = answered
+				billed[i] = answered
 			}
 		}
-		for _, p := range parsed {
-			if p.kind == "e" || p.day == "" || p.billed == "" {
+		for i, r := range entry.Rows {
+			if r.Kind == "e" || billed[i] == "" {
+				continue
+			}
+			day, dOK := LocalDay(r.Stamp)
+			if !dOK || day == "" {
 				continue
 			}
 			var prompts int64
-			if p.kind == "p" {
+			if r.Kind == "p" {
 				prompts = 1
 			}
 			kr := keyedRow{
-				rowKey: [2]string{p.kind, p.key},
-				owner:  p.billed,
+				rowKey: [2]string{r.Kind, r.Key},
+				owner:  billed[i],
 				row: UsageRow{
-					Day: p.day, Session: p.session, HasSession: true, Model: p.model,
-					InputTokens: p.counts[0], OutputTokens: p.counts[1], CacheRead: p.counts[2],
+					Day: day, Session: r.Session, HasSession: true, Model: r.Model,
+					InputTokens: r.Counts[0], OutputTokens: r.Counts[1], CacheRead: r.Counts[2],
 					Prompts: prompts,
 				},
 			}
-			if p.isCopy {
+			if r.IsCopy {
 				copies = append(copies, kr)
 			} else {
 				originals = append(originals, kr)
 			}
 		}
+	}
+	if snap.complete && (indexDirty || len(currIndex) != len(prevIndex)) {
+		saveQwenDiskIndex(indexPath, currIndex)
 	}
 
 	seenPerOwner := map[string]map[[2]string]bool{}

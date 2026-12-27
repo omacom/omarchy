@@ -9,16 +9,18 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
 const (
 	vibeDefaultModelAlias = "mistral-medium-3.5"
-	vibeIndexVersion      = 4
+	vibeIndexVersion      = 6
 	vibeMinEpochSeconds   = 946_684_800.0
 	vibeMaxModelNameLen   = 120
 )
@@ -278,7 +280,7 @@ func vibeApplyProjectionOp(op map[string]any, entries []map[string]any, envelope
 		if e, ok := op["entry"].(map[string]any); ok {
 			id := op["id"]
 			for i, cur := range entries {
-				if cur["id"] == id {
+				if reflect.DeepEqual(cur["id"], id) {
 					entries[i] = e
 					break
 				}
@@ -288,7 +290,7 @@ func vibeApplyProjectionOp(op map[string]any, entries []map[string]any, envelope
 		id := op["id"]
 		out := entries[:0]
 		for _, cur := range entries {
-			if cur["id"] != id {
+			if !reflect.DeepEqual(cur["id"], id) {
 				out = append(out, cur)
 			}
 		}
@@ -401,8 +403,13 @@ func vibeUnifiedModel(alias any, config map[string]any) (string, string, bool) {
 	var models []any
 	switch m := config["models"].(type) {
 	case map[string]any:
-		for _, v := range m {
-			models = append(models, v)
+		keys := make([]string, 0, len(m))
+		for k := range m {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			models = append(models, m[k])
 		}
 	case []any:
 		models = append(models, m...)
@@ -453,177 +460,404 @@ func VibeHarnessMatch() map[string]any {
 	return map[string]any{"vibeRoutes": sha256Hex16(string(b))}
 }
 
+type vibeFileSig struct {
+	Exists  bool   `json:"e"`
+	Dev     uint64 `json:"d,omitempty"`
+	Ino     uint64 `json:"i,omitempty"`
+	Size    int64  `json:"s,omitempty"`
+	MtimeNs int64  `json:"m,omitempty"`
+}
+
+type vibeNamedSig struct {
+	Name string      `json:"n"`
+	Sig  vibeFileSig `json:"s"`
+}
+
+type vibeIndexRow struct {
+	Started      float64 `json:"st"`
+	Model        string  `json:"m"`
+	InputTokens  int64   `json:"in"`
+	OutputTokens int64   `json:"out"`
+	CacheRead    int64   `json:"cr"`
+	Prompts      int64   `json:"p"`
+	Session      string  `json:"sess"`
+	Owner        string  `json:"o"`
+}
+
+type vibeIndexEntry struct {
+	Sig      []vibeFileSig  `json:"sig,omitempty"`
+	Journals []vibeNamedSig `json:"j,omitempty"`
+	Row      *vibeIndexRow  `json:"row,omitempty"`
+}
+
+type vibeDiskIndex struct {
+	Version int                       `json:"version"`
+	Files   map[string]vibeIndexEntry `json:"files"`
+}
+
+func vibeFileSignature(path string) (vibeFileSig, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return vibeFileSig{Exists: false}, nil
+		}
+		return vibeFileSig{}, err
+	}
+	sig := vibeFileSig{Exists: true, Size: info.Size(), MtimeNs: info.ModTime().UnixNano()}
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		sig.Dev = uint64(st.Dev)
+		sig.Ino = uint64(st.Ino)
+	}
+	return sig, nil
+}
+
+func vibeUnifiedSignature(sessDir, configPath string) ([]vibeFileSig, []vibeNamedSig, error) {
+	curPath := filepath.Join(sessDir, "CURRENT")
+	curSig, err := vibeFileSignature(curPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	metaSig, err := vibeFileSignature(filepath.Join(sessDir, "meta.json"))
+	if err != nil {
+		return nil, nil, err
+	}
+	cfgSig, err := vibeFileSignature(configPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	var extras []vibeNamedSig
+	if curSig.Exists {
+		if curRaw, err := vibeReadStrictJSON(curPath); err == nil {
+			if gen := vibeStoreName(Obj(curRaw)["generation"]); gen != "" {
+				genDir := filepath.Join(sessDir, "generations", gen)
+				manPath := filepath.Join(genDir, "manifest.json")
+				if ms, err := vibeFileSignature(manPath); err == nil {
+					extras = append(extras, vibeNamedSig{Name: "gen/" + gen + "/manifest.json", Sig: ms})
+				}
+				if manRaw, err := vibeReadStrictJSON(manPath); err == nil {
+					man := Obj(manRaw)
+					for _, pair := range [][2]string{{"runtime_state", "runtime-state.json"}, {"projection_state", "projection-state.json"}} {
+						p := Str(Obj(man[pair[0]])["path"])
+						if p == "" {
+							p = pair[1]
+						}
+						if name := vibeStoreName(p); name != "" {
+							if fsig, err := vibeFileSignature(filepath.Join(genDir, name)); err == nil {
+								extras = append(extras, vibeNamedSig{Name: "gen/" + gen + "/" + name, Sig: fsig})
+							}
+						}
+					}
+					if chunks, ok := Obj(man["projection_state"])["chunks"].([]any); ok {
+						for _, rawD := range chunks {
+							if d, ok := rawD.(string); ok && vibeChunkDigestRe.MatchString(d) {
+								if csig, err := vibeFileSignature(filepath.Join(sessDir, "chunks", d+".json")); err == nil {
+									extras = append(extras, vibeNamedSig{Name: "chunks/" + d, Sig: csig})
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	jDir := filepath.Join(sessDir, "journal")
+	if entries, err := os.ReadDir(jDir); err == nil {
+		var names []string
+		for _, e := range entries {
+			if strings.HasSuffix(e.Name(), ".jsonl") {
+				names = append(names, e.Name())
+			}
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			sig, err := vibeFileSignature(filepath.Join(jDir, n))
+			if err != nil {
+				return nil, nil, err
+			}
+			extras = append(extras, vibeNamedSig{Name: "journal/" + n, Sig: sig})
+		}
+	} else if !os.IsNotExist(err) {
+		return nil, nil, err
+	}
+	return []vibeFileSig{curSig, metaSig, cfgSig}, extras, nil
+}
+
+func vibeIndexPath(saveDir, prefix string) string {
+	root, err := CacheRoot()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(root, "vibe-index-"+sha256Hex16(resolvePath(saveDir)+"\x00"+prefix)+".json")
+}
+
+func loadVibeDiskIndex(path string) map[string]vibeIndexEntry {
+	if path == "" {
+		return map[string]vibeIndexEntry{}
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return map[string]vibeIndexEntry{}
+	}
+	var idx vibeDiskIndex
+	if err := json.Unmarshal(raw, &idx); err != nil || idx.Version != vibeIndexVersion || idx.Files == nil {
+		return map[string]vibeIndexEntry{}
+	}
+	return idx.Files
+}
+
+func saveVibeDiskIndex(path string, files map[string]vibeIndexEntry) {
+	if path == "" {
+		return
+	}
+	raw, err := json.Marshal(vibeDiskIndex{Version: vibeIndexVersion, Files: files})
+	if err != nil {
+		return
+	}
+	WithExclusiveLock(path+".lock", func() {
+		_ = writeAtomicFile(path, raw, 0o700, 0o600, false)
+	})
+}
+
+func vibeEntryMatches(a vibeIndexEntry, sig []vibeFileSig, journals []vibeNamedSig) bool {
+	return reflect.DeepEqual(a.Sig, sig) && reflect.DeepEqual(a.Journals, journals)
+}
+
 func loadVibeHarnessSnapshot() *vibeHarnessSnapshot {
 	snap := &vibeHarnessSnapshot{byOwner: map[string][]UsageRow{}, complete: true}
 	saveDir, prefix := vibeSessionLogging()
 
-	if dirExists(saveDir) {
-		matches, err := filepath.Glob(filepath.Join(saveDir, prefix+"_*"))
-		if err != nil {
+	entries, dirErr := os.ReadDir(saveDir)
+	if dirErr != nil {
+		if !os.IsNotExist(dirErr) {
 			snap.complete = false
 		}
-		sort.Strings(matches)
-		for _, sessDir := range matches {
-			if !dirExists(sessDir) {
+		return snap
+	}
+
+	indexPath := vibeIndexPath(saveDir, prefix)
+	prevIndex := loadVibeDiskIndex(indexPath)
+	currIndex := make(map[string]vibeIndexEntry, len(prevIndex))
+	indexDirty := false
+
+	appendRow := func(r *vibeIndexRow) {
+		if r == nil || r.Owner == "" {
+			return
+		}
+		day := DateString(time.Unix(int64(r.Started), 0).Local())
+		snap.byOwner[r.Owner] = append(snap.byOwner[r.Owner], UsageRow{
+			Day: day, Session: r.Session, HasSession: true, Model: r.Model,
+			InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CacheRead: r.CacheRead,
+			Prompts: r.Prompts,
+		})
+	}
+
+	var matches []string
+	matchPrefix := prefix + "_"
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), matchPrefix) {
+			p := filepath.Join(saveDir, e.Name())
+			if dirExists(p) {
+				matches = append(matches, p)
+			}
+		}
+	}
+	sort.Strings(matches)
+	for _, sessDir := range matches {
+		metas := []string{filepath.Join(sessDir, "meta.json")}
+		agentsDir := filepath.Join(sessDir, "agents")
+		if dirExists(agentsDir) {
+			var sub []string
+			walkErr := walkDirFollowRoot(agentsDir, func(p string, d fs.DirEntry, err error) error {
+				if err != nil {
+					snap.complete = false
+					return nil
+				}
+				if !d.IsDir() && d.Name() == "meta.json" {
+					sub = append(sub, p)
+				}
+				return nil
+			})
+			if walkErr != nil {
+				snap.complete = false
+			}
+			sort.Strings(sub)
+			metas = append(metas, sub...)
+		}
+		for _, metaPath := range metas {
+			topLevel := filepath.Dir(metaPath) == sessDir
+			metaSig, err := vibeFileSignature(metaPath)
+			if err != nil {
+				Warn("skipping " + metaPath + ": " + err.Error())
+				snap.complete = false
 				continue
 			}
-			metas := []string{filepath.Join(sessDir, "meta.json")}
-			agentsDir := filepath.Join(sessDir, "agents")
-			if dirExists(agentsDir) {
-				var sub []string
-				_ = walkDirFollowRoot(agentsDir, func(p string, d fs.DirEntry, err error) error {
-					if err == nil && !d.IsDir() && d.Name() == "meta.json" {
-						sub = append(sub, p)
-					}
-					return nil
-				})
-				sort.Strings(sub)
-				metas = append(metas, sub...)
+			if !metaSig.Exists {
+				continue
 			}
-			for _, metaPath := range metas {
-				if !fileExists(metaPath) {
-					continue
-				}
-				topLevel := filepath.Dir(metaPath) == sessDir
-				raw, err := vibeReadStrictJSON(metaPath)
+			sig := []vibeFileSig{metaSig}
+			if topLevel {
+				msgSig, err := vibeFileSignature(filepath.Join(filepath.Dir(metaPath), "messages.jsonl"))
 				if err != nil {
 					Warn("skipping " + metaPath + ": " + err.Error())
 					snap.complete = false
 					continue
 				}
-				meta, ok := raw.(map[string]any)
-				if !ok {
-					continue
-				}
+				sig = append(sig, msgSig)
+			}
+			if held, ok := prevIndex[metaPath]; ok && vibeEntryMatches(held, sig, nil) {
+				currIndex[metaPath] = held
+				appendRow(held.Row)
+				continue
+			}
+			raw, err := vibeReadStrictJSON(metaPath)
+			if err != nil {
+				Warn("skipping " + metaPath + ": " + err.Error())
+				snap.complete = false
+				continue
+			}
+			var row *vibeIndexRow
+			if meta, ok := raw.(map[string]any); ok {
 				model, owner, routed := vibeSessionModel(meta)
 				started, sOK := vibeEpochSeconds(meta["start_time"])
-				if !routed || !sOK {
-					continue
-				}
-				stObj := Obj(meta["stats"])
-				promptToks := TokenCount(stObj["session_prompt_tokens"])
-				cached := TokenCount(stObj["session_cached_tokens"])
-				if cached > promptToks {
-					cached = promptToks
-				}
-				comp := TokenCount(stObj["session_completion_tokens"])
-				var prompts int64
-				if topLevel {
-					msgPath := filepath.Join(filepath.Dir(metaPath), "messages.jsonl")
-					if fileExists(msgPath) {
-						p, err := vibeCountPrompts(msgPath)
-						if err != nil {
-							Warn("skipping " + metaPath + ": " + err.Error())
-							snap.complete = false
-							continue
-						}
-						prompts = p
+				if routed && sOK {
+					stObj := Obj(meta["stats"])
+					promptToks := TokenCount(stObj["session_prompt_tokens"])
+					cached := TokenCount(stObj["session_cached_tokens"])
+					if cached > promptToks {
+						cached = promptToks
 					}
-				}
-				if promptToks+comp <= 0 && prompts <= 0 {
-					continue
-				}
-				if owner != "" {
-					day := DateString(time.Unix(int64(started), 0).Local())
-					snap.byOwner[owner] = append(snap.byOwner[owner], UsageRow{
-						Day: day, Session: sessDir, HasSession: true, Model: model,
-						InputTokens: promptToks - cached, OutputTokens: comp, CacheRead: cached,
-						Prompts: prompts,
-					})
+					comp := TokenCount(stObj["session_completion_tokens"])
+					var prompts int64
+					if topLevel {
+						msgPath := filepath.Join(filepath.Dir(metaPath), "messages.jsonl")
+						if fileExists(msgPath) {
+							p, err := vibeCountPrompts(msgPath)
+							if err != nil {
+								Warn("skipping " + metaPath + ": " + err.Error())
+								snap.complete = false
+								continue
+							}
+							prompts = p
+						}
+					}
+					if promptToks+comp > 0 || prompts > 0 {
+						row = &vibeIndexRow{
+							Started: started, Model: model,
+							InputTokens: promptToks - cached, OutputTokens: comp, CacheRead: cached,
+							Prompts: prompts, Session: sessDir, Owner: owner,
+						}
+					}
 				}
 			}
+			currIndex[metaPath] = vibeIndexEntry{Sig: sig, Row: row}
+			indexDirty = true
+			appendRow(row)
 		}
+	}
 
-		// Unified Harness sessions
-		cfg := vibeConfig()
-		unifiedDir := filepath.Join(saveDir, "unified")
-		if dirExists(unifiedDir) {
-			entries, err := os.ReadDir(unifiedDir)
-			if err != nil {
-				snap.complete = false
-			} else {
-				var dirs []string
-				for _, e := range entries {
-					if e.IsDir() {
-						dirs = append(dirs, filepath.Join(unifiedDir, e.Name()))
-					}
+	// Unified Harness sessions
+	cfg := vibeConfig()
+	configPath := filepath.Join(vibeHome(), "config.toml")
+	unifiedDir := filepath.Join(saveDir, "unified")
+	if dirExists(unifiedDir) {
+		uEntries, err := os.ReadDir(unifiedDir)
+		if err != nil {
+			snap.complete = false
+		} else {
+			var dirs []string
+			for _, e := range uEntries {
+				p := filepath.Join(unifiedDir, e.Name())
+				if dirExists(p) {
+					dirs = append(dirs, p)
 				}
-				sort.Strings(dirs)
-				for _, sessDir := range dirs {
-					if !fileExists(filepath.Join(sessDir, "CURRENT")) {
-						continue
-					}
-					meta := map[string]any{}
-					if mp := filepath.Join(sessDir, "meta.json"); fileExists(mp) {
-						if raw, err := vibeReadStrictJSON(mp); err == nil {
-							meta = Obj(raw)
-						} else {
-							Warn("skipping " + sessDir + ": " + err.Error())
-							snap.complete = false
-							continue
-						}
-					}
-					envelope, histEntries, metadata, err := vibeUnifiedState(sessDir)
-					if err != nil {
+			}
+			sort.Strings(dirs)
+			for _, sessDir := range dirs {
+				key := filepath.Join(sessDir, "CURRENT")
+				sig, journals, err := vibeUnifiedSignature(sessDir, configPath)
+				if err != nil {
+					Warn("skipping " + sessDir + ": " + err.Error())
+					snap.complete = false
+					continue
+				}
+				if !sig[0].Exists {
+					continue
+				}
+				if held, ok := prevIndex[key]; ok && vibeEntryMatches(held, sig, journals) {
+					currIndex[key] = held
+					appendRow(held.Row)
+					continue
+				}
+				meta := map[string]any{}
+				if mp := filepath.Join(sessDir, "meta.json"); fileExists(mp) {
+					if raw, err := vibeReadStrictJSON(mp); err == nil {
+						meta = Obj(raw)
+					} else {
 						Warn("skipping " + sessDir + ": " + err.Error())
 						snap.complete = false
 						continue
 					}
-					alias := Obj(meta["config"])["active_model"]
-					if Str(alias) == "" {
-						alias = metadata["active_model"]
-					}
-					if Str(alias) == "" {
-						alias = cfg["active_model"]
-					}
-					model, billed, ok := vibeUnifiedModel(alias, cfg)
-					if !ok {
-						continue
-					}
+				}
+				envelope, histEntries, metadata, err := vibeUnifiedState(sessDir)
+				if err != nil {
+					Warn("skipping " + sessDir + ": " + err.Error())
+					snap.complete = false
+					continue
+				}
+				alias := Obj(meta["config"])["active_model"]
+				if Str(alias) == "" {
+					alias = metadata["active_model"]
+				}
+				if Str(alias) == "" {
+					alias = cfg["active_model"]
+				}
+				var row *vibeIndexRow
+				if model, billed, ok := vibeUnifiedModel(alias, cfg); ok {
 					session := Obj(envelope["session"])
 					started, sOK := vibeEpochSeconds(meta["start_time"])
 					if !sOK {
 						started, sOK = vibeEpochSeconds(session["createdAt"])
 					}
-					if !sOK {
-						continue
-					}
-					u := Obj(session["tokenUsage"])
-					in := TokenCount(u["inputTokens"])
-					cached := TokenCount(u["cachedInputTokens"])
-					if cached > in {
-						cached = in
-					}
-					out := TokenCount(u["outputTokens"])
-					ownerSess := filepath.Base(sessDir)
-					var prompts int64
-					if isTruthy(metadata["subagent_spawn_key"]) {
-						if r := vibeStoreName(metadata["root_session_id"]); r != "" {
-							ownerSess = r
-						} else if r := vibeStoreName(session["rootSessionId"]); r != "" {
-							ownerSess = r
+					if sOK {
+						u := Obj(session["tokenUsage"])
+						in := TokenCount(u["inputTokens"])
+						cached := TokenCount(u["cachedInputTokens"])
+						if cached > in {
+							cached = in
 						}
-					} else {
-						for _, e := range histEntries {
-							if e["type"] == "message" && e["role"] == "user" && (e["source"] == "turn_start" || e["source"] == "turn_steer") {
-								prompts++
+						out := TokenCount(u["outputTokens"])
+						ownerSess := filepath.Base(sessDir)
+						var prompts int64
+						if isTruthy(metadata["subagent_spawn_key"]) {
+							if r := vibeStoreName(metadata["root_session_id"]); r != "" {
+								ownerSess = r
+							} else if r := vibeStoreName(session["rootSessionId"]); r != "" {
+								ownerSess = r
+							}
+						} else {
+							for _, e := range histEntries {
+								if e["type"] == "message" && e["role"] == "user" && (e["source"] == "turn_start" || e["source"] == "turn_steer") {
+									prompts++
+								}
+							}
+						}
+						if in+out > 0 || prompts > 0 {
+							row = &vibeIndexRow{
+								Started: started, Model: model,
+								InputTokens: in - cached, OutputTokens: out, CacheRead: cached,
+								Prompts: prompts, Session: filepath.Join(filepath.Dir(sessDir), ownerSess), Owner: billed,
 							}
 						}
 					}
-					if in+out <= 0 && prompts <= 0 {
-						continue
-					}
-					if billed != "" {
-						day := DateString(time.Unix(int64(started), 0).Local())
-						snap.byOwner[billed] = append(snap.byOwner[billed], UsageRow{
-							Day: day, Session: filepath.Join(filepath.Dir(sessDir), ownerSess), HasSession: true,
-							Model: model, InputTokens: in - cached, OutputTokens: out, CacheRead: cached,
-							Prompts: prompts,
-						})
-					}
 				}
+				currIndex[key] = vibeIndexEntry{Sig: sig, Journals: journals, Row: row}
+				indexDirty = true
+				appendRow(row)
 			}
 		}
+	}
+	if snap.complete && (indexDirty || len(currIndex) != len(prevIndex)) {
+		saveVibeDiskIndex(indexPath, currIndex)
 	}
 	return snap
 }

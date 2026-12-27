@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // ------------------------------------------------------------ MiniMax Code
@@ -321,6 +322,11 @@ func dshLogLines(path string) ([][]byte, bool) {
 	var data []byte
 	var err error
 	if strings.HasSuffix(path, ".zstd") {
+		f, openErr := os.Open(path)
+		if openErr != nil {
+			return nil, false
+		}
+		f.Close()
 		data, err = decompressZstd(path, dshMaxLogBytes)
 		if err != nil {
 			if err == io.ErrShortBuffer {
@@ -329,6 +335,9 @@ func dshLogLines(path string) ([][]byte, bool) {
 			}
 			if os.IsNotExist(err) {
 				Warn("zstd is unavailable; DeepSeek Harness sessions were not scanned")
+				return nil, false
+			}
+			if len(data) == 0 {
 				return nil, false
 			}
 			// A torn final frame still leaves the complete frames before it.
@@ -370,6 +379,7 @@ func dshUsageSample(event map[string]any) map[string]any {
 type dshSlot struct {
 	day      string
 	hasDay   bool
+	undated  bool
 	session  string
 	provider string
 	model    string
@@ -377,6 +387,71 @@ type dshSlot struct {
 	sample   [4]int64
 	prompts  int64
 	seeded   bool // true if index >= start
+}
+
+const dshIndexVersion = 2
+
+type dshIndexSlot struct {
+	Day      string         `json:"d,omitempty"`
+	HasDay   bool           `json:"hd,omitempty"`
+	Undated  bool           `json:"ud,omitempty"`
+	Session  string         `json:"s"`
+	Provider string         `json:"p,omitempty"`
+	Model    string         `json:"m,omitempty"`
+	Request  map[string]any `json:"r,omitempty"`
+	Sample   [4]int64       `json:"t,omitempty"`
+	Prompts  int64          `json:"pr,omitempty"`
+	Seeded   bool           `json:"sd,omitempty"`
+}
+
+type dshIndexEntry struct {
+	Size    int64          `json:"s"`
+	MtimeNs int64          `json:"mt"`
+	Dev     uint64         `json:"d,omitempty"`
+	Ino     uint64         `json:"i,omitempty"`
+	Slots   []dshIndexSlot `json:"sl,omitempty"`
+}
+
+type dshDiskIndex struct {
+	Version int                      `json:"version"`
+	Zone    []any                    `json:"zone"`
+	Files   map[string]dshIndexEntry `json:"files"`
+}
+
+func dshIndexPath(root string) string {
+	cacheRoot, err := CacheRoot()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(cacheRoot, "dsh-index-"+sha256Hex16(resolvePath(root))+".json")
+}
+
+func loadDSHDiskIndex(path string, zone []any) map[string]dshIndexEntry {
+	if path == "" {
+		return map[string]dshIndexEntry{}
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return map[string]dshIndexEntry{}
+	}
+	var idx dshDiskIndex
+	if err := json.Unmarshal(raw, &idx); err != nil || idx.Version != dshIndexVersion || !matchEqual(idx.Zone, zone) || idx.Files == nil {
+		return map[string]dshIndexEntry{}
+	}
+	return idx.Files
+}
+
+func saveDSHDiskIndex(path string, zone []any, files map[string]dshIndexEntry) {
+	if path == "" {
+		return
+	}
+	raw, err := json.Marshal(dshDiskIndex{Version: dshIndexVersion, Zone: zone, Files: files})
+	if err != nil {
+		return
+	}
+	WithExclusiveLock(path+".lock", func() {
+		_ = writeAtomicFile(path, raw, 0o700, 0o600, false)
+	})
 }
 
 type dshSnapshot struct {
@@ -394,12 +469,41 @@ func loadDSHSnapshot() *dshSnapshot {
 	if !ok {
 		snap.complete = false
 	}
+	idxPath := dshIndexPath(root)
+	zone := currentZoneKey()
+	prevIdx := loadDSHDiskIndex(idxPath, zone)
+	currIdx := make(map[string]dshIndexEntry, len(logs))
+	idxDirty := false
 	for _, path := range logs {
+		info, statErr := os.Stat(path)
+		if statErr != nil {
+			snap.complete = false
+			continue
+		}
+		size, mtimeNs := info.Size(), info.ModTime().UnixNano()
+		var dev, ino uint64
+		if st, ok := info.Sys().(*syscall.Stat_t); ok {
+			dev, ino = uint64(st.Dev), uint64(st.Ino)
+		}
+		if held, ok := prevIdx[path]; ok && held.Size == size && held.MtimeNs == mtimeNs && held.Dev == dev && held.Ino == ino {
+			currIdx[path] = held
+			for _, s := range held.Slots {
+				snap.slots = append(snap.slots, dshSlot{
+					day: s.Day, hasDay: s.HasDay, undated: s.Undated, session: s.Session, provider: s.Provider,
+					model: s.Model, request: s.Request, sample: s.Sample, prompts: s.Prompts, seeded: s.Seeded,
+				})
+			}
+			continue
+		}
 		lines, readOK := dshLogLines(path)
 		if !readOK {
 			snap.complete = false
 		}
 		if len(lines) == 0 {
+			if readOK {
+				currIdx[path] = dshIndexEntry{Size: size, MtimeNs: mtimeNs, Dev: dev, Ino: ino}
+				idxDirty = true
+			}
 			continue
 		}
 		var header map[string]any
@@ -462,10 +566,18 @@ func loadDSHSnapshot() *dshSnapshot {
 				continue
 			}
 			turnStr, stepStr := Str(data["turn"]), Str(data["step"])
-			day, dayOK := LocalDay(ev["time"])
+			var day string
+			var dayOK, undated bool
+			if ev["time"] == nil {
+				dayOK = true
+				undated = true
+			} else {
+				day, dayOK = LocalDay(ev["time"])
+			}
 			sl := dshSlot{
 				day:      day,
 				hasDay:   dayOK,
+				undated:  undated,
 				session:  session,
 				provider: provider,
 				model:    model,
@@ -490,6 +602,20 @@ func loadDSHSnapshot() *dshSnapshot {
 			lastTurn, lastStep = turnStr, stepStr
 		}
 		snap.slots = append(snap.slots, slots...)
+		if readOK {
+			idxSlots := make([]dshIndexSlot, len(slots))
+			for i, s := range slots {
+				idxSlots[i] = dshIndexSlot{
+					Day: s.day, HasDay: s.hasDay, Undated: s.undated, Session: s.session, Provider: s.provider,
+					Model: s.model, Request: s.request, Sample: s.sample, Prompts: s.prompts, Seeded: s.seeded,
+				}
+			}
+			currIdx[path] = dshIndexEntry{Size: size, MtimeNs: mtimeNs, Dev: dev, Ino: ino, Slots: idxSlots}
+			idxDirty = true
+		}
+	}
+	if snap.complete && (idxDirty || len(currIdx) != len(prevIdx)) {
+		saveDSHDiskIndex(idxPath, zone, currIdx)
 	}
 	return snap
 }
@@ -506,6 +632,7 @@ func ScanDSHSessions(snap *SharedSnapshot, accept AcceptFunc) ([]UsageRow, bool)
 	} else {
 		ds = loadDSHSnapshot()
 	}
+	today := Today()
 	var rows []UsageRow
 	for _, sl := range ds.slots {
 		if !sl.seeded || !sl.hasDay {
@@ -517,8 +644,12 @@ func ScanDSHSessions(snap *SharedSnapshot, accept AcceptFunc) ([]UsageRow, bool)
 		if sl.sample[0] == 0 && sl.sample[1] == 0 && sl.sample[2] == 0 && sl.sample[3] == 0 && sl.prompts == 0 {
 			continue
 		}
+		day := sl.day
+		if sl.undated {
+			day = today
+		}
 		rows = append(rows, UsageRow{
-			Day: sl.day, Session: sl.session, HasSession: true,
+			Day: day, Session: sl.session, HasSession: true,
 			Provider: sl.provider, Model: sl.model,
 			InputTokens: sl.sample[0], OutputTokens: sl.sample[1],
 			CacheRead: sl.sample[2], CacheWrite: sl.sample[3],

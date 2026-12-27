@@ -1,10 +1,13 @@
 package usage
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -63,7 +66,7 @@ func agyParseTime(v any) (time.Time, bool) {
 		if s == "" {
 			return time.Time{}, false
 		}
-		if t, pOK := parseISO(s); pOK {
+		if t, pOK := parseISOUTC(s); pOK {
 			parsed = t.UTC()
 			ok = true
 		}
@@ -445,6 +448,10 @@ func agyRunUsage(agyBin, signIn string, isolated bool) ([]map[string]any, string
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	runErr := cmd.Run()
+	if cmd.Process != nil {
+		// Reap any MCP server children left behind by `agy -p /usage` after agy exits.
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
 
 	combinedLower := strings.ToLower(stdout.String() + stderr.String())
 	if ctx.Err() == context.DeadlineExceeded {
@@ -640,126 +647,123 @@ func collectAgy(opts CollectOptions) (map[string]any, error) {
 			modified any
 		}
 		var summaries []summaryRow
-		sumDB := filepath.Join(root, "conversation_summaries.db")
-		if fileExists(sumDB) {
-			cols, err := sqliteTableColumns(sumDB, "conversation_summaries")
-			if err != nil {
-				complete = false
-			} else {
-				parentCol := "NULL"
-				if cols["parent_conversation_id"] {
-					parentCol = "parent_conversation_id"
-				}
-				rows, err := sqliteQueryJSON(sumDB, "SELECT conversation_id, last_modified_time, "+parentCol+" AS parent_conversation_id FROM conversation_summaries;", sqliteDefaultTimeout)
+		opts.Snapshot.withScanSlot(func() {
+			sumDB := filepath.Join(root, "conversation_summaries.db")
+			if fileExists(sumDB) {
+				cols, err := sqliteTableColumns(sumDB, "conversation_summaries")
 				if err != nil {
 					complete = false
 				} else {
-					for _, r := range rows {
-						cid := Str(r["conversation_id"])
-						pid := Str(r["parent_conversation_id"])
-						if cid != "" && pid != "" {
-							parents[cid] = pid
+					parentCol := "NULL"
+					if cols["parent_conversation_id"] {
+						parentCol = "parent_conversation_id"
+					}
+					rows, err := sqliteQueryJSON(sumDB, "SELECT conversation_id, last_modified_time, "+parentCol+" AS parent_conversation_id FROM conversation_summaries;", sqliteDefaultTimeout)
+					if err != nil {
+						complete = false
+					} else {
+						for _, r := range rows {
+							cid := Str(r["conversation_id"])
+							pid := Str(r["parent_conversation_id"])
+							if cid != "" && pid != "" {
+								parents[cid] = pid
+							}
+							summaries = append(summaries, summaryRow{convID: cid, modified: r["last_modified_time"]})
 						}
-						summaries = append(summaries, summaryRow{convID: cid, modified: r["last_modified_time"]})
 					}
 				}
 			}
-		}
 
-		sessionOf := func(conv string) string {
-			seen := map[string]bool{}
-			for {
-				p, ok := parents[conv]
-				if !ok || seen[conv] {
-					break
+			sessionOf := func(conv string) string {
+				seen := map[string]bool{}
+				for {
+					p, ok := parents[conv]
+					if !ok || seen[conv] {
+						break
+					}
+					seen[conv] = true
+					conv = p
 				}
-				seen[conv] = true
-				conv = p
+				return conv
 			}
-			return conv
-		}
 
-		histPath := filepath.Join(root, "history.jsonl")
-		if data, err := os.ReadFile(histPath); err == nil {
-			for _, line := range strings.Split(string(data), "\n") {
-				entry := parseJSONMap([]byte(line))
-				if entry == nil {
-					continue
+			histPath := filepath.Join(root, "history.jsonl")
+			if data, err := os.ReadFile(histPath); err == nil {
+				for _, line := range strings.Split(string(data), "\n") {
+					entry := parseJSONMap([]byte(line))
+					if entry == nil {
+						continue
+					}
+					day := agyLocalDay(entry["timestamp"])
+					if day == "" {
+						continue
+					}
+					conv := Str(entry["conversationId"])
+					if conv == "" {
+						conv = Str(entry["conversation_id"])
+					}
+					if conv == "" {
+						conv = Str(entry["sessionId"])
+					}
+					if conv != "" {
+						st.AddPrompts(day, sessionOf(conv), true, 1)
+					} else {
+						st.AddPrompts(day, "", false, 1)
+					}
 				}
-				day := agyLocalDay(entry["timestamp"])
-				if day == "" {
-					continue
-				}
-				conv := Str(entry["conversationId"])
-				if conv == "" {
-					conv = Str(entry["conversation_id"])
-				}
-				if conv == "" {
-					conv = Str(entry["sessionId"])
-				}
-				if conv != "" {
-					st.AddPrompts(day, sessionOf(conv), true, 1)
-				} else {
-					st.AddPrompts(day, "", false, 1)
-				}
-			}
-		} else if !os.IsNotExist(err) {
-			complete = false
-		}
-
-		for _, s := range summaries {
-			if s.convID != "" {
-				day := ""
-				if agyLocalDay(s.modified) == st.Today {
-					day = st.Today
-				}
-				st.AddPrompts(day, sessionOf(s.convID), true, 0)
-			}
-		}
-
-		matches, _ := filepath.Glob(filepath.Join(root, "brain", "*", ".system_generated", "logs", "transcript.jsonl"))
-		for _, tr := range matches {
-			data, err := os.ReadFile(tr)
-			if err != nil {
+			} else if !os.IsNotExist(err) {
 				complete = false
-				continue
 			}
-			current := ""
-			for _, line := range strings.Split(string(data), "\n") {
-				step := parseJSONMap([]byte(line))
-				if step == nil {
+
+			for _, s := range summaries {
+				if s.convID != "" {
+					day := ""
+					if agyLocalDay(s.modified) == st.Today {
+						day = st.Today
+					}
+					st.AddPrompts(day, sessionOf(s.convID), true, 0)
+				}
+			}
+
+			matches, _ := filepath.Glob(filepath.Join(root, "brain", "*", ".system_generated", "logs", "transcript.jsonl"))
+			agyIdxPath := agyTranscriptIndexPath(root)
+			zone := currentZoneKey()
+			prevAgyIdx := loadAgyTranscriptIndex(agyIdxPath, zone)
+			currAgyIdx := make(map[string]agyTranscriptEntry, len(matches))
+			agyIdxDirty := false
+			for _, tr := range matches {
+				info, err := os.Stat(tr)
+				if err != nil {
+					complete = false
 					continue
 				}
-				for _, f := range []string{"model", "model_name", "model_id"} {
-					if s, ok := step[f].(string); ok {
-						if k := agyModelKey(s); k != "" {
-							current = k
-							break
-						}
-					}
+				var dev, ino uint64
+				if st, ok := info.Sys().(*syscall.Stat_t); ok {
+					dev, ino = uint64(st.Dev), uint64(st.Ino)
 				}
-				if content, ok := step["content"].(string); ok && strings.Contains(content, "Model Selection") {
-					if m := agyModelSelRe.FindStringSubmatch(content); len(m) == 2 {
-						if k := agyModelKey(m[1]); k != "" {
-							current = k
-						}
+				size, mtimeNs := info.Size(), info.ModTime().UnixNano()
+				if held, ok := prevAgyIdx[tr]; ok && held.Size == size && held.MtimeNs == mtimeNs && held.Dev == dev && held.Ino == ino {
+					currAgyIdx[tr] = held
+					for _, b := range held.Buckets {
+						st.Add(b.Day, "", false, b.Model, b.Counts[0], b.Counts[1], b.Counts[2], b.Counts[3], 0, 0)
 					}
-				}
-				toks, ok := agyStepTokens(step)
-				if !ok || (toks[0] == 0 && toks[1] == 0 && toks[2] == 0 && toks[3] == 0) {
 					continue
 				}
-				ts := step["created_at"]
-				if ts == nil {
-					ts = step["timestamp"]
+				buckets, err := scanAgyTranscriptFile(tr)
+				if err != nil {
+					complete = false
+					continue
 				}
-				model := current
-				if model == "" {
-					model = "unknown"
+				for _, b := range buckets {
+					st.Add(b.Day, "", false, b.Model, b.Counts[0], b.Counts[1], b.Counts[2], b.Counts[3], 0, 0)
 				}
-				st.Add(agyLocalDay(ts), "", false, model, toks[0], toks[1], toks[2], toks[3], 0, 0)
+				currAgyIdx[tr] = agyTranscriptEntry{Dev: dev, Ino: ino, Size: size, MtimeNs: mtimeNs, Buckets: buckets}
+				agyIdxDirty = true
 			}
-		}
+			if complete && (agyIdxDirty || len(currAgyIdx) != len(prevAgyIdx)) {
+				saveAgyTranscriptIndex(agyIdxPath, zone, currAgyIdx)
+			}
+		})
 
 		piAccept := func(provider, model string, entry map[string]any) bool { return provider == "google-antigravity" }
 		piRows, piOK := ScanPiSessions(opts.Snapshot, piAccept, sessRoots)
@@ -877,4 +881,141 @@ func collectAgy(opts CollectOptions) (map[string]any, error) {
 		rec[k] = v
 	}
 	return rec, nil
+}
+
+const agyTranscriptIndexVersion = 2
+
+type agyTranscriptBucket struct {
+	Day    string   `json:"d"`
+	Model  string   `json:"m"`
+	Counts [4]int64 `json:"c"`
+}
+
+type agyTranscriptEntry struct {
+	Dev     uint64                `json:"d"`
+	Ino     uint64                `json:"i"`
+	Size    int64                 `json:"s"`
+	MtimeNs int64                 `json:"mt"`
+	Buckets []agyTranscriptBucket `json:"b,omitempty"`
+}
+
+type agyTranscriptDiskIndex struct {
+	Version int                           `json:"version"`
+	Zone    []any                         `json:"zone"`
+	Files   map[string]agyTranscriptEntry `json:"files"`
+}
+
+func agyTranscriptIndexPath(root string) string {
+	cacheRoot, err := CacheRoot()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(cacheRoot, "agy-transcripts-"+sha256Hex16(resolvePath(root))+".json")
+}
+
+func loadAgyTranscriptIndex(path string, zone []any) map[string]agyTranscriptEntry {
+	if path == "" {
+		return map[string]agyTranscriptEntry{}
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return map[string]agyTranscriptEntry{}
+	}
+	var idx agyTranscriptDiskIndex
+	if err := json.Unmarshal(raw, &idx); err != nil || idx.Version != agyTranscriptIndexVersion || !matchEqual(idx.Zone, zone) || idx.Files == nil {
+		return map[string]agyTranscriptEntry{}
+	}
+	return idx.Files
+}
+
+func saveAgyTranscriptIndex(path string, zone []any, files map[string]agyTranscriptEntry) {
+	if path == "" {
+		return
+	}
+	raw, err := json.Marshal(agyTranscriptDiskIndex{Version: agyTranscriptIndexVersion, Zone: zone, Files: files})
+	if err != nil {
+		return
+	}
+	WithExclusiveLock(path+".lock", func() {
+		_ = writeAtomicFile(path, raw, 0o700, 0o600, false)
+	})
+}
+
+var agyLineMarkers = [][]byte{
+	[]byte(`"model`),
+	[]byte(`Model Selection`),
+	[]byte(`token`),
+	[]byte(`Token`),
+	[]byte(`usage`),
+	[]byte(`Usage`),
+}
+
+func scanAgyTranscriptFile(tr string) ([]agyTranscriptBucket, error) {
+	f, err := os.Open(tr)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	reader := bufio.NewReaderSize(f, 64*1024)
+	current := ""
+	agg := map[[2]string][4]int64{}
+	for {
+		raw, err := reader.ReadBytes('\n')
+		if len(raw) == 0 && err == io.EOF {
+			break
+		}
+		if err != nil && err != io.EOF {
+			return nil, err
+		}
+		matched := false
+		for _, m := range agyLineMarkers {
+			if bytes.Contains(raw, m) {
+				matched = true
+				break
+			}
+		}
+		if matched {
+			if step := parseJSONMap(raw); step != nil {
+				for _, fld := range []string{"model", "model_name", "model_id"} {
+					if sv, ok := step[fld].(string); ok {
+						if k := agyModelKey(sv); k != "" {
+							current = k
+							break
+						}
+					}
+				}
+				if content, ok := step["content"].(string); ok && strings.Contains(content, "Model Selection") {
+					if m := agyModelSelRe.FindStringSubmatch(content); len(m) == 2 {
+						if k := agyModelKey(m[1]); k != "" {
+							current = k
+						}
+					}
+				}
+				if toks, ok := agyStepTokens(step); ok && (toks[0] != 0 || toks[1] != 0 || toks[2] != 0 || toks[3] != 0) {
+					ts := step["created_at"]
+					if ts == nil {
+						ts = step["timestamp"]
+					}
+					model := current
+					if model == "" {
+						model = "unknown"
+					}
+					key := [2]string{agyLocalDay(ts), model}
+					cur := agg[key]
+					for i := 0; i < 4; i++ {
+						cur[i] += toks[i]
+					}
+					agg[key] = cur
+				}
+			}
+		}
+		if err == io.EOF {
+			break
+		}
+	}
+	buckets := make([]agyTranscriptBucket, 0, len(agg))
+	for k, c := range agg {
+		buckets = append(buckets, agyTranscriptBucket{Day: k[0], Model: k[1], Counts: c})
+	}
+	return buckets, nil
 }

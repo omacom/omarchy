@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // PiSessionRoots returns canonicalized pi and omp session directories.
@@ -23,7 +24,7 @@ func PiSessionRoots() []string {
 		if entries, err := os.ReadDir(profilesDir); err == nil {
 			names := make([]string, 0, len(entries))
 			for _, e := range entries {
-				if e.IsDir() {
+				if dirExists(filepath.Join(profilesDir, e.Name())) {
 					names = append(names, e.Name())
 				}
 			}
@@ -148,6 +149,69 @@ type piParsedLine struct {
 	entry     map[string]any
 }
 
+const piIndexVersion = 1
+
+type piIndexLine struct {
+	LineNum   int            `json:"ln"`
+	Kind      string         `json:"k"`
+	Provider  string         `json:"p,omitempty"`
+	Model     string         `json:"m,omitempty"`
+	Reference map[string]any `json:"r,omitempty"`
+	Usage     map[string]any `json:"u,omitempty"`
+	Entry     map[string]any `json:"e,omitempty"`
+}
+
+type piIndexEntry struct {
+	Size          int64         `json:"s"`
+	MtimeNs       int64         `json:"mt"`
+	Dev           uint64        `json:"d"`
+	Ino           uint64        `json:"i"`
+	ParentSession string        `json:"ps,omitempty"`
+	HasPrompt     bool          `json:"hp,omitempty"`
+	Lines         []piIndexLine `json:"l,omitempty"`
+}
+
+type piDiskIndex struct {
+	Version int                     `json:"version"`
+	Files   map[string]piIndexEntry `json:"files"`
+}
+
+func piIndexPath(root string) string {
+	cacheRoot, err := CacheRoot()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(cacheRoot, "pi-index-"+sha256Hex16(resolvePath(root))+".json")
+}
+
+func loadPiDiskIndex(path string) map[string]piIndexEntry {
+	if path == "" {
+		return map[string]piIndexEntry{}
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return map[string]piIndexEntry{}
+	}
+	var idx piDiskIndex
+	if err := json.Unmarshal(raw, &idx); err != nil || idx.Version != piIndexVersion || idx.Files == nil {
+		return map[string]piIndexEntry{}
+	}
+	return idx.Files
+}
+
+func savePiDiskIndex(path string, files map[string]piIndexEntry) {
+	if path == "" {
+		return
+	}
+	raw, err := json.Marshal(piDiskIndex{Version: piIndexVersion, Files: files})
+	if err != nil {
+		return
+	}
+	WithExclusiveLock(path+".lock", func() {
+		_ = writeAtomicFile(path, raw, 0o700, 0o600, false)
+	})
+}
+
 type piFileData struct {
 	realPath      string
 	parentSession string
@@ -165,7 +229,6 @@ var piLineMarkers = [][]byte{
 	[]byte(`"model_change"`),
 	[]byte(`"compaction"`),
 	[]byte(`"branch_summary"`),
-	[]byte(`"toolResult"`),
 	[]byte(`"user"`),
 	[]byte(`"assistant"`),
 	[]byte(`"usage"`),
@@ -355,33 +418,100 @@ func scanPiFile(path string) *piFileData {
 
 func scanPiRoot(root string) *piRootScan {
 	res := &piRootScan{complete: true}
-	var paths []string
-	err := walkDirFollowRoot(root, func(p string, d fs.DirEntry, err error) error {
+	realRoot := resolvePath(root)
+	type piCand struct {
+		path      string
+		isSymlink bool
+	}
+	var cands []piCand
+	err := walkDirFollowRoot(realRoot, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			res.complete = false
 			return nil
 		}
 		if !d.IsDir() && strings.HasSuffix(d.Name(), ".jsonl") {
-			paths = append(paths, p)
+			cands = append(cands, piCand{path: p, isSymlink: d.Type()&fs.ModeSymlink != 0})
 		}
 		return nil
 	})
 	if err != nil {
 		res.complete = false
 	}
-	sort.Strings(paths)
-	seenReal := make(map[string]bool, len(paths))
-	for _, p := range paths {
+	sort.Slice(cands, func(i, j int) bool { return cands[i].path < cands[j].path })
+
+	idxPath := piIndexPath(realRoot)
+	prevIndex := loadPiDiskIndex(idxPath)
+	currIndex := make(map[string]piIndexEntry, len(cands))
+	indexDirty := false
+
+	seenReal := make(map[string]bool, len(cands))
+	for _, cand := range cands {
+		p := cand.path
+		info, statErr := os.Stat(p)
+		if statErr != nil {
+			if cand.isSymlink && os.IsNotExist(statErr) {
+				// Dangling symlink (e.g. cleaned-up target): ignore without poisoning cache.
+				continue
+			}
+			res.complete = false
+			continue
+		}
+		realPath := p
+		if cand.isSymlink {
+			realPath = resolvePath(p)
+		}
+		if seenReal[realPath] {
+			continue
+		}
+		seenReal[realPath] = true
+		if !info.Mode().IsRegular() {
+			res.files = append(res.files, &piFileData{realPath: realPath})
+			continue
+		}
+		var dev, ino uint64
+		if st, ok := info.Sys().(*syscall.Stat_t); ok {
+			dev, ino = uint64(st.Dev), uint64(st.Ino)
+		}
+		size := info.Size()
+		mtimeNs := info.ModTime().UnixNano()
+		if held, ok := prevIndex[realPath]; ok && held.Size == size && held.MtimeNs == mtimeNs && held.Dev == dev && held.Ino == ino {
+			currIndex[realPath] = held
+			lines := make([]piParsedLine, len(held.Lines))
+			for i, l := range held.Lines {
+				lines[i] = piParsedLine{
+					lineNum: l.LineNum, kind: l.Kind, provider: l.Provider, model: l.Model,
+					reference: l.Reference, usage: l.Usage, entry: l.Entry,
+				}
+			}
+			res.files = append(res.files, &piFileData{
+				realPath:      realPath,
+				parentSession: held.ParentSession,
+				hasPrompt:     held.HasPrompt,
+				lines:         lines,
+			})
+			continue
+		}
 		fd := scanPiFile(p)
 		if fd.unreadable {
 			res.complete = false
 			continue
 		}
-		if seenReal[fd.realPath] {
-			continue
-		}
-		seenReal[fd.realPath] = true
 		res.files = append(res.files, fd)
+		idxLines := make([]piIndexLine, len(fd.lines))
+		for i, l := range fd.lines {
+			idxLines[i] = piIndexLine{
+				LineNum: l.lineNum, Kind: l.kind, Provider: l.provider, Model: l.model,
+				Reference: l.reference, Usage: l.usage, Entry: l.entry,
+			}
+		}
+		currIndex[realPath] = piIndexEntry{
+			Size: size, MtimeNs: mtimeNs, Dev: dev, Ino: ino,
+			ParentSession: fd.parentSession, HasPrompt: fd.hasPrompt, Lines: idxLines,
+		}
+		indexDirty = true
+	}
+	if res.complete && (indexDirty || len(currIndex) != len(prevIndex)) {
+		savePiDiskIndex(idxPath, currIndex)
 	}
 	return res
 }

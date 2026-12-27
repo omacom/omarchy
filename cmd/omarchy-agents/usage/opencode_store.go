@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 )
 
 // OpenCodeDB returns the path to opencode's SQLite database.
@@ -39,17 +40,12 @@ func dirExists(path string) bool {
 
 // OpenCodeCredentialKey returns the active key for an integration from opencode.db.
 func OpenCodeCredentialKey(integration string) string {
-	db := OpenCodeDB()
-	if !fileExists(db) {
-		return ""
-	}
-	q := fmt.Sprintf("SELECT value FROM credential WHERE integration_id = %s AND active = 1 ORDER BY time_updated DESC LIMIT 1;", sqlQuote(integration))
-	rows, err := sqliteQueryJSON(db, q, sqliteDefaultTimeout)
-	if err != nil || len(rows) == 0 {
-		return ""
-	}
+	return OpenCodeCredentialKeyWithSnap(nil, integration)
+}
+
+func parseOpenCodeCredentialKey(raw string) string {
 	var val map[string]any
-	if err := json.Unmarshal([]byte(Str(rows[0]["value"])), &val); err != nil {
+	if err := json.Unmarshal([]byte(raw), &val); err != nil {
 		return ""
 	}
 	if val["type"] != "key" {
@@ -58,17 +54,131 @@ func OpenCodeCredentialKey(integration string) string {
 	return strings.TrimSpace(Str(val["key"]))
 }
 
-func opencodeTokens(value any) (int64, int64, int64, int64) {
-	tokens := Obj(value)
-	cache := Obj(tokens["cache"])
-	return TokenCount(tokens["input"]),
-		TokenCount(tokens["output"]) + TokenCount(tokens["reasoning"]),
-		TokenCount(cache["read"]),
-		TokenCount(cache["write"])
+// OpenCodeCredentialKeyWithSnap returns the active key for an integration from
+// opencode.db, batching all active credentials into a single sqlite3 query per
+// SharedSnapshot.
+func OpenCodeCredentialKeyWithSnap(snap *SharedSnapshot, integration string) string {
+	db := OpenCodeDB()
+	if !fileExists(db) {
+		return ""
+	}
+	if snap != nil {
+		snap.opencodeCredsOnce.Do(func() {
+			creds := map[string]string{}
+			_ = sqliteQueryEach(db, "SELECT integration_id, value FROM credential WHERE active = 1 ORDER BY time_updated DESC;", sqliteDefaultTimeout, func(r map[string]any) error {
+				id := Str(r["integration_id"])
+				if id == "" {
+					return nil
+				}
+				if _, exists := creds[id]; exists {
+					return nil
+				}
+				creds[id] = parseOpenCodeCredentialKey(Str(r["value"]))
+				return nil
+			})
+			snap.opencodeCreds = creds
+		})
+		return snap.opencodeCreds[integration]
+	}
+	q := fmt.Sprintf("SELECT value FROM credential WHERE integration_id = %s AND active = 1 ORDER BY time_updated DESC LIMIT 1;", sqlQuote(integration))
+	rows, err := sqliteQueryJSON(db, q, sqliteDefaultTimeout)
+	if err != nil || len(rows) == 0 {
+		return ""
+	}
+	return parseOpenCodeCredentialKey(Str(rows[0]["value"]))
 }
 
-func opencodeRow(sessionID any, entry map[string]any, rowType string, created any, accept AcceptFunc, allowEmpty bool) (UsageRow, bool) {
-	role := Str(entry["role"])
+// opencodeSlimEntry stores the flat, typed subset of an opencode message JSON
+// object needed for billing and prompt attribution without retaining nested
+// map[string]any trees or bulky text/diff payloads.
+type opencodeSlimEntry struct {
+	Role       string  `json:"r,omitempty"`
+	Provider   string  `json:"p,omitempty"`
+	Model      string  `json:"m,omitempty"`
+	HasTokens  bool    `json:"ht,omitempty"`
+	Input      int64   `json:"in,omitempty"`
+	Output     int64   `json:"out,omitempty"`
+	CacheRead  int64   `json:"cr,omitempty"`
+	CacheWrite int64   `json:"cw,omitempty"`
+	Created    any     `json:"ct,omitempty"`
+	Cost       float64 `json:"co,omitempty"`
+	ParentID   string  `json:"pid,omitempty"`
+	Summary    bool    `json:"sum,omitempty"`
+	Mode       string  `json:"md,omitempty"`
+}
+
+func parseOpenCodeSlimJSON(raw string) (opencodeSlimEntry, bool) {
+	if raw == "" {
+		return opencodeSlimEntry{}, false
+	}
+	var m struct {
+		Role       any `json:"role"`
+		ProviderID any `json:"providerID"`
+		ModelID    any `json:"modelID"`
+		Model      *struct {
+			ProviderID any `json:"providerID"`
+			ID         any `json:"id"`
+			ModelID    any `json:"modelID"`
+		} `json:"model"`
+		Tokens *struct {
+			Input     any `json:"input"`
+			Output    any `json:"output"`
+			Reasoning any `json:"reasoning"`
+			Cache     *struct {
+				Read  any `json:"read"`
+				Write any `json:"write"`
+			} `json:"cache"`
+		} `json:"tokens"`
+		Time *struct {
+			Created any `json:"created"`
+		} `json:"time"`
+		Cost     any `json:"cost"`
+		ParentID any `json:"parentID"`
+		Summary  any `json:"summary"`
+		Mode     any `json:"mode"`
+	}
+	if json.Unmarshal([]byte(raw), &m) != nil {
+		return opencodeSlimEntry{}, false
+	}
+	e := opencodeSlimEntry{
+		Role:     Str(m.Role),
+		Provider: Str(m.ProviderID),
+		Model:    Str(m.ModelID),
+		Cost:     Dollars(m.Cost),
+		Summary:  m.Summary == true,
+		Mode:     Str(m.Mode),
+	}
+	if p, ok := m.ParentID.(string); ok {
+		e.ParentID = p
+	}
+	if m.Model != nil {
+		if e.Provider == "" {
+			e.Provider = Str(m.Model.ProviderID)
+		}
+		if e.Model == "" {
+			e.Model = Str(m.Model.ID)
+		}
+		if e.Model == "" {
+			e.Model = Str(m.Model.ModelID)
+		}
+	}
+	if m.Tokens != nil {
+		e.HasTokens = true
+		e.Input = TokenCount(m.Tokens.Input)
+		e.Output = TokenCount(m.Tokens.Output) + TokenCount(m.Tokens.Reasoning)
+		if m.Tokens.Cache != nil {
+			e.CacheRead = TokenCount(m.Tokens.Cache.Read)
+			e.CacheWrite = TokenCount(m.Tokens.Cache.Write)
+		}
+	}
+	if m.Time != nil {
+		e.Created = m.Time.Created
+	}
+	return e, true
+}
+
+func opencodeRow(sessionID any, entry opencodeSlimEntry, rowType string, created any, accept AcceptFunc, allowEmpty bool) (UsageRow, bool) {
+	role := entry.Role
 	if role == "" {
 		role = rowType
 	}
@@ -81,63 +191,52 @@ func opencodeRow(sessionID any, entry map[string]any, rowType string, created an
 			return UsageRow{}, false
 		}
 	}
-	nested := Obj(entry["model"])
-	provider := Str(entry["providerID"])
-	if provider == "" {
-		provider = Str(nested["providerID"])
-	}
-	model := Str(entry["modelID"])
-	if model == "" {
-		model = Str(nested["id"])
-	}
-	if model == "" {
-		model = Str(nested["modelID"])
-	}
-	if !accept(provider, model, entry) {
+	if !accept(entry.Provider, entry.Model, nil) {
 		return UsageRow{}, false
 	}
 	var in, out, cr, cw int64
-	if entry["role"] != "user" {
-		in, out, cr, cw = opencodeTokens(entry["tokens"])
+	if entry.Role != "user" {
+		in, out, cr, cw = entry.Input, entry.Output, entry.CacheRead, entry.CacheWrite
 	}
 	if in == 0 && out == 0 && cr == 0 && cw == 0 && !allowEmpty {
 		return UsageRow{}, false
 	}
-	createdAt := Obj(entry["time"])["created"]
 	ts := created
-	if createdAt != nil {
-		ts = createdAt
+	if entry.Created != nil {
+		ts = entry.Created
 	}
 	day, ok := LocalDay(ts)
 	if !ok {
 		return UsageRow{}, false
 	}
 	cost := 0.0
-	if entry["role"] != "user" {
-		cost = Dollars(entry["cost"])
+	if entry.Role != "user" {
+		cost = entry.Cost
 	}
 	return UsageRow{
 		Day: day, Session: "opencode:" + Str(sessionID), HasSession: true,
-		Provider: provider, Model: model,
+		Provider: entry.Provider, Model: entry.Model,
 		InputTokens: in, OutputTokens: out, CacheRead: cr, CacheWrite: cw,
 		Prompts: 1, Cost: cost,
 	}, true
 }
 
 type opencodeV2Msg struct {
-	id          string
-	sessionID   string
-	rowType     string
-	timeCreated any
-	entry       map[string]any
+	ID          string            `json:"id"`
+	SessionID   string            `json:"s"`
+	RowType     string            `json:"t,omitempty"`
+	TimeCreated any               `json:"tc,omitempty"`
+	Entry       opencodeSlimEntry `json:"e"`
 }
 
 type opencodeV1Msg struct {
-	id             string
-	sessionID      string
-	entry          map[string]any
-	sessionCreated any
-	orderCreated   any
+	ID             string            `json:"id"`
+	SessionID      string            `json:"s"`
+	Entry          opencodeSlimEntry `json:"e"`
+	SessionCreated any               `json:"sc,omitempty"`
+	OrderCreated   any               `json:"oc,omitempty"`
+	TimeUpdated    any               `json:"tu,omitempty"`
+	Bytes          int64             `json:"b,omitempty"`
 }
 
 type opencodeDBSnapshot struct {
@@ -154,7 +253,210 @@ type opencodeDBSnapshot struct {
 	v1Users   []opencodeV1Msg
 }
 
-func loadOpenCodeDB(dbPath string) *opencodeDBSnapshot {
+const (
+	opencodeCacheVersion = 3
+	// opencodeSlimDataExpr projects only the usage/billing metadata fields from
+	// message JSON inside SQLite with strict json_type guards (preventing SQLite
+	// from coercing JSON booleans like true into integer 1) so bulky assistant
+	// text, tool outputs, and summary file diffs never cross the pipe.
+	opencodeSlimDataExpr = "CASE WHEN json_valid(m.data) AND json_type(m.data) = 'object' THEN json_object(" +
+		"'role', CASE WHEN json_type(m.data, '$.role') = 'text' THEN json_extract(m.data, '$.role') END, " +
+		"'providerID', CASE WHEN json_type(m.data, '$.providerID') = 'text' THEN json_extract(m.data, '$.providerID') END, " +
+		"'modelID', CASE WHEN json_type(m.data, '$.modelID') = 'text' THEN json_extract(m.data, '$.modelID') END, " +
+		"'model', CASE WHEN json_type(m.data, '$.model') = 'object' THEN json_object(" +
+		"'providerID', CASE WHEN json_type(m.data, '$.model.providerID') = 'text' THEN json_extract(m.data, '$.model.providerID') END, " +
+		"'id', CASE WHEN json_type(m.data, '$.model.id') = 'text' THEN json_extract(m.data, '$.model.id') END, " +
+		"'modelID', CASE WHEN json_type(m.data, '$.model.modelID') = 'text' THEN json_extract(m.data, '$.model.modelID') END) END, " +
+		"'tokens', CASE WHEN json_type(m.data, '$.tokens') = 'object' THEN json_object(" +
+		"'input', CASE WHEN json_type(m.data, '$.tokens.input') IN ('integer', 'real') THEN json_extract(m.data, '$.tokens.input') END, " +
+		"'output', CASE WHEN json_type(m.data, '$.tokens.output') IN ('integer', 'real') THEN json_extract(m.data, '$.tokens.output') END, " +
+		"'reasoning', CASE WHEN json_type(m.data, '$.tokens.reasoning') IN ('integer', 'real') THEN json_extract(m.data, '$.tokens.reasoning') END, " +
+		"'cache', CASE WHEN json_type(m.data, '$.tokens.cache') = 'object' THEN json_object(" +
+		"'read', CASE WHEN json_type(m.data, '$.tokens.cache.read') IN ('integer', 'real') THEN json_extract(m.data, '$.tokens.cache.read') END, " +
+		"'write', CASE WHEN json_type(m.data, '$.tokens.cache.write') IN ('integer', 'real') THEN json_extract(m.data, '$.tokens.cache.write') END) END) END, " +
+		"'time', CASE WHEN json_type(m.data, '$.time') = 'object' THEN json_object(" +
+		"'created', CASE WHEN json_type(m.data, '$.time.created') IN ('integer', 'real', 'text') THEN json_extract(m.data, '$.time.created') END) END, " +
+		"'cost', CASE WHEN json_type(m.data, '$.cost') IN ('integer', 'real') THEN json_extract(m.data, '$.cost') END, " +
+		"'parentID', CASE WHEN json_type(m.data, '$.parentID') = 'text' THEN json_extract(m.data, '$.parentID') END, " +
+		"'summary', CASE WHEN json_type(m.data, '$.summary') = 'true' THEN json('true') END, " +
+		"'mode', CASE WHEN json_type(m.data, '$.mode') = 'text' THEN json_extract(m.data, '$.mode') END" +
+		") END"
+)
+
+type opencodeFileSig struct {
+	Exists  bool   `json:"exists"`
+	Dev     uint64 `json:"dev,omitempty"`
+	Ino     uint64 `json:"ino,omitempty"`
+	Size    int64  `json:"size,omitempty"`
+	MtimeNs int64  `json:"mtimeNs,omitempty"`
+}
+
+// statOpenCodeWAL treats a 0-byte -wal (which sqlite3 -readonly creates when
+// opening an idle WAL database) identically to an absent -wal.
+func statOpenCodeWAL(path string) (opencodeFileSig, bool) {
+	sig, ok := statOpenCodeFile(path)
+	if ok && sig.Exists && sig.Size == 0 {
+		return opencodeFileSig{Exists: false}, true
+	}
+	return sig, ok
+}
+
+func statOpenCodeFile(path string) (opencodeFileSig, bool) {
+	info, err := os.Stat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return opencodeFileSig{Exists: false}, true
+		}
+		return opencodeFileSig{}, false
+	}
+	sig := opencodeFileSig{
+		Exists:  true,
+		Size:    info.Size(),
+		MtimeNs: info.ModTime().UnixNano(),
+	}
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		sig.Dev = uint64(st.Dev)
+		sig.Ino = uint64(st.Ino)
+	}
+	return sig, true
+}
+
+type opencodeRowMeta struct {
+	TimeUpdated any   `json:"tu,omitempty"`
+	Bytes       int64 `json:"b"`
+}
+
+type opencodePairVal struct {
+	Session string `json:"s"`
+	Parent  string `json:"p"`
+	Value   string `json:"v,omitempty"`
+}
+
+type opencodeDiskCache struct {
+	Version   int                        `json:"version"`
+	Zone      []any                      `json:"zone"`
+	DB        opencodeFileSig            `json:"db"`
+	WAL       opencodeFileSig            `json:"wal"`
+	Children  []string                   `json:"children,omitempty"`
+	V2Asked   []string                   `json:"v2Asked,omitempty"`
+	V2Replies map[string]string          `json:"v2Replies,omitempty"`
+	V2HasDay  map[string]bool            `json:"v2HasDay,omitempty"`
+	V2Msgs    []opencodeV2Msg            `json:"v2Msgs,omitempty"`
+	V1Firsts  []opencodePairVal          `json:"v1Firsts,omitempty"`
+	V1Steps   []opencodePairVal          `json:"v1Steps,omitempty"`
+	V1Compact []opencodePairVal          `json:"v1Compact,omitempty"`
+	V1Assist  []opencodeV1Msg            `json:"v1Assist,omitempty"`
+	V1Users   []opencodeV1Msg            `json:"v1Users,omitempty"`
+	V1Ignored map[string]opencodeRowMeta `json:"v1Ign,omitempty"`
+}
+
+func opencodeCachePath(resolvedDB string) string {
+	root, err := CacheRoot()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(root, "opencode-db-"+sha256Hex16(resolvedDB)+".json")
+}
+
+func readOpenCodeDiskCacheRaw(cachePath string) *opencodeDiskCache {
+	if cachePath == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(cachePath)
+	if err != nil {
+		return nil
+	}
+	var c opencodeDiskCache
+	if err := json.Unmarshal(raw, &c); err != nil || c.Version != opencodeCacheVersion {
+		return nil
+	}
+	return &c
+}
+
+func openCodeSnapFromDiskCache(c *opencodeDiskCache) *opencodeDBSnapshot {
+	snap := &opencodeDBSnapshot{
+		complete:  true,
+		children:  make(map[string]bool, len(c.Children)),
+		v2Asked:   make(map[string]bool, len(c.V2Asked)),
+		v2Replies: c.V2Replies,
+		v2HasDay:  c.V2HasDay,
+		v2Msgs:    c.V2Msgs,
+		v1Firsts:  make(map[[2]string]string, len(c.V1Firsts)),
+		v1Steps:   make(map[[2]string]string, len(c.V1Steps)),
+		v1Compact: make(map[[2]string]bool, len(c.V1Compact)),
+		v1Assist:  c.V1Assist,
+		v1Users:   c.V1Users,
+	}
+	if snap.v2Replies == nil {
+		snap.v2Replies = map[string]string{}
+	}
+	if snap.v2HasDay == nil {
+		snap.v2HasDay = map[string]bool{}
+	}
+	for _, id := range c.Children {
+		snap.children[id] = true
+	}
+	for _, id := range c.V2Asked {
+		snap.v2Asked[id] = true
+	}
+	for _, p := range c.V1Firsts {
+		snap.v1Firsts[[2]string{p.Session, p.Parent}] = p.Value
+	}
+	for _, p := range c.V1Steps {
+		snap.v1Steps[[2]string{p.Session, p.Parent}] = p.Value
+	}
+	for _, p := range c.V1Compact {
+		snap.v1Compact[[2]string{p.Session, p.Parent}] = true
+	}
+	return snap
+}
+
+func saveOpenCodeDiskCache(cachePath string, snap *opencodeDBSnapshot, v1Ignored map[string]opencodeRowMeta, dbSig, walSig opencodeFileSig, zone []any) {
+	if cachePath == "" || snap == nil || !snap.complete {
+		return
+	}
+	c := opencodeDiskCache{
+		Version:   opencodeCacheVersion,
+		Zone:      zone,
+		DB:        dbSig,
+		WAL:       walSig,
+		Children:  make([]string, 0, len(snap.children)),
+		V2Asked:   make([]string, 0, len(snap.v2Asked)),
+		V2Replies: snap.v2Replies,
+		V2HasDay:  snap.v2HasDay,
+		V2Msgs:    snap.v2Msgs,
+		V1Firsts:  make([]opencodePairVal, 0, len(snap.v1Firsts)),
+		V1Steps:   make([]opencodePairVal, 0, len(snap.v1Steps)),
+		V1Compact: make([]opencodePairVal, 0, len(snap.v1Compact)),
+		V1Assist:  snap.v1Assist,
+		V1Users:   snap.v1Users,
+		V1Ignored: v1Ignored,
+	}
+	for id := range snap.children {
+		c.Children = append(c.Children, id)
+	}
+	for id := range snap.v2Asked {
+		c.V2Asked = append(c.V2Asked, id)
+	}
+	for k, v := range snap.v1Firsts {
+		c.V1Firsts = append(c.V1Firsts, opencodePairVal{Session: k[0], Parent: k[1], Value: v})
+	}
+	for k, v := range snap.v1Steps {
+		c.V1Steps = append(c.V1Steps, opencodePairVal{Session: k[0], Parent: k[1], Value: v})
+	}
+	for k := range snap.v1Compact {
+		c.V1Compact = append(c.V1Compact, opencodePairVal{Session: k[0], Parent: k[1]})
+	}
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return
+	}
+	WithExclusiveLock(cachePath+".lock", func() {
+		_ = writeAtomicFile(cachePath, raw, 0o700, 0o600, false)
+	})
+}
+
+func loadOpenCodeDB(dbPath string, reread bool) *opencodeDBSnapshot {
 	snap := &opencodeDBSnapshot{
 		complete:  true,
 		children:  map[string]bool{},
@@ -168,6 +470,19 @@ func loadOpenCodeDB(dbPath string) *opencodeDBSnapshot {
 	if !fileExists(dbPath) {
 		return snap
 	}
+	resolved := resolvePath(dbPath)
+	cachePath := opencodeCachePath(resolved)
+	zone := currentZoneKey()
+	dbSig, dbSigOK := statOpenCodeFile(resolved)
+	walSig, walSigOK := statOpenCodeWAL(resolved + "-wal")
+	var prevCache *opencodeDiskCache
+	if dbSigOK && walSigOK && dbSig.Exists {
+		prevCache = readOpenCodeDiskCacheRaw(cachePath)
+		if !reread && prevCache != nil && prevCache.DB == dbSig && prevCache.WAL == walSig && matchEqual(prevCache.Zone, zone) {
+			return openCodeSnapFromDiskCache(prevCache)
+		}
+	}
+	v1Ignored := map[string]opencodeRowMeta{}
 	tables, err := sqliteTables(dbPath)
 	if err != nil {
 		snap.complete = false
@@ -216,7 +531,7 @@ func loadOpenCodeDB(dbPath string) *opencodeDBSnapshot {
 				q := fmt.Sprintf(
 					"SELECT u.session_id, (SELECT a.id FROM session_message a WHERE a.session_id = u.session_id AND a.type = 'assistant'"+
 						" AND (a.%s > u.%s OR (a.%s = u.%s AND a.id > u.id)) ORDER BY a.%s, a.id LIMIT 1) AS reply_id,"+
-						" CASE WHEN json_valid(u.data) THEN json_extract(u.data, '$.time.created') END AS created_at,"+
+						" CASE WHEN json_valid(u.data) AND json_type(u.data, '$.time.created') IN ('integer', 'real', 'text') THEN json_extract(u.data, '$.time.created') END AS created_at,"+
 						" %s AS typed_at FROM session_message u WHERE u.type = 'user' ORDER BY u.%s, u.id;",
 					order, order, order, order, order, uTimeCol, order,
 				)
@@ -260,19 +575,18 @@ func loadOpenCodeDB(dbPath string) *opencodeDBSnapshot {
 					forkFilter = " AND (s.fork_session_id IS NULL OR m.time_created >= s.time_created)"
 				}
 			}
-			q := fmt.Sprintf("SELECT m.id, m.session_id, m.type, %s AS time_created, m.data FROM %s WHERE m.type IN ('assistant', 'compaction')%s;", createdCol, source, forkFilter)
+			q := fmt.Sprintf("SELECT m.id, m.session_id, m.type, %s AS time_created, %s AS data FROM %s WHERE m.type IN ('assistant', 'compaction')%s;", createdCol, opencodeSlimDataExpr, source, forkFilter)
 			err := sqliteQueryEach(dbPath, q, sqliteDefaultTimeout, func(r map[string]any) error {
-				raw := Str(r["data"])
-				var entry map[string]any
-				if json.Unmarshal([]byte(raw), &entry) != nil || entry == nil {
+				entry, ok := parseOpenCodeSlimJSON(Str(r["data"]))
+				if !ok {
 					return nil
 				}
 				snap.v2Msgs = append(snap.v2Msgs, opencodeV2Msg{
-					id:          Str(r["id"]),
-					sessionID:   Str(r["session_id"]),
-					rowType:     Str(r["type"]),
-					timeCreated: r["time_created"],
-					entry:       entry,
+					ID:          Str(r["id"]),
+					SessionID:   Str(r["session_id"]),
+					RowType:     Str(r["type"]),
+					TimeCreated: r["time_created"],
+					Entry:       entry,
 				})
 				return nil
 			})
@@ -305,7 +619,139 @@ func loadOpenCodeDB(dbPath string) *opencodeDBSnapshot {
 			if cols["time_created"] {
 				orderCol = "m.time_created"
 			}
-			q := fmt.Sprintf("SELECT %s AS id, m.session_id, m.data, %s AS session_created, %s AS msg_created FROM %s;", rowID, sessionCreated, orderCol, source)
+			hasIncCols := cols["id"] && cols["time_updated"]
+			updatedCol := "NULL"
+			if hasIncCols {
+				updatedCol = "m.time_updated"
+			}
+			processV1Row := func(r map[string]any) {
+				id := Str(r["id"])
+				sz := Number(r["sz"])
+				tu := r["tu"]
+				entry, ok := parseOpenCodeSlimJSON(Str(r["data"]))
+				if !ok {
+					if hasIncCols && id != "" {
+						v1Ignored[id] = opencodeRowMeta{TimeUpdated: tu, Bytes: sz}
+					}
+					return
+				}
+				msg := opencodeV1Msg{
+					ID:             id,
+					SessionID:      Str(r["session_id"]),
+					Entry:          entry,
+					SessionCreated: r["session_created"],
+					OrderCreated:   r["msg_created"],
+					TimeUpdated:    tu,
+					Bytes:          sz,
+				}
+				if entry.Role == "assistant" {
+					snap.v1Assist = append(snap.v1Assist, msg)
+				} else if entry.Role == "user" {
+					snap.v1Users = append(snap.v1Users, msg)
+				} else if hasIncCols && id != "" {
+					v1Ignored[id] = opencodeRowMeta{TimeUpdated: tu, Bytes: sz}
+				}
+			}
+
+			incOK := false
+			// Only use incremental sync when not forced (reread == false) and the DB
+			// inode matches prevCache. Re-stat DB+WAL afterwards so a concurrent write
+			// between the metadata query and delta query falls back to a single-query
+			// atomic snapshot rather than mixing two transactions.
+			if !reread && hasIncCols && dbSigOK && walSigOK && prevCache != nil && prevCache.DB.Exists && prevCache.DB.Dev == dbSig.Dev && prevCache.DB.Ino == dbSig.Ino {
+				prevAssist := make(map[string]opencodeV1Msg, len(prevCache.V1Assist))
+				for _, m := range prevCache.V1Assist {
+					prevAssist[m.ID] = m
+				}
+				prevUsers := make(map[string]opencodeV1Msg, len(prevCache.V1Users))
+				for _, m := range prevCache.V1Users {
+					prevUsers[m.ID] = m
+				}
+				metaQ := fmt.Sprintf("SELECT m.id, m.session_id, m.time_updated AS tu, octet_length(m.data) AS sz, %s AS session_created, %s AS msg_created FROM %s;", sessionCreated, orderCol, source)
+				var changedIDs []string
+				hasNullID := false
+				metaErr := sqliteQueryEach(dbPath, metaQ, sqliteDefaultTimeout, func(r map[string]any) error {
+					id := Str(r["id"])
+					if id == "" {
+						hasNullID = true
+						return nil
+					}
+					tu := r["tu"]
+					sz := Number(r["sz"])
+					sid := Str(r["session_id"])
+					sc := r["session_created"]
+					oc := r["msg_created"]
+					if m, ok := prevAssist[id]; ok && m.SessionID == sid && m.Bytes == sz && matchEqual(m.TimeUpdated, tu) && matchEqual(m.SessionCreated, sc) && matchEqual(m.OrderCreated, oc) {
+						snap.v1Assist = append(snap.v1Assist, m)
+						return nil
+					}
+					if m, ok := prevUsers[id]; ok && m.SessionID == sid && m.Bytes == sz && matchEqual(m.TimeUpdated, tu) && matchEqual(m.SessionCreated, sc) && matchEqual(m.OrderCreated, oc) {
+						snap.v1Users = append(snap.v1Users, m)
+						return nil
+					}
+					if ign, ok := prevCache.V1Ignored[id]; ok && ign.Bytes == sz && matchEqual(ign.TimeUpdated, tu) {
+						v1Ignored[id] = ign
+						return nil
+					}
+					changedIDs = append(changedIDs, id)
+					return nil
+				})
+				if metaErr == nil && !hasNullID && len(changedIDs) <= 500 {
+					incOK = true
+					if len(changedIDs) > 0 {
+						quoted := make([]string, len(changedIDs))
+						for i, id := range changedIDs {
+							quoted[i] = sqlQuote(id)
+						}
+						deltaQ := fmt.Sprintf("SELECT m.id AS id, m.session_id, %s AS data, %s AS session_created, %s AS msg_created, m.time_updated AS tu, octet_length(m.data) AS sz FROM %s WHERE m.id IN (%s);", opencodeSlimDataExpr, sessionCreated, orderCol, source, strings.Join(quoted, ","))
+						if err := sqliteQueryEach(dbPath, deltaQ, sqliteDefaultTimeout, func(r map[string]any) error {
+							processV1Row(r)
+							return nil
+						}); err != nil {
+							incOK = false
+						}
+					}
+					if incOK {
+						dbCheck, ok1 := statOpenCodeFile(resolved)
+						walCheck, ok2 := statOpenCodeWAL(resolved + "-wal")
+						if !ok1 || !ok2 || dbCheck != dbSig || walCheck != walSig {
+							incOK = false
+						}
+					}
+				}
+				if !incOK {
+					snap.v1Assist = nil
+					snap.v1Users = nil
+					v1Ignored = map[string]opencodeRowMeta{}
+				}
+			}
+
+			if !incOK {
+				szCol := "0"
+				if hasIncCols {
+					szCol = "octet_length(m.data)"
+				}
+				q := fmt.Sprintf("SELECT %s AS id, m.session_id, %s AS data, %s AS session_created, %s AS msg_created, %s AS tu, %s AS sz FROM %s;", rowID, opencodeSlimDataExpr, sessionCreated, orderCol, updatedCol, szCol, source)
+				err := sqliteQueryEach(dbPath, q, sqliteDefaultTimeout, func(r map[string]any) error {
+					processV1Row(r)
+					return nil
+				})
+				if err != nil && hasIncCols {
+					// Fallback for older SQLite builds without octet_length().
+					snap.v1Assist = nil
+					snap.v1Users = nil
+					v1Ignored = map[string]opencodeRowMeta{}
+					qFallback := fmt.Sprintf("SELECT %s AS id, m.session_id, %s AS data, %s AS session_created, %s AS msg_created, NULL AS tu, 0 AS sz FROM %s;", rowID, opencodeSlimDataExpr, sessionCreated, orderCol, source)
+					err = sqliteQueryEach(dbPath, qFallback, sqliteDefaultTimeout, func(r map[string]any) error {
+						processV1Row(r)
+						return nil
+					})
+				}
+				if err != nil {
+					snap.complete = false
+					return snap
+				}
+			}
 
 			type firstCand struct {
 				sessionID string
@@ -322,60 +768,33 @@ func loadOpenCodeDB(dbPath string) *opencodeDBSnapshot {
 				compacted bool
 			}
 			var allStepCands []stepCand
-
-			err := sqliteQueryEach(dbPath, q, sqliteDefaultTimeout, func(r map[string]any) error {
-				raw := Str(r["data"])
-				var entry map[string]any
-				if json.Unmarshal([]byte(raw), &entry) != nil || entry == nil {
-					return nil
-				}
-				role := Str(entry["role"])
-				msg := opencodeV1Msg{
-					id:             Str(r["id"]),
-					sessionID:      Str(r["session_id"]),
-					entry:          entry,
-					sessionCreated: r["session_created"],
-					orderCreated:   r["msg_created"],
-				}
-				if role == "assistant" {
-					snap.v1Assist = append(snap.v1Assist, msg)
-					if parent, ok := entry["parentID"].(string); ok && parent != "" {
-						compacted := entry["summary"] == true || Str(entry["mode"]) == "compaction"
-						allStepCands = append(allStepCands, stepCand{
-							sessionID: msg.sessionID,
-							parent:    parent,
-							id:        msg.id,
-							timeCrea:  Number(msg.orderCreated),
-							compacted: compacted,
-						})
-						if !compacted {
-							if _, hasTokens := entry["tokens"].(map[string]any); hasTokens {
-								in, out, cr, cw := opencodeTokens(entry["tokens"])
-								created := Obj(entry["time"])["created"]
-								spentAt := Number(created)
-								if in > 0 || out > 0 || cr > 0 || cw > 0 {
-									if _, ok := LocalDay(created); ok {
-										if !(spentAt > 0 && spentAt < Number(msg.sessionCreated)) {
-											validCands = append(validCands, firstCand{
-												sessionID: msg.sessionID,
-												parent:    parent,
-												id:        msg.id,
-												created:   spentAt,
-											})
-										}
-									}
+			for _, msg := range snap.v1Assist {
+				entry := msg.Entry
+				if entry.ParentID != "" {
+					compacted := entry.Summary || entry.Mode == "compaction"
+					allStepCands = append(allStepCands, stepCand{
+						sessionID: msg.SessionID,
+						parent:    entry.ParentID,
+						id:        msg.ID,
+						timeCrea:  Number(msg.OrderCreated),
+						compacted: compacted,
+					})
+					if !compacted && entry.HasTokens {
+						if entry.Input > 0 || entry.Output > 0 || entry.CacheRead > 0 || entry.CacheWrite > 0 {
+							spentAt := Number(entry.Created)
+							if _, ok := LocalDay(entry.Created); ok {
+								if !(spentAt > 0 && spentAt < Number(msg.SessionCreated)) {
+									validCands = append(validCands, firstCand{
+										sessionID: msg.SessionID,
+										parent:    entry.ParentID,
+										id:        msg.ID,
+										created:   spentAt,
+									})
 								}
 							}
 						}
 					}
-				} else if role == "user" {
-					snap.v1Users = append(snap.v1Users, msg)
 				}
-				return nil
-			})
-			if err != nil {
-				snap.complete = false
-				return snap
 			}
 
 			sort.Slice(validCands, func(i, j int) bool {
@@ -416,16 +835,25 @@ func loadOpenCodeDB(dbPath string) *opencodeDBSnapshot {
 			}
 		}
 	}
+	if snap.complete && dbSigOK && walSigOK && dbSig.Exists {
+		// Re-stat after querying so concurrent writes during the scan do not
+		// stamp a stale signature onto disk.
+		dbSig2, ok1 := statOpenCodeFile(resolved)
+		walSig2, ok2 := statOpenCodeWAL(resolved + "-wal")
+		if ok1 && ok2 && dbSig2 == dbSig && walSig2 == walSig {
+			saveOpenCodeDiskCache(cachePath, snap, v1Ignored, dbSig, walSig, zone)
+		}
+	}
 	return snap
 }
 
 func (s *SharedSnapshot) getOpenCodeDB(dbPath string) *opencodeDBSnapshot {
 	if s == nil {
-		return loadOpenCodeDB(dbPath)
+		return loadOpenCodeDB(dbPath, false)
 	}
 	s.opencodeOnce.Do(func() {
 		s.withScanSlot(func() {
-			s.opencodeSnap = loadOpenCodeDB(dbPath)
+			s.opencodeSnap = loadOpenCodeDB(dbPath, s.RereadClaude)
 		})
 	})
 	return s.opencodeSnap
@@ -457,8 +885,8 @@ func ScanOpenCode(snap *SharedSnapshot, accept AcceptFunc) ([]UsageRow, bool) {
 	var items []rowTurn
 	seen := map[string]bool{}
 
-	take := func(msgID, sid string, entry map[string]any, rowType string, created, since any, hasTurn, explicitNone bool, turn turnKey, allowEmpty bool, typedDay string, hasTyped bool) {
-		spentAt := Number(Obj(entry["time"])["created"])
+	take := func(msgID, sid string, entry opencodeSlimEntry, rowType string, created, since any, hasTurn, explicitNone bool, turn turnKey, allowEmpty bool, typedDay string, hasTyped bool) {
+		spentAt := Number(entry.Created)
 		if spentAt > 0 && spentAt < Number(since) {
 			return
 		}
@@ -474,15 +902,14 @@ func ScanOpenCode(snap *SharedSnapshot, accept AcceptFunc) ([]UsageRow, bool) {
 			row.Day = typedDay
 		}
 		if !hasTurn && !explicitNone {
-			parent, _ := entry["parentID"].(string)
-			if entry["summary"] == true || Str(entry["mode"]) == "compaction" {
+			if entry.Summary || entry.Mode == "compaction" {
 				explicitNone = true
-			} else if parent != "" {
-				k := [2]string{sid, parent}
+			} else if entry.ParentID != "" {
+				k := [2]string{sid, entry.ParentID}
 				if first, ok := db.v1Firsts[k]; ok && first != msgID {
 					explicitNone = true
 				} else {
-					turn = turnKey{kind: "parent", a: sid, b: parent}
+					turn = turnKey{kind: "parent", a: sid, b: entry.ParentID}
 					hasTurn = true
 				}
 			} else {
@@ -503,52 +930,52 @@ func ScanOpenCode(snap *SharedSnapshot, accept AcceptFunc) ([]UsageRow, bool) {
 
 	// V2 messages
 	for _, m := range db.v2Msgs {
-		_, hasReply := db.v2HasDay[m.id]
-		typedDay := db.v2Replies[m.id]
-		isCompaction := m.rowType == "compaction"
-		explicitNone := isCompaction || (db.v2Asked[m.sessionID] && !hasReply)
+		_, hasReply := db.v2HasDay[m.ID]
+		typedDay := db.v2Replies[m.ID]
+		isCompaction := m.RowType == "compaction"
+		explicitNone := isCompaction || (db.v2Asked[m.SessionID] && !hasReply)
 		var turn turnKey
 		hasTurn := false
 		if !explicitNone {
-			turn = turnKey{kind: "message", a: m.id}
+			turn = turnKey{kind: "message", a: m.ID}
 			hasTurn = true
 		}
-		allowEmpty := hasTurn && db.v2Asked[m.sessionID]
-		take(m.id, m.sessionID, m.entry, m.rowType, m.timeCreated, nil, hasTurn, explicitNone, turn, allowEmpty, typedDay, hasReply && typedDay != "")
+		allowEmpty := hasTurn && db.v2Asked[m.SessionID]
+		take(m.ID, m.SessionID, m.Entry, m.RowType, m.TimeCreated, nil, hasTurn, explicitNone, turn, allowEmpty, typedDay, hasReply && typedDay != "")
 	}
 
 	// V1 assistant steps
 	for _, m := range db.v1Assist {
-		take(m.id, m.sessionID, m.entry, "", nil, m.sessionCreated, false, false, turnKey{}, false, "", false)
+		take(m.ID, m.SessionID, m.Entry, "", nil, m.SessionCreated, false, false, turnKey{}, false, "", false)
 	}
 
 	// V1 unanswered user prompts
 	for _, m := range db.v1Users {
-		if db.children[m.sessionID] {
+		if db.children[m.SessionID] {
 			continue
 		}
-		k := [2]string{m.sessionID, m.id}
+		k := [2]string{m.SessionID, m.ID}
 		if _, answered := db.v1Firsts[k]; answered {
 			continue
 		}
-		typedAt := Number(Obj(m.entry["time"])["created"])
-		if typedAt > 0 && typedAt < Number(m.sessionCreated) {
+		typedAt := Number(m.Entry.Created)
+		if typedAt > 0 && typedAt < Number(m.SessionCreated) {
 			continue
 		}
 		stepID, hasStep := db.v1Steps[k]
 		if !hasStep || db.v1Compact[k] || seen[stepID] {
 			continue
 		}
-		row, ok := opencodeRow(m.sessionID, m.entry, "user", nil, accept, true)
+		row, ok := opencodeRow(m.SessionID, m.Entry, "user", nil, accept, true)
 		if !ok {
 			continue
 		}
 		seen[stepID] = true
 		items = append(items, rowTurn{
 			row:   row,
-			turn:  turnKey{kind: "asked", a: m.sessionID, b: m.id},
+			turn:  turnKey{kind: "asked", a: m.SessionID, b: m.ID},
 			has:   true,
-			order: turnOrder{spentAt: 0, msgID: m.id},
+			order: turnOrder{spentAt: 0, msgID: m.ID},
 		})
 	}
 
