@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -41,7 +42,7 @@ printf 'no newline {{ accent }}' >"$themed/tail.txt.tpl"
 # Function arguments may be separated by any whitespace, tabs included.
 printf '{{ mix\tbackground accent 30%% }} {{\tmix_rgb red\tblue 50%%\t}} {{ gradient_start\thyprland_active_border accent }}\n' >"$themed/tabs.txt.tpl"
 
-HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-theme-set-templates"
 
 # Expected values were produced by the sed-based renderer this replaced, so
 # every theme keeps rendering byte for byte the same.
@@ -134,7 +135,7 @@ ln -s "$test_tmp/gone/omacalc.svg" "$apps/omacalc.svg"
 mkdir -p "$test_tmp/stubs"
 printf '#!/bin/bash\nexit 0\n' >"$test_tmp/stubs/omarchy-notification-send"
 chmod +x "$test_tmp/stubs/omarchy-notification-send"
-icons() { HOME="$home" XDG_DATA_HOME="$home/.local/share" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stubs:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-$1" "${@:2}"; }
+icons() { HOME="$home" XDG_DATA_HOME="$home/.local/share" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stubs:$PATH" "$ROOT/bin/omarchy-$1" "${@:2}"; }
 set_icons() { icons theme-set-icons; }
 set_icons
 for tpl in "$ROOT"/icons/papercraft/*.tpl; do
@@ -323,7 +324,7 @@ fi 9>"$state/.icons.lock"
 echo going
 SH
 chmod +x "$test_tmp/racing/omarchy-icons-current"
-HOME="$home" XDG_DATA_HOME="$home/.local/share" OMARCHY_PATH="$ROOT" PATH="$test_tmp/racing:$test_tmp/stubs:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-icons-remove" Going >/dev/null
+HOME="$home" XDG_DATA_HOME="$home/.local/share" OMARCHY_PATH="$ROOT" PATH="$test_tmp/racing:$test_tmp/stubs:$PATH" "$ROOT/bin/omarchy-icons-remove" Going >/dev/null
 for _ in {1..40}; do
   [[ $(cat "$state/icons.name" 2>/dev/null) == "arcade" ]] && break
   sleep 0.05
@@ -338,6 +339,48 @@ set_icons
 [[ ! -e $state/icons/omawrite.svg && ! -L $apps/omawrite.svg ]] || fail "a theme that can't draw app icons brings the packaged ones back"
 [[ $(<"$state/icons/gliff.svg") == "drawn" ]] || fail "an icon that needs no colors stays under a theme that can't draw the rest"
 pass "a theme that can't draw app icons brings the packaged ones back"
+
+# Explicitly empty palette keys fall back instead of resolving to empty strings.
+empty_home="$test_tmp/empty-home"
+empty_next="$empty_home/.local/state/omarchy/current/next-theme"
+empty_themed="$empty_home/.config/omarchy/themed"
+mkdir -p "$empty_next" "$empty_themed"
+cat >"$empty_next/colors.toml" <<'EOF'
+background = "#111111"
+foreground = "#eeeeee"
+accent = ""
+blue = "#336699"
+hyprland_active_border = ""
+EOF
+cat >"$empty_themed/empty-fallback.txt.tpl" <<'EOF'
+hypr={{ hypr_gradient hyprland_active_border blue }}
+shell={{ shell_gradient hyprland_active_border blue }}
+start={{ gradient_start hyprland_active_border blue }}
+literal={{ gradient_start hyprland_active_border 0xff112233 }}
+EOF
+HOME="$empty_home" XDG_STATE_HOME="$empty_home/.local/state" OMARCHY_PATH="$ROOT" \
+  "$ROOT/bin/omarchy-theme-set-templates" 2>"$test_tmp/empty.err"
+[[ ! -s $test_tmp/empty.err ]] ||
+  fail "empty theme colors render without errors" "$(cat "$test_tmp/empty.err")"
+expected_empty=$(cat <<'EOF'
+hypr="#336699"
+shell=#336699
+start=#336699
+literal=#112233
+EOF
+)
+[[ $(<"$empty_next/empty-fallback.txt") == "$expected_empty" ]] ||
+  fail "empty theme colors use their gradient fallbacks: $(diff <(printf '%s\n' "$expected_empty") "$empty_next/empty-fallback.txt")"
+pass "empty theme colors fall back cleanly in gradient helpers"
+
+# An empty fallback alias keeps the literal name, as a missing fallback does.
+printf 'background = "#111111"\nforeground = "#eeeeee"\n' >"$empty_next/colors.toml"
+printf '{{ gradient_start missing_border accent }}\n' >"$empty_themed/empty-alias.txt.tpl"
+HOME="$empty_home" XDG_STATE_HOME="$empty_home/.local/state" OMARCHY_PATH="$ROOT" \
+  "$ROOT/bin/omarchy-theme-set-templates" 2>"$test_tmp/empty-alias.err"
+[[ ! -s $test_tmp/empty-alias.err ]] || fail "an empty fallback alias renders without errors" "$(cat "$test_tmp/empty-alias.err")"
+[[ $(<"$empty_next/empty-alias.txt") == "accent" ]] || fail "an empty fallback alias keeps its literal name"
+pass "an empty fallback alias keeps its literal name"
 
 if timeout 2s "$ROOT/bin/omarchy-theme-color" --file >/dev/null 2>&1; then
   fail "omarchy-theme-color rejects --file without a value"

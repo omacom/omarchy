@@ -9,8 +9,10 @@ test_tmp="$boundary_tmp"
 mkdir -p "$test_tmp/run/systemd/system"
 sed -i \
   -e "s#/tmp/omarchy-update\.log#$test_tmp/update.log#" \
-  -e "s#/run/systemd/system#$test_tmp/run/systemd/system#g" \
   "$SUDO_TEST_ROOT/bin/omarchy-update"
+sed -i \
+  -e "s#/run/systemd/system#$test_tmp/run/systemd/system#g" \
+  "$SUDO_TEST_ROOT/bin/omarchy-update-keyring-wkd-sync"
 stub_bin="$SUDO_TEST_ROOT/bin"
 
 # Every step omarchy-update runs, recorded in order with the unattended flag it
@@ -352,3 +354,73 @@ grep -qx 'systemctl start archlinux-keyring-wkd-sync.timer' "$wkd_log" ||
   fail "update restores a paused wkd-sync timer even when the update fails" "$(cat "$wkd_log")"
 pass "update restores a paused wkd-sync timer on failure"
 
+reset_boundary
+prune_status=0
+SUDO_TEST_SUDO_FAIL=1 \
+  "$ROOT/bin/omarchy-update-pkg-prune" --bogus >/dev/null 2>"$test_tmp/prune.err" || prune_status=$?
+(( prune_status == 2 )) ||
+  fail "omarchy-update-pkg-prune rejects extra arguments with exit 2" "status $prune_status: $(<"$test_tmp/prune.err")"
+[[ $(<"$test_tmp/prune.err") == "Usage: omarchy-update-pkg-prune" ]] ||
+  fail "omarchy-update-pkg-prune prints usage to stderr on extra arguments" "$(<"$test_tmp/prune.err")"
+[[ ! -s $SUDO_TEST_LOG ]] ||
+  fail "omarchy-update-pkg-prune does not invoke sudo on extra arguments" "$(<"$SUDO_TEST_LOG")"
+pass "omarchy-update-pkg-prune rejects extra arguments without invoking sudo"
+
+help_bin="$test_tmp/help-bin"
+help_log="$test_tmp/help-side-effects.log"
+help_runtime="$test_tmp/help-runtime"
+mkdir -p "$help_bin" "$help_runtime"
+for cmd in script omarchy-update-lock omarchy-update-requires-free-space omarchy-update-confirm gum pacman omarchy-pkg-drop; do
+  cat >"$help_bin/$cmd" <<'STUB'
+#!/bin/bash
+printf '%s %s\n' "${0##*/}" "$*" >>"$HELP_SIDE_EFFECTS"
+exit 1
+STUB
+  chmod +x "$help_bin/$cmd"
+done
+
+check_update_help() {
+  local binary="$1"
+  local expected_binary="$2"
+  shift 2
+
+  : >"$help_log"
+  rm -f "$test_tmp/update.log"
+  env -u OMARCHY_UPDATE_LOGGED \
+    HELP_SIDE_EFFECTS="$help_log" \
+    OMARCHY_PATH="$ROOT" \
+    OMARCHY_SYSTEM_BIN_DIR="" \
+    XDG_RUNTIME_DIR="$help_runtime" \
+    PATH="$help_bin:$ROOT/bin:$PATH" \
+    "$binary" "$@" </dev/null >"$test_tmp/help.out" 2>&1 ||
+    fail "$expected_binary $* exits 0" "$(cat "$test_tmp/help.out")"
+  awk -v bin="  $expected_binary" '
+    $0 == "Usage:" { saw_usage = 1 }
+    prev == "Binary:" && $0 == bin { saw_binary = 1 }
+    { prev = $0 }
+    END { exit !(saw_usage && saw_binary) }
+  ' "$test_tmp/help.out" ||
+    fail "$expected_binary $* prints its own usage" "$(cat "$test_tmp/help.out")"
+  [[ ! -s $help_log && ! -e $test_tmp/update.log && ! -e $help_runtime/omarchy-update.lock ]] ||
+    fail "$expected_binary $* causes no side effects" "$(cat "$help_log" 2>/dev/null || true)"
+}
+
+for flag in -h --help; do
+  check_update_help "$SUDO_TEST_ROOT/bin/omarchy-update" omarchy-update "$flag"
+  check_update_help "$SUDO_TEST_ROOT/bin/omarchy-update" omarchy-update -y "$flag"
+  check_update_help "$ROOT/bin/omarchy-update-confirm" omarchy-update-confirm "$flag"
+  check_update_help "$ROOT/bin/omarchy-update-orphan-pkgs" omarchy-update-orphan-pkgs "$flag"
+  check_update_help "$ROOT/bin/omarchy-update-orphan-pkgs" omarchy-update-orphan-pkgs -y "$flag"
+done
+
+: >"$help_log"
+if HELP_SIDE_EFFECTS="$help_log" \
+  OMARCHY_PATH="$ROOT" \
+  OMARCHY_SYSTEM_BIN_DIR="" \
+  PATH="$help_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-update-confirm" -- --help </dev/null >"$test_tmp/help.out" 2>&1; then
+  fail "omarchy-update-confirm -- --help stops scanning help flags at --" "$(cat "$test_tmp/help.out")"
+fi
+grep -q '^gum ' "$help_log" ||
+  fail "omarchy-update-confirm -- --help continues to prompt" "$(cat "$help_log")"
+pass "update prompt commands forward -h and --help without side effects"

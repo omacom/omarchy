@@ -32,6 +32,8 @@ ShellRoot {
   property BrightnessKeys brightnessKeys: BrightnessKeys { host: shell }
   property BackgroundSwitch backgroundSwitch: BackgroundSwitch { intro: shell.bootIntro }
   property ShutdownCover shutdownCover: ShutdownCover { }
+  AgentActionOverlay { }
+  AgentNote { }
 
   // Defer post-reveal service/panel/watcher startup by one tick after
   // startupPending clears so the reveal frame commits to Wayland before
@@ -711,7 +713,8 @@ ShellRoot {
         return shell.summon(shell.pluginRegistry.resolveEnabledId(requestedId), payloadJson)
       },
       _hide: function(requestedId) {
-        if (!shell.pluginOwnsTarget(key, requestedId)
+        var dockHidingMenu = requestedId === "omarchy.menu" && shell.pluginOwnsTarget(key, "omarchy.dock")
+        if (!dockHidingMenu && !shell.pluginOwnsTarget(key, requestedId)
             && !shell.barPluginMayControl(currentManifest(), requestedId)) return false
         return shell.hide(shell.pluginRegistry.resolveEnabledId(requestedId))
       },
@@ -975,6 +978,16 @@ ShellRoot {
 
   function firstPartyServiceFor(pluginId) {
     return serviceFor(shell.pluginRegistry.resolveEnabledId(pluginId))
+  }
+
+  // Minimized windows that need the dock turn a disabled one on again, set to
+  // off so it is only out while they wait. The wait lets a bar being laid out
+  // anew add its list of windows first.
+  Timer {
+    interval: 1000
+    running: MinimizedWindows.needDock && !!shell.pluginRegistry.installedPlugins["omarchy.dock"]
+      && !shell.pluginRegistry.isEnabled(shell.pluginRegistry.resolveEnabledId("omarchy.dock"))
+    onTriggered: Util.execDetached("omarchy-dock visibility off && omarchy-plugin-enable omarchy.dock")
   }
 
   function isAuthenticationService(manifest, pluginId) {
@@ -1341,6 +1354,10 @@ ShellRoot {
       console.warn("summon: plugin not enabled, not summoning:", id)
       return false
     }
+    if (id === shell.pluginRegistry.resolveEnabledId("omarchy.menu")) {
+      var dock = shell.firstPartyServiceFor("omarchy.dock")
+      if (dock && typeof dock.closeApps === "function") dock.closeApps()
+    }
     // Bar widgets take no payload; payloadJson is dropped on this path.
     if (shell.isBarWidgetPanelPlugin(id)) {
       var summoned = shell.bar && typeof shell.bar.summonBarWidget === "function"
@@ -1375,12 +1392,47 @@ ShellRoot {
       if (!hidden) console.warn("hide: no live bar widget for:", id)
       return hidden === true
     }
+    delete pendingPayloads[id]
     invokeIfLoaded(id, "close", null)
     if (!openPanelIds[id]) return true
     var next = ({})
     for (var k in openPanelIds) if (k !== id) next[k] = openPanelIds[k]
     openPanelIds = next
     return true
+  }
+
+  function hideAll() {
+    var ids = Object.keys(openPanelIds)
+    for (var i = 0; i < ids.length; i++) shell.hide(ids[i])
+
+    if (shell.bar && typeof shell.bar.closePopouts === "function") {
+      shell.bar.closePopouts()
+    } else if (shell.bar) {
+      var plugins = shell.pluginRegistry.installedPlugins
+      for (var id in plugins) {
+        if (!shell.isBarWidgetPanelPlugin(id)) continue
+        var widgets = typeof shell.bar.moduleWidgets === "function" ? shell.bar.moduleWidgets(id) : []
+        if (!widgets.length) {
+          try {
+            if (shell.isPluginOpen(id)) shell.hide(id)
+          } catch (error) {
+            console.warn("bar widget " + id + " close() threw:", error)
+          }
+          continue
+        }
+        for (var j = 0; j < widgets.length; j++) {
+          var widget = widgets[j]
+          try {
+            if (widget && widget.opened !== false && typeof widget.close === "function") widget.close()
+          } catch (error) {
+            console.warn("bar widget " + id + " close() threw:", error)
+          }
+        }
+      }
+    }
+    // The apps grid is owned by the dock service, not a summoned panel.
+    var dock = shell.firstPartyServiceFor("omarchy.dock")
+    if (dock && typeof dock.closeApps === "function") dock.closeApps()
   }
 
   function isPluginOpen(pluginId) {
@@ -1394,6 +1446,22 @@ ShellRoot {
     if (loader && loader.item && loader.item.opened !== undefined)
       return loader.item.opened === true
     return openPanelIds[id] === true
+  }
+
+  // The bar panels summon would open right now, clones under the built-in id
+  // their callers keep using.
+  function openablePanels() {
+    var ids = []
+    if (!shell.bar || typeof shell.bar.summonBarWidget !== "function") return ids
+    for (var id in shell.pluginRegistry.installedPlugins) {
+      var target = shell.pluginRegistry.resolveEnabledId(id)
+      if (!shell.isBarWidgetPanelPlugin(target) || !shell.pluginRegistry.isEnabled(target)) continue
+      // A replacement bar may not answer, which leaves the widget's place on it.
+      if (typeof shell.bar.canSummonBarWidget === "function"
+          ? shell.bar.canSummonBarWidget(target)
+          : shell.pluginRegistry.inBar(target)) ids.push(id)
+    }
+    return ids
   }
 
   function toggle(pluginId, payloadJson) {
@@ -1851,17 +1919,6 @@ ShellRoot {
   // an IPC client or script. The list is shared with default/hypr/helpers.lua, which binds a
   // route or panel missing from it through the command instead.
 
-  function parseShortcuts(raw) {
-    var entries = []
-    var lines = String(raw || "").split("\n")
-    for (var i = 0; i < lines.length; i++) {
-      var match = /^([A-Za-z]+)\s+(\S+)\s*$/.exec(lines[i])
-      if (match && ["menu", "panel", "panelAt", "audio", "brightness", "ipc"].indexOf(match[1]) !== -1)
-        entries.push({ kind: match[1], target: match[2], name: match[1] + "." + match[2] })
-    }
-    return entries
-  }
-
   // The IPC targets an ipc shortcut may name, and the service that owns each.
   readonly property var ipcShortcutServices: ({ media: "omarchy.media", notifications: "omarchy.notifications" })
 
@@ -1903,16 +1960,14 @@ ShellRoot {
     }
   }
 
-  FileView {
-    id: shortcutsFile
-    path: shell.omarchyPath + "/default/omarchy/shortcuts"
-    watchChanges: true
-    onFileChanged: reload()
+  ShortcutList {
+    id: shortcutList
+    path: shell.omarchyPath ? (shell.omarchyPath + "/default/omarchy/shortcuts") : ""
   }
 
   // qmllint disable unresolved-type required
   Variants {
-    model: shell.parseShortcuts(shortcutsFile.text())
+    model: shortcutList.shortcuts
 
     GlobalShortcut {
       required property var modelData
@@ -1966,6 +2021,21 @@ ShellRoot {
     return loader && loader.item ? loader.item : null
   }
 
+  function openImageSelector(imageDirs, imageRowsB64, selectedImage, selectionFile, doneFile,
+                             showLabels, filterable, themeDelete) {
+    var payload = JSON.stringify({
+      imageDirs: imageDirs,
+      imageRows: Util.decodeBase64(imageRowsB64),
+      selectedImage: selectedImage,
+      selectionFile: selectionFile,
+      doneFile: doneFile,
+      showLabels: showLabels,
+      filterable: filterable,
+      themeDelete: themeDelete
+    })
+    return shell.summon("omarchy.image-picker", payload) ? "ok" : "unknown"
+  }
+
   ShellIpc {
     target: "image-selector"
 
@@ -1976,16 +2046,19 @@ ShellRoot {
                   doneFile: string,
                   showLabels: string,
                   filterable: string): string {
-      var payload = JSON.stringify({
-        imageDirs: imageDirs,
-        imageRows: Util.decodeBase64(imageRowsB64),
-        selectedImage: selectedImage,
-        selectionFile: selectionFile,
-        doneFile: doneFile,
-        showLabels: showLabels,
-        filterable: filterable
-      })
-      return shell.summon("omarchy.image-picker", payload) ? "ok" : "unknown"
+      return shell.openImageSelector(imageDirs, imageRowsB64, selectedImage, selectionFile, doneFile,
+                                     showLabels, filterable, false)
+    }
+
+    function openForThemeDeletion(imageDirs: string,
+                                  imageRowsB64: string,
+                                  selectedImage: string,
+                                  selectionFile: string,
+                                  doneFile: string,
+                                  showLabels: string,
+                                  filterable: string): string {
+      return shell.openImageSelector(imageDirs, imageRowsB64, selectedImage, selectionFile, doneFile,
+                                     showLabels, filterable, true)
     }
 
     function preload(imageRowsB64: string,
@@ -2083,10 +2156,8 @@ ShellRoot {
         background.applyPendingTheme()
         return "ok"
       }
-      var colorsRaw = ""
-      var shellRaw = ""
-      try { colorsRaw = Qt.atob(String(colorsB64 || "")) } catch (e) { colorsRaw = "" }
-      try { shellRaw = Qt.atob(String(shellB64 || "")) } catch (e2) { shellRaw = "" }
+      var colorsRaw = Commons.Util.decodeBase64(colorsB64)
+      var shellRaw = Commons.Util.decodeBase64(shellB64)
       Commons.Color.loadColors(colorsRaw)
       Commons.Color.loadShell(shellRaw)
       Style.scheduleRefresh()
@@ -2208,6 +2279,11 @@ ShellRoot {
       return JSON.stringify(out)
     }
 
+    // Space separated, for a menu row to ask whether its panel would open.
+    function listOpenablePanels(): string {
+      return shell.openablePanels().join(" ")
+    }
+
     // Returns the effective shell.json content as JSON. Useful for debugging
     // and for CLI tools that want to inspect the merged state without
     // re-implementing the load logic.
@@ -2231,6 +2307,10 @@ ShellRoot {
 
     function hide(id: string): void {
       shell.hide(id)
+    }
+
+    function hideAll(): void {
+      shell.hideAll()
     }
 
     function toggle(id: string, payloadJson: string): void {
