@@ -1180,6 +1180,7 @@ class Shop(http.server.BaseHTTPRequestHandler):
             "/srcdoc": "<title>S</title><iframe srcdoc='<input autocomplete=cc-number>'></iframe>" + pay,
             "/picky": "<title>Picky</title>" + fields.replace('placeholder="MM / YY"', "oninput=\"this.value=''\"") + "<input autocomplete=cc-name value=Ann>" + tell + pay,
             "/whole": "<title>Whole</title><form onsubmit='return false'>" + fields.replace("autocomplete=cc-exp", "autocomplete=cc-name") + "<select autocomplete=cc-exp-month><option>Month<option>03<option>04</select><select autocomplete=cc-exp-year><option>Year<option>2039</select>" + tell + pay + "</form>",
+            "/blocked": "<title>Blocked</title><form onsubmit='return false'><p>Order total: $48.38</p>" + fields + "<input aria-label=Street required><button>Pay now</button></form>",
             "/two": "<title>Two</title>" + fields + f"<iframe src='http://localhost:{port}/frame'></iframe>" + pay}.get(self.path, "")
     self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(("<!doctype html>" + body).encode())
 shop = http.server.ThreadingHTTPServer(("0.0.0.0", 0), Shop)
@@ -1249,6 +1250,11 @@ def refused_card(words):
 refused_card("without https")
 html("<form><input autocomplete=cc-number value=4000000000000002><input autocomplete=cc-csc></form><form><input autocomplete=cc-number></form>")
 refused_card("more than one form")
+# A form that is not sent once the card is in it says why.
+run("open", f"http://{at}/blocked")
+assert until(lambda: typed() == 3), typed()
+with patch.object(card, "saved", return_value=CARD), answer():
+  assert run(*pay)["changes"]["refused"]["name"] == "Street"
 # A press that fails before it lands leaves no card behind.
 run("open", f"http://{at}/own")
 assert until(lambda: typed() == 3), typed()

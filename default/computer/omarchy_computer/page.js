@@ -6,7 +6,7 @@
   if (window.__omarchy?.of === window.__omarchyOf) return window.__omarchy.after(window.__omarchyBase || 0)
   // A page can check validity on every edit, even on Space or a newline in a textarea.
   const editing = () => { state.editing = true }
-  const keydown = () => { state.editing = false }
+  const acting = () => { state.editing = false }
   const invalid = event => { if (!state.editing) state.invalid = event.target.form }
   const state = { top: window.__omarchyBase || 0, elements: new Map() }
   const CONTROLS = [
@@ -1246,7 +1246,8 @@
       const roots = [document, ...[...every(document)].map(el => el.shadowRoot || inside(el))]  // what is said in one is not heard outside it
       state.editing = false
       for (const root of roots) if (root) {
-        root.addEventListener("keydown", keydown, true)
+        root.addEventListener("keydown", acting, true)
+        root.addEventListener("mousedown", acting, true)
         root.addEventListener("input", editing, true)
         root.addEventListener("invalid", invalid, true)
       }
