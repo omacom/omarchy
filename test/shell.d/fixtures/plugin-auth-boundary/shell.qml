@@ -39,13 +39,35 @@ ShellRoot {
   }
 
   property var pendingResult: null
+  property bool brokenConfigSaveAttempted: false
+
+  function finalizeResult(result) {
+    brokenConfigStore.userConfigFile.waitForJob()
+    result.unreadableNotWritten = !root.brokenConfigSaveAttempted
+      && brokenConfigStore.userConfigFile.text() === "{broken json"
+    result.ok = Object.keys(result).every(function(key) {
+      return key === "ok" || key === "calls" || result[key] === true
+    }) && JSON.stringify(result.calls) === JSON.stringify(["summon", "hide", "toggle", "settings"])
+    resultFile.setText(JSON.stringify(result))
+  }
+
+  Connections {
+    target: brokenConfigStore.userConfigFile
+    function onSaved() {
+      root.brokenConfigSaveAttempted = true
+    }
+    function onSaveFailed() {
+      root.brokenConfigSaveAttempted = true
+    }
+  }
 
   Connections {
     target: validConfigStore.userConfigFile
     function onSaved() {
       if (root.pendingResult) {
-        resultFile.setText(JSON.stringify(root.pendingResult))
+        var result = root.pendingResult
         root.pendingResult = null
+        root.finalizeResult(result)
       }
     }
   }
@@ -143,6 +165,9 @@ ShellRoot {
     var unreadableDetected = brokenConfigStore.userConfigUnreadable === true
     var fellBackToDefaults = brokenConfigStore.barConfig.position === "bottom"
     brokenConfigStore.mutateShellConfig(function(cfg) { cfg.bar.position = "left" })
+    // Drain any queued write to the unreadable config so a regression that drops
+    // the guard finishes writing before assertions or the Bash disk check run.
+    brokenConfigStore.userConfigFile.waitForJob()
     var unreadableMutatedInMemory = brokenConfigStore.barConfig.position === "left"
 
     validConfigStore.applyShellConfig()
@@ -236,13 +261,10 @@ ShellRoot {
       prunedOnDisable: prunedOnDisable,
       calls: root.calls
     }
-    result.ok = Object.keys(result).every(function(key) {
-      return key === "ok" || key === "calls" || result[key] === true
-    }) && JSON.stringify(result.calls) === JSON.stringify(["summon", "hide", "toggle", "settings"])
     if (changedInlineTrue) {
       root.pendingResult = result
     } else {
-      resultFile.setText(JSON.stringify(result))
+      root.finalizeResult(result)
     }
   }
 }
