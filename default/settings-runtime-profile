@@ -45,9 +45,9 @@
 #   "-" on kernel.split_lock_mitigate so systemd-sysctl ignores it cleanly on
 #   aarch64 and x86 CPUs without split-lock detection.
 # etc/udev/rules.d/60-omarchy-nvme-tuning.rules
-#   Matches APST-capable NVMe controllers only (SUBSYSTEM=="nvme",
-#   KERNEL=="nvme[0-9]*", TEST=="power/pm_qos_latency_tolerance_us"); inert on
-#   machines without APST-capable NVMe storage.
+#   Invokes /usr/bin/omarchy-disk-nvme-apst auto on APST-capable NVMe add/change
+#   and power-supply changes (15000 us on AC/desktops, 100000 us on battery);
+#   inert when the helper is absent or no APST-capable NVMe storage exists.
 # etc/udev/rules.d/71-omarchy-accel-uaccess.rules
 #   Tags DRM accelerator nodes (e.g. Intel NPU /dev/accel/accel*) with uaccess
 #   for the active local seat; inert on machines without /dev/accel/* devices.
