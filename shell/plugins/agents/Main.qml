@@ -45,8 +45,12 @@ Item {
   }
 
   function routerObservation(record) {
-    if (!record || record.id !== "local" || record.readOnly !== true || (!record.localLive && !record.calendarWeek)) return null
-    return { localLive: record.localLive, calendarWeek: record.calendarWeek }
+    if (!record || record.id !== "local" || record.readOnly !== true) return null
+    if (record.localLive || record.calendarWeek)
+      return { localLive: record.localLive, calendarWeek: record.calendarWeek }
+    if (typeof record.usageStatusText === "string" && record.usageStatusText.trim())
+      return { usageStatusText: record.usageStatusText }
+    return null
   }
 
   function localTranscript(record) {

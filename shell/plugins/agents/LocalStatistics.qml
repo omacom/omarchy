@@ -20,7 +20,7 @@ Text {
 
   Timer {
     interval: 1000
-    running: root.visible && !!root.provider
+    running: root.visible && !!root.provider && !!(root.provider.localLive || root.provider.calendarWeek)
     repeat: true
     onTriggered: root.nowMs = Date.now()
   }

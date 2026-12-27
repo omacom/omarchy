@@ -16,7 +16,11 @@ assert.deepEqual(Array.from(main.agentIds), ['codex', 'grok', 'local'])
 const engine = {id: 'local', readOnly: true, localLive: {status: 'idle'}, calendarWeek: {totalTokens: 314}, todayTotalTokens: 314,
   accounts: [{id: 'forged'}], limits: [{percent: 1}], balance: {remaining: 5}, accountSwitch: {mode: 'auto'}}
 const native = {id: 'local', schemaVersion: 1, hasPromptStats: true, todayTotalTokens: 53, modelUsage: {m: {inputTokens: 53}}}
-const observer = main.routerObservation(engine)
+const legacy = {...native, readOnly: true, usageStatusText: 'Saved observation', accounts: engine.accounts}
+assert.deepEqual({...main.routerObservation(legacy)}, {usageStatusText: legacy.usageStatusText})
+for (const invalid of [{id: 'grok'}, {readOnly: false}, {usageStatusText: '  '}, {usageStatusText: 1}])
+  assert.equal(main.routerObservation({...legacy, ...invalid}), null)
+const observer = main.routerObservation({...engine, usageStatusText: 'Use structured data instead'})
 assert.deepEqual(Object.keys(observer).sort(), ['calendarWeek', 'localLive'])
 assert.equal(observer.calendarWeek.totalTokens, 314)
 assert.equal(main.routerObservation(native), null)
@@ -25,7 +29,7 @@ main.agents = [{record: native}, {record: {id: 'grok', todayTotalTokens: 7}}]
 const exported = main.localSnapshot().providers
 assert.equal(exported.local.todayTotalTokens, 53)
 assert.equal(exported.grok.todayTotalTokens, 7)
-for (const bad of [engine, {...native, localLive: {}}, {...native, readOnly: true}, {...native, scope: 'account'},
+for (const bad of [engine, legacy, {...native, localLive: {}}, {...native, readOnly: true}, {...native, scope: 'account'},
                    {...native, hasPromptStats: false}, {...native, sourceKind: 'local-router'}]) {
   main.agents = [{record: bad}]
   assert.equal(main.localSnapshot().providers.local, undefined)

@@ -52,6 +52,8 @@ The first counter sample, a new worker generation, a regression or an undatable 
 
 `usageStatusText` includes the same live/prerequisite, calendar-week, coverage and freshness summary for reviewed managed clones that already expose that plain-text field. Updating only the standalone collector does not require rewriting the clone or changing its cloud/Hermes provider inventory.
 
+For older read-only Local snapshots without `localLive` or `calendarWeek`, Agents shows the saved `usageStatusText` as plain text and labels its freshness unknown. It never adds that text to usage totals or device sync. Either structured field takes precedence over the saved text.
+
 ## Bounds and failure boundaries
 
 Responses are limited to 1 MiB, listings to 256 entries and 16 loaded entries, slots to 256, and aliases to 256 characters without controls. Live state retains only one previous sample per loaded alias. Successful collection retains 365 calendar days and at most 256 model baselines. Signed-64-bit stored buckets are validated before accumulation; cross-model totals are added exactly in Python. JavaScript text rendering refuses unsafe numeric values instead of rounding them into invented totals.

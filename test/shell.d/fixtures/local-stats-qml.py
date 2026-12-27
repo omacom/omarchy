@@ -104,6 +104,9 @@ with tempfile.TemporaryDirectory(prefix='lq-') as directory:
   unknown = ledger.record(now, 'Activation pending')
   unknown['calendarWeek'].update(inputTokens=None, outputTokens=None, totalTokens=None, recordedDays=0, samples=0, lastSampleAt=None)
   cases.append({'name': 'unknown-history', 'record': unknown, 'expect': [label('noHistory'), label('stale')], 'absent': [label('observed', 0, 0, 0, count=0)]})
+  legacy = {'id': 'local', 'readOnly': True, 'usageStatusText': 'Saved <b>observation</b>\n314 tokens'}
+  cases.append({'name': 'legacy-status', 'record': legacy, 'expect': [label('legacy') + '\n' + legacy['usageStatusText']],
+      'absent': [label('noObservation'), label('noHistory')]})
   ledger.db.close()
   # The first publication creates the directories after the shell has started.
   (fixture/'first.json').write_text(json.dumps(unknown))
@@ -164,7 +167,7 @@ ShellRoot {
       Agents.LocalStatistics {
         id: stats
         x: 24; y: hero.y + hero.implicitHeight + 16; width: parent.width - 48
-        provider: root.index === 0 ? usage.routerStats : root.cases[root.index].record
+        provider: root.index === 0 ? usage.routerStats : usage.routerObservation(root.cases[root.index].record)
         nowMs: FIXTURE_NOW
         color: "#eeeeee"
         font.family: "sans-serif"
