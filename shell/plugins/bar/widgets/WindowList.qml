@@ -11,7 +11,7 @@ BarWidget {
   id: root
   moduleName: "omarchy.window-list"
 
-  readonly property color ink: bar ? bar.barForeground : Commons.Color.bar.text
+  readonly property color ink: bar ? (bar.foregroundForItem ? bar.foregroundForItem(root) : bar.barForeground) : Commons.Color.bar.text
   readonly property var appLibrary: bar && bar.shell ? bar.shell.appLibrary : null
   readonly property int maxItemWidth: Math.max(48, Number(setting("maxWidth", 180)) || 180)
   // About what a section has beside the menu and workspaces, clear of the clock.
