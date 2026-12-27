@@ -938,10 +938,77 @@ const panelSource = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'u
 const mainSource = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
 const enStrings = JSON.parse(fs.readFileSync(root + '/default/i18n/en/shell.json', 'utf8'))
 
-assert(panelSource.includes('function formatResetTime('), 'Panel.qml defines formatResetTime')
-assert(panelSource.includes('Commons.I18n.t("agents.resetsAt")'), 'CompactLimit tooltip renders exact local reset time')
-assertEqual(enStrings['agents.resetsAt'], 'Resets at %1', 'en/shell.json defines agents.resetsAt')
-assertEqual(enStrings['agents.resetTimeFormat'], 'ddd d MMM yyyy, HH:mm', 'en/shell.json defines agents.resetTimeFormat')
+assert(typeof enStrings['agents.resetsAt'] === 'string' && enStrings['agents.resetsAt'].includes('%1'),
+  'en/shell.json defines agents.resetsAt with placeholder')
+assert(typeof enStrings['agents.resetTimeFormat'] === 'string' && enStrings['agents.resetTimeFormat'].length > 0,
+  'en/shell.json defines agents.resetTimeFormat')
+
+// Exercise Panel.qml's formatResetTime and CompactLimit PanelToolTip text builder.
+const formatResetTimeSrc = panelSource.match(/function formatResetTime\([^]*?\n  \}/)[0]
+const tooltipMatch = panelSource.match(/PanelToolTip\s*\{\s*visible:\s*compactHover\.hovered\s*&&\s*!!compact\.window\s*text:\s*\{([^]*?)\n      \}\s*\n    \}/)
+assert(tooltipMatch, 'CompactLimit PanelToolTip text block found in Panel.qml')
+
+const argString = (str) => {
+  const s = new String(str)
+  s.arg = (val) => {
+    const m = String(s).match(/%(\d+)/)
+    return argString(m ? String(s).replace('%' + m[1], String(val)) : String(s))
+  }
+  return s
+}
+const Commons = {
+  I18n: {
+    formatLocale: 'en_US',
+    t: (key) => argString(enStrings[key] || key),
+    formatNumber: (n) => String(n)
+  }
+}
+const Qt = { locale: (name) => ({ name }) }
+const formatCalls = []
+class FakeDate extends Date {
+  toLocaleString(locale, fmt) {
+    const fmtStr = String(fmt)
+    formatCalls.push({ locale, fmt: fmtStr, iso: this.toISOString() })
+    return `LOCAL(${this.toISOString()}|${fmtStr})`
+  }
+}
+const formatResetTime = new Function('Qt', 'Commons', 'Date', formatResetTimeSrc + '\nreturn formatResetTime')(Qt, Commons, FakeDate)
+const buildCompactTooltip = new Function('root', 'compact', 'Commons', tooltipMatch[1])
+
+assertEqual(formatResetTime(''), '', 'formatResetTime returns empty string for empty input')
+assertEqual(formatResetTime('not-a-date'), '', 'formatResetTime returns empty string for invalid timestamp')
+const formattedReset = formatResetTime('2026-11-12T23:35:00Z')
+assertEqual(formatCalls.length, 1, 'formatResetTime invokes toLocaleString once for valid timestamp')
+assertEqual(formatCalls[0].locale.name, 'en_US', 'formatResetTime passes I18n.formatLocale to Qt.locale')
+assertEqual(formatCalls[0].fmt, enStrings['agents.resetTimeFormat'], 'formatResetTime passes agents.resetTimeFormat')
+
+const tooltipRoot = {
+  nowMs: Date.parse('2026-11-12T20:00:00Z'),
+  windowDisplayTitle: (t) => t,
+  formatDuration: () => '3h 35m',
+  formatResetTime,
+  scopedAllowanceText: () => ''
+}
+const tooltipWithReset = buildCompactTooltip(tooltipRoot, {
+  window: { title: 'Session', percent: 0.72, resetAt: '2026-11-12T23:35:00Z' },
+  resetMs: 3 * 3600 * 1000 + 35 * 60 * 1000,
+  stale: false,
+  fetchedAt: 0,
+  scoped: []
+}, Commons)
+const expectedResetLine = String(Commons.I18n.t('agents.resetsAt').arg(formattedReset))
+assert(tooltipWithReset.split('\n').includes(expectedResetLine),
+  'CompactLimit tooltip includes exact local reset time line when resetMs > 0')
+
+const tooltipWithoutReset = buildCompactTooltip(tooltipRoot, {
+  window: { title: 'Session', percent: 0.72, resetAt: '' },
+  resetMs: 0,
+  stale: false,
+  fetchedAt: 0,
+  scoped: []
+}, Commons)
+assert(!tooltipWithoutReset.includes(expectedResetLine),
+  'CompactLimit tooltip omits reset time line when resetMs <= 0')
 
 const fns = ['parseNotifyThresholds', 'isRollingWindow', 'sameResetWindow', 'evaluateThresholdNotifications']
   .map(name => mainSource.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0])
@@ -1053,4 +1120,6 @@ const modelAlerts = evaluateThresholdNotifications(
 )
 assertEqual(modelAlerts.length, 1, 'model-scoped session window triggers threshold alert')
 assertEqual(modelAlerts[0].threshold, 80, 'model-scoped session alert records 80% threshold')
+assertEqual(modelAlerts[0].name, 'Codex GPT-5.3-Codex-Spark', 'model-scoped session alert includes model scope in name')
+assertEqual(first[0].name, 'Codex', 'general session alert keeps provider name without extra scope')
 JS

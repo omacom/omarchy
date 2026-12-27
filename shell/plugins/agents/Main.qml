@@ -193,9 +193,11 @@ Item {
           var prev = state[key]
           if (prev && sameResetWindow(prev.resetAt, resetAt) && prev.threshold >= crossed) continue
           state[key] = { resetAt: resetAt, threshold: crossed }
+          var scopeMatch = String(entry.title || "").trim().match(/^(.+) Session$/)
+          var alertName = scopeMatch ? target.name + " " + scopeMatch[1] : target.name
           alerts.push({
             providerId: providerId,
-            name: target.name,
+            name: alertName,
             percent: pct,
             threshold: crossed,
             resetAt: resetAt
