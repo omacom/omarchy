@@ -490,6 +490,11 @@ grep -qF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-5", window = "addre
   fail "minimize takes the active window when given none" "$(cat "$TMPDIR/hyprctl.log")"
 pass "minimize sends a window to the dock and keeps focus on its workspace"
 
+: >"$TMPDIR/hyprctl.log"
+OMARCHY_TINY=1 minimize 0xabc
+[[ ! -s $TMPDIR/hyprctl.log ]] || fail "Tiny has no dock to minimize to" "$(cat "$TMPDIR/hyprctl.log")"
+pass "nothing minimizes in Tiny, which has no dock"
+
 cat >"$mock_bin/hyprctl" <<STUB
 #!/bin/bash
 case "\$1" in

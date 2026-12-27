@@ -404,6 +404,7 @@ end
 
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
 require("default.hypr.helpers")
+require("default.hypr.tiny")
 LUA
 
 run_lua() {
@@ -743,6 +744,19 @@ assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme f
   fail "titlebars load when a workspace floats and follow the theme"
 fi
 pass "titlebars load when a workspace floats and follow the theme"
+
+for tiny in "" 1; do
+  if ! run_lua '
+require("default.hypr.workspace-layouts")
+local shapes = {}
+for _, button in ipairs(state().buttons) do shapes[button.shape] = true end
+assert(shapes.close and shapes.tile and shapes.maximize, "other titlebar buttons are missing")
+assert((shapes.minimize == true) == not o.tiny(), "the minimize button is wrong for this session")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 OMARCHY_TINY="$tiny"; then
+    fail "titlebars minimize, except in Tiny"
+  fi
+done
+pass "titlebars minimize, except in Tiny"
 
 # Every floating window gets a titlebar, so titlebars are on with no workspace
 # floating, and keyed to a tag every window carries rather than the mode's. A
