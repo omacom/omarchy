@@ -87,14 +87,23 @@ function nodeProps(node) {
   return node && node.ready && node.properties ? node.properties : {}
 }
 
+// Quickshell versions expose PwNode.type as the media class, the enum name, or
+// the numeric PwNodeType flags (Audio = 1, Source = 8), and current builds
+// hand QML the numeric form. A typed audio source is Audio + Source either way.
+function isAudioSourceType(type) {
+  if (typeof type === "number") return (type & 9) === 9
+  var mediaClass = String(type || "")
+  return mediaClass.indexOf("Audio/Source") !== -1
+    || mediaClass.indexOf("AudioSource") !== -1
+}
+
 // WirePlumber exposes a Bluetooth headset microphone as an Audio/Source
 // loopback with bluez5.loopback set and stream.is-live. Quickshell marks that
 // loopback as a stream, so candidateSources would drop it even though it is
 // the headset's input.
 function isBluetoothLoopbackSource(node) {
   if (!node) return false
-  var mediaClass = String(node.type || "")
-  if (mediaClass.indexOf("Audio/Source") === -1) return false
+  if (!isAudioSourceType(node.type)) return false
   var loopback = nodeProps(node)["bluez5.loopback"]
   return loopback === true || loopback === "true"
 }

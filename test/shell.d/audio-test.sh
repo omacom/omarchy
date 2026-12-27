@@ -19,6 +19,8 @@ assert(audio.isAudioSource({ type: 'Audio/Source' }), 'audio detects typed sourc
 const bluetoothLoopback = { ready: true, type: 'Audio/Source', isStream: true, properties: { 'bluez5.loopback': true } }
 assert(audio.isBluetoothLoopbackSource(bluetoothLoopback), 'audio detects a Bluetooth loopback source')
 assert(audio.isBluetoothLoopbackSource({ ready: true, type: 'Audio/Source', properties: { 'bluez5.loopback': 'true' } }), 'audio reads the string bluez5.loopback property')
+assert(audio.isBluetoothLoopbackSource({ ready: true, type: 9, isStream: true, properties: { 'bluez5.loopback': true } }), 'audio detects a Bluetooth loopback source with numeric PwNodeType flags')
+assert(!audio.isBluetoothLoopbackSource({ ready: true, type: 17, isStream: true, properties: { 'bluez5.loopback': true } }), 'audio ignores a numeric AudioSink flag set')
 assert(!audio.isBluetoothLoopbackSource({ ready: true, type: 'Stream/Input/Audio/Internal', properties: { 'bluez5.loopback': true } }), 'audio ignores a Bluetooth filter capture stream')
 assert(audio.isSourceCandidate(bluetoothLoopback, {}), 'audio keeps a Bluetooth loopback source as an input candidate')
 assert(!audio.isSourceCandidate({ type: 'Audio/Source', isStream: true }, {}), 'audio still skips an ordinary stream source')
