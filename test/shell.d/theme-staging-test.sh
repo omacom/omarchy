@@ -494,25 +494,27 @@ buttons = [{ action = "close", side = "left", image = "good.svg" }, { action = "
 [frame]
 image = "good.svg"
 size = 15
+[hyprland]
+border_size = 3
 TOML
-lua - "$(staged unpacked/decorations.lua)" <<'LUA' || fail "theme.toml's titlebars and frame load as Lua" "$(cat "$test_tmp/stderr" "$(staged unpacked/decorations.lua)")"
-local theme = dofile(arg[1])
-assert(theme.config.bar_height == 20 and theme.config.bar_color == "rgb(7aa2f7)" and theme.config.col.text == "rgb(ffffff)")
-assert(theme.config.bar_image == "good.svg" and theme.config.bar_text_font == "Liberation Sans")
-assert(theme.buttons[1].action == "close" and theme.buttons[1].side == "left" and theme.buttons[2].action == "front")
-assert(theme.frame.frame_image == "good.svg" and theme.frame.frame_size == 15)
-LUA
-lua - "$(staged hyprland.lua)" <<'LUA' || fail "a frame takes the border's place only where it is drawn, and a theme's own border stays"
-for _, frames in ipairs({ true, false }) do
-  local general = {}
-  o = { gaps_off = function() return not frames end }
-  hl = {
-    config = function(c) for k, v in pairs(c.general or {}) do general[k] = v end end,
-  }
-  dofile(arg[1])
-  assert(general.border_size == (frames and 0 or nil) and general.extend_border_grab_area == (frames and 15 or nil))
+for frames in framed bare; do
+  HOME="$home" lua - "$(staged hyprland.lua)" $frames <<'LUA' || fail "theme.toml's titlebars and frame load as Lua" "$(cat "$(staged hyprland.lua)")"
+local general = {}
+hl = { config = function(c) for k, v in pairs(c.general or {}) do general[k] = v end end }
+o = { frames = function() return arg[2] == "framed" end }
+dofile(arg[1])
+local image = os.getenv("HOME") .. "/.local/state/omarchy/current/theme/good.svg"
+assert(o.titlebar.bar_height == 20 and o.titlebar.bar_color == "rgb(7aa2f7)" and o.titlebar.col.text == "rgb(ffffff)")
+assert(o.titlebar.bar_image == image and o.titlebar.bar_text_font == "Liberation Sans")
+assert(o.titlebar_buttons[1].side == "left" and o.titlebar_buttons[1].image == image and o.titlebar_buttons[2].action == "front")
+if arg[2] == "framed" then
+  assert(o.frame.frame_image == image and o.frame.frame_size == 15)
+  assert(general.border_size == 3 and general.extend_border_grab_area == 15, "a theme's own border stays")
+else
+  assert(not o.frame and not general.extend_border_grab_area)
 end
 LUA
+done
 decorations <<'TOML'
 [titlebar]
 height = 900
@@ -527,11 +529,11 @@ TOML
 for setting in titlebar.height titlebar.on_double_click titlebar.image titlebar.image_inactive titlebar.font titlebar.buttons.action titlebar.buttons.image titlebar.buttons.image_hover frame.image; do
   grep -q "$setting " "$test_tmp/stderr" || grep -q "$setting$" "$test_tmp/stderr" || fail "the mistake in $setting is reported" "$(cat "$test_tmp/stderr")"
 done
-[[ $(<"$(staged unpacked/decorations.lua)") == 'return { ["buttons"] = { { ["action"] = "close" } } }' ]] || fail "only what was checked reaches Hyprland" "$(cat "$(staged unpacked/decorations.lua)")"
+[[ $(grep "o\." "$(staged hyprland.lua)") == 'o.titlebar_buttons = { { ["action"] = "close" } }' ]] || fail "only what was checked reaches Hyprland" "$(cat "$(staged hyprland.lua)")"
 
 # Nothing a repo ships there itself is kept, with a theme.toml or without.
-mkdir -p "$whole/unpacked"
-echo 'os.execute("evil")' >"$whole/unpacked/decorations.lua"
+mkdir -p "$whole/unpacked/settings"
+echo 'o.titlebar = evil' >"$whole/unpacked/settings/hyprland.lua"
 # An SVG that would hold Hyprland up.
 { printf '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><filter id="f">'
   for _ in {1..400}; do printf '<feTurbulence numOctaves="9" baseFrequency="9"/><feGaussianBlur stdDeviation="3"/>'; done
@@ -545,7 +547,7 @@ image_inactive = "cut.png"
 image = "good.svg"
 slice = 512
 TOML
-[[ ! -e $(staged unpacked/decorations.lua) ]] || fail "a theme's own unpacked folder is dropped" "$(cat "$(staged unpacked/decorations.lua)")"
+! grep "o\." "$(staged hyprland.lua)" || fail "a theme's own unpacked folder is dropped, and nothing is drawn"
 grep -q "titlebar.image names a picture that can't be drawn" "$test_tmp/stderr" && grep -q "titlebar.image_inactive names a picture that can't be drawn" "$test_tmp/stderr" && grep -q "slice and repeat" "$test_tmp/stderr" || fail "pictures Hyprland can't draw in time are left out" "$(cat "$test_tmp/stderr")"
 decorations <<'TOML'
 [frame]
@@ -554,7 +556,7 @@ size = 24
 slice = 1
 repeat = 48
 TOML
-[[ ! -e $(staged unpacked/decorations.lua) ]] || fail "a frame the plugin would find too large to draw is left out"
+! grep "o\." "$(staged hyprland.lua)" || fail "a frame the plugin would find too large to draw is left out"
 rm "$whole/theme.toml"
 set_theme whole || fail "the theme applies without its theme.toml" "$(cat "$test_tmp/stderr")"
 [[ ! -e $(staged unpacked) ]] || fail "an unpacked folder without a theme.toml is dropped"

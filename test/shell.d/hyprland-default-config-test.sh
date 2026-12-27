@@ -99,6 +99,7 @@ end
 
 hl = setmetatable({
   dsp = proxy(),
+  plugin = { load = function() end },
   bind = function(keys, dispatcher, opts)
     opts = opts or {}
     if opts.description then

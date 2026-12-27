@@ -26,11 +26,7 @@ local WORKSPACE_TAG = "omarchy-floating-workspace"
 local OPENED_TAG = "omarchy-mode-opened"
 local OPEN_RULE = "omarchy-floating-open-"
 local LAST_WORKSPACE = 2147483647
-local TITLEBARS = "/usr/lib/omarchy-hyprland-titlebars/titlebars.so"
 local TITLEBAR_TAG = "omarchy-titlebar"
-local TITLEBAR_HEIGHT = 30
--- A theme can give them another.
-local titlebar_height = TITLEBAR_HEIGHT
 local CASCADE_STEP = 36
 local CASCADE_SLOTS = 4
 local IN_PLACE_INSET = 10
@@ -149,7 +145,7 @@ local function place(window, spot)
   local fills = spot.width > area.width * LONE_SHARE and spot.height > area.height * LONE_SHARE
 
   if in_view and not fills then
-    local titlebar = hl.plugin and hl.plugin.hyprbars and titlebar_height or 0
+    local titlebar = hl.get_config("plugin.hyprbars.bar_height") or 0
     hl.dispatch(hl.dsp.window.resize({
       x = spot.width - IN_PLACE_INSET * 2,
       y = spot.height - IN_PLACE_INSET * 2 - titlebar,
@@ -485,44 +481,13 @@ end
 -- The plugin draws a bar only on a floating window with its tag, and every
 -- window carries the tag, so tiling a window takes its titlebar away and
 -- floating it brings it back.
-local function titlebars_installed()
-  local file = io.open(TITLEBARS, "r")
-  if not file then
-    return false
-  end
-  file:close()
-  return true
-end
-
--- What the theme's theme.toml says of titlebars and frames. omarchy-theme-unpack
--- writes the file and has checked every value in it, so nothing here is a theme's code.
--- Pictures are named by their place in the theme.
-local function theme_decorations()
-  local folder = paths.home .. "/.local/state/omarchy/current/theme/"
-  local loaded, theme = pcall(dofile, folder .. "unpacked/decorations.lua")
-  if not loaded or type(theme) ~= "table" then
-    return {}
-  end
-
-  for _, values in ipairs({ theme.config or {}, theme.frame or {}, table.unpack(theme.buttons or {}) }) do
-    for key, value in pairs(values) do
-      if key:find("image", 1, true) then
-        values[key] = folder .. value
-      end
-    end
-  end
-
-  return theme
-end
-
--- Before any saved mode loads, as windows are placed below the titlebar the
--- theme gives them.
 function M.titlebars()
-  if not titlebars_installed() then
+  local plugin = o.titlebars_plugin()
+  if not plugin then
     return
   end
 
-  hl.plugin.load(TITLEBARS)
+  hl.plugin.load(plugin)
 
   if not hl.plugin.hyprbars then
     return
@@ -536,7 +501,7 @@ function M.titlebars()
       hyprbars = {
         enabled = true,
         workspace_tag = TITLEBAR_TAG,
-        bar_height = TITLEBAR_HEIGHT,
+        bar_height = 30,
         bar_color = colors.titlebar,
         col = { text = colors.foreground },
         bar_text_font = "monospace",
@@ -557,14 +522,8 @@ function M.titlebars()
     },
   })
 
-  local theme = theme_decorations()
-  titlebar_height = theme.config and theme.config.bar_height or TITLEBAR_HEIGHT
-  if theme.config then
-    hl.config({ plugin = { hyprbars = theme.config } })
-  end
-  if theme.frame and not o.gaps_off() then
-    hl.config({ plugin = { hyprbars = theme.frame } })
-  end
+  hl.config({ plugin = { hyprbars = o.titlebar } })
+  hl.config({ plugin = { hyprbars = o.frame } })
 
   hl.window_rule({ match = { class = ".*" }, tag = "+" .. TITLEBAR_TAG })
 
@@ -580,7 +539,7 @@ function M.titlebars()
     { class = "^WebcamOverlay-(small|medium|large)$" },
     { class = "^(Hermes|com\\.nousresearch\\.hermes)$", title = "^Hermes HUD$" },
   }) do
-    hl.window_rule({ match = overlay, ["hyprbars:no_bar"] = true, ["hyprbars:no_frame"] = theme.frame and true or nil })
+    hl.window_rule({ match = overlay, ["hyprbars:no_bar"] = true, ["hyprbars:no_frame"] = true })
   end
 
   -- The titlebars draw each shape themselves, in one frame with one stroke. The
@@ -600,14 +559,14 @@ function M.titlebars()
   if not o.tiny() then
     actions.minimize = { icon = "−", action = "omarchy-hyprland-window-minimize %WINDOW%" }
   end
-  local shown = theme.buttons or { { action = "close" }, { action = "tile" }, { action = "maximize" }, { action = "minimize" } }
-  local text = theme.config and theme.config.col and theme.config.col.text
+  local shown = o.titlebar_buttons or { { action = "close" }, { action = "tile" }, { action = "maximize" }, { action = "minimize" } }
+  local text = o.titlebar.col and o.titlebar.col.text or colors.foreground
   for _, button in ipairs(shown) do
     local does = actions[button.action]
     if does then
       hl.plugin.hyprbars.add_button({
         bg_color = "rgba(00000000)",
-        fg_color = text or colors.foreground,
+        fg_color = text,
         size = button.size or 20,
         icon = does.icon,
         shape = button.action,

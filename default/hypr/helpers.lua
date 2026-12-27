@@ -36,9 +36,20 @@ local function file_exists(path)
   return false
 end
 
+-- What a theme.toml sets of titlebars and frames, read by default.hypr.workspace-modes.
+o.titlebar = {}
+o.titlebar_buttons = nil
+o.frame = {}
+
+-- The plugin that draws them, or nothing when it isn't installed.
+function o.titlebars_plugin()
+  local plugin = "/usr/lib/omarchy-hyprland-titlebars/titlebars.so"
+  return file_exists(plugin) and plugin or nil
+end
+
 -- Gaps turned off take every border away, and a theme's frame with them.
-function o.gaps_off()
-  return file_exists(paths.state_home .. "/omarchy/toggles/hypr/window-no-gaps.lua")
+function o.frames()
+  return o.titlebars_plugin() and not file_exists(paths.state_home .. "/omarchy/toggles/hypr/window-no-gaps.lua")
 end
 
 -- Hyprland reaps its own children, so os.execute() can't retrieve an exit status

@@ -290,10 +290,12 @@ def picture(directory):
         else:
             draw = ["rsvg-convert", "--width", "1024", "--height", "1024", path]
         try:
-            subprocess.run(draw, check=True, timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(draw, check=True, timeout=1, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except (OSError, subprocess.SubprocessError):
             raise Invalid("names a picture that can't be drawn, or takes too long to")
-        return file
+        shown = os.path.expanduser(f"~/.local/state/omarchy/current/theme/{file}")
+        lua(shown)  # Refuses a home folder that Lua can't be given.
+        return shown
     return parse
 
 
@@ -310,7 +312,7 @@ def titlebar(section, directory):
         "font": ("bar_text_font", text(r"[A-Za-z0-9][A-Za-z0-9 .+-]{0,99}", "a font's name")),
         "font_size": ("bar_text_size", integer(6, 32)),
         "font_weight": ("bar_text_weight", text("normal|bold", '"normal" or "bold"')),
-        "align": ("bar_text_align", text("left|center|right", '"left", "center" or "right"')),
+        "align": ("bar_text_align", text("left|center", '"left" or "center"')),
         "text_color": ("text", color),
         "text_color_inactive": ("text_inactive", color),
         "text_plate": ("bar_text_plate", color),
@@ -323,7 +325,7 @@ def titlebar(section, directory):
     config = {names[key][0]: value for key, value in checked(section, {key: spec[1] for key, spec in names.items()}, "titlebar").items()}
     if text_colors := {name: config.pop(name) for name in ("text", "text_inactive") if name in config}:
         config["col"] = text_colors
-    result = {"config": config} if config else {}
+    lines = [f"o.titlebar = {lua(config)}"] if config else []
     if isinstance(buttons, list):
         checks = {
             "action": text("close|tile|maximize|minimize|front|back", "close, tile, maximize, minimize, front or back"),
@@ -332,10 +334,11 @@ def titlebar(section, directory):
             **dict.fromkeys(("image", "image_inactive", "image_hover"), picture(directory)),
         }
         shown = [checked(button, checks, "titlebar.buttons") for button in buttons[:8]]
-        result["buttons"] = [button for button in shown if "action" in button]
+        shown = [button for button in shown if "action" in button]
+        lines.append(f"o.titlebar_buttons = {lua(shown)}")
     elif buttons is not None:
         warn("titlebar.buttons must be a list of tables")
-    return result
+    return lines
 
 
 def frame(section, directory):
@@ -348,14 +351,19 @@ def frame(section, directory):
     }, "frame")
     if section and "image" not in values:
         warn("[frame] needs an image")
-        return {}
+    if "image" not in values:
+        return []
     # As the plugin takes it, with its own defaults.
     corner = values.get("slice", 12)
     side = 2 * corner + values.get("repeat", 12)
-    if side > 1024 or values.get("size", 12) * side // corner > 1024:
+    size = values.get("size", 12)
+    if side > 1024 or size * side // corner > 1024:
         warn("[frame] slice and repeat make a picture over 1024 pixels a side, or one that is at that size")
-        return {}
-    return {f"frame_{key}": value for key, value in values.items()}
+        return []
+    # It takes the border's place, and windows resize from all of it.
+    border = {"general": {"border_size": 0, "extend_border_grab_area": max(size, 8)}}
+    drawn = {f"frame_{key}": value for key, value in values.items()}
+    return ["if o.frames() then", f"  hl.config({lua(border)})", f"  o.frame = {lua(drawn)}", "end"]
 
 
 # --- [shell] ---
@@ -570,18 +578,11 @@ def unpack(directory, untrusted, chosen=None):
     # Terminals only ask for blur. Hyprland draws it, and has it off.
     if "blur=yes" in settings.get("foot.ini", ()):
         section = merge({"blur": {"enabled": True}}, section)
-    decorations = titlebar(table(document.get("titlebar", {}), "titlebar"), directory)
-    if framed := frame(table(document.get("frame", {}), "frame"), directory):
-        decorations["frame"] = framed
-    if decorations:
-        write(f"{directory}/unpacked/decorations.lua", f"return {lua(decorations)}\n")
     layout = checked({key: section.pop(key) for key in ("layout",) if key in section}, {"layout": LAYOUT}, "hyprland")
-    borders, settings["hyprland.lua"] = hyprland(section)
-    if framed:
-        # The frame takes the border's place, and windows resize from all of it. Before
-        # what the theme and the user set themselves.
-        instead = {"general": {"border_size": 0, "extend_border_grab_area": max(framed.get("frame_size", 12), 8)}}
-        settings["hyprland.lua"].insert(0, f"if not o.gaps_off() then\n  hl.config({lua(instead)})\nend")
+    borders, lines = hyprland(section)
+    # The frame first, so a border the theme sets itself stays.
+    settings["hyprland.lua"] = (frame(table(document.get("frame", {}), "frame"), directory) + lines
+                                + titlebar(table(document.get("titlebar", {}), "titlebar"), directory))
     if borders:
         with open(colors, "a", encoding="utf-8") as file:
             file.writelines(f'{key} = "{value}"\n' for key, value in borders.items())

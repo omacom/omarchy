@@ -356,7 +356,6 @@ hl = {
     if values.plugin then
       titlebar_config = titlebar_config or {}
       for key, value in pairs(values.plugin.hyprbars) do titlebar_config[key] = value end
-      return
     end
     local function flatten(prefix, options)
       for key, value in pairs(options) do
@@ -406,6 +405,8 @@ end
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
 require("default.hypr.helpers")
 require("default.hypr.tiny")
+require("default.hypr.require_optional").module("omarchy.current.theme.hyprland")
+require("default.hypr.workspace-modes").titlebars()
 LUA
 
 run_lua() {
@@ -746,22 +747,26 @@ assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme f
 fi
 pass "titlebars load when a workspace floats and follow the theme"
 
-# A theme.toml's titlebars and frame, as omarchy-theme-unpack leaves them.
-mkdir -p "$state_home/omarchy/current/theme/unpacked"
-cat >"$state_home/omarchy/current/theme/unpacked/decorations.lua" <<'EOF'
-return { config = { bar_height = 20, bar_image = "bar.svg" }, frame = { frame_image = "knit.svg", frame_size = 15 },
-  buttons = { { action = "front", side = "left", image = "front.svg" }, { action = "close" } } }
+# A theme.toml's titlebars and frame, as omarchy-theme-unpack writes them.
+cat >"$state_home/omarchy/current/theme/hyprland.lua" <<'EOF'
+if o.frames() then
+  o.frame = { frame_image = "/knit.svg" }
+end
+o.titlebar = { bar_height = 20, bar_image = "/bar.svg" }
+o.titlebar_buttons = { { action = "front", side = "left", image = "/front.svg" }, { action = "close" } }
 EOF
 themed='
 window("0x1", 1, { at = { x = 20, y = 50 }, size = { x = 900, y = 600 } })
+hl.config({ plugin = { hyprbars = { bar_image = "/mine.svg" } } })
 require("default.hypr.workspace-layouts")
-local s, folder = state(), os.getenv("HOME") .. "/.local/state/omarchy/current/theme/"
+local s = state()
 '
 if ! run_lua "$themed"'
 local bar = s.titlebar_config
-assert(bar.bar_height == 20 and bar.bar_image == folder .. "bar.svg", "the theme does not draw the titlebar")
-assert(bar.frame_image == folder .. "knit.svg", "the theme draws no frame")
-assert(#s.buttons == 2 and s.buttons[1].align == "left" and s.buttons[1].image == folder .. "front.svg", "the theme does not pick the buttons")
+assert(bar.bar_height == 20 and bar.bar_color, "the theme does not draw the titlebar")
+assert(bar.bar_image == "/mine.svg", "the theme wins over the user")
+assert(bar.frame_image == "/knit.svg", "the theme draws no frame")
+assert(#s.buttons == 2 and s.buttons[1].align == "left" and s.buttons[1].image == "/front.svg", "the theme does not pick the buttons")
 assert(s.buttons[1].action:find("alter_zorder") and s.buttons[2].action:find("window.close"), "a theme button does something else")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
   fail "a theme draws the titlebars and the frame"
@@ -776,7 +781,7 @@ assert(placed == 50 + 10 + 20, "a saved floating workspace places windows below 
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
   fail "a frame goes with the gaps, and saved workspaces fit the theme's titlebar"
 fi
-rm -r "$state_home/omarchy/current/theme/unpacked" "$state_home/omarchy/toggles/hypr/window-no-gaps.lua" "$modes_dir/1.lua"
+rm "$state_home/omarchy/current/theme/hyprland.lua" "$state_home/omarchy/toggles/hypr/window-no-gaps.lua" "$modes_dir/1.lua"
 pass "a theme draws the titlebars and the frame"
 
 for tiny in "" 1; do
