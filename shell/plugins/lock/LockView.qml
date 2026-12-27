@@ -7,6 +7,10 @@ import qs.Ui
 Item {
   id: root
 
+  // Right-to-left languages read the lock screen mirrored.
+  LayoutMirroring.enabled: Commons.I18n.rightToLeft
+  LayoutMirroring.childrenInherit: true
+
   property string backgroundPath: ""
   property string videoPosterPath: ""
   property int backgroundVersion: 0
@@ -19,6 +23,7 @@ Item {
   property size wallpaperDecodeSize: Qt.size(0, 0)
   property bool fingerprintConfigured: false
   property bool fingerprintUnavailable: false
+  property bool fingerprintReady: false
   // The reader has a finger and is matching it.
   property bool fingerprintScanning: false
   // The reader has just rejected a finger.
@@ -193,6 +198,20 @@ Item {
       onPositionChanged: root.wakeRequested()
     }
 
+    // A sibling keeps the shadow outside the password field's content clip.
+    Loader {
+      id: inputFieldShadow
+      anchors.fill: inputField
+      transform: Translate { x: shakeTransform.x }
+      readonly property var spec: Shadow.surfaceSpec("lock")
+      active: spec.enabled
+      sourceComponent: SurfaceShadow {
+        spec: inputFieldShadow.spec
+        radius: inputField.radius
+        roundingPower: inputField.roundingPower
+      }
+    }
+
     BorderSurface {
       id: inputField
       width: root.fieldWidth
@@ -303,7 +322,7 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: inputField.borderRight + 18
         anchors.verticalCenter: parent.verticalCenter
-        visible: root.fingerprintConfigured
+        visible: root.fingerprintConfigured && (root.fingerprintReady || root.fingerprintRejected || root.fingerprintUnavailable)
         text: root.fingerprintUnavailable ? "󰺱" : "󰈷"
         // Red for a reader the shell can't reach, and for a moment after a
         // finger it rejected; bright while it matches one.

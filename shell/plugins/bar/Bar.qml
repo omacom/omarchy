@@ -78,7 +78,8 @@ Item {
   property color themeForeground: Commons.Color.bar.text
   property color themeContrastForeground: Commons.Color.background
   property color transparentForeground: Commons.Color.bar.text
-  property color foreground: themeForeground
+  // The text of the panels the bar opens. What sits on the bar is barForeground.
+  property color foreground: Commons.Color.popups.text
   // While the Quake console is down, a clear or glassy bar fills in with the
   // theme background so it reads as the top of the console panel rather than a
   // strip of dimmed wallpaper, and its text goes back to the theme color. Every
@@ -2345,8 +2346,10 @@ Item {
 
       visible: barWindow.visible && root.tooltipShown && root.tooltipTarget !== null && root.tooltipText !== "" && root.targetBelongsToWindow(root.tooltipTarget, barWindow)
       color: "transparent"
-      implicitWidth: Math.ceil(tooltipBubble.implicitWidth)
-      implicitHeight: Math.ceil(tooltipBubble.implicitHeight)
+      readonly property var shadowSpec: Shadow.surfaceSpec("tooltip")
+      implicitWidth: Math.ceil(tooltipBubble.implicitWidth) + shadowSpec.left + shadowSpec.right
+      implicitHeight: Math.ceil(tooltipBubble.implicitHeight) + shadowSpec.top + shadowSpec.bottom
+      mask: Region { item: tooltipBubble }
 
       // Each show maps a fresh surface at a whole-number scale before Qt receives
       // the output's fractional one. Keep the bubble transparent until it matches the bar.
@@ -2371,8 +2374,8 @@ Item {
           var target = root.tooltipTarget
           if (!root.targetBelongsToWindow(target, barWindow)) return
 
-          var popupWidth = tooltipWindow.implicitWidth
-          var popupHeight = tooltipWindow.implicitHeight
+          var popupWidth = tooltipBubble.width
+          var popupHeight = tooltipBubble.height
           var localX = target.width / 2 - popupWidth / 2
           var localY = target.height + 6
 
@@ -2388,14 +2391,17 @@ Item {
 
           var point = barWindow.contentItem.mapFromItem(target, localX, localY)
           // qmllint disable unresolved-type
-          tooltipWindow.anchor.rect.x = Math.round(point.x)
-          tooltipWindow.anchor.rect.y = Math.round(point.y)
+          tooltipWindow.anchor.rect.x = Math.round(point.x - tooltipWindow.shadowSpec.left)
+          tooltipWindow.anchor.rect.y = Math.round(point.y - tooltipWindow.shadowSpec.top)
           // qmllint enable unresolved-type
         }
       }
 
       BorderSurface {
         id: tooltipBubble
+        x: tooltipWindow.shadowSpec.left
+        y: tooltipWindow.shadowSpec.top
+        shadowSection: "tooltip"
         opacity: tooltipWindow.revealed ? 1 : 0
         implicitWidth: tooltipLabel.implicitWidth + 20
         implicitHeight: tooltipLabel.implicitHeight + 14
@@ -3574,7 +3580,8 @@ Item {
         readonly property int inset: Style.space(2)
 
         visible: opacity > 0
-        opacity: slot.panelOpen && !slot.dragSource ? 0.9 : 0
+        // A module that lights up what its panel hangs from needs no mark.
+        opacity: slot.panelOpen && !slot.dragSource && !(slot.activeItem && slot.activeItem.marksOwnPanel === true) ? 0.9 : 0
         color: Commons.Color.accent
         radius: Math.min(width, height) / 2
         width: root.vertical ? Style.space(2) : slot.panelIndicatorExtent

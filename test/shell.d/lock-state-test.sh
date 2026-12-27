@@ -294,8 +294,29 @@ assertEqual(variant.version, 2, 'the lock uses the exact version painted on this
 bgCtx.panelVariants.instances[0].backgroundReady = false
 bgCtx.panelVariants.instances[0].backgroundFailed = true
 assertEqual(lockCtx.desktopStillPending(dp1), false, 'failed desktop decode does not suppress lock preload')
-bgCtx.panelVariants.instances[0].backgroundFailed = false
-bgCtx.panelVariants.instances[0].backgroundReady = true
+panel.backgroundFailed = false
+panel.backgroundReady = true
+
+// A mode switch can replace the file at the same path. Probe it again and
+// give the desktop and lock a fresh cache key even after switching away.
+const switchCtx = {
+  nativeSizes: { '/wall/a.webp': {} }, sizeQueue: [], currentBackground: '/wall/a.webp', displayedBackground: '/wall/a.webp',
+  preparedBackground: '', backgroundVersion: 1, displayedVersion: 1, suspended: false, isVideo: () => false,
+  probeNextSize() {}, panelVariants: { instances: [] }
+}
+for (const name of ['preparedBackgroundTimer', 'revealAnimation', 'revealGraceTimer']) switchCtx[name] = { stop() {} }
+switchCtx.root = switchCtx
+for (const name of ['requestNativeSize', 'transitionBackground', 'pruneNativeSizes'])
+  require('vm').runInNewContext(backgroundQml.match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  \\}`))[0], switchCtx)
+switchCtx.transitionBackground('/tmp/previous', '/tmp/next', '/wall/a.webp', false, true)
+assert(switchCtx.sizeQueue.includes('/wall/a.webp'), 'a theme switch looks again at the wallpaper path on screen')
+const firstUrl = evalImageUrl('/wall/a.webp', switchCtx.displayedVersion, 'v')
+switchCtx.transitionBackground('', '/wall/b.webp', '/wall/b.webp', true, false)
+switchCtx.nativeSizes['/tmp/next'] = {}
+switchCtx.pruneNativeSizes()
+assert(!switchCtx.nativeSizes['/tmp/next'], 'transient transition sizes are not retained')
+switchCtx.transitionBackground('', '/wall/a.webp', '/wall/a.webp', true, false)
+assert(evalImageUrl('/wall/a.webp', switchCtx.displayedVersion, 'v') !== firstUrl, 'returning to a replaced wallpaper invalidates the shared pixmap')
 
 // While readlinkProc is refreshing after desktop switched A -> B, unlocked preload defers instead of decoding outgoing A.
 bgCtx.displayedBackground = '/wall/c.webp'

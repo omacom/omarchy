@@ -1687,5 +1687,39 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Desktop-Symbole"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Links"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Rechts"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Ausblenden"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Töne"
+  },
+  "appearance.sounds.startup": {
+    "label": "Start",
+    "title": "Startton"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Ein"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Aus"
   }
 }
