@@ -309,6 +309,7 @@ assertEqual(Object.values(registry).filter((r) => typeof r.decimal !== 'string' 
 // rules and number formatting agree with Plural.js and plural.jq for every language.
 const rustCoreCandidates = [
   path.join(root, 'cmd/omarchy-cli/build/omarchy-cli-core'),
+  path.join(root, 'cmd/omarchy-cli/target/release/omarchy-cli-core'),
   path.join(root, 'bin/omarchy-cli-core'),
 ]
 const rustCore = rustCoreCandidates.find((p) => {
@@ -351,6 +352,8 @@ if (rustCore) {
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
+} else {
+  skip('Rust omarchy-cli-core not built; skipping plural and number parity checks')
 }
 JS
 
