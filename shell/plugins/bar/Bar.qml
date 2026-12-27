@@ -2290,6 +2290,7 @@ Item {
     // while a floating window is in front of the fullscreen window.
     PanelWindow {
       id: raisedBar
+      readonly property bool surfaceVertical: barWindow.surfaceVertical
       screen: barWindow.screen
       visible: barWindow.visible && !root.barHidden && barWindow.fullscreenState === "background"
       color: "transparent"
