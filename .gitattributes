@@ -1,2 +1,0 @@
-# Preserve whitespace in upstream unified-diff context.
-default/tooltips/*.patch -whitespace

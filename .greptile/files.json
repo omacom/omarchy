@@ -111,15 +111,13 @@
     },
     {
       "path": "docs/tooltips.md",
-      "description": "Unified themed tooltips, HoverCard interactive cards, tooltip preferences and standalone runtime trial",
+      "description": "Unified themed tooltips, HoverCard interactive cards, tooltip preferences and launcher style isolation",
       "scope": [
         "shell/Commons/ToolTipStyle.qml",
         "shell/Ui/ToolTip*.qml",
         "shell/Ui/PanelToolTip.qml",
         "shell/Ui/HoverCard.qml",
-        "shell/styles/Omarchy/**",
-        "default/tooltips/**",
-        "bin/omarchy-install-tooltips"
+        "shell/styles/Omarchy/**"
       ]
     },
     {
