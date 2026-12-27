@@ -1669,5 +1669,57 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "โปรแกรมพักหน้าจอ"
+  },
+  "appearance.screensaver.install": {
+    "label": "ติดตั้ง"
+  },
+  "appearance.screensaver.update": {
+    "label": "อัปเดต"
+  },
+  "appearance.screensaver.remove": {
+    "label": "ลบ"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "ไอคอนเดสก์ท็อป"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "ซ้าย"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "ขวา"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "ซ่อน"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "เอเจนต์"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "เทอร์มินัล"
+  },
+  "appearance.sounds": {
+    "label": "เสียง"
+  },
+  "appearance.sounds.startup": {
+    "label": "เปิดเครื่อง",
+    "title": "เสียงตอนเปิดเครื่อง"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "เปิด"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "ปิด"
   }
 }

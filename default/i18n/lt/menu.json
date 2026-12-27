@@ -1669,5 +1669,57 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Ekrano užsklanda"
+  },
+  "appearance.screensaver.install": {
+    "label": "Įdiegti"
+  },
+  "appearance.screensaver.update": {
+    "label": "Atnaujinti"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Pašalinti"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Darbalaukio piktogramos"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Kairė"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Dešinė"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Slėpti"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agentas"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminalas"
+  },
+  "appearance.sounds": {
+    "label": "Garsai"
+  },
+  "appearance.sounds.startup": {
+    "label": "Paleidimas",
+    "title": "Paleidimo garsas"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Įjungta"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Išjungta"
   }
 }

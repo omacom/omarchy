@@ -4,6 +4,7 @@ import qs.Commons as Commons
 
 BorderSurface {
   id: card
+  shadowSection: "popups"
 
   property var osd: Commons.OsdState
   property bool shown: osd ? !!osd.opened : false

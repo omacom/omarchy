@@ -1669,5 +1669,57 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Economizor ecran"
+  },
+  "appearance.screensaver.install": {
+    "label": "Instalează"
+  },
+  "appearance.screensaver.update": {
+    "label": "Actualizează"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Elimină"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Pictograme desktop"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Stânga"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Dreapta"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Ascunde"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Sunete"
+  },
+  "appearance.sounds.startup": {
+    "label": "Pornire",
+    "title": "Sunet la pornire"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Pornit"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Oprit"
   }
 }

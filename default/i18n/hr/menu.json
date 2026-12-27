@@ -1669,5 +1669,57 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Čuvar zaslona"
+  },
+  "appearance.screensaver.install": {
+    "label": "Instaliraj"
+  },
+  "appearance.screensaver.update": {
+    "label": "Ažuriraj"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Ukloni"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Ikone radne površine"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Lijevo"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Desno"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Sakrij"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Zvukovi"
+  },
+  "appearance.sounds.startup": {
+    "label": "Pokretanje",
+    "title": "Zvuk pri pokretanju"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Uključeno"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Isključeno"
   }
 }

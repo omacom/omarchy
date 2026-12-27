@@ -56,5 +56,6 @@ if [[ $CURRENT_THEME_NAME == "$THEME_NAME" ]]; then
   fi
 fi
 
-omarchy-notification-send -u low "$(omarchy-i18n theme.removed)" "$THEME_NAME" || true
+DISPLAY_NAME=$(sed -E 's/(^|-)([a-z])/\1\u\2/g; s/-/ /g' <<<"$THEME_NAME")
+omarchy-notification-send -u low -g 󰸌 "$(omarchy-i18n theme.removed)" "$DISPLAY_NAME" || true
 echo "Removed $THEME_NAME"
