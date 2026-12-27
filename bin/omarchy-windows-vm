@@ -1600,6 +1600,15 @@ show_usage() {
   echo "  omarchy-windows-vm stop              # Shut down the VM"
 }
 
+args_has_help_flag() {
+  local arg
+  for arg in "$@"; do
+    [[ $arg == "--" ]] && break
+    [[ $arg == "--help" || $arg == "-h" ]] && return 0
+  done
+  return 1
+}
+
 # Main command dispatcher
 case "$1" in
 __priv)
@@ -1615,20 +1624,28 @@ __priv)
   }
   with_vm_lock "__priv_${action}" "$@"
   ;;
-install)
-  install_windows
-  ;;
-remove)
-  remove_windows
-  ;;
-launch | start)
-  launch_windows "$2"
-  ;;
-stop | down)
-  stop_windows
-  ;;
-status)
-  status_windows
+install | remove | launch | start | stop | down | status)
+  if args_has_help_flag "${@:2}"; then
+    show_usage
+  else
+    case "$1" in
+    install)
+      install_windows
+      ;;
+    remove)
+      remove_windows
+      ;;
+    launch | start)
+      launch_windows "$2"
+      ;;
+    stop | down)
+      stop_windows
+      ;;
+    status)
+      status_windows
+      ;;
+    esac
+  fi
   ;;
 help | --help | -h | "")
   show_usage

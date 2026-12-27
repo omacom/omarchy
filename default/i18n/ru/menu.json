@@ -1681,5 +1681,45 @@
   },
   "appearance.screensaver.remove": {
     "label": "Удалить"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Значки рабочего стола"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Слева"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Справа"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Скрыть"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Агент"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Терминал"
+  },
+  "appearance.sounds": {
+    "label": "Звуки"
+  },
+  "appearance.sounds.startup": {
+    "label": "Запуск",
+    "title": "Звук запуска"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Вкл"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Выкл"
   }
 }

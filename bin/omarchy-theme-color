@@ -150,9 +150,15 @@ resolve_theme_mode() {
 }
 
 parse_colors_file() {
-  local key value
+  local key value source="$COLORS_FILE"
 
   [[ -f $COLORS_FILE ]] || return 0
+
+  # A theme that isn't set yet has its colors in theme.toml.
+  if [[ ${COLORS_FILE##*/} == "theme.toml" ]]; then
+    exec 3< <(omarchy-theme-unpack --colors "$COLORS_FILE")
+    source=/dev/fd/3
+  fi
 
   while IFS='=' read -r key value; do
     key="${key//[\"\' ]/}"                # strip quotes and spaces from key
@@ -183,7 +189,7 @@ parse_colors_file() {
 
     THEME_COLORS[$key]="$value"
     [[ $OUTPUT == "raw" ]] && printf '%s\t%s\n' "$key" "$value"
-  done <"$COLORS_FILE"
+  done <"$source"
 
   return 0
 }
