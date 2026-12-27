@@ -62,17 +62,12 @@ fi
 if [[ -e $cli_target && ! -w $cli_target ]] || [[ ! -w $(dirname "$cli_target") ]]; then
   exit 0
 fi
-tmp=$(mktemp "$cli_target.XXXXXX")
 config_source="$cli_target"
 [[ -f $config_source ]] || config_source=/dev/null
 # cli.json is JSONC: comments and trailing commas are legal there, so strip
 # them (outside strings) before jq. Anything still unparseable skips the
 # registration instead of aborting the switch or the calling migration.
-if ! python3 - "$config_source" <<'PYEOF' | jq -s --arg plugin "$config_dir/omarchy-theme" --arg legacy "$config_dir/tui-plugins/omarchy-theme.ts" --argjson activate "$activate" '
-  (.[0] // {}) |
-  if $activate == 1 then .theme = ((.theme // {}) + {name: "omarchy"}) else . end |
-  .plugins = (((.plugins // []) | map(select(. != $legacy and . != $plugin))) + [$plugin])
-' >"$tmp"; then
+stripped=$(python3 - "$config_source" <<'PYEOF'
 import sys
 src = open(sys.argv[1]).read()
 out = []
@@ -107,9 +102,23 @@ while i < n:
         i += 2
         continue
     if c == ",":
+        # A trailing comma may have whitespace or comments before the ] or }.
         j = i + 1
-        while j < n and src[j] in " \t\r\n":
-            j += 1
+        while j < n:
+            if src[j] in " \t\r\n":
+                j += 1
+                continue
+            if src[j] == "/" and j + 1 < n and src[j + 1] == "/":
+                while j < n and src[j] != "\n":
+                    j += 1
+                continue
+            if src[j] == "/" and j + 1 < n and src[j + 1] == "*":
+                j += 2
+                while j + 1 < n and not (src[j] == "*" and src[j + 1] == "/"):
+                    j += 1
+                j += 2
+                continue
+            break
         if j < n and src[j] in "]}":
             i += 1
             continue
@@ -117,7 +126,21 @@ while i < n:
     i += 1
 sys.stdout.write("".join(out))
 PYEOF
-  echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2
+) || { echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2; exit 0; }
+desired=$(jq -s --arg plugin "$config_dir/omarchy-theme" --arg legacy "$config_dir/tui-plugins/omarchy-theme.ts" --argjson activate "$activate" '
+  (.[0] // {}) |
+  if $activate == 1 then .theme = ((.theme // {}) + {name: "omarchy"}) else . end |
+  .plugins = (((.plugins // []) | map(select(. != $legacy and . != $plugin))) + [$plugin])
+' <<<"$stripped") || { echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2; exit 0; }
+current=$(jq -s '.[0] // {}' <<<"$stripped") || { echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2; exit 0; }
+
+# Already registered: leave the file byte-for-byte alone, comments and
+# commented-out entries included, instead of round-tripping it away on
+# every switch.
+if jq -n -e --argjson current "$current" --argjson desired "$desired" '$current == $desired' >/dev/null; then
   exit 0
 fi
+
+tmp=$(mktemp "$cli_target.XXXXXX")
+printf '%s\n' "$desired" >"$tmp"
 mv "$tmp" "$cli_target"
