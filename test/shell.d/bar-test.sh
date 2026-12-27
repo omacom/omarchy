@@ -15,9 +15,9 @@ const bar = requireFromRoot('shell/plugins/bar/BarModel.js')
 
 // Run the real [bar] parser rather than matching its text, so an allowlist
 // that drops a key, or a parser that no longer stores it, fails here.
-const vm = require('vm')
+const styleVm = require('vm')
 const styleSource = fs.readFileSync(root + '/shell/Commons/Style.qml', 'utf8')
-function qmlFunction(source, name) {
+function styleQmlFunction(source, name) {
   const start = source.indexOf(`function ${name}(`)
   let depth = 0
   for (let i = source.indexOf('{', start); start >= 0 && i < source.length; i++) {
@@ -26,10 +26,10 @@ function qmlFunction(source, name) {
   }
   throw new Error(`Style.qml has no function ${name}`)
 }
-const style = vm.createContext({})
-vm.runInContext(
-  ['barToken', 'boolToken', 'applyShellValues'].map(name => qmlFunction(styleSource, name)).join('\n') +
-  '\nvar fontScale = 1, barScaleWithFont = true, barOverrides = {}',
+const style = styleVm.createContext({})
+styleVm.runInContext(
+  ['barToken', 'boolToken', 'applyShellValues'].map(name => styleQmlFunction(styleSource, name)).join('\n') +
+  '\nvar fontScale = 1, barScaleWithFont = true, barOverrides = {}, themeFont = {}, themeIcons = {}',
   style
 )
 
@@ -122,7 +122,7 @@ assertEqual(Math.max(26, bar.notchReach(40, 0)) + bar.reservedMargin(true, gapMa
 // the real Style.qml function, in a block so its helpers stay local.
 {
   const vm = require('vm')
-  const styleFunction = name => qmlFunction(styleSource, name)
+  const styleFunction = name => styleQmlFunction(styleSource, name)
   const geometrySource = fs.readFileSync(root + '/shell/Commons/BorderGeometry.js', 'utf8').replace(/^\.pragma library\n/, '')
   const geometry = vm.createContext({})
   vm.runInContext(geometrySource, geometry)
@@ -135,7 +135,7 @@ assertEqual(Math.max(26, bar.notchReach(40, 0)) + bar.reservedMargin(true, gapMa
   assertDeepEqual(edges(), { top: 12, right: 12, bottom: 12, left: 12 }, 'a single gaps_out value applies to every side')
   // [bar] radius is a number like the sizes; margin stays a raw list.
   const parseStyle = vm.createContext({})
-  vm.runInContext(['barToken', 'barInsetToken', 'boolToken', 'applyShellValues'].map(styleFunction).join('\n') + '\nvar fontScale = 1, barScaleWithFont = true, barOverrides = {}', parseStyle)
+  vm.runInContext(['barToken', 'barInsetToken', 'boolToken', 'applyShellValues'].map(styleFunction).join('\n') + '\nvar fontScale = 1, barScaleWithFont = true, barOverrides = {}, themeFont = {}, themeIcons = {}', parseStyle)
   parseStyle.applyShellValues({ 'bar.radius': '9', 'bar.margin': '4 8' })
   assertEqual(parseStyle.barInsetToken('radius', 0), 9, '[bar] radius in shell.toml reaches the bar')
   assertEqual(parseStyle.barOverrides.margin, '4 8', '[bar] margin reaches the bar as the list it was written as')
@@ -262,6 +262,39 @@ assertEqual(
 )
 assertEqual(bar.pickPanelSlot([], 'DP-1'), null, 'bar reports no panel slot when there are none')
 assertEqual(bar.pickPanelSlot(null, 'DP-1'), null, 'bar tolerates a missing panel slot list')
+
+// The menu's hardware rows ask the shell which panels would open.
+const vm = require('vm')
+const qmlFunction = (file, name) => fs.readFileSync(`${root}/${file}`, 'utf8').match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  \\}`))[0]
+const panelWidgets = {
+  'omarchy.audio': {},
+  'omarchy.bluetooth': { panelAvailable: false },
+  'omarchy.power': { panelAvailable: true },
+  'me.network': {}
+}
+const barCtx = { findPanelWidget: id => panelWidgets[id] || null }
+vm.runInNewContext(qmlFunction('shell/plugins/bar/Bar.qml', 'canSummonBarWidget'), barCtx)
+const panelCtx = {
+  bar: { summonBarWidget() {}, canSummonBarWidget: barCtx.canSummonBarWidget },
+  isBarWidgetPanelPlugin: id => id !== 'omarchy.osd',
+  pluginRegistry: {
+    installedPlugins: { 'omarchy.audio': 1, 'omarchy.bluetooth': 1, 'omarchy.monitor': 1, 'omarchy.network': 1, 'omarchy.osd': 1, 'omarchy.power': 1 },
+    resolveEnabledId: id => id === 'omarchy.network' ? 'me.network' : id,
+    isEnabled: () => true,
+    inBar: id => id === 'omarchy.monitor'
+  }
+}
+panelCtx.shell = panelCtx
+vm.runInNewContext(qmlFunction('shell/shell.qml', 'openablePanels'), panelCtx)
+assertDeepEqual(
+  Array.from(panelCtx.openablePanels()),
+  ['omarchy.audio', 'omarchy.network', 'omarchy.power'],
+  'shell lists panels on the bar with their hardware present, and a clone under the built-in id'
+)
+delete panelCtx.bar.canSummonBarWidget
+assertDeepEqual(Array.from(panelCtx.openablePanels()), ['omarchy.monitor'], 'shell goes by the widgets on a replacement bar that cannot say what opens')
+panelCtx.bar = null
+assertDeepEqual(Array.from(panelCtx.openablePanels()), [], 'shell lists no panels without a bar')
 
 const clockSlot = { id: 'clock' }
 const traySlot = { id: 'tray' }

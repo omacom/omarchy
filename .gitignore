@@ -4,3 +4,7 @@ __pycache__/
 *.pyc
 
 .claude/
+
+# Go cores, built for tests and by omarchy dev link
+/cmd/*/build/
+/bin/omarchy-*-core

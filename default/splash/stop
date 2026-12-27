@@ -5,9 +5,35 @@
 # runs this with /bin/sh just before the login screen, seatd most likely can't:
 # its root is still the initramfs, whose /dev switch_root moved away, so the
 # console stays in graphics mode with its keyboard off ("The handoff to the
-# desktop" in docs/boot-splash.md).
+# desktop" in docs/boot-splash.md). With autologin that service leaves it to
+# the login, which runs this with --login.
 
 run=/run/omarchy-splash
+adopt=/run/omarchy-splash-hold/adopt
+greetd=/etc/greetd/config.toml
+pam=/etc/pam.d
+provisioning=/var/lib/omarchy/provisioning/pending
+
+# Whether the login takes the splash down itself, just before its compositor
+# starts, so the logo keeps moving while the system and the user's services
+# come up: only for autologin, with the picture held for the compositor, and
+# once both PAM services that greetd uses run this with --login (the greeter's
+# for an autologin that fails). omarchy-splash-hold.service takes the splash
+# down when no login does.
+login_stops() {
+  [ -e "$adopt" ] && [ ! -e "$provisioning" ] &&
+    grep -q '^\[initial_session\]' "$greetd" 2>/dev/null &&
+    grep -q '^service = "omarchy-login"' "$greetd" 2>/dev/null &&
+    grep -q '^session.*/default/splash/stop --login' "$pam/omarchy-login" 2>/dev/null &&
+    grep -q '^session.*/default/splash/stop --login' "$pam/greetd-greeter" 2>/dev/null
+}
+
+if [ "${1:-}" = --login ]; then
+  # Later logins, and a splash that is down already, have nothing to stop.
+  [ -e "$run/session.pid" ] || exit 0
+elif login_stops; then
+  exit 0
+fi
 
 # Sends signal $1 to the splash's own processes among those named in the rest:
 # those systemd didn't start. The initramfs started them in the root cgroup,
@@ -38,7 +64,7 @@ if [ -n "$session" ] && [ "$(cat "/proc/$session/comm" 2>/dev/null)" = session ]
   if [ -n "$splashd" ] && [ "$(cat "/proc/$splashd/comm" 2>/dev/null)" = omarchy-splashd ]; then
     rm -f "$run/released"
     kill -TERM "$splashd" 2>/dev/null
-    if [ -e /run/omarchy-splash-hold/adopt ]; then
+    if [ -e "$adopt" ]; then
       fast_handoff=1
     fi
   else

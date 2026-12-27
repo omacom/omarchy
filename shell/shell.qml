@@ -33,6 +33,7 @@ ShellRoot {
   property BackgroundSwitch backgroundSwitch: BackgroundSwitch { intro: shell.bootIntro }
   property ShutdownCover shutdownCover: ShutdownCover { }
   AgentActionOverlay { }
+  AgentNote { }
 
   // Defer post-reveal service/panel/watcher startup by one tick after
   // startupPending clears so the reveal frame commits to Wayland before
@@ -980,6 +981,16 @@ ShellRoot {
     return serviceFor(shell.pluginRegistry.resolveEnabledId(pluginId))
   }
 
+  // Minimized windows that need the dock turn a disabled one on again, set to
+  // off so it is only out while they wait. The wait lets a bar being laid out
+  // anew add its list of windows first.
+  Timer {
+    interval: 1000
+    running: MinimizedWindows.needDock && !!shell.pluginRegistry.installedPlugins["omarchy.dock"]
+      && !shell.pluginRegistry.isEnabled(shell.pluginRegistry.resolveEnabledId("omarchy.dock"))
+    onTriggered: Util.execDetached("omarchy-dock visibility off && omarchy-plugin-enable omarchy.dock")
+  }
+
   function isAuthenticationService(manifest, pluginId) {
     var key = String(pluginId || (manifest && manifest.id) || "")
     return AuthServiceStore.isTrusted(key)
@@ -1436,6 +1447,22 @@ ShellRoot {
     if (loader && loader.item && loader.item.opened !== undefined)
       return loader.item.opened === true
     return openPanelIds[id] === true
+  }
+
+  // The bar panels summon would open right now, clones under the built-in id
+  // their callers keep using.
+  function openablePanels() {
+    var ids = []
+    if (!shell.bar || typeof shell.bar.summonBarWidget !== "function") return ids
+    for (var id in shell.pluginRegistry.installedPlugins) {
+      var target = shell.pluginRegistry.resolveEnabledId(id)
+      if (!shell.isBarWidgetPanelPlugin(target) || !shell.pluginRegistry.isEnabled(target)) continue
+      // A replacement bar may not answer, which leaves the widget's place on it.
+      if (typeof shell.bar.canSummonBarWidget === "function"
+          ? shell.bar.canSummonBarWidget(target)
+          : shell.pluginRegistry.inBar(target)) ids.push(id)
+    }
+    return ids
   }
 
   function toggle(pluginId, payloadJson) {
@@ -2130,10 +2157,8 @@ ShellRoot {
         background.applyPendingTheme()
         return "ok"
       }
-      var colorsRaw = ""
-      var shellRaw = ""
-      try { colorsRaw = Qt.atob(String(colorsB64 || "")) } catch (e) { colorsRaw = "" }
-      try { shellRaw = Qt.atob(String(shellB64 || "")) } catch (e2) { shellRaw = "" }
+      var colorsRaw = Commons.Util.decodeBase64(colorsB64)
+      var shellRaw = Commons.Util.decodeBase64(shellB64)
       Commons.Color.loadColors(colorsRaw)
       Commons.Color.loadShell(shellRaw)
       Style.scheduleRefresh()
@@ -2281,6 +2306,11 @@ ShellRoot {
         return String(left.id).localeCompare(String(right.id))
       })
       return JSON.stringify(out)
+    }
+
+    // Space separated, for a menu row to ask whether its panel would open.
+    function listOpenablePanels(): string {
+      return shell.openablePanels().join(" ")
     }
 
     // Returns the effective shell.json content as JSON. Useful for debugging

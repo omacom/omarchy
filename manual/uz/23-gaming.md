@@ -1,139 +1,126 @@
-# Oʻyinlar
+# O'yinlar
 
-Omarchy faqat _pRoDUcTiVItY_ uchun emas, u koʻngil ochish uchun ham, oʻyin oʻynashdan koʻra qiziqarliroq nima bor? Valveʼning Windows oʻyinlarini Linuxʼda ishlatishga imkon beradigan [Proton moslik qatlami](https://en.wikipedia.org/wiki/Proton_(software)) ustidagi ajoyib ishi tufayli, hozir bu yerda oʻynash mumkin boʻlgan oʻn minglab zamonaviy oʻyinlar bor. Oh, aytgancha, [Steam Deck](https://store.steampowered.com/steamdeck/) aslida Archʼda ishlashini bilarmidingiz!
+Omarchy faqat _pRoDUcTiVItY_ uchun emas, u dam olish uchun ham, o'yindan ko'ra maroqliroq nima bor? Valve'ning Windows o'yinlarini Linuxda ishlash imkonini beradigan [Proton moslik qatlami](https://en.wikipedia.org/wiki/Proton_(software)) ustidagi ajoyib ishi tufayli, bu yerda endi o'n minglab o'ynasa bo'ladigan zamonaviy o'yinlar bor. Oh, [Steam Deck](https://store.steampowered.com/steamdeck/) aslida Arch'da ishlashini bilarmidingiz!
 
-Har bir oʻyin oʻrnatuvchisi Omarchy menyusida _Install > Gaming_ ostida joylashgan (`Super + Space`), _Remove > Gaming_ esa ularning istalganini bekor qiladi. Oʻrnatilgandan keyin, har birini xuddi boshqa ilovalar kabi, u yerda nomini yozib ishga tushirasiz.
+Har bir o'yin o'rnatuvchisi Omarchy menyusida _Install > Gaming_ ostida joylashgan (`Super + Space`), _Remove > Gaming_ esa ularning istalganini bekor qiladi. O'rnatilgandan so'ng, har birini boshqa har qanday ilova kabi o'sha yerda nomini yozib ishga tushirasiz.
 
-| Oʻrnatuvchi | Nima uchun | Mashinalar |
+| O'rnatuvchi | Nimaga mo'ljallangan | Qurilmalar |
 | --- | --- | --- |
-| [Steam](#steam) | Steam kutubxonangiz, Windows oʻyinlari Proton orqali ishlaydi | Barchasi |
-| [Epic Games](#epic-games) | Epic Games Launcher, Fortnite ham kiradi | faqat x86 |
+| [Steam](#steam) | Steam kutubxonangiz, Windows o'yinlari Proton orqali ishlaydi | Hammasi |
+| [Epic Games](#epic-games) | Epic Games Launcher, Fortnite bilan birga | faqat x86 |
 | [Battle.net](#battlenet) | Diablo, Starcraft, World of Warcraft | faqat x86 |
-| [Lutris](#lutris-windows-games) | EA va Ubisoft Connect kabi doʻkonlardan Windows oʻyinlari | faqat x86 |
+| [Lutris](#lutris-windows-games) | EA va Ubisoft Connect kabi do'konlardan Windows o'yinlari | faqat x86 |
 | [Heroic Launcher](#heroic-launcher) | GOG, Amazon Prime Gaming va Epic kutubxonangiz | faqat x86 |
-| [RetroArch](#retroarch) | Klassik tizimlarni emulyatsiya qilish | Barchasi |
+| [RetroArch](#retroarch) | Klassik tizimlarni emulyatsiya qilish | Hammasi |
 | [Minecraft](#minecraft) | Minecraft | faqat x86 |
-| [Xbox Cloud Gaming](#xbox-cloud-gaming) | Microsoftʼdan bulutli striming | Barchasi |
-| [NVIDIA GeForce NOW](#nvidia-geforce-now) | NVIDIAʼdan bulutli striming | faqat x86 |
-| [Moonlight](#moonlight-game-streaming-from-a-pc) | Oʻz oʻyin kompyuteringizdan striming | Barchasi |
-| [Gaming Tools](#gaming-tools) | MangoHud, Gamescope va GameMode | Barchasi |
-| [Xbox Controllers](#xbox-controllers) | Ulanmaydigan simsiz kontrollerlar uchun tuzatish | Barchasi |
+| [Xbox Cloud Gaming](#xbox-cloud-gaming) | Microsoft'dan bulutli striming | Hammasi |
+| [NVIDIA GeForce NOW](#nvidia-geforce-now) | NVIDIA'dan bulutli striming | faqat x86 |
+| [Moonlight](#moonlight-game-streaming-from-a-pc) | O'zingizning o'yin PC'ngizdan striming | Hammasi |
+| [Xbox Controllers](#xbox-controllers) | Juftlashmaydigan simsiz kontrollerlar uchun tuzatish | Hammasi |
 
-Oʻyin fokusda boʻlganda, sichqoncha kursori yoʻldan chekinadi: bir necha soniya harakatsiz qolsa yashirinadi, sichqonchani qimirlatganingizda qaytadi. Kontroller bilan oʻynaganingizda qulay.
+O'yin fokusda bo'lganda, sichqoncha kursori yo'ldan chetga chiqadi: u bir necha soniya harakatsiz qolgandan keyin yashirinadi va sichqonchani qimirlatganingizda qaytadi. Kontroller bilan o'ynaganingizda qulay.
 
 ## Steam
 
-[Steam](https://store.steampowered.com/) ni _Install > Gaming > Steam_ orqali oʻrnating.
+[Steam](https://store.steampowered.com/)ni _Install > Gaming > Steam_ bilan o'rnating.
 
-Eʼtibor bering, Steam ishga tushishi 10-20 soniya olishi mumkin va yuklanayotgani haqida hech qanday vizual ishora bermaydi.
+E'tibor bering, Steam ishga tushishi 10-20 soniya olishi mumkin va u yuklanayotganini ko'rsatadigan hech qanday vizual belgi bermaydi.
 
-![Omarchyʼda ishlayotgan Steam doʻkoni](images/gaming-steam.webp)
+![Omarchy'da ishlayotgan Steam do'koni](images/gaming-steam.webp)
 
 ## Epic Games
 
-[Epic Games Launcher](https://launcher.epicgames.com/) ni _Install > Gaming > Epic Games_ orqali oʻrnating.
+[Epic Games Launcher](https://launcher.epicgames.com/)ni _Install > Gaming > Epic Games_ bilan o'rnating.
 
 ### Fortnite
 
-Fortnite Omarchyʼda Epicʼning Linux beta versiyasida, Secure Boot sozlangan Intel va AMD kompyuterlarida ishlaydi:
+Fortnite Omarchy'da Epic'ning Linux beta versiyasida, Secure Boot sozlangan Intel va AMD PC'larda ishlaydi:
 
-1. [Secure Boot](49-security.md#secure-boot) ni sozlang.
-2. Epic Games Launcherʼni oʻrnating, tizimga kiring va Fortniteʼni oʻrnating.
-3. Fortniteʼni ishga tushiring va Easy Anti-Cheat koʻrsatmalariga amal qiling.
+1. [Secure Boot](49-security.md#secure-boot)ni sozlang.
+2. Epic Games Launcher'ni o'rnating, hisobingizga kiring va Fortnite'ni o'rnating.
+3. Fortnite'ni ishga tushiring va Easy Anti-Cheat ko'rsatmalariga amal qiling.
 
-Turnirlar Linux beta versiyasida hozircha mavjud emas. [Epicʼning Linux beta FAQ](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta) ga qarang.
+Turnirlar Linux beta versiyasida hali mavjud emas. [Epic'ning Linux beta FAQ](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta)ga qarang.
 
 ## Battle.net
 
-[Battle.net](https://eu.shop.battle.net/en-us) ni _Install > Gaming > Battle.net_ orqali oʻrnating. Bu sizga Diablo, Starcraft va World of Warcraft kabi oʻyinlarni GE-Proton (Protonʼning hamjamiyat tomonidan yigʻilgan versiyasi) ostida ishlaydigan mustaqil oʻrnatma sifatida beradi, shuning uchun Steam, Lutris yoki Heroic kerak emas.
+[Battle.net](https://eu.shop.battle.net/en-us)ni _Install > Gaming > Battle.net_ bilan o'rnating. Bu sizga Diablo, Starcraft va World of Warcraft kabi o'yinlarni GE-Proton (Proton'ning hamjamiyat tomonidan yig'ilgan versiyasi) ostida ishlaydigan alohida o'rnatma sifatida beradi, shuning uchun Steam, Lutris yoki Heroic kerak emas.
 
 ![Battle.net orqali ishlayotgan StarCraft](images/gaming-starcraft.webp)
 
-## Lutris (Windows oʻyinlari)
+## Lutris (Windows o'yinlari)
 
-[Lutris](https://lutris.net/) ni _Install > Gaming > Lutris_ orqali oʻrnating. Lutris — bu yerda oʻz oʻrnatuvchisi boʻlmagan EA va Ubisoft Connect kabi doʻkonlardan Windows oʻyinlarini oʻynash usuli.
+[Lutris](https://lutris.net/)ni _Install > Gaming > Lutris_ bilan o'rnating. Lutris — bu yerda o'z o'rnatuvchisi bo'lmagan EA va Ubisoft Connect kabi do'konlardan Windows o'yinlarini o'ynash usulidir.
 
-Oʻrnatish biroz gʻalati va baʼzan hech narsa boʻlmayotgandek koʻrinadi. Sabr qiling, u orqa fonda ishlayapti.
+O'rnatish biroz g'alati va ba'zida hech narsa bo'lmayotgandek ko'rinadi. Shunchaki sabr qiling, u orqa fonda ishlayapti.
 
 ## Heroic Launcher
 
-[Heroic Launcher](https://heroicgameslauncher.com/) ni _Install > Gaming > Heroic Launcher_ orqali oʻrnating. Heroic — GOG va Amazon Prime Gaming oʻyinlari uchun ochiq manbali ishga tushiruvchi va u Epic Games kutubxonangizni ham ishlata oladi.
+[Heroic Launcher](https://heroicgameslauncher.com/)ni _Install > Gaming > Heroic Launcher_ bilan o'rnating. Heroic — GOG va Amazon Prime Gaming o'yinlari uchun ochiq manbali launcher bo'lib, u Epic Games kutubxonangizni ham ishlata oladi.
 
-Lutris kabi, oʻyinlarni oʻrnatayotganda sekin va gʻalati tuyulishi mumkin. Unga vaqt bering.
+Lutris kabi, o'yinlarni o'rnatish paytida u sekin va g'alati tuyulishi mumkin. Unga vaqt bering.
 
 ## RetroArch
 
-[RetroArch](https://www.retroarch.com/) ni _Install > Gaming > RetroArch_ orqali oʻrnating. U libretro yadrolarining (emulyatorlarning oʻzi) toʻliq toʻplami bilan keladi, shuning uchun barcha klassik tizimlar qamrab olingan.
+[RetroArch](https://www.retroarch.com/)ni _Install > Gaming > RetroArch_ bilan o'rnating. U libretro yadrolarining (emulyatorlarning o'zi) to'liq to'plami bilan birga keladi, shuning uchun barcha klassik tizimlar qamrab olingan.
 
-RetroArch oʻsha mukammal retro koʻrinish uchun chiroyli CRT Royale shaderi bilan toʻliq oldindan sozlangan. Uning menyusi neon panjara ustidagi piksel-art uslubidagi quyosh botishi boʻlib, joriy mavzungiz ranglarida chizilgan, ROMʼlaringizni skanerlaganingizdan keyin har bir oʻyin yonida quti rasmi chiqadi. Mavzuni almashtiring va keyingi safar RetroArchʼni ishga tushirganingizda menyu ham unga moslashadi.
+RetroArch o'sha mukammal retro ko'rinish uchun chiroyli CRT Royale shaderi bilan to'liq oldindan sozlangan. Uning menyusi — joriy mavzungiz ranglarida chizilgan, neon panjara ustidagi piksel-art quyosh botishi bo'lib, ROM'laringizni skanerlaganingizdan so'ng har bir o'yin yonida box art chiqadi. Mavzuni almashtiring va keyingi safar RetroArch'ni ishga tushirganingizda menyu ham unga moslashadi.
 
 Boshlash uchun:
 
-1. BIOS fayllaringizni `~/Games/bios` ga, ROMʼlaringizni `~/Games/roms` ga tashlang.
-2. `Super + Space` ni bosib, `retro` deb yozib RetroArchʼni ishga tushiring.
-3. `~/Games/roms` katalogini skanerlang va oʻynashga tayyorsiz.
+1. BIOS fayllaringizni `~/Games/bios`ga va ROM'laringizni `~/Games/roms`ga tashlang.
+2. `Super + Space`ni bosib va `retro` deb yozib RetroArch'ni ishga tushiring.
+3. `~/Games/roms` katalogini skanerlang va o'ynashga tayyorsiz.
 
-Sevimli oʻyingizga _Install > Gaming > RetroArch Game Launcher_ orqali Omarchy menyusida alohida yozuv ham berishingiz mumkin, bu sizga yadro va ROM tanlash va `Super + Space` dan toʻgʻridan-toʻgʻri oʻyinga oʻtish imkonini beradi.
+Sevimli o'yiningizga Omarchy menyusida _Install > Gaming > RetroArch Game Launcher_ bilan alohida yozuv ham berishingiz mumkin, bu sizga yadro va ROM tanlash va `Super + Space`dan to'g'ridan-to'g'ri o'yinga o'tish imkonini beradi.
 
-![CRT filtri bilan RetroArchʼda ishlayotgan arkada oʻyini](images/gaming-retroarch.webp)
+![CRT filtri bilan RetroArch'da ishlayotgan arkada o'yini](images/gaming-retroarch.webp)
 
 ## Minecraft
 
-Minecraftʼni _Install > Gaming > Minecraft_ orqali oʻrnating.
+Minecraft'ni _Install > Gaming > Minecraft_ bilan o'rnating.
 
-Steam kabi, tizimga kirganingizdan yoki ishga tushirganingizdan keyin keyingi ekran chiqishi biroz vaqt olishi mumkin va kutayotganingizda hech qanday ishora olmaysiz.
+Steam kabi, hisobga kirgandan yoki ishga tushgandan keyin keyingi ekran chiqishi biroz vaqt olishi mumkin va kutayotganingizda hech qanday belgi olmaysiz.
 
-![Minecraft ishga tushiruvchisi](images/gaming-minecraft.webp)
+![Minecraft launcheri](images/gaming-minecraft.webp)
 
 ## Xbox Cloud Gaming
 
-Xbox Cloud Gaming veb-ilovasini _Install > Gaming > Xbox Cloud Gaming_ orqali oʻrnating. Bu xizmat uchun "shunchaki" veb-ilova, lekin tez ishga tushadi va 1080p da ajoyib ishlaydi.
+Xbox Cloud Gaming veb-ilovasini _Install > Gaming > Xbox Cloud Gaming_ bilan o'rnating. Bu xizmat uchun "shunchaki" veb-ilova, lekin u tez ishga tushadi va 1080p'da ajoyib ishlaydi.
 
-Xizmat mavjud boʻlgan joylarda Fortnite Microsoft hisobi bilan bepul strim qilinadi, bulutli oʻyinli Game Pass tariflari esa katalogning qolgan qismini ochadi.
+Xizmat mavjud bo'lgan joylarda Fortnite Microsoft hisobi bilan bepul strim qilinadi va bulutli o'yinni o'z ichiga olgan Game Pass rejalari katalogning qolgan qismini ochadi.
 
 ![Xbox Cloud Gaming kutubxonasi](images/gaming-xbox-cloud.webp)
 
 ## NVIDIA GeForce NOW
 
-Bulutli oʻyin xizmati [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) ni _Install > Gaming > NVIDIA GeForce NOW_ orqali oʻrnating. Linuxʼda nativ mavjud boʻlmagan oʻyinlarni oʻynashning yana bir ajoyib usuli.
+Bulutli o'yin xizmati [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/)ni _Install > Gaming > NVIDIA GeForce NOW_ bilan o'rnating. Linuxda nativ mavjud bo'lmagan o'yinlarni o'ynashning yana bir ajoyib usuli.
 
-![NVIDIA GeForce NOW oʻyinlar kutubxonasi](images/gaming-geforce-now.webp)
+![NVIDIA GeForce NOW o'yin kutubxonasi](images/gaming-geforce-now.webp)
 
-## Moonlight (Kompyuterdan oʻyin strimingi)
+## Moonlight (PC'dan o'yin strimingi)
 
-[Moonlight client](https://github.com/moonlight-stream/moonlight-qt) ni _Install > Gaming > Moonlight_ orqali oʻrnating va [Sunshine](https://app.lizardbyte.dev/Sunshine/) ishlayotgan Windows kompyuteridan oʻyinlarni strim qilishingiz mumkin.
+[Moonlight client](https://github.com/moonlight-stream/moonlight-qt)ni _Install > Gaming > Moonlight_ bilan o'rnating va siz [Sunshine](https://app.lizardbyte.dev/Sunshine/) ishlayotgan Windows PC'dan o'yinlarni strim qilishingiz mumkin.
 
-Ikkala mashina ham simli ulangan boʻlsa, strim xuddi lokaldek tuyuladi. Nativ oʻlcham, 120Hz va maksimal bitrate ni oʻrnating va Omarchy ish stolingizdan Valorant yoki Call of Duty kabi faqat Windows uchun oʻyinlarni oʻynashingiz mumkin.
+Agar ikkala qurilma ham sim bilan ulangan bo'lsa, strim xuddi mahalliydek tuyuladi. Nativ o'lcham, 120Hz va maksimal bitrate'ni o'rnating va siz Omarchy ish stolidan Valorant yoki Call of Duty kabi faqat Windows uchun mo'ljallangan o'yinlarni o'ynashingiz mumkin.
 
-`omarchy install service sunshine` ni ishga tushirib Omarchy mashinasini hostga ham aylantirishingiz mumkin, bu Sunshineʼni oʻrnatadi va LAN hamda Tailscale uchun Moonlight striming portlarini ochadi.
+Shuningdek, `omarchy install service sunshine`ni ishga tushirib Omarchy qurilmasini hostga aylantirishingiz mumkin, bu Sunshine'ni o'rnatadi va LAN hamda Tailscale uchun Moonlight striming portlarini ochadi.
 
-## Gaming Tools
+## Ikkita GPU'li noutbuklar
 
-MangoHud, Gamescope va GameMode ni _Install > Gaming > Gaming Tools_ orqali bir yoʻla oʻrnating. Ulardan Steam yoki boshqa ishga tushiruvchida oʻyinning ishga tushirish parametrlarida foydalanasiz:
+ASUS ROG Zephyrus G14 kabi ba'zi o'yin noutbuklarida ham quvvatni tejaydigan integratsiyalashgan GPU, ham o'yinlar uchun ajratilgan GPU bor. Ularda Omarchy menyusida _Trigger > Hardware_ (`Super + Ctrl + H`) ostida almashtirgich bor:
 
-| Ishga tushirish parametri | Nima qiladi |
-| --- | --- |
-| `MANGOHUD=1 %command%` | FPS va kadr vaqtlarini koʻrsatadigan qoplamani chiqaradi |
-| `gamemoderun %command%` | Oʻyinga CPU ustuvorligini beradi |
-| `gamescope -f -- %command%` | Oʻyinni ish stolidan ajratilgan, oʻzining kichik kompozitorida toʻliq ekranda ishga tushiradi |
+- _Switch to iGPU_ faqat integratsiyalashgan GPU'dan foydalanadi va ajratilganini o'chirilgan holda saqlaydi. Bu batareya quvvati uchun mo'ljallangan.
+- _Switch to dGPU_ gibrid rejimga qaytadi, bunda ajratilgan GPU o'yinlar uchun mavjud bo'ladi.
 
-GameMode ustuvorlik kuchaytirishlarini qoʻllashi uchun oʻrnatgandan keyin tizimdan chiqib, qayta kiring.
+Faqat siz hozir bo'lmagan rejim ko'rsatiladi. Uni tanlash tasdiqlashingizni so'raydi, keyin qayta yuklanadi, chunki o'zgartirish faqat yangi ishga tushirishda kuchga kiradi. Birinchi marta u almashtirishni bajaradigan `supergfxctl` vositasini ham o'rnatadi.
 
-## Ikkita GPUʼli noutbuklar
+Terminaldan `omarchy device gpu hybrid` ham xuddi shuni qiladi. Bitta GPU'li qurilmada bu yozuv menyuda umuman yo'q.
 
-Baʼzi oʻyin noutbuklarida, masalan ASUS ROG Zephyrus G14 da, ham kam quvvat sarflaydigan integratsiyalashgan GPU, ham oʻyinlar uchun ajratilgan GPU bor. Ularda Omarchy menyusida _Trigger > Hardware_ (`Super + Ctrl + H`) ostida oʻzgartirgich bor:
+## Xbox kontrollerlari
 
-- _Switch to iGPU_ faqat integratsiyalashgan GPU dan foydalanadi va ajratilganini oʻchiq holda saqlaydi. Bu batareya muddati uchun moʻljallangan.
-- _Switch to dGPU_ gibrid rejimga qaytadi, bunda ajratilgan GPU oʻyinlar uchun mavjud boʻladi.
+Xbox kontrollerlari shunchaki ishlaydi. Birini USB kabel bilan ulang yoki Bluetooth orqali juftlang (`Super + Ctrl + B`).
 
-Faqat hozir foydalanmayotganingiz koʻrsatiladi. Uni tanlash tasdiqlashingizni soʻraydi, keyin qayta yuklanadi, chunki oʻzgarish faqat yangi ishga tushirishda kuchga kiradi. Birinchi marta u almashtirishni bajaradigan `supergfxctl` vositasini ham oʻrnatadi.
+Agar simsiz kontroller juftlashgandan keyin ham miltillashda davom etsa, agar u yerda bo'lsa _Install > Gaming > Xbox Controllers_ni ishga tushiring, keyin kontrollerni unuting va uni qayta juftlang. Boshqa Bluetooth qurilmalarini ham qayta juftlash kerak bo'lishi mumkin.
 
-Terminaldan `omarchy device gpu hybrid` ham xuddi shuni qiladi. Bitta GPUʼli mashinada bu yozuv menyuda umuman boʻlmaydi.
-
-## Xbox Controllers
-
-Xbox kontrollerlari shunchaki ishlaydi. Bittasini USB kabel bilan ulang yoki Bluetooth (`Super + Ctrl + B`) orqali juftlang.
-
-Simsiz kontroller juftlangandan keyin ham miltillashda davom etsa, agar u yerda boʻlsa _Install > Gaming > Xbox Controllers_ ni ishga tushiring, keyin kontrollerni unuting va qayta juftlang. Boshqa Bluetooth qurilmalarini ham qayta juftlash kerak boʻlishi mumkin.
-
-Boshqa yadro oʻrnatgan boʻlsangiz yoki Omarchy yadrosini yangilanishlardan ushlab qolgan boʻlsangiz, _Install > Gaming > Xbox Controllers_ faqat [Secure Boot](49-security.md#secure-boot) oʻchiq boʻlganda ishlaydigan Bluetooth qoʻllab-quvvatlashini qoʻshadi. Imzolangan drayverga oʻtish uchun faqat Omarchy yadrosiga qayting, uning yangilanishiga ruxsat bering, keyin `omarchy install gaming xbox-controllers` ni ishga tushiring.
+Agar siz boshqa yadro o'rnatgan bo'lsangiz yoki Omarchy yadrosini yangilanishlardan ushlab qolgan bo'lsangiz, _Install > Gaming > Xbox Controllers_ faqat [Secure Boot](49-security.md#secure-boot) o'chirilgan holda ishlaydigan Bluetooth qo'llab-quvvatlashini qo'shadi. Imzolangan drayverga o'tish uchun faqat Omarchy yadrosiga qayting, uning yangilanishiga ruxsat bering, keyin `omarchy install gaming xbox-controllers`ni ishga tushiring.

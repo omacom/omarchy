@@ -193,8 +193,7 @@ assert copies == expected, events
 hook = events.index('step:omarchy-hook pre-refresh-pacman')
 upgrade = 'step:pacman -Syyuu --noconfirm'
 if channel in ('stable', 'rc'):
-  # The -dev pair is edge's: an old build of it in a stable or rc repository is
-  # left to the channel switch's swap.
+  # With no -dev packages installed, a refresh must not force a swap or accept conflicts.
   upgrade += ' --ignore omarchy-dev,omarchy-settings-dev'
 transaction = events.index(upgrade)
 assert events.index(expected[-1]) < hook < transaction, events
@@ -206,10 +205,16 @@ pass "a refresh renders and copies the named channel, or the platform default wh
 # Arch's dotnet-runtime 11 split .NET 10 into its own package, which a channel
 # refresh with Pinta installed must pull in alongside the upgrade.
 reset_boundary
-SUDO_TEST_PINTA=1 refresh edge || fail "refresh edge with Pinta installed" "$(cat "$boundary_tmp/output")"
+SUDO_TEST_PACKAGES=pinta refresh edge || fail "refresh edge with Pinta installed" "$(cat "$boundary_tmp/output")"
 grep -Fxq "step:pacman -Syyuu --noconfirm --needed dotnet-runtime-10.0" "$SUDO_TEST_LOG" ||
   fail "a refresh with Pinta installed brings its .NET 10 runtime along" "$(events)"
 pass "a refresh with Pinta installed brings its .NET 10 runtime along"
+
+reset_boundary
+SUDO_TEST_PACKAGES="omarchy-dev pinta" refresh rc || fail "rc refresh with Pinta" "$(cat "$boundary_tmp/output")"
+grep -Eq '^step:pacman -Syyuu .*--ask 4 .*--needed omarchy dotnet-runtime-10.0$' "$SUDO_TEST_LOG" ||
+  fail "replace only the installed dev package and keep Pinta's runtime" "$(events)"
+pass "the rc refresh replaces only the installed dev package alongside Pinta's runtime"
 
 for channel in stable rc edge dev; do
   reset_boundary
