@@ -515,7 +515,12 @@ install_loader() {
       printf '%s\n' "$splash_colors" >"$cred_tmp" &&
       { sync "$cred_tmp" 2>/dev/null || true; } &&
       mv -f "$cred_tmp" "$BOOT/loader/credentials/omarchy-splash.cred"; then
-      cp /var/lib/omarchy/login/unlock-picture "$BOOT/loader/credentials/omarchy-splash-picture.cred" 2>/dev/null || true
+      # The theme's picture for it too, in place of any left here before.
+      rm -f "$BOOT/loader/credentials/omarchy-splash-picture.cred"
+      if [[ -f /var/lib/omarchy/login/unlock-picture ]]; then
+        cp /var/lib/omarchy/login/unlock-picture "$BOOT/loader/credentials/omarchy-splash-picture.cred" ||
+          rm -f "$BOOT/loader/credentials/omarchy-splash-picture.cred"
+      fi
       sync "$BOOT/loader/credentials" 2>/dev/null || true
     else
       rm -f "${cred_tmp:-}"

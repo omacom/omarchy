@@ -50,3 +50,6 @@ as_root unlock <"$test_tmp/grid"
 [[ $(magick identify -format '%wx%h' "$test_tmp/login/unlock-picture.png") == 320x160 ]] || fail "the unlock picture keeps its size"
 cmp -s "$test_tmp/grid" "$test_tmp/login/unlock-picture" || fail "the boot splash gets the checked grid"
 pass "the unlock picture is kept as a PNG and as the grid the boot splash reads"
+as_root unlock </dev/null
+[[ ! -e $test_tmp/login/unlock-picture.png && ! -e $test_tmp/login/unlock-picture ]] || fail "an empty grid takes both copies away"
+pass "an empty grid takes both copies of the unlock picture away"

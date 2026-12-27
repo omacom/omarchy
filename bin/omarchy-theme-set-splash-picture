@@ -71,9 +71,11 @@ def publish(name, content):
 def write(screen, data):
   picture = png(data, screen == "shutdown") if data else b""
   os.makedirs(FOLDER, mode=0o755, exist_ok=True)
-  publish(f"{screen}-picture.png", picture)
+  # The PNG goes last: while there is one, omarchy-theme-set-splash knows there
+  # is something to take away.
   if screen == "unlock":
     publish("unlock-picture", data)
+  publish(f"{screen}-picture.png", picture)
 
 
 if __name__ == "__main__":

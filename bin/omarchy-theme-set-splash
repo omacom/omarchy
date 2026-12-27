@@ -55,7 +55,8 @@ for screen in unlock shutdown; do
   if [[ -f $picture ]]; then
     shown_on=black
     [[ $screen == "shutdown" ]] || shown_on="#$background"
-    omarchy-theme-set-splash-picture "$screen" "$picture" "$shown_on"
+    # One that can't be shown leaves none, not the last theme's.
+    omarchy-theme-set-splash-picture "$screen" "$picture" "$shown_on" || omarchy-theme-set-splash-picture "$screen"
   elif [[ -f ${SYSTEM_COPY%/*}/$screen-picture.png ]]; then
     omarchy-theme-set-splash-picture "$screen"
   else
