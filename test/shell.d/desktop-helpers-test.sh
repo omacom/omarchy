@@ -83,7 +83,8 @@ assert_font_rejected() {
   local expected_usage=$1 expected_status=$2
   shift 2
   local status=0
-  "$@" >"$tmp/font.out" 2>"$tmp/font.err" || status=$?
+  HOME="$tmp/headless-home" PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" \
+    "$@" >"$tmp/font.out" 2>"$tmp/font.err" || status=$?
   (( status == expected_status )) && [[ ! -s $tmp/font.out && $(<"$tmp/font.err") == "$expected_usage" ]] ||
     fail "$* rejected with usage on stderr and exit $expected_status" "status $status stdout=$(<"$tmp/font.out") stderr=$(<"$tmp/font.err")"
 }

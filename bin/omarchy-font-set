@@ -9,23 +9,17 @@ usage() {
   echo "Usage: omarchy-font-set <font-name>"
 }
 
-if (( $# != 1 )); then
+if (( $# != 1 )) || [[ -z $1 ]]; then
   usage >&2
   exit 1
 fi
 
-font_name="${1:-}"
+font_name=$1
 
-case "$font_name" in
-  -h|--help)
-    usage
-    exit 0
-    ;;
-  "")
-    usage >&2
-    exit 1
-    ;;
-esac
+if [[ $font_name == "-h" || $font_name == "--help" ]]; then
+  usage
+  exit 0
+fi
 
 # Install has no session to tell, and its chroot can share the host's processes.
 headless=false
