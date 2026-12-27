@@ -5,8 +5,8 @@
 # omarchy:complete=omarchy-theme-list --folders
 # omarchy:examples=omarchy theme list | omarchy theme set "Tokyo Night"
 
-if [[ -z $1 ]]; then
-  echo "Usage: omarchy-theme-set <theme-name>"
+if (( $# != 1 )) || [[ -z $1 ]]; then
+  echo "Usage: omarchy-theme-set <theme-name>" >&2
   exit 1
 fi
 

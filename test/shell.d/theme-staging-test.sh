@@ -214,6 +214,22 @@ set_theme gruvbox >/dev/null && [[ $(cat "$state/theme.name") == gruvbox ]] || f
 
 pass "a theme is set by the name omarchy-theme-list shows"
 
+# Surplus arguments must be rejected before touching theme state.
+before_theme=$(<"$state/theme.name")
+before_generation=$(<"$state/theme.generation")
+status=0
+HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+  OMARCHY_THEME_HEADLESS=1 OMARCHY_THEME_SKIP_BACKGROUND=1 \
+  XDG_RUNTIME_DIR="$test_tmp" \
+  bash "$ROOT/bin/omarchy-theme-set" "Tokyo Night" extra >"$test_tmp/stdout" 2>"$test_tmp/stderr" || status=$?
+(( status == 1 )) || fail "omarchy-theme-set rejects surplus arguments with exit 1" "status $status: $(cat "$test_tmp/stderr")"
+[[ ! -s $test_tmp/stdout ]] || fail "omarchy-theme-set writes nothing to stdout on surplus arguments" "$(cat "$test_tmp/stdout")"
+[[ $(<"$test_tmp/stderr") == "Usage: omarchy-theme-set <theme-name>" ]] || fail "omarchy-theme-set prints usage on stderr for surplus arguments" "$(cat "$test_tmp/stderr")"
+[[ $(<"$state/theme.name") == "$before_theme" ]] || fail "omarchy-theme-set leaves theme.name unchanged on surplus arguments" "$(<"$state/theme.name")"
+[[ $(<"$state/theme.generation") == "$before_generation" ]] || fail "omarchy-theme-set leaves theme.generation unchanged on surplus arguments" "$(<"$state/theme.generation")"
+
+pass "omarchy-theme-set rejects surplus arguments without changing theme state"
+
 # A denylist is only correct while someone adding a template classifies what it
 # generates. Every generated theme file is either denied to an installed theme or
 # recorded here as carrying colour, so a new template fails until it is placed.
