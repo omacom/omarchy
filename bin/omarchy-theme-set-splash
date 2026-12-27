@@ -17,6 +17,14 @@ if (( EUID != 0 )) && [[ " $(id -Gn) " != *" wheel "* ]]; then
   exit 0
 fi
 
+# A theme's own picture for the shutdown screen, and the last theme's gone when it has none.
+picture="$HOME/.local/state/omarchy/current/theme/splash/shutdown.png"
+if [[ -f $picture ]]; then
+  omarchy-theme-set-splash-picture "$picture"
+elif [[ -f ${SYSTEM_COPY%/*}/shutdown-picture.png ]]; then
+  omarchy-theme-set-splash-picture
+fi
+
 declare -A palette=()
 while IFS=$'\t' read -r key value; do
   palette[$key]=$value

@@ -6,3 +6,6 @@
 # into extra ones. The writer revalidates the same shape, since the terminal
 # path does not come through this rule.
 %wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-splash-colors [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]
+# The shutdown picture comes on stdin, as a grid of at most 320 by 200 colors
+# that the command checks. It takes no arguments.
+%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-splash-picture ""
