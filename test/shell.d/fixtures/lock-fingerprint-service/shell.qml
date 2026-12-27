@@ -102,6 +102,14 @@ ShellRoot {
       service.fingerprintLastNudgeMs = 0
       service.nudgeFingerprint()
       check(recheck.running && recheck.interval === 250, "input accelerates a negative probe recheck")
+      service.pauseFingerprint()
+      check(!recheck.running, "the displays going dark stops a pending negative probe recheck")
+      service.applyFingerprintProbe("no")
+      check(!recheck.running, "a definitive no while dark launches no probe")
+      service.fingerprintRecheckDueMs = Date.now() + 9000
+      service.resumeFingerprint()
+      check(recheck.running && recheck.interval > 8000, "a wake re-arms the deferred recheck with its remaining wait")
+      recheck.stop()
       service.lockRequested = false
       service.applyFingerprintProbe("no")
       check(!service.fingerprintConfigured && !recheck.running, "definitive no while unlocked stops recheck")
