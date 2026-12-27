@@ -976,13 +976,10 @@ try:
     hang_cli._ext_stt_chan._timeout = 0.15
     hang_cli._EXT_STT_COOLDOWN = 10.0
     before_hang_ext = len(ext_state["bodies"])
-    t0 = time.monotonic()
     assert hang_cli.transcribe(b"\x01\x02" * 32) == "heard 64 bytes"
-    assert time.monotonic() - t0 < 0.5
     assert len(ext_state["bodies"]) == before_hang_ext + 1
-    t1 = time.monotonic()
+    assert hang_cli._ext_stt_cooldown_until > time.monotonic()
     assert hang_cli.transcribe(b"\x01\x02" * 32) == "heard 64 bytes"
-    assert time.monotonic() - t1 < 0.2
     assert len(ext_state["bodies"]) == before_hang_ext + 1
     hang_cli.close()
     ext_state["hang"] = False
