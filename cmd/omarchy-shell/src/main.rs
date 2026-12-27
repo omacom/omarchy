@@ -1030,7 +1030,8 @@ fn md5_hex16(data: &[u8]) -> String {
 mod tests {
     use super::*;
     use std::os::unix::net::UnixListener;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
 
     static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
@@ -1428,12 +1429,31 @@ mod tests {
         // Once the listener drains the backlog before the deadline, a waiting
         // non-blocking connect succeeds and completes the IPC exchange.
         let drain_count = fillers.len();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_server = Arc::clone(&stop);
         let server = thread::spawn(move || {
             thread::sleep(Duration::from_millis(30));
             for _ in 0..drain_count {
                 let _ = listener.accept().unwrap();
             }
-            let (mut conn, _) = listener.accept().unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let accept_deadline = Instant::now() + Duration::from_secs(2);
+            let mut conn = loop {
+                match listener.accept() {
+                    Ok((conn, _)) => break conn,
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                        if stop_server.load(Ordering::Acquire) || Instant::now() >= accept_deadline
+                        {
+                            return;
+                        }
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(e) => panic!("accept failed: {e}"),
+                }
+            };
+            conn.set_nonblocking(false).unwrap();
+            conn.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+            conn.set_write_timeout(Some(Duration::from_secs(1))).unwrap();
             let mut req = Vec::new();
             conn.read_to_end(&mut req).unwrap();
             assert_eq!(req, b"lock\x1fstatus\x1e");
@@ -1445,6 +1465,7 @@ mod tests {
             &[OsString::from("lock"), OsString::from("status")],
             Duration::from_millis(500),
         );
+        stop.store(true, Ordering::Release);
         server.join().unwrap();
         drop(fillers);
         assert_eq!(recovered, SocketOutcome::Ok(b"unlocked".to_vec()));

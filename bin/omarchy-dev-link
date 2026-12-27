@@ -181,7 +181,7 @@ for name in "${built_cores[@]}"; do
   mv -f -- "$staged_cores/${name}-core" "$target/bin/${name}-core"
 done
 for name in "${fallback_cores[@]}"; do
-  rm -f -- "$target/bin/${name}-core"
+  rm -f -- "$target/bin/${name}-core" "$target/cmd/${name}/build/${name}-core"
 done
 
 {
