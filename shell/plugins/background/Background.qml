@@ -170,7 +170,8 @@ Item {
     // The incoming frame gates the reveal, so its size is read first.
     requestNativeSize(path)
     requestNativeSize(fromPath || displayedBackground)
-    requestNativeSize(finalPath)
+    // The next theme, or its other mode, can have another picture at this path.
+    requestNativeSize(finalPath, true)
     currentBackground = finalPath
     backgroundVersion += 1
     failedBackground = ""
@@ -283,8 +284,8 @@ Item {
     preparedBackgroundTimer.restart()
   }
 
-  function requestNativeSize(path) {
-    if (!path || String(path).charAt(0) !== "/" || isVideo(path) || nativeSizes[path] !== undefined || sizeQueue.indexOf(path) !== -1) return
+  function requestNativeSize(path, again) {
+    if (!path || String(path).charAt(0) !== "/" || isVideo(path) || (!again && nativeSizes[path] !== undefined) || sizeQueue.indexOf(path) !== -1) return
     sizeQueue = sizeQueue.concat([path])
     probeNextSize()
   }

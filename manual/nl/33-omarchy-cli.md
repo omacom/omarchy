@@ -1,6 +1,6 @@
-# Het omarchy-commando
+# De omarchy-opdracht
 
-Omarchy wordt meestal bediend via de sneltoetsen en het Omarchy-menu (`Super + Space`). Maar alles wat ze doen is ook een commando dat je in de terminal kunt typen: `omarchy`, de CLI (command-line interface) van Omarchy. Dit is vooral handig voor scripts, voor je eigen sneltoetsen, en wanneer je een AI-agent met je laat meewerken aan aanpassingen of configuratie.
+Omarchy wordt meestal bediend via de sneltoetsen en het Omarchy-menu (`Super + Space`). Maar alles wat ze doen is ook een opdracht die je in de terminal kunt typen: `omarchy`, de CLI (command-line interface) van Omarchy. Dit is vooral handig voor scripts, voor je eigen sneltoetsen, en wanneer je een AI-agent met je laat meewerken aan aanpassingen of configuratie.
 
 Je kunt alles wat beschikbaar is zien door `omarchy` in de terminal uit te voeren.
 
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-De echte uitvoer vermeldt ook de opties die elk commando accepteert.
+De echte uitvoer vermeldt ook de opties die elke opdracht accepteert.
 
-Elk commando accepteert ook `--help`, of je nu een hele groep vraagt (`omarchy capture --help`) of een enkel commando (`omarchy capture screenshot --help`).
+Elke opdracht accepteert ook `--help`, of je nu een hele groep vraagt (`omarchy capture --help`) of een enkele opdracht (`omarchy capture screenshot --help`).
 
 ### Het menu openen vanuit de terminal
 
-Het Omarchy-menu is ook scriptbaar, wat handig is voor je eigen sneltoetsen. `omarchy menu` opent het bij de root, en je kunt direct naar elk punt in de boom springen door het te benoemen: `omarchy menu summon appearance.theme` gaat direct naar de themakiezer, `omarchy menu toggle system` opent het systeemmenu en sluit het weer als het al open is, en `omarchy menu close` ruimt het op.
+Het Omarchy-menu is ook scriptbaar, wat handig is voor je eigen sneltoetsen. `omarchy menu` opent het bij de root, en je kunt rechtstreeks naar elk punt in de boom springen door het te benoemen: `omarchy menu summon theme` gaat direct naar de themakiezer, `omarchy menu toggle system` opent het systeemmenu en sluit het weer als het al open is, en `omarchy menu close` ruimt het op.
 
 ### Diagnostiek
 
-Voer `omarchy debug --no-sudo --print` uit om diagnostiek af te drukken en `/tmp/omarchy-debug.log` te schrijven zonder sudo-prompt. Zie [probleemoplossing](50-troubleshooting.md) voor meer informatie.
+Voer `omarchy debug --no-sudo --print` uit om diagnostiek af te drukken en `/tmp/omarchy-debug.log` te schrijven zonder een sudo-prompt. Zie [probleemoplossing](50-troubleshooting.md) voor meer informatie.

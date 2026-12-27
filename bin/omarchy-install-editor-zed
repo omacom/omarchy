@@ -6,7 +6,7 @@ set -e
 
 echo "Installing Zed Editor..."
 if omarchy-hw-vm && ! omarchy-hw-pci --class 03 '8086:*' '1002:*' '10de:*' '106b:*'; then
-  omarchy-pkg-add vulkan-swrast zed omazed || exit 1
+  omarchy-pkg-add-curated vulkan-swrast zed omazed
 
   desktop_id=dev.zed.Zed.desktop
   applications="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
@@ -14,16 +14,16 @@ if omarchy-hw-vm && ! omarchy-hw-pci --class 03 '8086:*' '1002:*' '10de:*' '106b
     IFS=: read -ra data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
     for dir in "${data_dirs[@]}"; do
       if [[ -r $dir/applications/$desktop_id ]]; then
-        mkdir -p "$applications" || exit 1
+        mkdir -p "$applications"
         sed -e '/^\[Desktop Entry\]$/a X-Omarchy-Package-Override=true' \
           -e 's|^Exec=|Exec=env ZED_ALLOW_EMULATED_GPU=1 |' \
-          "$dir/applications/$desktop_id" >"$applications/$desktop_id" || exit 1
+          "$dir/applications/$desktop_id" >"$applications/$desktop_id"
         break
       fi
     done
   fi
 else
-  omarchy-pkg-add zed omazed || exit 1
+  omarchy-pkg-add-curated zed omazed
 fi
 
 # Apply Omarchy theme to Zed

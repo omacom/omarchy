@@ -3,8 +3,8 @@
 Omarchy themes live under `themes/<name>/` in the source tree (installed at
 `/usr/share/omarchy/themes/<name>/`), with optional user themes under
 `~/.config/omarchy/themes/<name>/`. A theme normally starts with a
-`colors.toml`; Omarchy generates the active theme files from
-`default/themed/*.tpl` when `omarchy-theme-set <name>` runs.
+[`theme.toml`](#themetoml) or just a `colors.toml`; Omarchy generates the active
+theme files from `default/themed/*.tpl` when `omarchy-theme-set <name>` runs.
 
 Beyond `colors.toml` and hand-written config overrides, a first-party theme can ship `backgrounds/` (users overlay their own via `~/.config/omarchy/backgrounds/<name>/`; the active image is the `~/.local/state/omarchy/current/background` symlink), `preview.png` for the theme switcher, `keyboard.rgb`, and a `light.mode` marker file.
 
@@ -14,9 +14,11 @@ The built-in themes' stills live in [omacom/omarchy-themes-backgrounds](https://
 
 A theme can pair a still background with a silent intro video using matching filenames: `backgrounds/0-winding-road.webp` and `backgrounds/intros/0-winding-road.mp4`. The video plays automatically at login, when switching to that theme with this background selected, and when this background is chosen within the current theme (`omarchy-theme-bg-set`, `omarchy-theme-bg-next`, the background picker, or reselecting the theme). No registration, checksum file or manual setting is needed. Supported video extensions are `mp4`, `m4v`, `mov`, `webm`, `mkv` and `avi`. Intro videos stay inside the nested `intros/` directory so the background picker does not list them as looping wallpapers. An image selected from another directory looks for its intro in that directory's own `intros/`, so a same-named custom image cannot inherit a theme's video. The built-in themes' intros live in [omacom/omarchy-themes-intros](https://github.com/omacom/omarchy-themes-intros), not in this repository, and ship as the `omarchy-themes-intros` package into these same `backgrounds/intros/` directories.
 
-Aim for a video between five and seven seconds long that opens on its scene setup and ends on the matching still. The shell provides the opening crossfade, so an added fade from black is unnecessary. OWE owns decoding, mute and the handoff back to that image. The theme picker prepares the highlighted theme's remembered intro offscreen, paused at its opening frame. OWE keeps one prepared clip and an idle renderer for up to one minute, then releases them. A theme switch also starts preparation while its templates render; OWE compares the selected video with the prepared clip before resuming it. Older OWE versions use the ordinary startup path. Hyprland and the login screen's Hyprland use a black compositor background. On a fresh login, the startup cover (`shell/startup-cover.qml`, an instance of its own that `omarchy-launch-shell` starts ahead of a session's first shell) draws the boot splash's look, the theme's background with the logo and a progress bar, above the bar and wallpaper until the bar has loaded and OWE has a moving video frame; the shell then tells it to reveal, and it fills its bar and fades out over 420 ms, showing both together. With intros disabled or unavailable, it waits for the still to be ready instead. A ten-second deadline releases the cover if a missing wallpaper or failed plugin never becomes ready. Ordinary shell restarts preload the selected still alongside the bar without mapping that login cover. Login intros use the Hyprland instance signature, so logging out and back in plays the intro again. The launcher consumes the current session before waiting up to five seconds for OWE. Shell restarts and a daemon starting after that window cannot play a delayed intro. The shell's `BackgroundSwitch` service sequences every change that involves an intro: `omarchy-theme-set` puts up its cover and hands the rest over with `omarchy-shell shell playThemeIntro`, and `omarchy-theme-bg-set` hands a whole background change over with `omarchy-shell shell switchBackground`. Each step waits on the event that allows it: the background link moves once the cover is on screen, the new still goes in under the cover before OWE starts the clip in its first-frame mode, and the cover fades once the clip is moving. An interrupted video supplies its currently playing frame as the outgoing snapshot. Rapid selections wait for the previous opening fade to finish before capturing it. Theme replacement and playback wait for the outgoing cover to decode and reach the compositor on every screen. A persistent layer holds that outgoing wallpaper until OWE hides the shell background and reports a ready video with an advancing playback position and no outgoing still transition, then crossfades it over 420 ms while applying the new bar palette. The shell retains its background service and decoded wallpaper while it is hidden, so handing the still back does not recreate them. App retints wait until the opening crossfade completes, with a three-second bound, so they do not compete with its first frames. The compositor reload waits until playback finishes because reloading Hyprland pauses video presentation. A switch superseded during its intro carries its reload over until no intro plays. Failed playback releases the pending palette, and a newer theme invalidates the older handoff. A background change uses the same cover and crossfade with the unchanged palette and no compositor reload; reselecting the background already shown plays nothing. A change to a still without an intro of its own, made while an intro plays, holds the playing frame under the cover and opens it with the ordinary slanted cut once OWE hands the desktop back. Refreshing a theme and headless setup do not trigger intros. Appearance > Animations suppresses playback along with the other animations. The `omarchy theme bg intro toggle` command can toggle intros separately.
+Aim for a video between five and seven seconds long that opens on its scene setup and ends on the matching still. The shell provides the opening crossfade, so an added fade from black is unnecessary. OWE owns decoding, mute and the handoff back to that image. The theme picker prepares the highlighted theme's remembered intro offscreen, paused at its opening frame. OWE keeps one prepared clip and an idle renderer for up to one minute, then releases them. A theme switch also starts preparation while its templates render; OWE compares the selected video with the prepared clip before resuming it. Older OWE versions use the ordinary startup path. Hyprland and the login screen's Hyprland use a black compositor background. On a fresh login, the startup cover (`shell/startup-cover.qml`, an instance of its own that `omarchy-launch-shell` starts ahead of a session's first shell) draws the boot splash's look, the theme's background with the logo and a progress bar, above the bar and wallpaper until the bar has loaded and OWE has a moving video frame; the shell then tells it to reveal, and it fills its bar and fades out over 420 ms, showing both together. With intros disabled or unavailable, it waits for the still to be ready instead. A ten-second deadline releases the cover if a missing wallpaper or failed plugin never becomes ready. Ordinary shell restarts preload the selected still alongside the bar without mapping that login cover. Login intros use the Hyprland instance signature, so logging out and back in plays the intro again. The launcher consumes the current session before waiting up to five seconds for OWE. Shell restarts and a daemon starting after that window cannot play a delayed intro. The shell's `BackgroundSwitch` service sequences every change that involves an intro: `omarchy-theme-set` puts up its cover and hands the rest over with `omarchy-shell shell playThemeIntro`, and `omarchy-theme-bg-set` hands a whole background change over with `omarchy-shell shell switchBackground`. Each step waits on the event that allows it: the background link moves once the cover is on screen, the new still goes in under the cover before OWE starts the clip in its first-frame mode, and the cover fades once the clip is moving. An interrupted video supplies its currently playing frame as the outgoing snapshot. Rapid selections wait for the previous opening fade to finish before capturing it. Theme replacement and playback wait for the outgoing cover to decode and reach the compositor on every screen. A persistent layer holds that outgoing wallpaper until OWE hides the shell background and reports a ready video with an advancing playback position and no outgoing still transition, then crossfades it over 420 ms while applying the new bar palette. The shell retains its background service and decoded wallpaper while it is hidden, so handing the still back does not recreate them. App retints wait until the opening crossfade completes, with a three-second bound, so they do not compete with its first frames. The compositor reload waits until playback finishes because reloading Hyprland pauses video presentation. A switch superseded during its intro carries its reload over until no intro plays. Failed playback releases the pending palette, and a newer theme invalidates the older handoff. A background change uses the same cover and crossfade with the unchanged palette and no compositor reload; reselecting the background already shown plays nothing. A change to a still without an intro of its own, made while an intro plays, holds the playing frame under the cover and opens it with the ordinary slanted cut once OWE hands the desktop back. When switching directly between videos, OWE keeps the shell background hidden. The slanted cut starts once OWE reports the selected video ready with no transition in progress, even when playback is paused on the first frame. Refreshing a theme and headless setup do not trigger intros. Appearance > Animations suppresses playback along with the other animations. The `omarchy theme bg intro toggle` command can toggle intros separately.
 
 A still can also have a loop under the same name in `backgrounds/loops/`, such as `backgrounds/loops/0-winding-road.mp4`. OWE plays it in the still's place, after the still's intro if it has one, and goes back to the still when animations are turned off or the machine runs on battery, since decoding a loop costs a laptop several watts. It resumes on AC power. The background link keeps naming the still, so the background picker, cycling, theme memory and the lock screen only ever see stills. A loop's first frame is its still and its last frame leads straight back into it, so it repeats without a jump. Keep the motion small and steady through the whole clip, since easing in or out at the ends reads as the picture starting and stopping. Keep a loop to twenty seconds or less, so its file stays small. Encode it as H.264 at no more than the still's size, with one keyframe per loop, no B-frames, and colour tags matching the matrix it was encoded with, so its first frame matches the still on screen. The built-in themes' loops live in [omacom/omarchy-themes-loops](https://github.com/omacom/omarchy-themes-loops), not in this repository, and ship as the `omarchy-themes-loops` package into these same `backgrounds/loops/` directories.
+
+A theme can ship a sound of about two seconds as `startup.mp3`, `startup.ogg` or `startup.wav`. It plays at login once the user turns on _Appearance > Sounds > Startup_, which is off by default. `omarchy-theme-startup-sound` waits for an audio output, plays it at a quarter of full volume and cuts it off after two and a half seconds. The Tiny desktop and cloud sessions stay silent.
 
 A built-in theme can be limited to the machines it was made for with a `hardware` file listing their top-level device-tree compatible strings, one per line (`omarchy-hw-match-device-tree`); `themes/anduril-bluechip/hardware` holds `anduril,bluechip`. `omarchy-theme-available <name>` answers for one theme; `omarchy-theme-list` and the theme picker (`omarchy-theme-switcher`) leave out a theme made for other hardware, and a theme without the file is offered everywhere. On a machine it does match, that theme is also the one a new user starts on, ahead of the region's (`omarchy-theme-default`, read by `install/user/theme.sh`). The file hides a theme and does not lock it: `omarchy theme set <name>` still applies it anywhere, and a copy in `~/.config/omarchy/themes/` is always listed.
 
@@ -29,7 +31,7 @@ A theme installed from a git repo is held to a much shorter list; see [What an i
 
 1. Copy the first-party theme from `themes/<name>/`.
 2. Overlay `~/.config/omarchy/themes/<name>/`, in full when the user wrote it and filtered when it came from a git repo, naming anything it dropped on stderr.
-3. If needed, generate `colors.toml` from `alacritty.toml`.
+3. With a `theme.toml`, let `omarchy-theme-unpack` write `colors.toml` and the rest from it. Otherwise, if needed, generate `colors.toml` from `alacritty.toml`.
 4. Run `omarchy-theme-set-templates` to render templates into the staging
    theme.
 5. Move the staging theme into `~/.local/state/omarchy/current/theme`, write
@@ -44,9 +46,9 @@ User templates in `~/.config/omarchy/themed/*.tpl` are processed before the
 built-in templates. If a user template has the same output filename as a
 built-in template, the built-in output is skipped.
 
-After activation, `omarchy-theme-set` retints what is on screen first: the terminals and the programs inside them (`visible_theme_commands`), plus the Hyprland reload when no background intro is playing (an intro reloads after playback). Those run in parallel and the command waits for them. The rest of the apps — GTK, the browser policy, editors, agents, the keyboard backlight (`other_theme_commands`) — then retint in parallel, followed by the `theme-set` hook (`~/.config/omarchy/hooks/theme-set*`, theme name in `$1`). During an intro they wait for its reveal first.
+After activation, `omarchy-theme-set` retints what is on screen first: the terminals and the programs inside them (`visibleThemeCommands`), plus the Hyprland reload when no background intro is playing (an intro reloads after playback). Those run in parallel and the command waits for them. The rest of the apps — GTK, the browser policy, editors, agents, the keyboard backlight (`otherThemeCommands`) — then retint in parallel, followed by the `theme-set` hook (`~/.config/omarchy/hooks/theme-set*`, theme name in `$1`). During an intro they wait for its reveal first.
 
-A switch from the theme picker, the menu or a script does not wait for that second group: the command returns and the group finishes in the background, writing its output to `~/.local/state/omarchy/theme-set.log` and naming any retint that failed in a notification. Run in a terminal, or with `OMARCHY_THEME_WAIT=1`, it waits for everything and reports failures on stderr, so a browser policy update can ask for a sudo password there. A systemd service or timer that sets the theme should set `OMARCHY_THEME_WAIT=1` as well: when a oneshot unit finishes, systemd stops whatever is left in its cgroup, and the background group with it. A failed retint never changes the exit status. Batches from quick successive switches run one at a time, and a batch whose theme was replaced before it got its turn skips the retints (its hook still runs), so an older theme's slow write can't land after a newer one. Making a new app follow theme changes means adding its restart/retint command to one of the two lists in `bin/omarchy-theme-set`. Runs serialize on a `flock`, so scripted theme changes queue instead of racing.
+A switch from the theme picker, the menu or a script does not wait for that second group: the command returns and the group finishes in the background, writing its output to `~/.local/state/omarchy/theme-set.log` and naming any retint that failed in a notification. Run in a terminal, or with `OMARCHY_THEME_WAIT=1`, it waits for everything and reports failures on stderr, so a browser policy update can ask for a sudo password there. A systemd service or timer that sets the theme should set `OMARCHY_THEME_WAIT=1` as well: when a oneshot unit finishes, systemd stops whatever is left in its cgroup, and the background group with it. A failed retint never changes the exit status. Batches from quick successive switches run one at a time, and a batch whose theme was replaced before it got its turn skips the retints (its hook still runs), so an older theme's slow write can't land after a newer one. Making a new app follow theme changes means adding its restart/retint command to one of the two lists in `cmd/omarchy-theme/set.go` (`visibleThemeCommands` or `otherThemeCommands`). Runs serialize on a `flock`, so scripted theme changes queue instead of racing.
 
 Last, it starts `omarchy-theme-set-herdr-machines` detached. That command sets the same theme on every enabled `herdr machine list` target that runs Omarchy, over SSH inside the remote's live Hyprland session, and logs each machine's result to `~/.local/state/omarchy/theme-set-herdr-machines.log`. Sync is off by default. The `herdr-theme-sync` toggle turns it on, and a machine only sends and accepts themes while it is on. A mirrored change carries `OMARCHY_THEME_SYNC_FROM`, so the receiving machine never sends it on.
 
@@ -58,6 +60,99 @@ A theme switch only replaces that file: it never contacts Herdr, touches its `se
 
 The helper holds the theme-switch staging lock while it reads and publishes, so a queued run can't publish an older palette. A palette with unresolved or invalid colors keeps the last good theme and skips without failing the switch.
 
+## `theme.toml`
+
+A theme can be one `theme.toml`, light and dark included, with only its graphics beside it: `backgrounds/`, `preview.png` and the like. `omarchy-theme-set` has `omarchy-theme-unpack` check it and write the files described below, so nothing that reads those has to know about it. When a theme has one, every file Omarchy would otherwise generate comes from it alone, and a `colors.toml`, `shell.toml` or `hyprland.lua` beside it is ignored. A theme that should also work on an older Omarchy can ship both.
+
+```toml
+[theme]
+name = "Tokyo Night"
+mode = "dark"
+
+[hyprland]
+gaps_out = 12
+rounding = 12
+active_border = "accent magenta 45deg"
+
+[hyprland.shadow]
+range = 18
+color = "darker_background"
+
+[hyprland.animations.windows]
+speed = 3.5
+curve = [0.25, 0.46, 0.45, 0.94]
+style = "popin 87%"
+
+[terminal]
+opacity = 0.92
+blur = true
+
+[shell.menu]
+selected_background = "accent"
+
+[branding]
+about = "logo.svg"
+
+[cursors]
+name = "Monolith"
+
+[dark.colors]
+background = "#1a1b26"
+foreground = "#a9b1d6"
+accent = "#7aa2f7"
+magenta = "#bb9af7"
+# and the rest of the palette
+
+[light.colors]
+background = "#e1e2e7"
+foreground = "#3760bf"
+accent = "#2e7de9"
+magenta = "#9854f1"
+# and the rest of the palette
+
+[light.terminal]
+opacity = 0.98
+```
+
+| Section | What it sets |
+| --- | --- |
+| `[theme]` | `name`, `author` and `description`, and the `mode` to start in, `light` or `dark` |
+| `[colors]` | The palette, with the keys of [`colors.toml`](#colorstoml) but `mode`, which goes in `[theme]` |
+| `[hyprland]` | `layout`, the default for workspaces (`tiling`, `scrolling` or `floating`), `gaps_in`, `gaps_out` (one number, or top, right, bottom and left), `border_size`, `rounding`, `rounding_power` (1 cuts the corners off, 2 rounds them, higher is squarer), `active_border` and `inactive_border` (colors and an angle), `active_opacity`, `inactive_opacity` and `fullscreen_opacity` (0.2 to 1), `dim_inactive`, `dim_strength` |
+| `[hyprland.blur]` | `enabled`, `size`, `passes`, `noise`, `contrast`, `brightness`, `vibrancy`, `vibrancy_darkness`, `ignore_opacity` |
+| `[hyprland.shadow]` | `enabled`, `range`, `render_power`, `scale`, `color`, `color_inactive`, `offset` (two numbers) |
+| `[hyprland.groupbar]` | `enabled`, `render_titles`, `scrolling`, `font_size`, `height`, `indicator_height`, `indicator_gap`, `gaps_in`, `gaps_out`, `gradients`, `gradient_rounding`, `gradient_round_only_edges`, `text_color`, `text_color_inactive`, `active_color`, `inactive_color` |
+| `[hyprland.animations]` | One entry per Hyprland animation: `false`, or a table with `speed`, `curve` (four numbers, or a curve Omarchy has) and optionally `style`. An angle's `loop` style isn't taken, since it draws every frame even when nothing moves |
+| `[terminal]` | `opacity` (0 to 1) and `blur`, for all four terminals |
+| `[shell.<section>]` | What [`shell.toml`](#surface-tokens) sets, over the generated values, with `_` for `-` |
+| `[keyboard]`, `[browser]` | `color`, for the keyboard's lights and the browser's toolbar |
+| `[branding]` | `about` and `screensaver`, each a text file, PNG or SVG in the theme |
+| `[cursors]` | `name`, a cursor set to use |
+| `[neovim]` | `plugin`, `colorscheme` and `options`, for a theme of your own |
+| `[vscode]` | `theme` and `extension`, for a theme of your own |
+
+A color is `#rrggbb`, `#rrggbbaa`, `rgb(rrggbb)`, `rgba(rrggbbaa)` or a key from `[colors]`. The palette itself loses its alpha, as most apps take only `#rrggbb`.
+
+Sections at the top hold for both modes, and `[light.*]` and `[dark.*]` go over them, whichever section it is. A theme has a mode when it has colors for it, and `mode` in `[theme]` says which to start in. One with a single palette just has `[colors]` and needs no `mode`, as its background tells. Wallpapers for one mode go in `backgrounds/light/` or `backgrounds/dark/`, and the others are used in both. `omarchy theme mode light` switches, and the choice holds for every theme that has both.
+
+### In place of the user's own
+
+The layout, cursors and branding are things a user picks too. A theme's show while it is on, and theirs are back with the next theme.
+
+- **Layout:** `omarchy-theme-set-layout` sets the default, so a workspace with windows on it keeps the layout it has. Layouts saved for single workspaces are put aside and come back too. A default the user picks while the theme is on stays theirs.
+- **Cursors:** `name` is a set from `omarchy cursors list`. A theme can also bring its own in a `cursors/` folder, laid out as [a set](#drawing-a-set) is, and then needs no name. It is held to the same checks, so a theme from a git repo can ship one. A set that is missing or broken leaves the user's in use, and an account that never picked one is left alone.
+- **Branding:** `omarchy-branding-file` tells About and the screensaver what to show. Branding the user has set always comes first, and the theme's only replaces Omarchy's own. Pictures are turned into text with `omarchy media ascii`, and control characters are left out, since the text is printed in a terminal.
+
+### Terminals
+
+`[terminal]` applies to Alacritty, Foot, Ghostty and Kitty alike. What it leaves out is left to the user's own terminal config and Appearance > Window Transparency. An `opacity` it sets adds to the fade Glassy puts on the whole window. `blur = true` also turns on Hyprland's blur, unless `[hyprland.blur]` sets `enabled` itself, and the rest of `[hyprland.blur]` says how it looks. Foot reads blur only at launch, so a change to it shows in new windows.
+
+### Checks
+
+A mistake or a setting this version doesn't know is reported and left out, and the rest still applies. `omarchy agent look theme <dir>` reports them without applying the theme, for the mode in use or the one named with `--mode`. A file that isn't TOML is refused and the current theme stays, and so is one whose `[colors]` lack a background or foreground.
+
+All of it is data, so a theme installed from a git repo may ship it, apart from `[neovim]` and `[vscode]`: those name plugins, which run code. New Hyprland settings are added in `omarchy-theme-unpack`, with a check of their own. A key added to `shell.toml` works without a change there.
+
 ## What an installed theme may not ship
 
 `themes/<name>/` in this repo is Omarchy's own code and is trusted. So is a theme the user wrote by hand in `~/.config/omarchy/themes/<name>/`: it is their machine and their file, and both stage in full.
@@ -68,9 +163,9 @@ The helper holds the theme-switch staging lock while it reads and publishes, so 
 - `alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf` — each names the program the terminal launches
 - `vscode.json` — names the extension `omarchy-theme-set-vscode` installs, and a VS Code extension is arbitrary JavaScript
 
-Symlinks are dropped with them, at any depth; in a cloned theme they point wherever the theme author chose. Everything a cloned theme ships that is colour is kept, including files Omarchy would otherwise have generated — `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, `keyboard.rgb` and the rest — so a theme can still say exactly how it wants each app to look. What is dropped gets generated from `default/themed/*.tpl` instead, and is named on stderr.
+Symlinks are dropped with them, at any depth; in a cloned theme they point wherever the theme author chose. Everything a cloned theme ships that is colour is kept, including files Omarchy would otherwise have generated — `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, `keyboard.rgb` and the rest — so a theme can still say exactly how it wants each app to look. What is dropped gets generated from `default/themed/*.tpl` instead, and is named on stderr. With a [`theme.toml`](#themetoml), those files are generated from it too.
 
-A denylist is only right while it is maintained. Adding a template for another terminal, or for another editor that loads Lua, means adding it to `INSTALLED_THEME_DENIED` in `bin/omarchy-theme-set`; `test/shell.d/theme-staging-test.sh` fails on any `default/themed/*.tpl` whose output is recorded as neither code nor colour, so a new template cannot be added without that decision being made.
+A denylist is only right while it is maintained. Adding a template for another terminal, or for another editor that loads Lua, means adding it to `installedThemeDenied` in `cmd/omarchy-theme/set.go`; `test/shell.d/theme-staging-test.sh` fails on any `default/themed/*.tpl` whose output is recorded as neither code nor colour, so a new template cannot be added without that decision being made.
 
 A theme predating `colors.toml` is not left without a palette: its `alacritty.toml` is read through `omarchy-theme-colors-from-alacritty` into a scratch directory and only the resulting `colors.toml` is staged, so the colors survive and the terminal config does not.
 
@@ -80,9 +175,7 @@ What this does not cover: a theme distributed as an archive rather than a git re
 
 ## `colors.toml`
 
-`colors.toml` provides the palette keys used by templates. Keys are grouped
-semantic-first: accent/selection/muted, then the backgrounds, then the
-foregrounds, then the named colors:
+`colors.toml` provides the palette keys used by templates. They are grouped semantic-first: accent/selection/muted, then the backgrounds, then the foregrounds, then the named colors:
 
 ```toml
 mode = "dark"
@@ -211,6 +304,60 @@ The running shell reads `shell.toml` into two QML singletons:
 
 - `Color` for palette and surface roles like `Commons.Color.menu.border`.
 - `Style` for controls, spacing, font scale, corner radius, and bar sizing.
+
+### Surface fills
+
+`background` in `[menu]` and `[popups]`, and `selected-background` in `[menu]`, accept either a solid color or a 2–10 stop gradient in the same space-separated syntax as shell borders:
+
+```toml
+[menu]
+background = "#111827 #312e81 25deg"
+background-alpha = 0.95
+selected-background = "#7c3aed #2563eb 0deg"
+selected-background-alpha = 0.35
+```
+
+Stops are spread evenly. `0deg` runs left to right and `90deg` runs top to bottom. The alpha companion multiplies every stop's own alpha. The menu, app grid, clipboard, emoji picker and reminders share the card fill, and all but reminders share the selected-item fill. `[popups]` covers the bar panels, popup cards, and the tray and dock menus; dropdown lists stay solid. Anything that can only take a solid color uses the first stop.
+
+### Surface shadows
+
+Outer shell cards can opt into one shadow per surface section. Shadows are off by default, so existing themes keep their appearance. Set `shadow-alpha` above zero to enable a shadow; setting only its color or geometry does not enable it.
+
+```toml
+[popups]
+shadow-color    = "#000000"
+shadow-alpha    = 0.35
+shadow-blur     = 24
+shadow-spread   = 0
+shadow-offset-x = 0
+shadow-offset-y = 6
+```
+
+| Section | Surfaces |
+| --- | --- |
+| `[popups]` | Bar panels, popup cards, dock menus, dropdown lists, confirmation dialogs, OSD, and the Wi-Fi QR canvas |
+| `[menu]` | Menu, app grid, clipboard, emoji picker, and reminders |
+| `[notifications]` | Notification toasts only, not cards embedded in notification history |
+| `[tooltip]` | Bar tooltips and panel/button tooltips |
+| `[polkit]` | Authentication dialog card |
+| `[lock]` | Password field card, including the lock preview |
+
+The bar itself, ordinary controls and rows, fullscreen scrims, wallpaper, image picker, and cardless speed-test overlay do not receive shadows. `[bar]` shadow keys have no effect.
+
+| Key | Default | Accepted range |
+| --- | --- | --- |
+| `shadow-color` | `"#000000"` | One solid color or color-role reference; no gradients |
+| `shadow-alpha` | `0` | 0–1, multiplied by any alpha in the color |
+| `shadow-blur` | `24` | 0–128 logical pixels |
+| `shadow-spread` | `0` | −64–64 logical pixels; negative values contract the shadow |
+| `shadow-offset-x` | `0` | −128–128 logical pixels; positive moves right |
+| `shadow-offset-y` | `6` | −128–128 logical pixels; positive moves down |
+
+Sizes are logical pixels, independent of the font and spacing scale. Finite values are clamped to these bounds, malformed ones use the defaults, and an invalid color falls back to black. Colors take the border solid-color syntax, named Qt colors, roles such as `accent`, and references such as `"menu.text"`.
+
+A shadow never shows through a translucent card. It meets the card along the theme's corner shape, but its own corners are always round, which only shows with little or no blur. Popup cards and bar tooltips are windows of their own, so they reserve transparent, click-through room for the blur; near a screen edge the compositor may slide the window inward to fit it. Elsewhere a shadow is cut off at the edge of the window or screen it is drawn in. Notifications stay 8px apart, so a shadow can darken a translucent neighbor.
+
+Plugin authors can set `shadowSection: "popups"` on an outer `BorderSurface`. A card that clips its content needs a sibling `Loader` with a `SurfaceShadow` instead, as in `KeyboardPanel.qml`.
 
 ### Borders
 
@@ -400,9 +547,68 @@ Switching themes needs no retint for the palette. The first Qt process to start 
 
 The icon theme lives in the config rather than the theme, so `omarchy-theme-set-qt` writes `Adwaita`, the icons every theme uses as GTK does, into `.theme.iconTheme` on each switch, leaving the rest of the file alone. That write also makes running apps reload their icons. Native file dialogs are delegated to the XDG desktop portal (`misc.dialogTheme`), and `config/xdg-desktop-portal/hyprland-portals.conf` sends the file chooser to Files (`folio chooser`), falling back to the GTK one where Files doesn't provide it, so Qt and GTK apps alike get Files' Open and Save dialogs.
 
+## A theme's own icons, screensaver and fonts
+
+A theme can hold an `icons/` folder, laid out as an icon set, as it can hold [cursors](#in-place-of-the-users-own). It is used in place of the picked set while the theme is on, and the pick is kept and comes back with the next theme. Nothing is mixed: an app the theme draws no icon for shows its packaged one. They are only pictures, so a theme from a git repo can ship them, without its symlinks.
+
+A `screensaver/` folder is shown in place of the picked screensaver in the same way. It has no code to run either, only a shader or a movie: [screensavers.md](screensavers.md#a-themes-own) says what goes in it.
+
+A `fonts/` folder holds the fonts the theme's `shell.toml`, or `[shell.font]` and `[shell.bar]` in its `theme.toml`, name, as a file name alone. The shell loads them from there, so nothing is installed, and the terminal keeps the font its user picked. In `shell.toml`:
+
+- `[font]` `family` is the font's own name, and letters the bar, menus, panels and notifications. `file` is the font file that holds it, which does nothing without `family` and is left out for a font already on the system.
+- `[bar]` `icon-file` draws the bar's icons, at the code points the bar already uses. One it lacks stays as it is. With glyphs 14 pixels across on a grid of 16, `icon-size = 14` and `icon-font = 16` show them pixel for pixel.
+
+A theme kept in one `theme.toml`, which [takes the place of `colors.toml`](#themetoml), has the same settings there with underscores:
+
+```toml
+[shell.font]
+family = "Chicago"
+file = "Chicago.ttf"
+
+[shell.bar]
+icon_file = "icons.ttf"
+```
+
+## Mouse cursors
+
+`omarchy cursors set <name>` selects a directory under `default/cursors/sets/` or `~/.config/omarchy/cursors/`. Built-in names are reserved. A new account starts on Kite: `install/user/theme.sh` writes the pick before it sets the first theme. Migration `1798081780.sh` picks it for older accounts that had no pick. Without a pick, Omarchy leaves cursor settings alone. Adwaita uses the installed `adwaita-cursors` directly. _Appearance > Cursors > Choose_ uses the image picker with previews rendered in the current colors. `omarchy cursors install <git-url>` takes a shallow snapshot, strips `omarchy-` and `-cursors` from the repository name, validates and renders it before publishing, and refuses to overwrite a set. Remove and reinstall to replace a snapshot. Removing the set in use goes back to Kite.
+
+XCursor themes installed by packages or by hand (`~/.local/share/icons`, `~/.icons`, `/usr/local/share/icons`, `/usr/share/icons`, first match wins) are listed too, by directory name, and published under that name without recoloring. Only plain names (`[A-Za-z0-9][A-Za-z0-9._+-]`, up to 100 characters) are offered, because the name reaches `hyprctl eval`, the Lua session environment and child environments. A name that matches an Omarchy set, `default` and Omarchy's own renders are skipped. Their previews come from their own XCursor files, read with size and bounds limits. If the theme is uninstalled later, the next refresh falls back to Adwaita and keeps the pick.
+
+### Drawing a set
+
+Start with Kite. The original artwork for Kite, Arcade and Monolith lives in their SVG templates, released under this repository's MIT license. Each set has a flat `cursors.toml`. Keys are the standard cursor names in `default/cursors/render.py`. Coordinates are zero-based on a 24 × 24 canvas. A static shape gives its hotspot. An animation adds its frame duration in milliseconds and frame count.
+
+```toml
+default = [3, 2]
+wait = [12, 12, 90, 8]
+```
+
+This example takes `default.svg.tpl` and `wait-0.svg.tpl` through `wait-7.svg.tpl`. The default shape is required. A missing shape uses the corresponding system Adwaita image or the set's default. Legacy X11 and toolkit names link to their matching shapes.
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M3 2L20 14L12 14L7 21Z" fill="{{ body }}" stroke="{{ edge }}" stroke-width="2"/>
+  <path d="M3 2L12 14L7 21Z" fill="{{ accent }}"/>
+</svg>
+```
+
+- Use ASCII and up to 32 direct paths per SVG. Spell out each absolute command (`M L H V Q C Z`) with space-separated numbers of at most two integer and two fractional digits. Each path gets up to 4096 characters of data.
+- Give every path a fill. Paint is `none`, `{{ body }}`, `{{ edge }}`, `{{ accent }}` or a color of its own as lowercase `#rrggbb`. Strokes have round joins and caps, with width 1 through 6.5 in half steps. Optional attributes are `transform="rotate(90 12 12)"` with an integer angle and `shape-rendering="crispEdges"` for pixel art.
+- The renderer rebuilds the SVG using only those elements and values before handing it to librsvg and Cairo. It rejects declarations, entities, references, scripts, empty frames, links, subdirectories and extra files. Optional documentation files are `README.md`, `LICENSE` and `LICENSE.md`. The limits are 68 files, 16 KiB each, 64 total frames, 16 per shape and 40–1000 ms per frame.
+- The body and outline use foreground and background with a minimum contrast ratio of 7 to 1. A lower-contrast palette gets a near-black and white pair with the same polarity. The accent moves toward the body color until small marks against the outline have at least 4.5 to 1 contrast.
+
+### Publication and reload
+
+The choice in `~/.local/state/omarchy/current/cursors.name` and the rendered name in `cursors.theme` are replaced by rename under `.cursors.lock`. `omarchy-theme-set-cursors` reads the choice after taking the lock, in the deferred retint batch or during headless setup. A broken selection restores Adwaita for that run and keeps the pick for a later repair. Theme changes never select a set.
+
+The renderer writes premultiplied XCursor images at 24, 32, 48, 64 and 96 px under `$XDG_DATA_HOME/icons` (normally `~/.local/share/icons`). A digest of the renderer, resolved colors, metadata and drawings names the finished directory, so clients that cache by theme name see a new name on recolor. Publication is a single directory rename. The last 16 renders are kept.
+
+Hyprland reads the rendered name at login. Live application uses `hyprctl setcursor` and `hl.env`, GNOME interface cursor settings, D-Bus and systemd activation variables, and XWayland resources when `xrdb` is available. The launcher rereads the name for new processes, including Qt clients. When Flatpak is installed, a per-user override sets the cursor theme and size and supplies a search path through the existing read-only host icon mounts unless one is already configured. No additional filesystem permission is needed. Flatpak doesn't mount `~/.icons`, so an app without home access shows its fallback cursor for a theme that lives only there; move the theme to `~/.local/share/icons` to cover those apps. Already-running clients that cache images or inherited environment variables may need a relaunch.
+
 ## App icons
 
-The launcher and dock show an **icon set**: a directory of app icons, picked on its own with `omarchy icons set <name>` or _Appearance > Icons_, which opens the picker the theme switcher uses over one large preview per set (`omarchy-icons-switcher`). A set and a theme are separate choices. The set says what each icon looks like, the theme says which colors it is drawn in, and a theme ships no icons of its own.
+The launcher and dock show an **icon set**: a directory of app icons, picked on its own with `omarchy icons set <name>` or _Appearance > Icons > Choose_, which opens the picker the theme switcher uses over one large preview per set (`omarchy-icons-switcher`). A set and a theme are separate choices. The set says what each icon looks like, and the theme says which colors it is drawn in. A theme that [brings its own icons](#a-themes-own-icons-screensaver-and-fonts) shows those in the set's place.
 
 Each file in a set is named after the `Icon=` of the desktop entry it is for, so a set may draw any app:
 
@@ -415,12 +621,12 @@ A titlebar shows the icon its window's desktop entry names in `X-Omarchy-Titleba
 
 | Set | Where | What it draws |
 |-----|-------|---------------|
-| `papercraft` (the default) | `icons/papercraft/` | Omarchy's own apps (Files, Omacut, Omasnap, Hype, Omawrite, Omacalc, Gliff, Plain, Monologue, Signed, Fantasi, Flowtunes and Game Vibes), the launcher's Terminal, Browser, Agent and Activity Monitor (btop), the launchers signing in to an agent, installing a harness, or setting up a local model adds (Claude Code, Codex, Grok Build, every other harness, and every local model vendor, each with a `-logo` drawing for its floating titlebar), the desktop AI apps (Amp Desktop, Antigravity, ChatGPT, Claude Desktop, Grok Build, Grok Bot, Herdr's desktop app, Hermes, LM Studio, OpenClaw, OpenCode Desktop, Perplexity and T3 Code), the other apps a fresh install puts in the launcher (Image Viewer, Media Player, Media Viewer, Document Viewer, Disks, Print Settings, CUPS, Fcitx, Limine Snapper Restore, Foot, Neovim, Pinta, the full LibreOffice suite, Aether, LocalSend, Obsidian, Superwhisper, Herdr, cliamp and disktree), and the apps known by their logos: Google Chrome, Chromium, Signal, Slack, 1Password, Tailscale, Vim, the default web apps (Basecamp, HEY, Discord, WhatsApp, X, YouTube, Spotify, Netflix, Zoom, and Google Contacts, Maps, Messages and Photos, and China's Bilibili, Weibo and Amap, with Qwen and DeepSeek drawn by their harnesses' icons), and the optional installs Omarchy offers (Firefox, Brave, Brave Origin, Microsoft Edge, Zen Browser, Ladybird, VS Code, Zed, Sublime Text, Helix, Emacs, Alacritty, Ghostty, Kitty, Dropbox, Bitwarden, Notion, Docker, DingTalk, Microsoft 365 web apps, Kdenlive, Moonlight, OBS Studio, RAWmakase, the Spotify app, WeChat, Steam, RetroArch, Minecraft, Battle.net, Lutris, Heroic, GeForce NOW, Xbox Cloud Gaming and Windows). Herdr's desktop app and the other GUI AI apps are their marks on their own, as the terminal window is for the CLI harnesses and local models. A logo keeps its own shape and takes the theme's colors: the logo in the main color, and its details and what it leaves open pale, as the white in the logos themselves; the highlight is left to the rest of the set. The intent is that everything Omarchy launches with or offers to install has an icon in the set. |
+| `papercraft` (the default) | `icons/papercraft/` | Omarchy's own apps (Files, Omacut, Omasnap, Hype, Omawrite, Omacalc, Gliff, Plain, Monologue, Signed, Fantasi, Flowtunes and Game Vibes), the launcher's Terminal, Browser, Agent and Activity Monitor (btop), the launchers signing in to an agent, installing a harness, or setting up a local model adds (Claude Code, Codex, Grok Build, every other harness, and every local model vendor, each with a `-logo` drawing for its floating titlebar), the desktop AI apps (Amp Desktop, Antigravity, ChatGPT, Claude Desktop, Grok Build, Grok Bot, Herdr's desktop app, Hermes, LM Studio, Muse, OpenClaw, OpenCode Desktop, Perplexity and T3 Code), the other apps a fresh install puts in the launcher (Image Viewer, Media Player, Media Viewer, Document Viewer, Disks, Print Settings, CUPS, Fcitx, Limine Snapper Restore, Foot, Neovim, the full LibreOffice suite, Aether, LocalSend, Obsidian, Superwhisper, Herdr, cliamp, disktree and Google Services), and the apps known by their logos: Google Chrome, Chromium, Signal, Slack, 1Password, Tailscale, Vim, the default web apps (Basecamp, HEY, Discord, WhatsApp, X, YouTube, Spotify, Netflix, Zoom, Google Maps, and China's Bilibili, Weibo and Amap, with Qwen and DeepSeek drawn by their harnesses' icons), and the optional installs Omarchy offers (Firefox, Brave, Brave Origin, Microsoft Edge, Zen Browser, Ladybird, VS Code, Zed, Sublime Text, Helix, Emacs, Alacritty, Ghostty, Kitty, Dropbox, Bitwarden, Notion, Docker, DingTalk, the other Google web apps, Microsoft 365 web apps, Kdenlive, Moonlight, OBS Studio, RAWmakase, the Spotify app, WeChat, Steam, RetroArch, Minecraft, Battle.net, Lutris, Heroic, GeForce NOW, Xbox Cloud Gaming and Windows). Herdr's desktop app and the other GUI AI apps are their marks on their own, as the terminal window is for the CLI harnesses and local models. A logo keeps its own shape and takes the theme's colors: the logo in the main color, and its details and what it leaves open pale, as the white in the logos themselves; the highlight is left to the rest of the set. The intent is that everything Omarchy launches with or offers to install has an icon in the set. |
 | `arcade` | `icons/arcade/` | The same apps as Papercraft, as 8-bit pixel art on a 16 by 16 grid, in the theme's colors. An example of a second look to switch to. |
 | `original` | nowhere; it is the set with nothing in it | Nothing, so every app shows the icon its package installed. |
 | the user's own | `~/.config/omarchy/icons/<name>/` | Whatever it holds. Written by hand, or cloned by `omarchy icons install <git url>`, which names the set after the repo without a leading `omarchy-` and a trailing `-icons`. |
 
-A set draws only what it holds; an app it has no file for shows its packaged icon. A user's set with the name of a built-in one is laid over it icon by icon, so `~/.config/omarchy/icons/papercraft/plain.svg.tpl` redraws just Plain in the default set, and a finished `.svg` there replaces the built-in template of that name. `omarchy icons list` lists the sets, `omarchy icons current` names the one in use (`~/.local/state/omarchy/current/icons.name`; the default until one is picked), and `omarchy icons remove` deletes one of the user's, falling back to the default when it was in use. Custom sets are handled the way custom themes are: `omarchy icons install` clones a git repo into `~/.config/omarchy/icons/` (through a staging dir, so a clone that fails leaves the set that was there; it replaces only a set it cloned before that holds no work of the user's own (uncommitted or stashed changes, or commits no remote has, on a branch or a detached `HEAD`), and refuses one the user wrote or linked in), `omarchy icons extras` lists the cloned ones, and `omarchy icons update` (_Update > Extra Icons_) pulls them and draws the set in use again. The default set is not a package of its own; it ships in `icons/` with the rest of Omarchy.
+A set draws only what it holds; an app it has no file for shows its packaged icon. A user's set with the name of a built-in one is laid over it icon by icon, so `~/.config/omarchy/icons/papercraft/plain.svg.tpl` redraws just Plain in the default set, and a finished `.svg` there replaces the built-in template of that name. `omarchy icons list` lists the sets, `omarchy icons current` names the one in use (`~/.local/state/omarchy/current/icons.name`; the default until one is picked), and `omarchy icons remove` deletes one of the user's, falling back to the default when it was in use. Custom sets are handled the way custom themes are: `omarchy icons install` clones a git repo into `~/.config/omarchy/icons/` (through a staging dir, so a clone that fails leaves the set that was there; it replaces only a set it cloned before that holds no work of the user's own (uncommitted or stashed changes, or commits no remote has, on a branch or a detached `HEAD`), and refuses one the user wrote or linked in), `omarchy icons extras` lists the cloned ones, and `omarchy icons update` (_Appearance > Icons > Update_) pulls them and draws the set in use again. The default set is not a package of its own; it ships in `icons/` with the rest of Omarchy.
 
 A set shows in the picker by its `preview.png` (or `.jpg`, `.jpeg`, `.webp`), 2560 by 1440 in full color for the built-in ones, as a theme's preview is, with the icons kept to the middle since the picker fills its frame and crops the sides; the user's goes ahead of the built-in set of its name. A set that came without one gets a sheet of its icons drawn in the current theme by `omarchy-icons-preview`, cached under `~/.cache/omarchy/icons-selector/` until an icon of the set or a color of the theme changes. The built-in previews are drawn the same way, in Tokyo Night: `omarchy-icons-preview icons/<set> icons/<set>/preview.png themes/tokyo-night`. Original's shows the apps' own icons.
 
@@ -443,7 +649,7 @@ The icons don't use palette keys directly, because a key means different things 
 | `icon_contrast` | what stands out most on the paper: `icon_shadow` in a dark theme, `foreground` in a light one |
 | `icon_red`, `icon_orange` | `red` and `orange`, whatever their hue; drawn from the accent's strength when the theme has none |
 
-A theme picks any role itself by setting it in `colors.toml` (for example `icon_mark = "#bb9af7"`); that is all a theme says about icons. Any theme gets a best guess, a custom one that only sets its accent, background and foreground included: colors written as `rgb()`, `rgba()`, `0xAARRGGBB` or `#rrggbbaa` are read as `#rrggbb`; a neutral the palette leaves out, or sets to the same color as its neighbor, is mixed from the background and foreground; and a palette that names no hues of its own gets its accent turned 40 degrees for the highlight. Under a theme whose background, foreground or accent can't be read as a color, templates are not drawn and those apps show their packaged icons; a set's finished `.svg` icons still show.
+A theme picks any role itself by setting it in `colors.toml` (for example `icon_mark = "#bb9af7"`); a theme can also [bring icons of its own](#a-themes-own-icons-screensaver-and-fonts). Any theme gets a best guess, a custom one that only sets its accent, background and foreground included: colors written as `rgb()`, `rgba()`, `0xAARRGGBB` or `#rrggbbaa` are read as `#rrggbb`; a neutral the palette leaves out, or sets to the same color as its neighbor, is mixed from the background and foreground; and a palette that names no hues of its own gets its accent turned 40 degrees for the highlight. Under a theme whose background, foreground or accent can't be read as a color, templates are not drawn and those apps show their packaged icons; a set's finished `.svg` icons still show.
 
 ## Adding or overriding theme files
 

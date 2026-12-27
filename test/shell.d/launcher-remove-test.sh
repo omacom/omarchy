@@ -22,7 +22,7 @@ SCRIPT
 
 write_fake_command omarchy-webapp-remove web
 write_fake_command omarchy-tui-remove tui
-write_fake_command omarchy-launch-floating-terminal-with-presentation terminal
+write_fake_command omarchy-remove-app remove
 
 cat >"$tmp_dir/bin/omarchy-notification-send" <<'SCRIPT'
 #!/bin/bash
@@ -84,10 +84,10 @@ export XDG_DATA_DIRS="$tmp_dir/system"
 native_output="$("$ROOT/bin/omarchy-remove-launcher-entry" native.desktop Native)"
 aliens_output="$("$ROOT/bin/omarchy-remove-launcher-entry" aliens.desktop Aliens)"
 
-# The uninstall terminal is left running on its own, so its log line lands
+# The uninstall is left running on its own, so its log line lands
 # after the command returns.
 for _ in {1..50}; do
-  grep -q '^terminal:' "$TEST_LOG" && break
+  grep -q '^remove:' "$TEST_LOG" && break
   sleep 0.1
 done
 
@@ -99,11 +99,11 @@ pass "launcher remove routes web apps by desktop name"
 [[ ${lines[1]} == "tui:false:Docker" ]] || fail "launcher remove routes TUIs by desktop name" "${lines[1]}"
 pass "launcher remove routes TUIs by desktop name"
 
-[[ ${lines[2]} == "terminal::echo Uninstalling Native...; sudo pacman -Rns native-pkg" ]] || fail "launcher remove opens package uninstall flow" "${lines[2]}"
+[[ ${lines[2]} == "remove::Native omarchy-pkg-drop native-pkg" ]] || fail "launcher remove opens package uninstall flow" "${lines[2]}"
 pass "launcher remove opens package uninstall flow"
 
-[[ $native_output == "terminal" ]] || fail "launcher remove announces an uninstall that needs a terminal" "$native_output"
-pass "launcher remove announces an uninstall that needs a terminal"
+[[ $native_output == "terminal" ]] || fail "launcher remove announces an uninstall that asks for a password" "$native_output"
+pass "launcher remove announces an uninstall that asks for a password"
 
 [[ -z $aliens_output ]] || fail "launcher remove deletes user-owned desktop files without a terminal" "$aliens_output"
 pass "launcher remove deletes user-owned desktop files without a terminal"
@@ -147,31 +147,34 @@ Name=Zed
 X-Omarchy-Package-Override=true
 Exec=env ZED_ALLOW_EMULATED_GPU=1 zeditor %U
 DESKTOP
-cat >"$tmp_dir/bin/sudo" <<'SCRIPT'
+# Runs what it is given in place, as the real one does in the background.
+cat >"$tmp_dir/bin/omarchy-remove-app" <<'SCRIPT'
 #!/bin/bash
-printf 'sudo:%s\n' "$*" >>"$TEST_LOG"
-exit "${TEST_SUDO_STATUS:-0}"
+shift
+"$@"
+printf 'removed:%s\n' "$?" >>"$TEST_LOG"
 SCRIPT
-chmod +x "$tmp_dir/bin/sudo"
+cat >"$tmp_dir/bin/omarchy-pkg-drop" <<'SCRIPT'
+#!/bin/bash
+printf 'drop:%s\n' "$*" >>"$TEST_LOG"
+exit "${TEST_DROP_STATUS:-0}"
+SCRIPT
+chmod +x "$tmp_dir/bin/omarchy-remove-app" "$tmp_dir/bin/omarchy-pkg-drop"
 
-zed_output="$("$ROOT/bin/omarchy-remove-launcher-entry" dev.zed.Zed Zed)"
-[[ $zed_output == "terminal" && -f $zed_override ]] ||
-  fail "launcher remove opens a package uninstall terminal for a generated override"
+remove_zed() {
+  : >"$TEST_LOG"
+  zed_output="$("$ROOT/bin/omarchy-remove-launcher-entry" dev.zed.Zed Zed)"
+  for _ in {1..50}; do
+    grep -q '^removed:' "$TEST_LOG" && break
+    sleep 0.1
+  done
+}
 
-zed_uninstall=""
-for _ in {1..50}; do
-  zed_uninstall="$(sed -n 's/^terminal::\(echo Uninstalling Zed.*\)/\1/p' "$TEST_LOG")"
-  [[ -n $zed_uninstall ]] && break
-  sleep 0.1
-done
-[[ -n $zed_uninstall ]] || fail "launcher remove passes Zed's uninstall command to the terminal"
+TEST_DROP_STATUS=126 remove_zed
+[[ $zed_output == "terminal" && $(<"$TEST_LOG") == $'drop:zed\nremoved:126' && -f $zed_override ]] ||
+  fail "launcher remove keeps the generated override when its package stays" "$(<"$TEST_LOG")"
 
-if TEST_SUDO_STATUS=1 bash -c "$zed_uninstall"; then
-  fail "launcher remove reports an unsuccessful package uninstall"
-fi
-[[ -f $zed_override ]] || fail "launcher remove keeps the generated override when uninstall fails"
-
-bash -c "$zed_uninstall"
-grep -Fxq 'sudo:pacman -Rns zed' "$TEST_LOG" && [[ ! -e $zed_override ]] ||
-  fail "launcher remove deletes a generated override only after uninstalling its owning package"
+remove_zed
+[[ $(<"$TEST_LOG") == $'drop:zed\nremoved:0' && ! -e $zed_override ]] ||
+  fail "launcher remove deletes the generated override once its package is gone" "$(<"$TEST_LOG")"
 pass "launcher remove uninstalls Zed and cleans up only its generated override on success"
