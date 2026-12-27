@@ -171,7 +171,7 @@ function scanItems() {
   try {
     for (const entry of fs.readdirSync(studio.root, { withFileTypes: true })) {
       if (!entry.isDirectory() || entry.isSymbolicLink() || !slugRe.test(entry.name)) continue;
-      if (readFilePrefix(path.join(studio.root, entry.name, studio.mainFile), 1) !== null) {
+      if (studio.mainFiles.some(name => readFilePrefix(path.join(studio.root, entry.name, name), 1) !== null)) {
         ready.add(entry.name);
       }
     }
@@ -885,7 +885,7 @@ const shellServer = http.createServer(async (req, res) => {
     let ok = false;
     try { ok = !activeTurns.has(slug) && studio.undo(slug); } catch {}
     if (ok) {
-      broadcast({ type: 'reload', [studio.kind]: slug, file: `${studio.mainFile} (restored)`, at: Date.now() });
+      broadcast({ type: 'reload', [studio.kind]: slug, file: `${studio.mainFiles[0]} (restored)`, at: Date.now() });
       broadcastList();
     }
     return sendJson(res, ok ? 200 : 404, { ok });
@@ -917,7 +917,7 @@ const shellServer = http.createServer(async (req, res) => {
 // Runs a studio:
 //   kind, name, id, launcher        what it makes, and how its page, window and
 //                                   runtime file are named
-//   page, root, mainFile            its HTML, the folder of what it makes, and
+//   page, root, mainFiles           its HTML, the folder of what it makes, and
 //                                   the file that makes a folder there one
 //   slugRe                          what its folders are named, if not SLUG_RE
 //   deferNew                        open a new item only once its turn is over
