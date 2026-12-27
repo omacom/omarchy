@@ -31,7 +31,7 @@ if (( ${#paths[@]} == 0 )); then
   exit 0
 fi
 
-jq -n '
+jq_filter='
   [ inputs
     | . as $manifest
     | input_filename as $manifestPath
@@ -59,4 +59,16 @@ jq -n '
     | select(.id != "")
   ]
   | unique_by(.id)
-' "${paths[@]}"
+'
+
+if ! jq -n "$jq_filter" "${paths[@]}" 2>/dev/null; then
+  valid_paths=()
+  for manifest in "${paths[@]}"; do
+    jq -n "$jq_filter" "$manifest" >/dev/null 2>&1 && valid_paths+=("$manifest")
+  done
+  if (( ${#valid_paths[@]} == 0 )); then
+    echo "[]"
+  else
+    jq -n "$jq_filter" "${valid_paths[@]}"
+  fi
+fi

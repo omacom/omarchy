@@ -43,3 +43,26 @@ if run_enable omarchy.bar --section right >/dev/null 2>&1; then
   fail "plugin enable accepted placement for a full bar"
 fi
 pass "plugin enable rejects placement for full bars"
+
+mkdir -p "$TMPDIR/home/.config/omarchy/plugins/bad"
+printf '%s\n' '{\"id\":\"test.bad\"}' >"$TMPDIR/home/.config/omarchy/plugins/bad/manifest.json"
+
+catalog_out=$(HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-plugin-catalog" 2>&1) ||
+  fail "plugin catalog failed on a malformed user manifest" "$catalog_out"
+jq -e 'any(.[]; .id == "omarchy.bar")' <<<"$catalog_out" >/dev/null ||
+  fail "plugin catalog dropped valid plugins alongside a malformed manifest" "$catalog_out"
+pass "plugin catalog skips malformed manifests cleanly"
+
+status=0
+output=$(run_enable omarchy.bar --section right 2>&1) || status=$?
+(( status == 1 )) &&
+  [[ $output == *"'omarchy.bar' is a bar"* && $output != *"jq:"* ]] ||
+  fail "plugin enable lost the bar guard or leaked jq on a malformed manifest" "$output"
+pass "plugin enable keeps the bar guard when another manifest is malformed"
+
+status=0
+output=$(run_enable test.bad --section bogus 2>&1) || status=$?
+(( status == 1 )) &&
+  [[ $output == *"section must be"* && $output != *"jq:"* ]] ||
+  fail "plugin enable leaked jq before rejecting an invalid section" "$output"
+pass "plugin enable rejects invalid flags before reading the catalog"

@@ -21,12 +21,6 @@ id="${1:-}"
 [[ -n $id ]] || fail "plugin id is required"
 shift
 
-if (( $# > 0 )) && omarchy-plugin-catalog | jq -e --arg id "$id" '
-  any(.[]; .id == $id and (.kinds | index("bar")))
-' >/dev/null; then
-  fail "'$id' is a bar; it replaces the bar in use rather than taking a place in one"
-fi
-
 section=""
 index=""
 before=""
@@ -69,6 +63,13 @@ done
 [[ -z $index || $index =~ ^[0-9]+$ ]] ||
   fail "index must be a non-negative integer"
 [[ -z $before || -z $after ]] || fail "use only one of --before or --after"
+
+if [[ -n $section || -n $index || -n $before || -n $after ]]; then
+  catalog=$(omarchy-plugin-catalog) || fail "could not read plugin catalog"
+  if jq -e --arg id "$id" 'any(.[]; .id == $id and (.kinds | index("bar")))' <<<"$catalog" >/dev/null; then
+    fail "'$id' is a bar; it replaces the bar in use rather than taking a place in one"
+  fi
+fi
 
 placement=$(jq -cn \
   --arg section "$section" \
