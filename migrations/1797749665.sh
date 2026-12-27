@@ -1,4 +1,4 @@
-echo "Install the signed Xbox controller module when Arch linux sits beside linux-omarchy"
+echo "Install the signed Xbox controller module when Secure Boot refuses xpadneo-dkms beside linux-omarchy"
 
 # The earlier swap stayed on DKMS whenever any other kernel was installed.
 # Older Omarchy installs still carry Arch's linux kernel, and Secure Boot
@@ -10,7 +10,16 @@ if [[ -z $kernels ]]; then
   echo "Waiting for the kernel package to finish installing"
   exit 75
 fi
-[[ $kernels == "linux-omarchy" || $kernels == $'linux\nlinux-omarchy' ]] || exit 0
+
+if [[ $kernels == $'linux\nlinux-omarchy' ]]; then
+  # The signed module only covers linux-omarchy, while xpadneo-dkms drives the
+  # retained Arch linux kernel too. Swap only when Secure Boot lockdown is
+  # enforcing, which refuses DKMS anyway; unlocked machines keep DKMS so the
+  # Arch kernel keeps its controller support.
+  grep -qE '\[(integrity|confidentiality)\]' /sys/kernel/security/lockdown 2>/dev/null || exit 0
+elif [[ $kernels != "linux-omarchy" ]]; then
+  exit 0
+fi
 
 while read -r pattern; do
   case linux-omarchy in $pattern) exit 0 ;; esac
