@@ -25,12 +25,12 @@ fi
 if (( code == 0 )); then
   rm -f "$log_file"
 else
-  if [[ -n $(omarchy-default-agent 2>/dev/null || true) ]]; then
-    omarchy-notification-send \
-      --urgency critical \
-      "Command failed (exit $code)" \
-      "Click to review with AI: $cmd" \
-      --exec omarchy-agent-error "$code" "$log_file" "$cmd" || true
+  if [[ -z $(omarchy-default-agent 2>/dev/null || true) ]] || ! omarchy-notification-send \
+    --urgency critical \
+    "Command failed (exit $code)" \
+    "Click to review with AI: $cmd" \
+    --exec omarchy-agent-error "$code" "$log_file" "$cmd"; then
+    rm -f "$log_file"
   fi
 fi
 

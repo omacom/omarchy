@@ -80,6 +80,7 @@ SH
 cat >"$mock_bin/omarchy-notification-send" <<'SH'
 #!/bin/bash
 printf '%s\0' "$@" >"$TEST_NOTIFY_LOG"
+exit "${TEST_NOTIFY_EXIT:-0}"
 SH
 
 cat >"$mock_bin/omarchy-agent" <<'SH'
@@ -138,11 +139,19 @@ captured_log="${notify_args[7]}"
 grep -Fq "error: conflict with omarchy-dev" "$captured_log" || fail "captured log contains command output"
 pass "failed presentation command notifies default agent with captured output"
 
-# 4. Failure (2) without default agent configured: no notification, still shows done.
+# 4. Failure (2) without default agent configured: no notification, cleans up log, still shows done.
 run_presentation "" "exit 2"
 [[ $(<"$tmp/done.log") == "2" ]] || fail "failure without agent still calls omarchy-show-done 2"
 [[ ! -e $tmp/notify.log ]] || fail "failure without default agent must not send notification"
-pass "failed presentation command without default agent skips notification"
+[[ -z $(find "$tmp/tmp" -name 'omarchy-presentation.*.log') ]] || fail "failure without default agent cleans up presentation log"
+pass "failed presentation command without default agent skips notification and cleans up log"
+
+# 5. Failure (3) when notification delivery fails: cleans up log, still shows done.
+TEST_NOTIFY_EXIT=1 run_presentation "grok" "exit 3"
+[[ $(<"$tmp/done.log") == "3" ]] || fail "failure with failed notification still calls omarchy-show-done 3"
+[[ -s $tmp/notify.log ]] || fail "failure with default agent attempts notification"
+[[ -z $(find "$tmp/tmp" -name 'omarchy-presentation.*.log') ]] || fail "failed notification delivery cleans up presentation log"
+pass "failed presentation command cleans up log when notification delivery fails"
 
 # 5. omarchy-agent-error builds prompt with command, exit code, log path, and stripped output.
 ansi_log="$tmp/ansi.log"
