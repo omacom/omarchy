@@ -5,35 +5,21 @@
 
 leds_dir="${OMARCHY_LEDS_DIR:-/sys/class/leds}"
 
-find_micmute_led() {
-  local candidate
+for led in "$leds_dir/platform::micmute" "$leds_dir"/*:micmute; do
+  [[ -e $led/brightness ]] || continue
+  device=${led##*/}
 
-  if [[ -e $leds_dir/platform::micmute/brightness ]]; then
-    printf 'platform::micmute\n'
-    return 0
+  # Writing zero detaches a kernel trigger. Leave triggered fallback LEDs alone.
+  if [[ $device != "platform::micmute" && -e $led/trigger && $(<"$led/trigger") != *"[none]"* ]]; then
+    continue
   fi
 
-  for candidate in "$leds_dir"/*:micmute/brightness; do
-    if [[ -e $candidate ]]; then
-      basename "$(dirname "$candidate")"
-      return 0
-    fi
-  done
-
-  return 1
-}
-
-if device=$(find_micmute_led); then
-  if (( $# != 1 )); then
-    echo "Usage: $(basename "$0") <on|off>" >&2
-    exit 1
-  fi
-
-  case "$1" in
-    on)  value=1 ;;
-    off) value=0 ;;
-    *)   echo "Usage: $(basename "$0") <on|off>" >&2; exit 1 ;;
+  case "$#:$1" in
+    1:on)  value=1 ;;
+    1:off) value=0 ;;
+    *)     echo "Usage: $(basename "$0") <on|off>" >&2; exit 1 ;;
   esac
 
   brightnessctl --device="$device" set "$value" >/dev/null 2>&1 || true
-fi
+  break
+done
