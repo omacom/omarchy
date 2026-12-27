@@ -67,3 +67,26 @@ refuses hypr/..
 refuses /etc/passwd
 
 pass "refresh-config rejects paths escaping .config"
+
+printf '%s\n' '-- keep me' >"$home/.config/hypr/bindings.lua"
+rm -f "$home/.config/hypr"/bindings.lua.bak.*
+
+PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy" refresh config --help >"$tmpdir/expected-help" ||
+  fail "omarchy refresh config --help exits 0"
+
+for help_args in "--help" "-h" "hypr/bindings.lua --help"; do
+  read -r -a args <<<"$help_args"
+  HOME="$home" OMARCHY_PATH="$omarchy_path" PATH="$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-refresh-config" "${args[@]}" >"$tmpdir/out" 2>"$tmpdir/err" ||
+    fail "refresh-config exits 0 for $help_args" "$(cat "$tmpdir/err")"
+  cmp -s "$tmpdir/expected-help" "$tmpdir/out" ||
+    fail "refresh-config prints router help for $help_args" "$(cat "$tmpdir/out")"
+  [[ ! -s $tmpdir/err ]] ||
+    fail "refresh-config writes no stderr for $help_args" "$(cat "$tmpdir/err")"
+  [[ $(cat "$home/.config/hypr/bindings.lua") == "-- keep me" ]] ||
+    fail "refresh-config leaves user config untouched for $help_args"
+  [[ -z $(find "$home/.config/hypr" -name 'bindings.lua.bak.*' -print -quit) ]] ||
+    fail "refresh-config creates no backup for $help_args"
+done
+
+pass "refresh-config prints help for -h and --help without modifying configs"

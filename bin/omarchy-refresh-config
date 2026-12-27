@@ -3,6 +3,11 @@
 # omarchy:summary=Copy a shipped user config from $OMARCHY_PATH/config into ~/.config (backs up your version).
 # omarchy:args=<config-path>
 
+for arg in "$@"; do
+  [[ $arg == "--" ]] && break
+  [[ $arg == "-h" || $arg == "--help" ]] && exec omarchy refresh config --help
+done
+
 config_file=${1:-}
 
 if [[ -z $config_file ]]; then
