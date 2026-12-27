@@ -11,8 +11,8 @@ readonly GEO_URL=${OMARCHY_TIMEZONE_GEO_URL:-https://geo.omarchy.org/}
 readonly max_accuracy=${OMARCHY_TIMEZONE_MAX_ACCURACY:-5000}
 readonly min_access_points=2
 
-# nf-cod-globe (the timezone menu's glyph), escaped so this file reads without a Nerd Font.
-readonly GLOBE_GLYPH=$'\ueb01'
+# UTF-8 for nf-cod-globe (U+EB01), even when the caller has no locale.
+readonly GLOBE_GLYPH=$'\xee\xac\x81'
 
 user_agent() {
   local version

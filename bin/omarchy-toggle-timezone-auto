@@ -14,8 +14,8 @@ if (($# > 0)); then
   exit 1
 fi
 
-# nf-cod-globe (the timezone menu's glyph), escaped so this file reads without a Nerd Font.
-readonly GLOBE_GLYPH=$'\ueb01'
+# UTF-8 for nf-cod-globe (U+EB01), even when the caller has no locale.
+readonly GLOBE_GLYPH=$'\xee\xac\x81'
 
 omarchy-toggle timezone-auto
 
