@@ -32,7 +32,7 @@ fi
 # already be gone while the open driver or the boot image is still missing.
 # The pending marker covers a failure after the packages switched.
 pending="/var/lib/omarchy/migrations/1797744202.rebuild"
-if (( ${#legacy[@]} == 0 )) && [[ ! -e $pending ]] && omarchy-pkg-present "${packages[@]}"; then
+if (( ${#legacy[@]} == 0 )) && [[ ! -e $pending ]]; then
   exit 0
 fi
 
