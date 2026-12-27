@@ -18,8 +18,7 @@ function formatTokens(count: number): string {
 }
 
 function shortenHome(cwd: string, home: string | undefined): string {
-  if (!home) return cwd;
-  const trimmed = home.replace(/\/+$/, "");
+  const trimmed = home?.replace(/\/+$/, "");
   if (!trimmed) return cwd;
   if (cwd === trimmed) return "~";
   if (cwd.startsWith(`${trimmed}/`)) return `~${cwd.slice(trimmed.length)}`;
