@@ -102,28 +102,21 @@ if "$ROOT/bin/omarchy-apply-pacman" --render dev "$scratch/rendered" "$TARGET_RO
 fi
 pass "render rejects channels without pacman templates"
 
-# sudo drops OMARCHY_PATH. Refresh and the children it starts have to carry on
-# from the installed tree, so run a copy whose installed tree is this checkout.
-unset_path="$scratch/unset-path"
-mkdir -p "$unset_path/bin"
-sed "s|/usr/share/omarchy|$ROOT|g" "$ROOT/bin/omarchy-refresh-pacman" >"$unset_path/refresh"
-printf '#!/bin/bash\necho x86\n' >"$unset_path/bin/omarchy-hw-platform"
-printf '#!/bin/bash\necho "${OMARCHY_PATH:?}" >"%s"\necho unknown\n' "$unset_path/seen" >"$unset_path/bin/omarchy-channel-current"
-for command in sudo omarchy-hook omarchy-update-pacman pacman; do
-  printf '#!/bin/bash\n' >"$unset_path/bin/$command"
-done
-chmod +x "$unset_path/bin/"*
-env -u OMARCHY_PATH PATH="$unset_path/bin:$PATH" bash "$unset_path/refresh" >"$unset_path/out" 2>&1 ||
-  fail "refresh-pacman runs without OMARCHY_PATH" "$(cat "$unset_path/out")"
-[[ $(cat "$unset_path/seen") == "$ROOT" ]] || fail "channel detection receives the fallback path"
-pass "refresh-pacman falls back to the installed tree when OMARCHY_PATH is unset"
+# A missing bootstrap path must fail clearly instead of silently switching to
+# the installed tree, so an unset OMARCHY_PATH never renders from the wrong
+# checkout. Run the real scripts with the variable unset.
+if env -u OMARCHY_PATH "$ROOT/bin/omarchy-refresh-pacman" > "$scratch/error" 2>&1; then
+  fail "refresh-pacman runs without OMARCHY_PATH"
+fi
+rg -q 'OMARCHY_PATH is not set' "$scratch/error" || fail "refresh explains the missing OMARCHY_PATH" "$(<"$scratch/error")"
 
-sed "s|/usr/share/omarchy|$ROOT|g" "$ROOT/bin/omarchy-apply-pacman" >"$unset_path/apply"
-mkdir -p "$unset_path/rendered"
-env -u OMARCHY_PATH PATH="$unset_path/bin:$PATH" bash "$unset_path/apply" --render stable "$unset_path/rendered" >"$unset_path/out" 2>&1 &&
-  [[ -f $unset_path/rendered/pacman.conf ]] ||
-  fail "apply-pacman renders without OMARCHY_PATH" "$(cat "$unset_path/out")"
-pass "apply-pacman falls back to the installed tree when OMARCHY_PATH is unset"
+mkdir -p "$scratch/unset-render"
+if env -u OMARCHY_PATH "$ROOT/bin/omarchy-apply-pacman" --render stable "$scratch/unset-render" > "$scratch/error" 2>&1; then
+  fail "apply-pacman renders without OMARCHY_PATH"
+fi
+rg -q 'OMARCHY_PATH is not set' "$scratch/error" || fail "apply explains the missing OMARCHY_PATH" "$(<"$scratch/error")"
+[[ ! -e $scratch/unset-render/pacman.conf ]] || fail "apply wrote files without OMARCHY_PATH"
+pass "refresh and apply fail clearly when the bootstrap path is missing"
 
 # ARM platforms take China's ARM mirrors from the profile directory named like
 # their template directory; Snapdragon shares plain aarch64's.

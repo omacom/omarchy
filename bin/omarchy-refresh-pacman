@@ -5,10 +5,12 @@
 
 set -e
 
-# sudo drops OMARCHY_PATH. The installed tree is the fallback, matching
-# omarchy-apply-pacman, which this command renders through.
-: "${OMARCHY_PATH:=/usr/share/omarchy}"
-export OMARCHY_PATH # omarchy-channel-current needs it too
+# The environment bootstrap owns OMARCHY_PATH; bin/ must not default it. This
+# command runs in the user session, where the bootstrap has already exported it.
+if [[ -z ${OMARCHY_PATH:-} ]]; then
+  echo "OMARCHY_PATH is not set. Run omarchy refresh pacman from an Omarchy session." >&2
+  exit 1
+fi
 
 if (( $# > 1 )); then
   echo "Usage: omarchy refresh pacman [stable|rc|edge]" >&2
