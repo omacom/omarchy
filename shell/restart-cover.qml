@@ -16,6 +16,7 @@ ShellRoot {
   id: root
 
   property real coverOpacity: 1
+  property bool closing: false
 
   NumberAnimation {
     id: reveal
@@ -25,7 +26,18 @@ ShellRoot {
     // A full-screen transition, as startup-cover.qml's fade-out.
     duration: Style.duration(420)
     easing.type: Easing.OutCubic
-    onFinished: Qt.quit()
+    onFinished: {
+      root.closing = true;
+      quitTimer.start();
+    }
+  }
+
+  // Unload ScreencopyView and let a frame sync before quitting so its DMA-BUF
+  // texture is freed while the GL context is still current (quickshell#1613).
+  Timer {
+    id: quitTimer
+    interval: 50
+    onTriggered: Qt.quit()
   }
 
   Variants {
@@ -33,8 +45,9 @@ ShellRoot {
     model: Quickshell.screens
 
     PanelWindow {
+      id: coverWindow
       required property var modelData
-      readonly property bool captured: still.hasContent
+      readonly property bool captured: stillLoader.item !== null && stillLoader.item.hasContent
 
       screen: modelData
       color: "transparent"
@@ -45,19 +58,24 @@ ShellRoot {
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       WlrLayershell.namespace: "omarchy-restart-cover"
 
-      ScreencopyView {
-        id: still
+      Loader {
+        id: stillLoader
         anchors.fill: parent
-        captureSource: modelData
-        // The compositor still draws the real pointer above the still.
-        paintCursor: false
-        opacity: root.coverOpacity
+        active: !root.closing
+
+        sourceComponent: ScreencopyView {
+          anchors.fill: parent
+          captureSource: coverWindow.modelData
+          // The compositor still draws the real pointer above the still.
+          paintCursor: false
+          opacity: root.coverOpacity
+        }
       }
     }
   }
 
   SocketServer {
-    active: covers.instances.length > 0 && covers.instances.every(cover => cover.captured)
+    active: !root.closing && covers.instances.length > 0 && covers.instances.every(cover => cover.captured)
     path: Quickshell.env("XDG_RUNTIME_DIR") + "/hypr/" + Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") + "/restart-cover.sock"
     handler: Socket {
       parser: SplitParser {
