@@ -1,6 +1,6 @@
 # Boot splash and login screen
 
-Omarchy draws the drive-unlock prompt at boot with `omarchy-splashd` (a native DRM/KMS daemon), and the login screen after it with Quickshell: the same centered five-band Omarchy wordmark and password field in the theme's colors. The boot splash replaces Plymouth in a busybox initramfs; the login screen replaces SDDM and runs under greetd.
+Omarchy draws the drive-unlock prompt at boot with `omarchy-splashd` (a native DRM/KMS daemon), and the login screen after it with Quickshell: the same centered five-band Omarchy wordmark, or [the theme's picture](#colors) in its place, and password field in the theme's colors. The boot splash replaces Plymouth in a busybox initramfs; the login screen replaces SDDM and runs under greetd.
 
 ## The boot splash
 
@@ -50,7 +50,7 @@ After sleep, `omarchy-system-login-recover` (from drop-ins on systemd's sleep se
 
 ## The handoff to the desktop
 
-From the drive unlock to the desktop, the screen goes from the splash's last frame to the shell's in-process startup cover (`shell/services/BackgroundIntro.qml`), which draws the theme's splash background and centered five-band Omarchy logo. Without autologin, the splash hands over to the login screen's window the same way. The console can show between the login screen and the desktop (see [Limits](#limits)).
+From the drive unlock to the desktop, the screen goes from the splash's last frame to the shell's in-process startup cover (`shell/services/BackgroundIntro.qml`), which draws the theme's splash background and centered five-band Omarchy logo, or the theme's picture in its place. Without autologin, the splash hands over to the login screen's window the same way. The console can show between the login screen and the desktop (see [Limits](#limits)).
 
 First-boot setup (`omarchy-provision-owner`) ends on its own last frame instead, the finished icon in kmscon, and the first login keeps that on screen the same way. As setup finishes, `record_finished_icon` writes where kmscon drew the icon, in the console's pixels (`progress_icon_pixels`, with the cell kmscon logs that its font makes, since the console's size alone gives it only while the space left over is less than the rows), to `/run/omarchy-provision-owner/finished-icon`. `show_finished_icon` runs beside kmscon, gets the picture ready once that file appears, and the moment kmscon hands the console back (text mode, which comes well before kmscon exits) puts it in graphics mode again and paints the icon onto `/dev/fb0` in kmscon's colours, without the text beneath it; greetd leaves that mode as it is. It then saves the same picture as the new owner's `~/.local/state/omarchy/setup-cover.png`. While that file exists, in the boot setup ran in, the session defaults in `env.d/10-omarchy` set `AQ_SPLASH_ADOPT`, so the owner's Hyprland adopts the painted picture and holds it as below, and `omarchy-launch-shell` moves the file into the session's runtime directory and has the startup cover show it in place of the logo, then reveal the desktop as usual. The launcher takes the file at the session's first shell, so later logins adopt nothing and get the ordinary cover. Without a 32-bit `/dev/fb0` the size of kmscon's console, as on a first boot with displays of different sizes, nothing is painted, saved or adopted: the console shows until Hyprland's first frame, and the cover is the ordinary one.
 
@@ -87,6 +87,6 @@ If a custom `theme-set` hook still calls `omarchy plymouth set <bg> <fg> <logo.p
 
 ## Where Plymouth still runs
 
-Plymouth draws the shutdown splash, the Omarchy icon on black shaded from the theme's `splash_accent` (`/var/lib/omarchy/login/shutdown.png`, falling back to `default/plymouth/shutdown.png`), from its own shutdown units: they start it as the login screen stops, it takes the display once the desktop session lets go of it, and it follows the shutdown into the initramfs. `shell/services/ShutdownCover.qml` fades into that same file before handing displays over so the transition to Plymouth has no color shift or icon jump.
+Plymouth draws the shutdown splash, the Omarchy icon on black shaded from the theme's `splash_accent` (`/var/lib/omarchy/login/shutdown.png`, falling back to `default/plymouth/shutdown.png`, with [the theme's picture](#colors) ahead of both), from its own shutdown units: they start it as the login screen stops, it takes the display once the desktop session lets go of it, and it follows the shutdown into the initramfs. `shell/services/ShutdownCover.qml` fades into that same file before handing displays over so the transition to Plymouth has no color shift or icon jump.
 
 A systemd initramfs has no `run_hook`, so the hook cannot run in one: Apple Silicon's baseline keeps Plymouth, in that same look, for the unlock prompt, and no theme changes it. The ISO builds no pre-built UKI for an image with the hook, so a new install shows the splash from its first boot.
