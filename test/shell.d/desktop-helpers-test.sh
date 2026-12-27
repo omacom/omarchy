@@ -143,9 +143,9 @@ pass "omarchy-clipboard-paste-text passes -- before typed text"
     fail "omarchy-media-transcode percent-encodes special characters in clipboard file URIs" "$(<wl-copy-out)"
   pass "omarchy-media-transcode saves beside a linked picture and percent-encodes its clipboard URI"
 
-  cp original.png ./-photo.png
-  omarchy-media-transcode -- -photo.png jpg low
-  [[ -s ./-photo-low.jpg ]] || fail "Transcode lost a leading dash"
+  cp original.png ./-resize
+  omarchy-media-transcode -- -resize jpg low
+  [[ -s ./-resize-low.jpg ]] || fail "Transcode lost a leading dash"
   pass "a leading dash survives picture conversion"
 
   ffmpeg -loglevel error -f lavfi -i color=size=16x16:rate=1 -t 1 -c:v mpeg4 local.mp4
