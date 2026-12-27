@@ -2100,3 +2100,29 @@ func TestRunThemeHooksDoesNotBlockOnBackgroundChild(t *testing.T) {
 		t.Fatalf("runThemeHooks blocked for %v waiting on background child stdout", elapsed)
 	}
 }
+
+func TestApplyThemeTomlGoesOverTheTemplates(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, data string) {
+		path := filepath.Join(dir, name)
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		os.WriteFile(path, []byte(data), 0o644)
+	}
+	write("shell.toml", "# note\n[menu]\ntext = \"#111111\"\nborder = \"#222222\"\n\n[popups]\ntext = \"#333333\"\n")
+	write("unpacked/settings/shell.toml", "[menu]\n\"text\" = \"#aaaaaa\"\n[lock]\ntext = \"#bbbbbb\"\n")
+	write("foot.ini", "[main]\npad=1\n")
+	write("unpacked/settings/foot.ini", "[colors]\nalpha=0.9\n")
+	write("unpacked/settings/kitty.conf", "background_opacity 0.9\n")
+	if err := applyThemeToml(dir); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"shell.toml": "# note\n[menu]\n\"text\" = \"#aaaaaa\"\nborder = \"#222222\"\n\n[popups]\ntext = \"#333333\"\n\n[lock]\ntext = \"#bbbbbb\"\n",
+		"foot.ini":   "[main]\npad=1\n\n[colors]\nalpha=0.9\n",
+		"kitty.conf": "\nbackground_opacity 0.9\n",
+	} {
+		if got, _ := os.ReadFile(filepath.Join(dir, name)); string(got) != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+}

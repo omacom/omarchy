@@ -51,6 +51,7 @@ var visibleThemeCommands = []string{
 
 var otherThemeCommands = []string{
 	"omarchy-theme-set-cursors",
+	"omarchy-theme-set-layout",
 	"omarchy-theme-set-gnome",
 	"omarchy-theme-set-qt",
 	"omarchy-theme-set-pi",
@@ -154,9 +155,13 @@ func cmdSet(args []string, cio cmdIO) error {
 		}
 		if len(ignored) > 0 {
 			fmt.Fprintf(cio.stderr, "Ignored in %s: %s\n", userDir, strings.Join(ignored, " "))
-			fmt.Fprintln(cio.stderr, "A theme installed from a git repo cannot supply Lua, a terminal config, or vscode.json.")
+			fmt.Fprintln(cio.stderr, "A theme installed from a git repo cannot supply Lua, a terminal config, or vscode.json. It can set those looks in theme.toml.")
 		}
 	} else if err := copyOptionalDir(userDir, nextTheme, copyPolicy{skipTopDots: true}); err != nil {
+		return err
+	}
+
+	if err := unpackThemeToml(nextTheme, themeCameFromARepo(userDir), cio); err != nil {
 		return err
 	}
 
@@ -295,6 +300,28 @@ func cmdSet(args []string, cio cmdIO) error {
 
 	// Mirror to herdr machines in a detached session, never holding up the switch.
 	spawnHerdrMachines(cio)
+	return nil
+}
+
+// unpackThemeToml turns a staged theme.toml, which is the whole theme, into the
+// files it takes the place of. What omarchy-theme-unpack writes has been
+// checked, so a theme can't bring that folder itself.
+func unpackThemeToml(nextTheme string, fromRepo bool, cio cmdIO) error {
+	if err := os.RemoveAll(filepath.Join(nextTheme, "unpacked")); err != nil {
+		return err
+	}
+	if !isRegularFile(filepath.Join(nextTheme, "theme.toml")) {
+		return nil
+	}
+	var args []string
+	if fromRepo {
+		args = []string{"--untrusted"}
+	}
+	cmd := exec.Command("omarchy-theme-unpack", args...)
+	cmd.Stdout, cmd.Stderr = cio.stdout, cio.stderr
+	if err := cmd.Run(); err != nil {
+		return commandExitError(err)
+	}
 	return nil
 }
 
@@ -680,6 +707,11 @@ func chooseThemeBackground(themeName, prevTheme, themePath, currentThemePath, cu
 		cur, _ := os.Readlink(currentBGLink)
 		if themePath != currentThemePath && filepath.Dir(cur) == currentThemeBGs {
 			cur = filepath.Join(themePath, "backgrounds", filepath.Base(cur))
+		}
+		// Setting the same theme moves on to its next wallpaper. A switch between
+		// light and dark keeps the one on screen, if the other mode has it.
+		if os.Getenv("OMARCHY_THEME_KEEP_BACKGROUND") == "1" && isRegularFile(cur) {
+			return cur, true
 		}
 		if idx := slices.Index(backgrounds, cur); idx >= 0 {
 			return backgrounds[(idx+1)%len(backgrounds)], true

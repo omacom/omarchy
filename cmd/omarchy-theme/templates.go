@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -69,6 +70,9 @@ func cmdTemplates(args []string, cio cmdIO) error {
 	}
 
 	if !iconsOnly {
+		if err := applyThemeToml(nextDir); err != nil {
+			return err
+		}
 		if err := applyShellSectionOverrides(nextDir); err != nil {
 			return err
 		}
@@ -308,6 +312,80 @@ func shellGradientValue(colors map[string]string, key, fallback string) string {
 		val += " " + angle + "deg"
 	}
 	return val
+}
+
+// --- What theme.toml sets (unpacked/settings/ -> the generated files) ---
+
+// applyThemeToml puts what theme.toml sets last, where it wins over what the
+// templates set. TOML takes no section twice, so there it goes into the section
+// it belongs in.
+func applyThemeToml(dir string) error {
+	settings, _ := filepath.Glob(filepath.Join(dir, "unpacked/settings/*"))
+	for _, path := range settings {
+		add, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		dst := filepath.Join(dir, filepath.Base(path))
+		base, err := os.ReadFile(dst)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		merged := string(base) + "\n" + string(add)
+		if strings.HasSuffix(path, ".toml") {
+			merged = mergeToml(string(base), string(add))
+		}
+		if err := atomicWriteFile(dst, []byte(strings.TrimRight(merged, "\n")+"\n"), 0o644, true); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// mergeToml puts the lines of add at the top of the sections they belong to in
+// base, in place of any base has for the same keys.
+func mergeToml(base, add string) string {
+	isHeader := func(line string) bool { return strings.HasPrefix(strings.TrimSpace(line), "[") }
+	keyOf := func(line string) string {
+		key, _, _ := strings.Cut(line, "=")
+		return strings.Trim(key, " \t\"")
+	}
+
+	var sections []string
+	lines := map[string]string{}
+	set := map[[2]string]bool{}
+	section := ""
+	for line := range strings.Lines(add) {
+		if isHeader(line) {
+			section = strings.TrimSpace(line)
+			sections = append(sections, section)
+		} else if key := keyOf(line); key != "" && strings.TrimSpace(line) != "" {
+			set[[2]string{section, key}] = true
+			lines[section] += strings.TrimRight(line, "\n") + "\n"
+		}
+	}
+
+	var out strings.Builder
+	section = ""
+	for line := range strings.Lines(base) {
+		if isHeader(line) {
+			section = strings.TrimSpace(line)
+		}
+		if !set[[2]string{section, keyOf(line)}] {
+			out.WriteString(strings.TrimRight(line, "\n") + "\n")
+		}
+		if isHeader(line) {
+			out.WriteString(lines[section])
+			delete(lines, section)
+		}
+	}
+	for _, section := range sections {
+		if lines[section] != "" {
+			out.WriteString("\n" + section + "\n" + lines[section])
+			delete(lines, section)
+		}
+	}
+	return out.String()
 }
 
 // --- Shell section overrides (shell.<section>.toml -> shell.toml) ---

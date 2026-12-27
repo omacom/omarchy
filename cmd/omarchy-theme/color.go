@@ -33,6 +33,7 @@ type kv struct {
 
 // parseColorsFile reads a colors.toml into raw key/value pairs, matching
 // omarchy-theme-color's quoting and validation rules without line-length limits.
+// A theme that isn't set yet has its colors in theme.toml.
 func parseColorsFile(path string, stderr io.Writer) ([]kv, map[string]string, error) {
 	colors := map[string]string{}
 	info, err := os.Stat(path)
@@ -45,8 +46,12 @@ func parseColorsFile(path string, stderr io.Writer) ([]kv, map[string]string, er
 	if !info.Mode().IsRegular() {
 		return nil, colors, nil
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
+	var data []byte
+	if filepath.Base(path) == "theme.toml" {
+		cmd := exec.Command("omarchy-theme-unpack", "--colors", path)
+		cmd.Stderr = stderr
+		data, _ = cmd.Output()
+	} else if data, err = os.ReadFile(path); err != nil {
 		return nil, colors, err
 	}
 
