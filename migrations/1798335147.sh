@@ -16,16 +16,16 @@ if ! omarchy-hw-match-device-tree microsoft,denali-lcd &&
   exit 0
 fi
 
+[[ ! -e $rebuild_marker ]] || exit 0
+
 sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -c '
   source "$OMARCHY_PATH/install/hardware/microsoft/fix-surface-pro-11-boot.sh"
 '
 
-if [[ ! -e $rebuild_marker ]]; then
-  if ! sudo omarchy-boot-rebuild; then
-    echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2
-    exit 1
-  fi
-
-  sudo install -Dm644 /dev/null "$rebuild_marker"
-  omarchy-state set reboot-required
+if ! sudo omarchy-boot-rebuild; then
+  echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2
+  exit 1
 fi
+
+omarchy-state set reboot-required
+sudo install -Dm644 /dev/null "$rebuild_marker"
