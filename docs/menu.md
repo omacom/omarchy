@@ -62,6 +62,8 @@ For example, `dock` finds Dock without listing Position just because its title i
 
 An app named exactly what was typed comes first, then a submenu of that name in the top two levels, then an app with the word in its name, then everything else: `browser` is the Browser app, `theme` is Appearance > Theme before Theme Studio.
 
+Rows in Remove's submenus stay out of a search until it names Remove or is made inside the Remove menu, while the rows right under Remove (its categories, Factory Reset) are found as usual: `steam` offers the app, or Install > Gaming > Steam before it is installed, while `remove steam` or `uninstall steam` offers the removal.
+
 Labels can therefore stay short: name what the parent doesn't already say. Theme > Choose and Theme > Install, not Theme > Choose Theme.
 
 ## Alt variants
