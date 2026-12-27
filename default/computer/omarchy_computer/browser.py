@@ -8,6 +8,7 @@ import collections
 import contextlib
 import fcntl
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -400,7 +401,17 @@ def _url(text: str) -> str:
     raise Usage(f'"{text}" is not a URL: give one such as example.com or https://example.com/page')
   if "://" in text:
     raise Usage(f"{text.split('://')[0]} addresses are not opened: use http or https")
-  local = re.match(r"^(?:localhost|127\.0\.0\.1|\[::1\])(?=$|[:/?#])", text, re.I)
+  try:
+    # Chromium treats a backslash as a path separator in web URLs.
+    host = urllib.parse.urlsplit("//" + text.replace("\\", "/")).hostname
+    host = (host or "").removesuffix(".")
+    if ":" in host:
+      local = ipaddress.IPv6Address(host).is_loopback
+    else:
+      # Like Chromium, inet_aton accepts short IPv4 addresses such as 127.1.
+      local = host == "localhost" or socket.inet_aton(host)[0] == 127
+  except (ValueError, OSError):
+    local = False
   return ("http://" if local else "https://") + text
 
 
