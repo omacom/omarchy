@@ -36,7 +36,7 @@ def _shop(*args, given: dict | None = None, timeout: int = 40) -> dict:
       out.seek(0)
       told = json.load(out)
   except FileNotFoundError:
-    raise ComputerError("Searching shops needs Shop's command: the person installs and connects it with omarchy agent browser card --use shop") from None
+    raise ComputerError("Searching shops needs Shop's command: the person installs and connects it with omarchy agent browser wallet --use shop") from None
   except (OSError, subprocess.SubprocessError, ValueError):
     raise ComputerError("Shop did not answer") from None
   if not isinstance(told, dict) or not told.get("ok") or not isinstance(told.get("data"), dict):

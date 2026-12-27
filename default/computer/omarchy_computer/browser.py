@@ -1351,7 +1351,7 @@ def _parser(verb: str) -> Parser:
       where.add_argument(f"--{side}", help=f"the thing to put it {HOWS[side]}")
     where.add_argument("--after", help="the item to put it after")
     p.add_argument("--confirm", action="store_true", help="ask the person to confirm this action on their desktop")
-  elif verb == "card":
+  elif verb == "wallet":
     p.add_argument("--use", choices=["link", "shop", "saved"], help="pay with a one-time card from Link or Shop, connected here, or with the saved card")
     p.add_argument("--forget", action="store_true", help="take the card out of the keyring")
   elif verb == "confirm-email":
@@ -1465,7 +1465,7 @@ def run(verb: str, argv: list, tab: str | None = None):
     from . import webpilot
     a.start = a.start and _url(a.start)
     return webpilot.run(a), a.json
-  if verb == "card":
+  if verb == "wallet":
     from . import card, wallet
     if a.use:
       return wallet.use(a.use), a.json
@@ -1794,10 +1794,10 @@ def render(verb: str, r: dict) -> str:
     return f"closed {_q(r['closed']['title'])} {r['closed']['url']}"
   if verb == "do":
     return r["answer"]
-  if verb == "card" and "use" in r:
+  if verb == "wallet" and "use" in r:
     return {"saved": "pays with the saved card", "link": "pays with a one-time card from Link, for each order you approve there",
             "shop": "pays with a one-time card from Shop, for each order you approve there"}[r["use"]]
-  if verb == "card":
+  if verb == "wallet":
     return f'saved the card ending {r["card"]}: it is typed in only where you approve a purchase' if r["card"] else "no card is saved"
   if verb == "quit":
     return "browser closed" if r["quit"] == "closed" else "browser was not running"
