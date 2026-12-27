@@ -178,11 +178,11 @@ function o.region()
   return region
 end
 
--- X11 keycodes are evdev codes plus 8. On US QWERTY, normalizing them lets
--- conflict checks catch a keysym colliding with a bound keycode, regardless of
--- modifier order. On non-US layouts (e.g. AZERTY) or non-QWERTY variants,
--- physical keycodes produce different keysyms, so keep code:N verbatim.
-local keycode_keysyms = {
+-- X11 keycodes are evdev codes plus 8. Normalizing them for the active layout
+-- lets conflict checks catch a keysym colliding with a bound keycode,
+-- regardless of modifier order. For layouts without a static map, keep code:N
+-- verbatim so we never produce false positives or spawn subprocesses on reload.
+local us_keycode_keysyms = {
   [10] = "1", [11] = "2", [12] = "3", [13] = "4", [14] = "5",
   [15] = "6", [16] = "7", [17] = "8", [18] = "9", [19] = "0",
   [20] = "MINUS", [21] = "EQUAL",
@@ -190,6 +190,15 @@ local keycode_keysyms = {
   [47] = "SEMICOLON", [48] = "APOSTROPHE", [49] = "GRAVE", [51] = "BACKSLASH",
   [59] = "COMMA", [60] = "PERIOD", [61] = "SLASH",
 }
+
+local fr_azerty_keycode_keysyms = {
+  [10] = "AMPERSAND", [11] = "EACUTE", [12] = "QUOTEDBL", [13] = "APOSTROPHE", [14] = "PARENLEFT",
+  [15] = "MINUS", [16] = "EGRAVE", [17] = "UNDERSCORE", [18] = "CCEDILLA", [19] = "AGRAVE",
+  [20] = "PARENRIGHT", [21] = "EQUAL",
+  [59] = "SEMICOLON", [60] = "COLON", [61] = "EXCLAM",
+}
+
+local fr_azerty_variants = " azerty latin9 oss "
 
 -- Layouts that can't type Latin letters; default/hypr/input.lua prepends us
 -- ahead of them so Hyprland resolves keysym bindings against US.
@@ -205,7 +214,7 @@ local function is_non_latin(layout, variant)
   return non_latin_layouts:find(" " .. (layout or "") .. " ", 1, true) ~= nil
 end
 
-local function is_us_qwerty()
+local function layout_keycode_keysyms()
   local keyboard = require("default.hypr.keyboard")
   local selected = keyboard.selected()
   local kb_layout = selected.XKBLAYOUT or "us"
@@ -223,13 +232,21 @@ local function is_us_qwerty()
     end
     for i, l in ipairs(layouts) do
       if l == "us" and not non_latin_us_variants:find(" " .. (variants[i] or "") .. " ", 1, true) then
-        return (variants[i] or "") == ""
+        return (variants[i] or "") == "" and us_keycode_keysyms or nil
       end
     end
-    return true
+    return us_keycode_keysyms
   end
 
-  return (layout == "" or layout == "us") and variant == ""
+  if (layout == "" or layout == "us") and variant == "" then
+    return us_keycode_keysyms
+  end
+
+  if layout == "fr" and (variant == "" or fr_azerty_variants:find(" " .. variant .. " ", 1, true) ~= nil) then
+    return fr_azerty_keycode_keysyms
+  end
+
+  return nil
 end
 
 o.bound_signatures = {}
@@ -245,8 +262,9 @@ function o.binding_signature(keys, release)
 
   local key = table.remove(parts) or ""
   local code = tonumber(key:match("^[Cc][Oo][Dd][Ee]:(%d+)$") or "")
-  if code and keycode_keysyms[code] and is_us_qwerty() then
-    key = keycode_keysyms[code]
+  local keycode_map = code and layout_keycode_keysyms() or nil
+  if code and keycode_map and keycode_map[code] then
+    key = keycode_map[code]
   end
 
   for index, modifier in ipairs(parts) do
