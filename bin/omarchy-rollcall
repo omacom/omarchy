@@ -382,20 +382,94 @@ alsa_drivers() {
   sed -nE 's/^ *[0-9]+ \[[^]]*\]: ([^ ]+) - .*/\1/p' "$proc/asound/cards" | sort -u | paste -sd, -
 }
 
-# PipeWire's analog ALSA nodes of one kind, on the given cards.
+# The card numbers and ALSA IDs (from sysfs or /proc/asound/cards) behind the
+# given /proc/asound/pcm lines. PipeWire's ALSA port object.path names the card
+# by its ALSA ID (alsa:acp:<id>:...) or card number (alsa:pcm:<n>:...).
+alsa_card_keys() {
+  local line card id
+  local -A seen=()
+  for line in "$@"; do
+    card=$((10#${line%%-*}))
+    [[ -n ${seen[$card]:-} ]] && continue
+    seen[$card]=1
+    echo "$card"
+    if id=$(read_file "$sys/class/sound/card$card/id") && [[ -n $id ]]; then
+      echo "$id"
+    elif [[ -r $proc/asound/cards ]]; then
+      sed -nE "s/^ *${card} \[([^]]*[^][:space:]]) *\]:.*/\1/p" "$proc/asound/cards"
+    fi
+  done
+}
+
+# PipeWire's analog ALSA nodes of one kind, on the given cards, from pactl JSON on stdin.
 pipewire_nodes() {
-  timeout 5s pactl -f json list "$1" 2>/dev/null | jq -r --arg prefix "$2" --arg cards "${3-all}" '
+  jq -r --arg prefix "$1" --arg cards "${2-all}" '
     ($cards | split(" ") | map(select(. != ""))) as $counted
     | .[] | select((.name | startswith($prefix)) and (.name | endswith(".monitor") | not))
       | select($cards == "all" or ((.properties["alsa.card"] // null) as $card | $card != null and ($counted | index($card) != null)))
       | .name' 2>/dev/null | grep -viE "$DIGITAL_AUDIO"
 }
 
+# ALSA nodes the session manager hides from clients, found by the physical
+# ports they still expose in PipeWire. Speakers and microphones that only a DSP
+# filter may use (Apple Silicon's) are hidden so, leaving the filter as the one
+# sink or source pactl lists. A port counts only when its parent node is absent
+# from PipeWire's visible node list and its ALSA object.path ties it to one of
+# the counted analog cards in this direction, so loopback streams, monitor
+# ports, visible rejected nodes and removable USB cards cannot pass here.
+hidden_pipewire_nodes() {
+  local direction=$1 port_dir=input digital=$DIGITAL_AUDIO dump card_keys
+  shift
+  if [[ $direction == "capture" ]]; then
+    port_dir=output
+  else
+    digital+='|digital'
+  fi
+
+  card_keys=$(alsa_card_keys "$@" | jq -Rsc 'split("\n") | map(select(. != ""))')
+  dump=$(timeout 5s pw-dump 2>/dev/null) || return 0
+  jq -r \
+    --arg direction "$direction" \
+    --arg port_dir "$port_dir" \
+    --arg digital "$digital" \
+    --argjson cards "$card_keys" '
+    select(type == "array")
+    | ([.[] | select(type == "object" and .type == "PipeWire:Interface:Node" and .id != null) | (.id | tostring)]) as $visible_nodes
+    | [
+        .[]
+        | select(type == "object" and .type == "PipeWire:Interface:Port")
+        | select((.info? | type) == "object" and .info.direction == $port_dir)
+        | .info.props as $p
+        | select(($p | type) == "object")
+        | select(
+            ($p["port.physical"] == true or $p["port.physical"] == "true")
+            and ($p["port.terminal"] == true or $p["port.terminal"] == "true")
+            and ($p["port.monitor"] != true and $p["port.monitor"] != "true")
+          )
+        | select(($p["format.dsp"] // "audio") | tostring | test("audio"; "i"))
+        | ($p["node.id"] // null) as $node_id
+        | select($node_id != null and ($visible_nodes | index($node_id | tostring) == null))
+        | (($p["object.path"] // "") | tostring | split(":")) as $path
+        | select(
+            ($path | length) >= 6
+            and $path[0] == "alsa"
+            and ($path[1] == "acp" or $path[1] == "pcm")
+            and ($cards | index($path[2]) != null)
+            and $path[-2] == $direction
+            and ($path[-1] | test("^" + $direction + "_[0-9]+$"))
+          )
+        | select(($p["port.alias"] // "") | tostring | test($digital; "i") | not)
+        | ($node_id | tostring)
+      ]
+    | unique[]
+  ' 2>/dev/null <<<"$dump"
+}
+
 # One direction of audio: ALSA has to have the device, and PipeWire a node for
 # it. Every laptop has speakers and a microphone, so on a laptop their absence
 # is a failure whatever bus the audio sits on.
 check_audio() {
-  local direction=$1 node_kind=$2 prefix=$3 noun=$4 device drivers count cards
+  local direction=$1 node_kind=$2 prefix=$3 noun=$4 device drivers count cards hidden="" pactl_json
   local -a pcms=() nodes=() controllers=()
 
   cards=$(counted_cards)
@@ -435,11 +509,19 @@ check_audio() {
   # A laptop's speakers and microphone have no jack to wait on, so PipeWire
   # always has them open, unless the card's profile was switched to HDMI or
   # DisplayPort, which on one shared HDA card closes them; a desktop's jack may
-  # simply be empty.
-  mapfile -t nodes < <(pipewire_nodes "$node_kind" "$prefix" "$cards")
+  # simply be empty. Only fall back to hidden ports when pactl's node list was
+  # read cleanly, so unreadable JSON fails closed.
+  if pactl_json=$(timeout 5s pactl -f json list "$node_kind" 2>/dev/null) &&
+    jq -e 'type == "array"' >/dev/null 2>&1 <<<"$pactl_json"; then
+    mapfile -t nodes < <(pipewire_nodes "$prefix" "$cards" <<<"$pactl_json")
+    if (( ${#nodes[@]} == 0 )); then
+      mapfile -t nodes < <(hidden_pipewire_nodes "$direction" "${pcms[@]}")
+      hidden=" behind a DSP"
+    fi
+  fi
   count=${#nodes[@]}
   if (( count )); then
-    echo "$count in PipeWire ($drivers)"
+    echo "$count in PipeWire$hidden ($drivers)"
     return $PASS
   elif laptop; then
     if switched_to_digital "$direction"; then

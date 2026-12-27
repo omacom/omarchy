@@ -42,6 +42,22 @@ rebuild_marker=/var/lib/omarchy/migrations/1795834060
 # Whether the HOOKS baseline draws the prompt with omarchy-splash.
 hooks=$(bash -c 'source <(cat -- /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf 2>/dev/null) && echo " ${HOOKS[*]} "')
 
+# Whether it will once an edited omarchy_hooks.conf, still setting Plymouth's
+# busybox line, is replaced by the packaged one pacman left beside it.
+pending=""
+if [[ -e /etc/mkinitcpio.conf.d/omarchy_hooks.conf.pacnew && $hooks == *" udev "* && $hooks == *" plymouth "* && $hooks != *" systemd "* ]]; then
+  pending=$(bash -c '
+    files=(/etc/mkinitcpio.conf)
+    for file in /etc/mkinitcpio.conf.d/*.conf; do
+      if [[ $file == */omarchy_hooks.conf ]]; then
+        file+=.pacnew
+      fi
+      files+=("$file")
+    done
+    source <(cat -- "${files[@]}" 2>/dev/null) && echo " ${HOOKS[*]} "
+  ')
+fi
+
 # Plymouth typed a KEYMAP-only layout through the console, and the splash types
 # with vconsole.conf's XKB lines: give such a keymap the lines setup writes,
 # before the image is built with them. Not where Plymouth keeps the prompt (a
@@ -50,7 +66,7 @@ hooks=$(bash -c 'source <(cat -- /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.c
 # where they typed US before.
 source "$OMARCHY_PATH/install/provisioning/setup-form.sh"
 vconsole_keymap=$(unset KEYMAP XKBLAYOUT; . /etc/vconsole.conf 2>/dev/null || true; [[ -n ${XKBLAYOUT:-} ]] || printf %s "${KEYMAP:-}")
-if [[ $hooks == *" omarchy-splash "* ]] && vconsole_xkb=$(omarchy_keymap_xkb_settings "$vconsole_keymap"); then
+if [[ $hooks == *" omarchy-splash "* || $pending == *" omarchy-splash "* ]] && vconsole_xkb=$(omarchy_keymap_xkb_settings "$vconsole_keymap"); then
   echo "Giving console keymap $vconsole_keymap the XKB layout the boot splash types the disk password with"
   { [[ -z $(tail -c 1 /etc/vconsole.conf) ]] || echo; printf '%s\n' "$vconsole_xkb"; } | sudo tee -a /etc/vconsole.conf >/dev/null
 fi
