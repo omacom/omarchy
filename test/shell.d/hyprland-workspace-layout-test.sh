@@ -563,4 +563,10 @@ rm "$layouts/1.lua"
 pick scrolling && theme_layout tiling && default_is dwindle && theme_layout floating && default_is floating && theme_layout "" && default_is scrolling || fail "the user's default comes back after several themes"
 theme_layout floating && pick dwindle && theme_layout floating && default_is dwindle && theme_layout "" && default_is dwindle || fail "a default picked under a theme stays"
 
+theme_layout floating
+echo held >"$layouts/5.lua"
+rm -rf "$theme_state/theme-layout/own"
+theme_layout "" && [[ $(<"$layouts/5.lua") == "held" && ! -e $theme_state/theme-layout ]] ||
+  fail "a missing theme backup leaves current workspace layouts intact"
+
 pass "a theme's default layout stands in for the user's"

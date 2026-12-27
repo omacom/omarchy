@@ -29,8 +29,10 @@ if [[ -n $wanted ]]; then
   echo "$wanted" >"$STATE/applied"
 else
   # Exactly the user's, so none that a workspace got from the theme stays.
-  rm -rf "$LAYOUTS"
-  mv "$STATE/own" "$LAYOUTS" || exit 1
+  if [[ -d $STATE/own ]]; then
+    rm -rf "$LAYOUTS"
+    mv "$STATE/own" "$LAYOUTS" || exit 1
+  fi
   rm -rf "$STATE"
   omarchy-restart-hyprctl
   omarchy-shell -q omarchy.workspaces refresh
