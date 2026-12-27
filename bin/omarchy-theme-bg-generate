@@ -12,8 +12,10 @@ theme=${1:?Usage: omarchy-theme-bg-generate <theme-dir>}
 
 background=$(omarchy-theme-color --file "$theme/colors.toml" background 2>/dev/null)
 accent=$(omarchy-theme-color --file "$theme/colors.toml" accent 2>/dev/null)
-if [[ -z $background || -z $accent ]]; then
-  echo "omarchy-theme-bg-generate: $theme/colors.toml names no background and accent" >&2
+# Only as #rrggbb: what magick cannot read as a color it opens as an image file.
+color='^#[0-9A-Fa-f]{6}$'
+if [[ ! $background =~ $color || ! $accent =~ $color ]]; then
+  echo "omarchy-theme-bg-generate: $theme/colors.toml names no #rrggbb background and accent" >&2
   exit 1
 fi
 

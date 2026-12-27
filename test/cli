@@ -754,6 +754,15 @@ background_path=$(readlink -f "$NOBG_TMPDIR/.local/state/omarchy/current/backgro
   fail "the drawn background uses the theme's background color"
 pass "a theme without backgrounds gets one drawn from its colors"
 
+# A color that is not one would have magick open it as an image file.
+mkdir -p "$NOBG_TMPDIR/pattern-theme"
+printf 'background = "#1a1b26"\naccent = "pattern.png"\n' >"$NOBG_TMPDIR/pattern-theme/colors.toml"
+magick -size 8x8 xc:red "$NOBG_TMPDIR/pattern.png"
+(cd "$NOBG_TMPDIR" && ! PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-bg-generate" "$NOBG_TMPDIR/pattern-theme" 2>/dev/null) &&
+  [[ ! -e $NOBG_TMPDIR/pattern-theme/backgrounds/omarchy.png ]] ||
+  fail "a theme color that names a file is not opened as one"
+pass "a theme color that names a file is not opened as one"
+
 cp "$NEXT_THEME/colors.toml" "$CURRENT_THEME/colors.toml"
 cp "$NEXT_THEME/vscode-theme.json" "$CURRENT_THEME/vscode-theme.json"
 
