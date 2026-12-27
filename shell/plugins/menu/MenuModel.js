@@ -469,6 +469,7 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
   var terms = searchTerms(query)
   var ownTerms = 0
   var pathTerms = 0
+  var looseNames = {}
 
   for (var i = 0; i < terms.length; i++) {
     // A title like Dockplacering names the row, but typing just Dock names
@@ -479,7 +480,11 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
         || (term !== terms[i] && termInSearchWords(terms[i], text.descriptionWords))
         || (text.titleWords.indexOf(term) >= 0 && !termPrefixesWord(term, padded(pathFor(items, entry.parent))))) place = "own"
     else if (terms.length > 1 && termPrefixesWord(term, text.ancestorWords)) place = "path"
-    else if (looseMatch) place = looseMatch(terms[i], terms.length > 1)
+    else if (looseMatch) {
+      var loose = looseMatch(terms[i], terms.length > 1)
+      place = loose && loose.place
+      if (place) looseNames[terms[i]] = loose.name || ""
+    }
 
     if (!place) return false
     if (place === "own") ownTerms += 1
@@ -505,7 +510,11 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
       removeText += " " + (above.title || "")
       above = item(items, above.parent)
     }
-    if (!terms.some(function(term) { return termPrefixesWord(singular(term), removeText) })) return false
+    // An abbreviation of Remove ("rmv steam") names it too.
+    if (!terms.some(function(term) {
+      return termPrefixesWord(singular(term), removeText)
+        || termPrefixesWord(String(looseNames[term] || "").toLowerCase(), padded(removeText))
+    })) return false
   }
 
   return terms.length === 0 || ownTerms > 0
@@ -717,12 +726,12 @@ function searchRows(items, itemOrder, whenResults, checkedResults, disabledResul
       place = "path"
       above = folded[above.parent]
     }
-    if (!spelling) return ""
+    if (!spelling) return null
     spelled = spelled || { names: Object.create(null), gap: 0, slip: false }
     spelled.names[term] = spelling.name
     spelled.gap += spelling.gap
     spelled.slip = spelled.slip || spelling.slip
-    return place
+    return { place: place, name: spelling.name }
   } : null
 
   for (var i = 0; i < itemOrder.length; i++) {

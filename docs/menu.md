@@ -68,29 +68,13 @@ Labels can therefore stay short: name what the parent doesn't already say. Theme
 
 ## Abbreviations and launch history
 
-Type letters in order to shorten a name or a path. `frfx` finds Firefox,
-`vsc` finds Visual Studio Code and `inst stm` finds Install > Gaming > Steam.
-Word starts and consecutive letters count more. The menu also tries a single
-typing error in a word of four or more letters when nothing matches literally,
-so `bluetooht` finds Bluetooth. Descriptions still require whole words.
+Type letters in order to shorten a name or a path. `frfx` finds Firefox, `vsc` finds Visual Studio Code and `inst stm` finds Install > Gaming > Steam. Word starts and consecutive letters count more. The menu also tries a single typing error in a word of four or more letters when nothing matches literally, so `bluetooht` finds Bluetooth. Descriptions still require whole words.
 
-The menu and app grid share app history. If you often open Obsidian,
-`obs` can put it ahead of OBS Studio. An exact app name still wins. Menu
-actions can move among similar results in the same submenu. Clearing the
-query restores the configured menu order or the alphabetical app list.
-Select lists and keybindings use fuzzy matching without learning selections.
+The menu and app grid share app history. If you often open Obsidian, `obs` can put it ahead of OBS Studio. An exact app name still wins. Menu actions can move among similar results in the same submenu. Clearing the query restores the configured menu order or the alphabetical app list. Select lists and keybindings use fuzzy matching without learning selections.
 
-Both features default to on. Edit `~/.config/omarchy/shell.json`. If it
-doesn't exist, first copy `$OMARCHY_PATH/config/omarchy/shell.json` there.
-The shell reads the [whole file](omarchy-shell.md#shelljson), so keep
-`"version": 1` and your other settings. In the top-level `launcher` object
-(add it if missing), set `fuzzy` or `frecency` to `false` to turn either off.
+Both features default to on. Edit `~/.config/omarchy/shell.json`. If it doesn't exist, first copy `$OMARCHY_PATH/config/omarchy/shell.json` there. The shell reads the [whole file](omarchy-shell.md#shelljson), so keep `"version": 1` and your other settings. In the top-level `launcher` object (add it if missing), set `fuzzy` or `frecency` to `false` to turn either off.
 
-Only app and menu IDs, scores and last-use times are saved, in
-`$XDG_STATE_HOME/omarchy/launcher-frecency.json` (normally
-`~/.local/state/omarchy/launcher-frecency.json`). Scores halve every
-seven days. At most 500 entries are kept. Disabling frecency leaves the
-file in place.
+Only app and menu IDs, scores and last-use times are saved, in `$XDG_STATE_HOME/omarchy/launcher-frecency.json` (normally `~/.local/state/omarchy/launcher-frecency.json`). Scores halve every seven days. At most 500 entries are kept. Disabling frecency leaves the file in place.
 
 ## Alt variants
 
