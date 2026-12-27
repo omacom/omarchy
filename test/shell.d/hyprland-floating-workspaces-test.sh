@@ -404,6 +404,7 @@ end
 
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
 require("default.hypr.helpers")
+require("default.hypr.tiny")
 LUA
 
 run_lua() {
@@ -744,24 +745,18 @@ assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme f
 fi
 pass "titlebars load when a workspace floats and follow the theme"
 
-mkdir -p "$home_dir/.config/omarchy"
-for visibility in off hidden; do
-  printf '{"dock":{"visibility":"%s"}}\n' "$visibility" >"$home_dir/.config/omarchy/shell.json"
-  run env OMARCHY_PATH="$ROOT" omarchy-dock sync-glass
+for tiny in "" 1; do
   if ! run_lua '
 require("default.hypr.workspace-layouts")
-local buttons = {}
-for _, button in ipairs(state().buttons) do
-  buttons[button.shape] = true
-end
-assert(buttons.close and buttons.tile and buttons.maximize, "other titlebar buttons are missing")
-assert((buttons.minimize == true) == (os.getenv("DOCK_VISIBILITY") ~= "off"), "minimize does not follow dock visibility")
-' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 DOCK_VISIBILITY="$visibility"; then
-    fail "titlebar minimize follows dock visibility"
+local shapes = {}
+for _, button in ipairs(state().buttons) do shapes[button.shape] = true end
+assert(shapes.close and shapes.tile and shapes.maximize, "other titlebar buttons are missing")
+assert((shapes.minimize == true) == not o.tiny(), "the minimize button is wrong for this session")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 OMARCHY_TINY="$tiny"; then
+    fail "titlebars minimize, except in Tiny"
   fi
 done
-rm -f "$home_dir/.config/omarchy/shell.json" "$state_home/omarchy/toggles/hypr/dock-glassy.lua"
-pass "titlebar minimize follows dock visibility"
+pass "titlebars minimize, except in Tiny"
 
 # Every floating window gets a titlebar, so titlebars are on with no workspace
 # floating, and keyed to a tag every window carries rather than the mode's. A

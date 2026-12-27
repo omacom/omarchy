@@ -1,157 +1,157 @@
 # Efri stikan
 
-Ræman efst á skjánum þínum er efri stikan. Hún sýnir vinnusvæðin þín, klukkuna og stöðu hljóðs, nets, rafhlöðu og fleira, og hvert tákn á henni opnar spjald þar sem þú breytir þessum hlutum. Hún er eini hluti skjáborðsins sem er alltaf á skjánum, svo það borgar sig að vita hvað öll þessi litlu tákn gera.
+Strikan meðfram efsta hluta skjásins þíns er efri stikan. Hún sýnir vinnusvæðin þín, klukkuna og stöðu hljóðs, nets, rafhlöðu og annars, og hvert tákn á henni opnar spjald þar sem þú breytir þessum hlutum. Hún er eini hluti skjáborðsins sem er alltaf á skjánum, svo það borgar sig að vita hvað öll þessi litlu tákn gera.
 
-Efri stikan er hluti af Omarchy-skelinni, eina forritinu sem teiknar líka valmyndina, tilkynningarnar, sprettigluggana fyrir hljóðstyrk og birtu og læsiskjáinn. Þess vegna fær hún þema sem passar fullkomlega við allt annað og þess vegna opnast spjald samstundis í stað þess að nýtt forrit ræsist.
+Efri stikan er hluti af Omarchy-skelinni, eina forritinu sem teiknar líka valmyndina, tilkynningarnar, spjöldin fyrir hljóðstyrk og birtu og læsiskjáinn. Þess vegna fellur hún fullkomlega að öllu öðru og þess vegna opnast spjald samstundis í stað þess að ræsa nýtt forrit.
 
 ## Hvað er á henni sjálfgefið
 
 Efri stikan hefur þrjá hluta:
 
-- **Vinstri:** Omarchy-merkið (sem opnar Omarchy-valmyndina) og vísar vinnusvæðanna.
-- **Miðja:** stöðu[vísarnir](#indicators), klukkan, Elsewhen (heimsklukka), veðrið og Omarchy-uppfærslumerki.
-- **Hægri:** kerfisbakinn (tákn frá forritum sem eru í gangi), lyklaborðsuppsetningin, agentar, bluetooth, hljóð, net, skjár og orka.
+- **Vinstri:** Omarchy-merkið (sem opnar Omarchy-valmyndina) og vísana fyrir vinnusvæði.
+- **Miðja:** stöðu[vísana](#indicators), klukkuna, Elsewhen (heimsklukku), veðrið og Omarchy-uppfærslumerki.
+- **Hægri:** kerfisbakka (tákn frá forritum í gangi), lyklaborðsuppsetningu, umboð, bluetooth, hljóð, net, skjá og orku.
 
-![Vinstri hluti efri stikunnar: Omarchy-merkið og númer vinnusvæðanna](images/top-bar-left.webp)
-![Miðhluti efri stikunnar: stöðuvísar, klukkan, heimsklukkan og veðrið](images/top-bar-center.webp)
+![Vinstri hluti efri stikunnar: Omarchy-merkið og tölurnar fyrir vinnusvæði](images/top-bar-left.webp)
+![Miðja efri stikunnar: stöðuvísar, klukkan, heimsklukkan og veðrið](images/top-bar-center.webp)
 
-![Hægri hluti efri stikunnar: bakkinn, síðan agentar, bluetooth, hljóð, skjár, net og orka](images/top-bar-right.webp)
+![Hægri hluti efri stikunnar: bakkinn, síðan umboð, bluetooth, hljóð, skjár, net og orka](images/top-bar-right.webp)
 
-Sum þeirra birtast aðeins þegar þau hafa eitthvað að segja:
+Nokkrir þeirra birtast aðeins þegar þeir hafa eitthvað að segja:
 
 - Lyklaborðsuppsetningin birtist aðeins ef þú hefur stillt fleiri en eina uppsetningu eða innsláttaraðferð.
 - Uppfærslumerkið birtist aðeins þegar Omarchy-uppfærsla bíður.
-- Myndavélagræja birtist hægra megin á meðan vefmyndavélin þín er í notkun, með gamma, birtuskilum og mettun fyrir myndina hennar.
-- Shure MV7+ græja birtist hægra megin á meðan sá hljóðnemi er tengdur.
+- Myndavélarhlutur birtist hægra megin á meðan vefmyndavélin þín er í notkun, með gamma, birtuskilum og mettun fyrir myndina hennar.
+- Shure MV7+ hlutur birtist hægra megin á meðan sá hljóðnemi er tengdur.
 
 ## Að smella um
 
-Næstum sérhver græja gerir eitthvað við vinstri, hægri og miðju smell, og nokkrar bregðast við skrunun. Þetta er hlutinn sem fólk missir af: hægri og miðju hnappurinn er þar sem mikið af því góða felst.
+Nærri hver hlutur gerir eitthvað við vinstri, hægri og miðju smell, og nokkrir bregðast við skruni. Þetta er hlutinn sem fólk missir af: hægri og miðju hnappurinn er þar sem mikið af því góða felst.
 
-| Græja | Vinstri | Hægri | Miðja / skrun |
+| Hlutur | Vinstri | Hægri | Miðja / skrun |
 | --- | --- | --- | --- |
 | Valmynd | Omarchy-valmynd | Ný útstöð | — |
-| Vinnusvæði | Beina að því vinnusvæði á þessum skjá | — | Skrun: næsta/fyrra vinnusvæði |
+| Vinnusvæði | Færa fókus á það vinnusvæði á þessum skjá | — | Skrun: næsta/fyrra vinnusvæði |
 | Klukka | Sprettigluggi með dagatali | Skipta um snið merkisins | Miðja: tímabeltisval |
 | Heimsklukka | Spjald heimsklukku | Endurnýja | Miðja: endurnýja |
-| Veður | Sprettigluggi með veðurspá | Fullt veður sem tilkynning | Miðja: endurnýja |
+| Veður | Sprettigluggi með spá | Fullt veður sem tilkynning | Miðja: endurnýja |
 | Hljóð | Hljóðspjald | Þagga | Miðja: spjald · skrun: hljóðstyrkur |
 | Hljóðnemi | Þagga hljóðnemann | — | Miðja: hljóðspjald · skrun: inntaksstyrkur |
 | Net | Netspjald | — | — |
-| Bluetooth | Bluetooth-spjald | Skipta um stöðu sendisins | — |
+| Bluetooth | Bluetooth-spjald | Kveikja/slökkva á útvarpinu | — |
 | Skjár | Skjáspjald | — | Skrun: birta |
-| Orka | Orkuspjald | Skipta um prósentu rafhlöðunnar | — |
-| Fjölmiðlar | Spila/setja á pásu | Sprettigluggi með forsíðumynd | Miðja: næsta · skrun: fyrra/næsta |
-| Agentar | Agentaspjald | Ræsa agentinn þinn | Miðja: endurnýja notkun |
-| Bakki | Sveifla til að afhjúpa skúffuna | Hægri á örina til að stjórna | — |
+| Orka | Orkuspjald | Skipta um prósentu rafhlöðu | — |
+| Miðlar | Spila/setja í bið | Sprettigluggi með plötuumslagi | Miðja: næsta · skrun: fyrra/næsta |
+| Umboð | Spjald umboða | Ræsa umboðinn þinn | Miðja: endurnýja notkun |
+| Bakki | Sveima til að sýna skúffuna | Hægri-smella á örvuna til að stjórna | — |
 | Omarchy-uppfærsla | Keyra uppfærsluna | — | — |
 
-Ekki er allt í þeirri töflu á efri stikunni þinni úr kassanum. Fjölmiðlagræjan (það sem er að spila núna, með skrunandi lagi og listamanni) og hljóðnemagræjan eru báðar innbyggðar en sjálfgefið slökktar. Bættu þeim við ef þú vilt þær, eins og lýst er undir [að endurraða stikunni](#rearranging-the-bar).
+Ekki er allt í þeirri töflu á efri stikunni þinni úr kassanum. Miðlarahluturinn (það sem er að spila núna, með rennandi lagi og listamanni) og hljóðnemahluturinn eru báðir innbyggðir en sjálfgefið slökktir. Bættu þeim við ef þú vilt þá, eins og lýst er undir [að endurraða slánni](#rearranging-the-bar).
 
 ## Spjöldin
 
-Að smella á tákn á efri stikunni opnar spjald, sem er alvöru sprettigluggi með sleðum, listum og lyklaborðsstjórnun frekar en vísbending. Hvert þeirra hefur líka flýtilykil, svo þú þarft aldrei að miða á 16 punkta tákn:
+Þegar þú smellir á tákn á efri stikunni opnast spjald, sem er alvöru sprettigluggi með rennum, listum og lyklaborðsstjórnun frekar en vísbending. Hvert þeirra hefur líka flýtilykil, svo þú þarft aldrei að miða á 16 pixla tákn:
 
 | Flýtilykill | Spjald |
 | --- | --- |
-| `Super + Ctrl + A` | Audio |
-| `Super + Ctrl + N` | Network |
+| `Super + Ctrl + A` | Hljóð |
+| `Super + Ctrl + N` | Net |
 | `Super + Ctrl + B` | Bluetooth |
-| `Super + Ctrl + D` | Display |
-| `Super + Ctrl + P` | Power |
-| `Super + Ctrl + Alt + D` | Calendar |
-| `Super + Ctrl + Alt + E` | World clock |
-| `Super + Ctrl + X` | Agents |
-| `Super + Ctrl + 1-9` | Toggle the nth panel in the right section |
+| `Super + Ctrl + D` | Skjár |
+| `Super + Ctrl + P` | Orka |
+| `Super + Ctrl + Alt + D` | Dagatal |
+| `Super + Ctrl + Alt + E` | Heimsklukka |
+| `Super + Ctrl + X` | Umboð |
+| `Super + Ctrl + 1-9` | Kveikja/slökkva á n-ta spjaldinu í hægri hlutanum |
 
-Bluetooth, Hljóð, Skjár og Orka eru líka í Omarchy-valmyndinni undir _Uppsetning > Vélbúnaður_, og Wi-Fi undir _Uppsetning > Net_, hvert eins lengi og táknið þess er á stikunni.
+Bluetooth, Audio, Display og Power eru líka í Omarchy-valmyndinni undir _Uppsetning > Vélbúnaður_, og Wi-Fi undir _Uppsetning > Net_, hvert um sig á meðan táknið þess er á stikunni.
 
 Spjöldin eru ekki aflestrar. Þau eru þar sem þú gerir hlutinn í raun:
 
-- **Hljóð** hefur aðalsleða fyrir hljóðstyrk, val fyrir útgangstæki og blöndunartæki fyrir hvert forrit, svo þú getur lækkað í þeim eina vafraflipa án þess að snerta allt annað.
-- **Net** skannar eftir Wi-Fi, sýnir merkjastyrk, tengist og lætur þig velja DNS-veitu.
-- **Bluetooth** listar tækin þín með tengja/aftengja og stöðu rafhlöðu. Að para nýtt tæki er fjallað um undir [hljóð og Bluetooth](#sound-and-bluetooth).
-- **Orka** sýnir hleðslu, stærð og heilsu rafhlöðunnar þinnar, og hve mikla rafhlöðu síðasti svefn notaði. Hún teiknar síðustu 24 klukkustundir af stöðu rafhlöðu og tíma á rafmagni (sveiflaðu yfir klukkustund til að sjá hvað hún notaði) ásamt skjátíma þínum. Hún takmarkar líka hleðslu til að hlífa rafhlöðunni (með einskiptis toppfyllingu í 100% fyrir ferðalög), og skiptir um orkusnið (hún man sérstakt val fyrir rafhlöðu og AC).
-- **Skjár** sýnir einn skjá í einu, með birtu hans, textastærð, skala, upplausn og endurnýjunartíðni. Með fleiri en einum skjá sýnir kort fyrir neðan þá alla í hlutfallslegum stærðum: dragðu einn við hliðina á öðrum til að raða þeim, hægrismelltu á einn til að snúa honum, eða skiptu allri uppsetningunni á milli Extend og Mirror. Sjá [skjái](34-monitors.md) fyrir meira.
-- **Klukka** opnar mánaðarnet með ISO-vikunúmerum og skrefum á milli mánaða.
-- **Heimsklukka** heldur röð fyrir hverja borg, með veðri hennar og hvernig dagurinn hennar gengur. Leit finnur bæi jafnt sem tímabelti, svo Fort Lauderdale er Fort Lauderdale og ekki New York. Ef línan efst nefnir ranga borg, smelltu á hana og segðu hvar þú ert. Veldu stað á öðru tímabelti og kerfisklukkan færist líka þangað, sem kemur sér vel þegar þú ferðast. Sveiflaðu yfir borg og smelltu á persónuhnappinn til að segja hver býr þar: einföld nöfn, eða `@` GitHub-auðkenni til að taka andlit þeirra með.
+- **Hljóð** hefur aðalrenn fyrir hljóðstyrk, val fyrir úttakstæki og blöndunartæki fyrir hvert forrit, svo þú getur lækkað í þeim eina vafraflipa án þess að snerta allt annað.
+- **Net** leitar að Wi-Fi, sýnir styrk merkis, tengist og lætur þig velja DNS-veitu.
+- **Bluetooth** listar tækin þín með tengingu/aftengingu og stöðu rafhlöðu. Pörun nýs tækis er fjallað um undir [hljóð og Bluetooth](#sound-and-bluetooth).
+- **Orka** sýnir hleðslu, stærð og heilsu rafhlöðunnar þinnar og hversu mikla rafhlöðu síðasti svefn notaði. Hún teiknar síðustu 24 klukkustundir af stöðu rafhlöðu og tíma á rafmagni (sveimaðu yfir klukkustund til að sjá hvað hún notaði) ásamt tímanum þínum með skjáinn á. Hún takmarkar líka hleðslu til að hlífa rafhlöðunni (með einnar skiptis fyllingu upp í 100% fyrir ferðalög), og skiptir um orkusnið (hún man sérstakt val fyrir rafhlöðu og AC).
+- **Skjár** sýnir einn skjá í einu, með birtu hans, textastærð, kvarða, upplausn og endurnýjunartíðni. Með fleiri en einum skjá sýnir kort fyrir neðan þá alla í hlutfallslegum stærðum: dragðu einn við hliðina á öðrum til að raða þeim, hægrismelltu á einn til að snúa honum, eða skiptu allri uppsetningunni á milli Extend og Mirror. Sjá [skjái](34-monitors.md) fyrir meira.
+- **Klukka** opnar mánaðarnet með ISO-vikunúmerum og skrefum milli mánaða.
+- **Heimsklukka** heldur röð fyrir hverja borg, með veðri hennar og hvernig dagurinn hennar gengur. Leit finnur bæi jafnt sem tímabelti, svo Fort Lauderdale er Fort Lauderdale og ekki New York. Ef línan efst nefnir ranga borg, smelltu á hana og segðu hvar þú ert. Veldu stað á öðru tímabelti og kerfisklukkan færist þangað líka, sem er handhægt þegar þú ferðast. Sveimaðu yfir borg og smelltu á manneskjuknappinn til að segja hver býr þar: einföld nöfn, eða `@` GitHub-auðkenni til að koma með andlit þeirra.
 
-Sérhvert spjald tekur við lyklaborðinu jafnt sem músinni: örvarknapparnir færa, `Return` virkjar, `Tab` stígur til næsta spjalds og `Esc` lokar.
+Hvert spjald tekur við lyklaborðinu jafnt sem músinni: örvarnar færa, `Return` virkjar, `Tab` fer yfir á næsta spjald, og `Esc` lokar.
 
-`Super + Ctrl + 1-9` telur spjöld frá vinstri til hægri í hægri hlutanum, sleppir bakkanum þar sem hann hefur ekkert spjald sitt eigið. Svo talan samsvarar tákninu sem þú myndir benda á.
+`Super + Ctrl + 1-9` telur spjöld frá vinstri til hægri í hægri hlutanum og sleppir bakkanum þar sem hann hefur ekkert eigið spjald. Þannig samsvarar talan tákninu sem þú myndir benda á.
 
 ### Tailscale og Dropbox
 
-Tvær græjur í viðbót birtast á efri stikunni aðeins þegar þú setur upp samsvarandi þjónustu frá _Setja upp > Þjónusta_, og báðar gera meira en að tilkynna stöðu. Sjá [viðskiptaforrit og þjónustur](22-commercial-apps-services.md) fyrir þjónusturnar sjálfar.
+Tveir hlutir í viðbót birtast á efri stikunni aðeins þegar þú setur upp samsvarandi þjónustu frá _Setja upp > Þjónusta_, og báðir gera meira en að tilkynna stöðu. Sjá [viðskiptaforrit og þjónustur](22-commercial-apps-services.md) fyrir þjónusturnar sjálfar.
 
-**Tailscale**-spjaldið tengir og aftengir tailnet-ið þitt (einkanetið sem Tailscale býr til úr vélunum þínum), skiptir á milli reikninga og velur útgönguhnút, vél sem internetumferðin þín fer út um (bæði þínar eigin vélar og Mullvad-svæði birtast á þeim lista).
+**Tailscale**-spjaldið tengir og aftengir tailnet-ið þitt (einkanetið sem Tailscale býr til úr vélunum þínum), skiptir á milli reikninga og velur útgönguhnút, vél sem internetumferðin þín fer út um (bæði þínar eigin vélar og Mullvad-svæði birtast í þeim lista).
 
-Það skoðar líka vélarnar þínar. Með eina valda sendir `s` skrár til hennar yfir Taildrop, skráaflutning Tailscale, sem er fljótasta leiðin til að færa skrá í símann þinn eða aðra fartölvu. `c` afritar IP-tölu vélarinnar, `n` nafn hennar og `d` fullt DNS-nafn hennar. Það er líka sendihnappur á hverri vélaröð, ef þú vilt frekar smella. Sama hluturinn frá útstöðinni er `omarchy tailscale send <machine> [file...]`. Sjá [netkerfi](36-networking.md) fyrir meira.
+Það skoðar líka vélarnar þínar. Þegar ein er valin sendir `s` skrár til hennar yfir Taildrop, skráaflutning Tailscale, sem er fljótlegasta leiðin til að færa skrá í símann þinn eða aðra fartölvu. `c` afritar IP-tölu vélarinnar, `n` nafn hennar og `d` fullt DNS-nafn hennar. Það er líka sendihnappur á hverri vélaröð, ef þú vilt heldur smella. Sama hluturinn frá útstöðinni er `omarchy tailscale send <machine> [file...]`. Sjá [netkerfi](36-networking.md) fyrir meira.
 
-**Dropbox**-spjaldið sér um innskráningu, sýnir hve mikið geymslupláss þú hefur notað og listar skrár sem nýlega voru samstilltar.
+**Dropbox**-spjaldið sér um innskráningu, sýnir hversu mikið geymslurými þú hefur notað og listar skrár sem nýlega voru samstilltar.
 
-Að fjarlægja hvora þjónustuna sem er tekur græju hennar aftur af efri stikunni.
+Þegar önnur hvor þjónustan er fjarlægð fer hluturinn hennar aftur af efri stikunni.
 
 ## Hljóð og Bluetooth
 
-Tvö spjöld ná yfir allt um það sem þú heyrir og það sem heyrir í þér: Hljóð á `Super + Ctrl + A` og Bluetooth á `Super + Ctrl + B`. Bæði opnast líka frá táknum sínum á efri stikunni.
+Tvö spjöld ná yfir allt um það sem þú heyrir og það sem heyrir í þér: Audio á `Super + Ctrl + A` og Bluetooth á `Super + Ctrl + B`. Bæði opnast líka frá táknum sínum á efri stikunni.
 
 ### Að tengja Bluetooth-heyrnartól, hátalara, mýs og lyklaborð
 
-1. Settu tækið í pörunarham. Það er venjulega langt ýtt á afl- eða Bluetooth-hnapp þess þar til ljós blikkar.
-2. Opnaðu Bluetooth-spjaldið með `Super + Ctrl + B`. Það skannar um leið og það opnast. Ef slökkt er á Bluetooth, kveiktu á því í spjaldinu fyrst.
-3. Finndu tækið undir _Í BOÐI_ og ýttu á _Para_.
+1. Settu tækið í pörunarham. Það er yfirleitt langur þrýstingur á afl- eða Bluetooth-hnapp þess þar til ljós blikkar.
+2. Opnaðu Bluetooth-spjaldið með `Super + Ctrl + B`. Það leitar um leið og það opnast. Ef slökkt er á Bluetooth, kveiktu á því í spjaldinu fyrst.
+3. Finndu tækið undir _TILTÆKT_ og ýttu á _Para_.
 
-Það er allt. Tækið færist upp í _TENGT_, og upp frá því tengist það aftur af sjálfu sér þegar kveikt er á því nálægt. Það helst í spjaldinu undir _PARAÐ_ á meðan það er í burtu, þar sem þú getur _Tengt_ það handvirkt, _Aftengt_ það, eða _Gleymt_ því til að byrja upp á nýtt.
+Það er það. Tækið færist upp í _TENGT_, og upp frá því tengist það aftur af sjálfu sér þegar kveikt er á því í nágrenninu. Það helst í spjaldinu undir _PARAÐ_ á meðan það er í burtu, þar sem þú getur _Tengt_ það handvirkt, _Aftengt_ það eða _Gleymt_ því til að byrja upp á nýtt.
 
-Ef hljóð heldur áfram að koma úr fartölvunni eftir að heyrnartól tengjast, veldu þau sem útgang í Hljóðspjaldinu.
+Ef hljóð heldur áfram að koma út úr fartölvunni eftir að heyrnartól tengjast, veldu þau sem úttak í Audio-spjaldinu.
 
 ### Að velja hvaðan hljóð kemur út og fer inn
 
-Hljóðspjaldið hefur þrjá hluta:
+Audio-spjaldið hefur þrjá hluta:
 
-- _ÚTGANGUR_ hefur hljóðstyrkinn, og alla staði sem hljóð getur farið á: hátalara fartölvu, heyrnartól, skjá yfir HDMI, Bluetooth-hátalara. Smelltu á einn til að senda allt þangað, líka það sem er þegar að spila. AirPods með hávaðadeyfingu sýna líka rafhlöðu sína og þrjá hlustunarhami hér: _Hávaðalaust_ útilokar heiminn, _Aðlagandi_ aðlagast honum, og _Gegnsætt_ hleypir honum inn.
+- _ÚTTAK_ hefur hljóðstyrkinn og hvern stað sem hljóð getur farið á: hátalara fartölvu, heyrnartól, skjá yfir HDMI, Bluetooth-hátalara. Smelltu á einn til að senda allt þangað, þar á meðal það sem er þegar að spila. AirPods með hávaðaeinangrun sýna líka rafhlöðu sína og þrjá hlustunarhami hér: _Noiseless_ lokar heiminum úti, _Adaptive_ aðlagast honum og _Transparent_ hleypir honum inn.
 - _INNTAK_ gerir það sama fyrir hljóðnema.
-- _UPPSPRETTUR_ listar hvert forrit sem gefur frá sér hljóð núna með sínum eigin hljóðstyrk, svo þú getur lækkað í einum vafraflipa eða leik án þess að snerta hitt. Það birtist aðeins á meðan eitthvað er að spila.
+- _HLJÓÐGJAFAR_ listar hvert forrit sem er að gefa frá sér hljóð núna með eigin hljóðstyrk, svo þú getur lækkað í einum vafraflipa eða leik án þess að snerta hitt. Það birtist aðeins á meðan eitthvað er að spila.
 
-Á lyklaborðinu gera hljóðstyrks- og þöggunarlyklarnir það sem þú myndir búast við, og `Alt` með hljóðstyrk upp eða niður færist í fínni skrefum. `Shift + Mute` hoppar á næsta útgang, sem er fljótlega leiðin til að skipta á milli hátalara og heyrnartóla. Þöggunarlykill hljóðnemans þaggar hljóðnemann.
+Á lyklaborðinu gera hljóðstyrks- og þöggunarlyklarnir það sem þú myndir búast við, og `Alt` með hljóðstyrk upp eða niður færist í fínni skrefum. `Shift + Mute` hoppar á næsta úttak, sem er fljótlega leiðin til að skipta á milli hátalara og heyrnartóla. Þöggunarlykill hljóðnemans þaggar hljóðnemann.
 
 ### Frá útstöðinni
 
-| Skipun | Það sem hún gerir |
+| Skipun | Hvað hún gerir |
 | --- | --- |
-| `omarchy bluetooth status` | Hvort kveikt er á Bluetooth, og hvað er tengt |
-| `omarchy bluetooth on`, `off`, `toggle` | Bluetooth-sendirinn, minntur á milli endurræsinga |
-| `omarchy bluetooth scan` | Leita að tækjum nálægt |
+| `omarchy bluetooth status` | Hvort kveikt er á Bluetooth og hvað er tengt |
+| `omarchy bluetooth on`, `off`, `toggle` | Bluetooth-útvarpið, munað á milli endurræsinga |
+| `omarchy bluetooth scan` | Leita að tækjum í nágrenninu |
 | `omarchy bluetooth pair "AirPods Pro"` | Para, treysta og tengja tæki, eftir nafni eða vistfangi |
-| `omarchy bluetooth connect`, `disconnect`, `forget` | Það sama og hn appar spjaldsins |
-| `omarchy audio output switch` | Hoppa á næsta útgang |
+| `omarchy bluetooth connect`, `disconnect`, `forget` | Það sama og hnappur spjaldsins |
+| `omarchy audio output switch` | Hoppa á næsta úttak |
 | `omarchy audio output volume raise`, `lower`, `mute-toggle` | Hljóðstyrkur, eða `+1` og `-1` fyrir fín skref |
-| `omarchy audio input mute` | Þagga eða afþagga hljóðnemann |
+| `omarchy audio input mute` | Þagga hljóðnemann eða taka þögn af honum |
 
-Ef hljóð eða Bluetooth hættir að virka með öllu, sjá [bilanaleit](50-troubleshooting.md).
+Ef hljóð eða Bluetooth hættir alveg að virka, sjá [úrræðaleit](50-troubleshooting.md).
 
 ## Vísar
 
-Litli klasinn í miðjunni er vísagræjan. Þetta eru stöðutákn fyrir hami sem þú hefur kveikt á: ekki trufla, næturljós, [áminning](13-reminders.md) í biðröð, virk skjáupptaka og halda vöku, auk rauðra viðvarana á meðan lykilorðalaust sudo eða [lykilorðalaus innskráning](49-security.md#passwordless-login) er á. Þau lýsast upp þegar hamurinn er virkur og halda sig annars fyrir utan. Sveiflaðu rétt við hliðina á þeim, þar sem óvirku myndu sitja, og þau dofna inn dauf, svo þú getur smellt á einn til að kveikja á honum án þess að þekkja flýtilykil hans. Að smella á virkan einn slekkur á honum aftur. Einn til viðbótar er aðeins staða: fjarfundur lýsist rauður á meðan einhver er tengdur við þessa vél í gegnum gliff. Hamirnir sjálfir eru fjallaðir um í [rofum](16-toggles-idle-screensaver.md).
+Litla klösinn í miðjunni er vísahluturinn. Þetta eru stöðutákn fyrir hami sem þú hefur kveikt á: ekki trufla, næturljós, [áminning](13-reminders.md) í biðröð, virk skjáupptaka og halda vakandi, auk rauðra viðvarana á meðan sudo án lykilorðs eða [innskráning án lykilorðs](49-security.md#passwordless-login) er á. Þeir lýsa upp þegar hamurinn er virkur og halda sig annars til hlés. Sveimaðu rétt við hliðina á þeim, þar sem óvirku yrðu, og þeir birtast daufir, svo þú getur smellt á einn til að kveikja á honum án þess að þekkja flýtilykil hans. Þegar þú smellir á virkan slokknar á honum aftur. Einn í viðbót er aðeins staða: fjarlotu lýsir rautt á meðan einhver er tengdur við þessa vél í gegnum gliff. Fjallað er um hamina sjálfa í [rofum](16-toggles-idle-screensaver.md).
 
-Ef þú vilt frekar að þau séu alltaf sýnileg, stilltu `alwaysShow` á `true` á `omarchy.indicators` færslunni í [stillingaskránni](#the-config-file). Og ef þér er aðeins annt um sum þeirra, listaðu þau sem þú vilt í `items`: `["Dnd", "Reminder", "NightLight"]`. Þú getur haft fleiri en eina vísagræju, svo mismunandi hlutar geta sýnt mismunandi undirhópa.
+Ef þú vilt heldur að þeir séu alltaf sýnilegir, settu `alwaysShow` á `true` á `omarchy.indicators` færsluna í [stillingaskránni](#the-config-file). Og ef þér þykir aðeins vænt um suma þeirra, listaðu þá sem þú vilt í `items`: `["Dnd", "Reminder", "NightLight"]`. Þú getur haft fleiri en einn vísahlut, svo mismunandi hlutar geti sýnt mismunandi undirmengi.
 
-## Að endurraða stikunni
+## Að endurraða slánni
 
 Þú þarft ekki að opna stillingaskrá til að færa hluti. Þú gerir það með músinni:
 
-- **Færa stikuna.** Gríptu í tóman blett á stikunni í kringum miðjuna og dragðu hann að annarri skjábrún, og stikan færist þangað. Vinstri, hægri, efst eða neðst virkar allt, og sérhver græja aðlagast (lóðréttar stikur falla aftur í þétt form með táknum eingöngu). Smellur-og-halda byrjar sama drag.
-- **Breyta bakgrunni hennar.** Tvísmelltu með vinstri á sama tóma rýmið til að skipta bakgrunni stikunnar á milli tærs, glerkennds og ógegnsæs.
-- **Færa græju.** Dragðu hvaða græju sem er til að endurraða henni eða kasta henni í annan hluta. Hinar græjurnar renna í sundur til að búa til pláss þar sem hún mun lenda.
+- **Færa slána.** Gríptu í tómt svæði á stikunni í kringum miðjuna og dragðu það að annarri skjábrún, og stikan færist þangað. Vinstri, hægri, efst eða neðst virkar allt, og hver hlutur aðlagast (lóðréttar stikur falla aftur í samþjöppuð form með aðeins táknum). Smellur-og-halda byrjar sama drag.
+- **Breyta bakgrunni hennar.** Tvísmelltu með vinstri hnappi á sama tóma svæðið til að skipta bakgrunni stikunnar úr gegnsæjum í glerkenndan í ógegnsæjan.
+- **Færa hlut.** Dragðu hvaða hlut sem er til að endurraða honum eða kasta honum í annan hluta. Hinir hlutirnir renna í sundur til að búa til pláss þar sem hann mun lenda.
 
-Miðja stikunnar er kassi: það sem er í honum helst miðjuð sem einn hópur, og græjurnar sitt hvoru megin við hann hanga af brúnum hans. Á meðan þú dregur græju sýnist kassinn sem útlína, eða lína yfir stikuna þegar hann er tómur, og þú getur sleppt inn í hann eða við hlið hans. Þegar slepping myndi lenda í kassanum stækkar kassinn til að taka græjuna inn.
+Miðja stikunnar er kassi: það sem er í honum helst miðjað sem einn hópur, og hlutirnir sitt hvorum megin við hann hanga á brúnum hans. Á meðan þú dregur hlut sýnist kassinn sem útlína, eða lína þvert yfir stikuna þegar hann er tómur, og þú getur sleppt í hann eða við hliðina á honum. Þegar slepping myndi lenda í kassanum stækkar kassinn til að taka hlutinn inn.
 
-Græja sem þú vilt hafa nálægt en ekki alltaf í sjónmáli getur farið í skúffu bakkans: dragðu hana á bakkann, og skúffan opnast til að taka hana. Hún situr þar á eftir forritatáknunum, birtist hvenær sem skúffan gerir það, og heldur skúffunni sinni opinni á meðan spjaldið hennar er uppi. Dragðu hana aftur út á stikuna til að setja hana aftur.
+Hlut sem þú vilt hafa nálægt en ekki alltaf í sjónmáli getur farið í skúffu bakkans: dragðu hann á bakkann, og skúffan opnast til að taka hann. Hann situr þar á eftir forritatáknunum, birtist þegar skúffan gerir það, og heldur skúffunni sinni opinni á meðan spjaldið hans er uppi. Dragðu hann aftur út á stikuna til að setja hann aftur.
 
-Ef þú vilt frekar velja úr valmynd hefur _Útlit > Efri stika_ staðsetninguna, og _Bakgrunnur_ velur hvernig stikan er teiknuð: _Ógegnsæ_, _Glerkennd_ (gegnsæ, með það sem er fyrir aftan hana þokað), eða _Tær_.
+Ef þú vilt heldur velja úr valmynd, hefur _Útlit > Valmyndarslá_ staðsetninguna, og _Background_ velur hvernig stikan er teiknuð: _Opaque_, _Glassy_ (gegnsæ, með það sem er fyrir aftan hana þokað), eða _Clear_.
 
-Sömu hlutirnir hafa skipanir, sem er það sem þú vilt fyrir [dotfiles](44-dotfiles.md) uppsetningu:
+Þeir sömu hlutir hafa skipanir, sem er það sem þú vilt fyrir [dotfiles](44-dotfiles.md) uppsetningu:
 
 ```bash
 omarchy bar position bottom
@@ -162,38 +162,38 @@ omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
 ```
 
-Til að bæta við eða fjarlægja græju alfarið, notaðu viðbótarskipanirnar. `omarchy plugin list` prentar sérhverja græju sem skelin þekkir með auðkenni hennar, og síðan:
+Til að bæta við hlut eða fjarlægja hann alveg, notaðu viðbótarskipanirnar. `omarchy plugin list` prentar hvern hlut sem skelin þekkir með auðkenni hans, og síðan:
 
 ```bash
 omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
 ```
 
-### Verkefnastika eða valmyndastika
+### Verkefnaslá eða valmyndarslá
 
-Þrjár græjur í viðbót eru innbyggðar og sjálfgefið slökktar, fyrir stiku sem virkar eins og sú á tölvunni sem þú komst frá. Þær sýnast á stiku efst eða neðst.
+Þrír hlutir í viðbót eru innbyggðir og sjálfgefið slökktir, fyrir stiku sem virkar eins og sú á tölvunni sem þú komst frá. Þeir sýnast á stiku efst eða neðst.
 
-| Græja | Það sem hún er | Kveikja á henni |
+| Hlutur | Hvað hann er | Kveikja á honum |
 | --- | --- | --- |
-| Gluggalisti | Gluggar vinnusvæðisins eftir tákni og titli. Smelltu á einn til að beina að honum, eða til að lágmarka þann sem þú ert í; miðjusmellur lokar honum | `omarchy plugin enable omarchy.window-list` |
-| Valmyndastika | Valmyndir fyrir forritið sem þú ert í og glugga þess, og ein fyrir kerfið þegar Omarchy-valmyndin er ekki á stikunni | `omarchy plugin enable omarchy.menu-bar` |
+| Gluggalisti | Gluggar vinnusvæðisins eftir tákni og titli. Smelltu á einn til að færa fókus á hann, eða til að lágmarka þann sem þú ert í; miðjusmelltu til að loka honum | `omarchy plugin enable omarchy.window-list` |
+| Valmyndarslá | Valmyndir fyrir forritið sem þú ert í og glugga þess, og ein fyrir kerfið þegar Omarchy-valmyndin er ekki á stikunni | `omarchy plugin enable omarchy.menu-bar` |
 | Skjátitill | Omarchy-útgáfan og minnið sem er laust | `omarchy plugin enable omarchy.screen-title` |
 
-Gluggalistinn og valmyndastikan koma líka lágmörkuðum gluggum aftur, svo með hvort sem er á geturðu slökkt á bryggjunni og samt lágmarkað.
+Gluggalistinn og valmyndarsláin koma líka lágmörkuðum gluggum aftur. Án hvorugs kemur bryggja sem er slökkt út á meðan gluggi er lágmarkaður.
 
-Omarchy-valmyndin getur borið orð við hlið merkisins síns, svo sem Start:
+Omarchy-valmyndin getur borið orð við hliðina á merki sínu, eins og Start:
 
 ```bash
 omarchy bar set omarchy.menu label Start
 ```
 
-## Að fela stikuna
+## Að fela slána
 
-`Super + Shift + Space` skiptir stikunni af og á aftur. Spjöld og flýtilyklar virka áfram, þú færð bara punktana aftur. Það er líka í valmyndinni undir _Útlit > Efri stika > Fela_.
+`Super + Shift + Space` kveikir og slekkur á stikunni til skiptis. Spjöld og flýtilyklar halda áfram að virka, þú færð aðeins pixlana aftur. Það er líka í valmyndinni undir _Útlit > Valmyndarslá > Fela_.
 
 ## Stillingaskráin
 
-Allt er geymt í `~/.config/omarchy/shell.json`, undir `bar` lyklinum. Hér er stytt útgáfa:
+Allt þetta er geymt í `~/.config/omarchy/shell.json`, undir `bar` lyklinum. Hér er stytt útgáfa:
 
 ```json
 {
@@ -212,10 +212,10 @@ Allt er geymt í `~/.config/omarchy/shell.json`, undir `bar` lyklinum. Hér er s
 }
 ```
 
-Sérhver græja er ein færsla í einum af fimm uppsetningarfylkjunum, og stillingar hennar sitja innfelldar á þeirri færslu. Það er engin sérstök stillingaskrá og ekkert `config` undirhlut. `format`, `formatAlt` (það sem hægrismellur skiptir í) og `verticalFormat` klukkunnar búa öll rétt þar á `{ "id": "omarchy.clock" }`.
+Hver hlutur er ein færsla í einu af fimm uppsetningarfylkjunum, og stillingar hans sitja innfelldar á þeirri færslu. Það er engin sérstök stillingaskrá og ekkert `config` undirhlut. `format`, `formatAlt` (það sem hægrismellur skiptir yfir í) og `verticalFormat` klukkunnar búa öll þar á `{ "id": "omarchy.clock" }`.
 
-`center` er kassinn í miðju stikunnar: allt í honum er miðjuð á skjánum sem einn hópur. `centerBegin` og `centerEnd` hanga af hvorri hlið kassans, sem er hvernig klukkan helst dauðmiðjuð jafnvel þegar veðrið og uppfærslumerkið koma og fara. Settu fleiri en eina græju í `center` og þær miðjast saman; skildu hann eftir tóman og `centerBegin` og `centerEnd` mætast í miðju stikunnar.
+`center` er kassinn í miðju stikunnar: allt í honum er miðjað á skjánum sem einn hópur. `centerBegin` og `centerEnd` hanga sitt hvorum megin við kassann, sem er hvernig klukkan helst nákvæmlega í miðjunni jafnvel þegar veðrið og uppfærslumerkið koma og fara. Settu fleiri en einn hlut í `center` og þeir miðjast saman; skildu hann eftir tóman og `centerBegin` og `centerEnd` mætast í miðju stikunnar.
 
-Ein regla sem vert er að tileinka sér: **þegar þú hefur þína eigin `shell.json`, er það hún sem telur**. Þangað til þú sérsníður eitthvað les skelin sjálfgefna skrá Omarchy. Um leið og þú dregur græju, keyrir `omarchy bar`, eða breytir skránni sjálfur, áttu hana. Omarchy sameinar ekki sjálfgefin gildi sín inn í skrána þína, svo nýjar sjálfgefnar græjur í framtíðarútgáfum Omarchy munu ekki birtast á stikunni þinni sjálfkrafa. `omarchy bar defaults` setur uppsetninguna sem fylgdi aftur hvenær sem þú vilt hreint borð.
+Ein regla sem vert er að tileinka sér: **þegar þú átt þína eigin `shell.json`, er það hún sem gildir**. Þar til þú sérsníðir eitthvað les skelin sjálfgefna skrá Omarchy. Um leið og þú dregur hlut, keyrir `omarchy bar`, eða breytir skránni sjálfur, átt þú hana. Omarchy sameinar ekki sjálfgefnar stillingar sínar í skrána þína, svo nýir sjálfgefnir hlutir í framtíðarútgáfum Omarchy munu ekki birtast á stikunni þinni sjálfkrafa. `omarchy bar defaults` setur meðfylgjandi uppsetningu aftur hvenær sem þú vilt byrja með hreint borð.
 
-Sama skrá geymir líka aðgerðaleysistímana þína á efsta stigi, fyrir utan `bar` lykilinn. Sjá [aðgerðaleysi](16-toggles-idle-screensaver.md#idle).
+Sama skrá geymir líka tímastillingar aðgerðaleysis á efsta stigi, utan `bar` lykilsins. Sjá [aðgerðaleysi](16-toggles-idle-screensaver.md#idle).

@@ -979,11 +979,14 @@ ShellRoot {
     return serviceFor(shell.pluginRegistry.resolveEnabledId(pluginId))
   }
 
-  // The dock that is loaded, a clone too, brings minimized windows back.
-  Binding {
-    target: MinimizedWindows
-    property: "dock"
-    value: shell.firstPartyServiceFor("omarchy.dock")
+  // Minimized windows that need the dock turn a disabled one on again, set to
+  // off so it is only out while they wait. The wait lets a bar being laid out
+  // anew add its list of windows first.
+  Timer {
+    interval: 1000
+    running: MinimizedWindows.needDock && !!shell.pluginRegistry.installedPlugins["omarchy.dock"]
+      && !shell.pluginRegistry.isEnabled(shell.pluginRegistry.resolveEnabledId("omarchy.dock"))
+    onTriggered: Util.execDetached("omarchy-dock visibility off && omarchy-plugin-enable omarchy.dock")
   }
 
   function isAuthenticationService(manifest, pluginId) {

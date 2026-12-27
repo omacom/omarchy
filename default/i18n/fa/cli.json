@@ -157,6 +157,8 @@
   "dictation.hexReady": "دیکته Hex آماده است",
   "dictation.hint": "برای دیکته Alt راست را نگه دارید، یا با Alt + Space تغییر وضعیت دهید.",
   "dictation.installVoxtype": "برای فعال‌کردن دیکته، Voxtype + مدل هوش مصنوعی (~150MB) نصب شود؟",
+  "dictation.modelStarting": "مدل صوتی هنوز در حال راه‌اندازی است",
+  "dictation.modelStartingBody": "لحظه‌ای دیگر دوباره تلاش کنید.",
   "dictation.superwhisperReady": "دیکته Superwhisper آماده است",
   "dictation.voxtypeReady": "دیکته Voxtype آماده است",
   "display.restartFootForFontSize": "برای اعمال اندازه قلم جدید ترمینال، Foot را دوباره اجرا کنید",

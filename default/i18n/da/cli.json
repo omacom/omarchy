@@ -157,6 +157,8 @@
   "dictation.hexReady": "Hex-diktering klar",
   "dictation.hint": "Hold højre Alt nede for at diktere, eller skift med Alt + Mellemrum.",
   "dictation.installVoxtype": "Installer Voxtype + AI-model (~150MB) for at aktivere diktering?",
+  "dictation.modelStarting": "Stemmemodel starter stadig",
+  "dictation.modelStartingBody": "Prøv igen om et øjeblik.",
   "dictation.superwhisperReady": "Superwhisper-diktering klar",
   "dictation.voxtypeReady": "Voxtype-diktering klar",
   "display.restartFootForFontSize": "Genstart Foot for at anvende den nye terminalskriftstørrelse",

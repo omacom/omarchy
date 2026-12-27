@@ -469,6 +469,7 @@ Item {
 
     BorderSurface {
       id: card
+      shadowSection: "polkit"
       width: root.cardWidth
       height: root.cardHeight
       radius: root.cornerRadius
@@ -610,7 +611,7 @@ Item {
       }
     }
 
-    Rectangle {
+    CornerRectangle {
       // Waits for the agent with the mark when its line names it, unless a
       // label is already known.
       visible: !root.requesterPending || PolkitModel.singleLine(root.currentLabel) !== ""
@@ -671,7 +672,7 @@ Item {
       }
     }
 
-    Rectangle {
+    CornerRectangle {
       id: cancelPill
       property real shown: root.cancelRevealed ? 1 : 0
       Behavior on shown {
