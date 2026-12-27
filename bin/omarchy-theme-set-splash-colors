@@ -72,13 +72,17 @@ discard_staged() {
 }
 trap discard_staged EXIT
 
-# Writes $colors to $1 through a file beside it, so a reader never sees half of
-# it, replacing whatever was there (a symlink included) rather than writing
-# through it.
+# Writes $colors, or the file $2, to $1 through a file beside it, so a reader
+# never sees half of it, replacing whatever was there (a symlink included)
+# rather than writing through it.
 publish() {
   local dest=$1
   staged=$(mktemp "${dest%/*}/.${dest##*/}.XXXXXXXX") || return 1
-  printf '%s\n' "$colors" >"$staged" || { discard_staged; return 1; }
+  if [[ -n ${2:-} ]]; then
+    cat -- "$2" >"$staged" || { discard_staged; return 1; }
+  else
+    printf '%s\n' "$colors" >"$staged" || { discard_staged; return 1; }
+  fi
   # The ESP's FAT has no modes to set; the login screen's copy needs this one.
   chmod 0644 "$staged" 2>/dev/null || [[ $dest != "$SYSTEM_DIR"/* ]] || { discard_staged; return 1; }
   mv -fT -- "$staged" "$dest" || { discard_staged; return 1; }
@@ -118,6 +122,17 @@ resolve_esp() {
   echo "$esp"
 }
 
+# The unlock screen's picture, which omarchy-theme-set-splash-picture checked
+# and left here, or none.
+publish_unlock_picture() {
+  local source=$SYSTEM_DIR/unlock-picture dest=$1/${CREDENTIAL%.cred}-picture.cred
+  if [[ -f $source ]]; then
+    publish "$dest" "$source"
+  else
+    rm -f -- "$dest"
+  fi
+}
+
 write_esp_credentials() {
   local limine_conf=$1
   shift
@@ -135,7 +150,7 @@ write_esp_credentials() {
     [[ -z ${seen_esps[$esp]:-} ]] || continue
     seen_esps[$esp]=1
     if [[ $(stat -f -c %T "$esp" 2>/dev/null) == "msdos" ]]; then
-      if mkdir -p "$esp/${CREDENTIAL%/*}" && publish "$esp/$CREDENTIAL"; then
+      if mkdir -p "$esp/${CREDENTIAL%/*}" && publish "$esp/$CREDENTIAL" && publish_unlock_picture "$esp"; then
         :
       else
         echo "omarchy-theme-set-splash-colors: cannot write $esp/$CREDENTIAL" >&2

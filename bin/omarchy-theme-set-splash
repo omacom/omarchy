@@ -17,14 +17,6 @@ if (( EUID != 0 )) && [[ " $(id -Gn) " != *" wheel "* ]]; then
   exit 0
 fi
 
-# A theme's own picture for the shutdown screen, and the last theme's gone when it has none.
-picture="$HOME/.local/state/omarchy/current/theme/splash/shutdown.png"
-if [[ -f $picture ]]; then
-  omarchy-theme-set-splash-picture "$picture"
-elif [[ -f ${SYSTEM_COPY%/*}/shutdown-picture.png ]]; then
-  omarchy-theme-set-splash-picture
-fi
-
 declare -A palette=()
 while IFS=$'\t' read -r key value; do
   palette[$key]=$value
@@ -55,13 +47,30 @@ foreground=$(hex splash_foreground foreground c0caf5)
 accent=$(hex splash_accent accent a8cd76)
 error=$(hex splash_error red f7768e)
 
+# A theme's own pictures for the unlock and shutdown screens, and the last
+# theme's gone when it has none. The writer below copies the unlock one to the ESP.
+unlock_picture=0
+for screen in unlock shutdown; do
+  picture="$HOME/.local/state/omarchy/current/theme/splash/$screen.png"
+  if [[ -f $picture ]]; then
+    shown_on=black
+    [[ $screen == "shutdown" ]] || shown_on="#$background"
+    omarchy-theme-set-splash-picture "$screen" "$picture" "$shown_on"
+  elif [[ -f ${SYSTEM_COPY%/*}/$screen-picture.png ]]; then
+    omarchy-theme-set-splash-picture "$screen"
+  else
+    continue
+  fi
+  [[ $screen == "shutdown" ]] || unlock_picture=1
+done
+
 # Skip the privileged write when the colors and shutdown icon are already in
 # place: this must match what the writer writes (omarchy-theme-set-splash-colors),
 # or every theme change writes again. The writer adds a line when the boot
 # splash's copy or the shutdown icon did not take them, so they are written
 # again.
 expected="background=#$background"$'\n'"foreground=#$foreground"$'\n'"accent=#$accent"$'\n'"error=#$error"
-if [[ -f $SYSTEM_COPY && -f $SHUTDOWN_ICON && $(<"$SYSTEM_COPY") == "$expected" ]]; then
+if (( ! unlock_picture )) && [[ -f $SYSTEM_COPY && -f $SHUTDOWN_ICON && $(<"$SYSTEM_COPY") == "$expected" ]]; then
   exit 0
 fi
 

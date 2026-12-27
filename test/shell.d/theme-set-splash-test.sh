@@ -412,7 +412,7 @@ pass "omarchy-theme-set-splash-colors resolves the ESP on both Limine and system
 # ESPs both receive the credential, duplicate ESPs write once, and non-FAT
 # targets are rejected without writing.
 awk '
-  /^(publish|resolve_esp|write_esp_credentials)\(\) \{/ { copying = 1 }
+  /^(publish|publish_unlock_picture|resolve_esp|write_esp_credentials)\(\) \{/ { copying = 1 }
   copying { print }
   /^}/ { copying = 0 }
 ' "$ROOT/bin/omarchy-theme-set-splash-colors" >"$test_tmp/esp_writer.sh"

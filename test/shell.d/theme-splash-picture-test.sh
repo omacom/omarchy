@@ -14,10 +14,10 @@ picture="$test_tmp/login/shutdown-picture.png"
 printf '#!/bin/bash\ncat >"%s/grid"\n' "$test_tmp" >"$test_tmp/bin/sudo"
 chmod +x "$test_tmp/bin/sudo"
 magick -size 1000x500 gradient:red-blue "png:$test_tmp/big.png"
-PATH="$test_tmp/bin:$PATH" "$set_picture" "$test_tmp/big.png"
+PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/big.png" black
 [[ $(stat -c %s "$test_tmp/grid") == $((4 + 48 + 320 * 160)) ]] || fail "an image is shrunk to a grid"
 printf 'not an image' >"$test_tmp/bad.png"
-! PATH="$test_tmp/bin:$PATH" "$set_picture" "$test_tmp/bad.png" 2>/dev/null || fail "what isn't a PNG is refused"
+! PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/bad.png" black 2>/dev/null || fail "what isn't a PNG is refused"
 pass "an image becomes a small grid of colors"
 
 if ! unshare --user --map-root-user --mount true 2>/dev/null || [[ ! -d /var/lib/omarchy/login ]]; then
@@ -26,7 +26,7 @@ if ! unshare --user --map-root-user --mount true 2>/dev/null || [[ ! -d /var/lib
 fi
 
 as_root() {
-  unshare --user --map-root-user --mount bash -c 'mount --bind "$1" /var/lib/omarchy/login && "$2"' _ "$test_tmp/login" "$set_picture"
+  unshare --user --map-root-user --mount bash -c 'mount --bind "$1" /var/lib/omarchy/login && "$2" "$3"' _ "$test_tmp/login" "$set_picture" "${1:-shutdown}"
 }
 
 as_root <"$test_tmp/grid"
@@ -45,3 +45,8 @@ pass "a grid that is off is refused"
 as_root </dev/null
 [[ ! -e $picture ]] || fail "an empty grid takes the picture away"
 pass "an empty grid takes the picture away"
+
+as_root unlock <"$test_tmp/grid"
+[[ $(magick identify -format '%wx%h' "$test_tmp/login/unlock-picture.png") == 320x160 ]] || fail "the unlock picture keeps its size"
+cmp -s "$test_tmp/grid" "$test_tmp/login/unlock-picture" || fail "the boot splash gets the checked grid"
+pass "the unlock picture is kept as a PNG and as the grid the boot splash reads"
