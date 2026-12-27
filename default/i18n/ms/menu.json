@@ -1681,5 +1681,45 @@
   },
   "appearance.screensaver.remove": {
     "label": "Buang"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Ikon Desktop"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Kiri"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Kanan"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Sembunyikan"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Ejen"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Bunyi"
+  },
+  "appearance.sounds.startup": {
+    "label": "Permulaan",
+    "title": "Bunyi Permulaan"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Hidup"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Mati"
   }
 }

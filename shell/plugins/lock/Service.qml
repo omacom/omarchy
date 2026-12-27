@@ -55,6 +55,8 @@ Item {
   // While the lock has the displays off no new attempt starts, so the reader
   // isn't held awake all night; any wake starts it again.
   property bool fingerprintPaused: false
+  // When input last started a wake, or 0 when a blank may have undone it.
+  property double wokeAtMs: 0
   // The sleep watch is stopped while paused, so a sleep seen after the
   // pre-suspend lock request is marked here instead.
   property bool fingerprintSleptWhilePaused: false
@@ -100,6 +102,8 @@ Item {
   readonly property bool authenticating: authenticatingPassword || fingerprintAuthenticating
   // A prompt clears the unavailable notice before the attempt finishes.
   readonly property bool fingerprintUnavailable: FingerprintModel.isUnavailable(fingerprintProbeStreak) || (fingerprintConfigured && (!fingerprintAttemptReachedDevice || fingerprintAttemptFastError) && FingerprintModel.isUnavailable(fingerprintUnreachedStreak))
+  // Enrollment alone does not mean this PAM conversation owns the reader.
+  readonly property bool fingerprintReady: fingerprintConfigured && fingerprintAuthenticating && fingerprintAttemptReachedDevice && !fingerprintAttemptFastError
 
   function realScreenCount() {
     var screens = Quickshell.screens || []
@@ -113,30 +117,24 @@ Item {
     return count
   }
 
-  function hasRealScreen() {
-    return realScreenCount() > 0
-  }
-
   function queueSessionLock() {
     pendingSessionLock = true
     if (!sessionLockStabilizeTimer.running) logEvent("lock-pending: screen-stabilizing")
     sessionLockStabilizeTimer.restart()
-    if (!pendingSessionLockTimer.running) pendingSessionLockTimer.start()
   }
 
   function requestSessionLock() {
-    if (!lockRequested || sessionLock.locked || sessionLock.secure) return
-    if (sessionLockStabilizeTimer.running) return
+    if (!lockRequested || sessionLock.locked || sessionLockStabilizeTimer.running) return
 
-    if (!hasRealScreen()) {
-      if (!pendingSessionLock || lastEvent !== "lock-pending: no-real-screen") logEvent("lock-pending: no-real-screen")
-      pendingSessionLock = true
-      if (!pendingSessionLockTimer.running) pendingSessionLockTimer.start()
+    // Another plugin's lock can make secure true without signalling us when it releases.
+    if (sessionLock.secure) {
+      sessionLockStabilizeTimer.start()
       return
     }
 
+    // Lock even with no screen: the compositor secures the session without a
+    // surface and one is made when an output arrives, but suspend won't wait.
     pendingSessionLock = false
-    pendingSessionLockTimer.stop()
     sessionLock.locked = true
   }
 
@@ -161,9 +159,8 @@ Item {
   function recoverStrandedLock() {
     if (!strandedLock || currentlyLocked() || !passwordPamConfigured) return
 
-    strandedLock = false
     logEvent("lock-stranded: recovering")
-    beginLock()
+    if (beginLock()) strandedLock = false
   }
 
   function refreshBackground() {
@@ -272,10 +269,13 @@ Item {
     lockRequested = false
     pendingSessionLock = false
     sessionLockStabilizeTimer.stop()
-    pendingSessionLockTimer.stop()
     resetAuthenticationState()
     idleBlankTimer.stop()
     sessionLock.locked = false
+    // A successful authentication of our own lock resolves startup uncertainty,
+    // including discovery that exhausted its retry budget before this lock.
+    strandedLock = false
+    strandedLockResolved = true
     syncSessionLocked()
     logEvent("unlocked")
     runWake()
@@ -305,6 +305,21 @@ Item {
     if (lockRequested) armBlankTimer(delayMs)
     resumeFingerprint()
     nudgeFingerprint()
+  }
+
+  // Every key, click and pointer move on the lock surface. A wake starts some
+  // forty processes, so one that input started in the last few seconds stands
+  // for the input that follows it, unless the displays blanked since.
+  function wakeForInput() {
+    var sinceWakeMs = Date.now() - wokeAtMs
+    if (sinceWakeMs >= 0 && sinceWakeMs < idleBlankTimer.idleMs) {
+      if (lockRequested) armBlankTimer()
+      nudgeFingerprint()
+    } else {
+      // A wake or blank already running can miss or undo this one, so it doesn't count.
+      wokeAtMs = wakeProcess.running || blankProcess.running ? 0 : Date.now()
+      runWake()
+    }
   }
 
   // An attempt already running is left to finish under its own timeouts, so
@@ -398,6 +413,7 @@ Item {
 
   function runBlank() {
     pauseFingerprint()
+    wokeAtMs = 0
     if (!blankProcess.running) blankProcess.running = true
   }
 
@@ -405,7 +421,7 @@ Item {
     var password = String(value || "")
     if (!lockRequested || authenticatingPassword || password.length === 0) return
 
-    runWake()
+    wakeForInput()
     pendingPassword = password
     failureMessage = ""
     authenticatingPassword = true
@@ -593,7 +609,6 @@ Item {
       if (secure) {
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
-        pendingSessionLockTimer.stop()
         root.startFingerprint()
       }
     }
@@ -604,14 +619,12 @@ Item {
       if (locked) {
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
-        pendingSessionLockTimer.stop()
       }
 
       if (!locked && root.lockRequested) {
         root.lockRequested = false
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
-        pendingSessionLockTimer.stop()
         root.resetAuthenticationState()
         root.runWake()
       }
@@ -619,10 +632,6 @@ Item {
 
     WlSessionLockSurface {
       id: lockSurface
-      // Right-to-left languages read this window mirrored.
-      Binding { target: lockSurface.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
-      Binding { target: lockSurface.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }
-
       color: Commons.Color.background
 
       LockView {
@@ -636,6 +645,7 @@ Item {
         wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
         fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
         fingerprintUnavailable: root.fingerprintUnavailable
+        fingerprintReady: root.fingerprintReady
         fingerprintScanning: root.fingerprintScanning
         fingerprintRejected: root.fingerprintRejected
         fingerprintRejectCount: root.fingerprintRejectCount
@@ -648,7 +658,7 @@ Item {
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
         onClearFailureRequested: root.failureMessage = ""
-        onWakeRequested: root.runWake()
+        onWakeRequested: root.wakeForInput()
       }
 
     }
@@ -656,10 +666,6 @@ Item {
 
   PanelWindow {
     id: previewWindow
-    // Right-to-left languages read this window mirrored.
-    Binding { target: previewWindow.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
-    Binding { target: previewWindow.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }
-
     visible: root.previewVisible
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
@@ -678,6 +684,8 @@ Item {
       wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
       fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
       fingerprintUnavailable: root.fingerprintUnavailable
+      // Preview does not start a PAM conversation.
+      fingerprintReady: root.fingerprintConfigured
       fingerprintScanning: false
       fingerprintRejected: false
       authenticatingPassword: false
@@ -930,13 +938,13 @@ Item {
     // $PPID is this shell: a crash re-execs in place, so its pid is the one to skip.
     command: ["bash", "-c", "omarchy-hyprland-session-lock-stranded \"$PPID\""]
     onExited: function(exitCode) {
-      // No output to read the lock off yet.
-      if (exitCode === 2) return
+      // An undetermined or failed probe must not open the Polkit gate.
+      if (exitCode !== 0 && exitCode !== 1) return
 
-      root.strandedLockResolved = true
-
-      // A lock taken while this was in flight is this shell's own.
+      // Publish the result before resolving discovery so a stranded session
+      // never looks unlocked to synchronous authentication observers.
       root.strandedLock = exitCode === 0 && !root.currentlyLocked()
+      root.strandedLockResolved = true
       root.recoverStrandedLock()
     }
   }
@@ -1073,13 +1081,6 @@ Item {
   }
 
   Timer {
-    id: pendingSessionLockTimer
-    interval: 100
-    repeat: true
-    onTriggered: root.requestSessionLock()
-  }
-
-  Timer {
     id: strandedLockRetryTimer
     interval: 500
     repeat: true
@@ -1147,8 +1148,8 @@ Item {
   onPasswordPamConfiguredChanged: {
     if (!passwordPamConfigured) return
 
-    strandedLock = false
     strandedLockResolved = false
+    strandedLock = false
     strandedLockRetryTimer.rearm()
     checkStrandedLock()
   }
@@ -1192,6 +1193,7 @@ Item {
         passwordPam: root.passwordPamConfigured,
         fingerprint: root.fingerprintConfigured,
         fingerprintUnavailable: root.fingerprintUnavailable,
+        fingerprintReady: root.fingerprintReady,
         authenticating: root.authenticating,
         lastEvent: root.lastEvent,
         lastEventAt: root.lastEventAt

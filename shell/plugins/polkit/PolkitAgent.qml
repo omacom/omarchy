@@ -53,18 +53,15 @@ Item {
   property bool responseVisible: false
   property bool failed: false
   property bool errorFlash: false
+  // The private authentication store opens this only after lock discovery.
+  // Keep the agent registered so locked-session requests are rejected here.
+  property alias authenticationBlocked: authenticationGate.blocked
   // pam_fprintd appears in the polkit PAM stack (a sensor is enrolled).
   property bool fingerprintConfigured: false
   // Lid shut right now — the reader is physically unreachable, so we fall back
   // to the password even when a sensor is enrolled. Refreshed per request.
   property bool laptopClosed: false
   property int shakeOffset: 0
-  // Cap the fast recovery attempts so a legitimate foreign agent does not get
-  // hammered; past the cap a slow watch keeps looking, so a listener that
-  // exits later is still picked up without a shell restart.
-  property int registerAttempts: 0
-  readonly property int maxRegisterAttempts: 5
-  property int recoveryWatchInterval: 30000
   // The encrypted drive being asked for (omarchy-drive-unlock), not polkit:
   // the card unlocks it with the password itself, so a wrong one is asked again.
   property string driveDevice: ""
@@ -73,7 +70,11 @@ Item {
   property var driveQueue: []
 
   readonly property var polkitAgent: agentLoader.item
-  readonly property bool dialogVisible: (polkitAgent && polkitAgent.isActive && !dismissed) || driveDevice !== ""
+  property int registerAttempts: 0
+  property int registerRetryInterval: 3500
+  property int recoveryWatchInterval: 30000
+
+  readonly property bool dialogVisible: (polkitAgent && polkitAgent.isActive && !authenticationBlocked && !dismissed) || driveDevice !== ""
 
   onSubmittedChanged: if (submitted) hideCancel()
 
@@ -154,7 +155,7 @@ Item {
 
   function syncFromFlow() {
     var flow = polkitAgent ? polkitAgent.flow : null
-    if (!flow) return
+    if (!flow || authenticationBlocked || driveDevice !== "") return
 
     currentMessage = String(flow.message || "")
     currentPrompt = String(flow.inputPrompt || "")
@@ -203,6 +204,7 @@ Item {
   }
 
   function beginFlow() {
+    if (rejectBlockedRequest()) return
     // Polkit's own request takes the card; a drive being asked for waits first in line.
     if (driveDevice !== "") {
       driveQueue = [{ device: driveDevice, label: driveLabel }].concat(driveQueue)
@@ -275,6 +277,7 @@ Item {
       keyCatcher.forceActiveFocus()
       return
     }
+    if (rejectBlockedRequest()) return
     var flow = polkitAgent ? polkitAgent.flow : null
     if (!flow || !flow.isResponseRequired) return
     submitted = true
@@ -294,6 +297,19 @@ Item {
     nextDrive()
   }
 
+  function rejectBlockedRequest() {
+    return authenticationGate.rejectBlockedRequest()
+  }
+
+  AuthenticationGate {
+    id: authenticationGate
+    flow: polkitAgent ? polkitAgent.flow : null
+    onRejected: {
+      root.expected = null
+      root.dismissPolkit()
+    }
+  }
+
   function triggerFailureFeedback() {
     submitted = false
     errorFlash = true
@@ -303,59 +319,11 @@ Item {
     Qt.callLater(refocus)
   }
 
-  function scheduleAgentRecovery() {
-    if (registerAttempts < maxRegisterAttempts) {
-      reregisterTimer.restart()
-    } else if (!recoveryWatchTimer.running) {
-      console.warn("omarchy polkit agent registration failed after "
-        + registerAttempts + " attempts; retrying slowly until the competing listener exits")
-      recoveryWatchTimer.restart()
-    }
-  }
-
-  function recreateAgent() {
-    if (polkitAgent && polkitAgent.isRegistered) return
-    registerAttempts += 1
-    console.warn("omarchy polkit agent recreating after failed registration (attempt "
-      + registerAttempts + ")")
-    agentLoader.active = false
-    agentReloadTimer.restart()
-  }
-
   Timer {
     id: errorTimer
     interval: 1200
     repeat: false
     onTriggered: root.errorFlash = false
-  }
-
-  // Wait for a competing listener (stale same-session agent, or a briefly
-  // overlapping Quickshell process) to drop before retrying registration.
-  Timer {
-    id: reregisterTimer
-    interval: 1500
-    repeat: false
-    onTriggered: root.recreateAgent()
-  }
-
-  // Past the fast retries, keep checking slowly: a competing listener that
-  // stays registered through them can exit at any time, and the shell should
-  // take the agent back over then instead of staying without pkexec dialogs
-  // until it restarts.
-  Timer {
-    id: recoveryWatchTimer
-    interval: root.recoveryWatchInterval
-    repeat: true
-    onTriggered: root.recreateAgent()
-  }
-
-  // Quickshell binds one agent per process and the Loader frees the old one with
-  // deleteLater, which a pending Qt.callLater batch can overtake.
-  Timer {
-    id: agentReloadTimer
-    interval: 50
-    repeat: false
-    onTriggered: agentLoader.active = true
   }
 
   SequentialAnimation {
@@ -419,12 +387,8 @@ Item {
     onExited: function(exitCode) { root.driveChecked(device, exitCode, String(driveUnlockError.text || "")) }
   }
 
-  // Host the native agent in a Loader so a failed registration can destroy the
-  // previous listener and construct a fresh one once the subject is free.
   Loader {
     id: agentLoader
-    active: true
-    asynchronous: false
     sourceComponent: Component {
       PolkitAgent {
         path: "/org/omarchy/PolkitAgent"
@@ -443,39 +407,42 @@ Item {
         onIsRegisteredChanged: {
           if (isRegistered) {
             root.registerAttempts = 0
-            reregisterTimer.stop()
-            recoveryWatchTimer.stop()
-            startupRegisterTimer.stop()
             console.log("omarchy polkit agent registered")
           } else {
             console.warn("omarchy polkit agent is not registered; another agent may be running")
-            root.scheduleAgentRecovery()
           }
         }
-        Component.onCompleted: startupRegisterTimer.restart()
       }
     }
   }
 
-  // Registration is asynchronous. isRegistered starts false and stays false on
-  // failure without a change signal, so poll once after a short grace period.
+  // A refused registration can stay false without a signal. After five quick
+  // retries keep watching for a competing listener that exits much later.
   Timer {
-    id: startupRegisterTimer
-    interval: 2000
-    repeat: false
+    running: !!root.polkitAgent && !root.polkitAgent.isRegistered
+    interval: root.registerAttempts < 5 ? root.registerRetryInterval : root.recoveryWatchInterval
+    repeat: true
     onTriggered: {
-      if (root.polkitAgent && !root.polkitAgent.isRegistered)
-        root.scheduleAgentRecovery()
+      root.registerAttempts++
+      agentLoader.active = false
+      agentReloadTimer.start()
     }
   }
 
+  // Loader defers deletion. Quickshell keeps its one listener until then.
+  Timer {
+    id: agentReloadTimer
+    interval: 50
+    onTriggered: agentLoader.active = true
+  }
+
   Connections {
-    target: root.polkitAgent ? root.polkitAgent.flow : null
+    target: authenticationGate.flow
+    enabled: !root.authenticationBlocked && root.driveDevice === ""
 
     function onIsResponseRequiredChanged() {
       root.syncFromFlow()
-      if (!root.polkitAgent || !root.polkitAgent.flow || !root.polkitAgent.flow.isResponseRequired)
-        passwordInput.text = ""
+      if (!target || !target.isResponseRequired) passwordInput.text = ""
       Qt.callLater(root.refocus)
     }
 
@@ -535,6 +502,7 @@ Item {
 
     BorderSurface {
       id: card
+      shadowSection: "polkit"
       width: root.cardWidth
       height: root.cardHeight
       radius: root.cornerRadius
@@ -676,7 +644,7 @@ Item {
       }
     }
 
-    Rectangle {
+    CornerRectangle {
       // Waits for the agent with the mark when its line names it, unless a
       // label is already known.
       visible: !root.requesterPending || PolkitModel.singleLine(root.currentLabel) !== ""
@@ -737,7 +705,7 @@ Item {
       }
     }
 
-    Rectangle {
+    CornerRectangle {
       id: cancelPill
       property real shown: root.cancelRevealed ? 1 : 0
       Behavior on shown {
