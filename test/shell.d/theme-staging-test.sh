@@ -24,7 +24,7 @@ set_theme() {
   HOME="$home" OMARCHY_PATH="$ROOT" \
     OMARCHY_THEME_HEADLESS=1 OMARCHY_THEME_SKIP_BACKGROUND=1 \
     XDG_RUNTIME_DIR="$test_tmp" \
-    bash "$ROOT/bin/omarchy-theme-set" "$1" 2>"$test_tmp/stderr" || return $?
+    bash "$ROOT/bin/omarchy-theme-set" "$@" 2>"$test_tmp/stderr" || return $?
 }
 
 staged() {
@@ -214,6 +214,19 @@ set_theme "Tokyo Night" >/dev/null && [[ $(cat "$state/theme.name") == tokyo-nig
 set_theme gruvbox >/dev/null && [[ $(cat "$state/theme.name") == gruvbox ]] || fail "omarchy-theme-set still applies the bundled gruvbox"
 
 pass "a theme is set by the name omarchy-theme-list shows"
+
+# Surplus arguments must be rejected before touching theme state.
+before_theme=$(<"$state/theme.name")
+before_generation=$(<"$state/theme.generation")
+status=0
+set_theme "Tokyo Night" extra >"$test_tmp/stdout" || status=$?
+(( status == 1 )) || fail "omarchy-theme-set rejects surplus arguments with exit 1" "status $status: $(cat "$test_tmp/stderr")"
+[[ ! -s $test_tmp/stdout ]] || fail "omarchy-theme-set writes nothing to stdout on surplus arguments" "$(cat "$test_tmp/stdout")"
+[[ $(<"$test_tmp/stderr") == "Usage: omarchy-theme-set <theme-name>" ]] || fail "omarchy-theme-set prints usage on stderr for surplus arguments" "$(cat "$test_tmp/stderr")"
+[[ $(<"$state/theme.name") == "$before_theme" ]] || fail "omarchy-theme-set leaves theme.name unchanged on surplus arguments" "$(<"$state/theme.name")"
+[[ $(<"$state/theme.generation") == "$before_generation" ]] || fail "omarchy-theme-set leaves theme.generation unchanged on surplus arguments" "$(<"$state/theme.generation")"
+
+pass "omarchy-theme-set rejects surplus arguments without changing theme state"
 
 # Fonts are staged under a name of their own, so the shell never mixes up two
 # themes' fonts, without writing through a linked shell.toml.

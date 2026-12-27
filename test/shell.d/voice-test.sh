@@ -3015,6 +3015,12 @@ status_json=$("$ROOT/bin/omarchy-voice" status --json)
 jq -e '.active == false and .phase == "idle"' >/dev/null <<<"$status_json" ||
   fail "unexpected idle status json: $status_json"
 pass "omarchy-voice status --json works with unset XDG_RUNTIME_DIR"
+! "$ROOT/bin/omarchy-voice" status extra-junk >/dev/null 2>&1 || fail "omarchy-voice status accepted extra-junk"
+! "$ROOT/bin/omarchy-voice" status --json extra >/dev/null 2>&1 || fail "omarchy-voice status accepted --json extra"
+! "$ROOT/bin/omarchy-voice" status --bogus >/dev/null 2>&1 || fail "omarchy-voice status accepted --bogus"
+! "$ROOT/bin/omarchy-voice" status extra --json >/dev/null 2>&1 || fail "omarchy-voice status accepted extra --json"
+! "$ROOT/bin/omarchy-voice" status --json --json >/dev/null 2>&1 || fail "omarchy-voice status accepted duplicate --json"
+pass "omarchy-voice status rejects unexpected arguments"
 
 doctor_json=$("$ROOT/bin/omarchy-voice" doctor --json || true)
 jq -e '.ready == false and .voice_model == null and (.audio | has("pw_record") and has("pw_play") and has("webrtc_aec"))' >/dev/null <<<"$doctor_json" ||
