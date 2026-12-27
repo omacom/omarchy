@@ -50,6 +50,20 @@ function candidates(row) {
   }
 }
 
+// Exact case-insensitive desktop entry Name= match, for apps like Claude or
+// Codex whose app name differs from their desktop file ID and StartupWMClass
+// (which DesktopEntries.heuristicLookup does not match).
+function entryByName(entries, name) {
+  var target = String(name || "").trim().toLowerCase()
+  if (!target || !entries) return null
+  for (var i = 0; i < entries.length; i++) {
+    var entry = entries[i]
+    if (entry && entry.icon && String(entry.name || "").trim().toLowerCase() === target)
+      return entry
+  }
+  return null
+}
+
 // A one-colour icon to tint with the theme's text colour, known by the
 // freedesktop -symbolic name, as an image://icon/ name or a file path.
 function isSymbolic(source) {

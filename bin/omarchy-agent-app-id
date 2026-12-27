@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# omarchy:summary=Print the desktop id of an agent's installed desktop app, failing when it has none
+# omarchy:args=<agent>
+# omarchy:hidden=true
+
+case "${1:?Usage: omarchy-agent-app-id <agent>}" in
+agy) id="antigravity" ;;
+claude) id="com.anthropic.Claude" ;;
+codex) id="chatgpt" ;;
+cursor | cursor-agent) id="cursor" ;;
+grok) id="grok-bot" ;;
+opencode) id="ai.opencode.desktop" ;;
+*) exit 1 ;;
+esac
+
+IFS=: read -r -a dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+for dir in "${dirs[@]}"; do
+  if [[ -n $dir && -f $dir/applications/$id.desktop ]]; then
+    printf '%s\n' "$id"
+    exit 0
+  fi
+done
+exit 1

@@ -15,6 +15,8 @@ active           = "{{ red }}"
 scale-with-font  = true
 size-horizontal  = 26
 size-vertical    = 28
+# A font in the theme's fonts folder that draws the bar's icons.
+# icon-file        = "icons.ttf"
 
 [hyprland]
 # Shared Hyprland-derived border tokens. Surface sections reference these so
@@ -104,6 +106,10 @@ scale-with-font = true
 # heading ≈ base * 1.333). The shell only floors this at 1px; increase it
 # as much as you want.
 base-size = 12
+# The shell's own lettering, from a font in the theme's fonts folder. Without a
+# file, one that is installed.
+# family = "Chicago"
+# file   = "Chicago.ttf"
 # Per-token overrides, in px. Uncomment any to pin a specific size without
 # affecting the rest of the scale. Useful for stylistic emphasis (a
 # minimalist theme that wants a bigger heading without scaling everything).
@@ -121,6 +127,18 @@ base-size = 12
 
 [popups]
 # Shared by every bar flyout (dropdowns, OSD, popup cards).
+# background also accepts a gradient on panels, popup cards and menus, as in
+# [menu]; dropdown lists use its first color.
+# Optional outer shadows (off by default). The same keys work in [menu],
+# [notifications], [tooltip], [polkit], and [lock], but never on [bar].
+# Sizes are logical pixels, independent of the font/spacing scale.
+# Alpha: 0..1; blur: 0..128; spread: -64..64; offsets: -128..128.
+# shadow-color    = "#000000"
+# shadow-alpha    = 0.35
+# shadow-blur     = 24
+# shadow-spread   = 0
+# shadow-offset-x = 0
+# shadow-offset-y = 6
 # Border accepts either a solid color or a Hyprland-style gradient. Border
 # widths accept one CSS-style scalar/list: N, "Y X", "T X B", or "T R B L";
 # individual border-width-top/right/bottom/left keys override the list.
@@ -172,7 +190,10 @@ selected-border-alpha     = 0.25
 [menu]
 # Cards, rows, and selected-row treatment. Alpha companions (where present)
 # go from 0 (invisible) to 1 (opaque). scrim is the full-screen dim layer
-# behind the card. Clipboard and emojis inherit these tokens.
+# behind the card. The app grid, clipboard, emojis, and reminders inherit these tokens.
+# background and selected-background accept either a solid color or a
+# space-separated 2–10 stop gradient followed by an optional angle, using the
+# same syntax as shell borders: "#111111 #333333 45deg".
 background                = "{{ background }}"
 background-alpha          = 1.0
 text                      = "{{ foreground }}"

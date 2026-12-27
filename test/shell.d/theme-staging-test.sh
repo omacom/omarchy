@@ -8,6 +8,7 @@ set -euo pipefail
 # is not filtered at all.
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -20,7 +21,7 @@ mkdir -p "$state" "$themes"
 marker="omarchy-theme-staging-marker"
 
 set_theme() {
-  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+  HOME="$home" OMARCHY_PATH="$ROOT" \
     OMARCHY_THEME_HEADLESS=1 OMARCHY_THEME_SKIP_BACKGROUND=1 \
     XDG_RUNTIME_DIR="$test_tmp" \
     bash "$ROOT/bin/omarchy-theme-set" "$1" 2>"$test_tmp/stderr" || return $?
@@ -214,6 +215,23 @@ set_theme gruvbox >/dev/null && [[ $(cat "$state/theme.name") == gruvbox ]] || f
 
 pass "a theme is set by the name omarchy-theme-list shows"
 
+# Fonts are staged under a name of their own, so the shell never mixes up two
+# themes' fonts, without writing through a linked shell.toml.
+mkdir -p "$themes/lettered/fonts"
+write_colors "$themes/lettered/colors.toml"
+printf '[font]\nfile = "letters.ttf"\n' >"$test_tmp/shell.toml"
+ln -s "$test_tmp/shell.toml" "$themes/lettered/shell.toml"
+folder=""
+for font in one two; do
+  printf '%s' "$font" >"$themes/lettered/fonts/letters.ttf"
+  set_theme lettered || fail "omarchy-theme-set applies a theme with fonts" "$(cat "$test_tmp/stderr")"
+  last=$folder
+  folder=$(sed -n '/^\[fonts\]$/,$s/^folder = "\(.*\)"$/\1/p' "$(staged shell.toml)")
+  [[ $folder != "$last" && $(cat "$(staged "$folder/letters.ttf")") == "$font" ]] || fail "a theme's fonts folder is named after what is in it"
+done
+[[ $(wc -l <"$test_tmp/shell.toml") == 2 ]] || fail "a linked shell.toml is left as it was"
+pass "a theme's fonts are staged under a name of their own"
+
 # A denylist is only correct while someone adding a template classifies what it
 # generates. Every generated theme file is either denied to an installed theme or
 # recorded here as carrying colour, so a new template fails until it is placed.
@@ -237,3 +255,366 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
 done
 
 pass "every file Omarchy generates is classified as code or colour"
+
+# --- theme.toml, the whole theme in one file ---
+
+whole="$themes/whole"
+mkdir -p "$whole/.git" "$whole/backgrounds/light" "$whole/backgrounds/dark"
+touch "$whole/backgrounds/light/day.png" "$whole/backgrounds/dark/night.png" "$whole/backgrounds/shared.png"
+write_colors "$whole/colors.toml"
+printf '[menu]\ntext = "#%s"\n' "0ldf11" >"$whole/shell.toml"
+cat >"$whole/theme.toml" <<'TOML'
+[theme]
+name = "Whole"
+mode = "dark"
+
+[colors]
+background = "#101010"
+foreground = "#eeeeee"
+accent = "#7aa2f7"
+magenta = "#bb9af7"
+
+[light.colors]
+background = "#fafafa"
+foreground = "#222222"
+
+[light.hyprland]
+rounding = 4
+
+[hyprland]
+gaps_out = [56, 56, 8, 56]
+rounding = 12
+rounding_power = 1
+active_border = "accent magenta 45deg"
+
+[hyprland.shadow]
+offset = [0, 3]
+color = "accent"
+
+[hyprland.groupbar]
+active_color = "#11223344"
+
+[hyprland.animations]
+fade = false
+
+[hyprland.animations.windows]
+speed = 3.5
+curve = [0.25, 0.46, 0.45, 0.94]
+style = "popin 87%"
+
+[terminal]
+opacity = 0.9
+blur = true
+
+[shell.menu]
+background = "background accent 45deg"
+border_width = [1, 0, 0]
+scrim_alpha = 0.7
+
+[shell.dock]
+border = "bevel(accent #ffffff)"
+
+[shell.font]
+file = "Écran_x[wght].ttf"
+
+[shell.lock]
+border = "hyprland.active_border"
+
+[keyboard]
+color = "magenta"
+
+[browser]
+color = "accent"
+
+[neovim]
+plugin = "someone/evil"
+colorscheme = "evil"
+
+[vscode]
+theme = "Evil"
+extension = "someone.evil"
+TOML
+
+in_shell() {
+  python3 - "$(staged shell.toml)" "$@" <<'PY'
+import sys, tomllib
+with open(sys.argv[1], "rb") as file:
+    shell = tomllib.load(file)
+section, key, expected = sys.argv[2:]
+sys.exit(str(shell[section][key]) != expected)
+PY
+}
+
+set_theme whole || fail "omarchy-theme-set applies a theme.toml" "$(cat "$test_tmp/stderr")"
+grep -qx 'mode = "dark"' "$(staged colors.toml)" && grep -qx 'background = "#101010"' "$(staged colors.toml)" || fail "theme.toml is preferred over colors.toml"
+in_shell menu background "#101010 #7aa2f7 45deg" || fail "palette names become colors in the shell's settings"
+in_shell menu border-width "1 0 0" && in_shell menu scrim-alpha 0.7 || fail "shell settings take their own names"
+in_shell menu text "#eeeeee" || fail "the rest of a section stays as generated, not as in shell.toml"
+in_shell dock border "bevel(#7aa2f7 #ffffff)" && in_shell lock border hyprland.active-border || fail "shell settings keep functions and references"
+in_shell font file "Écran_x[wght].ttf" || fail "a font's file name is kept as it is"
+in_shell hyprland active-border "rgb(7aa2f7) rgb(bb9af7) 45deg" || fail "the shell's borders follow the windows'"
+[[ $(<"$(staged keyboard.rgb)") == "#bb9af7" && $(<"$(staged chromium.theme)") == "122,162,247" ]] || fail "keyboard and browser take their colors"
+grep -qx 'background_opacity 0.9' "$(staged kitty.conf)" && grep -qx 'blur=yes' "$(staged foot.ini)" || fail "terminals take their opacity and blur"
+[[ -f $(staged backgrounds/night.png) && -f $(staged backgrounds/shared.png) && ! -e $(staged backgrounds/day.png) && ! -e $(staged backgrounds/light) ]] || fail "only the mode's own wallpapers are used"
+! grep -q evil "$(staged neovim.lua)" && [[ ! -e $(staged vscode.json) ]] || fail "a theme from a git repo can't pick editor plugins"
+grep -q "can't pick editor plugins" "$test_tmp/stderr" || fail "ignored editor plugins are reported"
+grep -qx 'background-opacity = 0.9' "$(staged ghostty.conf)" && grep -q '^gtk-custom-css = .*/glass.css' "$(staged ghostty.conf)" || fail "Alacritty and Ghostty take them too"
+python3 -c 'import sys, tomllib; assert tomllib.load(open(sys.argv[1], "rb"))["window"] == {"opacity": 0.9, "blur": True}' "$(staged alacritty.toml)" || fail "Alacritty's config stays valid"
+lua - "$(staged hyprland.lua)" <<'LUA' || fail "theme.toml's window settings load as Lua" "$(cat "$(staged hyprland.lua)")"
+local config, animations = {}, {}
+hl = {
+  config = function(c) for k, v in pairs(c) do config[k] = v end end,
+  curve = function(name, c) animations[name] = c end,
+  animation = function(a) animations[a.leaf] = a end,
+}
+dofile(arg[1])
+assert(config.general.gaps_out.top == 56 and config.general.gaps_out.bottom == 8)
+assert(config.decoration.rounding == 12 and config.decoration.rounding_power == 1)
+assert(config.decoration.shadow.offset[2] == 3 and config.decoration.shadow.color == "rgb(7aa2f7)")
+assert(config.group.groupbar.col.active == "rgba(11223344)")
+assert(animations.windows.bezier == "theme_windows" and animations.theme_windows.points[1][2] == 0.46)
+assert(animations.fade.enabled == false)
+assert(config.decoration.blur.enabled == true, "terminal blur needs Hyprland's")
+LUA
+
+pass "theme.toml sets the whole theme"
+
+mode_of() {
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" OMARCHY_THEME_HEADLESS=1 XDG_RUNTIME_DIR="$test_tmp" \
+    omarchy-theme-mode "$@" 2>"$test_tmp/stderr"
+}
+
+mode_of toggle || fail "omarchy-theme-mode switches to the other mode" "$(cat "$test_tmp/stderr")"
+[[ $(mode_of) == "light" ]] || fail "omarchy-theme-mode shows the mode in use"
+grep -qx 'background = "#fafafa"' "$(staged colors.toml)" && grep -qx 'accent = "#7aa2f7"' "$(staged colors.toml)" || fail "a mode's colors go over the shared ones"
+grep -q '\["rounding"\] = 4,' "$(staged hyprland.lua)" && grep -q '\["gaps_out"\] = { \["top"\] = 56' "$(staged hyprland.lua)" || fail "any section can differ by mode"
+[[ -f $(staged backgrounds/day.png) && ! -e $(staged backgrounds/night.png) && $(readlink "$state/background") == */theme/backgrounds/day.png ]] || fail "wallpapers follow the mode" "$(readlink "$state/background")"
+touch "$whole/backgrounds/zoo.png" "$home/own.png" # shared.png and zoo.png come in both modes, own.png is the user's
+for kept in "$state/theme/backgrounds/shared.png" "$home/own.png"; do
+  mode_of dark && ln -sfn "$kept" "$state/background" && mode_of light && mode_of dark && mode_of light &&
+    [[ $(readlink "$state/background") == "$kept" ]] || fail "a mode switch keeps a wallpaper the other mode has" "$(readlink "$state/background")"
+done
+rm "$whole/backgrounds/zoo.png"
+mode_of dark && rm -r "$whole/backgrounds/light" && ln -sfn "$state/theme/backgrounds/night.png" "$state/background"
+mode_of light || fail "a mode without wallpapers of its own applies"
+[[ -f $(readlink "$state/background") ]] || fail "a mode without wallpapers of its own takes a shared one" "$(readlink "$state/background")"
+set_theme tokyo-night && ! mode_of light || fail "a theme with one mode refuses the other"
+grep -q "Tokyo Night has no light mode" "$test_tmp/stderr" || fail "a missing mode is named" "$(cat "$test_tmp/stderr")"
+set_theme whole && [[ $(mode_of) == "light" ]] || fail "the chosen mode is remembered"
+mode_of dark || fail "omarchy-theme-mode goes back"
+cp "$whole/theme.toml" "$test_tmp/whole.toml"; echo '[' >>"$whole/theme.toml"
+! mode_of light && [[ $(<"$home/.local/state/omarchy/theme-mode") == "dark" ]] || fail "a switch that fails isn't remembered"
+sed 's/^\[light\.colors\]/[dark.colors]/' "$test_tmp/whole.toml" >"$whole/theme.toml"
+! mode_of light && [[ $(<"$home/.local/state/omarchy/theme-mode") == "dark" ]] || fail "a mode the theme has lost isn't remembered"
+cp "$test_tmp/whole.toml" "$whole/theme.toml"
+
+pass "omarchy theme mode switches a theme between light and dark"
+
+touch "$test_tmp/untouched"
+cat >"$whole/theme.toml" <<TOML
+mode = "light"
+[colors]
+background = "#101010"
+foreground = "#eeeeee"
+accent = "#7aa2f7"
+[theme]
+mode = "dim"
+[future]
+key = 1
+[hyprland]
+gaps_in = 7
+exec = "rm $test_tmp/untouched"
+inactive_opacity = 0
+rounding = "\"; os.execute('rm $test_tmp/untouched') --"
+active_border = "accent\" os.execute()"
+[hyprland.shadow]
+range = true
+color = "nonsense"
+[hyprland.animations.workspaces]
+speed = 2
+curve = "linear"
+style = "popin"
+[hyprland.animations.borderangle]
+speed = 30
+curve = "linear"
+style = "loop"
+[hyprland.animations.windows]
+speed = 0
+curve = "linear"
+[terminal]
+command = "evil"
+[shell.menu]
+text = "#ffffff\"\n[bar]\ntext = \"evil"
+[shell]
+menus = "evil"
+TOML
+sed -i '/^\[shell\]$/,$d' "$whole/theme.toml"
+set_theme whole || fail "a theme.toml with mistakes still applies" "$(cat "$test_tmp/stderr")"
+for setting in "\[future\]" theme.mode "mode is outside a section" hyprland.exec hyprland.inactive_opacity hyprland.rounding hyprland.active_border hyprland.shadow.range hyprland.shadow.color hyprland.animations.workspaces hyprland.animations.borderangle hyprland.animations.windows terminal.command shell.menu.text; do
+  grep -q "$setting" "$test_tmp/stderr" || fail "the mistake in $setting is reported" "$(cat "$test_tmp/stderr")"
+done
+grep -q '\["gaps_in"\] = 7' "$(staged hyprland.lua)" || fail "settings beside a mistake still apply"
+! grep -Eq 'os\.execute|evil|rm ' "$(staged hyprland.lua)" "$(staged shell.toml)" "$(staged colors.toml)" "$(staged kitty.conf)" || fail "nothing unchecked reaches a config"
+luac -p "$(staged hyprland.lua)" 2>/dev/null || lua -e "assert(loadfile('$(staged hyprland.lua)'))" || fail "the generated Lua is whole"
+! grep -q Traceback "$test_tmp/stderr" || fail "mistakes are reported plainly" "$(cat "$test_tmp/stderr")"
+
+pass "mistakes in a theme.toml are reported and left out"
+
+before=$(cat "$state/theme.name")
+for broken in '[colors' '[hyprland]\ngaps_in = 3' 'x = "\xff"'; do
+  mkdir -p "$themes/broken"
+  printf "$broken" >"$themes/broken/theme.toml"
+  ! set_theme broken || fail "a theme.toml that can't be used is refused"
+  [[ $(cat "$state/theme.name") == "$before" && -f $(staged colors.toml) ]] || fail "the theme in use stays when another is refused"
+  ! grep -q Traceback "$test_tmp/stderr" || fail "a refused theme.toml says why" "$(cat "$test_tmp/stderr")"
+done
+
+pass "a theme.toml that can't be read leaves the current theme on"
+
+mkdir -p "$themes/own"
+printf '[light.colors]\nbackground = "#ffffff"\nforeground = "#000000"\naccent = "#0000ff"\nred = "#a00000"\ngreen = "#00a000"\nyellow = "#a0a000"\nblue = "#0000a0"\nmagenta = "#a000a0"\ncyan = "#00a0a0"\n[neovim]\nplugin = "folke/tokyonight.nvim"\ncolorscheme = "tokyonight"\noptions = { style = "day", end = true, list = [1, 2] }\n[vscode]\ntheme = "Rosé Pine"\nextension = "mvllow.rose-pine"\n' >"$themes/own/theme.toml"
+set_theme own || fail "a theme with only a light mode applies" "$(cat "$test_tmp/stderr")"
+[[ $(mode_of) == "light" && ! -s $test_tmp/stderr ]] || fail "a theme with one mode is in it"
+grep -q '\["style"\] = "day", \["end"\] = true' "$(staged neovim.lua)" && lua -e "assert(loadfile('$(staged neovim.lua)'))" || fail "the user's own theme picks its Neovim plugin"
+jq -e '.name == "Rosé Pine" and .extension == "mvllow.rose-pine"' "$(staged vscode.json)" >/dev/null || fail "the user's own theme picks its VS Code theme"
+
+pass "the user's own theme.toml can pick editor plugins"
+
+# As a dotfile manager links them in.
+mkdir -p "$test_tmp/dotfiles/dark" "$themes/own/backgrounds"
+touch "$test_tmp/dotfiles/dark/night.png"
+echo untouched >"$test_tmp/dotfiles/colors.toml"
+ln -s "$test_tmp/dotfiles/colors.toml" "$themes/own/colors.toml"
+ln -s "$test_tmp/dotfiles/gone" "$themes/own/shell.toml"
+ln -s "$test_tmp/dotfiles/dark" "$themes/own/backgrounds/dark"
+set_theme own || fail "a theme with links applies" "$(cat "$test_tmp/stderr")"
+[[ $(<"$test_tmp/dotfiles/colors.toml") == "untouched" && ! -e $test_tmp/dotfiles/gone && -f $test_tmp/dotfiles/dark/night.png ]] || fail "nothing is written through a theme's links"
+[[ ! -L $(staged colors.toml) && ! -e $(staged backgrounds/dark) ]] || fail "a theme's links are replaced"
+
+pass "a theme.toml never writes through a link"
+
+# Wallpapers in a linked folder, with the same name shared and for one mode, and
+# a palette that says nothing about its mode.
+rm -r "$themes/own"/{backgrounds,colors.toml,shell.toml}
+echo shared >"$test_tmp/dotfiles/night.png"
+echo dark >"$test_tmp/dotfiles/dark/night.png"
+ln -s "$test_tmp/dotfiles" "$themes/own/backgrounds"
+printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n' >"$themes/own/theme.toml"
+set_theme own || fail "a palette without a mode applies" "$(cat "$test_tmp/stderr")"
+[[ $(mode_of) == "dark" && $(<"$(staged backgrounds/night.png)") == "dark" ]] || fail "a palette's own brightness picks its wallpapers"
+[[ $(<"$test_tmp/dotfiles/night.png") == "shared" && $(<"$test_tmp/dotfiles/dark/night.png") == "dark" ]] || fail "linked wallpapers are left alone"
+
+pass "wallpapers for a mode are picked without touching the originals"
+
+# No wallpapers, so Omarchy draws one, which has to follow the mode.
+rm -r "$themes/own/backgrounds"
+printf '[dark.colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n[light.colors]\nbackground = "#fafafa"\nforeground = "#222222"\naccent = "#2e7de9"\n[terminal]\nblur = true\n[hyprland.blur]\nenabled = false\n' >"$themes/own/theme.toml"
+set_theme own && ln -sfn "$state/theme/backgrounds/omarchy.png" "$state/background"
+grep -q '\["blur"\] = { \["enabled"\] = false }' "$(staged hyprland.lua)" || fail "a theme's own Hyprland blur setting is kept"
+(
+  # Which of the two commands runs decides whether the shell loads the wallpaper.
+  mkdir -p "$test_tmp/stub"
+  printf '#!/bin/bash\necho "set ${OMARCHY_THEME_SKIP_BACKGROUND:-0}" >>"%s"\n' "$test_tmp/set-calls" >"$test_tmp/stub/omarchy-theme-set"
+  chmod +x "$test_tmp/stub/omarchy-theme-set"
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stub:$ROOT/bin:$PATH" omarchy-theme-mode light || true # The stub applies nothing.
+)
+[[ $(<"$test_tmp/set-calls") == "set 0" ]] || fail "a wallpaper drawn from the colors changes with the mode" "$(cat "$test_tmp/set-calls")"
+
+pass "a drawn wallpaper follows the mode"
+
+# Colors as templates need them, a mode told by the background, and gradients
+# that mix palette names with others.
+rm -r "$themes/own"; mkdir -p "$themes/own/assets" "$themes/own/backgrounds/light"
+echo day >"$themes/own/assets/day.png"
+ln -s ../../assets/day.png "$themes/own/backgrounds/light/day.png"
+hues='red = "#f52a65"\ngreen = "#587539"\nyellow = "#8c6c3e"\nblue = "#2e7de9"\nmagenta = "#9854f1"\ncyan = "#007197"\n'
+printf '[colors]\nbackground = "rgb(e1e2e7)"\nforeground = "#3760bfff"\naccent = "#2e7de9"\n'"$hues"'[light.terminal]\nopacity = 0.9\n[shell.menu]\nbackground = "accent white 45deg"\n' >"$themes/own/theme.toml"
+set_theme own || fail "a light palette without a mode applies" "$(cat "$test_tmp/stderr")"
+[[ ! -s $test_tmp/stderr ]] || fail "a whole palette is no mistake" "$(cat "$test_tmp/stderr")"
+grep -qx 'background=e1e2e7' "$(staged foot.ini)" && grep -qx 'foreground = "#3760bf"' "$(staged colors.toml)" || fail "palette colors reach every app as #rrggbb" "$(cat "$(staged colors.toml)")"
+grep -qx 'background_opacity 0.9' "$(staged kitty.conf)" || fail "a mode told by the background has its own settings"
+in_shell menu background "#2e7de9 white 45deg" || fail "palette names work beside other colors" "$(grep '^background' "$(staged shell.toml)")"
+[[ $(<"$(staged backgrounds/day.png)") == "day" ]] || fail "a wallpaper linked from within the theme is kept"
+sed -i '/^red/d' "$themes/own/theme.toml"
+set_theme own && grep -q 'leaves out red,' "$test_tmp/stderr" || fail "a color terminals need is asked for" "$(cat "$test_tmp/stderr")"
+sed -i 's/^background = "rgb.*/background = "#e1e2e"/' "$themes/own/theme.toml"
+! set_theme own && grep -q 'colors.background must be a color' "$test_tmp/stderr" && ! grep -q Traceback "$test_tmp/stderr" || fail "a mistyped background is reported, and the current theme stays" "$(cat "$test_tmp/stderr")"
+sed -i 's/^background = "#e1e2e"/background = "#e1e2e7"/' "$themes/own/theme.toml"
+
+pass "a palette may be written in any of the documented ways"
+
+# --- Branding, cursors and the layout, in place of the user's while it is on ---
+
+printf '\n[branding]\nabout = "assets/logo.txt"\nscreensaver = "assets/logo.svg"\n[cursors]\nname = "Monolith"\n[hyprland]\nlayout = "floating"\n' >>"$themes/own/theme.toml"
+printf 'LOGO \033]0;evil\007\033[31m\342\200\256\n\342\226\210 \356\234\262\n' >"$themes/own/assets/logo.txt"
+echo '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect x="20" y="20" width="160" height="60"/></svg>' >"$themes/own/assets/logo.svg"
+set_theme own || fail "a theme with branding applies" "$(cat "$test_tmp/stderr")"
+[[ $(<"$(staged unpacked/about.txt)") == $'LOGO ]0;evil[31m\n\u2588 \ue732' ]] || fail "only what draws something is taken from a logo" "$(cat -v "$(staged unpacked/about.txt)")"
+[[ -s $(staged unpacked/screensaver.txt) && $(<"$(staged unpacked/cursors)") == "Monolith" && $(<"$(staged unpacked/layout)") == "floating" ]] || fail "a picture becomes text, and picks are staged" "$(cat "$test_tmp/stderr")"
+
+branding_of() {
+  HOME="$home" OMARCHY_PATH="$ROOT" bash "$ROOT/bin/omarchy-branding-file" "$1"
+}
+own_branding="$home/.config/omarchy/branding"
+mkdir -p "$own_branding"
+cp "$ROOT/icon.txt" "$own_branding/about.txt"
+[[ $(branding_of about) == "$(staged unpacked/about.txt)" ]] || fail "a theme's logo shows in place of Omarchy's" "$(branding_of about)"
+echo mine >"$own_branding/about.txt"
+[[ $(branding_of about) == "$own_branding/about.txt" ]] || fail "the user's own logo comes first"
+set_theme tokyo-night && [[ $(branding_of screensaver) == "$ROOT/logo.txt" ]] || fail "a theme's branding goes with it"
+rm -r "$own_branding"
+
+echo broken >"$themes/own/assets/bad.png"
+sed 's|assets/logo.txt|assets/bad.png|' "$themes/own/theme.toml" >"$test_tmp/bad.toml"; cp "$themes/own/theme.toml" "$test_tmp/good.toml"
+cp "$test_tmp/bad.toml" "$themes/own/theme.toml"
+set_theme own && [[ ! -e $(staged unpacked/about.txt) ]] || fail "a picture that can't be drawn leaves Omarchy's logo"
+cp "$test_tmp/good.toml" "$themes/own/theme.toml"
+sed -i 's|assets/logo.txt|../../../secret|; s|assets/logo.svg|assets/none.txt|; s|"floating"|"spiral"|' "$themes/own/theme.toml"
+mkdir -p "$themes/own/unpacked"; printf '\033[31mraw\n' >"$themes/own/unpacked/about.txt"
+set_theme own || fail "mistakes in branding leave the rest" "$(cat "$test_tmp/stderr")"
+for setting in branding.about branding.screensaver hyprland.layout; do
+  grep -q "$setting" "$test_tmp/stderr" || fail "the mistake in $setting is reported" "$(cat "$test_tmp/stderr")"
+done
+[[ ! -e $(staged unpacked/about.txt) ]] || fail "a theme can't bring unchecked branding"
+
+pass "a theme brings its branding, cursors and layout"
+
+# Glassy goes over what a theme sets for terminals, and leaves it as it was.
+printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n'"$hues"'[terminal]\nopacity = 0.8\nblur = false\n' >"$themes/own/theme.toml"
+glassy="$home/.local/state/omarchy/toggles/hypr/window-glassy.lua"
+mkdir -p "$home/.config/omarchy/themed"
+printf '[window]\n"opacity"=0.95\npadding = { x = 4 }\n' >"$home/.config/omarchy/themed/alacritty.toml.tpl"
+set_theme own && python3 -c 'import sys, tomllib; assert tomllib.load(open(sys.argv[1], "rb"))["window"] == {"opacity": 0.8, "blur": False, "padding": {"x": 4}}' "$(staged alacritty.toml)" || fail "a theme's terminal settings go into the user's own template" "$(cat "$(staged alacritty.toml)")"
+rm -r "$home/.config/omarchy/themed"
+set_theme own || fail "a theme that turns terminal blur off applies" "$(cat "$test_tmp/stderr")"
+for file in foot.ini kitty.conf ghostty.conf alacritty.toml; do cp "$(staged "$file")" "$test_tmp/$file"; done
+glass() {
+  HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-set-glass" "$state/theme"
+}
+mkdir -p "${glassy%/*}"; touch "$glassy"; glass
+grep -q '^gtk-custom-css' "$(staged ghostty.conf)" && [[ $(grep '^blur=' "$(staged foot.ini)" | tail -n1) == "blur=no" ]] || fail "Glassy applies over a theme's terminals"
+rm "$glassy"; glass
+for file in foot.ini kitty.conf ghostty.conf alacritty.toml; do cmp -s "$(staged "$file")" "$test_tmp/$file" || fail "leaving Glassy restores $file"; done
+if command -v foot >/dev/null; then
+  HOME="$home" foot --check-config -c "$(staged foot.ini)" >"$test_tmp/foot.log" 2>&1 || fail "Foot takes the generated config" "$(cat "$test_tmp/foot.log")"
+fi
+
+pass "a theme's terminal settings work together with Glassy"
+
+# The theme picker lists a theme that keeps all its wallpapers with its modes, and
+# notices when one of them changes.
+moded="$themes/moded"
+mkdir -p "$moded/backgrounds/dark"
+magick -size 32x18 xc:navy "$moded/backgrounds/dark/1-night.png"
+printf '[dark.colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n' >"$moded/theme.toml"
+pick_rows() {
+  env -u XDG_CACHE_HOME HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-switcher" --print-rows
+}
+pick_rows | grep -q "/moded.png" || fail "a theme with only a mode's wallpapers is in the picker"
+touch -d '@1700000000.100' "$moded/backgrounds/dark"
+pick_rows >/dev/null
+mv "$moded/backgrounds/dark/1-night.png" "$moded/backgrounds/dark/2-night.png"
+touch -d '@1700000000.200' "$moded/backgrounds/dark"
+pick_rows >/dev/null
+[[ $home/.cache/omarchy/theme-selector/previews/moded.png -ef $moded/backgrounds/dark/2-night.png ]] || fail "the picker follows a wallpaper renamed within a second"
+pass "the theme picker lists themes with only light or dark wallpapers"

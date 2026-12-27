@@ -116,9 +116,12 @@ monitors)
   ]'
   ;;
 clients)
+  # Maximizing leaves the covered sibling hidden=false but visible=false.
   echo '[
-    {"at": [2000, 100], "size": [800, 600], "hidden": false, "workspace": {"id": 2}},
-    {"at": [2100, 200], "size": [300, 300], "hidden": false, "workspace": {"id": 3}}
+    {"at": [10, 40], "size": [1900, 1150], "hidden": false, "visible": true, "workspace": {"id": 1}},
+    {"at": [10, 40], "size": [940, 1030], "hidden": false, "visible": false, "workspace": {"id": 1}},
+    {"at": [2000, 100], "size": [800, 600], "hidden": false, "visible": true, "workspace": {"id": 2}},
+    {"at": [2100, 200], "size": [300, 300], "hidden": false, "visible": true, "workspace": {"id": 3}}
   ]'
   ;;
 esac
@@ -134,3 +137,11 @@ rects=$(<"$stub_bin/rects")
 [[ $rects == *"2000,100 800x600"* && $rects != *"2100,200 300x300"* ]] || fail "the picker hints windows on every visible workspace and no hidden one (got: $rects)"
 
 pass "capture picker snaps a bare click on any monitor"
+
+for mode in windows smart; do
+  SLURP_OUT="10,40 1900x1150" SLURP_RECTS="$stub_bin/rects" PATH="$stub_bin:$PATH" \
+    "$ROOT/bin/omarchy-capture-region" "$mode" --match-monitor >/dev/null
+  rects=$(<"$stub_bin/rects")
+  [[ $rects == *"10,40 1900x1150"* && $rects != *"10,40 940x1030"* ]] || fail "$mode picker keeps the maximized window and excludes its covered sibling" "$rects"
+done
+pass "window and screen-recording pickers keep the maximized window and exclude its covered sibling"

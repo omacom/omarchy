@@ -490,7 +490,7 @@ Item {
       if (rows) {
         openBackgroundRows()
       } else {
-        Util.notify(Commons.I18n.t("theme.noBackground"))
+        Util.notify(Commons.I18n.t("theme.noBackground"), "", "low")
       }
     } else if (changed && backgroundMode && opened) {
       if (rows) {
@@ -500,7 +500,7 @@ Item {
       } else {
         backgroundMode = false
         root.opened = false
-        Util.notify(Commons.I18n.t("theme.noBackground"))
+        Util.notify(Commons.I18n.t("theme.noBackground"), "", "low")
       }
     }
   }
