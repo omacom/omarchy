@@ -70,9 +70,8 @@ var otherThemeCommands = []string{
 }
 
 func cmdSet(args []string, cio cmdIO) error {
-	if len(args) == 0 || args[0] == "" {
-		fmt.Fprintln(cio.stdout, "Usage: omarchy-theme-set <theme-name>")
-		return exitError(1)
+	if len(args) != 1 || args[0] == "" {
+		return usageError("Usage: omarchy-theme-set <theme-name>")
 	}
 
 	rawArg := args[0]
