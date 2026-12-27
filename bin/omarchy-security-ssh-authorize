@@ -25,6 +25,7 @@ Usage:
   omarchy-security-ssh-authorize remove-tag --tag <tag>
   omarchy-security-ssh-authorize add-key <public-key-line>
   omarchy-security-ssh-authorize find-fingerprint <SHA256:...>
+  omarchy-security-ssh-authorize remove-all
 EOF
 }
 
@@ -264,6 +265,18 @@ cmd_find_fingerprint() {
   done <"$AUTHORIZED_KEYS"
 }
 
+# Under the lock, so a change that's underway can't put the old keys back.
+cmd_remove_all() {
+  ensure_authorized_keys
+
+  local lock_fd
+  (umask 077 && touch "$LOCK_FILE")
+  exec {lock_fd}>"$LOCK_FILE"
+  flock -x "$lock_fd"
+  rm -f "$AUTHORIZED_KEYS"
+  exec {lock_fd}>&-
+}
+
 case "${1:-}" in
 replace-tag | remove-tag)
   cmd_replace_or_remove_tag "$@"
@@ -275,6 +288,9 @@ add-key)
 find-fingerprint)
   shift
   cmd_find_fingerprint "$@"
+  ;;
+remove-all)
+  cmd_remove_all
   ;;
 -h | --help)
   usage

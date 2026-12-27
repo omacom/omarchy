@@ -102,6 +102,27 @@ for failure in delete-limit delete-port delete-service delete-service-limit dele
 done
 pass "each UFW deletion and reload failure is returned without false success"
 
+prepare_case remove-keys
+cp "$stub_bin/gum" "$test_dir/gum"
+printf '#!/bin/bash\n' >"$stub_bin/gum"
+printf '#!/bin/bash\n' >"$stub_bin/omarchy-circle-peers"
+chmod +x "$stub_bin/omarchy-circle-peers"
+(
+  exec {lock}>"$home/.ssh/.authorized_keys.lock"
+  flock "$lock"
+  cp "$home/.ssh/authorized_keys" "$home/.ssh/new"
+  touch "$case_dir/changing"
+  sleep 1
+  mv "$home/.ssh/new" "$home/.ssh/authorized_keys"
+) &
+until [[ -e $case_dir/changing ]]; do sleep 0.05; done
+OMARCHY_PATH="$ROOT" run_remove
+wait
+(( status == 0 )) || fail "removal removes the authorized keys" "$output"
+[[ ! -e $home/.ssh/authorized_keys ]] || fail "a change that was underway doesn't bring the authorized keys back"
+mv "$test_dir/gum" "$stub_bin/gum"
+pass "the authorized keys are gone, also when something was changing them"
+
 prepare_case no-ufw
 UFW_PRESENT=0 run_remove
 (( status == 0 )) || fail "removal succeeds without UFW" "$output"

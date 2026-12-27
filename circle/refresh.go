@@ -95,7 +95,7 @@ func merge(raw []byte, answerFrom string) (changed bool, err error) {
 		c.Merge(in)
 		for hostKey, p := range c.Peers {
 			if before[hostKey] == nil {
-				toAnnounce(hostKey, cmp.Or(p.AddedBy, in.From))
+				toAnnounce(hostKey, p.AddedBy)
 			}
 		}
 		if len(before) == 0 {
@@ -118,8 +118,22 @@ func toAnnounce(hostKey, by string) {
 }
 
 func announce() {
+	if os.Getenv("OMARCHY_CIRCLE_NO_NOTIFY") != "" {
+		return
+	}
+	// One at a time, so it's said once. Closing the folder lets the next one go.
+	folder, err := os.Open(joinedDir())
+	if err != nil {
+		return
+	}
+	defer folder.Close()
+	if err := flock(folder); err != nil {
+		return
+	}
 	files, _ := filepath.Glob(joinedDir() + "/*")
-	if len(files) == 0 || os.Getenv("OMARCHY_CIRCLE_NO_NOTIFY") != "" {
+	// Another refresh can still be writing one.
+	files = slices.DeleteFunc(files, func(f string) bool { return strings.HasSuffix(f, ".new") })
+	if len(files) == 0 {
 		return
 	}
 	c, err := store.read()

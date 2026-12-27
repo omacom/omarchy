@@ -164,10 +164,13 @@ func newerName(a, b *Member) bool {
 	return cmp.Or(cmp.Compare(a.NamedAt, b.NamedAt), cmp.Compare(a.Name, b.Name)) > 0
 }
 
-// take has the newest name and the latest time it was added.
+// take has the newest name, and who added it last and when.
 func (m *Member) take(in *Member) {
 	if newerName(in, m) {
 		m.Name, m.NamedAt = in.Name, in.NamedAt
+	}
+	if in.AddedAt > m.AddedAt || m.AddedBy == "" {
+		m.AddedBy = cmp.Or(in.AddedBy, m.AddedBy)
 	}
 	m.AddedAt = max(m.AddedAt, in.AddedAt)
 }
@@ -184,7 +187,6 @@ func (m *Member) update(in *Member) {
 		m.TailscaleDNS = cmp.Or(in.TailscaleDNS, m.TailscaleDNS)
 		m.FoundAt = cmp.Or(in.FoundAt, m.FoundAt)
 		m.FoundPort = cmp.Or(in.FoundPort, m.FoundPort)
-		m.AddedBy = cmp.Or(in.AddedBy, m.AddedBy)
 		m.Shared = in.Shared
 	}
 	m.SSHPort = cmp.Or(m.SSHPort, in.SSHPort)

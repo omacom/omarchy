@@ -2,9 +2,15 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"net"
 	"os"
+	"os/exec"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // useCircle has the commands work on a Circle with one other machine in a folder of its own.
@@ -201,5 +207,91 @@ func TestEveryoneHearsWhoJoined(t *testing.T) {
 	store.edit(func(c *Circle) { c.Peers = map[string]*Peer{} })
 	if text := hear(1, desk, cellar); !strings.Contains(text, "circle.joinedHere") || !strings.Contains(text, "circle.joinedBy desk") {
 		t.Fatalf("the machine that joined doesn't say so: %q", text)
+	}
+
+	// Two refreshes at once say it once, and leave a file that's still being written alone.
+	os.WriteFile(bin+"/omarchy-notification-send", []byte(send+"sleep 0.2\n"), 0o755)
+	os.Remove(said)
+	toAnnounce(key(3), key(1))
+	half := joinedDir() + "/half.new"
+	os.WriteFile(half, nil, 0o600)
+	var both sync.WaitGroup
+	both.Go(announce)
+	both.Go(announce)
+	both.Wait()
+	if text, _ := os.ReadFile(said); strings.Count(string(text), "\n") != 1 {
+		t.Fatalf("two refreshes don't say it once: %q", text)
+	}
+	if !exists(half) {
+		t.Fatal("a file that was still being written is gone")
+	}
+}
+
+// The machine that joined can be the first to tell the others, so it has to know who added it.
+func TestNewMachineKnowsWhoAddedIt(t *testing.T) {
+	desk, attic := newCircle(1, "desk"), newCircle(2, "attic")
+	desk.Self.AddedAt = 1
+	desk.Peers[key(2)] = &Peer{Member: Member{HostKey: key(2), Name: "attic", SSHUser: "dhh", AddedAt: 1, AddedBy: key(1)}}
+	send(t, desk, attic)
+	for _, m := range attic.Roster().Members {
+		if m.HostKey == key(2) && m.AddedBy != key(1) {
+			t.Fatalf("it says it was added by %q", m.AddedBy)
+		}
+	}
+}
+
+func TestProbeWantsTheRightHostKey(t *testing.T) {
+	if !exists("/usr/bin/sshd") {
+		t.Skip("no sshd")
+	}
+	useCircle(t)
+	dir := t.TempDir()
+	keys := map[string]string{}
+	for _, kind := range []string{"ed25519", "rsa", "ecdsa"} {
+		file := dir + "/" + kind
+		if out, err := exec.Command("ssh-keygen", "-q", "-t", kind, "-N", "", "-f", file).CombinedOutput(); err != nil {
+			t.Fatal(string(out))
+		}
+		pub, _ := os.ReadFile(file + ".pub")
+		keys[kind] = strings.Join(strings.Fields(string(pub))[:2], " ")
+	}
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := free.Addr().(*net.TCPAddr).Port
+	free.Close()
+	// It has two of the keys, and lets nobody in, which it only says once ssh trusts it.
+	server := exec.Command("/usr/bin/sshd", "-D", "-f", "/dev/null", "-o", "ListenAddress=127.0.0.1", "-p", strconv.Itoa(port),
+		"-h", dir+"/ed25519", "-h", dir+"/rsa", "-o", "PidFile=none", "-o", "PerSourcePenalties=no", "-o", "AuthorizedKeysFile=none", "-o", "PasswordAuthentication=no", "-o", "KbdInteractiveAuthentication=no")
+	if err := server.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { server.Process.Kill(); server.Wait() })
+	for range 50 {
+		if c, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port)); err == nil {
+			c.Close()
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	ask := func(hostKeys ...string) string {
+		_, err := probe("nobody", "127.0.0.1", port, hostKeys, "", Identity{})
+		return fmt.Sprint(err)
+	}
+	for _, trusted := range [][]string{{keys["ed25519"]}, {keys["rsa"]}, {keys["ecdsa"], keys["rsa"]}} {
+		if err := ask(trusted...); !strings.Contains(err, "Permission denied") {
+			t.Errorf("a machine with the right host key isn't trusted: %s", err)
+		}
+	}
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", dir+"/other").CombinedOutput(); err != nil {
+		t.Fatal(string(out))
+	}
+	pub, _ := os.ReadFile(dir + "/other.pub")
+	if err := ask(strings.Join(strings.Fields(string(pub))[:2], " ")); !strings.Contains(err, "Host key verification failed") {
+		t.Errorf("a machine with another host key is trusted: %s", err)
+	}
+	if err := ask(keys["ecdsa"]); !strings.Contains(err, "no matching host key type") {
+		t.Errorf("a machine without that kind of host key is trusted: %s", err)
 	}
 }

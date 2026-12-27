@@ -88,6 +88,15 @@ func (s *Store) makeFolders() error {
 	return nil
 }
 
+// flock waits until nobody else has the file or folder locked.
+func flock(file *os.File) error {
+	for {
+		if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != syscall.EINTR {
+			return err
+		}
+	}
+}
+
 // locked runs with the Circle to itself.
 func (s *Store) locked(run func(*Circle) error) error {
 	if err := s.makeFolders(); err != nil {
@@ -98,12 +107,7 @@ func (s *Store) locked(run func(*Circle) error) error {
 		return err
 	}
 	defer lock.Close()
-	for {
-		if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != syscall.EINTR {
-			break
-		}
-	}
-	if err != nil {
+	if err := flock(lock); err != nil {
 		return err
 	}
 	c, err := s.load()

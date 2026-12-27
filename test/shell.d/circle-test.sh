@@ -337,12 +337,13 @@ pass "status reports fast Tailscale presence hints and clean table without SSH p
 
 # A tailnet with hundreds of machines, and a Tailscale that's stopped and takes its time to say so.
 mkdir -p "$test_dir/big-bin" "$test_dir/stopped-bin"
-"$test_dir/bin/tailscale" status --json | jq '.Peer += ([range(600) | {key: "n\(.)", value: {HostName: "n\(.)", DNSName: "n\(.).tail.ts.net.", TailscaleIPs: ["100.65.\(. / 250 | floor).\(. % 250)"], OS: "android", Online: true}}] | from_entries)' >"$test_dir/big.json"
+"$test_dir/bin/tailscale" status --json | jq '.Peer += ([range(600) | {key: "n\(.)", value: {HostName: "n\(.)", DNSName: "n\(.).tail.ts.net.", TailscaleIPs: ["100.65.\(. / 250 | floor).\(. % 250)"], OS: "android", Online: true}}] | from_entries) + {shared: {HostName: "cph-spark1", DNSName: "cph-spark1.other.ts.net.", TailscaleIPs: ["100.66.0.1"], OS: "linux", Online: true}}' >"$test_dir/big.json"
 printf '#!/bin/bash\ncat %q\n' "$test_dir/big.json" >"$test_dir/big-bin/tailscale"
 printf '#!/bin/bash\nexec sleep 20\n' >"$test_dir/stopped-bin/tailscale"
 chmod +x "$test_dir"/{big,stopped}-bin/tailscale
 big_circle() { PATH="$test_dir/big-bin:$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-circle-$1" "${@:2}"; }
 big_circle discover | jq -e 'any(.[]; .name == "cph-spark1")' >/dev/null || fail "machines are found on a big tailnet"
+[[ $(big_circle discover | jq -r '[.[] | select(.name == "cph-spark1").target] | sort | join(" ")') == "100.66.0.1 cph-spark1" ]] || fail "someone else's machine with the same name is told apart from yours"
 big_circle refresh 2>"$test_dir/big.err" >/dev/null
 [[ ! -s $test_dir/big.err ]] || fail "a refresh works on a big tailnet" "$(<"$test_dir/big.err")"
 SECONDS=0

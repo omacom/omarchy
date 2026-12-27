@@ -55,7 +55,7 @@ func discover() error {
 
 	var found []*candidate
 	slots := make(chan bool, 32)
-	look := func(c *candidate, dns string) {
+	look := func(c *candidate, node *Node) {
 		found = append(found, c)
 		asking.Go(func() {
 			slots <- true
@@ -65,14 +65,15 @@ func discover() error {
 					c.hostKey = keys[0]
 				}
 			}
-			// The name, unless it has none in DNS or ~/.ssh/config sends it to some other machine.
-			if dns != "" {
+			// The name, unless it has none in DNS or leads to some other machine, be that in
+			// ~/.ssh/config or because another tailnet's machine has the same one.
+			if node != nil && node.DNS() != "" {
 				host := c.Name
 				settings := sshSettings("-G", c.Name)
 				if i := slices.IndexFunc(settings, func(s setting) bool { return s.key == "hostname" }); i >= 0 {
 					host = cleanHost(settings[i].value)
 				}
-				if settings != nil && slices.Contains([]string{c.Name, dns, strings.ToLower(c.IP)}, host) {
+				if settings != nil && tailnet().find(host) == node {
 					c.Target = c.Name
 				}
 			}
@@ -85,7 +86,7 @@ func discover() error {
 			if !node.Online || node.ShareeNode || !strings.EqualFold(node.OS, "linux") || name == "" || known[strings.ToLower(ip)] || dns != "" && known[dns] {
 				continue
 			}
-			look(&candidate{Name: name, HostName: cmp.Or(cleanHost(node.HostName), name), Target: ip, IP: ip, Subtitle: ip, Via: "tailscale", Reach: "anywhere", port: 22}, dns)
+			look(&candidate{Name: name, HostName: cmp.Or(cleanHost(node.HostName), name), Target: ip, IP: ip, Subtitle: ip, Via: "tailscale", Reach: "anywhere", port: 22}, node)
 		}
 	}
 	listening.Wait()
@@ -102,7 +103,7 @@ func discover() error {
 		if a.port != 22 {
 			target = fmt.Sprintf("%s:%d", a.host, a.port)
 		}
-		look(&candidate{Name: strings.TrimSuffix(a.host, ".local"), HostName: a.host, Target: target, IP: a.ip, Subtitle: a.host, Via: "lan", Reach: "local", port: a.port}, "")
+		look(&candidate{Name: strings.TrimSuffix(a.host, ".local"), HostName: a.host, Target: target, IP: a.ip, Subtitle: a.host, Via: "lan", Reach: "local", port: a.port}, nil)
 	}
 	asking.Wait()
 
