@@ -1664,7 +1664,10 @@ Panel {
       sum += used
       fractions.push({ row: windows[i], remainder: share - Math.floor(share) })
     }
-    var total = Math.round(sum / windows.length)
+    // Drop floating-point noise at half points (0.29 * 100 is just below
+    // 29). Keep fractional usage until after averaging all accounts.
+    var mean = Number((sum / windows.length).toFixed(10))
+    var total = Math.round(mean)
     fractions.sort(function(a, b) { return b.remainder - a.remainder })
     for (var j = 0; j < total - assigned; j++) fractions[j].row[key]++
     return total
@@ -1778,21 +1781,26 @@ Panel {
     return currencyPrefix(currency) + Commons.I18n.formatNumber(amount, 2)
   }
 
-  // A balance or spend row's amount is as wide as a limit row's time left
-  // ("19h 40m"), so every line ends where the limit meters do.
-  TextMetrics {
+  // Reserve the widest localized countdown even as a reset ticks from
+  // days to hours to minutes. Keep the meters and headings aligned.
+  FontMetrics {
     id: valueColumnMetrics
     font.family: root.fontFamily
     font.pixelSize: Style.font.bodySmall
-    text: "00h 00m"
   }
+  readonly property real valueColumnWidth: Math.ceil(Math.max(
+    valueColumnMetrics.advanceWidth(formatDuration(59 * 60000)),
+    valueColumnMetrics.advanceWidth(formatDuration((23 * 60 + 59) * 60000)),
+    valueColumnMetrics.advanceWidth(formatDuration((30 * 24 + 23) * 3600000))
+  ))
+  readonly property real extraResetWidth: Math.max(0, valueColumnWidth - Math.ceil(valueColumnMetrics.advanceWidth("00h 00m")))
+
   readonly property var limits: limitSummary(indexShown ? providers : [])
   readonly property bool showShares: limits.now >= 0 || limits.week >= 0
 
   // The share of a meter row its title takes: wide enough for the longest
   // window name ("Claude/GPT Weekly") without eliding it.
   readonly property real labelColumnRatio: 0.34
-  readonly property real valueColumnWidth: Math.ceil(valueColumnMetrics.advanceWidth)
 
   // ------------------------------------------------------------------ spend
   //
@@ -2177,7 +2185,7 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: root.openFocusItem
-    contentWidth: panel.fittedContentWidth(Style.space(380))
+    contentWidth: panel.fittedContentWidth(Style.space(380) + (root.showShares ? root.extraResetWidth : 0))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(860))
 
     content: PanelKeyCatcher {
@@ -4074,6 +4082,7 @@ Panel {
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       horizontalAlignment: Text.AlignRight
+      elide: Text.ElideRight
       text: compact.resetMs > 0 ? root.formatDuration(compact.resetMs) : ""
       color: root.dim
       font.family: root.fontFamily

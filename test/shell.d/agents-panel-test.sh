@@ -136,6 +136,12 @@ assertDeepEqual(summary.rows.map(row => row[0].now), [40, 20, undefined], 'each 
 assertEqual(limitSummary([measured]).now, 0, 'a reset session still counts')
 assertEqual(limitSummary([measured]).week, -1, 'no weekly allowance hides the column')
 
+const midpoint = limitSummary([0, 0.29].map(percent => ({ limits: [{ label: 'Session', percent }] })))
+assertEqual(midpoint.now, 15, 'a 14.5% average rounds up despite floating-point error')
+assertDeepEqual(midpoint.rows.map(row => row[0].now), [0, 15], 'the extra point goes to the contributing session')
+const below = limitSummary([0, 0.2899].map(percent => ({ limits: [{ label: 'Weekly', percent }] })))
+assertEqual(below.week, 14, 'fractions below the midpoint stay below it')
+
 const full = limitSummary([1, 2, 3].map(() => ({ limits: [
   { title: 'A Weekly', percent: 0.4 }, { title: 'B Weekly', percent: 1 }
 ] })))
