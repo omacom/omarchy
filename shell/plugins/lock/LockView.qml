@@ -3,6 +3,7 @@ import QtQuick.Effects
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "LockLayout.js" as LockLayout
 
 Item {
   id: root
@@ -33,6 +34,13 @@ Item {
   property string passwordText: ""
   property bool syncingPasswordText: false
   property bool viewReady: false
+
+  // How the theme, or the user over it, arranges the screen: LockLayout.js.
+  property var shellValues: Commons.Color.shellValues
+  property date now: new Date()
+  readonly property var layout: LockLayout.parse(shellValues)
+  readonly property var grid: LockLayout.grid(width, height, fieldWidth)
+  readonly property var fieldCell: LockLayout.cell(grid, layout.field)
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
   readonly property int fieldWidth: 381
@@ -156,11 +164,32 @@ Item {
       anchors.fill: wallpaper
       source: wallpaper
       autoPaddingEnabled: false
-      blurEnabled: root.loadBackground && wallpaper.ready
-      blur: 1.0
+      blurEnabled: root.loadBackground && wallpaper.ready && root.layout.blur > 0
+      blur: root.layout.blur
       blurMax: 128
       blurMultiplier: 1.25
       contrast: -0.08
+    }
+
+    Rectangle {
+      anchors.fill: parent
+      color: Commons.Color.background
+      opacity: root.layout.dim
+      visible: opacity > 0
+    }
+
+    Loader {
+      id: decorations
+      objectName: "lockDecorations"
+      anchors.fill: parent
+      active: root.loadBackground && Boolean(root.layout.image || root.layout.imageSpot || root.layout.clock || root.layout.date)
+      sourceComponent: LockDecorations {
+        layout: root.layout
+        grid: root.grid
+        fieldCell: root.fieldCell
+        fieldHeight: root.fieldHeight
+        now: root.now
+      }
     }
 
     MouseArea {
@@ -186,9 +215,13 @@ Item {
 
     BorderSurface {
       id: inputField
+      objectName: "lockField"
+      readonly property real stackHeight: decorations.item ? decorations.item.fieldStackHeight : 0
+      readonly property real groupHeight: height + (stackHeight > 0 ? stackHeight + root.grid.gap : 0)
       width: root.fieldWidth
       height: root.fieldHeight
-      anchors.centerIn: parent
+      x: Math.floor(root.fieldCell.x + (root.grid.cellWidth - width) * root.fieldCell.alignX)
+      y: Math.floor(root.fieldCell.y + (root.grid.cellHeight - groupHeight) * root.fieldCell.alignY + groupHeight - height)
       color: Commons.Color.lock.background
       borderSpec: root.inputBorderSpec
       radius: Style.cornerRadius
@@ -358,6 +391,8 @@ Item {
       anchors.top: inputField.bottom
       anchors.topMargin: 18
       anchors.horizontalCenter: inputField.horizontalCenter
+      width: root.fieldWidth
+      wrapMode: Text.Wrap
       visible: root.fingerprintConfigured && root.fingerprintUnavailable
       text: Commons.I18n.t("lock.fingerprintUnavailable")
       color: Commons.Color.lock.textError

@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import "FingerprintModel.js" as FingerprintModel
+import "../panels/clock" as Clock
 
 Item {
   id: root
@@ -84,6 +85,7 @@ Item {
   property bool strandedLock: false
   property bool strandedLockResolved: false
 
+  readonly property date now: clockLoader.item ? clockLoader.item.date : new Date()
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
   readonly property bool sessionLocked: locked || strandedLock
   function syncSessionLocked() {
@@ -654,6 +656,7 @@ Item {
         failedAttempts: root.failedAttempts
         inputEnabled: root.lockRequested
         loadBackground: root.locked
+        now: root.now
         passwordText: root.enteredPassword
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
@@ -693,6 +696,7 @@ Item {
       failedAttempts: 0
       inputEnabled: false
       loadBackground: root.previewVisible
+      now: root.now
       passwordText: ""
     }
 
@@ -701,6 +705,13 @@ Item {
       acceptedButtons: Qt.LeftButton | Qt.RightButton
       onClicked: root.previewVisible = false
     }
+  }
+
+  // One clock for every output, and only while a lock screen shows.
+  LazyLoader {
+    id: clockLoader
+    active: root.locked || root.previewVisible
+    component: Clock.WallClock {}
   }
 
   PamContext {
@@ -1204,6 +1215,12 @@ Item {
       root.refreshBackground()
       root.refreshFingerprintStatus()
       root.previewVisible = true
+      return "ok"
+    }
+
+    // The system clock jumped, as it does over a suspend.
+    function resync(): string {
+      if (clockLoader.item) clockLoader.item.resync()
       return "ok"
     }
 
