@@ -533,11 +533,12 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
       // are label fragments, not removal requests. A term that also
       // prefixes this row's own label is naming the row, not Remove,
       // unless it is the whole Remove word.
-      var literal = term.length >= 3 && termPrefixesWord(singular(term), removeText)
+      var literal = (term.length >= 3 || removeText.indexOf(" " + term + " ") >= 0)
+        && termPrefixesWord(singular(term), removeText)
         && !(labelWords.some(function(word) { return word.indexOf(term) === 0 })
           && removeText.indexOf(" " + term + " ") < 0)
       return literal
-        || (abbreviation && spelled.charAt(0) === term.charAt(0) && termPrefixesWord(spelled, padded(removeOwnText)))
+        || (term.length >= 2 && abbreviation && spelled.charAt(0) === term.charAt(0) && termPrefixesWord(spelled, padded(removeOwnText)))
     })
     if (entry.parent !== "remove" && !namesRemove) return false
     // Rows right under Remove are exempt above, but the same tail-spelling
@@ -556,8 +557,8 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
         && String(other.label || "").toLowerCase() === String(entry.label || "").toLowerCase()
     })
     if (sharedLabel && !namesRemove) return false
-    if (entry.id === "remove.factory-reset" && !namesRemove && !labelWords.every(function(word) {
-      return terms.some(function(term) { return word.indexOf(term) === 0 })
+    if (entry.id === "remove.factory-reset" && !namesRemove && !terms.every(function(term) {
+      return text.nameWords.split(" ").some(function(word) { return word.indexOf(term) === 0 })
     })) return false
     var namesLabel = labelWords.length > 0
       && labelWords.every(function(word) {
