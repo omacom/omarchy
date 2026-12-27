@@ -18,7 +18,24 @@ fzf_args=(
 pkg_names=$(yay -Qqe | fzf "${fzf_args[@]}")
 
 if [[ -n $pkg_names ]]; then
-  # Convert newline-separated selections to space-separated for yay
   echo "$pkg_names" | tr '\n' ' ' | xargs sudo pacman -Rns --noconfirm
-  omarchy-show-done $?
+  remove_status=$?
+
+  # Uninstalling Falkon leaves our wrapper launcher pointing at a missing
+  # binary, so drop it with the package.
+  if grep -qx falkon <<<"$pkg_names" && ! omarchy-pkg-present falkon; then
+    applications_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+    removed_falkon_entry=0
+    for falkon_entry in "$applications_dir/org.kde.falkon.desktop" "$applications_dir/falkon.desktop"; do
+      if [[ -f $falkon_entry ]] && grep -q '^Exec=omarchy-launch-falkon\([[:space:]]\|$\)' "$falkon_entry"; then
+        rm -f -- "$falkon_entry"
+        removed_falkon_entry=1
+      fi
+    done
+    if (( removed_falkon_entry )); then
+      update-desktop-database -- "$applications_dir" &>/dev/null || true
+    fi
+  fi
+
+  omarchy-show-done $remove_status
 fi
