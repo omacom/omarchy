@@ -1376,14 +1376,14 @@ for cmd in omarchy-version omarchy-version-branch omarchy-version-channel omarch
     status=0
     "$ROOT/bin/$cmd" "$flag" >"$PI_TMPDIR/ver.out" 2>"$PI_TMPDIR/ver.err" || status=$?
     (( status == 0 )) && [[ $(<"$PI_TMPDIR/ver.out") == "Usage: $cmd" && ! -s $PI_TMPDIR/ver.err ]] ||
-      fail "$cmd $flag prints usage on stdout and exits 0" "status=$status out=$(<"$PI_TMPDIR/ver.out") err=$(<"$PI_TMPDIR/ver.err")"
+      fail "$cmd $flag prints usage on stdout and exits 0"
   done
   for bad in "--bogus" "extra" "--help extra"; do
     read -r -a args <<<"$bad"
     status=0
     "$ROOT/bin/$cmd" "${args[@]}" >"$PI_TMPDIR/ver.out" 2>"$PI_TMPDIR/ver.err" || status=$?
     (( status == 2 )) && [[ ! -s $PI_TMPDIR/ver.out && $(<"$PI_TMPDIR/ver.err") == "Usage: $cmd" ]] ||
-      fail "$cmd $bad prints usage on stderr and exits 2" "status=$status out=$(<"$PI_TMPDIR/ver.out") err=$(<"$PI_TMPDIR/ver.err")"
+      fail "$cmd $bad prints usage on stderr and exits 2"
   done
 done
 pass "version commands print help on stdout and reject unexpected arguments on stderr"
