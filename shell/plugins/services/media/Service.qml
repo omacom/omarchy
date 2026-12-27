@@ -267,7 +267,8 @@ Item {
     var list = sourceCyclePlayers
     if (!list || list.length === 0) return false
 
-    var activeKey = playerKey(activePlayer)
+    var current = activePlayer
+    var activeKey = playerKey(current)
     // A stopped, unplayable source can still hold the active track.
     var index = delta > 0 ? -1 : 0
     for (var i = 0; i < list.length; i++) {
@@ -278,16 +279,14 @@ Item {
     }
 
     index = (index + delta + list.length) % list.length
-    var current = activePlayer
     var next = list[index]
     var currentWasPlaying = current && current.isPlaying
-    var currentKey = playerKey(current)
     var nextKey = playerKey(next)
 
-    if (nextKey === currentKey) return false
+    if (nextKey === activeKey) return false
     if (transferPlayback && currentWasPlaying) {
       // Starting a second stream is not a transfer if the first cannot stop.
-      if (!current.canPause && !current.canTogglePlaying) return false
+      if (!canHandleAction(current, "pause")) return false
       if (!next.isPlaying && !playPlayer(next)) return false
       pausePlayer(current)
     }
