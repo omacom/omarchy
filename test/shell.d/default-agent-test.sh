@@ -1630,6 +1630,7 @@ printf '#!/bin/bash\necho "$@" >>"%s"\n' "$cpu_term_log" >"$cpu_mock/omarchy-lau
 printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-launcher"
 printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-account-dispatch"
 printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-instructions"
+printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-launch-tui"
 printf '#!/bin/bash\nexit 1\n' >"$cpu_mock/omarchy-pkg-present"
 printf '#!/bin/bash\necho "$@" >>"%s"\n' "$cpu_notify_log" >"$cpu_mock/omarchy-notification-send"
 chmod +x "$cpu_mock"/*
@@ -1689,7 +1690,7 @@ run_ivybridge() {
     PATH="$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin" "$@"
 }
 : >"$cpu_term_log"
-run_ivybridge "$ROOT/bin/omarchy-agent" --agent claude ||
+run_ivybridge "$ROOT/bin/omarchy-agent" --agent claude </dev/null ||
   fail "omarchy-agent --agent claude must pass on an Ivy Bridge CPU"
 : >"$cpu_notify_log"
 run_ivybridge "$ROOT/bin/omarchy-default-agent" --select claude ||
