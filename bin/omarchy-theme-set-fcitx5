@@ -43,9 +43,11 @@ select_theme() {
   original=""
   # Install and migration can still refresh the theme when we cannot tell
   # whether the user selected a custom one. Leave their choice alone.
-  if [[ -f $conf ]] && ! original=$(cat "$conf"); then
-    echo "Skipping Fcitx theme selection, cannot read $conf" >&2
-    return 0
+  if [[ -e $conf ]]; then
+    if [[ ! -f $conf ]] || ! original=$(cat "$conf"); then
+      echo "Skipping Fcitx theme selection, cannot read $conf" >&2
+      return 0
+    fi
   fi
   updated=$original
 
@@ -69,6 +71,12 @@ select_theme() {
 
 # Until activation there is no theme directory, and nothing to keep in step.
 if (( ACTIVATE == 0 )) && [[ ! -d $THEME_DIR ]]; then
+  exit 0
+fi
+
+# Setup and migration must not select a theme we cannot publish.
+if (( ACTIVATE == 1 )) && [[ -d $THEME_DIR/theme.conf ]]; then
+  echo "Skipping Fcitx activation, $THEME_DIR/theme.conf is a directory" >&2
   exit 0
 fi
 

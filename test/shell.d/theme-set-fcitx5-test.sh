@@ -27,7 +27,12 @@ rm "$HOME/bin/cat"
 for file in "$target" "$conf"; do
   rm "$file"
   mkdir "$file"
-  if "$sync_theme" --activate; then fail "Fcitx published into a directory"; fi
+  "$sync_theme" --activate 2>"$HOME/warning" || fail "a directory blocked Fcitx activation"
+  grep -Fq "$file" "$HOME/warning" || fail "no warning for $file"
+  if [[ $file == "$target" ]]; then
+    [[ $(<"$conf") == 'Font=Sans 12' ]] || fail "selected an unpublished theme"
+    if "$sync_theme"; then fail "Fcitx published into a directory"; fi
+  fi
   rmdir "$file"
 done
 pass "Fcitx theme sync preserves drafts, skips unreadable settings and rejects directory targets"
