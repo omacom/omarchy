@@ -23,6 +23,7 @@ _Note that most [coding agents](32-ai.md) will use `Ctrl + V` for pasting images
 | Key | Function |
 | --- | --- |
 | `Return` | Paste the entry straight into the app you were in |
+| `Ctrl + Shift + Return` | Type single-line text into the previous app when paste is blocked. Text with line breaks or tabs is only copied. |
 | `Shift + Return` | Only copy it to the clipboard |
 | `Alt + Return` | Open it |
 | `Delete` | Remove it from the history |
