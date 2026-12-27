@@ -6,8 +6,9 @@
 
 # A screensaver is a folder with a Screensaver.qml, in ~/.config/omarchy/screensavers
 # or among the ones Omarchy ships. "theme" is the current theme's own, which has
-# no code: a shader or a movie, drawn by default/screensaver.qml. Exits 1 for one
-# that could not be shown.
+# no code: a shader or a movie, drawn by default/screensaver.qml. A package may
+# bring a program instead, an executable called run. Exits 1 for one that could
+# not be shown.
 # --look runs it in a window for a few seconds and leaves early.png, late.png
 # and cpu in the directory given.
 
@@ -15,6 +16,7 @@ name=${1:-}
 seconds=${4:-8}
 
 # One made here goes ahead of the shipped screensaver of its name.
+source=""
 for folder in "$HOME/.config/omarchy/screensavers" "$OMARCHY_PATH/default/screensavers"; do
   if [[ $name =~ ^[a-z0-9][a-z0-9-]*$ && -f $folder/$name/Screensaver.qml ]]; then
     source="$folder/$name"
@@ -24,7 +26,22 @@ done
 
 [[ $name != "theme" ]] || source="$HOME/.local/state/omarchy/current/theme/screensaver"
 
-if [[ ! -d ${source:-} ]]; then
+# A program is only ever run from the packaged folder, which root owns: never
+# one from ~/.config/omarchy/screensavers, a URL or a theme. As
+# OMARCHY_PACKAGED_THEMES_PATH is for themes, packages install here wherever a
+# linked checkout has OMARCHY_PATH.
+packaged=${OMARCHY_PACKAGED_SCREENSAVERS_PATH:-/usr/share/omarchy/default/screensavers}
+program=""
+if [[ -z $source && $name =~ ^[a-z0-9][a-z0-9-]*$ && -f $packaged/$name/run && -x $packaged/$name/run ]]; then
+  program="$packaged/$name/run"
+fi
+
+if [[ -n $program && ${2:-} == "--look" ]]; then
+  echo "Error: $name is a program screensaver and cannot be previewed in a window." >&2
+  exit 1
+fi
+
+if [[ -z $program && ! -d $source ]]; then
   echo "No screensaver called '$name'" >&2
   exit 1
 fi
@@ -35,6 +52,21 @@ run=$(mktemp -d "$XDG_RUNTIME_DIR/omarchy-screensaver-run.XXXXXX") || exit 1
 trap 'rm -rf "$run"' EXIT
 host=""
 trap '[[ -n $host ]] && kill $host; exit 143' TERM INT HUP
+
+# Never exec'd: this command has to stay, as its name is what a stop looks for,
+# and the trap passes the stop on. A program that was stopped has not failed.
+if [[ -n $program ]]; then
+  "$program" &
+  host=$!
+  wait $host
+  status=$?
+
+  if (( status == 0 || status == 143 || status == 137 )); then
+    exit 0
+  else
+    exit 1
+  fi
+fi
 
 # It runs from a copy, so its shaders can be compiled beside it wherever it is.
 mkdir "$run/scene" && cp -r --no-preserve=mode "$source/." "$run/scene" && cp "$OMARCHY_PATH/default/screensavers.qml" "$run/shell.qml" || exit 1
