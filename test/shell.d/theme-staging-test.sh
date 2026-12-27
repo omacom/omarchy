@@ -473,6 +473,53 @@ luac -p "$(staged hyprland.lua)" 2>/dev/null || lua -e "assert(loadfile('$(stage
 
 pass "mistakes in a theme.toml are reported and left out"
 
+# Hyprland draws a theme's titlebars and frame, so only checked values and
+# pictures reach it.
+printf '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#f00"/></svg>' >"$whole/good.svg"
+printf '<svg xmlns="http://www.w3.org/2000/svg"' >"$whole/torn.svg"
+printf '\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x40\0\0\0\x40\0' >"$whole/huge.png"
+cp "$whole/good.svg" "$test_tmp/outside.svg"
+decorations() {
+  { printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n'; cat; } >"$whole/theme.toml"
+  set_theme whole || fail "a theme with titlebars applies" "$(cat "$test_tmp/stderr")"
+}
+decorations <<'TOML'
+[titlebar]
+height = 20
+color = "accent"
+text_color = "#ffffff"
+image = "good.svg"
+font = "Liberation Sans"
+buttons = [{ action = "close", side = "left", image = "good.svg" }, { action = "front" }]
+[frame]
+image = "good.svg"
+size = 15
+TOML
+lua - "$(staged unpacked/decorations.lua)" <<'LUA' || fail "theme.toml's titlebars and frame load as Lua" "$(cat "$test_tmp/stderr" "$(staged unpacked/decorations.lua)")"
+local theme = dofile(arg[1])
+assert(theme.config.bar_height == 20 and theme.config.bar_color == "rgb(7aa2f7)" and theme.config.col.text == "rgb(ffffff)")
+assert(theme.config.bar_image == "good.svg" and theme.config.bar_text_font == "Liberation Sans")
+assert(theme.buttons[1].action == "close" and theme.buttons[1].side == "left" and theme.buttons[2].action == "front")
+assert(theme.frame.frame_image == "good.svg" and theme.frame.frame_size == 15)
+LUA
+grep -q '\["border_size"\] = 0' "$(staged hyprland.lua)" || fail "a frame takes the border's place"
+decorations <<'TOML'
+[titlebar]
+height = 900
+on_double_click = "evil"
+image = "torn.svg"
+image_inactive = "huge.png"
+font = "evil\" .. os.execute()"
+buttons = [{ action = "evil" }, { action = "close", image = "../outside.svg", image_hover = "nope.svg" }]
+[frame]
+image = "backgrounds"
+TOML
+for setting in titlebar.height titlebar.on_double_click titlebar.image titlebar.image_inactive titlebar.font titlebar.buttons.action titlebar.buttons.image titlebar.buttons.image_hover frame.image; do
+  grep -q "$setting " "$test_tmp/stderr" || grep -q "$setting$" "$test_tmp/stderr" || fail "the mistake in $setting is reported" "$(cat "$test_tmp/stderr")"
+done
+[[ $(<"$(staged unpacked/decorations.lua)") == 'return { ["buttons"] = { { ["action"] = "close" } } }' ]] || fail "only what was checked reaches Hyprland" "$(cat "$(staged unpacked/decorations.lua)")"
+pass "theme.toml sets titlebars and a frame, from checked values and pictures"
+
 before=$(cat "$state/theme.name")
 for broken in '[colors' '[hyprland]\ngaps_in = 3' 'x = "\xff"'; do
   mkdir -p "$themes/broken"

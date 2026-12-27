@@ -354,8 +354,10 @@ hl = {
   get_config = function(key) return config[key] end,
   config = function(values)
     if values.plugin then
-      titlebar_config = values.plugin.hyprbars
-      return
+      titlebar_config = titlebar_config or {}
+      for key, value in pairs(values.plugin.hyprbars) do titlebar_config[key] = value end
+      if not values.general then return end
+      values = { general = values.general }
     end
     local function flatten(prefix, options)
       for key, value in pairs(options) do
@@ -744,6 +746,35 @@ assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme f
   fail "titlebars load when a workspace floats and follow the theme"
 fi
 pass "titlebars load when a workspace floats and follow the theme"
+
+# A theme.toml's titlebars and frame, as omarchy-theme-unpack leaves them.
+mkdir -p "$state_home/omarchy/current/theme/unpacked"
+cat >"$state_home/omarchy/current/theme/unpacked/decorations.lua" <<'EOF'
+return { config = { bar_height = 20, bar_image = "bar.svg" }, frame = { frame_image = "knit.svg", frame_size = 15 },
+  buttons = { { action = "front", side = "left", image = "front.svg" }, { action = "close" } } }
+EOF
+themed='
+window("0x1", 1, { at = { x = 20, y = 50 }, size = { x = 900, y = 600 } })
+state().config["plugin.hyprbars.frame_image"] = os.getenv("FRAMES")
+require("default.hypr.workspace-layouts")
+local s, folder = state(), os.getenv("HOME") .. "/.local/state/omarchy/current/theme/"
+'
+if ! run_lua "$themed"'
+local bar = s.titlebar_config
+assert(bar.bar_height == 20 and bar.bar_image == folder .. "bar.svg", "the theme does not draw the titlebar")
+assert(bar.frame_image == folder .. "knit.svg" and s.config["general.extend_border_grab_area"] == 15, "the theme draws no frame to resize by")
+assert(#s.buttons == 2 and s.buttons[1].align == "left" and s.buttons[1].image == folder .. "front.svg", "the theme does not pick the buttons")
+assert(s.buttons[1].action:find("alter_zorder") and s.buttons[2].action:find("window.close"), "a theme button does something else")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 FRAMES=""; then
+  fail "a theme draws the titlebars and the frame"
+fi
+if ! run_lua "$themed"'
+assert(s.titlebar_config.bar_height == 30 and not s.titlebar_config.frame_image and #s.buttons == 4, "a plugin without pictures was given some")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "a plugin from before pictures keeps the titlebars it can draw"
+fi
+rm -r "$state_home/omarchy/current/theme/unpacked"
+pass "a theme draws the titlebars and the frame, where the plugin can"
 
 for tiny in "" 1; do
   if ! run_lua '

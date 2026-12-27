@@ -29,6 +29,8 @@ local LAST_WORKSPACE = 2147483647
 local TITLEBARS = "/usr/lib/omarchy-hyprland-titlebars/titlebars.so"
 local TITLEBAR_TAG = "omarchy-titlebar"
 local TITLEBAR_HEIGHT = 30
+-- A theme can give them another.
+local titlebar_height = TITLEBAR_HEIGHT
 local CASCADE_STEP = 36
 local CASCADE_SLOTS = 4
 local IN_PLACE_INSET = 10
@@ -147,7 +149,7 @@ local function place(window, spot)
   local fills = spot.width > area.width * LONE_SHARE and spot.height > area.height * LONE_SHARE
 
   if in_view and not fills then
-    local titlebar = hl.plugin and hl.plugin.hyprbars and TITLEBAR_HEIGHT or 0
+    local titlebar = hl.plugin and hl.plugin.hyprbars and titlebar_height or 0
     hl.dispatch(hl.dsp.window.resize({
       x = spot.width - IN_PLACE_INSET * 2,
       y = spot.height - IN_PLACE_INSET * 2 - titlebar,
@@ -492,6 +494,31 @@ local function titlebars_installed()
   return true
 end
 
+-- What the theme's theme.toml says of titlebars and frames. omarchy-theme-unpack
+-- writes the file and has checked every value in it, so nothing here is a theme's code.
+-- Pictures are named by their place in the theme.
+local function theme_decorations()
+  local folder = paths.home .. "/.local/state/omarchy/current/theme/"
+  local loaded, theme = pcall(dofile, folder .. "unpacked/decorations.lua")
+  if not loaded or type(theme) ~= "table" then
+    return {}
+  end
+
+  local tables = { theme.config or {}, theme.frame or {} }
+  for _, button in ipairs(theme.buttons or {}) do
+    table.insert(tables, button)
+  end
+  for _, values in ipairs(tables) do
+    for key, value in pairs(values) do
+      if key:find("image", 1, true) then
+        values[key] = folder .. value
+      end
+    end
+  end
+
+  return theme
+end
+
 local function titlebars()
   if not titlebars_installed() then
     return
@@ -534,6 +561,20 @@ local function titlebars()
     },
   })
 
+  -- During an upgrade the loaded plugin can predate pictures and frames.
+  local theme = hl.get_config("plugin.hyprbars.frame_image") ~= nil and theme_decorations() or {}
+  titlebar_height = theme.config and theme.config.bar_height or TITLEBAR_HEIGHT
+  if theme.config then
+    hl.config({ plugin = { hyprbars = theme.config } })
+  end
+  if theme.frame then
+    -- Windows resize from the whole frame.
+    hl.config({
+      general = { extend_border_grab_area = math.max(theme.frame.frame_size or 12, 8) },
+      plugin = { hyprbars = theme.frame },
+    })
+  end
+
   hl.window_rule({ match = { class = ".*" }, tag = "+" .. TITLEBAR_TAG })
 
   -- A titlebar over an app's own frame would be a second header, and overlays
@@ -543,34 +584,49 @@ local function titlebars()
   -- alone gives only its empty end to drag the window by.
   hl.window_rule({ match = { class = o.self_framed_apps }, ["hyprbars:no_bar"] = true })
   hl.window_rule({ match = { class = o.chromium_browsers }, ["hyprbars:no_bar"] = "csd" })
-  hl.window_rule({ match = { tag = "pip" }, ["hyprbars:no_bar"] = true })
-  hl.window_rule({ match = { class = "^WebcamOverlay-(small|medium|large)$" }, ["hyprbars:no_bar"] = true })
-  hl.window_rule({ match = { class = "^(Hermes|com\\.nousresearch\\.hermes)$", title = "^Hermes HUD$" }, ["hyprbars:no_bar"] = true })
+  for _, overlay in ipairs({
+    { tag = "pip" },
+    { class = "^WebcamOverlay-(small|medium|large)$" },
+    { class = "^(Hermes|com\\.nousresearch\\.hermes)$", title = "^Hermes HUD$" },
+  }) do
+    hl.window_rule({ match = overlay, ["hyprbars:no_bar"] = true, ["hyprbars:no_frame"] = theme.frame and true or nil })
+  end
 
   -- The titlebars draw each shape themselves, in one frame with one stroke. The
   -- icon is the text a plugin from before the shapes shows in its place. A
   -- button has no face of its own: one in the bar's color is a second layer of
   -- it, which shows as a box wherever the window isn't fully opaque.
-  local buttons = {
-    { icon = "×", shape = "close", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
+  local actions = {
+    close = { icon = "×", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
     -- Tiling takes the titlebar away, so Super + T is the way back.
-    { icon = "◫", shape = "tile", action = "omarchy-hyprland-window-tile %WINDOW%" },
-    { icon = "□", shape = "maximize", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
+    tile = { icon = "◫", action = "omarchy-hyprland-window-tile %WINDOW%" },
+    maximize = { icon = "□", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
+    front = { icon = "▲", action = "hyprctl dispatch 'hl.dsp.window.alter_zorder({ mode = \"top\", " .. window .. " })'" },
+    back = { icon = "▼", action = "hyprctl dispatch 'hl.dsp.window.alter_zorder({ mode = \"bottom\", " .. window .. " })'" },
   }
   -- Minimized windows wait for the dock, or a list of windows on the bar. Tiny
   -- has neither.
   if not o.tiny() then
-    table.insert(buttons, { icon = "−", shape = "minimize", action = "omarchy-hyprland-window-minimize %WINDOW%" })
+    actions.minimize = { icon = "−", action = "omarchy-hyprland-window-minimize %WINDOW%" }
   end
-  for _, button in ipairs(buttons) do
-    hl.plugin.hyprbars.add_button({
-      bg_color = "rgba(00000000)",
-      fg_color = colors.foreground,
-      size = 20,
-      icon = button.icon,
-      shape = button.shape,
-      action = button.action,
-    })
+  local shown = theme.buttons or { { action = "close" }, { action = "tile" }, { action = "maximize" }, { action = "minimize" } }
+  local text = theme.config and theme.config.col and theme.config.col.text
+  for _, button in ipairs(shown) do
+    local does = actions[button.action]
+    if does then
+      hl.plugin.hyprbars.add_button({
+        bg_color = "rgba(00000000)",
+        fg_color = text or colors.foreground,
+        size = button.size or 20,
+        icon = does.icon,
+        shape = button.action,
+        action = does.action,
+        align = button.side,
+        image = button.image,
+        image_inactive = button.image_inactive,
+        image_hover = button.image_hover,
+      })
+    end
   end
 end
 
@@ -587,6 +643,9 @@ function M.apply()
     watch()
   end
 
+  -- First, as windows are placed below the titlebar the theme gives them.
+  titlebars()
+
   if watching then
     arrange(hl.get_windows())
   end
@@ -594,8 +653,6 @@ function M.apply()
   if anything_floats() then
     set_up_floating()
   end
-
-  titlebars()
 end
 
 -- What floating workspaces need on top of the rest of the config: shadows and

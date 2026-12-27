@@ -123,6 +123,8 @@ opacity = 0.98
 | `[hyprland.shadow]` | `enabled`, `range`, `render_power`, `scale`, `color`, `color_inactive`, `offset` (two numbers) |
 | `[hyprland.groupbar]` | `enabled`, `render_titles`, `scrolling`, `font_size`, `height`, `indicator_height`, `indicator_gap`, `gaps_in`, `gaps_out`, `gradients`, `gradient_rounding`, `gradient_round_only_edges`, `text_color`, `text_color_inactive`, `active_color`, `inactive_color` |
 | `[hyprland.animations]` | One entry per Hyprland animation: `false`, or a table with `speed`, `curve` (four numbers, or a curve Omarchy has) and optionally `style`. An angle's `loop` style isn't taken, since it draws every frame even when nothing moves |
+| `[titlebar]` | Floating windows' titlebars: `height`, `color` and `color_inactive`, `image` and `image_inactive`, `icon` and `title` (whether to show the app's icon and name), `font`, `font_size`, `font_weight`, `align`, `text_color`, `text_color_inactive`, `text_plate` (a color behind the title) and `text_plate_padding`, `padding`, `button_padding`, and [`buttons`](#titlebars-and-frames) |
+| `[frame]` | A [frame](#titlebars-and-frames) around every window: `image`, `image_inactive`, `size`, `slice` and `repeat` |
 | `[terminal]` | `opacity` (0 to 1) and `blur`, for all four terminals |
 | `[shell.<section>]` | What [`shell.toml`](#surface-tokens) sets, over the generated values, with `_` for `-` |
 | `[keyboard]`, `[browser]` | `color`, for the keyboard's lights and the browser's toolbar |
@@ -142,6 +144,31 @@ The layout, cursors and branding are things a user picks too. A theme's show whi
 - **Layout:** `omarchy-theme-set-layout` sets the default, so a workspace with windows on it keeps the layout it has. Layouts saved for single workspaces are put aside and come back too. A default the user picks while the theme is on stays theirs.
 - **Cursors:** `name` is a set from `omarchy cursors list`. A theme can also bring its own in a `cursors/` folder, laid out as [a set](#drawing-a-set) is, and then needs no name. It is held to the same checks, so a theme from a git repo can ship one. A set that is missing or broken leaves the user's in use, and an account that never picked one is left alone.
 - **Branding:** `omarchy-branding-file` tells About and the screensaver what to show. Branding the user has set always comes first, and the theme's only replaces Omarchy's own. Pictures are turned into text with `omarchy media ascii`, and control characters are left out, since the text is printed in a terminal.
+
+### Titlebars and frames
+
+`omarchy-hyprland-titlebars` draws both, and its README says how each picture is stretched or repeated. A picture is an SVG or a PNG in the theme, up to 1 MB, and a PNG up to 1024 pixels a side.
+
+```toml
+[titlebar]
+height = 20
+image = "titlebar/bar.svg"
+buttons = [
+  { action = "close", side = "left", size = 16, image = "titlebar/close.svg" },
+  { action = "maximize", size = 16, image = "titlebar/zoom.svg", image_hover = "titlebar/zoom-hover.svg" },
+]
+
+[frame]
+image = "frame.svg"
+size = 15
+slice = 20
+repeat = 24
+```
+
+- **Buttons:** the ones listed take the place of Omarchy's, each side filling inward. An `action` is `close`, `tile`, `maximize`, `minimize`, `front` or `back`, and the last two put a window over or under the others. `side`, `size`, `image`, `image_inactive` and `image_hover` are optional.
+- **Frames:** tiled and floating windows both get one. `size` is its width on screen, `slice` the side of the picture's corners and `repeat` the length between them, both in the picture's own pixels. Hyprland's border goes, unless `border_size` is set too.
+
+Hyprland draws the pictures itself, so `omarchy-theme-unpack` draws each SVG once first, and leaves out one that fails or takes over three seconds. It writes the values it has checked to `unpacked/decorations.lua`, which `default/hypr/workspace-modes.lua` reads.
 
 ### Terminals
 
