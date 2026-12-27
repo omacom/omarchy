@@ -54,6 +54,12 @@ for commands in ('[["type","ok"],["press","Save","--enter"]]',
     raise AssertionError("the full sequence must be validated before acting")
   except ComputerError as error:
     assert str(error).startswith("Step 2:"), error
+for bad_num in ("nan", "inf", "-inf"):
+  try:
+    computer_cli._parser("move").parse_args([bad_num, "0"])
+    raise AssertionError(f"{bad_num!r} must be rejected as a non-finite coordinate")
+  except Usage:
+    pass
 
 for label in ("Delete", "Delete this item permanently", "Send this message", "Purge archive", "Place order"):
   try:

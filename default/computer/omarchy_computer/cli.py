@@ -6,6 +6,7 @@ Exit statuses: 0 done, 1 failed, 2 bad arguments, 3 nothing (or more than one th
 
 import argparse
 import json
+import math
 import os
 import sys
 import time
@@ -20,9 +21,12 @@ class Parser(argparse.ArgumentParser):
 
 def _number(text: str) -> float:
   try:
-    return float(text)
+    value = float(text)
   except ValueError:
     raise argparse.ArgumentTypeError(f'"{text}" is not a number')
+  if not math.isfinite(value):
+    raise argparse.ArgumentTypeError(f'"{text}" is not a finite number')
+  return value
 
 
 def _bounded(low: int, high: int, signed: bool = False):
