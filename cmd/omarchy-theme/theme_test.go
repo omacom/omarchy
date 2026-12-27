@@ -1400,68 +1400,38 @@ func TestSetIconsAtomicPublishAndLinks(t *testing.T) {
 
 // Regression test for recheck #1: failed Alacritty palette extraction returns an
 // error and aborts publication before swapping currentTheme.
-func TestColorsFromAlacrittyFailureAbortsPublish(t *testing.T) {
+func TestIncompleteAlacrittyPaletteStillApplies(t *testing.T) {
 	tmp := t.TempDir()
-
-	// 1. Direct colorsFromAlacritty with incomplete normal colors returns an error.
-	incomplete := filepath.Join(tmp, "incomplete")
-	os.MkdirAll(incomplete, 0o755)
-	os.WriteFile(filepath.Join(incomplete, "alacritty.toml"), []byte("[colors.normal]\nblack = \"#000000\"\n"), 0o644)
-	if err := colorsFromAlacritty(incomplete); err == nil {
-		t.Fatal("expected colorsFromAlacritty to fail on incomplete palette")
-	}
-	if fileExists(filepath.Join(incomplete, "colors.toml")) {
-		t.Fatal("incomplete alacritty.toml should not create colors.toml")
-	}
-
 	home := filepath.Join(tmp, "home")
-	omarchy := filepath.Join(tmp, "omarchy")
-	emptyBin := filepath.Join(tmp, "empty-bin")
-	os.MkdirAll(filepath.Join(omarchy, "default/themed"), 0o755)
-	os.MkdirAll(emptyBin, 0o755)
 	t.Setenv("HOME", home)
-	t.Setenv("OMARCHY_PATH", omarchy)
+	t.Setenv("OMARCHY_PATH", filepath.Join(tmp, "omarchy"))
 	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(tmp, "run"))
 	t.Setenv("OMARCHY_THEME_HEADLESS", "1")
 	t.Setenv("OMARCHY_THEME_SKIP_BACKGROUND", "1")
-	t.Setenv("PATH", emptyBin)
+	t.Setenv("PATH", t.TempDir())
 
-	cur := filepath.Join(home, ".local/state/omarchy/current/theme")
-	os.MkdirAll(cur, 0o755)
-	os.WriteFile(filepath.Join(cur, "sentinel.txt"), []byte("keep-me"), 0o644)
+	for _, name := range []string{"own", "installed"} {
+		theme := filepath.Join(home, ".config/omarchy/themes", name)
+		os.MkdirAll(theme, 0o755)
+		if name == "installed" {
+			os.Mkdir(filepath.Join(theme, ".git"), 0o755)
+		}
+		os.WriteFile(filepath.Join(theme, "alacritty.toml"), []byte("[colors.normal]\nblack = \"#000000\"\n"), 0o644)
+		os.WriteFile(filepath.Join(theme, "btop.theme"), []byte(name), 0o644)
 
-	// 2. Git-installed theme with incomplete alacritty.toml aborts before swap.
-	badGit := filepath.Join(home, ".config/omarchy/themes/bad-git")
-	os.MkdirAll(filepath.Join(badGit, ".git"), 0o755)
-	os.WriteFile(filepath.Join(badGit, "alacritty.toml"), []byte("[colors.normal]\nblack = \"#000000\"\n"), 0o644)
-	if err := cmdSet([]string{"bad-git"}, cmdIO{stdout: io.Discard, stderr: io.Discard}); err == nil {
-		t.Fatal("expected cmdSet to fail when git theme alacritty palette extraction fails")
-	}
-	if got, _ := os.ReadFile(filepath.Join(cur, "sentinel.txt")); string(got) != "keep-me" {
-		t.Fatalf("current theme was clobbered after failed git alacritty recovery: %q", got)
-	}
-
-	// 3. User-authored theme with incomplete alacritty.toml aborts before swap.
-	badUser := filepath.Join(home, ".config/omarchy/themes/bad-user")
-	os.MkdirAll(badUser, 0o755)
-	os.WriteFile(filepath.Join(badUser, "alacritty.toml"), []byte("[colors.normal]\nblack = \"#000000\"\n"), 0o644)
-	if err := cmdSet([]string{"bad-user"}, cmdIO{stdout: io.Discard, stderr: io.Discard}); err == nil {
-		t.Fatal("expected cmdSet to fail when user theme alacritty palette extraction fails")
-	}
-	if got, _ := os.ReadFile(filepath.Join(cur, "sentinel.txt")); string(got) != "keep-me" {
-		t.Fatalf("current theme was clobbered after failed user alacritty recovery: %q", got)
-	}
-
-	// 4. External omarchy-theme-colors-from-alacritty exiting 0 without writing colors.toml still aborts.
-	writeStub(t, emptyBin, "omarchy-theme-colors-from-alacritty", "exit 0")
-	if err := cmdSet([]string{"bad-git"}, cmdIO{stdout: io.Discard, stderr: io.Discard}); err == nil {
-		t.Fatal("expected cmdSet to fail when external converter exits 0 without producing colors.toml")
-	}
-	if err := cmdSet([]string{"bad-user"}, cmdIO{stdout: io.Discard, stderr: io.Discard}); err == nil {
-		t.Fatal("expected cmdSet to fail on user theme when external converter produces no colors.toml")
-	}
-	if got, _ := os.ReadFile(filepath.Join(cur, "sentinel.txt")); string(got) != "keep-me" {
-		t.Fatalf("current theme was clobbered after silent external converter: %q", got)
+		var stderr bytes.Buffer
+		if err := cmdSet([]string{name}, cmdIO{stdout: io.Discard, stderr: &stderr}); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !strings.Contains(stderr.String(), "Warning: Cannot extract all normal colors") {
+			t.Errorf("%s: no warning in %q", name, stderr.String())
+		}
+		if got, _ := os.ReadFile(filepath.Join(currentThemeDir(), "btop.theme")); string(got) != name {
+			t.Errorf("%s was not applied: %q", name, got)
+		}
+		if fileExists(filepath.Join(currentThemeDir(), "colors.toml")) {
+			t.Errorf("%s: a partial palette made a colors.toml", name)
+		}
 	}
 }
 
@@ -2048,9 +2018,9 @@ func TestStagedBackgroundSelectionAndVideoSnapshots(t *testing.T) {
 		bgCachePath:   bgCache,
 		chosenBG:      filepath.Join(tmp, "disappeared.mp4"),
 	}, cmdIO{stdout: io.Discard, stderr: io.Discard})
-	linked, err := os.Readlink(currentBGLink)
-	if err != nil || !isRegularFile(linked) {
-		t.Fatalf("recovery failed: link=%q err=%v", linked, err)
+	// selected.mp4 is on screen and the last in the list, so the first is next.
+	if linked, err := os.Readlink(currentBGLink); linked != wantFirst {
+		t.Fatalf("recovery linked %q, want %q (%v)", linked, wantFirst, err)
 	}
 }
 

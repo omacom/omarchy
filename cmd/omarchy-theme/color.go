@@ -766,6 +766,10 @@ var (
 	reAlacrittyBare    = regexp.MustCompile(`^(?:0[xX])?([0-9a-fA-F]{6})(?:[ \t]*#.*)?$`)
 )
 
+// errIncompletePalette is an alacritty.toml without all eight normal colors. The
+// theme still applies, only without a colors.toml.
+var errIncompletePalette = errors.New("Cannot extract all normal colors")
+
 func colorsFromAlacritty(themeDir string) error {
 	colorsOut := filepath.Join(themeDir, "colors.toml")
 	alacrittyFile := filepath.Join(themeDir, "alacritty.toml")
@@ -838,7 +842,7 @@ func colorsFromAlacritty(themeDir string) error {
 	for i, name := range names {
 		ansi[i] = parsed["colors.normal."+name]
 		if ansi[i] == "" {
-			return fmt.Errorf("cannot extract all normal colors from %s (missing %s)", alacrittyFile, name)
+			return fmt.Errorf("%w from %s", errIncompletePalette, alacrittyFile)
 		}
 	}
 	for i, name := range names {
@@ -863,9 +867,14 @@ func colorsFromAlacritty(themeDir string) error {
 	return atomicWriteFile(colorsOut, []byte(out.String()), 0o644, true)
 }
 
-func cmdColorsFromAlacritty(args []string, _ cmdIO) error {
+func cmdColorsFromAlacritty(args []string, cio cmdIO) error {
 	if len(args) == 0 || args[0] == "" {
 		return usageError("Usage: omarchy-theme-colors-from-alacritty <theme-dir>")
 	}
-	return colorsFromAlacritty(args[0])
+	err := colorsFromAlacritty(args[0])
+	if errors.Is(err, errIncompletePalette) {
+		fmt.Fprintf(cio.stderr, "Warning: %v, skipping generation\n", err)
+		return nil
+	}
+	return err
 }

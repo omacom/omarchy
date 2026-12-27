@@ -170,9 +170,6 @@ func cmdSet(args []string, cio cmdIO) error {
 		if err := runOrSelf("omarchy-theme-colors-from-alacritty", []string{nextTheme}, cmdColorsFromAlacritty, cio); err != nil {
 			return err
 		}
-		if !isRegularFile(filepath.Join(nextTheme, "colors.toml")) {
-			return fmt.Errorf("omarchy-theme-set: failed to generate colors.toml from %s", filepath.Join(nextTheme, "alacritty.toml"))
-		}
 	}
 
 	// Generate a background from the theme's colors if none exists.
@@ -636,11 +633,10 @@ func stageInstalledTheme(source, dest string, cio cmdIO) ([]string, error) {
 			return nil, err
 		}
 		generated := filepath.Join(scratch, "colors.toml")
-		if !isRegularFile(generated) {
-			return nil, fmt.Errorf("omarchy-theme-set: failed to generate colors.toml from %s", alacrittySrc)
-		}
-		if err := copyFile(generated, colorsDst); err != nil {
-			return nil, err
+		if isRegularFile(generated) {
+			if err := copyFile(generated, colorsDst); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return ignored, nil

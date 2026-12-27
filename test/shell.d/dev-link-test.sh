@@ -172,13 +172,21 @@ git -C "$git_work" add -A
 git -C "$git_work" commit -q -m init
 git -C "$git_work" push -q -u origin HEAD
 
-printf '#!/bin/bash\n[[ $1 == "build" && $PWD == */cmd/omarchy-theme ]] && touch "${@: -2:1}"\n' >"$stub_bin/go"
+printf '#!/bin/bash\n[[ $1 == "build" && $PWD == */cmd/omarchy-theme ]] && install -m 755 /dev/null "${@: -2:1}"\n' >"$stub_bin/go"
 chmod +x "$stub_bin/go"
 OMARCHY_PATH="$git_work" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null
-[[ -e $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev rebuilds Go cores after fast-forward"
+[[ -x $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev rebuilds Go cores after fast-forward"
 pass "omarchy-update-dev rebuilds Go cores after fast-forward"
 
+# A core that can't be rebuilt still fits the checkout until a pull changes it.
 printf '#!/bin/bash\nexit 1\n' >"$stub_bin/go"
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>&1
+[[ -x $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev keeps a Go core the pull didn't change"
+pass "omarchy-update-dev keeps a Go core the pull didn't change"
+
+git clone -q "$git_remote" "$test_tmp/other-checkout"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m next
+git -C "$test_tmp/other-checkout" push -q
 OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-fallback.err"
 [[ ! -e $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev drops stale Go core on rebuild failure"
 grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-theme-core" "$test_tmp/update-fallback.err" >/dev/null ||
