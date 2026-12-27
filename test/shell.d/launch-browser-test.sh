@@ -81,7 +81,6 @@ cp "$mock_bin/systemd-run" "$mock_bin/omarchy-launch-app"
 cat >"$mock_bin/omarchy-hyprland-focus-app" <<'SH'
 #!/bin/bash
 printf '%s\n' "$1" >>"$OMARCHY_TEST_BROWSER_FOCUS"
-[[ -z ${OMARCHY_TEST_WINDOW_CLASS:-} || $OMARCHY_TEST_WINDOW_CLASS =~ $1 ]]
 SH
 cp "$mock_bin/chromium" "$mock_bin/waterfox-g"
 chmod +x "$mock_bin"/*
@@ -161,21 +160,47 @@ launch() {
     bash "$ROOT/bin/omarchy-launch-browser" "$@"
 }
 
-rm -f "$focus_log" "$launch_log"
-HYPRLAND_INSTANCE_SIGNATURE=test OMARCHY_TEST_DEFAULT_BROWSER=waterfox.desktop OMARCHY_TEST_WINDOW_CLASS=waterfox \
-  launch "https://example.test/waterfox"
+# Exercise the real focus helper with several matching windows. A fallback
+# must not steal focus from a better match, even if it was used more recently.
+rm -f "$mock_bin/omarchy-hyprland-focus-app" "$launch_log"
+cat >"$mock_bin/hyprctl" <<'SH'
+#!/bin/bash
+case $1 in
+  clients) printf '%s\n' "$OMARCHY_TEST_CLIENTS_JSON" ;;
+  dispatch) printf '%s\n' "$*" >>"$OMARCHY_TEST_BROWSER_FOCUS" ;;
+esac
+SH
+chmod +x "$mock_bin/hyprctl"
+
+check_focus() {
+  local desktop=$1 clients=$2 expected=$3
+  : >"$focus_log"
+  HYPRLAND_INSTANCE_SIGNATURE=test OMARCHY_TEST_DEFAULT_BROWSER="$desktop" OMARCHY_TEST_CLIENTS_JSON="$clients" \
+    launch "https://example.test/waterfox"
+  if [[ -n $expected ]]; then
+    [[ $(wc -l <"$focus_log") == 1 && $(<"$focus_log") == *"address:$expected"* ]] ||
+      fail "browser launcher focuses only $expected" "$(<"$focus_log")"
+  else
+    [[ ! -s $focus_log ]] || fail "browser launcher ignores unrelated windows" "$(<"$focus_log")"
+  fi
+}
+
+declared='{"address":"0xa","class":"waterfox-default","focusHistoryID":2}'
+binary='{"address":"0xb","class":"waterfox-g","focusHistoryID":1}'
+desktop_id='{"address":"0xc","class":"waterfox","focusHistoryID":0}'
+check_focus waterfox.desktop "[$declared,$binary,$desktop_id]" 0xa
+check_focus waterfox.desktop "[$binary,$desktop_id]" 0xb
+check_focus waterfox.desktop "[$desktop_id]" 0xc
+check_focus waterfox.desktop '[]' ""
 grep -F -- ' -- waterfox-g https://example.test/waterfox' "$launch_log" >/dev/null ||
   fail "browser launcher passes the URL to the desktop entry's command"
-[[ $(<"$focus_log") == $'^waterfox-default$\n^waterfox-g.*$\n^waterfox$' ]] ||
-  fail "browser launcher tries the desktop ID last" "$(<"$focus_log")"
+pass "browser launcher focuses the first match by declared class, command, then desktop ID"
 
-rm -f "$focus_log"
 printf '[Desktop Entry]\nExec=waterfox-g %%u\n' >"$XDG_DATA_HOME/applications/org.example.Browser.desktop"
-HYPRLAND_INSTANCE_SIGNATURE=test OMARCHY_TEST_DEFAULT_BROWSER=org.example.Browser.desktop OMARCHY_TEST_WINDOW_CLASS=org.example.Browser \
-  launch "https://example.test/dots"
-[[ $(<"$focus_log") == $'^waterfox-g.*$\n^org\\.example\\.Browser$' ]] ||
-  fail "the desktop ID matches literally even without StartupWMClass" "$(<"$focus_log")"
-pass "browser launcher falls back to the exact desktop ID after class and command"
+check_focus org.example.Browser.desktop '[{"address":"0xd","class":"org.example.Browser"}]' 0xd
+check_focus org.example.Browser.desktop '[{"address":"0xe","class":"orgXexampleYBrowser"}]' ""
+pass "browser launcher matches a dotted desktop ID literally without StartupWMClass"
+rm -f "$mock_bin/hyprctl"
 
 launch "https://example.test/a--private-b"
 [[ ! -e $help_log ]] || fail "an ordinary launch doesn't probe the browser's flags"
