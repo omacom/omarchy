@@ -14,7 +14,7 @@
 # omarchy:subcommand=open [<vm>|--new] [--print] — Open the Omamox Web UI
 # omarchy:examples=omarchy vm ls|omarchy vm image pull omarchy-cloud|omarchy vm new dev1|omarchy vm control dev1|omarchy vm run --rm --control|omarchy vm agent dev1
 
-if ! command -v omamox >/dev/null 2>&1; then
+if omarchy-cmd-missing omamox; then
   echo "omamox is not installed. Install it from omacom/omamox or via: omarchy pkg add omamox" >&2
   exit 1
 fi

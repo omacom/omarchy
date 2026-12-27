@@ -12,14 +12,15 @@ trap 'rm -rf "$tmp"' EXIT
 mock_bin="$tmp/bin"
 empty_bin="$tmp/empty"
 mkdir -p "$mock_bin" "$empty_bin"
+ln -s "$ROOT/bin/omarchy-cmd-missing" "$empty_bin/"
 cat >"$mock_bin/omamox" <<'SH'
 #!/bin/bash
-printf 'omamox:%s\n' "$*"
+printf '<%s>' "$@"
 SH
 chmod +x "$mock_bin/omamox"
 
-out=$(PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-vm" ls --json)
-[[ $out == "omamox:ls --json" ]] || fail "omarchy-vm forwards arguments to omamox" "$out"
+out=$(PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy" vm ssh demo -- echo "a b")
+[[ $out == "<ssh><demo><--><echo><a b>" ]] || fail "omarchy-vm forwards arguments to omamox" "$out"
 
 if PATH="$empty_bin" /bin/bash "$ROOT/bin/omarchy-vm" ls >"$tmp/out" 2>"$tmp/err"; then
   fail "omarchy-vm must fail when omamox is missing from PATH"
