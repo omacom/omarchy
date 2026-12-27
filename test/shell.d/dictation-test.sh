@@ -199,8 +199,16 @@ printf 'keep me'
 SH
 cat > "$test_tmp/bin/wl-copy" <<'SH'
 #!/bin/bash
+[[ -n ${ORDER_LOG:-} ]] && printf 'wl-copy %s\n' "$*" >>"$ORDER_LOG"
 [[ $1 == "--clear" ]] && { echo cleared >"$CLIP_FILE"; exit; }
 cat >"$CLIP_FILE"
+SH
+# The restore waits out a grace window so a slow-reading app still gets the
+# transcript, so collapse the waits and record their order instead of sleeping.
+export ORDER_LOG="$test_tmp/order"
+cat > "$test_tmp/bin/sleep" <<'SH'
+#!/bin/bash
+printf 'sleep %s\n' "$1" >>"$ORDER_LOG"
 SH
 export CLIP_FILE="$test_tmp/clipboard"
 cat > "$test_tmp/bin/wl-paste" <<'SH'
@@ -238,8 +246,21 @@ omarchy-dictation-hex start
 PASTE_SETS_CLIPBOARD=0 omarchy-dictation-hex stop
 [[ ! -s $CLIP_FILE ]] ||
   fail "Hex does not restore the clipboard when paste never landed" "$(cat "$CLIP_FILE")"
+: >"$ORDER_LOG"
+printf 'keep me' >"$CLIP_FILE"
+omarchy-dictation-hex start
+omarchy-dictation-hex stop
+[[ $(cat "$ORDER_LOG") == $'sleep 0.25\nsleep 0.5\nsleep 1.0\nwl-copy --type text/plain' ]] ||
+  fail "Hex holds the transcript through a growing grace window before restoring" "$(cat "$ORDER_LOG")"
+: >"$ORDER_LOG"
+printf 'keep me' >"$CLIP_FILE"
+omarchy-dictation-hex start
+PASTE_REPLACE_AFTER_PROBE=1 PASTE_REPLACE_CLIPBOARD='newer copy' omarchy-dictation-hex stop
+[[ $(cat "$ORDER_LOG") == "sleep 0.25" ]] ||
+  fail "Hex stops waiting once a newer copy takes the clipboard" "$(cat "$ORDER_LOG")"
 cp "$test_tmp/wl-paste.stub" "$test_tmp/bin/wl-paste"
 cp "$test_tmp/wl-copy.stub" "$test_tmp/bin/wl-copy"
+rm "$test_tmp/bin/sleep"
 pass "Hex restores the clipboard it borrowed to paste"
 
 cat > "$test_tmp/bin/omarchy-dictation-future-backend" <<'SH'
