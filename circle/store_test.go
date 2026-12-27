@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -163,19 +164,17 @@ func TestEveryoneHearsWhoJoined(t *testing.T) {
 	bin, _, _ := strings.Cut(os.Getenv("PATH"), ":")
 	said := bin + "/said"
 	os.WriteFile(bin+"/omarchy-i18n", []byte("#!/bin/sh\necho \"$*\"\n"), 0o755)
-	os.WriteFile(bin+"/omarchy-notification-send", []byte("#!/bin/sh\necho \"$*\" >>"+said+"\n"), 0o755)
+	// These keys are made up.
+	os.WriteFile(bin+"/ssh-keygen", []byte("#!/bin/sh\necho 256 SHA256:x\n"), 0o755)
+	send := "#!/bin/sh\necho \"$*\" >>" + said + "\n"
+	os.WriteFile(bin+"/omarchy-notification-send", []byte(send), 0o755)
 	t.Setenv("OMARCHY_CIRCLE_NO_NOTIFY", "")
 	hear := func(from int, members ...Member) string {
 		os.Remove(said)
-		known := map[string]bool{}
-		store.change(func(c *Circle) error {
-			for hostKey := range c.Peers {
-				known[hostKey] = true
-			}
-			c.Merge(Roster{2, key(from), members, map[string]Stamp{}})
-			return nil
-		})
-		announce(known, key(from))
+		raw, _ := json.Marshal(Roster{2, key(from), members, map[string]Stamp{}})
+		if _, err := merge(raw, ""); err != nil {
+			t.Fatal(err)
+		}
 		text, _ := os.ReadFile(said)
 		return string(text)
 	}
@@ -184,11 +183,19 @@ func TestEveryoneHearsWhoJoined(t *testing.T) {
 	cellar := Member{HostKey: key(3), Name: "cellar", SSHUser: "dhh", AddedBy: key(1)}
 
 	// It was the desk that added it, whoever brings the news.
-	if text := hear(2, desk, attic, cellar); !strings.Contains(text, "circle.joinedBy desk") || !strings.Contains(text, "circle.joined attic, cellar") {
-		t.Fatalf("nobody hears about the new machines: %q", text)
+	if text := hear(2, desk, cellar); !strings.Contains(text, "circle.joinedBy desk") || !strings.Contains(text, "circle.joined cellar") {
+		t.Fatalf("nobody hears about the new machine: %q", text)
 	}
-	if text := hear(1, desk, attic, cellar); text != "" {
+	if text := hear(1, desk, cellar); text != "" {
 		t.Fatalf("machines that were here join again: %q", text)
+	}
+
+	// Nobody is logged in when the attic joins.
+	os.WriteFile(bin+"/omarchy-notification-send", []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	hear(1, desk, cellar, attic)
+	os.WriteFile(bin+"/omarchy-notification-send", []byte(send), 0o755)
+	if text := hear(1, desk, cellar, attic); !strings.Contains(text, "circle.joined attic") {
+		t.Fatalf("whoever logs in later never hears about it: %q", text)
 	}
 
 	store.edit(func(c *Circle) { c.Peers = map[string]*Peer{} })

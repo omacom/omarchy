@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"cmp"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -86,55 +87,82 @@ func merge(raw []byte, answerFrom string) (changed bool, err error) {
 		}
 		return !good[m.HostKey] || !good[m.SSHPubkey]
 	})
-	known := map[string]bool{}
 	changed, err = store.change(func(c *Circle) error {
 		if answerFrom != "" && c.Peers[answerFrom] == nil {
 			return errors.New("that machine isn't in the Circle anymore")
 		}
-		for hostKey := range c.Peers {
-			known[hostKey] = true
-		}
+		before := maps.Clone(c.Peers)
 		c.Merge(in)
+		for hostKey, p := range c.Peers {
+			if before[hostKey] == nil {
+				toAnnounce(hostKey, cmp.Or(p.AddedBy, in.From))
+			}
+		}
+		if len(before) == 0 {
+			toAnnounce(c.Self.HostKey, in.From)
+		}
 		return nil
 	})
-	if changed {
-		announce(known, in.From)
-	}
+	announce()
 	return changed, err
 }
 
-// announce tells whoever is at this machine about the ones that joined since then. Any
-// machine in the Circle can let in another, so nobody else would say so.
-func announce(known map[string]bool, from string) {
+// Any machine in the Circle can let in another, so whoever is at this one hears about it.
+// That can be after they've logged in, so each machine that joined has a file until then,
+// with the host key of the one that added it.
+func joinedDir() string { return filepath.Join(filepath.Dir(store.lock), "joined") }
+
+func toAnnounce(hostKey, by string) {
+	os.MkdirAll(joinedDir(), 0o700)
+	writeFile(filepath.Join(joinedDir(), fmt.Sprintf("%x", sha256.Sum256([]byte(hostKey)))), []byte(hostKey+"\n"+by))
+}
+
+func announce() {
+	files, _ := filepath.Glob(joinedDir() + "/*")
+	if len(files) == 0 || os.Getenv("OMARCHY_CIRCLE_NO_NOTIFY") != "" {
+		return
+	}
 	c, err := store.read()
-	if err != nil || os.Getenv("OMARCHY_CIRCLE_NO_NOTIFY") != "" {
+	if err != nil {
 		return
 	}
 	var joined []string
-	by := from
-	for _, p := range c.Sorted() {
-		if !known[p.HostKey] {
+	adder, here := "", false
+	for _, file := range files {
+		raw, _ := os.ReadFile(file)
+		hostKey, by, _ := strings.Cut(string(raw), "\n")
+		if p := c.Peers[hostKey]; p != nil {
 			joined = append(joined, p.Shown)
-			by = cmp.Or(p.AddedBy, from)
+		} else if hostKey == c.Self.HostKey {
+			here = true
+		} else {
+			continue
+		}
+		if p := c.Peers[by]; p != nil && (adder == "" || hostKey == c.Self.HostKey) {
+			adder = p.Shown
 		}
 	}
-	if len(joined) == 0 {
-		return
+	if len(joined) > 0 {
+		text := func(args ...string) string {
+			return strings.TrimSpace(output("5", append([]string{"omarchy-i18n"}, args...)...))
+		}
+		slices.Sort(joined)
+		title, body := text("circle.joined", strings.Join(joined, ", ")), ""
+		if here {
+			title = text("circle.joinedHere")
+		}
+		if adder != "" {
+			body = text("circle.joinedBy", adder)
+		}
+		if command("10", "omarchy-notification-send", "--sticky", "-g", "󰌘", "--body-text", body, title,
+			"--exec", "omarchy-shell", "omarchy.circle", "open").Run() != nil {
+			// Nobody is logged in. The next refresh tries again.
+			return
+		}
 	}
-	text := func(args ...string) string {
-		return strings.TrimSpace(output("5", append([]string{"omarchy-i18n"}, args...)...))
+	for _, file := range files {
+		os.Remove(file)
 	}
-	title := text("circle.joined", strings.Join(joined, ", "))
-	if len(known) == 0 {
-		// It's this one that joined.
-		title, by = text("circle.joinedHere"), from
-	}
-	body := ""
-	if adder := c.Peers[by]; adder != nil {
-		body = text("circle.joinedBy", adder.Shown)
-	}
-	command("10", "omarchy-notification-send", "--sticky", "-g", "󰌘", "--body-text", body, title,
-		"--exec", "omarchy-shell", "omarchy.circle", "open").Run()
 }
 
 // answerMerge is the other side of an exchange.
@@ -193,6 +221,7 @@ func refresh(quiet bool, expect string) (reached bool, err error) {
 		return false, err
 	}
 	sayFarewell()
+	announce()
 	c, err := store.read()
 	if err != nil {
 		return false, err
