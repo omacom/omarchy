@@ -49,3 +49,11 @@ output=$(HOME="$home_dir" \
 expected=$'foo\t2.4.0\nsub-bar\t0.9.1'
 [[ $output == "$expected" ]] || fail "omarchy-launch-versions matches canonical pacman -Qo paths with trailing slashes and symlinks" "actual:"$'\n'"$output"
 pass "omarchy-launch-versions normalizes XDG dirs, symlink paths, and ignores unknown pacman entries"
+
+ln -s "$real_sys/applications/sub" "$data_home/applications/alias"
+ln -s "$real_sys/applications/sub" "$data_home/applications/second"
+output=$(HOME="$home_dir" XDG_DATA_HOME="$data_home" XDG_DATA_DIRS="$real_sys" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-launch-versions")
+expected=$'alias-bar\t0.9.1\nsecond-bar\t0.9.1\nfoo\t2.4.0\nsub-bar\t0.9.1'
+[[ $output == "$expected" ]] || fail "nested directory links keep distinct launcher IDs alongside the direct entry" "actual:"$'\n'"$output"
+pass "nested directory links keep distinct launcher IDs alongside the direct entry"
