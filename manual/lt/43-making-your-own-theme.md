@@ -1,16 +1,16 @@
 # Savo temos kūrimas
 
-Tema yra aplankas, esantis `~/.config/omarchy/themes`. Jos šerdis yra vienas spalvų failas `colors.toml`, kurį Omarchy paverčia atitinkančiomis konfigūracijomis kiekvienai programai, kuriai ji taiko temą. Kol jūsų tema yra tame aplanke, ji įtraukiama į temų pasirinkimo meniu.
+Tema yra aplankas kataloge `~/.config/omarchy/themes`. Jos pagrindas yra vienas spalvų failas `colors.toml`, iš kurio Omarchy sukuria suderintas konfigūracijas kiekvienai jos temomis keičiamai programai. Kol jūsų tema yra tame aplanke, ji įtraukiama į temų pasirinkimo meniu.
 
-Yra trys būdai ją sukurti:
+Yra trys būdai jai sukurti:
 
-- **Su agentu.** Agentų skydelyje pasirinkite _Vibe Studios > Tema_, programų paleidyklėje atidarykite Theme Studio arba paleiskite `omarchy studio theme` ir apibūdinkite išvaizdą, nuotaiką arba vietą. Theme Studio atvaizduoja temą kaip darbalaukį, kol jūsų agentas su ja dirba. Spustelėkite darbalaukį, kad pamatytumėte darbalaukio foną be langų, patys pakeiskite bet kurią spalvą ar foną ir paspauskite _Taikyti temą_, kai jums patiks.
-- **Rankiniu būdu.** Nukopijuokite vieną iš esamų temų kaip pagrindą (ieškokite `/usr/share/omarchy/themes`), tada tobulinkite, kiek širdis geidžia.
-- **Su Aether.** Pridedama Aether programa leidžia sukurti naują temą naudojant mielą GUI, skirtą žaisti su spalvomis ir ieškoti fonų. Paleiskite ją iš programų tinklelio paspaudę `Super + Alt + Space`.
+- **Su agentu.** Agentų skydelyje pasirinkite _Vibe Studios > Theme_, iš programų paleidyklės atidarykite Theme Studio arba paleiskite `omarchy studio theme` ir apibūdinkite išvaizdą, nuotaiką ar vietą. Kol jūsų agentas dirba su tema, Theme Studio ją piešia kaip darbalaukį. Spustelėkite darbalaukį, kad pamatytumėte meniu ir skydelius, o dar kartą — kad matytumėte tik foną, patys pakeiskite bet kurią spalvą ar foną ir, kai patiks, paspauskite _Taikyti temą_. Pažymėkite _Visa tema_, kad gautumėte temą su viskuo, ką tema gali turėti: šviesų ir tamsų režimus, langų kampus, tarpus ir rėmelius, animacijas, permatomus terminalus, meniu, žymeklius ir logotipus. _Šioje temoje_ rodo, ką tema turi, ir prideda tai, ko jai trūksta, todėl paprasta tema vėliau gali išaugti.
+- **Rankiniu būdu.** Nukopijuokite vieną iš esamų temų kaip pagrindą (žiūrėkite `/usr/share/omarchy/themes`), tada tobulinkite, kiek tik norite.
+- **Su Aether.** Pridedama Aether programa leidžia sukurti naują temą naudojant mielą GUI, žaisti su spalvomis ir ieškoti fonų. Paleiskite ją iš programų tinklelio paspaudę `Super + Alt + Space`.
 
-### Ką apipavidalina `colors.toml`
+### Ką temomis keičia colors.toml
 
-Pagrindinis failas, kurį turite koreguoti, yra `colors.toml`. Jis apibrėžia spalvų rinkinį, naudojamą konfigūracijoms generuoti:
+Pagrindinis failas, kurį turite keisti, yra `colors.toml`. Jis apibrėžia spalvų rinkinį, naudojamą konfigūracijoms kurti šioms dalims:
 
 - Visai Omarchy aplinkai (viršutinei juostai, meniu, pranešimams, OSD ir užrakto ekranui) ir Hyprland
 - Terminalui (Foot/Alacritty/Ghostty/Kitty) ir btop
@@ -18,43 +18,56 @@ Pagrindinis failas, kurį turite koreguoti, yra `colors.toml`. Jis apibrėžia s
 - Neovim, Helix, VSCode ir Obsidian
 - Qt programoms, programų piktogramoms, įvesties metodui ir ekrano bendrinimo parinkikliui
 - Klaviatūros apšvietimui
-- Kelioms dirbtinio intelekto priemonėms (Claude, Pi, Hermes, T3 Code, Herdr)
+- Keliems AI įrankiams (Claude, Pi, Hermes, T3 Code, Herdr)
 
-### Šviesusis režimas
+### Šviesus režimas
 
-Jei kuriate šviesiojo režimo temą, savo `colors.toml` viršuje nustatykite `mode = "light"`. Tada ji bus automatiškai susieta su šviesiuoju režimu visoms programoms. (Taip pat veikia į savo temos šaknį įmestas tuščias failas pavadinimu `light.mode`.)
+Jei kuriate šviesaus režimo temą, `colors.toml` viršuje nustatykite `mode = "light"`. Tada ji automatiškai bus susieta su šviesiu režimu visose programose. (Taip pat veikia ir tuščio failo pavadinimu `light.mode` įmetimas į jūsų temos šakninį katalogą.)
 
-### Paleidimo ir prisijungimo ekranai
+### Įkrovos ir prisijungimo ekranai
 
-Ekranas, kuris paleidžiant prašo disko slaptažodžio, ir prisijungimo ekranas piešia Omarchy logotipą jūsų temos `accent` spalva jos `background` fone, slaptažodžio lauką atvaizduodami jos `foreground` spalva, o `red` spalvą naudodami neteisingam slaptažodžiui. Jiems nereikia nieko papildomai pateikti, o temos `unlock.png` ar `preview-unlock.png` nenaudojamas. Apple Silicon Mac kompiuteriuose disko slaptažodžio ekranas išlaiko numatytąją Omarchy išvaizdą, kad ir kokia tema būtų.
+Ekranas, kuriame įkrovos metu prašoma disko slaptažodžio, ir prisijungimo ekranas piešia Omarchy logotipą jūsų temos `accent` spalva jos `background` fone, slaptažodžio lauką rodydami `foreground` spalva, o `red` — kai slaptažodis neteisingas. Jiems nereikia nieko papildomai pridėti, o temos `unlock.png` ar `preview-unlock.png` nenaudojamas. Apple Silicon Mac kompiuteriuose disko slaptažodžio ekranas išlaiko numatytąją Omarchy išvaizdą, kad ir kokia būtų tema.
 
-### Temų taikymas programoms, kurių Omarchy neapima
+### Paleisties garsas
 
-Jei naudojate programą, kurios nėra pirmiau pateiktame sąraše, galite patys išmokyti Omarchy taikyti jai temą naudodami šabloną. Įmeskite failą į `~/.config/omarchy/themed/`, pavadintą pagal jo generuojamą konfigūraciją su papildomu `.tpl` plėtiniu, ir rašykite konfigūraciją naudodami `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` iki `{{ color15 }}` ir likusią paletę kaip vietos ženklus. Kiekvieną kartą, kai perjungiate temas, failas iš naujo generuojamas su tos temos spalvomis.
+Tema gali pasveikinti jus garsu, kai prisijungiate. Į savo temos šakninį katalogą pridėkite maždaug dviejų sekundžių `startup.mp3`, `startup.ogg` arba `startup.wav`; viskas, kas viršija dvi su puse sekundės, nukerpama. Paleisties garsai išjungti, kol jų neįjungiate skiltyje _Išvaizda > Garsai > Paleistis_, kur taip pat grojamas dabartinės temos garsas, kad galėtumėte jį išgirsti. Kad išgirstumėte jį dar kartą, paleiskite `omarchy theme startup sound play`.
 
-Tame aplanke yra išsamiai pakomentuotas `alacritty.toml.tpl.sample`, nuo kurio galite kopijuoti. Jame išvardyti visi kintamieji, kuriuos galite naudoti, taip pat `_strip` ir `_rgb` modifikatoriai programoms, kurios nori savo spalvų be `#` arba kaip dešimtainio RGB. Jūsų šablonai turi pirmenybę prieš Omarchy šablonus, todėl taip taip pat galite perrašyti, kaip apipavidalinama integruota programa.
+### Piktogramos, žymekliai, ekrano užsklanda ir šriftai
+
+Tema gali apimti ne tik spalvas ir atsinešti savus kiekvieną iš jų. Jie rodomi, kol jūsų tema įjungta, o tai, ką žmonės buvo pasirinkę patys, grįžta su kita tema:
+
+- `icons/` saugo programų piktogramas, išdėstytas kaip [piktogramų rinkinys](39-themes.md).
+- `cursors/` saugo pelės žymeklius, išdėstytus kaip žymeklių rinkinys.
+- `screensaver/` saugo ciklu kartojamą `screensaver.mp4` arba `screensaver.frag` šešėliuoklį, kurį piešia vaizdo plokštė.
+- `fonts/` saugo juostos, meniu ir pranešimų šriftus. `family`, šrifto pavadinimas, ir `file`, jo failas aplanke, pasirenka vieną: po `[font]` faile `shell.toml`, jei tema turi `colors.toml`, arba po `[shell.font]`, jei ji turi `theme.toml`, kuriame yra visa tema ir kuris pakeičia `colors.toml`. Terminalas išlaiko žmonių pasirinktą šriftą.
+
+### Programų, kurių Omarchy neapima, temų keitimas
+
+Jei naudojate programą, kurios nėra pirmiau pateiktame sąraše, galite patys išmokyti Omarchy keisti jos temą naudodami šabloną. Į katalogą `~/.config/omarchy/themed/` įdėkite failą, pavadintą pagal jo sukuriamą konfigūraciją, su `.tpl` plėtiniu, ir rašykite konfigūraciją naudodami `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` iki `{{ color15 }}` ir likusią paletę kaip pakaitos žymes. Kas kartą perjungiant temas, failas iš naujo sukuriamas su tos temos spalvomis.
+
+Tame aplanke yra išsamiai komentuotas `alacritty.toml.tpl.sample`, iš kurio galite kopijuoti. Jis išvardija kiekvieną kintamąjį, kurį galite naudoti, taip pat `_strip` ir `_rgb` modifikatorius programoms, kurioms spalvų reikia be `#` arba kaip dešimtainių RGB reikšmių. Jūsų šablonai turi pirmenybę prieš pačios Omarchy šablonus, todėl taip taip pat galite perrašyti, kaip keičiama integruotos programos tema.
 
 ### Savo temos platinimas
 
-Norėdami bendrinti savo temą, įkelkite ją į viešą git serverį, pvz., GitHub. Tada žmonės galės ją įdiegti Omarchy meniu (`Super + Space`) pasirinkę _Išvaizda > Tema > Įdiegti_ ir nurodę tą URL.
+Kad pasidalytumėte savo tema, įkelkite ją į viešą git serverį, pvz., GitHub. Tada žmonės galės ją įdiegti Omarchy meniu (`Super + Space`) pasirinkę _Išvaizda > Tema > Įdiegti_ ir nurodę tą URL.
 
-Pavadinkite repozitoriją `omarchy-[themename]-theme`, ir po įdiegimo tema temų pasirinkimo meniu bus teisingai rodoma tiesiog kaip `[themename]`. Tas `[themename]` tampa temos katalogo pavadinimu, todėl jam galioja taisyklės:
+Pavadinkite saugyklą `omarchy-[themename]-theme`, ir po įdiegimo tema temų pasirinkimo meniu bus teisingai rodoma tik kaip `[themename]`. Tas `[themename]` tampa temos katalogo pavadinimu, todėl jam taikomos taisyklės:
 
 - Jis turi prasidėti raide, skaitmeniu arba pabraukimo brūkšniu.
 - Likusią dalį gali sudaryti raidės, skaitmenys, `.`, `_`, `+` ir `-`.
-- Didžiosios raidės jums bus pakeistos mažosiomis.
-- Visa kita, pvz., tarpas, kabutė ar ne angliškas simbolis, įdiegimo metu atmetama.
+- Didžiosios raidės jums pakeičiamos mažosiomis.
+- Viskas kita, pvz., tarpas, kabutė ar neangliškas simbolis, diegimo metu atmetama.
 
 Taigi `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` ir `omarchy-c++-theme` visos įdiegiamos be problemų.
 
-Galite įtraukti savo temą į [papildomų temų puslapį](https://omarchy.org/themes/) atsiųsdami pull request į [omarchy-site repozitoriją](https://github.com/omacom-io/omarchy-site).
+Galite paprašyti, kad jūsų tema būtų pridėta prie [papildomų temų puslapio](https://omarchy.org/themes/), siųsdami pull request į [omarchy-site saugyklą](https://github.com/omacom-io/omarchy-site).
 
 ### Ką gali turėti įdiegta tema
 
-Kieno nors temos įdiegimas turėtų keisti tai, kaip atrodo jūsų darbalaukis, o niekada tai, ką jis vykdo. Todėl Omarchy su abiejų rūšių temomis elgiasi skirtingai:
+Įdiegus kieno nors temą, turėtų pasikeisti jūsų darbalaukio išvaizda, bet niekada tai, ką jis vykdo. Todėl Omarchy su dviejų rūšių temomis elgiasi skirtingai:
 
-- **Tema, kurią parašote patys** aplanke `~/.config/omarchy/themes`, gali turėti bet ką, ko norite. Tai jūsų kompiuteris ir jūsų failas, o Omarchy taiko viską.
-- **Tema, įdiegta iš kieno nors kito repozitorijos** naudojant `omarchy theme install`, išsaugo viską, kas susiję su spalvomis, ir praranda saujelę failų, kurie vykdytų kodą jūsų kompiuteryje.
+- **Tema, kurią patys parašote** kataloge `~/.config/omarchy/themes`, gali turėti ką tik norite. Tai jūsų kompiuteris ir jūsų failas, o Omarchy pritaiko viską.
+- **Tema, įdiegta iš kieno nors kito saugyklos** naudojant `omarchy theme install`, išlaiko viską, kas susiję su spalvomis, ir praranda saujelę failų, kurie jūsų kompiuteryje vykdytų kodą.
 
 Kas pašalinama iš įdiegtos temos ir kodėl:
 
@@ -62,8 +75,37 @@ Kas pašalinama iš įdiegtos temos ir kodėl:
 | --- | --- |
 | Bet koks `.lua` failas | Temos `hyprland.lua` yra Lua, kurį jūsų kompozitorius vykdo prisijungus |
 | Terminalo konfigūracijos (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Terminalo konfigūracija nurodo programą, kurią jūsų terminalas paleidžia |
-| `vscode.json` | Jis nurodo įdiegtiną VSCode plėtinį |
+| `vscode.json` | Ji nurodo įdiegtiną VSCode plėtinį |
 
-Visa kita veikia lygiai taip, kaip temos autorius parašė: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, fonai ir peržiūros išsaugomi. Tik tai, kas buvo pašalinta, jūsų kompiuteryje iš naujo generuojama iš `colors.toml`. Taigi jei platinate temą, negrįskite jos tais failais.
+Jei tema neturi `theme.toml`, visa kita ir toliau veikia tiksliai taip, kaip temos autorius parašė: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, fonai, peržiūros ir visos piktogramos, žymekliai, ekrano užsklanda bei šriftai išsaugomi. Tik tai, kas buvo pašalinta, jūsų kompiuteryje iš naujo sukuriama iš `colors.toml`. Todėl, jei platinate temą, nekurkite jos remdamiesi tais failais. Vietoj to tas pačias išvaizdas įdėkite į `theme.toml`, ir jos veiks visiems, kas ją įdiegs.
 
-Omarchy abi rūšis atskiria pagal tai, ar tema turi savo git repozitoriją viduje, o būtent tai `omarchy theme install` palieka po klonavimo.
+Omarchy atskiria šias dvi rūšis pagal tai, ar tema turi savo git saugyklą viduje, o būtent tai `omarchy theme install` palieka nuklonavęs.
+
+## Vienas failas visai temai
+
+`theme.toml` gali turėti viską: spalvas, terminalų permatomumą, langų išdėstymą, tarpus, kampus, šešėlius ir animacijas, juostą, meniu ir skydelius, pelės žymeklius ir logotipą skiltyje About. Tada šalia jo yra tik paveikslėliai, o senesni failai ignoruojami. Jis taip pat gali turėti šviesią ir tamsią temos versijas:
+
+```toml
+[theme]
+mode = "dark"
+
+[hyprland]
+rounding = 12
+
+[terminal]
+opacity = 0.92
+
+[dark.colors]
+background = "#1a1b26"
+foreground = "#a9b1d6"
+accent = "#7aa2f7"
+# and the rest of the palette
+
+[light.colors]
+background = "#e1e2e7"
+foreground = "#3760bf"
+accent = "#2e7de9"
+# and the rest of the palette
+```
+
+Perjunkite tarp jų naudodami `omarchy theme mode light` ir `omarchy theme mode dark`. [Visos nuostatos išvardytos čia](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).
