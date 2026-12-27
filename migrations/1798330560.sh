@@ -30,7 +30,16 @@ if pactl list sinks short 2>/dev/null | awk '{print $2}' | grep -qx easyeffects_
   exit 0
 fi
 
+# Skip rather than blocking future updates if the built-in speaker sink is not
+# exposed (for example when using USB audio with the internal card profile Off).
+# shellcheck disable=SC1090
+source "$tuning_conf"
+if ! pactl list sinks short 2>/dev/null | awk -v pattern="$sink_pattern" '$2 ~ pattern { found = 1 } END { exit !found }'; then
+  echo "Skipping automatic speaker tuning because the built-in speaker output is unavailable. Once enabled, run: omarchy audio tuning on"
+  exit 0
+fi
+
 if ! omarchy-audio-tuning on; then
-  echo "Speaker tuning not applied yet. After logging in or rebooting, run: omarchy audio tuning on" >&2
-  exit 1
+  echo "Speaker tuning not applied yet. After logging in or rebooting, run: omarchy audio tuning on"
+  exit 0
 fi

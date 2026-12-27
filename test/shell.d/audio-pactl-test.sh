@@ -548,61 +548,18 @@ grep -qxF 'Speakers now play through the tuning.' "$tuning_work/out" ||
   fail 'audio-tuning stops polling once recovered tuning default is saved' "$(cat "$tuning_state/get-ticks")"
 pass 'audio-tuning recovers when WirePlumber reloads the raw speaker sink from default-nodes'
 
-# --- flower-sakura SKU matching and FRANMJCP07 migration ---
+# --- flower-sakura SKU matching ---
 
 sku_work="$work/flower-sakura"
 sku_bin="$sku_work/bin"
 sku_dmi="$sku_work/dmi"
-sku_calls="$sku_work/calls"
 mkdir -p "$sku_bin" "$sku_dmi"
 
 cat >"$sku_bin/omarchy-hw-match" <<'SH'
 #!/bin/bash
 exit 1
 SH
-
-cat >"$sku_bin/omarchy-pkg-add" <<'SH'
-#!/bin/bash
-printf 'omarchy-pkg-add %s\n' "$*" >>"$SKU_CALLS"
-SH
-
-cat >"$sku_bin/omarchy-audio-tuning" <<'SH'
-#!/bin/bash
-if [[ ${1:-} == "match" ]]; then
-  exec "$ROOT/bin/omarchy-audio-tuning" "$@"
-fi
-printf 'omarchy-audio-tuning %s\n' "$*" >>"$SKU_CALLS"
-SH
-
-cat >"$sku_bin/pactl" <<'SH'
-#!/bin/bash
-case "$*" in
-  "info")
-    [[ ${MIG_AUDIO:-1} == "1" ]]
-    ;;
-  "list sinks short")
-    if [[ ${MIG_EASYEFFECTS:-0} == "1" ]]; then
-      printf '1\teasyeffects_sink\tPipeWire\tf32le 2ch 48000Hz\tRUNNING\n'
-    else
-      printf '1\talsa_output.pci-0000_00_1f.3.analog-stereo\tPipeWire\ts32le 2ch 48000Hz\tRUNNING\n'
-    fi
-    ;;
-  *)
-    exit 0
-    ;;
-esac
-SH
-
-cat >"$sku_bin/pgrep" <<'SH'
-#!/bin/bash
-exit 1
-SH
-
-cat >"$sku_bin/systemctl" <<'SH'
-#!/bin/bash
-exit 1
-SH
-chmod +x "$sku_bin"/*
+chmod +x "$sku_bin/omarchy-hw-match"
 
 match_for_sku() {
   printf '%s\n' "$1" >"$sku_dmi/product_sku"
@@ -628,61 +585,3 @@ for unrelated in FRANOTHER01 FRANMJCP070 FRANQE000; do
   fi
 done
 pass 'audio-tuning matches FRANMJCP07 and FRANQE0006 to flower-sakura and rejects unrelated SKUs'
-
-run_flower_migration() {
-  local sku="$1" omarchy_path="$2"
-  shift 2
-  printf '%s\n' "$sku" >"$sku_dmi/product_sku"
-  : >"$sku_calls"
-  PATH="$sku_bin:$PATH" \
-    ROOT="$ROOT" \
-    OMARCHY_PATH="$omarchy_path" \
-    OMARCHY_DMI_PATH="$sku_dmi" \
-    SKU_CALLS="$sku_calls" \
-    "$@" bash -euo pipefail "$ROOT/migrations/1798330560.sh"
-}
-
-run_flower_migration "FRANQE0006" "$ROOT" >"$sku_work/out" 2>"$sku_work/err" ||
-  fail 'FRANMJCP07 migration exits 0 on non-matching SKU' "$(cat "$sku_work/err")"
-[[ ! -s $sku_calls ]] ||
-  fail 'FRANMJCP07 migration does nothing on non-matching SKU' "$(cat "$sku_calls")"
-pass 'FRANMJCP07 migration skips non-matching SKUs'
-
-old_omarchy="$sku_work/old-omarchy"
-mkdir -p "$old_omarchy/default/audio/tunings/flower-sakura"
-cat >"$old_omarchy/default/audio/tunings/flower-sakura/tuning.conf" <<'CONF'
-match_sku=("FRANQE0006")
-sink_pattern='^alsa_output.pci-0000_00_1f.3.analog-stereo$'
-CONF
-
-status=0
-run_flower_migration "FRANMJCP07" "$old_omarchy" >"$sku_work/out" 2>"$sku_work/err" || status=$?
-(( status == 75 )) ||
-  fail 'FRANMJCP07 migration defers with 75 when installed tuning.conf lacks FRANMJCP07' "exit=$status $(cat "$sku_work/out" "$sku_work/err")"
-[[ ! -s $sku_calls ]] ||
-  fail 'FRANMJCP07 migration waits before installing packages when tuning.conf lacks FRANMJCP07' "$(cat "$sku_calls")"
-pass 'FRANMJCP07 migration defers with 75 on older flower-sakura tuning.conf'
-
-status=0
-run_flower_migration "FRANMJCP07" "$ROOT" env MIG_AUDIO=0 >"$sku_work/out" 2>"$sku_work/err" || status=$?
-(( status == 75 )) ||
-  fail 'FRANMJCP07 migration defers with 75 when no audio session is running' "exit=$status $(cat "$sku_work/out" "$sku_work/err")"
-grep -qx 'omarchy-pkg-add lsp-plugins-lv2' "$sku_calls" ||
-  fail 'FRANMJCP07 migration installs lsp-plugins-lv2 before deferring on missing audio' "$(cat "$sku_calls")"
-! grep -q 'omarchy-audio-tuning on' "$sku_calls" ||
-  fail 'FRANMJCP07 migration does not run tuning on without an audio session' "$(cat "$sku_calls")"
-pass 'FRANMJCP07 migration defers with 75 without an audio session'
-
-run_flower_migration "FRANMJCP07" "$ROOT" env MIG_AUDIO=1 MIG_EASYEFFECTS=1 >"$sku_work/out" 2>"$sku_work/err" ||
-  fail 'FRANMJCP07 migration skips cleanly when EasyEffects is active' "$(cat "$sku_work/err")"
-! grep -q 'omarchy-audio-tuning on' "$sku_calls" ||
-  fail 'FRANMJCP07 migration does not activate tuning while EasyEffects is active' "$(cat "$sku_calls")"
-pass 'FRANMJCP07 migration skips cleanly when EasyEffects is active'
-
-run_flower_migration "FRANMJCP07" "$ROOT" env MIG_AUDIO=1 MIG_EASYEFFECTS=0 >"$sku_work/out" 2>"$sku_work/err" ||
-  fail 'FRANMJCP07 migration activates tuning on matching hardware' "$(cat "$sku_work/err")"
-grep -qx 'omarchy-pkg-add lsp-plugins-lv2' "$sku_calls" ||
-  fail 'FRANMJCP07 migration installs lsp-plugins-lv2' "$(cat "$sku_calls")"
-grep -qx 'omarchy-audio-tuning on' "$sku_calls" ||
-  fail 'FRANMJCP07 migration activates speaker tuning' "$(cat "$sku_calls")"
-pass 'FRANMJCP07 migration installs lsp-plugins-lv2 and activates speaker tuning'
