@@ -545,8 +545,16 @@ pass "installed plugin changes reload without an explicit rescan"
 
 [[ $(scratch_ipc shell setPluginEnabled "$hot_reload_id" true) == "ok" ]] ||
   fail_with_log "installed plugin could not be enabled"
-[[ $(scratch_ipc acme-hot-reload replacePendingSummon) == "true" ]] ||
-  fail_with_log "plugin can replace a pending summon"
+# Enabling a disabled plugin whose files changed triggers an async reload
+# before its service registers its IPC target.
+replace_pending=""
+for _ in {1..50}; do
+  replace_pending=$(scratch_ipc acme-hot-reload replacePendingSummon 2>/dev/null || true)
+  [[ $replace_pending == "true" ]] && break
+  sleep 0.1
+done
+[[ $replace_pending == "true" ]] ||
+  fail_with_log "plugin can replace a pending summon (got '$replace_pending')"
 delivered=""
 for _ in {1..50}; do
   delivered=$(scratch_ipc acme-hot-reload payloads)
