@@ -1,0 +1,35 @@
+#!/bin/bash
+
+# omarchy:summary=Show or set background loop playback: on, off, or auto
+# omarchy:args=[on|off|auto]
+# omarchy:examples=omarchy theme bg loops | omarchy theme bg loops off
+
+set -euo pipefail
+
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/owe/loops.toml"
+
+if (( $# > 1 )); then
+  echo "Usage: omarchy-theme-bg-loops [on|off|auto]" >&2
+  exit 1
+fi
+
+case ${1:-} in
+  "")
+    mode=""
+    [[ -r $CONFIG ]] && mode=$(sed -En 's/^mode = "(on|off)"$/\1/p' "$CONFIG")
+    echo "${mode:-auto}"
+    ;;
+  on | off)
+    mkdir -p "$(dirname "$CONFIG")"
+    printf '[loops]\nmode = "%s"\n' "$1" >"$CONFIG"
+    owe reload-config >/dev/null 2>&1 || true
+    ;;
+  auto)
+    rm -f "$CONFIG"
+    owe reload-config >/dev/null 2>&1 || true
+    ;;
+  *)
+    echo "Usage: omarchy-theme-bg-loops [on|off|auto]" >&2
+    exit 1
+    ;;
+esac

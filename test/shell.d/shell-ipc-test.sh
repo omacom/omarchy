@@ -455,6 +455,19 @@ const boolParams = qmlFiles(path.join(root, 'shell')).flatMap(file => {
   return found
 })
 assertDeepEqual(boolParams, [], 'no shell IPC function takes a bool, which the socket would hand over as text')
+
+// OSD's IPC show() reports malformed JSON instead of claiming success, while
+// valid JSON still opens the OSD and returns "ok".
+const osdQml = fs.readFileSync(path.join(root, 'shell/plugins/osd/Osd.qml'), 'utf8')
+const osdOpenSource = osdQml.match(/function open\(payloadJson\) \{[\s\S]*?\n  \}/)[0]
+const osdIpcShowBody = osdQml.match(/ShellIpc \{[\s\S]*?function show\(payloadJson: string\): string \{([\s\S]*?)\n    \}/)[1]
+let osdShows = 0
+const osdOpen = new Function('show', `${osdOpenSource}; return open`)(() => { osdShows++ })
+const osdIpcShow = new Function('root', 'payloadJson', osdIpcShowBody).bind(null, { open: osdOpen })
+assertEqual(osdIpcShow('--help'), 'invalid payload: --help', 'osd IPC show rejects malformed JSON payloads')
+assertEqual(osdShows, 0, 'osd IPC show does not open the OSD for malformed JSON')
+assertEqual(osdIpcShow('{"message":"hi"}'), 'ok', 'osd IPC show accepts valid JSON payloads')
+assertEqual(osdShows, 1, 'osd IPC show opens the OSD for valid JSON')
 JS
 
 # The same takeover in a real Quickshell: two ShellIpc handlers for one
