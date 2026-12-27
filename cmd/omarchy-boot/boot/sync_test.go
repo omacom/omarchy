@@ -2380,4 +2380,3 @@ func TestBootableSnapshotsSkipsImageMissingInitramfs(t *testing.T) {
 		t.Fatalf("unbootable snapshot-2 or snapshot-3 should not be published:\n%s", text)
 	}
 }
-
