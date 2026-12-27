@@ -244,14 +244,17 @@ exec {report_fd}< <(
   # setpriv restores the parent-death signal that --die-with-parent arms, which
   # AppArmor clears when it switches profile on exec. Without it a hung decoder
   # outlives a timeout that this script is no longer there to follow up.
+  #
+  # Without the font cache, a decoder that draws text reads every font on the
+  # system first.
   exec timeout -k 1 "$seconds" bwrap \
     --unshare-all --unshare-user --disable-userns --uid 65534 --gid 65534 --hostname sandbox \
     --die-with-parent --new-session --as-pid-1 --cap-drop ALL \
     --clearenv --setenv PATH /usr/bin --setenv HOME /tmp --setenv LANG C.UTF-8 --setenv MALLOC_ARENA_MAX 4 \
     "${settings[@]}" \
     --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
-    --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache --ro-bind-try /etc/fonts /etc/fonts \
-    --ro-bind-try /etc/ImageMagick-7 /etc/ImageMagick-7 \
+    --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache --ro-bind-try /etc/ImageMagick-7 /etc/ImageMagick-7 \
+    --ro-bind-try /etc/fonts /etc/fonts --ro-bind-try /var/cache/fontconfig /var/cache/fontconfig \
     --proc /proc --dev /dev --remount-ro /dev --size "$limit" --tmpfs /tmp \
     --ro-bind "$input" "$inside_input" "${binds[@]}" --remount-ro /proc --remount-ro / --chdir /tmp \
     --seccomp 5 --json-status-fd 3 \
