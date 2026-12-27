@@ -5,6 +5,8 @@
 # omarchy:args=<emoji> [window-address]
 # omarchy:hidden=true
 
+set -o pipefail
+
 emoji="${1:-}"
 window="${2:-}"
 
@@ -13,22 +15,26 @@ window="${2:-}"
 origin_is_focused() {
   local active
   active=$(hyprctl -j activewindow 2>/dev/null | jq -r '.address // empty' 2>/dev/null)
-  [[ ${active,,} == "$window" ]]
+  [[ ${active,,} == "$window" ]] || return 1
+
+  # A keyboard overlay can receive the shortcut while activewindow still names the app.
+  hyprctl -j layers 2>/dev/null | jq -e 'all(.. | objects; .namespace? | IN(
+    "omarchy-menu", "omarchy-emojis", "omarchy-clipboard", "omarchy-dock-apps",
+    "omarchy-image-selector", "omarchy-keyboard-panel", "omarchy-reminders",
+    "omarchy-polkit", "omarchy-fingerprint", "omarchy-recovery-key", "omarchy-network-qr",
+    "omarchy-network-speedtest", "omarchy-disk-speedtest", "omarchy-lock-preview", "omarchy-shutdown"
+  ) | not)' >/dev/null 2>&1
 }
 
 if [[ $window =~ ^0x[0-9a-fA-F]+$ ]]; then
   window="${window,,}"
   sleep 0.15
-  # Closing the overlay lets follow_mouse refocus whichever window sits under
-  # the pointer; restore the originating window without warping the cursor.
+  # Even when activewindow names the origin, another monitor can have keyboard focus.
   hyprctl eval "
-    local active = hl.get_active_window()
-    if not active or active.address ~= '$window' then
-      local prev = hl.get_config('cursor.no_warps')
-      hl.config({ cursor = { no_warps = true } })
-      hl.dispatch(hl.dsp.focus({ window = 'address:$window' }))
-      hl.config({ cursor = { no_warps = prev } })
-    end
+    local prev = hl.get_config('cursor.no_warps')
+    hl.config({ cursor = { no_warps = true } })
+    pcall(hl.dispatch, hl.dsp.focus({ window = 'address:$window' }))
+    hl.config({ cursor = { no_warps = prev } })
   " >/dev/null 2>&1 || true
 
   origin_is_focused || exit 0
@@ -39,10 +45,16 @@ fi
 printf '%s' "$emoji" | wl-copy --type text/plain --sensitive --foreground &
 copy_pid=$!
 
-sleep 0.15
-if [[ -z $window ]] || origin_is_focused; then
-  wtype -M shift -k Insert -m shift 2>/dev/null || true
-  sleep 0.2
-fi
+# A slow or failed copy must never paste the previous clipboard contents.
+for attempt in {1..10}; do
+  sleep 0.03
+  kill -0 "$copy_pid" 2>/dev/null || break
+  timeout 0.2 wl-paste --type text/plain --no-newline 2>/dev/null | cmp -s - <(printf '%s' "$emoji") || continue
+  if [[ -z $window ]] || origin_is_focused; then
+    wtype -M shift -k Insert -m shift 2>/dev/null || true
+    sleep 0.2
+  fi
+  break
+done
 
 kill "$copy_pid" 2>/dev/null || true

@@ -48,13 +48,12 @@ Item {
 
   function currentTargetWindowAddress() {
     var active = Hyprland.activeToplevel
-    if (!active || !active.workspace) return ""
-    var monitor = Hyprland.focusedMonitor
-    var special = monitor && monitor.lastIpcObject ? monitor.lastIpcObject.specialWorkspace : null
-    var specialName = special && special.name ? String(special.name) : ""
-    var onFocusedWorkspace = active.workspace === Hyprland.focusedWorkspace
-      || (!!specialName && active.workspace.name === specialName)
-    if (!onFocusedWorkspace) return ""
+    if (!active || !active.activated || !active.workspace) return ""
+    // With follow_mouse = 2 the pointer can focus a different monitor.
+    var monitor = active.workspace.monitor
+    if (!monitor) return ""
+    var special = monitor.lastIpcObject?.specialWorkspace?.name
+    if (active.workspace !== monitor.activeWorkspace && !(special && active.workspace.name === special)) return ""
     var address = String(active.address || "").trim()
     if (address && address.indexOf("0x") !== 0) address = "0x" + address
     return /^0x[0-9a-f]+$/i.test(address) ? address : ""
@@ -170,9 +169,8 @@ Item {
     if (!emoji) return
     var targetWindow = root.targetWindowAddress
     root.dismiss()
-    var cmd = [root.omarchyPath + "/bin/omarchy-menu-emoji-insert", emoji]
-    if (targetWindow) cmd.push(targetWindow)
-    Quickshell.execDetached(cmd)
+    if (targetWindow)
+      Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-menu-emoji-insert", emoji, targetWindow])
   }
 
   PointerMoveGate {

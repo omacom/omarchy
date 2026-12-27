@@ -18,6 +18,15 @@ test_emoji_insert_focus() {
   cat >"$bin/wl-copy" <<'EOF'
 #!/bin/bash
 cat >"$TEST_CLIPBOARD_LOG"
+exec sleep 5
+EOF
+  cat >"$bin/wl-paste" <<'EOF'
+#!/bin/bash
+if [[ -n $TEST_STALE ]]; then
+  printf 'previous selection'
+else
+  cat "$TEST_CLIPBOARD_LOG"
+fi
 EOF
   cat >"$bin/wtype" <<EOF
 #!/bin/bash
@@ -29,6 +38,12 @@ if [[ \$1 == "eval" ]]; then
   printf 'hyprctl-eval\n' >>"$log"
   printf '%s\n' "\$2" >"$eval_log"
   exit 0
+elif [[ \$1 == "-j" && \$2 == "layers" ]]; then
+  if [[ -s "$clipboard_log" && -n \$TEST_PANEL ]]; then
+    printf '{"screen":{"levels":{"3":[{"namespace":"%s"}]}}}\\n' "\$TEST_PANEL"
+  else
+    echo '{}'
+  fi
 elif [[ \$1 == "-j" && \$2 == "activewindow" ]]; then
   printf 'hyprctl-activewindow\n' >>"$log"
   active=\${TEST_ACTIVE_WINDOW:-}
@@ -38,7 +53,7 @@ elif [[ \$1 == "-j" && \$2 == "activewindow" ]]; then
 fi
 printf 'hyprctl-other %s\n' "\$*" >>"$log"
 EOF
-  chmod +x "$bin/wl-copy" "$bin/wtype" "$bin/hyprctl"
+  chmod +x "$bin/wl-copy" "$bin/wl-paste" "$bin/wtype" "$bin/hyprctl"
   local -a test_env=(PATH="$bin:$PATH" TEST_CLIPBOARD_LOG="$clipboard_log")
 
   # 1. Valid target window: refocus with no_warps before pasting.
@@ -69,6 +84,18 @@ EOF
     fail "omarchy-menu-emoji-insert skips paste when focus changes during clipboard setup" "$(cat "$log")"
   fi
   pass "omarchy-menu-emoji-insert checks focus again after clipboard setup"
+
+  for scenario in TEST_PANEL=omarchy-dock-apps TEST_STALE=1; do
+    : >"$log"
+    : >"$clipboard_log"
+    env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xabc123" "$scenario" \
+      "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xabc123"
+    [[ -s $clipboard_log ]] || fail "emoji insert reaches clipboard setup for $scenario"
+    if grep -q '^wtype ' "$log"; then
+      fail "emoji insert skips paste for $scenario" "$(cat "$log")"
+    fi
+  done
+  pass "emoji insert stops when Apps takes the keyboard or the clipboard still holds old text"
 
   # 3. Invalid window address: ignored safely, no hyprctl invocation.
   : >"$log"
