@@ -15,8 +15,10 @@ window="${2:-}"
 origin_is_focused() {
   local active
   active=$(hyprctl -j activewindow 2>/dev/null | jq -r '.address // empty' 2>/dev/null)
-  [[ ${active,,} == "$window" ]] || return 1
+  [[ ${active,,} == "$window" ]] && no_keyboard_overlay
+}
 
+no_keyboard_overlay() {
   # A keyboard overlay can receive the shortcut while activewindow still names the app.
   hyprctl -j layers 2>/dev/null | jq -e 'all(.. | objects; .namespace? | IN(
     "omarchy-menu", "omarchy-emojis", "omarchy-clipboard", "omarchy-dock-apps",
@@ -29,6 +31,8 @@ origin_is_focused() {
 if [[ $window =~ ^0x[0-9a-fA-F]+$ ]]; then
   window="${window,,}"
   sleep 0.15
+  no_keyboard_overlay || exit 0
+
   # Even when activewindow names the origin, another monitor can have keyboard focus.
   hyprctl eval "
     local prev = hl.get_config('cursor.no_warps')

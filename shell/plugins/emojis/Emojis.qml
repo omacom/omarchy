@@ -52,7 +52,7 @@ Item {
     // With follow_mouse = 2 the pointer can focus a different monitor.
     var monitor = active.workspace.monitor
     if (!monitor) return ""
-    var special = monitor.lastIpcObject?.specialWorkspace?.name
+    var special = monitor.lastIpcObject.specialWorkspace?.name
     if (active.workspace !== monitor.activeWorkspace && !(special && active.workspace.name === special)) return ""
     var address = String(active.address || "").trim()
     if (address && address.indexOf("0x") !== 0) address = "0x" + address

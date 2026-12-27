@@ -39,7 +39,7 @@ if [[ \$1 == "eval" ]]; then
   printf '%s\n' "\$2" >"$eval_log"
   exit 0
 elif [[ \$1 == "-j" && \$2 == "layers" ]]; then
-  if [[ -n \$TEST_PANEL && ( \$TEST_PANEL == "omarchy-menu" || -s "$clipboard_log" ) ]]; then
+  if [[ -n \$TEST_PANEL && ( -n \$TEST_ALREADY_OPEN || -s "$clipboard_log" ) ]]; then
     printf '{"screen":{"levels":{"3":[{"namespace":"%s"}]}}}\\n' "\$TEST_PANEL"
   else
     echo '{}'
@@ -87,9 +87,9 @@ EOF
 
   : >"$log"
   : >"$clipboard_log"
-  env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xabc123" TEST_PANEL=omarchy-menu \
+  env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xabc123" TEST_ALREADY_OPEN=1 TEST_PANEL=omarchy-menu \
     "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xabc123"
-  if [[ -s $clipboard_log ]] || grep -q '^wtype ' "$log"; then
+  if [[ -s $clipboard_log || -s $log ]]; then
     fail "emoji insert leaves the clipboard and an open menu alone" "$(cat "$log")"
   fi
   pass "emoji insert stops before copying when the menu has the keyboard"
@@ -125,7 +125,7 @@ test_emoji_insert_focus
 
 run_node_test <<'JS'
 const qml = require('fs').readFileSync(path.join(root, 'shell/plugins/emojis/Emojis.qml'), 'utf8')
-const workspace = { name: '1', monitor: {} }
+const workspace = { name: '1', monitor: { lastIpcObject: {} } }
 workspace.monitor.activeWorkspace = workspace
 const active = { activated: true, address: 'abc', workspace }
 const picker = {
@@ -147,6 +147,9 @@ picker.command = null
 picker.targetWindowAddress = picker.currentTargetWindowAddress()
 picker.applySelected('😀')
 assertEqual(picker.command, null, 'a hidden workspace never triggers an untargeted paste')
+workspace.name = 'special:scratchpad'
+workspace.monitor.lastIpcObject.specialWorkspace = { name: workspace.name }
+assertEqual(picker.currentTargetWindowAddress(), '0xabc', 'a visible scratchpad keeps its target window')
 JS
 
 require_quickshell "emoji picker scroll and pointer gate test"
