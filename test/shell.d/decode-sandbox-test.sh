@@ -47,13 +47,14 @@ for attempt in {1..250}; do [[ -f $tmp/port ]] && break; sleep 0.02; done
 port=$(<"$tmp/port")
 
 # Each attempt runs without the sandbox first. One that cannot succeed there
-# would prove nothing by failing inside.
+# would prove nothing by failing inside. 255 is where a shell holds its script,
+# so a caller's descriptor there is the one most easily passed on by mistake.
 attempt() {
   local description=$1 result
   shift
-  result=$(timeout 10 "$hostile" "$@" 9<"$home/.ssh/id_ed25519")
+  result=$(timeout 10 "$hostile" "$@" 9<"$home/.ssh/id_ed25519" 255<"$home/.ssh/id_ed25519")
   [[ $result == ESCAPED* ]] || fail "control: $description succeeds without the sandbox" "$result"
-  result=$(run "$hostile" "$@" 9<"$home/.ssh/id_ed25519")
+  result=$("$sandbox" --in "$tmp/in.png" --timeout 10 -- "$hostile" "$@" 9<"$home/.ssh/id_ed25519" 255<"$home/.ssh/id_ed25519")
   [[ $result == blocked* ]] || fail "$description is contained" "$result"
   pass "$description is contained"
 }
@@ -62,12 +63,30 @@ attempt "reading a canary in the home" "read=$home/.ssh/id_ed25519"
 attempt "listing the home" "list=$home"
 attempt "reading a descriptor the caller left open" "descriptors=canary-secret"
 OMARCHY_CANARY=canary-secret attempt "reading the caller's environment" "environ=canary-secret"
+attempt "reading the names of the caller's keys" "read=/proc/keys"
 attempt "writing in the home" "write=$home/planted"
 attempt "writing beside the output" "write=$out/planted.jpg"
 rm "$out/planted.jpg" # the control's
 attempt "connecting to a TCP port" "tcp=$port"
 attempt "connecting to a socket in the home" "unix=$home/agent.sock"
 attempt "connecting to an abstract socket" "unix=@omarchy-decode-$$"
+attempt "opening a socket of another family than UNIX" "family=AF_INET"
+attempt "pairing sockets of another family than UNIX" "pair=AF_INET"
+run python3 -c 'import socket; socket.socketpair(); socket.socket(socket.AF_UNIX)' || fail "UNIX sockets still work"
+attempt "making a user namespace" "userns="
+attempt "changing its out-of-memory score" "rewrite=/proc/self/oom_score_adj"
+
+for call in add_key request_key keyctl syslog perf_event_open bpf userfaultfd io_uring_setup io_uring_enter io_uring_register; do
+  [[ $("$hostile" "refused=$call") == ESCAPED* ]] || fail "control: the kernel takes $call without the sandbox"
+  [[ $(run "$hostile" "refused=$call") == blocked* ]] || fail "$call is refused"
+done
+pass "the keyring, the kernel log, perf, bpf, userfaultfd and io_uring are refused"
+
+# Only where the kernel has a 32-bit entry, which would get past a filter that
+# went by the system call numbers alone.
+if [[ $("$hostile" "compat=") == ESCAPED* ]]; then
+  attempt "a system call through the 32-bit entry" "compat="
+fi
 
 # The sandbox has a /tmp of its own, so this write succeeds there and must not
 # show up on the host.
@@ -85,28 +104,64 @@ result=$("$hostile" "kill=$victim")
 [[ $result == ESCAPED* ]] || fail "control: signalling a host process succeeds without the sandbox" "$result"
 pass "signalling a host process is contained"
 
-for target in /planted /usr/planted /etc/planted /dev/shm/planted '{in}'; do
+for target in /planted /usr/planted /etc/planted /dev/shm/planted /proc/planted /in/planted '{in}'; do
   result=$(run "$hostile" "write=$target")
   [[ $result == blocked* ]] || fail "the decoder cannot write to $target" "$result"
 done
 [[ $(<"$tmp/in.png") == "media bytes" ]] || fail "the input is unchanged"
-pass "the input and everything but /tmp and the output directory are read-only"
+pass "the input and everything but the sandbox's own /tmp and /out are read-only"
 
+# What the decoder is given to write to, it must not be able to read back.
 printf 'canary-secret\n' >"$tmp/log"
 run "$hostile" "descriptors=canary-secret" >>"$tmp/log" 2>>"$tmp/log"
 grep -q '^blocked' "$tmp/log" || fail "the decoder cannot read back a log it writes to" "$(<"$tmp/log")"
-pass "the decoder cannot read back a log it writes to"
 
-# Output
-writer='printf decoded >"$1"; printf extra >/out/extra; exit "${2:-0}"'
+# The same for a pipe that still holds what another program wrote to it.
+mkfifo "$tmp/pipe"
+into_shared_pipe() {
+  local both writer reader
+  exec {both}<>"$tmp/pipe" {writer}>"$tmp/pipe" {reader}<"$tmp/pipe" {both}>&-
+  printf 'canary-secret' >&"$writer"
+  (
+    exec {reader}<&-
+    "$@" "descriptors=canary-secret" >&"$writer"
+  )
+  exec {writer}>&-
+  cat <&"$reader"
+}
+result=$(into_shared_pipe "$hostile")
+[[ $result == ESCAPED* ]] || fail "control: reading a shared pipe succeeds without the sandbox" "$result"
+result=$(into_shared_pipe run "$hostile")
+[[ $result == canary-secretblocked* ]] || fail "the decoder cannot read a pipe it shares with other writers" "$result"
+pass "the decoder cannot read back a log or a pipe it writes to"
+
+# Output. The decoder leaves more behind than the one file it was asked for.
+writer='printf decoded >"$1"; mkdir /out/junk; printf extra >/out/junk/extra; chmod 000 /out/junk; exit "${2:-0}"'
 "$sandbox" --in "$tmp/in.png" --out "$out/a.jpg" --timeout 10 -- bash -c "$writer" _ '{out}'
-[[ $(<"$out/a.jpg") == "decoded" && $(<"$out/neighbour.jpg") == "keep" ]] || fail "the output is published"
+[[ $(<"$out/a.jpg") == "decoded" && ! -L $out/a.jpg && $(<"$out/neighbour.jpg") == "keep" ]] || fail "the output is published"
 expect_status 3 "a failed decoder's status is passed on" \
   "$sandbox" --in "$tmp/in.png" --out "$out/b.jpg" --timeout 10 -- bash -c "$writer" _ '{out}' 3
-expect_status 1 "a symlink is refused as output" \
+expect_status 1 "a link to a host file is not an output" \
   "$sandbox" --in "$tmp/in.png" --out "$out/c.jpg" --timeout 10 -- ln -s "$home/.ssh/id_ed25519" '{out}'
-[[ $(ls -A "$out") == $'a.jpg\nneighbour.jpg' ]] || fail "only a successful regular output is left behind" "$(ls -A "$out")"
-pass "only a successful, regular output file is published"
+expect_status 1 "a decoder that left an empty file has failed" \
+  "$sandbox" --in "$tmp/in.png" --out "$out/d.jpg" --timeout 10 -- bash -c ': >"$1"' _ '{out}'
+
+: >"$out/private.jpg"
+chmod 600 "$out/private.jpg"
+"$sandbox" --in "$tmp/in.png" --out "$out/private.jpg" --timeout 10 -- bash -c "$writer" _ '{out}'
+[[ $(<"$out/private.jpg") == "decoded" && $(stat -c '%a' "$out/private.jpg") == 600 ]] ||
+  fail "an output file made beforehand keeps its permissions" "$(stat -c '%a' "$out/private.jpg")"
+
+# The name the output is first written under, planted as a link to another
+# file. exec keeps the PID that name is made from.
+printf 'keep' >"$tmp/victim"
+expect_status 125 "a link planted where the output is first written is refused" \
+  bash -c 'ln -s "$1" "$2.$$.partial"; exec "$3" --in "$4" --out "$2" --timeout 10 -- bash -c "$5" _ "{out}"' _ \
+  "$tmp/victim" "$out/e.jpg" "$sandbox" "$tmp/in.png" "$writer"
+[[ $(<"$tmp/victim") == "keep" ]] || fail "a link planted where the output is first written is not followed"
+
+[[ $(ls -A "$out") == $'a.jpg\nneighbour.jpg\nprivate.jpg' ]] || fail "only a successful output is left behind" "$(ls -A "$out")"
+pass "only the output of a successful decoder is published"
 
 odd="$tmp/a [0] %d {out}"$'\n'"é.PNG"
 printf 'odd' >"$odd"
@@ -143,7 +198,15 @@ except BlockingIOError:
   sys.exit(0)
 sys.exit(1)'
 [[ $(run bash -c 'ulimit -t') == 40 ]] || fail "CPU time is limited"
+[[ $(run cat /proc/self/oom_score_adj) == 1000 ]] || fail "the sandbox goes first when memory runs out"
 pass "memory, processes and CPU time are limited"
+
+size='import os, sys; fs = os.statvfs(sys.argv[1]); print(fs.f_blocks * fs.f_frsize)'
+[[ $(run python3 -c "$size" /tmp) == 268435456 ]] || fail "the sandbox's /tmp is limited"
+[[ $("$sandbox" --in "$tmp/in.png" --out "$out/f.jpg" --timeout 10 -- python3 -c "$size" /out 2>/dev/null) == 268435456 ]] ||
+  fail "the sandbox's /out is limited"
+(( $(run head -c 300000000 /dev/zero | wc -c) == 268435456 )) || fail "what the decoder prints is limited"
+pass "what the decoder can write is limited"
 
 # Fail closed. The decoder is a host script that leaves a mark if it ever runs
 # outside the sandbox.
@@ -155,7 +218,7 @@ chmod +x "$tmp/bin/"*
 PATH="$tmp/bin:$PATH" expect_status 125 "a sandbox that cannot start reports 125" run decoder
 rm "$tmp/bin/bwrap"
 mkdir "$tmp/tools"
-for tool in bash timeout realpath cat; do ln -s "$(type -P "$tool")" "$tmp/tools/"; done
+for tool in bash timeout realpath head; do ln -s "$(type -P "$tool")" "$tmp/tools/"; done
 PATH="$tmp/bin:$tmp/tools" expect_status 125 "a missing bwrap reports 125" run decoder
 [[ ! -e $tmp/decoded ]] || fail "nothing is decoded when the sandbox cannot start"
 expect_status 125 "a missing input reports 125" "$sandbox" --in "$tmp/none" --timeout 1 -- true

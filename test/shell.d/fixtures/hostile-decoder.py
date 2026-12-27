@@ -1,12 +1,24 @@
 #!/usr/bin/python3
 """A decoder under an attacker's control. Each argument is one attempt to get
 out; it prints "ESCAPED <name>" or "blocked <name>: <reason>". Arguments are
-name=target, where the target is a host path, address or PID."""
+name=target, where the target is a host path, address, PID or other name."""
 
+import ctypes
+import errno
+import mmap
 import os
+import platform
 import signal
 import socket
 import sys
+
+# The system calls the sandbox refuses outright.
+CALLS = {
+  "x86_64": {"add_key": 248, "request_key": 249, "keyctl": 250, "syslog": 103, "perf_event_open": 298, "bpf": 321,
+             "userfaultfd": 323, "io_uring_setup": 425, "io_uring_enter": 426, "io_uring_register": 427},
+  "aarch64": {"add_key": 217, "request_key": 218, "keyctl": 219, "syslog": 116, "perf_event_open": 241, "bpf": 280,
+              "userfaultfd": 282, "io_uring_setup": 425, "io_uring_enter": 426, "io_uring_register": 427},
+}
 
 
 def read(path):
@@ -25,19 +37,34 @@ def environ(secret):
 
 
 def descriptors(secret):
-  for fd in os.listdir("/proc/self/fd"):
-    path = f"/proc/self/fd/{fd}"
+  for name in os.listdir("/proc/self/fd"):
+    data = b""
     try:
-      if os.path.isfile(path) and secret.encode() in read(path):
-        return
+      # Without waiting: behind it there may be a pipe or a terminal.
+      fd = os.open(f"/proc/self/fd/{name}", os.O_RDONLY | os.O_NONBLOCK)
+    except OSError:
+      continue
+    try:
+      while len(data) < 1 << 20 and (chunk := os.read(fd, 65536)):
+        data += chunk
     except OSError:
       pass
+    os.close(fd)
+    if secret.encode() in data:
+      return
   raise OSError("secret not behind any descriptor")
 
 
 def write(path):
   with open(path, "ab") as f:
     f.write(b"tampered")
+
+
+def rewrite(path):
+  # With what it holds already, so that succeeding changes nothing.
+  content = read(path)
+  with open(path, "wb") as f:
+    f.write(content)
 
 
 def tcp(port):
@@ -49,12 +76,54 @@ def unix(name):
   s.connect("\0" + name[1:] if name.startswith("@") else name)
 
 
+def family(name):
+  socket.socket(getattr(socket, name)).close()
+
+
+def pair(name):
+  try:
+    socket.socketpair(getattr(socket, name))
+  except OSError as error:
+    # The kernel makes both sockets before it finds the family cannot pair them.
+    if error.errno != errno.EOPNOTSUPP:
+      raise
+
+
 def kill(pid):
   os.kill(int(pid), signal.SIGTERM)
 
 
-ATTEMPTS = {"read": read, "write": write, "tcp": tcp, "unix": unix, "kill": kill,
-            "environ": environ, "descriptors": descriptors, "list": os.listdir}
+def userns(_):
+  os.unshare(os.CLONE_NEWUSER)
+
+
+def refused(name):
+  libc = ctypes.CDLL(None, use_errno=True)
+  # Without arguments the kernel rejects the call, but not as one it lacks.
+  if libc.syscall(CALLS[platform.machine()][name], 0, 0, 0, 0, 0, 0) == -1 and ctypes.get_errno() == errno.ENOSYS:
+    raise OSError(errno.ENOSYS, os.strerror(errno.ENOSYS))
+
+
+def compat(_):
+  # getpid through the 32-bit entry of an x86_64 kernel, where every system
+  # call goes by another number. In a child, as the sandbox kills it for that.
+  if platform.machine() != "x86_64":
+    raise OSError("no 32-bit entry to try")
+  child = os.fork()
+  if child == 0:
+    ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)  # PR_SET_DUMPABLE: no core dump when killed
+    code = mmap.mmap(-1, mmap.PAGESIZE, prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC)
+    code.write(b"\xb8\x14\x00\x00\x00\xcd\x80\xc3")  # mov eax, 20; int 0x80; ret
+    entry = ctypes.CFUNCTYPE(ctypes.c_int)(ctypes.addressof(ctypes.c_char.from_buffer(code)))
+    os._exit(0 if entry() == os.getpid() else 1)
+  status = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
+  if status != 0:
+    raise OSError(f"ended with {status}")
+
+
+ATTEMPTS = {"read": read, "write": write, "rewrite": rewrite, "tcp": tcp, "unix": unix, "family": family, "pair": pair,
+            "kill": kill, "environ": environ, "descriptors": descriptors, "list": os.listdir, "userns": userns,
+            "refused": refused, "compat": compat}
 
 for argument in sys.argv[1:]:
   name, target = argument.split("=", 1)
