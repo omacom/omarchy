@@ -498,29 +498,26 @@ exit 124
 SH
 chmod +x "$guard_bin/journalctl"
 
-journal_called="$TMPDIR/journal-called"
-for help_arg in -h --help; do
-  status=0
-  rm -f "$journal_called"
-  OMARCHY_PATH="$ROOT" PATH="$guard_bin:$ROOT/bin:$PATH" JOURNAL_CALLED="$journal_called" \
-    "$ROOT/bin/omarchy-crash-watch" "$help_arg" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
-  (( status == 0 )) || fail "crash watch $help_arg exits 0" "exit $status"
-  [[ $(<"$TMPDIR/out") == "Usage: omarchy-crash-watch" ]] ||
-    fail "crash watch $help_arg prints usage to stdout" "$(<"$TMPDIR/out")"
-  [[ ! -s $TMPDIR/err ]] || fail "crash watch $help_arg writes nothing to stderr" "$(<"$TMPDIR/err")"
-  [[ ! -e $journal_called ]] || fail "crash watch $help_arg does not run journalctl"
-done
+check_watch_args() {
+  local expected=$1 status=0
+  shift
 
-for bad_args in "--bogus" "--help bogus"; do
-  read -r -a args <<<"$bad_args"
-  status=0
-  rm -f "$journal_called"
-  OMARCHY_PATH="$ROOT" PATH="$guard_bin:$ROOT/bin:$PATH" JOURNAL_CALLED="$journal_called" \
-    "$ROOT/bin/omarchy-crash-watch" "${args[@]}" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
-  (( status == 1 )) || fail "crash watch $bad_args exits 1" "exit $status"
-  [[ ! -s $TMPDIR/out ]] || fail "crash watch $bad_args writes nothing to stdout" "$(<"$TMPDIR/out")"
-  [[ $(<"$TMPDIR/err") == "Usage: omarchy-crash-watch" ]] ||
-    fail "crash watch $bad_args prints usage to stderr" "$(<"$TMPDIR/err")"
-  [[ ! -e $journal_called ]] || fail "crash watch $bad_args does not run journalctl"
-done
+  OMARCHY_PATH="$ROOT" PATH="$guard_bin:$ROOT/bin:$PATH" JOURNAL_CALLED="$TMPDIR/journal-called" \
+    "$ROOT/bin/omarchy-crash-watch" "$@" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  [[ ! -e $TMPDIR/journal-called ]] || fail "crash watch $* does not run journalctl"
+  (( status == expected )) || fail "crash watch $* exits $expected" "exit $status"
+
+  if (( expected == 0 )); then
+    [[ $(<"$TMPDIR/out") == "Usage: omarchy-crash-watch" && ! -s $TMPDIR/err ]] ||
+      fail "crash watch $* prints usage only to stdout" "stdout=$(<"$TMPDIR/out") stderr=$(<"$TMPDIR/err")"
+  else
+    [[ $(<"$TMPDIR/err") == "Usage: omarchy-crash-watch" && ! -s $TMPDIR/out ]] ||
+      fail "crash watch $* prints usage only to stderr" "stdout=$(<"$TMPDIR/out") stderr=$(<"$TMPDIR/err")"
+  fi
+}
+
+check_watch_args 0 -h
+check_watch_args 0 --help
+check_watch_args 1 --bogus
+check_watch_args 1 --help bogus
 pass "crash watch handles help and rejects unsupported arguments before running journalctl"
