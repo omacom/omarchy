@@ -234,7 +234,7 @@ _omarchy_apply_hardware_quirks() {
     (( matched )) || continue
 
     case $action in
-      modprobe | sysctl | udev)
+      modprobe | sysctl | udev | udev-once)
         if [[ ! $target =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
           echo "Error: invalid hardware quirk target '$target' for '$id'" >&2
           return 1
@@ -242,8 +242,11 @@ _omarchy_apply_hardware_quirks() {
         case $action in
           modprobe) dest="$root_prefix/etc/modprobe.d/$target" ;;
           sysctl) dest="$root_prefix/etc/sysctl.d/$target" ;;
-          udev) dest="$root_prefix/etc/udev/rules.d/$target" ;;
+          udev | udev-once) dest="$root_prefix/etc/udev/rules.d/$target" ;;
         esac
+        if [[ $action == "udev-once" && -f $dest ]]; then
+          continue
+        fi
         written=0
         _omarchy_quirk_write_file "$dest" "$value" written || return 1
         if (( written )); then

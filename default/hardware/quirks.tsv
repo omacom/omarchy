@@ -20,7 +20,7 @@
 
 asus-rog-asusctl	x86	dmi	vendor=ASUSTeK COMPUTER INC.;family=ROG	pkg	-	asusctl
 framework16-qmk-hid-pkg	x86	dmi	vendor=Framework;match=Laptop 16	pkg	-	qmk-hid
-framework16-qmk-hid-udev	x86	dmi	vendor=Framework;match=Laptop 16	udev	50-framework16-qmk-hid.rules	SUBSYSTEM=="hidraw", ATTRS{idVendor}=="32ac", ATTRS{idProduct}=="0012", MODE="0660", TAG+="uaccess"
+framework16-qmk-hid-udev	x86	dmi	vendor=Framework;match=Laptop 16	udev-once	50-framework16-qmk-hid.rules	SUBSYSTEM=="hidraw", ATTRS{idVendor}=="32ac", ATTRS{idProduct}=="0012", MODE="0660", TAG+="uaccess"
 surface-x86-marvell-firmware	x86	dmi	vendor=Microsoft Corporation;match=Surface	pkg	-	linux-firmware-marvell
 asus-z13-touchpad-internal	x86	dmi	vendor=ASUSTeK COMPUTER INC.;family=ROG;match=GZ302	udev	99-omarchy-asus-z13-touchpad.rules	ACTION=="add|change", KERNEL=="event*", ATTRS{idVendor}=="0b05", ATTRS{idProduct}=="1a30", ENV{ID_INPUT_TOUCHPAD}=="1", ENV{ID_INPUT_TOUCHPAD_INTEGRATION}="internal"
 asus-zenbook-14-ux3480qa-audio	aarch64-qualcomm	dmi	UX3480QA	pkg	-	asus-zenbook-14-ux3480qa-audio

@@ -51,7 +51,7 @@ while IFS= read -r raw_line || [[ -n $raw_line ]]; do
   esac
 
   case $action in
-    modprobe | sysctl | udev | cmdline)
+    modprobe | sysctl | udev | udev-once | cmdline)
       (LC_ALL=C; [[ $target =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]) ||
         fail "quirks.tsv line $line_no has invalid target for $action: $target"
       ;;
@@ -109,6 +109,11 @@ run_quirks() {
     PATH="$bin_dir:$ROOT/bin:$PATH" \
     bash -eE -c 'source "$1"' bash "$apply_script"
 }
+
+if (( EUID == 0 )); then
+  skip "fixture root-prefix isolation tests require non-root EUID"
+  exit 0
+fi
 
 # --- 2. Real quirks.tsv on x86 Lenovo Yoga Pro 7 + Intel BE200 ----------------
 
