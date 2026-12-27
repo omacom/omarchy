@@ -3,6 +3,11 @@
 # omarchy:summary=Copy a shipped user config from $OMARCHY_PATH/config into ~/.config (backs up your version).
 # omarchy:args=<config-path>
 
+if (( $# > 1 )); then
+  echo "Usage: omarchy refresh config <config-path>" >&2
+  exit 2
+fi
+
 config_file=${1:-}
 
 if [[ -z $config_file ]]; then

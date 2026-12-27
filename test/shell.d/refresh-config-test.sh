@@ -67,3 +67,21 @@ refuses hypr/..
 refuses /etc/passwd
 
 pass "refresh-config rejects paths escaping .config"
+
+printf -- '-- keep me\n' >"$home/.config/hypr/bindings.lua"
+rm -f "$home/.config/hypr"/bindings.lua.bak.*
+
+for extra in extra-arg --help; do
+  status=0
+  HOME="$home" OMARCHY_PATH="$omarchy_path" "$ROOT/bin/omarchy-refresh-config" hypr/bindings.lua "$extra" >"$tmpdir/out" 2>"$tmpdir/err" || status=$?
+  (( status == 2 )) || fail "refresh-config rejects extra argument ($extra) with exit 2" "status $status: $(cat "$tmpdir/err")"
+  [[ ! -s $tmpdir/out ]] || fail "refresh-config writes nothing to stdout on extra argument ($extra)" "$(cat "$tmpdir/out")"
+  grep -Fqx "Usage: omarchy refresh config <config-path>" "$tmpdir/err" ||
+    fail "refresh-config prints usage to stderr on extra argument ($extra)" "$(cat "$tmpdir/err")"
+  [[ $(cat "$home/.config/hypr/bindings.lua") == "-- keep me" ]] ||
+    fail "refresh-config leaves target untouched on extra argument ($extra)"
+  [[ -z $(find "$home/.config/hypr" -name 'bindings.lua.bak.*' -print -quit) ]] ||
+    fail "refresh-config creates no backup on extra argument ($extra)"
+done
+
+pass "refresh-config rejects extra arguments without touching the target"
