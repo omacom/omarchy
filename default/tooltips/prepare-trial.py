@@ -68,6 +68,11 @@ commons_dir = (kit / 'shell/Commons/qmldir').read_text()
 if 'singleton ToolTipStyle ' not in commons_dir:
   write('shell/Commons/qmldir', commons_dir + '\nsingleton ToolTipStyle 1.0 ToolTipStyle.qml\n')
 
+# Apps the shell launches must not inherit the style selected for it below.
+relative = 'shell/Commons/Util.qml'
+text = (kit / relative).read_text()
+write(relative, text.replace(block(text, '  function childEnvPrefix() {'), block((repo / relative).read_text(), '  function childEnvPrefix() {'), 1))
+
 relative = 'shell/Ui/Button.qml'
 text = (kit / relative).read_text()
 old = block(text, '  PanelToolTip {' if '  PanelToolTip {' in text else '  ToolTip {')
@@ -92,7 +97,10 @@ if 'QT_QUICK_CONTROLS_STYLE=Omarchy' not in text:
   pattern = r'(?m)^([ \t]*)([^\n]*\bQS_DISABLE_FILE_WATCHER=1[^\n]*)$'
   def style_environment(match):
     indent, assignments = match.groups()
-    return (indent + 'QML_IMPORT_PATH="$OMARCHY_PATH/shell/styles${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" \\\n'
+    # Saved first: bash expands each assignment with the earlier ones applied.
+    return (''.join(f'{indent}OMARCHY_CHILD_{name}="${{{name}:-}}" \\\n' for name in
+          ('QML_IMPORT_PATH', 'QT_QUICK_CONTROLS_STYLE', 'QT_QUICK_CONTROLS_FALLBACK_STYLE'))
+        + indent + 'QML_IMPORT_PATH="$OMARCHY_PATH/shell/styles${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" \\\n'
         + indent + 'QT_QUICK_CONTROLS_STYLE=Omarchy QT_QUICK_CONTROLS_FALLBACK_STYLE=Fusion \\\n'
         + indent + assignments)
   text, count = re.subn(pattern, style_environment, text, count=1)

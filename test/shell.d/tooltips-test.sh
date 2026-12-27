@@ -62,3 +62,37 @@ if rg -q 'FAIL |ReferenceError|TypeError|Error:|Binding loop' <<< "$output"; the
   fail "tooltip preferences have no QML errors" "$output"
 fi
 pass "shared tooltip preferences: atomic updates, all hosts, theme restore and invalid input"
+
+# The shell selects its own style through the environment. Run the real launcher
+# and check what an app launched from the shell inherits.
+session=$stage/session
+mkdir -p "$session/shell" "$session/bin"
+ln -s "$ROOT/shell/Ui" "$ROOT/shell/Commons" "$ROOT/shell/styles" "$session/shell/"
+ln -s "$ROOT/default" "$session/default"
+cp "$SHELL_TEST_DIR/fixtures/tooltips/child-env.qml" "$session/shell/shell.qml"
+ln -s "$(command -v "${TOOLTIP_QUICKSHELL:-quickshell}")" "$session/bin/quickshell"
+printf '%s\n' '#!/bin/bash' 'while [[ $1 != "--" ]]; do shift; done' 'shift' 'exec "$@"' > "$session/bin/systemd-cat"
+chmod +x "$session/bin/systemd-cat"
+for caller in unset set; do
+  child_home=$stage/child-$caller
+  mkdir -p "$child_home"
+  vars=(-u QML_IMPORT_PATH -u QT_QUICK_CONTROLS_STYLE -u QT_QUICK_CONTROLS_FALLBACK_STYLE)
+  expected=""
+  if [[ $caller == "set" ]]; then
+    vars=(QML_IMPORT_PATH=/caller/qml QT_QUICK_CONTROLS_STYLE=Fusion QT_QUICK_CONTROLS_FALLBACK_STYLE=Basic)
+    expected=$'QML_IMPORT_PATH=/caller/qml\nQT_QUICK_CONTROLS_FALLBACK_STYLE=Basic\nQT_QUICK_CONTROLS_STYLE=Fusion'
+  fi
+  output=$(env "${vars[@]}" PATH="$session/bin:$PATH" HOME="$child_home" OMARCHY_PATH="$session" QT_QPA_PLATFORM=offscreen \
+    timeout 15 "$ROOT/bin/omarchy-launch-shell" 2>&1) || fail "launcher starts the child environment fixture" "$output"
+  [[ $output == *"SHELL_STYLE Omarchy"* ]] || fail "the launcher selects the shell's style" "$output"
+  for child in detached argv; do
+    for (( waited = 0; waited < 100; waited++ )); do
+      [[ -f $child_home/$child.env ]] && break
+      sleep 0.05
+    done
+    [[ -f $child_home/$child.env ]] || fail "the shell launches a child ($child)" "$output"
+    actual=$(rg '^(OMARCHY_CHILD_\w+|QML_IMPORT_PATH|QT_QUICK_CONTROLS_\w+)=' "$child_home/$child.env" | sort || true)
+    [[ $actual == "$expected" ]] || fail "a launched app gets the caller's Qt Quick style, not the shell's ($child, $caller)" "$actual"
+  done
+done
+pass "launched apps do not inherit the shell's Qt Quick Controls style or import path"

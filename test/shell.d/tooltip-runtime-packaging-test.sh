@@ -35,8 +35,16 @@ with tarfile.open(sys.argv[1], 'w') as archive:
 PY
 python3 "$ROOT/default/tooltips/prepare-trial.py" --source "$ROOT" --installed "$stage/base" \
   --stock-package "$stage/stock.pkg.tar" --runtime "$(command -v quickshell)" --output "$stage/trial" > "$stage/prepare.json"
-rg -Fq 'OMARCHY_STARTUP_BACKGROUND="$startup_background" QS_DISABLE_FILE_WATCHER=1' "$stage/trial/omarchy/bin/omarchy-launch-shell" || fail "base launcher assignments survive"
-rg -q 'QT_QUICK_CONTROLS_STYLE=Omarchy' "$stage/trial/omarchy/bin/omarchy-launch-shell" || fail "base launcher gains style selection"
+# Launchers spread the environment over continued lines differently; what counts
+# is the one command that starts Quickshell.
+launch_command=$(sed -e ':join' -e '/\\$/{N;s/\\\n//;bjoin}' "$stage/trial/omarchy/bin/omarchy-launch-shell" | rg 'systemd-cat .* quickshell ') || fail "trial launcher starts Quickshell"
+for assignment in 'OMARCHY_STARTUP_BACKGROUND="$startup_background"' QS_DISABLE_FILE_WATCHER=1; do
+  [[ $launch_command == *"$assignment "* ]] || fail "base launcher assignments survive" "$launch_command"
+done
+[[ $launch_command == *" QT_QUICK_CONTROLS_STYLE=Omarchy "* ]] || fail "base launcher gains style selection" "$launch_command"
+for name in QML_IMPORT_PATH QT_QUICK_CONTROLS_STYLE QT_QUICK_CONTROLS_FALLBACK_STYLE; do
+  [[ $launch_command == *"OMARCHY_CHILD_$name="* ]] || fail "launcher keeps the caller's $name for launched apps" "$launch_command"
+done
 if rg -q '^import qs\.Commons' "$stage/trial/module/Omarchy/Kit/Commons/"*.qml; then
   fail "private provider has no consumer namespace imports"
 fi
