@@ -336,6 +336,12 @@ omarchy_prompt_identity() {
 # Lowercase letters and digits, every other run of characters one dash, none at
 # either end: "Dell Inc." is "dell-inc".
 omarchy_hostname_slug() {
+  # `${1,,}` and sed both follow the session locale. A Turkish one lowercases I to a
+  # dotless i, which sed then treats as a non-alphanumeric and turns into a dash, so
+  # "IdeaPad" became "deapad". Export the pin: Bash only re-reads its locale when an
+  # exported locale variable changes, and sed needs it too. `local` keeps it from
+  # leaking into the shell that sourced this file.
+  local -x LC_ALL=C
   sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' <<<"${1,,}"
 }
 
@@ -348,6 +354,11 @@ omarchy_hostname_slug() {
 omarchy_hardware_name() {
   local dmi=${OMARCHY_DMI_DIR:-/sys/class/dmi/id} tree=${OMARCHY_DEVICE_TREE_MODEL:-/proc/device-tree/model}
   local vendor="" model="" maker first words
+  # The `${vendor,,}`/`${model,,}` comparisons below follow the session locale, so an
+  # all-caps firmware placeholder like "TO BE FILLED BY O.E.M." stopped matching
+  # `*"to be filled"*` under Turkish and leaked into the hostname as "to bef".
+  # Exported and function-scoped for the same reasons as in omarchy_hostname_slug.
+  local -x LC_ALL=C
 
   if [[ -r $dmi/sys_vendor ]]; then
     vendor=$(<"$dmi/sys_vendor")
