@@ -44,7 +44,7 @@ Run `omarchy-restart-shell` after making changes to QML files.
 
 ## Keeping state current without polling
 
-The shell runs all day on battery. The built-in bar creates a `BarPanel` for each screen in `Quickshell.screens`. A widget can have an instance on each monitor and be recreated when its screen is removed and added again. A `Timer`, `Process`, or network fetch in a widget can duplicate work and contend for shared locks. Don't poll for state that only changes through known events. Pick the first of these that fits:
+The shell runs all day on battery. The built-in bar creates a `BarPanel` for each named screen in `Quickshell.screens` with positive width and height, except Hyprland’s `FALLBACK` output. A widget can have an instance on each monitor and be recreated when its screen is removed and added again. A `Timer`, `Process`, or network fetch in a widget can duplicate work and contend for shared locks. Don't poll for state that only changes through known events. Pick the first of these that fits:
 
 - A native Quickshell service that signals on change: `UPower` and `PowerProfiles` (`Quickshell.Services.UPower`), `Hyprland` and each workspace's `lastIpcObject`, `Pipewire`, `Mpris`, `SystemTray`, `Notifications`, and `Networking` (`Quickshell.Networking`). When `Networking.connectivity` becomes `NetworkConnectivity.Full`, refetch only if the last check is missing, failed, or stale. If a check is already running, wait for its result and retry only if a fresh check is still needed.
 - An event stream the shell already runs, such as the Hyprland IPC events or the long-running `pactl subscribe` in `Commons/PulseAudio.qml`. Extend it rather than starting a second one.
