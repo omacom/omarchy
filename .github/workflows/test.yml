@@ -168,7 +168,7 @@ jobs:
                   cargo test --locked
                   cargo build --release --locked
                   mkdir -p build
-                  cp -f "target/release/${name}" "build/${name}-core"
+                  cp -f "target/release/${name}-core" "build/${name}-core"
                 )
               done
             '
