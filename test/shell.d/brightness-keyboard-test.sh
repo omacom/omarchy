@@ -74,7 +74,47 @@ run_kbd restore
 [[ $(<"$level_file") == "1" ]] || fail "restore preserves newer non-zero brightness level"
 [[ ! -e "$state_home/omarchy/brightness-keyboard-dell::kbd_backlight" ]] || fail "saved state file should be cleared when keys are already lit"
 
-# 4. autostart runs restore on login
-grep -q 'omarchy-brightness-keyboard restore' "$ROOT/default/hypr/autostart.lua" || fail "autostart.lua should restore keyboard backlight on login"
+# 4. autostart runs restore on login and restores the saved level
+printf '2\n' >"$level_file"
+run_kbd off
+[[ $(<"$level_file") == "0" ]] || fail "off blanks the keyboard backlight before login restore test"
+rm -rf "${runtime_dir:?}"/*
+mkdir -p "$test_tmp/home"
+
+PATH="$mock_bin:$ROOT/bin:$PATH" \
+  HOME="$test_tmp/home" \
+  OMARCHY_PATH="$ROOT" \
+  OMARCHY_LEDS_DIR="$leds_dir" \
+  XDG_STATE_HOME="$state_home" \
+  XDG_RUNTIME_DIR="$runtime_dir" \
+  LEVEL_FILE="$level_file" \
+  CALL_LOG="$call_log" \
+  lua - <<'LUA' || fail "autostart.lua should restore keyboard backlight on login"
+local handlers = {}
+local ran = {}
+
+hl = {
+  on = function(event, fn) handlers[event] = fn end,
+  exec_cmd = function(cmd)
+    ran[cmd] = true
+    if cmd == "omarchy-brightness-keyboard restore" then
+      assert(os.execute("bash " .. os.getenv("OMARCHY_PATH") .. "/bin/" .. cmd), "failed to execute " .. cmd)
+    end
+  end,
+}
+
+o = {
+  launch = function(cmd) return cmd end,
+  cloud = function() return false end,
+}
+
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/autostart.lua")
+assert(handlers["hyprland.start"], "autostart.lua did not register hyprland.start")
+handlers["hyprland.start"]()
+assert(ran["omarchy-brightness-keyboard restore"], "hyprland.start did not run omarchy-brightness-keyboard restore")
+LUA
+
+[[ $(<"$level_file") == "2" ]] || fail "autostart login restore brings back saved keyboard backlight level"
+[[ ! -e "$state_home/omarchy/brightness-keyboard-dell::kbd_backlight" ]] || fail "saved state file should be removed after autostart login restore"
 
 pass "keyboard backlight state persists across reboot and preserves newer lit levels"
