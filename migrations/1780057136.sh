@@ -5,10 +5,24 @@ foot_config="$HOME/.config/foot/foot.ini"
 ghostty_config="$HOME/.config/ghostty/config"
 kitty_config="$HOME/.config/kitty/kitty.conf"
 
+# A read-only, externally managed config must not hold back later migrations:
+# sed --follow-symlinks -i stages a temp file beside the resolved target, and
+# appending needs a writable target. Skip the edit with a warning instead,
+# like omarchy-config-replace does.
+editable_config() {
+  local target
+  target=$(realpath -e -- "$1")
+  if [[ ! -w $target || ! -w $(dirname "$target") ]]; then
+    echo "Left read-only config unchanged, apply the change where it is managed: $1" >&2
+    return 1
+  fi
+}
+
 ensure_alacritty_shift_return() {
   local config="$1"
 
   [[ -f $config ]] || return 0
+  editable_config "$config" || return 0
 
   if grep -q 'key = "Return", mods = "Shift", chars = "\\u001B\\r"' "$config"; then
     sed --follow-symlinks -i 's/{ key = "Return", mods = "Shift", chars = "\\u001B\\r" }/{ key = "Return", mods = "Shift", chars = "\\u001B[13;2u" }/' "$config"
@@ -30,7 +44,10 @@ ensure_ghostty_binding() {
   local comment="$4"
   local key_regex
 
+  key_regex=$(printf '%s\n' "$key" | sed 's/[][\\.^$*+?{}|()\/]/\\&/g')
+
   [[ -f $config ]] || return 0
+  editable_config "$config" || return 0
 
   key_regex=$(printf '%s\n' "$key" | sed 's/[][\\.^$*+?{}|()\/]/\\&/g')
 
@@ -54,6 +71,7 @@ ensure_kitty_binding() {
   local tmp
 
   [[ -f $config ]] || return 0
+  editable_config "$config" || return 0
 
   key_regex=$(printf '%s\n' "$key" | sed 's/[][\\.^$*+?{}|()\/]/\\&/g')
 
@@ -104,6 +122,7 @@ ensure_foot_text_binding() {
   local tmp
 
   [[ -f $config ]] || return 0
+  editable_config "$config" || return 0
 
   if grep -qF "$sequence=" "$config"; then
     tmp=$(mktemp)

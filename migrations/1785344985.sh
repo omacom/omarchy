@@ -44,7 +44,14 @@ if [[ -s $config_file ]]; then
     else
       .bar.layout.right |= insert_after("omarchy.tray"; { id: "omarchy.agents" })
     end
-  ' "$config_file" >"$tmp" || { rm -f "$tmp"; exit 1; }
+  ' "$config_file" >"$tmp" || {
+    rm -f "$tmp"
+    # The shell warns and falls back to defaults on invalid JSON
+    # (shell.qml applyShellConfig); a migration must not hold back the
+    # rest of the update queue behind the same file.
+    echo "Warning: unreadable JSON in $config_file, leaving it unchanged" >&2
+    exit 0
+  }
   if ! jq -e --slurpfile new "$tmp" '. == $new[0]' "$config_file" >/dev/null; then
     omarchy-config-replace "$tmp" "$config_file" || { rm -f "$tmp"; exit 1; }
   fi
