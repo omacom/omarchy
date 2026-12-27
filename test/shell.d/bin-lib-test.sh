@@ -311,6 +311,24 @@ for lang in en da ru fa; do
 done
 pass "i18n.sh has 100% parity with bin/omarchy-i18n across en, da, ru, and fa"
 
+# Regression: _omarchy_i18n_plural_category must exit 0 under set -euo pipefail
+# when count=0, 10, or 100 (where n, n%10, or n%100 evaluates to 0).
+echo "en" >"$lang_file"
+bash -euo pipefail -c '
+  export OMARCHY_PATH="$1"
+  export OMARCHY_LANGUAGE_FILE="$2"
+  source "$1/default/lib/i18n.sh"
+  omarchy_i18n_load
+  out0=$(omarchy_i18n --count 0 about.days 0)
+  out10=$(omarchy_i18n --count 10 about.days 10)
+  out100=$(omarchy_i18n --count 100 about.days 100)
+  omarchy_i18n -v v0 --count 0 about.days 0
+  omarchy_i18n -v v10 --count 10 about.days 10
+  omarchy_i18n -v v100 --count 100 about.days 100
+  [[ $out0 == "$v0" && $out10 == "$v10" && $out100 == "$v100" && -n $out0 && -n $out10 && -n $out100 ]]
+' _ "$ROOT" "$lang_file" || fail "omarchy_i18n --count 0/10/100 exits 0 under set -euo pipefail"
+pass "omarchy_i18n --count 0/10/100 exits 0 under set -euo pipefail"
+
 # =============================================================================
 # 3. bin/omarchy single-file vs batch metadata parser parity
 # =============================================================================

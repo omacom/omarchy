@@ -131,11 +131,10 @@ omarchy_i18n_load() {
 _omarchy_i18n_plural_category() {
   local code="$1"
   local count="$2"
-  local n n10 n100 millions=0
-
-  (( n = count < 0 ? -count : count ))
-  (( n10 = n % 10 ))
-  (( n100 = n % 100 ))
+  local n=$(( count < 0 ? -count : count ))
+  local n10=$(( n % 10 ))
+  local n100=$(( n % 100 ))
+  local millions=0
   if (( n != 0 && n % 1000000 == 0 )); then
     millions=1
   fi
