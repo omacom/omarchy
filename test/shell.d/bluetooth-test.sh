@@ -312,6 +312,39 @@ def write_s(name, value):
     with open(os.path.join(state, name), "w", encoding="utf-8") as fh:
         fh.write(value + "\n")
 
+if not args:
+    in_scan_menu = False
+    transport = "auto"
+    while True:
+        raw_line = sys.stdin.readline()
+        if not raw_line:
+            break
+        line = raw_line.strip()
+        if not line:
+            continue
+        with open(os.path.join(state, "bt.log"), "a", encoding="utf-8") as log:
+            log.write(f"bluetoothctl:stdin {line}\n")
+        if line == "menu scan":
+            in_scan_menu = True
+        elif line == "back":
+            in_scan_menu = False
+        elif in_scan_menu and line.startswith("transport "):
+            transport = line.split(None, 1)[1].strip()
+        elif line == "scan on":
+            if transport == "bredr":
+                if read_s("bose_present", "no") == "yes":
+                    write_s("bose_bredr_seen", "yes")
+                    write_s("bose_removed", "no")
+                if read_s("keymissing_present", "no") == "yes":
+                    write_s("keymissing_bredr_seen", "yes")
+                    write_s("keymissing_removed", "no")
+            print("Discovery started", flush=True)
+        elif line == "scan off":
+            print("Discovery stopped", flush=True)
+        elif line == "quit":
+            break
+    raise SystemExit(0)
+
 cmd = []
 i = 0
 while i < len(args):
@@ -357,6 +390,30 @@ if cmd[:1] == ["devices"]:
         print("Device AA:BB:CC:DD:EE:03 JBL Go 3")
     if not filt:
         print("Device AA:BB:CC:DD:EE:04 AA-BB-CC-DD-EE-04")
+    if read_s("bose_present", "no") == "yes" and read_s("bose_removed", "no") != "yes":
+        if (
+            not filt
+            or (filt == "Connected" and read_s("bose_connected", "no") == "yes")
+            or (filt == "Paired" and read_s("bose_paired", "no") == "yes")
+            or (filt == "Trusted" and read_s("bose_trusted", "no") == "yes")
+        ):
+            print("Device AA:BB:CC:DD:EE:05 Bose QC Earbuds")
+    if read_s("keymissing_present", "no") == "yes" and read_s("keymissing_removed", "no") != "yes":
+        if (
+            not filt
+            or (filt == "Connected" and read_s("keymissing_connected", "no") == "yes")
+            or (filt == "Paired" and read_s("keymissing_paired", "no") == "yes")
+            or (filt == "Trusted" and read_s("keymissing_trusted", "no") == "yes")
+        ):
+            print("Device AA:BB:CC:DD:EE:06 Pixel Buds Pro")
+    if read_s("leonly_present", "no") == "yes" and read_s("leonly_removed", "no") != "yes":
+        if (
+            not filt
+            or (filt == "Connected" and read_s("leonly_connected", "no") == "yes")
+            or (filt == "Paired" and read_s("leonly_paired", "no") == "yes")
+            or (filt == "Trusted" and read_s("leonly_trusted", "no") == "yes")
+        ):
+            print("Device AA:BB:CC:DD:EE:07 Fast Pair Tag")
     raise SystemExit(0)
 
 if cmd[:1] == ["info"] and len(cmd) >= 2:
@@ -401,6 +458,53 @@ if cmd[:1] == ["info"] and len(cmd) >= 2:
         print("\tTrusted: no")
         print("\tConnected: no")
         raise SystemExit(0)
+    if mac == "AA:BB:CC:DD:EE:05" and read_s("bose_present", "no") == "yes" and read_s("bose_removed", "no") != "yes":
+        print("Device AA:BB:CC:DD:EE:05 (public)")
+        print("\tName: Bose QC Earbuds")
+        print("\tAlias: Bose QC Earbuds")
+        print("\tIcon: audio-headset")
+        if read_s("bose_bredr_seen", "no") == "yes":
+            print("\tClass: 0x00240404")
+        print(f"\tPaired: {read_s('bose_paired', 'no')}")
+        print(f"\tTrusted: {read_s('bose_trusted', 'no')}")
+        print(f"\tConnected: {read_s('bose_connected', 'no')}")
+        print(f"\tLE.Paired: {read_s('bose_le_paired', 'no')}")
+        print(f"\tLE.Connected: {read_s('bose_le_connected', 'no')}")
+        print(f"\tBREDR.Paired: {read_s('bose_bredr_paired', 'no')}")
+        print(f"\tBREDR.Connected: {read_s('bose_bredr_connected', 'no')}")
+        print("\tUUID: Google (0000fe2c-0000-1000-8000-00805f9b34fb)")
+        if read_s("bose_bredr_seen", "no") == "yes" and read_s("bose_le_only_pair", "no") != "yes":
+            print("\tUUID: Audio Sink (0000110b-0000-1000-8000-00805f9b34fb)")
+            print("\tUUID: Handsfree (0000111e-0000-1000-8000-00805f9b34fb)")
+        raise SystemExit(0)
+    if mac == "AA:BB:CC:DD:EE:06" and read_s("keymissing_present", "no") == "yes" and read_s("keymissing_removed", "no") != "yes":
+        print("Device AA:BB:CC:DD:EE:06 (public)")
+        print("\tName: Pixel Buds Pro")
+        print("\tAlias: Pixel Buds Pro")
+        print("\tIcon: audio-headset")
+        if read_s("keymissing_bredr_seen", "no") == "yes":
+            print("\tClass: 0x00240404")
+        print(f"\tPaired: {read_s('keymissing_paired', 'no')}")
+        print(f"\tTrusted: {read_s('keymissing_trusted', 'no')}")
+        print(f"\tConnected: {read_s('keymissing_connected', 'no')}")
+        print(f"\tLE.Paired: {read_s('keymissing_le_paired', 'no')}")
+        print(f"\tLE.Connected: {read_s('keymissing_le_connected', 'no')}")
+        print(f"\tBREDR.Paired: {read_s('keymissing_bredr_paired', 'no')}")
+        print(f"\tBREDR.Connected: {read_s('keymissing_bredr_connected', 'no')}")
+        if read_s("keymissing_bredr_seen", "no") == "yes":
+            print("\tUUID: Audio Sink (0000110b-0000-1000-8000-00805f9b34fb)")
+        raise SystemExit(0)
+    if mac == "AA:BB:CC:DD:EE:07" and read_s("leonly_present", "no") == "yes" and read_s("leonly_removed", "no") != "yes":
+        print("Device AA:BB:CC:DD:EE:07 (random)")
+        print("\tName: Fast Pair Tag")
+        print("\tAlias: Fast Pair Tag")
+        print(f"\tPaired: {read_s('leonly_paired', 'no')}")
+        print(f"\tTrusted: {read_s('leonly_trusted', 'no')}")
+        print(f"\tConnected: {read_s('leonly_connected', 'no')}")
+        print(f"\tLE.Paired: {read_s('leonly_paired', 'no')}")
+        print(f"\tLE.Connected: {read_s('leonly_connected', 'no')}")
+        print("\tUUID: Google (0000fe2c-0000-1000-8000-00805f9b34fb)")
+        raise SystemExit(0)
     print(f"Device {mac} not available")
     raise SystemExit(1)
 
@@ -412,16 +516,47 @@ if cmd[:2] == ["scan", "on"]:
     raise SystemExit(0)
 
 if cmd[:1] == ["pair"] and len(cmd) >= 2:
-    if cmd[1].upper() == "AA:BB:CC:DD:EE:03":
+    mac = cmd[1].upper()
+    if mac == "AA:BB:CC:DD:EE:03":
         write_s("speaker_paired", "yes")
+    elif mac == "AA:BB:CC:DD:EE:05":
+        write_s("bose_paired", "yes")
+        if read_s("bose_force_le_once", "no") == "yes":
+            write_s("bose_force_le_once", "no")
+            write_s("bose_le_only_pair", "yes")
+            write_s("bose_le_paired", "yes")
+            write_s("bose_bredr_paired", "no")
+        elif read_s("bose_bredr_seen", "no") == "yes":
+            write_s("bose_le_only_pair", "no")
+            write_s("bose_bredr_paired", "yes")
+        else:
+            write_s("bose_le_only_pair", "yes")
+            write_s("bose_le_paired", "yes")
+            write_s("bose_bredr_paired", "no")
+    elif mac == "AA:BB:CC:DD:EE:06":
+        write_s("keymissing_paired", "yes")
+        if read_s("keymissing_bredr_seen", "no") == "yes":
+            write_s("keymissing_bredr_paired", "yes")
+        else:
+            write_s("keymissing_le_paired", "yes")
+            write_s("keymissing_bredr_paired", "no")
+    elif mac == "AA:BB:CC:DD:EE:07":
+        write_s("leonly_paired", "yes")
     raise SystemExit(0)
 
 if cmd[:1] == ["trust"] and len(cmd) >= 2:
     if os.environ.get("TEST_FAIL_TRUST") == "1":
         print("Failed to set trust: org.bluez.Error.Failed")
         raise SystemExit(1)
-    if cmd[1].upper() == "AA:BB:CC:DD:EE:03":
+    mac = cmd[1].upper()
+    if mac == "AA:BB:CC:DD:EE:03":
         write_s("speaker_trusted", "yes")
+    elif mac == "AA:BB:CC:DD:EE:05":
+        write_s("bose_trusted", "yes")
+    elif mac == "AA:BB:CC:DD:EE:06":
+        write_s("keymissing_trusted", "yes")
+    elif mac == "AA:BB:CC:DD:EE:07":
+        write_s("leonly_trusted", "yes")
     raise SystemExit(0)
 
 if cmd[:1] == ["untrust"] and len(cmd) >= 2:
@@ -442,6 +577,22 @@ if cmd[:1] == ["connect"] and len(cmd) >= 2:
         write_s("mouse_connected", "yes")
     elif mac == "AA:BB:CC:DD:EE:03":
         write_s("speaker_connected", "yes")
+    elif mac == "AA:BB:CC:DD:EE:05":
+        if read_s("bose_bredr_paired", "no") == "yes":
+            write_s("bose_connected", "yes")
+            write_s("bose_bredr_connected", "yes")
+        else:
+            write_s("bose_connected", "yes")
+            write_s("bose_le_connected", "yes")
+            write_s("bose_bredr_connected", "no")
+    elif mac == "AA:BB:CC:DD:EE:06":
+        if read_s("keymissing_bredr_paired", "no") != "yes":
+            print("Failed to connect: org.bluez.Error.Failed br-connection-key-missing")
+            raise SystemExit(1)
+        write_s("keymissing_connected", "yes")
+        write_s("keymissing_bredr_connected", "yes")
+    elif mac == "AA:BB:CC:DD:EE:07":
+        write_s("leonly_connected", "yes")
     raise SystemExit(0)
 
 if cmd[:1] == ["disconnect"] and len(cmd) >= 2:
@@ -452,11 +603,48 @@ if cmd[:1] == ["disconnect"] and len(cmd) >= 2:
         write_s("mouse_connected", "no")
     elif mac == "AA:BB:CC:DD:EE:03":
         write_s("speaker_connected", "no")
+    elif mac == "AA:BB:CC:DD:EE:05":
+        write_s("bose_connected", "no")
+        write_s("bose_le_connected", "no")
+        write_s("bose_bredr_connected", "no")
+    elif mac == "AA:BB:CC:DD:EE:06":
+        write_s("keymissing_connected", "no")
+        write_s("keymissing_le_connected", "no")
+        write_s("keymissing_bredr_connected", "no")
+    elif mac == "AA:BB:CC:DD:EE:07":
+        write_s("leonly_connected", "no")
     raise SystemExit(0)
 
 if cmd[:1] == ["remove"] and len(cmd) >= 2:
-    if cmd[1].upper() == "AA:BB:CC:DD:EE:02":
+    mac = cmd[1].upper()
+    if mac == "AA:BB:CC:DD:EE:02":
         write_s("mouse_present", "no")
+    elif mac == "AA:BB:CC:DD:EE:05":
+        write_s("bose_removed", "yes")
+        write_s("bose_paired", "no")
+        write_s("bose_trusted", "no")
+        write_s("bose_connected", "no")
+        write_s("bose_le_paired", "no")
+        write_s("bose_le_connected", "no")
+        write_s("bose_bredr_paired", "no")
+        write_s("bose_bredr_connected", "no")
+        write_s("bose_bredr_seen", "no")
+        write_s("bose_le_only_pair", "no")
+    elif mac == "AA:BB:CC:DD:EE:06":
+        write_s("keymissing_removed", "yes")
+        write_s("keymissing_paired", "no")
+        write_s("keymissing_trusted", "no")
+        write_s("keymissing_connected", "no")
+        write_s("keymissing_le_paired", "no")
+        write_s("keymissing_le_connected", "no")
+        write_s("keymissing_bredr_paired", "no")
+        write_s("keymissing_bredr_connected", "no")
+        write_s("keymissing_bredr_seen", "no")
+    elif mac == "AA:BB:CC:DD:EE:07":
+        write_s("leonly_removed", "yes")
+        write_s("leonly_paired", "no")
+        write_s("leonly_trusted", "no")
+        write_s("leonly_connected", "no")
     raise SystemExit(0)
 
 raise SystemExit(0)
@@ -499,7 +687,9 @@ chmod +x "$cli_tmp/bin/bluetoothctl" "$cli_tmp/bin/rfkill" "$cli_tmp/bin/systemc
 
 bt_cli() {
   PATH="$cli_tmp/bin:$ROOT/bin:$PATH" TEST_STATE_DIR="$BT_STATE_DIR" \
-    OMARCHY_BLUETOOTH_POWER_WAIT_SECONDS=0 "$ROOT/bin/omarchy-bluetooth" "$@"
+    OMARCHY_BLUETOOTH_POWER_WAIT_SECONDS=0 \
+    OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS="${OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS:-0.2}" \
+    "$ROOT/bin/omarchy-bluetooth" "$@"
 }
 
 out=$(bt_cli status --json)
@@ -572,6 +762,8 @@ assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, 
 PY
 grep -q "bluetoothctl trust AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "pair trusts device"
 grep -q "bluetoothctl --timeout 20 connect AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "pair connects device"
+! grep -q "bluetoothctl:stdin transport bredr" "$BT_STATE_DIR/bt.log" || fail "normal non-Fast-Pair device skips BR/EDR rescan"
+! grep -q "remove AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "normal non-Fast-Pair device skips remove"
 pass "bluetooth CLI pair pairs, trusts, and connects a device resolved by name"
 
 out=$(bt_cli untrust "JBL Go 3" --json)
@@ -662,3 +854,114 @@ grep -qx "systemctl --user start bt-agent.service" "$BT_STATE_DIR/bt.log" || fai
 [[ -z $(bt_cli start) ]] || fail "bluetooth start is quiet without --json"
 [[ -z $(bt_cli off) ]] || fail "bluetooth off is quiet without --json"
 pass "bluetooth CLI start/stop manages bluetooth.service, stays quiet without --json, and status does not wake a stopped daemon"
+
+# Dual-mode Fast Pair earbuds initially discovered via BLE-only (0000fe2c) must
+# be discovered over BR/EDR before pairing so Classic audio profiles come up.
+printf 'yes\n' >"$BT_STATE_DIR/powered"
+printf 'yes\n' >"$BT_STATE_DIR/bose_present"
+printf 'no\n' >"$BT_STATE_DIR/bose_removed"
+printf 'no\n' >"$BT_STATE_DIR/bose_bredr_seen"
+printf 'no\n' >"$BT_STATE_DIR/bose_paired"
+printf 'no\n' >"$BT_STATE_DIR/bose_trusted"
+printf 'no\n' >"$BT_STATE_DIR/bose_connected"
+printf 'no\n' >"$BT_STATE_DIR/bose_le_paired"
+printf 'no\n' >"$BT_STATE_DIR/bose_le_connected"
+printf 'no\n' >"$BT_STATE_DIR/bose_bredr_paired"
+printf 'no\n' >"$BT_STATE_DIR/bose_bredr_connected"
+printf 'no\n' >"$BT_STATE_DIR/bose_le_only_pair"
+printf 'no\n' >"$BT_STATE_DIR/bose_force_le_once"
+
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli pair "Bose QC Earbuds" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, d
+assert "Audio Sink" in d["profiles"], d
+PY
+grep -qx "bluetoothctl:stdin menu scan" "$BT_STATE_DIR/bt.log" || fail "Fast Pair pairing enters scan menu" "$(cat "$BT_STATE_DIR/bt.log")"
+grep -qx "bluetoothctl:stdin transport bredr" "$BT_STATE_DIR/bt.log" || fail "Fast Pair pairing sets BR/EDR transport" "$(cat "$BT_STATE_DIR/bt.log")"
+grep -qx "bluetoothctl:stdin scan on" "$BT_STATE_DIR/bt.log" || fail "Fast Pair pairing scans over BR/EDR" "$(cat "$BT_STATE_DIR/bt.log")"
+grep -qx "bluetoothctl:stdin scan off" "$BT_STATE_DIR/bt.log" || fail "Fast Pair pairing stops BR/EDR scan" "$(cat "$BT_STATE_DIR/bt.log")"
+pass "bluetooth CLI pair discovers dual-mode Fast Pair earbuds over BR/EDR for Classic audio"
+
+# If BlueZ still pairs a Fast Pair device over LE-only without Classic audio,
+# pair removes the LE-only bond, re-discovers over BR/EDR, and connects Classic.
+printf 'no\n' >"$BT_STATE_DIR/bose_removed"
+printf 'no\n' >"$BT_STATE_DIR/bose_bredr_seen"
+printf 'no\n' >"$BT_STATE_DIR/bose_paired"
+printf 'no\n' >"$BT_STATE_DIR/bose_trusted"
+printf 'no\n' >"$BT_STATE_DIR/bose_connected"
+printf 'no\n' >"$BT_STATE_DIR/bose_le_paired"
+printf 'no\n' >"$BT_STATE_DIR/bose_le_connected"
+printf 'no\n' >"$BT_STATE_DIR/bose_bredr_paired"
+printf 'no\n' >"$BT_STATE_DIR/bose_bredr_connected"
+printf 'no\n' >"$BT_STATE_DIR/bose_le_only_pair"
+printf 'yes\n' >"$BT_STATE_DIR/bose_force_le_once"
+
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli pair "Bose QC Earbuds" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, d
+assert "Audio Sink" in d["profiles"], d
+PY
+grep -q "bluetoothctl --timeout 10 remove AA:BB:CC:DD:EE:05" "$BT_STATE_DIR/bt.log" || fail "LE-only Fast Pair recovery removes stale bond" "$(cat "$BT_STATE_DIR/bt.log")"
+pass "bluetooth CLI pair recovers when a Fast Pair device initially connects LE-only"
+
+# When connect fails with br-connection-key-missing, pair removes the LE-only
+# pairing, re-discovers over transport bredr, pairs, trusts, and connects.
+printf 'yes\n' >"$BT_STATE_DIR/keymissing_present"
+printf 'no\n' >"$BT_STATE_DIR/keymissing_removed"
+printf 'no\n' >"$BT_STATE_DIR/keymissing_bredr_seen"
+printf 'no\n' >"$BT_STATE_DIR/keymissing_paired"
+printf 'no\n' >"$BT_STATE_DIR/keymissing_trusted"
+printf 'no\n' >"$BT_STATE_DIR/keymissing_connected"
+printf 'no\n' >"$BT_STATE_DIR/keymissing_le_paired"
+printf 'no\n' >"$BT_STATE_DIR/keymissing_le_connected"
+printf 'no\n' >"$BT_STATE_DIR/keymissing_bredr_paired"
+printf 'no\n' >"$BT_STATE_DIR/keymissing_bredr_connected"
+
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli pair "Pixel Buds Pro" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, d
+assert "Audio Sink" in d["profiles"], d
+PY
+grep -q "bluetoothctl --timeout 10 remove AA:BB:CC:DD:EE:06" "$BT_STATE_DIR/bt.log" || fail "br-connection-key-missing recovery removes LE-only pairing" "$(cat "$BT_STATE_DIR/bt.log")"
+grep -qx "bluetoothctl:stdin transport bredr" "$BT_STATE_DIR/bt.log" || fail "br-connection-key-missing recovery scans over BR/EDR" "$(cat "$BT_STATE_DIR/bt.log")"
+pass "bluetooth CLI pair recovers from br-connection-key-missing by re-pairing over BR/EDR"
+
+# A pure LE-only Fast Pair device that does not answer BR/EDR discovery must
+# fall back cleanly to normal LE pairing without removing the device record.
+printf 'yes\n' >"$BT_STATE_DIR/leonly_present"
+printf 'no\n' >"$BT_STATE_DIR/leonly_removed"
+printf 'no\n' >"$BT_STATE_DIR/leonly_paired"
+printf 'no\n' >"$BT_STATE_DIR/leonly_trusted"
+printf 'no\n' >"$BT_STATE_DIR/leonly_connected"
+
+: >"$BT_STATE_DIR/bt.log"
+out=$(OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS=0.1 bt_cli pair "Fast Pair Tag" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, d
+PY
+grep -qx "bluetoothctl:stdin transport bredr" "$BT_STATE_DIR/bt.log" || fail "LE-only Fast Pair device tries BR/EDR scan first" "$(cat "$BT_STATE_DIR/bt.log")"
+! grep -q "remove AA:BB:CC:DD:EE:07" "$BT_STATE_DIR/bt.log" || fail "LE-only Fast Pair fallback does not remove the device" "$(cat "$BT_STATE_DIR/bt.log")"
+
+# Re-running pair on an already-paired pure LE-only Fast Pair tag must probe
+# BR/EDR before removing and keep the LE pairing intact when BR/EDR is absent.
+: >"$BT_STATE_DIR/bt.log"
+out=$(OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS=0.1 bt_cli pair "Fast Pair Tag" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, d
+PY
+grep -qx "bluetoothctl:stdin transport bredr" "$BT_STATE_DIR/bt.log" || fail "already-paired LE-only Fast Pair device probes BR/EDR before deciding" "$(cat "$BT_STATE_DIR/bt.log")"
+! grep -q "remove AA:BB:CC:DD:EE:07" "$BT_STATE_DIR/bt.log" || fail "already-paired LE-only Fast Pair device is not removed when BR/EDR is absent" "$(cat "$BT_STATE_DIR/bt.log")"
+pass "bluetooth CLI pair falls back cleanly for LE-only Fast Pair devices without BR/EDR"
