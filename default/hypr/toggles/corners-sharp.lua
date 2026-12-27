@@ -3,4 +3,9 @@ hl.config({
   decoration = {
     rounding = 0,
   },
+  group = {
+    groupbar = {
+      gradient_rounding = 0,
+    },
+  },
 })
