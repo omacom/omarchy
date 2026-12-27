@@ -175,9 +175,16 @@ impl<'a> Parser<'a> {
         if self.pos + 4 > self.bytes.len() {
             return Err("truncated unicode escape".to_string());
         }
-        let slice = &self.src[self.pos..self.pos + 4];
-        let val = u16::from_str_radix(slice, 16)
-            .map_err(|_| format!("invalid unicode escape \\u{slice}"))?;
+        let mut val: u16 = 0;
+        for &b in &self.bytes[self.pos..self.pos + 4] {
+            let digit = match b {
+                b'0'..=b'9' => (b - b'0') as u16,
+                b'a'..=b'f' => (b - b'a' + 10) as u16,
+                b'A'..=b'F' => (b - b'A' + 10) as u16,
+                _ => return Err(format!("invalid unicode escape at byte {}", self.pos)),
+            };
+            val = (val << 4) | digit;
+        }
         self.pos += 4;
         Ok(val)
     }
@@ -337,6 +344,16 @@ mod tests {
         assert!(parse("\"unterminated").is_err());
         assert!(parse("\"\\uD800\"").is_err());
         assert!(parse("123 trailing").is_err());
+    }
+
+    #[test]
+    fn rejects_malformed_unicode_escape_with_multibyte_text_without_panicking() {
+        // 4 bytes after \u land inside a multibyte UTF-8 character.
+        assert!(parse(r#""\u12🚀""#).is_err());
+        assert!(parse(r#""\u12æ""#).is_err());
+        assert!(parse(r#""\u1日本語""#).is_err());
+        assert!(parse(r#""\uD83D\u12🚀""#).is_err());
+        assert!(parse(r#"{"bad": "\u12🚀"}"#).is_err());
     }
 
     #[test]

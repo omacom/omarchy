@@ -170,6 +170,47 @@ grep -q 'sudo' "$log_file" || fail "dev link completes when packaged fallback co
   fail "checkout wrapper resolves and runs the packaged fallback core"
 pass "dev link drops a stale Go core and falls back to the packaged core on PATH"
 
+# Optional Rust cores (like cmd/omarchy-cli) are built when Cargo is available,
+# and fall back cleanly to Bash (removing any stale binary) when Cargo and a
+# packaged core are both absent so linking never aborts.
+mkdir -p "$checkout/cmd/omarchy-cli/target/release"
+touch "$checkout/cmd/omarchy-cli/Cargo.toml"
+printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-cli ]]; then mkdir -p target/release; printf "#!/bin/bash\\necho rust-core-ok\\n" >target/release/omarchy-cli-core; chmod +x target/release/omarchy-cli-core; fi\n' >"$stub_bin/cargo"
+chmod +x "$stub_bin/cargo"
+printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-theme ]]; then printf "#!/bin/bash\\necho built-core-ok\\n" >"${@: -2:1}"; chmod +x "${@: -2:1}"; fi\n' >"$stub_bin/go"
+chmod +x "$stub_bin/go"
+: >"$log_file"
+run_dev link "$checkout" --no-reboot >/dev/null
+[[ -x $checkout/bin/omarchy-cli-core ]] || fail "dev link builds optional Rust cores when cargo is available"
+[[ $("$checkout/bin/omarchy-cli-core") == "rust-core-ok" ]] || fail "newly built Rust core runs from checkout bin"
+pass "dev link builds optional Rust cores when cargo is available"
+
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+: >"$log_file"
+: >"$conf_file"
+: >"$sudoers_file"
+OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" \
+  run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-nofallback.err"
+[[ ! -e $checkout/bin/omarchy-cli-core ]] || fail "failed Rust core build removes stale checkout binary"
+grep -F "falling back to Bash" "$test_tmp/rust-nofallback.err" >/dev/null ||
+  fail "dev link warns that missing Rust core falls back to Bash" "$(cat "$test_tmp/rust-nofallback.err")"
+[[ $(<"$conf_file") == "export OMARCHY_PATH=\"$checkout\"" ]] ||
+  fail "dev link still writes /etc/omarchy.conf without Cargo or packaged Rust core" "$(<"$conf_file")"
+grep -q 'sudo' "$log_file" ||
+  fail "dev link still installs sudoers without Cargo or packaged Rust core" "$(cat "$log_file")"
+pass "dev link succeeds with Bash fallback when Cargo and packaged Rust core are absent"
+
+printf '#!/bin/bash\necho packaged-rust-ok\n' >"$test_tmp/sys-bin-with-core/omarchy-cli-core"
+chmod +x "$test_tmp/sys-bin-with-core/omarchy-cli-core"
+touch "$checkout/bin/omarchy-cli-core"
+: >"$log_file"
+PATH="$test_tmp/sys-bin-with-core:$PATH" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" \
+  run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-fallback.err"
+[[ ! -e $checkout/bin/omarchy-cli-core ]] || fail "failed Rust core build drops stale binary ahead of packaged core"
+grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-cli-core" "$test_tmp/rust-fallback.err" >/dev/null ||
+  fail "dev link warns when falling back to packaged Rust core" "$(cat "$test_tmp/rust-fallback.err")"
+pass "dev link falls back to packaged Rust core on PATH when Cargo fails"
+
 # omarchy-update-dev rebuilds Go cores after fast-forwarding a dev checkout.
 printf '#!/bin/bash\necho "$*"\n' >"$stub_bin/omarchy-i18n"
 chmod +x "$stub_bin/omarchy-i18n"

@@ -1,6 +1,7 @@
 use crate::json::escape_json_string;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::env;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -10,7 +11,7 @@ use std::process::Command;
 
 const METADATA_SCAN_LIMIT: usize = 80;
 
-const GROUP_DESCRIPTIONS: &[(&str, &str)] = &[
+const FALLBACK_GROUP_DESCRIPTIONS: &[(&str, &str)] = &[
     ("agent", "AI coding agents, their accounts, usage, and desktop tools"),
     ("ascii", "Text drawn as ASCII art"),
     ("audio", "Audio input and output controls"),
@@ -89,11 +90,72 @@ const GROUP_DESCRIPTIONS: &[(&str, &str)] = &[
     ("windows", "Windows VM management"),
 ];
 
-fn group_description(group: &str) -> Option<&'static str> {
-    GROUP_DESCRIPTIONS
-        .binary_search_by_key(&group, |&(g, _)| g)
-        .ok()
-        .map(|i| GROUP_DESCRIPTIONS[i].1)
+pub fn parse_group_descriptions(content: &str) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    for raw_line in content.lines() {
+        let line = raw_line.trim_start();
+        let Some(rest) = line.strip_prefix("GROUP_DESCRIPTIONS[") else {
+            continue;
+        };
+        let Some((raw_key, raw_val)) = rest.split_once("]=") else {
+            continue;
+        };
+        let key = raw_key
+            .trim()
+            .trim_matches(|c| c == '"' || c == '\'');
+        if key.is_empty() {
+            continue;
+        }
+        let val_trimmed = raw_val.trim_end_matches('\r').trim();
+        let val = if let Some(inner) = val_trimmed
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+        {
+            unescape_bash_double_quoted(inner)
+        } else if let Some(inner) = val_trimmed
+            .strip_prefix('\'')
+            .and_then(|s| s.strip_suffix('\''))
+        {
+            inner.to_string()
+        } else {
+            val_trimmed.to_string()
+        };
+        map.insert(key.to_string(), val);
+    }
+    map
+}
+
+fn unescape_bash_double_quoted(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            match chars.next() {
+                Some(next @ ('"' | '\\' | '$' | '`')) => out.push(next),
+                Some(other) => {
+                    out.push('\\');
+                    out.push(other);
+                }
+                None => out.push('\\'),
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+pub fn load_group_descriptions(bin_dir: &Path) -> BTreeMap<String, String> {
+    if let Ok(content) = fs::read_to_string(bin_dir.join("omarchy")) {
+        let parsed = parse_group_descriptions(&content);
+        if !parsed.is_empty() {
+            return parsed;
+        }
+    }
+    FALLBACK_GROUP_DESCRIPTIONS
+        .iter()
+        .map(|&(g, d)| (g.to_string(), d.to_string()))
+        .collect()
 }
 
 #[derive(Debug, Clone)]
@@ -356,10 +418,11 @@ impl Router {
         true
     }
 
-    fn resolve_direct_route(&self, args: &[String]) -> Option<(String, PathBuf, usize, String)> {
-        for prefix_count in (1..=args.len()).rev() {
-            let route = format!("omarchy {}", args[..prefix_count].join(" "));
-            let binary = format!("omarchy-{}", args[..prefix_count].join("-"));
+    fn resolve_direct_route(&self, args: &[OsString]) -> Option<(String, PathBuf, usize, String)> {
+        let max_prefix = utf8_prefix_len(args);
+        for prefix_count in (1..=max_prefix).rev() {
+            let route = format!("omarchy {}", join_utf8_prefix(args, prefix_count, " "));
+            let binary = format!("omarchy-{}", join_utf8_prefix(args, prefix_count, "-"));
             if let Some(path) = self.resolve_binary_path(&binary) {
                 return Some((binary, path, prefix_count, route));
             }
@@ -367,9 +430,10 @@ impl Router {
         None
     }
 
-    fn resolve_route(&self, args: &[String]) -> Option<(String, usize, String)> {
-        for prefix_count in (1..=args.len()).rev() {
-            let route = format!("omarchy {}", args[..prefix_count].join(" "));
+    fn resolve_route(&self, args: &[OsString]) -> Option<(String, usize, String)> {
+        let max_prefix = utf8_prefix_len(args);
+        for prefix_count in (1..=max_prefix).rev() {
+            let route = format!("omarchy {}", join_utf8_prefix(args, prefix_count, " "));
             if let Some(key) = self.route_to_key.get(&route) {
                 return Some((key.clone(), prefix_count, route));
             }
@@ -550,7 +614,8 @@ impl Router {
 
     fn show_group_help(&self, group: &str, include_all: bool) {
         let capitalized = capitalize_first(group);
-        if let Some(title) = group_description(group) {
+        let descriptions = load_group_descriptions(&self.bin_dir);
+        if let Some(title) = descriptions.get(group) {
             println!("{capitalized} commands — {title}:");
         } else {
             println!("{capitalized} commands:");
@@ -679,24 +744,27 @@ impl Router {
         None
     }
 
-    fn parse_commands_args(&mut self, args: &[String]) -> i32 {
+    fn parse_commands_args(&mut self, args: &[OsString]) -> i32 {
         let mut include_all = false;
         let mut json = false;
         let mut markdown = false;
         let mut check = false;
 
         for arg in &args[1..] {
-            match arg.as_str() {
-                "--all" => include_all = true,
-                "--json" => json = true,
-                "--markdown" => markdown = true,
-                "--check" => check = true,
-                "--help" | "-h" => {
+            match arg.to_str() {
+                Some("--all") => include_all = true,
+                Some("--json") => json = true,
+                Some("--markdown") => markdown = true,
+                Some("--check") => check = true,
+                Some("--help") | Some("-h") => {
                     show_commands_help();
                     return 0;
                 }
-                other => {
-                    eprintln!("Unknown option for omarchy commands: {other}");
+                _ => {
+                    eprintln!(
+                        "Unknown option for omarchy commands: {}",
+                        arg.to_string_lossy()
+                    );
                     eprint!("{}", COMMANDS_HELP_TEXT);
                     return 2;
                 }
@@ -722,28 +790,32 @@ impl Router {
         }
     }
 
-    fn dispatch_fast_or_help(&mut self, args: &[String]) -> i32 {
+    fn dispatch_fast_or_help(&mut self, args: &[OsString]) -> i32 {
         if let Some((direct_binary, binary_path, prefix_count, direct_route)) =
             self.resolve_direct_route(args)
         {
             let remaining = &args[prefix_count..];
 
             if (remaining.len() == 1 || remaining.len() == 2)
-                && !remaining[0].starts_with('-')
                 && (remaining.len() == 1 || remaining_has_help_flag(&remaining[1..2]))
             {
-                let stem = direct_binary
-                    .strip_prefix("omarchy-")
-                    .unwrap_or(&direct_binary);
-                let child_group = format!("{stem}-{}", remaining[0]);
-                if self.group_has_child_commands(&child_group) {
-                    self.load_command_by_binary(&direct_binary);
-                    if let Some(meta) = self.commands.get(&direct_binary) {
-                        if command_takes_only_flags(&meta.args) {
-                            self.reset_commands();
-                            self.load_commands();
-                            if self.show_prefix_help(&format!("{direct_route} {}", remaining[0])) {
-                                return 0;
+                if let Some(first_rem) = remaining[0].to_str() {
+                    if !first_rem.starts_with('-') {
+                        let stem = direct_binary
+                            .strip_prefix("omarchy-")
+                            .unwrap_or(&direct_binary);
+                        let child_group = format!("{stem}-{first_rem}");
+                        if self.group_has_child_commands(&child_group) {
+                            self.load_command_by_binary(&direct_binary);
+                            if let Some(meta) = self.commands.get(&direct_binary) {
+                                if command_takes_only_flags(&meta.args) {
+                                    self.reset_commands();
+                                    self.load_commands();
+                                    if self.show_prefix_help(&format!("{direct_route} {first_rem}"))
+                                    {
+                                        return 0;
+                                    }
+                                }
                             }
                         }
                     }
@@ -770,15 +842,18 @@ impl Router {
                 self.load_command_by_binary(&direct_binary);
                 if let Some(meta) = self.commands.get(&direct_binary) {
                     if command_requires_args(&meta.args) {
-                        if prefix_count == 1 && self.group_has_child_commands(&args[0]) {
-                            self.reset_commands();
-                            self.load_group_commands(&args[0]);
-                            self.show_group_help(&args[0], false);
-                            return 0;
-                        } else {
-                            self.show_command_help(&direct_binary);
-                            return 1;
+                        if prefix_count == 1 {
+                            if let Some(first) = args[0].to_str() {
+                                if self.group_has_child_commands(first) {
+                                    self.reset_commands();
+                                    self.load_group_commands(first);
+                                    self.show_group_help(first, false);
+                                    return 0;
+                                }
+                            }
                         }
+                        self.show_command_help(&direct_binary);
+                        return 1;
                     }
                 }
             }
@@ -786,30 +861,32 @@ impl Router {
             return exec_binary(&binary_path, remaining);
         }
 
-        if args.len() == 1 && self.group_has_binary_commands(&args[0]) {
-            self.load_group_commands(&args[0]);
-            self.show_group_help(&args[0], false);
-            return 0;
-        }
+        if let Some(first) = args[0].to_str() {
+            if args.len() == 1 && self.group_has_binary_commands(first) {
+                self.load_group_commands(first);
+                self.show_group_help(first, false);
+                return 0;
+            }
 
-        if args.len() >= 2
-            && (args[1] == "--help" || args[1] == "-h")
-            && self.group_has_binary_commands(&args[0])
-        {
-            self.load_group_commands(&args[0]);
-            self.show_group_help(&args[0], false);
-            return 0;
-        }
+            if args.len() >= 2
+                && (args[1] == "--help" || args[1] == "-h")
+                && self.group_has_binary_commands(first)
+            {
+                self.load_group_commands(first);
+                self.show_group_help(first, false);
+                return 0;
+            }
 
-        if !remaining_has_help_flag(args) && self.load_route_candidates(&args[0]) {
-            if let Some((key, resolved_count, _)) = self.resolve_route(args) {
-                let needs_args = self
-                    .commands
-                    .get(&key)
-                    .map(|m| command_requires_args(&m.args))
-                    .unwrap_or(false);
-                if !(resolved_count == args.len() && needs_args) {
-                    return self.dispatch_or_help(args);
+            if !remaining_has_help_flag(args) && self.load_route_candidates(first) {
+                if let Some((key, resolved_count, _)) = self.resolve_route(args) {
+                    let needs_args = self
+                        .commands
+                        .get(&key)
+                        .map(|m| command_requires_args(&m.args))
+                        .unwrap_or(false);
+                    if !(resolved_count == args.len() && needs_args) {
+                        return self.dispatch_or_help(args);
+                    }
                 }
             }
         }
@@ -819,7 +896,7 @@ impl Router {
         self.dispatch_or_help(args)
     }
 
-    fn dispatch_or_help(&self, args: &[String]) -> i32 {
+    fn dispatch_or_help(&self, args: &[OsString]) -> i32 {
         if let Some((key, resolved_count, _)) = self.resolve_route(args) {
             let remaining = &args[resolved_count..];
 
@@ -847,13 +924,16 @@ impl Router {
             if remaining.is_empty() {
                 if let Some(meta) = self.commands.get(&key) {
                     if command_requires_args(&meta.args) {
-                        if resolved_count == 1 && self.group_exists(&args[0]) {
-                            self.show_group_help(&args[0], false);
-                            return 0;
-                        } else {
-                            self.show_command_help(&key);
-                            return 1;
+                        if resolved_count == 1 {
+                            if let Some(first) = args[0].to_str() {
+                                if self.group_exists(first) {
+                                    self.show_group_help(first, false);
+                                    return 0;
+                                }
+                            }
                         }
+                        self.show_command_help(&key);
+                        return 1;
                     }
                 }
             }
@@ -861,60 +941,65 @@ impl Router {
             return exec_binary(&binary_path, remaining);
         }
 
-        if args.len() == 1 && self.group_exists(&args[0]) {
-            self.show_group_help(&args[0], false);
-            return 0;
+        if let Some(first) = args[0].to_str() {
+            if args.len() == 1 && self.group_exists(first) {
+                self.show_group_help(first, false);
+                return 0;
+            }
+
+            if args.len() >= 2
+                && (args[1] == "--help" || args[1] == "-h")
+                && self.group_exists(first)
+            {
+                self.show_group_help(first, false);
+                return 0;
+            }
         }
 
-        if args.len() >= 2
-            && (args[1] == "--help" || args[1] == "-h")
-            && self.group_exists(&args[0])
-        {
-            self.show_group_help(&args[0], false);
-            return 0;
-        }
-
-        let prefix_args: &[String] = if args.len() > 1
-            && (args.last().map(|s| s.as_str()) == Some("--help")
-                || args.last().map(|s| s.as_str()) == Some("-h"))
+        let prefix_args: &[OsString] = if args.len() > 1
+            && (args.last().map(OsString::as_os_str) == Some(OsStr::new("--help"))
+                || args.last().map(OsString::as_os_str) == Some(OsStr::new("-h")))
         {
             &args[..args.len() - 1]
         } else {
             args
         };
 
-        if self.show_prefix_help(&format!("omarchy {}", prefix_args.join(" "))) {
+        if self.show_prefix_help(&format!("omarchy {}", format_args_lossy(prefix_args))) {
             return 0;
         }
 
-        eprintln!("Unknown Omarchy command: omarchy {}", args.join(" "));
-        if let Some(suggestion) = self.suggest_command(&args[0]) {
-            eprintln!("Did you mean: omarchy {suggestion} ?");
+        eprintln!("Unknown Omarchy command: omarchy {}", format_args_lossy(args));
+        if let Some(first) = args[0].to_str() {
+            if let Some(suggestion) = self.suggest_command(first) {
+                eprintln!("Did you mean: omarchy {suggestion} ?");
+            }
         }
         eprintln!("Run 'omarchy commands --all' to discover available commands.");
         127
     }
 }
 
-pub fn run(args: &[String]) -> i32 {
+pub fn run(args: &[OsString]) -> i32 {
     if args.is_empty() {
-        show_main_help();
+        show_main_help(&resolve_bin_dir());
         return 0;
     }
 
-    match args[0].as_str() {
-        "--help" | "-h" => {
-            show_main_help();
+    match args[0].to_str() {
+        Some("--help") | Some("-h") => {
+            show_main_help(&resolve_bin_dir());
             0
         }
-        "suspend" | "hibernate" | "logout" | "reboot" | "shutdown" => {
+        Some("suspend") | Some("hibernate") | Some("logout") | Some("reboot")
+        | Some("shutdown") => {
             let mut forwarded = Vec::with_capacity(args.len() + 1);
-            forwarded.push("system".to_string());
+            forwarded.push(OsString::from("system"));
             forwarded.extend_from_slice(args);
             let mut router = Router::from_env();
             router.dispatch_fast_or_help(&forwarded)
         }
-        "commands" => {
+        Some("commands") => {
             let mut router = Router::from_env();
             router.parse_commands_args(args)
         }
@@ -923,6 +1008,30 @@ pub fn run(args: &[String]) -> i32 {
             router.dispatch_fast_or_help(args)
         }
     }
+}
+
+fn utf8_prefix_len(args: &[OsString]) -> usize {
+    args.iter().take_while(|a| a.to_str().is_some()).count()
+}
+
+fn join_utf8_prefix(args: &[OsString], count: usize, sep: &str) -> String {
+    let mut out = String::new();
+    for (i, arg) in args[..count].iter().enumerate() {
+        if i > 0 {
+            out.push_str(sep);
+        }
+        if let Some(s) = arg.to_str() {
+            out.push_str(s);
+        }
+    }
+    out
+}
+
+fn format_args_lossy(args: &[OsString]) -> String {
+    args.iter()
+        .map(|a| a.to_string_lossy())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn resolve_bin_dir() -> PathBuf {
@@ -949,13 +1058,13 @@ fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
-fn exec_binary(binary_path: &Path, remaining: &[String]) -> i32 {
+fn exec_binary(binary_path: &Path, remaining: &[OsString]) -> i32 {
     let err = Command::new(binary_path).args(remaining).exec();
     eprintln!("omarchy: {}: {err}", binary_path.display());
     127
 }
 
-pub fn remaining_has_help_flag(tokens: &[String]) -> bool {
+pub fn remaining_has_help_flag(tokens: &[OsString]) -> bool {
     for token in tokens {
         if token == "--" {
             break;
@@ -967,7 +1076,7 @@ pub fn remaining_has_help_flag(tokens: &[String]) -> bool {
     false
 }
 
-pub fn remaining_has_json_flag(tokens: &[String]) -> bool {
+pub fn remaining_has_json_flag(tokens: &[OsString]) -> bool {
     for token in tokens {
         if token == "--" {
             break;
@@ -1517,7 +1626,7 @@ fn show_commands_help() {
     print!("{COMMANDS_HELP_TEXT}");
 }
 
-fn show_main_help() {
+fn show_main_help(bin_dir: &Path) {
     print!(
         "\
 Omarchy command center
@@ -1539,7 +1648,7 @@ Common commands:
 Groups:
 "
     );
-    for &(group, desc) in GROUP_DESCRIPTIONS {
+    for (group, desc) in load_group_descriptions(bin_dir) {
         println!("  {group:<14} {desc}");
     }
     print!(
@@ -1557,17 +1666,108 @@ Discovery:
 mod tests {
     use super::*;
     use std::io::Cursor;
+    use std::os::unix::ffi::OsStrExt;
 
     #[test]
     fn group_descriptions_are_sorted() {
-        for pair in GROUP_DESCRIPTIONS.windows(2) {
+        for pair in FALLBACK_GROUP_DESCRIPTIONS.windows(2) {
             assert!(
                 pair[0].0 < pair[1].0,
-                "GROUP_DESCRIPTIONS out of order: {} >= {}",
+                "FALLBACK_GROUP_DESCRIPTIONS out of order: {} >= {}",
                 pair[0].0,
                 pair[1].0
             );
         }
+    }
+
+    #[test]
+    fn parses_group_descriptions_from_bin_omarchy_source() {
+        let sample = r#"
+#!/bin/bash
+declare -A GROUP_DESCRIPTIONS
+# GROUP_DESCRIPTIONS[commented]="Should be ignored"
+GROUP_DESCRIPTIONS[alpha]="First group with \"quotes\" and \\backslash"
+GROUP_DESCRIPTIONS[beta]='Single quoted group'
+GROUP_DESCRIPTIONS["gamma"]="Quoted key group"
+echo "${GROUP_DESCRIPTIONS[$group]}"
+"#;
+        let parsed = parse_group_descriptions(sample);
+        assert_eq!(parsed.len(), 3);
+        assert_eq!(
+            parsed.get("alpha").map(String::as_str),
+            Some("First group with \"quotes\" and \\backslash")
+        );
+        assert_eq!(
+            parsed.get("beta").map(String::as_str),
+            Some("Single quoted group")
+        );
+        assert_eq!(
+            parsed.get("gamma").map(String::as_str),
+            Some("Quoted key group")
+        );
+        assert!(!parsed.contains_key("commented"));
+    }
+
+    #[test]
+    fn loads_new_group_descriptions_from_bin_omarchy_without_rebuild() {
+        let tmp = env::temp_dir().join(format!(
+            "omarchy-router-groups-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        fs::write(
+            tmp.join("omarchy"),
+            "#!/bin/bash\ndeclare -A GROUP_DESCRIPTIONS\nGROUP_DESCRIPTIONS[newgroup]=\"Brand new command group\"\n",
+        )
+        .unwrap();
+
+        let loaded = load_group_descriptions(&tmp);
+        assert_eq!(
+            loaded.get("newgroup").map(String::as_str),
+            Some("Brand new command group")
+        );
+        assert_eq!(loaded.len(), 1);
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn non_utf8_trailing_args_resolve_route_without_panicking() {
+        let tmp = env::temp_dir().join(format!(
+            "omarchy-router-nonutf8-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let share_bin = tmp.join("omarchy-menu-share");
+        fs::write(
+            &share_bin,
+            "#!/bin/bash\n# omarchy:group=share\n# omarchy:name=\n# omarchy:summary=Share files\n",
+        )
+        .unwrap();
+        fs::set_permissions(&share_bin, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let mut router = Router::new(tmp.clone(), String::new(), PathBuf::from("/nonexistent"));
+        assert!(router.load_route_candidates("share"));
+
+        let non_utf8 = OsStr::from_bytes(b"/tmp/legacy-\xff\xfe-name.txt").to_os_string();
+        let args = vec![
+            OsString::from("share"),
+            OsString::from("file"),
+            non_utf8.clone(),
+        ];
+
+        assert!(!remaining_has_help_flag(&args));
+        assert!(!remaining_has_json_flag(&args));
+
+        let (key, count, route) = router.resolve_route(&args).expect("should resolve omarchy share");
+        assert_eq!(key, "omarchy-menu-share");
+        assert_eq!(count, 1);
+        assert_eq!(route, "omarchy share");
+        assert_eq!(&args[count..], &[OsString::from("file"), non_utf8]);
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 
     #[test]
@@ -1654,7 +1854,7 @@ echo body
 
     #[test]
     fn help_and_json_flag_scanning_stops_at_double_dash() {
-        let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let v = |s: &[&str]| s.iter().map(OsString::from).collect::<Vec<_>>();
         assert!(remaining_has_help_flag(&v(&["bogus", "--help"])));
         assert!(remaining_has_help_flag(&v(&["-h"])));
         assert!(!remaining_has_help_flag(&v(&["run", "--", "--help"])));

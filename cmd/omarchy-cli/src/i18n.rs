@@ -1,10 +1,15 @@
 use crate::json::{self, JsonValue};
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-pub fn run(args: &[String]) -> i32 {
+pub fn run(raw_args: &[OsString]) -> i32 {
+    let args: Vec<String> = raw_args
+        .iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
     if args.first().map(|s| s.as_str()) == Some("--number") {
         let Some(val) = args.get(1) else {
             eprintln!("Usage: omarchy-i18n --number <value>");
@@ -553,5 +558,24 @@ mod tests {
         assert!(!is_valid_lang_code("en_US"));
         assert!(!is_valid_lang_code("../etc"));
         assert!(!is_valid_lang_code("a"));
+    }
+
+    #[test]
+    fn malformed_multibyte_unicode_escape_falls_back_to_english() {
+        let tmp = env::temp_dir().join(format!(
+            "omarchy-i18n-malformed-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(tmp.join("en")).unwrap();
+        fs::create_dir_all(tmp.join("da")).unwrap();
+        fs::write(tmp.join("en/cli.json"), r#"{"hello": "Hello %1"}"#).unwrap();
+        // Malformed \u escape whose 4-byte window ends inside a multibyte UTF-8 char.
+        fs::write(tmp.join("da/cli.json"), "{\"hello\": \"\\u12🚀\"}").unwrap();
+
+        let out = lookup_and_format(&tmp, "da", "hello", None, &["world".to_string()]);
+        assert_eq!(out, "Hello world");
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }
