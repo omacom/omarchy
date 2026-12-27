@@ -508,6 +508,22 @@ function formatCodexFileChange(changes) {
   return files.length > 1 ? `Updating ${files.length} files` : 'Updating files';
 }
 
+function emitAssistantMessage(format, content, ctx) {
+  const { sawMsgThinking, sawMsgText } = ctx;
+  for (const block of content) {
+    if (block.type === 'thinking' && block.thinking && !sawMsgThinking) {
+      ctx.startThinking();
+      ctx.emitThinking(block.thinking);
+    } else if (block.type === 'text' && block.text && !sawMsgText) {
+      ctx.startText();
+      ctx.emitDelta(block.text);
+    } else if (format === 'claude' && block.type === 'tool_use') {
+      ctx.activity(block.id, formatToolStatus(block.name, block.input));
+    }
+  }
+  ctx.resetMessage();
+}
+
 export function parseAgentLine(format, line, ctx) {
   let obj;
   try { obj = JSON.parse(line); } catch {
@@ -569,19 +585,7 @@ export function parseAgentLine(format, line, ctx) {
         else if (d.type === 'input_json_delta' && d.partial_json) ctx.appendToolDraft(ev.index, d.partial_json);
       }
     } else if (obj.type === 'assistant' && Array.isArray(obj.message?.content)) {
-      const { sawMsgThinking, sawMsgText } = ctx;
-      for (const block of obj.message.content) {
-        if (block.type === 'thinking' && block.thinking && !sawMsgThinking) {
-          ctx.startThinking();
-          ctx.emitThinking(block.thinking);
-        } else if (block.type === 'text' && block.text && !sawMsgText) {
-          ctx.startText();
-          ctx.emitDelta(block.text);
-        } else if (block.type === 'tool_use') {
-          ctx.activity(block.id, formatToolStatus(block.name, block.input));
-        }
-      }
-      ctx.resetMessage();
+      emitAssistantMessage(format, obj.message.content, ctx);
     } else if (obj.type === 'user' && Array.isArray(obj.message?.content)) {
       for (const block of obj.message.content) {
         if (block.type === 'tool_result' && block.tool_use_id) {
@@ -647,17 +651,7 @@ export function parseAgentLine(format, line, ctx) {
     } else if (obj.type === 'compaction_start') {
       ctx.emitStatus('Compacting context…');
     } else if (obj.type === 'message_end' && obj.message?.role === 'assistant' && Array.isArray(obj.message.content)) {
-      const { sawMsgThinking, sawMsgText } = ctx;
-      for (const block of obj.message.content) {
-        if (block.type === 'thinking' && block.thinking && !sawMsgThinking) {
-          ctx.startThinking();
-          ctx.emitThinking(block.thinking);
-        } else if (block.type === 'text' && block.text && !sawMsgText) {
-          ctx.startText();
-          ctx.emitDelta(block.text);
-        }
-      }
-      ctx.resetMessage();
+      emitAssistantMessage(format, obj.message.content, ctx);
     }
     return;
   }

@@ -703,6 +703,9 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     { type: 'item.completed', item: { id: 'r1', type: 'reasoning', text: '**Tuning gravity**\nLowering fall speed.' } },
     { type: 'item.started', item: { id: 'fc1', type: 'file_change', changes: [{ path: 'index.html', kind: 'update' }] } },
     { type: 'item.completed', item: { id: 'fc1', type: 'file_change', changes: [{ path: 'index.html', kind: 'update' }] } },
+    null,
+    { type: 'item.completed', item: { id: 'fc2', type: 'file_change', status: 'failed' } },
+    { type: 'item.completed', item: { id: 'fc3', type: 'file_change', status: 'completed' } },
     { type: 'item.updated', item: { id: 'm1', type: 'agent_message', text: 'Gravity' } },
     { type: 'item.completed', item: { id: 'm1', type: 'agent_message', text: 'Gravity updated.' } },
   ]);
@@ -773,6 +776,17 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     assert.equal(joinText(claudeEvs, 'agent:delta'), 'Boosted speed.', 'claude text must stream once without assistant-message duplication');
     assert.ok(claudeEvs.some(e => e.type === 'agent:activity' && e.id === 'tu1' && e.label === 'Editing index.html' && e.state === 'done'));
 
+    const message = { role: 'assistant', content: [
+      { type: 'thinking', thinking: 'Check inputs.' }, { type: 'thinking', thinking: 'Compare outputs.' },
+      { type: 'text', text: 'First.' }, { type: 'text', text: 'Second.' },
+    ] };
+    for (const agent of ['pi', 'claude']) {
+      writeMockJsonl(agent, [{ type: agent === 'pi' ? 'message_end' : 'assistant', message }]);
+      const events = await collectTurn(agent);
+      assert.equal(joinText(events, 'agent:thinking'), 'Check inputs.\n\nCompare outputs.');
+      assert.equal(joinText(events, 'agent:delta'), 'First.\n\nSecond.');
+    }
+
     const agyEvs = await collectTurn('agy');
     assert.equal(joinText(agyEvs, 'agent:thinking'), 'Inspecting layout');
     assert.equal(joinText(agyEvs, 'agent:delta'), 'Tuned camera.');
@@ -782,6 +796,8 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     assert.equal(joinText(codexEvs, 'agent:thinking'), '**Tuning gravity**\nLowering fall speed.', 'codex reasoning snapshots must emit incremental deltas without duplication');
     assert.equal(joinText(codexEvs, 'agent:delta'), 'Gravity updated.', 'codex agent_message snapshots must emit incremental deltas without duplication');
     assert.ok(codexEvs.some(e => e.type === 'agent:activity' && e.label === 'Editing index.html' && e.state === 'done'));
+    assert.ok(codexEvs.some(e => e.type === 'agent:activity' && e.id === 'fc2' && e.state === 'error'));
+    assert.ok(codexEvs.some(e => e.type === 'agent:activity' && e.id === 'fc3' && e.state === 'done'));
 
     const ocEvs = await collectTurn('opencode');
     assert.equal(joinText(ocEvs, 'agent:thinking'), 'Checking audio synth');
