@@ -2,6 +2,14 @@
 
 # omarchy:summary=Print the detected Hyprland touchpad or trackpad device name
 
+# Device names are lowercased below and matched case-insensitively, and both operations
+# follow the session locale. A Turkish locale turns I into a dotless i, so a kernel name
+# like "ILITEK ILITEK-TP" lowercases to "ılıtek ılıtek-tp" and no longer matches the name
+# Hyprland lowercased under the C locale, which hides the touchpad entirely. Pin the locale
+# for the Bash builtins involved; a standalone assignment is enough here because builtins
+# read the shell variable directly, unlike the external grep in omarchy-hw-match.
+LC_ALL=C
+
 mice=$(hyprctl devices -j | jq -r '.mice[].name')
 # iptsd (Surface touchpads) takes the raw device and creates its own, which is
 # the one that moves the pointer. The raw one stays silent, so disabling it
