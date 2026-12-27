@@ -45,13 +45,18 @@ fi
 pass "plugin enable rejects placement for full bars"
 
 mkdir -p "$TMPDIR/home/.config/omarchy/plugins/bad"
-printf '%s\n' '{\"id\":\"test.bad\"}' >"$TMPDIR/home/.config/omarchy/plugins/bad/manifest.json"
+manifest="$TMPDIR/home/.config/omarchy/plugins/bad/manifest.json"
+printf '%s\n' '{\"id\":\"test.bad\"}' >"$manifest"
 
-catalog_out=$(HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-plugin-catalog" 2>&1) ||
-  fail "plugin catalog failed on a malformed user manifest" "$catalog_out"
-jq -e 'any(.[]; .id == "omarchy.bar")' <<<"$catalog_out" >/dev/null ||
-  fail "plugin catalog dropped valid plugins alongside a malformed manifest" "$catalog_out"
-pass "plugin catalog skips malformed manifests cleanly"
+check_catalog() {
+  local catalog_out
+  catalog_out=$(HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-plugin-catalog" 2>&1) ||
+    fail "plugin catalog failed on $1 input" "$catalog_out"
+  jq -se 'length == 1 and any(.[0][]; .id == "omarchy.bar")' <<<"$catalog_out" >/dev/null ||
+    fail "expected one catalog containing the built-in bar with $1 input" "$catalog_out"
+  pass "plugin catalog skips $1 manifests cleanly"
+}
+check_catalog malformed
 
 status=0
 output=$(run_enable omarchy.bar --section right 2>&1) || status=$?
@@ -75,3 +80,10 @@ rm -f "$TMPDIR/bin/omarchy-plugin-catalog"
   [[ $output == *"section must be"* && $output != *"jq:"* && ! -e $catalog_calls ]] ||
   fail "plugin enable consulted the catalog before rejecting an invalid section" "$output"
 pass "plugin enable rejects invalid flags before reading the catalog"
+
+chmod 000 "$manifest"
+if [[ -r $manifest ]]; then
+  skip "this account can still read a mode 000 manifest"
+else
+  check_catalog unreadable
+fi

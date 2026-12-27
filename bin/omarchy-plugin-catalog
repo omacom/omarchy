@@ -61,14 +61,13 @@ jq_filter='
   | unique_by(.id)
 '
 
-if ! jq -n "$jq_filter" "${paths[@]}" 2>/dev/null; then
+# jq can print a partial catalog before reporting that it couldn't open a file.
+if catalog=$(jq -n "$jq_filter" "${paths[@]}" 2>/dev/null); then
+  printf '%s\n' "$catalog"
+else
   valid_paths=()
   for manifest in "${paths[@]}"; do
     jq -n "$jq_filter" "$manifest" >/dev/null 2>&1 && valid_paths+=("$manifest")
   done
-  if (( ${#valid_paths[@]} == 0 )); then
-    echo "[]"
-  else
-    jq -n "$jq_filter" "${valid_paths[@]}"
-  fi
+  jq -n "$jq_filter" "${valid_paths[@]}" </dev/null
 fi
