@@ -1,9 +1,6 @@
 echo "Configure thermald 75 C passive limit and RAPL boot ordering on Surface Laptop SE"
 
-dmi_dir=/sys/class/dmi/id
-if ! omarchy-hw-x86 ||
-  [[ ! -r $dmi_dir/sys_vendor || $(<"$dmi_dir/sys_vendor") != "Microsoft Corporation" ]] ||
-  [[ ! -r $dmi_dir/product_name || $(<"$dmi_dir/product_name") != "Surface Laptop SE" ]]; then
+if ! omarchy-hw-x86 || ! omarchy-hw-surface || ! omarchy-hw-match '^Surface Laptop SE$'; then
   exit 0
 fi
 

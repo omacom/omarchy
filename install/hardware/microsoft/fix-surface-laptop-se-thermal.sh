@@ -15,15 +15,12 @@
 # is always available, holding sustained CPU+GPU load around 75 C while keeping
 # full 2.6 GHz interactive bursts.
 
-dmi_dir=${OMARCHY_SURFACE_LAPTOP_SE_DMI_DIR:-/sys/class/dmi/id}
 thermald_dir=${OMARCHY_SURFACE_LAPTOP_SE_THERMALD_DIR:-/etc/thermald}
 modules_load_dir=${OMARCHY_SURFACE_LAPTOP_SE_MODULES_LOAD_DIR:-/etc/modules-load.d}
 systemd_dir=${OMARCHY_SURFACE_LAPTOP_SE_SYSTEMD_DIR:-/etc/systemd/system}
 run_systemd_dir=${OMARCHY_SURFACE_LAPTOP_SE_RUN_SYSTEMD_DIR:-/run/systemd/system}
 
-if omarchy-hw-x86 &&
-  [[ -r $dmi_dir/sys_vendor && $(<"$dmi_dir/sys_vendor") == "Microsoft Corporation" ]] &&
-  [[ -r $dmi_dir/product_name && $(<"$dmi_dir/product_name") == "Surface Laptop SE" ]]; then
+if omarchy-hw-x86 && omarchy-hw-surface && omarchy-hw-match '^Surface Laptop SE$'; then
   install -dm755 "$modules_load_dir" "$systemd_dir/thermald.service.d" "$thermald_dir"
 
   cat >"$modules_load_dir/surface-laptop-se-rapl.conf" <<'CONF'

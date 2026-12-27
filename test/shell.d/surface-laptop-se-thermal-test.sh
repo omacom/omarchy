@@ -10,6 +10,11 @@ trap 'rm -rf "$test_tmp"' EXIT
 mock_bin="$test_tmp/bin"
 mkdir -p "$mock_bin"
 
+# Run both hardware helpers against the fixture's DMI files.
+for helper in omarchy-hw-surface omarchy-hw-match; do
+  sed 's|/sys/class/dmi/id|"$TEST_DMI_DIR"|g' "$ROOT/bin/$helper" >"$mock_bin/$helper"
+done
+
 cat >"$mock_bin/omarchy-hw-x86" <<'SH'
 #!/bin/bash
 [[ ${TEST_X86:-1} == "1" ]]
@@ -45,7 +50,7 @@ run_leaf() {
   shift 4
   env -u OMARCHY_SURFACE_LAPTOP_SE_RUN_SYSTEMD_DIR -u OMARCHY_IMAGE_DEFERRED_HARDWARE \
     PATH="$mock_bin:$PATH" \
-    OMARCHY_SURFACE_LAPTOP_SE_DMI_DIR="$dmi_dir" \
+    TEST_DMI_DIR="$dmi_dir" \
     OMARCHY_SURFACE_LAPTOP_SE_THERMALD_DIR="$thermald_dir" \
     OMARCHY_SURFACE_LAPTOP_SE_MODULES_LOAD_DIR="$modules_dir" \
     OMARCHY_SURFACE_LAPTOP_SE_SYSTEMD_DIR="$systemd_dir" \
@@ -116,7 +121,7 @@ pass "preserves dangling thermal-conf.xml symlink untouched"
 dmi_other="$test_tmp/dmi-other"
 mkdir -p "$dmi_other"
 printf 'Microsoft Corporation\n' >"$dmi_other/sys_vendor"
-printf 'Surface Laptop 7\n' >"$dmi_other/product_name"
+printf 'Surface Laptop SE Plus\n' >"$dmi_other/product_name"
 
 out3="$test_tmp/out3"
 run_leaf "$dmi_other" "$out3/thermald" "$out3/modules-load.d" "$out3/systemd"
