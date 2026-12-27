@@ -260,7 +260,15 @@ resolve_fill_color() {
       printf '%s' "$spec"
       return
     fi
-  elif [[ $spec =~ ^[A-Za-z0-9_][A-Za-z0-9_-]*$ ]]; then
+  fi
+
+  # Theme Studio previews a different palette from the one on the desktop.
+  if [[ -n ${OMARCHY_PREVIEW_PALETTE:-} ]]; then
+    jq -r --arg key "$spec" 'first((.[$key], .background, "#000000") | strings | select(test("^#[0-9a-fA-F]{6}$")))' <<<"$OMARCHY_PREVIEW_PALETTE"
+    return
+  fi
+
+  if [[ $spec =~ ^[A-Za-z0-9_][A-Za-z0-9_-]*$ ]]; then
     color=$(omarchy-theme-color "$spec" 2>/dev/null)
   fi
 

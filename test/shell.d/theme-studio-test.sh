@@ -267,6 +267,14 @@ blur = true
   assert.equal((await set('dark', 'hyprland.shadow.enabled', false)).status, 400, 'a setting written in a way that cannot be edited is left to the agent');
   assert.equal((await set('dark', 'hyprland.layout', 'x"\n[evil]')).status, 400);
   assert.equal(saved(), unchanged);
+  const backgrounds = path.join(full, 'backgrounds');
+  const padding = path.join(backgrounds, 'backgrounds.toml');
+  fs.writeFileSync(padding, '[defaults]\nfill = "fit"\nfill_color = "background"\n');
+  execFileSync('magick', ['-size', '320x90', 'xc:gray', path.join(backgrounds, '2-both.jpg')]);
+  const bar = await request('POST', '/api/theme/bar', { theme: 'full', mode: 'light', name: '2-both.jpg', picked: true });
+  assert.equal(bar.json().text, '#222222', 'bar text contrasts with the edited light padding while a dark theme is active');
+  fs.unlinkSync(padding);
+
   await request('POST', '/api/theme/wallpaper', { theme: 'full', mode: 'light', action: 'first', name: '2-both.jpg' });
   assert.deepEqual((await fullTheme()).modes.light.wallpapers.map(i => i.name), ['1-both.jpg', 'light/2-day.jpg']);
   assert.ok((await request('POST', '/api/theme/check', { theme: 'full', mode: 'light' })).json().problems.some(p => p.includes('2-day.jpg')), 'the mode shown is checked');
@@ -278,7 +286,6 @@ blur = true
   assert.deepEqual(fs.readdirSync(dropped).map(name => fs.readFileSync(path.join(dropped, name), 'utf8')).sort(), ['2-day.jpg', 'day.jpg', 'light/1-day.jpg']);
 
   // Shared wallpapers and the ones that replace them stay together, and none is lost.
-  const backgrounds = path.join(full, 'backgrounds');
   const images = () => Object.fromEntries(['', 'light', 'dark'].flatMap(dir => fs.readdirSync(path.join(backgrounds, dir))
     .filter(name => name.endsWith('.jpg')).map(name => [path.join(dir, name), fs.readFileSync(path.join(backgrounds, dir, name), 'utf8')])));
   const restart = files => {

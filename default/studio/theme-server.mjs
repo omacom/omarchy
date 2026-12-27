@@ -457,11 +457,11 @@ const findWallpaper = (slug, name, picked) => (picked
 // the theme's text on a faint background.
 function barText(slug, mode, name, picked) {
   if (!findWallpaper(slug, name, picked)) throw new Error(`No wallpaper ${name}`);
-  const { foreground, background } = readTheme(slug).modes[mode].palette;
+  const { palette } = readTheme(slug).modes[mode];
   return new Promise(resolve => {
-    execFile(path.join(OMARCHY_BIN, 'omarchy-bar-text-color'), ['top', '26', foreground, background,
+    execFile(path.join(OMARCHY_BIN, 'omarchy-bar-text-color'), ['top', '26', palette.foreground, palette.background,
       '--background', path.join(wallpaperDir(slug, picked), name), '--screen', '1280x720', '--spans', '0-0.12,0.42-0.58,0.88-1'],
-    { timeout: 10000 }, (_err, stdout) => resolve(String(stdout).trim()));
+    { timeout: 10000, env: { ...process.env, OMARCHY_PREVIEW_PALETTE: JSON.stringify(palette) } }, (_err, stdout) => resolve(String(stdout).trim()));
   });
 }
 
