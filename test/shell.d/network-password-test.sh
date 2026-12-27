@@ -71,6 +71,11 @@ output=$(PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-network-password" wlan0)
 [[ $output == "active-key" ]] || fail "network password helper prints the selected WEP key"
 pass "network password helper prints the selected WEP key"
 
+export PW_NMCLI_FIELDS=$'none\n\n     \n\n\n\n0\n'
+output=$(PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-network-password" wlan0)
+[[ $output == "     " ]] || fail "network password helper preserves a five-space WEP key"
+pass "network password helper preserves a five-space WEP key"
+
 run_failure_case \
   "network password helper refuses an invalid WEP key index" \
   $'none\n\nother-key\n\n\n\n4\n' \
