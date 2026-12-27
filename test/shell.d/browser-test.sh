@@ -26,7 +26,7 @@ omarchy-agent-browser controls >/dev/null 2>"$TMP_ROOT/err" || status=$?
 
 PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
 import json, os, socket, subprocess, sys, threading, time
-from omarchy_computer import browser, browserd
+from omarchy_computer import browser, browserd, card
 from omarchy_computer.errors import ComputerError, Usage
 
 # Combos become DevTools key events; editing shortcuts carry the command Chromium runs for them.
@@ -70,8 +70,19 @@ assert argv[:3] == ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"'] and "--r
 assert f"--user-data-dir={browserd.profile()}" in argv and "--class=omarchy-browser" in argv
 assert os.stat(browserd.home()).st_mode & 0o777 == 0o700
 
-# It is the person's default browser, each with a profile of its own, or one that can be driven where theirs cannot.
 from unittest.mock import patch as patched
+with patched.object(card, "forget", return_value={"card": None}) as forget:
+  assert browser.run("wallet", ["--use", "saved"])[0] == {"use": "saved"}
+  try:
+    browser.run("wallet", ["--forget", "--use", "saved"])
+    raise AssertionError("choosing a payment method must not silently ignore --forget")
+  except Usage:
+    pass
+  forget.assert_not_called()
+  assert browser.render("wallet", browser.run("wallet", ["--forget"])[0]) == "no card is saved"
+  forget.assert_called_once_with()
+
+# It is the person's default browser, each with a profile of its own, or one that can be driven where theirs cannot.
 for default, installed, chosen in (("chromium.desktop", {"google-chrome-stable", "chromium"}, "chromium"), ("firefox.desktop", {"chromium", "firefox", "brave"}, "chromium"),
                                    ("firefox.desktop", {"chromium", "google-chrome-stable"}, "chromium"),
                                    ("brave-browser.desktop", {"google-chrome-stable", "brave"}, "brave"), ("chromium.desktop", {"google-chrome-stable"}, "google-chrome-stable")):

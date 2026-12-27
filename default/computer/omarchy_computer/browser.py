@@ -1315,8 +1315,9 @@ def _parser(verb: str) -> Parser:
     where.add_argument("--after", help="the item to put it after")
     p.add_argument("--confirm", action="store_true", help="ask the person to confirm this action on their desktop")
   elif verb == "wallet":
-    p.add_argument("--use", choices=["link", "shop", "saved"], help="pay with a one-time card from Link or Shop, connected here, or with the saved card")
-    p.add_argument("--forget", action="store_true", help="take the card out of the keyring")
+    action = p.add_mutually_exclusive_group()
+    action.add_argument("--use", choices=["link", "shop", "saved"], help="pay with a one-time card from Link or Shop, connected here, or with the saved card")
+    action.add_argument("--forget", action="store_true", help="take the card out of the keyring")
   elif verb == "shop":
     p.add_argument("query", nargs="?", help="what to look for, in every shop at once")
     p.add_argument("--order", type=_bounded(1, 50), help="the number of an offer from the last search to buy")
