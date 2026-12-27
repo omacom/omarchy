@@ -3398,14 +3398,17 @@ Item {
     // moment its poof starts, though its entry stays in the layout until
     // the poof has played.
     readonly property bool removalPending: root.isPendingRemoval(widgetKey)
-    readonly property bool panelOpen: root.activePopout === slot.activeItem
+    readonly property bool panelOpen: !!slot.activeItem && root.activePopout === slot.activeItem
     // Modules bigger than the mark they want (a text label in a padded slot,
     // a multi-line stack on a vertical bar) can say how long the open-panel
     // dot should be along the bar, so it tracks what the module paints
     // instead of a fraction of whatever slot it happens to fill.
     readonly property real panelIndicatorExtent: {
       var mark = panelIndicatorItem
-      if (mark) return Math.max(Style.space(10), Math.round((root.vertical ? mark.height : mark.width) * 0.55))
+      if (mark) {
+        var extent = Math.max(Style.space(10), Math.round((root.vertical ? mark.height : mark.width) * 0.55))
+        return Math.min(extent, alongLength)
+      }
       var key = root.vertical ? "openPanelIndicatorHeight" : "openPanelIndicatorWidth"
       var hint = activeItem && key in activeItem ? activeItem[key] : undefined
       if (hint !== undefined && hint !== null && hint > 0) return Math.round(hint)

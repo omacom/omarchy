@@ -138,10 +138,9 @@ ShellRoot {
       property string moduleName: ""
       property var settings: ({})
       property bool marking: false
-      property bool folded: false
       readonly property Item openPanelIndicatorItem: marking ? mark : null
 
-      implicitWidth: folded ? 30 : 120
+      implicitWidth: 120
       implicitHeight: 20
 
       Item { id: mark; x: 80; width: 20; height: 20 }
@@ -347,18 +346,22 @@ ShellRoot {
       [function() {
         var slot = root.slotOf("test.marked", "left")
         root.check(slot.panelIndicatorCenter === 90, "the mark stays put while it fades: " + slot.panelIndicatorCenter)
-        slot.activeItem.folded = true
+        slot.activeItem.implicitWidth = 30
       }, 50],
       [function() {
         var slot = root.slotOf("test.marked", "left")
         root.check(slot.panelIndicatorCenter + slot.panelIndicatorExtent / 2 === 30, "the mark stops at the widget's edge when its item folds past it: " + slot.panelIndicatorCenter)
-        slot.activeItem.folded = false
+        slot.activeItem.implicitWidth = 6
+        root.check(slot.panelIndicatorExtent === 6, "a widget narrower than the mark still contains it")
+        slot.activeItem.implicitWidth = 120
         root.bar.requestPopout(slot.activeItem)
       }, 50],
       [function() {
         var slot = root.slotOf("test.marked", "left")
         root.check(slot.panelIndicatorCenter === 60, "a panel opened from the whole widget is marked at its middle: " + slot.panelIndicatorCenter)
         root.bar.releasePopout(slot.activeItem)
+        slot.pool.release(slot)
+        root.check(!slot.activeItem && !slot.panelOpen, "an empty slot has no open panel on an idle bar")
       }, 50]
     ]
     stepper.start()
