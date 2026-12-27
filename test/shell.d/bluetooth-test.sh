@@ -202,6 +202,11 @@ cat >"$mock_bin/systemctl" <<'STUB'
 #!/bin/bash
 printf 'systemctl %s\n' "$*" >>"$BLUETOOTHCTL_LOG"
 
+if [[ $1 == "--user" && $2 == "is-enabled" ]]; then
+  [[ ${AGENT_ENABLED:-yes} == "yes" ]]
+  exit $?
+fi
+
 if [[ $1 == "is-active" ]]; then
   [[ $STUB_DAEMON_ACTIVE == "yes" ]] && exit 0
   exit 3
@@ -223,34 +228,33 @@ printf 'modprobe %s\n' "$*" >>"$BLUETOOTHCTL_LOG"
 exit 0
 STUB
 
-cat >"$mock_bin/lsmod" <<'STUB'
-#!/bin/bash
-[[ $STUB_BTUSB_LOADED == "yes" ]] && echo "btusb                  73728  0"
-exit 0
-STUB
+chmod +x "$mock_bin"/{sudo,systemctl,modprobe}
 
-chmod +x "$mock_bin"/{sudo,systemctl,modprobe,lsmod}
+btusb_dir="$device_tmp/btusb"
+mkdir -p "$btusb_dir" "$device_tmp/intel/1-1:1.0" "$device_tmp/mediatek/1-2:1.0"
+echo 8087 >"$device_tmp/intel/idVendor"
+echo 0e8d >"$device_tmp/mediatek/idVendor"
+sed "s|/sys/bus/usb/drivers/btusb/|$btusb_dir/|" "$ROOT/bin/omarchy-restart-bluetooth" >"$device_tmp/restart"
 
 mkdir -p "$device_tmp/state"
 restart_log="$device_tmp/restart-log"
 
 run_restart_bluetooth() {
-  rm -f "$device_tmp/state/controller"
+  rm -f "$device_tmp/state/controller" "$btusb_dir/1-1:1.0"
+  [[ ${2:-yes} == "yes" ]] && ln -s "$device_tmp/intel/1-1:1.0" "$btusb_dir/"
   [[ $1 == "present" ]] && touch "$device_tmp/state/controller"
   : >"$restart_log"
   echo no >"$POWERED_FILE"
   STUB_STATE="$device_tmp/state" \
     BLUETOOTHCTL_LOG="$restart_log" \
     STUB_CONTROLLER_AFTER="$1" \
-    STUB_BTUSB_LOADED="${2:-yes}" \
     STUB_DAEMON_ACTIVE="${3:-yes}" \
     STUB_SUDO_FAILS="${4:-no}" \
     STUB_UNLOAD_FAILS="${5:-no}" \
     OMARCHY_BLUETOOTH_RESTART_WAIT="${OMARCHY_BLUETOOTH_RESTART_WAIT:-1}" \
     OMARCHY_BLUETOOTH_RELOAD_WAIT=1 \
-    OMARCHY_BLUETOOTH_POWER_WAIT_SECONDS=0 \
     PATH="$mock_bin:$ROOT/bin:$PATH" \
-    timeout 12s "$ROOT/bin/omarchy-restart-bluetooth"
+    timeout 12s bash "$device_tmp/restart"
 }
 
 # The script's summary has always promised a restart, but it only ran rfkill:
@@ -266,19 +270,26 @@ pass "restart bluetooth restarts bluetooth.service"
 grep -q '^modprobe' "$restart_log" && fail "restart bluetooth leaves btusb alone once a controller answers"
 pass "restart bluetooth leaves btusb alone once a controller answers"
 
-# The daemon answers the initial probe and the power check, then disappears.
+grep -qx 'systemctl --user restart bt-agent.service' "$restart_log" || fail "restart bluetooth restores the enabled pairing agent"
+AGENT_ENABLED=no run_restart_bluetooth restart >/dev/null
+grep -qx 'systemctl --user restart bt-agent.service' "$restart_log" && fail "restart bluetooth leaves a disabled pairing agent alone"
+pass "restart bluetooth restores only an enabled pairing agent"
+
+# The daemon answers the initial listing, then stops answering list requests.
 # Printing the listing already in hand avoids another request that could hang.
 started=$SECONDS
-output=$(STUB_LIST_ANSWERS=2 run_restart_bluetooth restart 2>&1) || fail "restart bluetooth reports the controller it checked" "$output"
+output=$(STUB_LIST_ANSWERS=1 run_restart_bluetooth restart 2>&1) || fail "restart bluetooth reports the controller it checked" "$output"
 grep -q '^Controller ' <<<"$output" || fail "restart bluetooth prints the controller it checked" "$output"
 (( SECONDS - started < 10 )) || fail "restart bluetooth does not list again after the check"
 pass "restart bluetooth prints the controller it checked"
 
-RFKILL_INERT=1 POWER_FAILS=1 run_restart_bluetooth restart >/dev/null ||
+echo yes >"$POWERED_FILE.11:22:33:44:55:66"
+MOCK_CONTROLLERS="AA:BB:CC:DD:EE:FF 11:22:33:44:55:66" RFKILL_INERT=1 POWER_FAILS=1 run_restart_bluetooth restart >/dev/null ||
   fail "restart bluetooth recovers after a transient power-on failure"
 [[ $(grep -cx 'power on' "$restart_log") == "2" && $(cat "$POWERED_FILE") == "yes" ]] ||
   fail "restart bluetooth retries power-on until the controller is powered"
-pass "restart bluetooth recovers after a transient power-on failure"
+rm -f "$POWERED_FILE.11:22:33:44:55:66"
+pass "restart bluetooth retries the default adapter even with a powered dongle"
 
 RFKILL_INERT=1 POWER_FAILS=9 run_restart_bluetooth restart >/dev/null 2>&1 &&
   fail "restart bluetooth reports success while the controller is off"
@@ -321,6 +332,12 @@ run_restart_bluetooth btusb >/dev/null
 grep -qx 'modprobe -r btusb' "$restart_log" || fail "restart bluetooth reloads btusb when no controller answers"
 grep -qx 'modprobe btusb' "$restart_log" || fail "restart bluetooth loads btusb back after unloading it"
 pass "restart bluetooth reloads btusb when no controller answers"
+
+ln -s "$device_tmp/mediatek/1-2:1.0" "$btusb_dir/"
+run_restart_bluetooth never >/dev/null 2>&1 && fail "restart bluetooth reports success with no controllers"
+grep -q '^modprobe' "$restart_log" && fail "restart bluetooth unloads a second, wedged MediaTek adapter"
+rm "$btusb_dir/1-2:1.0"
+pass "restart bluetooth skips the driver reload when another vendor shares btusb"
 
 # An unload that fails leaves btusb loaded, so there is nothing to put back. The
 # script has to say that rather than claim a reload it never performed.

@@ -14,6 +14,31 @@ wait_for_controller() {
   done
 }
 
+# Unloading affects every bound interface and can hang on a failed MediaTek
+# WMT setup. Only try the Intel firmware recovery when every btusb device is Intel.
+can_reload_btusb() {
+  local interface
+  local -a interfaces=(/sys/bus/usb/drivers/btusb/*:*)
+
+  for interface in "${interfaces[@]}"; do
+    [[ -r $interface/../idVendor && $(<"$interface/../idVendor") == "8087" ]] || return 1
+  done
+  (( ${#interfaces[@]} > 0 ))
+}
+
+# The panel uses the default adapter. A powered dongle can mask a failed
+# first power-on of that adapter after an HCI reset timeout.
+power_on_controller() {
+  local attempt
+
+  for attempt in 1 2 3; do
+    [[ $(timeout 2s bluetoothctl show 2>/dev/null) == *"Powered: yes"* ]] && return 0
+    (( attempt == 3 )) && return 1
+    timeout 5s bluetoothctl power on >/dev/null 2>&1
+    sleep 1
+  done
+}
+
 # Seconds to wait for a controller after the restart, and again after a btusb
 # reload, which has a firmware upload to get through. Overridable so the shell
 # tests can drive the escalation without spending the real budget.
@@ -48,7 +73,7 @@ fi
 # An adapter whose firmware handshake timed out stays in HCI_SETUP and is hidden
 # from bluetoothd, and restarting the daemon cannot clear that. Reloading the USB
 # driver re-runs the upload, which is the only way back without a reboot.
-if ! wait_for_controller "$restart_wait" && lsmod | grep -q '^btusb'; then
+if ! wait_for_controller "$restart_wait" && can_reload_btusb; then
   echo -e "\nNo controller yet. Reloading btusb...\n"
 
   # A failed unload leaves btusb loaded, so there is nothing to put back. Say so
@@ -68,9 +93,14 @@ if [[ -z $controllers ]]; then
   exit 1
 fi
 
-# A listed controller can still be off. Retry once after a transient HCI reset timeout.
-if ! omarchy-bluetooth-power on 2>/dev/null && ! omarchy-bluetooth-power on; then
+if ! power_on_controller; then
+  echo "The default Bluetooth controller did not power on." >&2
   exit 1
+fi
+
+# An agent skipped while bluetoothd was down has no pending retry.
+if systemctl --user is-enabled --quiet bt-agent.service; then
+  systemctl --user restart bt-agent.service || exit 1
 fi
 
 echo -e "\nBluetooth status:\n"
