@@ -1,6 +1,7 @@
 -- Omarchy Hyprland setup: helpers, defaults, and current theme overrides.
 
 require("default.hypr.helpers")
+local cloud = require("default.hypr.cloud")
 local tiny = require("default.hypr.tiny")
 local require_optional = require("default.hypr.require_optional")
 
@@ -39,5 +40,6 @@ require_optional.module("omarchy.current.theme.hyprland")
 -- Lighter defaults for a session that renders on the CPU, over the theme's.
 require("default.hypr.software-rendering")
 
--- Tiny's lean look, over the theme's.
+-- Tiny's and Cloud's lean looks, over the theme's.
 tiny.apply()
+cloud.apply()

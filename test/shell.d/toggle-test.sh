@@ -154,16 +154,35 @@ for virt in vm none; do
 done
 pass "a VM install starts without animations and with opaque windows"
 
-# Argument-less toggle commands show usage on -h/--help and reject unsupported
-# or trailing arguments before touching toggle flags, systemd, the shell, or
-# notifications.
+(
+  desktop_home="$TMPDIR/desktop-home"
+  side_effects="$TMPDIR/desktop-notifications"
+  printf '#!/bin/bash\necho sent >>"$GUARD_SIDE_EFFECTS"\n' >"$stub_bin/omarchy-notification-send"
+  printf '#!/bin/bash\n[[ $1 == "-q" ]]\n' >"$stub_bin/omarchy-shell"
+  printf '#!/bin/bash\nexit 1\n' >"$stub_bin/systemctl"
+  chmod +x "$stub_bin"/{systemctl,omarchy-shell,omarchy-notification-send}
+  export GUARD_SIDE_EFFECTS="$side_effects" PATH="$stub_bin:$PATH"
+  HOME="$desktop_home" omarchy-toggle-notification-silencing && fail "indicator refresh cannot hide a failed DND toggle"
+  HOME="$desktop_home" omarchy-toggle-crash-capture && fail "a failed service stop propagates"
+  mv "$desktop_home/.local/state/omarchy/toggles" "$desktop_home/saved"
+  touch "$desktop_home/.local/state/omarchy/toggles"
+  HOME="$desktop_home" omarchy-toggle-screensaver 2>/dev/null && fail "a failed flag write propagates"
+  # A directory in the flag's place makes the real rm fail even as root.
+  mkdir -p "$animations_flag"
+  cpu_session omarchy-toggle-animations on 2>/dev/null && fail "a failed animation flag removal propagates"
+  [[ ! -e $without_gpu && ! -s $side_effects ]] || fail "failed toggles leave no override or success notification"
+  pass "toggle failures propagate without announcing success"
+)
+
+# Help and invalid arguments must stop before a command changes state,
+# queries the network, opens a panel or sends a notification.
 guard_home="$TMPDIR/guard-home"
 guard_bin="$TMPDIR/guard-bin"
 side_effects="$TMPDIR/guard-side-effects"
 mkdir -p "$guard_home" "$guard_bin"
 : >"$side_effects"
 
-for helper in systemctl omarchy-shell omarchy-notification-send; do
+for helper in systemctl omarchy-shell omarchy-notification-send omarchy-battery-status omarchy-language omarchy-weather-location curl; do
   cat >"$guard_bin/$helper" <<'SH'
 #!/bin/bash
 printf '%s %s\n' "$(basename -- "$0")" "$*" >>"$GUARD_SIDE_EFFECTS"
@@ -208,6 +227,11 @@ assert_toggle_rejected() {
 }
 
 for cmd in \
+  omarchy-notification-battery \
+  omarchy-notification-time \
+  omarchy-notification-weather \
+  omarchy-weather-icon \
+  omarchy-weather-status \
   omarchy-toggle-crash-capture \
   omarchy-toggle-notification-silencing \
   omarchy-toggle-screensaver \
@@ -215,20 +239,7 @@ for cmd in \
   omarchy-toggle-theme-sync; do
   assert_toggle_help "$cmd" "Usage: $cmd"
   assert_toggle_rejected "$cmd" "Usage: $cmd" bogus
+  assert_toggle_rejected "$cmd" "Usage: $cmd" --bogus
   assert_toggle_rejected "$cmd" "Usage: $cmd" --help bogus
 done
-pass "argument-less toggle commands handle help and reject bogus arguments without changing state"
-
-printf '#!/bin/bash\n[[ $1 == "-q" ]]\n' >"$guard_bin/omarchy-shell"
-printf '#!/bin/bash\nexit 1\n' >"$guard_bin/systemctl"
-export GUARD_SIDE_EFFECTS="$side_effects" PATH="$guard_bin:$PATH"
-HOME="$guard_home" omarchy-toggle-notification-silencing && fail "indicator refresh cannot hide a failed DND toggle"
-HOME="$guard_home" omarchy-toggle-crash-capture && fail "a failed service stop propagates"
-mv "$guard_home/.local/state/omarchy/toggles" "$guard_home/saved"
-touch "$guard_home/.local/state/omarchy/toggles"
-HOME="$guard_home" omarchy-toggle-screensaver 2>/dev/null && fail "a failed flag write propagates"
-# A directory in the flag's place makes the real rm fail even as root.
-mkdir -p "$animations_flag"
-cpu_session omarchy-toggle-animations on 2>/dev/null && fail "a failed animation flag removal propagates"
-[[ ! -e $without_gpu && ! -s $side_effects ]] || fail "failed toggles leave no override or success notification"
-pass "toggle failures propagate without announcing success"
+pass "argument-less commands handle help and reject bogus arguments without changing state"
