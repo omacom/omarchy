@@ -177,24 +177,22 @@ grep -q 'pactl set-sink-volume alsa_output.speakers 50%$' "$CALLS" ||
   fail 'audio-output-volume sets one level on a 32-channel sink' "$(calls)"
 pass 'audio-output-volume still adjusts a 32-channel sink'
 
-: >"$CALLS"
-status=0
-omarchy-audio-output-volume >"$work/out" 2>"$work/err" || status=$?
-(( status == 1 )) && [[ ! -s $work/out && $(<"$work/err") == "Usage: omarchy-audio-output-volume <raise|lower|mute-toggle|+N|-N>" ]] ||
-  fail "audio-output-volume rejects missing argument on stderr" "status $status out=$(<"$work/out") err=$(<"$work/err")"
-[[ ! -s $CALLS ]] ||
-  fail "audio-output-volume makes no audio or OSD call when missing argument" "$(calls)"
-
-for action in raise lower +1 -1 mute-toggle; do
+expect_volume_usage() {
+  local status=0
   : >"$CALLS"
-  status=0
-  omarchy-audio-output-volume "$action" extra >"$work/out" 2>"$work/err" || status=$?
+  omarchy-audio-output-volume "$@" >"$work/out" 2>"$work/err" || status=$?
   (( status == 1 )) && [[ ! -s $work/out && $(<"$work/err") == "Usage: omarchy-audio-output-volume <raise|lower|mute-toggle|+N|-N>" ]] ||
-    fail "audio-output-volume rejects surplus arguments after $action" "status $status out=$(<"$work/out") err=$(<"$work/err")"
+    fail "audio-output-volume rejects $# arguments ($*)" "status $status out=$(<"$work/out") err=$(<"$work/err")"
   [[ ! -s $CALLS ]] ||
-    fail "audio-output-volume makes no audio or OSD call on surplus arguments after $action" "$(calls)"
+    fail "audio-output-volume makes no audio or OSD call for $# arguments ($*)" "$(calls)"
+}
+
+expect_volume_usage
+expect_volume_usage ""
+for action in raise lower +1 -1 mute-toggle; do
+  expect_volume_usage "$action" extra
 done
-pass 'audio-output-volume rejects missing and surplus arguments on stderr'
+pass 'audio-output-volume rejects missing, empty and surplus arguments on stderr'
 
 : >"$CALLS"
 (
