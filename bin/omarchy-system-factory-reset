@@ -45,19 +45,12 @@ XBOOTLDR_MNT=/run/omarchy-system-factory-reset/xbootldr
 NEXT_NAME=@omarchy-reset-next
 LOG_FILE=/var/log/omarchy-system-factory-reset.log
 
-usage() {
+# Let sole --yes reach the Secure Boot guard (omarchy-iso SB-4).
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
   echo "Usage: $(basename "$0")"
-  echo ""
-  echo "Factory-reset this machine back to its freshly-installed state."
-}
-
-if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
-  if (( $# == 1 )); then
-    usage
-    exit 0
-  fi
-  echo "Error: unknown argument: $2" >&2
-  usage >&2
+  exit 0
+elif (( $# > 1 )) || { (( $# == 1 )) && [[ $1 != "--yes" ]]; }; then
+  echo "Usage: $(basename "$0")" >&2
   exit 2
 fi
 
@@ -1093,12 +1086,8 @@ main() {
     fail "Omarchy Secure Boot is enabled. Disable Secure Boot in firmware and run omarchy-boot-secure disable before factory resetting."
   fi
 
-  # Reject unknown arguments after self-elevation and the Secure Boot guard so
-  # non-help args still forward through sudo (factory-reset-elevation-test.sh)
-  # and callers passing --yes still reach the Secure Boot refusal.
   if (( $# > 0 )); then
-    echo "Error: unknown argument: $1" >&2
-    usage >&2
+    echo "Usage: $(basename "$0")" >&2
     exit 2
   fi
 
