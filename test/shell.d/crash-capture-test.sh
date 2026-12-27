@@ -488,3 +488,39 @@ FAKE_TERMINAL_ID=com.mitchellh.ghostty.desktop \
 grep -Fq "Closed Ghostty to free memory" "$NOTIFY_LOG" ||
   fail "an inactive OOMPolicy=continue scope reports the app closed" "$(cat "$NOTIFY_LOG")"
 pass "OOM notifications distinguish surviving OOMPolicy=continue terminal scopes and resolve xdg-terminal-exec"
+
+guard_bin="$TMPDIR/guard-bin"
+mkdir -p "$guard_bin"
+cat >"$guard_bin/journalctl" <<'SH'
+#!/bin/bash
+: >"$JOURNAL_CALLED"
+exit 124
+SH
+chmod +x "$guard_bin/journalctl"
+
+journal_called="$TMPDIR/journal-called"
+for help_arg in -h --help; do
+  status=0
+  rm -f "$journal_called"
+  OMARCHY_PATH="$ROOT" PATH="$guard_bin:$ROOT/bin:$PATH" JOURNAL_CALLED="$journal_called" \
+    "$ROOT/bin/omarchy-crash-watch" "$help_arg" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  (( status == 0 )) || fail "crash watch $help_arg exits 0" "exit $status"
+  [[ $(<"$TMPDIR/out") == "Usage: omarchy-crash-watch" ]] ||
+    fail "crash watch $help_arg prints usage to stdout" "$(<"$TMPDIR/out")"
+  [[ ! -s $TMPDIR/err ]] || fail "crash watch $help_arg writes nothing to stderr" "$(<"$TMPDIR/err")"
+  [[ ! -e $journal_called ]] || fail "crash watch $help_arg does not run journalctl"
+done
+
+for bad_args in "--bogus" "--help bogus"; do
+  read -r -a args <<<"$bad_args"
+  status=0
+  rm -f "$journal_called"
+  OMARCHY_PATH="$ROOT" PATH="$guard_bin:$ROOT/bin:$PATH" JOURNAL_CALLED="$journal_called" \
+    "$ROOT/bin/omarchy-crash-watch" "${args[@]}" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  (( status == 1 )) || fail "crash watch $bad_args exits 1" "exit $status"
+  [[ ! -s $TMPDIR/out ]] || fail "crash watch $bad_args writes nothing to stdout" "$(<"$TMPDIR/out")"
+  [[ $(<"$TMPDIR/err") == "Usage: omarchy-crash-watch" ]] ||
+    fail "crash watch $bad_args prints usage to stderr" "$(<"$TMPDIR/err")"
+  [[ ! -e $journal_called ]] || fail "crash watch $bad_args does not run journalctl"
+done
+pass "crash watch handles help and rejects unsupported arguments before running journalctl"
