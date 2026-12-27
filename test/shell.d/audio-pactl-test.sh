@@ -564,3 +564,43 @@ grep -qxF 'Speakers now play through the tuning.' "$tuning_work/out" ||
 [[ $(cat "$tuning_state/get-ticks") == "2" ]] ||
   fail 'audio-tuning stops polling once recovered tuning default is saved' "$(cat "$tuning_state/get-ticks")"
 pass 'audio-tuning recovers when WirePlumber reloads the raw speaker sink from default-nodes'
+
+# --- omarchy-brightness-keyboard-mute ---
+
+cat >"$work/bin/brightnessctl" <<'SH'
+#!/bin/bash
+printf 'brightnessctl %s\n' "$*" >>"$CALLS"
+SH
+chmod +x "$work/bin/brightnessctl"
+
+export OMARCHY_LEDS_DIR="$work/leds"
+mute_led="$ROOT/bin/omarchy-brightness-keyboard-mute"
+mkdir -p "$OMARCHY_LEDS_DIR/white:indicator"
+: >"$OMARCHY_LEDS_DIR/white:indicator/brightness"
+: >"$CALLS"
+"$mute_led" on || fail 'keyboard-mute exits cleanly with no mic-mute LED'
+[[ ! -s $CALLS ]] || fail 'keyboard-mute skips unrelated LEDs' "$(calls)"
+
+mkdir -p "$OMARCHY_LEDS_DIR/hda::micmute"
+: >"$OMARCHY_LEDS_DIR/hda::micmute/brightness"
+echo 'none [audio-micmute]' >"$OMARCHY_LEDS_DIR/hda::micmute/trigger"
+"$mute_led" off || fail 'keyboard-mute exits cleanly with a kernel-driven LED'
+[[ ! -s $CALLS ]] || fail 'keyboard-mute leaves an active LED trigger alone' "$(calls)"
+
+# DT/GPIO mic-mute LEDs such as orange:micmute (ASUS Zenbook A14/A16) are discovered.
+mkdir -p "$OMARCHY_LEDS_DIR/orange:micmute"
+: >"$OMARCHY_LEDS_DIR/orange:micmute/brightness"
+echo '[none] audio-micmute' >"$OMARCHY_LEDS_DIR/orange:micmute/trigger"
+"$mute_led" on || fail 'keyboard-mute turns on orange:micmute'
+"$mute_led" off || fail 'keyboard-mute turns off orange:micmute'
+[[ $(<"$CALLS") == $'brightnessctl --device=orange:micmute set 1\nbrightnessctl --device=orange:micmute set 0' ]] ||
+  fail 'keyboard-mute drives orange:micmute when platform::micmute is absent' "$(calls)"
+
+# platform::micmute takes precedence when both nodes exist.
+mkdir -p "$OMARCHY_LEDS_DIR/platform::micmute"
+: >"$OMARCHY_LEDS_DIR/platform::micmute/brightness"
+: >"$CALLS"
+"$mute_led" on || fail 'keyboard-mute turns on platform::micmute'
+[[ $(<"$CALLS") == "brightnessctl --device=platform::micmute set 1" ]] ||
+  fail 'keyboard-mute prefers platform::micmute over other *:micmute nodes' "$(calls)"
+pass 'keyboard-mute drives platform::micmute and falls back to *:micmute LEDs'
