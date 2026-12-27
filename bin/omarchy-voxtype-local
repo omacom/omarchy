@@ -45,7 +45,8 @@ case "${1:-}" in
     ;;
   starting)
     # Checking on a running model holds the lock for a moment too.
-    ! flock -w 0.3 "$lock" true
+    # flock reads the timeout through the locale, and a comma-decimal one rejects 0.3.
+    ! LC_ALL=C flock -w 0.3 "$lock" true
     ;;
   *)
     echo "Usage: omarchy voxtype local [off|wake|starting]" >&2
