@@ -627,10 +627,7 @@ def transcript_stamp(db: Path | None, roots: list[Path]) -> str:
   """Compare the same stores at cache lookup and across a group refresh."""
   digest = hashlib.sha256()
 
-  def add(path: Path, *, wal: bool = False) -> None:
-    info = path.stat()
-    if wal and not info.st_size:  # SQLite can create an empty WAL on open.
-      return
+  def add(path: Path, info: os.stat_result) -> None:
     digest.update(os.fsencode(path) + b"\0")
     digest.update(f"{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}\n".encode())
 
@@ -640,7 +637,9 @@ def transcript_stamp(db: Path | None, roots: list[Path]) -> str:
   if db is not None:
     for path in (db, Path(str(db.resolve()) + "-wal")):
       try:
-        add(path, wal=path != db)
+        info = path.stat()
+        if path == db or info.st_size:  # SQLite can create an empty WAL on open.
+          add(path, info)
       except FileNotFoundError:
         pass
   for root in canonical_roots(roots):
@@ -652,7 +651,12 @@ def transcript_stamp(db: Path | None, roots: list[Path]) -> str:
       dirs.sort()
       for name in sorted(names):
         if name.endswith(".jsonl"):
-          add(Path(folder) / name)
+          # Like rg, don't follow links inside a session tree. A dangling
+          # link isn't a transcript, but losing a real file must fail the scan.
+          path = Path(folder) / name
+          info = path.lstat()
+          if stat.S_ISREG(info.st_mode):
+            add(path, info)
   return digest.hexdigest()
 
 

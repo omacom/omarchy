@@ -145,6 +145,11 @@ import sqlite3
 import subprocess
 import time
 
+# Child collectors use today's UTC date and can't share a frozen clock.
+seconds_to_midnight = 86400 - int(time.time()) % 86400
+if seconds_to_midnight < 120:
+  time.sleep(seconds_to_midnight + 1)
+
 home = Path.home()
 db = home / ".local/share/opencode/opencode.db"
 db.parent.mkdir(parents=True)
@@ -372,8 +377,10 @@ sessions.mkdir(parents=True)
   "type": "message", "id": "profile-reply", "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
   "message": {"role": "assistant", "provider": "openai", "model": "direct", "usage": {"input": 127}},
 }) + "\n")
+(sessions / "archive.jsonl").symlink_to("missing.jsonl")
 subprocess.run([update, "--force", "pi-other"], check=True)
 assert published("pi-other")["todayTotalTokens"] == 127
+print("ok - a dangling transcript link does not block publication of other Pi sessions")
 for directory in (profiles, sessions.parent.parent, sessions.parent):
   directory.chmod(0)
   try:

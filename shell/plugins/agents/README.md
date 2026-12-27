@@ -314,7 +314,9 @@ The Go meters read `OPENCODE_API_KEY` or `OPENCODE_GO_API_KEY` first, then the k
 
 ### Pi and omp (other providers)
 
-`pi-other` reads JSONL sessions in `~/.pi/agent/sessions`, `~/.omp/agent/sessions` and each named profile. It also checks `PI_CODING_AGENT_DIR`'s sessions, `PI_CODING_AGENT_SESSION_DIR` and an absolute `sessionDir` in an agent's `settings.json`.
+`pi-other` reads JSONL sessions in `~/.pi/agent/sessions`, `~/.omp/agent/sessions` and `profiles/<name>/agent/sessions` under `~/.pi` and `~/.omp`. It also checks `PI_CODING_AGENT_DIR`'s sessions, `PI_CODING_AGENT_SESSION_DIR` and an absolute `sessionDir` in an agent's `settings.json`. These locations supplement the defaults. The scan includes hidden files but doesn't follow links inside a session tree.
+
+A fork's copy of a reply counts once, even if it names a different provider. The readers compare entry IDs and timestamps before choosing a provider. They prefer the least deeply forked copy, then the first by path and line. Repeated responses with different entry IDs also count once when provider, response ID and timestamp match.
 
 It adds unclaimed usage to the summary without reading credentials or contacting a provider. A reply marked `openai` / `openai-responses` doesn't identify the billing account on its own. It counts here, while a reply with provider `openai-codex` or an API starting with `openai-codex` stays with [Codex](#codex).
 
