@@ -65,3 +65,30 @@ pass "empty desktop exits immediately"
 
 TEST_CLIENTS="[{\"address\":\"0xabc\",\"pid\":$first_pid},{\"address\":\"0xdef\",\"pid\":0},{\"address\":\"0x123\"}]" timeout 1s "$ROOT/bin/omarchy-hyprland-window-close-all" --wait || fail "already exited and missing PIDs succeed"
 pass "already exited and missing PIDs succeed"
+
+export HYPRCTL_LOG="$test_tmp/reject.log"
+usage="Usage: omarchy-hyprland-window-close-all [--wait]"
+for args in "-h" "--help" "--wait --help"; do
+  read -r -a argv <<<"$args"
+  out=$("$ROOT/bin/omarchy-hyprland-window-close-all" "${argv[@]}" 2>"$test_tmp/err") ||
+    fail "close-all $args exits 0"
+  [[ $out == "$usage" && ! -s $test_tmp/err && ! -e $HYPRCTL_LOG ]] ||
+    fail "close-all $args prints usage without closing windows"
+done
+pass "close-all prints usage for -h, --help, and --wait --help"
+
+assert_rejected() {
+  local out
+  if out=$("$@" 2>"$test_tmp/err"); then
+    fail "$* exits non-zero"
+  fi
+  [[ -z $out && $(cat "$test_tmp/err") == "$usage" && ! -e $HYPRCTL_LOG ]] ||
+    fail "$* prints usage to stderr without closing windows"
+}
+
+for args in "--bogus-xyz extra1 extra2" "-- --help" "--wait --bogus" "--wait --wait"; do
+  read -r -a argv <<<"$args"
+  assert_rejected "$ROOT/bin/omarchy-hyprland-window-close-all" "${argv[@]}"
+  assert_rejected "$ROOT/bin/omarchy" hyprland window close-all "${argv[@]}"
+done
+pass "direct and routed close-all reject unknown, extra, and duplicate arguments"
