@@ -48,6 +48,10 @@ Your theme's backgrounds live in its `backgrounds/` folder, and by default each 
   Sections are named after an image's filename without its extension. `fill` is one of `crop`, `fit`, `center`, or `tile`; `fill_color` is a color name from your `colors.toml` or a hex value; `focal` is the point of the image to keep in view when cropping, from `"0 0"` (top left) to `"1 1"` (bottom right).
 - **Responsive SVG backgrounds.** An `.svg` in `backgrounds/` stays crisp, and `svg_layout = "responsive"` in that image's `backgrounds.toml` section gives it each screen's exact viewport so percentage-based artwork can reflow instead of being cropped. Keep `width`, `height`, and `viewBox` on the root `<svg>`; Omarchy replaces them for the target screen while nested SVG viewports can preserve a logo's proportions. Even better, name it `something.svg.tpl` and use the same `{{ background }}`-style placeholders as any other template: when your theme is applied, it's rendered into `something.svg` with your theme's colors, so one piece of artwork can follow the palette. (If you ship both the `.tpl` and a ready-made `.svg` with the same name, your `.svg` wins.)
 
+### Startup sound
+
+A theme can greet you with a sound when you log in. Add a `startup.mp3`, `startup.ogg` or `startup.wav` of about two seconds to the root of your theme; anything past two and a half seconds is cut off. Startup sounds are off until you turn them on under _Appearance > Sounds > Startup_, which also plays the current theme's sound so you can hear it. To hear it again, run `omarchy theme startup sound play`.
+
 ### Theming apps Omarchy doesn't cover
 
 If you use an app that isn't in the list above, you can teach Omarchy to theme it yourself with a template. Drop a file in `~/.config/omarchy/themed/` named after the config it generates plus a `.tpl` extension, and write the config with `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` through `{{ color15 }}`, and the rest of the palette as placeholders. Every time you switch themes, the file is regenerated with that theme's colors.
@@ -84,6 +88,35 @@ What gets dropped from an installed theme, and why:
 | The terminal configs (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | A terminal config names the program your terminal starts |
 | `vscode.json` | It names a VSCode extension to install |
 
-Everything else still works exactly as the theme author wrote it: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, the backgrounds and the previews are all kept. Only what was dropped gets regenerated from `colors.toml` on your machine. So if you're distributing a theme, don't build it around those files.
+Unless the theme has a `theme.toml`, everything else still works exactly as the theme author wrote it: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, the backgrounds and the previews are all kept. Only what was dropped gets regenerated from `colors.toml` on your machine. So if you're distributing a theme, don't build it around those files. Put the same looks in a `theme.toml` instead, and they work for everyone who installs it.
 
 Omarchy tells the two kinds apart by whether the theme has its own git repo inside it, which is what `omarchy theme install` leaves behind when it clones.
+
+## One file for the whole theme
+
+A `theme.toml` can hold everything: the colors, how see-through terminals are, the windows' layout, gaps, corners, shadows and animations, the bar, menu and panels, the mouse cursors, and the logo in About. Then only the pictures sit beside it, and the older files are ignored. It can hold a light and a dark version of the theme too:
+
+```toml
+[theme]
+mode = "dark"
+
+[hyprland]
+rounding = 12
+
+[terminal]
+opacity = 0.92
+
+[dark.colors]
+background = "#1a1b26"
+foreground = "#a9b1d6"
+accent = "#7aa2f7"
+# and the rest of the palette
+
+[light.colors]
+background = "#e1e2e7"
+foreground = "#3760bf"
+accent = "#2e7de9"
+# and the rest of the palette
+```
+
+Switch between them with `omarchy theme mode light` and `omarchy theme mode dark`. [Every setting is listed here](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).
