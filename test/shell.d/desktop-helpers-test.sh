@@ -40,8 +40,8 @@ grep -Fxq 'font-family = "B&H <Mono> \"Pro\" / 1'\''s"' "$tmp/dots/ghostty.conf"
   fail "omarchy-font-set escapes sed and quote chars in ghostty config" "$(<"$tmp/dots/ghostty.conf")"
 grep -Fxq 'font=B&H <Mono> "Pro" / 1'\''s:size=11' "$tmp/dots/foot.ini" ||
   fail "omarchy-font-set escapes sed chars in foot.ini" "$(<"$tmp/dots/foot.ini")"
-grep -Fq '<string>B&amp;H &lt;Mono&gt; &quot;Pro&quot; / 1&apos;s</string>' "$tmp/home/.config/fontconfig/fonts.conf" ||
-  fail "omarchy-font-set XML-escapes fontconfig family names" "$(<"$tmp/home/.config/fontconfig/fonts.conf")"
+grep -Fq '<string>B&amp;H &lt;Mono&gt; &quot;Pro&quot; / 1&apos;s</string>' "$tmp/home/.config/fontconfig/conf.d/50-omarchy-monospace.conf" ||
+  fail "omarchy-font-set XML-escapes fontconfig family names" "$(<"$tmp/home/.config/fontconfig/conf.d/50-omarchy-monospace.conf")"
 pass "omarchy-font-set escapes special characters and preserves symlinked configs"
 
 # Headless, as install sets a language's font, it writes the configs and signals,
@@ -57,10 +57,64 @@ printf 'font_family Old\n' >"$tmp/headless-home/.config/kitty/kitty.conf"
 HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN"
 grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty/config" &&
   grep -Fxq 'font_family Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" &&
-  grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/headless-home/.config/fontconfig/fonts.conf" ||
+  grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/headless-home/.config/fontconfig/conf.d/50-omarchy-monospace.conf" ||
   fail "a headless font set writes the terminal configs and the monospace default"
 [[ ! -e $tmp/headless-session.log ]] || fail "a headless font set signals no session" "$(<"$tmp/headless-session.log")"
 pass "omarchy-font-set headless writes the font and touches no session"
+
+# A second choice must leave the user's own aliases byte-for-byte intact.
+fontconfig="$tmp/headless-home/.config/fontconfig"
+echo '<fontconfig><alias><family>serif</family><prefer><family>Mine</family></prefer></alias></fontconfig >' >"$tmp/personal.conf"
+cp "$tmp/personal.conf" "$fontconfig/fonts.conf"
+printf '#!/bin/bash\necho "Other Mono"\n' >"$tmp/headless-bin/fc-list"
+HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Other Mono"
+cmp -s "$tmp/personal.conf" "$fontconfig/fonts.conf" &&
+  grep -Fq '<string>Other Mono</string>' "$fontconfig/conf.d/50-omarchy-monospace.conf" &&
+  ! grep -Fq 'Maple Mono' "$fontconfig/conf.d/50-omarchy-monospace.conf" ||
+  fail "omarchy-font-set replaces its own rule and keeps personal aliases"
+pass "omarchy-font-set keeps personal aliases across font changes"
+
+# A monospace rule left in fonts.conf by an earlier setter is removed, other rules stay.
+mkdir -p "$tmp/legacy-home/.config/fontconfig" "$tmp/legacy-home/.config/ghostty"
+printf 'font-family = "Old"\n' >"$tmp/legacy-home/.config/ghostty/config"
+cat >"$tmp/legacy-home/.config/fontconfig/fonts.conf" <<'XML'
+<?xml version="1.0"?>
+<fontconfig>
+  <match target="pattern">
+    <test name="family" qual="any"><string>monospace</string></test>
+    <edit name="family" mode="prepend_first" binding="strong"><string>Old Mono</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="family" qual="any"><string>custom</string></test>
+    <edit name="family" mode="assign"><string>Keep Me</string></edit>
+  </match>
+</fontconfig>
+XML
+legacy="$tmp/legacy-home/.config/fontconfig"
+set_legacy_font() {
+  HOME="$tmp/legacy-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Other Mono"
+}
+cp "$legacy/fonts.conf" "$tmp/original.conf"
+touch "$legacy/conf.d"
+if set_legacy_font 2>"$tmp/font-error"; then fail "a blocked drop-in must fail"; fi
+cmp -s "$tmp/original.conf" "$legacy/fonts.conf" && grep -Fxq 'font-family = "Old"' "$tmp/legacy-home/.config/ghostty/config" ||
+  fail "a failed drop-in leaves the previous choice intact"
+rm "$legacy/conf.d"
+pass "a failed drop-in leaves the previous choice intact"
+
+chmod 444 "$legacy/fonts.conf"
+if [[ ! -w $legacy/fonts.conf ]]; then
+  if set_legacy_font 2>"$tmp/font-error"; then fail "a read-only legacy rule must fail"; fi
+  [[ ! -e $legacy/conf.d/50-omarchy-monospace.conf ]] || fail "a failed migration must not install a new choice"
+  pass "a read-only legacy rule prevents a partial font change"
+else
+  skip "the read-only legacy rule check needs a user without write access to mode 444 files"
+fi
+chmod 644 "$legacy/fonts.conf"
+set_legacy_font
+! grep -Fq 'Old Mono' "$legacy/fonts.conf" && grep -Fq 'Keep Me' "$legacy/fonts.conf" ||
+  fail "omarchy-font-set removes the legacy monospace rule and keeps other fonts.conf rules" "$(<"$legacy/fonts.conf")"
+pass "omarchy-font-set migrates the legacy fonts.conf monospace rule"
 
 # The picker lists dual-width fonts (spacing 90), as Maple Mono NF CN reports,
 # beside single-width ones, each once.

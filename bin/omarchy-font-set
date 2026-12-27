@@ -39,15 +39,64 @@ sed_escape() {
   printf '%s' "$value"
 }
 
-xml_escape() {
-  local value="$1"
-  value=${value//&/\&amp;}
-  value=${value//</\&lt;}
-  value=${value//>/\&gt;}
-  value=${value//\"/\&quot;}
-  value=${value//\'/\&apos;}
-  printf '%s' "$value"
-}
+# Install the replacement before retiring the old rule or changing terminals.
+python3 - "$font_name" <<'PYTHON' || exit 1
+from contextlib import ExitStack
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+from xml.sax.saxutils import escape
+
+legacy = Path.home() / ".config/fontconfig/fonts.conf"
+dropin = legacy.parent / "conf.d/50-omarchy-monospace.conf"
+family = escape(sys.argv[1], {'"': '&quot;', "'": '&apos;'})
+xml = f"""<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <match target="pattern">
+    <test name="family" qual="any">
+      <string>monospace</string>
+    </test>
+    <edit name="family" mode="prepend_first" binding="strong">
+      <string>{family}</string>
+    </edit>
+  </match>
+</fontconfig>
+"""
+
+try:
+  dropin.parent.mkdir(parents=True, exist_ok=True)
+  changes = {dropin: xml.encode()}
+  # fonts.conf loads last. Skip commented examples and keep unrelated bytes intact.
+  if legacy.is_file():
+    data = legacy.read_bytes()
+    rule = (rb'<!--.*?-->|<\?.*?\?>|<!\[CDATA\[.*?\]\]>'
+            rb'|(<match target="pattern">\s*<test name="family" qual="any">\s*<string>monospace</string>\s*</test>\s*'
+            rb'<edit name="family" mode="prepend_first" binding="strong">\s*<string>[^<]+</string>\s*</edit>\s*</match>)')
+    remaining = re.sub(rule, lambda m: b"" if m[1] else m[0], data, flags=re.DOTALL)
+    if remaining != data:
+      changes[legacy] = remaining
+
+  # Stage both files before changing either. Follow symlinks to managed dotfiles.
+  with ExitStack() as stack:
+    pending = []
+    for path, content in changes.items():
+      target = path.resolve()
+      directory = stack.enter_context(tempfile.TemporaryDirectory(dir=target.parent))
+      tmp = Path(directory) / target.name
+      tmp.write_bytes(content)
+      if target.exists():
+        if not os.access(target, os.W_OK):
+          sys.exit(f"Cannot write {target}")
+        tmp.chmod(target.stat().st_mode & 0o777)
+      pending.append((tmp, target))
+    for tmp, target in pending:
+      tmp.replace(target)
+except OSError as error:
+  sys.exit(f"Could not update fontconfig: {error}")
+PYTHON
 
 sed_font_name=$(sed_escape "$font_name")
 quoted_font_name=${font_name//\\/\\\\}
@@ -85,28 +134,6 @@ if [[ -f ~/.config/foot/foot.ini ]]; then
   fi
   sed --follow-symlinks -i "s/^font=.*/font=$sed_font_name:size=$foot_size/g" ~/.config/foot/foot.ini
 fi
-
-# fontconfig is the canonical source of truth — the omarchy shell, Qt apps,
-# and anything resolving "monospace" all read from here. This file is loaded
-# after the package-owned default, and prepend_first puts the chosen family at
-# the head of the list so it wins over the family that default prefers.
-fontconfig_file="$HOME/.config/fontconfig/fonts.conf"
-xml_font_name=$(xml_escape "$font_name")
-mkdir -p "$(dirname "$fontconfig_file")"
-cat >"$fontconfig_file" <<XML
-<?xml version="1.0"?>
-<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
-<fontconfig>
-  <match target="pattern">
-    <test name="family" qual="any">
-      <string>monospace</string>
-    </test>
-    <edit name="family" mode="prepend_first" binding="strong">
-      <string>$xml_font_name</string>
-    </edit>
-  </match>
-</fontconfig>
-XML
 
 if ! $headless; then
   omarchy-restart-shell

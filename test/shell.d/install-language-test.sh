@@ -74,7 +74,11 @@ mkdir -p "$work/home/.config/fontconfig"
 rm -f "$OMARCHY_LANGUAGE_FILE"
 seed zh-CN
 ! grep -q '^omarchy-font-set ' "$SEED_LOG" || fail "an install keeps a font already picked" "$(<"$SEED_LOG")"
-rm "$work/home/.config/fontconfig/fonts.conf"
+mkdir -p "$work/home/.config/fontconfig/conf.d"
+mv "$work/home/.config/fontconfig/fonts.conf" "$work/home/.config/fontconfig/conf.d/50-omarchy-monospace.conf"
+rm -f "$OMARCHY_LANGUAGE_FILE"
+seed zh-CN
+! grep -q '^omarchy-font-set ' "$SEED_LOG" || fail "an install keeps a font picked in the drop-in" "$(<"$SEED_LOG")"
 pass "an install in a language with its own font starts on it, headless, unless one was picked"
 
 # A deferred install's region, settled at first boot against the owner's
