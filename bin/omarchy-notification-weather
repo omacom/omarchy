@@ -2,4 +2,8 @@
 
 # omarchy:summary=Toggle the current weather panel
 
-omarchy-shell shell toggle omarchy.weather
+case "$#:${1:-}" in
+  0:) omarchy-shell shell toggle omarchy.weather ;;
+  1:-h | 1:--help) echo "Usage: omarchy-notification-weather" ;;
+  *) echo "Usage: omarchy-notification-weather" >&2; exit 1 ;;
+esac
