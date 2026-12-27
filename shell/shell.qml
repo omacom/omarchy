@@ -491,9 +491,9 @@ ShellRoot {
       ownerPluginId: pluginId,
       _entryName: function(entry) { return shell.appLibrary.entryName(entry) },
       _entrySubtext: function(entry) { return shell.appLibrary.entrySubtext(entry) },
-      _sortedEntries: function(query) { return shell.appLibrary.sortedEntries(query) },
+      _sortedEntries: function(query) { return shell.appLibrary.sortedEntries(query, false) },
       _menuSearchOptions: function() {
-        return shell.pluginOwnsTarget(pluginId, "omarchy.menu") ? shell.appLibrary.menuSearchOptions() : ({})
+        return shell.pluginOwnsTarget(pluginId, "omarchy.menu") ? shell.appLibrary.menuSearchOptions(false) : ({})
       },
       _recordMenuUsage: function(id) {
         if (shell.pluginOwnsTarget(pluginId, "omarchy.menu")) shell.appLibrary.recordMenuUsage(id)

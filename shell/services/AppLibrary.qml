@@ -88,21 +88,23 @@ Item {
     return root.configuredHiddenEntryIds[id] === true || root.desktopHiddenEntryIds[id] === true
   }
 
-  function sortedEntries(query) {
+  function sortedEntries(query, includeFrecency) {
     startDeferredScans()
     var values = DesktopEntries.applications.values || []
     return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) }, {
       fuzzy: root.fuzzySearchEnabled,
-      frecency: root.frecencyEnabled ? root.frecencyStore.state : null,
+      frecency: includeFrecency !== false && root.frecencyEnabled ? root.frecencyStore.state : null,
       now: Math.floor(Date.now() / 1000),
       fuzzyMatch: FuzzyMatch,
       frecencyMod: Frecency
     })
   }
 
-  // A menu clone gets the same scores without receiving the launch history.
-  function menuSearchOptions() {
-    var state = root.frecencyEnabled ? root.frecencyStore.state : null
+  // The first-party menu ranks with launch history. A menu clone gets the
+  // fuzzy setting only: a usageBoost callback would let it probe which app
+  // and menu ids the user has launched, so clones rank without history.
+  function menuSearchOptions(includeUsageBoost) {
+    var state = includeUsageBoost !== false && root.frecencyEnabled ? root.frecencyStore.state : null
     var now = Math.floor(Date.now() / 1000)
     return {
       fuzzy: root.fuzzySearchEnabled,
