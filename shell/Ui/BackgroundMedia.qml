@@ -44,6 +44,7 @@ Item {
     id: imageComponent
 
     WallpaperImage {
+      mipmap: root.fill === "fit"
       readonly property bool ready: status === Image.Ready
       readonly property bool failed: status === Image.Error
       path: root.path
