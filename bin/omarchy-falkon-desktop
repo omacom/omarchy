@@ -28,8 +28,20 @@ if [[ -n $src ]]; then
   tmp=$(mktemp "$data_home/applications/.falkon.XXXXXX")
   awk '
     BEGIN { replaced = 0 }
+    function rewrite(exec_line,   line, rest) {
+      line = exec_line
+      sub(/^Exec=[[:space:]]*/, "", line)
+      if (line ~ /^omarchy-launch-falkon([[:space:]]|$)/) {
+        return exec_line
+      }
+      if (match(line, /^(\/[^ ]*\/)?falkon([[:space:]]|$)/)) {
+        rest = substr(line, RLENGTH + 1)
+        return "Exec=omarchy-launch-falkon" (rest == "" ? "" : " " rest)
+      }
+      return "Exec=omarchy-launch-falkon " line
+    }
     /^Exec=/ && !replaced {
-      print "Exec=omarchy-launch-falkon %U"
+      print rewrite($0)
       replaced = 1
       next
     }

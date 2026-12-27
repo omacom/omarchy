@@ -36,8 +36,26 @@ Exec=falkon --private-window %U
 Hidden=true
 EOF
 HOME="$test_tmp/home" PATH="$stub_bin:$ROOT/bin:$PATH" omarchy-falkon-desktop
-grep -qx 'Exec=omarchy-launch-falkon %U' "$test_tmp/home/.local/share/applications/org.kde.falkon.desktop" ||
-  fail "the Falkon launcher rewrite keeps a custom entry" "$(cat "$test_tmp/home/.local/share/applications/org.kde.falkon.desktop")"
+grep -qx 'Exec=omarchy-launch-falkon --private-window %U' "$test_tmp/home/.local/share/applications/org.kde.falkon.desktop" ||
+  fail "the Falkon launcher rewrite keeps custom arguments" "$(cat "$test_tmp/home/.local/share/applications/org.kde.falkon.desktop")"
 grep -qx 'Hidden=true' "$test_tmp/home/.local/share/applications/org.kde.falkon.desktop" ||
   fail "the Falkon launcher rewrite keeps custom visibility" "$(cat "$test_tmp/home/.local/share/applications/org.kde.falkon.desktop")"
 pass "the Falkon launcher rewrite keeps custom settings"
+
+# Rewriting an already-wrapped entry is a no-op.
+HOME="$test_tmp/home" PATH="$stub_bin:$ROOT/bin:$PATH" omarchy-falkon-desktop
+grep -qx 'Exec=omarchy-launch-falkon --private-window %U' "$test_tmp/home/.local/share/applications/org.kde.falkon.desktop" ||
+  fail "the Falkon launcher rewrite is idempotent" "$(cat "$test_tmp/home/.local/share/applications/org.kde.falkon.desktop")"
+pass "the Falkon launcher rewrite is idempotent"
+
+# An entry using a full command path keeps its arguments too.
+cat >"$test_tmp/home/.local/share/applications/org.kde.falkon.desktop" <<'EOF'
+[Desktop Entry]
+Name=Falkon
+Exec=/usr/bin/falkon --new-tab %U
+Type=Application
+EOF
+HOME="$test_tmp/home" PATH="$stub_bin:$ROOT/bin:$PATH" omarchy-falkon-desktop
+grep -qx 'Exec=omarchy-launch-falkon --new-tab %U' "$test_tmp/home/.local/share/applications/org.kde.falkon.desktop" ||
+  fail "the Falkon launcher rewrite handles a full command path" "$(cat "$test_tmp/home/.local/share/applications/org.kde.falkon.desktop")"
+pass "the Falkon launcher rewrite handles a full command path"

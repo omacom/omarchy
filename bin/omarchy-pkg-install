@@ -21,4 +21,10 @@ if [[ -n $pkg_names ]]; then
   # Any package can take over the machine, so this always asks for the password.
   echo "$pkg_names" | tr '\n' ' ' | xargs omarchy-sudo-prompt /usr/bin/pacman -S --noconfirm
   omarchy-show-done $?
+
+  # A fresh Falkon install ships the stock launcher, which crashes under
+  # qtengine. Point it at the Fusion wrapper as soon as it lands.
+  if grep -qx falkon <<<"$pkg_names" && command -v omarchy-falkon-desktop >/dev/null; then
+    omarchy-falkon-desktop || true
+  fi
 fi
