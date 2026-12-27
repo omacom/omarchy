@@ -156,6 +156,19 @@ output=$(shell_call -q media next)
 [[ -z $output ]] || fail "quiet calls print nothing" "got: $output"
 pass "quiet calls over the socket print nothing"
 
+output=$(shell_call shell summon omarchy.menu)
+[[ $output == "answer to shell summon omarchy.menu {}" && $(tail -n1 "$requests") == "shell|summon|omarchy.menu|{}" ]] ||
+  fail "shell summon appends default empty JSON payload" "got: $output req: $(tail -n1 "$requests")"
+output=$(shell_call shell toggle omarchy.menu)
+[[ $output == "answer to shell toggle omarchy.menu {}" && $(tail -n1 "$requests") == "shell|toggle|omarchy.menu|{}" ]] ||
+  fail "shell toggle appends default empty JSON payload" "got: $output req: $(tail -n1 "$requests")"
+pass "shell summon and toggle append default {} payload"
+
+output=$(OMARCHY_SHELL_DISABLE_RUST=1 shell_call media next bash-fallback)
+[[ $output == "answer to media next bash-fallback" && ! -s $calls ]] ||
+  fail "OMARCHY_SHELL_DISABLE_RUST=1 falls back to the Bash IPC path" "got: $output"
+pass "OMARCHY_SHELL_DISABLE_RUST=1 falls back to the Bash IPC path"
+
 printf 'skip' >"$mode"
 output=$(shell_call nosuch ping)
 [[ $output == "from-qs on $display" && -s $calls ]] || fail "a call the shell did not run goes to qs ipc" "got: $output"
