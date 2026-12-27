@@ -79,26 +79,23 @@ SH
 printf '#!/bin/bash\nexec "$@"\n' >"$hook_bin/sudo"
 chmod +x "$hook_bin"/*
 
+export OMARCHY_PATH="$ROOT" TEST_TMP="$test_tmp" PATH="$hook_bin:$ROOT/bin:$PATH"
 : >"$test_tmp/installed"
-rm -f "$test_tmp/hook-calls"
 if (( EUID != 0 )); then
-  HOME="$test_tmp/home" XDG_DATA_HOME="$test_tmp/share" OMARCHY_PATH="$ROOT" TEST_TMP="$test_tmp" \
-    PATH="$hook_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-pkg-add" nextcloud-client jq ||
+  "$ROOT/bin/omarchy-pkg-add" jq nextcloud-client ||
     fail "installing nextcloud-client through pkg-add succeeds"
   [[ $(grep -c helper "$test_tmp/hook-calls") == 1 ]] ||
     fail "installing nextcloud-client runs the launcher helper once" "$(cat "$test_tmp/hook-calls" 2>/dev/null)"
 
   rm -f "$test_tmp/hook-calls"
-  HOME="$test_tmp/home" XDG_DATA_HOME="$test_tmp/share" OMARCHY_PATH="$ROOT" TEST_TMP="$test_tmp" \
-    PATH="$hook_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-pkg-add" jq ||
+  "$ROOT/bin/omarchy-pkg-add" ripgrep ||
     fail "installing another package succeeds"
+  grep -qxF ripgrep "$test_tmp/installed" || fail "the second install must reach pacman"
   [[ ! -e $test_tmp/hook-calls ]] ||
     fail "installing another package runs no launcher helper" "$(cat "$test_tmp/hook-calls")"
   pass "pkg-add applies the platform theme when Nextcloud is installed later"
 
-  rm -f "$test_tmp/hook-calls"
-  HOME="$test_tmp/home" XDG_DATA_HOME="$test_tmp/share" OMARCHY_PATH="$ROOT" TEST_TMP="$test_tmp" \
-    PATH="$hook_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-refresh-applications" ||
+  "$ROOT/bin/omarchy-refresh-applications" ||
     fail "refreshing applications succeeds" "$(cat "$test_tmp/hook-calls" 2>/dev/null)"
   [[ $(grep -c helper "$test_tmp/hook-calls") == 1 ]] ||
     fail "refreshing applications runs the launcher helper once" "$(cat "$test_tmp/hook-calls" 2>/dev/null)"
