@@ -403,7 +403,9 @@ def discover_bredr(addr: str) -> bool:
         assert proc.stdout is not None
         assert proc.stderr is not None
         try:
-            proc.stdin.write(b"menu scan\ntransport bredr\nback\nscan on\n")
+            # `scan bredr` sets filter.transport="bredr" directly; `scan on` in
+            # BlueZ cmd_scan() clears filter.transport before StartDiscovery.
+            proc.stdin.write(b"scan bredr\n")
             proc.stdin.flush()
         except OSError:
             pass

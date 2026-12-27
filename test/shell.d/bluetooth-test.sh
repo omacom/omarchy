@@ -314,7 +314,7 @@ def write_s(name, value):
 
 if not args:
     in_scan_menu = False
-    transport = "auto"
+    transport = None
     while True:
         raw_line = sys.stdin.readline()
         if not raw_line:
@@ -331,13 +331,17 @@ if not args:
         elif in_scan_menu and line.startswith("transport "):
             transport = line.split(None, 1)[1].strip()
         elif line == "scan on":
-            if transport == "bredr":
-                if read_s("bose_present", "no") == "yes":
-                    write_s("bose_bredr_seen", "yes")
-                    write_s("bose_removed", "no")
-                if read_s("keymissing_present", "no") == "yes":
-                    write_s("keymissing_bredr_seen", "yes")
-                    write_s("keymissing_removed", "no")
+            # Matches BlueZ cmd_scan(), which resets filter.transport to NULL.
+            transport = None
+            print("Discovery started", flush=True)
+        elif line == "scan bredr":
+            transport = "bredr"
+            if read_s("bose_present", "no") == "yes":
+                write_s("bose_bredr_seen", "yes")
+                write_s("bose_removed", "no")
+            if read_s("keymissing_present", "no") == "yes":
+                write_s("keymissing_bredr_seen", "yes")
+                write_s("keymissing_removed", "no")
             print("Discovery started", flush=True)
         elif line == "scan off":
             print("Discovery stopped", flush=True)
@@ -762,7 +766,7 @@ assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, 
 PY
 grep -q "bluetoothctl trust AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "pair trusts device"
 grep -q "bluetoothctl --timeout 20 connect AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "pair connects device"
-! grep -q "bluetoothctl:stdin transport bredr" "$BT_STATE_DIR/bt.log" || fail "normal non-Fast-Pair device skips BR/EDR rescan"
+! grep -q "bluetoothctl:stdin scan bredr" "$BT_STATE_DIR/bt.log" || fail "normal non-Fast-Pair device skips BR/EDR rescan"
 ! grep -q "remove AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "normal non-Fast-Pair device skips remove"
 pass "bluetooth CLI pair pairs, trusts, and connects a device resolved by name"
 
@@ -879,9 +883,8 @@ d = json.loads(sys.argv[1])
 assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, d
 assert "Audio Sink" in d["profiles"], d
 PY
-grep -qx "bluetoothctl:stdin menu scan" "$BT_STATE_DIR/bt.log" || fail "Fast Pair pairing enters scan menu" "$(cat "$BT_STATE_DIR/bt.log")"
-grep -qx "bluetoothctl:stdin transport bredr" "$BT_STATE_DIR/bt.log" || fail "Fast Pair pairing sets BR/EDR transport" "$(cat "$BT_STATE_DIR/bt.log")"
-grep -qx "bluetoothctl:stdin scan on" "$BT_STATE_DIR/bt.log" || fail "Fast Pair pairing scans over BR/EDR" "$(cat "$BT_STATE_DIR/bt.log")"
+grep -qx "bluetoothctl:stdin scan bredr" "$BT_STATE_DIR/bt.log" || fail "Fast Pair pairing scans directly over BR/EDR" "$(cat "$BT_STATE_DIR/bt.log")"
+! grep -qx "bluetoothctl:stdin scan on" "$BT_STATE_DIR/bt.log" || fail "Fast Pair pairing does not reset transport filter via scan on" "$(cat "$BT_STATE_DIR/bt.log")"
 grep -qx "bluetoothctl:stdin scan off" "$BT_STATE_DIR/bt.log" || fail "Fast Pair pairing stops BR/EDR scan" "$(cat "$BT_STATE_DIR/bt.log")"
 pass "bluetooth CLI pair discovers dual-mode Fast Pair earbuds over BR/EDR for Classic audio"
 
@@ -911,7 +914,7 @@ grep -q "bluetoothctl --timeout 10 remove AA:BB:CC:DD:EE:05" "$BT_STATE_DIR/bt.l
 pass "bluetooth CLI pair recovers when a Fast Pair device initially connects LE-only"
 
 # When connect fails with br-connection-key-missing, pair removes the LE-only
-# pairing, re-discovers over transport bredr, pairs, trusts, and connects.
+# pairing, re-discovers via scan bredr, pairs, trusts, and connects.
 printf 'yes\n' >"$BT_STATE_DIR/keymissing_present"
 printf 'no\n' >"$BT_STATE_DIR/keymissing_removed"
 printf 'no\n' >"$BT_STATE_DIR/keymissing_bredr_seen"
@@ -932,7 +935,7 @@ assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, 
 assert "Audio Sink" in d["profiles"], d
 PY
 grep -q "bluetoothctl --timeout 10 remove AA:BB:CC:DD:EE:06" "$BT_STATE_DIR/bt.log" || fail "br-connection-key-missing recovery removes LE-only pairing" "$(cat "$BT_STATE_DIR/bt.log")"
-grep -qx "bluetoothctl:stdin transport bredr" "$BT_STATE_DIR/bt.log" || fail "br-connection-key-missing recovery scans over BR/EDR" "$(cat "$BT_STATE_DIR/bt.log")"
+grep -qx "bluetoothctl:stdin scan bredr" "$BT_STATE_DIR/bt.log" || fail "br-connection-key-missing recovery scans over BR/EDR" "$(cat "$BT_STATE_DIR/bt.log")"
 pass "bluetooth CLI pair recovers from br-connection-key-missing by re-pairing over BR/EDR"
 
 # A pure LE-only Fast Pair device that does not answer BR/EDR discovery must
@@ -950,7 +953,7 @@ import json, sys
 d = json.loads(sys.argv[1])
 assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, d
 PY
-grep -qx "bluetoothctl:stdin transport bredr" "$BT_STATE_DIR/bt.log" || fail "LE-only Fast Pair device tries BR/EDR scan first" "$(cat "$BT_STATE_DIR/bt.log")"
+grep -qx "bluetoothctl:stdin scan bredr" "$BT_STATE_DIR/bt.log" || fail "LE-only Fast Pair device tries BR/EDR scan first" "$(cat "$BT_STATE_DIR/bt.log")"
 ! grep -q "remove AA:BB:CC:DD:EE:07" "$BT_STATE_DIR/bt.log" || fail "LE-only Fast Pair fallback does not remove the device" "$(cat "$BT_STATE_DIR/bt.log")"
 
 # Re-running pair on an already-paired pure LE-only Fast Pair tag must probe
@@ -962,6 +965,6 @@ import json, sys
 d = json.loads(sys.argv[1])
 assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, d
 PY
-grep -qx "bluetoothctl:stdin transport bredr" "$BT_STATE_DIR/bt.log" || fail "already-paired LE-only Fast Pair device probes BR/EDR before deciding" "$(cat "$BT_STATE_DIR/bt.log")"
+grep -qx "bluetoothctl:stdin scan bredr" "$BT_STATE_DIR/bt.log" || fail "already-paired LE-only Fast Pair device probes BR/EDR before deciding" "$(cat "$BT_STATE_DIR/bt.log")"
 ! grep -q "remove AA:BB:CC:DD:EE:07" "$BT_STATE_DIR/bt.log" || fail "already-paired LE-only Fast Pair device is not removed when BR/EDR is absent" "$(cat "$BT_STATE_DIR/bt.log")"
 pass "bluetooth CLI pair falls back cleanly for LE-only Fast Pair devices without BR/EDR"
