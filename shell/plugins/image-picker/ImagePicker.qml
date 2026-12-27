@@ -426,8 +426,14 @@ Item {
     var top = null
     for (var i = 0; i < imageCards.count; i++) {
       var item = imageCards.itemAt(i)
-      if (!item || !item.visible) continue
-      if (x < item.x || x >= item.x + item.width || y < item.y || y >= item.y + item.height) continue
+      if (!item || !item.visible || item.height <= 0) continue
+      var localY = y - item.y
+      if (localY < 0 || localY >= item.height) continue
+      var t = localY / item.height
+      var left = item.topLeft + (item.bottomLeft - item.topLeft) * t
+      var right = item.topRight + (item.bottomRight - item.topRight) * t
+      var localX = x - item.x
+      if (localX < left || localX >= right) continue
       if (!top || item.z >= top.z) top = item
     }
     return top
