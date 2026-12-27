@@ -1731,6 +1731,10 @@ run_ivybridge_installed "$sys_commands/omarchy-agent" --check --agent claude ||
 [[ ! -s $cpu_notify_log ]] || fail "omarchy-agent --check must not notify" "$(<"$cpu_notify_log")"
 run_ivybridge_installed "$sys_commands/omarchy-default-agent" --installed claude ||
   fail "--installed reports an installed claude on an Ivy Bridge CPU"
+HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$penryn" \
+  PATH="$sys_bin:$x86_bin:$cpu_mock:$sys_commands:$ROOT/bin:/usr/bin:/bin" \
+  "$sys_commands/omarchy-default-agent" --installed claude ||
+  fail "--installed reports an installed claude on an SSE4.1-only CPU"
 if HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$penryn" \
   PATH="$sys_bin:$x86_bin:$cpu_mock:$sys_commands:$ROOT/bin:/usr/bin:/bin" \
   "$sys_commands/omarchy-install-ai-cli" --check claude; then
