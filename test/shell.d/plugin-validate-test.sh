@@ -5,6 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_command jq
+require_command lua
 
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
@@ -182,11 +183,10 @@ output=$(validate "$dir") && fail "validate refuses call keybinding without func
 pass "validate refuses call keybinding without function"
 
 # Conflict with a shipped default warns without failing validation.
-if command -v lua >/dev/null 2>&1; then
-  dir="$TMPDIR/kb-conflict"
-  mkdir -p "$dir"
-  touch "$dir/Panel.qml"
-  cat >"$dir/manifest.json" <<'JSON'
+dir="$TMPDIR/kb-conflict"
+mkdir -p "$dir"
+touch "$dir/Panel.qml"
+cat >"$dir/manifest.json" <<'JSON'
 {
   "schemaVersion": 1,
   "id": "acme.conflict",
@@ -199,9 +199,8 @@ if command -v lua >/dev/null 2>&1; then
   ]
 }
 JSON
-  output=$(HOME="$TMPDIR/empty-home" validate "$dir") \
-    || fail "validate warns rather than failing on conflicting keybinding" "$output"
-  grep -qF "warning: keybinding 'SUPER + RETURN' (Steal terminal) conflicts" <<<"$output" \
-    || fail "validate warns about conflicting keybinding" "$output"
-  pass "validate warns on keybinding conflict without failing"
-fi
+output=$(HOME="$TMPDIR/empty-home" validate "$dir") \
+  || fail "validate warns rather than failing on conflicting keybinding" "$output"
+grep -qF "warning: keybinding 'SUPER + RETURN' (Steal terminal) conflicts" <<<"$output" \
+  || fail "validate warns about conflicting keybinding" "$output"
+pass "validate warns on keybinding conflict without failing"

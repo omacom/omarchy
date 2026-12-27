@@ -178,8 +178,10 @@ function o.region()
   return region
 end
 
--- X11 keycodes are evdev codes plus 8. Normalizing them lets conflict checks
--- catch a keysym colliding with a bound keycode, regardless of modifier order.
+-- X11 keycodes are evdev codes plus 8. On US QWERTY, normalizing them lets
+-- conflict checks catch a keysym colliding with a bound keycode, regardless of
+-- modifier order. On non-US layouts (e.g. AZERTY) or non-QWERTY variants,
+-- physical keycodes produce different keysyms, so keep code:N verbatim.
 local keycode_keysyms = {
   [10] = "1", [11] = "2", [12] = "3", [13] = "4", [14] = "5",
   [15] = "6", [16] = "7", [17] = "8", [18] = "9", [19] = "0",
@@ -188,6 +190,14 @@ local keycode_keysyms = {
   [47] = "SEMICOLON", [48] = "APOSTROPHE", [49] = "GRAVE", [51] = "BACKSLASH",
   [59] = "COMMA", [60] = "PERIOD", [61] = "SLASH",
 }
+
+local function is_us_qwerty()
+  local keyboard = require("default.hypr.keyboard")
+  local selected = keyboard.selected()
+  local layout = (selected.XKBLAYOUT or "us"):match("^[^,]*")
+  local variant = (selected.XKBVARIANT or ""):match("^[^,]*")
+  return (layout == "" or layout == "us") and variant == ""
+end
 
 o.bound_signatures = {}
 
@@ -202,7 +212,7 @@ function o.binding_signature(keys, release)
 
   local key = table.remove(parts) or ""
   local code = tonumber(key:match("^[Cc][Oo][Dd][Ee]:(%d+)$") or "")
-  if code and keycode_keysyms[code] then
+  if code and keycode_keysyms[code] and is_us_qwerty() then
     key = keycode_keysyms[code]
   end
 

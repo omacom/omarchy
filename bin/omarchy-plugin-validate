@@ -141,7 +141,11 @@ link=$(find "$PLUGIN_DIR" -name .git -prune -o -type l -print -quit 2>/dev/null)
 # defaults, the user's bindings.lua, or another entry in the same manifest.
 if jq -e '(.keybindings? | type) == "array" and (.keybindings | length) > 0' "$MANIFEST" >/dev/null 2>&1 \
   && command -v lua >/dev/null 2>&1; then
-  OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}" lua -E - <(jq -r '.keybindings[] | [.keys, .label] | @tsv' "$MANIFEST") <<'LUA'
+  lua_cmd=(lua -E -)
+  if command -v timeout >/dev/null 2>&1; then
+    lua_cmd=(timeout 10 "${lua_cmd[@]}")
+  fi
+  OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}" "${lua_cmd[@]}" <(jq -r '.keybindings[] | [.keys, .label] | @tsv' "$MANIFEST") <<'LUA'
 local omarchy_path = os.getenv("OMARCHY_PATH") or "/usr/share/omarchy"
 local home = os.getenv("HOME") or ""
 package.path = home .. "/.config/?.lua;" .. omarchy_path .. "/?.lua;" .. package.path
@@ -180,8 +184,12 @@ hl = setmetatable({
   __index = function() return function() return {} end end,
 })
 
+debug.sethook(function()
+  error("instruction limit exceeded")
+end, "", 50000000)
 pcall(require, "default.hypr.omarchy")
 pcall(require, "hypr.bindings")
+debug.sethook()
 
 if not (o and o.binding_signature and o.bound_signatures) then
   return

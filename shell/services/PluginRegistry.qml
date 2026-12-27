@@ -906,10 +906,12 @@ QtObject {
     keybindingsSyncProcess.command = [
       "bash", "-c",
       "target=\"$1\"; content=\"$2\"; mkdir -p \"$(dirname \"$target\")\"; " +
-      "existing=\"\"; [ -f \"$target\" ] && existing=$(cat \"$target\"); " +
-      "if [ \"$existing\" != \"$content\" ]; then " +
-      "  tmp=$(mktemp \"$(dirname \"$target\")/.plugin-keybindings.XXXXXX\") && " +
-      "  printf '%s' \"$content\" > \"$tmp\" && mv \"$tmp\" \"$target\" && " +
+      "tmp=$(mktemp \"$(dirname \"$target\")/.plugin-keybindings.XXXXXX\") || exit 1; " +
+      "printf '%s' \"$content\" > \"$tmp\" || { rm -f \"$tmp\"; exit 1; }; " +
+      "if [ -f \"$target\" ] && cmp -s \"$tmp\" \"$target\"; then " +
+      "  rm -f \"$tmp\"; " +
+      "else " +
+      "  mv \"$tmp\" \"$target\" && " +
       "  if [ -n \"${HYPRLAND_INSTANCE_SIGNATURE:-}\" ] && command -v hyprctl >/dev/null 2>&1; then " +
       "    hyprctl reload >/dev/null 2>&1 || true; " +
       "  fi; " +

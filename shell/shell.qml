@@ -1524,10 +1524,12 @@ ShellRoot {
   function callIfLoaded(pluginId, method, arg) {
     var id = shell.pluginRegistry.resolveEnabledId(pluginId)
     var loader = panelLoaders[id]
-    if (!loader || !loader.item) return "unknown"
-    if (typeof loader.item[method] !== "function") return "unknown"
+    var target = (loader && loader.item && typeof loader.item[method] === "function")
+      ? loader.item
+      : serviceFor(id)
+    if (!target || typeof target[method] !== "function") return "unknown"
     try {
-      var result = loader.item[method](arg)
+      var result = target[method](arg)
       return result === undefined || result === null ? "ok" : String(result)
     } catch (e) {
       console.warn("plugin " + id + " " + method + "() threw:", e)
