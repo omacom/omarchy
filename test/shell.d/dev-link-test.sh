@@ -214,9 +214,8 @@ if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-e
 fi
 git -C "$git_work" checkout -- cmd/omarchy-boot/go.mod
 printf 'package broken\n' >"$git_work/cmd/omarchy-boot/untracked_broken.go"
-if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" git -C "$git_work" -c status.showUntrackedFiles=no status >/dev/null &&
-  git -C "$git_work" config status.showUntrackedFiles no &&
-  OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-untracked.err"; then
+git -C "$git_work" config status.showUntrackedFiles no
+if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-untracked.err"; then
   rm -f "$git_work/cmd/omarchy-boot/untracked_broken.go"
   git -C "$git_work" config --unset status.showUntrackedFiles || true
   fail "omarchy-update-dev must not keep stale core when an untracked Go file exists under status.showUntrackedFiles=no"
