@@ -43,6 +43,22 @@ def workspace_id(client):
     return workspace.get("id")
   return workspace
 
+def active_workspace():
+  raw = os.environ.get("OMARCHY_ML_ACTIVE_WORKSPACE")
+  if raw:
+    return {"id": raw}
+  result = subprocess.run(["hyprctl", "activeworkspace", "-j"], capture_output=True, text=True, check=True)
+  return json.loads(result.stdout)
+
+# Named workspaces (name:research) carry negative ids that change per session,
+# so they are saved and restored by name; plain numbered ones by id.
+def workspace_identity(data):
+  name = str(data.get("name") or "")
+  wid = str(data.get("id") or "")
+  if name and name != wid and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._+-]*", name):
+    return name
+  return wid
+
 def grouped(rows):
   groups = {}
   order = []
@@ -56,18 +72,16 @@ def grouped(rows):
       groups[wid].append(name)
   if not order:
     return None, []
-  active = os.environ.get("OMARCHY_ML_ACTIVE_WORKSPACE")
-  if not active:
-    result = subprocess.run(["hyprctl", "activeworkspace", "-j"], capture_output=True, text=True, check=True)
-    active = json.loads(result.stdout).get("id")
+  active = active_workspace().get("id")
   chosen = next((wid for wid in order if str(wid) == str(active)), active)
   return chosen, groups.get(chosen, [])
 
 def record():
+  identity = workspace_identity(active_workspace())
   wid, apps = grouped(clients())
   if not apps:
     return
-  row = {"workspace": wid, "apps": apps}
+  row = {"workspace": identity, "apps": apps}
   with open(sessions_path(), "a", encoding="utf-8") as handle:
     handle.write(json.dumps(row) + "\n")
 
@@ -162,8 +176,10 @@ def restore(print_only):
 
 def open_row(row, print_only):
   workspace = str(row.get("workspace") or 1)
-  if not re.fullmatch(r"[1-9][0-9]*", workspace):
-    raise ValueError("The saved workspace must be a positive number")
+  # A saved workspace is a positive number, or the name it was saved by.
+  if not (re.fullmatch(r"[1-9][0-9]*", workspace)
+    or re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._+-]*", workspace)):
+    raise ValueError("The saved workspace must be a positive number or a name")
   run([focus_workspace(workspace)], print_only)
   available = clients() if not print_only else []
   used = set()

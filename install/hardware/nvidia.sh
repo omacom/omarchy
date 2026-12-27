@@ -56,15 +56,26 @@ elif omarchy-hw-nvidia; then
 
   # Per-session Hyprland NVIDIA env vars are handled by default/hypr/nvidia.lua.
 
-  # Configure modprobe for early KMS
+  # Configure modprobe for early KMS. Never truncate an existing file: a
+  # retry with the driver already installed must keep any module options the
+  # user or another tool added, so the line is only appended when missing.
   mkdir -p /etc/modprobe.d
-  cat > /etc/modprobe.d/nvidia.conf <<'EOF'
+  if [[ ! -e /etc/modprobe.d/nvidia.conf ]]; then
+    cat > /etc/modprobe.d/nvidia.conf <<'EOF'
 options nvidia_drm modeset=1
 EOF
+  elif ! grep -qx 'options nvidia_drm modeset=1' /etc/modprobe.d/nvidia.conf; then
+    printf '%s\n' 'options nvidia_drm modeset=1' >> /etc/modprobe.d/nvidia.conf
+  fi
 
-  # Configure mkinitcpio for early loading
+  # Configure mkinitcpio for early loading, again without truncating a file
+  # that already carries early-load or other MODULES settings.
   mkdir -p /etc/mkinitcpio.conf.d
-  cat > /etc/mkinitcpio.conf.d/nvidia.conf <<'EOF'
+  if [[ ! -e /etc/mkinitcpio.conf.d/nvidia.conf ]]; then
+    cat > /etc/mkinitcpio.conf.d/nvidia.conf <<'EOF'
 MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)
 EOF
+  elif ! grep -q 'nvidia_drm' /etc/mkinitcpio.conf.d/nvidia.conf; then
+    printf '%s\n' 'MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)' >> /etc/mkinitcpio.conf.d/nvidia.conf
+  fi
 fi

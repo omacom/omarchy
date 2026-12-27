@@ -149,6 +149,7 @@
   "dictation.hexReady": "Hex Dictation Ready",
   "dictation.hint": "Hold Right Alt to dictate, or toggle with Alt + Space.",
   "dictation.installVoxtype": "Install Voxtype + AI model (~150MB) to enable dictation?",
+  "dictation.installWhisperCli": "Install whisper.cpp + a speech model (~150MB) to enable dictation?",
   "dictation.superwhisperReady": "Superwhisper Dictation Ready",
   "dictation.voxtypeReady": "Voxtype Dictation Ready",
   "display.restartFootForFontSize": "Restart Foot to apply the new terminal font size",

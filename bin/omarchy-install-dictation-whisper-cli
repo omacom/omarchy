@@ -6,7 +6,7 @@
 set -euo pipefail
 
 if omarchy-cmd-missing whisper-cli; then
-  if gum confirm "Install whisper.cpp and a speech model (~150MB)?"; then
+  if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n dictation.installWhisperCli)"; then
     omarchy-pkg-add whisper-cpp wtype
   else
     exit 0

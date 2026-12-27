@@ -152,9 +152,11 @@ def best_action(query):
     hay = tokens(label + " " + key.replace(".", " "))
     score = sum(1 for word in wanted if word in hay)
     if score > 0:
-      ranked.append((score, len(ranked), action, when, disabled))
-  ranked.sort(key=lambda row: (-row[0], row[1]))
-  for score, _, action, when, disabled in ranked:
+      # On a tie, the shorter label wins: "Restore workspace" must beat
+      # "Remember workspace for restore" for "restore workspace".
+      ranked.append((score, len(hay), len(ranked), action, when, disabled))
+  ranked.sort(key=lambda row: (-row[0], row[1], row[2]))
+  for score, _, _, action, when, disabled in ranked:
     if when and not shell_ok(when):
       continue
     if disabled and shell_ok(disabled):

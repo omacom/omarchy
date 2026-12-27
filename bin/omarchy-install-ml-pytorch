@@ -43,11 +43,7 @@ else
   fi
   echo "A CPU wheel from PyPI will not see this GPU."
 
-  if omarchy-cmd-missing uv; then
-    curl -fsSL https://astral.sh/uv/install.sh | sh
-    export PATH="$HOME/.local/bin:$PATH"
-  fi
-
+  # uv ships in omarchy-base.packages, so it is called directly.
   venv="${OMARCHY_ML_PYTORCH:-$HOME/.local/share/omarchy/ml/pytorch}"
   rm -f "$venv/WHEEL_INDEX"
   uv venv --python 3.12 "$venv"

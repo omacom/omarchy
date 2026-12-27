@@ -10,6 +10,8 @@ Item {
 
   readonly property string widgetId: manifest?.id ?? "omarchy.gpu"
   readonly property bool inBar: isPlaced(shell?.barConfig, widgetId)
+  // `omarchy toggle bar` hides the bar off-screen; stop polling while it is.
+  readonly property bool barShown: !(shell?.bar?.barHidden === true)
 
   function isPlaced(config, id) {
     var layout = config?.layout || {}
@@ -42,7 +44,7 @@ Item {
   // nvidia-smi and rocm-smi have no change signal, so one shared service polls.
   Timer {
     interval: 5000
-    running: root.inBar
+    running: root.inBar && root.barShown
     repeat: true
     triggeredOnStart: true
     onTriggered: root.refresh()

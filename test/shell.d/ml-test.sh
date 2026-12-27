@@ -25,6 +25,8 @@ intent() {
   fail "asking for a shot runs the screenshot command"
 [[ $(intent "clipboard history") == "omarchy-shell shell summon omarchy.clipboard" ]] ||
   fail "a sentence can land on the clipboard history action"
+[[ $(intent "restore workspace") == "omarchy-ml-workspace restore" ]] ||
+  fail "asking to restore the workspace restores instead of recording"
 
 notes="$HOME/Notes"
 mkdir -p "$notes"
@@ -339,6 +341,17 @@ del calls[:]
 namespace["open_row"]({"workspace": 3, "apps": ["firefox"]}, False)
 assert any("address:0x3" in str(c) for c in calls) and not any("address:0x1" in str(c) for c in calls), calls
 assert all("touch /tmp" not in str(c) for c in calls)
+# Named workspaces are saved and restored by name, not their negative id.
+assert namespace["workspace_identity"]({"id": -4, "name": "research"}) == "research"
+assert namespace["workspace_identity"]({"id": 3, "name": "3"}) == "3"
+del calls[:]
+namespace["open_row"]({"workspace": "research", "apps": ["firefox"]}, False)
+assert any(c[:3] == ["hyprctl", "dispatch", 'hl.dsp.focus({ workspace = "research" })'] for c in calls), calls
+try:
+  namespace["open_row"]({"workspace": "name; touch /tmp/injected", "apps": []}, False)
+  raise SystemExit("an invalid saved workspace name must be rejected")
+except ValueError:
+  pass
 assert namespace["launch_for"]("org.omarchy.ml-train") == ["xdg-terminal-exec", "--app-id=org.omarchy.ml-train"]
 assert namespace["launch_for"]("org.omarchy.ml-gpu")[:2] == ["xdg-terminal-exec", "--app-id=org.omarchy.ml-gpu"]
 print("ok - workspace save uses the active workspace and restores desktop launchers, counts, and placement safely")
