@@ -7,7 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 require_command lua
 
 test_emoji_insert_focus() {
-  local tmp bin log focus_file clipboard_log scenario
+  local tmp bin log focus_file clipboard_log scenario no_warps
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' RETURN
   bin="$tmp/bin"
@@ -39,7 +39,8 @@ if [[ \$1 == "eval" ]]; then
   printf 'hyprctl-eval\n' >>"$log"
   exec lua - "\$2" >"$focus_file" <<'LUA'
 local active = os.getenv("TEST_ACTIVE_WINDOW")
-local no_warps = false
+local previous = os.getenv("TEST_NO_WARPS") == "true"
+local no_warps = previous
 hl = {
   get_config = function(key) assert(key == "cursor.no_warps"); return no_warps end,
   config = function(options) no_warps = options.cursor.no_warps end,
@@ -50,7 +51,7 @@ hl = {
   end
 }
 assert(load(arg[1]))()
-assert(no_warps == false)
+assert(no_warps == previous)
 print(active)
 LUA
 elif [[ \$1 == "-j" && \$2 == "layers" ]]; then
@@ -73,13 +74,16 @@ EOF
   local -a test_env=(PATH="$bin:$PATH" TEST_CLIPBOARD_LOG="$clipboard_log")
 
   # 1. Valid target window: refocus with no_warps before pasting.
-  : >"$log"
-  : >"$focus_file"
-  env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xdeadbeef" "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xABC123"
-  [[ $(cat "$log") == $'hyprctl-eval\nhyprctl-activewindow\nhyprctl-activewindow\nwtype -M shift -k Insert -m shift' ]] ||
-    fail "omarchy-menu-emoji-insert refocuses origin window before wtype" "$(cat "$log")"
-  [[ $(<"$focus_file") == "0xabc123" ]] ||
-    fail "omarchy-menu-emoji-insert targets normalized lowercase address" "$(cat "$focus_file")"
+  for no_warps in false true; do
+    : >"$log"
+    : >"$focus_file"
+    env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xdeadbeef" TEST_NO_WARPS="$no_warps" \
+      "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xABC123"
+    [[ $(cat "$log") == $'hyprctl-eval\nhyprctl-activewindow\nhyprctl-activewindow\nwtype -M shift -k Insert -m shift' ]] ||
+      fail "omarchy-menu-emoji-insert refocuses origin window before wtype" "$(cat "$log")"
+    [[ $(<"$focus_file") == "0xabc123" ]] ||
+      fail "omarchy-menu-emoji-insert targets normalized lowercase address" "$(cat "$focus_file")"
+  done
   pass "omarchy-menu-emoji-insert restores origin window without cursor warp before pasting"
 
   # 2. A closed origin must leave the clipboard and the other window alone.
