@@ -4,7 +4,37 @@
 # omarchy:args=<command>
 
 cmd="$*"
-# Cancellation (130) closes the window without a Done/Failed prompt.
-presentation_script="omarchy-show-logo; $cmd; code=\$?; if (( code != 130 )); then omarchy-show-done \$code; fi"
+# Cancellation (130) closes the window without a Done/Failed prompt or agent notification.
+presentation_script='
+cmd="$1"
+log_file=$(mktemp "${TMPDIR:-/tmp}/omarchy-presentation.XXXXXX.log")
+omarchy-show-logo
+if command -v script >/dev/null 2>&1; then
+  SHELL="${BASH:-/usr/bin/bash}" script -qefc "$cmd" "$log_file"
+  code=$?
+else
+  bash -c "$cmd" 2>&1 | tee "$log_file"
+  code=${PIPESTATUS[0]}
+fi
 
-exec setsid omarchy-launch-app -p OOMPolicy=continue -- xdg-terminal-exec --app-id=org.omarchy.terminal --title=Omarchy -e bash -c "$presentation_script"
+if (( code == 130 )); then
+  rm -f "$log_file"
+  exit 130
+fi
+
+if (( code == 0 )); then
+  rm -f "$log_file"
+else
+  if [[ -n $(omarchy-default-agent 2>/dev/null || true) ]]; then
+    omarchy-notification-send \
+      --urgency critical \
+      "Command failed (exit $code)" \
+      "Click to review with AI: $cmd" \
+      --exec omarchy-agent-error "$code" "$log_file" "$cmd" || true
+  fi
+fi
+
+omarchy-show-done "$code"
+'
+
+exec setsid omarchy-launch-app -p OOMPolicy=continue -- xdg-terminal-exec --app-id=org.omarchy.terminal --title=Omarchy -e bash -c "$presentation_script" _ "$cmd"
