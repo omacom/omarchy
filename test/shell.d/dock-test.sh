@@ -468,6 +468,7 @@ case "\$1" in
 esac
 STUB
 chmod +x "$mock_bin/hyprctl"
+unset OMARCHY_TINY
 minimize() { HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-minimize "$@"; }
 
 focuses_workspace_last() {
