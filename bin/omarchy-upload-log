@@ -6,8 +6,9 @@
 
 LOG_TYPE="${1:-install}"
 TEMP_LOG=$(mktemp --tmpdir omarchy-upload-log.XXXXXX.txt)
+BODY_LOG=$(mktemp --tmpdir omarchy-upload-body.XXXXXX.txt)
 SYSTEM_INFO=$(mktemp --tmpdir omarchy-system-info.XXXXXX.txt)
-trap 'rm -f "$TEMP_LOG" "$SYSTEM_INFO"' EXIT
+trap 'rm -f "$TEMP_LOG" "$BODY_LOG" "$SYSTEM_INFO"' EXIT
 
 # Get system information if fastfetch is available
 if command -v fastfetch &>/dev/null; then
@@ -64,61 +65,74 @@ install)
   # installed system it's at /var/log/omarchy-install.log. Prefer whichever
   # exists, with /mnt taking precedence (only present in the ISO context, and
   # there it's the right one).
-  ARCHINSTALL_LOG="/var/log/archinstall/install.log"
-  LIVE_OMARCHY_LOG="/var/log/omarchy-install.log"
-  TARGET_OMARCHY_LOG="/mnt/var/log/omarchy-install.log"
+  ARCHINSTALL_LOG="${ARCHINSTALL_LOG:-/var/log/archinstall/install.log}"
+  LIVE_OMARCHY_LOG="${LIVE_OMARCHY_LOG:-/var/log/omarchy-install.log}"
+  TARGET_OMARCHY_LOG="${TARGET_OMARCHY_LOG:-/mnt/var/log/omarchy-install.log}"
 
-  cat "$SYSTEM_INFO" >"$TEMP_LOG"
+  : >"$BODY_LOG"
   if [[ -s $ARCHINSTALL_LOG ]]; then
-    printf '\n========================================\nARCHINSTALL SUBSYSTEM LOG (%s)\n========================================\n\n' "$ARCHINSTALL_LOG" >>"$TEMP_LOG"
-    cat "$ARCHINSTALL_LOG" >>"$TEMP_LOG"
+    printf '\n========================================\nARCHINSTALL SUBSYSTEM LOG (%s)\n========================================\n\n' "$ARCHINSTALL_LOG" >>"$BODY_LOG"
+    cat "$ARCHINSTALL_LOG" >>"$BODY_LOG"
   fi
 
-  if [[ -s $LIVE_OMARCHY_LOG ]]; then
-    printf '\n========================================\nOMARCHY INSTALL LOG (%s)\n========================================\n\n' "$LIVE_OMARCHY_LOG" >>"$TEMP_LOG"
-    cat "$LIVE_OMARCHY_LOG" >>"$TEMP_LOG"
-  fi
+  if [[ -s $LIVE_OMARCHY_LOG && -s $TARGET_OMARCHY_LOG ]] && same_or_prefix_log "$LIVE_OMARCHY_LOG" "$TARGET_OMARCHY_LOG"; then
+    live_size=$(stat -c '%s' "$LIVE_OMARCHY_LOG" 2>/dev/null || echo 0)
+    target_size=$(stat -c '%s' "$TARGET_OMARCHY_LOG" 2>/dev/null || echo 0)
+    if (( live_size > target_size )); then
+      printf '\n========================================\nOMARCHY INSTALL LOG (%s)\n========================================\n\n' "$LIVE_OMARCHY_LOG" >>"$BODY_LOG"
+      cat "$LIVE_OMARCHY_LOG" >>"$BODY_LOG"
+    else
+      printf '\n========================================\nTARGET OMARCHY INSTALL LOG (%s)\n========================================\n\n' "$TARGET_OMARCHY_LOG" >>"$BODY_LOG"
+      cat "$TARGET_OMARCHY_LOG" >>"$BODY_LOG"
+    fi
+  else
+    if [[ -s $LIVE_OMARCHY_LOG ]]; then
+      printf '\n========================================\nOMARCHY INSTALL LOG (%s)\n========================================\n\n' "$LIVE_OMARCHY_LOG" >>"$BODY_LOG"
+      cat "$LIVE_OMARCHY_LOG" >>"$BODY_LOG"
+    fi
 
-  if [[ -s $TARGET_OMARCHY_LOG ]] && ! same_or_prefix_log "$LIVE_OMARCHY_LOG" "$TARGET_OMARCHY_LOG"; then
-    printf '\n========================================\nTARGET OMARCHY INSTALL LOG (%s)\n========================================\n\n' "$TARGET_OMARCHY_LOG" >>"$TEMP_LOG"
-    cat "$TARGET_OMARCHY_LOG" >>"$TEMP_LOG"
+    if [[ -s $TARGET_OMARCHY_LOG ]]; then
+      printf '\n========================================\nTARGET OMARCHY INSTALL LOG (%s)\n========================================\n\n' "$TARGET_OMARCHY_LOG" >>"$BODY_LOG"
+      cat "$TARGET_OMARCHY_LOG" >>"$BODY_LOG"
+    fi
   fi
 
   if [[ ! -s $LIVE_OMARCHY_LOG && ! -s $TARGET_OMARCHY_LOG ]]; then
     echo "Warning: omarchy install log not found (looked at /var/log and /mnt/var/log)" >&2
   fi
 
-  if [[ ! -s $TEMP_LOG ]]; then
+  if [[ ! -s $BODY_LOG ]]; then
     echo "Error: No install logs found"
     exit 1
   fi
 
+  cat "$SYSTEM_INFO" "$BODY_LOG" >"$TEMP_LOG"
   echo "Uploading installation log to logs.omarchy.org..."
   ;;
 
 this-boot)
   # Combine system info with boot logs
-  cat "$SYSTEM_INFO" >"$TEMP_LOG"
-  journalctl -b 0 >>"$TEMP_LOG" 2>/dev/null
+  journalctl -b 0 >"$BODY_LOG" 2>/dev/null
 
-  if [[ ! -s $TEMP_LOG ]]; then
+  if [[ ! -s $BODY_LOG ]]; then
     echo "Error: No logs found for current boot"
     exit 1
   fi
 
+  cat "$SYSTEM_INFO" "$BODY_LOG" >"$TEMP_LOG"
   echo "Uploading current boot logs to logs.omarchy.org..."
   ;;
 
 last-boot)
   # Combine system info with previous boot logs
-  cat "$SYSTEM_INFO" >"$TEMP_LOG"
-  journalctl -b -1 >>"$TEMP_LOG" 2>/dev/null
+  journalctl -b -1 >"$BODY_LOG" 2>/dev/null
 
-  if [[ ! -s $TEMP_LOG ]]; then
+  if [[ ! -s $BODY_LOG ]]; then
     echo "Error: No logs found for previous boot"
     exit 1
   fi
 
+  cat "$SYSTEM_INFO" "$BODY_LOG" >"$TEMP_LOG"
   echo "Uploading previous boot logs to logs.omarchy.org..."
   ;;
 

@@ -45,3 +45,51 @@ out=$(WORK_DIR="$work" PATH="$work/bin" "$SCRIPT" this-boot 2>"$err")
 [[ -f $work/fastfetch.ran ]] || fail "fastfetch was invoked when present on PATH"
 [[ $out == *"https://logs.omarchy.org/test-id"* ]] || fail "omarchy-upload-log uploads with fastfetch" "$out"
 pass "omarchy-upload-log uses fastfetch when available without omarchy-cmd-present"
+
+# 3. Empty journalctl output must fail instead of uploading an empty LOG CONTENT section.
+cat >"$work/bin/curl" <<'STUB'
+#!/bin/bash
+for arg in "$@"; do
+  if [[ $arg == file=@* ]]; then
+    cat "${arg#file=@}" >"$WORK_DIR/uploaded.txt"
+  fi
+done
+echo "https://logs.omarchy.org/test-id"
+STUB
+cat >"$work/bin/journalctl" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+chmod +x "$work/bin/curl" "$work/bin/journalctl"
+
+rm -f "$work/uploaded.txt"
+if WORK_DIR="$work" PATH="$work/bin" "$SCRIPT" last-boot >"$work/empty-boot.out" 2>&1; then
+  fail "omarchy-upload-log last-boot exits non-zero when journalctl returns no logs"
+fi
+[[ ! -e $work/uploaded.txt ]] || fail "empty last-boot does not upload anything"
+grep -Fq "No logs found for previous boot" "$work/empty-boot.out" ||
+  fail "empty last-boot reports missing logs" "$(<"$work/empty-boot.out")"
+pass "omarchy-upload-log rejects empty boot logs instead of uploading an empty section"
+
+# 4. Install mode fails when all install logs are missing, and prefers the longer
+#    target log when the live log is a shorter prefix of it.
+rm -f "$work/uploaded.txt"
+if WORK_DIR="$work" PATH="$work/bin" \
+  ARCHINSTALL_LOG="$work/no-archinstall.log" \
+  LIVE_OMARCHY_LOG="$work/no-live.log" \
+  TARGET_OMARCHY_LOG="$work/no-target.log" \
+  "$SCRIPT" install >"$work/empty-install.out" 2>&1; then
+  fail "omarchy-upload-log install exits non-zero when no install logs exist"
+fi
+[[ ! -e $work/uploaded.txt ]] || fail "missing install logs upload nothing"
+
+printf 'step 1\nstep 2\n' >"$work/live.log"
+printf 'step 1\nstep 2\nstep 3 final target line\n' >"$work/target.log"
+WORK_DIR="$work" PATH="$work/bin" \
+  ARCHINSTALL_LOG="$work/no-archinstall.log" \
+  LIVE_OMARCHY_LOG="$work/live.log" \
+  TARGET_OMARCHY_LOG="$work/target.log" \
+  "$SCRIPT" install >/dev/null
+grep -Fq "step 3 final target line" "$work/uploaded.txt" ||
+  fail "install upload keeps the longer target log when live log is a prefix" "$(<"$work/uploaded.txt")"
+pass "omarchy-upload-log install rejects missing logs and keeps the longer superset log"
