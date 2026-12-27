@@ -597,7 +597,7 @@ Panel {
                     text: Commons.I18n.t("clock.weekShort")
                     color: weekStartMouse.containsMouse
                       ? Style.hoverStateColor(root.contentForeground, Commons.Color.accent)
-                      : Util.dim(root.contentForeground, 1.9)
+                      : Util.dim(root.contentForeground, 1.4)
                     font.family: root.contentFontFamily
                     font.pixelSize: Style.font.caption
                     font.letterSpacing: 1
