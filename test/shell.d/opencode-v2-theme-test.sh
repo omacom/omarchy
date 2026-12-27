@@ -105,3 +105,15 @@ bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
 cmp "$test_dir/cli.before" "$OPENCODE_CONFIG_DIR/cli.json" ||
   fail "theme sync leaves an already-registered cli.json untouched" "$(<"$OPENCODE_CONFIG_DIR/cli.json")"
 pass "theme sync preserves comments when cli.json is already registered"
+
+# A read-only config directory (e.g. the whole opencode dir symlinked into
+# a Home Manager store profile) cannot take the synced files; skipping it
+# must not fail the sync or the calling migration.
+ro_config="$test_dir/ro-config"
+mkdir -p "$ro_config"
+chmod 555 "$ro_config"
+OPENCODE_CONFIG_DIR="$ro_config" bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
+rc=$?
+chmod 755 "$ro_config"
+(( rc == 0 )) || fail "theme sync skips a read-only config directory without failing"
+pass "theme sync skips a read-only config directory without failing"
