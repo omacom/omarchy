@@ -31,9 +31,7 @@ else
   features=$(
     {
       sed -n 's/^flags[[:space:]]*:[[:space:]]*//p' /proc/cpuinfo 2>/dev/null
-      if omarchy-cmd-present lscpu; then
-        lscpu 2>/dev/null | sed -n 's/^Flags:[[:space:]]*//p'
-      fi
+      lscpu 2>/dev/null | sed -n 's/^Flags:[[:space:]]*//p'
     } | tr ' ' '\n' | tr '[:upper:]' '[:lower:]' | sort -u | paste -sd' '
   )
 fi

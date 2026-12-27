@@ -37,6 +37,10 @@ cat >"$mock_bin/omarchy-agent-account-dispatch" <<'SH'
 #!/bin/bash
 exit 0
 SH
+cat >"$mock_bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$NOTIFY_LOG"
+SH
 chmod +x "$mock_bin"/*
 
 # installed() pipes type -P through grep, which the hermetic PATH below omits;
@@ -57,6 +61,7 @@ export HOME="$test_tmp/home"
 # PATH.
 restricted_path="$mock_bin:$fake_bin:$ROOT/bin"
 export CURATED_LOG="$test_tmp/curated"
+export NOTIFY_LOG="$test_tmp/notify"
 
 cli="$ROOT/bin/omarchy-install-ai-cli"
 pre_sse42="sse sse2 sse3 sse4_1 ssse3 cx16 lahf_lm pni avx f16c bmi1 abm xsave"
@@ -76,13 +81,16 @@ grep -qx "openai-codex" "$CURATED_LOG" ||
 pass "the gate does not block other agents"
 
 : >"$CURATED_LOG"
+: >"$NOTIFY_LOG"
 if PATH="$restricted_path" OMARCHY_CPUINFO_PATH="$test_tmp/cpuinfo-pre-sse42" "$cli" claude >"$test_tmp/out" 2>"$test_tmp/err"; then
   fail "a CPU without SSE4.2/POPCNT rejects claude"
 fi
 grep -F "SSE4.2 and POPCNT" "$test_tmp/err" >/dev/null ||
   fail "the SSE4.2 rejection names the reason"
+grep -F "Cannot run claude on this CPU" "$NOTIFY_LOG" >/dev/null ||
+  fail "a hidden install refusal sends a notification"
 [[ ! -s $CURATED_LOG ]] || fail "a rejected install never reaches the package manager"
-pass "a CPU without SSE4.2/POPCNT rejects claude"
+pass "a CPU without SSE4.2/POPCNT rejects claude and notifies when stderr is hidden"
 
 # --check and --package only answer, with no gate warning even on a CPU the
 # install gate would refuse.

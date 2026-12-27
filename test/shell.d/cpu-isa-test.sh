@@ -8,8 +8,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 # non-x86 pass path, so the level cases hold on any architecture.
 
 helper="$ROOT/bin/omarchy-cpu-isa"
-# The helper calls its siblings (omarchy-hw-x86, omarchy-cmd-present) by name,
-# so they come from this checkout, not whatever is installed on the host.
+# The helper calls omarchy-hw-x86 by name, so it comes from this checkout,
+# not whatever is installed on the host.
 export PATH="$ROOT/bin:$PATH"
 
 live=$("$helper" --json)
