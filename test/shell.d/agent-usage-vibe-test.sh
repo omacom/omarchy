@@ -1,0 +1,199 @@
+#!/bin/bash
+
+# The Vibe collector's own sources: the credential the billing ask goes out
+# with — an API key from the environment or Vibe's .env, or Vibe's own OIDC
+# sign-in through Vibe's Python — and the billing answer it reads. How the
+# session stores are read is held by the shared and partition tests, and the
+# limits and scan caches by the contract checks.
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/agent-usage-helpers.sh"
+
+agent_sandbox
+
+python3 - <<'PY'
+import subprocess
+from unittest import mock
+
+from agent_usage_fixtures import *
+
+RESET = iso_in(20 * 86400)
+BUDGET = "api.mistral.ai/v1/billing/budget"
+ORIGINAL_PATH = os.environ["PATH"]
+
+
+def pool(used, budget, reset=RESET, currency="EUR"):
+  answer = {"usage_percentage": used, "initial_budget": budget, "reset_at": reset, "payg_enabled": True}
+  if currency is not None:
+    answer["currency"] = currency
+  return answer
+
+
+def budget_answer(vibe_pool=None, api_pool=None):
+  return {"vibe_budget": vibe_pool or pool(25.0, 510.0), "api_budget": api_pool or pool(0.0, 51.0)}
+
+
+def keyed(key="token"):
+  os.environ["MISTRAL_API_KEY"] = key
+
+
+def whoami(principal="oidc:v1:abc123", kind="chat", name="TEAM"):
+  write_json(home() / ".vibe" / "whoami_cache.json", {
+    principal: {"stored_at_timestamp": time.time(), "payload": {"plan_type": kind, "plan_name": name}}
+  })
+
+
+def plant_vibe():
+  """A fake vibe install on PATH: the executable, and the python3 beside it
+  that vibe_python() resolves. The helper run itself is mocked per case."""
+  bin_dir = home() / "bin"
+  bin_dir.mkdir(parents=True, exist_ok=True)
+  for name in ("vibe", "python3"):
+    stub = bin_dir / name
+    stub.write_text("#!/bin/bash\nexit 0\n")
+    stub.chmod(0o755)
+  os.environ["PATH"] = f"{bin_dir}:{ORIGINAL_PATH}"
+
+
+def helper_case(answer, exit_code=0, principal="oidc:v1:abc123"):
+  """A run with no API key, an OIDC sign-in in the whoami cache, and the
+  billing helper mocked to answer `answer` (None: no stdout)."""
+  sandbox()
+  os.environ["PATH"] = ORIGINAL_PATH
+  whoami(principal)
+  plant_vibe()
+  calls = []
+
+  def run(cmd, **kwargs):
+    calls.append(cmd)
+    out = json.dumps(answer) + "\n" if answer is not None else ""
+    return subprocess.CompletedProcess(cmd, exit_code, stdout=out, stderr="")
+
+  with mock.patch("subprocess.run", run):
+    record = collect("vibe", "--force")
+  return record, calls
+
+
+# ------------------------------------------------------------- key path
+
+sandbox()
+fresh = check_limits_contract(Adapter("vibe", plant=keyed, answer={BUDGET: budget_answer()}))
+expect("Vibe meters both allowances from the billing API",
+       [(entry["title"], entry["percent"], entry["resetsAt"]) for entry in fresh["limits"]],
+       [("Vibe", 0.25, RESET), ("API", 0.0, RESET)], fresh)
+
+sandbox()
+keyed()
+with FakeHttp({BUDGET: budget_answer()}) as http:
+  record = collect("vibe", "--force")
+expect("Vibe asks with the key in the environment", http.requests[-1]["headers"].get("authorization"), "Bearer token", record)
+
+sandbox()
+(home() / ".vibe").mkdir(parents=True, exist_ok=True)
+(home() / ".vibe" / ".env").write_text("OTHER=1\nMISTRAL_API_KEY='from-dotenv'\n")
+with FakeHttp({BUDGET: budget_answer()}) as http:
+  record = collect("vibe", "--force")
+expect("Vibe asks with the key in Vibe's .env", http.requests[-1]["headers"].get("authorization"), "Bearer from-dotenv", record)
+
+sandbox()
+with FakeHttp({BUDGET: budget_answer()}) as http:
+  record = collect("vibe", "--force")
+expect("Vibe asks nothing with no credential, and none isn't trouble",
+       [http.count, record["limits"], record["usageStatusText"]], [0, [], ""], record)
+
+sandbox()
+keyed()
+with FakeHttp({BUDGET: budget_answer(pool(12.0, 0.0), pool(50.0, 51.0))}):
+  record = collect("vibe", "--force")
+expect("Vibe leaves out an allowance the plan doesn't have", [entry["title"] for entry in record["limits"]], ["API"], record)
+
+with FakeHttp({BUDGET: budget_answer(pool(140.0, 510.0))}):
+  record = collect("vibe", "--force")
+expect("Vibe's meter stops at a full allowance", record["limits"][0]["percent"], 1.0, record)
+
+with FakeHttp({BUDGET: budget_answer(pool(float("nan"), 510.0), pool("<b>9</b>", 51.0))}):
+  record = collect("vibe", "--force")
+expect("Vibe leaves out a meter whose percentage can't be trusted, never failing the record", record["limits"], [], record)
+
+with FakeHttp({BUDGET: budget_answer(pool(10.0, 510.0, "<img src=x>"))}):
+  record = collect("vibe", "--force")
+expect("Vibe keeps a meter without a reset that isn't a time", record["limits"][0]["resetsAt"], "", record)
+
+with FakeHttp({BUDGET: budget_answer()}):
+  record = collect("vibe", "--force")
+expect("Vibe reads the Vibe Code allowance as a balance",
+       record["balance"], {"remaining": 382.5, "funded": 510.0, "spent": 127.5, "currency": "EUR", "estimated": False}, record)
+
+with FakeHttp({BUDGET: budget_answer(pool(25.0, 510.0, currency=None))}):
+  record = collect("vibe", "--force")
+expect("A budget answer without a currency keeps its meter and drops the balance",
+       [[entry["title"] for entry in record["limits"]], "balance" in record], [["Vibe", "API"], False], record)
+
+with FakeHttp({BUDGET: 403}):
+  record = collect("vibe", "--force")
+expect("Vibe shows no meters for a member without the usage permission, which is no trouble",
+       [record["limits"], record["usageStatusText"], record["authHelpText"]], [[], "", ""], record)
+
+# ------------------------------------------------------------- OIDC path
+
+record, calls = helper_case({"budget": {"status": 200, "body": budget_answer()}})
+expect("Vibe asks through its own sign-in when no key exists",
+       [len(calls), [entry["title"] for entry in record["limits"]], record["usageStatusText"]],
+       [1, ["Vibe", "API"], ""], record)
+
+record, calls = helper_case({"budget": {"status": 200, "body": budget_answer()}})
+with mock.patch("subprocess.run", lambda cmd, **kwargs: (_ for _ in ()).throw(AssertionError("asked again inside the probe interval"))):
+  reused = collect("vibe")
+expect("Vibe reuses the sign-in's kept limits inside the probe interval",
+       [reused["limits"] == record["limits"], reused["limitsStale"]], [True, False], reused)
+
+sandbox()
+os.environ["PATH"] = ORIGINAL_PATH
+whoami("oidc:v1:abc123")
+plant_vibe()
+calls = []
+def run(cmd, **kwargs):
+  calls.append(cmd)
+  return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"budget": {"status": 200, "body": budget_answer()}}) + "\n", stderr="")
+with mock.patch("subprocess.run", run):
+  collect("vibe", "--force")
+whoami("oidc:v1:def456")
+with mock.patch("subprocess.run", run):
+  switched = collect("vibe", "--force")
+expect("A new sign-in principal asks again rather than reusing the old account's limits",
+       [len(calls), switched["limitsStale"]], [2, False], switched)
+
+record, _ = helper_case({"unavailable": "reauthentication_required"})
+expect("A sign-in Vibe must renew says so",
+       [record["usageStatusText"], "vibe --setup" in record["authHelpText"], record["limits"]],
+       ["Sign-in expired", True, []], record)
+
+record, _ = helper_case({"unavailable": "transient"})
+expect("A transient sign-in failure advises a retry", record.get("retryAdvised"), True, record)
+
+record, _ = helper_case({"unavailable": "missing"})
+expect("No stored sign-in left is quiet, not trouble",
+       [record["limits"], record["usageStatusText"], record["authHelpText"]], [[], "", ""], record)
+
+record, _ = helper_case(None, exit_code=3)
+expect("A Vibe without the helper's modules is quiet, not trouble",
+       [record["limits"], record["usageStatusText"]], [[], ""], record)
+
+record, _ = helper_case({"budget": {"status": 403, "body": None}})
+expect("A sign-in without the usage permission shows no meters, no trouble",
+       [record["limits"], record["usageStatusText"]], [[], ""], record)
+
+record, _ = helper_case({"budget": {"status": 401, "body": None}})
+expect("A refused sign-in says so", record["usageStatusText"], "Sign-in expired", record)
+
+# ------------------------------------------------------------- the plan
+
+sandbox()
+# No vibe on PATH and none in the sandbox home: the plan read asks nothing.
+os.environ["PATH"] = str(home() / "no-bin")
+whoami("oidc:v1:abc123", kind="chat", name="MAX")
+record = collect("vibe", "--force")
+expect("Vibe names a Max plan as Vibe does", record["tierLabel"], "Max", record)
+PY
