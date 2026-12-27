@@ -97,7 +97,6 @@ Panel {
   property var probe: ({})
   property var searchProbe: ({})
   property string zoneCatalogText: ""
-  property var facts: ({})
   // Geocoder answers are final for the session; fallbacks are retried.
   property var geo: ({})
   property var fallbackGeo: ({})
@@ -663,21 +662,25 @@ Panel {
     var stale = factsRequest.map(Model.factsKey).filter(function(key) {
       return coordsFor(key) && Model.weatherStale(weather[key], now, coordsFor(key))
     })
-    if (stale.length === 0) { publishFacts(); return }
+    if (stale.length === 0) { finishFactsRefresh(); return }
     weatherProc.keys = stale
     weatherProc.points = stale.map(coordsFor)
     weatherProc.command = ["curl", "-fsS", "--max-time", "8", Model.forecastUrl(stale.map(coordsFor))]
     weatherProc.running = true
   }
 
-  function publishFacts() {
-    var coords = {}
-    var keys = factsRequest.map(Model.factsKey)
-    keys.forEach(function(key) { coords[key] = coordsFor(key) })
-    facts = Model.mergeFacts(keys, coords, weather)
+  function finishFactsRefresh() {
     if (!factsQueued) return
     factsQueued = false
     Qt.callLater(refreshFacts)
+  }
+
+  // A new pin can reuse a city's key while its forecast is still in flight.
+  readonly property var facts: {
+    var coords = {}
+    var keys = factsRequest.map(Model.factsKey)
+    keys.forEach(function(key) { coords[key] = coordsFor(key) })
+    return Model.mergeFacts(keys, coords, weather)
   }
 
   function loadCatalog() {
@@ -898,7 +901,7 @@ Panel {
     stdout: StdioCollector {
       onStreamFinished: {
         root.weather = Object.assign({}, root.weather, Model.parseForecast(text, weatherProc.keys, Date.now(), weatherProc.points))
-        root.publishFacts()
+        root.finishFactsRefresh()
       }
     }
   }
