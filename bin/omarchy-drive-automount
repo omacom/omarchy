@@ -58,9 +58,14 @@ handle_block_device() {
 
   mapfile -t props < <(
     busctl get-property org.freedesktop.UDisks2 "$hint_path" \
-      org.freedesktop.UDisks2.Block HintAuto HintIgnore 2>/dev/null
+      org.freedesktop.UDisks2.Block HintAuto HintIgnore HintSystem IdType 2>/dev/null
   )
-  [[ ${props[0]:-} == "b true" && ${props[1]:-} == "b false" ]] || return 0
+  # e2fsprogs's 64-ext4.rules sets UDISKS_AUTO=0 (HintAuto=false) on ext*
+  # filesystems; still automount them on non-system, non-ignored drives.
+  [[ ${props[1]:-} == "b false" ]] || return 0
+  if [[ ${props[0]:-} != "b true" ]]; then
+    [[ ${props[2]:-} == "b false" && ${props[3]:-} =~ ^s\ \"(ext2|ext3|ext4|ext4dev|jbd)\"$ ]] || return 0
+  fi
 
   if mount_points=$(
     busctl get-property org.freedesktop.UDisks2 "$path" \
