@@ -21,7 +21,7 @@ write_plugin() {
   cat >"$dir/manifest.json" <<JSON
 {
   "schemaVersion": 1,
-  "id": "acme.$name",
+  "id": "${5:-acme.$name}",
   "name": "Acme $name",
   "version": "1.0.0",
   "kinds": $kinds,
@@ -40,12 +40,6 @@ JSON
 
 validate() {
   OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-plugin-validate" "$1" 2>&1
-}
-
-set_id() {
-  local dir="$1" id="$2"
-  jq --arg id "$id" '.id = $id' "$dir/manifest.json" > "$dir/manifest.json.new"
-  mv "$dir/manifest.json.new" "$dir/manifest.json"
 }
 
 # Every kind the shell knows how to load names the entry point it loads from.
@@ -125,8 +119,7 @@ pass "validate refuses an entry point file that is not there"
 # The shell reserves these exact ids. Match the whole id case-sensitively;
 # ordinary names that merely contain one of these words remain valid.
 for id in constructor prototype; do
-  dir=$(write_plugin "reserved-$id" '["service"]' '{"service": "Entry.qml"}')
-  set_id "$dir" "$id"
+  dir=$(write_plugin "reserved-$id" '["service"]' '{"service": "Entry.qml"}' null "$id")
   output=$(validate "$dir") && fail "validate refuses reserved plugin id '$id'" "$output"
   grep -qF "plugin id '$id' is reserved" <<<"$output" \
     || fail "validate explains the reserved id '$id'" "$output"
@@ -134,8 +127,7 @@ for id in constructor prototype; do
 done
 
 for id in Constructor constructorx xconstructor prototypex acme.constructor acme.prototype acme.valid; do
-  dir=$(write_plugin "valid-$id" '["service"]' '{"service": "Entry.qml"}')
-  set_id "$dir" "$id"
+  dir=$(write_plugin "valid-$id" '["service"]' '{"service": "Entry.qml"}' null "$id")
   validate "$dir" >/dev/null || fail "validate accepts ordinary plugin id '$id'"
   pass "validate accepts ordinary plugin id '$id'"
 done
