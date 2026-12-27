@@ -88,7 +88,11 @@ ShellRoot {
     var futureAuth = manifest("omarchy.future-auth", ["service"], { service: "Service.qml" })
     futureAuth.omarchy = { capabilities: ["authentication"] }
     scan += block("firstparty", "/first/future-auth", futureAuth)
+    scan += block("firstparty", "/first/shared", manifest("shared.widget", ["panel"], { panel: "Panel.qml" }))
     scan += block("thirdparty", "/third/panel", manifest("third.panel", ["panel"], { panel: "Panel.qml" }))
+    scan += block("thirdparty", "/third/to-string", manifest("toString", ["panel"], { panel: "Panel.qml" }))
+    scan += block("thirdparty", "/third/value-of", manifest("valueOf", ["panel"], { panel: "Panel.qml" }))
+    scan += block("thirdparty", "/third/has-own", manifest("hasOwnProperty", ["panel"], { panel: "Panel.qml" }))
     scan += block("thirdparty", "/third/widget", manifest("third.widget", ["bar-widget"], { barWidget: "Widget.qml" }, { defaultSection: "left" }))
     scan += block("thirdparty", "/third/center-widget", manifest("third.center-widget", ["bar-widget"], { barWidget: "Widget.qml" }))
     scan += block("thirdparty", "/third/right-widget", manifest("third.right-widget", ["bar-widget"], { barWidget: "Widget.qml" }, { defaultSection: "right" }))
@@ -121,6 +125,7 @@ ShellRoot {
     spoofedAuth.omarchy = { capabilities: ["authentication"] }
     scan += block("thirdparty", "/third/spoofed-auth", spoofedAuth)
     scan += block("thirdparty", "/third/shadow", manifest("omarchy.first-widget", ["panel"], { panel: "Panel.qml" }))
+    scan += block("thirdparty", "/third/shared", manifest("shared.widget", ["panel"], { panel: "Panel.qml" }))
     scan += block("thirdparty", "/third/reserved", manifest("omarchy.reserved", ["panel"], { panel: "Panel.qml" }))
     scan += block("thirdparty", "/third/unsafe", manifest("third.unsafe", ["panel"], { panel: "../Panel.qml" }))
     scan += block("thirdparty", "/third/missing", { schemaVersion: 1, id: "third.missing", name: "missing", version: "1.0.0", kinds: ["panel"] })
@@ -141,6 +146,7 @@ ShellRoot {
     registry.firstPartyDir = ""
 
     root.assertDeepEqual(pluginIds(), [
+      "hasOwnProperty",
       "local.bar",
       "local.first-widget",
       "local.future-auth",
@@ -153,6 +159,7 @@ ShellRoot {
       "omarchy.future-auth",
       "omarchy.grouped-panel",
       "omarchy.hybrid",
+      "shared.widget",
       "third.bar",
       "third.begin-widget",
       "third.center-widget",
@@ -161,9 +168,27 @@ ShellRoot {
       "third.panel",
       "third.right-widget",
       "third.spoofed-auth",
-      "third.widget"
+      "third.widget",
+      "toString",
+      "valueOf"
     ], "registry merges valid first-party and third-party manifests")
 
+    var prototypeCases = [
+      { id: "toString", source: "/third/to-string" },
+      { id: "valueOf", source: "/third/value-of" },
+      { id: "hasOwnProperty", source: "/third/has-own" }
+    ]
+    for (var p = 0; p < prototypeCases.length; p++) {
+      var prototypeCase = prototypeCases[p]
+      var prototypeManifest = registry.installedPlugins[prototypeCase.id]
+      root.assertTrue(Object.prototype.hasOwnProperty.call(registry.installedPlugins, prototypeCase.id), prototypeCase.id + " is an own registry key")
+      root.assertEqual(prototypeManifest && prototypeManifest.__sourceDir, prototypeCase.source, prototypeCase.id + " keeps its manifest source")
+      root.assertTrue(prototypeManifest && prototypeManifest.__isFirstParty === false, prototypeCase.id + " remains third-party")
+      root.assertEqual(registry.entryPointUrl(prototypeManifest, "panel"), "file://" + prototypeCase.source + "/Panel.qml", prototypeCase.id + " keeps its entry point")
+    }
+
+    root.assertEqual(registry.installedPlugins["shared.widget"].__sourceDir, "/first/shared", "first-party manifest wins a duplicate third-party id")
+    root.assertTrue(registry.installedPlugins["shared.widget"].__isFirstParty === true, "duplicate third-party id does not replace first-party trust")
     root.assertTrue(registry.installedPlugins["omarchy.first-widget"].__isFirstParty === true, "first-party manifests are stamped")
     root.assertTrue(registry.installedPlugins["third.panel"].__isFirstParty === false, "third-party manifests are stamped")
     root.assertDeepEqual(registry.installedPlugins["omarchy.future-auth"].__hostCapabilities, ["authentication"], "trusted manifests stamp authentication capability")
