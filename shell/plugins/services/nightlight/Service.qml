@@ -47,9 +47,9 @@ Item {
   function runApply(value) {
     applyProcess.command = ["bash", "-lc",
       "omarchy-runs-hyprsunset || { setsid omarchy-launch-app -- hyprsunset >/dev/null 2>&1 & sleep 1; }; " +
-      // Off is one identity request, so Hyprland fades straight back from the
-      // warm matrix; stepping through daylight first restarts the fade there.
-      (value ? "hyprctl hyprsunset temperature " + root.nightTemperature : "hyprctl hyprsunset identity")]
+      // Only automatic white point needs the 6500K readback before identity.
+      (value ? "hyprctl hyprsunset temperature " + root.nightTemperature
+             : "if omarchy-toggle-enabled white-point-auto-on; then hyprctl hyprsunset temperature 6500; fi; hyprctl hyprsunset identity")]
     applyProcess.running = true
   }
 

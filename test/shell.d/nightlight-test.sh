@@ -66,6 +66,7 @@ SH
 chmod +x "$TMPDIR/bin/hyprctl" "$TMPDIR/bin/pgrep" "$TMPDIR/bin/omarchy-shell"
 
 nightlight_cli() {
+  HOME="$TMPDIR" \
   PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
   HYPRSUNSET_STATE="$STATE" \
   HYPRCTL_LOG="$HYPRCTL_LOG" \
@@ -120,6 +121,13 @@ pass "nightlight toggle turns off in a single identity request"
 nightlight_cli >/dev/null
 [[ $(<"$STATE") == 4000 && $(<"$STATE.identity") == "false" ]] || fail "nightlight toggle turns back on from identity"
 pass "nightlight toggle turns back on from identity"
+
+mkdir -p "$TMPDIR/.local/state/omarchy/toggles"
+touch "$TMPDIR/.local/state/omarchy/toggles/white-point-auto-on"
+nightlight_cli >/dev/null
+[[ $(<"$STATE") == 6500 && $(<"$STATE.identity") == "true" ]] || fail "automatic white point can resume after night light"
+pass "automatic white point can resume after night light"
+rm "$TMPDIR/.local/state/omarchy/toggles/white-point-auto-on"
 
 # hyprsunset's own default, as the shipped identity profile starts it
 printf '6000\n' >"$STATE"

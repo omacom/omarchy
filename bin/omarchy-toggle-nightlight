@@ -60,8 +60,11 @@ elif (( $(ps -o etimes= -p "$(pgrep -nx hyprsunset)" 2>/dev/null || echo 0) < 3 
 fi
 
 if nightlight_on; then
-  # One request, so Hyprland fades from the warm matrix straight to identity.
-  # Stepping through 6500K first restarts the fade at 6500K, which snaps.
+  # Fade straight to identity unless automatic white point needs the 6500K
+  # readback to know it can take over again.
+  if omarchy-toggle-enabled white-point-auto-on; then
+    hyprctl hyprsunset temperature 6500 >/dev/null 2>&1
+  fi
   hyprctl hyprsunset identity >/dev/null 2>&1
 else
   # A freshly-started hyprsunset applies its default (identity) at the end of
