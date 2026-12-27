@@ -1503,6 +1503,7 @@ assert mode_hc == "stream" and gate_cmds == [], (mode_hc, gate_cmds)
 # Deterministic math in quick_reply & control-char stripping in dictate_text
 gate_brain._route_with_confidence = lambda user_text, history=None: ("quick_reply", {"text": "wrong"}, (0.99, 0.0))
 assert gate_brain.plan_turn("What is the forecast?", [])[0] == "stream"
+assert gate_brain.plan_turn("12 MİNUS 3", [])[0] == "stream"
 for question, expected in [
   ("What's 17 times 23?", "391"),
   ("123456.78 plus 0.01", "123456.79"),

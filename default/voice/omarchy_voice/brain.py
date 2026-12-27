@@ -1889,7 +1889,7 @@ class DefaultAgentBrain:
 
 
 _TRIVIAL_QUICK_REPLY_RE = re.compile(
-  r"^(?:(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*)[.!?]*$",
+  r"^(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*[.!?]*$",
   re.IGNORECASE,
 )
 
@@ -2067,7 +2067,7 @@ _SIDE_EFFECT_TOOLS = frozenset({
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]+")
 
 _SIMPLE_MATH_RE = re.compile(
-  r"^(?:what(?:'s|\s+is)\s+)?(\d+(?:\.\d+)?)\s*(plus|minus|times|multiplied by|divided by|\+|-|\*|x|×|/)\s*(\d+(?:\.\d+)?)[.!?]*$",
+  r"^(?:what(?:'s|\s+is)\s+)?(\d+(?:\.\d+)?)\s*(?a:(plus|minus|times|multiplied by|divided by|\+|-|\*|x|×|/))\s*(\d+(?:\.\d+)?)[.!?]*$",
   re.IGNORECASE,
 )
 
