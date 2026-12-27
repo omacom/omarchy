@@ -69,7 +69,7 @@ run() {
 # ── browsers ─────────────────────────────────────────────────────────────────
 
 declare -A flags=(
-  [chromium]=chromium-flags.conf [chrome]=chrome-flags.conf [edge]=microsoft-edge-stable-flags.conf
+  [chromium]=chromium-flags.conf [chrome]=chrome-flags.conf
   [brave]=brave-flags.conf [brave-origin]=brave-origin-flags.conf [firefox]="" [zen]="" [ladybird]=""
 )
 for platform in apple qualcomm; do
