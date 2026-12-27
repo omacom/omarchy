@@ -101,16 +101,16 @@ if mode in ("light", "dark") and os.path.isdir(os.path.join(bgdir, mode)):
 files = {entry.name: entry.path for folder in folders if os.path.isdir(folder)
          for entry in os.scandir(folder) if "@" not in entry.name
          and not entry.name.startswith("omarchy.") and entry.is_file()}
-images = sorted(name for name in files if name.lower().endswith((".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".svg")))
-if not images and any(name.endswith(".svg.tpl") for name in files) and os.path.isfile(path):
+generated = [name[:-4] for name in files if name.endswith(".svg.tpl") and name[:-4] not in files]
+if generated and os.path.isfile(path):
   # Render only in a private copy, with the same sibling resources as staging.
   stage = render_directory.name
   staged = os.path.join(stage, "backgrounds")
   for folder in folders:
     subprocess.run(["cp", "-rHT", "--reflink=auto", "--remove-destination", "--", folder, staged], check=True)
   subprocess.run(["omarchy-theme-set-templates", "--backgrounds", theme, stage], check=True)
-  images = sorted(name[:-4] for name in files if name.endswith(".svg.tpl"))
-  files = {name: os.path.join(staged, name) for name in images}
+  files.update({name: os.path.join(staged, name) for name in generated})
+images = sorted(name for name in files if name.lower().endswith((".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".svg")))
 if not images:
   problems.append("no backgrounds (besides omarchy.*) in backgrounds/")
 
