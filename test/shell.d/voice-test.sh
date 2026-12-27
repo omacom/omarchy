@@ -122,6 +122,7 @@ from omarchy_voice.client import (
   discover_voice_model,
 )
 from omarchy_voice.engine import (
+  DEFAULT_SPEED,
   ShellOverlayBridge,
   VoiceEngine,
   _is_ack_loop,
@@ -2838,6 +2839,9 @@ class PreviewVoice:
   def transcribe(self, pcm, sample_rate):
     return self.text
 
+  def transcribe_with_language(self, pcm, sample_rate=16000, language=""):
+    return self.text, language
+
   def synthesize(self, text, voice, speed, language=""):
     self.synthesis_calls += 1
     self.languages.append(language)
@@ -2904,11 +2908,20 @@ with patch("omarchy_voice.preview.VoiceAPIClient", return_value=PreviewVoice("He
 preview_stt_started = threading.Event()
 preview_stt_finish = threading.Event()
 busy_responses = []
+preview_stt_paths = []
 
 class CrowdedSpeechHandler(PreviewHandler):
+  def do_GET(self):
+    body = json.dumps({"models": {"turn": True}, "stt_languages": ["en_US"]}).encode()
+    self.send_response(200)
+    self.send_header("Content-Length", str(len(body)))
+    self.end_headers()
+    self.wfile.write(body)
+
   def do_POST(self):
     pcm = self.rfile.read(int(self.headers["Content-Length"]))
     if pcm == quiet:
+      preview_stt_paths.append(self.path)
       preview_stt_started.set()
       if not preview_stt_finish.wait(3):
         return
@@ -2933,7 +2946,7 @@ crowded_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), CrowdedSpeechHan
 threading.Thread(target=crowded_srv.serve_forever, daemon=True).start()
 crowded_url = f"http://127.0.0.1:{crowded_srv.server_port}/v1"
 crowded_client = VoiceAPIClient(VoiceEndpoint("voice", crowded_url, "", "active"))
-crowded_client._has_turn = True
+crowded_client.connect()
 preview_eng = VoiceEngine(
   client=crowded_client, brain=preview_brain, player=FakePlayer(),
   overlay=ShellOverlayBridge(tmp / "runtime-preview", enable_ipc=False), once=True, language="en-US",
@@ -2947,6 +2960,7 @@ try:
     assert preview_stt_started.wait(2)
     preview_eng._run_turn(loud, 1, threading.Event(), prepared=preview)
     assert busy_responses == [loud, loud]
+    assert preview_stt_paths == ["/v1/audio/transcriptions?sample_rate=16000&language=en_US"], preview_stt_paths
     speak_brain.assert_called_once()
     assert speak_brain.call_args.args[1] == "Verified."
     assert speak_brain.call_args.kwargs["language"] == "en-US"
@@ -2957,6 +2971,64 @@ finally:
   crowded_client.close()
   crowded_srv.shutdown()
   crowded_srv.server_close()
+
+# Default English preview sends language=en to STT while keeping "" for reply and TTS matching.
+default_en_stt_paths = []
+default_en_tts_bodies = []
+default_en_tts_done = threading.Event()
+
+class DefaultEnglishPreviewHandler(PreviewHandler):
+  def do_POST(self):
+    if self.path.startswith("/v1/audio/transcriptions"):
+      self.rfile.read(int(self.headers["Content-Length"]))
+      default_en_stt_paths.append(self.path)
+      body = json.dumps({"text": "Partial.", "language": "en"}).encode()
+      self.send_response(200)
+      self.send_header("Content-Length", str(len(body)))
+      self.end_headers()
+      self.wfile.write(body)
+      return
+    if self.path == "/v1/audio/speech":
+      default_en_tts_bodies.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])).decode()))
+      default_en_tts_done.set()
+      self.send_response(200)
+      self.send_header("Content-Length", "2")
+      self.send_header("X-Sample-Rate", "24000")
+      self.end_headers()
+      self.wfile.write(b"\x01\x00")
+      return
+    super().do_POST()
+
+default_en_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), DefaultEnglishPreviewHandler)
+threading.Thread(target=default_en_srv.serve_forever, daemon=True).start()
+default_en_url = f"http://127.0.0.1:{default_en_srv.server_port}/v1"
+default_en_client = VoiceAPIClient(VoiceEndpoint("voice", default_en_url, "", "active"))
+default_en_client._has_turn = True
+default_en_eng = VoiceEngine(
+  client=default_en_client, brain=preview_brain, player=FakePlayer(),
+  overlay=ShellOverlayBridge(tmp / "runtime-preview-en", enable_ipc=False), once=True, language="en",
+)
+try:
+  preview_requests.clear()
+  with patch("omarchy_voice.engine.is_session_locked", return_value=False):
+    en_preview = default_en_eng._start_preview(quiet)
+    assert en_preview is not None
+    assert default_en_tts_done.wait(2)
+    assert en_preview._audio_done.wait(2)
+    assert default_en_stt_paths == ["/v1/audio/transcriptions?sample_rate=16000&language=en"], default_en_stt_paths
+    assert default_en_tts_bodies and "language" not in default_en_tts_bodies[0], default_en_tts_bodies
+    assert "".join(preview_brain.stream_reply("Partial.", [], prepared=en_preview)) == "Prepared reply. "
+    assert PreviewSpeechClient(default_en_client, en_preview, lambda: False).synthesize(
+      "Prepared reply.", default_en_eng.voice, DEFAULT_SPEED
+    ) == (b"\x01\x00", 24000)
+    assert len(default_en_tts_bodies) == 1
+    en_preview.cancel()
+finally:
+  if default_en_eng._preview_worker is not None:
+    default_en_eng._preview_worker._worker.join(2)
+  default_en_client.close()
+  default_en_srv.shutdown()
+  default_en_srv.server_close()
 
 # A predicted local command skips speculative synthesis. If the final transcript
 # instead turns out to be the command, cancel any preview before speaking.
