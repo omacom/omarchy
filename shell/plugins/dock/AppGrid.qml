@@ -460,15 +460,39 @@ Item {
             }
           }
 
+          // Measure the localized template without the query using Text so
+          // fallback glyphs (e.g. CJK) are shaped at their real advance width.
           Text {
+            id: emptyTemplateMeasure
+            visible: false
+            textFormat: Text.PlainText
+            text: Commons.I18n.t("dock.noAppsMatch").arg("")
+            font: emptyText.font
+          }
+
+          TextMetrics {
+            id: emptyQueryMetrics
+            font: emptyText.font
+            text: root.apps.length === 0 ? root.filterText : ""
+            elide: Qt.ElideRight
+            elideWidth: Math.max(0, emptyText.width - Math.ceil(emptyTemplateMeasure.implicitWidth))
+          }
+
+          Text {
+            id: emptyText
             anchors.centerIn: parent
+            width: parent.width - Style.spacing.controlPaddingX * 2
             visible: root.apps.length === 0
             textFormat: Text.PlainText
-            text: Commons.I18n.t("dock.noAppsMatch").arg(root.filterText)
+            text: root.filterText !== "" && emptyQueryMetrics.elidedText === ""
+              ? Commons.I18n.t("common.noMatches")
+              : Commons.I18n.t("dock.noAppsMatch").arg(emptyQueryMetrics.elidedText)
             color: Commons.Color.menu.text
             opacity: 0.7
             font.family: Style.font.menuFamily
             font.pixelSize: Style.font.title
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
           }
         }
       }

@@ -645,6 +645,13 @@ try:
   ve = discover_voice_model()
   assert ve is not None and ve.recipe == "parakeet-kokoro-voice" and not ve.remote and ve.api_key == "local-secret-key"
 
+  # A stopped model that can't run here, such as an NPU's without its firmware, gives way to one that can.
+  stopped = {"kind": "voice", "unit": "inactive", "endpoint": "http://127.0.0.1:11436/v1"}
+  (state_dir / "status.json").write_text(json.dumps({
+    "models": {"cohere-kokoro-voice-npu": {**stopped, "fits": False}, "parakeet-kokoro-voice": {**stopped, "fits": True}}
+  }), encoding="utf-8")
+  assert discover_voice_model().recipe == "parakeet-kokoro-voice"
+
   # Spoofed non-loopback local endpoint and mismatched remote DNS must be rejected!
   (state_dir / "status.json").write_text(json.dumps({
     "models": {"evil-voice": {"kind": "voice", "unit": "active", "endpoint": "https://evil.example/v1"}}

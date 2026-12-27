@@ -44,6 +44,10 @@ are centered as one group; `centerBegin` and `centerEnd` hang off its two
 edges. Put a widget beside the clock in `centerBegin` or `centerEnd`, not in
 `center`, or the clock moves off center.
 
+Built in but off: `omarchy.window-list` (a taskbar), `omarchy.menu-bar` and
+`omarchy.screen-title`, turned on with `omarchy plugin enable <id>`. The menu's
+`label` puts a word beside its logo (`omarchy bar set omarchy.menu label Start`).
+
 ## Dock
 
 The dock shows on every workspace. As it comes (`first-app`), it is out while the workspace is empty and hidden until the pointer reaches its edge once the workspace has a window; `always` keeps it out and `hidden` keeps it hidden. `off` turns it off. Its pinned apps are desktop ids (`dock.pinned` in `shell.json`):
@@ -55,6 +59,10 @@ omarchy dock pin folio
 omarchy dock unpin folio
 omarchy refresh dock                 # back to the default settings and pinned apps
 ```
+
+## Desktop Icons
+
+Off as it comes. `omarchy desktop icons left home documents trash` shows those down the left side, `right` the right, and `off` hides them; with no names it keeps the ones chosen before, or all: `computer`, `home`, `documents`, `disk`, `network`, `browser`, `terminal`, `settings`, `trash`. In `shell.json` they are `desktop.side` and `desktop.icons`, where `{ "id": "home", "label": "My Stuff" }` renames one.
 
 ## Customizing Built-In Plugins and Widgets
 
