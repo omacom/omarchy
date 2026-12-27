@@ -416,13 +416,11 @@ assert(!pathResults('install missing').length, 'menu search rejects terms found 
   assert(!ids(ranked, 'install web app').some(id => id.startsWith('remove.')), 'install web app lists no Remove row')
   // Latvian: "instal" starts the translated Preinstalls label and sits in
   // the tail of its id leaf; it must not surface the removal row.
-  const latvian = menu.mergeMenuSources(menu.applyTranslations(defaultItems, {
-    remove: { label: 'Noņemt' },
-    'remove.preinstalls': { label: 'Iepriekš instalētie' },
-    'install.preinstalls': { label: 'Iepriekš instalētie' }
-  }), [])
+  const latvianCatalog = JSON.parse(fs.readFileSync(path.join(root, 'default/i18n/lv/menu.json'), 'utf8'))
+  const latvian = menu.mergeMenuSources(menu.applyTranslations(defaultItems, latvianCatalog), [])
   assert(!ids(latvian, 'instal').some(id => id.startsWith('remove.')), 'Latvian instal lists no Remove row')
-  assert(ids(latvian, 'noņemt instalētie').includes('remove.preinstalls'), 'Latvian remove search finds Preinstalls')
+  const latvianRemoveQuery = `${latvianCatalog.remove.label} ${latvianCatalog['remove.preinstalls'].label.split(' ')[1]}`.toLowerCase()
+  assert(ids(latvian, latvianRemoveQuery).includes('remove.preinstalls'), 'Latvian remove search finds Preinstalls')
   const bt = ids(ranked, 'bt')
   assert(bt.indexOf('setup.hardware.bluetooth') < bt.indexOf('system.firmware'), 'bt prefers Bluetooth to letters scattered through a shallower Reboot to BIOS')
   for (const query of ['rbt', 'rebot', 'reboto', 'rebooot'])
