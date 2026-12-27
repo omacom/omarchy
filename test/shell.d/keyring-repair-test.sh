@@ -120,21 +120,39 @@ if grep -Fq 'auth_secret_key' "$OMARCHY_KEYRING_DIR/Default_keyring.keyring"; th
 fi
 pass "corrupt multi-line cleartext keyring is replaced"
 
-# Password-protected default pointer (autologin dead-end) must be reset.
+# Password-protected default (autologin dead-end): a deliberate choice and the
+# replacement gnome-keyring creates are indistinguishable, so the repair must
+# leave it alone and ask for an explicit --reset.
 # Use a distinct name so this fixture stays valid on case-insensitive volumes
 # (macOS) as well as on Arch.
 printf 'login\n' >"$OMARCHY_KEYRING_DIR/default"
 printf 'GNUPG\x01encrypted-not-really' >"$OMARCHY_KEYRING_DIR/login.keyring"
+cp -a "$OMARCHY_KEYRING_DIR/login.keyring" "$tmpdir/login.before"
 
-"$repair"
+repair_output=$("$repair" 2>&1)
+
+[[ $(tr -d '[:space:]' <"$OMARCHY_KEYRING_DIR/default") == "login" ]] ||
+  fail "default pointer was moved away from a password-protected keyring"
+cmp -s "$tmpdir/login.before" "$OMARCHY_KEYRING_DIR/login.keyring" ||
+  fail "password-protected keyring was moved aside without consent"
+if has_backup login.keyring; then
+  fail "password-protected keyring was backed up without consent"
+fi
+[[ $repair_output == *"--reset"* ]] ||
+  fail "repair does not tell the user how to opt in to the reset"
+pass "password-protected default is left alone with reset guidance"
+
+# An explicit --reset is consent: move the encrypted default aside and restore
+# the passwordless default.
+"$repair" --reset
 
 [[ $(tr -d '[:space:]' <"$OMARCHY_KEYRING_DIR/default") == "Default_keyring" ]] ||
-  fail "default pointer was not reset to the cleartext keyring"
+  fail "--reset did not point the default at the cleartext keyring"
 has_backup login.keyring ||
-  fail "password-protected keyring was not backed up"
+  fail "--reset did not back up the password-protected keyring"
 grep -Fq '[keyring]' "$OMARCHY_KEYRING_DIR/Default_keyring.keyring" ||
-  fail "cleartext default keyring missing after encrypted reset"
-pass "password-protected default is reset to cleartext"
+  fail "cleartext default keyring missing after --reset"
+pass "--reset moves the protected keyring aside and restores cleartext"
 
 service="$ROOT/default/systemd/user/omarchy-keyring-repair.service"
 unit_test=$(mktemp -d)

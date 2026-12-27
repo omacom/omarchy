@@ -13,12 +13,18 @@ set -euo pipefail
 # unlock (#12563).
 #
 # Run early in the graphical session, before apps ask for secrets: restore a
-# fresh cleartext default when the on-disk keyring is unparseable or when
-# `default` points at a password-protected keyring.
+# fresh cleartext default when the on-disk keyring is unparseable.
 #
 # Only SDDM autologin needs that passwordless keyring. A password login
 # unlocks a normal gnome-keyring through pam, and resetting it here would
 # throw away a working default on every boot.
+#
+# A password-protected default under autologin is either the replacement
+# gnome-keyring created after the cleartext keyring broke, or a deliberate
+# choice by the user. The two are indistinguishable, so the repair never
+# removes keyring password protection on its own: it leaves the encrypted
+# default in place and asks the user to run `omarchy-keyring-repair --reset`
+# to move it aside and restore the passwordless default.
 
 if [[ ${1:-} == "--enable" ]]; then
   shift
@@ -99,10 +105,19 @@ backup_file() {
   mv -f "$file" "$file.broken-$stamp"
 }
 
+# An explicit --reset is the user asking for the passwordless default, so it
+# always runs.
+reset_encrypted=0
+if [[ ${1:-} == "--reset" ]]; then
+  reset_encrypted=1
+fi
+
 # Password logins keep whatever default the user already has. That includes a
 # second account on a machine that autologins someone else.
-if [[ ! -f $AUTOLOGIN_CONF ]] || [[ $(awk -F= '/^User=/ { print $2; exit }' "$AUTOLOGIN_CONF") != $(id -un) ]]; then
-  exit 0
+if [[ $reset_encrypted == 0 ]]; then
+  if [[ ! -f $AUTOLOGIN_CONF ]] || [[ $(awk -F= '/^User=/ { print $2; exit }' "$AUTOLOGIN_CONF") != $(id -un) ]]; then
+    exit 0
+  fi
 fi
 
 mkdir -p "$KEYRING_DIR"
@@ -120,8 +135,17 @@ fi
 
 repaired=0
 
-# Password-protected default under autologin: reset to the cleartext stub.
+# Password-protected default under autologin: either gnome-keyring replaced the
+# broken cleartext keyring with it, or the user chose it on purpose. We cannot
+# tell those apart, so never downgrade protection automatically. Leave it in
+# place and tell the user how to opt in.
 if [[ -n $default_path ]] && keyring_looks_encrypted "$default_path"; then
+  if [[ $reset_encrypted == 0 ]]; then
+    echo "Omarchy: the default keyring '$default_name' is password-protected, so autologin cannot unlock it." >&2
+    echo "Leaving it in place. Run 'omarchy-keyring-repair --reset' to move it aside and restore the passwordless default." >&2
+    exit 0
+  fi
+
   backup_file "$default_path"
   repaired=1
 fi
@@ -135,11 +159,15 @@ if [[ ! -f $CLEARTEXT_FILE ]] || ! cleartext_keyring_is_valid "$CLEARTEXT_FILE";
   repaired=1
 fi
 
-# Always keep the default pointer on the passwordless cleartext keyring.
-if [[ ! -f $DEFAULT_FILE ]] || [[ $default_name != $CLEARTEXT_NAME ]]; then
-  printf '%s\n' "$CLEARTEXT_NAME" >"$DEFAULT_FILE"
-  chmod 644 "$DEFAULT_FILE"
-  repaired=1
+# Keep the default pointer on the passwordless cleartext keyring only when
+# there is no deliberate choice to preserve: a missing pointer (fresh Omarchy
+# install) or an explicit --reset. A pointer at any other keyring stays put.
+if [[ ! -f $DEFAULT_FILE ]] || [[ $reset_encrypted == 1 ]]; then
+  if [[ $default_name != "$CLEARTEXT_NAME" ]]; then
+    printf '%s\n' "$CLEARTEXT_NAME" >"$DEFAULT_FILE"
+    chmod 644 "$DEFAULT_FILE"
+    repaired=1
+  fi
 fi
 
 if (( repaired )); then
