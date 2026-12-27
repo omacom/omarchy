@@ -55,8 +55,14 @@ with os.fdopen(3) as defaults:
 
 # Parse the user file as a whole so table boundaries, escapes and multiline
 # values have exactly their TOML meanings. Updating keeps the default order.
-with open(sys.argv[1], "rb") as config:
-    bindings.update(tomllib.load(config).get("keys", {}))
+try:
+    with open(sys.argv[1], "rb") as config:
+        overrides = tomllib.load(config).get("keys", {})
+    if not isinstance(overrides, dict):
+        raise ValueError("expected a [keys] table")
+except (OSError, ValueError) as error:
+    sys.exit(f"{sys.argv[1]}: {error}")
+bindings.update(overrides)
 
 
 def combo(value):
