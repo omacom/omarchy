@@ -275,6 +275,19 @@ func cmdSet(args []string, cio cmdIO) error {
 		themeIntroToken = setThemeBackground(bg, cio)
 	}
 
+	// A missing wallpaper can return with the next gallery update. Only a
+	// deliberate selection or cycle should replace it in background memory.
+	if !skipBG && (previousTheme != themeName || os.Getenv("OMARCHY_THEME_KEEP_BACKGROUND") != "1") {
+		fallback := currentBGLink + ".fallback"
+		_ = os.Remove(fallback)
+		saved := readTrimmed(filepath.Join(bgStatePath, themeName))
+		if previousTheme != themeName && saved != "" && !isRegularFile(saved) {
+			if shown, err := filepath.EvalSymlinks(currentBGLink); err == nil {
+				_ = atomicWriteFile(fallback, []byte(shown+"\n"), 0o644, true)
+			}
+		}
+	}
+
 	// Critical section done; release lock before running app retints.
 	releaseFlock(lock)
 	lockHeld = false
@@ -688,7 +701,7 @@ func rememberCurrentThemeBackground(prevTheme, currentBGLink, bgStatePath string
 		return
 	}
 	resolved, err := filepath.EvalSymlinks(currentBGLink)
-	if err != nil || !isRegularFile(resolved) {
+	if err != nil || !isRegularFile(resolved) || resolved == readTrimmed(currentBGLink+".fallback") {
 		return
 	}
 	if err := os.MkdirAll(bgStatePath, 0o755); err != nil {
