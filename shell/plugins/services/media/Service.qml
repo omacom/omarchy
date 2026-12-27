@@ -449,7 +449,7 @@ Item {
   readonly property var defaultSink: Pipewire.defaultAudioSink
   readonly property var volumeSink: defaultSink && (String(defaultSink.name).indexOf("alsa_output.") === 0 || String(defaultSink.name).indexOf("bluez_output.") === 0) ? defaultSink : null
   property double lastMuteToggle: 0
-  property int pendingVolumePercent: -1
+  property double pendingVolumePercent: -1
   property double lastVolumeStep: 0
 
   onVolumeSinkChanged: pendingVolumePercent = -1
@@ -463,7 +463,7 @@ Item {
     var now = Date.now()
     // Older device replies can overwrite audio.volume between key presses.
     var percent = pendingVolumePercent >= 0 && now - lastVolumeStep < 300
-      ? pendingVolumePercent : Math.round(audio.volume * 100)
+      ? pendingVolumePercent : audio.volume * 100
     var step = MediaModel.volumeKeyStep(action, percent, audio.muted)
     if (!step) return false
 
@@ -477,16 +477,16 @@ Item {
       pendingVolumePercent = step.percent
       lastVolumeStep = now
       audio.muted = false
-      audio.volume = step.percent / 100
+      if (step.percent !== audio.volume * 100) audio.volume = step.percent / 100
     }
 
     // The payload omarchy-osd builds, from the values just set: the node may
     // not report them back before the OSD draws.
+    var displayedPercent = Math.round(step.percent)
     shell.summon("omarchy.osd", JSON.stringify({
-      icon: MediaModel.volumeOsdIcon(step.percent, step.muted),
+      icon: MediaModel.volumeOsdIcon(displayedPercent, step.muted),
       message: "",
-      value: String(step.percent),
-      progressText: I18n.formatNumber(step.percent) + "%",
+      value: String(displayedPercent),
       max: "100",
       duration: ""
     }))

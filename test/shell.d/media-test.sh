@@ -75,4 +75,19 @@ press('mute-toggle', 250)
 speakers.audio.volume = 0.63
 press('lower', 50)
 assert(!speakers.audio.muted && speakers.audio.volume === 0.58, 'mute does not extend the volume burst window')
+
+speakers.audio.volume = 1.304
+press('raise', 300)
+press('raise')
+assertEqual(speakers.audio.volume, 1.304, 'raising a boosted sink through a burst keeps its exact level')
+speakers.audio.volume = 0.98
+press('raise', 300)
+speakers.audio.volume = 0.98
+press('raise')
+assertEqual(speakers.audio.volume, 1, 'a raise at the cap replaces an older device reply')
+
+const boosted = media.volumeKeyStep('raise', 130.4, true)
+assert(boosted.percent === 130.4 && !boosted.muted, 'volume up preserves the exact boosted level and unmutes')
+assert(media.volumeKeyStep('raise', 98, false).percent === 100, 'volume up still stops at 100%')
+assert(media.volumeKeyStep('lower', 130.4, false).percent === 125, 'volume down still steps down from a boosted level')
 JS
