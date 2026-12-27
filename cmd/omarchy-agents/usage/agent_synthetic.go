@@ -29,7 +29,7 @@ func syntheticPiAgentDirs() []string {
 		if entries, err := os.ReadDir(profilesDir); err == nil {
 			var names []string
 			for _, e := range entries {
-				if e.IsDir() {
+				if dirExists(filepath.Join(profilesDir, e.Name())) {
 					names = append(names, e.Name())
 				}
 			}
@@ -42,11 +42,11 @@ func syntheticPiAgentDirs() []string {
 	return dirs
 }
 
-func syntheticAPIKey() string {
+func syntheticAPIKey(snap *SharedSnapshot) string {
 	if k := strings.TrimSpace(os.Getenv("SYNTHETIC_API_KEY")); k != "" {
 		return k
 	}
-	if k := OpenCodeCredentialKey("synthetic"); k != "" {
+	if k := OpenCodeCredentialKeyWithSnap(snap, "synthetic"); k != "" {
 		return k
 	}
 	agentDirs := syntheticPiAgentDirs()
@@ -137,7 +137,7 @@ func collectSynthetic(opts CollectOptions) map[string]any {
 		return st.Snapshot(), piOK && dbOK && routedOK
 	}, RoutedMatch())
 
-	key := syntheticAPIKey()
+	key := syntheticAPIKey(opts.Snapshot)
 	baseURL := os.Getenv("SYNTHETIC_API_BASE_URL")
 	if baseURL == "" {
 		baseURL = syntheticDefaultBase
@@ -204,7 +204,7 @@ func collectSynthetic(opts CollectOptions) map[string]any {
 					fetchedAt = NowMs()
 				}
 			} else {
-				var fb []map[string]any
+				fb := []map[string]any{}
 				var fa int64
 				if cache != nil {
 					fb, fa = cache.Kept()

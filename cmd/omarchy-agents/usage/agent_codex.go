@@ -443,7 +443,7 @@ func fetchCodexRPC(home string, primary bool) map[string]any {
 		return res
 	}
 
-	cmd := exec.Command(codexBin, "-s", "read-only", "-a", "on-request", "app-server")
+	cmd := exec.Command(codexBin, "-c", "features.plugins=false", "-s", "read-only", "-a", "on-request", "app-server")
 	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = 1 * time.Second

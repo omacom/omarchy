@@ -140,17 +140,7 @@ func localAntigravityRow(provider, model string) bool {
 }
 
 func collectLocal(opts CollectOptions) map[string]any {
-	var endpoints map[string]string
-	if opts.Snapshot != nil {
-		opts.Snapshot.codexMu.Lock()
-		if opts.Snapshot.codexURLs == nil {
-			opts.Snapshot.codexURLs = CodexProviderURLs()
-		}
-		endpoints = opts.Snapshot.codexURLs
-		opts.Snapshot.codexMu.Unlock()
-	} else {
-		endpoints = CodexProviderURLs()
-	}
+	endpoints := opts.Snapshot.getCodexURLs()
 	cls := newLocalClassifier(endpoints)
 
 	sources := []string{homeDir(), CodexHome(), OpenCodeDB()}

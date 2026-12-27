@@ -43,7 +43,7 @@ func hermesStatePaths() []string {
 		if entries, err := os.ReadDir(profDir); err == nil {
 			var names []string
 			for _, e := range entries {
-				if e.IsDir() {
+				if dirExists(filepath.Join(profDir, e.Name())) {
 					names = append(names, e.Name())
 				}
 			}
@@ -174,10 +174,11 @@ func loadHermesHarnessSnapshot() *hermesHarnessSnapshot {
 		if sessCols["model"] {
 			modelCol = "s.model AS model"
 		}
-		sessRC, hasSessRoutes, err := routeCols("sessions", "s")
-		if err != nil {
-			snap.unreadable = append(snap.unreadable, fmt.Sprintf("%s: %v", path, err))
-			continue
+		sessRC := "NULL AS bp, NULL AS bu"
+		hasSessRoutes := false
+		if sessCols["billing_provider"] && sessCols["billing_base_url"] {
+			sessRC = "s.billing_provider AS bp, s.billing_base_url AS bu"
+			hasSessRoutes = true
 		}
 		unrouted := "hermes"
 		if tables["session_model_usage"] && hasSessRoutes {
@@ -208,6 +209,11 @@ func loadHermesHarnessSnapshot() *hermesHarnessSnapshot {
 			}
 			sessions[sid] = sessInfo{day: hermesStampDay(r["started_at"]), owner: billed}
 		}
+		msgRows, err := sqliteQueryJSON(path, "SELECT session_id, CASE WHEN typeof(timestamp) IN ('integer', 'real') THEN timestamp END AS ts, COUNT(*) AS cnt FROM messages WHERE role = 'user' GROUP BY 1, 2;", sqliteDefaultTimeout)
+		if err != nil {
+			snap.unreadable = append(snap.unreadable, fmt.Sprintf("%s: %v", path, err))
+			continue
+		}
 		for sid, si := range sessions {
 			if si.owner != "" {
 				snap.byOwner[si.owner] = append(snap.byOwner[si.owner], UsageRow{
@@ -237,12 +243,6 @@ func loadHermesHarnessSnapshot() *hermesHarnessSnapshot {
 					Prompts: 0,
 				})
 			}
-		}
-
-		msgRows, err := sqliteQueryJSON(path, "SELECT session_id, CASE WHEN typeof(timestamp) IN ('integer', 'real') THEN timestamp END AS ts, COUNT(*) AS cnt FROM messages WHERE role = 'user' GROUP BY 1, 2;", sqliteDefaultTimeout)
-		if err != nil {
-			snap.unreadable = append(snap.unreadable, fmt.Sprintf("%s: %v", path, err))
-			continue
 		}
 		for _, r := range msgRows {
 			sid := Str(r["session_id"])

@@ -429,7 +429,7 @@ func museNormalizeResetAt(v any) string {
 		}
 		return FormatISOUTC(time.Unix(int64(f), 0))
 	}
-	if t, ok := parseISO(Str(v)); ok {
+	if t, ok := parseISOUTC(Str(v)); ok {
 		return FormatISOUTC(t)
 	}
 	return ""

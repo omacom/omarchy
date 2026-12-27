@@ -38,21 +38,29 @@ type claudeScanKey struct {
 // codex rollouts, minimax code, dsh, and routed harnesses) is scanned at most
 // ONCE across all 23 collectors, with bounded concurrency and idle priority.
 type SharedSnapshot struct {
-	ReuseCodex   bool
-	RereadClaude bool
+	ReuseCodex        bool
+	RereadClaude      bool
+	preferCodexNative bool
 
-	scanSem   chan struct{}
-	idleScans bool
+	scanSem     chan struct{}
+	idleScans   bool
+	idleProcess bool
 
 	piScans onceMap[string, *piRootScan]
 
-	opencodeOnce sync.Once
-	opencodeSnap *opencodeDBSnapshot
+	opencodeOnce      sync.Once
+	opencodeSnap      *opencodeDBSnapshot
+	opencodeCredsOnce sync.Once
+	opencodeCreds     map[string]string
+
+	cursorIDE onceMap[string, map[string]string]
 
 	claudeScans onceMap[claudeScanKey, *claudeParsedStore]
 
+	codexURLsOnce sync.Once
+	codexURLs     map[string]string
+
 	codexMu      sync.Mutex
-	codexURLs    map[string]string
 	codexRecords map[string]*codexRolloutRecord
 	codexOK      bool
 	codexNative  bool
@@ -97,7 +105,7 @@ func (s *SharedSnapshot) withScanSlot(fn func()) {
 	}
 	s.scanSem <- struct{}{}
 	defer func() { <-s.scanSem }()
-	if !s.idleScans {
+	if !s.idleScans || s.idleProcess {
 		fn()
 		return
 	}

@@ -432,6 +432,9 @@ func kimiResetAt(detail map[string]any) string {
 			if err != nil {
 				return ""
 			}
+			if ts <= 0 {
+				continue
+			}
 			if ts < 1_000_000_000_000 {
 				ts *= 1000
 			}

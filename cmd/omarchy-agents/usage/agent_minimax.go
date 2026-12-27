@@ -54,7 +54,7 @@ func minimaxMMXConfig() map[string]any {
 	return map[string]any{}
 }
 
-func minimaxCredentials() (string, string) {
+func minimaxCredentials(snap *SharedSnapshot) (string, string) {
 	override := strings.TrimSpace(os.Getenv("MINIMAX_BASE_URL"))
 	if envKey := strings.TrimSpace(os.Getenv("MINIMAX_API_KEY")); envKey != "" {
 		host := minimaxDefaultBase
@@ -114,7 +114,7 @@ func minimaxCredentials() (string, string) {
 		return minimaxDefaultBase
 	}
 	for _, prov := range minimaxProviders {
-		if k := OpenCodeCredentialKey(prov); k != "" {
+		if k := OpenCodeCredentialKeyWithSnap(snap, prov); k != "" {
 			return k, hostForProvider(prov)
 		}
 	}
@@ -275,9 +275,7 @@ func minimaxFetchQuota(apiKey, baseURL string) (map[string]any, *minimaxErr) {
 			if msg == "" {
 				msg = "MiniMax rejected the quota request"
 			}
-			if len(msg) > 200 {
-				msg = msg[:200]
-			}
+			msg = truncateRunes(msg, 200)
 			return nil, &minimaxErr{msg: msg}
 		}
 	}
@@ -321,7 +319,7 @@ func collectMiniMax(opts CollectOptions) map[string]any {
 	hasStats := hasModelUsage(rec) || Number(rec["totalPrompts"]) > 0
 	rec["hasLocalStats"] = hasStats
 
-	apiKey, savedBase := minimaxCredentials()
+	apiKey, savedBase := minimaxCredentials(opts.Snapshot)
 	if apiKey == "" {
 		if hasStats {
 			rec["ready"] = true

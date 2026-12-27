@@ -802,9 +802,15 @@ func ParseYAMLBlocks(text string) map[string]any {
 	return root
 }
 
-// ParseDotenv reads KEY=value lines from a .env file.
+// ParseDotenv reads KEY=value lines from a regular .env file.
+// Non-regular files (such as 1Password FIFOs) are skipped so background
+// collectors never block or trigger secrets-manager prompts.
 func ParseDotenv(path string) map[string]string {
 	values := map[string]string{}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return values
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return values

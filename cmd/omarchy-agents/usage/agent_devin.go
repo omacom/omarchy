@@ -111,21 +111,16 @@ func devinScanDatabase(dbPath string, st *Stats) bool {
 		}
 		if hasAllColumns(cols, "session_id", "created_at", "chat_message") {
 			known = true
-			rows, err := sqliteQueryJSON(dbPath, `SELECT session_id, created_at, chat_message FROM message_nodes WHERE chat_message LIKE '%"metrics"%';`, sqliteDefaultTimeout)
-			if err != nil {
-				Warn(dbPath + ": " + err.Error())
-				return false
-			}
-			for _, r := range rows {
+			err := sqliteQueryEach(dbPath, `SELECT session_id, created_at, chat_message FROM message_nodes WHERE chat_message LIKE '%"metrics"%';`, sqliteDefaultTimeout, func(r map[string]any) error {
 				var msg map[string]any
 				if json.Unmarshal([]byte(Str(r["chat_message"])), &msg) != nil {
-					continue
+					return nil
 				}
 				meta := Obj(msg["metadata"])
 				metrics := Obj(meta["metrics"])
 				day, ok := devinStoredDay(r["created_at"])
 				if len(metrics) == 0 || !ok {
-					continue
+					return nil
 				}
 				model := strings.TrimSpace(Str(meta["generation_model"]))
 				if model == "" {
@@ -135,6 +130,11 @@ func devinScanDatabase(dbPath string, st *Stats) bool {
 					TokenCount(metrics["input_tokens"]), TokenCount(metrics["output_tokens"]),
 					TokenCount(metrics["cache_read_tokens"]), TokenCount(metrics["cache_creation_tokens"]),
 					0, 0)
+				return nil
+			})
+			if err != nil {
+				Warn(dbPath + ": " + err.Error())
+				return false
 			}
 		}
 	}
@@ -145,15 +145,15 @@ func devinScanDatabase(dbPath string, st *Stats) bool {
 		}
 		if hasAllColumns(cols, "session_id", "timestamp") {
 			known = true
-			rows, err := sqliteQueryJSON(dbPath, "SELECT session_id, timestamp FROM prompt_history;", sqliteDefaultTimeout)
-			if err != nil {
-				Warn(dbPath + ": " + err.Error())
-				return false
-			}
-			for _, r := range rows {
+			err := sqliteQueryEach(dbPath, "SELECT session_id, timestamp FROM prompt_history;", sqliteDefaultTimeout, func(r map[string]any) error {
 				if day, ok := devinStoredDay(r["timestamp"]); ok {
 					st.AddPrompts(day, prefix+Str(r["session_id"]), true, 1)
 				}
+				return nil
+			})
+			if err != nil {
+				Warn(dbPath + ": " + err.Error())
+				return false
 			}
 		}
 	}
@@ -183,16 +183,21 @@ func devinScanDatabase(dbPath string, st *Stats) bool {
 				}
 			}
 			if tables["messages"] {
-				if mcols, err := sqliteTableColumns(dbPath, "messages"); err == nil && hasAllColumns(mcols, "role", "timestamp", "session_id") {
-					mrows, err := sqliteQueryJSON(dbPath, "SELECT session_id, role, timestamp FROM messages WHERE role = 'assistant';", sqliteDefaultTimeout)
-					if err != nil {
-						Warn(dbPath + ": " + err.Error())
-						return false
-					}
-					for _, r := range mrows {
+				mcols, err := sqliteTableColumns(dbPath, "messages")
+				if err != nil {
+					Warn(dbPath + ": " + err.Error())
+					return false
+				}
+				if hasAllColumns(mcols, "role", "timestamp", "session_id") {
+					err := sqliteQueryEach(dbPath, "SELECT session_id, role, timestamp FROM messages WHERE role = 'assistant';", sqliteDefaultTimeout, func(r map[string]any) error {
 						if day, ok := devinStoredDay(r["timestamp"]); ok {
 							st.AddPrompts(day, prefix+Str(r["session_id"]), true, 1)
 						}
+						return nil
+					})
+					if err != nil {
+						Warn(dbPath + ": " + err.Error())
+						return false
 					}
 				}
 			}

@@ -32,18 +32,7 @@ func grokParseTime(v any) (time.Time, bool) {
 	if s == "" {
 		return time.Time{}, false
 	}
-	t, ok := parseISO(s)
-	if !ok {
-		return time.Time{}, false
-	}
-	if !strings.ContainsAny(s[min(len(s), 10):], "Zz+-") {
-		if tUTC, err := time.Parse("2006-01-02T15:04:05.999999999", s); err == nil {
-			t = tUTC.UTC()
-		} else if tUTC, err := time.Parse("2006-01-02 15:04:05.999999999", s); err == nil {
-			t = tUTC.UTC()
-		}
-	}
-	return t, true
+	return parseISOUTC(s)
 }
 
 func grokActiveDay(v any) string {

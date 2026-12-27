@@ -56,7 +56,7 @@ func protoFields(data []byte) map[uint64]protoVal {
 			pos += 8
 		case 2:
 			length, next2, ok := decodeVarint(data, pos)
-			if !ok || pos > len(data) || next2+int(length) > len(data) || int(length) < 0 {
+			if !ok || next2 > len(data) || length > uint64(len(data)-next2) {
 				return found
 			}
 			raw := make([]byte, int(length))

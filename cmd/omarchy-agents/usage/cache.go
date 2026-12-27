@@ -126,7 +126,7 @@ func LimitWindowOpen(entry map[string]any, now time.Time) bool {
 	if raw == "" {
 		return true
 	}
-	t, ok := parseISO(raw)
+	t, ok := parseISOUTC(raw)
 	if !ok {
 		return true
 	}

@@ -33,19 +33,33 @@ func cursorStateDB() string {
 	return filepath.Join(ConfigHome(), "Cursor", "User", "globalStorage", "state.vscdb")
 }
 
-func cursorIDEValue(stateDB, key string) string {
+func cursorLoadIDEValues(stateDB string) map[string]string {
+	vals := map[string]string{}
 	if !fileExists(stateDB) {
-		return ""
+		return vals
 	}
-	q := fmt.Sprintf("SELECT value FROM ItemTable WHERE key = %s LIMIT 1;", sqlQuote(key))
-	rows, err := sqliteQueryJSON(stateDB, q, sqliteDefaultTimeout)
-	if err != nil || len(rows) == 0 {
-		return ""
-	}
-	return strings.TrimSpace(Str(rows[0]["value"]))
+	q := "SELECT key, CAST(value AS TEXT) AS value FROM ItemTable WHERE key IN ('cursorAuth/accessToken', 'cursorAuth/cachedEmail');"
+	_ = sqliteQueryEach(stateDB, q, sqliteDefaultTimeout, func(r map[string]any) error {
+		k := Str(r["key"])
+		if k != "" {
+			vals[k] = strings.TrimSpace(Str(r["value"]))
+		}
+		return nil
+	})
+	return vals
 }
 
-func cursorToken(authPath, stateDB string) string {
+func cursorIDEValue(snap *SharedSnapshot, stateDB, key string) string {
+	if snap != nil {
+		vals := snap.cursorIDE.get(stateDB, func() map[string]string {
+			return cursorLoadIDEValues(stateDB)
+		})
+		return vals[key]
+	}
+	return cursorLoadIDEValues(stateDB)[key]
+}
+
+func cursorToken(snap *SharedSnapshot, authPath, stateDB string) string {
 	if bearer := strings.TrimSpace(os.Getenv("CURSOR_AUTH_TOKEN")); bearer != "" {
 		return bearer
 	}
@@ -60,7 +74,7 @@ func cursorToken(authPath, stateDB string) string {
 	if traded != "" && !TokenLapsed(traded) {
 		return traded
 	}
-	ide := cursorIDEValue(stateDB, "cursorAuth/accessToken")
+	ide := cursorIDEValue(snap, stateDB, "cursorAuth/accessToken")
 	if ide != "" && !TokenLapsed(ide) {
 		return ide
 	}
@@ -70,15 +84,15 @@ func cursorToken(authPath, stateDB string) string {
 	return ide
 }
 
-func cursorAccountName(token, stateDB string) string {
+func cursorAccountName(snap *SharedSnapshot, token, stateDB string) string {
 	if email := strings.TrimSpace(Str(JWTClaims(token)["email"])); email != "" {
 		return email
 	}
 	if strings.TrimSpace(os.Getenv("CURSOR_AUTH_TOKEN")) != "" || strings.TrimSpace(os.Getenv("CURSOR_API_KEY")) != "" {
 		return ""
 	}
-	if token != "" && token == cursorIDEValue(stateDB, "cursorAuth/accessToken") {
-		return cursorIDEValue(stateDB, "cursorAuth/cachedEmail")
+	if token != "" && token == cursorIDEValue(snap, stateDB, "cursorAuth/accessToken") {
+		return cursorIDEValue(snap, stateDB, "cursorAuth/cachedEmail")
 	}
 	return ""
 }
@@ -484,7 +498,7 @@ func collectCursor(opts CollectOptions) map[string]any {
 		baseURL = cursorAPIBase
 	}
 	stateDB := cursorStateDB()
-	token := cursorToken(authPath, stateDB)
+	token := cursorToken(opts.Snapshot, authPath, stateDB)
 	if token == "" {
 		if dirExists(filepath.Dir(authPath)) || dirExists(filepath.Join(ConfigHome(), "Cursor")) || dirExists(filepath.Join(homeDir(), ".cursor")) {
 			return cursorBaseRecord(map[string]any{"ready": true, "usageStatusText": "Waiting for auth", "authHelpText": cursorAuthHelp})
@@ -493,7 +507,7 @@ func collectCursor(opts CollectOptions) map[string]any {
 	}
 
 	client := &cursorClient{token: token, baseURL: baseURL}
-	accountName := cursorAccountName(token, stateDB)
+	accountName := cursorAccountName(opts.Snapshot, token, stateDB)
 	key := AccountKey(token)
 	cache, _ := NewLimitsCache("cursor", "limits", key)
 	var kept []map[string]any
@@ -625,11 +639,11 @@ func collectGrokBot(opts CollectOptions) map[string]any {
 	rec := BaseRecord("grokbot", "Grok Bot", map[string]any{"hasPromptStats": false})
 	authPath := cursorAuthPath("")
 	stateDB := cursorStateDB()
-	token := cursorToken(authPath, stateDB)
+	token := cursorToken(opts.Snapshot, authPath, stateDB)
 	if token == "" {
 		return rec
 	}
-	accountName := cursorAccountName(token, stateDB)
+	accountName := cursorAccountName(opts.Snapshot, token, stateDB)
 	cache, _ := NewLimitsCache("grokbot", "limits", AccountKey(token))
 	kept := []map[string]any{}
 	var fetchedAt int64
@@ -685,7 +699,7 @@ func collectGrokBot(opts CollectOptions) map[string]any {
 			limits := []map[string]any{}
 			if answer["hasNonZeroIncludedLimit"] == true {
 				resets := ""
-				if t, tOK := parseISO(Str(answer["nextResetTimestampUtc"])); tOK {
+				if t, tOK := parseISOUTC(Str(answer["nextResetTimestampUtc"])); tOK {
 					resets = FormatISOUTC(t)
 				}
 				limits = []map[string]any{{

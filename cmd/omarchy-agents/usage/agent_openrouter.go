@@ -44,16 +44,16 @@ func openrouterReadKey(path string, stripPiRef bool) string {
 	return key
 }
 
-func openrouterAPIKey(cfg map[string]any) string {
-	for _, candidate := range []string{
-		strings.TrimSpace(os.Getenv("OPENROUTER_API_KEY")),
-		OpenCodeCredentialKey("openrouter"),
-		openrouterReadKey(filepath.Join(DataHome(), "opencode", "auth.json"), false),
-		openrouterReadKey(filepath.Join(piAgentDir(), "auth.json"), true),
-		openrouterReadKey(filepath.Join(homeDir(), ".omp", "agent", "auth.json"), true),
-		strings.TrimSpace(Str(cfg["apiKey"])),
+func openrouterAPIKey(snap *SharedSnapshot, cfg map[string]any) string {
+	for _, fn := range []func() string{
+		func() string { return strings.TrimSpace(os.Getenv("OPENROUTER_API_KEY")) },
+		func() string { return OpenCodeCredentialKeyWithSnap(snap, "openrouter") },
+		func() string { return openrouterReadKey(filepath.Join(DataHome(), "opencode", "auth.json"), false) },
+		func() string { return openrouterReadKey(filepath.Join(piAgentDir(), "auth.json"), true) },
+		func() string { return openrouterReadKey(filepath.Join(homeDir(), ".omp", "agent", "auth.json"), true) },
+		func() string { return strings.TrimSpace(Str(cfg["apiKey"])) },
 	} {
-		if candidate != "" {
+		if candidate := fn(); candidate != "" {
 			return candidate
 		}
 	}
@@ -340,7 +340,7 @@ func openrouterProbe(endpoint, key, kind string, parse func(map[string]any) (map
 
 func collectOpenRouter(opts CollectOptions) map[string]any {
 	cfg := ReadJSON(filepath.Join(ConfigHome(), "omarchy", "agents", "openrouter.json"))
-	key := openrouterAPIKey(cfg)
+	key := openrouterAPIKey(opts.Snapshot, cfg)
 	manager := openrouterManagementKey(cfg)
 	today := time.Now()
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)

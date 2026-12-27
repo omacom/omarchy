@@ -171,7 +171,7 @@ func opencodeParseUsage(payload map[string]any) []map[string]any {
 			}
 		}
 		if resetsAt == "" {
-			if secs := Number(win["resetInSec"]); secs > 0 {
+			if secs := Number(win["resetInSec"]); secs > 0 && secs <= 9_000_000_000 {
 				resetsAt = FormatISOUTC(time.Now().UTC().Add(time.Duration(secs) * time.Second))
 			}
 		}

@@ -45,7 +45,7 @@ func zaiAuthJSONKey(path, provider string) string {
 	return k
 }
 
-func zaiCredentials() (string, string) {
+func zaiCredentials(snap *SharedSnapshot) (string, string) {
 	cfg := ReadJSON(filepath.Join(ConfigHome(), "omarchy", "agents", "zai.json"))
 	key := strings.TrimSpace(Str(cfg["apiKey"]))
 	platform := strings.ToLower(strings.TrimSpace(Str(cfg["platform"])))
@@ -92,10 +92,10 @@ func zaiCredentials() (string, string) {
 		}
 	}
 	if key == "" {
-		if v := OpenCodeCredentialKey("zai"); v != "" {
+		if v := OpenCodeCredentialKeyWithSnap(snap, "zai"); v != "" {
 			key = v
 			setPlat("zai")
-		} else if v := OpenCodeCredentialKey("zhipuai"); v != "" {
+		} else if v := OpenCodeCredentialKeyWithSnap(snap, "zhipuai"); v != "" {
 			key = v
 			setPlat("zhipu")
 		}
@@ -159,9 +159,7 @@ func zaiFetchLimits(apiKey, platform string) map[string]any {
 	rawLimits, limOK := data["limits"].([]any)
 	if !dataOK || !limOK {
 		msg := strings.TrimSpace(Str(Obj(body)["msg"]))
-		if len(msg) > 200 {
-			msg = msg[:200]
-		}
+		msg = truncateRunes(msg, 200)
 		code := strings.TrimSpace(Str(Obj(body)["code"]))
 		if zaiAuthErrorCodes[code] {
 			return map[string]any{"ok": false, "keyRejected": true, "detail": zaiAuthBadKey}
@@ -203,12 +201,10 @@ func zaiFetchLimits(apiKey, platform string) map[string]any {
 	if len(limits) == 0 {
 		return map[string]any{"ok": false, "detail": "Z.ai's monitor endpoint returned no limits. Local stats are still shown."}
 	}
-	tier := strings.TrimSpace(Str(data["level"]))
-	if len(tier) > 64 {
-		tier = tier[:64]
-	}
+	tier := truncateRunes(strings.TrimSpace(Str(data["level"])), 64)
 	if tier != "" {
-		tier = strings.ToUpper(tier[:1]) + strings.ToLower(tier[1:])
+		r := []rune(tier)
+		tier = strings.ToUpper(string(r[:1])) + strings.ToLower(string(r[1:]))
 	}
 	return map[string]any{"ok": true, "limits": limits, "tierLabel": tier}
 }
@@ -244,7 +240,7 @@ func collectZai(opts CollectOptions) map[string]any {
 		rec[k] = v
 	}
 
-	apiKey, platform := zaiCredentials()
+	apiKey, platform := zaiCredentials(opts.Snapshot)
 	if apiKey == "" {
 		if rec["hasLocalStats"] == true {
 			rec["ready"] = true

@@ -31,7 +31,7 @@ const (
 	NumberCeiling           = 1e15
 	HTTPBodyLimit           = 1_048_576
 	CodexWindowDays         = 30
-	CodexRolloutSchema      = 8
+	CodexRolloutSchema      = 9
 	ClaudeCodeIndexVersion  = 12
 )
 
@@ -345,43 +345,82 @@ func RecentDates() []string {
 	return out
 }
 
+var isoZoneLayouts = []string{
+	time.RFC3339Nano,
+	"2006-01-02T15:04:05.999999999-07:00",
+	"2006-01-02T15:04:05-07:00",
+	"2006-01-02T15:04:05.999999999Z07:00",
+	"2006-01-02 15:04:05.999999999-07:00",
+	"2006-01-02 15:04:05-07:00",
+	"2006-01-02 15:04:05.999999999Z07:00",
+	"2006-01-02 15:04:05Z07:00",
+	"2006-01-02T15:04:05.999999999-0700",
+	"2006-01-02T15:04:05-0700",
+	"2006-01-02 15:04:05.999999999-0700",
+	"2006-01-02 15:04:05-0700",
+}
+
+var isoNaiveTimeLayouts = []string{
+	"2006-01-02T15:04:05.999999999",
+	"2006-01-02T15:04:05",
+	"2006-01-02 15:04:05.999999999",
+	"2006-01-02 15:04:05",
+}
+
 func parseISO(raw string) (time.Time, bool) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
 		return time.Time{}, false
 	}
-	// Trim fractional seconds beyond 9 digits if present, handle Z or offset or naive.
-	layouts := []string{
-		time.RFC3339Nano,
-		"2006-01-02T15:04:05.999999999-07:00",
-		"2006-01-02T15:04:05-07:00",
-		"2006-01-02T15:04:05.999999999Z07:00",
-		"2006-01-02 15:04:05.999999999-07:00",
-		"2006-01-02 15:04:05-07:00",
-		"2006-01-02 15:04:05.999999999Z07:00",
-		"2006-01-02 15:04:05Z07:00",
-		"2006-01-02T15:04:05.999999999+0000",
-		"2006-01-02T15:04:05+0000",
-	}
-	for _, layout := range layouts {
+	for _, layout := range isoZoneLayouts {
 		if t, err := time.Parse(layout, s); err == nil {
 			return t, true
 		}
 	}
-	// Naive (no timezone): parse in Local.
-	naiveLayouts := []string{
-		"2006-01-02T15:04:05.999999999",
-		"2006-01-02T15:04:05",
-		"2006-01-02 15:04:05.999999999",
-		"2006-01-02 15:04:05",
-		"2006-01-02",
-	}
-	for _, layout := range naiveLayouts {
+	for _, layout := range isoNaiveTimeLayouts {
 		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
 			return t, true
 		}
 	}
+	if t, err := time.ParseInLocation("2006-01-02", s, time.Local); err == nil {
+		return t, true
+	}
 	return time.Time{}, false
+}
+
+// parseISOUTC parses an ISO-8601 timestamp, interpreting naive datetimes as UTC
+// while keeping bare YYYY-MM-DD calendar dates in Local so west-of-UTC zones
+// never shift a date-only field back by one day.
+func parseISOUTC(raw string) (time.Time, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return time.Time{}, false
+	}
+	for _, layout := range isoZoneLayouts {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.UTC(), true
+		}
+	}
+	for _, layout := range isoNaiveTimeLayouts {
+		if t, err := time.ParseInLocation(layout, s, time.UTC); err == nil {
+			return t, true
+		}
+	}
+	if t, err := time.ParseInLocation("2006-01-02", s, time.Local); err == nil {
+		return t, true
+	}
+	return time.Time{}, false
+}
+
+func truncateRunes(s string, limit int) string {
+	if limit <= 0 || len(s) <= limit {
+		return s
+	}
+	r := []rune(s)
+	if len(r) <= limit {
+		return s
+	}
+	return string(r[:limit])
 }
 
 // LocalDay parses an untrusted timestamp to local YYYY-MM-DD, or "" when untrusted.

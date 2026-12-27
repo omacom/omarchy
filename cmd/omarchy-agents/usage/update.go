@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -77,6 +79,10 @@ var AgentNames = func() []string {
 
 var errShowHelp = errors.New("show help")
 
+// updateRunInProcess is set by unit tests so RunUpdate runs built-in
+// collectors in-process rather than re-execing the test binary.
+var updateRunInProcess bool
+
 // Collect runs one built-in agent collector and returns its JSON-ready record.
 func Collect(agent string, opts CollectOptions) (map[string]any, error) {
 	fn, ok := Agents[agent]
@@ -135,7 +141,7 @@ func ParseCollectArgs(agent string, args []string) (CollectOptions, error) {
 			}
 			opts.CheckKey = true
 		case "--auth-path":
-			if agent != "fireworks" && agent != "cursor" && agent != "grokbot" {
+			if agent != "fireworks" && agent != "cursor" {
 				return opts, fmt.Errorf("unknown flag: %s", arg)
 			}
 			s, err := nextVal()
@@ -144,7 +150,7 @@ func ParseCollectArgs(agent string, args []string) (CollectOptions, error) {
 			}
 			opts.AuthPath = s
 		case "--api-base-url":
-			if agent != "fireworks" && agent != "cursor" && agent != "grokbot" && agent != "deepseek" && agent != "minimax" {
+			if agent != "fireworks" && agent != "cursor" && agent != "deepseek" && agent != "minimax" {
 				return opts, fmt.Errorf("unknown flag: %s", arg)
 			}
 			s, err := nextVal()
@@ -383,13 +389,19 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 		return false
 	}
 
+	idleWorker := os.Getenv("OMARCHY_AGENT_USAGE_IDLE_WORKER") == "1"
+
 	accountsDir := filepath.Join(StateHome(), "omarchy", "agents", "accounts")
-	if info, err := os.Stat(accountsDir); err == nil && info.IsDir() {
-		invokeAccountState([]string{"refresh"}, runAccountState)
+	if !idleWorker {
+		if info, err := os.Stat(accountsDir); err == nil && info.IsDir() {
+			invokeAccountState([]string{"refresh"}, runAccountState)
+		}
 	}
 
-	refreshAt := fmt.Sprintf("%.6f", float64(time.Now().UnixNano())/1e9)
-	_ = os.Setenv("OMARCHY_AGENT_USAGE_REFRESH_AT", refreshAt)
+	if os.Getenv("OMARCHY_AGENT_USAGE_REFRESH_AT") == "" || !idleWorker {
+		refreshAt := fmt.Sprintf("%.6f", float64(time.Now().UnixNano())/1e9)
+		_ = os.Setenv("OMARCHY_AGENT_USAGE_REFRESH_AT", refreshAt)
+	}
 
 	type externalTarget struct {
 		agent string
@@ -398,7 +410,13 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 	var builtinTargets []string
 	var externalTargets []externalTarget
 
-	if omarchyPath := os.Getenv("OMARCHY_PATH"); omarchyPath != "" {
+	if idleWorker {
+		for _, agent := range only {
+			if Agents[agent] != nil && !excluded[agent] {
+				builtinTargets = append(builtinTargets, agent)
+			}
+		}
+	} else if omarchyPath := os.Getenv("OMARCHY_PATH"); omarchyPath != "" {
 		binDir := filepath.Join(omarchyPath, "bin")
 		if entries, err := os.ReadDir(binDir); err == nil {
 			for _, e := range entries {
@@ -433,47 +451,71 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 	var failed atomic.Bool
 	var wg sync.WaitGroup
 
-	// Built-in Go collectors: share ONE in-memory snapshot with bounded local
-	// scan concurrency (2 idle-priority scan slots) while allowing bounded
-	// concurrent HTTP probes across collectors.
+	// Built-in Go collectors: when invoked outside go test, run all built-ins
+	// in a single SCHED_IDLE + IOPRIO_CLASS_IDLE child process with GOMAXPROCS=2
+	// so Go GC workers and every child subprocess (sqlite3, agy, codex, gh, zstd)
+	// inherit idle priority while keeping the parent and post-update alerts at
+	// normal SCHED_OTHER priority.
 	if len(builtinTargets) > 0 {
-		snap := newUpdateSnapshot(force)
-		builtinSem := make(chan struct{}, 6)
-		for _, agent := range builtinTargets {
-			wg.Add(1)
-			go func(agent string) {
-				defer wg.Done()
-				builtinSem <- struct{}{}
-				defer func() { <-builtinSem }()
-				defer func() {
-					if r := recover(); r != nil {
-						fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector panicked: %v\n", agent, r)
+		runInProcess := idleWorker || updateRunInProcess
+		if !runInProcess {
+			if exe, err := os.Executable(); err == nil && !strings.HasSuffix(filepath.Base(exe), ".test") {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					if err := runIdleBuiltinWorker(exe, flags, builtinTargets); err != nil {
+						var exitErr *exec.ExitError
+						if !errors.As(err, &exitErr) {
+							fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %v\n", err)
+						}
 						failed.Store(true)
 					}
 				}()
-				opts := CollectOptions{
-					Force:      force,
-					LimitsOnly: limitsOnly,
-					Snapshot:   snap,
-				}
-				rec, err := Agents[agent](opts)
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector failed\n", agent)
-					failed.Store(true)
-					return
-				}
-				raw, err := MarshalRecord(rec)
-				if err != nil || !isValidRecordJSON(raw) {
-					fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector failed\n", agent)
-					failed.Store(true)
-					return
-				}
-				if err := writeAtomicUsageFile(usageDir, agent, raw); err != nil {
-					fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector failed\n", agent)
-					failed.Store(true)
-					return
-				}
-			}(agent)
+			} else {
+				runInProcess = true
+			}
+		}
+		if runInProcess {
+			snap := newUpdateSnapshot(force)
+			snap.idleProcess = idleWorker
+			snap.preferCodexNative = slices.Contains(builtinTargets, "codex")
+			builtinSem := make(chan struct{}, 6)
+			for _, agent := range builtinTargets {
+				wg.Add(1)
+				go func(agent string) {
+					defer wg.Done()
+					builtinSem <- struct{}{}
+					defer func() { <-builtinSem }()
+					defer func() {
+						if r := recover(); r != nil {
+							fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector panicked: %v\n", agent, r)
+							failed.Store(true)
+						}
+					}()
+					opts := CollectOptions{
+						Force:      force,
+						LimitsOnly: limitsOnly,
+						Snapshot:   snap,
+					}
+					rec, err := Agents[agent](opts)
+					if err != nil {
+						fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector failed\n", agent)
+						failed.Store(true)
+						return
+					}
+					raw, err := MarshalRecord(rec)
+					if err != nil || !isValidRecordJSON(raw) {
+						fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector failed\n", agent)
+						failed.Store(true)
+						return
+					}
+					if err := writeAtomicUsageFile(usageDir, agent, raw); err != nil {
+						fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector failed\n", agent)
+						failed.Store(true)
+						return
+					}
+				}(agent)
+			}
 		}
 	}
 
@@ -503,11 +545,13 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 
 	wg.Wait()
 
-	// Fresh limits are when an account near a limit gets announced (normal priority).
-	for _, agent := range []string{"claude", "codex", "grok", "agy"} {
-		if wanted(agent) {
-			if info, err := os.Stat(filepath.Join(accountsDir, agent+".json")); err == nil && !info.IsDir() {
-				invokeAccountState([]string{"alert", agent}, runAccountState)
+	if !idleWorker {
+		// Fresh limits are when an account near a limit gets announced (normal priority).
+		for _, agent := range []string{"claude", "codex", "grok", "agy"} {
+			if wanted(agent) {
+				if info, err := os.Stat(filepath.Join(accountsDir, agent+".json")); err == nil && !info.IsDir() {
+					invokeAccountState([]string{"alert", agent}, runAccountState)
+				}
 			}
 		}
 	}
@@ -516,4 +560,39 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 		return 1
 	}
 	return 0
+}
+
+func runIdleBuiltinWorker(exe string, flags, targets []string) error {
+	args := make([]string, 0, 3+len(flags)+len(targets))
+	args = append(args, "omarchy-agents-core", "usage", "update")
+	args = append(args, flags...)
+	args = append(args, targets...)
+
+	env := make([]string, 0, len(os.Environ())+2)
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, "GOMAXPROCS=") || strings.HasPrefix(kv, "OMARCHY_AGENT_USAGE_IDLE_WORKER=") {
+			continue
+		}
+		env = append(env, kv)
+	}
+	env = append(env, "GOMAXPROCS=2", "OMARCHY_AGENT_USAGE_IDLE_WORKER=1")
+
+	cmd := exec.Command(exe)
+	cmd.Args = args
+	cmd.Env = env
+	cmd.Stderr = os.Stderr
+
+	startErr := make(chan error, 1)
+	go func() {
+		// Lock to a fresh OS thread, drop it to SCHED_IDLE + IOPRIO_CLASS_IDLE
+		// so the forked child inherits both across all Go runtime/GC threads,
+		// and exit without unlocking so Go terminates this thread cleanly.
+		runtime.LockOSThread()
+		setIdleThreadPriority()
+		startErr <- cmd.Start()
+	}()
+	if err := <-startErr; err != nil {
+		return err
+	}
+	return cmd.Wait()
 }

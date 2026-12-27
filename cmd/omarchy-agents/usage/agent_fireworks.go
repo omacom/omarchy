@@ -57,7 +57,7 @@ func fireworksRowDate(row map[string]any) string {
 	if raw == "" {
 		return ""
 	}
-	if t, ok := parseISO(raw); ok {
+	if t, ok := parseISOUTC(raw); ok {
 		return DateString(t.Local())
 	}
 	if len(raw) >= 10 {
@@ -134,6 +134,10 @@ func resolvePiKey(raw any) string {
 }
 
 func fireworksCredentials(authPath string) (apiKey, accountID string) {
+	return fireworksCredentialsWithSnap(nil, authPath)
+}
+
+func fireworksCredentialsWithSnap(snap *SharedSnapshot, authPath string) (apiKey, accountID string) {
 	var fileKey, fileAcc string
 	if sections := ParseINIOrdered(authPath); len(sections) > 0 {
 		keyOf := func(vals map[string]string) string {
@@ -198,14 +202,14 @@ func fireworksCredentials(authPath string) (apiKey, accountID string) {
 		}
 		return strings.TrimSpace(Str(entry["key"]))
 	}
-	for _, k := range []string{
-		strings.TrimSpace(os.Getenv("FIREWORKS_API_KEY")),
-		fileKey,
-		OpenCodeCredentialKey("fireworks-ai"),
-		readPi(filepath.Join(piAgentDir(), "auth.json")),
-		readOC(filepath.Join(DataHome(), "opencode", "auth.json")),
+	for _, fn := range []func() string{
+		func() string { return strings.TrimSpace(os.Getenv("FIREWORKS_API_KEY")) },
+		func() string { return fileKey },
+		func() string { return OpenCodeCredentialKeyWithSnap(snap, "fireworks-ai") },
+		func() string { return readPi(filepath.Join(piAgentDir(), "auth.json")) },
+		func() string { return readOC(filepath.Join(DataHome(), "opencode", "auth.json")) },
 	} {
-		if k != "" {
+		if k := fn(); k != "" {
 			apiKey = k
 			break
 		}
@@ -401,7 +405,7 @@ func (c *fireworksClient) dailyCosts(accountID string, now time.Time) ([]float64
 	days := make([]float64, SpendDays)
 	for _, r := range sliceOfMaps(payload["rows"]) {
 		dims := Obj(r["dimensions"])
-		when, ok := parseISO(Str(dims["startTime"]))
+		when, ok := parseISOUTC(Str(dims["startTime"]))
 		if !ok {
 			continue
 		}
@@ -479,7 +483,7 @@ func collectFireworks(opts CollectOptions) map[string]any {
 		baseURL = fireworksDefaultBase
 	}
 
-	apiKey, accountID := fireworksCredentials(authPath)
+	apiKey, accountID := fireworksCredentialsWithSnap(opts.Snapshot, authPath)
 	if apiKey == "" {
 		return fireworksBaseRecord(nil)
 	}

@@ -372,6 +372,43 @@ func codexRolloutFiles(root string) []string {
 	return out
 }
 
+func openZstdStream(path string) (io.ReadCloser, func(killEarly bool) error, error) {
+	zstdBin := findSystemTool("/usr/bin/zstd", "zstd")
+	if zstdBin == "" {
+		return nil, nil, os.ErrNotExist
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	cmd := exec.CommandContext(ctx, zstdBin, "-dc", "--", path)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		cancel()
+		return nil, nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		cancel()
+		return nil, nil, err
+	}
+	closed := false
+	finish := func(killEarly bool) error {
+		if closed {
+			return nil
+		}
+		closed = true
+		defer cancel()
+		if killEarly {
+			_ = stdout.Close()
+			cancel()
+			if cmd.Process != nil {
+				_ = cmd.Process.Kill()
+			}
+			_ = cmd.Wait()
+			return nil
+		}
+		return cmd.Wait()
+	}
+	return stdout, finish, nil
+}
+
 func decompressZstd(path string, maxBytes int64) ([]byte, error) {
 	zstdBin := findSystemTool("/usr/bin/zstd", "zstd")
 	if zstdBin == "" {
@@ -501,14 +538,28 @@ func readCodexRollout(path string, info os.FileInfo, prev *codexRolloutRecord, n
 
 	var reader *bufio.Reader
 	var file *os.File
+	var zstdFinish func(killEarly bool) error
 	if compressed {
-		data, err := decompressZstd(path, 0)
+		f, err := os.Open(path)
 		if err != nil {
 			rec.HasMtime = false
 			resumable = false
 			return rec
 		}
-		reader = bufio.NewReader(bytes.NewReader(data))
+		f.Close()
+		stream, finish, err := openZstdStream(path)
+		if err != nil {
+			rec.HasMtime = false
+			resumable = false
+			return rec
+		}
+		zstdFinish = finish
+		defer func() {
+			if zstdFinish != nil {
+				_ = zstdFinish(true)
+			}
+		}()
+		reader = bufio.NewReaderSize(stream, 64*1024)
 	} else {
 		f, err := os.Open(path)
 		if err != nil {
@@ -711,6 +762,12 @@ func readCodexRollout(path string, info os.FileInfo, prev *codexRolloutRecord, n
 		}
 	}
 
+	if zstdFinish != nil {
+		if err := zstdFinish(done || readErr); err != nil {
+			readErr = true
+		}
+	}
+
 	if readErr {
 		rec.HasMtime = false
 		resumable = false
@@ -769,6 +826,11 @@ func strictJSONInt(v any) (int64, bool) {
 		return int64(x), true
 	case int64:
 		return x, true
+	case json.Number:
+		if n, err := x.Int64(); err == nil {
+			return n, true
+		}
+		return 0, false
 	case float64:
 		if math.IsNaN(x) || math.IsInf(x, 0) || math.Trunc(x) != x || x < -9007199254740992 || x > 9007199254740992 {
 			return 0, false
@@ -779,17 +841,35 @@ func strictJSONInt(v any) (int64, bool) {
 	}
 }
 
+func strictJSONFloat(v any) (float64, bool) {
+	switch x := v.(type) {
+	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			return 0, false
+		}
+		return x, true
+	case json.Number:
+		f, err := x.Float64()
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return 0, false
+		}
+		return f, true
+	default:
+		return 0, false
+	}
+}
+
 func loadCodexCache(shared string, reuse bool, started float64) (map[string]*codexRolloutRecord, float64, bool) {
 	if shared == "" {
 		return map[string]*codexRolloutRecord{}, 0, false
 	}
-	payload := ReadJSON(shared)
+	payload := readJSONUseNumber(shared)
 	if Number(payload["schemaVersion"]) != CodexRolloutSchema || !matchEqual(payload["zone"], currentZoneKey()) {
 		return map[string]*codexRolloutRecord{}, 0, false
 	}
 	var forcedAt float64
 	hasForcedAt := false
-	if v, ok := payload["forcedAt"].(float64); ok {
+	if v, ok := strictJSONFloat(payload["forcedAt"]); ok {
 		forcedAt = v
 		hasForcedAt = true
 	}
@@ -803,7 +883,7 @@ func loadCodexCache(shared string, reuse bool, started float64) (map[string]*cod
 		if !ok {
 			continue
 		}
-		mtime, mOk := m["mtime"].(float64)
+		mtime, mOk := strictJSONFloat(m["mtime"])
 		sizeInt, sOk := strictJSONInt(m["size"])
 		prov, pOk := m["provider"].(string)
 		sessVal, hasSess := m["session"]
@@ -865,8 +945,8 @@ func loadCodexCache(shared string, reuse bool, started float64) (map[string]*cod
 		if rm, ok := m["resume"].(map[string]any); ok {
 			if fArr, ok := rm["file"].([]any); ok && len(fArr) == 2 {
 				rs := &codexResumeState{
-					Dev:       uint64(Number(fArr[0])),
-					Ino:       uint64(Number(fArr[1])),
+					Dev:       parseExactUint64(fArr[0]),
+					Ino:       parseExactUint64(fArr[1]),
 					Offset:    Number(rm["offset"]),
 					Head:      Str(rm["head"]),
 					Model:     Str(rm["model"]),
@@ -1055,39 +1135,37 @@ func loadCodexRollouts(cacheFile string, reuse, native bool) (map[string]*codexR
 	return records, complete
 }
 
+func (s *SharedSnapshot) getCodexURLs() map[string]string {
+	if s == nil {
+		return CodexProviderURLs()
+	}
+	s.codexURLsOnce.Do(func() {
+		s.codexURLs = CodexProviderURLs()
+	})
+	return s.codexURLs
+}
+
 func (s *SharedSnapshot) getCodexData(reuse, native bool) (map[string]string, map[string]*codexRolloutRecord, bool) {
 	if s == nil {
 		urls := CodexProviderURLs()
 		recs, ok := loadCodexRollouts(CodexRolloutCachePath(), reuse, native)
 		return urls, recs, ok
 	}
+	urls := s.getCodexURLs()
 	s.codexMu.Lock()
 	defer s.codexMu.Unlock()
-	if s.codexURLs == nil {
-		s.codexURLs = CodexProviderURLs()
-	}
 	if s.codexRecords == nil || (native && !s.codexNative) {
-		needNative := native || CodexNativeRouted(s.codexURLs)
+		needNative := native || s.preferCodexNative || CodexNativeRouted(urls)
 		s.withScanSlot(func() {
 			s.codexRecords, s.codexOK = loadCodexRollouts(CodexRolloutCachePath(), s.ReuseCodex && reuse, needNative)
 		})
 		s.codexNative = needNative
 	}
-	return s.codexURLs, s.codexRecords, s.codexOK
+	return urls, s.codexRecords, s.codexOK
 }
 
 func ScanCodexRouted(snap *SharedSnapshot, owner string, reuse bool) ([]UsageRow, bool) {
-	var urls map[string]string
-	if snap != nil {
-		snap.codexMu.Lock()
-		if snap.codexURLs == nil {
-			snap.codexURLs = CodexProviderURLs()
-		}
-		urls = snap.codexURLs
-		snap.codexMu.Unlock()
-	} else {
-		urls = CodexProviderURLs()
-	}
+	urls := snap.getCodexURLs()
 	if owner != "ollama" {
 		hasOwner := false
 		for _, u := range urls {

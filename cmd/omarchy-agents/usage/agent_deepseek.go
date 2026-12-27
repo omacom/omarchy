@@ -94,20 +94,20 @@ func deepseekReadJSONKey(path string) string {
 	return k
 }
 
-func deepseekAPIKey() string {
+func deepseekAPIKey(snap *SharedSnapshot) string {
 	if k := strings.TrimSpace(os.Getenv("DEEPSEEK_API_KEY")); k != "" {
 		return k
 	}
 	dsh := DSHHome()
-	for _, k := range []string{
-		deepseekReadJSONKey(filepath.Join(piAgentDir(), "auth.json")),
-		deepseekReadJSONKey(filepath.Join(homeDir(), ".omp", "agent", "auth.json")),
-		OpenCodeCredentialKey("deepseek"),
-		deepseekReadJSONKey(filepath.Join(DataHome(), "opencode", "auth.json")),
-		deepseekReadDSHCredsKey(filepath.Join(dsh, ".credentials.yaml")),
-		ParseDotenv(filepath.Join(dsh, ".env"))["DEEPSEEK_API_KEY"],
+	for _, fn := range []func() string{
+		func() string { return deepseekReadJSONKey(filepath.Join(piAgentDir(), "auth.json")) },
+		func() string { return deepseekReadJSONKey(filepath.Join(homeDir(), ".omp", "agent", "auth.json")) },
+		func() string { return OpenCodeCredentialKeyWithSnap(snap, "deepseek") },
+		func() string { return deepseekReadJSONKey(filepath.Join(DataHome(), "opencode", "auth.json")) },
+		func() string { return deepseekReadDSHCredsKey(filepath.Join(dsh, ".credentials.yaml")) },
+		func() string { return ParseDotenv(filepath.Join(dsh, ".env"))["DEEPSEEK_API_KEY"] },
 	} {
-		if k != "" {
+		if k := fn(); k != "" {
 			return k
 		}
 	}
@@ -260,7 +260,7 @@ func collectDeepSeek(opts CollectOptions) map[string]any {
 	rec["hasLocalStats"] = hasLocal
 	rec["ready"] = hasLocal
 
-	key := deepseekAPIKey()
+	key := deepseekAPIKey(opts.Snapshot)
 	if key == "" {
 		return rec
 	}

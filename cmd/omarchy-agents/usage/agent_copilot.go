@@ -2,6 +2,7 @@ package usage
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -18,8 +19,9 @@ import (
 const (
 	copilotAuthHelp     = "Run `gh auth login`, or set COPILOT_QUOTA_TOKEN, to show Copilot's monthly allowance."
 	copilotUltraSeconds = 1_000_000_000.0
-	copilotQuotaURL     = "https://api.github.com/copilot_internal/user"
 )
+
+var copilotQuotaURL = "https://api.github.com/copilot_internal/user"
 
 var copilotPlanLabels = map[string]string{
 	"individual":     "Pro",
@@ -147,23 +149,19 @@ func copilotScanStore(dbPath string) (map[string]any, int, bool) {
 		}
 	}
 	q := "SELECT session_id, model, created_at, total_nano_aiu, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens" + extra.String() + " FROM assistant_usage_events;"
-	rows, err := sqliteQueryJSON(dbPath, q, sqliteDefaultTimeout)
-	if err != nil {
-		return copilotBlankStats(), 0, true
-	}
 	st := NewStats()
 	curMonth := time.Now().UTC().Format("2006-01")
 	monthCredits := 0.0
 	rowsSeen := 0
-	for _, r := range rows {
+	err = sqliteQueryEach(dbPath, q, sqliteDefaultTimeout, func(r map[string]any) error {
 		sid := strings.TrimSpace(Str(r["session_id"]))
 		day, ok := LocalDay(r["created_at"])
 		if !ok {
-			continue
+			return nil
 		}
 		rowsSeen++
 		if knowsBilling && r["copilot_usage_model"] == nil && r["total_nano_aiu"] == nil {
-			continue
+			return nil
 		}
 		if sid == "" {
 			sid = "unknown"
@@ -187,6 +185,10 @@ func copilotScanStore(dbPath string) (map[string]any, int, bool) {
 		}
 		toks := copilotTokenSplit(r["input_tokens"], r["output_tokens"], r["cache_read_tokens"], r["cache_write_tokens"])
 		st.Add(day, "", false, model, toks[0], toks[1], toks[2], toks[3], 0, 0)
+		return nil
+	})
+	if err != nil {
+		return copilotBlankStats(), 0, true
 	}
 	snap := st.Snapshot()
 	snap["monthCredits"] = round6(monthCredits)
@@ -266,6 +268,11 @@ func copilotScanTranscripts(sessionRoot string) (map[string]any, bool) {
 				break
 			}
 			var entry map[string]any
+			if !bytes.Contains(raw, []byte(`"user.message"`)) &&
+				!bytes.Contains(raw, []byte(`"assistant.message"`)) &&
+				!bytes.Contains(raw, []byte(`"session.shutdown"`)) {
+				goto nextLine
+			}
 			if json.Unmarshal(raw, &entry) == nil && entry != nil {
 				if data, ok := entry["data"].(map[string]any); ok {
 					evType := Str(entry["type"])
@@ -487,13 +494,18 @@ func copilotAskQuota(token string) map[string]any {
 	unlimited := snapshot["unlimited"] == true
 	ent, entOK := nonNegFloat(snapshot["entitlement"])
 	used, usedOK := nonNegFloat(snapshot["credits_used"])
-	if !usedOK && entOK {
+	if (!usedOK || used == 0) && entOK {
+		var derived float64
+		derivedOK := false
 		if rem, ok := nonNegFloat(snapshot["remaining"]); ok {
-			used, usedOK = math.Max(0, ent-rem), true
+			derived, derivedOK = math.Max(0, ent-rem), true
 		} else if rem, ok := nonNegFloat(snapshot["quota_remaining"]); ok {
-			used, usedOK = math.Max(0, ent-rem), true
+			derived, derivedOK = math.Max(0, ent-rem), true
 		} else if pctRem, ok := nonNegFloat(snapshot["percent_remaining"]); ok {
-			used, usedOK = ent*math.Max(0, 100.0-pctRem)/100.0, true
+			derived, derivedOK = ent*math.Max(0, 100.0-pctRem)/100.0, true
+		}
+		if derivedOK && (!usedOK || derived > used) {
+			used, usedOK = derived, true
 		}
 	}
 	if !unlimited && (!entOK || !usedOK) {
