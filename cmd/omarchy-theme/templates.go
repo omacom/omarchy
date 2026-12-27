@@ -13,7 +13,7 @@ import (
 var (
 	reMixToken      = regexp.MustCompile(`^\{\{[ \t]*mix(_strip|_rgb)?[ \t]+([A-Za-z0-9_-]+)[ \t]+([A-Za-z0-9_-]+)[ \t]+([0-9]+(?:\.[0-9]+)?%?)[ \t]*\}\}$`)
 	reGradientToken = regexp.MustCompile(`^\{\{[ \t]*(hypr_gradient|gradient_start|shell_gradient)[ \t]+([^}]+)\}\}$`)
-	reGradientRGB   = regexp.MustCompile(`rgba?\([0-9.,[:space:]]+\)`)
+	reGradientRGB   = regexp.MustCompile(`(?i)rgba?\([0-9.,[:space:]]+\)`)
 	reGradientAngle = regexp.MustCompile(`^-?[0-9]+(?:\.[0-9]+)?deg$`)
 	reShellSection  = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	reTomlHeader    = regexp.MustCompile(`^[ \t]*\[[^]]+\][ \t]*(?:$|#)`)

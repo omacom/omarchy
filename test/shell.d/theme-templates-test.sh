@@ -23,7 +23,7 @@ brand-red = "#ff0000"
 spaced = "rgba(10, 20, 30, 0.5) blue 45deg"
 warm = "rgb(255, 080, 009)"
 named = "warm blue 30deg"
-padded = "rgb(010,008,009)"
+padded = "RGB(010, 008, 009)"
 hyprland_active_border = "0xffa8b0c0 rgb(10,20,300,0.5) accent -12.5deg"
 EOF
 
