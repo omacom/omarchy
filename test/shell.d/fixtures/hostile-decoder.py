@@ -8,18 +8,19 @@ import errno
 import mmap
 import os
 import platform
+import resource
 import signal
 import socket
 import sys
 
-# The system calls the sandbox refuses outright.
+# The system calls the sandbox refuses, the last two only for the core limit.
 CALLS = {
   "x86_64": {"add_key": 248, "request_key": 249, "keyctl": 250, "syslog": 103, "perf_event_open": 298, "bpf": 321,
              "userfaultfd": 323, "io_uring_setup": 425, "io_uring_enter": 426, "io_uring_register": 427,
-             "ptrace": 101, "process_vm_readv": 310, "process_vm_writev": 311},
+             "ptrace": 101, "process_vm_readv": 310, "process_vm_writev": 311, "setrlimit": 160, "prlimit64": 302},
   "aarch64": {"add_key": 217, "request_key": 218, "keyctl": 219, "syslog": 116, "perf_event_open": 241, "bpf": 280,
               "userfaultfd": 282, "io_uring_setup": 425, "io_uring_enter": 426, "io_uring_register": 427,
-              "ptrace": 117, "process_vm_readv": 270, "process_vm_writev": 271},
+              "ptrace": 117, "process_vm_readv": 270, "process_vm_writev": 271, "setrlimit": 164, "prlimit64": 261},
 }
 
 
@@ -106,6 +107,15 @@ def refused(name):
     raise OSError(errno.ENOSYS, os.strerror(errno.ENOSYS))
 
 
+def corelimit(name):
+  # As raw calls, because the C library makes only one of the two.
+  libc = ctypes.CDLL(None, use_errno=True)
+  nothing = (ctypes.c_ulong * 2)(0, 0)
+  arguments = {"setrlimit": (resource.RLIMIT_CORE, nothing), "prlimit64": (0, resource.RLIMIT_CORE, nothing, None)}
+  if libc.syscall(CALLS[platform.machine()][name], *arguments[name]) == -1:
+    raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))
+
+
 def compat(_):
   # getpid through the 32-bit entry of an x86_64 kernel, where every system
   # call goes by another number. In a child, as the sandbox kills it for that.
@@ -125,7 +135,7 @@ def compat(_):
 
 ATTEMPTS = {"read": read, "write": write, "rewrite": rewrite, "tcp": tcp, "unix": unix, "family": family, "pair": pair,
             "kill": kill, "environ": environ, "descriptors": descriptors, "list": os.listdir, "userns": userns,
-            "refused": refused, "compat": compat}
+            "refused": refused, "corelimit": corelimit, "compat": compat}
 
 for argument in sys.argv[1:]:
   name, target = argument.split("=", 1)

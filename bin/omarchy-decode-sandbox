@@ -150,17 +150,19 @@ fi
 # well: no decoder needs them, and they are the usual way from a compromised
 # process into the kernel. So are ptrace and the calls that reach into another
 # process's memory, which would let the decoder take over PID 1 of the sandbox
-# and have it outlive the timeout. One filter serves both architectures; any
+# and have it outlive the timeout. The core size limit may not be changed, for
+# what the runner below sets it for. One filter serves both architectures; any
 # other is killed.
 #
 # In order: add_key, request_key, keyctl, syslog, perf_event_open, bpf,
 # userfaultfd, io_uring_setup, io_uring_enter, io_uring_register, ptrace,
-# process_vm_readv, process_vm_writev, and last socket and socketpair.
-x86_64=(248 249 250 103 298 321 323 425 426 427 101 310 311 41 53)
-aarch64=(217 218 219 116 241 280 282 425 426 427 117 270 271 198 199)
+# process_vm_readv, process_vm_writev, and last setrlimit, prlimit64, socket
+# and socketpair.
+x86_64=(248 249 250 103 298 321 323 425 426 427 101 310 311 160 302 41 53)
+aarch64=(217 218 219 116 241 280 282 425 426 427 117 270 271 164 261 198 199)
 
 load=0x20 equal=0x15 at_least=0x35 give=0x06
-allow=0x7fff0000 kill=0x80000000 enosys=0x00050026 eafnosupport=0x00050061
+allow=0x7fff0000 kill=0x80000000 enosys=0x00050026 eafnosupport=0x00050061 eperm=0x00050001
 filter=""
 
 # One instruction: struct sock_filter { u16 code; u8 jt, jf; u32 k; }.
@@ -173,14 +175,25 @@ instruction() {
 
 # The checks on one architecture's system call numbers.
 checks() {
-  local number
+  local number offset
   instruction $load 0 0 0
   # An x32 call on x86_64 carries this bit and would slip past the numbers.
   instruction $at_least 0 1 0x40000000
   instruction $give 0 0 $enosys
-  for number in "${@:1:$# - 2}"; do
+  for number in "${@:1:$# - 4}"; do
     instruction $equal 0 1 "$number"
     instruction $give 0 0 $enosys
+  done
+  # Which limit to set is the first argument of setrlimit, at offset 16, and
+  # the second of prlimit64; 4 is RLIMIT_CORE.
+  offset=16
+  for number in "${@: -4:2}"; do
+    instruction $equal 0 4 "$number"
+    instruction $load 0 0 $offset
+    instruction $equal 0 1 4
+    instruction $give 0 0 $eperm
+    instruction $give 0 0 $allow
+    offset=24
   done
   # Offset 16 is the first argument, the family; 1 is AF_UNIX.
   instruction $equal 1 0 "${@: -2:1}"
@@ -193,7 +206,7 @@ checks() {
 
 # Offset 4 is the architecture. The jump skips the x86_64 checks.
 instruction $load 0 0 4
-instruction $equal 0 $(( 2 * ${#x86_64[@]} + 5 )) 0xc000003e
+instruction $equal 0 $(( 2 * ${#x86_64[@]} + 11 )) 0xc000003e
 checks "${x86_64[@]}"
 instruction $equal 1 0 0xc00000b7
 instruction $give 0 0 $kill
@@ -213,7 +226,7 @@ for fd in /proc/self/fd/*; do
 done
 
 # Set here, where the process limit counts only the sandbox.
-ulimit -c 0 && ulimit -v 4194304 && ulimit -f 262144 && ulimit -n 256 && ulimit -u 256 && ulimit -t "$cpu" || exit 125
+ulimit -v 4194304 && ulimit -f 262144 && ulimit -n 256 && ulimit -u 256 && ulimit -t "$cpu" || exit 125
 
 "$@" 4>&-
 status=$?
@@ -236,6 +249,12 @@ exec {report_fd}< <(
   # exhaust memory anyway, this has the kernel kill it before anything else,
   # and with /proc read-only the decoder cannot set it back.
   echo 1000 >/proc/self/oom_score_adj || exit
+
+  # At a limit of one byte, and at no other, the kernel leaves the handler that
+  # core_pattern names alone. A crash in here would otherwise start it on the
+  # host, as root, to read what the decoder left in its name and its memory. A
+  # caller held to 0 cannot raise that to 1, and is no worse off than before.
+  prlimit --pid "$BASHPID" --core=1:1 2>/dev/null || [[ $(ulimit -Hc) == 0 ]] || exit
 
   # A session of its own leaves the sandbox no terminal to write to or type on,
   # and no process group in common with timeout and bwrap, which it could

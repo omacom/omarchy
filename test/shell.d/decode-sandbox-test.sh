@@ -89,6 +89,15 @@ run python3 -c 'import socket; socket.socketpair(); socket.socket(socket.AF_UNIX
 attempt "making a user namespace" "userns="
 attempt "changing its out-of-memory score" "rewrite=/proc/self/oom_score_adj"
 
+# A crash inside must not start the host's crash handler, which the kernel
+# leaves alone at a limit of one byte. A caller held to 0 cannot set that, but
+# must still get its files decoded.
+[[ $(ulimit -Hc) == 0 || $(run cat /proc/self/limits) =~ "core file size"\ +1\ +1\  ]] || fail "a crash is kept from the host's crash handler"
+for call in setrlimit prlimit64; do
+  attempt "changing the core limit through $call" "corelimit=$call"
+done
+(ulimit -c 0 && run true) || fail "a caller that may not dump core can still decode"
+
 # The caller's terminal, which a decoder left in its session could write to and
 # type on. Under a terminal of the test's own, as it may be run without one.
 on_terminal() {
