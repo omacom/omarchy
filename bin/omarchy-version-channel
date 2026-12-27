@@ -9,13 +9,9 @@ pacman_conf="${OMARCHY_PACMAN_CONF:-/etc/pacman.conf}"
 # first). Arch Linux ARM's mirrors use an arm- prefix, and China uses .cn.
 mirror="unknown"
 if [[ -r $mirrorlist ]]; then
-  while IFS= read -r line; do
-    if [[ $line =~ ^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://(arm-)?(stable-|rc-)?mirror\.omarchy\.(org|cn)/ ]]; then
-      case "${BASH_REMATCH[2]}" in
-        stable-) mirror="stable" ;;
-        rc-) mirror="rc" ;;
-        "") mirror="edge" ;;
-      esac
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line =~ ^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://(arm-)?((stable|rc)-)?mirror\.omarchy\.(org|cn)/ ]]; then
+      mirror="${BASH_REMATCH[3]:-edge}"
       break
     fi
   done <"$mirrorlist"
@@ -23,7 +19,7 @@ fi
 
 pkgs="unknown"
 if [[ -r $pacman_conf ]]; then
-  while IFS= read -r line; do
+  while IFS= read -r line || [[ -n $line ]]; do
     if [[ $line =~ ^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://pkgs\.omarchy\.(org|cn)/(stable|rc|edge)/ ]]; then
       pkgs="${BASH_REMATCH[2]}"
       break

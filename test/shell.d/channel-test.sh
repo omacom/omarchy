@@ -351,6 +351,10 @@ pass "current channel honors a dev link outside ~/omarchy"
 # first active Server line rather than preferring stable later in the file.
 cn_mirrorlist="$test_tmp/cn.mirrorlist"
 cn_pacman_conf="$test_tmp/cn.pacman.conf"
+version_channel() {
+  OMARCHY_PACMAN_MIRRORLIST="$cn_mirrorlist" OMARCHY_PACMAN_CONF="$cn_pacman_conf" "$ROOT/bin/omarchy-version-channel"
+}
+
 cat >"$cn_mirrorlist" <<'EOF'
 # Server = https://stable-mirror.omarchy.org/$repo/os/$arch
 Server = https://arm-rc-mirror.omarchy.cn/$arch/$repo
@@ -361,7 +365,7 @@ cat >"$cn_pacman_conf" <<'EOF'
 Server = https://pkgs.omarchy.cn/rc/$arch
 Server = https://pkgs.omarchy.org/stable/$arch
 EOF
-got=$(OMARCHY_PACMAN_MIRRORLIST="$cn_mirrorlist" OMARCHY_PACMAN_CONF="$cn_pacman_conf" "$ROOT/bin/omarchy-version-channel")
+got=$(version_channel)
 [[ $got == "rc" ]] || fail "version-channel recognizes .cn servers and prefers the first active Server line" "got: $got"
 
 cat >"$cn_mirrorlist" <<'EOF'
@@ -373,6 +377,12 @@ cat >"$cn_pacman_conf" <<'EOF'
 Server = https://pkgs.omarchy.cn/edge/$arch
 Server = https://pkgs.omarchy.org/stable/$arch
 EOF
-got=$(OMARCHY_PACMAN_MIRRORLIST="$cn_mirrorlist" OMARCHY_PACMAN_CONF="$cn_pacman_conf" "$ROOT/bin/omarchy-version-channel")
+got=$(version_channel)
 [[ $got == "edge" ]] || fail "version-channel reports edge when edge precedes stable fallback" "got: $got"
 pass "omarchy-version-channel detects .cn servers and honors first active Server order"
+
+printf '%s' 'Server = https://rc-mirror.omarchy.org/$repo/os/$arch' >"$cn_mirrorlist"
+printf '[omarchy]\n%s' 'Server = https://pkgs.omarchy.org/rc/$arch' >"$cn_pacman_conf"
+got=$(version_channel)
+[[ $got == "rc" ]] || fail "version-channel reads both final servers without a trailing newline" "got: $got"
+pass "omarchy-version-channel reads servers without a trailing newline"
