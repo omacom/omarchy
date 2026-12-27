@@ -57,8 +57,8 @@ verify_kernel_headers() {
 }
 
 verify_defaults() {
-  [[ $(omarchy-default-browser) == "chromium" ]] || fail "Chromium is the default browser"
-  pass "Chromium is the default browser"
+  [[ $(omarchy-default-browser) == "chrome" ]] || fail "Chrome is the default browser"
+  pass "Chrome is the default browser"
 
   [[ $(omarchy-default-terminal) == "foot" ]] || fail "Foot is the default terminal"
   pass "Foot is the default terminal"
@@ -76,7 +76,7 @@ verify_defaults() {
   pass "a monospace font is configured"
 
   [[ $(XDG_CURRENT_DESKTOP=Hyprland xdg-mime query default x-scheme-handler/http) == "omarchy-browser.desktop" ]] || fail "Hyprland routes HTTP links through the running default browser"
-  [[ $(XDG_CURRENT_DESKTOP= xdg-mime query default x-scheme-handler/http) == "chromium.desktop" ]] || fail "HTTP MIME handling defaults to Chromium"
+  [[ $(XDG_CURRENT_DESKTOP= xdg-mime query default x-scheme-handler/http) == "google-chrome.desktop" ]] || fail "HTTP MIME handling defaults to Chrome"
   [[ $(xdg-mime query default inode/directory) == "folio.desktop" ]] || fail "directory MIME handling uses Files"
   pass "desktop MIME handlers are configured"
 }
