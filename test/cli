@@ -1238,6 +1238,29 @@ if output=$("$ROOT/bin/omarchy" '*' 2>&1); then
 fi
 assert_output_contains "wildcard input reports unknown command" "$output" "Unknown Omarchy command"
 
+if output=$("$ROOT/bin/omarchy" theme bogusverb 2>&1); then
+  fail "unknown theme subcommand must fail"
+fi
+assert_output_contains "unknown theme subcommand reports unknown command" "$output" "Unknown Omarchy command: omarchy theme bogusverb"
+if [[ $output == *"Did you mean:"* ]]; then
+  fail "unknown theme subcommand must not echo the group name"
+fi
+pass "unknown theme subcommand omits misleading suggestion"
+
+if output=$("$ROOT/bin/omarchy" theme bg bogusverb 2>&1); then
+  fail "unknown nested subcommand must fail"
+fi
+assert_output_contains "unknown nested subcommand reports unknown command" "$output" "Unknown Omarchy command: omarchy theme bg bogusverb"
+if [[ $output == *"Did you mean:"* ]]; then
+  fail "unknown nested subcommand must not echo the group name"
+fi
+pass "unknown nested subcommand omits misleading suggestion"
+
+if output=$("$ROOT/bin/omarchy" them 2>&1); then
+  fail "partial group prefix must fail"
+fi
+assert_output_contains "partial group prefix suggests group without space before question mark" "$output" "Did you mean: omarchy theme?"
+
 # A dev-linked checkout runs bin/omarchy outside /usr/bin while separately
 # packaged binaries (such as omarchy-boot-secure) still live in /usr/bin.
 make_tmpdir DEV_BIN

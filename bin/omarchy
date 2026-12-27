@@ -1359,13 +1359,17 @@ resolve_route() {
 }
 
 suggest_command() {
-  local first="$1"
+  local query="$*"
   local candidate=""
+  local rest=""
+
+  [[ -n $query ]] || return 1
 
   for candidate in "${!ROUTE_TO_KEY[@]}"; do
     candidate="${candidate#omarchy }"
-    if [[ $candidate == "$first"* ]]; then
-      printf '%s' "${candidate%% *}"
+    if [[ $candidate == "$query"[^[:space:]]* ]]; then
+      rest="${candidate#"$query"}"
+      printf '%s%s' "$query" "${rest%% *}"
       return 0
     fi
   done
@@ -1517,9 +1521,9 @@ dispatch_or_help() {
   fi
 
   echo "Unknown Omarchy command: omarchy ${args[*]}" >&2
-  suggestion=$(suggest_command "${args[0]}")
+  suggestion=$(suggest_command "${args[@]}")
   if [[ -n $suggestion ]]; then
-    echo "Did you mean: omarchy $suggestion ?" >&2
+    echo "Did you mean: omarchy $suggestion?" >&2
   fi
   echo "Run 'omarchy commands --all' to discover available commands." >&2
   return 127
