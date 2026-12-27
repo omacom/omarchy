@@ -44,8 +44,6 @@ ensure_ghostty_binding() {
   local comment="$4"
   local key_regex
 
-  key_regex=$(printf '%s\n' "$key" | sed 's/[][\\.^$*+?{}|()\/]/\\&/g')
-
   [[ -f $config ]] || return 0
   editable_config "$config" || return 0
 
