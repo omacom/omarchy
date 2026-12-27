@@ -8,7 +8,7 @@ set -euo pipefail
 
 if [[ ${1:-} == "search" && $# -eq 1 ]]; then
   query=""
-  if [[ -t 0 ]] && omarchy-cmd-present gum; then
+  if [[ -t 0 ]]; then
     query=$(gum input --placeholder "red error from Tuesday")
   elif [[ ! -t 0 ]]; then
     IFS= read -r query || true
@@ -27,7 +27,6 @@ import json
 import os
 import re
 import struct
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -262,7 +261,6 @@ def score(row, query, tags):
   for word in re.findall(r"[a-z0-9]+", lowered):
     if word in tag_words:
       points += 1
-      continue
     if word in STOP:
       continue
     if word in WEEKDAYS:
@@ -369,10 +367,20 @@ def parse_index(args):
     sys.exit(1)
   record(path, text, colors, mtime)
 
+def tty():
+  try:
+    return open("/dev/tty")
+  except OSError:
+    return None
+
 def prompt(placeholder):
-  if not sys.stdin.isatty() or not shutil.which("gum"):
+  handle = tty()
+  if not handle:
     return ""
-  result = subprocess.run(["gum", "input", "--placeholder", placeholder], capture_output=True, text=True)
+  try:
+    result = subprocess.run(["gum", "input", "--placeholder", placeholder], stdin=handle, stdout=subprocess.PIPE, text=True)
+  finally:
+    handle.close()
   return result.stdout.strip()
 
 args = sys.argv[1:]
@@ -455,17 +463,21 @@ elif command == "save":
   print(name)
 elif command == "saved":
   saved = load_shot_config().get("saved") or {}
-  if len(args) == 1 and sys.stdin.isatty() and shutil.which("gum") and saved:
-    result = subprocess.run(["gum", "choose", *saved.keys()], capture_output=True, text=True)
-    picked = result.stdout.strip()
-    if not picked or picked not in saved:
-      sys.exit(1)
-    search(saved[picked])
-    sys.exit(0)
   if len(args) == 1:
     if not saved:
       print("No saved searches.", file=sys.stderr)
       sys.exit(1)
+    handle = tty()
+    if handle:
+      try:
+        result = subprocess.run(["gum", "choose", *saved.keys()], stdin=handle, stdout=subprocess.PIPE, text=True)
+      finally:
+        handle.close()
+      picked = result.stdout.strip()
+      if not picked or picked not in saved:
+        sys.exit(1)
+      search(saved[picked])
+      sys.exit(0)
     for name, query in saved.items():
       print(f"{name}\t{query}")
   else:

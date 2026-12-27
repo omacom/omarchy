@@ -110,11 +110,11 @@ suggestion=$(OMARCHY_ML_CLIENTS="$clients" "$ROOT/bin/omarchy-ml-workspace" sugg
 restore=$("$ROOT/bin/omarchy-ml-workspace" restore --print)
 grep -Fq "omarchy-launch-or-focus firefox firefox" <<<"$restore" ||
   fail "restore prints a launch for each app" "$restore"
-train=$("$ROOT/bin/omarchy-ml-workspace" train --print)
+train=$(OMARCHY_ML_CLIENTS="$clients" "$ROOT/bin/omarchy-ml-workspace" train --print)
 grep -Fq "workspace 9" <<<"$train" ||
   fail "training workspace opens the notebook on workspace 9" "$train"
-grep -Fq "http://127.0.0.1:8888" <<<"$train" ||
-  fail "training workspace opens the notebook" "$train"
+grep -Fq "omarchy-launch-jupyter" <<<"$train" ||
+  fail "training workspace starts Jupyter before opening it" "$train"
 grep -Eq "btop|nvtop" <<<"$train" ||
   fail "training workspace opens a gpu monitor" "$train"
 cat > "$clients" <<'EOF'

@@ -53,7 +53,7 @@ fi
 
 "$ROOT/bin/omarchy-ml-shot" index --path "$blue" --text "old words" --colors blue --mtime "$(python3 -c 'import datetime; print(datetime.datetime(2026,10,14,12,0).timestamp())')" >/dev/null
 "$ROOT/bin/omarchy-ml-shot" index --path "$blue" --text "fresh words" --colors blue --mtime "$(python3 -c 'import datetime; print(datetime.datetime(2026,10,16,12,0).timestamp())')" >/dev/null
-"$ROOT/bin/omarchy-ml-shot" ignore "$hidden" >/dev/null || true
+"$ROOT/bin/omarchy-ml-shot" ignore "$hidden" >/dev/null
 # blue sits in the ignored folder, so copy the reindex check onto a visible file
 again="$shot_dir/again.png"
 printf 'again\n' > "$again"

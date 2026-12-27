@@ -14,7 +14,7 @@ fi
 
 if (($# == 0)); then
   query=""
-  if [[ -t 0 ]] && omarchy-cmd-present gum; then
+  if [[ -t 0 ]]; then
     query=$(gum input --placeholder "dim the laptop screen")
   elif [[ ! -t 0 ]]; then
     IFS= read -r query || true
