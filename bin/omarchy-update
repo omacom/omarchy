@@ -148,9 +148,10 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # after it frees nothing until that snapshot ages out.
   omarchy-update-pkg-prune
 
-  # 127 means Snapper is deliberately absent. Any other non-zero exit means
-  # Snapper is installed or configured but snapshot creation failed; fail
-  # closed unless explicitly bypassed or confirmed interactively.
+  # 127 means Snapper is deliberately absent or unavailable (for example,
+  # unconfigured on a non-Btrfs root such as an ext4 cloud VM). Any other
+  # non-zero exit means snapshot creation failed; fail closed unless explicitly
+  # bypassed or confirmed interactively.
   snapshot_status=0
   omarchy-snapshot create || snapshot_status=$?
   if (( snapshot_status != 0 && snapshot_status != 127 )); then

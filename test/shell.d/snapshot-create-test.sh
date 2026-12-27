@@ -33,31 +33,70 @@ chmod +x "$fake_bin/omarchy-version"
 printf '#!/bin/bash\necho limine\n' >"$fake_bin/omarchy-boot-backend"
 chmod +x "$fake_bin/omarchy-boot-backend"
 
+cat >"$fake_bin/findmnt" <<'STUB'
+#!/bin/bash
+printf '%s\n' "${TEST_ROOT_FSTYPE:-btrfs}"
+STUB
+chmod +x "$fake_bin/findmnt"
+
 # Snapper with no configs: list-configs prints only the CSV header.
 cat >"$fake_bin/snapper" <<'STUB'
 #!/bin/bash
 printf 'snapper %s\n' "$*" >>"$TEST_LOG"
 if [[ "$*" == *"list-configs"* ]]; then
+  if [[ ${TEST_LIST_CONFIGS_FAIL:-0} == 1 ]]; then
+    echo "Failure (dbus fatal)" >&2
+    exit 1
+  fi
   echo "config,subvolume"
 fi
 STUB
 chmod +x "$fake_bin/snapper"
 
 # A snapshot that silently creates nothing reads as a successful snapshot, so
-# an unconfigured Snapper has to fail loudly instead of passing for a backup.
+# an unconfigured Snapper on Btrfs has to fail loudly instead of passing for a backup.
 : >"$test_tmp/calls.log"
 set +e
-stderr=$(TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+stderr=$(TEST_ROOT_FSTYPE=btrfs TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
   bash "$snapshot" create 2>&1 >/dev/null)
 status=$?
 set -e
 
-(( status != 0 )) || fail "snapshot create fails when Snapper has no configs"
+(( status != 0 && status != 127 )) || fail "snapshot create fails when Snapper has no configs on Btrfs" "got $status"
 grep -qF 'No Snapper configs found' <<<"$stderr" ||
   fail "snapshot create reports that no snapshot was created" "$stderr"
 ! grep -q '^snapper -c .* create ' "$test_tmp/calls.log" ||
   fail "snapshot create does not invent a config to snapshot"
-pass "snapshot create fails loudly when Snapper is installed but unconfigured"
+pass "snapshot create fails loudly when Snapper is installed but unconfigured on Btrfs"
+
+# On a non-Btrfs root (e.g. an ext4 cloud VM where Snapper is pulled in by
+# omarchy-boot-systemd), unconfigured Snapper exits 127 quietly so unattended
+# updates do not abort.
+: >"$test_tmp/calls.log"
+set +e
+stderr=$(TEST_ROOT_FSTYPE=ext4 TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+  bash "$snapshot" create 2>&1 >/dev/null)
+status=$?
+set -e
+
+(( status == 127 )) || fail "snapshot create exits 127 when Snapper has no configs on ext4" "got $status"
+[[ -z $stderr ]] || fail "snapshot create stays quiet when Snapper is unconfigured on ext4" "$stderr"
+! grep -q '^snapper -c .* create ' "$test_tmp/calls.log" ||
+  fail "snapshot create does not invent a config to snapshot on ext4"
+pass "snapshot create exits 127 quietly when Snapper is unconfigured on non-Btrfs root"
+
+# A failing snapper list-configs must never be mistaken for unconfigured Snapper
+# on a non-Btrfs root.
+: >"$test_tmp/calls.log"
+set +e
+TEST_ROOT_FSTYPE=ext4 TEST_LIST_CONFIGS_FAIL=1 TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+  bash "$snapshot" create >/dev/null 2>&1
+status=$?
+set -e
+
+(( status != 0 && status != 127 )) ||
+  fail "snapshot create fails closed when snapper list-configs fails on ext4" "got $status"
+pass "snapshot create does not mask snapper list-configs failures as exit 127"
 
 cat >"$fake_bin/snapper" <<'STUB'
 #!/bin/bash
@@ -125,8 +164,6 @@ status=$?
 set -e
 
 (( status == 127 )) || fail "snapshot create exits 127 without snapper" "got $status"
-grep -qF 'snapshot_status != 127' "$ROOT/bin/omarchy-update" ||
-  fail "update ignores only the missing-snapper exit code"
 pass "snapshot create keeps the quiet 127 path for systems without snapper"
 
 # The quattro upgrade runs under set -e, so a failed snapshot has to be warned

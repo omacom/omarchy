@@ -122,7 +122,8 @@ omarchy-update
   ├─ omarchy-update-pkg-prune
   │    └─ trim the pacman cache to two versions per package, deliberately
   │       before the snapshot since the cache lives on the snapshotted subvolume
-  ├─ create snapper snapshot (skipped silently without snapper; any other
+  ├─ create snapper snapshot (skipped silently when snapper is absent or
+  │  unconfigured on a non-Btrfs root such as an ext4 cloud VM; any other
   │  failure fails closed before modifying packages: points at
   │  install/config/snapper.sh, aborts when unattended/non-interactive,
   │  prompts interactively to continue without a snapshot, or bypasses with
