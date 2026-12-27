@@ -92,35 +92,35 @@ _omarchy_valid_runtime_dir() {
 # a subshell whose EXIT trap fires as soon as the subshell finishes.
 # Usage: omarchy_mktemp_dir [prefix] [out_var]
 omarchy_mktemp_dir() {
-  local prefix="${1:-omarchy}"
-  local out_var="${2:-}"
-  local base_dir=""
-  local dir=""
-  local quoted_dir=""
+  local __omarchy_prefix="${1:-omarchy}"
+  local __omarchy_out_var="${2:-}"
+  local __omarchy_base_dir=""
+  local __omarchy_dir=""
+  local __omarchy_quoted_dir=""
 
-  prefix="${prefix//\//_}"
-  [[ -n $prefix ]] || prefix="omarchy"
+  __omarchy_prefix="${__omarchy_prefix//\//_}"
+  [[ -n $__omarchy_prefix ]] || __omarchy_prefix="omarchy"
 
   if _omarchy_valid_runtime_dir "${XDG_RUNTIME_DIR:-}"; then
-    base_dir="$XDG_RUNTIME_DIR"
+    __omarchy_base_dir="$XDG_RUNTIME_DIR"
   else
-    base_dir="${TMPDIR:-/tmp}"
+    __omarchy_base_dir="${TMPDIR:-/tmp}"
   fi
 
-  dir=$(mktemp -d "${base_dir%/}/${prefix}.XXXXXX") || return 1
-  if ! chmod 700 -- "$dir"; then
-    rm -rf -- "$dir"
+  __omarchy_dir=$(mktemp -d "${__omarchy_base_dir%/}/${__omarchy_prefix}.XXXXXX") || return 1
+  if ! chmod 700 -- "$__omarchy_dir"; then
+    rm -rf -- "$__omarchy_dir"
     return 1
   fi
 
-  printf -v quoted_dir '%q' "$dir"
-  omarchy_trap_add "rm -rf -- $quoted_dir" EXIT
+  printf -v __omarchy_quoted_dir '%q' "$__omarchy_dir"
+  omarchy_trap_add "rm -rf -- $__omarchy_quoted_dir" EXIT
 
-  REPLY="$dir"
-  if [[ -n $out_var ]]; then
-    local -n _omarchy_mktemp_out="$out_var"
-    _omarchy_mktemp_out="$dir"
+  REPLY="$__omarchy_dir"
+  if [[ -n $__omarchy_out_var ]]; then
+    local -n __omarchy_mktemp_out="$__omarchy_out_var"
+    __omarchy_mktemp_out="$__omarchy_dir"
   else
-    printf '%s\n' "$dir"
+    printf '%s\n' "$__omarchy_dir"
   fi
 }

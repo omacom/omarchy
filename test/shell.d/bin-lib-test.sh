@@ -123,10 +123,22 @@ ln -s "$valid_runtime" "$link_runtime"
   export XDG_RUNTIME_DIR="$link_runtime"
   export TMPDIR="$fallback_base"
   source "$ROOT/default/lib/core.sh"
-  omarchy_mktemp_dir "sym" sym_dir
+  omarchy_mktemp_dir "sym" sym_dir || exit 1
   [[ -d $sym_dir && $sym_dir == "$fallback_base/sym."* ]] || exit 1
 ) || fail "omarchy_mktemp_dir rejects symlink XDG_RUNTIME_DIR and falls back to TMPDIR"
 pass "omarchy_mktemp_dir rejects symlink XDG_RUNTIME_DIR and falls back to TMPDIR"
+
+# Regression: nameref output variable names like 'dir', 'prefix', 'out_var' must not collide with internal locals
+(
+  trap - EXIT
+  export XDG_RUNTIME_DIR="$valid_runtime"
+  source "$ROOT/default/lib/core.sh"
+  omarchy_mktemp_dir "job" dir || exit 1
+  [[ -n ${dir:-} && -d $dir && $dir == "$valid_runtime/job."* ]] || exit 1
+  omarchy_mktemp_dir "job2" prefix || exit 1
+  [[ -n ${prefix:-} && -d $prefix && $prefix == "$valid_runtime/job2."* ]] || exit 1
+) || fail "omarchy_mktemp_dir populates caller variables named 'dir' or 'prefix' without nameref shadowing"
+pass "omarchy_mktemp_dir populates caller variables named 'dir' or 'prefix' without nameref shadowing"
 
 # =============================================================================
 # 2. default/lib/i18n.sh
@@ -226,6 +238,14 @@ echo "ru" >"$lang_file"
   # Dash-prefixed arguments stay literal
   omarchy_i18n -v out power.rate --foo
   [[ $out == "--foo Вт" ]] || exit 21
+
+  # Regression: nameref output variable names like 'string', 'key', 'count' must not shadow caller variables
+  omarchy_i18n -v string greeting "Ada" "Omarchy"
+  [[ ${string:-} == "Привет Ada из Omarchy" ]] || exit 22
+  omarchy_i18n -v key empty.in.ru
+  [[ ${key:-} == "Fallback when empty" ]] || exit 23
+  omarchy_i18n -v count --count 21 files.count 21
+  [[ ${count:-} == "21 файл" ]] || exit 24
 ) || fail "i18n.sh serves cached lookups, fallbacks, plurals, numbers, and placeholders with zero external forks"
 pass "i18n.sh serves cached lookups, fallbacks, plurals, numbers, and placeholders with zero external forks"
 
@@ -242,14 +262,20 @@ echo "fa" >"$lang_file"
   out=$(omarchy_i18n --number 13.5)
   [[ $out == "۱۳٫۵" ]] || exit 32
 
+  # Regression: Persian digit localization must work under LC_ALL=C (byte-oriented locale)
+  out=$(LC_ALL=C omarchy_i18n --number 13.5)
+  [[ $out == "۱۳٫۵" ]] || exit 35
+  out=$(LC_ALL=C omarchy_i18n --count 2 files.count 9876543210.5)
+  [[ $out == "۹۸۷۶۵۴۳۲۱۰٫۵ files" ]] || exit 36
+
   if omarchy_i18n --count many files.count 2>/dev/null; then
     exit 33
   fi
   if omarchy_i18n --number notanumber 2>/dev/null; then
     exit 34
   fi
-) || fail "i18n.sh auto-loads, localizes non-Latin digits, and rejects invalid --count/--number"
-pass "i18n.sh auto-loads, localizes non-Latin digits, and rejects invalid --count/--number"
+) || fail "i18n.sh auto-loads, localizes non-Latin digits (including under LC_ALL=C), and rejects invalid --count/--number"
+pass "i18n.sh auto-loads, localizes non-Latin digits (including under LC_ALL=C), and rejects invalid --count/--number"
 
 # Parity with bin/omarchy-i18n across real shipped catalogs
 for lang in en da ru fa; do
@@ -258,15 +284,16 @@ for lang in en da ru fa; do
     export OMARCHY_PATH="$ROOT"
     export OMARCHY_LANGUAGE_FILE="$lang_file"
     source "$ROOT/default/lib/i18n.sh"
-    omarchy_i18n_load
+    omarchy_i18n_load || exit 1
 
+    # Explicitly exit on mismatch because `( ... ) || fail` disables errexit inside the subshell.
     check_parity() {
       local lib_out bin_out
-      lib_out=$(omarchy_i18n "$@")
-      bin_out=$("$ROOT/bin/omarchy-i18n" "$@")
+      lib_out=$(omarchy_i18n "$@") || exit 1
+      bin_out=$("$ROOT/bin/omarchy-i18n" "$@") || exit 1
       if [[ $lib_out != "$bin_out" ]]; then
         printf 'parity mismatch (%s): args=[%s]\n  lib: %s\n  bin: %s\n' "$lang" "$*" "$lib_out" "$bin_out" >&2
-        return 1
+        exit 1
       fi
     }
 

@@ -18,7 +18,7 @@ _OMARCHY_I18N_CATALOG_LOADED=0
 _OMARCHY_I18N_LANGUAGE="en"
 _OMARCHY_I18N_DECIMAL="."
 _OMARCHY_I18N_ZERO_DIGIT="0"
-_OMARCHY_I18N_DIGITS="0123456789"
+declare -ga _OMARCHY_I18N_DIGITS=(0 1 2 3 4 5 6 7 8 9)
 
 _omarchy_i18n_resolve_language() {
   local i18n_dir="$1"
@@ -55,7 +55,7 @@ omarchy_i18n_load() {
   _OMARCHY_I18N_PLURAL_LANG=()
   _OMARCHY_I18N_DECIMAL="."
   _OMARCHY_I18N_ZERO_DIGIT="0"
-  _OMARCHY_I18N_DIGITS="0123456789"
+  _OMARCHY_I18N_DIGITS=(0 1 2 3 4 5 6 7 8 9)
 
   _omarchy_i18n_resolve_language "$i18n_dir" "$requested"
 
@@ -66,13 +66,17 @@ omarchy_i18n_load() {
   registry="$i18n_dir/locales.json"
   [[ -f $registry ]] || registry=/dev/null
 
-  local kind field1 field2 field3
+  local kind field1 field2 field3 d
   while IFS= read -r -d '' kind; do
     case "$kind" in
     M)
       IFS= read -r -d '' _OMARCHY_I18N_DECIMAL
       IFS= read -r -d '' _OMARCHY_I18N_ZERO_DIGIT
-      IFS= read -r -d '' _OMARCHY_I18N_DIGITS
+      _OMARCHY_I18N_DIGITS=()
+      for (( d = 0; d < 10; d++ )); do
+        IFS= read -r -d '' field1
+        _OMARCHY_I18N_DIGITS[d]="$field1"
+      done
       ;;
     S)
       IFS= read -r -d '' field1
@@ -104,7 +108,7 @@ omarchy_i18n_load() {
       ($lang[0] // {}) as $l | ($en[0] // {}) as $e | ($registry[0][$language] // {}) as $r
       | ($r.zeroDigit // "0") as $zero
       | ($zero | explode[0]) as $z
-      | ([range(10) | $z + .] | implode) as $digits
+      | ([range(10) | [$z + .] | implode] | join("\u0000")) as $digits
       | ("M\u0000" + ($r.decimal // ".") + "\u0000" + $zero + "\u0000" + $digits + "\u0000"),
         ((($e + $l) | keys_unsorted[]) as $k
          | (if ($l[$k] | present) then [$l[$k], $language]
@@ -251,7 +255,7 @@ _omarchy_i18n_localize_number() {
 
   if [[ $_OMARCHY_I18N_ZERO_DIGIT != "0" ]]; then
     for (( d = 0; d < 10; d++ )); do
-      value="${value//$d/${_OMARCHY_I18N_DIGITS:d:1}}"
+      value="${value//$d/${_OMARCHY_I18N_DIGITS[d]}}"
     done
   fi
 
@@ -267,16 +271,16 @@ _omarchy_i18n_localize_number() {
 #   omarchy_i18n [-v <var>] [--count <n>] <key> [args... | k=v...]
 #   omarchy_i18n [-v <var>] --number <value>
 omarchy_i18n() {
-  local out_var=""
-  local count=""
-  local number_only=0
+  local __omarchy_out_var=""
+  local __omarchy_count=""
+  local __omarchy_number_only=0
 
   if [[ ${1:-} == "-v" ]]; then
     if [[ -z ${2:-} ]]; then
       echo "Usage: omarchy_i18n [-v <var>] [--count <n>] <key> [args...]" >&2
       return 1
     fi
-    out_var="$2"
+    __omarchy_out_var="$2"
     shift 2
   fi
 
@@ -285,19 +289,19 @@ omarchy_i18n() {
       echo "Usage: omarchy_i18n --number <value>" >&2
       return 1
     fi
-    number_only=1
+    __omarchy_number_only=1
     set -- __number "$2"
   elif [[ ${1:-} == "--count" ]]; then
     if [[ ! ${2:-} =~ ^-?[0-9]+$ ]]; then
       echo "Usage: omarchy_i18n [--count <n>] <key> [args...]" >&2
       return 1
     fi
-    count="$2"
+    __omarchy_count="$2"
     shift 2
   fi
 
-  local key="${1:-}"
-  if [[ -z $key ]]; then
+  local __omarchy_key="${1:-}"
+  if [[ -z $__omarchy_key ]]; then
     echo "Usage: omarchy_i18n [--count <n>] <key> [args...]" >&2
     return 1
   fi
@@ -307,73 +311,73 @@ omarchy_i18n() {
     omarchy_i18n_load
   fi
 
-  local string=""
-  if (( number_only )); then
+  local __omarchy_string=""
+  if (( __omarchy_number_only )); then
     _omarchy_i18n_localize_number "$1"
-    string="$_OMARCHY_I18N_NUM"
+    __omarchy_string="$_OMARCHY_I18N_NUM"
   else
-    if [[ -n $count && -n ${_OMARCHY_I18N_PLURAL_LANG[$key]:-} ]]; then
-      _omarchy_i18n_plural_category "${_OMARCHY_I18N_PLURAL_LANG[$key]}" "$count"
-      if [[ -n ${_OMARCHY_I18N_PLURAL["$key"$'\x1f'"$_OMARCHY_I18N_CAT"]:-} ]]; then
-        string="${_OMARCHY_I18N_PLURAL["$key"$'\x1f'"$_OMARCHY_I18N_CAT"]}"
-      elif [[ -n ${_OMARCHY_I18N_PLURAL["$key"$'\x1f'"other"]:-} ]]; then
-        string="${_OMARCHY_I18N_PLURAL["$key"$'\x1f'"other"]}"
+    if [[ -n $__omarchy_count && -n ${_OMARCHY_I18N_PLURAL_LANG[$__omarchy_key]:-} ]]; then
+      _omarchy_i18n_plural_category "${_OMARCHY_I18N_PLURAL_LANG[$__omarchy_key]}" "$__omarchy_count"
+      if [[ -n ${_OMARCHY_I18N_PLURAL["$__omarchy_key"$'\x1f'"$_OMARCHY_I18N_CAT"]:-} ]]; then
+        __omarchy_string="${_OMARCHY_I18N_PLURAL["$__omarchy_key"$'\x1f'"$_OMARCHY_I18N_CAT"]}"
+      elif [[ -n ${_OMARCHY_I18N_PLURAL["$__omarchy_key"$'\x1f'"other"]:-} ]]; then
+        __omarchy_string="${_OMARCHY_I18N_PLURAL["$__omarchy_key"$'\x1f'"other"]}"
       else
-        string="$key"
+        __omarchy_string="$__omarchy_key"
       fi
-    elif [[ -n ${_OMARCHY_I18N_STRINGS[$key]:-} ]]; then
-      string="${_OMARCHY_I18N_STRINGS[$key]}"
+    elif [[ -n ${_OMARCHY_I18N_STRINGS[$__omarchy_key]:-} ]]; then
+      __omarchy_string="${_OMARCHY_I18N_STRINGS[$__omarchy_key]}"
     else
-      string="$key"
+      __omarchy_string="$__omarchy_key"
     fi
 
     if (( $# > 0 )); then
-      local -a raw_args=("$@")
-      local -a localized_args=()
-      local -a named_keys=()
-      local -a named_vals=()
-      local arg="" k="" v="" i=0
+      local -a __omarchy_raw_args=("$@")
+      local -a __omarchy_localized_args=()
+      local -a __omarchy_named_keys=()
+      local -a __omarchy_named_vals=()
+      local __omarchy_arg="" __omarchy_k="" __omarchy_v="" __omarchy_i=0
 
-      for arg in "${raw_args[@]}"; do
-        _omarchy_i18n_localize_number "$arg"
-        localized_args+=("$_OMARCHY_I18N_NUM")
+      for __omarchy_arg in "${__omarchy_raw_args[@]}"; do
+        _omarchy_i18n_localize_number "$__omarchy_arg"
+        __omarchy_localized_args+=("$_OMARCHY_I18N_NUM")
 
-        if [[ $arg =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
-          k="${BASH_REMATCH[1]}"
-          v="${BASH_REMATCH[2]}"
-          _omarchy_i18n_localize_number "$v"
-          named_keys+=("$k")
-          named_vals+=("$_OMARCHY_I18N_NUM")
+        if [[ $__omarchy_arg =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+          __omarchy_k="${BASH_REMATCH[1]}"
+          __omarchy_v="${BASH_REMATCH[2]}"
+          _omarchy_i18n_localize_number "$__omarchy_v"
+          __omarchy_named_keys+=("$__omarchy_k")
+          __omarchy_named_vals+=("$_OMARCHY_I18N_NUM")
         fi
       done
 
       # Positional %1..%N substitution through sentinels so an argument
       # containing %N is never substituted twice and & stays literal.
-      for (( i = 1; i <= ${#localized_args[@]}; i++ )); do
-        string="${string//%$i/$'\001'"$i"$'\002'}"
+      for (( __omarchy_i = 1; __omarchy_i <= ${#__omarchy_localized_args[@]}; __omarchy_i++ )); do
+        __omarchy_string="${__omarchy_string//%$__omarchy_i/$'\001'"$__omarchy_i"$'\002'}"
       done
-      for (( i = 1; i <= ${#localized_args[@]}; i++ )); do
-        string="${string//$'\001'"$i"$'\002'/"${localized_args[i - 1]}"}"
+      for (( __omarchy_i = 1; __omarchy_i <= ${#__omarchy_localized_args[@]}; __omarchy_i++ )); do
+        __omarchy_string="${__omarchy_string//$'\001'"$__omarchy_i"$'\002'/"${__omarchy_localized_args[__omarchy_i - 1]}"}"
       done
 
       # Named {k} substitution for k=v arguments when present in the template.
-      if (( ${#named_keys[@]} > 0 )) && [[ $string == *'{'*'}'* ]]; then
-        for (( i = 0; i < ${#named_keys[@]}; i++ )); do
-          k="${named_keys[i]}"
-          string="${string//"{$k}"/$'\003'"$i"$'\004'}"
+      if (( ${#__omarchy_named_keys[@]} > 0 )) && [[ $__omarchy_string == *'{'*'}'* ]]; then
+        for (( __omarchy_i = 0; __omarchy_i < ${#__omarchy_named_keys[@]}; __omarchy_i++ )); do
+          __omarchy_k="${__omarchy_named_keys[__omarchy_i]}"
+          __omarchy_string="${__omarchy_string//"{$__omarchy_k}"/$'\003'"$__omarchy_i"$'\004'}"
         done
-        for (( i = 0; i < ${#named_keys[@]}; i++ )); do
-          string="${string//$'\003'"$i"$'\004'/"${named_vals[i]}"}"
+        for (( __omarchy_i = 0; __omarchy_i < ${#__omarchy_named_keys[@]}; __omarchy_i++ )); do
+          __omarchy_string="${__omarchy_string//$'\003'"$__omarchy_i"$'\004'/"${__omarchy_named_vals[__omarchy_i]}"}"
         done
       fi
     fi
   fi
 
-  REPLY="$string"
-  if [[ -n $out_var ]]; then
-    local -n _omarchy_i18n_out="$out_var"
-    _omarchy_i18n_out="$string"
+  REPLY="$__omarchy_string"
+  if [[ -n $__omarchy_out_var ]]; then
+    local -n __omarchy_out="$__omarchy_out_var"
+    __omarchy_out="$__omarchy_string"
   else
-    printf '%s' "$string"
+    printf '%s' "$__omarchy_string"
   fi
 }
