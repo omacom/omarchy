@@ -39,7 +39,7 @@ A theme can go beyond colors and bring its own of each. They show while your the
 - `icons/` holds app icons, laid out like [an icon set](39-themes.md).
 - `cursors/` holds mouse cursors, laid out like a cursor set.
 - `screensaver/` holds a `screensaver.mp4` that loops, or a `screensaver.frag` shader for the graphics card to draw.
-- `fonts/` holds fonts for the bar, menus and notifications, named in `theme.toml` or `shell.toml`. The terminal keeps the font people picked.
+- `fonts/` holds fonts for the bar, menus and notifications. In `theme.toml`, `[shell.font]` names one with `family`, the font's name, and `file`, its file in the folder. The terminal keeps the font people picked.
 
 ### Theming apps Omarchy doesn't cover
 

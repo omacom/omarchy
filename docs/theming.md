@@ -553,10 +553,21 @@ A theme can hold an `icons/` folder, laid out as an icon set, as it can hold [cu
 
 A `screensaver/` folder is shown in place of the picked screensaver in the same way. It has no code to run either, only a shader or a movie: [screensavers.md](screensavers.md#a-themes-own) says what goes in it.
 
-A `fonts/` folder holds the fonts the theme's `shell.toml`, or `[shell.font]` and `[shell.bar]` in its `theme.toml`, name, as a file name alone. The shell loads them from there, so nothing is installed, and the terminal keeps the font its user picked:
+A `fonts/` folder holds the fonts the theme's `shell.toml`, or `[shell.font]` and `[shell.bar]` in its `theme.toml`, name, as a file name alone. The shell loads them from there, so nothing is installed, and the terminal keeps the font its user picked. In `shell.toml`:
 
-- `[font]` `family` letters the bar, menus, panels and notifications. `file` names the font it's in, and is left out for one already on the system.
+- `[font]` `family` is the font's own name, and letters the bar, menus, panels and notifications. `file` is the font file that holds it, which does nothing without `family` and is left out for a font already on the system.
 - `[bar]` `icon-file` draws the bar's icons, at the code points the bar already uses. One it lacks stays as it is. With glyphs 14 pixels across on a grid of 16, `icon-size = 14` and `icon-font = 16` show them pixel for pixel.
+
+`theme.toml` takes the same settings with underscores:
+
+```toml
+[shell.font]
+family = "Chicago"
+file = "Chicago.ttf"
+
+[shell.bar]
+icon_file = "icons.ttf"
+```
 
 ## Mouse cursors
 
@@ -597,7 +608,7 @@ Hyprland reads the rendered name at login. Live application uses `hyprctl setcur
 
 ## App icons
 
-The launcher and dock show an **icon set**: a directory of app icons, picked on its own with `omarchy icons set <name>` or _Appearance > Icons > Choose_, which opens the picker the theme switcher uses over one large preview per set (`omarchy-icons-switcher`). A set and a theme are separate choices. The set says what each icon looks like, the theme says which colors it is drawn in, and a theme ships no icons of its own.
+The launcher and dock show an **icon set**: a directory of app icons, picked on its own with `omarchy icons set <name>` or _Appearance > Icons > Choose_, which opens the picker the theme switcher uses over one large preview per set (`omarchy-icons-switcher`). A set and a theme are separate choices. The set says what each icon looks like, and the theme says which colors it is drawn in. A theme that [brings its own icons](#a-themes-own-icons-screensaver-and-fonts) shows those in the set's place.
 
 Each file in a set is named after the `Icon=` of the desktop entry it is for, so a set may draw any app:
 
