@@ -73,6 +73,11 @@ if id ollama >/dev/null 2>&1; then
     sudo setfacl -m u:ollama:x "$ancestor"
     ancestor=$(dirname "$ancestor")
   done
+else
+  # Ollama is not installed yet, so its service account does not exist and
+  # cannot be given ownership. Keep the store writable for the account the
+  # package will create; a re-run after installation hands it over properly.
+  sudo chmod 1777 "$target"
 fi
 sudo mkdir -p /etc/systemd/system/ollama.service.d
 dropin_stage=$(sudo mktemp /etc/systemd/system/ollama.service.d/omarchy-models.XXXXXX)

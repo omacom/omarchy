@@ -43,21 +43,26 @@ else
   fi
   echo "A CPU wheel from PyPI will not see this GPU."
 
-  if omarchy-cmd-missing uv; then
-    curl -fsSL https://astral.sh/uv/install.sh | sh
-    export PATH="$HOME/.local/bin:$PATH"
-  fi
-
+  # uv ships with the base install (install/omarchy-base.packages), so it is
+  # called directly; a missing uv means the base install is broken.
   venv="${OMARCHY_ML_PYTORCH:-$HOME/.local/share/omarchy/ml/pytorch}"
+  # A venv without a completed install blocks retries: the menu treats its
+  # bin/python as an installed PyTorch. Clear unfinished leftovers first.
+  if [[ -d $venv && ! -f $venv/WHEEL_INDEX ]]; then
+    rm -rf "$venv"
+  fi
   uv venv --python 3.12 "$venv"
-  uv pip install --python "$venv/bin/python" torch --index-url "$index"
+  if ! uv pip install --python "$venv/bin/python" torch --index-url "$index"; then
+    rm -rf "$venv"
+    exit 1
+  fi
   printf '%s\n' "$index" > "$venv/WHEEL_INDEX"
 
   want=cpu
   if [[ $index == *cu1* || $index == *rocm* ]]; then
     want=cuda
   fi
-  OMARCHY_ML_WANT="$want" OMARCHY_ML_TORCH_INDEX="$index" "$venv/bin/python" - <<'PY'
+  if ! OMARCHY_ML_WANT="$want" OMARCHY_ML_TORCH_INDEX="$index" "$venv/bin/python" - <<'PY'
 import os
 import sys
 import torch
@@ -70,4 +75,8 @@ device = "cuda" if torch.cuda.is_available() else "cpu"
 tensor = torch.ones(2, device=device)
 print(f"ok {torch.__version__} {tensor.device} index {index}")
 PY
+  then
+    rm -rf "$venv"
+    exit 1
+  fi
 fi

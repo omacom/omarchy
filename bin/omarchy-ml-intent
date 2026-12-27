@@ -74,11 +74,14 @@ def menu_actions():
   menus.append(load_menu(shipped))
   home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
   menus.append(load_menu(os.path.join(home, "omarchy/extensions/omarchy-menu.jsonc")))
+  # Merge every entry by id first: an override may only tweak a shipped
+  # action's `when` or `disabled` fields, and must not be dropped for
+  # lacking an `action` of its own.
   merged = {}
   order = []
   for menu in menus:
     for key, value in menu.items():
-      if not isinstance(value, dict) or not value.get("action"):
+      if not isinstance(value, dict):
         continue
       if key in merged:
         combined = dict(merged[key])
@@ -90,6 +93,8 @@ def menu_actions():
   actions = []
   for key in order:
     value = merged[key]
+    if not value.get("action"):
+      continue
     actions.append((key, value.get("label") or key, value["action"], value.get("when") or "", value.get("disabled") or ""))
   return actions
 

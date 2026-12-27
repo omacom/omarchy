@@ -141,7 +141,7 @@ def tr(key, count, *args):
   return subprocess.check_output(command, text=True).strip()
 
 def text_of(row):
-  return " ".join(str(row.get(key) or "") for key in ("app", "summary", "body"))
+  return " ".join(str(row.get(key) or "") for key in ("app", "summary", "body", "source"))
 
 def classify_builtin(text, app=""):
   source = app.lower()
@@ -154,7 +154,8 @@ def classify_builtin(text, app=""):
     return "mail"
   if re.search(r"\b(slack|discord|signal|matrix|telegram)\b", lowered) or re.search(r"#[a-z0-9][a-z0-9_-]*", lowered):
     return "chat"
-  if re.search(r"\b(failed|failure|build|pipeline|workflow)\b", lowered) or "github actions" in lowered or re.search(r"\bci\b", lowered):
+  # A failure alone is not a build: "Backup failed" stays its own card.
+  if re.search(r"\bci\b", lowered) or "github actions" in lowered or re.search(r"\b(build|pipeline|workflow)\b", lowered):
     return "ci"
   return "other"
 
@@ -170,7 +171,9 @@ def load_rules():
 def word_hit(text, word):
   if not word:
     return False
-  return re.search(r"\b" + re.escape(word) + r"\b", text, re.I) is not None
+  # Lookarounds rather than \b: a word like "#ops" starts with a non-word
+  # character, so \b never matches between the space and the "#".
+  return re.search(r"(?<![a-z0-9_])" + re.escape(word) + r"(?![a-z0-9_])", text, re.I) is not None
 
 def classify(text, rules, app=""):
   lowered = text.lower()
@@ -281,8 +284,15 @@ if sys.argv[2] == "1":
       summary = ", ".join(phrases)
     else:
       summary = tr("ml.emails" if kind == "mail" else "ml.messages", count)
+    # A summary of critical alerts must not expire beneath them.
+    urgency = 0
+    for item in bucket:
+      try:
+        urgency = max(urgency, int(item.get("urgency") or 0))
+      except (TypeError, ValueError):
+        pass
     replay.append({"key": "fold-" + kind, "app": "omarchy-ml-digest", "source": kind,
-      "summary": summary, "body": "", "ts": row.get("ts") or row.get("timestamp") or 0, "urgency": 1})
+      "summary": summary, "body": "", "ts": row.get("ts") or row.get("timestamp") or 0, "urgency": urgency})
   print(json.dumps(replay))
   sys.exit(0)
 

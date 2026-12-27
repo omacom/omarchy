@@ -15,6 +15,12 @@ export OMARCHY_PATH="$ROOT"
 export PATH="$ROOT/bin:$PATH"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
 
+# Expected digest phrases come from the catalog the script itself uses, so
+# rewording an English entry cannot break these assertions.
+i18n_count() {
+  omarchy-i18n --count "$1" "$2" "$1" "${@:3}"
+}
+
 intent() {
   "$ROOT/bin/omarchy-ml-intent" --print "$@"
 }
@@ -60,7 +66,8 @@ done
 write_note reminder Omarchy "stand up" ""
 
 digest=$("$ROOT/bin/omarchy-ml-notify-fold" "$notify_dir")
-[[ $digest == "3 failed builds, 12 messages from #ops" ]] ||
+expected_digest="$(i18n_count 3 ml.failedBuilds), $(i18n_count 12 ml.messagesFrom "#ops")"
+[[ $digest == "$expected_digest" ]] ||
   fail "notifications fold into one line" "$digest"
 
 history="$HOME/.local/state/omarchy/notifications/history.json"
@@ -71,7 +78,8 @@ jq -s '. + [null, false]' "$notify_dir"/*.json > "$history"
 write_note ci-2 GitHub "build succeeded" "api"
 write_note chat-ci Slack "new build workflow" "#ci"
 mixed=$("$ROOT/bin/omarchy-ml-notify-fold" "$notify_dir")
-[[ $mixed == "2 failed builds, 1 build, 13 messages from #ops, #ci" ]] || fail "mixed build outcomes and chat sources retain their own counts" "$mixed"
+expected_mixed="$(i18n_count 2 ml.failedBuilds), $(i18n_count 1 ml.builds), $(i18n_count 13 ml.messagesFrom "#ops, #ci")"
+[[ $mixed == "$expected_mixed" ]] || fail "mixed build outcomes and chat sources retain their own counts" "$mixed"
 pass "notification fold reads both current history and explicit legacy exports"
 
 shot_dir="$test_tmp/shots"
@@ -93,6 +101,16 @@ found=$("$ROOT/bin/omarchy-ml-shot" search "red")
 [[ $found == "$red" ]] || fail "a red png is found from its pixels" "$found"
 found=$("$ROOT/bin/omarchy-ml-shot" search "that red error from Tuesday")
 [[ $found == "$red" ]] || fail "screenshot search finds the red Tuesday capture" "$found"
+# A deleted capture leaves its index row behind but must not be returned.
+if "$ROOT/bin/omarchy-ml-shot" search "calendar" >/dev/null 2>&1; then
+  fail "a deleted screenshot is not returned by search"
+fi
+# An equal score goes to the newer capture, not the first row in the index.
+red2="$shot_dir/red2.png"
+cp "$red" "$red2"
+"$ROOT/bin/omarchy-ml-shot" index --path "$red2" --text "segfault red error dialog" --mtime "$(python3 -c 'import datetime; print(datetime.datetime(2026,10,15,12,0).timestamp())')" >/dev/null
+found=$("$ROOT/bin/omarchy-ml-shot" search "red")
+[[ $found == "$red2" ]] || fail "a tie in score goes to the newer capture" "$found"
 pass "screenshot search matches color, words, and weekday"
 
 clients="$test_tmp/clients.json"
@@ -120,8 +138,8 @@ grep -Fq "gio launch" <<<"$restore" ||
 train=$("$ROOT/bin/omarchy-ml-workspace" train --print)
 grep -Fq "workspace 9" <<<"$train" ||
   fail "training workspace opens the notebook on workspace 9" "$train"
-grep -Fq "http://127.0.0.1:8888" <<<"$train" ||
-  fail "training workspace opens the notebook" "$train"
+grep -Fq "omarchy-launch-jupyter" <<<"$train" ||
+  fail "training workspace opens the notebook through its launcher" "$train"
 grep -Eq "btop|nvtop" <<<"$train" ||
   fail "training workspace opens a gpu monitor" "$train"
 cat > "$clients" <<'EOF'
@@ -138,6 +156,24 @@ if OMARCHY_ML_GPU_STATUS="" "$ROOT/bin/omarchy-ml-gpu-status" >/dev/null 2>&1; t
   fail "gpu status stays quiet when no card answers"
 fi
 pass "gpu status is one line for the bar"
+
+# A suspended NVIDIA card must not be woken by a status query.
+gpu_sysfs="$test_tmp/sysfs"
+mkdir -p "$gpu_sysfs/card1/device/power"
+printf '0x10de\n' >"$gpu_sysfs/card1/device/vendor"
+printf 'suspended\n' >"$gpu_sysfs/card1/device/power/runtime_status"
+gpu_bin="$test_tmp/gpu-bin"
+mkdir -p "$gpu_bin"
+cat >"$gpu_bin/nvidia-smi" <<'SH'
+#!/bin/bash
+echo "nvidia-smi was called on a suspended card" >&2
+exit 99
+SH
+chmod +x "$gpu_bin/nvidia-smi"
+if OMARCHY_ML_GPU_SYSFS="$gpu_sysfs" PATH="$gpu_bin:$PATH" "$ROOT/bin/omarchy-ml-gpu-status" >/dev/null 2>&1; then
+  fail "a suspended nvidia card is left asleep instead of queried"
+fi
+pass "gpu status leaves a runtime-suspended card asleep"
 
 index_output=$(OMARCHY_ML_GPU=nvidia "$ROOT/bin/omarchy-install-ml-pytorch" --print-index)
 index_line=${index_output%%$'\n'*}
@@ -293,6 +329,12 @@ EOF
 about=$("$ROOT/bin/omarchy-ml-intent" --print "about system")
 [[ $about == "omarchy-launch-about-custom" ]] ||
   fail "a menu override replaces the shipped action" "$about"
+cat > "$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc" <<'EOF'
+{ "system.suspend": { "disabled": "true" } }
+EOF
+if intent "suspend the machine" 2>/dev/null | grep -q "omarchy-system suspend"; then
+  fail "an action disabled by override must not run from a sentence"
+fi
 pass "menu overrides replace shipped actions"
 
 # The workspace restores counts and placement through the real production functions.
@@ -318,16 +360,22 @@ def run(command, **kwargs):
     return subprocess.CompletedProcess(command, 0, json.dumps({"id": 3}))
   if command[:2] == ["hyprctl", "clients"]:
     return subprocess.CompletedProcess(command, 0, json.dumps(rows))
-  if command[:3] == ["hyprctl", "dispatch", "exec"]:
-    rows.append({"class": "firefox", "address": "0x2", "workspace": {"id": 7}})
   return subprocess.CompletedProcess(command, 0, "")
+def popen(command, **kwargs):
+  assert not kwargs.get("shell"), "window classes must never become shell code"
+  calls.append(command)
+  rows.append({"class": "firefox", "address": "0x2", "workspace": {"id": 7}})
+  return None
 namespace["subprocess"].run = run
+namespace["subprocess"].Popen = popen
 busy = [{"class": "other", "workspace": {"id": 1}}] * 3 + [{"class": "firefox", "workspace": {"id": 3}}]
 assert namespace["grouped"](busy) == (3, ["firefox"])
 assert namespace["launch_for"]("org.gnome.Nautilus")[-1].endswith("org.gnome.Nautilus.desktop")
 namespace["open_row"]({"workspace": 3, "apps": ["firefox", "firefox", "app; touch /tmp/injected #"]}, False)
 assert [c for c in calls if c[:3] == ["hyprctl", "dispatch", "workspace"]] == [["hyprctl", "dispatch", "workspace", "3"]]
-assert len([c for c in calls if c[:3] == ["hyprctl", "dispatch", "exec"]]) == 1
+assert not [c for c in calls if c[:3] == ["hyprctl", "dispatch", "exec"]], "launches must not go through dispatch exec"
+launched = [c for c in calls if c[:2] == ["uwsm-app", "--"]]
+assert len(launched) == 1, launched
 moves = [c[3] for c in calls if c[:3] == ["hyprctl", "dispatch", "movetoworkspacesilent"]]
 assert moves == ["3,address:0x1", "3,address:0x2"], moves
 assert all("touch /tmp" not in str(c) for c in calls)
@@ -375,6 +423,18 @@ SHINDEX
     sleep 0.01
   done
   [[ -e $CAPTURE_INDEX_DONE ]] || fail "the background indexer finishes"
+  # Tiny runs no notification server, but a saved capture is still indexed.
+  rm -f "$CAPTURE_INDEX_ARGS" "$CAPTURE_INDEX_DONE"
+  touch "${XDG_RUNTIME_DIR:?}/omarchy-tiny"
+  PATH="$capture_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-capture-screenshot" fullscreen save
+  for (( attempt=0; attempt<300; attempt++ )); do
+    [[ -s $CAPTURE_INDEX_ARGS ]] && break
+    sleep 0.01
+  done
+  mapfile -d '' -t indexed <"$CAPTURE_INDEX_ARGS"
+  [[ ${indexed[*]} == "index --path $CAPTURE_OUTPUT" ]] || fail "tiny sessions still index the saved image" "${indexed[*]}"
+  rm -f "${XDG_RUNTIME_DIR:?}/omarchy-tiny"
+  touch "$CAPTURE_INDEX_RELEASE"
   pass "capture indexes only its saved file and returns before indexing finishes"
 )
 
@@ -382,7 +442,7 @@ SHINDEX
   jupyter_bin=$(mktemp -d)
   trap 'rm -rf "$jupyter_bin"' EXIT
   export OMARCHY_ML_PYTORCH="$jupyter_bin/venv" JUPYTER_TEST_STARTED="$jupyter_bin/started"
-  export JUPYTER_TEST_OPENS="$jupyter_bin/opens" JUPYTER_TEST_STARTS="$jupyter_bin/starts"
+  export JUPYTER_TEST_OPENS="$jupyter_bin/opens" JUPYTER_TEST_STARTS="$jupyter_bin/starts" JUPYTER_TEST_TOKEN="$jupyter_bin/token"
   mkdir -p "$OMARCHY_ML_PYTORCH/bin" "$jupyter_bin/bin"
   cat >"$OMARCHY_ML_PYTORCH/bin/python" <<'SHJUP'
 #!/bin/bash
@@ -395,7 +455,13 @@ case "$*" in
   '-m jupyter lab '*)
     printf 'start\n' >>"$JUPYTER_TEST_STARTS"
     touch "$JUPYTER_TEST_STARTED"
-    printf 'http://127.0.0.1:8888/lab?token=saved-server-token\n'
+    for arg in "$@"; do
+      case $arg in
+        --ServerApp.token=*) printf '%s' "${arg#--ServerApp.token=}" >"$JUPYTER_TEST_TOKEN" ;;
+      esac
+    done
+    # Jupyter masks the configured token in the URLs it prints.
+    printf 'http://127.0.0.1:8888/lab?token=...\n'
     ;;
 esac
 SHJUP
@@ -403,9 +469,10 @@ SHJUP
   printf '#!/bin/bash\nexit 0\n' >"$jupyter_bin/bin/omarchy-notification-send"
   chmod +x "$OMARCHY_ML_PYTORCH/bin/python" "$jupyter_bin/bin/"*
   PATH="$jupyter_bin/bin:$PATH" "$ROOT/bin/omarchy-launch-jupyter"
+  first_token=$(<"$JUPYTER_TEST_TOKEN")
   PATH="$jupyter_bin/bin:$PATH" "$ROOT/bin/omarchy-launch-jupyter"
   [[ $(cat "$JUPYTER_TEST_STARTS") == "start" ]] || fail "reopening Jupyter reuses its running server"
-  expected=$'http://127.0.0.1:8888/lab?token=saved-server-token\nhttp://127.0.0.1:8888/lab?token=saved-server-token'
+  expected=$'http://127.0.0.1:8888/lab?token='"$first_token"$'\nhttp://127.0.0.1:8888/lab?token=saved-server-token'
   [[ $(cat "$JUPYTER_TEST_OPENS") == "$expected" ]] || fail "the actual server URL is opened both times" "$(cat "$JUPYTER_TEST_OPENS")"
   [[ $(stat -c %a "$XDG_STATE_HOME/omarchy/ml/jupyter.url") == "600" ]] || fail "the saved server URL is private"
   pass "Jupyter opens the actual server URL and reuses its credential"
@@ -442,7 +509,8 @@ write_note m2 Mail "inbox" "b"
 "$ROOT/bin/omarchy-ml-notify-fold" rule drop mail >/dev/null
 
 digest=$("$ROOT/bin/omarchy-ml-notify-fold" "$notify_dir")
-[[ $digest == "2 messages from #ops, 2 discord messages" ]] ||
+expected_digest="$(i18n_count 2 ml.messagesFrom "#ops"), 2 discord messages"
+[[ $digest == "$expected_digest" ]] ||
   fail "a group you add is folded and a group you drop is not" "$digest"
 
 history="$HOME/.local/state/omarchy/notifications/history.json"
@@ -453,7 +521,8 @@ jq -s '.' "$notify_dir"/*.json >"$history"
 
 "$ROOT/bin/omarchy-ml-notify-fold" rule enable mail >/dev/null
 digest=$("$ROOT/bin/omarchy-ml-notify-fold" "$notify_dir")
-[[ $digest == "2 emails, 2 messages from #ops, 2 discord messages" ]] ||
+expected_digest="$(i18n_count 2 ml.emails), $(i18n_count 2 ml.messagesFrom "#ops"), 2 discord messages"
+[[ $digest == "$expected_digest" ]] ||
   fail "enabling a built-in group folds it again" "$digest"
 pass "notification fold groups are yours to add and drop"
 
@@ -463,10 +532,40 @@ for reserved in ci mail chat other; do
   fi
 done
 printf '%s' "$(cat "$history")" | "$ROOT/bin/omarchy-ml-notify-fold" --history-json >"$test_tmp/replayed.json"
-jq -e 'any(.[]; .summary == "2 discord messages") and any(.[]; .summary == "2 emails") and any(.[]; .summary == "2 messages")' "$test_tmp/replayed.json" >/dev/null || fail "history replay uses the same custom groups"
+expected_emails=$(i18n_count 2 ml.emails)
+expected_messages=$(i18n_count 2 ml.messages)
+jq -e --arg emails "$expected_emails" --arg messages "$expected_messages" \
+  'any(.[]; .summary == "2 discord messages") and any(.[]; .summary == $emails) and any(.[]; .summary == $messages)' \
+  "$test_tmp/replayed.json" >/dev/null || fail "history replay uses the same custom groups"
 "$ROOT/bin/omarchy-ml-notify-fold" rule drop mail >/dev/null
 printf '%s' "$(cat "$history")" | "$ROOT/bin/omarchy-ml-notify-fold" --history-json >"$test_tmp/replayed.json"
 jq -e '([.[] | select(.app == "Mail")] | length) == 2 and any(.[]; .summary == "2 discord messages")' "$test_tmp/replayed.json" >/dev/null || fail "disabled groups retain their original history entries"
 pass "history replay honors saved custom groups and disabled defaults"
+
+# A failure on its own is not a build: unrelated errors keep their cards.
+write_note b1 DejaDup "Backup failed" "home"
+write_note b2 DejaDup "Backup failed" "root"
+digest=$("$ROOT/bin/omarchy-ml-notify-fold" "$notify_dir")
+[[ $digest != *"failed build"* ]] || fail "failures outside CI are not folded into builds" "$digest"
+pass "only build-like failures fold into the CI group"
+
+# A word starting with a non-word character, like a #channel, still matches.
+"$ROOT/bin/omarchy-ml-notify-fold" rule add ops --words "#ops" --label "ops messages" >/dev/null
+digest=$("$ROOT/bin/omarchy-ml-notify-fold" "$notify_dir")
+[[ $digest == *"2 ops messages" ]] || fail "a channel word like #ops matches its group" "$digest"
+pass "channel words match their notifications"
+
+# A summary of critical alerts keeps their urgency, so it does not expire.
+printf '%s' '[{"app":"GitHub","summary":"build failed","body":"main","urgency":2,"timestamp":1},{"app":"GitHub","summary":"build failed","body":"api","urgency":2,"timestamp":2}]' \
+  | "$ROOT/bin/omarchy-ml-notify-fold" --history-json >"$test_tmp/critical.json"
+jq -e 'any(.[]; .app == "omarchy-ml-digest" and .urgency == 2)' "$test_tmp/critical.json" >/dev/null ||
+  fail "a summary of critical alerts keeps their urgency"
+
+# Two folded groups replay as two separate summaries, each its own card.
+printf '%s' "$(jq -s '.' "$notify_dir"/d1.json "$notify_dir"/d2.json "$notify_dir"/s1.json "$notify_dir"/s2.json)" \
+  | "$ROOT/bin/omarchy-ml-notify-fold" --history-json >"$test_tmp/two-groups.json"
+jq -e '[.[] | select(.app == "omarchy-ml-digest")] | length == 2' "$test_tmp/two-groups.json" >/dev/null ||
+  fail "two folded groups replay as two separate summaries"
+pass "history replay keeps summaries separate and critical"
 
 )

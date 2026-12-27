@@ -19,7 +19,9 @@ busy() {
   if omarchy-cmd-present rocm-smi; then
     local apps
     apps=$(rocm-smi --showpids 2>/dev/null || true)
-    [[ $apps == *PID* ]]
+    # "No KFD PIDs currently running" also contains PID, so a running compute
+    # process is a table row that starts with an actual process id.
+    grep -qE '^[[:space:]]*[0-9]+[[:space:]]' <<<"$apps"
     return
   fi
   return 1

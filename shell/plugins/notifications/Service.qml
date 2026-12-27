@@ -1587,6 +1587,11 @@ Item {
   function replayHistory() {
     if (historyFoldProcess.running) return
     var rows = currentHistory().slice(0, replayCount)
+    // The watcher only follows the file and its immediate parent, so on a
+    // fresh session neither existed when the shell started and the cached
+    // text is still empty after the first rule is saved. Read again before
+    // deciding there is nothing to fold with.
+    if (!historyFoldRules.text.trim()) historyFoldRules.reread()
     if (!rows.length || !historyFoldRules.text.trim()) {
       finishHistoryReplay("", rows)
     } else {

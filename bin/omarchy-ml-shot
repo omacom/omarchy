@@ -210,8 +210,13 @@ def search(query):
   best = None
   best_score = 0
   for row in load_rows():
+    path = str(row.get("path") or "")
+    # The index outlives its files: a deleted capture must not win, not even
+    # on a tie, where an earlier row would otherwise keep the result.
+    if not path or not os.path.isfile(path):
+      continue
     points = score(row, query)
-    if points > best_score:
+    if points > 0 and points >= best_score:
       best = row
       best_score = points
   if not best:

@@ -19,16 +19,25 @@ OLLAMA_MODELS=$root/models/ollama
 EOF
 }
 
-if [[ ! -d $root ]]; then
-  print_plan
+mount_help() {
   echo "Mount a second drive at $root, then run this again."
   echo "  sudo mkdir -p $root"
   echo "  sudo mount /dev/disk/by-label/data $root"
+  echo "  sudo chown \"$USER\" $root"
+  echo "Add the drive to /etc/fstab so it mounts on every boot, for example:"
+  echo "  LABEL=data $root ext4 defaults 0 2"
+  echo "Ollama's service only starts when $root is mounted at boot."
+}
+
+if [[ ! -d $root ]]; then
+  print_plan
+  mount_help
   exit 1
 fi
 
 if [[ $mode != "--print" && -z ${OMARCHY_OLLAMA_DROPIN:-} ]] && ! mountpoint -q "$root"; then
   echo "Mount the dataset drive at $root before moving caches." >&2
+  mount_help >&2
   exit 1
 fi
 
@@ -45,12 +54,15 @@ if [[ $root != /* || $root == *[!a-zA-Z0-9_./-]* ]]; then
   exit 1
 fi
 
-mkdir -p \
+if ! mkdir -p \
   "$root/huggingface/hub" \
   "$root/torch" \
   "$root/pip" \
   "$root/uv" \
-  "$root/models/ollama"
+  "$root/models/ollama"; then
+  echo "The mounted drive at $root is not writable by this user. Run: sudo chown \"$USER\" \"$root\"" >&2
+  exit 1
+fi
 
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/environment.d"
 mkdir -p "$config_dir"
@@ -71,3 +83,6 @@ else
 fi
 
 echo "Caches will use $root. Ollama reads $root/models/ollama after its service restarts."
+if ! id ollama >/dev/null 2>&1 && [[ -z ${OMARCHY_OLLAMA_DROPIN:-} ]]; then
+  echo "Ollama is not installed yet. Run this again after installing it so the service owns $root/models/ollama."
+fi

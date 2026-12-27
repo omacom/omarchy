@@ -31,4 +31,4 @@ install -Dm644 "$unit" "$dest"
 systemctl --user daemon-reload
 systemctl --user enable --now omarchy-ml-chat.service || true
 
-echo "Super + Alt + Shift + C opens the local chat."
+echo "Super + Ctrl + Q opens the local chat."

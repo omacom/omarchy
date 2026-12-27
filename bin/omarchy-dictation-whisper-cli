@@ -79,15 +79,20 @@ stop_recording() {
     echo "Whisper model is missing. Install it from Setup > Defaults > Dictation." >&2
     exit 1
   fi
-  whisper-cli -m "$model" -f "$runtime/dictate.wav" -nt -np -otxt >/dev/null
-  if [[ ! -s $runtime/dictate.wav.txt ]]; then
-    rm -f "$runtime/dictate.wav" "$runtime/dictate.wav.txt"
+  # Transcribe under a take-private name: a new recording can start while
+  # whisper reads the previous take, and the shared name would let either
+  # take delete or overwrite the other.
+  local take="$runtime/dictate.$$.wav"
+  mv -f "$runtime/dictate.wav" "$take"
+  whisper-cli -m "$model" -f "$take" -nt -np -otxt >/dev/null
+  if [[ ! -s "$take.txt" ]]; then
+    rm -f "$take" "$take.txt"
     exit 0
   fi
   local text
-  text=$(tr '\n' ' ' < "$runtime/dictate.wav.txt")
+  text=$(tr '\n' ' ' < "$take.txt")
   text=${text%" "}
-  rm -f "$runtime/dictate.wav" "$runtime/dictate.wav.txt"
+  rm -f "$take" "$take.txt"
   [[ -n $text ]] || exit 0
   wtype -- "$text"
 }

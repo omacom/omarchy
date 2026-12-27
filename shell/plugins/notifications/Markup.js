@@ -142,6 +142,9 @@ function regroup(row) {
   var app = String(row.app || "")
   var source = String(row.source || "")
   if (app === "omarchy-action" || app === "notify-send") return "toast:" + String(row.key || "")
+  // Each folded digest is its own summary: two groups replayed together must
+  // not collapse into one deck that hides the second summary.
+  if (app === "omarchy-ml-digest") return "toast:" + String(row.key || "")
   if (isBrowser(app) && source && source !== app && hostname(source)) return "web:" + hostname(source)
   return "app:" + slug(app)
 }
