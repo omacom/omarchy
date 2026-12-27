@@ -120,13 +120,14 @@ count_same_usb_key() {
 }
 
 # Adds the CUPS queue for a USB printer once its driver is installed, with the
-# driver that names its maker and model. When several installed drivers name it,
-# the user picks, with those from the packages just chosen first. Falls back to
-# Print Settings, where the user picks, whenever the match is not certain.
+# driver that names its maker and whole model. When several installed drivers
+# could fit, or the only one names just part of the model, the user picks, with
+# those from the packages just chosen first. Falls back to Print Settings, where
+# the user picks, whenever there is no match.
 # add_printer_queue <device-json> [<chosen-package>...]
 add_printer_queue() {
   local device=$1 key serial name path ieee_make="" ieee_model="" ieee_pair=""
-  local dev_make model uri="" ppd="" line pkg same_key_count=1
+  local dev_make model full_model="" uri="" ppd="" line pkg same_key_count=1
   local matched_uris=() drivers=() preferred=() others=() labels=() choice i
   shift
   key=$(jq -r .key <<<"$device")
@@ -148,13 +149,21 @@ add_printer_queue() {
   # L380 Series" -> L380, "HP LaserJet MFP M28w" -> M28w. Prefer IEEE 1284 MDL
   # when present (since USB descriptors can say "USB Printing Support"), falling
   # back to the descriptor name. A name without a digit is too vague to pick a
-  # driver by.
+  # driver by. The full model comes from the same source, to check a lone match.
   model=""
   if [[ -n $ieee_model ]]; then
+    full_model=$ieee_model
     model=$(awk '{for (i = 1; i <= NF; i++) if ($i ~ /[0-9]/) { print $i; exit }}' <<<"$(normalize_cups_model "$ieee_make" "$ieee_model")")
   fi
   if [[ -z $model ]]; then
-    model=$(awk '{for (i = 2; i <= NF; i++) if ($i ~ /[0-9]/) { print $i; exit }}' <<<"$name")
+    full_model=""
+    if [[ -n $path ]]; then
+      full_model=$(read_usb_attr "$path/product")
+    fi
+    if [[ -z $full_model ]]; then
+      full_model=$name
+    fi
+    model=$(awk '{for (i = 1; i <= NF; i++) if ($i ~ /[0-9]/) { print $i; exit }}' <<<"$(normalize_cups_model "$dev_make" "$full_model")")
   fi
 
   if [[ -n $serial && -n $path ]]; then
@@ -173,7 +182,7 @@ add_printer_queue() {
     fi
   fi
 
-  if [[ -n $dev_make && -n $model ]]; then
+  if [[ -n $uri && -n $dev_make && -n $model ]]; then
     while IFS= read -r line; do
       lpinfo_driver_matches "$line" "$dev_make" "$model" || continue
       for pkg in "$@"; do
@@ -187,13 +196,13 @@ add_printer_queue() {
     drivers=("${preferred[@]}" "${others[@]}")
   fi
 
-  if ((${#drivers[@]} == 1)); then
+  if ((${#drivers[@]} == 1)) && lpinfo_driver_matches_full_model "${drivers[0]}" "$dev_make" "$full_model"; then
     ppd=${drivers[0]%% *}
-  elif ((${#drivers[@]} > 1)); then
+  elif ((${#drivers[@]} >= 1)); then
     for i in "${!drivers[@]}"; do
       labels+=("$((i + 1)). ${drivers[$i]#* }")
     done
-    choice=$(gum choose --header "Which driver for $name?" "${labels[@]}") || choice=""
+    choice=$(gum choose --header "Which driver for $name?" "${labels[@]}" "Open Print Settings") || choice=""
     if [[ $choice =~ ^([0-9]+)\. ]]; then
       ppd=${drivers[$((BASH_REMATCH[1] - 1))]%% *}
     fi

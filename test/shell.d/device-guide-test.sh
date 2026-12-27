@@ -1171,6 +1171,7 @@ SH
 chmod +x "$stub_bin/lpinfo"
 
 # set_up_driver <vendor-id> <manufacturer> <product> <usb-uri> <option> <lpinfo -m line>...
+# DRIVER_CHOICE answers the driver menu, for the cases that open it.
 set_up_driver() {
   local vendor=$1 manufacturer=$2 product=$3 uri=$4 option=$5 saved_sys=$sys
   shift 5
@@ -1184,7 +1185,7 @@ set_up_driver() {
   : >"$INSTALL_LOG"
   : >"$QUEUES"
   : >"$GUM_LOG"
-  printf '%s\n' "Install and set up" "$option" >"$GUM_ANSWERS"
+  printf '%s\n' "Install and set up" "$option" ${DRIVER_CHOICE:+"$DRIVER_CHOICE"} >"$GUM_ANSWERS"
   driver_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
     HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
     INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
@@ -1231,6 +1232,29 @@ set_up_driver 04b8 "SEIKO EPSON" "L380 Series" "usb://EPSON/L380%20Series" "Gute
 expect_driver "gutenprint.5.3://escp2-l380/expert" "an Epson driver matches a SEIKO EPSON printer"
 pass "driver matching knows the longer names of a maker"
 
+# A lone driver that shares only the number may be for another printer, so it is
+# offered instead of picked, next to a way out.
+deskjet_5="drv:///hp/hpcups.drv/hp-deskjet_5.ppd HP DeskJet 5, hpcups 3.24"
+DRIVER_CHOICE="Open Print Settings" \
+  set_up_driver 03f0 "Hewlett-Packard" "HP LaserJet 5" "usb://HP/LaserJet%205" "$hplip" "$deskjet_5"
+expect_print_settings "a lone HP DeskJet 5 driver is not picked for an HP LaserJet 5"
+[[ $(grep -Fx -A1 "1. HP DeskJet 5, hpcups 3.24" "$GUM_LOG") == $'1. HP DeskJet 5, hpcups 3.24\nOpen Print Settings' ]] ||
+  fail "a lone driver for part of the model is offered next to Print Settings" "$(cat "$GUM_LOG")"
+DRIVER_CHOICE="1. HP DeskJet 5, hpcups 3.24" \
+  set_up_driver 03f0 "Hewlett-Packard" "HP LaserJet 5" "usb://HP/LaserJet%205" "$hplip" "$deskjet_5"
+expect_driver "drv:///hp/hpcups.drv/hp-deskjet_5.ppd" "a lone driver for part of the model can still be chosen"
+set_up_driver 03f0 "Hewlett-Packard" "HP LaserJet 5" "usb://HP/LaserJet%206" "$hplip" "$deskjet_5"
+expect_print_settings "without the printer's own URI no queue is added"
+grep -Fq "HP DeskJet 5" "$GUM_LOG" &&
+  fail "without the printer's own URI no driver is asked for" "$(cat "$GUM_LOG")"
+set_up_driver 03f0 "Hewlett-Packard" "HP LaserJet 5" "usb://HP/LaserJet%205" "$hplip" \
+  "drv:///hp/hpcups.drv/hp-laserjet_5.ppd HP LaserJet 5, hpcups 3.24"
+expect_driver "drv:///hp/hpcups.drv/hp-laserjet_5.ppd" "a lone driver for the whole model is picked"
+set_up_driver 04b8 "EPSON" "L380 Series" "usb://EPSON/L380%20Series" "Epson ESC/P-R driver (AUR)" \
+  "lsb/usr/escpr/Epson-L380.ppd Epson L380 Series - epson-inkjet-printer-escpr"
+expect_driver "lsb/usr/escpr/Epson-L380.ppd" "a lone Epson driver for the whole series is picked"
+pass "a lone driver is picked only when it names the whole model"
+
 # Cases the wizard would need a device and a driver package each to reach.
 matches_driver() {
   bash -uo pipefail -c 'source "$1"; shift; lpinfo_driver_matches "$@"' _ "$ROOT/install/helpers/device-guide.sh" "$@"
@@ -1246,6 +1270,34 @@ matches_driver "a.ppd Canon TS Series Ver.5.90" "Canon" "5" &&
 matches_driver "a.ppd HP LaserJet 5" "" "5" &&
   fail "without a maker no driver matches"
 pass "driver descriptions are read by maker, model and driver suffix"
+
+# expect_full_model <yes|no> <driver description> <maker> <model>
+expect_full_model() {
+  local matched=no
+  if bash -uo pipefail -c 'source "$1"; shift; lpinfo_driver_matches_full_model "$@"' _ \
+    "$ROOT/install/helpers/device-guide.sh" "a.ppd $2" "$3" "$4"; then
+    matched=yes
+  fi
+  [[ $matched == "$1" ]] || fail "'$2' names the whole model of '$3' '$4': $1" "got $matched"
+}
+expect_full_model yes "HP LaserJet 5, hpcups 3.24" "HP" "HP LaserJet 5"
+expect_full_model yes "Epson L380 Series - epson-inkjet-printer-escpr" "EPSON" "L380 Series"
+expect_full_model yes "Epson L380 - CUPS+Gutenprint v5.3.5" "SEIKO EPSON" "EPSON L380 Series"
+expect_full_model yes "HP DeskJet 2700 Series, hpcups 3.24" "HP" "DeskJet 2700"
+expect_full_model yes "HP DeskJet 2700+ Series, hpcups 3.24" "HP" "DeskJet 2700+"
+expect_full_model yes "Brother HL-L2350DW" "Brother" "HL L2350DW series"
+expect_full_model yes "Brother HL L2350DW" "Brother" "HL-L2350DW"
+expect_full_model yes "HP LaserJet Professional P1102, hpcups 3.24" "Hewlett-Packard" "HP LaserJet Professional P1102"
+expect_full_model yes "HP LaserJet Professional P1102, hpcups 3.24" "HP" "Hewlett-Packard HP LaserJet Professional P1102"
+expect_full_model no "HP DeskJet 1010, hpcups 3.24" "HP" "LaserJet 1010"
+expect_full_model no "HP Color LaserJet 5, hpcups 3.24" "HP" "LaserJet 5"
+expect_full_model no "HP LaserJet 5000, hpcups 3.24" "HP" "LaserJet 5"
+expect_full_model no "HP LaserJet 5L, hpcups 3.24" "HP" "LaserJet 5"
+expect_full_model no "HP DeskJet 2700+, hpcups 3.24" "HP" "DeskJet 2700"
+expect_full_model no "Brother LaserJet 5" "HP" "LaserJet 5"
+expect_full_model no "HP LaserJet 5" "HP" ""
+expect_full_model no "HP LaserJet Series" "HP" "LaserJet Series"
+pass "a driver names the whole model only when maker, family and number agree"
 
 # HPLIP queues (hp:/usb/<Model_With_Underscores>?serial=...) count as ready
 # when both serial and normalized model match, while rejecting wrong models,

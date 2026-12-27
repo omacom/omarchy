@@ -122,32 +122,73 @@ cups_make_model_matches() {
   [[ -n $n_umodel && $n_umodel == "$n_dmodel" ]]
 }
 
-# lpinfo_driver_matches <lpinfo -m line> <device-make> <model>
-# Whether a "<ppd-uri> <description>" line describes a driver for this maker's
-# model. Only the description's maker and model count: the URI and the driver's
-# name and version hold digits too, so "5" would match any Gutenprint v5.3.5.
-lpinfo_driver_matches() {
+# Lowercase words with hyphens and underscores read as spaces, since makers and
+# drivers write the same model as "HL-L2350DW", "HL L2350DW" or "HL_L2350DW".
+fold_cups_words() {
   local LC_ALL=C
-  local line=$1 dev_make=$2 model=${3,,} desc vendor drv_make n_dev_make REPLY
+  local text=${1,,}
   local words=()
-  [[ $line == *" "* && -n $dev_make && -n $model ]] || return 1
+  text=${text//[-_]/ }
+  read -ra words <<<"$text"
+  local IFS=" "
+  printf '%s' "${words[*]}"
+}
+
+# normalize_cups_full_model <maker> <model>
+# The whole model, folded, without the maker's names in front, which some
+# devices repeat ("Hewlett-Packard HP LaserJet 5"), or "series" at the end.
+normalize_cups_full_model() {
+  local LC_ALL=C
+  local raw_make norm_make model previous="" REPLY
+  raw_make=$(fold_cups_words "$1")
+  norm_make=$(normalize_cups_make "$1")
+  model=$(fold_cups_words "$2")
+
+  while [[ $model != "$previous" ]]; do
+    previous=$model
+    find_cups_make_alias "$model"
+    if [[ -n $REPLY && ${cups_make_aliases[$REPLY]} == "$norm_make" ]]; then
+      model=${model#"$REPLY "}
+    elif [[ -n $raw_make && $model == "$raw_make "* ]]; then
+      model=${model#"$raw_make "}
+    elif [[ -n $norm_make && $model == "$norm_make "* ]]; then
+      model=${model#"$norm_make "}
+    fi
+  done
+  while [[ $model == *" series" ]]; do
+    model=${model%" series"}
+  done
+  printf '%s' "$model"
+}
+
+# split_lpinfo_driver <lpinfo -m line> <device-make>
+# Sets REPLY_MAKE and REPLY_MODEL to the maker and model that a "<ppd-uri>
+# <description>" line names, in lowercase. The URI and the driver's name and
+# version are dropped: they hold digits too, so "5" would match any Gutenprint
+# v5.3.5. Variables rather than output, to spare each driver a subshell.
+split_lpinfo_driver() {
+  local LC_ALL=C
+  local line=$1 dev_make=${2,,} desc REPLY
+  local words=()
+  REPLY_MAKE=""
+  REPLY_MODEL=""
+  [[ $line == *" "* ]] || return 1
 
   read -ra words <<<"${line#* }"
   local IFS=" "
   desc=${words[*],,}
-  [[ $desc == *"$model"* ]] || return 1
 
   # The maker comes off first, since its name can hold a comma ("Lexmark
   # International, Inc."). The device's own covers other makers of two words.
   find_cups_make_alias "$desc"
   if [[ -n $REPLY ]]; then
-    vendor=$REPLY
-  elif [[ $desc == "${dev_make,,} "* ]]; then
-    vendor=${dev_make,,}
+    REPLY_MAKE=$REPLY
+  elif [[ -n $dev_make && $desc == "$dev_make "* ]]; then
+    REPLY_MAKE=$dev_make
   else
-    vendor=${desc%% *}
+    REPLY_MAKE=${desc%% *}
   fi
-  desc=${desc#"$vendor"}
+  desc=${desc#"$REPLY_MAKE"}
   desc=${desc# }
 
   desc=${desc%% - cups+gutenprint*}
@@ -158,13 +199,52 @@ lpinfo_driver_matches() {
   if [[ $desc =~ ^(.*)\ v(er)?\.?\ ?[0-9]+(\.[0-9]+)+$ ]]; then
     desc=${BASH_REMATCH[1]}
   fi
-  # Quoted, the model is literal whatever it holds. This comes before the maker,
-  # which takes subshells, so the thousands of other lines cost none.
-  [[ $desc =~ (^|[^[:alnum:]])"$model"([^[:alnum:]]|$) ]] || return 1
+  REPLY_MODEL=$desc
+}
 
-  drv_make=$(normalize_cups_make "$vendor")
+# lpinfo_driver_matches <lpinfo -m line> <device-make> <model>
+# Whether a driver line is for this maker and has the one-word <model> anywhere
+# in its model. Enough to offer the driver, not to pick it: a DeskJet 5 driver
+# matches a LaserJet 5.
+lpinfo_driver_matches() {
+  local LC_ALL=C
+  local line=$1 dev_make=$2 model=${3,,} drv_make n_dev_make REPLY_MAKE REPLY_MODEL
+  [[ -n $dev_make && -n $model ]] || return 1
+  # Rules out most of the thousands of installed drivers before any parsing.
+  [[ ${line,,} == *"$model"* ]] || return 1
+  split_lpinfo_driver "$line" "$dev_make" || return 1
+
+  # Quoted, the model is literal whatever it holds. This comes before the maker,
+  # which takes subshells, so lines for other models cost none.
+  [[ $REPLY_MODEL =~ (^|[^[:alnum:]])"$model"([^[:alnum:]]|$) ]] || return 1
+
+  drv_make=$(normalize_cups_make "$REPLY_MAKE")
   n_dev_make=$(normalize_cups_make "$dev_make")
   [[ -n $drv_make && $drv_make == "$n_dev_make" ]]
+}
+
+# lpinfo_driver_matches_full_model <lpinfo -m line> <device-make> <raw-model>
+# Whether a driver line names this maker's whole model, so that it can be used
+# without asking.
+lpinfo_driver_matches_full_model() {
+  local LC_ALL=C
+  local line=$1 dev_make=$2 raw_model=$3 drv_make n_dev_make full_model desc
+  local REPLY_MAKE REPLY_MODEL
+  split_lpinfo_driver "$line" "$dev_make" || return 1
+
+  drv_make=$(normalize_cups_make "$REPLY_MAKE")
+  n_dev_make=$(normalize_cups_make "$dev_make")
+  [[ -n $drv_make && $drv_make == "$n_dev_make" ]] || return 1
+
+  full_model=$(normalize_cups_full_model "$dev_make" "$raw_model")
+  [[ $full_model == *[0-9]* ]] || return 1
+
+  desc=$(fold_cups_words "$REPLY_MODEL")
+  while [[ $desc == *" series" ]]; do
+    desc=${desc%" series"}
+  done
+  # A plus is part of the model: a DeskJet 2700+ is not a DeskJet 2700.
+  [[ $desc =~ ^"$full_model"([^[:alnum:]+]|$) ]]
 }
 
 read_ieee1284_make_model() {
