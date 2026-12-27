@@ -397,6 +397,12 @@ grep -qxF "text/plain=omarchy-launch-editor.desktop" "$mimeapps" || fail "the mi
 grep -qxF "text/xml=omarchy-launch-editor.desktop" "$mimeapps" || fail "the migration replaces Plain, the newer default"
 grep -qxF "text/x-tex=code.desktop" "$mimeapps" || fail "the migration keeps a type the user chose"
 ! grep -qxF "text/x-tex=omarchy-launch-editor.desktop" "$mimeapps" || fail "the migration doesn't add a second default for a chosen type"
+printf '[Default Applications]\ntext/plain=\ntext/css=;\ntext/x-tex=;code.desktop\n' >"$mimeapps"
+omarchy-cmd-editor-mimetypes --unless-chosen
+grep -qxF "text/plain=omarchy-launch-editor.desktop" "$mimeapps" || fail "the migration replaces an empty default"
+grep -qxF "text/css=omarchy-launch-editor.desktop" "$mimeapps" || fail "the migration replaces a semicolon-only default"
+grep -qxF "text/x-tex=;code.desktop" "$mimeapps" || fail "the migration keeps a choice after a leading semicolon"
+! grep -qxF "text/x-tex=omarchy-launch-editor.desktop" "$mimeapps" || fail "the migration adds no handler over that choice"
 printf '[Default Applications]\ntext/plain=vscodium-electron.desktop\n' >"$mimeapps"
 omarchy-cmd-editor-mimetypes --unless-chosen
 grep -qxF "text/plain=omarchy-launch-editor.desktop" "$mimeapps" || fail "the migration replaces a choice whose app is gone"
