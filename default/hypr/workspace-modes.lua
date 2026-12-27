@@ -419,11 +419,13 @@ local function coord(value, key, index)
   return value[key] or value[index]
 end
 
-fit_floating_window = function(window)
+-- The monitor is passed in when the window is on its way to one, since the
+-- window's own report can still name the monitor it left.
+fit_floating_window = function(window, monitor)
   if not window or not window.floating or (window.fullscreen or 0) ~= 0 then
     return
   end
-  local monitor = window.monitor
+  monitor = monitor or window.monitor
   if not monitor or not monitor.width then
     return
   end
@@ -476,11 +478,10 @@ hl.on("workspace.move_to_monitor", function(workspace, monitor)
     if not id then
       return
     end
+    -- The windows come back as read-only HL.Window userdata, so the monitor
+    -- they landed on is handed to the fit rather than written onto them.
     for _, window in ipairs(hl.get_workspace_windows(tostring(id))) do
-      if monitor then
-        window.monitor = monitor
-      end
-      fit_floating_window(window)
+      fit_floating_window(window, monitor)
     end
   end, { type = "oneshot", timeout = 1 })
 end)
@@ -653,17 +654,13 @@ end
 -- now stand: moving the default away from floating has to give back what it
 -- floated, even though nothing names those workspaces any more.
 function M.apply()
-  -- A default that no longer floats can leave no saved mode at all to start the
-  -- watchers, while the windows it floated still carry its tags.
-  local leftovers = #hl.get_windows({ tag = FLOATED_TAG }) > 0 or #hl.get_windows({ tag = WORKSPACE_TAG }) > 0
+  -- The watchers run even when nothing floats: a window floated on its own
+  -- account and carried to a shorter monitor still has to be fitted, and a
+  -- default that no longer floats can leave no saved mode at all while the
+  -- windows it floated still carry its tags.
+  watch()
 
-  if anything_floats() or leftovers then
-    watch()
-  end
-
-  if watching then
-    arrange(hl.get_windows())
-  end
+  arrange(hl.get_windows())
 
   if anything_floats() then
     set_up_floating()
