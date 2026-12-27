@@ -76,10 +76,7 @@ The router checks the command's `args` metadata on a bare invocation. A top-leve
 
 Dispatch is `exec`: the router process is replaced, the binary sees only the leftover arguments, and the exit code is the binary's own. The router itself exits 127 for unknown routes or missing binaries, and 1 for a bare command missing its required arguments, after showing its help. A bare group showing its help, and an explicit `--help`, exit 0.
 
-When nothing resolves, the router tries a prefix listing — `omarchy hw asus`
-prints every command whose usage starts with that prefix — and otherwise
-errors with a "did you mean" suggestion (a known route extending the first
-word) and a pointer to `omarchy commands --all`.
+When nothing resolves, the router tries a prefix listing — `omarchy hw asus` prints every command whose usage starts with that prefix — and otherwise errors with an optional "did you mean" suggestion (completing the current word when a known route extends the full input) and a pointer to `omarchy commands --all`.
 
 ## Groups and the top-level listing
 
