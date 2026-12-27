@@ -52,7 +52,7 @@ AC_LATENCY_US=15000
 BATTERY_LATENCY_US=100000
 
 desired_latency() {
-  local has_battery=0 ac_online=0 ps type scope
+  local has_battery=0 ac_online=0 ps type scope online
 
   shopt -s nullglob
   for ps in "$power_supply_path"/*; do
@@ -65,8 +65,11 @@ desired_latency() {
     if [[ $type == "Battery" ]]; then
       has_battery=1
     elif [[ $type == "Mains" || $type == USB* ]]; then
-      if [[ -r $ps/online && $(<"$ps/online") == "1" ]]; then
-        ac_online=1
+      if [[ -r $ps/online ]]; then
+        online=$(<"$ps/online")
+        if [[ $online =~ ^[0-9]+$ ]] && (( 10#$online > 0 )); then
+          ac_online=1
+        fi
       fi
     fi
   done

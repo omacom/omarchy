@@ -154,7 +154,25 @@ if run_nvme_apst "$case_dir" bogus 2>/dev/null ||
 fi
 pass "single-device targeting and argument validation work"
 
-# 9. udev rule parses cleanly with udevadm verify.
+# 9. USB-PD PPS charging (online=2) caps at 15000; unplugging restores 100000,
+#    and a Device-scoped USB supply with online=2 does not count as AC.
+case_dir="$test_tmp/usb-pd-pps"
+mkdir -p "$case_dir/nvme" "$case_dir/ps" "$case_dir/modules"
+add_nvme_ctrl "$case_dir" nvme0 100000
+add_power_supply "$case_dir" BAT0 Battery
+add_power_supply "$case_dir" tcpm-port0 USB_PD 2 System
+set_default_ps_latency "$case_dir" 100000
+run_nvme_apst "$case_dir" auto
+[[ $(read_qos "$case_dir" nvme0) == "15000" ]] ||
+  fail "USB-PD PPS charging (online=2) caps NVMe APST at 15000" "$(read_qos "$case_dir" nvme0)"
+printf '0\n' >"$case_dir/ps/tcpm-port0/online"
+add_power_supply "$case_dir" accessory-usb USB 2 Device
+run_nvme_apst "$case_dir" auto
+[[ $(read_qos "$case_dir" nvme0) == "100000" ]] ||
+  fail "unplugging USB-PD PPS restores 100000 even with Device-scoped online=2" "$(read_qos "$case_dir" nvme0)"
+pass "USB-PD PPS online=2 caps at 15000 and ignores Device-scoped supplies"
+
+# 10. udev rule parses cleanly with udevadm verify.
 udevadm verify "$ROOT/etc/udev/rules.d/60-omarchy-nvme-tuning.rules" >/dev/null ||
   fail "60-omarchy-nvme-tuning.rules failed udevadm verify"
 pass "60-omarchy-nvme-tuning.rules passes udevadm verify"
