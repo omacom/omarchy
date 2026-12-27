@@ -683,6 +683,17 @@ def connect_enterprise(
             ["nmcli", "--show-secrets", "-e", "no", "-g", "802-1x.identity,802-1x.password", "connection", "show", "uuid", saved_uuid],
             check=True,
         ).stdout.splitlines()
+        # Missing agent-owned/certificate secrets and whitespace values cannot
+        # be restored through this editor, so leave those profiles untouched.
+        try:
+            if len(previous) != 2:
+                raise UsageError("saved credentials are unavailable")
+            validate_secret("802-1x.identity", previous[0])
+            validate_secret("802-1x.password", previous[1])
+        except UsageError:
+            raise RuntimeError(
+                "Saved enterprise credentials cannot be safely restored; update this profile in NetworkManager."
+            ) from None
     add_cmd = [
         "nmcli",
         "connection",

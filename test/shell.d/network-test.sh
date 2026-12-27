@@ -397,9 +397,10 @@ if os.environ.get("TEST_NM_DOWN") == "1":
     sys.stderr.write("Error: NetworkManager is not running.\n")
     raise SystemExit(8)
 
-def read_s(name, default=""):
+def read_s(name, default="", *, strip=True):
     try:
-        return open(os.path.join(state, name), encoding="utf-8").read().strip()
+        value = open(os.path.join(state, name), encoding="utf-8").read()
+        return value.strip() if strip else value.removesuffix("\n")
     except OSError:
         return default
 
@@ -577,7 +578,8 @@ if stripped[:2] == ["connection", "show"]:
             print("a" if uid == "77777777-7777-7777-7777-777777777777" else "")
             raise SystemExit(0)
         if field == "802-1x.identity,802-1x.password":
-            print("saved-user\nsaved-secret")
+            print(read_s("eap_identity", "saved-user", strip=False))
+            print(read_s("eap_password", "saved-secret", strip=False))
             raise SystemExit(0)
         if field == "802-11-wireless-security.key-mgmt":
             print("wpa-eap" if uid.startswith("aaaaaaaa") else "wpa-psk")
@@ -631,6 +633,12 @@ if stripped[:2] == ["connection", "edit"]:
         if answer.lower() not in ("yes", "y"):
             sys.stderr.write("Saving the connection with 'autoconnect=yes' requires confirmation\n")
             raise SystemExit(1)
+    if stripped[-1] == "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" and "save" in lines:
+        for line in data.splitlines():
+            for prop, name in (("802-1x.identity", "eap_identity"), ("802-1x.password", "eap_password")):
+                prefix = f"set {prop} "
+                if line.startswith(prefix):
+                    write_s(name, line[len(prefix):])
     raise SystemExit(0)
 
 if stripped[:2] == ["connection", "add"]:
@@ -885,13 +893,31 @@ grep -q "set 802-1x.identity alice" "$NET_STATE_DIR/nmcli_stdin.log" || fail "id
 grep -q "set 802-1x.password eap-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "secret updated on the saved profile"
 (( $(grep -cx save "$NET_STATE_DIR/nmcli_stdin.log") == 1 )) || fail "save the enterprise identity and password together"
 
-: >"$NET_STATE_DIR/nmcli.log"
-status=0
-printf 'eap-secret\n' | TEST_SAVED_EAP=1 TEST_FAIL_UP=1 wifi_cli connect eduroam --identity alice --password-stdin >/dev/null 2>&1 || status=$?
-(( status == 1 )) || fail "failed saved enterprise reconnect should exit 1" "got $status"
-grep -q "connection delete uuid" "$NET_STATE_DIR/nmcli.log" && fail "a failed reconnect must keep the institutional profile"
-[[ $(grep "set 802-1x.password" "$NET_STATE_DIR/nmcli_stdin.log" | tail -1) == "set 802-1x.password saved-secret" ]] ||
-  fail "a failed reconnect restores the saved enterprise password"
+for credentials in stored missing-password missing-identity spaced-password spaced-identity; do
+  saved_identity=saved-user
+  saved_password=saved-secret
+  case $credentials in
+    missing-password) saved_password="" ;;
+    missing-identity) saved_identity="" ;;
+    spaced-password) saved_password=" saved-secret " ;;
+    spaced-identity) saved_identity=" saved-user " ;;
+  esac
+  printf '%s\n' "$saved_identity" >"$NET_STATE_DIR/eap_identity"
+  printf '%s\n' "$saved_password" >"$NET_STATE_DIR/eap_password"
+  : >"$NET_STATE_DIR/nmcli.log"
+  status=0
+  printf 'eap-secret\n' | TEST_SAVED_EAP=1 TEST_FAIL_UP=1 wifi_cli connect eduroam --identity alice --password-stdin >/dev/null 2>&1 || status=$?
+  (( status == 1 )) || fail "$credentials: failed saved enterprise reconnect exits 1" "got $status"
+  grep -q "connection delete uuid" "$NET_STATE_DIR/nmcli.log" && fail "$credentials: a failed reconnect keeps the institutional profile"
+  [[ $(<"$NET_STATE_DIR/eap_identity") == "$saved_identity" && $(<"$NET_STATE_DIR/eap_password") == "$saved_password" ]] ||
+    fail "$credentials: a failed reconnect preserves both saved enterprise credentials"
+  if [[ $credentials != "stored" ]]; then
+    if grep -qE 'connection (edit|up)' "$NET_STATE_DIR/nmcli.log"; then
+      fail "$credentials: unrestorable credentials are rejected before editing or activation"
+    fi
+  fi
+done
+pass "enterprise retry failures preserve both credentials, including missing and whitespace values"
 
 : >"$NET_STATE_DIR/nmcli.log"
 PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" TEST_SLEEP_UP=10 \
