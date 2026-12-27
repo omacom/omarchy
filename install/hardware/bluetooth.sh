@@ -10,8 +10,8 @@ if [[ -f /etc/bluetooth/main.conf ]] &&
   (
     target=$(readlink -f /etc/bluetooth/main.conf)
     target_dir=$(dirname -- "$target")
-    if [[ ! -w $target_dir || ! -w $target ]] || ! staged=$(mktemp "$target.XXXXXX" 2>/dev/null); then
-      echo "Skipping FastConnectable: $target is not writable" >&2
+    if mountpoint -q "$target" || [[ ! -w $target_dir || ! -w $target ]] || ! staged=$(mktemp "$target.XXXXXX" 2>/dev/null); then
+      echo "Skipping FastConnectable: cannot replace $target" >&2
       exit 0
     fi
     trap 'rm -f -- "$staged"' EXIT

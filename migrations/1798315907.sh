@@ -32,8 +32,8 @@ sudo true
 (
   target=$(readlink -f "$main_conf")
   target_dir=$(dirname -- "$target")
-  if ! sudo test -w "$target_dir" || ! sudo test -w "$target" || ! staged=$(sudo mktemp "$target.XXXXXX" 2>/dev/null); then
-    echo "Skipping FastConnectable: $target is not writable" >&2
+  if mountpoint -q "$target" || ! sudo test -w "$target_dir" || ! sudo test -w "$target" || ! staged=$(sudo mktemp "$target.XXXXXX" 2>/dev/null); then
+    echo "Skipping FastConnectable: cannot replace $target" >&2
     exit 0
   fi
   trap 'sudo rm -f -- "$staged"' EXIT
