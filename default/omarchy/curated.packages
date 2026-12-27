@@ -113,6 +113,7 @@ dropbox-cli
 libappindicator
 python-gpgme
 omazed
+vulkan-swrast
 wtype
 
 # Games: controllers and 32-bit graphics drivers
