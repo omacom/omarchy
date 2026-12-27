@@ -22,7 +22,7 @@ generate_video_thumbnail() {
 
   exec {lock_fd}>"$lock" || return
   flock -w 30 "$lock_fd" || return
-  rm -f "$thumbnail".*.jpg
+  rm -f "$thumbnail".*.jpg "$thumbnail".*.partial
 
   [[ -f $thumbnail ]] && return
 

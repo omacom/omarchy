@@ -185,8 +185,9 @@ generate_thumbnail() {
   flock -w 30 "$lock_fd" || return
 
   # A generator killed mid-write leaves its partial $thumbnail.<pid>.jpg
-  # behind. Only the lock holder writes these, so any found now are stale.
-  rm -f "$thumbnail".*.jpg
+  # behind, or the .partial the sandbox was copying it from. Only the lock
+  # holder writes these, so any found now are stale.
+  rm -f "$thumbnail".*.jpg "$thumbnail".*.partial
 
   [[ -f $thumbnail ]] && return
 

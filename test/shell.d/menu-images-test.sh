@@ -91,6 +91,7 @@ for image in "$images"/*; do
   live_lock="$cache_dir/$hash.jpg.lock"
 done
 printf 'partial' >"$stale_tmp"
+printf 'partial' >"$stale_tmp.4243.partial"
 
 cache_key=$(printf '%s' "$images" | md5sum | cut -d ' ' -f 1)
 printf '%s\t%s' "$images/one.png" "$cache_dir/missing.jpg" >"$cache_dir/$cache_key.rows"
@@ -106,7 +107,7 @@ PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
   fail "image menu rebuilds every row after cache invalidation"
 [[ $(head -n 1 "$cache_dir/$cache_key.signature") == "v4" ]] ||
   fail "image menu invalidates stale row caches"
-[[ ! -e $stale_tmp ]] ||
+[[ ! -e $stale_tmp && ! -e $stale_tmp.4243.partial ]] ||
   fail "image menu clears partial thumbnails left by killed generators"
 pass "image menu recovers stranded locks and stale rows"
 
