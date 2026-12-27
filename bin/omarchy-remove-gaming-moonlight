@@ -3,14 +3,4 @@
 # omarchy:summary=Remove the Moonlight game streaming client along with its paired hosts and settings.
 # omarchy:requires-sudo=true
 
-set -e
-
-echo "Removing Moonlight..."
-omarchy-pkg-drop moonlight-qt
-
-rm -rf \
-  "$HOME/.config/Moonlight Game Streaming Project" \
-  "$HOME/.cache/Moonlight Game Streaming Project"
-
-echo ""
-echo "Moonlight and its settings have been removed."
+exec "$(dirname -- "$0")/omarchy-app-catalog-run" remove gaming-moonlight "$@"
