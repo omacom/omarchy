@@ -204,6 +204,28 @@ func TestEveryoneHearsWhoJoined(t *testing.T) {
 		t.Fatalf("whoever logs in later never hears about it: %q", text)
 	}
 
+	// Each is told with the one that added it, and only once when the session ends halfway.
+	shed := Member{HostKey: key(4), Name: "shed", SSHUser: "dhh", AddedBy: key(1)}
+	barn := Member{HostKey: key(5), Name: "barn", SSHUser: "dhh", AddedBy: key(3)}
+	os.WriteFile(bin+"/omarchy-notification-send", []byte("#!/bin/sh\n[ ! -e "+said+" ] || exit 1\n"+send), 0o755)
+	text := hear(1, desk, cellar, attic, shed, barn)
+	os.WriteFile(bin+"/omarchy-notification-send", []byte(send), 0o755)
+	text += hear(1, desk, cellar, attic, shed, barn)
+	if strings.Count(text, "\n") != 2 || !strings.Contains(text, "circle.joinedBy desk circle.joined shed --exec") ||
+		!strings.Contains(text, "circle.joinedBy cellar circle.joined barn --exec") {
+		t.Fatalf("each machine isn't told once with the one that added it: %q", text)
+	}
+
+	// The desk added this machine, which hears it from the cellar. Then the barn joins too.
+	me := Member{HostKey: key(0), Name: "me", SSHUser: "dhh", AddedBy: key(1)}
+	store.edit(func(c *Circle) { c.Peers = map[string]*Peer{} })
+	os.WriteFile(bin+"/omarchy-notification-send", []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	hear(3, desk, cellar, me)
+	os.WriteFile(bin+"/omarchy-notification-send", []byte(send), 0o755)
+	if text := hear(1, desk, cellar, barn); strings.Count(text, "\n") != 2 || !strings.Contains(text, "circle.joinedBy desk circle.joinedHere") || !strings.Contains(text, "circle.joined barn") {
+		t.Fatalf("a machine that joined later is left out: %q", text)
+	}
+
 	store.edit(func(c *Circle) { c.Peers = map[string]*Peer{} })
 	if text := hear(1, desk, cellar); !strings.Contains(text, "circle.joinedHere") || !strings.Contains(text, "circle.joinedBy desk") {
 		t.Fatalf("the machine that joined doesn't say so: %q", text)

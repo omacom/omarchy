@@ -93,13 +93,15 @@ func merge(raw []byte, answerFrom string) (changed bool, err error) {
 		}
 		before := maps.Clone(c.Peers)
 		c.Merge(in)
+		if len(before) == 0 {
+			// It's this one that joined.
+			toAnnounce(c.Self.HostKey, cmp.Or(c.Self.AddedBy, in.From))
+			return nil
+		}
 		for hostKey, p := range c.Peers {
 			if before[hostKey] == nil {
 				toAnnounce(hostKey, p.AddedBy)
 			}
-		}
-		if len(before) == 0 {
-			toAnnounce(c.Self.HostKey, in.From)
 		}
 		return nil
 	})
@@ -140,41 +142,30 @@ func announce() {
 	if err != nil {
 		return
 	}
-	var joined []string
-	adder, here := "", false
+	text := func(args ...string) string {
+		return strings.TrimSpace(output("5", append([]string{"omarchy-i18n"}, args...)...))
+	}
+	// Each on its own, so one you didn't add never hides behind one you did.
 	for _, file := range files {
 		raw, _ := os.ReadFile(file)
 		hostKey, by, _ := strings.Cut(string(raw), "\n")
+		title, body := "", ""
 		if p := c.Peers[hostKey]; p != nil {
-			joined = append(joined, p.Shown)
-		} else if hostKey == c.Self.HostKey {
-			here = true
+			title = text("circle.joined", p.Shown)
+		} else if hostKey == c.Self.HostKey && len(c.Peers) > 0 {
+			title = text("circle.joinedHere")
 		} else {
+			os.Remove(file)
 			continue
 		}
-		if p := c.Peers[by]; p != nil && (adder == "" || hostKey == c.Self.HostKey) {
-			adder = p.Shown
-		}
-	}
-	if len(joined) > 0 {
-		text := func(args ...string) string {
-			return strings.TrimSpace(output("5", append([]string{"omarchy-i18n"}, args...)...))
-		}
-		slices.Sort(joined)
-		title, body := text("circle.joined", strings.Join(joined, ", ")), ""
-		if here {
-			title = text("circle.joinedHere")
-		}
-		if adder != "" {
-			body = text("circle.joinedBy", adder)
+		if adder := c.Peers[by]; adder != nil {
+			body = text("circle.joinedBy", adder.Shown)
 		}
 		if command("10", "omarchy-notification-send", "--sticky", "-g", "󰌘", "--body-text", body, title,
 			"--exec", "omarchy-shell", "omarchy.circle", "open").Run() != nil {
 			// Nobody is logged in. The next refresh tries again.
 			return
 		}
-	}
-	for _, file := range files {
 		os.Remove(file)
 	}
 }
