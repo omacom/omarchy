@@ -4,6 +4,7 @@ import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui
 
 // Where the dock would land while it is dragged by its apps button: an
 // outline of it on the nearest edge, jumping between edges as the pointer
@@ -40,7 +41,7 @@ PanelWindow {
     right: true
   }
 
-  Rectangle {
+  CornerRectangle {
     readonly property real thickness: preview.dock ? preview.dock.moveThickness : 0
     readonly property real length: preview.dock ? preview.dock.moveLength : 0
     readonly property real gap: Style.spacing.xs

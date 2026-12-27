@@ -1,12 +1,17 @@
 import QtQuick
 import qs.Commons
 
-// Rectangle-compatible surface with Omarchy border specs. Uses native
-// Rectangle.border for cheap flat/uniform borders and BorderOverlay for
-// gradients or per-side widths.
-Rectangle {
+// Item-based surface with Omarchy border specs. Its color/radius/border
+// subset is Rectangle-like, but it is not a Rectangle: plugins using
+// Rectangle-only properties (gradient, corner radii, border.pixelAligned,
+// antialiasing) must use a native Rectangle instead. Native flat/uniform
+// borders stay cheap; gradients and per-side widths use BorderOverlay.
+CornerRectangle {
   id: root
 
+  // Opt in only on outer cards, never ordinary controls or the bar.
+  property string shadowSection: ""
+  readonly property var shadowSpec: shadowSection ? Shadow.surfaceSpec(shadowSection) : null
   property var borderSpec: Border.none()
   property real padding: 0
   property real topPadding: padding
@@ -29,11 +34,23 @@ Rectangle {
 
   Loader {
     anchors.fill: parent
+    z: -1
+    active: root.shadowSpec !== null && root.shadowSpec.enabled
+    sourceComponent: SurfaceShadow {
+      spec: root.shadowSpec
+      radius: root.radius
+      roundingPower: root.roundingPower
+    }
+  }
+
+  Loader {
+    anchors.fill: parent
     active: root.usesOverlayBorder
 
     sourceComponent: BorderOverlay {
       anchors.fill: parent
-      radius: root.radius
+      radius: root.effectiveRadius
+      roundingPower: root.roundingPower
       borderSpec: root.borderSpec
     }
   }

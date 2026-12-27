@@ -246,6 +246,7 @@ Item {
   // inset by those exact widths.
   BorderSurface {
     id: plate
+    shadowSection: "notifications"
     width: body.width
     height: body.height
     radius: Style.cornerRadius
@@ -368,7 +369,7 @@ Item {
         readonly property bool photo: best !== "" && best === sent
         readonly property bool mono: !photo && Icons.isSymbolic(best)
 
-        Rectangle {
+        CornerRectangle {
           anchors.fill: parent
           visible: thumb.lettered
           radius: Style.cornerRadius
@@ -428,7 +429,7 @@ Item {
           }
         }
 
-        Rectangle {
+        CornerRectangle {
           id: mask
           anchors.fill: parent
           visible: false
@@ -461,7 +462,7 @@ Item {
                    - (titleMarks.visible ? titleMarks.width + Style.space(7) : 0))
             text: card.redacted ? I18n.t("notifications.redactedSummary") : String(card.row.summary || "")
             color: Commons.Color.notifications.text
-            font.family: "Liberation Sans"
+            font.family: Style.font.proseFamily
             font.pixelSize: Style.font.title
             font.bold: true
             wrapMode: Text.Wrap
@@ -566,7 +567,7 @@ Item {
 
         FontMetrics {
           id: metrics
-          font.family: "Liberation Sans"
+          font.family: Style.font.proseFamily
           font.pixelSize: Style.font.title
         }
 
@@ -584,7 +585,7 @@ Item {
           text: card.redacted ? I18n.t("notifications.redactedBody") : String(card.row.bodyRich || "")
           color: card.bodyColor
           linkColor: Commons.Color.notifications.countdown
-          font.family: "Liberation Sans"
+          font.family: Style.font.proseFamily
           font.pixelSize: Style.font.title
           wrapMode: Text.Wrap
           maximumLineCount: card.bodyLines
