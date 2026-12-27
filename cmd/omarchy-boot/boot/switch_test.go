@@ -259,6 +259,11 @@ func TestFilterBootOrderAndRegisterTrial(t *testing.T) {
 		t.Fatalf("expected BootCurrent external removable USB entry to be accepted as fallback: got %q err=%v", got, err)
 	}
 
+	staleUSB := strings.Replace(usbBootCurrentTable, "USB(2,0)/HD(1,GPT,afb14d5f", "USB(2,0)/HD(1,GPT,12345678", 1)
+	if _, err := FilterBootOrder(staleUSB, "0001,0008,0003", "0003", true); err == nil {
+		t.Fatal("stale BootCurrent on another USB disk counted as a fallback")
+	}
+
 	// Active Limine explicitly pointing to \EFI\limine\ is accepted even if labeled "Linux Boot Manager".
 	limineLabeledTable := "BootOrder: 0001,0004,0003\nBoot0001* Windows Boot Manager\nBoot0004* Linux Boot Manager\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\limine\\BOOTX64.EFI)\nBoot0003* Omarchy Boot\n"
 	if got, err := FilterBootOrder(limineLabeledTable, "0001,0004,0003", "0003", true); err != nil || got != "0001,0004,0003" {
