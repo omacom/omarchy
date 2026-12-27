@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 
 # omarchy:summary=Turn a theme's theme.toml into the files Omarchy reads
-# omarchy:args=[--untrusted] | --colors <theme.toml> | --modes <theme.toml>
+# omarchy:args=[--untrusted] | --colors <theme.toml> [mode] | --modes <theme.toml> | --json <theme.toml> | --check <theme-dir> [mode]
 # omarchy:hidden=true
 
 # theme.toml holds a whole theme, light and dark. In the theme omarchy-theme-set
@@ -15,6 +15,8 @@
 #   --untrusted  the theme came from a git repo, so it may not name plugins
 #   --colors     print the colors.toml the theme gives in the mode it is in
 #   --modes      print that mode, then any other the theme has
+#   --json       print every mode's settings and full palette, for Theme Studio
+#   --check      report what is wrong with a theme that isn't staged
 
 import glob
 import json
@@ -23,6 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 import unicodedata
 
@@ -340,7 +343,7 @@ LINE = text(r"[^\x00-\x1f]*", "a line of text")
 THEME = {"name": LINE, "author": LINE, "description": LINE, "mode": MODE}
 
 
-def load(path):
+def load(path, chosen=None):
     try:
         with open(path, "rb") as file:
             document = tomllib.load(file)
@@ -359,11 +362,12 @@ def load(path):
             preferred = MODES[1 - MODES.index(modes[0])] if len(modes) == 1 else mode_of(document["colors"])
         if preferred not in modes:
             modes.append(preferred)
-    try:
-        with open(CHOSEN_MODE, encoding="utf-8") as file:
-            chosen = file.read().strip()
-    except (OSError, ValueError):
-        chosen = None
+    if not chosen:
+        try:
+            with open(CHOSEN_MODE, encoding="utf-8") as file:
+                chosen = file.read().strip()
+        except (OSError, ValueError):
+            pass
     mode = next((mode for mode in (chosen, preferred, *modes) if mode in modes), None)
     return merge(document, variants[mode]) if mode else document, mode, [m for m in modes if m != mode]
 
@@ -458,9 +462,9 @@ def neovim(section):
             f"  {{ \"LazyVim/LazyVim\", opts = {{ colorscheme = {lua(scheme)} }} }},\n}}\n")
 
 
-def unpack(directory, untrusted):
+def unpack(directory, untrusted, chosen=None):
     global palette
-    document, mode, _ = load(f"{directory}/theme.toml")
+    document, mode, _ = load(f"{directory}/theme.toml", chosen)
     remove_older_files(directory)
 
     colors = f"{directory}/colors.toml"
@@ -524,17 +528,41 @@ def unpack(directory, untrusted):
         warn(f"unknown section [{name}]" if isinstance(document[name], dict) else f"{name} is outside a section")
 
 
+def describe(path):
+    _, mode, others = load(path)
+    modes = {}
+    with tempfile.TemporaryDirectory() as scratch:
+        for name in filter(None, [mode, *others]):
+            document = load(path, name)[0]
+            write(f"{scratch}/colors.toml", colors_toml(document, name))
+            modes[name] = {"palette": read_colors(f"{scratch}/colors.toml", "--all"), "settings": document}
+    return {"mode": mode, "modes": modes}
+
+
+# Staging it reports everything, so that is done to a copy without the wallpapers.
+def check_theme(directory, mode):
+    with tempfile.TemporaryDirectory() as scratch:
+        shutil.copytree(directory, f"{scratch}/theme", ignore=shutil.ignore_patterns(".*", "backgrounds"),
+                        symlinks=True)
+        unpack(f"{scratch}/theme", os.path.isdir(f"{directory}/.git"), mode)
+
+
 palette = {}
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    if len(args) == 2 and args[0] == "--colors":
-        document, mode, _ = load(args[1])
+    if len(args) in (2, 3) and args[0] == "--colors":
+        document, mode, _ = load(*args[1:])
         sys.stdout.write(colors_toml(document, mode))
     elif len(args) == 2 and args[0] == "--modes":
         _, mode, others = load(args[1])
         print("\n".join(filter(None, [mode, *others])))
+    elif len(args) == 2 and args[0] == "--json":
+        print(json.dumps(describe(args[1]), default=str))
+    elif len(args) in (2, 3) and args[0] == "--check":
+        check_theme(args[1], *args[2:] or [None])
     elif args in ([], ["--untrusted"]):
         unpack(STAGED, bool(args))
     else:
-        sys.exit("Usage: omarchy-theme-unpack [--untrusted] | --colors <theme.toml> | --modes <theme.toml>")
+        sys.exit("Usage: omarchy-theme-unpack [--untrusted] | --colors <theme.toml> [mode] | --modes <theme.toml> | "
+                 "--json <theme.toml> | --check <theme-dir> [mode]")

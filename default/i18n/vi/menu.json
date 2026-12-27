@@ -1708,5 +1708,18 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Âm thanh"
+  },
+  "appearance.sounds.startup": {
+    "label": "Khởi động",
+    "title": "Âm thanh khởi động"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Bật"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Tắt"
   }
 }

@@ -8,6 +8,7 @@ set -euo pipefail
 # is not filtered at all.
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -20,7 +21,7 @@ mkdir -p "$state" "$themes"
 marker="omarchy-theme-staging-marker"
 
 set_theme() {
-  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+  HOME="$home" OMARCHY_PATH="$ROOT" \
     OMARCHY_THEME_HEADLESS=1 OMARCHY_THEME_SKIP_BACKGROUND=1 \
     XDG_RUNTIME_DIR="$test_tmp" \
     bash "$ROOT/bin/omarchy-theme-set" "$1" 2>"$test_tmp/stderr" || return $?
@@ -599,3 +600,21 @@ if command -v foot >/dev/null; then
 fi
 
 pass "a theme's terminal settings work together with Glassy"
+
+# The theme picker lists a theme that keeps all its wallpapers with its modes, and
+# notices when one of them changes.
+moded="$themes/moded"
+mkdir -p "$moded/backgrounds/dark"
+magick -size 32x18 xc:navy "$moded/backgrounds/dark/1-night.png"
+printf '[dark.colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n' >"$moded/theme.toml"
+pick_rows() {
+  env -u XDG_CACHE_HOME HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-switcher" --print-rows
+}
+pick_rows | grep -q "/moded.png" || fail "a theme with only a mode's wallpapers is in the picker"
+touch -d '@1700000000.100' "$moded/backgrounds/dark"
+pick_rows >/dev/null
+mv "$moded/backgrounds/dark/1-night.png" "$moded/backgrounds/dark/2-night.png"
+touch -d '@1700000000.200' "$moded/backgrounds/dark"
+pick_rows >/dev/null
+[[ $home/.cache/omarchy/theme-selector/previews/moded.png -ef $moded/backgrounds/dark/2-night.png ]] || fail "the picker follows a wallpaper renamed within a second"
+pass "the theme picker lists themes with only light or dark wallpapers"

@@ -1708,5 +1708,18 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Críochfort"
+  },
+  "appearance.sounds": {
+    "label": "Fuaimeanna"
+  },
+  "appearance.sounds.startup": {
+    "label": "Tosú",
+    "title": "Fuaim Tosaithe"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Ar"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "As"
   }
 }

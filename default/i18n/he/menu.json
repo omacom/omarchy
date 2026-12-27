@@ -1708,5 +1708,18 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "מסוף"
+  },
+  "appearance.sounds": {
+    "label": "צלילים"
+  },
+  "appearance.sounds.startup": {
+    "label": "אתחול",
+    "title": "צליל אתחול"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "מופעל"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "כבוי"
   }
 }
