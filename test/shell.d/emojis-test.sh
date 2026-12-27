@@ -39,13 +39,12 @@ write_state() {
 }
 
 if [[ ${1:-} == "layers" && ${2:-} == "-j" ]]; then
-  if [[ ${HYPR_LAYERS_UNSUPPORTED:-0} == "1" ]]; then
-    exit 1
-  fi
   polls=$(read_state layer_polls 0)
   polls=$((polls + 1))
   write_state layer_polls "$polls"
-  if [[ ${HYPR_OVERLAY_STUCK:-0} == "1" ]] || (( polls < ${HYPR_OVERLAY_CLOSE_ON_POLL:-1} )); then
+  if [[ -n ${HYPR_LAYERS_JSON:-} ]]; then
+    printf '%s\n' "$HYPR_LAYERS_JSON"
+  elif [[ ${HYPR_OVERLAY_STUCK:-0} == "1" ]] || (( polls < ${HYPR_OVERLAY_CLOSE_ON_POLL:-1} )); then
     printf '{"eDP-1":{"levels":{"3":[{"namespace":"omarchy-emojis"}]}}}\n'
   else
     printf '{"eDP-1":{"levels":{"3":[]}}}\n'
@@ -297,9 +296,11 @@ EOF
   [[ ! -s $event_log ]] || fail "emoji insert does not paste when wl-copy fails" "$(<"$event_log")"
   pass "emoji insert aborts without pasting stale clipboard when wl-copy fails"
 
-  # 12. Omitted --window keeps single-argument CLI compatibility.
+  # 12. Omitted --window keeps single-argument CLI compatibility, even into an
+  #     open menu.
   reset_state
-  env "${base_env[@]}" HYPR_LAYERS_UNSUPPORTED=1 "$ROOT/bin/omarchy-menu-emoji-insert" "😀"
+  env "${base_env[@]}" HYPR_LAYERS_JSON='{"eDP-1":{"levels":{"3":[{"namespace":"omarchy-menu"}]}}}' \
+    "$ROOT/bin/omarchy-menu-emoji-insert" "😀"
   [[ $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
     fail "emoji insert keeps 1-argument CLI compatibility without --window" "$(<"$event_log")"
   pass "emoji insert keeps 1-argument CLI compatibility without --window"

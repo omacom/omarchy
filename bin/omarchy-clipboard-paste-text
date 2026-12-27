@@ -91,8 +91,14 @@ if [[ $copy_only == "true" ]]; then
   exit
 fi
 
-wait_for_overlay_close "omarchy-clipboard" || exit 0
-refocus_origin || exit 0
+# Without an origin window the caller is not an overlay, and the paste may be
+# meant for an open menu, so there is nothing to wait for or refocus.
+if [[ -n $origin_target ]]; then
+  wait_for_overlay_close "omarchy-clipboard" || exit 0
+  refocus_origin || exit 0
+else
+  sleep 0.15
+fi
 
 if [[ $use_universal == "true" ]]; then
   paste_clipboard --universal || exit 0

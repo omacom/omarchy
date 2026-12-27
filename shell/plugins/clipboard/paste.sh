@@ -45,7 +45,7 @@ wait_for_overlay_close() {
   local namespace="${1:-}"
   local layers attempt
 
-  [[ -n $namespace ]] || {
+  [[ -n $origin_target && -n $namespace ]] || {
     sleep 0.15
     return 0
   }

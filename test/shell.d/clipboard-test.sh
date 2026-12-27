@@ -924,10 +924,11 @@ write_state() {
 }
 
 if [[ ${1:-} == "layers" && ${2:-} == "-j" ]]; then
-  if [[ ${HYPR_LAYERS_UNSUPPORTED:-0} == "1" ]]; then
-    exit 1
+  if [[ -n ${HYPR_LAYERS_JSON:-} ]]; then
+    printf '%s\n' "$HYPR_LAYERS_JSON"
+  else
+    printf '{"eDP-1":{"levels":{"3":[]}}}\n'
   fi
-  printf '{"eDP-1":{"levels":{"3":[]}}}\n'
   exit 0
 fi
 if [[ ${1:-} == "clients" && ${2:-} == "-j" ]]; then
@@ -1035,11 +1036,48 @@ pass "clipboard text paste aborts without pasting when wl-copy fails"
 
 # Omitted --window keeps CLI compatibility (e.g. omarchy-dictation-hex).
 reset_clip_state
-HYPR_STATE_DIR="$hypr_state" HYPR_LAYERS_UNSUPPORTED=1 EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-text" PATH="$TMPDIR/bin:$PATH" \
+HYPR_STATE_DIR="$hypr_state" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-text" PATH="$TMPDIR/bin:$PATH" \
   "$ROOT/bin/omarchy-clipboard-paste-text" --universal "hello"
 [[ $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
   fail "clipboard text paste keeps CLI compatibility without --window" "$(<"$event_log")"
 pass "clipboard text paste keeps CLI compatibility without --window"
+
+# Dictating into the menu's search box pastes while omarchy-menu is mapped, so
+# only a caller that names an origin window waits for the overlay to close.
+menu_layers='{"eDP-1":{"levels":{"3":[{"namespace":"omarchy-menu"}]}}}'
+reset_clip_state
+HYPR_STATE_DIR="$hypr_state" HYPR_LAYERS_JSON="$menu_layers" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-text" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --universal "hello"
+[[ $(<"$TMPDIR/copied-text") == "hello" && $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
+  fail "clipboard text paste without --window pastes into an open menu" "$(<"$event_log")"
+pass "clipboard text paste without --window pastes into an open menu"
+
+reset_clip_state
+HYPR_STATE_DIR="$hypr_state" HYPR_LAYERS_JSON="$menu_layers" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-file" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-file" image/png "$TMPDIR/image.png"
+[[ -s $TMPDIR/copied-file && $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
+  fail "clipboard file paste without --window pastes into an open menu" "$(<"$event_log")"
+pass "clipboard file paste without --window pastes into an open menu"
+
+cat >"$TMPDIR/bin/hex" <<'EOF'
+#!/bin/bash
+[[ $* == "dictation stop --print" ]] && printf 'dictated words\n'
+EOF
+chmod +x "$TMPDIR/bin/hex"
+reset_clip_state
+HYPR_STATE_DIR="$hypr_state" HYPR_LAYERS_JSON="$menu_layers" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-text" PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-dictation-hex" stop
+[[ $(<"$TMPDIR/copied-text") == "dictated words" && $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
+  fail "Hex dictation pastes into an open menu" "$(<"$event_log")"
+pass "Hex dictation pastes into an open menu"
+
+reset_clip_state
+HYPR_STATE_DIR="$hypr_state" HYPR_LAYERS_JSON="$menu_layers" HYPR_ACTIVE_WINDOW="0xbeef" HYPR_CLIENTS_JSON='[{"address":"0xbeef"}]' \
+  EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-text" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --universal --window 0xbeef "hello"
+[[ $(<"$TMPDIR/copied-text") == "hello" && ! -s $event_log ]] ||
+  fail "clipboard text paste with --window skips paste while the menu stays open" "$(<"$event_log")"
+pass "clipboard text paste with --window skips paste while the menu stays open"
 
 reset_clip_state
 HYPR_STATE_DIR="$hypr_state" HYPR_ACTIVE_WINDOW="0xdead" HYPR_CLIENTS_JSON='[{"address":"0xbeef"}]' \
