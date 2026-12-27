@@ -406,6 +406,11 @@ assert(!pathResults('install missing').length, 'menu search rejects terms found 
     assertDeepEqual(ids(ranked, query, { fuzzy: false }), [], `${query} finds nothing with fuzzy matching off`)
   }
   assert(!ids(ranked, 'isntall').some(id => id.startsWith('install.')), 'a slip in a submenu name does not list its rows')
+  // An install search never surfaces a removal, even though "install"
+  // spells the tail of "uninstall" and of Preinstalls.
+  for (const query of ['install firefox', 'install steam', 'isntall steam', 'install pinta'])
+    assert(!ids(ranked, query).some(id => id.startsWith('remove.')), `${query} lists no Remove row`)
+  assertEqual(ids(ranked, 'uninstall steam')[0], 'remove.gaming.steam', 'uninstall steam finds the Remove row')
   const bt = ids(ranked, 'bt')
   assert(bt.indexOf('setup.hardware.bluetooth') < bt.indexOf('system.firmware'), 'bt prefers Bluetooth to letters scattered through a shallower Reboot to BIOS')
   for (const query of ['rbt', 'rebot', 'reboto', 'rebooot'])

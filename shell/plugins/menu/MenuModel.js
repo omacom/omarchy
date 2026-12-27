@@ -503,17 +503,33 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
   // The submenus are titled Remove too, and a translation may word that title
   // differently from the menu's own label.
   var removeMenu = item(items, "remove")
-  if (removeMenu && entry.id.indexOf("remove.") === 0 && entry.parent !== "remove" && String(activeMenu || "root").indexOf("remove") !== 0) {
+  if (removeMenu && entry.id.indexOf("remove.") === 0 && String(activeMenu || "root").indexOf("remove") !== 0) {
     var removeText = nameSearchText(removeMenu)
     var above = item(items, entry.parent)
     for (var guard = 0; above && above !== removeMenu && guard < 32; guard++) {
       removeText += " " + (above.title || "")
       above = item(items, above.parent)
     }
-    // An abbreviation of Remove ("rmv steam") names it too.
-    if (!terms.some(function(term) {
+    // An abbreviation of Remove ("rmv steam") names it too, but a loose
+    // spelling that only reaches Remove through a longer word does not:
+    // "install" spells the tail of "uninstall", and an install search must
+    // never surface a removal. The abbreviation starts where the name does.
+    var namesRemove = terms.some(function(term) {
+      var spelled = String(looseNames[term] || "").toLowerCase()
       return termPrefixesWord(singular(term), removeText)
-        || termPrefixesWord(String(looseNames[term] || "").toLowerCase(), padded(removeText))
+        || (spelled.charAt(0) === term.charAt(0) && termPrefixesWord(spelled, padded(removeText)))
+    })
+    if (entry.parent !== "remove" && !namesRemove) return false
+    // Rows right under Remove are exempt above, but the same tail-spelling
+    // reaches Remove > Preinstalls from "install", so a term that only
+    // loose-spells the tail of a longer word keeps every Remove row out
+    // unless the search names Remove outright.
+    if (!namesRemove && terms.some(function(term) {
+      var spelled = String(looseNames[term] || "").toLowerCase()
+      if (spelled.length > term.length && spelled.indexOf(term) > 0) return true
+      return text.nameWords.split(" ").some(function(word) {
+        return word.length > term.length && word.indexOf(term) > 0
+      })
     })) return false
   }
 
