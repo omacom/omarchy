@@ -83,7 +83,7 @@ ssh-keygen -q -t ed25519 -N "" -f "$test_dir/key"
 public_key=$(<"$test_dir/key.pub")
 
 run_setup() {
-  local scenario="$1" key="${2:-$public_key}"
+  local scenario="$1" key="${2-$public_key}"
   local home="$test_dir/$scenario/home"
   local root="$test_dir/$scenario/root"
 
@@ -152,6 +152,12 @@ assert_nothing_exposed rejected-key
 [[ ! -e $test_dir/rejected-key/root/etc/ssh/sshd_config.d/10-omarchy-hardening.conf ]] ||
   fail "SSH setup writes no hardening config without a key"
 pass "SSH setup starts nothing and opens nothing when no key is authorized"
+
+status=0
+run_setup empty-key "" >"$test_dir/empty-key.output" 2>&1 || status=$?
+(( status == 2 )) || fail "SSH setup rejects an empty --key="
+[[ ! -s $test_dir/empty-key.calls ]] || fail "an empty --key= must fail before installing packages or prompting"
+pass "SSH setup rejects an empty --key= before setup"
 
 mkdir -p "$test_dir/cancelled/home" "$test_dir/cancelled/root"
 : >"$test_dir/cancelled.calls"

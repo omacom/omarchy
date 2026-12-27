@@ -34,13 +34,11 @@ require_github_user() {
 
 while (( $# > 0 )); do
   case "$1" in
-  --key=*)
-    KEY="${1#--key=}"
-    if [[ -z $KEY ]]; then
-      echo "omarchy-security-sshd: --key needs a public key." >&2
-      exit 2
-    fi
+  --key=)
+    echo "omarchy-security-sshd: --key needs a public key." >&2
+    exit 2
     ;;
+  --key=*) KEY="${1#--key=}" ;;
   --gh-keys=*)
     GITHUB_USER="${1#--gh-keys=}"
     require_github_user "$GITHUB_USER"
