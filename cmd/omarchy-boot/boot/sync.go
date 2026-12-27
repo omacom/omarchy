@@ -2140,12 +2140,10 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 	for _, child := range childList {
 		cur := stagedPath
 		parts := strings.Split(filepath.Clean(child), string(filepath.Separator))
-		missing := false
 		for i, part := range parts {
 			cur = filepath.Join(cur, part)
 			info, err := os.Lstat(cur)
 			if os.IsNotExist(err) {
-				missing = true
 				break
 			}
 			if err != nil {
@@ -2164,7 +2162,6 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 				}
 			}
 		}
-		_ = missing
 	}
 
 	cmdline, err := s.imageGet(image, "CMDLINE")
