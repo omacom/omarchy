@@ -6,6 +6,7 @@ compress() {
   fi
   tar -czf "${1%/}.tar.gz" "${1%/}"
 }
+unalias decompress 2>/dev/null || true
 decompress() {
   if (( $# < 1 )) || [[ -z $1 ]]; then
     echo "Usage: decompress <file.tar.gz>"
