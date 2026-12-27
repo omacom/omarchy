@@ -1,8 +1,8 @@
 # Yläpalkki
 
-Näytön yläreunassa oleva kaistale on yläpalkki. Se näyttää työtilasi, kellon sekä äänen, verkon, akun ja muun tilan, ja jokainen sen kuvake avaa paneelin, jossa muutat niitä asioita. Se on ainoa työpöydän osa, joka on aina näytöllä, joten kannattaa tietää, mitä kaikki ne pienet kuvakkeet tekevät.
+Näytön yläreunassa kulkeva kaistale on yläpalkki. Se näyttää työtilasi, kellon sekä äänen, verkon, akun ja muiden tilan, ja jokainen sen kuvake avaa paneelin, jossa voit muuttaa kyseisiä asioita. Se on työpöydän ainoa osa, joka on aina näytöllä, joten kannattaa tietää, mitä kaikki nuo pienet kuvakkeet tekevät.
 
-Yläpalkki on osa Omarchy shell -ohjelmaa, sitä samaa ohjelmaa, joka piirtää myös valikon, ilmoitukset, äänenvoimakkuuden ja kirkkauden ponnahdusikkunat sekä lukitusnäytön. Siksi sen teema sopii täydellisesti yhteen kaiken muun kanssa ja paneeli avautuu heti sen sijaan, että käynnistyisi uusi sovellus.
+Yläpalkki on osa Omarchy-kuorta, sitä yhtä ohjelmaa, joka piirtää myös valikon, ilmoitukset, äänenvoimakkuuden ja kirkkauden ponnahdusikkunat sekä lukitusnäytön. Siksi sen teema sopii täydellisesti yhteen kaiken muun kanssa ja siksi paneeli aukeaa välittömästi sen sijaan, että käynnistettäisiin uusi sovellus.
 
 ## Mitä siinä on oletuksena
 
@@ -10,47 +10,47 @@ Yläpalkissa on kolme osiota:
 
 - **Vasen:** Omarchy-logo (joka avaa Omarchy-valikon) ja työtilojen ilmaisimet.
 - **Keskellä:** tilan [ilmaisimet](#indicators), kello, Elsewhen (maailmankello), sää ja Omarchy-päivitysmerkki.
-- **Oikea:** järjestelmälokero (käynnissä olevien sovellusten kuvakkeet), näppäimistöasettelu, agentit, bluetooth, ääni, verkko, näyttö ja virta.
+- **Oikea:** ilmaisinalue (käynnissä olevien sovellusten kuvakkeet), näppäimistöasettelu, agentit, bluetooth, ääni, verkko, näyttö ja virta.
 
-![Yläpalkin vasen osa: Omarchy-logo ja työtilojen numerot](images/top-bar-left.webp)
+![Yläpalkin vasen puoli: Omarchy-logo ja työtilojen numerot](images/top-bar-left.webp)
 ![Yläpalkin keskiosa: tilailmaisimet, kello, maailmankello ja sää](images/top-bar-center.webp)
 
-![Yläpalkin oikea osa: lokero, sitten agentit, bluetooth, ääni, näyttö, verkko ja virta](images/top-bar-right.webp)
+![Yläpalkin oikea puoli: ilmaisinalue, sitten agentit, bluetooth, ääni, näyttö, verkko ja virta](images/top-bar-right.webp)
 
-Muutama niistä näkyy vain, kun niillä on jotain sanottavaa:
+Muutama niistä näkyy vain, kun niillä on jotain kerrottavaa:
 
 - Näppäimistöasettelu näkyy vain, jos olet määrittänyt useamman kuin yhden asettelun tai syöttömenetelmän.
 - Päivitysmerkki näkyy vain, kun Omarchy-päivitys odottaa.
-- Kamerawidget ilmestyy oikealle, kun verkkokamera on käytössä, ja siinä ovat sen kuvan gamma-, kontrasti- ja kylläisyyssäädöt.
-- Shure MV7+ -widget ilmestyy oikealle, kun kyseinen mikrofoni on kytketty.
+- Kamerawidget ilmestyy oikealle, kun verkkokamerasi on käytössä, ja siinä on sen kuvan gamma, kontrasti ja värikylläisyys.
+- Shure MV7+ -widget ilmestyy oikealle, kun kyseinen mikrofoni on kytkettynä.
 
-## Klikkailu
+## Klikkaaminen
 
-Lähes jokainen widget tekee jotain vasemmalla, oikealla ja keskiklikkauksella, ja useat reagoivat myös vieritykseen. Tämä on se osa, joka ihmisiltä jää huomaamatta: oikea ja keskimmäinen painike ovat paikkoja, joissa paljon hyvää tavaraa piilee.
+Lähes jokainen widget tekee jotain vasemmalla, oikealla ja keskiklikkauksella, ja useampi reagoi myös vierittämiseen. Tämä on se osa, joka ihmisiltä jää huomaamatta: oikean ja keskimmäisen painikkeen taakse piiloutuu paljon hyvää tavaraa.
 
 | Widget | Vasen | Oikea | Keski / vieritys |
 | --- | --- | --- | --- |
 | Valikko | Omarchy-valikko | Uusi terminaali | — |
-| Työtilat | Kohdista kyseinen työtila tälle näytölle | — | Vieritys: seuraava/edellinen työtila |
-| Kello | Kalenterin ponnahdusikkuna | Kierrä otsikon muotoa | Keski: aikavyöhykkeen valitsin |
-| Maailmankello | Maailmankellopaneeli | Päivitä | Keski: päivitä |
-| Sää | Sääennusteen ponnahdusikkuna | Koko sää ilmoituksena | Keski: päivitä |
+| Työtilat | Kohdista kyseiseen työtilaan tällä näytöllä | — | Vieritys: seuraava/edellinen työtila |
+| Kello | Kalenterin ponnahdusikkuna | Vaihda tunnisteen muotoa | Keski: aikavyöhykkeen valitsin |
+| Maailmankello | Maailmankellon paneeli | Päivitä | Keski: päivitä |
+| Sää | Ennusteen ponnahdusikkuna | Koko sää ilmoituksena | Keski: päivitä |
 | Ääni | Äänipaneeli | Mykistä | Keski: paneeli · vieritys: äänenvoimakkuus |
-| Mikrofoni | Mykistä mikrofoni | — | Keski: äänipaneeli · vieritys: tulon äänenvoimakkuus |
+| Mikrofoni | Mykistä mikrofoni | — | Keski: äänipaneeli · vieritys: tuloäänen voimakkuus |
 | Verkko | Verkkopaneeli | — | — |
 | Bluetooth | Bluetooth-paneeli | Kytke radio päälle/pois | — |
 | Näyttö | Näyttöpaneeli | — | Vieritys: kirkkaus |
-| Virta | Virtapaneeli | Vaihda akun prosenttiluvun näyttämistä | — |
-| Media | Toista/tauko | Kansikuvan ponnahdusikkuna | Keski: seuraava · vieritys: edellinen/seuraava |
-| Agentit | Agentit-paneeli | Käynnistä agenttisi | Keski: päivitä käyttö |
-| Lokero | Vie osoitin päälle paljastaaksesi vetolaatikon | Oikea klikkaus chevron-kuvakkeeseen hallintaa varten | — |
+| Virta | Virtapaneeli | Näytä/piilota akun prosentti | — |
+| Media | Toista/keskeytä | Kansikuvan ponnahdusikkuna | Keski: seuraava · vieritys: edellinen/seuraava |
+| Agentit | Agenttipaneeli | Käynnistä agenttisi | Keski: päivitä käyttö |
+| Ilmaisinalue | Vie hiiri päälle paljastaaksesi laatikon | Hallitse klikkaamalla nuolikuvaketta oikealla | — |
 | Omarchy-päivitys | Suorita päivitys | — | — |
 
-Kaikki tuossa taulukossa ei ole yläpalkissasi valmiina. Mediawidget (mitä parhaillaan soi, vierivän kappaleen ja esittäjän kanssa) ja mikrofoniwidget ovat molemmat sisäänrakennettuja mutta oletuksena pois päältä. Lisää ne, jos haluat, kuten kohdassa [palkin järjesteleminen uudelleen](#rearranging-the-bar) kuvataan.
+Kaikki tuossa taulukossa oleva ei ole yläpalkissasi heti käytössä. Mediawidget (mikä soi parhaillaan, vierivällä kappaleella ja esittäjällä) ja mikrofoniwidget ovat molemmat sisäänrakennettuja mutta oletuksena pois päältä. Lisää ne, jos haluat, kuten kohdassa [palkin järjestäminen uudelleen](#rearranging-the-bar) kuvataan.
 
 ## Paneelit
 
-Kuvakkeen klikkaaminen yläpalkissa avaa paneelin, joka on kunnollinen ponnahdusikkuna liukusäätimineen, luetteloineen ja näppäimistönavigointeineen eikä pelkkä työkaluvihje. Jokaisella on myös pikanäppäin, joten sinun ei koskaan tarvitse tähdätä 16 pikselin kuvakkeeseen:
+Kuvakkeen klikkaaminen yläpalkissa avaa paneelin, joka on kunnollinen ponnahdusikkuna liukusäätimineen, luetteloineen ja näppäimistönavigointineen työkaluvihjeen sijaan. Jokaisella on myös pikanäppäin, joten sinun ei koskaan tarvitse tähdätä 16 pikselin kuvakkeeseen:
 
 | Pikanäppäin | Paneeli |
 | --- | --- |
@@ -62,96 +62,96 @@ Kuvakkeen klikkaaminen yläpalkissa avaa paneelin, joka on kunnollinen ponnahdus
 | `Super + Ctrl + Alt + D` | Kalenteri |
 | `Super + Ctrl + Alt + E` | Maailmankello |
 | `Super + Ctrl + X` | Agentit |
-| `Super + Ctrl + 1-9` | Vaihda oikean osion n:nnen paneelin näkyvyyttä |
+| `Super + Ctrl + 1-9` | Vaihda oikean osion n:ttä paneelia |
 
-Bluetooth, Audio, Display ja Power ovat myös Omarchy-valikossa kohdassa _Setup > Hardware_ ja Wi-Fi kohdassa _Setup > Network_, kukin niin kauan kuin sen kuvake on palkissa.
+Bluetooth, Ääni, Näyttö ja Virta löytyvät myös Omarchy-valikosta kohdasta _Asetukset > Laitteisto_, ja Wi-Fi kohdasta _Asetukset > Verkko_, kukin niin kauan kuin sen kuvake on palkissa.
 
-Paneelit eivät ole pelkkiä näyttöjä. Niissä teet asian oikeasti:
+Paneelit eivät ole pelkkiä lukemia. Niissä asia todella tehdään:
 
-- **Ääni** sisältää päääänenvoimakkuuden liukusäätimen, lähtölaitteen valitsimen ja sovelluskohtaisen mikserin, joten voit vaimentaa sen yhden selainvälilehden koskematta muuhun.
+- **Ääni**-paneelissa on pää-äänenvoimakkuuden liukusäädin, lähtölaitteen valitsin ja sovelluskohtainen mikseri, joten voit hiljentää sen yhden selainvälilehden koskematta kaikkeen muuhun.
 - **Verkko** etsii Wi-Fi-verkkoja, näyttää signaalin voimakkuuden, muodostaa yhteyden ja antaa valita DNS-palveluntarjoajan.
-- **Bluetooth** luettelee laitteesi sekä niiden yhdistämis- ja yhteyden katkaisupainikkeet ja akun varaustasot. Uuden laitteen pariliitos käsitellään kohdassa [ääni ja Bluetooth](#sound-and-bluetooth).
-- **Virta** näyttää akkusi varauksen, koon ja kunnon sekä sen, kuinka paljon akkua viimeisin lepotila käytti. Se piirtää kaavion viimeisten 24 tunnin akkutasosta ja verkkovirralla vietetystä ajasta (vie osoitin tunnin päälle nähdäksesi, mitä se käytti) näytön päälläoloaikasi rinnalla. Se myös rajoittaa lataamista akun säästämiseksi (kertaluonteisella latauksella 100 %:iin matkoja varten) ja vaihtaa virtaprofiileja (se muistaa erillisen valinnan akku- ja AC-käytölle).
-- **Näyttö** näyttää yhden näytön kerrallaan sekä sen kirkkauden, tekstin koon, skaalauksen, resoluution ja virkistystaajuuden. Kun näyttöjä on useampi, alla oleva kartta näyttää ne kaikki suhteellisissa ko'oissaan: raahaa yksi toisen viereen järjestelläksesi ne, napsauta yhtä oikealla kääntääksesi sitä tai vaihda koko kokoonpano Extend- ja Mirror-tilojen välillä. Katso lisää kohdasta [näytöt](34-monitors.md).
-- **Kello** avaa kuukausiruudukon, jossa on ISO-viikkonumerot ja kuukauden vaihto.
-- **Maailmankello** pitää yhden rivin kutakin kaupunkia kohti sekä näyttää sen sään ja kuinka sen päivä etenee. Haku löytää kaupunkeja yhtä hyvin kuin aikavyöhykkeitä, joten Fort Lauderdale on Fort Lauderdale eikä New York. Jos ylärivi mainitsee väärän kaupungin, napsauta sitä ja kerro, missä olet. Valitse jokin toisella aikavyöhykkeellä oleva paikka, niin järjestelmän kellokin siirtyy sinne, mikä on kätevää matkustaessa. Vie osoitin kaupungin päälle ja napsauta henkilöpainiketta kertoaksesi, kuka siellä asuu: pelkkiä nimiä tai `@` GitHub-tunnuksia, joilla saat myös heidän kasvonsa mukaan.
+- **Bluetooth** luettelee laitteesi sekä yhdistämis- ja yhteyden katkaisutoiminnot ja akkutasot. Uuden laitteen pariliitos käsitellään kohdassa [ääni ja Bluetooth](#sound-and-bluetooth).
+- **Virta** näyttää akkusi varauksen, koon ja kunnon sekä sen, kuinka paljon akkua viimeinen lepotila käytti. Se piirtää kaavion viimeisten 24 tunnin akkutasosta ja verkkovirrassaoloajasta (viemällä hiiren tunnin päälle näet, mitä se käytti) oman näytön päälläoloaikasi rinnalla. Se myös rajoittaa lataamista akun säästämiseksi (kertaluonteisella 100 %:iin täyteenlatauksella matkoja varten) ja vaihtaa virtaprofiileja (se muistaa erillisen valinnan akulle ja AC:lle).
+- **Näyttö** näyttää yhden näytön kerrallaan sen kirkkauden, tekstin koon, skaalauksen, resoluution ja virkistystaajuuden kanssa. Jos näyttöjä on useampi, alla oleva kartta näyttää ne kaikki suhteellisissa koissaan: järjestä ne vetämällä yksi toisen viereen, käännä näyttöä klikkaamalla sitä oikealla tai vaihda koko kokoonpano tilojen Laajenna ja Peilaa välillä. Katso lisätietoja kohdasta [näytöt](34-monitors.md).
+- **Kello** avaa kuukausiruudukon ISO-viikkonumeroilla ja kuukausittain siirtymisellä.
+- **Maailmankello** pitää jokaiselle kaupungille oman rivinsä, jossa on sen sää ja miten sen päivä sujuu. Haku löytää kaupunkeja yhtä hyvin kuin aikavyöhykkeitä, joten Fort Lauderdale on Fort Lauderdale eikä New York. Jos yläreunan rivi nimeää väärän kaupungin, klikkaa sitä ja kerro, missä olet. Valitse jokin toisella aikavyöhykkeellä, niin myös järjestelmän kello siirtyy sinne, mikä on kätevää matkustaessasi. Vie hiiri kaupungin päälle ja klikkaa henkilö-painiketta kertoaksesi, kuka siellä asuu: pelkkiä nimiä tai `@` GitHub-tunnuksia tuodaksesi heidän kasvonsa mukana.
 
-Jokainen paneeli toimii myös näppäimistöllä hiiren lisäksi: nuolet liikuttavat, `Return` aktivoi, `Tab` siirtyy viereiseen paneeliin ja `Esc` sulkee.
+Jokainen paneeli toimii myös näppäimistöllä hiiren lisäksi: nuolet liikuttavat, `Return` aktivoi, `Tab` siirtää naapuripaneeliin ja `Esc` sulkee.
 
-`Super + Ctrl + 1-9` laskee paneelit vasemmalta oikealle oikeassa osiossa ja ohittaa järjestelmälokeron, koska sillä ei ole omaa paneelia. Numero vastaa siis kuvaketta, jota osoittaisit.
+`Super + Ctrl + 1-9` laskee paneelit vasemmalta oikealle oikeassa osiossa ja ohittaa ilmaisinalueen, koska sillä ei ole omaa paneelia. Numero vastaa siis sitä kuvaketta, jota osoittaisit.
 
 ### Tailscale ja Dropbox
 
-Kaksi widgetiä lisää ilmestyy yläpalkkiin vasta, kun asennat vastaavan palvelun kohdasta _Install > Service_, ja molemmat tekevät muutakin kuin näyttävät tilaa. Katso itse palveluista [kaupalliset sovellukset ja palvelut](22-commercial-apps-services.md).
+Kaksi muuta widgetiä ilmestyy yläpalkkiin vasta, kun asennat vastaavan palvelun kohdasta _Asenna > Palvelu_, ja molemmat tekevät muutakin kuin raportoida tilaa. Palveluista itsestään katso [kaupalliset sovellukset ja palvelut](22-commercial-apps-services.md).
 
-**Tailscale**-paneeli yhdistää tailnet-verkkosi (sen yksityisen verkon, jonka Tailscale koneistasi muodostaa) ja katkaisee sen, vaihtaa tilien välillä ja valitsee poistumissolmun eli koneen, jonka kautta internet-liikenteesi lähtee ulos (omat koneesi ja Mullvad-alueet näkyvät molemmat siinä luettelossa).
+**Tailscale**-paneeli yhdistää ja katkaisee yhteyden tailnetiisi (siihen yksityiseen verkkoon, jonka Tailscale muodostaa koneistasi), vaihtaa tilien välillä ja valitsee poistumissolmun, koneen, jonka kautta internet-liikenteesi poistuu (omat koneesi ja Mullvad-alueet näkyvät molemmat siinä luettelossa).
 
-Se myös selaa koneitasi. Kun yksi on valittuna, `s` lähettää sille tiedostoja Taildropilla, Tailscalen tiedostosiirrolla, joka on nopein tapa siirtää tiedosto puhelimeesi tai toiselle kannettavalle. `c` kopioi koneen IP-osoitteen, `n` sen nimen ja `d` sen koko DNS-nimen. Jokaisella konerivillä on myös lähetyspainike, jos napsautat mieluummin. Sama terminaalista on `omarchy tailscale send <machine> [file...]`. Katso lisää kohdasta [verkottuminen](36-networking.md).
+Se myös selaa koneitasi. Kun yksi on valittu, `s` lähettää sille tiedostoja Taildropilla, Tailscalen tiedostonsiirrolla, joka on nopein tapa siirtää tiedosto puhelimeesi tai toiselle kannettavalle. `c` kopioi koneen IP:n, `n` sen nimen ja `d` sen täyden DNS-nimen. Jokaisella konerivillä on myös lähetyspainike, jos klikkaat mieluummin. Sama asia terminaalista on `omarchy tailscale send <machine> [file...]`. Katso lisätietoja kohdasta [verkko](36-networking.md).
 
-**Dropbox**-paneeli hoitaa sisäänkirjautumisen, näyttää, kuinka paljon tallennustilaa olet käyttänyt, ja luettelee viimeksi synkronoidut tiedostot.
+**Dropbox**-paneeli hoitaa kirjautumisen, näyttää, kuinka paljon tallennustilaa olet käyttänyt, ja luettelee äskettäin synkronoidut tiedostot.
 
 Kumman tahansa palvelun poistaminen ottaa sen widgetin takaisin pois yläpalkista.
 
 ## Ääni ja Bluetooth
 
-Kaksi paneelia kattaa kaiken siitä, mitä kuulet ja mikä kuulee sinut: Audio näppäimillä `Super + Ctrl + A` ja Bluetooth näppäimillä `Super + Ctrl + B`. Molemmat avautuvat myös niiden kuvakkeista yläpalkissa.
+Kaksi paneelia kattaa kaiken siitä, mitä kuulet ja mikä kuulee sinut: Ääni näppäimillä `Super + Ctrl + A` ja Bluetooth näppäimillä `Super + Ctrl + B`. Molemmat aukeavat myös yläpalkissa olevista kuvakkeistaan.
 
-### Bluetooth-kuulokkeiden, -kaiuttimien, -hiirien ja -näppäimistöjen yhdistäminen
+### Bluetooth-kuulokkeiden, -kaiuttimien, -hiirten ja -näppäimistöjen yhdistäminen
 
 1. Aseta laite pariliitostilaan. Se on yleensä pitkä painallus sen virta- tai Bluetooth-painikkeesta, kunnes valo vilkkuu.
-2. Avaa Bluetooth-paneeli näppäimillä `Super + Ctrl + B`. Se aloittaa haun heti avauduttuaan. Jos Bluetooth on pois päältä, kytke se ensin paneelista päälle.
-3. Etsi laite _AVAILABLE_-otsikon alta ja paina _Pair_.
+2. Avaa Bluetooth-paneeli näppäimillä `Super + Ctrl + B`. Se etsii heti avautuessaan. Jos Bluetooth on pois päältä, kytke se ensin päälle paneelissa.
+3. Etsi laite kohdasta _SAATAVILLA_ ja paina _Pariliitä_.
 
-Siinä kaikki. Laite siirtyy ylös _CONNECTED_-otsikon alle ja yhdistää tästä lähtien automaattisesti uudelleen, kun se kytketään päälle lähistöllä. Poissa ollessaan se pysyy paneelissa _PAIRED_-otsikon alla, jossa voit yhdistää sen käsin painikkeella _Connect_, katkaista sen yhteyden painikkeella _Disconnect_ tai unohtaa sen painikkeella _Forget_ ja aloittaa alusta.
+Siinä se. Laite siirtyy ylös kohtaan _YHDISTETTY_, ja siitä lähtien se yhdistää itsensä uudelleen, kun se kytketään päälle lähellä. Poissa ollessaan se pysyy paneelissa kohdassa _PARILIITETTY_, jossa voit _Yhdistää_ sen käsin, _Katkaista yhteyden_ siihen tai _Unohtaa_ sen aloittaaksesi alusta.
 
-Jos ääni kuuluu edelleen kannettavasta kuulokkeiden yhdistämisen jälkeen, valitse ne lähdöksi Audio-paneelissa.
+Jos ääni tulee edelleen kannettavasta kuulokkeiden yhdistämisen jälkeen, valitse kuulokkeet ulostuloksi Ääni-paneelissa.
 
-### Sen valitseminen, mistä ääni tulee ulos ja minne se menee sisään
+### Äänen ulostulon ja sisääntulon valitseminen
 
-Audio-paneelissa on kolme osaa:
+Ääni-paneelissa on kolme osaa:
 
-- _OUTPUT_ sisältää äänenvoimakkuuden ja jokaisen paikan, jonne ääni voi mennä: kannettavan kaiuttimet, kuulokkeet, HDMI:n kautta kytketyn näytön, Bluetooth-kaiuttimen. Napsauta yhtä lähettääksesi kaiken sinne, myös sen, mikä jo soi.
-- _INPUT_ tekee saman mikrofoneille.
-- _SOURCES_ luettelee jokaisen sovelluksen, joka parhaillaan tekee ääntä, omalla äänenvoimakkuudellaan, joten voit vaimentaa yhtä selainvälilehteä tai peliä koskematta muihin. Se näkyy vain, kun jotain soi.
+- _ULOSTULO_-osiossa on äänenvoimakkuus ja jokainen paikka, johon ääni voi mennä: kannettavan kaiuttimet, kuulokkeet, näyttö HDMI:n kautta, Bluetooth-kaiutin. Klikkaa yhtä lähettääksesi kaiken sinne, myös sen, mikä jo soi. Melunvaimennuksella varustetut AirPods näyttävät täällä myös akkunsa ja kolme kuuntelutilaa: _Äänetön_ sulkee maailman ulkopuolelle, _Mukautuva_ sopeutuu siihen ja _Läpinäkyvä_ päästää sen sisään.
+- _SISÄÄNTULO_ tekee saman mikrofoneille.
+- _LÄHTEET_ luettelee jokaisen sovelluksen, joka parhaillaan tuottaa ääntä, omalla äänenvoimakkuudellaan, joten voit hiljentää yhden selainvälilehden tai pelin koskematta muihin. Se näkyy vain, kun jotain soi.
 
-Näppäimistöllä äänenvoimakkuus- ja mykistysnäppäimet tekevät sen, mitä odotatkin, ja `Alt` äänenvoimakkuutta nostettaessa tai laskettaessa liikkuu hienojakoisemmin. `Shift + Mute` siirtyy seuraavaan lähtöön, mikä on nopea tapa vaihtaa kaiuttimien ja kuulokkeiden välillä. Mikrofonin mykistysnäppäin mykistää mikrofonin.
+Näppäimistöllä äänenvoimakkuus- ja mykistysnäppäimet tekevät odotetusti, ja `Alt` äänenvoimakkuuden lisäämisen tai vähentämisen kanssa liikkuu hienommilla askelilla. `Shift + Mute` hyppää seuraavaan ulostuloon, mikä on nopea tapa vaihtaa kaiuttimien ja kuulokkeiden välillä. Mikrofonin mykistysnäppäin mykistää mikrofonin.
 
 ### Terminaalista
 
 | Komento | Mitä se tekee |
 | --- | --- |
-| `omarchy bluetooth status` | Onko Bluetooth päällä ja mitä on yhdistetty |
+| `omarchy bluetooth status` | Onko Bluetooth päällä ja mikä on yhdistetty |
 | `omarchy bluetooth on`, `off`, `toggle` | Bluetooth-radio, joka muistetaan uudelleenkäynnistysten yli |
 | `omarchy bluetooth scan` | Etsi lähellä olevia laitteita |
-| `omarchy bluetooth pair "AirPods Pro"` | Pariliitä, luota ja yhdistä laite nimellä tai osoitteella |
-| `omarchy bluetooth connect`, `disconnect`, `forget` | Sama kuin paneelin painikkeilla |
-| `omarchy audio output switch` | Siirry seuraavaan lähtöön |
-| `omarchy audio output volume raise`, `lower`, `mute-toggle` | Äänenvoimakkuus, tai `+1` ja `-1` hienojakoisempiin askeliin |
-| `omarchy audio input mute` | Mykistä tai poista mikrofonin mykistys |
+| `omarchy bluetooth pair "AirPods Pro"` | Pariliitä, luota ja yhdistä laite nimen tai osoitteen perusteella |
+| `omarchy bluetooth connect`, `disconnect`, `forget` | Sama kuin paneelin painikkeet |
+| `omarchy audio output switch` | Hyppää seuraavaan ulostuloon |
+| `omarchy audio output volume raise`, `lower`, `mute-toggle` | Äänenvoimakkuus, tai `+1` ja `-1` hienoille askelille |
+| `omarchy audio input mute` | Mykistä mikrofoni tai poista sen mykistys |
 
-Jos ääni tai Bluetooth lakkaa kokonaan toimimasta, katso [vianmääritys](50-troubleshooting.md).
+Jos ääni tai Bluetooth lakkaa toimimasta kokonaan, katso [vianmääritys](50-troubleshooting.md).
 
 ## Ilmaisimet
 
-Keskellä oleva pieni rypäs on ilmaisimet-widget. Nämä ovat tilakuvakkeita käyttöön ottamillesi tiloille: Älä häiritse, yövalo, jonossa oleva [muistutus](13-reminders.md), aktiivinen näytön tallennus ja pysy hereillä -tila, sekä punaiset varoitukset, kun salasanaton sudo tai [salasanaton sisäänkirjautuminen](49-security.md#passwordless-login) on käytössä. Ne syttyvät, kun tila on aktiivinen, ja pysyvät muuten poissa tieltä. Vie osoitin aivan niiden viereen, kohtaan jossa ei-aktiiviset olisivat, niin ne haalistuvat näkyviin himmeinä, joten voit napsauttaa yhtä ja kytkeä sen päälle tuntematta sen pikanäppäintä. Aktiivisen napsauttaminen kytkee sen takaisin pois. Yksi on vielä pelkästään tilalle: etäistunto syttyy punaiseksi, kun joku on yhteydessä tähän koneeseen gliffin kautta. Itse ominaisuudet käsitellään kohdassa [kytkimet, lepotila ja näytönsäästäjä](16-toggles-idle-screensaver.md).
+Pieni rypäs keskellä on ilmaisimet-widget. Nämä ovat tilakuvakkeita kytkemillesi tiloille: älä häiritse, yövalo, jonoon asetettu [muistutus](13-reminders.md), aktiivinen näytön tallennus ja pysy hereillä, sekä punaiset varoitukset, kun salasanaton sudo tai [salasanaton kirjautuminen](49-security.md#passwordless-login) on päällä. Ne syttyvät, kun tila on aktiivinen, ja pysyvät muuten poissa tieltä. Vie hiiri aivan niiden viereen, missä passiiviset kuvakkeet olisivat, niin ne tulevat esiin himmennettyinä, joten voit klikata yhtä kytkeäksesi sen päälle tuntematta sen pikanäppäintä. Aktiivisen klikkaaminen kytkee sen takaisin pois päältä. Yksi lisää on vain tilaa varten: etäistunto loistaa punaisena, kun joku on yhteydessä tähän koneeseen gliffin kautta. Itse tilat käsitellään kohdassa [kytkimet](16-toggles-idle-screensaver.md).
 
-Jos haluat niiden näkyvän sen sijaan aina, aseta `alwaysShow` arvoksi `true` `omarchy.indicators`-merkinnässä [asetustiedostossa](#the-config-file). Ja jos välität vain osasta niistä, luettele haluamasi `items`-kohdassa: `["Dnd", "Reminder", "NightLight"]`. Ilmaisimet-widgetejä voi olla useampi kuin yksi, joten eri osiot voivat näyttää eri osajoukkoja.
+Jos haluat mieluummin niiden olevan aina näkyvissä, aseta `alwaysShow`-arvoksi `true` merkinnälle `omarchy.indicators` kohdassa [määritystiedosto](#the-config-file). Ja jos välität vain joistakin niistä, luettele haluamasi kohdassa `items`: `["Dnd", "Reminder", "NightLight"]`. Ilmaisimet-widgetejä voi olla useampi kuin yksi, joten eri osiot voivat näyttää eri osajoukkoja.
 
-## Palkin järjesteleminen uudelleen
+## Palkin järjestäminen uudelleen
 
-Sinun ei tarvitse avata asetustiedostoa siirtääksesi asioita. Teet sen hiirellä:
+Sinun ei tarvitse avata määritystiedostoa siirtääksesi asioita. Teet sen hiirellä:
 
-- **Siirrä palkkia.** Tartu tyhjään kohtaan palkissa, keskikohdan ympärillä, ja raahaa sitä kohti toisen näytön reunaa, niin palkki siirtyy sinne. Vasen, oikea, ylä- ja alareuna toimivat kaikki, ja jokainen widget mukautuu (pystypalkit siirtyvät kompakteihin, pelkkiä kuvakkeita käyttäviin muotoihin). Napsautus ja pohjassa pitäminen käynnistää saman raahauksen.
-- **Muuta sen taustaa.** Kaksoisnapsauta vasemmalla samaa tyhjää kohtaa kierrättääksesi palkin taustan kirkkaasta lasimaiseen ja läpinäkymättömään.
-- **Siirrä widgetiä.** Raahaa mitä tahansa widgetiä järjestääksesi sitä tai heittääksesi sen toiseen osioon. Muut widgetit liukuvat sivuille tehdäkseen tilaa sille kohdalle, johon se laskeutuu.
+- **Siirrä palkkia.** Tartu tyhjään kohtaan palkissa keskustan ympärillä ja vedä sitä kohti toista näytön reunaa, niin palkki siirtyy sinne. Vasen, oikea, ylä- tai alareuna käyvät kaikki, ja jokainen widget mukautuu (pystypalkit palaavat kompakteihin vain kuvakkeet näyttäviin muotoihin). Klikkaus ja pohjassa pitäminen käynnistää saman vedon.
+- **Muuta sen taustaa.** Kaksoisklikkaa vasemmalla samaa tyhjää tilaa kiertääksesi palkin taustaa kirkkaasta lasisen kautta läpinäkymättömään.
+- **Siirrä widgetiä.** Vedä mitä tahansa widgetiä järjestääksesi sen uudelleen tai heittääksesi sen toiseen osioon. Muut widgetit liukuvat erilleen tehdäkseen tilaa sille paikalle, johon se laskeutuu.
 
-Palkin keskiosa on laatikko: mikä tahansa siinä on, pysyy keskitettynä yhtenä ryhmänä, ja sen kummallakin puolella olevat widgetit kiinnittyvät sen reunoihin. Kun raahaat widgetiä, laatikko näkyy ääriviivana tai viivana palkin halki, kun se on tyhjä, ja voit pudottaa widgetin sen sisään tai sen viereen. Kun pudotus osuisi laatikkoon, laatikko kasvaa ottaakseen widgetin sisälleen.
+Palkin keskiosa on laatikko: mikä tahansa siinä on, pysyy keskitettyinä yhtenä ryhmänä, ja sen molemmin puolin olevat widgetit roikkuvat sen reunoista. Kun vedät widgetiä, laatikko näkyy ääriviivana tai viivana palkin poikki, kun se on tyhjä, ja voit pudottaa sen sisään tai sen viereen. Kun pudotus osuisi laatikkoon, laatikko kasvaa ottaakseen widgetin sisäänsä.
 
-Widgetin, jonka haluat pitää lähellä mutta et aina näkyvissä, voi laittaa järjestelmälokeron vetolaatikkoon: raahaa se järjestelmälokeron päälle, niin vetolaatikko avautuu ottaakseen sen vastaan. Se pysyy siellä sovelluskuvakkeiden jälkeen, näkyy aina vetolaatikon näkyessä ja pitää vetolaatikkonsa auki, kun sen paneeli on esillä. Raahaa se takaisin palkille palauttaaksesi sen.
+Widget, jonka haluat olevan lähellä mutta ei aina näkyvissä, voi mennä ilmaisinalueen laatikkoon: vedä se ilmaisinalueen päälle, niin laatikko aukeaa ottaakseen sen vastaan. Se istuu siellä sovelluskuvakkeiden jälkeen, näkyy aina, kun laatikko näkyy, ja pitää laatikkonsa auki, kun sen paneeli on esillä. Vedä se takaisin ulos palkille palauttaaksesi sen.
 
-Jos valitset mieluummin valikosta, _Appearance > Menu Bar_ sisältää sijainnin ja _Background_ valitsee, miten palkki piirretään: _Opaque_, _Glassy_ (läpinäkyvä, tausta sumennettuna) tai _Clear_.
+Jos valitset mieluummin valikosta, kohdassa _Ulkoasu > Valikkopalkki_ on sijainti, ja _Tausta_ valitsee, miten palkki piirretään: _Läpinäkymätön_, _Lasinen_ (läpikuultava, takana oleva sumentuneena) tai _Kirkas_.
 
-Samat asiat onnistuvat komennoilla, mikä on sitä, mitä haluat [dotfiles](44-dotfiles.md) -asetuksissa:
+Samat asiat saa komentoina, mikä on se, mitä haluat [dotfiles](44-dotfiles.md)-asennukseen:
 
 ```bash
 omarchy bar position bottom
@@ -162,20 +162,38 @@ omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
 ```
 
-Jos haluat lisätä tai poistaa widgetin kokonaan, käytä laajennuskomentoja. `omarchy plugin list` tulostaa jokaisen shellin tunteman widgetin sen tunnisteen kanssa, ja sitten:
+Widgetin lisäämiseen tai poistamiseen kokonaan käytä lisäosakomentoja. `omarchy plugin list` tulostaa jokaisen widgetin, jonka kuori tuntee, sen tunnisteella, ja sitten:
 
 ```bash
 omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
 ```
 
+### Tehtäväpalkki tai valikkopalkki
+
+Kolme muuta widgetiä on sisäänrakennettu ja oletuksena pois päältä palkkia varten, joka toimii kuten sen tietokoneen palkki, jolta tulit. Ne näkyvät palkissa näytön ylä- tai alareunassa.
+
+| Widget | Mikä se on | Kytke se päälle |
+| --- | --- | --- |
+| Ikkunaluettelo | Työtilan ikkunat kuvakkeen ja otsikon mukaan. Klikkaa yhtä kohdistaaksesi siihen tai minimoidaksesi sen, jossa olet; keskiklikkaus sulkee sen | `omarchy plugin enable omarchy.window-list` |
+| Valikkopalkki | Valikot sovellukselle, jossa olet, ja sen ikkunoille, sekä yksi järjestelmälle, kun Omarchy-valikko ei ole palkissa | `omarchy plugin enable omarchy.menu-bar` |
+| Näytön otsikko | Omarchy-versio ja vapaa muisti | `omarchy plugin enable omarchy.screen-title` |
+
+Ikkunaluettelo ja valikkopalkki tuovat myös minimoidut ikkunat takaisin. Ilman kumpaakaan pois päältä oleva telakka tulee esiin, kun ikkuna on minimoitu.
+
+Omarchy-valikko voi pitää logonsa vieressä sanan, kuten Start:
+
+```bash
+omarchy bar set omarchy.menu label Start
+```
+
 ## Palkin piilottaminen
 
-`Super + Shift + Space` kytkee palkin pois ja takaisin päälle. Paneelit ja pikanäppäimet toimivat edelleen; saat vain pikselit takaisin. Se on myös valikossa kohdassa _Appearance > Menu Bar > Hide_.
+`Super + Shift + Space` kytkee palkin pois päältä ja takaisin päälle. Paneelit ja pikanäppäimet toimivat edelleen, saat vain pikselit takaisin. Se löytyy myös valikosta kohdasta _Ulkoasu > Valikkopalkki > Piilota_.
 
-## Asetustiedosto
+## Määritystiedosto
 
-Kaikki tallennetaan tiedostoon `~/.config/omarchy/shell.json` `bar`-avaimen alle. Tässä on typistetty versio:
+Kaikki se on tallennettu tiedostoon `~/.config/omarchy/shell.json`, avaimen `bar` alle. Tässä on karsittu versio:
 
 ```json
 {
@@ -194,10 +212,10 @@ Kaikki tallennetaan tiedostoon `~/.config/omarchy/shell.json` `bar`-avaimen alle
 }
 ```
 
-Jokainen widget on yksi merkintä yhdessä viidestä järjestelytaulukosta, ja sen asetukset ovat samassa merkinnässä. Erillistä asetustiedostoa ei ole eikä `config`-aliobjektia ole. Kellon `format`, `formatAlt` (se, mihin oikea napsautus kierrättää) ja `verticalFormat` ovat kaikki juuri siinä, kohdassa `{ "id": "omarchy.clock" }`.
+Jokainen widget on yksi merkintä yhdessä viidestä asettelutaulukosta, ja sen asetukset ovat samalla rivillä kyseisessä merkinnässä. Erillistä asetustiedostoa ei ole eikä `config`-aliobjektia ole. Kellon `format`, `formatAlt` (se, mihin oikealla klikkaaminen kiertää) ja `verticalFormat` elävät kaikki juuri siinä kohdassa `{ "id": "omarchy.clock" }`.
 
-`center` on palkin keskellä oleva laatikko: kaikki siinä oleva keskitetään näytölle yhtenä ryhmänä. `centerBegin` ja `centerEnd` kiinnittyvät laatikon kummallekin puolelle, ja siksi kello pysyy täsmälleen keskellä, vaikka sää ja päivitysmerkki tulevat ja menevät. Laita useampi kuin yksi widget `center`-kohtaan, niin ne keskitetään yhdessä; jätä se tyhjäksi, niin `centerBegin` ja `centerEnd` kohtaavat palkin keskellä.
+`center` on laatikko palkin keskellä: kaikki siinä oleva keskitetään näytölle yhtenä ryhmänä. `centerBegin` ja `centerEnd` roikkuvat laatikon kummallakin puolella, minkä ansiosta kello pysyy täsmälleen keskellä sään ja päivitysmerkin tullessa ja mennessä. Laita `center`-kohtaan useampi kuin yksi widget, niin ne keskitetään yhdessä; jätä se tyhjäksi, niin `centerBegin` ja `centerEnd` kohtaavat palkin keskellä.
 
-Yksi sääntö kannattaa sisäistää: **kun sinulla on oma `shell.json`, juuri se ratkaisee**. Ennen kuin mukautat mitään, shell lukee Omarchyn oletustiedostoa. Sillä hetkellä, kun raahaat widgetiä, ajat `omarchy bar` -komennon tai muokkaat tiedostoa itse, omistat sen. Omarchy ei yhdistä oletuksiaan tiedostoosi, joten tulevien Omarchy-julkaisujen uudet oletuswidgetit eivät ilmesty palkkiisi automaattisesti. `omarchy bar defaults` palauttaa mukana toimitetun järjestelyn aina, kun haluat puhtaan pöydän.
+Yksi sääntö kannattaa sisäistää: **kun sinulla on oma `shell.json`, se on se, joka ratkaisee**. Kunnes mukautat mitään, kuori lukee Omarchyn oletustiedoston. Heti kun vedät widgetiä, suoritat `omarchy bar` -komennon tai muokkaat tiedostoa itse, omistat sen. Omarchy ei yhdistä oletuksiaan tiedostoosi, joten tulevien Omarchy-julkaisujen uudet oletuswidgetit eivät ilmesty palkkiisi automaattisesti. `omarchy bar defaults` palauttaa toimitetun asettelun aina, kun haluat puhtaan pöydän.
 
-Sama tiedosto sisältää myös lepotilan ajoituksesi ylätasolla, `bar`-avaimen ulkopuolella. Katso [lepotila](16-toggles-idle-screensaver.md#idle).
+Samassa tiedostossa ovat myös lepotilasi ajoitukset ylätasolla, `bar`-avaimen ulkopuolella. Katso [lepotila](16-toggles-idle-screensaver.md#idle).

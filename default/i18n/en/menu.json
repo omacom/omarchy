@@ -175,6 +175,19 @@
   "appearance.screensaver.remove": {
     "label": "Remove"
   },
+  "appearance.sounds": {
+    "label": "Sounds"
+  },
+  "appearance.sounds.startup": {
+    "label": "Startup",
+    "title": "Startup Sound"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "On"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Off"
+  },
   "appearance.top-bar": {
     "label": "Menu Bar"
   },
@@ -344,6 +357,18 @@
   },
   "appearance.branding.screensaver.default": {
     "label": "Restore Default"
+  },
+  "appearance.desktop-icons": {
+    "label": "Desktop Icons"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Left"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Right"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Hide"
   },
   "appearance.dock": {
     "label": "Dock"
@@ -581,6 +606,15 @@
   },
   "setup.keyboard.input-methods": {
     "label": "Input Methods"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
   },
   "setup.hardware": {
     "label": "Hardware"
@@ -982,6 +1016,9 @@
   "install.service.bitwarden": {
     "label": "Bitwarden"
   },
+  "install.service.google": {
+    "label": "Google"
+  },
   "install.service.microsoft": {
     "label": "Microsoft"
   },
@@ -1357,6 +1394,9 @@
   },
   "remove.service.tailscale": {
     "label": "Tailscale"
+  },
+  "remove.service.google": {
+    "label": "Google"
   },
   "remove.service.microsoft": {
     "label": "Microsoft"

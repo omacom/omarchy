@@ -1681,5 +1681,45 @@
   },
   "appearance.screensaver.remove": {
     "label": "Rimuovi"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Icone desktop"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Sinistra"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Destra"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Nascondi"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agente"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminale"
+  },
+  "appearance.sounds": {
+    "label": "Suoni"
+  },
+  "appearance.sounds.startup": {
+    "label": "Avvio",
+    "title": "Suono di avvio"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Acceso"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Spento"
   }
 }

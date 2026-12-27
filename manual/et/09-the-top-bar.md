@@ -1,56 +1,56 @@
 # Ülemine riba
 
-Ekraani ülaosas kulgev riba on ülemine riba. See näitab su tööruume, kella ning heli, võrgu, aku ja muu olekut ning iga ikoon sellel avab paneeli, kus sa neid asju muudad. See on ainus osa töölaust, mis on alati ekraanil, nii et tasub teada, mida kõik need väikesed märgid teevad.
+Riba ekraani ülaosas on ülemine riba. See näitab sinu tööalasid, kella ning heli, võrgu, aku ja ülejäänu olekut ning iga ikoon sellel avab paneeli, kus sa neid asju muudad. See on ainus töölaua osa, mis on alati ekraanil, nii et tasub teada, mida kõik need väikesed märgid teevad.
 
-Ülemine riba on osa Omarchy kestast, ühest programmist, mis joonistab ka menüü, teavitused, helitugevuse ja heleduse hüpikaknad ning lukustuskuva. Seepärast sobitub see kõigega muuga ideaalselt kokku ja seepärast avaneb paneel kohe, selle asemel et käivitada uut rakendust.
+Ülemine riba on osa Omarchy kestast, sellest ühest programmist, mis joonistab välja ka menüü, teatised, helitugevuse ja heleduse hüpikaknad ning lukustuskuva. Seepärast sobitub see teemalt täiuslikult kõige muuga ja seepärast avaneb paneel silmapilkselt, selle asemel et käivitada uut rakendust.
 
 ## Mis sellel vaikimisi on
 
-Ülemisel ribal on kolm osa:
+Ülemisel ribal on kolm jaotist:
 
-- **Vasakul:** Omarchy logo (mis avab Omarchy menüü) ja tööruumide näidikud.
-- **Keskel:** oleku[näidikud](#indicators), kell, Elsewhen (maailmakell), ilm ja Omarchy värskenduse märk.
-- **Paremal:** süsteemisalv (töötavate rakenduste ikoonid), klaviatuuripaigutus, agendid, bluetooth, heli, võrk, ekraan ja toide.
+- **Vasakul:** Omarchy logo (mis avab Omarchy menüü) ja tööalade näidikud.
+- **Keskel:** oleku [näidikud](#indicators), kell, Elsewhen (maailmakell), ilm ja Omarchy värskenduse märk.
+- **Paremal:** süsteemisalv (töötavate rakenduste ikoonid), klaviatuuripaigutus, agendid, Bluetooth, heli, võrk, ekraan ja toide.
 
-![Ülemise riba vasak pool: Omarchy logo ja tööruumide numbrid](images/top-bar-left.webp)
+![Ülemise riba vasak pool: Omarchy logo ja tööalade numbrid](images/top-bar-left.webp)
 ![Ülemise riba keskosa: olekunäidikud, kell, maailmakell ja ilm](images/top-bar-center.webp)
 
-![Ülemise riba parem pool: salv, seejärel agendid, bluetooth, heli, ekraan, võrk ja toide](images/top-bar-right.webp)
+![Ülemise riba parem pool: salv, seejärel agendid, Bluetooth, heli, ekraan, võrk ja toide](images/top-bar-right.webp)
 
-Mõni neist ilmub ainult siis, kui tal on midagi öelda:
+Mõned neist ilmuvad ainult siis, kui neil on midagi öelda:
 
 - Klaviatuuripaigutus ilmub ainult siis, kui oled seadistanud rohkem kui ühe paigutuse või sisestusmeetodi.
-- Värskenduse märk ilmub ainult siis, kui Omarchy värskendus ootab.
-- Kaamera vidin ilmub paremale, kuni su veebikaamera on kasutusel, koos selle pildi gamma, kontrasti ja küllastusega.
-- Shure MV7+ vidin ilmub paremale, kuni see mikrofon on ühendatud.
+- Värskenduse märk ilmub ainult siis, kui Omarchy värskendus on ootel.
+- Paremal ilmub kaamera vidin, kuni veebikaamera on kasutusel, koos selle pildi gamma, kontrasti ja küllastusega.
+- Paremal ilmub Shure MV7+ vidin, kuni see mikrofon on ühendatud.
 
 ## Klõpsamine
 
-Peaaegu iga vidin teeb midagi vasaku, parema ja keskmise klõpsuga ning mitu reageerib kerimisele. See on osa, millest inimesed mööda vaatavad: parema ja keskmise nupu taga peitub palju head kraami.
+Peaaegu iga vidin teeb midagi vasaku, parema ja keskmise klõpsu peale ja mitu neist reageerib kerimisele. See on osa, mis inimestel märkamata jääb: parema ja keskmise nupu alla on peidetud palju head kraami.
 
 | Vidin | Vasak | Parem | Keskmine / kerimine |
 | --- | --- | --- | --- |
 | Menüü | Omarchy menüü | Uus terminal | — |
-| Tööruumid | Fokuseeri see tööruum sellel monitoril | — | Kerimine: järgmine/eelmine tööruum |
+| Tööalad | Fokuseeri see tööala sellel monitoril | — | Kerimine: järgmine/eelmine tööala |
 | Kell | Kalendri hüpikaken | Vaheta sildi vormingut | Keskmine: ajavööndi valija |
 | Maailmakell | Maailmakella paneel | Värskenda | Keskmine: värskenda |
-| Ilm | Ilmaprognoosi hüpikaken | Täielik ilm teavitusena | Keskmine: värskenda |
+| Ilm | Ilmaprognoosi hüpikaken | Täielik ilm teatisena | Keskmine: värskenda |
 | Heli | Heli paneel | Vaigista | Keskmine: paneel · kerimine: helitugevus |
 | Mikrofon | Vaigista mikrofon | — | Keskmine: heli paneel · kerimine: sisendi helitugevus |
-| Võrk | Võrgu paneel | — | — |
-| Bluetooth | Bluetoothi paneel | Lülita raadio sisse/välja | — |
-| Ekraan | Ekraani paneel | — | Kerimine: heledus |
-| Toide | Toite paneel | Näita/peida aku protsenti | — |
+| Võrk | Võrgupaneel | — | — |
+| Bluetooth | Bluetoothi paneel | Lülita raadio ümber | — |
+| Ekraan | Ekraanipaneel | — | Kerimine: heledus |
+| Toide | Toitepaneel | Lülita aku protsendi näitamist | — |
 | Meedia | Esita/peata | Kaanepildi hüpikaken | Keskmine: järgmine · kerimine: eelmine/järgmine |
 | Agendid | Agentide paneel | Käivita oma agent | Keskmine: värskenda kasutust |
-| Salv | Hõlju sahtli näitamiseks | Paremklõps noolekesel haldamiseks | — |
+| Salv | Hõlju sahtli näitamiseks | Paremklõps ševronil haldamiseks | — |
 | Omarchy värskendus | Käivita värskendus | — | — |
 
-Kõik selles tabelis pole su ülemisel ribal karbist võttes olemas. Meedia vidin (mis parasjagu mängib, koos keriva loo ja esitajaga) ja mikrofoni vidin on mõlemad sisse ehitatud, aga vaikimisi välja lülitatud. Lisa need, kui soovid, nagu kirjeldatud jaotises [riba ümberkorraldamine](#rearranging-the-bar).
+Kõik selles tabelis pole sinu ülemisel ribal kohe karbist võttes olemas. Meediavidin (mis parajasti mängib, koos keriva loo ja esitajaga) ja mikrofonividin on mõlemad sisse ehitatud, aga vaikimisi välja lülitatud. Lisa need, kui soovid, nagu on kirjeldatud jaotises [riba ümberkorraldamine](#rearranging-the-bar).
 
 ## Paneelid
 
-Ülemisel ribal ikoonil klõpsamine avab paneeli, mis on korralik hüpikaken liugurite, loendite ja klaviatuuriga navigeerimisega, mitte lihtsalt kohtspikker. Igal ühel on ka kiirklahv, nii et sa ei pea kunagi sihtima 16-pikslist märki:
+Ülemise riba ikoonil klõpsamine avab paneeli, mis on korralik hüpikaken liugurite, loendite ja klaviatuuriga navigeerimisega, mitte kohtspikker. Igal neist on ka kiirklahv, nii et sa ei pea kunagi sihtima 16-pikslilist märki:
 
 | Kiirklahv | Paneel |
 | --- | --- |
@@ -62,47 +62,47 @@ Kõik selles tabelis pole su ülemisel ribal karbist võttes olemas. Meedia vidi
 | `Super + Ctrl + Alt + D` | Kalender |
 | `Super + Ctrl + Alt + E` | Maailmakell |
 | `Super + Ctrl + X` | Agendid |
-| `Super + Ctrl + 1-9` | Lülita parema osa n-ndat paneeli |
+| `Super + Ctrl + 1-9` | Lülita parema jaotise n-ndat paneeli |
 
-Bluetooth, Heli, Ekraan ja Toide on ka Omarchy menüüs jaotises _Seadistus > Riistvara_ ning Wi-Fi jaotises _Seadistus > Võrk_, igaüks nii kaua, kuni selle ikoon on ribal.
+Bluetooth, Heli, Ekraan ja Toide on ka Omarchy menüüs jaotises _Setup > Hardware_ ja Wi-Fi jaotises _Setup > Network_, igaüks nii kaua, kuni selle ikoon on ribal.
 
-Paneelid pole näidikud. Need on kohad, kus sa asja päriselt teed:
+Paneelid pole näidikud. Need on kohad, kus sa asja päriselt ära teed:
 
-- **Heli** paneelil on peamine helitugevuse liugur, väljundseadme valija ja iga rakenduse mikser, nii et saad keerata maha selle ühe brauseri vahekaardi, ilma kõike muud puudutamata.
-- **Võrk** otsib Wi-Fi võrke, näitab signaali tugevust, ühendab ja laseb sul valida DNS pakkuja.
-- **Bluetooth** loetleb su seadmed koos ühendamise/lahtiühendamise ja aku tasemetega. Uue seadme sidumine on kaetud jaotises [heli ja Bluetooth](#sound-and-bluetooth).
-- **Toide** näitab su aku laetust, mahtuvust ja tervist ning kui palju akut viimane unerežiim kasutas. See joonistab viimase 24 tunni aku taseme ja vooluvõrgus oldud aja (hõlju tunni kohal, et näha, mida see kasutas) koos su ekraani sees oldud ajaga. See piirab ka laadimist aku säästmiseks (ühekordse täislaadimisega 100%-ni reisimise ajaks) ja vahetab toiteprofiile (see jätab meelde eraldi valiku aku ja AC jaoks).
-- **Ekraan** näitab üht ekraani korraga koos selle heleduse, teksti suuruse, mastaabi, eraldusvõime ja värskendussagedusega. Rohkem kui ühe ekraani korral näitab all olev kaart neid kõiki nende suhtelistes suurustes: lohista üks teise kõrvale nende paigutamiseks, tee ühel paremklõps selle pööramiseks või vaheta kogu seadistus režiimide Laienda ja Peegelda vahel. Vaata lisaks [monitorid](34-monitors.md).
+- **Heli** paneelil on peamine helitugevuse liugur, väljundseadme valija ja rakendusepõhine mikser, nii et saad keerata vaiksemaks selle ühe brauseri vahelehe, ilma ülejäänut puutumata.
+- **Võrk** otsib Wi-Fi võrke, näitab signaali tugevust, loob ühenduse ja laseb sul valida DNS-i pakkuja.
+- **Bluetooth** loetleb sinu seadmed koos ühendamise/lahutamise ja aku tasemetega. Uue seadme sidumist käsitletakse jaotises [heli ja Bluetooth](#sound-and-bluetooth).
+- **Toide** näitab sinu aku laetust, mahtuvust ja tervist ning seda, kui palju akut viimane unerežiim kasutas. See joonistab graafiku viimase 24 tunni aku tasemest ja võrgutoitel oldud ajast (hõlju tunni kohal, et näha, mida see kasutas) kõrvuti sinu ekraani seesoleku ajaga. See piirab ka laadimist aku säästmiseks (koos ühekordse täislaadimisega 100%-ni reisimise ajaks) ja vahetab toiteprofiile (see jätab meelde eraldi valiku aku ja AC jaoks).
+- **Ekraan** näitab üht ekraani korraga koos selle heleduse, teksti suuruse, mastaabi, eraldusvõime ja värskendussagedusega. Kui ekraane on rohkem kui üks, näitab all olev kaart neid kõiki nende suhtelistes suurustes: lohista üks teise kõrvale nende paigutamiseks, tee ühel paremklõps selle pööramiseks või vaheta kogu seadistus Extend ja Mirror vahel. Vaata lähemalt jaotisest [monitorid](34-monitors.md).
 - **Kell** avab kuuvõrgustiku ISO nädalanumbrite ja kuude kaupa liikumisega.
-- **Maailmakell** hoiab iga linna jaoks üht rida koos selle ilma ja sellega, kuidas selle päev läheb. Otsing leiab nii linnu kui ka ajavööndeid, nii et Fort Lauderdale on Fort Lauderdale ega ole New York. Kui ülemisel real on vale linn, klõpsa sellel ja ütle, kus sa oled. Vali koht teises ajavööndis ja süsteemi kell liigub ka sinna, mis on reisimisel käepärane. Hõlju linna kohal ja klõpsa inimese nuppu, et öelda, kes seal elab: lihtsalt nimed või `@` GitHubi kasutajanimed, et tuua kaasa ka nende näod.
+- **Maailmakell** hoiab iga linna jaoks üht rida koos selle ilma ja sellega, kuidas selle päev kulgeb. Otsing leiab nii linnu kui ka ajavööndeid, nii et Fort Lauderdale on Fort Lauderdale, mitte New York. Kui ülaosas olev rida nimetab valet linna, klõpsa sellel ja ütle, kus sa oled. Vali koht teises ajavööndis ja süsteemi kell liigub samuti sinna, mis on reisimisel mugav. Hõlju linna kohal ja klõpsa isiku nuppu, et öelda, kes seal elab: tavalised nimed või `@` GitHubi kasutajanimed, et tuua kaasa ka nende näod.
 
 Iga paneel võtab vastu nii klaviatuuri kui ka hiire: nooled liiguvad, `Return` aktiveerib, `Tab` liigub naaberpaneelile ja `Esc` sulgeb.
 
-`Super + Ctrl + 1-9` loendab paneele vasakult paremale paremas osas, jättes salve vahele, kuna sellel pole oma paneeli. Nii vastab number ikoonile, millele sa osutaksid.
+`Super + Ctrl + 1-9` loendab paneele vasakult paremale paremas jaotises, jättes salve vahele, kuna sellel pole oma paneeli. Nii vastab number ikoonile, millele sa osutaksid.
 
 ### Tailscale ja Dropbox
 
-Kaks vidinat veel ilmuvad ülemisele ribale ainult siis, kui installid vastava teenuse jaotisest _Installi > Teenus_, ja mõlemad teevad enamat kui lihtsalt olekut näitavad. Teenuste endi kohta vaata [kommertsrakendused ja -teenused](22-commercial-apps-services.md).
+Ülemisele ribale ilmub veel kaks vidinat alles siis, kui installid vastava teenuse jaotisest _Install > Service_, ja mõlemad teevad enamat kui ainult olekut näitavad. Teenuste endi kohta vaata jaotisest [ärilised rakendused ja teenused](22-commercial-apps-services.md).
 
-**Tailscale**'i paneel ühendab su tailnet'i (privaatvõrgu, mille Tailscale su masinatest teeb) ja ühendab selle lahti, vahetab kontosid ja valib väljundisõlme, masina, mille kaudu su internetiliiklus väljub (selles loendis ilmuvad nii su oma masinad kui ka Mullvad piirkonnad).
+**Tailscale** paneel ühendab ja lahutab sinu tailnet'i (privaatvõrgu, mille Tailscale sinu masinatest teeb), vahetab kontode vahel ja valib väljumisõlme, masina, mille kaudu sinu internetiliiklus välja läheb (selles loendis kuvatakse nii sinu enda masinad kui ka Mullvad piirkonnad).
 
-See sirbib ka su masinaid. Kui üks on valitud, saadab `s` sellele faile Taildropi kaudu, Tailscale'i failiedastuse kaudu, mis on kiireim viis faili telefoni või teise sülearvutisse liigutamiseks. `c` kopeerib masina IP, `n` selle nime ja `d` selle täieliku DNS nime. Igal masina real on ka saatmisnupp, kui eelistad klõpsata. Sama asi terminalist on `omarchy tailscale send <machine> [file...]`. Vaata lisaks [võrgundus](36-networking.md).
+See sirbib ka sinu masinaid. Kui üks on valitud, saadab `s` sellele faile Taildropi kaudu, Tailscale'i failiedastuse kaudu, mis on kiireim viis faili telefoni või teise sülearvutisse liigutamiseks. `c` kopeerib masina IP, `n` selle nime ja `d` selle täieliku DNS-nime. Igal masina real on ka saatmisnupp, kui eelistad klõpsata. Sama asi terminalist on `omarchy tailscale send <machine> [file...]`. Vaata lähemalt jaotisest [võrgundus](36-networking.md).
 
-**Dropbox**i paneel tegeleb sisselogimisega, näitab, kui palju salvestusruumi oled kasutanud, ja loetleb hiljuti sünkroonitud faile.
+**Dropbox** paneel tegeleb sisselogimisega, näitab, kui palju salvestusruumi oled kasutanud, ja loetleb hiljuti sünkroonitud failid.
 
-Kummagi teenuse eemaldamine võtab selle vidina ülemiselt ribalt tagasi maha.
+Kumma tahes teenuse eemaldamine võtab selle vidina ülemiselt ribalt jälle maha.
 
 ## Heli ja Bluetooth
 
-Kaks paneeli katavad kõike selle kohta, mida sa kuuled ja mis sind kuuleb: Heli klahviga `Super + Ctrl + A` ja Bluetooth klahviga `Super + Ctrl + B`. Mõlemad avanevad ka nende ikoonidelt ülemisel ribal.
+Kaks paneeli katavad kõike selle kohta, mida sa kuuled ja mis sind kuuleb: Heli klahvidega `Super + Ctrl + A` ja Bluetooth klahvidega `Super + Ctrl + B`. Mõlemad avanevad ka nende ikoonidelt ülemisel ribal.
 
-### Bluetoothi kõrvaklappide, kõlarite, hiirte ja klaviatuuride ühendamine
+### Bluetooth kõrvaklappide, kõlarite, hiirte ja klaviatuuride ühendamine
 
-1. Pane seade sidumisrežiimi. See on tavaliselt pikk vajutus selle toite- või Bluetoothi nupul, kuni tuli vilgub.
-2. Ava Bluetoothi paneel klahviga `Super + Ctrl + B`. See otsib kohe, kui avaneb. Kui Bluetooth on väljas, lülita see paneelil esmalt sisse.
-3. Leia seade jaotise _SAADAVAL_ alt ja vajuta _Seo_.
+1. Pane seade sidumisrežiimi. Tavaliselt tähendab see pikka vajutust selle toite- või Bluetoothi nupul, kuni tuli hakkab vilkuma.
+2. Ava Bluetoothi paneel klahvidega `Super + Ctrl + B`. See hakkab avanedes kohe otsima. Kui Bluetooth on välja lülitatud, lülita see paneelil esmalt sisse.
+3. Leia seade jaotise _AVAILABLE_ alt ja vajuta _Pair_.
 
-Ongi kõik. Seade liigub üles jaotisse _ÜHENDATUD_ ja edaspidi ühendub see ise uuesti, kui see läheduses sisse lülitatakse. See jääb paneelile jaotise _SEOTUD_ alla, kui see on eemal, kus saad selle käsitsi _Ühenda_, selle _Ühenda lahti_ või selle _Unusta_, et otsast alustada.
+See on kõik. Seade liigub üles jaotisse _CONNECTED_ ja edaspidi ühendub see ise uuesti, kui see läheduses sisse lülitatakse. Eemal olles püsib see paneelil jaotises _PAIRED_, kus saad selle käsitsi _Connect_ abil ühendada, _Disconnect_ abil lahutada või _Forget_ abil unustada, et otsast alustada.
 
 Kui heli tuleb pärast kõrvaklappide ühendamist endiselt sülearvutist, vali need Heli paneelil väljundiks.
 
@@ -110,46 +110,46 @@ Kui heli tuleb pärast kõrvaklappide ühendamist endiselt sülearvutist, vali n
 
 Heli paneelil on kolm osa:
 
-- _VÄLJUND_ all on helitugevus ja iga koht, kuhu heli saab minna: sülearvuti kõlarid, kõrvaklapid, monitor HDMI kaudu, Bluetoothi kõlar. Klõpsa ühel, et saata kõik sinna, kaasa arvatud see, mis juba mängib.
-- _SISEND_ teeb sama mikrofonide jaoks.
-- _ALLIKAD_ loetleb iga rakenduse, mis parasjagu heli teeb, koos selle oma helitugevusega, nii et saad maha keerata ühe brauseri vahekaardi või mängu, ilma ülejäänut puudutamata. See ilmub ainult siis, kui midagi mängib.
+- _OUTPUT_ jaotises on helitugevus ja iga koht, kuhu heli saab minna: sülearvuti kõlarid, kõrvaklapid, HDMI kaudu ühendatud monitor, Bluetoothi kõlar. Klõpsa ühel, et saata kõik sinna, sealhulgas see, mis juba mängib. Mürasummutusega AirPods näitavad siin ka oma akut ja kolme kuulamisrežiimi: _Noiseless_ blokeerib maailma välja, _Adaptive_ kohandub sellega ja _Transparent_ laseb selle sisse.
+- _INPUT_ teeb sama mikrofonide jaoks.
+- _SOURCES_ loetleb iga rakenduse, mis parajasti heli teeb, koos selle oma helitugevusega, nii et saad keerata vaiksemaks ühe brauseri vahelehe või mängu, ilma ülejäänut puutumata. See ilmub ainult siis, kuni midagi mängib.
 
-Klaviatuuril teevad helitugevuse ja vaigistuse klahvid seda, mida ootad, ning `Alt` koos helitugevuse suurendamise või vähendamisega liigub peenemate sammudega. `Shift + Mute` hüppab järgmisele väljundile, mis on kiire viis kõlarite ja kõrvaklappide vahel vahetamiseks. Mikrofoni vaigistuse klahv vaigistab mikrofoni.
+Klaviatuuril teevad helitugevuse ja vaigistamise klahvid seda, mida ootaksid, ja `Alt` koos helitugevuse suurendamise või vähendamisega liigub peenemate sammudega. `Shift + Mute` hüppab järgmise väljundi juurde, mis on kiire viis kõlarite ja kõrvaklappide vahel vahetamiseks. Mikrofoni vaigistamise klahv vaigistab mikrofoni.
 
 ### Terminalist
 
 | Käsk | Mida see teeb |
 | --- | --- |
-| `omarchy bluetooth status` | Kas Bluetooth on sees ja mis on ühendatud |
+| `omarchy bluetooth status` | Kas Bluetooth on sisse lülitatud ja mis on ühendatud |
 | `omarchy bluetooth on`, `off`, `toggle` | Bluetoothi raadio, mis jääb meelde taaskäivituste vahel |
-| `omarchy bluetooth scan` | Otsi lähedalasuvaid seadmeid |
+| `omarchy bluetooth scan` | Otsi läheduses olevaid seadmeid |
 | `omarchy bluetooth pair "AirPods Pro"` | Seo, usalda ja ühenda seade nime või aadressi järgi |
 | `omarchy bluetooth connect`, `disconnect`, `forget` | Sama mis paneeli nupud |
-| `omarchy audio output switch` | Hüppa järgmisele väljundile |
+| `omarchy audio output switch` | Hüppa järgmise väljundi juurde |
 | `omarchy audio output volume raise`, `lower`, `mute-toggle` | Helitugevus või `+1` ja `-1` peenemate sammude jaoks |
 | `omarchy audio input mute` | Vaigista mikrofon või tühista selle vaigistus |
 
-Kui heli või Bluetooth lakkab üldse töötamast, vaata [tõrkeotsing](50-troubleshooting.md).
+Kui heli või Bluetooth lakkab üldse töötamast, vaata jaotist [tõrkeotsing](50-troubleshooting.md).
 
 ## Näidikud
 
-Väike kobar keskel on näidikute vidin. Need on olekumärgid režiimide jaoks, mille oled sisse lülitanud: ära sega, öövalgus, järjekorras [meeldetuletus](13-reminders.md), aktiivne ekraanisalvestus ja ärkvel püsimine, pluss punased hoiatused, kuni paroolita sudo või [paroolita sisselogimine](49-security.md#passwordless-login) on sees. Need süttivad, kui režiim on aktiivne, ja püsivad muidu eemal. Hõlju kohe nende kõrval, kus passiivsed asuksid, ja need tuhmuvad sisse, nii et saad ühel klõpsata selle sisselülitamiseks, ilma selle kiirklahvi teadmata. Aktiivsel klõpsamine lülitab selle tagasi välja. Veel üks on ainult olek: kaugseanss süttib punaselt, kuni keegi on selle masinaga gliffi kaudu ühendatud. Režiimid ise on kaetud jaotises [lülitid](16-toggles-idle-screensaver.md).
+Keskel olev väike kobar on näidikute vidin. Need on olekumärgid režiimide jaoks, mille oled sisse lülitanud: ära sega, öövalgus, järjekorras olev [meeldetuletus](13-reminders.md), aktiivne ekraanisalvestus ja ärkvel püsimine, lisaks punased hoiatused, kuni paroolita sudo või [paroolita sisselogimine](49-security.md#passwordless-login) on sisse lülitatud. Need süttivad, kui režiim on aktiivne, ja püsivad muidu eemal. Hõlju kohe nende kõrval, kus mitteaktiivsed asuksid, ja need ilmuvad tuhmilt nähtavale, nii et saad ühel klõpsata selle sisselülitamiseks, ilma selle kiirklahvi teadmata. Aktiivsel klõpsamine lülitab selle jälle välja. Üks veel on ainult oleku jaoks: kaugseanss süttib punaselt, kuni keegi on selle masinaga gliffi kaudu ühendatud. Režiime endid käsitletakse jaotises [lülitid](16-toggles-idle-screensaver.md).
 
-Kui eelistad, et need oleksid alati nähtavad, määra `alwaysShow` väärtuseks `true` kirjel `omarchy.indicators` [seadistusfailis](#the-config-file). Ja kui hoolid ainult mõnest neist, loetle need, mida soovid, väljal `items`: `["Dnd", "Reminder", "NightLight"]`. Sul võib olla rohkem kui üks näidikute vidin, nii et eri osad saavad näidata eri alamhulki.
+Kui eelistaksid, et need oleksid alati nähtavad, määra [konfiguratsioonifailis](#the-config-file) kirje `omarchy.indicators` juures `alwaysShow` väärtuseks `true`. Ja kui hoolid ainult mõnest neist, loetle soovitud `items` all: `["Dnd", "Reminder", "NightLight"]`. Näidikute vidinaid võib olla rohkem kui üks, nii et eri jaotised saavad näidata eri alamhulki.
 
 ## Riba ümberkorraldamine
 
-Sa ei pea asjade liigutamiseks seadistusfaili avama. Sa teed seda hiirega:
+Asjade liigutamiseks ei pea sa konfiguratsioonifaili avama. Sa teed seda hiirega:
 
-- **Liiguta riba.** Haara ribal keskmise ümber tühjast lapist ja lohista see teise ekraaniserva poole ning riba liigub sinna. Vasak, parem, ülemine või alumine kõik töötavad ja iga vidin kohandub (vertikaalsed ribad langevad tagasi kompaktsetele ainult ikoonidega vormidele). Klõps ja hoidmine alustab sama lohistamist.
-- **Muuda selle tausta.** Tee samal tühjal ruumil topeltvasakklõps, et riba tausta tsükliliselt vahetada läbipaistvast klaasjaks ja läbipaistmatuks.
-- **Liiguta vidinat.** Lohista iga vidinat selle ümberjärjestamiseks või viska see teise ossa. Teised vidinad libisevad laiali, et teha ruumi kohta, kuhu see maandub.
+- **Liiguta riba.** Haara keskosa ümbruses ribal tühjast kohast ja lohista seda teise ekraaniserva poole ning riba liigub sinna. Vasak, parem, ülemine ja alumine serv töötavad kõik ja iga vidin kohandub (vertikaalsed ribad taanduvad kompaktsetele ainult ikoonidega vormidele). Klõpsamine ja all hoidmine alustab sama lohistamist.
+- **Muuda selle tausta.** Tee samal tühjal kohal topeltvasakklõps, et vahetada riba tausta läbipaistvast klaasjaks ja läbipaistmatuks.
+- **Liiguta vidinat.** Lohista suvalist vidinat selle ümberjärjestamiseks või teise jaotisse viskamiseks. Teised vidinad libisevad lahku, et teha ruumi kohale, kuhu see maandub.
 
-Riba keskosa on kast: mis iganes selle sees on, püsib ühe rühmana keskel ja selle mõlemal küljel olevad vidinad ripuvad selle servadest. Kuni vidinat lohistad, kuvatakse kast kontuurina või joonena üle riba, kui see on tühi, ja sa saad selle sisse või selle kõrvale kukutada. Kui kukutamine maanduks kasti, kasvab kast vidina sissevõtmiseks.
+Riba keskosa on kast: kõik, mis selles on, püsib ühe rühmana keskel ja selle mõlemal küljel olevad vidinad ripuvad selle servade küljes. Vidina lohistamise ajal kuvatakse kast kontuurina või tühjana joont üle riba ja sa saad selle sisse või selle kõrvale kukutada. Kui kukutamine maanduks kastis, kasvab kast vidina vastuvõtmiseks.
 
-Vidina, mida soovid käepärast, aga mitte alati vaateväljas, saab panna salve sahtlisse: lohista see salvele ja sahtel avaneb selle vastuvõtmiseks. See istub seal rakenduste ikoonide järel, ilmub iga kord, kui sahtel ilmub, ja hoiab oma sahtlit avatuna, kuni selle paneel on üleval. Lohista see ribale tagasi, et see tagasi panna.
+Vidin, mida soovid käepärast, aga mitte alati silma all hoida, võib minna salve sahtlisse: lohista see salvele ja sahtel avaneb selle vastuvõtmiseks. See istub seal rakenduste ikoonide järel, ilmub iga kord, kui sahtel ilmub, ja hoiab oma sahtlit avatuna, kuni selle paneel on üleval. Lohista see ribale tagasi, et see tagasi panna.
 
-Kui eelistad menüüst valida, on jaotises _Välimus > Menüüriba_ asend ja _Taust_ valib, kuidas riba joonistatakse: _Läbipaistmatu_, _Klaasjas_ (läbipaistev, selle taga olev hägustatud) või _Läbipaistev_.
+Kui eelistad menüüst valida, on jaotises _Appearance > Menu Bar_ asukoht ja _Background_ valib, kuidas riba joonistatakse: _Opaque_, _Glassy_ (läbipaistev, selle taga olev hägustatud) või _Clear_.
 
 Samadel asjadel on käsud, mida sa soovid [dotfiles](44-dotfiles.md) seadistuse jaoks:
 
@@ -162,18 +162,36 @@ omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
 ```
 
-Vidina täielikuks lisamiseks või eemaldamiseks kasuta pluginate käske. `omarchy plugin list` trükib iga vidina, mida kest teab, koos selle id-ga, ja seejärel:
+Vidina täielikuks lisamiseks või eemaldamiseks kasuta pluginate käske. `omarchy plugin list` prindib iga vidina, mida kest teab, koos selle id-ga, ja seejärel:
 
 ```bash
 omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
 ```
 
+### Tegumiriba või menüüriba
+
+Veel kolm vidinat on sisse ehitatud ja vaikimisi välja lülitatud riba jaoks, mis töötab nagu see arvutil, millelt sa tulid. Need kuvatakse üla- või alaosas oleval ribal.
+
+| Vidin | Mis see on | Lülita see sisse |
+| --- | --- | --- |
+| Akende loend | Tööala aknad ikooni ja pealkirja järgi. Klõpsa ühel selle fokuseerimiseks või selle minimeerimiseks, milles sa oled; keskmine klõps sulgeb selle | `omarchy plugin enable omarchy.window-list` |
+| Menüüriba | Menüüd rakenduse jaoks, milles sa oled, ja selle akende jaoks ning üks süsteemi jaoks, kui Omarchy menüü pole ribal | `omarchy plugin enable omarchy.menu-bar` |
+| Ekraani pealkiri | Omarchy versioon ja vaba mälu | `omarchy plugin enable omarchy.screen-title` |
+
+Akende loend ja menüüriba toovad ka minimeeritud aknad tagasi. Ilma kummatagi tuleb väljalülitatud dokk välja, kuni aken on minimeeritud.
+
+Omarchy menüü võib kanda oma logo kõrval sõna, näiteks Start:
+
+```bash
+omarchy bar set omarchy.menu label Start
+```
+
 ## Riba peitmine
 
-`Super + Shift + Space` lülitab riba välja ja tagasi sisse. Paneelid ja kiirklahvid töötavad edasi, sa saad lihtsalt pikslid tagasi. See on ka menüüs jaotises _Välimus > Menüüriba > Peida_.
+`Super + Shift + Space` lülitab riba välja ja jälle sisse. Paneelid ja kiirklahvid töötavad edasi, sa saad lihtsalt pikslid tagasi. See on ka menüüs jaotises _Appearance > Menu Bar > Hide_.
 
-## Seadistusfail
+## Konfiguratsioonifail
 
 Kõik see on salvestatud faili `~/.config/omarchy/shell.json` võtme `bar` alla. Siin on kärbitud versioon:
 
@@ -194,10 +212,10 @@ Kõik see on salvestatud faili `~/.config/omarchy/shell.json` võtme `bar` alla.
 }
 ```
 
-Iga vidin on üks kirje ühes viiest paigutuse massiivist ja selle seaded asuvad sellel kirjel sees. Eraldi seadete faili pole ja `config` alamobjekti pole. Kella `format`, `formatAlt` (millele paremklõps tsükliliselt vahetab) ja `verticalFormat` asuvad kõik otse seal kirjel `{ "id": "omarchy.clock" }`.
+Iga vidin on üks kirje ühes viiest paigutuse massiivist ja selle sätted asuvad samal kirjel reasiseselt. Eraldi sätete faili pole ja `config` alamobjekti pole. Kella `format`, `formatAlt` (millele paremklõps vahetab) ja `verticalFormat` elavad kõik sealsamas kirjel `{ "id": "omarchy.clock" }`.
 
-`center` on kast riba keskel: kõik selle sees on ekraanil ühe rühmana keskel. `centerBegin` ja `centerEnd` ripuvad kasti mõlemal küljel, nii püsib kell täpselt keskel, isegi kui ilm ja värskenduse märk tulevad ja lähevad. Pane `center` alla rohkem kui üks vidin ja need on koos keskel; jäta see tühjaks ja `centerBegin` ja `centerEnd` kohtuvad riba keskel.
+`center` on riba keskel olev kast: kõik selles olev on ekraanil ühe rühmana keskel. `centerBegin` ja `centerEnd` ripuvad kasti mõlemal küljel, tänu millele püsib kell täpselt keskel ka siis, kui ilm ja värskenduse märk tulevad ja lähevad. Pane `center` alla rohkem kui üks vidin ja need on koos keskel; jäta see tühjaks ja `centerBegin` ning `centerEnd` kohtuvad riba keskel.
 
-Üks reegel, mis tasub meelde jätta: **kui sul on oma `shell.json`, siis loeb see**. Kuni sa midagi ei kohanda, loeb kest Omarchy vaikefaili. Hetkel, kui lohistad vidinat, käivitad `omarchy bar` või muudad faili ise, on see sinu oma. Omarchy ei ühenda oma vaikeväärtusi sinu faili, nii et uued vaikevidinad tulevastes Omarchy väljaannetes ei ilmu su ribale automaatselt. `omarchy bar defaults` paneb tarnitud paigutuse tagasi iga kord, kui soovid puhtalt lehelt alustada.
+Üks reegel, mis tasub endale selgeks teha: **kui sul on oma `shell.json`, siis loeb see**. Kuni sa midagi ei kohanda, loeb kest Omarchy vaikefaili. Sel hetkel, kui lohistad vidinat, käivitad `omarchy bar` või muudad faili ise, kuulub see sulle. Omarchy ei ühenda oma vaikeväärtusi sinu faili, nii et uued vaikevidinad tulevastes Omarchy väljaannetes ei ilmu sinu ribale automaatselt. `omarchy bar defaults` paneb tarnitud paigutuse tagasi iga kord, kui soovid puhtalt lehelt alustada.
 
-Samas failis on ka su jõudeoleku ajad ülemisel tasemel, väljaspool võtit `bar`. Vaata [jõudeolek](16-toggles-idle-screensaver.md#idle).
+Samas failis on ka sinu jõudeaja ajastused ülemisel tasemel, väljaspool võtit `bar`. Vaata jaotist [jõudeolek](16-toggles-idle-screensaver.md#idle).

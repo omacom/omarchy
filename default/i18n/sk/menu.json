@@ -1681,5 +1681,45 @@
   },
   "appearance.screensaver.remove": {
     "label": "Odstrániť"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Vpravo"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Skryť"
+  },
+  "appearance.desktop-icons": {
+    "label": "Ikony plochy"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Vľavo"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminál"
+  },
+  "appearance.sounds": {
+    "label": "Zvuky"
+  },
+  "appearance.sounds.startup": {
+    "label": "Spustenie",
+    "title": "Zvuk pri spustení"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Zapnuté"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Vypnuté"
   }
 }

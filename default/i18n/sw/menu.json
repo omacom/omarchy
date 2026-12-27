@@ -1681,5 +1681,45 @@
   },
   "appearance.screensaver.remove": {
     "label": "Ondoa"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Aikoni za Eneo-kazi"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Kushoto"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Kulia"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Ficha"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Wakala"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminali"
+  },
+  "appearance.sounds": {
+    "label": "Sauti"
+  },
+  "appearance.sounds.startup": {
+    "label": "Kuanzisha",
+    "title": "Sauti ya Kuanzisha"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Imewashwa"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Imezimwa"
   }
 }
