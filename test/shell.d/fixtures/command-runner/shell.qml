@@ -167,7 +167,7 @@ ShellRoot {
         root.stage = 8
         cancelRestartRunner.run([
           "bash", "-c",
-          "trap ':' INT TERM HUP; printf 'stale-out'; printf 'stale-err' >&2; sleep 0.25; exit 9"
+          "trap ':' INT TERM HUP; printf 'stale-out'; printf 'stale-err' >&2; sleep 1.0; exit 9"
         ])
         cancelRestartDelay.start()
       }
@@ -216,7 +216,7 @@ ShellRoot {
         root.stage = 9
         cancelRestartRunner.run([
           "bash", "-c",
-          "trap ':' INT TERM HUP; printf 'stale-out-2'; printf 'stale-err-2' >&2; sleep 0.25; exit 11"
+          "trap ':' INT TERM HUP; printf 'stale-out-2'; printf 'stale-err-2' >&2; sleep 1.0; exit 11"
         ])
         cancelRetriggerDelay.start()
       } else {
