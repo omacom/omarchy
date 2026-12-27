@@ -353,7 +353,7 @@ if (rustCore) {
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
 } else {
-  skip('Rust omarchy-cli-core not built; skipping plural and number parity checks')
+  console.log('ok - Rust omarchy-cli-core not built; skipping plural and number parity checks # SKIP')
 }
 JS
 

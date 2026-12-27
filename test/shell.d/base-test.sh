@@ -631,10 +631,6 @@ function pass(description) {
   console.log(`ok - ${description}`)
 }
 
-function skip(description) {
-  console.log(`ok - ${description} # SKIP`)
-}
-
 function assert(condition, description, detail) {
   if (!condition) fail(description, detail)
   pass(description)
