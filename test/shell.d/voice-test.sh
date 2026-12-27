@@ -263,6 +263,29 @@ assert "ignore me" not in joined and "https://" not in joined and "**" not in jo
 assert "the docs" in joined and len(out) >= 2
 assert sanitize_spoken_text("# Hello **world** `foo`") == "Hello world foo"
 
+# --- _web_lookup_tool: encode slashes in Wikipedia titles and unescape fallback snippets ---
+from omarchy_voice.brain import _web_lookup_tool
+wiki_seen_urls = []
+class _FakeWikiResp:
+  def __init__(self, body):
+    self._body = body
+  def __enter__(self):
+    return self
+  def __exit__(self, *_exc):
+    return False
+  def read(self, _n=-1):
+    return self._body
+def _fake_wiki_urlopen(req, timeout=None):
+  url = req.full_url if hasattr(req, "full_url") else str(req)
+  wiki_seen_urls.append(url)
+  if "action=query" in url:
+    return _FakeWikiResp(json.dumps({"query": {"search": [{"title": "AC/DC", "snippet": "Rock &amp; roll &#039;band&#039;"}]}}).encode())
+  raise RuntimeError("summary unavailable")
+with patch("urllib.request.urlopen", side_effect=_fake_wiki_urlopen):
+  wiki_fallback = _web_lookup_tool("AC/DC")
+assert any(u.endswith("/page/summary/AC%2FDC") for u in wiki_seen_urls), wiki_seen_urls
+assert "Rock & roll 'band'" in wiki_fallback and "&amp;" not in wiki_fallback, wiki_fallback
+
 # --- Local reflex router: safe allowlisted OS actions only ---
 calls = []
 spawned = []
