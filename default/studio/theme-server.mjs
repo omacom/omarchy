@@ -268,15 +268,16 @@ function orderWallpapers(slug, names) {
     taken.add(stem(next));
     renamed.set(name, next);
   }
-  // An intro or loop belongs to the wallpaper it shares its name with, or to the
-  // first of several.
-  const stems = new Map([...renamed].reverse().map(([name, next]) => [stem(name), stem(next)]));
-  const moves = folders.flatMap(folder => [
-    ...listImages(folder).map(({ name }) => [folder, name, renamed.get(name)]),
-    ...['intros', 'loops'].map(kind => path.join(folder, kind)).flatMap(kind => listImages(kind)
+  const moves = folders.flatMap(folder => {
+    const images = listImages(folder).map(({ name }) => [name, renamed.get(name)]);
+    // An intro or loop belongs to the wallpaper it shares its name with, one beside
+    // it before any other, or to the first of several.
+    const stems = new Map([...[...renamed].reverse(), ...images.toSorted(([, a], [, b]) => parseInt(b, 10) - parseInt(a, 10))].map(([name, next]) => [stem(name), stem(next)]));
+    const videos = ['intros', 'loops'].map(kind => path.join(folder, kind)).flatMap(kind => listImages(kind)
       .filter(({ name }) => stems.has(stem(name)))
-      .map(({ name }) => [kind, name, stems.get(stem(name)) + path.extname(name)])),
-  ]);
+      .map(({ name }) => [kind, name, stems.get(stem(name)) + path.extname(name)]));
+    return [...images.map(move => [folder, ...move]), ...videos];
+  });
   // Every one goes through a name of its own first, since the new names can be taken.
   moves.forEach(([folder, name], i) => fs.renameSync(path.join(folder, name), path.join(folder, `.moving-${i}`)));
   moves.forEach(([folder, , next], i) => fs.renameSync(path.join(folder, `.moving-${i}`), path.join(folder, next)));

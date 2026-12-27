@@ -193,7 +193,7 @@
       </div>
 
       <div id="theme-stage" class="hidden">
-        <div id="modes"></div>
+        <div id="modes"><button data-view="light">Light</button><button data-view="dark">Dark</button></div>
         <div id="desk" data-shows="windows"></div>
         <div id="problems" class="hidden"><ul></ul><button class="key" id="btn-fix">Ask agent to fix</button></div>
         <section>
@@ -567,7 +567,8 @@
           ? `<label>${label}<input type="checkbox" data-look="${name}"></label>`
           : `<label>${label}<output></output><input type="range" data-look="${name}" min="${kind}" max="${max}" step="${step}"></label>`)).join('');
     }
-    for (const input of box.querySelectorAll('[data-look]')) {
+    // One being dragged is left alone, or it would jump back and not be saved.
+    for (const input of box.querySelectorAll('[data-look]:not(:active)')) {
       const value = [setting(view, input.dataset.look)].flat();
       if (input.type === 'checkbox') input.checked = value[0];
       else input.value = value[0];
@@ -594,19 +595,21 @@
     ['Keyboard lights', (_theme, has) => has('keyboard'), 'a color for the keyboard lights'],
   ];
 
+  let elementsHtml = '';
   function renderElements(theme, view) {
     const missing = ELEMENTS.filter(([, has]) => !has(theme, name => setting(view, name, null)));
-    $('elements').innerHTML = ELEMENTS.map(element => (missing.includes(element)
+    const html = ELEMENTS.map(element => (missing.includes(element)
       ? `<button data-ask="Add ${element[2]}.">+ ${element[0]}</button>`
       : `<span>✓ ${element[0]}</span>`)).join('')
       + (missing.length > 1 ? `<button data-ask="Make it a full theme. It still needs ${missing.map(([, , ask]) => ask).join('; ')}.">+ Everything missing</button>` : '');
+    // Drawn anew only when it changes, or a click in progress would be lost.
+    if (html !== elementsHtml) $('elements').innerHTML = elementsHtml = html;
     $('elements-hint').textContent = missing.length ? 'Click one to have the agent add it' : 'It has everything a theme can hold';
   }
 
   function renderModes(theme) {
-    const modes = Object.keys(theme.modes);
-    $('modes').classList.toggle('hidden', modes.length < 2);
-    $('modes').innerHTML = ['light', 'dark'].map(mode => `<button data-view="${mode}"${mode === shownMode ? ' class="on"' : ''}>${mode === 'light' ? 'Light' : 'Dark'}</button>`).join('');
+    $('modes').classList.toggle('hidden', Object.keys(theme.modes).length < 2);
+    for (const button of $('modes').children) button.classList.toggle('on', button.dataset.view === shownMode);
   }
 
   function renderProblems() {

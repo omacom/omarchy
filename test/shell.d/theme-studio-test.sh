@@ -285,6 +285,12 @@ blur = true
   restart(['1-forest.jpg', 'dark/1-forest.jpg', 'light/2-day.jpg', 'dark/2-forest.jpg']);
   await wallpaper('first', 'light/2-day.jpg');
   assert.deepEqual(images(), { '2-forest.jpg': '1-forest.jpg', 'dark/2-forest.jpg': 'dark/1-forest.jpg', 'dark/3-forest.jpg': 'dark/2-forest.jpg', 'light/1-day.jpg': 'light/2-day.jpg' });
+  restart(['light/1-day.jpg', 'light/2-forest.jpg', 'dark/2-forest.png']);
+  fs.mkdirSync(path.join(backgrounds, 'dark/intros'));
+  fs.writeFileSync(path.join(backgrounds, 'dark/intros/2-forest.mp4'), 'intro');
+  await wallpaper('first', 'light/2-forest.jpg');
+  const dark = name => path.parse(fs.readdirSync(path.join(backgrounds, name)).find(file => /\.(png|mp4)$/.test(file))).name;
+  assert.equal(dark('dark/intros'), dark('dark'), 'an intro stays with the wallpaper beside it');
   restart(['1-coast.jpg', '2-coast.jpg', 'light/1-coast.jpg']);
   await wallpaper('drop', 'light/1-coast.jpg');
   assert.deepEqual(images(), { '1-coast.jpg': '1-coast.jpg', '2-coast.jpg': '2-coast.jpg' });
