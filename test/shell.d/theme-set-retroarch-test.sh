@@ -21,7 +21,7 @@ foreground = "#d6e2ee"
 TOML
 
 run() {
-  HOME="$test_dir" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-retroarch"
+  HOME="$test_dir" "$ROOT/bin/omarchy-theme-set-retroarch"
 }
 
 run

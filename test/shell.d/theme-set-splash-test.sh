@@ -38,7 +38,7 @@ run_set_splash() {
   : >"$call_log"
   rm -f "$system_copy"
   HOME="$test_tmp/home" \
-    PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
+    PATH="$test_tmp/bin:$PATH" \
     OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
     TEST_CALL_LOG="$call_log" \
     "$ROOT/bin/omarchy-theme-set-splash"
@@ -163,7 +163,7 @@ printf 'background=#1a1b26\nforeground=#c0caf5\naccent=#a8cd76\nerror=#f7768e\n'
 rm -f "$test_tmp/shutdown.png"
 : >"$call_log"
 HOME="$test_tmp/home" \
-  PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
+  PATH="$test_tmp/bin:$PATH" \
   OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
   TEST_CALL_LOG="$call_log" \
   "$ROOT/bin/omarchy-theme-set-splash"
@@ -173,7 +173,7 @@ assert_args "matching system colors without shutdown.png still call omarchy-them
 touch "$test_tmp/shutdown.png"
 : >"$call_log"
 HOME="$test_tmp/home" \
-  PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
+  PATH="$test_tmp/bin:$PATH" \
   OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
   TEST_CALL_LOG="$call_log" \
   "$ROOT/bin/omarchy-theme-set-splash"

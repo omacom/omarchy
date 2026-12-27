@@ -262,7 +262,7 @@ printf 'not,valid,rgb;rm -rf /\n' >"$browser_home/.local/state/omarchy/current/t
 printf '#!/bin/bash\nexit 0\n' >"$browser_bin/ps"
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"%s"\n' "$browser_calls" >"$browser_bin/omarchy-theme-set-browser-policy"
 chmod +x "$browser_bin/ps" "$browser_bin/omarchy-theme-set-browser-policy"
-HOME="$browser_home" PATH="$browser_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
+HOME="$browser_home" PATH="$browser_bin:$PATH" OMARCHY_PATH="$ROOT" \
   OMARCHY_BROWSER_POLICY_DIRS="$test_tmp/no-policy-dir" \
   "$ROOT/bin/omarchy-theme-set-browser" >/dev/null
 [[ $(<"$browser_calls") == "1c2027" ]] ||
@@ -306,7 +306,7 @@ pass "Firefox policy install does not write into a planted policies.json directo
 
 printf '#!/bin/bash\nexit 1\n' >"$browser_bin/omarchy-theme-set-browser-policy"
 chmod +x "$browser_bin/omarchy-theme-set-browser-policy"
-if HOME="$browser_home" PATH="$browser_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
+if HOME="$browser_home" PATH="$browser_bin:$PATH" OMARCHY_PATH="$ROOT" \
   OMARCHY_BROWSER_POLICY_DIRS="$test_tmp/no-policy-dir" \
   "$ROOT/bin/omarchy-theme-set-browser" >/dev/null 2>&1; then
   fail "omarchy-theme-set-browser exits non-zero when a policy write fails"

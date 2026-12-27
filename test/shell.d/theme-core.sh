@@ -14,4 +14,4 @@ if command -v go >/dev/null; then
 elif [[ ! -x $ROOT/cmd/omarchy-theme/build/omarchy-theme-core ]]; then
   fail "Theme's core needs Go to build: install it, or build cmd/omarchy-theme/build/omarchy-theme-core elsewhere"
 fi
-export PATH="$ROOT/cmd/omarchy-theme/build:$PATH"
+export PATH="$ROOT/cmd/omarchy-theme/build:$ROOT/bin:$PATH"

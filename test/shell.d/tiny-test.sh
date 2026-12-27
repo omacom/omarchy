@@ -8,6 +8,9 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+unset OMARCHY_CLOUD
+export OMARCHY_CLOUD_PROFILE="$test_tmp/no-profile"
+
 mock_bin=$test_tmp/bin
 log=$test_tmp/log
 state=$test_tmp/state/omarchy
@@ -20,7 +23,7 @@ echo "root=/dev/mapper/root" >"$test_tmp/cmdline"
 
 tiny() {
   LOG=$log XDG_CONFIG_HOME=$test_tmp/config XDG_STATE_HOME=$test_tmp/state XDG_RUNTIME_DIR=$test_tmp/run OMARCHY_TINY_CMDLINE=$test_tmp/cmdline \
-    PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-tiny" "$@"
+    PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-system-tiny" "$@"
 }
 
 # Off, a login is the desktop, and bare status doesn't arm or reboot.
@@ -80,7 +83,7 @@ pass "omarchy.tiny at the boot menu makes one boot Tiny"
 
 # Locking in Tiny signs out, which the login screen then guards.
 : >"$log"
-LOG=$log OMARCHY_TINY=1 PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-lock"
+LOG=$log OMARCHY_TINY=1 XDG_RUNTIME_DIR="$test_tmp/run" PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-system-lock"
 grep -qx "omarchy-system logout" "$log" || fail "locking in Tiny signs out" "$(cat "$log")"
 pass "locking in Tiny signs out to the login screen"
 
@@ -165,7 +168,7 @@ printf '#!/bin/bash\nexit 1\n' >"$mock_bin/omarchy-hibernation-encrypted"
 chmod +x "$mock_bin/omarchy-hibernation-encrypted"
 login_env() {
   timeout 30 env -i HOME="$test_tmp/home" OMARCHY_PATH="$ROOT" OMARCHY_POWER_SUPPLY_PATH="$test_tmp/power" XDG_STATE_HOME="$test_tmp/state" XDG_RUNTIME_DIR="$test_tmp/run" \
-    OMARCHY_TINY_CMDLINE="$1" PATH="$mock_bin:$ROOT/bin:$PATH" LOG="$log" \
+    OMARCHY_TINY_CMDLINE="$1" PATH="$mock_bin:$PATH" LOG="$log" \
     bash -c 'source "$1"; echo "${OMARCHY_TINY:-}:${OMARCHY_TINY_BATTERY:-}"' _ "$ROOT/default/uwsm/default"
 }
 [[ $(login_env "$test_tmp/tiny-cmdline") == "1:1" ]] || fail "a Tiny login on a laptop is marked as having a battery"
@@ -269,10 +272,10 @@ printf '#!/bin/bash\nexit 0\n' >"$tiny_bin/systemd-run"
 printf '#!/bin/bash\nexit 1\n' >"$tiny_bin/pgrep"
 chmod +x "$tiny_bin/systemd-run" "$tiny_bin/pgrep"
 OMARCHY_TINY=1 HOME="$tiny_home" XDG_RUNTIME_DIR="$test_tmp/run" OMARCHY_PATH="$ROOT" \
-  PATH="$tiny_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-tiny" ||
+  PATH="$tiny_bin:$PATH" "$ROOT/bin/omarchy-theme-set-tiny" ||
   fail "omarchy-theme-set-tiny renders Tiny's background"
 
-PATH="$ROOT/bin:$PATH" python3 -I - "$tiny_home/.cache/omarchy/tiny-background.pam" <<'PY' || fail "Tiny's background draws the logo in the shutdown icon's bands on the theme"
+python3 -I - "$tiny_home/.cache/omarchy/tiny-background.pam" <<'PY' || fail "Tiny's background draws the logo in the shutdown icon's bands on the theme"
 import subprocess, sys
 
 with open(sys.argv[1], "rb") as fh:
@@ -297,7 +300,7 @@ printf '#!/bin/bash\necho "busctl $*" >>"$LOG"\nexit 1\n' >"$mock_bin/busctl"
 chmod +x "$mock_bin/busctl"
 touch "$test_tmp/run/omarchy-tiny"
 : >"$log"
-LOG=$log XDG_RUNTIME_DIR=$test_tmp/run PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-notification-send" "Animations enabled" ||
+LOG=$log XDG_RUNTIME_DIR=$test_tmp/run PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-notification-send" "Animations enabled" ||
   fail "a notification in Tiny succeeds"
 ! grep -q busctl "$log" || fail "a notification in Tiny calls no notification server"
 pass "Tiny drops notifications quietly"
