@@ -90,7 +90,9 @@ headless_start() {
   HEADLESS_DIR=$(mktemp -d /tmp/oh.XXXXXX)
   mkdir -p "$HEADLESS_DIR/rt" "$HEADLESS_DIR/cfg"
   local sock
-  for sock in bus pipewire-0 pulse; do
+  # libpulse refuses a pulse/ directory that is itself a symlink.
+  mkdir -m 700 "$HEADLESS_DIR/rt/pulse"
+  for sock in bus pipewire-0 pulse/native; do
     [[ -e $outer_rt/$sock ]] && ln -s "$outer_rt/$sock" "$HEADLESS_DIR/rt/$sock"
   done
 
