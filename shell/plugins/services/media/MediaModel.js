@@ -139,9 +139,9 @@ function playerHasPlaybackStream(player, playbackStreams) {
   var streams = Array.isArray(playbackStreams) ? playbackStreams : []
   for (var i = 0; i < streams.length; i++) {
     var id = nodeProps(streams[i])["application.id"]
-    if (id && player.desktopEntry && id === player.desktopEntry) return true
+    if (id && id === player.desktopEntry) return true
     var label = streamLabelKey(rawStreamLabel(streams[i]))
-    if (matches(label, app) || matches(label, identity)) return true
+    if (matches(label, app) || (identity !== app && matches(label, identity))) return true
   }
 
   return false
