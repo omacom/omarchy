@@ -420,6 +420,16 @@ func TestConfirmStaleBootCurrentAndTrialBootID(t *testing.T) {
 		t.Fatalf("empty boot_id must not finalize, got phase %s", p)
 	}
 
+	// Limine still needs to recover the saved order when the boot ID is unavailable.
+	writeEFIVar(t, w.EFIVarsDir, "LoaderInfo", "Limine")
+	w.stateSet("boot_order", "0002,0001")
+	if err := w.Confirm(); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := w.phase(); p != "trial-failed" || !slices.Equal(efiOrders, []string{"0003,0001,0002", "0002,0001"}) {
+		t.Fatalf("Limine recovery with empty boot ID: phase=%s orders=%v", p, efiOrders)
+	}
+
 	// Legacy pre-#21261 promotion (missing trial_boot_id):
 	// 1. Stale BootCurrent != loader_entry must NOT finalize even if startedOurLoader() is true.
 	efiCurrent = "0000"

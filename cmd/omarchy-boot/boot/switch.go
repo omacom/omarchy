@@ -1315,9 +1315,10 @@ func (w *Switcher) Confirm() error {
 		if err != nil {
 			return err
 		}
+		systemdBoot := w.startedBySystemdBoot()
 		if trialBootID != "" {
 			currentBootID, err := w.bootID()
-			if err != nil {
+			if err != nil && systemdBoot {
 				return err
 			}
 			if trialBootID == currentBootID {
@@ -1332,7 +1333,7 @@ func (w *Switcher) Confirm() error {
 		if err != nil {
 			return err
 		}
-		if w.startedBySystemdBoot() {
+		if systemdBoot {
 			if trialBootID != "" {
 				if loaderEntry != "" && current != "" &&
 					(current == loaderEntry || w.startedOurLoader()) &&
