@@ -193,10 +193,9 @@ hsl() {
   # Even columns come from splitting the rightmost one off at 1/(n-k+1) each time,
   # which keeps the array in left-to-right order
   columns=("$HERDR_PANE_ID")
-  local k column
+  local k
   for (( k = 1; k < cols; k++ )); do
-    column=$(_herdr_split "${columns[-1]}" right "$(_herdr_ratio 1 $((cols - k + 1)))" "$current_dir") || return 1
-    columns+=("$column")
+    columns+=("$(_herdr_split "${columns[-1]}" right "$(_herdr_ratio 1 $((cols - k + 1)))" "$current_dir")") || return 1
   done
 
   # Split each column into its share of rows, again evenly and top-to-bottom
