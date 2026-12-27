@@ -566,6 +566,7 @@ publish_loader() {
   dir=$(dirname "$dst")
   mkdir -p "$dir"
   size=$(stat -c %s "$src")
+  rm -f "$dst.new"
   free=$(df --output=avail -B1 "$dir" | tail -1)
   ((size > 0 && free > size)) || die "Cannot stage $src in $dir. Keeping the current loader."
   install -m644 "$src" "$dst.new"

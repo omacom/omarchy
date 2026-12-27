@@ -206,6 +206,12 @@ for stop in backup promote restore; do
 done
 pass "incomplete backups, promotions and restores never replace a working loader"
 
+# The interrupted restore above left the last free space in its staging file.
+run 'df() { if [[ -e $ESP/$FALLBACK.new ]]; then echo 0; else command df "$@"; fi; }
+  restore_esp' || fail "revert can retry on an ESP with room for only one staged copy"
+[[ $(<"$fallback") == "Limine 12.12.0" ]] || fail "retry did not restore Limine"
+pass "a retry reclaims the interrupted restore before checking free space"
+
 trial_esp
 run 'state_set esp_backed_up 1; boot_entry_for() { echo 0004; }; take_over_fallback'
 printf 'Windows Boot Manager\n' >"$fallback"
