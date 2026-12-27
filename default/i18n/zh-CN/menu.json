@@ -1681,5 +1681,32 @@
   },
   "appearance.screensaver.remove": {
     "label": "移除"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "桌面图标"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "左侧"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "右侧"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "隐藏"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "智能体"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "终端"
   }
 }

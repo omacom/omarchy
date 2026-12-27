@@ -79,6 +79,24 @@ printf 'o.workspace_mode({ workspace = "4", mode = "floating" })\n' >"$modes_dir
   fail "a saved floating mode is reported, though Hyprland cannot report it"
 pass "the layout of a workspace comes from its saved mode before Hyprland's"
 
+for bad in abc 0 -1 01 08 ""; do
+  if run omarchy-hyprland-workspace-layout-current "$bad" >"$tmpdir/out" 2>"$tmpdir/err"; then
+    fail "an invalid workspace id ($bad) is refused"
+  fi
+  [[ ! -s $tmpdir/out ]] ||
+    fail "an invalid workspace id ($bad) prints nothing to stdout" "$(cat "$tmpdir/out")"
+  [[ $(<"$tmpdir/err") == "Usage: omarchy-hyprland-workspace-layout-current [workspace-id]" ]] ||
+    fail "an invalid workspace id ($bad) prints usage to stderr" "$(cat "$tmpdir/err")"
+done
+if run omarchy-hyprland-workspace-layout-current 1 extra >"$tmpdir/out" 2>"$tmpdir/err"; then
+  fail "extra workspace arguments are refused"
+fi
+[[ ! -s $tmpdir/out ]] ||
+  fail "extra workspace arguments print nothing to stdout" "$(cat "$tmpdir/out")"
+[[ $(<"$tmpdir/err") == "Usage: omarchy-hyprland-workspace-layout-current [workspace-id]" ]] ||
+  fail "extra workspace arguments print usage to stderr" "$(cat "$tmpdir/err")"
+pass "invalid and extra workspace arguments are refused"
+
 # --- The default layout -------------------------------------------------------
 
 [[ $(run omarchy-hyprland-workspace-layout-default) == "dwindle" ]] || fail "the default layout starts as tiling"
@@ -725,6 +743,25 @@ assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme f
   fail "titlebars load when a workspace floats and follow the theme"
 fi
 pass "titlebars load when a workspace floats and follow the theme"
+
+mkdir -p "$home_dir/.config/omarchy"
+for visibility in off hidden; do
+  printf '{"dock":{"visibility":"%s"}}\n' "$visibility" >"$home_dir/.config/omarchy/shell.json"
+  run env OMARCHY_PATH="$ROOT" omarchy-dock sync-glass
+  if ! run_lua '
+require("default.hypr.workspace-layouts")
+local buttons = {}
+for _, button in ipairs(state().buttons) do
+  buttons[button.shape] = true
+end
+assert(buttons.close and buttons.tile and buttons.maximize, "other titlebar buttons are missing")
+assert((buttons.minimize == true) == (os.getenv("DOCK_VISIBILITY") ~= "off"), "minimize does not follow dock visibility")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 DOCK_VISIBILITY="$visibility"; then
+    fail "titlebar minimize follows dock visibility"
+  fi
+done
+rm -f "$home_dir/.config/omarchy/shell.json" "$state_home/omarchy/toggles/hypr/dock-glassy.lua"
+pass "titlebar minimize follows dock visibility"
 
 # Every floating window gets a titlebar, so titlebars are on with no workspace
 # floating, and keyed to a tag every window carries rather than the mode's. A

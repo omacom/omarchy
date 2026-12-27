@@ -137,14 +137,19 @@ pass "omarchy-clipboard-paste-text passes -- before typed text"
   mkdir pics
   magick -size 1x1 xc:blue original.png
   ln -s ../original.png "pics/My Photo 100% #1.png"
-  omarchy-transcode "$tmp/pics/My Photo 100% #1.png" jpg low
+  omarchy-media-transcode "$tmp/pics/My Photo 100% #1.png" jpg low
   [[ -s "pics/My Photo 100% #1-low.jpg" && $(<wl-copy-out) == "file://$tmp/pics/My%20Photo%20100%25%20%231-low.jpg" ]] ||
-    fail "omarchy-transcode percent-encodes special characters in clipboard file URIs" "$(<wl-copy-out)"
-  pass "omarchy-transcode saves beside a linked picture and percent-encodes its clipboard URI"
+    fail "omarchy-media-transcode percent-encodes special characters in clipboard file URIs" "$(<wl-copy-out)"
+  pass "omarchy-media-transcode saves beside a linked picture and percent-encodes its clipboard URI"
+
+  cp original.png ./-photo.png
+  omarchy-media-transcode -- -photo.png jpg low
+  [[ -s ./-photo-low.jpg ]] || fail "Transcode lost a leading dash"
+  pass "a leading dash survives picture conversion"
 
   ffmpeg -loglevel error -f lavfi -i color=size=16x16:rate=1 -t 1 -c:v mpeg4 local.mp4
   transcode_video() {
-    omarchy-transcode -- "$1" "$2" 720p >convert.log 2>&1 || fail "convert $1 to $2" "$(<convert.log)"
+    omarchy-media-transcode -- "$1" "$2" 720p >convert.log 2>&1 || fail "convert $1 to $2" "$(<convert.log)"
     [[ -s $3 ]] || fail "expected output at $3"
   }
 

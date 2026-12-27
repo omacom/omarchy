@@ -51,7 +51,8 @@ Item {
   readonly property int gridWidth: columns * cellWidth
   readonly property int cardHeight: Math.min(panel.height - screenMargin * 2, inset * 2 + headerHeight + headerSpacing + visibleRows * cellHeight)
 
-  function open() {
+  function open(search) {
+    var query = String(search || "")
     root.selectedIndex = 0
     if (root.appLibrary) {
       root.appLibrary.refreshIcons()
@@ -59,8 +60,8 @@ Item {
     }
     // The cells from last time are reused when nothing changed, so the grid
     // opens with its icons already drawn.
-    if (root.appsStale || root.filterText !== "" || root.apps.length === 0) {
-      root.filterText = ""
+    if (root.appsStale || root.filterText !== query || root.apps.length === 0) {
+      root.filterText = query
       root.rebuild()
     } else {
       grid.positionViewAtBeginning()
@@ -459,15 +460,39 @@ Item {
             }
           }
 
+          // Measure the localized template without the query using Text so
+          // fallback glyphs (e.g. CJK) are shaped at their real advance width.
           Text {
+            id: emptyTemplateMeasure
+            visible: false
+            textFormat: Text.PlainText
+            text: Commons.I18n.t("dock.noAppsMatch").arg("")
+            font: emptyText.font
+          }
+
+          TextMetrics {
+            id: emptyQueryMetrics
+            font: emptyText.font
+            text: root.apps.length === 0 ? root.filterText : ""
+            elide: Qt.ElideRight
+            elideWidth: Math.max(0, emptyText.width - Math.ceil(emptyTemplateMeasure.implicitWidth))
+          }
+
+          Text {
+            id: emptyText
             anchors.centerIn: parent
+            width: parent.width - Style.spacing.controlPaddingX * 2
             visible: root.apps.length === 0
             textFormat: Text.PlainText
-            text: Commons.I18n.t("dock.noAppsMatch").arg(root.filterText)
+            text: root.filterText !== "" && emptyQueryMetrics.elidedText === ""
+              ? Commons.I18n.t("common.noMatches")
+              : Commons.I18n.t("dock.noAppsMatch").arg(emptyQueryMetrics.elidedText)
             color: Commons.Color.menu.text
             opacity: 0.7
             font.family: Style.font.menuFamily
             font.pixelSize: Style.font.title
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
           }
         }
       }

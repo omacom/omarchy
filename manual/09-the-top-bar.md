@@ -110,7 +110,7 @@ If sound keeps coming out of the laptop after headphones connect, pick them as t
 
 The Audio panel has three parts:
 
-- _OUTPUT_ has the volume, and every place sound can go: laptop speakers, headphones, a monitor over HDMI, a Bluetooth speaker. Click one to send everything there, including what's already playing.
+- _OUTPUT_ has the volume, and every place sound can go: laptop speakers, headphones, a monitor over HDMI, a Bluetooth speaker. Click one to send everything there, including what's already playing. AirPods with noise cancelling also show their battery and three listening modes here: _Noiseless_ blocks out the world, _Adaptive_ adjusts to it, and _Transparent_ lets it in.
 - _INPUT_ does the same for microphones.
 - _SOURCES_ lists each app that's making sound right now with a volume of its own, so you can turn down one browser tab or a game without touching the rest. It only shows up while something is playing.
 
@@ -167,6 +167,24 @@ To add or remove a widget entirely, use the plugin commands. `omarchy plugin lis
 ```bash
 omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
+```
+
+### A taskbar or a menu bar
+
+Three more widgets are built in and off by default, for a bar that works like the one on the computer you came from. They show on a bar along the top or bottom.
+
+| Widget | What it is | Turn it on |
+| --- | --- | --- |
+| Window list | The workspace's windows by icon and title. Click one to focus it, or to minimize the one you're in; middle-click closes it | `omarchy plugin enable omarchy.window-list` |
+| Menu bar | Menus for the app you're in and its windows, and one for the system when the Omarchy menu isn't on the bar | `omarchy plugin enable omarchy.menu-bar` |
+| Screen title | The Omarchy version and the memory that's free | `omarchy plugin enable omarchy.screen-title` |
+
+The window list and the menu bar also bring minimized windows back, so with either on you can turn the dock off and still minimize.
+
+The Omarchy menu can carry a word beside its logo, such as Start:
+
+```bash
+omarchy bar set omarchy.menu label Start
 ```
 
 ## Hiding the bar
