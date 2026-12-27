@@ -171,3 +171,33 @@ done
 [[ $(<"$sets/handmade/mpv.svg") == "drawn by hand" && -L $sets/linked ]] || fail "the user's own icon sets are left as they were"
 
 pass "installing never replaces an icon set the user wrote or linked in"
+
+# The Turkish locale must capitalize both the leading i and the i after a dash.
+mkdir -p "$test_tmp/locale"
+localedef -i tr_TR -f UTF-8 "$test_tmp/locale/tr_TR.UTF-8"
+
+icons_home="$test_tmp/icons-home"
+icons_set="$icons_home/.config/omarchy/icons/iris-icon-theme"
+mkdir -p "$icons_set"
+touch "$icons_set/preview.png"
+
+for stub in omarchy-menu-images omarchy-theme-set-icons omarchy-notification-send; do
+  printf '#!/bin/bash\nexit 0\n' >"$mock_bin/$stub"
+  chmod +x "$mock_bin/$stub"
+done
+
+turkish_icons() {
+  HOME="$icons_home" PATH="$mock_bin:$ROOT/bin:$PATH" LOCPATH="$test_tmp/locale" LC_ALL=tr_TR.UTF-8 \
+    "$ROOT/bin/omarchy-icons-$1" "${@:2}"
+}
+
+list=$(turkish_icons list)
+grep -qx 'Iris Icon Theme' <<<"$list" || fail "icons-list capitalizes the set name under Turkish collation" "$list"
+turkish_icons set "Iris Icon Theme" || fail "icons-set accepts the listed name under Turkish collation"
+[[ $(turkish_icons current) == "Iris Icon Theme" ]] || fail "icons-current capitalizes the set name under Turkish collation"
+turkish_icons switcher
+[[ $(readlink "$icons_home/.cache/omarchy/icons-selector/previews/iris-icon-theme.png") == "$icons_set/preview.png" ]] ||
+  fail "the icon switcher includes the listed set under Turkish collation"
+turkish_icons remove "Iris Icon Theme" || fail "icons-remove accepts the listed name under Turkish collation"
+[[ ! -d $icons_set ]] || fail "icons-remove removes the selected set"
+pass "icon set names are displayed and resolved under Turkish collation"
