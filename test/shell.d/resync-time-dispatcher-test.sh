@@ -154,7 +154,9 @@ export AUTO_STUB="$auto_dir/stub"
 
 cat >"$auto_dir/bin/ip" <<'SH'
 #!/bin/bash
-if [[ $3 == *:* ]]; then
+if [[ -f $AUTO_STUB/vpn ]]; then
+  echo "$3 dev tailscale0"
+elif [[ $3 == *:* ]]; then
   echo "$3 dev ${AUTO_IPV6:-wlan0}"
 else
   echo "$3 dev ${AUTO_IPV4:-wlan0}"
@@ -167,7 +169,9 @@ case "$*" in
   *"device show tailscale0"*) printf 'tun\n99999999-9999-9999-9999-999999999999\n' ;;
   *"device show"*) printf '%s\n%s\n' wifi "$(cat "$AUTO_STUB/profile")" ;;
   *"connection show --active"*) printf '802-11-wireless:%s\nwireguard:99999999-9999-9999-9999-999999999999\n' "$(cat "$AUTO_STUB/profile")" ;;
-  *"device wifi list"*) cat "$AUTO_STUB/scan" 2>/dev/null ;;
+  *"device wifi list"*)
+    [[ $VPN_DURING == "scan" ]] && touch "$AUTO_STUB/vpn"
+    cat "$AUTO_STUB/scan" 2>/dev/null ;;
 esac
 SH
 
@@ -190,6 +194,7 @@ case $url in
     printf '{"timezone":"%s"}' "$(cat "$AUTO_STUB/meteo")"
     ;;
   *geo.omarchy.org*)
+    [[ $VPN_DURING == "lookup" ]] && touch "$AUTO_STUB/vpn"
     echo called >>"$AUTO_STUB/geo-log"
     printf '{"timezone":"%s"}' "$(cat "$AUTO_STUB/ip-zone")"
     ;;
@@ -296,6 +301,17 @@ echo '00\:1A\:2B\:3C\:4D\:5E:80:Library' >"$AUTO_STUB/scan"
 run_auto "$suggest"
 [[ $(cat "$AUTO_STUB/zone") == "Europe/Copenhagen" && -f $AUTO_STUB/geo-log ]] ||
   fail "auto timezone falls back to geo.omarchy.org when Wi-Fi cannot locate and no VPN is active"
+
+reset_auto
+: >"$AUTO_STUB/scan"
+VPN_DURING=lookup run_auto "$suggest"
+[[ -f $AUTO_STUB/geo-log && ! -f $AUTO_STUB/changes ]] ||
+  fail "a VPN connecting during IP lookup discards the answer"
+reset_auto
+: >"$AUTO_STUB/scan"
+VPN_DURING=scan run_auto "$suggest"
+[[ ! -f $AUTO_STUB/geo-log ]] || fail "a VPN connecting during the scan prevents IP lookup"
+pass "auto timezone checks the direct route before and after IP fallback"
 
 # Different DST rules (e.g. Denver vs Phoenix in winter) still switch in auto mode.
 reset_auto

@@ -55,7 +55,8 @@ active_physical_connection() {
 }
 
 current_network() {
-  direct_connection || active_physical_connection
+  direct_connection && return 0
+  [[ ${1:-} != "ip" ]] && active_physical_connection
 }
 
 # Nearby Wi-Fi BSSIDs -> BeaconDB coordinates -> Open-Meteo timezone.
@@ -146,20 +147,17 @@ else
     auto=1
   fi
 
-  direct=$(direct_connection) || direct=""
   if ((auto)); then
-    network=${direct:-$(active_physical_connection || true)}
-    [[ -n $network ]] || exit 0
+    network=$(current_network) || exit 0
     if zone=$(detect_from_wifi); then
       source="wifi"
-    elif [[ -n $direct ]] && zone=$(detect_from_ip); then
+    elif [[ $(direct_connection) == "$network" ]] && zone=$(detect_from_ip); then
       source="ip"
     else
       exit 0
     fi
   else
-    [[ -n $direct ]] || exit 0
-    network=$direct
+    network=$(direct_connection) || exit 0
     zone=$(detect_from_ip) || exit 0
   fi
 
@@ -174,7 +172,7 @@ else
   if ((auto)); then
     # Drop the lookup if Auto Timezone was turned off or the network/clock moved.
     omarchy-toggle-enabled timezone-auto || exit 0
-    [[ $(current_network || true) == "$network" && $(timedatectl show -p Timezone --value) == "$current" ]] || exit 0
+    [[ $(current_network "$source") == "$network" && $(timedatectl show -p Timezone --value) == "$current" ]] || exit 0
     [[ ! -f $stamp || $(<"$stamp") != "declined $current $zone" ]] || exit 0
 
     if sudo -n /usr/bin/omarchy-apply-timezone "$zone"; then
