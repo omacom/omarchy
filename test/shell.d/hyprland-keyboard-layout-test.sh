@@ -59,6 +59,15 @@ hl = {
 
 o = { window = function() end }
 
+if os.getenv("CHECK_ALTGR") then
+  local open = io.open
+  io.open = function(path, mode)
+    if path:match("/fcitx5/profile$") then return nil end
+    return open(path, mode)
+  end
+  io.popen = function() error("spaced layouts started a blocking AltGr probe") end
+  require("default.hypr.keyboard").altgr()
+end
 require(os.getenv("OMARCHY_MODULE"))
 LUA
 }
@@ -111,6 +120,8 @@ assert_greeter_input() {
 
 base_options="omarchy:shift_caps_compose"
 toggle_options="$base_options,grp:alts_toggle"
+
+CHECK_ALTGR=1 TEST_KEYBOARD_SELECTION=$'XKBLAYOUT="us, de"\n' assert_input "spaced layouts reach Hyprland trimmed without a new AltGr probe" "[us,de] [] [$base_options]"
 
 assert_input "missing vconsole.conf falls back to us" "[us] [] [$base_options]"
 
@@ -199,15 +210,10 @@ assert_input "Serbian Cyrillic gets US first and a layout toggle on the desktop"
 altgr_calls=$(OMARCHY_PATH="$ROOT" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 local real_open = io.open
-local spaced = false
 io.open = function(path, mode)
   if path:match("/omarchy/keyboard%-layouts$") then
-    if spaced then
-      local f = io.tmpfile(); f:write("XKBLAYOUT=us, de\n"); f:seek("set"); return f
-    end
     local f = io.tmpfile(); f:write("XKBLAYOUT=de,de\nXKBVARIANT=nodeadkeys,nodeadkeys\n"); f:seek("set"); return f
   elseif path:match("/fcitx5/profile$") then
-    if spaced then return nil end
     local f = io.tmpfile(); f:write("[Groups/0/Items/0]\nName=keyboard-de-nodeadkeys\n"); f:seek("set"); return f
   end
   return real_open(path, mode)
@@ -220,9 +226,6 @@ end
 local keyboard = require("default.hypr.keyboard")
 assert(keyboard.altgr(), "AltGr layout is detected")
 local _, count = seen_cmd:gsub("xkbcli compile%-keymap", "")
-spaced = true
-io.popen = function() error("spaced layouts started a blocking AltGr probe") end
-keyboard.altgr()
 print(count)
 LUA
 )
