@@ -55,20 +55,25 @@ function parse(values) {
 // one too short to stack a clock above it has a single row.
 function grid(width, height, fieldWidth, fieldHeight, minMargin) {
   // Never so wide that the field has no room, however large a theme's text is.
-  var room = Math.max(0, Math.min((width - fieldWidth) / 2, (height - fieldHeight) / 2))
-  var margin = Math.min(room, Math.max(minMargin, Math.round(Math.min(width, height) * 0.06)))
+  var edge = Math.round(Math.min(width, height) * 0.06)
+  var margin = Math.min(Math.max(0, (height - fieldHeight) / 2), Math.max(minMargin, edge))
+  // Slim enough for three columns on a laptop 1280 across.
+  var side = Math.min(Math.max(0, (width - fieldWidth) / 2), Math.max(40, edge))
+  var columnGap = 16
   var gap = 24
-  var third = (width - 2 * margin - 2 * gap) / 3
+  var third = (width - 2 * side - 2 * columnGap) / 3
   var single = third < fieldWidth
   var row = (height - 2 * margin - 2 * gap) / 3
   var short = row < 2 * fieldHeight + gap
 
   return {
     margin: margin,
+    side: side,
+    columnGap: columnGap,
     gap: gap,
     single: single,
     short: short,
-    cellWidth: single ? width - 2 * margin : third,
+    cellWidth: single ? width - 2 * side : third,
     cellHeight: short ? height - 2 * margin : row
   }
 }
@@ -81,7 +86,7 @@ function cell(grid, position) {
     // Where things sit within the cell: 0 left, 0.5 middle, 1 right.
     alignX: grid.single ? 0.5 : position.column / 2,
     alignY: position.row / 2,
-    x: grid.margin + column * (grid.cellWidth + grid.gap),
+    x: grid.side + column * (grid.cellWidth + grid.columnGap),
     y: grid.margin + row * (grid.cellHeight + grid.gap)
   }
 }

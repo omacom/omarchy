@@ -47,7 +47,7 @@ ShellRoot {
     var component = Qt.createComponent("file://" + rootPath + "/shell/plugins/lock/LockView.qml", Component.PreferSynchronous)
     if (component.status !== Component.Ready) return check(false, component.errorString())
 
-    var sizes = [[1920, 1080], [1366, 768], [1080, 1920], [3440, 1440], [800, 600], [640, 400]]
+    var sizes = [[1920, 1080], [1366, 768], [1280, 800], [1280, 720], [1080, 1920], [3440, 1440], [800, 600], [640, 400]]
     for (var s = 0; s < sizes.length; s++) {
       var view = component.createObject(host, { width: sizes[s][0], height: sizes[s][1], shellValues: ({}) })
       var where = sizes[s].join("x")
@@ -89,6 +89,11 @@ ShellRoot {
       view.fingerprintUnavailable = true
       var notice = box(view, "fingerprintUnavailableNotice")
       check(notice && inside(view, notice) && !overlap(notice, box(view, "lockField")), where + ": the fingerprint notice is on screen, clear of the field")
+
+      if (view.width >= 1280) {
+        view.shellValues = { "lock-screen.field": "bottom-left" }
+        check(box(view, "lockField").x < view.width * 0.1, where + ": a landscape display has a left side")
+      }
 
       // Values nobody meant, as a stranger's theme may carry.
       view.shellValues = { "lock-screen.field": "-9999", "lock-screen.clock": "../../etc", "lock-screen.image": "file:///etc/passwd", "lock-screen.dim": "900", "lock-screen.blur": "nan" }

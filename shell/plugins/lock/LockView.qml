@@ -392,8 +392,8 @@ Item {
       anchors.top: inputField.bottom
       anchors.topMargin: 18
       // Centered under the field, but kept on screen when that is by an edge.
-      width: Math.min(implicitWidth, root.width - 2 * root.grid.margin)
-      x: Math.max(root.grid.margin, Math.min(root.width - root.grid.margin - width, inputField.x + (inputField.width - width) / 2))
+      width: Math.min(implicitWidth, root.width - 2 * root.grid.side)
+      x: Math.max(root.grid.side, Math.min(root.width - root.grid.side - width, inputField.x + (inputField.width - width) / 2))
       wrapMode: Text.Wrap
       visible: root.fingerprintConfigured && root.fingerprintUnavailable
       text: Commons.I18n.t("lock.fingerprintUnavailable")
