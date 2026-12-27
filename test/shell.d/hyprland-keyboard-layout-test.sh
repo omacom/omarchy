@@ -32,6 +32,8 @@ io.open = function(path, mode)
     return file
   end
 
+  if os.getenv("CHECK_ALTGR") and path:match("/fcitx5/profile$") then return nil end
+
   if path ~= "/etc/vconsole.conf" then
     return real_open(path, mode)
   end
@@ -60,11 +62,6 @@ hl = {
 o = { window = function() end }
 
 if os.getenv("CHECK_ALTGR") then
-  local open = io.open
-  io.open = function(path, mode)
-    if path:match("/fcitx5/profile$") then return nil end
-    return open(path, mode)
-  end
   io.popen = function() error("spaced layouts started a blocking AltGr probe") end
   require("default.hypr.keyboard").altgr()
 end
