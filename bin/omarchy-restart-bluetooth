@@ -3,25 +3,15 @@
 # omarchy:summary=Unblock and restart the bluetooth service.
 # omarchy:requires-sudo=true
 
-# bluetoothctl waits indefinitely for bluetoothd, so every probe needs its own
-# guard. Keep it short: once the daemon is up the answer is immediate, and the
-# guard only has to cover a daemon that went away between the checks.
-controller_present() {
-  timeout 2s bluetoothctl list 2>/dev/null | grep -q '^Controller '
-}
-
-# Budget elapsed seconds rather than polls. A poll that spends its whole guard
-# is exactly the case worth bounding, and counting iterations would stretch a
-# five second window into half a minute.
+# A stalled bluetoothctl can consume the whole wait in a few probes.
 wait_for_controller() {
-  local deadline=$(( SECONDS + $1 ))
+  local deadline=$((SECONDS + $1))
 
-  while (( SECONDS < deadline )); do
-    controller_present && return 0
+  while :; do
+    controllers=$(timeout 2s bluetoothctl list 2>/dev/null | grep '^Controller ') && return 0
+    (( SECONDS < deadline )) || return 1
     sleep 1
   done
-
-  return 1
 }
 
 # Seconds to wait for a controller after the restart, and again after a btusb
@@ -72,14 +62,16 @@ if ! wait_for_controller "$restart_wait" && lsmod | grep -q '^btusb'; then
   wait_for_controller "$reload_wait"
 fi
 
-echo -e "\nBluetooth status:\n"
-
-# List once and print what was checked: a second call could hang, or come back
-# empty, if bluetoothd went away in between.
-if controllers=$(timeout 2s bluetoothctl list 2>/dev/null | grep '^Controller '); then
-  echo "$controllers"
-else
+if [[ -z $controllers ]]; then
   echo "No Bluetooth controller is available."
   echo "Check 'journalctl -b -k' for adapter firmware errors; bluetoothd's own log is 'journalctl -b -u bluetooth'."
   exit 1
 fi
+
+# A listed controller can still be off. Retry once after a transient HCI reset timeout.
+if ! omarchy-bluetooth-power on 2>/dev/null && ! omarchy-bluetooth-power on; then
+  exit 1
+fi
+
+echo -e "\nBluetooth status:\n"
+echo "$controllers"

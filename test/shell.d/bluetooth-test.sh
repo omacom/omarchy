@@ -156,7 +156,16 @@ cat >"$mock_bin/bluetoothctl" <<'SH'
 #!/bin/bash
 
 printf '%s\n' "$*" >>"$BLUETOOTHCTL_LOG"
-[[ $1 == "power" && $2 == "on" ]] && echo yes >"$POWERED_FILE"
+if [[ $1 == "power" && $2 == "on" ]]; then
+  (( $(grep -cx 'power on' "$BLUETOOTHCTL_LOG") <= ${POWER_FAILS:-0} )) && exit 1
+  echo yes >"$POWERED_FILE"
+fi
+if [[ $1 == "list" && -n ${STUB_STATE:-} ]]; then
+  if [[ -n ${STUB_LIST_ANSWERS:-} ]] && (( $(grep -cx list "$BLUETOOTHCTL_LOG") > STUB_LIST_ANSWERS )); then
+    exec sleep 30
+  fi
+  [[ -f $STUB_STATE/controller ]] || exit 0
+fi
 [[ $1 == "list" ]] &&
   for c in ${MOCK_CONTROLLERS:-AA:BB:CC:DD:EE:FF}; do printf 'Controller %s mock\n' "$c"; done
 # Per-controller state where a test set it, the shared file otherwise.
@@ -181,6 +190,156 @@ exit 0
 SH
 
 chmod +x "$mock_bin/bluetoothctl" "$mock_bin/rfkill"
+
+cat >"$mock_bin/sudo" <<'STUB'
+#!/bin/bash
+printf 'sudo %s\n' "$*" >>"$BLUETOOTHCTL_LOG"
+[[ $STUB_SUDO_FAILS == "yes" ]] && exit 1
+exec "$@"
+STUB
+
+cat >"$mock_bin/systemctl" <<'STUB'
+#!/bin/bash
+printf 'systemctl %s\n' "$*" >>"$BLUETOOTHCTL_LOG"
+
+if [[ $1 == "is-active" ]]; then
+  [[ $STUB_DAEMON_ACTIVE == "yes" ]] && exit 0
+  exit 3
+fi
+
+[[ $1 == "restart" && $STUB_CONTROLLER_AFTER == "restart" ]] && touch "$STUB_STATE/controller"
+exit 0
+STUB
+
+cat >"$mock_bin/modprobe" <<'STUB'
+#!/bin/bash
+printf 'modprobe %s\n' "$*" >>"$BLUETOOTHCTL_LOG"
+
+# A busy module keeps btusb loaded, so the unload reports failure and the driver
+# never leaves the kernel.
+[[ $1 == "-r" && $STUB_UNLOAD_FAILS == "yes" ]] && exit 1
+
+[[ $1 == "btusb" && $STUB_CONTROLLER_AFTER == "btusb" ]] && touch "$STUB_STATE/controller"
+exit 0
+STUB
+
+cat >"$mock_bin/lsmod" <<'STUB'
+#!/bin/bash
+[[ $STUB_BTUSB_LOADED == "yes" ]] && echo "btusb                  73728  0"
+exit 0
+STUB
+
+chmod +x "$mock_bin"/{sudo,systemctl,modprobe,lsmod}
+
+mkdir -p "$device_tmp/state"
+restart_log="$device_tmp/restart-log"
+
+run_restart_bluetooth() {
+  rm -f "$device_tmp/state/controller"
+  [[ $1 == "present" ]] && touch "$device_tmp/state/controller"
+  : >"$restart_log"
+  echo no >"$POWERED_FILE"
+  STUB_STATE="$device_tmp/state" \
+    BLUETOOTHCTL_LOG="$restart_log" \
+    STUB_CONTROLLER_AFTER="$1" \
+    STUB_BTUSB_LOADED="${2:-yes}" \
+    STUB_DAEMON_ACTIVE="${3:-yes}" \
+    STUB_SUDO_FAILS="${4:-no}" \
+    STUB_UNLOAD_FAILS="${5:-no}" \
+    OMARCHY_BLUETOOTH_RESTART_WAIT="${OMARCHY_BLUETOOTH_RESTART_WAIT:-1}" \
+    OMARCHY_BLUETOOTH_RELOAD_WAIT=1 \
+    OMARCHY_BLUETOOTH_POWER_WAIT_SECONDS=0 \
+    PATH="$mock_bin:$ROOT/bin:$PATH" \
+    timeout 12s "$ROOT/bin/omarchy-restart-bluetooth"
+}
+
+# The script's summary has always promised a restart, but it only ran rfkill:
+# a desynced bluetoothd stayed desynced and the menu's recovery action was a
+# no-op.
+run_restart_bluetooth restart >/dev/null
+grep -qx 'rfkill unblock bluetooth' "$restart_log" || fail "restart bluetooth unblocks the rfkill soft block"
+pass "restart bluetooth unblocks the rfkill soft block"
+
+grep -qx 'sudo systemctl restart bluetooth.service' "$restart_log" || fail "restart bluetooth restarts bluetooth.service"
+pass "restart bluetooth restarts bluetooth.service"
+
+grep -q '^modprobe' "$restart_log" && fail "restart bluetooth leaves btusb alone once a controller answers"
+pass "restart bluetooth leaves btusb alone once a controller answers"
+
+# The daemon answers the initial probe and the power check, then disappears.
+# Printing the listing already in hand avoids another request that could hang.
+started=$SECONDS
+output=$(STUB_LIST_ANSWERS=2 run_restart_bluetooth restart 2>&1) || fail "restart bluetooth reports the controller it checked" "$output"
+grep -q '^Controller ' <<<"$output" || fail "restart bluetooth prints the controller it checked" "$output"
+(( SECONDS - started < 10 )) || fail "restart bluetooth does not list again after the check"
+pass "restart bluetooth prints the controller it checked"
+
+RFKILL_INERT=1 POWER_FAILS=1 run_restart_bluetooth restart >/dev/null ||
+  fail "restart bluetooth recovers after a transient power-on failure"
+[[ $(grep -cx 'power on' "$restart_log") == "2" && $(cat "$POWERED_FILE") == "yes" ]] ||
+  fail "restart bluetooth retries power-on until the controller is powered"
+pass "restart bluetooth recovers after a transient power-on failure"
+
+RFKILL_INERT=1 POWER_FAILS=9 run_restart_bluetooth restart >/dev/null 2>&1 &&
+  fail "restart bluetooth reports success while the controller is off"
+pass "restart bluetooth fails when the controller stays off"
+
+started=$SECONDS
+status=0
+OMARCHY_BLUETOOTH_RESTART_WAIT=4 STUB_LIST_ANSWERS=0 run_restart_bluetooth never no >/dev/null 2>&1 || status=$?
+(( status == 1 && SECONDS - started < 10 )) || fail "restart bluetooth bounds stalled controller probes"
+pass "restart bluetooth bounds stalled controller probes"
+
+# A restart the user cancelled at the password prompt must not be reported as a
+# recovery, however healthy the adapter already looked. The message is matched
+# whole: its old second half claimed nothing had changed, which a restart that
+# only got as far as stopping bluetoothd cannot promise.
+output=$(run_restart_bluetooth present yes yes yes 2>&1) && fail "restart bluetooth fails when the service restart fails"
+grep -qx "rfkill list bluetooth" "$restart_log" || fail "restart bluetooth prints rfkill status even on failure"
+grep -qxF "Could not restart bluetooth.service. Check 'systemctl status bluetooth.service'." <<<"$output" || fail "restart bluetooth explains a restart it could not run"
+pass "restart bluetooth fails when the service restart fails"
+
+# Same refusal with nothing listed, which is the only arrangement where the
+# reload is otherwise reachable: escalating would ask again for the password it
+# was just denied. Counting sudo is what catches that.
+run_restart_bluetooth never yes yes yes >/dev/null 2>&1 && fail "restart bluetooth stops before btusb when the restart failed"
+sudo_calls=$(grep -c '^sudo ' "$restart_log" || true)
+(( sudo_calls == 1 )) || fail "restart bluetooth stops before btusb when the restart failed"
+pass "restart bluetooth stops before btusb when the restart failed"
+
+# bluetooth.service carries ConditionPathIsDirectory=/sys/class/bluetooth, so a
+# machine with no stack takes a clean exit from the restart. Waiting on a daemon
+# that was never started would spend the whole budget printing nothing.
+output=$(run_restart_bluetooth never yes no 2>&1) && fail "restart bluetooth fails when the daemon did not start"
+grep -q 'bluetooth.service is not running' <<<"$output" || fail "restart bluetooth explains a daemon that did not start"
+grep -qx list "$restart_log" && fail "restart bluetooth does not poll for a controller without a daemon"
+pass "restart bluetooth fails without polling when the daemon did not start"
+
+# A firmware handshake that timed out leaves the controller in HCI_SETUP, hidden
+# from bluetoothd. Only a driver reload re-runs the upload.
+run_restart_bluetooth btusb >/dev/null
+grep -qx 'modprobe -r btusb' "$restart_log" || fail "restart bluetooth reloads btusb when no controller answers"
+grep -qx 'modprobe btusb' "$restart_log" || fail "restart bluetooth loads btusb back after unloading it"
+pass "restart bluetooth reloads btusb when no controller answers"
+
+# An unload that fails leaves btusb loaded, so there is nothing to put back. The
+# script has to say that rather than claim a reload it never performed.
+output=$(run_restart_bluetooth never yes yes no yes 2>&1) && fail "restart bluetooth fails when unloading failed and no controller returned"
+grep -qx 'modprobe -r btusb' "$restart_log" || fail "restart bluetooth attempts the unload"
+grep -qx 'modprobe btusb' "$restart_log" && fail "restart bluetooth does not load btusb after a failed unload"
+grep -q 'Could not unload btusb' <<<"$output" || fail "restart bluetooth reports an unload it could not perform"
+pass "restart bluetooth reports a failed unload instead of reloading"
+
+# Nothing to reload on an adapter that is not a USB one.
+run_restart_bluetooth never no >/dev/null 2>&1 && fail "restart bluetooth reports a controller it never recovered"
+grep -q '^modprobe' "$restart_log" && fail "restart bluetooth only reloads btusb when btusb is loaded"
+pass "restart bluetooth only reloads btusb when btusb is loaded"
+
+# A dead adapter has to stay visibly dead; the menu action must not claim success.
+status_output=$(run_restart_bluetooth never 2>&1) && fail "restart bluetooth fails when no controller comes back"
+grep -q 'No Bluetooth controller is available' <<<"$status_output" || fail "restart bluetooth explains an adapter that stayed wedged"
+grep -q 'journalctl -b -k' <<<"$status_output" || fail "restart bluetooth points at the kernel log, where adapter firmware errors land"
+pass "restart bluetooth fails when no controller comes back"
 
 # $ROOT/bin so omarchy-bluetooth-device resolves the real omarchy-bluetooth-power.
 bluetooth_run() {
