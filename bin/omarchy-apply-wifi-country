@@ -1,0 +1,34 @@
+#!/bin/bash
+
+# omarchy:summary=Set the Wi-Fi country from the current time zone
+# omarchy:args=[--persist-only]
+# omarchy:requires-sudo=true
+# omarchy:hidden=true
+
+set -euo pipefail
+# Root may be called from a dev-linked session with a writable bin directory.
+export PATH=/usr/bin
+exec 9>/run/omarchy-timezone.lock
+flock 9
+
+timezone=$(readlink /etc/localtime) || exit 0
+timezone=${timezone#*/usr/share/zoneinfo/}
+[[ $timezone != "UTC" && $timezone != Etc/* ]] || exit 0
+country=$(awk -v zone="$timezone" '$3 == zone { print $1; exit }' /usr/share/zoneinfo/zone.tab)
+[[ $country =~ ^[A-Z]{2}$ ]] || exit 0
+
+conf=/etc/conf.d/wireless-regdom
+marker='# Omarchy time zone'
+setting="WIRELESS_REGDOM=\"$country\""
+# Arch sources this file, so later assignments override the default.
+if grep -qsFx "$marker" "$conf"; then
+  sed -i "/^$marker\$/{n;s/^WIRELESS_REGDOM=.*/$setting/;}" "$conf"
+elif [[ -s $conf ]]; then
+  sed -i "1i$marker\n$setting" "$conf"
+else
+  printf '%s\n' "$marker" "$setting" >"$conf"
+fi
+
+if [[ ${1:-} != "--persist-only" && -n $(iw phy 2>/dev/null) ]]; then
+  set-wireless-regdom || true
+fi

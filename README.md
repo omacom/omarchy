@@ -10,67 +10,79 @@ The manual lives in [`manual/`](manual/), which is its authoritative source.
 
 - [Welcome to Omarchy!](manual/01-welcome-to-omarchy.md)
 
-**The Basics**
+**Installing**
 
-- [Getting Started](manual/02-getting-started.md)
-- [Coming From Mac or Windows](manual/03-coming-from-mac-or-windows.md)
-- [Navigation](manual/04-navigation.md)
-- [The top bar](manual/05-the-top-bar.md)
-- [Themes](manual/06-themes.md)
-- [Hotkeys](manual/07-hotkeys.md)
-- [Unified Clipboard & History](manual/08-unified-clipboard-history.md)
-- [Reminders](manual/09-reminders.md)
-- [Notices](manual/10-notices.md)
-- [Text Extraction & Dictation](manual/11-text-extraction-dictation.md)
-- [Screenshots & Recording](manual/12-screenshots-recording.md)
-- [Toggles, idle & screensaver](manual/13-toggles-idle-screensaver.md)
-- [Omarchy CLI](manual/14-omarchy-cli.md)
+- [Installing Omarchy](manual/02-getting-started.md)
+- [Supported Hardware & Virtual Machines](manual/03-omarchy-on.md)
+- [Dual Boot with Windows](manual/04-dual-boot-install.md)
+- [Mac Support](manual/05-mac-support.md)
+- [Unattended Installs](manual/06-unattended-installs.md)
 
-**The Applications**
+**The Desktop**
 
-- [Terminal](manual/15-terminal.md)
-- [Neovim](manual/16-neovim.md)
-- [AI](manual/17-ai.md)
-- [Development Tools](manual/18-development-tools.md)
-- [Shell Tools](manual/19-shell-tools.md)
-- [Shell Functions](manual/20-shell-functions.md)
-- [TUIs](manual/21-tuis.md)
-- [GUIs](manual/22-guis.md)
-- [Browsers](manual/23-browsers.md)
-- [Commercial apps/services](manual/24-commercial-apps-services.md)
-- [Web Apps](manual/25-web-apps.md)
-- [Gaming](manual/26-gaming.md)
-- [Filling out PDFs](manual/27-filling-out-pdfs.md)
-- [Windows VM](manual/28-windows-vm.md)
-- [Other Packages](manual/29-other-packages.md)
+- [Coming From Mac or Windows](manual/07-coming-from-mac-or-windows.md)
+- [Windows & Workspaces](manual/08-navigation.md)
+- [The Top Bar](manual/09-the-top-bar.md)
+- [Hotkeys](manual/10-hotkeys.md)
+- [Clipboard](manual/11-unified-clipboard-history.md)
+- [Notifications & Notices](manual/12-notices.md)
+- [Reminders](manual/13-reminders.md)
+- [Screenshots & Recording](manual/14-screenshots-recording.md)
+- [Text Extraction & Dictation](manual/15-text-extraction-dictation.md)
+- [Toggles, Idle & the Screensaver](manual/16-toggles-idle-screensaver.md)
 
-**Configuration**
+**Apps**
 
-- [Updates](manual/30-updates.md)
-- [Dotfiles](manual/31-dotfiles.md)
-- [Shell plugins](manual/32-shell-plugins.md)
-- [Monitors](manual/33-monitors.md)
-- [Keyboard, Mouse, Trackpad](manual/34-keyboard-mouse-trackpad.md)
-- [Networking](manual/35-networking.md)
-- [System sleep](manual/36-system-sleep.md)
-- [Hardware authentication](manual/37-hardware-authentication.md)
-- [Fonts](manual/38-fonts.md)
-- [Backgrounds](manual/39-backgrounds.md)
-- [Prompt](manual/40-prompt.md)
-- [Branding](manual/41-branding.md)
-- [Common tweaks](manual/42-common-tweaks.md)
-- [Making your own theme](manual/43-making-your-own-theme.md)
+- [Installing and Removing Software](manual/17-other-packages.md)
+- [Browsers](manual/18-browsers.md)
+- [Web Apps](manual/19-web-apps.md)
+- [Desktop Apps](manual/20-guis.md)
+- [Filling Out and Signing PDFs](manual/21-filling-out-pdfs.md)
+- [Commercial Apps & Services](manual/22-commercial-apps-services.md)
+- [Gaming](manual/23-gaming.md)
+- [Windows VM](manual/24-windows-vm.md)
 
-**The Rest**
+**Terminal & Development**
 
-- [Mac support](manual/44-mac-support.md)
-- [Troubleshooting](manual/45-troubleshooting.md)
-- [FAQ](manual/46-faq.md)
-- [System snapshots](manual/47-system-snapshots.md)
-- [Security](manual/48-security.md)
-- [Omarchy on...](manual/49-omarchy-on.md)
-- [Dual Boot Install](manual/50-dual-boot-install.md)
-- [Unattended Installs](manual/51-unattended-installs.md)
+- [Terminal](manual/25-terminal.md)
+- [Prompt](manual/26-prompt.md)
+- [Shell Tools](manual/27-shell-tools.md)
+- [Shell Functions](manual/28-shell-functions.md)
+- [Terminal Apps](manual/29-tuis.md)
+- [Neovim](manual/30-neovim.md)
+- [Development Tools](manual/31-development-tools.md)
+- [AI Agents](manual/32-ai.md)
+- [The omarchy Command](manual/33-omarchy-cli.md)
+
+**Hardware**
+
+- [Monitors](manual/34-monitors.md)
+- [Keyboard, Mouse, Trackpad](manual/35-keyboard-mouse-trackpad.md)
+- [Networking](manual/36-networking.md)
+- [Power, Sleep & Hibernation](manual/37-system-sleep.md)
+- [Hardware Authentication](manual/38-hardware-authentication.md)
+
+**Making It Yours**
+
+- [Themes](manual/39-themes.md)
+- [Backgrounds](manual/40-backgrounds.md)
+- [Fonts](manual/41-fonts.md)
+- [Branding](manual/42-branding.md)
+- [Making Your Own Theme](manual/43-making-your-own-theme.md)
+- [Configuration Files (Dotfiles)](manual/44-dotfiles.md)
+- [Common Tweaks](manual/45-common-tweaks.md)
+- [Shell Plugins](manual/46-shell-plugins.md)
+
+**Keeping It Safe**
+
+- [Updates](manual/47-updates.md)
+- [System Snapshots](manual/48-system-snapshots.md)
+- [Security](manual/49-security.md)
+
+**Help**
+
+- [Troubleshooting](manual/50-troubleshooting.md)
+- [FAQ](manual/51-faq.md)
 
 ## License
 
