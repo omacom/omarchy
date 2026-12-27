@@ -45,6 +45,33 @@ done
 [[ -n $input && $seconds =~ ^[1-9][0-9]{0,3}$ ]] && (( $# > 0 )) || usage
 [[ -f $input && -r $input ]] || refuse "not a readable file: $input"
 
+# A signal to this script stops the sandbox too, which would otherwise run on
+# until its timeout.
+runner=""
+stopped=""
+stop() {
+  stopped=$1
+  [[ -z $runner ]] || kill -KILL "$runner" 2>/dev/null
+}
+for signal in TERM INT HUP; do
+  trap "stop $signal" "$signal"
+done
+
+partial=""
+discard() {
+  [[ -z $partial ]] || rm -f -- "$partial"
+  partial=""
+}
+trap discard EXIT
+
+# Ends by the signal that stopped it, which is how a caller tells an
+# interruption from a decoder that failed.
+finish() {
+  discard
+  trap - "$stopped"
+  kill -s "$stopped" $$
+}
+
 command_path=$(type -P -- "$1") || refuse "command not found: $1"
 binds=()
 if [[ $command_path != /usr/* ]]; then
@@ -69,16 +96,10 @@ inside_input=/in/media
 # cannot fill the disk or leave anything but --out behind.
 limit=268435456
 inside_output=""
-partial=""
 if [[ -n $output ]]; then
   [[ $output == */* ]] || output="./$output"
   inside_output=/out/media
   [[ ${output##*/} =~ $extension ]] && inside_output+=${BASH_REMATCH[0]}
-  partial="$output.$$.partial"
-  trap '[[ -z $partial ]] || rm -f -- "$partial"' EXIT
-  trap 'exit 143' TERM
-  trap 'exit 130' INT
-  trap 'exit 129' HUP
   binds+=(--size "$limit" --tmpfs /out)
 fi
 
@@ -110,6 +131,7 @@ if [[ -n $output ]]; then
   # Created exclusively, so whatever is planted under that name is refused
   # instead of opened, and written through this one descriptor, so the name is
   # not looked up a second time.
+  partial="$output.$$.partial"
   set -o noclobber
   [[ ! -e $partial && ! -L $partial ]] && exec {partial_fd}>"$partial" || refuse "cannot write beside $output"
   set +o noclobber
@@ -205,16 +227,24 @@ if (( status == 0 )) && [[ -n $out ]]; then
 fi
 exit "$status"'
 
-report=$(
+[[ -z $stopped ]] || finish
+
+# In the background, read back through a pipe: bash acts on a signal only once
+# what it waits for in the foreground has ended, but at once during a wait.
+exec {report_fd}< <(
   # The limits above bound one process, not the sandbox as a whole. Should it
   # exhaust memory anyway, this has the kernel kill it before anything else,
   # and with /proc read-only the decoder cannot set it back.
   echo 1000 >/proc/self/oom_score_adj || exit
 
+  # A session of its own leaves the sandbox no terminal to write to or type on,
+  # and no process group in common with timeout and bwrap, which it could
+  # otherwise stop.
+  #
   # setpriv restores the parent-death signal that --die-with-parent arms, which
   # AppArmor clears when it switches profile on exec. Without it a hung decoder
-  # outlives its timeout.
-  timeout -k 1 "$seconds" bwrap \
+  # outlives a timeout that this script is no longer there to follow up.
+  exec timeout -k 1 "$seconds" bwrap \
     --unshare-all --unshare-user --disable-userns --uid 65534 --gid 65534 --hostname sandbox \
     --die-with-parent --new-session --as-pid-1 --cap-drop ALL \
     --clearenv --setenv PATH /usr/bin --setenv HOME /tmp --setenv LANG C.UTF-8 --setenv MALLOC_ARENA_MAX 4 \
@@ -228,12 +258,31 @@ report=$(
     -- /usr/bin/setpriv --pdeathsig KILL /usr/bin/bash -c "$sandboxed" sandbox "$(( seconds * 4 ))" "$inside_output" "$command_path" "${arguments[@]}" \
     3>&1 </dev/null >&"$out_fd" 2>&"$err_fd" 4>&"$copy_fd" 5< <(printf '%b' "$filter") {out_fd}>&- {err_fd}>&- {copy_fd}>&-
 )
+runner=$!
+[[ -z $stopped ]] || stop "$stopped"
+wait "$runner"
 status=$?
+# A signal cuts that wait short.
+[[ -z $stopped ]] || wait "$runner" 2>/dev/null
 
-exec {out_fd}>&- {err_fd}>&- {copy_fd}>&-
+# bwrap takes the sandbox down with it only once that is set up. If bwrap or
+# timeout was killed before, by the signal above or by anyone else, the rest
+# would carry on with nothing to time it. So this ends what is left: first the
+# process group timeout made, which holds bwrap and the sandbox it is still
+# setting up, then PID 1 of a sandbox that bwrap named but never saw exit.
+kill -KILL -- "-$runner" 2>/dev/null
+runner=""
+IFS= read -r -d '' -u "$report_fd" report
+if [[ $report != *'"exit-code"'* && $report =~ \"child-pid\":\ ([0-9]+) ]]; then
+  kill -KILL "${BASH_REMATCH[1]}" 2>/dev/null
+fi
+[[ -z $stopped ]] || finish
+
+exec {out_fd}>&- {err_fd}>&- {copy_fd}>&- {report_fd}<&-
 (( ${#helpers[@]} == 0 )) || wait "${helpers[@]}"
 copied=0
 [[ -z $output ]] || wait "$copier" || copied=$?
+[[ -z $stopped ]] || finish
 
 # bwrap reports an exit code only for a command it managed to start; its own
 # failures exit 1 like a decoder's would.

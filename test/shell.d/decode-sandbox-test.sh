@@ -31,6 +31,16 @@ expect_status() {
   (( status == expected )) || fail "$description" "expected $expected, got $status: $(<"$tmp/stderr")"
 }
 
+# Whether no process matches any more, given the moment a kill takes.
+gone() {
+  local attempt
+  for attempt in {1..100}; do
+    pgrep -f "$1" >/dev/null || return 0
+    sleep 0.05
+  done
+  return 1
+}
+
 # Listeners the decoder tries to reach: TCP, a socket file, an abstract socket.
 python3 - "$home/agent.sock" "@omarchy-decode-$$" "$tmp/port" <<'PY' &
 import os, socket, sys, time
@@ -62,6 +72,9 @@ attempt() {
 attempt "reading a canary in the home" "read=$home/.ssh/id_ed25519"
 attempt "listing the home" "list=$home"
 attempt "reading a descriptor the caller left open" "descriptors=canary-secret"
+# Nor one to write to: the wrapper acts on what bwrap reports through one.
+[[ $(run python3 -c 'import os; print([fd for fd in range(3, 256) if os.path.exists(f"/proc/self/fd/{fd}")])' 9>/dev/null) == "[]" ]] ||
+  fail "the decoder holds no descriptor but its standard three"
 OMARCHY_CANARY=canary-secret attempt "reading the caller's environment" "environ=canary-secret"
 attempt "reading the names of the caller's keys" "read=/proc/keys"
 attempt "writing in the home" "write=$home/planted"
@@ -75,6 +88,17 @@ attempt "pairing sockets of another family than UNIX" "pair=AF_INET"
 run python3 -c 'import socket; socket.socketpair(); socket.socket(socket.AF_UNIX)' || fail "UNIX sockets still work"
 attempt "making a user namespace" "userns="
 attempt "changing its out-of-memory score" "rewrite=/proc/self/oom_score_adj"
+
+# The caller's terminal, which a decoder left in its session could write to and
+# type on. Under a terminal of the test's own, as it may be run without one.
+on_terminal() {
+  python3 -c 'import pty, sys; pty.spawn(sys.argv[1:])' bash -c '"$@" >"$0"' "$tmp/terminal" "$@" </dev/null >/dev/null
+  cat "$tmp/terminal"
+}
+[[ $(on_terminal "$hostile" "write=/dev/tty") == ESCAPED* ]] || fail "control: writing to the terminal succeeds without the sandbox"
+result=$(on_terminal "$sandbox" --in "$tmp/in.png" --timeout 10 -- "$hostile" "write=/dev/tty")
+[[ $result == blocked* ]] || fail "writing to the caller's terminal is contained" "$result"
+pass "writing to the caller's terminal is contained"
 
 for call in add_key request_key keyctl syslog perf_event_open bpf userfaultfd io_uring_setup io_uring_enter io_uring_register \
   ptrace process_vm_readv process_vm_writev; do
@@ -190,13 +214,40 @@ done
 expect_status 137 "a killed decoder reports 137" run bash -c 'kill -9 $$'
 pass "exit codes pass through"
 
+# A wrapper that is killed outright can stop nothing. Its sandbox must still
+# end at the timeout, which the next check gives it the time for.
+"$sandbox" --in "$tmp/in.png" --timeout 1 -- bash -c "trap '' TERM; exec -a decode-killed-$$ sleep 60" >/dev/null 2>&1 &
+wrapper=$!
+for attempt in {1..250}; do pgrep -f "^decode-killed-$$ " >/dev/null && break; sleep 0.02; done
+kill -KILL "$wrapper"
+wait "$wrapper" 2>/dev/null || true
+
 started=$SECONDS
 expect_status 124 "a hung decoder times out with 124" \
   "$sandbox" --in "$tmp/in.png" --timeout 1 -- bash -c "trap '' TERM; (trap '' TERM; exec -a decode-orphan-$$ sleep 60) & sleep 60"
+# One that stops every process it can signal must not reach what keeps its time.
+expect_status 124 "a decoder that stops its process group times out with 124" \
+  timeout 5 "$sandbox" --in "$tmp/in.png" --timeout 1 -- bash -c 'kill -STOP 0'
 (( SECONDS - started < 5 )) || fail "a decoder ignoring TERM is still stopped"
-sleep 0.2
-! pgrep -f "decode-orphan-$$" >/dev/null || fail "a timed out decoder leaves no process behind"
+gone "decode-orphan-$$" || fail "a timed out decoder leaves no process behind"
+gone "decode-killed-$$" || fail "the sandbox of a killed wrapper ends at its timeout"
 pass "a hung decoder is stopped with everything it started"
+
+# A signal to the wrapper, which would otherwise leave the decoder running on
+# until its timeout.
+"$sandbox" --in "$tmp/in.png" --out "$out/stopped.jpg" --timeout 20 -- \
+  bash -c "trap '' TERM; (exec -a decode-stopped-$$ sleep 20) & wait" &
+wrapper=$!
+children+=("$wrapper")
+for attempt in {1..250}; do pgrep -f "^decode-stopped-$$ " >/dev/null && break; sleep 0.02; done
+started=$SECONDS
+kill "$wrapper"
+status=0
+wait "$wrapper" 2>/dev/null || status=$?
+(( status == 143 && SECONDS - started < 5 )) || fail "a wrapper that is told to stop returns at once" "$status"
+gone "decode-stopped-$$" || fail "a stopped wrapper leaves no process behind"
+! compgen -G "$out/stopped.jpg*" >/dev/null || fail "a stopped wrapper leaves no file behind"
+pass "a wrapper that is told to stop takes the decoder with it"
 
 # Limits
 expect_status 1 "memory is limited" run python3 -c 'bytearray(5 << 30)'
@@ -226,10 +277,24 @@ pass "what the decoder can write is limited"
 # outside the sandbox.
 mkdir "$tmp/bin"
 printf '#!/bin/bash\ntouch "%s"\n' "$tmp/decoded" >"$tmp/bin/decoder"
-printf '#!/bin/bash\necho "bwrap: No permissions to create new namespace" >&2\nexit 1\n' >"$tmp/bin/bwrap"
+# This bwrap fails like one that may not make namespaces. Like one killed half
+# way through, it also leaves behind what nothing else would stop: a process in
+# its process group, and one in a session of its own that it has named as PID 1
+# of the sandbox. Neither holds a pipe the wrapper waits on.
+cat >"$tmp/bin/bwrap" <<BWRAP
+#!/bin/bash
+exec >/dev/null 4>&- 5<&-
+(exec -a decode-left-$$ sleep 30 2>&1 3>&-) &
+setsid bash -c 'exec -a "\$0" sleep 30' decode-left-$$ 2>&1 3>&- &
+until [[ \$(ps -o sid= -p \$!) -eq \$! ]]; do sleep 0.01; done
+echo "{ \"child-pid\": \$! }" >&3
+echo "bwrap: No permissions to create new namespace" >&2
+exit 1
+BWRAP
 chmod +x "$tmp/bin/"*
 "$tmp/bin/decoder" && [[ -e $tmp/decoded ]] && rm "$tmp/decoded"
 PATH="$tmp/bin:$PATH" expect_status 125 "a sandbox that cannot start reports 125" run decoder
+gone "decode-left-$$" || fail "what bwrap leaves behind is stopped"
 rm "$tmp/bin/bwrap"
 mkdir "$tmp/tools"
 for tool in bash timeout realpath head; do ln -s "$(type -P "$tool")" "$tmp/tools/"; done
