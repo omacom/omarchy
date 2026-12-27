@@ -234,7 +234,14 @@ run_finish() {
     btrfs() {
       case "$1 $2" in
         "inspect-internal rootid")
-          echo "${PROJECT_ID:-270}"
+          case ${3##*/} in
+            @projects) echo "${PROJECT_ID:-270}" ;;
+            @by-label) echo 271 ;;
+            "@my data") echo 273 ;;
+            @by-id) echo 265 ;;
+            @by-dev-uuid) echo 274 ;;
+            *) return 1 ;;
+          esac
           ;;
         "subvolume delete")
           local target="${@: -1}"
@@ -292,7 +299,8 @@ printf 'by-dev-uuid-data\n' >"$finish_top/@by-dev-uuid/keep"
 touch "$finish_prov/wipe-pending" \
   "$finish_systemd/omarchy-system-factory-reset-finish.service" \
   "$finish_systemd/sysinit.target.wants/omarchy-system-factory-reset-finish.service"
-printf '%s\n' "270 @projects" "271 @by-label" "272 @omarchy-boot-next" >"$finish_prov/wipe-extra-subvolumes"
+printf '%s\n' "270 @projects" "271 @by-label" "272 @omarchy-boot-next" \
+  "273 @my data" "265 @by-id" "274 @by-dev-uuid" >"$finish_prov/wipe-extra-subvolumes"
 cat >"$finish_fstab" <<'EOF'
 UUID=1111-2222 / btrfs rw,subvol=/@ 0 0
 UUID=1111-2222 /home btrfs rw,subvol=/@home 0 0

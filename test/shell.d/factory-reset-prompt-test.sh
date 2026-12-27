@@ -232,8 +232,7 @@ unshare -Ur env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp" \
   OMARCHY_LANGUAGE_FILE="$OMARCHY_LANGUAGE_FILE" SCREEN="$tmp/screen" \
   "$tmp/reset" >/dev/null 2>"$tmp/errors" || status=$?
 (( status == 0 )) || fail "factory reset accepts confirmation when extra subvolumes exist" "$(cat "$tmp/errors")"
-grep -Fq "@projects" "$tmp/screen" ||
-  fail "factory reset lists extra top-level subvolumes in its confirmation prompt" "$(cat "$tmp/screen")"
-! grep -Eq 'Extra.*(@factory|@home|@log|@pkg|@omarchy-boot|@my data|@by-label|@by-id|@by-dev-uuid|plain-dir)' "$tmp/screen" ||
+expected=$(jq -r '."reset.eraseSubvolumes" | sub("%1"; "@projects")' "$catalog")
+grep -Fxq "  • $expected" "$tmp/screen" ||
   fail "factory reset lists only extra top-level subvolumes" "$(cat "$tmp/screen")"
 pass "factory reset lists extra top-level subvolumes in its confirmation prompt"
