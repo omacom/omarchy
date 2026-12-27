@@ -94,6 +94,7 @@ Item {
       version: reloadVersion,
       width: size.width,
       height: size.height,
+      fillMode: panel.fillModeFor(path),
       ready: true
     }
   }
@@ -565,7 +566,7 @@ Item {
       Rectangle {
         anchors.fill: parent
         color: Commons.Color.background
-        visible: oldFrame.visible && oldFrame.fillMode === Image.PreserveAspectFit
+        visible: oldFrame.visible && oldFrame.status === Image.Ready && oldFrame.fillMode === Image.PreserveAspectFit
       }
 
       Image {
