@@ -6,7 +6,7 @@
 set -euo pipefail
 
 # Apple Silicon's omarchy-steam-fex ships its own launcher and override.
-if command -v omarchy-launch-steam >/dev/null; then
+if omarchy-cmd-present omarchy-launch-steam; then
   exit 0
 fi
 
