@@ -37,6 +37,12 @@ replacement_svg() {
   source_dir="$packaged_themes/$theme/backgrounds"
   user_dir="$HOME/.config/omarchy/themes/$theme/backgrounds"
   [[ ${background%/*} == "$staged_backgrounds" || ${background%/*} == "$source_dir" || ${background%/*} == "$OMARCHY_PATH/themes/$theme/backgrounds" ]] || return 1
+  # A linked staging directory can be a theme author's working copy, even
+  # when it contains a byte-for-byte copy of the bundled WebP.
+  if [[ ${background%/*} == "$staged_backgrounds" && $theme == "$active_theme" ]]; then
+    [[ ! -L $current_dir && ! -L $current_dir/theme && ! -L $staged_backgrounds ]] || return 1
+    [[ ! -L $background && ! -L ${background%.webp}.svg ]] || return 1
+  fi
   [[ ! -L $user_dir && ! -e $user_dir/$name && ! -L $user_dir/$name && ! -e $user_dir/${name%.webp}.svg && ! -L $user_dir/${name%.webp}.svg ]] || return 1
   if [[ ${background%/*} != "$staged_backgrounds" || $theme == "$active_theme" ]]; then
     if [[ -e $background ]]; then
@@ -96,7 +102,7 @@ if [[ -L $current_background ]]; then
 fi
 
 for state_file in "$HOME/.local/state/omarchy/theme-backgrounds/"*; do
-  [[ -f $state_file ]] || continue
+  [[ -f $state_file && ! -L $state_file ]] || continue
   theme=${state_file##*/}
   background=$(<"$state_file")
   if replacement_svg "$theme" "$background"; then
