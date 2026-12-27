@@ -1681,5 +1681,32 @@
   },
   "appearance.screensaver.remove": {
     "label": "हटाएँ"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "डेस्कटॉप आइकन"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "बायाँ"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "दायाँ"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "छिपाएँ"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "एजेंट"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "टर्मिनल"
   }
 }

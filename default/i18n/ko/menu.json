@@ -1681,5 +1681,32 @@
   },
   "appearance.screensaver.remove": {
     "label": "제거"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "데스크톱 아이콘"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "왼쪽"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "오른쪽"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "숨기기"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "에이전트"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "터미널"
   }
 }

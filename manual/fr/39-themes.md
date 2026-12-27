@@ -1,48 +1,48 @@
 # Thèmes
 
-Un thème définit les couleurs et l'arrière-plan de l'ensemble du système en une seule fois. Omarchy est fourni avec vingt-trois magnifiques thèmes. Vous pouvez choisir entre eux via _Appearance > Theme > Choose_ dans le menu Omarchy (`Super + Space`) ou accéder directement au sélecteur de thème à l'aide de `Super + Ctrl + T`.
+Un thème définit les couleurs et l’arrière-plan de tout le système en une seule fois. Omarchy est livré avec vingt-trois magnifiques thèmes. Vous pouvez les sélectionner via _Apparence > Thème > Choisir_ dans le menu Omarchy (`Super + Space`) ou accéder directement au sélecteur de thèmes avec `Super + Ctrl + T`.
 
-Chaque thème habille le bureau, le terminal, Neovim, Activity Monitor (btop), votre navigateur (Chrome, Chromium, Edge ou Brave), et l'ensemble du shell Omarchy : barre supérieure, menu, notifications, fenêtres contextuelles de volume et de luminosité, et écran de verrouillage. Pour Obsidian, vous devez sélectionner manuellement le thème Omarchy via _Appearance > Themes_ dans l'application.
+Chaque thème habille le bureau, le terminal, Neovim, Activity Monitor (btop), votre navigateur (Chrome, Chromium, Edge ou Brave), et l’ensemble de l’environnement Omarchy : la barre supérieure, le menu, les notifications, les fenêtres contextuelles de volume et de luminosité, ainsi que l’écran de verrouillage. Pour Obsidian, vous devez sélectionner manuellement le thème Omarchy via _Apparence > Thèmes_ dans l’application.
 
-Les thèmes disposent d'un ensemble d'images d'arrière-plan entre lesquelles vous pouvez choisir à l'aide de `Super + Ctrl + W`. Consultez [arrière-plans](40-backgrounds.md) pour ajouter les vôtres.
+Les thèmes disposent d’un ensemble d’images d’arrière-plan parmi lesquelles vous pouvez choisir avec `Super + Ctrl + W`. Voir [arrière-plans](40-backgrounds.md) pour ajouter les vôtres.
 
 Vous trouverez encore plus de thèmes sur [la page des thèmes supplémentaires](https://omarchy.org/themes/) ou vous pouvez même [créer votre propre thème](43-making-your-own-theme.md).
 
 ### Curseurs de souris
 
-Ouvrez _Appearance > Cursors > Choose_ pour prévisualiser les ensembles dans vos couleurs actuelles. **Kite**, celui par défaut, a un pointeur plié et un anneau qui tourne. **Arcade** associe des bords en escalier et un sablier en pixels aux icônes Arcade. Les deux suivent vos couleurs lorsque vous changez de thème. Choisissez **Adwaita** pour revenir au curseur standard.
+Ouvrez _Apparence > Curseurs > Choisir_ pour prévisualiser les jeux dans vos couleurs actuelles. **Kite**, celui par défaut, a un pointeur plié et un anneau qui tourne. **Arcade** associe des bords en escalier et un sablier en pixels aux icônes Arcade. **Monolith** est le sobre : un coin sans queue, des bords droits et des angles vifs partout, et un anneau de blocs pour l’attente. Tous les trois suivent vos couleurs quand vous changez de thème. Choisissez **Adwaita** pour revenir au curseur standard.
 
-Les thèmes de curseur que vous installez vous-même, à partir d'un paquet ou dans `~/.local/share/icons`, apparaissent dans le même sélecteur avec leur propre aperçu. Ils conservent leurs propres couleurs.
+Les thèmes de curseurs que vous installez vous-même, depuis un paquet ou dans `~/.local/share/icons`, apparaissent dans le même sélecteur avec leur propre aperçu. Ils conservent leurs propres couleurs.
 
-Vous pouvez aussi exécuter `omarchy cursors list`, `omarchy cursors current` et `omarchy cursors set Kite`. Installez un ensemble depuis un dépôt Git sous _Appearance > Cursors > Install_ ou avec `omarchy cursors install <git-url>`. Pour en supprimer un, utilisez _Appearance > Cursors > Remove_ ou `omarchy cursors remove <name>`. La suppression de l'ensemble actif ramène Kite.
+Vous pouvez aussi exécuter `omarchy cursors list`, `omarchy cursors current` et `omarchy cursors set Kite`. Installez un jeu depuis un dépôt Git via _Apparence > Curseurs > Installer_ ou avec `omarchy cursors install <git-url>`. Pour en supprimer un, utilisez _Apparence > Curseurs > Supprimer_ ou `omarchy cursors remove <name>`. Supprimer le jeu actif ramène Kite.
 
-Le pointeur du bureau change immédiatement. Si une fenêtre affiche encore le pointeur précédent, quittez et rouvrez l'application depuis le lanceur. Les applications Qt, Electron, XWayland et Flatpak peuvent conserver le curseur qu'elles ont chargé au démarrage. Un terminal déjà ouvert peut transmettre le choix précédent à ses processus enfants.
+Le pointeur du bureau change immédiatement. Si une fenêtre affiche encore l’ancien pointeur, quittez et rouvrez l’application depuis le lanceur. Les applications Qt, Electron, XWayland et Flatpak peuvent conserver le curseur qu’elles ont chargé au démarrage. Un terminal déjà ouvert peut transmettre le choix précédent à ses processus enfants.
 
-### Icônes d'applications
+### Icônes des applications
 
-Les icônes du lanceur d'applications et du dock sont dessinées aux couleurs de votre thème, elles changent donc avec lui. Elles proviennent d'un ensemble d'icônes, que vous choisissez séparément du thème sous _Appearance > Icons > Choose_, à partir d'aperçus de chaque ensemble, de la même façon que vous choisissez un thème :
+Les icônes du lanceur d’applications et du dock sont dessinées aux couleurs de votre thème, donc elles changent avec lui. Elles proviennent d’un jeu d’icônes, que vous choisissez séparément du thème via _Apparence > Icônes > Choisir_, à partir d’aperçus de chaque jeu, de la même manière que vous choisissez un thème :
 
-- _Papercraft_ est l'ensemble par défaut : tout ce qui est installé, dessiné dans un seul style. Les applications connues par leur logo, comme Chrome, HEY ou YouTube, conservent leur forme et adoptent les couleurs du thème.
-- _Arcade_ dessine les mêmes applications en pixel art 8-bit, comme le ferait une vieille console de jeux.
-- _Original_ affiche chaque application avec l'icône que lui a donnée son créateur.
+- _Papercraft_ est celui par défaut : tout ce qui est installé, dessiné dans un seul style. Les applications connues par leur logo, comme Chrome, HEY ou YouTube, conservent leur forme et adoptent les couleurs du thème.
+- _Arcade_ dessine les mêmes applications en pixel art 8 bits, comme le ferait une vieille console de jeu.
+- _Original_ affiche chaque application avec l’icône que son créateur lui a donnée.
 
-#### Installation et création d'ensembles d'icônes
+#### Installer et créer des jeux d’icônes
 
-Vous pouvez installer un ensemble d'icônes créé par quelqu'un d'autre avec _Appearance > Icons > Install_ (ou `omarchy icons install <git url>`), et le supprimer à nouveau sous _Appearance > Icons > Remove_. _Appearance > Icons > Update_ récupère la dernière version des ensembles que vous avez installés.
+Vous pouvez installer un jeu d’icônes créé par quelqu’un d’autre avec _Apparence > Icônes > Installer_ (ou `omarchy icons install <git url>`), et le supprimer à nouveau via _Apparence > Icônes > Supprimer_. _Apparence > Icônes > Mettre à jour_ récupère la dernière version des jeux que vous avez installés.
 
-Pour créer le vôtre, placez vos icônes dans `~/.config/omarchy/icons/<name>/`, un fichier par application, nommé d'après la ligne `Icon=` du fichier `.desktop` de l'application (son entrée de lanceur) :
+Pour créer le vôtre, placez vos icônes dans `~/.config/omarchy/icons/<name>/`, un fichier par application, nommé d’après la ligne `Icon=` du fichier `.desktop` de l’application (son entrée dans le lanceur) :
 
-- Un fichier se terminant par `.svg` s'affiche tel quel.
+- Un fichier se terminant par `.svg` est affiché tel quel.
 - Un fichier se terminant par `.svg.tpl` est dessiné aux couleurs du thème : écrivez `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` ou `{{ icon_orange }}` là où va une couleur.
-- Ajoutez un `preview.png` pour afficher votre ensemble dans le sélecteur. Sans lui, Omarchy dessine un aperçu à partir de vos icônes.
+- Ajoutez un `preview.png` pour afficher votre jeu dans le sélecteur. Sans lui, Omarchy génère un aperçu à partir de vos icônes.
 
-L'ensemble par défaut dans `/usr/share/omarchy/icons/papercraft/` est un bon point de départ. Pour modifier une seule icône de l'ensemble par défaut, placez votre version dans `~/.config/omarchy/icons/papercraft/`.
+Le jeu par défaut dans `/usr/share/omarchy/icons/papercraft/` est un bon point de départ. Pour modifier une seule icône du jeu par défaut, placez votre version dans `~/.config/omarchy/icons/papercraft/`.
 
 ### Démarrage et connexion
 
-L'écran qui vous demande le mot de passe de votre disque au démarrage de l'ordinateur, et l'écran de connexion, suivent eux aussi le thème. À chaque changement de thème, ils adoptent son arrière-plan, ses couleurs de texte, d'accent et de rouge, vous n'avez donc pas de design de déverrouillage séparé à choisir. Sur les Mac Apple Silicon, l'écran de mot de passe du disque conserve l'apparence par défaut d'Omarchy, quel que soit le thème.
+L’écran qui demande le mot de passe de votre disque au démarrage de l’ordinateur, ainsi que l’écran de connexion, suivent aussi le thème. Chaque fois que vous changez de thème, ils adoptent son arrière-plan, sa couleur de texte, sa couleur d’accentuation et ses rouges, donc il n’y a pas de design de déverrouillage séparé à choisir. Sur les Mac Apple Silicon, l’écran du mot de passe du disque conserve l’apparence par défaut d’Omarchy, quel que soit le thème.
 
-![L'écran de mot de passe du disque dans trois thèmes, chacun avec le logo Omarchy et le champ de mot de passe aux couleurs de ce thème](images/themes-login.webp)
+![L’écran du mot de passe du disque dans trois thèmes, chacun avec le logo Omarchy et le champ de mot de passe aux couleurs de ce thème](images/themes-login.webp)
 
 ### Les thèmes
 
