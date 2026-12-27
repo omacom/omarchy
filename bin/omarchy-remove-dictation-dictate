@@ -1,0 +1,16 @@
+#!/bin/bash
+
+# omarchy:summary=Remove Omarchy Dictation and its models
+# omarchy:requires-sudo=true
+
+set -e
+
+echo "Removing Omarchy Dictation..."
+omarchy-pkg-drop omarchy-dictation omarchy-dictation-models
+
+backend_config="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/dictation"
+if [[ -f $backend_config && $(< "$backend_config") == "dictate" ]]; then
+  rm "$backend_config"
+fi
+
+omarchy-restart-hyprctl

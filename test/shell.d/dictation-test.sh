@@ -6,7 +6,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 export HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/config" OMARCHY_PATH="$ROOT"
-export DICTATION_LOG="$test_tmp/calls" DICTATION_INSTALLED="voxtype superwhisper hex"
+export DICTATION_LOG="$test_tmp/calls" DICTATION_INSTALLED="voxtype superwhisper hex dictate"
 mkdir -p "$test_tmp/bin" "$XDG_CONFIG_HOME/omarchy/defaults"
 export PATH="$test_tmp/bin:$ROOT/bin:$PATH"
 config="$XDG_CONFIG_HOME/omarchy/defaults/dictation"
@@ -47,7 +47,7 @@ cat > "$test_tmp/bin/curl" <<'SH'
 echo "curl ${*: -1} $(wc -c)" >> "$LOCAL_AI_LOG"
 SH
 chmod +x "$test_tmp/bin/omarchy-local-ai" "$test_tmp/bin/curl"
-for backend in voxtype superwhisper; do
+for backend in voxtype superwhisper dictate; do
   cat > "$test_tmp/bin/$backend" <<'SH'
 #!/bin/bash
 if [[ $1 == "config" && $2 == "get" ]]; then
@@ -158,7 +158,7 @@ if omarchy-default-dictation '../invalid' > "$test_tmp/output" 2>&1; then fail "
 pass "Defaults delegates setup without prematurely selecting a backend"
 
 
-for backend in voxtype superwhisper hex; do
+for backend in voxtype superwhisper hex dictate; do
   printf '%s\n' "$backend" > "$config"
   [[ $(omarchy-default-dictation) == "$backend" ]] || fail "configured backend is readable"
   : > "$DICTATION_LOG"
@@ -167,6 +167,8 @@ for backend in voxtype superwhisper hex; do
     expected=$'voxtype record start\nvoxtype status\nvoxtype record stop\nvoxtype status\nvoxtype record start'
   elif [[ $backend == "superwhisper" ]]; then
     expected=$'superwhisper start\nsuperwhisper stop\nsuperwhisper record'
+  elif [[ $backend == "dictate" ]]; then
+    expected=$'dictate start omarchy-clipboard-paste-text --universal\ndictate stop\ndictate toggle omarchy-clipboard-paste-text --universal'
   else
     expected=$'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello\nhex dictation start'
   fi
@@ -551,3 +553,13 @@ printf '%s\n' voxtype > "$config"
 omarchy-remove-dictation-hex
 [[ $(cat "$config") == "voxtype" ]] || fail "removing Hex preserves another selected backend"
 pass "Hex installer selects Hex only after setup succeeds, and removal clears only its own selection"
+
+omarchy-install-dictation-dictate > "$test_tmp/output" 2>&1
+[[ $(cat "$config") == "dictate" ]] || fail "installer selects Omarchy Dictation"
+: > "$DICTATION_LOG"
+omarchy-remove-dictation-dictate
+[[ ! -e $config ]] || fail "Omarchy Dictation removal clears its selection"
+printf '%s\n' voxtype > "$config"
+omarchy-remove-dictation-dictate
+[[ $(cat "$config") == "voxtype" ]] || fail "removing Omarchy Dictation preserves another selected backend"
+pass "Omarchy Dictation installs, and removal clears only its own selection"
