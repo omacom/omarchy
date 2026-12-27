@@ -184,7 +184,7 @@ class SpokenProseChunker:
       if not self._in_code_fence:
         out.extend(self._extract_ready(before, force=True))
         self._in_code_fence = True
-        self._buf = after.split("\n", 1)[1] if "\n" in after else ""
+        self._buf = after
       else:
         self._in_code_fence = False
         self._buf = after
