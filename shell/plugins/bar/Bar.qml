@@ -1549,6 +1549,25 @@ Item {
     return true
   }
 
+  function pressEdgeClickTarget(surface, button, localX, localY) {
+    if (!surface || root.vertical) return false
+    var edgeMargin = Style.space(8)
+    var clampedX = -1
+    if (localX < edgeMargin) clampedX = edgeMargin
+    else if (localX >= surface.width - edgeMargin) clampedX = surface.width - edgeMargin - 1
+    else return false
+
+    for (var i = clickTargets.length - 1; i >= 0; i--) {
+      var target = clickTargets[i]
+      if (!moduleTargetClickable(target) || target.edgeClickable !== true) continue
+      if (Util.itemContainsPoint(target, surface, clampedX, localY)) {
+        target.triggerPress(button)
+        return true
+      }
+    }
+    return false
+  }
+
   function colorHex(colorValue) {
     var c = colorValue
     if (typeof c === "string") c = Qt.color(c)
@@ -3071,6 +3090,10 @@ Item {
     onClicked: function(mouse) {
       if (suppressClick) {
         suppressClick = false
+        mouse.accepted = true
+        return
+      }
+      if (root.pressEdgeClickTarget(gestureArea, mouse.button, mouse.x, mouse.y)) {
         mouse.accepted = true
       }
     }

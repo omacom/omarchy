@@ -20,6 +20,7 @@ BarWidget {
   readonly property color ink: bar ? bar.barForeground : Commons.Color.bar.text
   readonly property bool floatingOnly: setting("floatingOnly", true) !== false
   readonly property bool hideTitlebars: setting("hideTitlebars", true) !== false
+  readonly property bool canHideTitlebars: hideTitlebars && !vertical && !(bar && bar.barHidden)
   readonly property var buttonList: WindowControlsModel.buttonOrder(root.fixedEdge, setting("order", null))
 
   readonly property var monitor: root.QsWindow.window && root.QsWindow.window.screen
@@ -41,7 +42,10 @@ BarWidget {
       ? root.bar.moduleWidgets(root.moduleName)
       : (excludingSelf ? [] : [root])
     var shouldHide = WindowControlsModel.anyWidgetHidesTitlebars(peers, excludingSelf ? root : null)
-    Hyprland.dispatch(WindowControlsModel.titlebarsEnabledDispatch(!shouldHide))
+    var cmd = WindowControlsModel.titlebarsSyncDispatch(shouldHide, WindowControlsModel.titlebarsSuppressed)
+    if (!cmd) return
+    WindowControlsModel.titlebarsSuppressed = shouldHide
+    Hyprland.dispatch(cmd)
   }
 
   function triggerAction(action) {
@@ -73,13 +77,13 @@ BarWidget {
   }
 
   Component.onCompleted: syncTitlebars(false)
-  onHideTitlebarsChanged: syncTitlebars(false)
+  onCanHideTitlebarsChanged: syncTitlebars(false)
   Component.onDestruction: syncTitlebars(true)
 
   Connections {
     target: Hyprland
     function onRawEvent(event) {
-      if (event && event.name === "configreloaded" && root.hideTitlebars)
+      if (event && event.name === "configreloaded" && root.canHideTitlebars)
         root.syncTitlebars(false)
     }
   }
@@ -97,6 +101,7 @@ BarWidget {
         id: button
 
         required property string modelData
+        readonly property bool edgeClickable: true
         readonly property bool hovered: mouse.containsMouse
         readonly property bool tooltipHovered: mouse.containsMouse
         property int heldButtons: Qt.NoButton

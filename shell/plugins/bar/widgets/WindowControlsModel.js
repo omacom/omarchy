@@ -74,9 +74,32 @@ function maximizeDispatch(address) {
   return target ? 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle", ' + target + " })" : ""
 }
 
-function titlebarsEnabledDispatch(enabled) {
-  var value = enabled ? "true" : "false"
-  return "function() if hl.plugin and hl.plugin.hyprbars then hl.config({ plugin = { hyprbars = { enabled = " + value + " } } }) end end"
+var titlebarsSuppressed = false
+
+function titlebarsSyncDispatch(shouldHide, wasSuppressed) {
+  if (shouldHide) {
+    return "function() if hl.plugin and hl.plugin.hyprbars then " +
+      "if _G._omarchy_wc_prev_hyprbars == nil then " +
+      "_G._omarchy_wc_prev_hyprbars = hl.get_config('plugin.hyprbars.enabled') ~= false " +
+      "end " +
+      "hl.config({ plugin = { hyprbars = { enabled = false } } }) " +
+      "end end"
+  }
+  if (!wasSuppressed) return ""
+  return "function() if hl.plugin and hl.plugin.hyprbars and _G._omarchy_wc_prev_hyprbars ~= nil then " +
+    "local prev = _G._omarchy_wc_prev_hyprbars " +
+    "_G._omarchy_wc_prev_hyprbars = nil " +
+    "hl.config({ plugin = { hyprbars = { enabled = prev } } }) " +
+    "end end"
+}
+
+function widgetCanHideTitlebars(widget) {
+  if (!widget) return false
+  if (widget.canHideTitlebars !== undefined) return widget.canHideTitlebars === true
+  if (widget.hideTitlebars !== true) return false
+  if (widget.vertical === true) return false
+  if (widget.bar && widget.bar.barHidden === true) return false
+  return true
 }
 
 function anyWidgetHidesTitlebars(widgets, excluding) {
@@ -84,7 +107,7 @@ function anyWidgetHidesTitlebars(widgets, excluding) {
   for (var i = 0; i < widgets.length; i++) {
     var widget = widgets[i]
     if (!widget || widget === excluding) continue
-    if (widget.hideTitlebars === true) return true
+    if (widgetCanHideTitlebars(widget)) return true
   }
   return false
 }

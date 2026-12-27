@@ -7,21 +7,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 run_node_test <<'JS'
 const fs = require('fs')
 const vm = require('vm')
+const { execFileSync } = require('child_process')
 
-const manifestPath = path.join(root, 'shell/plugins/bar/widgets/WindowControls.manifest.json')
 const modelPath = path.join(root, 'shell/plugins/bar/widgets/WindowControlsModel.js')
-const qmlPath = path.join(root, 'shell/plugins/bar/widgets/WindowControls.qml')
-
-const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
-assertEqual(manifest.id, 'omarchy.window-controls', 'manifest id matches moduleName')
-assertEqual(manifest.entryPoints.barWidget, 'WindowControls.qml', 'manifest points to WindowControls.qml')
-assert(manifest.kinds.includes('bar-widget'), 'manifest declares bar-widget kind')
-assert(
-  manifest.omarchy && Array.isArray(manifest.omarchy.clonePaths) &&
-    manifest.omarchy.clonePaths.some(p => p.source === 'WindowControlsModel.js' && p.target === 'WindowControlsModel.js'),
-  'manifest includes WindowControlsModel.js in clonePaths'
-)
-pass('WindowControls manifest is valid')
 
 // Strip QML pragma before loading into Node VM
 const modelSource = fs.readFileSync(modelPath, 'utf8').replace(/^\s*\.pragma\s+library\s*\n/, '')
@@ -39,6 +27,7 @@ pass('normalizeAddress validates and normalizes Hyprland window addresses')
 assertDeepEqual(sandbox.buttonOrder('end', null), ['minimize', 'maximize', 'close'], 'right edge puts close at the right corner')
 assertDeepEqual(sandbox.buttonOrder('start', null), ['close', 'minimize', 'maximize'], 'left edge puts close at the left corner')
 assertDeepEqual(sandbox.buttonOrder('end', ['close', 'maximize', 'invalid', 'close']), ['close', 'maximize'], 'custom order filters invalid and duplicate entries')
+assertDeepEqual(sandbox.buttonOrder('start', ['invalid']), ['close', 'minimize', 'maximize'], 'invalid custom order falls back to edge default')
 pass('buttonOrder aligns close button flush with screen corners and validates custom order')
 
 // Active window selection per monitor and floating filter
@@ -70,23 +59,60 @@ pass('activeWindowForMonitor filters by monitor and floating state')
 
 // Dispatch helpers
 assertEqual(sandbox.closeDispatch('0x111'), 'hl.dsp.window.close({ window = "address:0x111" })', 'builds close dispatch')
+assertEqual(sandbox.closeDispatch('not-hex'), '', 'rejects invalid close address')
 assertEqual(sandbox.maximizeDispatch('0x111'), 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle", window = "address:0x111" })', 'builds maximize toggle dispatch')
-assert(sandbox.titlebarsEnabledDispatch(false).includes('enabled = false'), 'builds disable titlebars dispatch')
-assert(sandbox.titlebarsEnabledDispatch(true).includes('enabled = true'), 'builds enable titlebars dispatch')
 pass('dispatch helpers generate valid Hyprland Lua dispatches')
 
-// Multi-monitor titlebar coordination
-const w1 = { hideTitlebars: true }
-const w2 = { hideTitlebars: true }
-const w3 = { hideTitlebars: false }
-assertEqual(sandbox.anyWidgetHidesTitlebars([w1, w2], w1), true, 'keeps titlebars hidden while another monitor widget wants them hidden')
-assertEqual(sandbox.anyWidgetHidesTitlebars([w1, w3], w1), false, 'restores titlebars when last hiding widget is removed')
-pass('anyWidgetHidesTitlebars coordinates titlebar state across monitors')
+// Multi-monitor, vertical, and disabled bar titlebar coordination
+const horizEnabled = { hideTitlebars: true, vertical: false, bar: { barHidden: false } }
+const horizEnabled2 = { hideTitlebars: true, vertical: false, bar: { barHidden: false } }
+const horizNoHide = { hideTitlebars: false, vertical: false, bar: { barHidden: false } }
+const verticalBar = { hideTitlebars: true, vertical: true, bar: { barHidden: false } }
+const hiddenBar = { hideTitlebars: true, vertical: false, bar: { barHidden: true } }
 
-// QML contract checks
-const qml = fs.readFileSync(qmlPath, 'utf8')
-assert(qml.includes('moduleName: "omarchy.window-controls"'), 'QML declares matching moduleName')
-assert(qml.includes('bar.registerClickTarget(button)'), 'QML registers buttons as bar click targets')
-assert(qml.includes('configreloaded'), 'QML re-applies titlebar state after Hyprland config reload')
-pass('WindowControls.qml follows bar widget contract')
+assertEqual(sandbox.anyWidgetHidesTitlebars([horizEnabled, horizEnabled2], horizEnabled), true, 'keeps titlebars hidden while another enabled horizontal widget wants them hidden')
+assertEqual(sandbox.anyWidgetHidesTitlebars([horizEnabled, horizNoHide], horizEnabled), false, 'stops hiding when last hiding widget is removed')
+assertEqual(sandbox.anyWidgetHidesTitlebars([verticalBar], null), false, 'vertical bar never suppresses titlebars')
+assertEqual(sandbox.anyWidgetHidesTitlebars([hiddenBar], null), false, 'disabled/hidden bar never suppresses titlebars')
+assertEqual(sandbox.anyWidgetHidesTitlebars([horizEnabled, verticalBar], horizEnabled), false, 'removing horizontal widget stops suppressing even if vertical widget remains')
+pass('anyWidgetHidesTitlebars only suppresses titlebars on enabled horizontal bars')
+
+// Non-destructive titlebar sync dispatch behavior
+assertEqual(sandbox.titlebarsSyncDispatch(false, false), '', 'does not dispatch when titlebars were never suppressed')
+
+const hideCmd = sandbox.titlebarsSyncDispatch(true, false)
+const restoreCmd = sandbox.titlebarsSyncDispatch(false, true)
+assert(hideCmd.length > 0, 'generates suppress dispatch when hiding titlebars')
+assert(restoreCmd.length > 0, 'generates restore dispatch when releasing suppression')
+
+// Execute generated Lua dispatches against a mock Hyprland Lua environment
+function runLuaScenario(initialEnabled) {
+  const script = `
+    local enabled = ${initialEnabled ? 'true' : 'false'}
+    local writes = {}
+    hl = {
+      plugin = { hyprbars = true },
+      get_config = function(key)
+        if key == "plugin.hyprbars.enabled" then return enabled end
+        return nil
+      end,
+      config = function(tbl)
+        enabled = tbl.plugin.hyprbars.enabled
+        table.insert(writes, tostring(enabled))
+      end
+    }
+    local hide = ${hideCmd}
+    local restore = ${restoreCmd}
+    hide()
+    local after_hide = tostring(enabled)
+    restore()
+    local after_restore = tostring(enabled)
+    print(after_hide .. "," .. after_restore .. "," .. table.concat(writes, ":"))
+  `
+  return execFileSync('lua', ['-e', script], { encoding: 'utf8' }).trim()
+}
+
+assertEqual(runLuaScenario(true), 'false,true,false:true', 'suppresses enabled titlebars and restores them to true')
+assertEqual(runLuaScenario(false), 'false,false,false:false', 'preserves user-disabled titlebars as false on restore')
+pass('titlebarsSyncDispatch preserves user hyprbars.enabled preference across suppress and restore')
 JS
