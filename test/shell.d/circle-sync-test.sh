@@ -18,6 +18,7 @@ export XDG_STATE_HOME="$HOME/.local/state"
 export XDG_RUNTIME_DIR="$test_dir/run"
 export OMARCHY_PATH="$ROOT"
 export OMARCHY_CIRCLE_NO_SHELL_NOTIFY=1
+export OMARCHY_CIRCLE_NO_NOTIFY=1
 export OMARCHY_CIRCLE_NO_TIMER=1
 # Adding a machine must not set up SSH on the one running this.
 export OMARCHY_CIRCLE_NO_SSHD_CHECK=1

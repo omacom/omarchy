@@ -438,7 +438,7 @@ func add(args []string) error {
 		fmt.Fprintf(os.Stderr, "Warning: '%s' has Tailscale SSH enabled.\n", name)
 		fmt.Fprintln(os.Stderr, "Tailscale SSH bypasses ~/.ssh/authorized_keys, so Circle revocation will not block Tailscale SSH logins to it.")
 	}
-	peer.HostKey = hostKey
+	peer.HostKey, peer.AddedBy = hostKey, c.Self.HostKey
 	if peer.SSHPubkey = cmp.Or(o.pubkey, canonicalKey(theirs.pubkey)); peer.SSHPubkey == "" {
 		return fmt.Errorf("could not read an SSH public key from '%s'.\nRun 'omarchy security ssh key' on '%s' or pass --pubkey <key>.", name, name)
 	}

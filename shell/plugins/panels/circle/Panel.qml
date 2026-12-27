@@ -794,6 +794,7 @@ Panel {
                 visible: circle.candidates.length === 0
                 width: parent.width
                 text: Commons.I18n.t("circle.noCandidates")
+                wrapMode: Text.WordWrap
                 color: root.dim
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.caption

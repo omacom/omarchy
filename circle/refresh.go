@@ -86,13 +86,55 @@ func merge(raw []byte, answerFrom string) (changed bool, err error) {
 		}
 		return !good[m.HostKey] || !good[m.SSHPubkey]
 	})
-	return store.change(func(c *Circle) error {
+	known := map[string]bool{}
+	changed, err = store.change(func(c *Circle) error {
 		if answerFrom != "" && c.Peers[answerFrom] == nil {
 			return errors.New("that machine isn't in the Circle anymore")
+		}
+		for hostKey := range c.Peers {
+			known[hostKey] = true
 		}
 		c.Merge(in)
 		return nil
 	})
+	if changed {
+		announce(known, in.From)
+	}
+	return changed, err
+}
+
+// announce tells whoever is at this machine about the ones that joined since then. Any
+// machine in the Circle can let in another, so nobody else would say so.
+func announce(known map[string]bool, from string) {
+	c, err := store.read()
+	if err != nil || os.Getenv("OMARCHY_CIRCLE_NO_NOTIFY") != "" {
+		return
+	}
+	var joined []string
+	by := from
+	for _, p := range c.Sorted() {
+		if !known[p.HostKey] {
+			joined = append(joined, p.Shown)
+			by = cmp.Or(p.AddedBy, from)
+		}
+	}
+	if len(joined) == 0 {
+		return
+	}
+	text := func(args ...string) string {
+		return strings.TrimSpace(output("5", append([]string{"omarchy-i18n"}, args...)...))
+	}
+	title := text("circle.joined", strings.Join(joined, ", "))
+	if len(known) == 0 {
+		// It's this one that joined.
+		title, by = text("circle.joinedHere"), from
+	}
+	body := ""
+	if adder := c.Peers[by]; adder != nil {
+		body = text("circle.joinedBy", adder.Shown)
+	}
+	command("10", "omarchy-notification-send", "--sticky", "-g", "󰌘", "--body-text", body, title,
+		"--exec", "omarchy-shell", "omarchy.circle", "open").Run()
 }
 
 // answerMerge is the other side of an exchange.

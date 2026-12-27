@@ -20,6 +20,7 @@ func useCircle(t *testing.T) {
 	os.WriteFile(dir+"/ssh_host_ed25519_key.pub", []byte(key(0)+"\n"), 0o600)
 	t.Setenv("OMARCHY_CIRCLE_NO_TIMER", "1")
 	t.Setenv("OMARCHY_CIRCLE_NO_SHELL_NOTIFY", "1")
+	t.Setenv("OMARCHY_CIRCLE_NO_NOTIFY", "1")
 	c := newCircle(0, "me")
 	c.Peers[key(1)] = &Peer{Member: Member{HostKey: key(1), Name: "desk", SSHUser: "dhh"}, Shown: "desk"}
 	if err := store.save(c); err != nil {
@@ -153,5 +154,45 @@ func TestSharedMachineIsNotOneOfYours(t *testing.T) {
 	net.Peer = map[string]*Node{"1": theirs}
 	if net.find("box") != theirs {
 		t.Fatal("the only machine with the name isn't found")
+	}
+}
+
+func TestEveryoneHearsWhoJoined(t *testing.T) {
+	useCircle(t)
+	useSSH(t, "exit 1")
+	bin, _, _ := strings.Cut(os.Getenv("PATH"), ":")
+	said := bin + "/said"
+	os.WriteFile(bin+"/omarchy-i18n", []byte("#!/bin/sh\necho \"$*\"\n"), 0o755)
+	os.WriteFile(bin+"/omarchy-notification-send", []byte("#!/bin/sh\necho \"$*\" >>"+said+"\n"), 0o755)
+	t.Setenv("OMARCHY_CIRCLE_NO_NOTIFY", "")
+	hear := func(from int, members ...Member) string {
+		os.Remove(said)
+		known := map[string]bool{}
+		store.change(func(c *Circle) error {
+			for hostKey := range c.Peers {
+				known[hostKey] = true
+			}
+			c.Merge(Roster{2, key(from), members, map[string]Stamp{}})
+			return nil
+		})
+		announce(known, key(from))
+		text, _ := os.ReadFile(said)
+		return string(text)
+	}
+	desk := Member{HostKey: key(1), Name: "desk", SSHUser: "dhh"}
+	attic := Member{HostKey: key(2), Name: "attic", SSHUser: "dhh"}
+	cellar := Member{HostKey: key(3), Name: "cellar", SSHUser: "dhh", AddedBy: key(1)}
+
+	// It was the desk that added it, whoever brings the news.
+	if text := hear(2, desk, attic, cellar); !strings.Contains(text, "circle.joinedBy desk") || !strings.Contains(text, "circle.joined attic, cellar") {
+		t.Fatalf("nobody hears about the new machines: %q", text)
+	}
+	if text := hear(1, desk, attic, cellar); text != "" {
+		t.Fatalf("machines that were here join again: %q", text)
+	}
+
+	store.edit(func(c *Circle) { c.Peers = map[string]*Peer{} })
+	if text := hear(1, desk, cellar); !strings.Contains(text, "circle.joinedHere") || !strings.Contains(text, "circle.joinedBy desk") {
+		t.Fatalf("the machine that joined doesn't say so: %q", text)
 	}
 }

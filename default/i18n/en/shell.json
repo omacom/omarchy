@@ -816,7 +816,7 @@
   "circle.retry": "Retry",
   "circle.adding": "Adding…",
   "circle.addingHost": "Adding %1…",
-  "circle.noCandidates": "No other machines found on Tailscale or local network",
+  "circle.noCandidates": "No other machines found. On the one you want to add, open Setup > Security > SSH > Allow Logins.",
   "circle.hostPlaceholder": "user@host or hostname",
   "circle.openScreen": "Open its screen",
   "circle.openFiles": "Browse its files",

@@ -12,6 +12,7 @@ export HOME="$test_dir/home"
 unset XDG_CONFIG_HOME XDG_STATE_HOME "${!OMARCHY_CIRCLE_@}"
 export XDG_RUNTIME_DIR="$test_dir/run"
 export OMARCHY_CIRCLE_NO_SHELL_NOTIFY=1
+export OMARCHY_CIRCLE_NO_NOTIFY=1
 export OMARCHY_CIRCLE_NO_TIMER=1
 export OMARCHY_CIRCLE_NO_SSHD_CHECK=1
 # Keep this machine's own Circle plugins and user services out of it.

@@ -46,7 +46,8 @@ type Member struct {
 	TailscaleDNS string                     `json:"tailscale_dns"`
 	FoundAt      string                     `json:"found_at,omitempty"` // where the machine that added it found it
 	FoundPort    int                        `json:"found_port,omitempty"`
-	Shared       map[string]json.RawMessage `json:"shared"` // from plugins
+	AddedBy      string                     `json:"added_by,omitempty"` // the host key of the machine that added it
+	Shared       map[string]json.RawMessage `json:"shared"`             // from plugins
 }
 
 // Peer is another machine, with what only this one knows about it.
@@ -183,6 +184,7 @@ func (m *Member) update(in *Member) {
 		m.TailscaleDNS = cmp.Or(in.TailscaleDNS, m.TailscaleDNS)
 		m.FoundAt = cmp.Or(in.FoundAt, m.FoundAt)
 		m.FoundPort = cmp.Or(in.FoundPort, m.FoundPort)
+		m.AddedBy = cmp.Or(in.AddedBy, m.AddedBy)
 		m.Shared = in.Shared
 	}
 	m.SSHPort = cmp.Or(m.SSHPort, in.SSHPort)
@@ -319,6 +321,9 @@ func ParseRoster(raw []byte) (Roster, error) {
 			if !validPort(*port) {
 				*port = 0
 			}
+		}
+		if !pubkeyPattern.MatchString(m.AddedBy) {
+			m.AddedBy = ""
 		}
 		if shared, _ := json.Marshal(m.Shared); m.Shared == nil || len(shared) >= 4096 {
 			m.Shared = map[string]json.RawMessage{}
