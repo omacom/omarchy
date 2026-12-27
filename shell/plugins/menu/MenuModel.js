@@ -525,6 +525,10 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
     // loose-spells the tail of a longer word keeps every Remove row out
     // unless the search names Remove outright.
     if (!namesRemove && terms.some(function(term) {
+      // A term that starts a name word matched on its own ("app" in
+      // Remove > Web App, whose id leaf is webapp); only a term found
+      // nowhere but inside a longer word is a tail-spelling.
+      if (termPrefixesWord(term, text.nameWords)) return false
       var spelled = String(looseNames[term] || "").toLowerCase()
       if (spelled.length > term.length && spelled.indexOf(term) > 0) return true
       return text.nameWords.split(" ").some(function(word) {
