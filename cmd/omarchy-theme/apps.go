@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"compress/zlib"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -907,41 +908,195 @@ func cmdSetSplash(_ []string, cio cmdIO) error {
 	accent := pickHex("a8cd76", "splash_accent", "accent")
 	errCol := pickHex("f7768e", "splash_error", "red")
 
-	// A theme's own pictures for the unlock and shutdown screens, and the last
-	// theme's gone when it has none, or one that can't be shown. The writer below
-	// copies the unlock one to the ESP.
-	setPicture := func(args ...string) error {
-		cmd := exec.Command("omarchy-theme-set-splash-picture", args...)
+	// The theme's own pictures for the unlock and shutdown screens, or the last
+	// theme's taken away. A new unlock picture marks the colors as not yet on the
+	// ESP, so the writer below runs and copies it there.
+	var pictureErr error
+	for _, screen := range []string{"unlock", "shutdown"} {
+		// Decoding a theme's image is not for root.
 		if os.Geteuid() == 0 {
-			// A dev link puts a checkout's bin on root's PATH.
-			cmd = execInPath(trustedRootPath, replaceEnv(os.Environ(), "PATH", trustedRootPath), "omarchy-theme-set-splash-picture", args...)
+			break
 		}
-		cmd.Stderr = cio.stderr
-		return cmd.Run()
-	}
-	unlockPicture := false
-	for screen, shownOn := range map[string]string{"unlock": "#" + bg, "shutdown": "black"} {
-		picture := filepath.Join(currentThemeDir(), "splash", screen+".png")
-		if isRegularFile(picture) {
-			if setPicture(screen, picture, shownOn) != nil {
-				_ = setPicture(screen)
+		setPicture := func(args ...string) error {
+			return runOrSelf("omarchy-theme-set-splash-picture", append([]string{screen}, args...), cmdSetSplashPicture, cio)
+		}
+		shownOn := "black"
+		if screen == "unlock" {
+			shownOn = "#" + bg
+		}
+		image := filepath.Join(currentThemeDir(), "splash", screen+".png")
+		if isRegularFile(image) {
+			err := setPicture(image, shownOn)
+			if err == nil {
+				continue
 			}
-		} else if isRegularFile(filepath.Join(filepath.Dir(systemCopy), screen+"-picture.png")) {
-			_ = setPicture(screen)
-		} else {
-			continue
+			fmt.Fprintf(cio.stderr, "omarchy-theme-set-splash: cannot show %s: %v\n", image, err)
 		}
-		unlockPicture = unlockPicture || screen == "unlock"
+		last := filepath.Join(filepath.Dir(systemCopy), screen+"-picture")
+		if isRegularFile(last) || isRegularFile(last+".png") {
+			pictureErr = cmp.Or(setPicture(), pictureErr)
+		}
 	}
 
 	expected := fmt.Sprintf("background=#%s\nforeground=#%s\naccent=#%s\nerror=#%s", bg, fg, accent, errCol)
-	if !unlockPicture && isRegularFile(systemCopy) && isRegularFile(shutdownIcon) {
+	if isRegularFile(systemCopy) && isRegularFile(shutdownIcon) {
 		if data, err := os.ReadFile(systemCopy); err == nil && strings.TrimRight(string(data), "\n") == expected {
-			return nil
+			return pictureErr
 		}
 	}
 
-	return runOrSelf("omarchy-theme-set-splash-colors", []string{bg, fg, accent, errCol}, cmdSetSplashColors, cio)
+	return cmp.Or(runOrSelf("omarchy-theme-set-splash-colors", []string{bg, fg, accent, errCol}, cmdSetSplashColors, cio), pictureErr)
+}
+
+// A splash picture is a grid: big-endian width and height, 16 RGB colors, and
+// a byte a pixel. omarchy-splashd reads the same.
+const (
+	splashPictureWidth  = 320
+	splashPictureHeight = 200
+	splashPictureColors = 16
+	splashPictureHeader = 4 + splashPictureColors*3
+)
+
+// cmdSetSplashPicture decodes a theme's image as the user, and hands root only
+// a small grid on stdin, to check and write as a PNG of its own making. No image
+// is decoded as root, and no path crosses over. An empty grid takes the picture away.
+func cmdSetSplashPicture(args []string, cio cmdIO) error {
+	const packagedPath = "/usr/bin/omarchy-theme-set-splash-picture"
+	const systemDir = "/var/lib/omarchy/login"
+
+	root := os.Geteuid() == 0
+	if (len(args) != 1 && (root || len(args) != 3)) || (args[0] != "unlock" && args[0] != "shutdown") {
+		return usageError("Usage: omarchy-theme-set-splash-picture <unlock|shutdown> [<image> <background>]")
+	}
+
+	if !root {
+		var grid []byte
+		if len(args) == 3 {
+			var err error
+			if grid, err = splashPictureGrid(args[1], args[2]); err != nil {
+				return err
+			}
+		}
+		cmd := exec.Command("sudo", packagedPath, args[0])
+		cmd.Stdin = bytes.NewReader(grid)
+		cmd.Stderr = cio.stderr
+		return cmd.Run()
+	}
+
+	grid, err := io.ReadAll(io.LimitReader(cio.stdin, splashPictureHeader+splashPictureWidth*splashPictureHeight+1))
+	if err != nil {
+		return err
+	}
+	var picture []byte
+	if len(grid) > 0 {
+		if picture, err = splashPicturePNG(grid, args[0] == "shutdown"); err != nil {
+			return err
+		}
+	}
+	if err := ensureDirOwnership(systemDir, 0, 0, 0o755); err != nil {
+		return err
+	}
+	dest := filepath.Join(systemDir, args[0]+"-picture")
+	if args[0] == "unlock" {
+		// omarchy-theme-set-splash-colors copies the grid to the ESP. Until it has,
+		// the colors say so, and the next theme change tries again.
+		const pending = "# The boot splash may not have the unlock picture yet.\n"
+		colors := filepath.Join(systemDir, "colors")
+		if data, err := os.ReadFile(colors); err == nil && !bytes.Contains(data, []byte(pending)) {
+			if err := atomicWriteFile(colors, append(data, pending...), 0o644, true); err != nil {
+				return err
+			}
+		}
+		if err := writeOrRemove(dest, grid); err != nil {
+			return err
+		}
+	}
+	return writeOrRemove(dest+".png", picture)
+}
+
+// writeOrRemove replaces the file at path, or removes it when there is no data.
+func writeOrRemove(path string, data []byte) error {
+	if len(data) > 0 {
+		return atomicWriteFile(path, data, 0o644, false)
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func splashPictureGrid(path, background string) ([]byte, error) {
+	source, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer source.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "magick", "-limit", "width", "8KP", "-limit", "height", "8KP", "png:-[0]", "-strip",
+		"-background", background, "-alpha", "remove", "-resize", fmt.Sprintf("%dx%d>", splashPictureWidth, splashPictureHeight),
+		"-colors", strconv.Itoa(splashPictureColors), "-depth", "8", "ppm:-")
+	cmd.Stdin = source
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("not a picture: %w", err)
+	}
+
+	// P6, the size, the highest value, and then three bytes a pixel.
+	parts := bytes.SplitN(out, []byte("\n"), 4)
+	var width, height int
+	if len(parts) == 4 {
+		fmt.Sscan(string(parts[1]), &width, &height)
+	}
+	if width < 1 || height < 1 || len(parts[3]) != width*height*3 {
+		return nil, errors.New("not a picture")
+	}
+	grid := make([]byte, splashPictureHeader, splashPictureHeader+width*height)
+	binary.BigEndian.PutUint16(grid, uint16(width))
+	binary.BigEndian.PutUint16(grid[2:], uint16(height))
+	palette := map[[3]byte]byte{}
+	for pixel := range slices.Chunk(parts[3], 3) {
+		color := [3]byte(pixel)
+		index, seen := palette[color]
+		if !seen {
+			if len(palette) == splashPictureColors {
+				return nil, errors.New("not a picture")
+			}
+			index = byte(len(palette))
+			palette[color] = index
+			copy(grid[4+int(index)*3:], pixel)
+		}
+		grid = append(grid, index)
+	}
+	return grid, nil
+}
+
+// splashPicturePNG checks a grid and draws it. The shutdown picture is enlarged
+// in whole steps, as Plymouth shows it at its own size. The other screens
+// enlarge theirs themselves.
+func splashPicturePNG(grid []byte, enlarge bool) ([]byte, error) {
+	bad := errors.New("not a picture")
+	if len(grid) <= splashPictureHeader {
+		return nil, bad
+	}
+	width, height := int(binary.BigEndian.Uint16(grid)), int(binary.BigEndian.Uint16(grid[2:]))
+	palette, pixels := grid[4:splashPictureHeader], grid[splashPictureHeader:]
+	if width > splashPictureWidth || height > splashPictureHeight || len(pixels) != width*height || slices.Max(pixels) >= splashPictureColors {
+		return nil, bad
+	}
+	step := 1
+	if enlarge {
+		step = min(960/width, 600/height)
+	}
+	var raw []byte
+	for line := range slices.Chunk(pixels, width) {
+		row := []byte{0}
+		for _, index := range line {
+			row = append(row, bytes.Repeat(palette[int(index)*3:int(index)*3+3], step)...)
+		}
+		raw = append(raw, bytes.Repeat(row, step)...)
+	}
+	return encodeRawPNG(width*step, height*step, 2, raw, zlib.BestCompression), nil
 }
 
 var splashIconMask = [15]string{
@@ -1163,13 +1318,7 @@ func writeESPCredentials(backends []string, limineConf, credential, colorsText s
 				ok = false
 			}
 			dest = strings.TrimSuffix(dest, ".cred") + "-picture.cred"
-			var err error
-			if len(picture) > 0 {
-				err = atomicWriteFile(dest, picture, 0o644, false)
-			} else if err = os.Remove(dest); errors.Is(err, os.ErrNotExist) {
-				err = nil
-			}
-			if err != nil {
+			if err := writeOrRemove(dest, picture); err != nil {
 				fmt.Fprintf(stderr, "omarchy-theme-set-splash-colors: cannot write %s\n", dest)
 				ok = false
 			}

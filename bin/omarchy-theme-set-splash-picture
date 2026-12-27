@@ -1,96 +1,12 @@
-#!/usr/bin/python3 -I
+#!/bin/bash
 
 # omarchy:summary=Show a theme's picture on the unlock or shutdown screen
 # omarchy:args=<unlock|shutdown> [<image> <background>]
 # omarchy:hidden=true
 
-# A theme's image comes from anyone, and these screens are root's. So the
-# image is decoded here as the user, and root is given only a small grid of
-# colors, on stdin, to check and write as a PNG of its own making. No image is
-# decoded as root, and no path crosses over. An empty grid takes the picture away.
-#
-# The unlock screen's grid is kept too. The boot splash reads no PNG, and
-# omarchy-theme-set-splash-colors copies it to the ESP.
+# As root, never take omarchy-theme-core from a dev link's checkout.
+if (( EUID == 0 )); then
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+fi
 
-import os
-import struct
-import subprocess
-import sys
-import zlib
-
-PACKAGED = "/usr/bin/omarchy-theme-set-splash-picture"
-FOLDER = "/var/lib/omarchy/login"
-SCREENS = "unlock", "shutdown"
-WIDTH, HEIGHT, COLORS = 320, 200, 16
-# What the shutdown picture is enlarged to fill, in whole steps, as Plymouth
-# shows it at its own size. The other screens enlarge theirs themselves.
-SHOWN = 960, 600
-
-
-def grid(path, background):
-  # Even when root sets a theme, its image isn't decoded as root.
-  user = {"user": "nobody", "group": "nobody", "extra_groups": [], "cwd": "/"} if os.geteuid() == 0 else {}
-  with open(path, "rb") as image:
-    source = image.read()
-  pixels = subprocess.run(
-      ["magick", "png:-[0]", "-strip", "-background", background, "-alpha", "remove", "-resize", f"{WIDTH}x{HEIGHT}>",
-       "-colors", str(COLORS), "-depth", "8", "ppm:-"], input=source, capture_output=True, check=True, timeout=10, **user).stdout
-  _, size, _, pixels = pixels.split(b"\n", 3)
-  width, height = map(int, size.split())
-  pixels = [pixels[at:at + 3] for at in range(0, width * height * 3, 3)]
-  palette = sorted(set(pixels))
-  index = {color: at for at, color in enumerate(palette)}
-  return struct.pack(">HH", width, height) + b"".join(palette).ljust(COLORS * 3, b"\0") + bytes(index[pixel] for pixel in pixels)
-
-
-def png(data, enlarged):
-  width, height = struct.unpack(">HH", data[:4])
-  palette, pixels = data[4:4 + COLORS * 3], data[4 + COLORS * 3:]
-  if not (0 < width <= WIDTH and 0 < height <= HEIGHT and len(pixels) == width * height and max(pixels) < COLORS):
-    raise ValueError("not a picture")
-  step = min(SHOWN[0] // width, SHOWN[1] // height) if enlarged else 1
-  rows = bytearray()
-  for y in range(height):
-    rows += (b"\0" + b"".join(bytes([pixel]) * step for pixel in pixels[y * width:(y + 1) * width])) * step
-
-  def chunk(tag, body):
-    return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body))
-
-  return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width * step, height * step, 8, 3, 0, 0, 0)) +
-          chunk(b"PLTE", palette) + chunk(b"IDAT", zlib.compress(bytes(rows))) + chunk(b"IEND", b""))
-
-
-def publish(name, content):
-  path = f"{FOLDER}/{name}"
-  if content:
-    # Only root can write here, so the name beside it is nobody else's.
-    with open(f"{path}.new", "wb") as file:
-      os.fchmod(file.fileno(), 0o644)
-      file.write(content)
-    os.replace(f"{path}.new", path)
-  elif os.path.lexists(path):
-    os.unlink(path)
-
-
-def write(screen, data):
-  picture = png(data, screen == "shutdown") if data else b""
-  os.makedirs(FOLDER, mode=0o755, exist_ok=True)
-  # The PNG goes last: while there is one, omarchy-theme-set-splash knows there
-  # is something to take away.
-  if screen == "unlock":
-    publish("unlock-picture", data)
-  publish(f"{screen}-picture.png", picture)
-
-
-if __name__ == "__main__":
-  screen, *image = sys.argv[1:] or [""]
-  if screen not in SCREENS or len(image) not in (0, 2):
-    sys.exit("Usage: omarchy-theme-set-splash-picture <unlock|shutdown> [<image> <background>]")
-  try:
-    data = grid(*image) if image else b""
-    if os.geteuid() == 0:
-      write(screen, data or sys.stdin.buffer.read(4 + COLORS * 3 + WIDTH * HEIGHT + 1))
-    else:
-      sys.exit(subprocess.run(["sudo", PACKAGED, screen], input=data).returncode)
-  except (OSError, ValueError, struct.error, subprocess.SubprocessError) as error:
-    sys.exit(f"omarchy-theme-set-splash-picture: {error}")
+exec omarchy-theme-core set-splash-picture "$@"

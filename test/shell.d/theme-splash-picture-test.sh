@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -20,19 +21,23 @@ printf 'not an image' >"$test_tmp/bad.png"
 ! PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/bad.png" black 2>/dev/null || fail "what isn't a PNG is refused"
 pass "an image becomes a small grid of colors"
 
-if ! unshare --user --map-root-user --mount true 2>/dev/null || [[ ! -d /var/lib/omarchy/login ]]; then
+if ! unshare --user --map-root-user --mount true 2>/dev/null || [[ ! -d /var/lib/omarchy/login || ! -d /usr/local/bin ]]; then
   skip "unshare or /var/lib/omarchy/login unavailable; skipping the root half"
   exit
 fi
 
 as_root() {
-  unshare --user --map-root-user --mount bash -c 'mount --bind "$1" /var/lib/omarchy/login && "$2" "$3"' _ "$test_tmp/login" "$set_picture" "${1:-shutdown}"
+  unshare --user --map-root-user --mount bash -c 'mount --bind "$1" /var/lib/omarchy/login && mount --bind "$2" /usr/local/bin && "${@:3}"' \
+    _ "$test_tmp/login" "$ROOT/cmd/omarchy-theme/build" "$set_picture" "${@:-shutdown}"
 }
 
 as_root <"$test_tmp/grid"
 [[ $(magick identify -format '%wx%h' "$picture") == 960x480 && $(stat -c %a "$picture") == 644 ]] || fail "root writes the grid enlarged in whole steps"
 [[ $(magick "$test_tmp/big.png" -format '%[fx:p{500,10}.r>0.8]' info:)$(magick "$picture" -format '%[fx:p{480,10}.r>0.8]' info:) == 11 ]] || fail "the picture keeps its colors"
 pass "root writes the grid as a PNG of its own"
+
+! as_root shutdown "$test_tmp/big.png" black </dev/null 2>/dev/null || fail "root takes no image"
+pass "root takes no image"
 
 before=$(sha256sum <"$picture")
 for bad in "$(printf 'short')" "$(tail -c +5 "$test_tmp/grid" | head -c 100 | base64)"; do
@@ -46,10 +51,34 @@ as_root </dev/null
 [[ ! -e $picture ]] || fail "an empty grid takes the picture away"
 pass "an empty grid takes the picture away"
 
+printf 'background=#112233\n' >"$test_tmp/login/colors"
 as_root unlock <"$test_tmp/grid"
+as_root unlock <"$test_tmp/grid"
+[[ $(grep -c '^#' "$test_tmp/login/colors") == 1 && $(head -n1 "$test_tmp/login/colors") == "background=#112233" ]] || fail "the colors say once that the ESP is behind"
 [[ $(magick identify -format '%wx%h' "$test_tmp/login/unlock-picture.png") == 320x160 ]] || fail "the unlock picture keeps its size"
 cmp -s "$test_tmp/grid" "$test_tmp/login/unlock-picture" || fail "the boot splash gets the checked grid"
 pass "the unlock picture is kept as a PNG and as the grid the boot splash reads"
 as_root unlock </dev/null
 [[ ! -e $test_tmp/login/unlock-picture.png && ! -e $test_tmp/login/unlock-picture ]] || fail "an empty grid takes both copies away"
 pass "an empty grid takes both copies of the unlock picture away"
+
+# The switch's half: what a theme without a picture has to take away.
+theme="$test_tmp/home/.local/state/omarchy/current/theme"
+mkdir -p "$theme"
+printf 'background = "#1a1b26"\n' >"$theme/colors.toml"
+printf '#!/bin/bash\necho wheel\n' >"$test_tmp/bin/id"
+printf '#!/bin/bash\necho "$*" >>"%s/calls"\n[[ ! -e %s/broken ]]\n' "$test_tmp" "$test_tmp" >"$test_tmp/bin/omarchy-theme-set-splash-picture"
+printf '#!/bin/bash\n' >"$test_tmp/bin/omarchy-theme-set-splash-colors"
+chmod +x "$test_tmp/bin/"*
+set_splash() {
+  : >"$test_tmp/calls"
+  HOME="$test_tmp/home" OMARCHY_SPLASH_COLORS_PATH="$test_tmp/login/colors" PATH="$test_tmp/bin:$PATH" "$ROOT/bin/omarchy-theme-set-splash"
+}
+set_splash
+[[ ! -s $test_tmp/calls ]] || fail "without pictures there is nothing to do"
+touch "$test_tmp/login/unlock-picture"
+set_splash
+[[ $(<"$test_tmp/calls") == "unlock" ]] || fail "a grid left without its PNG is taken away"
+touch "$test_tmp/broken"
+! set_splash || fail "a picture that can't be taken away is reported"
+pass "a theme without a picture takes the last one away, or says it couldn't"
