@@ -175,6 +175,8 @@ logo.{txt,svg}, icon.{txt,png}  ──► omarchy-settings    /usr/share/omarchy
 
 The hardware-conditional `force-igpu`, `omarchy-intel-lpmd-wake-boost`, and `keyboard-backlight` sources also live under `default/systemd/system-sleep/`, but their setup commands publish root-owned copies only on machines that need them; they are not installed by `omarchy-settings`.
 
+Circle's `omarchy-circle-refresh.{service,timer}` and `omarchy-circle-sync.service` under `default/systemd/user/` aren't installed by a package either. Circle copies them to `~/.config/systemd/user/` once this machine shares a Circle with another one, keeps the copies current, and disables them when it's alone again.
+
 ### Platform root
 
 A platform's runtime package (omarchy-mac on Apple Silicon, say) adds its desktop files under a fixed root that only the one installed platform package owns. Omarchy ships nothing there, and a missing root or file means no platform additions. No environment variable moves it; tests reach fixtures through test-only seams, never through a desktop session's environment.
