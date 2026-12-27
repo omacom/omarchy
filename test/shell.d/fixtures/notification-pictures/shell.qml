@@ -117,20 +117,31 @@ ShellRoot {
         svc.setDoNotDisturb(false)
         game.visible = true
       } else if (root.step === 7 && svc.pictureDisplay === "") {
-        // Nothing can draw under a fullscreen window, so the file is copied and
-        // the one with pixels is kept open.
+        // Nothing can draw under a fullscreen window, so the file is copied.
         root.step = 8
         silenced.running = true
-        pixels.running = true
-      } else if (root.step === 8 && /\.src /.test(root.listing) && svc.pictureHolds.length === 1 && !silenced.running) {
+      } else if (root.step === 8 && /\.src /.test(root.listing) && svc.pictureHolds.length === 0 && !silenced.running && !svc.unsaved.history) {
         if (root.pictured(svc.historyEntries) !== 3) { root.finish("drawn under a fullscreen window"); return }
+        // A restart before the copy is drawn, with the sender's file gone.
         root.step = 9
-        game.visible = false
-      } else if (root.step === 9 && root.pictured(svc.historyEntries) === 5 && svc.pictureHolds.length === 0 && !/\.src /.test(root.listing)) {
+        forget.running = true
+        root.svc = null
+        svc.destroy()
+      } else if (root.step === 9 && !forget.running) {
         root.step = 10
+        root.start()
+      } else if (root.step === 10 && svc.historyLoaded && svc.liveLoaded && svc.pictureDisplay === "") {
+        // Pixels cannot be copied, so their sender is kept open.
+        root.step = 11
+        pixels.running = true
+      } else if (root.step === 11 && svc.pictureHolds.length === 1) {
+        root.step = 12
+        game.visible = false
+      } else if (root.step === 12 && root.pictured(svc.historyEntries) === 5 && svc.pictureHolds.length === 0 && !/\.src /.test(root.listing)) {
+        root.step = 13
         svc.historyEntries = []
         svc.saveSoon("history")
-      } else if (root.step === 10 && root.listing === "") {
+      } else if (root.step === 13 && root.listing === "") {
         root.finish("")
       }
     }

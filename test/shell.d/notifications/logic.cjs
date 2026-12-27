@@ -512,8 +512,8 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'parkable', 'pruneParked', 'unpark', 'replayHistory', 'currentHistory', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
-  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive',
-  'storedEntry', 'keepPicture', 'picturePending', 'nextPicture', 'finishPicture', 'letGo', 'closeOnceDrawn', 'stashPictures', 'stashed', 'sweepPictures']
+  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive', 'loadHistory',
+  'storedEntry', 'keepPicture', 'picturePending', 'nextPicture', 'finishPicture', 'letGo', 'closeOnceDrawn', 'stashPictures', 'stashed', 'resumePictures', 'sweepPictures']
 
 // The service's own display times, so the tests hold what the shell uses.
 const durations = Object.fromEntries(['lowDuration', 'normalDuration', 'maxDuration'].map(name =>
@@ -1678,6 +1678,24 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   s.finishPicture(s.pictureJob, () => true)
   assert.equal(n.expiries, 1)
   assert.equal(s.historyEntries[0].pictured, true)
+}
+
+{ // A file copied but not drawn before a restart is drawn after it.
+  const s = newCapacityScope()
+  const row = Store.closedEntry(Store.persistable({ key: 'n1', summary: 'Silenced' }), 'expired', Date.now() / 1000)
+  s.pictureFiles = { 'n1.src': true, 'gone.src': true, 'n1.src.tmp': true }
+  s.loadLive('')
+  assert.equal(s.pictureJob, null, 'the row may be in history, not read yet')
+  s.loadHistory(Store.serialise([row]))
+  assert.equal(s.pictureJob.url, 'file:///state/images/n1.src')
+  eq(s.pictureQueue, [])
+  s.sweepPictures()
+  eq(s.removed, ['/state/images/gone.src'])
+  s.finishPicture(s.pictureJob, () => true)
+  assert.equal(s.historyEntries[0].pictured, true)
+  s.removed.length = 0
+  s.sweepPictures()
+  eq(s.removed, ['/state/images/n1.src', '/state/images/n1.src.tmp'])
 }
 
 { // An update to a sender kept open for its picture arrives as a new card.

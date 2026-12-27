@@ -1616,6 +1616,19 @@ Item {
     onExited: service.stashed(stashedOutput.text.split("\n"))
   }
 
+  // A file copied just before a restart still waits to be drawn, and its
+  // sender's own is gone.
+  function resumePictures() {
+    if (!liveLoaded || !historyLoaded) return
+    Object.keys(pictureFiles).forEach(function(name) {
+      var key = name.replace(/\.src$/, "")
+      if (key === name || !service.storedEntry(key) || service.picturePending(key)) return
+      var path = service.pictureDir + "/" + name
+      service.pictureQueue = service.pictureQueue.concat([{ key: key, url: Security.localImageUrl(path), path: path }])
+    })
+    nextPicture()
+  }
+
   function sweepPictures() {
     if (!liveLoaded || !historyLoaded) return
     var stray = Object.keys(pictureFiles).filter(function(name) {
@@ -1710,6 +1723,7 @@ Item {
     // anything that arrived while the file was being read is newer.
     liveEntries = Store.mergeLive(stored.filter(function(entry) { return !!service.liveKeys[entry.key] }), liveEntries)
     if (unsaved.live || Store.serialise(liveEntries) !== String(text)) saveSoon("live")
+    resumePictures()
     // A flush also sweeps the pictures the last session left behind.
     saveTimer.start()
   }
@@ -1719,6 +1733,7 @@ Item {
     historyEntries = Store.retain(historyEntries.concat(Store.parseHistory(text)), Date.now() / 1000)
     historyLoaded = true
     if (unsaved.history || Store.serialise(historyEntries) !== String(text)) saveSoon("history")
+    resumePictures()
     saveTimer.start()
   }
 
