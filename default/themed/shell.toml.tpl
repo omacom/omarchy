@@ -15,7 +15,7 @@ active           = "{{ red }}"
 scale-with-font  = true
 size-horizontal  = 26
 size-vertical    = 28
-# Glyph font size, independent of bar text and scaled with the base font.
+# Font size for icon glyphs and their labels. Scales with the base font when scale-with-font is enabled.
 # icon-font       = 13
 # A font in the theme's fonts folder that draws the bar's icons.
 # icon-file        = "icons.ttf"
