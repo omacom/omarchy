@@ -589,9 +589,10 @@ pick_rows() {
   env -u XDG_CACHE_HOME HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-switcher" --print-rows
 }
 pick_rows | grep -q "/moded.png" || fail "a theme with only a mode's wallpapers is in the picker"
-touch -d "-1 minute" "$moded/backgrounds/dark"
+touch -d '@1700000000.100' "$moded/backgrounds/dark"
 pick_rows >/dev/null
 mv "$moded/backgrounds/dark/1-night.png" "$moded/backgrounds/dark/2-night.png"
+touch -d '@1700000000.200' "$moded/backgrounds/dark"
 pick_rows >/dev/null
-[[ -e $home/.cache/omarchy/theme-selector/previews/moded.png ]] || fail "the picker follows a wallpaper that was renamed"
+[[ $home/.cache/omarchy/theme-selector/previews/moded.png -ef $moded/backgrounds/dark/2-night.png ]] || fail "the picker follows a wallpaper renamed within a second"
 pass "the theme picker lists themes with only light or dark wallpapers"
