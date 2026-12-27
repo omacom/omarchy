@@ -2483,7 +2483,7 @@ Item {
 
         // Carries the bar's background, which is what lets radiusFor() round
         // the corners.
-        Rectangle {
+        CornerRectangle {
           anchors.fill: parent
           color: root.transparent || root.glassPills ? "transparent" : (root.glassy ? root.glassBackground : root.background)
           radius: root.radiusFor(barWindow.thickness)
@@ -2492,7 +2492,7 @@ Item {
         // Fills a clear or glassy bar with the theme background while the Quake
         // console is down, along the same blend as the text (consoleBlend), so
         // the bar settles as the panel lands and clears as it retracts.
-        Rectangle {
+        CornerRectangle {
           anchors.fill: parent
           color: root.background
           radius: root.radiusFor(barWindow.thickness)
