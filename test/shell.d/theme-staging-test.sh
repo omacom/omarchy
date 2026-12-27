@@ -369,8 +369,8 @@ grep -q '\["rounding"\] = 4,' "$(staged hyprland.lua)" && grep -q '\["gaps_out"\
 [[ -f $(staged backgrounds/day.png) && ! -e $(staged backgrounds/night.png) && $(readlink "$state/background") == */theme/backgrounds/day.png ]] || fail "wallpapers follow the mode" "$(readlink "$state/background")"
 touch "$whole/backgrounds/zoo.png" "$home/own.png" # shared.png and zoo.png come in both modes, own.png is the user's
 for kept in "$state/theme/backgrounds/shared.png" "$home/own.png"; do
-  mode_of dark && ln -sfn "$kept" "$state/background" && mode_of light && mode_of dark && mode_of light
-  [[ $(readlink "$state/background") == "$kept" ]] || fail "a mode switch keeps a wallpaper the other mode has" "$(readlink "$state/background")"
+  mode_of dark && ln -sfn "$kept" "$state/background" && mode_of light && mode_of dark && mode_of light &&
+    [[ $(readlink "$state/background") == "$kept" ]] || fail "a mode switch keeps a wallpaper the other mode has" "$(readlink "$state/background")"
 done
 rm "$whole/backgrounds/zoo.png"
 mode_of dark && rm -r "$whole/backgrounds/light" && ln -sfn "$state/theme/backgrounds/night.png" "$state/background"
