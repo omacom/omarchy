@@ -2,4 +2,6 @@
 
 # omarchy:summary=Toggle the current weather panel
 
+[[ ${1:-} == "-h" || ${1:-} == "--help" ]] && exec omarchy notification weather --help
+
 omarchy-shell shell toggle omarchy.weather

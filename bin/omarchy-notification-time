@@ -2,6 +2,8 @@
 
 # omarchy:summary=Show the current time and date notification
 
+[[ ${1:-} == "-h" || ${1:-} == "--help" ]] && exec omarchy notification time --help
+
 # Day and month names follow the Omarchy language right away, rather than
 # LC_TIME, which only catches up with it at the next login. One timestamp feeds
 # every part, so a notification sent at midnight can't mix two days.

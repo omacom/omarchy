@@ -2,4 +2,6 @@
 
 # omarchy:summary=Show the current battery status notification
 
+[[ ${1:-} == "-h" || ${1:-} == "--help" ]] && exec omarchy notification battery --help
+
 omarchy-notification-send -g 󰁹 -u low "$(omarchy-battery-status)"
