@@ -39,12 +39,16 @@ for (const v of [0.665, 43909 / 65536, 0.67, 1])
   assertEqual(audio.speakerVolumeGlyph(v), '\uf028', 'audio uses 3-wave speaker for 67-100%: ' + v)
 
 const osd = requireFromRoot('shell/plugins/osd/OsdModel.js')
+const media = requireFromRoot('shell/plugins/services/media/MediaModel.js')
 assertEqual(osd.iconFor('volume-muted', 50), '\ueee8', 'osd maps volume-muted to muted speaker')
 assertEqual(osd.iconFor('volume-low', 50), '\uf027', 'osd maps volume-low to 1-wave speaker')
 assertEqual(osd.iconFor('volume-medium', 50), '\uefcf', 'osd maps volume-medium to 2-wave speaker')
 assertEqual(osd.iconFor('volume-high', 50), '\uf028', 'osd maps volume-high to 3-wave speaker')
-for (let p = 0; p <= 100; p++)
+assertEqual(media.volumeOsdIcon(50, true), 'volume-muted', 'volume key OSD uses muted icon when muted')
+for (let p = 0; p <= 100; p++) {
   assertEqual(osd.iconFor('', p), audio.speakerVolumeGlyph(p / 100), 'osd and audio panel agree at ' + p + '%')
+  assertEqual(osd.iconFor(media.volumeOsdIcon(p, false), p), audio.speakerVolumeGlyph(p / 100), 'volume key OSD and audio panel agree at ' + p + '%')
+}
 
 assertDeepEqual(audio.parseSinkAvailability('alsa_output\t1\nhdmi_output\t0\n'), { alsa_output: true, hdmi_output: false }, 'audio parses sink availability')
 assertEqual(audio.friendlyDeviceLabel('Built-in Audio Speakers Output'), 'Speakers', 'audio cleans device labels')
