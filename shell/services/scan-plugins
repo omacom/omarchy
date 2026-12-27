@@ -15,12 +15,14 @@ if (!$ENV{OMARCHY_SCAN_PLUGINS_PERL}) {
   if (defined $ENV{OMARCHY_PATH} && length $ENV{OMARCHY_PATH}) {
     push @candidates,
       "$ENV{OMARCHY_PATH}/bin/omarchy-plugin-watch-core",
-      "$ENV{OMARCHY_PATH}/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core";
+      "$ENV{OMARCHY_PATH}/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core",
+      "$ENV{OMARCHY_PATH}/cmd/omarchy-plugin-watch/target/release/omarchy-plugin-watch-core";
   }
   (my $script_dir = $0) =~ s{/[^/]+$}{};
   push @candidates,
     "$script_dir/../../bin/omarchy-plugin-watch-core",
-    "$script_dir/../../cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core";
+    "$script_dir/../../cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core",
+    "$script_dir/../../cmd/omarchy-plugin-watch/target/release/omarchy-plugin-watch-core";
   for my $candidate (@candidates) {
     if (-x $candidate && !-d $candidate) {
       $bin = $candidate;
