@@ -28,6 +28,7 @@ location_name() {
 
 case "${1:-}" in
 "")
+  (( $# == 0 )) || { echo "$USAGE" >&2; exit 1; }
   name=""
   [[ -f $LOC_FILE ]] && name=$(location_name <"$LOC_FILE")
   if [[ -z $name ]]; then

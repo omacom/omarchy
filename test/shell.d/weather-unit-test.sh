@@ -120,6 +120,8 @@ pass "weather location rejects an empty name even when coordinates follow"
 ! weather_location --set "   " || fail "a blank place cannot replace a pin"
 ! weather_location --set $'\u00a0\u202f' || fail "nonbreaking spaces cannot replace a pin"
 ! weather_location --clear Amsterdam || fail "unexpected arguments cannot clear a pin"
+! weather_location "" || fail "an empty argument cannot look up a pin"
+! weather_location "" extra || fail "an empty argument cannot hide extra arguments"
 [[ $(weather_location) == "Amsterdam" ]] || fail "bad requests preserve the previous pin"
 
 (
