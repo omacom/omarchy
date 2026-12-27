@@ -14,7 +14,7 @@ fi
 # ships. Any named locale is somebody's choice, C.UTF-8 included, so leave it.
 # A machine with no locale.conf at all reads as unset, not as a failure:
 # under pipefail the missing file would otherwise abort the installer.
-current=$(sed -n 's/^LANG=//p' "$locale_conf" 2>/dev/null | tail -1 | tr -d '"') || current=""
+current=$(sed -n 's/^LANG=//p' "$locale_conf" 2>/dev/null | tail -1 | tr -d "\"'\r") || current=""
 
 case ${current:-C} in
   C | POSIX) ;;
@@ -30,6 +30,9 @@ if ! locale -a 2>/dev/null | grep -qi "en_US.utf-\?8"; then
   if grep -q '^#en_US.UTF-8' "$locale_gen" 2>/dev/null; then
     sed -i 's/^#en_US.UTF-8/en_US.UTF-8/' "$locale_gen"
   elif ! grep -q '^en_US.UTF-8' "$locale_gen" 2>/dev/null; then
+    if [[ -s $locale_gen && -n $(tail -c1 "$locale_gen") ]]; then
+      printf '\n' >>"$locale_gen"
+    fi
     echo "en_US.UTF-8 UTF-8" >>"$locale_gen"
   fi
 
@@ -40,6 +43,9 @@ fi
 if grep -q '^LANG=' "$locale_conf" 2>/dev/null; then
   sed -i 's/^LANG=.*/LANG=en_US.UTF-8/' "$locale_conf"
 else
+  if [[ -s $locale_conf && -n $(tail -c1 "$locale_conf") ]]; then
+    printf '\n' >>"$locale_conf"
+  fi
   echo "LANG=en_US.UTF-8" >>"$locale_conf"
 fi
 
