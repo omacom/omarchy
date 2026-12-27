@@ -157,13 +157,13 @@ stock_version=$installed_version
 find_stock() {
   python3 - "$cache_dir/stock" "quickshell-$stock_version-$installed_arch.pkg.tar.*" <<'PY'
 from pathlib import Path
-import subprocess, sys
+import sys
 for directory in [Path('/var/cache/pacman/pkg'), Path(sys.argv[1])]:
-    for path in sorted(directory.glob(sys.argv[2]), reverse=True):
-        if path.name.endswith('.sig'):
-            continue
-        print(path)
-        raise SystemExit
+  for path in sorted(directory.glob(sys.argv[2]), reverse=True):
+    if path.name.endswith('.sig'):
+      continue
+    print(path)
+    raise SystemExit
 PY
 }
 stock=$(find_stock)
