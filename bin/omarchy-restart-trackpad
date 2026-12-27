@@ -19,28 +19,26 @@ is_touchpad() {
 }
 
 rebind_device() {
-  local driver="$1"
-  local label="$2"
-  local dev="$3"
-  local device
+  local label="$1" dev="$2"
+  local driver="${dev%/*}" device="${dev##*/}"
 
   [[ -e $dev ]] || return 0
   is_touchpad "$dev" || return 0
 
-  device=$(basename "$dev")
   echo "Resetting $device via $label unbind/rebind..."
-  echo "$device" | sudo tee "$driver/unbind" > /dev/null
+  echo "$device" | sudo tee "$driver/unbind" > /dev/null || return 1
   sleep 1
-  echo "$device" | sudo tee "$driver/bind" > /dev/null
+  echo "$device" | sudo tee "$driver/bind" > /dev/null || return 1
   echo "Done"
 }
 
 echo "Releasing the trackpad in Hyprland..."
 omarchy-toggle-input-device touchpad cycle
 
+status=0
 i2c_driver="${OMARCHY_I2C_HID_DRIVER_PATH:-/sys/bus/i2c/drivers/i2c_hid_acpi}"
 for dev in "$i2c_driver"/i2c-*; do
-  rebind_device "$i2c_driver" i2c_hid_acpi "$dev"
+  rebind_device i2c_hid_acpi "$dev" || status=1
 done
 
 # Apple Silicon trackpads are HID devices on SPI (M1) or DockChannel (M2+),
@@ -48,11 +46,14 @@ done
 # magicmouse HID driver so the keyboard stays usable.
 magicmouse_driver="${OMARCHY_HID_MAGICMOUSE_DRIVER_PATH:-/sys/bus/hid/drivers/magicmouse}"
 for dev in "$magicmouse_driver"/*:*:*.*; do
-  rebind_device "$magicmouse_driver" magicmouse "$dev"
+  rebind_device magicmouse "$dev" || status=1
 done
 
 # Also try THC path
 if lsmod | grep -q intel_quicki2c; then
   echo "Reloading intel_quicki2c..."
-  sudo modprobe -r intel_quicki2c && sudo modprobe intel_quicki2c
+  sudo modprobe -r intel_quicki2c || exit $?
+  sudo modprobe intel_quicki2c || exit $?
 fi
+
+exit "$status"

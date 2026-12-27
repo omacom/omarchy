@@ -25,6 +25,7 @@ cat >"$stub_bin/sudo" <<'SH'
 #!/bin/bash
 
 echo "$(basename "$(dirname "${!#}")")/$(basename "${!#}") $(cat)" >>"$WRITES"
+[[ ${!#} != "${FAIL_WRITE:-}" ]]
 SH
 
 printf '#!/bin/bash\n' >"$stub_bin/sleep"
@@ -93,3 +94,10 @@ run_restart "$test_tmp/no-such-i2c" "$test_tmp/no-such-magicmouse"
 [[ ! -s $writes ]] ||
   fail "missing driver paths perform no unbind/bind writes" "$(<"$writes")"
 pass "missing driver paths perform no unbind/bind writes"
+
+for operation in unbind bind; do
+  if FAIL_WRITE="$magicmouse_driver/$operation" run_restart "$test_tmp/missing-i2c" "$magicmouse_driver"; then
+    fail "failed magicmouse $operation reported success"
+  fi
+done
+pass "a failed trackpad reset returns an error"
