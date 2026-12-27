@@ -222,7 +222,7 @@ pass "--pick opens the agents panel when none is set"
 : >"$clipboard_log"
 : >"$notification_history"
 OMARCHY_TEST_SHELL_LOG="$test_tmp/shell" omarchy-agent --pick --prompt "Diagnose this crash"
-rm "$mock_bin/omarchy-shell"
+mv "$mock_bin/omarchy-shell" "$test_tmp/panel-stub"
 [[ $(<"$clipboard_log") == "Diagnose this crash" ]] || fail "a prompt is kept on the clipboard while an agent is chosen"
 grep -q "Choose an agent for this task" "$notification_history" || fail "choosing an agent for a prompt says where the prompt went"
 [[ ! -s $launch_log ]] || fail "a prompt starts nothing before an agent is chosen"
@@ -241,6 +241,11 @@ pass "agent launcher has a keyboard shortcut"
 cat >"$mock_bin/omarchy-agent" <<'SH'
 #!/bin/bash
 printf '%s\0' omarchy-agent "$@" >"$OMARCHY_TEST_AGENT_OPEN_LOG"
+case ${OMARCHY_TEST_LAUNCH:-} in
+  fail) exit 7 ;;
+  switch) echo claude >"$HOME/.config/omarchy/defaults/agent"; exit 7 ;;
+  interrupt) kill -INT "$PPID" "$$" ;;
+esac
 SH
 chmod +x "$mock_bin/omarchy-agent"
 hash -r
@@ -413,6 +418,36 @@ grep -qF 'window = "address:0xc0ffee"' "$test_tmp/dispatch" ||
 rm "$mock_bin/hyprctl"
 ln -s omarchy-test-noop "$mock_bin/hyprctl"
 pass "an install from a terminal sharing one process across windows finds its own window"
+
+mv "$test_tmp/panel-stub" "$mock_bin/omarchy-shell"
+echo copilot >"$agent_file"
+: >"$test_tmp/shell"
+OMARCHY_TEST_SHELL_LOG="$test_tmp/shell" OMARCHY_TEST_LAUNCH=fail \
+  omarchy-default-agent --install codex >/dev/null 2>"$test_tmp/launch-error"
+[[ $(omarchy-default-agent) == "copilot" ]] || fail "a failed first launch restores the old agent"
+[[ $(<"$test_tmp/shell") == "omarchy.agents open" ]] || fail "accepting recovery opens the agents panel"
+grep -Fq "Could not launch Codex" "$test_tmp/launch-error" || fail "startup failure names the agent"
+
+ln -sf /usr/bin/false "$mock_bin/gum"
+rm -f "$agent_file"
+for launch in fail switch interrupt; do
+  : >"$test_tmp/shell"
+  code=0
+  OMARCHY_TEST_SHELL_LOG="$test_tmp/shell" OMARCHY_TEST_LAUNCH="$launch" \
+    omarchy-default-agent --install codex >/dev/null 2>"$test_tmp/launch-error" || code=$?
+  [[ ! -s $test_tmp/shell ]] || fail "unexpected agents panel for $launch"
+  case $launch in
+    fail) [[ ! -e $agent_file ]] && (( code == 7 )) || fail "declining preserves an unset default and the launch error" ;;
+    switch) [[ $(omarchy-default-agent) == "claude" ]] || fail "a failed launch overwrote a newer choice" ;;
+    interrupt)
+      (( code == 130 )) && [[ $(omarchy-default-agent) == "codex" && ! -s $test_tmp/launch-error ]] ||
+        fail "Ctrl+C should leave the selected agent in place without reporting a failure"
+      ;;
+  esac
+done
+ln -sf omarchy-test-noop "$mock_bin/gum"
+rm "$mock_bin/omarchy-shell"
+pass "inline startup failures offer recovery without undoing an interrupt or another selection"
 
 : >"$notification_history"
 : >"$agent_open_log"

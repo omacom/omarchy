@@ -130,6 +130,11 @@ if [[ $installing == "true" ]] && ! agent_install; then
   exit 1
 fi
 
+previous_agent=""
+if [[ $installing == "true" && -f $agent_file ]]; then
+  read -r previous_agent <"$agent_file"
+fi
+
 mkdir -p "$(dirname "$agent_file")"
 printf '%s\n' "$agent" >"$agent_file"
 if [[ $agent == "local" && -n ${2:-} ]]; then
@@ -184,7 +189,33 @@ if [[ $installing == "true" && ${installer#* } == "special:qconsole" ]]; then
   hyprctl dispatch "hl.dsp.window.close({ window = \"address:${installer%% *}\" })" >/dev/null
 elif [[ $installing == "true" ]]; then
   printf '\033[2J\033[3J\033[H'
-  exec omarchy-agent --inline
+  # Pi and local models have no install step or first-run recovery.
+  if [[ $agent == "pi" || $agent == "local" ]]; then
+    exec omarchy-agent --inline
+  fi
+
+  # An established session can exit nonzero. Only recover from a quick
+  # failure, and let the child handle Ctrl+C without killing this wrapper.
+  trap ':' INT
+  SECONDS=0
+  omarchy-agent --inline
+  code=$?
+  trap - INT
+  if (( code != 0 && code != 130 && SECONDS < 5 )); then
+    # Another terminal may have selected a different agent during startup.
+    if [[ -f $agent_file && $(<"$agent_file") == "$agent" ]]; then
+      if [[ -n $previous_agent ]]; then
+        printf '%s\n' "$previous_agent" >"$agent_file"
+      else
+        rm -f "$agent_file"
+      fi
+    fi
+    echo "Could not launch $name" >&2
+    if gum confirm "Would you like to select a different agent?"; then
+      exec omarchy-shell omarchy.agents open
+    fi
+  fi
+  exit "$code"
 else
   exec omarchy-agent
 fi
