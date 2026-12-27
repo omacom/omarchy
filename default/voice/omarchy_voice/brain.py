@@ -1433,6 +1433,7 @@ class LocalModelBrain:
                 "press": "I sent the press to the app.",
                 "fill": "I filled the field.",
                 "key": "I sent the keystroke to the app.",
+                "point": "I pointed at it on your screen.",
               }.get(parsed_args.get("action"))
         elif fn_name == "open_app" and isinstance(parsed_args, dict):
           if not self.allow_desktop_actions:

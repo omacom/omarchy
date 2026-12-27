@@ -86,14 +86,15 @@ per local coding model added.
   button opens each subscription's desktop app through
   `omarchy agent desktop` (Claude, ChatGPT for Codex,
   Antigravity, Grok Bot, Cursor, Hermes, OpenCode), passing Make prompts via
-  deep link (`claude://code/new`, `codex://threads/new`, `antigravity://open`)
+  deep link (`claude://code/new`, `codex://threads/new`, `antigravity://open`,
+  `opencode://new-session`)
   pre-filled in the composer. The terminal button opens the harness made for
   that subscription, switching to an account first when it isn't the one in use
   (pay-as-you-go providers open OpenCode through `omarchy agent --provider` on
   the model last used there, else most used, else first listed). Claude,
-  ChatGPT, and Antigravity install passwordlessly alongside the CLI on first
-  sign-in (outside China), and on demand if ever missing when clicked, in the
-  same notification as an install from the menu. A first sign-in also pins
+  ChatGPT, and Antigravity (outside China) and OpenCode (everywhere) install
+  passwordlessly alongside the CLI on first sign-in, and on demand if ever
+  missing when clicked, in the same notification as an install from the menu. A first sign-in also pins
   the subscription's desktop app to the dock when it's installed. The panel closes while any
   agent installs, and comes back for the ones that show a code or take a key;
   the rest of the desktop apps appear once installed. With several
