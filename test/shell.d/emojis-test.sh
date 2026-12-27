@@ -4,14 +4,15 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-# Test omarchy-menu-emoji-insert focus restoration and guards with stub tools.
+require_command lua
+
 test_emoji_insert_focus() {
-  local tmp bin log eval_log clipboard_log scenario
+  local tmp bin log focus_file clipboard_log scenario
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' RETURN
   bin="$tmp/bin"
   log="$tmp/calls.log"
-  eval_log="$tmp/eval.log"
+  focus_file="$tmp/focus"
   clipboard_log="$tmp/clipboard.log"
   mkdir -p "$bin"
 
@@ -36,8 +37,22 @@ EOF
 #!/bin/bash
 if [[ \$1 == "eval" ]]; then
   printf 'hyprctl-eval\n' >>"$log"
-  printf '%s\n' "\$2" >"$eval_log"
-  exit 0
+  exec lua - "\$2" >"$focus_file" <<'LUA'
+local active = os.getenv("TEST_ACTIVE_WINDOW")
+local no_warps = false
+hl = {
+  get_config = function(key) assert(key == "cursor.no_warps"); return no_warps end,
+  config = function(options) no_warps = options.cursor.no_warps end,
+  dsp = { focus = function(options) return options.window end },
+  dispatch = function(selector)
+    assert(no_warps == true)
+    if not os.getenv("TEST_CLOSED") then active = selector:match("^address:(0x%x+)$") end
+  end
+}
+assert(load(arg[1]))()
+assert(no_warps == false)
+print(active)
+LUA
 elif [[ \$1 == "-j" && \$2 == "layers" ]]; then
   if [[ -n \$TEST_PANEL && ( -n \$TEST_ALREADY_OPEN || -s "$clipboard_log" ) ]]; then
     printf '{"screen":{"levels":{"3":[{"namespace":"%s"}]}}}\\n' "\$TEST_PANEL"
@@ -47,7 +62,7 @@ elif [[ \$1 == "-j" && \$2 == "layers" ]]; then
   exit 0
 elif [[ \$1 == "-j" && \$2 == "activewindow" ]]; then
   printf 'hyprctl-activewindow\n' >>"$log"
-  active=\${TEST_ACTIVE_WINDOW:-}
+  active=\$(<"$focus_file")
   if [[ -s "$clipboard_log" ]]; then active=\${TEST_AFTER_COPY_WINDOW:-\$active}; fi
   printf '{"address":"%s"}\n' "\$active"
   exit 0
@@ -59,20 +74,18 @@ EOF
 
   # 1. Valid target window: refocus with no_warps before pasting.
   : >"$log"
-  : >"$eval_log"
-  env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xabc123" "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xABC123"
+  : >"$focus_file"
+  env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xdeadbeef" "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xABC123"
   [[ $(cat "$log") == $'hyprctl-eval\nhyprctl-activewindow\nhyprctl-activewindow\nwtype -M shift -k Insert -m shift' ]] ||
     fail "omarchy-menu-emoji-insert refocuses origin window before wtype" "$(cat "$log")"
-  grep -Fq "address:0xabc123" "$eval_log" ||
-    fail "omarchy-menu-emoji-insert targets normalized lowercase address" "$(cat "$eval_log")"
-  grep -Fq "no_warps = true" "$eval_log" && grep -Fq "no_warps = prev" "$eval_log" ||
-    fail "omarchy-menu-emoji-insert suppresses cursor warps around focus" "$(cat "$eval_log")"
+  [[ $(<"$focus_file") == "0xabc123" ]] ||
+    fail "omarchy-menu-emoji-insert targets normalized lowercase address" "$(cat "$focus_file")"
   pass "omarchy-menu-emoji-insert restores origin window without cursor warp before pasting"
 
   # 2. A closed origin must leave the clipboard and the other window alone.
   : >"$log"
   : >"$clipboard_log"
-  env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xdeadbeef" "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xabc123"
+  env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xdeadbeef" TEST_CLOSED=1 "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xabc123"
   [[ $(cat "$log") == $'hyprctl-eval\nhyprctl-activewindow' ]] ||
     fail "omarchy-menu-emoji-insert skips paste when origin window is not active" "$(cat "$log")"
   [[ ! -s $clipboard_log ]] || fail "omarchy-menu-emoji-insert leaves the clipboard alone when refocus fails"
