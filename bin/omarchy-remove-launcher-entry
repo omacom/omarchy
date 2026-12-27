@@ -65,15 +65,43 @@ if [[ -z $desktop_file ]]; then
   exit 1
 fi
 
-is_user_desktop_file() {
-  local dir desktop_dir
+is_user_desktop_dir() {
+  local dir
 
-  desktop_dir="${desktop_file%/*}"
   for dir in "${user_desktop_dirs[@]}"; do
-    [[ $desktop_dir == $dir ]] && return 0
+    [[ $1 == "$dir" ]] && return 0
   done
 
   return 1
+}
+
+is_user_desktop_file() {
+  is_user_desktop_dir "${desktop_file%/*}"
+}
+
+# A managed user copy shadows a packaged launcher (LocalSend's StartupWMClass
+# fix from omarchy-refresh-applications). Uninstalling the app must remove the
+# package, not just the shadow, so delete the copy and continue with the
+# packaged launcher underneath it. Returns 1 for a copy to treat as the
+# user's own.
+remove_managed_shadow() {
+  grep -q '^X-Omarchy-Managed=' -- "$desktop_file" || return 1
+
+  local dir candidate system_file=""
+  for dir in "${desktop_dirs[@]}"; do
+    is_user_desktop_dir "$dir" && continue
+    candidate="$dir/$desktop_file_name"
+    if [[ -f $candidate ]]; then
+      system_file="$candidate"
+      break
+    fi
+  done
+  [[ -n $system_file ]] || return 1
+
+  rm -f -- "$desktop_file"
+  update-desktop-database -- "${desktop_file%/*}" &>/dev/null || true
+  desktop_file="$system_file"
+  return 0
 }
 
 desktop_name="${desktop_file##*/}"
@@ -91,10 +119,12 @@ if [[ $exec_line =~ (^|[[:space:]])(\$TERMINAL|xdg-terminal-exec)[[:space:]].*-e
 fi
 
 if is_user_desktop_file; then
-  display_name="${entry_name:-$desktop_name}"
-  rm -f -- "$desktop_file"
-  update-desktop-database -- "${desktop_file%/*}" &>/dev/null || true
-  exit 0
+  if ! remove_managed_shadow; then
+    display_name="${entry_name:-$desktop_name}"
+    rm -f -- "$desktop_file"
+    update-desktop-database -- "${desktop_file%/*}" &>/dev/null || true
+    exit 0
+  fi
 fi
 
 if package_name="$(pacman -Qqo -- "$desktop_file" 2>/dev/null | head -1)" && [[ -n $package_name ]]; then
