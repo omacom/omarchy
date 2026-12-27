@@ -504,7 +504,7 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
   // differently from the menu's own label.
   var removeMenu = item(items, "remove")
   if (removeMenu && entry.id.indexOf("remove.") === 0 && String(activeMenu || "root").indexOf("remove") !== 0) {
-    var removeText = nameSearchText(removeMenu)
+    var removeText = " " + nameSearchText(removeMenu)
     var above = item(items, entry.parent)
     for (var guard = 0; above && above !== removeMenu && guard < 32; guard++) {
       removeText += " " + (above.title || "")
@@ -547,7 +547,8 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
       return other && other !== entry && id.indexOf("remove.") !== 0
         && String(other.label || "").toLowerCase() === String(entry.label || "").toLowerCase()
     })
-    var namesLabel = !sharedLabel && labelWords.length > 0
+    if (sharedLabel && !namesRemove) return false
+    var namesLabel = labelWords.length > 0
       && labelWords.every(function(word) {
         return terms.some(function(term) { return word.indexOf(term) === 0 })
       })
