@@ -54,4 +54,31 @@ run_guard "testuser" && fail "orphaned login.keyring under Default_keyring" "exp
 printf 'work\n' >"$keyrings/default"
 run_guard "testuser" || fail "login.keyring with a user-chosen default" "expected 0"
 
-pass "keyring-has-login arms only a usable login keyring"
+# Session mode (--session) guards pam_gnome_keyring auto_start, which also runs
+# on greetd autologin where the auth stack never executes.
+run_session_guard() {
+  PATH="$test_bin:$PATH" PAM_USER="${1-testuser}" bash "$ROOT/bin/omarchy-keyring-has-login" --session
+}
+
+# 8. Session mode still starts the daemon with no login.keyring (Default_keyring)
+rm -f "$keyrings/login.keyring" "$keyrings/default"
+run_session_guard "testuser" || fail "session: no login.keyring" "expected 0"
+
+# 9. Session mode still starts the daemon with no login.keyring even when a
+# default names another keyring (the passwordless Default_keyring install)
+printf 'Default_keyring\n' >"$keyrings/default"
+run_session_guard "testuser" || fail "session: no login.keyring with Default_keyring default" "expected 0"
+
+# 10. Session mode skips auto_start for an empty login.keyring
+: >"$keyrings/login.keyring"
+run_session_guard "testuser" && fail "session: empty login.keyring" "expected non-zero"
+
+# 11. Session mode skips auto_start for an orphaned login.keyring
+printf '[keyring]\ndisplay-name=Login\n' >"$keyrings/login.keyring"
+run_session_guard "testuser" && fail "session: orphaned login.keyring under Default_keyring" "expected non-zero"
+
+# 12. Session mode starts the daemon for a usable login.keyring
+printf 'login\n' >"$keyrings/default"
+run_session_guard "testuser" || fail "session: usable login.keyring" "expected 0"
+
+pass "keyring-has-login arms only a usable login keyring on auth and session"
