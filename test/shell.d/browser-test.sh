@@ -71,6 +71,14 @@ assert f"--user-data-dir={browserd.profile()}" in argv and "--class=omarchy-brow
 assert os.stat(browserd.home()).st_mode & 0o777 == 0o700
 
 from unittest.mock import patch as patched
+from omarchy_computer import offers as shop_offers
+assert shop_offers._address("https://[broken]") is None
+with patched.object(shop_offers, "_shop", return_value={"products": [
+  {"title": "Bad", "variants": [{"id": "v0", "checkout_url": "https://[broken]", "price": {"amount": 500, "currency": "USD"}, "seller": {"url": "https://[broken]", "domain": "bad.test"}, "availability": {"available": True}}]},
+  {"title": "Good", "variants": [{"id": "v1", "title": "Default Title", "checkout_url": "https://shop.example/buy/1:1", "price": {"amount": 900, "currency": "USD"}, "seller": {"name": "Shop", "url": "https://shop.example", "domain": "shop.myshopify.com"}, "availability": {"available": True}}]},
+]}):
+  found_offers = shop_offers.search("test")["offers"]
+  assert len(found_offers) == 1 and found_offers[0]["title"] == "Good", found_offers
 with patched.object(card, "forget", return_value={"card": None}) as forget:
   assert browser.run("wallet", ["--use", "saved"])[0] == {"use": "saved"}
   try:

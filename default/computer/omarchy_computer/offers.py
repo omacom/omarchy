@@ -90,7 +90,10 @@ def _kept() -> Path:
 
 
 def _address(url) -> str | None:
-  parts = urlsplit(url if isinstance(url, str) else "")
+  try:
+    parts = urlsplit(url if isinstance(url, str) else "")
+  except ValueError:
+    return None
   return url if parts.scheme == "https" and parts.hostname and "." in parts.hostname else None
 
 
@@ -106,7 +109,11 @@ def search(query: str, buying: bool = False) -> dict:
   for product in found.get("products") or []:
     for variant in product.get("variants") or []:
       price, seller = variant.get("price") or {}, variant.get("seller") or {}
-      url, site = _address(variant.get("checkout_url")), urlsplit(seller.get("url") or "").hostname
+      url = _address(variant.get("checkout_url"))
+      try:
+        site = urlsplit(seller.get("url") if isinstance(seller.get("url"), str) else "").hostname
+      except ValueError:
+        site = None
       if not (variant.get("id") and url and site and seller.get("domain") and isinstance(price.get("amount"), int) and price.get("currency")
               and (variant.get("availability") or {}).get("available")):
         continue
