@@ -1549,6 +1549,20 @@ Item {
     return true
   }
 
+  function leadingEdgeTarget(window) {
+    var leftSlots = []
+    for (var i = 0; i < moduleSlots.length; i++) {
+      var slot = moduleSlots[i]
+      if (slot && slot.region === "left" && sameWindow(slotWindow(slot), window))
+        leftSlots.push(slot)
+    }
+    var first = BarModel.firstDrawnSlotInSection(layoutWidgets.sections.left, leftSlots)
+    if (!first) return null
+    var sampleX = root.vertical ? first.width / 2 : Math.min(1, first.width / 2)
+    var sampleY = root.vertical ? Math.min(1, first.height / 2) : first.height / 2
+    return moduleClickTargetAt(first, sampleX, sampleY)
+  }
+
   function colorHex(colorValue) {
     var c = colorValue
     if (typeof c === "string") c = Qt.color(c)
@@ -2423,6 +2437,14 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
         }
 
+        LeadingEdgeClickArea {
+          window: barWindow
+          anchors.left: parent.left
+          anchors.right: leftModules.left
+          anchors.top: parent.top
+          anchors.bottom: parent.bottom
+        }
+
         RightModules {
           window: barWindow
           pool: horizontalPool
@@ -2465,11 +2487,20 @@ Item {
         }
 
         LeftModules {
+          id: leftModules
           window: barWindow
           pool: verticalPool
           anchors.top: parent.top
           anchors.topMargin: Style.space(8)
           anchors.horizontalCenter: parent.horizontalCenter
+        }
+
+        LeadingEdgeClickArea {
+          window: barWindow
+          anchors.top: parent.top
+          anchors.bottom: leftModules.top
+          anchors.left: parent.left
+          anchors.right: parent.right
         }
 
         RightModules {
@@ -2738,6 +2769,48 @@ Item {
     keys: root.layoutWidgets.sections.left
     region: "left"
     fixedEdge: "start"
+  }
+
+  // Extends the first left-section widget's click target into the bar's
+  // leading edge margin so a pointer flicked into the screen corner hits it.
+  component LeadingEdgeClickArea: MouseArea {
+    id: edgeArea
+
+    property var window: null
+    property var heldTarget: null
+    readonly property var target: window ? root.leadingEdgeTarget(window) : null
+
+    enabled: !!target
+    acceptedButtons: Qt.LeftButton | Qt.RightButton
+    hoverEnabled: true
+    cursorShape: target ? Qt.PointingHandCursor : Qt.ArrowCursor
+
+    function hold(nextTarget, button) {
+      if (heldTarget && heldTarget !== nextTarget && "heldButtons" in heldTarget) heldTarget.heldButtons = Qt.NoButton
+      heldTarget = nextTarget && "heldButtons" in nextTarget ? nextTarget : null
+      if (heldTarget) heldTarget.heldButtons = button
+    }
+
+    onPressed: function(mouse) {
+      var next = root.leadingEdgeTarget(window)
+      if (!next) {
+        mouse.accepted = false
+        return
+      }
+      hold(next, mouse.button)
+    }
+
+    onReleased: hold(null, Qt.NoButton)
+    onCanceled: hold(null, Qt.NoButton)
+
+    onClicked: function(mouse) {
+      var next = root.leadingEdgeTarget(window)
+      if (!next) {
+        mouse.accepted = false
+        return
+      }
+      next.triggerPress(mouse.button)
+    }
   }
 
   component RightModules: ModuleList {
