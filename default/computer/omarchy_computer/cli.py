@@ -37,10 +37,16 @@ def _bounded(low: int, high: int, signed: bool = False):
   return parse
 
 
+# Whether standard input is this command's own, and not the requests serve.py reads. None where a dash is only a dash.
+STDIN = True
+
+
 def _stdin_or(text: str) -> str:
   # Drop the newline `echo` ends with, which would otherwise be typed as an Enter.
-  if text != "-":
+  if text != "-" or STDIN is None:
     return text
+  if not STDIN:
+    raise Usage("Give the text itself: standard input carries the requests")
   text = sys.stdin.read()
   return text.removesuffix("\r\n") if text.endswith("\r\n") else text.removesuffix("\n")
 
@@ -65,7 +71,7 @@ def _key_combos(combos: list) -> list:
 
 # Verbs that act, or default to a window: without --foreground they keep to the agent's own desktop.
 IN_FOREGROUND = ("windows", "watch", "screenshot", "controls", "press", "read", "click", "click-at", "move", "scroll",
-                 "drag", "type", "key", "sequence", "launch")
+                 "drag", "type", "key", "sequence", "launch", "serve", "do")
 
 
 def _sequence(text: str):
@@ -98,12 +104,23 @@ def _sequence(text: str):
   return parsed
 
 
+def _goal(p: Parser, most: int) -> None:
+  """What `do` takes, on the desktop and in the browser."""
+  p.add_argument("goal", help="what to get done, in a sentence")
+  p.add_argument("--url", help="an OpenAI-compatible address ending in /v1 (default: the running local model)")
+  p.add_argument("--model", help="the model to ask for there")
+  p.add_argument("--max-steps", type=_bounded(1, 200), default=most, help=f"stop after this many actions (default {most})")
+
+
 def _parser(verb: str, step: bool = False) -> Parser:
-  p = Parser(prog=f"omarchy agent computer {verb}", add_help=not step, allow_abbrev=not step)
+  p = Parser(prog=f"omarchy agent computer {verb}", add_help=not step, allow_abbrev=False)
   window_help = ("a window address, or part of its class or title (default: the focused window on your own "
                  "desktop, or with --foreground the person's)")
-  if verb == "windows":
+  if verb in ("windows", "serve"):
     pass
+  elif verb == "do":
+    _goal(p, 40)
+    p.add_argument("--window", help=window_help)
   elif verb == "watch":
     p.add_argument("--window", help="follow this window until it leaves the watched desktop or closes")
   elif verb == "screenshot":
@@ -129,6 +146,15 @@ def _parser(verb: str, step: bool = False) -> Parser:
     p.add_argument("--text", help="fill the field with this text instead (- reads stdin)")
     p.add_argument("--enter", action="store_true", help="press Enter in the field once the fill is checked")
     p.add_argument("--confirm", action="store_true", help="ask the person to confirm this action on their desktop")
+  elif verb == "point":
+    p.add_argument("control", nargs="?", help="a control's number from `controls`, or its name")
+    p.add_argument("note", nargs="?", help="a few words to show beside it")
+    p.add_argument("--window", help="a window address, or part of its class or title (default: the person's focused window)")
+    p.add_argument("--listed", action="store_true", help="use only the numbered control from this window's last listing")
+    p.add_argument("--role", help="only controls with this role, such as button")
+    p.add_argument("--clear", action="store_true", help="take the note away")
+    p.add_argument("--follow", help=argparse.SUPPRESS)  # how the shell keeps the note on its control
+    p.add_argument("--foreground", action="store_true", help="the same without: a note is always on the person's screen")
   elif verb == "read":
     p.add_argument("--window", help=window_help)
     p.add_argument("--limit", type=_bounded(1, 1000000), default=20000)
@@ -191,13 +217,22 @@ def run(verb: str, argv: list):
   from . import hypr
 
   a = _parser(verb).parse_args(argv)
-  a.host_bus = os.environ.get("DBUS_SESSION_BUS_ADDRESS")
+  if verb == "serve":
+    from . import serve
+    serve.run(a.foreground)
+    return {}, a.json
+  if verb == "do":
+    from . import pilot
+    return pilot.run(a), a.json
+  if verb == "point":
+    return _point(a), a.json
+  from . import desktop
+  a.host_bus = desktop.HOST_BUS or os.environ.get("DBUS_SESSION_BUS_ADDRESS")
   if getattr(a, "own", False) and a.foreground:
     raise Usage("Use either --own or --foreground")
   wanted, inside = getattr(a, "foreground", False), False
   # The agent's own desktop is an ordinary screen to these verbs; where it cannot run, they keep to the hidden workspace.
   if verb in IN_FOREGROUND and not wanted:
-    from . import desktop
     inside = desktop.enter()
   saved = hypr.FOREGROUND, hypr.DESKTOP, hypr.SHOW_ACTIONS
   hypr.FOREGROUND, hypr.DESKTOP = wanted or inside, inside
@@ -212,6 +247,22 @@ def run(verb: str, argv: list):
     hypr.FOREGROUND, hypr.DESKTOP, hypr.SHOW_ACTIONS = saved
 
 
+def _point(a) -> dict:
+  from . import hypr, note
+  if a.follow:
+    note.follow(a.follow)
+    return {}
+  if a.clear != (a.control is None) or not a.clear and a.note is None:
+    raise Usage("Give a control and a note, or --clear alone")
+  if a.clear:
+    return note.clear()
+  saved, hypr.FOREGROUND = hypr.FOREGROUND, True
+  try:
+    return note.point(a.control, a.note, a.window, a.role, a.listed)
+  finally:
+    hypr.FOREGROUND = saved
+
+
 def _run(verb: str, a):
   from . import hypr
 
@@ -223,6 +274,8 @@ def _run(verb: str, a):
   shown = hypr.windows() if report else []
   focused_before = next((w for w in shown if w["focused"]), None)
   before = {w["address"] for w in shown}
+  from . import a11y
+  a11y.settling(report)
   failure = None
   try:
     result = _act(verb, a)
@@ -232,7 +285,6 @@ def _run(verb: str, a):
     failure = error
     result = error.details
   if report:
-    from . import a11y
     try:
       result["changes"] = a11y.changes(result.get("_acted_on"), focused_before, before)
     except ComputerError as e:
@@ -382,6 +434,7 @@ def _act(verb: str, a, guard=None):
   def send(combos, text, recheck_approval=None):
     if guard is not None:
       guard()
+    a11y._acting(0.3, focus=True)
 
     def ready():
       if recheck_approval is not None:
@@ -481,13 +534,15 @@ def main(argv: list) -> int:
   as_json = "--json" in rest  # for an error raised before the arguments are parsed
   try:
     result, as_json = run(verb, rest)
-    if verb == "watch":
+    if verb in ("watch", "serve"):
       return 0
-    if as_json:
+    if verb == "do" and not as_json:
+      print(result["answer"])
+    elif as_json:
       result.pop("boxes", None)
       indent = 2 if sys.stdout.isatty() else None
       print(json.dumps(result, ensure_ascii=False, indent=indent, separators=None if indent else (",", ":")))
-    else:
+    elif result:  # nothing to tell of a note followed to its end
       from .text import render
       print(render(verb, result))
   except ComputerError as e:
@@ -509,4 +564,4 @@ def main(argv: list) -> int:
   except Exception as e:  # still a reason on stderr and status 1, never a traceback
     print(f"omarchy agent computer {verb} failed: {type(e).__name__}: {e}", file=sys.stderr)
     return 1
-  return 0
+  return 1 if verb == "do" and not result["done"] else 0
