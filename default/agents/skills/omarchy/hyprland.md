@@ -108,6 +108,7 @@ omarchy hyprland monitor rotate --monitor DP-1 90
 omarchy-hyprland-monitor-layout eDP-1=0x0 DP-1=1280x0   # logical pixels, after scale
 omarchy hyprland monitor internal [on|off|toggle]      # The laptop's own display
 omarchy hyprland monitor internal mirror [on|off|toggle]  # Mirror it to every external monitor
+omarchy toggle whole edge crossing [on|off|toggle]     # Let the cursor cross to another display anywhere along an edge, not only where the two touch
 omarchy display text size [9-20|reset]                 # Scale text in the shell, GTK apps and terminals together
 ```
 

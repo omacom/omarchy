@@ -61,7 +61,8 @@ class Connection:
     self.send(REGISTRY, 0, struct.pack("<I", name) + string(interface) + struct.pack("<II", min(version, offered), new))
     return new
 
-  def _events(self):
+  def events(self):
+    """Every event as it arrives, as (object, opcode, body). A round-trip in the meantime reads past them."""
     while True:
       while len(self.buffer) >= 8:
         obj, word = struct.unpack_from("<II", self.buffer)
@@ -87,7 +88,7 @@ class Connection:
     callback = self.new_id()
     self.send(DISPLAY, 0, struct.pack("<I", callback))
     announced = []
-    for obj, opcode, body in self._events():
+    for obj, opcode, body in self.events():
       if obj == REGISTRY and opcode == 0:
         name, length = struct.unpack_from("<II", body)
         interface = body[8 : 8 + length - 1].decode()

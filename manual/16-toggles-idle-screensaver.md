@@ -21,6 +21,7 @@ From the terminal, the same switches are `omarchy toggle <thing>`. Run `omarchy 
 | Top bar | `Super + Shift + Space` | `omarchy toggle bar` |
 | Full screen desktop (no bar, no gaps) | `Super + Ctrl + Alt + F` | `omarchy toggle fullscreen desktop` |
 | Animations, blur and shadows | — | `omarchy toggle animations` |
+| [Cursor crossing whole edges](34-monitors.md#moving-between-screens) | — | `omarchy toggle whole edge crossing` |
 | Touchpad | `Touchpad Toggle` key | `omarchy device touchpad` |
 | Touchscreen | — | `omarchy device touchscreen` |
 | Suspend | — | `omarchy toggle suspend` |
