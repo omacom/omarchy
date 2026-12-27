@@ -58,7 +58,7 @@ def recommended_voice(language):
 
 # The Omarchy logo in the omarchy icon font.
 OMARCHY_LOGO = "\ue900"
-CARD_PACKAGES = ("link-cli-bin", "shop-cli")
+WALLET_PACKAGES = ("link-cli-bin", "shop-cli")
 
 
 def notify(summary, body="", *, options=(), actions=()):
@@ -139,16 +139,16 @@ def offer_first_setup(language):
   )
 
 
-def install_cards(language):
+def install_wallets(language):
   """What Omi pays with. It works without them, so a password not given just leaves them out."""
-  if subprocess.run(["omarchy-pkg-missing", *CARD_PACKAGES]).returncode:
+  if subprocess.run(["omarchy-pkg-missing", *WALLET_PACKAGES]).returncode:
     return
   installed = subprocess.run(
-    ["omarchy-sudo-prompt", "pacman", "-S", "--noconfirm", "--needed", "--", *CARD_PACKAGES],
-    stdin=subprocess.DEVNULL, env={**os.environ, "OMARCHY_SUDO_REASON": voice_phrase(language, "voice.cardsReason")},
+    ["omarchy-sudo-prompt", "pacman", "-S", "--noconfirm", "--needed", "--", *WALLET_PACKAGES],
+    stdin=subprocess.DEVNULL, env={**os.environ, "OMARCHY_SUDO_REASON": voice_phrase(language, "voice.walletsReason")},
   )
   if installed.returncode not in (0, 126):
-    notify(voice_phrase(language, "voice.cardsFailed"), voice_phrase(language, "voice.cardsFailedBody"))
+    notify(voice_phrase(language, "voice.walletsFailed"), voice_phrase(language, "voice.walletsFailedBody"))
 
 
 def notify_installing(language, *, repeat=False):

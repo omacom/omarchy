@@ -1226,7 +1226,7 @@ Panel {
     root.close()
     if (kind === "talk") Util.execArgv(["omarchy-voice", "start"])
     else if (kind === "brain") Util.execArgv(["omarchy-voice", "brain", "--menu"])
-    else Util.execArgv(["omarchy-launch-floating-terminal-with-presentation", "omarchy agent browser card --use " + kind])
+    else Util.execArgv(["omarchy-launch-floating-terminal-with-presentation", "omarchy agent browser wallet --use " + kind])
   }
 
   function startPrompt(kind) {
