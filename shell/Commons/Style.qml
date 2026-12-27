@@ -405,7 +405,7 @@ QtObject {
     // the radius follows Hyprland's rounding, capped at half the pill's
     // thickness.
     readonly property int pillRadius:  root.barOverrides["pill-radius"] !== undefined ? root.barInsetToken("pill-radius", 0) : root.cornerRadius
-    readonly property int pillInset:   root.barOverrides["pill-inset"] !== undefined ? root.barInsetToken("pill-inset", 0) : root.space(2)
+    readonly property int pillInset:   root.barInsetToken("pill-inset", 2)
     readonly property int pillPadding: root.barInsetToken("pill-padding", 4)
     readonly property int pillGap:     root.barInsetToken("pill-gap",     6)
   }
