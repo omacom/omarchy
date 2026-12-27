@@ -146,6 +146,8 @@
   "crash.processCrashed": "Tiến trình bị treo: %1",
   "cursors.removeExtraTitle": "Xóa bộ con trỏ phụ",
   "cursors.repoPlaceholder": "URL kho Git của bộ con trỏ",
+  "cursors.themed": "Chủ đề này có con trỏ riêng",
+  "cursors.themedBody": "Lựa chọn của bạn sẽ hiện ở các chủ đề khác",
   "default.browserSet": "%1 giờ là trình duyệt mặc định",
   "default.chromeOffer": "Chuyển sang Google Chrome?",
   "default.chromeOfferBody": "Nhanh hơn và là mặc định mới của Omarchy, nhưng bạn sẽ bị đăng xuất khỏi mọi trang web.",

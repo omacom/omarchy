@@ -147,6 +147,8 @@
   "crash.processCrashed": "प्रक्रिया क्रैश हुई: %1",
   "cursors.removeExtraTitle": "अतिरिक्त कर्सर सेट हटाएँ",
   "cursors.repoPlaceholder": "कर्सर सेट git रिपॉज़िटरी URL",
+  "cursors.themed": "इस थीम के अपने कर्सर हैं",
+  "cursors.themedBody": "आपकी पसंद अन्य थीमों के साथ दिखेगी",
   "default.browserSet": "%1 अब डिफ़ॉल्ट ब्राउज़र है",
   "default.chromeOffer": "क्या Google Chrome पर स्विच करें?",
   "default.chromeOfferBody": "यह तेज़ है और नया Omarchy डिफ़ॉल्ट है, लेकिन आप सभी साइटों से लॉग आउट हो जाएंगे।",

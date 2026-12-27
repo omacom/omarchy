@@ -148,6 +148,8 @@
   "crash.processCrashed": "Procesul s-a încheiat eronat: %1",
   "cursors.removeExtraTitle": "Elimină setul suplimentar de cursoare",
   "cursors.repoPlaceholder": "URL-ul depozitului Git pentru setul de cursoare",
+  "cursors.themed": "Această temă are propriile cursoare",
+  "cursors.themedBody": "Alegerea ta va fi vizibilă la alte teme",
   "default.browserSet": "%1 este acum browserul implicit",
   "default.chromeOffer": "Treci la Google Chrome?",
   "default.chromeOfferBody": "E mai rapid și e noul implicit Omarchy, dar vei fi deconectat de pe toate site-urile.",
