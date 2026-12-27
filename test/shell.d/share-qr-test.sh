@@ -115,13 +115,27 @@ grep -Fq -- "$too_big_title" "$tmpdir/notify" ||
 pass "share-qr refuses a code taller than the terminal"
 
 # A code that only fits with a tighter quiet zone is retried with margin 1.
+# The presentation wrapper's logo (10 lines) and Done prompt cost 15 rows, so
+# only rows above that can hold the code.
 : >"$tmpdir/qrencode.log"
 lines=$(OMARCHY_PATH="$ROOT" PATH="$stub:$ROOT/bin:$PATH" QRENCODE_IN="$tmpdir/qr-in" \
   QRENCODE_LOG="$tmpdir/qrencode.log" QR_STUB_ROWS=8 \
-  TPUT_LINES=12 TPUT_COLS=80 "$ROOT/bin/omarchy-cmd-qr" --display "wide" | wc -l) ||
+  TPUT_LINES=25 TPUT_COLS=80 "$ROOT/bin/omarchy-cmd-qr" --display "wide" | wc -l) ||
   fail "share-qr prints a code that fits the terminal"
 (( lines == 10 )) ||
   fail "share-qr prints a code that fits the terminal" "$lines lines"
 grep -Fq -- "margin=1" "$tmpdir/qrencode.log" ||
   fail "share-qr retries a tight fit with margin 1" "$(cat "$tmpdir/qrencode.log")"
 pass "share-qr shrinks the quiet zone to fit the terminal"
+
+# A code that fits the terminal itself but not under the wrapper's logo and
+# Done prompt must still be refused, or its top scrolls off the screen.
+: >"$tmpdir/notify"
+if OMARCHY_PATH="$ROOT" PATH="$stub:$ROOT/bin:$PATH" QRENCODE_IN="$tmpdir/qr-in" \
+  QR_STUB_ROWS=12 NOTIFY_LOG="$tmpdir/notify" \
+  TPUT_LINES=25 TPUT_COLS=80 "$ROOT/bin/omarchy-cmd-qr" --display "tall"; then
+  fail "share-qr refuses a code the wrapper chrome pushes off screen"
+fi
+grep -Fq -- "$too_big_title" "$tmpdir/notify" ||
+  fail "share-qr names a code too tall for the wrapped terminal" "$(cat "$tmpdir/notify")"
+pass "share-qr refuses a code the wrapper chrome pushes off screen"
