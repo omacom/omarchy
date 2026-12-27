@@ -7,6 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 require_command node
 require_command magick
+require_command rsvg-convert
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -335,7 +336,14 @@ blur = true
   // Renumber, remove and restore a wallpaper. Neither the two clip framings
   // nor the mode override may replace one another or become picker rows.
   restart(['light/1-field.jpg', 'light/2-sky.jpg']);
-  const panorama = name => `<svg><image href="${name}.jpg"/><image href="texture.png"/></svg>`;
+  const panorama = name => `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="9"><image href="${name}.jpg" width="16" height="9"/><image href="tiles/texture.png" x="16" width="16" height="9"/></svg>`;
+  const render = file => {
+    const png = execFileSync('rsvg-convert', [file]);
+    return execFileSync('magick', ['png:-', '-format', '%[fx:p{8,4}.r>.9 && p{24,4}.b>.9]', 'info:'], { input: png, encoding: 'utf8' });
+  };
+  execFileSync('magick', ['-size', '16x9', 'xc:red', path.join(backgrounds, 'light/2-sky.jpg')]);
+  fs.mkdirSync(path.join(backgrounds, 'tiles'));
+  execFileSync('magick', ['-size', '16x9', 'xc:blue', path.join(backgrounds, 'tiles/texture.png')]);
   fs.writeFileSync(path.join(backgrounds, 'light/2-sky@32x9.svg'), panorama('2-sky'));
   for (const kind of ['intros', 'loops']) {
     fs.mkdirSync(path.join(backgrounds, kind));
@@ -345,15 +353,41 @@ blur = true
   }
   assert.equal((await wallpaper('first', 'light/2-sky.jpg')).status, 200);
   assert.deepEqual((await fullTheme()).modes.light.wallpapers.map(i => i.name), ['light/1-sky.jpg', 'light/2-field.jpg']);
-  assert.equal(fs.readFileSync(path.join(backgrounds, 'light/1-sky@32x9.svg'), 'utf8'), panorama('1-sky'));
   assert.equal((await wallpaper('drop', 'light/1-sky.jpg')).status, 200);
+  fs.rmSync(path.join(backgrounds, 'tiles'), { recursive: true });
+  assert.equal(render(path.join(dropped, 'sky@32x9.svg')), '1', 'a dropped panorama keeps its shared texture');
   assert.equal((await wallpaper('pick', 'sky.jpg')).json().name, 'light/2-sky.jpg');
   for (const kind of ['intros', 'loops']) {
     const folder = path.join(backgrounds, 'light', kind);
     assert.equal(fs.readFileSync(path.join(folder, '2-sky.mp4'), 'utf8'), kind);
     assert.equal(fs.readFileSync(path.join(folder, '2-sky@32x9.mp4'), 'utf8'), `${kind} wide`);
   }
-  assert.equal(fs.readFileSync(path.join(backgrounds, 'light/2-sky@32x9.svg'), 'utf8'), panorama('2-sky'));
+  assert.equal(render(path.join(backgrounds, 'light/2-sky@32x9.svg')), '1', 'the restored SVG draws both layers');
+  assert.ok(!(await fullTheme()).modes.light.candidates.some(i => i.name === 'sky.jpg'));
+
+  // Picking from a candidate folder must carry a loose sibling texture too,
+  // without importing a link or creating a second selectable background.
+  fs.copyFileSync(path.join(dropped, 'sky.jpg'), path.join(dropped, 'lake.jpg'));
+  fs.writeFileSync(path.join(dropped, 'lake@32x9.svg'), panorama('lake').replace('tiles/', ''));
+  const texture = path.join(dropped, 'texture.png');
+  fs.symlinkSync(path.join(elsewhere, 'family.jpg'), texture);
+  assert.equal((await wallpaper('pick', 'lake.jpg')).status, 400);
+  fs.unlinkSync(texture);
+  execFileSync('magick', ['-size', '16x9', 'xc:blue', texture]);
+  assert.equal((await wallpaper('pick', 'lake.jpg')).status, 200);
+  fs.unlinkSync(texture);
+  assert.equal(render(path.join(backgrounds, 'light/3-lake@32x9.svg')), '1', 'a picked panorama retains its local texture');
+  assert.equal((await fullTheme()).modes.light.wallpapers.length, 3);
+
+  // A shared still may have companions only in the selected mode. The
+  // remaining still must be free to take its number without losing a clip.
+  restart(['1-road.jpg', '2-road.jpg', 'light/1-road@32x9.png', 'light/2-road@32x9.png']);
+  fs.mkdirSync(path.join(backgrounds, 'light/loops'));
+  for (const n of [1, 2]) fs.writeFileSync(path.join(backgrounds, `light/loops/${n}-road@32x9.mp4`), `loop ${n}`);
+  assert.equal((await wallpaper('drop', '1-road.jpg')).status, 200);
+  assert.equal(fs.readFileSync(path.join(backgrounds, 'light/1-road@32x9.png'), 'utf8'), 'light/2-road@32x9.png');
+  assert.equal(fs.readFileSync(path.join(backgrounds, 'light/loops/1-road@32x9.mp4'), 'utf8'), 'loop 2');
+  assert.equal(fs.readFileSync(path.join(dropped, 'loops/road@32x9.mp4'), 'utf8'), 'loop 1');
 
   restart(['light/1-shore.jpg', 'light/2-shore.jpg']);
   fs.mkdirSync(path.join(backgrounds, 'intros'));

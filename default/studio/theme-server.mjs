@@ -132,6 +132,7 @@ const stem = name => path.parse(name).name;
 // The suffix includes the framing, so road.mp4 and road@32x9.mp4 are
 // distinct companions of road.webp, not two choices in the picker.
 function* sidecars(dir) {
+  if (!isContainedDir(path.dirname(dir), path.basename(dir))) return;
   for (const kind of ['', 'intros', 'loops']) {
     const folder = path.join(dir, kind);
     for (const { name } of listImages(folder, kind ? 'videos' : 'variants')) {
@@ -141,27 +142,36 @@ function* sidecars(dir) {
   }
 }
 
-function companions(file, root = path.dirname(file)) {
+function companions(file, root = path.dirname(file), mode = '') {
   const files = new Map();
   const base = stem(file);
-  // As in theme-unpack, files under the mode replace shared ones of the same name.
-  for (const dir of new Set([root, path.dirname(file)])) {
+  // A shared still can have a mode-specific clip, variant or texture.
+  const dirs = [root];
+  if (mode && isContainedDir(root, mode)) dirs.push(path.join(root, mode));
+  for (const dir of dirs) {
     for (const item of sidecars(dir)) {
-      if (item.base === base) files.set(item.kind + item.suffix, item);
+      if (item.base === base) files.set(item.kind + item.suffix, { ...item, dirs });
     }
   }
   return files;
 }
 
-function samePicture(slug, candidate, image) {
+function samePicture(slug, candidate, image, mode) {
   if (candidate.size !== image.size || baseName(candidate.name) !== baseName(image.name)) return false;
   const cached = path.join(wallpaperDir(slug, false), candidate.name);
   const file = path.join(wallpaperDir(slug, true), image.name);
   if (!sameFile(cached, file)) return false;
-  const videos = companions(cached);
-  const picked = companions(file, wallpaperDir(slug, true));
-  return videos.size === picked.size && [...videos].every(([key, video]) =>
-    picked.has(key) && sameFile(video.file, picked.get(key).file));
+  const cachedFiles = companions(cached);
+  const picked = companions(file, wallpaperDir(slug, true), mode);
+  return cachedFiles.size === picked.size && [...cachedFiles].every(([key, item]) => {
+    const other = picked.get(key);
+    if (!other) return false;
+    if (!item.suffix.toLowerCase().endsWith('.svg')) return sameFile(item.file, other.file);
+    // Compare the two as they would look under the same name, including
+    // their local resources, which need not have the same bytes.
+    const svg = portableSvg(item, item.base);
+    return svg !== null && svg === portableSvg(other, item.base);
+  });
 }
 
 // The wallpapers a mode shows: its own, from backgrounds/light or dark, and the
@@ -212,7 +222,7 @@ function listThemes() {
         mode,
         modes: Object.fromEntries(Object.entries(modes).map(([name, { palette, settings }]) => {
           const wallpapers = listWallpapers(slug, name);
-          const available = candidates.filter(candidate => !wallpapers.some(image => samePicture(slug, candidate, image)));
+          const available = candidates.filter(candidate => !wallpapers.some(image => samePicture(slug, candidate, image, name)));
           return [name, { palette, settings, wallpapers, candidates: available }];
         })),
         applied: appliedMode(slug),
@@ -356,23 +366,64 @@ function orderWallpapers(slug, names) {
     const target = path.join(folder, next);
     if (!sources.has(target) && fs.lstatSync(target, { throwIfNoEntry: false })) throw new Error(`Cannot replace ${next}`);
   }
-  stageFiles(dir, [...sources], put => moves.forEach(([folder, , next], i) => put(i, path.join(folder, next))));
+  stageFiles(dir, [...sources], put => moves.forEach(([folder, , next], i) => put(i, path.join(folder, next), renamed)));
   return renamed;
 }
 
-// The panoramic SVGs in the gallery use a relative image href for the
-// center. Renumber that reference too, without editing the original inode.
-function copyLinkedVariant(file, original, target) {
-  if (!/@.*\.svg$/i.test(path.basename(original))) return false;
-  const before = path.basename(original).split('@', 1)[0];
-  const after = path.basename(target).split('@', 1)[0];
-  if (before === after) return false;
-  const svg = fs.readFileSync(file, 'utf8');
-  const edited = svg.replace(/(\s(?:xlink:)?href\s*=\s*["'](?:\.\/)?)([^/"'<>]+)(\.(?:webp|jpe?g|png|bmp|gif))(?=["'])/gi,
-    (all, prefix, name, ext) => name === before ? prefix + after + ext : all);
-  if (svg === edited) return false;
-  fs.writeFileSync(target, edited, { flag: 'wx' });
-  return true;
+// Check the open descriptor, not a link that could have changed between
+// listing and reading. Bound the whole SVG, including repeated references.
+const MAX_VARIANT_BYTES = 32 * 1024 * 1024;
+function readAsset(file, limit) {
+  let fd;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOFOLLOW);
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.size > limit) return null;
+    return fs.readFileSync(fd);
+  } catch (err) {
+    if (['ENOENT', 'ELOOP', 'EACCES'].includes(err.code)) return null;
+    throw err;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+// A local texture can be shared with another picture. Embed the bytes in the
+// copy, as in the built-in gallery, rather than moving the texture, overwriting
+// a namesake, or turning it into a new wallpaper in the destination.
+function portableSvg({ file, base, dirs }, next, renamed) {
+  const data = readAsset(file, MAX_VARIANT_BYTES);
+  if (!data) return null;
+  let remaining = MAX_VARIANT_BYTES - data.length;
+  const svg = data.toString('utf8').replace(/(\s(?:xlink:)?href\s*=\s*["'])(?:\.\/)?([^:"'<>?#]+)(\.(?:webp|jpe?g|png|bmp|gif))(?=["'])/gi,
+    (all, prefix, name, ext) => {
+      if (name === base) return prefix + next + ext;
+      const relative = name + ext;
+      // Reordering within a folder doesn't move the image away from its assets.
+      if (renamed) return renamed.has(relative) ? prefix + renamed.get(relative) : all;
+      if (relative.split('/').some(part => !part || part.startsWith('.'))) return all;
+      for (let i = dirs.length - 1; i >= 0; i--) {
+        if (!isContainedDir(dirs[i], path.dirname(relative))) continue;
+        const texture = path.join(dirs[i], relative);
+        if (!fs.lstatSync(texture, { throwIfNoEntry: false })) continue;
+        const bytes = readAsset(texture, Math.floor(remaining * 3 / 4));
+        if (!bytes) {
+          remaining = -1;
+          return all;
+        }
+        const uri = `data:${IMAGE_TYPES[ext.toLowerCase()]};base64,${bytes.toString('base64')}`;
+        remaining -= uri.length;
+        return prefix + uri;
+      }
+      return all;
+    });
+  return remaining < 0 ? null : svg;
+}
+
+function writeVariant(target, item, renamed) {
+  const svg = portableSvg(item, path.basename(target).split('@', 1)[0], renamed);
+  if (svg === null) throw new Error(`Cannot safely copy ${path.basename(target)} and its images`);
+  fs.writeFileSync(target, svg, { flag: 'wx' });
 }
 
 // Keep the originals until the whole reorder succeeds, including any removal.
@@ -386,9 +437,13 @@ function stageFiles(dir, files, action) {
   }
   try {
     files.forEach((file, i) => move(file, saved(i)));
-    action((i, target) => {
-      if (copyLinkedVariant(saved(i), files[i], target)) undo.push(() => fs.unlinkSync(target));
-      else move(saved(i), target);
+    action((i, target, renamed) => {
+      const name = path.basename(files[i]);
+      if (name.includes('@') && name.toLowerCase().endsWith('.svg')) {
+        const item = { file: saved(i), base: name.split('@', 1)[0] };
+        writeVariant(target, item, renamed);
+        undo.push(() => fs.unlinkSync(target));
+      } else move(saved(i), target);
     });
   } catch (err) {
     for (const restore of undo.reverse()) restore();
@@ -401,16 +456,19 @@ function stageFiles(dir, files, action) {
 // A picture, its variants and both sets of clips travel together.
 function copyPicture(source, target, files, finish) {
   const undo = [];
-  function copy(from, to) {
-    if (!copyLinkedVariant(from, from, to)) fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
+  function copy(from, to, item) {
+    if (item && item.suffix.toLowerCase().endsWith('.svg')) {
+      writeVariant(to, item);
+    } else fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
     undo.push(() => fs.unlinkSync(to));
   }
   try {
-    for (const { kind, suffix, file } of files.values()) {
+    for (const item of files.values()) {
+      const { kind, suffix, file } = item;
       const dir = path.join(path.dirname(target), kind);
       if (fs.mkdirSync(dir, { recursive: true })) undo.push(() => fs.rmdirSync(dir));
       if (!isContainedDir(path.dirname(target), kind)) throw new Error(`Invalid ${kind} folder`);
-      copy(file, path.join(dir, stem(target) + suffix));
+      copy(file, path.join(dir, stem(target) + suffix), item);
     }
     copy(source, target);
     return finish();
@@ -451,17 +509,17 @@ function changeWallpaper(slug, mode, action, name) {
     const image = { name, size: fs.statSync(file).size };
     // Hide the removed files until the newly exposed shared picture is renumbered.
     const dir = path.dirname(file);
-    const paired = companions(file, root);
+    const paired = companions(file, root, mode);
     const others = ['', 'light', 'dark'].map(sub => path.join(root, sub)).filter(folder =>
       listImages(folder).some(item => path.join(folder, item.name) !== file && stem(item.name) === stem(file)));
     const removed = [file];
     for (const item of paired.values()) {
-      if (item.dir === root ? !others.length : !others.includes(dir)) removed.push(item.file);
+      if (item.dir === root ? !others.length : !others.includes(item.dir)) removed.push(item.file);
     }
     const remove = () => stageFiles(dir, removed, () => {
       orderWallpapers(slug, listWallpapers(slug, mode).map(i => i.name));
     });
-    if (candidates.some(candidate => samePicture(slug, candidate, image))) return remove();
+    if (candidates.some(candidate => samePicture(slug, candidate, image, mode))) return remove();
     const used = new Set(candidates.map(item => stem(item.name)));
     const base = baseName(name);
     let next = base;
