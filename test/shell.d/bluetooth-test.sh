@@ -75,7 +75,8 @@ assertDeepEqual(arrayLikeLists.discovered.map(bluetooth.deviceLabel), ['Gamepad'
 
 const scan = (devices, expanded = {}) => bluetooth.discoveryRows(devices, expanded, '')
   .map((dev, indexInSection) => ({ dev, section: 'discovered', indexInSection }))
-const hold = (shown, rows) => bluetooth.heldOrder(shown, new Map(rows.map(row => [bluetooth.rowKey(row.dev), row])))
+const display = (shown, rows) => bluetooth.displayRows(new Map(rows.map(row => [bluetooth.rowKey(row.dev), row])), shown)
+const hold = (shown, rows) => display(shown, rows).scroll
 const keys = rows => rows.map(row => bluetooth.rowKey(row.dev))
 const nearby = [{ name: 'Gamepad', address: 'g1' }, { name: 'Gamepad', address: 'g2' }, { name: 'Keyboard', address: 'k' }]
 const shown = scan(nearby)
@@ -91,10 +92,19 @@ assertDeepEqual(keys(hold(opened, late)), ['group:Gamepad', 'g1', 'g2', 'k', 'g0
 const single = scan(nearby.slice(1))
 assertDeepEqual(keys(hold(single, shown)), keys(shown), 'bluetooth keeps the slot when a second device forms a group')
 assertDeepEqual(keys(hold(shown, single)), keys(single), 'bluetooth keeps the slot when a group dissolves')
-assertEqual(bluetooth.cursorRow([], arrived, 'k', 1).indexInSection, 0, 'bluetooth Down follows the appended row to its live index')
+assertEqual(bluetooth.cursorRow({ connected: [], scroll: arrived }, 'k', 1).indexInSection, 0, 'bluetooth Down follows the appended row to its live index')
 const paired = hold(shown, [{ ...shown[1], section: 'known', indexInSection: 0 }, shown[0]])
 assertEqual(paired[1].displaySection, 'discovered', 'bluetooth pairing does not insert a heading under the pointer')
-assertEqual(bluetooth.cursorRow([], paired, 'group:Gamepad', 1).section, 'known', 'bluetooth actions follow the paired device into its live section')
+assertEqual(bluetooth.cursorRow({ connected: [], scroll: paired }, 'group:Gamepad', 1).section, 'known', 'bluetooth actions follow the paired device into its live section')
+const headphones = { dev: { address: 'h', connected: true }, section: 'connected', indexInSection: 1 }
+const keyboard = { dev: { address: 'k', connected: true }, section: 'connected', indexInSection: 0 }
+const live = [keyboard, headphones, shown[0]]
+const pinned = display(paired, live)
+assertDeepEqual(keys(pinned.scroll), keys(shown), 'bluetooth keeps a connected device in the hovered list')
+assertDeepEqual(keys(pinned.connected), ['h'], 'bluetooth does not duplicate a held row above the list')
+assertEqual(bluetooth.cursorRow(pinned, 'h', 1).dev.groupKey, 'group:Gamepad', 'bluetooth Down skips the held device in Connected')
+assertEqual(bluetooth.cursorRow(pinned, 'group:Gamepad', 1), pinned.scroll[1], 'bluetooth Down reaches the live connected row in place')
+assertDeepEqual(keys(display([], live).connected), ['k', 'h'], 'bluetooth restores Connected when the pointer leaves')
 
 assertDeepEqual(
   bluetooth.deviceRow({ name: 'Deadbeef', address: '1', connected: false }),

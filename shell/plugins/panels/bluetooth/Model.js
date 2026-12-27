@@ -161,7 +161,7 @@ function discoveryRows(devices, expanded, selectedKey) {
 }
 
 // Keep display sections steady as well as keys. Actions still use the live section and index.
-function heldOrder(shown, rowsByKey) {
+function displayRows(rowsByKey, held) {
   var remaining = new Map(rowsByKey)
   var rows = []
   function place(key, section) {
@@ -171,7 +171,7 @@ function heldOrder(shown, rowsByKey) {
     rows.push(Object.assign({}, row, { displaySection: section }))
   }
 
-  shown.forEach(function (previous) {
+  held.forEach(function (previous) {
     var dev = previous.dev
     var key = rowKey(dev)
     var section = previous.displaySection || previous.section
@@ -189,13 +189,17 @@ function heldOrder(shown, rowsByKey) {
       if (group && group.dev.memberKeys.includes(key)) place(group.dev.groupKey, section)
     }
   })
-  return rows.concat(Array.from(remaining.values()))
+  // Only devices without a held slot move to the separate Connected list.
+  var connected = []
+  remaining.forEach(function (row) {
+    if (row.section === "connected") connected.push(row)
+    else rows.push(row)
+  })
+  return { connected: connected, scroll: rows }
 }
 
-function cursorRow(connected, shown, key, delta) {
-  var rows = connected.map(function (dev, index) {
-    return { dev: dev, section: "connected", indexInSection: index }
-  }).concat(shown)
+function cursorRow(shown, key, delta) {
+  var rows = shown.connected.concat(shown.scroll)
   var index = rows.findIndex(function (row) { return rowKey(row.dev) === key }) + delta
   return index < 0 ? { section: "header", indexInSection: 0 } : rows[index]
 }
@@ -254,7 +258,7 @@ if (typeof module !== "undefined") {
     deviceLists: deviceLists,
     discoveryRows: discoveryRows,
     rowKey: rowKey,
-    heldOrder: heldOrder,
+    displayRows: displayRows,
     cursorRow: cursorRow,
     cloneMap: cloneMap,
     pendingAction: pendingAction,
