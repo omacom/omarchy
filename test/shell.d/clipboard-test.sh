@@ -1145,7 +1145,7 @@ for paste_mode in universal shift-insert typing file; do
   [[ $(<"$event_log") == $'eval:focus\n'"$pasted" ]] ||
     fail "clipboard $paste_mode paste reaches the refocused origin" "$(<"$event_log")"
 
-  for overlay in omarchy-menu omarchy-emojis omarchy-clipboard unreadable empty; do
+  for overlay in omarchy-menu omarchy-emojis omarchy-clipboard omarchy-dock-apps omarchy-polkit unreadable empty; do
     reset_clip_state
     env "${clip_env[@]}" HYPR_OVERLAY_AFTER_FOCUS="$overlay" "${paste_command[@]}"
     [[ -s $TMPDIR/copied-text && $(<"$event_log") == "eval:focus" ]] ||

@@ -47,7 +47,13 @@ overlays_closed() {
   local layers
 
   layers=$(hyprctl layers -j 2>/dev/null) || return 1
-  jq -e 'all(.. | objects; .namespace? | IN("omarchy-menu", "omarchy-emojis", "omarchy-clipboard") | not)' <<<"$layers" >/dev/null 2>&1
+  jq -e 'all(.. | objects; .namespace? | IN(
+    "omarchy-menu", "omarchy-emojis", "omarchy-clipboard", "omarchy-dock-apps",
+    "omarchy-image-selector", "omarchy-keyboard-panel", "omarchy-reminders",
+    "omarchy-polkit", "omarchy-fingerprint", "omarchy-disk-lock", "omarchy-recovery-key",
+    "omarchy-network-qr", "omarchy-network-speedtest", "omarchy-disk-speedtest",
+    "omarchy-lock-preview", "omarchy-shutdown"
+  ) | not)' <<<"$layers" >/dev/null 2>&1
 }
 
 wait_for_overlay_close() {
