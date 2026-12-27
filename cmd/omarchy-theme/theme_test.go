@@ -1398,8 +1398,6 @@ func TestSetIconsAtomicPublishAndLinks(t *testing.T) {
 	}
 }
 
-// Regression test for recheck #1: failed Alacritty palette extraction returns an
-// error and aborts publication before swapping currentTheme.
 func TestIncompleteAlacrittyPaletteStillApplies(t *testing.T) {
 	tmp := t.TempDir()
 	home := filepath.Join(tmp, "home")
@@ -1947,6 +1945,7 @@ func TestResolveESPAndWriteCredentials(t *testing.T) {
 }
 
 func TestStagedBackgroundSelectionAndVideoSnapshots(t *testing.T) {
+	t.Setenv("OMARCHY_THEME_KEEP_BACKGROUND", "")
 	tmp := t.TempDir()
 	home := filepath.Join(tmp, "home")
 	t.Setenv("HOME", home)
