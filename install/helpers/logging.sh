@@ -55,6 +55,7 @@ omarchy_leaf_platform() {
       hardware/asus-rog.sh | \
       hardware/framework16.sh | \
       hardware/framework/qmk-hid.sh | \
+      hardware/framework/fix-framework13-acad-uevent.sh | \
       hardware/surface.sh | \
       hardware/asus/fix-asus-ptl-display-backlight.sh | \
       hardware/asus/fix-asus-ptl-b9406-display.sh | \

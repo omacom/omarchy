@@ -1,0 +1,6 @@
+# Framework Laptop 13: ACAD/online can transiently bounce for ~50-103 ms across
+# the udev -> upowerd sysfs read window during USB-C plug/unplug without
+# emitting another ACAD uevent, leaving UPower's line_power_ACAD latched to the
+# stale state. BAT1 emits a change uevent ~0.8-1.0 s later (well after ACAD
+# settles), so re-emitting ACAD's change uevent here recovers UPower.
+ACTION=="change", SUBSYSTEM=="power_supply", KERNEL=="BAT1", TEST=="/sys/class/power_supply/ACAD/uevent", ATTR{[power_supply/ACAD]uevent}="change"
