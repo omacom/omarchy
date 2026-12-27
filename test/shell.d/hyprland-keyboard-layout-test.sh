@@ -4,6 +4,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 
 require_command lua
 require_command xkbcli
+require_command jq
 
 resolved_input_for() {
   local module="$1"
@@ -360,6 +361,11 @@ run_switch() {
     omarchy-keyboard-switch "$@"
 }
 
+alt_shift_msg=$(jq -r '."keyboardSwitch.altShift"' "$ROOT/default/i18n/en/cli.json")
+override_msg=$(jq -r '."keyboardSwitch.override"' "$ROOT/default/i18n/en/cli.json")
+[[ -n $alt_shift_msg && $alt_shift_msg != "null" ]] || fail "keyboardSwitch.altShift exists in en/cli.json"
+[[ -n $override_msg && $override_msg != "null" ]] || fail "keyboardSwitch.override exists in en/cli.json"
+
 [[ $(run_switch) == "default" ]] || fail "omarchy-keyboard-switch reports default when unset"
 pass "omarchy-keyboard-switch reports default when unset"
 
@@ -369,9 +375,9 @@ FAKE_KB_LAYOUT="us,ru" FAKE_KB_OPTIONS="omarchy:shift_caps_compose,grp:alt_shift
 [[ $(run_switch) == "alt-shift" ]] || fail "omarchy-keyboard-switch saves and reads alt-shift"
 [[ $(<"$switch_config/omarchy/keyboard-switch") == "alt-shift" ]] || fail "omarchy-keyboard-switch writes state under XDG_CONFIG_HOME"
 grep -qx 'reload' "$test_tmp/hyprctl.log" || fail "omarchy-keyboard-switch reloads Hyprland"
-grep -q 'Alt + Shift' "$test_tmp/notify.log" || fail "omarchy-keyboard-switch sends confirmation notification"
+grep -qF -- "$alt_shift_msg" "$test_tmp/notify.log" || fail "omarchy-keyboard-switch sends confirmation notification"
 grep -q -- '-u low' "$test_tmp/notify.log" || fail "omarchy-keyboard-switch uses low urgency for confirmation notification"
-! grep -q 'input\.lua' "$test_tmp/notify.log" || fail "omarchy-keyboard-switch does not warn when kb_options matches"
+! grep -qF -- "$override_msg" "$test_tmp/notify.log" || fail "omarchy-keyboard-switch does not warn when kb_options matches"
 pass "omarchy-keyboard-switch saves state, reloads Hyprland, and notifies"
 
 : >"$test_tmp/notify.log"
@@ -379,10 +385,10 @@ printf 'XKBLAYOUT=pl,ru\nXKBVARIANT=,\n' >"$switch_config/omarchy/keyboard-layou
 FAKE_KB_LAYOUT="pl,ru" FAKE_KB_OPTIONS="omarchy:shift_caps_compose,grp:alt_altgr_toggle" run_switch both-alts
 [[ $(<"$switch_config/omarchy/keyboard-switch") == "both-alts-altgr" ]] || fail "omarchy-keyboard-switch both-alts persists both-alts-altgr for AltGr layouts (pl,ru)"
 [[ $(run_switch) == "both-alts" ]] || fail "omarchy-keyboard-switch getter maps both-alts-altgr back to both-alts"
-! grep -q 'input\.lua' "$test_tmp/notify.log" || fail "omarchy-keyboard-switch does not warn when grp:alt_altgr_toggle matches both-alts-altgr"
+! grep -qF -- "$override_msg" "$test_tmp/notify.log" || fail "omarchy-keyboard-switch does not warn when grp:alt_altgr_toggle matches both-alts-altgr"
 : >"$test_tmp/notify.log"
 FAKE_KB_LAYOUT="pl,ru" FAKE_KB_OPTIONS="omarchy:shift_caps_compose,grp:alts_toggle" run_switch both-alts
-grep -q 'input\.lua' "$test_tmp/notify.log" || fail "omarchy-keyboard-switch warns when both-alts-altgr is overridden by grp:alts_toggle"
+grep -qF -- "$override_msg" "$test_tmp/notify.log" || fail "omarchy-keyboard-switch warns when both-alts-altgr is overridden by grp:alts_toggle"
 pass "omarchy-keyboard-switch resolves both-alts to both-alts-altgr on AltGr layouts"
 
 : >"$test_tmp/notify.log"
@@ -390,7 +396,7 @@ printf 'XKBLAYOUT=us,ru\nXKBVARIANT=,\n' >"$switch_config/omarchy/keyboard-layou
 FAKE_KB_LAYOUT="us,ru" FAKE_KB_OPTIONS="omarchy:shift_caps_compose,grp:alts_toggle" run_switch both-alts
 [[ $(<"$switch_config/omarchy/keyboard-switch") == "both-alts" ]] || fail "omarchy-keyboard-switch both-alts persists both-alts for plain us,ru"
 [[ $(run_switch) == "both-alts" ]] || fail "omarchy-keyboard-switch getter prints both-alts"
-! grep -q 'input\.lua' "$test_tmp/notify.log" || fail "omarchy-keyboard-switch does not warn when grp:alts_toggle matches both-alts"
+! grep -qF -- "$override_msg" "$test_tmp/notify.log" || fail "omarchy-keyboard-switch does not warn when grp:alts_toggle matches both-alts"
 pass "omarchy-keyboard-switch resolves both-alts to both-alts on plain us,ru"
 
 mkdir -p "$switch_config/fcitx5"
@@ -403,7 +409,7 @@ pass "omarchy-keyboard-switch detects AltGr layouts in Fcitx5 profile"
 
 : >"$test_tmp/notify.log"
 FAKE_KB_LAYOUT="us,ru" FAKE_KB_OPTIONS="omarchy:shift_caps_compose,grp:alts_toggle" run_switch ctrl-shift
-grep -q 'input\.lua' "$test_tmp/notify.log" || fail "omarchy-keyboard-switch warns when personal kb_options overrides the choice"
+grep -qF -- "$override_msg" "$test_tmp/notify.log" || fail "omarchy-keyboard-switch warns when personal kb_options overrides the choice"
 ! grep -q -- '-u low' "$test_tmp/notify.log" || fail "omarchy-keyboard-switch keeps normal urgency for override warning"
 pass "omarchy-keyboard-switch warns when personal kb_options overrides the choice"
 
@@ -428,6 +434,6 @@ fi
 pass "omarchy-keyboard-switch rejects unknown modes, internal values, and extra arguments"
 
 # Verify typing_setup.py keeps both-alts in sync with AltGr when layouts change.
-typing_checks_out=$(OMARCHY_PATH="$ROOT" python3 "$ROOT/test/shell.d/typing-setup-checks.py" 2>&1) ||
+typing_checks_out=$(OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" python3 "$ROOT/test/shell.d/typing-setup-checks.py" 2>&1) ||
   fail "typing_setup.py unit checks pass" "$typing_checks_out"
 pass "typing_setup.py unit checks pass"

@@ -248,9 +248,11 @@ class TypingSetupTest(unittest.TestCase):
       switch_path.parent.mkdir(parents=True)
       switch_path.write_text("both-alts\n")
       before = ("Default", "us", [["keyboard-us", ""]])
+      expected_override = json.loads((ROOT / "default/i18n/en/cli.json").read_text())["input.keyboardLayoutOverride"]
       with patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}), patch.object(typing.setup, "live_group", return_value=before), patch.object(typing.setup, "run", return_value=""), patch.object(typing, "keyboard_selection", return_value=["us"]):
-        with self.assertRaisesRegex(RuntimeError, "override"):
+        with self.assertRaises(RuntimeError) as ctx:
           typing.save_keyboard(["pl", "ru"])
+      self.assertEqual(str(ctx.exception), expected_override)
       self.assertEqual(switch_path.read_text(), "both-alts\n")
 
   def test_other_fcitx_group_altgr_is_preserved_when_saving_keyboard_or_inputs(self):
