@@ -55,9 +55,16 @@ local function cover(side, bottom)
 
   hl.workspace_rule({
     workspace = CONSOLE,
-    -- Keep the console off dwindle so the global single_window_aspect_ratio
-    -- toggle cannot clamp the single-window 2:1 panel into a square.
-    layout = "master",
+    -- Keep the console on the scrolling layout so the global
+    -- single_window_aspect_ratio toggle cannot clamp the single-window 2:1
+    -- panel into a square. Hyprland 0.57.2 applies that clamp in the shared
+    -- target layer, not in dwindle: any layout that leaves a window's visual
+    -- box empty (dwindle, master) gets its lone tiled window boxed to the
+    -- configured ratio. Scrolling is the one built-in layout that writes its
+    -- own visual box, which skips the clamp, and its
+    -- scrolling:fullscreen_on_one_column (on by default) still spreads a lone
+    -- window across the panel the gaps shape.
+    layout = "scrolling",
     gaps_in = 0,
     gaps_out = { top = 0, right = side, bottom = bottom, left = side },
 
