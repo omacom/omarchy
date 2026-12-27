@@ -34,6 +34,7 @@ QtObject {
   id: root
 
   property int cornerRadius: 0
+  property real cornerRoundingPower: 2
   property int gapsOut: 5
   // Hyprland's general:gaps_out per side, unhalved: a floating bar's default
   // margin, so the bar lines up with the windows.
@@ -284,9 +285,20 @@ QtObject {
   //
   // `fontFamily` defaults to "monospace" so the bar and every qs.Ui
   // component follows the fontconfig alias `omarchy-font-set` writes.
-  // Themes can override per-token via [font] in shell.toml, but the
-  // family stays system-wide.
+  // Themes can override per-token via [font] in shell.toml. `family` there
+  // sets the shell's own lettering, and leaves the terminal's font alone.
   property string fontFamily: "monospace"
+
+  // Fonts a theme brings in its fonts folder: `file` in [font], which `family`
+  // names, and `icon-file` in [bar], with drawings of its own for the bar's icons.
+  property FontLoader themeFont: FontLoader {}
+  property FontLoader themeIcons: FontLoader {}
+
+  // omarchy-theme-set names the folder. Only a file in it is loaded.
+  function themeFontUrl(folder, file) {
+    if (!/^fonts-[0-9a-f]+$/.test(String(folder)) || !/^[^\/]+\.(ttf|otf|ttc)$/i.test(String(file))) return ""
+    return "file://" + Quickshell.env("HOME") + "/.local/state/omarchy/current/theme/" + folder + "/" + encodeURIComponent(file)
+  }
 
   // The concrete family `monospace` resolves to right now, e.g.
   // "JetBrainsMono Nerd Font". Bind `font.family` to `fontFamily` (so the
@@ -367,6 +379,8 @@ QtObject {
     readonly property string family: root.fontFamily
     readonly property string resolvedFamily: root.resolvedFontFamily
     readonly property string menuFamily: root.menuFontFamily
+    // Notifications read as prose, in a theme with no lettering of its own.
+    readonly property string proseFamily: root.fontFamily === "monospace" ? "Liberation Sans" : root.fontFamily
     readonly property int baseSize: root.fontBaseSize
 
     readonly property int caption:      root.fontToken("caption",       root.fontPx(0.833))   // 10
@@ -405,6 +419,7 @@ QtObject {
     readonly property int iconSlot:       root.barToken("icon-slot",       27)
     readonly property int iconCanvas:     root.barToken("icon-canvas",     16)
     readonly property int iconFont:       root.barToken("icon-font",       13)
+    readonly property string iconFamily:  root.themeIcons.status === FontLoader.Ready ? root.themeIcons.name : ""
     readonly property int iconSize:       Math.min(iconCanvas, root.barToken("icon-size", 12))
     readonly property int statusSlot:     root.barToken("status-slot",     21)
   }
@@ -462,6 +477,11 @@ QtObject {
     }
   }
 
+  function applyRoundingPowerOption(json) {
+    if (json && typeof json.float === "number" && isFinite(json.float))
+      cornerRoundingPower = Math.max(1, Math.min(json.float, 10))
+  }
+
   function applyGapsOutJson(raw) {
     try {
       applyGapsOutOption(JSON.parse(raw || "{}"))
@@ -478,6 +498,7 @@ QtObject {
       try {
         var json = JSON.parse(chunk)
         if (json.option === "decoration:rounding") applyRoundingOption(json)
+        else if (json.option === "decoration:rounding_power") applyRoundingPowerOption(json)
         else if (json.option === "general:gaps_out") applyGapsOutOption(json)
         else if (json.option === "animations:enabled") root.hyprlandReduceMotion = json.bool === false
       } catch (e) {
@@ -495,6 +516,9 @@ QtObject {
     var styleOut = {}
     var spacingOut = {}
     var nextBase = 12
+    var nextFamily = "monospace"
+    var nextFontFile = ""
+    var nextIconFile = ""
     var nextSpacingScale = 1.0
     var nextSpacingScaleWithFont = true
     var nextBarScaleWithFont = true
@@ -505,13 +529,19 @@ QtObject {
       var section = fullKey.substr(0, dot)
       var key = fullKey.substr(dot + 1)
       var raw = v[fullKey]
-      if (section === "font") {
+      if (section === "font" && key === "family") {
+        nextFamily = String(raw)
+      } else if (section === "font" && key === "file") {
+        nextFontFile = themeFontUrl(v["fonts.folder"], raw)
+      } else if (section === "font") {
         var ival = parseInt(raw, 10)
         if (!isFinite(ival)) continue
         if (key === "base-size") nextBase = ival
         else fontOut[key] = ival
       } else if (section === "bar") {
-        if (key === "scale-with-font") {
+        if (key === "icon-file") {
+          nextIconFile = themeFontUrl(v["fonts.folder"], raw)
+        } else if (key === "scale-with-font") {
           nextBarScaleWithFont = boolToken(raw, nextBarScaleWithFont)
         } else if (key === "margin") {
           // Kept verbatim: the width spec is a list as often as a number.
@@ -545,6 +575,9 @@ QtObject {
     spacingScale = nextSpacingScale
     spacingScaleWithFont = nextSpacingScaleWithFont
     fontBaseSize = nextBase
+    themeFont.source = nextFontFile
+    themeIcons.source = nextIconFile
+    fontFamily = nextFamily
     fontOverrides = fontOut
     barOverrides = barOut
     barScaleWithFont = nextBarScaleWithFont
@@ -554,15 +587,16 @@ QtObject {
 
   property Process hyprctlProc: Process {
     id: hyprctlProc
-    command: ["hyprctl", "-j", "--batch", "getoption decoration:rounding ; getoption general:gaps_out ; getoption animations:enabled"]
+    command: ["hyprctl", "-j", "--batch", "getoption decoration:rounding ; getoption decoration:rounding_power ; getoption general:gaps_out ; getoption animations:enabled"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.applyBatchOptionsJson(text)
     }
     onExited: {
+      // Deferred: the process still reports running while it signals exit.
       if (root.refreshPending) {
         root.refreshPending = false
-        running = true
+        Qt.callLater(root.refresh)
       }
     }
   }
@@ -600,7 +634,7 @@ QtObject {
     onExited: {
       if (root.fontResolvePending) {
         root.fontResolvePending = false
-        running = true
+        Qt.callLater(root.resolveFontFamily)
       }
     }
   }
