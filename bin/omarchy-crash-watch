@@ -28,8 +28,49 @@ readonly dedupe_seconds=${OMARCHY_CRASH_DEDUPE_SECONDS:-60}
 # process) often trap and dump core right afterward.
 readonly oom_grace_seconds=${OMARCHY_OOM_CRASH_GRACE_SECONDS:-15}
 
+# Validate an extended regex once at startup so a broken or empty-matching
+# override (such as "[" or "foo|") logs once and fails open rather than
+# spamming stderr or silently suppressing every crash.
+valid_regex() {
+  local name=$1 pattern=$2 rc
+
+  [[ -z $pattern ]] && return 0
+  [[ "" =~ $pattern ]] 2>/dev/null
+  rc=$?
+  if (( rc == 2 )); then
+    printf 'omarchy-crash-watch: ignoring invalid regex in %s\n' "$name" >&2
+    return 1
+  fi
+  if (( rc == 0 )); then
+    printf 'omarchy-crash-watch: ignoring empty-matching regex in %s\n' "$name" >&2
+    return 1
+  fi
+  return 0
+}
+
 # Extended regex of process names never worth announcing.
-readonly ignore_pattern=${OMARCHY_CRASH_IGNORE:-}
+ignore_pattern=${OMARCHY_CRASH_IGNORE:-}
+valid_regex OMARCHY_CRASH_IGNORE "$ignore_pattern" || ignore_pattern=""
+readonly ignore_pattern
+
+# Extended regex of full executable paths (COREDUMP_EXE) never worth announcing.
+ignore_exe_pattern=${OMARCHY_CRASH_IGNORE_EXE:-}
+valid_regex OMARCHY_CRASH_IGNORE_EXE "$ignore_exe_pattern" || ignore_exe_pattern=""
+readonly ignore_exe_pattern
+
+# Extended regex of systemd slices (from COREDUMP_CGROUP / COREDUMP_SLICE)
+# never worth announcing, e.g. '^app-t3code-agents\.slice$'.
+ignore_slice_pattern=${OMARCHY_CRASH_IGNORE_SLICE:-}
+valid_regex OMARCHY_CRASH_IGNORE_SLICE "$ignore_slice_pattern" || ignore_slice_pattern=""
+readonly ignore_slice_pattern
+
+# Opt-in filter (1 or true) for ephemeral build/test cache executables such as
+# Zig's .zig-cache or Cargo's target/debug/deps test runners.
+readonly default_test_cache_pattern='(/\.zig-cache/|/target/([^/]+/)?(debug|release)/deps/|/\.cache/go-build/|/go-build[0-9]+/|/node_modules/\.cache/|/\.pytest_cache/)'
+readonly ignore_test_cache=${OMARCHY_CRASH_IGNORE_TEST_CACHE:-}
+ignore_test_cache_pattern=${OMARCHY_CRASH_IGNORE_TEST_CACHE_PATTERN:-$default_test_cache_pattern}
+valid_regex OMARCHY_CRASH_IGNORE_TEST_CACHE_PATTERN "$ignore_test_cache_pattern" || ignore_test_cache_pattern=""
+readonly ignore_test_cache_pattern
 
 declare -A last_notified
 declare -A last_oom_notified
@@ -88,6 +129,47 @@ oom_app_name() {
 recent_oom() {
   local t=$1
   (( last_oom_at && t >= last_oom_at - 1 && t - last_oom_at <= oom_grace_seconds ))
+}
+
+cgroup_matches_slice() {
+  local cgroup=$1 slice=$2 pattern=$3 segment has_cgroup_slice=0
+  local -a segments=()
+
+  if [[ $cgroup == /* ]]; then
+    IFS='/' read -ra segments <<<"$cgroup"
+    for segment in "${segments[@]}"; do
+      [[ $segment == *.slice ]] || continue
+      has_cgroup_slice=1
+      [[ $segment =~ $pattern ]] && return 0
+    done
+  fi
+
+  (( !has_cgroup_slice )) && [[ $slice != "-" && $slice == *.slice && $slice =~ $pattern ]]
+}
+
+crash_ignored() {
+  local name=$1 exe=$2 cgroup=$3 slice=$4
+
+  [[ -n $ignore_pattern && $name =~ $ignore_pattern ]] && return 0
+
+  # Never announce our own machinery, or it notifies about itself.
+  [[ $name == omarchy-crash-* || $name == omarchy-agent-* ]] && return 0
+
+  if [[ $exe == /* ]]; then
+    [[ -n $ignore_exe_pattern && $exe =~ $ignore_exe_pattern ]] && return 0
+    if [[ $ignore_test_cache == "1" || $ignore_test_cache == "true" ]]; then
+      [[ -n $ignore_test_cache_pattern && $exe =~ $ignore_test_cache_pattern ]] && return 0
+    fi
+  fi
+
+  [[ -n $ignore_slice_pattern ]] && cgroup_matches_slice "$cgroup" "$slice" "$ignore_slice_pattern" && return 0
+
+  # Muted at the end of a diagnosis, when the user was offered it and said
+  # yes. A flag per program rather than one list, so omarchy-crash-mute can
+  # lift one without reading, rewriting and re-parsing the rest.
+  omarchy-toggle-enabled "crash-ignore/$name" && return 0
+
+  return 1
 }
 
 announce_crash() {
@@ -162,7 +244,7 @@ journalctl -f -n 0 -o json \
     # A dash for a field that is empty, missing, or non-string (journalctl
     # emits non-UTF-8 values as byte arrays): tab is IFS whitespace, so an
     # empty field collapses into the next delimiter and shifts fields along.
-    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us < <(
+    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us coredump_cgroup coredump_slice < <(
       jq -r 'def field:
                if type == "string" and . != "" then
                  gsub("[\t\r\n]"; "") | if . == "" then "-" else . end
@@ -176,7 +258,9 @@ journalctl -f -n 0 -o json \
               (.COREDUMP_SIGNAL_NAME | field),
               (.USER_UNIT | field),
               (.__REALTIME_TIMESTAMP | field),
-              (.COREDUMP_TIMESTAMP | field)] | join("\t")' <<<"$entry" 2>/dev/null
+              (.COREDUMP_TIMESTAMP | field),
+              (.COREDUMP_CGROUP | field),
+              (.COREDUMP_SLICE | field)] | join("\t")' <<<"$entry" 2>/dev/null
     )
 
     # Only this user's events; a daemon dying is a sysadmin's problem.
@@ -237,15 +321,7 @@ journalctl -f -n 0 -o json \
     # the crash recorded no name at all.
     [[ -n $name && $name != "-" && $name != "." && $name != ".." ]] || name=unknown
 
-    [[ -n $ignore_pattern && $name =~ $ignore_pattern ]] && continue
-
-    # Never announce our own machinery, or it notifies about itself.
-    [[ $name == omarchy-crash-* || $name == omarchy-agent-* ]] && continue
-
-    # Muted at the end of a diagnosis, when the user was offered it and said
-    # yes. A flag per program rather than one list, so omarchy-crash-mute can
-    # lift one without reading, rewriting and re-parsing the rest.
-    omarchy-toggle-enabled "crash-ignore/$name" && continue
+    crash_ignored "$name" "$exe" "$coredump_cgroup" "$coredump_slice" && continue
 
     (((now - ${last_notified[$name]:-0}) < dedupe_seconds)) && continue
 
