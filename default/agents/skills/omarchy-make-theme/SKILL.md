@@ -1,7 +1,7 @@
 ---
 name: omarchy-make-theme
 description: >
-  Make a new Omarchy theme from a look, mood, or inspiration: a colors.toml palette that every app's colors are generated from, and two to four wallpapers downloaded (never drawn), in ~/.config/omarchy/themes/<slug>/, checked with omarchy agent look theme and then applied. Also covers what a theme shared as a git repo may ship. Use when asked to make, create, or design a theme or color scheme. Switching to, tweaking, or forking an existing theme, backgrounds for one, and fonts belong to the omarchy skill. Triggers: make a theme, new theme, custom theme, color scheme, palette, theme inspired by, publish a theme.
+  Make a new Omarchy theme from a look, mood, or inspiration: a colors.toml palette that every app's colors are generated from, and two to four wallpapers downloaded (never drawn), in ~/.config/omarchy/themes/<slug>/, checked with omarchy agent look theme and then applied. Or a full theme in one theme.toml: light and dark, windows, animations, terminals, menu, cursors, and logos. Also covers what a theme shared as a git repo may ship. Use when asked to make, create, or design a theme or color scheme. Switching to, tweaking, or forking an existing theme, backgrounds for one, and fonts belong to the omarchy skill. Triggers: make a theme, new theme, custom theme, color scheme, palette, theme inspired by, publish a theme.
 ---
 
 # Making an Omarchy Theme
@@ -32,6 +32,23 @@ A theme is a directory in `~/.config/omarchy/themes/<slug>/` (the slug becomes t
 3. Look at the result before calling it done. `omarchy agent look theme ~/.config/omarchy/themes/<slug>` draws the theme as a desktop (the first background, the bar, a terminal and a window in its colors) without applying it, checks the palette's keys and contrast and the backgrounds' size, and prints the image's path. Open the image, fix every problem it lists and any color that clashes with the background, and run it again until it's clean.
 4. When done with the theme, run `omarchy theme set "Name of new theme"`.
 
+## A Full Theme
+
+Colors and wallpapers are enough for most themes. When asked for a full theme, or for anything more than those two, put everything in one `theme.toml`, which takes the place of `colors.toml` and of every other config file. "One `theme.toml`" in `$OMARCHY_PATH/docs/theming.md` lists each section and what it takes; read it first. To grow an existing theme, move its palette into `[colors]`, or `[dark.colors]` and `[light.colors]`, carry over what its other files set, and delete the ones that are fully carried over. Omarchy stops using a theme's own `kitty.conf`, `hyprland.lua`, and the like once it has a `theme.toml`, so when one sets something `theme.toml` can't hold, such as fonts or key bindings, say what would be lost and ask before converting.
+
+A full theme has all of these, and asked for one of them, add only that one:
+
+- `[theme]` with a `name`, a `description` and the `mode` to start in.
+- `[dark.colors]` and `[light.colors]`, each a whole palette, with at least one wallpaper each in `backgrounds/dark/` and `backgrounds/light/`. The light one is the same idea by day, not the dark one inverted. Everything else refers to colors by name (`"accent magenta 45deg"`), so it follows the mode, and `[light.*]` changes only what has to differ, such as softer shadows.
+- `[hyprland]` with gaps, borders and corners, `[hyprland.blur]`, `[hyprland.shadow]`, and `[hyprland.animations]` for at least `windows`, `workspaces`, `layers` and `fade`. Leave `layout` out unless asked: it changes how the desktop works, not how it looks.
+- `[terminal]` with an `opacity` text stays readable at, 0.85 or more, and `blur`.
+- `[shell.menu]`, `[shell.popups]`, `[shell.notifications]`, `[shell.tooltip]`, `[shell.lock]` and `[shell.polkit]`, with the same border, fill and shadow so they read as one family. `selected_text` has to stand out on `selected_background`.
+- `[cursors]` with a `name` from `omarchy cursors list` that suits it.
+- `[branding]` with a `logo.svg` you write for the theme: one bold shape on a transparent background, as it is redrawn in text. `about` and `screensaver` can share it.
+- `[keyboard]` and `[browser]` with a `color` each.
+
+Pick two or three ideas and carry them through, such as cut corners with a thin copper border: a theme with every effect turned up is hard to live with. Then look at both modes, with `--mode dark` and `--mode light`. That also reports any setting that doesn't work. The picture shows only colors and the wallpaper.
+
 ## What a Theme Installed From a Repo May Not Contain
 
 A theme the user wrote by hand in `~/.config/omarchy/themes` is unrestricted, as
@@ -45,5 +62,14 @@ through `$OMARCHY_PATH/default/themed/*.tpl`, and named on stderr.
 
 Everything else a cloned theme ships is kept, including `btop.theme`,
 `chromium.theme`, `helix.toml`, `keyboard.rgb` and `shell.toml`.
+A theme meant for sharing sets its other looks (gaps, corners, shadows,
+animations, terminal translucency, the shell) in a `theme.toml`, which can also
+hold a light and a dark palette and then replaces `colors.toml` and all of these.
+`$OMARCHY_PATH/docs/theming.md` lists every key.
+
+Any theme may also bring its own `icons/`, `cursors/`, `screensaver/` and `fonts/`, when
+asked for: `$OMARCHY_PATH/docs/theming.md` and `docs/screensavers.md` say what
+goes in each. None of them holds code, so a cloned theme keeps them.
+
 Omarchy tells a cloned theme from the user's own by the `.git` directory a clone
 leaves behind.
