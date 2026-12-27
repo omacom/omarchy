@@ -31,6 +31,13 @@ pass "omarchy-vm dispatches to omamox and diagnoses missing installs cleanly"
 # 2. shell/plugins/panels/vm/Model.js status parsing and formatting.
 node - "$ROOT/shell/plugins/panels/vm/Model.js" <<'NODE'
 const m = require(process.argv[2]);
+const service = require('fs').readFileSync(process.env.ROOT + '/shell/plugins/panels/vm/Service.qml', 'utf8');
+const root = { _pendingOpenArgs: null, refresh() {} };
+const ctx = { root, checkedInstall: false };
+require('vm').runInNewContext(service.match(/function openApp\([^)]*\) \{[\s\S]*?\n  \}/)[0], ctx);
+if (!ctx.openApp(['--new']) || ctx.openApp([]) || root._pendingOpenArgs[0] !== '--new') {
+  throw new Error('a second launch displaced the pending new VM request');
+}
 
 const meta = m.headerMeta(true, true, true, 1, 2, { memUsedBytes: 18 * 1024 ** 3, memTotalBytes: 64 * 1024 ** 3 });
 if (!meta.includes('1 running') || !meta.includes('18G / 64G')) {

@@ -187,18 +187,9 @@ Item {
     actionProcess.running = true
   }
 
-  function openApp(args) {
-    var extra = []
-    if (Array.isArray(args)) {
-      for (var i = 0; i < args.length; i++) {
-        var item = String(args[i] || "")
-        if (item !== "") extra.push(item)
-      }
-    } else if (typeof args === "string" && args !== "") {
-      extra.push(args)
-    }
-
+  function openApp(extra) {
     if (!checkedInstall) {
+      if (root._pendingOpenArgs !== null) return false
       root._pendingOpenArgs = extra
       root.refresh(true)
       return true
