@@ -560,7 +560,9 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
     // Factory Reset needs its whole name, in English or translated:
     // "reset" alone means Update > Config, not a factory reset.
     var factoryWords = ["factory", "reset"]
-    var strongTerm = terms.some(function(term) { return term.length >= 4 })
+    var strongTerm = terms.some(function(term) {
+      return factoryWords.indexOf(term) >= 0 || labelWords.indexOf(term) >= 0
+    })
     var coversWord = function(word) {
       return terms.some(function(term) {
         return word.indexOf(term) === 0 && (term.length >= 3 || term === word || strongTerm)
@@ -829,6 +831,10 @@ function searchRows(items, itemOrder, whenResults, checkedResults, disabledResul
       score = searchScore(folded, entry, needle)
     }
     literal = literal || !spelled
+    // Factory Reset is destructive and shares words with ordinary reset
+    // rows, so it ranks below them unless named in full.
+    if (entry.id === "remove.factory-reset" && needle !== "factory reset"
+        && needle !== text.label) score += SEARCH_TIER
 
     var byName = isApp && score > -3 * SEARCH_TIER && score < 10 * SEARCH_TIER
     var trades = byName ? "name" : spelled ? "loose" : score > 11 * SEARCH_TIER ? "weak" : ""
