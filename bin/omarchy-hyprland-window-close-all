@@ -11,6 +11,7 @@ for arg in "$@"; do
     *) echo "$usage" >&2; exit 1 ;;
   esac
 done
+(( $# <= 1 )) || { echo "$usage" >&2; exit 1; }
 
 clients=$(hyprctl clients -j) || exit 1
 

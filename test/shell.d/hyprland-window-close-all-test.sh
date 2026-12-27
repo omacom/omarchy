@@ -76,7 +76,7 @@ for args in "-h" "--help" "--wait --help"; do
 done
 pass "close-all prints usage for -h, --help, and --wait --help"
 
-for args in "--bogus-xyz extra1 extra2" "-- --help" "--wait --bogus"; do
+for args in "--bogus-xyz extra1 extra2" "-- --help" "--wait --bogus" "--wait --wait"; do
   read -r -a argv <<<"$args"
   status=0
   out=$(PATH="$mock_bin:$PATH" HYPRCTL_LOG="$reject_log" "$ROOT/bin/omarchy-hyprland-window-close-all" "${argv[@]}" 2>"$test_tmp/err") || status=$?
@@ -84,9 +84,9 @@ for args in "--bogus-xyz extra1 extra2" "-- --help" "--wait --bogus"; do
   [[ -z $out && $(cat "$test_tmp/err") == "Usage: omarchy-hyprland-window-close-all [--wait]" && ! -e $reject_log ]] ||
     fail "close-all ${argv[*]} prints usage error to stderr without touching Hyprland"
 done
-pass "close-all rejects unknown and extra arguments without touching Hyprland"
+pass "close-all rejects unknown, extra, and duplicate arguments without touching Hyprland"
 
-for args in "--bogus-xyz extra1 extra2" "-- --help"; do
+for args in "--bogus-xyz extra1 extra2" "-- --help" "--wait --wait"; do
   read -r -a argv <<<"$args"
   status=0
   out=$(PATH="$mock_bin:$PATH" HYPRCTL_LOG="$reject_log" "$ROOT/bin/omarchy" hyprland window close-all "${argv[@]}" 2>"$test_tmp/err") || status=$?
@@ -94,4 +94,4 @@ for args in "--bogus-xyz extra1 extra2" "-- --help"; do
   [[ -z $out && $(cat "$test_tmp/err") == "Usage: omarchy-hyprland-window-close-all [--wait]" && ! -e $reject_log ]] ||
     fail "omarchy hyprland window close-all ${argv[*]} prints usage error to stderr without touching Hyprland"
 done
-pass "omarchy router rejects unknown arguments and -- --help for close-all"
+pass "omarchy router rejects unknown arguments, -- --help, and duplicate --wait for close-all"
