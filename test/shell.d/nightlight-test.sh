@@ -83,6 +83,9 @@ nightlight_status() {
 [[ $(nightlight_status 4000 | jq -r .enabled) == "true" ]] || fail "nightlight status reports 4000K as enabled"
 pass "nightlight status reports 4000K as enabled"
 
+(( $(grep -cx 'hyprsunset temperature' "$HYPRCTL_LOG") == 1 )) || fail "nightlight status uses one temperature reading for both fields"
+pass "nightlight status uses one temperature reading for both fields"
+
 [[ $(nightlight_status 5999 | jq -r .enabled) == "true" ]] || fail "nightlight status reports warmer-than-identity values as enabled"
 pass "nightlight status reports warmer-than-identity values as enabled"
 

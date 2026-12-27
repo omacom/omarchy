@@ -17,9 +17,8 @@ current_temp() {
 # Off is the identity matrix, which leaves the temperature where it was, so
 # night light is a warm temperature with identity off.
 nightlight_on() {
-  local temp
+  local temp=${1-$(current_temp)}
 
-  temp=$(current_temp)
   [[ -n $temp ]] && (( 10#$temp < IDENTITY_TEMP )) &&
     [[ $(hyprctl hyprsunset identity get 2>/dev/null) != "true" ]]
 }
@@ -29,7 +28,7 @@ status_json() {
 
   temp=$(current_temp)
   [[ -n $temp ]] && temp_json=$((10#$temp))
-  nightlight_on && enabled=true
+  nightlight_on "$temp" && enabled=true
 
   printf '{"enabled":%s,"temperature":%s}\n' "$enabled" "$temp_json"
 }

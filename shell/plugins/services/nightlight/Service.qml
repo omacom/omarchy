@@ -27,7 +27,7 @@ Item {
 
   function setNightlight(value) {
     // hyprsunset keeps the temperature while identity is on.
-    root.temperature = nightTemperature
+    if (value) root.temperature = nightTemperature
     root.identity = !value
     root.stateLoaded = true
 
