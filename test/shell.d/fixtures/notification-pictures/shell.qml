@@ -58,13 +58,14 @@ ShellRoot {
     id: silenced
     command: ["bash", "-c",
       "printf '<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\"><rect width=\"64\" height=\"64\"/></svg>' >\"$1\"\n" +
-      // Listening before it sends, and done once it has deleted the file.
-      "exec 3< <(exec timeout 10 gdbus monitor --session --dest org.freedesktop.Notifications)\n" +
+      // The bus takes a monitor's name away once it is listening. Done when it
+      // has deleted the file.
+      "exec 3< <(exec timeout 10 dbus-monitor --session type=signal,member=NotificationClosed)\n" +
       "monitor=$!\n" +
       "while read -r line <&3; do\n" +
-      "  if [[ $line == *'is owned by'* ]]; then\n" +
+      "  if [[ $line == *member=NameLost* ]]; then\n" +
       "    gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify Files 0 '' Silenced 'A body' '[]' \"{'image-path': <'$1'>}\" 0\n" +
-      "  elif [[ $line == *NotificationClosed* ]]; then\n" +
+      "  elif [[ $line == *member=NotificationClosed* ]]; then\n" +
       "    rm -f \"$1\"\n" +
       "    break\n" +
       "  fi\n" +
