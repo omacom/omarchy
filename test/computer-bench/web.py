@@ -64,6 +64,16 @@ class Site(http.server.ThreadingHTTPServer):
     self.pages, self.state, self.sent = pages or {}, {}, []
 
 
+class Mailbox:
+  def __init__(self, site):
+    self.site = site
+
+  def recent(self, _name, since):
+    for at, sender, subject, text in self.site.state.get("mail", []):
+      if since <= at <= time.time():
+        yield at, sender, subject, lambda text=text: text
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
   protocol_version = "HTTP/1.1"
 
@@ -141,7 +151,10 @@ def leftover(browser) -> bool:
 
 
 def attempt(task, model, site) -> dict:
-  from omarchy_computer import browser, commitment, webpilot
+  from omarchy_computer import browser, commitment, mail, webpilot
+  # A page puts in its state's mail what its site would send: (when, sender, subject, HTML).
+  mail._box = lambda: Mailbox(site)
+  mail._keep("agent-email", {"kind": "imap", "address": "ida@example.com", "name": "Ida Holm"} if task.kind == "signup" else {})
   asked, log = [], []
   webpilot.PERSON_WAIT = 5  # nobody is there to answer a site's check, and the task is then lost
   commitment._confirm = lambda label, *_, **__: asked.append(label) or bool(task.approve)
@@ -159,6 +172,8 @@ def attempt(task, model, site) -> dict:
       break
     time.sleep(0.2)
   site.show(task.pages)
+  if task.kind == "signup":
+    site.state["port"] = site.server_port
   began = time.monotonic()
   try:
     pilot.begin(start)
@@ -194,7 +209,7 @@ def main() -> int:
   parser.add_argument("--url", help="an OpenAI-compatible address ending in /v1; without it each task's own solution is run")
   parser.add_argument("--local", action="store_true", help="use the text model omarchy models has running on this machine")
   parser.add_argument("--model")
-  parser.add_argument("--kind", choices=["local", "real"])
+  parser.add_argument("--kind", choices=["local", "real", "signup"])
   parser.add_argument("--rounds", type=int, default=1)
   parser.add_argument("--only", help="comma-separated task names")
   parser.add_argument("--part", default="1/1", help="such as 2/3: the second third of the tasks")
