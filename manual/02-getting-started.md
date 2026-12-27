@@ -69,7 +69,7 @@ To keep the language but write dates, times, numbers, money, units and paper siz
 
 Omarchy comes in two editions. The China edition has Omarchy's China mirrors (the servers updates download from), and apps that work in mainland China in place of blocked ones, with their hotkeys. The global edition is everything else. The installer picks the China edition from a mainland China timezone.
 
-To switch, pick _China_ or _Global_ under _Setup > Region > Edition_, or run `omarchy region set cn` or `omarchy region set global`. It adds the edition's apps and hotkeys and updates the system from its mirrors straight away; developer tools such as npm, pip and Go follow after your next restart.
+To switch, pick _China_ or _Global_ under _Setup > Region > Edition_, or run `omarchy region set cn` or `omarchy region set global`. It adds the edition's apps and hotkeys and updates the system from its mirrors straight away. If you used _Remove > Preinstalls_, the web apps and their hotkeys stay off until you choose _Install > Preinstalls_. Developer tools such as npm, pip and Go use the new mirrors after your next restart.
 
 ### Help if you're stuck
 
