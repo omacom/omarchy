@@ -6,6 +6,11 @@ BorderSurface {
   id: card
   shadowSection: "popups"
 
+  // Right-to-left languages read the OSD mirrored, including on lock surfaces
+  // where WlSessionLockSurface does not set mirroring on its contentItem.
+  LayoutMirroring.enabled: Commons.I18n.rightToLeft
+  LayoutMirroring.childrenInherit: true
+
   property var osd: Commons.OsdState
   property bool shown: osd ? !!osd.opened : false
 

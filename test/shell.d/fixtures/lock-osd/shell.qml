@@ -107,6 +107,7 @@ ShellRoot {
         root.assertTrue(Commons.OsdState.opened, "locked volume OSD opens shared state")
         root.assertTrue(lockOsd.visible && lockOsd.opacity === 1, "lock OSD card is visible while locked")
         root.assertTrue(!lockOsd.enabled, "lock OSD card has enabled=false so it never steals focus or hover")
+        root.assertTrue(lockOsd.LayoutMirroring.enabled === Commons.I18n.rightToLeft && lockOsd.LayoutMirroring.childrenInherit, "lock OSD card mirrors for right-to-left locales")
         root.assertTrue(lockOsd.width > 0 && lockOsd.height > 0, "lock OSD card has non-zero geometry")
         root.assertTrue(Commons.OsdState.message === "65%" && Commons.OsdState.hasProgress, "lock volume OSD displays 65% progress")
 
