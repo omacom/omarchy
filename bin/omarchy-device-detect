@@ -189,7 +189,7 @@ pacman_has() {
 }
 
 check_passes() {
-  local check=$1 dev=${2:-}
+  local check=$1 dev=${2:-} unit
   case $check in
   cups-queue)
     # The CUPS usb backend and HPLIP write the device's make/model and serial
@@ -206,7 +206,12 @@ check_passes() {
     return 1
     ;;
   group:*) id -nG | tr ' ' '\n' | grep -qx -- "${check#group:}" ;;
-  unit:*) systemctl is-enabled --quiet -- "${check#unit:}" 2>/dev/null ;;
+  unit:*)
+    # Enabled covers a service that starts at the next boot; active covers one
+    # that udev or the user started without enabling it.
+    unit=${check#unit:}
+    systemctl is-enabled --quiet -- "$unit" 2>/dev/null || systemctl is-active --quiet -- "$unit" 2>/dev/null
+    ;;
   *) return 1 ;;
   esac
 }

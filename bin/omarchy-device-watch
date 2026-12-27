@@ -74,9 +74,13 @@ announce() {
 
     # --exec rather than a libnotify action: the shell runs clicks from its own
     # hint. The device's name rides as one argv word and its id is hex digits
-    # and a colon, so neither can be reparsed as a command.
+    # and a colon, so neither can be reparsed as a command. Transient, because
+    # this is sent again at every login while the device needs software:
+    # restoring the last login's reminder next to the new one would stack a copy
+    # per login.
     omarchy-notification-send \
       --urgency normal \
+      --transient \
       --glyph "$glyph" \
       "$name" \
       "$body" \

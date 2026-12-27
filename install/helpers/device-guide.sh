@@ -32,20 +32,63 @@ fold_hplip_text() {
   printf '%s' "$s"
 }
 
+# The longer names makers give themselves in USB descriptors, IEEE 1284 IDs and
+# driver descriptions, each with the short one CUPS uses.
+declare -gA cups_make_aliases=(
+  ["hewlett-packard"]="hp"
+  ["hewlett packard"]="hp"
+  ["hp inc."]="hp"
+  ["hp inc"]="hp"
+  ["seiko epson"]="epson"
+  ["seiko epson corp."]="epson"
+  ["seiko epson corporation"]="epson"
+  ["lexmark international"]="lexmark"
+  ["lexmark international, inc."]="lexmark"
+  ["canon inc."]="canon"
+  ["canon inc"]="canon"
+  ["canon europe"]="canon"
+  ["brother industries"]="brother"
+  ["brother industries, ltd."]="brother"
+  ["samsung electronics"]="samsung"
+  ["samsung electronics co., ltd."]="samsung"
+)
+
 normalize_cups_make() {
   local LC_ALL=C
   local make
   make=$(normalize_cups_text "$1")
-  case $make in
-  "hewlett-packard" | "hewlett packard" | "hp inc." | "hp inc") make="hp" ;;
-  "lexmark international" | "lexmark international, inc.") make="lexmark" ;;
-  esac
+  if [[ -n $make ]]; then
+    make=${cups_make_aliases[$make]:-$make}
+  fi
   printf '%s' "$make"
+}
+
+# Sets REPLY to the longest maker alias that lowercase <text> starts with, or to
+# nothing. A variable rather than output, because driver matching asks this of
+# every installed driver and a subshell for each would take seconds.
+find_cups_make_alias() {
+  local alias
+  REPLY=""
+  for alias in "${!cups_make_aliases[@]}"; do
+    if ((${#alias} > ${#REPLY})) && [[ $1 == "$alias "* ]]; then
+      REPLY=$alias
+    fi
+  done
+}
+
+# The maker a "<maker> <model>" name starts with; nothing for a single word.
+leading_cups_make() {
+  local LC_ALL=C
+  local name REPLY
+  name=$(normalize_cups_text "$1")
+  [[ $name == *" "* ]] || return 0
+  find_cups_make_alias "$name"
+  normalize_cups_make "${REPLY:-${name%% *}}"
 }
 
 normalize_cups_model() {
   local LC_ALL=C
-  local raw_make norm_make model alias
+  local raw_make norm_make model REPLY
   raw_make=$(normalize_cups_text "$1")
   norm_make=$(normalize_cups_make "$1")
   model=$(normalize_cups_text "$2")
@@ -53,13 +96,11 @@ normalize_cups_model() {
     model=${model#"$raw_make "}
   elif [[ -n $norm_make && $model == "$norm_make "* ]]; then
     model=${model#"$norm_make "}
-  elif [[ $norm_make == "hp" ]]; then
-    for alias in "hewlett-packard" "hewlett packard" "hp inc." "hp inc" "hp"; do
-      if [[ $model == "$alias "* ]]; then
-        model=${model#"$alias "}
-        break
-      fi
-    done
+  else
+    find_cups_make_alias "$model"
+    if [[ -n $REPLY && ${cups_make_aliases[$REPLY]} == "$norm_make" ]]; then
+      model=${model#"$REPLY "}
+    fi
   fi
   model=${model# }
   printf '%s' "$model"
@@ -79,6 +120,51 @@ cups_make_model_matches() {
   n_umodel=$(normalize_cups_model "$uri_make" "$uri_model")
   n_dmodel=$(normalize_cups_model "$dev_make" "$dev_model")
   [[ -n $n_umodel && $n_umodel == "$n_dmodel" ]]
+}
+
+# lpinfo_driver_matches <lpinfo -m line> <device-make> <model>
+# Whether a "<ppd-uri> <description>" line describes a driver for this maker's
+# model. Only the description's maker and model count: the URI and the driver's
+# name and version hold digits too, so "5" would match any Gutenprint v5.3.5.
+lpinfo_driver_matches() {
+  local LC_ALL=C
+  local line=$1 dev_make=$2 model=${3,,} desc vendor drv_make n_dev_make REPLY
+  local words=()
+  [[ $line == *" "* && -n $dev_make && -n $model ]] || return 1
+
+  read -ra words <<<"${line#* }"
+  local IFS=" "
+  desc=${words[*],,}
+  [[ $desc == *"$model"* ]] || return 1
+
+  # The maker comes off first, since its name can hold a comma ("Lexmark
+  # International, Inc."). The device's own covers other makers of two words.
+  find_cups_make_alias "$desc"
+  if [[ -n $REPLY ]]; then
+    vendor=$REPLY
+  elif [[ $desc == "${dev_make,,} "* ]]; then
+    vendor=${dev_make,,}
+  else
+    vendor=${desc%% *}
+  fi
+  desc=${desc#"$vendor"}
+  desc=${desc# }
+
+  desc=${desc%% - cups+gutenprint*}
+  desc=${desc%% - gutenprint*}
+  desc=${desc%% - foomatic*}
+  desc=${desc%% foomatic/*}
+  desc=${desc%%, *}
+  if [[ $desc =~ ^(.*)\ v(er)?\.?\ ?[0-9]+(\.[0-9]+)+$ ]]; then
+    desc=${BASH_REMATCH[1]}
+  fi
+  # Quoted, the model is literal whatever it holds. This comes before the maker,
+  # which takes subshells, so the thousands of other lines cost none.
+  [[ $desc =~ (^|[^[:alnum:]])"$model"([^[:alnum:]]|$) ]] || return 1
+
+  drv_make=$(normalize_cups_make "$vendor")
+  n_dev_make=$(normalize_cups_make "$dev_make")
+  [[ -n $drv_make && $drv_make == "$n_dev_make" ]]
 }
 
 read_ieee1284_make_model() {

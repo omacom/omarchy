@@ -37,6 +37,23 @@ cat >"$stub_bin/lpstat" <<'SH'
 cat "$QUEUES"
 SH
 
+# systemctl answers from lists of enabled and active units.
+UNITS_ENABLED="$TMPDIR/units-enabled"
+UNITS_ACTIVE="$TMPDIR/units-active"
+: >"$UNITS_ENABLED"
+: >"$UNITS_ACTIVE"
+cat >"$stub_bin/systemctl" <<'SH'
+#!/bin/bash
+case $1 in
+is-enabled) list=$UNITS_ENABLED ;;
+is-active) list=$UNITS_ACTIVE ;;
+*) exit 1 ;;
+esac
+grep -Fxq -- "${!#}" "$list"
+SH
+chmod +x "$stub_bin/systemctl"
+export UNITS_ENABLED UNITS_ACTIVE
+
 X86_ARCH="$TMPDIR/x86-arch"
 touch "$X86_ARCH"
 cat >"$stub_bin/omarchy-hw-x86" <<'SH'
@@ -199,6 +216,20 @@ make_device 1-12 08e6 3437 Gemalto "Card Reader" "" "0b/00/00:-"
 [[ $(device_json 1-12 | jq -c .roles) == '["smartcard"]' ]] || fail "a CCID reader is a smart card reader"
 make_device 1-13 17e9 6000 DisplayLink Dock S8 "ff/00/00:-" "ff/00/00:-"
 [[ $(device_json 1-13 | jq -c .roles) == '["displaylink"]' ]] || fail "a DisplayLink dock is a DisplayLink device"
+# The driver alone shows nothing until its service runs, now or from the next boot.
+echo displaylink >"$INSTALLED"
+[[ $(device_json 1-13 | jq -r .ready) == "false" ]] || fail "a DisplayLink dock whose service is disabled is not ready"
+echo displaylink.service >"$UNITS_ENABLED"
+[[ $(device_json 1-13 | jq -r .ready) == "true" ]] || fail "a DisplayLink dock with its driver and an enabled service is ready"
+: >"$INSTALLED"
+[[ $(device_json 1-13 | jq -r .ready) == "false" ]] || fail "a DisplayLink dock without its driver is not ready, whatever its service says"
+echo displaylink >"$INSTALLED"
+: >"$UNITS_ENABLED"
+echo displaylink.service >"$UNITS_ACTIVE"
+[[ $(device_json 1-13 | jq -r .ready) == "true" ]] || fail "a DisplayLink service running without being enabled counts"
+: >"$INSTALLED"
+: >"$UNITS_ACTIVE"
+pass "a DisplayLink dock is ready only with its driver installed and its service enabled or running"
 make_device 1-14 27c6 538d Goodix "" "" "ff/00/00:-"
 [[ -z $(device_json 1-14) ]] || fail "a Goodix fingerprint reader is skipped, not reported as a device without a driver" "$(device_json 1-14)"
 make_device 1-29 04f3 0c4b "" "ELAN:ARM-M4" "" "ff/00/00:-"
@@ -358,6 +389,8 @@ expected_notify_body=$(jq -r '.["devices.printerScanner"]' "$ROOT/default/i18n/e
 [[ -n $expected_notify_body && $expected_notify_body != "null" ]] || fail "devices.printerScanner exists in default/i18n/en/cli.json"
 grep -Fq "EPSON L380 Series $expected_notify_body --exec omarchy-launch-floating-terminal-with-presentation omarchy-setup-device 04b8:1120" "$NOTIFY_LOG" ||
   fail "a printer needing a driver is announced with a click that opens its guide" "$(cat "$NOTIFY_LOG")"
+grep -Eq -- "--transient .*--exec " "$NOTIFY_LOG" ||
+  fail "a reminder sent at every login is transient, so a restart does not stack copies" "$(cat "$NOTIFY_LOG")"
 pass "a device that needs software is announced with a click that opens its guide"
 
 # Until it is set up, it keeps asking: at every login, and every time it is
@@ -1114,6 +1147,99 @@ grep -Fq "lpadmin -p Hewlett-Packard_USB_Printing_Support -E -v usb://HP/LaserJe
 grep -Fq "is ready to print." <<<"$ieee_setup_out" ||
   fail "setup with ieee1284_id MDL completes cleanly" "$ieee_setup_out"
 pass "driver selection prefers IEEE 1284 MDL over generic USB descriptor names"
+
+# Driver selection reads the maker and model out of the description alone. A
+# model that is a bare number is also in Gutenprint's version, PPD URIs and other
+# makers' names, and none of those may pick a driver.
+driver_sys="$TMPDIR/driver-sys"
+DRIVER_LIST="$TMPDIR/driver-list"
+DRIVER_URI="$TMPDIR/driver-uri"
+export DRIVER_LIST DRIVER_URI
+cat >"$stub_bin/lpinfo" <<'SH'
+#!/bin/bash
+case $* in
+*-v*) echo "direct $(<"$DRIVER_URI")" ;;
+*-m*) cat "$DRIVER_LIST" ;;
+esac
+SH
+chmod +x "$stub_bin/lpinfo"
+
+# set_up_driver <vendor-id> <manufacturer> <product> <usb-uri> <option> <lpinfo -m line>...
+set_up_driver() {
+  local vendor=$1 manufacturer=$2 product=$3 uri=$4 option=$5 saved_sys=$sys
+  shift 5
+  rm -rf "$driver_sys"
+  mkdir -p "$driver_sys"
+  sys=$driver_sys
+  make_device 1-1 "$vendor" 0abc "$manufacturer" "$product" SN1 "07/01/02:usblp"
+  sys=$saved_sys
+  echo "$uri?serial=SN1" >"$DRIVER_URI"
+  printf '%s\n' "$@" >"$DRIVER_LIST"
+  : >"$INSTALL_LOG"
+  : >"$QUEUES"
+  : >"$GUM_LOG"
+  printf '%s\n' "Install and set up" "$option" >"$GUM_ANSWERS"
+  driver_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+    HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+    INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+    INSTALL_LOG="$INSTALL_LOG" \
+    OMARCHY_USB_DEVICES_PATH="$driver_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+      "$ROOT/bin/omarchy-setup-device" "$vendor:0abc" 2>&1)
+}
+
+expect_driver() {
+  grep -q "^lpadmin -p .* -m $1\$" "$INSTALL_LOG" || fail "$2" "$(cat "$INSTALL_LOG") / $driver_out"
+}
+
+expect_print_settings() {
+  grep -q "^lpadmin " "$INSTALL_LOG" && fail "$1" "$(cat "$INSTALL_LOG")"
+  grep -Fq "Opening Print Settings" <<<"$driver_out" || fail "$1" "$driver_out"
+}
+
+hplip="HPLIP (the package repositories)"
+decoys=(
+  "gutenprint.5.3://escp2-l375/expert Epson L375 - CUPS+Gutenprint v5.3.5"
+  "gutenprint.5.3://hp-lj_4/expert HP LaserJet 4 - CUPS+Gutenprint v5.3.5"
+  "drv:///hp/hpcups.drv/hp-deskjet_990c.ppd HP DeskJet 990c, hpcups 3.24"
+  "foomatic:HP-LaserJet_6-5-3.ppd HP LaserJet 6 Foomatic/ljet4 5.3"
+  "drv:///brother.drv/hl5.ppd Brother HL 5 series"
+  "drv:///brother.drv/hl3.ppd Brother HL 3 series"
+  "drv:///hp/hpcups.drv/hp-laserjet_5l.ppd HP LaserJet 5L, hpcups 3.24"
+  "drv:///hp/hpcups.drv/no-description-5-3.ppd"
+)
+for number in 5 3; do
+  set_up_driver 03f0 "Hewlett-Packard" "HP LaserJet $number" "usb://HP/LaserJet%20$number" "$hplip" "${decoys[@]}"
+  expect_print_settings "a version, URI or other maker's name holding $number never picks a driver for an HP LaserJet $number"
+  set_up_driver 03f0 "Hewlett-Packard" "HP LaserJet $number" "usb://HP/LaserJet%20$number" "$hplip" "${decoys[@]}" \
+    "drv:///hp/hpcups.drv/hp-laserjet_$number.ppd HP LaserJet $number, hpcups 3.24"
+  expect_driver "drv:///hp/hpcups.drv/hp-laserjet_$number.ppd" "the driver for an HP LaserJet $number is the only one picked among decoys"
+done
+pass "a bare-number model picks only the driver whose maker and model both match"
+
+# Makers name themselves differently on the wire and in driver descriptions.
+set_up_driver 03f0 "HP Inc." "LaserJet 5" "usb://HP/LaserJet%205" "$hplip" \
+  "drv:///hp-long.ppd Hewlett-Packard LaserJet 5 - CUPS+Gutenprint v5.3.5"
+expect_driver "drv:///hp-long.ppd" "a Hewlett-Packard driver matches an HP Inc. printer"
+set_up_driver 04b8 "SEIKO EPSON" "L380 Series" "usb://EPSON/L380%20Series" "Gutenprint (the package repositories)" \
+  "gutenprint.5.3://escp2-l380/expert Epson L380 - CUPS+Gutenprint v5.3.5"
+expect_driver "gutenprint.5.3://escp2-l380/expert" "an Epson driver matches a SEIKO EPSON printer"
+pass "driver matching knows the longer names of a maker"
+
+# Cases the wizard would need a device and a driver package each to reach.
+matches_driver() {
+  bash -uo pipefail -c 'source "$1"; shift; lpinfo_driver_matches "$@"' _ "$ROOT/install/helpers/device-guide.sh" "$@"
+}
+matches_driver "a.ppd Lexmark International, Inc. MS310 Series, Lexmark 2.0" "Lexmark" "MS310" ||
+  fail "a comma in the maker's name does not cut the model off"
+matches_driver "a.ppd KONICA MINOLTA bizhub 226, version 1" "Konica Minolta" "226" ||
+  fail "a maker of two words without an alias still matches"
+matches_driver "a.ppd HP DeskJet 2700+ Series, hpcups 3.24" "HP" "2700+" ||
+  fail "a model is matched literally, whatever it holds"
+matches_driver "a.ppd Canon TS Series Ver.5.90" "Canon" "5" &&
+  fail "a trailing version is not a model"
+matches_driver "a.ppd HP LaserJet 5" "" "5" &&
+  fail "without a maker no driver matches"
+pass "driver descriptions are read by maker, model and driver suffix"
 
 # HPLIP queues (hp:/usb/<Model_With_Underscores>?serial=...) count as ready
 # when both serial and normalized model match, while rejecting wrong models,

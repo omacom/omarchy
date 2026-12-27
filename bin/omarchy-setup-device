@@ -123,18 +123,14 @@ count_same_usb_key() {
   printf '%d\n' "$count"
 }
 
-escape_ere() {
-  printf '%s' "$1" | sed 's/[][\\.^$*+?(){}|]/\\&/g'
-}
-
 # Adds the CUPS queue for a USB printer once its driver is installed, with the
-# driver that names its model. When several installed drivers name it, the user
-# picks, with those from the packages just chosen first. Falls back to Print
-# Settings, where the user picks, whenever the match is not certain.
+# driver that names its maker and model. When several installed drivers name it,
+# the user picks, with those from the packages just chosen first. Falls back to
+# Print Settings, where the user picks, whenever the match is not certain.
 # add_printer_queue <device-json> [<chosen-package>...]
 add_printer_queue() {
   local device=$1 key serial name path ieee_make="" ieee_model="" ieee_pair=""
-  local model escaped_model uri="" ppd="" line pkg same_key_count=1
+  local dev_make model uri="" ppd="" line pkg same_key_count=1
   local matched_uris=() drivers=() preferred=() others=() labels=() choice i
   shift
   key=$(jq -r .key <<<"$device")
@@ -144,6 +140,13 @@ add_printer_queue() {
   if [[ -n $path ]] && ieee_pair=$(read_ieee1284_make_model "$path"); then
     ieee_make=${ieee_pair%%$'\t'*}
     ieee_model=${ieee_pair#*$'\t'}
+  fi
+  dev_make=$ieee_make
+  if [[ -z $dev_make && -n $path ]]; then
+    dev_make=$(read_usb_attr "$path/manufacturer")
+  fi
+  if [[ -z $dev_make ]]; then
+    dev_make=$(leading_cups_make "$name")
   fi
   # The model is the first word with a digit after the maker's name: "EPSON
   # L380 Series" -> L380, "HP LaserJet MFP M28w" -> M28w. Prefer IEEE 1284 MDL
@@ -174,10 +177,9 @@ add_printer_queue() {
     fi
   fi
 
-  if [[ -n $model ]]; then
-    escaped_model=$(escape_ere "$model")
-    mapfile -t drivers < <(sudo env -u CUPS_SERVER LC_ALL=C LANGUAGE=C LC_MESSAGES=C lpinfo -m 2>/dev/null | grep -i -E "[^[:alnum:]]${escaped_model}([^[:alnum:]]|$)")
-    for line in "${drivers[@]}"; do
+  if [[ -n $dev_make && -n $model ]]; then
+    while IFS= read -r line; do
+      lpinfo_driver_matches "$line" "$dev_make" "$model" || continue
       for pkg in "$@"; do
         if [[ ${line%% *} == *"$pkg"* ]]; then
           preferred+=("$line")
@@ -185,7 +187,7 @@ add_printer_queue() {
         fi
       done
       others+=("$line")
-    done
+    done < <(sudo env -u CUPS_SERVER LC_ALL=C LANGUAGE=C LC_MESSAGES=C lpinfo -m 2>/dev/null)
     drivers=("${preferred[@]}" "${others[@]}")
   fi
 

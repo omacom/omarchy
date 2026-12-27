@@ -521,6 +521,9 @@
         "download": "https://www.synaptics.com/products/displaylink-graphics/downloads"
       }
     ],
+    "check": [
+      "unit:displaylink.service"
+    ],
     "url": "https://wiki.archlinux.org/title/DisplayLink"
   },
   "unknown": {
