@@ -83,29 +83,33 @@ LINES
 mapfile -t lines <"$target"
 lines=("${lines[@]%$'\r'}")
 
-# Whether a line other than the default pair names the local.
+declare -A dropped_line
+for line in "${shipped_comments[@]}" "${shipped_defaults[@]}"; do
+  dropped_line["$line"]=1
+done
+
+# Whether a line other than the default pair (or shipped lines already slated
+# to drop) names the local.
 used_elsewhere() {
   local name="$1" default="$2" use="$3" line
   for line in "${lines[@]}"; do
     line="${line%"${line##*[![:space:]]}"}"
-    [[ $line == "$default" || $line == "$use" ]] && continue
+    [[ -z $line || $line == "$default" || $line == "$use" || -n ${dropped_line["$line"]:-} ]] && continue
     [[ $line =~ (^|[^A-Za-z0-9_])$name([^A-Za-z0-9_]|$) ]] && return 0
   done
   return 1
 }
 
-drop=("${shipped_comments[@]}" "${shipped_defaults[@]}")
-printf '%s\n' "${lines[@]}" | grep -Fxq -- "$monitor_scale_default" &&
-  ! used_elsewhere omarchy_monitor_scale "$monitor_scale_default" "$monitor_scale_use" &&
-  drop+=("$monitor_scale_default" "$monitor_scale_use")
-printf '%s\n' "${lines[@]}" | grep -Fxq -- "$gdk_scale_default" &&
-  ! used_elsewhere omarchy_gdk_scale "$gdk_scale_default" "$gdk_scale_use" &&
-  drop+=("$gdk_scale_default" "$gdk_scale_use")
-
-declare -A dropped_line
-for line in "${drop[@]}"; do
-  dropped_line["$line"]=1
-done
+if printf '%s\n' "${lines[@]}" | grep -Fxq -- "$monitor_scale_default" &&
+  ! used_elsewhere omarchy_monitor_scale "$monitor_scale_default" "$monitor_scale_use"; then
+  dropped_line["$monitor_scale_default"]=1
+  dropped_line["$monitor_scale_use"]=1
+fi
+if printf '%s\n' "${lines[@]}" | grep -Fxq -- "$gdk_scale_default" &&
+  ! used_elsewhere omarchy_gdk_scale "$gdk_scale_default" "$gdk_scale_use"; then
+  dropped_line["$gdk_scale_default"]=1
+  dropped_line["$gdk_scale_use"]=1
+fi
 
 kept=()
 changed=0
