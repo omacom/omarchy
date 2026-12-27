@@ -114,7 +114,7 @@ func leave(args []string) error {
 		if err := os.MkdirAll(store.farewell, 0o700); err != nil {
 			return err
 		}
-		if err := copyStore(store.farewell).save(c); err != nil {
+		if err := copyStore(store.farewell).save(c.withUntold()); err != nil {
 			return err
 		}
 		// Last, since a refresh goes on with leaving once this is there.
@@ -201,6 +201,12 @@ func rekey(args []string) error {
 	id := findIdentity("")
 	if id.Pubkey == "" {
 		return errors.New("no usable SSH public key found for this machine.")
+	}
+	// Once the others have the new key, the old one doesn't get this machine in anymore.
+	if c, err := store.read(); err != nil {
+		return err
+	} else if c.Self.SSHPubkey != id.Pubkey && !id.canSign() {
+		return fmt.Errorf("this machine can't use %s right now, so it keeps the key it had.\nCheck that your SSH agent has the key, then try again.", id.File)
 	}
 
 	// The others only let the new key in once they have it, so tell them while this

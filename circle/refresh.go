@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -287,20 +289,57 @@ func sayFarewell() (missed []string, heard bool) {
 	telling.Wait()
 	heard = c.Removed[c.Self.HostKey] >= leftAt || slices.Contains(answers, nil)
 	for i, p := range peers {
-		// One that doesn't let this machine in anymore heard it from another.
-		if answers[i] == nil || heard && strings.Contains(answers[i].Error(), "Permission denied") {
+		// One that doesn't let this machine in anymore heard it from another, unless it's this
+		// machine that can't use its key right now.
+		if answers[i] == nil || heard && strings.Contains(answers[i].Error(), "Permission denied") && c.identityFor(p).canSign() {
 			delete(c.Peers, p.HostKey)
 		} else {
 			missed = append(missed, p.Shown)
 		}
 	}
-	if len(missed) == 0 || now()-leftAt > 30*86400 {
-		os.RemoveAll(store.farewell)
-	} else if heard {
-		c.remove(c.Self.HostKey, leftAt)
-		then.save(c)
-	}
+	store.locked(func(*Circle) error {
+		// It can have left another Circle meanwhile, which is still to be told.
+		if latest, _ := os.ReadFile(store.farewell + "/left_at"); !bytes.Equal(latest, raw) {
+			return nil
+		}
+		if len(missed) == 0 || now()-leftAt > 30*86400 {
+			return os.RemoveAll(store.farewell)
+		} else if heard {
+			c.remove(c.Self.HostKey, leftAt)
+			return then.save(c)
+		}
+		return nil
+	})
 	return missed, heard
+}
+
+// identityFor is the key this machine uses for a peer.
+func (c *Circle) identityFor(p *Peer) Identity {
+	file := cmp.Or(p.IdentityFile, c.Self.IdentityFile)
+	return Identity{identityKey(file), file, cmp.Or(p.IdentityAgent, c.Self.IdentityAgent)}
+}
+
+// withUntold is the Circle to tell about leaving it, along with the machines that still
+// have to hear about an earlier one. The caller holds the lock.
+func (c *Circle) withUntold() *Circle {
+	all := *c
+	all.Peers, all.Removed = maps.Clone(c.Peers), maps.Clone(c.Removed)
+	before, err := copyStore(store.farewell).load()
+	if err != nil || !exists(store.farewell+"/left_at") {
+		return &all
+	}
+	for hostKey, p := range before.Peers {
+		if all.Peers[hostKey] != nil {
+			continue
+		}
+		p.Shown = numbered(p.Shown, func(name string) bool {
+			return slices.ContainsFunc(slices.Collect(maps.Values(all.Peers)), func(other *Peer) bool { return other.Shown == name })
+		})
+		id := before.identityFor(p)
+		p.IdentityFile, p.IdentityAgent = id.File, id.Agent
+		all.Peers[hostKey] = p
+	}
+	return &all
 }
 
 // reconnect makes a kept copy of the Circle usable for reaching the others.

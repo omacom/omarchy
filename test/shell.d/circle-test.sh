@@ -72,6 +72,12 @@ done
 "$ROOT/bin/omarchy-security-ssh-authorize" remove-tag --tag "circle:nyc-a2"
 pass "concurrent authorized_keys updates serialize cleanly under flock"
 
+# Windows line endings, which sshd accepts.
+printf '%s circle:crlf\r\n' "$self_key" >>"$HOME/.ssh/authorized_keys"
+"$ROOT/bin/omarchy-security-ssh-authorize" remove-tag --tag circle:crlf
+! grep -q circle:crlf "$HOME/.ssh/authorized_keys" || fail "remove-tag takes out a line with Windows line endings"
+pass "remove-tag takes out a line with Windows line endings"
+
 # --- 2. Circle CLI: add, trust, status, remove, rekey ---
 
 cat >"$test_dir/bin/tailscale" <<'STUB'
@@ -182,6 +188,7 @@ if [[ \${MOCK_AGENT_FALLBACK:-0} == 1 && " \$* " == *" IdentityAgent=\$XDG_RUNTI
   exit 255
 fi
 
+[[ -z \${MOCK_SSH_LOG:-} ]] || printf '%s ' "\$@" >>"\$MOCK_SSH_LOG"
 case "\${MOCK_SSH_MODE:-probe}" in
 probe)
   if [[ -n \${MOCK_DURING_PROBE:-} && ! -e "\$MOCK_DURING_PROBE" ]]; then
@@ -216,6 +223,11 @@ offline)
   exit 255
   ;;
 esac
+STUB
+# The agent has every key there is.
+cat >"$test_dir/bin/ssh-add" <<'STUB'
+#!/bin/bash
+[[ -z ${MOCK_EMPTY_AGENT:-} ]] && cat "$HOME"/.ssh/*.pub
 STUB
 chmod +x "$test_dir/bin"/*
 
@@ -365,6 +377,10 @@ import os, socket, sys
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.bind(sys.argv[1])
 ' "$XDG_RUNTIME_DIR/ssh-tpm-agent.sock"
+if MOCK_EMPTY_AGENT=1 run_circle rekey >/dev/null 2>&1; then
+  fail "rekey refuses a key this machine can't use"
+fi
+[[ $(jq -r .self.ssh_pubkey "$cfg") != "$tpm_key" ]] || fail "the others aren't told about a key that can't be used"
 run_circle rekey >/dev/null
 grep -q "IdentityFile \"$HOME/.ssh/id_tpm.pub\"" "$ssh_cfg" || fail "rekey selects TPM pubkey" "$(<"$ssh_cfg")"
 grep -q "IdentityAgent \"$XDG_RUNTIME_DIR/ssh-tpm-agent.sock\"" "$ssh_cfg" || fail "rekey pins TPM IdentityAgent" "$(<"$ssh_cfg")"
@@ -668,7 +684,25 @@ printf 'pinned.local %s\n' "$rsa_key" >"$HOME/.ssh/known_hosts"
 if names_circle add pinned.local >/dev/null 2>"$test_dir/taken.err"; then
   fail "add refuses a host that can't show the kind of key the user has for it"
 fi
+grep -q "HOST KEY CHANGED for 'pinned.local'" "$test_dir/taken.err" || fail "add explains the other kind of key" "$(<"$test_dir/taken.err")"
+proven_config="$test_dir/proven-config"
+cp "$HOME/.ssh/authorized_keys" "$test_dir/keys_before"
+MOCK_SSH_LOG="$test_dir/proven.log" MOCK_HOST_KEY="$host_key_b" MOCK_OWN_HOST_KEY="$host_key_b" OMARCHY_CIRCLE_CONFIG_HOME="$proven_config" run_circle add pinned.local >/dev/null 2>"$test_dir/taken.err" ||
+  fail "add takes a machine that has the kind of key the user has for it too" "$(<"$test_dir/taken.err")"
+grep -F "HostKeyAlgorithms=rsa-sha2-512,rsa-sha2-256 " "$test_dir/proven.log" | grep -qF "$rsa_key" ||
+  fail "the machine has to prove it has that key" "$(<"$test_dir/proven.log")"
+cp "$test_dir/keys_before" "$HOME/.ssh/authorized_keys"
+rm "$HOME/.ssh/known_hosts"
+printf 'pinned.local %s\n' "$host_key_a" >"$test_dir/system_hosts"
+if MOCK_SSH_G="globalknownhostsfile $test_dir/system_hosts" names_circle add pinned.local >/dev/null 2>"$test_dir/taken.err"; then
+  fail "add refuses a host key that differs from the system's"
+fi
+grep -q "HOST KEY CHANGED for 'pinned.local'" "$test_dir/taken.err" || fail "add explains the system's pin" "$(<"$test_dir/taken.err")"
 printf '@revoked pinned.local %s\n' "$host_key_b" >"$HOME/.ssh/known_hosts"
+if MOCK_HOST_KEY="$host_key_b" names_circle add pinned.local:2222 >/dev/null 2>"$test_dir/taken.err"; then
+  fail "add refuses a revoked host key at any port"
+fi
+grep -q "HOST KEY CHANGED for 'pinned.local'" "$test_dir/taken.err" || fail "add explains the key revoked for every port" "$(<"$test_dir/taken.err")"
 if MOCK_HOST_KEY="$host_key_b" names_circle add pinned.local >/dev/null 2>"$test_dir/taken.err"; then
   fail "add refuses a revoked host key"
 fi
@@ -1222,6 +1256,10 @@ printf '%s' '{"circle": 1, "id": "hookonly", "name": "Mine", "icon": "★", "com
 OMARCHY_CIRCLE_SYSTEM_PLUGINS_DIR="$sys_plugins" run_circle plugins --json |
   jq -e 'any(.[]; .id == "hookonly" and .name == "Mine" and (.hooks.reconcile[0] | endswith("/true")))' >/dev/null ||
   fail "an override that says nothing about hooks keeps them"
+edit_circle "$user_plugins/hookonly.json" '.requires = ["definitely-not-a-real-binary-xyz"]'
+OMARCHY_CIRCLE_SYSTEM_PLUGINS_DIR="$sys_plugins" run_circle plugins --json |
+  jq -e 'any(.[]; .id == "hookonly" and .name == "Hook only")' >/dev/null ||
+  fail "an override that can't run leaves the plugin as it was"
 rm "$user_plugins/hookonly.json"
 pass "circle plugins loads package & user Folio-style manifests and resolves executables from PATH"
 

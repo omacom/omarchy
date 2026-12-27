@@ -233,6 +233,22 @@ func privateFile(file string) string {
 	return file
 }
 
+// canSign says whether this machine can use a key right now, by itself or with its agent.
+func (id Identity) canSign() bool {
+	if id.Pubkey == "" {
+		return false
+	}
+	if !strings.HasSuffix(id.File, ".pub") && canonicalKey(output("10", "ssh-keygen", "-y", "-P", "", "-f", id.File)) == id.Pubkey {
+		return true
+	}
+	list := command("10", "ssh-add", "-L")
+	if id.Agent != "" && id.Agent != "SSH_AUTH_SOCK" {
+		list.Env = append(os.Environ(), "SSH_AUTH_SOCK="+id.Agent)
+	}
+	keys, _ := list.Output()
+	return slices.ContainsFunc(strings.Split(string(keys), "\n"), func(key string) bool { return canonicalKey(key) == id.Pubkey })
+}
+
 // findIdentity picks the SSH key for Circle connections. A host finds the key that's set
 // up for just that host in ~/.ssh/config.
 func findIdentity(host string) Identity {
@@ -340,30 +356,36 @@ func (t *Tailnet) online(address string) bool {
 }
 
 // find looks for a machine by address, DNS name, MagicDNS name, or hostname. Several
-// machines can have one hostname, so that only counts when it's the only one.
+// machines can have one hostname, or one MagicDNS name when some are shared from another
+// tailnet. That only counts when it's the only one, or for MagicDNS, the one on this tailnet.
 func (t *Tailnet) find(query string) *Node {
 	query = cleanHost(query)
 	if t == nil || query == "" {
 		return nil
 	}
-	var short, named *Node
-	twins := false
+	var own, shared, named []*Node
+	_, tailnet, _ := strings.Cut(t.Self.DNS(), ".")
 	for _, node := range t.Peer {
 		dns := node.DNS()
-		first, _, _ := strings.Cut(dns, ".")
+		first, rest, _ := strings.Cut(dns, ".")
 		if dns == query || slices.Contains(node.TailscaleIPs, query) {
 			return node
+		} else if first == query && rest == tailnet {
+			own = append(own, node)
 		} else if first == query {
-			short = node
+			shared = append(shared, node)
 		} else if strings.EqualFold(node.HostName, query) {
-			twins = named != nil
-			named = node
+			named = append(named, node)
 		}
 	}
-	if short != nil || twins {
-		return short
+	for _, found := range [][]*Node{own, shared, named} {
+		if len(found) == 1 {
+			return found[0]
+		} else if len(found) > 1 {
+			break
+		}
 	}
-	return named
+	return nil
 }
 
 // --- Local network ---

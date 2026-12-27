@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -62,5 +63,95 @@ func TestBrokenFarewellIsNoLeave(t *testing.T) {
 		if peerCount(t) != 1 {
 			t.Fatalf("a farewell of %q makes this machine leave", leftAt)
 		}
+	}
+}
+
+// useSSH has ssh do what a script says. $peer is the machine it's for.
+func useSSH(t *testing.T, script string) {
+	bin := t.TempDir()
+	os.WriteFile(bin+"/ssh", []byte("#!/bin/sh\npeer=$(expr \"$*\" : '.*ControlPath=none \\([^ ]*\\)')\n"+script), 0o755)
+	t.Setenv("PATH", bin+":/usr/bin")
+	// Neither of these may ask this computer's.
+	for _, name := range []string{"tailscale", "avahi-browse", "ssh-add"} {
+		os.WriteFile(bin+"/"+name, []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	}
+}
+
+func addDesk(t *testing.T, n int, name string) {
+	if err := store.edit(func(c *Circle) {
+		c.Self.AddedAt = max(now(), c.Removed[c.Self.HostKey]+1)
+		c.Peers[key(n)] = &Peer{Member: Member{HostKey: key(n), Name: name, SSHUser: "dhh"}, Shown: name, SSHHost: "192.0.2.1"}
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func untold(t *testing.T) string {
+	c, err := copyStore(store.farewell).load()
+	if err != nil {
+		return ""
+	}
+	var names []string
+	for _, p := range c.Sorted() {
+		names = append(names, p.Shown)
+	}
+	return strings.Join(names, " ")
+}
+
+func TestLeavingAgainStillTellsTheFirstOnes(t *testing.T) {
+	useCircle(t)
+	useSSH(t, "exit 255\n")
+	leave(nil)
+	addDesk(t, 2, "desk") // another machine with the same name
+	leave(nil)
+	if got := untold(t); got != "desk desk-2" {
+		t.Fatalf("it still has to tell %q", got)
+	}
+	useSSH(t, "exit 0\n")
+	sayFarewell()
+	if exists(store.farewell) {
+		t.Fatal("it goes on telling them once they all know")
+	}
+}
+
+func TestOldFarewellKeepsOutOfANewerOne(t *testing.T) {
+	useCircle(t)
+	useSSH(t, "exit 255\n")
+	leave(nil)
+	// This machine leaves another Circle while the first one is being told.
+	useSSH(t, "echo 9999999999 >$HOME/farewell/left_at\n")
+	sayFarewell()
+	if !exists(store.farewell + "/left_at") {
+		t.Fatal("the newer farewell is gone")
+	}
+}
+
+func TestDeniedWithoutAKeyIsNotHeard(t *testing.T) {
+	useCircle(t)
+	addDesk(t, 2, "attic")
+	useSSH(t, "[ $peer = desk ] || { echo 'Permission denied (publickey).' >&2; exit 255; }\n")
+	leave(nil)
+	if got := untold(t); got != "attic" {
+		t.Fatalf("its agent was locked, and it still has to tell %q", got)
+	}
+}
+
+func TestSharedMachineIsNotOneOfYours(t *testing.T) {
+	mine, theirs := &Node{HostName: "a", DNSName: "box.mine.ts.net."}, &Node{HostName: "b", DNSName: "box.other.ts.net."}
+	third := &Node{HostName: "box", DNSName: "box.third.ts.net."}
+	net := &Tailnet{Self: Node{DNSName: "me.mine.ts.net."}}
+	for range 20 {
+		net.Peer = map[string]*Node{"1": theirs, "2": mine, "3": third}
+		if net.find("box") != mine {
+			t.Fatal("a name on this tailnet can mean a shared machine")
+		}
+		net.Peer = map[string]*Node{"1": theirs, "3": third}
+		if net.find("box") != nil {
+			t.Fatal("it guesses between two shared machines")
+		}
+	}
+	net.Peer = map[string]*Node{"1": theirs}
+	if net.find("box") != theirs {
+		t.Fatal("the only machine with the name isn't found")
 	}
 }

@@ -98,8 +98,8 @@ def load_dir(directory, source):
         requires = data.get("requires", [])
         if not isinstance(requires, list) or not all(isinstance(r, str) for r in requires):
             requires = []
+        # An override that can't run leaves the plugin as it was.
         if not all(shutil.which(req, path=search_path) for req in requires):
-            by_id.pop(pid, None)
             continue
         shortcut = data.get("shortcut", "")
         shortcut = shortcut.lower() if isinstance(shortcut, str) and len(shortcut) == 1 else ""

@@ -88,6 +88,7 @@ type hostSettings struct {
 
 func settingsFor(target string) hostSettings {
 	h := hostSettings{knownHosts: []string{home + "/.ssh/known_hosts"}}
+	var system []string
 	for _, s := range sshSettings("-G", target) {
 		switch s.key {
 		case "hostname":
@@ -105,8 +106,11 @@ func settingsFor(target string) hostSettings {
 			if h.knownHosts = strings.Fields(s.value); exists(expandHome(s.value)) {
 				h.knownHosts = []string{expandHome(s.value)}
 			}
+		case "globalknownhostsfile":
+			system = strings.Fields(s.value)
 		}
 	}
+	h.knownHosts = append(h.knownHosts, system...)
 	return h
 }
 
@@ -162,12 +166,19 @@ func parseProbe(out string, port int) probed {
 	return p
 }
 
-// probe asks a machine about itself over SSH, with its host key pinned to the one we saw.
-func probe(user, address string, port int, hostKey, lanHost string, id Identity) (string, error) {
+// probe asks a machine about itself over SSH, if it proves that it has one of these host keys.
+func probe(user, address string, port int, hostKeys []string, lanHost string, id Identity) (string, error) {
+	// ssh asks for its favorite kind of key, unless it's told which ones will do.
+	var kinds []string
+	for _, key := range hostKeys {
+		kind, _, _ := strings.Cut(key, " ")
+		kinds = append(kinds, strings.Replace(kind, "ssh-rsa", "rsa-sha2-512,rsa-sha2-256", 1))
+	}
 	args := []string{"ssh", "-F", "/dev/null",
+		"-o", "HostKeyAlgorithms=" + strings.Join(kinds, ","),
 		"-o", "HostKeyAlias=circle-probe",
 		"-o", "UserKnownHostsFile=/dev/null",
-		"-o", "KnownHostsCommand=/usr/bin/echo circle-probe " + hostKey,
+		"-o", `KnownHostsCommand=/usr/bin/printf "circle-probe %%s\n" "` + strings.Join(hostKeys, `" "`) + `"`,
 		"-o", "StrictHostKeyChecking=yes",
 		"-o", "ForwardAgent=no",
 		"-o", "BatchMode=yes",
@@ -206,36 +217,32 @@ func peerAt(c *Circle, hostKey string, port int, addresses ...string) *Peer {
 	return nil
 }
 
-// conflictingPin is the key a known_hosts file has under this name, when it doesn't go with
-// the key we were shown, or that key itself when it's revoked there.
-func conflictingPin(file, name string, port int, key, address string) string {
-	var pins []string
+// pinned looks for a host key in a known_hosts file. It gives the key that's in the way,
+// or that key itself when it's revoked there. With only other kinds of keys for this name
+// it gives those: the machine has to prove it has one of them.
+func pinned(file, name, key string) (conflict string, others []string) {
+	kind := func(key string) string { return key[:strings.Index(key, " ")] }
+	known := false
 	for _, words := range lines(output("10", "ssh-keygen", "-F", name, "-f", expandHome(file))) {
 		if words[0] == "@revoked" && len(words) >= 4 {
 			if words[2]+" "+words[3] == key {
-				return key
+				return key, nil
 			}
 		} else if words[0][0] != '#' && words[0][0] != '@' && len(words) >= 3 {
-			pins = append(pins, words[1]+" "+words[2])
-		}
-	}
-	if len(pins) == 0 || slices.Contains(pins, key) {
-		return ""
-	}
-	kind := func(key string) string { return key[:strings.Index(key, " ")] }
-	if !slices.ContainsFunc(pins, func(pin string) bool { return kind(pin) == kind(key) }) {
-		// A pin of another kind is fine when the host still has that key too.
-		for _, pin := range pins {
-			short := strings.TrimPrefix(kind(pin), "ssh-")
-			if strings.HasPrefix(short, "ecdsa-") {
-				short = "ecdsa"
-			}
-			if slices.Contains(scanKeys("5", short, address, port), pin) {
-				return ""
+			pin := words[1] + " " + words[2]
+			if pin == key {
+				known = true
+			} else if kind(pin) == kind(key) {
+				conflict = pin
+			} else if validKey(pin) {
+				others = append(others, pin)
 			}
 		}
 	}
-	return pins[0]
+	if known {
+		return "", nil
+	}
+	return conflict, others
 }
 
 func changedKey(name, address, pinned, scanned, advice string) error {
@@ -322,18 +329,40 @@ func add(args []string) error {
 		known = next
 	}
 	// Under an alias, ssh knows a machine by just that.
-	pinNames := []string{settings.alias}
+	pinNames, bareNames := []string{settings.alias}, []string{}
 	if settings.alias == "" {
 		pinNames = []string{o.target, address}
 		if port != 22 {
+			bareNames = pinNames
 			pinNames = []string{fmt.Sprintf("[%s]:%d", o.target, port), fmt.Sprintf("[%s]:%d", address, port)}
 		}
 	}
-	for _, name := range pinNames {
-		for _, file := range settings.knownHosts {
-			if pin := conflictingPin(file, name, port, hostKey, address); pin != "" {
-				return changedKey(name, address, pin, hostKey, fmt.Sprintf(
-					"Your %s has another key for it. If you know why it changed, run 'ssh-keygen -R \"%s\" -f \"%s\"' first.", file, name, file))
+	// The keys it can prove itself with.
+	accepted, pinnedAs := []string{hostKey}, ""
+	for _, file := range settings.knownHosts {
+		refuse := func(name, pin string) error {
+			return changedKey(name, address, pin, hostKey, fmt.Sprintf(
+				"%s has another key for it, or has this one revoked. If you know why it changed, run 'ssh-keygen -R \"%s\" -f \"%s\"' first.", file, name, file))
+		}
+		for _, name := range pinNames {
+			pin, others := pinned(file, name, hostKey)
+			if pin != "" {
+				return refuse(name, pin)
+			} else if len(others) == 0 {
+				continue
+			}
+			if accepted[0] != hostKey {
+				others = slices.DeleteFunc(others, func(pin string) bool { return !slices.Contains(accepted, pin) })
+				if len(others) == 0 {
+					return refuse(name, accepted[0])
+				}
+			}
+			accepted, pinnedAs = others, name
+		}
+		// Whatever is at port 22 can be another machine, but a revoked key is no good anywhere.
+		for _, name := range bareNames {
+			if pin, _ := pinned(file, name, hostKey); pin == hostKey {
+				return refuse(name, pin)
 			}
 		}
 	}
@@ -352,23 +381,30 @@ func add(args []string) error {
 	if peer.Via != "tailscale" {
 		lanHost = selfLANHost()
 	}
-	out, err := probe(peer.SSHUser, address, port, hostKey, lanHost, id)
+	out, err := probe(peer.SSHUser, address, port, accepted, lanHost, id)
 	if err != nil && strings.Contains(err.Error(), "Permission denied") {
 		// It may not know the preferred key yet, but one from ~/.ssh/config.
 		for _, file := range settings.keys {
 			if file == id.File || file+".pub" == id.File || !readable(file) {
 				continue
 			}
-			if another, retry := probe(peer.SSHUser, address, port, hostKey, lanHost, Identity{File: file}); retry == nil {
+			if another, retry := probe(peer.SSHUser, address, port, accepted, lanHost, Identity{File: file}); retry == nil {
 				out, err, id = another, nil, Identity{File: file}
 				break
 			}
 		}
 	}
+	if err != nil && accepted[0] != hostKey && strings.Contains(err.Error(), "Host key verification failed") {
+		return changedKey(pinnedAs, address, accepted[0], hostKey, "Your known_hosts has another key for it, which it doesn't have.")
+	}
 	if err != nil {
 		return fmt.Errorf("SSH probe to %s@%s failed:\n%w", peer.SSHUser, address, err)
 	}
 	theirs := parseProbe(out, port)
+	// It proved to be the machine with the other key. That one says whether this key is its too.
+	if accepted[0] != hostKey && theirs.hostKey != hostKey {
+		return changedKey(pinnedAs, address, accepted[0], hostKey, "Your known_hosts has another key for it.")
+	}
 	if existing := c.Peers[hostKey]; existing != nil && o.name == "" {
 		name = existing.Shown
 	}

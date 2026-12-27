@@ -175,7 +175,8 @@ cmd_replace_or_remove_tag() {
       printf '%s\n' "$line"
       continue
     fi
-    if parse_authorized_key_line "$line"; then
+    # An editor can have saved it with Windows line endings, which sshd accepts.
+    if parse_authorized_key_line "${line%$'\r'}"; then
       if [[ $PARSED_COMMENT == "$tag" ]]; then
         continue
       fi

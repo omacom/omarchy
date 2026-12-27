@@ -177,7 +177,7 @@ func authorizedPeers() ([]authorized, error) {
 	}
 	var all []authorized
 	for line := range strings.Lines(string(raw)) {
-		line = strings.Trim(line, " \t\n")
+		line = strings.Trim(line, " \t\r\n")
 		if m := authorizedPattern.FindStringSubmatch(line); m != nil && line[0] != '#' {
 			all = append(all, authorized{m[4], m[2] + " " + m[3], m[1]})
 		}
