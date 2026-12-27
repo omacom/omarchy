@@ -96,10 +96,9 @@ probe_dimensions() {
 # regular files named <stem>@<label>.<ext> with a background image extension.
 CANDIDATES=("$CANONICAL")
 shopt -s nullglob
-for candidate in "$BG_DIR"/*; do
+for candidate in "$BG_DIR/$STEM@"*.*; do
   [[ -f $candidate ]] || continue
-  candidate_name=$(basename "$candidate")
-  [[ $candidate_name == "$STEM@"*.* ]] || continue
+  candidate_name=${candidate##*/}
   candidate_ext="${candidate_name##*.}"
   [[ ${candidate_ext,,} =~ ^(jpg|jpeg|png|gif|bmp|webp|svg)$ ]] || continue
   CANDIDATES+=("$candidate")
@@ -343,7 +342,13 @@ rasterize_svg() {
   local target_w=${BASH_REMATCH[1]} target_h=${BASH_REMATCH[2]}
 
   content_digest=$(md5sum <"$svg") || return 1
-  siblings=$(svg_asset_digest "$BG_DIR" "$svg") || return 1
+  # A loose SVG can be in $HOME. Let librsvg read its own dependencies
+  # and key potentially linked artwork by the resulting pixels.
+  if [[ $SVG_LAYOUT == responsive || ${BG_DIR##*/} == backgrounds ]]; then
+    siblings=$(svg_asset_digest "$BG_DIR" "$svg") || return 1
+  elif LC_ALL=C grep -aiEq 'href|url|<!|[&@\\]|[^[:print:][:space:]]' "$svg"; then
+    siblings=render
+  fi
   cache_key=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "svg-root-v6:${svg##*/}" "$content_digest" "${SCREEN_W}x${SCREEN_H}" "$FILL" "$FILL_COLOR" "$SVG_LAYOUT" "$MAX_SVG_RENDER_DIMENSION" "$MAX_SVG_RENDER_PIXELS" "$siblings" | md5sum)
   cache_key=${cache_key%% *}
   cache_file="$cache_dir/$cache_key.png"
@@ -352,7 +357,7 @@ rasterize_svg() {
   find "$cache_dir" -maxdepth 1 -type f -name '*.png' -mtime +30 -delete 2>/dev/null
   trim_cache_dir "$cache_dir" 200 '*.png'
 
-  if [[ -f $cache_file ]]; then
+  if [[ $siblings != render && -f $cache_file ]]; then
     # Keep renders that are still being served ahead of the age-based prune.
     touch "$cache_file"
     printf '%s' "$cache_file"
@@ -414,6 +419,10 @@ PYXML
 
   if timeout --kill-after=2 30 rsvg-convert "${rsvg_args[@]}" -o "$render_tmp" "$render_source" 2>/dev/null; then
     [[ -z ${render_work:-} ]] || rm -rf -- "$render_work"
+    if [[ $siblings == render ]]; then
+      cache_key=$(md5sum <"$render_tmp") || { rm -f "$render_tmp"; return 1; }
+      cache_file="$cache_dir/${cache_key%% *}.png"
+    fi
     mv "$render_tmp" "$cache_file"
     printf '%s' "$cache_file"
   else

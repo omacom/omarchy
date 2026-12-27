@@ -167,6 +167,22 @@ output=$(resolve --fields)
 
 pass "SVG backgrounds rasterize to cached cover-sized PNGs per screen"
 
+cp "$art" "$home/wallpaper.svg"
+loose_render=$(fields_value path "$(resolve --fields --screen 200x200 --canonical "$home/wallpaper.svg")")
+[[ -f $loose_render && $loose_render == *.png ]] || fail "a loose SVG did not render"
+echo "unrelated" >"$home/notes.txt"
+[[ $(fields_value path "$(resolve --fields --screen 200x200 --canonical "$home/wallpaper.svg")") == "$loose_render" ]] || fail "a loose SVG included unrelated files in its cache key"
+pass "an SVG in the home directory ignores unrelated files and its own cached PNG"
+
+mkdir -p "$home/images"
+printf '%s\n' '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><image width="8" height="8" href="images/photo.png"/></svg>' >"$home/wallpaper.svg"
+magick -size 8x8 xc:red "$home/images/photo.png"
+before=$(fields_value path "$(resolve --fields --screen 8x8 --canonical "$home/wallpaper.svg")")
+magick -size 8x8 xc:blue "$home/images/photo.png"
+after=$(fields_value path "$(resolve --fields --screen 8x8 --canonical "$home/wallpaper.svg")")
+[[ $before != "$after" && $(magick "$after" -format '%[pixel:p{4,4}]' info:) == "srgb(0,0,255)" ]] || fail "the loose SVG missed an updated image"
+pass "a loose SVG still follows changes to relative images"
+
 # An SVG may reference a sibling asset, so the raster cache key folds in the
 # sibling files' content: changing a sibling re-rasterizes even when the SVG's
 # own mtime is unchanged.
