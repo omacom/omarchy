@@ -3,6 +3,7 @@ import QtQuick.Controls
 import Quickshell
 import qs.Ui
 import qs.Commons
+import qs.Commons as Commons
 
 // Visual reference + live playground for omarchy-shell's common UI
 // components. Summon with `omarchy dev ui-preview`, or directly via:
@@ -66,10 +67,10 @@ Item {
   property var shell: null
 
   // ---- theme --------------------------------------------------------------
-  readonly property color foreground: Color.foreground
-  readonly property color background: Color.background
-  readonly property color accent: Color.accent
-  readonly property color urgent: Color.urgent
+  readonly property color foreground: Commons.Color.foreground
+  readonly property color background: Commons.Color.background
+  readonly property color accent: Commons.Color.accent
+  readonly property color urgent: Commons.Color.urgent
   readonly property string fontFamily: "monospace"
 
   // Fake `bar` for components that take a whole bar object (e.g. Slider).
@@ -113,7 +114,7 @@ Item {
 
   readonly property var visibleSections: [
     "cursor-surface", "button", "button-group", "panel-action-button",
-    "panel-tool-tip", "slider", "text-field", "number-field",
+    "panel-tool-tip", "surface-shadow", "slider", "text-field", "number-field",
     "toggle", "toggle-switch", "dropdown", "searchable-dropdown", "composed"
   ]
 
@@ -124,6 +125,7 @@ Item {
       case "button-group":        return 4
       case "panel-action-button": return 4
       case "panel-tool-tip":      return 1
+      case "surface-shadow":     return 1
       case "slider":              return 1
       case "text-field":          return 2
       case "number-field":        return 1
@@ -1216,6 +1218,60 @@ Item {
             }
           }
 
+
+          // ---- SurfaceShadow -----------------------------------------------
+          Column {
+            width: parent.width
+            spacing: Style.space(8)
+
+            Text {
+              text: "SurfaceShadow"
+              color: root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.subtitle
+              font.bold: true
+            }
+            Text {
+              text: "Outer-only shadow on a real BorderSurface. Set [popups] shadow-alpha in shell.toml to enable; translucent fills retain their color. Off by default."
+              color: Qt.darker(root.foreground, 1.5)
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.caption
+              width: parent.width
+              wrapMode: Text.WordWrap
+            }
+            Item {
+              width: parent.width
+              height: Style.space(180)
+              readonly property bool focused: root.focusSection === "surface-shadow"
+              onFocusedChanged: if (focused) root.ensureCursorVisible(this)
+
+              BorderSurface {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - Style.space(80), Style.space(320))
+                height: Style.space(90)
+                color: Commons.Color.popups.background
+                borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, 2)
+                radius: Style.cornerRadius
+                shadowSection: "popups"
+
+                Text {
+                  anchors.centerIn: parent
+                  text: "Theme surface shadow"
+                  color: Commons.Color.popups.text
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.body
+                }
+                MouseArea {
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  onEntered: {
+                    root.focusSection = "surface-shadow"
+                    root.selectedIndex = 0
+                  }
+                }
+              }
+            }
+          }
 
           // ---- Slider ------------------------------------------------------
           Column {
