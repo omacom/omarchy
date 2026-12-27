@@ -81,24 +81,21 @@ flags_current() {
 
 # Add only the missing extensions, keeping the user's own flags and extensions.
 repair_flags() {
-  local missing repaired
+  local missing repaired status
 
   if [[ ! -f $flags_file ]]; then
     mkdir -p "$(dirname "$flags_file")"
     cp "$OMARCHY_PATH/config/chromium-flags.conf" "$flags_file"
     if [[ $browser == "chromium" ]]; then
-      local status=0
-      omarchy-install-camera || status=$?
-      if (( status == 0 )); then
-        omarchy-install-video-decode || status=$?
-      fi
-      if (( status == 0 )); then
-        omarchy-lifecycle-dispatch post-install chromium || status=$?
-      fi
-      if (( status != 0 )); then
-        rm -f "$flags_file"
-        return "$status"
-      fi
+      # Keep the camera and video helpers off Chrome's flags during Chromium repair.
+      local -x OMARCHY_CHROMIUM_ONLY=1
+      omarchy-install-camera &&
+        omarchy-install-video-decode &&
+        omarchy-lifecycle-dispatch post-install chromium || {
+          status=$?
+          rm -f "$flags_file"
+          return "$status"
+        }
     fi
     return
   fi

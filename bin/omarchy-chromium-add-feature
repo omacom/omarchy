@@ -43,6 +43,7 @@ add_feature() {
 # write returns its own failure.
 status=0
 for conf in ~/.config/chromium-flags.conf ~/.config/chrome-flags.conf; do
+  [[ ${OMARCHY_CHROMIUM_ONLY:-} == "1" && $conf == */chrome-flags.conf ]] && continue
   add_feature "$conf" || status=$?
 done
 exit "$status"

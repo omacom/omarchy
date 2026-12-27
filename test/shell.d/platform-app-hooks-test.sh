@@ -56,11 +56,15 @@ SH
 chmod +x "$stub_bin"/*
 
 run() {
+  rm -rf "${tmp:?}/home"
+  mkdir -p "$tmp/home"
+  run_in_home "$@"
+}
+
+run_in_home() {
   local platform=$1
   shift
   rm -f "$tmp/calls" "$tmp/flags-at-hook"
-  rm -rf "${tmp:?}/home"
-  mkdir -p "$tmp/home"
   HOME="$tmp/home" OMARCHY_PATH="$omarchy_path" \
     OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_SYS_ROOT="$tmp/$platform/sys" OMARCHY_LIFECYCLE_ROOT="$lifecycle" \
     PATH="$stub_bin:$tmp/$platform/bin:$ROOT/bin:$PATH" bash "$@" >"$tmp/output" 2>&1
@@ -103,22 +107,26 @@ check_chromium_reset "$ROOT/bin/omarchy-refresh-chromium"
 check_chromium_reset "$tmp/reinstall"
 check_chromium_reset "$ROOT/bin/omarchy-install-browser-extensions" chromium
 
-# A failed extension repair on a missing flags file rolls it back so retry runs the hook.
-rm -rf "${tmp:?}/home"
-mkdir -p "$tmp/home"
-touch "$tmp/fail"
-if HOME="$tmp/home" OMARCHY_PATH="$omarchy_path"   OMARCHY_PROC_ROOT="$tmp/apple/proc" OMARCHY_SYS_ROOT="$tmp/apple/sys" OMARCHY_LIFECYCLE_ROOT="$lifecycle"   PATH="$tmp/apple/bin:$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-install-browser-extensions" chromium >"$tmp/output" 2>&1; then
-  fail "apple: failed extension repair must fail"
-fi
+# Retry in the same home after the failed repair above.
 [[ ! -e $tmp/home/.config/chromium-flags.conf ]] ||
   fail "apple: failed extension repair removes the incomplete flags file"
-rm "$tmp/fail"
-rm -f "$tmp/calls" "$tmp/flags-at-hook"
-HOME="$tmp/home" OMARCHY_PATH="$omarchy_path"   OMARCHY_PROC_ROOT="$tmp/apple/proc" OMARCHY_SYS_ROOT="$tmp/apple/sys" OMARCHY_LIFECYCLE_ROOT="$lifecycle"   PATH="$tmp/apple/bin:$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-install-browser-extensions" chromium >"$tmp/output" 2>&1 ||
+run_in_home apple "$ROOT/bin/omarchy-install-browser-extensions" chromium ||
   fail "apple: retrying extension repair after rollback succeeds" "$(cat "$tmp/output")"
 [[ $(<"$tmp/calls") == "post-install chromium" && -f $tmp/home/.config/chromium-flags.conf ]] ||
   fail "apple: retrying extension repair runs post-install chromium and writes the flags file"
 pass "replacing Chromium flags reapplies platform settings and reports failures"
+
+run qualcomm -c '
+  mkdir -p "$HOME/.config"
+  echo --no-first-run > "$HOME/.config/chrome-flags.conf"
+  chmod 444 "$HOME/.config/chrome-flags.conf"
+  exec omarchy-install-browser-extensions chromium
+' || fail "qualcomm: read-only Chrome flags do not block Chromium repair" "$(cat "$tmp/output")"
+grep -q WebRtcPipeWireCamera "$tmp/home/.config/chromium-flags.conf" &&
+  grep -q PreferV4L2VideoAcceleration "$tmp/home/.config/chromium-flags.conf" &&
+  [[ $(<"$tmp/home/.config/chrome-flags.conf") == "--no-first-run" ]] ||
+  fail "qualcomm: Chromium repair restores camera and video settings only in Chromium"
+pass "qualcomm: Chromium repair leaves Chrome flags alone"
 
 # Both write a fresh flags file, which starts without the Snapdragon settings.
 for browser in chromium chrome; do
