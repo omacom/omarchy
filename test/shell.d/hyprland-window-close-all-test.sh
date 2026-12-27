@@ -65,3 +65,33 @@ pass "empty desktop exits immediately"
 
 TEST_CLIENTS="[{\"address\":\"0xabc\",\"pid\":$first_pid},{\"address\":\"0xdef\",\"pid\":0},{\"address\":\"0x123\"}]" timeout 1s "$ROOT/bin/omarchy-hyprland-window-close-all" --wait || fail "already exited and missing PIDs succeed"
 pass "already exited and missing PIDs succeed"
+
+reject_log="$test_tmp/reject.log"
+for args in "-h" "--help" "--wait --help"; do
+  read -r -a argv <<<"$args"
+  out=$(PATH="$mock_bin:$PATH" HYPRCTL_LOG="$reject_log" "$ROOT/bin/omarchy-hyprland-window-close-all" "${argv[@]}" 2>"$test_tmp/err") ||
+    fail "close-all ${argv[*]} exits 0"
+  [[ $out == "Usage: omarchy-hyprland-window-close-all [--wait]" && ! -s $test_tmp/err && ! -e $reject_log ]] ||
+    fail "close-all ${argv[*]} prints usage without touching Hyprland"
+done
+pass "close-all prints usage for -h, --help, and --wait --help"
+
+for args in "--bogus-xyz extra1 extra2" "-- --help" "--wait --bogus"; do
+  read -r -a argv <<<"$args"
+  status=0
+  out=$(PATH="$mock_bin:$PATH" HYPRCTL_LOG="$reject_log" "$ROOT/bin/omarchy-hyprland-window-close-all" "${argv[@]}" 2>"$test_tmp/err") || status=$?
+  (( status != 0 )) || fail "close-all ${argv[*]} exits non-zero"
+  [[ -z $out && $(cat "$test_tmp/err") == "Usage: omarchy-hyprland-window-close-all [--wait]" && ! -e $reject_log ]] ||
+    fail "close-all ${argv[*]} prints usage error to stderr without touching Hyprland"
+done
+pass "close-all rejects unknown and extra arguments without touching Hyprland"
+
+for args in "--bogus-xyz extra1 extra2" "-- --help"; do
+  read -r -a argv <<<"$args"
+  status=0
+  out=$(PATH="$mock_bin:$PATH" HYPRCTL_LOG="$reject_log" "$ROOT/bin/omarchy" hyprland window close-all "${argv[@]}" 2>"$test_tmp/err") || status=$?
+  (( status != 0 )) || fail "omarchy hyprland window close-all ${argv[*]} exits non-zero"
+  [[ -z $out && $(cat "$test_tmp/err") == "Usage: omarchy-hyprland-window-close-all [--wait]" && ! -e $reject_log ]] ||
+    fail "omarchy hyprland window close-all ${argv[*]} prints usage error to stderr without touching Hyprland"
+done
+pass "omarchy router rejects unknown arguments and -- --help for close-all"
