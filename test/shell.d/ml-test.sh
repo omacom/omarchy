@@ -28,6 +28,18 @@ intent() {
 [[ $(intent "restore workspace") == "omarchy-ml-workspace restore" ]] ||
   fail "asking to restore the workspace restores instead of recording"
 
+# whisper-cpp counts as installed so the removal row is eligible to match.
+stub="$test_tmp/stub"
+mkdir -p "$stub"
+printf '#!/bin/bash\n[[ $1 == whisper-cpp ]]\n' > "$stub/omarchy-pkg-present"
+chmod +x "$stub/omarchy-pkg-present"
+switched=$(PATH="$stub:$PATH" intent "switch to whisper.cpp")
+[[ $switched == "omarchy-default-dictation whisper-cli" ]] ||
+  fail "switching to whisper.cpp selects it instead of removing it" "$switched"
+removed=$(PATH="$stub:$PATH" intent "remove whisper.cpp")
+[[ $removed == "omarchy-remove-app Whisper.cpp omarchy-remove-dictation-whisper-cli" ]] ||
+  fail "removing whisper.cpp still opens the removal flow" "$removed"
+
 notes="$HOME/Notes"
 mkdir -p "$notes"
 note="$notes/yesterday.txt"

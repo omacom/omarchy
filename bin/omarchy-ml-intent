@@ -145,10 +145,22 @@ def phrase_command(query):
     return "xdg-open " + shlex.quote(path)
   return ""
 
+def wants_removal(query):
+  return bool(re.search(r"\b(remove|uninstall|delete|get rid of)\b", query.lower()))
+
+def wants_switch(query):
+  return bool(re.search(r"\b(switch|use|make|set|default|enable|turn on)\b", query.lower()))
+
 def best_action(query):
   wanted = tokens(query)
+  # "switch to whisper.cpp" must select the setup row, never the removal
+  # row that also mentions whisper. Removal only wins when asked for.
+  removal = wants_removal(query)
+  switch = wants_switch(query) and not removal
   ranked = []
   for key, label, action, when, disabled in menu_actions():
+    if switch and key.startswith("remove."):
+      continue
     hay = tokens(label + " " + key.replace(".", " "))
     score = sum(1 for word in wanted if word in hay)
     if score > 0:
