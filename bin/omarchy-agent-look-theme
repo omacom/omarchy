@@ -118,9 +118,11 @@ for name in images:
 W, H = 1280, 720
 mono = subprocess.run(["fc-match", "-f", "%{file}", "monospace"], capture_output=True, text=True).stdout or "DejaVu-Sans-Mono"
 if images:
-    # The sandbox shows the decoder the fonts in /usr, not the ones in the home.
+    # The sandbox has the fonts in /usr but not the ones in the home, so there
+    # it takes what the system would pick for a user with neither.
     if not mono.startswith("/usr/"):
-        mono = "DejaVu-Sans-Mono"
+        mono = subprocess.run(["fc-match", "-f", "%{file}", "monospace"], capture_output=True, text=True,
+                              env={"PATH": os.environ["PATH"], "HOME": "/"}).stdout or "DejaVu-Sans-Mono"
     args = ["omarchy-decode-sandbox", "--in", os.path.join(bgdir, images[0]), "--out", out, "--timeout", "60", "--", "magick", "{in}[0]", "-resize", f"{W}x{H}^", "-gravity", "center", "-extent", f"{W}x{H}", "-gravity", "NorthWest"]
 else:
     args = ["magick", "-size", f"{W}x{H}", f"xc:{c('darker_background', bg)}"]
