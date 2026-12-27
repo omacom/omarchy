@@ -69,6 +69,10 @@ const stable = { description: 'Firefox' }
 assertEqual(audio.streamLabel(stable, [...browsers, browsers[0]], []), 'Firefox', 'two matching players cannot promote a different variant')
 assertEqual(audio.streamLabel(generic, browsers, [stable, generic]), 'Firefox Nightly', 'a named stream only excludes its own browser')
 
+const playerList = { 0: browsers[0], 1: browsers[1], length: 2 }
+assert(!audio.streamRepresentsPlayer(stable, browsers[1], playerList, [stable, generic]), 'the playing variant does not highlight the named stream')
+assert(audio.streamRepresentsPlayer(generic, browsers[1], playerList, [stable, generic]), 'the mixer highlights the remaining player from a Quickshell list')
+
 // A virtual source is untyped in Quickshell (no audio); PulseAudio's source
 // listing is what names it a source.
 const availability = { virtual_mic: true, 'alsa_input.usb': false }

@@ -203,8 +203,9 @@ function streamRepresentsMprisPlayer(streamLabel, playerLabel) {
     || playerKey.indexOf(streamKey) !== -1
 }
 
-function mprisLabelsFor(players, predicate) {
-  var values = Array.isArray(players) ? players : []
+function mprisLabelsFor(players, predicate, exactKey) {
+  // Mpris.players.values is an indexed QML list.
+  var values = players || []
   var playingCandidates = []
   var candidates = []
   var playingProxyCandidates = []
@@ -217,6 +218,7 @@ function mprisLabelsFor(players, predicate) {
 
     var playerLabel = mprisPlayerLabel(player)
     if (!playerLabel || !predicate(playerLabel)) continue
+    if (exactKey && streamLabelKey(playerLabel) === exactKey) return playerLabel
 
     if (mprisPlayerIsProxy(player)) {
       if (player.isPlaying) playingProxyCandidates.push(playerLabel)
@@ -236,22 +238,15 @@ function mprisLabelsFor(players, predicate) {
 
 function matchingMprisStreamLabel(label, players) {
   if (streamLabelIsGeneric(label)) return ""
-  var values = Array.isArray(players) ? players : []
-  for (var i = 0; i < values.length; i++) {
-    var player = values[i]
-    if (!player || (!player.isPlaying && !player.canPlay)) continue
-    var exact = mprisPlayerLabel(player)
-    if (streamLabelKey(label) === streamLabelKey(exact)) return exact
-  }
   return mprisLabelsFor(players, function(playerLabel) {
     return streamRepresentsMprisPlayer(label, playerLabel)
-  })
+  }, streamLabelKey(label))
 }
 
 function unmatchedMprisStreamLabel(label, players, streams) {
   if (!streamLabelIsGeneric(label)) return ""
 
-  var values = Array.isArray(streams) ? streams : []
+  var values = streams || []
   var anonymous = 0
   var assigned = []
   for (var i = 0; i < values.length; i++) {
@@ -284,9 +279,10 @@ function streamRepresentsPlayer(node, player, players, streams) {
   if (!playerLabel) return false
 
   var label = rawStreamLabel(node)
-  var resolved = matchingMprisStreamLabel(label, players) || unmatchedMprisStreamLabel(label, players, streams)
-  if (resolved) return streamLabelKey(resolved) === streamLabelKey(playerLabel)
-  return !streamLabelIsGeneric(label) && streamLabelKey(label) === streamLabelKey(playerLabel)
+  var resolved = streamLabelIsGeneric(label)
+    ? unmatchedMprisStreamLabel(label, players, streams)
+    : matchingMprisStreamLabel(label, players) || label
+  return streamLabelKey(resolved) === streamLabelKey(playerLabel)
 }
 
 // Quickshell types only exact media classes, so a virtual source (an
