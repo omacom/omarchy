@@ -1089,10 +1089,12 @@ Item {
         onClicked: function(mouse) {
           var point = scrubBand.mapToItem(carousel, mouse.x, mouse.y)
           var clicked = carousel.childAt(point.x, point.y)
-          if (clicked && typeof clicked.imageIndex === "number" && !clicked.selected)
+          if (clicked && typeof clicked.imageIndex === "number" && !clicked.selected) {
+            root.disarmPointer()
             root.select(clicked.imageIndex)
-          else
+          } else {
             root.applySelected()
+          }
         }
       }
 
