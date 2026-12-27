@@ -252,25 +252,32 @@ function setValue(slug, mode, name, value) {
   fs.writeFileSync(file, edited);
 }
 
-// Backgrounds are shown in name order, so their numbers are their order. Every
-// one goes through a name of its own first, since the new names can be taken.
-function orderWallpapers(slug, mode, names) {
+// Backgrounds are shown in name order, so their numbers are their order. A mode's
+// own replaces the shared one of its name, so a name changes in every folder at once.
+function orderWallpapers(slug, names) {
   const dir = wallpaperDir(slug, true);
   const stem = name => path.parse(name).name;
-  const moves = names.flatMap((name, i) => {
-    const next = `${i + 1}-${baseName(name)}`;
-    const first = names.findIndex(other => stem(other) === stem(name)) === i;
-    return ['', mode].filter(sub => isContainedDir(dir, sub)).flatMap(sub => {
-      const folder = path.join(dir, sub);
-      const image = listImages(folder).some(other => other.name === path.basename(name)) ? [[folder, path.basename(name), next]] : [];
-      // An intro or loop belongs to the wallpaper it shares its name with, or to the
-      // first of several.
-      const videos = ['intros', 'loops'].map(kind => path.join(folder, kind)).flatMap(kind => listImages(kind)
-        .filter(video => first && stem(video.name) === stem(name))
-        .map(video => [kind, video.name, stem(next) + path.extname(video.name)]));
-      return [...image, ...videos];
-    });
-  });
+  const folders = ['', 'light', 'dark'].filter(sub => isContainedDir(dir, sub)).map(sub => path.join(dir, sub));
+  const all = folders.flatMap(folder => listImages(folder).map(image => image.name));
+  const renamed = new Map(names.map((name, i) => [path.basename(name), `${i + 1}-${baseName(name)}`]));
+  // One only the other mode shows keeps its name, unless that is now taken.
+  const taken = new Set([...renamed.values()].map(stem));
+  for (const name of all.filter(other => !renamed.has(other))) {
+    let next = name;
+    for (let i = names.length + 1; taken.has(stem(next)); i++) next = `${i}-${baseName(name)}`;
+    taken.add(stem(next));
+    renamed.set(name, next);
+  }
+  // An intro or loop belongs to the wallpaper it shares its name with, or to the
+  // first of several.
+  const stems = new Map([...renamed].reverse().map(([name, next]) => [stem(name), stem(next)]));
+  const moves = folders.flatMap(folder => [
+    ...listImages(folder).map(({ name }) => [folder, name, renamed.get(name)]),
+    ...['intros', 'loops'].map(kind => path.join(folder, kind)).flatMap(kind => listImages(kind)
+      .filter(({ name }) => stems.has(stem(name)))
+      .map(({ name }) => [kind, name, stems.get(stem(name)) + path.extname(name)])),
+  ]);
+  // Every one goes through a name of its own first, since the new names can be taken.
   moves.forEach(([folder, name], i) => fs.renameSync(path.join(folder, name), path.join(folder, `.moving-${i}`)));
   moves.forEach(([folder, , next], i) => fs.renameSync(path.join(folder, `.moving-${i}`), path.join(folder, next)));
 }
@@ -289,7 +296,7 @@ function changeWallpaper(slug, mode, action, name) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     if (!isContainedDir(wallpaperDir(slug, true), path.relative(wallpaperDir(slug, true), path.dirname(file)))) throw new Error(`backgrounds/${mode} is a link to another folder`);
     fs.copyFileSync(path.join(wallpaperDir(slug, false), name), file, fs.constants.COPYFILE_EXCL);
-    orderWallpapers(slug, mode, [...picked, added]);
+    orderWallpapers(slug, [...picked, added]);
   } else if (action === 'drop') {
     const file = path.join(wallpaperDir(slug, true), name);
     const kept = wallpaperDir(slug, false);
@@ -300,9 +307,10 @@ function changeWallpaper(slug, mode, action, name) {
     for (let i = 2; fs.existsSync(copy) && !fs.readFileSync(copy).equals(fs.readFileSync(file)); i++) copy = path.join(kept, `${stem}-${i}${ext}`);
     if (!fs.existsSync(copy)) fs.copyFileSync(file, copy);
     fs.unlinkSync(file);
-    orderWallpapers(slug, mode, picked.filter(other => other !== name));
+    // The shared one it replaced shows again.
+    orderWallpapers(slug, listWallpapers(slug, mode).map(i => i.name));
   } else {
-    orderWallpapers(slug, mode, [name, ...picked.filter(other => other !== name)]);
+    orderWallpapers(slug, [name, ...picked.filter(other => other !== name)]);
   }
 }
 

@@ -34,7 +34,7 @@ A theme is a directory in `~/.config/omarchy/themes/<slug>/` (the slug becomes t
 
 ## A Full Theme
 
-Colors and wallpapers are enough for most themes. When asked for a full theme, or for anything more than those two, put everything in one `theme.toml`, which takes the place of `colors.toml` and of every other config file. "One `theme.toml`" in `$OMARCHY_PATH/docs/theming.md` lists each section and what it takes; read it first. To grow an existing theme, move its palette into `[colors]`, or `[dark.colors]` and `[light.colors]`, carry over what its other files set, and delete them.
+Colors and wallpapers are enough for most themes. When asked for a full theme, or for anything more than those two, put everything in one `theme.toml`, which takes the place of `colors.toml` and of every other config file. "One `theme.toml`" in `$OMARCHY_PATH/docs/theming.md` lists each section and what it takes; read it first. To grow an existing theme, move its palette into `[colors]`, or `[dark.colors]` and `[light.colors]`, carry over what its other files set, and delete the ones that are fully carried over. Omarchy stops using a theme's own `kitty.conf`, `hyprland.lua`, and the like once it has a `theme.toml`, so when one sets something `theme.toml` can't hold, such as fonts or key bindings, say what would be lost and ask before converting.
 
 A full theme has all of these, and asked for one of them, add only that one:
 

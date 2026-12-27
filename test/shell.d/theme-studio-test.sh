@@ -271,6 +271,24 @@ blur = true
   for (const name of ['day.jpg', '2-day.jpg']) fs.writeFileSync(path.join(dropped, name), name);
   await request('POST', '/api/theme/wallpaper', { theme: 'full', mode: 'light', action: 'drop', name: 'light/2-day.jpg' });
   assert.deepEqual(fs.readdirSync(dropped).map(name => fs.readFileSync(path.join(dropped, name), 'utf8')).sort(), ['2-day.jpg', 'day.jpg', 'light/1-day.jpg']);
+
+  // Shared wallpapers and the ones that replace them stay together, and none is lost.
+  const backgrounds = path.join(full, 'backgrounds');
+  const images = () => Object.fromEntries(['', 'light', 'dark'].flatMap(dir => fs.readdirSync(path.join(backgrounds, dir))
+    .filter(name => name.endsWith('.jpg')).map(name => [path.join(dir, name), fs.readFileSync(path.join(backgrounds, dir, name), 'utf8')])));
+  const restart = files => {
+    fs.rmSync(backgrounds, { recursive: true });
+    for (const dir of ['light', 'dark']) fs.mkdirSync(path.join(backgrounds, dir), { recursive: true });
+    for (const file of files) fs.writeFileSync(path.join(backgrounds, file), file);
+  };
+  const wallpaper = (action, name) => request('POST', '/api/theme/wallpaper', { theme: 'full', mode: 'light', action, name });
+  restart(['1-forest.jpg', 'dark/1-forest.jpg', 'light/2-day.jpg', 'dark/2-forest.jpg']);
+  await wallpaper('first', 'light/2-day.jpg');
+  assert.deepEqual(images(), { '2-forest.jpg': '1-forest.jpg', 'dark/2-forest.jpg': 'dark/1-forest.jpg', 'dark/3-forest.jpg': 'dark/2-forest.jpg', 'light/1-day.jpg': 'light/2-day.jpg' });
+  restart(['1-coast.jpg', '2-coast.jpg', 'light/1-coast.jpg']);
+  await wallpaper('drop', 'light/1-coast.jpg');
+  assert.deepEqual(images(), { '1-coast.jpg': '1-coast.jpg', '2-coast.jpg': '2-coast.jpg' });
+
   fs.writeFileSync(path.join(full, 'theme.toml'), `${saved()}[`);
   assert.equal((await fullTheme()).modes.light.palette.background, '#fafafa', 'a file being written still shows');
   fs.writeFileSync(path.join(full, 'theme.toml'), toml);
