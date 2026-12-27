@@ -22,6 +22,7 @@ depth = 0
 top_open = -1
 has_top_key = False
 has_any_prop = False
+has_other_token = False
 
 while i < n:
     c = text[i]
@@ -36,6 +37,8 @@ while i < n:
         end = text.find("*/", i + 2)
         i = n if end == -1 else end + 2
         continue
+    if top_open == -1 and c != "{":
+        has_other_token = True
     if c == '"':
         start = i
         i += 1
@@ -81,18 +84,27 @@ while i < n:
         depth = max(0, depth - 1)
     i += 1
 
-if has_top_key or top_open == -1:
+if has_top_key:
     sys.exit(0)
 
 entry = f"  {json.dumps(key)}: {json.dumps(value)}"
-if has_any_prop:
-    entry += ","
-
-rest = text[top_open + 1 :]
-if rest.startswith("\n"):
-    updated = text[: top_open + 1] + "\n" + entry + rest
+if top_open == -1:
+    if has_other_token:
+        sys.exit(0)
+    if text.strip():
+        prefix = text if text.endswith("\n") else text + "\n"
+        updated = f"{prefix}{{\n{entry}\n}}\n"
+    else:
+        updated = f"{{\n{entry}\n}}\n"
 else:
-    updated = text[: top_open + 1] + "\n" + entry + "\n" + rest
+    if has_any_prop:
+        entry += ","
+
+    rest = text[top_open + 1 :]
+    if rest.startswith("\n"):
+        updated = text[: top_open + 1] + "\n" + entry + rest
+    else:
+        updated = text[: top_open + 1] + "\n" + entry + "\n" + rest
 
 with open(path, "w", encoding="utf-8") as f:
     f.write(updated)

@@ -106,3 +106,13 @@ run_installer
 [[ -L $SETTINGS_PATH ]] || fail "Symlinked settings.json remains a symlink"
 jq -e '.["editor.tabSize"] == 2 and .["update.mode"] == "none"' "$REAL_SETTINGS" >/dev/null || fail "Symlink target receives default"
 pass "Symlinked settings.json is preserved"
+
+# 7. Whitespace-only or comment-only configs without a top-level object receive defaults.
+rm -f "$SETTINGS_PATH"
+printf '// Runtime arguments' >"$ARGV_PATH"
+printf '\n' >"$SETTINGS_PATH"
+run_installer
+grep -q '// Runtime arguments' "$ARGV_PATH" || fail "Comment-only argv.json preserves comments"
+grep -q '"password-store": "gnome-libsecret"' "$ARGV_PATH" || fail "Comment-only argv.json receives password-store default"
+jq -e '.["update.mode"] == "none"' "$SETTINGS_PATH" >/dev/null || fail "Whitespace-only settings.json receives valid JSON default"
+pass "Whitespace-only and comment-only configs receive defaults"
