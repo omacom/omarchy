@@ -219,6 +219,23 @@ set_theme gruvbox >/dev/null && [[ $(cat "$state/theme.name") == gruvbox ]] || f
 
 pass "a theme is set by the name omarchy-theme-list shows"
 
+# Fonts are staged under a name of their own, so the shell never mixes up two
+# themes' fonts, without writing through a linked shell.toml.
+mkdir -p "$themes/lettered/fonts"
+write_colors "$themes/lettered/colors.toml"
+printf '[font]\nfile = "letters.ttf"\n' >"$test_tmp/shell.toml"
+ln -s "$test_tmp/shell.toml" "$themes/lettered/shell.toml"
+folder=""
+for font in one two; do
+  printf '%s' "$font" >"$themes/lettered/fonts/letters.ttf"
+  set_theme lettered || fail "omarchy-theme-set applies a theme with fonts" "$(cat "$test_tmp/stderr")"
+  last=$folder
+  folder=$(sed -n '/^\[fonts\]$/,$s/^folder = "\(.*\)"$/\1/p' "$(staged shell.toml)")
+  [[ $folder != "$last" && $(cat "$(staged "$folder/letters.ttf")") == "$font" ]] || fail "a theme's fonts folder is named after what is in it"
+done
+[[ $(wc -l <"$test_tmp/shell.toml") == 2 ]] || fail "a linked shell.toml is left as it was"
+pass "a theme's fonts are staged under a name of their own"
+
 # A denylist is only correct while someone adding a template classifies what it
 # generates. Every generated theme file is either denied to an installed theme or
 # recorded here as carrying colour, so a new template fails until it is placed.
@@ -301,6 +318,9 @@ scrim_alpha = 0.7
 [shell.dock]
 border = "bevel(accent #ffffff)"
 
+[shell.font]
+file = "Écran_x[wght].ttf"
+
 [shell.lock]
 border = "hyprland.active_border"
 
@@ -335,6 +355,7 @@ in_shell menu background "#101010 #7aa2f7 45deg" || fail "palette names become c
 in_shell menu border-width "1 0 0" && in_shell menu scrim-alpha 0.7 || fail "shell settings take their own names"
 in_shell menu text "#eeeeee" || fail "the rest of a section stays as generated, not as in shell.toml"
 in_shell dock border "bevel(#7aa2f7 #ffffff)" && in_shell lock border hyprland.active-border || fail "shell settings keep functions and references"
+in_shell font file "Écran_x[wght].ttf" || fail "a font's file name is kept as it is"
 in_shell hyprland active-border "rgb(7aa2f7) rgb(bb9af7) 45deg" || fail "the shell's borders follow the windows'"
 [[ $(<"$(staged keyboard.rgb)") == "#bb9af7" && $(<"$(staged chromium.theme)") == "122,162,247" ]] || fail "keyboard and browser take their colors"
 grep -qx 'background_opacity 0.9' "$(staged kitty.conf)" && grep -qx 'blur=yes' "$(staged foot.ini)" || fail "terminals take their opacity and blur"

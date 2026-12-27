@@ -66,5 +66,10 @@ A theme meant for sharing sets its other looks (gaps, corners, shadows,
 animations, terminal translucency, the shell) in a `theme.toml`, which can also
 hold a light and a dark palette and then replaces `colors.toml` and all of these.
 `$OMARCHY_PATH/docs/theming.md` lists every key.
+
+Any theme may also bring its own `icons/`, `cursors/`, `screensaver/` and `fonts/`, when
+asked for: `$OMARCHY_PATH/docs/theming.md` and `docs/screensavers.md` say what
+goes in each. None of them holds code, so a cloned theme keeps them.
+
 Omarchy tells a cloned theme from the user's own by the `.git` directory a clone
 leaves behind.

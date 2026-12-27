@@ -569,6 +569,16 @@ STUB
   grep -q 'fill="#556677"' "$preview" || fail "an edited theme.toml left a stale palette card"
   pass "the picker follows theme.toml palettes and mode-specific template backgrounds"
 
+  if (( EUID != 0 )); then
+    printf 'unreadable\n' >"$theme/backgrounds/0-art.svg"
+    chmod 000 "$theme/backgrounds/0-art.svg"
+    magick -size 24x24 xc:blue "$theme/backgrounds/1-photo.png"
+    rows=$(omarchy-theme-switcher --print-rows 3>&1)
+    [[ $rows == *template-only.png$'\t'* ]] || fail "an unreadable first background hid a selectable theme" "$rows"
+    rm "$theme/backgrounds/0-art.svg" "$theme/backgrounds/1-photo.png"
+    pass "the picker skips an unreadable first background"
+  fi
+
   # The switcher links finished SVG previews into its cache. Only a nested
   # asset changes between opens; neither the link nor the SVG is rewritten.
   mkdir -p "$theme/assets"
@@ -791,6 +801,13 @@ SVG
   output=$(OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" omarchy-agent-look-theme "$theme" --out "$test_tmp/preview.png") || fail "preview renders the mode template beside the finished image" "$output"
   [[ $output == *"backgrounds: 2 (other.svg, photo.svg)"* ]] || fail "preview misses a staged wallpaper" "$output"
   rm "$theme/backgrounds/dark/other.svg.tpl"
+  mv "$theme/backgrounds/photo.svg" "$theme/backgrounds/dark/"
+  preview_theme
+  mv "$theme/backgrounds/dark/photo.svg" "$theme/backgrounds/"
+  mv "$theme/backgrounds/tiles" "$theme/backgrounds/dark/"
+  preview_theme
+  mv "$theme/backgrounds/dark/tiles" "$theme/backgrounds/"
+  pass "finished SVG previews resolve textures across shared and mode folders"
   # Linked artwork resolves its texture beside the original, not the link.
   mv "$theme/backgrounds" "$test_tmp/artwork"
   mkdir "$theme/backgrounds"
