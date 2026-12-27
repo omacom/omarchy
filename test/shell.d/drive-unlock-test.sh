@@ -96,7 +96,7 @@ else
 #!/bin/bash
 printf 'Monitoring signals\n'
 printf "InterfacesAdded (objectpath '%s', {})\n" "$TEST_OBJECT"
-while [[ ! -e $TEST_LOG.mounted ]]; do sleep 0.05; done
+while [[ ! -e $TEST_LOG.${TEST_WAIT_FOR:-mounted} ]]; do sleep 0.05; done
 STUB
 
   cat >"$fake_bin/busctl" <<'STUB'
@@ -129,20 +129,6 @@ STUB
     fail "a freshly unlocked drive is mounted once UDisks2 allows it" "$(cat "$test_tmp/calls.log")"
   pass "a freshly unlocked drive is mounted once UDisks2 allows it"
 
-  # Non-system ext4 drives have HintAuto=false from e2fsprogs 64-ext4.rules,
-  # but should still automount; system ext4 drives and non-ext* HintAuto=false
-  # drives must stay unmounted.
-  cat >"$fake_bin/gdbus" <<'STUB'
-#!/bin/bash
-printf 'Monitoring signals\n'
-printf "InterfacesAdded (objectpath '%s', {})\n" "$TEST_OBJECT"
-if [[ -n ${TEST_EXPECT_MOUNT:-} ]]; then
-  while [[ ! -e $TEST_LOG.mounted ]]; do sleep 0.05; done
-else
-  while [[ ! -e $TEST_LOG.checked ]]; do sleep 0.05; done
-fi
-STUB
-
   cat >"$fake_bin/busctl" <<'STUB'
 #!/bin/bash
 [[ $1 == get-property ]] || exit 0
@@ -164,34 +150,27 @@ STUB
 printf '%s\n' "$*" >>"$TEST_LOG"
 touch "$TEST_LOG.mounted"
 STUB
-  chmod +x "$fake_bin/gdbus" "$fake_bin/busctl" "$fake_bin/udisksctl"
 
-  ext4_log="$test_tmp/ext4-removable.log"
-  : >"$ext4_log"
-  TEST_LOG="$ext4_log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" \
-    TEST_HINT_SYSTEM=false TEST_ID_TYPE=ext4 TEST_EXPECT_MOUNT=1 PATH="$fake_bin:$PATH" \
-    timeout 8 bash "$ROOT/bin/omarchy-drive-automount" &&
-    grep -qFx "mount --no-user-interaction -b $test_device" "$ext4_log" ||
-    fail "a non-system ext4 drive with HintAuto=false is automounted" "$(cat "$ext4_log")"
-  pass "a non-system ext4 drive with HintAuto=false is automounted"
+  check_automount() {
+    local log="$test_tmp/$1-$2.log" wait_for=$3 description=$4
+    : >"$log"
+    TEST_LOG="$log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" \
+      TEST_HINT_SYSTEM="$1" TEST_ID_TYPE="$2" TEST_WAIT_FOR="$wait_for" PATH="$fake_bin:$PATH" \
+      timeout 8 bash "$ROOT/bin/omarchy-drive-automount" || fail "$description" "$(cat "$log")"
 
-  sys_ext4_log="$test_tmp/ext4-system.log"
-  : >"$sys_ext4_log"
-  TEST_LOG="$sys_ext4_log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" \
-    TEST_HINT_SYSTEM=true TEST_ID_TYPE=ext4 PATH="$fake_bin:$PATH" \
-    timeout 8 bash "$ROOT/bin/omarchy-drive-automount" &&
-    [[ -e $sys_ext4_log.checked && ! -e $sys_ext4_log.mounting && ! -s $sys_ext4_log ]] ||
-    fail "a system ext4 drive with HintAuto=false is not automounted" "$(cat "$sys_ext4_log")"
-  pass "a system ext4 drive with HintAuto=false is not automounted"
+    if [[ $wait_for == "mounted" ]]; then
+      grep -qFx "mount --no-user-interaction -b $test_device" "$log"
+    else
+      [[ -e $log.checked && ! -e $log.mounting && ! -s $log ]]
+    fi || fail "$description" "$(cat "$log")"
+    pass "$description"
+  }
 
-  vfat_log="$test_tmp/vfat-removable.log"
-  : >"$vfat_log"
-  TEST_LOG="$vfat_log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" \
-    TEST_HINT_SYSTEM=false TEST_ID_TYPE=vfat PATH="$fake_bin:$PATH" \
-    timeout 8 bash "$ROOT/bin/omarchy-drive-automount" &&
-    [[ -e $vfat_log.checked && ! -e $vfat_log.mounting && ! -s $vfat_log ]] ||
-    fail "a non-ext drive with HintAuto=false is not automounted" "$(cat "$vfat_log")"
-  pass "a non-ext drive with HintAuto=false is not automounted"
+  check_automount false ext4 mounted "a non-system ext4 drive with HintAuto=false is automounted"
+
+  check_automount true ext4 checked "a system ext4 drive with HintAuto=false is not automounted"
+
+  check_automount false vfat checked "a non-ext drive with HintAuto=false is not automounted"
 fi
 
 # --- omarchy-drive-mount and omarchy-drive-unmount ---
