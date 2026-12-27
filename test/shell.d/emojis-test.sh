@@ -6,7 +6,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 # Test omarchy-menu-emoji-insert focus restoration and guards with stub tools.
 test_emoji_insert_focus() {
-  local tmp bin log eval_log clipboard_log
+  local tmp bin log eval_log clipboard_log scenario
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' RETURN
   bin="$tmp/bin"
@@ -39,7 +39,7 @@ if [[ \$1 == "eval" ]]; then
   printf '%s\n' "\$2" >"$eval_log"
   exit 0
 elif [[ \$1 == "-j" && \$2 == "layers" ]]; then
-  if [[ -s "$clipboard_log" && -n \$TEST_PANEL ]]; then
+  if [[ -n \$TEST_PANEL && ( \$TEST_PANEL == "omarchy-menu" || -s "$clipboard_log" ) ]]; then
     printf '{"screen":{"levels":{"3":[{"namespace":"%s"}]}}}\\n' "\$TEST_PANEL"
   else
     echo '{}'
@@ -85,6 +85,15 @@ EOF
   fi
   pass "omarchy-menu-emoji-insert checks focus again after clipboard setup"
 
+  : >"$log"
+  : >"$clipboard_log"
+  env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xabc123" TEST_PANEL=omarchy-menu \
+    "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xabc123"
+  if [[ -s $clipboard_log ]] || grep -q '^wtype ' "$log"; then
+    fail "emoji insert leaves the clipboard and an open menu alone" "$(cat "$log")"
+  fi
+  pass "emoji insert stops before copying when the menu has the keyboard"
+
   for scenario in TEST_PANEL=omarchy-dock-apps TEST_STALE=1; do
     : >"$log"
     : >"$clipboard_log"
@@ -113,6 +122,32 @@ EOF
 }
 
 test_emoji_insert_focus
+
+run_node_test <<'JS'
+const qml = require('fs').readFileSync(path.join(root, 'shell/plugins/emojis/Emojis.qml'), 'utf8')
+const workspace = { name: '1', monitor: {} }
+workspace.monitor.activeWorkspace = workspace
+const active = { activated: true, address: 'abc', workspace }
+const picker = {
+  Hyprland: { activeToplevel: active, focusedWorkspace: { name: '2' } },
+  Quickshell: { execDetached(args) { picker.command = args } },
+  omarchyPath: root,
+  dismiss() {}
+}
+picker.root = picker
+for (const name of ['currentTargetWindowAddress', 'applySelected']) {
+  const fn = qml.match(new RegExp('  function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}'))
+  require('vm').runInNewContext(fn[0], picker)
+}
+picker.targetWindowAddress = picker.currentTargetWindowAddress()
+picker.applySelected('😀')
+assertDeepEqual(picker.command, [root + '/bin/omarchy-menu-emoji-insert', '😀', '0xabc'], 'the picker keeps the keyboard window on another visible monitor')
+workspace.monitor.activeWorkspace = { name: '3' }
+picker.command = null
+picker.targetWindowAddress = picker.currentTargetWindowAddress()
+picker.applySelected('😀')
+assertEqual(picker.command, null, 'a hidden workspace never triggers an untargeted paste')
+JS
 
 require_quickshell "emoji picker scroll and pointer gate test"
 
