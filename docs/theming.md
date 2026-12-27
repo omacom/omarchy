@@ -558,7 +558,7 @@ A `fonts/` folder holds the fonts the theme's `shell.toml`, or `[shell.font]` an
 - `[font]` `family` is the font's own name, and letters the bar, menus, panels and notifications. `file` is the font file that holds it, which does nothing without `family` and is left out for a font already on the system.
 - `[bar]` `icon-file` draws the bar's icons, at the code points the bar already uses. One it lacks stays as it is. With glyphs 14 pixels across on a grid of 16, `icon-size = 14` and `icon-font = 16` show them pixel for pixel.
 
-`theme.toml` takes the same settings with underscores:
+A theme kept in one `theme.toml`, which [takes the place of `colors.toml`](#themetoml), has the same settings there with underscores:
 
 ```toml
 [shell.font]
