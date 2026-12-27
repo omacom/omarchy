@@ -76,7 +76,7 @@ if not rows:
   errors.append("manifest contains no entries")
 
 # Every live system file in these audited trees must be explicitly declared so
-# new units, sleep hooks, initcpio hooks, libalpm hooks, or polkit policies
+# new units, sleep hooks, initcpio hooks, or libalpm hooks
 # cannot silently land under default/ without a packaging decision.
 audited_dirs = (
   "default/systemd/user",
@@ -84,7 +84,6 @@ audited_dirs = (
   "default/systemd/system-sleep",
   "default/initcpio",
   "default/libalpm/hooks",
-  "default/polkit",
 )
 for rel_dir in audited_dirs:
   dir_path = root / rel_dir

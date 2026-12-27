@@ -16,7 +16,7 @@
 #                          and intentionally excluded from omarchy-settings.
 #
 # Every file under default/systemd/{user,system,system-sleep}/, default/initcpio/,
-# default/libalpm/hooks/, and default/polkit/ must be declared here; test/shell.d/package-manifest-test.sh
+# and default/libalpm/hooks/ must be declared here; test/shell.d/package-manifest-test.sh
 # enforces coverage and schema integrity without needing an omarchy-pkgs checkout, and
 # verifies parity against both stable and -dev PKGBUILDs when OMARCHY_PKGS_PATH is available.
 #
@@ -100,12 +100,6 @@ default/libalpm/hooks/10-omarchy-hyprland-reload-pause.hook	omarchy	/usr/share/l
 default/libalpm/hooks/90-omarchy-boot-splash.hook	omarchy	/usr/share/libalpm/hooks/90-omarchy-boot-splash.hook	0644	packaged
 default/libalpm/hooks/90-omarchy-hyprland-reload-resume.hook	omarchy	/usr/share/libalpm/hooks/90-omarchy-hyprland-reload-resume.hook	0644	packaged
 default/libalpm/hooks/91-omarchy-initcpio-rebuild.hook	omarchy	/usr/share/libalpm/hooks/91-omarchy-initcpio-rebuild.hook	0644	packaged
-
-# polkit policies
-default/polkit/org.omarchy.apply-app-setup.policy	omarchy	/usr/share/polkit-1/actions/org.omarchy.apply-app-setup.policy	0644	packaged
-default/polkit/org.omarchy.pkg-add-curated.policy	omarchy	/usr/share/polkit-1/actions/org.omarchy.pkg-add-curated.policy	0644	packaged
-default/polkit/org.omarchy.security-tpm.policy	omarchy	/usr/share/polkit-1/actions/org.omarchy.security-tpm.policy	0644	packaged
-default/polkit/org.omarchy.setup-security-fingerprint-enroll.policy	omarchy	/usr/share/polkit-1/actions/org.omarchy.setup-security-fingerprint-enroll.policy	0644	packaged
 
 # upstream-owned /etc overrides (staged under /usr/share/omarchy/etc-overrides/)
 default/bashrc	omarchy-settings	/usr/share/omarchy/etc-overrides/dot.bashrc	0644	packaged
