@@ -466,25 +466,55 @@ enroll_core_locked() (
     trap - EXIT HUP INT TERM
     [[ -n $cred_dir && -d $cred_dir ]] && rm -rf -- "$cred_dir"
     if (( rc != 0 )); then
-      if [[ -z $new_slot ]] && (( enroll_started )); then
-        local meta_rb="" _rb_tid _rb_slot
-        if meta_rb=$(luks_json_metadata "$dev" 2>/dev/null); then
-          while read -r _rb_tid _rb_slot; do
-            [[ -n $_rb_slot ]] || continue
-            if [[ " ${existing_pin_slots[*]:-} " != *" $_rb_slot "* ]]; then
-              new_slot=$_rb_slot
-              break
-            fi
-          done < <(luks_tpm2_pin_tokens "$meta_rb")
+      local meta_rb="" keep_pending=0
+      if (( enroll_started )); then
+        if ! meta_rb=$(luks_json_metadata "$dev" 2>/dev/null); then
+          meta_rb=""
+          keep_pending=1
         fi
       fi
-      [[ -n $new_slot ]] && systemd-cryptenroll --wipe-slot="$new_slot" "$dev" >/dev/null 2>&1 || true
+      if [[ -z $new_slot ]] && (( enroll_started )) && [[ -n $meta_rb ]]; then
+        local _rb_tid _rb_slot
+        while read -r _rb_tid _rb_slot; do
+          [[ -n $_rb_slot ]] || continue
+          if [[ " ${existing_pin_slots[*]:-} " != *" $_rb_slot "* ]]; then
+            new_slot=$_rb_slot
+            break
+          fi
+        done < <(luks_tpm2_pin_tokens "$meta_rb")
+      fi
+      if [[ -n $new_slot ]]; then
+        local prior_alive=0 _ps
+        if [[ $unlock_mode == "tpm2" ]]; then
+          if [[ -n $meta_rb ]]; then
+            for _ps in "${owned_before[@]}"; do
+              if [[ $_ps != "$new_slot" ]] && jq -e --arg slot "$_ps" '.keyslots | has($slot)' <<<"$meta_rb" >/dev/null; then
+                prior_alive=1
+                break
+              fi
+            done
+          fi
+        else
+          prior_alive=1
+        fi
+        if (( prior_alive )); then
+          systemd-cryptenroll --wipe-slot="$new_slot" "$dev" >/dev/null 2>&1 || keep_pending=1
+        else
+          # systemd-cryptenroll already auto-wiped the prior matching-PCR TPM2 slot;
+          # ensure new_slot carries the omarchy-tpm2 marker so early-boot unlock still works,
+          # and keep tpm2.pending so __settle can clean up.
+          if [[ -n $meta_rb ]] && ! grep -Fxq -- "$new_slot" < <(luks_omarchy_tpm2_slots "$meta_rb"); then
+            luks_mark_omarchy_tpm2_slot "$dev" "$new_slot" || true
+          fi
+          keep_pending=1
+        fi
+      fi
       [[ -n $new_recovery_slot ]] && systemd-cryptenroll --wipe-slot="$new_recovery_slot" "$dev" >/dev/null 2>&1 || true
       if (( staged_rk )); then
         clear_staged_recovery_key_for_user "$stage_user" || true
       fi
       luks_prune_omarchy_tokens "$dev"
-      rm -f -- "$PENDING_FILE"
+      (( keep_pending )) || rm -f -- "$PENDING_FILE"
     fi
     exit "$rc"
   }
@@ -578,6 +608,8 @@ enroll_core_locked() (
   local s retire_failed=0
   for s in "${owned_before[@]}"; do
     [[ $s != "$new_slot" ]] || continue
+    # systemd-cryptenroll auto-wipes a prior matching-PCR TPM2 slot on PIN re-enrollment.
+    jq -e --arg slot "$s" '.keyslots | has($slot)' <<<"$meta_after" >/dev/null || continue
     systemd-cryptenroll --wipe-slot="$s" "$dev" >/dev/null 2>&1 || retire_failed=1
   done
   luks_prune_omarchy_tokens "$dev"
