@@ -519,8 +519,9 @@ done <<<"$hw_enum"
 
 # Commenting out a run_logged line must drop it from the enumerated set.
 commented_all="$test_tmp/hardware-all-commented.sh"
-sed 's|^run_logged "\$OMARCHY_INSTALL/hardware/amd/rocm.sh"|# &|' "$ROOT/install/hardware/all.sh" >"$commented_all"
-! list_hw_enumerated "$hw_x86_bin" "$commented_all" | grep -qx 'hardware/amd/rocm.sh' ||
+sed 's|^[[:space:]]*run_logged "\$OMARCHY_INSTALL/hardware/amd/rocm.sh"|# &|' "$ROOT/install/hardware/all.sh" >"$commented_all"
+hw_commented_enum=$(list_hw_enumerated "$hw_x86_bin" "$commented_all")
+! grep -qx 'hardware/amd/rocm.sh' <<<"$hw_commented_enum" ||
   fail "commented-out run_logged lines must not be counted as registered hardware steps"
 
 untracked_hw=()
