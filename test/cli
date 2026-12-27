@@ -798,7 +798,7 @@ magick identify -format '%wx%h' "$2" >"$PREVIEW_RASTER_SIZE"
 SH
 chmod +x "$SVG_PREVIEW_TMPDIR/bin/rsvg-convert"
 preview_status=0
-preview_output=$(REAL_RSVG_CONVERT="$(command -v rsvg-convert)" PREVIEW_RASTER_SIZE="$SVG_PREVIEW_TMPDIR/size" \
+preview_output=$(OMARCHY_PATH="$ROOT" REAL_RSVG_CONVERT="$(command -v rsvg-convert)" PREVIEW_RASTER_SIZE="$SVG_PREVIEW_TMPDIR/size" \
   PATH="$SVG_PREVIEW_TMPDIR/bin:$PATH" "$ROOT/bin/omarchy-agent-look-theme" "$SVG_PREVIEW_TMPDIR/theme" \
   --out "$SVG_PREVIEW_TMPDIR/preview.png") || preview_status=$?
 (( preview_status < 2 )) || fail "theme preview accepts an ordinary SVG" "$preview_output"
