@@ -303,3 +303,40 @@ fi
 grep -Fx 'omarchy-dev-checkout 1 new commit on origin/quattro' "$stdout" >/dev/null ||
   fail "update checker prints dev commits even when checkupdates fails" "$(cat "$stdout")"
 pass "update checker preserves dev checkout updates when checkupdates fails"
+
+for help_arg in -h --help; do
+  : >"$git_log"
+  status=0
+  OMARCHY_PATH="$test_tmp/checkout" \
+    HOME="$test_tmp/home" \
+    TEST_GIT_LOG="$git_log" \
+    TEST_CHECKUPDATES=updates \
+    TEST_INSTALLED_PACKAGE=omarchy \
+    PATH="$stub_bin:$ROOT/bin:$PATH" \
+    /bin/bash "$checker" "$help_arg" >"$stdout" 2>"$stderr" || status=$?
+  (( status == 0 )) || fail "update checker exits 0 for $help_arg" "got exit $status"
+  [[ $(<"$stdout") == "Usage: omarchy-update-available" ]] ||
+    fail "update checker prints usage to stdout for $help_arg" "$(<"$stdout")"
+  [[ ! -s $stderr ]] || fail "update checker writes nothing to stderr for $help_arg" "$(<"$stderr")"
+  [[ ! -s $git_log ]] || fail "update checker does not invoke git for $help_arg" "$(<"$git_log")"
+done
+pass "update checker prints usage for -h and --help without checking updates"
+
+for bad_args in "--bogus-extra" "--help bogus"; do
+  read -r -a args <<<"$bad_args"
+  : >"$git_log"
+  status=0
+  OMARCHY_PATH="$test_tmp/checkout" \
+    HOME="$test_tmp/home" \
+    TEST_GIT_LOG="$git_log" \
+    TEST_CHECKUPDATES=updates \
+    TEST_INSTALLED_PACKAGE=omarchy \
+    PATH="$stub_bin:$ROOT/bin:$PATH" \
+    /bin/bash "$checker" "${args[@]}" >"$stdout" 2>"$stderr" || status=$?
+  (( status == 2 )) || fail "update checker exits 2 for $bad_args" "got exit $status"
+  [[ ! -s $stdout ]] || fail "update checker writes nothing to stdout for $bad_args" "$(<"$stdout")"
+  [[ $(<"$stderr") == "Usage: omarchy-update-available" ]] ||
+    fail "update checker prints usage to stderr for $bad_args" "$(<"$stderr")"
+  [[ ! -s $git_log ]] || fail "update checker does not invoke git for $bad_args" "$(<"$git_log")"
+done
+pass "update checker rejects unexpected arguments without checking updates"

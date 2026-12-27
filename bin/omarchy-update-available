@@ -4,6 +4,14 @@
 
 set -euo pipefail
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-update-available"
+  exit 0
+elif (( $# > 0 )); then
+  echo "Usage: omarchy-update-available" >&2
+  exit 2
+fi
+
 updates=()
 check_failed=0
 
