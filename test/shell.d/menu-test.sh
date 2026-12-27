@@ -418,14 +418,17 @@ assert(!pathResults('install missing').length, 'menu search rejects terms found 
   // the tail of its id leaf; it must not surface the removal row.
   const latvianCatalog = JSON.parse(fs.readFileSync(path.join(root, 'default/i18n/lv/menu.json'), 'utf8'))
   const latvian = menu.mergeMenuSources(menu.applyTranslations(defaultItems, latvianCatalog), [])
-  assert(!ids(latvian, 'instal').some(id => id.startsWith('remove.')), 'Latvian instal lists no Remove row')
-  const latvianRemoveQuery = `${latvianCatalog.remove.label} ${latvianCatalog['remove.preinstalls'].label.split(' ')[1]}`.toLowerCase()
+  const latvianInstallQuery = latvianCatalog['remove.preinstalls'].label.toLowerCase().split(' ').pop().slice(0, 6)
+  assert(ids(latvian, latvianInstallQuery).length > 0, 'Latvian install query matches something')
+  assert(!ids(latvian, latvianInstallQuery).some(id => id.startsWith('remove.')), 'Latvian install query lists no Remove row')
+  const latvianRemoveQuery = `${latvianCatalog.remove.label} ${latvianCatalog['remove.preinstalls'].label.split(' ').pop()}`.toLowerCase()
   assert(ids(latvian, latvianRemoveQuery).includes('remove.preinstalls'), 'Latvian remove search finds Preinstalls')
   // Swedish: "bot" is one letter short of "bort" (Remove); an install
   // search for a bot lists no removal.
   const swedishCatalog = JSON.parse(fs.readFileSync(path.join(root, 'default/i18n/sv/menu.json'), 'utf8'))
   const swedish = menu.mergeMenuSources(menu.applyTranslations(defaultItems, swedishCatalog), [])
   const swedishBotQuery = `install grok ${(w => w.slice(0, -2) + w.slice(-1))(swedishCatalog.remove.label.split(' ').pop())}`.toLowerCase()
+  assert(ids(swedish, swedishBotQuery).includes('install.ai.desktop.grok-bot'), 'Swedish install search finds Grok Bot')
   assert(!ids(swedish, swedishBotQuery).some(id => id.startsWith('remove.')), 'Swedish install search lists no Remove row')
   // Latvian: Install and Remove share the Preinstalls label; naming it by
   // prefixes must not lead to bulk removal.

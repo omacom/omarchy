@@ -495,9 +495,7 @@ ShellRoot {
       _menuSearchOptions: function() {
         return shell.appLibrary.menuSearchOptions(false)
       },
-      _recordMenuUsage: function(id) {
-        if (shell.pluginOwnsTarget(pluginId, "omarchy.menu")) shell.appLibrary.recordMenuUsage(id)
-      },
+      _recordMenuUsage: function(id) { shell.appLibrary.recordMenuUsage(id) },
       _iconSource: function(icon) { return shell.appLibrary.iconSource(icon) },
       _refreshIcons: function() { shell.appLibrary.refreshIcons() },
       _launch: function(desktopId, name) { shell.appLibrary.launch(desktopId, name) },

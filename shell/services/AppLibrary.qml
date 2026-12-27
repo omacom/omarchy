@@ -42,9 +42,15 @@ Item {
   readonly property string frecencyDir: (Quickshell.env("XDG_STATE_HOME") || (home + "/.local/state")) + "/omarchy"
   readonly property string frecencyPath: frecencyDir + "/launcher-frecency.json"
   readonly property var launcherConfig: root.shell && root.shell.shellConfig ? root.shell.shellConfig.launcher : null
-  readonly property bool fuzzySearchEnabled: !launcherConfig || launcherConfig.fuzzy !== false
+  function launcherFlagOff(name) {
+    if (launcherConfig === false) return true
+    if (!launcherConfig) return false
+    var value = launcherConfig[name]
+    return value === false || value === "false" || value === 0
+  }
+  readonly property bool fuzzySearchEnabled: !launcherFlagOff("fuzzy")
   property bool historyAvailable: true
-  readonly property bool frecencyEnabled: historyAvailable && (!launcherConfig || launcherConfig.frecency !== false)
+  readonly property bool frecencyEnabled: historyAvailable && !launcherFlagOff("frecency")
   property var frecencyStore: Frecency.emptyStore()
   property bool frecencyStartupSettled: false
   readonly property bool frecencyReady: root.frecencyStore.ready
@@ -58,6 +64,7 @@ Item {
   property var pendingVersions: ({})
 
   property int launchSerial: 0
+  property int frecencySaveRetries: 0
   property int launchToplevelCount: 0
   property var launchActiveToplevel: null
   // True while the launch OSD is on screen. It outlives the launch that opened
@@ -148,7 +155,18 @@ Item {
         if (root.frecencyEnabled && !frecencySaveTimer.running) frecencySaveTimer.start()
       } else if (textOrNull === saving.contents) {
         root.frecencyStore = Frecency.storeMarkFlushed(root.frecencyStore)
+        root.frecencySaveRetries = 0
+      } else if (root.frecencySaveRetries < 3) {
+        root.frecencySaveRetries += 1
+        if (root.frecencyEnabled) frecencySaveTimer.restart()
       }
+      return
+    }
+    // An external edit or truncation while running is adopted, so clearing
+    // the file by hand actually clears history instead of being overwritten.
+    if (root.frecencyStore.loaded && textOrNull !== null
+        && textOrNull !== Frecency.serializeState(root.frecencyStore.state)) {
+      root.frecencyStore = Frecency.storeAdoptExternal(root.frecencyStore, textOrNull)
       return
     }
     root.frecencyStore = Frecency.storeCompleteLoad(root.frecencyStore, textOrNull)

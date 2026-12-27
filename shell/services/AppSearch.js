@@ -81,6 +81,7 @@ function legacyFuzzyScore(entry, q, fmHelper) {
   var qFolded = foldText(fmHelper, q)
   var name = foldText(fmHelper, entryName(entry)).toLowerCase()
   var directName = name.indexOf(qFolded)
+  if (name === qFolded) return 20000
   if (directName === 0) return 10000 - name.length
 
   var id = foldText(fmHelper, (entry && entry.id) || "").toLowerCase()
@@ -201,6 +202,8 @@ function fuzzyScore(entry, query, options) {
   var modern = Boolean(useFuzzy && fmHelper)
   var score = modern ? modernFuzzyScore(entry, q, fmHelper) : legacyFuzzyScore(entry, q, fmHelper)
   if (score < 0) return -1
+  // An exact name wins outright; history orders weaker matches.
+  if (!modern && score >= 20000) return score
 
   return score + frecencyBonusFor(entry, options, modern ? 1200 : 300)
 }

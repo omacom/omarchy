@@ -507,7 +507,7 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
     var removeText = " " + nameSearchText(removeMenu)
     var above = item(items, entry.parent)
     for (var guard = 0; above && above !== removeMenu && guard < 32; guard++) {
-      removeText += " " + (above.title || "")
+      removeText += " " + String(above.title || "").toLowerCase()
       above = item(items, above.parent)
     }
     // An abbreviation of Remove ("rmv steam") names it too, but a loose
@@ -515,6 +515,7 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
     // "install" spells the tail of "uninstall", and an install search must
     // never surface a removal. The abbreviation starts where the name does.
     var removeOwnText = nameSearchText(removeMenu)
+    var labelWords = text.labelWords.trim().split(" ").filter(function(word) { return word })
     var namesRemove = terms.some(function(term) {
       var loose = looseNames[term] || {}
       var spelled = String(loose.name || "").toLowerCase()
@@ -527,7 +528,15 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
       // too; "bot" is not the skeleton of "bort".
       var skeleton = spelled.charAt(0) + spelled.slice(1).replace(/[aeiou]/g, "")
       var abbreviation = spelled.length - term.length >= 2 || term.length >= 4 || skeleton === term
-      return termPrefixesWord(singular(term), removeText)
+      // A short prefix is too ambiguous to name Remove: "r steam", "bo"
+      // (Vietnamese "bỏ"), and "on" (Swahili "ondoa", in Ruby on Rails)
+      // are label fragments, not removal requests. A term that also
+      // prefixes this row's own label is naming the row, not Remove,
+      // unless it is the whole Remove word.
+      var literal = term.length >= 3 && termPrefixesWord(singular(term), removeText)
+        && !(labelWords.some(function(word) { return word.indexOf(term) === 0 })
+          && removeText.indexOf(" " + term + " ") < 0)
+      return literal
         || (abbreviation && spelled.charAt(0) === term.charAt(0) && termPrefixesWord(spelled, padded(removeOwnText)))
     })
     if (entry.parent !== "remove" && !namesRemove) return false
@@ -537,7 +546,6 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
     // unless the search names Remove outright.
     // Naming the whole label by word prefixes ("web ap" for Web App) is
     // naming the row, not a tail-spelling.
-    var labelWords = text.labelWords.trim().split(" ").filter(function(word) { return word })
     // Naming the label does not name the bulk-removal row when another row
     // outside Remove carries the same label: Install and Remove share
     // Latvian "Iepriekš instalētie", and that search must not lead to
@@ -548,6 +556,9 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
         && String(other.label || "").toLowerCase() === String(entry.label || "").toLowerCase()
     })
     if (sharedLabel && !namesRemove) return false
+    if (entry.id === "remove.factory-reset" && !namesRemove && !labelWords.every(function(word) {
+      return terms.some(function(term) { return word.indexOf(term) === 0 })
+    })) return false
     var namesLabel = labelWords.length > 0
       && labelWords.every(function(word) {
         return terms.some(function(term) { return word.indexOf(term) === 0 })

@@ -4,7 +4,7 @@
 var HALF_LIFE_SECONDS = 7 * 24 * 60 * 60
 var MAX_ENTRIES = 500
 var MIN_SCORE = 0.01
-var MAX_KEY_LENGTH = 256
+var MAX_KEY_LENGTH = 1024
 var MAX_SCORE = 1000000
 var MAX_PENDING = 100
 
@@ -134,8 +134,15 @@ function storeRecord(store, key, nowSeconds) {
   var now = typeof nowSeconds === "number" && isFinite(nowSeconds) ? nowSeconds : Math.floor(Date.now() / 1000)
   var nextState = recordUse(s.state, k, now)
   if (!s.loaded) {
-    var nextPending = Array.isArray(s.pending) ? s.pending.concat([{ key: k, now: now }]) : [{ key: k, now: now }]
-    if (nextPending.length > MAX_PENDING) nextPending = nextPending.slice(nextPending.length - MAX_PENDING)
+    // Pending records dedupe by key with a count, so repeated launches
+    // of one app cannot evict other real launches before load completes.
+    var nextPending = Array.isArray(s.pending) ? s.pending.slice() : []
+    var last = nextPending[nextPending.length - 1]
+    if (last && last.key === k) {
+      var nows = last.nows.slice()
+      if (nows.length < 20) nows.push(now)
+      nextPending[nextPending.length - 1] = { key: k, nows: nows }
+    } else if (nextPending.length < MAX_PENDING * 5) nextPending.push({ key: k, nows: [now] })
     return makeStore(s.ready, false, s.dirty, nextState, nextPending)
   }
   return makeStore(s.ready, true, true, nextState, [])
@@ -146,8 +153,16 @@ function storeCompleteLoad(store, textOrNull) {
   if (!s.ready || s.loaded) return s
   var merged = textOrNull == null ? emptyState() : parseState(textOrNull)
   var pending = Array.isArray(s.pending) ? s.pending : []
-  for (var i = 0; i < pending.length; i++) merged = recordUse(merged, pending[i].key, pending[i].now)
+  for (var i = 0; i < pending.length; i++) {
+    var nows = pending[i].nows || [pending[i].now]
+    for (var n = 0; n < nows.length; n++) merged = recordUse(merged, pending[i].key, nows[n])
+  }
   return makeStore(true, true, pending.length > 0, merged, [])
+}
+
+function storeAdoptExternal(store, text) {
+  var s = store || emptyStore()
+  return makeStore(s.ready, true, false, parseState(text), [])
 }
 
 function storeCanFlush(store) {
@@ -174,6 +189,7 @@ if (typeof module !== "undefined") {
     storeMarkReady: storeMarkReady,
     storeRecord: storeRecord,
     storeCompleteLoad: storeCompleteLoad,
+    storeAdoptExternal: storeAdoptExternal,
     storeCanFlush: storeCanFlush,
     storeMarkFlushed: storeMarkFlushed
   }
