@@ -30,6 +30,9 @@ elif [[ $(voxtype config get engine) != "cohere" ]]; then
   # Setup reuses the configured Whisper model and downloads it only when missing.
   # Retry these steps even when an earlier attempt already installed the binary.
   voxtype setup --download --no-post-install
+elif [[ $(voxtype config get cohere.model) == "/usr/share/omarchy-dictation-models/speech.gguf" ]]; then
+  # A restored config can outlive the package that supplied its model.
+  omarchy-pkg-add-curated omarchy-dictation-models
 fi
 voxtype setup systemd
 systemctl --user enable --now voxtype.service

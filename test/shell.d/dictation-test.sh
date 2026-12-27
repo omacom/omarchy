@@ -329,6 +329,15 @@ omarchy-voxtype-local off
 pass "Voxtype dictates with the local voice model, woken as a recording starts"
 
 : > "$DICTATION_LOG"
+omarchy-install-dictation-voxtype
+if grep -q 'omarchy-dictation-models' "$DICTATION_LOG"; then fail "a custom Cohere model needs no packaged models"; fi
+voxtype config set cohere.model /usr/share/omarchy-dictation-models/speech.gguf
+: > "$DICTATION_LOG"
+omarchy-install-dictation-voxtype
+grep -qx 'omarchy-pkg-add-curated omarchy-dictation-models' "$DICTATION_LOG" || fail "a restored Voxtype config gets its packaged models"
+pass "Voxtype restores the models its configuration needs"
+
+: > "$DICTATION_LOG"
 if DICTATION_EXIT=7 omarchy-dictation-use superwhisper > "$test_tmp/output" 2>&1; then fail "failed stop must prevent switching"; fi
 [[ $(cat "$config") == "voxtype" ]] || fail "failed stop preserves selection"
 omarchy-dictation-use superwhisper
