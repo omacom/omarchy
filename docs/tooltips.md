@@ -15,7 +15,7 @@ Button {
 
 ## Interactive content
 
-Use `HoverCard` only when a hint needs controls. Its content is loaded when shown and destroyed when closed. Moving from the source into the card keeps it open; leaving both closes it after a short grace period. Hover does not take focus. Call `openForKeyboard()` from a keyboard action to enter the card, use Tab between controls, and Escape to close. Qt Popup manages focus restoration, including clicks on another control.
+Use `HoverCard` only when a hint needs controls. Its content is loaded when shown and destroyed when closed. Moving from the source into the card keeps it open; leaving both closes it after a short grace period. Hover does not take focus, and clicking a control in the card does not hold it open once the pointer leaves; keyboard use inside it does. Call `openForKeyboard()` from a keyboard action to enter the card, whether or not hovering already opened it, use Tab between controls, and Escape to close. Qt Popup manages focus restoration, including clicks on another control.
 
 ```qml
 Button {

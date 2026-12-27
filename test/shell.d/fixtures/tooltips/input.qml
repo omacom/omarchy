@@ -106,6 +106,53 @@ ShellRoot {
         compare(actions, before + 1)
         passed++
       }
+      // A pointer is over what it clicks; mouseClick alone sends no motion.
+      function clickInCard(item) {
+        mouseMove(item, item.width / 2, item.height / 2)
+        tryCompare(rich, "containsMouse", true)
+        mouseClick(item)
+      }
+      function test_click_does_not_hold_card() {
+        mouseMove(source, source.width / 2, source.height / 2)
+        tryCompare(rich, "opened", true)
+        clickInCard(rich.loadedContent.first)
+        verify(rich.loadedContent.first.activeFocus, "a click focuses the card's button")
+        wait(rich.closeDelay * 3)
+        verify(rich.visible, "the card stays open under the pointer after a click")
+        mouseMove(window.contentItem, 580, 430)
+        tryCompare(rich, "visible", false)
+        verify(source.activeFocus, "a dismissed card returns focus to its source")
+        passed++
+      }
+      function test_tab_after_click_holds_card() {
+        mouseMove(source, source.width / 2, source.height / 2)
+        tryCompare(rich, "opened", true)
+        clickInCard(rich.loadedContent.first)
+        keyClick(Qt.Key_Tab)
+        verify(rich.loadedContent.second.activeFocus)
+        mouseMove(window.contentItem, 580, 430)
+        wait(rich.closeDelay * 3)
+        verify(rich.visible, "keyboard use after a click holds the card open")
+        keyClick(Qt.Key_Escape)
+        tryCompare(rich, "visible", false)
+        passed++
+      }
+      function test_keyboard_enters_hovered_card() {
+        mouseMove(source, source.width / 2, source.height / 2)
+        tryCompare(rich, "opened", true)
+        verify(!rich.activeFocus)
+        keyClick(Qt.Key_Return)
+        verify(rich.loadedContent.first.activeFocus, "Return enters a card hovering opened")
+        keyClick(Qt.Key_Tab)
+        verify(rich.loadedContent.second.activeFocus)
+        mouseMove(window.contentItem, 580, 430)
+        wait(rich.closeDelay * 3)
+        verify(rich.visible, "keyboard focus holds the card open without the pointer")
+        keyClick(Qt.Key_Escape)
+        tryCompare(rich, "visible", false)
+        verify(source.activeFocus)
+        passed++
+      }
       function test_cancel_hover() {
         mouseMove(source, source.width / 2, source.height / 2)
         mouseMove(window.contentItem, 580, 430)
@@ -166,7 +213,7 @@ ShellRoot {
       }
       function cleanupTestCase() {
         // A failed QtTest assertion throws before its scenario increments passed.
-        console.log("INPUT_RESULT " + (passed === 9 ? "pass" : "fail") + " passed=" + passed)
+        console.log("INPUT_RESULT " + (passed === 12 ? "pass" : "fail") + " passed=" + passed)
       }
     }
   }

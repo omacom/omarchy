@@ -17,6 +17,9 @@ T.Popup {
   readonly property bool containsMouse: hover.hovered || cardHover.hovered
   property bool keyboardOpened: false
   property bool dismissed: false
+  // Only keyboard use holds the card open once the pointer leaves. A click on
+  // one of its controls focuses that too, and must not leave the card behind.
+  property bool keyboardFocused: false
 
   function openForKeyboard() {
     dismissed = false
@@ -24,10 +27,16 @@ T.Popup {
     showTimer.stop()
     closeTimer.stop()
     open()
+    // A card that hovering already opened neither loads nor opens again.
+    focusContent()
+  }
+
+  function focusContent() {
+    if (body.item) body.item.forceActiveFocus()
   }
 
   function syncHover() {
-    if (sourceHovered || containsMouse || (visible && activeFocus)) {
+    if (sourceHovered || containsMouse || (visible && activeFocus && keyboardFocused)) {
       closeTimer.stop()
       if (!visible && !dismissed && sourceHovered) showTimer.restart()
     } else {
@@ -41,7 +50,11 @@ T.Popup {
     syncHover()
   }
   onContainsMouseChanged: syncHover()
-  onActiveFocusChanged: syncHover()
+  onActiveFocusChanged: {
+    keyboardFocused = activeFocus && (keyboardOpened || !containsMouse)
+    syncHover()
+  }
+  onKeyboardFocusedChanged: syncHover()
   x: parent ? Math.round((parent.width - width) / 2) : 0
   y: parent ? parent.height + margins : 0
   margins: Style.spacing.sm
@@ -69,11 +82,13 @@ T.Popup {
     active: root.visible
     sourceComponent: root.content
     Accessible.role: Accessible.Dialog
-    onLoaded: if (root.keyboardOpened && item) item.forceActiveFocus()
+    onLoaded: if (root.keyboardOpened) root.focusContent()
     HoverHandler { id: hover }
+    // Sees every key pressed inside, even those a control or Tab consumes.
+    Keys.onShortcutOverride: root.keyboardFocused = true
     Keys.onEscapePressed: root.close()
   }
-  onOpened: if (keyboardOpened && body.item) body.item.forceActiveFocus()
+  onOpened: if (keyboardOpened) focusContent()
   onAboutToHide: {
     dismissed = sourceHovered
     showTimer.stop()
