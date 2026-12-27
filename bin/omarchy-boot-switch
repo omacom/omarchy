@@ -194,13 +194,9 @@ started_by_systemd_boot() {
   [[ $(efivar_string LoaderInfo) == systemd-boot* ]]
 }
 
-# True when systemd-boot reported running from this ESP at LOADER_PATH, or at
-# the fallback path once the switch took that over. Used in trial and
-# post-reboot promoted confirmation when firmware leaves BootCurrent stale
-# (observed as 0000 on Dell XPS 16 BIOS 1.12.0), and when firmware keeps its
-# own boot order and starts the EFI fallback loader instead.
+# BootCurrent can be stale. Check the ESP and the loader systemd-boot actually ran.
 started_our_loader() {
-  local partuuid loader_partuuid image expected fallback
+  local partuuid loader_partuuid image expected
   partuuid=$(esp_partuuid) || return 1
   [[ $partuuid =~ ^[0-9a-fA-F-]+$ ]] || return 1
   loader_partuuid=$(efivar_string LoaderDevicePartUUID)
@@ -210,17 +206,11 @@ started_our_loader() {
   expected=${LOADER_PATH#\\}
   image=${image//\\//}
   expected=${expected//\\//}
-  fallback=${FALLBACK,,}
-  # shellcheck disable=SC2053 # AGENTS.md keeps variables unquoted in [[ ]]; RHS values are glob-free
-  if [[ ${loader_partuuid,,} != ${partuuid,,} ]]; then
-    return 1
-  fi
-  # shellcheck disable=SC2053 # AGENTS.md keeps variables unquoted in [[ ]]; RHS values are glob-free
-  if [[ ${image,,} == ${expected,,} ]]; then
-    return 0
-  fi
-  # shellcheck disable=SC2053 # AGENTS.md keeps variables unquoted in [[ ]]; RHS values are glob-free
-  [[ -n $fallback && -n $(state_get fallback_taken) && ${image,,} == $fallback ]]
+  # shellcheck disable=SC2053 # The UUID and loader paths are glob-free.
+  [[ ${loader_partuuid,,} == ${partuuid,,} ]] || return 1
+  # shellcheck disable=SC2053
+  [[ ${image,,} == ${expected,,} ]] ||
+    { [[ -n $FALLBACK && ${image,,} == ${FALLBACK,,} ]] && fallback_is_ours; }
 }
 
 # --- preflight -----------------------------------------------------------------
@@ -558,8 +548,10 @@ backup_esp() {
 # there, and what is there is another installation's.
 restore_esp() {
   [[ -n $(state_get esp_backed_up) ]] || return 0
-  if [[ -n $FALLBACK && -f $STORE/backup/limine-fallback ]]; then
-    install -Dm644 "$STORE/backup/limine-fallback" "$ESP/$FALLBACK"
+  if [[ -n $FALLBACK && -n $(state_get fallback_taken) ]]; then
+    if [[ ! -e $ESP/$FALLBACK ]] || fallback_is_ours; then
+      publish_loader "$STORE/backup/limine-fallback" "$ESP/$FALLBACK"
+    fi
   fi
   rm -rf "$ESP/EFI/systemd"
   rm -f "$ESP/loader/loader.conf" "$ESP"/EFI/Linux/omarchy-"$(head -c 8 "$MACHINE_ID_FILE")"-*.efi
@@ -568,24 +560,46 @@ restore_esp() {
   return 0
 }
 
-# Some firmwares keep their own boot order instead of the one efibootmgr
-# writes, and go on starting the fallback loader that was on the ESP before
-# the switch. Put systemd-boot there when promoting a trial, keeping Limine's
-# copy in the store for revert, so the next boot starts systemd-boot on the
-# firmware's own path and proves the switch.
+# Keep the live loader and its rollback copy usable until the replacement is durable.
+publish_loader() {
+  local src=$1 dst=$2 dir free size
+  dir=$(dirname "$dst")
+  mkdir -p "$dir"
+  size=$(stat -c %s "$src")
+  free=$(df --output=avail -B1 "$dir" | tail -1)
+  ((size > 0 && free > size)) || die "Cannot stage $src in $dir. Keeping the current loader."
+  install -m644 "$src" "$dst.new"
+  sync "$dst.new"
+  cmp "$src" "$dst.new"
+  mv -fT "$dst.new" "$dst"
+  sync "$dir"
+}
+
+limine_fallback() {
+  [[ -n $FALLBACK && ! -e $ESP/EFI/Microsoft && -f $ESP/$FALLBACK ]] &&
+    grep -qa '[Ll]imine' "$ESP/$FALLBACK"
+}
+
+# Firmware may keep booting the fallback path even after the trial succeeds.
+# Only replace a copy of Limine that still has its own boot entry.
 take_over_fallback() {
-  [[ -n $FALLBACK && -f $ESP/$FALLBACK ]] || return 0
-  grep -qa '[Ll]imine' "$ESP/$FALLBACK" || return 0
-  local backup=$STORE/backup/limine-fallback
-  mkdir -p "$STORE/backup"
-  if [[ ! -f $backup ]]; then
-    cp -a "$ESP/$FALLBACK" "$backup"
-    sync "$backup" 2>/dev/null || true
-    sync "$STORE/backup" 2>/dev/null || true
-  fi
-  state_set fallback_taken 1
-  install -m644 "$LOADER_SOURCE" "$ESP/$FALLBACK"
-  sync "$ESP/$FALLBACK" 2>/dev/null || true
+  limine_fallback || return 0
+  [[ -s $ESP/EFI/limine/limine_$EFI_ARCH.efi ]] || return 0
+  [[ -n $(boot_entry_for "\\EFI\\limine\\limine_$EFI_ARCH.efi") ]] || return 0
+  publish_loader "$ESP/$FALLBACK" "$STORE/backup/limine-fallback"
+  local loader=$ESP/EFI/systemd/systemd-boot$EFI_ARCH.efi digest
+  digest=$(sha256sum <"$loader")
+  state_set fallback_taken "${digest%% *}"
+  publish_loader "$loader" "$ESP/$FALLBACK"
+}
+
+# A different OS may have replaced the fallback since promotion.
+fallback_is_ours() {
+  local digest saved
+  saved=$(state_get fallback_taken)
+  [[ -n $saved && -f $ESP/$FALLBACK ]] || return 1
+  digest=$(sha256sum <"$ESP/$FALLBACK") || die "Cannot read $ESP/$FALLBACK."
+  [[ ${digest%% *} == "$saved" ]]
 }
 
 # systemd-boot's NVRAM entry, created if the firmware has none yet. efibootmgr
@@ -827,16 +841,15 @@ finalize() {
   fi
 
   if [[ $step == "snapshot" ]]; then
+    if limine_fallback; then
+      publish_loader "$LOADER_SOURCE" "$ESP/$FALLBACK"
+    fi
     drop_unbootable_snapshots
     rm -rf "$ESP/EFI/limine" "$ESP/limine.conf" "$ESP/limine.conf.old" "$ESP/limine.conf.bak" "$ESP/limine_history"
     # limine-snapper-sync's copies of boot files, per machine.
     rm -rf "$ESP/$(cat "$MACHINE_ID_FILE")/limine_history"
     rmdir "$ESP/$(cat "$MACHINE_ID_FILE")" 2>/dev/null || true
     rm -f "$ESP"/EFI/Linux/omarchy_*.efi "$ESP/EFI/Linux/$(cat "$MACHINE_ID_FILE")"_*.efi
-    # Limine's binary, whichever version: another system's loader stays.
-    if [[ -f $ESP/$FALLBACK ]] && grep -qa '[Ll]imine' "$ESP/$FALLBACK"; then
-      install -m644 "$LOADER_SOURCE" "$ESP/$FALLBACK"
-    fi
     local limine_entry
     limine_entry=$(boot_entry_for '\EFI\limine\')
     [[ -n $limine_entry ]] && efibootmgr --quiet --delete-bootnum --bootnum "$limine_entry"

@@ -27,7 +27,7 @@ run() {
   bash -c '
     set -euo pipefail
     source "$1/functions"
-    STORE=$1/store ESP=$1/esp LOADER_PATH="\\EFI\\systemd\\systemd-bootx64.efi" LOADER_LABEL="Omarchy Boot"
+    STORE=$1/store ESP=$1/esp EFI_ARCH=x64 LOADER_PATH="\\EFI\\systemd\\systemd-bootx64.efi" LOADER_LABEL="Omarchy Boot"
     SNAPSHOTS=$1/snapshots MACHINE_ID_FILE=$1/machine-id BOOT_ID_FILE=${BOOT_ID_FILE:-$1/boot-id} FALLBACK=EFI/BOOT/BOOTX64.EFI LOADER_SOURCE=$1/systemd-bootx64.efi
     mkdir -p "$STORE"
     eval "$2"
@@ -156,11 +156,18 @@ pass "promoting the trial sets a boot order without a trailing comma"
 # on the ESP. Promoting takes over Limine's fallback copy so the next boot
 # starts systemd-boot on that path; revert puts Limine's copy back. Another
 # system's fallback loader is left alone.
-printf 'systemd-boot\n' >"$test_tmp/systemd-bootx64.efi"
-new_esp
-mkdir -p "$test_tmp/esp/EFI/BOOT"
-printf 'Limine 12.12.0\n' >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+fallback=$test_tmp/esp/EFI/BOOT/BOOTX64.EFI
+trial_esp() {
+  new_esp
+  mkdir -p "$test_tmp/esp/EFI/"{BOOT,limine,systemd}
+  printf 'Limine 12.12.0\n' >"$fallback"
+  cp "$fallback" "$test_tmp/esp/EFI/limine/limine_x64.efi"
+  cp "$test_tmp/systemd-bootx64.efi" "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi"
+}
+
+trial_esp
 run 'state_set phase trial; state_set loader_entry 0001; state_set esp_backed_up 1
+  boot_entry_for() { echo 0004; }
   started_by_systemd_boot() { :; }
   boot_current() { echo 0001; }
   live_root() { :; }
@@ -169,16 +176,54 @@ run 'state_set phase trial; state_set loader_entry 0001; state_set esp_backed_up
   confirm' || fail "promoting the trial takes over Limine's fallback loader"
 [[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == systemd-boot &&
   $(<"$test_tmp/store/backup/limine-fallback") == "Limine 12.12.0" &&
-  $(sed -n "s/^fallback_taken=//p" "$test_tmp/store/state" | tail -1) == 1 ]] ||
+  $(run 'state_get fallback_taken') == "$(sha256sum <"$fallback" | cut -d" " -f1)" ]] ||
   fail "promotion puts systemd-boot at the fallback path and keeps Limine's copy" "$(cat "$test_tmp/store/state")"
 run 'restore_esp' || fail "the revert restores the ESP"
 [[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == "Limine 12.12.0" ]] || fail "revert puts Limine's fallback loader back"
 pass "promoting takes over Limine's fallback loader and revert puts it back"
 
-new_esp
-mkdir -p "$test_tmp/esp/EFI/BOOT"
+# An interrupted copy must leave the last complete loader in place, including
+# when the user reverts immediately after a failed backup.
+for stop in backup promote restore; do
+  trial_esp
+  STOP=$stop run 'state_set esp_backed_up 1
+    boot_entry_for() { echo 0004; }
+    if [[ $STOP == "restore" ]]; then take_over_fallback; fi
+    install() {
+      local dst=${@: -1}
+      if [[ $STOP == "backup" && $dst == "$STORE"/backup/* || $STOP != "backup" && $dst == "$ESP"/EFI/BOOT/* ]]; then
+        printf "partial" >"$dst"
+        return 1
+      fi
+      command install "$@"
+    }
+    if [[ $STOP == "restore" ]]; then restore_esp; else take_over_fallback; fi' &&
+    fail "a failed $stop copy stops the switch"
+  if [[ $stop == "backup" ]]; then run 'restore_esp'; fi
+  expected="Limine 12.12.0"
+  if [[ $stop == "restore" ]]; then expected=systemd-boot; fi
+  [[ $(<"$fallback") == "$expected" ]] || fail "a failed $stop keeps the working fallback loader"
+done
+pass "incomplete backups, promotions and restores never replace a working loader"
+
+trial_esp
+run 'state_set esp_backed_up 1; boot_entry_for() { echo 0004; }; take_over_fallback'
+printf 'Windows Boot Manager\n' >"$fallback"
+run 'restore_esp'
+[[ $(<"$fallback") == "Windows Boot Manager" ]] || fail "revert overwrote another system’s replacement"
+pass "revert leaves a fallback another system replaced after promotion"
+
+trial_esp
+run 'boot_entry_for() { :; }; take_over_fallback'
+[[ $(<"$fallback") == "Limine 12.12.0" ]] || fail "the only Limine boot path must stay"
+mkdir "$test_tmp/esp/EFI/Microsoft"
+run 'boot_entry_for() { echo 0004; }; take_over_fallback'
+[[ $(<"$fallback") == "Limine 12.12.0" ]] || fail "leave the fallback on a Windows ESP alone"
+pass "early takeover needs a separate Limine boot entry and a dedicated ESP"
+
+trial_esp
 printf 'Windows Boot Manager\n' >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
-run 'take_over_fallback' || fail "take_over_fallback runs on another system's fallback loader"
+run 'boot_entry_for() { echo 0004; }; take_over_fallback' || fail "take_over_fallback runs on another system's fallback loader"
 [[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == "Windows Boot Manager" &&
   ! -e $test_tmp/store/backup/limine-fallback &&
   -z $(run 'state_get fallback_taken') ]] ||
@@ -190,11 +235,15 @@ pass "promoting leaves a fallback loader that isn't Limine's alone"
 # entry rather than the Omarchy Boot entry. Without the takeover it does not.
 echo 22222222-2222-2222-2222-222222222222 >"$test_tmp/boot-id-fallback"
 for fallback_taken in 1 ""; do
-  new_esp
-  BOOT_ID_FILE="$test_tmp/boot-id-fallback" TAKE_OVER="$fallback_taken" \
+  trial_esp
+  if [[ -n $fallback_taken ]]; then
+    run 'boot_entry_for() { echo 0004; }; take_over_fallback'
+  else
+    cp "$test_tmp/systemd-bootx64.efi" "$fallback"
+  fi
+  BOOT_ID_FILE="$test_tmp/boot-id-fallback" \
     run 'state_set phase promoted; state_set loader_entry 0003
       state_set trial_boot_id 11111111-1111-1111-1111-111111111111
-      [[ -z $TAKE_OVER ]] || state_set fallback_taken 1
       started_by_systemd_boot() { :; }
       boot_current() { echo 0009; }
       efivar_string() {
