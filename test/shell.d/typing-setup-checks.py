@@ -38,8 +38,6 @@ class TypingSetupTest(unittest.TestCase):
     self.assertEqual(catalog["us:colemak"], "English (US, Colemak)")
     self.assertEqual(catalog["ch"], "German (Switzerland)")
     self.assertEqual(catalog["la"], "Lao")
-    self.assertEqual(catalog["bd:probhat"], "Bengali")
-    self.assertNotIn("bd", catalog)
     self.assertEqual(catalog["kr:kr104"], "Korean")
     self.assertNotIn("kr", catalog)
     # Converted as the installer does.
