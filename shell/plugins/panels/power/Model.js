@@ -38,6 +38,16 @@ function parseProfiles(raw, previousIndex) {
   }
 }
 
+// The bar builds one widget per screen, so this panel is live once per
+// connected display. When the shared battery service is unavailable, only one
+// instance may read omarchy-battery-status; the others receive its parsed
+// result. Returns the instance that owns the read: the first live peer, or
+// the caller itself when no peer list exists (a bar without moduleWidgets).
+function batteryReadOwner(instances, self) {
+  if (!instances || instances.length === 0) return self
+  return instances[0]
+}
+
 function profileIcon(name) {
   if (name === "power-saver") return "󰌪"
   if (name === "balanced") return "󰊚"
@@ -294,6 +304,7 @@ if (typeof module !== "undefined") {
     selectProfileIndex: selectProfileIndex,
     parseKeyValue: parseKeyValue,
     parseProfiles: parseProfiles,
+    batteryReadOwner: batteryReadOwner,
     profileIcon: profileIcon,
     batteryFraction: batteryFraction,
     chargeHoldBand: chargeHoldBand,

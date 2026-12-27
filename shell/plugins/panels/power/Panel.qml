@@ -232,10 +232,34 @@ Panel {
 
   property bool batteryRefreshPending: false
 
+  // Every live instance of this widget, one per connected display. A bar
+  // without moduleWidgets (a third-party bar) reports none, and the caller
+  // falls back to acting alone.
+  function batteryPeers() {
+    if (!bar || typeof bar.moduleWidgets !== "function") return []
+    return bar.moduleWidgets(moduleName)
+  }
+
+  function shareBatteryInfo(next) {
+    if (!next || Object.keys(next).length === 0) return
+    var peers = root.batteryPeers()
+    for (var i = 0; i < peers.length; i++) {
+      if (peers[i] && peers[i] !== root) peers[i].updateBatteryInfoFromStatus(next)
+    }
+  }
+
   function refreshBatteryInfo() {
     if (!batteryPresent) return
     if (root.batteryService) {
       root.batteryService.refreshBatteryStatus()
+      return
+    }
+    // No shared battery service (the battery plugin is disabled): route the
+    // read through one elected peer so N displays launch one copy of the
+    // script, not one per screen. The owner shares its parsed result.
+    var owner = Model.batteryReadOwner(root.batteryPeers(), root)
+    if (owner && owner !== root) {
+      owner.refreshBatteryInfo()
       return
     }
     if (batteryProc.running) {
@@ -281,6 +305,9 @@ Panel {
     } else if (focusRow === "topup" && !chargeLimitEnabled) {
       focusRow = "limit"
     }
+    // This instance ran the fallback read for every screen's widget, so hand
+    // the result to the peers that skipped their own copy of the script.
+    root.shareBatteryInfo(next)
   }
 
   function updateProfiles(raw) {
@@ -444,11 +471,21 @@ Panel {
 
   Component.onCompleted: {
     if (root.batteryService) {
+      // The shared battery service already read the status at its own startup
+      // and re-reads it whenever the charge limit changes, and its
+      // batteryStatus change signal reaches every screen's widget. Seeding
+      // from its last result keeps N displays from launching N copies of
+      // the read — and plugging in a display runs nothing at all.
       root.updateBatteryInfoFromStatus(root.batteryService.batteryStatus)
-      root.batteryService.refreshBatteryStatus()
     } else {
       root.refreshBatteryInfo()
     }
+  }
+
+  // The service can register after this widget completes; adopt its status
+  // the moment it appears instead of running a per-screen read of our own.
+  onBatteryServiceChanged: {
+    if (root.batteryService) root.updateBatteryInfoFromStatus(root.batteryService.batteryStatus)
   }
 
   // Rotate the status phrase while the panel is open and we're in a

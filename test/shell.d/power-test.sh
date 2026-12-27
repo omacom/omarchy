@@ -21,6 +21,18 @@ assertDeepEqual(
 assert(power.profileIcon('performance').length > 0, 'power maps profile icons')
 assertEqual(power.batteryFraction({ isPresent: true, percentage: 1.5 }), 1, 'power clamps battery fraction')
 
+// Without the shared battery service, one widget per screen must not mean one
+// omarchy-battery-status per screen: every instance elects the same first
+// peer as the read's owner, and a bar without moduleWidgets elects itself.
+const widgetA = { name: 'a' }
+const widgetB = { name: 'b' }
+const widgetC = { name: 'c' }
+assertEqual(power.batteryReadOwner([widgetA, widgetB, widgetC], widgetA), widgetA, 'power elects the first widget as the battery read owner')
+assertEqual(power.batteryReadOwner([widgetA, widgetB, widgetC], widgetB), widgetA, 'power routes a second screen\'s battery read through the first widget')
+assertEqual(power.batteryReadOwner([widgetA, widgetB, widgetC], widgetC), widgetA, 'power routes a third screen\'s battery read through the first widget')
+assertEqual(power.batteryReadOwner([], widgetB), widgetB, 'power elects itself when no peer list exists')
+assertEqual(power.batteryReadOwner(undefined, widgetB), widgetB, 'power elects itself when the bar reports no peers')
+
 assert(power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.PendingCharge }, false, states, undefined, undefined, '75-80%'), 'power detects threshold by pending charge state')
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0, state: states.PendingCharge }, false, states, undefined, undefined, '75-80%'), 'power does not flag a pack below the hold band as threshold')
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.5, state: states.PendingCharge }, false, states, undefined, undefined, ''), 'power does not flag pending charge as threshold without a limit')
