@@ -12,6 +12,7 @@
 #     launcher.hides line meant for the packaged entry doesn't apply to it
 
 desktop_names=${1:-}
+user_dir=${XDG_DATA_HOME:-$HOME/.local/share}/applications
 
 declare -A seen_ids=() user_ids=()
 files=()
@@ -24,6 +25,8 @@ collect_dir() {
   local file id
 
   [[ -d $dir ]] || return 0
+  # A second path to the user's directory doesn't make its launchers packaged.
+  [[ $owner != "user" && $dir -ef $user_dir ]] && return 0
 
   # find -L counts entries linked in from a dotfiles checkout; a dangling link
   # isn't a file, so it stays out, as it does in the launcher.
@@ -46,7 +49,7 @@ collect_dir() {
   done < <(find -L "$dir" -type f -name '*.desktop' -print0 2>/dev/null | sort -z)
 }
 
-collect_dir "${XDG_DATA_HOME:-$HOME/.local/share}/applications" user
+collect_dir "$user_dir" user
 
 IFS=":" read -ra data_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 for data_dir in "${data_dirs[@]}"; do

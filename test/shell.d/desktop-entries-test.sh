@@ -46,7 +46,8 @@ ln -s "$scratch/flatpak-store/dangling.desktop" "$scratch/system/applications/da
 entry "$scratch/linked-apps/dangling.desktop" 'Hidden=true'
 mkdir -p "$scratch/linked-data"
 ln -s "$scratch/linked-apps" "$scratch/linked-data/applications"
-XDG_DATA_DIRS="$XDG_DATA_DIRS:$scratch/linked-data"
+ln -s "$HOME/.local/share" "$scratch/user-alias"
+XDG_DATA_DIRS="$scratch/user-alias:$XDG_DATA_DIRS:$scratch/linked-data"
 
 actual=$(bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy')
 hidden=$(awk -F'\t' '$1 == "hidden" { print $2 }' <<<"$actual")
