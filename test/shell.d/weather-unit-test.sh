@@ -120,9 +120,28 @@ pass "weather location rejects an empty name even when coordinates follow"
 tmp="$test_tmp/bin"
 mkdir "$tmp"
 printf '#!/bin/bash\necho London\n' >"$tmp/omarchy-weather-location"
-printf '#!/bin/bash\necho "+14|NW"\nexit 28\n' >"$tmp/curl"
+cat >"$tmp/curl" <<'STUB'
+#!/bin/bash
+printf '%s' "$REPORT"
+exit "${CURL_STATUS:-0}"
+STUB
 chmod +x "$tmp/"*
-if PATH="$tmp:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-weather-status"; then
+weather_status() {
+  PATH="$tmp:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-weather-status"
+}
+
+if REPORT='+14|NW' CURL_STATUS=28 weather_status >/dev/null; then
   fail "a timed-out weather request cannot supply a reading"
 fi
 pass "weather status rejects partial transfers"
+
+for report in 'Unknown location' '+12°C|' '|3km/h' '1|2|3' '+12°C|3km/h|' $'1\n2|NW' $'12|N\rW' $'12|N\tW' '   |NW' '12|  '; do
+  if REPORT=$report weather_status >/dev/null; then
+    fail "weather status accepts a malformed reading" "$report"
+  fi
+done
+pass "weather status rejects malformed readings"
+
+actual=$(REPORT=$'+12°C|3km/h\r\n' weather_status)
+[[ $actual == *London*12°C*3km/h* && $actual != *$'\r'* ]] || fail "weather status formats CRLF readings" "$actual"
+pass "weather status accepts CRLF readings"
