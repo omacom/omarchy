@@ -197,6 +197,14 @@ pass "update aur --help --json renders JSON help"
 output=$("$CLI" agent app --help)
 assert_output_contains "hidden-only family --help falls back to parent command help" "$output" "omarchy agent [--inline] [--pick]"
 
+output=$("$CLI" capture-screenrecording with --help)
+assert_output_contains "hyphenated flags-only parent family --help renders child commands" "$output" "omarchy capture screenrecording with webcam"
+
+status=0
+output=$("$CLI" capture-screenrecording with bogusverb 2>&1) || status=$?
+(( status == 127 )) || fail "unknown subcommand under a hyphenated flags-only family exits 127"
+assert_output_contains "unknown subcommand under a hyphenated flags-only family stays scoped" "$output" "omarchy capture screenrecording with webcam"
+
 status=0
 output=$("$CLI" agent look theme "$ROOT/themes/tokyo-night" --out 2>&1) || status=$?
 (( status == 2 )) || fail "theme preview with a missing output filename exits 2"
