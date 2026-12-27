@@ -9,9 +9,12 @@ Item {
   // Injected by omarchy-shell (the first-party service loader).
   property var shell: null
 
-  // Keep in sync with bin/omarchy-toggle-nightlight, which sets the same
-  // temperatures for callers outside the shell (keybindings, menu, ssh).
-  readonly property int nightTemperature: 4000
+  // Keep in sync with bin/omarchy-toggle-nightlight, which reads the same
+  // shell.json setting for callers outside the shell (keybindings, menu, ssh).
+  readonly property int defaultNightTemperature: NightlightModel.DEFAULT_NIGHT_TEMPERATURE
+  readonly property var nightlightConfig: shell && shell.shellConfig && shell.shellConfig.nightlight
+    ? shell.shellConfig.nightlight : ({})
+  readonly property int nightTemperature: NightlightModel.temperatureFromConfig(nightlightConfig.temperature, defaultNightTemperature)
   readonly property int dayTemperature: 6500
 
   property bool stateLoaded: false
