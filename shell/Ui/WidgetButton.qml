@@ -8,6 +8,8 @@ Item {
   property var bar: null
   property string text: ""
   property string fontFamily: bar ? bar.fontFamily : Style.font.family
+  // A widget that names its own font keeps it.
+  readonly property string iconFontFamily: Style.bar.iconFamily && bar && fontFamily === bar.fontFamily ? Style.bar.iconFamily : fontFamily
   property real fontSize: Style.font.body
   property color foreground: bar ? bar.barForeground : Commons.Color.foreground
   property color activeColor: bar ? bar.urgent : Commons.Color.urgent
@@ -33,7 +35,10 @@ Item {
   property var registeredBar: null
   // Set by the bar while its own press handler, laid over the widget for
   // dragging, holds this button down; mouseArea never sees that press.
-  property bool held: false
+  property int heldButtons: Qt.NoButton
+  // The mouse buttons the mark gives under; none for a label that is read
+  // rather than pressed, like the clock.
+  property int pressFeedbackButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
 
   signal pressed(int button)
   signal wheelMoved(int delta)
@@ -58,7 +63,11 @@ Item {
   onInteractiveChanged: if (!interactive) hideOwnTooltip()
   onConcealedChanged: if (concealed) hideOwnTooltip()
   Component.onCompleted: syncClickRegistration()
-  Component.onDestruction: if (registeredBar && registeredBar.unregisterClickTarget) registeredBar.unregisterClickTarget(root)
+  Component.onDestruction: {
+    if (root.maintainIndicatorReveal && root.revealHost && root.revealHost.setIndicatorItemHovered)
+      root.revealHost.setIndicatorItemHovered(false, root)
+    if (registeredBar && registeredBar.unregisterClickTarget) registeredBar.unregisterClickTarget(root)
+  }
 
   readonly property bool vertical: bar ? bar.vertical : false
   readonly property int barSize: bar ? bar.barSize : Style.bar.sizeHorizontal
@@ -102,7 +111,7 @@ Item {
   // Only the label and glyph shrink, never the button, so the hit area and
   // the bar's layout hold still. A bar glyph is small, so it gives more than
   // a panel button's 0.97, or nothing would show.
-  property real pressScale: root.pressable && (mouseArea.pressed || root.held) ? 0.9 : 1
+  property real pressScale: root.pressable && ((mouseArea.pressedButtons | root.heldButtons) & root.pressFeedbackButtons) ? 0.9 : 1
   Behavior on pressScale {
     NumberAnimation {
       duration: Style.duration(160)
@@ -123,7 +132,12 @@ Item {
       ? 0
       : (labelMetrics.descent - labelMetrics.ascent + labelMetrics.tightBoundingRect("0").height) / 2
     text: root.text
-    color: root.active && root.useActiveColor ? root.activeColor : root.foreground
+    // Only the label's own turn to and from its active color is faded here.
+    // The bar fades its foreground itself, and a second fade on top of that
+    // one chases it, leaving the clock and workspace numbers trailing behind
+    // the icons, which take the bar's color as it comes.
+    property real activeBlend: root.active && root.useActiveColor ? 1 : 0
+    color: Util.mix(root.foreground, root.activeColor, activeBlend)
     font.family: root.fontFamily
     font.pixelSize: root.fontSize
     renderType: Text.NativeRendering
@@ -132,9 +146,9 @@ Item {
     horizontalAlignment: Text.AlignHCenter
     verticalAlignment: Text.AlignVCenter
 
-    Behavior on color {
+    Behavior on activeBlend {
       enabled: !root.bar || root.bar.foregroundAnimationEnabled
-      ColorAnimation { duration: Style.duration(160) }
+      NumberAnimation { duration: Style.duration(160) }
     }
   }
 
@@ -154,7 +168,7 @@ Item {
     sourceComponent: Component {
       OpticalGlyph {
         text: root.text
-        fontFamily: root.fontFamily
+        fontFamily: root.iconFontFamily
         fontSize: root.fontSize
         paintedSize: Style.bar.iconSize
         color: root.active && root.useActiveColor ? root.activeColor : root.foreground
@@ -175,14 +189,14 @@ Item {
         root.bar.showTooltip(root, root.tooltipText)
       }
       if (root.maintainIndicatorReveal && root.revealHost && root.revealHost.setIndicatorItemHovered)
-        root.revealHost.setIndicatorItemHovered(true)
+        root.revealHost.setIndicatorItemHovered(true, root)
     }
     onExited: {
       if (root.bar) {
         root.bar.hideTooltip(root)
       }
       if (root.maintainIndicatorReveal && root.revealHost && root.revealHost.setIndicatorItemHovered)
-        root.revealHost.setIndicatorItemHovered(false)
+        root.revealHost.setIndicatorItemHovered(false, root)
     }
     onClicked: function(mouse) { if (root.pressable) root.triggerPress(mouse.button) }
     onWheel: function(wheel) { root.wheelMoved(wheel.angleDelta.y) }

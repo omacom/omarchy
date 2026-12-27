@@ -461,8 +461,165 @@ else
     (
       source "$ROOT/install/helpers/image-target.sh"
       OMARCHY_IMAGE_ROOT=$image_root
-      omarchy_image_init && omarchy_image_read_manifest && [[ $omarchy_image_platform == "$platform" ]]
+      omarchy_image_init && omarchy_image_read_manifest &&
+        [[ $omarchy_image_platform == "$platform" && $omarchy_image_profile == "desktop" ]]
     ) 2>"$test_tmp/error" || fail "the image setup reads platform=$platform from a manifest" "$(cat "$test_tmp/error")"
   done
-  pass "the image setup reads every platform name"
+  pass "the image setup reads every platform name and defaults profile to desktop"
+
+  # --- Cloud image profile ----------------------------------------------------
+
+  # omarchy-hw-platform ignores profile=cloud on both x86 and aarch64 builds.
+  world cloud-x86 x86_64
+  pid1 cloud-x86 chroot
+  manifest cloud-x86 $'format=1\nplatform=x86\nprofile=cloud\n'
+  expect cloud-x86 x86 "a cloud x86 manifest still reports platform x86"
+
+  world cloud-arm aarch64
+  pid1 cloud-arm chroot
+  manifest cloud-arm $'format=1\nplatform=aarch64\nprofile=cloud\n'
+  expect cloud-arm aarch64 "a cloud aarch64 manifest still reports platform aarch64"
+
+  # Unknown profiles are rejected by omarchy_image_read_manifest and abort omarchy_image_is_cloud.
+  bad_profile_root="$test_tmp/image-profile/bad"
+  mkdir -p "$bad_profile_root/var/lib/omarchy/image"
+  chmod 755 "$bad_profile_root/var/lib/omarchy/image"
+  printf 'format=1\nplatform=x86\nprofile=bogus\n' >"$bad_profile_root/var/lib/omarchy/image/target"
+  chmod 644 "$bad_profile_root/var/lib/omarchy/image/target"
+  if (
+    source "$ROOT/install/helpers/image-target.sh"
+    OMARCHY_IMAGE_ROOT=$bad_profile_root
+    omarchy_image_is_cloud
+  ) 2>"$test_tmp/error"; then
+    fail "an unknown manifest profile is refused"
+  fi
+  grep -Fq "names no known profile: bogus" "$test_tmp/error" ||
+    fail "an unknown manifest profile explains itself" "$(cat "$test_tmp/error")"
+  pass "an unknown manifest profile is refused"
+
+  # Cloud profile defers zero desktop hardware steps while still arming
+  # omarchy-provision-hardware.service for first-boot keyring creation.
+  cloud_root="$test_tmp/image-profile/cloud"
+  mkdir -p "$cloud_root/var/lib/omarchy/image" "$cloud_root/usr/lib/systemd/system" \
+    "$cloud_root/usr/lib/systemd/user" "$cloud_root/etc/ssh"
+  chmod 755 "$cloud_root/var/lib/omarchy/image"
+  printf 'format=1\nplatform=x86\nprofile=cloud\n' >"$cloud_root/var/lib/omarchy/image/target"
+  chmod 644 "$cloud_root/var/lib/omarchy/image/target"
+  (
+    OMARCHY_INSTALL="$ROOT/install"
+    OMARCHY_IMAGE_ROOT=$cloud_root
+    source "$ROOT/install/helpers/image-target.sh"
+    omarchy_image_init && omarchy_image_read_manifest && omarchy_image_is_cloud && omarchy_image_defer_hardware >/dev/null
+  ) 2>"$test_tmp/error" || fail "cloud profile defers hardware cleanly" "$(cat "$test_tmp/error")"
+  [[ -f $cloud_root/var/lib/omarchy/image/deferred-steps && ! -s $cloud_root/var/lib/omarchy/image/deferred-steps ]] ||
+    fail "cloud profile writes an empty deferred-steps queue"
+  [[ -L $cloud_root/etc/systemd/system/multi-user.target.wants/omarchy-provision-hardware.service ]] ||
+    fail "cloud profile still arms omarchy-provision-hardware.service"
+  pass "cloud profile skips desktop hardware steps and arms first-boot provisioning"
+
+  # install/config/cloud.sh requires essential services, configures cloud
+  # images (without granting raw `input`), persists /etc/omarchy/profile for
+  # post-boot detection, and is a no-op on desktop builds.
+  cloud_mock="$test_tmp/cloud-mock-bin"
+  cloud_calls="$test_tmp/cloud-systemctl.log"
+  mkdir -p "$cloud_mock"
+  cat >"$cloud_mock/systemctl" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >>"$cloud_calls"
+SH
+  chmod +x "$cloud_mock/systemctl"
+
+  if (
+    export OMARCHY_PATH="$ROOT" OMARCHY_INSTALL="$ROOT/install" OMARCHY_IMAGE_ROOT="$cloud_root"
+    export OMARCHY_INSTALL_USER="" PATH="$cloud_mock:$PATH"
+    source "$ROOT/install/config/cloud.sh"
+  ) 2>"$test_tmp/error"; then
+    fail "cloud.sh fails when required units are missing"
+  fi
+  grep -Fq "missing required unit" "$test_tmp/error" ||
+    fail "cloud.sh names the missing required unit" "$(cat "$test_tmp/error")"
+
+  touch "$cloud_root/usr/lib/systemd/user/omarchy-cloud-headless.service" \
+    "$cloud_root/usr/lib/systemd/system/seatd.service" \
+    "$cloud_root/usr/lib/systemd/system/sshd.service" \
+    "$cloud_root/usr/lib/systemd/system/systemd-networkd.service" \
+    "$cloud_root/usr/lib/systemd/system/systemd-resolved.service" \
+    "$cloud_root/usr/lib/systemd/system/cloud-init.service" \
+    "$cloud_root/etc/ssh/ssh_host_ed25519_key" \
+    "$cloud_root/etc/ssh/ssh_host_ed25519_key.pub"
+  : >"$cloud_calls"
+  (
+    export OMARCHY_PATH="$ROOT" OMARCHY_INSTALL="$ROOT/install" OMARCHY_IMAGE_ROOT="$cloud_root"
+    export OMARCHY_INSTALL_USER="" PATH="$cloud_mock:$PATH"
+    source "$ROOT/install/config/cloud.sh"
+  ) 2>"$test_tmp/error" || fail "install/config/cloud.sh runs cleanly" "$(cat "$test_tmp/error")"
+  [[ $(readlink "$cloud_root/etc/systemd/user/default.target.wants/omarchy-cloud-headless.service") == "/usr/lib/systemd/user/omarchy-cloud-headless.service" ]] ||
+    fail "cloud.sh enables omarchy-cloud-headless.service globally"
+  grep -Fq "enable seatd.service sshd.service systemd-networkd.service systemd-resolved.service cloud-init.service" "$cloud_calls" ||
+    fail "cloud.sh enables required and present optional cloud units" "$(cat "$cloud_calls")"
+  for grp in seat video render; do
+    grep -qx "$grp" "$cloud_root/var/lib/omarchy/provisioning/groups" || fail "cloud.sh records $grp group"
+  done
+  ! grep -qx "input" "$cloud_root/var/lib/omarchy/provisioning/groups" || fail "cloud.sh does not grant raw input group"
+  [[ ! -e $cloud_root/etc/ssh/ssh_host_ed25519_key && ! -e $cloud_root/etc/ssh/ssh_host_ed25519_key.pub ]] ||
+    fail "cloud.sh removes pre-baked SSH host keys"
+
+  # After first boot retires the manifest, /etc/omarchy/profile keeps cloud
+  # detection active, and rerunning cloud.sh preserves live SSH host keys.
+  mv "$cloud_root/var/lib/omarchy/image/target" "$cloud_root/var/lib/omarchy/image/target.booted"
+  touch "$cloud_root/etc/ssh/ssh_host_ed25519_key" "$cloud_root/etc/ssh/ssh_host_ed25519_key.pub"
+  (
+    export OMARCHY_PATH="$ROOT" OMARCHY_INSTALL="$ROOT/install" OMARCHY_IMAGE_ROOT="$cloud_root"
+    export OMARCHY_INSTALL_USER="" PATH="$cloud_mock:$PATH"
+    source "$ROOT/install/helpers/image-target.sh"
+    omarchy_image_is_cloud && source "$ROOT/install/config/cloud.sh"
+  ) 2>"$test_tmp/error" || fail "omarchy_image_is_cloud and cloud.sh work after manifest retirement" "$(cat "$test_tmp/error")"
+  [[ -f $cloud_root/etc/ssh/ssh_host_ed25519_key && -f $cloud_root/etc/ssh/ssh_host_ed25519_key.pub ]] ||
+    fail "rerunning cloud.sh on a booted instance preserves its live SSH host keys"
+
+  desktop_root="$test_tmp/image-profile/desktop"
+  mkdir -p "$desktop_root/var/lib/omarchy/image"
+  chmod 755 "$desktop_root/var/lib/omarchy/image"
+  printf 'format=1\nplatform=x86\n' >"$desktop_root/var/lib/omarchy/image/target"
+  chmod 644 "$desktop_root/var/lib/omarchy/image/target"
+  (
+    export OMARCHY_PATH="$ROOT" OMARCHY_INSTALL="$ROOT/install" OMARCHY_IMAGE_ROOT="$desktop_root"
+    source "$ROOT/install/config/cloud.sh"
+  ) 2>"$test_tmp/error" || fail "cloud.sh is a no-op on desktop builds" "$(cat "$test_tmp/error")"
+  [[ ! -e $desktop_root/etc/modules-load.d/vkms.conf && ! -e $desktop_root/etc/omarchy/profile ]] ||
+    fail "cloud.sh writes nothing on desktop builds"
+  pass "install/config/cloud.sh configures cloud images, persists cloud profile, and skips desktop builds"
+
+  # install/post-install/pacman.sh defers pacman-keyring and strips build-time
+  # gnupg for cloud images on both x86 and aarch64.
+  for cloud_plat in x86 aarch64; do
+    pac_root="$test_tmp/image-profile/pac-$cloud_plat"
+    mkdir -p "$pac_root/var/lib/omarchy/image" "$pac_root/etc/pacman.d/gnupg"
+    chmod 755 "$pac_root/var/lib/omarchy/image"
+    printf 'format=1\nplatform=%s\nprofile=cloud\n' "$cloud_plat" >"$pac_root/var/lib/omarchy/image/target"
+    chmod 644 "$pac_root/var/lib/omarchy/image/target"
+    touch "$pac_root/etc/pacman.d/gnupg/pubring.gpg"
+    pac_mock="$test_tmp/pac-mock-$cloud_plat"
+    mkdir -p "$pac_mock"
+    printf '#!/bin/bash\necho %s\n' "$cloud_plat" >"$pac_mock/omarchy-hw-platform"
+    printf '#!/bin/bash\nexit 0\n' >"$pac_mock/omarchy-pkg-add"
+    chmod +x "$pac_mock"/*
+    # Shim omarchy-apply-pacman to no-op in a temp OMARCHY_PATH copy of bin/omarchy-apply-pacman.
+    pac_omarchy="$test_tmp/pac-omarchy-$cloud_plat"
+    mkdir -p "$pac_omarchy/bin"
+    ln -s "$ROOT/install" "$pac_omarchy/install"
+    ln -s "$ROOT/default" "$pac_omarchy/default"
+    printf '#!/bin/bash\nexit 0\n' >"$pac_omarchy/bin/omarchy-apply-pacman"
+    chmod +x "$pac_omarchy/bin/omarchy-apply-pacman"
+    (
+      export OMARCHY_PATH="$pac_omarchy" OMARCHY_INSTALL="$pac_omarchy/install" OMARCHY_IMAGE_ROOT="$pac_root"
+      export PATH="$pac_mock:$ROOT/bin:$PATH"
+      source "$ROOT/install/post-install/pacman.sh"
+    ) 2>"$test_tmp/error" || fail "post-install/pacman.sh runs cleanly for $cloud_plat cloud" "$(cat "$test_tmp/error")"
+    [[ -f $pac_root/var/lib/omarchy/image/pacman-keyring ]] ||
+      fail "post-install/pacman.sh requests first-boot pacman keyring for $cloud_plat cloud"
+    [[ ! -e $pac_root/etc/pacman.d/gnupg ]] ||
+      fail "post-install/pacman.sh removes build-time pacman gnupg for $cloud_plat cloud"
+  done
+  pass "post-install/pacman.sh defers pacman keyring and strips gnupg for x86 and aarch64 cloud images"
 fi
