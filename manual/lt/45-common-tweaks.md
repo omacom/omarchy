@@ -1,20 +1,20 @@
-# Dažni smulkūs patobulinimai
+# Dažniausi pakeitimai
 
-Tai yra smulkūs pakeitimai, kuriuos žmonės dažniausiai atlieka Omarchy išvaizdai. Kur yra konfigūracijos failai ir kaip jie veikia, žr. [konfigūracijos failai](44-dotfiles.md).
+Tai maži pakeitimai, kuriuos žmonės dažniausiai daro Omarchy išvaizdai. Kur yra konfigūracijos failai ir kaip jie veikia, žr. [konfigūracijos failus](44-dotfiles.md).
 
-Kartais sistemos naujinimui tenka atkurti konfigūraciją į pradinę būseną. Jei taip nutinka, jūsų pakeitimai neprarandami, o įkeliami į `.bak.<timestamp>` failą šalia originalo.
+Kartais sistemos atnaujinimas turi atkurti konfigūraciją į pradinę būseną. Jei taip nutinka, jūsų pakeitimai nedingsta, bet yra įdedami į `.bak.<timestamp>` failą šalia originalo.
 
-Jei ką nors sugadinsite, atskirą konfigūraciją galite atkurti per _Update > Config_ Omarchy meniu (`Super + Space`). Jei _tikrai_ viską sugadinsite, žr. [atkūrimas į numatytuosius nustatymus](44-dotfiles.md#resetting-to-the-defaults).
+Jei ką nors sugadinsite, atskirą konfigūraciją galite atkurti per _Update > Config_ Omarchy meniu (`Super + Space`). Jei _tikrai_ viską sugadinsite, žr. [atkūrimą į numatytąsias reikšmes](44-dotfiles.md#resetting-to-the-defaults).
 
-### Visada rodyti visas sistemos dėklo piktogramas
+### Visada rodyti visas dėklo piktogramas
 
-Pagal numatytuosius nustatymus sistemos dėklo piktogramos, tokios kaip Dropbox, 1Password ar Steam, yra paslėptos už sistemos dėklo išskleidimo rodyklės viršutinėje juostoje, kuri jas parodo, kai užvedate ant jos žymeklį. Jei norite, kad jos būtų matomos visada, dešiniuoju pelės mygtuku spustelėkite išskleidimo rodyklę, kad atidarytumėte sistemos dėklo piktogramų tvarkyklę, tada prisekite piktogramas, kurias norite nuolat matyti. Taip pat galite paslėpti tas, kurių niekada nenorite matyti.
+Pagal numatytuosius nustatymus dėklo piktogramos, tokios kaip Dropbox, 1Password ar Steam, yra paslėptos už dėklo išskleidimo rodyklės viršutinėje juostoje, kuri jas parodo, kai ant jos užvedate žymeklį. Jei norite, kad jos visą laiką būtų matomos, dešiniuoju pelės mygtuku spustelėkite išskleidimo rodyklę, kad atidarytumėte dėklo piktogramų tvarkyklę, tada prisekite piktogramas, kurias norite nuolat matyti. Taip pat galite paslėpti tas, kurių niekada nenorite matyti.
 
-### Užapvalinti langų kampai
+### Suapvalinti langų kampai
 
-Numatytoji Omarchy išvaizda yra su stačiais kampais, bet jei norite ją šiek tiek sušvelninti, Omarchy meniu pasirinkite _Appearance > Windows > Window Corners > Rounded Corners_ arba paleiskite `omarchy hyprland corners rounded`. _Theme Corners_ grąžina tai, ką naudoja tema.
+Numatytoji Omarchy išvaizda yra su stačiais kampais, bet jei norite ją šiek tiek sušvelninti, Omarchy meniu pasirinkite _Appearance > Windows > Corners > Rounded_ arba paleiskite `omarchy hyprland corners rounded`. _Theme_ grąžina prie to, ką naudoja tema.
 
-Norėdami pasirinkti savo spindulį, likite ties _Theme Corners_ (`omarchy hyprland corners theme`), nes Rounded ir Sharp įkeliami po jūsų konfigūracijos ir ją perrašo. Tada atkomentuokite užapvalinimą faile `~/.config/hypr/looknfeel.lua`:
+Norėdami pasirinkti savo spindulį, likite ties _Theme_ (`omarchy hyprland corners theme`), nes Rounded ir Sharp įkeliami po jūsų konfigūracijos ir ją perrašo. Tada nuimkite komentaro žymes nuo suapvalinimo nustatymo faile `~/.config/hypr/looknfeel.lua`:
 
 ```lua
 hl.config({
@@ -25,19 +25,19 @@ hl.config({
 })
 ```
 
-### Pašalinti langų tarpus
+### Langų tarpų šalinimas
 
-Nešiojamųjų kompiuterių ekranuose kai kurie žmonės mieliau nešvaisto nė vieno pikselio langų tarpams (ar net viršutinei juostai, kurią galite išjungti paspaudę `Super + Shift + Space`). Išjunkite visus tarpus ir kraštines Omarchy meniu pasirinkę _Appearance > Windows > Window Gaps Off_ arba paspaudę `Super + Shift + Backspace`. Jie liks išjungti, kol vėl jų neįjungsite.
+Nešiojamųjų kompiuterių ekranuose kai kurie žmonės mieliau negaišta nė vieno pikselio langų tarpams (ar net viršutinei juostai, kurią galite išjungti paspaudę `Super + Shift + Space`). Išjunkite visus tarpus ir kraštines per _Appearance > Windows > Gaps Off_ Omarchy meniu arba paspaudę `Super + Shift + Backspace`. Jie lieka išjungti, kol vėl jų neįjungsite.
 
-### Kad būtų lengviau matyti
+### Kad būtų lengviau įžiūrėti
 
-Omarchy turi keletą nustatymų tiems atvejams, kai ekraną sunku skaityti arba jis per daug užgriozdintas:
+Omarchy turi keletą nustatymų tiems atvejams, kai ekraną sunku įskaityti arba jis per daug apkrautas:
 
-- **Priartinti visą ekraną.** `Super + Ctrl + Z` priartina ten, kur yra žymeklis, o vaizdas seka žymeklį, kai jį judinate. Paspauskite dar kartą, kad priartintumėte dar labiau, ir `Super + Ctrl + Alt + Z`, kad grįžtumėte į pradinį mastelį.
-- **Didesnis tekstas visur.** Viršutinėje juostoje esančiame ekrano skydelyje yra teksto dydžio nustatymas, kuris keičia teksto mastelį pačios Omarchy meniu ir skydeliuose, programose ir terminaluose, nedidindamas nieko kito. `omarchy display text size 16` tai padaro iš terminalo, o `omarchy display text size reset` grąžina atgal.
-- **Didesnis viskas.** `Super + /` padidina ekrano mastelį, o `Super + Alt + /` jį sumažina. Žr. [monitoriai](34-monitors.md).
-- **Jokio judesio.** _Appearance > Animations Off_ Omarchy meniu išjungia animacijas, suliejimą ir šešėlius.
-- **Nepermatomi langai.** _Appearance > Windows > Window Opacity > Opaque Windows_ neleidžia niekam persišviesti už to, ką skaitote.
-- **Diktavimas vietoje rašymo.** Laikykite `Right Alt` ir kalbėkite. Žr. [diktavimas](15-text-extraction-dictation.md).
+- **Priartinkite visą ekraną.** `Super + Ctrl + Z` priartina ten, kur yra žymeklis, o vaizdas seka žymeklį, kai jį judinate. Paspauskite dar kartą, kad priartintumėte dar labiau, ir `Super + Ctrl + Alt + Z`, kad vėl visiškai atitolintumėte.
+- **Didesnis tekstas visur.** Viršutinėje juostoje esančiame ekrano skydelyje yra teksto dydžio nustatymas, kuris keičia teksto mastelį Omarchy meniu ir skydeliuose, programose ir terminaluose, nepadidindamas nieko kito. Iš terminalo tai padaro `omarchy display text size 16`, o `omarchy display text size reset` grąžina ankstesnį nustatymą.
+- **Padidinkite viską.** `Super + /` per vieną žingsnį padidina ekrano mastelį, o `Super + Alt + /` jį sumažina. Žr. [monitorius](34-monitors.md).
+- **Jokio judėjimo.** _Appearance > Animations Off_ Omarchy meniu išjungia animacijas, suliejimą ir šešėlius.
+- **Nepermatomi langai.** _Appearance > Windows > Opacity > Opaque_ nebeleidžia niekam persišviesti už to, ką skaitote.
+- **Diktavimas vietoj rašymo.** Laikykite nuspaudę `Right Alt` ir kalbėkite. Žr. [diktavimą](15-text-extraction-dictation.md).
 
-Omarchy neturi ekrano skaitytuvo, ekraninės klaviatūros ar lipnių klavišų.
+Omarchy neturi ekrano skaitytuvo, ekraninės klaviatūros ar kibiųjų klavišų.

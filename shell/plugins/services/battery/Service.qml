@@ -160,10 +160,9 @@ Item {
 
   Process { id: warningProcess }
 
-  Process {
-    id: chargeLimitProcess
-    onExited: root.refreshChargeLimit()
-  }
+  // No exit handler: a successful omarchy-battery-limit refreshes the shell
+  // itself, and re-checking after a failed one would retry it in a tight loop.
+  Process { id: chargeLimitProcess }
 
   // Wait briefly on unplug before re-arming a one-time top-up so USB-C PD
   // power-role renegotiation glitches don't cancel a charge early.

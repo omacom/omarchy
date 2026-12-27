@@ -24,6 +24,30 @@ assert(
   'lock, isLocked and status decide from the current lock state'
 )
 
+// With every output gone, waiting for one let the machine suspend unlocked.
+const requestSessionLockFn = serviceQml.match(/function requestSessionLock\(\) \{[\s\S]*?\n  \}/)[0]
+const withoutScreens = {
+  lockRequested: true,
+  pendingSessionLock: true,
+  lastEvent: '',
+  sessionLock: { locked: false, secure: false },
+  hasRealScreen: () => false,
+  realScreenCount: () => 0,
+  logEvent() {},
+  sessionLockStabilizeTimer: { running: false, start() { this.running = true } },
+  pendingSessionLockTimer: { running: true, start() {}, stop() {} }
+}
+require('vm').runInNewContext(requestSessionLockFn, withoutScreens)
+withoutScreens.sessionLock.secure = true
+withoutScreens.requestSessionLock()
+assert(!withoutScreens.sessionLock.locked && withoutScreens.sessionLockStabilizeTimer.running,
+  'a pending lock retries while another plugin holds the session lock')
+
+withoutScreens.sessionLock.secure = false
+withoutScreens.sessionLockStabilizeTimer.running = false
+withoutScreens.requestSessionLock()
+assert(withoutScreens.sessionLock.locked, 'the session locks with no screen connected')
+
 // Exercise the real password failure settlement handlers: PAM can emit both
 // onError and onCompleted for a single attempt, which must count once and
 // always scrub pendingPassword.
@@ -294,7 +318,7 @@ probeCtx.sizeProbeOut.text = '1920 1080\nsig-2\n'
 probeCtx.runExited(0)
 assertEqual(probeCtx.reloadVersion, 1, 're-probing overwritten A after switch-away bumps desktop reloadVersion')
 
-// A theme swap can replace A without switching away. The incoming snapshot
+// A theme or mode switch can replace A without switching away. The incoming snapshot
 // has its own path, but the desktop and lock will still use A after the reveal.
 const transitionFns = backgroundQml.match(/function (?:setBackground|transitionBackgroundWithTheme|transitionBackground|requestNativeSize)\([^)]*\) \{[\s\S]*?\n  \}/g)
 Object.assign(probeCtx, {
@@ -302,6 +326,7 @@ Object.assign(probeCtx, {
   currentBackground: probeCtx.path,
   preparedBackground: '/next.webp',
   backgroundVersion: 0,
+  suspended: false,
   isVideo: bgCtx.isVideo,
   preparedBackgroundTimer: { stop() {} },
   revealGraceTimer: { stop() {} },

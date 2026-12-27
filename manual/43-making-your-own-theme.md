@@ -2,8 +2,9 @@
 
 A theme is a folder in `~/.config/omarchy/themes`. Its heart is one file of colors, `colors.toml`, which Omarchy turns into matching configs for every app it themes. As long as your theme is inside that folder, it's included in the theme selection menu.
 
-There are two ways to make one:
+There are three ways to make one:
 
+- **With an agent.** Choose _Vibe Studios > Theme_ in the agents panel, open Theme Studio from the app launcher, or run `omarchy studio theme`, and describe a look, a mood, or a place. Theme Studio draws the theme as a desktop while your agent works on it. Click the desktop to see the wallpaper without windows, change any color or wallpaper yourself, and press _Apply theme_ when you like it.
 - **By hand.** Copy one of the existing themes as a base (look in `/usr/share/omarchy/themes`), then tweak to your delight.
 - **With Aether.** The included Aether application lets you create a new theme using a lovely GUI to play with colors and search for backgrounds. Start it from the apps grid on `Super + Alt + Space`.
 
@@ -35,7 +36,7 @@ There's a fully commented `alacritty.toml.tpl.sample` in that folder to copy fro
 
 ### Distributing your theme
 
-To share your theme, put it on a public git server, like GitHub. Then people can install it using _Install > Style > Theme_ in the Omarchy menu (`Super + Space`) with that URL.
+To share your theme, put it on a public git server, like GitHub. Then people can install it using _Appearance > Theme > Install_ in the Omarchy menu (`Super + Space`) with that URL.
 
 Name the repo `omarchy-[themename]-theme`, and the theme shows correctly as just `[themename]` in the theme selection menu after installation. That `[themename]` becomes the theme's directory name, so there are rules for it:
 
@@ -63,6 +64,35 @@ What gets dropped from an installed theme, and why:
 | The terminal configs (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | A terminal config names the program your terminal starts |
 | `vscode.json` | It names a VSCode extension to install |
 
-Everything else still works exactly as the theme author wrote it: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, the backgrounds and the previews are all kept. Only what was dropped gets regenerated from `colors.toml` on your machine. So if you're distributing a theme, don't build it around those files.
+Unless the theme has a `theme.toml`, everything else still works exactly as the theme author wrote it: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, the backgrounds and the previews are all kept. Only what was dropped gets regenerated from `colors.toml` on your machine. So if you're distributing a theme, don't build it around those files. Put the same looks in a `theme.toml` instead, and they work for everyone who installs it.
 
 Omarchy tells the two kinds apart by whether the theme has its own git repo inside it, which is what `omarchy theme install` leaves behind when it clones.
+
+## One file for the whole theme
+
+A `theme.toml` can hold everything: the colors, how see-through terminals are, the windows' layout, gaps, corners, shadows and animations, the bar, menu and panels, the mouse cursors, and the logo in About. Then only the pictures sit beside it, and the older files are ignored. It can hold a light and a dark version of the theme too:
+
+```toml
+[theme]
+mode = "dark"
+
+[hyprland]
+rounding = 12
+
+[terminal]
+opacity = 0.92
+
+[dark.colors]
+background = "#1a1b26"
+foreground = "#a9b1d6"
+accent = "#7aa2f7"
+# and the rest of the palette
+
+[light.colors]
+background = "#e1e2e7"
+foreground = "#3760bf"
+accent = "#2e7de9"
+# and the rest of the palette
+```
+
+Switch between them with `omarchy theme mode light` and `omarchy theme mode dark`. [Every setting is listed here](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).

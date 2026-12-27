@@ -170,9 +170,9 @@ Item {
     // The incoming frame gates the reveal, so its size is read first.
     requestNativeSize(path)
     requestNativeSize(fromPath || displayedBackground)
-    // A theme swap can replace the still at the same path. Probe it again
-    // without dropping the old size while the outgoing frame is loading.
-    requestNativeSize(finalPath, force)
+    // A theme or mode switch can replace the still at the same path. Probe
+    // it again without dropping the old size while the outgoing frame loads.
+    requestNativeSize(finalPath, true)
     currentBackground = finalPath
     backgroundVersion += 1
     failedBackground = ""

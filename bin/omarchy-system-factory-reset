@@ -45,6 +45,22 @@ XBOOTLDR_MNT=/run/omarchy-system-factory-reset/xbootldr
 NEXT_NAME=@omarchy-reset-next
 LOG_FILE=/var/log/omarchy-system-factory-reset.log
 
+usage() {
+  echo "Usage: $(basename "$0")"
+  echo ""
+  echo "Factory-reset this machine back to its freshly-installed state."
+}
+
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  if (( $# == 1 )); then
+    usage
+    exit 0
+  fi
+  echo "Error: unknown argument: $2" >&2
+  usage >&2
+  exit 2
+fi
+
 # Never replace a newer checkout reset with a different installed implementation.
 if ! /usr/bin/cmp -s -- "${BASH_SOURCE[0]}" "$PACKAGED_PATH"; then
   echo "Factory reset differs from the installed command. Install the matching Omarchy package before resetting." >&2
@@ -491,6 +507,10 @@ stage_luks_rekey() {
   echo
   gum style "$(omarchy-i18n reset.confirmPassphrase)"
   local current tpm2_active=0
+  "$OMARCHY_PATH/bin/omarchy-luks-tpm2" __reconcile 2>/dev/null || true
+  if "$OMARCHY_PATH/bin/omarchy-luks-tpm2" --disabling; then
+    fail "Run omarchy security tpm to finish disabling TPM2 disk unlock before factory reset."
+  fi
   if "$OMARCHY_PATH/bin/omarchy-luks-tpm2" --active 2>/dev/null; then
     tpm2_active=1
   fi
@@ -773,8 +793,8 @@ rebuild_next_boot() {
     fi
     [[ -f $next/swap/swapfile ]] ||
       fail "hibernation setup did not recreate $next/swap/swapfile (see $LOG_FILE)"
-    # Setup switched the new swapfile on; the factory root does that itself
-    # when it boots, and an active swapfile keeps its subvolume busy.
+    # Setup switched the new swapfile on, and an active swapfile keeps its
+    # subvolume busy. The factory root turns it on only to hibernate.
     swapoff "$next/swap/swapfile" 2>/dev/null || true
   fi
 
@@ -1071,6 +1091,15 @@ main() {
   fi
   if [[ $(boot_state secure_boot) == "enabled" ]]; then
     fail "Omarchy Secure Boot is enabled. Disable Secure Boot in firmware and run omarchy-boot-secure disable before factory resetting."
+  fi
+
+  # Reject unknown arguments after self-elevation and the Secure Boot guard so
+  # non-help args still forward through sudo (factory-reset-elevation-test.sh)
+  # and callers passing --yes still reach the Secure Boot refusal.
+  if (( $# > 0 )); then
+    echo "Error: unknown argument: $1" >&2
+    usage >&2
+    exit 2
   fi
 
   omarchy-cmd-present btrfs || { echo "Error: btrfs-progs is required" >&2; exit 1; }
