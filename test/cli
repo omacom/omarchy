@@ -587,6 +587,11 @@ assert_output_contains "theme preview shows selected text sample" "$preview_outp
 assert_output_contains "theme preview shows practical terminal samples" "$preview_output" "Terminal/UI samples"
 assert_output_contains "theme preview shows ANSI palette strips" "$preview_output" "ANSI palette strips"
 
+status=0
+output=$("$CLI" dev theme-preview --no-color --bogus 2>&1 >/dev/null) || status=$?
+(( status == 1 )) || fail "theme preview rejects an unknown option"
+assert_output_contains "theme preview names the unknown option and prints usage" "$output" $'Unknown option: --bogus\nUsage:'
+
 mkdir -p "$PI_TMPDIR/.config/omarchy/themes/Walk Handmade Theme"
 cp "$NEXT_THEME/colors.toml" "$PI_TMPDIR/.config/omarchy/themes/Walk Handmade Theme/"
 preview_output=$(TMPDIR="$PI_TMPDIR/missing-preview-tmp" OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "Walk Handmade Theme" --no-color --no-osc)
