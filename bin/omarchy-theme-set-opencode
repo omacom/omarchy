@@ -60,7 +60,11 @@ fi
 # dotfiles checkout keeps receiving later palette updates.
 cli_target="$cli_config"
 if [[ -L $cli_config ]]; then
-  cli_target=$(readlink -f "$cli_config") || exit 1
+  # A link into a missing directory (a dotfiles repo not yet checked out)
+  # cannot be resolved; skip registration rather than fail the switch —
+  # and the migration that calls this, whose retry could never create
+  # that directory either.
+  cli_target=$(readlink -f "$cli_config") || exit 0
 fi
 # A cli.json managed read-only (e.g. symlinked into a Home Manager store
 # profile) cannot be written through; skip registering there rather than
