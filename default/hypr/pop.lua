@@ -42,11 +42,16 @@ end
 -- Hyprland's position and size leave out the border all around, and the titlebar
 -- drawn above a floating window.
 local function keep_on_screen(window, moved_monitor)
-  if not (window.floating and (window.fullscreen or 0) == 0 and window.monitor and window.at and window.size) then
+  if not (window.floating and (window.fullscreen or 0) == 0 and window.at and window.size) then
     return
   end
 
-  local area = usable_area(window.monitor)
+  -- A removed output loses its fields. With no outputs left, Hyprland parks
+  -- windows on FALLBACK, whose smaller bounds would change where they return.
+  local monitor = window.monitor
+  if not monitor or not monitor.scale or monitor.scale <= 0 or monitor.name == "FALLBACK" then return end
+
+  local area = usable_area(monitor)
   -- A window coming back from the minimized windows' store stays on the same monitor
   -- when the store has moved there with it, out of sight all along.
   if not moved_monitor and overlaps(window, area) then

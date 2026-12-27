@@ -124,6 +124,11 @@ moved = move_workspace({ low_window({ "pop" }) }, { id = 3 }, landscape)
 assert(#moved == 1 and moved[1].center == "address:0xabc", "a popped window carried along with its workspace is centered")
 assert(#move_workspace({ low_window() }, { id = -98, special = true }, landscape) == 0, "a special workspace's windows keep their positions")
 
+assert(#move_workspace({ low_window() }, { id = 3 }, {}) == 0, "a monitor removed before placement is not measured")
+local fallback = { id = 9, name = "FALLBACK", x = 0, y = 0, width = 1920, height = 1080, scale = 1 }
+assert(#move_workspace({ low_window() }, { id = 3 }, fallback) == 0,
+  "parking a workspace while its only monitor sleeps preserves the window's position")
+
 -- Closing a popped floating window removes its session geometry file.
 local runtime_dir = os.getenv("TEST_RUNTIME_DIR")
 local geom_dir = runtime_dir .. "/omarchy/windows/test-sig"
