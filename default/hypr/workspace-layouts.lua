@@ -14,6 +14,7 @@ local layouts_dir = paths.state_home .. "/omarchy/workspace-layouts"
 -- them, or load same-named ones from under the home directory instead.
 package.path = paths.state_home .. "/?.lua;" .. package.path
 
+workspace_modes.titlebars()
 require_all.files(layouts_dir, "omarchy.workspace-layouts", { reload = true })
 
 -- With every saved mode known, bring the open windows in line and set up what a

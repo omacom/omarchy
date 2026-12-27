@@ -356,8 +356,7 @@ hl = {
     if values.plugin then
       titlebar_config = titlebar_config or {}
       for key, value in pairs(values.plugin.hyprbars) do titlebar_config[key] = value end
-      if not values.general then return end
-      values = { general = values.general }
+      return
     end
     local function flatten(prefix, options)
       for key, value in pairs(options) do
@@ -762,7 +761,7 @@ local s, folder = state(), os.getenv("HOME") .. "/.local/state/omarchy/current/t
 if ! run_lua "$themed"'
 local bar = s.titlebar_config
 assert(bar.bar_height == 20 and bar.bar_image == folder .. "bar.svg", "the theme does not draw the titlebar")
-assert(bar.frame_image == folder .. "knit.svg" and s.config["general.extend_border_grab_area"] == 15, "the theme draws no frame to resize by")
+assert(bar.frame_image == folder .. "knit.svg", "the theme draws no frame")
 assert(#s.buttons == 2 and s.buttons[1].align == "left" and s.buttons[1].image == folder .. "front.svg", "the theme does not pick the buttons")
 assert(s.buttons[1].action:find("alter_zorder") and s.buttons[2].action:find("window.close"), "a theme button does something else")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 FRAMES=""; then
@@ -773,7 +772,17 @@ assert(s.titlebar_config.bar_height == 30 and not s.titlebar_config.frame_image 
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
   fail "a plugin from before pictures keeps the titlebars it can draw"
 fi
-rm -r "$state_home/omarchy/current/theme/unpacked"
+printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
+mkdir -p "$state_home/omarchy/toggles/hypr"
+touch "$state_home/omarchy/toggles/hypr/window-no-gaps.lua"
+if ! run_lua "$themed"'
+assert(not s.titlebar_config.frame_image, "a frame stays with gaps turned off")
+local placed = hl.get_windows()[1].at.y
+assert(placed == 50 + 10 + 20, "a saved floating workspace places windows below another titlebar: " .. tostring(placed))
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 FRAMES=""; then
+  fail "a frame goes with the gaps, and saved workspaces fit the theme's titlebar"
+fi
+rm -r "$state_home/omarchy/current/theme/unpacked" "$state_home/omarchy/toggles/hypr/window-no-gaps.lua" "$modes_dir/1.lua"
 pass "a theme draws the titlebars and the frame, where the plugin can"
 
 for tiny in "" 1; do

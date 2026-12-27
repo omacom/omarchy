@@ -348,6 +348,10 @@ def frame(section, directory):
     if section and "image" not in values:
         warn("[frame] needs an image")
         return {}
+    # As the plugin takes it, with its own defaults.
+    if 2 * values.get("slice", 12) + values.get("repeat", 12) > 1024:
+        warn("[frame] slice and repeat make a picture over 1024 pixels a side")
+        return {}
     return {f"frame_{key}": value for key, value in values.items()}
 
 
@@ -566,12 +570,16 @@ def unpack(directory, untrusted, chosen=None):
     decorations = titlebar(table(document.get("titlebar", {}), "titlebar"), directory)
     if framed := frame(table(document.get("frame", {}), "frame"), directory):
         decorations["frame"] = framed
-        # Hyprland's border would show inside the frame.
-        section.setdefault("border_size", 0)
     if decorations:
         write(f"{directory}/unpacked/decorations.lua", f"return {lua(decorations)}\n")
     layout = checked({key: section.pop(key) for key in ("layout",) if key in section}, {"layout": LAYOUT}, "hyprland")
     borders, settings["hyprland.lua"] = hyprland(section)
+    if framed:
+        # The frame takes the border's place, and windows resize from all of it. Before
+        # what the theme and the user set themselves, and not where no frame is drawn.
+        instead = {"general": {"border_size": 0, "extend_border_grab_area": max(framed.get("frame_size", 12), 8)}}
+        settings["hyprland.lua"].insert(0, 'if hl.get_config("plugin.hyprbars.frame_image") ~= nil then\n'
+                                           f"  hl.config({lua(instead)})\nend")
     if borders:
         with open(colors, "a", encoding="utf-8") as file:
             file.writelines(f'{key} = "{value}"\n' for key, value in borders.items())

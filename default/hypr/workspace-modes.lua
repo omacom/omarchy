@@ -519,7 +519,9 @@ local function theme_decorations()
   return theme
 end
 
-local function titlebars()
+-- Before any saved mode loads, as windows are placed below the titlebar the
+-- theme gives them.
+function M.titlebars()
   if not titlebars_installed() then
     return
   end
@@ -567,12 +569,12 @@ local function titlebars()
   if theme.config then
     hl.config({ plugin = { hyprbars = theme.config } })
   end
-  if theme.frame then
-    -- Windows resize from the whole frame.
-    hl.config({
-      general = { extend_border_grab_area = math.max(theme.frame.frame_size or 12, 8) },
-      plugin = { hyprbars = theme.frame },
-    })
+  -- Gaps turned off takes every border away, and a frame is one.
+  local no_gaps = io.open(paths.state_home .. "/omarchy/toggles/hypr/window-no-gaps.lua", "r")
+  if no_gaps then
+    no_gaps:close()
+  elseif theme.frame then
+    hl.config({ plugin = { hyprbars = theme.frame } })
   end
 
   hl.window_rule({ match = { class = ".*" }, tag = "+" .. TITLEBAR_TAG })
@@ -642,9 +644,6 @@ function M.apply()
   if anything_floats() or leftovers then
     watch()
   end
-
-  -- First, as windows are placed below the titlebar the theme gives them.
-  titlebars()
 
   if watching then
     arrange(hl.get_windows())
