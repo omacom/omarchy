@@ -102,7 +102,7 @@ trap 'rm -rf "$build_dir"' EXIT
 # pkgver=dev.<sha>[.dirty] so pacman -Q makes the source obvious.
 short_sha=$(git -C "$CHECKOUT" rev-parse --short HEAD 2>/dev/null || echo "local")
 dirty=""
-if git -C "$CHECKOUT" rev-parse --is-inside-work-tree &>/dev/null && [[ -n $(git -C "$CHECKOUT" status --porcelain) ]]; then
+if [[ -n $(git -C "$CHECKOUT" status --porcelain 2>/dev/null) ]]; then
   dirty=".dirty"
 fi
 new_pkgver="dev.${short_sha}${dirty}"
@@ -129,8 +129,7 @@ for PKG in "${PKGS[@]}"; do
   # Install separately so we can pass --overwrite='*' (makepkg -i can't).
   # Dev builds frequently conflict with files left behind by previous
   # script-installed Omarchy versions; the build is the authoritative state.
-  built_pkg=$(ls -t "$package_build_dir"/*.pkg.tar.* 2>/dev/null | grep -vE '(\.sig$|-debug-[^/]+\.pkg\.tar\.[^/]+$)' | head -1)
-  if [[ -z $built_pkg ]]; then
+  if ! built_pkg=$(ls -t "$package_build_dir"/*.pkg.tar.* 2>/dev/null | grep -m1 -vE '\.sig$|-debug-[^/]+$'); then
     echo "Error: no built package found in $package_build_dir" >&2
     exit 1
   fi

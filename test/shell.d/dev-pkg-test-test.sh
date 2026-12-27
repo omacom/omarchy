@@ -6,24 +6,16 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+export HOME="$work/home" OMARCHY_PKGBUILDS_DIR="$work/pkgbuilds" TEST_OUT="$work/out" PATH="$work/bin:$PATH"
+mkdir -p "$HOME" "$work/bin" "$OMARCHY_PKGBUILDS_DIR/omarchy-dev" "$TEST_OUT"
 
-home_dir="$work/home"
-stub_bin="$work/bin"
-pkgbuilds="$work/pkgbuilds"
-main_repo="$work/main-repo"
-wt_repo="$work/wt-repo"
-mkdir -p "$home_dir" "$stub_bin" "$pkgbuilds/omarchy-dev" "$main_repo"
+git init -q "$work/main"
+git -C "$work/main" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m init
+git -C "$work/main" worktree add -q --detach "$work/linked checkout"
+cd "$work/linked checkout"
+touch untracked.txt
 
-git -C "$main_repo" init -q
-git -C "$main_repo" config user.email test@example.com
-git -C "$main_repo" config user.name Test
-echo "hello" >"$main_repo/file.txt"
-git -C "$main_repo" add file.txt
-git -C "$main_repo" commit -q -m "init"
-git -C "$main_repo" worktree add -q -b dev-wt "$wt_repo"
-echo "dirty" >"$wt_repo/untracked.txt"
-
-cat >"$pkgbuilds/omarchy-dev/PKGBUILD" <<'EOF'
+cat >"$OMARCHY_PKGBUILDS_DIR/omarchy-dev/PKGBUILD" <<'EOF'
 pkgname=omarchy-dev
 pkgver=0.1.0
 pkgrel=1
@@ -32,41 +24,37 @@ pkgver() {
 }
 EOF
 
-cat >"$stub_bin/makepkg" <<'EOF'
+cat >"$work/bin/makepkg" <<'EOF'
 #!/bin/bash
 set -euo pipefail
 printf '%s\n' "$OMARCHY_SRC" >"$TEST_OUT/omarchy_src"
-cp PKGBUILD "$TEST_OUT/PKGBUILD.used"
-ver=$(sed -n 's/^pkgver=//p' PKGBUILD)
-touch "omarchy-dev-${ver}-1-x86_64.pkg.tar.zst"
-sleep 0.05
-touch "omarchy-dev-debug-${ver}-1-x86_64.pkg.tar.zst"
-touch "omarchy-dev-${ver}-1-x86_64.pkg.tar.zst.sig"
+source PKGBUILD
+printf '%s\n' "$pkgver" >"$TEST_OUT/version"
+if [[ ${DEBUG_ONLY:-} != "1" ]]; then
+  touch -d @1 "omarchy-dev-$pkgver-1-x86_64.pkg.tar.zst"
+fi
+touch "omarchy-dev-debug-$pkgver-1-x86_64.pkg.tar.zst" "omarchy-dev-$pkgver-1-x86_64.pkg.tar.zst.sig"
 EOF
 
-cat >"$stub_bin/sudo" <<'EOF'
+cat >"$work/bin/sudo" <<'EOF'
 #!/bin/bash
-set -euo pipefail
-printf '%s\n' "$*" >"$TEST_OUT/sudo.args"
+for arg in "$@"; do
+  [[ $arg == *.pkg.tar.* ]] && printf '%s\n' "${arg##*/}"
+done >"$TEST_OUT/installed"
 EOF
-chmod +x "$stub_bin"/*
+chmod +x "$work/bin/"*
 
-mkdir -p "$work/out"
-(
-  cd "$wt_repo"
-  HOME="$home_dir" \
-    OMARCHY_PKGBUILDS_DIR="$pkgbuilds" \
-    TEST_OUT="$work/out" \
-    PATH="$stub_bin:$PATH" \
-    "$ROOT/bin/omarchy-dev-pkg-test" omarchy . >/dev/null
-)
-
-expected_sha=$(git -C "$wt_repo" rev-parse --short HEAD)
-[[ $(<"$work/out/omarchy_src") == "$(realpath -- "$wt_repo")" ]] ||
-  fail "relative checkout path resolves to absolute OMARCHY_SRC" "got $(<"$work/out/omarchy_src")"
-grep -qxF "pkgver=dev.${expected_sha}.dirty" "$work/out/PKGBUILD.used" ||
-  fail "dirty git worktree tags pkgver with .dirty" "$(<"$work/out/PKGBUILD.used")"
-installed_args=$(<"$work/out/sudo.args")
-[[ $installed_args == *"omarchy-dev-dev.${expected_sha}.dirty-1-x86_64.pkg.tar.zst" && $installed_args != *"-debug-"* ]] ||
-  fail "installs the built package instead of the newer -debug- package" "$installed_args"
+"$ROOT/bin/omarchy-dev-pkg-test" omarchy . >/dev/null
+version="dev.$(git rev-parse --short HEAD).dirty"
+[[ $(<"$TEST_OUT/omarchy_src") == "$(pwd -P)" ]] || fail "relative checkout resolves to absolute OMARCHY_SRC"
+[[ $(<"$TEST_OUT/version") == "$version" ]] || fail "dirty linked worktree tags pkgver with .dirty"
+[[ $(<"$TEST_OUT/installed") == "omarchy-dev-$version-1-x86_64.pkg.tar.zst" ]] || fail "installs the main archive"
 pass "omarchy-dev-pkg-test resolves relative worktrees, detects dirty worktrees, and skips -debug- packages"
+
+rm "$TEST_OUT/installed"
+if DEBUG_ONLY=1 "$ROOT/bin/omarchy-dev-pkg-test" omarchy . >/dev/null 2>"$TEST_OUT/error"; then
+  fail "rejects a build with only debug and signature files"
+fi
+[[ ! -e $TEST_OUT/installed ]] && grep -qF "no built package found" "$TEST_OUT/error" ||
+  fail "reports the missing package without installing anything" "$(<"$TEST_OUT/error")"
+pass "omarchy-dev-pkg-test reports a missing main archive"
