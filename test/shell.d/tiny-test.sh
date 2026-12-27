@@ -268,7 +268,7 @@ accent = "#e68e0d"
 background = "#102030"
 foreground = "#c0c0c0"
 TOML
-printf '#!/bin/bash\nexit 0\n' >"$tiny_bin/systemd-run"
+printf '#!/bin/bash\nexec /bin/sleep 0.4\n' >"$tiny_bin/systemd-run"
 printf '#!/bin/bash\nexit 1\n' >"$tiny_bin/pgrep"
 chmod +x "$tiny_bin/systemd-run" "$tiny_bin/pgrep"
 OMARCHY_TINY=1 HOME="$tiny_home" XDG_RUNTIME_DIR="$test_tmp/run" OMARCHY_PATH="$ROOT" \
