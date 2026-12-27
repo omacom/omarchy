@@ -21,11 +21,10 @@ stop_recording() {
 case "${1:-}" in
   start) start_recording ;;
   toggle)
-    if [[ $(voxtype status) == "recording" ]]; then
-      stop_recording
-    else
-      start_recording
-    fi
+    case "$(voxtype status)" in
+      recording|streaming) stop_recording ;;
+      *) start_recording ;;
+    esac
     ;;
   stop)
     if omarchy-cmd-missing voxtype || [[ $(voxtype status) == "stopped" ]]; then

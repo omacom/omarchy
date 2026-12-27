@@ -9,8 +9,11 @@ set -e
 # Held while a stopped model starts.
 lock="${XDG_RUNTIME_DIR:-/tmp}/omarchy-voxtype-local.lock"
 
-# The installer switches models before the service exists.
-restart_voxtype() {
+use_whisper() {
+  voxtype config set whisper.mode "$1" >/dev/null
+  # Selecting Whisper after its mode also switches Voxtype's explicit dictation source.
+  voxtype config set engine whisper >/dev/null
+  # The installer switches models before the service exists.
   systemctl --user try-restart voxtype.service 2>/dev/null || true
 }
 
@@ -20,25 +23,24 @@ case "${1:-}" in
     voxtype config set whisper.remote_endpoint "$(jq -r .endpoint <<<"$target")" >/dev/null
     voxtype config set whisper.remote_model "$(jq -r .label <<<"$target")" >/dev/null
     voxtype config set whisper.remote_api_key_file "$(jq -r .key_file <<<"$target")" >/dev/null
-    voxtype config set whisper.mode remote >/dev/null
-    restart_voxtype
+    use_whisper remote
     echo "Voxtype now uses $(jq -r .label <<<"$target")"
     ;;
   off)
     # The download comes first, so a failed one leaves dictation as it was.
     voxtype --whisper-mode local setup --download --no-post-install
-    voxtype config set whisper.mode local >/dev/null
-    restart_voxtype
+    use_whisper local
     ;;
   wake)
     # Run as a recording starts. An NPU lets go of its model after a few seconds, so half a second of silence has
     # it ready by the time the person is done talking. A stopped model starts.
-    [[ $(voxtype config get whisper.mode) == "remote" && $(voxtype config get whisper.remote_endpoint) == http://127.0.0.1:* ]] || exit 0
     exec 9>"$lock"
     flock 9
+    [[ $(voxtype config get engine) == "whisper" && $(voxtype config get whisper.mode) == "remote" &&
+      $(voxtype config get whisper.remote_endpoint) == http://127.0.0.1:* ]] || exit 0
     target=$(omarchy-local-ai resolve voice --model "$(voxtype config get whisper.remote_model)" 9>&-)
     exec 9>&-
-    head -c 16000 /dev/zero | curl -s -o /dev/null -m 30 -H @<(printf 'Authorization: Bearer %s' "$(<"$(jq -r .key_file <<<"$target")")") \
+    head -c 16000 /dev/zero | curl -q --noproxy '*' -s -o /dev/null -m 30 -H @<(printf 'Authorization: Bearer %s' "$(<"$(jq -r .key_file <<<"$target")")") \
       -H "Content-Type: application/octet-stream" --data-binary @- "$(jq -r .endpoint <<<"$target")/audio/transcriptions"
     ;;
   starting)
