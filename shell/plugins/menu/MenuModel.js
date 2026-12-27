@@ -561,7 +561,7 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
     // "reset" alone means Update > Config, not a factory reset.
     var factoryWords = ["factory", "reset"]
     var strongTerm = terms.some(function(term) {
-      return factoryWords.indexOf(term) >= 0 || labelWords.indexOf(term) >= 0 || term.length >= 6
+      return factoryWords.indexOf(term) >= 0 || (term.length > 2 && labelWords.indexOf(term) >= 0) || term.length >= 6
     })
     var coversWord = function(word) {
       return terms.some(function(term) {
