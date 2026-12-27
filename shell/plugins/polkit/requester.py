@@ -32,7 +32,8 @@ AGENTS = {
   "mcode": ("minimax", "MiniMax"),
 }
 
-INTERPRETERS = {"node", "bun", "deno", "python", "python3"}
+NODE_NAMES = {"node", "node-MainThread"}
+INTERPRETERS = NODE_NAMES | {"bun", "deno", "python", "python3"}
 
 ENV_AGENTS = (
   ("CLAUDECODE=1", True, AGENTS["claude"]),
@@ -87,13 +88,15 @@ def runs_shown(pdir: Path, shown: str) -> bool:
   if shown.endswith(bare) and " " not in shown[: len(shown) - len(bare)]:
     return True
   raw_shown = shown.encode()
-  shown_exe = shown.split(" ", 1)[0]
-  return (
-    len(raw_shown) == 80
-    and raw_shown[38:43] == b" ... "
-    and shown_exe.endswith("/" + clean)
-    and raw_shown.endswith(bare.encode()[-37:])
-  )
+  if len(raw_shown) != 80 or raw_shown[38:43] != b" ... " or raw_shown[-37:] != bare.encode()[-37:]:
+    return False
+  head = raw_shown[:38].decode(errors="replace")
+  if " " in head:
+    return head.split(" ", 1)[0].endswith("/" + clean)
+  # The cut can fall inside the executable name. Check that the inferred
+  # command would actually be long enough for pkexec to truncate it.
+  prefix, slash, start = head.rpartition("/")
+  return bool(slash and start) and clean.startswith(start) and len((prefix + bare).encode()) > 80
 
 
 def real_uid(pdir: Path) -> int | None:
@@ -129,8 +132,17 @@ def agent_of(proc_root: Path, pid: int) -> tuple[str, str] | None:
       return AGENTS[comm]
     if comm in INTERPRETERS:
       argv = nul_fields(pdir / "cmdline")
-      if len(argv) >= 2 and os.path.basename(argv[1]) in AGENTS:
-        return AGENTS[os.path.basename(argv[1])]
+      for arg in argv[1:]:
+        # Only skip known standalone flags. A value like "copilot" after
+        # --title or --cwd is not the script that started the request.
+        if comm in NODE_NAMES and arg in ("--no-warnings", "--enable-source-maps"):
+          continue
+        if arg.startswith("-"):
+          break
+        name = os.path.basename(arg)
+        if name in AGENTS:
+          return AGENTS[name]
+        break
     nxt = parent_pid(pdir)
     if not nxt or nxt == cur:
       break
