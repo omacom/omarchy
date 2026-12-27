@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.window-controls",
+  "name": "Window controls",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Close, maximize, and minimize buttons for the focused floating window",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "WindowControls.qml"
+  },
+  "barWidget": {
+    "displayName": "Window controls",
+    "description": "Close, maximize, and minimize buttons for the focused floating window",
+    "category": "Compositor",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  },
+  "omarchy": {
+    "clonePaths": [
+      {
+        "source": "WindowControlsModel.js",
+        "target": "WindowControlsModel.js"
+      }
+    ]
+  }
+}
