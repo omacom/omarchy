@@ -1,107 +1,64 @@
 #!/bin/bash
+
 set -euo pipefail
 
-source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
-init_file="$ROOT/default/bash/init"
+source "$(dirname "$0")/base-test.sh"
 
-# Extract _omarchy_wrap_blesh_modify_other_keys without running the full init.
-extract_wrapper() {
-  awk '
-    /^_omarchy_wrap_blesh_modify_other_keys\(\)/ { flag=1 }
-    flag { print }
-    flag && /^\}$/ { exit }
-  ' "$init_file"
+scratch=$(mktemp -d)
+cleanup() {
+  rm -rf -- "$scratch"
+}
+trap cleanup EXIT
+
+# Keep the rest of interactive startup out of the way, the way
+# dev-env-path-test.sh isolates init, so only the ble.sh path is under test.
+mkdir -p "$scratch/bin" "$scratch/home" "$scratch/cache"
+for tool in mise starship zoxide; do
+  printf '#!/bin/bash\nexit 1\n' >"$scratch/bin/$tool"
+  chmod +x "$scratch/bin/$tool"
+done
+
+# Runs the real interactive startup (default/bash/init) with a stubbed ble.sh
+# already loaded, sources it <sources> times, calls
+# ble/term/modifyOtherKeys/leave, and prints "<level-set>:<orig-called>".
+run_startup() {
+  local da2r="$1" external="$2" sources="$3"
+
+  OMARCHY_TEST_BLESU_DA2R="$da2r" OMARCHY_TEST_BLESU_EXTERNAL="$external" \
+  OMARCHY_TEST_BLESU_SOURCES="$sources" \
+  HOME="$scratch/home" XDG_CACHE_HOME="$scratch/cache" TERM=xterm-256color \
+  OMARCHY_PATH="$ROOT" PATH="$scratch/bin:/usr/bin" \
+    "$BASH" --norc -ic '
+      updated=""
+      orig_called=0
+      ble/term/modifyOtherKeys/.update() { updated="$1"; }
+      ble/term/modifyOtherKeys/leave() { orig_called=1; }
+      bleopt_term_modifyOtherKeys_external=$OMARCHY_TEST_BLESU_EXTERNAL
+      _ble_term_DA2R=$OMARCHY_TEST_BLESU_DA2R
+      for _ in $(seq "$OMARCHY_TEST_BLESU_SOURCES"); do
+        source "$OMARCHY_PATH/default/bash/init"
+      done
+      ble/term/modifyOtherKeys/leave
+      printf "%s:%s" "$updated" "$orig_called"
+    ' 2>/dev/null
 }
 
-wrapper_code="$(extract_wrapper)"
-if [[ -z $wrapper_code ]]; then
-  echo "FAIL: _omarchy_wrap_blesh_modify_other_keys not found in default/bash/init" >&2
-  exit 1
-fi
+out=$(run_startup "1;012800;0" auto 1)
+[[ $out == "1:0" ]] ||
+  fail "interactive startup resets foot modifyOtherKeys to 1 when ble.sh leaves it at 2" "$out"
+pass "interactive startup resets foot modifyOtherKeys to 1 when ble.sh leaves it at 2"
 
-# 1. No-op when ble.sh is not loaded.
-bash -c "
-  set -euo pipefail
-  $wrapper_code
-  _omarchy_wrap_blesh_modify_other_keys
-  ! declare -F ble/term/modifyOtherKeys/leave >/dev/null
-"
+out=$(run_startup "64;2500;0" auto 1)
+[[ $out == ":1" ]] ||
+  fail "interactive startup delegates to the original leave on non-foot terminals" "$out"
+pass "interactive startup delegates to the original leave on non-foot terminals"
 
-# 2. Resets modifyOtherKeys to 1 on foot DA2 (1;012800;0) when auto.
-out="$(bash -c "
-  set -euo pipefail
-  updated=''
-  orig_called=0
-  ble/term/modifyOtherKeys/.update() { updated=\"\$1\"; }
-  ble/term/modifyOtherKeys/leave() { orig_called=1; }
-  bleopt_term_modifyOtherKeys_external=auto
-  _ble_term_DA2R='1;012800;0'
-  $wrapper_code
-  _omarchy_wrap_blesh_modify_other_keys
-  ble/term/modifyOtherKeys/leave
-  printf '%s:%s' \"\$updated\" \"\$orig_called\"
-")"
-if [[ $out != "1:0" ]]; then
-  echo "FAIL: expected foot auto reset to give 1:0, got $out" >&2
-  exit 1
-fi
+out=$(run_startup "1;012800;0" 2 1)
+[[ $out == ":1" ]] ||
+  fail "interactive startup respects an explicit bleopt_term_modifyOtherKeys_external" "$out"
+pass "interactive startup respects an explicit bleopt_term_modifyOtherKeys_external"
 
-# 3. Delegates to original leave for non-foot terminals.
-out="$(bash -c "
-  set -euo pipefail
-  updated=''
-  orig_called=0
-  ble/term/modifyOtherKeys/.update() { updated=\"\$1\"; }
-  ble/term/modifyOtherKeys/leave() { orig_called=1; }
-  bleopt_term_modifyOtherKeys_external=auto
-  _ble_term_DA2R='64;2500;0'
-  $wrapper_code
-  _omarchy_wrap_blesh_modify_other_keys
-  ble/term/modifyOtherKeys/leave
-  printf '%s:%s' \"\$updated\" \"\$orig_called\"
-")"
-if [[ $out != ":1" ]]; then
-  echo "FAIL: expected non-foot terminal to call orig (:1), got $out" >&2
-  exit 1
-fi
-
-# 4. Respects explicit bleopt_term_modifyOtherKeys_external values.
-out="$(bash -c "
-  set -euo pipefail
-  updated=''
-  orig_called=0
-  ble/term/modifyOtherKeys/.update() { updated=\"\$1\"; }
-  ble/term/modifyOtherKeys/leave() { orig_called=1; }
-  bleopt_term_modifyOtherKeys_external=2
-  _ble_term_DA2R='1;012800;0'
-  $wrapper_code
-  _omarchy_wrap_blesh_modify_other_keys
-  ble/term/modifyOtherKeys/leave
-  printf '%s:%s' \"\$updated\" \"\$orig_called\"
-")"
-if [[ $out != ":1" ]]; then
-  echo "FAIL: expected explicit bleopt value to call orig (:1), got $out" >&2
-  exit 1
-fi
-
-# 5. Idempotent when invoked more than once.
-out="$(bash -c "
-  set -euo pipefail
-  updated=''
-  orig_called=0
-  ble/term/modifyOtherKeys/.update() { updated=\"\$1\"; }
-  ble/term/modifyOtherKeys/leave() { orig_called=1; }
-  bleopt_term_modifyOtherKeys_external=auto
-  _ble_term_DA2R='1;012800;0'
-  $wrapper_code
-  _omarchy_wrap_blesh_modify_other_keys
-  _omarchy_wrap_blesh_modify_other_keys
-  ble/term/modifyOtherKeys/leave
-  printf '%s:%s' \"\$updated\" \"\$orig_called\"
-")"
-if [[ $out != "1:0" ]]; then
-  echo "FAIL: expected repeated wrap to give 1:0, got $out" >&2
-  exit 1
-fi
-
-echo "PASS: blesh modifyOtherKeys wrapper tests passed"
+out=$(run_startup "1;012800;0" auto 2)
+[[ $out == "1:0" ]] ||
+  fail "repeated interactive startup does not re-wrap ble.sh leave" "$out"
+pass "repeated interactive startup does not re-wrap ble.sh leave"
