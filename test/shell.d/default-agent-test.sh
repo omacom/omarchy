@@ -1264,6 +1264,24 @@ mapfile -d '' -t scope_args <"$scope_log"
   fail "inline agent launcher starts the agent in a scope" "argv: ${scope_args[*]}"
 pass "inline agent launcher starts the agent in a scope"
 
+# Exercise both caller placements regardless of the test runner's own slice.
+sed 's|/proc/self/cgroup|"$OMARCHY_TEST_CGROUP"|g' "$ROOT/bin/omarchy-agent" >"$test_tmp/inline-agent"
+export OMARCHY_TEST_CGROUP="$test_tmp/cgroup"
+for slice in app.slice/app-graphical.slice session.slice; do
+  printf '0::/user.slice/user-%s.slice/user@%s.service/%s/tmux.scope\n' "$UID" "$UID" "$slice" >"$OMARCHY_TEST_CGROUP"
+  : >"$scope_log"
+  bash "$test_tmp/inline-agent" --inline
+  mapfile -d '' -t scope_args <"$scope_log"
+  if [[ $slice == "session.slice" ]]; then
+    [[ " ${scope_args[*]} " == *" --scope "* && " ${scope_args[*]} " != *" --slice-inherit "* ]] ||
+      fail "inline agent leaves the session slice" "argv: ${scope_args[*]}"
+  else
+    [[ " ${scope_args[*]} " == *" --slice-inherit "* ]] ||
+      fail "inline agent stays in the graphical slice" "argv: ${scope_args[*]}"
+  fi
+done
+pass "inline agent inherits only an application slice"
+
 # A socket can outlive the manager behind it, and then systemd-run fails before
 # the agent ever runs, so a manager that does not answer means no scope.
 : >"$scope_log"
