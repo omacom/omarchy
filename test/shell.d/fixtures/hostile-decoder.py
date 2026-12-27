@@ -15,9 +15,11 @@ import sys
 # The system calls the sandbox refuses outright.
 CALLS = {
   "x86_64": {"add_key": 248, "request_key": 249, "keyctl": 250, "syslog": 103, "perf_event_open": 298, "bpf": 321,
-             "userfaultfd": 323, "io_uring_setup": 425, "io_uring_enter": 426, "io_uring_register": 427},
+             "userfaultfd": 323, "io_uring_setup": 425, "io_uring_enter": 426, "io_uring_register": 427,
+             "ptrace": 101, "process_vm_readv": 310, "process_vm_writev": 311},
   "aarch64": {"add_key": 217, "request_key": 218, "keyctl": 219, "syslog": 116, "perf_event_open": 241, "bpf": 280,
-              "userfaultfd": 282, "io_uring_setup": 425, "io_uring_enter": 426, "io_uring_register": 427},
+              "userfaultfd": 282, "io_uring_setup": 425, "io_uring_enter": 426, "io_uring_register": 427,
+              "ptrace": 117, "process_vm_readv": 270, "process_vm_writev": 271},
 }
 
 

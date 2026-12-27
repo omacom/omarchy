@@ -124,14 +124,16 @@ fi
 # qrtr) ignore the network namespace, so those calls are refused and sockets
 # are limited to AF_UNIX. io_uring, bpf, perf and userfaultfd are refused as
 # well: no decoder needs them, and they are the usual way from a compromised
-# process into the kernel. One filter serves both architectures; any other is
-# killed.
+# process into the kernel. So are ptrace and the calls that reach into another
+# process's memory, which would let the decoder take over PID 1 of the sandbox
+# and have it outlive the timeout. One filter serves both architectures; any
+# other is killed.
 #
 # In order: add_key, request_key, keyctl, syslog, perf_event_open, bpf,
-# userfaultfd, io_uring_setup, io_uring_enter, io_uring_register, and last
-# socket and socketpair.
-x86_64=(248 249 250 103 298 321 323 425 426 427 41 53)
-aarch64=(217 218 219 116 241 280 282 425 426 427 198 199)
+# userfaultfd, io_uring_setup, io_uring_enter, io_uring_register, ptrace,
+# process_vm_readv, process_vm_writev, and last socket and socketpair.
+x86_64=(248 249 250 103 298 321 323 425 426 427 101 310 311 41 53)
+aarch64=(217 218 219 116 241 280 282 425 426 427 117 270 271 198 199)
 
 load=0x20 equal=0x15 at_least=0x35 give=0x06
 allow=0x7fff0000 kill=0x80000000 enosys=0x00050026 eafnosupport=0x00050061

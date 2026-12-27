@@ -76,11 +76,12 @@ run python3 -c 'import socket; socket.socketpair(); socket.socket(socket.AF_UNIX
 attempt "making a user namespace" "userns="
 attempt "changing its out-of-memory score" "rewrite=/proc/self/oom_score_adj"
 
-for call in add_key request_key keyctl syslog perf_event_open bpf userfaultfd io_uring_setup io_uring_enter io_uring_register; do
+for call in add_key request_key keyctl syslog perf_event_open bpf userfaultfd io_uring_setup io_uring_enter io_uring_register \
+  ptrace process_vm_readv process_vm_writev; do
   [[ $("$hostile" "refused=$call") == ESCAPED* ]] || fail "control: the kernel takes $call without the sandbox"
   [[ $(run "$hostile" "refused=$call") == blocked* ]] || fail "$call is refused"
 done
-pass "the keyring, the kernel log, perf, bpf, userfaultfd and io_uring are refused"
+pass "the keyring, the kernel log, perf, bpf, userfaultfd, io_uring and ptrace are refused"
 
 # Only where the kernel has a 32-bit entry, which would get past a filter that
 # went by the system call numbers alone.
