@@ -105,9 +105,7 @@ const baseName = name => path.basename(name).replace(/^\d+-/, '');
 
 // Compare matching names once per file revision, even for a large video.
 const comparisons = new Map();
-function samePicture(slug, candidate, image) {
-  if (candidate.size !== image.size || baseName(candidate.name) !== baseName(image.name)) return false;
-  const files = [path.join(wallpaperDir(slug, false), candidate.name), path.join(wallpaperDir(slug, true), image.name)];
+function sameFile(...files) {
   const key = files.join('\0');
   const version = files.map(file => fs.lstatSync(file, { bigint: true, throwIfNoEntry: false })?.ctimeNs).join('/');
   const last = comparisons.get(key);
@@ -121,6 +119,24 @@ function samePicture(slug, candidate, image) {
   }
   comparisons.set(key, { version, equal });
   return equal;
+}
+
+const stem = name => path.parse(name).name;
+function companions(file) {
+  return ['intros', 'loops'].flatMap(kind => listImages(path.join(path.dirname(file), kind))
+    .filter(video => stem(video.name) === stem(file))
+    .map(({ name }) => ({ kind, ext: path.extname(name), file: path.join(path.dirname(file), kind, name) })));
+}
+
+function samePicture(slug, candidate, image) {
+  if (candidate.size !== image.size || baseName(candidate.name) !== baseName(image.name)) return false;
+  const cached = path.join(wallpaperDir(slug, false), candidate.name);
+  const file = path.join(wallpaperDir(slug, true), image.name);
+  if (!sameFile(cached, file)) return false;
+  const videos = companions(cached);
+  const picked = companions(file);
+  return videos.length === picked.length && videos.every((video, i) =>
+    video.kind === picked[i].kind && video.ext === picked[i].ext && sameFile(video.file, picked[i].file));
 }
 
 // The wallpapers a mode shows: its own, from backgrounds/light or dark, and the
@@ -277,7 +293,6 @@ function setValue(slug, mode, name, value) {
 // own replaces the shared one of its name, so a name changes in every folder at once.
 function orderWallpapers(slug, names) {
   const dir = wallpaperDir(slug, true);
-  const stem = name => path.parse(name).name;
   const folders = ['', 'light', 'dark'].filter(sub => isContainedDir(dir, sub)).map(sub => path.join(dir, sub));
   const all = folders.flatMap(folder => listImages(folder).map(image => image.name));
   const numbered = (name, i) => `${String(i).padStart(String(names.length).length, '0')}-${baseName(name)}`;
@@ -307,22 +322,50 @@ function orderWallpapers(slug, names) {
     const target = path.join(folder, next);
     if (!sources.has(target) && fs.lstatSync(target, { throwIfNoEntry: false })) throw new Error(`Cannot replace ${next}`);
   }
+  stageFiles(dir, [...sources], put => moves.forEach(([folder, , next], i) => put(i, path.join(folder, next))));
+  return renamed;
+}
+
+// Keep the originals until the whole reorder succeeds, including any removal.
+function stageFiles(dir, files, action) {
   const stage = fs.mkdtempSync(path.join(dir, '.moving-'));
+  const saved = i => path.join(stage, String(i));
   const undo = [];
   function move(from, to) {
     fs.renameSync(from, to);
     undo.push(() => fs.renameSync(to, from));
   }
   try {
-    moves.forEach(([folder, name], i) => move(path.join(folder, name), path.join(stage, String(i))));
-    moves.forEach(([folder, , next], i) => move(path.join(stage, String(i)), path.join(folder, next)));
+    files.forEach((file, i) => move(file, saved(i)));
+    action((i, target) => move(saved(i), target));
   } catch (err) {
     for (const restore of undo.reverse()) restore();
-    throw err;
-  } finally {
     fs.rmdirSync(stage);
+    throw err;
   }
-  return renamed;
+  fs.rmSync(stage, { recursive: true });
+}
+
+// A picture and its intro and loop travel together, even when their number changes.
+function copyPicture(source, target, finish) {
+  const copied = [];
+  function copy(from, to) {
+    fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
+    copied.push(to);
+  }
+  try {
+    for (const { kind, ext, file } of companions(source)) {
+      const dir = path.join(path.dirname(target), kind);
+      fs.mkdirSync(dir, { recursive: true });
+      if (!isContainedDir(path.dirname(target), kind)) throw new Error(`Invalid ${kind} folder`);
+      copy(file, path.join(dir, stem(target) + ext));
+    }
+    copy(source, target);
+    return finish();
+  } catch (err) {
+    for (const file of copied) fs.unlinkSync(file);
+    throw err;
+  }
 }
 
 // Pick a candidate, put a wallpaper back among them, or show one first.
@@ -342,26 +385,30 @@ function changeWallpaper(slug, mode, action, name) {
     if (fs.existsSync(wallpaperDir(slug, true)) && !isContainedDir(path.join(THEMES_DIR, slug), 'backgrounds')) throw new Error('backgrounds/ is a link to another folder');
     fs.mkdirSync(path.dirname(file), { recursive: true });
     if (!isContainedDir(wallpaperDir(slug, true), path.relative(wallpaperDir(slug, true), path.dirname(file)))) throw new Error(`backgrounds/${mode} is a link to another folder`);
-    fs.copyFileSync(path.join(wallpaperDir(slug, false), name), file, fs.constants.COPYFILE_EXCL);
-    try {
+    return copyPicture(path.join(wallpaperDir(slug, false), name), file, () => {
       const renamed = orderWallpapers(slug, [...picked, added]);
       return path.join(folder, renamed.get(path.basename(added)));
-    } catch (err) {
-      fs.unlinkSync(file);
-      throw err;
-    }
+    });
   } else if (action === 'drop') {
     const file = path.join(wallpaperDir(slug, true), name);
-    const kept = wallpaperDir(slug, false);
-    fs.mkdirSync(kept, { recursive: true });
-    // Usually still there from when it was picked; another image of its name stays too.
-    const { name: stem, ext } = path.parse(baseName(name));
-    let copy = path.join(kept, stem + ext);
-    for (let i = 2; fs.existsSync(copy) && !fs.readFileSync(copy).equals(fs.readFileSync(file)); i++) copy = path.join(kept, `${stem}-${i}${ext}`);
-    if (!fs.existsSync(copy)) fs.copyFileSync(file, copy);
-    fs.unlinkSync(file);
-    // The shared one it replaced shows again.
-    orderWallpapers(slug, listWallpapers(slug, mode).map(i => i.name));
+    const cache = wallpaperDir(slug, false);
+    fs.mkdirSync(cache, { recursive: true });
+    if (!isContainedDir(CANDIDATES_DIR, slug)) throw new Error('Invalid candidate folder');
+    const candidates = listImages(cache);
+    const image = { name, size: fs.statSync(file).size };
+    // Hide the removed files until the newly exposed shared picture is renumbered.
+    const dir = path.dirname(file);
+    const shared = listImages(dir).some(item => item.name !== path.basename(file) && stem(item.name) === stem(file));
+    const removed = shared ? [file] : [file, ...companions(file).map(video => video.file)];
+    const remove = () => stageFiles(dir, removed, () => {
+      orderWallpapers(slug, listWallpapers(slug, mode).map(i => i.name));
+    });
+    if (candidates.some(candidate => samePicture(slug, candidate, image))) return remove();
+    const used = new Set(candidates.map(item => stem(item.name)));
+    const base = baseName(name);
+    let next = base;
+    for (let i = 2; used.has(stem(next)) || companions(path.join(cache, next)).length; i++) next = `${stem(base)}-${i}${path.extname(base)}`;
+    copyPicture(file, path.join(cache, next), remove);
   } else {
     orderWallpapers(slug, [name, ...picked.filter(other => other !== name)]);
   }

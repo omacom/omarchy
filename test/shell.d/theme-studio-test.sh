@@ -304,6 +304,26 @@ blur = true
   await wallpaper('drop', 'light/1-coast.jpg');
   assert.deepEqual(images(), { '1-coast.jpg': '1-coast.jpg', '2-coast.jpg': '2-coast.jpg' });
 
+  const intro = name => path.join(backgrounds, 'intros', name + '.mp4');
+  fs.mkdirSync(path.join(backgrounds, 'intros'));
+  fs.writeFileSync(intro('1-coast'), 'dawn');
+  fs.writeFileSync(intro('2-coast'), 'dusk');
+  assert.equal((await wallpaper('drop', '1-coast.jpg')).status, 200);
+  assert.deepEqual(images(), { '1-coast.jpg': '2-coast.jpg' });
+  assert.equal(fs.readFileSync(intro('1-coast'), 'utf8'), 'dusk');
+  const coast = (await fullTheme()).modes.light.candidates.find(i => fs.readFileSync(path.join(dropped, i.name), 'utf8') === '1-coast.jpg');
+  const restored = (await wallpaper('pick', coast.name)).json().name;
+  assert.equal(fs.readFileSync(path.join(backgrounds, 'light/intros', path.parse(restored).name + '.mp4'), 'utf8'), 'dawn');
+
+  restart(['1-day.jpg', '2-hill.jpg']);
+  fs.mkdirSync(path.join(backgrounds, 'intros'));
+  for (const name of ['1-day', '1-hill', '2-hill']) fs.writeFileSync(intro(name), name);
+  const beforeDrop = fs.readdirSync(dropped, { recursive: true }).sort();
+  assert.equal((await wallpaper('drop', '1-day.jpg')).status, 400);
+  assert.deepEqual(fs.readdirSync(dropped, { recursive: true }).sort(), beforeDrop);
+  assert.deepEqual(images(), { '1-day.jpg': '1-day.jpg', '2-hill.jpg': '2-hill.jpg' });
+  for (const name of ['1-day', '1-hill', '2-hill']) assert.equal(fs.readFileSync(intro(name), 'utf8'), name);
+
   fs.writeFileSync(path.join(full, 'theme.toml'), `${saved()}[`);
   assert.equal((await fullTheme()).modes.light.palette.background, '#fafafa', 'a file being written still shows');
   fs.writeFileSync(path.join(full, 'theme.toml'), toml);
