@@ -133,11 +133,12 @@ pass "omarchy-clipboard-paste-text passes -- before typed text"
   cd "$tmp"
   export HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH"
   require_command ffmpeg
+  require_command magick
 
   mkdir pics
   magick -size 1x1 xc:blue original.png
   ln -s ../original.png "pics/My Photo 100% #1.png"
-  omarchy-media-transcode "$tmp/pics/My Photo 100% #1.png" jpg low
+  omarchy-transcode "$tmp/pics/My Photo 100% #1.png" jpg low
   [[ -s "pics/My Photo 100% #1-low.jpg" && $(<wl-copy-out) == "file://$tmp/pics/My%20Photo%20100%25%20%231-low.jpg" ]] ||
     fail "omarchy-media-transcode percent-encodes special characters in clipboard file URIs" "$(<wl-copy-out)"
   pass "omarchy-media-transcode saves beside a linked picture and percent-encodes its clipboard URI"
