@@ -1,10 +1,10 @@
-# An tOrdú omarchy
+# An t-ordú omarchy
 
-Rialaítear Omarchy de ghnáth trí na haicearraí méarchláir agus trí roghchlár Omarchy (`Super + Space`). Ach is ordú é gach rud a dhéanann siad freisin ar féidir leat a chlóscríobh sa teirminéal: `omarchy`, CLI Omarchy (comhéadan líne ordaithe). Tá sé seo an-chabhrach le haghaidh scripteanna, le haghaidh d'aicearraí méarchláir féin, agus nuair a bhíonn gníomhaire AI ag obair leat ar shaincheapadh nó ar chumraíocht.
+Rialaítear Omarchy de ghnáth trí na heochracha te agus an roghchlár Omarchy (`Super + Space`). Ach is ordú freisin gach rud a dhéanann siad is féidir leat a chlóscríobh sa teirminéal: `omarchy`, CLI Omarchy (comhéadan líne ordaithe). Tá sé seo an-chabhrach go háirithe do scripteanna, do d'eochracha te féin, agus nuair a bhíonn gníomhaí AI ag obair leat ar shaincheapadh nó ar chumraíocht.
 
 Is féidir leat gach rud atá ar fáil a fheiceáil trí `omarchy` a rith sa teirminéal.
 
-Breathnaíonn sé mar seo a leanas:
+Breathnaíonn sé rud éigin mar seo:
 
 ```
 ~ ❯ omarchy
@@ -58,12 +58,12 @@ Capture commands — Screenshots and screen recording:
 
 Liostaíonn an t-aschur fíor na roghanna a ghlacann gach ordú freisin.
 
-Glacann gach ordú le `--help` freisin, cé acu a iarrann tú grúpa iomlán (`omarchy capture --help`) nó ordú aonair (`omarchy capture screenshot --help`).
+Glacann gach ordú le `--help` freisin, cibé a iarrann tú grúpa iomlán (`omarchy capture --help`) nó ordú aonair (`omarchy capture screenshot --help`).
 
 ### An roghchlár a oscailt ón teirminéal
 
-Is féidir roghchlár Omarchy a scripteáil freisin, rud atá áisiúil do d'aicearraí méarchláir féin. Osclaíonn `omarchy menu` ag an bhfréamh é, agus is féidir leat léim go díreach chuig aon phointe sa chrann trína ainmniú: téann `omarchy menu summon appearance.theme` díreach chuig an roghnóir téama, osclaíonn `omarchy menu toggle system` roghchlár an chórais agus dúnann sé arís é má tá sé ar oscailt cheana, agus cuireann `omarchy menu close` ar shiúl é.
+Is féidir an roghchlár Omarchy a scripteáil freisin, rud atá áisiúil do d'eochracha te féin. Osclaíonn `omarchy menu` ag an bhfréamh é, agus is féidir leat léim go díreach chuig aon phointe sa chrann trína ainmniú: téann `omarchy menu summon theme` díreach chuig an roghnóir téama, osclaíonn `omarchy menu toggle system` an roghchlár córais agus dúnann sé arís é má tá sé ar oscailt cheana féin, agus cuireann `omarchy menu close` ar shiúl é.
 
 ### Diagnóisic
 
-Rith `omarchy debug --no-sudo --print` chun diagnóisic a phriontáil agus `/tmp/omarchy-debug.log` a scríobh gan leid sudo. Féach [fabhtcheartú](50-troubleshooting.md) le haghaidh tuilleadh eolais.
+Rith `omarchy debug --no-sudo --print` chun diagnóisic a phriontáil agus `/tmp/omarchy-debug.log` a scríobh gan leid sudo. Féach [fabhtcheartú](50-troubleshooting.md) le haghaidh tuilleadh.

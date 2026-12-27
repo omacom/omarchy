@@ -37,7 +37,7 @@ else
 fi
 
 if omarchy-hyprland-animations-off; then
-  omarchy-notification-send -g 󰗘 "$(omarchy-i18n animations.disabled)"
+  omarchy-notification-send -u low -g 󰗘 "$(omarchy-i18n animations.disabled)"
 else
-  omarchy-notification-send -g 󰗘 "$(omarchy-i18n animations.enabled)"
+  omarchy-notification-send -u low -g 󰗘 "$(omarchy-i18n animations.enabled)"
 fi

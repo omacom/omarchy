@@ -109,6 +109,7 @@ from omarchy_voice.brain import (
   discover_router_model,
   execute_desktop_tool,
   iter_sse_chunks,
+  lowest_reasoning_effort,
   resolve_brain,
   sanitize_spoken_text,
   try_local_reflex,
@@ -166,6 +167,20 @@ with patch.object(computer.Session, "_run", side_effect=[
   desktop.listings.cleanup()
   other_turn.listings.cleanup()
 
+# Cancelling the turn ends the process its commands run in, and with it the action under way.
+stalled = threading.Event()
+spawned = []
+real_popen = computer.subprocess.Popen
+def stall(command, **kwargs):
+  spawned.append(real_popen(["sh", "-c", 'echo "{\\"ready\\":true}"; read line; exec sleep 60'], **kwargs))
+  threading.Timer(0.3, stalled.set).start()
+  return spawned[-1]
+with patch.object(computer.subprocess, "Popen", side_effect=stall):
+  desktop = computer.Session(computer.request("Use my screen to press Ready"), None, stalled.is_set)
+  assert desktop.execute({"action": "windows"}) == ("The desktop command was interrupted.", False)
+  assert spawned[0].poll() is not None and desktop.server is None
+  desktop.listings.cleanup()
+
 with patch.object(computer.Session, "_run", side_effect=[
   (True, '{"window":{"address":"0x2"}}'),
   (True, '{"controls":[{"n":2,"name":"First"}],"truncated":true}'),
@@ -182,6 +197,21 @@ with patch.object(computer.Session, "_run", side_effect=[
   assert not desktop.execute({"action":"press", "window":"0x2", "control":2})[1]
   assert desktop.execute({"action":"press", "window":"0x2", "control":61, "confirm":True})[1]
   runner.assert_called_with("press", "61", "--window", "0x2", "--listed", "--confirm")
+  desktop.listings.cleanup()
+
+# Pointing shows a note on the person's screen and leaves the listing good, since nothing was pressed.
+with patch.object(computer.Session, "_run", return_value=(True, "pointing at 4")) as runner:
+  desktop = computer.Session(computer.request("Use my screen to show me where Ready is"), None, None)
+  desktop.windows, desktop.controls = {"0x1"}, {"0x1": {4}}
+  point = {"action": "point", "window": "0x1", "control": 4, "text": "--here"}
+  assert desktop.execute(point)[1] and desktop.execute(point)[1]
+  runner.assert_called_with("point", "--window", "0x1", "--listed", "--", "4", "--here")
+  assert not desktop.execute({**point, "control": 5})[1] and not desktop.execute({**point, "text": " "})[1] and runner.call_count == 2
+  desktop.execute({"action": "unpoint"})
+  runner.assert_called_with("point", "--clear")
+  desktop.listings.cleanup()
+  desktop = computer.Session(computer.request("Use my computer to show me where Ready is"), None, None)
+  assert not desktop.execute(point)[1] and runner.call_count == 3
   desktop.listings.cleanup()
 
 def stream(*deltas):
@@ -643,6 +673,13 @@ try:
   assert discover_local_model() == ("http://127.0.0.1:11435/v1", "qwen3.8-27b-gufo", "local-secret-key")
   ve = discover_voice_model()
   assert ve is not None and ve.recipe == "parakeet-kokoro-voice" and not ve.remote and ve.api_key == "local-secret-key"
+
+  # A stopped model that can't run here, such as an NPU's without its firmware, gives way to one that can.
+  stopped = {"kind": "voice", "unit": "inactive", "endpoint": "http://127.0.0.1:11436/v1"}
+  (state_dir / "status.json").write_text(json.dumps({
+    "models": {"cohere-kokoro-voice-npu": {**stopped, "fits": False}, "parakeet-kokoro-voice": {**stopped, "fits": True}}
+  }), encoding="utf-8")
+  assert discover_voice_model().recipe == "parakeet-kokoro-voice"
 
   # Spoofed non-loopback local endpoint and mismatched remote DNS must be rejected!
   (state_dir / "status.json").write_text(json.dumps({
@@ -2644,6 +2681,14 @@ with patch.object(preferred, "_status", return_value=voice_status), \
   voice_status["models"]["voice-pick"]["unit"] = "inactive"
   preferred._warm_models()
   assert warm_run.call_args.args[0] == ["/bin/omarchy-models", "use", "--for-voice", "voice-pick"]
+  with patch("omarchy_voice.brain.notify") as told, patch.dict(voice_status["models"]):
+    preferred._attempts.clear()
+    preferred._warm_models()
+    assert not told.called, "starting a model that is set up isn't announced"
+    del voice_status["models"]["voice-pick"]
+    preferred._attempts.clear()
+    preferred._warm_models()
+    told.assert_called_once_with("Getting Omavoice ready…", "Downloading voice-pick to answer you on this machine.")
   warm_run.reset_mock()
   preferred.close()
   preferred._attempts.clear()
@@ -2727,6 +2772,21 @@ for provider in ("anthropic", "openai", "google"):
     assert payload["stream"] is True and payload["tools"]
     if provider == "anthropic":
       assert payload["max_tokens"] == 4096
+
+# A local model asks for its lightest reasoning effort, since a template like Glimmer's ignores enable_thinking.
+assert lowest_reasoning_effort("glimmer", {"recipe": {"reasoning_efforts": ["xhigh", "low", "medium", "high"]}}) == "low"
+assert lowest_reasoning_effort("mistral", {"recipe": {"reasoning_efforts": ["max", "high", "low"]}}) == "low"
+assert lowest_reasoning_effort("qwen", {"recipe": {}}) == ""
+assert lowest_reasoning_effort("missing", {}) == ""
+for efforts, expected in ((["high", "low"], "low"), (None, None)):
+  entry = {"reasoning_efforts": efforts} if efforts else {}
+  with patch("omarchy_voice.brain._load_json", return_value={"recipe": entry}):
+    model = LocalModelBrain("http://127.0.0.1:8080/v1", "local-model", "test-value")
+  with patch("omarchy_voice.brain.urllib.request.build_opener") as opener:
+    model._open_stream("http://127.0.0.1:8080/v1/chat/completions", [], use_tools=True)
+    payload = json.loads(opener.return_value.open.call_args.args[0].data)
+    assert payload["chat_template_kwargs"] == {"enable_thinking": False}
+    assert payload.get("reasoning_effort") == expected, payload
 
 # --- Regression: failed/timed-out desktop commands report failure instead of announcing success ---
 fail_run = lambda cmd: subprocess.CompletedProcess(cmd, 124, stdout="", stderr="timed out")
@@ -2955,6 +3015,12 @@ status_json=$("$ROOT/bin/omarchy-voice" status --json)
 jq -e '.active == false and .phase == "idle"' >/dev/null <<<"$status_json" ||
   fail "unexpected idle status json: $status_json"
 pass "omarchy-voice status --json works with unset XDG_RUNTIME_DIR"
+! "$ROOT/bin/omarchy-voice" status extra-junk >/dev/null 2>&1 || fail "omarchy-voice status accepted extra-junk"
+! "$ROOT/bin/omarchy-voice" status --json extra >/dev/null 2>&1 || fail "omarchy-voice status accepted --json extra"
+! "$ROOT/bin/omarchy-voice" status --bogus >/dev/null 2>&1 || fail "omarchy-voice status accepted --bogus"
+! "$ROOT/bin/omarchy-voice" status extra --json >/dev/null 2>&1 || fail "omarchy-voice status accepted extra --json"
+! "$ROOT/bin/omarchy-voice" status --json --json >/dev/null 2>&1 || fail "omarchy-voice status accepted duplicate --json"
+pass "omarchy-voice status rejects unexpected arguments"
 
 doctor_json=$("$ROOT/bin/omarchy-voice" doctor --json || true)
 jq -e '.ready == false and .voice_model == null and (.audio | has("pw_record") and has("pw_play") and has("webrtc_aec"))' >/dev/null <<<"$doctor_json" ||

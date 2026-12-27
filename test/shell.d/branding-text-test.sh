@@ -35,10 +35,21 @@ STUB
 
 cat >"$mock_bin/omarchy-launch-screensaver" <<'STUB'
 #!/bin/bash
+echo "unexpected generic screensaver preview: $*" >&2
+exit 1
+STUB
+
+cat >"$mock_bin/omarchy-screensaver" <<'STUB'
+#!/bin/bash
 printf 'screensaver:%s\n' "$*" >"$TEST_PREVIEW"
 STUB
 
 chmod +x "$mock_bin"/*
+
+screensaver_cmd="$test_tmp/omarchy-branding-screensaver"
+sed "s|/usr/lib/omarchy-screensaver/omarchy-screensaver|$mock_bin/omarchy-screensaver|g" \
+  "$ROOT/bin/omarchy-branding-screensaver" >"$screensaver_cmd"
+chmod +x "$screensaver_cmd"
 
 wait_for_file() {
   local path=$1
@@ -76,7 +87,7 @@ wait_for_editor_chain_exit() {
 }
 
 check_branding_text() {
-  local name=$1 expected_file=$2 expected_preview=$3
+  local name=$1 cmd=$2 expected_file=$3 expected_preview=$4
   local hold="$test_tmp/$name.hold"
   local started="$test_tmp/$name.started"
   local preview="$test_tmp/$name.preview"
@@ -91,7 +102,7 @@ check_branding_text() {
     TEST_HOLD="$hold" \
     TEST_APP_STARTED="$started" \
     TEST_PREVIEW="$preview" \
-    "$ROOT/bin/omarchy-branding-$name" text 2>&1) ||
+    "$cmd" text 2>&1) ||
     fail "omarchy-branding-$name text returns immediately without blocking the caller" "$out"
 
   wait_for_file "$started" ||
@@ -110,8 +121,8 @@ check_branding_text() {
   pass "omarchy-branding-$name text detaches from the terminal and previews after the editor closes"
 }
 
-check_branding_text about about.txt about
-check_branding_text screensaver screensaver.txt screensaver:force
+check_branding_text about "$ROOT/bin/omarchy-branding-about" about.txt about
+check_branding_text screensaver "$screensaver_cmd" screensaver.txt screensaver:force
 
 # A failing editor must not trigger the preview.
 fail_hold="$test_tmp/fail.hold"
@@ -127,7 +138,7 @@ timeout 5 env \
   TEST_APP_STARTED="$fail_started" \
   TEST_PREVIEW="$fail_preview" \
   TEST_APP_EXIT=1 \
-  "$ROOT/bin/omarchy-branding-screensaver" text >/dev/null ||
+  "$screensaver_cmd" text >/dev/null ||
   fail "omarchy-branding-screensaver text detaches cleanly even if the editor later fails"
 
 wait_for_file "$fail_started" ||
