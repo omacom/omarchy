@@ -307,6 +307,7 @@ sleep_env=(
   OMARCHY_UPTIME_PATH="$hwdb_dir/uptime"
   OMARCHY_PMC_DEBUG_PATH="$hwdb_dir/no-pmc"
   OMARCHY_AMD_PMC_DEBUG_PATH="$hwdb_dir/no-amd"
+  OMARCHY_QCOM_STATS_DEBUG_PATH="$hwdb_dir/no-qcom"
 )
 
 env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
@@ -455,6 +456,7 @@ usbc_env=(
   OMARCHY_CPUIDLE_PATH="$usbc_dir/no-cpuidle"
   OMARCHY_PMC_DEBUG_PATH="$usbc_dir/no-pmc"
   OMARCHY_AMD_PMC_DEBUG_PATH="$usbc_dir/no-amd"
+  OMARCHY_QCOM_STATS_DEBUG_PATH="$usbc_dir/no-qcom"
 )
 env "${usbc_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
 printf '4600.00 0.00\n' >"$usbc_dir/uptime"
@@ -497,6 +499,82 @@ grep -Fx $'ac_plugged\t1' "$usbc_dir/sleep-run/last-sleep" >/dev/null || fail "U
 pps_hold_out=$(OMARCHY_POWER_SUPPLY_PATH="$usbc_dir/power" OMARCHY_SLEEP_RUN_DIR="$usbc_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$usbc_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$usbc_dir/bat-state" PATH="$usbc_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'state\tholding' <<<"$pps_hold_out" >/dev/null || fail "USB-PD PPS (online=2) counts as AC online for charge holding" "$pps_hold_out"
 rm -rf "$usbc_dir"
+
+# Qualcomm qcom_stats/cxsd reports hardware sleep residency in 19.2 MHz ticks
+# for both deep and s2idle when Intel/AMD/LPI counters are absent.
+qcom_dir=$(mktemp -d)
+mkdir -p "$qcom_dir/power/BAT1" "$qcom_dir/qcom_stats" "$qcom_dir/sleep-run" "$qcom_dir/sleep-state" "$qcom_dir/bat-state"
+printf 'Battery\n' >"$qcom_dir/power/BAT1/type"
+printf '1\n' >"$qcom_dir/power/BAT1/present"
+printf 'Discharging\n' >"$qcom_dir/power/BAT1/status"
+printf '40000000\n' >"$qcom_dir/power/BAT1/energy_now"
+printf '50000000\n' >"$qcom_dir/power/BAT1/energy_full"
+qcom_env=(
+  OMARCHY_POWER_SUPPLY_PATH="$qcom_dir/power"
+  OMARCHY_SLEEP_RUN_DIR="$qcom_dir/sleep-run"
+  OMARCHY_SLEEP_STATE_DIR="$qcom_dir/sleep-state"
+  OMARCHY_MEM_SLEEP_PATH="$qcom_dir/mem_sleep"
+  OMARCHY_UPTIME_PATH="$qcom_dir/uptime"
+  OMARCHY_SUSPEND_STATS_PATH="$qcom_dir/no-stats"
+  OMARCHY_CPUIDLE_PATH="$qcom_dir/no-cpuidle"
+  OMARCHY_PMC_DEBUG_PATH="$qcom_dir/no-pmc"
+  OMARCHY_AMD_PMC_DEBUG_PATH="$qcom_dir/no-amd"
+  OMARCHY_QCOM_STATS_DEBUG_PATH="$qcom_dir/qcom_stats"
+)
+
+# deep sleep: 1000 s wall, 986 s CXSD (19.2 MHz -> 18,931,200,000 ticks) -> 99%.
+printf 's2idle [deep]\n' >"$qcom_dir/mem_sleep"
+printf '1000.00 0.00\n' >"$qcom_dir/uptime"
+printf 'Count: 10\nAccumulated Duration: 100000000000\n' >"$qcom_dir/qcom_stats/cxsd"
+env "${qcom_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '2000.00 0.00\n' >"$qcom_dir/uptime"
+printf '39800000\n' >"$qcom_dir/power/BAT1/energy_now"
+printf 'Count: 11\nAccumulated Duration: 118931200000\n' >"$qcom_dir/qcom_stats/cxsd"
+env "${qcom_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+grep -Fx $'s0ix_pct\t99' "$qcom_dir/sleep-run/last-sleep" >/dev/null || fail "qcom_stats/cxsd computes deep sleep residency from 19.2 MHz ticks" "$(cat "$qcom_dir/sleep-run/last-sleep")"
+
+# s2idle: 1000 s wall, 950 s CXSD (18,240,000,000 ticks) -> 95%.
+printf '[s2idle] deep\n' >"$qcom_dir/mem_sleep"
+printf '2000.00 0.00\n' >"$qcom_dir/uptime"
+env "${qcom_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '3000.00 0.00\n' >"$qcom_dir/uptime"
+printf '39600000\n' >"$qcom_dir/power/BAT1/energy_now"
+printf 'Count: 12\nAccumulated Duration: 137171200000\n' >"$qcom_dir/qcom_stats/cxsd"
+env "${qcom_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+grep -Fx $'s0ix_pct\t95' "$qcom_dir/sleep-run/last-sleep" >/dev/null || fail "qcom_stats/cxsd computes s2idle residency from 19.2 MHz ticks" "$(cat "$qcom_dir/sleep-run/last-sleep")"
+
+# Slight jitter (102% of wall time) clamps to 100%.
+printf '3000.00 0.00\n' >"$qcom_dir/uptime"
+env "${qcom_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '4000.00 0.00\n' >"$qcom_dir/uptime"
+printf 'Count: 13\nAccumulated Duration: 156755200000\n' >"$qcom_dir/qcom_stats/cxsd"
+env "${qcom_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+grep -Fx $'s0ix_pct\t100' "$qcom_dir/sleep-run/last-sleep" >/dev/null || fail "qcom_stats/cxsd clamps slight clock jitter to 100%" "$(cat "$qcom_dir/sleep-run/last-sleep")"
+
+# Outlier (>105% of wall time) is rejected as empty.
+printf '4000.00 0.00\n' >"$qcom_dir/uptime"
+env "${qcom_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '5000.00 0.00\n' >"$qcom_dir/uptime"
+printf 'Count: 14\nAccumulated Duration: 179795200000\n' >"$qcom_dir/qcom_stats/cxsd"
+env "${qcom_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+grep -Fx $'s0ix_pct\t' "$qcom_dir/sleep-run/last-sleep" >/dev/null || fail "qcom_stats/cxsd rejects >105% outlier" "$(cat "$qcom_dir/sleep-run/last-sleep")"
+
+# Negative delta (counter reset) is rejected as empty.
+printf '5000.00 0.00\n' >"$qcom_dir/uptime"
+env "${qcom_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '6000.00 0.00\n' >"$qcom_dir/uptime"
+printf 'Count: 1\nAccumulated Duration: 1000\n' >"$qcom_dir/qcom_stats/cxsd"
+env "${qcom_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+grep -Fx $'s0ix_pct\t' "$qcom_dir/sleep-run/last-sleep" >/dev/null || fail "qcom_stats/cxsd rejects negative delta" "$(cat "$qcom_dir/sleep-run/last-sleep")"
+
+# Missing debugfs file falls back gracefully to empty s0ix_pct.
+rm -f "$qcom_dir/qcom_stats/cxsd"
+printf '6000.00 0.00\n' >"$qcom_dir/uptime"
+env "${qcom_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '7000.00 0.00\n' >"$qcom_dir/uptime"
+env "${qcom_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+grep -Fx $'s0ix_pct\t' "$qcom_dir/sleep-run/last-sleep" >/dev/null || fail "missing qcom_stats/cxsd leaves s0ix_pct empty" "$(cat "$qcom_dir/sleep-run/last-sleep")"
+rm -rf "$qcom_dir"
 pass "omarchy-sleep-stats tracks battery drain, detects USB-C AC, clamps wrapped S0ix, and falls back across AC/short sleeps"
 
 # omarchy-battery-limit CLI transitions (on/off/once/toggle/status) via stubbed busctl.
