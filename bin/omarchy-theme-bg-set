@@ -1,11 +1,11 @@
 #!/bin/bash
 
-# omarchy:summary=Set the current background image
-# omarchy:args=<path-to-image>
+# omarchy:summary=Set the current background image or video
+# omarchy:args=<path-to-media>
 # omarchy:examples=omarchy theme bg set ~/Pictures/background.png
 
 if [[ -z $1 ]]; then
-  echo "Usage: omarchy-theme-bg-set <path-to-image>" >&2
+  echo "Usage: omarchy-theme-bg-set <path-to-media>" >&2
   exit 1
 fi
 
@@ -17,9 +17,36 @@ if [[ ! -f $BACKGROUND ]]; then
   exit 1
 fi
 
-# Create symlink to the new background
-ln -nsf "$BACKGROUND" "$CURRENT_BACKGROUND_LINK"
+# A background must actually decode as an image or video, whatever its name
+# claims; probe the containers `file` may misclassify as well.
+MIME_TYPE=$(file -b --mime-type "$BACKGROUND")
+BACKGROUND_VALID=false
+if [[ $MIME_TYPE == "image/svg+xml" ]]; then
+  /usr/bin/python3 -I -c 'import sys, xml.etree.ElementTree as ET; root = ET.parse(sys.argv[1]).getroot(); sys.exit(0 if root.tag in ("svg", "{http://www.w3.org/2000/svg}svg") else 1)' "$BACKGROUND" >/dev/null 2>&1 && BACKGROUND_VALID=true
+else
+  if [[ $MIME_TYPE == image/* ]]; then
+    magick identify -quiet "$BACKGROUND[0]" >/dev/null 2>&1 && BACKGROUND_VALID=true
+  fi
+  if [[ $BACKGROUND_VALID == false ]] &&
+    ffmpeg -v error -i "$BACKGROUND" -map 0:V:0 -frames:v 1 -f null - >/dev/null 2>&1; then
+    BACKGROUND_VALID=true
+  fi
+fi
 
-# Update the live shell background immediately when it is running. The
-# background plugin also polls this symlink, but IPC avoids the visible delay.
-omarchy-shell -q background set "$BACKGROUND"
+if [[ $BACKGROUND_VALID == false ]]; then
+  echo "Not an image or video file: $BACKGROUND" >&2
+  exit 1
+fi
+
+# A theme switch repoints the background too, so the two take turns.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set.lock"
+flock 9
+
+INTRO=$(omarchy-theme-bg-boot-intro --resolve-enabled "$BACKGROUND")
+
+# The shell sequences the change, with the intro or the ordinary transition,
+# and repoints the link itself once nothing on screen can flash.
+if [[ $(omarchy-shell shell switchBackground "$BACKGROUND" "$INTRO" 2>/dev/null) != "ok" ]]; then
+  ln -nsf "$BACKGROUND" "$CURRENT_BACKGROUND_LINK"
+  omarchy-shell -q background set "$BACKGROUND"
+fi

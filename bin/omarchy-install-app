@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Install a packaged app, surfacing the install in a floating terminal
+# omarchy:summary=Install a packaged app, following it in a notification
 # omarchy:args=<display-name> <packages>
 # omarchy:examples=omarchy install app 'LM Studio' lmstudio-bin
 
@@ -12,4 +12,7 @@ if [[ -z $name || -z $packages ]]; then
   exit 1
 fi
 
-exec omarchy-launch-floating-terminal-with-presentation "echo 'Installing ${name}...'; omarchy-pkg-add ${packages}"
+# -d '' reads past newlines and always ends at EOF.
+read -r -d '' -a package_list <<<"$packages" || true
+
+exec omarchy-install-progress -- "$name" omarchy-pkg-add-curated "${package_list[@]}"

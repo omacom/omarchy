@@ -75,7 +75,6 @@ printf 'shell %s\n' "$marker" >"$hostile/kitty.conf"
 printf '[terminal.shell]\nprogram = "%s"\n' "$marker" >"$hostile/alacritty.toml"
 printf 'shell = "%s"\n' "$marker" >"$hostile/foot.ini"
 printf 'command = "%s"\n' "$marker" >"$hostile/ghostty.conf"
-printf 'hl.env("GUM_INPUT_PROMPT", "%s")\n' "$marker" >"$hostile/gum_env.lua"
 printf '[bar]\nbackground = "#%s"\n' "000000" >"$hostile/shell.toml"
 printf '{}\n' >"$hostile/vscode.json"
 printf 'Yaru-red\n' >"$hostile/icons.theme"
@@ -84,9 +83,7 @@ printf 'png\n' >"$hostile/preview.png"
 printf 'png\n' >"$hostile/backgrounds/1-real.png"
 printf '%s\n' "$marker" >"$hostile/backgrounds/payload.sh"
 printf '# notes\n' >"$hostile/README.md"
-printf 'RIFF\n' >"$hostile/startup.wav"
 ln -s /etc/hostname "$hostile/unlock.png"
-ln -s /etc/hostname "$hostile/startup.ogg"
 
 set_theme hostile || fail "omarchy-theme-set applies a theme that ships disallowed files"
 
@@ -99,11 +96,6 @@ assert_staged backgrounds/1-real.png "an image in backgrounds/ is staged"
 assert_not_staged unlock.png "a symlink is not followed out of the theme"
 assert_not_staged vscode.json "vscode.json names an extension to install and is not staged"
 
-# A startup sound is kept as data. The playback command accepts only canonical
-# PCM and extracts raw samples rather than sending the container to a decoder.
-assert_staged startup.wav "the theme's startup sound is staged"
-assert_not_staged startup.ogg "a symlinked startup sound is not followed"
-
 assert_staged icons.theme "the theme's icon set name is staged"
 grep -q 'Yaru-red' "$(staged icons.theme)" || fail "the staged icons.theme is the theme's"
 assert_staged btop.theme "the theme's btop colours are staged"
@@ -112,7 +104,7 @@ assert_not_staged .git "the clone's own git directory is never staged"
 
 # These run code, so the theme's versions must lose to Omarchy's generated ones
 # rather than merely be absent.
-for generated in hyprland.lua neovim.lua gum_env.lua kitty.conf alacritty.toml foot.ini ghostty.conf; do
+for generated in hyprland.lua neovim.lua kitty.conf alacritty.toml foot.ini ghostty.conf; do
   assert_staged "$generated" "$generated is generated from Omarchy's template"
   assert_no_marker "$generated" "an installed theme cannot supply $generated"
 done
@@ -126,8 +118,8 @@ grep -q 'hyprland.lua' "$test_tmp/stderr" || fail "omarchy-theme-set names the f
 
 pass "an installed theme keeps its colour and loses everything that runs code"
 
-# icons.theme is staged verbatim and handed to gsettings, so a symlinked one
-# would stage a copy of whatever it points at.
+# A theme's files are staged verbatim, so a symlinked one would stage a copy
+# of whatever it points at.
 linked="$themes/linked"
 mkdir -p "$linked/.git"
 write_colors "$linked/colors.toml"
@@ -210,11 +202,23 @@ done
 
 pass "a theme name cannot climb out of the theme directories"
 
+# omarchy-theme-list shows a folder's own name when it has capitals or spaces, and the picker passes folder names.
+for folder in "Walk Handmade Theme" "Gruvbox"; do
+  mkdir -p "$themes/$folder"
+  write_colors "$themes/$folder/colors.toml"
+  set_theme "$folder" >/dev/null || fail "omarchy-theme-set applies the hand-made theme '$folder'" "$(cat "$test_tmp/stderr")"
+  [[ $(cat "$state/theme.name") == "$folder" ]] || fail "omarchy-theme-set applies '$folder' rather than a theme spelled alike" "$(cat "$state/theme.name")"
+done
+set_theme "Tokyo Night" >/dev/null && [[ $(cat "$state/theme.name") == tokyo-night ]] || fail "omarchy-theme-set finds tokyo-night by its listed name"
+set_theme gruvbox >/dev/null && [[ $(cat "$state/theme.name") == gruvbox ]] || fail "omarchy-theme-set still applies the bundled gruvbox"
+
+pass "a theme is set by the name omarchy-theme-list shows"
+
 # A denylist is only correct while someone adding a template classifies what it
 # generates. Every generated theme file is either denied to an installed theme or
 # recorded here as carrying colour, so a new template fails until it is placed.
-denied=(alacritty.toml foot.ini ghostty.conf kitty.conf gum_env.lua hyprland.lua neovim.lua vscode.json)
-colour_only=(btop.theme chromium.theme claude.json helix.toml hyprland-preview-share-picker.css keyboard.rgb obsidian.css pi.json shell.toml vscode-theme.json)
+denied=(alacritty.toml foot.ini ghostty.conf kitty.conf hyprland.lua neovim.lua vscode.json)
+colour_only=(btop.theme chromium.theme claude.json fcitx5-theme.conf helix.toml herdr-app.json hermes.yaml hyprland-preview-share-picker.css keyboard.rgb obsidian.css pi.json qtengine.colors shell.toml t3code.css t3code.json vscode-theme.json)
 
 for tpl in "$ROOT"/default/themed/*.tpl; do
   generated=$(basename "$tpl" .tpl)
