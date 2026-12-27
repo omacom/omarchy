@@ -23,17 +23,11 @@ Item {
   property int powerProfileReadSignals: 0
   property int chargeLimitSignals: 0
   property bool lastOnBattery: UPower.onBattery
-  property int lastDeviceState: UPower.displayDevice ? UPower.displayDevice.state : -1
-  // Shared across every monitor's Power widget so plugging in AC or
-  // hot-plugging an external display never leaves monitors disagreeing on
-  // charging vs. threshold state, and charge-limit refreshes spawn one status
-  // probe instead of one per monitor.
-  property bool chargeRateFresh: true
+  readonly property bool chargeRateFresh: !chargeRateSettle.running
   property var batteryInfo: ({})
-  property string activeChargeLimit: ""
   property bool batteryInfoRefreshPending: false
-  property int chargeLimitOverrideSignals: 0
-  property int batteryInfoReadSignals: 0
+  readonly property bool chargeLimitBusy: limitWrite.running
+  signal chargeLimitFinished(int exitCode)
 
   readonly property string stateDir: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")
@@ -150,34 +144,21 @@ Item {
     refreshBatteryInfo()
   }
 
-  function updateBatteryInfo(raw) {
-    var next = BatteryModel.parseBatteryInfo(raw)
-    // Keep last known good data if a refresh briefly returns nothing — happens
-    // around AC plug/unplug events.
-    if (Object.keys(next).length === 0) return
-    batteryInfo = next
-    activeChargeLimit = BatteryModel.chargeLimitAfterRead(
-      activeChargeLimit,
-      next.limit_state,
-      batteryInfoReadSignals,
-      chargeLimitOverrideSignals
-    )
-  }
-
   function setActiveChargeLimit(mode) {
-    if (!mode) return
-    chargeLimitOverrideSignals++
-    activeChargeLimit = mode
+    if (!mode || chargeLimitBusy) return
+    if (batteryInfoProcess.running) batteryInfoRefreshPending = true
+    batteryInfo = Object.assign({}, batteryInfo, { limit_state: mode })
+    limitWrite.command = ["omarchy-battery-limit", mode]
+    limitWrite.running = true
   }
 
   function refreshBatteryInfo() {
-    if (batteryPercentage() < 0) return
+    if (chargeLimitBusy || batteryPercentage() < 0) return
     if (batteryInfoProcess.running) {
       batteryInfoRefreshPending = true
       return
     }
     batteryInfoRefreshPending = false
-    batteryInfoReadSignals = chargeLimitOverrideSignals
     batteryInfoProcess.running = true
   }
 
@@ -207,13 +188,18 @@ Item {
   // itself, and re-checking after a failed one would retry it in a tight loop.
   Process { id: chargeLimitProcess }
 
-  // False from the moment external power arrives until the battery has had
-  // time to report a charge rate measured with it. Some batteries refresh
-  // the rate only every half minute, and until then it reads 0 W.
+  Process {
+    id: limitWrite
+    onExited: function(exitCode) {
+      root.chargeLimitFinished(exitCode)
+      Qt.callLater(root.refreshBatteryInfo)
+    }
+  }
+
+  // Some batteries still report 0 W for several samples after charging starts.
   Timer {
     id: chargeRateSettle
     interval: 90000
-    onTriggered: root.chargeRateFresh = true
   }
 
   Process {
@@ -221,11 +207,13 @@ Item {
     command: ["omarchy-battery-status", "--shell"]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.updateBatteryInfo(text)
+      // A write can overtake this read and finish before the result arrives.
+      onStreamFinished: root.batteryInfo = BatteryModel.batteryInfoAfterRead(
+        root.batteryInfo, text, root.chargeLimitBusy || root.batteryInfoRefreshPending)
     }
     onExited: {
       // Deferred: the process still reports running while it signals exit.
-      if (root.batteryInfoRefreshPending) Qt.callLater(root.refreshBatteryInfo)
+      if (root.batteryInfoRefreshPending && !root.chargeLimitBusy) Qt.callLater(root.refreshBatteryInfo)
     }
   }
 
@@ -297,7 +285,6 @@ Item {
     function onOnBatteryChanged() {
       var wasOnBattery = root.lastOnBattery
       root.lastOnBattery = UPower.onBattery
-      root.chargeRateFresh = UPower.onBattery
       if (UPower.onBattery) chargeRateSettle.stop()
       else chargeRateSettle.restart()
       root.recordUsage(true)
@@ -317,13 +304,8 @@ Item {
   Connections {
     target: UPower.displayDevice
     function onStateChanged() {
-      var prevState = root.lastDeviceState
-      var nextState = UPower.displayDevice ? UPower.displayDevice.state : -1
-      root.lastDeviceState = nextState
-      if (!UPower.onBattery && nextState === UPowerDeviceState.Charging && prevState !== UPowerDeviceState.Charging) {
-        root.chargeRateFresh = false
+      if (!UPower.onBattery && UPower.displayDevice.state === UPowerDeviceState.Charging)
         chargeRateSettle.restart()
-      }
       root.checkTopUpOnceRearm()
     }
     function onPercentageChanged() {

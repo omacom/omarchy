@@ -17,16 +17,15 @@ Panel {
   property var profiles: []
   property string activeProfile: ""
   property int profileIndex: 0
-  property string _localActiveChargeLimit: ""
   property string focusRow: "profile"
   property string chargeLimitError: ""
   property bool cursorActive: false
   readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
     ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
-  readonly property var batteryInfo: batteryService && batteryService.batteryInfo !== undefined
-    ? batteryService.batteryInfo : _localBatteryInfo
-  readonly property string activeChargeLimit: batteryService && batteryService.activeChargeLimit !== undefined
-    ? batteryService.activeChargeLimit : _localActiveChargeLimit
+  readonly property bool sharedBattery: !!(batteryService && batteryService.batteryInfo !== undefined)
+  readonly property var batteryInfo: sharedBattery ? batteryService.batteryInfo : _localBatteryInfo
+  readonly property string activeChargeLimit: batteryInfo.limit_state || ""
+  readonly property bool chargeLimitBusy: sharedBattery ? batteryService.chargeLimitBusy : limitProc.running
   readonly property bool showPercentage: setting("showPercentage", false) === true
   // With the percentage shown the button paints a text block wider than an
   // icon, so the open-panel mark takes the painted width instead of the
@@ -83,26 +82,14 @@ Panel {
     setProfile(profiles[profileIndex])
   }
 
-  // Explicit QML snapshot of UPower.displayDevice properties so Qt subscribes
-  // directly to every device change signal rather than relying on JS traversal.
-  readonly property var deviceSnapshot: {
-    var d = UPower.displayDevice
-    if (!d) return null
-    return {
-      isPresent: d.isPresent,
-      percentage: d.percentage,
-      state: d.state,
-      changeRate: d.changeRate,
-      timeToFull: d.timeToFull
-    }
-  }
-
   function batteryIcon() {
-    return Model.batteryIcon(root.deviceSnapshot, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+    var device = UPower.displayDevice
+    return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
   }
 
   function modeLabel() {
-    return Model.modeLabel(root.deviceSnapshot, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit)
+    var device = UPower.displayDevice
+    return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit)
   }
 
   function profileIcon(name) {
@@ -117,24 +104,14 @@ Panel {
     var device = UPower.displayDevice
     return !!(device && device.isPresent && UPower.onBattery)
   }
-  // Shared via omarchy.battery so all monitors — including freshly plugged-in
-  // external displays — agree on charging vs. threshold state on the same frame.
-  // Fall back to local settle tracking when omarchy.battery is unavailable
-  // (e.g. disabled service or a cloned Power widget).
-  property bool _localChargeRateFresh: true
+  // Cloned widgets and installations without the battery service track AC locally.
+  readonly property bool chargeRateFresh: sharedBattery ? batteryService.chargeRateFresh : !localChargeRateSettle.running
   onDischargingChanged: {
-    if (batteryService && batteryService.chargeRateFresh !== undefined) return
-    _localChargeRateFresh = discharging
+    if (sharedBattery) return
     if (discharging) localChargeRateSettle.stop()
     else localChargeRateSettle.restart()
   }
-  Timer {
-    id: localChargeRateSettle
-    interval: 90000
-    onTriggered: root._localChargeRateFresh = true
-  }
-  readonly property bool chargeRateFresh: batteryService && batteryService.chargeRateFresh !== undefined
-    ? batteryService.chargeRateFresh : _localChargeRateFresh
+  Timer { id: localChargeRateSettle; interval: 90000 }
   onBatteryInfoChanged: {
     if (batteryInfo.limit_supported !== "1" && focusRow !== "profile") {
       focusRow = "profile"
@@ -143,7 +120,8 @@ Panel {
     }
   }
   readonly property bool chargeThresholdActive: {
-    return Model.chargeThresholdActive(root.deviceSnapshot, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+    var device = UPower.displayDevice
+    return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
   }
   readonly property bool batteryFull: fullyCharged || (!root.discharging && batteryFraction >= 1)
   readonly property bool batteryFlowIdle: batteryFull || chargeThresholdActive
@@ -256,7 +234,7 @@ Panel {
 
   function refreshBatteryInfo() {
     if (!batteryPresent) return
-    if (batteryService && typeof batteryService.refreshBatteryInfo === "function") {
+    if (sharedBattery) {
       batteryService.refreshBatteryInfo()
       return
     }
@@ -272,6 +250,10 @@ Panel {
     if (!batteryPresent) return
 
     refreshBatteryInfo()
+    refreshPanel()
+  }
+
+  function refreshPanel() {
     usage = Model.usageChart(batteryService ? batteryService.usage : null, Math.floor(Date.now() / 1000))
     if (profiles.length === 0 && !profilesProc.running) profilesProc.running = true
   }
@@ -281,10 +263,8 @@ Panel {
     // Keep last known good data if a refresh briefly returns nothing — happens
     // around AC plug/unplug events. Avoids the section collapsing mid-transition.
     if (Object.keys(next).length === 0) return
+    if (limitProc.running || !next.limit_state) next.limit_state = activeChargeLimit
     _localBatteryInfo = next
-    if (!limitProc.running && next.limit_state) {
-      _localActiveChargeLimit = next.limit_state
-    }
   }
 
   function updateProfiles(raw) {
@@ -314,16 +294,20 @@ Panel {
   }
 
   function setChargeLimit(mode) {
-    if (!mode || limitProc.running || !chargeLimitSupported) return
+    if (!mode || chargeLimitBusy || !chargeLimitSupported) return
     chargeLimitError = ""
-    if (batteryService && typeof batteryService.setActiveChargeLimit === "function") {
+    if (sharedBattery) {
       batteryService.setActiveChargeLimit(mode)
     } else {
-      _localActiveChargeLimit = mode
+      _localBatteryInfo = Object.assign({}, batteryInfo, { limit_state: mode })
+      limitProc.command = ["omarchy-battery-limit", mode]
+      limitProc.running = true
     }
     if (mode === "off" && focusRow === "topup") focusRow = "limit"
-    limitProc.command = ["omarchy-battery-limit", mode]
-    limitProc.running = true
+  }
+
+  function chargeLimitFinished(exitCode) {
+    chargeLimitError = exitCode === 0 ? "" : Commons.I18n.t("power.chargeLimitFailed")
   }
 
   function toggleChargeLimit() {
@@ -396,11 +380,9 @@ Panel {
       if (root.batteryService) root.syncActiveProfile(root.batteryService.activePowerProfile)
     }
     function onChargeLimitSignalsChanged() {
-      if (root.opened) {
-        root.usage = Model.usageChart(root.batteryService ? root.batteryService.usage : null, Math.floor(Date.now() / 1000))
-        if (root.profiles.length === 0 && !profilesProc.running) profilesProc.running = true
-      }
+      if (root.opened) root.refreshPanel()
     }
+    function onChargeLimitFinished(exitCode) { root.chargeLimitFinished(exitCode) }
   }
 
   Process {
@@ -438,11 +420,7 @@ Panel {
   Process {
     id: limitProc
     onExited: function(exitCode) {
-      if (exitCode !== 0) {
-        root.chargeLimitError = Commons.I18n.t("power.chargeLimitFailed")
-      } else {
-        root.chargeLimitError = ""
-      }
+      root.chargeLimitFinished(exitCode)
       root.refreshBatteryInfo()
     }
   }
@@ -918,7 +896,7 @@ Panel {
               ToggleSwitch {
                 id: limitSwitch
                 checked: root.chargeLimitEnabled
-                busy: limitProc.running
+                busy: root.chargeLimitBusy
                 trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
                 cursorPad: Style.space(3)
                 hasCursor: root.cursorActive && root.focusRow === "limit"
@@ -973,7 +951,7 @@ Panel {
                 ToggleSwitch {
                   id: topUpSwitch
                   checked: root.toppingUpOnce
-                  busy: limitProc.running
+                  busy: root.chargeLimitBusy
                   interactive: false
                   cursorRing: true
                   trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)

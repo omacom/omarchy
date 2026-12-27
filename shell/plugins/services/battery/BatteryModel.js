@@ -110,7 +110,8 @@ function shouldSaveUsage(savedAt, savedLevel, now, force) {
   return now.at - savedAt >= 300
 }
 
-function parseBatteryInfo(raw) {
+function batteryInfoAfterRead(current, raw, stale) {
+  if (stale) return current
   var next = {}
   var lines = String(raw || "").split("\n")
   for (var i = 0; i < lines.length; i++) {
@@ -118,12 +119,9 @@ function parseBatteryInfo(raw) {
     if (idx <= 0) continue
     next[lines[i].substring(0, idx)] = lines[i].substring(idx + 1).trim()
   }
+  if (Object.keys(next).length === 0) return current
+  if (!next.limit_state && current.limit_state) next.limit_state = current.limit_state
   return next
-}
-
-function chargeLimitAfterRead(current, nextLimitState, signalsAtStart, signalsNow) {
-  if (signalsAtStart !== signalsNow) return current
-  return nextLimitState ? String(nextLimitState) : current
 }
 
 if (typeof module !== "undefined") {
@@ -133,8 +131,7 @@ if (typeof module !== "undefined") {
     shouldWarnLowBattery: shouldWarnLowBattery,
     parseActiveProfile: parseActiveProfile,
     profileAfterRead: profileAfterRead,
-    parseBatteryInfo: parseBatteryInfo,
-    chargeLimitAfterRead: chargeLimitAfterRead,
+    batteryInfoAfterRead: batteryInfoAfterRead,
     shouldRearmChargeLimit: shouldRearmChargeLimit,
     parseUsage: parseUsage,
     recordUsage: recordUsage,
