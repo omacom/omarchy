@@ -24,13 +24,16 @@ QtObject {
   signal failed(int exitCode, string stderrText)
 
   property int _generation: 0
+  property int _procGeneration: 0
   property bool _active: false
+  property bool _pendingStart: false
   property bool _exited: false
   property bool _stdoutDone: false
   property bool _stderrDone: false
   property string _stdoutText: ""
   property string _stderrText: ""
   property int _exitCode: 0
+  property var _launchCommand: []
 
   function _describeCommand(): string {
     if (root.label !== "") return root.label
@@ -38,13 +41,19 @@ QtObject {
     return "<unnamed>"
   }
 
-  function _launch(gen: int): void {
-    if (!root._active || gen !== root._generation) return
+  function _isCurrentProc(): bool {
+    return root._active && !root._pendingStart && root._procGeneration === root._generation
+  }
+
+  function _launch(): void {
+    if (!root._active) return
     if (_proc.running) {
-      Qt.callLater(function() { root._launch(gen) })
+      root._pendingStart = true
       return
     }
-    _proc.command = root.command
+    root._pendingStart = false
+    root._procGeneration = root._generation
+    _proc.command = root._launchCommand
     _proc.running = true
   }
 
@@ -52,15 +61,16 @@ QtObject {
     if (root._active) return false
     if (!root.command || root.command.length === 0) return false
     root._generation += 1
-    var gen = root._generation
     root._active = true
+    root._pendingStart = false
     root._exited = false
     root._stdoutDone = false
     root._stderrDone = false
     root._stdoutText = ""
     root._stderrText = ""
     root._exitCode = 0
-    _launch(gen)
+    root._launchCommand = root.command
+    _launch()
     return true
   }
 
@@ -80,14 +90,17 @@ QtObject {
   function cancel(): void {
     _debounceTimer.stop()
     root._active = false
+    root._pendingStart = false
     root._generation += 1
+    root._procGeneration = 0
     if (_proc.running) _proc.running = false
   }
 
   function _maybeFinalize(): void {
-    if (!root._active) return
+    if (!root._isCurrentProc()) return
     if (!root._exited || !root._stdoutDone || !root._stderrDone) return
     root._active = false
+    root._procGeneration = 0
 
     if (root._exitCode !== 0) {
       if (root.logErrors) {
@@ -135,7 +148,7 @@ QtObject {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        if (!root._active) return
+        if (!root._isCurrentProc()) return
         root._stdoutText = String(text || "")
         root._stdoutDone = true
         root._maybeFinalize()
@@ -145,7 +158,7 @@ QtObject {
     stderr: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        if (!root._active) return
+        if (!root._isCurrentProc()) return
         root._stderrText = String(text || "")
         root._stderrDone = true
         root._maybeFinalize()
@@ -153,10 +166,20 @@ QtObject {
     }
 
     onExited: function(exitCode) {
-      if (!root._active) return
-      root._exitCode = exitCode
-      root._exited = true
-      root._maybeFinalize()
+      if (root._isCurrentProc()) {
+        root._exitCode = exitCode
+        root._exited = true
+        root._maybeFinalize()
+      }
+      if (root._pendingStart && !_proc.running) {
+        root._launch()
+      }
+    }
+
+    onRunningChanged: {
+      if (!_proc.running && root._pendingStart) {
+        root._launch()
+      }
     }
   }
 }

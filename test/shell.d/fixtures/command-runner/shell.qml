@@ -13,6 +13,7 @@ ShellRoot {
   property int stage: 0
   property int retriggerCount: 0
   property bool cancelEmitted: false
+  property int cancelRestartSuccessCount: 0
 
   function assertTrue(cond, msg) {
     if (!cond) failures.push(String(msg))
@@ -162,11 +163,72 @@ ShellRoot {
       } else {
         root.assertTrue(output === "pass2", "retrigger second pass output")
         root.assertTrue(!root.cancelEmitted, "cancelled runner never emitted signals")
-        root.finish()
+        // 8. Cancel slow SIGTERM-trapping process and immediately start a new command
+        root.stage = 8
+        cancelRestartRunner.run([
+          "bash", "-c",
+          "trap ':' INT TERM HUP; printf 'stale-out'; printf 'stale-err' >&2; sleep 0.25; exit 9"
+        ])
+        cancelRestartDelay.start()
       }
     }
     onFailed: function(code, err) {
       root.failures.push("retriggerRunner failed: " + code + " " + err)
+      root.finish()
+    }
+  }
+
+  // 8. Cancel while slow SIGTERM-trapping process is running, then immediately run() & trigger()
+  Timer {
+    id: cancelRestartDelay
+    interval: 60
+    repeat: false
+    onTriggered: {
+      cancelRestartRunner.cancel()
+      var started = cancelRestartRunner.run(["cr-restart", "fresh-run"])
+      root.assertTrue(started, "cancelRestartRunner.run returned true after cancel")
+      root.assertTrue(cancelRestartRunner.running && cancelRestartRunner.busy, "cancelRestartRunner stays active while queued behind exiting process")
+    }
+  }
+
+  Timer {
+    id: cancelRetriggerDelay
+    interval: 60
+    repeat: false
+    onTriggered: {
+      cancelRestartRunner.cancel()
+      cancelRestartRunner.command = ["cr-restart", "fresh-trigger"]
+      var started = cancelRestartRunner.trigger()
+      root.assertTrue(started, "cancelRestartRunner.trigger returned true after cancel")
+      root.assertTrue(cancelRestartRunner.running && cancelRestartRunner.busy, "cancelRestartRunner stays active while queued for trigger")
+    }
+  }
+
+  CommandRunner {
+    id: cancelRestartRunner
+    label: "cancel-restart-test"
+    onSucceeded: function(output) {
+      root.cancelRestartSuccessCount += 1
+      if (root.cancelRestartSuccessCount === 1) {
+        root.assertTrue(output === "fresh-run", "cancel+run delivered fresh output, got: " + JSON.stringify(output))
+        root.assertTrue(cancelRestartRunner.lastStderr === "", "cancel+run discarded stale stderr: " + JSON.stringify(cancelRestartRunner.lastStderr))
+        root.assertTrue(cancelRestartRunner.lastExitCode === 0, "cancel+run exitCode is 0")
+        root.stage = 9
+        cancelRestartRunner.run([
+          "bash", "-c",
+          "trap ':' INT TERM HUP; printf 'stale-out-2'; printf 'stale-err-2' >&2; sleep 0.25; exit 11"
+        ])
+        cancelRetriggerDelay.start()
+      } else {
+        root.assertTrue(output === "fresh-trigger", "cancel+trigger delivered fresh output, got: " + JSON.stringify(output))
+        root.assertTrue(cancelRestartRunner.lastStderr === "", "cancel+trigger discarded stale stderr: " + JSON.stringify(cancelRestartRunner.lastStderr))
+        root.assertTrue(cancelRestartRunner.lastExitCode === 0, "cancel+trigger exitCode is 0")
+        root.assertTrue(!cancelRestartRunner.running && !cancelRestartRunner.busy, "cancelRestartRunner idle after completion")
+        root.finish()
+      }
+    }
+    onFailed: function(code, err) {
+      root.failures.push("cancelRestartRunner unexpectedly failed with stale or real error: " + code + " " + err)
       root.finish()
     }
   }
