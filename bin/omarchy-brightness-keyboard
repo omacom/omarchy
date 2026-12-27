@@ -25,61 +25,50 @@ if [[ -z $device ]]; then
   exit 1
 fi
 
-# The level from before the first "off" since the last "restore", so the lock
-# blanking again after a resume cannot save its own 0 over it. It is kept in
-# the state directory, not the runtime one: a reboot taken while the keys are
-# blanked brings the LED back at 0 (systemd-backlight saves the level it reads
-# at shutdown), and the next wake still knows the level to restore.
+# A shutdown while blanked saves 0 in systemd-backlight and clears the runtime directory.
 saved="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/brightness-keyboard-$device"
-# Where earlier versions kept the record, for a blank taken before an update.
-legacy_saved="${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-keyboard-$device"
+legacy_saved="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-brightness-keyboard-$device"
 
-# The lock runs blank and wake as separate processes that can overlap, and an
-# idle timeout's wake can run while a brightness key steps the level, so every
-# change to the level or its record takes the lock.
-exec {lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-keyboard-$device.lock" || exit 1
+# Keep the same lock as a blank started before an update.
+exec {lock_fd}>"$legacy_saved.lock" || exit 1
 flock "$lock_fd" || exit 1
 
 if [[ ! -s $saved && -s $legacy_saved ]]; then
-  mkdir -p "${saved%/*}" 2>/dev/null && mv -f "$legacy_saved" "$saved" 2>/dev/null
+  mkdir -p "${saved%/*}" && mv -f "$legacy_saved" "$saved" || exit 1
 fi
+
+if [[ $direction == "restore" && ! -s $saved ]]; then
+  exit 0
+fi
+
+current_brightness="$(brightnessctl -d "$device" get)" || exit 1
+[[ $current_brightness =~ ^[0-9]+$ ]] || exit 1
 
 if [[ $direction == "off" ]]; then
-  if [[ ! -s $saved ]]; then
-    level="$(brightnessctl -d "$device" get)"
-    if [[ $level =~ ^[0-9]+$ ]] && ! { mkdir -p "${saved%/*}" && echo "$level" >"$saved"; }; then
-      rm -f "$saved"
-    fi
-  fi
-  # Never blank a level there is no record of to restore.
-  [[ -s $saved ]] && brightnessctl -d "$device" set 0 >/dev/null
-  exit 0
-elif [[ $direction == "restore" ]]; then
-  if [[ -f $saved ]]; then
-    level="$(<"$saved")"
-    if [[ ! $level =~ ^[0-9]+$ ]] || brightnessctl -d "$device" set "$level" >/dev/null; then
-      rm -f "$saved"
-    fi
+  # Another blank must keep the saved level unless firmware relit the keys.
+  if (( current_brightness > 0 )); then
+    mkdir -p "${saved%/*}" && echo "$current_brightness" >"$saved" || exit 1
+    brightnessctl -d "$device" set 0 >/dev/null || exit 1
   fi
   exit 0
 fi
 
-# Get current and max brightness to determine step size.
-max_brightness="$(brightnessctl -d "$device" max)"
-current_brightness="$(brightnessctl -d "$device" get)"
-
-# A key pressed while the keys are blanked steps from the level a wake would
-# bring back, not from the blank, whichever of the two runs first. Keys that
-# something else has relit since (a firmware key, a light sensor) are not
-# blanked any more and step from their live level.
-blanked=0
-if [[ -s $saved ]]; then
+# A key pressed before wake steps from the same level as one pressed after it.
+level=""
+if (( current_brightness == 0 )) && [[ -s $saved ]]; then
   level="$(<"$saved")"
-  if [[ $level =~ ^[0-9]+$ ]]; then
-    (( current_brightness == 0 )) && current_brightness=$level
-    blanked=1
-  fi
 fi
+
+if [[ $direction == "restore" ]]; then
+  if [[ $level =~ ^[0-9]+$ ]]; then
+    brightnessctl -d "$device" set "$level" >/dev/null || exit 1
+  fi
+  rm -f "$saved"
+  exit 0
+fi
+
+[[ $level =~ ^[0-9]+$ ]] && current_brightness=$level
+max_brightness="$(brightnessctl -d "$device" max)" || exit 1
 
 # Calculate step as 10% of max brightness. Keyboards with many levels (e.g. 512)
 # need larger steps; keyboards with few levels (e.g. 3) fall back to step=1.
@@ -97,9 +86,8 @@ else
   (( new_brightness < 0 )) && new_brightness=0
 fi
 
-# Set the new brightness. The keys chose it, so a blank's record is spent.
 brightnessctl -d "$device" set "$new_brightness" >/dev/null || exit 1
-(( blanked )) && rm -f "$saved"
+rm -f "$saved"
 # The OSD must not hold the lock.
 exec {lock_fd}>&-
 (( no_osd )) || omarchy-osd -i keyboard -p "$(( new_brightness * 100 / max_brightness ))"
