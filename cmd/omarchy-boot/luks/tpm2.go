@@ -652,11 +652,13 @@ func writeSecretFile(path, secret string) error {
 type enrollTx struct {
 	app                *tpm2App
 	dev                string
+	unlockMode         string
 	stageUser          string
 	watcher            *termWatcher
 	credDir            string
 	preBareSlots       []string
 	existingPinSlots   []string
+	ownedBefore        []string
 	recoveryAddStarted bool
 	recoveryKey        string
 	createdRecovery    bool
@@ -698,24 +700,48 @@ func (tx *enrollTx) cleanup(rc int) {
 
 	keepPending := false
 
-	if tx.newSlot == "" && tx.enrollStarted {
-		metaRB, err := tx.app.luksMetadata(tx.dev)
+	var metaRB *LUKSMetadata
+	if tx.enrollStarted {
+		var err error
+		metaRB, err = tx.app.luksMetadata(tx.dev)
 		if err != nil {
 			keepPending = true
-		} else {
-			extra := newTPM2PinSlots(metaRB, tx.existingPinSlots)
-			switch len(extra) {
-			case 0:
-			case 1:
-				tx.newSlot = extra[0]
-			default:
-				fmt.Fprintf(tx.app.stderr, "Multiple new TPM2 PIN slots (%s) found during rollback; retaining pending journal.\n", strings.Join(extra, " "))
-				keepPending = true
-			}
 		}
 	}
-	if tx.newSlot != "" && !tx.app.wipeSlot(tx.dev, tx.newSlot) {
-		keepPending = true
+	if tx.newSlot == "" && tx.enrollStarted && metaRB != nil {
+		extra := newTPM2PinSlots(metaRB, tx.existingPinSlots)
+		switch len(extra) {
+		case 0:
+		case 1:
+			tx.newSlot = extra[0]
+		default:
+			fmt.Fprintf(tx.app.stderr, "Multiple new TPM2 PIN slots (%s) found during rollback; retaining pending journal.\n", strings.Join(extra, " "))
+			keepPending = true
+		}
+	}
+	if tx.newSlot != "" {
+		priorAlive := tx.unlockMode != "tpm2"
+		if tx.unlockMode == "tpm2" && metaRB != nil {
+			for _, s := range tx.ownedBefore {
+				if s != tx.newSlot && metaRB.HasKeyslot(s) {
+					priorAlive = true
+					break
+				}
+			}
+		}
+		if priorAlive {
+			if !tx.app.wipeSlot(tx.dev, tx.newSlot) {
+				keepPending = true
+			}
+		} else {
+			// systemd-cryptenroll already auto-wiped the prior matching-PCR TPM2 slot;
+			// ensure newSlot carries the omarchy-tpm2 marker so early-boot unlock still works,
+			// and keep tpm2.pending so __settle can clean up.
+			if metaRB != nil && !slices.Contains(metaRB.OmarchyTPM2Slots(), tx.newSlot) {
+				_ = tx.app.luksMarkTokenSlot(tx.dev, omarchyTPM2TokenType, tx.newSlot)
+			}
+			keepPending = true
+		}
 	}
 
 	if tx.newRecoverySlot == "" && tx.recoveryAddStarted {
@@ -859,9 +885,11 @@ func (a *tpm2App) enrollCore(unlockMode, stageUser string) (rc int) {
 	tx := &enrollTx{
 		app:              a,
 		dev:              dev,
+		unlockMode:       unlockMode,
 		stageUser:        stageUser,
 		watcher:          watcher,
 		existingPinSlots: existingPinSlots,
+		ownedBefore:      ownedBefore,
 		rollbackArmed:    true,
 	}
 	defer func() { tx.cleanup(rc) }()
@@ -1059,7 +1087,7 @@ func (a *tpm2App) enrollCore(unlockMode, stageUser string) (rc int) {
 
 	retireFailed := false
 	for _, s := range ownedBefore {
-		if s == foundSlot {
+		if s == foundSlot || !metaAfter.HasKeyslot(s) {
 			continue
 		}
 		if sigRC := tx.checkInterrupted(); sigRC != 0 {
@@ -1498,10 +1526,13 @@ func (a *tpm2App) rotate() int {
 	stale = appendUnique(stale, pendingOut...)
 	_, stateActive := a.readState()
 	if !stateActive && len(stale) == 0 {
+		if len(meta.OrphanOmarchyTokenIDs()) > 0 {
+			a.luksPruneOmarchyTokens(dev)
+		}
 		if isRegularNonSymlink(a.pendingFile) {
 			if raw, err := os.ReadFile(a.pendingFile); err == nil {
 				p := ParsePendingEnrollment(string(raw))
-				if p.DeviceUUID == uuid && (len(meta.PassphraseSlots()) <= 1 || len(newBareSlots(meta, p.PreBareSlots)) == 0) {
+				if p.DeviceUUID == uuid && (!p.RecoveryInProgress || len(meta.PassphraseSlots()) <= 1 || len(newBareSlots(meta, p.PreBareSlots)) == 0) {
 					_ = os.Remove(a.pendingFile)
 				}
 			}

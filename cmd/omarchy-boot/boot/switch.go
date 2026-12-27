@@ -450,7 +450,6 @@ func (w *Switcher) setBootOrder(want, required string, requireFallback bool) err
 	}
 	order, err := FilterBootOrder(res.Stdout, want, required, requireFallback)
 	if err != nil {
-		fmt.Fprintln(w.Stderr, err.Error())
 		return err
 	}
 	if order != "" {
@@ -880,8 +879,18 @@ func (w *Switcher) convertCmdline() error {
 		return err
 	}
 
-	assembled := strings.TrimSpace(w.Runner.Run("omarchy-boot-sync", "cmdline").Stdout)
-	effective := normalizeSpaces(w.Runner.Run("limine-entry-tool", "--get-cmdline", w.preferredLimineKernel()).Stdout)
+	syncRes := w.Runner.Run("omarchy-boot-sync", "cmdline")
+	if syncRes.Err != nil || syncRes.ExitCode != 0 {
+		w.forwardStderr(syncRes)
+		return w.die("Could not read the converted kernel command line.")
+	}
+	limineRes := w.Runner.Run("limine-entry-tool", "--get-cmdline", w.preferredLimineKernel())
+	if limineRes.Err != nil || limineRes.ExitCode != 0 {
+		w.forwardStderr(limineRes)
+		return w.die("Could not read Limine's kernel command line.")
+	}
+	assembled := strings.TrimSpace(syncRes.Stdout)
+	effective := normalizeSpaces(limineRes.Stdout)
 	if !CmdlineEquivalent(assembled, effective) {
 		return w.die("The converted command line doesn't match Limine's:\n  Limine:    %s\n  converted: %s\nNothing that boots has changed; run omarchy-boot-switch revert to clean up.", effective, assembled)
 	}
@@ -902,7 +911,10 @@ func (w *Switcher) stagePackage() error {
 			return err
 		}
 	}
-	return w.runChecked("omarchy-pkg-add", "systemd-ukify")
+	if rc := w.Runner.RunAttached(w.Stdin, w.Stdout, w.Stderr, "omarchy-pkg-add", "systemd-ukify"); rc != 0 {
+		return fmt.Errorf("omarchy-pkg-add systemd-ukify exited %d", rc)
+	}
+	return nil
 }
 
 var splashColorRe = regexp.MustCompile(`^(background|foreground|accent|error)=#[0-9a-f]{6}$`)
@@ -1098,7 +1110,10 @@ func (w *Switcher) RegisterTrial() error {
 }
 
 func (w *Switcher) stage() error {
-	current, _ := w.bootCurrent()
+	current, err := w.bootCurrent()
+	if err != nil {
+		return fmt.Errorf("could not read firmware BootCurrent: %w", err)
+	}
 	if _, _, err := w.createStore(); err != nil {
 		return err
 	}
@@ -1283,6 +1298,15 @@ func (w *Switcher) Confirm() error {
 		if err != nil {
 			return err
 		}
+		if trialBootID != "" {
+			currentBootID, err := w.bootID()
+			if err != nil {
+				return err
+			}
+			if trialBootID == currentBootID {
+				return nil
+			}
+		}
 		current, err := w.bootCurrent()
 		if err != nil {
 			return err
@@ -1293,13 +1317,6 @@ func (w *Switcher) Confirm() error {
 		}
 		if w.startedBySystemdBoot() {
 			if trialBootID != "" {
-				currentBootID, err := w.bootID()
-				if err != nil {
-					return err
-				}
-				if trialBootID == currentBootID {
-					return nil
-				}
 				if loaderEntry != "" && current != "" &&
 					(current == loaderEntry || w.startedOurLoader()) &&
 					w.liveRoot() {
@@ -1380,7 +1397,7 @@ func (w *Switcher) dropUnbootableSnapshots() {
 		return
 	}
 	args := append([]string{"-c", "root", "delete"}, numbers...)
-	if w.Runner.Run("snapper", args...).ExitCode != 0 {
+	if w.Runner.RunAttached(w.Stdin, w.Stdout, w.Stderr, "snapper", args...) != 0 {
 		fmt.Fprintf(w.Stderr, "Could not delete the snapshots from before the switch: %s\n", strings.Join(numbers, " "))
 	}
 }
@@ -1405,8 +1422,7 @@ func (w *Switcher) Finalize() error {
 		if err := w.stateSet("final_step", "packages-started"); err != nil {
 			return err
 		}
-		if res := w.Runner.Run("pacman", "-U", "--noconfirm", "--ask=4", pkg); res.Err != nil || res.ExitCode != 0 {
-			w.forwardStderr(res)
+		if w.Runner.RunAttached(w.Stdin, w.Stdout, w.Stderr, "pacman", "-U", "--noconfirm", "--ask=4", pkg) != 0 {
 			w.notice("finishInstallFailed", "")
 			return errors.New("pacman -U failed")
 		}
@@ -1468,8 +1484,8 @@ func (w *Switcher) Finalize() error {
 				}
 			}
 		}
-		if err := w.runChecked("omarchy-boot-sync", "sync"); err != nil {
-			return err
+		if rc := w.Runner.RunAttached(w.Stdin, w.Stdout, w.Stderr, "omarchy-boot-sync", "sync"); rc != 0 {
+			return fmt.Errorf("omarchy-boot-sync sync exited %d", rc)
 		}
 		entriesRaw, err := os.ReadFile(filepath.Join(w.Store, "entries"))
 		if err != nil {
@@ -1711,8 +1727,7 @@ func (w *Switcher) InstallFresh(args []string) error {
 	if err := w.installLoader(); err != nil {
 		return err
 	}
-	if res := w.Runner.Run("omarchy-boot-rebuild", rebuildArgs...); res.Err != nil || res.ExitCode != 0 {
-		w.forwardStderr(res)
+	if w.Runner.RunAttached(w.Stdin, w.Stdout, w.Stderr, "omarchy-boot-rebuild", rebuildArgs...) != 0 {
 		return w.die("Building the boot images failed.")
 	}
 	if res := w.Runner.Run("omarchy-boot-sync", "verify"); res.Err != nil || res.ExitCode != 0 {

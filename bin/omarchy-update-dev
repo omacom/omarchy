@@ -51,6 +51,9 @@ packaged_core_path() {
   done
 }
 
+tmp_core=""
+trap 'rm -f -- "${tmp_core:-}"' EXIT
+
 for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
   [[ -e $mod ]] || continue
   dir=${mod%/go.mod}
@@ -60,7 +63,7 @@ for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
   tmp_core="$OMARCHY_PATH/bin/.${name}-core.$$"
   tree_rev=$(git -C "$OMARCHY_PATH" rev-parse "HEAD:cmd/$name" 2>/dev/null || true)
   tree_clean=0
-  if [[ -n $tree_rev && -z $(git -C "$OMARCHY_PATH" status --porcelain -- "cmd/$name" 2>/dev/null) ]]; then
+  if [[ -n $tree_rev ]] && status_out=$(git -C "$OMARCHY_PATH" status --porcelain --untracked-files=normal -- "cmd/$name" 2>/dev/null) && [[ -z $status_out ]]; then
     tree_clean=1
   fi
 
@@ -74,7 +77,7 @@ for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
     continue
   fi
   rm -f -- "$tmp_core"
-  if [[ -x $core && -n $tree_rev && -f $stamp && $(<"$stamp") == "$tree_rev" ]]; then
+  if [[ $tree_clean == 1 && -x $core && -n $tree_rev && -f $stamp && $(<"$stamp") == "$tree_rev" ]]; then
     echo "Warning: couldn't rebuild ${name}-core (requires Go); keeping existing $core matching HEAD:cmd/$name." >&2
     continue
   fi

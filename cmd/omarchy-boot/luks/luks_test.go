@@ -360,6 +360,7 @@ type fakeLUKS struct {
 	tpmVerifyFail bool
 	passFail      bool
 	wipeFailSlot  string
+	autoWipeTPM2  bool
 	pinDirectHelp bool
 	dispatchOut   string
 	dispatchCode  int
@@ -472,6 +473,9 @@ func (fl *fakeLUKS) runner() *fakeRunner {
 						if slot == fl.wipeFailSlot {
 							return cmdResult{code: 1}
 						}
+						if _, exists := fl.slots[slot]; !exists {
+							return cmdResult{code: 1, stderr: "Failed to wipe non-existent slot " + slot + ", continuing.\n"}
+						}
 						delete(fl.slots, slot)
 						for tid, tok := range fl.tokens {
 							if slices.Contains(tok.Keyslots, slot) {
@@ -519,11 +523,39 @@ func (fl *fakeLUKS) runner() *fakeRunner {
 					if err != nil {
 						return cmdResult{code: 1}
 					}
+					var oldTPMSlots []string
+					if fl.autoWipeTPM2 {
+						tids := make([]string, 0, len(fl.tokens))
+						for tid := range fl.tokens {
+							tids = append(tids, tid)
+						}
+						slices.Sort(tids)
+						for _, tid := range tids {
+							tok := fl.tokens[tid]
+							if tok.Type == "systemd-tpm2" && tok.TPM2Pin != nil && *tok.TPM2Pin && len(tok.Keyslots) > 0 {
+								oldTPMSlots = append(oldTPMSlots, tok.Keyslots[0])
+								break
+							}
+						}
+					}
 					s := fl.nextSlot()
 					t := fl.nextToken()
 					fl.slots[s] = "tpm2-sealed-" + string(pin)
 					pinTrue := true
 					fl.tokens[t] = LUKSToken{Type: "systemd-tpm2", Keyslots: []string{s}, TPM2Pin: &pinTrue}
+					for _, oldSlot := range oldTPMSlots {
+						delete(fl.slots, oldSlot)
+						for tid, tok := range fl.tokens {
+							if slices.Contains(tok.Keyslots, oldSlot) {
+								if tok.Type == omarchyTPM2TokenType || tok.Type == omarchyRecoveryTokenType {
+									tok.Keyslots = nil
+									fl.tokens[tid] = tok
+								} else {
+									delete(fl.tokens, tid)
+								}
+							}
+						}
+					}
 					return cmdResult{code: 0}
 				}
 				if slices.Contains(spec.args, "--password") {
@@ -1742,5 +1774,107 @@ func TestWriteAtomicFileSyncAndPermissions(t *testing.T) {
 	entries, err := os.ReadDir(filepath.Dir(dst))
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("unexpected temp files left behind: %v (err=%v)", entries, err)
+	}
+}
+
+func TestTPM2RekeyAutoWipeAndRollbackPreservation(t *testing.T) {
+	fl := newFakeLUKS()
+	fl.autoWipeTPM2 = true
+	app, _, root := setupTPM2TestApp(t, fl)
+	var stderr bytes.Buffer
+	app.stderr = &stderr
+
+	app.stdin = strings.NewReader("my-disk-passphrase\x00")
+	if rc := app.run([]string{"enroll", "--stage-for", "alice"}); rc != 0 {
+		t.Fatalf("enroll rc = %d, stderr=%s", rc, stderr.String())
+	}
+
+	app.stdin = strings.NewReader("my-disk-passphrase\x00rotated-pin\x00")
+	if rc := app.run([]string{"__rekey"}); rc != 0 {
+		t.Fatalf("__rekey under systemd-cryptenroll auto-wipe rc = %d, stderr=%s", rc, stderr.String())
+	}
+	if _, err := os.Stat(filepath.Join(root, "var/lib/omarchy/tpm2.pending")); !os.IsNotExist(err) {
+		t.Fatalf("expected tpm2.pending removed after auto-wipe __rekey, err=%v", err)
+	}
+	app.stdin = strings.NewReader("rotated-pin\x00")
+	if rc := app.run([]string{"__verify"}); rc != 0 {
+		t.Fatalf("__verify should accept rotated-pin, got rc=%d", rc)
+	}
+
+	// Verification failure after systemd-cryptenroll already auto-wiped the prior slot
+	// must NOT wipe the sole remaining TPM2 slot and must retain tpm2.pending for __settle.
+	fl.tpmVerifyFail = true
+	app.stdin = strings.NewReader("rotated-pin\x00third-pin\x00")
+	if rc := app.run([]string{"__rekey"}); rc == 0 {
+		t.Fatalf("expected __rekey failure when live verify fails")
+	}
+	fl.tpmVerifyFail = false
+	meta, err := ParseLUKSMetadata(fl.dumpJSON())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(meta.TPM2PinTokens()) != 1 {
+		t.Fatalf("expected sole remaining TPM2 slot preserved after auto-wipe rollback, got %+v", meta.TPM2PinTokens())
+	}
+	if meta.OmarchyTPM2TokenID() == "" {
+		t.Fatalf("preserved replacement TPM2 slot must carry omarchy-tpm2 marker for early-boot unlock")
+	}
+	if _, err := os.Stat(filepath.Join(root, "var/lib/omarchy/tpm2.pending")); err != nil {
+		t.Fatalf("expected tpm2.pending retained after auto-wipe rollback: %v", err)
+	}
+	app.stdin = strings.NewReader("third-pin\x00")
+	if rc := app.run([]string{"__settle"}); rc != 0 {
+		t.Fatalf("__settle failed after auto-wipe rollback: rc=%d stderr=%s", rc, stderr.String())
+	}
+	app.stdin = strings.NewReader("third-pin\x00")
+	if rc := app.run([]string{"__verify"}); rc != 0 {
+		t.Fatalf("__verify should accept third-pin after __settle, got rc=%d", rc)
+	}
+}
+
+func TestTPM2RotateCleansStep2PendingAndPreservesUserSlots(t *testing.T) {
+	t.Run("step1 interrupted recovery slot is NOT wiped by __rotate without TPM2 active", func(t *testing.T) {
+		fl := newFakeLUKS()
+		fl.slots["1"] = "newly-changed-user-passphrase"
+		app, _, root := setupTPM2TestApp(t, fl)
+		pending := "DEVICE_UUID=" + fl.uuid + "\nPRE_PIN_SLOTS=\nPRE_BARE_SLOTS=0\nRECOVERY_IN_PROGRESS=1\nRECOVERY_SLOT=1\n"
+		if err := os.WriteFile(filepath.Join(root, "var/lib/omarchy/tpm2.pending"), []byte(pending), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		app.stdin = strings.NewReader("newly-changed-user-passphrase\x00")
+		if rc := app.run([]string{"__rotate"}); rc != 0 {
+			t.Fatalf("__rotate failed: rc=%d", rc)
+		}
+		if _, exists := fl.slots["1"]; !exists {
+			t.Fatalf("__rotate must not wipe bare slot 1 when TPM2 is inactive")
+		}
+	})
+
+	t.Run("step2 pending removed even with multiple bare passphrase slots", func(t *testing.T) {
+		fl := newFakeLUKS()
+		fl.slots["1"] = "second-user-passphrase"
+		app, _, root := setupTPM2TestApp(t, fl)
+		pending := "DEVICE_UUID=" + fl.uuid + "\nPRE_PIN_SLOTS=\n"
+		if err := os.WriteFile(filepath.Join(root, "var/lib/omarchy/tpm2.pending"), []byte(pending), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		app.stdin = strings.NewReader("my-disk-passphrase\x00")
+		if rc := app.run([]string{"__rotate"}); rc != 0 {
+			t.Fatalf("__rotate failed: rc=%d", rc)
+		}
+		if _, exists := fl.slots["1"]; !exists {
+			t.Fatalf("second user bare slot 1 must not be touched")
+		}
+		if _, err := os.Stat(filepath.Join(root, "var/lib/omarchy/tpm2.pending")); !os.IsNotExist(err) {
+			t.Fatalf("expected Step-2 tpm2.pending removed with >=2 bare slots, err=%v", err)
+		}
+	})
+}
+
+func TestOSRunnerSignalExitCode(t *testing.T) {
+	r := osRunner{}
+	res := r.run(cmdSpec{name: "/bin/sh", args: []string{"-c", "kill -TERM $$"}})
+	if res.code != 143 {
+		t.Fatalf("signaled child code = %d, want 143 (128+SIGTERM)", res.code)
 	}
 }

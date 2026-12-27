@@ -78,7 +78,11 @@ func (OSRunner) RunWithEnv(env []string, name string, args ...string) CmdResult 
 	if err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
-			code = exitErr.ExitCode()
+			if ws, ok := exitErr.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+				code = 128 + int(ws.Signal())
+			} else {
+				code = exitErr.ExitCode()
+			}
 		} else {
 			code = 127
 		}
@@ -99,7 +103,13 @@ func (OSRunner) RunAttached(stdin io.Reader, stdout, stderr io.Writer, name stri
 	if err := cmd.Run(); err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
+			if ws, ok := exitErr.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+				return 128 + int(ws.Signal())
+			}
 			return exitErr.ExitCode()
+		}
+		if stderr != nil {
+			fmt.Fprintln(stderr, err)
 		}
 		return 1
 	}
@@ -465,6 +475,10 @@ func CopyFile(src, dst string, mode os.FileMode) error {
 		}
 	}()
 	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	if err := out.Chmod(mode); err != nil {
 		out.Close()
 		return err
 	}

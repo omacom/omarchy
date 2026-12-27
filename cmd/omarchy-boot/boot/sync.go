@@ -2138,10 +2138,33 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 	}()
 
 	for _, child := range childList {
-		cp := filepath.Join(stagedPath, child)
-		if entries, err := os.ReadDir(cp); err == nil && len(entries) > 0 {
-			return fmt.Errorf("%s in %s is not empty; it cannot take the live %s subvolume", child, source, child)
+		cur := stagedPath
+		parts := strings.Split(filepath.Clean(child), string(filepath.Separator))
+		missing := false
+		for i, part := range parts {
+			cur = filepath.Join(cur, part)
+			info, err := os.Lstat(cur)
+			if os.IsNotExist(err) {
+				missing = true
+				break
+			}
+			if err != nil {
+				return err
+			}
+			if !info.IsDir() {
+				return fmt.Errorf("%s in %s is not empty; it cannot take the live %s subvolume", child, source, child)
+			}
+			if i == len(parts)-1 {
+				entries, err := os.ReadDir(cur)
+				if err != nil {
+					return err
+				}
+				if len(entries) > 0 {
+					return fmt.Errorf("%s in %s is not empty; it cannot take the live %s subvolume", child, source, child)
+				}
+			}
 		}
+		_ = missing
 	}
 
 	cmdline, err := s.imageGet(image, "CMDLINE")

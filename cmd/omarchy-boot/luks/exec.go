@@ -135,7 +135,11 @@ func (r osRunner) run(spec cmdSpec) cmdResult {
 	if err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
-			res.code = exitErr.ExitCode()
+			if ws, ok := exitErr.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+				res.code = 128 + int(ws.Signal())
+			} else {
+				res.code = exitErr.ExitCode()
+			}
 		} else {
 			res.code = 127
 		}

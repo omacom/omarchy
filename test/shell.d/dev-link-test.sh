@@ -207,6 +207,24 @@ OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empt
   fail "omarchy-update-dev keeps existing executable core when HEAD did not change"
 pass "omarchy-update-dev keeps existing executable core when HEAD did not change"
 
+# Dirty local edits under cmd/omarchy-boot must NOT keep the stale core matching HEAD when rebuild fails.
+printf '// dirty uncommitted edit\n' >>"$git_work/cmd/omarchy-boot/go.mod"
+if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-dirty.err"; then
+  fail "omarchy-update-dev must not keep stale core when cmd/omarchy-boot has uncommitted edits and build fails"
+fi
+git -C "$git_work" checkout -- cmd/omarchy-boot/go.mod
+printf 'package broken\n' >"$git_work/cmd/omarchy-boot/untracked_broken.go"
+if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" git -C "$git_work" -c status.showUntrackedFiles=no status >/dev/null &&
+  git -C "$git_work" config status.showUntrackedFiles no &&
+  OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-untracked.err"; then
+  rm -f "$git_work/cmd/omarchy-boot/untracked_broken.go"
+  git -C "$git_work" config --unset status.showUntrackedFiles || true
+  fail "omarchy-update-dev must not keep stale core when an untracked Go file exists under status.showUntrackedFiles=no"
+fi
+rm -f "$git_work/cmd/omarchy-boot/untracked_broken.go"
+git -C "$git_work" config --unset status.showUntrackedFiles || true
+pass "omarchy-update-dev refuses to keep stale core when cmd/omarchy-boot is dirty"
+
 # If HEAD changed and build fails with a packaged fallback on PATH+secure_path, drop stale core and warn.
 push_remote_commit "advance-for-fallback"
 OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PATH="$stub_bin:$test_tmp/sys-bin-with-core:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-fallback.err"

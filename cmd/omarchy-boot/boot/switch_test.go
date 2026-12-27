@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -1526,4 +1527,124 @@ func TestSwitchForwardsSubprocessStderr(t *testing.T) {
 			t.Fatalf("trial verify stderr lost: %q", got)
 		}
 	})
+}
+
+func TestConvertCmdlineFailsWhenCommandsFail(t *testing.T) {
+	r := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			switch name {
+			case "omarchy-boot-sync", "limine-entry-tool":
+				return CmdResult{ExitCode: 1, Err: io.EOF, Stderr: name + " failed"}
+			}
+			return CmdResult{}
+		},
+	}
+	w, _ := newTestSwitcher(t, r)
+	os.MkdirAll(filepath.Dir(w.rootPath("/etc/default/limine")), 0o755)
+	os.WriteFile(w.rootPath("/etc/default/limine"), []byte("KERNEL_CMDLINE[default]=\"root=UUID=1 rw\"\n"), 0o644)
+	if err := w.convertCmdline(); err == nil {
+		t.Fatal("convertCmdline succeeded when both omarchy-boot-sync cmdline and limine-entry-tool failed")
+	}
+}
+
+func TestConfirmPromotedSameBootBeforeFirmwareQueries(t *testing.T) {
+	r := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			if name == "efibootmgr" {
+				return CmdResult{ExitCode: 1, Err: io.EOF, Stderr: "efibootmgr unavailable"}
+			}
+			return CmdResult{}
+		},
+	}
+	w, _ := newTestSwitcher(t, r)
+	bootID := "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+	os.WriteFile(w.BootIDFile, []byte(bootID+"\n"), 0o644)
+	w.stateSet("phase", "promoted")
+	w.stateSet("trial_boot_id", bootID)
+	w.stateSet("loader_entry", "0003")
+	if err := w.Confirm(); err != nil {
+		t.Fatalf("same-boot promoted Confirm failed: %v", err)
+	}
+	phase, _ := w.phase()
+	if phase != "promoted" {
+		t.Fatalf("phase changed from promoted to %q on same-boot confirm", phase)
+	}
+}
+
+func TestStageDoesNotCreateStoreWhenEfibootmgrFails(t *testing.T) {
+	mountpointCalled := false
+	r := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			switch name {
+			case "efibootmgr":
+				return CmdResult{ExitCode: 1, Err: io.EOF, Stderr: "EFI variables not supported"}
+			case "mountpoint":
+				mountpointCalled = true
+				return CmdResult{ExitCode: 0}
+			}
+			return CmdResult{}
+		},
+	}
+	w, _ := newTestSwitcher(t, r)
+	if err := w.stage(); err == nil {
+		t.Fatal("expected stage() to fail when efibootmgr fails")
+	}
+	if mountpointCalled {
+		t.Fatal("stage() called createStore even though efibootmgr failed first")
+	}
+	if b, _ := w.stateGet("backend"); b != "" {
+		t.Fatalf("stage() mutated store state (backend=%q) even though efibootmgr failed first", b)
+	}
+}
+
+func TestSetBootOrderNoDuplicateStderrOnDispatch(t *testing.T) {
+	r := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			if name == "efibootmgr" {
+				return CmdResult{Stdout: "BootCurrent: 0003\nBootOrder: 0003\nBoot0003* Omarchy Boot\n"}
+			}
+			return CmdResult{}
+		},
+	}
+	w, _ := newTestSwitcher(t, r)
+	err := w.setBootOrder("0003", "0003", true)
+	if err == nil {
+		t.Fatal("expected setBootOrder error")
+	}
+	if got := w.Stderr.(*bytes.Buffer).String(); got != "" {
+		t.Fatalf("setBootOrder should return error without also writing to stderr (causes duplicate output in Dispatch); got %q", got)
+	}
+}
+
+func TestOSRunnerBootSignalExitCode(t *testing.T) {
+	r := OSRunner{}
+	res := r.Run("/bin/sh", "-c", "kill -TERM $$")
+	if res.ExitCode != 143 {
+		t.Fatalf("OSRunner.Run signaled child ExitCode = %d, want 143", res.ExitCode)
+	}
+	rc := r.RunAttached(nil, io.Discard, io.Discard, "/bin/sh", "-c", "kill -INT $$")
+	if rc != 130 {
+		t.Fatalf("OSRunner.RunAttached signaled child rc = %d, want 130", rc)
+	}
+}
+
+func TestCopyFileExplicitModeUnderRestrictiveUmask(t *testing.T) {
+	old := syscall.Umask(0o077)
+	defer syscall.Umask(old)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	dst := filepath.Join(dir, "dst")
+	if err := os.WriteFile(src, []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := CopyFile(src, dst, 0o644); err != nil {
+		t.Fatalf("CopyFile failed: %v", err)
+	}
+	info, err := os.Stat(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o644 {
+		t.Fatalf("CopyFile mode = %o, want 0644 under umask 0077", info.Mode().Perm())
+	}
 }

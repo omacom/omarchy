@@ -33,8 +33,15 @@ func (f *fakeRunner) RunWithEnv(env []string, name string, args ...string) CmdRe
 	return CmdResult{}
 }
 
-func (f *fakeRunner) RunAttached(_ io.Reader, _, _ io.Writer, name string, args ...string) int {
-	return f.Run(name, args...).ExitCode
+func (f *fakeRunner) RunAttached(_ io.Reader, stdout, stderr io.Writer, name string, args ...string) int {
+	res := f.Run(name, args...)
+	if stdout != nil && res.Stdout != "" {
+		_, _ = io.WriteString(stdout, res.Stdout)
+	}
+	if stderr != nil && res.Stderr != "" {
+		_, _ = io.WriteString(stderr, res.Stderr)
+	}
+	return res.ExitCode
 }
 
 func (f *fakeRunner) LookPath(name string) (string, error) { return "/usr/bin/" + name, nil }
@@ -609,6 +616,58 @@ func TestRestoreStageAndCommitFailures(t *testing.T) {
 		}
 		return s, tmp
 	}
+
+	t.Run("non-directory and dangling parent symlink at nested subvolume abort staging", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			child  string
+			mutate func(dst string)
+		}{
+			{
+				name:  "regular file at nested subvolume",
+				child: "swap",
+				mutate: func(dst string) {
+					os.WriteFile(filepath.Join(dst, "swap"), []byte("not-a-dir"), 0o644)
+				},
+			},
+			{
+				name:  "dangling parent symlink above nested subvolume",
+				child: "var/lib/machines",
+				mutate: func(dst string) {
+					os.MkdirAll(filepath.Join(dst, "var"), 0o755)
+					os.Symlink("/nonexistent-target", filepath.Join(dst, "var/lib"))
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				s, _ := setupStage(t)
+				s.Runner = &fakeRunner{
+					handler: func(_ []string, name string, args ...string) CmdResult {
+						switch name {
+						case "lsinitcpio":
+							return CmdResult{Stdout: "usr/lib/initcpio/hooks/omarchy-restore\n"}
+						case "btrfs":
+							if len(args) >= 2 && args[0] == "subvolume" && args[1] == "show" {
+								return CmdResult{Stdout: "@\n\tUUID: 11111111-1111-1111-1111-111111111111\n\tSubvolume ID: 256\n"}
+							}
+							if len(args) >= 2 && args[0] == "subvolume" && args[1] == "list" {
+								return CmdResult{Stdout: "ID 256 gen 1 top level 5 path @\nID 257 gen 1 top level 256 path @/" + tc.child + "\n"}
+							}
+							if len(args) >= 4 && args[0] == "-q" && args[1] == "subvolume" && args[2] == "snapshot" {
+								os.MkdirAll(args[4], 0o755)
+								tc.mutate(args[4])
+							}
+						}
+						return CmdResult{}
+					},
+				}
+				err := s.CmdRestoreStage([]string{"5"})
+				if err == nil || !strings.Contains(err.Error(), "is not empty") {
+					t.Fatalf("expected non-empty error for %s, got: %v", tc.name, err)
+				}
+			})
+		}
+	})
 
 	t.Run("failed btrfs subvolume discovery aborts staging", func(t *testing.T) {
 		s, _ := setupStage(t)
@@ -2321,3 +2380,4 @@ func TestBootableSnapshotsSkipsImageMissingInitramfs(t *testing.T) {
 		t.Fatalf("unbootable snapshot-2 or snapshot-3 should not be published:\n%s", text)
 	}
 }
+
