@@ -7,7 +7,7 @@
 action="${1:-}"
 
 if (( $# != 1 )) || [[ -z $action ]]; then
-  echo "Usage: omarchy-audio-output-volume <raise|lower|mute-toggle|+N|-N>"
+  echo "Usage: omarchy-audio-output-volume <raise|lower|mute-toggle|+N|-N>" >&2
   exit 1
 fi
 
