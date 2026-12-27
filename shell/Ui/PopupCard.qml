@@ -18,6 +18,8 @@ PopupWindow {
   property var borderSpec: Border.localOrSurfaceSpec("popups", "border", borderColor, Commons.Color.popups.border, Math.max(1, Style.space(2)))
   property bool open: false
   property bool centerOnBar: false
+  // Hangs from where its anchor starts, as a menu does, rather than its middle.
+  property bool alignStart: false
   // "click" — uses HyprlandFocusGrab so clicking outside dismisses the popup.
   // "hover" — passive overlay; the owning widget controls open via hover.
   property string triggerMode: "click"
@@ -106,7 +108,7 @@ PopupWindow {
       var target = root.anchorItem
       var popupWidth = root.implicitWidth
       var popupHeight = root.implicitHeight
-      var localX = target.width / 2 - popupWidth / 2
+      var localX = root.alignStart ? 0 : target.width / 2 - popupWidth / 2
       var localY = target.height + root.margin
 
       if (root.bar.position === "bottom") {

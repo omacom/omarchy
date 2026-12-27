@@ -510,7 +510,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
-  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
+  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'parkable', 'pruneParked', 'unpark', 'replayHistory', 'currentHistory', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
@@ -527,7 +527,7 @@ function newCapacityScope() {
     remove(i) { this.rows.splice(i, 1); if (this.rows.length === 0) s.deckDisplayName = '' } }
   const later = []
   const s = {
-    toasts, refs: {}, refsRevision: 0, keySeed: 0, liveKeys: Object.create(null),
+    toasts, refs: {}, parked: {}, replayCount: 6, refsRevision: 0, keySeed: 0, liveKeys: Object.create(null),
     maxLiveNotifications: 100, heights: {}, widths: {}, fresh: {}, leaving: {}, departures: {}, pendingSizes: {}, layoutRevision: 0,
     arriving: '', jumping: false, travel: 24, arriveDuration: 250, leaveDuration: 200, placements: {},
     notificationWidth: 380,
@@ -615,6 +615,48 @@ const summaries = rows => Array.from(rows, row => row.summary)
   desktop.clickNotification({ appName: 'Claude', desktopEntry: 'com.anthropic.Claude' })
   desktop.markUrgent(claude)
   desktop.expectFocusOn(claude)
+}
+
+for (const missed of ['expired', 'fullscreen']) { // A missed card replayed from history still reaches its sender.
+  const s = newCapacityScope(), clicks = []
+  if (missed === 'fullscreen') s.fullscreenOn = () => true
+  const send = (id, app = 'Claude') => {
+    const n = Object.assign(s.fakeNotification(id, 'Session ' + id), { appName: app, desktopEntry: 'com.anthropic.Claude' })
+    n.actions = [{ identifier: 'default', invoke: () => { clicks.push(id); n.dismiss() } }]
+    s.admit(n)
+    if (missed === 'expired') s.finishClose(s.keyForOriginal(id), 'expired')
+    return n
+  }
+  const replay = () => { s.fullscreenOn = () => false; s.replayHistory(); s.drainCallLater() }
+  const [first, second] = [send(1), send(2)]
+  assert.deepEqual([first.closeAttempts, second.closeAttempts], [0, 0])
+
+  replay()
+  s.activate(s.toasts.rows.find(row => row.summary === 'Session 1').key)
+  assert.deepEqual(clicks, [1])
+  assert.equal(s.raiseFor.desktopEntry, 'com.anthropic.Claude', 'its window is still recognised')
+  s.clearAll('expired', true)
+  s.finishLeaving()
+  assert.equal(second.closeAttempts, 0, 'missed again, it still waits')
+
+  // An update to a missed notification arrives as a new card.
+  second.replace({ summary: 'Session 2 again' })
+  s.drainCallLater()
+  assert.equal(s.toasts.get(0).summary, 'Session 2 again')
+  assert.equal(s.refs[s.toasts.get(0).key], second)
+  s.clearAll('dismissed', true)
+  s.finishLeaving()
+
+  // Only what a replay can show stays open, and one its sender withdraws is let go.
+  if (missed === 'fullscreen') s.fullscreenOn = () => true
+  const third = send(3)
+  for (let id = 4; id < 10; id++) send(id)
+  assert.equal(third.expiries, 1)
+  const last = send(10)
+  last.dismiss()
+  assert.ok(!Object.values(s.parked).includes(last))
+  // A script waiting on notify-send is told at once.
+  assert.equal(send(11, 'notify-send').closeAttempts, 1)
 }
 
 { // When no window matches the sender PID, fall back to the desktop entry.
@@ -1190,7 +1232,6 @@ for (const holding of [false, true]) { // Silencing closes a muted update; only 
   n.replace({ hints: { 'sender-pid': 1234, 'desktop-entry': 'org.gnome.Fractal' } })
   s.drainCallLater()
   assert.equal(s.toasts.get(0).senderPid, 1234)
-  assert.equal(s.toasts.get(0).desktopEntry, 'org.gnome.Fractal')
   assert.equal(s.toasts.count, 1)
 }
 

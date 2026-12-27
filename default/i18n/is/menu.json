@@ -1687,5 +1687,26 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Hægri"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Fela"
+  },
+  "appearance.desktop-icons": {
+    "label": "Skjáborðstákn"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Vinstri"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Fulltrúi"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Skjáhermir"
   }
 }

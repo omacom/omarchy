@@ -79,6 +79,24 @@ printf 'o.workspace_mode({ workspace = "4", mode = "floating" })\n' >"$modes_dir
   fail "a saved floating mode is reported, though Hyprland cannot report it"
 pass "the layout of a workspace comes from its saved mode before Hyprland's"
 
+for bad in abc 0 -1 01 08 ""; do
+  if run omarchy-hyprland-workspace-layout-current "$bad" >"$tmpdir/out" 2>"$tmpdir/err"; then
+    fail "an invalid workspace id ($bad) is refused"
+  fi
+  [[ ! -s $tmpdir/out ]] ||
+    fail "an invalid workspace id ($bad) prints nothing to stdout" "$(cat "$tmpdir/out")"
+  [[ $(<"$tmpdir/err") == "Usage: omarchy-hyprland-workspace-layout-current [workspace-id]" ]] ||
+    fail "an invalid workspace id ($bad) prints usage to stderr" "$(cat "$tmpdir/err")"
+done
+if run omarchy-hyprland-workspace-layout-current 1 extra >"$tmpdir/out" 2>"$tmpdir/err"; then
+  fail "extra workspace arguments are refused"
+fi
+[[ ! -s $tmpdir/out ]] ||
+  fail "extra workspace arguments print nothing to stdout" "$(cat "$tmpdir/out")"
+[[ $(<"$tmpdir/err") == "Usage: omarchy-hyprland-workspace-layout-current [workspace-id]" ]] ||
+  fail "extra workspace arguments print usage to stderr" "$(cat "$tmpdir/err")"
+pass "invalid and extra workspace arguments are refused"
+
 # --- The default layout -------------------------------------------------------
 
 [[ $(run omarchy-hyprland-workspace-layout-default) == "dwindle" ]] || fail "the default layout starts as tiling"
