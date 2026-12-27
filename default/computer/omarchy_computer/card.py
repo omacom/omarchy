@@ -31,7 +31,8 @@ FIELDS_JS = r"""(() => {
       if (el.shadowRoot) walk(el.shadowRoot)
       if (!el.matches("input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]), select")) continue
       if (!shown(el)) continue
-      const mark = (el.getAttribute("autocomplete") || "").split(/\s+/).find(w => w.startsWith("cc-"))
+      const marks = (el.getAttribute("autocomplete") || "").split(/\s+/), mark = marks.find(w => w.startsWith("cc-"))
+      if (marks.includes("one-time-code")) continue
       const words = mark ? [mark] : [[...(el.labels || [])].map(l => l.innerText).join(" "), el.getAttribute("aria-label"), el.name, el.id, el.placeholder]
       const said = words.filter(Boolean).map(w => w.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, mark ? "-" : " "))
       if (!mark && said.some(w => /\b(gift|loyalty|rewards?)\b/i.test(w))) continue
@@ -44,7 +45,7 @@ FIELDS_JS = r"""(() => {
   const forms = found.filter(f => f.kind === "number").map(f => f.el.form)
   if (forms.length) found = found.filter(({ el }) => forms.includes(el.form))
   window.__omarchyCard = found.map(f => f.el)
-  return found.map(({ el, kind }, i) => ({ i, kind, select: el.tagName === "SELECT", empty: !el.matches(":disabled, [readonly]") && (el.tagName === "SELECT" || !el.value),
+  return found.map(({ el, kind }, i) => ({ i, kind, form: forms.indexOf(el.form), select: el.tagName === "SELECT", empty: !el.matches(":disabled, [readonly]") && (el.tagName === "SELECT" || !el.value),
     long: /yyyy/i.test(el.placeholder || "") || (kind === "year" && el.maxLength === 4) }))
 })()"""
 
@@ -170,8 +171,15 @@ def places(tab, filled: bool = False) -> list:
       except ComputerError:
         continue
       seen.add(other["targetId"])
-      sessions.append(tab.conn.call("omarchy.session", {"targetId": other["targetId"]})["sessionId"])
-    for frame in _frames(tab.conn.call("Page.getFrameTree", {}, session, 5)["frameTree"]):
+      with contextlib.suppress(ComputerError):  # one that went away meanwhile
+        sessions.append(tab.conn.call("omarchy.session", {"targetId": other["targetId"]})["sessionId"])
+    try:
+      tree = tab.conn.call("Page.getFrameTree", {}, session, 5)["frameTree"]
+    except ComputerError:
+      if session == tab.session:
+        raise
+      continue
+    for frame in _frames(tree):
       if frame["id"] in seen and session == tab.session:
         continue
       try:
@@ -197,11 +205,14 @@ class Payment:
     kinds = [f["kind"] for p in self.places for f in p.fields]
     if twice := next((k for k in kinds if kinds.count(k) > 1), None):
       raise ComputerError(f"The page asks for a card's {twice} in more than one place: ask the person to fill it in")
+    if any(len({f["form"] for f in p.fields}) > 1 for p in self.places):  # such as one on file and a new one
+      raise ComputerError("The page has more than one form for a card: ask the person to fill it in")
     top = tab.frame()
     for place in self.places:
-      where = urlsplit(place.url)
       if not place.host:
         raise ComputerError(f'The page takes the card in a {"page" if place.frame == top else "frame"} that does not say whose it is, so it gets none: ask the person to pay there')
+    # The page around a payment company's frame says what is paid, and to whom.
+    for where in map(urlsplit, [tab.js("location.href"), *(p.url for p in self.places)]):
       if where.scheme != "https" and where.hostname not in LOCAL:
         raise ComputerError("The page takes a card without https, so it gets none")
     if "number" not in kinds:

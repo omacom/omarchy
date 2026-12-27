@@ -1149,9 +1149,10 @@ with answer("document.getElementById('left').innerText = 'Order within 2 hrs 9 m
 assert "Placed" in run("read")["text"]
 order_tab.conn.sock.close()
 # Something swapped at the same price is another order, and so is another time of day, or terms that nobody was shown.
-html(ORDER.replace("<table>", "<p id=item>Batteries AA</p><p id=when>Departure 10:30</p><table>"))
+html(ORDER.replace("<table>", "<p id=item>Batteries AA</p><p id=when>Departure 10:30</p><p>Ship to</p><p id=ship>1 Elm St</p><p>Bill to</p><p id=bill>2 Oak St</p><table>"))
 order_tab = browser.Tab(browser.Connection(start=False))
 for script in ("document.getElementById('item').innerText = 'Batteries AAA'", "document.getElementById('when').innerText = 'Departure 18:45'",
+               "document.getElementById('ship').innerText = '2 Oak St', document.getElementById('bill').innerText = '1 Elm St'",
                "document.getElementById('when').insertAdjacentHTML('afterend', '<p>Renews at $30/month</p>')"):
   with answer(script):
     try:
@@ -1170,6 +1171,14 @@ for confirm in ([], ["--confirm"]):
       raise AssertionError("an order went through by Enter")
     except ComputerError as error:
       assert error.details.get("purchase") and not approve.called, error
+# An OK is shown to the person with what it answers.
+html("<div role=dialog><p>Permanently delete account A?</p><button>OK</button></div>")
+with answer() as approve:
+  run("press", "OK", "--confirm")
+assert "delete account A? OK" in approve.call_args.args[0], approve.call_args
+# A tab is the page's own only when that page opened it.
+with patch.object(browser, "pages", return_value=[{"targetId": t, "n": n, "title": "", "url": "http://x/", "openerId": by} for n, (t, by) in enumerate((("B", "A"), ("C", "Z")))]):
+  assert [t.get("from_page") for t in browser._opened(None, set(), "A")] == [True, None]
 # What is chosen on the page is not deleted by a key without asking, and letters in a field are.
 html("<title>Files</title><ul onkeydown=\"document.title = 'Gone'\"><li tabindex=0 id=f role=option aria-label=Taxes>Taxes</ul><input aria-label=Name value=ab>")
 run("press", "Taxes")
@@ -1238,6 +1247,7 @@ with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
                              ("<h1>Create your account</h1><form><input type=password aria-label=Password><button>Continue</button><button type=button>Log in instead</button></form>", "Password", True),
                              ("<h1>Welcome</h1><form><input type=password aria-label=Password><button>Log in</button><button>Sign up</button></form>", "Password", False),
                              ("<h1>Welcome</h1><form><input type=password aria-label=Password><button aria-label='Create account'></button></form>", "Password", True),
+                             ("<h1>Creative Cloud</h1><form><input type=password aria-label=Password><button>Continue</button></form>", "Password", False),
                              ("<h1>New here? Join</h1><form><input type=password aria-label=Password><a>Forgot password?</a><button>Continue</button></form>", "Password", False),
                              ("<h1>Change password</h1><input type=password aria-label=Now autocomplete='section-new-password current-password'>", "Now", False)):
     join_tab.js(f"document.title = 'Site', document.body.innerHTML = {json.dumps(page)}")
@@ -1333,6 +1343,46 @@ assert until(lambda: typed() == 3), typed()
 beside = browser.Tab(browser.Connection(start=False))
 beside.js("""document.body.insertAdjacentHTML('afterbegin', '<form><input aria-label="Gift card number"><input aria-label="Security code"></form><input aria-label="Birth month"><input aria-label="Delivery month">')""")
 assert typed() == 3, typed()
+# Nor does a code sent to the person, beside a card that is asked for in a frame, one of which may be gone when it is looked at.
+run("open", f"http://{at}/shop")
+assert until(lambda: typed() == 3), typed()
+beside.js("document.body.insertAdjacentHTML('afterbegin', '<input aria-label=\"Verification code\" autocomplete=one-time-code>')")
+assert typed() == 3, typed()
+real_call = browser.Connection.call
+def frame_gone(conn, method, *args, **more):
+  if method == "omarchy.session" and args[0]["targetId"] != beside.target["targetId"]:
+    raise ComputerError("No such target")
+  return real_call(conn, method, *args, **more)
+with patch.object(browser.Connection, "call", frame_gone):
+  assert typed() == 0, typed()
+# The page around the frame has to be one that nobody on the way can have changed, and a card on file keeps its code to itself.
+run("open", f"http://127.0.0.2:{shop.server_port}/shop")
+assert until(lambda: typed() == 3), typed()
+def refused_card(words):
+  with patch.object(card, "saved", return_value=CARD):
+    try:
+      card.Payment(beside)
+      raise AssertionError(f"no card should be filled in: {words}")
+    except ComputerError as error:
+      assert words in str(error), error
+refused_card("without https")
+html("<form><input autocomplete=cc-number value=4000000000000002><input autocomplete=cc-csc></form><form><input autocomplete=cc-number></form>")
+refused_card("more than one form")
+# A press that fails before it lands leaves no card behind.
+run("open", f"http://{at}/own")
+assert until(lambda: typed() == 3), typed()
+real_input = browser.Tab.input
+def no_press(tab, method, params, *args, **more):
+  if params.get("type") == "mousePressed":
+    raise ComputerError("The browser did not answer")
+  return real_input(tab, method, params, *args, **more)
+with patch.object(card, "saved", return_value=CARD), patch.object(browser.Tab, "input", no_press), answer():
+  try:
+    run(*pay)
+    raise AssertionError("the press should have failed")
+  except ComputerError as error:
+    assert "did not answer" in str(error), error
+assert typed() == 3, "the card was left on the page"
 # What the card fills in beside its number is no change to the order.
 paid.clear()
 run("open", f"http://{at}/whole")
@@ -1360,7 +1410,7 @@ picky.conn.sock.close()
 
 # With Link or Shop, the card is one of theirs for the exact total, asked for once and only when they approved it there.
 from omarchy_computer import wallet
-for line, sum_ in (("Total 1.299,00 EUR", (129900, "EUR")), ("Total: $48.38 CAD", (4838, "CAD")), ("Total $5 \u00b7 Total $9", None), ("Total HK$50.00", None), ("Total: CAD $48.38", (4838, "CAD")), ("AUD$12.00", (1200, "AUD")), ("TOTAL $48.38", (4838, "USD")), ("Total $10 20% off", (1000, "USD")), ("Total 50,000 UGX", None), ("Total 1 KWD", None), ("Total 1.5 USD", None)):
+for line, sum_ in (("Total 1.299,00 EUR", (129900, "EUR")), ("Total: $48.38 CAD", (4838, "CAD")), ("Total: CHF 1\u2019234.50", (123450, "CHF")), ("Total $5 \u00b7 Total $9", None), ("Total HK$50.00", None), ("Total: CAD $48.38", (4838, "CAD")), ("AUD$12.00", (1200, "AUD")), ("TOTAL $48.38", (4838, "USD")), ("Total $10 20% off", (1000, "USD")), ("Total 50,000 UGX", None), ("Total 1 KWD", None), ("Total 1.5 USD", None)):
   try:
     assert wallet.amount(line) == sum_, (line, wallet.amount(line))
   except ComputerError:
@@ -1903,6 +1953,13 @@ try:
 except ComputerError as error:
   assert 'not sent: "Plate" says' in str(error) and "No spaces" in str(error), error
 assert "No spaces" in browser.render("press", run("press", "Save"))
+# Also in a component, whose events stay inside it.
+pilot, _ = told("""<div id=c></div><script>c.attachShadow({mode: 'open'}).innerHTML = '<form><input aria-label=Plate required><button>Save</button></form>'</script>""")
+assert "refused" in run("press", "Save")["changes"]
+# A page that checks its form at every letter was not asked to send it.
+pilot, _ = told("<form oninput='this.checkValidity()'><input id=p aria-label=Plate pattern='[A-Z]{3}'><button>Save</button></form>")
+run("press", "Plate")
+assert "refused" not in run("key", "A")["changes"]
 # A button that only opens one, with the pointer put in a field that must be filled in, has sent nothing.
 pilot, _ = told("""<form><button type=button onclick="f.hidden = false; n.focus()">Edit</button><div id=f hidden><input id=n aria-label=Street required></div></form>""")
 assert "not sent" not in pilot._do(pilot._parse('press "Edit"'))[0]

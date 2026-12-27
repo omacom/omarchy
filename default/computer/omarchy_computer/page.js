@@ -1204,7 +1204,7 @@
       if (fills.includes("current-password")) return !!el.form && !several && joins(heads.join(". ")) && joins(says) && !enters
       // A sign-in may ask for no more than a password too, so the page has to say that it makes an account or a password.
       return !enters && (several ||
-        /sign[- ]?up|regist|creat|join|get started|new password|(choose|pick|set)\b.{0,12}\bpassword|at least \d|\d\+? characters|opret|erstell|inscri|cr[e\u00e9]e[rz]|crear|criar/i
+        /sign[- ]?up|regist|creat(?!iv|or)|join|get started|new password|(choose|pick|set)\b.{0,12}\bpassword|at least \d|\d\+? characters|opret|erstell|inscri|cr[e\u00e9]e[rz]|crear|criar/i
           .test([...heads, ...docs.map(d => d.location.pathname), says, name(el), el.placeholder, el.parentElement.innerText].join("\n")))
     },
     longest: n => element(n)?.maxLength ?? -1,
@@ -1265,7 +1265,8 @@
     of: window.__omarchyOf,
     forms: () => {
       state.invalid = null
-      for (const doc of [document, ...[...document.querySelectorAll("iframe, frame")].map(inside)]) doc?.addEventListener("invalid", invalid, true)
+      const roots = [document, ...[...every(document)].map(el => el.shadowRoot || inside(el))]  // what is said in one is not heard outside it
+      for (const root of roots) root?.addEventListener("invalid", invalid, true)
     },
     refused: () => {
       const el = active()

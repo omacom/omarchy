@@ -1067,6 +1067,9 @@ for url in ("http://example.com/v1", "ftp://127.0.0.1/v1"):
     raise AssertionError(f"{url} should be refused")
   except Usage:
     pass
+# A key goes only to the server it was set with.
+with patch.dict(os.environ, {"OMARCHY_COMPUTER_URL": "https://a.example/v1", "OMARCHY_COMPUTER_API_KEY": "secret"}):
+  assert [pilot.find_model(url, "m").key for url in (None, "https://a.example/v2", "https://b.example/v1")] == ["secret", "secret", ""]
 # A model that would think to itself first has its answer begun for it, but is let think after a step that went wrong.
 # A server that cannot say how the model reads a conversation, or a model that reads it otherwise, is asked as any.
 import http.server, threading

@@ -285,10 +285,13 @@ class Model:
 
 def find_model(url: str | None, model: str | None) -> Model:
   """The model asked for, or the local text model omarchy-local-ai has running."""
-  url = url or os.environ.get("OMARCHY_COMPUTER_URL")
+  ours = os.environ.get("OMARCHY_COMPUTER_URL")
+  url = url or ours
   model = model or os.environ.get("OMARCHY_COMPUTER_MODEL")
   if url:
-    return Model(url, model or "default", os.environ.get("OMARCHY_COMPUTER_API_KEY", ""))
+    # The key goes to the server it was set with, not to another one tried once.
+    own = not ours or urllib.parse.urlsplit(url)[:2] == urllib.parse.urlsplit(ours)[:2]
+    return Model(url, model or "default", os.environ.get("OMARCHY_COMPUTER_API_KEY", "") if own else "")
   try:
     status = json.loads((Path.home() / ".local/state/omarchy/agent-local/status.json").read_text())
     models = status["models"]
