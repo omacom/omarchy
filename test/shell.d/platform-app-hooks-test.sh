@@ -39,6 +39,8 @@ stub_bin=$tmp/bin
 omarchy_path=$tmp/omarchy
 mkdir -p "$stub_bin" "$omarchy_path/config"
 cp "$ROOT/config/chromium-flags.conf" "$omarchy_path/config/"
+# A system-wide Graphite opt-out on the test host must stay out of the Mac fixture.
+sed "s|/etc/chromium-flags.conf|$tmp/chromium-flags.conf|g" "$ROOT/bin/omarchy-install-apple-chromium-gpu" >"$stub_bin/omarchy-install-apple-chromium-gpu"
 for command in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-add-curated omarchy-apply-app-setup omarchy-pkg-drop omarchy-install-gaming-gpu-lib32; do
   printf '#!/bin/bash\nprintf "%%s %%s\\n" "%s" "$*" >>"%s"\n' "$command" "$tmp/calls" >"$stub_bin/$command"
 done
