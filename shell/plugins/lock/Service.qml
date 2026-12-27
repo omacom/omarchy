@@ -20,8 +20,7 @@ Item {
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
 
   property bool lockRequested: false
-  // Gates the hidden Variants preload so unlock can release its decoded
-  // frame; see finishUnlock(). Re-armed in beginLock().
+  // Warm the fallback before the first lock. After unlock, wait for beginLock().
   property bool preloadEnabled: true
   property bool pendingSessionLock: false
   property bool authenticatingPassword: false
@@ -257,7 +256,6 @@ Item {
 
     resetAuthenticationState()
     lockRequested = true
-    // Re-arm the hidden wallpaper preload for the coming lock.
     root.preloadEnabled = true
     armBlankTimer()
     logEvent("lock-requested")
@@ -274,11 +272,7 @@ Item {
   function finishUnlock() {
     if (!root.currentlyLocked()) return
 
-    // Release the hidden wallpaper preload's decoded frame. Without this,
-    // Image { cache: true } retains full-size decodes across lock/unlock
-    // cycles: measured at 14.7 GB of quickshell RSS on a dual-output 5K
-    // setup after prolonged use. Driven through the binding (not an
-    // imperative source assignment) so the preload re-arms on the next lock.
+    // Clear the fallback source through its binding so it can load again.
     root.preloadEnabled = false
 
     lockRequested = false
@@ -620,8 +614,7 @@ Item {
       }
 
       if (!locked && root.lockRequested) {
-        // Compositor-side unlock bypasses finishUnlock(); release the
-        // preload's decoded frame here too so it doesn't stay cached.
+        // A compositor-side unlock bypasses finishUnlock().
         root.preloadEnabled = false
         root.lockRequested = false
         root.pendingSessionLock = false
