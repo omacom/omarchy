@@ -1,6 +1,6 @@
 # Tooltips
 
-Omarchy uses one tooltip surface for its bar popup, `PanelToolTip`, and ordinary Qt Quick Controls tooltips. The surface follows the current tooltip palette, theme border specification and shadow, configured font and scale. Text wraps at a bounded width. Short opacity transitions use `Style.duration`, so disabling compositor animations also disables tooltip motion.
+Omarchy uses one tooltip surface for its bar popup, `PanelToolTip`, `HoverCard`, and Qt Quick Controls `ToolTip` (`shell/styles/Omarchy/ToolTip.qml`). The surface follows the current tooltip palette, theme border specification and shadow, configured font and scale. Text wraps at a bounded width. Short opacity transitions use `Style.duration`, so disabling compositor animations also disables tooltip motion.
 
 ## Ordinary hints
 
@@ -41,7 +41,7 @@ No rich card, extra window, timer, or content tree is created for an ordinary hi
 
 ## Appearance preferences
 
-The optional `${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/tooltips.json` file applies to the bar popup, `PanelToolTip`, and Qt Quick Controls tooltips in the shell. Missing settings inherit the theme:
+The optional `${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/tooltips.json` file applies to the bar popup, `PanelToolTip`, `HoverCard`, and Qt Quick Controls `ToolTip` in the shell. Missing settings inherit the theme:
 
 ```json
 {"shape":"theme","borderMode":"theme","borderColor":"#ffffff"}
