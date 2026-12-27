@@ -11,7 +11,7 @@ for arg in "$@"; do
   if [[ $arg == "--" ]]; then
     break
   elif [[ $arg == "-h" || $arg == "--help" ]]; then
-    exec omarchy update orphan-pkgs --help
+    exec omarchy update orphan pkgs --help
   fi
 done
 
