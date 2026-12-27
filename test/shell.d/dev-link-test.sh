@@ -85,17 +85,11 @@ pass "dev link points OMARCHY_PATH at the checkout"
 # sudo reads secure_path, not the caller's PATH, so the checkout has to come
 # first there too or `sudo omarchy-*` runs the packaged copy.
 link_user=$(id -un)
-[[ $(<"$sudoers_file") == "Defaults:$link_user secure_path=\"$checkout/bin:/usr/local/sbin:/usr/local/bin:/usr/bin\"" ]] ||
-  fail "dev link prepends the checkout to sudo's secure_path" "$(<"$sudoers_file")"
-pass "dev link prepends the checkout to sudo's secure_path"
-
-# Scoped to the linking user. A bare `Defaults` would put one developer's home
-# directory ahead of /usr/bin for every sudoer on the machine, including root's
-# own `sudo -i` and admins who never ran `omarchy dev link`.
-if grep -Eq '^Defaults[[:space:]]' "$sudoers_file"; then
-  fail "dev link scopes the secure_path override to the linking user" "$(<"$sudoers_file")"
-fi
-pass "dev link scopes the secure_path override to the linking user"
+cvtsudoers -f json "$sudoers_file" | jq -e --arg user "$link_user" --arg path "$checkout/bin:/usr/local/sbin:/usr/local/bin:/usr/bin" '
+  . == {Defaults: [{Binding: [{username: $user}], Options: [{secure_path: $path}]}]}
+' >/dev/null ||
+  fail "dev link prepends the checkout to sudo's secure_path only for the linking user" "$(<"$sudoers_file")"
+pass "dev link prepends the checkout to sudo's secure_path only for the linking user"
 
 grep -Eq $'^sudo\tinstall\t-Dm440\t-o\troot\t-g\troot\t[^\t]+\t/etc/sudoers\\.d/omarchy-dev-path$' "$log_file" ||
   fail "dev link installs the drop-in root-owned and read-only" "$(cat "$log_file")"
