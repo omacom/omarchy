@@ -43,12 +43,18 @@ Item {
     if (!/^(eDP|LVDS|DSI)-/.test(name) || !device) return false
     if (action !== "raise" && action !== "lower") return false
 
+    // Every event stamps the window, accepted or not, so a continuing burst
+    // keeps pushing it forward and only ever applies one step. A new press
+    // only gets through once the events stay quiet for the full 250 ms.
+    var now = Date.now()
+    var previous = root.lastKeyAt
+    root.lastKeyAt = now
+
     // The script drops a press that overlaps one still being applied, so key
     // repeat cannot race the writes.
     if (setProc.running) return true
 
-    var now = Date.now()
-    if (root.lastKeyAt > 0 && now - root.lastKeyAt < 250) return true
+    if (previous > 0 && now - previous < 250) return true
 
     var max = ensureMax()
     if (!(max > 0)) {
@@ -63,9 +69,6 @@ Item {
     }
     var current = Math.round(100 * level / max)
 
-    // Only a press that writes starts the window, so a failed read does not
-    // swallow the next one.
-    root.lastKeyAt = now
     setProc.command = ["brightnessctl", "-q", "-d", device, "set", BrightnessModel.brightnessKeyTarget(action, current) + "%"]
     setProc.running = true
     return true
