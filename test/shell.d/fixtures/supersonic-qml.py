@@ -64,9 +64,12 @@ exec /usr/bin/python3 "$@"
     thread.start()
     catalog = json.loads((ROOT/'default/i18n/en/shell.json').read_text())
     labels = {key: value for key, value in catalog.items() if key.startswith('media.supersonic')}
+    for code in ('en', 'bn', 'fa'):
+        (fixture/('language.' + code)).write_text(code)
     (fixture/'shell.qml').write_text('''import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.Commons as Commons
 import "plugin" as Music
 ShellRoot {
   id: root
@@ -171,11 +174,26 @@ ShellRoot {
       throw new Error("literal title or unknown timing changed")
     if (!root.containsPlainLabel(widget, literalLabel + " | [--:--/--:--]"))
       throw new Error("bar did not preserve literal Unicode title/unknown timing")
-    service.acceptStatus({state:"ready", track:{id:"counted", albumId:"album-one", artist:"Artist", title:"Song", album:"Album", trackNumber:3, type:1}})
+    service.acceptStatus({state:"ready", track:{id:"counted", albumId:"album-one", artist:"Artist 2", title:"Song", album:"Album", trackNumber:3, type:1}})
     service.acceptAlbum({state:"ready", id:"album-one", albumTracks:12})
     service.year = 2001
-    if (service.metadataLabel !== 'Artist | "Song" | Album [3/12] | 2001') throw new Error("album count placement")
-    if (!root.containsPlainLabel(widget, 'Artist | "Song" | Album [3/12] | 2001 | [--:--/--:--]')) throw new Error("visible album position")
+    const prefix = 'Artist 2 | "Song" | Album '
+    if (service.metadataLabel !== prefix + '[3/12] | 2001') throw new Error("album count placement")
+    if (!root.containsPlainLabel(widget, prefix + '[3/12] | 2001 | [--:--/--:--]')) throw new Error("visible album position")
+    service.acceptTiming({state:"ready",id:"counted",elapsed:61.8,duration:3601,playing:false}, "counted", service.timingGeneration)
+    // Switch languages without a track update. Digits in the artist name stay literal.
+    const numbers = {bn: "[৩/১২] | ২০০১ | [১:০১/১:০০:০১]", fa: "[۳/۱۲] | ۲۰۰۱ | [۱:۰۱/۱:۰۰:۰۱]", en: "[3/12] | 2001 | [1:01/1:00:01]"}
+    for (var code of ["bn", "fa", "en"]) {
+      Commons.I18n.languageFile.path = Quickshell.env("HOME") + "/language." + code
+      Commons.I18n.languageFile.reread()
+      const expected = prefix + numbers[code]
+      if (Commons.I18n.language !== code || !root.containsPlainLabel(widget, expected) || !root.containsPlainLabel(peer, expected)) {
+        console.error("Wrong digits for " + code + ": " + service.metadataLabel + " | " + service.timingLabel)
+        Qt.callLater(function() { Qt.quit() })
+        return
+      }
+    }
+    console.log("SUPERSONIC_LOCALIZED_NUMBERS_PASS")
     service.acceptStatus({state:"ready", track:{id:"next-song", albumId:"album-one", title:"Next", trackNumber:4, type:1}})
     if (service.albumPositionLabel !== "[4/12]") throw new Error("same-album count lost")
     service.acceptStatus({state:"ready", track:{id:"new-album-song", albumId:"album-two", title:"Other", trackNumber:1, type:1}})
@@ -228,7 +246,7 @@ ShellRoot {
 }
 '''.replace('EXPECTED_LABELS', json.dumps(labels)))
     env = os.environ.copy()
-    env['OMARCHY_LANGUAGE_FILE'] = str(fixture/'language')
+    env['OMARCHY_LANGUAGE_FILE'] = str(fixture/'language.en')
     for k in ('DISPLAY', 'WAYLAND_DISPLAY', 'HYPRLAND_INSTANCE_SIGNATURE', 'DBUS_SESSION_BUS_ADDRESS', 'QS_CONFIG_PATH', 'QS_CONFIG_NAME', 'QS_MANIFEST'):
         env.pop(k, None)
     env.update(HOME=str(fixture), OMARCHY_PATH=str(ROOT), XDG_CONFIG_HOME=str(fixture/'config'), XDG_RUNTIME_DIR=str(runtime), XDG_CACHE_HOME=str(fixture/'cache'), XDG_STATE_HOME=str(fixture/'state'), QT_QPA_PLATFORM='offscreen', QT_QPA_PLATFORMTHEME='', QT_STYLE_OVERRIDE='Fusion', QT_QUICK_CONTROLS_STYLE='Basic')
@@ -245,6 +263,7 @@ ShellRoot {
         print(output)
         assert 'Two bar instances did not attach' not in output, 'bar instances did not share a service'
         assert 'SUPERSONIC_FORMAT_PASS' in output
+        assert 'SUPERSONIC_LOCALIZED_NUMBERS_PASS' in output
         assert 'SUPERSONIC_QML_DATA_PASS' in output
         assert 'SUPERSONIC_QML_FLOW_PASS' in output
         assert 'SUPERSONIC_QML_REAPPEAR_PASS' in output, 'socket arrival did not restore both widgets and advance time'

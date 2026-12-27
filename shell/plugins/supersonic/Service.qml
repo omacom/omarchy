@@ -33,7 +33,7 @@ Item {
   readonly property string timingLabel: "[" + formatTime(elapsed) + "/" + formatTime(duration) + "]"
   readonly property bool actionBusy: actionRequest.busy
   readonly property bool canControl: (state === "ready" || state === "idle") && !actionBusy
-  readonly property string yearLabel: year === null ? I18n.t("media.supersonicYearUnknown") : String(year)
+  readonly property string yearLabel: year === null ? I18n.t("media.supersonicYearUnknown") : I18n.formatNumber(year)
   readonly property string albumPositionLabel: "[" + formatCount(track ? track.trackNumber : null) + "/" + formatCount(albumTracks) + "]"
   readonly property string metadataLabel: {
     if (!track) return state === "idle" ? I18n.t("media.supersonicIdle") : ""
@@ -47,17 +47,21 @@ Item {
     if (typeof value !== "number" || !isFinite(value) || value < 0) return "--:--"
     var seconds = Math.floor(value)
     var hours = Math.floor(seconds / 3600)
-    var minutes = Math.floor(seconds / 60) % 60
-    var tail = String(seconds % 60).padStart(2, "0")
-    return hours ? hours + ":" + String(minutes).padStart(2, "0") + ":" + tail : minutes + ":" + tail
+    var minutes = I18n.formatNumber(Math.floor(seconds / 60) % 60)
+    var tail = I18n.formatNumber(seconds % 60).padStart(2, I18n.zeroDigit)
+    if (hours) return I18n.formatNumber(hours) + ":" + minutes.padStart(2, I18n.zeroDigit) + ":" + tail
+    return minutes + ":" + tail
+  }
+  function validCount(value) {
+    return Number.isInteger(value) && value > 0 && value <= 1000000
   }
   function formatCount(value) {
-    return typeof value === "number" && isFinite(value) && Math.floor(value) === value && value > 0 && value <= 1000000 ? String(value) : "?"
+    return validCount(value) ? I18n.formatNumber(value) : "?"
   }
   function acceptAlbum(value) {
     // Counts belong to the album, not the queue or the request's former track.
     if (!track || !albumMetadataId || value.id !== track.albumId || value.id !== albumMetadataId) return
-    albumTracks = value.state === "ready" && formatCount(value.albumTracks) !== "?" ? value.albumTracks : null
+    albumTracks = value.state === "ready" && validCount(value.albumTracks) ? value.albumTracks : null
   }
   function lookupAlbum() {
     if (!active || !track || track.type !== 0 || !albumMetadataId || albumRequest.busy || albumAttemptId === albumMetadataId) return
