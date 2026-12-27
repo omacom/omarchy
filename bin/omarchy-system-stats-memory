@@ -121,7 +121,7 @@ mapfile -t buckets < <(
         status_path = ARGV[i]
         name = ""; anon = 0
         while ((getline line < status_path) > 0) {
-          if (line ~ /^Name:/) { sub(/^Name:[[:space:]]+/, "", line); name = line }
+          if (line ~ /^Name:/) { sub(/^Name:\t/, "", line); name = line }
           else if (line ~ /^RssAnon:/) { split(line, f); anon = f[2] + 0 }
         }
         close(status_path)

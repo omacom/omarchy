@@ -181,9 +181,10 @@ pass "unified AMD APU validates VRAM and GTT sysfs counters independently"
 printf 'Name:\tWeb Content\nRssAnon:\t614400 kB\n' >"$proc_dir/100/status"
 printf 'Name:\tWeb Worker\nRssAnon:\t409600 kB\n' >"$proc_dir/101/status"
 printf 'Name:\tbar|clock\nRssAnon:\t204800 kB\n' >"$proc_dir/102/status"
+printf 'Name:\t bar|clock\nRssAnon:\t102400 kB\n' >"$proc_dir/103/status"
 printf 'Name:\tC:\\\\tools\nRssAnon:\t51200 kB\n' >"$proc_dir/104/status"
 out=$(run_mem)
-[[ $out == *'Web Content 600 MiB, Web Worker 400 MiB'* && $out == *'bar|clock 200 MiB'* && $out == *'C:\tools 50 MiB'* ]] || fail "process names keep their own memory and bucket" "$out"
+[[ $out == *'Web Content 600 MiB, Web Worker 400 MiB'* && $out == *'bar|clock 200 MiB,  bar|clock 100 MiB'* && $out == *'C:\tools 50 MiB'* ]] || fail "process names keep their own memory and bucket" "$out"
 pass "memory report preserves task names across all three buckets"
 
 profile='{"gpus":[{"vendor":"nvidia","unified":false,"memory_gib":24}]}'
