@@ -269,6 +269,29 @@ SCRATCH_BIN=""
 SCRATCH_LOG=""
 SCRATCH_PID=""
 
+# Copies the shell for a test to run, with a polkit agent that never registers.
+# The real one would answer for a login session that has none, such as over
+# SSH, and stopping it in the middle of a request counts as a wrong password:
+# ten of those lock the user out.
+copy_shell() {
+  local polkit="$1/plugins/polkit"
+
+  cp -a "$ROOT/shell" "$1"
+  sed -i 's/^  PolkitAgent {$/  UnregisteredAgent {/' "$polkit/PolkitAgent.qml"
+  ! grep -rnE --include='*.qml' '\bPolkitAgent[[:space:]]*\{' "$1" >&2 || fail "a test shell has no polkit agent of its own"
+  cat >"$polkit/UnregisteredAgent.qml" <<'QML'
+import QtQuick
+
+QtObject {
+  property string path
+  property bool isActive: false
+  property bool isRegistered: false
+  property var flow: null
+  signal authenticationRequestStarted()
+}
+QML
+}
+
 setup_scratch_shell() {
   SCRATCH_DIR=$(mktemp -d)
   SCRATCH_ROOT="$SCRATCH_DIR/omarchy"
@@ -278,7 +301,7 @@ setup_scratch_shell() {
   trap scratch_shell_cleanup EXIT
 
   mkdir -p "$SCRATCH_ROOT" "$SCRATCH_BIN"
-  cp -a "$ROOT/shell" "$SCRATCH_ROOT/shell"
+  copy_shell "$SCRATCH_ROOT/shell"
   ln -s "$ROOT/config" "$SCRATCH_ROOT/config"
   ln -s "$ROOT/bin" "$SCRATCH_ROOT/bin"
   ln -s "$ROOT/default" "$SCRATCH_ROOT/default"
