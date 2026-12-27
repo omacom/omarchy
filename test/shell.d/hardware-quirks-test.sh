@@ -110,22 +110,18 @@ run_quirks() {
     bash -eE -c 'source "$1"' bash "$apply_script"
 }
 
-# --- 2. Real quirks.tsv on x86 Lenovo Yoga Pro 7 + Intel BE200 + Intel SOF ----
+# --- 2. Real quirks.tsv on x86 Lenovo Yoga Pro 7 + Intel BE200 ----------------
 
 case1="$test_tmp/x86-yoga"
 make_mock_bin "$case1/bin" x86_64
 mkdir -p "$case1/sys/class/dmi/id" "$case1/proc" "$case1/root" \
-  "$case1/sys/bus/pci/devices/0000:00:14.3" \
-  "$case1/sys/bus/pci/devices/0000:00:1f.3"
+  "$case1/sys/bus/pci/devices/0000:00:14.3"
 printf 'LENOVO\n' >"$case1/sys/class/dmi/id/sys_vendor"
 printf '83E2\n' >"$case1/sys/class/dmi/id/product_name"
 printf 'Yoga Pro 7 14IAH10\n' >"$case1/sys/class/dmi/id/product_family"
 printf '0x8086\n' >"$case1/sys/bus/pci/devices/0000:00:14.3/vendor"
 printf '0x272b\n' >"$case1/sys/bus/pci/devices/0000:00:14.3/device"
 printf '0x028000\n' >"$case1/sys/bus/pci/devices/0000:00:14.3/class"
-printf '0x8086\n' >"$case1/sys/bus/pci/devices/0000:00:1f.3/vendor"
-printf '0x7e28\n' >"$case1/sys/bus/pci/devices/0000:00:1f.3/device"
-printf '0x040380\n' >"$case1/sys/bus/pci/devices/0000:00:1f.3/class"
 : >"$case1/pkg.queue"
 
 out1=$(run_quirks "$case1/bin" "$case1/sys" "$case1/proc" "$case1/root" "$case1/pkg.queue")
@@ -134,13 +130,13 @@ out1=$(run_quirks "$case1/bin" "$case1/sys" "$case1/proc" "$case1/root" "$case1/
   fail "Yoga Pro 7 bass speaker modprobe quirk applied"
 [[ $(<"$case1/root/etc/modprobe.d/iwlwifi-disable-eht.conf") == "options iwlwifi disable_11be=Y" ]] ||
   fail "Intel BE200 Wi-Fi 7 EHT modprobe quirk applied"
-grep -qx 'sof-firmware' "$case1/pkg.queue" || fail "Intel SOF firmware package queued"
+! grep -qx 'sof-firmware' "$case1/pkg.queue" || fail "sof-firmware stays in standalone intel/sof-firmware.sh for omarchy-iso"
 ! grep -qx 'asusctl' "$case1/pkg.queue" || fail "non-matching asusctl must not be queued"
 ! grep -qx 'broadcom-wl-dkms' "$case1/pkg.queue" || fail "non-matching broadcom-wl-dkms must not be queued"
 [[ ! -e $case1/root/etc/udev/rules.d/99-omarchy-asus-z13-touchpad.rules ]] || fail "non-matching Z13 udev rule must not be written"
 [[ ! -e $case1/root/etc/limine-entry-tool.d/qualcomm-snapdragon.conf ]] || fail "Qualcomm cmdline must not be written on x86"
 grep -Fq "Applied hardware quirk: lenovo-yoga-pro7-bass-speakers" <<<"$out1" || fail "applied quirks are logged"
-pass "x86 DMI + PCI quirks apply matching modprobe/pkg entries and skip non-matching ones"
+pass "x86 DMI + PCI quirks apply matching modprobe entries and skip non-matching ones"
 
 # --- 3. Real quirks.tsv on x86 ASUS ROG Flow Z13 ------------------------------
 
@@ -185,8 +181,12 @@ pass "aarch64-qualcomm DMI + always quirks apply pkg and cmdline and skip x86 qu
 
 case4="$test_tmp/all-actions"
 make_mock_bin "$case4/bin" aarch64
-mkdir -p "$case4/sys/firmware/devicetree/base" "$case4/sys/firmware/efi" "$case4/proc" "$case4/root"
+mkdir -p "$case4/sys/firmware/devicetree/base" "$case4/sys/firmware/efi" "$case4/proc" "$case4/root" \
+  "$case4/sys/bus/pci/devices/0000:00:1f.3"
 printf 'Vendor,Board-Test\0qcom,x1e80100\0' >"$case4/sys/firmware/devicetree/base/compatible"
+printf '0x8086\n' >"$case4/sys/bus/pci/devices/0000:00:1f.3/vendor"
+printf '0x7e28\n' >"$case4/sys/bus/pci/devices/0000:00:1f.3/device"
+printf '0x040380\n' >"$case4/sys/bus/pci/devices/0000:00:1f.3/class"
 : >"$case4/pkg.queue"
 
 cat >"$case4/quirks.tsv" <<'TSV'
@@ -196,6 +196,8 @@ test-dt-udev	*	dt	other,board vendor,board-test	udev	99-test-quirk.rules	ACTION=
 test-dt-modprobe	aarch64-qualcomm	dt	vendor,board-test	modprobe	99-test-quirk.conf	options dummy numdummies=1
 test-dt-cmdline	aarch64-qualcomm	dt	vendor,board-test	cmdline	test-quirk	quiet splash
 test-dt-pkg	aarch64-qualcomm	dt	vendor,board-test	pkg	-	test-pkg-one test-pkg-two
+test-pci-class	*	pci	--class 040100,040380 8086:*	pkg	-	test-pci-class-pkg
+test-pci-wrong-class	*	pci	--class 028000 8086:*	pkg	-	test-pci-wrong-pkg
 test-wrong-dt	aarch64-qualcomm	dt	vendor,other-board	sysctl	99-wrong.conf	vm.swappiness = 99
 test-wrong-platform	x86	dt	vendor,board-test	sysctl	99-wrong-plat.conf	vm.swappiness = 99
 TSV
@@ -207,6 +209,8 @@ first_out=$(run_quirks "$case4/bin" "$case4/sys" "$case4/proc" "$case4/root" "$c
 [[ $(<"$case4/root/etc/modprobe.d/99-test-quirk.conf") == "options dummy numdummies=1" ]] || fail "dt modprobe quirk applied"
 grep -Fq 'KERNEL_CMDLINE[default]+=" quiet splash"' "$case4/root/etc/limine-entry-tool.d/test-quirk.conf" || fail "dt cmdline quirk applied"
 grep -qx 'test-pkg-one' "$case4/pkg.queue" && grep -qx 'test-pkg-two' "$case4/pkg.queue" || fail "dt pkg quirk queued all packages"
+grep -qx 'test-pci-class-pkg' "$case4/pkg.queue" || fail "pci --class quirk queued matching class"
+! grep -qx 'test-pci-wrong-pkg' "$case4/pkg.queue" || fail "pci --class quirk skipped non-matching class"
 [[ ! -e $case4/root/etc/sysctl.d/99-wrong.conf ]] || fail "non-matching DT quirk skipped"
 [[ ! -e $case4/root/etc/sysctl.d/99-wrong-plat.conf ]] || fail "non-matching platform quirk skipped"
 grep -Fq "Applied hardware quirk: test-dt-sysctl" <<<"$first_out" || fail "first run logs file write"
@@ -273,5 +277,33 @@ else
   ) || fail "omarchy_image_defer_hardware accepts apply-hardware-quirks.sh in hardware/all.sh"
   grep -qx 'install/helpers/apply-hardware-quirks.sh' "$defer_root/var/lib/omarchy/image/deferred-steps" ||
     fail "deferred-steps includes install/helpers/apply-hardware-quirks.sh"
-  pass "image build hardware deferral includes install/helpers/apply-hardware-quirks.sh"
+  grep -qx 'install/hardware/intel/sof-firmware.sh' "$defer_root/var/lib/omarchy/image/deferred-steps" ||
+    fail "deferred-steps keeps standalone install/hardware/intel/sof-firmware.sh for omarchy-iso"
+  pass "image build hardware deferral includes install/helpers/apply-hardware-quirks.sh and intel/sof-firmware.sh"
+fi
+
+# --- 8. Read-only /etc fails loudly instead of reporting quirk applied --------
+
+if (( EUID == 0 )); then
+  skip "running as root; skipping read-only directory write-failure test"
+else
+  ro_case="$test_tmp/ro-etc"
+  make_mock_bin "$ro_case/bin" x86_64
+  mkdir -p "$ro_case/sys/bus/pci/devices/0000:00:14.3" "$ro_case/proc" "$ro_case/root/etc/modprobe.d"
+  printf '0x8086\n' >"$ro_case/sys/bus/pci/devices/0000:00:14.3/vendor"
+  printf '0x272b\n' >"$ro_case/sys/bus/pci/devices/0000:00:14.3/device"
+  printf '0x028000\n' >"$ro_case/sys/bus/pci/devices/0000:00:14.3/class"
+  : >"$ro_case/pkg.queue"
+  chmod 0555 "$ro_case/root/etc/modprobe.d"
+
+  ro_status=0
+  ro_out=$(run_quirks "$ro_case/bin" "$ro_case/sys" "$ro_case/proc" "$ro_case/root" "$ro_case/pkg.queue" 2>&1) || ro_status=$?
+  chmod 0755 "$ro_case/root/etc/modprobe.d"
+
+  (( ro_status != 0 )) || fail "read-only /etc/modprobe.d must fail apply-hardware-quirks.sh" "$ro_out"
+  ! grep -Fq "Applied hardware quirk: intel-wifi7-disable-eht" <<<"$ro_out" ||
+    fail "failed write must not log quirk as applied" "$ro_out"
+  [[ ! -e $ro_case/root/etc/modprobe.d/iwlwifi-disable-eht.conf ]] ||
+    fail "target file must not exist after failed write"
+  pass "read-only /etc/modprobe.d fails non-zero without reporting quirk applied"
 fi

@@ -105,20 +105,31 @@ _omarchy_quirk_match_pci() {
 
 _omarchy_quirk_write_file() {
   local path=$1 content=$2
+  local -n _written_out=$3
   local expected="${content}"$'\n'
   local existing=""
+  local tmp="${path}.new"
+
+  _written_out=0
 
   if [[ -f $path ]]; then
     IFS= read -r -d '' existing <"$path" || true
     if [[ $existing == "$expected" ]]; then
-      return 1
+      return 0
     fi
   fi
 
-  mkdir -p "${path%/*}"
-  printf '%s\n' "$content" >"$path.new"
-  chmod 0644 "$path.new"
-  mv -f "$path.new" "$path"
+  mkdir -p "${path%/*}" || return 1
+  if ! printf '%s\n' "$content" >"$tmp"; then
+    rm -f "$tmp" 2>/dev/null || true
+    return 1
+  fi
+  if ! chmod 0644 "$tmp" || ! mv -f "$tmp" "$path"; then
+    rm -f "$tmp" 2>/dev/null || true
+    return 1
+  fi
+
+  _written_out=1
   return 0
 }
 
@@ -190,7 +201,7 @@ _omarchy_apply_hardware_quirks() {
   (( shopt_nullglob )) || shopt -u nullglob
 
   local id platform match_type match_pattern action target value
-  local matched dest current
+  local matched dest current written
   local -a words=()
 
   while IFS=$'\t' read -r id platform match_type match_pattern action target value || [[ -n ${id:-} ]]; do
@@ -233,7 +244,9 @@ _omarchy_apply_hardware_quirks() {
           sysctl) dest="$root_prefix/etc/sysctl.d/$target" ;;
           udev) dest="$root_prefix/etc/udev/rules.d/$target" ;;
         esac
-        if _omarchy_quirk_write_file "$dest" "$value"; then
+        written=0
+        _omarchy_quirk_write_file "$dest" "$value" written || return 1
+        if (( written )); then
           echo "Applied hardware quirk: $id ($action -> $dest)"
         fi
         ;;
@@ -255,9 +268,9 @@ _omarchy_apply_hardware_quirks() {
           if (( EUID != 0 )) && [[ -n $root_prefix ]]; then
             OMARCHY_BOOT_LIMINE_DROPINS="${OMARCHY_BOOT_LIMINE_DROPINS:-$root_prefix/etc/limine-entry-tool.d}" \
               OMARCHY_BOOT_CMDLINE_DIR="${OMARCHY_BOOT_CMDLINE_DIR:-$root_prefix/etc/cmdline.d}" \
-              omarchy-boot-cmdline set "$target" "${words[@]}"
+              omarchy-boot-cmdline set "$target" "${words[@]}" || return 1
           else
-            omarchy-boot-cmdline set "$target" "${words[@]}"
+            omarchy-boot-cmdline set "$target" "${words[@]}" || return 1
           fi
           echo "Applied hardware quirk: $id (cmdline -> $target)"
         fi
@@ -265,7 +278,7 @@ _omarchy_apply_hardware_quirks() {
       pkg)
         words=()
         read -ra words <<<"$value"
-        OMARCHY_PKG_DEFER=1 omarchy-pkg-add "${words[@]}"
+        OMARCHY_PKG_DEFER=1 omarchy-pkg-add "${words[@]}" || return 1
         echo "Applied hardware quirk: $id (pkg -> $value)"
         ;;
       *)
