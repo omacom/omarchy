@@ -48,7 +48,15 @@ aliases=/usr/share/mime/aliases
 
 updated=$(awk -v types="$types" -v handler="$handler" -v unless_chosen="$unless_chosen" -v older="$older" -v aliases="$aliases" '
   function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
-  function ours(app) { return app == "nvim.desktop" || app == "plain.desktop" || app == handler }
+  function first_app(s,   parts, count, i, item) {
+    count = split(s, parts, ";")
+    for (i = 1; i <= count; i++) {
+      item = trim(parts[i])
+      if (item != "") return item
+    }
+    return ""
+  }
+  function ours(app) { return app == "" || app == "nvim.desktop" || app == "plain.desktop" || app == handler }
   function canon(t) { return (t in alias) ? alias[t] : t }
   BEGIN {
     while ((getline pair < aliases) > 0) { split(pair, part, " "); alias[part[1]] = part[2] }
@@ -64,7 +72,7 @@ updated=$(awk -v types="$types" -v handler="$handler" -v unless_chosen="$unless_
   }
   {
     type = $0; sub(/=.*/, "", type); type = trim(type)
-    app = $0; sub(/\r$/, "", app); sub(/^[^=]*=/, "", app); sub(/;.*/, "", app); app = trim(app)
+    app = $0; sub(/\r$/, "", app); sub(/^[^=]*=/, "", app); app = first_app(app)
   }
   # GLib reads a key by its last line, and among the names of one type
   # (aliases) the one listed first decides, so record both orders.

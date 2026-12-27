@@ -493,6 +493,15 @@ grep -qxF "application/xml=code.desktop" "$mimeapps" || fail "the first-listed n
 ! grep -qxF "text/xml=omarchy-launch-editor.desktop" "$mimeapps" || fail "no handler line over the first-listed choice"
 pass "the migration reads a type's names in the order GLib does"
 
+# Empty values are unset, and leading semicolons skip to the first real desktop id.
+printf '[Default Applications]\ntext/plain=\ntext/css=;\ntext/x-tex=;code.desktop\n' >"$mimeapps"
+omarchy-cmd-editor-mimetypes --unless-chosen
+grep -qxF "text/plain=omarchy-launch-editor.desktop" "$mimeapps" || fail "an empty mimeapps entry is replaced by the editor handler"
+grep -qxF "text/css=omarchy-launch-editor.desktop" "$mimeapps" || fail "a semicolon-only mimeapps entry is replaced by the editor handler"
+grep -qxF "text/x-tex=;code.desktop" "$mimeapps" || fail "a leading-semicolon user choice is preserved"
+! grep -qxF "text/x-tex=omarchy-launch-editor.desktop" "$mimeapps" || fail "no handler line over a leading-semicolon user choice"
+pass "the migration treats empty mimeapps values as unset and ignores empty list entries"
+
 # The desktop's own list is read first: picking an editor clears its text
 # types and keeps the rest, while the migration leaves it alone.
 desktop_list="$test_home/.config/hyprland-mimeapps.list"
