@@ -101,3 +101,4 @@ omarchy-agent-account-dispatch "$agent"
 omarchy-agent-integrate-herdr "$agent"
 omarchy-agent-launcher "$agent" || true
 omarchy-agent-instructions "$agent" >/dev/null || true
+omarchy-hook agent-install "$agent" >/dev/null || true

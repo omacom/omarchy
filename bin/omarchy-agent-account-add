@@ -198,9 +198,10 @@ finish() {
 # ones for the others. If the choice can't be saved, the accounts are still
 # added and say so.
 announce_added() {
-  local added newest used
+  local added newest used added_home
   added=$(jq -r 'map(.label + (if .email != "" then " (" + .email + ")" else "" end)) | join(", ")' <<<"$1")
   newest=$(jq -c 'last' <<<"$1")
+  added_home=$(jq -r '.home // empty' <<<"$newest")
   if used=$(omarchy-agent-account-state use "$provider" "$(jq -r .id <<<"$newest")"); then
     omarchy-agent-usage-update --force "$provider" >/dev/null 2>&1 &
     finish "$(omarchy-i18n agents.added "$added")" more "$(jq -r .label <<<"$newest")"
@@ -217,6 +218,7 @@ announce_added() {
     omarchy-agent-usage-update --force "$provider" >/dev/null 2>&1 &
     finish "$(omarchy-i18n agents.addedNotSelected "$added")" unswitched "$(jq -r .label <<<"$newest")"
   fi
+  omarchy-hook agent-account-add "$provider" "$added_home" >/dev/null || true
 }
 
 fail() {
