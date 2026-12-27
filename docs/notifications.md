@@ -40,7 +40,7 @@ Urgency decides how long a card stays:
 
 Pick by meaning rather than passing a timeout. The 5s applies only to Omarchy's own toasts (`app_name` `omarchy-action`): other apps send news as low too, so theirs stay 16s. A longer `expire_timeout` stretches a card up to 30s. Its time pauses while the deck is open; a content update restarts it. Left-click activates; right-click, middle-click, or the close mark on hover dismisses.
 
-A click tries, in order: the card's `omarchy-exec-argv` command; the sender's `default` action; the sender's window by pid; a window showing the source (exact class, then for a site a browser window whose title names it); the site itself; the first link in the text; `omarchy-hyprland-focus-app` by app name. A sender answers its action by raising a window, which Hyprland only marks urgent, since the click landed on the shell and the sender has no input of its own to show for it; a window of the sender's (by pid, source or app name) that goes urgent within three seconds of an action is focused.
+A click tries, in order: the card's `omarchy-exec-argv` command; the sender's `default` action; the sender's window by pid; a window showing the source (exact class, then for a site a browser window whose title names it); the site itself; the first link in the text; `omarchy-hyprland-focus-app` by app name. A sender answers its action by raising a window, which Hyprland only marks urgent, since the click landed on the shell and the sender has no input of its own to show for it; a window of the sender's (by pid or, if no window has that pid, by source, app name or an exact match between the window class and `desktop-entry`) that goes urgent within three seconds of an action is focused.
 
 ## Persistence
 
@@ -85,7 +85,7 @@ Three kinds of notification get through Do Not Disturb and fullscreen silencing:
 - urgency critical *and* `app_name` = `notify-send`: bare-CLI emergency alerts. Critical alone is not enough, because chat apps use it to force visibility under their own app name.
 - a detected verification code: it was asked for a moment ago and expires in minutes.
 
-Silenced notifications are recorded in history, so `showHistory` can put them back on screen. Ephemeral ones (the `transient` hint, or `app_name` `notify-send`/`omarchy-action`) are dropped.
+Silenced notifications are recorded in history, so `showHistory` can put them back on screen. One with a default action that expired or was held back stays open at its sender while it is among the six a replay shows, so clicking the replayed card still runs that action. Resident and progress notifications are not kept open. After a shell restart that link is gone, and the click only finds a window. Ephemeral ones (the `transient` hint, or `app_name` `notify-send`/`omarchy-action`) are dropped.
 
 ## Appearance
 
