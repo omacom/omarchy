@@ -19,7 +19,7 @@ clean_scale() {
       k = int(scale * 120 + 0.5)
       if (k > g) k = g
       while (g % k != 0) k++
-      printf "%g\n", k / 120
+      printf "%.12g\n", k / 120
     }'
 }
 
@@ -84,7 +84,7 @@ if [[ -z $mode ]]; then
   exit 1
 fi
 
-old_scale=$(jq -r '.scale' <<<"$monitor_info")
+old_scale=$(jq -L "$OMARCHY_PATH/default/hypr" -er 'include "monitor-scale"; monitor_scale' <<<"$monitor_info") || exit 1
 old_size=$(jq -r '"\(.width)x\(.height)"' <<<"$monitor_info")
 scale=$(clean_scale "$old_scale" "${size%x*}" "${size#*x}")
 

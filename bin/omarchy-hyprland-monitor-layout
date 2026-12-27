@@ -14,7 +14,10 @@ usage() {
   echo "       omarchy-hyprland-monitor-layout --resized NAME OLD_SIZE OLD_SCALE NEW_SIZE NEW_SCALE [MODE [TRANSFORM]]"
 }
 
-monitors_json=$(hyprctl monitors -j)
+monitors_json=$(hyprctl monitors -j | jq -L "$OMARCHY_PATH/default/hypr" '
+  include "monitor-scale";
+  map(.scale = monitor_scale)
+') || exit 1
 resized_name=""
 resized_scale=""
 resized_mode=""
@@ -121,7 +124,12 @@ for arg in "$@"; do
   fi
 done
 
-hyprctl eval "$expr" >/dev/null
+# A Lua error can come back as a successful IPC request. Save only after
+# Hyprland accepted the entire layout.
+if ! response=$(hyprctl eval "$expr") || [[ $response != "ok" ]]; then
+  echo "Could not apply monitor layout: $response" >&2
+  exit 1
+fi
 
 for i in "${!names[@]}"; do
   # The resized monitor saves the scale it was given, not one read back from
@@ -131,5 +139,5 @@ for i in "${!names[@]}"; do
   else
     scale=$(jq -r --arg name "${names[i]}" '.[] | select(.name == $name) | .scale' <<<"$monitors_json")
   fi
-  omarchy-hyprland-monitor-persist "${names[i]}" "$scale" "" "${positions[i]}"
+  omarchy-hyprland-monitor-persist "${names[i]}" "$scale" "" "${positions[i]}" || exit 1
 done

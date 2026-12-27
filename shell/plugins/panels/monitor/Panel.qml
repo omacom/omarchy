@@ -31,6 +31,8 @@ Panel {
   // Omarchy's mirror toggle is on, so Extend can turn it back off.
   property bool mirrorManaged: false
   property string monitorScale: ""
+  property string scaleError: ""
+  property string scaleErrorMonitor: ""
   property string displaysJson: ""
   property var displays: []
 
@@ -57,12 +59,13 @@ Panel {
   //                  external one to mirror it on.
   //   "layout"     - the arrangement of the displays; ctrl+h/j/k/l places
   //                  the shown one left of, below, above or right of the rest.
-  // Every section is one row: j/k steps between them, h/l moves a slider or
+  // j/k steps between rows, including the scale grid. h/l moves a slider or
   // walks a row of pills, identical to bluetooth's header. r opens the shown
   // display's rotate menu from anywhere, which j/k and Enter then walk.
   // Mouse hover on a target updates root state via the components' `hovered`
   // signal so keyboard cursor and pointer share one highlight.
-  readonly property var scalePresets: ["1", "1.25", "1.5", "2", "3", "4"]
+  readonly property int scaleColumns: 3
+  readonly property var scalePresets: ["0.75", "0.8", String(5 / 6), "1", "1.25", "1.5", "2", "3", "4"]
   // One entry per display that's on, in Hyprland's order, with the scales its
   // mode can reach and the resolutions it offers. Brightness stays out of it,
   // in brightnessLevels, so a slider moving doesn't rebuild the picker.
@@ -83,6 +86,8 @@ Panel {
         width: display.width,
         height: display.height,
         current: display.width + "x" + display.height,
+        scale: display.scale,
+        transform: display.transform,
         scales: scales,
         scaleIndex: Model.matchingScaleIndex(scales, display.scale, display.width, display.height),
         resolutions: resolutions.length > 1 ? resolutions : [],
@@ -275,11 +280,20 @@ Panel {
   function moveCursor(delta) {
     var sections = visibleSections
     if (!sections || sections.length === 0) return
+    if (focusSection === "scale") {
+      var count = sectionCount("scale")
+      var row = Math.floor(selectedIndex / scaleColumns) + delta
+      if (row >= 0 && row * scaleColumns < count) {
+        selectedIndex = Math.min(count - 1, selectedIndex + delta * scaleColumns)
+        return
+      }
+    }
     var sIdx = sections.indexOf(focusSection)
     var next = sIdx < 0 ? 0 : Math.max(0, Math.min(sections.length - 1, sIdx + delta))
     if (next === sIdx) return
     focusSection = sections[next]
-    selectedIndex = sectionFirstIndex(focusSection)
+    selectedIndex = focusSection === "scale" && delta < 0
+      ? sectionCount("scale") - 1 : sectionFirstIndex(focusSection)
   }
 
   // h/l: a slider moves, the picker shows the next display and a row of pills
@@ -468,7 +482,7 @@ Panel {
   // from a state read that started after everything before it landed.
   property var queuedActions: []
   property bool awaitingFreshState: false
-  readonly property bool actionBusy: actionProc.running || queuedActions.length > 0 || awaitingFreshState
+  readonly property bool actionBusy: actionProc.running || actionProc.collecting || queuedActions.length > 0 || awaitingFreshState
   // Finished commands, and how many had finished when the running state read
   // started, so a read already under way when a command ended isn't fresh.
   property int actionsDone: 0
@@ -485,7 +499,7 @@ Panel {
   }
 
   function runNextAction() {
-    if (actionProc.running || awaitingFreshState) return
+    if (actionProc.running || actionProc.collecting || awaitingFreshState) return
     if (queuedActions.length === 0) {
       // A read already under way started before this command landed.
       if (stateProc.running) rereadState = true
@@ -518,6 +532,12 @@ Panel {
     } else {
       runNextAction()
     }
+  }
+
+  function desktopSize(previewScale) {
+    if (!current) return ""
+    var rect = Model.logicalRect(current, previewScale)
+    return Commons.I18n.formatNumber(rect.w) + "×" + Commons.I18n.formatNumber(rect.h)
   }
 
   function setScale(name, scale) {
@@ -671,6 +691,7 @@ Panel {
     if (opened) {
       refresh()
       selectedName = ""
+      scaleError = ""
       focusSection = landingSection()
       selectedIndex = sectionFirstIndex(focusSection)
       cursorActive = false
@@ -776,9 +797,35 @@ Panel {
   Process {
     id: actionProc
     stdout: StdioCollector { waitForEnd: true }
-    // The next one starts a turn later, not from inside this change.
-    onRunningChanged: {
-      if (running) return
+    // The exit status and stderr can arrive in either order. Keep the
+    // command in the queue until both belong to this invocation.
+    property bool collecting: false
+    property var failed: null
+    property var errorText: null
+    onStarted: {
+      collecting = true
+      failed = null
+      errorText = null
+      if (command[0] === "omarchy-hyprland-monitor-scaling") root.scaleError = ""
+    }
+    stderr: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        actionProc.errorText = text.trim()
+        actionProc.finish()
+      }
+    }
+    onExited: function(exitCode, exitStatus) {
+      failed = exitCode !== 0 || exitStatus !== 0
+      finish()
+    }
+    function finish() {
+      if (failed === null || errorText === null) return
+      if (failed && command[0] === "omarchy-hyprland-monitor-scaling") {
+        root.scaleErrorMonitor = command[2]
+        root.scaleError = errorText || Commons.I18n.t("monitor.scaleFailed")
+      }
+      collecting = false
       root.actionsDone++
       Qt.callLater(root.runNextAction)
     }
@@ -1163,16 +1210,33 @@ Panel {
             spacing: Style.space(6) + panelColumn.sliderInset
             bottomPadding: panelColumn.sliderInset
 
-            PanelSectionHeader {
-              text: Commons.I18n.t("monitor.scale")
-              foreground: root.bar.foreground
-              fontFamily: root.bar.fontFamily
+            Item {
+              width: parent.width
+              implicitHeight: Math.max(scaleHeader.implicitHeight, desktop.implicitHeight)
+
+              PanelSectionHeader {
+                id: scaleHeader
+                text: Commons.I18n.t("monitor.scale")
+                foreground: root.bar.foreground
+                fontFamily: root.bar.fontFamily
+                anchors.verticalCenter: parent.verticalCenter
+              }
+
+              PanelSectionHeader {
+                id: desktop
+                text: root.desktopSize()
+                foreground: root.bar.foreground
+                fontFamily: root.bar.fontFamily
+                anchors.right: parent.right
+                anchors.rightMargin: Style.space(6)
+                anchors.verticalCenter: parent.verticalCenter
+              }
             }
 
             Grid {
               id: scaleGrid
               width: parent.width
-              columns: Math.max(1, root.current ? root.current.scales.length : 1)
+              columns: Math.max(1, Math.min(root.scaleColumns, root.sectionCount("scale")))
               spacing: Style.spacing.xs
 
               readonly property real cellWidth: (width - spacing * (columns - 1)) / columns
@@ -1189,6 +1253,17 @@ Panel {
                   width: scaleGrid.cellWidth
                 }
               }
+            }
+
+            Text {
+              visible: root.scaleError !== "" && root.current !== null && root.current.name === root.scaleErrorMonitor
+              width: parent.width
+              textFormat: Text.PlainText
+              text: root.scaleError
+              wrapMode: Text.Wrap
+              color: root.bar.foreground
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.caption
             }
           }
 
@@ -1468,7 +1543,9 @@ Panel {
     required property string scaleValue
     required property int scaleIndex
 
-    text: root.current ? Commons.I18n.formatNumber(Model.cleanScale(scaleValue, root.current.width, root.current.height)) + "x" : ""
+    readonly property real effectiveScale: root.current ? Number(Model.cleanScale(scaleValue, root.current.width, root.current.height)) : 0
+    text: Commons.I18n.formatNumber(Math.round(effectiveScale * 1000) / 1000) + "x"
+    tooltipText: root.desktopSize(effectiveScale)
     fontSize: Style.font.caption
     foreground: root.bar.foreground
     fontFamily: root.bar.fontFamily

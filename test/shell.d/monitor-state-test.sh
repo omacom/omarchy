@@ -85,6 +85,15 @@ clamshell='[
   { "name": "DP-1", "mirrorOf": "none", "disabled": false, "focused": true, "width": 2560, "height": 1440 }
 ]'
 
+monitor_state '[
+  {"name":"DP-1","width":1920,"height":1080,"scale":1.33},
+  {"name":"DP-2","width":1792,"height":1008,"scale":0.88},
+  {"name":"DP-3","width":1920,"height":1080,"scale":0.83}
+]'
+jq -e 'map(.width / .scale | round) == [1440, 2048, 2304]' <<<"${state_lines[7]}" >/dev/null ||
+  fail "rounded monitor scales give the wrong logical desktop sizes"
+pass "monitor state recovers custom and preset scales from rounded reports"
+
 monitor_state "$extended"
 assert_line_count "monitor state answers every line while extended"
 assert_line 0 42 "monitor state reports brightness"

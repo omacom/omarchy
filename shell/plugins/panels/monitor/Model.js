@@ -28,9 +28,10 @@ function cleanScale(scale, width, height) {
 
   var divisor = gcd(Math.round(modeWidth * 120), Math.round(modeHeight * 120))
   var scaleUnits = Math.round(requested * 120)
+  if (scaleUnits < 1) return ""
   if (scaleUnits > divisor) scaleUnits = divisor
   while (divisor % scaleUnits !== 0) scaleUnits++
-  return normalizeScale(scaleUnits / 120)
+  return String(scaleUnits / 120)
 }
 
 function matchingScaleIndex(scales, currentScale, width, height) {
@@ -41,7 +42,7 @@ function matchingScaleIndex(scales, currentScale, width, height) {
   var bestDistance = Infinity
   var normalizedCurrent = normalizeScale(current)
   for (var i = 0; i < scales.length; i++) {
-    if (cleanScale(scales[i], width, height) !== normalizedCurrent) continue
+    if (normalizeScale(cleanScale(scales[i], width, height)) !== normalizedCurrent) continue
 
     var distance = Math.abs(Number(scales[i]) - current)
     if (distance < bestDistance) {
@@ -167,8 +168,8 @@ function refreshOptions(availableModes, width, height) {
 
 // A display's footprint in the layout: its mode divided by its scale, turned on
 // its side when it's rotated a quarter turn.
-function logicalRect(display) {
-  var scale = Number(display.scale) || 1
+function logicalRect(display, previewScale) {
+  var scale = Number(previewScale) || Number(display.scale) || 1
   var w = Math.round(Number(display.width) / scale)
   var h = Math.round(Number(display.height) / scale)
   if (Number(display.transform) % 2 === 1) {
