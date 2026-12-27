@@ -167,11 +167,10 @@ for manifest in "$target"/cmd/*/Cargo.toml; do
     fallback=$(packaged_core_path "$name")
     if [[ -n $fallback ]]; then
       echo "Warning: couldn't build ${name}-core, which takes Rust/Cargo. Falling back to $fallback." >&2
-      fallback_cores+=("$name")
     else
-      echo "Error: couldn't build ${name}-core (requires Rust/Cargo) and no packaged ${name}-core is installed." >&2
-      exit 1
+      echo "Warning: couldn't build ${name}-core (requires Rust/Cargo) and no packaged ${name}-core is installed; continuing with runtime fallback." >&2
     fi
+    fallback_cores+=("$name")
   fi
 done
 
@@ -179,7 +178,7 @@ for name in "${built_cores[@]}"; do
   mv -f -- "$staged_cores/${name}-core" "$target/bin/${name}-core"
 done
 for name in "${fallback_cores[@]}"; do
-  rm -f -- "$target/bin/${name}-core"
+  rm -f -- "$target/bin/${name}-core" "$target/cmd/${name}/build/${name}-core"
 done
 
 {

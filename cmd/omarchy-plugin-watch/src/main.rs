@@ -407,6 +407,16 @@ fn run_watch(root: &OsStr) -> io::Result<()> {
     let root_wd = add_watch_recursive(inotify.raw(), root_bytes, &mut watches, true)?
         .ok_or_else(|| io::Error::other("failed to watch root directory"))?;
 
+    if env::var_os("OMARCHY_PLUGIN_WATCH_READY_LINE").as_deref() == Some(OsStr::new("1")) {
+        let mut stderr = io::stderr().lock();
+        if let Err(err) = writeln!(stderr, "READY").and_then(|()| stderr.flush()) {
+            if err.kind() == io::ErrorKind::BrokenPipe {
+                return Ok(());
+            }
+            return Err(err);
+        }
+    }
+
     #[repr(C, align(4))]
     struct EventBuf([u8; 16384]);
     let mut buf = EventBuf([0u8; 16384]);

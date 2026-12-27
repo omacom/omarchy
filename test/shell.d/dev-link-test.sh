@@ -276,15 +276,38 @@ run_dev link "$rust_checkout" --no-reboot >/dev/null
   fail "dev link installs the newly built Rust core"
 pass "dev link builds the checkout's Rust cores"
 
-# When the Rust rebuild fails and a packaged fallback exists on PATH, drop the stale core and warn.
+# When the Rust rebuild fails and a packaged fallback exists on PATH, drop stale cores and warn.
+mkdir -p "$rust_checkout/cmd/omarchy-plugin-watch/build"
+touch "$rust_checkout/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core"
 printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
 : >"$log_file"
 PATH="$test_tmp/sys-bin-with-core:$PATH" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" \
   run_dev link "$rust_checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-fallback.err"
 [[ ! -e $rust_checkout/bin/omarchy-plugin-watch-core ]] || fail "a failed Rust rebuild leaves a stale core ahead of the packaged one"
+[[ ! -e $rust_checkout/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core ]] || fail "a failed Rust rebuild leaves a stale build core"
 grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-plugin-watch-core" "$test_tmp/rust-fallback.err" >/dev/null ||
   fail "dev link warns when falling back to packaged Rust core" "$(cat "$test_tmp/rust-fallback.err")"
 pass "dev link drops a stale Rust core and falls back to the packaged core on PATH"
+
+# When Cargo is missing/failing and no packaged Rust core exists, warn, drop any stale cores,
+# and still complete dev link so runtime fallback (Perl/inotifywait) works cleanly.
+printf '#!/bin/bash\necho stale\n' >"$rust_checkout/bin/omarchy-plugin-watch-core"
+chmod +x "$rust_checkout/bin/omarchy-plugin-watch-core"
+mkdir -p "$rust_checkout/cmd/omarchy-plugin-watch/build"
+printf '#!/bin/bash\necho stale-build\n' >"$rust_checkout/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core"
+chmod +x "$rust_checkout/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core"
+: >"$log_file"
+OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" \
+  run_dev link "$rust_checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-nofallback.err"
+[[ ! -e $rust_checkout/bin/omarchy-plugin-watch-core ]] ||
+  fail "dev link drops stale bin Rust core when Cargo fails without packaged fallback"
+[[ ! -e $rust_checkout/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core ]] ||
+  fail "dev link drops stale build Rust core when Cargo fails without packaged fallback"
+grep -F "Warning: couldn't build omarchy-plugin-watch-core" "$test_tmp/rust-nofallback.err" >/dev/null ||
+  fail "dev link warns when Rust core build fails without packaged fallback" "$(cat "$test_tmp/rust-nofallback.err")"
+grep -q 'sudo' "$log_file" ||
+  fail "dev link still completes when Rust core build fails without packaged fallback" "$(cat "$log_file")"
+pass "dev link warns, drops stale Rust cores, and succeeds when Cargo is unavailable"
 
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
