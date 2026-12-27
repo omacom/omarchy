@@ -201,13 +201,17 @@ class _Parts(html.parser.HTMLParser):
       self.feed(text)
       return
     text = re.sub(r"\*\*|^#+ ", "", text, flags=re.M)
-    self.lines, after = text.split("\n"), 0
+    self.lines, after, implied = text.split("\n"), 0, []
     for link in re.finditer(r"\[([^\]]+)\]\((https?://[^\s<>)]+)\)|https?://[^\s<>]+", text):
       href = link[2] or link[0].rstrip(".,;:!?)'\"")
       # A bare address is said what it is for by its own line, or else by the paragraph before it.
       before, _, line = text[after:link.start()].rstrip(" <(").rpartition("\n")
-      self.links.append([href, link[1] or (before.rstrip().split("\n\n")[-1] if LEADS.fullmatch(line.lstrip()) else line) + " " + href])
+      if not link[1] and LEADS.fullmatch(line.lstrip()):
+        implied.append([href, before.rstrip().split("\n\n")[-1] + " " + href])
+      else:
+        self.links.append([href, link[1] or line + " " + href])
       after = link.end()
+    self.links.extend(implied)  # Prefer a link that says what it does.
 
   def handle_starttag(self, tag, attrs):
     if tag in ("style", "script", "title"):
