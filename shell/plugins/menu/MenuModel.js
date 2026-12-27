@@ -538,7 +538,7 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
         && !(labelWords.some(function(word) { return word.indexOf(term) === 0 })
           && removeText.indexOf(" " + term + " ") < 0)
       return literal
-        || (term.length >= 2 && abbreviation && spelled.charAt(0) === term.charAt(0) && termPrefixesWord(spelled, padded(removeOwnText)))
+        || (term.length >= 3 && abbreviation && spelled.charAt(0) === term.charAt(0) && termPrefixesWord(spelled, padded(removeOwnText)))
     })
     if (entry.parent !== "remove" && !namesRemove) return false
     // Rows right under Remove are exempt above, but the same tail-spelling
