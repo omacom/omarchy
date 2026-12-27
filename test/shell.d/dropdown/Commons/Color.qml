@@ -8,6 +8,7 @@ QtObject {
   property color background: "#222222"
   property color accent: "#88bbff"
   property color urgent: "#ff5555"
+  function dimPopupText(foreground, factor) { return Qt.darker(foreground, factor) }
   property QtObject popups: QtObject {
     property color text: "#eeeeee"
     property color background: "#222222"
