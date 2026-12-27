@@ -1107,6 +1107,12 @@ pass "refresh saves who each home is signed in as now"
   [[ $(jq -r '.[0].accountId' <<<"$recovered") == pending ]] ||
     fail "registration retries a saved sign-in without another browser login" "$recovered"
 
+  pending=$(omarchy-agent-account-state begin claude "Interrupted")
+  echo '{"claudeAiOauth":{"accessToken":"interrupted|interrupted@example.com"}}' >"$pending/.credentials.json"
+  "$ROOT/bin/omarchy-agent-usage-update" claude
+  jq -e 'any(.accounts[]; .email == "interrupted@example.com")' "$XDG_STATE_HOME/omarchy/agents/usage/claude.json" >/dev/null ||
+    fail "the refresh that recovers a Claude sign-in includes it in the panel"
+
   expired=$(omarchy-agent-account-state begin claude "Expired")
   echo '{"claudeAiOauth":{"accessToken":"expired|expired@example.com","expiresAt":1}}' >"$expired/.credentials.json"
   OMARCHY_TEST_LOGIN_UUID=fresh OMARCHY_TEST_LOGIN_EMAIL=fresh@example.com \

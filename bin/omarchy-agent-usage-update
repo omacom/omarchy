@@ -47,6 +47,11 @@ wanted() {
 collect() {
   local collector="$1" agent="$2"
   local record tmp
+  # Recover pending logins before reading them, without making other collectors wait for Claude.
+  if [[ $agent == "claude" && -d $accounts_dir ]]; then
+    "$OMARCHY_PATH/bin/omarchy-agent-account-state" refresh claude
+  fi
+
   # Two collectors still compete with a foreground using every thread, so each
   # takes only spare CPU and disk time. The alert below holds a lock, so not it.
   chrt --idle -p 0 $BASHPID 2>/dev/null
@@ -94,11 +99,6 @@ status=0
 for pid in "${pids[@]}"; do
   wait "$pid" || status=1
 done
-
-# Let the collectors start without waiting on Claude's OAuth profile service.
-if wanted claude && [[ -d $accounts_dir ]]; then
-  "$OMARCHY_PATH/bin/omarchy-agent-account-state" refresh claude
-fi
 
 # Fresh limits are when an account near a limit gets announced.
 for agent in claude codex grok agy; do
