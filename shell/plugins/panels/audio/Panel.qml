@@ -7,7 +7,6 @@ import Quickshell.Services.Pipewire
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
-import "../../../Commons/AudioNodesModel.js" as AudioModel
 import "Model.js" as Model
 
 Panel {
@@ -237,7 +236,7 @@ Panel {
   // switch would offer "Unmute" and turn a muted microphone live instead of
   // muting the speakers.
   readonly property bool canChangeOutput: hasOutput && !!PulseAudio.defaultSink && volumeSinkName === volumeSink.name
-    && (!resolvingVolumeSink || volumeSinkName === String(PulseAudio.defaultSink.name) || !!AudioModel.pickVolumeTarget(PulseAudio.defaultSink))
+    && (!resolvingVolumeSink || volumeSinkName === PulseAudio.defaultSink.name)
   readonly property bool hasInput: !!(source && source.audio) || (inputViaWpctl && UntypedInput.known)
   // The switch and its hint must agree on whether a click will unmute the microphone.
   readonly property bool heroSwitchMutes: (canChangeOutput && !outputMuted) || (hasInput && !inputMuted)

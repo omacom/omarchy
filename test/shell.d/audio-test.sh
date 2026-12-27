@@ -410,7 +410,7 @@ assertEqual(
   'the panel shows the display sink, not the cached default'
 )
 const panel = read('shell/plugins/panels/audio/Panel.qml')
-const canChange = new Function('hasOutput', 'PulseAudio', 'volumeSinkName', 'volumeSink', 'resolvingVolumeSink', 'AudioModel',
+const canChange = new Function('hasOutput', 'PulseAudio', 'volumeSinkName', 'volumeSink', 'resolvingVolumeSink',
   'return (' + panel.match(/readonly property bool canChangeOutput: ([\s\S]*?)\n  readonly property bool hasInput/)[1] + ')')
 const setVolume = new Function('v', 'volumeSink', 'outputVolume', 'canChangeOutput',
   panel.match(/function setOutputVolume\(v\) \{([\s\S]*?)\n  \}/)[1])
@@ -427,7 +427,7 @@ const changed = new Function('state', 'resolveVolumeSink',
 const shown = { name: earbuds.name, audio: { volume: 0.35, muted: false } }
 const state = { volumeSinkName: shown.name }
 const mic = { audio: { muted: false } }
-const writable = (sink, pending = false) => canChange(true, { defaultSink: sink }, state.volumeSinkName, shown, pending, nodes)
+const writable = (sink, pending = false) => canChange(true, { defaultSink: sink }, state.volumeSinkName, shown, pending)
 assert(!writable(dsp, true), 'a DSP reroute protects the previous physical output until the lookup returns')
 assert(writable(dsp), 'a DSP can control its resolved physical output')
 assert(writable(shown, true), 'an unrelated graph change cannot stall a hardware output')
@@ -436,15 +436,12 @@ assert(writable(shown, true), 'an unrelated graph change cannot stall a hardware
 // the lookup would switch a usable output off on every graph change (an app
 // starting or stopping, not just a switch): the master switch would then offer
 // "Unmute" and turn a muted microphone live instead of muting the speakers.
-const dspState = { name: dsp.name, audio: { volume: 0.5, muted: false } }
-assert(
-  canChange(true, { defaultSink: dsp }, dsp.name, dspState, true, nodes),
-  'a DSP that is its own resolved output keeps working while the lookup runs'
-)
-assert(
-  !canChange(true, { defaultSink: dsp }, shown.name, shown, true, nodes),
-  'a stale physical target still waits while a DSP lookup runs'
-)
+const dspState = { name: dsp.name, audio: { muted: false } }
+const dspWritable = canChange(true, { defaultSink: dsp }, dsp.name, dspState, true)
+assert(dspWritable, 'a DSP that is its own resolved output keeps working while the lookup runs')
+const mutedMic = { audio: { muted: true } }
+toggleAll(dspState, dspWritable, heroSwitch(dspWritable, dspState.audio.muted, true, mutedMic.audio.muted), true, false, true, mutedMic, true)
+assert(dspState.audio.muted && mutedMic.audio.muted, 'the master switch mutes the DSP without opening the microphone')
 toggleAll(shown, writable(null), true, true, false, true, mic, true)
 assert(mic.audio.muted && !shown.audio.muted, 'the master switch can mute input without touching the previous output')
 assertEqual(hint(heroSwitch(false, false, true, mic.audio.muted), true, { I18n: { t: key => key } }), 'audio.unmute',
