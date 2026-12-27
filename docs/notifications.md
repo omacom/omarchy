@@ -65,11 +65,11 @@ At startup one process makes the directory and those files; a symlink in place o
 Icons are resolved in the shell, the way the dock resolves its own, by each card (`Toast.qml`, with the names from `Icons.js`). The first that loads wins:
 
 1. The sender's image: an in-memory `image-data` picture (`image://qsimage/…`), or a local file named by the `image-path` hint.
-2. The icon theme (`Quickshell.iconPath`): for any card grouped by site (`web:`), including a nameless sender with a lifted hostname, the site's own names first (`app.slack.com`, then `slack`), then the app's icon hint (or its `desktop-entry` hint), source and name. An icon of your own under one of those names in `~/.local/share/icons/hicolor/` is found here, unless the active theme has its own by that name.
+2. Local icons. For a card grouped by site (`web:`), even with no app name, the shell tries the site's names first (`app.slack.com`, then `slack`). It then tries the app's icon hint (or its `desktop-entry` hint), source and name.
 3. The icon of a desktop entry matching the hint, source or app (`DesktopEntries.heuristicLookup`, falling back to an exact case-insensitive `Name=` match via `Icons.entryByName`). For a site, only the icon hint and app name are candidates. A nameless sender without a hint skips this step. A fuzzy match on a domain label would put Google Contacts on `mail.google.com`.
 4. The glyph an Omarchy sender asked for, else the first letter of the source.
 
-When Qt's themed lookup misses a name, the card also checks the app library's file index, which refreshes when desktop entries change. This picks up newly installed app icons without restarting the shell, including names whose earlier lookup failed. The index contains app and device icons across installed themes and `/usr/share/pixmaps`; it is checked only when the active theme misses. Copying an icon file alone does not trigger a rescan. A missing name still falls through to the glyph or letter.
+For each icon name, an icon indexed under the user's icons directory (normally `~/.local/share/icons/`) takes precedence. Next comes the active theme (`Quickshell.iconPath`), then any remaining match in the app library's index of app and device icons across installed themes and `/usr/share/pixmaps`. The index refreshes when desktop entries change. Copying an icon file alone does not trigger a rescan.
 
 An icon named `*-symbolic`, or a file under a `symbolic/` directory, is a one-colour mark and is tinted with the theme's text colour.
 
