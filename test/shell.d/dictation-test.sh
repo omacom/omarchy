@@ -346,22 +346,39 @@ pass "Alt + Space toggles dictation and Right Alt records while held, once a bac
 printf 'some-backend\n' > "$config"
 push_to_talk() {
   printf 'XKBLAYOUT=%s\nXKBVARIANT=%s\n' "$1" "${2:-}" > "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
-  lua - <<'LUA'
+  KB_OPTIONS="${3:-}" lua - <<'LUA'
 local root = os.getenv("ROOT")
 package.path = root .. "/?.lua;" .. package.path
+local input, reload, holds = nil, nil, {}
+hl = {
+  config = function(config) input = config.input end,
+  get_config = function(key) return input[key:match("input%.(.+)")] end,
+  on = function(event, callback) if event == "config.reloaded" then reload = callback end end,
+}
 o = {
+  window = function() end,
   tiny = function() return false end,
   cmd_missing = function() return false end,
   bind = function() end,
   bind_hold = function(keys, _, _, _, _, options)
     local alone = options.long_press and options.non_consuming
-    print(keys .. (alone and " hold" or ""))
+    local index = #holds + 1
+    holds[index] = keys .. (alone and " hold" or "")
+    return { remove = function() holds[index] = false end }, { remove = function() end }
   end,
 }
 dofile(root .. "/default/hypr/bindings/dictation.lua")
+require("default.hypr.input")
+if os.getenv("KB_OPTIONS") ~= "" then input.kb_options = os.getenv("KB_OPTIONS") end
+if reload then reload() end
+for _, key in ipairs(holds) do
+  if key then print(key) end
+end
 LUA
 }
 [[ $(push_to_talk us) == "code:108" ]] || fail "US keeps the instant Right Alt hold" "$(push_to_talk us)"
+[[ $(push_to_talk us "" compose:ralt) == "ALT + Alt_R" ]] || fail "Right Alt as Compose stays available to applications"
+[[ $(push_to_talk us "" omarchy:shift_caps_compose,altwin:swap_alt_win) == "ALT + Alt_R" ]] || fail "dictation follows Alt when Super and Alt swap"
 [[ $(push_to_talk dk) == "code:108 hold" ]] || fail "a leading AltGr layout holds AltGr alone to dictate" "$(push_to_talk dk)"
 [[ $(push_to_talk us,se) == "code:108 hold" ]] || fail "AltGr behind US keeps typing @" "$(push_to_talk us,se)"
 [[ $(push_to_talk us intl) == "code:108 hold" ]] || fail "US International keeps AltGr for typing" "$(push_to_talk us intl)"

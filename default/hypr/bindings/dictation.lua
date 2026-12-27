@@ -32,21 +32,36 @@ end
 
 if o.dictation_installed() then
   o.bind("ALT + SPACE", "Toggle dictation", "omarchy-dictation toggle")
+  local keyboard = require("default.hypr.keyboard")
+  local altgr, reassigned = keyboard.right_alt_roles()
+  local hold = { ignore_mods = true, long_press = altgr, non_consuming = altgr }
+
+  local function bind(key)
+    return o.bind_hold(key, "Start dictation (push-to-talk)", "omarchy-dictation start", "Stop dictation (push-to-talk)", "omarchy-dictation stop", hold)
+  end
+
+  local function bind_symbols()
+    bind("ALT + Alt_R")
+    if altgr then bind("ISO_Level3_Shift") end
+  end
+
   -- Hyprland 0.57 can miss the Right Alt keysym while another key is held.
-  -- Keep keysym matching where a layout assigns Right Alt another role.
-  local altgr, reassigned = require("default.hypr.keyboard").right_alt_roles()
-  local keys = { reassigned and "ALT + Alt_R" or "code:108" }
-  local hold = { ignore_mods = true }
-
-  -- AltGr records only once held alone and leaves typing chords to apps.
-  if altgr then
-    hold.long_press, hold.non_consuming = true, true
-    if reassigned then
-      table.insert(keys, "ISO_Level3_Shift")
-    end
+  if reassigned then
+    bind_symbols()
+    return
   end
 
-  for _, key in ipairs(keys) do
-    o.bind_hold(key, "Start dictation (push-to-talk)", "omarchy-dictation start", "Stop dictation (push-to-talk)", "omarchy-dictation stop", hold)
-  end
+  local press, release = bind("code:108")
+  if not press then return end
+
+  -- Personal input.lua loads later and can turn Right Alt into Compose or Super.
+  -- Only replace our own pair if the user hasn't already unbound it.
+  hl.on("config.reloaded", function()
+    if keyboard.uses_default_keymap() then return end
+    if tostring(press) == "HL.Keybind(expired)" or tostring(release) == "HL.Keybind(expired)" then return end
+
+    press:remove()
+    release:remove()
+    bind_symbols()
+  end)
 end

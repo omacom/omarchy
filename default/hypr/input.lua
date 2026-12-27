@@ -77,6 +77,13 @@ if not kb_options:find("grp:alts_toggle", 1, true) then
   end
 end
 
+-- Dictation can bind a physical key only while these defaults still apply.
+function keyboard.uses_default_keymap()
+  return hl.get_config("input.kb_layout") == kb_layout
+    and hl.get_config("input.kb_variant") == kb_variant
+    and hl.get_config("input.kb_options") == kb_options
+end
+
 hl.config({
   input = {
     kb_layout = kb_layout,
