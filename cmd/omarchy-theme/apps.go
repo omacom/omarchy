@@ -913,28 +913,29 @@ func cmdSetSplash(_ []string, cio cmdIO) error {
 	// ESP, so the writer below runs and copies it there.
 	var pictureErr error
 	for _, screen := range []string{"unlock", "shutdown"} {
-		// Decoding a theme's image is not for root.
-		if os.Geteuid() == 0 {
-			break
-		}
 		setPicture := func(args ...string) error {
-			return runOrSelf("omarchy-theme-set-splash-picture", append([]string{screen}, args...), cmdSetSplashPicture, cio)
+			return cmdSetSplashPicture(append([]string{screen}, args...), cmdIO{stdin: strings.NewReader(""), stderr: cio.stderr})
 		}
 		shownOn := "black"
 		if screen == "unlock" {
 			shownOn = "#" + bg
 		}
 		image := filepath.Join(currentThemeDir(), "splash", screen+".png")
-		if isRegularFile(image) {
+		// Root decodes no theme's image, so its own themes show none.
+		if os.Geteuid() != 0 && isRegularFile(image) {
 			err := setPicture(image, shownOn)
 			if err == nil {
 				continue
 			}
 			fmt.Fprintf(cio.stderr, "omarchy-theme-set-splash: cannot show %s: %v\n", image, err)
+			pictureErr = err
 		}
 		last := filepath.Join(filepath.Dir(systemCopy), screen+"-picture")
 		if isRegularFile(last) || isRegularFile(last+".png") {
-			pictureErr = cmp.Or(setPicture(), pictureErr)
+			if err := setPicture(); err != nil {
+				fmt.Fprintf(cio.stderr, "omarchy-theme-set-splash: cannot take the last %s picture away: %v\n", screen, err)
+				pictureErr = err
+			}
 		}
 	}
 
@@ -1002,7 +1003,11 @@ func cmdSetSplashPicture(args []string, cio cmdIO) error {
 		// the colors say so, and the next theme change tries again.
 		const pending = "# The boot splash may not have the unlock picture yet.\n"
 		colors := filepath.Join(systemDir, "colors")
-		if data, err := os.ReadFile(colors); err == nil && !bytes.Contains(data, []byte(pending)) {
+		data, err := os.ReadFile(colors)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if err == nil && !bytes.Contains(data, []byte(pending)) {
 			if err := atomicWriteFile(colors, append(data, pending...), 0o644, true); err != nil {
 				return err
 			}
@@ -1072,8 +1077,9 @@ func splashPictureGrid(path, background string) ([]byte, error) {
 }
 
 // splashPicturePNG checks a grid and draws it. The shutdown picture is enlarged
-// in whole steps, as Plymouth shows it at its own size. The other screens
-// enlarge theirs themselves.
+// in whole steps, as Plymouth shows it at its own size, or twice that on a dense
+// display, where 540 lines still fit 1080. The other screens enlarge theirs
+// themselves.
 func splashPicturePNG(grid []byte, enlarge bool) ([]byte, error) {
 	bad := errors.New("not a picture")
 	if len(grid) <= splashPictureHeader {
@@ -1086,7 +1092,7 @@ func splashPicturePNG(grid []byte, enlarge bool) ([]byte, error) {
 	}
 	step := 1
 	if enlarge {
-		step = min(960/width, 600/height)
+		step = min(960/width, 540/height)
 	}
 	var raw []byte
 	for line := range slices.Chunk(pixels, width) {
@@ -1246,10 +1252,11 @@ func cmdSetSplashColors(args []string, cio cmdIO) error {
 	}
 	const limineConf = "/etc/default/limine"
 	// The unlock screen's picture, which omarchy-theme-set-splash-picture checked
-	// and left here, or none.
+	// and left here, or none. One that can't be read stops here, with the ESP and
+	// the saved colors as they were.
 	picture, err := os.ReadFile(filepath.Join(systemDir, "unlock-picture"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		failed = true
+		return fmt.Errorf("omarchy-theme-set-splash-colors: %w", err)
 	}
 	if !writeESPCredentials(backends, limineConf, credential, colorsText, picture, rootCmd, cio.stderr) {
 		failed = true

@@ -21,6 +21,34 @@ printf 'not an image' >"$test_tmp/bad.png"
 ! PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/bad.png" black 2>/dev/null || fail "what isn't a PNG is refused"
 pass "an image becomes a small grid of colors"
 
+# What a theme without a picture has to take away.
+theme="$test_tmp/home/.local/state/omarchy/current/theme"
+login="$test_tmp/last"
+mkdir -p "$theme/splash" "$login"
+printf 'background = "#1a1b26"\n' >"$theme/colors.toml"
+printf '#!/bin/bash\necho wheel\n' >"$test_tmp/bin/id"
+printf '#!/bin/bash\n' >"$test_tmp/bin/omarchy-theme-set-splash-colors"
+printf '#!/bin/bash\necho "${1##*/} $2 $(wc -c)" >>"%s/calls"\n[[ ! -e %s/broken ]]\n' "$test_tmp" "$test_tmp" >"$test_tmp/bin/sudo"
+chmod +x "$test_tmp/bin/"*
+set_splash() {
+  : >"$test_tmp/calls"
+  HOME="$test_tmp/home" OMARCHY_SPLASH_COLORS_PATH="$login/colors" PATH="$test_tmp/bin:$PATH" "$ROOT/bin/omarchy-theme-set-splash" 2>/dev/null
+}
+if (( EUID != 0 )); then
+  set_splash
+  [[ ! -s $test_tmp/calls ]] || fail "without pictures there is nothing to do"
+  touch "$login/unlock-picture"
+  set_splash
+  [[ $(<"$test_tmp/calls") == "omarchy-theme-set-splash-picture unlock 0" ]] || fail "a grid left without its PNG is taken away"
+  touch "$test_tmp/broken"
+  ! set_splash || fail "a picture that can't be taken away is reported"
+  rm "$test_tmp/broken"
+  cp "$test_tmp/bad.png" "$theme/splash/unlock.png"
+  ! set_splash || fail "a picture that can't be shown is reported"
+  [[ $(<"$test_tmp/calls") == "omarchy-theme-set-splash-picture unlock 0" ]] || fail "a picture that can't be shown takes the last one away"
+  pass "a theme without a picture that works takes the last one away, and says what failed"
+fi
+
 if ! unshare --user --map-root-user --mount true 2>/dev/null || [[ ! -d /var/lib/omarchy/login || ! -d /usr/local/bin ]]; then
   skip "unshare or /var/lib/omarchy/login unavailable; skipping the root half"
   exit
@@ -61,24 +89,3 @@ pass "the unlock picture is kept as a PNG and as the grid the boot splash reads"
 as_root unlock </dev/null
 [[ ! -e $test_tmp/login/unlock-picture.png && ! -e $test_tmp/login/unlock-picture ]] || fail "an empty grid takes both copies away"
 pass "an empty grid takes both copies of the unlock picture away"
-
-# The switch's half: what a theme without a picture has to take away.
-theme="$test_tmp/home/.local/state/omarchy/current/theme"
-mkdir -p "$theme"
-printf 'background = "#1a1b26"\n' >"$theme/colors.toml"
-printf '#!/bin/bash\necho wheel\n' >"$test_tmp/bin/id"
-printf '#!/bin/bash\necho "$*" >>"%s/calls"\n[[ ! -e %s/broken ]]\n' "$test_tmp" "$test_tmp" >"$test_tmp/bin/omarchy-theme-set-splash-picture"
-printf '#!/bin/bash\n' >"$test_tmp/bin/omarchy-theme-set-splash-colors"
-chmod +x "$test_tmp/bin/"*
-set_splash() {
-  : >"$test_tmp/calls"
-  HOME="$test_tmp/home" OMARCHY_SPLASH_COLORS_PATH="$test_tmp/login/colors" PATH="$test_tmp/bin:$PATH" "$ROOT/bin/omarchy-theme-set-splash"
-}
-set_splash
-[[ ! -s $test_tmp/calls ]] || fail "without pictures there is nothing to do"
-touch "$test_tmp/login/unlock-picture"
-set_splash
-[[ $(<"$test_tmp/calls") == "unlock" ]] || fail "a grid left without its PNG is taken away"
-touch "$test_tmp/broken"
-! set_splash || fail "a picture that can't be taken away is reported"
-pass "a theme without a picture takes the last one away, or says it couldn't"

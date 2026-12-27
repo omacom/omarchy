@@ -504,6 +504,7 @@ put_credential() {
     sync "$folder" 2>/dev/null || true
   else
     rm -f "$tmp"
+    return 1
   fi
 }
 
@@ -516,15 +517,18 @@ install_loader() {
   # Carry the saved boot splash colors and picture beside the boot images, where
   # systemd-stub reads credentials, so switching onto a different ESP than
   # Limine used keeps the theme's boot splash. Best-effort so a cosmetic copy
-  # never aborts installing the boot loader.
-  local login=/var/lib/omarchy/login
+  # never aborts installing the boot loader, and the next theme change retries.
+  local login=/var/lib/omarchy/login retry=""
   if [[ -f $login/colors ]]; then
-    grep -E '^(background|foreground|accent|error)=#[0-9a-f]{6}$' "$login/colors" | put_credential omarchy-splash.cred || true
+    grep -E '^(background|foreground|accent|error)=#[0-9a-f]{6}$' "$login/colors" | put_credential omarchy-splash.cred || retry=1
   fi
   if [[ -f $login/unlock-picture ]]; then
-    put_credential omarchy-splash-picture.cred <"$login/unlock-picture" || true
+    put_credential omarchy-splash-picture.cred <"$login/unlock-picture" || retry=1
   else
-    rm -f "$BOOT/loader/credentials/omarchy-splash-picture.cred" || true
+    rm -f "$BOOT/loader/credentials/omarchy-splash-picture.cred" || retry=1
+  fi
+  if [[ -n $retry && -f $login/colors ]]; then
+    echo "# The boot splash did not take these." >>"$login/colors" || true
   fi
 
   # kernel-install would publish UKIs of its own next to Omarchy's.
