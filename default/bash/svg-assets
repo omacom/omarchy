@@ -25,6 +25,11 @@ svg_asset_digest() (
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   cd -- "$1" || exit 1
   set -o pipefail
+  if [[ ${2:-} == "--stage" ]]; then
+    svg_assets \( -type f -o -type l \) -print0 |
+      tar -cf - --no-recursion --null -T - | tar -xf - -C "$3"
+    exit $?
+  fi
   stamp=$(svg_assets \( -type f -o -type l \) -printf '%D:%i:%s:%T@:%C@:%P\t%l\0' | LC_ALL=C sort -z | md5sum) || exit 1
   printf '%s\n' "${stamp%% *}"
 fi

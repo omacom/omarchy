@@ -112,21 +112,26 @@ render_templates = generated and os.path.isfile(path)
 if merge_svg or render_templates:
   stage = render_directory.name
   staged = os.path.join(stage, "backgrounds")
-  for folder in folders:
-    subprocess.run(["cp", "-rHT", "--reflink=auto", "--remove-destination", "--", folder, staged], check=True)
-  if merge_svg:
-    for name in files:
-      if name.lower().endswith(".svg"):
-        files[name] = os.path.join(staged, name)
-if render_templates:
-  # Use the exact palette selected above, including a Studio --mode override.
-  palette_dir = theme
-  if os.path.basename(path) == "theme.toml":
-    with open(os.path.join(stage, "colors.toml"), "w", encoding="utf-8") as palette:
-      palette.write(result.stdout)
-    palette_dir = stage
-  subprocess.run(["omarchy-theme-set-templates", "--backgrounds", palette_dir, stage], check=True)
-  files.update({name: os.path.join(staged, name) for name in generated})
+  helper = os.path.join(os.environ["OMARCHY_PATH"], "default/bash/svg-assets")
+  try:
+    os.mkdir(staged)
+    for folder in folders:
+      subprocess.run(["bash", helper, folder, "--stage", staged], check=True)
+    if merge_svg:
+      for name in files:
+        if name.lower().endswith(".svg"):
+          files[name] = os.path.join(staged, name)
+    if render_templates:
+      # Use the exact palette selected above, including a Studio --mode override.
+      palette_dir = theme
+      if os.path.basename(path) == "theme.toml":
+        with open(os.path.join(stage, "colors.toml"), "w", encoding="utf-8") as palette:
+          palette.write(result.stdout)
+        palette_dir = stage
+      subprocess.run(["omarchy-theme-set-templates", "--backgrounds", palette_dir, stage], check=True)
+      files.update({name: os.path.join(staged, name) for name in generated})
+  except (OSError, subprocess.CalledProcessError):
+    problems.append("could not prepare the theme's SVG wallpapers")
 images = sorted(name for name in files if name.lower().endswith((".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".svg")))
 if not images:
   problems.append("no backgrounds (besides omarchy.*) in backgrounds/")

@@ -798,6 +798,8 @@ SVG
   rm "$theme/backgrounds/photo.svg.tpl"
   mkdir "$theme/backgrounds/dark"
   cp "$theme/backgrounds/photo.svg" "$theme/backgrounds/dark/other.svg.tpl"
+  touch "$theme/backgrounds/tiles/notes.txt"
+  chmod 000 "$theme/backgrounds/tiles/notes.txt"
   output=$(OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" omarchy-agent-look-theme "$theme" --out "$test_tmp/preview.png") || fail "preview renders the mode template beside the finished image" "$output"
   [[ $output == *"backgrounds: 2 (other.svg, photo.svg)"* ]] || fail "preview misses a staged wallpaper" "$output"
   rm "$theme/backgrounds/dark/other.svg.tpl"
