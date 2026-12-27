@@ -83,14 +83,26 @@ Panel {
     setProfile(profiles[profileIndex])
   }
 
+  // Explicit QML snapshot of UPower.displayDevice properties so Qt subscribes
+  // directly to every device change signal rather than relying on JS traversal.
+  readonly property var deviceSnapshot: {
+    var d = UPower.displayDevice
+    if (!d) return null
+    return {
+      isPresent: d.isPresent,
+      percentage: d.percentage,
+      state: d.state,
+      changeRate: d.changeRate,
+      timeToFull: d.timeToFull
+    }
+  }
+
   function batteryIcon() {
-    var device = UPower.displayDevice
-    return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+    return Model.batteryIcon(root.deviceSnapshot, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
   }
 
   function modeLabel() {
-    var device = UPower.displayDevice
-    return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit)
+    return Model.modeLabel(root.deviceSnapshot, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit)
   }
 
   function profileIcon(name) {
@@ -107,8 +119,22 @@ Panel {
   }
   // Shared via omarchy.battery so all monitors — including freshly plugged-in
   // external displays — agree on charging vs. threshold state on the same frame.
+  // Fall back to local settle tracking when omarchy.battery is unavailable
+  // (e.g. disabled service or a cloned Power widget).
+  property bool _localChargeRateFresh: true
+  onDischargingChanged: {
+    if (batteryService && batteryService.chargeRateFresh !== undefined) return
+    _localChargeRateFresh = discharging
+    if (discharging) localChargeRateSettle.stop()
+    else localChargeRateSettle.restart()
+  }
+  Timer {
+    id: localChargeRateSettle
+    interval: 90000
+    onTriggered: root._localChargeRateFresh = true
+  }
   readonly property bool chargeRateFresh: batteryService && batteryService.chargeRateFresh !== undefined
-    ? batteryService.chargeRateFresh : true
+    ? batteryService.chargeRateFresh : _localChargeRateFresh
   onBatteryInfoChanged: {
     if (batteryInfo.limit_supported !== "1" && focusRow !== "profile") {
       focusRow = "profile"
@@ -117,8 +143,7 @@ Panel {
     }
   }
   readonly property bool chargeThresholdActive: {
-    var device = UPower.displayDevice
-    return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+    return Model.chargeThresholdActive(root.deviceSnapshot, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
   }
   readonly property bool batteryFull: fullyCharged || (!root.discharging && batteryFraction >= 1)
   readonly property bool batteryFlowIdle: batteryFull || chargeThresholdActive

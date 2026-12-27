@@ -23,6 +23,7 @@ Item {
   property int powerProfileReadSignals: 0
   property int chargeLimitSignals: 0
   property bool lastOnBattery: UPower.onBattery
+  property int lastDeviceState: UPower.displayDevice ? UPower.displayDevice.state : -1
   // Shared across every monitor's Power widget so plugging in AC or
   // hot-plugging an external display never leaves monitors disagreeing on
   // charging vs. threshold state, and charge-limit refreshes spawn one status
@@ -315,7 +316,16 @@ Item {
 
   Connections {
     target: UPower.displayDevice
-    function onStateChanged() { root.checkTopUpOnceRearm() }
+    function onStateChanged() {
+      var prevState = root.lastDeviceState
+      var nextState = UPower.displayDevice ? UPower.displayDevice.state : -1
+      root.lastDeviceState = nextState
+      if (!UPower.onBattery && nextState === UPowerDeviceState.Charging && prevState !== UPowerDeviceState.Charging) {
+        root.chargeRateFresh = false
+        chargeRateSettle.restart()
+      }
+      root.checkTopUpOnceRearm()
+    }
     function onPercentageChanged() {
       root.checkTopUpOnceRearm()
       root.recordUsage(false)
