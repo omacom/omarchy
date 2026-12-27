@@ -1376,7 +1376,7 @@ mkdir -p "$fake_root/bin" "$fake_root/install/helpers"
 cp "$ROOT/bin/omarchy-device-detect" "$ROOT/bin/omarchy-setup-device" "$fake_root/bin/"
 fake_marker="$TMPDIR/fake-helper-sourced"
 printf 'touch "%s"\n' "$fake_marker" >"$fake_root/install/helpers/device-guide.sh"
-relocated_out=$(OMARCHY_PATH="$ROOT" PATH="$stub_bin:$PATH" \
+relocated_out=$(OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" \
   INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
   OMARCHY_USB_DEVICES_PATH="$nomfg_sys" \
     "$fake_root/bin/omarchy-device-detect" "$nomfg_sys/1-1")

@@ -58,10 +58,6 @@ fill() {
   printf '%s' "$text"
 }
 
-installed() {
-  pacman -Q -- "$@" >/dev/null 2>&1
-}
-
 open_app() {
   setsid omarchy-launch-app -- bash -c "$1" >/dev/null 2>&1 &
 }
@@ -96,7 +92,7 @@ print_guide() {
       )
       mark="○"
       # shellcheck disable=SC2086 # one word per package
-      if [[ -n $pkgs ]] && installed $pkgs; then
+      if [[ -n $pkgs ]] && omarchy-pkg-present $pkgs; then
         mark=$'\033[32m✓\033[0m'
       fi
       printf '  %s %s\n' "$mark" "$(option_field "$guide" "$i" label)"
@@ -413,7 +409,7 @@ guide_apps() {
       option_field "$guide" "$i" aur
     )
     # shellcheck disable=SC2086 # one word per package
-    if [[ -n $pkgs ]] && installed $pkgs; then
+    if [[ -n $pkgs ]] && omarchy-pkg-present $pkgs; then
       jq -r --arg key "$guide" --argjson i "$i" --argjson is_x86 "$is_x86" \
         '[.[$key].options // [] | .[] | select(.arch == null or (.arch == "x86" and $is_x86))][$i].open // empty | [.label, .command] | @tsv' "$catalog"
     fi

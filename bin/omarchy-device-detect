@@ -184,10 +184,6 @@ guide_for() {
   return 1
 }
 
-pacman_has() {
-  pacman -Q -- "$@" >/dev/null 2>&1
-}
-
 check_passes() {
   local check=$1 dev=${2:-} unit
   case $check in
@@ -226,7 +222,7 @@ guide_ready() {
     [[ -n $packages ]] || continue
     installable=1
     # shellcheck disable=SC2086 # one word per package
-    if pacman_has $packages; then
+    if omarchy-pkg-present $packages; then
       installed=1
       break
     fi
