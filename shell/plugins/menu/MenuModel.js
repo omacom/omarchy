@@ -557,9 +557,15 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
         && String(other.label || "").toLowerCase() === String(entry.label || "").toLowerCase()
     })
     if (sharedLabel && !namesRemove) return false
-    if (entry.id === "remove.factory-reset" && !namesRemove && !terms.every(function(term) {
-      return text.nameWords.split(" ").some(function(word) { return word.indexOf(term) === 0 })
-    })) return false
+    // Factory Reset needs its whole name, in English or translated:
+    // "reset" alone means Update > Config, not a factory reset.
+    var factoryWords = ["factory", "reset"]
+    var namesFactory = factoryWords.every(function(word) {
+      return terms.some(function(term) { return word.indexOf(term) === 0 })
+    }) || labelWords.every(function(word) {
+      return terms.some(function(term) { return word.indexOf(term) === 0 })
+    })
+    if (entry.id === "remove.factory-reset" && !namesRemove && !namesFactory) return false
     var namesLabel = labelWords.length > 0
       && labelWords.every(function(word) {
         return terms.some(function(term) { return word.indexOf(term) === 0 })
