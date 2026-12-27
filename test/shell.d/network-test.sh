@@ -1092,3 +1092,105 @@ assert len(d["forgotten"]) == 1 and d["forgotten"][0]["uuid"] == "44444444-4444-
 PY
 grep -q "11111111-1111-1111-1111-111111111111" "$NET_STATE_DIR/nmcli.log" && fail "ethernet forget touched a Wi-Fi profile"
 pass "ethernet CLI static, validation, dhcp, and forget work cleanly"
+
+# 10. Network status resolves the physical uplink behind a VPN tunnel
+status_tmp=$(mktemp -d)
+trap 'rm -rf "$tmpdir" "$cli_tmp" "$status_tmp"' EXIT
+
+status_bin="$status_tmp/bin"
+status_sysfs="$status_tmp/net"
+mkdir -p "$status_bin" "$status_sysfs/tun0" "$status_sysfs/tap0" "$status_sysfs/wlan0/wireless" "$status_sysfs/ens18"
+printf '65534\n' >"$status_sysfs/tun0/type"
+printf '1\n' >"$status_sysfs/tap0/type"
+printf '0x1002\n' >"$status_sysfs/tap0/tun_flags"
+printf '1\n' >"$status_sysfs/wlan0/type"
+printf '1\n' >"$status_sysfs/ens18/type"
+
+cat >"$status_bin/ip" <<'SH'
+#!/bin/bash
+
+case "$*" in
+"route get "*)
+  if [[ -n ${TEST_ROUTE_DEV:-} ]]; then
+    echo "1.1.1.1 dev $TEST_ROUTE_DEV src 10.8.0.2"
+  fi
+  ;;
+"route show default")
+  if [[ -n ${TEST_DEFAULT_DEV:-} ]]; then
+    echo "default via 192.168.1.1 dev $TEST_DEFAULT_DEV"
+  fi
+  ;;
+"-j route get "*)
+  if [[ -n ${TEST_ROUTE_DEV:-} ]]; then
+    printf '[{"dev":"%s","gateway":"10.8.0.1","prefsrc":"10.8.0.2"}]\n' "$TEST_ROUTE_DEV"
+  fi
+  ;;
+"-j route show default dev wlan0") echo '[{"gateway":"192.168.1.1"}]' ;;
+"-j addr show wlan0") echo '[{"addr_info":[{"family":"inet","local":"192.168.1.20","prefixlen":24}]}]' ;;
+esac
+SH
+
+# nmcli translates the state word unless the caller pins the locale.
+cat >"$status_bin/nmcli" <<'SH'
+#!/bin/bash
+
+case "$*" in
+*"DEVICE,TYPE,STATE device status")
+  if [[ ${LC_ALL:-} == "C" ]]; then
+    echo "wlan0:wifi:connected"
+    [[ ${TEST_ETHERNET_CONNECTED:-0} == 1 ]] && echo "ens18:ethernet:connected"
+  else
+    echo "wlan0:wifi:verbunden"
+  fi
+  ;;
+*"GENERAL.STATE,GENERAL.CONNECTION"*) printf 'GENERAL.STATE:100\nGENERAL.CONNECTION:Home\n' ;;
+*"IN-USE,SIGNAL"*) echo "*:70" ;;
+esac
+SH
+
+cat >"$status_bin/iw" <<'SH'
+#!/bin/bash
+exit 0
+SH
+
+cat >"$status_bin/ping" <<'SH'
+#!/bin/bash
+exit 0
+SH
+
+chmod +x "$status_bin"/*
+
+network_status() {
+  local route_dev=$1
+  shift
+  TEST_ROUTE_DEV=$route_dev OMARCHY_NET_SYSFS="$status_sysfs" LC_ALL=de_DE.UTF-8 \
+    PATH="$status_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-network-status" "$@" 2>/dev/null
+}
+
+for tunnel in tun0 tap0; do
+  status=$(TEST_DEFAULT_DEV=wlan0 network_status "$tunnel")
+  [[ $status == $'wifi\tHome\t70\t' ]] || fail "network status shows Wi-Fi over $tunnel" "$status"
+done
+pass "network status shows Wi-Fi over a TUN or TAP route"
+
+status=$(TEST_DEFAULT_DEV=ens18 TEST_ETHERNET_CONNECTED=1 network_status tun0)
+[[ $status == $'ethernet\tens18\t\t' ]] || fail "network status prefers the Ethernet default route over idle Wi-Fi on a VPN" "$status"
+pass "network status prefers the Ethernet default route over idle Wi-Fi on a VPN"
+
+status=$(TEST_DEFAULT_DEV=wlan0 TEST_ETHERNET_CONNECTED=1 network_status tun0)
+[[ $status == $'wifi\tHome\t70\t' ]] || fail "network status keeps Wi-Fi when it carries the default route and Ethernet is only local" "$status"
+pass "network status keeps Wi-Fi when it carries the default route and Ethernet is only local"
+
+status=$(TEST_DEFAULT_DEV=wlan0 TEST_ETHERNET_CONNECTED=1 network_status ens18)
+[[ $status == $'ethernet\tens18\t\t' ]] || fail "network status keeps the physical route device" "$status"
+pass "network status keeps the physical route device"
+
+status=$(TEST_ETHERNET_CONNECTED=1 network_status tun0)
+[[ $status == $'ethernet\tens18\t\t' ]] || fail "network status falls back to connected Ethernet without a default route" "$status"
+pass "network status falls back to connected Ethernet without a default route"
+
+verbose=$(TEST_DEFAULT_DEV=wlan0 network_status tun0 --verbose)
+for line in $'iface\twlan0' $'ip\t192.168.1.20' $'prefix\t24' $'gateway\t192.168.1.1'; do
+  grep -Fxq "$line" <<<"$verbose" || fail "verbose status reports Wi-Fi details over a tunnel" "$verbose"
+done
+pass "verbose status reports Wi-Fi details over a tunnel"

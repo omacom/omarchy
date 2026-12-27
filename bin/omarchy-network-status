@@ -43,14 +43,31 @@ connected_device_of_type() {
     awk -F: -v want="$want" '$2 == want && $3 == "connected" { print $1; exit }'
 }
 
+default_route_device() {
+  local device
+
+  while read -r device; do
+    [[ -n $device ]] || continue
+    if ! is_tunnel_iface "$device"; then
+      printf '%s' "$device"
+      return
+    fi
+  done < <(ip route show default 2>/dev/null | awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
+}
+
 prefer_wifi_over_tunnel() {
   local device=$1
   local physical
 
   if is_tunnel_iface "$device"; then
-    # A docked laptop can keep Wi-Fi associated while Ethernet carries the
-    # VPN. Prefer the connected Ethernet uplink over the first Wi-Fi device.
-    physical=$(connected_device_of_type ethernet)
+    # The tunnel hides the real uplink. The physical default route is the
+    # device that actually carries the traffic, so a docked laptop on
+    # Ethernet keeps reporting Ethernet even while Wi-Fi stays associated,
+    # and a Wi-Fi uplink wins over a locally connected Ethernet.
+    physical=$(default_route_device)
+    if [[ -z $physical ]]; then
+      physical=$(connected_device_of_type ethernet)
+    fi
     if [[ -z $physical ]]; then
       physical=$(connected_device_of_type wifi)
     fi
