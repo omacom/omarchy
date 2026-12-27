@@ -1708,5 +1708,18 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Töne"
+  },
+  "appearance.sounds.startup": {
+    "label": "Start",
+    "title": "Startton"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Ein"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Aus"
   }
 }
