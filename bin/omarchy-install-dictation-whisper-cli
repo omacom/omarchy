@@ -19,11 +19,13 @@ if omarchy-cmd-missing whisper-cli && omarchy-cmd-present whisper-cpp; then
 fi
 
 model_dir="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/whisper"
-model="$model_dir/ggml-base.en.bin"
+# The multilingual model serves every language, including English, so saving
+# a non-English language does not silently stay on English-only weights.
+model="$model_dir/ggml-base.bin"
 mkdir -p "$model_dir"
 if [[ ! -s $model ]]; then
   curl -fL --retry 3 -o "$model.partial" \
-    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin"
+    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin"
   mv "$model.partial" "$model"
 fi
 

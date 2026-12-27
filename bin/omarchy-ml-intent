@@ -14,7 +14,7 @@ fi
 
 if (($# == 0)); then
   query=""
-  if [[ -t 0 ]] && omarchy-cmd-present gum; then
+  if [[ -t 0 ]]; then
     query=$(gum input --placeholder "dim the laptop screen")
   elif [[ ! -t 0 ]]; then
     IFS= read -r query || true
@@ -74,11 +74,14 @@ def menu_actions():
     menus.append(load_menu(shipped))
     home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
     menus.append(load_menu(os.path.join(home, "omarchy/extensions/omarchy-menu.jsonc")))
+    # Merge every row by id first, saved fields over shipped ones, so an
+    # extension that only overrides "when" or "disabled" still guards the
+    # inherited action instead of being dropped for having no action.
     merged = {}
     order = []
     for menu in menus:
         for key, value in menu.items():
-            if not isinstance(value, dict) or not value.get("action"):
+            if not isinstance(value, dict):
                 continue
             if key in merged:
                 combined = dict(merged[key])
@@ -90,6 +93,8 @@ def menu_actions():
     actions = []
     for key in order:
         value = merged[key]
+        if not value.get("action"):
+            continue
         actions.append((key, value.get("label") or key, value["action"], value.get("when") or "", value.get("disabled") or ""))
     return actions
 
@@ -99,7 +104,7 @@ def tokens(text):
     for word in words:
         if word in {"dim", "darken", "darker"}:
             extra.append("brightness")
-        elif word in {"shot", "screenshot"}:
+        elif word in {"shot", "screenshot", "screenshots"}:
             extra.extend(["screenshot", "capture"])
     return [word for word in words + extra if word not in STOP and len(word) > 1]
 
@@ -135,7 +140,8 @@ def phrase_command(query):
         return "omarchy-brightness-display 20%-"
     if re.search(r"\b(brighten|brighter)\b", text):
         return "omarchy-brightness-display +20%"
-    if re.search(r"\b(shot|screenshot|capture)\b", text):
+    # Looking for an existing screenshot is a search, not a new capture.
+    if re.search(r"\b(shot|screenshot|capture)\b", text) and not re.search(r"\b(search|find|show|look)\b", text):
         return "omarchy-capture-screenshot"
     if re.search(r"\bnotes?\b", text):
         path = yesterdays_note()
@@ -147,6 +153,7 @@ def phrase_command(query):
 
 def best_action(query):
     wanted = tokens(query)
+    removing = bool(re.search(r"\b(remove|uninstall|delete|drop|disable)\b", query.lower()))
     ranked = []
     for key, label, action, when, disabled in menu_actions():
         hay = tokens(label + " " + key.replace(".", " "))
@@ -158,6 +165,11 @@ def best_action(query):
         if when and not shell_ok(when):
             continue
         if disabled and shell_ok(disabled):
+            continue
+        # A vague request like "Ollama" must never fall through to the
+        # remove row just because the install row is disabled. Destructive
+        # actions need explicit remove wording.
+        if not removing and re.search(r"(omarchy-remove|\bpkg-drop\b|\bremove-\b)", action):
             continue
         return action
     return None

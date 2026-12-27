@@ -11,9 +11,9 @@ if [[ ${1:-} == "--notify" ]]; then
   shift
 fi
 
-dir="${1:-${OMARCHY_ML_NOTIFY_DIR:-$HOME/.local/state/omarchy/notifications/history.json}}"
+dir="${1:-${OMARCHY_ML_NOTIFY_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/notifications/history.json}}"
 
-line=$(python3 - "$dir" <<'PY'
+parts=$(python3 - "$dir" <<'PY'
 import json
 import os
 import re
@@ -67,28 +67,42 @@ for row in rows:
     if kind in groups:
         groups[kind].append(row)
 
-parts = []
+# Each part is a catalog key, a count, and an optional detail, so the whole
+# sentence is translated rather than assembled from English words.
 if len(groups["ci"]) >= 2:
-    failed = any(re.search(r"fail", text_of(row), re.I) for row in groups["ci"])
-    parts.append(f"{len(groups['ci'])} failed builds" if failed else f"{len(groups['ci'])} builds")
+    failed = [row for row in groups["ci"] if re.search(r"fail", text_of(row), re.I)]
+    if failed:
+        print("ml.digestFailedBuilds\t%d" % len(failed))
+    else:
+        print("ml.digestBuilds\t%d" % len(groups["ci"]))
 if len(groups["mail"]) >= 2:
-    parts.append(f"{len(groups['mail'])} emails")
+    print("ml.digestEmails\t%d" % len(groups["mail"]))
 if len(groups["chat"]) >= 2:
     names = []
     for row in groups["chat"]:
         for name in channels(text_of(row)):
             if name not in names:
                 names.append(name)
-    chat = f"{len(groups['chat'])} messages"
     if names:
-        chat += " from #" + ", #".join(names)
-    parts.append(chat)
-
-if not parts:
-    sys.exit(1)
-print(", ".join(parts))
+        print("ml.digestMessagesFrom\t%d\t%s" % (len(groups["chat"]), ", ".join("#" + name for name in names)))
+    else:
+        print("ml.digestMessages\t%d" % len(groups["chat"]))
 PY
 )
+
+line=""
+while IFS=$'\t' read -r key count detail; do
+  [[ -n $key ]] || continue
+  part=$(omarchy-i18n --count "$count" "$key" "$count" "$detail")
+  if [[ -n $line ]]; then
+    line+=", "
+  fi
+  line+="$part"
+done <<<"$parts"
+
+if [[ -z $line ]]; then
+  exit 1
+fi
 
 if ((notify)); then
   omarchy-notification-send --transient --app-name omarchy-ml-digest "$(omarchy-i18n ml.notifications)" "$line"

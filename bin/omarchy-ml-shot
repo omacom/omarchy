@@ -8,7 +8,7 @@ set -euo pipefail
 
 if [[ ${1:-} == "search" && $# -eq 1 ]]; then
   query=""
-  if [[ -t 0 ]] && omarchy-cmd-present gum; then
+  if [[ -t 0 ]]; then
     query=$(gum input --placeholder "red error from Tuesday")
   elif [[ ! -t 0 ]]; then
     IFS= read -r query || true
@@ -210,6 +210,10 @@ def search(query):
     best = None
     best_score = 0
     for row in load_rows():
+        # A moved or deleted screenshot must not outrank a newer match that
+        # is still on disk.
+        if not os.path.isfile(str(row.get("path") or "")):
+            continue
         points = score(row, query)
         if points > best_score:
             best = row

@@ -42,8 +42,12 @@ if omarchy-cmd-present systemctl && systemctl cat ollama.service >/dev/null 2>&1
     sudo tee /etc/systemd/system/ollama.service.d/omarchy-models.conf >/dev/null
   if id ollama >/dev/null 2>&1; then
     sudo chgrp ollama "$models" "$models/ollama"
-    sudo chmod 755 "$models" "$models/ollama"
+    # The service runs as ollama and must be able to create model files.
+    sudo chmod 775 "$models" "$models/ollama"
   fi
-  sudo systemctl try-reload-or-restart ollama.service || true
+  # try-reload-or-restart reuses the system manager's cached unit settings,
+  # so a drop-in written after the service was first loaded never applies.
+  sudo systemctl daemon-reload || true
+  sudo systemctl restart ollama.service || true
 fi
 exit "$failed"

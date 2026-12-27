@@ -13,7 +13,7 @@ chat_file() {
 prompt_line() {
   local placeholder=$1
   local value=""
-  if [[ -t 0 ]] && omarchy-cmd-present gum; then
+  if [[ -t 0 ]]; then
     value=$(gum input --placeholder "$placeholder")
   elif [[ ! -t 0 ]]; then
     IFS= read -r value || true
@@ -75,9 +75,22 @@ if omarchy-cmd-present llama-server && curl -sf "http://127.0.0.1:8080/" >/dev/n
 fi
 
 if omarchy-cmd-present llama-cli; then
-  weights="${OMARCHY_ML_GGUF:-$HOME/models/chat.gguf}"
+  weights="${OMARCHY_ML_GGUF:-}"
+  if [[ -z $weights ]]; then
+    # The saved model choice is honored: a name that matches a .gguf in the
+    # models folder, or a path, is used instead of the default chat.gguf.
+    for candidate in "$model" "$HOME/models/$model" "$HOME/models/$model.gguf"; do
+      if [[ -e $candidate ]]; then
+        weights=$candidate
+        break
+      fi
+    done
+  fi
+  if [[ -z $weights || ! -e $weights ]]; then
+    weights="$HOME/models/chat.gguf"
+  fi
   if [[ ! -e $weights ]]; then
-    echo "Put a .gguf in $HOME/models/chat.gguf, or install Ollama from the menu." >&2
+    echo "Put a .gguf on $HOME/models/chat.gguf, or install Ollama from the menu." >&2
     exit 1
   fi
   exec xdg-terminal-exec --app-id=org.omarchy.ml-chat llama-cli -m "$weights" -cnv

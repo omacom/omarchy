@@ -64,6 +64,11 @@ if [[ $choice == "nvidia" ]]; then
   echo "NVIDIA is answering."
 else
   omarchy-pkg-add hip-runtime-amd rocm-smi-lib
+  # rocm-smi-lib installs rocm-smi under /opt/rocm/bin, which is not on the
+  # running script's PATH just because the package landed.
+  if ! omarchy-cmd-present rocm-smi && [[ -x /opt/rocm/bin/rocm-smi ]]; then
+    export PATH="/opt/rocm/bin:$PATH"
+  fi
   if ! rocm-smi; then
     echo "rocm-smi did not answer. ROCm is not ready." >&2
     exit 1

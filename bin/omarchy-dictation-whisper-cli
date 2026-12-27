@@ -7,7 +7,7 @@
 set -euo pipefail
 
 runtime=""
-model="${OMARCHY_WHISPER_MODEL:-${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/whisper/ggml-base.en.bin}"
+model="${OMARCHY_WHISPER_MODEL:-${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/whisper/ggml-base.bin}"
 language=""
 prompt=""
 
@@ -65,7 +65,7 @@ prompt_line() {
 
 load_dictation() {
   local app=${OMARCHY_ML_APP_CLASS:-}
-  if [[ -z $app ]] && omarchy-cmd-present hyprctl; then
+  if [[ -z $app ]]; then
     app=$(hyprctl activewindow -j 2>/dev/null | python3 -c 'import json,sys
 try:
     print(json.load(sys.stdin).get("class") or "")
@@ -182,7 +182,9 @@ if os.path.isfile(path):
 if verb == "language":
     data["language"] = sys.argv[3]
 elif verb == "model":
-    data["model"] = sys.argv[3]
+    # The compositor later runs "omarchy-dictation stop" from its own working
+    # directory, so a relative path saved from a terminal would not resolve.
+    data["model"] = os.path.abspath(sys.argv[3])
 elif verb == "word":
     drop = sys.argv[3] == "drop"
     app = sys.argv[4]
@@ -209,6 +211,29 @@ print(sys.argv[3] if verb != "word" else sys.argv[5])
 PY
 }
 
+ensure_multilingual_model() {
+  # English-only weights silently transcribe English whatever language is
+  # configured. When a non-English language is saved, swap an English-only
+  # model for the multilingual one.
+  local data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/whisper"
+  local current=""
+  if [[ -f $(dictation_file) ]]; then
+    current=$(jq -r '.model // empty' "$(dictation_file)" 2>/dev/null || true)
+  fi
+  [[ -n $current ]] || current=$model
+  if [[ ${current##*/} != "ggml-base.en.bin" ]]; then
+    return 0
+  fi
+  local multilingual="$data_dir/ggml-base.bin"
+  if [[ ! -s $multilingual ]]; then
+    mkdir -p "$data_dir"
+    curl -fL --retry 3 -o "$multilingual.partial" \
+      "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin"
+    mv "$multilingual.partial" "$multilingual"
+  fi
+  update_dictation model "$multilingual" >/dev/null
+}
+
 case "${1:-}" in
   start) start_recording ;;
   stop) stop_recording ;;
@@ -222,6 +247,9 @@ case "${1:-}" in
       exit 1
     fi
     update_dictation language "$value"
+    if [[ $value != "en" ]]; then
+      ensure_multilingual_model
+    fi
     ;;
   model)
     value=${2:-}

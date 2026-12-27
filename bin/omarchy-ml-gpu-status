@@ -4,13 +4,21 @@
 
 set -euo pipefail
 
-if [[ -n ${OMARCHY_ML_GPU_STATUS+x} ]]; then
-  if [[ -z $OMARCHY_ML_GPU_STATUS ]]; then
-    exit 1
-  fi
-  printf '%s\n' "$OMARCHY_ML_GPU_STATUS"
-  exit 0
-fi
+# Querying a runtime-suspended NVIDIA GPU wakes it and resets its idle delay,
+# draining laptop batteries. When every NVIDIA card is suspended, stay quiet
+# instead; the widget hides until the GPU is back.
+nvidia_asleep() {
+  local any=0 device vendor status
+  for device in /sys/bus/pci/devices/*; do
+    [[ -r $device/vendor ]] || continue
+    vendor=$(<"$device/vendor")
+    [[ $vendor == "0x10de" ]] || continue
+    any=1
+    status=$(<"$device/power/runtime_status" 2>/dev/null || true)
+    [[ $status == "suspended" ]] || return 1
+  done
+  ((any == 1))
+}
 
 format_nvidia() {
   awk -F',' '{
@@ -24,6 +32,9 @@ format_nvidia() {
 }
 
 if omarchy-cmd-present nvidia-smi; then
+  if nvidia_asleep; then
+    exit 1
+  fi
   line=$(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits | head -n 1)
   printf '%s\n' "$line" | format_nvidia
   exit 0

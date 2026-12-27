@@ -6,10 +6,6 @@
 set -euo pipefail
 
 busy() {
-  if [[ -n ${OMARCHY_ML_GPU_BUSY+x} ]]; then
-    [[ $OMARCHY_ML_GPU_BUSY == 1 ]]
-    return
-  fi
   if omarchy-cmd-present nvidia-smi; then
     local apps
     apps=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null || true)
@@ -19,26 +15,25 @@ busy() {
   if omarchy-cmd-present rocm-smi; then
     local apps
     apps=$(rocm-smi --showpids 2>/dev/null || true)
-    [[ $apps == *PID* ]]
+    # An idle ROCm machine prints "No KFD PIDs currently running", which
+    # still matches *PID*. Only real process rows keep the machine awake.
+    [[ $apps == *PID* && $apps != *"No KFD Pids"* && $apps != *"No KFD PIDs"* ]]
     return
   fi
   return 1
 }
 
 write_limits() {
-  local dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user.conf.d"
-  mkdir -p "$dir"
-  cat > "$dir/omarchy-ml.conf" <<'EOF'
-[Manager]
-DefaultLimitNOFILE=1048576
-EOF
-  if ((EUID == 0)); then
-    mkdir -p /etc/security/limits.d
-    cat > /etc/security/limits.d/omarchy-ml.conf <<'EOF'
-* soft nofile 1048576
-* hard nofile 1048576
-EOF
-  fi
+  # The systemd user manager reads user.conf.d drop-ins only from system
+  # directories, and PAM applies limits.d at login, so both files are written
+  # with sudo. A drop-in under ~/.config/systemd would never take effect.
+  local conf_dir=/etc/systemd/user.conf.d
+  local limits_dir=/etc/security/limits.d
+  sudo mkdir -p "$conf_dir" "$limits_dir"
+  printf '[Manager]\nDefaultLimitNOFILE=1048576\n' |
+    sudo tee "$conf_dir/omarchy-ml.conf" >/dev/null
+  printf '* soft nofile 1048576\n* hard nofile 1048576\n' |
+    sudo tee "$limits_dir/omarchy-ml.conf" >/dev/null
   echo "Open files limit is 1048576 for this user. Log in again so it applies."
   echo "Lid close and suspend stay blocked only while a GPU process is running."
 }

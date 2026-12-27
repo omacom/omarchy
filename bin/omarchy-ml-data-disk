@@ -32,12 +32,28 @@ if [[ $mode == "--print" ]]; then
   exit 0
 fi
 
-mkdir -p \
-  "$root/huggingface/hub" \
-  "$root/torch" \
-  "$root/pip" \
-  "$root/uv" \
-  "$root/models/ollama"
+setup_dirs() {
+  # A drive mounted by the documented sudo commands is owned by root, and the
+  # desktop user cannot mkdir inside it. Fall back to sudo and hand the
+  # cache directories to the user.
+  if mkdir -p \
+    "$root/huggingface/hub" \
+    "$root/torch" \
+    "$root/pip" \
+    "$root/uv" \
+    "$root/models/ollama" 2>/dev/null; then
+    return 0
+  fi
+  sudo mkdir -p \
+    "$root/huggingface/hub" \
+    "$root/torch" \
+    "$root/pip" \
+    "$root/uv" \
+    "$root/models/ollama"
+  sudo chown -R "$USER" "$root/huggingface" "$root/torch" "$root/pip" "$root/uv"
+}
+
+setup_dirs
 chmod 755 "$root/models" "$root/models/ollama"
 
 if omarchy-cmd-present systemctl && systemctl cat ollama.service >/dev/null 2>&1; then
@@ -46,9 +62,13 @@ if omarchy-cmd-present systemctl && systemctl cat ollama.service >/dev/null 2>&1
     sudo tee /etc/systemd/system/ollama.service.d/omarchy-models.conf >/dev/null
   if id ollama >/dev/null 2>&1; then
     sudo chgrp ollama "$root/models" "$root/models/ollama"
-    sudo chmod 755 "$root/models" "$root/models/ollama"
+    # The service runs as ollama and must be able to create model files.
+    sudo chmod 775 "$root/models" "$root/models/ollama"
   fi
-  sudo systemctl try-reload-or-restart ollama.service || true
+  # try-reload-or-restart reuses the system manager's cached unit settings,
+  # so a drop-in written after the service was first loaded never applies.
+  sudo systemctl daemon-reload || true
+  sudo systemctl restart ollama.service || true
 fi
 
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/environment.d"

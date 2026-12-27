@@ -13,6 +13,8 @@ export XDG_STATE_HOME="$test_tmp/state"
 export XDG_RUNTIME_DIR="$test_tmp/runtime"
 export OMARCHY_PATH="$ROOT"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
+# The commands under test call helpers like omarchy-i18n by name.
+export PATH="$ROOT/bin:$PATH"
 
 intent() {
   "$ROOT/bin/omarchy-ml-intent" --print "$@"
@@ -22,8 +24,40 @@ intent() {
   fail "asking to dim the laptop screen lowers the brightness"
 [[ $(intent "shot the left monitor") == "omarchy-capture-screenshot" ]] ||
   fail "asking for a shot runs the screenshot command"
+[[ $(intent "search screenshots") == "omarchy-launch-floating-terminal-with-presentation 'omarchy-ml-shot search'" ]] ||
+  fail "asking to search screenshots finds one instead of capturing a new one"
 [[ $(intent "clipboard history") == "omarchy-shell shell summon omarchy.clipboard" ]] ||
   fail "a sentence can land on the clipboard history action"
+
+# An extension that only overrides "when" must hide the shipped action from
+# run-by-asking too, not just from the menu.
+mkdir -p "$XDG_CONFIG_HOME/omarchy/extensions"
+printf '%s\n' '{"trigger.clipboard-history": {"when": "false"}}' \
+  > "$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
+hidden=$(intent "clipboard history" 2>/dev/null || true)
+[[ $hidden != "omarchy-shell shell summon omarchy.clipboard" ]] ||
+  fail "an extension that hides a menu action also hides it from run by asking"
+rm -f "$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
+
+# A vague request must not fall through to a remove row when the install row
+# is disabled, but explicit remove wording still reaches it.
+intent_bin="$test_tmp/intent-bin"
+mkdir -p "$intent_bin"
+cat > "$intent_bin/omarchy-cmd-present" <<'SH'
+#!/bin/bash
+[[ $1 == "ollama" ]]
+SH
+cat > "$intent_bin/omarchy-pkg-present" <<'SH'
+#!/bin/bash
+[[ $1 == "ollama" ]]
+SH
+chmod +x "$intent_bin/omarchy-cmd-present" "$intent_bin/omarchy-pkg-present"
+if PATH="$intent_bin:$PATH" intent "Ollama" >/dev/null 2>&1; then
+  fail "asking for Ollama does not uninstall it"
+fi
+[[ $(PATH="$intent_bin:$PATH" intent "remove Ollama") == "omarchy-remove-app Ollama omarchy-remove-ai-ollama" ]] ||
+  fail "asking to remove Ollama runs the remover"
+pass "run by asking respects guards and needs remove wording to remove"
 
 notes="$HOME/Notes"
 mkdir -p "$notes"
@@ -53,6 +87,7 @@ PY
 write_note ci-1 GitHub "build failed" "main"
 write_note ci-2 GitHub "build failed" "api"
 write_note ci-3 GitHub "pipeline failed" "web"
+write_note ci-4 GitHub "build succeeded" "web"
 for n in $(seq 1 12); do
   write_note "chat-$n" Slack "new message" "#ops"
 done
@@ -60,12 +95,12 @@ write_note reminder Omarchy "stand up" ""
 
 digest=$("$ROOT/bin/omarchy-ml-notify-fold" "$notify_dir")
 [[ $digest == "3 failed builds, 12 messages from #ops" ]] ||
-  fail "notifications fold into one line" "$digest"
+  fail "notifications fold into one line, counting only the failed builds" "$digest"
 write_note digest omarchy-ml-digest "$digest" ""
 [[ $("$ROOT/bin/omarchy-ml-notify-fold" "$notify_dir") == "$digest" ]] ||
   fail "a digest is not counted as another notice"
 
-history="$HOME/.local/state/omarchy/notifications/history.json"
+history="$XDG_STATE_HOME/omarchy/notifications/history.json"
 mkdir -p "${history%/*}"
 jq -s '. + [null, false]' "$notify_dir"/*.json > "$history"
 [[ $("$ROOT/bin/omarchy-ml-notify-fold") == "$digest" ]] ||
@@ -110,14 +145,14 @@ OMARCHY_ML_CLIENTS="$clients" "$ROOT/bin/omarchy-ml-workspace" record
 suggestion=$(OMARCHY_ML_CLIENTS="$clients" "$ROOT/bin/omarchy-ml-workspace" suggest)
 [[ $suggestion == $'1\tAlacritty,firefox,code' ]] ||
   fail "the usual window set wins" "$suggestion"
-restore=$("$ROOT/bin/omarchy-ml-workspace" restore --print)
+restore=$(OMARCHY_ML_CLIENTS="$clients" "$ROOT/bin/omarchy-ml-workspace" restore --print)
 grep -Fq "uwsm-app -- gtk-launch firefox" <<<"$restore" ||
   fail "restore prints a launch for each app" "$restore"
 train=$("$ROOT/bin/omarchy-ml-workspace" train --print)
 grep -Fq "workspace 9" <<<"$train" ||
   fail "training workspace opens the notebook on workspace 9" "$train"
-grep -Fq "http://127.0.0.1:8888" <<<"$train" ||
-  fail "training workspace opens the notebook" "$train"
+grep -Fq "omarchy-launch-jupyter" <<<"$train" ||
+  fail "training workspace starts Jupyter through its launcher" "$train"
 grep -Eq "btop|nvtop" <<<"$train" ||
   fail "training workspace opens a gpu monitor" "$train"
 cat > "$clients" <<'EOF'
@@ -128,27 +163,24 @@ park=$(OMARCHY_ML_CLIENTS="$clients" "$ROOT/bin/omarchy-ml-workspace" park --pri
   fail "parking moves the training windows off the current workspace" "$park"
 pass "workspace restore learns the sets you reopen"
 
-# Restore waits for the workspace switch and treats app-controlled classes as data.
+# Restore waits for the workspace switch, focuses only windows on the target
+# workspace, and treats app-controlled classes as data.
 mkdir -p "$test_tmp/restore-bin"
 export OMARCHY_RESTORE_TEST="$test_tmp"
 cat >"$test_tmp/restore-bin/hyprctl" <<'SH'
 #!/bin/bash
+if [[ $1 == "clients" ]]; then
+  printf '[{"class":"chrome-discord.com__channels_@me-Default","workspace":{"id":2},"address":"0x50","focusHistoryID":5}]\n'
+  exit 0
+fi
 sleep 0.1
 touch "$OMARCHY_RESTORE_TEST/switched"
-SH
-cat >"$test_tmp/restore-bin/omarchy-hyprland-focus-app" <<'SH'
-#!/bin/bash
-[[ -e $OMARCHY_RESTORE_TEST/switched ]] || touch "$OMARCHY_RESTORE_TEST/too-early"
-printf '%s\n' "$1" >>"$OMARCHY_RESTORE_TEST/focus"
-[[ $1 == *channels_@me* ]]
+printf '%s\n' "$*" >>"$OMARCHY_RESTORE_TEST/dispatch"
 SH
 cat >"$test_tmp/restore-bin/uwsm-app" <<'SH'
 #!/bin/bash
-printf '%s\n' "$@" >"$OMARCHY_RESTORE_TEST/launch"
-SH
-cat >"$test_tmp/restore-bin/omarchy-launch-or-focus" <<'SH'
-#!/bin/bash
 [[ -e $OMARCHY_RESTORE_TEST/switched ]] || touch "$OMARCHY_RESTORE_TEST/too-early"
+printf '%s\n' "$@" >"$OMARCHY_RESTORE_TEST/launch"
 SH
 chmod +x "$test_tmp/restore-bin/"*
 (
@@ -166,13 +198,34 @@ done
 [[ ! -e $test_tmp/too-early ]] || fail "restore waits for the workspace switch"
 [[ -f $test_tmp/launch && $(<"$test_tmp/launch") == $'--\ngtk-launch\nfirefox' ]] ||
   fail "restore launches a saved desktop entry by argument"
-grep -Fqx '^chrome\-discord\.com__channels_@me\-Default$' "$test_tmp/focus" ||
-  fail "restore can focus a running Discord web app by its exact class"
+grep -Fq "focuswindow address:0x50" "$test_tmp/dispatch" ||
+  fail "restore focuses the Discord web app already on the workspace"
 pass "workspace restore dispatches before launching and treats saved classes as data"
 
-[[ $(OMARCHY_ML_GPU_STATUS="86% 14/24G 71°" "$ROOT/bin/omarchy-ml-gpu-status") == "86% 14/24G 71°" ]] ||
-  fail "gpu status prints the bar line"
-if OMARCHY_ML_GPU_STATUS="" "$ROOT/bin/omarchy-ml-gpu-status" >/dev/null 2>&1; then
+gpu_bin="$test_tmp/gpu-bin"
+mkdir -p "$gpu_bin"
+cat > "$gpu_bin/nvidia-smi" <<'SH'
+#!/bin/bash
+if [[ ${1:-} == *query-compute-apps* ]]; then
+  [[ -n ${GPU_APPS:-} ]] && printf '%s\n' "$GPU_APPS"
+  exit 0
+fi
+[[ -n ${GPU_LINE:-} ]] && printf '%s\n' "$GPU_LINE"
+exit 0
+SH
+cat > "$gpu_bin/sudo" <<'SH'
+#!/bin/bash
+case "$1" in
+  mkdir) ;;
+  tee) cat >> "$LIMITS_OUT" ;;
+  *) printf 'Unexpected sudo call: %s\n' "$*" >&2; exit 1 ;;
+esac
+SH
+chmod +x "$gpu_bin/nvidia-smi" "$gpu_bin/sudo"
+
+[[ $(PATH="$gpu_bin:$PATH" GPU_LINE="86, 14336, 24576, 71" "$ROOT/bin/omarchy-ml-gpu-status") == "86% 14/24G 71°" ]] ||
+  fail "gpu status parses the real nvidia-smi numbers into the bar line"
+if PATH="$gpu_bin:$PATH" GPU_LINE="" "$ROOT/bin/omarchy-ml-gpu-status" >/dev/null 2>&1; then
   fail "gpu status stays quiet when no card answers"
 fi
 pass "gpu status is one line for the bar"
@@ -211,12 +264,12 @@ SH
 cat > "$ollama_bin/sudo" <<'SH'
 #!/bin/bash
 case "$*" in
-  "mkdir -p /etc/systemd/system/ollama.service.d" | "chgrp ollama "* | "chmod 755 "*)
+  "mkdir -p /etc/systemd/system/ollama.service.d" | "chgrp ollama "* | "chmod 755 "* | "chmod 775 "*)
     ;;
   "tee /etc/systemd/system/ollama.service.d/omarchy-models.conf")
     cat > "$OMARCHY_TEST_OLLAMA_DROPIN"
     ;;
-  "systemctl try-reload-or-restart ollama.service")
+  "systemctl daemon-reload" | "systemctl restart ollama.service")
     printf '%s\n' "$*" >> "$OMARCHY_TEST_OLLAMA_SERVICE_LOG"
     ;;
   *)
@@ -243,8 +296,8 @@ grep -q "mv $HOME/.cache/huggingface" "$test_tmp/link.err" ||
 [[ -L $HOME/.ollama/models ]] || fail "an empty ollama cache becomes a link into models"
 grep -Fxq "Environment=OLLAMA_MODELS=$HOME/models/ollama" "$ollama_dropin" ||
   fail "the Ollama service uses the linked models directory"
-[[ $(<"$ollama_service_log") == "systemctl try-reload-or-restart ollama.service" ]] ||
-  fail "linking models requests one Ollama service reload"
+[[ $(<"$ollama_service_log") == $'systemctl daemon-reload\nsystemctl restart ollama.service' ]] ||
+  fail "linking models reloads the unit files and restarts Ollama" "$(cat "$ollama_service_log")"
 pass "models stay out of the root disk when you ask"
 
 export OMARCHY_ML_DATA_ROOT="$test_tmp/missing-data"
@@ -262,17 +315,34 @@ grep -q "OLLAMA_MODELS=$test_tmp/data/models/ollama" "$XDG_CONFIG_HOME/environme
   fail "dataset caches are written for the next login"
 grep -Fxq "Environment=OLLAMA_MODELS=$test_tmp/data/models/ollama" "$ollama_dropin" ||
   fail "the Ollama service uses the dataset disk"
-[[ $(wc -l < "$ollama_service_log") -eq 2 ]] ||
-  fail "configuring the dataset disk requests another Ollama service reload"
+[[ $(wc -l < "$ollama_service_log") -eq 4 ]] ||
+  fail "configuring the dataset disk reloads and restarts Ollama again" "$(cat "$ollama_service_log")"
 pass "dataset disk layout points caches at the second drive"
 
-[[ $(OMARCHY_ML_GPU_BUSY=1 "$ROOT/bin/omarchy-ml-long-job" once) == inhibit ]] ||
+[[ $(PATH="$gpu_bin:$PATH" GPU_APPS="1234" "$ROOT/bin/omarchy-ml-long-job" once) == inhibit ]] ||
   fail "a running gpu job asks to stay awake"
-[[ $(OMARCHY_ML_GPU_BUSY=0 "$ROOT/bin/omarchy-ml-long-job" once) == idle ]] ||
+[[ $(PATH="$gpu_bin:$PATH" GPU_APPS="" "$ROOT/bin/omarchy-ml-long-job" once) == idle ]] ||
   fail "an idle gpu does not hold the lid"
-"$ROOT/bin/omarchy-ml-long-job" limits >/dev/null
-grep -q "DefaultLimitNOFILE=1048576" "$XDG_CONFIG_HOME/systemd/user.conf.d/omarchy-ml.conf" ||
-  fail "long jobs raise the open file limit"
+
+rocm_bin="$test_tmp/rocm-bin"
+mkdir -p "$rocm_bin"
+cat > "$rocm_bin/rocm-smi" <<'SH'
+#!/bin/bash
+printf '%s\n' "$ROCM_OUTPUT"
+SH
+chmod +x "$rocm_bin/rocm-smi"
+[[ $(PATH="$rocm_bin:$PATH" ROCM_OUTPUT="No KFD PIDs currently running" "$ROOT/bin/omarchy-ml-long-job" once) == idle ]] ||
+  fail "an idle ROCm machine does not hold the lid"
+[[ $(PATH="$rocm_bin:$PATH" ROCM_OUTPUT=$'================= Processes =================\nGPU  PID\n0    1234' "$ROOT/bin/omarchy-ml-long-job" once) == inhibit ]] ||
+  fail "a running ROCm process asks to stay awake"
+
+limits_out="$test_tmp/limits.out"
+: > "$limits_out"
+LIMITS_OUT="$limits_out" PATH="$gpu_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-ml-long-job" limits >/dev/null
+grep -q "DefaultLimitNOFILE=1048576" "$limits_out" ||
+  fail "long jobs raise the user manager's open file limit"
+grep -q "* soft nofile 1048576" "$limits_out" ||
+  fail "long jobs raise the login open file limit"
 pass "long jobs hold sleep only while the gpu is busy"
 
 stub="$test_tmp/bin"
