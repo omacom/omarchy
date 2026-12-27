@@ -65,3 +65,60 @@ if [[ -n $latvian ]]; then
 else
   skip "no Latvian locale installed; skipping the locale probe"
 fi
+
+# has and remove inspect both loaders' files independently, handling quoted
+# systemd-boot options, Limine tabs/fallback entries, and differing trial-boot
+# copies without erasing sibling options.
+rm -rf "$limine" "$cmdline"
+mkdir -p "$limine" "$cmdline"
+managed="limine systemd-boot"
+
+printf 'msm.psr_enabled=1 systemd.setenv="FOO=hello world"\n' >"$cmdline/ux3407na.conf"
+boot_cmdline has ux3407na msm.psr_enabled=1 || fail "has finds standalone parameter in systemd-boot drop-in"
+boot_cmdline remove ux3407na msm.psr_enabled=1
+[[ $(<"$cmdline/ux3407na.conf") == 'systemd.setenv="FOO=hello world"' ]] ||
+  fail "remove preserves quoted systemd-boot options" "$(cat "$cmdline/ux3407na.conf")"
+if boot_cmdline has ux3407na msm.psr_enabled=1; then
+  fail "has returns 1 after parameter is removed"
+fi
+pass "has and remove preserve quoted systemd-boot options"
+
+printf 'systemd.setenv="FOO=msm.psr_enabled=1" bar=1\n' >"$cmdline/ux3407na.conf"
+if boot_cmdline has ux3407na msm.psr_enabled=1; then
+  fail "has ignores parameter inside a quoted value"
+fi
+boot_cmdline remove ux3407na msm.psr_enabled=1
+[[ $(<"$cmdline/ux3407na.conf") == 'systemd.setenv="FOO=msm.psr_enabled=1" bar=1' ]] ||
+  fail "remove leaves quoted parameter values untouched" "$(cat "$cmdline/ux3407na.conf")"
+pass "has and remove ignore quoted parameter values"
+
+rm -f "$cmdline/ux3407na.conf"
+printf 'KERNEL_CMDLINE[default]+=" msm.psr_enabled=1\tqcom_aoss.prevent_aoss_sleep=1"\nKERNEL_CMDLINE[fallback]+=" msm.psr_enabled=1"\n' \
+  >"$limine/ux3407na.conf"
+boot_cmdline has ux3407na msm.psr_enabled=1 || fail "has finds tab-separated parameter in Limine drop-in"
+boot_cmdline remove ux3407na msm.psr_enabled=1
+[[ $(<"$limine/ux3407na.conf") == 'KERNEL_CMDLINE[default]+=" qcom_aoss.prevent_aoss_sleep=1"' ]] ||
+  fail "remove strips Limine tab-separated and fallback PSR entries" "$(cat "$limine/ux3407na.conf")"
+pass "has and remove handle Limine tabs and fallback entries"
+
+printf 'msm.psr_enabled=1\n' >"$cmdline/ux3407na.conf"
+printf 'KERNEL_CMDLINE[default]+=" msm.psr_enabled=1 other_opt=1"\n' >"$limine/ux3407na.conf"
+boot_cmdline remove ux3407na msm.psr_enabled=1
+[[ ! -e $cmdline/ux3407na.conf ]] || fail "trial boot remove deletes empty systemd-boot drop-in"
+[[ $(<"$limine/ux3407na.conf") == 'KERNEL_CMDLINE[default]+=" other_opt=1"' ]] ||
+  fail "trial boot remove keeps sibling option in Limine drop-in" "$(cat "$limine/ux3407na.conf")"
+pass "trial boot remove updates systemd-boot and Limine drop-ins independently"
+
+# Unreadable drop-ins return an error (exit 2) instead of silently succeeding.
+if (( EUID != 0 )); then
+  printf 'msm.psr_enabled=1\n' >"$cmdline/unreadable.conf"
+  chmod 000 "$cmdline/unreadable.conf"
+  rc=0
+  boot_cmdline has unreadable msm.psr_enabled=1 2>/dev/null || rc=$?
+  (( rc == 2 )) || fail "has returns 2 on unreadable drop-in" "$rc"
+  rc=0
+  boot_cmdline remove unreadable msm.psr_enabled=1 2>/dev/null || rc=$?
+  (( rc == 2 )) || fail "remove returns 2 on unreadable drop-in" "$rc"
+  chmod 644 "$cmdline/unreadable.conf"
+  pass "has and remove report unreadable drop-ins with exit 2"
+fi

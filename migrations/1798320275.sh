@@ -2,11 +2,12 @@ echo "Disable Panel Self Refresh on the ASUS Zenbook A14 (UX3407NA)"
 
 # See install/hardware/asus/fix-asus-zenbook-a14-ux3407na-boot.sh and
 # omacom/omarchy#24693. Removes msm.psr_enabled=1 from the zenbook-a14-ux3407na
-# boot drop-ins (both systemd-boot and Limine) and rebuilds the boot image once
-# per machine. Checks /proc/cmdline and the prior PSR migration marker as well
-# as both drop-in paths so a machine where omarchy-apply-hardware already
-# stripped the drop-in without rebuilding still rebuilds its UKI, and inspects
-# drop-ins as root so 0600 files cannot hide the flag or abort the migration.
+# boot drop-ins (both systemd-boot and Limine) via omarchy-boot-cmdline and
+# rebuilds the boot image once per machine. Checks /proc/cmdline and the prior
+# PSR migration marker as well as the drop-ins so a machine where
+# omarchy-apply-hardware already removed the flag without rebuilding still
+# rebuilds its UKI, and runs the helper under sudo so 0600 files cannot hide the
+# flag or abort the migration.
 done_marker=/var/lib/omarchy/migrations/1798320275-done
 owed_marker=/var/lib/omarchy/migrations/1798320275-owed
 prior_psr_marker=/var/lib/omarchy/migrations/1797807424
@@ -32,12 +33,17 @@ if [[ ! -e $owed_marker ]] && (( ! cmdline_has_psr && ! prior_psr_applied )) &&
 fi
 
 sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" \
-  OMARCHY_ZENBOOK_A14_UX3407NA_OWED_MARKER="$owed_marker" \
+  OWED_MARKER="$owed_marker" \
   CMDLINE_HAS_PSR="$cmdline_has_psr" \
   PRIOR_PSR_APPLIED="$prior_psr_applied" \
   bash -euo pipefail -c '
-    if (( CMDLINE_HAS_PSR || PRIOR_PSR_APPLIED )); then
-      install -Dm644 /dev/null "$OMARCHY_ZENBOOK_A14_UX3407NA_OWED_MARKER"
+    rc=0
+    omarchy-boot-cmdline has zenbook-a14-ux3407na msm.psr_enabled=1 || rc=$?
+    if (( rc != 0 && rc != 1 )); then
+      exit "$rc"
+    fi
+    if (( rc == 0 || CMDLINE_HAS_PSR || PRIOR_PSR_APPLIED )); then
+      install -Dm644 /dev/null "$OWED_MARKER"
     fi
     source "$OMARCHY_PATH/install/hardware/asus/fix-asus-zenbook-a14-ux3407na-boot.sh"
   '
