@@ -1,0 +1,138 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+// Sends one card with a picture file and one with in-memory pixels, restarts
+// the service with the file gone, and expects both cards to keep their
+// pictures, on screen and in history, until history forgets them.
+ShellRoot {
+  id: root
+
+  readonly property string rootPath: Quickshell.env("OMARCHY_PATH")
+  readonly property string pictures: Quickshell.env("HOME") + "/.local/state/omarchy/notifications/images"
+  readonly property string sent: Quickshell.env("OMARCHY_NOTIFICATION_TEST_IMAGE")
+  property var svc: null
+  property var kept: []
+  property int step: 0
+  property int ticks: 0
+
+  FileView { id: result; path: Quickshell.env("OMARCHY_QML_TEST_RESULT"); atomicWrites: true }
+  function finish(failure) {
+    clock.stop()
+    result.setText(JSON.stringify({ ok: !failure, failures: failure ? [failure] : [] }))
+  }
+
+  QtObject {
+    id: mockShell
+    property var bar: null
+    property var appLibrary: null
+    property var bootIntro: QtObject { property bool startupPending: false }
+  }
+
+  function pictured(entries) { return entries.filter(function(entry) { return entry.pictured }).length }
+
+  function start() {
+    var comp = Qt.createComponent("file://" + rootPath + "/shell/plugins/notifications/Service.qml")
+    if (comp.status !== Component.Ready) { finish(comp.errorString()); return }
+    svc = comp.createObject(root, { shell: mockShell })
+  }
+
+  // The images directory as "name size" lines, asked for on every tick.
+  property string listing: ""
+  Process {
+    id: list
+    command: ["bash", "-c", "cd \"$1\" 2>/dev/null && for f in *; do [[ -e $f ]] && echo \"$f $(file -b \"$f\")\"; done; true", "list", root.pictures]
+    stdout: StdioCollector { onStreamFinished: root.listing = text.trim() }
+  }
+
+  Process {
+    id: send
+    command: ["bash", "-c",
+      "notify() { gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify \"$1\" 0 '' \"$2\" 'A body' '[]' \"$3\" 0; }\n" +
+      "notify Files 'From a file' \"{'urgency': <byte 2>, 'image-path': <'$1'>}\" &&\n" +
+      "notify Pixels 'From pixels' \"{'urgency': <byte 2>, 'image-data': <(2, 2, 6, false, 8, 3, [byte 255,0,0, 255,0,0, 255,0,0, 255,0,0])>}\"",
+      "send", root.sent]
+    onExited: function(code) { if (code !== 0) root.finish("the notifications were not sent") }
+  }
+  Process {
+    id: silenced
+    command: ["bash", "-c",
+      "printf '<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\"><rect width=\"64\" height=\"64\"/></svg>' >\"$1\"\n" +
+      "timeout 10 gdbus monitor --session --dest org.freedesktop.Notifications | { grep -m1 -q NotificationClosed && rm -f \"$1\"; } &\n" +
+      "sleep 0.5\n" +
+      "gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify Files 0 '' Silenced 'A body' '[]' \"{'image-path': <'$1'>}\" 0",
+      "silenced", root.sent]
+  }
+  Process {
+    id: pixels
+    command: ["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications",
+      "--method", "org.freedesktop.Notifications.Notify", "Pixels", "0", "", "Silenced pixels", "A body", "[]",
+      "{'image-data': <(2, 2, 6, false, 8, 3, [byte 0,0,255, 0,0,255, 0,0,255, 0,0,255])>}", "0"]
+  }
+  FloatingWindow { id: game; visible: false; fullscreen: true }
+  Process { id: forget; command: ["rm", "-f", root.sent] }
+
+  Timer {
+    id: clock
+    interval: 100; repeat: true; running: true
+    onTriggered: {
+      root.ticks += 1
+      if (root.ticks > 130) { root.finish("step " + root.step + " never finished; images: " + root.listing
+        + "; live: " + (root.svc ? JSON.stringify(root.svc.liveEntries) : "") + "; history: " + (root.svc ? JSON.stringify(root.svc.historyEntries) : "")); return }
+      list.running = true
+      var svc = root.svc
+      if (root.step === 0) {
+        root.step = 1
+        root.start()
+      } else if (root.step === 1 && svc.liveLoaded) {
+        root.step = 2
+        send.running = true
+      } else if (root.step === 2 && svc.liveEntries.length === 2 && svc.liveEntries.every(function(entry) { return entry.pictured })
+                 && !svc.unsaved.live && root.listing.split("\n").length === 2) {
+        // 512x256 is drawn down to fit, and tiny pixels are not blown up.
+        if (!/256 x 128/.test(root.listing) || !/ 2 x 2/.test(root.listing)) { root.finish("sizes: " + root.listing); return }
+        root.kept = svc.liveEntries.map(function(entry) { return entry.key })
+        root.step = 3
+        forget.running = true
+        root.svc = null
+        svc.destroy()
+      } else if (root.step === 3 && !forget.running) {
+        root.step = 4
+        root.start()
+      } else if (root.step === 4 && svc.liveLoaded && svc.liveEntries.length === 2) {
+        if (!svc.liveEntries.every(function(entry) { return entry.pictured }) || root.listing.split("\n").length !== 2) {
+          root.finish("a picture was lost in the restart: " + root.listing); return
+        }
+        root.step = 5
+        svc.clearAll("dismissed", true)
+      } else if (root.step === 5 && svc.liveEntries.length === 0 && root.pictured(svc.historyEntries) === 2) {
+        // Closed, and history still has both. A silenced one joins them, though
+        // its sender deletes the file as soon as it hears of the close.
+        root.step = 6
+        svc.setDoNotDisturb(true)
+        silenced.running = true
+      } else if (root.step === 6 && root.pictured(svc.historyEntries) === 3
+                 && root.listing.split("\n").length === 3) {
+        root.step = 7
+        svc.setDoNotDisturb(false)
+        game.visible = true
+      } else if (root.step === 7 && svc.pictureDisplay === "") {
+        // Nothing can draw under a fullscreen window, so the file is copied and
+        // the one with pixels is kept open.
+        root.step = 8
+        silenced.running = true
+        pixels.running = true
+      } else if (root.step === 8 && /\.src /.test(root.listing) && svc.pictureHolds.length === 1 && !silenced.running) {
+        if (root.pictured(svc.historyEntries) !== 3) { root.finish("drawn under a fullscreen window"); return }
+        root.step = 9
+        game.visible = false
+      } else if (root.step === 9 && root.pictured(svc.historyEntries) === 5 && svc.pictureHolds.length === 0 && !/\.src /.test(root.listing)) {
+        root.step = 10
+        svc.historyEntries = []
+        svc.saveSoon("history")
+      } else if (root.step === 10 && root.listing === "") {
+        root.finish("")
+      }
+    }
+  }
+}

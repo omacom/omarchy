@@ -36,10 +36,10 @@ chmod 644 "$state/history.json"
 ln -s "$tmp/outside/keep.json" "$state/quiet.json"
 bash -c "$prepare" omarchy-notifications-state "$state" || fail "the state directory is prepared"
 left=$(cd "$state" && find . | sort | tr '\n' ' ')
-[[ $left == ". ./history.json ./live.json ./quiet.json " ]] || fail "the state files are made" "$left"
+[[ $left == ". ./history.json ./images ./live.json ./quiet.json " ]] || fail "the state files are made" "$left"
 [[ -f $tmp/outside/keep.json && $(cat "$state/history.json") == '[{"key":"n2"}]' && ! -L $state/quiet.json && ! -s $state/quiet.json ]] ||
   fail "current state is kept and a symlinked state file replaced"
-[[ $(stat -c %a "$state" "$state/live.json" "$state/history.json" "$state/quiet.json" | tr '\n' ' ') == "700 600 600 600 " ]] ||
+[[ $(stat -c %a "$state" "$state/images" "$state/live.json" "$state/history.json" "$state/quiet.json" | tr '\n' ' ') == "700 700 600 600 600 " ]] ||
   fail "the state directory and its files are private"
 pass "the state directory is prepared"
 
