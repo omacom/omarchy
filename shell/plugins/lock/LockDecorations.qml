@@ -20,6 +20,14 @@ Item {
   // Height of what is stacked above the field in the field's own cell.
   property real fieldStackHeight: 0
 
+  // Every theme's image has the same path, so a switch while this shows has to
+  // ask for it again.
+  property int imageVersion: 0
+  Connections {
+    target: Commons.Color
+    function onThemeShellValuesChanged() { root.imageVersion++ }
+  }
+
   // Keeps the text readable on any wallpaper, blurred or not.
   layer.enabled: true
   layer.effect: MultiEffect {
@@ -43,11 +51,10 @@ Item {
       id: image
       anchors.fill: parent
       // The one name there is, so a theme can't point at another file.
-      source: Util.fileUrl(Commons.Color.currentThemePath + "/lock-screen.png")
+      source: Util.fileUrl(Commons.Color.currentThemePath + "/lock-screen.png") + "?v=" + root.imageVersion
       // Only ever shrinks the decode, keeping its shape.
       sourceSize: Qt.size(Math.ceil(root.width * Screen.devicePixelRatio), Math.ceil(root.height * root.layout.imageSize * Screen.devicePixelRatio))
       asynchronous: true
-      // The next theme's image has the same path.
       cache: false
     }
   }
@@ -69,6 +76,8 @@ Item {
 
       required property var modelData
       readonly property bool holdsField: modelData.key === root.fieldCell.key
+      // On a short screen the one row holds every position, and the field's decides.
+      readonly property real alignY: holdsField ? root.fieldCell.alignY : modelData.alignY
       readonly property real room: root.grid.cellHeight - (holdsField ? root.fieldHeight + root.grid.gap : 0)
       readonly property real fit: Math.max(0, Math.min(1, room / stack.height, width / stack.width))
 
@@ -87,7 +96,7 @@ Item {
         scale: cell.fit
         transformOrigin: Item.TopLeft
         x: (cell.width - width * cell.fit) * cell.modelData.alignX
-        y: (cell.room - height * cell.fit) * cell.modelData.alignY
+        y: (cell.room - height * cell.fit) * cell.alignY
         spacing: 12
 
         Loader {
@@ -106,7 +115,7 @@ Item {
           text: root.now.toLocaleTimeString(Qt.locale(Commons.I18n.formatLocale), root.layout.clockFormat)
           color: Commons.Color.foreground
           font.family: Style.font.family
-          font.pixelSize: Math.round(root.grid.cellHeight * 0.6 * root.layout.clockScale)
+          font.pixelSize: Math.round(root.height * 0.17 * root.layout.clockScale)
           font.weight: Font.Light
         }
 

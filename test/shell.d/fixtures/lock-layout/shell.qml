@@ -47,7 +47,7 @@ ShellRoot {
     var component = Qt.createComponent("file://" + rootPath + "/shell/plugins/lock/LockView.qml", Component.PreferSynchronous)
     if (component.status !== Component.Ready) return check(false, component.errorString())
 
-    var sizes = [[1920, 1080], [1366, 768], [1080, 1920], [3440, 1440], [800, 600]]
+    var sizes = [[1920, 1080], [1366, 768], [1080, 1920], [3440, 1440], [800, 600], [640, 400]]
     for (var s = 0; s < sizes.length; s++) {
       var view = component.createObject(host, { width: sizes[s][0], height: sizes[s][1], shellValues: ({}) })
       var where = sizes[s].join("x")
@@ -77,11 +77,18 @@ ShellRoot {
             check(rects.length === 1, context + names[n] + " shows once, not " + rects.length)
             for (var r = 0; r < rects.length; r++) {
               check(inside(view, rects[r]), context + names[n] + " is on screen, not at " + rects[r])
+              check(rects[r].height > (names[n] === "lockImage" ? 0 : 8), context + names[n] + " is big enough to see")
               check(!overlap(field, rects[r]), context + names[n] + " leaves the field clear")
             }
           }
         }
       }
+
+      view.shellValues = { "lock-screen.field": "bottom-right" }
+      view.fingerprintConfigured = true
+      view.fingerprintUnavailable = true
+      var notice = box(view, "fingerprintUnavailableNotice")
+      check(notice && inside(view, notice) && !overlap(notice, box(view, "lockField")), where + ": the fingerprint notice is on screen, clear of the field")
 
       // Values nobody meant, as a stranger's theme may carry.
       view.shellValues = { "lock-screen.field": "-9999", "lock-screen.clock": "../../etc", "lock-screen.image": "file:///etc/passwd", "lock-screen.dim": "900", "lock-screen.blur": "nan" }
@@ -135,7 +142,7 @@ ShellRoot {
         else if (layers[j].objectName === "lockField" && order === -1) order = 1
       }
       check(order > 0, where + "the field is drawn over it")
-      check(view.layout.image || (view.fieldCell.row === 1 && box(view, "lockField").y === 506), where + "the field stays where it was")
+      check(view.layout.image || (box(view, "lockField").y === 506), where + "the field stays where it was")
     }
   }
 

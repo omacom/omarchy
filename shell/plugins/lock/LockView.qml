@@ -39,7 +39,8 @@ Item {
   property var shellValues: Commons.Color.shellValues
   property date now: new Date()
   readonly property var layout: LockLayout.parse(shellValues)
-  readonly property var grid: LockLayout.grid(width, height, fieldWidth)
+  // The margin has room for the fingerprint notice under a field at the bottom.
+  readonly property var grid: LockLayout.grid(width, height, fieldWidth, fieldHeight, Math.max(64, 26 + Math.ceil(Style.font.heading * 1.5)))
   readonly property var fieldCell: LockLayout.cell(grid, layout.field)
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
@@ -390,8 +391,9 @@ Item {
       textFormat: Text.PlainText
       anchors.top: inputField.bottom
       anchors.topMargin: 18
-      anchors.horizontalCenter: inputField.horizontalCenter
-      width: root.fieldWidth
+      // Centered under the field, but kept on screen when that is by an edge.
+      width: Math.min(implicitWidth, root.width - 2 * root.grid.margin)
+      x: Math.max(root.grid.margin, Math.min(root.width - root.grid.margin - width, inputField.x + (inputField.width - width) / 2))
       wrapMode: Text.Wrap
       visible: root.fingerprintConfigured && root.fingerprintUnavailable
       text: Commons.I18n.t("lock.fingerprintUnavailable")

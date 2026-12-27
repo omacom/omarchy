@@ -1,5 +1,4 @@
 import QtQuick
-import "Model.js" as Model
 
 // Stands in for Quickshell's SystemClock, which schedules its next tick from
 // local wall time. In the hour repeated when daylight saving ends, that target
@@ -14,7 +13,7 @@ Timer {
   property date date: new Date()
 
   function arm() {
-    interval = Model.msUntilNextTick(Date.now(), step)
+    interval = step - Date.now() % step
     restart()
   }
 

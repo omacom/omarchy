@@ -6,7 +6,6 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import "FingerprintModel.js" as FingerprintModel
-import "../panels/clock" as Clock
 
 Item {
   id: root
@@ -711,7 +710,7 @@ Item {
   LazyLoader {
     id: clockLoader
     active: root.locked || root.previewVisible
-    component: Clock.WallClock {}
+    component: WallClock {}
   }
 
   PamContext {

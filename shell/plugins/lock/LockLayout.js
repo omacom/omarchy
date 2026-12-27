@@ -51,32 +51,36 @@ function parse(values) {
 }
 
 // The screen as three rows of three cells. One too narrow to give the field a
-// cell of its own, such as a portrait display, has a single column instead.
-function grid(width, height, fieldWidth) {
-  var margin = Math.max(64, Math.round(Math.min(width, height) * 0.06))
+// cell of its own, such as a portrait display, has a single column instead, and
+// one too short to stack a clock above it has a single row.
+function grid(width, height, fieldWidth, fieldHeight, minMargin) {
+  var margin = Math.max(minMargin, Math.round(Math.min(width, height) * 0.06))
   var gap = 24
   var third = (width - 2 * margin - 2 * gap) / 3
   var single = third < fieldWidth
+  var row = (height - 2 * margin - 2 * gap) / 3
+  var short = row < 2 * fieldHeight + gap
 
   return {
     margin: margin,
     gap: gap,
     single: single,
+    short: short,
     cellWidth: single ? width - 2 * margin : third,
-    cellHeight: (height - 2 * margin - 2 * gap) / 3
+    cellHeight: short ? height - 2 * margin : row
   }
 }
 
 function cell(grid, position) {
   var column = grid.single ? 0 : position.column
+  var row = grid.short ? 0 : position.row
   return {
-    key: position.row * 3 + column,
-    row: position.row,
+    key: row * 3 + column,
     // Where things sit within the cell: 0 left, 0.5 middle, 1 right.
     alignX: grid.single ? 0.5 : position.column / 2,
     alignY: position.row / 2,
     x: grid.margin + column * (grid.cellWidth + grid.gap),
-    y: grid.margin + position.row * (grid.cellHeight + grid.gap)
+    y: grid.margin + row * (grid.cellHeight + grid.gap)
   }
 }
 

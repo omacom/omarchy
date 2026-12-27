@@ -492,7 +492,7 @@ blur        = 0.5            # wallpaper blur, 0 to 1, 1 by default
 dim         = 0.3            # how much of the background color to lay over it, 0 to 1, 0 by default
 ```
 
-A position is `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom` or `bottom-right`. The image can also go anywhere, with how far across and down as two numbers from 0 to 1: `"0.9 1"` stands it on the bottom edge near the right corner, all of it on screen. Placed that way it is drawn behind the field, the clock and the date. The clock, date and image are left out unless given a place. Those that share a position stack, image first and the field last. A portrait display has one column, so left and right are centered there.
+A position is `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom` or `bottom-right`. The image can also go anywhere, with how far across and down as two numbers from 0 to 1: `"0.9 1"` stands it on the bottom edge near the right corner, all of it on screen. Placed that way it is drawn behind the field, the clock and the date. The clock, date and image are left out unless given a place. Those that share a position stack, image first and the field last. A portrait display has one column, so left and right are centered there, and a very short one has one row. Positions are not mirrored in right-to-left languages, since they are chosen to suit a wallpaper, which isn't either.
 
 The colors of the field stay in `[lock]`. This is a section of its own because `shell.lock.toml` replaces all of `[lock]`, so a theme that only wanted a clock would have lost its generated colors.
 
