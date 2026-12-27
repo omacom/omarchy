@@ -40,7 +40,7 @@ backgrounds="$(omarchy-theme-dir "$theme")/backgrounds"
 current_background=$(readlink "$HOME/.local/state/omarchy/current/background")
 apply=(omarchy-theme-refresh)
 if [[ -d $backgrounds/light || -d $backgrounds/dark || $current_background == */theme/backgrounds/omarchy.png ]]; then
-  apply=(omarchy-theme-set "$theme")
+  apply=(env OMARCHY_THEME_KEEP_BACKGROUND=1 omarchy-theme-set "$theme")
 fi
 
 if ! "${apply[@]}" || [[ $(omarchy-theme-color mode) != "$mode" ]]; then

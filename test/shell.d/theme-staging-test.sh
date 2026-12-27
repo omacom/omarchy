@@ -367,6 +367,12 @@ mode_of toggle || fail "omarchy-theme-mode switches to the other mode" "$(cat "$
 grep -qx 'background = "#fafafa"' "$(staged colors.toml)" && grep -qx 'accent = "#7aa2f7"' "$(staged colors.toml)" || fail "a mode's colors go over the shared ones"
 grep -q '\["rounding"\] = 4,' "$(staged hyprland.lua)" && grep -q '\["gaps_out"\] = { \["top"\] = 56' "$(staged hyprland.lua)" || fail "any section can differ by mode"
 [[ -f $(staged backgrounds/day.png) && ! -e $(staged backgrounds/night.png) && $(readlink "$state/background") == */theme/backgrounds/day.png ]] || fail "wallpapers follow the mode" "$(readlink "$state/background")"
+touch "$whole/backgrounds/zoo.png" "$home/own.png" # shared.png and zoo.png come in both modes, own.png is the user's
+for kept in "$state/theme/backgrounds/shared.png" "$home/own.png"; do
+  mode_of dark && ln -sfn "$kept" "$state/background" && mode_of light && mode_of dark && mode_of light
+  [[ $(readlink "$state/background") == "$kept" ]] || fail "a mode switch keeps a wallpaper the other mode has" "$(readlink "$state/background")"
+done
+rm "$whole/backgrounds/zoo.png"
 mode_of dark && rm -r "$whole/backgrounds/light" && ln -sfn "$state/theme/backgrounds/night.png" "$state/background"
 mode_of light || fail "a mode without wallpapers of its own applies"
 [[ -f $(readlink "$state/background") ]] || fail "a mode without wallpapers of its own takes a shared one" "$(readlink "$state/background")"

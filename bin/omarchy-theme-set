@@ -168,6 +168,13 @@ choose_theme_background() {
       current_background="$theme_path/backgrounds/${current_background##*/}"
     fi
 
+    # Setting the same theme moves on to its next wallpaper. A switch between
+    # light and dark keeps the one on screen, if the other mode has it.
+    if [[ ${OMARCHY_THEME_KEEP_BACKGROUND:-} == 1 && -f $current_background ]]; then
+      CHOSEN_THEME_BACKGROUND="$current_background"
+      return
+    fi
+
     index=-1
     for i in "${!backgrounds[@]}"; do
       if [[ ${backgrounds[$i]} == $current_background ]]; then
