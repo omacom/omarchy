@@ -46,9 +46,9 @@ User templates in `~/.config/omarchy/themed/*.tpl` are processed before the
 built-in templates. If a user template has the same output filename as a
 built-in template, the built-in output is skipped.
 
-After activation, `omarchy-theme-set` retints what is on screen first: the terminals and the programs inside them (`visible_theme_commands`), plus the Hyprland reload when no background intro is playing (an intro reloads after playback). Those run in parallel and the command waits for them. The rest of the apps — GTK, the browser policy, editors, agents, the keyboard backlight (`other_theme_commands`) — then retint in parallel, followed by the `theme-set` hook (`~/.config/omarchy/hooks/theme-set*`, theme name in `$1`). During an intro they wait for its reveal first.
+After activation, `omarchy-theme-set` retints what is on screen first: the terminals and the programs inside them (`visibleThemeCommands`), plus the Hyprland reload when no background intro is playing (an intro reloads after playback). Those run in parallel and the command waits for them. The rest of the apps — GTK, the browser policy, editors, agents, the keyboard backlight (`otherThemeCommands`) — then retint in parallel, followed by the `theme-set` hook (`~/.config/omarchy/hooks/theme-set*`, theme name in `$1`). During an intro they wait for its reveal first.
 
-A switch from the theme picker, the menu or a script does not wait for that second group: the command returns and the group finishes in the background, writing its output to `~/.local/state/omarchy/theme-set.log` and naming any retint that failed in a notification. Run in a terminal, or with `OMARCHY_THEME_WAIT=1`, it waits for everything and reports failures on stderr, so a browser policy update can ask for a sudo password there. A systemd service or timer that sets the theme should set `OMARCHY_THEME_WAIT=1` as well: when a oneshot unit finishes, systemd stops whatever is left in its cgroup, and the background group with it. A failed retint never changes the exit status. Batches from quick successive switches run one at a time, and a batch whose theme was replaced before it got its turn skips the retints (its hook still runs), so an older theme's slow write can't land after a newer one. Making a new app follow theme changes means adding its restart/retint command to one of the two lists in `bin/omarchy-theme-set`. Runs serialize on a `flock`, so scripted theme changes queue instead of racing.
+A switch from the theme picker, the menu or a script does not wait for that second group: the command returns and the group finishes in the background, writing its output to `~/.local/state/omarchy/theme-set.log` and naming any retint that failed in a notification. Run in a terminal, or with `OMARCHY_THEME_WAIT=1`, it waits for everything and reports failures on stderr, so a browser policy update can ask for a sudo password there. A systemd service or timer that sets the theme should set `OMARCHY_THEME_WAIT=1` as well: when a oneshot unit finishes, systemd stops whatever is left in its cgroup, and the background group with it. A failed retint never changes the exit status. Batches from quick successive switches run one at a time, and a batch whose theme was replaced before it got its turn skips the retints (its hook still runs), so an older theme's slow write can't land after a newer one. Making a new app follow theme changes means adding its restart/retint command to one of the two lists in `cmd/omarchy-theme/set.go` (`visibleThemeCommands` or `otherThemeCommands`). Runs serialize on a `flock`, so scripted theme changes queue instead of racing.
 
 Last, it starts `omarchy-theme-set-herdr-machines` detached. That command sets the same theme on every enabled `herdr machine list` target that runs Omarchy, over SSH inside the remote's live Hyprland session, and logs each machine's result to `~/.local/state/omarchy/theme-set-herdr-machines.log`. Sync is off by default. The `herdr-theme-sync` toggle turns it on, and a machine only sends and accepts themes while it is on. A mirrored change carries `OMARCHY_THEME_SYNC_FROM`, so the receiving machine never sends it on.
 
@@ -149,7 +149,7 @@ The layout, cursors and branding are things a user picks too. A theme's show whi
 
 ### Checks
 
-A mistake or a setting this version doesn't know is reported and left out, and the rest still applies. A file that isn't TOML is refused and the current theme stays, and so is one whose `[colors]` lack a background or foreground.
+A mistake or a setting this version doesn't know is reported and left out, and the rest still applies. `omarchy agent look theme <dir>` reports them without applying the theme, for the mode in use or the one named with `--mode`. A file that isn't TOML is refused and the current theme stays, and so is one whose `[colors]` lack a background or foreground.
 
 All of it is data, so a theme installed from a git repo may ship it, apart from `[neovim]` and `[vscode]`: those name plugins, which run code. New Hyprland settings are added in `omarchy-theme-unpack`, with a check of their own. A key added to `shell.toml` works without a change there.
 
@@ -165,7 +165,7 @@ All of it is data, so a theme installed from a git repo may ship it, apart from 
 
 Symlinks are dropped with them, at any depth; in a cloned theme they point wherever the theme author chose. Everything a cloned theme ships that is colour is kept, including files Omarchy would otherwise have generated — `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, `keyboard.rgb` and the rest — so a theme can still say exactly how it wants each app to look. What is dropped gets generated from `default/themed/*.tpl` instead, and is named on stderr. With a [`theme.toml`](#themetoml), those files are generated from it too.
 
-A denylist is only right while it is maintained. Adding a template for another terminal, or for another editor that loads Lua, means adding it to `INSTALLED_THEME_DENIED` in `bin/omarchy-theme-set`; `test/shell.d/theme-staging-test.sh` fails on any `default/themed/*.tpl` whose output is recorded as neither code nor colour, so a new template cannot be added without that decision being made.
+A denylist is only right while it is maintained. Adding a template for another terminal, or for another editor that loads Lua, means adding it to `installedThemeDenied` in `cmd/omarchy-theme/set.go`; `test/shell.d/theme-staging-test.sh` fails on any `default/themed/*.tpl` whose output is recorded as neither code nor colour, so a new template cannot be added without that decision being made.
 
 A theme predating `colors.toml` is not left without a palette: its `alacritty.toml` is read through `omarchy-theme-colors-from-alacritty` into a scratch directory and only the resulting `colors.toml` is staged, so the colors survive and the terminal config does not.
 
@@ -547,6 +547,28 @@ Switching themes needs no retint for the palette. The first Qt process to start 
 
 The icon theme lives in the config rather than the theme, so `omarchy-theme-set-qt` writes `Adwaita`, the icons every theme uses as GTK does, into `.theme.iconTheme` on each switch, leaving the rest of the file alone. That write also makes running apps reload their icons. Native file dialogs are delegated to the XDG desktop portal (`misc.dialogTheme`), and `config/xdg-desktop-portal/hyprland-portals.conf` sends the file chooser to Files (`folio chooser`), falling back to the GTK one where Files doesn't provide it, so Qt and GTK apps alike get Files' Open and Save dialogs.
 
+## A theme's own icons, screensaver and fonts
+
+A theme can hold an `icons/` folder, laid out as an icon set, as it can hold [cursors](#in-place-of-the-users-own). It is used in place of the picked set while the theme is on, and the pick is kept and comes back with the next theme. Nothing is mixed: an app the theme draws no icon for shows its packaged one. They are only pictures, so a theme from a git repo can ship them, without its symlinks.
+
+A `screensaver/` folder is shown in place of the picked screensaver in the same way. It has no code to run either, only a shader or a movie: [screensavers.md](screensavers.md#a-themes-own) says what goes in it.
+
+A `fonts/` folder holds the fonts the theme's `shell.toml`, or `[shell.font]` and `[shell.bar]` in its `theme.toml`, name, as a file name alone. The shell loads them from there, so nothing is installed, and the terminal keeps the font its user picked. In `shell.toml`:
+
+- `[font]` `family` is the font's own name, and letters the bar, menus, panels and notifications. `file` is the font file that holds it, which does nothing without `family` and is left out for a font already on the system.
+- `[bar]` `icon-file` draws the bar's icons, at the code points the bar already uses. One it lacks stays as it is. With glyphs 14 pixels across on a grid of 16, `icon-size = 14` and `icon-font = 16` show them pixel for pixel.
+
+A theme kept in one `theme.toml`, which [takes the place of `colors.toml`](#themetoml), has the same settings there with underscores:
+
+```toml
+[shell.font]
+family = "Chicago"
+file = "Chicago.ttf"
+
+[shell.bar]
+icon_file = "icons.ttf"
+```
+
 ## Mouse cursors
 
 `omarchy cursors set <name>` selects a directory under `default/cursors/sets/` or `~/.config/omarchy/cursors/`. Built-in names are reserved. A new account starts on Kite: `install/user/theme.sh` writes the pick before it sets the first theme. Migration `1798081780.sh` picks it for older accounts that had no pick. Without a pick, Omarchy leaves cursor settings alone. Adwaita uses the installed `adwaita-cursors` directly. _Appearance > Cursors > Choose_ uses the image picker with previews rendered in the current colors. `omarchy cursors install <git-url>` takes a shallow snapshot, strips `omarchy-` and `-cursors` from the repository name, validates and renders it before publishing, and refuses to overwrite a set. Remove and reinstall to replace a snapshot. Removing the set in use goes back to Kite.
@@ -586,7 +608,7 @@ Hyprland reads the rendered name at login. Live application uses `hyprctl setcur
 
 ## App icons
 
-The launcher and dock show an **icon set**: a directory of app icons, picked on its own with `omarchy icons set <name>` or _Appearance > Icons > Choose_, which opens the picker the theme switcher uses over one large preview per set (`omarchy-icons-switcher`). A set and a theme are separate choices. The set says what each icon looks like, the theme says which colors it is drawn in, and a theme ships no icons of its own.
+The launcher and dock show an **icon set**: a directory of app icons, picked on its own with `omarchy icons set <name>` or _Appearance > Icons > Choose_, which opens the picker the theme switcher uses over one large preview per set (`omarchy-icons-switcher`). A set and a theme are separate choices. The set says what each icon looks like, and the theme says which colors it is drawn in. A theme that [brings its own icons](#a-themes-own-icons-screensaver-and-fonts) shows those in the set's place.
 
 Each file in a set is named after the `Icon=` of the desktop entry it is for, so a set may draw any app:
 
@@ -627,7 +649,7 @@ The icons don't use palette keys directly, because a key means different things 
 | `icon_contrast` | what stands out most on the paper: `icon_shadow` in a dark theme, `foreground` in a light one |
 | `icon_red`, `icon_orange` | `red` and `orange`, whatever their hue; drawn from the accent's strength when the theme has none |
 
-A theme picks any role itself by setting it in `colors.toml` (for example `icon_mark = "#bb9af7"`); that is all a theme says about icons. Any theme gets a best guess, a custom one that only sets its accent, background and foreground included: colors written as `rgb()`, `rgba()`, `0xAARRGGBB` or `#rrggbbaa` are read as `#rrggbb`; a neutral the palette leaves out, or sets to the same color as its neighbor, is mixed from the background and foreground; and a palette that names no hues of its own gets its accent turned 40 degrees for the highlight. Under a theme whose background, foreground or accent can't be read as a color, templates are not drawn and those apps show their packaged icons; a set's finished `.svg` icons still show.
+A theme picks any role itself by setting it in `colors.toml` (for example `icon_mark = "#bb9af7"`); a theme can also [bring icons of its own](#a-themes-own-icons-screensaver-and-fonts). Any theme gets a best guess, a custom one that only sets its accent, background and foreground included: colors written as `rgb()`, `rgba()`, `0xAARRGGBB` or `#rrggbbaa` are read as `#rrggbb`; a neutral the palette leaves out, or sets to the same color as its neighbor, is mixed from the background and foreground; and a palette that names no hues of its own gets its accent turned 40 degrees for the highlight. Under a theme whose background, foreground or accent can't be read as a color, templates are not drawn and those apps show their packaged icons; a set's finished `.svg` icons still show.
 
 ## Adding or overriding theme files
 

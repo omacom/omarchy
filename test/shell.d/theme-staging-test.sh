@@ -8,6 +8,7 @@ set -euo pipefail
 # is not filtered at all.
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -20,7 +21,7 @@ mkdir -p "$state" "$themes"
 marker="omarchy-theme-staging-marker"
 
 set_theme() {
-  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+  HOME="$home" OMARCHY_PATH="$ROOT" \
     OMARCHY_THEME_HEADLESS=1 OMARCHY_THEME_SKIP_BACKGROUND=1 \
     XDG_RUNTIME_DIR="$test_tmp" \
     bash "$ROOT/bin/omarchy-theme-set" "$1" 2>"$test_tmp/stderr" || return $?
@@ -214,6 +215,23 @@ set_theme gruvbox >/dev/null && [[ $(cat "$state/theme.name") == gruvbox ]] || f
 
 pass "a theme is set by the name omarchy-theme-list shows"
 
+# Fonts are staged under a name of their own, so the shell never mixes up two
+# themes' fonts, without writing through a linked shell.toml.
+mkdir -p "$themes/lettered/fonts"
+write_colors "$themes/lettered/colors.toml"
+printf '[font]\nfile = "letters.ttf"\n' >"$test_tmp/shell.toml"
+ln -s "$test_tmp/shell.toml" "$themes/lettered/shell.toml"
+folder=""
+for font in one two; do
+  printf '%s' "$font" >"$themes/lettered/fonts/letters.ttf"
+  set_theme lettered || fail "omarchy-theme-set applies a theme with fonts" "$(cat "$test_tmp/stderr")"
+  last=$folder
+  folder=$(sed -n '/^\[fonts\]$/,$s/^folder = "\(.*\)"$/\1/p' "$(staged shell.toml)")
+  [[ $folder != "$last" && $(cat "$(staged "$folder/letters.ttf")") == "$font" ]] || fail "a theme's fonts folder is named after what is in it"
+done
+[[ $(wc -l <"$test_tmp/shell.toml") == 2 ]] || fail "a linked shell.toml is left as it was"
+pass "a theme's fonts are staged under a name of their own"
+
 # A denylist is only correct while someone adding a template classifies what it
 # generates. Every generated theme file is either denied to an installed theme or
 # recorded here as carrying colour, so a new template fails until it is placed.
@@ -296,6 +314,9 @@ scrim_alpha = 0.7
 [shell.dock]
 border = "bevel(accent #ffffff)"
 
+[shell.font]
+file = "Écran_x[wght].ttf"
+
 [shell.lock]
 border = "hyprland.active_border"
 
@@ -330,6 +351,7 @@ in_shell menu background "#101010 #7aa2f7 45deg" || fail "palette names become c
 in_shell menu border-width "1 0 0" && in_shell menu scrim-alpha 0.7 || fail "shell settings take their own names"
 in_shell menu text "#eeeeee" || fail "the rest of a section stays as generated, not as in shell.toml"
 in_shell dock border "bevel(#7aa2f7 #ffffff)" && in_shell lock border hyprland.active-border || fail "shell settings keep functions and references"
+in_shell font file "Écran_x[wght].ttf" || fail "a font's file name is kept as it is"
 in_shell hyprland active-border "rgb(7aa2f7) rgb(bb9af7) 45deg" || fail "the shell's borders follow the windows'"
 [[ $(<"$(staged keyboard.rgb)") == "#bb9af7" && $(<"$(staged chromium.theme)") == "122,162,247" ]] || fail "keyboard and browser take their colors"
 grep -qx 'background_opacity 0.9' "$(staged kitty.conf)" && grep -qx 'blur=yes' "$(staged foot.ini)" || fail "terminals take their opacity and blur"
@@ -578,3 +600,21 @@ if command -v foot >/dev/null; then
 fi
 
 pass "a theme's terminal settings work together with Glassy"
+
+# The theme picker lists a theme that keeps all its wallpapers with its modes, and
+# notices when one of them changes.
+moded="$themes/moded"
+mkdir -p "$moded/backgrounds/dark"
+magick -size 32x18 xc:navy "$moded/backgrounds/dark/1-night.png"
+printf '[dark.colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n' >"$moded/theme.toml"
+pick_rows() {
+  env -u XDG_CACHE_HOME HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-switcher" --print-rows
+}
+pick_rows | grep -q "/moded.png" || fail "a theme with only a mode's wallpapers is in the picker"
+touch -d '@1700000000.100' "$moded/backgrounds/dark"
+pick_rows >/dev/null
+mv "$moded/backgrounds/dark/1-night.png" "$moded/backgrounds/dark/2-night.png"
+touch -d '@1700000000.200' "$moded/backgrounds/dark"
+pick_rows >/dev/null
+[[ $home/.cache/omarchy/theme-selector/previews/moded.png -ef $moded/backgrounds/dark/2-night.png ]] || fail "the picker follows a wallpaper renamed within a second"
+pass "the theme picker lists themes with only light or dark wallpapers"
