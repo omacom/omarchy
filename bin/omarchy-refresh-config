@@ -8,6 +8,11 @@ for arg in "$@"; do
   [[ $arg == "-h" || $arg == "--help" ]] && exec omarchy refresh config --help
 done
 
+if (( $# > 1 )); then
+  echo "Usage: omarchy refresh config <config-path>" >&2
+  exit 2
+fi
+
 config_file=${1:-}
 
 if [[ -z $config_file ]]; then
