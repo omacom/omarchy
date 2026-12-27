@@ -24,6 +24,30 @@ assert(
   'lock, isLocked and status decide from the current lock state'
 )
 
+// With every output gone, waiting for one let the machine suspend unlocked.
+const requestSessionLockFn = serviceQml.match(/function requestSessionLock\(\) \{[\s\S]*?\n  \}/)[0]
+const withoutScreens = {
+  lockRequested: true,
+  pendingSessionLock: true,
+  lastEvent: '',
+  sessionLock: { locked: false, secure: false },
+  hasRealScreen: () => false,
+  realScreenCount: () => 0,
+  logEvent() {},
+  sessionLockStabilizeTimer: { running: false, start() { this.running = true } },
+  pendingSessionLockTimer: { running: true, start() {}, stop() {} }
+}
+require('vm').runInNewContext(requestSessionLockFn, withoutScreens)
+withoutScreens.sessionLock.secure = true
+withoutScreens.requestSessionLock()
+assert(!withoutScreens.sessionLock.locked && withoutScreens.sessionLockStabilizeTimer.running,
+  'a pending lock retries while another plugin holds the session lock')
+
+withoutScreens.sessionLock.secure = false
+withoutScreens.sessionLockStabilizeTimer.running = false
+withoutScreens.requestSessionLock()
+assert(withoutScreens.sessionLock.locked, 'the session locks with no screen connected')
+
 // Exercise the real password failure settlement handlers: PAM can emit both
 // onError and onCompleted for a single attempt, which must count once and
 // always scrub pendingPassword.
@@ -293,6 +317,19 @@ probeCtx.nativeSizes = {} // pruned after switching away to B
 probeCtx.sizeProbeOut.text = '1920 1080\nsig-2\n'
 probeCtx.runExited(0)
 assertEqual(probeCtx.reloadVersion, 1, 're-probing overwritten A after switch-away bumps desktop reloadVersion')
+
+// The other mode of a theme can have another picture at the path on screen, so a
+// switch looks at that file again.
+const switchCtx = {
+  nativeSizes: { '/wall/a.webp': {} }, sizeQueue: [], currentBackground: '/wall/a.webp', displayedBackground: '/wall/a.webp',
+  preparedBackground: '', backgroundVersion: 0, suspended: false, isVideo: () => false, probeNextSize() {}
+}
+for (const name of ['preparedBackgroundTimer', 'revealAnimation', 'revealGraceTimer']) switchCtx[name] = { stop() {} }
+switchCtx.root = switchCtx
+for (const name of ['requestNativeSize', 'transitionBackground'])
+  require('vm').runInNewContext(backgroundQml.match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  \\}`))[0], switchCtx)
+switchCtx.transitionBackground('/tmp/previous', '/tmp/next', '/wall/a.webp', false, true)
+assertEqual(switchCtx.sizeQueue.includes('/wall/a.webp'), true, 'a theme switch looks again at the wallpaper path on screen')
 
 // Transient /background-transitions/ snapshots must not grow seenPathSignatures.
 probeCtx.path = '/home/user/.cache/omarchy/background-transitions/next-1234'
