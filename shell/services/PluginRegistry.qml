@@ -33,6 +33,18 @@ QtObject {
   property bool destroying: false
   property string lastEnableError: ""
 
+  // Qt's QML runtime has no Qt.clearComponentCache(), so reloading an edited
+  // local plugin under the same file:// URL replays the compiled component and
+  // its relative QML/JS imports from cache. Each reload replaces a symlink to /
+  // under XDG_RUNTIME_DIR with one of a new name, so entryPointUrl() hands Qt a
+  // distinct path to the plugin's own files. The first scan makes one too:
+  // Quickshell's OmarchyLoadPatch (QtQuick 6.11 rewrite) skips a folder it
+  // already knows by a path that still exists, and only a link's path goes away.
+  property int reloadGeneration: 0
+  property string reloadAliasDir: ""
+  property string _pendingReloadAliasDir: ""
+  property bool _bumpReloadAlias: true
+
   signal pluginsChanged()
   signal scanFinished()
   signal pluginLoadFailed(string id, string error)
@@ -124,6 +136,13 @@ QtObject {
     }
   }
 
+  function reloadAliasRoot() {
+    var base = Quickshell.env("XDG_RUNTIME_DIR") || Quickshell.cacheDir || ""
+    base = String(base).replace(/\/+$/, "")
+    if (!base || !Quickshell.processId) return ""
+    return base + "/omarchy-plugin-reload-" + Quickshell.processId
+  }
+
   function entryPointUrl(manifest, kind) {
     if (!Util.isPlainObject(manifest)) return ""
     var ep = manifest.entryPoints ? manifest.entryPoints[kind] : null
@@ -132,11 +151,22 @@ QtObject {
     if (!dir) return ""
     // Defense in depth: even after validateManifest, confirm the resolved
     // path stays inside the plugin's sourceDir.
-    var resolved = dir.replace(/\/$/, "") + "/" + String(ep)
-    var expectedPrefix = dir.replace(/\/$/, "") + "/"
+    var base = dir.replace(/\/$/, "")
+    var resolved = base + "/" + String(ep)
+    var expectedPrefix = base + "/"
     if (resolved.indexOf(expectedPrefix) !== 0) {
       console.warn("PluginRegistry: entry point escapes sourceDir: " + resolved)
       return ""
+    }
+    // keepLoaded services survive hot-reload, so keep all entry points of a
+    // plugin with a keepLoaded service on its real sourceDir path rather than
+    // a per-reload alias that later reloads prune (and that would split shared
+    // .pragma library state between the retained service and its UI). UI-only
+    // keepLoaded plugins (panel/overlay without a service) still use the fresh
+    // reload alias so edits hot-reload cleanly.
+    if (!manifest.__isFirstParty && reloadAliasDir && isWithinDir(base, pluginsDir)
+        && !(manifest.keepLoaded === true && manifest.kinds.indexOf("service") !== -1 && manifest.entryPoints.service)) {
+      resolved = reloadAliasDir + resolved
     }
     return Util.fileUrl(resolved)
   }
@@ -626,8 +656,14 @@ QtObject {
     var lines = String(text || "").split("\n")
     var firstParty = {}
     var thirdParty = {}
+    var pendingAlias = _pendingReloadAliasDir
+    _pendingReloadAliasDir = ""
 
     for (var i = 0; i < lines.length; i++) {
+      if (pendingAlias && lines[i] === "===reload-alias::" + pendingAlias + "===") {
+        reloadAliasDir = pendingAlias
+        continue
+      }
       var startMatch = lines[i].match(/^===(firstparty|thirdparty)::(\d+)::(.+)===$/)
       if (!startMatch) continue
       var kind = startMatch[1]
@@ -738,6 +774,10 @@ QtObject {
     destroying = true
     localPluginWatcherRestart.stop()
     localPluginWatcher.running = false
+    var aliasRoot = reloadAliasRoot()
+    if (aliasRoot && reloadGeneration > 0) {
+      Quickshell.execDetached([omarchyPath + "/shell/services/scan-plugins", "--cleanup", aliasRoot, pluginsDir])
+    }
   }
 
   property Process localPluginWatcher: Process {
@@ -785,6 +825,11 @@ QtObject {
     ensureUserDir()
   }
 
+  function rescanForReload() {
+    registry._bumpReloadAlias = true
+    rescan()
+  }
+
   function rescan() {
     if (scanning) {
       registry.rescanQueued = true
@@ -792,7 +837,19 @@ QtObject {
     }
     scanning = true
     registry.rescanQueued = false
-    scanProcess.command = [registry.omarchyPath + "/shell/services/scan-plugins", registry.firstPartyDir, registry.pluginsDir]
+    var aliasLink = ""
+    if (registry._bumpReloadAlias) {
+      registry._bumpReloadAlias = false
+      var aliasRoot = registry.reloadAliasRoot()
+      if (aliasRoot) {
+        registry.reloadGeneration++
+        aliasLink = aliasRoot + "/r" + registry.reloadGeneration
+      }
+    }
+    registry._pendingReloadAliasDir = aliasLink
+    var cmd = [registry.omarchyPath + "/shell/services/scan-plugins", registry.firstPartyDir, registry.pluginsDir]
+    if (aliasLink) cmd.push(aliasLink)
+    scanProcess.command = cmd
     scanProcess.running = true
   }
 
