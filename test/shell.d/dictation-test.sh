@@ -191,12 +191,6 @@ pass "Hex pastes its transcript itself, stops quietly when idle, and starts Hex 
 
 cp "$test_tmp/bin/wl-paste" "$test_tmp/wl-paste.stub"
 cp "$test_tmp/bin/wl-copy" "$test_tmp/wl-copy.stub"
-cat > "$test_tmp/bin/wl-paste" <<'SH'
-#!/bin/bash
-[[ $1 == "--list-types" ]] && { printf '%s\n' text/plain ${CLIP_HINT:-}; exit 0; }
-printf 'keep me'
-[[ $1 == "--no-newline" ]] || echo
-SH
 cat > "$test_tmp/bin/wl-copy" <<'SH'
 #!/bin/bash
 [[ -n ${ORDER_LOG:-} ]] && printf 'wl-copy %s\n' "$*" >>"$ORDER_LOG"
@@ -210,6 +204,7 @@ cat > "$test_tmp/bin/sleep" <<'SH'
 #!/bin/bash
 printf 'sleep %s\n' "$1" >>"$ORDER_LOG"
 SH
+chmod +x "$test_tmp/bin/sleep"
 export CLIP_FILE="$test_tmp/clipboard"
 cat > "$test_tmp/bin/wl-paste" <<'SH'
 #!/bin/bash
@@ -231,11 +226,17 @@ for hint in "" x-kde-passwordManagerHint; do
   [[ $(cat "$CLIP_FILE"; echo .) == "$([[ $hint ]] && echo hello || echo 'keep me')." ]] ||
     fail "Hex restores an ordinary clipboard exactly and never re-copies a password" "$(cat "$CLIP_FILE")"
 done
+: >"$ORDER_LOG"
 printf 'keep me' >"$CLIP_FILE"
 omarchy-dictation-hex start
 PASTE_REPLACE_CLIPBOARD='newer copy' omarchy-dictation-hex stop
 [[ $(cat "$CLIP_FILE") == 'newer copy' ]] ||
   fail "Hex leaves a newer clipboard copy in place" "$(cat "$CLIP_FILE")"
+[[ ! -s $ORDER_LOG ]] || fail "Hex stops probing a replaced selection immediately" "$(cat "$ORDER_LOG")"
+printf 'keep me' >"$CLIP_FILE"
+omarchy-dictation-hex start
+PASTE_REPLACE_CLIPBOARD=$'hello\n' PASTE_REPLACE_AFTER_PROBE=1 omarchy-dictation-hex stop
+cmp -s "$CLIP_FILE" <(printf 'hello\n') || fail "Hex preserves a new copy differing only by a newline"
 printf 'keep me' >"$CLIP_FILE"
 omarchy-dictation-hex start
 PASTE_REPLACE_CLIPBOARD='newer copy' PASTE_REPLACE_AFTER_PROBE=1 omarchy-dictation-hex stop

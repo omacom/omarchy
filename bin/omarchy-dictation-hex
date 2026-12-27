@@ -33,6 +33,16 @@ start() {
   fi
 }
 
+# A paste shortcut has no completion signal. Stop waiting on the first
+# changed or unreadable selection, including a partial read on timeout.
+transcript_unchanged() (
+  set -o pipefail
+  for delay in 0 0.25 0.5 1.0; do
+    [[ $delay == "0" ]] || sleep "$delay"
+    timeout 1 wl-paste --no-newline --type text/plain 2>/dev/null | cmp -s - <(printf '%s' "$1") || return 1
+  done
+)
+
 # Hex pastes with a bare Ctrl+V, which terminals ignore, so take the transcript
 # and paste it the way SUPER + V does: Ctrl+Shift+V in terminals, Ctrl+V
 # elsewhere. Always send the stop: Hex
@@ -55,6 +65,7 @@ stop() {
     # up the paste. A password copy is not saved: put back as plain text it
     # would lose the hint that keeps it out of clipboard history.
     saved=""
+    trap '[[ -z $saved ]] || rm -f "$saved"' EXIT
     empty=0
     types=$(timeout 1 wl-paste --list-types 2>/dev/null)
     listed=$?
@@ -69,37 +80,13 @@ stop() {
       fi
     fi
     omarchy-clipboard-paste-text --universal "$text"
-    # Wait until the transcript is on the clipboard, then give the focused app
-    # time to read it before putting back what the user had copied. The paste
-    # keystroke only asks the app to read the clipboard; it does not wait for
-    # the read, and Wayland offers no event for a completed read, so a fixed
-    # pause races apps that read it late (a loaded terminal, a VM, a remote
-    # app) and hands them the restored selection instead of the transcript.
-    # Hold the transcript for a growing grace window instead, restoring only
-    # while this paste still owns the clipboard so a newer copy is left alone.
-    # A password copy is not restored, so a slow paste never waits for it.
-    if [[ -n $saved || $empty == 1 ]]; then
-      for ((attempt = 0; attempt < 20; attempt++)); do
-        current=$(timeout 1 wl-paste --no-newline --type text/plain 2>/dev/null || true)
-        [[ $current == "$text" ]] && break
-        sleep 0.05
-      done
-      if [[ $current == "$text" ]]; then
-        for grace in 0.25 0.5 1.0; do
-          sleep "$grace"
-          current=$(timeout 1 wl-paste --no-newline --type text/plain 2>/dev/null || true)
-          [[ $current == "$text" ]] || break
-        done
-        if [[ $current == "$text" ]]; then
-          if [[ -n $saved ]]; then
-            wl-copy --type "$mime" <"$saved" 2>/dev/null || true
-          else
-            wl-copy --clear >/dev/null 2>&1 || true
-          fi
-        fi
+    if [[ -n $saved || $empty == 1 ]] && transcript_unchanged "$text"; then
+      if [[ -n $saved ]]; then
+        wl-copy --type "$mime" <"$saved" 2>/dev/null || true
+      else
+        wl-copy --clear >/dev/null 2>&1 || true
       fi
     fi
-    [[ -z $saved ]] || rm -f "$saved"
   elif (( result == no_speech || result == not_running )) || hex_idle; then
     # Nothing heard, Hex not running, or Hex confirms nothing is recording.
     result=0
