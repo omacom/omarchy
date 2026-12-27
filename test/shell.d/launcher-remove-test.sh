@@ -22,7 +22,7 @@ SCRIPT
 
 write_fake_command omarchy-webapp-remove web
 write_fake_command omarchy-tui-remove tui
-write_fake_command omarchy-launch-floating-terminal-with-presentation terminal
+write_fake_command omarchy-remove-app remove
 
 cat >"$tmp_dir/bin/omarchy-notification-send" <<'SCRIPT'
 #!/bin/bash
@@ -82,10 +82,10 @@ export XDG_DATA_DIRS="$tmp_dir/system"
 native_output="$("$ROOT/bin/omarchy-remove-launcher-entry" native.desktop Native)"
 aliens_output="$("$ROOT/bin/omarchy-remove-launcher-entry" aliens.desktop Aliens)"
 
-# The uninstall terminal is left running on its own, so its log line lands
+# The uninstall is left running on its own, so its log line lands
 # after the command returns.
 for _ in {1..50}; do
-  grep -q '^terminal:' "$TEST_LOG" && break
+  grep -q '^remove:' "$TEST_LOG" && break
   sleep 0.1
 done
 
@@ -97,11 +97,11 @@ pass "launcher remove routes web apps by desktop name"
 [[ ${lines[1]} == "tui:false:Docker" ]] || fail "launcher remove routes TUIs by desktop name" "${lines[1]}"
 pass "launcher remove routes TUIs by desktop name"
 
-[[ ${lines[2]} == "terminal::echo Uninstalling Native...; sudo pacman -Rns native-pkg" ]] || fail "launcher remove opens package uninstall flow" "${lines[2]}"
+[[ ${lines[2]} == "remove::Native omarchy-pkg-drop native-pkg" ]] || fail "launcher remove opens package uninstall flow" "${lines[2]}"
 pass "launcher remove opens package uninstall flow"
 
-[[ $native_output == "terminal" ]] || fail "launcher remove announces an uninstall that needs a terminal" "$native_output"
-pass "launcher remove announces an uninstall that needs a terminal"
+[[ $native_output == "terminal" ]] || fail "launcher remove announces an uninstall that asks for a password" "$native_output"
+pass "launcher remove announces an uninstall that asks for a password"
 
 [[ -z $aliens_output ]] || fail "launcher remove deletes user-owned desktop files without a terminal" "$aliens_output"
 pass "launcher remove deletes user-owned desktop files without a terminal"

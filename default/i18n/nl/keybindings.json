@@ -1,7 +1,6 @@
 {
   "Activity": "Activiteit",
   "Agent": "Agent",
-  "Agent dialogue": "Agentdialoog",
   "Agents": "Agents",
   "Amap": "Amap",
   "Apps": "Apps",
@@ -112,6 +111,7 @@
   "Next workspace": "Volgende werkruimte",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy-menu",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Meldingsgeschiedenis openen",
   "Passwords": "Wachtwoorden",
