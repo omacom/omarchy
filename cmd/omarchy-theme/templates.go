@@ -368,13 +368,12 @@ func mergeToml(base, add string) string {
 	var out strings.Builder
 	section = ""
 	for line := range strings.Lines(base) {
-		if isHeader(line) {
-			section = strings.TrimSpace(line)
-		}
 		if !set[[2]string{section, keyOf(line)}] {
 			out.WriteString(strings.TrimRight(line, "\n") + "\n")
 		}
 		if isHeader(line) {
+			header, _, _ := strings.Cut(line, "#")
+			section = strings.TrimSpace(header)
 			out.WriteString(lines[section])
 			delete(lines, section)
 		}

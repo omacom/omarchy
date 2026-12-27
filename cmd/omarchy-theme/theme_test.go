@@ -2078,7 +2078,7 @@ func TestApplyThemeTomlGoesOverTheTemplates(t *testing.T) {
 		os.MkdirAll(filepath.Dir(path), 0o755)
 		os.WriteFile(path, []byte(data), 0o644)
 	}
-	write("shell.toml", "# note\n[menu]\ntext = \"#111111\"\nborder = \"#222222\"\n\n[popups]\ntext = \"#333333\"\n")
+	write("shell.toml", "# note\n[menu] # local colors\ntext = \"#111111\"\nborder = \"#222222\"\n\n[popups]\ntext = \"#333333\"\n")
 	write("unpacked/settings/shell.toml", "[menu]\n\"text\" = \"#aaaaaa\"\n[lock]\ntext = \"#bbbbbb\"\n")
 	write("foot.ini", "[main]\npad=1\n")
 	write("unpacked/settings/foot.ini", "[colors]\nalpha=0.9\n")
@@ -2087,7 +2087,7 @@ func TestApplyThemeTomlGoesOverTheTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
-		"shell.toml": "# note\n[menu]\n\"text\" = \"#aaaaaa\"\nborder = \"#222222\"\n\n[popups]\ntext = \"#333333\"\n\n[lock]\ntext = \"#bbbbbb\"\n",
+		"shell.toml": "# note\n[menu] # local colors\n\"text\" = \"#aaaaaa\"\nborder = \"#222222\"\n\n[popups]\ntext = \"#333333\"\n\n[lock]\ntext = \"#bbbbbb\"\n",
 		"foot.ini":   "[main]\npad=1\n\n[colors]\nalpha=0.9\n",
 		"kitty.conf": "\nbackground_opacity 0.9\n",
 	} {
