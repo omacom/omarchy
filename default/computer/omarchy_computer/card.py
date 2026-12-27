@@ -90,7 +90,7 @@ def _valid(number: str) -> bool:
 def ask() -> dict:
   """Have the person type their card in a terminal, where only they see it."""
   if not (sys.stdin.isatty() and sys.stdout.isatty()):
-    raise ComputerError("The person types their card themselves: ask them to run omarchy agent browser card in a terminal")
+    raise ComputerError("The person types their card themselves: ask them to run omarchy agent browser wallet in a terminal")
   number = re.sub(r"[\s-]", "", getpass.getpass("Card number (not shown): "))
   if not (number.isascii() and number.isdigit() and _valid(number)):
     raise ComputerError("That is not a card number, so nothing was saved")
@@ -214,7 +214,7 @@ class Payment:
       return
     self.card = saved()
     if not self.card:
-      raise ComputerError("The page asks for a card and the person has saved none. Ask them to run omarchy agent browser card in a "
+      raise ComputerError("The page asks for a card and the person has saved none. Ask them to run omarchy agent browser wallet in a "
                           "terminal, once, or to fill it in here themselves")
 
   @property
