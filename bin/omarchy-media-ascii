@@ -238,6 +238,6 @@ if [[ ! -s $tmp_output ]]; then
   exit 1
 fi
 
-mkdir -p -- "$(dirname -- "$output_path")"
-cp -- "$tmp_output" "$output_path"
+mkdir -p -- "$(dirname -- "$output_path")" || exit 1
+cp -- "$tmp_output" "$output_path" || exit 1
 echo "Wrote ASCII art to $output_path"
