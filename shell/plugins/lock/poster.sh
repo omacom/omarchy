@@ -15,7 +15,7 @@ flock -w 10 "$lock_fd"
 if [[ ! -s $poster ]]; then
   temporary=$(mktemp "$cache_dir/.poster-XXXXXX.jpg")
   trap 'rm -f "$temporary"' EXIT
-  timeout -k 1 5 ffmpegthumbnailer -i "$source_path" -o "$temporary" -s 1920 -q 8 {lock_fd}>&-
+  omarchy-decode-sandbox --in "$source_path" --out "$temporary" --timeout 5 -- ffmpegthumbnailer -i "{in}" -o "{out}" -s 1920 -q 8 {lock_fd}>&-
   [[ -s $temporary ]]
   mv -f "$temporary" "$poster"
   find "$cache_dir" -maxdepth 1 -type f -name 'poster-*.jpg' ! -name "poster-$key.jpg" -delete

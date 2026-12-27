@@ -22,6 +22,14 @@ printf 'thumbnail for %s\n' "$input" >"$output"
 SH
 chmod +x "$test_tmp/bin/ffmpegthumbnailer"
 
+# The thumbnailer runs in the sandbox, where it cannot record its own calls.
+cat >"$test_tmp/bin/omarchy-decode-sandbox" <<'SH'
+#!/bin/bash
+[[ -z ${THUMBNAILER_CALLS:-} ]] || printf '%s\n' "$*" >>"$THUMBNAILER_CALLS"
+exec "$ROOT/bin/omarchy-decode-sandbox" "$@"
+SH
+chmod +x "$test_tmp/bin/omarchy-decode-sandbox"
+
 cat >"$test_tmp/bin/md5sum" <<'SH'
 #!/bin/bash
 if (( $# > 0 )); then
@@ -74,7 +82,6 @@ failed_marker=$(find "$failed_cache/omarchy/image-selector" -maxdepth 1 -type f 
 thumbnailer_calls="$test_tmp/thumbnailer-calls"
 cat >"$test_tmp/bin/ffmpegthumbnailer" <<'SH'
 #!/bin/bash
-printf '%s\n' "$*" >>"$THUMBNAILER_CALLS"
 exit 1
 SH
 
@@ -114,6 +121,19 @@ timeout_rows=$(PATH="$test_tmp/bin:$PATH" XDG_CACHE_HOME="$timeout_cache" \
 [[ -z $timeout_rows ]] || fail "direct picker omits a video whose thumbnail timed out" "$timeout_rows"
 timeout_marker=$(find "$timeout_cache/omarchy/image-selector" -maxdepth 1 -type f -name '*.failed' -print -quit)
 [[ -z $timeout_marker ]] || fail "a timed out video is left to retry rather than remembered as failed"
+
+# A sandbox that cannot start must not decode, nor condemn the video.
+mkdir "$test_tmp/no-sandbox"
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/no-sandbox/bwrap"
+printf '#!/bin/bash\ntouch "%s"\n' "$test_tmp/decoded" >"$test_tmp/no-sandbox/ffmpegthumbnailer"
+chmod +x "$test_tmp/no-sandbox/"*
+PATH="$test_tmp/no-sandbox:$test_tmp/bin:$PATH" XDG_CACHE_HOME="$test_tmp/no-sandbox-cache" \
+  "$ROOT/shell/plugins/image-picker/list.sh" "$timeout_backgrounds" >/dev/null
+PATH="$test_tmp/no-sandbox:$test_tmp/bin:$PATH" XDG_CACHE_HOME="$test_tmp/no-sandbox-cache" \
+  "$ROOT/bin/omarchy-menu-images" --prepare-only "$timeout_backgrounds"
+[[ ! -e $test_tmp/decoded ]] || fail "a video is not decoded when the sandbox cannot start"
+[[ -z $(find "$test_tmp/no-sandbox-cache" -name '*.failed') ]] || fail "a video the sandbox never decoded is left to retry"
+pass "a sandbox that cannot start decodes nothing and leaves the video to retry"
 
 # Uncached still images skip legacy content hashing when cache_dir has no
 # unmatched thumbnails, legacy content-hash thumbnails still resolve when

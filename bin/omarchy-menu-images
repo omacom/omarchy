@@ -195,9 +195,9 @@ generate_thumbnail() {
   if is_video_path "$image"; then
     # Videos are generated before the picker opens, so one unreadable or
     # stalled file must not hold it shut. A failed run drops the row.
-    thumbnail_command=(timeout -k 5 10 ffmpegthumbnailer -i "$image" -o "$tmp" -s 1536 -q 8)
+    thumbnail_command=(omarchy-decode-sandbox --in "$image" --out "$tmp" --timeout 10 -- ffmpegthumbnailer -i "{in}" -o "{out}" -s 1536 -q 8)
   else
-    thumbnail_command=(env VIPS_CONCURRENCY=1 vipsthumbnail "$image" --size 1536x864 --smartcrop=centre --path "$tmp[Q=82,strip]")
+    thumbnail_command=(omarchy-decode-sandbox --in "$image" --out "$tmp" --timeout 60 -- VIPS_CONCURRENCY=1 vipsthumbnail "{in}" --size 1536x864 --smartcrop=centre --path "{out}[Q=82,strip]")
   fi
 
   # Close the lock fd for the converter: an orphaned or hung child must not
@@ -209,8 +209,9 @@ generate_thumbnail() {
     rm -f "$tmp" "$thumbnail"
     # Remember a video the converter rejected, so it costs nothing on the next
     # open. The key covers size and mtime, so a repaired file starts clean. A
-    # timeout is left to retry: the machine may only have been busy.
-    if is_video_path "$image" && (( status != 124 && status != 137 )); then
+    # timeout is left to retry: the machine may only have been busy. So is
+    # 125, a sandbox that could not start, which says nothing about the file.
+    if is_video_path "$image" && (( status != 124 && status != 137 && status != 125 )); then
       : >"$thumbnail.failed"
     fi
   fi

@@ -50,7 +50,7 @@ omarchy-theme-set-templates --icons "$THEME" "$work/svg" "$work/set"
 icons=()
 for icon in "$work/svg"/*.svg; do
   name=${icon##*/}
-  if rsvg-convert -w "$ICON" -h "$ICON" "$icon" -o "$work/png/${name%.svg}.png" 2>/dev/null; then
+  if omarchy-decode-sandbox --in "$icon" --out "$work/png/${name%.svg}.png" --timeout 10 -- rsvg-convert -w "$ICON" -h "$ICON" "{in}" -o "{out}" 2>/dev/null; then
     icons+=("$work/png/${name%.svg}.png")
   fi
 done

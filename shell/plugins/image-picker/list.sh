@@ -26,15 +26,16 @@ generate_video_thumbnail() {
 
   [[ -f $thumbnail ]] && return
 
-  if timeout -k 5 10 ffmpegthumbnailer -i "$image" -o "$tmp" -s 1536 -q 8 {lock_fd}>&-; then
+  if omarchy-decode-sandbox --in "$image" --out "$tmp" --timeout 10 -- ffmpegthumbnailer -i "{in}" -o "{out}" -s 1536 -q 8 {lock_fd}>&-; then
     mv -f "$tmp" "$thumbnail"
   else
     status=$?
     rm -f "$tmp" "$thumbnail"
     # Remember a rejected video so it costs nothing on the next scan; the key
     # covers size and mtime, so a repaired file starts clean. A timeout is
-    # left to retry: the machine may only have been busy.
-    (( status == 124 || status == 137 )) || : >"$thumbnail.failed"
+    # left to retry: the machine may only have been busy. So is 125, a sandbox
+    # that could not start, which says nothing about the file.
+    (( status == 124 || status == 137 || status == 125 )) || : >"$thumbnail.failed"
     return 1
   fi
 }

@@ -301,7 +301,7 @@ Item {
     sizeProbe.path = sizeQueue[0]
     sizeProbe.command = [
       "bash", "-c",
-      "dims=$(magick identify -ping -format '%w %h' -- \"$1\" 2>/dev/null) || dims=''; sig=$(stat -Lc '%y:%s:%i' -- \"$1\" 2>/dev/null) || sig=''; printf '%s\\n%s\\n' \"$dims\" \"$sig\"",
+      "dims=$(omarchy-decode-sandbox --in \"$1\" --timeout 5 -- magick identify -ping -format '%w %h' '{in}' 2>/dev/null) || dims=''; sig=$(stat -Lc '%y:%s:%i' -- \"$1\" 2>/dev/null) || sig=''; printf '%s\\n%s\\n' \"$dims\" \"$sig\"",
       "_", sizeProbe.path
     ]
     sizeProbe.running = true

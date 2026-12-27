@@ -45,9 +45,6 @@ mkdir -p "$images" "$stub_bin"
 cat >"$stub_bin/vipsthumbnail" <<'EOF'
 #!/bin/bash
 
-image="$1"
-shift
-
 while (( $# > 0 )); do
   if [[ $1 == "--path" ]]; then
     output=${2%%\[*}
@@ -56,15 +53,25 @@ while (( $# > 0 )); do
   shift
 done
 
+printf 'thumbnail' >"$output"
+EOF
+
+# The converter runs in the sandbox, out of reach of the files these tests
+# watch, so its launch is recorded, failed and delayed here instead.
+cat >"$stub_bin/omarchy-decode-sandbox" <<'EOF'
+#!/bin/bash
+
+image="$2"
+
 if [[ -f ${VIPSTHUMBNAIL_FAIL_FILE:-} ]] && grep -Fxq "$image" "$VIPSTHUMBNAIL_FAIL_FILE"; then
   exit 1
 fi
 
 [[ -z ${VIPSTHUMBNAIL_CALLS_FILE:-} ]] || printf '%s\n' "$image" >>"$VIPSTHUMBNAIL_CALLS_FILE"
 [[ -z ${VIPSTHUMBNAIL_DELAY:-} ]] || sleep "$VIPSTHUMBNAIL_DELAY"
-printf 'thumbnail' >"$output"
+exec "$ROOT/bin/omarchy-decode-sandbox" "$@"
 EOF
-chmod +x "$stub_bin/vipsthumbnail"
+chmod +x "$stub_bin/vipsthumbnail" "$stub_bin/omarchy-decode-sandbox"
 
 for name in one two three; do
   printf 'image-%s' "$name" >"$images/$name.png"
@@ -267,12 +274,8 @@ cat >"$stub_bin/nproc" <<'EOF'
 #!/bin/bash
 echo "${FAKE_CORES:-2}"
 EOF
-cat >"$stub_bin/vipsthumbnail" <<'EOF'
+cat >"$stub_bin/omarchy-decode-sandbox" <<'EOF'
 #!/bin/bash
-while (( $# > 0 )); do
-  if [[ $1 == "--path" ]]; then output=${2%%\[*}; break; fi
-  shift
-done
 exec 9>"$LAZY_STATE/lock"
 priority=$(ps -o ni= -p "$$")
 (( priority >= 10 )) || : >"$LAZY_STATE/priority-failed"
@@ -284,13 +287,13 @@ printf '%s\n' "$active" >"$LAZY_STATE/active"
 (( active <= $(<"$LAZY_STATE/peak") )) || printf '%s\n' "$active" >"$LAZY_STATE/peak"
 flock -u 9
 while [[ ! -f $LAZY_STATE/gate ]]; do sleep 0.02; done
-printf 'thumbnail' >"$output"
+"$ROOT/bin/omarchy-decode-sandbox" "$@" || exit
 flock 9
 active=$(<"$LAZY_STATE/active")
 printf '%s\n' "$((active - 1))" >"$LAZY_STATE/active"
 echo done >>"$LAZY_STATE/completed"
 EOF
-chmod +x "$stub_bin/nproc" "$stub_bin/vipsthumbnail"
+chmod +x "$stub_bin/nproc"
 
 lazy_rows() {
   setsid env PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$tmp/lazy-cache-$cores" LAZY_STATE="$lazy_state" FAKE_CORES="$cores" \
