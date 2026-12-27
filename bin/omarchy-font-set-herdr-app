@@ -1,0 +1,32 @@
+#!/bin/bash
+
+# omarchy:summary=Sync the monospace font to the Herdr desktop app
+# omarchy:args=<font-name>
+# omarchy:hidden=true
+
+set -euo pipefail
+
+app_home="${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}"
+[[ -d $app_home ]] || exit 0
+
+# Herdr watches settings.json live. Replace the target, not a dotfiles symlink.
+if ! settings=$(readlink -f -- "$app_home/settings.json"); then
+  echo "Skipping Herdr font: cannot resolve $app_home/settings.json" >&2
+  exit 0
+fi
+
+tmp=$(mktemp "$settings.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+
+if [[ ! -e $settings ]]; then
+  jq -n --arg font "$1" '{font: $font}' >"$tmp"
+elif [[ ! -f $settings ]] || ! jq -se --arg font "$1" '
+  select(length == 1 and (.[0] | type == "object")) | .[0] | .font = $font
+' "$settings" >"$tmp"; then
+  echo "Skipping Herdr font: expected a JSON object in $settings" >&2
+  exit 0
+else
+  chmod --reference="$settings" "$tmp"
+fi
+
+mv -T "$tmp" "$settings"
