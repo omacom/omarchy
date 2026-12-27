@@ -259,6 +259,11 @@ resolve_fill_color() {
       printf '%s' "$spec"
       return
     fi
+  fi
+
+  if [[ -n $OMARCHY_THEME_PREVIEW_PALETTE ]]; then
+    color=$(jq -r --arg key "$spec" '.[$key] // .background' <<<"$OMARCHY_THEME_PREVIEW_PALETTE")
+    [[ $color =~ ^#[0-9a-fA-F]{6}$ ]] || color="#000000"
   elif [[ $spec =~ ^[A-Za-z0-9_][A-Za-z0-9_-]*$ ]]; then
     color=$(omarchy-theme-color "$spec" 2>/dev/null)
   fi

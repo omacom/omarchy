@@ -127,6 +127,16 @@ try {
   assert.equal((await request('GET', '/wallpaper?theme=..&name=1-lantern.jpg&picked=1')).status, 404);
 
   const before = colors();
+  const layout = path.join(theme, 'backgrounds/backgrounds.toml');
+  const preview = path.join(theme, 'backgrounds/preview.jpg');
+  execFileSync('magick', ['-size', '1280x120', 'xc:black', preview]);
+  fs.writeFileSync(layout, '[defaults]\nfill = "fit"\n');
+  fs.writeFileSync(path.join(theme, 'colors.toml'), before.replace(/^background = .*/m, 'background = "#ffffff"').replace(/^foreground = .*/m, 'foreground = "#000000"'));
+  assert.equal((await change('bar', { picked: true, name: 'preview.jpg' })).json().text, '#000000', 'bar text follows the preview palette on fitted wallpaper');
+  fs.writeFileSync(path.join(theme, 'colors.toml'), before);
+  fs.unlinkSync(layout);
+  fs.unlinkSync(preview);
+
   assert.equal((await change('set', { key: 'colors.accent', value: '#abcdef' })).status, 200);
   assert.equal(colors(), before.replace('accent = "#7aa2f7"', 'accent = "#abcdef"'), 'only the one color changes');
   assert.equal((await change('set', { key: 'colors.accent', value: 'red"\nx = "' })).status, 400);
