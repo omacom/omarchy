@@ -14,8 +14,9 @@ local box = 2
 
 local CONSOLE = "special:qconsole"
 
--- Seed the console with the default agent the first time it opens, rather than
--- at boot, so nothing is running until it is wanted. The exec rule has to pin
+-- Seed the console with a terminal or the default agent, whichever is picked in
+-- Setup > Keyboard > Qconsole, the first time it opens, rather than at boot, so
+-- nothing is running until it is wanted. The exec rule has to pin
 -- the workspace itself: Hyprland only tags a spawn with the workspace it came
 -- from while misc.initial_workspace_tracking is on, and looknfeel turns it off.
 -- Omarchy ships without a default agent, so --pick offers the choice instead
@@ -25,7 +26,10 @@ local CONSOLE = "special:qconsole"
 -- empty, and is left alone.
 hl.on("workspace.created", function(ws)
   if ws and ws.name == CONSOLE and ws.is_empty then
-    hl.exec_cmd("omarchy-agent --cli --pick", { workspace = CONSOLE .. " silent" })
+    hl.exec_cmd(
+      'if [ "$(omarchy-default-qconsole)" = agent ]; then exec omarchy-agent --cli --pick; else exec omarchy-launch-terminal; fi',
+      { workspace = CONSOLE .. " silent" }
+    )
   end
 end)
 

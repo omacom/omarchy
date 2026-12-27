@@ -1687,5 +1687,39 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Дясно"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Скрий"
+  },
+  "appearance.desktop-icons": {
+    "label": "Икони на работния плот"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Вляво"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Агент"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Терминал"
+  },
+  "appearance.sounds": {
+    "label": "Звуци"
+  },
+  "appearance.sounds.startup": {
+    "label": "Стартиране",
+    "title": "Звук при стартиране"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Вкл."
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Изкл."
   }
 }
