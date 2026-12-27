@@ -139,3 +139,28 @@ if OMARCHY_IMAGE_ROOT="$test_tmp/acpi" "$dmi_match" "."; then
   fail "omarchy-hw-match reads no live DMI when only OMARCHY_IMAGE_ROOT is set"
 fi
 pass "omarchy-hw-match supports OMARCHY_SYS_ROOT fixtures and rejects non-matches"
+
+# Verify grep receives exported LC_ALL=C when LC_ALL is unset and LANG=tr_TR.UTF-8.
+printf 'IDEAPAD\n' >"$dmi_fixture/sys/class/dmi/id/product_name"
+grep_probe_bin="$test_tmp/grep-probe-bin"
+mkdir -p "$grep_probe_bin"
+cat >"$grep_probe_bin/grep" <<'EOF'
+#!/bin/bash
+printf '%s\n' "${LC_ALL:-}" >"$TEST_GREP_LC_ALL"
+exec /usr/bin/grep "$@"
+EOF
+chmod +x "$grep_probe_bin/grep"
+env -u LC_ALL LANG=tr_TR.UTF-8 PATH="$grep_probe_bin:$PATH" TEST_GREP_LC_ALL="$test_tmp/grep-lc-all" \
+  OMARCHY_SYS_ROOT="$dmi_fixture/sys" "$dmi_match" "ideapad" ||
+  fail "omarchy-hw-match matches IDEAPAD against ideapad with LANG=tr_TR.UTF-8 and LC_ALL unset"
+[[ $(<"$test_tmp/grep-lc-all") == "C" ]] ||
+  fail "omarchy-hw-match must export LC_ALL=C to grep when LC_ALL is unset" "got: $(<"$test_tmp/grep-lc-all")"
+pass "omarchy-hw-match exports LC_ALL=C to grep when LC_ALL is unset"
+
+if [[ -n $turkish ]]; then
+  env -u LC_ALL LANG="$turkish" OMARCHY_SYS_ROOT="$dmi_fixture/sys" "$dmi_match" "ideapad" ||
+    fail "omarchy-hw-match ignores case in a Turkish locale with LC_ALL unset"
+  pass "omarchy-hw-match ignores case in a Turkish locale with LC_ALL unset"
+else
+  skip "no Turkish locale installed; skipping omarchy-hw-match locale probe"
+fi

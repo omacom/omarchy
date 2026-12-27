@@ -12,9 +12,10 @@
 # stops the run and the next run resumes at that step. Once the queue is empty
 # the initramfs is rebuilt if any step changed its configuration or asked for
 # the rebuild, and the service is disabled. With nothing deferred this does
-# nothing. A failed step, or a failure to make the pacman keyring the build
-# asked for, exits 75 (it stays queued for the next run); anything else that
-# stops the run, such as an untrusted manifest or queue, exits 1.
+# nothing. A failed step, a failure to make the pacman keyring the build asked
+# for, or a failed pkg-queue / service-queue flush exits 75 (remaining work
+# stays queued for the next run); anything else that stops the run, such as an
+# untrusted manifest or queue, exits 1.
 
 set -euo pipefail
 

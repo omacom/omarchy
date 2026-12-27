@@ -395,9 +395,9 @@ list_hw_executed() {
 }
 
 list_hw_enumerated() {
-  local bin_dir=$1
+  local bin_dir=$1 all_file=${2:-$ROOT/install/hardware/all.sh}
   PATH="$bin_dir:$ROOT/bin:$PATH" OMARCHY_INSTALL="$ROOT/install" \
-    bash -c 'run_logged() { printf "%s\n" "${1#"$OMARCHY_INSTALL"/}"; }; source "$OMARCHY_INSTALL/hardware/all.sh"'
+    bash -c 'run_logged() { printf "%s\n" "${1#"$OMARCHY_INSTALL"/}"; }; source "$1"' bash "$all_file"
 }
 
 hw_x86=$(list_hw_executed "$hw_x86_bin")
@@ -504,7 +504,7 @@ grep -Fq "unrecognized omarchy:platform 'bogus-arch'" "$warn_err" ||
   fail "unrecognized platform tag logs warning before legacy fallback" "$(cat "$warn_err")"
 pass "omarchy_leaf_platform resolves declarative headers, warns on invalid tags, and falls back"
 
-# Contract test: every .sh under install/hardware/ is either listed in
+# Contract test: every .sh under install/hardware/ is either registered by
 # install/hardware/all.sh or explicitly accounted for as a standalone helper.
 declare -A hw_allowlist=(
   [hardware/all.sh]=1
@@ -514,8 +514,14 @@ declare -A hw_allowlist=(
 )
 declare -A hw_in_all=()
 while IFS= read -r rel_leaf; do
-  hw_in_all[$rel_leaf]=1
-done < <(grep -oE 'hardware/[a-zA-Z0-9_/.-]+\.sh' "$ROOT/install/hardware/all.sh")
+  [[ -n $rel_leaf ]] && hw_in_all[$rel_leaf]=1
+done <<<"$hw_enum"
+
+# Commenting out a run_logged line must drop it from the enumerated set.
+commented_all="$test_tmp/hardware-all-commented.sh"
+sed 's|^run_logged "\$OMARCHY_INSTALL/hardware/amd/rocm.sh"|# &|' "$ROOT/install/hardware/all.sh" >"$commented_all"
+! list_hw_enumerated "$hw_x86_bin" "$commented_all" | grep -qx 'hardware/amd/rocm.sh' ||
+  fail "commented-out run_logged lines must not be counted as registered hardware steps"
 
 untracked_hw=()
 while IFS= read -r hw_file; do
