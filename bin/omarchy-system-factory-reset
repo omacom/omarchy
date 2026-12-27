@@ -298,15 +298,6 @@ retire_boot_store() {
       log "Could not put the factory system's boot store in place; from a live USB, rename @omarchy-boot-next to @omarchy-boot"
     fi
   fi
-  if [[ -d $TOP_MNT/@$PROVISIONING_DIR ]]; then
-    if (( exchanged )); then
-      printf '@omarchy-boot\n' >"$TOP_MNT/@$PROVISIONING_DIR/boot-store-current"
-    elif [[ -d $TOP_MNT/@omarchy-boot-next ]]; then
-      printf '@omarchy-boot-next\n' >"$TOP_MNT/@$PROVISIONING_DIR/boot-store-current"
-    elif [[ -d $TOP_MNT/@omarchy-boot ]] && boots_systemd_boot "$TOP_MNT/@"; then
-      printf '@omarchy-boot\n' >"$TOP_MNT/@$PROVISIONING_DIR/boot-store-current"
-    fi
-  fi
   sync
   for subvolume in "$TOP_MNT"/@omarchy-boot-retired-* "$TOP_MNT"/@backup-* "$TOP_MNT"/@restore-*; do
     [[ -d $subvolume ]] || continue

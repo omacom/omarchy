@@ -219,13 +219,11 @@ delete_extra_subvolumes() {
   done <"$confirmed_file"
   (( ${#confirmed[@]} > 0 )) || return 0
 
-  local fstab_preserved preserved boot_current=""
+  local fstab_preserved preserved
   fstab_preserved=$(fstab_top_subvolumes "$FSTAB_PATH" "$TOP_MNT") ||
     abort "could not resolve fstab subvolumes"
-  [[ -r $PROVISIONING_DIR/boot-store-current ]] && read -r boot_current <"$PROVISIONING_DIR/boot-store-current" || true
   preserved=$(
     printf '%s\n' @ @factory @home @log @pkg @omarchy-boot @omarchy-boot-next
-    [[ -z $boot_current ]] || printf '%s\n' "$boot_current"
     [[ -z $fstab_preserved ]] || printf '%s\n' "$fstab_preserved"
   )
 

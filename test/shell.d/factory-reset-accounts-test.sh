@@ -376,7 +376,7 @@ run_finish "$uncertain_top" "$uncertain_prov" "$uncertain_fstab" "$uncertain_sys
   fail "uncertain fstab identity stops before deleting extra subvolumes and keeps wipe-pending"
 pass "uncertain fstab device identity aborts before deleting extra subvolumes"
 
-# retire_boot_store records which store is current under both pre-exchange and
+# retire_boot_store keeps the fresh store under both pre-exchange and
 # post-exchange rename failures and only deletes the stale store.
 boot_pre_top="$test_tmp/boot-pre-top"
 mkdir -p "$boot_pre_top/@/var/lib/omarchy/provisioning" \
@@ -398,9 +398,8 @@ bash -c '
   btrfs() { command rm -rf "${@: -1}"; }
   retire_boot_store
 ' _ "$test_tmp" "$boot_pre_top"
-[[ $(<"$boot_pre_top/@/var/lib/omarchy/provisioning/boot-store-current") == "@omarchy-boot-next" ]] &&
-  [[ -f $boot_pre_top/@omarchy-boot-next/tag ]] ||
-  fail "pre-exchange boot store failure records @omarchy-boot-next as current and keeps it"
+[[ $(<"$boot_pre_top/@omarchy-boot-next/tag") == "fresh" ]] ||
+  fail "pre-exchange boot store failure preserves the fresh @omarchy-boot-next"
 
 boot_post_top="$test_tmp/boot-post-top"
 mkdir -p "$boot_post_top/@/var/lib/omarchy/provisioning" \
@@ -430,8 +429,7 @@ bash -c '
   btrfs() { command rm -rf "${@: -1}"; }
   retire_boot_store
 ' _ "$test_tmp" "$boot_post_top"
-[[ $(<"$boot_post_top/@/var/lib/omarchy/provisioning/boot-store-current") == "@omarchy-boot" ]] &&
-  [[ $(<"$boot_post_top/@omarchy-boot/tag") == "fresh" ]] &&
+[[ $(<"$boot_post_top/@omarchy-boot/tag") == "fresh" ]] &&
   [[ ! -e $boot_post_top/@omarchy-boot-next ]] ||
-  fail "post-exchange boot store failure records @omarchy-boot as current and removes the old @omarchy-boot-next"
+  fail "post-exchange boot store failure keeps the fresh @omarchy-boot and removes the old @omarchy-boot-next"
 pass "retire_boot_store tracks the current boot store across pre- and post-exchange rename failures"
