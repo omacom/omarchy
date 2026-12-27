@@ -9,7 +9,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 
 root=$tmpdir/root
 mkdir -p "$root/etc/pacman.d/hooks" "$root/usr/share/polkit-1/actions" "$root/opt/1Password" \
-  "$root/usr/local/bin" "$root/usr/share/omarchy/default/libalpm/hooks" "$tmpdir/bin"
+  "$root/usr/local/bin" "$root/usr/share/libalpm/hooks" \
+  "$root/usr/share/omarchy/default/libalpm/hooks" "$tmpdir/bin"
 cp "$ROOT/default/libalpm/hooks/90-omarchy-1password-finish.hook" \
   "$root/usr/share/omarchy/default/libalpm/hooks/"
 
@@ -98,6 +99,7 @@ sed \
   -e "s#^OPT_DIR=.*#OPT_DIR=$root/opt/1Password#" \
   -e "s#^OMARCHY_PATH=.*#OMARCHY_PATH=$root/usr/share/omarchy#" \
   -e "s#^HOOK_DST=.*#HOOK_DST=$root/etc/pacman.d/hooks/90-omarchy-1password-finish.hook#" \
+  -e "s#^SYSTEM_HOOK_DST=.*#SYSTEM_HOOK_DST=$root/usr/share/libalpm/hooks/90-omarchy-1password-finish.hook#" \
   -e "s#/etc/passwd#$root/etc/passwd#g" \
   -e "s#/usr/local/bin#$root/usr/local/bin#g" \
   "$ROOT/bin/omarchy-1password-finish-install" >"$helper"
@@ -244,16 +246,61 @@ run_helper_capture() {
 }
 
 printf '/usr/share/libalpm/hooks/\n' >"$tmpdir/hookdirs"
+rm -f "$root/etc/pacman.d/hooks/90-omarchy-1password-finish.hook" \
+  "$root/usr/share/libalpm/hooks/90-omarchy-1password-finish.hook"
 run_helper_capture || fail "an excluded HookDir does not fail the repair"
 grep -Fq "HookDir excludes /etc/pacman.d/hooks" "$tmpdir/helper.err" ||
   fail "finish-install should report a HookDir that excludes /etc/pacman.d/hooks" "$(<"$tmpdir/helper.err")"
-pass "finish-install reports a HookDir that excludes its hook directory"
+[[ -f $root/usr/share/libalpm/hooks/90-omarchy-1password-finish.hook ]] ||
+  fail "finish-install should install the repair hook into the system hook directory when HookDir excludes /etc/pacman.d/hooks"
+[[ ! -e $root/etc/pacman.d/hooks/90-omarchy-1password-finish.hook ]] ||
+  fail "finish-install should not install the repair hook into a HookDir pacman does not load"
+pass "finish-install installs into the system hook directory when HookDir excludes /etc/pacman.d/hooks"
 
 printf '/etc/pacman.d/hooks/\n/usr/share/libalpm/hooks/\n' >"$tmpdir/hookdirs"
 run_helper_capture || fail "a listed HookDir does not fail the repair"
 grep -Fq "HookDir excludes" "$tmpdir/helper.err" &&
   fail "finish-install should not report a HookDir that lists /etc/pacman.d/hooks" "$(<"$tmpdir/helper.err")"
+[[ -f $root/etc/pacman.d/hooks/90-omarchy-1password-finish.hook ]] ||
+  fail "finish-install should install the repair hook into the configured HookDir"
 pass "finish-install stays quiet when the HookDir lists its hook directory"
+
+# A glob character in the MCP path must not make the link comparison accept a
+# different target: an unquoted == right-hand side is a pattern, so
+# .../1Pass*word/... would match .../1PassXword/... and silently skip the
+# locally-managed-link report.
+mkdir -p "$root/opt/1Pass*word" "$root/opt/1PassXword"
+: >"$root/opt/1Pass*word/1password-mcp"
+: >"$root/opt/1PassXword/1password-mcp"
+chmod 755 "$root/opt/1Pass*word/1password-mcp" "$root/opt/1PassXword/1password-mcp"
+helper_glob=$tmpdir/bin/omarchy-1password-finish-install-glob
+sed \
+  -e "s#^POLICY=.*#POLICY=$root/usr/share/polkit-1/actions/com.1password.1Password.policy#" \
+  -e "s#^OPT_DIR=.*#OPT_DIR=$root/opt/1Pass*word#" \
+  -e "s#^OMARCHY_PATH=.*#OMARCHY_PATH=$root/usr/share/omarchy#" \
+  -e "s#^HOOK_DST=.*#HOOK_DST=$root/etc/pacman.d/hooks/90-omarchy-1password-finish.hook#" \
+  -e "s#^SYSTEM_HOOK_DST=.*#SYSTEM_HOOK_DST=$root/usr/share/libalpm/hooks/90-omarchy-1password-finish.hook#" \
+  -e "s#/etc/passwd#$root/etc/passwd#g" \
+  -e "s#/usr/local/bin#$root/usr/local/bin#g" \
+  "$ROOT/bin/omarchy-1password-finish-install" >"$helper_glob"
+chmod +x "$helper_glob"
+rm -f "$root/usr/local/bin/1password-mcp"
+ln -s "$root/opt/1PassXword/1password-mcp" "$root/usr/local/bin/1password-mcp"
+PATH="$tmpdir/bin:/usr/bin:/bin" \
+  OMARCHY_SUDO="$tmpdir/bin/sudo" \
+  OMARCHY_TEST_SUDO_LOG="$sudo_log" \
+  OMARCHY_TEST_GROUPS="$groups_log" \
+  OMARCHY_TEST_CHGRP="$chgrp_log" \
+  OMARCHY_TEST_CHMOD="$chmod_log" \
+  OMARCHY_TEST_HOOKDIRS="$tmpdir/hookdirs" \
+  bash "$helper_glob" >"$tmpdir/glob.out" 2>&1 ||
+  fail "a glob character in the MCP path does not fail the repair"
+grep -Fq 'already managed locally' "$tmpdir/glob.out" ||
+  fail "finish-install should report a link that only glob-matches the MCP path" "$(<"$tmpdir/glob.out")"
+[[ $(readlink "$root/usr/local/bin/1password-mcp") == "$root/opt/1PassXword/1password-mcp" ]] ||
+  fail "finish-install replaced a link that only glob-matches the MCP path"
+rm -rf "$root/opt/1Pass*word" "$root/opt/1PassXword" "$root/usr/local/bin/1password-mcp"
+pass "finish-install does not glob-match the MCP link target"
 
 # `omarchy pkg add 1password` finishes the install too: the package never runs
 # its vendor after-install steps (#11830).
