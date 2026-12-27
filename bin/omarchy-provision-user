@@ -132,12 +132,31 @@ XDG_CURRENT_DESKTOP= xdg-mime default google-chrome.desktop \
 
 if (( first_install )); then
   mkdir -p "$state_dir/migrations"
-  # One touch for all of them: a basename and a touch per migration were over
-  # 500 processes, 1.4s on an N1x.
-  migrations=("$OMARCHY_PATH"/migrations/*.sh)
-  if [[ -f ${migrations[0]} ]]; then
-    migrations=("${migrations[@]##*/}")
-    touch "${migrations[@]/#/$state_dir/migrations/}"
+  # Record the latest shipped numeric migration timestamp as an epoch high-water
+  # mark instead of touching one marker file per migration (which scales toward
+  # ARG_MAX as migrations accumulate).
+  latest_epoch=""
+  non_numeric_migrations=()
+  for migration_file in "$OMARCHY_PATH"/migrations/*.sh; do
+    [[ -f $migration_file ]] || continue
+    migration_name=${migration_file##*/}
+    if [[ $migration_name =~ ^([0-9]{1,18})\.sh$ ]]; then
+      migration_ts=$((10#${BASH_REMATCH[1]}))
+      if [[ -z $latest_epoch ]] || (( migration_ts > latest_epoch )); then
+        latest_epoch=$migration_ts
+      fi
+    else
+      non_numeric_migrations+=("$migration_name")
+    fi
+  done
+
+  if [[ -n $latest_epoch ]]; then
+    printf '%s\n' "$latest_epoch" >"$state_dir/migrations.epoch"
+    echo "Recorded migration epoch $latest_epoch in $state_dir/migrations.epoch."
+  fi
+
+  if (( ${#non_numeric_migrations[@]} > 0 )); then
+    touch "${non_numeric_migrations[@]/#/$state_dir/migrations/}"
   fi
 fi
 

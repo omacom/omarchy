@@ -36,6 +36,7 @@ run_migrate() {
   shift 2
   HOME="$home" \
   OMARCHY_PATH="$root" \
+  OMARCHY_MIGRATIONS_SYSTEM_STATE_DIR="${OMARCHY_MIGRATIONS_SYSTEM_STATE_DIR:-$test_tmp/default-system-state}" \
   PATH="$stub_bin:$ROOT/bin:$PATH" \
   TEST_EXPECTED_OMARCHY_PATH="$root" \
   TEST_CALLS="${TEST_CALLS:-$calls}" \
@@ -201,3 +202,151 @@ grep -Fxq -- "-n true" "$sudo_log" || fail "omarchy-migrate did not check cached
 grep -Fxq -- "true" "$sudo_log" || fail "omarchy-migrate did not re-authenticate when update sudo expired" "$(cat "$sudo_log")"
 grep -Fxq "ran-migration" "$sudo_calls" || fail "omarchy-migrate did not run pending migration after re-auth" "$(cat "$sudo_calls")"
 pass "omarchy-migrate re-authenticates before pending migrations when update sudo expired"
+
+# Epoch high-water mark: numeric migrations <= epoch are treated as applied
+# without individual marker files, while legacy markers continue to coexist.
+epoch_root="$test_tmp/epoch-omarchy"
+epoch_home="$test_tmp/epoch-home"
+epoch_state="$test_tmp/epoch-custom-state/migrations"
+epoch_calls="$test_tmp/epoch-calls"
+mkdir -p "$epoch_root/migrations" "$epoch_home" "$epoch_state"
+
+for ts in 1000 2000 3000 4000; do
+  cat >"$epoch_root/migrations/$ts.sh" <<SH
+echo $ts >>"\$TEST_CALLS"
+SH
+done
+cat >"$epoch_root/migrations/legacy-named.sh" <<'SH'
+echo legacy-named >>"$TEST_CALLS"
+SH
+
+printf '2000\n' >"${epoch_state}.epoch"
+touch "$epoch_state/3000.sh"
+
+OMARCHY_MIGRATIONS_STATE_DIR="$epoch_state" TEST_CALLS="$epoch_calls" \
+  run_migrate "$epoch_home" "$epoch_root" --pending >"$test_tmp/epoch-pending.out" 2>"$test_tmp/epoch-pending.err" ||
+  fail "epoch --pending reports migrations newer than epoch without markers"
+[[ $(cat "$test_tmp/epoch-pending.out") == $'4000.sh\nlegacy-named.sh' ]] ||
+  fail "epoch --pending lists only migrations after epoch and without legacy markers" "$(cat "$test_tmp/epoch-pending.out")"
+[[ ! -s $test_tmp/epoch-pending.err ]] ||
+  fail "epoch --pending stays quiet on stderr for valid epoch" "$(cat "$test_tmp/epoch-pending.err")"
+
+OMARCHY_MIGRATIONS_STATE_DIR="$epoch_state" TEST_CALLS="$epoch_calls" \
+  run_migrate "$epoch_home" "$epoch_root" >"$test_tmp/epoch-run.out" 2>"$test_tmp/epoch-run.err"
+[[ $(cat "$epoch_calls") == $'4000\nlegacy-named' ]] ||
+  fail "epoch run executes only migrations after epoch and without legacy markers" "$(cat "$epoch_calls")"
+[[ ! -e $epoch_state/1000.sh && ! -e $epoch_state/2000.sh ]] ||
+  fail "epoch-skipped migrations do not require individual marker files"
+[[ -f $epoch_state/4000.sh && -f $epoch_state/legacy-named.sh ]] ||
+  fail "executed migrations record their marker files under OMARCHY_MIGRATIONS_STATE_DIR"
+[[ ! -e $epoch_home/.local/state/omarchy/migrations ]] ||
+  fail "OMARCHY_MIGRATIONS_STATE_DIR override does not touch default HOME state"
+grep -q 'skipped 2 migration(s) at or before epoch 2000' "$test_tmp/epoch-run.err" ||
+  fail "epoch run logs a clear summary of epoch-skipped migrations to stderr" "$(cat "$test_tmp/epoch-run.err")"
+
+if OMARCHY_MIGRATIONS_STATE_DIR="$epoch_state" \
+  run_migrate "$epoch_home" "$epoch_root" --pending >"$test_tmp/epoch-done.out" 2>"$test_tmp/epoch-done.err"; then
+  fail "epoch --pending reports nothing pending once remaining migrations finish"
+fi
+[[ ! -s $test_tmp/epoch-done.out ]] || fail "epoch --pending stdout stays empty when nothing is pending"
+pass "migration runner honors migrations.epoch alongside legacy marker files"
+
+# Malformed epoch files are ignored with a stderr warning while keeping --pending stdout clean.
+bad_epoch_root="$test_tmp/bad-epoch-omarchy"
+bad_epoch_home="$test_tmp/bad-epoch-home"
+bad_epoch_calls="$test_tmp/bad-epoch-calls"
+mkdir -p "$bad_epoch_root/migrations" "$bad_epoch_home/.local/state/omarchy"
+cat >"$bad_epoch_root/migrations/1000.sh" <<'SH'
+echo ran-1000 >>"$TEST_CALLS"
+SH
+
+for bad_value in "not-a-number" "" "-500" $'1000\n2000'; do
+  printf '%s' "$bad_value" >"$bad_epoch_home/.local/state/omarchy/migrations.epoch"
+  run_migrate "$bad_epoch_home" "$bad_epoch_root" --pending >"$test_tmp/bad-pending.out" 2>"$test_tmp/bad-pending.err" ||
+    fail "malformed epoch ($bad_value) falls back to treating migrations as pending"
+  [[ $(cat "$test_tmp/bad-pending.out") == "1000.sh" ]] ||
+    fail "malformed epoch keeps --pending stdout clean" "$(cat "$test_tmp/bad-pending.out")"
+  grep -q 'invalid migration epoch' "$test_tmp/bad-pending.err" ||
+    fail "malformed epoch logs a warning to stderr" "$(cat "$test_tmp/bad-pending.err")"
+done
+
+printf 'abc\n' >"$bad_epoch_home/.local/state/omarchy/migrations.epoch"
+TEST_CALLS="$bad_epoch_calls" run_migrate "$bad_epoch_home" "$bad_epoch_root" >"$test_tmp/bad-run.out" 2>"$test_tmp/bad-run.err"
+grep -Fxq 'ran-1000' "$bad_epoch_calls" || fail "malformed epoch does not skip unapplied migrations"
+grep -q 'invalid migration epoch' "$test_tmp/bad-run.err" || fail "malformed epoch warns on stderr during run"
+pass "migration runner safely ignores invalid or malformed migrations.epoch files"
+
+# Machine-wide scope=system migrations record a system marker so subsequent
+# (non-admin) users skip them in both --pending and execution.
+sys_root="$test_tmp/sys-omarchy"
+sys_state="$test_tmp/sys-state"
+user1_home="$test_tmp/user1-home"
+user2_home="$test_tmp/user2-home"
+user1_calls="$test_tmp/user1-calls"
+user2_calls="$test_tmp/user2-calls"
+mkdir -p "$sys_root/migrations" "$user1_home" "$user2_home"
+
+cat >"$sys_root/migrations/1000.sh" <<'SH'
+# omarchy:scope=system
+echo sys-1000 >>"$TEST_CALLS"
+SH
+cat >"$sys_root/migrations/2000.sh" <<'SH'
+echo user-2000 >>"$TEST_CALLS"
+SH
+cat >"$sys_root/migrations/3000.sh" <<'SH'
+echo user-3000 >>"$TEST_CALLS"
+SH
+
+# Even if a stray file exists in system state for a non-system migration, it must not be skipped.
+mkdir -p "$sys_state"
+touch "$sys_state/3000.sh"
+
+OMARCHY_MIGRATIONS_SYSTEM_STATE_DIR="$sys_state" TEST_CALLS="$user1_calls" \
+  run_migrate "$user1_home" "$sys_root" >"$test_tmp/sys-u1.out" 2>"$test_tmp/sys-u1.err"
+[[ $(cat "$user1_calls") == $'sys-1000\nuser-2000\nuser-3000' ]] ||
+  fail "first user runs all migrations including scope=system" "$(cat "$user1_calls")"
+[[ -f $sys_state/1000.sh ]] || fail "scope=system migration records a system-wide marker"
+[[ ! -e $sys_state/2000.sh ]] || fail "per-user migration does not record a system-wide marker"
+
+OMARCHY_MIGRATIONS_SYSTEM_STATE_DIR="$sys_state" \
+  run_migrate "$user2_home" "$sys_root" --pending >"$test_tmp/sys-u2-pending.out" 2>"$test_tmp/sys-u2-pending.err" ||
+  fail "second user still sees per-user migrations as pending"
+[[ $(cat "$test_tmp/sys-u2-pending.out") == $'2000.sh\n3000.sh' ]] ||
+  fail "second user --pending omits already-applied scope=system migration only" "$(cat "$test_tmp/sys-u2-pending.out")"
+[[ ! -e $user2_home/.local/state/omarchy/migrations/1000.sh ]] ||
+  fail "--pending does not mutate user state when skipping scope=system migrations"
+
+OMARCHY_MIGRATIONS_SYSTEM_STATE_DIR="$sys_state" TEST_CALLS="$user2_calls" \
+  run_migrate "$user2_home" "$sys_root" >"$test_tmp/sys-u2.out" 2>"$test_tmp/sys-u2.err"
+[[ $(cat "$user2_calls") == $'user-2000\nuser-3000' ]] ||
+  fail "second user skips already-applied scope=system migration and runs per-user migrations" "$(cat "$user2_calls")"
+[[ -f $user2_home/.local/state/omarchy/migrations/1000.sh ]] ||
+  fail "second user records local marker when skipping an already-applied scope=system migration"
+grep -q 'skipping 1000.sh: already applied system-wide' "$test_tmp/sys-u2.err" ||
+  fail "system-scope skip logs a clear diagnostic to stderr" "$(cat "$test_tmp/sys-u2.err")"
+pass "scope=system migrations record system markers and are skipped for subsequent users"
+
+# A scope=system migration that defers (exit 75) or fails must not write a system marker.
+sys_defer_root="$test_tmp/sys-defer-omarchy"
+sys_defer_state="$test_tmp/sys-defer-state"
+sys_defer_home="$test_tmp/sys-defer-home"
+sys_defer_calls="$test_tmp/sys-defer-calls"
+mkdir -p "$sys_defer_root/migrations" "$sys_defer_home"
+
+cat >"$sys_defer_root/migrations/1000.sh" <<'SH'
+# omarchy:scope=system
+echo deferred-sys >>"$TEST_CALLS"
+exit 75
+SH
+cat >"$sys_defer_root/migrations/2000.sh" <<'SH'
+echo blocked-later >>"$TEST_CALLS"
+SH
+
+OMARCHY_MIGRATIONS_SYSTEM_STATE_DIR="$sys_defer_state" TEST_CALLS="$sys_defer_calls" \
+  run_migrate "$sys_defer_home" "$sys_defer_root" >"$test_tmp/sys-defer.out" 2>"$test_tmp/sys-defer.err"
+[[ ! -e $sys_defer_state/1000.sh ]] || fail "deferred scope=system migration does not record a system marker"
+[[ ! -e $sys_defer_home/.local/state/omarchy/migrations/1000.sh ]] || fail "deferred scope=system migration does not record a user marker"
+! grep -qx 'blocked-later' "$sys_defer_calls" || fail "deferred scope=system migration holds back later migrations"
+grep -q 'migration 1000.sh deferred (exit 75)' "$test_tmp/sys-defer.err" ||
+  fail "deferred migration logs structured diagnostic to stderr" "$(cat "$test_tmp/sys-defer.err")"
+pass "deferred scope=system migration leaves system marker unwritten and holds back queue"

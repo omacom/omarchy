@@ -19,17 +19,17 @@ They run as the current Omarchy user through `omarchy-migrate`, normally during
 `~/.local`, user systemd, browser/editor prefs, DBus/session state), and may also
 perform machine-wide repairs when needed.
 
-Completion state is per-user:
+Completion state is per-user, with an optional epoch high-water mark and machine-wide markers for system-scoped migrations:
 
 ```text
 ~/.local/state/omarchy/migrations/<migration filename>
+~/.local/state/omarchy/migrations.epoch
+/var/lib/omarchy/migrations/<migration filename>
 ```
 
-That means every user gets a chance to run every migration. Migrations run as the
-user; privileged operations should invoke the appropriate helper or privilege
-prompt themselves. Migrations must be idempotent: if one user already applied a
-machine-wide repair, the same migration running for another user should detect
-that and no-op.
+Numeric migrations `<ts>.sh` with `ts <= epoch` are treated as applied without individual marker files (fresh installs write the latest shipped timestamp to `migrations.epoch`). Legacy per-user marker files remain supported alongside `migrations.epoch`.
+
+Migrations that only perform machine-wide changes may add `# omarchy:scope=system` to their leading header comments. Once one user completes a `scope=system` migration and `/var/lib/omarchy/migrations/<filename>` is recorded, other accounts skip it in both `--pending` and execution so non-admin users are never blocked on already-applied `sudo` migrations. Otherwise every user gets a chance to run every migration, and migrations must be idempotent if they also touch machine-wide state.
 
 ## When migrations run
 
