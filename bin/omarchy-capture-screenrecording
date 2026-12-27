@@ -59,6 +59,7 @@ CANCEL_FILE="$RUNTIME_DIR/omarchy-screenrecord-cancel"
 READY_TIMEOUT_TICKS=75
 LOG_FILE=$([[ ${OMARCHY_SCREENRECORD_DEBUG:-false} == "true" ]] && echo "$RUNTIME_DIR/omarchy-screenrecord.log" || echo "/dev/null")
 
+USAGE="Usage: omarchy-capture-screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]"
 for arg in "$@"; do
   case "$arg" in
   --with-desktop-audio) DESKTOP_AUDIO="true" ;;
@@ -70,6 +71,8 @@ for arg in "$@"; do
   --fullscreen) FULLSCREEN="true" ;;
   --stop-recording) STOP_RECORDING="true" ;;
   --status) STATUS="true" ;;
+  -h | --help) echo "$USAGE"; exit 0 ;;
+  *) printf 'Error: unexpected argument: %s\n%s\n' "$arg" "$USAGE" >&2; exit 2 ;;
   esac
 done
 

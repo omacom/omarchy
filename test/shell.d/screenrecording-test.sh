@@ -875,3 +875,47 @@ if OMARCHY_PROC_ROOT="$fake_proc" "$ROOT/bin/omarchy-capture-screenrecording-pro
   fail "process helper rejects missing --pid"
 fi
 pass "process helper verifies recorders directly via OMARCHY_PROC_ROOT"
+
+# Reject unexpected arguments and handle -h/--help before opening overlays or touching state.
+capture_guard_bin="$tmp_dir/capture-guard-bin"
+capture_side_effects="$tmp_dir/capture-side-effects"
+mkdir -p "$capture_guard_bin"
+: >"$capture_side_effects"
+for helper in hyprpicker slurp pkill grim tesseract zbarimg wl-copy omarchy-capture-region omarchy-capture-webcam-list omarchy-menu-select; do
+  cat >"$capture_guard_bin/$helper" <<'SH'
+#!/bin/bash
+printf '%s %s\n' "$(basename -- "$0")" "$*" >>"$OMARCHY_TEST_CAPTURE_SIDE_EFFECTS"
+SH
+  chmod +x "$capture_guard_bin/$helper"
+done
+
+for cmd in \
+  omarchy-capture-text \
+  omarchy-capture-qr \
+  omarchy-capture-color \
+  omarchy-capture-screenrecording \
+  omarchy-capture-screenrecording-with-webcam; do
+  for flag in -h --help; do
+    status=0
+    OMARCHY_TEST_CAPTURE_SIDE_EFFECTS="$capture_side_effects" \
+      PATH="$capture_guard_bin:$ROOT/bin:$PATH" \
+      "$ROOT/bin/$cmd" "$flag" >"$tmp_dir/capture.out" 2>"$tmp_dir/capture.err" || status=$?
+    (( status == 0 )) || fail "$cmd $flag exits 0" "status $status: $(<"$tmp_dir/capture.err")"
+    [[ $(<"$tmp_dir/capture.out") == "Usage: $cmd"* ]] || fail "$cmd $flag prints usage to stdout" "$(<"$tmp_dir/capture.out")"
+    [[ ! -s $tmp_dir/capture.err && ! -s $capture_side_effects ]] ||
+      fail "$cmd $flag produces no stderr or side effects" "$(<"$tmp_dir/capture.err")$(<"$capture_side_effects")"
+  done
+
+  for bad_arg in --badopt extra; do
+    status=0
+    OMARCHY_TEST_CAPTURE_SIDE_EFFECTS="$capture_side_effects" \
+      PATH="$capture_guard_bin:$ROOT/bin:$PATH" \
+      "$ROOT/bin/$cmd" "$bad_arg" >"$tmp_dir/capture.out" 2>"$tmp_dir/capture.err" || status=$?
+    (( status == 2 )) || fail "$cmd $bad_arg exits 2" "status $status: $(<"$tmp_dir/capture.err")"
+    [[ ! -s $tmp_dir/capture.out && ! -s $capture_side_effects ]] ||
+      fail "$cmd $bad_arg produces no stdout or side effects" "$(<"$tmp_dir/capture.out")$(<"$capture_side_effects")"
+    grep -Fq -- "$bad_arg" "$tmp_dir/capture.err" && grep -Fq -- "Usage: $cmd" "$tmp_dir/capture.err" ||
+      fail "$cmd $bad_arg prints error and usage to stderr" "$(<"$tmp_dir/capture.err")"
+  done
+done
+pass "capture commands handle help and reject unexpected arguments without side effects"
