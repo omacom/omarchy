@@ -45,7 +45,7 @@ done < <(find "$run/scene" -type f \( -name '*.frag' -o -name '*.vert' \) -print
 # A color the theme leaves out is left out here too, so a screensaver's own
 # stand-in for it is used.
 export OMARCHY_SCREENSAVER_PALETTE=$(omarchy-theme-color --all | jq -Rn '[inputs | split("\t") | select(.[1] != "") | {(.[0]): .[1]}] | add // {}')
-export OMARCHY_SCREENSAVER_BRANDING=$(cat ~/.config/omarchy/branding/screensaver.txt 2>/dev/null || cat "$OMARCHY_PATH/logo.txt")
+export OMARCHY_SCREENSAVER_BRANDING=$(cat "$(omarchy-branding-file screensaver)")
 
 if [[ ${2:-} == "--look" ]]; then
   export OMARCHY_SCREENSAVER_LOOK=$(realpath "$3") OMARCHY_SCREENSAVER_SECONDS=$seconds
