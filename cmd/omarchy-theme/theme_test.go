@@ -1396,6 +1396,17 @@ func TestSetIconsAtomicPublishAndLinks(t *testing.T) {
 	if target, err := os.Readlink(filepath.Join(linksDir, "app.svg")); err != nil || target != fallbackIcon {
 		t.Fatalf("restored fallback link = (%q, %v), want %q", target, err, fallbackIcon)
 	}
+
+	// A theme's own icons are drawn in the set's place, and nothing of the set is.
+	os.WriteFile(currentSetFile, []byte("demo\n"), 0o644)
+	os.MkdirAll(filepath.Join(themeDir, "icons"), 0o755)
+	os.WriteFile(filepath.Join(themeDir, "icons/own.svg.tpl"), []byte(`<svg fill="{{ accent }}"/>`), 0o644)
+	if err := cmdSetIcons(nil, cmdIO{stdout: io.Discard, stderr: io.Discard}); err != nil {
+		t.Fatalf("cmdSetIcons(theme's own): %v", err)
+	}
+	if own, _ := os.ReadFile(filepath.Join(filepath.Dir(published), "own.svg")); string(own) != `<svg fill="#7aa2f7"/>` || fileExists(published) {
+		t.Fatalf("theme's own icon = %q, set's icon drawn = %v", own, fileExists(published))
+	}
 }
 
 func TestIncompleteAlacrittyPaletteStillApplies(t *testing.T) {
