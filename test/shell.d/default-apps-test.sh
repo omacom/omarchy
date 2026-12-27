@@ -80,6 +80,7 @@ omarchy-pkg-add|omarchy-pkg-add-curated|omarchy-pkg-aur-add)
   chromium) command=chromium ;;
   firefox) command=firefox ;;
   zen-browser-bin) command=zen-browser ;;
+  yandex-browser) command=yandex-browser-stable ;;
   cursor-bin) command=cursor ;;
   sublime-text-4) command=subl ;;
   vim) command=vim ;;
@@ -99,6 +100,7 @@ omarchy-install-browser)
   firefox) command=firefox ;;
   zen) command=zen-browser ;;
   ladybird) command=ladybird ;;
+  yandex) command=yandex-browser-stable ;;
   esac
   ;;
 omarchy-install-terminal)
@@ -165,6 +167,7 @@ SH
 # The real browser installer below calls the platform's post-install hook; on a
 # Mac with the platform package installed that would run, so answer it here.
 printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-lifecycle-dispatch"
+printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-hw-x86"
 chmod +x "$mock_bin"/*
 
 export HOME="$test_home"
@@ -200,6 +203,7 @@ browser_cases=(
   'firefox firefox browser:firefox'
   'zen zen-browser browser:zen'
   'ladybird ladybird browser:ladybird'
+  'yandex yandex-browser-stable browser:yandex'
 )
 
 terminal_cases=(
@@ -275,6 +279,40 @@ grep -Fxq 'omarchy-install-chromium-ytdlp:' "$setup_log" ||
 grep -Fxq 'omarchy-theme-set-browser:' "$setup_log" ||
   fail "Chromium browser installer applies the current theme"
 pass "Chromium browser installer restores the complete Omarchy setup"
+
+: >"$install_log"
+: >"$setup_log"
+rm -f "$installed_dir/yandex-browser-stable"
+OMARCHY_TEST_REAL_BROWSER_INSTALL=true omarchy-default-browser --install yandex >/dev/null
+[[ $(<"$install_log") == "pkg:yandex-browser" ]] || fail "Yandex browser installer installs its package"
+[[ ! -e $test_home/.config/yandex-browser-flags.conf ]] ||
+  fail "Yandex browser installer avoids the Chromium flags file its vendor launcher ignores"
+jq -e '.browser.custom_chrome_frame == false' "$test_home/.config/yandex-browser/Default/Preferences" >/dev/null ||
+  fail "Yandex browser installer seeds the system title bar"
+[[ -e $test_home/.config/yandex-browser/First\ Run ]] ||
+  fail "Yandex browser installer protects the seeded title bar from first-run setup"
+grep -Fxq 'sudo:install -d -m 0755 -o root -g root /etc/opt/yandex/browser/policies/managed' "$setup_log" ||
+  fail "Yandex browser installer creates its managed policy directory"
+grep -Fxq 'omarchy-theme-set-browser:' "$setup_log" ||
+  fail "Yandex browser installer applies the current theme"
+[[ $(omarchy-default-browser) == "yandex" ]] || fail "Yandex becomes the default after its full installer succeeds"
+pass "Yandex browser installer restores the complete Omarchy setup"
+
+no_x86_bin="$test_tmp/no-x86-bin"
+mkdir -p "$no_x86_bin"
+printf '#!/bin/bash\nexit 1\n' >"$no_x86_bin/omarchy-hw-x86"
+chmod +x "$no_x86_bin/omarchy-hw-x86"
+omarchy-default-browser zen
+: >"$install_log"
+if OMARCHY_TEST_REAL_BROWSER_INSTALL=true PATH="$no_x86_bin:$PATH" omarchy-install-browser yandex >/dev/null 2>&1; then
+  fail "Yandex installation is refused off x86"
+fi
+if PATH="$no_x86_bin:$PATH" omarchy-default-browser --install yandex >/dev/null 2>&1; then
+  fail "Yandex default selection is refused off x86"
+fi
+[[ ! -s $install_log ]] || fail "unsupported Yandex attempts do not invoke its package installer"
+[[ $(omarchy-default-browser) == "zen" ]] || fail "unsupported Yandex attempts preserve the current default"
+pass "Yandex installation and default selection are refused off x86"
 
 : >"$install_log"
 : >"$setup_log"
@@ -403,6 +441,15 @@ grep -Fxq 'omarchy-install-browser-extensions:chromium' "$setup_log" ||
 omarchy-default-browser chrome
 [[ ! -s $terminal_log && ! -s $setup_log ]] || fail "an installed browser with current extensions is selected immediately"
 pass "picking a Chromium-based browser repairs its bundled extensions when they are stale"
+
+touch "$installed_dir/yandex-browser-stable"
+: >"$terminal_log"
+: >"$setup_log"
+OMARCHY_TEST_BROWSER_EXTENSIONS_STALE=true omarchy-default-browser yandex
+[[ ! -s $terminal_log && ! -s $setup_log ]] ||
+  fail "Yandex skips the Chromium extension repair its vendor launcher cannot load"
+[[ $(omarchy-default-browser) == "yandex" ]] || fail "Yandex becomes the default without the Chromium extension repair"
+pass "picking Yandex skips unsupported Chromium extension repair"
 
 # Picking an editor points every text type at the editor handler in the
 # user's mimeapps.list, replacing what was there and keeping everything else.

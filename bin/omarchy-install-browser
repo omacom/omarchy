@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Install a supported browser
-# omarchy:args=<chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird>
+# omarchy:args=<chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird|yandex>
 # omarchy:examples=omarchy install browser chromium | omarchy install browser firefox
 
 set -e
@@ -33,13 +33,16 @@ copy_chromium_flags() {
 # A Chromium browser starts on the system title bar, which gives it Omarchy's
 # titlebar when it floats, in place of a frame of its own with only the empty
 # end of the tab strip to drag it by. Only a profile that does not exist yet is
-# seeded: the browser owns its Preferences once it has run.
+# seeded: the browser owns its Preferences once it has run. The First Run marker
+# keeps a vendor's first-run setup from replacing the seeded Preferences.
 seed_system_title_bar() {
-  local preferences="${XDG_CONFIG_HOME:-$HOME/.config}/$1/Default/Preferences"
+  local profile_root="${XDG_CONFIG_HOME:-$HOME/.config}/$1"
+  local preferences="$profile_root/Default/Preferences"
 
   if [[ ! -e $preferences ]]; then
     mkdir -p "$(dirname "$preferences")"
     printf '{"browser":{"custom_chrome_frame":false}}\n' >"$preferences"
+    : >"$profile_root/First Run"
   fi
 }
 
@@ -50,7 +53,7 @@ setup_firefox_wayland() {
 
 # Once the package is installed the menu no longer offers to set it up.
 case $1 in
-chromium | chrome | edge | brave | brave-origin | firefox | zen) omarchy-apply-app-setup --check ;;
+chromium | chrome | edge | brave | brave-origin | firefox | zen | yandex) omarchy-apply-app-setup --check ;;
 esac
 
 case $1 in
@@ -133,8 +136,23 @@ ladybird)
   omarchy-lifecycle-dispatch post-install ladybird
   announce_browser_installed "Ladybird"
   ;;
+yandex)
+  if ! omarchy-hw-x86; then
+    echo "Yandex Browser is only available on x86." >&2
+    exit 1
+  fi
+  echo "Installing Yandex Browser..."
+  # The AUR package installs and updates full ffmpeg codecs itself.
+  install_browser_package yandex-browser
+
+  omarchy-apply-app-setup yandex
+  seed_system_title_bar yandex-browser
+  omarchy-theme-set-browser
+  omarchy-lifecycle-dispatch post-install yandex
+  announce_browser_installed "Yandex Browser"
+  ;;
 *)
-  echo "Usage: omarchy-install-browser <chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird>"
+  echo "Usage: omarchy-install-browser <chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird|yandex>"
   exit 1
   ;;
 esac

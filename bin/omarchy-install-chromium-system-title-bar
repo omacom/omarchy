@@ -30,6 +30,7 @@ browser_dirs=(
   "$config_home/BraveSoftware/Brave-Origin-Nightly"
   "$config_home/microsoft-edge"
   "$config_home/microsoft-edge-dev"
+  "$config_home/yandex-browser"
 )
 
 running=()

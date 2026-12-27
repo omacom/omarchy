@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Set up the system side of an app from the Install menu, without a password
-# omarchy:args=<chromium|chrome|edge|brave|brave-origin|firefox|zen|1password|nordvpn|once|tailscale|lutris|xbox-controllers|mysql|postgresql|mariadb|redis|mongodb|mssql>
+# omarchy:args=<chromium|chrome|edge|brave|brave-origin|firefox|zen|yandex|1password|nordvpn|once|tailscale|lutris|xbox-controllers|mysql|postgresql|mariadb|redis|mongodb|mssql>
 # omarchy:hidden=true
 
 # Some apps need more than their packages: a service enabled, a policy file, a
@@ -136,6 +136,7 @@ case $1 in
 chromium) with_browser_policies browser_policy_setup_dir /etc/chromium/policies/managed ;;
 chrome) with_browser_policies browser_policy_setup_dir /etc/opt/chrome/policies/managed ;;
 edge) with_browser_policies browser_policy_setup_dir /etc/opt/edge/policies/managed ;;
+yandex) with_browser_policies browser_policy_setup_dir /etc/opt/yandex/browser/policies/managed ;;
 brave | brave-origin)
   with_browser_policies browser_policy_setup_dir /etc/brave/policies/managed
   link_widevine_cdm "$1-bin"

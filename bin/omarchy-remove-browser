@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Remove a supported browser and clean up Omarchy browser defaults
-# omarchy:args=<chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird>
+# omarchy:args=<chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird|yandex>
 # omarchy:examples=omarchy remove browser firefox | omarchy remove browser brave
 # omarchy:requires-sudo=true
 
@@ -74,8 +74,14 @@ ladybird)
   omarchy-pkg-drop ladybird-bin || exit
   set_fallback_default_browser org.ladybird.Ladybird.desktop
   ;;
+yandex)
+  echo "Removing Yandex Browser..."
+  "${OMARCHY_SUDO:-sudo}" bash -ec "omarchy-pkg-drop yandex-browser
+    rm -f /etc/opt/yandex/browser/policies/managed/color.json /etc/opt/yandex/browser/policies/managed/omarchy.json /etc/opt/yandex/browser/policies/managed/omarchy-low-memory.json /etc/opt/yandex/browser/policies/recommended/omarchy.json" || exit
+  set_fallback_default_browser yandex-browser.desktop
+  ;;
 *)
-  echo "Usage: omarchy-remove-browser <chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird>"
+  echo "Usage: omarchy-remove-browser <chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird|yandex>"
   exit 1
   ;;
 esac
