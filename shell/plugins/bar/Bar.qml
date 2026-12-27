@@ -2218,7 +2218,9 @@ Item {
     // The surface reaches from the screen edge to the strip's inner face. A
     // bar floating in the gap reserves only what a flush bar does, so the
     // windows stay put; a theme margin is reserved too (reservedMargin).
-    exclusiveZone: surfaceThickness - (root.floatInGap ? root.edgeMargin : 0)
+    // The gap goes with the surface's thickness, so the two change together
+    // and the windows move once, if at all.
+    exclusiveZone: surfaceThickness - surfaceGapMargin
 
     // sameWindow, not identity: the drag records the QsWindow interface of
     // the slot's window, which is not this PanelWindow object itself.
@@ -2284,6 +2286,10 @@ Item {
     // Until its first frame is up the surface follows the bar directly, so a
     // bar that waits for its notch floor maps at it.
     property int surfaceThickness: depth
+    // The part of a floating bar's margin that sits in the gap and is not
+    // reserved, held with surfaceThickness.
+    readonly property int gapMargin: root.floatInGap ? root.edgeMargin : 0
+    property int surfaceGapMargin: gapMargin
     implicitWidth: surfaceVertical ? surfaceThickness : 0
     implicitHeight: surfaceVertical ? 0 : surfaceThickness
 
@@ -2309,6 +2315,7 @@ Item {
       if (remapping) reanchoring = true
       surfaceEdge = root.position
       surfaceThickness = depth
+      surfaceGapMargin = gapMargin
       if (remapping) reanchoring = false
       return remapping
     }
@@ -2354,6 +2361,7 @@ Item {
       }
     }
     onDepthChanged: followLater.restart()
+    onGapMarginChanged: followLater.restart()
     Connections {
       target: root
       function onPositionChanged() {
