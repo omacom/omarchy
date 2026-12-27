@@ -346,3 +346,33 @@ pass "current channel detects package-backed edge"
 
 [[ $(current_channel edge dev "$test_tmp/dev-checkout") == "dev" ]] || fail "current channel detects dev from OMARCHY_PATH"
 pass "current channel honors a dev link outside ~/omarchy"
+
+# omarchy-version-channel recognizes China (.cn) mirrors/repos and uses the
+# first active Server line rather than preferring stable later in the file.
+cn_mirrorlist="$test_tmp/cn.mirrorlist"
+cn_pacman_conf="$test_tmp/cn.pacman.conf"
+cat >"$cn_mirrorlist" <<'EOF'
+# Server = https://stable-mirror.omarchy.org/$repo/os/$arch
+Server = https://arm-rc-mirror.omarchy.cn/$arch/$repo
+Server = https://arm-stable-mirror.omarchy.org/$arch/$repo
+EOF
+cat >"$cn_pacman_conf" <<'EOF'
+[omarchy]
+Server = https://pkgs.omarchy.cn/rc/$arch
+Server = https://pkgs.omarchy.org/stable/$arch
+EOF
+got=$(OMARCHY_PACMAN_MIRRORLIST="$cn_mirrorlist" OMARCHY_PACMAN_CONF="$cn_pacman_conf" "$ROOT/bin/omarchy-version-channel")
+[[ $got == "rc" ]] || fail "version-channel recognizes .cn servers and prefers the first active Server line" "got: $got"
+
+cat >"$cn_mirrorlist" <<'EOF'
+Server = https://mirror.omarchy.cn/$repo/os/$arch
+Server = https://stable-mirror.omarchy.org/$repo/os/$arch
+EOF
+cat >"$cn_pacman_conf" <<'EOF'
+[omarchy]
+Server = https://pkgs.omarchy.cn/edge/$arch
+Server = https://pkgs.omarchy.org/stable/$arch
+EOF
+got=$(OMARCHY_PACMAN_MIRRORLIST="$cn_mirrorlist" OMARCHY_PACMAN_CONF="$cn_pacman_conf" "$ROOT/bin/omarchy-version-channel")
+[[ $got == "edge" ]] || fail "version-channel reports edge when edge precedes stable fallback" "got: $got"
+pass "omarchy-version-channel detects .cn servers and honors first active Server order"
