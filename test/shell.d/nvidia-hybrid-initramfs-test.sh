@@ -52,6 +52,24 @@ cat >"$stub_bin/omarchy-boot-rebuild" <<'SH'
 printf 'rebuild\n' >>"$REBUILD_LOG"
 exit "${REBUILD_EXIT:-0}"
 SH
+# The hardware probes install/hardware/nvidia.sh gates on, so the real
+# installer script runs against a controlled machine identity.
+for probe in omarchy-hw-nvidia omarchy-hw-nvidia-gsp omarchy-hw-x86; do
+  cat >"$stub_bin/$probe" <<'SH'
+#!/bin/bash
+exit 0
+SH
+done
+for probe in omarchy-hw-aarch64-n1x omarchy-hw-nvidia-without-gsp omarchy-pkg-present omarchy-battery-present; do
+  cat >"$stub_bin/$probe" <<'SH'
+#!/bin/bash
+exit 1
+SH
+done
+cat >"$stub_bin/omarchy-pkg-add" <<'SH'
+#!/bin/bash
+exit 0
+SH
 chmod +x "$stub_bin"/*
 
 export HYBRID_GPU HAS_INTEL HAS_AMD
@@ -126,3 +144,52 @@ run_migration
 [[ ! -s $REBUILD_LOG ]] ||
   fail "a later user does not rebuild after the hybrid repair is marked done" "$(cat "$REBUILD_LOG")"
 pass "a later user does not rebuild after the hybrid repair is marked done"
+
+# The installer writes the same order the migration repairs, so a regression
+# in install/hardware/nvidia.sh itself must fail here too. The script's only
+# fixed paths outside OMARCHY_MKINITCPIO_NVIDIA_CONF are the modprobe and
+# mkinitcpio directories; point those at the scratch tree, the way the
+# platform tests remap /usr/share/omarchy-platform, and run the real script.
+installer_etc="$test_tmp/etc"
+installer_copy="$test_tmp/nvidia-install.sh"
+sed -e "s|/etc/modprobe.d|$installer_etc/modprobe.d|g" \
+  -e "s|/etc/mkinitcpio.conf.d|$installer_etc/mkinitcpio.conf.d|g" \
+  "$ROOT/install/hardware/nvidia.sh" >"$installer_copy"
+
+run_installer() {
+  PATH="$stub_bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_MKINITCPIO_NVIDIA_CONF="$conf" \
+    bash "$installer_copy"
+}
+
+rm -f "$conf"
+HYBRID_GPU=1 HAS_INTEL=1 HAS_AMD=0
+add_intel i915
+run_installer
+[[ $(cat "$conf") == "MODULES+=(i915 nvidia nvidia_modeset nvidia_uvm nvidia_drm)" ]] ||
+  fail "the installer loads i915 before NVIDIA on a hybrid Intel laptop" "$(cat "$conf")"
+pass "the installer loads i915 before NVIDIA on a hybrid Intel laptop"
+
+rm -f "$conf"
+add_intel xe
+run_installer
+[[ $(cat "$conf") == "MODULES+=(xe nvidia nvidia_modeset nvidia_uvm nvidia_drm)" ]] ||
+  fail "the installer loads xe before NVIDIA on a hybrid Intel xe laptop" "$(cat "$conf")"
+pass "the installer loads xe before NVIDIA on a hybrid Intel xe laptop"
+
+rm -f "$conf"
+HYBRID_GPU=1 HAS_INTEL=0 HAS_AMD=1
+run_installer
+[[ $(cat "$conf") == "MODULES+=(amdgpu nvidia nvidia_modeset nvidia_uvm nvidia_drm)" ]] ||
+  fail "the installer loads amdgpu before NVIDIA on a hybrid AMD laptop" "$(cat "$conf")"
+pass "the installer loads amdgpu before NVIDIA on a hybrid AMD laptop"
+
+rm -f "$conf"
+HYBRID_GPU=0
+run_installer
+[[ $(cat "$conf") == "MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)" ]] ||
+  fail "the installer keeps NVIDIA first on a non-hybrid machine" "$(cat "$conf")"
+pass "the installer keeps NVIDIA first on a non-hybrid machine"
+
+[[ $(cat "$installer_etc/modprobe.d/nvidia.conf") == "options nvidia_drm modeset=1" ]] ||
+  fail "the installer still writes the modprobe early-KMS option" "$(cat "$installer_etc/modprobe.d/nvidia.conf")"
+pass "the installer still writes the modprobe early-KMS option"
