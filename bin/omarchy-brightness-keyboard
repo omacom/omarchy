@@ -60,8 +60,9 @@ if (( current_brightness == 0 )) && [[ -s $saved ]]; then
 fi
 
 if [[ $direction == "restore" ]]; then
-  if [[ $level =~ ^[0-9]+$ ]]; then
-    brightnessctl -d "$device" set "$level" >/dev/null || exit 1
+  if [[ $level =~ ^[0-9]+$ ]] && ! brightnessctl -d "$device" set "$level" >/dev/null; then
+    echo "Failed to restore keyboard backlight brightness on $device" >&2
+    exit 1
   fi
   rm -f "$saved"
   exit 0

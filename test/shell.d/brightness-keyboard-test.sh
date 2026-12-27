@@ -28,9 +28,23 @@ omarchy-brightness-keyboard off
 [[ $(<"$LED_LEVEL") == "0" ]] || fail "the lock blanks the keyboard"
 export XDG_RUNTIME_DIR="$test_tmp/next-boot"
 mkdir "$XDG_RUNTIME_DIR"
-omarchy-brightness-keyboard restore
-[[ $(<"$LED_LEVEL") == "2" ]] || fail "restore recovers the level after reboot"
-pass "a repeated blank survives a fresh runtime directory"
+ln -s /usr/bin/true "$test_tmp/bin/sleep"
+HOME="$test_tmp" lua - <<'LUA' || fail "run the keyboard backlight command at login"
+local handlers = {}
+hl = {
+  on = function(event, fn) handlers[event] = fn end,
+  exec_cmd = function(cmd)
+    if cmd:find("omarchy-brightness-keyboard", 1, true) then
+      assert(os.execute(cmd))
+    end
+  end,
+}
+o = { launch = function(cmd) return cmd end, cloud = function() return false end }
+dofile(os.getenv("ROOT") .. "/default/hypr/autostart.lua")
+handlers["hyprland.start"]()
+LUA
+[[ $(<"$LED_LEVEL") == "2" ]] || fail "login restores the level after reboot"
+pass "login restores the level after repeated blanks and a fresh runtime directory"
 
 omarchy-brightness-keyboard off
 echo 1 >"$LED_LEVEL"
