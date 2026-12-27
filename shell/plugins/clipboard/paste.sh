@@ -6,7 +6,14 @@ origin_focused() {
 
 overlays_closed() {
   # An exclusive layer can take the keystroke while activewindow still reports the origin.
-  hyprctl layers -j 2>/dev/null | jq -e 'all(.. | objects; .namespace != "omarchy-clipboard" and .namespace != "omarchy-menu")' >/dev/null
+  local layers
+  layers=$(hyprctl layers -j 2>/dev/null) || return 1
+  jq -e 'all(.. | objects; .namespace | IN(
+    "omarchy-clipboard", "omarchy-menu", "omarchy-dock-apps", "omarchy-emojis",
+    "omarchy-keyboard-panel", "omarchy-image-selector", "omarchy-reminders", "omarchy-polkit",
+    "omarchy-fingerprint", "omarchy-disk-lock", "omarchy-recovery-key", "omarchy-network-qr",
+    "omarchy-network-speedtest", "omarchy-disk-speedtest", "omarchy-lock-preview", "omarchy-shutdown"
+  ) | not)' <<<"$layers" >/dev/null
 }
 
 refocus_origin() {
@@ -23,8 +30,18 @@ refocus_origin() {
     if origin_focused; then
       overlays_closed && return 0
     elif overlays_closed; then
-      hyprctl dispatch "hl.dsp.focus({ window = \"address:$target\" })" >/dev/null 2>&1 ||
-        hyprctl dispatch focuswindow "address:$target" >/dev/null 2>&1
+      # Restore focus without moving the pointer to the other tile.
+      hyprctl eval "
+        local focus = hl.dsp.focus({ window = \"address:$target\" })
+        if hl.get_config('cursor.no_warps') then return hl.dispatch(focus) end
+        hl.config({ cursor = { no_warps = true } })
+        local ok, result = pcall(hl.dispatch, focus)
+        hl.config({ cursor = { no_warps = false } })
+        if not ok then error(result) end
+        return result
+      " >/dev/null 2>&1 ||
+        hyprctl dispatch "hl.dsp.focus({ window = \"address:$target\" })" >/dev/null 2>&1 ||
+          hyprctl dispatch focuswindow "address:$target" >/dev/null 2>&1
     fi
     sleep 0.04
   done

@@ -53,8 +53,10 @@ Item {
     if (!root.opened) {
       var payload = null
       try { payload = JSON.parse(payloadJson || "{}") } catch (e) {}
-      root.targetWindow = payload && typeof payload.targetWindow === "string" && /^(0x)?[0-9a-f]+$/i.test(payload.targetWindow)
-        ? payload.targetWindow : ClipboardHistory.originAddress(Hyprland.activeToplevel, Hyprland.focusedWorkspace)
+      // Wayland also knows the active window immediately after a shell restart.
+      var window = Hyprland.toplevels.values.find(w => w.wayland && w.wayland.activated)
+      root.targetWindow = payload && typeof payload.targetWindow === "string" && /^(0x)?[0-9a-f]*$/i.test(payload.targetWindow)
+        ? payload.targetWindow : ClipboardHistory.originAddress(window, Hyprland.focusedWorkspace)
     }
     root.opened = true
     root.filterText = ""
@@ -295,11 +297,12 @@ Item {
 
   function applySelected(row) {
     if (!row) return
+    if (!root.targetWindow) return root.copySelected(row)
     root.opened = false
     if (row.entryType === "image") {
       Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-file", row.mime, row.path, root.targetWindow])
     } else if (row.fullText) {
-      Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-text", root.targetWindow ? "--universal" : "--shift-insert", "--history-index", String(row.historyIndex), root.targetWindow])
+      Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-text", "--universal", "--history-index", String(row.historyIndex), root.targetWindow])
     }
   }
 

@@ -96,7 +96,8 @@ function clearHistory() {
 
 function originAddress(toplevel, focusedWorkspace) {
   if (!toplevel || !toplevel.address || !toplevel.workspace || !focusedWorkspace) return ""
-  return toplevel.workspace.id === focusedWorkspace.id ? String(toplevel.address) : ""
+  var workspace = toplevel.workspace
+  return workspace.id === focusedWorkspace.id || String(workspace.name).startsWith("special:") ? String(toplevel.address) : ""
 }
 
 function removedImageEntries(previousHistory, nextHistory, imageDir) {

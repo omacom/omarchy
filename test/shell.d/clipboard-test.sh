@@ -200,6 +200,8 @@ const { execFileSync } = require('child_process')
 const os = require('os')
 const clipboardQml = fs.readFileSync(path.join(root, 'shell/plugins/clipboard/Clipboard.qml'), 'utf8')
 const qmlFns = [
+  clipboardQml.match(/function applySelected\(row\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function copySelected\(row\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function open\(payloadJson\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function pruneRemovedImages\(previousHistory, nextHistory\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function loadHistory\(raw\) \{[\s\S]*?\n  \}/)[0],
@@ -231,9 +233,10 @@ const ctx = {
 ctx.root = ctx
 require('vm').runInNewContext(qmlFns, ctx)
 
-ctx.Hyprland = { activeToplevel: { address: 'abc', workspace: { id: 2 } }, focusedWorkspace: { id: 2 } }
+const origin = { address: 'abc', workspace: { id: 2 }, wayland: { activated: true } }
+ctx.Hyprland = { toplevels: { values: [origin] }, focusedWorkspace: { id: 2 } }
 ctx.open('{}')
-ctx.Hyprland.activeToplevel = null
+ctx.Hyprland.toplevels.values = []
 ctx.open('{}')
 assertEqual(ctx.targetWindow, 'abc', 'a second summon keeps the original target even if it closed')
 ctx.opened = false
@@ -242,6 +245,13 @@ assertEqual(ctx.targetWindow, 'def', 'clipboard keeps the window that opened the
 ctx.opened = false
 ctx.open('{}')
 assertEqual(ctx.targetWindow, '', 'a fresh picker drops the previous target')
+ctx.Hyprland.toplevels.values = [origin]
+ctx.applySelected({ fullText: 'entry', historyIndex: 1 })
+assert(removedCalls.pop().includes('--copy-only'), 'a window opened after the picker cannot receive the selection')
+ctx.opened = false
+ctx.open('{"targetWindow":""}')
+ctx.applySelected({ entryType: 'image', mime: 'image/png', path: 'image.png' })
+assert(removedCalls.pop().includes('--copy-only'), 'an empty menu origin stays copy-only when a window appears')
 ctx.opened = false
 
 // Captures arriving before historyFile finishes loading must queue instead of
@@ -320,6 +330,7 @@ chmod +x "$TMPDIR/bin/timeout"
 cat >"$TMPDIR/bin/wl-copy" <<'SH'
 #!/bin/bash
 cat >"$WL_COPY_OUT"
+exit "${COPY_STATUS:-0}"
 SH
 
 cat >"$TMPDIR/bin/wl-paste" <<'SH'
@@ -580,7 +591,7 @@ cat >"$TMPDIR/bin/hyprctl" <<'SH'
 printf '%s\n' "$*" >>"$HYPRCTL_OUT"
 case "$*" in
   "layers -j")
-    layer=omarchy-bar
+    layer=${LAYER:-omarchy-bar}
     if [[ -n ${MENU_ON_FOCUS:-} ]] && grep -q activewindow "$HYPRCTL_OUT"; then
       layer=omarchy-menu
     fi
@@ -599,6 +610,7 @@ case "$*" in
       printf '{"address": "%s"}\n' "${HYPRCTL_ADDRESS:-0x0}"
     fi
     ;;
+  eval*) exit 1 ;;
   *dsp.focus*|*focuswindow*)
     if [[ -n ${HYPRCTL_STATE_FILE:-} ]]; then
       address=$(sed -n 's/.*address:\(0x[0-9A-Fa-f]*\).*/\1/p' <<<"$*")
@@ -670,6 +682,11 @@ env "${focus_env[@]}" MENU_ON_FOCUS=1 HYPRCTL_ADDRESS=0xdeadbeef WTYPE_OUT="$TMP
 [[ ! -e $TMPDIR/wtype-menu ]] || fail "clipboard must not fall back to Shift+Insert in the menu"
 pass "clipboard skips paste while the menu has exclusive keyboard focus"
 
+env "${focus_env[@]}" LAYER=omarchy-dock-apps HYPRCTL_ADDRESS=0xdeadbeef WTYPE_OUT="$TMPDIR/typed-apps" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" hello deadbeef
+[[ ! -e $TMPDIR/typed-apps ]] || fail "targeted text reached Apps search"
+pass "clipboard skips typing while Apps has the keyboard"
+
 env "${focus_env[@]}" WTYPE_OUT="$TMPDIR/wtype-emacs" UNIVERSAL_STATUS=0 \
   HYPRCTL_ACTIVE='{"address": "0xdeadbeef", "class": "emacs"}' \
   "$ROOT/bin/omarchy-clipboard-paste-text" --universal --history-index 1 "deadbeef"
@@ -723,6 +740,13 @@ for mode in text file; do
   else
     paste=("$ROOT/bin/omarchy-clipboard-paste-text" --universal --history-index 1 "$target")
   fi
+
+  : >"$TMPDIR/hyprctl-focus"
+  if env "${focus_env[@]}" COPY_STATUS=1 WTYPE_OUT="$TMPDIR/stale-$mode" "${paste[@]}"; then
+    fail "$mode reports a failed clipboard copy"
+  fi
+  [[ ! -s $TMPDIR/hyprctl-focus && ! -e $TMPDIR/stale-$mode ]] || fail "$mode must not paste stale data"
+  pass "$mode stops before refocusing when copying fails"
 
   sequence="$TMPDIR/focus-sequence-$mode"
   state="$TMPDIR/focus-state-$mode"

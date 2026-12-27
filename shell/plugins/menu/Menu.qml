@@ -26,8 +26,8 @@ Item {
     try { payload = JSON.parse(payloadJson || "{}") } catch (e) { payload = ({}) }
 
     if (!root.opened) {
-      var window = Hyprland.activeToplevel
-      root.clipboardOrigin = window && window.workspace && window.workspace === Hyprland.focusedWorkspace ? window.address : ""
+      var window = Hyprland.toplevels.values.find(w => w.wayland && w.wayland.activated)
+      root.clipboardOrigin = window && window.workspace && (window.workspace === Hyprland.focusedWorkspace || window.workspace.name.startsWith("special:")) ? window.address : ""
     }
 
     if (payload.fontFamily) root.fontFamily = payload.fontFamily
@@ -189,7 +189,7 @@ Item {
         root.open(summon.payload)
         return
       }
-      if (summon.id === "omarchy.clipboard" && root.clipboardOrigin && summon.payload === "{}")
+      if (summon.id === "omarchy.clipboard" && summon.payload === "{}")
         summon.payload = JSON.stringify({ targetWindow: root.clipboardOrigin })
       if (root.shell && root.shell.summon(summon.id, summon.payload)) return
     }

@@ -51,7 +51,7 @@ copy_history_entry() {
 }
 
 if [[ -n $history_index ]]; then
-  copy_history_entry
+  copy_history_entry || exit 1
   target="${1:-}"
   if [[ $copy_only != "true" ]]; then
     use_shift_insert=true
@@ -60,7 +60,7 @@ else
   text=${1:-}
   target="${2:-}"
   [[ -n $text ]] || exit
-  printf '%s' "$text" | wl-copy
+  printf '%s' "$text" | wl-copy || exit 1
 fi
 
 if [[ $copy_only == "true" ]]; then
