@@ -89,6 +89,7 @@ repair_flags() {
     if [[ $browser == "chromium" ]]; then
       omarchy-install-camera
       omarchy-install-video-decode
+      omarchy-install-apple-chromium-gpu
       omarchy-lifecycle-dispatch post-install chromium
     fi
     return

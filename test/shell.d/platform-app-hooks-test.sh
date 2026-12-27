@@ -97,6 +97,8 @@ check_chromium_reset() {
   run apple "$@" || fail "apple: $command succeeds" "$(cat "$tmp/output")"
   [[ $(<"$tmp/flags-at-hook") == "chromium-flags.conf" && $(<"$tmp/calls") == "post-install chromium" ]] ||
     fail "apple: $command runs the Chromium hook once after replacing flags"
+  grep -Fxq -- '--enable-skia-graphite' "$tmp/home/.config/chromium-flags.conf" ||
+    fail "apple: $command restores Graphite when replacing flags"
   touch "$tmp/fail"
   if run apple "$@"; then
     fail "apple: $command reports a failed hook"
