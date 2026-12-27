@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell.Io
 import Quickshell.Services.UPower
 import qs.Commons
 import qs.Commons as Commons
@@ -235,7 +234,7 @@ Panel {
       return
     }
     batteryRefreshPending = false
-    batteryProc.running = true
+    batteryProc.trigger()
   }
 
   function refresh() {
@@ -243,7 +242,7 @@ Panel {
 
     refreshBatteryInfo()
     usage = Model.usageChart(batteryService ? batteryService.usage : null, Math.floor(Date.now() / 1000))
-    if (profiles.length === 0 && !profilesProc.running) profilesProc.running = true
+    if (profiles.length === 0) profilesProc.trigger()
   }
 
   function updateBatteryInfo(raw) {
@@ -284,8 +283,7 @@ Panel {
     activeProfile = profile
     var idx = profiles.indexOf(profile)
     if (idx >= 0) profileIndex = idx
-    actionProc.command = ["omarchy-powerprofiles-set", root.discharging ? "battery" : "ac", profile]
-    actionProc.running = true
+    actionProc.run(["omarchy-powerprofiles-set", root.discharging ? "battery" : "ac", profile])
   }
 
   function setChargeLimit(mode) {
@@ -293,8 +291,7 @@ Panel {
     chargeLimitError = ""
     activeChargeLimit = mode
     if (mode === "off" && focusRow === "topup") focusRow = "limit"
-    limitProc.command = ["omarchy-battery-limit", mode]
-    limitProc.running = true
+    limitProc.run(["omarchy-battery-limit", mode])
   }
 
   function toggleChargeLimit() {
@@ -372,46 +369,53 @@ Panel {
     }
   }
 
-  Process {
+  CommandRunner {
     id: batteryProc
+    label: "power.battery"
     command: ["omarchy-battery-status", "--shell"]
-    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.updateBatteryInfo(text) }
-    onExited: {
+    onSucceeded: function(output) {
+      root.updateBatteryInfo(output)
+      if (root.batteryRefreshPending) Qt.callLater(root.refreshBatteryInfo)
+    }
+    onFailed: {
       if (root.batteryRefreshPending) Qt.callLater(root.refreshBatteryInfo)
     }
   }
 
-  Process {
+  CommandRunner {
     id: profilesProc
+    label: "power.profiles"
     command: ["omarchy-powerprofiles-list", "--active-state"]
-    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.updateProfiles(text) }
+    onSucceeded: function(output) { root.updateProfiles(output) }
   }
 
-  Process {
+  CommandRunner {
     id: actionProc
-    onExited: function(exitCode) {
+    label: "power.set-profile"
+    onSucceeded: {
       var deferred = root.deferredProfile
       root.deferredProfile = ""
-      if (exitCode !== 0) {
-        if (root.batteryService && root.batteryService.activePowerProfile)
-          root.syncActiveProfile(root.batteryService.activePowerProfile, true)
-        if (!profilesProc.running) profilesProc.running = true
-      } else {
-        if (deferred !== "") root.syncActiveProfile(deferred, true)
-        if (root.batteryService) root.batteryService.refreshPowerProfile()
-        else if (!profilesProc.running) profilesProc.running = true
-      }
+      if (deferred !== "") root.syncActiveProfile(deferred, true)
+      if (root.batteryService) root.batteryService.refreshPowerProfile()
+      else profilesProc.trigger()
+    }
+    onFailed: {
+      root.deferredProfile = ""
+      if (root.batteryService && root.batteryService.activePowerProfile)
+        root.syncActiveProfile(root.batteryService.activePowerProfile, true)
+      profilesProc.trigger()
     }
   }
 
-  Process {
+  CommandRunner {
     id: limitProc
-    onExited: function(exitCode) {
-      if (exitCode !== 0) {
-        root.chargeLimitError = Commons.I18n.t("power.chargeLimitFailed")
-      } else {
-        root.chargeLimitError = ""
-      }
+    label: "power.charge-limit"
+    onSucceeded: {
+      root.chargeLimitError = ""
+      root.refreshBatteryInfo()
+    }
+    onFailed: {
+      root.chargeLimitError = Commons.I18n.t("power.chargeLimitFailed")
       root.refreshBatteryInfo()
     }
   }
