@@ -115,7 +115,7 @@ Item {
   function applyStatus(raw) {
     var parsed = Model.parsePanelStatus(raw)
     if (!parsed.ok) {
-      lastError = "Failed to parse Omamox status"
+      lastError = I18n.t("vm.parseError")
       return
     }
     daemonRunning = parsed.daemonRunning
@@ -136,7 +136,7 @@ Item {
     if (!canLaunchScratch) return false
     lastError = ""
     Util.execArgv([omamoxBin, "run", "--rm", "--control"])
-    showActionStatus("Launching Scratch Tiny · Screen…")
+    showActionStatus(I18n.t("vm.launchScreen"))
     kickSettle()
     return true
   }
@@ -145,7 +145,7 @@ Item {
     if (!canLaunchScratch) return false
     lastError = ""
     execInTerminal([omamoxBin, "run", "--rm"])
-    showActionStatus("Launching Scratch Tiny · Terminal…")
+    showActionStatus(I18n.t("vm.launchTerminal"))
     kickSettle()
     return true
   }
@@ -154,7 +154,7 @@ Item {
     var name = String(vmName || "").trim()
     if (!canOpenApp || name === "") return false
     if (!openApp(["--vm", name, "--tab", "screen"])) return false
-    showActionStatus("Opening Screen for " + name + "…")
+    showActionStatus(I18n.t("vm.openingScreen").arg(name))
     return true
   }
 
@@ -162,16 +162,16 @@ Item {
     var name = String(vmName || "").trim()
     if (!canOpenApp || name === "") return false
     if (!openApp(["--vm", name, "--tab", "terminal"])) return false
-    showActionStatus("Opening Terminal for " + name + "…")
+    showActionStatus(I18n.t("vm.openingTerminal").arg(name))
     return true
   }
 
   function startVM(vmName) {
-    runVmAction(vmName, "start", "Starting " + vmName + "…")
+    runVmAction(vmName, "start", I18n.t("vm.startingVm").arg(vmName))
   }
 
   function stopVM(vmName) {
-    runVmAction(vmName, "stop", "Stopping " + vmName + "…")
+    runVmAction(vmName, "stop", I18n.t("vm.stoppingVm").arg(vmName))
   }
 
   function runVmAction(vmName, subcommand, message) {
@@ -357,7 +357,7 @@ Item {
       root.pendingVmName = ""
       if (exitCode !== 0) {
         root.actionStatus = ""
-        root.lastError = root.elideStatus(stderr || stdout || "Omamox command failed")
+        root.lastError = root.elideStatus(stderr || stdout || I18n.t("vm.commandFailed"))
       } else {
         root.lastError = ""
         root.actionStatus = ""

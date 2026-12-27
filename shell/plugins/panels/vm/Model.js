@@ -137,55 +137,61 @@ function parsePanelStatus(raw) {
   }
 }
 
-function formatBytesCompact(bytes) {
+function translator(tr) {
+  return tr || function(key, english) { return english }
+}
+
+function formatBytesCompact(bytes, fmt) {
+  var f = fmt || String
   var n = Number(bytes || 0)
-  if (!isFinite(n) || n <= 0) return "0B"
+  if (!isFinite(n) || n <= 0) return f(0) + "B"
   var gib = 1024 * 1024 * 1024
   var mib = 1024 * 1024
   var kib = 1024
   if (n >= gib) {
     var g = n / gib
-    return (g >= 10 ? Math.round(g) : Number(g.toFixed(1))) + "G"
+    return f(g >= 10 ? Math.round(g) : Math.round(g * 10) / 10) + "G"
   }
   if (n >= mib) {
-    return Math.round(n / mib) + "M"
+    return f(Math.round(n / mib)) + "M"
   }
   if (n >= kib) {
-    return Math.round(n / kib) + "K"
+    return f(Math.round(n / kib)) + "K"
   }
-  return Math.round(n) + "B"
+  return f(Math.round(n)) + "B"
 }
 
-function formatHostMemory(usedBytes, totalBytes) {
+function formatHostMemory(usedBytes, totalBytes, tr, fmt) {
   var total = Number(totalBytes || 0)
   if (!isFinite(total) || total <= 0) return ""
   var used = Number(usedBytes || 0)
   if (!isFinite(used) || used < 0) used = 0
-  return "RAM " + formatBytesCompact(used) + " / " + formatBytesCompact(total)
+  return translator(tr)("vm.memory", "RAM %1 / %2").replace("%1", formatBytesCompact(used, fmt)).replace("%2", formatBytesCompact(total, fmt))
 }
 
 function modeLabel(mode) {
   return String(mode || "").toLowerCase() === "full" ? "Full" : "Tiny"
 }
 
-function vmSubtitle(vm) {
+function vmSubtitle(vm, tr, fmt) {
+  var t = translator(tr)
   if (!vm) return ""
   var parts = [modeLabel(vm.mode)]
-  if (vm.ephemeral) parts.push("Scratch")
+  if (vm.ephemeral) parts.push(t("vm.scratch", "Scratch"))
   if (vm.running) {
-    if (vm.memRssBytes > 0) parts.push(formatBytesCompact(vm.memRssBytes))
-    else if (vm.memoryMb > 0) parts.push(vm.memoryMb + "M")
-    else parts.push("Running")
+    if (vm.memRssBytes > 0) parts.push(formatBytesCompact(vm.memRssBytes, fmt))
+    else if (vm.memoryMb > 0) parts.push((fmt || String)(vm.memoryMb) + "M")
+    else parts.push(t("vm.running", "Running"))
   } else if (vm.state === "starting") {
-    parts.push("Starting…")
+    parts.push(t("vm.starting", "Starting…"))
   } else if (vm.state === "stopping") {
-    parts.push("Stopping…")
+    parts.push(t("vm.stopping", "Stopping…"))
   } else if (vm.state === "paused") {
-    parts.push("Paused")
+    parts.push(t("vm.paused", "Paused"))
   } else if (vm.state === "error") {
-    parts.push("Error")
+    parts.push(t("vm.error", "Error"))
   } else {
-    parts.push("Stopped")
+    parts.push(t("vm.stopped", "Stopped"))
   }
   return parts.join(" · ")
 }
@@ -199,23 +205,32 @@ function headerBadge(installed, daemonRunning, runningCount, pool) {
   return "Idle"
 }
 
-function headerMeta(installed, checkedInstall, daemonRunning, runningCount, vmCount, host) {
-  if (!checkedInstall) return "Checking status…"
-  if (!installed) return "Install omamox to manage VMs"
-  if (!daemonRunning) return "Start omamox.service to launch VMs"
+function headerMeta(installed, checkedInstall, daemonRunning, runningCount, vmCount, host, tr, tn, fmt) {
+  var t = translator(tr)
+  var f = fmt || String
+  if (!checkedInstall) return t("vm.checking", "Checking status…")
+  if (!installed) return t("vm.install", "Install omamox to manage VMs")
+  if (!daemonRunning) return t("vm.startService", "Start omamox.service to launch VMs")
   var parts = []
-  if (runningCount > 0) parts.push(runningCount + " running")
-  else if (vmCount > 0) parts.push(vmCount + (vmCount === 1 ? " instance" : " instances"))
-  else parts.push("Ready")
-  var mem = host ? formatHostMemory(host.memUsedBytes, host.memTotalBytes) : ""
+  if (runningCount > 0) {
+    var running = tn ? tn("vm.runningCount", runningCount) : "%1 running"
+    parts.push(running.replace("%1", f(runningCount)))
+  } else if (vmCount > 0) {
+    var instances = tn ? tn("vm.instanceCount", vmCount) : (vmCount === 1 ? "%1 instance" : "%1 instances")
+    parts.push(instances.replace("%1", f(vmCount)))
+  } else {
+    parts.push(t("vm.ready", "Ready"))
+  }
+  var mem = host ? formatHostMemory(host.memUsedBytes, host.memTotalBytes, tr, fmt) : ""
   if (mem !== "") parts.push(mem)
   return parts.join(" · ")
 }
 
-function scratchHint(installed, daemonRunning, hasBaseImage, defaultSubtitle) {
-  if (!installed) return "omamox not found in PATH"
-  if (!daemonRunning) return "Daemon off — start omamox.service"
-  if (!hasBaseImage) return "No base image — seal or import one first"
+function scratchHint(installed, daemonRunning, hasBaseImage, defaultSubtitle, tr) {
+  var t = translator(tr)
+  if (!installed) return t("vm.missing", "omamox not found in PATH")
+  if (!daemonRunning) return t("vm.offline", "Daemon off — start omamox.service")
+  if (!hasBaseImage) return t("vm.noImage", "No base image — seal or import one first")
   return defaultSubtitle
 }
 

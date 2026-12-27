@@ -30,17 +30,16 @@ pass "omarchy-vm dispatches to omamox and diagnoses missing installs cleanly"
 
 # 2. shell/plugins/panels/vm/Model.js status parsing and formatting.
 node - "$ROOT/shell/plugins/panels/vm/Model.js" <<'NODE'
-const fs = require('fs');
-const vm = require('vm');
-const code = fs.readFileSync(process.argv[2], 'utf8').replace(/^\.pragma\s+library\s*$/m, '');
-const ctx = {};
-vm.runInNewContext(code + '\nthis.__exports = { headerMeta, vmSubtitle, parsePanelStatus };', ctx);
-const m = ctx.__exports;
+const m = require(process.argv[2]);
 
 const meta = m.headerMeta(true, true, true, 1, 2, { memUsedBytes: 18 * 1024 ** 3, memTotalBytes: 64 * 1024 ** 3 });
 if (!meta.includes('1 running') || !meta.includes('18G / 64G')) {
   throw new Error('unexpected headerMeta: ' + meta);
 }
+const localized = m.headerMeta(true, true, true, 0, 3, null, null,
+  (key, n) => key === 'vm.instanceCount' && n === 3 ? 'VMs (%1)' : '', n => '[' + n + ']');
+if (localized !== 'VMs ([3])') throw new Error('untranslated count: ' + localized);
+
 const sub = m.vmSubtitle({ mode: 'tiny', running: true, memRssBytes: 1024 * 1024 * 1024 });
 if (!sub.includes('Tiny')) {
   throw new Error('unexpected vmSubtitle: ' + sub);

@@ -29,14 +29,14 @@ Panel {
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property bool active: omamox.daemonRunning && omamox.runningCount > 0
   readonly property var vmActions: ({
-    screen: { glyph: "󰍹", label: "Screen" },
-    terminal: { glyph: "󰞷", label: "Terminal" },
-    stop: { glyph: "󰓛", label: "Stop" },
-    start: { glyph: "󰐊", label: "Start" }
+    screen: { glyph: "󰍹", label: Commons.I18n.t("vm.screen") },
+    terminal: { glyph: "󰞷", label: Commons.I18n.t("vm.terminal") },
+    stop: { glyph: "󰓛", label: Commons.I18n.t("vm.stop") },
+    start: { glyph: "󰐊", label: Commons.I18n.t("vm.start") }
   })
   readonly property string poolText: omamox.pool.ready > 0
-    ? omamox.pool.ready + " warm"
-    : (omamox.pool.warming > 0 ? "Warming…" : "")
+    ? Commons.I18n.tn("vm.warm", omamox.pool.ready).arg(Commons.I18n.formatNumber(omamox.pool.ready))
+    : (omamox.pool.warming > 0 ? Commons.I18n.t("vm.warming") : "")
 
   function navSections() {
     var sections = ["header", "scratch"]
@@ -299,7 +299,8 @@ Panel {
               omamox.daemonRunning,
               omamox.runningCount,
               omamox.vms.length,
-              omamox.host
+              omamox.host,
+              Commons.I18n.t, Commons.I18n.tn, Commons.I18n.formatNumber
             )
             foreground: root.foreground
             fontFamily: root.fontFamily
@@ -368,7 +369,7 @@ Panel {
               ScratchTile {
                 glyph: "󰍹"
                 title: Commons.I18n.t("vm.screen")
-                subtitle: Model.scratchHint(omamox.installed, omamox.daemonRunning, omamox.hasBaseImage, Commons.I18n.t("vm.goneWhenClosed"))
+                subtitle: Model.scratchHint(omamox.installed, omamox.daemonRunning, omamox.hasBaseImage, Commons.I18n.t("vm.goneWhenClosed"), Commons.I18n.t)
                 available: omamox.canLaunchScratch
                 hasCursor: root.hasStop("scratch", "screen")
                 onEntered: root.setCursor("scratch", "screen")
@@ -378,7 +379,7 @@ Panel {
               ScratchTile {
                 glyph: "󰞷"
                 title: Commons.I18n.t("vm.terminal")
-                subtitle: Model.scratchHint(omamox.installed, omamox.daemonRunning, omamox.hasBaseImage, Commons.I18n.t("vm.goneOnExit"))
+                subtitle: Model.scratchHint(omamox.installed, omamox.daemonRunning, omamox.hasBaseImage, Commons.I18n.t("vm.goneOnExit"), Commons.I18n.t)
                 available: omamox.canLaunchScratch
                 hasCursor: root.hasStop("scratch", "terminal")
                 onEntered: root.setCursor("scratch", "terminal")
@@ -428,7 +429,7 @@ Panel {
                   : (modelData.state === "error" ? root.urgent : Util.alpha(root.foreground, 0.3)))
                 title: modelData.name
                 titleColor: modelData.running ? root.foreground : root.dim
-                subtitle: Model.vmSubtitle(modelData)
+                subtitle: Model.vmSubtitle(modelData, Commons.I18n.t, Commons.I18n.formatNumber)
                 available: !pending
                 hasCursor: lit
                 onEntered: root.setCursor("vms", "", index)
@@ -534,6 +535,8 @@ Panel {
         width: parent.width
         horizontalAlignment: Text.AlignHCenter
         text: tile.subtitle
+        wrapMode: Text.Wrap
+        elide: Text.ElideNone
         color: root.dim
         font.pixelSize: Style.font.caption
       }
