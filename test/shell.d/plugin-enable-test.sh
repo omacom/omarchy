@@ -60,9 +60,18 @@ output=$(run_enable omarchy.bar --section right 2>&1) || status=$?
   fail "plugin enable lost the bar guard or leaked jq on a malformed manifest" "$output"
 pass "plugin enable keeps the bar guard when another manifest is malformed"
 
+catalog_calls="$TMPDIR/catalog-calls"
+cat >"$TMPDIR/bin/omarchy-plugin-catalog" <<'SH'
+#!/bin/bash
+printf 'called\n' >>"$OMARCHY_TEST_CATALOG_CALLS"
+exit 1
+SH
+chmod +x "$TMPDIR/bin/omarchy-plugin-catalog"
+
 status=0
-output=$(run_enable test.bad --section bogus 2>&1) || status=$?
+output=$(OMARCHY_TEST_CATALOG_CALLS="$catalog_calls" run_enable test.bad --section bogus 2>&1) || status=$?
+rm -f "$TMPDIR/bin/omarchy-plugin-catalog"
 (( status == 1 )) &&
-  [[ $output == *"section must be"* && $output != *"jq:"* ]] ||
-  fail "plugin enable leaked jq before rejecting an invalid section" "$output"
+  [[ $output == *"section must be"* && $output != *"jq:"* && ! -e $catalog_calls ]] ||
+  fail "plugin enable consulted the catalog before rejecting an invalid section" "$output"
 pass "plugin enable rejects invalid flags before reading the catalog"
