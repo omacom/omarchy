@@ -38,6 +38,10 @@ Item {
     property int revision: 0
     function metadataFor(id) { return null }
   }
+  // Skip Qt's nameless placeholder screen and Hyprland's virtual FALLBACK
+  // output so bar panels and periodic widgets (e.g. the clock) do not render
+  // when no real monitor is connected.
+  readonly property var realScreens: BarModel.realScreens(Quickshell.screens)
   // Mirrors the on-disk `bar-off` flag so the user can hide the bar without
   // killing the entire shell. Hidden panels stay mapped but park off-screen
   // without an exclusion zone; updated by the FileView watcher further down.
@@ -853,7 +857,7 @@ Item {
   // stays the configured size the widgets are drawn at.
   readonly property var screenBarSizes: {
     var sizes = ({})
-    var screens = Quickshell.screens
+    var screens = root.realScreens
     for (var i = 0; i < screens.length; i++) sizes[screens[i].name] = root.thicknessFor(screens[i])
     return sizes
   }
@@ -1900,7 +1904,7 @@ Item {
   }
 
   Variants {
-    model: Quickshell.screens
+    model: root.realScreens
 
     delegate: Component {
       BarMistPanel {
@@ -1922,7 +1926,7 @@ Item {
 
   Variants {
     id: panels
-    model: Quickshell.screens
+    model: root.realScreens
 
     delegate: Component {
       BarPanel {
@@ -1934,7 +1938,7 @@ Item {
   }
 
   Variants {
-    model: Quickshell.screens
+    model: root.realScreens
 
     delegate: Component {
       DragGhostPanel {
@@ -1947,7 +1951,7 @@ Item {
   }
 
   Variants {
-    model: Quickshell.screens
+    model: root.realScreens
 
     delegate: Component {
       BarMoveGhostPanel {
