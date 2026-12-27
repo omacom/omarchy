@@ -930,3 +930,91 @@ assertEqual(cliNav.keyTarget.kind, 'providerLaunch', 'Down lands on the terminal
 cliNav.moveKey(-1, 0)
 assertEqual(cliNav.keyTarget.kind, 'providerDesktop', 'Left moves from terminal to desktop app button')
 JS
+
+# Exact local reset time in meter tooltips and rolling-window threshold notifications.
+run_node_test <<'JS'
+const fs = require('fs')
+const panelSource = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
+const mainSource = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
+const enStrings = JSON.parse(fs.readFileSync(root + '/default/i18n/en/shell.json', 'utf8'))
+
+assert(panelSource.includes('function formatResetTime('), 'Panel.qml defines formatResetTime')
+assert(panelSource.includes('Commons.I18n.t("agents.resetsAt")'), 'CompactLimit tooltip renders exact local reset time')
+assertEqual(enStrings['agents.resetsAt'], 'Resets at %1', 'en/shell.json defines agents.resetsAt')
+assertEqual(enStrings['agents.resetTimeFormat'], 'ddd d MMM yyyy, HH:mm', 'en/shell.json defines agents.resetTimeFormat')
+
+const fns = ['parseNotifyThresholds', 'isRollingWindow', 'evaluateThresholdNotifications']
+  .map(name => mainSource.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0])
+  .join('\n')
+const { parseNotifyThresholds, isRollingWindow, evaluateThresholdNotifications } =
+  new Function(fns + '\nreturn { parseNotifyThresholds, isRollingWindow, evaluateThresholdNotifications }')()
+
+assertDeepEqual(parseNotifyThresholds(undefined), [70, 80], 'default thresholds are 70 and 80')
+assertDeepEqual(parseNotifyThresholds('80, 70, 70'), [70, 80], 'string thresholds deduplicate and sort')
+assertDeepEqual(parseNotifyThresholds([60, 75]), [60, 75], 'array thresholds are supported')
+assertDeepEqual(parseNotifyThresholds(''), [], 'empty string disables notifications')
+
+assert(isRollingWindow({ label: '5h window', title: 'Session' }), 'Session title is a rolling window')
+assert(isRollingWindow({ label: '5h window' }), '5h window label is a rolling window')
+assert(!isRollingWindow({ label: 'Weekly (7-day)', title: 'Weekly' }), 'Weekly is not a rolling window')
+assert(!isRollingWindow({ label: 'Monthly', title: 'Monthly' }), 'Monthly is not a rolling window')
+
+const nowMs = Date.parse('2026-11-12T20:00:00Z')
+const resetA = '2026-11-12T23:35:00Z'
+const resetB = '2026-11-13T04:35:00Z'
+const thresholds = [70, 80]
+
+// First successful refresh already past 70% notifies rather than treating it as a baseline.
+const state = {}
+const first = evaluateThresholdNotifications(
+  [{ id: 'codex', name: 'Codex', limits: [{ label: '5h window', title: 'Session', percent: 0.72, resetsAt: resetA }] }],
+  thresholds, state, nowMs
+)
+assertEqual(first.length, 1, 'notifies on first successful refresh when already past 70%')
+assertEqual(first[0].threshold, 70, 'records 70% threshold crossed')
+
+// Same window still at 75% does not re-notify.
+assertEqual(
+  evaluateThresholdNotifications(
+    [{ id: 'codex', name: 'Codex', limits: [{ label: '5h window', title: 'Session', percent: 0.75, resetsAt: resetA }] }],
+    thresholds, state, nowMs
+  ).length,
+  0,
+  'does not re-notify while still in the 70% band'
+)
+
+// Crossing 80% notifies.
+const at80 = evaluateThresholdNotifications(
+  [{ id: 'codex', name: 'Codex', limits: [{ label: '5h window', title: 'Session', percent: 0.81, resetsAt: resetA }] }],
+  thresholds, state, nowMs
+)
+assertEqual(at80.length, 1, 'notifies when crossing 80%')
+assertEqual(at80[0].threshold, 80, 'records 80% threshold crossed')
+
+// Crossing 90% does NOT notify again (red widget state is sufficient).
+assertEqual(
+  evaluateThresholdNotifications(
+    [{ id: 'codex', name: 'Codex', limits: [{ label: '5h window', title: 'Session', percent: 0.92, resetsAt: resetA }] }],
+    thresholds, state, nowMs
+  ).length,
+  0,
+  'does not notify again at 90%'
+)
+
+// Stale records do not fire notifications.
+assertEqual(
+  evaluateThresholdNotifications(
+    [{ id: 'claude', name: 'Claude', limitsStale: true, limits: [{ label: 'Session (5-hour)', title: 'Session', percent: 0.85, resetsAt: resetA }] }],
+    thresholds, state, nowMs
+  ).length,
+  0,
+  'stale records do not trigger threshold notifications'
+)
+
+// A new rolling window (new resetsAt) notifies again.
+const nextWindow = evaluateThresholdNotifications(
+  [{ id: 'codex', name: 'Codex', limits: [{ label: '5h window', title: 'Session', percent: 0.71, resetsAt: resetB }] }],
+  thresholds, state, nowMs
+)
+assertEqual(nextWindow.length, 1, 'notifies again in a new rolling window')
+JS
