@@ -179,7 +179,7 @@ Three more widgets are built in and off by default, for a bar that works like th
 | Menu bar | Menus for the app you're in and its windows, and one for the system when the Omarchy menu isn't on the bar | `omarchy plugin enable omarchy.menu-bar` |
 | Screen title | The Omarchy version and the memory that's free | `omarchy plugin enable omarchy.screen-title` |
 
-The window list and the menu bar also bring minimized windows back, so with either on you can turn the dock off and still minimize.
+The window list and the menu bar also bring minimized windows back. Without either, a dock that's off comes out while a window is minimized.
 
 The Omarchy menu can carry a word beside its logo, such as Start:
 

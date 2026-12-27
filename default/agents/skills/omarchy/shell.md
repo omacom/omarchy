@@ -50,7 +50,7 @@ Built in but off: `omarchy.window-list` (a taskbar), `omarchy.menu-bar` and
 
 ## Dock
 
-The dock shows on every workspace. As it comes (`first-app`), it is out while the workspace is empty and hidden until the pointer reaches its edge once the workspace has a window; `always` keeps it out and `hidden` keeps it hidden. `off` turns it off. Its pinned apps are desktop ids (`dock.pinned` in `shell.json`):
+The dock shows on every workspace. As it comes (`first-app`), it is out while the workspace is empty and hidden until the pointer reaches its edge once the workspace has a window; `always` keeps it out and `hidden` keeps it hidden. `off` turns it off, except while a window is minimized with no window list or menu bar on the bar to bring it back. Its pinned apps are desktop ids (`dock.pinned` in `shell.json`):
 
 ```bash
 omarchy dock position [top|bottom|left|right]

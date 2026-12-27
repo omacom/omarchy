@@ -372,45 +372,13 @@ omarchy_dock background glassy >/dev/null
 jq '.dock.visibility = " Off "' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
 [[ $(omarchy_dock visibility) == "off" ]] || fail "saved dock visibility is normalized the same way as the shell"
 omarchy_dock sync-glass
-[[ ! -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "a dock turned off leaves Hyprland's blur off"
-jq '.dock.visibility = "first-app"' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
-omarchy_dock sync-glass
-[[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "a glassy dock turned back on gets its blur back"
+[[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "a glassy dock turned off keeps its blur, for when a minimized window brings it out"
 cp "$home/.config/omarchy/shell.json" "$TMPDIR/good.json" && echo '{' >"$home/.config/omarchy/shell.json"
 omarchy_dock sync-glass 2>/dev/null && fail "syncing an unreadable shell.json reports the failure"
 [[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "syncing an unreadable shell.json leaves the blur as it was"
 mv "$TMPDIR/good.json" "$home/.config/omarchy/shell.json"
 omarchy_dock background none >/dev/null
 pass "dock visibility is set and read through omarchy-dock"
-
-: >"$home/reloads"
-omarchy_dock visibility hidden
-omarchy_dock visibility off
-[[ $(cat "$home/reloads") == "reload" ]] || fail "turning a clear dock off reloads Hyprland once"
-omarchy_dock sync-glass
-[[ $(cat "$home/reloads") == "reload" ]] || fail "syncing an unchanged dock does not reload again"
-omarchy_dock visibility first-app
-[[ $(cat "$home/reloads") == $'reload\nreload' ]] || fail "turning a clear dock back on reloads Hyprland once"
-pass "crossing dock off reloads titlebars even without dock blur"
-
-omarchy_dock visibility off
-[[ -f $home/state/omarchy/dock-off ]] || fail "with the dock off and no window list there is no minimize button"
-cp "$home/.config/omarchy/shell.json" "$TMPDIR/good.json"
-jq '.bar = {position: "bottom", layout: {left: [{id: "me.window-list"}]}}' "$TMPDIR/good.json" >"$home/.config/omarchy/shell.json"
-omarchy_dock sync-glass
-[[ ! -f $home/state/omarchy/dock-off ]] || fail "a window list keeps the minimize button with the dock off"
-jq '.bar = {position: "left", layout: {left: [{id: "me.window-list"}]}}' "$TMPDIR/good.json" >"$home/.config/omarchy/shell.json"
-omarchy_dock sync-glass
-[[ -f $home/state/omarchy/dock-off ]] || fail "a window list on a vertical bar, which hides it, does not count"
-jq '.dock.visibility = "always" | .disabledPlugins = ["omarchy.dock"]' "$TMPDIR/good.json" >"$home/.config/omarchy/shell.json"
-omarchy_dock sync-glass
-[[ -f $home/state/omarchy/dock-off ]] || fail "a disabled dock plugin leaves no minimize button"
-jq '.dock.visibility = "always" | .disabledPlugins = ["omarchy.dock"] | .plugins = [{id: "me.dock"}]' "$TMPDIR/good.json" >"$home/.config/omarchy/shell.json"
-omarchy_dock sync-glass
-[[ ! -f $home/state/omarchy/dock-off ]] || fail "a cloned dock keeps the minimize button"
-mv "$TMPDIR/good.json" "$home/.config/omarchy/shell.json"
-omarchy_dock visibility first-app
-pass "a window list on the bar keeps the minimize button with the dock off"
 
 desktop_icons() { HOME="$home" XDG_STATE_HOME="$home/state" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-desktop-icons "$@"; }
 [[ $(desktop_icons) == "off" ]] || fail "there are no desktop icons as Omarchy comes"
@@ -500,9 +468,7 @@ case "\$1" in
 esac
 STUB
 chmod +x "$mock_bin/hyprctl"
-printf '#!/bin/bash\n[[ "$*" != "omarchy.minimized canReturn" ]] || echo "$CAN_RETURN"\n' >"$mock_bin/omarchy-shell"
-CAN_RETURN=yes
-minimize() { CAN_RETURN=$CAN_RETURN HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-minimize "$@"; }
+minimize() { HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-minimize "$@"; }
 
 focuses_workspace_last() {
   local workspace=$1
@@ -538,40 +504,6 @@ grep -qxF 'hl.dsp.window.tag({ tag = "-omarchy-minimized-from-3", window = "addr
 grep -qxF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-7", window = "address:0xabc" })' "$TMPDIR/hyprctl.log" ||
   fail "minimize remembers the workspace it leaves this time" "$(cat "$TMPDIR/hyprctl.log")"
 pass "minimize remembers only the workspace the window is leaving"
-
-# The shell knows whether anything can bring a window back, and nothing is
-# minimized without it.
-cat >"$mock_bin/hyprctl" <<STUB
-#!/bin/bash
-case "\$1" in
-  activewindow) printf '{"address":"0x999","workspace":{"id":9}}\n' ;;
-  dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
-esac
-STUB
-: >"$TMPDIR/hyprctl.log"
-minimize
-grep -qxF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0x999" })' "$TMPDIR/hyprctl.log" ||
-  fail "minimize sends a window to the dock while it is on" "$(cat "$TMPDIR/hyprctl.log")"
-for answer in no ""; do
-  CAN_RETURN=$answer
-  : >"$TMPDIR/hyprctl.log"
-  minimize
-  [[ ! -s $TMPDIR/hyprctl.log ]] || fail "minimize leaves windows alone when nothing can bring them back" "$(cat "$TMPDIR/hyprctl.log")"
-done
-pass "minimize only works when something can bring the window back"
-
-cat >"$mock_bin/hyprctl" <<STUB
-#!/bin/bash
-case "\$1" in
-  clients) printf '[{"address":"0xabc","workspace":{"name":"special:minimized"},"tags":["omarchy-minimized-from-3"]},{"address":"0xdef","workspace":{"name":"2"},"tags":[]}]\n' ;;
-  dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
-esac
-STUB
-: >"$TMPDIR/hyprctl.log"
-HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-unminimize
-[[ $(cat "$TMPDIR/hyprctl.log") == 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0xabc" })' ]] ||
-  fail "minimized windows return to their workspaces" "$(cat "$TMPDIR/hyprctl.log")"
-pass "minimized windows return to the workspaces they left"
 
 require_quickshell "app grid context menu test"
 qml_fixture_scratch

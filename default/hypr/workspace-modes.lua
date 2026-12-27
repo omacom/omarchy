@@ -556,15 +556,9 @@ local function titlebars()
     -- Tiling takes the titlebar away, so Super + T is the way back.
     { icon = "◫", shape = "tile", action = "omarchy-hyprland-window-tile %WINDOW%" },
     { icon = "□", shape = "maximize", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
+    -- Minimized windows wait for the dock, or a list of windows on the bar.
+    { icon = "−", shape = "minimize", action = "omarchy-hyprland-window-minimize %WINDOW%" },
   }
-  -- Minimized windows wait for the dock, or a list of windows on the bar, to
-  -- bring them back.
-  local dock_off = io.open(paths.state_home .. "/omarchy/dock-off", "r")
-  if dock_off then
-    dock_off:close()
-  else
-    table.insert(buttons, { icon = "−", shape = "minimize", action = "omarchy-hyprland-window-minimize %WINDOW%" })
-  end
   for _, button in ipairs(buttons) do
     hl.plugin.hyprbars.add_button({
       bg_color = "rgba(00000000)",
