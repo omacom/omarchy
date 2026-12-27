@@ -262,6 +262,30 @@ if grep -F "mise ERROR" "$test_tmp/module-go.err" >/dev/null; then
 fi
 pass "dev link rebuilds when Go works in the module directory"
 
+# Rust cores under cmd/*/Cargo.toml are built into bin/*-core too.
+rust_checkout=$(make_checkout rust-checkout)
+mkdir -p "$rust_checkout/cmd/omarchy-plugin-watch"
+touch "$rust_checkout/cmd/omarchy-plugin-watch/Cargo.toml"
+printf '#!/bin/bash\necho packaged-rust-core-ok\n' >"$test_tmp/sys-bin-with-core/omarchy-plugin-watch-core"
+chmod +x "$test_tmp/sys-bin-with-core/omarchy-plugin-watch-core"
+printf '#!/bin/bash\nif [[ $1 == "build" && $2 == "--release" && $PWD == */cmd/omarchy-plugin-watch ]]; then mkdir -p target/release; printf "#!/bin/bash\\necho built-rust-core-ok\\n" >target/release/omarchy-plugin-watch; chmod +x target/release/omarchy-plugin-watch; fi\n' >"$stub_bin/cargo"
+chmod +x "$stub_bin/cargo"
+run_dev link "$rust_checkout" --no-reboot >/dev/null
+[[ -x $rust_checkout/bin/omarchy-plugin-watch-core ]] || fail "dev link builds the checkout's Rust cores"
+[[ $("$rust_checkout/bin/omarchy-plugin-watch-core") == "built-rust-core-ok" ]] ||
+  fail "dev link installs the newly built Rust core"
+pass "dev link builds the checkout's Rust cores"
+
+# When the Rust rebuild fails and a packaged fallback exists on PATH, drop the stale core and warn.
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+: >"$log_file"
+PATH="$test_tmp/sys-bin-with-core:$PATH" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" \
+  run_dev link "$rust_checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-fallback.err"
+[[ ! -e $rust_checkout/bin/omarchy-plugin-watch-core ]] || fail "a failed Rust rebuild leaves a stale core ahead of the packaged one"
+grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-plugin-watch-core" "$test_tmp/rust-fallback.err" >/dev/null ||
+  fail "dev link warns when falling back to packaged Rust core" "$(cat "$test_tmp/rust-fallback.err")"
+pass "dev link drops a stale Rust core and falls back to the packaged core on PATH"
+
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
 

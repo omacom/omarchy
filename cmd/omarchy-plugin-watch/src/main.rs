@@ -4,6 +4,8 @@ use std::ffi::{CString, OsStr};
 use std::fs;
 use std::io::{self, BufWriter, Write};
 use std::mem;
+#[cfg(target_os = "linux")]
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::ffi::OsStrExt;
 use std::process;
 
@@ -47,6 +49,7 @@ mod sys {
         pub fn prctl(option: i32, arg2: usize, arg3: usize, arg4: usize, arg5: usize) -> i32;
         pub fn inotify_init1(flags: i32) -> i32;
         pub fn inotify_add_watch(fd: i32, pathname: *const std::ffi::c_char, mask: u32) -> i32;
+        pub fn inotify_rm_watch(fd: i32, wd: i32) -> i32;
         pub fn read(fd: i32, buf: *mut std::ffi::c_void, count: usize) -> isize;
         pub fn close(fd: i32) -> i32;
     }
@@ -267,12 +270,76 @@ fn scan_to_writer(
 }
 
 #[cfg(target_os = "linux")]
+#[derive(Clone)]
+struct WatchEntry {
+    path: Vec<u8>,
+    dev: u64,
+    ino: u64,
+}
+
+#[cfg(target_os = "linux")]
+fn watch_entry_matches_path(entry: &WatchEntry) -> bool {
+    match fs::symlink_metadata(OsStr::from_bytes(&entry.path)) {
+        Ok(meta) => {
+            !meta.file_type().is_symlink()
+                && meta.file_type().is_dir()
+                && meta.dev() == entry.dev
+                && meta.ino() == entry.ino
+        }
+        Err(_) => false,
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn remove_watch_subtree(fd: i32, wd: i32, prefix: &[u8], watches: &mut HashMap<i32, WatchEntry>) {
+    let mut to_remove = vec![wd];
+    let mut slash_prefix = Vec::with_capacity(prefix.len() + 1);
+    slash_prefix.extend_from_slice(prefix);
+    if !slash_prefix.ends_with(b"/") {
+        slash_prefix.push(b'/');
+    }
+    for (&other_wd, entry) in watches.iter() {
+        if other_wd != wd && entry.path.starts_with(&slash_prefix) {
+            to_remove.push(other_wd);
+        }
+    }
+    for rem_wd in to_remove {
+        watches.remove(&rem_wd);
+        unsafe {
+            sys::inotify_rm_watch(fd, rem_wd);
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
 fn add_watch_recursive(
     fd: i32,
     dir: &[u8],
-    watches: &mut HashMap<i32, Vec<u8>>,
+    watches: &mut HashMap<i32, WatchEntry>,
     is_root: bool,
 ) -> io::Result<Option<i32>> {
+    let meta = if is_root {
+        fs::metadata(OsStr::from_bytes(dir))
+    } else {
+        fs::symlink_metadata(OsStr::from_bytes(dir))
+    };
+    let meta = match meta {
+        Ok(m) => {
+            if (!is_root && m.file_type().is_symlink()) || !m.file_type().is_dir() {
+                return if is_root {
+                    Err(io::Error::new(
+                        io::ErrorKind::NotFound,
+                        "watch root is not a directory",
+                    ))
+                } else {
+                    Ok(None)
+                };
+            }
+            m
+        }
+        Err(err) => return if is_root { Err(err) } else { Ok(None) },
+    };
+
     let cpath = match CString::new(dir) {
         Ok(c) => c,
         Err(_) => {
@@ -293,7 +360,14 @@ fn add_watch_recursive(
         return if is_root { Err(err) } else { Ok(None) };
     }
 
-    watches.insert(wd, dir.to_vec());
+    watches.insert(
+        wd,
+        WatchEntry {
+            path: dir.to_vec(),
+            dev: meta.dev(),
+            ino: meta.ino(),
+        },
+    );
 
     if let Ok(rd) = fs::read_dir(OsStr::from_bytes(dir)) {
         for entry in rd.flatten() {
@@ -302,8 +376,8 @@ fn add_watch_recursive(
                 continue;
             }
             let child = join_watch_path(dir, name.as_bytes());
-            if let Ok(meta) = fs::symlink_metadata(OsStr::from_bytes(&child)) {
-                if !meta.file_type().is_symlink() && meta.file_type().is_dir() {
+            if let Ok(child_meta) = fs::symlink_metadata(OsStr::from_bytes(&child)) {
+                if !child_meta.file_type().is_symlink() && child_meta.file_type().is_dir() {
                     let _ = add_watch_recursive(fd, &child, watches, false);
                 }
             }
@@ -329,7 +403,7 @@ fn run_watch(root: &OsStr) -> io::Result<()> {
     };
 
     let inotify = sys::InotifyFd::new()?;
-    let mut watches: HashMap<i32, Vec<u8>> = HashMap::new();
+    let mut watches: HashMap<i32, WatchEntry> = HashMap::new();
     let root_wd = add_watch_recursive(inotify.raw(), root_bytes, &mut watches, true)?
         .ok_or_else(|| io::Error::other("failed to watch root directory"))?;
 
@@ -389,10 +463,11 @@ fn run_watch(root: &OsStr) -> io::Result<()> {
                 None => name_field,
             };
 
-            let dir = match watches.get(&ev.wd) {
-                Some(d) => d.clone(),
+            let entry = match watches.get(&ev.wd) {
+                Some(e) => e.clone(),
                 None => continue,
             };
+            let dir = entry.path;
 
             if (ev.mask & sys::IN_ISDIR) != 0
                 && (ev.mask & (sys::IN_CREATE | sys::IN_MOVED_TO)) != 0
@@ -400,15 +475,11 @@ fn run_watch(root: &OsStr) -> io::Result<()> {
                 && !name.starts_with(b".")
             {
                 let subdir = join_watch_path(&dir, name);
-                if let Ok(meta) = fs::symlink_metadata(OsStr::from_bytes(&subdir)) {
-                    if !meta.file_type().is_symlink() && meta.file_type().is_dir() {
-                        let _ = add_watch_recursive(inotify.raw(), &subdir, &mut watches, false);
-                    }
-                }
+                let _ = add_watch_recursive(inotify.raw(), &subdir, &mut watches, false);
             }
 
             let line = if name.is_empty() {
-                dir
+                dir.clone()
             } else {
                 join_watch_path(&dir, name)
             };
@@ -421,10 +492,28 @@ fn run_watch(root: &OsStr) -> io::Result<()> {
             }
             wrote_any = true;
 
-            if (ev.mask & (sys::IN_DELETE_SELF | sys::IN_MOVE_SELF)) != 0 {
+            if (ev.mask & sys::IN_DELETE_SELF) != 0 {
                 watches.remove(&ev.wd);
                 if ev.wd == root_wd {
                     root_gone = true;
+                }
+            } else if (ev.mask & sys::IN_MOVE_SELF) != 0 {
+                if ev.wd == root_wd {
+                    watches.remove(&ev.wd);
+                    root_gone = true;
+                } else {
+                    // When a directory is renamed within the watched tree, the
+                    // parent's IN_MOVED_TO event already updated this watch
+                    // descriptor to its new path. Only drop the watch if its
+                    // recorded path no longer refers to the same directory
+                    // (e.g. moved out of tree or renamed to a hidden dir).
+                    let still_in_tree = watches
+                        .get(&ev.wd)
+                        .map(watch_entry_matches_path)
+                        .unwrap_or(false);
+                    if !still_in_tree {
+                        remove_watch_subtree(inotify.raw(), ev.wd, &dir, &mut watches);
+                    }
                 }
             }
         }

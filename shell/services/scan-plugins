@@ -11,19 +11,26 @@ use warnings;
 
 if (!$ENV{OMARCHY_SCAN_PLUGINS_PERL}) {
   my $bin;
+  my @candidates;
   if (defined $ENV{OMARCHY_PATH} && length $ENV{OMARCHY_PATH}) {
-    my $candidate = "$ENV{OMARCHY_PATH}/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch";
-    $bin = $candidate if -x $candidate && !-d $candidate;
+    push @candidates,
+      "$ENV{OMARCHY_PATH}/bin/omarchy-plugin-watch-core",
+      "$ENV{OMARCHY_PATH}/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core";
   }
-  if (!defined $bin) {
-    (my $script_dir = $0) =~ s{/[^/]+$}{};
-    my $candidate = "$script_dir/../../cmd/omarchy-plugin-watch/build/omarchy-plugin-watch";
-    $bin = $candidate if -x $candidate && !-d $candidate;
+  (my $script_dir = $0) =~ s{/[^/]+$}{};
+  push @candidates,
+    "$script_dir/../../bin/omarchy-plugin-watch-core",
+    "$script_dir/../../cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core";
+  for my $candidate (@candidates) {
+    if (-x $candidate && !-d $candidate) {
+      $bin = $candidate;
+      last;
+    }
   }
   if (!defined $bin && defined $ENV{PATH}) {
     for my $dir (split /:/, $ENV{PATH}) {
       next unless length $dir;
-      my $candidate = "$dir/omarchy-plugin-watch";
+      my $candidate = "$dir/omarchy-plugin-watch-core";
       if (-x $candidate && !-d $candidate) {
         $bin = $candidate;
         last;

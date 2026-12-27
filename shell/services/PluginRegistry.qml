@@ -819,10 +819,12 @@ QtObject {
       "-c",
       "mkdir -p \"$1\"; "
         + "if [[ -x $2 ]]; then printf '%s\\n' \"$2\"; "
-        + "elif command -v omarchy-plugin-watch >/dev/null 2>&1; then command -v omarchy-plugin-watch; fi",
+        + "elif [[ -x $3 ]]; then printf '%s\\n' \"$3\"; "
+        + "elif command -v omarchy-plugin-watch-core >/dev/null 2>&1; then command -v omarchy-plugin-watch-core; fi",
       "plugin-watch-init",
       registry.pluginsDir,
-      registry.omarchyPath + "/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch"
+      registry.omarchyPath + "/bin/omarchy-plugin-watch-core",
+      registry.omarchyPath + "/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch-core"
     ]
     initProcess.running = true
   }
