@@ -73,7 +73,7 @@ def transcribe(opener, target: dict, key: str, audio: bytes, language: str | Non
   except urllib.error.HTTPError as err:
     try:
       detail = json.load(err)["error"]
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, http.client.HTTPException):
       detail = f"HTTP {err.code}"
     raise RuntimeError(f"{target['label']}: {detail}")
   except (ValueError, http.client.HTTPException) as err:

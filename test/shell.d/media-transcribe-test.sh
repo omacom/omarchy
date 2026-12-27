@@ -34,7 +34,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     self.send_response(status)
     self.send_header("Content-Length", str(len(data)))
     self.end_headers()
-    self.wfile.write(data)
+    self.wfile.write(data[:-1] if answer.pop("truncate", False) else data)
 
 
 server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
@@ -136,6 +136,9 @@ answer["reply"] = (200, {"text": None})
 fails("invalid transcription response", media)
 answer["reply"] = (200, b"<html>502</html>")
 fails("invalid response", media)
+answer["reply"] = (503, {"error": "model unavailable"})
+answer["truncate"] = True
+fails("test-voice: HTTP 503", media)
 del answer["reply"]
 
 # Missing output parent directory and dangling output symlinks fail before invoking ffmpeg
