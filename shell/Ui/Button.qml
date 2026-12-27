@@ -8,8 +8,10 @@ import qs.Commons as Commons
 //
 //   pressed (mouse down)         pressed fill
 //   activeFocus (Tab focus)      focus fill + focus border token
-//   hasCursor || hover           hover-cursor fill (+ border if `bordered`)
 //   selected                     selected fill + optional selected border
+//   hasCursor || hover           hover-cursor fill (+ border if `bordered`),
+//                                only the border on a selected button, so it
+//                                still looks chosen under the pointer
 //   active                       selected fill
 //   idle                         transparent or normal border if `bordered`
 //
@@ -122,8 +124,8 @@ BorderSurface {
 
   color: mouseArea.pressed ? Style.pressedFillFor(root.foreground, root.accent)
     : _showFocusRing       ? Style.focusFillFor(root.foreground, root.accent)
-    : hot                  ? Style.hoverFillFor(root.foreground, root.accent)
     : selected             ? Style.selectedFillFor(root.foreground, root.accent)
+    : hot                  ? Style.hoverFillFor(root.foreground, root.accent)
     : active               ? Style.selectedFillFor(root.foreground, root.accent)
     : background
 
