@@ -122,9 +122,11 @@ omarchy-update
   ├─ omarchy-update-pkg-prune
   │    └─ trim the pacman cache to two versions per package, deliberately
   │       before the snapshot since the cache lives on the snapshotted subvolume
-  ├─ create snapper snapshot (skipped silently without snapper; snapper
-  │  installed but unconfigured fails the snapshot loudly, pointing at
-  │  install/config/snapper.sh, and the update continues without one)
+  ├─ create snapper snapshot (skipped silently without snapper; any other
+  │  failure fails closed before modifying packages: points at
+  │  install/config/snapper.sh, aborts when unattended/non-interactive,
+  │  prompts interactively to continue without a snapshot, or bypasses with
+  │  OMARCHY_UPDATE_FORCE=1)
   ├─ omarchy-update-stay-awake start
   ├─ put `[omarchy]` ahead of the Arch repositories when it is listed later
   ├─ run system-package updates
@@ -157,6 +159,7 @@ Important behavior:
   confirmation when it is not met. If free space cannot be determined, the
   check is silently skipped. Set `OMARCHY_UPDATE_FORCE=1` to bypass the check.
 - `omarchy update` puts `[omarchy]` ahead of the Arch repositories before the keyring refresh and package upgrade, even when an earlier migration blocks migration 1791403252. This requires the new updater to be installed already. If an older updater cannot resolve the upgrade, move the existing `[omarchy]` section above `[core]` in `/etc/pacman.conf` before retrying.
+- Pre-update Snapper snapshots fail closed when Snapper is present but snapshot creation fails (any non-zero exit other than `127`, which means Snapper is not installed and is skipped silently). On failure, `omarchy update` logs the rollback risk and points at `install/config/snapper.sh` on stderr, then aborts before modifying system packages when unattended (`-y` / `OMARCHY_UPDATE_UNATTENDED=1`) or non-interactive, or asks for explicit confirmation in an interactive terminal (defaulting to no). Set `OMARCHY_UPDATE_FORCE=1` to warn and continue without a snapshot.
 - `omarchy update` checks/runs migrations in the same visible terminal via
   `omarchy-migrate` after pacman finishes.
 - A failure should leave enough output in `/tmp/omarchy-update.log` and the
