@@ -393,11 +393,37 @@ Panel {
     return null
   }
 
+  function sectionRows(section) {
+    if (section === "output") return displayAudioSinks
+    if (section === "input") return displayAudioSources
+    if (section === "streams") return displayAudioStreams
+    return []
+  }
+
+  function rowKey(row) {
+    if (!row) return ""
+    return String(row.id) + "\0" + String(row.name || "") + "\0" + String(row.portName || "")
+  }
+
   function refreshDisplayAudioModels() {
     if (!opened) return
+    var focusedKey = ""
+    if (selectedIndex >= 0) {
+      var prevRows = sectionRows(focusSection)
+      if (selectedIndex < prevRows.length) focusedKey = rowKey(prevRows[selectedIndex])
+    }
     displayAudioSinks = rowSnapshot(audioSinks)
     displayAudioSources = Model.sourceRowSnapshot(audioSources, sourcePorts)
     displayAudioStreams = rowSnapshot(audioStreams)
+    if (focusedKey !== "") {
+      var nextRows = sectionRows(focusSection)
+      for (var i = 0; i < nextRows.length; i++) {
+        if (rowKey(nextRows[i]) === focusedKey) {
+          selectedIndex = i
+          break
+        }
+      }
+    }
     clampCursor()
   }
 
