@@ -578,3 +578,20 @@ if command -v foot >/dev/null; then
 fi
 
 pass "a theme's terminal settings work together with Glassy"
+
+# The theme picker lists a theme that keeps all its wallpapers with its modes, and
+# notices when one of them changes.
+moded="$themes/moded"
+mkdir -p "$moded/backgrounds/dark"
+magick -size 32x18 xc:navy "$moded/backgrounds/dark/1-night.png"
+printf '[dark.colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n' >"$moded/theme.toml"
+pick_rows() {
+  env -u XDG_CACHE_HOME HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-switcher" --print-rows
+}
+pick_rows | grep -q "/moded.png" || fail "a theme with only a mode's wallpapers is in the picker"
+touch -d "-1 minute" "$moded/backgrounds/dark"
+pick_rows >/dev/null
+mv "$moded/backgrounds/dark/1-night.png" "$moded/backgrounds/dark/2-night.png"
+pick_rows >/dev/null
+[[ -e $home/.cache/omarchy/theme-selector/previews/moded.png ]] || fail "the picker follows a wallpaper that was renamed"
+pass "the theme picker lists themes with only light or dark wallpapers"
