@@ -26,21 +26,25 @@ source_file() {
 }
 
 # jq pipeline that normalizes shell.json into a well-shaped object with
-# version=1, bar.layout.{left,centerBegin,center,centerEnd,right} arrays, and
-# plugins array. Every mutation pipes through this so downstream jq can assume
-# structure.
+# version=1, a plugins array, and, when it has a bar,
+# bar.layout.{left,centerBegin,center,centerEnd,right} arrays. Every mutation
+# pipes through this. A file without a bar keeps none, so the shell's fallback
+# bar stays.
 NORMALIZE='
   def object_or_empty: if type == "object" then . else {} end;
   def array_or_empty: if type == "array" then . else [] end;
   object_or_empty
   | .version = 1
-  | .bar = (.bar | object_or_empty)
-  | .bar.layout = (.bar.layout | object_or_empty)
-  | .bar.layout.left = (.bar.layout.left | array_or_empty)
-  | .bar.layout.centerBegin = (.bar.layout.centerBegin | array_or_empty)
-  | .bar.layout.center = (.bar.layout.center | array_or_empty)
-  | .bar.layout.centerEnd = (.bar.layout.centerEnd | array_or_empty)
-  | .bar.layout.right = (.bar.layout.right | array_or_empty)
+  | if (.bar | type) == "object" then
+      .bar.layout = (.bar.layout | object_or_empty)
+      | .bar.layout.left = (.bar.layout.left | array_or_empty)
+      | .bar.layout.centerBegin = (.bar.layout.centerBegin | array_or_empty)
+      | .bar.layout.center = (.bar.layout.center | array_or_empty)
+      | .bar.layout.centerEnd = (.bar.layout.centerEnd | array_or_empty)
+      | .bar.layout.right = (.bar.layout.right | array_or_empty)
+    else
+      del(.bar)
+    end
   | .plugins = (.plugins | array_or_empty)
 '
 

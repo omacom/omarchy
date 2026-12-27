@@ -25,15 +25,15 @@ assert(badRegistry.length === 0, 'every registry entry is complete with a UTF-8 
 // relabeled row cannot leave translations pointing at stale English.
 const enMenu = readJson('en/menu.json')
 const menuItems = MenuModel.parseMenuJsonc(fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8'))
-// A language's font must be one Install > Style > Font offers, from a package
+// A language's font must be one Appearance > Font > Install offers, from a package
 // the base install carries, so an install in that language finds it offline.
 const basePackages = fs.readFileSync(path.join(root, 'install/omarchy-base.packages'), 'utf8').split('\n').map((line) => line.trim())
-const fontRows = menuItems.filter((item) => item.id.startsWith('install.style.font.') && /^omarchy-install-font /.test(item.action || ''))
+const fontRows = menuItems.filter((item) => item.id.startsWith('appearance.font.install.') && /^omarchy-install-font /.test(item.action || ''))
   .map((item) => [...item.action.matchAll(/'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2]).slice(1))
 const languageFonts = codes.filter((code) => registry[code].font)
 assert(languageFonts.length > 0, 'some language names a font of its own')
 const unshipped = languageFonts.filter((code) => !fontRows.some(([, pkg, family]) => family === registry[code].font && basePackages.includes(pkg)))
-assert(unshipped.length === 0, 'every language font is one Install > Style > Font offers from a package the base install carries', JSON.stringify(unshipped))
+assert(unshipped.length === 0, 'every language font is one Appearance > Font > Install offers from a package the base install carries', JSON.stringify(unshipped))
 assertEqual(enMenu.root.label, 'Go', 'English menu catalog carries the injected root label')
 assert(menuItems.some((item) => item.id === 'setup.region.language' && item.provider === 'languages'), 'Setup > Region > Language row uses the languages provider')
 const staleMenu = menuItems.filter((item) => !enMenu[item.id] || enMenu[item.id].label !== item.label || (item.title && enMenu[item.id].title !== item.title) || (item.description && enMenu[item.id].description !== item.description))
@@ -130,7 +130,10 @@ const cliKeyPattern = /omarchy-i18n (?:--count \S+ )?([a-z][a-zA-Z0-9]*(?:\.[a-z
 const cliKeys = collectKeys(path.join(root, 'bin'), [''], cliKeyPattern)
 for (const key of collectKeys(path.join(root, 'install'), ['.sh', '.hook'], cliKeyPattern)) cliKeys.add(key)
 for (const key of collectKeys(path.join(root, 'default'), ['.py'], cliKeyPattern)) cliKeys.add(key)
+const voicePhrasePattern = /\bvoice_phrase\([^,\n]+,\s*"(voice\.[a-zA-Z0-9]+)"/g
+for (const key of collectKeys(path.join(root, 'default', 'voice'), ['.py'], voicePhrasePattern)) cliKeys.add(key)
 for (const key of collectKeys(path.join(root, 'etc'), ['.jsonc'], cliKeyPattern)) cliKeys.add(key)
+for (const key of collectKeys(path.join(root, 'bin'), ['omarchy-install-progress'], /\btr\("(install\.[a-zA-Z]+)"/g)) cliKeys.add(key)
 const formKeyPattern = /omarchy_form_text ([a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+)/g
 for (const key of collectKeys(path.join(root, 'install/provisioning'), ['setup-form.sh', 'oem.sh'], formKeyPattern)) cliKeys.add(key)
 for (const key of collectKeys(path.join(root, 'bin'), ['omarchy-provision-owner'], formKeyPattern)) cliKeys.add(key)
@@ -168,6 +171,14 @@ const daMerged = MenuModel.mergeMenuSources(MenuModel.applyTranslations(menuItem
 for (const route of ['reboot', 'shutdown', 'logout', 'hibernate', 'lock', 'clock', 'danish', 'setup', 'settings', 'power-menu', 'language'])
   assertEqual(MenuModel.resolveRoute(daMerged.items, daMerged.itemOrder, route), MenuModel.resolveRoute(enMerged.items, enMerged.itemOrder, route), `route "${route}" resolves the same in Danish as in English`)
 assert(MenuModel.nameSearchText(daMerged.items.setup).includes('setup'), 'English labels remain searchable in Danish')
+const titled = { id: 'dock.position', kind: 'menu', parent: 'dock', label: 'Position', title: 'Dockside' }
+const titledItems = { dock: { id: 'dock', kind: 'menu', parent: 'root', label: 'Dock' }, 'dock.position': titled }
+const titledTop = { id: 'dock.position.top', kind: 'action', parent: 'dock.position', label: 'Top' }
+assert(!MenuModel.matchesQuery(titledItems, titled, 'dock', true), 'a parent name alone does not match a compound title')
+assert(MenuModel.matchesQuery(titledItems, titled, titled.title, true), 'a submenu is found by its title')
+assert(MenuModel.matchesQuery(titledItems, titledTop, titled.title + ' top', true), 'a row is found by the title of the submenu it is in')
+assert(!MenuModel.matchesQuery({ remove: { id: 'remove', parent: 'root', label: 'Remove' } }, { id: 'remove.ai', parent: 'remove', label: 'AI', title: 'Remove' }, 'remove', true), 'a title repeating a parent does not match')
+assert(!MenuModel.matchesQuery(titledItems, { ...titled, title: 'Dock Position' }, 'dock', true), 'a parent named in a title does not match its submenu')
 
 // JS models translate through the optional tr argument and stay English
 // without one (the audio/monitor/clipboard tests assert the same English).
@@ -318,6 +329,11 @@ cat >"$work/stubs/omarchy-notification-send" <<'STUB'
 #!/bin/bash
 echo "$@" >>"$NOTIFY_LOG"
 STUB
+cat >"$work/stubs/omarchy-voice" <<'STUB'
+#!/bin/bash
+echo "$@" >>"$VOICE_LOG"
+exit "${TEST_VOICE_STATUS:-0}"
+STUB
 cat >"$work/stubs/locale" <<'STUB'
 #!/bin/bash
 if [[ $1 == "-a" ]]; then echo "en_US.utf8"; else echo "LANG=en_US.UTF-8"; fi
@@ -357,6 +373,7 @@ STUB
 chmod +x "$work/stubs/"*
 export PATH="$work/stubs:$PATH"
 export LOCALE_GEN_LOG=$work/locale-gen.log NOTIFY_LOG=$work/notify.log ELEVATE_LOG=$work/elevate.log SESSION_ENV_LOG=$work/session-env.log
+export VOICE_LOG=$work/voice.log
 export HYPRLAND_INSTANCE_SIGNATURE=test
 : >"$LOCALE_GEN_LOG"; : >"$NOTIFY_LOG"; : >"$ELEVATE_LOG"; : >"$SESSION_ENV_LOG"
 
@@ -380,6 +397,7 @@ assert_bash_equal "$(omarchy-language locale da)" "da_DK.UTF-8" "omarchy-languag
 # stdin is not a tty here, as when picked from the menu, and this machine has
 # no passwordless grant, so generating the locale asks through polkit.
 omarchy-language da </dev/null
+assert_bash_equal "$(cat "$VOICE_LOG")" "language --desktop-change en" "the language switch gives Voice the previous desktop locale"
 assert_bash_equal "$(cat "$ELEVATE_LOG")" "pkexec omarchy-locale-generate da" "without the grant, the menu generates the locale through pkexec"
 assert_bash_equal "$(cat "$OMARCHY_LANGUAGE_FILE")" "da" "omarchy-language persists the choice"
 assert_bash_equal "$(omarchy-language)" "da" "omarchy-language reads the persisted choice"
@@ -457,10 +475,13 @@ cat >"$work/stubs/locale" <<'STUB'
 if [[ $1 == "-a" ]]; then echo "en_US.utf8"; else echo "LANG=en_US.UTF-8"; fi
 STUB
 : >"$LOCALE_GEN_LOG"; : >"$ELEVATE_LOG"
-TEST_SUDO_GRANT=1 omarchy-language sv </dev/null
+TEST_VOICE_STATUS=1 TEST_SUDO_GRANT=1 omarchy-language sv </dev/null
 assert_bash_equal "$(cat "$ELEVATE_LOG")" "sudo -n omarchy-locale-generate sv" "with the grant, a new language generates its locale without a password prompt"
 assert_bash_equal "$(cat "$LOCALE_GEN_LOG")" "sv_SE.UTF-8" "the passwordless helper generates the language's locale"
 assert_bash_equal "$(cat "$OMARCHY_LANGUAGE_FILE")" "sv" "the passwordless switch persists the choice"
+grep -Fq "$(omarchy-i18n voice.cleanupDeferred)" "$NOTIFY_LOG" &&
+  pass "a Voice cleanup failure leaves the desktop language switched and reports the deferred work" ||
+  fail "a Voice cleanup failure leaves the desktop language switched and reports the deferred work"
 
 # A CJK language brings its glyph forms, and its input method where Fcitx
 # answers; without a session bus the switch still succeeds and says how.

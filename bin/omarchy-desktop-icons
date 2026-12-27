@@ -1,0 +1,26 @@
+#!/bin/bash
+
+# omarchy:summary=Show icons down a side of the desktop, or print where they are when given no side
+# omarchy:args=[left|right|off] [computer|home|documents|disk|network|browser|terminal|settings|trash...]
+# omarchy:examples=omarchy desktop icons left | omarchy desktop icons right home documents trash | omarchy desktop icons off
+
+set -euo pipefail
+
+source omarchy-shell-config
+
+if (( $# == 0 )); then
+  jq -r '.desktop.side // "off"' "$(source_file)"
+  exit
+fi
+
+side=$1
+shift
+[[ $side =~ ^(left|right|off)$ ]] || fail "side must be left, right, or off"
+for icon in "$@"; do
+  [[ $icon =~ ^(computer|home|documents|disk|network|browser|terminal|settings|trash)$ ]] || fail "no such icon: $icon"
+done
+
+# With none named, the ones picked before stay.
+icons=$(jq -nc '$ARGS.positional' --args "$@")
+commit "$NORMALIZE | .desktop = ((.desktop | object_or_empty) + {side: \$side} + if \$icons == [] then {} else {icons: \$icons} end)" \
+  --arg side "$side" --argjson icons "$icons"

@@ -97,17 +97,16 @@ publish_shutdown_icon() {
   staged=""
 }
 
-# Resolves the ESP where the UKIs and so systemd-stub live. On systemd-boot
-# this matches omarchy-boot-switch and omarchy-boot-sync (/efi where a vfat
-# free-space ESP is mounted, otherwise /boot); on Limine it follows ESP_PATH in
-# /etc/default/limine (defaulting to /boot). A machine whose boot chain has no
-# such ESP (a platform that boots its own way) has no splash credential to write.
+# Resolves the partition where the UKIs and so systemd-stub live. On
+# systemd-boot it is $BOOT as omarchy-boot-partitions names it for
+# omarchy-boot-switch and omarchy-boot-sync, and nothing where that can't be
+# told; on Limine it follows ESP_PATH in /etc/default/limine (defaulting to
+# /boot). A machine whose boot chain has no such ESP (a platform that boots its
+# own way) has no splash credential to write.
 resolve_esp() {
   local backend=$1 limine_conf=${2:-/etc/default/limine} esp=/boot configured
   if [[ $backend == "systemd-boot" ]]; then
-    if [[ $(findmnt -n -o FSTYPE --mountpoint /efi 2>/dev/null) == "vfat" ]]; then
-      esp=/efi
-    fi
+    esp=$(omarchy-boot-partitions 2>/dev/null | cut -f2) || esp=""
   elif [[ -f $limine_conf ]]; then
     configured=$(sed -n \
       -e 's/^ESP_PATH="\([^"]*\)".*/\1/p' \
@@ -128,6 +127,11 @@ write_esp_credentials() {
   local backend esp status=0
   for backend in "${backends[@]}"; do
     esp=$(resolve_esp "$backend" "$limine_conf")
+    if [[ -z $esp ]]; then
+      echo "omarchy-theme-set-splash-colors: which partition holds the boot images can't be told (omarchy-boot-partitions)" >&2
+      status=1
+      continue
+    fi
     [[ -z ${seen_esps[$esp]:-} ]] || continue
     seen_esps[$esp]=1
     if [[ $(stat -f -c %T "$esp" 2>/dev/null) == "msdos" ]]; then
