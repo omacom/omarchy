@@ -89,6 +89,10 @@ check_invocation() {
     cmp -s "$tmpdir/expected-help" "$tmpdir/out" ||
       fail "refresh-config prints router help for $*" "$(cat "$tmpdir/out")"
     [[ ! -s $tmpdir/err ]] || fail "refresh-config writes no stderr for $*" "$(cat "$tmpdir/err")"
+  elif (( expected == 1 )); then
+    [[ ! -s $tmpdir/out ]] || fail "refresh-config writes no stdout for $*" "$(cat "$tmpdir/out")"
+    grep -Fq "Usage:" "$tmpdir/err" ||
+      fail "refresh-config prints usage to stderr for $*" "$(cat "$tmpdir/err")"
   else
     [[ ! -s $tmpdir/out ]] || fail "refresh-config writes no stdout for $*" "$(cat "$tmpdir/out")"
     grep -Fqx "Usage: omarchy refresh config <config-path>" "$tmpdir/err" ||
@@ -102,6 +106,8 @@ check_invocation 0 hypr/bindings.lua --help
 check_invocation 0 hypr/bindings.lua -h
 pass "refresh-config prints help for -h and --help without modifying configs"
 
+check_invocation 1
+check_invocation 1 ""
 check_invocation 2 hypr/bindings.lua extra-arg
 check_invocation 2 hypr/bindings.lua -- --help
-pass "refresh-config rejects extra arguments without touching the target"
+pass "refresh-config rejects missing and extra arguments without touching the target"
