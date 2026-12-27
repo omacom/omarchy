@@ -36,10 +36,12 @@ if [[ -s $config_file ]]; then
 
     .bar.layout.center |= place_indicators_before_clock
   ' "$config_file" >"$tmp" || {
+    status=$?
     rm -f "$tmp"
-    # The shell warns and falls back to defaults on invalid JSON
-    # (shell.qml applyShellConfig); a migration must not hold back the
-    # rest of the update queue behind the same file.
+    # jq reports bad input with 4 or 5. A failed write needs a retry.
+    if [[ -r $config_file ]] && (( status != 4 && status != 5 )); then
+      exit "$status"
+    fi
     echo "Warning: unreadable JSON in $config_file, leaving it unchanged" >&2
     exit 0
   }
