@@ -713,11 +713,8 @@ QtObject {
       registry.pluginWatchBin = bin
       if (bin) {
         localPluginWatcher.command = [bin, "watch", registry.pluginsDir]
-        localPluginWatcher.running = true
-        registry.rescan()
-      } else {
-        registry.reapOrphanedPluginWatchers()
       }
+      registry.reapOrphanedPluginWatchers()
     }
   }
 

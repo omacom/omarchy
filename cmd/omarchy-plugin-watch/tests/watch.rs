@@ -74,7 +74,7 @@ fn watch_detects_create_modify_and_subdir_events() {
     let watch_root = scratch.path().join("plugins");
     fs::create_dir_all(&watch_root).unwrap();
 
-    let bin = env!("CARGO_BIN_EXE_omarchy-plugin-watch");
+    let bin = env!("CARGO_BIN_EXE_omarchy-plugin-watch-core");
     let mut child = Command::new(bin)
         .env("OMARCHY_PLUGIN_WATCH_READY_LINE", "1")
         .arg("watch")
@@ -151,7 +151,7 @@ fn watch_dies_when_parent_exits() {
     fs::create_dir_all(&watch_root).unwrap();
     let ready_fifo = scratch.path().join("ready.fifo");
 
-    let bin = env!("CARGO_BIN_EXE_omarchy-plugin-watch");
+    let bin = env!("CARGO_BIN_EXE_omarchy-plugin-watch-core");
     // Spawn a short-lived bash parent that launches omarchy-plugin-watch in the background,
     // waits for its READY line (emitted after prctl(PR_SET_PDEATHSIG) and watch setup),
     // prints the watcher PID, then exits.
@@ -204,7 +204,7 @@ fn watch_emits_events_after_directory_rename() {
     fs::write(components.join("Panel.qml"), b"v1").unwrap();
     fs::write(nested.join("Helper.qml"), b"v1").unwrap();
 
-    let bin = env!("CARGO_BIN_EXE_omarchy-plugin-watch");
+    let bin = env!("CARGO_BIN_EXE_omarchy-plugin-watch-core");
     let mut child = Command::new(bin)
         .env("OMARCHY_PLUGIN_WATCH_READY_LINE", "1")
         .arg("watch")
