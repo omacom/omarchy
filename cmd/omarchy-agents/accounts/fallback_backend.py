@@ -503,7 +503,12 @@ def settle(provider: str, registry: dict[str, Any]) -> None:
 def recover(provider: str) -> list[dict[str, Any]]:
   recovered = []
   root = accounts_root() / provider
-  for home in sorted(root.glob("*/")):
+  pending = root / ".pending"
+  candidates = [
+    *[p for p in sorted(pending.glob("login-*")) if p.is_dir()],
+    *[p for p in sorted(root.glob("*/")) if p.is_dir() and not p.name.startswith(".")],
+  ]
+  for home in candidates:
     receipt = read_json(home / LOGIN_RECEIPT)
     if not isinstance(receipt, dict):
       continue
@@ -518,8 +523,48 @@ def recover(provider: str) -> list[dict[str, Any]]:
     if provider in SEATED and not oauth(home):
       continue
     with Locked(provider, save_on_exit=False) as registry:
+      receipt = read_json(home / LOGIN_RECEIPT)
+      if not home.is_dir() or not isinstance(receipt, dict):
+        continue
+      owner = receipt.get("owner")
+      if owner and receipt.get("started") and process_start(owner) == receipt["started"]:
+        continue
+      if home_in_use(provider, home):
+        continue
+      found = identity(provider, home)
+      if not found["accountId"] or (provider in SEATED and not oauth(home)):
+        continue
       if any(account_home(provider, a) == home for a in registry["accounts"]):
         (home / LOGIN_RECEIPT).unlink(missing_ok=True)
+        continue
+      if home.parent == pending:
+        label = str(receipt.get("label") or "").strip() or found.get("email") or "account"
+        if any(identity(provider, login_home(provider, registry, a))["accountId"] == found["accountId"] for a in registry["accounts"]):
+          shutil.rmtree(home, ignore_errors=True)
+          continue
+        carry_settings(provider, home)
+        account_id = unique_id(provider, registry, label)
+        dest = root / account_id
+        entry = {"id": account_id, "label": label, "home": str(dest), "primary": False}
+        if provider in DESKTOP_PROFILES:
+          entry["desktop"] = new_desktop_dir(provider, account_id, registry)
+        entry.update(found)
+        write_receipt(home, {**receipt, "entry": dict(entry)})
+        os.replace(home, dest)
+        registry["accounts"].append(entry)
+        try:
+          save(provider, registry)
+        except BaseException:
+          registry["accounts"].pop()
+          try:
+            os.replace(dest, home)
+          except OSError:
+            pass
+          raise
+        if len(registry["accounts"]) == 2:
+          expand_launch_mode_key(provider, registry["accounts"][0])
+        (dest / LOGIN_RECEIPT).unlink(missing_ok=True)
+        recovered.append(entry)
         continue
       entry = receipt.get("entry")
       if not isinstance(entry, dict) or entry.get("home") != str(home) or entry.get("id") != home.name:
