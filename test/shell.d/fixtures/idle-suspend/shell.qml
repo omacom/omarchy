@@ -82,8 +82,17 @@ ShellRoot {
     next()
   }
 
+  // Runs the next step once the condition holds, or after 5 seconds, when that
+  // step's own checks report what is missing.
+  function waitUntil(condition) {
+    waiter.condition = condition
+    waiter.tries = 0
+    waiter.restart()
+  }
+
+  // The stay-awake state loads asynchronously, and until it does the service is disabled.
   function waitForIdleEnabled() {
-    readiness.restart()
+    waitUntil(function() { return service.stayAwakeStateLoaded })
   }
 
   function returnDuringScreensaverGrace() {
@@ -112,7 +121,15 @@ ShellRoot {
   function fireAfterLock() {
     check(service.idleEnabled, "the idle service is enabled before its deadline fires")
     fireSuspendDeadlineSoon(1200000)
-    settle.restart()
+    next()
+  }
+
+  // idle-test.sh reads the stubbed systemctl's log as soon as this fixture ends,
+  // and the log is only complete once that process has exited.
+  function waitForSuspendCommand() {
+    waitUntil(function() {
+      return deadline && deadline.interval === 1800000 && !JSON.parse(service.statusJson()).processes.suspend
+    })
   }
 
   function checkSuspendedAndRearmed() {
@@ -138,23 +155,22 @@ ShellRoot {
     Quickshell.execDetached(["bash", "-c", "printf '%s' " + quoted + " > \"$1\"", "_", root.resultPath])
   }
 
-  // The stay-awake state loads asynchronously, and until it does the service is disabled.
   Timer {
-    id: readiness
+    id: waiter
     interval: 50
     repeat: true
     property int tries: 0
+    property var condition: null
     onTriggered: {
       tries += 1
-      if (root.service.stayAwakeStateLoaded || tries > 60) {
+      if (condition() || tries >= 100) {
         stop()
-        tries = 0
         root.next()
       }
     }
   }
 
-  // Long enough for the shortened deadline to fire and its process to start.
+  // Long enough for the shortened deadline to fire.
   Timer {
     id: settle
     interval: 300
@@ -169,7 +185,7 @@ ShellRoot {
         root.lockFirst, root.sleepAndUnlockRestartCountdown,
         root.returnDuringScreensaverGrace, root.waitForIdleEnabled, root.fireDuringGrace,
         root.startLockFirstService, root.waitForIdleEnabled, root.fireAfterLock,
-        root.checkSuspendedAndRearmed
+        root.waitForSuspendCommand, root.checkSuspendedAndRearmed
       ]
       root.next()
     }
