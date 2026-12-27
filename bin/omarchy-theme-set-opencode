@@ -145,7 +145,7 @@ PYEOF
 stripped=$(strip_jsonc "$config_source") || { echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2; exit 0; }
 desired=$(jq -S -s --arg plugin "$config_dir/omarchy-theme" --arg legacy "$config_dir/tui-plugins/omarchy-theme.ts" --argjson activate "$activate" '
   (.[0] // {}) |
-  if $activate == 1 then .theme = ((.theme // {}) + {name: "omarchy"}) else . end |
+  if $activate == 1 then .theme = (((.theme // {}) | if type == "object" then . else {} end) + {name: "omarchy"}) else . end |
   .plugins = (((.plugins // []) | map(select(. != $legacy and . != $plugin))) + [$plugin])
 ' <<<"$stripped") || { echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2; exit 0; }
 current=$(jq -S -s '.[0] // {}' <<<"$stripped") || { echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2; exit 0; }
@@ -326,7 +326,7 @@ head_inserts = []
 if activate:
     _, theme = member(top, "theme")
     if theme is None:
-        head_inserts.append('"theme": {"name": "omarchy"}, ')
+        head_inserts.append('"theme": {"name": "omarchy"}')
     elif theme[0] == "object":
         _, name_val = member(theme, "name")
         if name_val is None:
@@ -346,7 +346,7 @@ if activate:
 _, plugins = member(top, "plugins")
 plugin_str = json.dumps(plugin)
 if plugins is None:
-    head_inserts.append('"plugins": [%s], ' % plugin_str)
+    head_inserts.append('"plugins": [%s]' % plugin_str)
 else:
     if plugins[0] != "array":
         raise ValueError("plugins is not an array")
@@ -374,7 +374,11 @@ else:
         edits.append((close_start, close_start, text))
 
 if head_inserts:
-    edits.append((top[1] + 1, top[1] + 1, "".join(head_inserts)))
+    # Inserted members precede any existing ones, so they carry a trailing
+    # comma — unless the object was empty, where that comma would leave
+    # invalid strict JSON behind.
+    text = "".join(p + ", " for p in head_inserts) if top[3] else ", ".join(head_inserts)
+    edits.append((top[1] + 1, top[1] + 1, text))
 
 for start, end, replacement in sorted(edits, key=lambda e: e[0], reverse=True):
     src = src[:start] + replacement + src[end:]
