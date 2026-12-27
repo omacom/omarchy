@@ -279,5 +279,13 @@ class InputMethodTest(unittest.TestCase):
       command("cn")
 
 
+  def test_bengali_preferences_keep_us_fcitx_keyboard(self):
+    for layout in ("bd", "bd:probhat"):
+      with self.subTest(layout=layout):
+        self.vconsole.write_text("XKBLAYOUT=us\n")
+        self.preference.write_text(f"INPUT_METHOD=none\nXKB_LAYOUT={layout}\n")
+        self.assertEqual(setup.selection(), ("none", "us"))
+
+
 if __name__ == "__main__":
   unittest.main()
