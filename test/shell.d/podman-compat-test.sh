@@ -33,7 +33,8 @@ SH
 done
 chmod +x "$test_dir/bin/"*
 export PATH="$test_dir/bin:$ROOT/bin:$PATH"
-unset DOCKER_HOST DOCKER_CONTEXT MANAGER_ENV AFTER_RELOAD
+export HOME="$test_dir/home"
+unset DOCKER_HOST DOCKER_CONTEXT DOCKER_CONFIG MANAGER_ENV AFTER_RELOAD
 
 for TEST_PROVIDER in docker docker-git; do
   : >"$TEST_LOG"
@@ -66,6 +67,23 @@ for AFTER_RELOAD in 'DOCKER_HOST=ssh://remote' "$managed"; do
   fi
 done
 pass "compatibility install preserves shell and manager selections, including changes during setup"
+
+mkdir -p "$HOME/.docker" "$test_dir/client config"
+printf '{"currentContext":"remote"}\n' >"$HOME/.docker/config.json"
+: >"$TEST_LOG"
+"$ROOT/bin/omarchy-install-docker-compat" >"$test_dir/output" 2>&1
+! grep -q '^dbus-update' "$TEST_LOG" || fail "install overrode the saved default-directory context"
+mv "$HOME/.docker/config.json" "$test_dir/client config/"
+for selection in 'DOCKER_CONFIG' 'MANAGER_ENV'; do
+  : >"$TEST_LOG"
+  if [[ $selection == "DOCKER_CONFIG" ]]; then
+    DOCKER_CONFIG="$test_dir/client config" "$ROOT/bin/omarchy-install-docker-compat" >"$test_dir/output" 2>&1
+  else
+    MANAGER_ENV="DOCKER_CONFIG=$test_dir/client config" "$ROOT/bin/omarchy-install-docker-compat" >"$test_dir/output" 2>&1
+  fi
+  ! grep -q '^dbus-update' "$TEST_LOG" || fail "install overrode a client selection in $selection"
+done
+pass "compatibility install preserves contexts saved in the standard or selected Docker config"
 for MANAGER_ENV in '' 'DOCKER_HOST=ssh://remote' "$managed.other"; do
   : >"$TEST_LOG"
   MANAGER_ENV="$MANAGER_ENV" DOCKER_HOST="${managed#*=}" "$ROOT/bin/omarchy-remove-docker-compat" >"$test_dir/output" 2>&1
@@ -321,7 +339,9 @@ DESKTOP
       sed 's/^Name=.*/Name=Local pods/' "$apps/Podman TUI.desktop" >"$test_dir/pods"
       ln -sf "$test_dir/pods" "$apps/Podman TUI.desktop"
       sed -i 's/^Icon=.*/Icon=custom/' "$apps/io.podman_desktop.PodmanDesktop.desktop"
-      bash "$test_dir/migrate" --keep-networks >"$test_dir/output" 2>&1
+      : >"$TEST_LOG"
+      DOCKER_CONFIG="$test_dir/client config" bash "$test_dir/migrate" --keep-networks >"$test_dir/output" 2>&1
+      ! grep -q '^dbus-update' "$TEST_LOG" || fail "migration overrode a saved Docker context"
       [[ -L "$apps/Podman TUI.desktop" ]] && grep -qx 'Name=Local pods' "$test_dir/pods" || fail "migration replaced a linked Podman launcher"
       grep -qx 'Icon=custom' "$apps/io.podman_desktop.PodmanDesktop.desktop" || fail "migration overwrote a custom Podman launcher"
       pass "repeating the transfer preserves customized and linked Podman launchers"
