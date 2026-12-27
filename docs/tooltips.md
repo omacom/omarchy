@@ -1,6 +1,6 @@
 # Tooltips
 
-Omarchy uses one tooltip surface for its bar popup, `PanelToolTip`, and ordinary Qt Quick Controls tooltips. The surface follows the current tooltip palette, theme border specification, configured font and scale. Text wraps at a bounded width. Short opacity transitions use `Style.duration`, so disabling compositor animations also disables tooltip motion.
+Omarchy uses one tooltip surface for its bar popup, `PanelToolTip`, and ordinary Qt Quick Controls tooltips. The surface follows the current tooltip palette, theme border specification and shadow, configured font and scale. Text wraps at a bounded width. Short opacity transitions use `Style.duration`, so disabling compositor animations also disables tooltip motion.
 
 ## Ordinary hints
 
@@ -59,7 +59,7 @@ The standalone provider is packaged in Qt's standard QML module directory with i
 
 Run `omarchy install tooltips` from the feature checkout. It builds the pinned Quickshell 0.3.1 source and packages the existing official package payload with the tested runtime and style provider. It copies the currently selected Omarchy release (or the explicit `--base` source) and applies only the tooltip integration, then selects that copy with the existing dev-link mechanism. It does not replace the installed Omarchy source tree or restart the desktop. The original runtime package and previous Omarchy selection read from `/etc/omarchy.conf` are retained for rollback. An explicit `--base` changes only the copy source, never the selection restored on uninstall or failure. A reboot is required for all launchers to inherit the environment.
 
-The installer refuses incompatible runtime versions and requires the original package archive. It uses terminal sudo for package installation and dev-link changes. Run `omarchy install tooltips --uninstall` to restore the previous runtime and selection, then reboot after saving your work. An uninstall that stops partway can be run again to finish. An unrelated later change to the selected Omarchy tree prevents automatic uninstall rather than overwriting that selection. Runtime updates must be reconciled with this compatibility patch before using a different Quickshell release.
+The installer refuses incompatible runtime versions, requires the original package archive, and needs an Omarchy base that already has themed surface shadows (`shell/Commons/Shadow.qml`). It uses terminal sudo for package installation and dev-link changes. Run `omarchy install tooltips --uninstall` to restore the previous runtime and selection, then reboot after saving your work. An uninstall that stops partway can be run again to finish. An unrelated later change to the selected Omarchy tree prevents automatic uninstall rather than overwriting that selection. Runtime updates must be reconciled with this compatibility patch before using a different Quickshell release.
 
 ## Validation
 

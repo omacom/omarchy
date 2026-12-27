@@ -35,7 +35,7 @@ ShellRoot {
     onTriggered: {
       switch (test.step++) {
       case 0:
-        Style.reduceMotion = true
+        Style.reduceMotionOverride = true
         Style.cornerRadius = 13
         test.check(ToolTipStyle.shape === "theme" && ToolTipStyle.borderMode === "theme", "absent preferences follow theme")
         plain.open()

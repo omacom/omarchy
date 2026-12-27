@@ -67,7 +67,7 @@ ShellRoot {
     onTriggered: {
       switch (test.step++) {
       case 0:
-        Style.reduceMotion = true
+        Style.reduceMotionOverride = true
         test.check(qtButton.QQC.ToolTip.toolTip.maximumWidth !== undefined, "unchanged Qt attached tooltip uses Omarchy style")
         test.check(qtButton.QQC.ToolTip.toolTip.contentItem.fontFamily === Style.font.family, "standard Qt tooltip inherits shell font")
         test.check(rich.loadedContent === null && test.builds === 0, "rich content is not built while closed")
@@ -78,11 +78,12 @@ ShellRoot {
         test.check(!hint.activeFocus, "plain tooltip does not steal focus")
         test.check(hint.width <= window.width && hint.width > 0, "tooltip width is bounded by window")
         test.check(surface.implicitHeight > Style.font.bodySmall * 2, "long text wraps into multiple lines")
-        Commons.Color.loadShell('[tooltip]\nbackground = "#123456"\ntext = "#abcdef"\nborder = "#fedcba"\n[font]\nbase-size = 18')
+        Commons.Color.loadShell('[tooltip]\nbackground = "#123456"\ntext = "#abcdef"\nborder = "#fedcba"\nshadow-alpha = 0.5\n[font]\nbase-size = 18')
         break
       case 2:
         test.check(String(hint.contentItem.color) === "#123456", "open tooltip follows palette changes")
         test.check(String(hint.contentItem.foreground) === "#abcdef", "open tooltip follows text color changes")
+        test.check(hint.contentItem.shadowSpec?.enabled === true && rich.background.shadowSpec?.enabled === true, "tooltip and hover card draw the themed shadow")
         test.check(hint.contentItem.fontSize === Style.font.bodySmall && Style.font.bodySmall > 11, "font scale updates in place")
         hint.close()
         rich.sourceHovered = true

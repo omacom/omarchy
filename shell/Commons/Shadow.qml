@@ -1,6 +1,6 @@
 pragma Singleton
 import QtQuick
-import qs.Commons as Commons
+import "." as Commons
 import "ShadowGeometry.js" as Geometry
 
 // Read the merged dictionary in the binding, so both theme IPC and watched

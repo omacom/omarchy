@@ -20,7 +20,7 @@ if [[ -z ${TOOLTIP_TEST_BASE:-} ]]; then
   python3 - "$stage/base" <<'PY_BASE'
 from pathlib import Path
 import sys
-for name in ['Style', 'Border']:
+for name in ['Style', 'Border', 'Shadow']:
   path = Path(sys.argv[1]) / f'shell/Commons/{name}.qml'
   path.write_text(path.read_text().replace('import "." as Commons', 'import qs.Commons as Commons'))
 PY_BASE

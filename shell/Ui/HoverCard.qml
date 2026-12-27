@@ -58,6 +58,7 @@ T.Popup {
 
   background: BorderSurface {
     id: card
+    shadowSection: "tooltip"
     color: Commons.Color.tooltip.background
     borderSpec: ToolTipStyle.borderSpec(Border.surfaceSpec("tooltip", "border", Commons.Color.tooltip.border, Style.normalBorderWidth))
     radius: ToolTipStyle.radius(Style.cornerRadius)

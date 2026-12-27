@@ -53,9 +53,9 @@ ShellRoot {
       when: window.visible
       property int actions: 0
       property int passed: 0
-      function initTestCase() { Style.reduceMotion = true }
+      function initTestCase() { Style.reduceMotionOverride = true }
       function init() {
-        Style.reduceMotion = true
+        Style.reduceMotionOverride = true
         rich.close()
         mouseMove(window.contentItem, 580, 430)
         wait(100)
@@ -127,7 +127,7 @@ ShellRoot {
         passed++
       }
       function test_motion_outside_focus() {
-        Style.reduceMotion = false
+        Style.reduceMotionOverride = false
         keyClick(Qt.Key_Return)
         tryCompare(rich, "opened", true)
         mouseClick(outside)

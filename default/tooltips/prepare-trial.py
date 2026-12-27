@@ -21,6 +21,9 @@ if trial.exists():
   raise SystemExit(f'Refusing to overwrite existing trial: {trial}')
 if not args.runtime.is_file():
   raise SystemExit('Compiled runtime is missing')
+# The copied surfaces and bar popup need the base's shadow and corner APIs.
+if not (args.installed / 'shell/Commons/Shadow.qml').is_file():
+  raise SystemExit('Unsupported Omarchy base: it predates themed surface shadows; update it or pass a newer --base')
 trial.mkdir(parents=True)
 kit = trial / 'omarchy'
 shutil.copytree(args.installed, kit, symlinks=True)
@@ -48,7 +51,7 @@ def block(text, marker):
   return text[start:end]
 
 
-for name in ('ToolTipBase', 'ToolTipSurface', 'PanelToolTip', 'HoverCard', 'BorderSurface', 'BorderOverlay'):
+for name in ('ToolTipBase', 'ToolTipSurface', 'PanelToolTip', 'HoverCard', 'BorderSurface', 'BorderOverlay', 'CornerRectangle', 'SurfaceShadow'):
   relative = f'shell/Ui/{name}.qml'
   write(relative, (repo / relative).read_text())
 for path in (repo / 'shell/styles/Omarchy').iterdir():
@@ -75,22 +78,6 @@ text = (kit / relative).read_text()
 old = block(text, '      ToolTipSurface {\n        id: tooltipBubble' if '      ToolTipSurface {\n        id: tooltipBubble' in text else '      BorderSurface {\n        id: tooltipBubble')
 new = block((repo / relative).read_text(), '      ToolTipSurface {\n        id: tooltipBubble')
 write(relative, text.replace(old, new, 1))
-
-# Backport only the animation policy required by this release. Preserve the
-# installed Color/Style tokens and unrelated APIs used by installed plugins.
-relative = 'shell/Commons/Style.qml'
-text = (kit / relative).read_text()
-upstream = (repo / relative).read_text()
-if 'function duration(' not in text:
-  if 'import Quickshell.Hyprland' not in text:
-    text = text.replace('import Quickshell\n', 'import Quickshell\nimport Quickshell.Hyprland\n', 1)
-  policy = '  property bool reduceMotion: false\n\n  function duration(ms) {\n    return reduceMotion ? 0 : ms\n  }\n\n'
-  text = text.replace('  function refresh() {', policy + '  function refresh() {', 1)
-  text = text.replace('    gapsOutProc.running = true\n', '    gapsOutProc.running = true\n    animationsProc.running = true\n', 1)
-  events = block(upstream, '  property Process animationsProc: Process {') + '\n\n'
-  events += block(upstream, '  property Connections hyprlandEvents: Connections {') + '\n\n'
-  text = text.replace('  property Process gapsOutProc:', events + '  property Process gapsOutProc:', 1)
-write(relative, text)
 
 relative = 'shell/shell.qml'
 text = (kit / relative).read_text()
@@ -144,15 +131,16 @@ import tarfile
 module = trial / 'module/Omarchy'
 (module / 'Kit/Ui').mkdir(parents=True)
 (module / 'Kit/Commons').mkdir(parents=True)
-ui_types = ['ToolTipBase', 'ToolTipSurface', 'BorderSurface', 'BorderOverlay']
-common_types = ['Style', 'Color', 'Border', 'Util', 'ToolTipStyle']
+ui_types = ['ToolTipBase', 'ToolTipSurface', 'BorderSurface', 'BorderOverlay', 'CornerRectangle', 'SurfaceShadow']
+common_types = ['Style', 'Color', 'Border', 'Shadow', 'Util', 'ToolTipStyle']
 for name in ui_types:
   shutil.copy2(kit / f'shell/Ui/{name}.qml', module / f'Kit/Ui/{name}.qml')
 for name in common_types:
   text = (kit / f'shell/Commons/{name}.qml').read_text()
   text = re.sub(r'(?m)^import qs\.Commons(?=\s|$)', 'import "."', text)
   (module / f'Kit/Commons/{name}.qml').write_text(text)
-shutil.copy2(kit / 'shell/Commons/BorderGeometry.js', module / 'Kit/Commons/BorderGeometry.js')
+for name in ('BorderGeometry', 'ShadowGeometry'):
+  shutil.copy2(kit / f'shell/Commons/{name}.js', module / f'Kit/Commons/{name}.js')
 # Independent applications do not receive the main shell's theme IPC payload.
 # Watch the two theme files in this private provider; keep main-shell IPC intact.
 color_path = module / 'Kit/Commons/Color.qml'

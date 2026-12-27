@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Shapes
-import qs.Commons
+import "../Commons"
 import "../Commons/BorderGeometry.js" as Geometry
 
 // Theme-shaped Rectangle replacement. Intentional circles and pills should

@@ -11,6 +11,7 @@ BorderSurface {
   property real fontSize: Style.font.bodySmall
   property real maximumWidth: Style.space(360)
 
+  shadowSection: "tooltip"
   color: Commons.Color.tooltip.background
   property var themeBorderSpec: Border.surfaceSpec("tooltip", "border", Commons.Color.tooltip.border, Style.normalBorderWidth)
   borderSpec: ToolTipStyle.borderSpec(themeBorderSpec)
