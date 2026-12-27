@@ -2002,13 +2002,33 @@ downloads = home / "Downloads"
 (home / "projects/work").mkdir(parents=True)
 (downloads / "link").symlink_to(home / "projects/work")
 (home / "projects/old").symlink_to(home / "Documents")
+(home / "Documents/draft").touch()
+(downloads / "draft-link").symlink_to(home / "Documents/draft")
 (home / "token=private/work").mkdir(parents=True)
 (downloads / "private").symlink_to(home / "token=private/work")
 alias = tmp / "home-link"
 alias.symlink_to(home)
+delete_documents = voice_phrase("en", "voice.confirmDeleteFolder", "Documents")
+find_documents = voice_phrase("en", "voice.confirmFindDelete", "Documents")
+find_draft = voice_phrase("en", "voice.confirmFindDelete", "Downloads/draft-link")
+unknown = voice_phrase("en", "voice.confirmUnknown")
 with patch.object(Path, "home", return_value=alias):
-  assert destructive.question("rm -r ../Documents", str(alias / "Downloads")) == "Are you sure you want to delete the folder Documents? Say yes to proceed."
+  assert destructive.question("rm -r ../Documents", str(alias / "Downloads"), "en") == voice_phrase("en", "voice.confirmQuestion", delete_documents)
 with patch.object(Path, "home", return_value=home):
+  for command, action in {
+    "rm -r ../Documents": delete_documents,
+    "rm -r link/../old": voice_phrase("en", "voice.confirmDeletePath", "projects/old"),
+    "rm -r ..": unknown,
+    "rm -rf link/../old/": unknown,
+    "find link/.. -delete": voice_phrase("en", "voice.confirmFindDelete", "projects"),
+    "find link/../old/ -delete": find_documents,
+    "find -H link/../old -delete": voice_phrase("en", "voice.confirmAndMore", find_documents),
+    "find -L -P link/../old -delete": voice_phrase("en", "voice.confirmFindDelete", "projects/old"),
+    "find link -name -follow -o -delete": unknown,
+    "find -H draft-link -type f -delete": voice_phrase("en", "voice.confirmAndMore", find_draft),
+    "find private/.. -delete": unknown,
+  }.items():
+    assert destructive.question(command, str(downloads), "en") == voice_phrase("en", "voice.confirmQuestion", action), command
   for assignment in empty_credentials:
     command = f"env {assignment} rm -rf -- 'old builds'"
     assert destructive.display_command(command) == command
@@ -2017,15 +2037,6 @@ with patch.object(Path, "home", return_value=home):
     (downloads / f"draft{index}").touch()
   for command, action in {
     "rm -r old-builds": "delete the folder Downloads/old-builds",
-    "rm -r ../Documents": "delete the folder Documents",
-    "rm -r link/../old": "delete projects/old",
-    "rm -r ..": "run this command",
-    "rm -rf link/../old/": "run this command",
-    "find link/.. -delete": "delete matching files in projects",
-    "find link/../old/ -delete": "delete matching files in Documents",
-    "find -H link/../old -delete": "delete matching files in Documents and more",
-    "find -L -P link/../old -delete": "delete matching files in projects/old",
-    "find private/.. -delete": "run this command",
     "rm -- draft": "delete Downloads/draft",
     "rmdir -vp -- staging/empty": "delete Downloads/staging/empty and its empty parent folders",
     "rmdir --parents one/empty two/empty": "delete the listed paths and their empty parent folders",

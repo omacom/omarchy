@@ -228,7 +228,11 @@ def _command_action(name: str, args: list[str], stdin_supplied: bool = False) ->
         roots.append(arg)
       if not roots and args and args[roots_start:roots_start + 1] not in (["-delete"], ["-type"], ["-name"]):
         return UNKNOWN
-      more = (roots_start > 0 and args[roots_start - 1] in {"-H", "-L"}) or "-follow" in args
+      # Later in the expression, -follow can be a predicate argument such as a -name pattern.
+      follow = "-follow" in args
+      if follow and args[roots_start + len(roots)] != "-follow":
+        return UNKNOWN
+      more = follow or (roots_start > 0 and args[roots_start - 1] in {"-H", "-L"})
       return Action("findDelete", tuple(roots), more=more)
     for index, arg in enumerate(args):
       if arg in {"-exec", "-execdir", "-ok", "-okdir"}:
@@ -488,7 +492,9 @@ def _describe(action: Action, directory: str, text: Callable[..., str]) -> str:
         if os.path.basename(target.rstrip("/")) in {".", ".."} or (target.endswith("/") and path.is_symlink()):
           return text(*_ACTION_TEXT["unknown"])
       try:
-        if path.name == ".." or (kind == "findDelete" and (action.more or target.endswith(("/", "/.")))):
+        # find traverses linked directories, but -delete unlinks a link to a regular file.
+        follow = kind == "findDelete" and (target.endswith(("/", "/.")) or (action.more and path.is_dir()))
+        if path.name == ".." or follow:
           path = path.resolve(strict=True)
         elif ".." in path.parts:
           # Follow links before stepping up, but keep the final link that rm would unlink.
