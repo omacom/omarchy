@@ -202,11 +202,30 @@ def menu_actions():
         order.append(key)
       merged[key] = value
   order = [key for key in order if merged[key].get("action")]
+  label_words = {key: words(merged[key].get("label") or key) for key in order}
   actions = []
   for key in order:
     value = merged[key]
+    terms = word_list(value.get("searchTerms")) + word_list(value.get("aliases"))
+    # A row lives inside its parents' submenus, so their labels and titles
+    # name it too: "show menu bar" names the Menu Bar submenu's Show row.
+    ancestors = []
+    parent = key
+    while "." in parent:
+      parent = parent.rsplit(".", 1)[0]
+      row = merged.get(parent) or {}
+      for text in (row.get("label"), row.get("title")):
+        if text:
+          ancestors.append(str(text))
+    # Words its sibling rows answer to, so a stray word naming one of them can
+    # be forgiven when the row echoes the request's own verb.
+    family = key.rsplit(".", 1)[0] if "." in key else ""
+    sibling_words = set()
+    for other in order:
+      if (other.rsplit(".", 1)[0] if "." in other else "") == family:
+        sibling_words |= label_words[other]
     actions.append((key, value.get("label") or key, value["action"], value.get("when") or "", value.get("disabled") or "",
-      " ".join(word_list(value.get("searchTerms")) + word_list(value.get("aliases")))))
+      terms, bool(value.get("localSearch")), ancestors, sibling_words))
   return actions
 
 def tokens(text):
@@ -289,7 +308,9 @@ def phrase_command(query):
     return "omarchy-brightness-display +20%"
   if re.search(r"\b(shot|screenshot|capture)\b", text):
     return "omarchy-capture-screenshot"
-  if re.search(r"\bnotes?\b", text) and words(text) - {"set", "change", "open", "choose", "show"} != {"notes", "folder"}:
+  # "run notes folder" and "show notes folder for me" ask for the folder, not
+  # yesterday's note, so those request words are dropped before deciding.
+  if re.search(r"\bnotes?\b", text) and words(text) - {"set", "change", "open", "choose", "show", "run", "for"} != {"notes", "folder"}:
     path = yesterdays_note()
     if not path:
       print("No note from yesterday.", file=sys.stderr)
@@ -312,9 +333,12 @@ def best_action(query):
   refusing = negated(query)
   names = app_name(wanted)
   said = words(query)
+  # The request's own verb, when it has one, lets a row that echoes it
+  # forgive a stray word naming a sibling row.
+  asked = set(wanted) & {"run", "restart", "open", "show", "start", "set", "change", "choose"}
   ranked = []
-  for key, label, action, when, disabled, terms in menu_actions():
-    hay = set(tokens(label + " " + key.replace(".", " ") + " " + terms))
+  for key, label, action, when, disabled, terms, local_search, ancestors, sibling_words in menu_actions():
+    hay = set(tokens(label + " " + key.replace(".", " ") + " " + " ".join(terms) + " " + " ".join(ancestors)))
     if removing:
       # Removal is destructive, so the whole app name or package name has to match.
       packages = re.findall(r"omarchy-(?:pkg|cmd)-present\s+([A-Za-z0-9._+-]+)", when)
@@ -322,25 +346,40 @@ def best_action(query):
       if not VERBS & hay or not names or names not in spellings:
         continue
     else:
-      # These run at once, so the request has to say the row's whole label and
-      # nothing the row does not know. A loose match is worse than none.
-      named = words(label)
+      # These run at once, so the request has to name the row by its whole
+      # label, a whole search term, or a whole alias, and say nothing the row
+      # does not know. A loose match is worse than none.
+      row_names = [words(label)] + [words(term) for term in terms]
+      if not any(name and name <= said for name in row_names):
+        continue
       # Looking at a power row must not run it, so only "run" may lead into one.
-      verbs = {"run"}
+      verbs = {"run", "restart"}
       spare = set()
       if not key.startswith("system.") or key in ("system.lock", "system.screensaver", "system.about"):
         verbs |= {"open", "show", "start", "set", "change", "choose"}
         spare = FILLER
       # Power rows forgive no other word: "will it reboot now?" is a question.
       extra = set(wanted) - hay - verbs - spare
-      if key.startswith("remove.") or not named or not named <= said or extra:
+      # A row that echoes the request's own verb may forgive stray words, but
+      # only while they name a sibling row: "show clear all" lists the
+      # reminders instead of clearing them, while "show reboot" runs nothing.
+      if key.startswith("remove.") or (extra and not (asked & words(label) and extra <= sibling_words)):
+        continue
+      # Install rows only answer an explicit install request, so "set
+      # Cloudflare" changes DNS instead of installing the Cloudflare CLI.
+      if key.startswith("install.") and not {"install", "add", "get", "start"} & said:
+        continue
+      # A localSearch row needs its parent submenu named too: bare "on" must
+      # not enable the background loops.
+      if local_search and not any(words(ancestor) and words(ancestor) <= said for ancestor in ancestors):
         continue
       if key.startswith("trigger.share.") and "share" not in said:
         continue
       # "do not silence notifications" must not silence them.
-      if refusing and "not" not in named:
+      if refusing and "not" not in words(label):
         continue
-    # The fuller label wins, then the row closest to the top of the menu.
+    # The fuller label wins, then the row closest to the top of the menu, so
+    # "show clear all" lands on Show all rather than the shorter Show row.
     ranked.append(((-len(words(label)), key.count("."), len(ranked)), action, when, disabled))
   ranked.sort()
   for _, action, when, disabled in ranked:

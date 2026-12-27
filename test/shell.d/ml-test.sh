@@ -82,13 +82,55 @@ done
 if [[ $(intent "install nonesuch" 2>/dev/null) == *install* ]]; then
   fail "an unknown name does not fall through to another installer"
 fi
-for sentence in "do not silence notifications" "power" "restart the app" "clipboard"; do
+for sentence in "do not silence notifications" "restart the app" "clipboard"; do
   if loose=$(intent "$sentence" 2>/dev/null) && [[ $loose =~ shutdown|reboot|notification|menu-share ]]; then
     fail "a loose sentence does not act: $sentence" "$loose"
   fi
 done
+# With the Power panel unavailable, "power" alone must not fall back to a
+# shutdown or reboot row, and must not run anything at all.
+stub_bin="$test_tmp/stub-bin"
+mkdir -p "$stub_bin"
+printf '#!/bin/bash\nexit 0\n' >"$stub_bin/omarchy-shell"
+chmod +x "$stub_bin/omarchy-shell"
+if loose=$(PATH="$stub_bin:$PATH" intent "power" 2>/dev/null); then
+  fail "a loose sentence does not act: power" "$loose"
+fi
+printf '#!/bin/bash\nexit 0\n' >"$stub_bin/omarchy-region-global"
+printf '#!/bin/bash\nexit 0\n' >"$stub_bin/omarchy-toggle-enabled"
+chmod +x "$stub_bin/"*
+[[ $(PATH="$stub_bin:$PATH" intent "hotkeys") == *"keybindings"* ]] ||
+  fail "a search term like hotkeys opens the Keybindings row"
+[[ $(PATH="$stub_bin:$PATH" intent "run notes folder") == *"omarchy-ml-intent notes"* ]] ||
+  fail "run notes folder opens the notes folder setting"
+[[ $(PATH="$stub_bin:$PATH" intent "show notes folder for me") == *"omarchy-ml-intent notes"* ]] ||
+  fail "show notes folder for me opens the notes folder setting"
+[[ $(PATH="$stub_bin:$PATH" intent "show clear all") == "omarchy-reminder show" ]] ||
+  fail "show clear all lists reminders instead of clearing them" "$(PATH="$stub_bin:$PATH" intent "show clear all")"
+[[ $(PATH="$stub_bin:$PATH" intent "set Cloudflare") == "omarchy-dns Cloudflare" ]] ||
+  fail "set Cloudflare changes DNS instead of installing the CLI" "$(PATH="$stub_bin:$PATH" intent "set Cloudflare")"
+[[ $(PATH="$stub_bin:$PATH" intent "restart shell") == "omarchy-restart-shell" ]] ||
+  fail "restart shell restarts the shell"
+[[ $(PATH="$stub_bin:$PATH" intent "restart browser") == "omarchy-restart-browser" ]] ||
+  fail "restart browser restarts the browser"
+[[ $(PATH="$stub_bin:$PATH" intent "restart audio") == *"omarchy-restart-audio"* ]] ||
+  fail "restart audio restarts audio"
+[[ $(PATH="$stub_bin:$PATH" intent "restart trackpad") == *"omarchy-restart-trackpad"* ]] ||
+  fail "restart trackpad restarts the trackpad"
+if bare=$(PATH="$stub_bin:$PATH" intent "on" 2>/dev/null); then
+  fail "bare on does not enable the background loops" "$bare"
+fi
+[[ $(PATH="$stub_bin:$PATH" intent "background loops on") == "omarchy-theme-bg-loops on" ]] ||
+  fail "naming the submenu still enables the background loops"
+[[ $(PATH="$stub_bin:$PATH" intent "show menu bar") == "omarchy-toggle-bar" ]] ||
+  fail "show menu bar shows the bar while it is hidden" "$(PATH="$stub_bin:$PATH" intent "show menu bar")"
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/omarchy-toggle-enabled"
+chmod +x "$stub_bin/omarchy-toggle-enabled"
+[[ $(PATH="$stub_bin:$PATH" intent "hide menu bar") == "omarchy-toggle-bar" ]] ||
+  fail "hide menu bar hides the bar while it is shown" "$(PATH="$stub_bin:$PATH" intent "hide menu bar")"
 printf '{"custom.row":{"label":"Zebra","action":"zebra","aliases":"stripes"}}\n' >"$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
 [[ $(intent "zebra") == "zebra" ]] || fail "a string alias in an extension is accepted"
+[[ $(intent "stripes") == "zebra" ]] || fail "an alias alone selects its row"
 rm "$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
 for sentence in "show reboot" "show shutdown" "open reboot" "will it reboot now?"; do
   if looked=$(intent "$sentence" 2>/dev/null) && [[ $looked == *omarchy-system* ]]; then
