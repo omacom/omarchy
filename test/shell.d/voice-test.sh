@@ -109,6 +109,7 @@ from omarchy_voice.brain import (
   discover_router_model,
   execute_desktop_tool,
   iter_sse_chunks,
+  lowest_reasoning_effort,
   resolve_brain,
   sanitize_spoken_text,
   try_local_reflex,
@@ -143,8 +144,99 @@ from omarchy_voice.engine import (
 )
 from omarchy_voice.preview import PreviewSpeechClient, VoiceTurnPreview
 from omarchy_voice.language import voice_phrase
+from omarchy_voice import computer
 
 tmp = Path(sys.argv[1])
+
+with patch.object(computer.Session, "_run", side_effect=[
+  (True, '{"windows":[{"address":"0x1","title":"Fixture","class":"fixture","visible":true,"focused":true}]}'),
+  (True, '{"controls":[{"n":4,"name":"Ready"}]}'),
+  (True, 'Pressed Ready'),
+]) as runner:
+  desktop = computer.Session(computer.request("Use my screen to press Ready"), None, None)
+  other_turn = computer.Session(computer.request("Use my screen to press Ready"), None, None)
+  assert desktop.listings.name != other_turn.listings.name
+  press = {"action": "press", "control": 4, "window": "0x1"}
+  assert not desktop.execute(press)[1] and runner.call_count == 0
+  desktop.execute({"action": "windows"})
+  assert not desktop.execute(press)[1] and runner.call_count == 1
+  desktop.execute({"action": "controls", "window": "0x1"})
+  message, acted = desktop.execute(press)
+  assert acted and runner.call_count == 3 and message.startswith("The press was sent. Control states below were read after the press.")
+  assert not desktop.execute(press)[1] and runner.call_count == 3
+  desktop.listings.cleanup()
+  other_turn.listings.cleanup()
+
+# Cancelling the turn ends the process its commands run in, and with it the action under way.
+stalled = threading.Event()
+spawned = []
+real_popen = computer.subprocess.Popen
+def stall(command, **kwargs):
+  spawned.append(real_popen(["sh", "-c", 'echo "{\\"ready\\":true}"; read line; exec sleep 60'], **kwargs))
+  threading.Timer(0.3, stalled.set).start()
+  return spawned[-1]
+with patch.object(computer.subprocess, "Popen", side_effect=stall):
+  desktop = computer.Session(computer.request("Use my screen to press Ready"), None, stalled.is_set)
+  assert desktop.execute({"action": "windows"}) == ("The desktop command was interrupted.", False)
+  assert spawned[0].poll() is not None and desktop.server is None
+  desktop.listings.cleanup()
+
+with patch.object(computer.Session, "_run", side_effect=[
+  (True, '{"window":{"address":"0x2"}}'),
+  (True, '{"controls":[{"n":2,"name":"First"}],"truncated":true}'),
+  (True, '{"controls":[{"n":61,"name":"Send"}]}'),
+  (True, 'Pressed Send'),
+]) as runner:
+  desktop = computer.Session(computer.request("Use my computer to open Browser"), lambda app: (app, "omarchy-browser.desktop"), None)
+  assert desktop.execute({"action":"open", "app":"Browser"})[1]
+  runner.assert_called_with("launch", "--json", "--app-id", "omarchy-browser.desktop")
+  controls = {"action":"controls", "window":"0x2"}
+  assert "cut short" in desktop.execute(controls)[0]
+  assert '"n": 61' in desktop.execute({**controls, "find":"Send"})[0]
+  runner.assert_called_with("controls", "--window", "0x2", "--limit", "45", "--own", "--json", "--find=Send")
+  assert not desktop.execute({"action":"press", "window":"0x2", "control":2})[1]
+  assert desktop.execute({"action":"press", "window":"0x2", "control":61, "confirm":True})[1]
+  runner.assert_called_with("press", "61", "--window", "0x2", "--listed", "--confirm")
+  desktop.listings.cleanup()
+
+# Pointing shows a note on the person's screen and leaves the listing good, since nothing was pressed.
+with patch.object(computer.Session, "_run", return_value=(True, "pointing at 4")) as runner:
+  desktop = computer.Session(computer.request("Use my screen to show me where Ready is"), None, None)
+  desktop.windows, desktop.controls = {"0x1"}, {"0x1": {4}}
+  point = {"action": "point", "window": "0x1", "control": 4, "text": "--here"}
+  assert desktop.execute(point)[1] and desktop.execute(point)[1]
+  runner.assert_called_with("point", "--window", "0x1", "--listed", "--", "4", "--here")
+  assert not desktop.execute({**point, "control": 5})[1] and not desktop.execute({**point, "text": " "})[1] and runner.call_count == 2
+  desktop.execute({"action": "unpoint"})
+  runner.assert_called_with("point", "--clear")
+  desktop.listings.cleanup()
+  desktop = computer.Session(computer.request("Use my computer to show me where Ready is"), None, None)
+  assert not desktop.execute(point)[1] and runner.call_count == 3
+  desktop.listings.cleanup()
+
+def stream(*deltas):
+  return io.BytesIO("".join("data: " + json.dumps({"choices": [{"delta": delta}]}) + "\n\n" for delta in deltas).encode())
+
+desktop_brain = LocalModelBrain("http://127.0.0.1:12345/v1", "fixture", "")
+progress = []
+planning = stream({"content": "I will work out which control to use."}, {"tool_calls": [{"index": 0, "id": "press",
+                  "function": {"name": "use_computer", "arguments": '{"action":"press"}'}}]})
+with patch.object(desktop_brain, "_open_stream", side_effect=[planning, stream({"content": "Ready."})]), \
+     patch.object(computer.Session, "execute", return_value=("Pressed Ready", True)):
+  assert "".join(desktop_brain.stream_reply("Use my screen to press Ready", [], on_filler=progress.append)) == "Ready."
+  assert len(progress) == 1 and "working" in progress[0]
+
+for acted, cancelled, expected in ((True, False, "I sent the press to the app."), (False, False, ""), (True, True, "")):
+  pending = threading.Event()
+
+  def execute(*_):
+    if cancelled:
+      pending.set()
+    return "Ready is disabled.", acted
+
+  press_turn = stream({"tool_calls": [{"index": 0, "function": {"name": "use_computer", "arguments": '{"action":"press"}'}}]})
+  with patch.object(desktop_brain, "_open_stream", side_effect=[press_turn, stream()]), patch.object(computer.Session, "execute", execute):
+    assert "".join(desktop_brain.stream_reply("Use my screen to press Ready", [], cancel_check=pending.is_set)) == expected
 
 from omarchy_voice.language import voice_phrase
 
@@ -473,14 +565,15 @@ try:
 
   class FakeLocalLLM:
     name = "local:qwen4"
+    _screen_in_history = False
     def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, image_jpeg=None):
       local_llm_calls.append((user_text, image_jpeg is not None))
       yield "Local LLM explanation ready."
 
   class FakeAgentBrain:
     name = "agent:codex"
-    def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, image_jpeg=None):
-      agent_calls.append((user_text, image_jpeg is not None))
+    def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, image_jpeg=None, **kwargs):
+      agent_calls.append((user_text, history, image_jpeg is not None))
       yield "Found two race conditions in auth."
 
   router_ran = []
@@ -528,8 +621,31 @@ try:
   # 4. Coding task -> escalate(target=agent) routes to default agent!
   esc_out = "".join(rb.stream_reply("Audit the auth middleware", [], on_filler=fillers_heard.append))
   assert fillers_heard[-1] == "On it."
-  assert agent_calls[-1] == ("Audit the auth middleware", False)
+  assert agent_calls[-1] == ("Audit the auth middleware", [], False)
   assert esc_out == "Found two race conditions in auth."
+
+  local = LocalModelBrain("http://127.0.0.1:12345/v1", "fixture", "")
+  routed = RoutedVoiceBrain(rb.router_url, rb.router_model, "", agent_brain=FakeAgentBrain(), vision_brain=local)
+  ordinary_history = [{"role": "assistant", "content": "Ordinary turn"}]
+  list(routed.stream_reply("Ask my agent.", ordinary_history))
+  assert agent_calls[-1] == ("Ask my agent.", ordinary_history, False)
+  with patch.object(local, "_open_stream", side_effect=[
+    stream({"tool_calls": [{"index": 0, "id": "read", "function": {"name": "use_computer", "arguments": "{}"}}]}),
+    stream({"content": "The fixture shows an error."}),
+  ]), patch.object(computer.Session, "execute", return_value=("The fixture shows an error.", False)):
+    answer = "".join(routed.stream_reply("Use my screen to read this message.", []))
+  assert answer == "The fixture shows an error."
+  list(routed.stream_reply("Ask my agent.", [{"role": "assistant", "content": answer}]))
+  assert agent_calls[-1] == ("Ask my agent.", [], False)
+
+  agent_only = RoutedVoiceBrain(rb.router_url, rb.router_model, "", agent_brain=FakeAgentBrain(),
+                               screen_capturer=lambda: b"fixture JPEG")
+  answer = "".join(agent_only.stream_reply("What is on my screen?", []))
+  assert agent_calls[-1] == ("What is on screen?", [], True)
+  screen_history = [{"role": "assistant", "content": answer}]
+  for options in ({}, {"text_reply": True}):
+    list(agent_only.stream_reply("Ask my agent.", screen_history, **options))
+    assert agent_calls[-1] == ("Ask my agent.", [], False)
 finally:
   rsrv.shutdown()
   rsrv.server_close()
@@ -557,6 +673,13 @@ try:
   assert discover_local_model() == ("http://127.0.0.1:11435/v1", "qwen3.8-27b-gufo", "local-secret-key")
   ve = discover_voice_model()
   assert ve is not None and ve.recipe == "parakeet-kokoro-voice" and not ve.remote and ve.api_key == "local-secret-key"
+
+  # A stopped model that can't run here, such as an NPU's without its firmware, gives way to one that can.
+  stopped = {"kind": "voice", "unit": "inactive", "endpoint": "http://127.0.0.1:11436/v1"}
+  (state_dir / "status.json").write_text(json.dumps({
+    "models": {"cohere-kokoro-voice-npu": {**stopped, "fits": False}, "parakeet-kokoro-voice": {**stopped, "fits": True}}
+  }), encoding="utf-8")
+  assert discover_voice_model().recipe == "parakeet-kokoro-voice"
 
   # Spoofed non-loopback local endpoint and mismatched remote DNS must be rejected!
   (state_dir / "status.json").write_text(json.dumps({
@@ -1069,7 +1192,7 @@ assert "Background analysis finished." in bg_cli.synthesized
 # Local reply happened BEFORE the background task even finished!
 assert bg_cli.synthesized.index("Switched to workspace 3.") < bg_cli.synthesized.index("Background analysis finished.")
 
-# --- AudioDucker: ducks music streams, skips DSP filter & Omarchy Voice, restores exact volume ---
+# --- AudioDucker: ducks music streams, skips DSP filter & Omavoice, restores exact volume ---
 sample_si = """Sink Input #43
 \tMute: no
 \tVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB
@@ -1082,7 +1205,7 @@ Sink Input #999
 Sink Input #1001
 \tMute: no
 \tVolume: front-left: 65536 / 100% / 0.00 dB
-\t\tapplication.name = "Omarchy Voice"
+\t\tapplication.name = "Omavoice"
 """
 parsed_si = parse_sink_inputs(sample_si)
 assert len(parsed_si) == 3 and parsed_si[1]["volume_pct"] == 100 and parsed_si[1]["volumes"] == [100, 80]
@@ -1385,6 +1508,7 @@ assert p_lo is not None and 0.70 < p_lo < 0.73 and esc_lo > 0.23, (p_lo, esc_lo)
 gate_cmds = []
 class StubEscalationBrain:
   name = "local:qwen4"
+  _screen_in_history = False
   def stream_reply(self, user_text, history, cancel_check=None, image_jpeg=None):
     yield f"Escalated: {user_text}"
 gate_brain = RoutedVoiceBrain(
@@ -1516,7 +1640,7 @@ lm_brain = LocalModelBrain(
   active_window_fn=lambda: (True, "0x111", "terminal", "shell"),
   focus_waiter=lambda app, prev: lm_events.append(("wait_focus", app, prev)) or focus_ok[0],
 )
-def _fake_open_stream(url, messages, use_tools, allow_web=True, allow_dictate=False, allow_screen=False):
+def _fake_open_stream(url, messages, use_tools, allow_web=True, allow_dictate=False, allow_screen=False, allow_computer=False):
   lm_payloads.append((use_tools, allow_dictate))
   return FakeSSEResp(lm_rounds.pop(0))
 lm_brain._open_stream = _fake_open_stream
@@ -2557,6 +2681,14 @@ with patch.object(preferred, "_status", return_value=voice_status), \
   voice_status["models"]["voice-pick"]["unit"] = "inactive"
   preferred._warm_models()
   assert warm_run.call_args.args[0] == ["/bin/omarchy-models", "use", "--for-voice", "voice-pick"]
+  with patch("omarchy_voice.brain.notify") as told, patch.dict(voice_status["models"]):
+    preferred._attempts.clear()
+    preferred._warm_models()
+    assert not told.called, "starting a model that is set up isn't announced"
+    del voice_status["models"]["voice-pick"]
+    preferred._attempts.clear()
+    preferred._warm_models()
+    told.assert_called_once_with("Getting Omavoice ready…", "Downloading voice-pick to answer you on this machine.")
   warm_run.reset_mock()
   preferred.close()
   preferred._attempts.clear()
@@ -2640,6 +2772,21 @@ for provider in ("anthropic", "openai", "google"):
     assert payload["stream"] is True and payload["tools"]
     if provider == "anthropic":
       assert payload["max_tokens"] == 4096
+
+# A local model asks for its lightest reasoning effort, since a template like Glimmer's ignores enable_thinking.
+assert lowest_reasoning_effort("glimmer", {"recipe": {"reasoning_efforts": ["xhigh", "low", "medium", "high"]}}) == "low"
+assert lowest_reasoning_effort("mistral", {"recipe": {"reasoning_efforts": ["max", "high", "low"]}}) == "low"
+assert lowest_reasoning_effort("qwen", {"recipe": {}}) == ""
+assert lowest_reasoning_effort("missing", {}) == ""
+for efforts, expected in ((["high", "low"], "low"), (None, None)):
+  entry = {"reasoning_efforts": efforts} if efforts else {}
+  with patch("omarchy_voice.brain._load_json", return_value={"recipe": entry}):
+    model = LocalModelBrain("http://127.0.0.1:8080/v1", "local-model", "test-value")
+  with patch("omarchy_voice.brain.urllib.request.build_opener") as opener:
+    model._open_stream("http://127.0.0.1:8080/v1/chat/completions", [], use_tools=True)
+    payload = json.loads(opener.return_value.open.call_args.args[0].data)
+    assert payload["chat_template_kwargs"] == {"enable_thinking": False}
+    assert payload.get("reasoning_effort") == expected, payload
 
 # --- Regression: failed/timed-out desktop commands report failure instead of announcing success ---
 fail_run = lambda cmd: subprocess.CompletedProcess(cmd, 124, stdout="", stderr="timed out")
@@ -2874,6 +3021,111 @@ jq -e '.ready == false and .voice_model == null and (.audio | has("pw_record") a
   fail "unexpected doctor json: $doctor_json"
 pass "omarchy-voice doctor --json reports missing voice model with zero config"
 
+# The first start sets up the recommended voice in the background, once, or says why it can't
+first_bin="$TMP_ROOT/first-bin"
+mkdir -p "$first_bin" "$HOME/.local/state/omarchy/agent-local"
+export FIRST_LOG="$TMP_ROOT/first-log" FIRST_RELEASE="$TMP_ROOT/first-release"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$FIRST_LOG"\n' >"$first_bin/omarchy-notification-send"
+cat >"$first_bin/omarchy-models" <<'SH'
+#!/bin/bash
+echo "models $*" >>"$FIRST_LOG"
+for (( i = 0; i < 200; i++ )); do
+  [[ -e $FIRST_RELEASE ]] && exit 0
+  sleep 0.05
+done
+exit 1
+SH
+printf '#!/bin/bash\necho "{}"\n' >"$first_bin/omarchy-local-ai"
+cat >"$first_bin/omarchy-voice" <<SH
+#!/bin/bash
+[[ \$* == "doctor --json" && -n \${FIRST_DOCTOR:-} ]] || exec "$ROOT/bin/omarchy-voice" "\$@"
+echo "\$FIRST_DOCTOR"
+SH
+printf '#!/bin/bash\n' | tee "$first_bin/pw-record" >"$first_bin/pw-play"
+first_status() {
+  printf '{"models":{"stub":{"kind":"voice","endpoint":"http://127.0.0.1:11435/v1",%s},"brain":{"kind":"text","unit":"active","endpoint":"http://127.0.0.1:11437/v1"}}}\n' "$1" \
+    >"$HOME/.local/state/omarchy/agent-local/status.json"
+}
+cat >"$first_bin/agent_local.py" <<'PY'
+import os
+from types import SimpleNamespace
+class LocalError(Exception): pass
+def load_catalog():
+  return SimpleNamespace(recipes={"stub": {"runtime": "stub", "download_gib": 1}}, runtimes={"stub": {}})
+def machine_profile(): return {}
+def recipe_installed(_recipe): return False
+def resolve_best(*_args, **_kwargs):
+  if os.environ.get("FIRST_UNSUPPORTED"): raise LocalError("No recommended recipe fits this machine: stub: needs 10 GiB RAM")
+  return ("stub",)
+PY
+chmod +x "$first_bin"/omarchy-* "$first_bin"/pw-*
+# A setup cut off by a reboot leaves this row behind, and must not block another try
+printf '%s\n' '{"models":{"stub":{"kind":"voice","unit":"installing","install":{"phase":"downloading"}}}}' \
+  >"$HOME/.local/state/omarchy/agent-local/status.json"
+first_start() {
+  OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PATH="$first_bin:$PATH" "$ROOT/bin/omarchy-voice" toggle >/dev/null 2>&1
+}
+first_log_has() {
+  local i
+  for (( i = 0; i < 100; i++ )); do
+    grep -Fq -- "$1" "$FIRST_LOG" 2>/dev/null && return 0
+    sleep 0.05
+  done
+  return 1
+}
+
+FIRST_UNSUPPORTED=1 first_start && fail "Voice started without a voice model"
+first_log_has "$(jq -r '."voice.machineUnsupported"' "$ROOT/default/i18n/en/cli.json")" && first_log_has "--body-text Needs 10 GiB RAM" ||
+  fail "an unsupported machine was not told why" "$(cat "$FIRST_LOG" 2>/dev/null)"
+! grep -q '^models' "$FIRST_LOG" || fail "an unsupported machine tried to install a voice"
+
+: >"$FIRST_LOG"
+first_start && fail "Voice started before its model was installed"
+first_log_has "models use best voice --language en" || fail "the first start did not set up a voice" "$(cat "$FIRST_LOG")"
+first_start && fail "Voice started while its model was still installing"
+# The first installer holds the lock until it's released below, so count launches here instead of waiting for a stray one
+second_launches=$(OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PYTHONPATH="$ROOT/default/voice" PATH="$first_bin:$PATH" python3 - <<'PY'
+import subprocess
+from types import SimpleNamespace
+from omarchy_voice import engine
+launches = []
+engine.subprocess = SimpleNamespace(Popen=lambda command, **_: launches.append(command), DEVNULL=subprocess.DEVNULL)
+engine.set_up_first_voice()
+print(len(launches))
+PY
+)
+[[ $second_launches == 0 ]] || fail "a second press started a second setup" "$second_launches"
+first_status '"unit":"active","fits":true'
+touch "$FIRST_RELEASE"
+first_ready=$(jq -r '."voice.ready"' "$ROOT/default/i18n/en/cli.json")
+first_log_has "$first_ready --exec omarchy-voice start" || fail "the finished setup did not offer to start Voice" "$(cat "$FIRST_LOG")"
+
+# Without a brain, Voice can't start yet, so it isn't called ready. A press that arrives as setup ends must not cover that.
+: >"$FIRST_LOG"
+mkdir "$TMP_ROOT/first-xdg"
+XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR='{"ready":false,"speech_ready":true,"brain_ready":false,"voice_model":null}' PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
+  fail "setting up a voice without a brain failed"
+grep -Fq -- "$(jq -r '."voice.brainUnavailable"' "$ROOT/default/i18n/en/cli.json")" "$FIRST_LOG" ||
+  fail "a missing brain was not named after setup" "$(cat "$FIRST_LOG")"
+! grep -Fq -- "$first_ready" "$FIRST_LOG" || fail "Voice was called ready without a brain" "$(cat "$FIRST_LOG")"
+: >"$FIRST_LOG"
+XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PYTHONPATH="$ROOT/default/voice" PATH="$first_bin:$PATH" python3 -c \
+  'from omarchy_voice.voice_setup import notify_installing; notify_installing("en", repeat=True)'
+[[ ! -s $FIRST_LOG ]] || fail "a late press covered the finished setup" "$(cat "$FIRST_LOG")"
+
+# Nor when the installed model has to wait for memory, or readiness can't be checked, and an unwritable record doesn't stop setup
+: >"$FIRST_LOG"
+first_status '"unit":"inactive","fits":false,"fit_reason":"Needs 2 GiB more memory"'
+mkdir -p "$TMP_ROOT/first-blocked/omarchy-voice-setup-notification"
+XDG_RUNTIME_DIR="$TMP_ROOT/first-blocked" PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
+  fail "setup stopped without a notification record"
+grep -Fq "Needs 2 GiB more memory" "$FIRST_LOG" || fail "a model waiting for memory was not explained" "$(cat "$FIRST_LOG")"
+XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR=broken PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
+  fail "setup failed when readiness could not be checked"
+! grep -Fq -- "$first_ready" "$FIRST_LOG" || fail "Voice was called ready when it could not start" "$(cat "$FIRST_LOG")"
+rm "$HOME/.local/state/omarchy/agent-local/status.json"
+pass "the first Voice start installs the recommended voice once, or says why the machine can't run one"
+
 mkdir -p "$HOME/.local/state/omarchy/agent-local"
 printf '{"models":{"parakeet-kokoro-voice":{"kind":"voice","unit":"active","endpoint":"http://127.0.0.1:11435/v1"},"qwen4-35b":{"kind":"text","unit":"active","endpoint":"http://127.0.0.1:11437/v1"}}}\n' \
   >"$HOME/.local/state/omarchy/agent-local/status.json"
@@ -2913,7 +3165,7 @@ if "$ROOT/bin/omarchy-voice" language xx; then
   fail "Voice accepted an unknown language"
 fi
 "$ROOT/bin/omarchy-voice" language auto
-pass "Omarchy Voice follows the desktop language with an English fallback and saves an explicit override"
+pass "Omavoice follows the desktop language with an English fallback and saves an explicit override"
 
 [[ $("$ROOT/bin/omarchy-voice" brain) == local ]] || fail "Voice does not default to best local"
 "$ROOT/bin/omarchy-voice" brain agent claude haiku

@@ -1,7 +1,6 @@
 {
   "Activity": "النشاط",
   "Agent": "الوكيل",
-  "Agent dialogue": "حوار الوكيل",
   "Agents": "الوكلاء",
   "Amap": "Amap",
   "Apps": "التطبيقات",
@@ -112,6 +111,7 @@
   "Next workspace": "مساحة العمل التالية",
   "Obsidian": "Obsidian",
   "Omarchy menu": "قائمة Omarchy",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "فتح سجل الإشعارات",
   "Passwords": "كلمات المرور",
