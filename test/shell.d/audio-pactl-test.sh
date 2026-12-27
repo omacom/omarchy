@@ -564,3 +564,48 @@ grep -qxF 'Speakers now play through the tuning.' "$tuning_work/out" ||
 [[ $(cat "$tuning_state/get-ticks") == "2" ]] ||
   fail 'audio-tuning stops polling once recovered tuning default is saved' "$(cat "$tuning_state/get-ticks")"
 pass 'audio-tuning recovers when WirePlumber reloads the raw speaker sink from default-nodes'
+
+# --- omarchy-brightness-keyboard-mute ---
+
+led_work="$work/micmute-leds"
+led_calls="$work/brightnessctl-calls"
+mkdir -p "$led_work/bin" "$led_work/leds"
+cat >"$led_work/bin/brightnessctl" <<'SH'
+#!/bin/bash
+printf 'brightnessctl %s\n' "$*" >>"$LED_CALLS"
+SH
+chmod +x "$led_work/bin/brightnessctl"
+
+# No mic-mute LED node: exits cleanly without calling brightnessctl.
+: >"$led_calls"
+PATH="$led_work/bin:$PATH" LED_CALLS="$led_calls" OMARCHY_LEDS_DIR="$led_work/leds" \
+  "$ROOT/bin/omarchy-brightness-keyboard-mute" on ||
+  fail 'keyboard-mute exits cleanly with no mic-mute LED'
+[[ ! -s $led_calls ]] ||
+  fail 'keyboard-mute skips brightnessctl when no mic-mute LED exists' "$(cat "$led_calls")"
+
+# DT/GPIO mic-mute LEDs such as orange:micmute (ASUS Zenbook A14/A16) are discovered.
+mkdir -p "$led_work/leds/orange:micmute" "$led_work/leds/white:indicator"
+: >"$led_work/leds/orange:micmute/brightness"
+: >"$led_work/leds/white:indicator/brightness"
+: >"$led_calls"
+PATH="$led_work/bin:$PATH" LED_CALLS="$led_calls" OMARCHY_LEDS_DIR="$led_work/leds" \
+  "$ROOT/bin/omarchy-brightness-keyboard-mute" on ||
+  fail 'keyboard-mute turns on orange:micmute'
+PATH="$led_work/bin:$PATH" LED_CALLS="$led_calls" OMARCHY_LEDS_DIR="$led_work/leds" \
+  "$ROOT/bin/omarchy-brightness-keyboard-mute" off ||
+  fail 'keyboard-mute turns off orange:micmute'
+grep -qx 'brightnessctl --device=orange:micmute set 1' "$led_calls" &&
+  grep -qx 'brightnessctl --device=orange:micmute set 0' "$led_calls" ||
+  fail 'keyboard-mute drives orange:micmute when platform::micmute is absent' "$(cat "$led_calls")"
+
+# platform::micmute takes precedence when both nodes exist.
+mkdir -p "$led_work/leds/platform::micmute"
+: >"$led_work/leds/platform::micmute/brightness"
+: >"$led_calls"
+PATH="$led_work/bin:$PATH" LED_CALLS="$led_calls" OMARCHY_LEDS_DIR="$led_work/leds" \
+  "$ROOT/bin/omarchy-brightness-keyboard-mute" on ||
+  fail 'keyboard-mute turns on platform::micmute'
+grep -qx 'brightnessctl --device=platform::micmute set 1' "$led_calls" ||
+  fail 'keyboard-mute prefers platform::micmute over other *:micmute nodes' "$(cat "$led_calls")"
+pass 'keyboard-mute drives platform::micmute and falls back to *:micmute LEDs'

@@ -1,14 +1,39 @@
 #!/bin/bash
 
-# omarchy:summary=Set the mic-mute indicator LED on laptops that expose a platform::micmute LED node.
+# omarchy:summary=Set the mic-mute indicator LED on laptops that expose one.
 # omarchy:args=<on|off>
 
-if [[ -e /sys/class/leds/platform::micmute/brightness ]]; then
+leds_dir="${OMARCHY_LEDS_DIR:-/sys/class/leds}"
+
+find_micmute_led() {
+  local candidate
+
+  if [[ -e $leds_dir/platform::micmute/brightness ]]; then
+    printf 'platform::micmute\n'
+    return 0
+  fi
+
+  for candidate in "$leds_dir"/*:micmute/brightness; do
+    if [[ -e $candidate ]]; then
+      basename "$(dirname "$candidate")"
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+if device=$(find_micmute_led); then
+  if (( $# != 1 )); then
+    echo "Usage: $(basename "$0") <on|off>" >&2
+    exit 1
+  fi
+
   case "$1" in
     on)  value=1 ;;
     off) value=0 ;;
     *)   echo "Usage: $(basename "$0") <on|off>" >&2; exit 1 ;;
   esac
 
-  brightnessctl --device="platform::micmute" set "$value" >/dev/null 2>&1 || true
+  brightnessctl --device="$device" set "$value" >/dev/null 2>&1 || true
 fi
