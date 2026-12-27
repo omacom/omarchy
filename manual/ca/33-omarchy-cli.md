@@ -1,10 +1,10 @@
 # L'ordre omarchy
 
-Omarchy se sol controlar amb les dreceres de teclat i el menú d'Omarchy (`Super + Space`). Però tot el que fan també és una ordre que pots escriure al terminal: `omarchy`, la CLI (interfície de línia d'ordres) d'Omarchy. Això és especialment útil per als scripts, per a les teves pròpies dreceres de teclat i quan fas que un agent d'IA treballi amb tu en la personalització o la configuració.
+Omarchy se sol controlar amb les tecles d'accés ràpid i el menú d'Omarchy (`Super + Space`). Però tot el que fan també és una ordre que pots escriure al terminal: `omarchy`, la CLI (interfície de línia d'ordres) d'Omarchy. Això és especialment útil per a scripts, per a les teves pròpies tecles d'accés ràpid i quan fas que un agent d'IA treballi amb tu en la personalització o la configuració.
 
-Pots veure tot el que està disponible executant `omarchy` al terminal.
+Pots veure tot el que hi ha disponible executant `omarchy` al terminal.
 
-És semblant a això:
+Té un aspecte semblant a aquest:
 
 ```
 ~ ❯ omarchy
@@ -62,8 +62,8 @@ Cada ordre també admet `--help`, tant si preguntes per un grup sencer (`omarchy
 
 ### Obrir el menú des del terminal
 
-El menú d'Omarchy també es pot controlar amb scripts, cosa que va molt bé per a les teves pròpies dreceres de teclat. `omarchy menu` l'obre a l'arrel, i pots saltar directament a qualsevol punt de l'arbre anomenant-lo: `omarchy menu summon appearance.theme` va directe al selector de temes, `omarchy menu toggle system` obre el menú del sistema i el torna a tancar si ja està obert, i `omarchy menu close` el tanca.
+El menú d'Omarchy també es pot controlar amb scripts, cosa que va molt bé per a les teves pròpies tecles d'accés ràpid. `omarchy menu` l'obre a l'arrel, i pots anar directament a qualsevol punt de l'arbre indicant-ne el nom: `omarchy menu summon theme` va directe al selector de temes, `omarchy menu toggle system` obre el menú del sistema i el torna a tancar si ja és obert, i `omarchy menu close` el tanca.
 
 ### Diagnòstics
 
-Executa `omarchy debug --no-sudo --print` per imprimir els diagnòstics i escriure `/tmp/omarchy-debug.log` sense que et demani sudo. Consulta [resolució de problemes](50-troubleshooting.md) per a més informació.
+Executa `omarchy debug --no-sudo --print` per imprimir els diagnòstics i escriure `/tmp/omarchy-debug.log` sense que et demani sudo. Consulta [resolució de problemes](50-troubleshooting.md) per saber-ne més.

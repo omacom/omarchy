@@ -1,6 +1,23 @@
 #!/bin/bash
 
 # omarchy:summary=Update AUR packages if any are installed
+# omarchy:args=[--pending]
+
+set -euo pipefail
+
+mode="run"
+while (( $# )); do
+  case "$1" in
+    --pending)
+      mode="pending"
+      shift
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      exit 1
+      ;;
+  esac
+done
 
 # mise exports GOROOT and GOBIN for its own Go. omarchy-upgrade-to-quattro runs
 # this with the system PATH but the caller's environment, so /usr/bin/go would
@@ -9,10 +26,102 @@
 # whichever go is on PATH uses its own root.
 unset GOROOT GOBIN
 
-if pacman -Qem >/dev/null; then
+is_repo_origin() {
+  local validated=$1 packager=$2
+
+  # Locally built AUR packages install via pacman -U with no repo validation.
+  # Synced repository packages record Signature, SHA-256 Sum, or MD5 Sum.
+  if [[ $validated != "None" ]]; then
+    return 0
+  fi
+
+  # Also exclude distro-built packages installed locally without a signature.
+  case "${packager,,}" in
+    "omarchy "*|"omarchy<"*|*@omarchy.org\>|"arch linux"*|*@archlinux.org\>|*@archlinuxarm.org\>)
+      return 0
+      ;;
+  esac
+
+  return 1
+}
+
+err_file=$(mktemp)
+trap 'rm -f "$err_file"' EXIT
+
+pacman_rc=0
+foreign_info=$(COLUMNS=0 LC_ALL=C pacman -Qmi 2>"$err_file") || pacman_rc=$?
+[[ ! -s $err_file ]] || cat "$err_file" >&2
+if (( pacman_rc != 0 )); then
+  if (( pacman_rc == 1 )) && [[ -z $foreign_info ]] && ! grep -qv '^warning:' "$err_file"; then
+    if [[ $mode == "pending" ]]; then
+      exit 1
+    else
+      exit 0
+    fi
+  fi
+  exit "$pacman_rc"
+fi
+
+pkg_name=""
+pkg_packager=""
+pkg_reason=""
+pkg_validated=""
+eligible_explicit=()
+skipped_repo=()
+
+record_foreign_pkg() {
+  [[ -n $pkg_name ]] || return 0
+  if is_repo_origin "$pkg_validated" "$pkg_packager"; then
+    skipped_repo+=("$pkg_name")
+  elif [[ $pkg_reason == "Explicitly installed" ]]; then
+    eligible_explicit+=("$pkg_name")
+  fi
+  pkg_name=""
+  pkg_packager=""
+  pkg_reason=""
+  pkg_validated=""
+}
+
+while IFS= read -r line; do
+  if [[ -z $line ]]; then
+    record_foreign_pkg
+  elif [[ $line =~ ^(Name|Packager|Install\ Reason|Validated\ By)[[:space:]]+:[[:space:]]*(.*)$ ]]; then
+    case "${BASH_REMATCH[1]}" in
+      Name)
+        record_foreign_pkg
+        pkg_name=${BASH_REMATCH[2]}
+        ;;
+      Packager) pkg_packager=${BASH_REMATCH[2]} ;;
+      "Install Reason") pkg_reason=${BASH_REMATCH[2]} ;;
+      "Validated By") pkg_validated=${BASH_REMATCH[2]} ;;
+    esac
+  fi
+done <<<"$foreign_info"
+record_foreign_pkg
+
+if [[ $mode == "pending" ]]; then
+  if (( ${#eligible_explicit[@]} > 0 )); then
+    printf '%s\n' "${eligible_explicit[@]}"
+    exit 0
+  else
+    if (( ${#skipped_repo[@]} > 0 )); then
+      echo -e "\e[33m\n$(omarchy-i18n update.aurSkippedRepo "${skipped_repo[*]}")\e[0m" >&2
+    fi
+    exit 1
+  fi
+fi
+
+skipped_list=""
+if (( ${#skipped_repo[@]} > 0 )); then
+  skipped_list=$(IFS=,; printf '%s' "${skipped_repo[*]}")
+  echo -e "\e[33m\n$(omarchy-i18n update.aurSkippedRepo "${skipped_repo[*]}")\e[0m"
+fi
+
+if (( ${#eligible_explicit[@]} > 0 )); then
   if omarchy-pkg-aur-accessible; then
+    ignore_pkgs="gcc14,gcc14-libs${skipped_list:+,$skipped_list}"
     echo -e "\e[32m\n$(omarchy-i18n update.aur)\e[0m"
-    yay -Sua --noconfirm --cleanafter --ignore gcc14,gcc14-libs || exit 1
+    yay -Sua --noconfirm --cleanafter --ignore "$ignore_pkgs" || exit 1
     echo
   else
     echo -e "\e[31m\n$(omarchy-i18n update.aurUnavailable)\e[0m"
