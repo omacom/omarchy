@@ -17,9 +17,12 @@ if [[ ! -f $BACKGROUND ]]; then
   exit 1
 fi
 
-# A theme switch repoints the background too, so the two take turns on the same
-# lock omarchy-theme-set uses. Without a runtime dir that lock is not a fixed
-# name in /tmp: another local account can plant it and the next open follows it.
+case $(file -b --mime-type "$BACKGROUND") in
+  image/*|video/*) ;;
+  *) echo "Not an image or video file: $BACKGROUND" >&2; exit 1 ;;
+esac
+
+# A theme switch repoints the background too, so the two take turns.
 lock_dir="${XDG_RUNTIME_DIR:-$HOME/.local/state/omarchy}"
 mkdir -p "$lock_dir" || exit 1
 if [[ -z ${XDG_RUNTIME_DIR:-} ]]; then

@@ -58,6 +58,8 @@ Entry points are QML `Item`s. Panel, overlay, and menu entry points expose `open
 
 A third-party replacement bar can render registered widget components, but widgets it hosts receive a service-less entry facade. Allowing the bar to manufacture an own-service facade for an arbitrary widget would also let it retrieve that plugin's live service object. Service-backed third-party widgets therefore retain their full integration only under the trusted built-in bar; a replacement bar may still provide their target-scoped lifecycle and settings operations.
 
+A bar widget with a panel exposes `open()`, `close()`, and `opened`. One whose hardware can be missing also sets `panelAvailable`, as Bluetooth and Power do, so the menu does not offer a panel with nothing in it.
+
 Full schema: [`shell/services/PluginRegistry.qml`](../shell/services/PluginRegistry.qml).
 
 ## Installing a third-party plugin
@@ -142,6 +144,7 @@ or `omarchy.power`. There is no `bar` target.
 | `moveBarWidget <id> <placementJson>`  | move a configured widget        |
 | `setBarWidget <id> <key> <valueJson> <selectorJson>` | set an inline widget option |
 | `listPlugins`                         | JSON of every discovered plugin |
+| `listOpenablePanels`                  | ids of the bar panels `summon` would open now, space separated |
 | `listShellConfig`                     | effective shell.json as JSON    |
 | `debugBarGeometry`                    | bar geometry dump for debugging |
 | `debugBarWidgetSpans`                 | stretches of the bar that hold widgets |
@@ -248,7 +251,7 @@ The shell exposes these tokens to QML via three singletons in
   `Commons.Color.polkit.*`, `Commons.Color.lock.*`, `Commons.Color.imagePicker.*`). Clipboard
   and emojis share `Commons.Color.menu.*`; the `[launcher]` section is consumed
   by the launcher outside shell QML.
-- `Style` — structural tokens (`cornerRadius`), shared interactive
+- `Style` — structural tokens (`cornerRadius`, `cornerRoundingPower`), shared interactive
   state tokens/helpers, spacing (`Style.spacing.*` / `Style.space(px)`),
   the type scale (`Style.font.*`), bar dimensions
   (`Style.bar.sizeHorizontal` / `Style.bar.sizeVertical`), and motion:
@@ -256,7 +259,17 @@ The shell exposes these tokens to QML via three singletons in
 - `Border` — border-spec helpers for QML surfaces. Use with
   `BorderSurface` from `qs.Ui` when a border should honor shell theme
   gradients or per-side widths. `Commons.Color.<section>.border` is only the
-  flat-color fallback for code that cannot render a real border.
+  flat-color fallback for code that cannot render a real border. `fillGradient` on `BorderSurface` and `CornerRectangle` draws a gradient fill such as `Commons.Color.menu.backgroundGradient` in place of `color`; it is null when the theme sets a solid color.
+
+### Corner geometry
+
+`Style.cornerRadius` and `Style.cornerRoundingPower` mirror Hyprland's `decoration:rounding` and `decoration:rounding_power` through the existing style refresh lifecycle. Power 1 gives chamfered corners, power 2 gives circular corners, and higher powers give progressively squarer superellipse corners. Like Hyprland, the effective corner radius is `rounding * rounding_power / 2`, and finite powers outside 1–10 are clamped. Missing or invalid power readings preserve the previous value, initially 2.
+
+Use `CornerRectangle` from `qs.Ui` for theme-shaped fills and simple uniform borders, or `BorderSurface` for shell border specs (including gradients and per-side widths). Both expose `color`, `radius`, and `roundingPower`; `CornerRectangle` also supports `border.color` and `border.width`. Set `radius: Style.cornerRadius` to follow the theme. Circular corners and zero-radius surfaces use native Qt rectangles internally; other powers share path geometry between fills and borders. These components do not add rounded clipping or change input regions.
+
+Both components are `Item`s, not `Rectangle`s. Plugins using Rectangle-only properties such as `gradient`, `topLeftRadius`, `border.pixelAligned`, or `antialiasing` must keep a native `Rectangle` or adapt to the new surface API. Explicitly set `border.width` when using `border.color` on `CornerRectangle` (its default width is 0). A circular or pill-shaped `BorderSurface` must set `roundingPower: 2` to remain circular when the theme changes power.
+
+Intentional circles and pills, such as avatars, slider knobs, and switch tracks, should remain native `Rectangle`s or explicitly set `roundingPower: 2` on a `BorderSurface`.
 
 ### Interactive states
 
@@ -394,14 +407,16 @@ heading       = 20
 display-large = 36
 ```
 
-Recognized override keys: `base-size`, `caption`, `body-small`,
+Recognized override keys: `family`, `file`, `base-size`, `caption`, `body-small`,
 `body`, `subtitle`, `title`, `heading`, `display`, `display-large`,
 `icon-small`, `icon`, `icon-large`.
 
 `base-size` has no upper clamp; the shell only floors it at **1px** to
 avoid nonsensical zero/negative sizes. Per-token overrides aren't clamped
-either. The shell font family is the fontconfig `monospace` alias —
-themes don't set it, the user does via `omarchy font set <name>`.
+either. The shell font family is the fontconfig `monospace` alias, which the
+user sets with `omarchy font set <name>`, unless the theme names another
+with `family`, and `file` for one [in its `fonts/`
+folder](theming.md#a-themes-own-icons-screensaver-and-fonts).
 
 ### Bar size
 

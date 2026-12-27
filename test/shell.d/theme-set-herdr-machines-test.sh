@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 SYNC_TEST=$(mktemp -d)
 trap 'rm -rf "$SYNC_TEST"' EXIT
@@ -18,7 +19,7 @@ pass "Herdr app theme lock stays out of /tmp"
 
 # Every caller waits for the same private lock when no runtime dir is set.
 mkdir -p "$fallback_home/.config/omarchy/themes/lock-test"
-touch "$SYNC_TEST/background.png"
+magick -size 1x1 xc:black "$SYNC_TEST/background.png"
 exec 8>"$fallback_home/.local/state/omarchy/omarchy-theme-set.lock"
 flock 8
 mkdir -p "$fallback_home/.t3/userdata"
@@ -31,7 +32,7 @@ for command in omarchy-theme-set omarchy-theme-bg-set omarchy-theme-set-herdr-ap
   esac
   set +e
   env -u XDG_RUNTIME_DIR HOME="$fallback_home" T3CODE_HOME="$fallback_home/.t3" HERDR_APP_HOME="$fallback_home/.config/herdr-app" \
-    OMARCHY_THEME_OFFLINE=1 PATH="$ROOT/bin:$PATH" \
+    OMARCHY_THEME_OFFLINE=1 OMARCHY_PATH="$ROOT" \
     timeout 0.3 bash "$ROOT/bin/$command" "${arguments[@]}" 8>&- >"$SYNC_TEST/blocked" 2>&1
   status=$?
   set -e

@@ -3,7 +3,6 @@
 # omarchy:summary=Install Hermes Desktop for the default agent; its runtime provides the hermes command
 # omarchy:args=<--check|--now|--retire-mise>
 # omarchy:examples=omarchy install hermes cli --now | omarchy install hermes cli --check
-# omarchy:requires-sudo=true
 
 # There is one Hermes on a machine, and it is the desktop app's. hermes-desktop
 # ships upstream's installer and the release it was built from, and that
@@ -272,7 +271,7 @@ fi
 
 if ! omarchy-pkg-present hermes-desktop; then
   echo "Installing Hermes Desktop..."
-  omarchy-pkg-add hermes-desktop
+  omarchy-pkg-add-curated hermes-desktop
 fi
 
 # An older package's installer has no products stage and cannot set this up.
@@ -378,7 +377,15 @@ if legacy_stub || ! ours || ! hermes_runs; then
     echo "Saving existing Hermes commands in $command_backup"
     mv -- "${existing[@]}" "$command_backup/"
   fi
-  bash "$runtime/scripts/install.sh" --stage products --dir "$runtime" --hermes-home "$HERMES_HOME"
+  # Upstream also succeeds without writing them when its cli.expose_on_path is off.
+  if ! bash "$runtime/scripts/install.sh" --stage products --dir "$runtime" --hermes-home "$HERMES_HOME" || ! ours; then
+    if (( ${#existing[@]} > 0 )); then
+      mv -f -- "$command_backup"/* "$HOME/.local/bin/"
+      rmdir "$command_backup"
+    fi
+    echo "Hermes could not write its commands in ~/.local/bin. Existing commands have been kept." >&2
+    exit 1
+  fi
 fi
 
 refuse_unless_seedable || exit 1
