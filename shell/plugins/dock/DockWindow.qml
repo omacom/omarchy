@@ -36,8 +36,7 @@ PanelWindow {
     }
     return null
   }
-  // A workspace reply can recreate the monitor after the monitor query skipped it.
-  onMonitorChanged: if (monitor && !monitor.activeWorkspace) Hyprland.refreshMonitors()
+  onMonitorChanged: if (DockModel.needsMonitorRefresh(monitor)) Hyprland.refreshMonitors()
   readonly property var workspace: monitor ? monitor.activeWorkspace : null
   readonly property int workspaceId: workspace ? workspace.id : -1
   // The most fullscreen window on the workspace, as Hyprland counts it: 1 is

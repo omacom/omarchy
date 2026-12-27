@@ -167,19 +167,12 @@ assertDeepEqual(
 )
 assertDeepEqual(dock.realScreens(null), [], 'dock handles missing screen lists')
 
+assert(!dock.needsMonitorRefresh(null), 'there is no monitor to refresh before the output returns')
+assert(!dock.needsMonitorRefresh({ activeWorkspace: { id: 1 } }), 'a populated monitor needs no refresh')
+assert(dock.needsMonitorRefresh({ activeWorkspace: null }), 'a recreated monitor needs its active workspace')
+
 const fs = require('fs')
 const vm = require('vm')
-const dockWindow = fs.readFileSync(path.join(root, 'shell/plugins/dock/DockWindow.qml'), 'utf8')
-const monitorChanged = dockWindow.match(/onMonitorChanged: (.*)/)?.[1] || ''
-let refreshes = 0
-const Hyprland = { refreshMonitors() { refreshes++ } }
-for (const monitor of [null, { activeWorkspace: { id: 1 } }]) {
-  vm.runInNewContext(monitorChanged, { monitor, Hyprland })
-}
-assertEqual(refreshes, 0, 'the dock leaves absent and fully populated monitors alone')
-vm.runInNewContext(monitorChanged, { monitor: { activeWorkspace: null }, Hyprland })
-assertEqual(refreshes, 1, 'the dock asks for the active workspace on a monitor recreated by a workspace reply')
-
 const dockQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/Dock.qml'), 'utf8')
 const bringForwardFn = dockQml.match(/function bringForward\(window\) \{[\s\S]*?\n  \}/)[0]
 const dispatches = []

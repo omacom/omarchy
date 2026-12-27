@@ -297,6 +297,11 @@ function realScreens(screens) {
   return result
 }
 
+// A workspace reply can recreate the monitor after the monitor query skipped it.
+function needsMonitorRefresh(monitor) {
+  return !!monitor && !monitor.activeWorkspace
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
@@ -320,6 +325,7 @@ if (typeof module !== "undefined") {
     pickWindow: pickWindow,
     pickClickWindow: pickClickWindow,
     isRealScreen: isRealScreen,
-    realScreens: realScreens
+    realScreens: realScreens,
+    needsMonitorRefresh: needsMonitorRefresh
   }
 }
