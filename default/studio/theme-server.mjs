@@ -317,19 +317,34 @@ function setValue(slug, mode, name, value) {
   fs.writeFileSync(file, edited);
 }
 
+// Dropping a mode's last picture can uncover a shared variant. Keep its
+// name free so another wallpaper cannot inherit or overwrite that artwork.
+function wallpaperNames(dir) {
+  const folders = ['', 'light', 'dark'].filter(sub => isContainedDir(dir, sub)).map(sub => path.join(dir, sub));
+  const all = folders.flatMap(folder => listImages(folder).map(image => image.name));
+  const reserved = new Set(folders.flatMap(folder => listImages(folder, true).map(({ name }) => name.split('@')[0])));
+  for (const name of all) reserved.delete(stem(name));
+  return { folders, all, reserved };
+}
+
 // Backgrounds are shown in name order, so their numbers are their order. A mode's
 // own replaces the shared one of its name, so a name changes in every folder at once.
 function orderWallpapers(slug, names) {
   const dir = wallpaperDir(slug, true);
-  const folders = ['', 'light', 'dark'].filter(sub => isContainedDir(dir, sub)).map(sub => path.join(dir, sub));
-  const all = folders.flatMap(folder => listImages(folder).map(image => image.name));
-  const numbered = (name, i) => `${String(i).padStart(String(names.length).length, '0')}-${baseName(name)}`;
-  const renamed = new Map(names.map((name, i) => [path.basename(name), numbered(name, i + 1)]));
+  const { folders, all, reserved } = wallpaperNames(dir);
+  const width = String(names.length + reserved.size).length;
+  let number = 0;
+  function numbered(name) {
+    let next;
+    do next = `${String(++number).padStart(width, '0')}-${baseName(name)}`; while (reserved.has(stem(next)));
+    return next;
+  }
+  const renamed = new Map(names.map(name => [path.basename(name), numbered(name)]));
   // One only the other mode shows keeps its name, unless that is now taken.
   const taken = new Set([...renamed.values()].map(stem));
   for (const name of all.filter(other => !renamed.has(other))) {
     let next = name;
-    for (let i = names.length + 1; taken.has(stem(next)); i++) next = numbered(name, i);
+    while (taken.has(stem(next))) next = numbered(name);
     taken.add(stem(next));
     renamed.set(name, next);
   }
@@ -405,9 +420,10 @@ function changeWallpaper(slug, mode, action, name) {
   if (action === 'pick') {
     // With a light and a dark mode, it is picked for the one shown.
     const folder = Object.keys(readTheme(slug).modes).length > 1 ? mode : '';
+    const { reserved } = wallpaperNames(wallpaperDir(slug, true));
     const used = new Set(picked.map(item => path.basename(item)));
     let i = picked.length + 1;
-    while (used.has(`${i}-${baseName(name)}`)) i++;
+    while (used.has(`${i}-${baseName(name)}`) || reserved.has(`${i}-${stem(baseName(name))}`)) i++;
     const added = path.join(folder, `${i}-${baseName(name)}`);
     const file = path.join(wallpaperDir(slug, true), added);
     if (fs.existsSync(wallpaperDir(slug, true)) && !isContainedDir(path.join(THEMES_DIR, slug), 'backgrounds')) throw new Error('backgrounds/ is a link to another folder');

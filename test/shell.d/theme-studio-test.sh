@@ -341,6 +341,13 @@ blur = true
   const restored = (await wallpaper('pick', coast.name)).json().name;
   assert.equal(fs.readFileSync(path.join(backgrounds, 'light/intros', path.parse(restored).name + '.mp4'), 'utf8'), 'dawn');
 
+  restart(['light/1-dune.jpg', '1-dune@wide.png', 'light/1-dune@wide.png', '2-dune.jpg', '2-dune@wide.png']);
+  assert.equal((await wallpaper('drop', 'light/1-dune.jpg')).status, 200);
+  const dune = (await fullTheme()).modes.light.wallpapers[0].name;
+  assert.equal(fs.readFileSync(path.join(backgrounds, path.parse(dune).name + '@wide.png'), 'utf8'), '2-dune@wide.png');
+  assert.equal(fs.readFileSync(path.join(dropped, 'dune@wide.png'), 'utf8'), 'light/1-dune@wide.png');
+  assert.equal(fs.readFileSync(path.join(backgrounds, '1-dune@wide.png'), 'utf8'), '1-dune@wide.png');
+
   restart(['light/1-shore.jpg', 'light/2-shore.jpg']);
   fs.mkdirSync(path.join(backgrounds, 'intros'));
   for (const name of ['1-shore', '2-shore']) fs.writeFileSync(intro(name), name);
