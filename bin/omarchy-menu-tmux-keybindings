@@ -160,7 +160,8 @@ output_keybindings() {
   cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy"
   read -r hash _ < <(
     {
-      printf 'v3\0%s\0%s\0' "${VISUAL:-}" "${EDITOR:-}"
+      # tmux falls back to EDITOR only when VISUAL is unset.
+      printf 'v4\0%s\0%s\0' "${VISUAL+VISUAL=$VISUAL}" "${EDITOR:-}"
       tmux -V 2>/dev/null
       cat "$config_file"
     } | sha256sum

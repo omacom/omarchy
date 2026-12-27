@@ -29,6 +29,8 @@ rows=$(env -u VISUAL EDITOR=nano "$menu" -p --config "$home/tmux.conf")
 [[ $rows == *'COPY MODE + e'* ]] || fail "non-vi editor selects emacs" "$rows"
 rows=$(env -u VISUAL EDITOR=vi "$menu" -p --config "$home/tmux.conf")
 [[ $rows == *'COPY MODE + v'* ]] || fail "a changed editor invalidates the cached copy table" "$rows"
+rows=$(VISUAL= EDITOR=vi "$menu" -p --config "$home/tmux.conf")
+[[ $rows == *'COPY MODE + e'* ]] || fail "an empty VISUAL overrides EDITOR even with a cached vi table" "$rows"
 echo 'bind -T mode-keys a display-message hello' >>"$home/tmux.conf"
 rows=$(VISUAL=vi EDITOR=nano "$menu" -p --config "$home/tmux.conf")
 [[ $rows == *'COPY MODE + v'* ]] || fail "a custom table cannot change the active copy mode" "$rows"
