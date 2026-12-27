@@ -34,6 +34,9 @@ const waitForRefresh = async (want) => {
 fs.writeFileSync(path.join(dir, 'temporary'), '{}')
 fs.renameSync(path.join(dir, 'temporary'), path.join(dir, 'omarchy.json'))
 await waitForRefresh(1)
+// A duplicate refresh would land within the plugin's debounce window after
+// the first; give it that long to appear before asserting exactly one.
+await new Promise(resolve => setTimeout(resolve, 600))
 assert.equal(refreshes, 1, 'atomic replacement triggers one debounced local refresh')
 cleanup()
 fs.writeFileSync(path.join(dir, 'omarchy.json'), '{}')
@@ -141,3 +144,13 @@ rc=$?
 chmod 755 "$ro_config"
 (( rc == 0 )) || fail "theme sync skips a read-only config directory without failing"
 pass "theme sync skips a read-only config directory without failing"
+
+# A cli.json symlink into a missing directory (dotfiles repo not checked
+# out yet) cannot be resolved; skipping it must not fail the sync or the
+# calling migration, whose retry could never create that directory.
+rm -f "$OPENCODE_CONFIG_DIR/cli.json"
+ln -s "$test_dir/not-checked-out/cli.json" "$OPENCODE_CONFIG_DIR/cli.json"
+bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
+[[ -L $OPENCODE_CONFIG_DIR/cli.json && ! -e $test_dir/not-checked-out/cli.json ]] ||
+  fail "theme sync skips a cli.json link into a missing directory" "$(readlink "$OPENCODE_CONFIG_DIR/cli.json")"
+pass "theme sync skips a cli.json link into a missing directory without failing"
