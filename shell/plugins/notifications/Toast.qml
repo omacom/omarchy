@@ -246,6 +246,7 @@ Item {
   // inset by those exact widths.
   BorderSurface {
     id: plate
+    shadowSection: "notifications"
     width: body.width
     height: body.height
     radius: Style.cornerRadius
@@ -368,7 +369,7 @@ Item {
         readonly property bool photo: best !== "" && best === sent
         readonly property bool mono: !photo && Icons.isSymbolic(best)
 
-        Rectangle {
+        CornerRectangle {
           anchors.fill: parent
           visible: thumb.lettered
           radius: Style.cornerRadius
@@ -428,7 +429,7 @@ Item {
           }
         }
 
-        Rectangle {
+        CornerRectangle {
           id: mask
           anchors.fill: parent
           visible: false

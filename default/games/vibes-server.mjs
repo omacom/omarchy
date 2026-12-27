@@ -496,7 +496,7 @@ await startStudio({
   env: { OMARCHY_GAME_VIBES_STUDIO: '1' },
   page: path.join(OMARCHY_PATH, 'default', 'games', 'vibes-studio.html'),
   root: VIBES_DIR,
-  mainFile: 'index.html',
+  mainFiles: ['index.html'],
   // Agents copy template.html (a playable Dodge) before turning it into the real game.
   deferNew: true,
   list: listGames,
