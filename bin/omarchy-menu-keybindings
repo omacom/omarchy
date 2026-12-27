@@ -634,7 +634,7 @@ prioritize_entries() {
     if (match(line, /group/))  prio = 94
     if (match(line, /Scroll active workspace/))  prio = 95
     if (match(line, /Cycle to/))  prio = 96
-    if (match(line, /Reveal active/))  prio = 97
+    if (match(line, /Reveal active|Send active window to bottom/))  prio = 97
     if (match(line, /Apple Display/))  prio = 98
     if (match(line, /XF86/))  prio = 99
     if (match(line, /Tmux keybindings/)) prio = 100
