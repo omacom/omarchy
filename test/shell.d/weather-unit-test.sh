@@ -83,6 +83,35 @@ JS
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+tmp="$test_tmp/bin"
+mkdir "$tmp"
+printf '#!/bin/bash\necho London\n' >"$tmp/omarchy-weather-location"
+cat >"$tmp/curl" <<'STUB'
+#!/bin/bash
+printf '%s' "$REPORT"
+exit "${CURL_STATUS:-0}"
+STUB
+chmod +x "$tmp/"*
+weather_status() {
+  PATH="$tmp:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-weather-status"
+}
+
+if REPORT='+14|NW' CURL_STATUS=28 weather_status >/dev/null; then
+  fail "a timed-out weather request cannot supply a reading"
+fi
+pass "weather status rejects partial transfers"
+
+for report in 'Unknown location' '+12°C|' '|3km/h' '1|2|3' '+12°C|3km/h|' $'1\n2|NW' $'12|N\rW' $'12|N\tW' '   |NW' '12|  '; do
+  if REPORT=$report weather_status >/dev/null; then
+    fail "weather status accepts a malformed reading" "$report"
+  fi
+done
+pass "weather status rejects malformed readings"
+
+actual=$(REPORT=$'+12°C|3km/h\r\n' weather_status)
+[[ $actual == *London*12°C*3km/h* && $actual != *$'\r'* ]] || fail "weather status formats CRLF readings" "$actual"
+pass "weather status accepts CRLF readings"
+
 weather_location() {
   HOME="$test_tmp" "$ROOT/bin/omarchy-weather-location" "$@"
 }
@@ -117,31 +146,12 @@ if weather_location --set "" "34.02577,-118.7804" 2>/dev/null; then
 fi
 pass "weather location rejects an empty name even when coordinates follow"
 
-tmp="$test_tmp/bin"
-mkdir "$tmp"
-printf '#!/bin/bash\necho London\n' >"$tmp/omarchy-weather-location"
-cat >"$tmp/curl" <<'STUB'
-#!/bin/bash
-printf '%s' "$REPORT"
-exit "${CURL_STATUS:-0}"
-STUB
-chmod +x "$tmp/"*
-weather_status() {
-  PATH="$tmp:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-weather-status"
-}
-
-if REPORT='+14|NW' CURL_STATUS=28 weather_status >/dev/null; then
-  fail "a timed-out weather request cannot supply a reading"
-fi
-pass "weather status rejects partial transfers"
-
-for report in 'Unknown location' '+12°C|' '|3km/h' '1|2|3' '+12°C|3km/h|' $'1\n2|NW' $'12|N\rW' $'12|N\tW' '   |NW' '12|  '; do
-  if REPORT=$report weather_status >/dev/null; then
-    fail "weather status accepts a malformed reading" "$report"
-  fi
+for help_arg in -h --help; do
+  status=0
+  weather_location "$help_arg" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?
+  (( status == 0 )) || fail "weather location $help_arg exits 0" "exit $status"
+  [[ $(<"$test_tmp/out") == "Usage: omarchy-weather-location [--set <name> [lat,lon] [--country <code>]|--clear]" ]] ||
+    fail "weather location $help_arg prints usage to stdout" "$(<"$test_tmp/out")"
+  [[ ! -s $test_tmp/err ]] || fail "weather location $help_arg writes nothing to stderr" "$(<"$test_tmp/err")"
 done
-pass "weather status rejects malformed readings"
-
-actual=$(REPORT=$'+12°C|3km/h\r\n' weather_status)
-[[ $actual == *London*12°C*3km/h* && $actual != *$'\r'* ]] || fail "weather status formats CRLF readings" "$actual"
-pass "weather status accepts CRLF readings"
+pass "weather location prints usage to stdout and exits 0 for -h and --help"
