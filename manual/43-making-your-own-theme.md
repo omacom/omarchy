@@ -26,7 +26,7 @@ If you're making a light mode theme, set `mode = "light"` at the top of your `co
 
 ### Boot and login screens
 
-The screen that asks for the drive password at boot, and the login screen, draw the Omarchy logo in your theme's `accent` color on its `background`, with the password field in its `foreground` and `red` for a wrong password. There's nothing extra to ship for them, and a theme's `unlock.png` or `preview-unlock.png` isn't used. On Apple Silicon Macs, the drive password screen keeps Omarchy's default look whatever the theme.
+The screen that asks for the drive password at boot, and the login screen, draw the Omarchy logo in your theme's `accent` color on its `background`, with the password field in its `foreground` and `red` for a wrong password. There's nothing extra to ship for them, but a theme can: a `splash/unlock.png` takes the logo's place, and a `splash/shutdown.png` the shutdown screen's icon. Draw them as pixel art of up to 320 by 200 pixels and 16 colors. Bigger ones are shrunk to that. An `unlock.png` or `preview-unlock.png` beside `colors.toml` isn't used. On Apple Silicon Macs, the drive password screen keeps Omarchy's default look whatever the theme.
 
 ### Startup sound
 
