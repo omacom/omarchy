@@ -29,9 +29,8 @@ while (($#)); do
 done
 
 OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
-USER_STATE_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
-STATE_DIR="${OMARCHY_MIGRATIONS_STATE_DIR:-${OMARCHY_MIGRATION_STATE:-$USER_STATE_ROOT/migrations}}"
-EPOCH_FILE="${OMARCHY_MIGRATIONS_EPOCH_FILE:-${STATE_DIR%/}.epoch}"
+STATE_DIR="${OMARCHY_MIGRATIONS_STATE_DIR:-${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}}"
+BASELINE_FILE="${OMARCHY_MIGRATIONS_BASELINE_FILE:-${STATE_DIR%/}.baseline}"
 SYSTEM_STATE_DIR="${OMARCHY_MIGRATIONS_SYSTEM_STATE_DIR:-/var/lib/omarchy/migrations}"
 MIGRATIONS_DIR="$OMARCHY_PATH/migrations"
 
@@ -47,36 +46,40 @@ log_error() {
   printf '[omarchy-migrate] error: %s\n' "$*" >&2
 }
 
-read_migration_epoch() {
-  [[ -f $EPOCH_FILE ]] || return 1
+declare -A BASELINE_APPLIED=()
 
-  local raw trimmed
-  if ! raw=$(<"$EPOCH_FILE"); then
-    log_warn "unable to read migration epoch file '$EPOCH_FILE'; ignoring epoch"
-    return 1
-  fi
+load_migration_baseline() {
+  [[ -f $BASELINE_FILE ]] || return 0
 
-  trimmed="${raw#"${raw%%[![:space:]]*}"}"
-  trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
-
-  if [[ $trimmed =~ ^[0-9]{1,18}$ ]]; then
-    printf '%d\n' "$((10#$trimmed))"
+  if [[ ! -r $BASELINE_FILE ]]; then
+    log_warn "unable to read migration baseline file '$BASELINE_FILE'; ignoring baseline"
     return 0
   fi
 
-  log_warn "invalid migration epoch in '$EPOCH_FILE' (${trimmed:-empty}); ignoring epoch"
-  return 1
+  local line trimmed invalid=0
+  while IFS= read -r line || [[ -n $line ]]; do
+    trimmed="${line#"${line%%[![:space:]]*}"}"
+    trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+    [[ -z $trimmed || $trimmed == \#* ]] && continue
+
+    if [[ $trimmed == */* || $trimmed != *.sh ]]; then
+      (( ++invalid ))
+      continue
+    fi
+
+    BASELINE_APPLIED["$trimmed"]=1
+  done <"$BASELINE_FILE"
+
+  if (( invalid > 0 )); then
+    log_warn "ignored $invalid invalid entry(ies) in migration baseline '$BASELINE_FILE'"
+  fi
 }
 
-MIGRATION_EPOCH=""
-if parsed_epoch=$(read_migration_epoch); then
-  MIGRATION_EPOCH=$parsed_epoch
-fi
+load_migration_baseline
 
-is_epoch_applied() {
+is_baseline_applied() {
   local name="$1"
-  [[ -n $MIGRATION_EPOCH && $name =~ ^([0-9]{1,18})\.sh$ ]] || return 1
-  (( 10#${BASH_REMATCH[1]} <= MIGRATION_EPOCH ))
+  [[ -n ${BASELINE_APPLIED[$name]+x} ]]
 }
 
 migration_is_system_scoped() {
@@ -132,7 +135,7 @@ pending_migrations() {
 
   while IFS=$'\t' read -r name file marker; do
     [[ -n $name ]] || continue
-    if [[ -f $marker ]] || is_epoch_applied "$name" || is_system_applied "$name" "$file"; then
+    if [[ -f $marker ]] || is_baseline_applied "$name" || is_system_applied "$name" "$file"; then
       continue
     fi
     printf '%s\n' "$name"
@@ -177,7 +180,7 @@ mkdir -p "$STATE_DIR"
 [[ -d $MIGRATIONS_DIR ]] || exit 0
 
 deferred=0
-epoch_skipped=0
+baseline_skipped=0
 while IFS=$'\t' read -r name file marker <&3; do
   [[ -n $name ]] || continue
 
@@ -185,8 +188,8 @@ while IFS=$'\t' read -r name file marker <&3; do
     continue
   fi
 
-  if is_epoch_applied "$name"; then
-    (( ++epoch_skipped ))
+  if is_baseline_applied "$name"; then
+    (( ++baseline_skipped ))
     continue
   fi
 
@@ -222,8 +225,8 @@ while IFS=$'\t' read -r name file marker <&3; do
   fi
 done 3< <(migration_entries)
 
-if (( epoch_skipped > 0 )); then
-  log_info "skipped $epoch_skipped migration(s) at or before epoch $MIGRATION_EPOCH"
+if (( baseline_skipped > 0 )); then
+  log_info "skipped $baseline_skipped migration(s) recorded in baseline ($BASELINE_FILE)"
 fi
 
 # Clear a login-time notification the user left sitting there and then resolved

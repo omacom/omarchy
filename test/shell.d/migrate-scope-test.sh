@@ -203,78 +203,112 @@ grep -Fxq -- "true" "$sudo_log" || fail "omarchy-migrate did not re-authenticate
 grep -Fxq "ran-migration" "$sudo_calls" || fail "omarchy-migrate did not run pending migration after re-auth" "$(cat "$sudo_calls")"
 pass "omarchy-migrate re-authenticates before pending migrations when update sudo expired"
 
-# Epoch high-water mark: numeric migrations <= epoch are treated as applied
-# without individual marker files, while legacy markers continue to coexist.
-epoch_root="$test_tmp/epoch-omarchy"
-epoch_home="$test_tmp/epoch-home"
-epoch_state="$test_tmp/epoch-custom-state/migrations"
-epoch_calls="$test_tmp/epoch-calls"
-mkdir -p "$epoch_root/migrations" "$epoch_home" "$epoch_state"
+# Setting XDG_STATE_HOME must not strand existing markers or split fresh-install
+# baselines under $HOME/.local/state/omarchy/migrations.
+xdg_root="$test_tmp/xdg-omarchy"
+xdg_home="$test_tmp/xdg-home"
+xdg_alt="$test_tmp/xdg-alt-state"
+xdg_calls="$test_tmp/xdg-calls"
+mkdir -p "$xdg_root/migrations" "$xdg_home/.local/state/omarchy/migrations" "$xdg_alt"
 
-for ts in 1000 2000 3000 4000; do
-  cat >"$epoch_root/migrations/$ts.sh" <<SH
+cat >"$xdg_root/migrations/1000.sh" <<'SH'
+echo xdg-1000 >>"$TEST_CALLS"
+SH
+cat >"$xdg_root/migrations/2000.sh" <<'SH'
+echo xdg-2000 >>"$TEST_CALLS"
+SH
+touch "$xdg_home/.local/state/omarchy/migrations/1000.sh"
+printf '2000.sh\n' >"$xdg_home/.local/state/omarchy/migrations.baseline"
+
+if XDG_STATE_HOME="$xdg_alt" TEST_CALLS="$xdg_calls" \
+  run_migrate "$xdg_home" "$xdg_root" --pending >"$test_tmp/xdg-pending.out" 2>"$test_tmp/xdg-pending.err"; then
+  fail "XDG_STATE_HOME must not hide existing markers or baseline under ~/.local/state/omarchy" "$(cat "$test_tmp/xdg-pending.out")"
+fi
+XDG_STATE_HOME="$xdg_alt" TEST_CALLS="$xdg_calls" \
+  run_migrate "$xdg_home" "$xdg_root" >"$test_tmp/xdg-run.out" 2>"$test_tmp/xdg-run.err"
+[[ ! -s $xdg_calls ]] || fail "XDG_STATE_HOME must not re-run migrations already recorded in ~/.local/state/omarchy" "$(cat "$xdg_calls")"
+[[ ! -e $xdg_alt/omarchy ]] || fail "omarchy-migrate must not create state under XDG_STATE_HOME by default"
+pass "migration runner keeps default state under ~/.local/state/omarchy even when XDG_STATE_HOME is set"
+
+# Baseline manifest: exact filenames in migrations.baseline are treated as
+# applied without individual marker files, legacy markers coexist, and
+# later-shipped migrations with older timestamps (e.g. parallel branches /
+# backports) are never hidden.
+baseline_root="$test_tmp/baseline-omarchy"
+baseline_home="$test_tmp/baseline-home"
+baseline_state="$test_tmp/baseline-custom-state/migrations"
+baseline_calls="$test_tmp/baseline-calls"
+mkdir -p "$baseline_root/migrations" "$baseline_home" "$baseline_state"
+
+for ts in 1000 1900 2000 3000 4000; do
+  cat >"$baseline_root/migrations/$ts.sh" <<SH
 echo $ts >>"\$TEST_CALLS"
 SH
 done
-cat >"$epoch_root/migrations/legacy-named.sh" <<'SH'
+cat >"$baseline_root/migrations/legacy-named.sh" <<'SH'
 echo legacy-named >>"$TEST_CALLS"
 SH
 
-printf '2000\n' >"${epoch_state}.epoch"
-touch "$epoch_state/3000.sh"
+# Baseline records 1000.sh and 2000.sh (and legacy-named.sh), simulating a fresh
+# install before 1900.sh merged from a parallel branch.
+printf '1000.sh\n2000.sh\nlegacy-named.sh\n' >"${baseline_state}.baseline"
+touch "$baseline_state/3000.sh"
 
-OMARCHY_MIGRATIONS_STATE_DIR="$epoch_state" TEST_CALLS="$epoch_calls" \
-  run_migrate "$epoch_home" "$epoch_root" --pending >"$test_tmp/epoch-pending.out" 2>"$test_tmp/epoch-pending.err" ||
-  fail "epoch --pending reports migrations newer than epoch without markers"
-[[ $(cat "$test_tmp/epoch-pending.out") == $'4000.sh\nlegacy-named.sh' ]] ||
-  fail "epoch --pending lists only migrations after epoch and without legacy markers" "$(cat "$test_tmp/epoch-pending.out")"
-[[ ! -s $test_tmp/epoch-pending.err ]] ||
-  fail "epoch --pending stays quiet on stderr for valid epoch" "$(cat "$test_tmp/epoch-pending.err")"
+OMARCHY_MIGRATIONS_STATE_DIR="$baseline_state" TEST_CALLS="$baseline_calls" \
+  run_migrate "$baseline_home" "$baseline_root" --pending >"$test_tmp/baseline-pending.out" 2>"$test_tmp/baseline-pending.err" ||
+  fail "baseline --pending reports unrecorded migrations including older-timestamp backports"
+[[ $(cat "$test_tmp/baseline-pending.out") == $'1900.sh\n4000.sh' ]] ||
+  fail "baseline --pending lists backported 1900.sh and new 4000.sh without hiding older timestamps" "$(cat "$test_tmp/baseline-pending.out")"
+[[ ! -s $test_tmp/baseline-pending.err ]] ||
+  fail "baseline --pending stays quiet on stderr for valid baseline" "$(cat "$test_tmp/baseline-pending.err")"
 
-OMARCHY_MIGRATIONS_STATE_DIR="$epoch_state" TEST_CALLS="$epoch_calls" \
-  run_migrate "$epoch_home" "$epoch_root" >"$test_tmp/epoch-run.out" 2>"$test_tmp/epoch-run.err"
-[[ $(cat "$epoch_calls") == $'4000\nlegacy-named' ]] ||
-  fail "epoch run executes only migrations after epoch and without legacy markers" "$(cat "$epoch_calls")"
-[[ ! -e $epoch_state/1000.sh && ! -e $epoch_state/2000.sh ]] ||
-  fail "epoch-skipped migrations do not require individual marker files"
-[[ -f $epoch_state/4000.sh && -f $epoch_state/legacy-named.sh ]] ||
+OMARCHY_MIGRATIONS_STATE_DIR="$baseline_state" TEST_CALLS="$baseline_calls" \
+  run_migrate "$baseline_home" "$baseline_root" >"$test_tmp/baseline-run.out" 2>"$test_tmp/baseline-run.err"
+[[ $(cat "$baseline_calls") == $'1900\n4000' ]] ||
+  fail "baseline run executes backported 1900.sh and new 4000.sh only" "$(cat "$baseline_calls")"
+[[ ! -e $baseline_state/1000.sh && ! -e $baseline_state/2000.sh && ! -e $baseline_state/legacy-named.sh ]] ||
+  fail "baseline-skipped migrations do not require individual marker files"
+[[ -f $baseline_state/1900.sh && -f $baseline_state/4000.sh ]] ||
   fail "executed migrations record their marker files under OMARCHY_MIGRATIONS_STATE_DIR"
-[[ ! -e $epoch_home/.local/state/omarchy/migrations ]] ||
+[[ ! -e $baseline_home/.local/state/omarchy/migrations ]] ||
   fail "OMARCHY_MIGRATIONS_STATE_DIR override does not touch default HOME state"
-grep -q 'skipped 2 migration(s) at or before epoch 2000' "$test_tmp/epoch-run.err" ||
-  fail "epoch run logs a clear summary of epoch-skipped migrations to stderr" "$(cat "$test_tmp/epoch-run.err")"
+grep -q 'skipped 3 migration(s) recorded in baseline' "$test_tmp/baseline-run.err" ||
+  fail "baseline run logs a clear summary of baseline-skipped migrations to stderr" "$(cat "$test_tmp/baseline-run.err")"
 
-if OMARCHY_MIGRATIONS_STATE_DIR="$epoch_state" \
-  run_migrate "$epoch_home" "$epoch_root" --pending >"$test_tmp/epoch-done.out" 2>"$test_tmp/epoch-done.err"; then
-  fail "epoch --pending reports nothing pending once remaining migrations finish"
+if OMARCHY_MIGRATIONS_STATE_DIR="$baseline_state" \
+  run_migrate "$baseline_home" "$baseline_root" --pending >"$test_tmp/baseline-done.out" 2>"$test_tmp/baseline-done.err"; then
+  fail "baseline --pending reports nothing pending once remaining migrations finish"
 fi
-[[ ! -s $test_tmp/epoch-done.out ]] || fail "epoch --pending stdout stays empty when nothing is pending"
-pass "migration runner honors migrations.epoch alongside legacy marker files"
+[[ ! -s $test_tmp/baseline-done.out ]] || fail "baseline --pending stdout stays empty when nothing is pending"
+pass "migration runner honors migrations.baseline alongside legacy markers without hiding older-timestamp backports"
 
-# Malformed epoch files are ignored with a stderr warning while keeping --pending stdout clean.
-bad_epoch_root="$test_tmp/bad-epoch-omarchy"
-bad_epoch_home="$test_tmp/bad-epoch-home"
-bad_epoch_calls="$test_tmp/bad-epoch-calls"
-mkdir -p "$bad_epoch_root/migrations" "$bad_epoch_home/.local/state/omarchy"
-cat >"$bad_epoch_root/migrations/1000.sh" <<'SH'
+# Invalid lines in migrations.baseline are ignored with a stderr warning while
+# keeping valid entries effective and --pending stdout clean.
+bad_baseline_root="$test_tmp/bad-baseline-omarchy"
+bad_baseline_home="$test_tmp/bad-baseline-home"
+bad_baseline_calls="$test_tmp/bad-baseline-calls"
+mkdir -p "$bad_baseline_root/migrations" "$bad_baseline_home/.local/state/omarchy"
+cat >"$bad_baseline_root/migrations/1000.sh" <<'SH'
 echo ran-1000 >>"$TEST_CALLS"
 SH
+cat >"$bad_baseline_root/migrations/2000.sh" <<'SH'
+echo ran-2000 >>"$TEST_CALLS"
+SH
 
-for bad_value in "not-a-number" "" "-500" $'1000\n2000'; do
-  printf '%s' "$bad_value" >"$bad_epoch_home/.local/state/omarchy/migrations.epoch"
-  run_migrate "$bad_epoch_home" "$bad_epoch_root" --pending >"$test_tmp/bad-pending.out" 2>"$test_tmp/bad-pending.err" ||
-    fail "malformed epoch ($bad_value) falls back to treating migrations as pending"
-  [[ $(cat "$test_tmp/bad-pending.out") == "1000.sh" ]] ||
-    fail "malformed epoch keeps --pending stdout clean" "$(cat "$test_tmp/bad-pending.out")"
-  grep -q 'invalid migration epoch' "$test_tmp/bad-pending.err" ||
-    fail "malformed epoch logs a warning to stderr" "$(cat "$test_tmp/bad-pending.err")"
-done
+printf '# comment line\n\n../escape.sh\nnot-a-script\n2000.sh\n' \
+  >"$bad_baseline_home/.local/state/omarchy/migrations.baseline"
 
-printf 'abc\n' >"$bad_epoch_home/.local/state/omarchy/migrations.epoch"
-TEST_CALLS="$bad_epoch_calls" run_migrate "$bad_epoch_home" "$bad_epoch_root" >"$test_tmp/bad-run.out" 2>"$test_tmp/bad-run.err"
-grep -Fxq 'ran-1000' "$bad_epoch_calls" || fail "malformed epoch does not skip unapplied migrations"
-grep -q 'invalid migration epoch' "$test_tmp/bad-run.err" || fail "malformed epoch warns on stderr during run"
-pass "migration runner safely ignores invalid or malformed migrations.epoch files"
+run_migrate "$bad_baseline_home" "$bad_baseline_root" --pending >"$test_tmp/bad-pending.out" 2>"$test_tmp/bad-pending.err" ||
+  fail "malformed baseline entries still report unapplied migrations as pending"
+[[ $(cat "$test_tmp/bad-pending.out") == "1000.sh" ]] ||
+  fail "malformed baseline keeps --pending stdout clean and honors valid entries" "$(cat "$test_tmp/bad-pending.out")"
+grep -q 'ignored 2 invalid entry(ies) in migration baseline' "$test_tmp/bad-pending.err" ||
+  fail "malformed baseline logs a warning to stderr" "$(cat "$test_tmp/bad-pending.err")"
+
+TEST_CALLS="$bad_baseline_calls" run_migrate "$bad_baseline_home" "$bad_baseline_root" >"$test_tmp/bad-run.out" 2>"$test_tmp/bad-run.err"
+[[ $(cat "$bad_baseline_calls") == "ran-1000" ]] || fail "malformed baseline runs unapplied migrations and skips valid baseline entries" "$(cat "$bad_baseline_calls")"
+grep -q 'ignored 2 invalid entry(ies) in migration baseline' "$test_tmp/bad-run.err" || fail "malformed baseline warns on stderr during run"
+pass "migration runner safely ignores invalid entries in migrations.baseline"
 
 # Machine-wide scope=system migrations record a system marker so subsequent
 # (non-admin) users skip them in both --pending and execution.
