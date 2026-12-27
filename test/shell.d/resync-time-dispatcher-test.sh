@@ -171,6 +171,7 @@ case "$*" in
   *"connection show --active"*) printf '802-11-wireless:%s\nwireguard:99999999-9999-9999-9999-999999999999\n' "$(cat "$AUTO_STUB/profile")" ;;
   *"device wifi list"*)
     [[ $VPN_DURING == "scan" ]] && touch "$AUTO_STUB/vpn"
+    [[ $DISABLE_DURING_SCAN == 1 ]] && omarchy-toggle timezone-auto off
     cat "$AUTO_STUB/scan" 2>/dev/null ;;
 esac
 SH
@@ -206,7 +207,7 @@ cat >"$auto_dir/bin/timedatectl" <<'SH'
 if [[ $1 == "show" ]]; then
   cat "$AUTO_STUB/zone"
 else
-  printf '%s\n' America/New_York America/Chicago America/Denver America/Phoenix Europe/Copenhagen
+  printf '%s\n' America/New_York America/Chicago America/Denver America/Phoenix Europe/Copenhagen Etc/GMT
 fi
 SH
 
@@ -322,15 +323,16 @@ AUTO_IPV4=tailscale0 AUTO_IPV6=tailscale0 run_auto "$suggest"
   fail "auto timezone switches zones with different DST rules even when their current offset matches"
 pass "auto timezone rejects imprecise/Etc fixes, honors DST zone changes, and falls back to IP only off VPN"
 
-# Toggle flips the flag and announces both states.
-rm -rf "$auto_dir/home/.local" "$AUTO_STUB/notify"
-cat >"$auto_dir/bin/omarchy-network-suggest-timezone" <<'SH'
-#!/bin/bash
-touch "$AUTO_STUB/checked-on-enable"
-SH
-chmod +x "$auto_dir/bin/omarchy-network-suggest-timezone"
+reset_auto
+DISABLE_DURING_SCAN=1 run_auto "$suggest"
+[[ ! -f $AUTO_STUB/request && ! -f $AUTO_STUB/changes ]] ||
+  fail "turning off auto timezone during a scan keeps access points private and the clock unchanged"
+
+# Toggle flips the flag, checks immediately and announces both states.
 run_auto omarchy-toggle-timezone-auto
 [[ -f $auto_dir/home/.local/state/omarchy/toggles/timezone-auto ]] || fail "toggle turns auto timezone on"
+timeout 10 bash -c 'until grep -Fq "omarchy-network-suggest-timezone undo" "$AUTO_STUB/notify"; do sleep 0.05; done' ||
+  fail "enabling auto timezone starts a lookup"
 enabled_text=$(run_auto omarchy-i18n timezone.autoEnabled)
 grep -Fq -- "$enabled_text" "$AUTO_STUB/notify" || fail "enabling notifies with translated text"
 run_auto omarchy-toggle-timezone-auto
