@@ -22,6 +22,7 @@ reject preinstall
 reject cards "   "
 reject cards Flash Cards
 reject cards --no-buid
+reject cards "--no-build "
 (cd "$tmp" && mkdir valid && cd valid && python3 "$scaffold" flash-cards "Flash Cards" --no-build)
 [[ -x $tmp/valid/bin/test && -f $tmp/valid/share/flash-cards.desktop ]] || fail "missing starter files"
 for label in "-40°C" "-h"; do

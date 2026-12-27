@@ -20,6 +20,12 @@ parser.add_argument("display", nargs="?", metavar="Display Name")
 parser.add_argument("--no-build", action="store_true")
 # A single dash can start a display name, including "-h" or "-40°C".
 argv = sys.argv[1:]
+# argparse treats an option containing a space as a positional display name.
+for arg in argv:
+    if arg == "--":
+        break
+    if arg.startswith("--") and " " in arg:
+        parser.error(f"unrecognized argument: {arg!r}")
 words = [arg for arg in argv if arg != "--no-build"]
 if len(words) == 2 and re.match(r"^-[^-]", words[1]) and not words[0].startswith("-"):
     argv = (["--no-build"] if "--no-build" in argv else []) + ["--", *words]
