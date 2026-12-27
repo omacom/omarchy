@@ -142,7 +142,7 @@ for (let i = 0; i < 1000; i++) {
   assert.equal(portal.body, 'Sam: hi')
   assert.equal(id('', 'Build done\n\nall green').body, 'Build done\n\nall green')
   assert.equal(id('Chat', 'web.whatsapp.com\n\nhi').source, 'Chat')
-  // A restored row cannot claim a site either unless it came from a browser.
+  // A named non-browser app still groups by app after a restore.
   assert.equal(Store.restored({ key: 'r', app: 'Chat', source: 'bank.example' }).groupKey, 'app:chat')
   assert.equal(Store.restored({ key: 'r', app: 'Chromium', source: 'app.slack.com' }).groupKey, 'web:app.slack.com')
   // An unnamed sender's toasts each stand alone rather than stacking.

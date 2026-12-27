@@ -148,13 +148,11 @@ function slug(text) {
   return String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
 }
 
-// The group key, rebuilt from a row's fields: per site for a browser,
-// otherwise per app. An unnamed sender is no app, so each of its toasts stands
-// alone: first login's keybindings, git and update toasts are three, not a deck.
+// Omarchy's own toasts and bare notify-send calls each stand alone.
+// Rebuild site groups from the saved source even when the portal omitted the app.
 function regroup(row) {
   var app = String(row.app || "")
-  var source = String(row.source || "")
   if (app === "omarchy-action" || app === "notify-send") return "toast:" + String(row.key || "")
-  if ((isBrowser(app) || app === "") && source && source !== app && hostname(source)) return "web:" + hostname(source)
-  return "app:" + slug(app)
+  var host = (!app || isBrowser(app)) && hostname(row.source)
+  return host ? "web:" + host : "app:" + slug(app)
 }
