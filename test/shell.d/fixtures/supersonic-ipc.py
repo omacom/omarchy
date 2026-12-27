@@ -30,7 +30,6 @@ class IPC(unittest.TestCase):
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, format, *args): pass
             def do_GET(self):
-                owner.request_started = time.monotonic()
                 parsed = urlsplit(self.path)
                 owner.calls.append((parsed.path, parse_qs(parsed.query)))
                 data = owner.status if parsed.path == '/current_track' else None
@@ -150,13 +149,14 @@ class IPC(unittest.TestCase):
         _, out = self.run_cli({'op':'timing','id':item_id})
         self.assertIsNone(out['elapsed'])
         self.assertIsNone(out['duration'])
-        for script in ["print('not-json')", "print('x' * (512 * 1024 + 1))", "import time; time.sleep(10)", "print('{}'); raise SystemExit(1)"]:
+        # A valid reply after the two-second deadline would be accepted
+        # without the timeout. Don't measure interpreter startup or teardown.
+        late = f"import time; time.sleep(3); print({json.dumps(snapshot)!r})"
+        for script in ["print('not-json')", "print('x' * (512 * 1024 + 1))", late, "print('{}'); raise SystemExit(1)"]:
             with self.subTest(script=script):
                 busctl.write_text('#!/usr/bin/env python3\n' + script + '\n')
-                start = time.monotonic()
                 rc, out = self.run_cli({'op':'timing','id':item_id})
                 self.assertEqual((rc, out), (0, {'state':'timing-unknown','id':item_id}))
-                self.assertLess(time.monotonic() - start, 3)
 
 
 
@@ -235,14 +235,15 @@ class IPC(unittest.TestCase):
             self.assertEqual(rc, 1)
         self.assertEqual(self.calls, [])
     def test_timeout_and_dribble_have_total_deadline(self):
+        # Both responses are valid. The second keeps sending bytes well
+        # inside the idle timeout, so only a total deadline can stop it.
         for delay, dribble in [(3, False), (0, True)]:
-            self.delay, self.dribble = delay, dribble
-            # Measure the socket deadline, not Python startup on a busy runner.
-            self.request_started = None
-            rc, out = self.run_cli({'op':'status'})
-            self.assertEqual((rc,out), (1, {'state':'timeout'}))
-            self.assertIsNotNone(self.request_started)
-            self.assertLess(time.monotonic() - self.request_started, 2.8)
+            with self.subTest(delay=delay, dribble=dribble):
+                self.delay, self.dribble = delay, dribble
+                self.calls.clear()
+                rc, out = self.run_cli({'op':'status'})
+                self.assertEqual(self.calls, [('/current_track', {})])
+                self.assertEqual((rc, out), (1, {'state':'timeout'}))
     def test_runtime_permissions_refused(self):
         self.root.chmod(0o777)
         self.assertEqual(self.run_cli({'op':'status'})[1]['state'], 'unsafe-socket')
