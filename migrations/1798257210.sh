@@ -1,7 +1,7 @@
-echo "Keep AOSS out of sleep on the ASUS Zenbook A14 (UX3407NA)"
+echo "Keep CX from collapsing during sleep on the ASUS Zenbook A14 (UX3407NA)"
 
 # See install/hardware/asus/fix-asus-zenbook-a14-ux3407na-boot.sh. Adds
-# qcom_aoss.prevent_aoss_sleep=1 to the zenbook-a14-ux3407na boot drop-in and
+# qcom_aoss.prevent_cx_collapse=1 to the zenbook-a14-ux3407na boot drop-in and
 # rebuilds the boot image once per machine.
 done_marker="${OMARCHY_LIMINE_REBUILD_MARKER:-/var/lib/omarchy/migrations/1798257210}"
 
