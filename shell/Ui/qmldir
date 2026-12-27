@@ -1,12 +1,15 @@
 module qs.Ui
 
 BarIndicator 1.0 BarIndicator.qml
+BarChip 1.0 BarChip.qml
 BarIconButton 1.0 BarIconButton.qml
 BarIconContent 1.0 BarIconContent.qml
 BarWidget 1.0 BarWidget.qml
 BackgroundMedia 1.0 BackgroundMedia.qml
 BorderOverlay 1.0 BorderOverlay.qml
 BorderSurface 1.0 BorderSurface.qml
+CornerRectangle 1.0 CornerRectangle.qml
+SurfaceShadow 1.0 SurfaceShadow.qml
 Button 1.0 Button.qml
 ButtonGroup 1.0 ButtonGroup.qml
 ConfirmDialog 1.0 ConfirmDialog.qml
