@@ -1708,5 +1708,18 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "เทอร์มินัล"
+  },
+  "appearance.sounds": {
+    "label": "เสียง"
+  },
+  "appearance.sounds.startup": {
+    "label": "เปิดเครื่อง",
+    "title": "เสียงตอนเปิดเครื่อง"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "เปิด"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "ปิด"
   }
 }

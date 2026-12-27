@@ -1708,5 +1708,18 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Терминал"
+  },
+  "appearance.sounds": {
+    "label": "Звуци"
+  },
+  "appearance.sounds.startup": {
+    "label": "Покретање",
+    "title": "Звук при покретању"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Укључено"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Искључено"
   }
 }

@@ -1708,5 +1708,18 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "முனையம்"
+  },
+  "appearance.sounds": {
+    "label": "ஒலிகள்"
+  },
+  "appearance.sounds.startup": {
+    "label": "தொடக்கம்",
+    "title": "தொடக்க ஒலி"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "இயக்கு"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "அணை"
   }
 }

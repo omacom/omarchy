@@ -1708,5 +1708,18 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Skjáhermir"
+  },
+  "appearance.sounds": {
+    "label": "Hljóð"
+  },
+  "appearance.sounds.startup": {
+    "label": "Ræsing",
+    "title": "Ræsingarhljóð"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Kveikt"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Slökkt"
   }
 }

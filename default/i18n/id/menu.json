@@ -1708,5 +1708,18 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Suara"
+  },
+  "appearance.sounds.startup": {
+    "label": "Pembuka",
+    "title": "Suara Pembuka"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Nyala"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Mati"
   }
 }
