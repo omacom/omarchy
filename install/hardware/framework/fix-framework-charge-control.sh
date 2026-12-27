@@ -36,13 +36,16 @@ if [[ $sys_vendor == "Framework" ]]; then
       run_priv=(sudo)
     fi
 
+    # Use a 10- prefix so higher-numbered or unnumbered admin drop-ins (such as
+    # 99-local.conf or local.conf) sort later under modprobe.d(5) and win.
+    conf_path="$modprobe_dir/10-cros-charge-control.conf"
     "${run_priv[@]}" mkdir -p "$modprobe_dir"
-    "${run_priv[@]}" tee "$modprobe_dir/cros-charge-control.conf" >/dev/null <<'CONF'
+    "${run_priv[@]}" tee "$conf_path" >/dev/null <<'CONF'
 # Enable ChromeOS EC charge thresholds on Framework laptops (assumes BIOS
 # charge limit is left at the default 100%).
 options cros_charge_control probe_with_fwk_charge_control=Y
 CONF
-    "${run_priv[@]}" chmod 0644 "$modprobe_dir/cros-charge-control.conf"
+    "${run_priv[@]}" chmod 0644 "$conf_path"
 
     # Apply immediately on a booted system so omarchy-battery-limit works
     # without a reboot; skip in chroots/tests and ignore errors if the module
