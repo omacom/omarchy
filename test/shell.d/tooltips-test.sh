@@ -70,7 +70,10 @@ mkdir -p "$session/shell" "$session/bin"
 ln -s "$ROOT/shell/Ui" "$ROOT/shell/Commons" "$ROOT/shell/styles" "$session/shell/"
 ln -s "$ROOT/default" "$session/default"
 cp "$SHELL_TEST_DIR/fixtures/tooltips/child-env.qml" "$session/shell/shell.qml"
-ln -s "$(command -v "${TOOLTIP_QUICKSHELL:-quickshell}")" "$session/bin/quickshell"
+# A relative path would dangle here and leave the launcher the system Quickshell.
+quickshell_bin=$(realpath -- "$(command -v "${TOOLTIP_QUICKSHELL:-quickshell}")")
+ln -s "$quickshell_bin" "$session/bin/quickshell"
+[[ -x $session/bin/quickshell ]] || fail "the launch check runs the selected Quickshell" "$quickshell_bin"
 printf '%s\n' '#!/bin/bash' 'while [[ $1 != "--" ]]; do shift; done' 'shift' 'exec "$@"' > "$session/bin/systemd-cat"
 chmod +x "$session/bin/systemd-cat"
 for caller in unset set; do
