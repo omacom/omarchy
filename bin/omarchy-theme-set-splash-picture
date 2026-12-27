@@ -28,9 +28,13 @@ SHOWN = 960, 600
 
 
 def grid(path, background):
+  # Even when root sets a theme, its image isn't decoded as root.
+  user = {"user": "nobody", "group": "nobody", "extra_groups": [], "cwd": "/"} if os.geteuid() == 0 else {}
+  with open(path, "rb") as image:
+    source = image.read()
   pixels = subprocess.run(
-      ["magick", f"png:{path}[0]", "-background", background, "-alpha", "remove", "-resize", f"{WIDTH}x{HEIGHT}>",
-       "-colors", str(COLORS), "-depth", "8", "ppm:-"], capture_output=True, check=True, timeout=10).stdout
+      ["magick", "png:-[0]", "-strip", "-background", background, "-alpha", "remove", "-resize", f"{WIDTH}x{HEIGHT}>",
+       "-colors", str(COLORS), "-depth", "8", "ppm:-"], input=source, capture_output=True, check=True, timeout=10, **user).stdout
   _, size, _, pixels = pixels.split(b"\n", 3)
   width, height = map(int, size.split())
   pixels = [pixels[at:at + 3] for at in range(0, width * height * 3, 3)]
@@ -83,10 +87,10 @@ if __name__ == "__main__":
   if screen not in SCREENS or len(image) not in (0, 2):
     sys.exit("Usage: omarchy-theme-set-splash-picture <unlock|shutdown> [<image> <background>]")
   try:
+    data = grid(*image) if image else b""
     if os.geteuid() == 0:
-      write(screen, sys.stdin.buffer.read(4 + COLORS * 3 + WIDTH * HEIGHT + 1))
+      write(screen, data or sys.stdin.buffer.read(4 + COLORS * 3 + WIDTH * HEIGHT + 1))
     else:
-      data = grid(*image) if image else b""
       sys.exit(subprocess.run(["sudo", "-n", PACKAGED, screen], input=data).returncode)
   except (OSError, ValueError, struct.error, subprocess.SubprocessError) as error:
     sys.exit(f"omarchy-theme-set-splash-picture: {error}")

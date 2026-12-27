@@ -13,7 +13,7 @@ picture="$test_tmp/login/shutdown-picture.png"
 # The user's half: any image becomes a small grid for the other side of sudo.
 printf '#!/bin/bash\ncat >"%s/grid"\n' "$test_tmp" >"$test_tmp/bin/sudo"
 chmod +x "$test_tmp/bin/sudo"
-magick -size 1000x500 gradient:red-blue "png:$test_tmp/big.png"
+magick -size 1000x500 gradient:red-blue -set comment "a comment" "png:$test_tmp/big.png"
 PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/big.png" black
 [[ $(stat -c %s "$test_tmp/grid") == $((4 + 48 + 320 * 160)) ]] || fail "an image is shrunk to a grid"
 printf 'not an image' >"$test_tmp/bad.png"
