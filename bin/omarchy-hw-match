@@ -3,4 +3,10 @@
 # omarchy:summary=Match against the computer's DMI product name or product family (case-insensitive).
 # omarchy:args=<pattern>
 
+# grep folds case by the session's locale, and a Turkish one turns I into a dotless i,
+# so a pattern and a DMI string that differ only in the case of i or I stop matching.
+# Pin the locale so the match stays case-insensitive as documented, the same way
+# omarchy-hw-match-device-tree already does for its compatible strings.
+LC_ALL=C
+
 grep -qi -- "$1" /sys/class/dmi/id/product_name /sys/class/dmi/id/product_family 2>/dev/null
