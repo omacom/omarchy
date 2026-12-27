@@ -130,6 +130,32 @@ function chargeLimitLabel(batteryInfo, tr, fmt) {
   return t("power.chargeLimitTo", "Charge to only %1").replace("%1", localizeReading(info.limit_end + "%", fmt))
 }
 
+function parseChargeTypes(batteryInfo) {
+  var info = batteryInfo || {}
+  var conflict = info.charge_type_state === "conflict"
+  var modes = String(info.charge_types || "").trim().split(/\s+/).filter(function(m) { return m.length > 0 })
+  var active = conflict ? "" : String(info.charge_type || "")
+  return {
+    supported: conflict || modes.length > 1,
+    conflict: conflict,
+    active: active,
+    modes: modes
+  }
+}
+
+function chargeTypeLabel(mode, tr) {
+  var t = typeof tr === "function" ? tr : function(key, english) { return english }
+  var value = String(mode || "")
+  if (value === "Standard") return t("power.chargeModeStandard", "Standard")
+  if (value === "Fast") return t("power.chargeModeFast", "Fast")
+  if (value === "Long_Life") return t("power.chargeModeLongLife", "Long life")
+  if (value === "Adaptive") return t("power.chargeModeAdaptive", "Adaptive")
+  if (value === "Trickle") return t("power.chargeModeTrickle", "Trickle")
+  if (value === "Custom") return t("power.chargeModeCustom", "Custom")
+  if (value === "Bypass") return t("power.chargeModeBypass", "Bypass")
+  return value.replace(/_/g, " ")
+}
+
 function formatSleepShort(batteryInfo, fmt) {
   var info = batteryInfo || {}
   if (!info.sleep_duration) return ""
@@ -255,6 +281,8 @@ if (typeof module !== "undefined") {
     localizeReading: localizeReading,
     chargeLimitFraction: chargeLimitFraction,
     chargeLimitLabel: chargeLimitLabel,
+    parseChargeTypes: parseChargeTypes,
+    chargeTypeLabel: chargeTypeLabel,
     formatSleepShort: formatSleepShort,
     formatSleepTooltip: formatSleepTooltip,
     formatStandbyRemaining: formatStandbyRemaining,

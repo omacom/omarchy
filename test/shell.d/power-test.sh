@@ -147,4 +147,23 @@ assertEqual(chart.screen, 1920, 'power totals screen-on time within the window')
 assertEqual(chart.columns[23].change, 10, 'power reports the change against the hour before')
 assertEqual(power.usageChart({ [499 * hour]: { level: 60, used: 5 }, [500 * hour]: { level: 60, used: 15 }, [470 * hour]: { used: 9 } }, now).used, 20, 'power totals the battery used within the window')
 
+assertDeepEqual(
+  power.parseChargeTypes({ charge_type_state: 'ok', charge_type: 'Long_Life', charge_types: 'Standard Fast Long_Life' }),
+  { supported: true, conflict: false, active: 'Long_Life', modes: ['Standard', 'Fast', 'Long_Life'] },
+  'power parses supported battery charge types'
+)
+assertDeepEqual(
+  power.parseChargeTypes({ charge_type_state: 'conflict', charge_types: 'Standard Fast Long_Life' }),
+  { supported: true, conflict: true, active: '', modes: ['Standard', 'Fast', 'Long_Life'] },
+  'power flags conflicting battery charge types with no active mode'
+)
+assertDeepEqual(
+  power.parseChargeTypes({ charge_type_state: 'ok', charge_type: 'Standard', charge_types: 'Standard' }),
+  { supported: false, conflict: false, active: 'Standard', modes: ['Standard'] },
+  'power hides charge mode picker when only one mode exists'
+)
+assertEqual(power.chargeTypeLabel('Standard'), 'Standard', 'power labels Standard charge mode')
+assertEqual(power.chargeTypeLabel('Fast'), 'Fast', 'power labels Fast charge mode')
+assertEqual(power.chargeTypeLabel('Long_Life'), 'Long life', 'power labels Long_Life charge mode')
+
 JS
