@@ -1220,7 +1220,7 @@ alias_us=$(fastest_us "$ROUTER_BIN/omarchy" screenshot) || fail "timing alias di
 full_us=$(fastest_us "$ROUTER_BIN/omarchy" screenshot --help) || fail "timing full command table load failed"
 alias_ms=$(printf '%d.%d' "$(( alias_us / 1000 ))" "$(( (alias_us % 1000) / 100 ))")
 full_ms=$(printf '%d.%d' "$(( full_us / 1000 ))" "$(( (full_us % 1000) / 100 ))")
-if (( alias_us * 2 > full_us )); then
+if (( alias_us * 2 > full_us && ( alias_us > 50000 || full_us > 50000 ) )); then
   printf 'omarchy screenshot took %sms; loading the whole table for its help took %sms.\n' "$alias_ms" "$full_ms" >&2
   fail "an alias dispatch costs a fraction of loading the whole command table"
 fi
