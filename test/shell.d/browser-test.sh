@@ -1740,6 +1740,8 @@ assert "refused" in run("press", "Save")["changes"]
 pilot, _ = told("<form oninput='this.checkValidity()'><input id=p aria-label=Plate pattern='[A-Z]{3}'><button>Save</button></form>")
 run("press", "Plate")
 assert "refused" not in run("key", "A")["changes"]
+assert "refused" not in run("key", "Space")["changes"]
+assert run("key", "Enter")["changes"]["refused"]["name"] == "Plate"
 # A button that only opens one, with the pointer put in a field that must be filled in, has sent nothing.
 pilot, _ = told("""<form><button type=button onclick="f.hidden = false; n.focus()">Edit</button><div id=f hidden><input id=n aria-label=Street required></div></form>""")
 assert "not sent" not in pilot._do(pilot._parse('press "Edit"'))[0]

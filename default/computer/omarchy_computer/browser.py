@@ -1616,9 +1616,6 @@ def _run(verb: str, a):
       raise
     if watch:
       result["changes"] = watch.report()
-      # A page may check a form at every letter: only what sends one can be kept from it.
-      if not (verb == "press" and (text is None or a.enter) or verb == "key" and any(_key(c)["key"] in ("Enter", " ") for c in a.combos)):
-        result["changes"].pop("refused", None)
     return _noted(tab, result, before, report, text is not None and not a.enter if verb == "press" else False), a.json
   if verb == "scroll":
     view = tab.call("Page.getLayoutMetrics")["cssLayoutViewport"]
