@@ -10,7 +10,8 @@
 # agent sees that it draws and that it moves, the frames it drew a second, the
 # share of one CPU core it used, and what it logged. Fails when it used more
 # CPU than a screensaver may, which is what tells drawing on the GPU from
-# drawing on the CPU.
+# drawing on the CPU. Warns when the window presented well over the frames a
+# second the screensaver declares, which the GPU pays for.
 
 set -uo pipefail
 
@@ -44,11 +45,17 @@ if [[ ! -f $look/late.png ]]; then
   exit 1
 fi
 
-fps=$(sed -n 's/.*SCREENSAVER_FPS //p' "$look/log")
+read -r fps declared <<<"$(sed -n 's/.*SCREENSAVER_FPS \([0-9]* [0-9]*\)$/\1/p' "$look/log" | tail -1)"
 cpu=$(cat "$look/cpu" 2>/dev/null)
 echo "early: $look/early.png"
 echo "late: $look/late.png"
 echo "${fps:-?} frames a second, ${cpu:-?}% of one CPU core"
+
+# A warning only: a theme's shader is drawn through a ShaderEffectSource by
+# default/screensaver.qml, which its author can't change.
+if (( ${declared:-0} > 0 && ${fps:-0} > declared + declared / 4 + 3 )) && [[ $name != "theme" ]] && ! omarchy-hw-software-rendering; then
+  echo "Warning: $fps frames a second presented for an fps of $declared, so the GPU works harder than it needs to. An animation is running, or something that moves is drawn through a ShaderEffectSource or a layer." >&2
+fi
 
 if omarchy-hw-software-rendering; then
   echo "This machine has no GPU to draw with, so everything is drawn on the CPU and its use says nothing here. Omarchy shows Terminal Effects in place of this screensaver on such a machine."
