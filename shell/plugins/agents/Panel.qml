@@ -1300,6 +1300,17 @@ Panel {
   readonly property bool localModelStopped: Object.keys(localModels).some(function(id) {
     return localModels[id] && localModels[id].kind === "text" && localModels[id].unit === "inactive"
   })
+  // A stopped discrete-VRAM model may no longer fit in what's free now, and
+  // the cached VRAM reading may be stale or still -1 from when a model was
+  // running, so it's read again whenever one stops while the panel is open
+  // (#22501).
+  readonly property bool localVramModelStopped: localModelLines.some(function(line) {
+    if (line.localModel.host !== "" || line.localModel.memory_kind !== "vram") return false
+    var state = localModelState(line.localModel)
+    return !!state && (state.unit === "inactive" || state.unit === "failed")
+  })
+  onLocalVramModelStoppedChanged: if (localVramModelStopped && opened && localModelsService)
+    localModelsService.readFreeMemory()
 
   // The starters only show once something can take the task: a local model
   // that's running or stopped, or a signed-in subscription with a coding agent
@@ -2069,14 +2080,12 @@ Panel {
     // spawning omarchy-agent-usage-update doesn't compete with rendering it.
     openRefresh.restart()
     // Whether a stopped model fits is as the engine last judged it; memory
-    // freed since lets it start, so it's judged again.
+    // freed since lets it start, so it's judged again. A stopped discrete-VRAM
+    // model's warning needs a fresh reading too, which the localVramModelStopped
+    // change handler also covers while the panel stays open.
     if (Object.keys(localModels).some(function(id) { return localModels[id].fits === false }))
       Util.execArgv(["omarchy-models", "status", "--write"])
-    if (localModelsService && localModelLines.some(function(line) {
-      if (line.localModel.host !== "" || line.localModel.memory_kind !== "vram") return false
-      var state = localModelState(line.localModel)
-      return !!state && (state.unit === "inactive" || state.unit === "failed")
-    }))
+    if (localModelsService && localVramModelStopped)
       localModelsService.readFreeMemory()
     Qt.callLater(function() { if (root.openFocusItem) root.openFocusItem.forceActiveFocus() })
   }

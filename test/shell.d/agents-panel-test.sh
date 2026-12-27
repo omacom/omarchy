@@ -368,6 +368,19 @@ const builtDiscrete = build(
 assertDeepEqual([builtDiscrete[0].localModel.memory_gib, builtDiscrete[0].localModel.ram_gib, builtDiscrete[0].localModel.memory_kind], [23.3, 4, 'vram'], 'local model lines carry memory_gib, ram_gib, and memory_kind')
 assert(source.includes('root.vramTightText(section.vramWarning)'), 'stopped local models on the main agents panel show the VRAM warning')
 
+// A model stopping while the panel is open frees VRAM, so the warning reads
+// free VRAM again rather than trusting a stale or unknown cached value.
+const vramStoppedBody = source.match(/readonly property bool localVramModelStopped: ([\s\S]*?)\n  onLocalVramModelStopped/)[1]
+const vramStopped = new Function('localModelLines', 'localModelState', 'return ' + vramStoppedBody)
+assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'vram' } }], () => ({ unit: 'inactive' })), true, 'a stopped discrete-VRAM model counts')
+assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'vram' } }], () => ({ unit: 'failed' })), true, 'a failed discrete-VRAM model counts')
+assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'vram' } }], () => ({ unit: 'active' })), false, 'a running discrete-VRAM model does not count')
+assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'vram' } }], () => null), false, 'a recipe not set up does not count')
+assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'ram' } }], () => ({ unit: 'inactive' })), false, 'a stopped RAM-backed model does not count')
+assertEqual(vramStopped([{ localModel: { host: 'tower', target: 'q', memory_kind: 'vram' } }], () => null), false, 'a paired machine model does not count')
+assert(source.includes('onLocalVramModelStoppedChanged: if (localVramModelStopped && opened && localModelsService)'),
+  'a model stopping while the panel is open re-reads free VRAM')
+
 // Up and Down land on a line's last stop, so a model that isn't running
 // yet ends on Play, which Enter starts, rather than its mark.
 const lineStop = (launches, actions) => new Function('providers', 'launches', 'localLineActions', fn('lineStop') + '\nreturn lineStop')([{}], () => launches, () => actions)(0)
