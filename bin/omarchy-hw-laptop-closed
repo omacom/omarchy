@@ -5,37 +5,45 @@
 
 acpi_lid="${OMARCHY_ACPI_LID_PATH:-/proc/acpi/button/lid}"
 input_class="${OMARCHY_INPUT_CLASS_PATH:-/sys/class/input}"
-if [[ -n ${OMARCHY_INPUT_DEV_PATH+x} ]]; then
-  input_dev="$OMARCHY_INPUT_DEV_PATH"
-elif [[ $input_class == "/sys/class/input" ]]; then
-  input_dev="/dev/input"
-else
-  input_dev=""
-fi
 
 shopt -s nullglob
 acpi_states=("$acpi_lid"/*/state)
-input_switches=("$input_class"/*/capabilities/sw)
 shopt -u nullglob
+
+if (( ${#acpi_states[@]} )); then
+  # An ACPI lid reports its own state.
+  for state in "${acpi_states[@]}"; do
+    [[ -r $state ]] || continue
+    [[ $(<"$state") == *"closed"* ]] && exit 0
+  done
+  exit 1
+fi
 
 # Collect input devices that report a lid switch: SW_LID, bit 0 of the last
 # word of their switch bitmap.
 lid_inputs=()
-for switches in "${input_switches[@]}"; do
+for switches in "$input_class"/*/capabilities/sw; do
   [[ -r $switches ]] || continue
   read -r -a words <"$switches" || true
   (( ${#words[@]} )) || continue
-  word=${words[${#words[@]}-1]}
+  word=${words[-1]}
   [[ $word =~ ^[0-9a-fA-F]+$ ]] || continue
   if (( 16#$word & 1 )); then
     lid_inputs+=("${switches%/capabilities/sw}")
   fi
 done
 
-# Query the kernel's SW_LID state directly via EVIOCGSW on each lid-switch
-# input device. Returns 0 when closed, 1 when every lid switch was queried and
-# open, and 2 when any switch could not be opened or queried (e.g. EACCES for
-# an unprivileged caller not in the input group).
+(( ${#lid_inputs[@]} )) || exit 1
+
+# A synthetic input tree must never resolve event names against the host.
+if [[ $input_class == "/sys/class/input" ]]; then
+  input_dev=${OMARCHY_INPUT_DEV_PATH-/dev/input}
+else
+  input_dev=${OMARCHY_INPUT_DEV_PATH-}
+fi
+
+# A closed switch is conclusive. Trust an open lid only if every switch
+# answered. Otherwise fall back to logind.
 evdev_lid_state() {
   [[ -n $input_dev ]] || return 2
 
@@ -44,54 +52,33 @@ evdev_lid_state() {
     use warnings;
     my $EVIOCGSW = 0x8008451b; # _IOC(_IOC_READ, "E", 0x1b, 8)
     my $dev_dir = shift @ARGV;
-    my ($queried, $missed) = (0, 0);
+    my $missed = 0;
     for my $input (@ARGV) {
       opendir my $dh, $input or do { $missed = 1; next };
       my @events = sort grep { /^event[0-9]+$/ } readdir $dh;
       closedir $dh;
-      if (!@events) {
-        $missed = 1;
-        next;
-      }
       my $input_ok = 0;
       for my $name (@events) {
         sysopen my $fh, "$dev_dir/$name", O_RDONLY | O_NONBLOCK or next;
         my $state = "\0" x 8;
         ioctl($fh, $EVIOCGSW, $state) or next;
-        $queried = 1;
         $input_ok = 1;
         exit 0 if ord($state) & 1;
       }
       $missed = 1 unless $input_ok;
     }
-    exit($queried && !$missed ? 1 : 2);
+    exit($missed ? 2 : 1);
   ' -- "$input_dev" "${lid_inputs[@]}" 2>/dev/null
 }
 
-if (( ${#acpi_states[@]} )); then
-  # An ACPI lid reports its own state.
-  for state in "${acpi_states[@]}"; do
-    [[ -r $state ]] || continue
-    [[ $(<"$state") == *"closed"* ]] && exit 0
-  done
-elif (( ${#lid_inputs[@]} )); then
-  # Elsewhere (Apple Silicon's SMC, for one), read the kernel's SW_LID state
-  # directly when /dev/input/event* is readable so a missed or lagging logind
-  # switch event cannot misreport a closed lid as open. Fall back to logind
-  # when the event node cannot be opened or queried.
-  evdev_status=0
-  evdev_lid_state || evdev_status=$?
-  if (( evdev_status == 0 )); then
-    exit 0
-  elif (( evdev_status == 1 )); then
-    exit 1
-  fi
+evdev_status=0
+evdev_lid_state || evdev_status=$?
+(( evdev_status < 2 )) && exit "$evdev_status"
 
-  # This runs in sudo's and polkit's PAM stack where fingerprint login is set
-  # up, so a stalled logind must not hold up every sudo.
-  lid_state=$(busctl --timeout=2 get-property org.freedesktop.login1 \
-    /org/freedesktop/login1 org.freedesktop.login1.Manager LidClosed 2>/dev/null)
-  [[ $lid_state == "b true" ]] && exit 0
-fi
+# This runs in sudo's and polkit's PAM stack where fingerprint login is set
+# up, so a stalled logind must not hold up every sudo.
+lid_state=$(busctl --timeout=2 get-property org.freedesktop.login1 \
+  /org/freedesktop/login1 org.freedesktop.login1.Manager LidClosed 2>/dev/null)
+[[ $lid_state == "b true" ]] && exit 0
 
 exit 1

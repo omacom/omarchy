@@ -275,34 +275,25 @@ BEGIN {
 1;
 PM
 
-run_hw_lid_evdev() {
-  local sw_byte=$1 logind_prop=$2
-  : >"$hw_log"
-  local status=0
-  HW_CALL_LOG="$hw_log" MOCK_LID_PROP="$logind_prop" MOCK_SW_BYTE="$sw_byte" \
-    PERL5OPT="-I$evdev_lib -MMockEviocgsw" \
-    OMARCHY_ACPI_LID_PATH="$hw_acpi" \
-    OMARCHY_INPUT_CLASS_PATH="$hw_input" \
-    OMARCHY_INPUT_DEV_PATH="$hw_dev" \
-    PATH="$hw_bin:$PATH" \
-    "$hw_lid" || status=$?
-  return "$status"
+check_hw_lid_evdev() {
+  local sw_byte=$1 logind_prop=$2 expected=$3 description=$4 status=0
+  MOCK_LID_PROP="$logind_prop" MOCK_SW_BYTE="$sw_byte" \
+    PERL5OPT="-I$evdev_lib -MMockEviocgsw" OMARCHY_INPUT_DEV_PATH="$hw_dev" \
+    run_hw_lid || status=$?
+  (( status == expected )) || fail "$description" "exit $status, expected $expected"
+  grep -Fxq 'ioctl 0x8008451b' "$hw_log" || fail "lid check issues EVIOCGSW(8)" "$(<"$hw_log")"
+  if [[ ${5:-} == "fallback" ]]; then
+    grep -q 'LidClosed' "$hw_log" || fail "partial read queries logind" "$(<"$hw_log")"
+  else
+    grep -q 'busctl' "$hw_log" && fail "complete lid read skips busctl" "$(<"$hw_log")"
+  fi
+  pass "$description"
 }
 
-run_hw_lid_evdev 01 "b false" ||
-  fail "EVIOCGSW SW_LID=1 returns 0 even when logind reports open" "$(<"$hw_log")"
-grep -Fx 'ioctl 0x8008451b' "$hw_log" >/dev/null || fail "lid check issues EVIOCGSW(8) 0x8008451b" "$(<"$hw_log")"
-grep -q 'busctl' "$hw_log" && fail "EVIOCGSW closed state skips busctl" "$(<"$hw_log")"
-pass "EVIOCGSW SW_LID=1 overrides missed logind switch without calling busctl"
+check_hw_lid_evdev 01 "b false" 0 "SW_LID overrides a missed close in logind"
+check_hw_lid_evdev 00 "b true" 1 "an open lid overrides lagging logind"
+check_hw_lid_evdev 02 "b true" 1 "SW_TABLET_MODE alone does not indicate a closed lid"
 
-run_hw_lid_evdev 00 "b true" &&
-  fail "EVIOCGSW SW_LID=0 returns 1 even when logind lags closed" "$(<"$hw_log")"
-grep -Fx 'ioctl 0x8008451b' "$hw_log" >/dev/null || fail "open lid check issues EVIOCGSW(8) 0x8008451b" "$(<"$hw_log")"
-grep -q 'busctl' "$hw_log" && fail "EVIOCGSW open state skips busctl" "$(<"$hw_log")"
-pass "EVIOCGSW SW_LID=0 overrides lagging logind without calling busctl"
-
-run_hw_lid_evdev 02 "b true" &&
-  fail "EVIOCGSW ignores non-SW_LID switch bits such as SW_TABLET_MODE (0x02)" "$(<"$hw_log")"
-grep -Fx 'ioctl 0x8008451b' "$hw_log" >/dev/null || fail "non-lid bit check issues EVIOCGSW(8) 0x8008451b" "$(<"$hw_log")"
-grep -q 'busctl' "$hw_log" && fail "EVIOCGSW non-lid bit check skips busctl" "$(<"$hw_log")"
-pass "EVIOCGSW tests SW_LID bit 0 specifically and ignores other switch bits"
+mkdir -p "$hw_input/input2/capabilities"
+printf '1\n' >"$hw_input/input2/capabilities/sw"
+check_hw_lid_evdev 00 "b true" 0 "one open switch cannot rule out a second unreadable lid" fallback
