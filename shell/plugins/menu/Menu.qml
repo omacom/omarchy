@@ -19,10 +19,16 @@ Item {
   // Plugin lifecycle hooks. The host calls open(payloadJson) after
   // `omarchy-shell shell summon omarchy.menu ...` and close() when hidden.
   property string pendingInitialMenu: "root"
+  property string clipboardOrigin: ""
 
   function open(payloadJson) {
     var payload = ({})
     try { payload = JSON.parse(payloadJson || "{}") } catch (e) { payload = ({}) }
+
+    if (!root.opened) {
+      var window = Hyprland.activeToplevel
+      root.clipboardOrigin = window && window.workspace && window.workspace === Hyprland.focusedWorkspace ? window.address : ""
+    }
 
     if (payload.fontFamily) root.fontFamily = payload.fontFamily
     // A shell that started mid-update may never have read the shipped menu
@@ -183,6 +189,8 @@ Item {
         root.open(summon.payload)
         return
       }
+      if (summon.id === "omarchy.clipboard" && root.clipboardOrigin && summon.payload === "{}")
+        summon.payload = JSON.stringify({ targetWindow: root.clipboardOrigin })
       if (root.shell && root.shell.summon(summon.id, summon.payload)) return
     }
 

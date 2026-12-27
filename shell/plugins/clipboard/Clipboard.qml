@@ -50,7 +50,12 @@ Item {
   property string targetWindow: ""
 
   function open(payloadJson) {
-    root.targetWindow = ClipboardHistory.originAddress(Hyprland.activeToplevel, Hyprland.focusedWorkspace)
+    if (!root.opened) {
+      var payload = null
+      try { payload = JSON.parse(payloadJson || "{}") } catch (e) {}
+      root.targetWindow = payload && typeof payload.targetWindow === "string" && /^(0x)?[0-9a-f]+$/i.test(payload.targetWindow)
+        ? payload.targetWindow : ClipboardHistory.originAddress(Hyprland.activeToplevel, Hyprland.focusedWorkspace)
+    }
     root.opened = true
     root.filterText = ""
     root.selectedIndex = 0

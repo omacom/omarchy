@@ -200,6 +200,7 @@ const { execFileSync } = require('child_process')
 const os = require('os')
 const clipboardQml = fs.readFileSync(path.join(root, 'shell/plugins/clipboard/Clipboard.qml'), 'utf8')
 const qmlFns = [
+  clipboardQml.match(/function open\(payloadJson\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function pruneRemovedImages\(previousHistory, nextHistory\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function loadHistory\(raw\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function saveHistory\(\) \{[\s\S]*?\n  \}/)[0],
@@ -229,6 +230,19 @@ const ctx = {
 }
 ctx.root = ctx
 require('vm').runInNewContext(qmlFns, ctx)
+
+ctx.Hyprland = { activeToplevel: { address: 'abc', workspace: { id: 2 } }, focusedWorkspace: { id: 2 } }
+ctx.open('{}')
+ctx.Hyprland.activeToplevel = null
+ctx.open('{}')
+assertEqual(ctx.targetWindow, 'abc', 'a second summon keeps the original target even if it closed')
+ctx.opened = false
+ctx.open('{"targetWindow":"def"}')
+assertEqual(ctx.targetWindow, 'def', 'clipboard keeps the window that opened the menu')
+ctx.opened = false
+ctx.open('{}')
+assertEqual(ctx.targetWindow, '', 'a fresh picker drops the previous target')
+ctx.opened = false
 
 // Captures arriving before historyFile finishes loading must queue instead of
 // writing [] + [new] and wiping existing history on disk.
