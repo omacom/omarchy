@@ -228,7 +228,7 @@ def _command_action(name: str, args: list[str], stdin_supplied: bool = False) ->
         roots.append(arg)
       if not roots and args and args[roots_start:roots_start + 1] not in (["-delete"], ["-type"], ["-name"]):
         return UNKNOWN
-      more = bool({"-H", "-L"}.intersection(args[:roots_start])) or "-follow" in args
+      more = (roots_start > 0 and args[roots_start - 1] in {"-H", "-L"}) or "-follow" in args
       return Action("findDelete", tuple(roots), more=more)
     for index, arg in enumerate(args):
       if arg in {"-exec", "-execdir", "-ok", "-okdir"}:
@@ -459,16 +459,6 @@ def _text(invocation: str, english: str, *args: str, language: str = "") -> str:
   return re.sub(r"%([1-9])", lambda match: args[int(match[1]) - 1], english)
 
 
-def _target_path(path: Path) -> Path:
-  if ".." not in path.parts:
-    return path
-  # Follow links before stepping up, but keep the final link that rm would unlink.
-  try:
-    return path.resolve(strict=True) if path.name == ".." else path.parent.resolve(strict=True) / path.name
-  except OSError:
-    return path
-
-
 def _spoken_path(path: Path, folder: Path, text: Callable[..., str]) -> str:
   home = Path.home()
   if not path.is_relative_to(home):
@@ -490,9 +480,24 @@ def _describe(action: Action, directory: str, text: Callable[..., str]) -> str:
     folder = Path(directory)
     if any(target.startswith("~") or re.search(r"[$`*?{}\[\]]", target) for target in targets):
       return text(*_ACTION_TEXT["unknown"])
-    paths = tuple(_target_path(folder / path) for path in targets)
-    if any(_redact_secrets(str(path)) != str(path) for path in paths):
-      return text(*_ACTION_TEXT["unknown"])
+    paths = []
+    for target in targets:
+      path = folder / target
+      if kind in {"delete", "deleteParents"}:
+        # rm refuses dot operands, and a slash can empty a linked directory without removing the link.
+        if os.path.basename(target.rstrip("/")) in {".", ".."} or (target.endswith("/") and path.is_symlink()):
+          return text(*_ACTION_TEXT["unknown"])
+      try:
+        if path.name == ".." or (kind == "findDelete" and (action.more or target.endswith(("/", "/.")))):
+          path = path.resolve(strict=True)
+        elif ".." in path.parts:
+          # Follow links before stepping up, but keep the final link that rm would unlink.
+          path = path.parent.resolve(strict=True) / path.name
+      except OSError:
+        return text(*_ACTION_TEXT["unknown"])
+      if _redact_secrets(str(path)) != str(path):
+        return text(*_ACTION_TEXT["unknown"])
+      paths.append(path)
     if kind == "deleteParents" and len(paths) == 1:
       return text("omarchy-i18n voice.confirmDeleteParents", "delete %1 and its empty parent folders", _spoken_path(paths[0], folder, text))
     if kind == "deleteParents" and len(paths) > 1:
