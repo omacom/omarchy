@@ -11,13 +11,13 @@ trap 'rm -rf "$TMPDIR"' EXIT
 
 mkdir -p "$TMP_BIN"
 
-# No browser is running unless a case says so, so the policy cases never
-# refresh a real browser on the host.
-cat > "$TMP_BIN/ps" <<'FAKE'
+# Nobody picks up unless a case says so, so the policy cases never refresh a
+# real browser on the host.
+cat > "$TMP_BIN/omarchy-cmd-browser-handoff" <<'FAKE'
 #!/bin/bash
-exit 0
+exit 1
 FAKE
-chmod +x "$TMP_BIN/ps"
+chmod +x "$TMP_BIN/omarchy-cmd-browser-handoff"
 
 # Stub the privileged writer so we can observe whether the setter calls it.
 cat > "$TMP_BIN/omarchy-theme-set-browser-policy" <<'FAKE'
@@ -94,39 +94,38 @@ if [[ ! -e $CALL_LOG ]]; then
 fi
 pass "setter invokes the privileged writer when no managed dirs exist"
 
-# Refreshes go to exactly the running browsers. ps is stubbed with a process
-# table; each browser command logs its refresh.
+# A launched refresh becomes the browser when none is there to take it, so it is
+# only ever handed off. A stub that gets launched anyway logs it and stays.
 browser_bin="$TMPDIR/browser-bin"
 mkdir -p "$browser_bin"
-cat >"$browser_bin/ps" <<'FAKE'
-#!/bin/bash
-printf '%s\n' \
-  'chromium /usr/lib/chromium/chromium --type=renderer' \
-  'chrome /opt/google/chrome/chrome' \
-  'brave /opt/brave-origin-bin/brave --profile' \
-  'bash bash -c pgrep -f brave'
-FAKE
-for command in chromium google-chrome microsoft-edge-stable brave brave-origin; do
-  printf '#!/bin/bash\nprintf "%%s\\n" "%s" >>"$REFRESH_LOG"\n' "$command" >"$browser_bin/$command"
+for command in chromium google-chrome google-chrome-stable microsoft-edge-stable brave brave-origin; do
+  printf '#!/bin/bash\necho "launched %s" >>"$REFRESH_LOG"\nexec sleep 60\n' "$command" >"$browser_bin/$command"
 done
-# Only the stubs count as installed, so a real browser on the host, such as
-# google-chrome-stable, is neither preferred nor launched.
-cat >"$browser_bin/omarchy-cmd-present" <<'FAKE'
+cat >"$browser_bin/omarchy-theme-set-browser-policy" <<'FAKE'
 #!/bin/bash
-[[ -x ${BROWSER_BIN:?}/$1 ]]
+sleep 0.2
+echo "policy" >>"$REFRESH_LOG"
+FAKE
+# Chromium never answers, Edge isn't running and the rest take the refresh.
+cat >"$browser_bin/omarchy-cmd-browser-handoff" <<'FAKE'
+#!/bin/bash
+echo "$*" >>"$REFRESH_LOG"
+[[ $1 != "chromium" ]] || exec sleep 60
+[[ $1 != "microsoft-edge-stable" ]]
 FAKE
 chmod +x "$browser_bin"/*
 
 printf '{"BrowserThemeColor": "#ff0000"}\n' >"$policy_tmp/color.json"
 refresh_log="$TMPDIR/refreshes"
 HOME="$TMPDIR" PATH="$browser_bin:$TMP_BIN:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
-  OMARCHY_BROWSER_POLICY_DIRS="$policy_tmp" CALL_LOG="$CALL_LOG" REFRESH_LOG="$refresh_log" BROWSER_BIN="$browser_bin" \
-  bash "$ROOT/bin/omarchy-theme-set-browser" >/dev/null
+  OMARCHY_BROWSER_POLICY_DIRS="$policy_tmp" REFRESH_LOG="$refresh_log" \
+  timeout -k 1s 20s bash "$ROOT/bin/omarchy-theme-set-browser" >/dev/null ||
+  fail "setter gives up on a browser that never answers"
+pass "setter gives up on a browser that never answers"
 
-refreshed=$(sort "$refresh_log" | tr '\n' ' ')
-# Chrome running as plain google-chrome is refreshed through that name; Edge is
-# installed but not running; brave-origin matches on its binary path, and the
-# running "brave" process refreshes plain brave too.
-[[ $refreshed == "brave brave-origin chromium google-chrome " ]] ||
-  fail "setter refreshes exactly the running browsers (got: $refreshed)"
-pass "setter refreshes exactly the running browsers"
+[[ $(head -1 "$refresh_log") == "policy" ]] ||
+  fail "setter writes the policy before asking for a refresh" "$(<"$refresh_log")"
+[[ $(tail -n +2 "$refresh_log" | sort) == "$(printf '%s --refresh-platform-policy --no-startup-window\n' \
+  brave brave-origin chromium google-chrome-stable microsoft-edge-stable | sort)" ]] ||
+  fail "setter asks every browser for a refresh and launches none" "$(<"$refresh_log")"
+pass "setter asks every browser for a refresh and launches none"

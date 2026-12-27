@@ -51,44 +51,14 @@ done
 $saw_any && $all_unchanged && exit 0
 
 failed=0
-# A script's background job reads /dev/null unless told otherwise, which would
-# turn the writer's terminal sudo prompt into a pkexec dialog. Keep stdin.
-omarchy-theme-set-browser-policy "${THEME_HEX_COLOR#\#}" <&0 &
-policy_pid=$!
+omarchy-theme-set-browser-policy "${THEME_HEX_COLOR#\#}" || failed=1
 
-# While the policy writes, find the running browsers with one process table
-# read. A pgrep per browser rescans /proc each time, ~40ms apiece.
-declare -A running_names=()
-running_args=""
-while read -r name args; do
-  running_names[$name]=1
-  running_args+="$args"$'\n'
-done < <(ps -eo comm=,args=)
-
-# Chrome installs as either binary name, so take whichever exists.
-chrome=google-chrome-stable
-omarchy-cmd-present "$chrome" || chrome=google-chrome
-
-browsers_to_refresh=()
-for browser in chromium:chromium "chrome:$chrome" msedge:microsoft-edge-stable brave:brave; do
-  [[ -n ${running_names[${browser%%:*}]:-} ]] && omarchy-cmd-present "${browser#*:}" && browsers_to_refresh+=("${browser#*:}")
+# Only ask browsers that are already up. Launching one just to say "new color!"
+# can leave us babysitting a browser that never goes home. Anyone who misses the
+# message notices the changed file on their own a few seconds later.
+for browser in chromium google-chrome-stable microsoft-edge-stable brave brave-origin; do
+  timeout 10s omarchy-cmd-browser-handoff "$browser" --refresh-platform-policy --no-startup-window &
 done
-# Match on the binary path: the running process is named plain "brave", and a
-# bare brave-origin pattern would also match the installer's own terminal.
-[[ $running_args == *"/opt/brave-origin-bin/"* ]] && omarchy-cmd-present brave-origin && browsers_to_refresh+=(brave-origin)
-
-wait "$policy_pid" || failed=1
-
-# Refresh each running browser in parallel, so one slow launch doesn't
-# serialize the rest.
-refresh_pids=()
-for command in "${browsers_to_refresh[@]}"; do
-  "$command" --refresh-platform-policy --no-startup-window &>/dev/null &
-  refresh_pids+=("$!")
-done
-
-for pid in "${refresh_pids[@]}"; do
-  wait "$pid"
-done
+wait
 
 exit "$failed"
