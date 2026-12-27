@@ -1059,7 +1059,7 @@ for confirm in ([], ["--confirm"]):
 html("<div role=dialog><p>Permanently delete account A?</p><button>OK</button></div>")
 with answer() as approve:
   run("press", "OK", "--confirm")
-assert "delete account A? OK" in approve.call_args.args[0], approve.call_args
+assert approve.call_args.args[0] == "Permanently delete account A? OK", approve.call_args
 # A tab is the page's own only when that page opened it.
 with patch.object(browser, "pages", return_value=[{"targetId": t, "n": n, "title": "", "url": "http://x/", "openerId": by} for n, (t, by) in enumerate((("B", "A"), ("C", "Z")))]):
   assert [t.get("from_page") for t in browser._opened(None, set(), "A")] == [True, None]
