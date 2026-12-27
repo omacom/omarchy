@@ -754,6 +754,22 @@ for (const id of Object.keys(menu.queryWebProviders)) {
   const result = run('omarchy-query-web', ['--print', id + ' omarchy'])
   assert(result.ok && !result.out.startsWith('https://www.google.com/') === (id !== 'google'), `omarchy-query-web knows the ${id} provider the menu names`, `ok: ${result.ok}\nactual: ${result.out}`)
 }
+// The row label says what Enter does: the URL itself only when that is what
+// opens, a search when other words come with it.
+const urlCases = [
+  ['https://example.com', 'https://example.com', 'https://example.com'],
+  ['google https://example.com', 'https://example.com', 'https://example.com'],
+  ['google https://example.com documentation', 'https://www.google.com/search?q=https%3A%2F%2Fexample.com%20documentation', 'Google: https://example.com documentation'],
+  ['https://example.com documentation', 'https://www.google.com/search?q=https%3A%2F%2Fexample.com%20documentation', 'Search: https://example.com documentation'],
+  ['youtube https://example.com review', 'https://www.youtube.com/results?search_query=https%3A%2F%2Fexample.com%20review', 'YouTube: https://example.com review'],
+  ['https://', 'https://www.google.com/search?q=https%3A%2F%2F', 'Search: https://'],
+]
+for (const [query, url, label] of urlCases) {
+  const result = run('omarchy-query-web', ['--print', query])
+  assert(result.ok && result.out === url, `"${query}" opens ${url}`, `ok: ${result.ok}\nactual: ${result.out}`)
+  assertEqual(menu.queryPluginRow(plugins['omarchy.query.web'], query, result.out, 'en').label, label, `the row for "${query}" reads "${label}"`)
+}
+assertEqual(menu.queryPluginRow({ ...translate['com.example.tr'], keyword: '' }, 'https://example.com', 'u', 'en').label, 'Translate: https://example.com', 'a user web row names its plugin for a URL too')
 const help = run('omarchy-query-web', ['--help'])
 assert(help.ok && help.out.startsWith('Usage: omarchy-query-web'), 'omarchy-query-web --help prints usage', help.out)
 for (const expr of ["os.system('id')", '9^9^9', '1/0']) {

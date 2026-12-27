@@ -935,7 +935,7 @@ function looksLikeMath(q) {
 // Alfred-style ordering:
 //   - math fires when the text looks like arithmetic (e.g. "5+5", "log(50)").
 //   - web (search) is offered as a fallback for every query, including
-//     arithmetic and bare URLs (omarchy-query-web passes those through, so
+//     arithmetic and bare URLs (omarchy-query-web passes a lone URL through, so
 //     Enter opens the URL itself). A web plugin with a keyword fires only when
 //     the query starts with it.
 //   - user plugins (copy/run/snippet) fire only when the query starts with their
@@ -1017,6 +1017,13 @@ function queryWebProvider(query) {
   return { id: key, name: QUERY_WEB_PROVIDERS[key], query: m[2] }
 }
 
+// Whether omarchy-query-web opens this text as a URL instead of searching for
+// it: the whole text is one URL, with no other words. Keep in step with the
+// script's own check.
+function isBareUrl(text) {
+  return /^https?:\/\/[^\s\/?#]\S*$/.test(String(text || "").trim())
+}
+
 function queryEncode(s) {
   return encodeURIComponent(String(s || ""))
 }
@@ -1061,7 +1068,9 @@ function queryPluginRow(plugin, query, result, lang, tr) {
       webLabel = provider.name
       query = provider.query
     }
-    if (/^https?:\/\//.test(query)) label = query
+    // Only the built-in search opens a URL as typed; a user plugin's command
+    // decides for itself, so its row keeps the plugin's name.
+    if (plugin.builtin && isBareUrl(query)) label = query
     // Callbacks keep `$` sequences in the query or name literal.
     else if (webLabel) label = t("menu.queryPluginLabel", "%1: %2").replace(/%[12]/g, function(token) { return token === "%1" ? webLabel : query })
     else label = t("menu.querySearch", "Search: %1").replace("%1", function() { return query })

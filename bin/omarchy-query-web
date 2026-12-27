@@ -46,24 +46,22 @@ resolve_url() {
     esac
   fi
 
-  case "$query" in
-    http://* | https://*)
-      # A bare URL opens as typed.
-      printf '%s\n' "$query"
-      ;;
-    *)
-      case "$provider" in
-        google) base="https://www.google.com/search?q=" ;;
-        duckduckgo) base="https://duckduckgo.com/?q=" ;;
-        bing) base="https://www.bing.com/search?q=" ;;
-        amazon) base="https://www.amazon.com/s?k=" ;;
-        youtube) base="https://www.youtube.com/results?search_query=" ;;
-        github) base="https://github.com/search?q=" ;;
-        wikipedia) base="https://en.wikipedia.org/w/index.php?search=" ;;
-      esac
-      printf '%s%s\n' "$base" "$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$query")"
-      ;;
-  esac
+  # Only a query that is one URL opens as typed. A URL among other words is
+  # text to search for. MenuModel.js labels its row by the same rule.
+  if [[ $query =~ ^https?://[^[:space:]/?#][^[:space:]]*$ ]]; then
+    printf '%s\n' "$query"
+  else
+    case "$provider" in
+      google) base="https://www.google.com/search?q=" ;;
+      duckduckgo) base="https://duckduckgo.com/?q=" ;;
+      bing) base="https://www.bing.com/search?q=" ;;
+      amazon) base="https://www.amazon.com/s?k=" ;;
+      youtube) base="https://www.youtube.com/results?search_query=" ;;
+      github) base="https://github.com/search?q=" ;;
+      wikipedia) base="https://en.wikipedia.org/w/index.php?search=" ;;
+    esac
+    printf '%s%s\n' "$base" "$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$query")"
+  fi
 }
 
 # Help is only read as the first argument. The menu always passes --print
