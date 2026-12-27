@@ -149,26 +149,58 @@ generate_secret() {
   openssl rand -base64 24 | tr -d '\n' | tr '+/' 'AB'
 }
 
+# The credentials directory under the caller's home, resolved to what the
+# filesystem says it is. Root chowns only inside it, so a caller who replaced
+# part of the path with a symlink somewhere else is refused rather than
+# followed: the checked components are the caller's own to write, and nothing
+# under them may lead out of the home before root touches it.
+database_creds_dir() {
+  local home dir real
+
+  home=$(caller_home)
+  [[ $home == /* ]] || { echo "omarchy-apply-app-setup: no home to keep credentials in" >&2; return 1; }
+  for dir in "$home/.config" "$home/.config/omarchy"; do
+    [[ ! -L $dir ]] || { echo "omarchy-apply-app-setup: refusing credentials under a symlink: $dir" >&2; return 1; }
+  done
+  dir="$home/.config/omarchy/docker-dbs"
+  mkdir -p -m 700 "$dir"
+  real=$(realpath -- "$dir") || return 1
+  [[ $real == "$(realpath -- "$home")/.config/omarchy/docker-dbs" ]] || {
+    echo "omarchy-apply-app-setup: refusing credentials outside the caller's home: $dir" >&2
+    return 1
+  }
+  printf '%s\n' "$real"
+}
+
+# Sets CREDS_STAGE and CREDS_FILE for the caller, or fails without leaving a
+# half-written file behind: a full filesystem after mktemp aborts the setup
+# instead of handing Docker an empty env file.
 stage_database_creds() {
   local name=$1
   shift
-  local home dir stage file uid
-  home=$(caller_home)
-  dir="$home/.config/omarchy/docker-dbs"
-  mkdir -p -m 700 "$dir"
-  file="$dir/${name}.env"
-  stage=$(umask 077; mktemp "$dir/.${name}.env.XXXXXX")
-  chmod 600 "$stage"
-  printf '%s\n' "$@" >"$stage"
+  local dir stage uid
+  dir=$(database_creds_dir) || return 1
+  CREDS_FILE="$dir/${name}.env"
+  stage=$(umask 077; mktemp "$dir/.${name}.env.XXXXXX") || return 1
+  if ! { chmod 600 "$stage" && printf '%s\n' "$@" >"$stage" && [[ -s $stage ]]; }; then
+    echo "omarchy-apply-app-setup: could not write credentials for $name" >&2
+    rm -f -- "$stage" || true
+    return 1
+  fi
+  CREDS_STAGE=$stage
   uid=${PKEXEC_UID:-${SUDO_UID:-}}
   if [[ $uid =~ ^[0-9]+$ ]] && (( uid != 0 )); then
     chown "$uid" "$dir" "$stage"
   fi
-  printf '%s\n' "$stage" "$file"
 }
 
 publish_database_creds() {
-  local stage=$1 file=$2 uid
+  local stage=$1 file=$2 dir uid
+  dir=$(database_creds_dir) || return 1
+  if [[ $stage != "$dir"/.* || $file != "$dir"/* ]]; then
+    echo "omarchy-apply-app-setup: refusing to publish credentials outside $dir" >&2
+    return 1
+  fi
   mv -f -- "$stage" "$file"
   uid=${PKEXEC_UID:-${SUDO_UID:-}}
   if [[ $uid =~ ^[0-9]+$ ]] && (( uid != 0 )); then
@@ -184,15 +216,12 @@ run_database() {
 start_database() {
   local name=$1
   shift
-  local stage file staged
-  staged=$(stage_database_creds "$name" "$@")
-  stage=${staged%%$'\n'*}
-  file=${staged#*$'\n'}
-  if ! run_database --env-file "$stage" "${DATABASE_ARGS[@]}"; then
-    echo "Setup did not complete; candidate credentials retained at $stage (mode 600)." >&2
+  stage_database_creds "$name" "$@"
+  if ! run_database --env-file "$CREDS_STAGE" "${DATABASE_ARGS[@]}"; then
+    echo "Setup did not complete; candidate credentials retained at $CREDS_STAGE (mode 600)." >&2
     return 1
   fi
-  publish_database_creds "$stage" "$file"
+  publish_database_creds "$CREDS_STAGE" "$CREDS_FILE"
 }
 
 case $1 in
