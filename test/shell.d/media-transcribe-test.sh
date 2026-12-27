@@ -30,7 +30,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     audio = self.rfile.read(int(self.headers["Content-Length"]))
     seen.append((self.path, self.headers["Authorization"], len(audio)))
     status, body = answer.get("reply", (200, {"text": f"Part {len(seen)} & more."}))
-    data = json.dumps(body).encode()
+    data = body if isinstance(body, bytes) else json.dumps(body).encode()
     self.send_response(status)
     self.send_header("Content-Length", str(len(data)))
     self.end_headers()
@@ -117,6 +117,33 @@ recording(2, [])
 stub("omarchy-local-ai", 'echo "Error: No voice model is set up." >&2; exit 1')
 fails("No voice model is set up", media)
 assert not (root / "new.txt").exists()
+
+# Relative paths with colons or leading dashes are resolved so ffmpeg never mistakes them for protocols or options
+answer.pop("reply", None)
+stub("omarchy-local-ai", f"""echo "$@" >"{root}/resolved"; echo '{json.dumps(target)}'""")
+stub("ffmpeg", f'for ((i=1; i<=$#; i++)); do if [[ ${{!i}} == "-i" ]]; then j=$((i+1)); echo "${{!j}}" >"{root}/ffmpeg-input"; fi; done; printf "[silencedetect] silence_start: 0\\n[silencedetect] silence_end: 1.0e+00\\n[silencedetect] silence_start: 1.2e+01\\n[silencedetect] silence_end: 1.4e+01\\n" >&2; head -c {18 * 32000} /dev/zero >"${{@: -1}}"')
+colon_media = root / "14:30:00.mp4"
+colon_media.write_bytes(b"video")
+env = {**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}"}
+seen.clear()
+res = subprocess.run([os.environ["CLI"], "media", "transcribe", "--format", "txt", "14:30:00.mp4"], cwd=root, capture_output=True, text=True, env=env, timeout=30)
+assert res.returncode == 0, res.stderr
+assert (root / "ffmpeg-input").read_text().strip() == str(colon_media.resolve())
+assert [size / 32000 for _, _, size in seen] == [13.0, 5.0], seen
+
+# Malformed or non-string transcription replies fail cleanly without a traceback
+answer["reply"] = (200, {"text": None})
+fails("invalid transcription response", media)
+answer["reply"] = (200, b"<html>502</html>")
+fails("invalid response", media)
+del answer["reply"]
+
+# Missing output parent directory and dangling output symlinks fail before invoking ffmpeg
+stub("ffmpeg", 'echo "should not run" >&2; exit 99')
+fails("Output directory not found", media, "-o", root / "missing-dir" / "out.txt")
+dangling = root / "dangling.txt"
+dangling.symlink_to(root / "does-not-exist.txt")
+fails("already exists", media, "-o", dangling)
 PY
 
 pass "omarchy media transcribe splits at pauses, times subtitles and reports failures"
