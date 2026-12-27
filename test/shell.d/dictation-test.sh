@@ -60,7 +60,7 @@ if [[ $1 == "config" && $2 == "get" ]]; then
 fi
 if [[ $1 == "config" ]]; then echo "$4" > "$VOXTYPE_SETTINGS/$3"; exit 0; fi
 printf '%s %s\n' "${0##*/}" "$*" >> "$DICTATION_LOG"
-if [[ $1 == "status" ]]; then echo "${VOXTYPE_STATUS:-idle}"; exit 0; fi
+if [[ $1 == "status" ]]; then echo "${DICTATION_STATUS:-idle}"; exit 0; fi
 if [[ -n ${FAIL_SETUP_STEP:-} && $* == "$FAIL_SETUP_STEP" ]]; then exit 7; fi
 if [[ ${0##*/} == "superwhisper" && $1 == "shortcuts" && ${DICTATION_EXIT:-0} == 0 ]]; then
   if [[ $2 == "show" ]]; then
@@ -177,7 +177,7 @@ done
 pass "built-in adapters implement start stop and toggle"
 
 : > "$DICTATION_LOG"
-VOXTYPE_STATUS=streaming omarchy-dictation-voxtype toggle
+DICTATION_STATUS=streaming omarchy-dictation-voxtype toggle
 grep -qx 'voxtype record stop' "$DICTATION_LOG" || fail "toggling a streaming Voxtype stops recording"
 
 : > "$DICTATION_LOG"
@@ -305,7 +305,7 @@ wait_for_log reading "$DICTATION_LOG"
 omarchy-dictation-voxtype stop
 rm "$VOXTYPE_SETTINGS/reading"
 wait_for_log 'resolve voice' "$LOCAL_AI_LOG"
-VOXTYPE_STATUS=recording omarchy-dictation-voxtype toggle
+DICTATION_STATUS=recording omarchy-dictation-voxtype toggle
 [[ $(grep record "$DICTATION_LOG") == $'voxtype record start\nvoxtype record cancel\nvoxtype record cancel' ]] || fail "a recording that ends before the model has started is dropped at once" "$(cat "$DICTATION_LOG")"
 rm "$test_tmp/model-loading"
 wait_for_log curl "$LOCAL_AI_LOG"
@@ -335,7 +335,7 @@ omarchy-dictation-use superwhisper
 omarchy-dictation-use superwhisper
 [[ ! -s $DICTATION_LOG ]] || fail "reselecting does not interrupt recording"
 printf '%s\n' voxtype > "$config"
-VOXTYPE_STATUS=stopped omarchy-dictation-use superwhisper
+DICTATION_STATUS=stopped omarchy-dictation-use superwhisper
 [[ $(cat "$config") == "superwhisper" ]] || fail "a stopped Voxtype daemon permits switching"
 printf '%s\n' superwhisper > "$config"
 DICTATION_SERVICE_ACTIVE=0 omarchy-dictation-use voxtype
@@ -554,10 +554,17 @@ omarchy-remove-dictation-hex
 [[ $(cat "$config") == "voxtype" ]] || fail "removing Hex preserves another selected backend"
 pass "Hex installer selects Hex only after setup succeeds, and removal clears only its own selection"
 
+: > "$DICTATION_LOG"
 omarchy-install-dictation-dictate > "$test_tmp/output" 2>&1
+DICTATION_INSTALLED+=" dictate"
+grep -qxF "omarchy-pkg-add-curated omarchy-dictation" "$DICTATION_LOG" || fail "installer requests Omarchy Dictation"
 [[ $(cat "$config") == "dictate" ]] || fail "installer selects Omarchy Dictation"
 : > "$DICTATION_LOG"
+if DICTATION_STATUS=recording omarchy-remove-dictation-dictate; then fail "removal must wait for dictation to finish"; fi
+[[ $(cat "$config") == "dictate" ]] || fail "recording keeps its hotkeys"
+if grep -q '^omarchy-dictation ' "$DICTATION_LOG"; then fail "recording keeps its packages"; fi
 omarchy-remove-dictation-dictate
+grep -qxF "omarchy-dictation omarchy-dictation-models" "$DICTATION_LOG" || fail "removal drops the program and models"
 [[ ! -e $config ]] || fail "Omarchy Dictation removal clears its selection"
 printf '%s\n' voxtype > "$config"
 omarchy-remove-dictation-dictate
