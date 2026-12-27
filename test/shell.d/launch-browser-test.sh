@@ -200,7 +200,6 @@ printf '[Desktop Entry]\nExec=waterfox-g %%u\n' >"$XDG_DATA_HOME/applications/or
 check_focus org.example.Browser.desktop '[{"address":"0xd","class":"org.example.Browser"}]' 0xd
 check_focus org.example.Browser.desktop '[{"address":"0xe","class":"orgXexampleYBrowser"}]' ""
 pass "browser launcher matches a dotted desktop ID literally without StartupWMClass"
-rm -f "$mock_bin/hyprctl"
 
 launch "https://example.test/a--private-b"
 [[ ! -e $help_log ]] || fail "an ordinary launch doesn't probe the browser's flags"
