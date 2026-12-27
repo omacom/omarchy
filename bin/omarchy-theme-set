@@ -168,6 +168,13 @@ choose_theme_background() {
       current_background="$theme_path/backgrounds/${current_background##*/}"
     fi
 
+    # Setting the same theme moves on to its next wallpaper. A switch between
+    # light and dark keeps the one on screen, if the other mode has it.
+    if [[ ${OMARCHY_THEME_KEEP_BACKGROUND:-} == 1 && -f $current_background ]]; then
+      CHOSEN_THEME_BACKGROUND="$current_background"
+      return
+    fi
+
     index=-1
     for i in "${!backgrounds[@]}"; do
       if [[ ${backgrounds[$i]} == $current_background ]]; then
@@ -375,7 +382,7 @@ report_ignored_theme_files() {
   (( ${#IGNORED_THEME_FILES[@]} > 0 )) || return 0
 
   echo "Ignored in $USER_THEMES_PATH/$THEME_NAME: ${IGNORED_THEME_FILES[*]}" >&2
-  echo "A theme installed from a git repo cannot supply Lua, a terminal config, or vscode.json." >&2
+  echo "A theme installed from a git repo cannot supply Lua, a terminal config, or vscode.json. It can set those looks in theme.toml." >&2
 }
 
 # A folder of exactly the given name wins, so a hand-made "Walk Handmade Theme" or "Gruvbox" is reachable;
@@ -434,6 +441,18 @@ if theme_came_from_a_repo "$USER_THEMES_PATH/$THEME_NAME"; then
   report_ignored_theme_files
 else
   cp -r "$USER_THEMES_PATH/$THEME_NAME/"* "$NEXT_THEME_PATH/" 2>/dev/null
+fi
+
+# A theme.toml is the whole theme, so it takes the place of the files it covers.
+# What it unpacks has been checked, so a theme can't bring that folder itself.
+rm -rf "$NEXT_THEME_PATH/unpacked"
+if [[ -f $NEXT_THEME_PATH/theme.toml ]]; then
+  unpack_options=()
+  theme_came_from_a_repo "$USER_THEMES_PATH/$THEME_NAME" && unpack_options=(--untrusted)
+  if ! omarchy-theme-unpack "${unpack_options[@]}"; then
+    rm -rf "$NEXT_THEME_PATH"
+    exit 1
+  fi
 fi
 
 # Generate colors.toml from alacritty.toml if theme is missing colors.toml
@@ -569,6 +588,7 @@ visible_theme_commands=(
 # backlight. Nothing on screen waits for these.
 other_theme_commands=(
   omarchy-theme-set-cursors
+  omarchy-theme-set-layout
   omarchy-theme-set-gnome
   omarchy-theme-set-qt
   omarchy-theme-set-pi

@@ -1229,7 +1229,7 @@ Panel {
     }
 
     // One segmented control: a tinted track with the chosen mode filled solid.
-    Rectangle {
+    CornerRectangle {
       id: modes
       visible: sinkRow.isActive && root.listeningModes.length > 0
       anchors.left: parent.left
@@ -1244,7 +1244,7 @@ Panel {
         Repeater {
           model: sinkRow.isActive ? root.listeningModes : []
 
-          Rectangle {
+          CornerRectangle {
             id: segment
             required property var modelData
             readonly property bool chosen: modelData.id === root.airpodsState.mode

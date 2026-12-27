@@ -624,6 +624,8 @@
   "boot.notice.restoreFailed.body": "Nothing changed: %1",
   "boot.runningSnapshot.title": "Running snapshot %1",
   "boot.runningSnapshot.body": "Changes made now are discarded at the next reboot. Click to make this snapshot the system.",
+  "cursors.themed": "This theme has its own cursors",
+  "cursors.themedBody": "Your pick will show with other themes",
   "models.packagesReason": "Local models need these packages to run",
   "voice.modelMissing": "Omavoice",
   "voice.machineUnsupported": "This machine can't run Omavoice",
