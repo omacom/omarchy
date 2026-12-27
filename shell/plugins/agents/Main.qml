@@ -120,11 +120,19 @@ Item {
   function isRollingWindow(entry) {
     if (!entry) return false
     var title = String(entry.title || "").trim()
-    if (title !== "") return title === "Session"
+    if (title !== "") return title === "Session" || /^.+ Session$/.test(title)
     var text = String(entry.label || "").toLowerCase()
     if (text.indexOf("week") >= 0 || text.indexOf("7-day") >= 0 || text.indexOf("seven") >= 0
         || text.indexOf("month") >= 0 || text.indexOf("30-day") >= 0) return false
     return text.indexOf("session") >= 0 || /\d+\s*-?\s*(h(?:our)?|m(?:in(?:ute)?s?)?)\b/.test(text)
+  }
+
+  function sameResetWindow(a, b) {
+    if (a === b) return true
+    if (!a || !b) return false
+    var msA = new Date(a).getTime()
+    var msB = new Date(b).getTime()
+    return isFinite(msA) && isFinite(msB) && Math.abs(msA - msB) <= 120000
   }
 
   function formatResetTime(resetAt) {
@@ -183,7 +191,7 @@ Item {
             continue
           }
           var prev = state[key]
-          if (prev && prev.resetAt === resetAt && prev.threshold >= crossed) continue
+          if (prev && sameResetWindow(prev.resetAt, resetAt) && prev.threshold >= crossed) continue
           state[key] = { resetAt: resetAt, threshold: crossed }
           alerts.push({
             providerId: providerId,

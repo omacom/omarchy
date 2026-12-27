@@ -943,11 +943,11 @@ assert(panelSource.includes('Commons.I18n.t("agents.resetsAt")'), 'CompactLimit 
 assertEqual(enStrings['agents.resetsAt'], 'Resets at %1', 'en/shell.json defines agents.resetsAt')
 assertEqual(enStrings['agents.resetTimeFormat'], 'ddd d MMM yyyy, HH:mm', 'en/shell.json defines agents.resetTimeFormat')
 
-const fns = ['parseNotifyThresholds', 'isRollingWindow', 'evaluateThresholdNotifications']
+const fns = ['parseNotifyThresholds', 'isRollingWindow', 'sameResetWindow', 'evaluateThresholdNotifications']
   .map(name => mainSource.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0])
   .join('\n')
-const { parseNotifyThresholds, isRollingWindow, evaluateThresholdNotifications } =
-  new Function(fns + '\nreturn { parseNotifyThresholds, isRollingWindow, evaluateThresholdNotifications }')()
+const { parseNotifyThresholds, isRollingWindow, sameResetWindow, evaluateThresholdNotifications } =
+  new Function(fns + '\nreturn { parseNotifyThresholds, isRollingWindow, sameResetWindow, evaluateThresholdNotifications }')()
 
 assertDeepEqual(parseNotifyThresholds(undefined), [70, 80], 'default thresholds are 70 and 80')
 assertDeepEqual(parseNotifyThresholds('80, 70, 70'), [70, 80], 'string thresholds deduplicate and sort')
@@ -955,8 +955,10 @@ assertDeepEqual(parseNotifyThresholds([60, 75]), [60, 75], 'array thresholds are
 assertDeepEqual(parseNotifyThresholds(''), [], 'empty string disables notifications')
 
 assert(isRollingWindow({ label: '5h window', title: 'Session' }), 'Session title is a rolling window')
+assert(isRollingWindow({ label: 'GPT-5.3-Codex-Spark 5h window', title: 'GPT-5.3-Codex-Spark Session' }), 'model-scoped Session title is a rolling window')
 assert(isRollingWindow({ label: '5h window' }), '5h window label is a rolling window')
 assert(!isRollingWindow({ label: 'Weekly (7-day)', title: 'Weekly' }), 'Weekly is not a rolling window')
+assert(!isRollingWindow({ label: 'Fable Weekly', title: 'Fable Weekly' }), 'model-scoped Weekly is not a rolling window')
 assert(!isRollingWindow({ label: 'Monthly', title: 'Monthly' }), 'Monthly is not a rolling window')
 
 const nowMs = Date.parse('2026-11-12T20:00:00Z')
@@ -1017,4 +1019,38 @@ const nextWindow = evaluateThresholdNotifications(
   thresholds, state, nowMs
 )
 assertEqual(nextWindow.length, 1, 'notifies again in a new rolling window')
+
+// Minor resetsAt jitter (e.g. resetInSec-derived timestamps) does not re-notify in the same window.
+const resetAJitter = '2026-11-12T23:35:45Z'
+const opencodeState = {}
+assertEqual(
+  evaluateThresholdNotifications(
+    [{ id: 'opencode', name: 'OpenCode', limits: [{ label: '5h window', title: 'Session', percent: 0.75, resetsAt: resetA }] }],
+    thresholds, opencodeState, nowMs
+  ).length,
+  1,
+  'initial OpenCode Go 75% alert fires'
+)
+assertEqual(
+  evaluateThresholdNotifications(
+    [{ id: 'opencode', name: 'OpenCode', limits: [{ label: '5h window', title: 'Session', percent: 0.75, resetsAt: resetAJitter }] }],
+    thresholds, opencodeState, nowMs
+  ).length,
+  0,
+  'slight resetsAt jitter within the same window does not re-trigger alert'
+)
+
+// Model-scoped session allowance triggers its own alert even when general session is below threshold.
+const modelState = {}
+const modelAlerts = evaluateThresholdNotifications(
+  [{
+    id: 'codex', name: 'Codex', limits: [
+      { label: '5h window', title: 'Session', percent: 0.60, resetsAt: resetA },
+      { label: 'GPT-5.3-Codex-Spark 5h window', title: 'GPT-5.3-Codex-Spark Session', percent: 0.85, resetsAt: resetA }
+    ]
+  }],
+  thresholds, modelState, nowMs
+)
+assertEqual(modelAlerts.length, 1, 'model-scoped session window triggers threshold alert')
+assertEqual(modelAlerts[0].threshold, 80, 'model-scoped session alert records 80% threshold')
 JS
