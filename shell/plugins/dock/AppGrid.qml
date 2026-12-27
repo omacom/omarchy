@@ -474,7 +474,7 @@ Item {
             font.family: Style.font.menuFamily
             font.pixelSize: Style.font.title
             horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
+            elide: Text.ElideMiddle
           }
         }
       }

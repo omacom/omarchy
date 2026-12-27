@@ -45,10 +45,11 @@ XBOOTLDR_MNT=/run/omarchy-system-factory-reset/xbootldr
 NEXT_NAME=@omarchy-reset-next
 LOG_FILE=/var/log/omarchy-system-factory-reset.log
 
+# Let sole --yes reach the Secure Boot guard (omarchy-iso SB-4).
 if [[ $# -eq 1 && ( $1 == -h || $1 == --help ) ]]; then
   echo "Usage: $(basename "$0")"
   exit 0
-elif (( $# > 0 )); then
+elif (( $# > 0 )) && ! [[ $# -eq 1 && $1 == --yes ]]; then
   echo "Usage: $(basename "$0")" >&2
   exit 2
 fi
@@ -1083,6 +1084,11 @@ main() {
   fi
   if [[ $(boot_state secure_boot) == "enabled" ]]; then
     fail "Omarchy Secure Boot is enabled. Disable Secure Boot in firmware and run omarchy-boot-secure disable before factory resetting."
+  fi
+
+  if (( $# > 0 )); then
+    echo "Usage: $(basename "$0")" >&2
+    exit 2
   fi
 
   omarchy-cmd-present btrfs || { echo "Error: btrfs-progs is required" >&2; exit 1; }
