@@ -1238,28 +1238,26 @@ if output=$("$ROOT/bin/omarchy" '*' 2>&1); then
 fi
 assert_output_contains "wildcard input reports unknown command" "$output" "Unknown Omarchy command"
 
-if output=$("$ROOT/bin/omarchy" theme bogusverb 2>&1); then
-  fail "unknown theme subcommand must fail"
-fi
-assert_output_contains "unknown theme subcommand reports unknown command" "$output" "Unknown Omarchy command: omarchy theme bogusverb"
-if [[ $output == *"Did you mean:"* ]]; then
-  fail "unknown theme subcommand must not echo the group name"
-fi
-pass "unknown theme subcommand omits misleading suggestion"
+assert_unknown_command() {
+  local suggestion="$1" output status=0
+  shift
 
-if output=$("$ROOT/bin/omarchy" theme bg bogusverb 2>&1); then
-  fail "unknown nested subcommand must fail"
-fi
-assert_output_contains "unknown nested subcommand reports unknown command" "$output" "Unknown Omarchy command: omarchy theme bg bogusverb"
-if [[ $output == *"Did you mean:"* ]]; then
-  fail "unknown nested subcommand must not echo the group name"
-fi
-pass "unknown nested subcommand omits misleading suggestion"
+  output=$("$CLI" "$@" 2>&1) || status=$?
+  (( status == 127 )) || fail "omarchy $* must exit 127"
+  assert_output_contains "omarchy $* reports the unknown command" "$output" "Unknown Omarchy command: omarchy $*"
+  if [[ -n $suggestion ]]; then
+    assert_output_contains "omarchy $* completes the current word" "$output" "Did you mean: omarchy $suggestion?"
+  elif [[ $output == *"Did you mean:"* ]]; then
+    fail "omarchy $* must omit the suggestion"
+  else
+    pass "omarchy $* omits the suggestion"
+  fi
+}
 
-if output=$("$ROOT/bin/omarchy" them 2>&1); then
-  fail "partial group prefix must fail"
-fi
-assert_output_contains "partial group prefix suggests group without space before question mark" "$output" "Did you mean: omarchy theme?"
+assert_unknown_command "" theme bogusverb
+assert_unknown_command "" theme bg bogusverb
+assert_unknown_command "theme" them
+assert_unknown_command "theme bg next" theme bg nex
 
 # A dev-linked checkout runs bin/omarchy outside /usr/bin while separately
 # packaged binaries (such as omarchy-boot-secure) still live in /usr/bin.
