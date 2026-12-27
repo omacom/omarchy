@@ -191,11 +191,44 @@ local keycode_keysyms = {
   [59] = "COMMA", [60] = "PERIOD", [61] = "SLASH",
 }
 
+-- Layouts that can't type Latin letters; default/hypr/input.lua prepends us
+-- ahead of them so Hyprland resolves keysym bindings against US.
+local non_latin_layouts =
+  " af am ara bd bg by et ge gr il in iq ir kg kh kz la lk mk mm mn mv np rs ru sy th tj ua "
+local non_latin_us_variants = " chr rus "
+
+local function is_non_latin(layout, variant)
+  local v = variant or ""
+  if layout == "rs" and v:match("^latin") and not v:match("^latinunicode") then
+    return false
+  end
+  return non_latin_layouts:find(" " .. (layout or "") .. " ", 1, true) ~= nil
+end
+
 local function is_us_qwerty()
   local keyboard = require("default.hypr.keyboard")
   local selected = keyboard.selected()
-  local layout = (selected.XKBLAYOUT or "us"):match("^[^,]*")
-  local variant = (selected.XKBVARIANT or ""):match("^[^,]*")
+  local kb_layout = selected.XKBLAYOUT or "us"
+  local kb_variant = selected.XKBVARIANT or ""
+  local layout = kb_layout:match("^[^,]*")
+  local variant = kb_variant:match("^[^,]*")
+
+  if is_non_latin(layout, variant) then
+    local layouts, variants = {}, {}
+    for l in (kb_layout .. ","):gmatch("([^,]*),") do
+      layouts[#layouts + 1] = l
+    end
+    for v in (kb_variant .. ","):gmatch("([^,]*),") do
+      variants[#variants + 1] = v
+    end
+    for i, l in ipairs(layouts) do
+      if l == "us" and not non_latin_us_variants:find(" " .. (variants[i] or "") .. " ", 1, true) then
+        return (variants[i] or "") == ""
+      end
+    end
+    return true
+  end
+
   return (layout == "" or layout == "us") and variant == ""
 end
 

@@ -141,12 +141,11 @@ link=$(find "$PLUGIN_DIR" -name .git -prune -o -type l -print -quit 2>/dev/null)
 # defaults, the user's bindings.lua, or another entry in the same manifest.
 if jq -e '(.keybindings? | type) == "array" and (.keybindings | length) > 0' "$MANIFEST" >/dev/null 2>&1 \
   && command -v lua >/dev/null 2>&1; then
-  lua_cmd=(lua -E -)
-  if command -v timeout >/dev/null 2>&1; then
-    lua_cmd=(timeout 10 "${lua_cmd[@]}")
-  fi
-  OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}" "${lua_cmd[@]}" <(jq -r '.keybindings[] | [.keys, .label] | @tsv' "$MANIFEST") <<'LUA'
-local omarchy_path = os.getenv("OMARCHY_PATH") or "/usr/share/omarchy"
+  timeout 10 lua -E - <(jq -r '.keybindings[] | [.keys, .label] | @tsv' "$MANIFEST") <<'LUA'
+local omarchy_path = os.getenv("OMARCHY_PATH")
+if not omarchy_path or omarchy_path == "" then
+  return
+end
 local home = os.getenv("HOME") or ""
 package.path = home .. "/.config/?.lua;" .. omarchy_path .. "/?.lua;" .. package.path
 
