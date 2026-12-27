@@ -39,6 +39,11 @@ while (( $# )); do
 done
 
 state="$LED_ROOT/$device"
+# A second writer must not be able to slip in between reading, stepping and verifying.
+if [[ ${CHECK_LOCK:-0} == "1" ]] && flock -n "$XDG_RUNTIME_DIR/omarchy-brightness-keyboard-$device.lock" true; then
+  echo "keyboard lock free during $operation" >&2
+  exit 18
+fi
 if [[ -n ${FAIL_BACKEND:-} && ( ${FAIL_BACKEND:-} == "$operation" || ${FAIL_BACKEND:-} == "all" ) ]]; then
   exit 17
 fi
@@ -219,6 +224,12 @@ invoke --no-osd cycle
 assert_status 0 "cycle wraps past max back to 0"
 [[ $(<"$led_root/kbd_backlight-a/brightness") == "0" ]] || fail "cycle wrapped to 0"
 pass "cycle wraps back to 0"
+
+for action in up down cycle "set 50"; do
+  reset_fixture
+  CHECK_LOCK=1 invoke --no-osd $action
+  assert_status 0 "$action holds the device lock through read-back"
+done
 
 # off/restore: preserves flock-protected saved-level state file across repeated blanks.
 reset_fixture
