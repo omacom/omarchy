@@ -86,12 +86,14 @@ const wallpaperDir = (slug, picked) => (picked ? path.join(THEMES_DIR, slug, 'ba
 
 // A theme can come from a git repo, so neither a folder of images nor an image
 // in it may be a link to somewhere else.
-function listImages(dir) {
+function listImages(dir, variants = false) {
   if (!isContainedDir(path.dirname(dir), path.basename(dir))) return [];
   let names = [];
   try { names = fs.readdirSync(dir).sort(); } catch { return []; }
   return names.flatMap(name => {
-    if (name.startsWith('.') || name.startsWith('omarchy.') || !(IMAGE_TYPES[path.extname(name).toLowerCase()] || VIDEO_RE.test(name))) return [];
+    if (name.startsWith('.') || name.startsWith('omarchy.') || name.includes('@') !== variants) return [];
+    const ext = path.extname(name).toLowerCase();
+    if (!IMAGE_TYPES[ext] && !(variants ? ext === '.svg' : VIDEO_RE.test(name))) return [];
     try {
       const st = fs.lstatSync(path.join(dir, name));
       return st.isFile() && st.size ? [{ name, v: Math.round(st.mtimeMs), size: st.size }] : [];
@@ -122,19 +124,28 @@ function sameFile(...files) {
 }
 
 const stem = name => path.parse(name).name;
-function companions(file, root = path.dirname(file)) {
-  const videos = new Map();
-  // As in theme-unpack, files under the mode replace shared ones of the same name.
-  for (const dir of new Set([root, path.dirname(file)])) {
-    for (const kind of ['intros', 'loops']) {
-      for (const { name } of listImages(path.join(dir, kind))) {
-        if (stem(name) !== stem(file)) continue;
-        const ext = path.extname(name);
-        videos.set(kind + ext, { dir, kind, ext, file: path.join(dir, kind, name) });
-      }
+// A variant keeps its whole @label and extension when the wallpaper is renamed.
+function* companionFiles(dir) {
+  for (const { name } of listImages(dir, true)) {
+    const at = name.indexOf('@');
+    yield { kind: '', name, base: name.slice(0, at), ext: name.slice(at) };
+  }
+  for (const kind of ['intros', 'loops']) {
+    for (const { name } of listImages(path.join(dir, kind))) {
+      yield { kind, name, base: stem(name), ext: path.extname(name) };
     }
   }
-  return videos;
+}
+
+function companions(file, root = path.dirname(file)) {
+  const found = new Map();
+  // As in theme-unpack, files under the mode replace shared ones of the same name.
+  for (const dir of new Set([root, path.dirname(file)])) {
+    for (const { kind, name, base, ext } of companionFiles(dir)) {
+      if (base === stem(file)) found.set(kind + ext, { dir, kind, ext, file: path.join(dir, kind, name) });
+    }
+  }
+  return found;
 }
 
 function samePicture(slug, candidate, image) {
@@ -324,13 +335,14 @@ function orderWallpapers(slug, names) {
   }
   const moves = folders.flatMap(folder => {
     const images = listImages(folder).map(({ name }) => [name, renamed.get(name)]);
-    // An intro or loop belongs to the wallpaper it shares its name with, one beside
+    // A companion belongs to the wallpaper it shares its name with, one beside
     // it before any other, or to the first of several.
     const stems = new Map([...[...renamed].reverse(), ...images.toSorted(([, a], [, b]) => parseInt(b, 10) - parseInt(a, 10))].map(([name, next]) => [stem(name), stem(next)]));
-    const videos = ['intros', 'loops'].map(kind => path.join(folder, kind)).flatMap(kind => listImages(kind)
-      .filter(({ name }) => stems.has(stem(name)))
-      .map(({ name }) => [kind, name, stems.get(stem(name)) + path.extname(name)]));
-    return [...images.map(move => [folder, ...move]), ...videos];
+    const moves = images.map(move => [folder, ...move]);
+    for (const { kind, name, base, ext } of companionFiles(folder)) {
+      if (stems.has(base)) moves.push([path.join(folder, kind), name, stems.get(base) + ext]);
+    }
+    return moves;
   }).filter(([, name, next]) => name !== next);
   if (!moves.length) return renamed;
   // Stage swaps together so a failed rename can be unwound in reverse order.
@@ -363,7 +375,7 @@ function stageFiles(dir, files, action) {
   fs.rmSync(stage, { recursive: true });
 }
 
-// A picture and its intro and loop travel together, even when their number changes.
+// A picture and its companions travel together, even when their number changes.
 function copyPicture(source, target, videos, finish) {
   const undo = [];
   function copy(from, to) {
