@@ -153,15 +153,28 @@ chmod 600 "$out/private.jpg"
 [[ $(<"$out/private.jpg") == "decoded" && $(stat -c '%a' "$out/private.jpg") == 600 ]] ||
   fail "an output file made beforehand keeps its permissions" "$(stat -c '%a' "$out/private.jpg")"
 
-# The name the output is first written under, planted as a link to another
-# file. exec keeps the PID that name is made from.
+# A link where the output goes is replaced. It is not written through, and
+# what it points at does not lend the output its permissions.
 printf 'keep' >"$tmp/victim"
-expect_status 125 "a link planted where the output is first written is refused" \
-  bash -c 'ln -s "$1" "$2.$$.partial"; exec "$3" --in "$4" --out "$2" --timeout 10 -- bash -c "$5" _ "{out}"' _ \
-  "$tmp/victim" "$out/e.jpg" "$sandbox" "$tmp/in.png" "$writer"
+chmod 600 "$tmp/victim"
+: >"$tmp/plain"
+ln -s "$tmp/victim" "$out/link.jpg"
+"$sandbox" --in "$tmp/in.png" --out "$out/link.jpg" --timeout 10 -- bash -c "$writer" _ '{out}'
+[[ ! -L $out/link.jpg && $(<"$out/link.jpg") == "decoded" && $(<"$tmp/victim") == "keep" ]] || fail "a link at the output is replaced"
+[[ $(stat -c '%a' "$out/link.jpg") == "$(stat -c '%a' "$tmp/plain")" ]] ||
+  fail "a link at the output does not lend it permissions" "$(stat -c '%a' "$out/link.jpg")"
+
+# The name the output is first written under, planted as a link to another
+# file, and as a pipe that opening would wait on for ever. exec keeps the PID
+# that name is made from.
+for plant in "ln -s $tmp/victim" mkfifo; do
+  expect_status 125 "what is planted where the output is first written is refused" \
+    timeout 5 bash -c '$0 "$1.$$.partial"; exec "$2" --in "$3" --out "$1" --timeout 10 -- bash -c "$4" _ "{out}"' "$plant" \
+    "$out/e.jpg" "$sandbox" "$tmp/in.png" "$writer"
+done
 [[ $(<"$tmp/victim") == "keep" ]] || fail "a link planted where the output is first written is not followed"
 
-[[ $(ls -A "$out") == $'a.jpg\nneighbour.jpg\nprivate.jpg' ]] || fail "only a successful output is left behind" "$(ls -A "$out")"
+[[ $(ls -A "$out") == $'a.jpg\nlink.jpg\nneighbour.jpg\nprivate.jpg' ]] || fail "only a successful output is left behind" "$(ls -A "$out")"
 pass "only the output of a successful decoder is published"
 
 odd="$tmp/a [0] %d {out}"$'\n'"é.PNG"

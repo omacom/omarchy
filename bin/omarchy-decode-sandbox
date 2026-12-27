@@ -79,11 +79,6 @@ if [[ -n $output ]]; then
   trap 'exit 143' TERM
   trap 'exit 130' INT
   trap 'exit 129' HUP
-  # Created exclusively, so a link or file planted under that name is refused
-  # instead of followed.
-  set -o noclobber
-  [[ ! -L $partial ]] && : >"$partial" || refuse "cannot write beside $output"
-  set +o noclobber
   binds+=(--size "$limit" --tmpfs /out)
 fi
 
@@ -112,9 +107,16 @@ else
   helpers+=("$!")
 fi
 if [[ -n $output ]]; then
+  # Created exclusively, so whatever is planted under that name is refused
+  # instead of opened, and written through this one descriptor, so the name is
+  # not looked up a second time.
+  set -o noclobber
+  [[ ! -e $partial && ! -L $partial ]] && exec {partial_fd}>"$partial" || refuse "cannot write beside $output"
+  set +o noclobber
   # The cap holds even if the decoder writes into the pipe itself.
-  exec {copy_fd}> >(exec head -c "$limit" >"$partial" {out_fd}>&- {err_fd}>&-)
+  exec {copy_fd}> >(exec head -c "$limit" >&"$partial_fd" {partial_fd}>&- {out_fd}>&- {err_fd}>&-)
   copier=$!
+  exec {partial_fd}>&-
 else
   exec {copy_fd}>/dev/null
 fi
@@ -241,8 +243,9 @@ fi
 
 if (( status == 0 )) && [[ -n $output ]]; then
   (( copied == 0 )) || refuse "cannot write $output"
-  # A file the caller made beforehand keeps the permissions it was given.
-  [[ ! -e $output ]] || chmod --reference="$output" -- "$partial" || refuse "cannot write $output"
+  # A file the caller made beforehand keeps the permissions it was given. A
+  # link there is replaced, and its target is not asked for anything.
+  [[ ! -f $output || -L $output ]] || chmod --reference="$output" -- "$partial" || refuse "cannot write $output"
   mv -fT -- "$partial" "$output" || refuse "cannot write $output"
   partial=""
 fi
