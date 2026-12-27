@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 source "$(dirname "$0")/base-test.sh"
+source "$SHELL_TEST_DIR/theme-core.sh"
 run_node_test <<'JS'
 const fs = require('fs')
 const vm = require('vm')
@@ -780,7 +781,7 @@ SVG
   printf 'not a finished image\n' >"$theme/backgrounds/photo.svg.tpl"
   preview_theme() {
     local output
-    output=$(OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:/usr/bin:$PATH" omarchy-agent-look-theme "$theme" --out "$test_tmp/preview.png") || fail "theme preview renders relative image references" "$output"
+    output=$(OMARCHY_PATH="$ROOT" omarchy-agent-look-theme "$theme" --out "$test_tmp/preview.png") || fail "theme preview renders relative image references" "$output"
     [[ $output == *"backgrounds: 1 (photo.svg)"* ]] || fail "preview only counts selectable images" "$output"
   }
   preview_theme
