@@ -12,17 +12,11 @@ test_home="$test_tmp/home"
 marker="$test_home/.local/state/omarchy/preinstalls-removed"
 mise_config="$test_tmp/etc/mise/config.toml"
 pkg_log="$test_tmp/packages"
-refresh_log="$test_tmp/refresh"
 mkdir -p "$mock_bin" "$test_home/.local/state/omarchy"
 
-for command in omarchy-webapp-remove-all omarchy-tui-remove-all hyprctl; do
+for command in omarchy-webapp-remove-all omarchy-tui-remove-all omarchy-refresh-applications hyprctl; do
   printf '#!/bin/bash\nexit 0\n' >"$mock_bin/$command"
 done
-
-cat >"$mock_bin/omarchy-refresh-applications" <<'SH'
-#!/bin/bash
-printf '%s\n' "$*" >"$OMARCHY_TEST_REFRESH_LOG"
-SH
 
 cat >"$mock_bin/gum" <<'SH'
 #!/bin/bash
@@ -71,7 +65,6 @@ ignore_line="ignored_config_paths = [\"$mise_config\"]"
 mkdir -p "$(dirname "$miserc")"
 printf 'env = ["work"]' >"$miserc"
 export OMARCHY_TEST_PKG_LOG="$pkg_log"
-export OMARCHY_TEST_REFRESH_LOG="$refresh_log"
 
 # Both scripts restore and remove the same set, and every package in it has to be
 # one Omarchy actually ships, or Remove Preinstalls takes out an app the user
@@ -144,12 +137,6 @@ pass "restore keeps the opt-out marker when packages fail to install"
 [[ ! -e $marker ]] || fail "restore clears the opt-out marker once the packages are back"
 pass "restore clears the opt-out marker once the packages are back"
 
-# The refresh holds the preinstalls back while the marker exists, and the marker
-# is still there when restore calls it, so restore has to ask for them by name.
-[[ $(<"$refresh_log") == "--with-preinstalls" ]] ||
-  fail "restore asks the refresh for the preinstalls the marker holds back" "$(cat "$refresh_log")"
-pass "restore asks the refresh for the preinstalls the marker holds back"
-
 rm -f "$marker"
 OMARCHY_TEST_CONFIRM=1 "$ROOT/bin/omarchy-remove-preinstalls" >/dev/null
 [[ ! -e $marker ]] || fail "declining Remove Preinstalls changes nothing"
@@ -195,12 +182,14 @@ kept=$(ls "$launchers")
 [[ $kept != "$full" ]] || fail "removing the preinstalls takes launchers away"
 mkdir -p "$region_home/.local/state/omarchy"
 touch "$region_home/.local/state/omarchy/preinstalls-removed"
+rm "$launchers/foot.desktop" # The refresh must still put back a non-web launcher.
 refresh_region
 [[ $(ls "$launchers") == "$kept" ]] || fail "a refresh keeps removed preinstalls removed" "$(ls "$launchers")"
 pass "a refresh keeps removed preinstalls removed"
-refresh_region --with-preinstalls
-[[ $(ls "$launchers") == "$full" ]] || fail "a refresh restores the preinstalls when asked by name" "$(ls "$launchers")"
-pass "a refresh restores the preinstalls when asked by name"
+rm "$mock_bin/omarchy-refresh-applications"
+HOME="$region_home" PATH="$refresh_bin:$PATH" OMARCHY_REGION_FILE="$test_tmp/region" "$ROOT/bin/omarchy-install-preinstalls" >/dev/null
+[[ $(ls "$launchers") == "$full" ]] || fail "Install Preinstalls restores the removed launchers" "$(ls "$launchers")"
+pass "Install Preinstalls restores the removed launchers"
 
 # Every shipped launcher is on some region's list, and every list names only
 # shipped launchers, so a new launcher can't silently never install.
