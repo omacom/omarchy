@@ -1,5 +1,5 @@
 -- Backends may supply their own desktop integration without editing the
--- user's Hyprland config. Recording bindings remain owned by Omarchy.
+-- user's Hyprland config. They can take over chords listed in o.dictation_keys.
 -- Not in Tiny: the integration may start a process of its own (Superwhisper's
 -- shortcut bridge) for a daemon that Tiny keeps off.
 if o.tiny() then
