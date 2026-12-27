@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 source "$(dirname "$0")/base-test.sh"
+source "$SHELL_TEST_DIR/theme-core.sh"
 run_node_test <<'JS'
 const fs = require('fs')
 const vm = require('vm')
@@ -777,14 +778,19 @@ SVG
   <image xlink:href="tiles/photo.png" width="1920" height="1080"/>
 </svg>
 SVG
-  printf 'not a finished image\n' >"$theme/backgrounds/other.svg.tpl"
+  printf 'not a finished image\n' >"$theme/backgrounds/photo.svg.tpl"
   preview_theme() {
     local output
-    output=$(OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:/usr/bin:$PATH" omarchy-agent-look-theme "$theme" --out "$test_tmp/preview.png") || fail "theme preview renders relative image references" "$output"
+    output=$(OMARCHY_PATH="$ROOT" omarchy-agent-look-theme "$theme" --out "$test_tmp/preview.png") || fail "theme preview renders relative image references" "$output"
     [[ $output == *"backgrounds: 1 (photo.svg)"* ]] || fail "preview only counts selectable images" "$output"
   }
   preview_theme
-  rm "$theme/backgrounds/other.svg.tpl"
+  rm "$theme/backgrounds/photo.svg.tpl"
+  mkdir "$theme/backgrounds/dark"
+  cp "$theme/backgrounds/photo.svg" "$theme/backgrounds/dark/other.svg.tpl"
+  output=$(OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" omarchy-agent-look-theme "$theme" --out "$test_tmp/preview.png") || fail "preview renders the mode template beside the finished image" "$output"
+  [[ $output == *"backgrounds: 2 (other.svg, photo.svg)"* ]] || fail "preview misses a staged wallpaper" "$output"
+  rm "$theme/backgrounds/dark/other.svg.tpl"
   # Linked artwork resolves its texture beside the original, not the link.
   mv "$theme/backgrounds" "$test_tmp/artwork"
   mkdir "$theme/backgrounds"

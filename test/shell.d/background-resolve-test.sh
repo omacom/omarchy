@@ -8,6 +8,7 @@ set -euo pipefail
 # against a fake HOME so the real user state is never touched.
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/theme-core.sh"
 
 require_command magick
 require_command rsvg-convert
