@@ -32,7 +32,7 @@ for respect_style in 0 1; do
   output=$(HOME="$stage" XDG_CONFIG_HOME="$stage/.config" OMARCHY_PATH="$ROOT" QT_QPA_PLATFORM=offscreen \
     QML_IMPORT_PATH="$ROOT/shell/styles${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" \
     QT_QUICK_CONTROLS_STYLE=Omarchy QT_QUICK_CONTROLS_FALLBACK_STYLE=Fusion \
-    TOOLTIP_EXPECT_STYLE="$respect_style" \
+    QS_QUICK_CONTROLS_STYLE=Fusion TOOLTIP_EXPECT_STYLE="$respect_style" \
     timeout 10 quickshell -n -p "$stage" --no-color 2>&1) || fail "independent tooltip fixture loads" "$output"
   [[ $output == *"RESULT pass"* ]] || fail "independent tooltip style boundary matches" "$output"
 done
@@ -45,7 +45,7 @@ output=$(HOME="$stage" XDG_CONFIG_HOME="$stage/.config" OMARCHY_PATH="$ROOT" QT_
   QML_IMPORT_PATH="$ROOT/shell/styles${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" \
   QT_QUICK_CONTROLS_STYLE=Omarchy QT_QUICK_CONTROLS_FALLBACK_STYLE=Fusion \
   timeout 20 quickshell -n -p "$stage" --no-color 2>&1) || fail "tooltip input fixture loads and exits cleanly" "$output"
-[[ $output == *"INPUT_RESULT pass passed=12"* ]] || fail "tooltip input events pass" "$output"
+[[ $output == *"INPUT_RESULT pass passed=14"* ]] || fail "tooltip input events pass" "$output"
 if rg -q 'INPUT_RESULT fail|ReferenceError|TypeError|Error:|Binding loop' <<< "$output"; then
   fail "tooltip input fixture has no QML errors" "$output"
 fi

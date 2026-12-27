@@ -24,6 +24,7 @@ T.Popup {
   function openForKeyboard() {
     dismissed = false
     keyboardOpened = true
+    keyboardFocused = true
     showTimer.stop()
     closeTimer.stop()
     open()
@@ -51,7 +52,8 @@ T.Popup {
   }
   onContainsMouseChanged: syncHover()
   onActiveFocusChanged: {
-    keyboardFocused = activeFocus && (keyboardOpened || !containsMouse)
+    if (!activeFocus) keyboardFocused = false
+    else if (!containsMouse && !pointerPress.active && !cardPress.active) keyboardFocused = true
     syncHover()
   }
   onKeyboardFocusedChanged: syncHover()
@@ -76,17 +78,38 @@ T.Popup {
     borderSpec: ToolTipStyle.borderSpec(Border.surfaceSpec("tooltip", "border", Commons.Color.tooltip.border, Style.normalBorderWidth))
     radius: ToolTipStyle.radius(Style.cornerRadius)
     HoverHandler { id: cardHover }
+    PointHandler {
+      id: cardPress
+      acceptedButtons: Qt.AllButtons
+      onActiveChanged: if (active) root.keyboardFocused = false
+    }
   }
-  contentItem: Loader {
-    id: body
-    active: root.visible
-    sourceComponent: root.content
-    Accessible.role: Accessible.Dialog
-    onLoaded: if (root.keyboardOpened) root.focusContent()
+  contentItem: Item {
+    implicitWidth: body.implicitWidth
+    implicitHeight: body.implicitHeight
     HoverHandler { id: hover }
-    // Sees every key pressed inside, even those a control or Tab consumes.
-    Keys.onShortcutOverride: root.keyboardFocused = true
-    Keys.onEscapePressed: root.close()
+    Loader {
+      id: body
+      anchors.fill: parent
+      active: root.visible
+      sourceComponent: root.content
+      Accessible.role: Accessible.Dialog
+      onLoaded: if (root.keyboardOpened) root.focusContent()
+      // Sees every key pressed inside, even those a control or Tab consumes.
+      Keys.onShortcutOverride: root.keyboardFocused = true
+      Keys.onEscapePressed: root.close()
+    }
+    // Passive observer above loaded controls so pointer clicks clear keyboard hold
+    // without intercepting or stealing grabs from child MouseAreas/controls.
+    Item {
+      anchors.fill: parent
+      z: 1
+      PointHandler {
+        id: pointerPress
+        acceptedButtons: Qt.AllButtons
+        onActiveChanged: if (active) root.keyboardFocused = false
+      }
+    }
   }
   onOpened: if (keyboardOpened) focusContent()
   onAboutToHide: {
@@ -97,6 +120,7 @@ T.Popup {
   onClosed: {
     // Popup restores keyboard focus itself and preserves a new outside target.
     keyboardOpened = false
+    keyboardFocused = false
   }
   Timer { id: showTimer; interval: root.delay; onTriggered: if (root.sourceHovered && !root.dismissed) root.open() }
   Timer { id: closeTimer; interval: root.closeDelay; onTriggered: root.close() }

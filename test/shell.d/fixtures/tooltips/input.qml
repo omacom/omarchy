@@ -137,6 +137,30 @@ ShellRoot {
         tryCompare(rich, "visible", false)
         passed++
       }
+      function test_click_after_tab_releases_card() {
+        mouseMove(source, source.width / 2, source.height / 2)
+        tryCompare(rich, "opened", true)
+        clickInCard(rich.loadedContent.first)
+        keyClick(Qt.Key_Tab)
+        verify(rich.loadedContent.second.activeFocus)
+        const before = actions
+        clickInCard(rich.loadedContent.first)
+        compare(actions, before + 1)
+        mouseMove(window.contentItem, 580, 430)
+        tryCompare(rich, "visible", false)
+        passed++
+      }
+      function test_click_after_keyboard_open_releases_card() {
+        keyClick(Qt.Key_Return)
+        tryCompare(rich, "opened", true)
+        verify(rich.loadedContent.first.activeFocus)
+        const before = actions
+        clickInCard(rich.loadedContent.first)
+        compare(actions, before + 1)
+        mouseMove(window.contentItem, 580, 430)
+        tryCompare(rich, "visible", false)
+        passed++
+      }
       function test_keyboard_enters_hovered_card() {
         mouseMove(source, source.width / 2, source.height / 2)
         tryCompare(rich, "opened", true)
@@ -213,7 +237,7 @@ ShellRoot {
       }
       function cleanupTestCase() {
         // A failed QtTest assertion throws before its scenario increments passed.
-        console.log("INPUT_RESULT " + (passed === 12 ? "pass" : "fail") + " passed=" + passed)
+        console.log("INPUT_RESULT " + (passed === 14 ? "pass" : "fail") + " passed=" + passed)
       }
     }
   }
