@@ -1007,7 +1007,7 @@ const tooltipWithoutReset = buildCompactTooltip(tooltipRoot, {
   fetchedAt: 0,
   scoped: []
 }, Commons)
-assert(!tooltipWithoutReset.includes(expectedResetLine),
+assert(!tooltipWithoutReset.includes('Resets at'),
   'CompactLimit tooltip omits reset time line when resetMs <= 0')
 
 const fns = ['parseNotifyThresholds', 'isRollingWindow', 'sameResetWindow', 'evaluateThresholdNotifications']
