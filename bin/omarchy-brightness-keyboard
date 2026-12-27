@@ -52,8 +52,17 @@ elif [[ $direction == "restore" ]]; then
   if [[ -f $saved ]]; then
     level="$(<"$saved")"
     current_brightness="$(brightnessctl -d "$device" get)"
-    if [[ ! $level =~ ^[0-9]+$ ]] || [[ $current_brightness =~ ^[0-9]+$ && $current_brightness -gt 0 ]] || brightnessctl -d "$device" set "$level" >/dev/null; then
+    if [[ ! $level =~ ^[0-9]+$ ]]; then
+      # Unreadable saved level; drop it instead of restoring garbage.
       rm -f "$saved"
+    elif [[ $current_brightness =~ ^[0-9]+$ ]] && (( current_brightness > 0 )); then
+      # Keys are already lit; keep the newer level over the saved one.
+      rm -f "$saved"
+    elif brightnessctl -d "$device" set "$level" >/dev/null; then
+      rm -f "$saved"
+    else
+      echo "Failed to restore keyboard backlight brightness on $device" >&2
+      exit 1
     fi
   fi
   exit 0
