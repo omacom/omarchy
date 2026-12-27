@@ -28,6 +28,10 @@ If you're making a light mode theme, set `mode = "light"` at the top of your `co
 
 The screen that asks for the drive password at boot, and the login screen, draw the Omarchy logo in your theme's `accent` color on its `background`, with the password field in its `foreground` and `red` for a wrong password. There's nothing extra to ship for them, and a theme's `unlock.png` or `preview-unlock.png` isn't used. On Apple Silicon Macs, the drive password screen keeps Omarchy's default look whatever the theme.
 
+### Startup sound
+
+A theme can greet you with a sound when you log in. Add a `startup.mp3`, `startup.ogg` or `startup.wav` of about two seconds to the root of your theme; anything past two and a half seconds is cut off. Startup sounds are off until you turn them on under _Appearance > Sounds > Startup_, which also plays the current theme's sound so you can hear it. To hear it again, run `omarchy theme startup sound play`.
+
 ### Theming apps Omarchy doesn't cover
 
 If you use an app that isn't in the list above, you can teach Omarchy to theme it yourself with a template. Drop a file in `~/.config/omarchy/themed/` named after the config it generates plus a `.tpl` extension, and write the config with `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` through `{{ color15 }}`, and the rest of the palette as placeholders. Every time you switch themes, the file is regenerated with that theme's colors.
