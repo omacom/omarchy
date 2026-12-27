@@ -149,6 +149,8 @@
   "crash.processCrashed": "Процес зазнав збою: %1",
   "cursors.removeExtraTitle": "Видалити зайвий набір курсорів",
   "cursors.repoPlaceholder": "URL git-репозиторію набору курсорів",
+  "cursors.themed": "Ця тема має власні курсори",
+  "cursors.themedBody": "Ваш вибір відображатиметься в інших темах",
   "default.browserSet": "%1 тепер типовий браузер",
   "default.chromeOffer": "Перейти на Google Chrome?",
   "default.chromeOfferBody": "Він швидший і тепер є новим типовим браузером Omarchy, але ви вийдете з усіх сайтів.",

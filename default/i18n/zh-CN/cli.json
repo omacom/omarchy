@@ -146,6 +146,8 @@
   "crash.processCrashed": "进程已崩溃：%1",
   "cursors.removeExtraTitle": "移除额外光标集",
   "cursors.repoPlaceholder": "光标集 git 仓库 URL",
+  "cursors.themed": "此主题自带光标",
+  "cursors.themedBody": "所选光标将用于其他主题",
   "default.browserSet": "%1 现在是默认浏览器",
   "default.chromeOffer": "切换到 Google Chrome？",
   "default.chromeOfferBody": "它更快，是 Omarchy 新的默认浏览器，但会退出所有网站的登录。",

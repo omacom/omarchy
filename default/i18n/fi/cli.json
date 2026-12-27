@@ -147,6 +147,8 @@
   "crash.processCrashed": "Prosessi kaatui: %1",
   "cursors.removeExtraTitle": "Poista ylimääräinen kursorisarja",
   "cursors.repoPlaceholder": "Kursorisarjan Git-repositorion URL",
+  "cursors.themed": "Tällä teemalla on omat kursorit",
+  "cursors.themedBody": "Valintasi näkyy muilla teemoilla",
   "default.browserSet": "%1 on nyt oletusselain",
   "default.chromeOffer": "Vaihda Google Chromeen?",
   "default.chromeOfferBody": "Se on nopeampi ja Omarchyn uusi oletusselain, mutta sinut kirjataan ulos kaikilta sivustoilta.",

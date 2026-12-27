@@ -147,6 +147,8 @@
   "crash.processCrashed": "ක්‍රියාවලිය බිඳවැටුණි: %1",
   "cursors.removeExtraTitle": "අමතර කර්සර් කට්ටලය ඉවත් කරන්න",
   "cursors.repoPlaceholder": "කර්සර් කට්ටලය git ගබඩාවේ URL",
+  "cursors.themed": "මෙම තේමාවේ තමන්ගේම කර්සර් තිබේ",
+  "cursors.themedBody": "ඔබේ තේරීම වෙනත් තේමාවලදී පෙන්වනු ඇත",
   "default.browserSet": "%1 දැන් පෙරනිමි බ්‍රවුසරයයි",
   "default.chromeOffer": "Google Chrome වෙත මාරු වෙන්නද?",
   "default.chromeOfferBody": "එය වේගවත් වන අතර නව Omarchy පෙරනිමියයි, නමුත් ඔබ සියලුම අඩවිවලින් ඉවත් වනු ඇත.",

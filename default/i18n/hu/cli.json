@@ -147,6 +147,8 @@
   "crash.processCrashed": "Folyamat összeomlott: %1",
   "cursors.removeExtraTitle": "Extra kurzorkészlet eltávolítása",
   "cursors.repoPlaceholder": "Kurzorkészlet Git-tárhely URL-je",
+  "cursors.themed": "Ennek a témának saját kurzorkészlete van",
+  "cursors.themedBody": "Választott kurzorkészleted más témáknál jelenik majd meg",
   "default.browserSet": "%1 most az alapértelmezett böngésző",
   "default.chromeOffer": "Váltás Google Chrome-ra?",
   "default.chromeOfferBody": "Gyorsabb és az új alapértelmezett az Omarchyban, de minden webhelyről kijelentkezik.",

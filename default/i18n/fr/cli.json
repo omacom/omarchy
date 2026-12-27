@@ -148,6 +148,8 @@
   "crash.processCrashed": "Processus planté : %1",
   "cursors.removeExtraTitle": "Supprimer un jeu de curseurs supplémentaire",
   "cursors.repoPlaceholder": "URL du dépôt Git du jeu de curseurs",
+  "cursors.themed": "Ce thème a ses propres curseurs",
+  "cursors.themedBody": "Votre choix s'affichera avec les autres thèmes",
   "default.browserSet": "%1 est désormais le navigateur par défaut",
   "default.chromeOffer": "Passer à Google Chrome ?",
   "default.chromeOfferBody": "Il est plus rapide et c'est désormais le navigateur par défaut d'Omarchy, mais vous serez déconnecté de tous les sites.",

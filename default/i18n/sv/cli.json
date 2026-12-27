@@ -147,6 +147,8 @@
   "crash.processCrashed": "Process kraschade: %1",
   "cursors.removeExtraTitle": "Ta bort extra muspekarsats",
   "cursors.repoPlaceholder": "Git-repo-URL för muspekarsats",
+  "cursors.themed": "Det här temat har egna muspekare",
+  "cursors.themedBody": "Ditt val visas med andra teman",
   "default.browserSet": "%1 är nu standardwebbläsare",
   "default.chromeOffer": "Byt till Google Chrome?",
   "default.chromeOfferBody": "Den är snabbare och ny standard i Omarchy, men du loggas ut från alla webbplatser.",

@@ -148,6 +148,8 @@
   "crash.processCrashed": "El procés ha fallat: %1",
   "cursors.removeExtraTitle": "Elimina el conjunt de cursors extra",
   "cursors.repoPlaceholder": "URL del repositori Git del conjunt de cursors",
+  "cursors.themed": "Aquest tema té cursors propis",
+  "cursors.themedBody": "La teva tria es mostrarà amb altres temes",
   "default.browserSet": "%1 ara és el navegador per defecte",
   "default.chromeOffer": "Vols canviar a Google Chrome?",
   "default.chromeOfferBody": "És més ràpid i és el nou navegador per defecte d'Omarchy, però es tancarà la sessió de tots els llocs web.",
