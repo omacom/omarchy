@@ -3,6 +3,7 @@ Operation = Install
 Operation = Upgrade
 Type = Package
 Target = btop
+Target = omarchy
 
 [Action]
 Description = Stripping file capabilities from btop...

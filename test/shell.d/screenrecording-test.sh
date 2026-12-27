@@ -302,7 +302,7 @@ clients)
     "${OMARCHY_TEST_CLIENT_HEIGHT:-200}"
   ;;
 monitors)
-  printf '[{"id":2,"x":1280,"y":-100,"width":%s,"height":%s,"scale":%s}]\n' \
+  printf '[{"id":2,"name":"DP-1","focused":true,"x":1280,"y":-100,"width":%s,"height":%s,"scale":%s}]\n' \
     "${OMARCHY_TEST_MONITOR_WIDTH:-2560}" \
     "${OMARCHY_TEST_MONITOR_HEIGHT:-1600}" \
     "${OMARCHY_TEST_MONITOR_SCALE:-2}"
@@ -709,6 +709,26 @@ grep -Fxq DP-1 "$tmp_dir/caps-wf/wf-args" || fail "wf-recorder records the focus
 [[ ! -e $tmp_dir/caps-wf/gsr-args ]] || fail "gpu-screen-recorder is not started without the capability"
 pass "wf-recorder takes over when the KMS helper has no capability"
 
+# The webcam overlay anchors to the monitor being recorded, so the camera lands
+# in the recording instead of on whichever screen ffplay mapped on.
+cat >"$stub_bin/ffplay" <<'SH'
+#!/bin/bash
+exit 0
+SH
+chmod +x "$stub_bin/ffplay"
+
+webcam_runtime="$tmp_dir/webcam-runtime"
+mkdir -p "$webcam_runtime/recordings"
+XDG_RUNTIME_DIR="$webcam_runtime" OMARCHY_SCREENRECORD_DIR="$webcam_runtime/recordings" \
+  OMARCHY_TEST_WF_ARGS="$webcam_runtime/wf-args" OMARCHY_TEST_WF_PID="$webcam_runtime/wf-pid" \
+  "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen --with-webcam >/dev/null 2>&1
+pkill -f "$stub_bin/wf-recorder" 2>/dev/null || true
+
+[[ $(<"$webcam_runtime/omarchy-screenrecord-region") == "1280x800+1280+-100" ]] ||
+  fail "the webcam overlay anchors to the monitor being recorded" \
+    "$(<"$webcam_runtime/omarchy-screenrecord-region")"
+pass "the webcam overlay anchors to the monitor being recorded"
+
 # Without wf-recorder, a recorder that cannot start leaves nothing behind.
 rm "$stub_bin/wf-recorder"
 # A wf-recorder installed on this machine must stay out of the portal case.
@@ -721,6 +741,20 @@ record_without_caps caps-portal
 [[ $(<"$tmp_dir/caps-portal/gsr-args") == *$'-w\nportal\n'* ]] ||
   fail "without the capability or wf-recorder, recording goes through the portal" "$(<"$tmp_dir/caps-portal/gsr-args")"
 pass "recording goes through the portal when the KMS helper has no capability"
+
+# Through the portal the source is only known after the user picks it, so the
+# overlay anchors to the focused monitor, where the picker (and the user) is.
+portal_webcam_runtime="$tmp_dir/portal-webcam-runtime"
+mkdir -p "$portal_webcam_runtime/recordings"
+XDG_RUNTIME_DIR="$portal_webcam_runtime" OMARCHY_SCREENRECORD_DIR="$portal_webcam_runtime/recordings" \
+  OMARCHY_TEST_GSR_ARGS="$portal_webcam_runtime/gsr-args" OMARCHY_SCREENRECORD_USE_PORTAL=true \
+  "$ROOT/bin/omarchy-capture-screenrecording" --with-webcam >/dev/null 2>&1
+pkill -f "$stub_bin/gpu-screen-recorder" 2>/dev/null || true
+
+[[ $(<"$portal_webcam_runtime/omarchy-screenrecord-region") == "1280x800+1280+-100" ]] ||
+  fail "the webcam overlay anchors to the focused monitor through the portal" \
+    "$(<"$portal_webcam_runtime/omarchy-screenrecord-region")"
+pass "the webcam overlay anchors to the focused monitor through the portal"
 rm "$stub_bin/omarchy-cmd-present"
 rm "$stub_bin/getcap"
 cat >"$stub_bin/gpu-screen-recorder" <<'SH'

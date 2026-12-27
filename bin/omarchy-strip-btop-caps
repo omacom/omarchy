@@ -5,6 +5,8 @@
 
 set -euo pipefail
 
-if [[ -x /usr/bin/btop ]] && omarchy-cmd-present setcap; then
+# Runs as root (pacman hook, provisioning) where OMARCHY_PATH/bin is not on
+# PATH, so no omarchy-cmd-present here.
+if [[ -x /usr/bin/btop ]] && command -v setcap >/dev/null 2>&1; then
   setcap -r /usr/bin/btop || true
 fi

@@ -58,6 +58,10 @@ google-chrome
 greetd
 grim
 gpu-screen-recorder
+# Unprivileged screen recording (wlr-screencopy) for when gsr-kms-server's
+# CAP_SYS_ADMIN is stripped (#8245): keeps monitor, region, and --fullscreen
+# recording noninteractive instead of falling back to the portal picker.
+wf-recorder
 gum
 gvfs-mtp
 gvfs-nfs

@@ -16,8 +16,10 @@
 #
 # When gsr-kms-server lacks CAP_SYS_ADMIN (Omarchy strips it; see #8245), the
 # KMS path would otherwise fall back to pkexec as full root. In that case use
-# wf-recorder where it is installed, and the portal backend otherwise, unless
-# OMARCHY_SCREENRECORD_USE_KMS=true forces KMS.
+# wf-recorder (installed by default; the caps migration installs it on existing
+# machines), which records the focused monitor by output name so even
+# --fullscreen stays noninteractive, and the portal backend only where
+# wf-recorder is missing, unless OMARCHY_SCREENRECORD_USE_KMS=true forces KMS.
 #
 # Env: OMARCHY_SCREENRECORD_DEBUG=true appends the recorder's stderr (and the
 # picker target it was launched with) to $XDG_RUNTIME_DIR/omarchy-screenrecord.log
@@ -137,7 +139,26 @@ start_webcam_overlay() {
     ((waited++))
   done
 
-  [[ ${1:-} == region:* ]] && echo "${1#region:}" >"$REGION_FILE"
+  local region
+
+  # Publish the region the overlay should anchor to. A picked region anchors to
+  # itself; a monitor target anchors to the monitor being recorded, so the
+  # camera lands in the recording instead of on whichever screen ffplay mapped
+  # on. The portal picks its source only after the user chooses it, so anchor
+  # to the focused monitor, where the chooser (and the user) is.
+  case ${1:-} in
+  region:*)
+    echo "${1#region:}" >"$REGION_FILE"
+    ;;
+  monitor:*)
+    region=$(monitor_region "${1#monitor:}")
+    [[ -n $region ]] && echo "$region" >"$REGION_FILE"
+    ;;
+  portal)
+    region=$(monitor_region)
+    [[ -n $region ]] && echo "$region" >"$REGION_FILE"
+    ;;
+  esac
   omarchy-capture-webcam-resize "$WEBCAM_SIZE"
 
   sleep 0.6
@@ -169,6 +190,21 @@ default_resolution() {
   ')
   capped=$(cap_resolution "$width" "$height")
   echo "${capped:-0x0}"
+}
+
+# A monitor's logical geometry as "WxH+X+Y", for anchoring the webcam overlay
+# to the monitor a recording captures. An empty name selects the focused
+# monitor. Empty output means hyprctl answered nothing usable.
+monitor_region() {
+  local monitor=${1:-}
+  hyprctl monitors -j 2>/dev/null | jq -r --arg name "$monitor" '
+    first(.[] | select(if $name != "" then .name == $name else .focused == true end)) |
+    if ((.transform // 0) % 2) == 1 then
+      "\((.height / (.scale // 1)) | floor)x\((.width / (.scale // 1)) | floor)+\(.x)+\(.y)"
+    else
+      "\((.width / (.scale // 1)) | floor)x\((.height / (.scale // 1)) | floor)+\(.x)+\(.y)"
+    end
+  ' 2>/dev/null
 }
 
 # Cap a region whose physical pixel size exceeds 4K so gpu-screen-recorder stays
