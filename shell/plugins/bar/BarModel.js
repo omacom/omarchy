@@ -128,12 +128,7 @@ function isRealScreen(screen) {
 }
 
 function realScreens(screens) {
-  var real = []
-  var list = screens || []
-  for (var i = 0; i < list.length; i++) {
-    if (isRealScreen(list[i])) real.push(list[i])
-  }
-  return real
+  return (screens || []).filter(isRealScreen)
 }
 
 // A bar surface is built per monitor, so a panel hotkey has several live
