@@ -128,8 +128,11 @@ ShellRoot {
     // Decide which source is canonical: a valid user shell.json overrides
     // defaults entirely; otherwise fall back to defaults. We do not deep-merge.
     var defaults = Util.isPlainObject(defaultsConfig) ? defaultsConfig : builtinShellConfig
-    var userText = userConfigFile.text() || ""
-    var result = ShellConfigModel.resolveShellConfig(userText, defaults, shellConfig, userConfigLoaded)
+    // userConfigFile.loaded tracks file existence (see ShortcutList): false
+    // means shell.json is gone, so ignore any stale text() and resolve to
+    // defaults instead of preserving the last in-memory config.
+    var userText = userConfigFile.loaded ? (userConfigFile.text() || "") : ""
+    var result = ShellConfigModel.resolveShellConfig(userText, defaults, shellConfig, userConfigLoaded, userConfigFile.loaded)
     if (result.unreadable && userText.trim())
       console.warn("shell.json unreadable or missing version: 1, using defaults")
     else if (result.unreadable)
@@ -201,6 +204,14 @@ ShellRoot {
     printErrors: false
     onLoaded: shell.applyShellConfig()
     onLoadFailed: function(error) {
+      if (!userConfigFile.loaded) {
+        // The file is gone (deleted), not merely unreadable: restore the
+        // defaults and clear the unreadable guard so writes create a fresh
+        // shell.json instead of being blocked.
+        console.warn("shell.json is missing, falling back to defaults: " + error)
+        shell.applyShellConfig()
+        return
+      }
       if (shell.userConfigLoaded) {
         shell.userConfigUnreadable = true
         console.warn("shell.json load failed after a valid load: " + error + ", preserving active config")

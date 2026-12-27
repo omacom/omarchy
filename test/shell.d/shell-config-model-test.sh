@@ -32,6 +32,20 @@ assertDeepEqual(
   'empty reload after valid user config preserves previous config and marks unreadable'
 )
 
+// Deleting shell.json after a valid load restores defaults and stays writable.
+assertDeepEqual(
+  model.resolveShellConfig('', defaults, user, true, false),
+  { config: defaults, unreadable: false, hadValidUserConfig: false },
+  'missing shell.json after valid user config restores defaults and clears the write guard'
+)
+
+// A missing file wins even if stale text is passed in.
+assertDeepEqual(
+  model.resolveShellConfig(userRaw, defaults, user, true, false),
+  { config: defaults, unreadable: false, hadValidUserConfig: false },
+  'missing shell.json ignores stale text and restores defaults'
+)
+
 // Invalid JSON after a valid load falls back to defaults and blocks writes.
 assertDeepEqual(
   model.resolveShellConfig('{broken', defaults, user, true),

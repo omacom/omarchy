@@ -16,7 +16,19 @@ function parseUserConfig(raw) {
   }
 }
 
-function resolveShellConfig(raw, defaults, previousConfig, hadValidUserConfig) {
+function resolveShellConfig(raw, defaults, previousConfig, hadValidUserConfig, fileExists) {
+  // A missing file means the user deleted shell.json: fall back to the
+  // defaults verbatim and stay writable so the next change writes a fresh
+  // file. Only an existing-but-unusable file preserves the last config.
+  // Checked before parsing so stale text() from a failed load cannot win.
+  if (fileExists === false) {
+    return {
+      config: defaults,
+      unreadable: false,
+      hadValidUserConfig: false
+    }
+  }
+
   var parsed = parseUserConfig(raw)
   if (parsed.status === "valid") {
     return {
