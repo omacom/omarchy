@@ -175,7 +175,8 @@ Item {
     // The incoming frame gates the reveal, so its size is read first.
     requestNativeSize(path)
     requestNativeSize(fromPath || displayedBackground)
-    requestNativeSize(finalPath, force)
+    // The next theme, or its other mode, can have another picture at this path.
+    requestNativeSize(finalPath, true)
     currentBackground = finalPath
     backgroundVersion += 1
     failedBackground = ""

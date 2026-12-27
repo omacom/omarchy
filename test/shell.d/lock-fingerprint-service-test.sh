@@ -278,7 +278,7 @@ while kill -0 "$PPID" 2>/dev/null; do sleep 0.2; done
 SH
 chmod +x "$QML_FIXTURE_TMP/bin/gdbus"
 
-run_qml_fixture lock-fingerprint-service "fingerprint service handles enrollment, failures and recovery" Ui Commons
+run_qml_fixture lock-fingerprint-service "fingerprint service handles enrollment, failures and recovery" Ui Commons services
 
 # A new lock service asks fprintd-list about enrolment, and the scan fixture's
 # wiring check waits for that answer before it sends its stand-in line. Where

@@ -22,7 +22,11 @@ if [[ ${1:-} == "--icons" ]]; then
 elif [[ ${1:-} == "--backgrounds" ]]; then
   # Preview a scratch copy without generating application configs or icons.
   BACKGROUNDS_ONLY=true
-  COLORS_FILE="$2/colors.toml"
+  if [[ -f $2/theme.toml ]]; then
+    COLORS_FILE="$2/theme.toml"
+  else
+    COLORS_FILE="$2/colors.toml"
+  fi
   NEXT_THEME_DIR="${3:?missing preview directory}"
 fi
 
@@ -331,6 +335,30 @@ apply_shell_section_overrides() {
   done
 }
 
+# What theme.toml sets goes last, where it wins over what the templates set. TOML
+# takes no section twice, so there it goes into the section it belongs in.
+apply_theme_toml() {
+  local settings name merged
+
+  shopt -s nullglob
+  for settings in "$NEXT_THEME_DIR"/unpacked/settings/*; do
+    name=${settings##*/}
+    if [[ $name == *.toml ]]; then
+      merged=$(awk '
+        { key = $0; sub(/=.*/, "", key); gsub(/[[:space:]"]/, "", key) }
+        $1 ~ /^\[/ { section = $1 }
+        NR == FNR { if ($1 != section) { set[section, key]; lines[section] = lines[section] $0 "\n" } next }
+        !((section, key) in set) { print }
+        $1 == section { printf "%s", lines[section]; delete lines[section] }
+        END { for (section in lines) printf "\n%s\n%s", section, lines[section] }
+      ' "$settings" "$NEXT_THEME_DIR/$name")
+      printf '%s\n' "$merged" >"$NEXT_THEME_DIR/$name"
+    else
+      printf '\n%s\n' "$(<"$settings")" >>"$NEXT_THEME_DIR/$name"
+    fi
+  done
+}
+
 # Substitute every template in one awk process. Each {{ ... }} span is looked
 # up whole, as the per-template sed script used to match it. A mix is rounded
 # with awk's floating point exactly as before, so no generated color moves.
@@ -509,6 +537,7 @@ if [[ -f $COLORS_FILE ]]; then
 fi
 
 if [[ $ICONS_ONLY != "true" && $BACKGROUNDS_ONLY != "true" ]]; then
+  apply_theme_toml
   apply_shell_section_overrides
   omarchy-theme-set-glass "$NEXT_THEME_DIR"
 fi
