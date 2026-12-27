@@ -16,7 +16,7 @@ test_emoji_insert() {
   clipboard_file="$tmp/clipboard"
   paste_snapshot="$tmp/paste-snapshot"
   count_file="$tmp/copy-count"
-  mkdir -p "$bin" "$state_dir"
+  mkdir -p "$bin" "$state_dir" "$tmp/home"
 
   cat >"$bin/hyprctl" <<'EOF'
 #!/bin/bash
@@ -42,7 +42,17 @@ if [[ ${1:-} == "layers" && ${2:-} == "-j" ]]; then
   polls=$(read_state layer_polls 0)
   polls=$((polls + 1))
   write_state layer_polls "$polls"
-  if [[ -n ${HYPR_LAYERS_JSON:-} ]]; then
+  overlay=$(read_state overlay)
+  if [[ -n ${HYPR_OVERLAY_AFTER_COPY:-} && -f ${WL_COPY_OUT:-} && $(<"$WL_COPY_OUT") != "stale clipboard" ]]; then
+    overlay="$HYPR_OVERLAY_AFTER_COPY"
+  fi
+  if [[ $overlay == "unreadable" ]]; then
+    exit 1
+  elif [[ $overlay == "empty" ]]; then
+    exit 0
+  elif [[ -n $overlay ]]; then
+    printf '{"eDP-1":{"levels":{"3":[{"namespace":"%s"}]}}}\n' "$overlay"
+  elif [[ -n ${HYPR_LAYERS_JSON:-} ]]; then
     printf '%s\n' "$HYPR_LAYERS_JSON"
   elif [[ ${HYPR_OVERLAY_STUCK:-0} == "1" ]] || (( polls < ${HYPR_OVERLAY_CLOSE_ON_POLL:-1} )); then
     printf '{"eDP-1":{"levels":{"3":[{"namespace":"omarchy-emojis"}]}}}\n'
@@ -85,6 +95,9 @@ if [[ ${1:-} == "dispatch" ]]; then
   if [[ ${2:-} == "o.universal_paste" && ${HYPR_FAIL_UNIVERSAL_PASTE:-0} == "1" ]]; then
     if [[ -n ${HYPR_ACTIVE_AFTER_UNIVERSAL_FAIL:-} ]]; then
       write_state active "$HYPR_ACTIVE_AFTER_UNIVERSAL_FAIL"
+    fi
+    if [[ -n ${HYPR_OVERLAY_AFTER_UNIVERSAL_FAIL:-} ]]; then
+      write_state overlay "$HYPR_OVERLAY_AFTER_UNIVERSAL_FAIL"
     fi
     exit 7
   fi
@@ -169,6 +182,7 @@ EOF
   }
 
   local -a base_env=(
+    HOME="$tmp/home"
     HYPR_STATE_DIR="$state_dir"
     EVENT_LOG="$event_log"
     EVAL_LOG="$eval_log"
@@ -304,6 +318,40 @@ EOF
   [[ $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
     fail "emoji insert keeps 1-argument CLI compatibility without --window" "$(<"$event_log")"
   pass "emoji insert keeps 1-argument CLI compatibility without --window"
+
+  reset_state
+  env "${base_env[@]}" HYPR_LAYERS_JSON='{"eDP-1":{"levels":{"3":[{"namespace":"omarchy-menu"}]}}}' \
+    HYPR_FAIL_UNIVERSAL_PASTE=1 "$ROOT/bin/omarchy-menu-emoji-insert" "😀"
+  [[ $(<"$event_log") == "wtype:-M shift -k Insert -m shift" ]] ||
+    fail "emoji insert without --window falls back to Shift+Insert in an open menu" "$(<"$event_log")"
+  pass "emoji insert without --window falls back to Shift+Insert in an open menu"
+
+  # 13. An overlay opened during clipboard setup, or before the fallback, takes
+  #     the keyboard while the origin stays active. Unreadable layers also abort.
+  local overlay
+  for overlay in omarchy-menu omarchy-emojis omarchy-clipboard unreadable empty; do
+    reset_state
+    env "${base_env[@]}" HYPR_ACTIVE_WINDOW="0xbeef" HYPR_OVERLAY_AFTER_COPY="$overlay" \
+      "$ROOT/bin/omarchy-menu-emoji-insert" --window 0xbeef "😀"
+    [[ $(<"$clipboard_file") == "😀" && ! -s $event_log ]] ||
+      fail "emoji insert skips paste when layers become $overlay during clipboard setup" "$(<"$event_log")"
+
+    reset_state
+    env "${base_env[@]}" HYPR_ACTIVE_WINDOW="0xbeef" HYPR_FAIL_UNIVERSAL_PASTE=1 \
+      HYPR_OVERLAY_AFTER_UNIVERSAL_FAIL="$overlay" \
+      "$ROOT/bin/omarchy-menu-emoji-insert" --window 0xbeef "😀"
+    [[ -e $state_dir/overlay && ! -s $event_log ]] ||
+      fail "emoji insert skips Shift+Insert fallback when layers become $overlay" "$(<"$event_log")"
+  done
+  pass "emoji insert re-checks overlay layers before paste and before fallback"
+
+  # 14. Layers that never become readable abort before touching the clipboard.
+  reset_state
+  printf 'unreadable' >"$state_dir/overlay"
+  env "${base_env[@]}" HYPR_ACTIVE_WINDOW="0xbeef" "$ROOT/bin/omarchy-menu-emoji-insert" --window 0xbeef "😀"
+  [[ ! -e $count_file && ! -s $event_log ]] ||
+    fail "emoji insert aborts when overlay layers cannot be read" "$(<"$event_log")"
+  pass "emoji insert aborts when overlay layers cannot be read"
 }
 
 test_emoji_insert

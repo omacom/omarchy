@@ -924,7 +924,14 @@ write_state() {
 }
 
 if [[ ${1:-} == "layers" && ${2:-} == "-j" ]]; then
-  if [[ -n ${HYPR_LAYERS_JSON:-} ]]; then
+  overlay=$(read_state overlay)
+  if [[ $overlay == "unreadable" ]]; then
+    exit 1
+  elif [[ $overlay == "empty" ]]; then
+    exit 0
+  elif [[ -n $overlay ]]; then
+    printf '{"eDP-1":{"levels":{"3":[{"namespace":"%s"}]}}}\n' "$overlay"
+  elif [[ -n ${HYPR_LAYERS_JSON:-} ]]; then
     printf '%s\n' "$HYPR_LAYERS_JSON"
   else
     printf '{"eDP-1":{"levels":{"3":[]}}}\n'
@@ -949,12 +956,18 @@ if [[ ${1:-} == "eval" ]]; then
     target="${BASH_REMATCH[1]}"
     if (( attempts >= ${HYPR_FOCUS_SUCCEEDS_ON:-1} )) && [[ ${HYPR_FOCUS_FAIL:-0} != "1" ]]; then
       write_state active "$target"
+      if [[ -n ${HYPR_OVERLAY_AFTER_FOCUS:-} ]]; then
+        write_state overlay "$HYPR_OVERLAY_AFTER_FOCUS"
+      fi
     fi
   fi
   exit 0
 fi
 if [[ ${1:-} == "dispatch" ]]; then
   if [[ ${2:-} == "o.universal_paste" && ${HYPR_FAIL_UNIVERSAL_PASTE:-0} == "1" ]]; then
+    if [[ -n ${HYPR_OVERLAY_AFTER_UNIVERSAL_FAIL:-} ]]; then
+      write_state overlay "$HYPR_OVERLAY_AFTER_UNIVERSAL_FAIL"
+    fi
     exit 7
   fi
   printf 'dispatch:%s\n' "$2" >>"${EVENT_LOG}"
@@ -1053,6 +1066,14 @@ HYPR_STATE_DIR="$hypr_state" HYPR_LAYERS_JSON="$menu_layers" EVENT_LOG="$event_l
 pass "clipboard text paste without --window pastes into an open menu"
 
 reset_clip_state
+HYPR_STATE_DIR="$hypr_state" HYPR_LAYERS_JSON="$menu_layers" HYPR_FAIL_UNIVERSAL_PASTE=1 EVENT_LOG="$event_log" \
+  WL_COPY_OUT="$TMPDIR/copied-text" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --universal "hello"
+[[ $(<"$event_log") == "wtype:-M shift -k Insert -m shift" ]] ||
+  fail "clipboard text paste without --window falls back to Shift+Insert in an open menu" "$(<"$event_log")"
+pass "clipboard text paste without --window falls back to Shift+Insert in an open menu"
+
+reset_clip_state
 HYPR_STATE_DIR="$hypr_state" HYPR_LAYERS_JSON="$menu_layers" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-file" PATH="$TMPDIR/bin:$PATH" \
   "$ROOT/bin/omarchy-clipboard-paste-file" image/png "$TMPDIR/image.png"
 [[ -s $TMPDIR/copied-file && $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
@@ -1072,12 +1093,73 @@ HYPR_STATE_DIR="$hypr_state" HYPR_LAYERS_JSON="$menu_layers" EVENT_LOG="$event_l
 pass "Hex dictation pastes into an open menu"
 
 reset_clip_state
+HYPR_STATE_DIR="$hypr_state" HYPR_LAYERS_JSON="$menu_layers" HYPR_FAIL_UNIVERSAL_PASTE=1 EVENT_LOG="$event_log" \
+  WL_COPY_OUT="$TMPDIR/copied-text" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-dictation-hex" stop
+[[ $(<"$TMPDIR/copied-text") == "dictated words" && $(<"$event_log") == "wtype:-M shift -k Insert -m shift" ]] ||
+  fail "Hex dictation falls back to Shift+Insert in an open menu" "$(<"$event_log")"
+pass "Hex dictation falls back to Shift+Insert in an open menu"
+
+reset_clip_state
 HYPR_STATE_DIR="$hypr_state" HYPR_LAYERS_JSON="$menu_layers" HYPR_ACTIVE_WINDOW="0xbeef" HYPR_CLIENTS_JSON='[{"address":"0xbeef"}]' \
   EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-text" PATH="$TMPDIR/bin:$PATH" \
   "$ROOT/bin/omarchy-clipboard-paste-text" --universal --window 0xbeef "hello"
 [[ $(<"$TMPDIR/copied-text") == "hello" && ! -s $event_log ]] ||
   fail "clipboard text paste with --window skips paste while the menu stays open" "$(<"$event_log")"
 pass "clipboard text paste with --window skips paste while the menu stays open"
+
+# An overlay that opens once the wait is over takes the keyboard while the
+# origin stays the active window, so every paste mode re-checks the layers.
+clip_env=(
+  HYPR_STATE_DIR="$hypr_state"
+  HYPR_ACTIVE_WINDOW="0xdead"
+  HYPR_CLIENTS_JSON='[{"address":"0xbeef"}]'
+  EVENT_LOG="$event_log"
+  WL_COPY_OUT="$TMPDIR/copied-text"
+  HOME="$TMPDIR/home"
+  PATH="$TMPDIR/bin:$PATH"
+)
+
+for paste_mode in universal shift-insert typing file; do
+  case "$paste_mode" in
+    universal)
+      paste_command=("$ROOT/bin/omarchy-clipboard-paste-text" --universal --window 0xbeef "hello")
+      pasted="dispatch:o.universal_paste"
+      ;;
+    shift-insert)
+      paste_command=("$ROOT/bin/omarchy-clipboard-paste-text" --shift-insert --window 0xbeef "hello")
+      pasted="wtype:-M shift -k Insert -m shift"
+      ;;
+    typing)
+      paste_command=("$ROOT/bin/omarchy-clipboard-paste-text" --window 0xbeef "hello")
+      pasted="wtype:-- hello"
+      ;;
+    file)
+      paste_command=("$ROOT/bin/omarchy-clipboard-paste-file" --window 0xbeef image/png "$TMPDIR/image.png")
+      pasted="dispatch:o.universal_paste"
+      ;;
+  esac
+
+  reset_clip_state
+  env "${clip_env[@]}" "${paste_command[@]}"
+  [[ $(<"$event_log") == $'eval:focus\n'"$pasted" ]] ||
+    fail "clipboard $paste_mode paste reaches the refocused origin" "$(<"$event_log")"
+
+  for overlay in omarchy-menu omarchy-emojis omarchy-clipboard unreadable empty; do
+    reset_clip_state
+    env "${clip_env[@]}" HYPR_OVERLAY_AFTER_FOCUS="$overlay" "${paste_command[@]}"
+    [[ -s $TMPDIR/copied-text && $(<"$event_log") == "eval:focus" ]] ||
+      fail "clipboard $paste_mode paste aborts when layers become $overlay during refocus" "$(<"$event_log")"
+
+    if [[ $paste_mode == "universal" || $paste_mode == "file" ]]; then
+      reset_clip_state
+      env "${clip_env[@]}" HYPR_FAIL_UNIVERSAL_PASTE=1 HYPR_OVERLAY_AFTER_UNIVERSAL_FAIL="$overlay" "${paste_command[@]}"
+      [[ -e $hypr_state/overlay && $(<"$event_log") == "eval:focus" ]] ||
+        fail "clipboard $paste_mode paste skips Shift+Insert fallback when layers become $overlay" "$(<"$event_log")"
+    fi
+  done
+  pass "clipboard $paste_mode paste re-checks overlay layers after refocus"
+done
 
 reset_clip_state
 HYPR_STATE_DIR="$hypr_state" HYPR_ACTIVE_WINDOW="0xdead" HYPR_CLIENTS_JSON='[{"address":"0xbeef"}]' \

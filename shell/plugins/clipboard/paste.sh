@@ -41,33 +41,33 @@ origin_window_exists() {
   jq -e --arg target "$origin_target" 'any(.[]; ((.address // "") | ascii_downcase) == $target)' <<<"$clients" >/dev/null 2>&1
 }
 
+# An exclusive layer can take the keystroke while activewindow still reports the
+# origin. Unreadable layers count as open, so a failed query never pastes.
+overlays_closed() {
+  local layers
+
+  layers=$(hyprctl layers -j 2>/dev/null) || return 1
+  jq -e 'all(.. | objects; .namespace? | IN("omarchy-menu", "omarchy-emojis", "omarchy-clipboard") | not)' <<<"$layers" >/dev/null 2>&1
+}
+
 wait_for_overlay_close() {
-  local namespace="${1:-}"
-  local layers attempt
-
-  [[ -n $origin_target && -n $namespace ]] || {
-    sleep 0.15
-    return 0
-  }
-
-  layers=$(hyprctl layers -j 2>/dev/null) || {
-    sleep 0.15
-    return 0
-  }
+  local attempt
 
   for attempt in {1..25}; do
-    if ! jq -e --arg ns "$namespace" 'any(.. | objects; .namespace? == $ns or .namespace? == "omarchy-menu")' <<<"$layers" >/dev/null 2>&1; then
+    if overlays_closed; then
       sleep 0.03
       return 0
     fi
     sleep 0.02
-    layers=$(hyprctl layers -j 2>/dev/null) || {
-      sleep 0.03
-      return 0
-    }
   done
 
   return 1
+}
+
+# Callers without an origin window may be pasting into an open menu.
+origin_ready() {
+  [[ -n $origin_target ]] || return 0
+  origin_focused && overlays_closed
 }
 
 focus_origin_window() {
@@ -101,8 +101,8 @@ paste_clipboard() {
   local mode="${1:---universal}"
   local target_class=""
 
+  origin_ready || return 1
   if [[ -n $origin_target ]]; then
-    origin_focused || return 1
     target_class="$origin_class"
   else
     target_class=$(active_window_class)
@@ -113,9 +113,7 @@ paste_clipboard() {
     if hyprctl dispatch 'o.universal_paste' >/dev/null 2>&1; then
       return 0
     fi
-    if [[ -n $origin_target ]]; then
-      origin_focused || return 1
-    fi
+    origin_ready || return 1
   fi
 
   wtype -M shift -k Insert -m shift 2>/dev/null || true

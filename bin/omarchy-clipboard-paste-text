@@ -94,7 +94,7 @@ fi
 # Without an origin window the caller is not an overlay, and the paste may be
 # meant for an open menu, so there is nothing to wait for or refocus.
 if [[ -n $origin_target ]]; then
-  wait_for_overlay_close "omarchy-clipboard" || exit 0
+  wait_for_overlay_close || exit 0
   refocus_origin || exit 0
 else
   sleep 0.15
@@ -105,8 +105,6 @@ if [[ $use_universal == "true" ]]; then
 elif [[ $use_shift_insert == "true" ]]; then
   paste_clipboard --shift-insert || exit 0
 else
-  if [[ -n $origin_target ]]; then
-    origin_focused || exit 0
-  fi
+  origin_ready || exit 0
   wtype -- "$text" 2>/dev/null || true
 fi

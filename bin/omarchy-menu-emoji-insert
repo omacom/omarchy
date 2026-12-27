@@ -114,7 +114,7 @@ ensure_clipboard_ready() {
 # Without an origin window the caller is not an overlay, and the paste may be
 # meant for an open menu, so there is nothing to wait for or refocus.
 if [[ -n $origin_target ]]; then
-  wait_for_overlay_close "omarchy-emojis" || exit 0
+  wait_for_overlay_close || exit 0
   refocus_origin || exit 0
 else
   sleep 0.15
