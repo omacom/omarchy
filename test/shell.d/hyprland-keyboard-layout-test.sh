@@ -199,10 +199,15 @@ assert_input "Serbian Cyrillic gets US first and a layout toggle on the desktop"
 altgr_calls=$(OMARCHY_PATH="$ROOT" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 local real_open = io.open
+local spaced = false
 io.open = function(path, mode)
   if path:match("/omarchy/keyboard%-layouts$") then
+    if spaced then
+      local f = io.tmpfile(); f:write("XKBLAYOUT=us, de\n"); f:seek("set"); return f
+    end
     local f = io.tmpfile(); f:write("XKBLAYOUT=de,de\nXKBVARIANT=nodeadkeys,nodeadkeys\n"); f:seek("set"); return f
   elseif path:match("/fcitx5/profile$") then
+    if spaced then return nil end
     local f = io.tmpfile(); f:write("[Groups/0/Items/0]\nName=keyboard-de-nodeadkeys\n"); f:seek("set"); return f
   end
   return real_open(path, mode)
@@ -215,6 +220,9 @@ end
 local keyboard = require("default.hypr.keyboard")
 assert(keyboard.altgr(), "AltGr layout is detected")
 local _, count = seen_cmd:gsub("xkbcli compile%-keymap", "")
+spaced = true
+io.popen = function() error("spaced layouts started a blocking AltGr probe") end
+keyboard.altgr()
 print(count)
 LUA
 )
