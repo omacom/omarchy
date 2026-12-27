@@ -1687,5 +1687,26 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Pictograme desktop"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Stânga"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Dreapta"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Ascunde"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
   }
 }

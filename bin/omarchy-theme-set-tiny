@@ -55,7 +55,10 @@ def theme_color(key: str) -> str:
 
 
 def main() -> int:
+  runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
   if os.environ.get("OMARCHY_TINY") != "1":
+    return 0
+  if os.environ.get("OMARCHY_CLOUD") == "1" or os.path.exists(f"{runtime_dir}/omarchy-cloud"):
     return 0
 
   # Quick theme switches run this side by side; one at a time, each sees the

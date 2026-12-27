@@ -15,8 +15,8 @@ mkdir -p "$state" "$commands" "$home/.local/state/omarchy/theme-backgrounds"
 for theme in alpha beta; do
   mkdir -p "$themes/$theme/backgrounds/intros"
   cp "$ROOT/themes/tokyo-night/colors.toml" "$themes/$theme/colors.toml"
-  printf 'still\n' >"$themes/$theme/backgrounds/1-sky.webp"
-  printf 'still\n' >"$themes/$theme/backgrounds/2-road.webp"
+  magick -size 1x1 xc:black "$themes/$theme/backgrounds/1-sky.webp"
+  magick -size 1x1 xc:black "$themes/$theme/backgrounds/2-road.webp"
   printf 'intro\n' >"$themes/$theme/backgrounds/intros/2-road.mp4"
 done
 cp -r "$themes/alpha" "$state/theme"
@@ -197,6 +197,31 @@ TEST_OLD_SHELL=true set_background "$sky"
 [[ $(readlink "$state/background") == "$sky" ]] || fail "without the shell's switch the command repoints the link"
 grep -Fxq "shell: -q background set $sky" "$log" || fail "without the shell's switch the background is set directly"
 pass "background changes go to the shell, or straight to the link without it"
+
+# Non-media files, truncated SVGs, and audio-only files are refused before the
+# link is touched or the shell is notified.
+reject_background() {
+  local target="$1" description="$2" resolved previous status=0
+  resolved=$(realpath "$target")
+  previous=$(readlink "$state/background")
+  : >"$log"
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+    /bin/bash "$ROOT/bin/omarchy-theme-bg-set" "$target" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" || status=$?
+  (( status != 0 )) || fail "$description exits non-zero"
+  grep -Fq "Not an image or video file: $resolved" "$test_tmp/stderr" || fail "$description reports invalid media" "$(cat "$test_tmp/stderr")"
+  [[ $(readlink "$state/background") == "$previous" ]] || fail "$description leaves the current background unchanged"
+  [[ ! -s $log ]] || fail "$description does not notify the shell" "$(cat "$log")"
+}
+fake_webp="$test_tmp/fake.webp"
+printf 'not a webp image\n' >"$fake_webp"
+reject_background "$fake_webp" "plain-text file named .webp"
+broken_svg="$test_tmp/broken.svg"
+printf '<svg xmlns="http://www.w3.org/2000/svg">\n' >"$broken_svg"
+reject_background "$broken_svg" "truncated SVG"
+audio_only="$test_tmp/audio-only.wav"
+ffmpeg -v error -y -f lavfi -i anullsrc=r=8000:cl=mono -t 0.1 "$audio_only" </dev/null
+reject_background "$audio_only" "audio-only media file"
+pass "non-media files, truncated SVGs, and audio-only files are rejected as backgrounds"
 
 # A theme switch repoints the background too, so a background change waits
 # for one still holding the theme selection lock.

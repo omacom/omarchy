@@ -1687,5 +1687,26 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Δεξιά"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Απόκρυψη"
+  },
+  "appearance.desktop-icons": {
+    "label": "Εικονίδια επιφάνειας εργασίας"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Αριστερά"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Πράκτορας"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Τερματικό"
   }
 }
