@@ -40,6 +40,12 @@ trap '[[ -n $host ]] && kill $host; exit 143' TERM INT HUP
 mkdir "$run/scene" && cp -r --no-preserve=mode "$source/." "$run/scene" && cp "$OMARCHY_PATH/default/screensavers.qml" "$run/shell.qml" || exit 1
 
 if [[ $name == "theme" ]]; then
+  # Without a shader or movie the host would load a black scene and never signal failure.
+  if [[ ! -f $run/scene/screensaver.frag && ! -f $run/scene/screensaver.mp4 && ! -f $run/scene/screensaver.webm ]]; then
+    echo "Error: the theme has no screensaver.frag, screensaver.mp4 or screensaver.webm." >&2
+    exit 1
+  fi
+
   cp "$OMARCHY_PATH/default/screensaver.qml" "$run/screensaver.qml" || exit 1
 
   # An include reads any file the user can, so a theme's shaders have to do
