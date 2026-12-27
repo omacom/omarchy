@@ -1,0 +1,14 @@
+{
+  "circle": 1,
+  "id": "sync",
+  "name": "~/Circle",
+  "icon": "󰉋",
+  "order": 5,
+  "service": {
+    "statusCommand": ["omarchy-circle-sync", "status", "--json"],
+    "openCommand": ["omarchy-circle-sync", "open"]
+  },
+  "hooks": {
+    "reconcile": ["omarchy-circle-sync", "reconcile"]
+  }
+}

@@ -25,6 +25,7 @@ units=(
   omarchy-fcitx5.service
   omarchy-crash-watch.service
   omarchy-clock-resync.timer
+  reach.service
 )
 
 failed=0

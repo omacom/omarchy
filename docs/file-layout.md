@@ -10,7 +10,9 @@ separate `omarchy-pkgs` repository, under `pkgbuilds/`):
 
 - **`omarchy`** — runtime binaries (`bin/`, including `bin/omarchy-dev-*`),
   install/finalize scripts (`install/`), migrations, themes, and the
-  Quickshell desktop (`shell/`). Depends on `omarchy-settings`.
+  Quickshell desktop (`shell/`). Also builds the one compiled program in
+  here, `omarchy-circle-core`, from the Go code in `circle/` (`omarchy dev
+  link` builds it into the checkout's `bin/`). Depends on `omarchy-settings`.
 - **`omarchy-settings`** — everything that has to be on the target *before*
   the omarchy package installs (specifically before `useradd -m` and the
   limine bootloader install): all `/etc/skel/**`, `/etc/` drop-ins,
@@ -172,6 +174,8 @@ logo.{txt,svg}, icon.{txt,png}  ──► omarchy-settings    /usr/share/omarchy
 ```
 
 The hardware-conditional `force-igpu`, `omarchy-intel-lpmd-wake-boost`, and `keyboard-backlight` sources also live under `default/systemd/system-sleep/`, but their setup commands publish root-owned copies only on machines that need them; they are not installed by `omarchy-settings`.
+
+Circle's `omarchy-circle-refresh.{service,timer}` and `omarchy-circle-sync.service` under `default/systemd/user/` aren't installed by a package either. Circle copies them to `~/.config/systemd/user/` once this machine shares a Circle with another one, keeps the copies current, and disables them when it's alone again.
 
 ### Platform root
 
@@ -354,7 +358,7 @@ first runs `omarchy-provision-user || true` so finalize catches up if it
 never ran, then handles the steps that need a running graphical session
 and/or a working user systemd instance:
 
-- `install/user/first-run/enable-user-units.sh` — enables the shipped user units (`bt-agent`, `owed`, `omarchy-sleep-lock`, `omarchy-recover-internal-monitor`, `omarchy-migrate-notify.service`, `omarchy-boot-notify.service`, `omarchy-fcitx5.service`, `omarchy-crash-watch.service`, `omarchy-clock-resync.timer`) with `--no-reload`, runs a single `systemctl --user daemon-reload`, and starts each enabled unit so they run in the first session too. Done here, not at finalize, because the user manager isn't reachable from the ISO chroot; `ConditionPath*` in the unit files keeps services inert when they don't apply.
+- `install/user/first-run/enable-user-units.sh` — enables the shipped user units (`bt-agent`, `owed`, `omarchy-sleep-lock`, `omarchy-recover-internal-monitor`, `omarchy-migrate-notify.service`, `omarchy-boot-notify.service`, `omarchy-fcitx5.service`, `omarchy-crash-watch.service`, `omarchy-clock-resync.timer`, `reach.service`) with `--no-reload`, runs a single `systemctl --user daemon-reload`, and starts each enabled unit so they run in the first session too. Done here, not at finalize, because the user manager isn't reachable from the ISO chroot; `ConditionPath*` in the unit files keeps services inert when they don't apply.
 - `omarchy-lifecycle-dispatch setup-user` — the platform's own user setup,
   now with the session up (a no-op where the platform registers none; see
   [lifecycle-dispatch.md](lifecycle-dispatch.md)).

@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Add a machine to your Circle over Tailscale, local network (.local), or SSH
+# omarchy:args=<host> [--name <slug>] [--user <user>] [--port <port>] [--via tailscale|lan|ssh] [--pubkey <key>]
+# omarchy:examples=omarchy circle add nyc-a2 | omarchy circle add desktop.local | omarchy circle add cph-spark1 --name spark
+
+exec omarchy-circle-core add "$@"

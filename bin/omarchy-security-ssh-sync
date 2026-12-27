@@ -104,6 +104,10 @@ sync_user() (
   # A copy with a comment was added by hand and stays.
   # Called from a || list, where set -e is off, so each step checks itself.
   target=$(readlink -f "$AUTHORIZED_KEYS") || return 1
+  local lock_file="$(dirname "$target")/.$(basename "$target").lock" lock_fd
+  (umask 077 && touch "$lock_file") || return 1
+  exec {lock_fd}>"$lock_file" || return 1
+  flock -x "$lock_fd" || return 1
   merged=$(mktemp "$target.XXXXXX") || return 1
   trap 'rm -f -- "$merged"' EXIT
   while IFS= read -r line || [[ -n $line ]]; do

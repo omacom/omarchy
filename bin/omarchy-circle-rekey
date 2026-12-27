@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Refresh this machine's SSH key in Circle after a TPM reset or key change
+# omarchy:args=[--ensure-tpm]
+# omarchy:examples=omarchy circle rekey | omarchy circle rekey --ensure-tpm
+
+exec omarchy-circle-core rekey "$@"

@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=List configured Circle peer names for shell completion
+
+exec omarchy-circle-core peers "$@"

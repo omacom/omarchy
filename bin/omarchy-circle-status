@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Show Circle peers, reachability and addresses
+# omarchy:args=[--refresh] [--json]
+# omarchy:examples=omarchy circle status | omarchy circle status --refresh | omarchy circle status --json
+
+exec omarchy-circle-core status "$@"

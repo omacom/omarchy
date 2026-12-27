@@ -1,0 +1,12 @@
+[Unit]
+Description=Advertise SSH on the local network
+BindsTo=sshd.service
+PartOf=sshd.service
+After=sshd.service avahi-daemon.service
+ConditionPathExists=/usr/bin/avahi-publish-service
+
+[Service]
+ExecStart=/bin/sh -c 'port=$$(/usr/bin/sshd -G 2>/dev/null | sed -n "s/^port //Ip" | head -n1); exec /usr/bin/avahi-publish-service --no-fail "$$1" _ssh._tcp "$${port:-22}"' sh %H
+User=avahi
+Restart=on-failure
+RestartSec=5

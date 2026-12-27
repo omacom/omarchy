@@ -1,0 +1,74 @@
+== add
+Usage: omarchy circle add <host> [options]
+
+Adds a machine to your Circle over Tailscale, local network (.local), or SSH.
+Pins its host key, authorizes mutual SSH access across the Circle, and syncs
+the updated Circle membership to reachable machines.
+
+A machine is known by one name across the whole Circle. If its name is already
+taken, it gets a number: omarchy, omarchy-2, omarchy-3.
+
+Options:
+  --name <slug>       Name for the machine across the Circle
+  --user <user>       Override SSH username
+  --port <port>       Override SSH port (default: 22 or ~/.ssh/config)
+  --via <transit>     Force transit: tailscale, lan, or ssh (default: auto)
+  --pubkey <key>      Peer SSH public key (if not readable on peer)
+  -h, --help          Show this help
+
+== remove
+Usage: omarchy circle remove <name>
+       omarchy circle remove --host-key <key>
+
+Removes a peer from Circle, closes any active SSH ControlMaster socket,
+removes its pinned host key, revokes its circle:<name>
+entry in ~/.ssh/authorized_keys, and warns if the same key fingerprint is still
+authorized under another line (such as github:<user>).
+
+The removed machine lets go of your Circle too, if it's online. To take this
+machine out instead, use 'omarchy circle leave'.
+
+A machine's name can change at any time and its host key can't, so --host-key
+always removes the machine you mean.
+
+== leave
+Usage: omarchy circle leave
+
+Takes this machine out of its Circle. The other machines stop letting it in, and
+it stops letting them in. To take another machine out, use 'omarchy circle remove'.
+
+== rename
+Usage: omarchy circle rename <machine> <new-name>
+
+Changes the name a machine goes by across your whole Circle, this one included.
+Machines that are offline learn the new name when they're back. The machine's
+hostname stays the same.
+
+== rekey
+Usage: omarchy circle rekey [--ensure-tpm]
+
+Re-reads this machine's SSH public key (preferring your machine's TPM key),
+updates ~/.config/omarchy/circle.json, closes cached SSH ControlMaster
+sockets, and regenerates ~/.config/omarchy/circle/ssh_config.
+
+Options:
+  --ensure-tpm   Run 'omarchy security ssh key' first to create/verify a TPM key
+
+== refresh
+Usage: omarchy circle refresh [--quiet]
+
+Exchanges the Circle machine list with reachable Circle machines over SSH so
+newly added or removed machines propagate across the ring, including machines
+that were offline when the change happened.
+
+== status
+Usage: omarchy circle status [--refresh] [--json]
+
+Shows all Circle peers, their reachability state, transit path and address.
+Without --refresh, status reads active SSH ControlMaster sockets and Tailscale
+and local network presence without opening new SSH connections.
+
+Options:
+  --refresh   Verify every peer over SSH and measure latency in milliseconds
+  --json      Emit machine-readable JSON
+

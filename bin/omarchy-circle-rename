@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Rename a machine across your Circle
+# omarchy:args=<machine> <new-name>
+# omarchy:examples=omarchy circle rename omarchy-2 laptop
+
+exec omarchy-circle-core rename "$@"

@@ -4,3 +4,7 @@ __pycache__/
 *.pyc
 
 .claude/
+
+# Circle's core, built for its tests and by omarchy dev link
+/circle/build/
+/bin/omarchy-circle-core

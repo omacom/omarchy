@@ -114,6 +114,8 @@ grep -qxF "PasswordAuthentication no" "$config" || fail "SSH setup disables pass
 grep -qxF "KbdInteractiveAuthentication no" "$config" || fail "SSH setup disables keyboard-interactive authentication"
 grep -qxF "systemctl reload-or-restart sshd.service" "$test_dir/success.calls" || fail "SSH setup starts sshd with the validated config"
 grep -qxF "ufw limit 22/tcp comment omarchy-sshd" "$test_dir/success.calls" || fail "SSH setup opens the SSH port"
+[[ $(grep -m1 -E "^(ufw|systemctl reload) " "$test_dir/success.calls") == "systemctl reload sshd.service" ]] ||
+  fail "a server that's already running stops taking passwords before the port opens" "$(<"$test_dir/success.calls")"
 ! grep -qxF "exposed before hardening" "$test_dir/success.calls" || fail "SSH setup starts sshd and opens the port only after passwords are off"
 grep -qxF "$public_key" "$test_dir/success/home/.ssh/authorized_keys" || fail "SSH setup writes the authorized key"
 grep -q "Password logins are off" <<<"$output" || fail "SSH setup reports hardening after it succeeds"
@@ -210,3 +212,24 @@ grep -qxF -- "$(cut -d' ' -f1,2 <<<"$public_key") github:octocat:1" "$test_dir/m
 grep -q "Password logins are off" "$test_dir/mixed-gh.output" ||
   fail "SSH setup finishes hardening after authorizing valid GitHub keys"
 pass "SSH setup saves valid keys and completes when a GitHub key list contains an invalid entry"
+
+no_key() {
+  HOME="$test_dir/no-key/home" TEST_ROOT="$test_dir/no-key/root" CALL_LOG="$test_dir/no-key.calls" \
+    PATH="$1:$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --no-key "${@:2}"
+}
+mkdir -p "$test_dir/no-key/home" "$test_dir/no-key/root" "$test_dir/no-key/off"
+printf '#!/bin/bash\n[[ $1 != "is-active" ]] || exit 1\nexec "%s/systemctl" "$@"\n' "$stub_bin" >"$test_dir/no-key/off/systemctl"
+chmod +x "$test_dir/no-key/off/systemctl"
+status=0
+no_key "$test_dir/no-key/off" --key="$public_key" >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "--no-key rejects combining with --key"
+: >"$test_dir/no-key.calls"
+no_key "$test_dir/no-key/off" >"$test_dir/no-key.output" 2>&1 || fail "SSH setup --no-key works before anyone is let in" "$(<"$test_dir/no-key.output")"
+[[ ! -e $test_dir/no-key/home/.ssh/authorized_keys ]] || fail "SSH setup --no-key lets nobody in"
+grep -q "systemctl reload-or-restart sshd.service" "$test_dir/no-key.calls" || fail "SSH setup --no-key starts the server" "$(<"$test_dir/no-key.calls")"
+grep -q "^PasswordAuthentication no" "$test_dir/no-key/root/etc/ssh/sshd_config.d/10-omarchy-hardening.conf" || fail "SSH setup --no-key turns passwords off"
+printf '#!/bin/bash\nexit 0\n' >"$test_dir/no-key/off/systemctl"
+: >"$test_dir/no-key.calls"
+! no_key "$test_dir/no-key/off" >/dev/null 2>&1 || fail "SSH setup --no-key doesn't lock out whoever logs in with a password"
+! grep -q "sshd_config.d" "$test_dir/no-key.calls" || fail "SSH setup --no-key leaves a running server's passwords alone"
+pass "SSH setup --no-key starts a server that lets nobody in yet"

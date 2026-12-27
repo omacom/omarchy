@@ -3,7 +3,8 @@
 `bin/omarchy` maps spaced commands onto the flat `bin/omarchy-*` namespace:
 `omarchy theme set foo` becomes `exec bin/omarchy-theme-set foo`. There is no
 registry to maintain — every executable `bin/omarchy-*` file is a command, and
-its filename is its default route. Metadata comments in the file header refine
+its filename is its default route. The one exception is `omarchy-circle-core`, the
+compiled program behind `omarchy circle`. Metadata comments in the file header refine
 how it presents and routes; the keys are documented in
 [`agents/skills/command-metadata.md`](../agents/skills/command-metadata.md).
 This document covers what that guide does not: how resolution and dispatch

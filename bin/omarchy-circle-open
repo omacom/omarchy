@@ -1,0 +1,71 @@
+#!/bin/bash
+
+# omarchy:summary=Open a Circle machine's terminal, screen or files
+# omarchy:subcommand=terminal <machine> — Open a terminal on it over SSH
+# omarchy:subcommand=screen <machine> — Show and control its screen with Gliff
+# omarchy:subcommand=files <machine> — Browse its drive in Folio
+# omarchy:examples=omarchy circle open terminal laptop | omarchy circle open screen laptop | omarchy circle open files laptop
+
+set -euo pipefail
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+usage() {
+  echo "Usage: omarchy circle open <terminal|screen|files> <machine>"
+}
+
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  usage
+  exit 0
+fi
+
+if (( $# != 2 )) || [[ $1 != "terminal" && $1 != "screen" && $1 != "files" ]]; then
+  usage >&2
+  exit 2
+fi
+
+WHAT="$1"
+PEER="$2"
+
+omarchy-circle-core ensure
+if ! circle_peer_exists "$PEER"; then
+  echo "omarchy-circle-open: '$PEER' is not in Circle." >&2
+  exit 1
+fi
+
+# These run ssh with your own config, so have that know the machine as laptop.circle.
+# Match all puts the Include back at the top level even when something later prepends
+# Host blocks above it. Written through a symlink, so dotfiles managing it keep the file.
+include="Include ~/.config/omarchy/ssh/circle.conf"
+config=$(readlink -m "$HOME/.ssh/config")
+if [[ ! -f $config ]] || ! grep -qxF "$include" "$config"; then
+  mkdir -p -m 700 "${config%/*}"
+  new=$(umask 077 && mktemp "$config.XXXXXX")
+  {
+    printf 'Match all\n%s\n\n' "$include"
+    [[ ! -f $config ]] || cat "$config"
+  } >"$new"
+  mv "$new" "$config"
+fi
+[[ -e $CIRCLE_SSH_NAMES ]] || omarchy-circle-core ssh-config
+host="$PEER.circle"
+circle_restore_locale
+
+if [[ $WHAT == "terminal" ]]; then
+  exec omarchy-launch-terminal -- ssh "$host"
+elif [[ $WHAT == "screen" ]]; then
+  exec gliff "$host"
+else
+  # Folio only opens folders from here, so mount the drive for it first. Under the lock,
+  # since a change in the Circle can give the name to another machine.
+  exec {lock}>>"$CIRCLE_LOCK_FILE"
+  flock "$lock"
+  drive="$CIRCLE_DRIVES/sftp:host=$host"
+  if [[ ! -d $drive ]] && ! error=$(timeout 30 gio mount "sftp://$host/" 2>&1 </dev/null) && [[ ! -d $drive ]]; then
+    echo "omarchy-circle-open: couldn't open the files on $PEER: $error" >&2
+    omarchy-notification-send -g "󰉋" -u critical "$(omarchy-i18n circle.filesFailed "$PEER")" --body-text "${error##*: }" >/dev/null 2>&1 || true
+    exit 1
+  fi
+  exec {lock}>&-
+  exec folio "$drive"
+fi

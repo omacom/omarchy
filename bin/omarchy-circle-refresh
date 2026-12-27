@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# omarchy:summary=Sync Circle membership (adds and removals) with online Circle machines
+# omarchy:args=[--quiet]
+# omarchy:examples=omarchy circle refresh | omarchy circle refresh --quiet
+
+if [[ -z ${OMARCHY_PATH:-} && -r /etc/profile.d/omarchy.sh ]]; then
+  source /etc/profile.d/omarchy.sh
+fi
+exec omarchy-circle-core refresh "$@"

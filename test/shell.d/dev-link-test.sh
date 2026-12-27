@@ -105,6 +105,20 @@ if grep -Eq '^(gum|reboot)' "$log_file"; then
 fi
 pass "dev link --no-reboot skips the reboot prompt"
 
+# The wrappers in bin/ would otherwise run the packaged core.
+mkdir "$checkout/circle"
+touch "$checkout/circle/go.mod"
+printf '#!/bin/bash\n[[ $1 == "build" && $PWD == */circle ]] && touch "${@: -2:1}"\n' >"$stub_bin/go"
+chmod +x "$stub_bin/go"
+run_dev link "$checkout" --no-reboot >/dev/null
+[[ -e $checkout/bin/omarchy-circle-core ]] || fail "dev link builds the checkout's Circle core"
+pass "dev link builds the checkout's Circle core"
+
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/go"
+run_dev link "$checkout" --no-reboot >/dev/null
+[[ ! -e $checkout/bin/omarchy-circle-core ]] || fail "a failed rebuild leaves the previous Circle core ahead of the packaged one"
+pass "dev link drops a stale Circle core when the rebuild fails"
+
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
 
