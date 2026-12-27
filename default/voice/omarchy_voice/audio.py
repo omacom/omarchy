@@ -69,9 +69,7 @@ def has_webrtc_aec() -> bool:
 
 
 def _c_locale_env() -> dict[str, str]:
-  env = os.environ.copy()
-  env["LC_ALL"] = "C"
-  return env
+  return {**os.environ, "LC_ALL": "C"}
 
 
 def is_headphone_output() -> bool:

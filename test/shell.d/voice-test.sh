@@ -90,7 +90,7 @@ import urllib.error
 from unittest.mock import patch
 
 from omarchy_voice import destructive
-from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
+from omarchy_voice.audio import AudioDucker, is_headphone_output, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   BrainUnavailable,
   DefaultAgentBrain,
@@ -1222,51 +1222,45 @@ assert not any(len(c) > 2 and c[2] in ("43", "1001") for c in duck_cmds)
 ducker.stop()
 assert ["pactl", "set-sink-input-volume", "999", "100%", "80%"] in duck_cmds
 
-# AudioDucker & is_headphone_output pin LC_ALL=C so localized pactl output still parses.
-from omarchy_voice.audio import is_headphone_output
+# A translated sink header would let the other sink's headphone icon leak into the speaker block.
 locale_bin = tmp / "locale-pactl-bin"
-locale_bin.mkdir(parents=True, exist_ok=True)
+locale_bin.mkdir()
 locale_pactl_log = tmp / "locale-pactl.log"
 locale_pactl = locale_bin / "pactl"
-locale_pactl.write_text(f"""#!/bin/sh
-printf '%s|%s\\n' "${{LC_ALL:-}}" "$*" >> "{locale_pactl_log}"
-if [ "$1" = "get-default-sink" ]; then
-  echo "bluez_output.AA_BB"
-  exit 0
-fi
-if [ "$1" = "list" ] && [ "$2" = "sinks" ]; then
-  if [ "$LC_ALL" = "C" ]; then
-    printf 'Sink #1\\n\\tName: bluez_output.AA_BB\\n\\tdevice.icon_name = "audio-speakers"\\nSink #2\\n\\tName: other\\n\\tdevice.icon_name = "audio-headphones"\\n'
-  else
-    printf 'Ziel #1\\n\\tName: bluez_output.AA_BB\\n\\tdevice.icon_name = "audio-speakers"\\nZiel #2\\n\\tName: other\\n\\tdevice.icon_name = "audio-headphones"\\n'
-  fi
-  exit 0
-fi
-if [ "$1" = "list" ] && [ "$2" = "sink-inputs" ]; then
-  if [ "$LC_ALL" = "C" ]; then
-    printf 'Sink Input #77\\n\\tVolume: front-left: 65536 / 100%% / 0.00 dB\\n\\t\\tapplication.name = "Spotify"\\n'
-  else
-    printf 'Ziel-Eingabe #77\\n\\tLautstaerke: front-left: 65536 / 100%% / 0.00 dB\\n\\t\\tapplication.name = "Spotify"\\n'
-  fi
-  exit 0
-fi
-if [ "$1" = "subscribe" ]; then
-  if [ "$LC_ALL" = "C" ]; then
-    printf "Event 'new' on sink-input #77\\n"
-  fi
-  exit 0
-fi
-exit 0
+locale_pactl.write_text(f"""#!/bin/bash
+printf '%s|%s\\n' "$LC_ALL" "$*" >> "{locale_pactl_log}"
+case "$*" in
+  get-default-sink) echo bluez_output.AA_BB ;;
+  "list sinks")
+    header=Ziel
+    [[ $LC_ALL == "C" ]] && header=Sink
+    echo "$header #1
+Name: bluez_output.AA_BB
+device.icon_name = audio-speakers
+$header #2
+Name: other
+device.icon_name = audio-headphones" ;;
+  "list sink-inputs")
+    [[ $LC_ALL == "C" ]] && echo '{sample_si}' ;;
+  subscribe)
+    [[ $LC_ALL == "C" ]] && echo "Event 'new' on sink-input #999" ;;
+esac
 """)
 locale_pactl.chmod(0o755)
-with patch.dict(os.environ, {**os.environ, "PATH": f"{locale_bin}:{os.environ.get('PATH', '')}", "LC_ALL": "de_DE.UTF-8"}, clear=True):
+with patch.dict(os.environ, PATH=f"{locale_bin}:{os.environ['PATH']}", LC_ALL="de_DE.UTF-8"):
   assert is_headphone_output() is False
-  locale_ducker = AudioDucker(state_dir=tmp / "duck-locale", duck_pct=12, watch_new=True)
-  assert locale_ducker.start() == 1
-  locale_ducker.stop()
+  locale_ducker = AudioDucker()
+  try:
+    assert locale_ducker.start() == 1
+    # Let the finite subscription finish before stop() can terminate it.
+    locale_ducker._sub_thread.join(timeout=5)
+    assert not locale_ducker._sub_thread.is_alive()
+  finally:
+    locale_ducker.stop()
 locale_lines = locale_pactl_log.read_text().splitlines()
-assert any(line == "C|list sink-inputs" for line in locale_lines), locale_lines
-assert any(line == "C|subscribe" for line in locale_lines), locale_lines
+assert "C|list sinks" in locale_lines, locale_lines
+assert "C|list sink-inputs" in locale_lines, locale_lines
+assert "C|subscribe" in locale_lines, locale_lines
 
 # --- Voice preset persistence (woman / man) ---
 old_xdg_cfg = os.environ.get("XDG_CONFIG_HOME")
