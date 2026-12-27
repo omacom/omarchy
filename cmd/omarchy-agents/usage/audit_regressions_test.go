@@ -652,9 +652,22 @@ func TestClaudeDanglingSymlinkAndDeltaJournal(t *testing.T) {
 	if err := os.Symlink(filepath.Join(projects, "does-not-exist.jsonl"), filepath.Join(projects, "broken.jsonl")); err != nil {
 		t.Fatal(err)
 	}
-	_ = os.Symlink(filepath.Join(projects, "loop-a.jsonl"), filepath.Join(projects, "loop-b.jsonl"))
-	_ = os.Symlink(filepath.Join(projects, "loop-b.jsonl"), filepath.Join(projects, "loop-a.jsonl"))
-	_ = syscall.Mkfifo(filepath.Join(projects, "pipe.jsonl"), 0o600)
+	if err := os.Symlink(filepath.Join(projects, "loop-a.jsonl"), filepath.Join(projects, "loop-b.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(projects, "loop-b.jsonl"), filepath.Join(projects, "loop-a.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	notDir := filepath.Join(projects, "not-a-dir")
+	if err := os.WriteFile(notDir, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(notDir, "child.jsonl"), filepath.Join(projects, "enotdir.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(projects, "pipe.jsonl"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	nowISO := time.Now().UTC().Format(time.RFC3339)
 	mkLine := func(id string, inTok, outTok int) string {
 		return `{"type":"assistant","timestamp":"` + nowISO + `","sessionId":"s1","uuid":"` + id + `","message":{"id":"` + id + `","model":"claude-sonnet-4","usage":{"input_tokens":` + strconv.Itoa(inTok) + `,"output_tokens":` + strconv.Itoa(outTok) + `}}}` + "\n"
