@@ -560,13 +560,18 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
     // Factory Reset needs its whole name, in English or translated:
     // "reset" alone means Update > Config, not a factory reset.
     var factoryWords = ["factory", "reset"]
+    var strongTerm = terms.some(function(term) { return term.length >= 4 })
     var coversWord = function(word) {
       return terms.some(function(term) {
-        return word.indexOf(term) === 0 && (term.length >= 3 || term === word)
+        return word.indexOf(term) === 0 && (term.length >= 3 || term === word || strongTerm)
       })
     }
     var namesFactory = factoryWords.every(coversWord)
       || labelWords.filter(function(word) { return word.length > 2 }).every(coversWord)
+      // A spaceless label (Japanese) is named by a two-character prefix.
+      || (labelWords.length === 1 && terms.some(function(term) {
+        return term.length >= 2 && labelWords[0].indexOf(term) === 0
+      }))
     if (entry.id === "remove.factory-reset" && !namesRemove && !namesFactory) return false
     var namesLabel = labelWords.length > 0
       && labelWords.every(function(word) {
