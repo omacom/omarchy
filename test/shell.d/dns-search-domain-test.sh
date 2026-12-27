@@ -35,12 +35,17 @@ fi
 
 pass "search domains are written to the drop-in only when present"
 
-# Test collect_connection_dns_searches deduplication and type filtering.
+# Test collect_connection_dns_searches deduplication, type filtering, and
+# active-only collection: disconnected profiles must not contribute domains.
 stub_bin="$tmpdir/bin"
 mkdir -p "$stub_bin"
 cat >"$stub_bin/nmcli" <<'STUB'
 #!/bin/bash
-if [[ "$*" == "-t -f UUID,TYPE connection show" ]]; then
+if [[ "$*" == "-t -f UUID,TYPE connection show --active" ]]; then
+  printf '%s\n' \
+    "uuid-eth:802-3-ethernet" \
+    "uuid-wifi:802-11-wireless"
+elif [[ "$*" == "-t -f UUID,TYPE connection show" ]]; then
   printf '%s\n' \
     "uuid-eth:802-3-ethernet" \
     "uuid-wifi:802-11-wireless" \
@@ -62,3 +67,24 @@ if [[ $got != "$expected" ]]; then
 fi
 
 pass "search domains are deduplicated and filtered by type"
+
+# A disconnected profile must never be read, even for its search domains.
+cat >"$stub_bin/nmcli" <<'STUB'
+#!/bin/bash
+if [[ "$*" == "-t -f UUID,TYPE connection show --active" ]]; then
+  printf '%s\n' "uuid-eth:802-3-ethernet"
+elif [[ "$*" == "-g ipv4.dns-search,ipv6.dns-search connection show uuid-eth" ]]; then
+  printf '%s\n' "home.arpa" ""
+else
+  echo "unexpected nmcli call: $*" >&2
+  exit 1
+fi
+STUB
+chmod +x "$stub_bin/nmcli"
+
+got=$(PATH="$stub_bin:$PATH" collect_connection_dns_searches)
+if [[ $got != "home.arpa" ]]; then
+  fail "only active connections contribute search domains" "expected 'home.arpa', got '$got'"
+fi
+
+pass "only active connections contribute search domains"

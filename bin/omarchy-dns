@@ -188,6 +188,9 @@ collect_connection_dns_searches() {
   local -a domains=()
   local seen=","
 
+  # Only the active connections. Saved-but-disconnected profiles would
+  # otherwise contribute their search domains globally, so a short name such
+  # as `printer` could resolve under a network that is not even connected.
   while IFS=: read -r uuid type; do
     [[ -n $uuid ]] || continue
     networkmanager_dns_connection "$type" || continue
@@ -200,7 +203,7 @@ collect_connection_dns_searches() {
         seen+="$domain,"
       fi
     done
-  done < <(nmcli -t -f UUID,TYPE connection show)
+  done < <(nmcli -t -f UUID,TYPE connection show --active)
 
   if (( ${#domains[@]} > 0 )); then
     local IFS=,
