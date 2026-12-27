@@ -333,7 +333,11 @@ SH
 cat >"$rt_bin/omarchy-sudo-prompt" <<'SH'
 #!/bin/bash
 printf 'omarchy-sudo-prompt %s\n' "$*" >>"$RT_LOG"
-[[ ${MOCK_SUDO_FAIL:-false} != "true" ]]
+exit "${MOCK_SUDO_STATUS:-0}"
+SH
+cat >"$rt_bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+printf 'omarchy-notification-send %s\n' "$*" >>"$RT_LOG"
 SH
 cat >"$rt_bin/omarchy-system" <<'SH'
 #!/bin/bash
@@ -389,10 +393,20 @@ grep -q 'omarchy-sudo-prompt .* --quiet --bootnext 0001' "$rt_log" || fail "UEFI
 grep -q '^omarchy-system reboot$' "$rt_log" || fail "UEFI reboot triggers omarchy-system reboot" "$(<"$rt_log")"
 
 : >"$rt_log"
-if MOCK_SUDO_FAIL=true run_reboot_to 0001; then
-  fail "cancelled polkit prompt propagates failure"
-fi
+status=0
+MOCK_SUDO_STATUS=126 run_reboot_to 0001 || status=$?
+(( status == 126 )) || fail "dismissed polkit prompt propagates exit 126" "got $status"
+! grep -q '^omarchy-system reboot$' "$rt_log" || fail "dismissed polkit prompt never reboots the machine"
+! grep -q '^omarchy-notification-send ' "$rt_log" || fail "dismissed polkit prompt stays quiet" "$(<"$rt_log")"
+
+: >"$rt_log"
+status=0
+MOCK_SUDO_STATUS=1 run_reboot_to 0001 || status=$?
+(( status == 1 )) || fail "failed efibootmgr propagates exit 1" "got $status"
 ! grep -q '^omarchy-system reboot$' "$rt_log" || fail "failed BootNext never reboots the machine"
+expected_win_failed=$("$ROOT/bin/omarchy-i18n" system.rebootToFailed "Windows Boot Manager")
+expected_win_retry=$("$ROOT/bin/omarchy-i18n" system.rebootToRetry "Windows Boot Manager")
+grep -Fq "omarchy-notification-send -u critical ${expected_win_failed} ${expected_win_retry}" "$rt_log" || fail "failed UEFI BootNext notifies the user" "$(<"$rt_log")"
 
 # Exact BootNum and exact label beat earlier partial label matches in BootOrder.
 write_efivars \
@@ -416,4 +430,22 @@ MOCK_APPLE_SILICON=true run_reboot_to macos || fail "Apple Silicon macos target 
 expected_mac_reason=$("$ROOT/bin/omarchy-i18n" system.rebootToReason macOS)
 grep -q "omarchy-shell -q omarchy.polkit expect .* --next --set-boot-macos --yes ${expected_mac_reason}" "$rt_log" || fail "Apple Silicon reboot registers polkit reason" "$(<"$rt_log")"
 grep -q '^omarchy-system reboot$' "$rt_log" || fail "Apple Silicon reboot triggers omarchy-system reboot" "$(<"$rt_log")"
+
+: >"$rt_log"
+status=0
+MOCK_APPLE_SILICON=true MOCK_SUDO_STATUS=126 run_reboot_to macos || status=$?
+(( status == 126 )) || fail "Apple Silicon dismissed polkit prompt propagates exit 126" "got $status"
+! grep -q '^omarchy-system reboot$' "$rt_log" || fail "Apple Silicon dismissed prompt never reboots"
+! grep -q '^omarchy-notification-send ' "$rt_log" || fail "Apple Silicon dismissed prompt stays quiet" "$(<"$rt_log")"
+
+expected_mac_failed=$("$ROOT/bin/omarchy-i18n" system.rebootToFailed macOS)
+expected_mac_retry=$("$ROOT/bin/omarchy-i18n" system.rebootToRetry macOS)
+for fail_code in 1 127; do
+  : >"$rt_log"
+  status=0
+  MOCK_APPLE_SILICON=true MOCK_SUDO_STATUS=$fail_code run_reboot_to macos || status=$?
+  (( status == fail_code )) || fail "Apple Silicon failure propagates exit $fail_code" "got $status"
+  ! grep -q '^omarchy-system reboot$' "$rt_log" || fail "Apple Silicon failure ($fail_code) never reboots"
+  grep -Fq "omarchy-notification-send -u critical ${expected_mac_failed} ${expected_mac_retry}" "$rt_log" || fail "Apple Silicon failure ($fail_code) notifies the user" "$(<"$rt_log")"
+done
 pass "omarchy-system-reboot-to handles UEFI BootNext and Apple Silicon backends"

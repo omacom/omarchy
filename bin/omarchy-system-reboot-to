@@ -114,10 +114,29 @@ has_targets() {
   fi
 }
 
+# The menu runs without a terminal, so a refusal has to reach the desktop.
+select_and_reboot() {
+  local label=$1
+  shift
+  local status=0
+
+  omarchy-shell -q omarchy.polkit expect "$*" "$(omarchy-i18n system.rebootToReason "$label")" 2>/dev/null || true
+  omarchy-sudo-prompt "$@" || status=$?
+  if (( status == 0 )); then
+    omarchy-system reboot
+  else
+    # 126: the password prompt was dismissed.
+    if (( status != 126 )); then
+      omarchy-notification-send -u critical \
+        "$(omarchy-i18n system.rebootToFailed "$label")" \
+        "$(omarchy-i18n system.rebootToRetry "$label")" || true
+    fi
+    return "$status"
+  fi
+}
+
 reboot_macos() {
-  local cmd=(asahi-bless --next --set-boot-macos --yes)
-  omarchy-shell -q omarchy.polkit expect "${cmd[*]}" "$(omarchy-i18n system.rebootToReason macOS)" 2>/dev/null || true
-  omarchy-sudo-prompt "${cmd[@]}" && omarchy-system reboot
+  select_and_reboot macOS asahi-bless --next --set-boot-macos --yes
 }
 
 reboot_uefi() {
@@ -160,9 +179,7 @@ reboot_uefi() {
     exit 1
   fi
 
-  local cmd=(efibootmgr --quiet --bootnext "$matched_num")
-  omarchy-shell -q omarchy.polkit expect "${cmd[*]}" "$(omarchy-i18n system.rebootToReason "$matched_label")" 2>/dev/null || true
-  omarchy-sudo-prompt "${cmd[@]}" && omarchy-system reboot
+  select_and_reboot "$matched_label" efibootmgr --quiet --bootnext "$matched_num"
 }
 
 action=${1:-}
