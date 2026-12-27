@@ -3,6 +3,27 @@
 set -o pipefail
 
 OMARCHY_BIN_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
+if [[ ${OMARCHY_CLI_DISABLE_RUST:-0} != "1" ]]; then
+  _omarchy_cli_core=""
+  if [[ -n ${OMARCHY_PATH:-} && -x $OMARCHY_PATH/cmd/omarchy-cli/build/omarchy-cli-core ]]; then
+    _omarchy_cli_core="$OMARCHY_PATH/cmd/omarchy-cli/build/omarchy-cli-core"
+  elif [[ -x $OMARCHY_BIN_DIR/../cmd/omarchy-cli/build/omarchy-cli-core ]]; then
+    _omarchy_cli_core="$OMARCHY_BIN_DIR/../cmd/omarchy-cli/build/omarchy-cli-core"
+  elif [[ -L ${BASH_SOURCE[0]} ]] && _omarchy_real_bin=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")") &&
+    [[ -x $_omarchy_real_bin/../cmd/omarchy-cli/build/omarchy-cli-core ]]; then
+    _omarchy_cli_core="$_omarchy_real_bin/../cmd/omarchy-cli/build/omarchy-cli-core"
+  elif _omarchy_cli_core=$(command -v omarchy-cli-core 2>/dev/null) && [[ -x $_omarchy_cli_core ]]; then
+    :
+  else
+    _omarchy_cli_core=""
+  fi
+
+  if [[ -n $_omarchy_cli_core ]]; then
+    OMARCHY_BIN_DIR="$OMARCHY_BIN_DIR" exec "$_omarchy_cli_core" router "$@"
+  fi
+fi
+
 OMARCHY_SYSTEM_BIN_DIR="${OMARCHY_SYSTEM_BIN_DIR-/usr/bin}"
 OMARCHY_PACKAGED_BIN_DIR="${OMARCHY_PACKAGED_BIN_DIR:-/usr/share/omarchy/bin}"
 OMARCHY_BIN_DIRS=("$OMARCHY_BIN_DIR")

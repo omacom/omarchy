@@ -152,6 +152,29 @@ for mod in "$target"/cmd/*/go.mod; do
   fi
 done
 
+for manifest in "$target"/cmd/*/Cargo.toml; do
+  [[ -e $manifest ]] || continue
+  dir=${manifest%/Cargo.toml}
+  name=${dir##*/}
+  if [[ -z $staged_cores ]]; then
+    mkdir -p "$target/bin"
+    staged_cores=$(mktemp -d "$target/bin/.omarchy-dev-link.XXXXXX")
+  fi
+  if command -v cargo >/dev/null && (cd "$dir" && cargo build --release --quiet) && [[ -x $dir/target/release/${name}-core ]]; then
+    cp -f -- "$dir/target/release/${name}-core" "$staged_cores/${name}-core"
+    built_cores+=("$name")
+  else
+    fallback=$(packaged_core_path "$name")
+    if [[ -n $fallback ]]; then
+      echo "Warning: couldn't build ${name}-core, which takes Rust/Cargo. Falling back to $fallback." >&2
+      fallback_cores+=("$name")
+    else
+      echo "Error: couldn't build ${name}-core (requires Rust/Cargo) and no packaged ${name}-core is installed." >&2
+      exit 1
+    fi
+  fi
+done
+
 for name in "${built_cores[@]}"; do
   mv -f -- "$staged_cores/${name}-core" "$target/bin/${name}-core"
 done

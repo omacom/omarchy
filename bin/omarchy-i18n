@@ -6,6 +6,21 @@
 
 set -euo pipefail
 
+if [[ ${OMARCHY_CLI_DISABLE_RUST:-0} != "1" ]]; then
+  _omarchy_cli_core=""
+  if [[ -n ${OMARCHY_PATH:-} && -x $OMARCHY_PATH/cmd/omarchy-cli/build/omarchy-cli-core ]]; then
+    _omarchy_cli_core="$OMARCHY_PATH/cmd/omarchy-cli/build/omarchy-cli-core"
+  elif _omarchy_cli_core=$(command -v omarchy-cli-core 2>/dev/null) && [[ -x $_omarchy_cli_core ]]; then
+    :
+  else
+    _omarchy_cli_core=""
+  fi
+
+  if [[ -n $_omarchy_cli_core ]]; then
+    exec "$_omarchy_cli_core" i18n "$@"
+  fi
+fi
+
 # Looks up <key> in default/i18n/<language>/cli.json, falling back to the
 # English catalog and finally to the key itself. Catalog entries carry
 # %1-style tokens (the same convention as the shell catalogs), substituted
