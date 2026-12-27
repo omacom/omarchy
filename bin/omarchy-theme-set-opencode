@@ -33,7 +33,14 @@ if [[ ! -f $source_theme ]]; then
   exit 0
 fi
 
-mkdir -p "$config_dir/themes" "$config_dir/omarchy-theme"
+# A read-only config directory (e.g. the whole opencode dir symlinked into
+# a Home Manager store profile) cannot take the synced files; skip rather
+# than fail the theme switch — and the migration that calls this with
+# --activate, whose retry could never make it writable.
+if [[ -e $config_dir && ! -w $config_dir ]]; then
+  exit 0
+fi
+mkdir -p "$config_dir/themes" "$config_dir/omarchy-theme" || exit 0
 [[ -w $config_dir/themes ]] || exit 0
 tmp=$(mktemp "$config_dir/themes/omarchy.json.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
@@ -127,17 +134,19 @@ while i < n:
 sys.stdout.write("".join(out))
 PYEOF
 ) || { echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2; exit 0; }
-desired=$(jq -s --arg plugin "$config_dir/omarchy-theme" --arg legacy "$config_dir/tui-plugins/omarchy-theme.ts" --argjson activate "$activate" '
+desired=$(jq -S -s --arg plugin "$config_dir/omarchy-theme" --arg legacy "$config_dir/tui-plugins/omarchy-theme.ts" --argjson activate "$activate" '
   (.[0] // {}) |
   if $activate == 1 then .theme = ((.theme // {}) + {name: "omarchy"}) else . end |
   .plugins = (((.plugins // []) | map(select(. != $legacy and . != $plugin))) + [$plugin])
 ' <<<"$stripped") || { echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2; exit 0; }
-current=$(jq -s '.[0] // {}' <<<"$stripped") || { echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2; exit 0; }
+current=$(jq -S -s '.[0] // {}' <<<"$stripped") || { echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2; exit 0; }
 
 # Already registered: leave the file byte-for-byte alone, comments and
 # commented-out entries included, instead of round-tripping it away on
-# every switch.
-if jq -n -e --argjson current "$current" --argjson desired "$desired" '$current == $desired' >/dev/null; then
+# every switch. The comparison runs on canonicalised text held in shell
+# variables, never on process arguments, so the parsed settings are not
+# visible in /proc while jq runs.
+if [[ $current == "$desired" ]]; then
   exit 0
 fi
 
