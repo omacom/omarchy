@@ -20,9 +20,10 @@ mount --bind "$1/modules-load.d" /etc/modules-load.d
 
 # Keep package operations off the live system while exercising real file operations.
 sudo() { "$@"; }
-omarchy-pkg-drop() { :; }
+pacman() { :; }
 omarchy-pkg-present() { return 1; }
-export -f sudo omarchy-pkg-drop omarchy-pkg-present
+export -f sudo pacman omarchy-pkg-present
+export PATH="$ROOT/bin:$PATH"
 
 remover="$ROOT/bin/omarchy-remove-gaming-xbox-controllers"
 legacy=/etc/modprobe.d/blacklist-xpad.conf

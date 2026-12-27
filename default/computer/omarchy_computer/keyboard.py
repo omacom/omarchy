@@ -20,8 +20,9 @@ MODIFIERS = {
 
 KEYS = {
   "enter": "Return", "return": "Return",
+  "kp_enter": "KP_Enter", "kp_space": "KP_Space",
   "esc": "Escape", "escape": "Escape",
-  "tab": "Tab", "space": "space",
+  "tab": "Tab", "space": "space", " ": "space", "u0020": "space",
   "backspace": "BackSpace", "delete": "Delete", "del": "Delete", "insert": "Insert",
   "home": "Home", "end": "End",
   "pageup": "Prior", "pgup": "Prior", "pagedown": "Next", "pgdn": "Next",
@@ -415,23 +416,25 @@ def resolve_window_keys(combos: list, text: str | None) -> list:
 
 def send_to(window: dict, combos: list, text: str | None = None, ready=None) -> dict:
   """Press the combos, then type the text, into window without focusing it or touching the pointer, as
-  Hyprland's key events addressed to that window. ready, if given, is called just before the keys go out
-  and stops them by raising."""
+  Hyprland's key events addressed to that window. ready can stop each batch before it is sent."""
   from . import hypr
 
   text = checked_text(text)
   plan = resolve_window_keys(combos, text)
   target = f"address:{window['address']}"
-  if window.get("xwayland"):
-    # Hyprland sends a key addressed to an XWayland window to the focused one instead, when that is XWayland too.
-    active = hypr.query("activewindow")
-    if isinstance(active, dict) and active.get("xwayland") and active.get("address") != window["address"]:
-      raise ComputerError(f"{window['class'] or window['address']} is an XWayland app, and while the person works in "
-                          f"{active.get('class') or 'another'}, also XWayland, its keys would reach theirs: press its controls instead")
-  if ready:
-    ready()
+  def before_batch():
+    if window.get("xwayland"):
+      # Hyprland sends a key addressed to an XWayland window to the focused one instead, when that is XWayland too.
+      active = hypr.query("activewindow")
+      if isinstance(active, dict) and active.get("xwayland") and active.get("address") != window["address"]:
+        raise ComputerError(f"{window['class'] or window['address']} is an XWayland app, and while the person works in "
+                            f"{active.get('class') or 'another'}, also XWayland, its keys would reach theirs: press its controls instead")
+    if ready is not None:
+      ready()
+
   hypr.dispatch_all([f'hl.dsp.send_key_state({{ mods = "{mods}", key = "code:{code}", state = "{state}", window = "{target}" }})'
-                     for mods, code in plan for state in ("down", "up")])
+                     for mods, code in plan for state in ("down", "up")],
+                    chunk=64 if ready is not None else 200, ready=before_batch)
   result = {}
   if combos:
     result["keys"] = combos
