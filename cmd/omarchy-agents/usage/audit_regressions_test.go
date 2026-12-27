@@ -648,10 +648,13 @@ func TestClaudeDanglingSymlinkAndDeltaJournal(t *testing.T) {
 	if err := os.MkdirAll(projects, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// #18625: dangling .jsonl symlink must not mark scan incomplete.
+	// #18625: dangling symlink, symlink loop, and FIFO .jsonl must not block or mark scan incomplete.
 	if err := os.Symlink(filepath.Join(projects, "does-not-exist.jsonl"), filepath.Join(projects, "broken.jsonl")); err != nil {
 		t.Fatal(err)
 	}
+	_ = os.Symlink(filepath.Join(projects, "loop-a.jsonl"), filepath.Join(projects, "loop-b.jsonl"))
+	_ = os.Symlink(filepath.Join(projects, "loop-b.jsonl"), filepath.Join(projects, "loop-a.jsonl"))
+	_ = syscall.Mkfifo(filepath.Join(projects, "pipe.jsonl"), 0o600)
 	nowISO := time.Now().UTC().Format(time.RFC3339)
 	mkLine := func(id string, inTok, outTok int) string {
 		return `{"type":"assistant","timestamp":"` + nowISO + `","sessionId":"s1","uuid":"` + id + `","message":{"id":"` + id + `","model":"claude-sonnet-4","usage":{"input_tokens":` + strconv.Itoa(inTok) + `,"output_tokens":` + strconv.Itoa(outTok) + `}}}` + "\n"
@@ -860,9 +863,10 @@ func TestCopilotQuotaRemainingFallback(t *testing.T) {
 			"quota_reset_date_utc": "2027-01-01T00:00:00Z",
 			"quota_snapshots": {
 				"premium_interactions": {
-					"entitlement": 300,
+					"entitlement": 200,
 					"credits_used": 0,
-					"quota_remaining": 180,
+					"remaining": 199,
+					"quota_remaining": 199.9,
 					"unlimited": false
 				}
 			}
@@ -875,8 +879,9 @@ func TestCopilotQuotaRemainingFallback(t *testing.T) {
 	defer func() { copilotQuotaURL = prevURL }()
 
 	got := copilotAskQuota("tok")
-	if got["available"] != true || got["used"] != 120.0 {
-		t.Fatalf("#23462 regression: expected used=120 from quota_remaining, got %+v", got)
+	used, _ := got["used"].(float64)
+	if got["available"] != true || math.Abs(used-0.1) > 1e-9 {
+		t.Fatalf("#23462 regression: expected fractional used=0.1 from quota_remaining over integer remaining, got %+v", got)
 	}
 }
 
@@ -910,5 +915,21 @@ func TestQwenMidFileRewriteInvalidatesTailResume(t *testing.T) {
 	}
 	if !snap2.complete || sumIn != 300 {
 		t.Fatalf("qwen mid-file rewrite not detected: complete=%v sumIn=%d (want 300)", snap2.complete, sumIn)
+	}
+}
+
+func TestAgyTranscriptTopLevelTokensWithoutModelOrUsage(t *testing.T) {
+	tr := filepath.Join(t.TempDir(), "transcript.jsonl")
+	nowISO := time.Now().UTC().Format(time.RFC3339)
+	line := `{"timestamp":"` + nowISO + `","input_tokens":150,"output_tokens":45}` + "\n"
+	if err := os.WriteFile(tr, []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	buckets, err := scanAgyTranscriptFile(tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(buckets) != 1 || buckets[0].Model != "unknown" || buckets[0].Counts[0] != 150 || buckets[0].Counts[1] != 45 {
+		t.Fatalf("top-level input_tokens/output_tokens step dropped: %+v", buckets)
 	}
 }

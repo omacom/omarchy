@@ -728,7 +728,10 @@ func collectAgy(opts CollectOptions) (map[string]any, error) {
 			matches, _ := filepath.Glob(filepath.Join(root, "brain", "*", ".system_generated", "logs", "transcript.jsonl"))
 			agyIdxPath := agyTranscriptIndexPath(root)
 			zone := currentZoneKey()
-			prevAgyIdx := loadAgyTranscriptIndex(agyIdxPath, zone)
+			prevAgyIdx := map[string]agyTranscriptEntry{}
+			if !opts.Force {
+				prevAgyIdx = loadAgyTranscriptIndex(agyIdxPath, zone)
+			}
 			currAgyIdx := make(map[string]agyTranscriptEntry, len(matches))
 			agyIdxDirty := false
 			for _, tr := range matches {
@@ -942,12 +945,16 @@ func saveAgyTranscriptIndex(path string, zone []any, files map[string]agyTranscr
 }
 
 var agyLineMarkers = [][]byte{
-	[]byte(`"model`),
-	[]byte(`Model Selection`),
-	[]byte(`token`),
-	[]byte(`Token`),
-	[]byte(`usage`),
-	[]byte(`Usage`),
+	[]byte("model"),
+	[]byte("Model Selection"),
+	[]byte("input_tokens"),
+	[]byte("output_tokens"),
+	[]byte("cache_read_tokens"),
+	[]byte("cache_write_tokens"),
+	[]byte("prompt_token_count"),
+	[]byte("candidates_token_count"),
+	[]byte("usage"),
+	[]byte("Usage"),
 }
 
 func scanAgyTranscriptFile(tr string) ([]agyTranscriptBucket, error) {
