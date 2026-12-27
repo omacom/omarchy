@@ -29,16 +29,16 @@ if pactl list sinks short 2>/dev/null | awk '{print $2}' | grep -qx easyeffects_
   exit 0
 fi
 
-# Skip rather than blocking future updates if the built-in speaker sink is not
-# exposed (for example when using USB audio with the internal card profile Off).
+# WirePlumber may still be publishing sinks at login. If the card stays off,
+# skip tuning without restarting WirePlumber under other audio outputs.
 # shellcheck disable=SC1090
 source "$tuning_dir/tuning.conf"
-if ! pactl list sinks short 2>/dev/null | awk -v pattern="$sink_pattern" '$2 ~ pattern { found = 1 } END { exit !found }'; then
-  echo "Skipping automatic speaker tuning because the built-in speaker output is unavailable. Once enabled, run: omarchy audio tuning on"
-  exit 0
-fi
+for _ in {1..20}; do
+  if pactl list sinks short 2>/dev/null | awk -v pattern="$sink_pattern" '$2 ~ pattern { found = 1 } END { exit !found }'; then
+    omarchy-audio-tuning on || echo "Speaker tuning was skipped. To retry, run: omarchy audio tuning on" >&2
+    exit 0
+  fi
+  sleep 0.5
+done
 
-if ! omarchy-audio-tuning on; then
-  echo "Speaker tuning not applied yet. After logging in or rebooting, run: omarchy audio tuning on"
-  exit 0
-fi
+echo "Skipping automatic speaker tuning because the built-in speaker output is unavailable. Once enabled, run: omarchy audio tuning on"
