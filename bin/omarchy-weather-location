@@ -80,6 +80,10 @@ case "${1:-}" in
   (( $# == 1 )) || { echo "$USAGE" >&2; exit 1; }
   rm -f "$LOC_FILE"
   ;;
+-h|--help)
+  echo "$USAGE"
+  exit 0
+  ;;
 *)
   echo "$USAGE" >&2
   exit 1
