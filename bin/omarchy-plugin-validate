@@ -73,19 +73,14 @@ jq -e '
 ' "$MANIFEST" >/dev/null 2>&1 \
   || fail "'barWidget.defaultSection' must be left, centerBegin, center, centerEnd, tray, or right"
 
-# Read each entry point as a JSON-encoded value (one per line), then decode it,
-# so a string that itself contains a newline stays one literal path instead of
-# being split into fragments that each pass the checks.
+# Check JSON before decoding it. jq -r stringifies non-strings and Bash command
+# substitution drops NULs and trailing newlines.
 while IFS= read -r ep_json; do
   [[ -n $ep_json ]] || continue
-  # Validate before decoding: jq -r stringifies non-strings, and Bash command
-  # substitution drops NULs and trailing newlines from the decoded value.
   jq -e 'type == "string"' <<<"$ep_json" >/dev/null 2>&1 \
     || fail "entry point must be a string: $ep_json"
   jq -e 'contains("\n") | not' <<<"$ep_json" >/dev/null 2>&1 \
     || fail "entry point may not contain a newline"
-  # Bash variables cannot contain NUL, so reject every control character before
-  # decoding the JSON string rather than letting one disappear in substitution.
   jq -e 'explode | all(.[]; . > 31)' <<<"$ep_json" >/dev/null 2>&1 \
     || fail "entry point may not contain control characters: $ep_json"
   ep=$(jq -r '.' <<<"$ep_json")
