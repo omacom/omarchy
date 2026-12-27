@@ -81,6 +81,8 @@ prints every command whose usage starts with that prefix — and otherwise
 errors with a "did you mean" suggestion (a known route extending the first
 word) and a pointer to `omarchy commands --all`.
 
+When a direct route matches a command whose documented arguments are all flags (such as `omarchy agent` or `omarchy update`) and the first leftover word matches a child command family (`omarchy-<parent>-<word>-*`), the router handles that family before falling through to the parent binary. Extra arguments without `--help`/`-h` before `--` (such as `omarchy agent account bogusverb`) print `Unknown Omarchy command: omarchy <args>` followed by the family's visible prefix listing on stderr (omitted when all commands in the family are hidden) and exit 127, without a "did you mean" suggestion or `omarchy commands --all` pointer. A bare family name, or any invocation with `--help`/`-h` and without `--json` before `--`, prints the family's prefix listing on stdout and exits 0 when it has visible commands; otherwise it falls through to normal parent handling (parent help or `--help --json` record on stdout with exit 0, or forwarding a bare hidden-only family word to the parent binary).
+
 ## Groups and the top-level listing
 
 Group help is synthesized from metadata, not written anywhere. A command
