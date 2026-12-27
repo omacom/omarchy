@@ -560,11 +560,13 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
     // Factory Reset needs its whole name, in English or translated:
     // "reset" alone means Update > Config, not a factory reset.
     var factoryWords = ["factory", "reset"]
-    var namesFactory = factoryWords.every(function(word) {
-      return terms.some(function(term) { return word.indexOf(term) === 0 })
-    }) || labelWords.filter(function(word) { return word.length > 2 }).every(function(word) {
-      return terms.some(function(term) { return word.indexOf(term) === 0 })
-    })
+    var coversWord = function(word) {
+      return terms.some(function(term) {
+        return word.indexOf(term) === 0 && (term.length >= 3 || term === word)
+      })
+    }
+    var namesFactory = factoryWords.every(coversWord)
+      || labelWords.filter(function(word) { return word.length > 2 }).every(coversWord)
     if (entry.id === "remove.factory-reset" && !namesRemove && !namesFactory) return false
     var namesLabel = labelWords.length > 0
       && labelWords.every(function(word) {
