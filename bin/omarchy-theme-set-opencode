@@ -34,6 +34,7 @@ if [[ ! -f $source_theme ]]; then
 fi
 
 mkdir -p "$config_dir/themes" "$config_dir/omarchy-theme"
+[[ -w $config_dir/themes ]] || exit 0
 tmp=$(mktemp "$config_dir/themes/omarchy.json.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 cp "$source_theme" "$tmp"
@@ -54,14 +55,69 @@ cli_target="$cli_config"
 if [[ -L $cli_config ]]; then
   cli_target=$(readlink -f "$cli_config") || exit 1
 fi
+# A cli.json managed read-only (e.g. symlinked into a Home Manager store
+# profile) cannot be written through; skip registering there rather than
+# failing the theme switch — and the migration that calls this with
+# --activate, whose retry could never make the target writable.
+if [[ -e $cli_target && ! -w $cli_target ]] || [[ ! -w $(dirname "$cli_target") ]]; then
+  exit 0
+fi
 tmp=$(mktemp "$cli_target.XXXXXX")
 config_source="$cli_target"
 [[ -f $config_source ]] || config_source=/dev/null
-if ! jq -s --arg plugin "$config_dir/omarchy-theme" --arg legacy "$config_dir/tui-plugins/omarchy-theme.ts" --argjson activate "$activate" '
+# cli.json is JSONC: comments and trailing commas are legal there, so strip
+# them (outside strings) before jq. Anything still unparseable skips the
+# registration instead of aborting the switch or the calling migration.
+if ! python3 - "$config_source" <<'PYEOF' | jq -s --arg plugin "$config_dir/omarchy-theme" --arg legacy "$config_dir/tui-plugins/omarchy-theme.ts" --argjson activate "$activate" '
   (.[0] // {}) |
   if $activate == 1 then .theme = ((.theme // {}) + {name: "omarchy"}) else . end |
   .plugins = (((.plugins // []) | map(select(. != $legacy and . != $plugin))) + [$plugin])
-' "$config_source" >"$tmp"; then
-  exit 1
+' >"$tmp"; then
+import sys
+src = open(sys.argv[1]).read()
+out = []
+i, n = 0, len(src)
+in_string = False
+escaped = False
+while i < n:
+    c = src[i]
+    if in_string:
+        out.append(c)
+        if escaped:
+            escaped = False
+        elif c == "\\":
+            escaped = True
+        elif c == '"':
+            in_string = False
+        i += 1
+        continue
+    if c == '"':
+        in_string = True
+        out.append(c)
+        i += 1
+        continue
+    if c == "/" and i + 1 < n and src[i + 1] == "/":
+        while i < n and src[i] != "\n":
+            i += 1
+        continue
+    if c == "/" and i + 1 < n and src[i + 1] == "*":
+        i += 2
+        while i + 1 < n and not (src[i] == "*" and src[i + 1] == "/"):
+            i += 1
+        i += 2
+        continue
+    if c == ",":
+        j = i + 1
+        while j < n and src[j] in " \t\r\n":
+            j += 1
+        if j < n and src[j] in "]}":
+            i += 1
+            continue
+    out.append(c)
+    i += 1
+sys.stdout.write("".join(out))
+PYEOF
+  echo "OpenCode cli.json could not be updated; skipping its theme registration." >&2
+  exit 0
 fi
 mv "$tmp" "$cli_target"
