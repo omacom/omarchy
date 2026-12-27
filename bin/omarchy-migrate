@@ -83,12 +83,12 @@ is_baseline_applied() {
 }
 
 migration_is_system_scoped() {
-  local file="$1" line
-  while IFS= read -r line || [[ -n $line ]]; do
+  local file="$1" line line_no=0
+  while (( line_no < 5 )) && { IFS= read -r line || [[ -n $line ]]; }; do
+    (( ++line_no ))
     if [[ $line =~ ^[[:space:]]*#[[:space:]]*omarchy:scope=system[[:space:]]*$ ]]; then
       return 0
     fi
-    [[ $line =~ ^[[:space:]]*(#.*)?$ ]] || break
   done <"$file"
   return 1
 }

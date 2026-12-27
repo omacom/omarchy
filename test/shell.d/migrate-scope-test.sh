@@ -324,6 +324,11 @@ cat >"$sys_root/migrations/1000.sh" <<'SH'
 # omarchy:scope=system
 echo sys-1000 >>"$TEST_CALLS"
 SH
+cat >"$sys_root/migrations/1500.sh" <<'SH'
+echo "Apply system-wide setting"
+# omarchy:scope=system
+echo sys-1500 >>"$TEST_CALLS"
+SH
 cat >"$sys_root/migrations/2000.sh" <<'SH'
 echo user-2000 >>"$TEST_CALLS"
 SH
@@ -337,28 +342,35 @@ touch "$sys_state/3000.sh"
 
 OMARCHY_MIGRATIONS_SYSTEM_STATE_DIR="$sys_state" TEST_CALLS="$user1_calls" \
   run_migrate "$user1_home" "$sys_root" >"$test_tmp/sys-u1.out" 2>"$test_tmp/sys-u1.err"
-[[ $(cat "$user1_calls") == $'sys-1000\nuser-2000\nuser-3000' ]] ||
+[[ $(cat "$user1_calls") == $'sys-1000\nsys-1500\nuser-2000\nuser-3000' ]] ||
   fail "first user runs all migrations including scope=system" "$(cat "$user1_calls")"
 [[ -f $sys_state/1000.sh ]] || fail "scope=system migration records a system-wide marker"
+[[ -f $sys_state/1500.sh ]] || fail "scope=system migration after leading echo records a system-wide marker"
 [[ ! -e $sys_state/2000.sh ]] || fail "per-user migration does not record a system-wide marker"
 
 OMARCHY_MIGRATIONS_SYSTEM_STATE_DIR="$sys_state" \
   run_migrate "$user2_home" "$sys_root" --pending >"$test_tmp/sys-u2-pending.out" 2>"$test_tmp/sys-u2-pending.err" ||
   fail "second user still sees per-user migrations as pending"
 [[ $(cat "$test_tmp/sys-u2-pending.out") == $'2000.sh\n3000.sh' ]] ||
-  fail "second user --pending omits already-applied scope=system migration only" "$(cat "$test_tmp/sys-u2-pending.out")"
+  fail "second user --pending omits already-applied scope=system migrations only" "$(cat "$test_tmp/sys-u2-pending.out")"
 [[ ! -e $user2_home/.local/state/omarchy/migrations/1000.sh ]] ||
   fail "--pending does not mutate user state when skipping scope=system migrations"
+[[ ! -e $user2_home/.local/state/omarchy/migrations/1500.sh ]] ||
+  fail "--pending does not mutate user state when skipping scope=system migrations after leading echo"
 
 OMARCHY_MIGRATIONS_SYSTEM_STATE_DIR="$sys_state" TEST_CALLS="$user2_calls" \
   run_migrate "$user2_home" "$sys_root" >"$test_tmp/sys-u2.out" 2>"$test_tmp/sys-u2.err"
 [[ $(cat "$user2_calls") == $'user-2000\nuser-3000' ]] ||
-  fail "second user skips already-applied scope=system migration and runs per-user migrations" "$(cat "$user2_calls")"
+  fail "second user skips already-applied scope=system migrations and runs per-user migrations" "$(cat "$user2_calls")"
 [[ -f $user2_home/.local/state/omarchy/migrations/1000.sh ]] ||
   fail "second user records local marker when skipping an already-applied scope=system migration"
+[[ -f $user2_home/.local/state/omarchy/migrations/1500.sh ]] ||
+  fail "second user records local marker when skipping an already-applied scope=system migration after leading echo"
 grep -q 'skipping 1000.sh: already applied system-wide' "$test_tmp/sys-u2.err" ||
   fail "system-scope skip logs a clear diagnostic to stderr" "$(cat "$test_tmp/sys-u2.err")"
-pass "scope=system migrations record system markers and are skipped for subsequent users"
+grep -q 'skipping 1500.sh: already applied system-wide' "$test_tmp/sys-u2.err" ||
+  fail "system-scope skip after leading echo logs a clear diagnostic to stderr" "$(cat "$test_tmp/sys-u2.err")"
+pass "scope=system migrations (including after leading echo) record system markers and are skipped for subsequent users"
 
 # A scope=system migration that defers (exit 75) or fails must not write a system marker.
 sys_defer_root="$test_tmp/sys-defer-omarchy"
