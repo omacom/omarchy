@@ -19,6 +19,10 @@ for theme in alpha beta; do
   magick -size 1x1 xc:black "$themes/$theme/backgrounds/1-sky.webp"
   magick -size 1x1 xc:black "$themes/$theme/backgrounds/2-road.webp"
   printf 'intro\n' >"$themes/$theme/backgrounds/intros/2-road.mp4"
+  mkdir -p "$themes/$theme/backgrounds/loops"
+  printf 'panorama intro\n' >"$themes/$theme/backgrounds/intros/2-road@32x9.mp4"
+  printf 'loop\n' >"$themes/$theme/backgrounds/loops/2-road.mp4"
+  printf 'panorama loop\n' >"$themes/$theme/backgrounds/loops/2-road@32x9.mp4"
 done
 cp -r "$themes/alpha" "$state/theme"
 printf 'alpha\n' >"$state/theme.name"
@@ -134,6 +138,15 @@ handed_over "$road $clip true" || fail "a theme switch hands the remembered back
 ! grep -q '^hypr-reload$' "$log" || fail "the shell reloads Hyprland after the intro, not the command"
 [[ $(<"$home/.local/state/omarchy/background-intro.session-id") == already-consumed ]] || fail "a theme switch leaves login consumption unchanged"
 pass "switching themes hands the remembered background's intro to the shell"
+
+for kind in intros loops; do
+  for suffix in .mp4 @32x9.mp4; do
+    file="backgrounds/$kind/2-road$suffix"
+    cmp -s "$themes/beta/$file" "$state/theme/$file" || fail "the theme switch lost $file"
+  done
+done
+[[ $(HOME="$home" "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-startup) == "$clip" ]] || fail "login needs the canonical clip for per-screen playback"
+pass "login and theme switches keep both companion framings under one selection"
 
 set_theme beta
 [[ $(readlink "$state/background") == "$sky" ]] || fail "reselecting the current theme cycles its background"

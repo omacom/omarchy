@@ -4,6 +4,12 @@ On a 32:9 screen the resolver looks for a variant beside the installed still, su
 
 The installed [omacom/omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds) package determines which variants are available. When a still is renamed, update both the variant filename and any reference to the still inside the SVG, as for Ethereal's Roadster and the three Jade Horse stills. Retire the variant when its original leaves the package.
 
+## Moving backgrounds
+
+The [intro](https://github.com/omacom/omarchy-themes-intros) and [loop](https://github.com/omacom/omarchy-themes-loops) packages can each supply `1-cosmic@32x9.mp4` alongside `1-cosmic.mp4`. The two clips share a timeline, not a crop. A panorama-aware [OWE](https://github.com/omacom/owe) plays the wide file on 32:9 outputs and the original on other screens. Missing companions fall back independently. The wallpaper link, theme selection and power settings do not change.
+
+When a still is reframed, align the side panels and both companion videos with the new center. For example, Catppuccin Latte's color fade and Vantablack's dotted hands use their newer 16:9 centers at 2560×1440 within the 5120×1440 canvas.
+
 ## Original artwork
 
 The gallery and provenance manifest describe the original 98 compositions, including artwork since retired from the package. Their filenames and hashes refer to the sources at composition time.
@@ -30,7 +36,7 @@ Matte Black and Vantablack share the same canonical hand drawing and anatomical 
 
 Painted scenery matches the original interior palette separately from its darker scan edges. Coffee foliage follows the original depth of field. Last Horizon 2 and 3 regenerate the vignetted joins as continuous scenery and bokeh, retaining their protected central compositions. Last Horizon 4's dune descends out of the bottom of the original frame; its right extension continues the sky without adding a disconnected ridge. Missing fine grain in the coffee extensions and Last Horizon 4's right sky is matched to the source's channel covariance with reproducible noise.
 
-[The provenance manifest](assets/ultrawide/provenance.json) records the source hashes, extension methods, and generation prompts. [The gallery](assets/ultrawide/gallery.md) shows all complete 32:9 compositions for review. Boot intro videos retain their existing framing.
+[The provenance manifest](assets/ultrawide/provenance.json) records the source hashes, extension methods, and generation prompts. [The gallery](assets/ultrawide/gallery.md) shows all complete 32:9 compositions for review.
 
 ## Generation recipe
 

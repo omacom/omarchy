@@ -332,6 +332,29 @@ blur = true
   const restored = (await wallpaper('pick', coast.name)).json().name;
   assert.equal(fs.readFileSync(path.join(backgrounds, 'light/intros', path.parse(restored).name + '.mp4'), 'utf8'), 'dawn');
 
+  // Renumber, remove and restore a wallpaper. Neither the two clip framings
+  // nor the mode override may replace one another or become picker rows.
+  restart(['light/1-field.jpg', 'light/2-sky.jpg']);
+  const panorama = name => `<svg><image href="${name}.jpg"/><image href="texture.png"/></svg>`;
+  fs.writeFileSync(path.join(backgrounds, 'light/2-sky@32x9.svg'), panorama('2-sky'));
+  for (const kind of ['intros', 'loops']) {
+    fs.mkdirSync(path.join(backgrounds, kind));
+    fs.mkdirSync(path.join(backgrounds, 'light', kind));
+    fs.writeFileSync(path.join(backgrounds, kind, '2-sky.mp4'), kind);
+    fs.writeFileSync(path.join(backgrounds, 'light', kind, '2-sky@32x9.mp4'), `${kind} wide`);
+  }
+  assert.equal((await wallpaper('first', 'light/2-sky.jpg')).status, 200);
+  assert.deepEqual((await fullTheme()).modes.light.wallpapers.map(i => i.name), ['light/1-sky.jpg', 'light/2-field.jpg']);
+  assert.equal(fs.readFileSync(path.join(backgrounds, 'light/1-sky@32x9.svg'), 'utf8'), panorama('1-sky'));
+  assert.equal((await wallpaper('drop', 'light/1-sky.jpg')).status, 200);
+  assert.equal((await wallpaper('pick', 'sky.jpg')).json().name, 'light/2-sky.jpg');
+  for (const kind of ['intros', 'loops']) {
+    const folder = path.join(backgrounds, 'light', kind);
+    assert.equal(fs.readFileSync(path.join(folder, '2-sky.mp4'), 'utf8'), kind);
+    assert.equal(fs.readFileSync(path.join(folder, '2-sky@32x9.mp4'), 'utf8'), `${kind} wide`);
+  }
+  assert.equal(fs.readFileSync(path.join(backgrounds, 'light/2-sky@32x9.svg'), 'utf8'), panorama('2-sky'));
+
   restart(['light/1-shore.jpg', 'light/2-shore.jpg']);
   fs.mkdirSync(path.join(backgrounds, 'intros'));
   for (const name of ['1-shore', '2-shore']) fs.writeFileSync(intro(name), name);

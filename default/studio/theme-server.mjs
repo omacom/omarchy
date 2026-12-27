@@ -86,12 +86,18 @@ const wallpaperDir = (slug, picked) => (picked ? path.join(THEMES_DIR, slug, 'ba
 
 // A theme can come from a git repo, so neither a folder of images nor an image
 // in it may be a link to somewhere else.
-function listImages(dir) {
+function listImages(dir, group = 'wallpapers') {
   if (!isContainedDir(path.dirname(dir), path.basename(dir))) return [];
   let names = [];
   try { names = fs.readdirSync(dir).sort(); } catch { return []; }
   return names.flatMap(name => {
-    if (name.startsWith('.') || name.startsWith('omarchy.') || !(IMAGE_TYPES[path.extname(name).toLowerCase()] || VIDEO_RE.test(name))) return [];
+    if (name.startsWith('.') || name.startsWith('omarchy.')) return [];
+    const ext = path.extname(name).toLowerCase();
+    if (group === 'videos') {
+      if (!VIDEO_RE.test(name)) return [];
+    } else if (group === 'variants') {
+      if (!name.includes('@') || !(IMAGE_TYPES[ext] || ext === '.svg')) return [];
+    } else if (name.includes('@') || !(IMAGE_TYPES[ext] || VIDEO_RE.test(name))) return [];
     try {
       const st = fs.lstatSync(path.join(dir, name));
       return st.isFile() && st.size ? [{ name, v: Math.round(st.mtimeMs), size: st.size }] : [];
@@ -122,19 +128,29 @@ function sameFile(...files) {
 }
 
 const stem = name => path.parse(name).name;
-function companions(file, root = path.dirname(file)) {
-  const videos = new Map();
-  // As in theme-unpack, files under the mode replace shared ones of the same name.
-  for (const dir of new Set([root, path.dirname(file)])) {
-    for (const kind of ['intros', 'loops']) {
-      for (const { name } of listImages(path.join(dir, kind))) {
-        if (stem(name) !== stem(file)) continue;
-        const ext = path.extname(name);
-        videos.set(kind + ext, { dir, kind, ext, file: path.join(dir, kind, name) });
-      }
+
+// The suffix includes the framing, so road.mp4 and road@32x9.mp4 are
+// distinct companions of road.webp, not two choices in the picker.
+function* sidecars(dir) {
+  for (const kind of ['', 'intros', 'loops']) {
+    const folder = path.join(dir, kind);
+    for (const { name } of listImages(folder, kind ? 'videos' : 'variants')) {
+      const base = stem(name).split('@', 1)[0];
+      yield { dir, kind, base, suffix: name.slice(base.length), file: path.join(folder, name) };
     }
   }
-  return videos;
+}
+
+function companions(file, root = path.dirname(file)) {
+  const files = new Map();
+  const base = stem(file);
+  // As in theme-unpack, files under the mode replace shared ones of the same name.
+  for (const dir of new Set([root, path.dirname(file)])) {
+    for (const item of sidecars(dir)) {
+      if (item.base === base) files.set(item.kind + item.suffix, item);
+    }
+  }
+  return files;
 }
 
 function samePicture(slug, candidate, image) {
@@ -324,13 +340,14 @@ function orderWallpapers(slug, names) {
   }
   const moves = folders.flatMap(folder => {
     const images = listImages(folder).map(({ name }) => [name, renamed.get(name)]);
-    // An intro or loop belongs to the wallpaper it shares its name with, one beside
-    // it before any other, or to the first of several.
+    // A companion belongs to the wallpaper beside it before any other, or to
+    // the first of several with the same stem.
     const stems = new Map([...[...renamed].reverse(), ...images.toSorted(([, a], [, b]) => parseInt(b, 10) - parseInt(a, 10))].map(([name, next]) => [stem(name), stem(next)]));
-    const videos = ['intros', 'loops'].map(kind => path.join(folder, kind)).flatMap(kind => listImages(kind)
-      .filter(({ name }) => stems.has(stem(name)))
-      .map(({ name }) => [kind, name, stems.get(stem(name)) + path.extname(name)]));
-    return [...images.map(move => [folder, ...move]), ...videos];
+    const moves = images.map(move => [folder, ...move]);
+    for (const { kind, base, suffix } of sidecars(folder)) {
+      if (stems.has(base)) moves.push([path.join(folder, kind), base + suffix, stems.get(base) + suffix]);
+    }
+    return moves;
   }).filter(([, name, next]) => name !== next);
   if (!moves.length) return renamed;
   // Stage swaps together so a failed rename can be unwound in reverse order.
@@ -341,6 +358,21 @@ function orderWallpapers(slug, names) {
   }
   stageFiles(dir, [...sources], put => moves.forEach(([folder, , next], i) => put(i, path.join(folder, next))));
   return renamed;
+}
+
+// The panoramic SVGs in the gallery use a relative image href for the
+// center. Renumber that reference too, without editing the original inode.
+function copyLinkedVariant(file, original, target) {
+  if (!/@.*\.svg$/i.test(path.basename(original))) return false;
+  const before = path.basename(original).split('@', 1)[0];
+  const after = path.basename(target).split('@', 1)[0];
+  if (before === after) return false;
+  const svg = fs.readFileSync(file, 'utf8');
+  const edited = svg.replace(/(\s(?:xlink:)?href\s*=\s*["'](?:\.\/)?)([^/"'<>]+)(\.(?:webp|jpe?g|png|bmp|gif))(?=["'])/gi,
+    (all, prefix, name, ext) => name === before ? prefix + after + ext : all);
+  if (svg === edited) return false;
+  fs.writeFileSync(target, edited, { flag: 'wx' });
+  return true;
 }
 
 // Keep the originals until the whole reorder succeeds, including any removal.
@@ -354,7 +386,10 @@ function stageFiles(dir, files, action) {
   }
   try {
     files.forEach((file, i) => move(file, saved(i)));
-    action((i, target) => move(saved(i), target));
+    action((i, target) => {
+      if (copyLinkedVariant(saved(i), files[i], target)) undo.push(() => fs.unlinkSync(target));
+      else move(saved(i), target);
+    });
   } catch (err) {
     for (const restore of undo.reverse()) restore();
     fs.rmdirSync(stage);
@@ -363,19 +398,19 @@ function stageFiles(dir, files, action) {
   fs.rmSync(stage, { recursive: true });
 }
 
-// A picture and its intro and loop travel together, even when their number changes.
-function copyPicture(source, target, videos, finish) {
+// A picture, its variants and both sets of clips travel together.
+function copyPicture(source, target, files, finish) {
   const undo = [];
   function copy(from, to) {
-    fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
+    if (!copyLinkedVariant(from, from, to)) fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
     undo.push(() => fs.unlinkSync(to));
   }
   try {
-    for (const { kind, ext, file } of videos.values()) {
+    for (const { kind, suffix, file } of files.values()) {
       const dir = path.join(path.dirname(target), kind);
       if (fs.mkdirSync(dir, { recursive: true })) undo.push(() => fs.rmdirSync(dir));
       if (!isContainedDir(path.dirname(target), kind)) throw new Error(`Invalid ${kind} folder`);
-      copy(file, path.join(dir, stem(target) + ext));
+      copy(file, path.join(dir, stem(target) + suffix));
     }
     copy(source, target);
     return finish();
@@ -416,12 +451,12 @@ function changeWallpaper(slug, mode, action, name) {
     const image = { name, size: fs.statSync(file).size };
     // Hide the removed files until the newly exposed shared picture is renumbered.
     const dir = path.dirname(file);
-    const videos = companions(file, root);
+    const paired = companions(file, root);
     const others = ['', 'light', 'dark'].map(sub => path.join(root, sub)).filter(folder =>
       listImages(folder).some(item => path.join(folder, item.name) !== file && stem(item.name) === stem(file)));
     const removed = [file];
-    for (const video of videos.values()) {
-      if (video.dir === root ? !others.length : !others.includes(dir)) removed.push(video.file);
+    for (const item of paired.values()) {
+      if (item.dir === root ? !others.length : !others.includes(dir)) removed.push(item.file);
     }
     const remove = () => stageFiles(dir, removed, () => {
       orderWallpapers(slug, listWallpapers(slug, mode).map(i => i.name));
@@ -431,7 +466,7 @@ function changeWallpaper(slug, mode, action, name) {
     const base = baseName(name);
     let next = base;
     for (let i = 2; used.has(stem(next)) || companions(path.join(cache, next)).size; i++) next = `${stem(base)}-${i}${path.extname(base)}`;
-    copyPicture(file, path.join(cache, next), videos, remove);
+    copyPicture(file, path.join(cache, next), paired, remove);
   } else {
     orderWallpapers(slug, [name, ...picked.filter(other => other !== name)]);
   }
