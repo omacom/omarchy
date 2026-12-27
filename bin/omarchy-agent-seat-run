@@ -294,6 +294,12 @@ runtime="$XDG_RUNTIME_DIR/omarchy/agent-seat"
 # link to the read-only /usr/share/omarchy, or to a shim it later removes.
 agent_home="$HOME/.local/state/omarchy/agent-seat/home"
 old_agent_home="$HOME/.local/share/omarchy/agent-seat/home"
+# A command that is not there would fail inside the sandbox, where only the log
+# says so. One in the seat's own home exists at that path only in there.
+if [[ -z $executable && ! ($1 == "$HOME"/* && -x $agent_home/${1#"$HOME"/}) ]]; then
+  echo "Command not found: $1" >&2
+  exit 127
+fi
 sandbox_supervisor=$(realpath -e "$OMARCHY_PATH/bin/omarchy-agent-seat-sandbox")
 
 # Each seat window with the pid of the app that opened it, as the broker sees

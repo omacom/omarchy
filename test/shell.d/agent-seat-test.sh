@@ -47,7 +47,7 @@ trap cleanup EXIT
 
 # The broker asks Hyprland where agent windows are; there is no Hyprland here.
 # A test can make it slow to answer.
-printf '#!/bin/bash\nif [[ -f %s/hyprctl-delay ]]; then\n  touch %s/hyprctl-started\n  sleep "$(<%s/hyprctl-delay)"\nfi\necho "[]"\n' "$test_dir" "$test_dir" "$test_dir" >"$test_dir/bin/hyprctl"
+printf '#!/bin/bash\nif [[ -f %s/hyprctl-delay ]]; then\n  echo $$ >%s/hyprctl-started\n  sleep "$(<%s/hyprctl-delay)"\nfi\necho "[]"\n' "$test_dir" "$test_dir" "$test_dir" >"$test_dir/bin/hyprctl"
 chmod +x "$test_dir/bin/hyprctl"
 
 cat >"$test_dir/wire.py" <<'EOF'
@@ -2915,17 +2915,24 @@ except OSError:
 print(sock.recv(4096).decode().strip())
 ' "$test_dir/runtime/omarchy/agent-seat/control" 2>&1)
 [[ $oversized == *"too large"* ]] || fail "an oversized request is refused" "$oversized"
-# An ordering check, not a timed one: status is answered while Hyprland
-# still holds up the window listing, which takes 3 s of its HYPRCTL_SECONDS.
+# An ordering check, not a timed one: status is answered while Hyprland, the
+# stub hyprctl, still holds up the window listing, for 3 s of its
+# HYPRCTL_SECONDS. A runner paused past those 3 s proves nothing either way, so
+# it gets more turns; a broker that is held up answers late in every one.
 echo 3 >"$test_dir/hyprctl-delay"
-rm -f "$test_dir/hyprctl-started"
-run_broker omarchy-agent-seat-windows >"$test_dir/slow-windows.json" &
-slow_windows=$!
-for _ in {1..100}; do [[ -e $test_dir/hyprctl-started ]] && break; sleep 0.05; done
-[[ -e $test_dir/hyprctl-started ]] || fail "windows asks the slow Hyprland for its windows"
-timeout 20 bash -c "HOME='$test_dir/home' XDG_RUNTIME_DIR='$test_dir/runtime' PATH='$test_dir/bin:$ROOT/bin:$PATH' omarchy-agent-seat-status" >/dev/null || fail "a slow Hyprland does not hold up the broker"
-kill -0 "$slow_windows" 2>/dev/null || fail "a slow Hyprland does not hold up the broker" "status was answered only once Hyprland listed the windows"
-wait "$slow_windows" || fail "windows answers once Hyprland does"
+answered_first=false
+for _ in {1..3}; do
+  rm -f "$test_dir/hyprctl-started"
+  run_broker omarchy-agent-seat-windows >"$test_dir/slow-windows.json" &
+  slow_windows=$!
+  for _ in {1..100}; do [[ -s $test_dir/hyprctl-started ]] && break; sleep 0.05; done
+  [[ -s $test_dir/hyprctl-started ]] || fail "windows asks the slow Hyprland for its windows"
+  timeout 20 bash -c "HOME='$test_dir/home' XDG_RUNTIME_DIR='$test_dir/runtime' PATH='$test_dir/bin:$ROOT/bin:$PATH' omarchy-agent-seat-status" >/dev/null || fail "a slow Hyprland does not hold up the broker"
+  kill -0 "$(<"$test_dir/hyprctl-started")" 2>/dev/null && answered_first=true
+  wait "$slow_windows" || fail "windows answers once Hyprland does"
+  [[ $answered_first == "true" ]] && break
+done
+[[ $answered_first == "true" ]] || fail "a slow Hyprland does not hold up the broker" "status was answered only once Hyprland listed the windows"
 rm "$test_dir/hyprctl-delay"
 jq -e 'type == "array"' "$test_dir/slow-windows.json" >/dev/null || fail "windows answers once Hyprland does" "$(cat "$test_dir/slow-windows.json")"
 pass "slow or oversized control requests and a slow Hyprland do not hold up the broker"

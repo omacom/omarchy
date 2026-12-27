@@ -567,6 +567,23 @@ run_headless /usr/bin/true || fail "a launch works beside a home behind the upgr
 chmod -R u+w "$test_dir/system-omarchy"
 pass "a launch works with ~/.local/share/omarchy linked to a read-only tree, and leaves what is behind the link"
 
+# A command that is not there fails the launch, with or without the wait for a
+# window, unless it is in the seat's own home, which only the sandbox sees.
+for wait_args in --no-wait ""; do
+  code=0
+  output=$(timeout 10 "${on_seat[@]}" omarchy-agent-seat-run $wait_args no-such-command --flag 2>&1) || code=$?
+  [[ $code == "127" && $output == "Command not found: no-such-command" ]] ||
+    fail "a launch of a missing command fails at once and says so" "exit $code: $output"
+done
+printf '#!/bin/bash\necho "from the seat" >"$1/seat-home"\n' >"$seat_home/seat-tool"
+chmod +x "$seat_home/seat-tool"
+run_headless --share "$test_dir/out" "$home/seat-tool" "$test_dir/out" ||
+  fail "a program in the seat's own home is launched" "$(cat "$seat/apps.log" 2>/dev/null)"
+[[ $(cat "$test_dir/out/seat-home" 2>/dev/null) == "from the seat" ]] ||
+  fail "a program in the seat's own home runs" "$(cat "$seat/apps.log" 2>/dev/null)"
+rm "$seat_home/seat-tool"
+pass "a launch of a missing command fails at once, and one in the seat's home runs"
+
 # A home that cannot be made fails the launch at once, with the reason.
 mv "$home/.local/state" "$home/.local/state.real"
 mkdir -p "$test_dir/readonly-state"
