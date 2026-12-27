@@ -58,6 +58,30 @@ ShellRoot {
     next()
   }
 
+  function setSessionLocked(locked) {
+    service.shell = { shellConfig: service.shell.shellConfig, sessionLocked: locked }
+  }
+
+  // The first deadline is 20 minutes away here and the full timeout 30, so the
+  // interval tells a restarted countdown from the pending one.
+  function sleepAndUnlockRestartCountdown() {
+    service.handleHelperLine('{"sleeping": true}')
+    check(!suspendTimer(service, 1800000), "a sleep sets no suspend deadline while the user is active")
+
+    service.startIdleCycle()
+    service.handleHelperLine('{"sleeping": true}')
+    check(suspendTimer(service, 1800000) !== null, "a sleep restarts the pending suspend deadline with the full timeout")
+    service.handleActiveSignal()
+
+    service.startIdleCycle()
+    setSessionLocked(true)
+    check(suspendTimer(service, 1200000) !== null, "locking leaves the suspend deadline alone")
+    setSessionLocked(false)
+    check(suspendTimer(service, 1800000) !== null, "unlocking restarts the pending suspend deadline with the full timeout")
+    service.handleActiveSignal()
+    next()
+  }
+
   function waitForIdleEnabled() {
     readiness.restart()
   }
@@ -142,7 +166,7 @@ ShellRoot {
     running: true
     onTriggered: {
       root.steps = [
-        root.lockFirst,
+        root.lockFirst, root.sleepAndUnlockRestartCountdown,
         root.returnDuringScreensaverGrace, root.waitForIdleEnabled, root.fireDuringGrace,
         root.startLockFirstService, root.waitForIdleEnabled, root.fireAfterLock,
         root.checkSuspendedAndRearmed

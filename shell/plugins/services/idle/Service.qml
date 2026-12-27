@@ -59,6 +59,7 @@ Item {
   // stay-awake without writing the user's stay-awake toggle.
   property var appInhibitors: []
   readonly property bool appInhibited: appInhibitors.length > 0
+  readonly property bool sessionLocked: !!(shell && shell.sessionLocked)
 
   function secondsFromConfig(value, fallback) {
     return IdleModel.secondsFromConfig(value, fallback)
@@ -148,6 +149,17 @@ Item {
 
     // Qt timers don't count time asleep, so a machine that wakes without the
     // user (a stray lid event, a wake alarm) sleeps again after a full timeout.
+    suspendTimer.interval = root.suspendTimeoutSeconds * 1000
+    suspendTimer.restart()
+  }
+
+  // Qt timers stand still while the machine sleeps, so a countdown it slept
+  // through (a closed lid, the menu) would resume where it left off and put the
+  // machine back to sleep soon after it wakes. Neither opening the lid nor a
+  // fingerprint unlock is input that would clear it.
+  function restartSuspendCountdown(reason) {
+    if (!suspendTimer.running) return
+    logEvent("suspend-countdown-restart", reason)
     suspendTimer.interval = root.suspendTimeoutSeconds * 1000
     suspendTimer.restart()
   }
@@ -274,15 +286,20 @@ Item {
     return applyStayAwake(!value, true, "ipc")
   }
 
-  function applyAppInhibitors(line) {
-    var inhibitors
+  function handleHelperLine(line) {
+    var message
     try {
-      inhibitors = JSON.parse(line).inhibitors
+      message = JSON.parse(line)
     } catch (error) {
       return
     }
-    if (!Array.isArray(inhibitors)) return
+    if (!message) return
 
+    if (message.sleeping) restartSuspendCountdown("sleep")
+    if (Array.isArray(message.inhibitors)) applyAppInhibitors(message.inhibitors)
+  }
+
+  function applyAppInhibitors(inhibitors) {
     logEvent("app-inhibitors", inhibitors.map(function(inhibitor) { return inhibitor.app }).join(", ") || "none")
     root.appInhibitors = inhibitors
   }
@@ -296,6 +313,8 @@ Item {
       Qt.callLater(root.handleIdleChanged)
     }
   }
+
+  onSessionLockedChanged: if (!sessionLocked) restartSuspendCountdown("unlock")
 
   // With both timeouts at 0 the monitor stops reporting, so nothing else would end a running cycle.
   onIdleTimersEnabledChanged: if (!idleTimersEnabled) cancelIdleCycle("idle-timers-disabled")
@@ -384,7 +403,7 @@ Item {
     stdinEnabled: true
     running: true
     stdout: SplitParser {
-      onRead: function(line) { root.applyAppInhibitors(line) }
+      onRead: function(line) { root.handleHelperLine(line) }
     }
     onExited: function(exitCode, exitStatus) {
       root.logEvent("process-exit", "screensaver-inhibit exitCode=" + exitCode + " status=" + exitStatus)

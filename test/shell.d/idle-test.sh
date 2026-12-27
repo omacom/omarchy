@@ -62,15 +62,20 @@ if ! command -v dbus-run-session >/dev/null; then
   skip "screensaver helper honors inhibits on a private bus"
 else
   if ! output=$(timeout 20 dbus-run-session -- /usr/bin/python3 - "$ROOT/shell/plugins/services/idle/screensaver.py" 2>&1 <<'PY'
-import json, select, subprocess, sys, time
+import json, os, select, subprocess, sys, time
 from gi.repository import Gio, GLib
 
+# The private bus stands in for the system bus too, so the test can play logind.
+os.environ["DBUS_SYSTEM_BUS_ADDRESS"] = os.environ["DBUS_SESSION_BUS_ADDRESS"]
 helper = subprocess.Popen(["/usr/bin/python3", sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
-def apps():
+def message():
   if not select.select([helper.stdout], [], [], 5)[0]:
     sys.exit("helper published nothing")
-  return [i["app"] for i in json.loads(helper.stdout.readline())["inhibitors"]]
+  return json.loads(helper.stdout.readline())
+
+def apps():
+  return [i["app"] for i in message()["inhibitors"]]
 
 def client():
   address = Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, None)
@@ -119,6 +124,15 @@ player.call_sync(
 # Owner releases its first cookie; second remains active.
 call(player, "/org/freedesktop/ScreenSaver", "UnInhibit", GLib.Variant("(u)", (cookie,)))
 assert apps() == ["firefox"], "owner releases only its own cookie and MPRIS drop keeps inhibits"
+
+# logind announcing a sleep is passed on; the wake after it is not.
+other.call_sync(
+  "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
+  GLib.Variant("(su)", ("org.freedesktop.login1", 0)), None, 0, 5000, None,
+)
+for sleeping in (True, False):
+  other.emit_signal(None, "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "PrepareForSleep", GLib.Variant("(b)", (sleeping,)))
+assert message() == {"sleeping": True}, "a sleep is announced"
 
 # Client leaving the bus releases remaining inhibits.
 player.close_sync(None)
