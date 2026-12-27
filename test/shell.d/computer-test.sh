@@ -35,6 +35,9 @@ printf '%s\n' 'nonsense' '{"id":1,"verb":"watch"}' '{"id":2,"verb":"click","args
   omarchy-agent-computer serve --foreground >"$TMP_ROOT/served"
 jq -se 'length == 6 and .[0].ready and all(.[1:][]; .ok == false and .code == 2) and ([.[2:][].id] == [1, 2, 3, 4])' "$TMP_ROOT/served" >/dev/null ||
   fail "serve should answer each request in order: $(<"$TMP_ROOT/served")"
+printf '%s' '{"id":5,"verb":"watch"}' | omarchy-agent-computer serve --foreground >"$TMP_ROOT/served-eof"
+jq -se 'length == 2 and .[0].ready and .[1].id == 5 and .[1].ok == false and .[1].code == 2' "$TMP_ROOT/served-eof" >/dev/null ||
+  fail "serve should process a final request without a trailing newline: $(<"$TMP_ROOT/served-eof")"
 
 XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
 import os, socket, struct, threading

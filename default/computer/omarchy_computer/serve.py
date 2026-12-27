@@ -109,6 +109,8 @@ def _requests(fd: int):
       GLib.source_remove(source)
     block = os.read(fd, 65536)
     if not block:
+      if not skipping and pending.strip():
+        yield pending
       return
     *lines, pending = (pending + block).split(b"\n")
     for line in lines:
