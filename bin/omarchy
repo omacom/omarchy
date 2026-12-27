@@ -677,6 +677,7 @@ load_route_candidates() {
 load_command_by_binary() {
   local binary="$1"
 
+  [[ -n ${BINARY_TO_KEY[$binary]:-} ]] && return 0
   resolve_binary_path "$binary" || return 1
   register_command "$RESOLVED_BINARY_PATH"
 }
@@ -1388,13 +1389,15 @@ dispatch_fast_or_help() {
       load_command_by_binary "$DIRECT_RESOLVED_BINARY"
       key="${BINARY_TO_KEY[$DIRECT_RESOLVED_BINARY]}"
       if [[ -n $key ]] && command_takes_only_flags "$key"; then
-        load_commands
-        if (( ${#remaining[@]} == 1 )) || { (( ${#remaining[@]} == 2 )) && remaining_has_help_flag "${remaining[1]}"; }; then
+        if (( ${#remaining[@]} > 1 )) && ! remaining_has_help_flag "${remaining[@]}"; then
+          load_commands
+          echo "Unknown Omarchy command: omarchy ${args[*]}" >&2
+          show_prefix_help "$DIRECT_RESOLVED_ROUTE ${remaining[0]}" >&2 || true
+          return 127
+        elif ! remaining_has_json_flag "${remaining[@]}"; then
+          load_commands
           show_prefix_help "$DIRECT_RESOLVED_ROUTE ${remaining[0]}" && return 0
         fi
-        echo "Unknown Omarchy command: omarchy ${args[*]}" >&2
-        show_prefix_help "$DIRECT_RESOLVED_ROUTE ${remaining[0]}" >&2 || true
-        return 127
       fi
     fi
 

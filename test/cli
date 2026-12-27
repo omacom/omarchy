@@ -181,20 +181,21 @@ output=$("$CLI" agent account bogusverb 2>&1) || status=$?
 assert_output_contains "unknown subcommand under a flags-only family names the subcommand" "$output" "Unknown Omarchy command: omarchy agent account bogusverb"
 assert_output_contains "unknown subcommand under a flags-only family stays scoped" "$output" "omarchy agent account add"
 
-status=0
-output=$("$CLI" agent account --help extra 2>&1) || status=$?
-(( status == 127 )) || fail "extra argument after flags-only family --help exits 127"
+output=$("$CLI" agent account --help extra)
 assert_output_contains "extra argument after flags-only family --help stays scoped" "$output" "agent account commands:"
 
-status=0
-output=$("$CLI" agent account bogusverb --help 2>&1) || status=$?
-(( status == 127 )) || fail "unknown subcommand with --help under a flags-only family exits 127"
+output=$("$CLI" agent account bogusverb --help)
 assert_output_contains "unknown subcommand with --help under a flags-only family stays scoped" "$output" "agent account commands:"
 
-status=0
-output=$("$CLI" update aur --help extra 2>&1) || status=$?
-(( status == 127 )) || fail "extra argument after update aur --help exits 127"
+output=$("$CLI" update aur --help extra)
 assert_output_contains "extra argument after update aur --help stays scoped" "$output" "update aur commands:"
+
+output=$("$CLI" update aur --help --json)
+jq -e '.ok == true and .command.route == "omarchy update" and .command.aliases == ["omarchy up"]' >/dev/null <<<"$output" || fail "update aur --help --json renders JSON help"
+pass "update aur --help --json renders JSON help"
+
+output=$("$CLI" agent app --help)
+assert_output_contains "hidden-only family --help falls back to parent command help" "$output" "omarchy agent [--inline] [--pick]"
 
 status=0
 output=$("$CLI" agent look theme "$ROOT/themes/tokyo-night" --out 2>&1) || status=$?
