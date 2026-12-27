@@ -177,6 +177,17 @@ grep -q 'pactl set-sink-volume alsa_output.speakers 50%$' "$CALLS" ||
   fail 'audio-output-volume sets one level on a 32-channel sink' "$(calls)"
 pass 'audio-output-volume still adjusts a 32-channel sink'
 
+for action in raise lower +1 -1 mute-toggle; do
+  : >"$CALLS"
+  status=0
+  out=$(omarchy-audio-output-volume "$action" extra 2>&1) || status=$?
+  (( status == 1 )) && [[ $out == "Usage: omarchy-audio-output-volume <raise|lower|mute-toggle|+N|-N>" ]] ||
+    fail "audio-output-volume rejects surplus arguments after $action" "status $status: $out"
+  [[ ! -s $CALLS ]] ||
+    fail "audio-output-volume makes no audio or OSD call on surplus arguments after $action" "$(calls)"
+done
+pass 'audio-output-volume rejects surplus arguments'
+
 : >"$CALLS"
 (
   eval "$(sed -n '/^app_streams() {/,/^}/p' "$ROOT/bin/omarchy-audio-tuning")"
