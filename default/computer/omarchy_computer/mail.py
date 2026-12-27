@@ -201,17 +201,13 @@ class _Parts(html.parser.HTMLParser):
       self.feed(text)
       return
     text = re.sub(r"\*\*|^#+ ", "", text, flags=re.M)
-    self.lines, after, implied = text.split("\n"), 0, []
+    self.lines, after = text.split("\n"), 0
     for link in re.finditer(r"\[([^\]]+)\]\((https?://[^\s<>)]+)\)|https?://[^\s<>]+", text):
       href = link[2] or link[0].rstrip(".,;:!?)'\"")
       # A bare address is said what it is for by its own line, or else by the paragraph before it.
       before, _, line = text[after:link.start()].rstrip(" <(").rpartition("\n")
-      if not link[1] and LEADS.fullmatch(line.lstrip()):
-        implied.append([href, before.rstrip().split("\n\n")[-1] + " " + href])
-      else:
-        self.links.append([href, link[1] or line + " " + href])
+      self.links.append([href, link[1] or (before.rstrip().split("\n\n")[-1] if LEADS.fullmatch(line.lstrip()) else line) + " " + href])
       after = link.end()
-    self.links.extend(implied)  # Prefer a link that says what it does.
 
   def handle_starttag(self, tag, attrs):
     if tag in ("style", "script", "title"):
@@ -263,12 +259,13 @@ def confirmation(host: str, sender: str, subject: str, text: str) -> dict | None
       code = titled[0]
     if code:
       return {"code": code}
-  for href, said in parts.links:
+  links = [link for link in parts.links if urlsplit(link[0])[2:] not in (("", "", ""), ("/", "", ""))]  # a site's front page confirms nothing
+  for href, said in links:
     to = urlsplit(href)
     # Many send every link by way of a service that counts it: only where the sender's address is the site's own.
     if (to.scheme == "https" or own in LOCAL) and (site(to.hostname) == own or theirs == own) and CONFIRMS.search(f"{said} {to.path if site(to.hostname) == own else ''}"):
       return {"link": href}
-  for href, said in parts.links:  # only where none says that it confirms
+  for href, said in links:  # only where none says that it confirms
     if urlsplit(href).scheme == "https" and site(urlsplit(href).hostname) == own and BEGINS.search(said) and CONFIRMS.search(subject):
       return {"link": href}
   return None

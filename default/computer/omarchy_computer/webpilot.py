@@ -57,8 +57,10 @@ OFFER = re.compile(r'(?:offer\s*)?(\d+)(?:\s*[x\u00d7=]\s*"?(\d+)"?)?$', re.I)
 # A goal that ends before the address is confirmed.
 STOPS = re.compile(r"\bstop\b(?!(?:(?!\bbefore\b)[^.!?\n]){0,40}\b(?:once|when|after)\b(?:(?!\b(?:before|but|not)\b)[^.!?\n]){0,40}\b(?:confirmed|verified|activated)\b)"
                    r"|\b(?:don.?t|do not|without)\b.{0,30}\b(?:confirm|verif|open|mail)"
-                   r"|\bnever (?:confirm|verify)\b(?! (?:my |the )?phone(?: number)?\s*(?:[.!?]|$))|\bleave (?:the )?(?:email )?(?:confirmation|verification) to me\b", re.I)
-SENT = re.compile(r"\b(?:check|open|go to) your (?:e-?mail|inbox)|\benter (?:the |your )?(?:verification )?code from your e-?mail\b|\b(?:sent|e-?mailed)\b[^.]{0,80}\b(?:code|link|e-?mail|to \S+@)", re.I)
+                   r"|\bnever (?:confirm|verify)\b(?! (?:my |the )?phone(?: number)?\s*(?:[.!?]|$))|\bleav(?:e|ing)\b(?:(?!phone)[^.!?\n]){0,30}\b(?:confirm|verif)(?:(?!phone)[^.!?\n]){0,30}\b(?:to|for) me\b", re.I)
+SENT = re.compile(r"\b(?:check|open|go to) your (?:e-?mail|inbox)|\b(?:sent|e-?mailed)\b[^.]{0,80}\b(?:code|link|e-?mail|to \S+@)", re.I)
+ENTER = re.compile(r"\benter (?:the |your )?(?:verification )?code from your e-?mail\b", re.I)
+SENDS = re.compile(r"(?:send|get|request|e-?mail)\b.*\bcode\b", re.I)
 MAILED = re.compile(SENT.pattern + r"|(?:confirm|verify)\b[^.]{0,30}\be-?mail|\bcode\b[^.]{0,40}\be-?mail", re.I)
 OWN_NAME = re.compile(r"^(?:your |the )?(?:first|last|full|given|family|sur)?[ -]?name\b(?! of)|^what(?: should we call you|(?:.s| is) your name)", re.I)
 GONE = re.compile(r"not (?:shown )?on the page|no longer on the page")
@@ -73,7 +75,8 @@ ALIKE = 4  # controls in a row that differ in a number at most, from which on on
 
 def _unsent(text: str, controls: list) -> bool:
   # Some sites keep the address editable even after they say they sent a code.
-  return not SENT.search(text) and any("@" in str(c.get("value") or "") and "editable" in c.get("states", []) for c in controls)
+  sent = SENT.search(text) or ENTER.search(text) and not any(SENDS.match(c["name"]) for c in controls)
+  return not sent and any("@" in str(c.get("value") or "") and "editable" in c.get("states", []) for c in controls)
 
 
 def _folded(controls: list, url: str) -> dict:

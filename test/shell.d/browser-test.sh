@@ -392,6 +392,7 @@ for host, sender, subject, body, want in (
     ("boardly.com", "team@boardly.com", "Your code", "<p>We got a request to reset your password.</p><b>482913</b>", None),
     ("boardly.com", "team@boardly.com", "Welcome", "Please confirm your email.\nHelp: https://boardly.com/help\nVerify: https://boardly.com/verify?id=abc", {"link": "https://boardly.com/verify?id=abc"}),
     ("boardly.com", "team@boardly.com", "Welcome", "Please confirm your email.\nVisit https://boardly.com/\n\nVerify: https://boardly.com/x1", {"link": "https://boardly.com/x1"}),
+    ("boardly.com", "team@boardly.com", "Confirm your email", "Please confirm your email.\nOpen https://boardly.com/x1\n\nTrouble confirming your email? Visit https://boardly.com/help", {"link": "https://boardly.com/x1"}),
     ("boardly.com", "team@boardly.com", "Confirm your email", "Please confirm your email.\nOpen https://boardly.com/x1", {"link": "https://boardly.com/x1"}),
     ("boardly.com", "team@boardly.com", "Confirm your email", "Please confirm your email.\n  Open https://boardly.com/x1", {"link": "https://boardly.com/x1"}),
     ("boardly.net", "team@boardly.com", "Your code", "<b>482913</b> is your code", None),
@@ -1487,6 +1488,8 @@ assert webpilot.STOPS.search("Sign up and stop after the email is sent but befor
 assert webpilot.STOPS.search("Sign up and stop. Once the email is verified I will sign in")
 assert webpilot.STOPS.search("Sign up and stop before confirming my email, even when the account is activated")
 assert webpilot.STOPS.search("Sign up and leave confirmation to me")
+assert webpilot.STOPS.search("Create the account, leaving email verification for me. Never verify my phone number.")
+assert not webpilot.STOPS.search("Verify my email and leave verifying my phone to me")
 assert not webpilot.STOPS.search("Sign me up and verify my email, but never verify my phone number.")
 assert webpilot.STOPS.search("Sign up and never verify my phone or email")
 stopped = webpilot.WebPilot(None, "Stop before confirming the email")
@@ -1648,6 +1651,7 @@ signing = webpilot.WebPilot(None, "Sign me up")
 address = "<input aria-label=Email value=ida@example.com>"
 for page, verb in ((f"<form>{address}<label>Confirm email<input></label><button>Join</button></form>", "ask"),
                    (f"Enter the verification code from your email {address}<input aria-label=Code>", "mail"),
+                   (f"Enter the verification code from your email {address}<input aria-label=Code disabled><button>Send code</button>", "ask"),
                    ("Check your email", "mail"), (f"We sent a code to {address}<input aria-label=Code>", "mail")):
   html(page)
   signing.begin()
