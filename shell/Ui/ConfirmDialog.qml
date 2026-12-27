@@ -27,7 +27,7 @@ Item {
     if (event.key === Qt.Key_Escape) {
       root.canceled()
       return true
-    } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right || event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+    } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right || event.text === "h" || event.text === "l" || event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
       root.selectedIndex = root.selectedIndex === 0 ? 1 : 0
       return true
     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -49,6 +49,7 @@ Item {
 
     BorderSurface {
       id: card
+      shadowSection: "popups"
       width: Math.min(parent.width - Style.space(32), Style.space(370))
       // Grows with the wrapped message so narrow hosts (like the menu card)
       // don't squeeze the text into the buttons.

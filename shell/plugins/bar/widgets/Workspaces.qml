@@ -37,7 +37,7 @@ BarWidget {
   }
 
   FileView {
-    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/monitor-workspaces"
+    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/monitors/workspaces"
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
@@ -100,7 +100,7 @@ BarWidget {
   }
 
   function dispatch(expression) {
-    if (root.bar) root.bar.run("hyprctl dispatch " + Util.shellQuote(expression))
+    Hyprland.dispatch(expression)
   }
 
   function focusWorkspace(id) {
@@ -161,7 +161,7 @@ BarWidget {
       return
     }
     var id = root.activeWorkspaceId()
-    if (id === -1) return
+    if (id < 1) return
     root.modeProcWorkspace = id
     root.modeProcGeneration = root.modeGeneration
     modeProc.command = ["omarchy-hyprland-workspace-layout-current", String(id)]
