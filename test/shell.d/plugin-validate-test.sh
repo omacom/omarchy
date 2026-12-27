@@ -42,6 +42,12 @@ validate() {
   OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-plugin-validate" "$1" 2>&1
 }
 
+set_id_json() {
+  local dir="$1" id_json="$2"
+  jq --argjson id "$id_json" '.id = $id' "$dir/manifest.json" > "$dir/manifest.json.new"
+  mv "$dir/manifest.json.new" "$dir/manifest.json"
+}
+
 # Every kind the shell knows how to load names the entry point it loads from.
 # Declaring the kind without it installs a plugin that does nothing at all.
 while IFS=: read -r kind entry_point; do
@@ -115,3 +121,17 @@ output=$(validate "$dir") && fail "validate refuses an entry point file that is 
 grep -qF "entry point file not found" <<<"$output" \
   || fail "validate reports a missing file as a missing file" "$output"
 pass "validate refuses an entry point file that is not there"
+
+# Bash command substitution drops NULs and trailing newlines. Validate the JSON
+# string before decoding so the CLI cannot approve a transformed, valid-looking id.
+while IFS='|' read -r name id_json; do
+  dir=$(write_plugin "id-control-$name" '["service"]' '{"service": "Entry.qml"}')
+  set_id_json "$dir" "$id_json"
+  output=$(validate "$dir") && fail "validate refuses an id containing $name" "$output"
+  grep -qF "plugin id may not contain control characters" <<<"$output" \
+    || fail "validate explains the id control-character contract for $name" "$output"
+  pass "validate refuses an id containing $name"
+done <<'CASES'
+nul|"acme\u0000id"
+trailing-newline|"acme.valid\n"
+CASES

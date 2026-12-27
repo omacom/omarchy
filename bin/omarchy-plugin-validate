@@ -46,6 +46,17 @@ for field in id name version kinds entryPoints; do
     || fail "manifest missing required field '$field'"
 done
 
+# Check string IDs before Bash decoding can drop NULs or trailing newlines.
+# Non-string IDs keep the existing coercion path unchanged.
+jq -e '
+  if (.id | type) == "string" then
+    (.id | explode | all(.[]; . > 31))
+  else
+    true
+  end
+' "$MANIFEST" >/dev/null 2>&1 \
+  || fail "plugin id may not contain control characters"
+
 ID=$(jq -r '.id // ""' "$MANIFEST")
 [[ -n $ID ]] || fail "manifest 'id' is empty"
 [[ $ID =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || fail "invalid plugin id '$ID'"
