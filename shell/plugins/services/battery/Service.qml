@@ -23,6 +23,16 @@ Item {
   property int powerProfileReadSignals: 0
   property int chargeLimitSignals: 0
   property bool lastOnBattery: UPower.onBattery
+  // Shared across every monitor's Power widget so plugging in AC or
+  // hot-plugging an external display never leaves monitors disagreeing on
+  // charging vs. threshold state, and charge-limit refreshes spawn one status
+  // probe instead of one per monitor.
+  property bool chargeRateFresh: true
+  property var batteryInfo: ({})
+  property string activeChargeLimit: ""
+  property bool batteryInfoRefreshPending: false
+  property int chargeLimitOverrideSignals: 0
+  property int batteryInfoReadSignals: 0
 
   readonly property string stateDir: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")
@@ -136,6 +146,38 @@ Item {
     topUpOnceFile.reread()
     chargeLimitSignals++
     checkTopUpOnceRearm()
+    refreshBatteryInfo()
+  }
+
+  function updateBatteryInfo(raw) {
+    var next = BatteryModel.parseBatteryInfo(raw)
+    // Keep last known good data if a refresh briefly returns nothing — happens
+    // around AC plug/unplug events.
+    if (Object.keys(next).length === 0) return
+    batteryInfo = next
+    activeChargeLimit = BatteryModel.chargeLimitAfterRead(
+      activeChargeLimit,
+      next.limit_state,
+      batteryInfoReadSignals,
+      chargeLimitOverrideSignals
+    )
+  }
+
+  function setActiveChargeLimit(mode) {
+    if (!mode) return
+    chargeLimitOverrideSignals++
+    activeChargeLimit = mode
+  }
+
+  function refreshBatteryInfo() {
+    if (batteryPercentage() < 0) return
+    if (batteryInfoProcess.running) {
+      batteryInfoRefreshPending = true
+      return
+    }
+    batteryInfoRefreshPending = false
+    batteryInfoReadSignals = chargeLimitOverrideSignals
+    batteryInfoProcess.running = true
   }
 
   function rearmChargeLimit() {
@@ -163,6 +205,28 @@ Item {
   // No exit handler: a successful omarchy-battery-limit refreshes the shell
   // itself, and re-checking after a failed one would retry it in a tight loop.
   Process { id: chargeLimitProcess }
+
+  // False from the moment external power arrives until the battery has had
+  // time to report a charge rate measured with it. Some batteries refresh
+  // the rate only every half minute, and until then it reads 0 W.
+  Timer {
+    id: chargeRateSettle
+    interval: 90000
+    onTriggered: root.chargeRateFresh = true
+  }
+
+  Process {
+    id: batteryInfoProcess
+    command: ["omarchy-battery-status", "--shell"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.updateBatteryInfo(text)
+    }
+    onExited: {
+      // Deferred: the process still reports running while it signals exit.
+      if (root.batteryInfoRefreshPending) Qt.callLater(root.refreshBatteryInfo)
+    }
+  }
 
   // Wait briefly on unplug before re-arming a one-time top-up so USB-C PD
   // power-role renegotiation glitches don't cancel a charge early.
@@ -232,6 +296,9 @@ Item {
     function onOnBatteryChanged() {
       var wasOnBattery = root.lastOnBattery
       root.lastOnBattery = UPower.onBattery
+      root.chargeRateFresh = UPower.onBattery
+      if (UPower.onBattery) chargeRateSettle.stop()
+      else chargeRateSettle.restart()
       root.recordUsage(true)
       root.checkBattery()
       root.applyPowerProfile()

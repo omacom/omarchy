@@ -13,16 +13,20 @@ Panel {
   // manageIpc: false so this panel can own the single IpcHandler the target
   // permits — needed for the togglePercentage method below.
   manageIpc: false
-  property var batteryInfo: ({})
+  property var _localBatteryInfo: ({})
   property var profiles: []
   property string activeProfile: ""
   property int profileIndex: 0
-  property string activeChargeLimit: ""
+  property string _localActiveChargeLimit: ""
   property string focusRow: "profile"
   property string chargeLimitError: ""
   property bool cursorActive: false
   readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
     ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
+  readonly property var batteryInfo: batteryService && batteryService.batteryInfo !== undefined
+    ? batteryService.batteryInfo : _localBatteryInfo
+  readonly property string activeChargeLimit: batteryService && batteryService.activeChargeLimit !== undefined
+    ? batteryService.activeChargeLimit : _localActiveChargeLimit
   readonly property bool showPercentage: setting("showPercentage", false) === true
   // With the percentage shown the button paints a text block wider than an
   // icon, so the open-panel mark takes the painted width instead of the
@@ -101,19 +105,16 @@ Panel {
     var device = UPower.displayDevice
     return !!(device && device.isPresent && UPower.onBattery)
   }
-  // False from the moment external power arrives until the battery has had
-  // time to report a charge rate measured with it. Some batteries refresh
-  // the rate only every half minute, and until then it reads 0 W.
-  property bool chargeRateFresh: true
-  onDischargingChanged: {
-    chargeRateFresh = discharging
-    if (discharging) chargeRateSettle.stop()
-    else chargeRateSettle.restart()
-  }
-  Timer {
-    id: chargeRateSettle
-    interval: 90000
-    onTriggered: root.chargeRateFresh = true
+  // Shared via omarchy.battery so all monitors — including freshly plugged-in
+  // external displays — agree on charging vs. threshold state on the same frame.
+  readonly property bool chargeRateFresh: batteryService && batteryService.chargeRateFresh !== undefined
+    ? batteryService.chargeRateFresh : true
+  onBatteryInfoChanged: {
+    if (batteryInfo.limit_supported !== "1" && focusRow !== "profile") {
+      focusRow = "profile"
+    } else if (focusRow === "topup" && !chargeLimitEnabled) {
+      focusRow = "limit"
+    }
   }
   readonly property bool chargeThresholdActive: {
     var device = UPower.displayDevice
@@ -230,6 +231,10 @@ Panel {
 
   function refreshBatteryInfo() {
     if (!batteryPresent) return
+    if (batteryService && typeof batteryService.refreshBatteryInfo === "function") {
+      batteryService.refreshBatteryInfo()
+      return
+    }
     if (batteryProc.running) {
       batteryRefreshPending = true
       return
@@ -251,14 +256,9 @@ Panel {
     // Keep last known good data if a refresh briefly returns nothing — happens
     // around AC plug/unplug events. Avoids the section collapsing mid-transition.
     if (Object.keys(next).length === 0) return
-    batteryInfo = next
+    _localBatteryInfo = next
     if (!limitProc.running && next.limit_state) {
-      activeChargeLimit = next.limit_state
-    }
-    if (next.limit_supported !== "1" && focusRow !== "profile") {
-      focusRow = "profile"
-    } else if (focusRow === "topup" && !chargeLimitEnabled) {
-      focusRow = "limit"
+      _localActiveChargeLimit = next.limit_state
     }
   }
 
@@ -291,7 +291,11 @@ Panel {
   function setChargeLimit(mode) {
     if (!mode || limitProc.running || !chargeLimitSupported) return
     chargeLimitError = ""
-    activeChargeLimit = mode
+    if (batteryService && typeof batteryService.setActiveChargeLimit === "function") {
+      batteryService.setActiveChargeLimit(mode)
+    } else {
+      _localActiveChargeLimit = mode
+    }
     if (mode === "off" && focusRow === "topup") focusRow = "limit"
     limitProc.command = ["omarchy-battery-limit", mode]
     limitProc.running = true
@@ -367,8 +371,10 @@ Panel {
       if (root.batteryService) root.syncActiveProfile(root.batteryService.activePowerProfile)
     }
     function onChargeLimitSignalsChanged() {
-      if (root.opened) root.refresh()
-      else root.refreshBatteryInfo()
+      if (root.opened) {
+        root.usage = Model.usageChart(root.batteryService ? root.batteryService.usage : null, Math.floor(Date.now() / 1000))
+        if (root.profiles.length === 0 && !profilesProc.running) profilesProc.running = true
+      }
     }
   }
 

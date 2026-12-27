@@ -129,4 +129,26 @@ assert(battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 330), level: 30 }, fal
 assert(battery.shouldSaveUsage(at(1, 3590), 30, { at: at(2, 10), level: 30 }, false), 'usage saves on hour rollover')
 assert(battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 40), level: 30 }, true), 'usage saves when forced by power or screen change')
 
+// Shared battery status parsing and charge-limit race guard.
+assertDeepEqual(
+  battery.parseBatteryInfo('limit_supported\t1\nlimit_state\toff\nmalformed\n'),
+  { limit_supported: '1', limit_state: 'off' },
+  'battery parses tab-delimited status output'
+)
+assertEqual(
+  battery.chargeLimitAfterRead('on', 'off', 2, 2),
+  'off',
+  'battery applies limit_state from a status read no toggle overtook'
+)
+assertEqual(
+  battery.chargeLimitAfterRead('once', 'on', 2, 3),
+  'once',
+  'battery drops a stale limit_state overtaken by a user toggle'
+)
+assertEqual(
+  battery.chargeLimitAfterRead('on', '', 2, 2),
+  'on',
+  'battery keeps the previous charge limit when status omits limit_state'
+)
+
 JS
