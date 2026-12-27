@@ -283,18 +283,28 @@ retire_boot_store() {
   # one's name. One atomic exchange puts it there and the old one at the new
   # one's name, so the factory root's fstab always finds a store; two renames
   # where the exchange isn't available.
-  local retired=""
+  local retired="" exchanged=0
   if [[ -d $TOP_MNT/@omarchy-boot && -d $TOP_MNT/@omarchy-boot-next ]]; then
     retired=@omarchy-boot-retired-$(date +%s)
     if mv -T --exchange "$TOP_MNT/@omarchy-boot-next" "$TOP_MNT/@omarchy-boot" 2>/dev/null; then
+      exchanged=1
       mv "$TOP_MNT/@omarchy-boot-next" "$TOP_MNT/$retired" || true
     else
       mv "$TOP_MNT/@omarchy-boot" "$TOP_MNT/$retired" || retired=""
     fi
   fi
-  if [[ -d $TOP_MNT/@omarchy-boot-next ]]; then
+  if (( !exchanged )) && [[ -d $TOP_MNT/@omarchy-boot-next ]]; then
     if [[ -e $TOP_MNT/@omarchy-boot ]] || ! mv "$TOP_MNT/@omarchy-boot-next" "$TOP_MNT/@omarchy-boot"; then
       log "Could not put the factory system's boot store in place; from a live USB, rename @omarchy-boot-next to @omarchy-boot"
+    fi
+  fi
+  if [[ -d $TOP_MNT/@$PROVISIONING_DIR ]]; then
+    if (( exchanged )); then
+      printf '@omarchy-boot\n' >"$TOP_MNT/@$PROVISIONING_DIR/boot-store-current"
+    elif [[ -d $TOP_MNT/@omarchy-boot-next ]]; then
+      printf '@omarchy-boot-next\n' >"$TOP_MNT/@$PROVISIONING_DIR/boot-store-current"
+    elif [[ -d $TOP_MNT/@omarchy-boot ]] && boots_systemd_boot "$TOP_MNT/@"; then
+      printf '@omarchy-boot\n' >"$TOP_MNT/@$PROVISIONING_DIR/boot-store-current"
     fi
   fi
   sync
@@ -303,6 +313,10 @@ retire_boot_store() {
     btrfs subvolume delete --recursive "$subvolume" >>"$LOG_FILE" 2>&1 ||
       log "Could not delete $(basename "$subvolume"); remove it to finish the reset"
   done
+  if (( exchanged )) && [[ -d $TOP_MNT/@omarchy-boot-next ]]; then
+    btrfs subvolume delete --recursive "$TOP_MNT/@omarchy-boot-next" >>"$LOG_FILE" 2>&1 ||
+      log "Could not delete old boot store at @omarchy-boot-next; remove it to finish the reset"
+  fi
   # Without a store of its own (a Limine factory root) the old one goes.
   if [[ ! -d $TOP_MNT/@omarchy-boot-next && -z $retired && -d $TOP_MNT/@omarchy-boot ]] && ! boots_systemd_boot "$TOP_MNT/@"; then
     btrfs subvolume delete --recursive "$TOP_MNT/@omarchy-boot" >>"$LOG_FILE" 2>&1 ||
@@ -408,11 +422,41 @@ cleanup() {
 }
 trap cleanup EXIT
 
+CONFIRMED_EXTRA_SUBVOLUMES=()
+
 canonical_fstab_source() {
-  local src="$1" val uuid resolved
+  local src="$1" val dev="" uuid=""
   case $src in
     UUID=*) val=${src#UUID=}; printf 'uuid:%s\n' "${val,,}"; return 0 ;;
     /dev/disk/by-uuid/*) val=${src#/dev/disk/by-uuid/}; printf 'uuid:%s\n' "${val,,}"; return 0 ;;
+    LABEL=* | PARTUUID=* | PARTLABEL=*)
+      local -a matches=()
+      mapfile -t matches < <(blkid -t "$src" -o value -s UUID 2>/dev/null || true)
+      if (( ${#matches[@]} == 1 )) && [[ -n ${matches[0]} ]]; then
+        printf 'uuid:%s\n' "${matches[0],,}"
+        return 0
+      elif (( ${#matches[@]} == 0 )); then
+        case $src in
+          LABEL=*) [[ -e /dev/disk/by-label/${src#LABEL=} ]] && dev="/dev/disk/by-label/${src#LABEL=}" ;;
+          PARTUUID=*) [[ -e /dev/disk/by-partuuid/${src#PARTUUID=} ]] && dev="/dev/disk/by-partuuid/${src#PARTUUID=}" ;;
+          PARTLABEL=*) [[ -e /dev/disk/by-partlabel/${src#PARTLABEL=} ]] && dev="/dev/disk/by-partlabel/${src#PARTLABEL=}" ;;
+        esac
+      fi
+      ;;
+    /dev/*)
+      [[ -e $src ]] && dev="$src"
+      ;;
+  esac
+
+  if [[ -n $dev ]]; then
+    uuid=$(blkid -o value -s UUID "$dev" 2>/dev/null || true)
+    if [[ -n $uuid ]]; then
+      printf 'uuid:%s\n' "${uuid,,}"
+      return 0
+    fi
+  fi
+
+  case $src in
     PARTUUID=*) val=${src#PARTUUID=}; printf 'partuuid:%s\n' "${val,,}"; return 0 ;;
     /dev/disk/by-partuuid/*) val=${src#/dev/disk/by-partuuid/}; printf 'partuuid:%s\n' "${val,,}"; return 0 ;;
     LABEL=*) printf 'label:%s\n' "${src#LABEL=}"; return 0 ;;
@@ -420,19 +464,6 @@ canonical_fstab_source() {
     PARTLABEL=*) printf 'partlabel:%s\n' "${src#PARTLABEL=}"; return 0 ;;
     /dev/disk/by-partlabel/*) printf 'partlabel:%s\n' "${src#/dev/disk/by-partlabel/}"; return 0 ;;
   esac
-
-  if [[ $src == /dev/* && -e $src ]]; then
-    uuid=$(blkid -o value -s UUID "$src" 2>/dev/null || true)
-    if [[ -n $uuid ]]; then
-      printf 'uuid:%s\n' "${uuid,,}"
-      return 0
-    fi
-    resolved=$(readlink -f "$src" 2>/dev/null || true)
-    if [[ -n $resolved ]]; then
-      printf '%s\n' "$resolved"
-      return 0
-    fi
-  fi
 
   printf '%s\n' "$src"
 }
@@ -481,13 +512,15 @@ fstab_top_subvolumes() {
     }
   ' "$fstab")
 
+  (( ${#entries[@]} > 0 )) || return 0
+
   for line in "${entries[@]}"; do
     IFS=$'\t' read -r src mnt kind val <<<"$line"
     if [[ $kind == "root" ]]; then
       root_id=$(canonical_fstab_source "$src")
     fi
   done
-  [[ -n $root_id || -n $top_uuid ]] || return 0
+  [[ -n $root_id || -n $top_uuid ]] || return 1
 
   for line in "${entries[@]}"; do
     IFS=$'\t' read -r src mnt kind val <<<"$line"
@@ -499,12 +532,15 @@ fstab_top_subvolumes() {
       elif [[ $kind == "id" && $val != "0" && $val != "5" ]]; then
         subvol_ids+=("$val")
       fi
+    elif [[ $canon_src != uuid:* ]] || [[ $root_id != uuid:* && $top_uuid != uuid:* ]]; then
+      # Cannot confirm whether this btrfs entry lives on the root filesystem.
+      return 1
     fi
   done
 
   if (( ${#subvol_ids[@]} > 0 )); then
     local list id_regex
-    list=$(btrfs subvolume list "$top" 2>/dev/null) || return 0
+    list=$(btrfs subvolume list "$top" 2>/dev/null) || return 1
     id_regex=$(printf '%s|' "${subvol_ids[@]}")
     id_regex="^(${id_regex%|})$"
     awk -v ids="$id_regex" '
@@ -527,7 +563,7 @@ extra_top_level_subvolumes() {
   [[ -d $top ]] || return 0
 
   local fstab_preserved preserved entry name
-  fstab_preserved=$(fstab_top_subvolumes "$top/@factory/etc/fstab" "$top")
+  fstab_preserved=$(fstab_top_subvolumes "$top/@factory/etc/fstab" "$top") || return 1
   preserved=$(
     printf '%s\n' @ @factory @home @log @pkg @omarchy-boot @omarchy-boot-next @omarchy-reset-next
     [[ -z $fstab_preserved ]] || printf '%s\n' "$fstab_preserved"
@@ -564,7 +600,11 @@ confirm_reset() {
   gum style "  • $(omarchy-i18n reset.erasePackages)"
   gum style "  • $(omarchy-i18n reset.eraseIdentity)"
   local -a extra_subvols=()
-  mapfile -t extra_subvols < <(extra_top_level_subvolumes "$TOP_MNT")
+  local extra_list=""
+  extra_list=$(extra_top_level_subvolumes "$TOP_MNT") ||
+    fail "could not determine which Btrfs subvolumes are required by the factory fstab"
+  [[ -z $extra_list ]] || mapfile -t extra_subvols <<<"$extra_list"
+  CONFIRMED_EXTRA_SUBVOLUMES=("${extra_subvols[@]}")
   if (( ${#extra_subvols[@]} > 0 )); then
     local joined
     joined=$(printf '%s, ' "${extra_subvols[@]}")
@@ -1170,6 +1210,10 @@ stage_full_reset() {
 
   install -d -m 755 "$next$PROVISIONING_DIR"
   touch "$next$PROVISIONING_DIR/pending" "$next$PROVISIONING_DIR/wipe-pending"
+  : >"$next$PROVISIONING_DIR/wipe-extra-subvolumes"
+  if [[ ${CONFIRMED_EXTRA_SUBVOLUMES+set} ]] && (( ${#CONFIRMED_EXTRA_SUBVOLUMES[@]} > 0 )); then
+    printf '%s\n' "${CONFIRMED_EXTRA_SUBVOLUMES[@]}" >"$next$PROVISIONING_DIR/wipe-extra-subvolumes"
+  fi
 
   install_provisioning_units "$next" "$unit_src"
 

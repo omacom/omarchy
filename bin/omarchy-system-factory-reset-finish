@@ -83,10 +83,38 @@ recreate_subvolume() {
 }
 
 canonical_fstab_source() {
-  local src="$1" val uuid resolved
+  local src="$1" val dev="" uuid=""
   case $src in
     UUID=*) val=${src#UUID=}; printf 'uuid:%s\n' "${val,,}"; return 0 ;;
     /dev/disk/by-uuid/*) val=${src#/dev/disk/by-uuid/}; printf 'uuid:%s\n' "${val,,}"; return 0 ;;
+    LABEL=* | PARTUUID=* | PARTLABEL=*)
+      local -a matches=()
+      mapfile -t matches < <(blkid -t "$src" -o value -s UUID 2>/dev/null || true)
+      if (( ${#matches[@]} == 1 )) && [[ -n ${matches[0]} ]]; then
+        printf 'uuid:%s\n' "${matches[0],,}"
+        return 0
+      elif (( ${#matches[@]} == 0 )); then
+        case $src in
+          LABEL=*) [[ -e /dev/disk/by-label/${src#LABEL=} ]] && dev="/dev/disk/by-label/${src#LABEL=}" ;;
+          PARTUUID=*) [[ -e /dev/disk/by-partuuid/${src#PARTUUID=} ]] && dev="/dev/disk/by-partuuid/${src#PARTUUID=}" ;;
+          PARTLABEL=*) [[ -e /dev/disk/by-partlabel/${src#PARTLABEL=} ]] && dev="/dev/disk/by-partlabel/${src#PARTLABEL=}" ;;
+        esac
+      fi
+      ;;
+    /dev/*)
+      [[ -e $src ]] && dev="$src"
+      ;;
+  esac
+
+  if [[ -n $dev ]]; then
+    uuid=$(blkid -o value -s UUID "$dev" 2>/dev/null || true)
+    if [[ -n $uuid ]]; then
+      printf 'uuid:%s\n' "${uuid,,}"
+      return 0
+    fi
+  fi
+
+  case $src in
     PARTUUID=*) val=${src#PARTUUID=}; printf 'partuuid:%s\n' "${val,,}"; return 0 ;;
     /dev/disk/by-partuuid/*) val=${src#/dev/disk/by-partuuid/}; printf 'partuuid:%s\n' "${val,,}"; return 0 ;;
     LABEL=*) printf 'label:%s\n' "${src#LABEL=}"; return 0 ;;
@@ -94,19 +122,6 @@ canonical_fstab_source() {
     PARTLABEL=*) printf 'partlabel:%s\n' "${src#PARTLABEL=}"; return 0 ;;
     /dev/disk/by-partlabel/*) printf 'partlabel:%s\n' "${src#/dev/disk/by-partlabel/}"; return 0 ;;
   esac
-
-  if [[ $src == /dev/* && -e $src ]]; then
-    uuid=$(blkid -o value -s UUID "$src" 2>/dev/null || true)
-    if [[ -n $uuid ]]; then
-      printf 'uuid:%s\n' "${uuid,,}"
-      return 0
-    fi
-    resolved=$(readlink -f "$src" 2>/dev/null || true)
-    if [[ -n $resolved ]]; then
-      printf '%s\n' "$resolved"
-      return 0
-    fi
-  fi
 
   printf '%s\n' "$src"
 }
@@ -153,13 +168,15 @@ fstab_top_subvolumes() {
     }
   ' "$fstab")
 
+  (( ${#entries[@]} > 0 )) || return 0
+
   for line in "${entries[@]}"; do
     IFS=$'\t' read -r src mnt kind val <<<"$line"
     if [[ $kind == "root" ]]; then
       root_id=$(canonical_fstab_source "$src")
     fi
   done
-  [[ -n $root_id || -n $top_uuid ]] || return 0
+  [[ -n $root_id || -n $top_uuid ]] || return 1
 
   for line in "${entries[@]}"; do
     IFS=$'\t' read -r src mnt kind val <<<"$line"
@@ -171,6 +188,9 @@ fstab_top_subvolumes() {
       elif [[ $kind == "id" && $val != "0" && $val != "5" ]]; then
         subvol_ids+=("$val")
       fi
+    elif [[ $canon_src != uuid:* ]] || [[ $root_id != uuid:* && $top_uuid != uuid:* ]]; then
+      # Cannot confirm whether this btrfs entry lives on the root filesystem.
+      return 1
     fi
   done
 
@@ -192,36 +212,41 @@ fstab_top_subvolumes() {
 }
 
 delete_extra_subvolumes() {
-  local fstab_preserved preserved entry name
+  local confirmed_file="$PROVISIONING_DIR/wipe-extra-subvolumes"
+  [[ -f $confirmed_file ]] || return 0
+
+  local -a confirmed=()
+  local name
+  while IFS= read -r name; do
+    [[ -n $name ]] || continue
+    [[ $name != */* && $name != "." && $name != ".." ]] || continue
+    confirmed+=("$name")
+  done <"$confirmed_file"
+  (( ${#confirmed[@]} > 0 )) || return 0
+
+  local fstab_preserved preserved boot_current=""
   fstab_preserved=$(fstab_top_subvolumes "$FSTAB_PATH" "$TOP_MNT") ||
     abort "could not resolve fstab subvolumes"
+  [[ -r $PROVISIONING_DIR/boot-store-current ]] && read -r boot_current <"$PROVISIONING_DIR/boot-store-current" || true
   preserved=$(
-    printf '%s\n' @ @factory @home @log @pkg
+    printf '%s\n' @ @factory @home @log @pkg @omarchy-boot @omarchy-boot-next
+    [[ -z $boot_current ]] || printf '%s\n' "$boot_current"
     [[ -z $fstab_preserved ]] || printf '%s\n' "$fstab_preserved"
   )
 
-  local old_nullglob old_dotglob
-  old_nullglob=$(shopt -p nullglob || true)
-  old_dotglob=$(shopt -p dotglob || true)
-  shopt -s nullglob dotglob
-
-  for entry in "$TOP_MNT"/*; do
+  local entry
+  for name in "${confirmed[@]}"; do
+    entry="$TOP_MNT/$name"
     [[ -d $entry ]] || continue
-    name=$(basename "$entry")
     if grep -qxF -- "$name" <<<"$preserved"; then
       continue
     fi
     btrfs subvolume show "$entry" >/dev/null 2>&1 || continue
     log "deleting extra top-level subvolume $name"
     if ! delete_subvolume "$entry"; then
-      eval "$old_nullglob"
-      eval "$old_dotglob"
       abort "could not delete extra subvolume $name"
     fi
   done
-
-  eval "$old_nullglob"
-  eval "$old_dotglob"
 }
 
 # Only for a reset staged by an Omarchy that still had the degraded path: the
@@ -318,7 +343,7 @@ main() {
   log "trimming free space"
   fstrim -a 2>/dev/null || true
 
-  rm -f "$PROVISIONING_DIR/wipe-pending" "$PROVISIONING_DIR/wipe-degraded"
+  rm -f "$PROVISIONING_DIR/wipe-pending" "$PROVISIONING_DIR/wipe-degraded" "$PROVISIONING_DIR/wipe-extra-subvolumes"
   rm -f "$SYSTEMD_UNIT_DIR/sysinit.target.wants/omarchy-system-factory-reset-finish.service"
   rm -f "$SYSTEMD_UNIT_DIR/omarchy-system-factory-reset-finish.service"
 

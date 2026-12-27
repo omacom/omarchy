@@ -221,6 +221,13 @@ run_finish() {
     rmdir() { return 0; }
     fstrim() { return 0; }
     repair_snapshots_dir() { return 0; }
+    blkid() {
+      if [[ ${1:-} == "-t" && ${2:-} == "LABEL=omarchy-root" ]]; then
+        echo "1111-2222"
+        return 0
+      fi
+      return 1
+    }
     btrfs() {
       case "$1 $2" in
         "subvolume delete")
@@ -259,14 +266,19 @@ finish_fstab="$test_tmp/finish-fstab"
 finish_systemd="$test_tmp/finish-systemd"
 mkdir -p "$finish_top/@" "$finish_top/@factory" "$finish_top/@home/seller" \
   "$finish_top/@log/old" "$finish_top/@pkg" "$finish_top/@projects" \
-  "$finish_top/@omarchy-boot" "$finish_top/@omarchy-old-1234" "$finish_top/plain-dir" \
+  "$finish_top/@added-later" "$finish_top/@by-label" \
+  "$finish_top/@omarchy-boot" "$finish_top/@omarchy-boot-next" \
+  "$finish_top/@omarchy-old-1234" "$finish_top/plain-dir" \
   "$finish_top/@my data" "$finish_top/@by-id" "$finish_top/@by-dev-uuid" \
   "$finish_prov" "$finish_systemd/sysinit.target.wants"
 printf 'seller-home\n' >"$finish_top/@home/seller/notes.txt"
 printf 'old-log\n' >"$finish_top/@log/old/journal"
 printf 'cowsay\n' >"$finish_top/@pkg/cowsay-3.8.4-1-any.pkg.tar.zst"
 printf 'previous-owner-notes\n' >"$finish_top/@projects/notes.txt"
+printf 'post-preview\n' >"$finish_top/@added-later/keep"
+printf 'label-data\n' >"$finish_top/@by-label/keep"
 printf 'boot-store\n' >"$finish_top/@omarchy-boot/state"
+printf 'recovery-boot-store\n' >"$finish_top/@omarchy-boot-next/state"
 printf 'spaced-data\n' >"$finish_top/@my data/keep"
 printf 'by-id-data\n' >"$finish_top/@by-id/keep"
 printf 'by-dev-uuid-data\n' >"$finish_top/@by-dev-uuid/keep"
@@ -274,6 +286,7 @@ printf 'plain\n' >"$finish_top/plain-dir/keep"
 touch "$finish_prov/wipe-pending" \
   "$finish_systemd/omarchy-system-factory-reset-finish.service" \
   "$finish_systemd/sysinit.target.wants/omarchy-system-factory-reset-finish.service"
+printf '%s\n' @projects @by-label @omarchy-boot-next plain-dir >"$finish_prov/wipe-extra-subvolumes"
 cat >"$finish_fstab" <<'EOF'
 UUID=1111-2222 / btrfs rw,subvol=/@ 0 0
 UUID=1111-2222 /home btrfs rw,subvol=/@home 0 0
@@ -283,6 +296,7 @@ UUID=1111-2222 /var/lib/omarchy/boot btrfs rw,subvol=/@omarchy-boot 0 0
 UUID=1111-2222 /srv/spaced btrfs rw,subvol=/@my\040data 0 0
 UUID=1111-2222 /srv/by-id btrfs rw,subvolid=265 0 0
 /dev/disk/by-uuid/1111-2222 /srv/by-dev-uuid btrfs rw,subvol=/@by-dev-uuid 0 0
+LABEL=omarchy-root /srv/by-label btrfs rw,subvol=/@by-label 0 0
 UUID=other-disk /mnt/external btrfs rw,subvolid=270 0 0
 EOF
 
@@ -293,9 +307,13 @@ run_finish "$finish_top" "$finish_prov" "$finish_fstab" "$finish_systemd" >/dev/
 [[ ! -e $finish_top/@pkg/cowsay-3.8.4-1-any.pkg.tar.zst ]] ||
   fail "factory wipe empties @pkg by recreating it"
 [[ ! -e $finish_top/@projects ]] ||
-  fail "factory wipe deletes extra top-level subvolumes"
-[[ -f $finish_top/@omarchy-boot/state ]] ||
-  fail "factory wipe preserves a boot store mounted by the factory fstab"
+  fail "factory wipe deletes confirmed extra top-level subvolumes"
+[[ -f $finish_top/@added-later/keep ]] ||
+  fail "factory wipe preserves unconfirmed subvolumes added after the preview"
+[[ -f $finish_top/@by-label/keep ]] ||
+  fail "factory wipe preserves fstab subvolumes referenced by LABEL= for the root filesystem"
+[[ -f $finish_top/@omarchy-boot/state && -f $finish_top/@omarchy-boot-next/state ]] ||
+  fail "factory wipe preserves both @omarchy-boot and @omarchy-boot-next recovery stores"
 [[ -f "$finish_top/@my data/keep" ]] ||
   fail "factory wipe preserves fstab subvolumes with octal-escaped spaces"
 [[ -f "$finish_top/@by-id/keep" ]] ||
@@ -319,6 +337,7 @@ mkdir -p "$finish_fail_top/@" "$finish_fail_top/@factory" "$finish_fail_top/@hom
   "$finish_fail_top/@log" "$finish_fail_top/@pkg" "$finish_fail_top/@projects" \
   "$finish_fail_prov" "$finish_fail_systemd"
 touch "$finish_fail_prov/wipe-pending"
+printf '%s\n' @projects >"$finish_fail_prov/wipe-extra-subvolumes"
 status=0
 FAIL_DELETE=@projects run_finish "$finish_fail_top" "$finish_fail_prov" "$finish_fstab" "$finish_fail_systemd" >/dev/null || status=$?
 (( status == 1 )) ||
@@ -328,3 +347,86 @@ FAIL_DELETE=@projects run_finish "$finish_fail_top" "$finish_fail_prov" "$finish
 [[ -f $finish_fail_prov/wipe-pending ]] ||
   fail "failed extra subvolume deletion keeps wipe-pending armed for retry"
 pass "failed extra subvolume deletion aborts and keeps wipe-pending armed"
+
+# An unresolvable fstab device spec (e.g. a LABEL= blkid cannot map to a UUID)
+# makes filesystem identity uncertain, so the finisher aborts before wiping.
+uncertain_top="$test_tmp/uncertain-top"
+uncertain_prov="$test_tmp/uncertain-prov"
+uncertain_fstab="$test_tmp/uncertain-fstab"
+uncertain_systemd="$test_tmp/uncertain-systemd"
+mkdir -p "$uncertain_top/@" "$uncertain_top/@factory" "$uncertain_top/@home" \
+  "$uncertain_top/@log" "$uncertain_top/@pkg" "$uncertain_top/@projects" "$uncertain_top/@srv" \
+  "$uncertain_prov" "$uncertain_systemd"
+touch "$uncertain_prov/wipe-pending"
+printf '%s\n' @projects @srv >"$uncertain_prov/wipe-extra-subvolumes"
+cat >"$uncertain_fstab" <<'EOF'
+UUID=1111-2222 / btrfs rw,subvol=/@ 0 0
+LABEL=unresolved-root /srv btrfs rw,subvol=/@srv 0 0
+EOF
+status=0
+run_finish "$uncertain_top" "$uncertain_prov" "$uncertain_fstab" "$uncertain_systemd" >/dev/null || status=$?
+(( status == 1 )) ||
+  fail "factory wipe must abort (exit 1, got $status) when an fstab device cannot be resolved"
+[[ -d $uncertain_top/@projects && -d $uncertain_top/@srv && -f $uncertain_prov/wipe-pending ]] ||
+  fail "uncertain fstab identity stops before deleting extra subvolumes and keeps wipe-pending"
+pass "uncertain fstab device identity aborts before deleting extra subvolumes"
+
+# retire_boot_store records which store is current under both pre-exchange and
+# post-exchange rename failures and only deletes the stale store.
+boot_pre_top="$test_tmp/boot-pre-top"
+mkdir -p "$boot_pre_top/@/var/lib/omarchy/provisioning" \
+  "$boot_pre_top/@omarchy-boot" "$boot_pre_top/@omarchy-boot-next"
+printf 'old\n' >"$boot_pre_top/@omarchy-boot/tag"
+printf 'fresh\n' >"$boot_pre_top/@omarchy-boot-next/tag"
+bash -c '
+  set -euo pipefail
+  source "$1/functions"
+  TOP_MNT="$2"
+  PROVISIONING_DIR=/var/lib/omarchy/provisioning
+  LOG_FILE="$1/boot-pre.log"
+  log() { :; }
+  boot_store() { echo /nonexistent-boot-store; }
+  boots_systemd_boot() { return 0; }
+  umount() { return 0; }
+  sync() { return 0; }
+  mv() { return 1; }
+  btrfs() { command rm -rf "${@: -1}"; }
+  retire_boot_store
+' _ "$test_tmp" "$boot_pre_top"
+[[ $(<"$boot_pre_top/@/var/lib/omarchy/provisioning/boot-store-current") == "@omarchy-boot-next" ]] &&
+  [[ -f $boot_pre_top/@omarchy-boot-next/tag ]] ||
+  fail "pre-exchange boot store failure records @omarchy-boot-next as current and keeps it"
+
+boot_post_top="$test_tmp/boot-post-top"
+mkdir -p "$boot_post_top/@/var/lib/omarchy/provisioning" \
+  "$boot_post_top/@omarchy-boot" "$boot_post_top/@omarchy-boot-next"
+printf 'old\n' >"$boot_post_top/@omarchy-boot/tag"
+printf 'fresh\n' >"$boot_post_top/@omarchy-boot-next/tag"
+bash -c '
+  set -euo pipefail
+  source "$1/functions"
+  TOP_MNT="$2"
+  PROVISIONING_DIR=/var/lib/omarchy/provisioning
+  LOG_FILE="$1/boot-post.log"
+  log() { :; }
+  boot_store() { echo /nonexistent-boot-store; }
+  boots_systemd_boot() { return 0; }
+  umount() { return 0; }
+  sync() { return 0; }
+  mv() {
+    if [[ $1 == "-T" && $2 == "--exchange" ]]; then
+      command mv "$3" "$3.swap"
+      command mv "$4" "$3"
+      command mv "$3.swap" "$4"
+      return 0
+    fi
+    return 1
+  }
+  btrfs() { command rm -rf "${@: -1}"; }
+  retire_boot_store
+' _ "$test_tmp" "$boot_post_top"
+[[ $(<"$boot_post_top/@/var/lib/omarchy/provisioning/boot-store-current") == "@omarchy-boot" ]] &&
+  [[ $(<"$boot_post_top/@omarchy-boot/tag") == "fresh" ]] &&
+  [[ ! -e $boot_post_top/@omarchy-boot-next ]] ||
+  fail "post-exchange boot store failure records @omarchy-boot as current and removes the old @omarchy-boot-next"
+pass "retire_boot_store tracks the current boot store across pre- and post-exchange rename failures"
