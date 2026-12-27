@@ -23,6 +23,22 @@ check_free() {
   fi
 }
 
+# migrations/1789231611.sh sets /boot to 0700, which hides an ESP mounted below
+# it (Apple Silicon Limine uses /boot/efi) from an unprivileged df. sudo -n
+# never prompts; without a cached ticket the check is skipped as before.
+esp_avail() {
+  local avail
+
+  avail=$(df --output=avail --block-size=1 "$1" 2>/dev/null | tail -n 1)
+  [[ $avail =~ ^[0-9]+$ ]] && {
+    printf '%s\n' "$avail"
+    return 0
+  }
+  read -r avail < <(sudo -n df --output=avail --block-size=1 "$1" 2>/dev/null | tail -n 1) || return 1
+  [[ $avail =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "$avail"
+}
+
 esp_path="/boot"
 limine_default=${OMARCHY_TEST_LIMINE_DEFAULT:-/etc/default/limine}
 if [[ -r $limine_default ]]; then
@@ -32,10 +48,21 @@ if [[ -r $limine_default ]]; then
 fi
 
 check_free / $((10 * 1024 * 1024 * 1024)) "$(omarchy-i18n update.needsFreeSpace 10)"
+
 # The UKI lands on the ESP in a post-transaction hook that has no space check
 # of its own. 300 MiB is roughly one UKI plus margin; limine-snapper-sync may
 # already sit near LIMIT_USAGE_PERCENT before that write.
 # systemd-boot machines leave this to omarchy-boot-sync, which knows the real
 # image size and reclaims superseded images first.
 [[ $(omarchy-boot-backend 2>/dev/null) != "systemd-boot" ]] || exit 0
-check_free "$esp_path" $((300 * 1024 * 1024)) "$(omarchy-i18n update.needsBootFreeSpace 300 "$esp_path")"
+
+# Warn instead of blocking: this runs before omarchy-update-pkg-prune and
+# omarchy-snapshot, so a hard failure here would stop the very pruning and
+# snapshot sync that reclaim ESP space, and the machine would never update.
+# The post-transaction deploy still fails loudly if the ESP stays full.
+if avail=$(esp_avail "$esp_path"); then
+  if (( avail < 300 * 1024 * 1024 )); then
+    echo "$(omarchy-i18n update.lowBootFreeSpace $((avail / (1024 * 1024))) "$esp_path")" >&2
+  fi
+fi
+exit 0

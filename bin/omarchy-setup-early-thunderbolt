@@ -34,7 +34,15 @@ enable)
   echo "Early thunderbolt module enabled"
   ;;
 disable)
-  as_root tee "$opt_out" >/dev/null <<'CONF'
+  # Write to a sibling temp file and rename, so a full disk or a failed write
+  # never leaves a truncated .conf for a concurrent kernel update to load.
+  tmp=""
+  cleanup() {
+    [[ -z $tmp ]] || as_root rm -f -- "$tmp"
+  }
+  trap cleanup EXIT
+  tmp=$(as_root mktemp "${opt_out}.XXXXXX") || exit 1
+  if ! as_root tee "$tmp" >/dev/null <<'CONF'
 # Written by omarchy-setup-early-thunderbolt disable.
 _omarchy_modules=()
 for _omarchy_module in "${MODULES[@]}"; do
@@ -43,6 +51,13 @@ done
 MODULES=("${_omarchy_modules[@]}")
 unset _omarchy_modules _omarchy_module
 CONF
+  then
+    exit 1
+  fi
+  as_root chmod 0644 "$tmp"
+  as_root mv -f -- "$tmp" "$opt_out"
+  tmp=""
+  trap - EXIT
   as_root omarchy-boot-rebuild
   echo "Early thunderbolt module disabled ($opt_out)"
   ;;

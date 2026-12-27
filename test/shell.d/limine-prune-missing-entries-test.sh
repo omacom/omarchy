@@ -163,3 +163,34 @@ CONF
 "$prune" "$config" "$boot" >/dev/null || fail "pruning above the default succeeds"
 grep -qx 'default_entry: 1' "$config" || fail "the default still selects the same entry" "$(cat "$config")"
 pass "pruning an entry above the default keeps the default on the same entry"
+
+# default_entry counts only the rows Limine shows: a nested entry inside a
+# collapsed directory (no +) is hidden, so it must not advance the ordinal.
+boot=$(new_boot collapsed)
+config="$boot/limine.conf"
+touch "$boot/EFI/Linux/windows.efi" "$boot/EFI/Linux/other.efi"
+cat >"$config" <<'CONF'
+timeout: 3
+default_entry: 4
+
+/Windows
+    protocol: efi
+    path: boot():/EFI/Linux/windows.efi
+    //Windows 11
+        protocol: efi
+        path: boot():/EFI/Linux/windows.efi
+/Arch Linux (linux)
+    protocol: efi
+    path: boot():/EFI/Linux/gone.efi
+/Omarchy
+    protocol: efi
+    path: boot():/EFI/Linux/omarchy_linux.efi
+/Other
+    protocol: efi
+    path: boot():/EFI/Linux/other.efi
+CONF
+"$prune" "$config" "$boot" >/dev/null || fail "pruning below a collapsed directory succeeds"
+grep -qx 'default_entry: 3' "$config" ||
+  fail "the default keeps pointing at the same top-level row" "$(cat "$config")"
+grep -Fx '/Other' "$config" >/dev/null || fail "the entry after the pruned one survives" "$(cat "$config")"
+pass "hidden nested entries do not advance the default_entry count"

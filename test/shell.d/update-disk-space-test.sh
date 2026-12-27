@@ -33,6 +33,7 @@ run_update() {
   OMARCHY_UPDATE_LOGGED=1 \
   TEST_AVAILABLE_BYTES=${TEST_AVAILABLE_BYTES:-$((9 * 1024 * 1024 * 1024))} \
   TEST_ESP_AVAILABLE_BYTES=${TEST_ESP_AVAILABLE_BYTES:-} \
+  TEST_ESP_NEEDS_SUDO=${TEST_ESP_NEEDS_SUDO:-0} \
   TEST_DF_INVALID=${TEST_DF_INVALID:-0} \
   OMARCHY_TEST_LIMINE_DEFAULT=${OMARCHY_TEST_LIMINE_DEFAULT:-} \
   SNAPSHOT_MARKER="$snapshot_marker" \
@@ -65,10 +66,27 @@ done
 if (( TEST_DF_INVALID )); then
   printf "Avail\nunknown\n"
 elif [[ -n ${TEST_ESP_AVAILABLE_BYTES:-} && $path != / ]]; then
+  if (( ${TEST_ESP_NEEDS_SUDO:-0} )) && [[ ${SUDO_DF_ALLOWED:-} != "1" ]]; then
+    # /boot is 0700, so an unprivileged df cannot reach the ESP below it.
+    exit 1
+  fi
   printf "Avail\n%s\n" "$TEST_ESP_AVAILABLE_BYTES"
 else
   printf "Avail\n%s\n" "$TEST_AVAILABLE_BYTES"
 fi'
+
+# Route only `sudo -n df` to the df stub, and only with a cached sudo ticket,
+# so the ESP probe can model a 0700 /boot without touching the boundary sudo.
+rm -f "$stub_bin/sudo"
+cat >"$stub_bin/sudo" <<'STUB'
+#!/bin/bash
+if [[ ${1:-} == "-n" && ${2:-} == "df" ]]; then
+  [[ -e $SUDO_TEST_CACHE ]] || exit 1
+  SUDO_DF_ALLOWED=1 exec "${@:2}"
+fi
+exec "$SUDO_TEST_ROOT/mock/sudo" "$@"
+STUB
+chmod +x "$stub_bin/sudo"
 
 write_stub gum '
 printf "%s\n" "$*" >>"$GUM_MARKER"
@@ -177,27 +195,27 @@ output=$(
   TEST_AVAILABLE_BYTES=$((10 * 1024 * 1024 * 1024)) \
   TEST_ESP_AVAILABLE_BYTES=$((100 * 1024 * 1024)) \
   PATH="$stub_bin:$ROOT/bin:$PATH" \
-  "$ROOT/bin/omarchy-update-requires-free-space"
+  "$ROOT/bin/omarchy-update-requires-free-space" 2>&1
 )
 status=$?
 set -e
-(( status == 1 )) || fail "free-space helper exits non-zero when the ESP is short"
-[[ $output == *"You need at least 300 MiB free on /boot"* ]] || fail "low ESP space names the mountpoint"
-pass "free-space helper reports low ESP space"
+(( status == 0 )) || fail "free-space helper keeps going when the ESP is short"
+[[ $output == *"Only 100 MiB free on /boot"* ]] || fail "low ESP space names the mountpoint"
+pass "free-space helper warns about low ESP space without blocking"
 
 rm -f "$snapshot_marker" "$gum_marker"
 set +e
 output=$(
   TEST_AVAILABLE_BYTES=$((10 * 1024 * 1024 * 1024)) \
   TEST_ESP_AVAILABLE_BYTES=$((100 * 1024 * 1024)) \
-  run_update -y
+  run_update -y 2>&1
 )
 status=$?
 set -e
-(( status == 1 )) || fail "non-interactive update exits non-zero with a short ESP"
-[[ $output == *"You need at least 300 MiB free on /boot"* ]] || fail "short ESP emits a warning"
-[[ ! -f $snapshot_marker ]] || fail "short ESP stops before snapshotting"
-pass "non-interactive update stops with a short ESP"
+(( status == 0 )) || fail "non-interactive update continues with a short ESP"
+[[ $output == *"Only 100 MiB free on /boot"* ]] || fail "short ESP emits a warning"
+[[ -f $snapshot_marker ]] || fail "short ESP still reaches pruning and snapshotting"
+pass "short ESP warns but lets pruning and snapshot sync reclaim space"
 
 printf 'ESP_PATH="/efi"\n' >"$limine_default"
 rm -f "$snapshot_marker" "$gum_marker"
@@ -207,13 +225,48 @@ output=$(
   TEST_ESP_AVAILABLE_BYTES=$((100 * 1024 * 1024)) \
   OMARCHY_TEST_LIMINE_DEFAULT="$limine_default" \
   PATH="$stub_bin:$ROOT/bin:$PATH" \
-  "$ROOT/bin/omarchy-update-requires-free-space"
+  "$ROOT/bin/omarchy-update-requires-free-space" 2>&1
 )
 status=$?
 set -e
-(( status == 1 )) || fail "free-space helper honors ESP_PATH from limine defaults"
-[[ $output == *"You need at least 300 MiB free on /efi"* ]] || fail "ESP_PATH is used in the warning"
+(( status == 0 )) || fail "free-space helper honors ESP_PATH from limine defaults"
+[[ $output == *"Only 100 MiB free on /efi"* ]] || fail "ESP_PATH is used in the warning"
 pass "ESP check follows ESP_PATH from /etc/default/limine"
+
+# A 0700 /boot hides the ESP from an unprivileged df; the helper retries with
+# sudo -n so Apple Silicon Limine installs are still covered.
+rm -f "$snapshot_marker" "$gum_marker"
+touch "$SUDO_TEST_CACHE"
+set +e
+output=$(
+  TEST_AVAILABLE_BYTES=$((10 * 1024 * 1024 * 1024)) \
+  TEST_ESP_AVAILABLE_BYTES=$((100 * 1024 * 1024)) \
+  TEST_ESP_NEEDS_SUDO=1 \
+  PATH="$stub_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-update-requires-free-space" 2>&1
+)
+status=$?
+set -e
+rm -f "$SUDO_TEST_CACHE"
+(( status == 0 )) || fail "free-space helper survives an unreadable ESP mountpoint"
+[[ $output == *"Only 100 MiB free on /boot"* ]] || fail "the sudo probe covers a 0700 /boot"
+pass "ESP check falls back to sudo -n when /boot is not readable"
+
+# Without a cached sudo ticket the probe is skipped, not a hard failure.
+rm -f "$snapshot_marker" "$gum_marker"
+set +e
+output=$(
+  TEST_AVAILABLE_BYTES=$((10 * 1024 * 1024 * 1024)) \
+  TEST_ESP_AVAILABLE_BYTES=$((100 * 1024 * 1024)) \
+  TEST_ESP_NEEDS_SUDO=1 \
+  PATH="$stub_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-update-requires-free-space" 2>&1
+)
+status=$?
+set -e
+(( status == 0 )) || fail "free-space helper skips an unprobed ESP"
+[[ -z $output ]] || fail "a skipped ESP probe stays silent"
+pass "ESP check skips silently without a cached sudo ticket"
 
 write_stub omarchy-boot-backend 'echo systemd-boot'
 rm -f "$snapshot_marker" "$gum_marker"

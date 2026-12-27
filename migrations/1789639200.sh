@@ -29,11 +29,20 @@ fi
 # see the file; probe and sign as root.
 if omarchy-cmd-present sbctl && as_root test -f "$efi"; then
   if ! as_root sbctl sign -s "$efi" >/dev/null 2>&1; then
-    # Under Secure Boot an unsigned binary will not boot, so stay pending.
-    secure_boot="${OMARCHY_SECURE_BOOT_VAR:-/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c}"
-    if [[ -r $secure_boot && $(od -An -t u1 -j4 -N1 "$secure_boot" | tr -d ' ') == "1" ]]; then
-      echo "Could not sign $efi with Secure Boot enabled" >&2
-      exit 1
+    if sbctl_keys=$(as_root sbctl list-keys 2>/dev/null) && [[ -n $sbctl_keys ]]; then
+      # Local keys exist but signing failed. Under Secure Boot an unsigned
+      # binary will not boot, so stay pending and retry.
+      secure_boot="${OMARCHY_SECURE_BOOT_VAR:-/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c}"
+      if [[ -r $secure_boot && $(od -An -t u1 -j4 -N1 "$secure_boot" | tr -d ' ') == "1" ]]; then
+        echo "Could not sign $efi with Secure Boot enabled" >&2
+        exit 1
+      fi
+    else
+      # No local sbctl keys: the loader was signed with a separately enrolled
+      # key, which this machine cannot reproduce. It booted the loader to get
+      # here, so leave the valid binary alone instead of blocking every later
+      # migration on keys that normal updates never create.
+      echo "No local sbctl signing keys; leaving $efi as-is" >&2
     fi
   fi
 fi
