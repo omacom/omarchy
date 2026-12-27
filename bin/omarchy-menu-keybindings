@@ -725,7 +725,7 @@ keybindings_cache_key() {
       # Lua config files (including nested regional bindings) scanned by
       # build_lua_bind_cache() too.
       shopt -s nullglob globstar
-      for f in "$HOME/.config/hypr"/**/*.lua "$OMARCHY_PATH/default/hypr/bindings.lua" "$OMARCHY_PATH/default/hypr/bindings"/**/*.lua; do
+      for f in "$HOME/.config/hypr"/**/*.lua "$OMARCHY_PATH/default/hypr/bindings.lua" "$OMARCHY_PATH/default/hypr/bindings"/**/*.lua "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/plugin-keybindings.tsv"; do
         [[ -f $f && -r $f ]] || continue
         printf 'lua:%s\n' "$f"
         cat "$f"

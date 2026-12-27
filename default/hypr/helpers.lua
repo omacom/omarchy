@@ -178,6 +178,43 @@ function o.region()
   return region
 end
 
+-- X11 keycodes are evdev codes plus 8. Normalizing them lets conflict checks
+-- catch a keysym colliding with a bound keycode, regardless of modifier order.
+local keycode_keysyms = {
+  [10] = "1", [11] = "2", [12] = "3", [13] = "4", [14] = "5",
+  [15] = "6", [16] = "7", [17] = "8", [18] = "9", [19] = "0",
+  [20] = "MINUS", [21] = "EQUAL",
+  [34] = "BRACKETLEFT", [35] = "BRACKETRIGHT",
+  [47] = "SEMICOLON", [48] = "APOSTROPHE", [49] = "GRAVE", [51] = "BACKSLASH",
+  [59] = "COMMA", [60] = "PERIOD", [61] = "SLASH",
+}
+
+o.bound_signatures = {}
+
+function o.binding_signature(keys, release)
+  local parts = {}
+  for raw in (tostring(keys or "") .. "+"):gmatch("([^+]*)%+") do
+    local part = raw:match("^%s*(.-)%s*$")
+    if part ~= "" then
+      table.insert(parts, part)
+    end
+  end
+
+  local key = table.remove(parts) or ""
+  local code = tonumber(key:match("^[Cc][Oo][Dd][Ee]:(%d+)$") or "")
+  if code and keycode_keysyms[code] then
+    key = keycode_keysyms[code]
+  end
+
+  for index, modifier in ipairs(parts) do
+    parts[index] = modifier:upper()
+  end
+  table.sort(parts)
+  table.insert(parts, key:upper())
+
+  return table.concat(parts, "+") .. (release and " (release)" or "")
+end
+
 function o.bind(keys, description, dispatcher, options)
   local opts = options or {}
 
@@ -191,6 +228,7 @@ function o.bind(keys, description, dispatcher, options)
     dispatcher = hl.dsp.exec_cmd(dispatcher)
   end
 
+  o.bound_signatures[o.binding_signature(keys, opts.release == true)] = true
   hl.bind(keys, dispatcher, opts)
 end
 

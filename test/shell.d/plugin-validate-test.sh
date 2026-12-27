@@ -115,3 +115,93 @@ output=$(validate "$dir") && fail "validate refuses an entry point file that is 
 grep -qF "entry point file not found" <<<"$output" \
   || fail "validate reports a missing file as a missing file" "$output"
 pass "validate refuses an entry point file that is not there"
+
+# Valid keybindings (toggle, summon, call with function and optional args).
+dir="$TMPDIR/kb-valid"
+mkdir -p "$dir"
+touch "$dir/Panel.qml"
+cat >"$dir/manifest.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "id": "acme.todos",
+  "name": "Acme Todos",
+  "version": "1.0.0",
+  "kinds": ["panel"],
+  "entryPoints": { "panel": "Panel.qml" },
+  "keybindings": [
+    { "keys": "SUPER + ALT + F11", "label": "Todos", "action": "toggle" },
+    { "keys": "SUPER + ALT + F12", "label": "Summon todos", "action": "summon", "args": { "tab": "inbox" } },
+    { "keys": "SUPER + CTRL + F11", "label": "New todo", "action": "call", "function": "capture" }
+  ]
+}
+JSON
+output=$(validate "$dir") || fail "validate accepts valid manifest keybindings" "$output"
+[[ -z $output ]] || fail "validate emits no warning for non-conflicting keybindings" "$output"
+pass "validate accepts valid manifest keybindings"
+
+# Unknown action is rejected.
+dir="$TMPDIR/kb-bad-action"
+mkdir -p "$dir"
+touch "$dir/Panel.qml"
+cat >"$dir/manifest.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "id": "acme.badaction",
+  "name": "Acme Bad Action",
+  "version": "1.0.0",
+  "kinds": ["panel"],
+  "entryPoints": { "panel": "Panel.qml" },
+  "keybindings": [
+    { "keys": "SUPER + ALT + F11", "label": "Run shell", "action": "exec" }
+  ]
+}
+JSON
+output=$(validate "$dir") && fail "validate refuses unsupported keybinding action" "$output"
+grep -qF "'keybindings' must be an array" <<<"$output" \
+  || fail "validate explains keybindings schema on bad action" "$output"
+pass "validate refuses unsupported keybinding action"
+
+# call without function is rejected.
+dir="$TMPDIR/kb-missing-fn"
+mkdir -p "$dir"
+touch "$dir/Panel.qml"
+cat >"$dir/manifest.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "id": "acme.missingfn",
+  "name": "Acme Missing Fn",
+  "version": "1.0.0",
+  "kinds": ["panel"],
+  "entryPoints": { "panel": "Panel.qml" },
+  "keybindings": [
+    { "keys": "SUPER + ALT + F11", "label": "New todo", "action": "call" }
+  ]
+}
+JSON
+output=$(validate "$dir") && fail "validate refuses call keybinding without function" "$output"
+pass "validate refuses call keybinding without function"
+
+# Conflict with a shipped default warns without failing validation.
+if command -v lua >/dev/null 2>&1; then
+  dir="$TMPDIR/kb-conflict"
+  mkdir -p "$dir"
+  touch "$dir/Panel.qml"
+  cat >"$dir/manifest.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "id": "acme.conflict",
+  "name": "Acme Conflict",
+  "version": "1.0.0",
+  "kinds": ["panel"],
+  "entryPoints": { "panel": "Panel.qml" },
+  "keybindings": [
+    { "keys": "SUPER + RETURN", "label": "Steal terminal", "action": "toggle" }
+  ]
+}
+JSON
+  output=$(HOME="$TMPDIR/empty-home" validate "$dir") \
+    || fail "validate warns rather than failing on conflicting keybinding" "$output"
+  grep -qF "warning: keybinding 'SUPER + RETURN' (Steal terminal) conflicts" <<<"$output" \
+    || fail "validate warns about conflicting keybinding" "$output"
+  pass "validate warns on keybinding conflict without failing"
+fi
