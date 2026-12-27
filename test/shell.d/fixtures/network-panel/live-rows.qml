@@ -193,9 +193,20 @@ ShellRoot {
         panel.testWifiProcess.exited.disconnect(onExit)
         check(wifiOutput.cleaning && code === 0, "the command finished its timeout cleanup")
         check(panel.actionKind === "" && panel.actionSsid === "", "the row is released after the command exits")
-        check(panel.failureSsid === "Cafe" && panel.failureReason === Commons.I18n.t("network.timedOutConnecting"), "the row reports the timeout")
-        check(panel.passwordSsid === "Cafe" && panel.passwordText === "retry-test", "a timed-out connect keeps the passphrase for retry")
-        stepsTimer.start()
+        check(panel.failureSsid === "Cafe" && panel.failureReason === Commons.I18n.t("network.timedOutConnecting"), "the panel records the timeout against Cafe")
+        check(panel.passwordSsid === "Cafe" && panel.passwordText === "retry-test", "a timed-out connect keeps the passphrase draft")
+        if (test.failed) return Qt.quit()
+
+        // The prompt can hide the field while it shows a failure. Wait for
+        // the field itself to return before moving on to the next row.
+        function checkRetry() {
+          if (!field.visible) return
+          field.visibleChanged.disconnect(checkRetry)
+          check(field.enabled && field.text === "retry-test", "the passphrase is still editable for retry")
+          stepsTimer.start()
+        }
+        field.visibleChanged.connect(checkRetry)
+        checkRetry()
       })
       field.revealed = true
       field.insert(0, "retry-test")
