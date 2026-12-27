@@ -1,130 +1,130 @@
 # Pencereler ve Çalışma Alanları
 
-Omarchy döşemeli bir masaüstüdür: pencereler üst üste binmek yerine ekranı dolduracak şekilde kendilerini düzenler ve sen onlar arasında ve çalışma alanları (sanal masaüstleri) arasında klavyeden hareket edersin. Omarchy'de her şey klavye üzerinden olur. _HER ŞEY!_
+Omarchy döşemeli bir masaüstüdür: pencereler üst üste binmek yerine ekranı dolduracak şekilde düzenlenir ve klavyeden aralarında, ayrıca çalışma alanları (sanal masaüstleri) arasında geçiş yaparsınız. Omarchy'de her şey klavyeyle yapılır. _HER ŞEY!_
 
-Sistem ilk açıldığında, üst çubuk ve dock ile birlikte boş bir çalışma alanı alırsın ve dock'taki bir uygulamaya ya da üst çubuktaki Omarchy logosuna tıklayabilirsin. Ama hızlı yol, Omarchy menüsünü ortaya çıkarmak için `Super + Space` tuşlarına basmaktır ve buradan hemen hemen her şeyi yapabilirsin.
+Sistem ilk başladığında, üst çubuğu ve dock'u olan boş bir çalışma alanı elde edersiniz ve dock'taki bir uygulamaya ya da üst çubuktaki Omarchy logosuna tıklayabilirsiniz. Ama hızlı yol, Omarchy menüsünü göstermek için `Super + Space` tuşlarına basmaktır ve buradan hemen hemen her şeyi yapabilirsiniz.
 
-![Yukarıda üst çubuk ve aşağıda sabitlenmiş uygulamaların dock'u ile boş bir çalışma alanı](images/navigation-dock.webp)
+![Üstte üst çubuğu ve altta sabitlenmiş uygulamaların dock'u olan boş bir çalışma alanı](images/navigation-dock.webp)
 
-Ama Omarchy menüsü, sistemi çoğu zaman çalıştırmanın ana yolu olarak bile tasarlanmadı. Bundan daha hızlı olabilirsin! En önemli uygulamaların tümü doğrudan ayrı kısayol tuşlarına bağlıdır. Terminali `Super + Return` ile ve bir tarayıcıyı `Super + Shift + Return` ile başlatırsın. Birini diğerinin ardından yapmayı dene ve Hyprland'in döşemesinin sihrini iş başında göreceksin:
+Ama Omarchy menüsü, çoğu zaman sistemi çalıştırmanın ana yolu olması için bile tasarlanmadı. Bundan daha hızlı olabilirsiniz! En önemli uygulamaların tümü doğrudan ayrı kısayol tuşlarına bağlıdır. Terminali `Super + Return` ile ve bir tarayıcıyı `Super + Shift + Return` ile başlatırsınız. Birini diğerinin arkasından yapmayı deneyin, Hyprland'in döşemesinin büyüsünü çalışırken göreceksiniz:
 
 ![Yan yana döşenmiş bir tarayıcı ve bir terminal](images/navigation-browser-terminal.webp)
 
-Ardından onları yan yana yerine üst üste istiflemek için `Super + J` tuşlarına basabilirsin:
+Ardından yan yana yerine üst üste dizmek için `Super + J` tuşlarına basabilirsiniz:
 
-![Terminalin üstüne istiflenmiş tarayıcı](images/navigation-stacked.webp)
+![Terminalin üstüne dizilmiş tarayıcı](images/navigation-stacked.webp)
 
-Onları yan yana konumlarına geri döndürmek için tekrar `Super + J` tuşlarına bas. Ardından pencereleri takas etmek için tarayıcıdayken `Super + Shift + Arrow Right` tuşlarını dene.
+Yan yana konumlarına döndürmek için tekrar `Super + J` tuşlarına basın. Ardından pencereleri değiştirmek için tarayıcıdayken `Super + Shift + Arrow Right` tuşlarını deneyin.
 
-Şimdi Activity Monitor'ü başlatmak için `Super + Shift + T` tuşlarını dene. Bu, sürükleyebileceğin bir başlık çubuğu ve onu simge durumuna küçültme, ekranı kaplama, döşeme ve kapatma düğmeleriyle birlikte yüzen bir pencere olarak görünecektir. Her yüzen pencere, nerede olursa olsun bir tane alır. Onu döşeme düğmesini kullanarak ya da `Super + T` ile döşeyebilirsin (ve tekrar yüzen hale getirmek için buna tekrar basabilirsin, çünkü döşenmiş bir pencerenin başlık çubuğu yoktur). Şimdi dosya yöneticisini açmak için `Super + Shift + F` tuşlarına bas. Düzenli bir dörtlü kurulumun olacak:
+Şimdi Activity Monitor'ü başlatmak için `Super + Shift + T` tuşlarını deneyin. Bu, sürükleyebileceğiniz bir başlık çubuğu ve simge durumuna küçültme, ekranı kaplama, döşeme ve kapatma düğmeleri olan yüzen bir pencere olarak görünecektir. Her yüzen pencere, nerede olursa olsun bir tane alır. Döşeme düğmesini ya da `Super + T` tuşlarını kullanarak döşeyebilirsiniz (ve döşeli bir pencerenin başlık çubuğu olmadığından, tekrar yüzen hale getirmek için buna tekrar basın). Şimdi dosya yöneticisini açmak için `Super + Shift + F` tuşlarına basın. Düzenli bir dörtlü kurulumunuz olacak:
 
-![Dört döşenmiş pencere: tarayıcı, terminal, activity monitor ve dosya yöneticisi](images/navigation-fourway-tiling.webp)
+![Döşenmiş dört pencere: tarayıcı, terminal, etkinlik izleyicisi ve dosya yöneticisi](images/navigation-fourway-tiling.webp)
 
 ### Etrafta dolaşma
 
-Bunlar tüm gün kullanacağın kısayol tuşlarıdır. Tam liste [kısayol tuşları](10-hotkeys.md) içindedir ve `Super + K` bunu ekranda gösterir.
+Bunlar bütün gün kullanacağınız kısayol tuşlarıdır. Tam liste [kısayol tuşları](10-hotkeys.md) içindedir ve `Super + K` bunu ekranda gösterir.
 
-| Kısayol tuşu | İşlev |
+| Kısayol Tuşu | İşlev |
 | --- | --- |
-| `Super + Arrow` | Odağı o yöndeki pencereye taşı. İmleç onun merkezine hareket eder ve bir ekranın kenarında odak o taraftaki monitöre devam eder |
-| `Super + Shift + Arrow` | Pencereyi o yöndeki pencereyle takas et |
-| `Super + 2` | İkinci çalışma alanına git |
-| `Super + Shift + 2` | Odaktaki pencereyi ikinci çalışma alanına taşı (`Super + Shift + 1` onu geri taşır) |
-| `Super + Shift + Alt + 2` | Odaktaki pencereyi ona geçmeden ikinci çalışma alanına taşı |
-| `Super + W` or `Super + Q` | Pencereyi kapat |
-| `Ctrl + Alt + Delete` | Tüm pencereleri kapat |
+| `Super + Arrow` | Odağı o yöndeki pencereye taşır. İmleç onun merkezine gider ve bir ekranın kenarında odak o taraftaki monitöre geçer |
+| `Super + Shift + Arrow` | Pencereyi o yöndeki pencereyle değiştirir |
+| `Super + 2` | İkinci çalışma alanına gider |
+| `Super + Shift + 2` | Odaklanılan pencereyi ikinci çalışma alanına taşır (`Super + Shift + 1` onu geri taşır) |
+| `Super + Shift + Alt + 2` | Odaklanılan pencereyi, ona geçmeden ikinci çalışma alanına taşır |
+| `Super + W` veya `Super + Q` | Pencereyi kapatır |
+| `Ctrl + Alt + Delete` | Tüm pencereleri kapatır |
 | `Super + F` | Tam ekran |
 | `Super + Alt + F` | Üst çubuğu koruyarak tam genişlik |
 | `Super + Ctrl + F` | Pencere içinde tam ekran (YouTube için iyidir!) |
 
-`Super` tuşunu basılı tutar ve fareyle bir pencereye tıklarsan, onun nerede durduğunu yeniden düzenleyebilirsin. `Super` tuşunu basılı tutar ve farede sağ düğmeyi kullanırsan, pencereyi serbestçe yeniden boyutlandırabilirsin.
+`Super` tuşunu basılı tutar ve fareyle bir pencereye tıklarsanız, oturduğu yeri yeniden düzenleyebilirsiniz. `Super` tuşunu basılı tutar ve farede sağ düğmeyi kullanırsanız, pencereyi serbestçe yeniden boyutlandırabilirsiniz.
 
 ### Birden fazla monitör
 
 Birden fazla monitörle, her monitörün kendine ait 1'den 10'a kadar çalışma alanları vardır ve her monitörün üst çubuğu kendi çalışma alanlarını ve gösterdiğini gösterir.
 
-- `Super + 2` üzerinde olduğun monitörün ikinci çalışma alanına gider.
-- `Super + Tab` üzerinde olduğun monitördeki çalışma alanları arasında dolaşır.
-- `Super + Shift + Ctrl + Arrows` üzerinde olduğun pencereyi o yöndeki monitöre, onun gösterdiği çalışma alanına taşır.
-- `Super + Shift + Alt + Arrows` üzerinde olduğun çalışma alanını o yöndeki monitöre taşır, orada boşsa aynı numarayı alır.
+- `Super + 2`, üzerinde olduğunuz monitörün ikinci çalışma alanına gider.
+- `Super + Tab`, üzerinde olduğunuz monitördeki çalışma alanları arasında geçiş yapar.
+- `Super + Shift + Ctrl + Arrows`, üzerinde olduğunuz pencereyi o yöndeki monitöre, onun gösterdiği çalışma alanına taşır.
+- `Super + Shift + Alt + Arrows`, üzerinde olduğunuz çalışma alanını o yöndeki monitörün üzerine taşır; orada boşsa aynı numarayı alır.
 
-Bir monitör, fişini çektiğinde çalışma alanlarını korur: başka bir ekranınkine katılırlar, onun zaten sahip olduklarının ardından numaralandırılırlar ve monitör geri döndüğünde eski numaralarına geri dönerler.
+Bir monitör, fişini çektiğinizde çalışma alanlarını korur: başka bir ekranınkine katılırlar, onun zaten sahip olduklarından sonra numaralandırılırlar ve monitör geri geldiğinde eski numaralarının altına geri giderler.
 
-### Dwindle'a karşı kaydırmalı düzen
+### Dwindle ve kaydırmalı yerleşim
 
-Omarchy'nin varsayılan düzeni dwindle olarak adlandırılır. Tek bir çalışma alanında açtığın tüm pencereleri, onları küçültmek zorunda kalsa bile her zaman görünür tutar.
+Omarchy'nin varsayılan yerleşimine dwindle denir. Tek bir çalışma alanında açtığınız tüm pencereleri, onları küçültmek zorunda kalsa bile her zaman görünür tutar.
 
-![Bir çalışma alanını paylaşan üç pencereyle dwindle düzeni](images/navigation-dwindle-layout.webp)
+![Tek bir çalışma alanını paylaşan üç pencereli dwindle yerleşimi](images/navigation-dwindle-layout.webp)
 
-Ama bir çalışma alanını, pencerelerin ekranın görünür kenarının ötesinde yan yana sıralandığı kaydırmalı düzene dönüştürmeyi de seçebilirsin. Ya da onu, pencerelerin serbestçe üst üste bindiği ve onları kendinin yerleştirdiği yüzen düzene getirebilirsin.
+Ama bir çalışma alanını, pencerelerin yan yana, ekranın görünür kenarının ötesinde sıralandığı kaydırmalı yerleşime dönüştürmeyi de seçebilirsiniz. Ya da pencerelerin serbestçe üst üste bindiği ve onları kendiniz yerleştirdiğiniz yüzen hale getirebilirsiniz.
 
-![İki tam yükseklikte pencere ve çalışma alanı düzeninin kaydırmalı olarak ayarlandığına dair bir bildirim içeren kaydırmalı düzen](images/navigation-scrolling-layout.webp)
+![İki tam yükseklikte pencereli ve çalışma alanı yerleşiminin kaydırmalı olarak ayarlandığına dair bir bildirim içeren kaydırmalı yerleşim](images/navigation-scrolling-layout.webp)
 
-`Super + L` tuşlarına basmak tek bir çalışma alanını yüzen yapar, tekrar basmak onu kaydırmalı yapar ve üçüncü bir basış onu dwindle'a geri döndürür. `Super + Alt + L` bunların içinden diğer yönde gider.
+`Super + L` tuşlarına basmak tek bir çalışma alanını yüzen yapar, tekrar basmak onu kaydırmalı yapar ve üçüncü bir basış onu dwindle'a döndürür. `Super + Alt + L` bunlardan diğer yönde geçer.
 
-Üst çubuk, üzerinde olduğun çalışma alanını düzeniyle işaretler: dwindle için bir kare, yüzen için bir üçgen ve kaydırmalı için bir daire. O işarete tıklamak da düzeni dolaştırır ve buna sahip dizüstü bilgisayarlardaki ekran tuşu da aynısını yapar.
+Üst çubuk, üzerinde olduğunuz çalışma alanını yerleşimiyle işaretler: dwindle için bir kare, yüzen için bir üçgen ve kaydırma için bir daire. Bu işarete tıklamak da yerleşimi döndürür ve sahip olan dizüstü bilgisayarlardaki ekran tuşu da bunu yapar.
 
-Seçim çalışma alanı başınadır ve kalıcıdır. Yani 1. çalışma alanını gezinmek için dwindle'da ve 2. çalışma alanını kod için kaydırmalıda tutabilirsin ve bir yeniden başlatmadan sonra bu şekilde geri gelirler.
+Seçim çalışma alanı başına yapılır ve kalıcı olur. Böylece 1. çalışma alanını gezinmek için dwindle'da ve 2. çalışma alanını kod için kaydırmalıda tutabilirsiniz ve yeniden başlatmadan sonra bu şekilde geri gelirler.
 
-Zaten yüzen bir pencere (`Super + T` ile dışarı çıkardığın bir pencere ya da her zaman yüzen açılan bir uygulama), çalışma alanı döşemeye geri döndüğünde yüzen kalır.
+Her durumda yüzen bir pencere ( `Super + T` ile dışarı çıkardığınız bir pencere ya da her zaman yüzen açılan bir uygulama), çalışma alanı döşemeye geri döndüğünde yüzen kalır.
 
-### Varsayılan düzen
+### Varsayılan yerleşim
 
-Yeni çalışma alanları ve `Super + L` ile kendilerine ait bir düzen vermediklerin, varsayılan düzeni kullanır. Onu _Görünüm > Çalışma Alanı Düzeni_ altında seç: Döşeme, Yüzen veya Kaydırmalı. `omarchy hyprland workspace layout default scrolling` bunu bir terminalden ayarlar.
+Yeni çalışma alanları ve `Super + L` ile kendine ait bir yerleşim vermedikleriniz, varsayılan yerleşimi kullanır. Bunu _Appearance > Workspace Layout_ altında seçin: Tiling, Floating ya da Scrolling. `omarchy hyprland workspace layout default scrolling` bunu bir terminalden ayarlar.
 
-Varsayılanı değiştirmek, penceresi olmayan her çalışma alanını ona sıfırlar, üzerinde pencereler olan biri ise sahip olduğu düzeni korur. Dock'a simge durumuna küçültülmüş bir pencere hâlâ terk ettiği çalışma alanında bir pencere olarak sayılır.
+Varsayılanı değiştirmek, penceresi olmayan her çalışma alanını ona sıfırlar; penceresi olan biri ise sahip olduğu yerleşimi korur. Dock'a simge durumuna küçültülmüş bir pencere, hâlâ ayrıldığı çalışma alanındaki bir pencere olarak sayılır.
 
 ### Yüzen çalışma alanları
 
-Yüzen bir çalışma alanı geleneksel bir masaüstü gibi çalışır: pencereler üst üste biner ve onları kendin taşır ve boyutlandırırsın. Her pencere, simge durumuna küçültme, ekranı kaplama, döşeme ve kapatma düğmeleriyle temanın renklerinde bir başlık çubuğu alır.
+Yüzen bir çalışma alanı geleneksel bir masaüstü gibi çalışır: pencereler üst üste biner ve onları kendiniz taşıyıp boyutlandırırsınız. Her pencere, temanızın renklerinde, simge durumuna küçültme, ekranı kaplama, döşeme ve kapatma düğmeleri olan bir başlık çubuğu alır.
 
-![Üst üste binen pencerelerle, her biri başlık çubuğu ve simge durumuna küçültme, ekranı kaplama, döşeme ve kapatma düğmeleri içeren yüzen bir çalışma alanı](images/navigation-floating-workspace.webp)
+![Üst üste binen pencereli, her birinde bir başlık çubuğu ve simge durumuna küçültme, ekranı kaplama, döşeme ve kapatma düğmeleri olan yüzen bir çalışma alanı](images/navigation-floating-workspace.webp)
 
-- Öne getirmek için bir pencereye tıkla.
-- Onu herhangi bir kenardan ya da köşeden yeniden boyutlandır.
-- Üst çubuğu görünür tutarken pencereyi ekranı kaplayacak şekilde büyütmek için bir başlık çubuğuna çift tıkla ve eski boyutunu geri almak için tekrar çift tıkla.
-- `Super + M` de odaktaki pencereyi simge durumuna küçültür. Simge durumuna küçültülmüş bir pencere dock'ta bekler; onu geri getirmek için uygulamasına tıkla.
+- Öne getirmek için bir pencereye tıklayın.
+- Herhangi bir kenardan ya da köşeden yeniden boyutlandırın.
+- Üst çubuğu görünürde tutarken pencereyi ekranı kaplatmak için bir başlık çubuğuna çift tıklayın ve eski boyutunu geri almak için tekrar çift tıklayın.
+- `Super + M` de odaklanılan pencereyi simge durumuna küçültür. Simge durumuna küçültülmüş bir pencere dock'ta bekler; geri getirmek için uygulamasına tıklayın.
 
-Chrome ve diğer Chromium tabanlı tarayıcılar aynı başlık çubuğunu alır, çünkü Omarchy onları sistem başlık çubuğunu kullanmaya ayarlar. Kendi çerçevesine geri çevirdiğin bir tarayıcı başlık çubuğunu atlar ve bunun yerine kendi başlığını kullanır; `Super + Alt + F` onu ekranı kaplatır ve `Super + M` onu simge durumuna küçültür.
+Chrome ve Chromium tabanlı diğer tarayıcılar aynı başlık çubuğunu alır, çünkü Omarchy onları sistem başlık çubuğunu kullanmaya ayarlar. Kendi çerçevesine geri çevirdiğiniz bir tarayıcı başlık çubuğunu atlar ve bunun yerine kendi başlığını kullanır; `Super + Alt + F` onu ekranı kaplatır ve `Super + M` onu simge durumuna küçültür.
 
 ### Dock
 
-Her çalışma alanının, sabitlenmiş uygulamaların, çalışan her şeyin ve her uygulamanın bir ızgarasını açan bir uygulamalar düğmesinin bulunduğu bir dock'u vardır. `Super + Alt + Space` ve Omarchy menüsündeki _Uygulamalar_ da o ızgarayı açar. Dock, bir çalışma alanı boşken dışarıda kalır ve çalışma alanının bir penceresi olduğunda, işaretçi kenarına ulaşana kadar gizlenir. Tam ekran bir pencere onu tamamen gizler.
+Her çalışma alanının, sabitlenmiş uygulamalarınız, çalışan her şey ve her uygulamanın bir ızgarasını açan bir uygulamalar düğmesi olan bir dock'u vardır. `Super + Alt + Space` ve Omarchy menüsündeki _Apps_ de bu ızgarayı açar. Dock, bir çalışma alanı boşken dışarıda kalır ve çalışma alanında bir pencere olduğunda, işaretçi kenarına ulaşana kadar gizlenir. Tam ekran bir pencere onu tamamen gizler.
 
 ![İki döşenmiş pencerenin, dosya yöneticisi ve Neovim'in üzerinde gösterilen dock](images/navigation-dock-windows.webp)
 
 ![Bir arama alanı ve yüklü her uygulama için bir simge içeren uygulamalar ızgarası](images/navigation-apps-grid.webp)
 
-| Bunu yap | Amacı |
+| Bunu yapın | Bunun için |
 | --- | --- |
-| Bir uygulamaya tıkla | Onu aç ya da penceresini öne getir. Pencereleri arasında dolaşmak için tekrar tıkla |
-| Bir uygulamaya orta tıkla | Yeni bir pencere aç |
-| Bir uygulamaya sağ tıkla | Onu dock'ta tut, dock'tan çıkar ya da ondan çık |
-| Bir simgeyi dock boyunca sürükle | Onu taşı. Çalışan bir uygulamayı diğerlerinin arasına sürüklemek onu orada tutar |
-| Uygulamalar düğmesini ekranın başka bir kenarına doğru sürükle | Dock'u oraya taşı |
-| Uygulamalar düğmesine sağ tıkla | _Konum_, _Düzen_, _Görünürlük_ ve _Arka Plan_ ayarla |
-| Izgaradaki bir uygulamaya sağ tıkla ya da `Delete` tuşuna bas | Onu kaldır |
+| Bir uygulamaya tıklayın | Onu açın ya da penceresini öne getirin. Pencereleri arasında geçiş yapmak için tekrar tıklayın |
+| Bir uygulamaya orta tıklayın | Yeni bir pencere açın |
+| Bir uygulamaya sağ tıklayın | Onu dock'ta tutun, çıkarın ya da kapatın |
+| Bir simgeyi dock boyunca sürükleyin | Onu taşıyın. Çalışan bir uygulamayı diğerlerinin arasına sürüklemek onu orada tutar |
+| Uygulamalar düğmesini ekranın başka bir kenarına doğru sürükleyin | Dock'u oraya taşıyın |
+| Uygulamalar düğmesine sağ tıklayın | _Position_, _Layout_, _Visibility_ ve _Background_ ayarlarını yapın |
+| Izgaradaki bir uygulamaya sağ tıklayın ya da `Delete` tuşuna basın | Onu kaldırın |
 
-Birkaç uygulama bir tıklamaya farklı yanıt verir. Files yalnızca üzerinde olduğun çalışma alanından bir pencereyi geri getirir ve aksi takdirde yeni bir tane açar. Terminal ve Agent her zaman başka bir pencere başlatır, ancak simge durumuna küçültülmüş bir pencere önce geri gelir. Dock'ta tuttuğun uygulamalar, çalışmadıkları sırada soluktur.
+Birkaç uygulama bir tıklamaya farklı yanıt verir. Files yalnızca üzerinde olduğunuz çalışma alanından bir pencereyi geri getirir ve aksi halde yeni bir tane açar. Terminal ve Agent her zaman başka bir pencere başlatır, ancak simge durumuna küçültülmüş bir pencere önce geri gelir. Dock'ta tuttuğunuz uygulamalar, çalışmadıklarında soluktur.
 
-Uygulamalar düğmesinin menüsü, Omarchy menüsündeki _Görünüm_ ve bir terminaldeki komutların tümü aynı ayarları değiştirir:
+Uygulamalar düğmesinin menüsü, Omarchy menüsündeki _Appearance_ ve bir terminaldeki komutların tümü aynı ayarları değiştirir:
 
 | Ayar | Ne yapar | Omarchy menüsünde | Bir terminalden |
 | --- | --- | --- | --- |
-| _Konum_ | Dock'un oturduğu ekran kenarını seçer | _Görünüm > Dock > Konum_ | `omarchy dock position left` |
-| _Düzen_ | [varsayılan düzeni](#the-default-layout) ayarlar | _Görünüm > Çalışma Alanı Düzeni_ | `omarchy hyprland workspace layout default scrolling` |
-| _Görünürlük_ | Dock'u her zaman açık tutar, ilk uygulamanın onu gizlemesini sağlar ya da onu her zaman gizli tutar | _Görünüm > Dock > Görünürlük_ | `omarchy dock visibility always` |
-| _Arka Plan_ | Simgeleri her zaman _Cam Gibi_ ya da _Şeffaf_ tutar | _Görünüm > Dock > Arka Plan_ | `omarchy dock background glassy` |
+| _Position_ | Dock'un oturduğu ekran kenarını seçer | _Appearance > Dock > Position_ | `omarchy dock position left` |
+| _Layout_ | [Varsayılan yerleşimi](#the-default-layout) ayarlar | _Appearance > Workspace Layout_ | `omarchy hyprland workspace layout default scrolling` |
+| _Visibility_ | Dock'u her zaman açık tutar, ilk uygulamanın onu gizlemesini sağlar ya da her zaman gizli tutar | _Appearance > Dock > Visibility_ | `omarchy dock visibility always` |
+| _Background_ | Simgeleri her zaman _Glassy_ ya da _Clear_ tutar | _Appearance > Dock > Background_ | `omarchy dock background glassy` |
 
-Bir arka plan ayarlamadıkça, simgeler boş bir çalışma alanında çıplak durur ve çalışma alanının bir penceresi olduğunda arkalarındaki her şeyi bulanıklaştıran cam gibi bir raf üzerinde durur.
+Bir arka plan ayarlamadıkça, simgeler boş bir çalışma alanında çıplak durur ve çalışma alanında bir pencere olduğunda arkalarındaki her şeyi bulanıklaştıran cam gibi bir rafta durur.
 
-Dock'u kapatmak için _Görünüm > Dock > Görünürlük > Devre Dışı Bırak_ seçeneğini ya da `omarchy dock visibility off` komutunu kullan.
+Dock'u kapatmak için _Appearance > Dock > Visibility > Disable_ seçeneğini ya da `omarchy dock visibility off` komutunu kullanın.
 
 ### Masaüstü simgeleri
 
-Masaüstü geldiği gibi çıplaktır. _Görünüm > Masaüstü Simgeleri_, bilgisayarın, ev klasörün, belgelerin, diskin, ağın, tarayıcın, terminalin, ayarların ve çöpün için onun sol ya da sağ tarafına simgeler yerleştirir. Açmak için birine çift tıkla.
+Masaüstü geldiği haliyle çıplaktır. _Appearance > Desktop Icons_, bilgisayarınız, ev klasörünüz, belgeleriniz, diskiniz, ağınız, tarayıcınız, terminaliniz, ayarlarınız ve çöpünüz için simgeleri onun sol ya da sağ tarafına yerleştirir. Açmak için birine çift tıklayın.
 
-Yalnızca bazılarına sahip olmak için, istediklerini sırayla adlandır:
+Yalnızca bazılarına sahip olmak için, istediklerinizi sırayla adlandırın:
 
 ```bash
 omarchy desktop icons left home documents trash
@@ -133,30 +133,32 @@ omarchy desktop icons off
 
 ### Pencereleri gruplama
 
-Bir grup, sekmeler gibi tek bir döşemeyi paylaşan birkaç penceredir. `Super + G` kullanarak pencereleri gruplarsın. Bir grubun içinde olduğunda, bu etkinken başlattığın her pencere gruba ait olacaktır. `Super + Ctrl + Arrow Left/Right` kullanarak ya da sırayla gruplanmış pencerelere doğrudan gitmek için `Super + Alt + 1/2/3/4` kullanarak bu gruplanmış pencereler arasında hareket edebilirsin.
+Bir grup, sekmeler gibi tek bir döşemeyi paylaşan birkaç penceredir. `Super + G` kullanarak pencereleri gruplarsınız. Bir gruba girdikten sonra, bu aktifken başlattığınız her pencere gruba ait olacaktır. `Super + Ctrl + Arrow Left/Right` kullanarak ya da doğrudan sırayla gruplanmış pencerelere gitmek için `Super + Alt + 1/2/3/4` kullanarak bu gruplanmış pencereler arasında geçiş yapabilirsiniz.
 
-Bir pencereyi `Super + Alt + G` ile grubun dışına taşıyabilir ya da tekrar `Super + G` tuşlarına basarak tüm grubu dağıtabilirsin. Son olarak, grubun dışındaki pencereleri `Super + Alt + Arrows` ile onun içine taşıyabilirsin.
+Bir pencereyi `Super + Alt + G` ile gruptan çıkarabilir ya da tekrar `Super + G` tuşlarına basarak tüm grubu dağıtabilirsiniz. Son olarak, grup dışındaki pencereleri `Super + Alt + Arrows` ile içine taşıyabilirsiniz.
 
 ### Pencereleri dışarı çıkarma
 
-Bir pencereyi `Super + O` ile çalışma alanı yerleşiminin dışına çıkarabilirsin. Bu, onu gittiğin her çalışma alanında seni takip eden yüzen bir pencere olarak sabitler. Video oynatıcılar ve benzerleri için harikadır.
+Bir pencereyi `Super + O` ile çalışma alanı tahsisinden dışarı çıkarabilirsiniz. Bu, onu hangi çalışma alanına giderseniz gidin sizi takip eden yüzen bir pencere olarak sabitler. Video oynatıcılar ve benzerleri için harikadır.
 
-![İki döşenmiş pencerenin üzerinde dışarı çıkarılmış ve yüzen activity monitor](images/navigation-popped-window.webp)
+![Dışarı çıkarılmış ve iki döşenmiş pencerenin üzerinde yüzen etkinlik izleyicisi](images/navigation-popped-window.webp)
 
 ### Scratchpad çalışma alanı
 
-Şu anda üzerinde olduğun çalışma alanının üzerine binen özel, tam boyutlu bir scratchpad çalışma alanı vardır. Üzerindekilere `Super + S` kullanarak erişirsin ve pencereleri oraya `Super + Alt + S` kullanarak yerleştirirsin.
+Üzerinde olduğunuz çalışma alanının üstüne binen özel, tam boyutlu bir scratchpad çalışma alanı vardır. Üzerindekilere `Super + S` kullanarak erişirsiniz ve `Super + Alt + S` kullanarak oraya pencereler yerleştirirsiniz.
 
-Mevcut çalışma alanından ayrılmadan hızlıca etkileşim kurmak istediğin kontroller ya da bir terminal için iyi çalışır.
+Geçerli çalışma alanından ayrılmadan hızlıca etkileşim kurmak istediğiniz kontroller ya da bir terminal için iyi çalışır.
 
 ### Quake konsolu
 
-Son olarak, şu anda üzerinde olduğun çalışma alanının üzerine aşağı açılan yarım yükseklikte bir Quake konsolu vardır. Onu `Super + the key above Tab` (ABD düzenlerinde grave) ile açıp kapatırsın ve `Super + Shift + the key above Tab` kullanarak oraya bir pencere yerleştirirsin.
+Son olarak, üzerinde olduğunuz çalışma alanının üzerine aşağı açılan yarım yükseklikte bir Quake konsolu vardır. `Super + the key above Tab` ile onu açıp kapatın (ABD yerleşimlerinde grave) ve `Super + Shift + the key above Tab` kullanarak oraya bir pencere yerleştirin.
 
-İlk açıldığında, varsayılan [agent](32-ai.md) aracını başlatır ya da henüz birini seçmediysen senden birini seçmeni ister. Konsol tek bir pencere tutarken, ekranı kaplamak yerine ortalanmış bir panel olarak aşağı açılır. Üzerine ikinci bir uygulama koyarsan tam genişliğe geri döner, böylece ikisinin yan yana oturacak yeri olur.
+İlk açıldığında bir terminal başlatır. Orada bunun yerine varsayılan [agent](32-ai.md) aracınızı tercih ederseniz, onu _Setup > Keyboard > Qconsole_ altında seçin. Bu ayar var olmadan önce kurulan makineler, siz değiştirene kadar agent'ta kalır.
 
-Bir pencereyi scratchpad'den ya da konsoldan taşımak için, onu `Super + Shift + 1` gibi bir şeyle doğrudan başka bir çalışma alanına gönder.
+Konsol tek bir pencere tutarken, ekranı kaplamak yerine ortalanmış bir panel olarak aşağı açılır. Üzerine ikinci bir uygulama koyun, ikisinin yan yana oturması için yer olması amacıyla tam genişliğe geri döner.
 
-### Alışmak biraz zaman alır!
+Bir pencereyi scratchpad'den ya da konsoldan çıkarmak için, onu `Super + Shift + 1` gibi bir şeyle doğrudan başka bir çalışma alanına gönderin.
 
-Masaüstünde bu şekilde gezinmeye alışmak biraz zaman alır, ama alıştığında geleneksel fareyle sürülen bir masaüstü deneyimine geri dönmek zor olacaktır!
+### Alışması biraz zaman alıyor!
+
+Masaüstünüzde bu şekilde gezinmeye alışmak biraz zaman alır, ama alıştığınızda geleneksel fareyle çalışan bir masaüstü deneyimine geri dönmek zor olacaktır!

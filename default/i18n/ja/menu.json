@@ -1699,5 +1699,14 @@
   },
   "appearance.desktop-icons.off": {
     "label": "非表示"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "エージェント"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "ターミナル"
   }
 }

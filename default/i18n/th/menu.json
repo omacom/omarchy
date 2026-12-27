@@ -1699,5 +1699,14 @@
   },
   "appearance.desktop-icons.off": {
     "label": "ซ่อน"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "เอเจนต์"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "เทอร์มินัล"
   }
 }

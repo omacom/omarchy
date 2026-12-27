@@ -1699,5 +1699,14 @@
   },
   "appearance.desktop-icons.off": {
     "label": "숨기기"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "에이전트"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "터미널"
   }
 }
