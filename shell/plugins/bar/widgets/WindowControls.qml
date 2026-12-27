@@ -70,9 +70,9 @@ BarWidget {
   }
 
   function labelFor(action) {
-    if (action === "close") return "Close"
-    if (action === "maximize") return root.activeWindow && root.activeWindow.maximized ? "Restore" : "Maximize"
-    if (action === "minimize") return "Minimize"
+    if (action === "close") return I18n.t("bar.windowClose")
+    if (action === "maximize") return root.activeWindow && root.activeWindow.maximized ? I18n.t("bar.windowRestore") : I18n.t("bar.windowMaximize")
+    if (action === "minimize") return I18n.t("bar.windowMinimize")
     return ""
   }
 
