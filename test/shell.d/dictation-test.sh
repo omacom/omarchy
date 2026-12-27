@@ -288,7 +288,8 @@ omarchy-voxtype-local wake
 rm "$XDG_CONFIG_HOME/voxtype/config.toml"
 : > "$DICTATION_LOG"
 LOCAL_VOICE=parakeet omarchy-install-dictation-voxtype
-if grep -q 'voxtype setup --download' "$DICTATION_LOG"; then fail "a local voice model spares Voxtype's own download"; fi
+if grep -q 'voxtype setup --download' "$DICTATION_LOG"; then fail "a new setup downloads no Whisper model"; fi
+grep -q 'omarchy-dictation-models' "$DICTATION_LOG" || fail "a new setup installs the packaged models"
 [[ $(cat "$VOXTYPE_SETTINGS"/whisper.{mode,remote_endpoint,remote_model,remote_api_key_file}) == $'remote\nhttp://127.0.0.1:11436/v1\nparakeet\n'"$test_tmp/local-key" ]] ||
   fail "a new Voxtype setup uses the local voice model" "$(tail -n +1 "$VOXTYPE_SETTINGS"/*)"
 wait_for_log() {
@@ -321,6 +322,10 @@ SERVICE_EXIT=1 LOCAL_VOICE=parakeet omarchy-voxtype-local >/dev/null || fail "sw
 [[ $(voxtype config get engine) == "whisper" ]] || fail "the voice service requires the Whisper engine"
 omarchy-voxtype-local off
 [[ $(voxtype config get whisper.mode) == "local" ]] || fail "Voxtype goes back to its own model"
+touch "$test_tmp/speech.gguf"
+voxtype config set cohere.model "$test_tmp/speech.gguf"
+omarchy-voxtype-local off
+[[ $(voxtype config get engine) == "cohere" ]] || fail "Voxtype goes back to the packaged speech model"
 pass "Voxtype dictates with the local voice model, woken as a recording starts"
 
 : > "$DICTATION_LOG"

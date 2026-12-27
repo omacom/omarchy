@@ -10,6 +10,10 @@
 # Required for `voxtype record toggle` and `voxtype status` commands.
 state_file = "auto"
 
+# Dictate with the speech model in the omarchy-dictation-models package.
+# Set to "whisper" to use the model under [whisper] instead.
+engine = "cohere"
+
 [hotkey]
 # Hotkeys are configured in Hyprland: hold Right Alt, or toggle with Alt + Space.
 enabled = false
@@ -37,6 +41,17 @@ pause_media = true
 #
 # Volume level (0.0 to 1.0)
 # volume = 0.7
+
+[cohere]
+model = "/usr/share/omarchy-dictation-models/speech.gguf"
+
+# The model is small enough that the CPU keeps up with a good GPU and beats a small one.
+# Options: cpu, vulkan, auto
+gguf_backend = "cpu"
+
+# Language you speak: ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi or zh
+# Remove the [output.post_process] command below for anything but English.
+language = "en"
 
 [whisper]
 # Model to use for transcription
@@ -70,15 +85,12 @@ fallback_to_clipboard = true
 # 0 = fastest possible, increase if characters are dropped
 type_delay_ms = 1
 
-# Post-processing command (optional)
-# Pipe transcribed text through an external command for cleanup before output.
-# The command receives text on stdin and outputs processed text on stdout.
-# Useful for LLM-based text cleanup, grammar correction, filler word removal.
+# Takes out "um"s, repeats and false starts, and writes numbers, times and addresses as you'd type them.
+# It only knows English. Any command that reads text on stdin and prints it on stdout works here.
 # On any failure (timeout, error), falls back to original transcription.
-#
-# [output.post_process]
-# command = "ollama run llama3.2:1b 'Clean up this dictation. Fix grammar, remove filler words. Output only the cleaned text:'"
-# timeout_ms = 30000  # 30 second timeout (generous for LLM)
+[output.post_process]
+command = "dictation-clean /usr/share/omarchy-dictation-models/cleanup.bin"
+timeout_ms = 5000
 
 [output.notification]
 # Show notification when recording starts (hotkey pressed)

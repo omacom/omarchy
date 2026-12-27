@@ -9,10 +9,8 @@ set -e
 # Held while a stopped model starts.
 lock="${XDG_RUNTIME_DIR:-/tmp}/omarchy-voxtype-local.lock"
 
-use_whisper() {
-  voxtype config set whisper.mode "$1" >/dev/null
-  # Selecting Whisper after its mode also switches Voxtype's explicit dictation source.
-  voxtype config set engine whisper >/dev/null
+use_engine() {
+  voxtype config set engine "$1" >/dev/null
   # The installer switches models before the service exists.
   systemctl --user try-restart voxtype.service 2>/dev/null || true
 }
@@ -23,13 +21,20 @@ case "${1:-}" in
     voxtype config set whisper.remote_endpoint "$(jq -r .endpoint <<<"$target")" >/dev/null
     voxtype config set whisper.remote_model "$(jq -r .label <<<"$target")" >/dev/null
     voxtype config set whisper.remote_api_key_file "$(jq -r .key_file <<<"$target")" >/dev/null
-    use_whisper remote
+    voxtype config set whisper.mode remote >/dev/null
+    # Selecting Whisper after its mode also switches Voxtype's explicit dictation source.
+    use_engine whisper
     echo "Voxtype now uses $(jq -r .label <<<"$target")"
     ;;
   off)
-    # The download comes first, so a failed one leaves dictation as it was.
-    voxtype --whisper-mode local setup --download --no-post-install
-    use_whisper local
+    if [[ -f $(voxtype config get cohere.model) ]]; then
+      use_engine cohere
+    else
+      # The download comes first, so a failed one leaves dictation as it was.
+      voxtype --whisper-mode local setup --download --no-post-install
+      voxtype config set whisper.mode local >/dev/null
+      use_engine whisper
+    fi
     ;;
   wake)
     # Run as a recording starts. An NPU lets go of its model after a few seconds, so half a second of silence has
