@@ -25,6 +25,12 @@ if grep -qsxE '[[:space:]]*Framework[[:space:]]*' "${OMARCHY_DMI_PATH:-/sys/clas
   if [[ -z $configured ]]; then
     # A readable opt-out needs no sudo. Check root-only files before writing.
     if [[ $defer == "true" ]]; then
+      # The update already authenticated. A policy requiring a password per command will never cache it.
+      if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
+        printf 'Automatic Framework charge setup needs cached sudo. With a 100%% BIOS limit, enable it manually with sudo bash -euo pipefail %q\n' "${BASH_SOURCE[0]}"
+        exit 0
+      fi
+
       echo "Waiting for sudo authorization to configure Framework charge limits. Run omarchy update as a wheel user."
       exit 75
     fi
