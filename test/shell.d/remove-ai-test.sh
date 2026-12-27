@@ -134,9 +134,10 @@ chmod +x "$tmp_dir/bin/systemctl"
 fresh_home
 mkdir -p "$HOME/.config/t3code" "$HOME/.t3" "$HOME/.grok" "$HOME/.local/share/opencode" "$HOME/.npm"
 touch "$HOME/.claude.json"
-"$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
+output=$("$ROOT/bin/omarchy-remove-ai-t3-code" 2>&1)
 
 [[ ! -e $HOME/.t3 ]] || fail "T3 Code removal deletes its own data"
+[[ $output != *"Note: "* ]] || fail "T3 Code removal omits the deregistration Note when there is no userdata" "$output"
 pass "T3 Code removal deletes its own data"
 
 for kept in .grok .claude.json .npm .local/share/opencode; do
@@ -191,20 +192,32 @@ cat >"$HOME/.t3/bin/t3" <<'SCRIPT'
 printf 't3:%s\n' "$*" >>"$TEST_LOG"
 SCRIPT
 chmod +x "$HOME/.t3/bin/t3"
-"$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
+output=$("$ROOT/bin/omarchy-remove-ai-t3-code" 2>&1)
 [[ ! -e $TEST_T3_UNIT && ! -L ${TEST_T3_UNIT%/*}/default.target.wants/t3code.service && ! -e $HOME/.t3 ]] ||
   fail "T3 Code removal takes its background service out of startup before deleting its runtime"
 [[ $(cat "$TEST_LOG") == "$(printf 't3:connect unlink --base-dir %s/.t3\ndisabled\ndrop:t3code-bin t3code-nightly-bin' "$HOME")" ]] ||
   fail "T3 Code removal unlinks Connect while the service and runtime still exist"
+[[ $output != *"Note: "* ]] ||
+  fail "T3 Code removal omits the deregistration Note when Connect unlink succeeds" "$output"
 pass "T3 Code removal unlinks Connect and removes the service before deleting the runtime"
+
+seed_t3_service "$tmp_dir/home/.t3"
+printf '#!/bin/bash\necho "unlink error" >&2\nexit 1\n' >"$HOME/.t3/bin/t3"
+chmod +x "$HOME/.t3/bin/t3"
+output=$("$ROOT/bin/omarchy-remove-ai-t3-code" 2>&1)
+[[ ! -e $TEST_T3_UNIT && ! -L ${TEST_T3_UNIT%/*}/default.target.wants/t3code.service && ! -e $HOME/.t3 ]] ||
+  fail "T3 Code removal still finishes when Connect unlink fails"
+[[ $(tail -n 1 <<<"$output") == "Note: "*"deregister it from your T3 Connect account"* ]] ||
+  fail "T3 Code removal ends with a Note when Connect unlink fails" "$output"
+pass "T3 Code removal ends with a deregistration Note when Connect unlink fails"
 
 export XDG_CONFIG_HOME="$tmp_dir/config home"
 seed_t3_service "$tmp_dir/home/.t3"
-XDG_CONFIG_HOME="$tmp_dir/remover config" "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null 2>"$tmp_dir/t3-warning"
+output=$(XDG_CONFIG_HOME="$tmp_dir/remover config" "$ROOT/bin/omarchy-remove-ai-t3-code" 2>&1)
 [[ ! -e $TEST_T3_UNIT && ! -L ${TEST_T3_UNIT%/*}/default.target.wants/t3code.service && ! -e $HOME/.t3 ]] ||
   fail "T3 Code removal follows the manager's unit file when the remover uses a different XDG config root"
-grep -q 'deregister it from your T3 Connect account' "$tmp_dir/t3-warning" ||
-  fail "T3 Code removal tells the user how to deregister if the CLI is missing"
+[[ $(tail -n 1 <<<"$output") == "Note: "*"deregister it from your T3 Connect account"* ]] ||
+  fail "T3 Code removal tells the user how to deregister if the CLI is missing" "$output"
 unset XDG_CONFIG_HOME
 pass "T3 Code removal follows the manager's unit file and works without a CLI"
 
@@ -213,12 +226,12 @@ mv "$HOME/.t3" "$tmp_dir/linked-t3-home"
 ln -s "$tmp_dir/linked-t3-home" "$HOME/.t3"
 printf '#!/bin/bash\nprintf "linked-cli\\n" >>"$TEST_LOG"\n' >"$HOME/.t3/bin/t3"
 chmod +x "$HOME/.t3/bin/t3"
-"$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null 2>"$tmp_dir/t3-warning"
+output=$("$ROOT/bin/omarchy-remove-ai-t3-code" 2>&1)
 [[ ! -e $TEST_T3_UNIT && ! -L $HOME/.t3 && -d $tmp_dir/linked-t3-home/runtime ]] ||
   fail "T3 Code removal stops a service using a symlinked home and keeps the link target"
-grep -q 'deregister it from your T3 Connect account' "$tmp_dir/t3-warning" &&
+[[ $(tail -n 1 <<<"$output") == "Note: "*"deregister it from your T3 Connect account"* ]] &&
   ! grep -qx 'linked-cli' "$TEST_LOG" ||
-  fail "T3 Code removal tells the user how to deregister without running the CLI in the linked home"
+  fail "T3 Code removal tells the user how to deregister without running the CLI in the linked home" "$output"
 pass "T3 Code removal stops a service using a symlinked home and keeps the link target"
 
 seed_t3_service "$tmp_dir/home/.t3"
