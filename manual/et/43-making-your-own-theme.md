@@ -1,80 +1,80 @@
 # Oma teema loomine
 
-Teema on kaust asukohas `~/.config/omarchy/themes`. Selle süda on üks värvide fail, `colors.toml`, mille Omarchy muudab iga rakenduse jaoks sobivateks seadistusteks, mida see kujundab. Kuni sinu teema on selles kaustas, on see teemavaliku menüüs olemas.
+Teema on kaust asukohas `~/.config/omarchy/themes`. Selle südameks on üks värvide fail, `colors.toml`, millest Omarchy teeb sobivad seadistused iga rakenduse jaoks, mida see kujundab. Kuni sinu teema on selles kaustas, on see teemavaliku menüüs olemas.
 
-Selle loomiseks on kolm võimalust:
+Selle tegemiseks on kolm viisi:
 
-- **Agendiga.** Vali agentide paneelil _Vibe Studios > Theme_, ava rakenduste käivitajast Theme Studio või käivita `omarchy studio theme` ning kirjelda välimust, meeleolu või kohta. Theme Studio joonistab teema töölauana, samal ajal kui sinu agent selle kallal töötab. Klõpsa töölaual, et näha taustapilti ilma akendeta, muuda ise mis tahes värvi või taustapilti ja vajuta _Rakenda teema_, kui see sulle meeldib.
-- **Käsitsi.** Kopeeri aluseks üks olemasolevatest teemadest (vaata asukohta `/usr/share/omarchy/themes`) ja kohanda seda siis oma rõõmuks.
-- **Aetheriga.** Kaasasolev rakendus Aether võimaldab sul luua uue teema toreda graafilise kasutajaliidese abil, et värvidega mängida ja taustu otsida. Käivita see rakenduste ruudustikust klahvidega `Super + Alt + Space`.
+- **Agendiga.** Vali agentide paneelil _Vibe Studios > Theme_, ava rakenduste käivitajast Theme Studio või käivita `omarchy studio theme` ning kirjelda välimust, meeleolu või kohta. Theme Studio joonistab teema töölauana, samal ajal kui sinu agent selle kallal töötab. Klõpsa töölaual, et näha menüüd ja paneele, ja uuesti, et näha ainult taustapilti, muuda ise mis tahes värvi või taustapilti ning vajuta _Apply theme_, kui see sulle meeldib. Märgi _A full theme_, et saada teema kõige sellega, mida üks teema sisaldada saab: hele ja tume, akna nurgad, vahed ja äärised, animatsioonid, läbipaistvad terminalid, menüüd, kursorid ja logod. _In this theme_ näitab, mis teemal olemas on, ja lisab selle, mis puudu on, nii et lihtne teema saab hiljem kasvada.
+- **Käsitsi.** Kopeeri aluseks üks olemasolevatest teemadest (vaata `/usr/share/omarchy/themes`) ja kohanda seda siis oma rõõmuks.
+- **Aetheriga.** Kaasas olev rakendus Aether laseb sul luua uue teema toreda graafilise liidesega, et mängida värvidega ja otsida taustasid. Käivita see rakenduste ruudustikust `Super + Alt + Space` abil.
 
 ### Mida colors.toml kujundab
 
-Peamine fail, mida sul tuleb kohandada, on `colors.toml`. See määrab värvikomplekti, mille põhjal luuakse seadistused järgmistele:
+Peamine fail, mida sul tuleb kohandada, on `colors.toml`. See määrab värvikomplekti, mida kasutatakse seadistuste loomiseks järgmistele:
 
-- Kogu Omarchy kest (ülemine riba, menüü, teavitused, OSD ja lukustuskuva) ning Hyprland
+- Kogu Omarchy kest (ülemine riba, menüü, teavitused, OSD ja lukustuskuva) ja Hyprland
 - Terminal (Foot/Alacritty/Ghostty/Kitty) ja btop
-- Chrome ja teised Chromiumi brauserid
+- Chrome ja muud Chromiumi brauserid
 - Neovim, Helix, VSCode ja Obsidian
 - Qt rakendused, rakenduste ikoonid, sisestusmeetod ja ekraani jagamise valija
-- Klaviatuuri taustvalgus
-- Mitmed AI tööriistad (Claude, Pi, Hermes, T3 Code, Herdr)
+- Klaviatuuri taustvalgustus
+- Mitu AI tööriista (Claude, Pi, Hermes, T3 Code, Herdr)
 
 ### Hele režiim
 
-Kui lood heleda režiimi teemat, pane oma faili `colors.toml` ülaossa `mode = "light"`. Seejärel seotakse see kõigi rakenduste jaoks automaatselt heleda režiimiga. (Sama toimib ka siis, kui paned oma teema juurkausta tühja faili nimega `light.mode`.)
+Kui teed heleda režiimi teemat, pane oma `colors.toml` algusse `mode = "light"`. Siis seotakse see kõigi rakenduste puhul automaatselt heleda režiimiga. (Töötab ka see, kui paned oma teema juurkausta tühja faili nimega `light.mode`.)
 
-### Käivitus- ja sisselogimiskuva
+### Alglaadimis- ja sisselogimiskuva
 
-Kuva, mis küsib käivitamisel draivi parooli, ning sisselogimiskuva joonistavad Omarchy logo sinu teema värviga `accent` selle värvil `background`, kusjuures parooliväli on värviga `foreground` ja vale parooli korral kasutatakse värvi `red`. Nende jaoks ei ole vaja midagi lisaks kaasa panna ning teema faili `unlock.png` ega `preview-unlock.png` ei kasutata. Apple Siliconiga Macidel säilitab draivi parooli kuva Omarchy vaikimisi välimuse, olenemata teemast.
+Kuva, mis küsib alglaadimisel draivi parooli, ja sisselogimiskuva joonistavad Omarchy logo sinu teema `accent` värviga selle `background` peal, kusjuures parooliväli on selle `foreground` värviga ja vale parooli puhul `red` värviga. Nende jaoks pole vaja midagi lisaks kaasa panna ning teema `unlock.png` või `preview-unlock.png` ei kasutata. Apple Siliconiga Macidel säilitab draivi parooli kuva Omarchy vaikimisi välimuse, ükskõik milline teema on.
 
 ### Käivitusheli
 
-Teema võib sind sisselogimisel heliga tervitada. Lisa oma teema juurkausta umbes kahe sekundi pikkune fail `startup.mp3`, `startup.ogg` või `startup.wav`; kõik, mis ületab kahte ja poolt sekundit, lõigatakse ära. Käivitushelid on välja lülitatud, kuni lülitad need sisse jaotises _Välimus > Helid > Käivitus_, kus esitatakse ka praeguse teema heli, et saaksid seda kuulda. Selle uuesti kuulamiseks käivita `omarchy theme startup sound play`.
+Teema võib sind sisselogimisel heliga tervitada. Lisa oma teema juurkausta umbes kahe sekundi pikkune `startup.mp3`, `startup.ogg` või `startup.wav`; kõik, mis ületab kaks ja pool sekundit, lõigatakse ära. Käivitushelid on välja lülitatud, kuni lülitad need sisse kohas _Appearance > Sounds > Startup_, kus mängitakse ka praeguse teema heli, et saaksid seda kuulda. Selle uuesti kuulamiseks käivita `omarchy theme startup sound play`.
 
 ### Nende rakenduste kujundamine, mida Omarchy ei kata
 
-Kui kasutad rakendust, mida ülaltoodud loendis ei ole, saad Omarchyt seda ise kujundama õpetada malliga. Pane kausta `~/.config/omarchy/themed/` fail, mille nimi koosneb selle seadistuse nimest, mida see loob, ja laiendist `.tpl`, ning kirjuta seadistus kohtäidetega `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` kuni `{{ color15 }}` ning ülejäänud värvipaletiga. Iga kord, kui teemat vahetad, luuakse fail selle teema värvidega uuesti.
+Kui kasutad rakendust, mida ülaltoodud loendis pole, saad Omarchy selle kujundamise ise malliga selgeks õpetada. Pane kausta `~/.config/omarchy/themed/` fail, mille nimi on selle seadistuse järgi, mille see loob, pluss laiend `.tpl`, ja kirjuta seadistus kohahoidjatega `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` kuni `{{ color15 }}` ning ülejäänud paletiga. Iga kord, kui teemat vahetad, luuakse fail selle teema värvidega uuesti.
 
-Selles kaustas on täielikult kommenteeritud fail `alacritty.toml.tpl.sample`, mille saad kopeerimise aluseks võtta. See loetleb iga muutuja, mida saad kasutada, ning lisaks modifikaatorid `_strip` ja `_rgb` rakenduste jaoks, mis soovivad oma värve ilma märgita `#` või kümnendkujul RGB väärtustena. Sinu mallid on Omarchy enda mallidest tähtsamad, nii et saad seda kasutada ka sisseehitatud rakenduse kujundamise ülekirjutamiseks.
+Selles kaustas on täielikult kommenteeritud `alacritty.toml.tpl.sample`, millest saad kopeerida. See loetleb kõiki muutujaid, mida kasutada saad, ning modifikaatoreid `_strip` ja `_rgb` rakenduste jaoks, mis tahavad oma värve ilma `#` märgita või kümnendkujul RGB väärtustena. Sinu mallid on Omarchy enda omadest tähtsamad, nii et saad seda kasutada ka selleks, et muuta, kuidas sisseehitatud rakendust kujundatakse.
 
 ### Oma teema levitamine
 
-Oma teema jagamiseks pane see avalikule git-serverile, näiteks GitHubi. Seejärel saavad inimesed selle installida selle URL-iga Omarchy menüüs (`Super + Space`) jaotises _Välimus > Teema > Installi_.
+Oma teema jagamiseks pane see avalikku git serverisse, näiteks GitHubi. Siis saavad inimesed selle installida Omarchy menüüs (`Super + Space`) valiku _Appearance > Theme > Install_ kaudu selle URL-iga.
 
-Nimeta repositoorium kujul `omarchy-[themename]-theme` ja teema kuvatakse pärast installimist teemavaliku menüüs õigesti lihtsalt kujul `[themename]`. Sellest nimetusest `[themename]` saab teema katalooginimi, nii et sellele kehtivad reeglid:
+Pane repositooriumile nimeks `omarchy-[themename]-theme` ja teema kuvatakse pärast installimist teemavaliku menüüs õigesti lihtsalt kujul `[themename]`. Sellest `[themename]` saab teema kataloogi nimi, nii et selle jaoks kehtivad reeglid:
 
 - See peab algama tähe, numbri või allkriipsuga.
-- Ülejäänud osa võib sisaldada tähti, numbreid, märke `.`, `_`, `+` ja `-`.
+- Ülejäänud osa võib sisaldada tähti, numbreid, `.`, `_`, `+` ja `-`.
 - Suurtähed muudetakse sinu eest väiketähtedeks.
-- Kõik muu, näiteks tühik, jutumärk või mitteingliskeelne märk, lükatakse installimisel tagasi.
+- Kõigest muust, näiteks tühikust, jutumärgist või mitteinglise märgist, keeldutakse installimisel.
 
-Seega installitakse `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` ja `omarchy-c++-theme` kõik probleemideta.
+Nii installivad `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` ja `omarchy-c++-theme` kõik probleemideta.
 
-Saad lasta oma teema lisada [lisa teemade lehele](https://omarchy.org/themes/), saates pull requesti [omarchy-site repositooriumile](https://github.com/omacom-io/omarchy-site).
+Saad lasta oma teema lisada [lisateemade lehele](https://omarchy.org/themes/), saates pull requesti [omarchy-site repositooriumile](https://github.com/omacom-io/omarchy-site).
 
-### Mida installitud teema võib sisaldada
+### Mida installitud teema sisaldada võib
 
-Kellegi teise teema installimine peaks muutma seda, kuidas sinu töölaud välja näeb, mitte kunagi seda, mida see käivitab. Seetõttu kohtleb Omarchy neid kahte liiki teemasid erinevalt:
+Kellegi teema installimine peaks muutma seda, kuidas sinu töölaud välja näeb, mitte kunagi seda, mida see käivitab. Seetõttu kohtleb Omarchy neid kahte liiki teemasid erinevalt:
 
-- **Teema, mille kirjutad ise** kaustas `~/.config/omarchy/themes`, võib sisaldada kõike, mida soovid. See on sinu masin ja sinu fail ning Omarchy rakendab selle kõike.
-- **Teema, mis on installitud kellegi teise repositooriumist** käsuga `omarchy theme install`, säilitab kõik, mis on värv, ja kaotab need vähesed failid, mis käivitaksid sinu masinas koodi.
+- **Teema, mille ise kirjutad** kaustas `~/.config/omarchy/themes`, võib sisaldada, mida iganes soovid. See on sinu masin ja sinu fail ning Omarchy rakendab selle kõike.
+- **Kellegi teise repost installitud teema** käsuga `omarchy theme install` säilitab kõik, mis on värv, ja kaotab need üksikud failid, mis sinu masinas koodi käivitaksid.
 
-Mis installitud teemast ära jäetakse ja miks:
+Mis installitud teemast välja jäetakse ja miks:
 
-| Fail | Miks see ära jäetakse |
+| Fail | Miks see välja jäetakse |
 | --- | --- |
-| Mis tahes `.lua` fail | Teema fail `hyprland.lua` on Lua, mille sinu komposiitor sisselogimisel käivitab |
+| Mis tahes `.lua` fail | Teema `hyprland.lua` on Lua, mille sinu komposiitor sisselogimisel käivitab |
 | Terminali seadistused (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Terminali seadistus nimetab programmi, mille sinu terminal käivitab |
-| `vscode.json` | See nimetab installitava VSCode'i laienduse |
+| `vscode.json` | See nimetab installitava VSCode laienduse |
 
-Kui teemal ei ole faili `theme.toml`, töötab kõik muu endiselt täpselt nii, nagu teema autor selle kirjutas: failid `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, taustad ja eelvaated säilitatakse kõik. Ainult see, mis ära jäeti, luuakse sinu masinas faili `colors.toml` põhjal uuesti. Seega, kui levitad teemat, ära ehita seda nende failide ümber. Pane sama välimus selle asemel faili `theme.toml` ja see töötab kõigi jaoks, kes selle installivad.
+Kui teemal pole faili `theme.toml`, töötab kõik muu ikka täpselt nii, nagu teema autor selle kirjutas: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, taustad ja eelvaated säilitatakse kõik. Ainult see, mis välja jäeti, luuakse sinu masinas `colors.toml` põhjal uuesti. Nii et kui teemat levitad, ära ehita seda nende failide ümber. Pane sama välimus selle asemel faili `theme.toml` ja need töötavad kõigil, kes selle installivad.
 
-Omarchy eristab neid kahte liiki selle järgi, kas teemal on selle sees oma git-repositoorium, mille `omarchy theme install` selle kloonimisel maha jätab.
+Omarchy eristab neid kahte liiki selle järgi, kas teema sees on selle oma git repo, mille `omarchy theme install` kloonimisel sinna järele jätab.
 
 ## Üks fail kogu teema jaoks
 
-Fail `theme.toml` võib sisaldada kõike: värve, seda, kui läbipaistvad terminalid on, akende paigutust, vahesid, nurki, varje ja animatsioone, riba, menüüd ja paneele, hiirekursoreid ning jaotises About olevat logo. Seejärel asuvad selle kõrval ainult pildid ja vanemaid faile eiratakse. See võib sisaldada ka teema heledat ja tumedat versiooni:
+Fail `theme.toml` võib sisaldada kõike: värve, terminalide läbipaistvust, akende paigutust, vahesid, nurki, varje ja animatsioone, riba, menüüd ja paneele, hiirekursoreid ning logo jaotises About. Siis on selle kõrval ainult pildid ja vanemaid faile eiratakse. See võib sisaldada ka teema heledat ja tumedat versiooni:
 
 ```toml
 [theme]
@@ -99,4 +99,4 @@ accent = "#2e7de9"
 # and the rest of the palette
 ```
 
-Vaheta nende vahel käskudega `omarchy theme mode light` ja `omarchy theme mode dark`. [Iga seadistus on loetletud siin](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).
+Vaheta nende vahel käsuga `omarchy theme mode light` ja `omarchy theme mode dark`. [Iga seadistus on siin loetletud](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).

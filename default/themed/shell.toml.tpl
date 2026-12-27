@@ -15,6 +15,8 @@ active           = "{{ red }}"
 scale-with-font  = true
 size-horizontal  = 26
 size-vertical    = 28
+# A font in the theme's fonts folder that draws the bar's icons.
+# icon-file        = "icons.ttf"
 
 [hyprland]
 # Shared Hyprland-derived border tokens. Surface sections reference these so
@@ -104,6 +106,10 @@ scale-with-font = true
 # heading ≈ base * 1.333). The shell only floors this at 1px; increase it
 # as much as you want.
 base-size = 12
+# The shell's own lettering, from a font in the theme's fonts folder. Without a
+# file, one that is installed.
+# family = "Chicago"
+# file   = "Chicago.ttf"
 # Per-token overrides, in px. Uncomment any to pin a specific size without
 # affecting the rest of the scale. Useful for stylistic emphasis (a
 # minimalist theme that wants a bigger heading without scaling everything).
