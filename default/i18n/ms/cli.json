@@ -156,6 +156,8 @@
   "dictation.hexReady": "Imlak Hex Sedia",
   "dictation.hint": "Tahan Alt Kanan untuk imlak, atau togol dengan Alt + Space.",
   "dictation.installVoxtype": "Pasang Voxtype + model AI (~150MB) untuk dayakan imlak?",
+  "dictation.modelStarting": "Model suara masih bermula",
+  "dictation.modelStartingBody": "Cuba lagi sebentar lagi.",
   "dictation.superwhisperReady": "Imlak Superwhisper Sedia",
   "dictation.voxtypeReady": "Imlak Voxtype Sedia",
   "display.restartFootForFontSize": "Mula semula Foot untuk menggunakan saiz fon terminal baharu",

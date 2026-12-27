@@ -157,6 +157,8 @@
   "dictation.hexReady": "Hex upplestur tilbúinn",
   "dictation.hint": "Haltu inni hægri Alt fyrir upplestur, eða skiptu með Alt + Space.",
   "dictation.installVoxtype": "Setja upp Voxtype + AI-líkan (~150MB) til að virkja upplestur?",
+  "dictation.modelStarting": "Raddlíkan enn að ræsast",
+  "dictation.modelStartingBody": "Reyndu aftur eftir smá stund.",
   "dictation.superwhisperReady": "Superwhisper upplestur tilbúinn",
   "dictation.voxtypeReady": "Voxtype upplestur tilbúinn",
   "display.restartFootForFontSize": "Endurræstu Foot til að nota nýju leturstærð terminalsins",

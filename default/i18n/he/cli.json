@@ -158,6 +158,8 @@
   "dictation.hexReady": "הכתבת Hex מוכנה",
   "dictation.hint": "החזק את Right Alt כדי להכתיב, או החלף מצב עם Alt + Space.",
   "dictation.installVoxtype": "להתקין את Voxtype + מודל AI (~150MB) כדי להפעיל הכתבה?",
+  "dictation.modelStarting": "מודל הקול עדיין מתחיל",
+  "dictation.modelStartingBody": "נסה שוב בעוד רגע.",
   "dictation.superwhisperReady": "הכתבת Superwhisper מוכנה",
   "dictation.voxtypeReady": "הכתבת Voxtype מוכנה",
   "display.restartFootForFontSize": "הפעילו מחדש את Foot כדי להחיל את גודל גופן המסוף החדש",

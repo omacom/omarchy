@@ -157,6 +157,8 @@
   "dictation.hexReady": "Hex ovozli kiritish tayyor",
   "dictation.hint": "Ovozli kiritish uchun Oʻng Alt ni bosib turing yoki Alt + Space bilan almashtiring.",
   "dictation.installVoxtype": "Ovozli kiritishni yoqish uchun Voxtype + AI modeli (~150MB) oʻrnatilsinmi?",
+  "dictation.modelStarting": "Ovozli model hali ishga tushmoqda",
+  "dictation.modelStartingBody": "Bir ozdan keyin qayta urinib koʻring.",
   "dictation.superwhisperReady": "Superwhisper ovozli kiritish tayyor",
   "dictation.voxtypeReady": "Voxtype ovozli kiritish tayyor",
   "display.restartFootForFontSize": "Yangi terminal shrift oʻlchamini qoʻllash uchun Foot ni qayta boshlang",
