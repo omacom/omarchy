@@ -469,4 +469,20 @@ const bgLoadCtx = { root: bgLoadRoot, ImagePickerModel: picker, Qt: { callLater(
 require('vm').runInNewContext(`${refreshHandler}; loadRows`, bgLoadCtx)
 bgLoadCtx.loadRows('/bg/first.png\n/bg/active.png', false)
 assertEqual(bgLoadRoot.initialBackgroundSelection, '/bg/first.png', 'cold background load records initial selection so a late current-background lookup can still jump')
+
+const cardAtFn = imagePickerQml.match(/function imageCardAt\(x, y\) \{[\s\S]*?\n  \}/)[0]
+const cardItems = [
+  { imageIndex: 0, relativeIndex: -1, selected: false, visible: true, x: 429, y: 21.5, width: 108, height: 432, z: 49 },
+  { imageIndex: 1, relativeIndex: 0, selected: true, visible: true, x: 507, y: 0, width: 768, height: 475, z: 100 },
+  { imageIndex: 2, relativeIndex: 1, selected: false, visible: true, x: 1245, y: 21.5, width: 108, height: 432, z: 49 },
+  { imageIndex: 3, relativeIndex: 2, selected: false, visible: true, x: 1323, y: 21.5, width: 108, height: 432, z: 48 },
+  { imageIndex: 4, relativeIndex: 3, selected: false, visible: false, x: 1245, y: 21.5, width: 108, height: 432, z: 200 }
+]
+const cardAtCtx = { imageCards: { count: cardItems.length, itemAt(i) { return cardItems[i] } } }
+require('vm').runInNewContext(cardAtFn, cardAtCtx)
+assertEqual(cardAtCtx.imageCardAt(1260, 200), cardItems[1], 'right-edge overlap resolves to the selected preview by z-order')
+assertEqual(cardAtCtx.imageCardAt(1340, 200), cardItems[2], 'right neighbor overlap resolves to the nearer slice by z-order')
+assertEqual(cardAtCtx.imageCardAt(520, 200), cardItems[1], 'left-edge overlap resolves to the selected preview by z-order')
+assertEqual(cardAtCtx.imageCardAt(450, 200), cardItems[0], 'visible left neighbor resolves to that slice')
+assertEqual(cardAtCtx.imageCardAt(10, 200), null, 'empty space outside carousel slices returns null')
 JS
