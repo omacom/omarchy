@@ -12,6 +12,7 @@ export XDG_CONFIG_HOME="$test_tmp/config"
 export XDG_STATE_HOME="$test_tmp/state"
 export XDG_RUNTIME_DIR="$test_tmp/runtime"
 export OMARCHY_PATH="$ROOT"
+export OMARCHY_SLEEP_CONFIG_DIR="$test_tmp/no-sleep-config"
 export PATH="$ROOT/bin:$PATH"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
 
@@ -96,6 +97,24 @@ for sentence in "show reboot" "show shutdown" "open reboot" "will it reboot now?
 done
 [[ $(intent "could you restore workspace") == "omarchy-ml-workspace restore" ]] || fail "a polite request still matches"
 [[ $(intent "show about system") == "omarchy-launch-about" ]] || fail "the About panel can be shown"
+for pair in \
+  "power off=omarchy-system shutdown" \
+  "sleep=omarchy-system suspend" \
+  "caffeine=omarchy-toggle-idle" \
+  "ocr=omarchy-capture-text"; do
+  [[ $(intent "${pair%%=*}") == "${pair#*=}" ]] || fail "a search term finds its row: ${pair%%=*}" "$(intent "${pair%%=*}")"
+done
+[[ $(intent "wallpaper") == "omarchy-shell shell summon omarchy.image-picker '{\"source\":\"backgrounds\"}'" ]] ||
+  fail "an alias finds the background picker" "$(intent "wallpaper")"
+[[ $(intent "shortcuts") == "omarchy-shell shell summon omarchy.menu '{\"mode\":\"keybindings\"}'" ]] ||
+  fail "a search term finds the keybindings row" "$(intent "shortcuts")"
+printf 'global\n' >"$test_tmp/region"
+dns=$(OMARCHY_REGION_FILE="$test_tmp/region" intent "cloudflare")
+[[ $dns == "omarchy-dns Cloudflare" ]] ||
+  fail "a bare name picks the matching action, not its installer" "$dns"
+installer=$(OMARCHY_REGION_FILE="$test_tmp/region" intent "install cloudflare")
+[[ $installer == *"omarchy-pkg-add-curated cloudflare-cli"* ]] ||
+  fail "asking to install picks the installer" "$installer"
 pass "intent launcher maps sentences onto commands that already exist"
 
 notify_dir="$test_tmp/notifications"
@@ -242,6 +261,25 @@ index_output=$(OMARCHY_ML_GPU=cpu "$ROOT/bin/omarchy-install-ml-pytorch" --print
   fail "pytorch names the cpu wheel index"
 pass "pytorch tells you which wheel index it will use"
 
+rocm_bin="$test_tmp/rocm-bin"
+mkdir -p "$rocm_bin"
+rocminfo_stub() {
+  printf '#!/bin/bash\ncat <<EOF\nMarketing Name: AMD Radeon Graphics\n gfx%d\nEOF\n' "$1" >"$rocm_bin/rocminfo"
+  chmod +x "$rocm_bin/rocminfo"
+}
+rocminfo_stub 1103
+if PATH="$rocm_bin:$PATH" "$ROOT/bin/omarchy-hw-amd-rocm"; then
+  fail "an unsupported AMD iGPU arch does not claim ROCm support"
+fi
+rocminfo_stub 1100
+PATH="$rocm_bin:$PATH" "$ROOT/bin/omarchy-hw-amd-rocm" ||
+  fail "a supported AMD arch claims ROCm support"
+rm "$rocm_bin/rocminfo"
+if PATH="$rocm_bin:$PATH" "$ROOT/bin/omarchy-hw-amd-rocm"; then
+  fail "no rocminfo means ROCm support is unproven"
+fi
+pass "rocm backends wait for a supported gfx arch"
+
 plan=$("$ROOT/bin/omarchy-install-ml-gpu" --print-plan nvidia)
 [[ $plan == *"cuda"* && $plan == *"nvidia-container-toolkit"* && $plan == *"check nvidia-smi"* ]] ||
   fail "nvidia install names the toolkit and the check" "$plan"
@@ -294,6 +332,12 @@ grep -q 'sudo systemctl daemon-reload' "$MODEL_SERVICE_CALLS" || fail "model lin
 grep -q 'sudo chown -R ollama:ollama' "$MODEL_SERVICE_CALLS" || fail "the service can write its model directory"
 [[ $(cat "$HOME/models/ollama/blobs/sha256-existing") == "saved model" ]] || fail "moving the service must preserve downloaded models"
 [[ -s $MODEL_SERVICE_STORE/blobs/sha256-existing ]] || fail "the original model store stays intact"
+[[ $(grep -c setfacl "$MODEL_SERVICE_CALLS") == 1 ]] ||
+  fail "only the model store itself gets an ACL entry, never its ancestors"
+grep -q "^BindPaths=.*:.*omarchy-models" "$MODEL_SERVICE_CALLS.dropin" ||
+  fail "the service reads the store through a neutral bind path"
+grep -q "^Environment=\"OLLAMA_MODELS=/var/lib/ollama/omarchy-models\"" "$MODEL_SERVICE_CALLS.dropin" ||
+  fail "the service is pointed at the bind mount, not the user's home"
 rm "$HOME/.ollama/models"
 ln -s "$test_tmp/existing-elsewhere" "$HOME/.ollama/models"
 : >"$MODEL_SERVICE_CALLS"
@@ -426,6 +470,24 @@ about=$("$ROOT/bin/omarchy-ml-intent" --print "about system")
   fail "a menu override replaces the shipped action" "$about"
 pass "menu overrides replace shipped actions"
 
+llama_bin="$test_tmp/llama-bin"
+mkdir -p "$llama_bin"
+dropped="$test_tmp/llama-dropped"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"%s"\n' "$dropped" >"$llama_bin/omarchy-pkg-drop"
+chmod +x "$llama_bin/omarchy-pkg-drop"
+record_dir="$XDG_STATE_HOME/omarchy/ml"
+mkdir -p "$record_dir"
+printf 'ggml-cuda\n' >"$record_dir/llamacpp-backend"
+PATH="$llama_bin:$PATH" "$ROOT/bin/omarchy-remove-ml-llamacpp" >/dev/null 2>&1 || true
+[[ $(<"$dropped") == $'llama-cpp\nggml-cuda' ]] ||
+  fail "uninstall drops only the backend its setup added" "$(<"$dropped")"
+[[ ! -e $record_dir/llamacpp-backend ]] || fail "uninstall clears the recorded backend"
+: >"$dropped"
+PATH="$llama_bin:$PATH" "$ROOT/bin/omarchy-remove-ml-llamacpp" >/dev/null 2>&1 || true
+[[ $(<"$dropped") == "llama-cpp" ]] ||
+  fail "a backend the setup never recorded is left in place" "$(<"$dropped")"
+pass "llama.cpp uninstall removes only what its setup installed"
+
 # The workspace restores counts and placement through the real production functions.
 python3 - "$ROOT" "$test_tmp" <<'PYTEST'
 import ast, json, os, pathlib, subprocess, sys
@@ -463,6 +525,44 @@ assert len([c for c in sent if c.startswith("hl.dsp.exec_cmd(")]) == 1, sent
 moves = [c for c in sent if c.startswith("hl.dsp.window.move(")]
 assert moves == ['hl.dsp.window.move({ workspace = "3", follow = false, window = "address:%s" })' % a for a in ("0x1", "0x2")], moves
 assert all("touch /tmp" not in str(c) for c in calls)
+
+# A window whose class differs only in case is still the saved window, so
+# restoring never launches a second one and waits for it in vain.
+calls.clear()
+rows.clear()
+rows.extend([{"class": "firefox", "address": "0x1", "workspace": {"id": 1}}])
+namespace["open_row"]({"workspace": 3, "apps": ["Firefox"]}, False)
+sent = [c[2] for c in calls if c[:2] == ["hyprctl", "dispatch"]]
+assert [c for c in sent if c.startswith("hl.dsp.window.move(")] == ['hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0x1" })'], sent
+assert not [c for c in sent if c.startswith("hl.dsp.exec_cmd(")], sent
+
+# The menu's own prompt terminal is collected before the workspace switch, so
+# a window on the destination taking focus cannot make the prompt count as
+# the saved terminal and get moved onto the workspace.
+calls.clear()
+rows.clear()
+rows.extend([
+  {"class": "org.omarchy.terminal", "floating": True, "focusHistoryID": 0, "address": "0x55", "workspace": {"id": 1}},
+  {"class": "firefox", "address": "0x1", "workspace": {"id": 1}},
+])
+def dialog_run(command, **kwargs):
+  assert not kwargs.get("shell"), "window classes must never become shell code"
+  calls.append(command)
+  if command[:2] == ["hyprctl", "clients"]:
+    return subprocess.CompletedProcess(command, 0, json.dumps(rows))
+  if command[:2] == ["hyprctl", "dispatch"] and command[2].startswith("hl.dsp.focus("):
+    for row in rows:
+      row["focusHistoryID"] = 0 if row.get("class") == "firefox" else 3
+  if command[:2] == ["hyprctl", "dispatch"] and command[2].startswith("hl.dsp.exec_cmd("):
+    rows.append({"class": "org.omarchy.terminal", "address": "0x66", "workspace": {"id": 7}})
+  return subprocess.CompletedProcess(command, 0, "ok")
+namespace["subprocess"].run = dialog_run
+namespace["open_row"]({"workspace": 3, "apps": ["org.omarchy.terminal", "firefox"]}, False, True)
+sent = [c[2] for c in calls if c[:2] == ["hyprctl", "dispatch"]]
+moves = [c for c in sent if c.startswith("hl.dsp.window.move(")]
+assert all("0x55" not in c for c in moves), moves
+assert 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0x1" })' in moves, moves
+assert 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0x66" })' in moves, moves
 print("ok - workspace save uses the active workspace and restores desktop launchers, counts, and placement safely")
 PYTEST
 

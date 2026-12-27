@@ -165,22 +165,30 @@ def restore(print_only):
     sys.exit(1)
   open_row(row, print_only)
 
+def window_class(client):
+  # Firefox reports "firefox" even when the layout was saved or edited as
+  # "Firefox", so compare classes without case.
+  return str(client.get("class") or client.get("initialClass") or "").lower()
+
 def open_row(row, print_only, dialog=False):
   workspace = str(row.get("workspace") or 1)
   if not re.fullmatch(r"[1-9][0-9]*", workspace):
     raise ValueError("The saved workspace must be a positive number")
-  if not run([["hyprctl", "dispatch", "workspace", workspace]], print_only):
-    sys.exit(1)
   failed = False
   # The menu's own name prompt is not one of the saved windows, at any point.
+  # Collect it before switching workspaces: afterwards an ordinary window on
+  # the destination holds focusHistoryID 0, and the prompt could be mistaken
+  # for the saved terminal and moved onto the workspace.
   prompts = {client.get("address") for client in clients() if dialog and client.get("focusHistoryID") == 0
     and client.get("floating") and client.get("class") == "org.omarchy.terminal"} if not print_only else set()
+  if not run([["hyprctl", "dispatch", "workspace", workspace]], print_only):
+    sys.exit(1)
   available = [client for client in clients() if client.get("address") not in prompts] if not print_only else []
   used = set()
   for app in row.get("apps") or []:
     if not isinstance(app, str):
       continue
-    matches = [client for client in available if (client.get("class") or client.get("initialClass")) == app
+    matches = [client for client in available if window_class(client) == app.lower()
       and re.fullmatch(r"0x[0-9a-fA-F]+", str(client.get("address") or "")) and client["address"] not in used]
     if matches:
       # A window already there beats one that would have to be moved in.
@@ -204,7 +212,7 @@ def open_row(row, print_only, dialog=False):
     for attempt in range(100):
       available = [client for client in clients() if client.get("address") not in prompts]
       new = [client for client in available if client.get("address") not in before
-        and (client.get("class") or client.get("initialClass")) == app
+        and window_class(client) == app.lower()
         and re.fullmatch(r"0x[0-9a-fA-F]+", str(client.get("address") or ""))]
       if new:
         used.add(new[0]["address"])

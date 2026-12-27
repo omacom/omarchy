@@ -16,7 +16,7 @@ torch_index() {
   if [[ -z $gpu ]]; then
     if omarchy-cmd-present nvidia-smi; then
       gpu=nvidia
-    elif omarchy-cmd-present rocminfo || omarchy-cmd-present rocm-smi; then
+    elif omarchy-hw-amd-rocm; then
       gpu=rocm
     else
       gpu=cpu

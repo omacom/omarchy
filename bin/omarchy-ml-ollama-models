@@ -71,24 +71,27 @@ if id ollama >/dev/null 2>&1; then
   # Hand over only Ollama's folders; other files in the store stay the user's.
   sudo mkdir -p "$target/blobs" "$target/manifests"
   sudo chown -R ollama:ollama "$target/blobs" "$target/manifests"
+  # The service reaches the store through a bind mount at a neutral path (see
+  # the drop-in below), so only the store itself needs an entry for the
+  # service account. setfacl recalculates the ACL mask, which would restore
+  # effective access for named groups that a chmod had masked off, so never
+  # touch the store's ancestors such as ~/Private.
   sudo setfacl -m u:ollama:rwx "$target"
-  ancestor=$(dirname "$target")
-  while [[ $ancestor != "/" && $ancestor != "." ]]; do
-    sudo setfacl -m u:ollama:x "$ancestor"
-    ancestor=$(dirname "$ancestor")
-  done
 fi
 sudo mkdir -p /etc/systemd/system/ollama.service.d
 dropin_stage=$(sudo mktemp /etc/systemd/system/ollama.service.d/omarchy-models.XXXXXX)
 python3 - "$target" <<'PY' | sudo tee "$dropin_stage" >/dev/null
 import json, sys
 path = sys.argv[1].replace("%", "%%")
+# Bind the store at a neutral path instead of granting the service account
+# traversal through the user's home, so no ancestor ACLs are ever needed.
+remap = "/var/lib/ollama/omarchy-models".replace("%", "%%")
 print("[Unit]")
 print("RequiresMountsFor=" + json.dumps(path, ensure_ascii=False))
 print("[Service]")
-print("Environment=" + json.dumps("OLLAMA_MODELS=" + path, ensure_ascii=False))
+print("Environment=" + json.dumps("OLLAMA_MODELS=" + remap, ensure_ascii=False))
 print("ProtectHome=tmpfs")
-print("BindPaths=" + json.dumps(path, ensure_ascii=False))
+print("BindPaths=" + json.dumps(path + ":" + remap, ensure_ascii=False))
 PY
 sudo chmod 644 "$dropin_stage"
 sudo mv -f "$dropin_stage" /etc/systemd/system/ollama.service.d/omarchy-models.conf

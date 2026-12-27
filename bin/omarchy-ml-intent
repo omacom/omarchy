@@ -80,7 +80,7 @@ def word_list(value):
 
 def words(text):
   # Unlike tokens(), keeps "on" and "off": they are whole menu labels.
-  return set(re.findall(r"[a-z0-9]+", text.lower())) - {"the", "a", "an", "my", "me", "please"} - FILLER
+  return set(re.findall(r"[a-z0-9]+", text.lower())) - {"the", "a", "an", "my", "me", "please", "this"} - FILLER
 
 def menu_actions():
   root = os.environ.get("OMARCHY_PATH", "")
@@ -106,8 +106,12 @@ def menu_actions():
   actions = []
   for key in order:
     value = merged[key]
+    # Every name a person might type for this row: the label itself plus each
+    # alias and search term, which docs/menu.md calls "the everyday word a
+    # person would type instead of the label".
+    phrases = [value.get("label") or key] + word_list(value.get("aliases")) + word_list(value.get("searchTerms"))
     actions.append((key, value.get("label") or key, value["action"], value.get("when") or "", value.get("disabled") or "",
-      " ".join(word_list(value.get("searchTerms")) + word_list(value.get("aliases")))))
+      " ".join(word_list(value.get("searchTerms")) + word_list(value.get("aliases"))), phrases))
   return actions
 
 def tokens(text):
@@ -177,8 +181,10 @@ def best_action(query):
   refusing = negated(query)
   names = app_name(wanted)
   said = words(query)
+  # "install cloudflare" asks for the installer; a bare "cloudflare" does not.
+  wants_install = bool({"install", "installer", "installing", "setup", "add", "get", "download"} & set(wanted))
   ranked = []
-  for key, label, action, when, disabled, terms in menu_actions():
+  for key, label, action, when, disabled, terms, phrases in menu_actions():
     hay = set(tokens(label + " " + key.replace(".", " ") + " " + terms))
     if removing:
       # Removal is destructive, so the whole app name or package name has to match.
@@ -187,9 +193,10 @@ def best_action(query):
       if not VERBS & hay or not names or names not in spellings:
         continue
     else:
-      # These run at once, so the request has to say the row's whole label and
-      # nothing the row does not know. A loose match is worse than none.
-      named = words(label)
+      # These run at once, so the request has to say one of the row's whole
+      # names, its label or an alias, and nothing the row does not know. A
+      # loose match is worse than none.
+      matched = next((phrase for phrase in (words(text) for text in phrases) if phrase and phrase <= said), None)
       # Looking at a power row must not run it, so only "run" may lead into one.
       verbs = {"run"}
       spare = set()
@@ -198,17 +205,20 @@ def best_action(query):
         spare = FILLER
       # Power rows forgive no other word: "will it reboot now?" is a question.
       extra = set(wanted) - hay - verbs - spare
-      if key.startswith("remove.") or not named or not named <= said or extra:
+      if key.startswith("remove.") or matched is None or extra:
         continue
       if key.startswith("trigger.share.") and "share" not in said:
         continue
       # "do not silence notifications" must not silence them.
-      if refusing and "not" not in named:
+      if refusing and "not" not in matched:
         continue
+    # A request that asks for an install outranks the rest only when it says
+    # so; otherwise installers wait behind the rows that do what was asked.
+    install_rank = 0 if key.startswith("install.") == wants_install else 1
     # The fuller label wins, then the row closest to the top of the menu.
-    ranked.append(((-len(words(label)), key.count("."), len(ranked)), action, when, disabled))
+    ranked.append((install_rank, -len(words(label)), key.count("."), len(ranked), action, when, disabled))
   ranked.sort()
-  for _, action, when, disabled in ranked:
+  for _, _, _, _, action, when, disabled in ranked:
     if when and not shell_ok(when):
       continue
     if disabled and shell_ok(disabled):

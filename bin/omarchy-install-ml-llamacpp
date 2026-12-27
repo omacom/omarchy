@@ -7,11 +7,18 @@ set -euo pipefail
 
 packages=(llama-cpp)
 if omarchy-cmd-present nvidia-smi; then
-  packages+=(ggml-cuda)
-elif omarchy-cmd-present rocminfo || omarchy-cmd-present rocm-smi; then
-  packages+=(ggml-hip)
+  backend=ggml-cuda
+elif omarchy-hw-amd-rocm; then
+  backend=ggml-hip
 else
-  packages+=(ggml-vulkan)
+  backend=ggml-vulkan
+fi
+packages+=("$backend")
+# Remember the backend only when this setup installed it, so the uninstall
+# never removes a library the user already had for a local build.
+if omarchy-pkg-missing "$backend"; then
+  mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/ml"
+  printf '%s\n' "$backend" >"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/ml/llamacpp-backend"
 fi
 omarchy-pkg-add "${packages[@]}"
 
@@ -31,4 +38,4 @@ install -Dm644 "$unit" "$dest"
 systemctl --user daemon-reload
 systemctl --user enable --now omarchy-ml-chat.service || true
 
-echo "Super + Ctrl + Q opens the local chat."
+echo "Super + Shift + L opens the local chat."
