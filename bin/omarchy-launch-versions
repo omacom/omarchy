@@ -9,21 +9,47 @@
 # override of a packaged app, like Omarchy's own for foot, still shows the
 # version of the package it launches.
 
-dirs=("${XDG_DATA_HOME:-$HOME/.local/share}/applications")
+strip_trailing_slashes() {
+  local path="$1"
+  while [[ $path == */ && $path != / ]]; do
+    path="${path%/}"
+  done
+  printf '%s\n' "$path"
+}
+
+data_home=$(strip_trailing_slashes "${XDG_DATA_HOME:-$HOME/.local/share}")
+if [[ $data_home == / ]]; then
+  dirs=("/applications")
+else
+  dirs=("$data_home/applications")
+fi
+
 IFS=":" read -ra data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 for dir in "${data_dirs[@]}"; do
-  dirs+=("$dir/applications")
+  [[ -n $dir ]] || continue
+  dir=$(strip_trailing_slashes "$dir")
+  if [[ $dir == / ]]; then
+    dirs+=("/applications")
+  else
+    dirs+=("$dir/applications")
+  fi
 done
 
 declare -A file_ids seen_ids
 files=()
 for dir in "${dirs[@]}"; do
   [[ -d $dir ]] || continue
+  real_dir=$(cd -P -- "$dir" 2>/dev/null && pwd)
   while IFS= read -r -d "" file; do
-    id="${file#"$dir"/}"
-    id="${id%.desktop}"
+    rel="${file#"$dir"/}"
+    id="${rel%.desktop}"
     id="${id//\//-}"
-    file_ids[$file]="$id"
+    [[ -n $id ]] || continue
+    [[ -n ${file_ids[$file]-} ]] || file_ids[$file]="$id"
+    if [[ -n $real_dir && $real_dir != "$dir" ]]; then
+      real_file="$real_dir/$rel"
+      [[ -n ${file_ids[$real_file]-} ]] || file_ids[$real_file]="$id"
+    fi
     files+=("$file")
   done < <(find -L "$dir" -name "*.desktop" -print0 2>/dev/null | sort -z)
 done
@@ -35,7 +61,8 @@ LC_ALL=C pacman -Qo "${files[@]}" 2>/dev/null | while IFS= read -r line; do
   file="${BASH_REMATCH[1]}"
   version="${BASH_REMATCH[2]#*:}"
   version="${version%-*}"
-  id="${file_ids[$file]}"
+  id="${file_ids[$file]-}"
+  [[ -n $id ]] || continue
   [[ -n ${seen_ids[$id]-} ]] && continue
   seen_ids[$id]=1
   printf '%s\t%s\n' "$id" "$version"
