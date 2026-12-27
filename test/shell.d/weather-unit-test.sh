@@ -71,7 +71,7 @@ assertEqual(
   'LC_ALL=en_US.UTF-8 overrides LC_MEASUREMENT when no country is known'
 )
 
-// 5. Fallback to wttr.in full country name when geo.omarchy.org failed, and explicit user overrides.
+// 5. Fall back to wttr.in full country name when geo.omarchy.org failed, and explicit user overrides.
 assertEqual(weather.shouldUseImperial('', 'en_US', 'Netherlands'), false, 'wttr.in full country name overrides en_US when geo.omarchy.org failed')
 assertEqual(weather.shouldUseImperial('', 'nl_NL', 'United States of America'), true, 'wttr.in US country name overrides nl_NL')
 assertEqual(weather.shouldUseImperial('metric', 'en_US', 'US'), false, 'explicit metric unit overrides country and locale')

@@ -1,4 +1,4 @@
-# Setup user theme folder and seed the default only when no theme exists yet.
+# Set up user theme folder and seed the default only when no theme exists yet.
 mkdir -p ~/.config/omarchy/themes
 
 # A theme made for this computer comes first, then the one the region names (docs/regions.md).

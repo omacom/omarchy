@@ -45,7 +45,7 @@
     "label": "Hibernate"
   },
   "system.logout": {
-    "label": "Logout"
+    "label": "Log Out"
   },
   "system.reboot": {
     "label": "Reboot"
@@ -59,7 +59,7 @@
     "description": "Hyprland alone, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system tiny off"
   },
   "system.shutdown": {
-    "label": "Shutdown"
+    "label": "Shut Down"
   },
   "system.snapshots": {
     "label": "Snapshots"

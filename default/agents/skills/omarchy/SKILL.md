@@ -166,7 +166,7 @@ Run `omarchy --help` for the full list. The most common groups:
 | `omarchy setup` | Interactive setup wizards | `omarchy setup hostname` |
 | `omarchy security` | Passwords, login, sudo, remote access, and Secure Boot | `omarchy security fingerprint` |
 | `omarchy agent` | Coding agents, accounts, local models | `omarchy agent account list` |
-| `omarchy reminder` | Desktop notification reminders | `omarchy reminder 15 "Pickup Jack"` |
+| `omarchy reminder` | Desktop notification reminders | `omarchy reminder 15 "Pick up Jack"` |
 | `omarchy update` / `snapshot` | System updates and snapshots | `omarchy update` |
 
 ## Configuration Locations
@@ -265,7 +265,7 @@ omarchy update                  # Full system update
 omarchy version                 # Show Omarchy version
 omarchy-debug --no-sudo --print # Debug info (ALWAYS use these flags)
 omarchy system lock             # Lock screen
-omarchy system shutdown         # Shutdown
+omarchy system shutdown         # Shut down
 omarchy system reboot           # Reboot
 omarchy system logout           # Log out
 omarchy system firmware         # Reboot into the BIOS/UEFI setup
@@ -317,7 +317,7 @@ When user requests system changes:
 When the user asks to set a reminder, use `omarchy reminder <minutes> [message]` directly. Convert natural language durations to minutes and title-case short reminder labels when appropriate.
 
 ```bash
-omarchy reminder 15 "Pickup Jack"
+omarchy reminder 15 "Pick up Jack"
 omarchy reminder 60 "Check laundry"
 omarchy reminder show
 omarchy reminder clear
@@ -348,7 +348,7 @@ This skill intentionally does not cover Omarchy source development. Do not use t
 - "Add a Danish keyboard layout" -> `kb_layout = "us,dk"` in `~/.config/hypr/input.lua` (or `omarchy setup keyboard`)
 - "Set an environment variable for all apps" -> A file in `~/.config/uwsm/env.d/`, applied at next login
 - "Make text bigger everywhere" -> `omarchy display text size <9-20>`
-- "Set a reminder to pickup jack in 15 minutes" -> `omarchy reminder 15 "Pickup Jack"`
+- "Set a reminder to pick up jack in 15 minutes" -> `omarchy reminder 15 "Pick up Jack"`
 - "Show my reminders" -> `omarchy reminder show`
 - "Clear all reminders" -> `omarchy reminder clear`
 - "Customize the catppuccin theme colors" -> Overlay: put an edited `colors.toml` in `~/.config/omarchy/themes/catppuccin/`, then re-apply the theme (see `theming.md`)
