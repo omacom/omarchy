@@ -189,13 +189,15 @@ pass "icons set skips redraw after a failed selection write"
 
 (
   export HOME="$test_tmp/failed-write"
+  current="$HOME/.local/state/omarchy/current"
+  mkdir -p "$current"
+  echo arcade >"$current/icons.name"
   trap '' XFSZ
   ulimit -f 0 || exit 1
   if bash "$ROOT/bin/omarchy-icons-set" Original 2>/dev/null; then exit 1; fi
-  current="$HOME/.local/state/omarchy/current"
-  [[ -d $current && -z $(find "$current" -name '.icons.name.*' -print -quit) ]]
-) || fail "icons set removes the temporary selection after a write error"
-pass "icons set removes the temporary selection after a write error"
+  [[ $(<"$current/icons.name") == "arcade" && -z $(find "$current" -name '.icons.name.*' -print -quit) ]]
+) || fail "a failed write keeps the saved icon set and removes the temporary file"
+pass "a failed write keeps the saved icon set and removes the temporary file"
 
 # A theme's own icons stand in for the whole set, which stays picked.
 mkdir "$state/theme/icons"
