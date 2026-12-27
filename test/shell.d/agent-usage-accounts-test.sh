@@ -174,6 +174,12 @@ expect("resolving the OAuth profile retains limits fetched with the same token",
 PROFILES["token-premium"] = ("u-premium", "premium@example.com", "default_claude_max_20x")
 record = claude({"/api/oauth/usage": 429})
 expect("forcing refresh updates the tier without a new access token", record["tierLabel"], "Max 20x", record)
+
+os.utime(cache_root() / "claude-profiles" / f"{sha256(b'token-premium').hexdigest()}.json", (future, future))
+PROFILES["token-premium"] = ("u-premium", "new@example.com", "default_claude_max_5x")
+with FakeHttp({"/api/oauth/profile": oauth_profile, "/api/oauth/usage": per_token}):
+  record = collect("claude")
+expect("a future-dated profile is refreshed after a clock rollback", [record.get("accountName"), record["tierLabel"]], ["new@example.com", "Max 5x"], record)
 PY
 
 # -------------------------------------------------------------------- codex

@@ -336,7 +336,7 @@ def claude_oauth_profile(login: dict[str, Any], *, force: bool = False, fetch: b
     return saved
   if saved and not force:
     try:
-      if time.time() - cache.stat().st_mtime < 900:
+      if 0 <= time.time() - cache.stat().st_mtime < 900:
         return saved
     except OSError:
       pass
