@@ -104,33 +104,48 @@ assert(!power.isLowS0ix({ sleep_mode: 'deep', sleep_s0ix: '0%' }), 'power ignore
 
 assertDeepEqual(
   power.moveFocus('profile', 1, 0, -1, true, false, 3),
-  { focusRow: 'limit', profileIndex: 1 },
+  { focusRow: 'limit', profileIndex: 1, chargeTypeIndex: 0 },
   'power moves keyboard focus up from profile row to charge limit toggle'
 )
 assertDeepEqual(
   power.moveFocus('profile', 1, 0, -1, true, true, 3),
-  { focusRow: 'topup', profileIndex: 1 },
+  { focusRow: 'topup', profileIndex: 1, chargeTypeIndex: 0 },
   'power moves keyboard focus up from profile row to top-up button when visible'
 )
 assertDeepEqual(
   power.moveFocus('topup', 1, 0, -1, true, true, 3),
-  { focusRow: 'limit', profileIndex: 1 },
+  { focusRow: 'limit', profileIndex: 1, chargeTypeIndex: 0 },
   'power moves keyboard focus up from top-up button to charge limit toggle'
 )
 assertDeepEqual(
   power.moveFocus('limit', 1, 0, 1, true, true, 3),
-  { focusRow: 'topup', profileIndex: 1 },
+  { focusRow: 'topup', profileIndex: 1, chargeTypeIndex: 0 },
   'power moves keyboard focus down from charge limit toggle to top-up button'
 )
 assertDeepEqual(
   power.moveFocus('limit', 1, 1, 0, true, false, 3),
-  { focusRow: 'limit', profileIndex: 1 },
+  { focusRow: 'limit', profileIndex: 1, chargeTypeIndex: 0 },
   'power leaves profile index untouched on sideways key while on charge limit toggle'
 )
 assertDeepEqual(
   power.moveFocus('profile', 0, 0, 1, false, false, 3),
-  { focusRow: 'profile', profileIndex: 1 },
+  { focusRow: 'profile', profileIndex: 1, chargeTypeIndex: 0 },
   'power keeps profile-row vertical movement when charge limit is unsupported'
+)
+assertDeepEqual(
+  power.moveFocus('profile', 1, 0, -1, true, false, 3, true, 0, 3),
+  { focusRow: 'chargeType', profileIndex: 1, chargeTypeIndex: 0 },
+  'power moves keyboard focus up from profile row to charge mode row when supported'
+)
+assertDeepEqual(
+  power.moveFocus('chargeType', 1, 1, 0, true, false, 3, true, 0, 3),
+  { focusRow: 'chargeType', profileIndex: 1, chargeTypeIndex: 1 },
+  'power moves keyboard focus sideways across charge mode buttons'
+)
+assertDeepEqual(
+  power.moveFocus('chargeType', 1, 0, -1, true, false, 3, true, 1, 3),
+  { focusRow: 'limit', profileIndex: 1, chargeTypeIndex: 1 },
+  'power moves keyboard focus up from charge mode row to charge limit toggle'
 )
 const hour = 3600
 const now = 500 * hour + 120

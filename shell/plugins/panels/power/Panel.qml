@@ -17,6 +17,7 @@ Panel {
   property var profiles: []
   property string activeProfile: ""
   property int profileIndex: 0
+  property int chargeTypeIndex: 0
   property string activeChargeLimit: ""
   property string activeChargeType: ""
   property string focusRow: "profile"
@@ -65,10 +66,14 @@ Panel {
       dy,
       chargeLimitSupported,
       showTopUpButton,
-      profiles.length
+      profiles.length,
+      chargeTypeSupported,
+      chargeTypeIndex,
+      chargeTypeInfo.modes.length
     )
     focusRow = next.focusRow
     profileIndex = next.profileIndex
+    chargeTypeIndex = next.chargeTypeIndex
   }
 
   function activateCursor() {
@@ -78,6 +83,13 @@ Panel {
     }
     if (focusRow === "topup" && showTopUpButton) {
       toggleTopUpOnce()
+      return
+    }
+    if (focusRow === "chargeType" && chargeTypeSupported) {
+      var modes = chargeTypeInfo.modes
+      if (chargeTypeIndex >= 0 && chargeTypeIndex < modes.length) {
+        setChargeType(modes[chargeTypeIndex])
+      }
       return
     }
     if (profileIndex < 0 || profileIndex >= profiles.length) return
@@ -263,10 +275,19 @@ Panel {
     if (!chargeTypeProc.running) {
       activeChargeType = Model.parseChargeTypes(next).active
     }
-    if (next.limit_supported !== "1" && focusRow !== "profile") {
+    if (next.limit_supported !== "1" && (focusRow === "limit" || focusRow === "topup")) {
       focusRow = "profile"
     } else if (focusRow === "topup" && !chargeLimitEnabled) {
       focusRow = "limit"
+    }
+    if (!chargeTypeSupported && focusRow === "chargeType") {
+      focusRow = "profile"
+    }
+    if (!cursorActive) {
+      var ctIdx = chargeTypeInfo.modes.indexOf(activeChargeType)
+      chargeTypeIndex = ctIdx >= 0 ? ctIdx : 0
+    } else {
+      chargeTypeIndex = Model.clampIndex(chargeTypeIndex, chargeTypeInfo.modes.length)
     }
   }
 
@@ -354,6 +375,8 @@ Panel {
       refresh()
       var idx = profiles.indexOf(activeProfile)
       profileIndex = idx >= 0 ? idx : 0
+      var ctIdx = chargeTypeInfo.modes.indexOf(activeChargeType)
+      chargeTypeIndex = ctIdx >= 0 ? ctIdx : 0
       focusRow = "profile"
       cursorActive = false
     }
@@ -1067,6 +1090,7 @@ Panel {
               model: root.chargeTypeInfo.modes
               Button {
                 required property var modelData
+                required property int index
                 width: chargeTypeRow.cellWidth
                 text: Model.chargeTypeLabel(modelData, Commons.I18n.t)
                 fontSize: Style.font.bodySmall
@@ -1076,7 +1100,15 @@ Panel {
                 verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
                 bordered: true
                 active: !root.chargeTypeConflict && root.activeChargeType === modelData
+                hasCursor: root.cursorActive && root.focusRow === "chargeType" && root.chargeTypeIndex === index
                 onClicked: root.setChargeType(modelData)
+                onHovered: function(h) {
+                  if (h) {
+                    root.cursorActive = true
+                    root.focusRow = "chargeType"
+                    root.chargeTypeIndex = index
+                  }
+                }
               }
             }
           }

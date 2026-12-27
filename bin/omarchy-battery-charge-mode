@@ -74,7 +74,7 @@ case "$action" in
       exit 0
     fi
 
-    if raw=$(<"$charge_types_file") 2>/dev/null; then
+    if raw=$(cat "$charge_types_file" 2>/dev/null); then
       active=""
       modes=()
       for token in $raw; do
@@ -109,10 +109,23 @@ case "$action" in
       exit 1
     fi
 
+    # On laptops where UPower uses Long_Life without a numeric threshold file
+    # (e.g. IdeaPads), sync UPower's ChargeThresholdEnabled state so switching
+    # away from Long_Life (such as to Fast) does not leave the charge limit
+    # enabled or restored on boot.
+    battery_dir=${charge_types_file%/*}
+    if [[ ! -e $battery_dir/charge_control_end_threshold && $target_mode != "Long_Life" ]] && command -v omarchy-battery-limit >/dev/null 2>&1; then
+      omarchy-battery-limit off >/dev/null 2>&1 || true
+    fi
+
     if [[ -w $charge_types_file ]]; then
       printf '%s\n' "$target_mode" >"$charge_types_file"
     else
-      printf '%s\n' "$target_mode" | OMARCHY_SUDO_REASON="Change battery charge mode" omarchy-sudo-prompt /usr/bin/tee "$charge_types_file" >/dev/null
+      printf '%s\n' "$target_mode" | OMARCHY_SUDO_REASON="$(omarchy-i18n battery.chargeModeReason)" omarchy-sudo-prompt /usr/bin/tee "$charge_types_file" >/dev/null
+    fi
+
+    if [[ ! -e $battery_dir/charge_control_end_threshold && $target_mode == "Long_Life" ]] && command -v omarchy-battery-limit >/dev/null 2>&1; then
+      omarchy-battery-limit on >/dev/null 2>&1 || true
     fi
     notify_shell
     ;;

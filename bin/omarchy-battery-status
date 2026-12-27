@@ -298,7 +298,7 @@ if [[ $shell_output == "true" ]]; then
   # EINVAL and spam the kernel log on every UPower poll.
   charge_types_file="$battery_path/charge_types"
   if [[ -e $charge_types_file ]]; then
-    if charge_types_raw=$(<"$charge_types_file") 2>/dev/null; then
+    if charge_types_raw=$(cat "$charge_types_file" 2>/dev/null); then
       charge_type_active=""
       charge_types_list=()
       for token in $charge_types_raw; do

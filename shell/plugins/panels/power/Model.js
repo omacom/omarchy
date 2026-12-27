@@ -200,28 +200,34 @@ function formatStandbyRemaining(batteryInfo, tr, fmt) {
   return t("power.durationDaysHours", "%1d %2h").replace("%1", f(days)).replace("%2", f(remHours))
 }
 
-function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCount) {
+function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCount, hasChargeType, chargeTypeIndex, chargeTypeCount) {
   var rows = []
   if (hasLimit) rows.push("limit")
   if (hasLimit && hasTopUp) rows.push("topup")
+  if (hasChargeType) rows.push("chargeType")
   rows.push("profile")
 
   var rowIdx = rows.indexOf(focusRow)
   if (rowIdx < 0) rowIdx = rows.length - 1
   var pIdx = clampIndex(profileIndex, profileCount)
+  var ctIdx = clampIndex(chargeTypeIndex || 0, chargeTypeCount || 0)
 
   if (dy !== 0) {
     if (rows.length > 1) {
       rowIdx = clampIndex(rowIdx + (dy > 0 ? 1 : -1), rows.length)
-      return { focusRow: rows[rowIdx], profileIndex: pIdx }
+      return { focusRow: rows[rowIdx], profileIndex: pIdx, chargeTypeIndex: ctIdx }
     }
-    return { focusRow: "profile", profileIndex: clampIndex(pIdx + dy, profileCount) }
+    return { focusRow: "profile", profileIndex: clampIndex(pIdx + dy, profileCount), chargeTypeIndex: ctIdx }
   }
 
-  if (dx !== 0 && rows[rowIdx] === "profile") {
-    pIdx = clampIndex(pIdx + dx, profileCount)
+  if (dx !== 0) {
+    if (rows[rowIdx] === "profile") {
+      pIdx = clampIndex(pIdx + dx, profileCount)
+    } else if (rows[rowIdx] === "chargeType") {
+      ctIdx = clampIndex(ctIdx + dx, chargeTypeCount || 0)
+    }
   }
-  return { focusRow: rows[rowIdx], profileIndex: pIdx }
+  return { focusRow: rows[rowIdx], profileIndex: pIdx, chargeTypeIndex: ctIdx }
 }
 
 // The last 24 hours, oldest first, from the battery service's hourly
