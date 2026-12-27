@@ -239,12 +239,15 @@ class Confirmation:
     loss = consequence(label, question)
     if loss is None and not self.requested:
       return False
+    asked = (question() if callable(question) else question) if self.requested and not action and bare(label) else None
     label = " ".join((action or label).split())[:180] or "this control"
     loss = loss or "This may commit a change you cannot undo."
     if not self.requested:
       raise ComputerError(f'"{label}" needs your confirmation. {loss} Ask the person first, then use --confirm '
                           "to show them the action on their desktop", confirmation_required=True,
                           **({"purchase": True} if loss == SPENDS else {}))
+    if asked := " ".join((asked or "").split())[:300]:  # OK alone does not say to what
+      label = f"{asked} {label}"
     purchase = {}
     if order is not None and (about or loss == SPENDS):
       if not (about := " ".join((about or "").split())[:300]):

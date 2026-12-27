@@ -161,13 +161,13 @@ def _new_tab(conn: Connection) -> dict:
   return next(t for t in pages(conn) if t["targetId"] == created)
 
 
-def _opened(conn: Connection, before: set, waited: bool = False) -> list:
-  """Tabs opened since before, as the agent is told of them: never made current, which only tab does."""
+def _opened(conn: Connection, before: set, opener: str, waited: bool = False) -> list:
+  """Tabs opened since before, and whether by the tab opener, as the agent is told of them: never made current, which only tab does."""
   opened = [t for t in pages(conn) if t["targetId"] not in before]
   if (not opened and not waited) or any(t["url"] in ("", "about:blank") for t in opened):
     conn.pump(0.1)  # Chromium can expose the tab before it commits its first URL.
     opened = [t for t in pages(conn) if t["targetId"] not in before]
-  return [{**{k: t[k] for k in ("n", "title", "url")}, **({"from_page": True} if t.get("openerId") else {})} for t in opened]
+  return [{**{k: t[k] for k in ("n", "title", "url")}, **({"from_page": True} if t.get("openerId") == opener else {})} for t in opened]
 
 
 class Tab:
@@ -528,7 +528,7 @@ def _noted(tab: Tab, result: dict, before: set, reported: bool, filled: bool = F
   """What else the action did: tabs it opened, a file its page asked for, which the browser holds rather than
   shows (the helper keeps the ask until a command looks, so a late one is told by the next), and without a change
   report, a dialog it left open."""
-  if opened := _opened(tab.conn, before, waited=filled or reported and not result["changes"].get("closed")):
+  if opened := _opened(tab.conn, before, tab.target["targetId"], waited=filled or reported and not result["changes"].get("closed")):
     result["opened"] = opened
   if tab.conn.call("omarchy.asked", {"sessionId": tab.session})["asked"]:
     result["asked"] = "The page asked for a file to upload, which is the person's to choose: ask them"
@@ -753,9 +753,9 @@ def _committing(tab: Tab, n: int) -> tuple:
   return tab.js(f"window.__omarchy.commitment({n})"), tab.js("window.__omarchy.order()"), _standing(tab)
 
 
-def _standing(tab: Tab) -> collections.Counter:
-  """The page's lines and how many there are of each, as of a quantity, without the time a countdown has left."""
-  return collections.Counter(CLOCK.sub("", line) if COUNTDOWN.search(line) else line for line in tab.js("window.__omarchy.lines()"))
+def _standing(tab: Tab) -> list:
+  """The page's lines, without the time a countdown has left."""
+  return [CLOCK.sub("", line) if COUNTDOWN.search(line) else line for line in tab.js("window.__omarchy.lines()")]
 
 
 # What a checkout says of a card until it is filled in.
@@ -769,11 +769,12 @@ TERMS = re.compile(r"[$\u20ac\u00a3\u00a5\u20b9]\s?\d|\d\s?(?:[\u20ac\u00a3]|(?:
 
 def _same_order(before: tuple, now: tuple, filled: bool = False) -> bool:
   """Whether an order still stands as the person approved it. A line that is new since, such as a chat's greeting, is no
-  change to it unless it tells of money or terms, but one that is gone may be the product or the address. With filled, the
-  card was filled in meanwhile."""
+  change to it unless it tells of money or terms, but one that is gone may be the product or the address, and
+  one that moved may be the address of something else. With filled, the card was filled in meanwhile."""
   told = lambda target: target and {k: v for k, v in target.items() if k not in ("text", "question")}
-  return told(before[0]) == told(now[0]) and before[1] == now[1] and not any(map(TERMS.search, now[2] - before[2])) and not [
-    line for line in before[2] - now[2] if not (filled and ON_CARD.search(line))]
+  new, rest = collections.Counter(now[2]) - collections.Counter(before[2]), iter(now[2])
+  return told(before[0]) == told(now[0]) and before[1] == now[1] and not any(map(TERMS.search, new)) and all(
+    line in rest for line in before[2] if not (filled and ON_CARD.search(line)))  # each after the one before it
 
 
 # A site's check that nobody but a person is there. Saying so for them would be untrue.
@@ -839,11 +840,11 @@ def _buy(tab: Tab, n: int, confirmation, ready, about: str) -> dict:
     aim, what, label = _ready(tab, n)
     if not _same_order(approved, _committing(tab, n), filled=payment.pays):
       raise ComputerError("The page changed the action, its total or the order, so nothing was pressed. List its controls again")
-    _pressable(tab, aim, label)
-  except BaseException:
-    payment.undo()
+    return _click_ready(tab, aim, what, label)
+  except BaseException as error:
+    if not getattr(error, "pressed", False):
+      payment.undo()
     raise
-  return _click_ready(tab, aim, what, label)
 
 
 def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
@@ -862,8 +863,9 @@ def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
       tab.input("Input.dispatchMouseEvent", {"type": kind, "x": aim["x"], "y": aim["y"], "button": "left", "clickCount": 1})
   except Interrupted:
     pass  # a dialog opened: the report says so
-  except ComputerError:
+  except ComputerError as error:
     if not _gone(tab):
+      error.pressed = kind == "mouseReleased"  # it may have gone through all the same
       raise  # else the press closed the tab before its release, as a popup closing on mousedown does
   return what
 
@@ -1613,6 +1615,9 @@ def _run(verb: str, a):
       raise
     if watch:
       result["changes"] = watch.report()
+      # A page may check a form at every letter: only what sends one can be kept from it.
+      if not (verb == "press" and (text is None or a.enter) or verb == "key" and any(_key(c)["key"] in ("Enter", " ") for c in a.combos)):
+        result["changes"].pop("refused", None)
     return _noted(tab, result, before, report, text is not None and not a.enter if verb == "press" else False), a.json
   if verb == "scroll":
     view = tab.call("Page.getLayoutMetrics")["cssLayoutViewport"]

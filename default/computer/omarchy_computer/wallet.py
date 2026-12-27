@@ -16,7 +16,7 @@ DIGITS = {**dict.fromkeys(("BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW
           **dict.fromkeys(("BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"), 3)}
 SIGNS = {"$": "USD", "US$": "USD", "CA$": "CAD", "C$": "CAD", "A$": "AUD", "AU$": "AUD", "\u20ac": "EUR", "\u00a3": "GBP", "\u20b9": "INR"}
 DOLLARS = "USD|CAD|AUD|NZD|SGD|HKD|MXN|TWD"
-SUM = re.compile(rf"(?:((?:\b(?:{DOLLARS})\s?)?[A-Z]{{0,3}}[$\u20ac\u00a3\u20b9])|\b([A-Z]{{3}})\b)?\s?(?<![\d.,])(\d+(?:[.,\u00a0' ]\d{{3}})*(?:[.,]\d{{2}})?(?![\d.,]*\d))\s?(\u20ac|\u00a3|\b[A-Z]{{3}}\b)?")
+SUM = re.compile(rf"(?:((?:\b(?:{DOLLARS})\s?)?[A-Z]{{0,3}}[$\u20ac\u00a3\u20b9])|\b([A-Z]{{3}})\b)?\s?(?<![\d.,])(\d+(?:[.,\u00a0\u202f\u2019' ]\d{{3}})*(?:[.,]\d{{2}})?(?![\d.,]*\d))\s?(\u20ac|\u00a3|\b[A-Z]{{3}}\b)?")
 KINDS = {
   "link": {"name": "Link", "program": "link-cli", "package": "link-cli-bin", "hosts": ("link.com", "stripe.com"),
            "login": ["auth", "login", "--client-name", "Omarchy agent browser", "--no-financial-insights", "--interval", "3"]},
@@ -61,7 +61,7 @@ def amount(line: str) -> tuple:
     code = (sign[:3] if sign[:3] in DOLLARS.split("|") else SIGNS.get(sign)) if sign else SIGNS.get(after, after) if after else before
     if sign and after and len(after) == 3:
       code = after  # $48.38 CAD
-    digits = re.sub(r"[\s\u00a0']", "", digits)
+    digits = re.sub(r"[\s\u2019']", "", digits)
     whole, cents = re.fullmatch(r"(.*?)(?:[.,](\d{2}))?", digits).groups()
     if code and re.fullmatch(r"\d+|\d{1,3}([.,]\d{3})+", whole) and code not in DIGITS and code != "HUF":
       return int(re.sub(r"\D", "", whole)) * 100 + int(cents or 0), code
