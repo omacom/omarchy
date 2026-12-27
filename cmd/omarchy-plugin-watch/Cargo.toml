@@ -1,0 +1,9 @@
+[package]
+name = "omarchy-plugin-watch"
+version = "0.1.0"
+edition = "2021"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true

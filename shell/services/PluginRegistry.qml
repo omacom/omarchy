@@ -700,9 +700,24 @@ QtObject {
     }
   }
 
+  property string pluginWatchBin: ""
+
   property Process initProcess: Process {
+    stdout: StdioCollector {
+      id: initStdout
+      waitForEnd: true
+    }
     onExited: {
-      registry.reapOrphanedPluginWatchers()
+      if (registry.destroying) return
+      var bin = String(initStdout.text || "").trim()
+      registry.pluginWatchBin = bin
+      if (bin) {
+        localPluginWatcher.command = [bin, "watch", registry.pluginsDir]
+        localPluginWatcher.running = true
+        registry.rescan()
+      } else {
+        registry.reapOrphanedPluginWatchers()
+      }
     }
   }
 
@@ -792,12 +807,23 @@ QtObject {
     }
     scanning = true
     registry.rescanQueued = false
-    scanProcess.command = [registry.omarchyPath + "/shell/services/scan-plugins", registry.firstPartyDir, registry.pluginsDir]
+    scanProcess.command = registry.pluginWatchBin
+      ? [registry.pluginWatchBin, "scan", registry.firstPartyDir, registry.pluginsDir]
+      : [registry.omarchyPath + "/shell/services/scan-plugins", registry.firstPartyDir, registry.pluginsDir]
     scanProcess.running = true
   }
 
   function ensureUserDir() {
-    initProcess.command = ["mkdir", "-p", registry.pluginsDir]
+    initProcess.command = [
+      "bash",
+      "-c",
+      "mkdir -p \"$1\"; "
+        + "if [[ -x $2 ]]; then printf '%s\\n' \"$2\"; "
+        + "elif command -v omarchy-plugin-watch >/dev/null 2>&1; then command -v omarchy-plugin-watch; fi",
+      "plugin-watch-init",
+      registry.pluginsDir,
+      registry.omarchyPath + "/cmd/omarchy-plugin-watch/build/omarchy-plugin-watch"
+    ]
     initProcess.running = true
   }
 
