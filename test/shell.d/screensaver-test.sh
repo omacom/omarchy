@@ -151,6 +151,12 @@ fi
 rm "$mock_bin/jq"
 pass "a theme's screensaver can't include files, and never falls back to its own QML"
 
+rm "$themed/screensaver.mp4"
+status=0
+TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run theme >/dev/null 2>&1 || status=$?
+(( status == 1 )) && [[ ! -e $test_tmp/told ]] || fail "a theme without a movie or shader gives way to Terminal Effects"
+pass "a theme without a movie or shader gives way to Terminal Effects"
+
 # What the lock and the idle service stop by its command line.
 pattern=$(sed -n "s/^screensaver='\(.*\)'$/\1/p" "$ROOT/bin/omarchy-system-lock")
 for running in "/bin/bash /usr/share/omarchy/bin/omarchy-screensaver-run medusa" \

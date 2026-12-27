@@ -180,6 +180,11 @@ pass "a cloned icon set contributes only its own icon files"
 # A theme's own icons stand in for the whole set, which stays picked.
 mkdir "$state/theme/icons"
 printf '<svg>{{ icon_main }}</svg>\n' >"$state/theme/icons/folio.svg.tpl"
+mkdir "$state/icons/folio.svg"
+if icons icons-set Mine 2>/dev/null; then
+  fail "picking a set reports a failed icon draw"
+fi
+rmdir "$state/icons/folio.svg"
 set_icons
 [[ $(ls "$state/icons") == "folio.svg" && $(<"$apps/folio.svg") == "<svg>#"* && $(icons icons-current --id) == "mine" ]] || fail "a theme shows its own icons and no others"
 rm -r "$state/theme/icons"
