@@ -527,8 +527,13 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
     // Naming the whole label by word prefixes ("web ap" for Web App) is
     // naming the row, not a tail-spelling.
     var labelWords = text.labelWords.trim().split(" ").filter(function(word) { return word })
-    var namesLabel = labelWords.length > 0 && terms.length === labelWords.length
-      && labelWords.every(function(word, i) { return word.indexOf(terms[i]) === 0 })
+    var namesLabel = labelWords.length > 0
+      && labelWords.every(function(word) {
+        return terms.some(function(term) { return word.indexOf(term) === 0 })
+      })
+      && terms.every(function(term) {
+        return labelWords.some(function(word) { return word.indexOf(term) === 0 })
+      })
     if (!namesRemove && !namesLabel && terms.some(function(term) {
       // A term that is a whole name word matched on its own ("app" in
       // Remove > Web App, whose id leaf is webapp); a term found only
