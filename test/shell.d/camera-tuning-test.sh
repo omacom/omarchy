@@ -339,7 +339,7 @@ import socket, sys
 s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
 s.bind(sys.argv[1])
 s.settimeout(5.0)
-data = s.recv(1024).decode("utf-8")
+data = "\n".join(s.recv(1024).decode("utf-8") for _ in range(2))
 with open(sys.argv[2], "w", encoding="utf-8") as fh:
     fh.write(data)
 s.close()
@@ -351,6 +351,8 @@ for _ in {1..30}; do
 done
 live_json=$(OMARCHY_CAMERA_RELAY_SOCKET="$live_sock2" run_camera warmth --live --json 0.45)
 jq -e '.values.warmth == 0.45' <<<"$live_json" >/dev/null || fail "live JSON reflects the sent value"
+tint_json=$(OMARCHY_CAMERA_RELAY_SOCKET="$live_sock2" run_camera tint --live --json 0.1)
+jq -e '.values == {"tint": 0.1}' <<<"$tint_json" >/dev/null || fail "live tint response omits saved warmth"
 wait "$rx_pid2" || fail "omarchy-camera --live delivered datagram"
 grep -qx "warmth=0.45" "$live_rx2" || fail "omarchy-camera --live sent expected payload"
 [[ $(run_camera warmth) == "0.00" ]] || fail "omarchy-camera --live does not overwrite saved config"

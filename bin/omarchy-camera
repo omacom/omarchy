@@ -75,8 +75,10 @@ Usage: omarchy camera [--json] <command> [args...]
   tint [--live] [-1.0..1.0]         Show or set white-balance tint (green to magenta)
   resolution [720p|1080p]           Show or set camera resolution
   set [--live] <key=value ...>      Set multiple camera image controls at once
-  reset [control]                   Restore all controls (or one control) to defaults
+  reset [--live] [control]          Restore all controls (or one control) to defaults
   watch                             Stream active/inactive state and live-apply stdin commands
+
+Live writes report only the controls sent to the relay. Status shows saved settings.
 """
 
 
@@ -286,12 +288,15 @@ def print_status(state: dict, as_json: bool) -> None:
 
 
 def report_updates(updates: dict[str, float], live_only: bool, as_json: bool) -> None:
-    state = read_state()
-    if live_only:
-        # Live updates go straight to the relay, so the saved values are unchanged.
-        for key, value in updates.items():
-            state["values"][key] = float(format_wire_value(value))
-    print_status(state, as_json)
+    if not live_only:
+        print_status(read_state(), as_json)
+        return
+    # The relay socket is write-only. Other saved controls may differ from live values.
+    sent = {key: float(format_wire_value(value)) for key, value in updates.items()}
+    if as_json:
+        print(json.dumps({"values": sent}))
+    else:
+        print(" ".join(f"{key}={format_value(key, value)}" for key, value in sent.items()))
 
 
 def find_loopback_device(card_label: str) -> str | None:
@@ -587,7 +592,7 @@ def main(argv: list[str]) -> int:
 
     if cmd == "reset":
         if len(rest) > 1:
-            raise UsageError("Usage: omarchy camera reset [control]")
+            raise UsageError("Usage: omarchy camera reset [--live] [control]")
         updates = read_state()["defaults"]
         if rest:
             target = rest[0]
