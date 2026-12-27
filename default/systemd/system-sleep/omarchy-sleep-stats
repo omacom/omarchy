@@ -112,34 +112,20 @@ read_sleep_mode() {
 # mode entered by the just-completed suspend, falling back cleanly if
 # journalctl is unavailable or returns no matching entry.
 detect_actual_sleep_mode() {
-  local configured_mode=$1
-  local since_ts=${2:-}
-  local start_ts detected
+  local configured_mode=$1 since_ts=${2:-} start_ts detected
 
-  if [[ $configured_mode != "deep" ]]; then
-    printf '%s\n' "$configured_mode"
-    return 0
+  if [[ $configured_mode == "deep" && $since_ts =~ ^[0-9]+$ ]]; then
+    start_ts=$(( since_ts > 2 ? since_ts - 2 : 0 ))
+    detected=$(journalctl -b 0 -k --no-pager -o cat --since="@$start_ts" 2>/dev/null | awk '
+      /PM: suspend entry \(s2idle\)/ { mode = "s2idle" }
+      /PM: suspend entry \(deep\)/ { mode = "deep" }
+      /PM: deep sleep vetoed by the platform, suspending to idle/ { mode = "s2idle" }
+      /PM: deep sleep refused .*, falling back to s2idle/ { mode = "s2idle" }
+      END { if (mode != "") print mode }
+    ')
   fi
 
-  if [[ ! $since_ts =~ ^[0-9]+$ ]] || ! command -v journalctl >/dev/null 2>&1; then
-    printf '%s\n' "$configured_mode"
-    return 0
-  fi
-
-  start_ts=$(( since_ts > 2 ? since_ts - 2 : 0 ))
-  detected=$(journalctl -b 0 -k --no-pager -o cat --since="@$start_ts" 2>/dev/null | awk '
-    /PM: suspend entry \(s2idle\)/ { mode = "s2idle" }
-    /PM: suspend entry \(deep\)/ { mode = "deep" }
-    /PM: deep sleep vetoed by the platform, suspending to idle/ { mode = "s2idle" }
-    /PM: deep sleep refused .*, falling back to s2idle/ { mode = "s2idle" }
-    END { if (mode != "") print mode }
-  ')
-
-  if [[ -n $detected ]]; then
-    printf '%s\n' "$detected"
-  else
-    printf '%s\n' "$configured_mode"
-  fi
+  printf '%s\n' "${detected:-$configured_mode}"
 }
 
 # Aggregate present system batteries (excluding wireless peripherals with

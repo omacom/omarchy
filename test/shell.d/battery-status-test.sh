@@ -403,23 +403,20 @@ printf '4800000\n' >"$hwdb_dir/power/BAT1/charge_now"
 cat >"$veto_dir/bin/journalctl" <<'JCTL'
 #!/bin/bash
 printf '%s\n' \
-  'apple-sleep 2a05c4000.sleep-controller: deep sleep vetoed: apple_sep PM is not registered' \
-  'PM: deep sleep vetoed by the platform, suspending to idle' \
-  'PM: suspend entry (s2idle)'
+  'PM: suspend entry (deep)' \
+  'PM: deep sleep refused by the platform, falling back to s2idle'
 JCTL
 chmod +x "$veto_dir/bin/journalctl"
-env "${sleep_env[@]}" PATH="$veto_dir/bin:$PATH" \
-  OMARCHY_MEM_SLEEP_PATH="$veto_dir/mem_sleep" \
-  OMARCHY_SLEEP_RUN_DIR="$veto_dir/sleep-run" \
-  OMARCHY_SLEEP_STATE_DIR="$veto_dir/sleep-state" \
-  "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+veto_env=(
+  "${sleep_env[@]}" PATH="$veto_dir/bin:$PATH"
+  OMARCHY_MEM_SLEEP_PATH="$veto_dir/mem_sleep"
+  OMARCHY_SLEEP_RUN_DIR="$veto_dir/sleep-run"
+  OMARCHY_SLEEP_STATE_DIR="$veto_dir/sleep-state"
+)
+env "${veto_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
 printf '4600.00 0.00\n' >"$hwdb_dir/uptime"
 printf '4680000\n' >"$hwdb_dir/power/BAT1/charge_now"
-env "${sleep_env[@]}" PATH="$veto_dir/bin:$PATH" \
-  OMARCHY_MEM_SLEEP_PATH="$veto_dir/mem_sleep" \
-  OMARCHY_SLEEP_RUN_DIR="$veto_dir/sleep-run" \
-  OMARCHY_SLEEP_STATE_DIR="$veto_dir/sleep-state" \
-  "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+env "${veto_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
 grep -Fx $'mode\ts2idle' "$veto_dir/sleep-run/last-sleep" >/dev/null || fail "platform-vetoed deep sleep records actual s2idle mode in last-sleep" "$(cat "$veto_dir/sleep-run/last-sleep")"
 [[ $(awk -F'\t' '{ print $2 }' "$veto_dir/sleep-state/sleep-history.tsv") == "s2idle" ]] || fail "platform-vetoed deep sleep records actual s2idle mode in sleep-history.tsv" "$(cat "$veto_dir/sleep-state/sleep-history.tsv")"
 rm -rf "$veto_dir"
