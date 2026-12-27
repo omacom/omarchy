@@ -1,49 +1,76 @@
-# Začínáme
+# Instalace Omarchy
 
-Omarchy se instaluje pomocí ISO. Můžete si vybrat mezi instalací na celý disk, která převezme celý disk, nebo instalací do volného místa, která Omarchy umístí do nepřiděleného místa na disku — takto spouštíte dual boot vedle Windows nebo jiného OS (viz [instalace dual boot](50-dual-boot-install.md) — upozorňujeme, že ve Windows budete nejprve muset vypnout BitLocker). V obou případech instalace standardně používá úplné šifrování a volba celého disku vybraný disk smaže, takže si před použitím stávajícího disku nezapomeňte udělat zálohu!
+Na Macu s Apple Silicon instalujete místo toho z macOS, bez ISO a bez USB disku. Viz [Omarchy pro Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
 
-Na Macu s Apple Silicon instalujete místo toho z macOS, bez ISO nebo USB flash disku. Viz [Omarchy pro Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
+Na ostatních podporovaných strojích se Omarchy instaluje z USB disku za méně než minutu na nejrychlejších moderních strojích a maximálně za 5 minut i na starším počítači. Instalace je vždy plně šifrovaná a instalace na celý disk vybraný disk smaže, takže si před použitím stávajícího disku určitě udělejte zálohu!
 
-Nejprve si [stáhněte ISO Omarchy](https://omarchy.org/), umístěte ho na USB flash disk (ve Windows použijte [Rufus](https://rufus.ie/), na Macu [balenaEtcher](https://etcher.balena.io/) nebo na Linuxu [caligula](https://github.com/ifd3f/caligula)) a nabootujte z něj.
+1. [Stáhněte si ISO Omarchy](https://omarchy.org/) pro svůj stroj (viz [které ISO](#which-iso) níže).
+2. Nahrajte ho na USB disk. Ve Windows použijte [Rufus](https://rufus.ie/), na Macu [balenaEtcher](https://etcher.balena.io/), nebo na Linuxu [caligula](https://github.com/ifd3f/caligula).
+3. Vypněte **Secure Boot** v nastavení UEFI (na obrazovce firmwaru, které starší PC říkají BIOS), ale **TPM 2.0** nechte zapnuté. Omarchy Secure Boot podporuje, ale samotný USB disk s ním zatím nelze spustit, takže si ho [nastavíte](49-security.md#secure-boot), jakmile bude Omarchy nainstalované.
+4. Nabootujte z disku.
+5. Odpovězte na konfigurační otázky a potvrďte je takto:
 
-Před nabootováním z USB flash disku vypněte v nastavení UEFI **Secure Boot**, ale **TPM 2.0** nechte zapnuté. [Secure Boot si můžete nastavit](48-security.md#secure-boot), jakmile bude Omarchy nainstalované.
+![Tabulka instalátoru s přehledem vašich odpovědí, s Yes a „No, change it“ pod ní](images/install-config.webp)
 
-Poté odpovězte na konfigurační otázky a potvrďte je takto:
+6. Vyberte disk pro instalaci, pohodlně se usaďte a sledujte instalační show.
 
- ![install-config](images/install-config.webp)
-
-Poté vyberte disk pro instalaci, usaďte se a sledujte instalační show. Na nejrychlejších moderních počítačích to může být hotové za méně než minutu, ale ani na starším počítači by to nemělo trvat déle než 5 minut.
-
- ![install-done](images/install-done.webp)
+![Instalátor hlásící, že Omarchy bylo nainstalováno za 2.51 sekundy, s tlačítkem Reboot Now](images/install-done.webp)
 
 Teď jste připraveni na Omarchy!
 
-### Používejte kabelovou klávesnici nebo klávesnici s 2.4ghz!
+Nejste připraveni instalovat? Stiskněte `Space` na uvítací obrazovce instalátoru a vyzkoušejte si kompletní desktop Omarchy, aniž byste se dotkli svých disků. Hardware a ovladače vašeho stroje se pro relaci nastaví, takže si můžete doopravdy otestovat Wi-Fi, zvuk, motivy i aplikace.
 
-Šifrování celého disku vám při spuštění nedovolí zadat heslo z Bluetooth klávesnice. Stejně jako nemůžete Bluetooth klávesnici použít pro vstup do BIOS na PC. Budete potřebovat klávesnici, která používá buď 2.4ghz dongle, nebo kabel (což je stejně mnohem příjemnější kvůli latenci!). Osobně miluji [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+### Které ISO
+
+K dispozici jsou tři ISO, takže si vyberte to pro svůj stroj:
+
+- **x86** pro PC s procesorem Intel nebo AMD.
+- **ARM** pro NVIDIA DGX Spark, notebooky RTX Spark od ASUS a Dell a Raspberry Pi 4.
+- **Snapdragon** pro notebooky s procesorem Qualcomm Snapdragon.
+
+V pevninské Číně si místo toho stáhněte ISO čínské edice z [omarchy.cn](https://omarchy.cn/).
+
+### Instalace na celý disk, nebo dual boot
+
+Instalátor nabízí dva druhy instalace:
+
+- **Instalace na celý disk** převezme celý disk a smaže ho.
+- **Instalace do volného místa** umístí Omarchy do nepřiděleného místa na disku. Tak můžete mít dual boot vedle Windows nebo jiného OS. Ve Windows budete muset nejprve vypnout BitLocker. Viz [instalace dual boot](04-dual-boot-install.md).
+
+### Použijte drátovou klávesnici, nebo klávesnici s 2.4ghz!
+
+Šifrování celého disku vám při startu nedovolí zadat heslo z Bluetooth klávesnice, stejně jako na PC nemůžete Bluetooth klávesnici použít ke vstupu do BIOSu. Budete potřebovat klávesnici, která používá buď 2.4ghz dongle, nebo kabel (což je pro latenci stejně mnohem lepší!). Já osobně miluju [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
 
 ### Instalace pro jiného vlastníka
 
-Pokud počítač připravujete pro někoho jiného — člena rodiny, nového zaměstnance, kupujícího — neměli byste za něj odpovídat na osobní otázky. Stiskněte `Ctrl + C` hned na úplně první obrazovce instalátoru (výběr klávesnice) a Omarchy místo toho nabídne přípravu počítače pro jiného vlastníka. Systém se nainstaluje hned, ale veškeré osobní nastavení — rozložení klávesnice, uživatelské jméno, heslo — se odloží až do prvního spuštění počítače. Disk je stále šifrovaný a heslo, které si nový vlastník při tom prvním spuštění zvolí, se stane i šifrovacím heslem. (Počítač, který už používáte, můžete předat i bez přeinstalace — viz [resetování počítače](48-security.md).)
+Pokud nastavujete stroj pro někoho jiného (člena rodiny, nového zaměstnance, kupujícího), neměli byste osobní otázky zodpovídat za něj. Stiskněte `Ctrl + C` na úplně první obrazovce instalátoru (výběr klávesnice) a Omarchy místo toho nabídne přípravu stroje pro jiného vlastníka.
+
+Systém se nainstaluje hned, ale veškeré osobní nastavení (rozložení klávesnice, uživatelské jméno, heslo) se odloží, dokud se stroj poprvé nespustí. Disk je stále šifrovaný a heslo, které si nový vlastník při tom prvním spuštění zvolí, se stane i šifrovacím heslem.
+
+Stroj, který už jste používali, lze předat i bez přeinstalace. Viz [resetování počítače](49-security.md).
 
 ### Bezobslužné instalace
 
-ISO se umí nainstalovat i úplně samo — bez klávesnice, bez průvodce — když mu předáte jeho konfiguraci na druhém disku. Takto se Omarchy používá jako základní obraz pro VM a flotily počítačů. Viz [bezobslužné instalace](51-unattended-installs.md).
+ISO se umí nainstalovat i úplně samo, bez klávesnice a bez průvodce, když dostane svou konfiguraci na druhém disku. Tak se Omarchy používá jako základní obraz pro VM a flotily strojů. Viz [bezobslužné instalace](06-unattended-installs.md).
 
 ### Šifrování
 
-Omarchy se vždy instaluje se šifrováním. Je to bezpečná a zodpovědná volba pro každý počítač, který se může ztratit nebo být ukraden. Nechcete, aby se kdokoli s přístupem k vašemu hardwaru mohl dostat k vašim datům!
+Bez šifrování nainstalovat nelze. Je to bezpečná a zodpovědná volba pro každý počítač, který se může ztratit nebo být ukraden. Nechcete, aby se kdokoli s přístupem k vašemu hardwaru dostal k vašim datům!
 
-U počítače, který se musí spustit bez toho, aby u něj někdo zadával heslo k disku, jako je vzdálený počítač nebo počítač, který jste předali agentovi, místo toho zapněte [Přihlášení bez hesla](48-security.md#passwordless-login).
+U stroje, který se musí spustit, aniž by tam někdo byl a zadal heslo k disku, například vzdáleného stroje nebo stroje, který jste předali agentovi, místo toho zapněte [Přihlášení bez hesla](49-security.md#passwordless-login).
 
 ### Jazyk
 
-Omarchy mluví 50 jazyky — stejnou sadou jako omarchy.org — a výchozí je angličtina. Chcete-li jazyk změnit, otevřete nabídku Omarchy a přejděte do _Nastavení > Oblast > Jazyk_, nebo v terminálu spusťte `omarchy language <code>` (`omarchy language list` zobrazí kódy). Nabídka, plocha a vlastní oznámení Omarchy změní jazyk okamžitě a každá aplikace, kterou poté otevřete, se také přizpůsobí. Aplikace, které už byly otevřené, se přepnou, jakmile je restartujete.
+Omarchy mluví 50 jazyky, stejnou sadou jako omarchy.org, a výchozí je angličtina. Pro přepnutí otevřete menu Omarchy a přejděte do _Nastavení > Oblast > Jazyk_, nebo v terminálu spusťte `omarchy language <code>` (`omarchy language list` zobrazí kódy). Menu, desktop a vlastní oznámení Omarchy změní jazyk okamžitě a každá aplikace, kterou poté otevřete, ho následuje taky. Aplikace, které už byly otevřené, se přepnou, jakmile je restartujete.
 
-Chcete-li si jazyk ponechat, ale psát data, časy, čísla, peníze, jednotky a velikosti papíru tak, jak to dělá jiná oblast (řekněme angličtina s evropským formátem data a 24hodinovým časem), vyberte oblast v _Nastavení > Oblast > Formáty_, kde se u každé volby zobrazí ukázka, nebo spusťte `omarchy region formats <code>` (`omarchy region formats list` zobrazí kódy). Volba _Stejné jako jazyk_ se vrátí k vlastním formátům daného jazyka. Stejně jako přepnutí jazyka se to projeví u aplikací, které poté otevřete.
+![Menu Omarchy přepínající mezi angličtinou, katalánštinou, řečtinou, polštinou a sinhálštinou](images/language-menu.webp)
 
-Omarchy je k dispozici ve dvou edicích. Čínská edice má zrcadla Omarchy pro Čínu a aplikace, které fungují v pevninské Číně místo těch blokovaných, včetně jejich klávesových zkratek; globální edice je všechno ostatní. Instalátor čínskou edici vybere podle časového pásma pevninské Číny. Chcete-li edici změnit, vyberte _Čína_ nebo _Globální_ v _Nastavení > Oblast > Edice_, nebo spusťte `omarchy region set cn` nebo `omarchy region set global`. Okamžitě to přidá aplikace a klávesové zkratky dané edice a zaktualizuje systém z jejích zrcadel; vývojářské nástroje, jako jsou npm, pip a Go, se přizpůsobí po příštím restartu.
+Pokud si chcete jazyk ponechat, ale psát data, časy, čísla, peníze, jednotky a velikosti papíru tak, jak to dělá jiná oblast (třeba angličtinu s evropskými daty a 24hodinovými hodinami), vyberte oblast v _Nastavení > Oblast > Formáty_, kde každá volba zobrazuje ukázku, nebo spusťte `omarchy region formats <code>` (`omarchy region formats list` zobrazí kódy). _Stejné jako jazyk_ se vrátí k formátům vlastního jazyka. Stejně jako přepnutí jazyka se to projeví v aplikacích, které poté otevřete.
+
+Omarchy je ve dvou edicích. Čínská edice má čínská zrcadla Omarchy (servery, ze kterých se stahují aktualizace), a aplikace, které v pevninské Číně fungují místo blokovaných, včetně jejich klávesových zkratek. Globální edice je všechno ostatní. Instalátor vybere čínskou edici podle časového pásma pevninské Číny.
+
+Pro přepnutí vyberte _Čína_ nebo _Globální_ v _Nastavení > Oblast > Edice_, nebo spusťte `omarchy region set cn` nebo `omarchy region set global`. Okamžitě to přidá aplikace a klávesové zkratky edice a aktualizuje systém z jejích zrcadel; vývojářské nástroje jako npm, pip a Go se přepnou po vašem příštím restartu.
 
 ### Pomoc, když se zaseknete
 
-Pokud se zaseknete, obvykle najdete někoho, kdo vám ochotně pomůže, v kanálu _#omarchy-help_ na [komunitním Discordu](https://omarchy.org/discord).
+Pokud se zaseknete, obvykle najdete někoho ochotného pomoct v kanálu _#omarchy-help_ na [komunitním Discordu](https://omarchy.org/discord).

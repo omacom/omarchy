@@ -1,41 +1,102 @@
 # Tự tạo theme của riêng bạn
 
-Bạn có thể thêm theme của riêng mình vào `~/.config/omarchy/themes`. Chỉ cần sao chép một theme có sẵn làm nền (xem trong `/usr/share/omarchy/themes`), rồi tùy chỉnh thỏa thích. Miễn là theme của bạn nằm trong thư mục đó, nó sẽ có mặt trong menu chọn theme.
+Một theme là một thư mục trong `~/.config/omarchy/themes`. Trái tim của nó là một tệp màu sắc, `colors.toml`, thứ mà Omarchy biến thành các cấu hình phù hợp cho mọi ứng dụng mà nó áp dụng theme. Miễn là theme của bạn nằm bên trong thư mục đó, nó sẽ được đưa vào menu chọn theme.
 
-File chính bạn phải tùy chỉnh là `colors.toml`. File đó định nghĩa bộ màu, sau đó được dùng để tạo cấu hình cho terminal (Foot/Alacritty/Ghostty/Kitty), btop, Chromium, Hyprland, Neovim, Helix, VSCode, Obsidian, các ứng dụng Qt, đèn nền bàn phím, bộ gõ, trình chọn chia sẻ màn hình, các biểu tượng ứng dụng, một số công cụ AI (Claude, Pi, Hermes, T3 Code, Herdr), và toàn bộ Omarchy shell (thanh trên cùng, menu, thông báo, OSD, và màn hình khóa).
+Có ba cách để tạo một theme:
 
-Bạn cũng có thể dùng ứng dụng Aether đi kèm để tạo theme mới bằng một giao diện GUI dễ chịu, giúp bạn chơi với màu sắc và tìm hình nền. Chỉ cần khởi động nó từ lưới ứng dụng bằng `Super + Alt + Space`.
+- **Bằng agent.** Chọn _Vibe Studios > Theme_ trong bảng agents, mở Theme Studio từ trình khởi chạy ứng dụng, hoặc chạy `omarchy studio theme`, rồi mô tả một diện mạo, một tâm trạng, hoặc một địa điểm. Theme Studio vẽ theme dưới dạng một desktop trong lúc agent của bạn làm việc trên đó. Nhấp vào desktop để xem hình nền mà không có cửa sổ, tự thay đổi bất kỳ màu sắc hoặc hình nền nào, và nhấn _Apply theme_ khi bạn ưng ý.
+- **Thủ công.** Sao chép một trong các theme hiện có làm nền (tìm trong `/usr/share/omarchy/themes`), rồi tinh chỉnh cho đến khi bạn hài lòng.
+- **Bằng Aether.** Ứng dụng Aether đi kèm cho phép bạn tạo một theme mới bằng một GUI dễ chịu để nghịch màu sắc và tìm kiếm hình nền. Khởi động nó từ lưới ứng dụng bằng `Super + Alt + Space`.
 
-### Một theme đã cài có thể chứa những gì
+### colors.toml áp dụng theme cho những gì
 
-Một theme do chính bạn viết trong `~/.config/omarchy/themes` có thể chứa bất cứ thứ gì bạn muốn — đó là máy của bạn và file của bạn, và Omarchy sẽ áp dụng tất cả.
+Tệp chính bạn phải tinh chỉnh là `colors.toml`. Nó định nghĩa bộ màu sắc được dùng để tạo cấu hình cho:
 
-Một theme bạn cài từ repo của người khác bằng `omarchy theme install` sẽ giữ lại mọi thứ thuộc về màu sắc, và loại bỏ một số ít file sẽ chạy code trên máy của bạn: mọi file `.lua`, các file cấu hình terminal (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`), và `vscode.json`. File `hyprland.lua` của một theme là Lua mà compositor của bạn chạy khi đăng nhập, một file cấu hình terminal nêu tên chương trình mà terminal của bạn khởi động, và `vscode.json` nêu tên một extension VSCode cần cài đặt. Cài theme của người khác chỉ nên thay đổi diện mạo desktop của bạn, không bao giờ thay đổi những gì nó chạy.
-
-Mọi thứ còn lại vẫn hoạt động đúng như cách tác giả theme đã viết — `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, các hình nền và các bản xem trước đều được giữ lại. Chỉ những gì đã bị loại bỏ mới được tạo lại từ `colors.toml` trên máy của bạn.
-
-Omarchy phân biệt hai loại này bằng cách kiểm tra xem theme có repo git riêng bên trong nó hay không, đó là thứ `omarchy theme install` để lại khi nó clone. Vậy nên theme bạn tự viết vẫn là của bạn, và theme bạn tải từ internet chỉ là màu sắc mà thôi.
+- Toàn bộ shell của Omarchy (thanh trên cùng, menu, thông báo, OSD và màn hình khóa) và Hyprland
+- Terminal (Foot/Alacritty/Ghostty/Kitty) và btop
+- Chrome và các trình duyệt Chromium khác
+- Neovim, Helix, VSCode và Obsidian
+- Các ứng dụng Qt, biểu tượng ứng dụng, phương thức nhập liệu và trình chọn chia sẻ màn hình
+- Đèn nền bàn phím
+- Một số công cụ AI (Claude, Pi, Hermes, T3 Code, Herdr)
 
 ### Chế độ sáng
 
-Nếu bạn đang làm một theme chế độ sáng, hãy đặt `mode = "light"` ở đầu file `colors.toml` của bạn. Sau đó nó sẽ tự động được ghép với chế độ sáng cho mọi ứng dụng. (Cách cũ là thả một file rỗng tên `light.mode` vào thư mục gốc của theme vẫn dùng được.)
+Nếu bạn đang tạo một theme chế độ sáng, hãy đặt `mode = "light"` ở đầu `colors.toml` của bạn. Sau đó nó sẽ tự động được ghép nối với chế độ sáng cho tất cả các ứng dụng. (Việc thả một tệp trống có tên `light.mode` vào thư mục gốc của theme của bạn cũng có tác dụng.)
 
 ### Màn hình khởi động và đăng nhập
 
-Màn hình yêu cầu mật khẩu ổ đĩa khi khởi động, và màn hình đăng nhập, vẽ logo Omarchy bằng màu `accent` của theme của bạn trên nền `background` của nó, với trường mật khẩu dùng màu `foreground` và màu `red` khi mật khẩu sai. Bạn không cần cung cấp thêm gì cho chúng: Omarchy không còn dùng file `unlock.png` hay `preview-unlock.png` của theme nữa. Trên các máy Mac Apple Silicon, màn hình mật khẩu ổ đĩa vẫn giữ diện mạo mặc định của Omarchy bất kể theme nào.
+Màn hình yêu cầu mật khẩu ổ đĩa khi khởi động, và màn hình đăng nhập, vẽ logo Omarchy bằng màu `accent` của theme của bạn trên `background` của nó, với trường mật khẩu bằng `foreground` của nó và `red` cho mật khẩu sai. Không có gì thêm phải đóng gói cho chúng, và `unlock.png` hoặc `preview-unlock.png` của một theme không được sử dụng. Trên các máy Mac dùng Apple Silicon, màn hình mật khẩu ổ đĩa giữ nguyên diện mạo mặc định của Omarchy bất kể theme nào.
 
-### Áp theme cho các ứng dụng Omarchy không hỗ trợ sẵn
+### Âm thanh khởi động
 
-Nếu bạn dùng một ứng dụng không có trong danh sách đó, bạn có thể tự dạy Omarchy áp theme cho nó bằng một template. Thả một file vào `~/.config/omarchy/themed/` được đặt tên theo file cấu hình mà nó tạo ra cộng thêm phần mở rộng `.tpl`, và viết file cấu hình với `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` đến `{{ color15 }}`, cùng phần còn lại của bảng màu dưới dạng các placeholder. Mỗi lần bạn chuyển theme, file sẽ được tạo lại với màu sắc của theme đó.
+Một theme có thể chào bạn bằng một âm thanh khi bạn đăng nhập. Thêm một tệp `startup.mp3`, `startup.ogg` hoặc `startup.wav` dài khoảng hai giây vào thư mục gốc của theme của bạn; bất cứ thứ gì dài quá hai giây rưỡi đều bị cắt bỏ. Âm thanh khởi động bị tắt cho đến khi bạn bật chúng trong _Appearance > Sounds > Startup_, nơi cũng phát âm thanh của theme hiện tại để bạn có thể nghe thử. Để nghe lại, hãy chạy `omarchy theme startup sound play`.
 
-Có một file `alacritty.toml.tpl.sample` được chú thích đầy đủ trong thư mục đó để bạn sao chép — nó liệt kê mọi biến bạn có thể dùng, cùng các modifier `_strip` và `_rgb` dành cho các ứng dụng muốn màu sắc của chúng không có dấu `#` hoặc dưới dạng RGB thập phân. Các template của bạn được ưu tiên hơn của chính Omarchy, vì vậy bạn cũng có thể dùng cách này để ghi đè cách một ứng dụng tích hợp sẵn được áp theme.
+### Áp dụng theme cho các ứng dụng mà Omarchy không bao phủ
+
+Nếu bạn dùng một ứng dụng không có trong danh sách trên, bạn có thể tự dạy Omarchy áp dụng theme cho nó bằng một template. Thả một tệp vào `~/.config/omarchy/themed/` được đặt tên theo cấu hình mà nó tạo ra cộng với phần mở rộng `.tpl`, và viết cấu hình với `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` đến `{{ color15 }}`, cùng phần còn lại của bảng màu dưới dạng các placeholder. Mỗi lần bạn chuyển theme, tệp sẽ được tạo lại với màu sắc của theme đó.
+
+Có một tệp `alacritty.toml.tpl.sample` được chú thích đầy đủ trong thư mục đó để bạn sao chép từ đó. Nó liệt kê mọi biến bạn có thể dùng, cộng với các modifier `_strip` và `_rgb` cho các ứng dụng muốn màu sắc của chúng không có dấu `#` hoặc dưới dạng RGB thập phân. Template của bạn được ưu tiên hơn template của chính Omarchy, vì vậy bạn cũng có thể dùng cách này để ghi đè cách một ứng dụng tích hợp được áp dụng theme.
 
 ### Phân phối theme của bạn
 
-Nếu bạn muốn phân phối theme của mình để người khác có thể dùng, bạn cần đặt nó trên một máy chủ git công khai, như GitHub. Sau đó mọi người có thể cài nó bằng _Install > Style > Theme_ trong menu Omarchy bằng URL đó. Bạn nên tuân theo quy ước đặt tên `omarchy-[themename]-theme`, vì như vậy theme sẽ hiển thị đúng chỉ là `[themename]` trong menu chọn theme sau khi cài đặt.
+Để chia sẻ theme của bạn, hãy đưa nó lên một máy chủ git công khai, như GitHub. Sau đó mọi người có thể cài đặt nó bằng _Appearance > Theme > Install_ trong menu Omarchy (`Super + Space`) với URL đó.
 
-Phần `[themename]` còn lại đó trở thành tên thư mục của theme, vì vậy nó phải là một tên Omarchy có thể truyền qua lại một cách an toàn: nó phải bắt đầu bằng một chữ cái, một chữ số, hoặc một dấu gạch dưới, và phần còn lại có thể chứa các chữ cái, chữ số, `.`, `_`, `+`, và `-`. Các chữ hoa sẽ được chuyển thành chữ thường cho bạn, nhưng bất cứ thứ gì khác — một dấu cách, một dấu ngoặc kép, một ký tự không phải tiếng Anh — đều bị từ chối ngay khi cài đặt thay vì được biến thành tên thư mục. Vì vậy `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme`, và `omarchy-c++-theme` đều cài đặt tốt.
+Đặt tên repo là `omarchy-[themename]-theme`, và theme sẽ hiển thị đúng dưới dạng chỉ `[themename]` trong menu chọn theme sau khi cài đặt. `[themename]` đó trở thành tên thư mục của theme, vì vậy có các quy tắc dành cho nó:
 
-Hãy nhớ rằng một khi nó được cài từ một repo, mọi file `.lua`, file cấu hình terminal hoặc `vscode.json` mà nó cung cấp đều bị loại bỏ, vì vậy đừng xây dựng theme xoay quanh những thứ đó.
+- Nó phải bắt đầu bằng một chữ cái, một chữ số hoặc một dấu gạch dưới.
+- Phần còn lại có thể chứa chữ cái, chữ số, `.`, `_`, `+` và `-`.
+- Các chữ hoa sẽ được chuyển thành chữ thường cho bạn.
+- Bất kỳ ký tự nào khác, như dấu cách, dấu ngoặc kép hoặc ký tự không phải tiếng Anh, đều bị từ chối tại thời điểm cài đặt.
+
+Vì vậy `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` và `omarchy-c++-theme` đều cài đặt tốt.
 
 Bạn có thể đưa theme của mình vào [trang theme bổ sung](https://omarchy.org/themes/) bằng cách gửi một pull request tới [repo omarchy-site](https://github.com/omacom-io/omarchy-site).
+
+### Một theme đã cài đặt có thể chứa những gì
+
+Việc cài đặt theme của người khác nên thay đổi diện mạo desktop của bạn, chứ không bao giờ thay đổi những gì nó chạy. Vì vậy Omarchy đối xử với hai loại theme theo cách khác nhau:
+
+- **Theme do chính bạn viết** trong `~/.config/omarchy/themes` có thể chứa bất cứ thứ gì bạn thích. Đó là máy của bạn và tệp của bạn, và Omarchy áp dụng tất cả.
+- **Theme được cài đặt từ repo của người khác** bằng `omarchy theme install` giữ lại mọi thứ thuộc về màu sắc, và loại bỏ một số ít tệp sẽ chạy mã trên máy của bạn.
+
+Những gì bị loại bỏ khỏi một theme đã cài đặt, và lý do:
+
+| Tệp | Lý do bị loại bỏ |
+| --- | --- |
+| Bất kỳ tệp `.lua` nào | `hyprland.lua` của một theme là mã Lua mà compositor của bạn chạy khi đăng nhập |
+| Các cấu hình terminal (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Một cấu hình terminal chỉ định chương trình mà terminal của bạn khởi động |
+| `vscode.json` | Nó chỉ định một extension của VSCode để cài đặt |
+
+Trừ khi theme có một `theme.toml`, mọi thứ còn lại vẫn hoạt động chính xác như tác giả theme đã viết: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, các hình nền và các bản xem trước đều được giữ lại. Chỉ những gì đã bị loại bỏ mới được tạo lại từ `colors.toml` trên máy của bạn. Vì vậy nếu bạn đang phân phối một theme, đừng xây dựng nó quanh những tệp đó. Hãy đưa cùng diện mạo đó vào một `theme.toml` thay thế, và chúng sẽ hoạt động cho mọi người cài đặt nó.
+
+Omarchy phân biệt hai loại này bằng cách xem theme có repo git riêng bên trong hay không, đó là thứ mà `omarchy theme install` để lại khi nó clone.
+
+## Một tệp cho toàn bộ theme
+
+Một `theme.toml` có thể chứa mọi thứ: màu sắc, độ trong suốt của các terminal, bố cục của cửa sổ, khoảng hở, các góc, đổ bóng và hiệu ứng chuyển động, thanh, menu và các bảng, con trỏ chuột, và logo trong About. Khi đó chỉ có các hình ảnh nằm bên cạnh nó, và các tệp cũ hơn sẽ bị bỏ qua. Nó cũng có thể chứa một phiên bản sáng và một phiên bản tối của theme:
+
+```toml
+[theme]
+mode = "dark"
+
+[hyprland]
+rounding = 12
+
+[terminal]
+opacity = 0.92
+
+[dark.colors]
+background = "#1a1b26"
+foreground = "#a9b1d6"
+accent = "#7aa2f7"
+# and the rest of the palette
+
+[light.colors]
+background = "#e1e2e7"
+foreground = "#3760bf"
+accent = "#2e7de9"
+# and the rest of the palette
+```
+
+Chuyển đổi giữa chúng bằng `omarchy theme mode light` và `omarchy theme mode dark`. [Mọi cài đặt đều được liệt kê tại đây](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).

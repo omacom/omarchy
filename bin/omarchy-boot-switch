@@ -97,7 +97,7 @@ state_set() { kv_set "$STORE/state" "$1" "$2"; }
 phase() { state_get phase; }
 
 # What the next login is told, and the boot that said it. The switch's own
-# notices are shown by the terminal omarchy-setup-security-secure-boot reopens
+# notices are shown by the terminal omarchy-security-secure-boot reopens
 # in; a snapshot restore's by omarchy-boot-notify, as the cli.json key under
 # boot.notice.
 notice() {
@@ -127,6 +127,43 @@ boot_current() {
 
 boot_order() {
   efibootmgr | sed -n 's/^BootOrder: //p'
+}
+
+# Set the BootOrder, dropping numbers with no Boot#### entry: some firmwares keep
+# such dangling numbers in their own order, and efibootmgr refuses an order
+# that names one. When a required entry is passed as $2, fail before writing if
+# the firmware does not list it.
+set_boot_order() {
+  local want=$1 required=${2:-} require_fallback=${3:-} table order
+  if [[ -z $want && -z $required ]]; then
+    return 0
+  fi
+  table=$(efibootmgr) || return 1
+  order=$(awk -v want="$want" -v req="$required" '
+    $1 ~ /^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\*?$/ { have[toupper(substr($1, 5, 4))] = 1 }
+    END {
+      n = split(want, w, ",")
+      for (i = 1; i <= n; i++) {
+        k = toupper(w[i])
+        if (k != "" && have[k] && !seen[k]++) out = out (out == "" ? "" : ",") w[i]
+      }
+      if (req != "" && !seen[toupper(req)]) exit 1
+      print out
+    }' <<<"$table") || {
+    [[ -z $required ]] || echo "omarchy-boot-switch: Boot$required is not listed by firmware" >&2
+    return 1
+  }
+  if [[ -n $require_fallback && $order != *,* ]]; then
+    echo "omarchy-boot-switch: No fallback entry remains in the boot order. Refusing to arm the trial." >&2
+    return 1
+  fi
+  if [[ -n $order ]]; then
+    efibootmgr --quiet --bootorder "$order"
+  fi
+}
+
+boot_order_without() {
+  tr ',' '\n' <<<"$1" | awk -v n="$2" 'length($0) && toupper($0) != toupper(n)' | paste -sd, -
 }
 
 esp_partuuid() {
@@ -275,7 +312,23 @@ preflight() {
   elif [[ $fstype == "btrfs" && $fsroot != /@ ]]; then
     problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
   fi
-  [[ $(findmnt -n -o FSTYPE --mountpoint "$ESP") == "vfat" ]] || problem "The EFI system partition isn't mounted at $ESP."
+  local esp_mount="" esp_fstype="" esp_source="" esp_pttype=""
+  esp_mount=$(findmnt -n -o FSTYPE,SOURCE --mountpoint "$ESP" 2>/dev/null || true)
+  if [[ $esp_mount != *$'\n'* ]]; then
+    read -r esp_fstype esp_source <<<"$esp_mount"
+  fi
+  if [[ $esp_fstype != "vfat" ]]; then
+    problem "The EFI system partition isn't mounted at $ESP."
+  else
+    esp_source=${esp_source%%\[*}
+    if [[ -n $esp_source ]]; then
+      esp_pttype=$(lsblk -dno PTTYPE "$esp_source" 2>/dev/null || true)
+    fi
+    if [[ $esp_pttype != "gpt" ]]; then
+      [[ $esp_pttype != "dos" ]] || esp_pttype="MBR/dos"
+      problem "The EFI system partition (${esp_source:-$ESP}) isn't on a GPT disk (found ${esp_pttype:-unknown}); systemd-boot requires GPT. Stay on Limine or convert the disk to GPT first."
+    fi
+  fi
   # Limine boots from one ESP, and the switch, its space check and revert keep to it.
   [[ $BOOT == "$ESP" ]] || problem "An XBOOTLDR partition is mounted at $BOOT; the switch moves only machines that boot from one ESP."
   [[ -f /etc/snapper/configs/root ]] || problem "Snapper isn't set up, so there would be no snapshots to boot."
@@ -521,7 +574,7 @@ loader_entry() {
 }
 
 register_trial() {
-  local num order
+  local num order live
   num=$(loader_entry) ||
     die "The firmware refused a new boot entry, or didn't keep it. Nothing that boots has changed; run omarchy-boot-switch revert to clean up."
   state_set loader_entry "$num"
@@ -530,8 +583,9 @@ register_trial() {
   # ignore BootNext entries absent from BootOrder still honour it.
   order=$(state_get boot_order)
   if [[ -n $order ]]; then
-    order=$(tr ',' '\n' <<<"$order" | awk -v n="$num" 'length($0) && ($0 "" != n "")' | paste -sd, -)
-    efibootmgr --quiet --bootorder "${order:+$order,}$num"
+    live=$(boot_order) || return 1
+    order=$(boot_order_without "$order${live:+,$live}" "$num")
+    set_boot_order "${order:+$order,}$num" "$num" require-fallback
   fi
   efibootmgr --quiet --bootnext "$num"
 }
@@ -579,7 +633,9 @@ boot_id() {
 
 # The "Omarchy Boot" entry first, the machine's other entries after it in their order.
 loader_first() {
-  efibootmgr --quiet --bootorder "$1$(boot_order | tr ',' '\n' | grep -vx "$1" | sed 's/^/,/' | tr -d '\n')"
+  local order
+  order=$(boot_order) || return 1
+  set_boot_order "$1${order:+,$order}" "$1"
 }
 
 # Rebuild an imported generic no-KMS initramfs in the background after the first
@@ -637,7 +693,7 @@ confirm() {
       loader_first "$loader_entry"
       notice finishInterrupted
     elif ! started_by_systemd_boot; then
-      efibootmgr --quiet --bootorder "$(state_get boot_order)"
+      set_boot_order "$(state_get boot_order)"
       state_set phase trial-failed
       notice firmwareKeptLimine
     fi
@@ -850,7 +906,7 @@ install_fresh() {
 
   if ((register)); then
     num=$(loader_entry) || die "The firmware refused a boot entry for systemd-boot."
-    efibootmgr --quiet --bootorder "$num$(boot_order | tr ',' '\n' | grep -vx "$num" | sed 's/^/,/' | tr -d '\n')"
+    loader_first "$num"
     state_set loader_entry "$num"
   fi
   state_set phase active
@@ -875,15 +931,21 @@ revert() {
   # there is no Limine to go back to, only the finish to complete.
   [[ -z $(state_get final_step) ]] || die "The switch is finishing and Limine is already being removed. Reboot to let it finish, or run omarchy-boot-switch confirm."
 
-  local entry order
+  local entry order created=""
   entry=$(state_get loader_entry)
   order=$(state_get boot_order)
-  efibootmgr --quiet --delete-bootnext 2>/dev/null || true
-  # An entry that was there before the switch belongs to another installation.
+  # A new trial entry can reuse a missing number from the saved order.
   if [[ -n $entry && -n $(state_get loader_entry_created) ]]; then
-    efibootmgr --quiet --delete-bootnum --bootnum "$entry" 2>/dev/null || true
+    created=$entry
+    order=$(boot_order_without "$order" "$created")
   fi
-  [[ -n $order ]] && efibootmgr --quiet --bootorder "$order" || true
+  if [[ -n $entry && -n $order ]]; then
+    set_boot_order "$order" || die "Could not restore the firmware boot order. Switch state was kept."
+  fi
+  efibootmgr --quiet --delete-bootnext 2>/dev/null || true
+  if [[ -n $created ]]; then
+    efibootmgr --quiet --delete-bootnum --bootnum "$created" 2>/dev/null || true
+  fi
 
   restore_esp
   rm -f "${PACMAN_HOOKS_DIR:-/etc/pacman.d/hooks}/95-omarchy-boot-trial.hook"

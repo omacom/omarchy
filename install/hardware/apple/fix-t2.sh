@@ -35,18 +35,19 @@ if omarchy-hw-pci 106b:1801 106b:1802; then
   omarchy-boot-cmdline set t2-mac intel_iommu=on iommu=pt pm_async=off mem_sleep_default=deep
 
   # t2fanrd only reads sections for detected fans, so Fan2 is harmless on
-  # single-fan models and required on dual-fan MacBooks.
+  # single-fan models and required on dual-fan MacBooks. Use a linear 55-80 C
+  # curve: the 60-85 C exponential curve let the Apple SMC assert BD PROCHOT (#21739).
   cat > /etc/t2fand.conf <<'EOF'
 [Fan1]
-low_temp=60
-high_temp=85
-speed_curve=exponential
+low_temp=55
+high_temp=80
+speed_curve=linear
 always_full_speed=false
 
 [Fan2]
-low_temp=60
-high_temp=85
-speed_curve=exponential
+low_temp=55
+high_temp=80
+speed_curve=linear
 always_full_speed=false
 EOF
 fi
