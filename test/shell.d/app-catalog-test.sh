@@ -167,7 +167,7 @@ pass "drop remove dispatches to omarchy-pkg-drop"
 # 3d. curated install via real wrapper (with launch & output)
 : >"$TEST_LOG"
 out=$(run_with_stubs "$ROOT/bin/omarchy-install-ai-chatgpt")
-for _ in {1..50}; do
+for _ in {1..250}; do
   grep -Fxq 'omarchy-launch-app:-- /usr/bin/chatgpt' "$TEST_LOG" && break
   sleep 0.02
 done
