@@ -282,18 +282,21 @@ appsCtx.openApps('google')
 assert(appGrid.search === 'google', 'the app grid opens with a search typed in')
 
 const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
-const scopedHide = shellQml.match(/_hide: (function\(requestedId\) \{[\s\S]*?\n      \}),/)[1]
+const facadeQml = fs.readFileSync(path.join(root, 'shell/services/PluginFacadeManager.qml'), 'utf8')
+const scopedHide = facadeQml.match(/_hide: (function\(requestedId\) \{[\s\S]*?\n      \}),/)[1]
 const hideCtx = {
   key: 'local.dock',
   currentManifest: () => ({}),
-  shell: {
+  host: {
     pluginRegistry: { resolveEnabledId: id => ({ 'omarchy.dock': 'local.dock', 'omarchy.menu': 'local.menu' })[id] || id },
-    barPluginMayControl: () => false,
     hide(id) { hidden.push(id); return true }
+  },
+  manager: {
+    barPluginMayControl: () => false
   }
 }
-vm.runInNewContext(shellQml.match(/  function pluginOwnsTarget\(pluginId, requestedId\) \{[\s\S]*?\n  \}/)[0], hideCtx)
-hideCtx.shell.pluginOwnsTarget = hideCtx.pluginOwnsTarget
+vm.runInNewContext(facadeQml.match(/  function pluginOwnsTarget\(pluginId, requestedId\) \{[\s\S]*?\n  \}/)[0], hideCtx)
+hideCtx.manager.pluginOwnsTarget = hideCtx.pluginOwnsTarget
 const hideFromPlugin = vm.runInNewContext(`(${scopedHide})`, hideCtx)
 assert(hideFromPlugin('omarchy.menu') && hidden.at(-1) === 'local.menu', 'the active dock clone dismisses the enabled menu clone')
 assert(!hideFromPlugin('omarchy.osd'), 'the active dock clone cannot dismiss another plugin')

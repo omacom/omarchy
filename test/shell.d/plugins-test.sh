@@ -196,8 +196,8 @@ for (const id of ['omarchy.lock', 'omarchy.polkit', 'omarchy.idle']) {
   check(manifestsById[id]?.keepLoaded === true, `${id} must stay loaded across plugin reloads`)
 }
 
-const shellSource = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
-const publicManifestMatch = shellSource.match(/function publicPluginManifest\(manifest\) \{[\s\S]*?\n  \}/)
+const facadeSource = fs.readFileSync(path.join(root, 'shell/services/PluginFacadeManager.qml'), 'utf8')
+const publicManifestMatch = facadeSource.match(/function publicPluginManifest\(manifest\) \{[\s\S]*?\n  \}/)
 check(!!publicManifestMatch, 'publicPluginManifest is defined')
 if (publicManifestMatch) {
   const host = {}

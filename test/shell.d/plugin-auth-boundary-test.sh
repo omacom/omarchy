@@ -5,6 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 shell_qml="$ROOT/shell/shell.qml"
+facade_qml="$ROOT/shell/services/PluginFacadeManager.qml"
 bar_qml="$ROOT/shell/plugins/bar/Bar.qml"
 plugin_shell_api="$ROOT/shell/services/PluginShellApi.qml"
 idle_service="$ROOT/shell/plugins/services/idle/Service.qml"
@@ -77,7 +78,7 @@ qml_matches "$bar_qml" 'api\.clickTargets *= *root\.pluginClickTargets\( *api\.p
   fail "third-party bar facades exclude other widgets from their object graph"
 pass "third-party widgets receive a bar facade instead of the host bar"
 
-qml_matches "$shell_qml" 'widgets: *shell\.publicBarWidgetSnapshot\( *\)' ||
+qml_matches "$facade_qml" 'widgets: *manager\.publicBarWidgetSnapshot\( *\)' ||
   fail "third-party widget registries receive detached snapshots"
 qml_matches "$bar_qml" 'root\.markPluginObject\( *pluginId, *target, *"clickTarget" *\)' ||
   fail "third-party bar-object ownership is stamped by the host callback"
@@ -89,7 +90,7 @@ pass "registry mutation and ownership boundaries are host-controlled"
 
 qml_matches "$bar_qml" 'root\.moduleWidgets\( *moduleName *\)' ||
   fail "custom bar module widget lookups use their real module name"
-qml_matches "$shell_qml" 'shell\.pluginShellForBarEntry\( *cacheKey *\+ *":" *\+ *ownerId, *moduleName *\)' ||
+qml_matches "$facade_qml" 'manager\.pluginShellForBarEntry\( *cacheKey *\+ *":" *\+ *ownerId, *moduleName *\)' ||
   fail "full-bar plugins receive a scoped settings facade for custom modules"
 pass "custom bar modules retain settings and popout identity"
 
@@ -98,66 +99,80 @@ if qml_matches "$bar_qml" 'on(Foreground|BarForeground|Background|Urgent|FontFam
 fi
 qml_matches "$bar_qml" 'api\.foreground *= *Qt\.binding\( *function\( *\) *\{ *return root\.foreground *\} *\)' ||
   fail "third-party bar scalar mirrors use bindings"
-qml_matches "$shell_qml" 'shell\.prunePluginApis\( *\)' ||
+qml_matches "$facade_qml" 'manager\.prunePluginApis\( *\)' ||
   fail "disabled plugin facade caches are pruned"
 pass "plugin facade synchronization is bounded"
 
-qml_matches "$shell_qml" 'descriptor\.profile *!== *expectedProfile[^}]*shell\.revokePluginShellApi\( *shellKey *\)' ||
+qml_matches "$facade_qml" 'descriptor\.profile *!== *expectedProfile[^}]*manager\.revokePluginShellApi\( *shellKey' ||
   fail "manifest capability changes do not revoke cached plugin facades"
-qml_matches "$shell_qml" 'shell\.barPluginMayControl\( *currentManifest\( *\), *requestedId *\)' ||
+qml_matches "$facade_qml" 'manager\.barPluginMayControl\( *currentManifest\( *\), *requestedId *\)' ||
   fail "bar lifecycle callbacks do not validate the current manifest"
-qml_matches "$shell_qml" 'return hasCurrentBarCapabilities\( *\) *\? *shell\.mutatePluginBarConfig\( *mutator *\) *: *false' ||
+qml_matches "$facade_qml" 'return hasCurrentBarCapabilities\( *\) *\? *manager\.mutatePluginBarConfig\( *mutator *\) *: *false' ||
   fail "bar configuration mutation does not validate the current manifest"
 pass "manifest changes revoke cached facade capabilities"
 
-qml_matches "$shell_qml" 'idleConfig: *shell\.publicConfigFor\( *manifest, *"idle" *\), *lockConfig: *shell\.publicConfigFor\( *manifest, *"lock" *\)' ||
+qml_matches "$facade_qml" 'idleConfig: *manager\.publicConfigFor\( *manifest, *"idle" *\), *lockConfig: *manager\.publicConfigFor\( *manifest, *"lock" *\)' ||
   fail "cloned idle services do not receive their configured timeouts"
-qml_matches "$shell_qml" 'shellApi\.idleConfig *= *shell\.publicConfigFor\( *shellManifest, *"idle" *\) *shellApi\.lockConfig *= *shell\.publicConfigFor\( *shellManifest, *"lock" *\)' ||
+qml_matches "$facade_qml" 'shellApi\.idleConfig *= *manager\.publicConfigFor\( *shellManifest, *"idle" *\) *shellApi\.lockConfig *= *manager\.publicConfigFor\( *shellManifest, *"lock" *\)' ||
   fail "cloned idle service configuration does not refresh"
 qml_matches "$idle_service" 'shell *&& *shell\.idleConfig *\? *shell\.idleConfig *: *\(\{\}\)' ||
   fail "the idle service does not consume its scoped configuration"
 run_node_test <<'JS'
 const fs = require('fs')
 const strict = require('assert/strict')
-const source = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8').match(/^  function publicConfigFor\([^]*?^  }$/m)[0]
-const shell = { shellConfig: { idle: { lock: 300 }, lock: { layout: 'clock' }, bar: {} } }
+const source = fs.readFileSync(path.join(root, 'shell/services/PluginFacadeManager.qml'), 'utf8').match(/^  function publicConfigFor\([^]*?^  }$/m)[0]
+const host = { shellConfig: { idle: { lock: 300 }, lock: { layout: 'clock' }, bar: {} } }
 const Util = { isPlainObject: value => !!value && typeof value === 'object' && !Array.isArray(value) }
-const publicConfigFor = new Function('shell', 'Util', `${source}; return publicConfigFor`)(shell, Util)
+const publicConfigFor = new Function('host', 'Util', `${source}; return publicConfigFor`)(host, Util)
 const clone = clonedFrom => ({ omarchy: { clonedFrom } })
 const given = publicConfigFor(clone('omarchy.lock'), 'lock')
 strict.deepEqual(given, { layout: 'clock' })
 given.layout = 'splash'
-strict.equal(shell.shellConfig.lock.layout, 'clock', 'a clone gets a copy')
+strict.equal(host.shellConfig.lock.layout, 'clock', 'a clone gets a copy')
 strict.deepEqual(publicConfigFor(clone('omarchy.lock'), 'idle'), {})
 strict.deepEqual(publicConfigFor(clone('omarchy.idle'), 'lock'), {})
 strict.deepEqual(publicConfigFor({}, 'lock'), {})
-shell.shellConfig.lock = false
+host.shellConfig.lock = false
 strict.deepEqual(publicConfigFor(clone('omarchy.lock'), 'lock'), {})
 pass('a clone is given a copy of its own plugin\'s settings alone')
 JS
-bar_entry_shell=$(sed -n '/^  function pluginShellForBarEntry(/,/^  function pluginShellFor(/p' "$shell_qml")
+bar_entry_shell=$(sed -n '/^  function pluginShellForBarEntry(/,/^  function pluginShellFor(/p' "$facade_qml")
 tr '\n\r\t' '   ' <<<"$bar_entry_shell" |
-  grep -Eq 'var id *= *shell\.pluginRegistry\.resolveEnabledId\( *target *\)[^}]*return shell\.pluginRegistry\.installedPlugins\[id\] *\|\| *null' ||
+  grep -Eq 'var id *= *host\.pluginRegistry\.resolveEnabledId\( *target *\)[^}]*return host\.pluginRegistry\.installedPlugins\[id\] *\|\| *null' ||
   fail "replacement-bar clone authorization does not follow the enabled implementation"
 tr '\n\r\t' '   ' <<<"$bar_entry_shell" |
-  grep -Eq 'shell\.pluginCloneMaySummon\( *currentManifest\( *\), *requestedId *\)' ||
+  grep -Eq 'manager\.pluginCloneMaySummon\( *currentManifest\( *\), *requestedId *\)' ||
   fail "built-in clones in replacement bars cannot summon their existing auxiliary UI"
-qml_matches "$shell_qml" 'shell\.pluginCloneMaySummon\( *currentManifest\( *\), *requestedId *\)' ||
+qml_matches "$facade_qml" 'manager\.pluginCloneMaySummon\( *currentManifest\( *\), *requestedId *\)' ||
   fail "built-in clones cannot summon their existing auxiliary UI"
-qml_matches "$shell_qml" '"omarchy\.media": *\["omarchy\.osd"\]' ||
+qml_matches "$facade_qml" '"omarchy\.media": *\["omarchy\.osd"\]' ||
   fail "media clones cannot summon their existing OSD target"
-qml_matches "$shell_qml" '"omarchy\.network": *\["omarchy\.speedtest", *"omarchy\.wifiqr"\]' ||
+qml_matches "$facade_qml" '"omarchy\.network": *\["omarchy\.speedtest", *"omarchy\.wifiqr"\]' ||
   fail "network clones cannot summon their existing auxiliary panels"
 pass "built-in service and widget clones retain narrow configuration and UI integration"
 
-qml_matches "$shell_qml" 'shell\.serviceFor\( *shell\.pluginRegistry\.resolveEnabledId\( *id *\) *\)' ||
+qml_matches "$facade_qml" 'host\.serviceFor\( *host\.pluginRegistry\.resolveEnabledId\( *id *\) *\)' ||
   fail "narrow first-party service proxies do not resolve enabled clones"
 qml_matches "$shell_qml" 'return serviceFor\( *shell\.pluginRegistry\.resolveEnabledId\( *pluginId *\) *\)' ||
   fail "trusted first-party service lookups do not resolve enabled clones"
-qml_matches "$shell_qml" 'allowOwnService *&& *shell\.pluginOwnsTarget\( *key, *requestedId *\)[^}]*return shell\.pluginServiceFor\( *key, *requestedId *\)' ||
+qml_matches "$facade_qml" 'allowOwnService *&& *manager\.pluginOwnsTarget\( *key, *requestedId *\)[^}]*return manager\.pluginServiceFor\( *key, *requestedId *\)' ||
   fail "cloned widgets cannot use a source id to reach their own service"
 pass "service facades resolve enabled clones without widening replacement-bar access"
 
 require_quickshell "plugin authentication boundary runtime test"
 
-run_qml_fixture plugin-auth-boundary "plugin authentication boundary runtime behavior" services
+qml_fixture_scratch
+broken_cfg="$QML_FIXTURE_TMP/broken-user.json"
+valid_cfg="$QML_FIXTURE_TMP/valid-user.json"
+printf '%s' '{broken json' > "$broken_cfg"
+printf '%s\n' '{"version":1,"bar":{"position":"top","background":"none","layout":{"center":[{"id":"omarchy.clock","format":"HH:mm"}]}},"plugins":[]}' > "$valid_cfg"
+
+OMARCHY_TEST_BROKEN_CONFIG="$broken_cfg" \
+OMARCHY_TEST_VALID_CONFIG="$valid_cfg" \
+  run_qml_fixture plugin-auth-boundary "plugin authentication boundary runtime behavior" services Commons
+
+[[ $(cat "$broken_cfg") == "{broken json" ]] ||
+  fail "ShellConfigStore preserved unreadable user shell.json on disk"
+grep -q '"format": "dddd HH:mm"' "$valid_cfg" ||
+  fail "ShellConfigStore persisted updateEntryInline change to valid shell.json"
+pass "ShellConfigStore unreadable guard and persistence verified on disk"
