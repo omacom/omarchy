@@ -189,6 +189,11 @@ omarchy_form_i18n=${OMARCHY_PATH:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." &&
 omarchy_form_text() {
   local language=${OMARCHY_FORM_LANGUAGE:-en} text key=$1 arg i=1
   local -a catalogs=("$omarchy_form_i18n/en/cli.json")
+  # The language check is an ASCII range match, and Bash ranges follow the session
+  # locale: under Turkish `[a-z]` excludes i, so "id" missed and fell back to English.
+  # Pin it unexported so this builtin match is locale-independent while the jq below
+  # keeps the session locale for the catalog's UTF-8 text.
+  local LC_ALL=C
   [[ $language =~ ^[a-z]{2,3}(-[A-Z]{2})?$ && -r $omarchy_form_i18n/$language/cli.json ]] &&
     catalogs=("$omarchy_form_i18n/$language/cli.json" "${catalogs[@]}")
   text=$(jq -rn --arg key "$1" 'first(inputs | .[$key] // empty) // empty' "${catalogs[@]}" 2>/dev/null) || text=""
@@ -286,6 +291,10 @@ omarchy_persist_input_selection() {
 
 omarchy_prompt_username() {
   local status
+  # Same ASCII-range cause as omarchy_form_text: under Turkish `[a-z]` excludes i, so
+  # a name like "alice" was rejected as invalid. Unexported, so gum keeps the session
+  # locale for the prompt text.
+  local LC_ALL=C
   while true; do
     username=$(gum input --placeholder "$(omarchy_form_text setupForm.usernamePlaceholder)" --prompt.foreground="#845DF9" --prompt "$(omarchy_form_text setupForm.usernamePrompt)") && status=0 || status=$?
     ((status == 0)) || return $status
@@ -405,6 +414,10 @@ omarchy_hardware_name() {
 # than asked for; Setup > Network > Hostname changes it after install.
 omarchy_generate_hostname() {
   local hardware
+  # Validate under a pinned locale too. The slug now keeps its i (see
+  # omarchy_hostname_slug), but under Turkish the `[A-Za-z0-9]` range here excluded i,
+  # so the corrected hostname failed this check and fell back to the default.
+  local LC_ALL=C
   hardware=$(omarchy_hardware_name)
   [[ -n ${hardware// /} ]] || hardware=$OMARCHY_HOSTNAME_DEFAULT
   hostname=$(omarchy_hostname_slug "${username:0:30} $hardware")
