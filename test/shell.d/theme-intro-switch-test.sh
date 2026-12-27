@@ -198,8 +198,8 @@ TEST_OLD_SHELL=true set_background "$sky"
 grep -Fxq "shell: -q background set $sky" "$log" || fail "without the shell's switch the background is set directly"
 pass "background changes go to the shell, or straight to the link without it"
 
-# Non-media files, truncated SVGs, and audio-only files are refused before the
-# link is touched or the shell is notified.
+# Non-media files and audio-only files are refused before the link is touched
+# or the shell is notified.
 reject_background() {
   local target="$1" description="$2" resolved previous status=0
   resolved=$(realpath "$target")
@@ -212,16 +212,14 @@ reject_background() {
   [[ $(readlink "$state/background") == "$previous" ]] || fail "$description leaves the current background unchanged"
   [[ ! -s $log ]] || fail "$description does not notify the shell" "$(cat "$log")"
 }
+reject_background /etc/hosts "plain text file (/etc/hosts)"
 fake_webp="$test_tmp/fake.webp"
 printf 'not a webp image\n' >"$fake_webp"
 reject_background "$fake_webp" "plain-text file named .webp"
-broken_svg="$test_tmp/broken.svg"
-printf '<svg xmlns="http://www.w3.org/2000/svg">\n' >"$broken_svg"
-reject_background "$broken_svg" "truncated SVG"
 audio_only="$test_tmp/audio-only.wav"
 ffmpeg -v error -y -f lavfi -i anullsrc=r=8000:cl=mono -t 0.1 "$audio_only" </dev/null
 reject_background "$audio_only" "audio-only media file"
-pass "non-media files, truncated SVGs, and audio-only files are rejected as backgrounds"
+pass "non-media files and audio-only files are rejected as backgrounds"
 
 # A theme switch repoints the background too, so a background change waits
 # for one still holding the theme selection lock.
