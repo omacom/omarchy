@@ -62,7 +62,13 @@ validate_update() (
 
 update_one() {
   local id="$1"
-  local dir="$PLUGINS_DIR/$id" current incoming
+  local dir="$PLUGINS_DIR/$id" current incoming unmerged
+
+  unmerged=$(git -C "$dir" ls-files --unmerged) || return 1
+  if [[ -n $unmerged ]]; then
+    echo "omarchy-plugin-update: cannot update '$id' with unresolved merge conflicts in $dir" >&2
+    return 1
+  fi
 
   if ! git -C "$dir" fetch --quiet origin HEAD; then
     echo "omarchy-plugin-update: fetch failed for '$id'" >&2

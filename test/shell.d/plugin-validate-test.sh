@@ -228,3 +228,16 @@ fi
 [[ $(<"$installed/runtime-cache") == "local cache" ]] ||
   fail "an ignored file collision preserves local runtime data"
 pass "an update refuses to overwrite an ignored local file"
+
+# Reapplying an autostash can leave a conflict even at the latest commit.
+git -C "$installed" add -f runtime-cache
+git -C "$installed" -c user.name=Test -c user.email=test@example.invalid merge --ff-only --autostash FETCH_HEAD >/dev/null 2>&1
+[[ -n $(git -C "$installed" ls-files --unmerged) ]] || fail "expected a conflict on the tracked cache"
+: >"$test_home/shell-calls"
+if run_update >"$fixture/conflict.log" 2>&1; then
+  fail "plugin update reports a conflicted checkout as up to date"
+fi
+grep -qF "unresolved merge conflicts" "$fixture/conflict.log" ||
+  fail "plugin update explains the unresolved conflict" "$(cat "$fixture/conflict.log")"
+[[ ! -s $test_home/shell-calls ]] || fail "plugin update reloaded a conflicted plugin"
+pass "plugin update refuses unresolved conflicts even at the latest commit"
