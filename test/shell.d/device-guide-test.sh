@@ -9,6 +9,12 @@ require_command jq
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
+# Dismissed devices and locks are user state, so every command here runs on a
+# scratch home, never the one of whoever runs the test.
+export HOME="$TMPDIR/home"
+export XDG_STATE_HOME="$HOME/.local/state"
+mkdir -p "$XDG_STATE_HOME"
+
 catalog="$ROOT/default/omarchy/devices.json"
 sys="$TMPDIR/sys"
 drivers="$TMPDIR/drivers"
