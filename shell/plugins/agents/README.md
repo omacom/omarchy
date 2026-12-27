@@ -17,6 +17,7 @@ per local coding model added.
   token counts add up to across every agent: tokens this week and today, the
   most used model, the busiest day, and today's prompts and sessions. Its
   corner has + to add a subscription and >_ to start the default agent.
+- **Average used** — Now averages short windows and Week averages weekly windows. Each account with that window counts once. The percentages beside the meters add up to the column total. For example, two sessions at 80% and 40% contribute 40 and 20 points to Now. A weekly-only account contributes only to Week. Hover a meter for the account’s own usage.
 - **One line per subscription** — an agent with limits, a balance, a plan,
   or accounts to show gets one; local history alone only feeds the hero's
   line. Its mark, name, and plan (the account name or email on hover when known), then a compact line

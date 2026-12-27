@@ -124,6 +124,23 @@ assertEqual(
   'Opus Monthly',
   'agents panel still judges by a model-scoped window that is a row of its own'
 )
+
+const summary = limitSummary([
+  { limits: [{ label: '5h', percent: 0.8 }, { label: 'Weekly', percent: 0.48 }] },
+  { limits: [{ label: 'Session', percent: 0.4 }, { label: 'Weekly', percent: 0.24 }] },
+  { limits: [{ label: 'Weekly', percent: 0.6 }, { label: '30-day', percent: 1 }] }
+])
+assertEqual(summary.now, 60, 'weekly-only accounts do not dilute session usage')
+assertEqual(summary.week, 44, 'monthly usage stays out of both averages')
+assertDeepEqual(summary.rows.map(row => row[0].now), [40, 20, undefined], 'each session contributes its share')
+assertEqual(limitSummary([measured]).now, 0, 'a reset session still counts')
+assertEqual(limitSummary([measured]).week, -1, 'no weekly allowance hides the column')
+
+const full = limitSummary([1, 2, 3].map(() => ({ limits: [
+  { title: 'A Weekly', percent: 0.4 }, { title: 'B Weekly', percent: 1 }
+] })))
+assertEqual(full.week, 100, 'only the fullest standalone weekly row counts per account')
+assertEqual(full.rows.reduce((sum, row) => sum + row[1].week, 0), 100, 'rounded thirds add up to the heading')
 JS
 
 # The saved order keeps agents where they were put, including ones hidden now.
