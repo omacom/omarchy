@@ -130,6 +130,8 @@
   "clipboard.urlCopied": "URL copied to clipboard",
   "clipboard.linkCleaned": "Link cleaned",
   "clipboard.linkNotCleaned": "Link not cleaned",
+  "clipboard.noUrlOnClipboard": "No URL on the clipboard",
+  "clipboard.notAnHttpUrl": "Not an http(s) URL",
   "common.disabled": "Disabled",
   "common.enabled": "Enabled",
   "common.no": "No",

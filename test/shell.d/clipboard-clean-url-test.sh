@@ -30,6 +30,8 @@ export CLEAN_URL_NOTIFY="$stub/notified"
 clean=$ROOT/bin/omarchy-clipboard-clean-url
 not_cleaned=$("$ROOT/bin/omarchy-i18n" clipboard.linkNotCleaned)
 link_cleaned=$("$ROOT/bin/omarchy-i18n" clipboard.linkCleaned)
+no_url=$("$ROOT/bin/omarchy-i18n" clipboard.noUrlOnClipboard)
+not_http=$("$ROOT/bin/omarchy-i18n" clipboard.notAnHttpUrl)
 
 cafe=$(printf 'https://example.com/caf\303\251?utm_source=x&id=1')
 expected=$(printf 'https://example.com/caf\303\251?id=1')
@@ -45,6 +47,7 @@ if "$clean" --copy "https://"; then
   fail "a bare scheme is rejected"
 fi
 grep -qF -- "$not_cleaned" "$CLEAN_URL_NOTIFY" || fail "a rejected --copy notifies"
+grep -qF -- "$not_http" "$CLEAN_URL_NOTIFY" || fail "a rejected --copy notifies the localized body"
 pass "a bare scheme is rejected"
 
 : >"$CLEAN_URL_NOTIFY"
@@ -64,5 +67,6 @@ pass "copy writes the cleaned link and reports it"
 if "$clean" --copy; then
   fail "an empty clipboard is rejected"
 fi
-grep -q "No URL on the clipboard" "$CLEAN_URL_NOTIFY" || fail "an empty clipboard notifies"
+grep -qF -- "$no_url" "$CLEAN_URL_NOTIFY" || fail "an empty clipboard notifies"
+grep -qF -- "$not_cleaned" "$CLEAN_URL_NOTIFY" || fail "an empty clipboard notifies the localized title"
 pass "an empty clipboard notifies"
