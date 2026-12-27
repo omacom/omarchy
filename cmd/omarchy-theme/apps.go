@@ -912,6 +912,10 @@ func cmdSetSplash(_ []string, cio cmdIO) error {
 	// copies the unlock one to the ESP.
 	setPicture := func(args ...string) error {
 		cmd := exec.Command("omarchy-theme-set-splash-picture", args...)
+		if os.Geteuid() == 0 {
+			// A dev link puts a checkout's bin on root's PATH.
+			cmd = execInPath(trustedRootPath, replaceEnv(os.Environ(), "PATH", trustedRootPath), "omarchy-theme-set-splash-picture", args...)
+		}
 		cmd.Stderr = cio.stderr
 		return cmd.Run()
 	}
