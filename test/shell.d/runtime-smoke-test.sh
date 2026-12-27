@@ -147,13 +147,16 @@ QML
 # a replacement bar receives only the narrow media proxy resolved to the clone.
 media_clone_id="acme.media-clone"
 media_clone_dir="$SCRATCH_HOME/.config/omarchy/plugins/$media_clone_id"
-mkdir -p "$media_clone_dir"
+media_model="$media_clone_dir/node_modules/plugin-model/Model.js"
+mkdir -p "${media_model%/*}"
+printf '.pragma library\nvar count = 0\n' >"$media_model"
 cat >"$media_clone_dir/manifest.json" <<JSON
 {
   "schemaVersion": 1,
   "id": "$media_clone_id",
   "name": "Media Clone",
   "version": "1.0.0",
+  "keepLoaded": true,
   "kinds": ["service", "bar-widget"],
   "entryPoints": {"service": "Service.qml", "barWidget": "BarWidget.qml"},
   "barWidget": {"defaultSection": "center"},
@@ -163,6 +166,7 @@ JSON
 cat >"$media_clone_dir/Service.qml" <<'QML'
 import QtQuick
 import Quickshell.Io
+import "node_modules/plugin-model/Model.js" as Model
 
 Item {
   id: root
@@ -178,6 +182,8 @@ Item {
 
   IpcHandler {
     target: "acme-media-clone-service"
+    function count(): int { return Model.count }
+    function bump(): int { return ++Model.count }
     function ping(): string { return marker }
     function summonOsd(): string {
       return root.shell && root.shell.summon("omarchy.osd", "{}") ? "true" : "false"
@@ -188,6 +194,7 @@ QML
 cat >"$media_clone_dir/BarWidget.qml" <<'QML'
 import QtQuick
 import Quickshell.Io
+import "node_modules/plugin-model/Model.js" as Model
 
 Item {
   id: root
@@ -195,6 +202,7 @@ Item {
 
   IpcHandler {
     target: "acme-media-clone-widget"
+    function count(): int { return Model.count }
     function probeOwnService(): string {
       var service = root.bar && root.bar.shell
         ? root.bar.shell.firstPartyServiceFor("omarchy.media") : null
@@ -920,6 +928,25 @@ pass "trusted bar gives a cloned widget its own companion service"
 [[ $(scratch_ipc acme-media-clone-service summonOsd) == "true" ]] ||
   fail_with_log "a cloned media service cannot summon its existing OSD target"
 pass "a cloned built-in service retains its auxiliary UI integration"
+
+check_shared_counter() {
+  local initial=$1 service widget
+  for _ in {1..80}; do
+    service=$(scratch_ipc acme-media-clone-service count 2>/dev/null || true)
+    widget=$(scratch_ipc acme-media-clone-widget count 2>/dev/null || true)
+    [[ $service == "$initial" && $widget == "$initial" ]] && break
+    sleep 0.1
+  done
+  [[ $service == "$initial" && $widget == "$initial" ]] ||
+    fail_with_log "expected $initial from the nested import, got service '$service' and widget '$widget'"
+  [[ $(scratch_ipc acme-media-clone-service bump) == "$((initial + 1))" &&
+    $(scratch_ipc acme-media-clone-widget count) == "$((initial + 1))" ]] ||
+    fail_with_log "widget and service share the same JavaScript counter"
+}
+check_shared_counter 0
+sed -i 's/count = 0/count = 10/' "$media_model"
+check_shared_counter 10
+pass "widget and service share a nested JavaScript library before and after editing it"
 
 [[ $(scratch_ipc shell setPluginEnabled "$victim_service_id" true) == "ok" ]] ||
   fail_with_log "victim service fixture could not be enabled"
