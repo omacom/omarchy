@@ -6,7 +6,7 @@ Dette kapitel dækker også, hvad der sker, når du går væk: pauseskærmen, l�
 
 ### Menuen med skift
 
-`Super + Ctrl + O` åbner _Udløser > Skift_ direkte, eller du kan gå dertil fra Omarchy-menuen (`Super + Space`). Kontakter til, hvordan skrivebordet ser ud, sidder ved siden af den under _Udseende_.
+`Super + Ctrl + O` åbner _Udfør > Skift_ direkte, eller du kan gå dertil fra Omarchy-menuen (`Super + Space`). Kontakter til, hvordan skrivebordet ser ud, sidder ved siden af den under _Udseende_.
 
 Fra terminalen er de samme kontakter `omarchy toggle <thing>`. Kør `omarchy toggle` alene for at se hele gruppen.
 
@@ -26,7 +26,7 @@ Fra terminalen er de samme kontakter `omarchy toggle <thing>`. Kør `omarchy tog
 | Suspendér | — | `omarchy toggle suspend` |
 | Hybrid GPU | — | `omarchy device gpu hybrid` |
 
-Kontakterne til touchpad, touchskærm og hybrid GPU bor under _Udløser > Hardware_ (`Super + Ctrl + H`) snarere end under Skift, da de kun vises, når du faktisk har den hardware. En touchpad eller touchskærm, du slår fra, forbliver slået fra efter en genstart.
+Kontakterne til touchpad, touchskærm og hybrid GPU bor under _Udfør > Hardware_ (`Super + Ctrl + H`) snarere end under Skift, da de kun vises, når du faktisk har den hardware. En touchpad eller touchskærm, du slår fra, forbliver slået fra efter en genstart.
 
 _Udseende_ indeholder den øverste bjælke (under _Menubjælke_) og animationer, plus et par ting, som ikke er `omarchy toggle`-kommandoer, men opfører sig på samme måde: batteriprocent i den øverste bjælke, standardlayoutet for arbejdsområder og under _Vinduer_ vinduesmellemrum (`Super + Shift + Backspace`) og det kvadratiske format til 1 vindue (`Super + Ctrl + Backspace`).
 

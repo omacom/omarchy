@@ -249,7 +249,7 @@ Disse virker overalt, også i terminalen. Se [udklipsholder](11-unified-clipboar
 
 Ved skærmoptagelser spørger genvejstasten først, hvilken lyd du vil have, og starter så optagelsen. Tryk på den igen for at stoppe. Se [skærmbilleder og optagelse](14-screenshots-recording.md) for detaljerne.
 
-Alle optagelsesmuligheder er også tilgængelige under _Udløser > Optagelse_ i Omarchy-menuen (`Super + Space`).
+Alle optagelsesmuligheder er også tilgængelige under _Udfør > Optagelse_ i Omarchy-menuen (`Super + Space`).
 
 ## Notifikationer
 
