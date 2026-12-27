@@ -16,6 +16,7 @@ Item {
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   property var shell: null
   property var manifest: null
+  property var targetWindowAddress: null
 
   // Plugin lifecycle hooks. The host calls open(payloadJson) after
   // `omarchy-shell shell summon omarchy.menu ...` and close() when hidden.
@@ -29,6 +30,12 @@ Item {
     // A shell that started mid-update may never have read the shipped menu
     // whole; reading it again here keeps the menu from opening empty.
     if (root.defaultMenuItems.length === 0) defaultMenuFile.reload()
+
+    // The shell strips the target from summon payloads and sets the property
+    // itself; a payload that still carries one reached open() directly.
+    var extracted = Commons.Util.extractTargetWindow(payloadJson)
+    if (extracted.hasTarget) root.targetWindowAddress = extracted.targetWindowAddress
+    else if (root.targetWindowAddress == null) root.targetWindowAddress = root.currentTargetWindowAddress()
 
     if (payload.mode === "keybindings") {
       root.openKeybindings()
@@ -122,7 +129,11 @@ Item {
   property var deleteTarget: null
   onOpenedChanged: {
     heldModifiers = 0
-    if (!opened) { deleteConfirmOpen = false; deleteTarget = null }
+    if (!opened) {
+      deleteConfirmOpen = false
+      deleteTarget = null
+      targetWindowAddress = null
+    }
   }
   // Bound to the central [menu] section in shell.toml via Commons.Color.qml.
   // Each color already includes its alpha companion (composed in the
@@ -178,17 +189,39 @@ Item {
     resultProc.running = true
   }
 
-  function runAction(action) {
+  // The window that was active before the menu opened. An empty string means
+  // there was none, which is different from not having captured one yet.
+  function currentTargetWindowAddress() {
+    if (root.targetWindowAddress != null) return String(root.targetWindowAddress)
+    if (root.shell && typeof root.shell.activeOriginWindowAddress === "function")
+      return root.shell.activeOriginWindowAddress()
+    return Commons.Util.originWindowAddress(Hyprland.activeToplevel, Hyprland.focusedWorkspace, Hyprland.focusedMonitor, null, null)
+  }
+
+  function runAction(action, targetWindowAddress, itemId) {
     var command = String(action || "")
     if (!command) return
 
     var summon = MenuModel.summonAction(command)
     if (summon) {
       if (summon.id === "omarchy.menu") {
+        root.targetWindowAddress = targetWindowAddress != null ? String(targetWindowAddress) : null
         root.open(summon.payload)
         return
       }
-      if (root.shell && root.shell.summon(summon.id, summon.payload)) return
+      if (root.shell) {
+        var payload = Commons.Util.withTargetWindow(summon.payload, targetWindowAddress, summon.id)
+        if (root.shell.summon(summon.id, payload)) return
+      }
+    }
+
+    var targetOverlay = MenuModel.overlayTargetForAction(itemId, command)
+    if (targetOverlay && targetWindowAddress !== null && targetWindowAddress !== undefined) {
+      Util.execDetached(command, {
+        OMARCHY_TARGET_WINDOW: String(targetWindowAddress),
+        OMARCHY_TARGET_WINDOW_PLUGIN: targetOverlay
+      })
+      return
     }
 
     Util.execDetached(command)
@@ -1036,16 +1069,19 @@ Item {
   function applySelected(id, action) {
     if (!id) { cancel(); return }
 
+    var targetAddr = root.currentTargetWindowAddress()
     applySerial = requestSerial
     opened = false
     filterText = ""
-    root.runAction(action)
+    root.runAction(action, targetAddr, id)
   }
 
   function cancel() {
     if (root.dmenuActive) root.finishRequest(null)
     opened = false
     filterText = ""
+    // onOpenedChanged does not fire when the menu was already closed.
+    targetWindowAddress = null
   }
 
   function openExistingMenu(initialMenu) {
@@ -1164,16 +1200,23 @@ Item {
   function openRoute(initialMenu) {
     var id = root.resolveRoute(initialMenu)
     var entry = root.items[id]
+    // If it's a link (a redirect to another menu), follow it, bounded so links
+    // that point at each other cannot loop.
+    for (var hops = 0; hops < 8 && entry && entry.kind === "link" && entry.target; hops++) {
+      id = entry.target
+      entry = root.items[id]
+    }
     // If the resolved id is an action (i.e. the user invoked an alias for
     // a leaf, e.g. `omarchy menu summon screenrecord-stop`), run it directly
     // instead of opening an action with no children.
     if (entry && entry.kind === "action" && entry.action) {
+      // Read before cancel(), which clears it.
+      var targetAddr = root.currentTargetWindowAddress()
       root.cancel()
-      root.runAction(entry.action)
+      root.runAction(entry.action, targetAddr, id)
       return "ok"
     }
-    // If it's a link (a redirect to another menu), follow the link.
-    if (entry && entry.kind === "link" && entry.target) id = entry.target
+    if (root.targetWindowAddress == null) root.targetWindowAddress = root.currentTargetWindowAddress()
     root.pendingInitialMenu = id
     root.openExistingMenu(id)
     return "ok"

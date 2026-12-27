@@ -45,6 +45,214 @@ assertDeepEqual(
 assertEqual(menu.summonAction("omarchy-shell shell summon omarchy.speedtest && echo done"), null, 'menu leaves compound summon commands to bash')
 assertEqual(menu.summonAction(`omarchy-shell shell summon omarchy.x "$(id)"`), null, 'menu leaves shell-expanded payloads to bash')
 assertEqual(menu.summonAction("omarchy-theme-set nord"), null, 'menu leaves ordinary actions to bash')
+assertEqual(menu.overlayTargetForAction("trigger.toggle.nightlight", "omarchy-toggle-nightlight"), '', 'unrelated menu actions do not carry over a target window')
+assertEqual(menu.overlayTargetForAction("trigger.emoji", "omarchy-shell shell summon omarchy.emojis"), 'omarchy.emojis', 'direct emoji menu action targets omarchy.emojis')
+assertEqual(menu.overlayTargetForAction("trigger.emoji", "wrapper -- 'omarchy-menu-emoji'"), 'omarchy.emojis', 'wrapped emoji menu action targets omarchy.emojis')
+assertEqual(menu.overlayTargetForAction("trigger.clipboard-history", "wrapper -- 'omarchy-shell shell summon omarchy.clipboard'"), 'omarchy.clipboard', 'wrapped clipboard menu action targets omarchy.clipboard')
+assertEqual(menu.overlayTargetForAction("personal.clipboard", "omarchy-menu-clipboard"), 'omarchy.clipboard', 'custom clipboard menu action using omarchy-menu-clipboard targets omarchy.clipboard')
+assertEqual(menu.overlayTargetForAction("root", "omarchy-shell shell summon omarchy.menu"), '', 'menu self-summon does not carry over a target window')
+
+const origin = requireFromRoot('shell/Commons/WindowOrigin.js')
+assertEqual(origin.normalizeAddress('BEEF'), '0xbeef', 'WindowOrigin normalizes bare hex addresses')
+assertEqual(origin.normalizeAddress('bad;id'), '', 'WindowOrigin rejects non-hex addresses')
+assertDeepEqual(origin.parseSpecialEvent('activespecial', 'special:magic,eDP-1'), { workspace: 'special:magic', monitor: 'eDP-1' }, 'WindowOrigin parses activespecial events')
+assertDeepEqual(origin.parseSpecialEvent('activespecialv2', '-98,special:magic,eDP-1'), { workspace: 'special:magic', monitor: 'eDP-1' }, 'WindowOrigin parses activespecialv2 events')
+assertEqual(
+  origin.originAddress({ address: 'ABCD', activated: true, workspace: { id: 2, name: '2' } }, { id: 2 }, { name: 'eDP-1' }, {}, true),
+  '0xabcd',
+  'WindowOrigin returns normalized address for active window on focused workspace'
+)
+assertEqual(
+  origin.originAddress({ address: '0xabcd', activated: true, workspace: { id: 1, name: '1' } }, { id: 2 }, { name: 'eDP-1' }, {}, true),
+  '',
+  'WindowOrigin rejects stale toplevel from another workspace'
+)
+assertEqual(
+  origin.originAddress({ address: '0xabcd', activated: true, workspace: { id: 2, name: '2' } }, { id: 2 }, { name: 'eDP-1' }, {}, false),
+  '',
+  'WindowOrigin returns empty string when activewindowv2 reports no active window'
+)
+assertEqual(
+  origin.originAddress({ address: '0xabcd', activated: false, workspace: { id: 2, name: '2' } }, { id: 2 }, { name: 'eDP-1' }, {}, null),
+  '',
+  'WindowOrigin returns empty string when toplevel is not activated'
+)
+assertEqual(
+  origin.originAddress({ address: '0xabcd', activated: true, workspace: { id: -98, name: 'special:magic' } }, { id: 2 }, { name: 'eDP-1' }, { 'eDP-1': 'special:magic' }, true),
+  '0xabcd',
+  'WindowOrigin accepts active window on visible special workspace tracked by activespecial'
+)
+assertEqual(
+  origin.originAddress({ address: '0xabcd', activated: true, workspace: { id: -98, name: 'special:magic' } }, { id: 2 }, { name: 'eDP-1', lastIpcObject: { specialWorkspace: { name: 'special:magic' } } }, { 'eDP-1': '' }, true),
+  '',
+  'WindowOrigin rejects special workspace window once activespecial clears it even if lastIpcObject is stale'
+)
+assertDeepEqual(
+  origin.extractTargetWindow(origin.withTargetWindow('{"menu":"root"}', 'ABCD', 'omarchy.emojis')),
+  { hasTarget: true, targetWindowAddress: '0xabcd', targetWindowPlugin: 'omarchy.emojis', payload: '{"menu":"root"}' },
+  'WindowOrigin round-trips target window metadata without altering payload fields'
+)
+assertDeepEqual(
+  origin.extractTargetWindow(origin.withTargetWindow('{}', '')),
+  { hasTarget: true, targetWindowAddress: '', targetWindowPlugin: '', payload: '{}' },
+  'WindowOrigin preserves an explicit empty target window for empty workspaces'
+)
+assertDeepEqual(
+  origin.extractTargetWindow('{"menu":"root"}'),
+  { hasTarget: false, targetWindowAddress: '', targetWindowPlugin: '', payload: '{"menu":"root"}' },
+  'WindowOrigin leaves ordinary summon payloads untouched'
+)
+
+// Cancelling a queued overlay summon before its Loader finishes must drop both
+// the queued payload and its captured origin address so a later summon from
+// another window never receives the cancelled window's address.
+const vm = require('vm')
+const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+let currentOrigin = '0xaaaa'
+const openedCalls = []
+const shellCtx = {
+  startupDeferring: false,
+  deferredStartupTimer: { running: false },
+  openPanelIds: {},
+  pendingPayloads: {},
+  panelLoaders: {},
+  isBarWidgetPanelPlugin: () => false,
+  invokeIfLoaded() {},
+  activeOriginWindowAddress: () => currentOrigin,
+  extractTargetWindow: payloadJson => origin.extractTargetWindow(payloadJson),
+  pluginRegistry: {
+    installedPlugins: { 'omarchy.emojis': {}, 'local.clipboard': {} },
+    resolveEnabledId: id => id === 'omarchy.clipboard' ? 'local.clipboard' : id,
+    isEnabled: () => true
+  }
+}
+shellCtx.shell = shellCtx
+for (const fn of ['summon', 'hide', 'deliverIfLoaded']) {
+  const m = shellQml.match(new RegExp(`  function ${fn}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))
+  assert(m, `shell.qml defines ${fn}()`)
+  vm.runInNewContext(m[0], shellCtx)
+}
+shellCtx.summon('omarchy.emojis', '{}')
+shellCtx.hide('omarchy.emojis')
+currentOrigin = '0xbbbb'
+shellCtx.summon('omarchy.emojis', '{}')
+const emojiItem = { targetWindowAddress: null, open(p) { openedCalls.push({ target: this.targetWindowAddress, payload: p }) } }
+shellCtx.panelLoaders['omarchy.emojis'] = { item: emojiItem }
+shellCtx.deliverIfLoaded('omarchy.emojis')
+assertDeepEqual(
+  openedCalls,
+  [{ target: '0xbbbb', payload: '{}' }],
+  'hide() before load drops the cancelled window address along with its payload'
+)
+// Request-carried target window survives arbitrary wrapper delay and resolves clones.
+openedCalls.length = 0
+currentOrigin = '0xcccc'
+const clipItem = { targetWindowAddress: null, open(p) { openedCalls.push({ target: this.targetWindowAddress, payload: p }) } }
+shellCtx.panelLoaders['local.clipboard'] = { item: clipItem }
+shellCtx.summon('omarchy.clipboard', origin.withTargetWindow('{}', '0x1111', 'omarchy.clipboard'))
+assertDeepEqual(
+  openedCalls,
+  [{ target: '0x1111', payload: '{}' }],
+  'summon carries explicit request target window through clone resolution'
+)
+// Summoning an open panel again keeps the window it was first opened from; a
+// closed panel captures the current one.
+openedCalls.length = 0
+currentOrigin = ''
+clipItem.opened = true
+shellCtx.summon('omarchy.clipboard', '{}')
+clipItem.opened = false
+currentOrigin = '0xdddd'
+shellCtx.summon('omarchy.clipboard', '{}')
+assertDeepEqual(
+  openedCalls.map(call => call.target),
+  ['0x1111', '0xdddd'],
+  'summoning an open panel keeps its origin window and a closed panel captures a new one'
+)
+
+// Menu.qml routes, run with its own open/openRoute/runAction/cancel code.
+const menuQml = fs.readFileSync(path.join(root, 'shell/plugins/menu/Menu.qml'), 'utf8')
+function menuContext(initial) {
+  const ctx = Object.assign({
+    opened: false,
+    targetWindowAddress: null,
+    dmenuActive: false,
+    defaultMenuItems: [{}],
+    filterText: '',
+    calls: [],
+    openedMenus: [],
+    items: {
+      trigger: { kind: 'menu' },
+      emoji: { kind: 'action', action: 'omarchy-shell shell summon omarchy.emojis' },
+      'trigger.emoji': { kind: 'action', action: 'my-emoji-wrapper' },
+      hop: { kind: 'link', target: 'hop2' },
+      hop2: { kind: 'link', target: 'trigger.emoji' },
+      loopA: { kind: 'link', target: 'loopB' },
+      loopB: { kind: 'link', target: 'loopA' },
+      self: { kind: 'action', action: `omarchy-shell shell summon omarchy.menu '{"menu":"trigger"}'` }
+    },
+    MenuModel: menu,
+    Commons: { Util: origin },
+    Util: { execDetached: (command, env) => ctx.calls.push({ command, env }) },
+    resolveRoute: input => input,
+    openExistingMenu(id) { ctx.opened = true; ctx.openedMenus.push(id) },
+    shell: {
+      activeOriginWindowAddress: () => '0xaaaa',
+      summon(id, payload) { ctx.calls.push({ id, payload: JSON.parse(payload) }); return true }
+    }
+  }, initial)
+  ctx.root = ctx
+  for (const fn of ['open', 'currentTargetWindowAddress', 'runAction', 'cancel', 'openRoute']) {
+    const m = menuQml.match(new RegExp(`  function ${fn}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))
+    assert(m, `Menu.qml defines ${fn}()`)
+    vm.runInNewContext(m[0], ctx)
+  }
+  return ctx
+}
+
+let menuCtx = menuContext({ opened: true, targetWindowAddress: '0xbeef' })
+menuCtx.openRoute('trigger.emoji')
+assertDeepEqual(
+  menuCtx.calls,
+  [{ command: 'my-emoji-wrapper', env: { OMARCHY_TARGET_WINDOW: '0xbeef', OMARCHY_TARGET_WINDOW_PLUGIN: 'omarchy.emojis' } }],
+  'a routed action keeps the origin window of the open menu and passes its item id'
+)
+menuCtx = menuContext({ opened: true, targetWindowAddress: '0xbeef' })
+menuCtx.openRoute('emoji')
+assertDeepEqual(
+  menuCtx.calls,
+  [{ id: 'omarchy.emojis', payload: { _targetWindowAddress: '0xbeef', _targetWindowPlugin: 'omarchy.emojis' } }],
+  'a routed summon hands its origin window to the summoned plugin'
+)
+menuCtx = menuContext({ opened: true, targetWindowAddress: '' })
+menuCtx.openRoute('trigger.emoji')
+assertEqual(menuCtx.calls[0].env.OMARCHY_TARGET_WINDOW, '', 'a routed action keeps an explicitly empty origin window')
+for (const unset of [null, undefined]) {
+  menuCtx = menuContext({ targetWindowAddress: unset })
+  menuCtx.openRoute('trigger.emoji')
+  assertEqual(menuCtx.calls[0].env.OMARCHY_TARGET_WINDOW, '0xaaaa', `a closed menu (${unset}) captures the active window for a routed action`)
+}
+// The target is captured by open() while the menu is closed, so opened never
+// changes and only cancel() can clear it.
+menuCtx = menuContext()
+menuCtx.open('{"menu":"trigger.emoji"}')
+assertEqual(menuCtx.calls[0].env.OMARCHY_TARGET_WINDOW, '0xaaaa', 'opening a routed action captures the active window')
+assertEqual(menuCtx.targetWindowAddress, null, 'a routed action leaves no origin window behind on a closed menu')
+menuCtx = menuContext()
+menuCtx.openRoute('hop')
+assertEqual(menuCtx.calls[0].env.OMARCHY_TARGET_WINDOW_PLUGIN, 'omarchy.emojis', 'a routed link chain runs the action it ends at')
+menuCtx = menuContext()
+menuCtx.openRoute('loopA')
+assertEqual(menuCtx.openedMenus.length, 1, 'links that point at each other do not loop')
+menuCtx = menuContext()
+menuCtx.open('{"menu":"trigger"}')
+assertDeepEqual([menuCtx.targetWindowAddress, menuCtx.openedMenus], ['0xaaaa', ['trigger']], 'opening a submenu captures the active window')
+menuCtx = menuContext({ targetWindowAddress: '0xbeef' })
+menuCtx.open('{"menu":"trigger","_targetWindowAddress":""}')
+assertEqual(menuCtx.targetWindowAddress, '', 'a target in a direct open() payload wins')
+menuCtx = menuContext({ opened: true, targetWindowAddress: '0xbeef' })
+menuCtx.openRoute('self')
+assertDeepEqual([menuCtx.targetWindowAddress, menuCtx.openedMenus], ['0xbeef', ['trigger']], 'an action that opens another menu keeps the origin window')
 
 const parsed = menu.parseMenuJsonc(`
 {
@@ -859,3 +1067,33 @@ rows=$(BOOT_BACKEND=limine CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/
 rows=$(BOOT_BACKEND=systemd-boot CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/snapshots:$PATH" bash -c "$snapshots_script")
 [[ $rows == $'Snapshot 12 (update)\t12\t' ]] || fail "on systemd-boot the Snapshots provider lists the entries" "$rows"
 pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Limine"
+
+# Wrapper commands launched from Menu.qml forward OMARCHY_TARGET_WINDOW via
+# omarchy-shell directly inside the summon/toggle request (no TTL window).
+mkdir -p "$select_tmp/shell-stub/bin" "$select_tmp/shell-stub/runtime"
+touch "$select_tmp/shell-stub/runtime/wayland-0"
+cat >"$select_tmp/shell-stub/bin/qs" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$@" >"$QS_ARGS_OUT"
+EOF
+chmod +x "$select_tmp/shell-stub/bin/qs"
+
+XDG_RUNTIME_DIR="$select_tmp/shell-stub/runtime" WAYLAND_DISPLAY=wayland-0 \
+  OMARCHY_PATH="$ROOT" PATH="$select_tmp/shell-stub/bin:$PATH" \
+  QS_ARGS_OUT="$select_tmp/qs-default.out" \
+  OMARCHY_TARGET_WINDOW="0xbeef" OMARCHY_TARGET_WINDOW_PLUGIN="omarchy.clipboard" \
+  "$ROOT/bin/omarchy-shell" shell toggle omarchy.clipboard >/dev/null
+got_payload=$(tail -n 1 "$select_tmp/qs-default.out")
+jq -e '._targetWindowAddress == "0xbeef" and ._targetWindowPlugin == "omarchy.clipboard"' <<<"$got_payload" >/dev/null ||
+  fail "omarchy-shell forwards OMARCHY_TARGET_WINDOW in default toggle payload" "$got_payload"
+pass "omarchy-shell forwards OMARCHY_TARGET_WINDOW in toggle requests"
+
+XDG_RUNTIME_DIR="$select_tmp/shell-stub/runtime" WAYLAND_DISPLAY=wayland-0 \
+  OMARCHY_PATH="$ROOT" PATH="$select_tmp/shell-stub/bin:$PATH" \
+  QS_ARGS_OUT="$select_tmp/qs-custom.out" \
+  OMARCHY_TARGET_WINDOW="" OMARCHY_TARGET_WINDOW_PLUGIN="omarchy.emojis" \
+  "$ROOT/bin/omarchy-shell" shell summon omarchy.emojis '{"filter":"smile"}' >/dev/null
+got_payload=$(tail -n 1 "$select_tmp/qs-custom.out")
+jq -e '.filter == "smile" and ._targetWindowAddress == "" and ._targetWindowPlugin == "omarchy.emojis"' <<<"$got_payload" >/dev/null ||
+  fail "omarchy-shell preserves existing JSON fields and empty target window" "$got_payload"
+pass "omarchy-shell preserves custom JSON fields and empty target window"

@@ -63,6 +63,24 @@ if [[ $1 == "shell" && ( $2 == "summon" || $2 == "toggle" ) ]] && (( $# == 3 ));
   set -- "$1" "$2" "$3" "{}"
 fi
 
+if [[ $1 == "shell" && ( $2 == "summon" || $2 == "toggle" ) && ${OMARCHY_TARGET_WINDOW+x} ]] && (( $# == 4 )); then
+  target_addr=$OMARCHY_TARGET_WINDOW
+  target_plugin=${OMARCHY_TARGET_WINDOW_PLUGIN:-}
+  if [[ -z $target_addr || $target_addr =~ ^(0x|0X)?[0-9a-fA-F]+$ ]]; then
+    if [[ -z $target_plugin || $target_plugin =~ ^[A-Za-z0-9._-]+$ ]]; then
+      if [[ $4 == "{}" || -z $4 ]]; then
+        if [[ -n $target_plugin ]]; then
+          set -- "$1" "$2" "$3" "{\"_targetWindowAddress\":\"$target_addr\",\"_targetWindowPlugin\":\"$target_plugin\"}"
+        else
+          set -- "$1" "$2" "$3" "{\"_targetWindowAddress\":\"$target_addr\"}"
+        fi
+      elif merged_payload=$(jq -ce --arg addr "$target_addr" --arg plugin "$target_plugin" 'if type == "object" then . + {_targetWindowAddress: $addr} + (if $plugin != "" then {_targetWindowPlugin: $plugin} else {} end) else empty end' <<<"$4" 2>/dev/null); then
+        set -- "$1" "$2" "$3" "$merged_payload"
+      fi
+    fi
+  fi
+fi
+
 # The shell answers on its own socket first: socat starts in ~5ms where a qs
 # ipc client takes ~45ms. Fields are split by unit separators and the request
 # ends with a record separator, so an argument holding either goes through qs
