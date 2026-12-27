@@ -13,7 +13,7 @@ fi
 
 # Reach requires a graphical session. --root=/ reads and writes unit files even without a user bus.
 state=$(systemctl --user --root=/ is-enabled reach.service 2>/dev/null || true)
-if [[ $state == "enabled" || $state == "disabled" ]]; then
+if [[ $state == enabled* || $state == "disabled" ]]; then
   if systemctl --user is-active --quiet graphical-session.target; then
     systemctl --user enable --now reach.service
   else

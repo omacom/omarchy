@@ -241,8 +241,11 @@ func TestNewMachineKnowsWhoAddedIt(t *testing.T) {
 }
 
 func TestProbeWantsTheRightHostKey(t *testing.T) {
-	if !exists("/usr/bin/sshd") {
+	sshd, err := exec.LookPath("sshd")
+	if err != nil && os.Getenv("CI") == "" {
 		t.Skip("no sshd")
+	} else if err != nil {
+		t.Fatal(err)
 	}
 	useCircle(t)
 	dir := t.TempDir()
@@ -262,7 +265,7 @@ func TestProbeWantsTheRightHostKey(t *testing.T) {
 	port := free.Addr().(*net.TCPAddr).Port
 	free.Close()
 	// It has two of the keys, and lets nobody in, which it only says once ssh trusts it.
-	server := exec.Command("/usr/bin/sshd", "-D", "-f", "/dev/null", "-o", "ListenAddress=127.0.0.1", "-p", strconv.Itoa(port),
+	server := exec.Command(sshd, "-D", "-f", "/dev/null", "-o", "ListenAddress=127.0.0.1", "-p", strconv.Itoa(port),
 		"-h", dir+"/ed25519", "-h", dir+"/rsa", "-o", "PidFile=none", "-o", "PerSourcePenalties=no", "-o", "AuthorizedKeysFile=none", "-o", "PasswordAuthentication=no", "-o", "KbdInteractiveAuthentication=no")
 	if err := server.Start(); err != nil {
 		t.Fatal(err)
