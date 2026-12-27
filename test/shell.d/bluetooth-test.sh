@@ -507,6 +507,9 @@ if cmd[:1] == ["info"] and len(cmd) >= 2:
         print(f"\tConnected: {read_s('leonly_connected', 'no')}")
         print(f"\tLE.Paired: {read_s('leonly_paired', 'no')}")
         print(f"\tLE.Connected: {read_s('leonly_connected', 'no')}")
+        if os.environ.get("TEST_STALE_BREDR") == "1":
+            print("\tBREDR.Paired: yes")
+            print("\tBREDR.Connected: no")
         print("\tUUID: Google (0000fe2c-0000-1000-8000-00805f9b34fb)")
         raise SystemExit(0)
     print(f"Device {mac} not available")
@@ -525,7 +528,7 @@ if cmd[:1] == ["pair"] and len(cmd) >= 2:
         write_s("speaker_paired", "yes")
     elif mac == "AA:BB:CC:DD:EE:05":
         write_s("bose_paired", "yes")
-        if read_s("bose_force_le_once", "no") == "yes":
+        if read_s("bose_force_le_once", "no") == "yes" or os.environ.get("TEST_FORCE_LE") == "1":
             write_s("bose_force_le_once", "no")
             write_s("bose_le_only_pair", "yes")
             write_s("bose_le_paired", "yes")
@@ -571,6 +574,9 @@ if cmd[:1] == ["untrust"] and len(cmd) >= 2:
 if cmd[:1] == ["connect"] and len(cmd) >= 2:
     if os.environ.get("TEST_TIMEOUT_CONNECT") == "1":
         raise SystemExit(0)
+    if os.environ.get("TEST_MISSING_KEY") == "1":
+        print("Failed to connect: org.bluez.Error.Failed br-connection-key-missing")
+        raise SystemExit(1)
     if os.environ.get("TEST_FAIL_CONNECT") == "1":
         print("Failed to connect: org.bluez.Error.Failed br-connection-page-timeout")
         raise SystemExit(1)
@@ -770,6 +776,14 @@ grep -q "bluetoothctl --timeout 20 connect AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.
 ! grep -q "remove AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "normal non-Fast-Pair device skips remove"
 pass "bluetooth CLI pair pairs, trusts, and connects a device resolved by name"
 
+: >"$BT_STATE_DIR/bt.log"
+if TEST_MISSING_KEY=1 bt_cli pair "JBL Go 3" --json 2>"$cli_tmp/error"; then
+  fail "missing key on a saved speaker should fail"
+fi
+! grep -q "remove AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "missing key must preserve a saved speaker" "$(cat "$BT_STATE_DIR/bt.log")"
+grep -q "br-connection-key-missing" "$cli_tmp/error" || fail "preserve the original connection error"
+pass "bluetooth CLI preserves a saved speaker when its link key is missing"
+
 out=$(bt_cli untrust "JBL Go 3" --json)
 python3 - "$out" <<'PY'
 import json, sys
@@ -968,3 +982,19 @@ PY
 grep -qx "bluetoothctl:stdin scan bredr" "$BT_STATE_DIR/bt.log" || fail "already-paired LE-only Fast Pair device probes BR/EDR before deciding" "$(cat "$BT_STATE_DIR/bt.log")"
 ! grep -q "remove AA:BB:CC:DD:EE:07" "$BT_STATE_DIR/bt.log" || fail "already-paired LE-only Fast Pair device is not removed when BR/EDR is absent" "$(cat "$BT_STATE_DIR/bt.log")"
 pass "bluetooth CLI pair falls back cleanly for LE-only Fast Pair devices without BR/EDR"
+
+: >"$BT_STATE_DIR/bt.log"
+TEST_STALE_BREDR=1 bt_cli pair "Fast Pair Tag" --json >/dev/null || fail "cached pairing alone must not trigger removal"
+! grep -q "remove AA:BB:CC:DD:EE:07" "$BT_STATE_DIR/bt.log" || fail "keep the LE bond without fresh discovery"
+pass "bluetooth CLI distinguishes cached BR/EDR pairing from discovery"
+
+printf 'no\n' >"$BT_STATE_DIR/bose_paired"
+printf 'no\n' >"$BT_STATE_DIR/bose_bredr_seen"
+printf 'no\n' >"$BT_STATE_DIR/bose_bredr_connected"
+printf 'no\n' >"$BT_STATE_DIR/bose_bredr_paired"
+printf 'no\n' >"$BT_STATE_DIR/bose_connected"
+if TEST_FORCE_LE=1 bt_cli pair "Bose QC Earbuds" --json 2>"$cli_tmp/error"; then
+  fail "a second LE-only connection is not Classic audio recovery"
+fi
+grep -q "Bluetooth Classic" "$cli_tmp/error" || fail "explain the failed Classic recovery" "$(cat "$cli_tmp/error")"
+pass "bluetooth CLI reports a retry that still connected over LE only"

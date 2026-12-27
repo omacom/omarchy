@@ -276,10 +276,7 @@ def parse_device_info(addr: str, text: str, fallback_name: str = "") -> tuple[di
     transport = {
         "uuids": set(),
         "has_class": False,
-        "bredr_paired": None,
         "bredr_connected": None,
-        "le_paired": None,
-        "le_connected": None,
     }
     for line in text.splitlines():
         s = line.strip()
@@ -306,14 +303,8 @@ def parse_device_info(addr: str, text: str, fallback_name: str = "") -> tuple[di
             info["blocked"] = v.lower() == "yes"
         elif k == "Connected":
             info["connected"] = v.lower() == "yes"
-        elif k == "BREDR.Paired":
-            transport["bredr_paired"] = v.lower() == "yes"
         elif k == "BREDR.Connected":
             transport["bredr_connected"] = v.lower() == "yes"
-        elif k == "LE.Paired":
-            transport["le_paired"] = v.lower() == "yes"
-        elif k == "LE.Connected":
-            transport["le_connected"] = v.lower() == "yes"
         elif k == "RSSI":
             info["rssi"] = parse_paren_int(v)
         elif k == "Battery Percentage":
@@ -357,25 +348,18 @@ def has_classic_audio(transport: dict | None) -> bool:
 
 
 def needs_bredr_pair(transport: dict | None) -> bool:
-    """True when BlueZ only sees a Fast Pair BLE record without Classic audio."""
-    if not transport:
-        return False
-    if FAST_PAIR_UUID not in transport["uuids"]:
-        return False
-    if has_classic_audio(transport) or transport["bredr_connected"] is True:
-        return False
-    return True
-
-
-def is_bredr_discovered(info: dict | None, transport: dict | None) -> bool:
-    if info is None or transport is None:
-        return False
-    return (
-        has_classic_audio(transport)
-        or transport["has_class"]
-        or transport["bredr_connected"] is True
-        or transport["bredr_paired"] is True
+    return bool(
+        transport
+        and FAST_PAIR_UUID in transport["uuids"]
+        and not has_classic_audio(transport)
+        and not transport["bredr_connected"]
     )
+
+
+def has_bredr(transport: dict | None) -> bool:
+    return bool(transport and (
+        transport["has_class"] or transport["bredr_connected"] or has_classic_audio(transport)
+    ))
 
 
 def bredr_scan_seconds() -> float:
@@ -393,88 +377,43 @@ def discover_bredr(addr: str) -> bool:
         ["bluetoothctl"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
         env=c_env(),
     )
-    found = False
-    output = bytearray()
     try:
-        assert proc.stdin is not None
-        assert proc.stdout is not None
-        assert proc.stderr is not None
-        try:
-            # `scan bredr` sets filter.transport="bredr" directly; `scan on` in
-            # BlueZ cmd_scan() clears filter.transport before StartDiscovery.
-            proc.stdin.write(b"scan bredr\n")
-            proc.stdin.flush()
-        except OSError:
-            pass
-
-        streams = [proc.stdout, proc.stderr]
+        # BlueZ clears the transport filter on `scan on`.
+        proc.stdin.write(b"scan bredr\n")
+        proc.stdin.flush()
         deadline = time.monotonic() + scan_s
-        poll_interval = 0.25
-        next_poll = time.monotonic() + min(0.05, scan_s)
-        saw_discovery_started = False
+        next_poll = time.monotonic() + 0.05
+        output = b""
         while True:
-            now = time.monotonic()
-            remaining = deadline - now
-            wait_s = min(max(0.0, next_poll - now), max(0.0, remaining))
-            poll_now = False
-            if streams:
-                ready, _, _ = select.select(streams, [], [], wait_s)
-                for stream in ready:
-                    chunk = os.read(stream.fileno(), 4096)
-                    if chunk:
-                        output.extend(chunk)
-                        if not saw_discovery_started:
-                            chunk_text = strip_ansi(chunk.decode("utf-8", errors="replace"))
-                            if "Discovery started" in chunk_text:
-                                saw_discovery_started = True
-                                poll_now = True
-                    else:
-                        streams.remove(stream)
-            elif wait_s > 0:
-                time.sleep(wait_s)
-
-            decoded = strip_ansi(output.decode("utf-8", errors="replace"))
-            if "Failed to start discovery" in decoded:
-                break
-
-            now = time.monotonic()
-            if poll_now or now >= next_poll or now >= deadline or (proc.poll() is not None and not streams):
-                info, transport = read_device_details(addr)
-                if is_bredr_discovered(info, transport):
-                    found = True
-                    break
-                next_poll = now + poll_interval
-
-            if now >= deadline or (proc.poll() is not None and not streams):
-                break
+            wait = max(0, min(next_poll, deadline) - time.monotonic())
+            if select.select([proc.stdout], [], [], wait)[0]:
+                chunk = os.read(proc.stdout.fileno(), 4096)
+                if not chunk:
+                    return False
+                output = output[-64:] + chunk
+                if b"Failed to start discovery" in output:
+                    return False
+                if b"Discovery started" in output:
+                    next_poll = 0
+                    output = b""
+            if time.monotonic() >= min(next_poll, deadline):
+                _, transport = read_device_details(addr)
+                if has_bredr(transport):
+                    return True
+                if time.monotonic() >= deadline:
+                    return False
+                next_poll = time.monotonic() + 0.25
+    except BrokenPipeError:
+        return False
     finally:
-        if proc.stdin is not None:
-            try:
-                proc.stdin.write(b"scan off\nquit\n")
-                proc.stdin.flush()
-            except OSError:
-                pass
-            try:
-                proc.stdin.close()
-            except OSError:
-                pass
         try:
-            proc.wait(timeout=5)
+            proc.communicate(b"scan off\nquit\n", timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
-            proc.wait()
-        if proc.stdout is not None:
-            proc.stdout.close()
-        if proc.stderr is not None:
-            proc.stderr.close()
-
-    if not found:
-        info, transport = read_device_details(addr)
-        found = is_bredr_discovered(info, transport)
-    return found
+            proc.communicate()
 
 
 def run_pair_trust_connect(addr: str, label: str, *, already_paired: bool = False) -> tuple[dict, dict | None]:
@@ -491,16 +430,17 @@ def run_pair_trust_connect(addr: str, label: str, *, already_paired: bool = Fals
     return updated, updated_transport
 
 
-def pair_over_bredr(addr: str, label: str, *, remove_existing: bool) -> dict:
-    if remove_existing:
-        bt_cmd(["--timeout", "10", "disconnect", addr], timeout=15, check=False)
-        bt_cmd(["--timeout", "10", "remove", addr], timeout=15, check=False)
+def pair_over_bredr(addr: str, label: str) -> dict:
+    bt_cmd(["--timeout", "10", "disconnect", addr], timeout=15)
+    bt_cmd(["--timeout", "10", "remove", addr], timeout=15, check=True)
     if not discover_bredr(addr):
         raise RuntimeError(
             f"failed to discover {label} ({addr}) over Bluetooth Classic (BR/EDR); "
             "ensure the device is in pairing mode and try again"
         )
-    updated, _ = run_pair_trust_connect(addr, label, already_paired=False)
+    updated, transport = run_pair_trust_connect(addr, label)
+    if needs_bredr_pair(transport):
+        raise RuntimeError(f"{label} ({addr}) still has no Bluetooth Classic audio after pairing")
     return updated
 
 
@@ -783,28 +723,28 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
         ensure_powered()
         _, transport = read_device_details(addr) if known_in_bluez else (None, None)
 
-        bredr_attempted = False
-        bredr_discovered = False
-        if not dev["paired"] and needs_bredr_pair(transport):
-            bredr_attempted = True
-            bredr_discovered = discover_bredr(addr)
+        attempted = not dev["paired"] and needs_bredr_pair(transport)
+        discovered = attempted and discover_bredr(addr)
 
         try:
             updated, updated_transport = run_pair_trust_connect(
                 addr, label, already_paired=dev["paired"]
             )
         except RuntimeError as exc:
-            if BREDR_KEY_MISSING_ERROR in str(exc).lower():
-                updated = pair_over_bredr(addr, label, remove_existing=True)
-            else:
+            if BREDR_KEY_MISSING_ERROR not in str(exc).lower():
                 raise
+            # A cached record cannot tell us the device is available to re-pair.
+            if dev["paired"] and (not needs_bredr_pair(transport) or has_bredr(transport)):
+                raise
+            if not discovered and not discover_bredr(addr):
+                raise
+            updated = pair_over_bredr(addr, label)
         else:
             if needs_bredr_pair(updated_transport):
-                if not bredr_attempted:
-                    bredr_attempted = True
-                    bredr_discovered = discover_bredr(addr)
-                if bredr_discovered:
-                    updated = pair_over_bredr(addr, label, remove_existing=True)
+                if not attempted and not has_bredr(updated_transport):
+                    discovered = discover_bredr(addr)
+                if discovered:
+                    updated = pair_over_bredr(addr, label)
 
         if as_json:
             print(json.dumps(updated))
