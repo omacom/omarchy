@@ -51,8 +51,12 @@ cat >"$test_tmp/omarchy/bin/omarchy-theme-set" <<'SET'
 #!/bin/bash
 current="$HOME/.local/state/omarchy/current"
 rm -rf "$current/theme"
-mkdir -p "$current/theme"
-cp -r "$HOME/.config/omarchy/themes/$1/"* "$current/theme/"
+mkdir -p "$current/next-theme"
+cp -r "$HOME/.config/omarchy/themes/$1/"* "$current/next-theme/"
+if [[ -f $current/next-theme/theme.toml ]]; then
+  omarchy-theme-unpack || exit 1
+fi
+mv "$current/next-theme" "$current/theme"
 printf '%s\n' "$1" >"$current/theme.name"
 # As the real one does for the theme already on: on to the next wallpaper.
 ln -sfn "$(ls "$current/theme/backgrounds/"*.* | tail -1)" "$current/background"
@@ -282,6 +286,18 @@ blur = true
     for (const file of files) fs.writeFileSync(path.join(backgrounds, file), file);
   };
   const wallpaper = (action, name) => request('POST', '/api/theme/wallpaper', { theme: 'full', mode: 'light', action, name });
+  const intro = name => path.join(backgrounds, 'intros', name + '.mp4');
+  restart(['1-day.jpg', '2-hill.jpg']);
+  fs.mkdirSync(path.join(backgrounds, 'intros'));
+  for (const name of ['1-day', '1-hill', '2-hill']) fs.writeFileSync(intro(name), name);
+  const depth = (await fullTheme()).undoDepth;
+  const beforeDrop = fs.readdirSync(dropped, { recursive: true }).sort();
+  assert.equal((await wallpaper('drop', '1-day.jpg')).status, 400);
+  assert.equal((await fullTheme()).undoDepth, depth);
+  assert.deepEqual(fs.readdirSync(dropped, { recursive: true }).sort(), beforeDrop);
+  assert.deepEqual(images(), { '1-day.jpg': '1-day.jpg', '2-hill.jpg': '2-hill.jpg' });
+  for (const name of ['1-day', '1-hill', '2-hill']) assert.equal(fs.readFileSync(intro(name), 'utf8'), name);
+
   restart(['1-forest.jpg', 'dark/1-forest.jpg', 'light/2-day.jpg', 'dark/2-forest.jpg']);
   await wallpaper('first', 'light/2-day.jpg');
   assert.deepEqual(images(), { '2-forest.jpg': '1-forest.jpg', 'dark/2-forest.jpg': 'dark/1-forest.jpg', 'dark/3-forest.jpg': 'dark/2-forest.jpg', 'light/1-day.jpg': 'light/2-day.jpg' });
@@ -301,13 +317,13 @@ blur = true
   assert.deepEqual(light.candidates.filter(i => i.name.endsWith('sea.jpg')).map(i => i.name), ['2-sea.jpg']);
   assert.equal(fs.readFileSync(path.join(backgrounds, 'light/.moving-0'), 'utf8'), 'keep');
   restart(['1-coast.jpg', '2-coast.jpg', 'light/1-coast.jpg']);
-  await wallpaper('drop', 'light/1-coast.jpg');
-  assert.deepEqual(images(), { '1-coast.jpg': '1-coast.jpg', '2-coast.jpg': '2-coast.jpg' });
-
-  const intro = name => path.join(backgrounds, 'intros', name + '.mp4');
   fs.mkdirSync(path.join(backgrounds, 'intros'));
   fs.writeFileSync(intro('1-coast'), 'dawn');
   fs.writeFileSync(intro('2-coast'), 'dusk');
+  await wallpaper('drop', 'light/1-coast.jpg');
+  assert.deepEqual(images(), { '1-coast.jpg': '1-coast.jpg', '2-coast.jpg': '2-coast.jpg' });
+  assert.equal(fs.readFileSync(intro('1-coast'), 'utf8'), 'dawn');
+
   assert.equal((await wallpaper('drop', '1-coast.jpg')).status, 200);
   assert.deepEqual(images(), { '1-coast.jpg': '2-coast.jpg' });
   assert.equal(fs.readFileSync(intro('1-coast'), 'utf8'), 'dusk');
@@ -315,20 +331,22 @@ blur = true
   const restored = (await wallpaper('pick', coast.name)).json().name;
   assert.equal(fs.readFileSync(path.join(backgrounds, 'light/intros', path.parse(restored).name + '.mp4'), 'utf8'), 'dawn');
 
-  restart(['1-day.jpg', '2-hill.jpg']);
+  restart(['light/1-shore.jpg', 'light/2-shore.jpg']);
   fs.mkdirSync(path.join(backgrounds, 'intros'));
-  for (const name of ['1-day', '1-hill', '2-hill']) fs.writeFileSync(intro(name), name);
-  const beforeDrop = fs.readdirSync(dropped, { recursive: true }).sort();
-  assert.equal((await wallpaper('drop', '1-day.jpg')).status, 400);
-  assert.deepEqual(fs.readdirSync(dropped, { recursive: true }).sort(), beforeDrop);
-  assert.deepEqual(images(), { '1-day.jpg': '1-day.jpg', '2-hill.jpg': '2-hill.jpg' });
-  for (const name of ['1-day', '1-hill', '2-hill']) assert.equal(fs.readFileSync(intro(name), 'utf8'), name);
+  for (const name of ['1-shore', '2-shore']) fs.writeFileSync(intro(name), name);
+  assert.equal((await wallpaper('drop', 'light/1-shore.jpg')).status, 200);
+  assert.equal(fs.readFileSync(intro('1-shore'), 'utf8'), '2-shore');
+  const shore = (await wallpaper('pick', 'shore.jpg')).json().name;
+  assert.equal(fs.readFileSync(path.join(backgrounds, 'light/intros', path.parse(shore).name + '.mp4'), 'utf8'), '1-shore');
 
   fs.writeFileSync(path.join(full, 'theme.toml'), `${saved()}[`);
   assert.equal((await fullTheme()).modes.light.palette.background, '#fafafa', 'a file being written still shows');
   fs.writeFileSync(path.join(full, 'theme.toml'), toml);
   assert.equal((await request('POST', '/api/theme/apply', { theme: 'full', mode: 'light' })).status, 200);
   assert.equal(fs.readFileSync(path.join(process.env.HOME, '.local/state/omarchy/theme-mode'), 'utf8').trim(), 'light', 'a theme is applied in the mode shown');
+  const applied = path.join(process.env.HOME, '.local/state/omarchy/current/theme/backgrounds');
+  assert.equal(fs.readFileSync(path.join(applied, '1-shore.jpg'), 'utf8'), 'light/2-shore.jpg');
+  assert.equal(fs.readFileSync(path.join(applied, 'intros/1-shore.mp4'), 'utf8'), '2-shore');
   fs.rmSync(full, { recursive: true });
 
   await request('POST', '/api/vibe', { theme: 'tea-house', prompt: 'calmer', agent: 'claude' });

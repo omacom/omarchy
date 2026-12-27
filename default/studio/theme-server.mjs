@@ -122,10 +122,19 @@ function sameFile(...files) {
 }
 
 const stem = name => path.parse(name).name;
-function companions(file) {
-  return ['intros', 'loops'].flatMap(kind => listImages(path.join(path.dirname(file), kind))
-    .filter(video => stem(video.name) === stem(file))
-    .map(({ name }) => ({ kind, ext: path.extname(name), file: path.join(path.dirname(file), kind, name) })));
+function companions(file, root = path.dirname(file)) {
+  const videos = new Map();
+  // As in theme-unpack, files under the mode replace shared ones of the same name.
+  for (const dir of new Set([root, path.dirname(file)])) {
+    for (const kind of ['intros', 'loops']) {
+      for (const { name } of listImages(path.join(dir, kind))) {
+        if (stem(name) !== stem(file)) continue;
+        const ext = path.extname(name);
+        videos.set(kind + ext, { dir, kind, ext, file: path.join(dir, kind, name) });
+      }
+    }
+  }
+  return videos;
 }
 
 function samePicture(slug, candidate, image) {
@@ -134,9 +143,9 @@ function samePicture(slug, candidate, image) {
   const file = path.join(wallpaperDir(slug, true), image.name);
   if (!sameFile(cached, file)) return false;
   const videos = companions(cached);
-  const picked = companions(file);
-  return videos.length === picked.length && videos.every((video, i) =>
-    video.kind === picked[i].kind && video.ext === picked[i].ext && sameFile(video.file, picked[i].file));
+  const picked = companions(file, wallpaperDir(slug, true));
+  return videos.size === picked.size && [...videos].every(([key, video]) =>
+    picked.has(key) && sameFile(video.file, picked.get(key).file));
 }
 
 // The wallpapers a mode shows: its own, from backgrounds/light or dark, and the
@@ -207,14 +216,22 @@ function copyInto(from, to) {
   }
 }
 
-function snapshot(slug) {
+function snapshot(slug, change) {
   const stack = undoStacks.get(slug) || [];
   const dir = path.join(UNDO_DIR, slug, crypto.randomBytes(6).toString('hex'));
   fs.mkdirSync(dir, { recursive: true });
-  copyInto(path.join(THEMES_DIR, slug), dir);
+  let result;
+  try {
+    copyInto(path.join(THEMES_DIR, slug), dir);
+    result = change?.();
+  } catch (err) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw err;
+  }
   stack.push(dir);
   if (stack.length > MAX_UNDO_STEPS) fs.rmSync(stack.shift(), { recursive: true, force: true });
   undoStacks.set(slug, stack);
+  return result;
 }
 
 function undo(slug) {
@@ -347,23 +364,23 @@ function stageFiles(dir, files, action) {
 }
 
 // A picture and its intro and loop travel together, even when their number changes.
-function copyPicture(source, target, finish) {
-  const copied = [];
+function copyPicture(source, target, videos, finish) {
+  const undo = [];
   function copy(from, to) {
     fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
-    copied.push(to);
+    undo.push(() => fs.unlinkSync(to));
   }
   try {
-    for (const { kind, ext, file } of companions(source)) {
+    for (const { kind, ext, file } of videos.values()) {
       const dir = path.join(path.dirname(target), kind);
-      fs.mkdirSync(dir, { recursive: true });
+      if (fs.mkdirSync(dir, { recursive: true })) undo.push(() => fs.rmdirSync(dir));
       if (!isContainedDir(path.dirname(target), kind)) throw new Error(`Invalid ${kind} folder`);
       copy(file, path.join(dir, stem(target) + ext));
     }
     copy(source, target);
     return finish();
   } catch (err) {
-    for (const file of copied) fs.unlinkSync(file);
+    for (const restore of undo.reverse()) restore();
     throw err;
   }
 }
@@ -373,7 +390,6 @@ function changeWallpaper(slug, mode, action, name) {
   const picked = listWallpapers(slug, mode).map(i => i.name);
   const from = action === 'pick' ? listImages(wallpaperDir(slug, false)).map(i => i.name) : picked;
   if (!from.includes(name)) throw new Error(`No wallpaper ${name}`);
-  snapshot(slug);
   if (action === 'pick') {
     // With a light and a dark mode, it is picked for the one shown.
     const folder = Object.keys(readTheme(slug).modes).length > 1 ? mode : '';
@@ -385,12 +401,14 @@ function changeWallpaper(slug, mode, action, name) {
     if (fs.existsSync(wallpaperDir(slug, true)) && !isContainedDir(path.join(THEMES_DIR, slug), 'backgrounds')) throw new Error('backgrounds/ is a link to another folder');
     fs.mkdirSync(path.dirname(file), { recursive: true });
     if (!isContainedDir(wallpaperDir(slug, true), path.relative(wallpaperDir(slug, true), path.dirname(file)))) throw new Error(`backgrounds/${mode} is a link to another folder`);
-    return copyPicture(path.join(wallpaperDir(slug, false), name), file, () => {
+    const source = path.join(wallpaperDir(slug, false), name);
+    return copyPicture(source, file, companions(source), () => {
       const renamed = orderWallpapers(slug, [...picked, added]);
       return path.join(folder, renamed.get(path.basename(added)));
     });
   } else if (action === 'drop') {
-    const file = path.join(wallpaperDir(slug, true), name);
+    const root = wallpaperDir(slug, true);
+    const file = path.join(root, name);
     const cache = wallpaperDir(slug, false);
     fs.mkdirSync(cache, { recursive: true });
     if (!isContainedDir(CANDIDATES_DIR, slug)) throw new Error('Invalid candidate folder');
@@ -398,8 +416,13 @@ function changeWallpaper(slug, mode, action, name) {
     const image = { name, size: fs.statSync(file).size };
     // Hide the removed files until the newly exposed shared picture is renumbered.
     const dir = path.dirname(file);
-    const shared = listImages(dir).some(item => item.name !== path.basename(file) && stem(item.name) === stem(file));
-    const removed = shared ? [file] : [file, ...companions(file).map(video => video.file)];
+    const videos = companions(file, root);
+    const others = ['', 'light', 'dark'].map(sub => path.join(root, sub)).filter(folder =>
+      listImages(folder).some(item => path.join(folder, item.name) !== file && stem(item.name) === stem(file)));
+    const removed = [file];
+    for (const video of videos.values()) {
+      if (video.dir === root ? !others.length : !others.includes(dir)) removed.push(video.file);
+    }
     const remove = () => stageFiles(dir, removed, () => {
       orderWallpapers(slug, listWallpapers(slug, mode).map(i => i.name));
     });
@@ -407,8 +430,8 @@ function changeWallpaper(slug, mode, action, name) {
     const used = new Set(candidates.map(item => stem(item.name)));
     const base = baseName(name);
     let next = base;
-    for (let i = 2; used.has(stem(next)) || companions(path.join(cache, next)).length; i++) next = `${stem(base)}-${i}${path.extname(base)}`;
-    copyPicture(file, path.join(cache, next), remove);
+    for (let i = 2; used.has(stem(next)) || companions(path.join(cache, next)).size; i++) next = `${stem(base)}-${i}${path.extname(base)}`;
+    copyPicture(file, path.join(cache, next), videos, remove);
   } else {
     orderWallpapers(slug, [name, ...picked.filter(other => other !== name)]);
   }
@@ -523,7 +546,7 @@ async function themeRoute(req, res, url) {
       setValue(slug, mode, body.key, body.value);
     } else {
       if (!['pick', 'drop', 'first'].includes(body.action)) throw new Error('Invalid action');
-      name = changeWallpaper(slug, mode, body.action, body.name);
+      name = snapshot(slug, () => changeWallpaper(slug, mode, body.action, body.name));
     }
     broadcastList();
     sendJson(res, 200, { ok: true, name });
