@@ -56,7 +56,7 @@ With GPU buffers hidden, apps draw into shared memory. The broker keeps a descri
 
 ### Keyboard
 
-The broker compiles the keymap Hyprland sends to your seat with libxkbcommon and types text by reverse lookup, so the agent types in your layout. `--key` takes combos like `ctrl+l` and `ctrl+shift+t`. Text the layout can't produce is refused rather than mangled.
+The broker compiles the keymap Hyprland sends to your seat with libxkbcommon and types text by reverse lookup, so the agent types in your layout. With several configured, such as `us,ru`, each character comes from the first layout that has it, whichever you are using. `--key` takes combos like `ctrl+l` and `ctrl+shift+t`. Text the layout can't produce is refused rather than mangled.
 
 ### The sandbox
 
@@ -208,7 +208,7 @@ Agent apps share your network namespace, so besides the internet they reach ever
 - **One agent lane.** The seat has one agent identity. Several agents can use it at once, but it doesn't tell them apart (see the FAQ).
 - **No audio, file pickers, drag-and-drop into agent apps, or clipboard of the agent's own.** Portals aren't reachable from the sandbox. A drop needs your keyboard in the target app, and during a drag it is in the source.
 - **No clicks in your own windows.** The agent's input reaches only seat apps.
-- **No characters outside your keyboard layout.** They are refused; an input-method fallback would mean advertising one more protocol.
+- **No characters outside your keyboard layouts.** They are refused; an input-method fallback would mean advertising one more protocol.
 - **No network isolation.** `--share-net` reaches your localhost; a debugging port an agent app opens is reachable from your machine.
 - **No clipboard protection once you step in.** An app reads your clipboard while your keyboard is in it and you acted last.
 - **No VM.** bubblewrap is namespaces: the apps share your kernel.

@@ -805,6 +805,42 @@ run_broker omarchy-agent-seat-type 1 "é" 2>/dev/null && fail "untypeable text i
 run_broker omarchy-agent-seat-type 1 --key hyper+x 2>/dev/null && fail "unknown modifiers are refused"
 pass "bad keys are refused"
 
+# A second layout's characters go out in its group. What an app makes of the
+# events is asked of libxkbcommon, as a toolkit would.
+typed=$(python3 - "$ROOT/bin/omarchy-agent-seat-broker" <<'EOF'
+import ctypes, importlib.machinery, importlib.util, subprocess, sys, types
+loader = importlib.machinery.SourceFileLoader("broker", sys.argv[1])
+broker = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(broker)
+text = subprocess.run(["xkbcli", "compile-keymap", "--layout", "us,ru"], capture_output=True, check=True).stdout
+seat = broker.Broker.__new__(broker.Broker)
+seat.keymap = broker.Keymap(text + b"\0")
+seat.next_serial = lambda: 1
+xkb = seat.keymap.xkb
+xkb.xkb_state_new.restype = ctypes.c_void_p
+xkb.xkb_state_new.argtypes = [ctypes.c_void_p]
+xkb.xkb_state_update_mask.argtypes = [ctypes.c_void_p] + [ctypes.c_uint32] * 6
+xkb.xkb_state_key_get_utf32.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+state = xkb.xkb_state_new(xkb.xkb_keymap_new_from_string(xkb.xkb_context_new(0), text, 1, 0))
+class App:
+  set_modifiers = broker.Client.set_modifiers
+  keyboards, broker, agent_modifiers = {1: 1}, seat, set()
+  got, last = "", None
+  def send_event(self, keyboard, name, *args):
+    if name == "modifiers":
+      self.last = args[1:]
+      xkb.xkb_state_update_mask(state, *args[1:4], 0, 0, args[4])
+    elif name == "key" and args[3] == 1:
+      self.got += chr(xkb.xkb_state_key_get_utf32(state, args[2] + 8))
+app = App()
+for char in "aЯ, яZ?":
+  seat.tap(app, *seat.keymap.for_char(char))
+print(app.got, app.last)
+EOF
+) || fail "text of a second layout is typed" "$typed"
+[[ $typed == "aЯ, яZ? (0, 0, 0, 0)" ]] || fail "text of a second layout reaches the app, which is left in the first" "$typed"
+pass "text of a second keyboard layout is typed in that layout"
+
 # The broker builds a keymap each time the user switches layouts.
 growth=$(python3 - "$ROOT/bin/omarchy-agent-seat-broker" <<'EOF'
 import importlib.machinery, importlib.util, sys

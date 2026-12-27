@@ -405,6 +405,8 @@ def serve(conn):
                     continue  # a page too busy to answer
                 # The page's own title is plain.
                 result = {"result": {"type": "string", "value": json.dumps(["visible" if page["visible"] else "hidden", html.unescape(page["title"])])}}
+            elif method == "Runtime.evaluate" and "scrollX" in params["expression"]:
+                result = {"result": {"type": "string", "value": json.dumps(page.get("scrolled", [0, 0]))}}
             elif method == "Runtime.evaluate":
                 # Its viewport, and the browser window around it; a DevTools
                 # docked in a window spans the page's part of it too.
@@ -431,7 +433,8 @@ def serve(conn):
                 result = {"result": {"type": "object", "value": page["clips"][params["objectId"].removeprefix("node-")]}}
             elif method == "DOM.getNodeForLocation":
                 # The innermost node there, unless the page puts another on top.
-                x, y = params["x"], params["y"]
+                # Asked by its place in the document, as Chromium is.
+                x, y = params["x"] - page.get("scrolled", [0, 0])[0], params["y"] - page.get("scrolled", [0, 0])[1]
                 under = [b for b, (bx, by, bw, bh) in boxes(page).items() if bx <= x < bx + bw and by <= y < by + bh]
                 result = {"backendNodeId": page.get("cover") or min(under, key=lambda b: boxes(page)[b][2] * boxes(page)[b][3])}
             elif method == "DOM.describeNode":
@@ -750,6 +753,15 @@ if (location.search) {
 }
 </script>
 EOF
+  # A page scrolled both ways, with a button in the open and one under another
+  # element.
+  cat >"$test_dir/lying/scrolled.html" <<'EOF'
+<!doctype html><title>Seat page</title><body style="margin: 0; width: 3000px; height: 4000px">
+<button style="position: absolute; left: 1020px; top: 1100px; width: 100px; height: 40px">Open</button>
+<button style="position: absolute; left: 1020px; top: 1200px; width: 100px; height: 40px">Under</button>
+<div id="lid" style="position: absolute; left: 1000px; top: 1190px; width: 200px; height: 60px"></div>
+<script>scrollTo(1000, 1000)</script>
+EOF
   lying=$(python3 - "$ROOT/bin/omarchy-agent-seat-ui" "$test_dir/lying" "$browser" <<'EOF'
 import importlib.machinery, importlib.util, json, os, signal, subprocess, sys, time, urllib.request
 loader = importlib.machinery.SourceFileLoader("seat_ui", sys.argv[1])
@@ -780,7 +792,18 @@ try:
         break
     return found
 
-  print(json.dumps({"honest": buttons(f"file://{sys.argv[2]}/page.html"), "lying": buttons(f"file://{sys.argv[2]}/page.html?lie")}))
+  def scrolled(url):
+    # Why ui would refuse each button of the page once it has scrolled.
+    for _ in range(100):
+      nodes = ui.cdp_tree(state, port) or []
+      found = {item["name"]: nodes.covered(item) for item in nodes if item["role"] == "button"}
+      if "Under" in found:
+        return found
+      time.sleep(0.1)
+
+  answers = {"honest": buttons(f"file://{sys.argv[2]}/page.html"), "lying": buttons(f"file://{sys.argv[2]}/page.html?lie")}
+  buttons(f"file://{sys.argv[2]}/scrolled.html")
+  print(json.dumps({**answers, "scrolled": scrolled(f"file://{sys.argv[2]}/scrolled.html")}))
 finally:
   os.killpg(chromium.pid, signal.SIGTERM)
   chromium.wait()
@@ -793,6 +816,9 @@ EOF
   # Quoted: the listing is compared as it is, not as a pattern.
   [[ $(jq -c '.lying' <<<"$lying") == "$honest" ]] || fail "ui places a page that lies about its viewport, boxes and styles where it is" "$lying"
   pass "ui places a page whose scripts lie about its viewport, boxes and styles where it really is"
+  [[ $(jq -c '.scrolled | has("Open") and .Open == null' <<<"$lying") == "true" && $(jq -r '.scrolled.Under' <<<"$lying") == "another element, <div#lid>"* ]] ||
+    fail "ui tells what covers a control on a page scrolled in headless Chromium" "$lying"
+  pass "ui tells an open control from a covered one on a page that has scrolled"
 else
   skip "no chromium or google-chrome-stable; skipping the clip of a scaled overflow container and the page that lies about itself"
 fi

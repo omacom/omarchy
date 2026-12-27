@@ -667,6 +667,7 @@ def window_sizes(port, targets):
   return sizes
 
 
+SCROLLED = "JSON.stringify([scrollX, scrollY])"
 METRICS = "JSON.stringify([innerWidth, innerHeight, devicePixelRatio, outerWidth, outerHeight, document.visibilityState])"
 
 
@@ -839,13 +840,16 @@ def overflow_clips(devtools, backends):
 
 
 def covered_at(devtools, backend, x, y):
-  """Why a click at x, y, in the page's CSS pixels, would not reach the node backend, or None when it would.
+  """Why a click at x, y, in CSS pixels of the page's viewport, would not reach the node backend, or None when it would.
 
   It reaches the node or any node inside it, and, for text, the element the
   text is in.
   """
   try:
-    at = devtools.call("DOM.getNodeForLocation", {"x": round(x), "y": round(y), "includeUserAgentShadowDOM": False}).get("backendNodeId")
+    # DevTools takes a place in the document here, though it gives boxes in the
+    # viewport, so what the page has scrolled by is added.
+    scrolled_x, scrolled_y = evaluate(devtools, SCROLLED)
+    at = devtools.call("DOM.getNodeForLocation", {"x": round(x + scrolled_x), "y": round(y + scrolled_y), "includeUserAgentShadowDOM": False}).get("backendNodeId")
     if at is None:
       return "DevTools did not say what is at its centre"
     target = devtools.call("DOM.describeNode", {"backendNodeId": backend, "depth": -1, "pierce": True})["node"]

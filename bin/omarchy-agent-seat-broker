@@ -372,8 +372,10 @@ class Channel:
 class Keymap:
   """A compiled XKB keymap plus the reverse lookup from characters to keys.
 
-  Keys are (evdev keycode, modifier mask) in this keymap's modifier indices,
-  taken from its first layout group, so AltGr and other layouts type right.
+  Keys are (evdev keycode, modifier mask, layout group) in this keymap's
+  modifier indices, so AltGr and other layouts type right. A character is taken
+  from the first group that has it: a us,ru keyboard types Latin text in the
+  first and Cyrillic in the second.
   """
 
   def __init__(self, text=None):
@@ -388,6 +390,7 @@ class Keymap:
     xkb.xkb_keymap_new_from_string.restype = ctypes.c_void_p
     xkb.xkb_keymap_new_from_string.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
     xkb.xkb_keymap_min_keycode.argtypes = xkb.xkb_keymap_max_keycode.argtypes = xkb.xkb_keymap_num_mods.argtypes = [ctypes.c_void_p]
+    xkb.xkb_keymap_num_layouts_for_key.argtypes = [ctypes.c_void_p, ctypes.c_uint]
     xkb.xkb_keymap_num_levels_for_key.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint]
     xkb.xkb_keymap_key_get_syms_by_level.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint, ctypes.c_uint, ctypes.POINTER(ctypes.POINTER(ctypes.c_uint32))]
     xkb.xkb_keymap_key_get_mods_for_level.restype = ctypes.c_size_t
@@ -416,18 +419,19 @@ class Keymap:
     syms = ctypes.POINTER(ctypes.c_uint32)()
     masks = (ctypes.c_uint32 * 8)()
     for keycode in range(xkb.xkb_keymap_min_keycode(keymap), xkb.xkb_keymap_max_keycode(keymap) + 1):
-      for level in range(xkb.xkb_keymap_num_levels_for_key(keymap, keycode, 0)):
-        usable = [mask for mask in masks[: xkb.xkb_keymap_key_get_mods_for_level(keymap, keycode, 0, level, masks, 8)] if not mask & locked]
-        if not usable:
-          continue
-        mask = min(usable, key=lambda mask: bin(mask).count("1"))
-        rank = (bin(mask).count("1"), level)
-        for index in range(xkb.xkb_keymap_key_get_syms_by_level(keymap, keycode, 0, level, ctypes.byref(syms))):
-          # Prefer the fewest modifiers, then the lowest level (Shift before
-          # AltGr), then the lowest keycode.
-          if syms[index] not in ranks or rank < ranks[syms[index]]:
-            ranks[syms[index]] = rank
-            self.keys[syms[index]] = (keycode - 8, mask)
+      for group in range(xkb.xkb_keymap_num_layouts_for_key(keymap, keycode)):
+        for level in range(xkb.xkb_keymap_num_levels_for_key(keymap, keycode, group)):
+          usable = [mask for mask in masks[: xkb.xkb_keymap_key_get_mods_for_level(keymap, keycode, group, level, masks, 8)] if not mask & locked]
+          if not usable:
+            continue
+          mask = min(usable, key=lambda mask: bin(mask).count("1"))
+          rank = (group, bin(mask).count("1"), level)
+          for index in range(xkb.xkb_keymap_key_get_syms_by_level(keymap, keycode, group, level, ctypes.byref(syms))):
+            # Prefer the first layout, then the fewest modifiers, then the
+            # lowest level (Shift before AltGr), then the lowest keycode.
+            if syms[index] not in ranks or rank < ranks[syms[index]]:
+              ranks[syms[index]] = rank
+              self.keys[syms[index]] = (keycode - 8, mask, group)
 
     # Everything needed is copied out; the lookups left need neither.
     xkb.xkb_keymap_unref(keymap)
@@ -1736,9 +1740,9 @@ class Client:
       self.send_event(keyboard, "modifiers", self.broker.next_serial(), *self.user_modifiers)
     return True
 
-  def set_modifiers(self, keyboard, depressed):
-    """Give a keyboard the agent's modifiers; the user's come back with their next key."""
-    self.send_event(keyboard, "modifiers", self.broker.next_serial(), depressed, 0, 0, 0)
+  def set_modifiers(self, keyboard, depressed, group=0):
+    """Give a keyboard the agent's modifiers and layout; the user's come back with their next key."""
+    self.send_event(keyboard, "modifiers", self.broker.next_serial(), depressed, 0, 0, group)
     self.agent_modifiers.add(keyboard)
 
   def event_wl_pointer_enter(self, pointer, args):
@@ -2685,16 +2689,16 @@ class Broker:
         client.send_event(pointer, "axis", self.now(), axis, 15.0 * notches)
     self.pointer_frame(client)
 
-  def send_modifiers(self, client, mask):
+  def send_modifiers(self, client, mask, group=0):
     for keyboard in client.keyboards:
-      client.set_modifiers(keyboard, mask)
+      client.set_modifiers(keyboard, mask, group)
 
-  def tap(self, client, key, mask):
-    self.send_modifiers(client, mask)
+  def tap(self, client, key, mask, group):
+    self.send_modifiers(client, mask, group)
     for state in (1, 0):
       for keyboard in client.keyboards:
         client.send_event(keyboard, "key", self.next_serial(), self.now(), key, state)
-    if mask:
+    if mask or group:
       self.send_modifiers(client, 0)
 
   @staticmethod
@@ -2708,7 +2712,7 @@ class Broker:
       return len(client.encode_event(keyboard, name, *args)[0])
     key, modifiers = size("key", 0, 0, 0, 0), size("modifiers", 0, 0, 0, 0, 0)
     focus = size("leave", 0, 0) + size("enter", 0, 0, b"") + modifiers
-    each = focus + sum(2 * key + modifiers * (2 if mask else 1) for _, mask in taps)
+    each = focus + sum(2 * key + modifiers * (2 if mask or group else 1) for _, mask, group in taps)
     return each * len(client.keyboards)
 
   def do_type(self, window, text):
@@ -2727,8 +2731,8 @@ class Broker:
     if client.down.pending + queued > AGENT_INPUT_BYTES:
       raise ValueError(f"typing {len(text)} characters to an app with {len(client.keyboards)} keyboards would queue {queued} bytes on top of the {client.down.pending} it has not read, more than the agent's {AGENT_INPUT_BYTES} byte input budget")
     client = self.focus(window)
-    for key, mask in taps:
-      self.tap(client, key, mask)
+    for key, mask, group in taps:
+      self.tap(client, key, mask, group)
 
   def do_key(self, window, combo):
     self.input_room(window)
@@ -2741,7 +2745,7 @@ class Broker:
     if not target:
       raise ValueError(f"unknown key {name}")
     mask = sum(self.keymap.modifiers[m.lower()] for m in modifiers) | target[1]
-    self.tap(client, target[0], mask)
+    self.tap(client, target[0], mask, target[2])
 
 
 def upstream_socket():
