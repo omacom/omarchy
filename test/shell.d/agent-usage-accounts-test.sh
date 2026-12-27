@@ -19,7 +19,7 @@ agent_sandbox
 # accounts, reset windows, and subscription changes.
 
 python3 - <<'PY'
-import fcntl, threading
+import fcntl
 from agent_usage_fixtures import *
 
 sandbox()
@@ -59,17 +59,21 @@ expect("the record's own limits describe the active account", [record["tierLabel
 
 # A switch moves logins holding the registry lock, so a collection waits for
 # it rather than reading where a login was and then what is there now.
-(accounts / ".claude.lock").touch()
-with open(accounts / ".claude.lock") as switching:
+with open(accounts / ".claude.lock", "a") as switching:
   fcntl.flock(switching, fcntl.LOCK_EX)
-  waited = {}
-  collector = threading.Thread(target=lambda: waited.update(record=collect("claude")))
-  collector.start()
-  collector.join(0.4)
-  mid_switch = collector.is_alive()
-  fcntl.flock(switching, fcntl.LOCK_UN)
-collector.join(10)
-check("a collection waits for a switch in progress", mid_switch and "record" in waited, waited)
+  collector = subprocess.Popen([ROOT / "bin/omarchy-agent-usage-claude"], stdout=subprocess.PIPE)
+  inode = f":{os.fstat(switching.fileno()).st_ino}"
+  deadline = time.monotonic() + 10
+  blocked = False
+  while collector.poll() is None and time.monotonic() < deadline:
+    # A queued flock has an arrow in /proc/locks. Startup alone proves nothing.
+    rows = (line.split() for line in Path("/proc/locks").read_text().splitlines())
+    if any(row[1:6] == ["->", "FLOCK", "ADVISORY", "READ", str(collector.pid)] and row[6].endswith(inode) for row in rows):
+      blocked = True
+      break
+    time.sleep(0.01)
+output, _ = collector.communicate(timeout=10)
+check("a collection waits for a switch in progress", blocked and collector.returncode == 0 and json.loads(output)["id"] == "claude")
 
 # Once every window a lapsed account last saw has reset, it has its whole
 # allowance back: that reads as 0%, not as nothing known.
