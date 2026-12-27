@@ -28,8 +28,9 @@ SIZE = r"([\d.,]+)\s+([KMGT]?i?B)"
 #   :: Processing package changes...
 DOWNLOAD_RE = re.compile(rf"\s{SIZE}\s+{SIZE}/s\s.*?(\d+)%\s*$")
 OVERALL_RE = re.compile(r"\(\s*\d+/\d+\)")
-STEP_RE = re.compile(r"^(?:\(\s*(\d+)/(\d+)\)\s)?.*\]\s+(\d+)%\s*$")
-TOTAL_RE = re.compile(rf":\s+{SIZE}\s*$")
+STEP_RE = re.compile(r"^(?:\(\s*(\d+)/(\d+)\)\s+)?(.*?)\s*\[[^\]]*\]\s+(\d+)%\s*$")
+# Chinese ends the label with a full-width colon.
+TOTAL_RE = re.compile(rf"[:：]\s+{SIZE}\s*$")
 UNITS = {"B": 1, "KiB": 1024, "MiB": 1024**2, "GiB": 1024**3, "TiB": 1024**4}
 
 STAGES = ("starting", "downloading", "verifying", "installing", "finishing")
@@ -54,8 +55,8 @@ class PacmanProgress:
         self.rate = 0.0
         self.total = 0.0
         self.multiple = False
-        self.checks = 0
-        self.last_check = 0
+        self.checks = -1
+        self.check: str | None = None
 
     def feed(self, line: str) -> None:
         if match := DOWNLOAD_RE.search(line):
@@ -73,11 +74,12 @@ class PacmanProgress:
             self.rate = in_bytes(match[3], match[4])
             self.advance("downloading", fraction)
         elif match := STEP_RE.match(line):
-            percent = int(match[3])
+            percent = int(match[4])
             if STAGES.index(self.stage) < STAGES.index("installing"):
-                if percent < self.last_check:
+                # A quick check may only ever be drawn at 100%, so its name tells it apart.
+                if match[3] != self.check:
+                    self.check = match[3]
                     self.checks = min(self.checks + 1, CHECKS - 1)
-                self.last_check = percent
                 self.advance("verifying", (self.checks + percent / 100) / CHECKS)
             elif match[1]:
                 # The percentage is one package's, so it is spread over them all.

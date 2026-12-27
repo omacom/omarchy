@@ -320,6 +320,16 @@ assertDeepEqual(
 )
 assert(rankScore('install.ai.cli.cursor', 'install cursor') < rankScore('install.editor.cursor', 'install cursor'), 'the exact label outranks a shallower match on the id alone')
 assert(!pathResults('gaming').includes('install.gaming.steam'), 'menu search needs a term of the row itself, not only its path')
+
+// A name alone asks to open or install the thing, never to uninstall it.
+assert(pathResults('steam').includes('install.gaming.steam'), 'menu search finds an Install row by name alone')
+for (const query of ['steam', 'gaming steam'])
+  assert(!pathResults(query).includes('remove.gaming.steam'), `menu search keeps Remove rows out of "${query}"`)
+for (const query of ['rem steam', 'uninstall steam', 'deletes steam'])
+  assert(pathResults(query).includes('remove.gaming.steam'), `menu search finds a Remove row for "${query}"`)
+assert(pathResults('factory reset').includes('remove.factory-reset'), 'menu search still finds the rows right under Remove by name alone')
+for (const active of ['remove', 'remove.gaming'])
+  assert(pathResults('steam', active).includes('remove.gaming.steam'), `menu search finds a Remove row by name inside ${active}`)
 assert(!pathResults('install missing').length, 'menu search rejects terms found in neither the row nor its path')
 
 // Routing: htop ships `Keywords=system;...`, which app rows carry as aliases.

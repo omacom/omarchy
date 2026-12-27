@@ -1,13 +1,14 @@
 #!/usr/bin/python3
 
 # omarchy:summary=Run an install in the background and show its progress in a notification
-# omarchy:args=[--open <desktop-id>] [--] <display-name> <command> [args...]
+# omarchy:args=[--open <desktop-id>] [--apps <search>] [--icon <name>] [--] <display-name> <command> [args...]
 # omarchy:hidden=true
 
 """Run an install without a terminal, with one notification that follows it.
 
 The notification carries a progress bar read from pacman's output and ends as
-"Blender is ready", which opens it when clicked, or as "Blender didn't install" with Try
+"Blender is ready", which opens it when clicked (or, for a set of apps, the apps
+menu searched for them with --apps), or as "Blender didn't install" with Try
 again, View log and Terminal. Installs queue behind one another, since pacman
 runs one transaction at a time.
 
@@ -23,14 +24,11 @@ import glob
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
 import time
-
-# A command run straight over SSH has no OMARCHY_PATH.
-sys.path.insert(0, os.path.join(os.environ.get("OMARCHY_PATH") or "/usr/share/omarchy", "default", "omarchy"))
-from pacman_progress import UNITS, PacmanProgress, follow  # noqa: E402
 
 GLYPH_INSTALL = "\U000f01da"
 GLYPH_DONE = "\U000f012c"
@@ -42,11 +40,17 @@ REDRAW_RE = re.compile(r"\]\s+(\d+)%\s*$")
 # is the download. 100 is for when the command has finished.
 SCALE = {"starting": (0, 0), "downloading": (0, 80), "verifying": (80, 5), "installing": (85, 14), "finishing": (99, 0)}
 UPDATE_INTERVAL = 0.25
+# Any quicker and the speed only flickers.
+SPEED_INTERVAL = 1
 
 
 def shown_size(size: float) -> tuple[str, str]:
-    value, unit = (size / UNITS["GiB"], "GiB") if size >= UNITS["GiB"] else (size / UNITS["MiB"], "MiB")
+    value, unit = (size / 1e9, "GB") if size >= 1e9 else (size / 1e6, "MB")
     return (f"{value:.0f}" if value >= 10 else f"{max(value, 0.1):.1f}"), unit
+
+
+def shown_speed(rate: float) -> str:
+    return f"{rate / 1e6:.0f}" if rate >= 1e6 else f"0.{max(int(rate / 1e5), 1)}"
 
 
 class Packages:
@@ -138,6 +142,12 @@ class Toast:
             self.id = shown
             self.server = notification_server()
 
+    # The shell leaves a card up when its sender withdraws it, so it's asked to
+    # dismiss this one.
+    def close(self) -> None:
+        if self.id and self.server and notification_server() == self.server:
+            subprocess.run(["omarchy-shell", "-q", "notifications", "dismissId", self.id])
+
 
 def state_dir() -> str:
     base = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
@@ -148,6 +158,10 @@ def state_dir() -> str:
 
 def run(command: list[str], toast: Toast, title: str, log, note_path: str) -> tuple[int, str]:
     """Runs the command, following it in the toast. Returns its status and last words."""
+    # Not at the top: an install over SSH may have no OMARCHY_PATH, and doesn't get here.
+    sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "default", "omarchy"))
+    from pacman_progress import PacmanProgress, follow
+
     texts = {
         "starting": tr("install.starting"),
         "downloading": tr("install.downloading"),
@@ -157,7 +171,7 @@ def run(command: list[str], toast: Toast, title: str, log, note_path: str) -> tu
     }
     progress = PacmanProgress()
     shown: tuple[int, str] | None = None
-    updated = 0.0
+    updated = timed = rate = 0.0
     error = last = ""
 
     def on_line(line: str) -> None:
@@ -173,11 +187,14 @@ def run(command: list[str], toast: Toast, title: str, log, note_path: str) -> tu
                 error = line
 
     def update() -> float | None:
-        nonlocal shown, updated
-        # The bar says how far; the text says how much.
+        nonlocal shown, updated, timed, rate
+        # The bar says how far; the text says how much, and how fast.
         body = texts[progress.stage]
         if progress.stage == "downloading" and progress.total:
-            body = tr("install.downloadingSize", *shown_size(progress.total))
+            if not rate or time.monotonic() - timed >= SPEED_INTERVAL:
+                rate, timed = progress.rate, time.monotonic()
+            size = shown_size(progress.total)
+            body = tr("install.downloadingSpeed", *size, shown_speed(rate)) if rate else tr("install.downloadingSize", *size)
         state = (progress.percent(SCALE), body)
         if state == shown:
             return None
@@ -200,14 +217,20 @@ def main() -> int:
     foreground = args[:1] == ["--foreground"]
     if foreground:
         args = args[1:]
+    # For a caller that goes on from here and says itself when all is ready.
+    # Try again is on its own, so that one does say so.
+    quiet = args[:1] == ["--quiet"]
+    if quiet:
+        args = args[1:]
     original = list(args)
-    desktop_id = ""
-    if args[:1] == ["--open"]:
-        desktop_id, args = (args[1] if len(args) > 1 else ""), args[2:]
+    options = {"--open": "", "--apps": "", "--icon": ""}
+    while args[:1] and args[0] in options:
+        options[args[0]], args = (args[1] if len(args) > 1 else ""), args[2:]
+    desktop_id, search, icon = options.values()
     if args[:1] == ["--"]:
         args = args[1:]
     if len(args) < 2 or not args[0] or not args[1]:
-        print("Usage: omarchy-install-progress [--open <desktop-id>] [--] <display-name> <command> [args...]", file=sys.stderr)
+        print("Usage: omarchy-install-progress [--open <desktop-id>] [--apps <search>] [--icon <name>] [--] <display-name> <command> [args...]", file=sys.stderr)
         return 2
     name, command = args[0], args[1:]
 
@@ -229,6 +252,12 @@ def main() -> int:
     title = tr("install.title", name)
     toast = Toast()
 
+    def cancel(*_) -> None:
+        toast.close()
+        sys.exit(130)
+
+    signal.signal(signal.SIGTERM, cancel)
+
     # Held until exit, then dropped by the kernel however this ends.
     lock = open(os.path.join(state_dir(), ".lock"), "w")
     try:
@@ -247,14 +276,20 @@ def main() -> int:
 
     if status == 0:
         os.remove(log_path)
+        if quiet:
+            toast.close()
+            return 0
         size = packages.size()
-        body = note or (tr("install.diskSize", *shown_size(size)) if size else "")
-        icon = packages.desktop_icon(desktop_id) if desktop_id else ""
+        body = note or (tr("install.launchFromApps") if search else tr("install.diskSize", *shown_size(size)) if size else "")
+        icon = icon or (packages.desktop_icon(desktop_id) if desktop_id else "")
         # An entry names its icon, or gives the file outright.
         file = icon if icon.startswith("/") else packages.icon_file(icon) if icon else ""
         picture = [*(["--image", file] if file else []), *(["-i", icon] if icon and icon != file else [])]
         opener = ["--exec", "omarchy-launch-app", "--", "gtk-launch", desktop_id] if desktop_id else []
-        toast.show("-g", GLYPH_DONE, *picture, tr("install.ready", name), "--body-text", body, *opener)
+        ready = tr("install.readyApps", name) if search else tr("install.ready", name)
+        if search:
+            opener = ["--exec", "omarchy-shell", "omarchy.dock", "searchApps", search]
+        toast.show("-g", GLYPH_DONE, *picture, ready, "--body-text", body, *opener)
     else:
         terminal = "omarchy-launch-floating-terminal-with-presentation"
         toast.show(

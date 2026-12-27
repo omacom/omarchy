@@ -62,6 +62,8 @@ For example, `dock` finds Dock without listing Position just because its title i
 
 An app named exactly what was typed comes first, then a submenu of that name in the top two levels, then an app with the word in its name, then everything else: `browser` is the Browser app, `theme` is Appearance > Theme before Theme Studio.
 
+Rows in Remove's submenus stay out of a search until it names Remove or is made inside the Remove menu, while the rows right under Remove (its categories, Factory Reset) are found as usual: `steam` offers the app, or Install > Gaming > Steam before it is installed, while `remove steam` or `uninstall steam` offers the removal.
+
 Labels can therefore stay short: name what the parent doesn't already say. Theme > Choose and Theme > Install, not Theme > Choose Theme.
 
 ## Alt variants
@@ -138,7 +140,7 @@ can point a submenu at an existing provider but cannot declare a new one:
   the launcher. App rows are searchable by their desktop Keywords but never
   routable, so an installed app cannot capture a menu route (htop ships
   `Keywords=system;...`, and SUPER+ESCAPE must still open the system menu).
-- `fonts`, `power-profiles`, `kernels`, `languages`, `devices` (the connected devices that still need software, from `omarchy-device-detect --menu`, under _Setup > Devices_), and `devices-other` (connected devices whose guides are never announced, such as driverless devices, or devices the user dismissed, from `--menu-other`, under _Setup > Devices > Other_) are bash one-liners in the `providers` map in
+- `fonts`, `power-profiles`, `kernels`, `languages`, `screensavers`, `devices` (the connected devices that still need software, from `omarchy-device-detect --menu`, under _Setup > Devices_), and `devices-other` (connected devices whose guides are never announced, such as driverless devices, or devices the user dismissed, from `--menu-other`, under _Setup > Devices > Other_) are bash one-liners in the `providers` map in
   `Menu.qml`. The contract is one tab-delimited line per row:
   `label\tvalue\tcurrent`, with an optional fourth field that becomes a search-only
   term for the row (the languages provider passes each language's English name, so

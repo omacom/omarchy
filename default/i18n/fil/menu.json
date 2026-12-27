@@ -1669,5 +1669,57 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Screensaver"
+  },
+  "appearance.screensaver.install": {
+    "label": "I-install"
+  },
+  "appearance.screensaver.update": {
+    "label": "I-update"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Alisin"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Mga Icon sa Desktop"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Kaliwa"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Kanan"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Itago"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Tunog"
+  },
+  "appearance.sounds.startup": {
+    "label": "Pagsisimula",
+    "title": "Tunog sa Pagsisimula"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Naka-on"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Naka-off"
   }
 }

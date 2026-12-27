@@ -1669,5 +1669,57 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "স্ক্রিনসেভার"
+  },
+  "appearance.screensaver.install": {
+    "label": "ইনস্টল"
+  },
+  "appearance.screensaver.update": {
+    "label": "আপডেট"
+  },
+  "appearance.screensaver.remove": {
+    "label": "সরান"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "ডান"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "লুকান"
+  },
+  "appearance.desktop-icons": {
+    "label": "ডেস্কটপ আইকন"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "বামে"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "এজেন্ট"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "টার্মিনাল"
+  },
+  "appearance.sounds": {
+    "label": "শব্দ"
+  },
+  "appearance.sounds.startup": {
+    "label": "স্টার্টআপ",
+    "title": "স্টার্টআপ শব্দ"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "চালু"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "বন্ধ"
   }
 }
