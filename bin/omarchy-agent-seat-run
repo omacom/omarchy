@@ -295,8 +295,17 @@ runtime="$XDG_RUNTIME_DIR/omarchy/agent-seat"
 agent_home="$HOME/.local/state/omarchy/agent-seat/home"
 old_agent_home="$HOME/.local/share/omarchy/agent-seat/home"
 # A command that is not there would fail inside the sandbox, where only the log
-# says so. One in the seat's own home exists at that path only in there.
-if [[ -z $executable && ! ($1 == "$HOME"/* && -x $agent_home/${1#"$HOME"/}) ]]; then
+# says so. One in the seat's own home exists at that path only in there, where
+# a relative path starts from that home too.
+if [[ -z $executable ]]; then
+  in_home=
+  if [[ $1 == "$HOME"/* ]]; then
+    in_home=${1#"$HOME"/}
+  elif [[ $1 == */* && $1 != /* ]]; then
+    in_home=$1
+  fi
+fi
+if [[ -z $executable && ! (-n $in_home && (-x $agent_home/$in_home || -x $old_agent_home/$in_home)) ]]; then
   echo "Command not found: $1" >&2
   exit 127
 fi

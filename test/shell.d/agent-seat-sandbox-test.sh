@@ -569,18 +569,23 @@ pass "a launch works with ~/.local/share/omarchy linked to a read-only tree, and
 
 # A command that is not there fails the launch, with or without the wait for a
 # window, unless it is in the seat's own home, which only the sandbox sees.
-for wait_args in --no-wait ""; do
-  code=0
-  output=$(timeout 10 "${on_seat[@]}" omarchy-agent-seat-run $wait_args no-such-command --flag 2>&1) || code=$?
-  [[ $code == "127" && $output == "Command not found: no-such-command" ]] ||
-    fail "a launch of a missing command fails at once and says so" "exit $code: $output"
+for missing in no-such-command ./no-such-command; do
+  for wait_args in --no-wait ""; do
+    code=0
+    output=$(timeout 10 "${on_seat[@]}" omarchy-agent-seat-run $wait_args "$missing" --flag 2>&1) || code=$?
+    [[ $code == "127" && $output == "Command not found: $missing" ]] ||
+      fail "a launch of a missing command fails at once and says so" "exit $code: $output"
+  done
 done
 printf '#!/bin/bash\necho "from the seat" >"$1/seat-home"\n' >"$seat_home/seat-tool"
 chmod +x "$seat_home/seat-tool"
-run_headless --share "$test_dir/out" "$home/seat-tool" "$test_dir/out" ||
-  fail "a program in the seat's own home is launched" "$(cat "$seat/apps.log" 2>/dev/null)"
-[[ $(cat "$test_dir/out/seat-home" 2>/dev/null) == "from the seat" ]] ||
-  fail "a program in the seat's own home runs" "$(cat "$seat/apps.log" 2>/dev/null)"
+for tool in "$home/seat-tool" ./seat-tool; do
+  rm -f "$test_dir/out/seat-home"
+  run_headless --share "$test_dir/out" "$tool" "$test_dir/out" ||
+    fail "a program in the seat's own home is launched as $tool" "$(cat "$seat/apps.log" 2>/dev/null)"
+  [[ $(cat "$test_dir/out/seat-home" 2>/dev/null) == "from the seat" ]] ||
+    fail "a program in the seat's own home runs as $tool" "$(cat "$seat/apps.log" 2>/dev/null)"
+done
 rm "$seat_home/seat-tool"
 pass "a launch of a missing command fails at once, and one in the seat's home runs"
 
