@@ -10,17 +10,21 @@ rule_dst="$udev_rules_dir/99-omarchy-framework13-acad-refresh.rules"
 
 if [[ -r $dmi_dir/sys_vendor && $(<"$dmi_dir/sys_vendor") == "Framework" ]] &&
   { omarchy-hw-match "Laptop 13" || omarchy-hw-match "13in Laptop"; }; then
+  if [[ ! -f $rule_src ]]; then
+    echo "Waiting for $rule_src before installing the Framework Laptop 13 ACAD udev rule"
+    return 75
+  fi
+
   if [[ ! -f $rule_dst ]] || ! cmp -s "$rule_src" "$rule_dst"; then
-    install -Dm644 "$rule_src" "$rule_dst"
+    sudo install -Dm644 "$rule_src" "$rule_dst"
 
     # Reload udev rules immediately on a live booted system, skipping install
     # chroots where /run/udev is bind-mounted from the live ISO.
     if [[ ($udev_rules_dir == "/etc/udev/rules.d" || -n ${OMARCHY_FRAMEWORK13_RUN_UDEV_DIR:-}) && -d $run_udev_dir ]] &&
-      ! systemd-detect-virt --chroot -q 2>/dev/null &&
-      command -v udevadm >/dev/null 2>&1; then
-      udevadm control --reload >/dev/null 2>&1 || true
+      ! sudo systemd-detect-virt --chroot -q 2>/dev/null; then
+      sudo udevadm control --reload >/dev/null 2>&1 || true
       if [[ -e $power_supply_dir/ACAD ]]; then
-        udevadm trigger --action=change --subsystem-match=power_supply --sysname-match=ACAD >/dev/null 2>&1 || true
+        sudo udevadm trigger --action=change --subsystem-match=power_supply --sysname-match=ACAD >/dev/null 2>&1 || true
       fi
     fi
   fi

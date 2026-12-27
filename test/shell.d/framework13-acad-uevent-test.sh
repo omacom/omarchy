@@ -35,6 +35,10 @@ cat >"$mock_bin/systemd-detect-virt" <<'SH'
 #!/bin/bash
 [[ ${TEST_IN_CHROOT:-0} == 1 ]]
 SH
+cat >"$mock_bin/sudo" <<'SH'
+#!/bin/bash
+exec "$@"
+SH
 chmod +x "$mock_bin"/*
 
 make_dmi() {
