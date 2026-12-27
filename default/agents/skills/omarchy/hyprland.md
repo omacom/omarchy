@@ -116,7 +116,7 @@ Edit `~/.config/hypr/monitors.lua` only for what those don't cover: a mode the m
 hl.monitor({ output = "DP-2", mode = "2560x1440@144", position = "auto", scale = 1.5 })
 ```
 
-An empty `output` (`""`) is the fallback for every monitor without its own rule. Omarchy's defaults already ship that with `mode = "preferred"`. Do not put a fixed resolution on an empty-output rule to pin one panel — it spreads to every display that has no named rule and no mode saved in the panel (and to every display when `omarchy_monitor_panel_settings = false`). Name the output instead (`hyprctl monitors all`) and leave the fallback at `preferred`.
+An empty `output` (`""`) sets the fallback for every monitor without its own rule. Even saving just the scale in the display panel can give a monitor its own rule. Leave the fallback at Omarchy's default, `mode = "preferred"`, so a fixed mode for one screen doesn't affect others. Set that mode in a separate rule using the output name, or use `desc:` followed by the monitor description if you've disabled saved panel settings.
 
 List monitors and supported modes: `hyprctl monitors all`
 
