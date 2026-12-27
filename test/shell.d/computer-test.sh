@@ -756,6 +756,12 @@ with patch.object(hypr, "monitors", return_value=[screen]), patch.object(hypr, "
   pointed = note.Followed(noted, remove, "button")
   assert pointed.reference()["path"] == [0, 0, 1] and pointed.reference()["rows"] == ["Alice|Remove"], pointed.reference()
   assert pointed.place() == {"monitor": "one", "x": 10, "y": 40, "width": 80, "height": 20}
+  visible = Node("", St.VISIBLE).get_state_set()
+  with patch.object(remove, "get_state_set", return_value=visible), patch.object(row, "role", "document web"):
+    web_note = note.Followed(noted, remove, "button")
+    assert web_note.place() is not None, "a visible web button can be pointed at without SHOWING"
+    with patch.object(pane, "get_state_set", return_value=visible):
+      assert web_note.place() is None, "the note must hide with its tab"
   remove.box, row.box = (10, 24, 80, 20), (0, 24, 100, 20)
   assert pointed.place() == {"monitor": "one", "x": 10, "y": 30, "width": 80, "height": 14}, "cut off where its pane is"
   remove.box, row.box = (10, 5, 80, 20), (0, 5, 100, 20)

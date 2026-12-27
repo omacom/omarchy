@@ -117,7 +117,8 @@ class Followed:
       target.measure()
     target.window = window
     states = a11y._safe(a11y._fresh(self.node).get_state_set)
-    if states is None or not states.contains(a11y.atspi().StateType.SHOWING):
+    if states is None or (not states.contains(a11y.atspi().StateType.SHOWING)
+                          and target.resolve(self.path, visible_only=True)[0] != self.node):
       return None
     box = target.box(self.node)
     if box is None or a11y._label(self.node) != self.name or self._rows() != self.rows:
