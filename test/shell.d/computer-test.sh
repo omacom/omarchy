@@ -47,6 +47,16 @@ from omarchy_computer.errors import ComputerError, NotFound, Usage
 from io import StringIO
 from unittest.mock import patch
 from omarchy_computer import cli as computer_cli
+from omarchy_computer.serve import LONGEST_LINE, _requests
+from tempfile import TemporaryFile
+
+# Include a tail after the first oversized block so EOF cannot answer it twice.
+for size in (LONGEST_LINE, LONGEST_LINE + 1, LONGEST_LINE + 65537):
+  with TemporaryFile() as stream:
+    line = b"x" * size
+    stream.write(line)
+    stream.seek(0)
+    assert list(_requests(stream.fileno())) == [line if size == LONGEST_LINE else b""], size
 
 with patch("sys.stdin", StringIO("pipe text\r\n")):
   assert computer_cli._stdin_or("-") == "pipe text"
