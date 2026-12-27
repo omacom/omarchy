@@ -381,3 +381,19 @@ pass "window_focused rejects another focused window"
 ! check_window_focused '{}' '^org\.omarchy\.ime-test$' ||
   fail "window_focused rejects no focused window"
 pass "window_focused rejects no focused window"
+
+acceptance_browser() (
+  export OMARCHY_PATH="$acc_dir" OMARCHY_ACCEPTANCE_ALLOW_HOST=1 OMARCHY_ACCEPTANCE_DIR="$acc_dir/artifacts"
+  mkdir -p "$OMARCHY_PATH/install"
+  printf '%s\n' "$1" > "$OMARCHY_PATH/install/omarchy-base.packages"
+  source "$ROOT/test/acceptance.d/base-test.sh"
+  set_browser_expectations
+  echo "$browser_name $browser_command $browser_desktop"
+)
+
+[[ $(acceptance_browser chromium) == "chromium chromium chromium.desktop" ]] ||
+  fail "synced tests expect Chromium on a reused Chromium image"
+pass "synced tests expect Chromium on a reused Chromium image"
+[[ $(acceptance_browser google-chrome) == "chrome google-chrome-stable google-chrome.desktop" ]] ||
+  fail "synced tests expect Chrome on a Chrome image"
+pass "synced tests expect Chrome on a Chrome image"

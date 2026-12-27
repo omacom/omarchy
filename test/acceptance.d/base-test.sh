@@ -87,6 +87,25 @@ wait_until() {
   pass "$description"
 }
 
+# --sync-omarchy replaces only the tests. A reused VM can still ship Chromium.
+set_browser_expectations() {
+  case $(grep -xE 'chromium|google-chrome' "${OMARCHY_PATH:-/usr/share/omarchy}/install/omarchy-base.packages") in
+    google-chrome)
+      browser_name=chrome
+      browser_command=google-chrome-stable
+      browser_class='^google-chrome$'
+      browser_desktop=google-chrome.desktop
+      ;;
+    chromium)
+      browser_name=chromium
+      browser_command=chromium
+      browser_class='(?i)chromium'
+      browser_desktop=chromium.desktop
+      ;;
+    *) fail "the installed base manifest names one supported browser" ;;
+  esac
+}
+
 window_present() {
   hyprctl -j clients | jq -e --arg class "$1" '[.[] | select(.class | test($class))] | length > 0'
 }
