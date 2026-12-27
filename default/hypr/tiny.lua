@@ -73,11 +73,13 @@ if o.tiny() then
     hl.exec_cmd("omarchy-system-session finalize")
     hl.exec_cmd("omarchy-usb-lock-session activate")
     hl.exec_cmd("omarchy-provision-next-boot")
-    hl.exec_cmd("omarchy-theme-set-tiny")
+    hl.exec_cmd(o.cloud() and "omarchy-theme-set-cloud" or "omarchy-theme-set-tiny")
     hl.exec_cmd(o.launch("omarchy-tiny-status"))
     -- The shell switches the power profile between AC and battery; Tiny has
-    -- no shell, so a small UPower watcher does it.
-    hl.exec_cmd(o.launch("omarchy-powerprofiles-monitor"))
+    -- no shell, so a small UPower watcher does it (skipped on Cloud VMs).
+    if not o.cloud() then
+      hl.exec_cmd(o.launch("omarchy-powerprofiles-monitor"))
+    end
   end)
 end
 

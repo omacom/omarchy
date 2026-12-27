@@ -1687,5 +1687,39 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Biểu tượng màn hình nền"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Trái"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Phải"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Ẩn"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Âm thanh"
+  },
+  "appearance.sounds.startup": {
+    "label": "Khởi động",
+    "title": "Âm thanh khởi động"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Bật"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Tắt"
   }
 }
