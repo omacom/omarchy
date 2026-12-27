@@ -26,8 +26,8 @@ printf 'ab' | { "$@"; cat >"$CAPTURE.unread"; }
 MOCK
 cat > "$tmp/bin/external-diff" <<'MOCK'
 #!/bin/bash
- touch "$MARKER"
- exit 1
+  touch "$MARKER"
+  exit 1
 MOCK
 chmod +x "$tmp/bin/"*
 run() { bash "$ROOT/bin/omarchy-agent-review" "$@"; }
