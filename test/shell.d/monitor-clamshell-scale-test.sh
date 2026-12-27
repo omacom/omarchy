@@ -411,3 +411,17 @@ for config in nested_table semicolon block_comment; do
   grep -F 'scale = 1.25' "$eval_log" >/dev/null || fail "clamshell recovery reads the scale out of a ${config//_/ } rule"
   pass "clamshell recovery reads a ${config//_/ } rule"
 done
+
+# A closed lid with an external physically connected but not active in Hyprland
+# must not re-enable the internal panel: the session would accept input no one
+# can see. The panel stays off until the lid opens or the external activates.
+write_auto_monitor_config
+rm -f "$scale_state"
+rm -f "$state_dir/internal-monitor-clamshell.lua"
+: >"$eval_log"
+OMARCHY_TEST_INTERNAL_DISABLED=true OMARCHY_TEST_CLAMSHELL=true run_clamshell
+[[ -f $state_dir/internal-monitor-clamshell.lua ]] ||
+  fail "closed lid keeps the internal panel off without an active external"
+! grep -F 'scale = ' "$eval_log" >/dev/null ||
+  fail "closed lid does not re-enable the internal panel without an active external"
+pass "closed lid keeps the internal panel off without an active external"

@@ -245,7 +245,13 @@ disable_internal() {
 omarchy-hyprland-monitor-internal recover >/dev/null 2>&1 || true
 omarchy-hyprland-monitor-internal-mirror recover >/dev/null 2>&1 || true
 
-if omarchy-hw-clamshell && omarchy-hyprland-monitor-external-active; then
+# Clamshell means the lid is closed with an external physically connected.
+# Hyprland may have no active output for that external (disabled in the
+# config, or not enabled yet), but re-enabling the internal panel under a
+# closed lid would leave the session accepting input no one can see. Keep the
+# panel off and let the lid opening, or the external becoming active,
+# reconcile the state again.
+if omarchy-hw-clamshell; then
   disable_internal
 else
   enable_internal
