@@ -561,7 +561,7 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
     // "reset" alone means Update > Config, not a factory reset.
     var factoryWords = ["factory", "reset"]
     var strongTerm = terms.some(function(term) {
-      return factoryWords.indexOf(term) >= 0 || labelWords.indexOf(term) >= 0
+      return factoryWords.indexOf(term) >= 0 || labelWords.indexOf(term) >= 0 || term.length >= 6
     })
     var coversWord = function(word) {
       return terms.some(function(term) {
@@ -572,7 +572,8 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
       || labelWords.filter(function(word) { return word.length > 2 }).every(coversWord)
       // A spaceless label (Japanese) is named by a two-character prefix.
       || (labelWords.length === 1 && terms.some(function(term) {
-        return term.length >= 2 && labelWords[0].indexOf(term) === 0
+        return (term.length >= 3 || labelWords[0].length >= 8)
+          && term.length >= 2 && labelWords[0].indexOf(term) === 0
       }))
     if (entry.id === "remove.factory-reset" && !namesRemove && !namesFactory) return false
     var namesLabel = labelWords.length > 0
@@ -831,10 +832,6 @@ function searchRows(items, itemOrder, whenResults, checkedResults, disabledResul
       score = searchScore(folded, entry, needle)
     }
     literal = literal || !spelled
-    // Factory Reset is destructive and shares words with ordinary reset
-    // rows, so it ranks below them unless named in full.
-    if (entry.id === "remove.factory-reset" && needle !== "factory reset"
-        && needle !== text.label) score += SEARCH_TIER
 
     var byName = isApp && score > -3 * SEARCH_TIER && score < 10 * SEARCH_TIER
     var trades = byName ? "name" : spelled ? "loose" : score > 11 * SEARCH_TIER ? "weak" : ""
