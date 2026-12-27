@@ -268,7 +268,7 @@ mkdir -p "$rust_checkout/cmd/omarchy-plugin-watch"
 touch "$rust_checkout/cmd/omarchy-plugin-watch/Cargo.toml"
 printf '#!/bin/bash\necho packaged-rust-core-ok\n' >"$test_tmp/sys-bin-with-core/omarchy-plugin-watch-core"
 chmod +x "$test_tmp/sys-bin-with-core/omarchy-plugin-watch-core"
-printf '#!/bin/bash\nif [[ $1 == "build" && $2 == "--release" && $PWD == */cmd/omarchy-plugin-watch ]]; then mkdir -p target/release; printf "#!/bin/bash\\necho built-rust-core-ok\\n" >target/release/omarchy-plugin-watch; chmod +x target/release/omarchy-plugin-watch; fi\n' >"$stub_bin/cargo"
+printf '#!/bin/bash\nif [[ $1 == "build" && $2 == "--release" && $PWD == */cmd/omarchy-plugin-watch ]]; then mkdir -p target/release; printf "#!/bin/bash\\necho built-rust-core-ok\\n" >target/release/omarchy-plugin-watch-core; chmod +x target/release/omarchy-plugin-watch-core; fi\n' >"$stub_bin/cargo"
 chmod +x "$stub_bin/cargo"
 run_dev link "$rust_checkout" --no-reboot >/dev/null
 [[ -x $rust_checkout/bin/omarchy-plugin-watch-core ]] || fail "dev link builds the checkout's Rust cores"
