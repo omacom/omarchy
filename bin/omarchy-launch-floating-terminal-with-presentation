@@ -22,8 +22,8 @@ if (( code == 0 )); then
 else
   if [[ -z $(omarchy-default-agent 2>/dev/null || true) ]] || ! omarchy-notification-send \
     --urgency critical \
-    "Command failed (exit $code)" \
-    "Click to review with AI: $cmd" \
+    "$(omarchy-i18n presentation.commandFailed "$code")" \
+    "$(omarchy-i18n presentation.commandFailedBody "$cmd")" \
     --exec omarchy-agent-error "$code" "$log_file" "$cmd"; then
     rm -f "$log_file"
   fi

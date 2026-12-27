@@ -88,6 +88,11 @@ cat >"$mock_bin/omarchy-agent" <<'SH'
 printf '%s\0' "$@" >"$TEST_AGENT_LOG"
 SH
 
+cat >"$mock_bin/omarchy-i18n" <<'SH'
+#!/bin/bash
+printf '%s' "$*"
+SH
+
 chmod +x "$mock_bin/"*
 
 run_presentation() {
@@ -132,6 +137,8 @@ while IFS= read -r -d '' arg; do
 done <"$tmp/notify.log"
 
 [[ ${notify_args[0]} == "--urgency" && ${notify_args[1]} == "critical" ]] || fail "notification uses critical urgency"
+[[ ${notify_args[2]} == "presentation.commandFailed 1" ]] || fail "notification title uses localized key with exit code"
+[[ ${notify_args[3]} == "presentation.commandFailedBody "* ]] || fail "notification body uses localized key with command"
 [[ ${notify_args[4]} == "--exec" && ${notify_args[5]} == "omarchy-agent-error" ]] || fail "notification execs omarchy-agent-error"
 [[ ${notify_args[6]} == "1" ]] || fail "notification passes exit code"
 captured_log="${notify_args[7]}"
