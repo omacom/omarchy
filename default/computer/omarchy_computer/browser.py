@@ -394,13 +394,14 @@ def _send_keys(tab: Tab, combos: list, guard: bool = False, confirmation=None) -
 
 def _url(text: str) -> str:
   text = text.strip()
-  if text.startswith(SCHEMES):
+  if text.lower().startswith(SCHEMES):
     return text
   if " " in text or not text:
     raise Usage(f'"{text}" is not a URL: give one such as example.com or https://example.com/page')
   if "://" in text:
     raise Usage(f"{text.split('://')[0]} addresses are not opened: use http or https")
-  return ("http://" if text.startswith(("localhost", "127.0.0.1")) else "https://") + text
+  local = re.match(r"^(?:localhost|127\.0\.0\.1|\[::1\])(?=$|[:/?#])", text, re.I)
+  return ("http://" if local else "https://") + text
 
 
 # How many of a page's controls a caller wants with its words as it arrives, in one look: each one waits for whatever the

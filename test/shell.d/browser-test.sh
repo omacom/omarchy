@@ -55,7 +55,10 @@ for bad in ("hyper+a", "ctrl+", "Nonsense"):
 
 # A bare host is opened over https, localhost over http, and other schemes are refused.
 assert browser._url("example.com/a") == "https://example.com/a"
+assert browser._url("HTTPS://example.com/a") == "HTTPS://example.com/a"
 assert browser._url("localhost:3000") == "http://localhost:3000"
+assert browser._url("localhost.example.com") == "https://localhost.example.com"
+assert browser._url("127.0.0.100.example.com") == "https://127.0.0.100.example.com"
 assert browser._url("about:blank") == "about:blank"
 for bad in ("ftp://example.com", "two words", ""):
   try:
