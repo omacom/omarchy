@@ -523,7 +523,10 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
       // short of "bort" (Remove), and an install search for a bot must not
       // surface a removal. A near-complete spelling typed literally still
       // counts through the prefix check.
-      var abbreviation = spelled.length - term.length >= 2 || term.length >= 4
+      // A consonant skeleton (Polish "usn" for "usun") is an abbreviation
+      // too; "bot" is not the skeleton of "bort".
+      var skeleton = spelled.charAt(0) + spelled.slice(1).replace(/[aeiou]/g, "")
+      var abbreviation = spelled.length - term.length >= 2 || term.length >= 4 || skeleton === term
       return termPrefixesWord(singular(term), removeText)
         || (abbreviation && spelled.charAt(0) === term.charAt(0) && termPrefixesWord(spelled, padded(removeOwnText)))
     })
@@ -535,7 +538,16 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
     // Naming the whole label by word prefixes ("web ap" for Web App) is
     // naming the row, not a tail-spelling.
     var labelWords = text.labelWords.trim().split(" ").filter(function(word) { return word })
-    var namesLabel = labelWords.length > 0
+    // Naming the label does not name the bulk-removal row when another row
+    // outside Remove carries the same label: Install and Remove share
+    // Latvian "Iepriekš instalētie", and that search must not lead to
+    // bulk removal. Ordinary shared labels (Web App) still name their row.
+    var sharedLabel = entry.id === "remove.preinstalls" && Object.keys(items).some(function(id) {
+      var other = items[id]
+      return other && other !== entry && id.indexOf("remove.") !== 0
+        && String(other.label || "").toLowerCase() === String(entry.label || "").toLowerCase()
+    })
+    var namesLabel = !sharedLabel && labelWords.length > 0
       && labelWords.every(function(word) {
         return terms.some(function(term) { return word.indexOf(term) === 0 })
       })

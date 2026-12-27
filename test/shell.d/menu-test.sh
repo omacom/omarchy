@@ -426,6 +426,13 @@ assert(!pathResults('install missing').length, 'menu search rejects terms found 
   const swedishCatalog = JSON.parse(fs.readFileSync(path.join(root, 'default/i18n/sv/menu.json'), 'utf8'))
   const swedish = menu.mergeMenuSources(menu.applyTranslations(defaultItems, swedishCatalog), [])
   assert(!ids(swedish, 'install grok bot').some(id => id.startsWith('remove.')), 'Swedish install grok bot lists no Remove row')
+  // Latvian: Install and Remove share the Preinstalls label; naming it by
+  // prefixes must not lead to bulk removal.
+  assert(!ids(latvian, 'iepriekš instal').includes('remove.preinstalls'), 'Latvian shared Preinstalls label lists no bulk removal')
+  // Polish: "usn" is the consonant skeleton of "usun" (Remove).
+  const polishCatalog = JSON.parse(fs.readFileSync(path.join(root, 'default/i18n/pl/menu.json'), 'utf8'))
+  const polish = menu.mergeMenuSources(menu.applyTranslations(defaultItems, polishCatalog), [])
+  assert(ids(polish, 'usn steam').includes('remove.gaming.steam'), 'Polish usn steam finds Steam removal')
   const bt = ids(ranked, 'bt')
   assert(bt.indexOf('setup.hardware.bluetooth') < bt.indexOf('system.firmware'), 'bt prefers Bluetooth to letters scattered through a shallower Reboot to BIOS')
   for (const query of ['rbt', 'rebot', 'reboto', 'rebooot'])

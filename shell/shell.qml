@@ -500,12 +500,8 @@ ShellRoot {
       },
       _iconSource: function(icon) { return shell.appLibrary.iconSource(icon) },
       _refreshIcons: function() { shell.appLibrary.refreshIcons() },
-      _launch: function(desktopId, name) {
-        if (shell.pluginOwnsTarget(pluginId, "omarchy.menu")) shell.appLibrary.launch(desktopId, name)
-      },
-      _remove: function(desktopId, name) {
-        if (shell.pluginOwnsTarget(pluginId, "omarchy.menu")) shell.appLibrary.remove(desktopId, name)
-      }
+      _launch: function(desktopId, name) { shell.appLibrary.launch(desktopId, name) },
+      _remove: function(desktopId, name) { shell.appLibrary.remove(desktopId, name) }
     })
     if (!api) return null
     var next = ({})
