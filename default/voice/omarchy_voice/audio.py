@@ -68,11 +68,17 @@ def has_webrtc_aec() -> bool:
   )
 
 
+def _c_locale_env() -> dict[str, str]:
+  env = os.environ.copy()
+  env["LC_ALL"] = "C"
+  return env
+
+
 def is_headphone_output() -> bool:
   """Return True when the default sink is headphones/headset/earbuds (never Bluetooth speakers!)."""
   if not shutil.which("pactl"):
     return False
-  proc = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True, check=False)
+  proc = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True, check=False, env=_c_locale_env())
   if proc.returncode != 0:
     return False
   sink = proc.stdout.strip().lower()
@@ -82,7 +88,7 @@ def is_headphone_output() -> bool:
     return True
   # For bluez sinks whose name doesn't state device type, inspect pactl sink properties for headphone/headset icon.
   if "bluez" in sink:
-    info = subprocess.run(["pactl", "list", "sinks"], capture_output=True, text=True, check=False)
+    info = subprocess.run(["pactl", "list", "sinks"], capture_output=True, text=True, check=False, env=_c_locale_env())
     if info.returncode == 0:
       for block in info.stdout.split("Sink #"):
         if sink in block.lower():
@@ -331,7 +337,7 @@ class AudioDucker:
     self.duck_pct = max(5, min(50, int(duck_pct)))
     self.enabled = enabled
     self._run = runner or (
-      lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=3.0, check=False)
+      lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=3.0, check=False, env=_c_locale_env())
     )
     self._watch_new = watch_new
     self._lock = threading.Lock()
@@ -419,6 +425,7 @@ class AudioDucker:
         stderr=subprocess.DEVNULL,
         text=True,
         bufsize=1,
+        env=_c_locale_env(),
       )
       self._sub_proc = proc
       assert proc.stdout is not None
