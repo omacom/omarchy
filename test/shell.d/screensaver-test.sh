@@ -162,6 +162,68 @@ TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run th
 (( status == 1 )) && [[ ! -e $test_tmp/told ]] || fail "a theme without a movie or shader gives way to Terminal Effects"
 pass "a theme without a movie or shader gives way to Terminal Effects"
 
+# Compiled shaders are kept between starts. The kept one is swapped for a marked
+# one, so the host seeing the mark is what tells that nothing was compiled.
+if [[ -x /usr/lib/qt6/bin/qsb ]]; then
+  mkdir -p "$screensavers/glow"
+  touch "$screensavers/glow/Screensaver.qml"
+  echo 'const float GAIN = 0.5;' >"$test_tmp/gain.glsl"
+  ln -s "$test_tmp/gain.glsl" "$screensavers/glow/gain.glsl"
+  cat >"$screensavers/glow/glow.frag" <<'GLSL'
+#version 440
+#extension GL_GOOGLE_include_directive : enable
+#include "gain.glsl"
+layout(location = 0) out vec4 fragColor;
+void main() { fragColor = vec4(GAIN); }
+GLSL
+  cat >"$mock_bin/quickshell" <<'SH'
+#!/bin/bash
+cp "${2%/shell.qml}/scene/glow.frag.qsb" "$TOLD"
+SH
+
+  glow() {
+    rm -f "$test_tmp/told"
+    TOLD="$test_tmp/told" XDG_CACHE_HOME="$test_tmp/cache" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run glow >"$test_tmp/out" 2>&1 ||
+      fail "a screensaver with a shader runs" "$(<"$test_tmp/out")"
+  }
+  compiled() { [[ -s $test_tmp/told && $(<"$test_tmp/told") != "kept" ]]; } 2>/dev/null
+
+  glow
+  compiled || fail "a shader is compiled on the first start"
+
+  mkdir "$test_tmp/kept"
+  mark() {
+    tar -xf "$test_tmp/cache/omarchy/screensavers/glow.tar" -C "$test_tmp/kept"
+    echo "kept" >"$test_tmp/kept/scene/glow.frag.qsb"
+    [[ -z ${1:-} ]] || sed -i "$1" "$test_tmp/kept/kept"
+    tar -cf "$test_tmp/cache/omarchy/screensavers/glow.tar" -C "$test_tmp/kept" kept scene/glow.frag.qsb
+  }
+  mark
+  glow
+  [[ $(<"$test_tmp/told") == "kept" ]] || fail "an unchanged shader is not compiled again"
+
+  echo 'const float GAIN = 0.8;' >"$test_tmp/gain.glsl"
+  glow
+  compiled || fail "a shader is compiled again once a file it includes changes"
+
+  mark "s/$(/usr/lib/qt6/bin/qsb --version)/an older qsb/"
+  glow
+  compiled || fail "a shader is compiled again by another qsb"
+
+  mark
+  tar --delete -f "$test_tmp/cache/omarchy/screensavers/glow.tar" scene/glow.frag.qsb
+  glow
+  compiled || fail "a shader is compiled again when the kept one is missing"
+
+  rm -r "$test_tmp/cache"
+  touch "$test_tmp/cache"
+  glow
+  compiled || fail "a shader is compiled when nothing can be kept"
+  pass "compiled shaders are kept until the screensaver changes"
+else
+  skip "qsb not installed on this host"
+fi
+
 # What the lock and the idle service stop by its command line.
 pattern=$(sed -n "s/^screensaver='\(.*\)'$/\1/p" "$ROOT/bin/omarchy-system-lock")
 for running in "/bin/bash /usr/share/omarchy/bin/omarchy-screensaver-run medusa" \
