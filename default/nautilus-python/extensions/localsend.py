@@ -5,7 +5,7 @@ from gi import require_version
 
 require_version("Nautilus", "4.1")
 
-from gi.repository import GObject, Gio, Nautilus
+from gi.repository import GObject, GLib, Gio, Nautilus
 
 
 class SendViaLocalSendAction(GObject.GObject, Nautilus.MenuProvider):
@@ -39,11 +39,14 @@ class SendViaLocalSendAction(GObject.GObject, Nautilus.MenuProvider):
         return None
 
     def _has_flatpak_app(self, flatpak, app_id):
-        process = Gio.Subprocess.new(
-            [flatpak, "info", app_id],
-            Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE,
-        )
-        return process.wait_check()
+        try:
+            process = Gio.Subprocess.new(
+                [flatpak, "info", app_id],
+                Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE,
+            )
+            return process.wait_check()
+        except GLib.Error:
+            return False
 
     def _selected_paths(self, files):
         paths = []
