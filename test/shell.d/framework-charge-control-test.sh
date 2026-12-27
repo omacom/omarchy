@@ -108,22 +108,16 @@ run_sourced "$fw_dmi" "$comment_modprobe" || fail "comment-only conf run exits 0
   fail "commented-out option does not block creating 10-cros-charge-control.conf"
 pass "commented-out option does not block setup"
 
-# 7. Admin 99-local.conf opt-out added after install sorts after 10-cros-charge-control.conf
-#    under modprobe.d(5) LC_ALL=C ordering and survives reruns untouched.
+# The opt-out must come last in the options kmod passes to the driver.
 later_modprobe="$test_tmp/modprobe-later-optout"
 run_sourced "$fw_dmi" "$later_modprobe" || fail "initial install for opt-out precedence test exits 0"
 cat >"$later_modprobe/99-local.conf" <<'CONF'
 options cros_charge_control probe_with_fwk_charge_control=N
 CONF
 
-mapfile -t ordered_confs < <(
-  for f in "$later_modprobe"/*.conf; do
-    basename "$f"
-  done | LC_ALL=C sort
-)
-(( ${#ordered_confs[@]} == 2 )) &&
-  [[ ${ordered_confs[0]} == "10-cros-charge-control.conf" && ${ordered_confs[1]} == "99-local.conf" ]] ||
-  fail "99-local.conf sorts after 10-cros-charge-control.conf in LC_ALL=C order" "${ordered_confs[*]}"
+options=$(modprobe -C "$later_modprobe" -c | awk '$1 == "options" && $2 == "cros_charge_control" { print $3 }')
+[[ $options == $'probe_with_fwk_charge_control=Y\nprobe_with_fwk_charge_control=N' ]] ||
+  fail "kmod applies the later opt-out last" "$options"
 
 run_direct "$fw_dmi" "$later_modprobe" || fail "rerun after 99-local.conf opt-out exits 0"
 grep -qx 'options cros_charge_control probe_with_fwk_charge_control=N' "$later_modprobe/99-local.conf" ||
@@ -131,3 +125,20 @@ grep -qx 'options cros_charge_control probe_with_fwk_charge_control=N' "$later_m
 [[ ! -e $later_modprobe/cros-charge-control.conf ]] ||
   fail "rerun does not create unnumbered cros-charge-control.conf"
 pass "99-local.conf opt-out overrides 10-cros-charge-control.conf and survives reruns"
+
+local_dir="$test_tmp/local"
+mkdir "$local_dir"
+echo '# managed locally' >"$local_dir/10-cros-charge-control.conf"
+run_direct "$fw_dmi" "$local_dir"
+grep -qx '# managed locally' "$local_dir/10-cros-charge-control.conf" ||
+  fail "setup overwrote the administrator's file"
+pass "existing target is preserved"
+
+cat >"$local_dir/01-local.conf" <<'CONF'
+options cros-charge-control \
+  probe_with_fwk_charge_control=N
+CONF
+rm "$local_dir/10-cros-charge-control.conf"
+run_direct "$fw_dmi" "$local_dir"
+[[ ! -e $local_dir/10-cros-charge-control.conf ]] || fail "continued opt-out was overridden"
+pass "continued opt-out is respected"
