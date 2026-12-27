@@ -65,7 +65,7 @@ rm -rf "$HOME/.local/state/omarchy/openclaw-stopped"
 
 # The web app launcher and icon omarchy-install-ai-openclaw created.
 data_dirs=("$HOME/.local/share")
-if [[ -n ${XDG_DATA_HOME:-} && $XDG_DATA_HOME != ${data_dirs[0]} ]]; then
+if [[ -n ${XDG_DATA_HOME:-} && $XDG_DATA_HOME != "${data_dirs[0]}" ]]; then
   data_dirs+=("$XDG_DATA_HOME")
 fi
 for data_dir in "${data_dirs[@]}"; do
