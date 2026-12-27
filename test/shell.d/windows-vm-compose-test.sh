@@ -23,6 +23,7 @@ if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then
       fail "Windows VM explains which host CPUs it supports" "$output"
 
     export TEST_MACHINE=aarch64
+    export HOME="$architecture_tmp"
     set -- help
     source "$ROOT/bin/omarchy-windows-vm" >/dev/null
     EXPECTED_STORAGE="$architecture_tmp/storage"
@@ -292,12 +293,12 @@ pkexec() { printf 'elevation\\n' >>"$ACTION_LOG"; return 1; }
                OMARCHY_WINDOWS_DIR=str(fixture / 'runtime'),
                ACTION_LOG=str(action_log), QUERY_LOG=str(query_log))
 
-    def invoke(provider, action):
+    def invoke(provider, action, *args):
         action_log.unlink(missing_ok=True)
         query_log.unlink(missing_ok=True)
         disk.parent.mkdir(parents=True, exist_ok=True)
         disk.write_text('retained Docker disk')
-        return subprocess.run(['/bin/bash', os.environ['ROOT'] + '/bin/omarchy-windows-vm', action],
+        return subprocess.run(['/bin/bash', os.environ['ROOT'] + '/bin/omarchy-windows-vm', action, *args],
                               env=dict(env, PROVIDER=provider), capture_output=True, text=True, timeout=10)
 
     # Removal without a compose file still reaches user-side disk cleanup.
@@ -324,10 +325,20 @@ pkexec() { printf 'elevation\\n' >>"$ACTION_LOG"; return 1; }
         assert action_log.read_text() == 'prompt\n'
         print(f'ok - {provider} allows ordinary status and confirmed user-side cleanup')
 
-    result = invoke('broken', 'help')
-    assert result.returncode == 0 and 'Usage:' in result.stdout
-    assert not query_log.exists() and not action_log.exists() and disk.exists()
+    usage = invoke('broken', '--help')
+    assert usage.returncode == 0 and 'Usage:' in usage.stdout
+    assert not query_log.exists() and not action_log.exists()
+    for args in [('help',), ('status', '--help'), ('launch', '-k', '-h')]:
+        result = invoke('broken', *args)
+        assert result.returncode == 0 and result.stdout == usage.stdout, args
+        assert not query_log.exists() and not action_log.exists() and disk.exists(), args
     print('ok - help remains available without querying the engine package')
+
+    # Exercise real status dispatch without contacting the host's Docker VM.
+    result = invoke('podman-docker', 'status', '--', '--help')
+    assert result.returncode == 1 and result.stdout.startswith('Windows VM not configured.')
+    assert query_log.exists() and not action_log.exists() and disk.exists()
+    print('ok - Windows VM subcommands honor help flags only before --')
 PY
   )
 

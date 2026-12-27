@@ -1694,21 +1694,21 @@ show_usage() {
   echo "  omarchy-windows-vm stop              # Shut down the VM"
 }
 
-# Check before user-side prompts or cleanup, and again on authenticated root
-# re-entry. Help remains available while migration is pending.
+args_has_help_flag() {
+  local arg
+  for arg in "$@"; do
+    [[ $arg == "--" ]] && break
+    [[ $arg == "--help" || $arg == "-h" ]] && return 0
+  done
+  return 1
+}
+
+# Check the engine before prompts or cleanup and again on privileged
+# re-entry. Help must work even while the transfer is pending.
 VM_ENGINE=podman
 case "$1" in
 __priv)
   select_vm_engine "${2:-}" || exit 1
-  ;;
-install | remove | launch | start | stop | down | status)
-  select_vm_engine "$1" || exit 1
-  ;;
-esac
-
-# Main command dispatcher
-case "$1" in
-__priv)
   ((EUID == 0)) || {
     echo "omarchy-windows-vm __priv must run as root" >&2
     exit 1
@@ -1721,20 +1721,29 @@ __priv)
   }
   with_vm_lock "__priv_${action}" "$@"
   ;;
-install)
-  install_windows
-  ;;
-remove)
-  remove_windows
-  ;;
-launch | start)
-  launch_windows "$2"
-  ;;
-stop | down)
-  stop_windows
-  ;;
-status)
-  status_windows
+install | remove | launch | start | stop | down | status)
+  if args_has_help_flag "${@:2}"; then
+    show_usage
+  else
+    select_vm_engine "$1" || exit 1
+    case "$1" in
+    install)
+      install_windows
+      ;;
+    remove)
+      remove_windows
+      ;;
+    launch | start)
+      launch_windows "$2"
+      ;;
+    stop | down)
+      stop_windows
+      ;;
+    status)
+      status_windows
+      ;;
+    esac
+  fi
   ;;
 help | --help | -h | "")
   show_usage
