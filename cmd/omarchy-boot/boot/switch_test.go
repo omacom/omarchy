@@ -1534,6 +1534,34 @@ func TestSwitchForwardsSubprocessStderr(t *testing.T) {
 	})
 }
 
+func TestPrivateCmdlineSurvivesSwitchAndRevert(t *testing.T) {
+	w, _ := newTestSwitcher(t, &fakeRunner{handler: func(_ []string, name string, args ...string) CmdResult {
+		switch name {
+		case "findmnt":
+			return CmdResult{Stdout: "/dev/root"}
+		case "mountpoint":
+			return CmdResult{ExitCode: 1}
+		}
+		return CmdResult{}
+	}})
+	path := w.rootPath("etc/kernel/cmdline")
+	if err := WriteFileAtomic(path, []byte("private setting\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.convertCmdline(); err != nil {
+		t.Fatal(err)
+	}
+	if mode := filePermOrDefault(filepath.Join(w.Store, "backup/kernel-cmdline"), 0); mode != 0o600 {
+		t.Errorf("backup permissions = %o, want 0600", mode)
+	}
+	if err := w.Revert(); err != nil {
+		t.Fatal(err)
+	}
+	if mode := filePermOrDefault(path, 0); mode != 0o600 {
+		t.Errorf("restored permissions = %o, want 0600", mode)
+	}
+}
+
 func TestConvertCmdlineFailsWhenCommandsFail(t *testing.T) {
 	r := &fakeRunner{
 		handler: func(_ []string, name string, args ...string) CmdResult {

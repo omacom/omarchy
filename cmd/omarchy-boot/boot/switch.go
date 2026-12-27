@@ -847,7 +847,7 @@ func (w *Switcher) convertCmdline() error {
 	backupCmd := filepath.Join(w.Store, "backup/kernel-cmdline")
 	etcCmd := w.rootPath("etc/kernel/cmdline")
 	if !IsRegularFile(backupCmd) && IsRegularFile(etcCmd) {
-		if err := CopyFile(etcCmd, backupCmd, 0o644); err != nil {
+		if err := CopyFile(etcCmd, backupCmd, filePermOrDefault(etcCmd, 0o600)&0o644); err != nil {
 			return err
 		}
 	}
@@ -1856,7 +1856,7 @@ func (w *Switcher) Revert() error {
 		}
 	}
 	if backupCmd := filepath.Join(w.Store, "backup/kernel-cmdline"); IsRegularFile(backupCmd) {
-		if err := CopyFile(backupCmd, w.rootPath("etc/kernel/cmdline"), 0o644); err != nil {
+		if err := CopyFile(backupCmd, w.rootPath("etc/kernel/cmdline"), filePermOrDefault(backupCmd, 0o600)&0o644); err != nil {
 			return fmt.Errorf("could not restore /etc/kernel/cmdline (keeping %s backups): %w", w.Store, err)
 		}
 	}
