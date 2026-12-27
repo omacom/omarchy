@@ -123,7 +123,7 @@ fi
 
 while (( ${#remaining[@]} )); do
   step=${remaining[0]}
-  [[ $step == install/hardware/*.sh && $step != *..* ]] || fail "Deferred step is not a hardware setup step: $step"
+  [[ ( $step == install/hardware/*.sh || $step == install/helpers/apply-hardware-quirks.sh ) && $step != *..* ]] || fail "Deferred step is not a hardware setup step: $step"
   script=$OMARCHY_PATH/$step
 
   if [[ -L $script ]]; then
