@@ -251,29 +251,19 @@ def normalize_account_id(value: str) -> str:
 
 
 def timezone_name() -> str:
-  marker = "/zoneinfo/"
-  configured = str(os.environ.get("TZ", "")).strip()
-  if configured.startswith(":"):
-    configured = configured[1:].strip()
-    if configured:
-      if marker in configured:
-        return configured.split(marker, 1)[1]
-      if configured.startswith("/"):
-        try:
-          resolved = Path(configured).resolve().as_posix()
-          if marker in resolved:
-            return resolved.split(marker, 1)[1]
-        except OSError:
-          pass
-        configured = ""
-  if configured:
+  configured = os.environ.get("TZ", "").strip().removeprefix(":").strip()
+  if configured and not configured.startswith("/"):
     return configured
-  try:
-    target = (Path("/etc/localtime").resolve()).as_posix()
-    if marker in target:
-      return target.split(marker, 1)[1]
-  except OSError:
-    pass
+
+  for path in (configured, "/etc/localtime"):
+    if not path:
+      continue
+    try:
+      name = str(Path(path).resolve()).partition("/zoneinfo/")[2]
+    except OSError:
+      continue
+    if name:
+      return name
   return "UTC"
 
 

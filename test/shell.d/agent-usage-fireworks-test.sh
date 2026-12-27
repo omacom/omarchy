@@ -3,61 +3,36 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/agent-usage-helpers.sh"
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+agent_sandbox
 
-HOME="$work/home" OMARCHY_PATH="$ROOT" python3 - "$ROOT/bin/omarchy-agent-usage-fireworks" "$work" <<'PY'
-import importlib.machinery
-import importlib.util
-import os
-from pathlib import Path
-import sys
+python3 - <<'PY'
+from agent_usage_fixtures import *
 
-script_path = Path(sys.argv[1])
-work = Path(sys.argv[2])
+fireworks = load_collector("fireworks")
+os.environ.pop("TZ", None)
+local = fireworks.timezone_name()
+for zone, expected in (
+  (":America/New_York", "America/New_York"),
+  (":/usr/share/zoneinfo/Europe/Berlin", "Europe/Berlin"),
+  ("/usr/share/zoneinfo/Europe/Berlin", "Europe/Berlin"),
+  (":/etc/localtime", local),
+  (":", local),
+):
+  os.environ["TZ"] = zone
+  expect(f"Fireworks normalizes {zone}", fireworks.timezone_name(), expected)
 
-loader = importlib.machinery.SourceFileLoader("fireworks_mod", str(script_path))
-spec = importlib.util.spec_from_loader("fireworks_mod", loader)
-mod = importlib.util.module_from_spec(spec)
-loader.exec_module(mod)
+os.environ.update(FIREWORKS_AUTH_PATH="", FIREWORKS_API_BASE_URL="")
+with FakeHttp({"/v1/accounts/my-account": {}}) as http:
+  record = run_main(fireworks)
+  expect("an empty home stays signed out", (record["id"], record["ready"], record["usageStatusText"]), ("fireworks", False, ""))
 
-# 1. POSIX TZ values starting with ':' must normalize to IANA zone names.
-os.environ["TZ"] = ":America/New_York"
-assert mod.timezone_name() == "America/New_York", f"got {mod.timezone_name()!r}"
-
-os.environ["TZ"] = ":/usr/share/zoneinfo/Europe/Berlin"
-assert mod.timezone_name() == "Europe/Berlin", f"got {mod.timezone_name()!r}"
-
-os.environ["TZ"] = ":"
-assert not mod.timezone_name().startswith(":"), f"got {mod.timezone_name()!r}"
-
-# 2. Quoted values in auth.ini must have surrounding quotes stripped.
-auth = work / "auth.ini"
-auth.write_text(
-  "[default]\n"
-  'api_key = "fw_quoted_key"\n'
-  "account_id = 'my-account'\n",
-  encoding="utf-8",
-)
-assert mod.read_auth_file(auth) == ("fw_quoted_key", "my-account"), mod.read_auth_file(auth)
+  auth = home() / ".fireworks/auth.ini"
+  auth.parent.mkdir()
+  auth.write_text("""[default]\napi_key = "fw_quoted_key"\naccount_id = 'my-account'\n""")
+  record = run_main(fireworks, "--check-key")
+  check("empty overrides use the default auth file and endpoint", record["ready"] and http.count == 1)
+  expect("the account is unquoted", http.requests[0]["url"], "https://api.fireworks.ai/v1/accounts/my-account")
+  check("the key is unquoted", http.requests[0]["headers"]["authorization"] == "Bearer fw_quoted_key")
 PY
-
-# 3. Empty env vars FIREWORKS_API_BASE_URL="" and FIREWORKS_AUTH_PATH="" fall back to defaults.
-out=$(HOME="$work/home" OMARCHY_PATH="$ROOT" \
-  FIREWORKS_API_KEY="" FIREWORKS_API_BASE_URL="" FIREWORKS_AUTH_PATH="" \
-  "$ROOT/bin/omarchy-agent-usage-fireworks")
-jq -e '.id == "fireworks" and .ready == false and .usageStatusText == ""' <<<"$out" >/dev/null ||
-  fail "empty FIREWORKS env vars fall back to defaults cleanly" "$out"
-
-# Verify empty FIREWORKS_AUTH_PATH="" still resolves ~/.fireworks/auth.ini via --check-key
-# against a bad/unreachable base URL only if auth was actually loaded from ~/.fireworks/auth.ini.
-mkdir -p "$work/home/.fireworks"
-printf '[default]\napi_key = "fw_from_default_home"\n' >"$work/home/.fireworks/auth.ini"
-out_home=$(HOME="$work/home" OMARCHY_PATH="$ROOT" \
-  FIREWORKS_API_KEY="" FIREWORKS_AUTH_PATH="" FIREWORKS_API_BASE_URL="http://127.0.0.1:1" \
-  "$ROOT/bin/omarchy-agent-usage-fireworks" --check-key)
-jq -e '.id == "fireworks" and .ready == true' <<<"$out_home" >/dev/null ||
-  fail "empty FIREWORKS_AUTH_PATH falls back to ~/.fireworks/auth.ini" "$out_home"
-
-pass "omarchy-agent-usage-fireworks normalizes POSIX TZ, strips INI quotes, and handles empty env defaults"
