@@ -347,6 +347,8 @@
   "qr.encodeFailedTitle": "Could not encode QR",
   "qr.nothingBody": "Copy some text first, or pass it as an argument",
   "qr.nothingTitle": "Nothing to share",
+  "qr.tooBigBody": "The QR code does not fit this window. Try shorter text",
+  "qr.tooBigTitle": "Too big to show",
   "qr.tooMuchBody": "QR codes top out around 2 KB of text",
   "qr.tooMuchTitle": "Too much to encode",
   "region.changed": "Dates and numbers are now written as in %1",

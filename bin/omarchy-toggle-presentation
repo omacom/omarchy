@@ -88,11 +88,13 @@ print_status() {
 }
 
 # Menu actions run detached, so two quick calls must not interleave.
-if [[ ${1:-toggle} == @(toggle|on|off) ]]; then
-  mkdir -p "$STATE_DIR"
-  exec {lock_fd}>"$STATE_DIR/.presentation.lock"
-  flock "$lock_fd"
-fi
+case ${1:-toggle} in
+  toggle|on|off)
+    mkdir -p "$STATE_DIR"
+    exec 9>"$STATE_DIR/.presentation.lock"
+    flock 9
+    ;;
+esac
 
 case "${1:-toggle}" in
   toggle)

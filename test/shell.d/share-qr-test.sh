@@ -16,8 +16,31 @@ too_much_title=$(OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-i18n" qr.tooMuchTitle)
 
 cat >"$stub/qrencode" <<'SH'
 #!/bin/bash
+margin=4
+while [[ $# -gt 0 ]]; do
+  if [[ $1 == --margin ]]; then
+    margin=$2
+    shift 2
+  else
+    shift
+  fi
+done
+printf 'margin=%s\n' "$margin" >>"${QRENCODE_LOG:-/dev/null}"
 cat >"$QRENCODE_IN"
 printf 'QR:%s\n' "$(<"$QRENCODE_IN")"
+i=0
+while (( i < QR_STUB_ROWS + margin )); do
+  printf '\n'
+  ((i++))
+done
+SH
+cat >"$stub/tput" <<'SH'
+#!/bin/bash
+if [[ $1 == lines ]]; then
+  printf '%s\n' "${TPUT_LINES:-0}"
+else
+  printf '%s\n' "${TPUT_COLS:-0}"
+fi
 SH
 cat >"$stub/wl-paste" <<'SH'
 #!/bin/bash
@@ -59,7 +82,8 @@ output=$(OMARCHY_PATH="$ROOT" PATH="$stub:$ROOT/bin:$PATH" PASTE="hello from cli
 pass "share-qr encodes the clipboard"
 
 OMARCHY_PATH="$ROOT" PATH="$stub:$ROOT/bin:$PATH" PASTE="x" LAUNCH_LOG="$tmpdir/launch" \
-  "$ROOT/bin/omarchy-cmd-qr" </dev/null >/dev/null || true
+  "$ROOT/bin/omarchy-cmd-qr" </dev/null >/dev/null ||
+  fail "share-qr succeeds when it hands off to the floating terminal"
 [[ $(<"$tmpdir/launch") == "omarchy-cmd-qr --display" ]] ||
   fail "share-qr opens a floating terminal when stdout is not a tty" "$(cat "$tmpdir/launch")"
 pass "share-qr opens a floating terminal when stdout is not a tty"
@@ -76,3 +100,28 @@ fi
 grep -Fq -- "$too_much_title" "$tmpdir/notify" ||
   fail "share-qr names an oversized payload" "$(cat "$tmpdir/notify")"
 pass "share-qr refuses a payload that cannot fit in a QR"
+
+too_big_title=$(OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-i18n" qr.tooBigTitle)
+
+# A code taller than the terminal must be refused, not printed scrolled.
+: >"$tmpdir/notify"
+if OMARCHY_PATH="$ROOT" PATH="$stub:$ROOT/bin:$PATH" QRENCODE_IN="$tmpdir/qr-in" \
+  QRENCODE_LOG="$tmpdir/qrencode.log" QR_STUB_ROWS=40 NOTIFY_LOG="$tmpdir/notify" \
+  TPUT_LINES=24 TPUT_COLS=80 "$ROOT/bin/omarchy-cmd-qr" --display "tall"; then
+  fail "share-qr refuses a code taller than the terminal"
+fi
+grep -Fq -- "$too_big_title" "$tmpdir/notify" ||
+  fail "share-qr names a code too tall for the terminal" "$(cat "$tmpdir/notify")"
+pass "share-qr refuses a code taller than the terminal"
+
+# A code that only fits with a tighter quiet zone is retried with margin 1.
+: >"$tmpdir/qrencode.log"
+lines=$(OMARCHY_PATH="$ROOT" PATH="$stub:$ROOT/bin:$PATH" QRENCODE_IN="$tmpdir/qr-in" \
+  QRENCODE_LOG="$tmpdir/qrencode.log" QR_STUB_ROWS=8 \
+  TPUT_LINES=12 TPUT_COLS=80 "$ROOT/bin/omarchy-cmd-qr" --display "wide" | wc -l) ||
+  fail "share-qr prints a code that fits the terminal"
+(( lines == 10 )) ||
+  fail "share-qr prints a code that fits the terminal" "$lines lines"
+grep -Fq -- "margin=1" "$tmpdir/qrencode.log" ||
+  fail "share-qr retries a tight fit with margin 1" "$(cat "$tmpdir/qrencode.log")"
+pass "share-qr shrinks the quiet zone to fit the terminal"

@@ -42,7 +42,45 @@ if (( ! display )) && [[ ! -t 1 ]]; then
   fi
 fi
 
-if ! printf '%s' "$text" | qrencode --type ANSIUTF8 --output -; then
+render_qr() {
+  printf '%s' "$text" | qrencode --type ANSIUTF8 --margin "$1" --output - >"$qr_file"
+}
+
+qr_file=$(mktemp)
+trap 'rm -f "$qr_file"' EXIT
+
+if ! render_qr 4; then
   omarchy-notification-send -g 󰐲 -u critical "$(omarchy-i18n qr.encodeFailedTitle)" "$(omarchy-i18n qr.encodeFailedBody)"
   exit 1
 fi
+
+# The whole code has to be on screen at once to stay scannable, so measure the
+# rendered file (ANSIUTF8 packs two module rows into each terminal row) against
+# the terminal instead of trusting a byte limit. Without a terminal size to
+# check against, print as before.
+rows=$(tput lines 2>/dev/null || printf 0)
+cols=$(tput cols 2>/dev/null || printf 0)
+[[ $rows =~ ^[0-9]+$ ]] || rows=0
+[[ $cols =~ ^[0-9]+$ ]] || cols=0
+
+qr_fits() {
+  local qr_rows qr_cols
+  qr_rows=$(wc -l <"$qr_file")
+  # ANSIUTF8 colors its blocks; the escapes are not columns.
+  qr_cols=$(sed $'s/\033\\[[0-9;]*m//g' "$qr_file" | awk '{ if (length($0) > w) w = length($0) } END { print w + 0 }')
+  (( qr_rows <= rows - 1 && qr_cols <= cols ))
+}
+
+if (( rows > 0 && cols > 0 )) && ! qr_fits; then
+  # A quiet zone of 1 still scans, so try it before giving up.
+  if ! render_qr 1; then
+    omarchy-notification-send -g 󰐲 -u critical "$(omarchy-i18n qr.encodeFailedTitle)" "$(omarchy-i18n qr.encodeFailedBody)"
+    exit 1
+  fi
+  if ! qr_fits; then
+    omarchy-notification-send -g 󰐲 -u critical "$(omarchy-i18n qr.tooBigTitle)" "$(omarchy-i18n qr.tooBigBody)"
+    exit 1
+  fi
+fi
+
+cat "$qr_file"
