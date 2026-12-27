@@ -5,6 +5,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui
 
 // Full-screen disk recovery key overlay: displays the staged 24-character
 // recovery key large on a dimmed scrim with a one-click clipboard copy button
@@ -263,7 +264,7 @@ Item {
           }
 
           // Solid opaque recovery key box so busy wallpapers never bleed behind the letters.
-          Rectangle {
+          CornerRectangle {
             visible: root.formattedKey !== ""
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: Style.space(4)
@@ -313,7 +314,7 @@ Item {
               Layout.alignment: Qt.AlignHCenter
               spacing: Style.space(12)
 
-              Rectangle {
+              CornerRectangle {
                 id: copyButton
                 implicitWidth: copyRow.implicitWidth + Style.space(40)
                 implicitHeight: copyRow.implicitHeight + Style.space(22)
@@ -369,7 +370,7 @@ Item {
                 }
               }
 
-              Rectangle {
+              CornerRectangle {
                 id: dismissButton
                 implicitWidth: dismissLabel.implicitWidth + Style.space(40)
                 implicitHeight: copyButton.implicitHeight

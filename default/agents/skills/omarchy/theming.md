@@ -64,7 +64,7 @@ omarchy font cjk [jp|kr|sc|tc|hk|default]  # Glyph forms for Chinese, Japanese, 
 
 ## Mouse cursors
 
-Open Appearance > Cursors > Choose to preview the sets. Kite is the default. Kite and Arcade follow the current colors and stay selected across theme switches. Cursor themes installed from packages or into `~/.local/share/icons` are listed too and keep their own colors.
+Open Appearance > Cursors > Choose to preview the sets. Kite is the default. Kite, Arcade and Monolith follow the current colors and stay selected across theme switches. Cursor themes installed from packages or into `~/.local/share/icons` are listed too and keep their own colors.
 
 ```bash
 omarchy cursors list
@@ -86,6 +86,8 @@ omarchy icons list
 omarchy icons set <name>
 omarchy icons install <git-repo-url>
 ```
+
+A theme can bring its own in an `icons/` and a `cursors/` folder, laid out as a set is, a screensaver in `screensaver/`, and fonts for the shell in `fonts/`. They replace what is picked while that theme is on, so a pick made then only shows under other themes.
 
 ## Branding
 
