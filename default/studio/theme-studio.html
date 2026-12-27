@@ -73,6 +73,7 @@
 .d-win:nth-child(-n+3) { top: var(--gap-top); }
 .d-win:nth-child(n+4) { bottom: var(--gap-bottom); }
 .d-win.active { --edge: var(--edge-active); opacity: var(--opacity-active); box-shadow: var(--shadow-active); filter: none; }
+.d-folio { background: var(--t-background); backdrop-filter: none; }
 #desk[data-layout="floating"] .d-win { width: 46cqw; height: 24cqw; }
 #desk[data-layout="floating"] .d-nvim { left: 5cqw; top: 5cqw; }
 #desk[data-layout="floating"] .d-btop { right: 6cqw; top: 7cqw; }
@@ -291,7 +292,7 @@
     'foreground', 'dark_foreground', 'light_foreground', 'bright_foreground', 'accent',
     ...['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'magenta', 'brown'].flatMap(c => [c, `bright_${c}`])];
   let shownMode = '';           // light or dark, of a theme with both
-  let shownWallpaper = null;    // the one previewed, by what follows its number; else the first
+  let shownWallpaper = null;    // the exact file and collection, or the first wallpaper
   let problems = [];
   let checkTimer = null;
 
@@ -542,13 +543,14 @@
   }
 
   function renderWallpapers(view) {
-    const shown = [...view.wallpapers, ...view.candidates].find(i => baseName(i.name) === shownWallpaper) || view.wallpapers[0];
-    const picked = Boolean(shown) && view.wallpapers.some(i => i.name === shown.name);
+    const images = shownWallpaper?.picked ? view.wallpapers : view.candidates;
+    const shown = images.find(i => i.name === shownWallpaper?.name) || view.wallpapers[0];
+    const picked = view.wallpapers.includes(shown);
     const url = shown ? `url("${wallpaperUrl(shown, picked)}")` : '';
     if ($('desk').style.backgroundImage !== url) $('desk').style.backgroundImage = url;
     paintBar(view, shown, picked);
     const draw = (images, picked) => images.map((image, i) => `
-      <div class="wall${shown && baseName(image.name) === baseName(shown.name) ? ' on' : ''}" data-name="${esc(image.name)}">
+      <div class="wall${image === shown ? ' on' : ''}" data-name="${esc(image.name)}">
         <img src="${esc(wallpaperUrl(image, picked, true))}" alt="${esc(baseName(image.name))}" title="${esc(baseName(image.name))}">
         ${picked ? `${i ? '<button data-do="first">Make first</button>' : ''}<button data-do="drop" title="Take out of the theme">×</button>` : '<button data-do="pick">+ Add</button>'}
       </div>`).join('');
@@ -741,14 +743,22 @@
     const shows = ['windows', 'menu', 'wallpaper'];
     $('desk').dataset.shows = shows[(shows.indexOf($('desk').dataset.shows) + 1) % 3];
   });
-  $('theme-stage').addEventListener('click', e => {
+  $('theme-stage').addEventListener('click', async e => {
     const wall = e.target.closest('.wall');
     if (!wall) return;
     const action = e.target.dataset.do;
-    if (!action || action === 'pick') shownWallpaper = baseName(wall.dataset.name);
-    if (action === 'first' || action === 'drop') shownWallpaper = null;
-    if (action) change('wallpaper', { action, name: wall.dataset.name });
-    else update();
+    const name = wall.dataset.name;
+    if (!action) {
+      shownWallpaper = { name, picked: wall.parentElement === $('wallpapers') };
+      update();
+      return;
+    }
+    const slug = activeItem, mode = shownMode, preview = shownWallpaper;
+    const result = await change('wallpaper', { action, name });
+    if (result && slug === activeItem && mode === shownMode && preview === shownWallpaper) {
+      shownWallpaper = result.name ? { name: result.name, picked: true } : null;
+      update();
+    }
   });
   $('btn-fix').addEventListener('click', () => sendPrompt(`Fix these problems with the theme:\n${problems.map(p => `- ${p}`).join('\n')}`));
   $('new-card').addEventListener('click', e => { if (e.target.dataset.idea) sendPrompt(e.target.dataset.idea); });

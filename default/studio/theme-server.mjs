@@ -103,6 +103,26 @@ function listImages(dir) {
 
 const baseName = name => path.basename(name).replace(/^\d+-/, '');
 
+// Compare matching names once per file revision, even for a large video.
+const comparisons = new Map();
+function samePicture(slug, candidate, image) {
+  if (candidate.size !== image.size || baseName(candidate.name) !== baseName(image.name)) return false;
+  const files = [path.join(wallpaperDir(slug, false), candidate.name), path.join(wallpaperDir(slug, true), image.name)];
+  const key = files.join('\0');
+  const version = files.map(file => fs.lstatSync(file, { bigint: true, throwIfNoEntry: false })?.ctimeNs).join('/');
+  const last = comparisons.get(key);
+  if (last?.version === version) return last.equal;
+  let equal = true;
+  try {
+    execFileSync('cmp', ['-s', ...files]);
+  } catch (err) {
+    if (err.status !== 1) return false;
+    equal = false;
+  }
+  comparisons.set(key, { version, equal });
+  return equal;
+}
+
 // The wallpapers a mode shows: its own, from backgrounds/light or dark, and the
 // shared ones, whose names it can take over. Named by their path in backgrounds/.
 function listWallpapers(slug, mode) {
@@ -151,8 +171,8 @@ function listThemes() {
         mode,
         modes: Object.fromEntries(Object.entries(modes).map(([name, { palette, settings }]) => {
           const wallpapers = listWallpapers(slug, name);
-          const picked = new Set(wallpapers.map(i => baseName(i.name)));
-          return [name, { palette, settings, wallpapers, candidates: candidates.filter(i => !picked.has(baseName(i.name))) }];
+          const available = candidates.filter(candidate => !wallpapers.some(image => samePicture(slug, candidate, image)));
+          return [name, { palette, settings, wallpapers, candidates: available }];
         })),
         applied: appliedMode(slug),
         undoDepth: undoStacks.get(slug)?.length || 0,
@@ -260,12 +280,13 @@ function orderWallpapers(slug, names) {
   const stem = name => path.parse(name).name;
   const folders = ['', 'light', 'dark'].filter(sub => isContainedDir(dir, sub)).map(sub => path.join(dir, sub));
   const all = folders.flatMap(folder => listImages(folder).map(image => image.name));
-  const renamed = new Map(names.map((name, i) => [path.basename(name), `${i + 1}-${baseName(name)}`]));
+  const numbered = (name, i) => `${String(i).padStart(String(names.length).length, '0')}-${baseName(name)}`;
+  const renamed = new Map(names.map((name, i) => [path.basename(name), numbered(name, i + 1)]));
   // One only the other mode shows keeps its name, unless that is now taken.
   const taken = new Set([...renamed.values()].map(stem));
   for (const name of all.filter(other => !renamed.has(other))) {
     let next = name;
-    for (let i = names.length + 1; taken.has(stem(next)); i++) next = `${i}-${baseName(name)}`;
+    for (let i = names.length + 1; taken.has(stem(next)); i++) next = numbered(name, i);
     taken.add(stem(next));
     renamed.set(name, next);
   }
@@ -278,10 +299,30 @@ function orderWallpapers(slug, names) {
       .filter(({ name }) => stems.has(stem(name)))
       .map(({ name }) => [kind, name, stems.get(stem(name)) + path.extname(name)]));
     return [...images.map(move => [folder, ...move]), ...videos];
-  });
-  // Every one goes through a name of its own first, since the new names can be taken.
-  moves.forEach(([folder, name], i) => fs.renameSync(path.join(folder, name), path.join(folder, `.moving-${i}`)));
-  moves.forEach(([folder, , next], i) => fs.renameSync(path.join(folder, `.moving-${i}`), path.join(folder, next)));
+  }).filter(([, name, next]) => name !== next);
+  if (!moves.length) return renamed;
+  // Stage swaps together so a failed rename can be unwound in reverse order.
+  const sources = new Set(moves.map(([folder, name]) => path.join(folder, name)));
+  for (const [folder, , next] of moves) {
+    const target = path.join(folder, next);
+    if (!sources.has(target) && fs.lstatSync(target, { throwIfNoEntry: false })) throw new Error(`Cannot replace ${next}`);
+  }
+  const stage = fs.mkdtempSync(path.join(dir, '.moving-'));
+  const undo = [];
+  function move(from, to) {
+    fs.renameSync(from, to);
+    undo.push(() => fs.renameSync(to, from));
+  }
+  try {
+    moves.forEach(([folder, name], i) => move(path.join(folder, name), path.join(stage, String(i))));
+    moves.forEach(([folder, , next], i) => move(path.join(stage, String(i)), path.join(folder, next)));
+  } catch (err) {
+    for (const restore of undo.reverse()) restore();
+    throw err;
+  } finally {
+    fs.rmdirSync(stage);
+  }
+  return renamed;
 }
 
 // Pick a candidate, put a wallpaper back among them, or show one first.
@@ -292,13 +333,23 @@ function changeWallpaper(slug, mode, action, name) {
   snapshot(slug);
   if (action === 'pick') {
     // With a light and a dark mode, it is picked for the one shown.
-    const added = path.join(Object.keys(readTheme(slug).modes).length > 1 ? mode : '', `${picked.length + 1}-${baseName(name)}`);
+    const folder = Object.keys(readTheme(slug).modes).length > 1 ? mode : '';
+    const used = new Set(picked.map(item => path.basename(item)));
+    let i = picked.length + 1;
+    while (used.has(`${i}-${baseName(name)}`)) i++;
+    const added = path.join(folder, `${i}-${baseName(name)}`);
     const file = path.join(wallpaperDir(slug, true), added);
     if (fs.existsSync(wallpaperDir(slug, true)) && !isContainedDir(path.join(THEMES_DIR, slug), 'backgrounds')) throw new Error('backgrounds/ is a link to another folder');
     fs.mkdirSync(path.dirname(file), { recursive: true });
     if (!isContainedDir(wallpaperDir(slug, true), path.relative(wallpaperDir(slug, true), path.dirname(file)))) throw new Error(`backgrounds/${mode} is a link to another folder`);
     fs.copyFileSync(path.join(wallpaperDir(slug, false), name), file, fs.constants.COPYFILE_EXCL);
-    orderWallpapers(slug, [...picked, added]);
+    try {
+      const renamed = orderWallpapers(slug, [...picked, added]);
+      return path.join(folder, renamed.get(path.basename(added)));
+    } catch (err) {
+      fs.unlinkSync(file);
+      throw err;
+    }
   } else if (action === 'drop') {
     const file = path.join(wallpaperDir(slug, true), name);
     const kept = wallpaperDir(slug, false);
@@ -415,6 +466,7 @@ async function themeRoute(req, res, url) {
     if (action === 'check') return sendJson(res, 200, { problems: await checkTheme(slug, mode) });
     if (action === 'bar') return sendJson(res, 200, { text: await barText(slug, mode, body.name, Boolean(body.picked)) });
     if (activeTurns.has(slug)) throw new Error('The agent is still working on this theme');
+    let name;
     if (action === 'apply') {
       await applyTheme(slug, mode);
     } else if (action === 'set') {
@@ -424,10 +476,10 @@ async function themeRoute(req, res, url) {
       setValue(slug, mode, body.key, body.value);
     } else {
       if (!['pick', 'drop', 'first'].includes(body.action)) throw new Error('Invalid action');
-      changeWallpaper(slug, mode, body.action, body.name);
+      name = changeWallpaper(slug, mode, body.action, body.name);
     }
     broadcastList();
-    sendJson(res, 200, { ok: true });
+    sendJson(res, 200, { ok: true, name });
   } catch (err) {
     sendJson(res, 400, { error: err.message });
   }
