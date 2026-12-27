@@ -505,8 +505,8 @@ LUA
 lua - "$(staged hyprland.lua)" <<'LUA' || fail "a frame takes the border's place only where it is drawn, and a theme's own border stays"
 for _, frames in ipairs({ true, false }) do
   local general = {}
+  o = { gaps_off = function() return not frames end }
   hl = {
-    get_config = function() if frames then return "" end end,
     config = function(c) for k, v in pairs(c.general or {}) do general[k] = v end end,
   }
   dofile(arg[1])
@@ -536,20 +536,20 @@ echo 'os.execute("evil")' >"$whole/unpacked/decorations.lua"
 { printf '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><filter id="f">'
   for _ in {1..400}; do printf '<feTurbulence numOctaves="9" baseFrequency="9"/><feGaussianBlur stdDeviation="3"/>'; done
   printf '</filter><rect width="8" height="8" filter="url(#f)"/></svg>'; } >"$whole/slow.svg"
+magick -size 64x64 plasma: "$test_tmp/whole.png" && head -c 2000 "$test_tmp/whole.png" >"$whole/cut.png"
 decorations <<'TOML'
 [titlebar]
 image = "slow.svg"
+image_inactive = "cut.png"
 [frame]
 image = "good.svg"
 slice = 512
 TOML
 [[ ! -e $(staged unpacked/decorations.lua) ]] || fail "a theme's own unpacked folder is dropped" "$(cat "$(staged unpacked/decorations.lua)")"
-grep -q "titlebar.image names an SVG that can't be drawn" "$test_tmp/stderr" && grep -q "slice and repeat" "$test_tmp/stderr" || fail "pictures Hyprland can't draw in time are left out" "$(cat "$test_tmp/stderr")"
+grep -q "titlebar.image names a picture that can't be drawn" "$test_tmp/stderr" && grep -q "titlebar.image_inactive names a picture that can't be drawn" "$test_tmp/stderr" && grep -q "slice and repeat" "$test_tmp/stderr" || fail "pictures Hyprland can't draw in time are left out" "$(cat "$test_tmp/stderr")"
 rm "$whole/theme.toml"
 set_theme whole || fail "the theme applies without its theme.toml" "$(cat "$test_tmp/stderr")"
 [[ ! -e $(staged unpacked) ]] || fail "an unpacked folder without a theme.toml is dropped"
-rm -r "$whole/unpacked"
-cp "$test_tmp/whole.toml" "$whole/theme.toml"
 pass "theme.toml sets titlebars and a frame, from checked values and pictures"
 
 before=$(cat "$state/theme.name")

@@ -36,6 +36,11 @@ local function file_exists(path)
   return false
 end
 
+-- Gaps turned off take every border away, and a theme's frame with them.
+function o.gaps_off()
+  return file_exists(paths.state_home .. "/omarchy/toggles/hypr/window-no-gaps.lua")
+end
+
 -- Hyprland reaps its own children, so os.execute() can't retrieve an exit status
 -- from inside the compositor. Read a marker off stdout instead.
 function o.shell_succeeds(command)

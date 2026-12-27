@@ -738,7 +738,7 @@ assert(bar.bar_color == "rgb(223344)", "titlebars do not stand out from the wind
 assert(bar.inactive_button_color == nil, "an unfocused titlebar button draws a face over the titlebar")
 for _, button in ipairs(s.buttons) do
   assert(button.bg_color == "rgba(00000000)", "a titlebar button draws a face over the titlebar")
-  assert(button.shape and button.icon, "a titlebar button is not drawn as a shape, with text for a plugin that draws none")
+  assert(button.shape and button.icon, "a titlebar button is not drawn as a shape")
 end
 assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme foreground")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
@@ -754,7 +754,6 @@ return { config = { bar_height = 20, bar_image = "bar.svg" }, frame = { frame_im
 EOF
 themed='
 window("0x1", 1, { at = { x = 20, y = 50 }, size = { x = 900, y = 600 } })
-state().config["plugin.hyprbars.frame_image"] = os.getenv("FRAMES")
 require("default.hypr.workspace-layouts")
 local s, folder = state(), os.getenv("HOME") .. "/.local/state/omarchy/current/theme/"
 '
@@ -764,13 +763,8 @@ assert(bar.bar_height == 20 and bar.bar_image == folder .. "bar.svg", "the theme
 assert(bar.frame_image == folder .. "knit.svg", "the theme draws no frame")
 assert(#s.buttons == 2 and s.buttons[1].align == "left" and s.buttons[1].image == folder .. "front.svg", "the theme does not pick the buttons")
 assert(s.buttons[1].action:find("alter_zorder") and s.buttons[2].action:find("window.close"), "a theme button does something else")
-' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 FRAMES=""; then
-  fail "a theme draws the titlebars and the frame"
-fi
-if ! run_lua "$themed"'
-assert(s.titlebar_config.bar_height == 30 and not s.titlebar_config.frame_image and #s.buttons == 4, "a plugin without pictures was given some")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
-  fail "a plugin from before pictures keeps the titlebars it can draw"
+  fail "a theme draws the titlebars and the frame"
 fi
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 mkdir -p "$state_home/omarchy/toggles/hypr"
@@ -779,11 +773,11 @@ if ! run_lua "$themed"'
 assert(not s.titlebar_config.frame_image, "a frame stays with gaps turned off")
 local placed = hl.get_windows()[1].at.y
 assert(placed == 50 + 10 + 20, "a saved floating workspace places windows below another titlebar: " .. tostring(placed))
-' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 FRAMES=""; then
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
   fail "a frame goes with the gaps, and saved workspaces fit the theme's titlebar"
 fi
 rm -r "$state_home/omarchy/current/theme/unpacked" "$state_home/omarchy/toggles/hypr/window-no-gaps.lua" "$modes_dir/1.lua"
-pass "a theme draws the titlebars and the frame, where the plugin can"
+pass "a theme draws the titlebars and the frame"
 
 for tiny in "" 1; do
   if ! run_lua '

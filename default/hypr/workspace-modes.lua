@@ -534,7 +534,6 @@ function M.titlebars()
 
   local colors = theme_colors()
   local window = [[window = "address:%WINDOW%"]]
-  local has_app_icon = hl.get_config("plugin.hyprbars.bar_app_icon") ~= nil
 
   hl.config({
     plugin = {
@@ -548,9 +547,8 @@ function M.titlebars()
         bar_text_size = 12,
         bar_text_weight = "normal",
         bar_text_align = "left",
-        bar_title_enabled = not has_app_icon,
-        -- During an upgrade the loaded plugin can predate this option.
-        bar_app_icon = has_app_icon or nil,
+        bar_title_enabled = false,
+        bar_app_icon = true,
         bar_buttons_alignment = "right",
         bar_part_of_window = true,
         bar_precedence_over_border = true,
@@ -563,17 +561,12 @@ function M.titlebars()
     },
   })
 
-  -- During an upgrade the loaded plugin can predate pictures and frames.
-  local theme = hl.get_config("plugin.hyprbars.frame_image") ~= nil and theme_decorations() or {}
+  local theme = theme_decorations()
   titlebar_height = theme.config and theme.config.bar_height or TITLEBAR_HEIGHT
   if theme.config then
     hl.config({ plugin = { hyprbars = theme.config } })
   end
-  -- Gaps turned off takes every border away, and a frame is one.
-  local no_gaps = io.open(paths.state_home .. "/omarchy/toggles/hypr/window-no-gaps.lua", "r")
-  if no_gaps then
-    no_gaps:close()
-  elseif theme.frame then
+  if theme.frame and not o.gaps_off() then
     hl.config({ plugin = { hyprbars = theme.frame } })
   end
 
@@ -595,9 +588,9 @@ function M.titlebars()
   end
 
   -- The titlebars draw each shape themselves, in one frame with one stroke. The
-  -- icon is the text a plugin from before the shapes shows in its place. A
-  -- button has no face of its own: one in the bar's color is a second layer of
-  -- it, which shows as a box wherever the window isn't fully opaque.
+  -- icon shows where there is no such shape, for front and back. A button has
+  -- no face of its own: one in the bar's color is a second layer of it, which
+  -- shows as a box wherever the window isn't fully opaque.
   local actions = {
     close = { icon = "×", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
     -- Tiling takes the titlebar away, so Super + T is the way back.

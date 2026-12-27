@@ -286,12 +286,13 @@ def picture(directory):
             check(head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR"
                   and all(0 < int.from_bytes(head[at:at + 4]) <= 1024 for at in (16, 20)),
                   "names a PNG that is broken, or over 1024 pixels a side")
-            return file
+            draw = ["magick", "-regard-warnings", f"png:{path}", "null:"]
+        else:
+            draw = ["rsvg-convert", "--width", "1024", "--height", "1024", path]
         try:
-            subprocess.run(["rsvg-convert", "--width", "1024", "--height", "1024", path], check=True, timeout=3,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(draw, check=True, timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except (OSError, subprocess.SubprocessError):
-            raise Invalid("names an SVG that can't be drawn, or takes too long to")
+            raise Invalid("names a picture that can't be drawn, or takes too long to")
         return file
     return parse
 
@@ -576,10 +577,9 @@ def unpack(directory, untrusted, chosen=None):
     borders, settings["hyprland.lua"] = hyprland(section)
     if framed:
         # The frame takes the border's place, and windows resize from all of it. Before
-        # what the theme and the user set themselves, and not where no frame is drawn.
+        # what the theme and the user set themselves.
         instead = {"general": {"border_size": 0, "extend_border_grab_area": max(framed.get("frame_size", 12), 8)}}
-        settings["hyprland.lua"].insert(0, 'if hl.get_config("plugin.hyprbars.frame_image") ~= nil then\n'
-                                           f"  hl.config({lua(instead)})\nend")
+        settings["hyprland.lua"].insert(0, f"if not o.gaps_off() then\n  hl.config({lua(instead)})\nend")
     if borders:
         with open(colors, "a", encoding="utf-8") as file:
             file.writelines(f'{key} = "{value}"\n' for key, value in borders.items())
