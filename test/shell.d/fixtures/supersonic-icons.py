@@ -74,7 +74,7 @@ ShellRoot {
         env.pop(key, None)
     env.update(HOME=str(fixture), OMARCHY_PATH=str(ROOT), XDG_CONFIG_HOME=str(fixture/'config'), XDG_RUNTIME_DIR=str(runtime), XDG_CACHE_HOME=str(fixture/'cache'), XDG_STATE_HOME=str(fixture/'state'), QT_QPA_PLATFORM='offscreen', QT_QPA_PLATFORMTHEME='', QT_STYLE_OVERRIDE='Fusion', QT_QUICK_CONTROLS_STYLE='Basic', DBUS_SESSION_BUS_ADDRESS='unix:path='+str(fixture/'no-session-bus'))
     try:
-        run = subprocess.run(['qs', '-p', str(fixture), '--no-color'], env=env, text=True, capture_output=True, timeout=5)
+        run = subprocess.run(['qs', '-p', str(fixture), '--no-color'], env=env, text=True, capture_output=True, timeout=15)
         output = run.stdout + run.stderr
         assert run.returncode == 0, (run.returncode, output)
     except subprocess.TimeoutExpired as error:

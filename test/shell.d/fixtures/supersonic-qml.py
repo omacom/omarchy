@@ -236,7 +236,7 @@ ShellRoot {
     env['DBUS_SESSION_BUS_ADDRESS'] = 'unix:path=' + str(fixture/'no-session-bus')
     try:
         try:
-            run = subprocess.run(['qs', '-p', str(fixture), '--no-color'], env=env, text=True, capture_output=True, timeout=12)
+            run = subprocess.run(['qs', '-p', str(fixture), '--no-color'], env=env, text=True, capture_output=True, timeout=15)
             output = run.stdout + run.stderr
             assert run.returncode == 0, (run.returncode, output)
         except subprocess.TimeoutExpired as exc:

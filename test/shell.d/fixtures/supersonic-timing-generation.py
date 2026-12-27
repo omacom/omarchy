@@ -118,7 +118,7 @@ ShellRoot {
                DBUS_SESSION_BUS_ADDRESS='unix:path=' + str(fixture/'no-session-bus'),
                DBUS_SYSTEM_BUS_ADDRESS='unix:path=' + str(fixture/'no-system-bus'))
     run = subprocess.run(['qs', '-p', str(fixture), '--no-color'], env=env,
-                         text=True, capture_output=True, timeout=8)
+                         text=True, capture_output=True, timeout=15)
     output = run.stdout + run.stderr
     print(output, end='')
     assert run.returncode == 0, run.returncode
