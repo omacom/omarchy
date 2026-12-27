@@ -156,6 +156,26 @@ output=$("$CLI" agent account)
 assert_output_contains "a family under a flags-only command renders its commands" "$output" "omarchy agent account use"
 output=$("$CLI" agent account --help)
 assert_output_contains "a family under a flags-only command renders its help" "$output" "omarchy agent account add"
+
+status=0
+output=$("$CLI" agent account bogusverb 2>&1) || status=$?
+(( status == 127 )) || fail "an unknown account command exits 127"
+assert_output_contains "an unknown account command names the whole route" "$output" "Unknown Omarchy command: omarchy agent account bogusverb"
+assert_output_contains "an unknown account command lists account commands" "$output" "agent account commands:"
+
+output=$("$CLI" agent account bogusverb --help)
+assert_output_contains "help after an unknown command stays with the family" "$output" "agent account commands:"
+
+output=$("$CLI" update aur --help extra)
+assert_output_contains "extra arguments after help keep the family listing" "$output" "update aur commands:"
+
+output=$("$CLI" capture-screenrecording with -h)
+assert_output_contains "a hyphenated parent finds its family" "$output" "omarchy capture screenrecording with webcam"
+
+output=$("$CLI" update aur --help --json)
+jq -e '.command.route == "omarchy update" and .command.aliases == ["omarchy up"]' >/dev/null <<<"$output" || fail "family JSON help describes the parent once"
+pass "family JSON help describes the parent once"
+
 output=$("$CLI" agent --help)
 assert_output_contains "the flags-only command keeps its own help" "$output" "omarchy agent [--inline] [--pick]"
 

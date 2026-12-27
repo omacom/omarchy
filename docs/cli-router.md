@@ -71,6 +71,8 @@ with child commands shows the group help.
 
 A group parent whose `args` metadata lists only flag tokens, or nothing, refuses a leftover bare word as a mistyped subcommand and exits 127, so `omarchy update firmwre` reports an unknown command instead of starting an update; a flag with a separate value placeholder such as `[--agent <id>]` counts as an operand and turns the check off, and a `--` before the first bare word passes the words after it through to the command.
 
+When a direct match takes only flags and the first leftover word names a family of commands, the router shows that family's visible commands. For example, `omarchy agent account bogusverb` reports the unknown command and lists account commands on stderr with exit 127. A bare family or a help flag before `--` shows the listing on stdout, even with extra words. With `--help --json` the parent command's JSON record still wins. This family check recognizes flags with separate values such as `[--agent <id>]`.
+
 Dispatch is `exec`: the router process is replaced, the binary sees only the leftover arguments, and the exit code is the binary's own. The router itself exits 127 for unknown routes or missing binaries, and 1 for a bare command missing its required arguments, after showing its help. A bare group showing its help, and an explicit `--help`, exit 0.
 
 When nothing resolves, the router tries a prefix listing — `omarchy hw asus`
