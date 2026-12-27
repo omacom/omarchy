@@ -562,7 +562,7 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
     var factoryWords = ["factory", "reset"]
     var namesFactory = factoryWords.every(function(word) {
       return terms.some(function(term) { return word.indexOf(term) === 0 })
-    }) || labelWords.every(function(word) {
+    }) || labelWords.filter(function(word) { return word.length > 2 }).every(function(word) {
       return terms.some(function(term) { return word.indexOf(term) === 0 })
     })
     if (entry.id === "remove.factory-reset" && !namesRemove && !namesFactory) return false
