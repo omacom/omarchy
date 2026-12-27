@@ -28,9 +28,9 @@ Item {
   // count shows the number an app reports, dot only that there is one, and none
   // leaves the icons bare.
   readonly property string badgeStyle: ["dot", "none"].indexOf(dockConfig.badges) >= 0 ? dockConfig.badges : "count"
-  // Keep Hyprland's blur and titlebar buttons in sync with shell.json.
-  readonly property string hyprlandDockStyle: visibility === "off" ? "off" : (background === "none" ? "clear" : "blurred")
-  onHyprlandDockStyleChanged: Util.execDetached("omarchy-dock sync-glass")
+  // Keep Hyprland's blur in sync with shell.json.
+  readonly property bool blurred: background !== "none"
+  onBlurredChanged: Util.execDetached("omarchy-dock sync-glass")
 
   // A dock being dragged by its apps button: the screen it is on, the edge it
   // would land on, and its size, for the outline that previews the move.
@@ -212,7 +212,7 @@ Item {
       "--match=type='signal',interface='com.canonical.Unity.LauncherEntry',member='Update'",
       "--match=type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg2=''"
     ]
-    running: root.visibility !== "off" && root.badgeStyle !== "none"
+    running: (root.visibility !== "off" || MinimizedWindows.needDock) && root.badgeStyle !== "none"
     onRunningChanged: if (!running) root.badges = ({})
     stdout: SplitParser {
       onRead: function(line) { root.badges = DockModel.badgesAfter(root.badges, line) }

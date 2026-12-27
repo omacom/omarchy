@@ -66,7 +66,8 @@ PanelWindow {
   // An auto dock is glassy once its workspace has a window, and clear on
   // the wallpaper of an empty one.
   readonly property bool glassy: !!dock && (dock.background === "glassy" || (dock.background === "auto" && occupied))
-  readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace)
+  // Off, it still comes out for minimized windows nothing else brings back.
+  readonly property bool present: !!dock && (dock.visibility !== "off" || MinimizedWindows.needDock) && (floating || !!workspace)
   readonly property bool shown: present && fullscreenMode < 2
   // A hidden dock waits off screen until the pointer reaches its edge, and
   // stays while the pointer, a menu, or a drag still needs it. As it comes, the
@@ -895,7 +896,7 @@ PanelWindow {
 
   // An app's own count, such as unread mail, over the corner of its icon, or a
   // dot in its place.
-  component Badge: Rectangle {
+  component Badge: CornerRectangle {
     id: badge
 
     property real count: 0
@@ -907,11 +908,14 @@ PanelWindow {
     height: Math.round(window.iconSize * (dot ? 0.25 : 0.42)) + ring * 2
     width: dot ? height : Math.max(height, label.implicitWidth + Style.space(6) + ring * 2)
     radius: dot ? height / 2 : Math.min(Style.cornerRadius, height / 2)
+    // The dot stays round, whatever corners the theme has.
+    roundingPower: dot ? 2 : Style.cornerRoundingPower
     color: Commons.Color.background
 
-    Rectangle {
+    CornerRectangle {
       anchors { fill: parent; margins: badge.ring }
       radius: Math.max(0, badge.radius - badge.ring)
+      roundingPower: badge.roundingPower
       color: Commons.Color.accent
 
       Text {
@@ -942,6 +946,8 @@ PanelWindow {
     y: window.popupY(window.menuSlot, menu)
     radius: Style.cornerRadius
     color: Commons.Color.popups.background
+    fillGradient: Commons.Color.popups.backgroundGradient
+    shadowSection: "popups"
     borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
     padding: Style.spacing.sm
 
@@ -1063,6 +1069,8 @@ PanelWindow {
     y: window.submenuY(row, submenu)
     radius: Style.cornerRadius
     color: Commons.Color.popups.background
+    fillGradient: Commons.Color.popups.backgroundGradient
+    shadowSection: "popups"
     borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
     padding: Style.spacing.sm
 
