@@ -125,10 +125,13 @@ function parseSinkPorts(text) {
     var name = String(port.name || "").toLowerCase()
     var headphones = /headphone|headset/.test(type + " " + name)
     var speaker = /speaker|line[- ]?out/.test(type + " " + name) || type === "line"
+    var availablePorts = sink.ports.filter(function(candidate) {
+      return candidate && candidate.availability !== "not available"
+    })
     ports[sink.name] = {
       headphones: (headphones || speaker) ? headphones : undefined,
       airpods: airpodsModel(sink.properties),
-      label: sink.ports.length > 1 ? String(port.description || "") : ""
+      label: availablePorts.length > 1 ? String(port.description || "") : ""
     }
   }
   return ports

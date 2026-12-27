@@ -136,6 +136,28 @@ assertEqual(audio.sinkLabel(analog, portsFor(null)[analog.name]), 'Analog Stereo
 assertEqual(headphonePorts.dsp, undefined, 'a portless DSP sink has no port of its own')
 assert(audio.isHeadphones(headphones), 'a separately named Bluetooth headset needs no port information')
 
+const oneAvailablePort = nodes.parseSinkPorts(JSON.stringify([{
+  name: analog.name,
+  active_port: 'analog-output-headphones',
+  ports: [
+    { name: 'analog-output-headphones', type: 'Headphones', description: 'Headphones', availability: 'availability unknown' },
+    { name: 'analog-output-headphones-2', type: 'Headphones', description: 'Headphones 2', availability: 'not available' }
+  ]
+}]))[analog.name]
+assertEqual(oneAvailablePort.label, '', 'unavailable ports do not trigger a port label')
+assertEqual(audio.sinkLabel(analog, oneAvailablePort), 'Analog Stereo', 'a sink with only one available port keeps its device label')
+assertEqual(audio.sinkGlyph(analog, oneAvailablePort), '󰋋', 'a sink with only one available port still uses the active port glyph')
+
+const twoAvailablePorts = nodes.parseSinkPorts(JSON.stringify([{
+  name: analog.name,
+  active_port: 'analog-output-headphones',
+  ports: [
+    { name: 'analog-output-headphones', type: 'Headphones', description: 'Headphones', availability: 'available' },
+    { name: 'analog-output-speaker', type: 'Speaker', description: 'Speakers', availability: 'availability unknown' }
+  ]
+}]))[analog.name]
+assertEqual(audio.sinkLabel(analog, twoAvailablePorts), 'Analog Stereo · Headphones', 'multiple available ports still name the active port')
+
 for (const name of ['quickshell', 'quickshell-peak-monitor'])
   assert(nodes.isShellLevelMeter(name), 'audio knows the shell meter ' + name)
 for (const name of ['Firefox', 'quickshell-other', '', undefined])
