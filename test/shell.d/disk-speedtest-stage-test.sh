@@ -4,21 +4,38 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-# Run the panel's real line handler: staging samples drive the write dial.
+# Drive the panel's real line handler and evaluate its real dial-liveness
+# bindings against the resulting state, so a staging sample must reach the
+# write dial as live input. Fails if updateLine stops feeding staging rates
+# to the write dial or the rightLive binding stops covering the stage phase.
 if command -v node >/dev/null 2>&1; then
-  PANEL="$ROOT/shell/plugins/panels/disk-speedtest/Panel.qml" node <<'JS' || fail "disk speedtest panel feeds staging samples to the write dial"
+  PANEL="$ROOT/shell/plugins/panels/disk-speedtest/Panel.qml" node <<'JS' || fail "disk speedtest panel keeps the write dial live while staging"
 const assert = require("assert")
 const source = require("fs").readFileSync(process.env.PANEL, "utf8")
 const fn = source.match(/^  function updateLine\(line\) \{\n[\s\S]*?^  \}$/m)[0]
-const state = new Function(`let phase = "", diskName = "", writeMBps = "", readMBps = ""
-  ${fn}
-  return line => { updateLine(line); return { phase, writeMBps, readMBps } }`)()
+const overlay = source.match(/^  SpeedTestOverlay \{[\s\S]*?^  \}$/m)[0]
+const leftLive = overlay.match(/^    leftLive: (.+)$/m)[1]
+const rightLive = overlay.match(/^    rightLive: (.+)$/m)[1]
 
-assert.deepStrictEqual(state("stage 850"), { phase: "stage", writeMBps: "850", readMBps: "" })
-assert.deepStrictEqual(state("read 0"), { phase: "read", writeMBps: "", readMBps: "0" })
-assert.deepStrictEqual(state("write 900"), { phase: "write", writeMBps: "900", readMBps: "0" })
+const panel = new Function(`
+  let phase = "", diskName = "", writeMBps = "", readMBps = ""
+  ${fn}
+  const root = {
+    running: true,
+    get phase() { return phase },
+    get writeMBps() { return writeMBps },
+    get readMBps() { return readMBps },
+  }
+  return line => {
+    updateLine(line)
+    return { phase, writeMBps, readMBps, leftLive: (${leftLive}), rightLive: (${rightLive}) }
+  }`)()
+
+assert.deepStrictEqual(panel("stage 850"), { phase: "stage", writeMBps: "850", readMBps: "", leftLive: false, rightLive: true })
+assert.deepStrictEqual(panel("read 0"), { phase: "read", writeMBps: "", readMBps: "0", leftLive: true, rightLive: false })
+assert.deepStrictEqual(panel("write 900"), { phase: "write", writeMBps: "900", readMBps: "0", leftLive: false, rightLive: true })
 JS
-  pass "disk speedtest panel treats staging samples as live write-dial input"
+  pass "disk speedtest panel keeps the write dial live while staging"
 else
   skip "disk speedtest panel line handling needs node"
 fi
@@ -86,7 +103,7 @@ if (( urandom )) && [[ -n $of ]]; then
 fi
 if (( direct )) && [[ -n $of ]]; then
   printf 'staged' >"$of"
-  sleep 2
+  sleep "${DD_STAGE_SLEEP:-2}"
   exit 0
 fi
 exit 0
@@ -101,13 +118,20 @@ exec /bin/sleep "\$@"
 SH
 chmod +x "$stub"/*
 
-output=$(
-  PATH="$stub:/usr/bin:/bin" \
+# The script needs bash 4+ FD syntax; run it with the same bash that runs the
+# test so the suite works wherever a suitable bash is first in PATH.
+speedtest_env() {
+  env \
+    PATH="$stub:$(dirname -- "$BASH"):/usr/bin:/bin" \
     MKTEMP_N="$tmpdir/mktemp-n" \
     OMARCHY_DISK_STAT="$stat_file" \
     OMARCHY_DISK_CHUNK_DIR="$tmpdir/chunk" \
-    OMARCHY_DISK_STAGE_ONLY=1 \
-    "$ROOT/bin/omarchy-disk-speedtest" "$tmpdir/target"
+    "$@"
+}
+
+output=$(
+  speedtest_env OMARCHY_DISK_STAGE_ONLY=1 \
+    "$BASH" "$ROOT/bin/omarchy-disk-speedtest" "$tmpdir/target"
 )
 
 printf '%s\n' "$output" | grep -Eq '^(disk TestDisk|disk fakedisk)$' ||
@@ -134,8 +158,37 @@ leftover=$(pgrep -f "$stub/dd" || true)
 
 pass "disk speedtest emits ordered stage rates and stops when staging finishes"
 
+# Dismissal (SIGTERM, like the panel tearing down its Process) must kill the
+# in-flight stager. This only works while the stager is tracked in
+# worker_pids, so removing that tracking fails here with an orphaned dd.
+term_out="$tmpdir/term-output"
+speedtest_env DD_STAGE_SLEEP=30 OMARCHY_DISK_STAGE_ONLY=1 \
+  "$BASH" "$ROOT/bin/omarchy-disk-speedtest" "$tmpdir/target" >"$term_out" 2>&1 &
+speedtest_pid=$!
+staging_started=0
+for _ in $(seq 1 100); do
+  if grep -q '^stage ' "$term_out"; then staging_started=1; break; fi
+  /bin/sleep 0.1
+done
+(( staging_started )) || fail "disk speedtest never reports staging throughput" "$(cat "$term_out")"
+
+kill -TERM "$speedtest_pid"
+wait "$speedtest_pid" 2>/dev/null || true
+
+leftover=""
+for _ in $(seq 1 50); do
+  leftover=$(pgrep -f "$stub/dd" || true)
+  [[ -z $leftover ]] && break
+  /bin/sleep 0.1
+done
+[[ -z $leftover ]] || fail "disk speedtest does not kill the tracked stager on dismissal" "$leftover"
+pass "disk speedtest kills the in-flight stager when dismissed"
+
 # Run the actual phase function with a synthetic worker and zero measurement
-# duration. The worker must observe the transition before doing any I/O.
+# duration. The worker waits until the parent has moved on to measuring, then
+# records whether the phase line was already announced: an announcement that
+# comes after the worker launch (the parent is blocked in device_sectors, so
+# no scheduling race can hide it) fails the test.
 (
   eval "$(sed -n '/^run_phase() {$/,/^}$/p' "$ROOT/bin/omarchy-disk-speedtest")"
   test_fds=(synthetic)
@@ -143,19 +196,33 @@ pass "disk speedtest emits ordered stage rates and stops when staging finishes"
   phase_seconds=0
   parallel=0
   read_worker() {
-    grep -qx 'read 0' "$tmpdir/phase-output" || return 1
+    for _ in $(seq 1 100); do
+      [[ -e $tmpdir/parent-measuring ]] && break
+      /bin/sleep 0.05
+    done
+    local waited=1
+    for _ in $(seq 1 100); do
+      if grep -qx 'read 0' "$tmpdir/phase-output"; then waited=0; break; fi
+      /bin/sleep 0.05
+    done
+    printf '%s\n' "$waited" >"$tmpdir/worker-waited"
     : >"$tmpdir/worker-started"
   }
-  device_sectors() { echo 0; }
-  alive_workers() { echo 0; }
-  # Delay the announcement, so one printed after the launch loses the race
-  # to the worker every time.
-  echo() {
-    [[ $1 != "read 0" ]] || /bin/sleep 0.5
-    builtin echo "$@"
+  device_sectors() {
+    : >"$tmpdir/parent-measuring"
+    # Wait far longer than the worker's check window, so a late announcement
+    # cannot slip in after the worker has already given up.
+    for _ in $(seq 1 600); do
+      [[ -e $tmpdir/worker-started ]] && break
+      /bin/sleep 0.05
+    done
+    echo 0
   }
+  alive_workers() { echo 0; }
   stop_workers() { wait "${worker_pids[@]}"; }
   run_phase read >"$tmpdir/phase-output"
 )
-[[ -f $tmpdir/worker-started ]] || fail "read phase is announced before its worker starts"
+[[ -f $tmpdir/worker-started ]] || fail "read phase worker never ran"
+[[ $(<"$tmpdir/worker-waited") == 0 ]] ||
+  fail "read phase is announced only after its worker starts"
 pass "disk speedtest switches the panel before starting read workers"
