@@ -65,3 +65,27 @@ bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
 [[ ! -f $OPENCODE_CONFIG_DIR/cli.json ]] || fail "legacy state-file preferences must migrate before cli.json is created"
 pass "activation leaves legacy state-file preference migration to OpenCode"
 rm "$HOME/.local/state/opencode/kv.json"
+
+# cli.json is JSONC: comments and trailing commas are valid there and must
+# not abort the sync (or the migration that calls it with --activate).
+printf '{\n  // user comment\n  "theme": {"name": "custom", "mode": "dark",},\n  "plugins": ["./herdr-opencode",],\n}\n' >"$OPENCODE_CONFIG_DIR/cli.json"
+bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
+jq -e '.theme == {name:"omarchy",mode:"dark"} and (.plugins | length) == 2' "$OPENCODE_CONFIG_DIR/cli.json" >/dev/null ||
+  fail "theme sync accepts a JSONC cli.json" "$(<"$OPENCODE_CONFIG_DIR/cli.json")"
+pass "theme sync accepts a JSONC cli.json with comments and trailing commas"
+
+# A read-only cli.json (e.g. symlinked into a Home Manager store profile)
+# cannot be written through; skipping it must not fail the sync either.
+printf '{"theme":{"name":"custom"}}\n' >"$OPENCODE_CONFIG_DIR/cli.json"
+chmod 444 "$OPENCODE_CONFIG_DIR/cli.json"
+bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
+[[ $(jq -r .theme.name "$OPENCODE_CONFIG_DIR/cli.json") == "custom" ]] ||
+  fail "theme sync skips a read-only cli.json without changing it" "$(<"$OPENCODE_CONFIG_DIR/cli.json")"
+chmod 644 "$OPENCODE_CONFIG_DIR/cli.json"
+pass "theme sync skips a read-only cli.json without failing"
+
+printf '{invalid json\n' >"$OPENCODE_CONFIG_DIR/cli.json"
+bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
+grep -Fxq '{invalid json' "$OPENCODE_CONFIG_DIR/cli.json" ||
+  fail "theme sync leaves an unparseable cli.json alone" "$(<"$OPENCODE_CONFIG_DIR/cli.json")"
+pass "theme sync skips an unparseable cli.json without failing"
