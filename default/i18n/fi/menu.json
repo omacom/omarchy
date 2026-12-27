@@ -1708,5 +1708,18 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Pääte"
+  },
+  "appearance.sounds": {
+    "label": "Äänet"
+  },
+  "appearance.sounds.startup": {
+    "label": "Käynnistys",
+    "title": "Käynnistysääni"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Päällä"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Pois"
   }
 }

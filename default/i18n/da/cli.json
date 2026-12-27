@@ -147,6 +147,8 @@
   "crash.processCrashed": "Processen gik ned: %1",
   "cursors.removeExtraTitle": "Fjern ekstra markørsæt",
   "cursors.repoPlaceholder": "URL til markørsættets Git-repositorium",
+  "cursors.themed": "Dette tema har egne markører",
+  "cursors.themedBody": "Dit valg vises med andre temaer",
   "default.browserSet": "%1 er nu standardbrowseren",
   "default.chromeOffer": "Skift til Google Chrome?",
   "default.chromeOfferBody": "Den er hurtigere og den nye standard i Omarchy, men du bliver logget ud af alle websteder.",

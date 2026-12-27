@@ -4,7 +4,7 @@ A theme is a folder in `~/.config/omarchy/themes`. Its heart is one file of colo
 
 There are three ways to make one:
 
-- **With an agent.** Choose _Vibe Studios > Theme_ in the agents panel, open Theme Studio from the app launcher, or run `omarchy studio theme`, and describe a look, a mood, or a place. Theme Studio draws the theme as a desktop while your agent works on it. Click the desktop to see the wallpaper without windows, change any color or wallpaper yourself, and press _Apply theme_ when you like it.
+- **With an agent.** Choose _Vibe Studios > Theme_ in the agents panel, open Theme Studio from the app launcher, or run `omarchy studio theme`, and describe a look, a mood, or a place. Theme Studio draws the theme as a desktop while your agent works on it. Click the desktop to see the menu and panels, and again to see only the wallpaper, change any color or wallpaper yourself, and press _Apply theme_ when you like it. Tick _A full theme_ to get one with everything a theme can hold: light and dark, window corners, gaps and borders, animations, see-through terminals, menus, cursors, and logos. _In this theme_ shows what a theme has and adds what it lacks, so a simple one can grow later.
 - **By hand.** Copy one of the existing themes as a base (look in `/usr/share/omarchy/themes`), then tweak to your delight.
 - **With Aether.** The included Aether application lets you create a new theme using a lovely GUI to play with colors and search for backgrounds. Start it from the apps grid on `Super + Alt + Space`.
 
@@ -27,6 +27,10 @@ If you're making a light mode theme, set `mode = "light"` at the top of your `co
 ### Boot and login screens
 
 The screen that asks for the drive password at boot, and the login screen, draw the Omarchy logo in your theme's `accent` color on its `background`, with the password field in its `foreground` and `red` for a wrong password. There's nothing extra to ship for them, and a theme's `unlock.png` or `preview-unlock.png` isn't used. On Apple Silicon Macs, the drive password screen keeps Omarchy's default look whatever the theme.
+
+### Startup sound
+
+A theme can greet you with a sound when you log in. Add a `startup.mp3`, `startup.ogg` or `startup.wav` of about two seconds to the root of your theme; anything past two and a half seconds is cut off. Startup sounds are off until you turn them on under _Appearance > Sounds > Startup_, which also plays the current theme's sound so you can hear it. To hear it again, run `omarchy theme startup sound play`.
 
 ### Theming apps Omarchy doesn't cover
 

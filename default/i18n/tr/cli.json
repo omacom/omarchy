@@ -147,6 +147,8 @@
   "crash.processCrashed": "İşlem çöktü: %1",
   "cursors.removeExtraTitle": "Ek imleç setini kaldır",
   "cursors.repoPlaceholder": "İmleç seti git deposu URL'si",
+  "cursors.themed": "Bu temanın kendi imleçleri var",
+  "cursors.themedBody": "Seçiminiz diğer temalarda görünecek",
   "default.browserSet": "%1 artık varsayılan tarayıcı",
   "default.chromeOffer": "Google Chrome'a geçilsin mi?",
   "default.chromeOfferBody": "Daha hızlı ve Omarchy'nin yeni varsayılanı, ancak tüm sitelerden çıkış yapılacak.",

@@ -1708,5 +1708,18 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "ترمینال"
+  },
+  "appearance.sounds": {
+    "label": "صداها"
+  },
+  "appearance.sounds.startup": {
+    "label": "راه‌اندازی",
+    "title": "صدای راه‌اندازی"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "روشن"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "خاموش"
   }
 }

@@ -1708,5 +1708,18 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Bunyi"
+  },
+  "appearance.sounds.startup": {
+    "label": "Permulaan",
+    "title": "Bunyi Permulaan"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Hidup"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Mati"
   }
 }

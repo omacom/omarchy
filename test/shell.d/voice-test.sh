@@ -167,6 +167,20 @@ with patch.object(computer.Session, "_run", side_effect=[
   desktop.listings.cleanup()
   other_turn.listings.cleanup()
 
+# Cancelling the turn ends the process its commands run in, and with it the action under way.
+stalled = threading.Event()
+spawned = []
+real_popen = computer.subprocess.Popen
+def stall(command, **kwargs):
+  spawned.append(real_popen(["sh", "-c", 'echo "{\\"ready\\":true}"; read line; exec sleep 60'], **kwargs))
+  threading.Timer(0.3, stalled.set).start()
+  return spawned[-1]
+with patch.object(computer.subprocess, "Popen", side_effect=stall):
+  desktop = computer.Session(computer.request("Use my screen to press Ready"), None, stalled.is_set)
+  assert desktop.execute({"action": "windows"}) == ("The desktop command was interrupted.", False)
+  assert spawned[0].poll() is not None and desktop.server is None
+  desktop.listings.cleanup()
+
 with patch.object(computer.Session, "_run", side_effect=[
   (True, '{"window":{"address":"0x2"}}'),
   (True, '{"controls":[{"n":2,"name":"First"}],"truncated":true}'),
@@ -183,6 +197,21 @@ with patch.object(computer.Session, "_run", side_effect=[
   assert not desktop.execute({"action":"press", "window":"0x2", "control":2})[1]
   assert desktop.execute({"action":"press", "window":"0x2", "control":61, "confirm":True})[1]
   runner.assert_called_with("press", "61", "--window", "0x2", "--listed", "--confirm")
+  desktop.listings.cleanup()
+
+# Pointing shows a note on the person's screen and leaves the listing good, since nothing was pressed.
+with patch.object(computer.Session, "_run", return_value=(True, "pointing at 4")) as runner:
+  desktop = computer.Session(computer.request("Use my screen to show me where Ready is"), None, None)
+  desktop.windows, desktop.controls = {"0x1"}, {"0x1": {4}}
+  point = {"action": "point", "window": "0x1", "control": 4, "text": "--here"}
+  assert desktop.execute(point)[1] and desktop.execute(point)[1]
+  runner.assert_called_with("point", "--window", "0x1", "--listed", "--", "4", "--here")
+  assert not desktop.execute({**point, "control": 5})[1] and not desktop.execute({**point, "text": " "})[1] and runner.call_count == 2
+  desktop.execute({"action": "unpoint"})
+  runner.assert_called_with("point", "--clear")
+  desktop.listings.cleanup()
+  desktop = computer.Session(computer.request("Use my computer to show me where Ready is"), None, None)
+  assert not desktop.execute(point)[1] and runner.call_count == 3
   desktop.listings.cleanup()
 
 def stream(*deltas):

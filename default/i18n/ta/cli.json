@@ -147,6 +147,8 @@
   "crash.processCrashed": "செயல்முறை செயலிழந்தது: %1",
   "cursors.removeExtraTitle": "கூடுதல் கர்சர் தொகுப்பை நீக்கு",
   "cursors.repoPlaceholder": "கர்சர் தொகுப்பு git களஞ்சிய URL",
+  "cursors.themed": "இந்த தீமுக்கு சொந்த கர்சர்கள் உள்ளன",
+  "cursors.themedBody": "உங்கள் தேர்வு மற்ற தீம்களில் தெரியும்",
   "default.browserSet": "%1 இப்போது இயல்புநிலை உலாவி",
   "default.chromeOffer": "Google Chrome-க்கு மாறவா?",
   "default.chromeOfferBody": "இது வேகமானது, புதிய Omarchy இயல்புநிலையும் ஆகும், ஆனால் அனைத்துத் தளங்களிலிருந்தும் வெளியேற்றப்படுவீர்கள்.",

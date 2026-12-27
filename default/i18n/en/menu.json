@@ -175,6 +175,19 @@
   "appearance.screensaver.remove": {
     "label": "Remove"
   },
+  "appearance.sounds": {
+    "label": "Sounds"
+  },
+  "appearance.sounds.startup": {
+    "label": "Startup",
+    "title": "Startup Sound"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "On"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Off"
+  },
   "appearance.top-bar": {
     "label": "Menu Bar"
   },

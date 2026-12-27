@@ -146,6 +146,8 @@
   "crash.processCrashed": "プロセスがクラッシュしました：%1",
   "cursors.removeExtraTitle": "追加カーソルセットを削除",
   "cursors.repoPlaceholder": "カーソルセットの Git リポジトリ URL",
+  "cursors.themed": "このテーマには専用カーソルがあります",
+  "cursors.themedBody": "選択したカーソルは他のテーマで表示されます",
   "default.browserSet": "%1 が既定のブラウザになりました",
   "default.chromeOffer": "Google Chrome に切り替えますか？",
   "default.chromeOfferBody": "より高速で、新しい Omarchy の既定ですが、すべてのサイトからログアウトされます。",

@@ -148,6 +148,8 @@
   "crash.processCrashed": "Proces spadl: %1",
   "cursors.removeExtraTitle": "Odstranit další sadu kurzorů",
   "cursors.repoPlaceholder": "URL git repozitáře sady kurzorů",
+  "cursors.themed": "Toto téma má vlastní kurzory",
+  "cursors.themedBody": "Váš výběr se zobrazí u ostatních témat",
   "default.browserSet": "%1 je nyní výchozí prohlížeč",
   "default.chromeOffer": "Přepnout na Google Chrome?",
   "default.chromeOfferBody": "Je rychlejší a je novým výchozím prohlížečem Omarchy, ale budete odhlášeni ze všech webů.",

@@ -147,6 +147,8 @@
   "crash.processCrashed": "Nag-crash ang proseso: %1",
   "cursors.removeExtraTitle": "Alisin ang dagdag na set ng cursor",
   "cursors.repoPlaceholder": "URL ng git repository ng set ng cursor",
+  "cursors.themed": "May sariling mga cursor ang temang ito",
+  "cursors.themedBody": "Makikita ang pinili mo sa ibang mga tema",
   "default.browserSet": "Si %1 na ngayon ang default na browser",
   "default.chromeOffer": "Lumipat sa Google Chrome?",
   "default.chromeOfferBody": "Mas mabilis ito at ito ang bagong default ng Omarchy, pero masi-sign out ka sa lahat ng site.",

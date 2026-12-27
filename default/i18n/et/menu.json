@@ -1708,5 +1708,18 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Helid"
+  },
+  "appearance.sounds.startup": {
+    "label": "Käivitus",
+    "title": "Käivitusheli"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Sees"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Väljas"
   }
 }

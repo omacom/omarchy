@@ -147,6 +147,8 @@
   "crash.processCrashed": "Protsess jooksis kokku: %1",
   "cursors.removeExtraTitle": "Eemalda lisakursoriteema",
   "cursors.repoPlaceholder": "Kursoriteema Giti hoidla URL",
+  "cursors.themed": "Sellel teemal on oma kursorid",
+  "cursors.themedBody": "Sinu valik kuvatakse teiste teemade juures",
   "default.browserSet": "%1 on nüüd vaikebrauser",
   "default.chromeOffer": "Lülitu Google Chrome'ile?",
   "default.chromeOfferBody": "See on kiirem ja Omarchy uus vaikebrauser, aga sind logitakse kõigilt saitidelt välja.",
