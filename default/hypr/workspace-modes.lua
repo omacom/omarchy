@@ -557,12 +557,9 @@ local function titlebars()
     { icon = "◫", shape = "tile", action = "omarchy-hyprland-window-tile %WINDOW%" },
     { icon = "□", shape = "maximize", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
   }
-  -- Minimized windows wait for the dock, or a list of windows on the bar, to
-  -- bring them back.
-  local dock_off = io.open(paths.state_home .. "/omarchy/dock-off", "r")
-  if dock_off then
-    dock_off:close()
-  else
+  -- Minimized windows wait for the dock, or a list of windows on the bar. Tiny
+  -- has neither.
+  if not o.tiny() then
     table.insert(buttons, { icon = "−", shape = "minimize", action = "omarchy-hyprland-window-minimize %WINDOW%" })
   end
   for _, button in ipairs(buttons) do
