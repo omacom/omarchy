@@ -155,6 +155,104 @@ assertDeepEqual(
   [{ target: '0x1111', payload: '{}' }],
   'summon carries explicit request target window through clone resolution'
 )
+// Summoning an open panel again keeps the window it was first opened from; a
+// closed panel captures the current one.
+openedCalls.length = 0
+currentOrigin = ''
+clipItem.opened = true
+shellCtx.summon('omarchy.clipboard', '{}')
+clipItem.opened = false
+currentOrigin = '0xdddd'
+shellCtx.summon('omarchy.clipboard', '{}')
+assertDeepEqual(
+  openedCalls.map(call => call.target),
+  ['0x1111', '0xdddd'],
+  'summoning an open panel keeps its origin window and a closed panel captures a new one'
+)
+
+// Menu.qml routes, run with its own open/openRoute/runAction/cancel code.
+const menuQml = fs.readFileSync(path.join(root, 'shell/plugins/menu/Menu.qml'), 'utf8')
+function menuContext(initial) {
+  const ctx = Object.assign({
+    opened: false,
+    targetWindowAddress: null,
+    dmenuActive: false,
+    defaultMenuItems: [{}],
+    filterText: '',
+    calls: [],
+    openedMenus: [],
+    items: {
+      trigger: { kind: 'menu' },
+      emoji: { kind: 'action', action: 'omarchy-shell shell summon omarchy.emojis' },
+      'trigger.emoji': { kind: 'action', action: 'my-emoji-wrapper' },
+      hop: { kind: 'link', target: 'hop2' },
+      hop2: { kind: 'link', target: 'trigger.emoji' },
+      loopA: { kind: 'link', target: 'loopB' },
+      loopB: { kind: 'link', target: 'loopA' },
+      self: { kind: 'action', action: `omarchy-shell shell summon omarchy.menu '{"menu":"trigger"}'` }
+    },
+    MenuModel: menu,
+    Commons: { Util: origin },
+    Util: { execDetached: (command, env) => ctx.calls.push({ command, env }) },
+    resolveRoute: input => input,
+    openExistingMenu(id) { ctx.opened = true; ctx.openedMenus.push(id) },
+    shell: {
+      activeOriginWindowAddress: () => '0xaaaa',
+      summon(id, payload) { ctx.calls.push({ id, payload: JSON.parse(payload) }); return true }
+    }
+  }, initial)
+  ctx.root = ctx
+  for (const fn of ['open', 'currentTargetWindowAddress', 'runAction', 'cancel', 'openRoute']) {
+    const m = menuQml.match(new RegExp(`  function ${fn}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))
+    assert(m, `Menu.qml defines ${fn}()`)
+    vm.runInNewContext(m[0], ctx)
+  }
+  return ctx
+}
+
+let menuCtx = menuContext({ opened: true, targetWindowAddress: '0xbeef' })
+menuCtx.openRoute('trigger.emoji')
+assertDeepEqual(
+  menuCtx.calls,
+  [{ command: 'my-emoji-wrapper', env: { OMARCHY_TARGET_WINDOW: '0xbeef', OMARCHY_TARGET_WINDOW_PLUGIN: 'omarchy.emojis' } }],
+  'a routed action keeps the origin window of the open menu and passes its item id'
+)
+menuCtx = menuContext({ opened: true, targetWindowAddress: '0xbeef' })
+menuCtx.openRoute('emoji')
+assertDeepEqual(
+  menuCtx.calls,
+  [{ id: 'omarchy.emojis', payload: { _targetWindowAddress: '0xbeef', _targetWindowPlugin: 'omarchy.emojis' } }],
+  'a routed summon hands its origin window to the summoned plugin'
+)
+menuCtx = menuContext({ opened: true, targetWindowAddress: '' })
+menuCtx.openRoute('trigger.emoji')
+assertEqual(menuCtx.calls[0].env.OMARCHY_TARGET_WINDOW, '', 'a routed action keeps an explicitly empty origin window')
+for (const unset of [null, undefined]) {
+  menuCtx = menuContext({ targetWindowAddress: unset })
+  menuCtx.openRoute('trigger.emoji')
+  assertEqual(menuCtx.calls[0].env.OMARCHY_TARGET_WINDOW, '0xaaaa', `a closed menu (${unset}) captures the active window for a routed action`)
+}
+// The target is captured by open() while the menu is closed, so opened never
+// changes and only cancel() can clear it.
+menuCtx = menuContext()
+menuCtx.open('{"menu":"trigger.emoji"}')
+assertEqual(menuCtx.calls[0].env.OMARCHY_TARGET_WINDOW, '0xaaaa', 'opening a routed action captures the active window')
+assertEqual(menuCtx.targetWindowAddress, null, 'a routed action leaves no origin window behind on a closed menu')
+menuCtx = menuContext()
+menuCtx.openRoute('hop')
+assertEqual(menuCtx.calls[0].env.OMARCHY_TARGET_WINDOW_PLUGIN, 'omarchy.emojis', 'a routed link chain runs the action it ends at')
+menuCtx = menuContext()
+menuCtx.openRoute('loopA')
+assertEqual(menuCtx.openedMenus.length, 1, 'links that point at each other do not loop')
+menuCtx = menuContext()
+menuCtx.open('{"menu":"trigger"}')
+assertDeepEqual([menuCtx.targetWindowAddress, menuCtx.openedMenus], ['0xaaaa', ['trigger']], 'opening a submenu captures the active window')
+menuCtx = menuContext({ targetWindowAddress: '0xbeef' })
+menuCtx.open('{"menu":"trigger","_targetWindowAddress":""}')
+assertEqual(menuCtx.targetWindowAddress, '', 'a target in a direct open() payload wins')
+menuCtx = menuContext({ opened: true, targetWindowAddress: '0xbeef' })
+menuCtx.openRoute('self')
+assertDeepEqual([menuCtx.targetWindowAddress, menuCtx.openedMenus], ['0xbeef', ['trigger']], 'an action that opens another menu keeps the origin window')
 
 const parsed = menu.parseMenuJsonc(`
 {

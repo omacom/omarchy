@@ -1386,9 +1386,19 @@ ShellRoot {
     var targetMatchesPlugin = extracted.hasTarget && (
       !extracted.targetWindowPlugin || shell.pluginRegistry.resolveEnabledId(extracted.targetWindowPlugin) === id
     )
-    var targetAddr = targetMatchesPlugin
-      ? extracted.targetWindowAddress
-      : (typeof shell.activeOriginWindowAddress === "function" ? shell.activeOriginWindowAddress() : "")
+    var targetAddr
+    if (targetMatchesPlugin) {
+      targetAddr = extracted.targetWindowAddress
+    } else {
+      // An open panel holds the focus itself, so summoning it again keeps the
+      // window it was first opened from.
+      var openLoader = typeof panelLoaders !== "undefined" && panelLoaders ? panelLoaders[id] : null
+      var openItem = openLoader ? openLoader.item : null
+      if (openItem && openItem.opened === true && "targetWindowAddress" in openItem && openItem.targetWindowAddress != null)
+        targetAddr = String(openItem.targetWindowAddress)
+      else
+        targetAddr = typeof shell.activeOriginWindowAddress === "function" ? shell.activeOriginWindowAddress() : ""
+    }
 
     var next = ({})
     for (var k in openPanelIds) next[k] = openPanelIds[k]

@@ -30,6 +30,12 @@ Item {
     // whole; reading it again here keeps the menu from opening empty.
     if (root.defaultMenuItems.length === 0) defaultMenuFile.reload()
 
+    // The shell strips the target from summon payloads and sets the property
+    // itself; a payload that still carries one reached open() directly.
+    var extracted = Commons.Util.extractTargetWindow(payloadJson)
+    if (extracted.hasTarget) root.targetWindowAddress = extracted.targetWindowAddress
+    else if (root.targetWindowAddress == null) root.targetWindowAddress = root.currentTargetWindowAddress()
+
     if (payload.mode === "keybindings") {
       root.openKeybindings()
     } else if (payload.mode === "select" || payload.mode === "input") {
@@ -183,6 +189,15 @@ Item {
     resultProc.running = true
   }
 
+  // The window that was active before the menu opened. An empty string means
+  // there was none, which is different from not having captured one yet.
+  function currentTargetWindowAddress() {
+    if (root.targetWindowAddress != null) return String(root.targetWindowAddress)
+    if (root.shell && typeof root.shell.activeOriginWindowAddress === "function")
+      return root.shell.activeOriginWindowAddress()
+    return Commons.Util.originWindowAddress(Hyprland.activeToplevel, Hyprland.focusedWorkspace, Hyprland.focusedMonitor, null, null)
+  }
+
   function runAction(action, targetWindowAddress, itemId) {
     var command = String(action || "")
     if (!command) return
@@ -190,12 +205,12 @@ Item {
     var summon = MenuModel.summonAction(command)
     if (summon) {
       if (summon.id === "omarchy.menu") {
-        root.targetWindowAddress = targetWindowAddress
+        root.targetWindowAddress = targetWindowAddress != null ? String(targetWindowAddress) : null
         root.open(summon.payload)
         return
       }
       if (root.shell) {
-        var payload = Commons.Util.withTargetWindow(summon.payload, targetWindowAddress)
+        var payload = Commons.Util.withTargetWindow(summon.payload, targetWindowAddress, summon.id)
         if (root.shell.summon(summon.id, payload)) return
       }
     }
@@ -1042,11 +1057,7 @@ Item {
   function applySelected(id, action) {
     if (!id) { cancel(); return }
 
-    var targetAddr = root.targetWindowAddress !== null
-      ? String(root.targetWindowAddress)
-      : (root.shell && typeof root.shell.activeOriginWindowAddress === "function"
-          ? root.shell.activeOriginWindowAddress()
-          : Commons.Util.originWindowAddress(Hyprland.activeToplevel, Hyprland.focusedWorkspace, Hyprland.focusedMonitor, null, null))
+    var targetAddr = root.currentTargetWindowAddress()
     applySerial = requestSerial
     opened = false
     filterText = ""
@@ -1057,6 +1068,8 @@ Item {
     if (root.dmenuActive) root.finishRequest(null)
     opened = false
     filterText = ""
+    // onOpenedChanged does not fire when the menu was already closed.
+    targetWindowAddress = null
   }
 
   function openExistingMenu(initialMenu) {
@@ -1175,16 +1188,23 @@ Item {
   function openRoute(initialMenu) {
     var id = root.resolveRoute(initialMenu)
     var entry = root.items[id]
+    // If it's a link (a redirect to another menu), follow it, bounded so links
+    // that point at each other cannot loop.
+    for (var hops = 0; hops < 8 && entry && entry.kind === "link" && entry.target; hops++) {
+      id = entry.target
+      entry = root.items[id]
+    }
     // If the resolved id is an action (i.e. the user invoked an alias for
     // a leaf, e.g. `omarchy menu summon screenrecord-stop`), run it directly
     // instead of opening an action with no children.
     if (entry && entry.kind === "action" && entry.action) {
+      // Read before cancel(), which clears it.
+      var targetAddr = root.currentTargetWindowAddress()
       root.cancel()
-      root.runAction(entry.action)
+      root.runAction(entry.action, targetAddr, id)
       return "ok"
     }
-    // If it's a link (a redirect to another menu), follow the link.
-    if (entry && entry.kind === "link" && entry.target) id = entry.target
+    if (root.targetWindowAddress == null) root.targetWindowAddress = root.currentTargetWindowAddress()
     root.pendingInitialMenu = id
     root.openExistingMenu(id)
     return "ok"
