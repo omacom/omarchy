@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -112,7 +113,7 @@ chmod +x "$commands/omarchy-restart-hyprctl" "$commands/hyprctl" "$commands/omar
 # where they would still be writing into $test_tmp as it is removed.
 set_theme() {
   : >"$log"
-  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" OMARCHY_THEME_WAIT=1 \
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" OMARCHY_THEME_WAIT=1 \
     /bin/bash "$ROOT/bin/omarchy-theme-set" "$1" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" || fail "theme selection completes" "$(cat "$test_tmp/stderr")"
 }
 
@@ -187,7 +188,7 @@ pass "an older shell falls back to the ordinary theme transition"
 
 set_background() {
   : >"$log"
-  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
     /bin/bash "$ROOT/bin/omarchy-theme-bg-set" "$1" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" || fail "background selection completes" "$(cat "$test_tmp/stderr")"
 }
 set_background "$road"
@@ -205,7 +206,7 @@ reject_background() {
   resolved=$(realpath "$target")
   previous=$(readlink "$state/background")
   : >"$log"
-  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
     /bin/bash "$ROOT/bin/omarchy-theme-bg-set" "$target" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" || status=$?
   (( status != 0 )) || fail "$description exits non-zero"
   grep -Fq "Not an image or video file: $resolved" "$test_tmp/stderr" || fail "$description reports invalid media" "$(cat "$test_tmp/stderr")"
@@ -239,7 +240,7 @@ pass "background changes take turns with theme switches"
 # Cycling moves on from a selection the shell has not linked yet.
 next_background() {
   : >"$log"
-  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
     /bin/bash "$ROOT/bin/omarchy-theme-bg-next" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" || fail "background cycling completes" "$(cat "$test_tmp/stderr")"
 }
 ln -nsf "$road" "$state/background"
@@ -292,7 +293,7 @@ pass "themes staged from a checkout take their intros and loops from the package
 read_monotonic_ms
 start=$REPLY
 _captured=$(
-  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
     TEST_ANIMATIONS=false OMARCHY_THEME_WAIT=1 \
     /bin/bash "$ROOT/bin/omarchy-theme-set" alpha </dev/null 2>&1
 ) || fail "captured theme switch completes" "$_captured"
@@ -300,3 +301,14 @@ read_monotonic_ms
 elapsed_ms=$((REPLY - start))
 (( elapsed_ms < 2000 )) || fail "captured theme switch does not wait 3s for snapshot cleanup (${elapsed_ms}ms)"
 pass "captured theme switch closes stdio on background snapshot cleanup (${elapsed_ms}ms)"
+
+# Render with this checkout's core and cycle from the last photo. The newly
+# rendered SVG must already be selectable when the shell is handed its path.
+rm "$commands/omarchy-theme-set-templates"
+printf '<svg xmlns="http://www.w3.org/2000/svg"><rect fill="{{ accent }}"/></svg>\n' >"$themes/alpha/backgrounds/0-art.svg.tpl"
+ln -nsf "$road" "$state/background"
+TEST_ANIMATIONS=false set_theme alpha
+[[ -f $state/theme/backgrounds/0-art.svg && $(readlink "$state/background") == "$state/theme/backgrounds/0-art.svg" ]] ||
+  fail "interactive staging selects generated wallpapers before swapping themes" "$(cat "$log")"
+grep -Fq 'shell: shell cancelThemeIntro' "$log" || fail "a still did not cancel the outgoing intro palette"
+pass "interactive staging renders generated wallpapers before choosing the next still"
