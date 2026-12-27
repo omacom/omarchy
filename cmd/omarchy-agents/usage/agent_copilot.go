@@ -497,9 +497,9 @@ func copilotAskQuota(token string) map[string]any {
 	if (!usedOK || used == 0) && entOK {
 		var derived float64
 		derivedOK := false
-		if rem, ok := nonNegFloat(snapshot["remaining"]); ok {
+		if rem, ok := nonNegFloat(snapshot["quota_remaining"]); ok {
 			derived, derivedOK = math.Max(0, ent-rem), true
-		} else if rem, ok := nonNegFloat(snapshot["quota_remaining"]); ok {
+		} else if rem, ok := nonNegFloat(snapshot["remaining"]); ok {
 			derived, derivedOK = math.Max(0, ent-rem), true
 		} else if pctRem, ok := nonNegFloat(snapshot["percent_remaining"]); ok {
 			derived, derivedOK = ent*math.Max(0, 100.0-pctRem)/100.0, true

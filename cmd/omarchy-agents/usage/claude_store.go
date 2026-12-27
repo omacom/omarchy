@@ -6,6 +6,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -1206,9 +1207,11 @@ func loadClaudeParsedStore(projects string, useIndex bool, reread bool) *claudeP
 			if err == nil && !d.IsDir() && strings.HasSuffix(d.Name(), ".jsonl") {
 				if d.Type()&fs.ModeSymlink != 0 {
 					info, statErr := os.Stat(p)
-					if os.IsNotExist(statErr) || (statErr == nil && info.IsDir()) {
+					if os.IsNotExist(statErr) || errors.Is(statErr, syscall.ELOOP) || (statErr == nil && !info.Mode().IsRegular()) {
 						return nil
 					}
+				} else if !d.Type().IsRegular() {
+					return nil
 				}
 				files = append(files, p)
 			}
