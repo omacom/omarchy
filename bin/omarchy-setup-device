@@ -323,7 +323,7 @@ grant_usb_access() {
 # install_and_set_up <device-json-or-empty> <guide>...
 install_and_set_up() {
   local device=$1 guide i count choice labels=() picked=()
-  local packages=() aur=() run=() setups=() line
+  local packages=() aur=() run=() setups=() unique_setups=() setup line
   shift
 
   # Every part gets its own choice, every time, Skip included.
@@ -349,12 +349,19 @@ install_and_set_up() {
       mapfile -t -O "${#aur[@]}" aur < <(option_field "$guide" "$i" aur)
       mapfile -t -O "${#run[@]}" run < <(option_field "$guide" "$i" run)
       mapfile -t -O "${#setups[@]}" setups < <(guide_field "$guide" setup)
+      mapfile -t -O "${#setups[@]}" setups < <(option_field "$guide" "$i" setup)
       picked+=("$choice")
       break
     done
   done
 
   ((${#picked[@]})) || return 2
+
+  # Two guides can ask for the same setup. Sorted, the printer's queue comes
+  # before the USB access.
+  if ((${#setups[@]})); then
+    mapfile -t unique_setups < <(printf '%s\n' "${setups[@]}" | sort -u)
+  fi
 
   echo
   if ((${#packages[@]} || ${#aur[@]})); then
@@ -374,8 +381,8 @@ install_and_set_up() {
       printf '  %s\n' "$line"
     done
   fi
-  for line in "${setups[@]}"; do
-    case $line in
+  for setup in "${unique_setups[@]}"; do
+    case $setup in
     cups-queue) echo "  Then add the printer to CUPS" ;;
     usb-access) echo "  Then let you use the device without unplugging it" ;;
     esac
@@ -394,12 +401,13 @@ install_and_set_up() {
   done
 
   if [[ -n $device ]]; then
-    while IFS= read -r line; do
-      case $line in
+    # Not a read loop: sudo reads standard input, and would take the steps left.
+    for setup in "${unique_setups[@]}"; do
+      case $setup in
       cups-queue) add_printer_queue "$device" "${packages[@]}" "${aur[@]}" ;;
       usb-access) grant_usb_access "$device" ;;
       esac
-    done < <(printf '%s\n' "${setups[@]}" | sort -u)
+    done
   fi
 }
 

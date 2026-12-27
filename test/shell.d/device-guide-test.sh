@@ -540,6 +540,7 @@ done
 cat >"$stub_bin/sudo" <<'SH'
 #!/bin/bash
 export OMARCHY_TEST_IN_SUDO=1
+[[ -n ${SUDO_DRAINS_STDIN:-} ]] && cat >/dev/null
 [[ $1 == "udevadm" ]] && { shift; exec udevadm-real "$@"; }
 exec "$@"
 SH
@@ -1254,6 +1255,25 @@ set_up_driver 04b8 "EPSON" "L380 Series" "usb://EPSON/L380%20Series" "Epson ESC/
   "lsb/usr/escpr/Epson-L380.ppd Epson L380 Series - epson-inkjet-printer-escpr"
 expect_driver "lsb/usr/escpr/Epson-L380.ppd" "a lone Epson driver for the whole series is picked"
 pass "a lone driver is picked only when it names the whole model"
+
+# The scanner half of an HP needs its permissions replayed, after the queue and
+# whatever sudo does with standard input.
+hplip_scan="HPLIP with SANE and Document Scanner, for a printer that scans (the package repositories)"
+laserjet_5="drv:///hp/hpcups.drv/hp-laserjet_5.ppd HP LaserJet 5, hpcups 3.24"
+for drains in "" 1; do
+  SUDO_DRAINS_STDIN=$drains \
+    set_up_driver 03f0 "Hewlett-Packard" "HP LaserJet 5" "usb://HP/LaserJet%205" "$hplip_scan" "$laserjet_5" </dev/null
+  expected_log="omarchy-pkg-add hplip sane simple-scan
+lpadmin -p Hewlett-Packard_HP_LaserJet_5 -E -v usb://HP/LaserJet%205?serial=SN1 -m drv:///hp/hpcups.drv/hp-laserjet_5.ppd
+udevadm-real trigger --action=add --settle $driver_sys/1-1"
+  [[ $(grep -v '^lpadmin -d' "$INSTALL_LOG") == "$expected_log" ]] ||
+    fail "HPLIP with SANE adds the queue, then lets the user scan${drains:+, even when sudo reads standard input}" "$(cat "$INSTALL_LOG") / $driver_out"
+done
+set_up_driver 03f0 "Hewlett-Packard" "HP LaserJet 5" "usb://HP/LaserJet%205" "$hplip" "$laserjet_5"
+expect_driver "drv:///hp/hpcups.drv/hp-laserjet_5.ppd" "plain HPLIP adds the queue"
+grep -q "^udevadm-real " "$INSTALL_LOG" &&
+  fail "plain HPLIP leaves the device's permissions alone" "$(cat "$INSTALL_LOG")"
+pass "HPLIP with SANE sets up the queue and the scanner's access"
 
 # Cases the wizard would need a device and a driver package each to reach.
 matches_driver() {

@@ -130,6 +130,9 @@
           "sane",
           "simple-scan"
         ],
+        "setup": [
+          "usb-access"
+        ],
         "open": {
           "label": "Document Scanner",
           "command": "simple-scan"
