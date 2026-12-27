@@ -137,7 +137,9 @@ TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run th
 pass "a theme's own screensaver is drawn from its files and plain settings"
 
 printf '# /**/ inc\\\nlude "/etc/passwd"\n' >"$themed/screensaver.frag"
-TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run theme >/dev/null || fail "a movie plays whatever the shader beside it"
+rm "$test_tmp/told"
+TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run theme >/dev/null || fail "a theme with a movie and a broken shader runs"
+[[ $(jq -r .movie "$test_tmp/told") == "screensaver.mp4" ]] || fail "a movie plays whatever the shader beside it"
 rm "$test_tmp/told"
 mv "$themed/screensaver.mp4" "$test_tmp/movie.mp4"
 if TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run theme >"$test_tmp/err" 2>&1 || [[ -e $test_tmp/told ]]; then
