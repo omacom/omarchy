@@ -412,6 +412,7 @@ assert(!pathResults('install missing').length, 'menu search rejects terms found 
     assert(!ids(ranked, query).some(id => id.startsWith('remove.')), `${query} lists no Remove row`)
   assertEqual(ids(ranked, 'uninstall steam')[0], 'remove.gaming.steam', 'uninstall steam finds the Remove row')
   assert(ids(ranked, 'web app').includes('remove.webapp'), 'web app still lists the removal row')
+  assert(ids(ranked, 'web ap').includes('remove.webapp'), 'web ap still lists the removal row')
   assert(!ids(ranked, 'install web app').some(id => id.startsWith('remove.')), 'install web app lists no Remove row')
   // Latvian: "instal" starts the translated Preinstalls label and sits in
   // the tail of its id leaf; it must not surface the removal row.

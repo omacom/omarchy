@@ -524,7 +524,12 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
     // reaches Remove > Preinstalls from "install", so a term that only
     // loose-spells the tail of a longer word keeps every Remove row out
     // unless the search names Remove outright.
-    if (!namesRemove && terms.some(function(term) {
+    // Naming the whole label by word prefixes ("web ap" for Web App) is
+    // naming the row, not a tail-spelling.
+    var labelWords = text.labelWords.trim().split(" ").filter(function(word) { return word })
+    var namesLabel = labelWords.length > 0 && terms.length === labelWords.length
+      && labelWords.every(function(word, i) { return word.indexOf(terms[i]) === 0 })
+    if (!namesRemove && !namesLabel && terms.some(function(term) {
       // A term that is a whole name word matched on its own ("app" in
       // Remove > Web App, whose id leaf is webapp); a term found only
       // inside a longer word, or merely starting one while sitting in
