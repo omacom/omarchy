@@ -137,12 +137,15 @@ TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run th
 pass "a theme's own screensaver is drawn from its files and plain settings"
 
 printf '# /**/ inc\\\nlude "/etc/passwd"\n' >"$themed/screensaver.frag"
+TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run theme >/dev/null || fail "a movie plays whatever the shader beside it"
 rm "$test_tmp/told"
+mv "$themed/screensaver.mp4" "$test_tmp/movie.mp4"
 if TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run theme >"$test_tmp/err" 2>&1 || [[ -e $test_tmp/told ]]; then
   fail "a theme's shader that includes a file is refused"
 fi
 grep -q "word include" "$test_tmp/err" || fail "a refused shader says why" "$(<"$test_tmp/err")"
 rm "$themed/screensaver.frag"
+mv "$test_tmp/movie.mp4" "$themed/screensaver.mp4"
 printf '#!/bin/bash\nexit 1\n' >"$mock_bin/jq"
 chmod +x "$mock_bin/jq"
 if TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run theme >/dev/null 2>&1 || [[ -e $test_tmp/told ]]; then

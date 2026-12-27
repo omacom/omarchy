@@ -48,6 +48,11 @@ if [[ $name == "theme" ]]; then
 
   cp "$OMARCHY_PATH/default/screensaver.qml" "$run/screensaver.qml" || exit 1
 
+  # A movie goes ahead of a shader, so one that is broken can't keep it from playing.
+  if [[ -f $run/scene/screensaver.mp4 || -f $run/scene/screensaver.webm ]]; then
+    find "$run/scene" -type f \( -name '*.frag' -o -name '*.vert' \) -delete
+  fi
+
   # An include reads any file the user can, so a theme's shaders have to do
   # without the word, even in a comment. A backslash can split it over two lines.
   if find "$run/scene" -type f \( -name '*.frag' -o -name '*.vert' \) -exec cat {} + | tr -d '\\\r\n' | grep -qa include; then
