@@ -76,3 +76,22 @@ if run_function add_caller_to_group nordvpn >/dev/null || [[ -s $tmp/calls ]]; t
   fail "another account can't join the VPN's group by itself" "$(<"$tmp/calls")"
 fi
 pass "only an administrator joins the VPN's group without a password"
+
+# Direct docker-dbs invocations handle help and reject unknown names before calling app setup.
+printf '#!/bin/bash\necho "omarchy-apply-app-setup $*" >>"%s/calls"\n' "$tmp" >"$tmp/bin/omarchy-apply-app-setup"
+chmod +x "$tmp/bin/omarchy-apply-app-setup"
+: >"$tmp/calls"
+for flag in -h --help; do
+  output=$(PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-install-docker-dbs" "$flag" 2>"$tmp/err") || fail "docker-dbs $flag exits 0" "$(<"$tmp/err")"
+  [[ $output == Usage:*MySQL*PostgreSQL*Redis*MongoDB*MariaDB*MSSQL* && ! -s $tmp/err && ! -s $tmp/calls ]] ||
+    fail "docker-dbs $flag prints usage to stdout without invoking app setup" "$output$(<"$tmp/err")"
+done
+for bad in bogus --check "MySQL bogus"; do
+  read -ra list <<<"$bad"
+  if output=$(PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-install-docker-dbs" "${list[@]}" 2>"$tmp/err"); then
+    fail "docker-dbs rejects $bad" "$output"
+  fi
+  [[ -z $output && $(<"$tmp/err") == Usage:* && ! -s $tmp/calls ]] ||
+    fail "docker-dbs refuses $bad on stderr before invoking app setup" "$output$(<"$tmp/err")"
+done
+pass "docker-dbs handles help and rejects unknown names before invoking app setup"
