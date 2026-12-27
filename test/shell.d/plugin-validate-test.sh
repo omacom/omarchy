@@ -115,3 +115,46 @@ output=$(validate "$dir") && fail "validate refuses an entry point file that is 
 grep -qF "entry point file not found" <<<"$output" \
   || fail "validate reports a missing file as a missing file" "$output"
 pass "validate refuses an entry point file that is not there"
+
+# The shell requires entry points to be strings, even when a file named like the
+# JSON value exists. These cases fail on the old decoder, which rendered them
+# as text.
+for value in null true false 123 0 1e2; do
+  dir=$(write_plugin "scalar-$value" '["service"]' "{\"service\": $value}")
+  output=$(validate "$dir") && fail "validate refuses a $value entry point" "$output"
+  grep -qF "entry point must be a string" <<<"$output" \
+    || fail "validate explains the entry point string contract" "$output"
+  pass "validate refuses a $value entry point"
+done
+
+for value in object array; do
+  encoded='{}'
+  [[ $value == object ]] || encoded='[]'
+  dir=$(write_plugin "container-$value" '["service"]' "{\"service\": $encoded}")
+  output=$(validate "$dir") && fail "validate refuses a $value entry point" "$output"
+  grep -qF "entry point must be a string" <<<"$output" \
+    || fail "validate explains the entry point string contract for $value" "$output"
+  pass "validate refuses a $value entry point"
+done
+
+dir=$(write_plugin "trailing-newline" '["service"]' '{"service": "Entry.qml\n"}')
+output=$(validate "$dir") && fail "validate refuses an entry point with a trailing newline" "$output"
+grep -qF "entry point may not contain a newline" <<<"$output" \
+  || fail "validate explains the trailing-newline contract" "$output"
+pass "validate refuses an entry point with a trailing newline"
+
+dir=$(write_plugin "backslash" '["service"]' '{"service": "foo\\bar.qml"}')
+output=$(validate "$dir") && fail "validate refuses an entry point containing a backslash" "$output"
+grep -qF "entry point may not contain a backslash" <<<"$output" \
+  || fail "validate explains the backslash contract" "$output"
+pass "validate refuses an entry point containing a backslash"
+
+for value in tab nul; do
+  encoded='foo\tbar.qml'
+  [[ $value == tab ]] || encoded='foo\u0000bar.qml'
+  dir=$(write_plugin "control-$value" '["service"]' "{\"service\": \"$encoded\"}")
+  output=$(validate "$dir") && fail "validate refuses an entry point containing $value" "$output"
+  grep -qF "entry point may not contain control characters" <<<"$output" \
+    || fail "validate explains the control-character contract for $value" "$output"
+  pass "validate refuses an entry point containing $value"
+done
