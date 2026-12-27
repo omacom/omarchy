@@ -3443,7 +3443,7 @@ Item {
 
     implicitHeight: Style.space(32)
 
-    Rectangle {
+    CornerRectangle {
       anchors.fill: parent
       radius: Style.cornerRadius
       color: rowMouse.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.popups.text) : "transparent"
