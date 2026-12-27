@@ -96,7 +96,21 @@ assert_font_rejected "Usage: omarchy-font-cjk [jp|kr|sc|tc|hk|default]" 1 "$ROOT
 assert_font_rejected "Usage: omarchy-font-cjk [jp|kr|sc|tc|hk|default]" 1 "$ROOT/bin/omarchy-font-cjk" jp extra
 assert_font_rejected "Usage: omarchy-font-set <font-name>" 1 "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN" extra
 assert_font_rejected "Usage: omarchy-font-set <font-name>" 1 "$ROOT/bin/omarchy-font-set" --help extra
-pass "font commands reject unexpected and surplus arguments"
+assert_font_help() {
+  local expected_usage=$1 cmd=$2 flag status=0
+  for flag in -h --help; do
+    status=0
+    HOME="$tmp/headless-home" PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" \
+      "$cmd" "$flag" >"$tmp/font.out" 2>"$tmp/font.err" || status=$?
+    (( status == 0 )) && [[ $(<"$tmp/font.out") == "$expected_usage" && ! -s $tmp/font.err ]] ||
+      fail "$cmd $flag prints usage on stdout and exits 0" "status $status stdout=$(<"$tmp/font.out") stderr=$(<"$tmp/font.err")"
+  done
+}
+assert_font_help "Usage: omarchy-font-current" "$ROOT/bin/omarchy-font-current"
+assert_font_help "Usage: omarchy-font-list" "$ROOT/bin/omarchy-font-list"
+assert_font_help "Usage: omarchy-font-cjk [jp|kr|sc|tc|hk|default]" "$ROOT/bin/omarchy-font-cjk"
+assert_font_help "Usage: omarchy-font-set <font-name>" "$ROOT/bin/omarchy-font-set"
+pass "font commands print help on stdout and reject unexpected and surplus arguments"
 
 # Stub gsettings and treat foot as not running for omarchy-display-text-size
 # (after omarchy-font-set has run with the original pgrep=0 stub above).

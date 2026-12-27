@@ -24,6 +24,10 @@ case "$#:${1:-}" in
   omarchy-restart-shell
   omarchy-notification-send -g  "$(omarchy-i18n font.cjkChanged)" "$(omarchy-i18n font.restartAppsToSeeChange)"
   ;;
+1:-h | 1:--help)
+  echo "Usage: omarchy-font-cjk [jp|kr|sc|tc|hk|default]"
+  exit 0
+  ;;
 *)
   echo "Usage: omarchy-font-cjk [jp|kr|sc|tc|hk|default]" >&2
   exit 1
