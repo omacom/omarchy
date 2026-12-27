@@ -86,6 +86,9 @@ repair_flags() {
   if [[ ! -f $flags_file ]]; then
     mkdir -p "$(dirname "$flags_file")"
     cp "$OMARCHY_PATH/config/chromium-flags.conf" "$flags_file"
+    if [[ $browser == "edge" ]]; then
+      omarchy-theme-set-browser --edge-only
+    fi
     return
   fi
 
