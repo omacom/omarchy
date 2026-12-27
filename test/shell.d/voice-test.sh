@@ -2003,6 +2003,7 @@ downloads = home / "Downloads"
 (downloads / "link").symlink_to(home / "projects/work")
 (home / "projects/old").symlink_to(home / "Documents")
 (home / "Documents/draft").touch()
+(downloads / "docs").symlink_to(home / "Documents")
 (downloads / "draft-link").symlink_to(home / "Documents/draft")
 (home / "token=private/work").mkdir(parents=True)
 (downloads / "private").symlink_to(home / "token=private/work")
@@ -2010,6 +2011,7 @@ alias = tmp / "home-link"
 alias.symlink_to(home)
 delete_documents = voice_phrase("en", "voice.confirmDeleteFolder", "Documents")
 find_documents = voice_phrase("en", "voice.confirmFindDelete", "Documents")
+find_document = voice_phrase("en", "voice.confirmFindDelete", "Documents/draft")
 find_draft = voice_phrase("en", "voice.confirmFindDelete", "Downloads/draft-link")
 unknown = voice_phrase("en", "voice.confirmUnknown")
 with patch.object(Path, "home", return_value=alias):
@@ -2025,6 +2027,7 @@ with patch.object(Path, "home", return_value=home):
     "find -H link/../old -delete": voice_phrase("en", "voice.confirmAndMore", find_documents),
     "find -L -P link/../old -delete": voice_phrase("en", "voice.confirmFindDelete", "projects/old"),
     "find link -name -follow -o -delete": unknown,
+    "find -H docs/draft -delete": voice_phrase("en", "voice.confirmAndMore", find_document),
     "find -H draft-link -type f -delete": voice_phrase("en", "voice.confirmAndMore", find_draft),
     "find private/.. -delete": unknown,
   }.items():

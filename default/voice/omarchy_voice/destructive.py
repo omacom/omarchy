@@ -496,8 +496,8 @@ def _describe(action: Action, directory: str, text: Callable[..., str]) -> str:
         follow = kind == "findDelete" and (target.endswith(("/", "/.")) or (action.more and path.is_dir()))
         if path.name == ".." or follow:
           path = path.resolve(strict=True)
-        elif ".." in path.parts:
-          # Follow links before stepping up, but keep the final link that rm would unlink.
+        elif ".." in path.parts or (kind == "findDelete" and action.more):
+          # Resolve intermediate links, but keep the final link that rm or find would unlink.
           path = path.parent.resolve(strict=True) / path.name
       except OSError:
         return text(*_ACTION_TEXT["unknown"])
