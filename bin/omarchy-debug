@@ -77,17 +77,16 @@ if [[ $PRINT_ONLY = "true" ]]; then
   exit 0
 fi
 
-OPTIONS=("View log" "Save in current directory")
-if ping -c 1 8.8.8.8 >/dev/null 2>&1; then
-  OPTIONS=("Upload log" "${OPTIONS[@]}")
-fi
+# ICMP can be filtered while HTTPS works. Let the upload itself report a
+# connectivity failure, with bounded waits now that no ping preflight runs.
+OPTIONS=("Upload log" "View log" "Save in current directory")
 
 ACTION=$(gum choose "${OPTIONS[@]}")
 
 case "$ACTION" in
   "Upload log")
     echo "Uploading debug log to logs.omarchy.org..."
-    URL=$(curl -sf -F "file=@$LOG_FILE" -Fexpires=24 https://logs.omarchy.org/)
+    URL=$(curl -sf --connect-timeout 10 --max-time 60 -F "file=@$LOG_FILE" -Fexpires=24 https://logs.omarchy.org/)
     if (( $? == 0 )) && [[ -n $URL ]]; then
       echo "✓ Log uploaded successfully!"
       echo "Share this URL:"
