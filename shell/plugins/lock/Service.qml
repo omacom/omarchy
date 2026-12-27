@@ -916,15 +916,22 @@ Item {
     }
   }
 
-  // Keep fprintd errors distinguishable from an explicit empty enrollment.
+  // The password goes over stdin, never the environment, so other apps
+  // running as this user cannot read it from /proc/<pid>/environ. Systems
+  // without the re-arm socket drain stdin and do nothing.
   Process {
     id: touchidRearmProc
     property string password: ""
-    command: ["bash", "-c", "printf '%s' \"$TOUCHID_REARM_PASSWORD\" | sudo -n /usr/bin/omarchy-touchid-rearm"]
-    environment: ({ TOUCHID_REARM_PASSWORD: password })
-    onExited: password = ""
+    command: ["bash", "-c", "if [[ -S /run/aurora-touchid-rearm.sock ]]; then exec sudo -n /usr/bin/omarchy-touchid-rearm; else cat >/dev/null; fi"]
+    stdinEnabled: password !== ""
+    onStarted: {
+      write(password)
+      password = ""
+      stdinEnabled = false
+    }
   }
 
+  // Keep fprintd errors distinguishable from an explicit empty enrollment.
   Process {
     id: fingerprintCheckProc
     command: ["bash", "-c", "if [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] && command -v fprintd-list >/dev/null 2>&1; then LC_ALL=C fprintd-list \"$USER\" 2>&1; else echo no; fi"]

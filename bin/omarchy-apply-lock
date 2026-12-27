@@ -33,9 +33,11 @@ as_root tee /etc/pam.d/omarchy-lock-password >/dev/null <<'EOF'
 auth       required                    pam_faillock.so preauth silent deny=10 unlock_time=120
 -auth      [success=2 default=ignore]  pam_systemd_home.so
 auth       [success=1 default=bad]     pam_unix.so try_first_pass nullok
--auth      optional                    pam_aurora_touchid.so
 auth       [default=die]               pam_faillock.so authfail deny=10 unlock_time=120
 auth       optional                    pam_permit.so
+# Below the success jumps, so a correct password still lands on pam_permit
+# and never reaches the authfail rule.
+-auth      optional                    pam_aurora_touchid.so
 auth       required                    pam_env.so
 auth       required                    pam_faillock.so authsucc
 account    include                     system-local-login
@@ -47,8 +49,22 @@ EOF
 touchid_socket="${OMARCHY_TOUCHID_REARM_SOCKET:-/run/aurora-touchid-rearm.sock}"
 touchid_sudoers="${OMARCHY_TOUCHID_SUDOERS:-/etc/sudoers.d/omarchy-touchid-rearm}"
 if [[ -S $touchid_socket || -f /usr/lib/security/pam_aurora_touchid.so || -f /usr/lib64/security/pam_aurora_touchid.so ]]; then
-  printf '%s ALL=(root) NOPASSWD: /usr/bin/omarchy-touchid-rearm\n' "$target_user" |
-    as_root tee "$touchid_sudoers" >/dev/null
+  # Merge this user's grant into the file instead of replacing it: on a Mac
+  # shared by several users, each migrated user keeps password-free access
+  # to the helper.
+  rearm_helper=/usr/bin/omarchy-touchid-rearm
+  touchid_grants=$(
+    {
+      as_root cat "$touchid_sudoers" 2>/dev/null |
+        grep -vE "^[[:space:]]*${target_user}[[:space:]].*${rearm_helper}" || true
+      printf '%s ALL=(root) NOPASSWD: %s\n' "$target_user" "$rearm_helper"
+    }
+  )
+  if command -v visudo >/dev/null 2>&1 && ! visudo -cf <(printf '%s\n' "$touchid_grants") >/dev/null 2>&1; then
+    echo "Refusing to write an invalid $touchid_sudoers." >&2
+    exit 1
+  fi
+  printf '%s\n' "$touchid_grants" | as_root tee "$touchid_sudoers" >/dev/null
   as_root chmod 440 "$touchid_sudoers"
 fi
 
