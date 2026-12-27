@@ -292,6 +292,9 @@ blur = true
   restart(['1-day.jpg', '2-hill.jpg']);
   fs.mkdirSync(path.join(backgrounds, 'intros'));
   for (const name of ['1-day', '1-hill', '2-hill']) fs.writeFileSync(intro(name), name);
+  // A regular orphan clip now reserves its name. A link still blocks the move.
+  fs.renameSync(intro('1-hill'), path.join(backgrounds, 'blocked'));
+  fs.symlinkSync('../blocked', intro('1-hill'));
   const depth = (await fullTheme()).undoDepth;
   const beforeDrop = fs.readdirSync(dropped, { recursive: true }).sort();
   assert.equal((await wallpaper('drop', '1-day.jpg')).status, 400);
@@ -388,6 +391,21 @@ blur = true
   assert.equal(fs.readFileSync(path.join(backgrounds, 'light/1-road@32x9.png'), 'utf8'), 'light/2-road@32x9.png');
   assert.equal(fs.readFileSync(path.join(backgrounds, 'light/loops/1-road@32x9.mp4'), 'utf8'), 'loop 2');
   assert.equal(fs.readFileSync(path.join(dropped, 'loops/road@32x9.mp4'), 'utf8'), 'loop 1');
+
+  restart(['light/1-dune.jpg', '1-dune@wide.png', 'light/1-dune@wide.png', '2-dune.jpg', '2-dune@wide.png']);
+  assert.equal((await wallpaper('drop', 'light/1-dune.jpg')).status, 200);
+  const dune = (await fullTheme()).modes.light.wallpapers[0].name;
+  assert.equal(fs.readFileSync(path.join(backgrounds, path.parse(dune).name + '@wide.png'), 'utf8'), '2-dune@wide.png');
+  assert.equal(fs.readFileSync(path.join(dropped, 'dune@wide.png'), 'utf8'), 'light/1-dune@wide.png');
+  assert.equal(fs.readFileSync(path.join(backgrounds, '1-dune@wide.png'), 'utf8'), '1-dune@wide.png');
+
+  restart(['light/1-wood.jpg', '2-wood.jpg']);
+  for (const dir of ['', 'light']) {
+    fs.mkdirSync(path.join(backgrounds, dir, 'intros'));
+    fs.writeFileSync(path.join(backgrounds, dir, 'intros/1-wood.mp4'), dir || 'shared');
+  }
+  assert.equal((await wallpaper('drop', 'light/1-wood.jpg')).status, 200);
+  assert.ok(!fs.existsSync(path.join(backgrounds, '1-wood.jpg')), 'the other still must not inherit the hidden intro');
 
   restart(['light/1-shore.jpg', 'light/2-shore.jpg']);
   fs.mkdirSync(path.join(backgrounds, 'intros'));
