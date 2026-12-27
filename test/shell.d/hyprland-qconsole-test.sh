@@ -10,7 +10,15 @@ require_command lua
 # on a scaled display, so it is worth pinning down.
 # base-test.sh does not set -e, so the assertions have to fail the file
 # themselves rather than leaving the pass below to run regardless.
-OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "the console is a centered panel until a second app joins it"
+test_tmp=$(mktemp -d)
+trap 'rm -rf "$test_tmp"' EXIT
+mkdir "$test_tmp/bin"
+for command in omarchy-agent omarchy-launch-terminal; do
+  printf '#!/bin/bash\necho "%s $*"\n' "$command" >"$test_tmp/bin/$command"
+done
+chmod +x "$test_tmp"/bin/*
+
+HOME="$test_tmp" PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "the console is a centered panel until a second app joins it"
 local rules, handlers, spawned = {}, {}, {}
 local monitor = nil
 local workspace = nil
@@ -57,7 +65,13 @@ handlers["workspace.created"]({ name = "special:qconsole", is_empty = false })
 handlers["workspace.created"]({ name = "special:scratchpad", is_empty = true })
 assert(#spawned == 0, "only an empty console is seeded")
 handlers["workspace.created"]({ name = "special:qconsole", is_empty = true })
-assert(#spawned == 1 and spawned[1].cmd == "omarchy-agent --cli --pick", "console is seeded with the default terminal agent")
+assert(#spawned == 1, "an empty console is seeded")
+local function seed()
+  return io.popen(spawned[1].cmd):read("*l")
+end
+assert(seed():match("^omarchy%-launch%-terminal"), "the console starts a terminal unless told otherwise")
+os.execute("omarchy-default-qconsole agent")
+assert(seed() == "omarchy-agent --cli --pick", "the console starts the default agent once picked")
 assert(spawned[1].rules.workspace == "special:qconsole silent",
   "the seed is pinned to the console rather than trusting the spawn to inherit it")
 
