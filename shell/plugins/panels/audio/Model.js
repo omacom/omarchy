@@ -74,6 +74,90 @@ function parseSinkAvailability(raw) {
   return next
 }
 
+function parseSourcePorts(raw) {
+  var next = {}
+  var lines = String(raw || "").split("\n")
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i].trim()
+    if (!line) continue
+    var parts = line.split("\t")
+    if (parts.length < 5) continue
+    var sourceName = parts[0]
+    if (!sourceName || !parts[1]) continue
+    if (!next[sourceName]) next[sourceName] = []
+    next[sourceName].push({
+      name: parts[1],
+      label: parts[2] || parts[1],
+      available: parts[3] !== "0",
+      active: parts[4] === "1"
+    })
+  }
+  return next
+}
+
+function withActiveSourcePort(sourcePorts, sourceName, portName) {
+  var targetSource = String(sourceName || "")
+  var targetPort = String(portName || "")
+  if (!sourcePorts || !targetSource || !targetPort || !sourcePorts[targetSource]) return sourcePorts
+  var next = {}
+  for (var key in sourcePorts) {
+    if (!Object.prototype.hasOwnProperty.call(sourcePorts, key)) continue
+    if (key !== targetSource) {
+      next[key] = sourcePorts[key]
+      continue
+    }
+    var ports = sourcePorts[key]
+    var updated = []
+    for (var i = 0; i < ports.length; i++) {
+      var p = ports[i]
+      updated.push({
+        name: p.name,
+        label: p.label,
+        available: p.available,
+        active: p.name === targetPort
+      })
+    }
+    next[key] = updated
+  }
+  return next
+}
+
+function sourceRowSnapshot(list, sourcePorts) {
+  var values = list && list.length ? list : []
+  var rows = []
+  for (var i = 0; i < values.length; i++) {
+    var base = nodeRow(values[i])
+    if (!base) continue
+    var ports = sourcePorts && sourcePorts[base.name]
+    if (ports && ports.length > 1) {
+      var visible = []
+      for (var j = 0; j < ports.length; j++) {
+        if (ports[j].available || ports[j].active) visible.push(ports[j])
+      }
+      if (visible.length > 0) {
+        for (var k = 0; k < visible.length; k++) {
+          rows.push({
+            id: base.id,
+            name: base.name,
+            portName: visible[k].name,
+            portLabel: visible[k].label,
+            portActive: visible[k].active
+          })
+        }
+        continue
+      }
+    }
+    rows.push({
+      id: base.id,
+      name: base.name,
+      portName: "",
+      portLabel: "",
+      portActive: false
+    })
+  }
+  return rows
+}
+
 function friendlyDeviceLabel(text) {
   var label = String(text || "").trim()
   label = label.replace(/^sof-soundwire\s+/i, "")
@@ -102,6 +186,11 @@ function sinkLabel(node, port, tr) {
   var label = nodeLabel(node, tr)
   if (port && port.label && label.toLowerCase().indexOf(port.label.toLowerCase()) === -1) return label + " · " + port.label
   return label
+}
+
+function sourceLabel(node, row, tr) {
+  if (row && row.portLabel) return friendlyDeviceLabel(row.portLabel)
+  return nodeLabel(node, tr)
 }
 
 function isHeadphones(node, port) {
@@ -328,18 +417,28 @@ function isActiveSink(activeSink, node, selectedSinkName) {
   return target !== "" && String(node.name || "") === target
 }
 
+function isActiveSource(defaultSource, node, row) {
+  if (!defaultSource || !node || defaultSource.id !== node.id) return false
+  if (row && row.portName) return !!row.portActive
+  return true
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     isPlaybackStream: isPlaybackStream,
     isAudioSource: isAudioSource,
     nodeRow: nodeRow,
     rowSnapshot: rowSnapshot,
+    sourceRowSnapshot: sourceRowSnapshot,
     outputVolumeName: outputVolumeName,
     parseSinkAvailability: parseSinkAvailability,
+    parseSourcePorts: parseSourcePorts,
+    withActiveSourcePort: withActiveSourcePort,
     friendlyDeviceLabel: friendlyDeviceLabel,
     nodeProps: nodeProps,
     nodeLabel: nodeLabel,
     sinkLabel: sinkLabel,
+    sourceLabel: sourceLabel,
     isHeadphones: isHeadphones,
     headphonesGlyph: headphonesGlyph,
     sinkGlyph: sinkGlyph,
@@ -361,6 +460,7 @@ if (typeof module !== "undefined") {
     hardwareSink: hardwareSink,
     findSinkByName: findSinkByName,
     resolveVolumeSink: resolveVolumeSink,
-    isActiveSink: isActiveSink
+    isActiveSink: isActiveSink,
+    isActiveSource: isActiveSource
   }
 }
