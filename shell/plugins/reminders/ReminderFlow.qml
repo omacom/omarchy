@@ -75,7 +75,7 @@ Item {
       }
 
       if (!nextMinutes) {
-        Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-notification-send", I18n.t("reminders.invalidTitle"), I18n.t("reminders.invalidBody")])
+        Util.notify(I18n.t("reminders.invalidTitle"), I18n.t("reminders.invalidBody"))
         return
       }
 
@@ -110,11 +110,13 @@ Item {
 
     BorderSurface {
       id: card
+      shadowSection: "menu"
       width: root.cardWidth
       height: root.cardHeight
       radius: root.cornerRadius
       anchors.centerIn: parent
       color: root.background
+      fillGradient: Commons.Color.menu.backgroundGradient
       borderSpec: root.borderSpec
       padding: root.contentMargin
 

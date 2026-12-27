@@ -373,6 +373,26 @@ env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" p
 wrap_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 ! grep -q '^sleep_s0ix'$'\t' <<<"$wrap_out" || fail "wrapped S0ix counter is suppressed" "$wrap_out"
 
+# On sleeps longer than 2^32 us (~71.6m), Intel's 32-bit last_hw_sleep counter
+# wraps modulo 2^32 (e.g. 3.76e9 us out of 29.55e9 us = bogus 13%). When the
+# valid 64-bit cpuidle LPI counter proves deep idle exceeded 2^32 us, fall back
+# to LPI instead of reporting the wrapped remainder.
+wrap32_dir=$(mktemp -d)
+mkdir -p "$wrap32_dir/sleep-run" "$wrap32_dir/sleep-state"
+printf '1000.00 0.00\n' >"$hwdb_dir/uptime"
+printf '100000000\n' >"$hwdb_dir/cpuidle/low_power_idle_system_residency_us"
+printf '4800000\n' >"$hwdb_dir/power/BAT1/charge_now"
+env "${sleep_env[@]}" OMARCHY_SLEEP_RUN_DIR="$wrap32_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$wrap32_dir/sleep-state" \
+  "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '30549.00 0.00\n' >"$hwdb_dir/uptime"
+printf '4680000\n' >"$hwdb_dir/power/BAT1/charge_now"
+printf '3759352432\n' >"$hwdb_dir/suspend_stats/last_hw_sleep"
+printf '29629000000\n' >"$hwdb_dir/cpuidle/low_power_idle_system_residency_us"
+env "${sleep_env[@]}" OMARCHY_SLEEP_RUN_DIR="$wrap32_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$wrap32_dir/sleep-state" \
+  "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+grep -Fx $'s0ix_pct\t100' "$wrap32_dir/sleep-run/last-sleep" >/dev/null || fail "32-bit wrapped last_hw_sleep on >71.6m sleep falls back to 64-bit LPI" "$(cat "$wrap32_dir/sleep-run/last-sleep")"
+rm -rf "$wrap32_dir"
+
 # AC-plugged sleep is not reported as battery drain when no qualifying battery
 # sleep exists in history.
 ac_only_dir=$(mktemp -d)

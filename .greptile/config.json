@@ -145,7 +145,7 @@
     },
     {
       "id": "tests-prove-real-behavior",
-      "rule": "Tests must exercise real code paths and fail without the fix. Flag tests that only grep source text for newly added lines, assert a stub's own hardcoded behavior, add brittle full-output snapshots, or mask failures with || true or silent skips. In tests with background processes or parallel shards, flag shared-file TOCTOU races (read-only mocks mutating state files, check-then-write without atomic rename or locking) and tight wall-clock waits.",
+      "rule": "Tests must exercise real code paths and fail without the fix. Flag tests that only grep source text for newly added lines, assert a stub's own hardcoded behavior, add brittle full-output snapshots, hardcode translated strings from default/i18n/ instead of reading the catalog, or mask failures with || true or silent skips. In tests with background processes or parallel shards, flag shared-file TOCTOU races (read-only mocks mutating state files, check-then-write without atomic rename or locking) and tight wall-clock waits.",
       "scope": [
         "test/**"
       ],
