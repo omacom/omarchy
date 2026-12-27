@@ -1,10 +1,18 @@
 #!/bin/bash
 
 # omarchy:summary=Remove all web apps installed via omarchy-webapp-install.
+# omarchy:args=[--keep-listed <file>] [app-dir]
 
 set -e
 
 [[ ${1:-} == -h || ${1:-} == --help ]] && exec omarchy webapp remove all --help
+
+# A file of app names to leave alone, one per line. It may not exist.
+keep_list=""
+if [[ ${1:-} == "--keep-listed" ]]; then
+  keep_list=${2:?--keep-listed needs a file}
+  shift 2
+fi
 
 APP_DIR="${1:-$HOME/.local/share/applications}"
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
@@ -15,6 +23,7 @@ echo "Scanning for web apps in $APP_DIR..."
 webapp_desktop_files=()
 while IFS= read -r -d '' file; do
   if grep -q "Exec=omarchy-launch-webapp\|Exec=omarchy-webapp-handler" "$file" 2>/dev/null; then
+    [[ -f $keep_list ]] && grep -qxF -- "$(basename "$file" .desktop)" "$keep_list" && continue
     webapp_desktop_files+=("$file")
   fi
 done < <(find "$APP_DIR" -maxdepth 1 -name "*.desktop" -print0 2>/dev/null)
