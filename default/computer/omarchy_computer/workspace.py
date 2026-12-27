@@ -19,7 +19,7 @@ from .errors import ComputerError, Usage
 
 NAME = hypr.AGENT_WORKSPACE.removeprefix("special:")
 INTERPRETERS = {"python", "python3", "bash", "sh", "zsh", "fish", "node", "perl", "ruby", "lua"}
-CHROMIUM = {"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave", "brave-browser"}
+CHROMIUM = {"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave", "brave-browser", "brave-origin"}
 # As in cmd/omarchy-computer/chromium.go.
 BROWSERS = {"chromium.desktop": "chromium", "google-chrome.desktop": "google-chrome-stable", "brave-browser.desktop": "brave",
             "brave-origin.desktop": "brave-origin", "microsoft-edge.desktop": "microsoft-edge-stable"}

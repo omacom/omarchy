@@ -1283,6 +1283,8 @@ line = workspace.command_line(["chromium", "https://example.com"], True)
 assert line[0] == "chromium" and "--disable-backgrounding-occluded-windows" in line and line[-1] == "https://example.com", line
 assert any(a.startswith("--user-data-dir=") for a in line)
 assert workspace.command_line(["chromium", "x"], False) == ["chromium", "x"]
+brave_line = workspace.command_line(["brave-origin", "https://example.com"], True)
+assert brave_line[0] == "brave-origin" and any(a.startswith("--user-data-dir=") for a in brave_line), brave_line
 assert workspace.shown_on([{"name": "eDP-1", "specialWorkspace": {"name": "special:agent"}}]) == "eDP-1"
 assert workspace.shown_on([{"name": "eDP-1", "specialWorkspace": {"name": ""}}]) is None
 
@@ -2283,6 +2285,13 @@ Type=Application
 Name=Web app with custom flags
 Exec=omarchy-launch-webapp https://example.com --incognito
 DESKTOP
+cat >"$TMP_ROOT/data/applications/BraveOrigin.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Brave Origin
+Exec=brave-origin %U
+Categories=Network;WebBrowser;
+DESKTOP
 cat >"$TMP_ROOT/data/applications/Editor.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
@@ -2290,7 +2299,11 @@ Name=Editor
 Exec=nvim %F
 Terminal=true
 DESKTOP
-XDG_DATA_HOME="$TMP_ROOT/data" PYTHONPATH="$ROOT/default/computer" /usr/bin/python3 - <<'PY'
+# GLib refuses an entry whose program is not installed, so the browser is a stub.
+mkdir -p "$TMP_ROOT/browser-bin"
+printf '#!/bin/sh\n' >"$TMP_ROOT/browser-bin/brave-origin"
+chmod +x "$TMP_ROOT/browser-bin/brave-origin"
+PATH="$TMP_ROOT/browser-bin:$PATH" XDG_DATA_HOME="$TMP_ROOT/data" PYTHONPATH="$ROOT/default/computer" /usr/bin/python3 - <<'PY'
 from unittest.mock import patch
 from omarchy_computer import workspace
 from omarchy_computer.errors import ComputerError
@@ -2302,6 +2315,7 @@ with patch.object(workspace, "_browser", return_value="chromium"):
     raise AssertionError("an unsupported desktop command must not silently drop its flags")
   except ComputerError as error:
     assert "Ask to use the person's screen" in str(error), error
+assert workspace.desktop_command("BraveOrigin.desktop", True) == ["brave-origin"]
 assert workspace.desktop_command("Editor.desktop", True) == ["omarchy-launch-tui", "--app-id=Editor", "nvim"]
 PY
 pass "private desktop launches preserve web-app URL escapes and wrap terminal applications"
