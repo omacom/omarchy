@@ -25,7 +25,8 @@ usage() {
 (($# >= 2)) || usage
 action=$1 name=$2
 shift 2
-[[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "Invalid group name: $name" >&2; exit 2; }
+# A bracket range follows the locale's collation, not ASCII; compare in C.
+(LC_ALL=C; [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]) || { echo "Invalid group name: $name" >&2; exit 2; }
 
 mapfile -t backends < <(omarchy-boot-backend --managed)
 # Before any boot loader tooling is installed (the installer writes hardware
