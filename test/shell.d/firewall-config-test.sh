@@ -158,20 +158,22 @@ pass "already-enabled firewall preserves existing SSH policy on live upgrade"
 
 # A pre-existing inbound TCP port 22 rule (e.g. subnet-restricted IPv4/IPv6 or
 # VPN-interface rule configured before UFW is enabled) must not be broadened.
-for rules_file in user.rules user6.rules; do
+while read -r rules_file rule; do
   reset_ufw_state no
-  if [[ $rules_file == "user.rules" ]]; then
-    printf '### tuple ### allow tcp 22 0.0.0.0/0 any 192.168.1.0/24 in\n' >"$TEST_UFW_DIR/$rules_file"
-  else
-    printf '### tuple ### allow tcp 22 ::/0 any fd00::/8 in_tailscale0\n' >"$TEST_UFW_DIR/$rules_file"
-  fi
+  printf '### tuple ### %s\n' "$rule" >"$TEST_UFW_DIR/$rules_file"
   run_config TEST_IN_CHROOT=yes TEST_SSHD_SERVICE_ENABLED=yes ||
     fail "firewall setup with pre-existing $rules_file SSH rule succeeds"
   if grep -qE '^ufw (allow|limit) (ssh|22)' "$TEST_LOG"; then
     fail "pre-existing inbound SSH rule in $rules_file must not be broadened" "$(cat "$TEST_LOG")"
   fi
-  pass "pre-existing inbound SSH rule in $rules_file is preserved"
-done
+  pass "preserved $rules_file rule $rule"
+done <<'RULES'
+user.rules allow tcp 22 0.0.0.0/0 any 192.168.1.0/24 in
+user6.rules allow tcp 22 ::/0 any fd00::/8 in_tailscale0
+user.rules allow tcp 20:25,80 0.0.0.0/0 any 192.168.1.0/24 in
+user.rules allow tcp 22 0.0.0.0/0 any 0.0.0.0/0 SSH - in_tailscale0 comment=76706e
+user.rules allow any any 0.0.0.0/0 any 0.0.0.0/0 in_tailscale0
+RULES
 
 # Unrelated port 2222 or outbound port 22 rules must not suppress opening SSH.
 reset_ufw_state no
@@ -179,6 +181,8 @@ cat >"$TEST_UFW_DIR/user.rules" <<'RULES'
 ### tuple ### allow tcp 2222 0.0.0.0/0 any 0.0.0.0/0 in
 ### tuple ### allow tcp 22 0.0.0.0/0 any 0.0.0.0/0 out
 ### tuple ### allow udp 22 0.0.0.0/0 any 0.0.0.0/0 in
+### tuple ### route:allow tcp 22 0.0.0.0/0 any 0.0.0.0/0 in
+### tuple ### allow tcp 23:25 0.0.0.0/0 any 0.0.0.0/0 in
 RULES
 run_config TEST_IN_CHROOT=yes TEST_SSHD_SERVICE_ENABLED=yes ||
   fail "firewall setup with unrelated rules succeeds"

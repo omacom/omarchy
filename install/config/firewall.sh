@@ -65,9 +65,25 @@ fi
 # systemd exits 0 with empty stdout for online-only verbs inside a chroot.
 # Kept outside the stamp guard so pre-baked images that later enable sshd still
 # allow SSH, and before ENABLED=yes so chroot installs stay offline.
-has_inbound_ssh_rule() {
-  grep -qE '^### tuple ### [^[:space:]]+ (tcp|any) ([^[:space:]]*,)?22(/tcp)?(,[^[:space:]]*)? [^[:space:]]+ [^[:space:]]+ [^[:space:]]+ ([^[:space:]]+ )?in(_[^[:space:]]+)?([[:space:]]|$)' \
-    /etc/ufw/user.rules /etc/ufw/user6.rules 2>/dev/null
+ssh_rule_missing() {
+  local file
+  for file in /etc/ufw/user{,6}.rules; do
+    [[ -f $file ]] || continue
+    # UFW puts the direction after optional application names and before any comment.
+    awk '
+      /^### tuple ### / && $4 !~ /^route:/ && ($5 == "tcp" || $5 == "any") {
+        sub(/ comment=.*/, "")
+        if ($NF ~ /^out(_|$)/) next
+        if ($6 == "any") exit 1
+
+        split($6, ports, ",")
+        for (i in ports) {
+          if (ports[i] == 22) exit 1
+          if (split(ports[i], range, ":") == 2 && range[1] <= 22 && range[2] >= 22) exit 1
+        }
+      }
+    ' "$file" || return 1
+  done
 }
 
 sshd_will_run() {
@@ -78,7 +94,7 @@ sshd_will_run() {
 }
 
 if ! grep -qE '^ENABLED=yes([[:space:]]|$)' /etc/ufw/ufw.conf 2>/dev/null &&
-  ! has_inbound_ssh_rule &&
+  ssh_rule_missing &&
   sshd_will_run; then
   ufw limit 22/tcp comment 'allow-sshd'
 fi
