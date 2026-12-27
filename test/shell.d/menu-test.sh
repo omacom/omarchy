@@ -421,6 +421,11 @@ assert(!pathResults('install missing').length, 'menu search rejects terms found 
   assert(!ids(latvian, 'instal').some(id => id.startsWith('remove.')), 'Latvian instal lists no Remove row')
   const latvianRemoveQuery = `${latvianCatalog.remove.label} ${latvianCatalog['remove.preinstalls'].label.split(' ')[1]}`.toLowerCase()
   assert(ids(latvian, latvianRemoveQuery).includes('remove.preinstalls'), 'Latvian remove search finds Preinstalls')
+  // Swedish: "bot" is one letter short of "bort" (Remove); an install
+  // search for a bot lists no removal.
+  const swedishCatalog = JSON.parse(fs.readFileSync(path.join(root, 'default/i18n/sv/menu.json'), 'utf8'))
+  const swedish = menu.mergeMenuSources(menu.applyTranslations(defaultItems, swedishCatalog), [])
+  assert(!ids(swedish, 'install grok bot').some(id => id.startsWith('remove.')), 'Swedish install grok bot lists no Remove row')
   const bt = ids(ranked, 'bt')
   assert(bt.indexOf('setup.hardware.bluetooth') < bt.indexOf('system.firmware'), 'bt prefers Bluetooth to letters scattered through a shallower Reboot to BIOS')
   for (const query of ['rbt', 'rebot', 'reboto', 'rebooot'])

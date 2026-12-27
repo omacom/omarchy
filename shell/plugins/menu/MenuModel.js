@@ -483,7 +483,7 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
     else if (looseMatch) {
       var loose = looseMatch(terms[i], terms.length > 1)
       place = loose && loose.place
-      if (place) looseNames[terms[i]] = loose.name || ""
+      if (place) looseNames[terms[i]] = loose
     }
 
     if (!place) return false
@@ -514,10 +514,18 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
     // spelling that only reaches Remove through a longer word does not:
     // "install" spells the tail of "uninstall", and an install search must
     // never surface a removal. The abbreviation starts where the name does.
+    var removeOwnText = nameSearchText(removeMenu)
     var namesRemove = terms.some(function(term) {
-      var spelled = String(looseNames[term] || "").toLowerCase()
+      var loose = looseNames[term] || {}
+      var spelled = String(loose.name || "").toLowerCase()
+      // A loose spelling names Remove only through Remove's own name, and
+      // only as a real abbreviation or slip: Swedish "bot" is one letter
+      // short of "bort" (Remove), and an install search for a bot must not
+      // surface a removal. A near-complete spelling typed literally still
+      // counts through the prefix check.
+      var abbreviation = spelled.length - term.length >= 2 || term.length >= 4
       return termPrefixesWord(singular(term), removeText)
-        || (spelled.charAt(0) === term.charAt(0) && termPrefixesWord(spelled, padded(removeText)))
+        || (abbreviation && spelled.charAt(0) === term.charAt(0) && termPrefixesWord(spelled, padded(removeOwnText)))
     })
     if (entry.parent !== "remove" && !namesRemove) return false
     // Rows right under Remove are exempt above, but the same tail-spelling
@@ -541,7 +549,7 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
       // the tail of another (Latvian "instal" in "instalētie" and in
       // preinstalls), is a tail-spelling.
       if (termInSearchWords(term, text.nameWords)) return false
-      var spelled = String(looseNames[term] || "").toLowerCase()
+      var spelled = String((looseNames[term] || {}).name || "").toLowerCase()
       if (spelled.length > term.length && spelled.indexOf(term) > 0) return true
       return text.nameWords.split(" ").some(function(word) {
         return word.length > term.length && word.indexOf(term) > 0
@@ -763,7 +771,7 @@ function searchRows(items, itemOrder, whenResults, checkedResults, disabledResul
     spelled.names[term] = spelling.name
     spelled.gap += spelling.gap
     spelled.slip = spelled.slip || spelling.slip
-    return { place: place, name: spelling.name }
+    return { place: place, name: spelling.name, slip: spelling.slip }
   } : null
 
   for (var i = 0; i < itemOrder.length; i++) {

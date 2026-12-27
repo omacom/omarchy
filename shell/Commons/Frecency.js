@@ -4,6 +4,9 @@
 var HALF_LIFE_SECONDS = 7 * 24 * 60 * 60
 var MAX_ENTRIES = 500
 var MIN_SCORE = 0.01
+var MAX_KEY_LENGTH = 256
+var MAX_SCORE = 1000000
+var MAX_PENDING = 100
 
 function emptyState() {
   return { version: 1, entries: Object.create(null) }
@@ -26,16 +29,18 @@ function parseState(text) {
   var keys = Object.keys(source)
   for (var i = 0; i < keys.length; i++) {
     var key = keys[i]
-    if (!key) continue
+    if (!key || key.length > MAX_KEY_LENGTH) continue
     var item = source[key]
     if (!item || typeof item !== "object" || Array.isArray(item)) continue
     var score = item.score
     var lastUsed = item.lastUsed
     if (typeof score !== "number" || !isFinite(score) || score <= 0) continue
     if (typeof lastUsed !== "number" || !isFinite(lastUsed) || lastUsed < 0) continue
-    entries[key] = { score: score, lastUsed: lastUsed }
+    entries[key] = { score: Math.min(score, MAX_SCORE), lastUsed: Math.min(lastUsed, Math.floor(Date.now() / 1000)) }
   }
-  return { version: 1, entries: entries }
+  var loaded = { version: 1, entries: entries }
+  if (Object.keys(entries).length > MAX_ENTRIES) loaded = recordUse(loaded, "", Math.floor(Date.now() / 1000))
+  return loaded
 }
 
 function serializeState(state) {
@@ -60,6 +65,7 @@ function recordUse(state, key, nowSeconds) {
   var now = typeof nowSeconds === "number" && isFinite(nowSeconds) ? nowSeconds : Math.floor(Date.now() / 1000)
   var source = (state && state.entries && typeof state.entries === "object") ? state.entries : {}
   var k = String(key || "")
+  if (k.length > MAX_KEY_LENGTH) k = ""
 
   var rows = []
   var existingKeys = Object.keys(source)
@@ -124,11 +130,12 @@ function storeMarkReady(store) {
 function storeRecord(store, key, nowSeconds) {
   var s = store || emptyStore()
   var k = String(key || "").trim()
-  if (!k) return s
+  if (!k || k.length > MAX_KEY_LENGTH) return s
   var now = typeof nowSeconds === "number" && isFinite(nowSeconds) ? nowSeconds : Math.floor(Date.now() / 1000)
   var nextState = recordUse(s.state, k, now)
   if (!s.loaded) {
     var nextPending = Array.isArray(s.pending) ? s.pending.concat([{ key: k, now: now }]) : [{ key: k, now: now }]
+    if (nextPending.length > MAX_PENDING) nextPending = nextPending.slice(nextPending.length - MAX_PENDING)
     return makeStore(s.ready, false, s.dirty, nextState, nextPending)
   }
   return makeStore(s.ready, true, true, nextState, [])

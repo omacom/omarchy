@@ -219,7 +219,7 @@ Item {
   function launch(desktopId, name) {
     var id = String(desktopId || "")
     if (!id) return
-    root.recordUsage("app:" + id)
+    if (DesktopEntries.byId(id)) root.recordUsage("app:" + id)
     // An entry that installs something, such as Google Services, shows its own
     // progress and opens no window to wait for.
     var entry = DesktopEntries.byId(id)
