@@ -222,3 +222,81 @@ OMARCHY_PATH="$tmpdir/apply" bash -euo pipefail -c "add_1password_extension() { 
 $dispatch" _ 1password
 [[ $(cat "$tmpdir/apply.log" 2>/dev/null) == "env" ]] || fail "1password install runs the finish helper"
 pass "1password install runs the finish helper"
+
+# A pacman.conf whose HookDir drops /etc/pacman.d/hooks must be reported, or
+# upgrades silently skip the repair hook.
+cat >"$tmpdir/bin/pacman-conf" <<'SH'
+#!/bin/bash
+[[ ${1:-} == HookDir ]] || exit 0
+cat "$OMARCHY_TEST_HOOKDIRS"
+SH
+chmod +x "$tmpdir/bin/pacman-conf"
+
+run_helper_capture() {
+  PATH="$tmpdir/bin:/usr/bin:/bin" \
+    OMARCHY_SUDO="$tmpdir/bin/sudo" \
+    OMARCHY_TEST_SUDO_LOG="$sudo_log" \
+    OMARCHY_TEST_GROUPS="$groups_log" \
+    OMARCHY_TEST_CHGRP="$chgrp_log" \
+    OMARCHY_TEST_CHMOD="$chmod_log" \
+    OMARCHY_TEST_HOOKDIRS="$tmpdir/hookdirs" \
+    bash "$helper" "$@" 2>"$tmpdir/helper.err" >/dev/null
+}
+
+printf '/usr/share/libalpm/hooks/\n' >"$tmpdir/hookdirs"
+run_helper_capture || fail "an excluded HookDir does not fail the repair"
+grep -Fq "HookDir excludes /etc/pacman.d/hooks" "$tmpdir/helper.err" ||
+  fail "finish-install should report a HookDir that excludes /etc/pacman.d/hooks" "$(<"$tmpdir/helper.err")"
+pass "finish-install reports a HookDir that excludes its hook directory"
+
+printf '/etc/pacman.d/hooks/\n/usr/share/libalpm/hooks/\n' >"$tmpdir/hookdirs"
+run_helper_capture || fail "a listed HookDir does not fail the repair"
+grep -Fq "HookDir excludes" "$tmpdir/helper.err" &&
+  fail "finish-install should not report a HookDir that lists /etc/pacman.d/hooks" "$(<"$tmpdir/helper.err")"
+pass "finish-install stays quiet when the HookDir lists its hook directory"
+
+# `omarchy pkg add 1password` finishes the install too: the package never runs
+# its vendor after-install steps (#11830).
+pkgbin=$tmpdir/pkgadd-bin
+mkdir -p "$pkgbin" "$tmpdir/pkgadd-state"
+
+cat >"$pkgbin/pacman" <<'SH'
+#!/bin/bash
+if [[ $1 == -Q ]]; then
+  [[ -f $TEST_STATE/$3 ]] && exit 0
+  exit 1
+fi
+if [[ $1 == -S ]]; then
+  for arg in "$@"; do
+    case $arg in -*) continue ;; esac
+    : >"$TEST_STATE/$arg"
+  done
+fi
+exit 0
+SH
+
+cat >"$pkgbin/sudo" <<'SH'
+#!/bin/bash
+[[ $1 == pacman ]] || exit 0
+exec "$@"
+SH
+
+cat >"$pkgbin/omarchy-1password-finish-install" <<'SH'
+#!/bin/bash
+printf 'finish\n' >>"$TEST_STATE/finish-runs"
+SH
+chmod +x "$pkgbin/pacman" "$pkgbin/sudo" "$pkgbin/omarchy-1password-finish-install"
+
+PATH="$pkgbin:$ROOT/bin:/usr/bin:/bin" TEST_STATE="$tmpdir/pkgadd-state" \
+  "$BASH" "$ROOT/bin/omarchy-pkg-add" 1password ||
+  fail "pkg add 1password succeeds with the finish step"
+[[ -f $tmpdir/pkgadd-state/finish-runs ]] ||
+  fail "pkg add 1password runs the finish helper"
+
+PATH="$pkgbin:$ROOT/bin:/usr/bin:/bin" TEST_STATE="$tmpdir/pkgadd-state" \
+  "$BASH" "$ROOT/bin/omarchy-pkg-add" jq ||
+  fail "pkg add of another package succeeds"
+[[ $(<"$tmpdir/pkgadd-state/finish-runs") == finish ]] ||
+  fail "pkg add runs the finish helper only for 1password" "$(<"$tmpdir/pkgadd-state/finish-runs")"
+pass "pkg add finishes a 1password install"
+
