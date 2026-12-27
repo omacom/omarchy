@@ -3,47 +3,37 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/agent-usage-helpers.sh"
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+agent_sandbox
 
-HOME="$work/home" OMARCHY_PATH="$ROOT" python3 - "$ROOT/bin/omarchy-agent-usage-deepseek" "$work" <<'PY'
-import importlib.machinery
-import importlib.util
-from pathlib import Path
-import sys
+python3 - <<'PY'
+from agent_usage_fixtures import *
 
-script_path = Path(sys.argv[1])
-work = Path(sys.argv[2])
-
-loader = importlib.machinery.SourceFileLoader("deepseek_mod", str(script_path))
-spec = importlib.util.spec_from_loader("deepseek_mod", loader)
-mod = importlib.util.module_from_spec(spec)
-loader.exec_module(mod)
-
-# 1. Malformed top-level line without ':' must not raise IndexError, empty
-#    top-level entry must not shadow refs:, and tab-prefixed comments strip cleanly.
-creds = work / ".credentials.yaml"
-creds.write_text(
+mod = load_collector("deepseek")
+dsh = home() / ".dsh"
+dsh.mkdir()
+(dsh / ".credentials.yaml").write_text(
   "DEEPSEEK_API_KEY\n"
   "DEEPSEEK_API_KEY: # empty top-level\n"
   "refs:\n"
-  "  DEEPSEEK_API_KEY: sk-from-refs\t# trailing tab comment\n",
-  encoding="utf-8",
+  "  DEEPSEEK_API_KEY: '  '\n"
+  "  DEEPSEEK_API_KEY: sk-from-refs\t# trailing tab comment\n"
 )
-got = mod.read_dsh_credentials_key(creds)
-assert got == "sk-from-refs", f"expected sk-from-refs, got {got!r}"
+expect("DeepSeek skips malformed and blank YAML entries", mod.api_key(), "sk-from-refs")
 
-# 2. Empty DEEPSEEK_API_KEY= in .env must not shadow a later non-empty assignment.
-dotenv = work / ".env"
-dotenv.write_text(
-  "# comment\n"
+(dsh / ".credentials.yaml").unlink()
+(dsh / ".env").write_text(
   "DEEPSEEK_API_KEY=\n"
-  "export DEEPSEEK_API_KEY=sk-from-dotenv\t# inline comment\n",
-  encoding="utf-8",
+  "export DEEPSEEK_API_KEY=sk-from-dotenv\t# inline comment\n"
 )
-got_env = mod.read_dotenv_key(dotenv)
-assert got_env == "sk-from-dotenv", f"expected sk-from-dotenv, got {got_env!r}"
-PY
+expect("DeepSeek skips empty dotenv assignments", mod.api_key(), "sk-from-dotenv")
 
-pass "omarchy-agent-usage-deepseek handles colonless YAML lines, empty entries, and tab comments"
+(dsh / ".env").write_text("DEEPSEEK_API_KEY=old\nDEEPSEEK_API_KEY=new\nDEEPSEEK_API_KEY='  '\n")
+expect("DeepSeek uses the last nonblank dotenv key", mod.api_key(), "new")
+
+os.environ["DEEPSEEK_API_BASE_URL"] = " "
+with FakeHttp() as http:
+  run_main(mod, "--force")
+expect("A blank override uses the DeepSeek balance endpoint", [r["url"] for r in http.requests], ["https://api.deepseek.com/user/balance"])
+PY

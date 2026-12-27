@@ -166,7 +166,7 @@ def unquote(value: str) -> str:
     return ""
   if value[:1] in ("'", '"'):
     end = value.find(value[0], 1)
-    return value[1:end] if end > 0 else ""
+    return value[1:end].strip() if end > 0 else ""
   # An unquoted scalar ends where a comment begins.
   return re.split(r"\s+#", value, maxsplit=1)[0].strip()
 
@@ -186,20 +186,14 @@ def read_dsh_credentials_key(path: Path) -> str:
   for line in text.splitlines():
     if not line.strip() or line.lstrip().startswith("#"):
       continue
+    name, sep, value = line.partition(":")
+    name = name.strip()
     if not line[0].isspace():
-      name, sep, value = line.partition(":")
-      section = name.strip()
-      if sep and section == "DEEPSEEK_API_KEY":
-        key = unquote(value)
-        if key:
-          return key
+      section = name if sep else ""
+    elif section != "refs":
       continue
-    if section == "refs":
-      name, sep, value = line.strip().partition(":")
-      if sep and name.strip() == "DEEPSEEK_API_KEY":
-        key = unquote(value)
-        if key:
-          return key
+    if name == "DEEPSEEK_API_KEY" and (key := unquote(value)):
+      return key
   return ""
 
 
@@ -208,19 +202,11 @@ def read_dotenv_key(path: Path) -> str:
     text = path.read_text(encoding="utf-8")
   except (OSError, UnicodeDecodeError):
     return ""
-  found = ""
-  for line in text.splitlines():
-    line = line.strip()
-    if not line or line.startswith("#"):
-      continue
-    if line.startswith("export "):
-      line = line[len("export "):].strip()
-    name, sep, value = line.partition("=")
-    if sep and name.strip() == "DEEPSEEK_API_KEY":
-      key = unquote(value)
-      if key:
-        found = key
-  return found
+  for line in reversed(text.splitlines()):
+    name, _, value = line.strip().removeprefix("export ").partition("=")
+    if name.strip() == "DEEPSEEK_API_KEY" and (key := unquote(value)):
+      return key
+  return ""
 
 
 def api_key() -> str:
