@@ -203,7 +203,7 @@ context.modules = [
       }}
       source.props = {{
         node.name = "{AEC_SOURCE_NAME}"
-        node.description = "Omarchy Voice AEC Mic"
+        node.description = "Omavoice AEC Mic"
         media.class = Audio/Source
       }}
       sink.props = {{
@@ -307,7 +307,7 @@ def _is_duckable_stream(stream: dict) -> bool:
   if not app:
     return False
   low_app = app.lower()
-  if any(tok in low_app for tok in ("omarchy voice", "pw-play", "paplay")):
+  if any(tok in low_app for tok in ("omavoice", "pw-play", "paplay")):
     return False
   if node.startswith(("omarchy_speaker_tuning", "omarchy_voice_")):
     return False
@@ -510,18 +510,18 @@ class AudioCapture:
     cmd.append("-")
 
     frame_bytes = self.frame_samples * 2
-    self._proc = subprocess.Popen(
+    self._proc = proc = subprocess.Popen(
       cmd,
       stdout=subprocess.PIPE,
       stderr=subprocess.DEVNULL,
       bufsize=frame_bytes,
     )
-    assert self._proc.stdout is not None
+    assert proc.stdout is not None
     try:
       while not self._stop.is_set():
         buf = bytearray()
         while len(buf) < frame_bytes and not self._stop.is_set():
-          chunk = self._proc.stdout.read(frame_bytes - len(buf))
+          chunk = proc.stdout.read(frame_bytes - len(buf))
           if not chunk:
             return
           buf.extend(chunk)
@@ -606,7 +606,7 @@ class AudioPlayer:
       if self._interrupted.is_set():
         return False
       env = os.environ.copy()
-      env["PIPEWIRE_PROPS"] = 'application.name="Omarchy Voice"'
+      env["PIPEWIRE_PROPS"] = 'application.name="Omavoice"'
       proc = subprocess.Popen(
         cmd,
         stdin=subprocess.PIPE,

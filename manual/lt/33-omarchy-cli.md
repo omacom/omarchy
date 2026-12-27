@@ -1,6 +1,6 @@
 # Komanda omarchy
 
-Omarchy paprastai valdoma sparčiaisiais klavišais ir Omarchy meniu (`Super + Space`). Tačiau viskas, ką jie daro, yra ir komanda, kurią galite įvesti terminale: `omarchy`, Omarchy CLI (komandinės eilutės sąsaja). Tai ypač praverčia scenarijams, jūsų pačių sparčiesiems klavišams ir kai AI agentas dirba kartu su jumis pritaikant ar konfigūruojant sistemą.
+Omarchy paprastai valdoma sparčiaisiais klavišais ir Omarchy meniu (`Super + Space`). Tačiau viskas, ką jie daro, taip pat yra komanda, kurią galite įvesti terminale: `omarchy` — Omarchy CLI (komandinės eilutės sąsaja). Tai ypač naudinga scenarijams, jūsų paties sparčiesiems klavišams ir kai AI agentas dirba kartu su jumis pritaikydamas ar konfigūruodamas sistemą.
 
 Viską, kas prieinama, galite pamatyti terminale paleidę `omarchy`.
 
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-Ir galite gilintis į kiekvieną grupę:
+Ir galite išsamiau pasinerti į kiekvieną grupę:
 
 ```
 ~ ❯ omarchy capture
@@ -56,13 +56,13 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-Tikroji išvestis taip pat išvardija kiekvienos komandos priimamas parinktis.
+Tikroji išvestis taip pat pateikia kiekvienos komandos priimamas parinktis.
 
 Kiekviena komanda taip pat priima `--help`, nesvarbu, ar klausiate visos grupės (`omarchy capture --help`), ar vienos komandos (`omarchy capture screenshot --help`).
 
 ### Meniu atidarymas iš terminalo
 
-Omarchy meniu taip pat galima valdyti scenarijais, o tai praverčia jūsų pačių sparčiesiems klavišams. `omarchy menu` atidaro jį nuo šaknies, o jūs galite pereiti tiesiai į bet kurią medžio vietą ją įvardydami: `omarchy menu summon appearance.theme` nukelia tiesiai į temų rinkiklį, `omarchy menu toggle system` atidaro sistemos meniu ir vėl jį uždaro, jei jis jau atidarytas, o `omarchy menu close` jį pašalina.
+Omarchy meniu taip pat galima valdyti scenarijais, o tai patogu jūsų paties sparčiesiems klavišams. `omarchy menu` atidaro jį šakniniame lygmenyje, o įvardiję galite pereiti tiesiai į bet kurią medžio vietą: `omarchy menu summon theme` nukelia tiesiai į temų pasirinkimą, `omarchy menu toggle system` atidaro sistemos meniu ir vėl jį uždaro, jei jis jau atidarytas, o `omarchy menu close` jį paslepia.
 
 ### Diagnostika
 
