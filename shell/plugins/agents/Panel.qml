@@ -3329,7 +3329,6 @@ Panel {
           tooltipText: blocked ? String(section.localState.fit_reason || "") || Commons.I18n.t("localModels.notEnoughMemory")
             : stops ? Commons.I18n.t("localModels.stop") : Commons.I18n.t("localModels.start")
           foreground: blocked ? root.dim : root.foreground
-          opacity: blocked ? 0.5 : 1
           fontFamily: root.fontFamily
           hasCursor: root.hasKey("localToggle", section.providerIndex)
           onHovered: function(isHovered) { if (isHovered) root.hoverAt("localToggle", section.providerIndex) }
@@ -3377,7 +3376,6 @@ Panel {
           fontSize: Math.round(Style.font.icon * 0.8)
           tooltipText: section.updating ? Commons.I18n.t("localModels.updating") : root.updateTip(section.localState)
           foreground: section.updating ? root.dim : root.foreground
-          opacity: section.updating ? 0.5 : 1
           fontFamily: root.fontFamily
           hasCursor: root.hasKey("localUpdate", section.providerIndex)
           onHovered: function(isHovered) { if (isHovered) root.hoverAt("localUpdate", section.providerIndex) }
@@ -3437,7 +3435,6 @@ Panel {
       textFormat: Text.PlainText
       text: section.local ? [section.local.host, root.ownModelFacts(section.local)].filter(function(part) { return part !== "" }).join(" · ") : ""
       color: root.dim
-      opacity: section.resting ? 0.6 : 1
       font.family: root.fontFamily
       font.pixelSize: Style.font.caption
       elide: Text.ElideRight

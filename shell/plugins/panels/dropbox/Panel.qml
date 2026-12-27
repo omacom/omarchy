@@ -45,7 +45,7 @@ Panel {
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property color iconColor: dropbox.authenticated && dropbox.active ? foreground : dim
   readonly property string toggleHint: dropbox.active ? Commons.I18n.t("dropbox.pauseSyncing") : Commons.I18n.t("dropbox.resumeSyncing")
-  readonly property color barIconColor: dropbox.authenticated && dropbox.active ? barForeground : Util.dim(barForeground, 1.25)
+  readonly property color barIconColor: dropbox.authenticated && dropbox.active ? barForeground : Util.dim(barForeground, 1.15)
   // Only claim the header cursor when the switch is actually on screen —
   // "header" stays navigable, but an absent CLI leaves nothing to highlight.
   readonly property bool headerHasCursor: cursorActive && focusSection === "header" && dropbox.installed
