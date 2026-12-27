@@ -178,6 +178,115 @@ function o.region()
   return region
 end
 
+local function binding_signature(keys, keycode_map)
+  local parts = {}
+  for raw in (keys .. "+"):gmatch("([^+]*)%+") do
+    local part = raw:match("^%s*(.-)%s*$")
+    if part ~= "" then
+      table.insert(parts, part)
+    end
+  end
+
+  local key = table.remove(parts) or ""
+  if keycode_map then
+    local code = tonumber(key:match("^[Cc][Oo][Dd][Ee]:(%d+)$") or "")
+    if code and keycode_map[code] then
+      key = keycode_map[code]
+    end
+  end
+
+  for index, modifier in ipairs(parts) do
+    parts[index] = modifier:upper()
+  end
+  table.sort(parts)
+  table.insert(parts, key:upper())
+
+  return table.concat(parts, "+")
+end
+
+local function active_keycode_keysyms()
+  local keyboard = require("default.hypr.keyboard")
+  local layout = hl.get_config and hl.get_config("input.kb_layout")
+  local variant = hl.get_config and hl.get_config("input.kb_variant")
+
+  if type(layout) ~= "string" or layout == "" then
+    local selected = keyboard.selected()
+    layout = selected.XKBLAYOUT or "us"
+    variant = selected.XKBVARIANT or ""
+  end
+
+  return keyboard.keycode_keysyms(layout, variant)
+end
+
+-- Chords bound while loading Omarchy's defaults. The first personal o.bind on
+-- the same chord unbinds the default so a new Omarchy default never stacks
+-- under a user's existing binding, while personal binds can still stack.
+local default_bindings = {}
+local default_code_bindings = {}
+local recording_defaults = false
+
+function o.with_default_bindings(fn)
+  local previous = recording_defaults
+  recording_defaults = true
+  local ok, err = pcall(fn)
+  recording_defaults = previous
+  if not ok then
+    error(err, 0)
+  end
+end
+
+local function clear_default_binding(keys)
+  if next(default_bindings) == nil then
+    return nil
+  end
+
+  local exact_sig = binding_signature(keys)
+  local matched = {}
+
+  local function collect(entries)
+    if not entries then
+      return
+    end
+    for default_keys in pairs(entries) do
+      matched[default_keys] = true
+    end
+  end
+
+  collect(default_bindings[exact_sig])
+
+  local keycode_map = active_keycode_keysyms()
+  local resolved_sig = binding_signature(keys, keycode_map)
+  if resolved_sig ~= exact_sig then
+    collect(default_bindings[resolved_sig])
+  end
+  for default_keys in pairs(default_code_bindings) do
+    if binding_signature(default_keys, keycode_map) == resolved_sig then
+      matched[default_keys] = true
+    end
+  end
+
+  if next(matched) == nil then
+    return nil
+  end
+
+  for default_keys in pairs(matched) do
+    local sig = binding_signature(default_keys)
+    local entries = default_bindings[sig]
+    if entries then
+      entries[default_keys] = nil
+      if next(entries) == nil then
+        default_bindings[sig] = nil
+      end
+    end
+    default_code_bindings[default_keys] = nil
+    if hl.unbind then
+      hl.unbind(default_keys)
+    end
+  end
+
+  return matched
+end
+
 function o.bind(keys, description, dispatcher, options)
   local opts = options or {}
 
@@ -191,11 +300,26 @@ function o.bind(keys, description, dispatcher, options)
     dispatcher = hl.dsp.exec_cmd(dispatcher)
   end
 
+  if recording_defaults then
+    local exact_sig = binding_signature(keys)
+    default_bindings[exact_sig] = default_bindings[exact_sig] or {}
+    default_bindings[exact_sig][keys] = true
+
+    if keys:match("[Cc][Oo][Dd][Ee]:%d+%s*$") then
+      default_code_bindings[keys] = true
+    end
+  else
+    clear_default_binding(keys)
+  end
+
   hl.bind(keys, dispatcher, opts)
 end
 
 function o.rebind(keys, description, dispatcher, options)
-  hl.unbind(keys)
+  local unbound = clear_default_binding(keys)
+  if not unbound or not unbound[keys] then
+    hl.unbind(keys)
+  end
   o.bind(keys, description, dispatcher, options)
 end
 
