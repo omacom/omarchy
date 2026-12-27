@@ -30,5 +30,4 @@ fi
 # settings back.
 omarchy-install-camera
 omarchy-install-video-decode
-omarchy-install-apple-chromium-gpu
 omarchy-lifecycle-dispatch post-install chromium

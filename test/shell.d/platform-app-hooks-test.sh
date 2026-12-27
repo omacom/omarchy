@@ -39,8 +39,6 @@ stub_bin=$tmp/bin
 omarchy_path=$tmp/omarchy
 mkdir -p "$stub_bin" "$omarchy_path/config"
 cp "$ROOT/config/chromium-flags.conf" "$omarchy_path/config/"
-# A system-wide Graphite opt-out on the test host must stay out of the Mac fixture.
-sed "s|/etc/chromium-flags.conf|$tmp/chromium-flags.conf|g" "$ROOT/bin/omarchy-install-apple-chromium-gpu" >"$stub_bin/omarchy-install-apple-chromium-gpu"
 for command in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-add-curated omarchy-apply-app-setup omarchy-pkg-drop omarchy-install-gaming-gpu-lib32; do
   printf '#!/bin/bash\nprintf "%%s %%s\\n" "%s" "$*" >>"%s"\n' "$command" "$tmp/calls" >"$stub_bin/$command"
 done
@@ -76,10 +74,6 @@ declare -A flags=(
 )
 for browser in chromium chrome edge brave brave-origin firefox zen ladybird; do
   run apple "$ROOT/bin/omarchy-install-browser" "$browser" || fail "apple: $browser installs" "$(cat "$tmp/output")"
-  if [[ $browser == "chromium" ]]; then
-    grep -Fxq -- '--enable-skia-graphite' "$tmp/home/.config/chromium-flags.conf" ||
-      fail "apple: installing Chromium enables Graphite"
-  fi
   [[ $(grep -c '^post-install ' "$tmp/calls") == 1 ]] && grep -qx "post-install $browser" "$tmp/calls" ||
     fail "apple: a $browser install runs post-install $browser once" "$(cat "$tmp/calls")"
   [[ $(cat "$tmp/flags-at-hook") == "${flags[$browser]}" ]] ||
@@ -99,8 +93,6 @@ check_chromium_reset() {
   run apple "$@" || fail "apple: $command succeeds" "$(cat "$tmp/output")"
   [[ $(<"$tmp/flags-at-hook") == "chromium-flags.conf" && $(<"$tmp/calls") == "post-install chromium" ]] ||
     fail "apple: $command runs the Chromium hook once after replacing flags"
-  grep -Fxq -- '--enable-skia-graphite' "$tmp/home/.config/chromium-flags.conf" ||
-    fail "apple: $command restores Graphite when replacing flags"
   touch "$tmp/fail"
   if run apple "$@"; then
     fail "apple: $command reports a failed hook"
@@ -110,6 +102,22 @@ check_chromium_reset() {
 check_chromium_reset "$ROOT/bin/omarchy-refresh-chromium"
 check_chromium_reset "$tmp/reinstall"
 check_chromium_reset "$ROOT/bin/omarchy-install-browser-extensions" chromium
+
+# A failed extension repair on a missing flags file rolls it back so retry runs the hook.
+rm -rf "${tmp:?}/home"
+mkdir -p "$tmp/home"
+touch "$tmp/fail"
+if HOME="$tmp/home" OMARCHY_PATH="$omarchy_path"   OMARCHY_PROC_ROOT="$tmp/apple/proc" OMARCHY_SYS_ROOT="$tmp/apple/sys" OMARCHY_LIFECYCLE_ROOT="$lifecycle"   PATH="$tmp/apple/bin:$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-install-browser-extensions" chromium >"$tmp/output" 2>&1; then
+  fail "apple: failed extension repair must fail"
+fi
+[[ ! -e $tmp/home/.config/chromium-flags.conf ]] ||
+  fail "apple: failed extension repair removes the incomplete flags file"
+rm "$tmp/fail"
+rm -f "$tmp/calls" "$tmp/flags-at-hook"
+HOME="$tmp/home" OMARCHY_PATH="$omarchy_path"   OMARCHY_PROC_ROOT="$tmp/apple/proc" OMARCHY_SYS_ROOT="$tmp/apple/sys" OMARCHY_LIFECYCLE_ROOT="$lifecycle"   PATH="$tmp/apple/bin:$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-install-browser-extensions" chromium >"$tmp/output" 2>&1 ||
+  fail "apple: retrying extension repair after rollback succeeds" "$(cat "$tmp/output")"
+[[ $(<"$tmp/calls") == "post-install chromium" && -f $tmp/home/.config/chromium-flags.conf ]] ||
+  fail "apple: retrying extension repair runs post-install chromium and writes the flags file"
 pass "replacing Chromium flags reapplies platform settings and reports failures"
 
 # Both write a fresh flags file, which starts without the Snapdragon settings.

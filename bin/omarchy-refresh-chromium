@@ -15,6 +15,5 @@ omarchy-install-chromium-ytdlp
 status=0
 omarchy-install-camera || status=$?
 omarchy-install-video-decode || status=$?
-omarchy-install-apple-chromium-gpu || status=$?
 omarchy-lifecycle-dispatch post-install chromium || status=$?
 exit "$status"

@@ -87,10 +87,18 @@ repair_flags() {
     mkdir -p "$(dirname "$flags_file")"
     cp "$OMARCHY_PATH/config/chromium-flags.conf" "$flags_file"
     if [[ $browser == "chromium" ]]; then
-      omarchy-install-camera
-      omarchy-install-video-decode
-      omarchy-install-apple-chromium-gpu
-      omarchy-lifecycle-dispatch post-install chromium
+      local status=0
+      omarchy-install-camera || status=$?
+      if (( status == 0 )); then
+        omarchy-install-video-decode || status=$?
+      fi
+      if (( status == 0 )); then
+        omarchy-lifecycle-dispatch post-install chromium || status=$?
+      fi
+      if (( status != 0 )); then
+        rm -f "$flags_file"
+        return "$status"
+      fi
     fi
     return
   fi
