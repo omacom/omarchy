@@ -91,6 +91,6 @@ if __name__ == "__main__":
     if os.geteuid() == 0:
       write(screen, data or sys.stdin.buffer.read(4 + COLORS * 3 + WIDTH * HEIGHT + 1))
     else:
-      sys.exit(subprocess.run(["sudo", "-n", PACKAGED, screen], input=data).returncode)
+      sys.exit(subprocess.run(["sudo", PACKAGED, screen], input=data).returncode)
   except (OSError, ValueError, struct.error, subprocess.SubprocessError) as error:
     sys.exit(f"omarchy-theme-set-splash-picture: {error}")
