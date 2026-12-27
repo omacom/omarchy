@@ -16,25 +16,14 @@ run=/run/omarchy-splash
 # unit's cgroup. Only the unified hierarchy's line counts: a cgroup v1
 # hierarchy some service mounts (a VPN's net_cls, say) adds a line of its own.
 signal_splash() {
-  local signal=$1 pid
+  local signal=$1 pid result=1
   shift
   for pid in $(pidof "$@"); do
     case $(sed -n 's/^0:://p' "/proc/$pid/cgroup" 2>/dev/null) in
-      "" | "/" | "/init.scope") kill "-$signal" "$pid" 2>/dev/null ;;
+      "" | "/" | "/init.scope") kill "-$signal" "$pid" 2>/dev/null && result=0 ;;
     esac
   done
-}
-
-# Whether the splash's own seatd is still around, and not a seatd.service of
-# the system's own, which systemd started in a unit's cgroup.
-splash_seatd_running() {
-  local pid
-  for pid in $(pidof seatd); do
-    case $(sed -n 's/^0:://p' "/proc/$pid/cgroup" 2>/dev/null) in
-      "" | "/" | "/init.scope") return 0 ;;
-    esac
-  done
-  return 1
+  return "$result"
 }
 
 # The session only once: a pid recorded at boot can belong to anything else by
@@ -77,7 +66,7 @@ fi
 # Whatever of the splash outlived its session.
 signal_splash KILL quickshell sway seatd seatd-launch
 i=0
-while splash_seatd_running && [ "$i" -lt 30 ]; do
+while [ "$i" -lt 30 ] && signal_splash 0 seatd; do
   sleep 0.1
   i=$((i + 1))
 done

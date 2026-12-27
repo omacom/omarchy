@@ -357,8 +357,7 @@ printf '2880,1920\n' >"$scale_root/sys/class/graphics/fb0/virtual_size"
 pass "write_output_conf scales HiDPI displays on simpledrm, records W H SCALE, and clears on native KMS"
 
 # If stop writes $run/stopping while session is waiting for seatd to exit
-# after simpledrm is unbound, stop_seatd exits immediately instead of stalling
-# omarchy-splash-stop.service for 3 seconds, and removes the stale socket.
+# after simpledrm is unbound, leave the daemon and its socket to stop.
 seatd_run=$test_tmp/seatd-run
 mkdir -p "$seatd_run"
 sed -n '/^stop_seatd() {/,/^}/p' "$ROOT/default/splash/session" |
@@ -373,11 +372,36 @@ result=$(sh -c '
   exited() { printf "%s|%s\n" "$sleeps" "$killed"; }
   trap exited EXIT
   . "$2"
-  stop_seatd
+  stop_seatd restart
 ' sh "$seatd_run" "$test_tmp/seatd-wait.sh")
-[[ $result == "1|1" && ! -e "$seatd_run/seatd.sock" ]] ||
-  fail "stop_seatd exits as soon as stopping is set and removes the socket" "got: $result, socket: $([[ -e $seatd_run/seatd.sock ]] && echo present || echo removed)"
-pass "stop_seatd exits immediately when stop sets stopping and removes the socket"
+[[ $result == "1|0" && -e "$seatd_run/seatd.sock" ]] ||
+  fail "stop_seatd leaves a live seatd to stop as soon as stopping is set" "got: $result"
+pass "stop_seatd leaves a live seatd to stop as soon as stopping is set"
+
+rm -f "$seatd_run/stopping"
+sh -c 'run="$1"; pidof() { return 1; }; . "$2"; stop_seatd exit' sh "$seatd_run" "$test_tmp/seatd-wait.sh"
+[[ ! -e "$seatd_run/seatd.sock" ]] || fail "session left a stale socket after seatd exited"
+pass "session removes a stale socket after seatd exits"
+
+# After switch_root only stop can reach the socket. Let the splash's seatd
+# disappear after one sleep, with and without a separate system service.
+sed -e "s|/run/|$seatd_run/|g" -e "s|/proc/|$proc/|g" "$ROOT/default/splash/stop" >"$test_tmp/stop.sh"
+for service in "" 3; do
+  touch "$seatd_run/seatd.sock"
+  sh -c '
+    splash=2; service=$1
+    pidof() { [ -n "$splash$service" ] && echo "$splash $service"; }
+    kill() { :; }
+    sleep() { [ -n "$splash" ] || exit 1; splash=""; }
+    . "$2"
+  ' sh "$service" "$test_tmp/stop.sh" || fail "stop waits only for its own seatd"
+  if [[ -n $service ]]; then
+    [[ -e "$seatd_run/seatd.sock" ]] || fail "stop removed a live service socket"
+  else
+    [[ ! -e "$seatd_run/seatd.sock" ]] || fail "stop left a stale socket"
+  fi
+done
+pass "stop removes a stale socket and leaves a system seatd alone"
 
 # After switch_root the session's root is the emptied initramfs, where $run is
 # gone and stopping can't be seen. It ends instead of waiting for a GPU, which
