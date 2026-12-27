@@ -157,6 +157,8 @@
   "dictation.hexReady": "Hex diktálás kész",
   "dictation.hint": "Tartsd nyomva a Right Alt billentyűt a diktáláshoz, vagy kapcsold az Alt + Space billentyűkkel.",
   "dictation.installVoxtype": "Telepíted a Voxtype + AI-modellt (~150MB) a diktáláshoz?",
+  "dictation.modelStarting": "Hangmodell még indul",
+  "dictation.modelStartingBody": "Próbáld újra egy pillanat múlva.",
   "dictation.superwhisperReady": "Superwhisper diktálás kész",
   "dictation.voxtypeReady": "Voxtype diktálás kész",
   "display.restartFootForFontSize": "Indítsd újra a Foot alkalmazást az új terminálbetűmérethez",

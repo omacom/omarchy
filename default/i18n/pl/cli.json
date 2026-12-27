@@ -159,6 +159,8 @@
   "dictation.hexReady": "Dyktowanie Hex gotowe",
   "dictation.hint": "Przytrzymaj prawy Alt, aby dyktować, lub przełącz za pomocą Alt + Space.",
   "dictation.installVoxtype": "Zainstalować Voxtype + model AI (~150MB), aby włączyć dyktowanie?",
+  "dictation.modelStarting": "Model głosowy wciąż się uruchamia",
+  "dictation.modelStartingBody": "Spróbuj ponownie za chwilę.",
   "dictation.superwhisperReady": "Dyktowanie Superwhisper gotowe",
   "dictation.voxtypeReady": "Dyktowanie Voxtype gotowe",
   "display.restartFootForFontSize": "Uruchom ponownie Foot, aby zastosować nowy rozmiar czcionki terminala",

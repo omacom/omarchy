@@ -159,6 +159,8 @@
   "dictation.hexReady": "Narekovanje Hex pripravljeno",
   "dictation.hint": "Držite desni Alt za narekovanje ali preklopite z Alt + Space.",
   "dictation.installVoxtype": "Namestiti Voxtype + model AI (~150MB) za narekovanje?",
+  "dictation.modelStarting": "Glasovni model se še vedno zaganja",
+  "dictation.modelStartingBody": "Poskusite znova čez trenutek.",
   "dictation.superwhisperReady": "Narekovanje Superwhisper pripravljeno",
   "dictation.voxtypeReady": "Narekovanje Voxtype pripravljeno",
   "display.restartFootForFontSize": "Znova zaženite Foot za novo velikost pisave terminala",

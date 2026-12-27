@@ -157,6 +157,8 @@
   "dictation.hexReady": "Hex-dicteren klaar",
   "dictation.hint": "Houd Right Alt ingedrukt om te dicteren, of zet dicteren aan/uit met Alt + Space.",
   "dictation.installVoxtype": "Voxtype + AI-model (~150MB) installeren om dicteren in te schakelen?",
+  "dictation.modelStarting": "Spraakmodel start nog op",
+  "dictation.modelStartingBody": "Probeer het zo opnieuw.",
   "dictation.superwhisperReady": "Superwhisper-dicteren klaar",
   "dictation.voxtypeReady": "Voxtype-dicteren klaar",
   "display.restartFootForFontSize": "Herstart Foot om de nieuwe lettergrootte van de terminal toe te passen",

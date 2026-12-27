@@ -156,6 +156,8 @@
   "dictation.hexReady": "Hex Dictation พร้อมใช้",
   "dictation.hint": "กด Right Alt ค้างไว้เพื่อพูดพิมพ์ หรือสลับด้วย Alt + Space",
   "dictation.installVoxtype": "ติดตั้ง Voxtype + โมเดล AI (~150MB) เพื่อเปิดการพูดพิมพ์ไหม?",
+  "dictation.modelStarting": "โมเดลเสียงยังเริ่มทำงานอยู่",
+  "dictation.modelStartingBody": "ลองอีกครั้งในอีกสักครู่",
   "dictation.superwhisperReady": "Superwhisper Dictation พร้อมใช้",
   "dictation.voxtypeReady": "Voxtype Dictation พร้อมใช้",
   "display.restartFootForFontSize": "รีสตาร์ต Foot เพื่อใช้ขนาดฟอนต์เทอร์มินัลใหม่",

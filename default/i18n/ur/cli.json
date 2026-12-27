@@ -157,6 +157,8 @@
   "dictation.hexReady": "Hex ڈکٹیشن تیار ہے",
   "dictation.hint": "ڈکٹیشن کے لیے Right Alt دبائے رکھیں، یا Alt + Space سے ٹوگل کریں۔",
   "dictation.installVoxtype": "ڈکٹیشن فعال کرنے کے لیے Voxtype + AI ماڈل (~150MB) انسٹال کریں؟",
+  "dictation.modelStarting": "آواز کا ماڈل ابھی بھی شروع ہو رہا ہے",
+  "dictation.modelStartingBody": "تھوڑی دیر بعد دوبارہ کوشش کریں۔",
   "dictation.superwhisperReady": "Superwhisper ڈکٹیشن تیار ہے",
   "dictation.voxtypeReady": "Voxtype ڈکٹیشن تیار ہے",
   "display.restartFootForFontSize": "نیا ٹرمینل فونٹ سائز لاگو کرنے کے لیے Foot دوبارہ شروع کریں",

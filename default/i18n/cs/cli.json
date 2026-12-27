@@ -158,6 +158,8 @@
   "dictation.hexReady": "Diktování Hex připraveno",
   "dictation.hint": "Podržte pravý Alt pro diktování, nebo přepínejte pomocí Alt + Space.",
   "dictation.installVoxtype": "Nainstalovat Voxtype + AI model (~150MB) a povolit diktování?",
+  "dictation.modelStarting": "Hlasový model se ještě spouští",
+  "dictation.modelStartingBody": "Zkuste to za chvíli znovu.",
   "dictation.superwhisperReady": "Diktování Superwhisper připraveno",
   "dictation.voxtypeReady": "Diktování Voxtype připraveno",
   "display.restartFootForFontSize": "Restartujte Foot pro použití nové velikosti písma terminálu",
