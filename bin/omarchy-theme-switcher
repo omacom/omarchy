@@ -24,7 +24,8 @@ mkdir -p "$preview_dir"
 
 find_preview() {
   local theme_path="$1"
-  local ext match best=""
+  shift
+  local dir ext match best=""
   local -a matches=()
 
   shopt -s nullglob nocaseglob
@@ -39,16 +40,17 @@ find_preview() {
     done
   done
 
-  if [[ -d $theme_path/backgrounds ]]; then
+  for dir in "$@"; do
+    [[ -d $dir ]] || continue
     for ext in jpg jpeg png gif bmp webp svg mp4 m4v mov webm mkv avi; do
-      for match in "$theme_path/backgrounds"/*."$ext"; do
+      for match in "$dir"/*."$ext"; do
         [[ -f $match && ${match##*/} != *@* ]] || continue
-        if [[ -z $best || $match < $best ]]; then
+        if [[ -z $best || ${match##*/} < ${best##*/} ]]; then
           best="$match"
         fi
       done
     done
-  fi
+  done
   shopt -u nocaseglob
 
   [[ -n $best ]] && printf '%s\n' "$best"
@@ -57,12 +59,15 @@ find_preview() {
 # Background templates render only in the staged theme. Use a palette card
 # to make one selectable when its source has no finished image.
 write_palette_preview() {
-  local theme_path="$1" output="$2" key value template
+  local palette="$1" output="$2" key value dir template
+  shift 2
   local background='#242424' accent='#aaaaaa'
 
-  [[ -f $theme_path/colors.toml ]] || return 1
-  for template in "$theme_path"/backgrounds/*.svg.tpl; do
-    [[ -f $template && ${template##*/} != *@* ]] && break
+  [[ -f $palette ]] || return 1
+  for dir in "$@"; do
+    for template in "$dir"/*.svg.tpl; do
+      [[ -f $template && ${template##*/} != *@* ]] && break 2
+    done
   done
   [[ -f $template && ${template##*/} != *@* ]] || return 1
   while IFS=$'\t' read -r key value; do
@@ -71,7 +76,7 @@ write_palette_preview() {
       background) background=$value ;;
       accent) accent=$value ;;
     esac
-  done < <(omarchy-theme-color --file "$theme_path/colors.toml" --all)
+  done < <(omarchy-theme-color --file "$palette" --all)
 
   cat >"$output" <<SVG
 <svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180">
@@ -82,19 +87,22 @@ SVG
 }
 
 shopt -s nullglob
-sig_dirs=()
+sig_dirs=("$HOME/.local/state/omarchy/theme-mode")
 for theme_dir in "${theme_dirs[@]}"; do
   if [[ -d $theme_dir ]]; then
     sig_dirs+=("$theme_dir")
     for theme_path in "$theme_dir"/*; do
       if [[ -d $theme_path || -L $theme_path ]]; then
         sig_dirs+=("$theme_path" "$theme_path/colors.toml" "$theme_path/backgrounds")
+        if [[ -f $theme_path/theme.toml ]]; then
+          sig_dirs+=("$theme_path/theme.toml" "$theme_path/backgrounds/light" "$theme_path/backgrounds/dark")
+        fi
       fi
     done
   fi
 done
 
-fast_signature="v5"$'\n'
+fast_signature="v6"$'\n'
 if (( ${#sig_dirs[@]} > 0 )); then
   fast_signature+="$(stat -Lc '%n:%s:%y' "${sig_dirs[@]}" 2>/dev/null)"$'\n'
 fi
@@ -108,12 +116,23 @@ if [[ ! -f $fast_signature_file ]] || ! cmp -s "$fast_signature_file" <(printf '
     for theme_dir in "${theme_dirs[@]}"; do
       theme_path="$theme_dir/$theme_name"
       [[ -d $theme_path ]] || continue
-      preview=$(find_preview "$theme_path")
+      palette="$theme_path/colors.toml"
+      backgrounds=("$theme_path/backgrounds")
+      if [[ -f $theme_path/theme.toml ]]; then
+        palette="$theme_path/theme.toml"
+        if [[ -d $theme_path/backgrounds/light || -d $theme_path/backgrounds/dark ]]; then
+          # As in theme staging, a mode-specific file wins over its shared namesake.
+          if read -r mode < <(omarchy-theme-unpack --modes "$palette"); then
+            backgrounds=("$theme_path/backgrounds/$mode" "${backgrounds[@]}")
+          fi
+        fi
+      fi
+      preview=$(find_preview "$theme_path" "${backgrounds[@]}")
       if [[ -n $preview ]]; then
         extension="${preview##*.}"
         ln -s "$preview" "$preview_dir/$theme_name.${extension,,}"
         break
-      elif write_palette_preview "$theme_path" "$preview_dir/$theme_name.svg"; then
+      elif write_palette_preview "$palette" "$preview_dir/$theme_name.svg" "${backgrounds[@]}"; then
         break
       fi
     done

@@ -552,6 +552,22 @@ STUB
   grep -q 'fill="#123456"' "$preview" && grep -q 'fill="#abcdef"' "$preview" || fail "the fallback preview uses the theme palette"
   pass "a template-only theme has a selectable preview before activation"
 
+  export HOME="$task_tmp/home" XDG_CACHE_HOME="$task_tmp/cache" OMARCHY_PATH="$task_tmp/source" PATH="$ROOT/bin:$PATH"
+  rm "$theme/colors.toml"
+  printf '[theme]\nmode = "dark"\n[dark.colors]\nbackground = "#223344"\naccent = "#fade00"\n[light.colors]\nbackground = "#fafafa"\naccent = "#336699"\n' >"$theme/theme.toml"
+  rows=$(omarchy-theme-switcher --print-rows 3>&1)
+  [[ $rows == "$preview"$'\t'* ]] && grep -q 'fill="#fade00"' "$preview" || fail "a template-only theme.toml is missing its palette card" "$rows"
+  mkdir -p "$HOME/.local/state/omarchy" "$theme/backgrounds/light" "$theme/backgrounds/dark"
+  mv "$theme/backgrounds/art.svg.tpl" "$theme/backgrounds/light/"
+  touch "$theme/backgrounds/dark/other.png"
+  echo light >"$HOME/.local/state/omarchy/theme-mode"
+  rows=$(omarchy-theme-switcher --print-rows 3>&1)
+  [[ $rows == "$preview"$'\t'* ]] && grep -q 'fill="#336699"' "$preview" || fail "the picker lost a mode-specific template or used the other mode" "$rows"
+  sed -i 's/#336699/#556677/' "$theme/theme.toml"
+  rows=$(omarchy-theme-switcher --print-rows 3>&1)
+  grep -q 'fill="#556677"' "$preview" || fail "an edited theme.toml left a stale palette card"
+  pass "the picker follows theme.toml palettes and mode-specific template backgrounds"
+
   # The switcher links finished SVG previews into its cache. Only a nested
   # asset changes between opens; neither the link nor the SVG is rewritten.
   mkdir -p "$theme/assets"
@@ -560,7 +576,6 @@ STUB
   <image width="32" height="32" href="assets/photo.png"/>
 </svg>
 SVG
-  export HOME="$task_tmp/home" XDG_CACHE_HOME="$task_tmp/cache" OMARCHY_PATH="$task_tmp/source" PATH="$ROOT/bin:$PATH"
   for color in red blue; do
     magick -size 32x32 "xc:$color" -strip "PNG24:$theme/assets/photo.png"
     touch -d '2020-01-01' "$theme/assets/photo.png"
