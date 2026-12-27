@@ -9,13 +9,8 @@ presentation_script='
 cmd="$1"
 log_file=$(mktemp "${TMPDIR:-/tmp}/omarchy-presentation.XXXXXX.log")
 omarchy-show-logo
-if command -v script >/dev/null 2>&1; then
-  SHELL="${BASH:-/usr/bin/bash}" script -qefc "$cmd" "$log_file"
-  code=$?
-else
-  bash -c "$cmd" 2>&1 | tee "$log_file"
-  code=${PIPESTATUS[0]}
-fi
+SHELL="${BASH:-/usr/bin/bash}" script -qefc "$cmd" "$log_file"
+code=$?
 
 if (( code == 130 )); then
   rm -f "$log_file"

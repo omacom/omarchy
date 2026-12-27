@@ -153,37 +153,7 @@ TEST_NOTIFY_EXIT=1 run_presentation "grok" "exit 3"
 [[ -z $(find "$tmp/tmp" -name 'omarchy-presentation.*.log') ]] || fail "failed notification delivery cleans up presentation log"
 pass "failed presentation command cleans up log when notification delivery fails"
 
-# 6. Fallback without script(1): still captures output, preserves exit code, and notifies default agent.
-no_script_bin="$tmp/no-script-bin"
-mkdir -p "$no_script_bin"
-for tool in bash mktemp rm tee; do
-  ln -s "$(command -v "$tool")" "$no_script_bin/$tool"
-done
-mock_bin_no_script="$tmp/mock-no-script"
-mkdir -p "$mock_bin_no_script"
-for tool in setsid omarchy-launch-app xdg-terminal-exec omarchy-show-logo omarchy-show-done omarchy-default-agent omarchy-notification-send omarchy-agent; do
-  ln -s "$mock_bin/$tool" "$mock_bin_no_script/$tool"
-done
-rm -f "$tmp/done.log" "$tmp/notify.log" "$tmp/tmp/"omarchy-presentation.*.log
-PATH="$mock_bin_no_script:$ROOT/bin:$no_script_bin" \
-  TMPDIR="$tmp/tmp" \
-  TEST_DEFAULT_AGENT="grok" \
-  TEST_DONE_LOG="$tmp/done.log" \
-  TEST_NOTIFY_LOG="$tmp/notify.log" \
-  "$ROOT/bin/omarchy-launch-floating-terminal-with-presentation" "printf 'fallback stderr\n' >&2; exit 4" >/dev/null
-[[ $(<"$tmp/done.log") == "4" ]] || fail "fallback without script calls omarchy-show-done 4"
-[[ -s $tmp/notify.log ]] || fail "fallback without script sends notification"
-fallback_notify_args=()
-while IFS= read -r -d '' arg; do
-  fallback_notify_args+=("$arg")
-done <"$tmp/notify.log"
-[[ ${fallback_notify_args[6]} == "4" ]] || fail "fallback without script passes exit code"
-fallback_log="${fallback_notify_args[7]}"
-[[ -f $fallback_log ]] || fail "fallback without script preserves log file"
-grep -Fq "fallback stderr" "$fallback_log" || fail "fallback without script captures command output"
-pass "fallback without script captures output and notifies default agent"
-
-# 7. omarchy-agent-error builds prompt with command, exit code, log path, and stripped output.
+# 6. omarchy-agent-error builds prompt with command, exit code, log path, and stripped output.
 ansi_log="$tmp/ansi.log"
 printf '\033[31merror:\033[0m replace omarchy-dev?\r\n' >"$ansi_log"
 PATH="$mock_bin:$ROOT/bin:$PATH" \
@@ -203,7 +173,7 @@ prompt="${agent_args[2]}"
 [[ $prompt == *"error: replace omarchy-dev?"* ]] || fail "prompt includes stripped captured output"
 pass "omarchy-agent-error hands off failed command and output to default agent"
 
-# 8. omarchy-agent-error rejects non-numeric exit code.
+# 7. omarchy-agent-error rejects non-numeric exit code.
 if PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-agent-error" nope "$ansi_log" "cmd" >/dev/null 2>&1; then
   fail "omarchy-agent-error must reject non-numeric exit code"
 fi
