@@ -157,6 +157,8 @@
   "dictation.hexReady": "Hex Dikte Hazır",
   "dictation.hint": "Dikte için Sağ Alt tuşunu basılı tutun veya Alt + Space ile açıp kapatın.",
   "dictation.installVoxtype": "Dikteyi etkinleştirmek için Voxtype + yapay zekâ modeli (~150MB) kurulsun mu?",
+  "dictation.modelStarting": "Ses modeli hâlâ başlıyor",
+  "dictation.modelStartingBody": "Birazdan tekrar deneyin.",
   "dictation.superwhisperReady": "Superwhisper Dikte Hazır",
   "dictation.voxtypeReady": "Voxtype Dikte Hazır",
   "display.restartFootForFontSize": "Yeni terminal yazı tipi boyutunu uygulamak için Foot'u yeniden başlatın",

@@ -1687,5 +1687,26 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Deilbhíní Deisce"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Clé"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Deas"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Folaigh"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Críochfort"
   }
 }

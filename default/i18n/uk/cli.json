@@ -159,6 +159,8 @@
   "dictation.hexReady": "Диктування Hex готове",
   "dictation.hint": "Утримуйте правий Alt, щоб диктувати, або перемикайте за допомогою Alt + Space.",
   "dictation.installVoxtype": "Встановити Voxtype + модель ШІ (~150MB), щоб увімкнути диктування?",
+  "dictation.modelStarting": "Голосова модель ще запускається",
+  "dictation.modelStartingBody": "Спробуйте ще раз за мить.",
   "dictation.superwhisperReady": "Диктування Superwhisper готове",
   "dictation.voxtypeReady": "Диктування Voxtype готове",
   "display.restartFootForFontSize": "Перезапустіть Foot, щоб застосувати новий розмір шрифту термінала",

@@ -156,6 +156,8 @@
   "dictation.hexReady": "Đọc chính tả Hex đã sẵn sàng",
   "dictation.hint": "Nhấn giữ Right Alt để đọc chính tả, hoặc bật/tắt bằng Alt + Space.",
   "dictation.installVoxtype": "Cài Voxtype + mô hình AI (~150MB) để bật đọc chính tả?",
+  "dictation.modelStarting": "Mô hình giọng nói vẫn đang khởi động",
+  "dictation.modelStartingBody": "Thử lại sau một lúc.",
   "dictation.superwhisperReady": "Đọc chính tả Superwhisper đã sẵn sàng",
   "dictation.voxtypeReady": "Đọc chính tả Voxtype đã sẵn sàng",
   "display.restartFootForFontSize": "Khởi động lại Foot để áp dụng cỡ chữ terminal mới",
