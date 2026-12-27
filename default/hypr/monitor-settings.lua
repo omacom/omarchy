@@ -58,17 +58,19 @@ local function load()
   return settings
 end
 
+local function at_position(monitor, position)
+  local x, y = position:match("^(-?%d+)x(-?%d+)$")
+  return tonumber(x) == monitor.x and tonumber(y) == monitor.y
+end
+
 -- Whether a monitor already runs at its saved mode, position and scale.
 local function matches(monitor, saved, position)
   if saved.scale and math.abs((monitor.scale or 0) - saved.scale) > 0.001 then
     return false
   end
 
-  if position and position ~= "auto" then
-    local x, y = position:match("^(-?%d+)x(-?%d+)$")
-    if tonumber(x) ~= monitor.x or tonumber(y) ~= monitor.y then
-      return false
-    end
+  if position and position ~= "auto" and not at_position(monitor, position) then
+    return false
   end
 
   if saved.mode then
@@ -169,6 +171,7 @@ function M.apply(loading, only)
   local identities = o.workspaces.identities()
   local monitors = hl.get_monitors()
   local restoring, placed = {}, {}
+  local automatic_neighbor = false
   for _, monitor in ipairs(monitors) do
     if not monitor.is_mirror then
       local saved = (not only or monitor.name == only) and settings[identities[monitor.name]]
@@ -178,6 +181,13 @@ function M.apply(loading, only)
         -- An automatic output is placed after the fixed ones by Hyprland.
         if position:match("^(-?%d+)x(-?%d+)$") then
           placed[#placed + 1] = rectangle(monitor, saved, loading and position or nil)
+        elseif only and monitor.name ~= only then
+          automatic_neighbor = true
+          -- A previous arrival can already be at its saved position on auto.
+          local previous = settings[identities[monitor.name]]
+          if previous and previous.position and at_position(monitor, previous.position) then
+            placed[#placed + 1] = rectangle(monitor)
+          end
         end
       end
     end
@@ -189,16 +199,18 @@ function M.apply(loading, only)
     local saved = restoring[monitor.name]
     if saved then
       local spec = rule(monitor.name, saved)
+      local position = configured_position(monitor)
       if saved.position then
         local rect = rectangle(monitor, saved, saved.position)
-        if rect and overlaps(rect, placed) then
+        -- Pinning a matching position would move automatic neighbors behind it.
+        if (rect and overlaps(rect, placed))
+            or (automatic_neighbor and position == "auto" and at_position(monitor, saved.position)) then
           spec.position = "auto"
         else
           placed[#placed + 1] = rect
         end
       end
-      if loading or (spec.position and configured_position(monitor) ~= spec.position)
-          or not matches(monitor, saved, spec.position) then
+      if loading or (spec.position and position ~= spec.position) or not matches(monitor, saved, spec.position) then
         hl.monitor(spec)
       end
     end
