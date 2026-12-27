@@ -91,6 +91,11 @@ if [[ -L $current_background ]]; then
   background=$(readlink "$current_background")
   if replacement_svg "$active_theme" "$background"; then
     stage_replacement "$active_theme"
+    # Lumon's temporary fallback can itself be one of the replaced WebPs.
+    fallback="$current_background.fallback"
+    if [[ -f $fallback && ! -L $fallback && $(<"$fallback") == "$background" ]]; then
+      printf '%s\n' "$SVG_REPLACEMENT" >"$fallback"
+    fi
     ln -sfn "$SVG_REPLACEMENT" "$current_background"
     # Only the verified bundled file in the active staging area is obsolete.
     # Do not leave a second picker entry until the next theme switch.
