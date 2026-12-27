@@ -1777,6 +1777,35 @@ func TestWriteAtomicFileSyncAndPermissions(t *testing.T) {
 	}
 }
 
+func TestInterruptedRekeyMarker(t *testing.T) {
+	fl := newFakeLUKS()
+	app, runner, _ := setupTPM2TestApp(t, fl)
+	app.stdin = strings.NewReader("my-disk-passphrase\x00")
+	if rc := app.run([]string{"enroll", "--stage-for", "alice"}); rc != 0 {
+		t.Fatalf("enroll failed: %d", rc)
+	}
+	app.signalCh = make(chan os.Signal, 1)
+	run := runner.handler
+	runner.handler = func(spec cmdSpec, stdin string) cmdResult {
+		res := run(spec, stdin)
+		if filepath.Base(spec.name) == "cryptsetup" && spec.args[0] == "token" && spec.args[1] == "import" && strings.Contains(stdin, omarchyTPM2TokenType) {
+			app.signalCh <- syscall.SIGTERM
+		}
+		return res
+	}
+	app.stdin = strings.NewReader("my-disk-passphrase\x00replacement\x00")
+	if rc := app.run([]string{"__rekey"}); rc != 128+int(syscall.SIGTERM) {
+		t.Fatalf("interrupted rekey returned %d", rc)
+	}
+	after, err := ParseLUKSMetadata(fl.dumpJSON())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(after.OmarchyTPM2Slots(), []string{"2"}) {
+		t.Fatalf("expected only the original TPM2 slot after interruption, got %v", after.OmarchyTPM2Slots())
+	}
+}
+
 func TestFailedRekeyWithUnreadableRollbackMetadata(t *testing.T) {
 	fl := newFakeLUKS()
 	app, runner, _ := setupTPM2TestApp(t, fl)

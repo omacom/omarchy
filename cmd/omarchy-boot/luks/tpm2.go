@@ -1090,6 +1090,9 @@ func (a *tpm2App) enrollCore(unlockMode, stageUser string) (rc int) {
 		if err := a.luksMarkTokenSlot(dev, omarchyTPM2TokenType, foundSlot); err != nil {
 			return tx.failCode()
 		}
+		if sigRC := tx.checkInterrupted(); sigRC != 0 {
+			return sigRC
+		}
 	}
 
 	// Disarm rollback before retiring previous slots.
