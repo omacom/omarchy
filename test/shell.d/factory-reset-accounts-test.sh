@@ -228,11 +228,15 @@ run_finish() {
       fi
       return 1
     }
+    find() {
+      [[ -d "$1/my data" ]] && printf "%s\0" "$1/my data"
+    }
     btrfs() {
       case "$1 $2" in
         "subvolume delete")
           local target="${@: -1}"
           [[ -n ${FAIL_DELETE:-} && $(basename "$target") == "$FAIL_DELETE" ]] && return 1
+          [[ ! -d "$target/my data" ]] || return 1
           command rm -rf "$target"
           ;;
         "subvolume create")
@@ -266,7 +270,7 @@ finish_fstab="$test_tmp/finish-fstab"
 finish_systemd="$test_tmp/finish-systemd"
 mkdir -p "$finish_top/@" "$finish_top/@factory" "$finish_top/@home/seller" \
   "$finish_top/@log/old" "$finish_top/@pkg" "$finish_top/@projects" \
-  "$finish_top/@added-later" "$finish_top/@by-label" \
+  "$finish_top/@projects/my data" "$finish_top/data" "$finish_top/@added-later" "$finish_top/@by-label" \
   "$finish_top/@omarchy-boot" "$finish_top/@omarchy-boot-next" \
   "$finish_top/@omarchy-old-1234" "$finish_top/plain-dir" \
   "$finish_top/@my data" "$finish_top/@by-id" "$finish_top/@by-dev-uuid" \
@@ -308,6 +312,7 @@ run_finish "$finish_top" "$finish_prov" "$finish_fstab" "$finish_systemd" >/dev/
   fail "factory wipe empties @pkg by recreating it"
 [[ ! -e $finish_top/@projects ]] ||
   fail "factory wipe deletes confirmed extra top-level subvolumes"
+[[ -d $finish_top/data ]] || fail "nested deletion must stay below the confirmed subvolume"
 [[ -f $finish_top/@added-later/keep ]] ||
   fail "factory wipe preserves unconfirmed subvolumes added after the preview"
 [[ -f $finish_top/@by-label/keep ]] ||

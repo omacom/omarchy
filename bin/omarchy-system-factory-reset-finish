@@ -62,16 +62,11 @@ delete_subvolume() {
     # nested subvolumes: clear ro, delete nested subvolumes deepest first, then
     # the subvolume itself.
     btrfs property set -ts "$path" ro false 2>/dev/null || true
-    local nested
-    nested=$(btrfs subvolume list -o "$path" 2>/dev/null | awk '{print $NF}')
-    if [[ -n $nested ]]; then
-      local sub child
-      while IFS= read -r sub; do
-        child="$TOP_MNT/${sub#<FS_TREE>/}"
-        [[ $child == "$path" ]] && continue
-        delete_subvolume "$child"
-      done <<<"$nested"
-    fi
+    # Btrfs subvolume roots have inode 256. Keep paths intact, including whitespace.
+    local child
+    while IFS= read -r -d "" child; do
+      delete_subvolume "$child" || return 1
+    done < <(find "$path" -mindepth 1 -type d -inum 256 -prune -print0)
     btrfs subvolume delete "$path"
   fi
 }
