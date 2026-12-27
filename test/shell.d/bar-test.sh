@@ -600,6 +600,115 @@ assertEqual(
   '/home/dhh/.config/omarchy/bar/modules/local.weather.qml',
   'bar builds default custom module paths'
 )
+
+// Panel open checks require a live widget on both sides so an empty slot
+// never matches an idle bar (null === null).
+const widgetA = { id: 'tray' }
+const widgetB = { id: 'clock' }
+assertEqual(bar.isPanelOpen(null, null), false, 'an empty slot is not open when no popout is active')
+assertEqual(bar.isPanelOpen(undefined, undefined), false, 'undefined popout and widget are not open')
+assertEqual(bar.isPanelOpen(null, widgetA), false, 'a live widget is not open when activePopout is null')
+assertEqual(bar.isPanelOpen(widgetA, null), false, 'an empty slot is not open when another widget owns the popout')
+assertEqual(bar.isPanelOpen(widgetA, widgetB), false, 'a different widget does not match activePopout')
+assertEqual(bar.isPanelOpen(widgetA, widgetA), true, 'a widget owning activePopout counts as open')
+
+// The open-panel indicator tracks live geometry while open and holds its last
+// open center and extent across fade-out instead of snapping to slot center.
+const indicatorMemo = {}
+assertDeepEqual(
+  bar.panelIndicatorGeometry(false, false, 0, 10, false, false, indicatorMemo),
+  { center: 0, extent: 10, pendingFallback: false },
+  'a slot that has never opened keeps its initial fallback'
+)
+assertDeepEqual(
+  bar.panelIndicatorGeometry(true, true, 84, 13, false, true, indicatorMemo),
+  { center: 84, extent: 13, pendingFallback: false },
+  'opening on a mark immediately uses the mark center and extent'
+)
+assertDeepEqual(
+  bar.panelIndicatorGeometry(true, true, 76, 13, false, true, indicatorMemo),
+  { center: 76, extent: 13, pendingFallback: false },
+  'moving the mark while open tracks live'
+)
+// Tray-style close order: openPanelIndicatorItem clears before activePopout
+// is released in the same turn, then shown flips false while the indicator
+// fades out over 120ms and the drawer collapses.
+assertDeepEqual(
+  bar.panelIndicatorGeometry(true, false, 60, 66, false, true, indicatorMemo),
+  { center: 76, extent: 13, pendingFallback: true },
+  'clearing the mark while still open holds the mark geometry pending end-of-turn check'
+)
+assertDeepEqual(
+  bar.panelIndicatorGeometry(false, false, 20, 22, false, true, indicatorMemo),
+  { center: 76, extent: 13, pendingFallback: false },
+  'closing keeps the mark geometry frozen across fade-out even as the slot shrinks'
+)
+assertDeepEqual(
+  bar.panelIndicatorGeometry(false, false, 0, 10, false, false, indicatorMemo),
+  { center: 76, extent: 13, pendingFallback: false },
+  'clearing activeItem during fade-out still holds the last open geometry'
+)
+// Re-opening mid-fade on a slot-centered popup or another mark snaps fresh.
+assertDeepEqual(
+  bar.panelIndicatorGeometry(true, false, 60, 66, false, true, indicatorMemo),
+  { center: 60, extent: 66, pendingFallback: false },
+  're-opening a slot-centered popup mid-fade immediately uses the slot center and extent'
+)
+assertDeepEqual(
+  bar.panelIndicatorGeometry(true, true, 22, 13, false, true, indicatorMemo),
+  { center: 22, extent: 13, pendingFallback: false },
+  'switching to a mark while open immediately moves to the mark'
+)
+// If a mark-anchored widget drops its mark and stays open past the turn,
+// reconciling clears anchoredToMark so the indicator falls back to slot center.
+assertDeepEqual(
+  bar.panelIndicatorGeometry(true, false, 60, 66, false, true, indicatorMemo),
+  { center: 22, extent: 13, pendingFallback: true },
+  'dropping the mark while open pauses fallback for the turn'
+)
+indicatorMemo.anchoredToMark = false
+assertDeepEqual(
+  bar.panelIndicatorGeometry(true, false, 60, 66, false, true, indicatorMemo),
+  { center: 60, extent: 66, pendingFallback: false },
+  'reconciling a widget that stayed open without a mark moves to slot center'
+)
+// Reverse close order: shown flips false before the mark clears.
+const reverseMemo = {}
+bar.panelIndicatorGeometry(true, true, 92, 14, false, true, reverseMemo)
+assertDeepEqual(
+  bar.panelIndicatorGeometry(false, true, 92, 14, false, true, reverseMemo),
+  { center: 92, extent: 14, pendingFallback: false },
+  'closing before the mark clears holds the mark geometry'
+)
+assertDeepEqual(
+  bar.panelIndicatorGeometry(false, false, 50, 55, false, true, reverseMemo),
+  { center: 92, extent: 14, pendingFallback: false },
+  'clearing the mark after close keeps the frozen geometry'
+)
+// Orientation change never reuses a horizontal X coordinate as a vertical Y.
+assertDeepEqual(
+  bar.panelIndicatorGeometry(false, false, 18, 12, true, true, reverseMemo),
+  { center: 18, extent: 12, pendingFallback: false },
+  'changing orientation while fading out discards frozen geometry from the other axis'
+)
+assertDeepEqual(
+  bar.panelIndicatorGeometry(true, true, 40, 14, true, true, reverseMemo),
+  { center: 40, extent: 14, pendingFallback: false },
+  'vertical bars track mark center and extent along y'
+)
+// Transient 0-size collapse while open holds frozen geometry; fresh open at
+// 0-size does not show stale coordinates from an earlier closed panel.
+assertDeepEqual(
+  bar.panelIndicatorGeometry(true, false, 0, 10, true, false, reverseMemo),
+  { center: 40, extent: 14, pendingFallback: false },
+  'transient zero-size collapse while already open holds frozen geometry'
+)
+bar.panelIndicatorGeometry(false, false, 0, 10, true, false, reverseMemo)
+assertDeepEqual(
+  bar.panelIndicatorGeometry(true, false, 0, 10, true, false, reverseMemo),
+  { center: 0, extent: 10, pendingFallback: false },
+  'a fresh open before layout settles does not reuse stale coordinates from an earlier panel'
+)
 JS
 
 put_tmp=$(mktemp -d)
@@ -858,3 +967,8 @@ require_quickshell "fallback bar widgets"
     fail "the fallback bar draws its clock when shell.json has no bar section" "$geometry"
   pass "the fallback bar draws its clock when shell.json has no bar section"
 )
+
+qml_fixture_scratch
+printf '#!/bin/bash\nexit 0\n' >"$QML_FIXTURE_TMP/bin/omarchy-bar"
+chmod +x "$QML_FIXTURE_TMP/bin/omarchy-bar"
+run_qml_fixture bar-open-panel-indicator "open-panel indicator never flashes at slot center on close" Ui Commons

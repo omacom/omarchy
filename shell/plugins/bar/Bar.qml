@@ -3398,32 +3398,74 @@ Item {
     // moment its poof starts, though its entry stays in the layout until
     // the poof has played.
     readonly property bool removalPending: root.isPendingRemoval(widgetKey)
-    readonly property bool panelOpen: root.activePopout === slot.activeItem
-    // Modules bigger than the mark they want (a text label in a padded slot,
-    // a multi-line stack on a vertical bar) can say how long the open-panel
-    // dot should be along the bar, so it tracks what the module paints
-    // instead of a fraction of whatever slot it happens to fill.
-    readonly property real panelIndicatorExtent: {
-      var mark = panelIndicatorItem
-      if (mark) return Math.max(Style.space(10), Math.round((root.vertical ? mark.height : mark.width) * 0.55))
-      var key = root.vertical ? "openPanelIndicatorHeight" : "openPanelIndicatorWidth"
-      var hint = activeItem && key in activeItem ? activeItem[key] : undefined
-      if (hint !== undefined && hint !== null && hint > 0) return Math.round(hint)
-      return Math.max(Style.space(10), Math.round((root.vertical ? slot.widgetHeight : slot.widgetWidth) * 0.55))
-    }
+    readonly property bool panelOpen: BarModel.isPanelOpen(root.activePopout, slot.activeItem)
+    // A module that lights up what its panel hangs from needs no mark.
+    readonly property bool panelIndicatorShown: panelOpen && !dragSource && !(activeItem && activeItem.marksOwnPanel === true)
     // A module holding several things a panel can open from (the tray's
     // icons) names the one whose panel is open, and the mark sits under it
     // rather than under the middle of the module.
     readonly property Item panelIndicatorItem: activeItem && "openPanelIndicatorItem" in activeItem ? activeItem.openPanelIndicatorItem : null
-    readonly property real panelIndicatorCenter: {
-      var mark = panelIndicatorItem
-      if (!mark) return (root.vertical ? widgetArea.height : widgetArea.width) / 2
-      // A menu opened while the drawer is still sliding open moves with it;
-      // mapToItem alone would not re-run as the item moves.
-      var reveal = "revealProgress" in activeItem ? activeItem.revealProgress : 0
-      var point = mark.mapToItem(widgetArea, mark.width / 2, mark.height / 2)
-      return root.vertical ? point.y : point.x
+    property var panelIndicatorMemo: ({})
+    property int panelIndicatorReconcileSerial: 0
+    function reconcilePanelIndicator() {
+      if (!slot.panelIndicator || !slot.panelIndicator.pendingFallback) return
+      slot.panelIndicatorMemo.anchoredToMark = false
+      slot.panelIndicatorReconcileSerial += 1
     }
+    // Modules bigger than the mark they want (a text label in a padded slot,
+    // a multi-line stack on a vertical bar) can say how long the open-panel
+    // dot should be along the bar, so it tracks what the module paints
+    // instead of a fraction of whatever slot it happens to fill.
+    // Computed through BarModel.panelIndicatorGeometry so closing a panel holds
+    // the last open center and extent across the fade-out instead of snapping
+    // to the slot center when openPanelIndicatorItem or activeItem clears.
+    readonly property var panelIndicator: {
+      var _reconcile = panelIndicatorReconcileSerial
+      var item = slot.activeItem
+      var shown = slot.panelIndicatorShown && !slot.dragSource && !!item
+      var vertical = root.vertical
+      if (!shown && (!slot.panelIndicatorMemo.hasFrozen || slot.panelIndicatorMemo.vertical === vertical)) {
+        return BarModel.panelIndicatorGeometry(false, false, 0, Style.space(10), vertical, false, slot.panelIndicatorMemo)
+      }
+      var mark = item && "openPanelIndicatorItem" in item ? item.openPanelIndicatorItem : null
+      var minExtent = Style.space(10)
+      var liveExtent
+      var liveCenter
+      var hasLiveGeometry
+      if (mark) {
+        // A menu opened while the drawer is still sliding open moves with it;
+        // mapToItem alone would not re-run as the item moves.
+        var reveal = "revealProgress" in item ? item.revealProgress : 0
+        var markPos = vertical ? mark.y : mark.x
+        var areaSize = vertical ? widgetArea.height : widgetArea.width
+        var point = mark.mapToItem(widgetArea, mark.width / 2, mark.height / 2)
+        liveCenter = vertical ? point.y : point.x
+        liveExtent = Math.max(minExtent, Math.round((vertical ? mark.height : mark.width) * 0.55))
+        hasLiveGeometry = mark.width > 0 && mark.height > 0
+      } else {
+        var key = vertical ? "openPanelIndicatorHeight" : "openPanelIndicatorWidth"
+        var hint = item && key in item ? item[key] : undefined
+        liveExtent = hint !== undefined && hint !== null && hint > 0
+          ? Math.round(hint)
+          : Math.max(minExtent, Math.round((vertical ? slot.widgetHeight : slot.widgetWidth) * 0.55))
+        liveCenter = (vertical ? widgetArea.height : widgetArea.width) / 2
+        hasLiveGeometry = widgetArea.width > 0 && widgetArea.height > 0
+      }
+      return BarModel.panelIndicatorGeometry(
+        shown,
+        !!mark,
+        liveCenter,
+        liveExtent,
+        vertical,
+        hasLiveGeometry,
+        slot.panelIndicatorMemo
+      )
+    }
+    onPanelIndicatorChanged: {
+      if (panelIndicator && panelIndicator.pendingFallback) Qt.callLater(slot.reconcilePanelIndicator)
+    }
+    readonly property real panelIndicatorExtent: panelIndicator.extent
+    readonly property real panelIndicatorCenter: panelIndicator.center
     // The tray, or a clone of it, hosts the tray section in its drawer; one
     // inside the drawer does not, so the section never holds itself.
     readonly property bool hostsTraySection: region !== "tray" && !!activeItem && "sectionHost" in activeItem
@@ -3547,8 +3589,7 @@ Item {
         readonly property int inset: Style.space(2)
 
         visible: opacity > 0
-        // A module that lights up what its panel hangs from needs no mark.
-        opacity: slot.panelOpen && !slot.dragSource && !(slot.activeItem && slot.activeItem.marksOwnPanel === true) ? 0.9 : 0
+        opacity: slot.panelIndicatorShown ? 0.9 : 0
         color: Commons.Color.accent
         radius: Math.min(width, height) / 2
         width: root.vertical ? Style.space(2) : slot.panelIndicatorExtent

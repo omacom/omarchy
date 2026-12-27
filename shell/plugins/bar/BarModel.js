@@ -747,10 +747,69 @@ function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceNam
   return false
 }
 
+// Whether a slot's widget currently owns the bar's active popout. Both sides
+// must name a live widget so an empty slot never matches an idle bar
+// (null === null).
+function isPanelOpen(activePopout, activeItem) {
+  return !!activeItem && activePopout === activeItem
+}
+
+// Position and extent of a slot's open-panel indicator along the bar. While
+// the indicator is open it tracks live mark or slot geometry; while it fades
+// out (or while a mark-anchored widget briefly clears its mark on the way to
+// closing) it holds the last open geometry instead of snapping back to the
+// slot center.
+function panelIndicatorGeometry(shown, hasMark, liveCenter, liveExtent, vertical, hasLiveGeometry, memo) {
+  var state = memo || {}
+  var isShown = shown === true
+  var anchored = hasMark === true
+  var isVertical = vertical === true
+  var liveValid = hasLiveGeometry !== false && isFinite(liveCenter) && isFinite(liveExtent) && liveExtent > 0
+  var frozenValid = state.hasFrozen === true && state.vertical === isVertical
+    && isFinite(state.center) && isFinite(state.extent) && state.extent > 0
+
+  if (!isShown) {
+    state.open = false
+    state.anchoredToMark = false
+    if (frozenValid) {
+      return { center: state.center, extent: state.extent, pendingFallback: false }
+    }
+    return { center: liveCenter, extent: liveExtent, pendingFallback: false }
+  }
+
+  if (!liveValid) {
+    if (state.open === true && frozenValid) {
+      return { center: state.center, extent: state.extent, pendingFallback: false }
+    }
+    state.open = true
+    state.anchoredToMark = anchored
+    state.hasFrozen = false
+    return { center: liveCenter, extent: liveExtent, pendingFallback: false }
+  }
+
+  // A mark-anchored widget (like the tray) clears openPanelIndicatorItem on
+  // close before its popup releases activePopout in the same turn. Hold the
+  // mark's last geometry until the turn settles so closing never flashes at
+  // the slot center, while still letting a widget that stays open fall back.
+  if (state.open === true && state.anchoredToMark === true && !anchored && frozenValid) {
+    return { center: state.center, extent: state.extent, pendingFallback: true }
+  }
+
+  state.open = true
+  state.anchoredToMark = anchored
+  state.vertical = isVertical
+  state.center = liveCenter
+  state.extent = liveExtent
+  state.hasFrozen = true
+  return { center: liveCenter, extent: liveExtent, pendingFallback: false }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     barSizeFor: barSizeFor,
     fullscreenOn: fullscreenOn,
+    isPanelOpen: isPanelOpen,
+    panelIndicatorGeometry: panelIndicatorGeometry,
     centerBesideRight: centerBesideRight,
     notchSpan: notchSpan,
     notchFit: notchFit,
