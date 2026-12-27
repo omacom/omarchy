@@ -2995,7 +2995,7 @@ Item {
   // the members after it. Members sit at the start of their section across
   // the bar, so the pill measures from the section: a first widget shorter
   // than the rest would otherwise pull the whole pill off the bar's middle.
-  component PillShape: Rectangle {
+  component PillShape: CornerRectangle {
     required property Item member
     readonly property int inset: root.pillInset
     readonly property real across: member.parent ? (root.vertical ? member.parent.width : member.parent.height) : (root.vertical ? member.width : member.height)
