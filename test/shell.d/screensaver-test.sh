@@ -224,14 +224,14 @@ SH
   git -C "$scene" branch private-track
   git -C "$scene" branch --set-upstream-to=private-track
   if install_screensaver "$repo"; then fail "reinstall refuses to lose a custom upstream"; fi
-  [[ $(git -C "$scene" rev-parse --abbrev-ref '@{upstream}') == private-track ]] ||
+  [[ $(git -C "$scene" rev-parse --abbrev-ref '@{upstream}') == "private-track" ]] ||
     fail "the original checkout still tracks its local branch"
   git -C "$scene" branch --set-upstream-to="origin/$(git -C "$scene" branch --show-current)"
   git -C "$scene" branch -d private-track
 
   git -C "$repo" branch -m renamed-default
   if omarchy-screensaver-update; then fail "update reports a missing remote branch"; fi
-  [[ $(<"$scene/Screensaver.qml") == original ]] || fail "a missing branch leaves the scene alone"
+  [[ $(<"$scene/Screensaver.qml") == "original" ]] || fail "a missing branch leaves the scene alone"
   install_screensaver "$repo" || fail "a reinstall follows the renamed default branch"
   [[ $(git -C "$scene" rev-parse --abbrev-ref '@{upstream}') == "origin/renamed-default" ]] ||
     fail "the reinstalled clone tracks the new branch"
