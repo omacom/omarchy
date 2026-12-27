@@ -622,4 +622,93 @@ SH
       fail "post-install/pacman.sh removes build-time pacman gnupg for $cloud_plat cloud"
   done
   pass "post-install/pacman.sh defers pacman keyring and strips gnupg for x86 and aarch64 cloud images"
+
+  # omarchy-provision-hardware batches deferred packages/services across steps,
+  # preserves queues and exits 75 if flush-packages.sh fails, and flushes +
+  # cleans up on retry.
+  prov_root="$test_tmp/provision-hw-root"
+  prov_omarchy="$test_tmp/provision-hw-omarchy"
+  prov_bin="$test_tmp/provision-hw-bin"
+  prov_state="$test_tmp/provision-hw-state"
+  mkdir -p "$prov_root/var/lib/omarchy/image" "$prov_root/var/log" \
+    "$prov_root/etc/systemd/system/multi-user.target.wants" \
+    "$prov_omarchy/install/hardware" "$prov_omarchy/bin" "$prov_bin" "$prov_state"
+  chmod 755 "$prov_root/var/lib/omarchy/image"
+  ln -s "$ROOT/install/helpers" "$prov_omarchy/install/helpers"
+
+  cat >"$prov_omarchy/install/hardware/step1.sh" <<SH
+OMARCHY_PKG_DEFER=1 omarchy-pkg-add deferred-pkg
+printf 'deferred.service\n' >>"\$OMARCHY_SERVICE_QUEUE_FILE"
+printf 'step1\n' >>"$prov_state/steps"
+SH
+  cat >"$prov_omarchy/install/hardware/step2.sh" <<SH
+OMARCHY_PKG_DEFER=1 omarchy-pkg-add second-pkg
+printf 'deferred.service\nsecond.service\n' >>"\$OMARCHY_SERVICE_QUEUE_FILE"
+printf 'step2\n' >>"$prov_state/steps"
+SH
+  printf 'install/hardware/step1.sh\ninstall/hardware/step2.sh\n' >"$prov_root/var/lib/omarchy/image/deferred-steps"
+  chmod 0644 "$prov_root/var/lib/omarchy/image/deferred-steps"
+
+  cat >"$prov_bin/sudo" <<'SH'
+#!/bin/bash
+exec "$@"
+SH
+  cat >"$prov_bin/pacman" <<SH
+#!/bin/bash
+if [[ \$1 == "-Q" ]]; then
+  pkg="\${!#}"
+  grep -qxF "\$pkg" "$prov_state/installed" 2>/dev/null
+  exit \$?
+fi
+if [[ \$1 == "-S" ]]; then
+  printf '%s\n' "\$*" >>"$prov_state/pacman-calls"
+  if [[ \${TEST_PACMAN_FAIL:-0} == "1" ]]; then
+    exit 1
+  fi
+  for arg in "\$@"; do
+    [[ \$arg == -* ]] && continue
+    printf '%s\n' "\$arg" >>"$prov_state/installed"
+  done
+  exit 0
+fi
+SH
+  cat >"$prov_bin/systemctl" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >>"$prov_state/systemctl-calls"
+SH
+  chmod +x "$prov_bin/sudo" "$prov_bin/pacman" "$prov_bin/systemctl"
+
+  flush_fail_rc=0
+  OMARCHY_IMAGE_ROOT="$prov_root" OMARCHY_PATH="$prov_omarchy" \
+    PATH="$prov_bin:$ROOT/bin:$PATH" TEST_PACMAN_FAIL=1 \
+    bash "$ROOT/bin/omarchy-provision-hardware" >"$prov_state/run1.out" 2>"$prov_state/run1.err" || flush_fail_rc=$?
+  (( flush_fail_rc == 75 )) ||
+    fail "omarchy-provision-hardware exits 75 when package flush fails" "rc=$flush_fail_rc stderr=$(cat "$prov_state/run1.err")"
+  [[ $(tr '\n' ' ' <"$prov_state/steps") == "step1 step2 " ]] ||
+    fail "omarchy-provision-hardware ran both deferred steps before flush" "$(cat "$prov_state/steps")"
+  [[ -s $prov_root/var/lib/omarchy/image/pkg-queue && -s $prov_root/var/lib/omarchy/image/service-queue ]] ||
+    fail "failed package flush preserves pkg-queue and service-queue for retry"
+  [[ ! -e $prov_state/systemctl-calls ]] ||
+    fail "failed package flush does not enable queued services"
+
+  : >"$prov_state/pacman-calls"
+  OMARCHY_IMAGE_ROOT="$prov_root" OMARCHY_PATH="$prov_omarchy" \
+    PATH="$prov_bin:$ROOT/bin:$PATH" TEST_PACMAN_FAIL=0 \
+    bash "$ROOT/bin/omarchy-provision-hardware" >"$prov_state/run2.out" 2>"$prov_state/run2.err" ||
+    fail "omarchy-provision-hardware succeeds on retry flush" "$(cat "$prov_state/run2.err")"
+  [[ $(tr '\n' ' ' <"$prov_state/steps") == "step1 step2 " ]] ||
+    fail "retry run does not re-execute already-completed steps" "$(cat "$prov_state/steps")"
+  [[ $(<"$prov_state/pacman-calls") == "-S --noconfirm --needed -- deferred-pkg second-pkg" ]] ||
+    fail "omarchy-provision-hardware flushes deferred packages in one batch" "$(cat "$prov_state/pacman-calls")"
+  [[ $(<"$prov_state/systemctl-calls") == "enable deferred.service second.service" ]] ||
+    fail "omarchy-provision-hardware enables deduplicated queued services in one batch" "$(cat "$prov_state/systemctl-calls")"
+  grep -Fq "Flushing deferred hardware packages and services" "$prov_state/run2.out" ||
+    fail "omarchy-provision-hardware logs queue flush start" "$(cat "$prov_state/run2.out")"
+  grep -Fq "Deferred hardware packages and services flushed" "$prov_state/run2.out" ||
+    fail "omarchy-provision-hardware logs queue flush completion" "$(cat "$prov_state/run2.out")"
+  [[ ! -e $prov_root/var/lib/omarchy/image/deferred-steps &&
+    ! -e $prov_root/var/lib/omarchy/image/pkg-queue &&
+    ! -e $prov_root/var/lib/omarchy/image/service-queue ]] ||
+    fail "omarchy-provision-hardware cleans up deferred queues after completion"
+  pass "omarchy-provision-hardware batches and retries deferred packages and services"
 fi

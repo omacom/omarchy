@@ -95,3 +95,47 @@ printf '%s\0' anduril,bluechip qcom,glymur >"$bluechip/proc/device-tree/compatib
 [[ $(theme_command "$surface" list) == *"Omac OS 9"* ]] || fail "omarchy-theme-list writes OS in capitals"
 [[ $(theme_command "$surface" default) != anduril-bluechip ]] || fail "omarchy-theme-default falls back to the region's theme on other hardware"
 pass "a theme made for one machine is offered and seeded only there"
+
+# --- omarchy-hw-match (DMI product_name / product_family) ---------------------
+
+dmi_match="$ROOT/bin/omarchy-hw-match"
+bash -n "$dmi_match" || fail "omarchy-hw-match has valid syntax"
+
+if (( EUID != 0 )) && unshare --user --map-root-user true 2>/dev/null; then
+  mkdir -p "$test_tmp/root-dmi/sys/class/dmi/id"
+  printf 'Omarchy-Fixture-No-Such-DMI\n' >"$test_tmp/root-dmi/sys/class/dmi/id/product_name"
+  if OMARCHY_SYS_ROOT="$test_tmp/root-dmi/sys" unshare --user --map-root-user "$dmi_match" "Omarchy-Fixture-No-Such-DMI"; then
+    fail "root ignores OMARCHY_SYS_ROOT in omarchy-hw-match"
+  fi
+  pass "root ignores OMARCHY_SYS_ROOT in omarchy-hw-match"
+else
+  skip "no unprivileged user namespace; skipping omarchy-hw-match root override probe"
+fi
+
+dmi_fixture="$test_tmp/dmi-fixture"
+mkdir -p "$dmi_fixture/sys/class/dmi/id"
+printf 'Zenbook UX3607OA\n' >"$dmi_fixture/sys/class/dmi/id/product_name"
+printf 'ASUS Zenbook Family\n' >"$dmi_fixture/sys/class/dmi/id/product_family"
+
+OMARCHY_SYS_ROOT="$dmi_fixture/sys" "$dmi_match" "UX3607OA" ||
+  fail "omarchy-hw-match matches DMI product_name via OMARCHY_SYS_ROOT"
+OMARCHY_SYS_ROOT="$dmi_fixture/sys" "$dmi_match" "ux3607oa" ||
+  fail "omarchy-hw-match matches DMI product_name case-insensitively"
+OMARCHY_SYS_ROOT="$dmi_fixture/sys" "$dmi_match" "Zenbook Family" ||
+  fail "omarchy-hw-match matches DMI product_family via OMARCHY_SYS_ROOT"
+if OMARCHY_SYS_ROOT="$dmi_fixture/sys" "$dmi_match" "ThinkPad X1"; then
+  fail "omarchy-hw-match rejects non-matching DMI pattern"
+fi
+if OMARCHY_SYS_ROOT="$dmi_fixture/sys" "$dmi_match" ""; then
+  fail "omarchy-hw-match rejects empty pattern"
+fi
+if OMARCHY_SYS_ROOT="$dmi_fixture/sys" "$dmi_match"; then
+  fail "omarchy-hw-match rejects missing pattern"
+fi
+if OMARCHY_SYS_ROOT="$dmi_fixture/sys" "$dmi_match" --help; then
+  fail "omarchy-hw-match treats option-shaped pattern literally"
+fi
+if OMARCHY_IMAGE_ROOT="$test_tmp/acpi" "$dmi_match" "."; then
+  fail "omarchy-hw-match reads no live DMI when only OMARCHY_IMAGE_ROOT is set"
+fi
+pass "omarchy-hw-match supports OMARCHY_SYS_ROOT fixtures and rejects non-matches"

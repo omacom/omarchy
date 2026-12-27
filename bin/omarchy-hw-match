@@ -3,6 +3,20 @@
 # omarchy:summary=Match against the computer's DMI product name or product family (case-insensitive).
 # omarchy:args=<pattern>
 
+[[ -n ${1:-} ]] || exit 1
+
+# Unprivileged tests fake the DMI tree with the fixture roots omarchy-hw-platform
+# and omarchy-hw-match-device-tree read; root reads only the live one.
+sources=(/sys/class/dmi/id/product_name /sys/class/dmi/id/product_family)
+if (( EUID != 0 )) && [[ -n ${OMARCHY_SYS_ROOT:-}${OMARCHY_IMAGE_ROOT:-} ]]; then
+  sources=()
+  if [[ -n ${OMARCHY_SYS_ROOT:-} ]]; then
+    sources=("$OMARCHY_SYS_ROOT/class/dmi/id/product_name" "$OMARCHY_SYS_ROOT/class/dmi/id/product_family")
+  fi
+fi
+
+(( ${#sources[@]} > 0 )) || exit 1
+
 # grep folds case by the session's locale, and a Turkish one turns I into a dotless i,
 # so a pattern and a DMI string that differ only in the case of i or I stop matching.
 # The assignment has to sit on the command itself: a standalone `LC_ALL=C` only reaches
@@ -10,4 +24,4 @@
 # LC_CTYPE would keep matching by the Turkish rules. omarchy-hw-match-device-tree can use
 # a standalone assignment because it folds case in Bash builtins, which read the shell
 # variable whether or not it is exported; this command calls an external program.
-LC_ALL=C grep -qi -- "$1" /sys/class/dmi/id/product_name /sys/class/dmi/id/product_family 2>/dev/null
+LC_ALL=C grep -qi -- "$1" "${sources[@]}" 2>/dev/null
