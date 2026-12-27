@@ -558,6 +558,7 @@ toggle_layout() {
 theme_layout floating && toggle_layout dwindle
 theme_layout "" && grep -q dwindle "$layouts/3.lua" || fail "a layout picked for a workspace under a theme stays"
 theme_layout floating && toggle_layout scrolling && [[ -e $layouts/3.lua ]] && toggle_layout floating && theme_layout "" && [[ ! -e $layouts/3.lua ]] || fail "a workspace put back on the default under a theme keeps following it"
+theme_layout floating && echo held >"$layouts/5.lua" && theme_layout "" && [[ ! -e $layouts/5.lua ]] || fail "a layout a busy workspace got from a theme goes with it"
 rm "$layouts/1.lua"
 pick scrolling && theme_layout tiling && default_is dwindle && theme_layout floating && default_is floating && theme_layout "" && default_is scrolling || fail "the user's default comes back after several themes"
 theme_layout floating && pick dwindle && theme_layout floating && default_is dwindle && theme_layout "" && default_is dwindle || fail "a default picked under a theme stays"

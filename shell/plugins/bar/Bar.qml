@@ -81,7 +81,8 @@ Item {
   property color themeForeground: Commons.Color.bar.text
   property color themeContrastForeground: Commons.Color.background
   property color transparentForeground: Commons.Color.bar.text
-  property color foreground: themeForeground
+  // The text of the panels the bar opens. What sits on the bar is barForeground.
+  property color foreground: Commons.Color.popups.text
   // While the Quake console is down, a clear or glassy bar fills in with the
   // theme background so it reads as the top of the console panel rather than a
   // strip of dimmed wallpaper, and its text goes back to the theme color. Every

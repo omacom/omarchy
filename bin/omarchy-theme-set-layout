@@ -24,14 +24,15 @@ if [[ -z $applied || $(default_in "$LAYOUTS") != "$applied" ]]; then
   cp -r "$LAYOUTS" "$STATE/own" || exit 1
 fi
 
-own=$(default_in "$STATE/own")
-omarchy-hyprland-workspace-layout-default "${wanted:-${own:-dwindle}}" --quiet || exit 1
-
 if [[ -n $wanted ]]; then
+  omarchy-hyprland-workspace-layout-default "$wanted" --quiet || exit 1
   echo "$wanted" >"$STATE/applied"
 else
-  cp -r "$STATE/own/." "$LAYOUTS/" || exit 1
-  [[ -n $own ]] || rm -f "$LAYOUTS/default.lua"
+  # Exactly the user's, so none that a workspace got from the theme stays.
+  rm -rf "$LAYOUTS"
+  mv "$STATE/own" "$LAYOUTS" || exit 1
   rm -rf "$STATE"
   omarchy-restart-hyprctl
+  omarchy-shell -q omarchy.workspaces refresh
+  omarchy-shell -q omarchy.dock refresh
 fi
