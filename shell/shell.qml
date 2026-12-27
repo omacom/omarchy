@@ -33,6 +33,7 @@ ShellRoot {
   property BackgroundSwitch backgroundSwitch: BackgroundSwitch { intro: shell.bootIntro }
   property ShutdownCover shutdownCover: ShutdownCover { }
   AgentActionOverlay { }
+  AgentNote { }
 
   // Defer post-reveal service/panel/watcher startup by one tick after
   // startupPending clears so the reveal frame commits to Wayland before
@@ -977,6 +978,16 @@ ShellRoot {
 
   function firstPartyServiceFor(pluginId) {
     return serviceFor(shell.pluginRegistry.resolveEnabledId(pluginId))
+  }
+
+  // Minimized windows that need the dock turn a disabled one on again, set to
+  // off so it is only out while they wait. The wait lets a bar being laid out
+  // anew add its list of windows first.
+  Timer {
+    interval: 1000
+    running: MinimizedWindows.needDock && !!shell.pluginRegistry.installedPlugins["omarchy.dock"]
+      && !shell.pluginRegistry.isEnabled(shell.pluginRegistry.resolveEnabledId("omarchy.dock"))
+    onTriggered: Util.execDetached("omarchy-dock visibility off && omarchy-plugin-enable omarchy.dock")
   }
 
   function isAuthenticationService(manifest, pluginId) {
