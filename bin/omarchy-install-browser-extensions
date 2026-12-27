@@ -85,7 +85,8 @@ repair_flags() {
 
   if [[ ! -f $flags_file ]]; then
     mkdir -p "$(dirname "$flags_file")"
-    cp "$OMARCHY_PATH/config/chromium-flags.conf" "$flags_file"
+    # Never create a dangling link's target. Rollback cannot remove it safely.
+    env -u POSIXLY_CORRECT cp "$OMARCHY_PATH/config/chromium-flags.conf" "$flags_file"
     if [[ $browser == "chromium" ]]; then
       # Keep the camera and video helpers off Chrome's flags during Chromium repair.
       local -x OMARCHY_CHROMIUM_ONLY=1
@@ -93,7 +94,8 @@ repair_flags() {
         omarchy-install-video-decode &&
         omarchy-lifecycle-dispatch post-install chromium || {
           status=$?
-          rm -f "$flags_file"
+          # A link to /dev/null also passed the ! -f check above.
+          [[ -f $flags_file && ! -L $flags_file ]] && rm -f "$flags_file"
           return "$status"
         }
     fi

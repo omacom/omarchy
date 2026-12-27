@@ -116,6 +116,22 @@ run_in_home apple "$ROOT/bin/omarchy-install-browser-extensions" chromium ||
   fail "apple: retrying extension repair runs post-install chromium and writes the flags file"
 pass "replacing Chromium flags reapplies platform settings and reports failures"
 
+ln -sf /dev/null "$tmp/home/.config/chromium-flags.conf"
+touch "$tmp/fail"
+if run_in_home apple "$ROOT/bin/omarchy-install-browser-extensions" chromium; then
+  fail "apple: extension repair reports a failed hook with linked flags"
+fi
+[[ $(<"$tmp/calls") == "post-install chromium" && -L $tmp/home/.config/chromium-flags.conf ]] ||
+  fail "apple: failed extension repair keeps the user's symlink"
+ln -sf "$tmp/missing" "$tmp/home/.config/chromium-flags.conf"
+if POSIXLY_CORRECT=1 run_in_home apple "$ROOT/bin/omarchy-install-browser-extensions" chromium; then
+  fail "apple: repair reports a dangling flags link"
+fi
+rm "$tmp/fail"
+[[ -L $tmp/home/.config/chromium-flags.conf && ! -e $tmp/missing ]] ||
+  fail "apple: failed repair leaves a dangling link and its target alone"
+pass "Chromium repair preserves linked flags on failure"
+
 run qualcomm -c '
   mkdir -p "$HOME/.config"
   echo --no-first-run > "$HOME/.config/chrome-flags.conf"

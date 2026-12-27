@@ -426,11 +426,7 @@ brand-new user, so this one copy resyncs `.bashrc`, `.config/**`,
 `.local/share/applications/`, the nautilus-python extensions, hypr toggles,
 branding files, and the shipped migration markers in a single pass.
 
-Then it runs `omarchy-refresh-limine` and the
-nvim refresh. Destructive: existing user files copied from `/etc/skel` are
-clobbered without backup. Fastfetch is package-owned at
-`/etc/fastfetch/config.jsonc`; delete `~/.config/fastfetch/config.jsonc` to
-return to the packaged default.
+Then it runs `omarchy-refresh-limine`, refreshes Neovim and restores hardware-specific Chromium settings. Existing user files copied from `/etc/skel` are clobbered without backup. Fastfetch is package-owned at `/etc/fastfetch/config.jsonc`. Delete `~/.config/fastfetch/config.jsonc` to return to the packaged default.
 
 ## Quick reference: where does X live?
 
