@@ -328,6 +328,7 @@ function stripMetrics(count, options) {
   var slice = o.slice > 0 ? o.slice : 0
   var step = slice - overlap
   var others = Math.max(0, count - 1)
+  if (others === 0 && o.maxWidth > 0) expanded = Math.min(expanded, o.maxWidth)
   if (others > 0 && o.maxWidth > 0 && expanded + others * step > o.maxWidth) {
     step = Math.max(minStep, (o.maxWidth - expanded) / others)
     slice = step + overlap
@@ -338,7 +339,7 @@ function stripMetrics(count, options) {
       // narrows further, so each stays on the surface and within reach.
       if (expanded + others * step > o.maxWidth) {
         step = Math.max(0, (o.maxWidth - expanded) / others)
-        slice = step + overlap
+        slice = Math.min(expanded, step + overlap)
       }
     }
   }
@@ -374,7 +375,7 @@ function stripLayout(count, selected, options) {
 // picked this way spans the point once it is selected, so asking again with the
 // new selection gives the same slice.
 function stripIndexAt(count, selected, x, options) {
-  if (!(count > 0)) return -1
+  if (!(count > 0) || !Number.isFinite(x)) return -1
   var layout = stripLayout(count, selected, options)
   var current = Math.max(0, Math.min(count - 1, selected))
   var chosen = layout.cards[current]

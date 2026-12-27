@@ -65,10 +65,12 @@ Item {
     var scale = DockModel.previewScale(value)
     pendingPreviewScale = scale
     // Persist once at release, never once per pointer movement.
-    if (save && shell) shell.mutateShellConfig(function(config) {
-      if (!config.dock) config.dock = {}
-      config.dock.previewScale = scale
-    })
+    if (save && shell && typeof shell.mutateShellConfig === "function") {
+      shell.mutateShellConfig(function(config) {
+        if (!Util.isPlainObject(config.dock)) config.dock = {}
+        config.dock.previewScale = scale
+      })
+    }
   }
 
   // Entries that can claim a terminal app's window: those run in a terminal,

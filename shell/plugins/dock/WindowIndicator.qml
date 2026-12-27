@@ -20,8 +20,8 @@ Item {
   property color tint: Commons.Color.accent
   property color backing: Commons.Color.background
 
-  Behavior on tint { ColorAnimation { duration: Style.duration(250) } }
-  Behavior on backing { ColorAnimation { duration: Style.duration(250) } }
+  Behavior on tint { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
+  Behavior on backing { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
 
   Item {
     id: line

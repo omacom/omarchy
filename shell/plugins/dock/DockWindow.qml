@@ -222,6 +222,8 @@ PanelWindow {
     var length = window.vertical ? body.height : body.width
     var depth = window.vertical ? body.width : body.height
     var near = along >= -window.slotSize && along <= length + window.slotSize && across >= -reach && across <= depth + reach
+    // Once, as the app arrives over the dock, rather than on every move.
+    if (window.shown && near && window.insertIndex < 0) window.closePeek()
     if (window.shown && window.autohide && near) window.revealed = true
     window.insertIndex = window.shown && near ? window.slotIndexAt(point) : -1
   }
@@ -347,7 +349,10 @@ PanelWindow {
   function closePeek() {
     peekOpenTimer.stop()
     peekCloseTimer.stop()
+    window.peekWanted = ""
+    window.peekWantedSlot = null
     peek.hide()
+    if (window.autohide) hideTimer.restart()
   }
 
   Timer {
@@ -355,8 +360,9 @@ PanelWindow {
     onTriggered: {
       var slot = window.peekWantedSlot
       if (window.peekWanted === "" || !slot || !window.contentShown || window.menuOpen || window.dragging) return
+      if (window.movingDock || window.insertIndex >= 0) return
       var center = slot.mapToItem(window.contentItem, slot.width / 2, slot.height / 2)
-      peek.show(window.peekWanted, window.vertical ? center.y : center.x)
+      peek.show(window.peekWanted, window.surfaceVertical ? center.y : center.x)
     }
   }
 
@@ -647,16 +653,25 @@ PanelWindow {
   WindowPeek {
     id: peek
     anchors.fill: parent
+
+    // Placed along x like the dock it rises from, and its rotated size slider
+    // would run upside down mirrored.
+    LayoutMirroring.enabled: false
+    LayoutMirroring.childrenInherit: true
+
     dock: window.dock
-    position: window.position
+    // The edge the surface is on, not the one it is moving to: the preview's
+    // reach sizes the surface, which must not change while still mapped along
+    // the old edge.
+    position: window.surfaceEdge
     workspaceId: window.workspaceId
     slotSize: window.slotSize
     screenWidth: window.screen ? window.screen.width : window.width
     screenHeight: window.screen ? window.screen.height : window.height
     // The dock's inward edge, which the hand rises from.
-    edge: window.position === "top" ? body.y + body.height
-      : window.position === "left" ? body.x + body.width
-      : window.position === "right" ? body.x
+    edge: window.surfaceEdge === "top" ? body.y + body.height
+      : window.surfaceEdge === "left" ? body.x + body.width
+      : window.surfaceEdge === "right" ? body.x
       : body.y
     onDismissed: window.closePeek()
   }
@@ -714,6 +729,7 @@ PanelWindow {
       if (!window.movingDock) {
         if (Math.hypot(event.x - appsSlot.pressPoint.x, event.y - appsSlot.pressPoint.y) < Style.space(6)) return
         window.closeMenu()
+        window.closePeek()
         appsSlot.dragged = true
         window.movingDock = true
       }
@@ -755,6 +771,7 @@ PanelWindow {
         return
       }
       window.closeMenu()
+      window.closePeek()
       if (window.dock) window.dock.openApps()
     }
 

@@ -240,6 +240,12 @@ for (let x = 0; x <= 400; x += 0.25) reached.add(dock.stripIndexAt(60, 0, x, cro
 for (let i = 0; i < 60; i++) if (!reached.has(i)) crowdReachable = false
 assert(crowdFits, 'dock keeps every slice of a crowded strip within its width')
 assert(crowdReachable, 'dock leaves every window of a crowded strip within reach')
+assertEqual(dock.stripLayout(1, 0, Object.assign({}, strip, { maxWidth: 200 })).width, 200, 'dock keeps a lone preview within its width')
+for (const maxWidth of [strip.overlap, 6]) {
+  const { cards } = dock.stripLayout(3, 0, Object.assign({}, strip, { maxWidth }))
+  assert(cards.every(card => card.x >= 0 && card.x + card.width <= maxWidth), 'dock keeps slices within a strip no wider than their overlap')
+}
+assertEqual(dock.stripIndexAt(3, 1, NaN, strip), -1, 'dock picks nothing for a pointer without a position')
 assertEqual(dock.stripIndexAt(3, 1, 100, strip), 1, 'dock picks the selected slice where the pointer is over it')
 assertEqual(dock.stripIndexAt(3, 1, 5, strip), 0, 'dock picks a narrow slice before the selected one')
 assertEqual(dock.stripIndexAt(3, 1, 345, strip), 2, 'dock picks a narrow slice after the selected one')

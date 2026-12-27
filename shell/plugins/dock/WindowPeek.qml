@@ -87,6 +87,8 @@ Item {
     if (open) return
     controlsReady = false
     sizeSlider.dragging = false
+    // Closed before it began to rise, so no change of rise will clear it.
+    if (rise <= 0) clear()
   }
   onKeyChanged: {
     controlsReady = false
@@ -138,7 +140,10 @@ Item {
     peek.key = key
     peek.anchor = anchor
     peek.syncCards()
-    if (peek.addresses.length === 0) return
+    if (peek.addresses.length === 0) {
+      if (!peek.open && peek.rise <= 0) peek.clear()
+      return
+    }
     // The window with the focus leads, or the first one.
     var focused = -1
     for (var i = 0; i < peek.windows.length && focused < 0; i++) {
@@ -150,6 +155,11 @@ Item {
 
   function hide() {
     peek.open = false
+  }
+
+  function clear() {
+    peek.key = ""
+    peek.syncCards()
   }
 
   // The slice under a point along the strip.
@@ -196,9 +206,7 @@ Item {
 
   // The previews stop once the strip has gone.
   onRiseChanged: {
-    if (rise > 0 || open) return
-    peek.key = ""
-    peek.syncCards()
+    if (rise <= 0 && !open) clear()
   }
 
   // Everything the strip covers, and the way to it from its slot.
@@ -468,7 +476,7 @@ Item {
             + (1 - fit) * Math.max(slice.width, slice.height * shape)
           height: width / shape
           constraintSize: Qt.size(peek.expandedWidth, peek.expandedHeight)
-          captureSource: slice.toplevel
+          captureSource: peek.open || peek.rise > 0 ? slice.toplevel : null
           live: true
         }
       }
