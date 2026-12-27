@@ -401,7 +401,8 @@ for host, sender, subject, body, want in (
     ("boardly.com", "team@boardly-login.com", "Verify your email", link("https://boardly.com/x", "Verify"), None),
     ("evil.github.io", "x@victim.github.io", "Your code", "<b>482913</b> is your code", None),
     ("boardly.com", "team@boardly.com", "Your verification code", "<p>Reset your password with this code</p><b>482913</b>", None),
-    ("boardly.com", "team@boardly.com", "Your code", "Your code:\n**482913**\nIf you did not ask, reset your password", {"code": "482913"})):
+    ("boardly.com", "team@boardly.com", "Your code", "Your code:\n**482913**\nIf you did not ask, reset your password", {"code": "482913"}),
+    ("boardly.com", "team@boardly.com", "Confirm your email", '<a href="https://[broken]">Bad</a> <a href="https://boardly.com/verify?t=1">Verify email</a>', {"link": "https://boardly.com/verify?t=1"})):
   found = mail.confirmation(host, sender, subject, body)
   assert found == want, (host, subject, found)
 

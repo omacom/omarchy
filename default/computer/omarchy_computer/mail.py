@@ -259,14 +259,20 @@ def confirmation(host: str, sender: str, subject: str, text: str) -> dict | None
       code = titled[0]
     if code:
       return {"code": code}
-  links = [link for link in parts.links if urlsplit(link[0])[2:] not in (("", "", ""), ("/", "", ""))]  # a site's front page confirms nothing
-  for href, said in links:
-    to = urlsplit(href)
+  parsed_links = []
+  for href, said in parts.links:
+    try:
+      to = urlsplit(href)
+    except ValueError:
+      continue
+    if to[2:] not in (("", "", ""), ("/", "", "")):  # a site's front page confirms nothing
+      parsed_links.append((href, said, to))
+  for href, said, to in parsed_links:
     # Many send every link by way of a service that counts it: only where the sender's address is the site's own.
     if (to.scheme == "https" or own in LOCAL) and (site(to.hostname) == own or theirs == own) and CONFIRMS.search(f"{said} {to.path if site(to.hostname) == own else ''}"):
       return {"link": href}
-  for href, said in links:  # only where none says that it confirms
-    if urlsplit(href).scheme == "https" and site(urlsplit(href).hostname) == own and BEGINS.search(said) and CONFIRMS.search(subject):
+  for href, said, to in parsed_links:  # only where none says that it confirms
+    if to.scheme == "https" and site(to.hostname) == own and BEGINS.search(said) and CONFIRMS.search(subject):
       return {"link": href}
   return None
 
