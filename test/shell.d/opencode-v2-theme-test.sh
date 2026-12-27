@@ -24,9 +24,16 @@ const listener = () => refreshes++
 process.on('SIGUSR2', listener)
 const cleanup = plugin.setup()
 const dir = path.join(process.env.OPENCODE_CONFIG_DIR, 'themes')
+// fs.watch plus the plugin's debounce is timing-based; poll for the refresh
+// with a generous deadline instead of fixed sleeps that flake on busy CI.
+const waitForRefresh = async (want) => {
+  const deadline = Date.now() + 5000
+  while (refreshes < want && Date.now() < deadline)
+    await new Promise(resolve => setTimeout(resolve, 25))
+}
 fs.writeFileSync(path.join(dir, 'temporary'), '{}')
 fs.renameSync(path.join(dir, 'temporary'), path.join(dir, 'omarchy.json'))
-await new Promise(resolve => setTimeout(resolve, 600))
+await waitForRefresh(1)
 assert.equal(refreshes, 1, 'atomic replacement triggers one debounced local refresh')
 cleanup()
 fs.writeFileSync(path.join(dir, 'omarchy.json'), '{}')
