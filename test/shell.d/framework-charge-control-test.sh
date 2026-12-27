@@ -142,3 +142,8 @@ rm "$local_dir/10-cros-charge-control.conf"
 run_direct "$fw_dmi" "$local_dir"
 [[ ! -e $local_dir/10-cros-charge-control.conf ]] || fail "continued opt-out was overridden"
 pass "continued opt-out is respected"
+
+echo 'blacklist cros-charge-control' >"$local_dir/01-local.conf"
+run_direct "$fw_dmi" "$local_dir"
+[[ ! -e $local_dir/10-cros-charge-control.conf ]] || fail "blacklisted driver was enabled"
+pass "blacklisted driver is left alone"

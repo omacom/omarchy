@@ -6,12 +6,13 @@ conf_path="$modprobe_dir/10-cros-charge-control.conf"
 if grep -qsxE '[[:space:]]*Framework[[:space:]]*' "${OMARCHY_DMI_PATH:-/sys/class/dmi/id}/sys_vendor" &&
   [[ ! -e $conf_path && ! -L $conf_path ]]; then
   run_priv=()
+  defer=false
   if (( EUID != 0 )) && [[ ${modprobe_dir%/} == "/etc/modprobe.d" ]]; then
-    if ! sudo -n true 2>/dev/null; then
-      echo "Waiting for sudo authorization to configure Framework charge limits. Run omarchy update as a wheel user."
-      exit 75
+    if sudo -n true 2>/dev/null; then
+      run_priv=(sudo -n)
+    else
+      defer=true
     fi
-    run_priv=(sudo -n)
   fi
 
   # Let kmod join continued lines and normalize the module name.
@@ -22,6 +23,12 @@ if grep -qsxE '[[:space:]]*Framework[[:space:]]*' "${OMARCHY_DMI_PATH:-/sys/clas
     }')
 
   if [[ -z $configured ]]; then
+    # A readable opt-out needs no sudo. Check root-only files before writing.
+    if [[ $defer == "true" ]]; then
+      echo "Waiting for sudo authorization to configure Framework charge limits. Run omarchy update as a wheel user."
+      exit 75
+    fi
+
     "${run_priv[@]}" install -Dm644 /dev/stdin "$conf_path" <<'CONF'
 # Framework charge thresholds assume a BIOS limit of 100%.
 # To keep BIOS control, change Y to N here or set N in 99-local.conf and reboot.
