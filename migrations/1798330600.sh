@@ -2,7 +2,7 @@ echo "Install udev rule to refresh ACAD state on Framework Laptop 13"
 
 dmi_dir=${OMARCHY_FRAMEWORK13_DMI_DIR:-/sys/class/dmi/id}
 if [[ ! -r $dmi_dir/sys_vendor || $(<"$dmi_dir/sys_vendor") != "Framework" ]] ||
-  ! omarchy-hw-match "Laptop 13"; then
+  ! { omarchy-hw-match "Laptop 13" || omarchy-hw-match "13in Laptop"; }; then
   exit 0
 fi
 
