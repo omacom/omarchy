@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import math
 import os
+import re
 import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -93,7 +94,19 @@ def limits_cache_paths(api_key: str, base_url: str) -> tuple[Path, Path]:
 # --------------------------------------------------------------------------
 
 def mmx_config_dir() -> Path:
-  return Path(os.path.expandvars(os.path.expanduser(os.environ.get("MMX_CONFIG_DIR", "~/.mmx"))))
+  configured = (os.environ.get("MMX_CONFIG_DIR") or "").strip() or "~/.mmx"
+  return Path(os.path.expandvars(os.path.expanduser(configured)))
+
+
+def unquote_yaml_scalar(value: str) -> str:
+  value = value.strip()
+  if not value or value.startswith("#"):
+    return ""
+  if value[:1] in ("'", '"'):
+    end = value.find(value[0], 1)
+    return value[1:end] if end > 0 else ""
+  value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+  return "" if value in ("~", "null", "Null", "NULL") else value
 
 
 def mmx_config() -> dict[str, Any]:
@@ -102,16 +115,33 @@ def mmx_config() -> dict[str, Any]:
   if parsed:
     return parsed
 
-  # Older mmx releases documented YAML configuration. Only read the one scalar
-  # we need, avoiding a runtime YAML dependency in the base installation.
+  # Older mmx releases documented YAML. Only read simple scalars from the
+  # first root mapping. A nested provider's host must never get the root key.
   try:
-    for line in (config_dir / "config.yaml").read_text(encoding="utf-8").splitlines():
-      key, separator, value = line.partition(":")
-      if separator and key.strip() == "api_key":
-        return {"api_key": value.strip().strip("'\"")}
-  except Exception:
-    pass
-  return {}
+    lines = (config_dir / "config.yaml").read_text(encoding="utf-8").splitlines()
+  except (OSError, UnicodeError):
+    return {}
+
+  config: dict[str, Any] = {}
+  root_indent = None
+  for line in lines:
+    content = line.lstrip()
+    if not content or content.startswith("#"):
+      continue
+    if line == content and content.split(maxsplit=1)[0] in ("---", "..."):
+      if root_indent is not None:
+        break
+      continue
+    indent = len(line) - len(content)
+    if root_indent is None:
+      root_indent = indent
+    if indent != root_indent:
+      continue
+    key, separator, value = content.partition(":")
+    key = key.strip()
+    if separator and key in ("api_key", "region", "base_url"):
+      config[key] = unquote_yaml_scalar(value)
+  return config
 
 
 def config_key(config: dict[str, Any]) -> str:
