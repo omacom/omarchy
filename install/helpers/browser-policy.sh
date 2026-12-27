@@ -151,7 +151,9 @@ browser_policy_setup_chrome() {
   local dir=/etc/opt/chrome/policies/managed
 
   browser_policy_setup_dir "$dir"
-  browser_policy_install_color "$dir" "$BROWSER_POLICY_DEFAULT_COLOR"
+  if [[ ! -f $dir/color.json || -L $dir/color.json ]]; then
+    browser_policy_install_color "$dir" "$BROWSER_POLICY_DEFAULT_COLOR"
+  fi
 }
 
 # Themes are user-installed. Accept only three 0-255 components.

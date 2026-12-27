@@ -263,6 +263,15 @@ SH
   [[ $(jq -r .BrowserThemeColor "$chrome_policy/color.json") == "#aabbcc" ]] ||
     fail "the writer updates an existing Chrome colour policy"
 
+  admin_policy='{"URLBlocklist":["example.org"]}'
+  printf '%s\n' "$admin_policy" >"$chrome_policy/color.json"
+  OMARCHY_PATH="$ROOT" OMARCHY_FIRST_INSTALL=1 as_root "$etc" "$ROOT/install/config/browser-policy.sh" ||
+    fail "Chrome setup can run again with an administrator policy"
+  [[ $(<"$chrome_policy/color.json") == "$admin_policy" ]] || fail "Chrome setup preserves administrator settings"
+  as_root "$etc" "$ROOT/bin/omarchy-theme-set-browser-policy" 112233 ||
+    fail "the writer handles a custom Chrome policy"
+  [[ $(<"$chrome_policy/color.json") == "$admin_policy" ]] || fail "a theme change preserves administrator settings"
+
   pass "root helpers resolve system tools from a trusted PATH and honor no caller overrides"
 else
   skip "no unprivileged user and mount namespace; skipping the root trusted-PATH probes"
