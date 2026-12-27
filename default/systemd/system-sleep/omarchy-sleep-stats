@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Record battery energy and S0ix hardware sleep residency across suspend and
+# Record battery energy and hardware sleep residency across suspend and
 # hibernate so the power panel and omarchy-debug can show actual sleep drain.
 
 set -u
@@ -157,15 +157,9 @@ read_pmc_slp_s0_us() {
 }
 
 read_qcom_cxsd_ticks() {
-  local ticks
   if [[ -r $qcom_stats_debug_path/cxsd ]]; then
-    ticks=$(awk '/^Accumulated Duration:/ { print $3; exit }' "$qcom_stats_debug_path/cxsd" 2>/dev/null || true)
-    if [[ $ticks =~ ^[0-9]+$ ]]; then
-      printf '%s\n' "$ticks"
-      return 0
-    fi
+    awk '/^Accumulated Duration:/ && $3 ~ /^[0-9]+$/ { print $3; exit }' "$qcom_stats_debug_path/cxsd" 2>/dev/null
   fi
-  printf '\n'
 }
 
 atomic_write() {
@@ -288,26 +282,16 @@ if [[ $action == "post" ]]; then
     fi
   fi
 
-  # On Qualcomm Snapdragon systems without Intel/AMD/LPI counters, read CXSD
-  # hardware sleep residency from qcom_stats (19.2 MHz ticks) for both s2idle
-  # and deep suspends.
-  if [[ -z $s0ix_pct && ($pre_mode == "s2idle" || $pre_mode == "deep") ]] &&
-    [[ -z ${last_hw_sleep_us:-} && -z $pre_pmc_us && -z $post_pmc_us && -z $pre_lpi_us && -z $post_lpi_us ]] &&
+  # Some kernels expose last_hw_sleep as zero without measuring it. CXSD is
+  # a separate counter in 19.2 MHz ticks, so never report it as S0ix.
+  cxsd_pct=""
+  if [[ $pre_mode == "deep" || ($pre_mode == "s2idle" && (-z $hw_us || $hw_us == "0")) ]] &&
     [[ $pre_qcom_ticks =~ ^[0-9]+$ && $post_qcom_ticks =~ ^[0-9]+$ ]]; then
-    qcom_us=$(awk -v pre="$pre_qcom_ticks" -v post="$post_qcom_ticks" 'BEGIN {
-      d = post - pre
-      if (d < 0) exit 1
-      printf "%.0f\n", d / 19.2
-    }' || true)
-    if [[ $qcom_us =~ ^[0-9]+$ ]] &&
-      awk -v hw="$qcom_us" -v wall="$wall_us" 'BEGIN { exit !(hw >= 0 && hw <= wall * 1.05) }'; then
-      s0ix_pct=$(awk -v hw="$qcom_us" -v wall="$wall_us" 'BEGIN {
-        pct = (hw / wall) * 100
-        if (pct < 0) pct = 0
-        if (pct > 100) pct = 100
-        printf "%.0f", pct
-      }')
-    fi
+    s0ix_pct=""
+    cxsd_pct=$(awk -v pre="$pre_qcom_ticks" -v post="$post_qcom_ticks" -v wall="$wall_us" 'BEGIN {
+      pct = (post - pre) / 19.2 / wall * 100
+      if (pct >= 0 && pct <= 105) printf "%.0f", (pct > 100 ? 100 : pct)
+    }')
   fi
 
   read -r delta_pct delta_wh drain_pct_hr drain_w < <(awk \
@@ -342,13 +326,14 @@ delta_wh	$delta_wh
 drain_pct_hr	$drain_pct_hr
 drain_w	$drain_w
 s0ix_pct	$s0ix_pct
+cxsd_pct	$cxsd_pct
 EOF
 
   mkdir -p "$state_dir"
   {
     [[ -r $history_file ]] && tail -n 49 "$history_file"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
       "$timestamp" "$pre_mode" "$duration_s" "$ac_plugged" \
-      "$delta_pct" "$delta_wh" "$drain_pct_hr" "$drain_w" "$s0ix_pct"
+      "$delta_pct" "$delta_wh" "$drain_pct_hr" "$drain_w" "$s0ix_pct" "$cxsd_pct"
   } | atomic_write "$history_file"
 fi
