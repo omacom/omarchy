@@ -163,6 +163,7 @@ function discoveryRows(devices, expanded, selectedKey) {
 // Keep display sections steady as well as keys. Actions still use the live section and index.
 function displayRows(rowsByKey, held) {
   var remaining = new Map(rowsByKey)
+  var headings = new Set(held.map(function (row) { return row.dev.groupKey }))
   var rows = []
   function place(key, section) {
     var row = remaining.get(key)
@@ -178,6 +179,12 @@ function displayRows(rowsByKey, held) {
     var row = remaining.get(key)
     if (row) {
       place(key, section)
+      // A focused singleton auto-expands when a namesake arrives. Its new heading
+      // would land after the address it describes, so wait until the pointer leaves.
+      if (row.dev.showAddress) {
+        var heading = "group:" + deviceLabel(row.dev)
+        if (!headings.has(heading)) remaining.delete(heading)
+      }
       // Opening a group reveals its members here, unlike an unsolicited scan arrival.
       if (row.dev.expanded && !dev.expanded)
         row.dev.memberKeys.forEach(function (member) { place(member, section) })
