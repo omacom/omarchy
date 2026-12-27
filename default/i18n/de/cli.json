@@ -147,6 +147,8 @@
   "crash.processCrashed": "Prozess abgestürzt: %1",
   "cursors.removeExtraTitle": "Zusätzliches Mauszeiger-Set entfernen",
   "cursors.repoPlaceholder": "Git-Repository-URL des Mauszeiger-Sets",
+  "cursors.themed": "Dieses Theme hat eigene Mauszeiger",
+  "cursors.themedBody": "Deine Auswahl wird bei anderen Themes angezeigt",
   "default.browserSet": "%1 ist jetzt der Standard-Browser",
   "default.chromeOffer": "Zu Google Chrome wechseln?",
   "default.chromeOfferBody": "Schneller und der neue Omarchy-Standard, aber du wirst auf allen Websites abgemeldet.",

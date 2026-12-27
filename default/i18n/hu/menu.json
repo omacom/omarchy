@@ -1708,5 +1708,18 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Terminál"
+  },
+  "appearance.sounds": {
+    "label": "Hangok"
+  },
+  "appearance.sounds.startup": {
+    "label": "Indítás",
+    "title": "Indítási hang"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Be"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Ki"
   }
 }

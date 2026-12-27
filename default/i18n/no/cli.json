@@ -147,6 +147,8 @@
   "crash.processCrashed": "Prosessen krasjet: %1",
   "cursors.removeExtraTitle": "Fjern ekstra markørsett",
   "cursors.repoPlaceholder": "Git-repo-URL for markørsett",
+  "cursors.themed": "Dette temaet har egne markører",
+  "cursors.themedBody": "Valget ditt vil vises med andre temaer",
   "default.browserSet": "%1 er nå standardnettleseren",
   "default.chromeOffer": "Bytt til Google Chrome?",
   "default.chromeOfferBody": "Den er raskere og den nye Omarchy-standarden, men du blir logget ut av alle nettsteder.",

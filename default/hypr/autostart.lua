@@ -51,6 +51,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("omarchy-provision-next-boot; sleep 2 && systemctl --user start omarchy-browser-prewarm.service")
     -- Encrypted drives unlock with their keyfile or ask for their password in the shell (omarchy-drive-unlock).
     hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
+    hl.exec_cmd("omarchy-toggle-enabled startup-sound-on && omarchy-theme-startup-sound play")
   end
 
   -- Run post-boot hooks after startup config has loaded.

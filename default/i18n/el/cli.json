@@ -147,6 +147,8 @@
   "crash.processCrashed": "Η διεργασία κράσαρε: %1",
   "cursors.removeExtraTitle": "Αφαίρεση επιπλέον σετ δρομέων",
   "cursors.repoPlaceholder": "URL αποθετηρίου Git για σετ δρομέων",
+  "cursors.themed": "Αυτό το θέμα έχει δικούς του δρομείς",
+  "cursors.themedBody": "Η επιλογή σας θα εμφανίζεται με άλλα θέματα",
   "default.browserSet": "Το %1 είναι πλέον ο προεπιλεγμένος περιηγητής",
   "default.chromeOffer": "Αλλαγή σε Google Chrome;",
   "default.chromeOfferBody": "Είναι πιο γρήγορο και η νέα προεπιλογή του Omarchy, αλλά θα αποσυνδεθείς από όλους τους ιστότοπους.",

@@ -2,10 +2,11 @@
 
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-export HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" OMARCHY_THEME_HEADLESS=1
+export HOME="$tmp/home" PATH="$tmp/bin:$PATH" OMARCHY_THEME_HEADLESS=1
 state="$HOME/.local/state/omarchy/current"
 stock="$ROOT/default/cursors/sets"
 user="$HOME/.config/omarchy/cursors"

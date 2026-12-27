@@ -1708,5 +1708,18 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Tovushlar"
+  },
+  "appearance.sounds.startup": {
+    "label": "Ishga tushirish",
+    "title": "Ishga tushish tovushi"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Yoqilgan"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "O‘chirilgan"
   }
 }

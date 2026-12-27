@@ -148,6 +148,8 @@
   "crash.processCrashed": "Processo andato in crash: %1",
   "cursors.removeExtraTitle": "Rimuovi set di cursori extra",
   "cursors.repoPlaceholder": "URL repository Git del set di cursori",
+  "cursors.themed": "Questo tema ha un proprio set di cursori",
+  "cursors.themedBody": "La tua scelta apparirà con altri temi",
   "default.browserSet": "%1 è ora il browser predefinito",
   "default.chromeOffer": "Passare a Google Chrome?",
   "default.chromeOfferBody": "È più veloce ed è il nuovo browser predefinito di Omarchy, ma verrai disconnesso da tutti i siti.",
