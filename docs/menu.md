@@ -162,8 +162,14 @@ writing into a map held by a QML `var` property occasionally loses the write,
 which used to duplicate launcher rows. Never mutate `root.items` in place.
 
 Adding a provider means adding an entry to the `providers` map in `Menu.qml`
-(script, icon, `actionFor`, optionally `volatile`) and pointing a submenu at
-it with `provider:`.
+(script, icon, `actionFor`, optionally `volatile`, `labelFor`, and
+`labelFontFor`) and pointing a submenu at it with `provider:`.
+
+Two optional hooks change how a row's label is drawn. `labelFor(label)` returns
+the text to show in place of the script's label, which stays searchable.
+`labelFontFor(value)` returns the font family to draw the label in, and an empty
+string keeps the menu font; `fonts` uses it to show each font's name in its own
+typeface.
 
 ## Driving the menu from the CLI
 
