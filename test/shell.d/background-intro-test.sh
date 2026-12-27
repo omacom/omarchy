@@ -1,4 +1,7 @@
 #!/bin/bash
+# omarchy:exclusive
+# The restart-cover assertion samples the whole output. A concurrent panel
+# or window would replace the wallpaper pixels read by grim.
 
 set -euo pipefail
 
