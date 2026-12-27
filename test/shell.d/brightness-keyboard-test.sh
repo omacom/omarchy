@@ -57,14 +57,7 @@ case $operation in
     ;;
   set)
     [[ ${READONLY_LED:-0} == "1" ]] && exit 0
-    if [[ $value == *% ]]; then
-      percent=${value%%%}
-      max=$(cat "$state/max")
-      raw=$(( (percent * max + 50) / 100 ))
-    else
-      raw=$value
-    fi
-    printf '%s\n' "$raw" >"$state/brightness"
+    printf '%s\n' "$value" >"$state/brightness"
     ;;
   *)
     exit 21
