@@ -30,10 +30,19 @@ as_root() {
 }
 
 # Never prompt interactively from a migration (omarchy update caches sudo
-# before running omarchy-migrate); defer with 75 until the next update.
+# before running omarchy-migrate). During a root-run Quattro upgrade
+# (OMARCHY_UPGRADE_TO_QUATTRO_LIVE=1), migrations run as the target user who
+# may lack cached sudo credentials — skip cleanly rather than deferring with 75
+# and failing run_post_upgrade_migrations(); otherwise defer with 75 until the
+# next omarchy update.
 if (( EUID != 0 )) && ! sudo -n true 2>/dev/null; then
-  echo "Waiting for sudo authorization to enable Bluetooth FastConnectable. Run omarchy update to apply."
-  exit 75
+  if [[ ${OMARCHY_UPGRADE_TO_QUATTRO_LIVE:-0} == "1" ]]; then
+    echo "Skipping Bluetooth FastConnectable during Quattro upgrade without cached sudo authorization."
+    exit 0
+  else
+    echo "Waiting for sudo authorization to enable Bluetooth FastConnectable. Run omarchy update to apply."
+    exit 75
+  fi
 fi
 
 # bluetoothd reads main.conf only at start, so the change lands on the next
