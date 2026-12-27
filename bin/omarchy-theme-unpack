@@ -350,8 +350,10 @@ def frame(section, directory):
         warn("[frame] needs an image")
         return {}
     # As the plugin takes it, with its own defaults.
-    if 2 * values.get("slice", 12) + values.get("repeat", 12) > 1024:
-        warn("[frame] slice and repeat make a picture over 1024 pixels a side")
+    corner = values.get("slice", 12)
+    side = 2 * corner + values.get("repeat", 12)
+    if side > 1024 or values.get("size", 12) * side // corner > 1024:
+        warn("[frame] slice and repeat make a picture over 1024 pixels a side, or one that is at that size")
         return {}
     return {f"frame_{key}": value for key, value in values.items()}
 

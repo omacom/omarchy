@@ -547,6 +547,14 @@ slice = 512
 TOML
 [[ ! -e $(staged unpacked/decorations.lua) ]] || fail "a theme's own unpacked folder is dropped" "$(cat "$(staged unpacked/decorations.lua)")"
 grep -q "titlebar.image names a picture that can't be drawn" "$test_tmp/stderr" && grep -q "titlebar.image_inactive names a picture that can't be drawn" "$test_tmp/stderr" && grep -q "slice and repeat" "$test_tmp/stderr" || fail "pictures Hyprland can't draw in time are left out" "$(cat "$test_tmp/stderr")"
+decorations <<'TOML'
+[frame]
+image = "good.svg"
+size = 24
+slice = 1
+repeat = 48
+TOML
+[[ ! -e $(staged unpacked/decorations.lua) ]] || fail "a frame the plugin would find too large to draw is left out"
 rm "$whole/theme.toml"
 set_theme whole || fail "the theme applies without its theme.toml" "$(cat "$test_tmp/stderr")"
 [[ ! -e $(staged unpacked) ]] || fail "an unpacked folder without a theme.toml is dropped"

@@ -504,11 +504,7 @@ local function theme_decorations()
     return {}
   end
 
-  local tables = { theme.config or {}, theme.frame or {} }
-  for _, button in ipairs(theme.buttons or {}) do
-    table.insert(tables, button)
-  end
-  for _, values in ipairs(tables) do
+  for _, values in ipairs({ theme.config or {}, theme.frame or {}, table.unpack(theme.buttons or {}) }) do
     for key, value in pairs(values) do
       if key:find("image", 1, true) then
         values[key] = folder .. value
