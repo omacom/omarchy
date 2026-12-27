@@ -95,17 +95,7 @@ func ExpandAbs(p string) string {
 // RuntimeEnv returns os.Environ() with ~/.local/bin, ~/.npm-global/bin,
 // and ~/.local/share/mise/shims appended to PATH.
 func RuntimeEnv() []string {
-	h := homeDir()
-	parts := []string{}
-	if p := os.Getenv("PATH"); p != "" {
-		parts = append(parts, p)
-	}
-	parts = append(parts,
-		filepath.Join(h, ".local", "bin"),
-		filepath.Join(h, ".npm-global", "bin"),
-		filepath.Join(h, ".local", "share", "mise", "shims"),
-	)
-	newPath := strings.Join(parts, string(os.PathListSeparator))
+	newPath := runtimePath()
 	env := os.Environ()
 	out := make([]string, 0, len(env)+1)
 	replaced := false

@@ -398,24 +398,14 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 	var builtinTargets []string
 	var externalTargets []externalTarget
 
-	omarchyPath := os.Getenv("OMARCHY_PATH")
-	binDir := ""
-	if omarchyPath != "" {
-		binDir = filepath.Join(omarchyPath, "bin")
-	}
-
-	if binDir != "" {
+	if omarchyPath := os.Getenv("OMARCHY_PATH"); omarchyPath != "" {
+		binDir := filepath.Join(omarchyPath, "bin")
 		if entries, err := os.ReadDir(binDir); err == nil {
-			names := make([]string, 0, len(entries))
 			for _, e := range entries {
 				name := e.Name()
 				if !strings.HasPrefix(name, "omarchy-agent-usage-") || name == "omarchy-agent-usage-update" {
 					continue
 				}
-				names = append(names, name)
-			}
-			sort.Strings(names)
-			for _, name := range names {
 				fullPath := filepath.Join(binDir, name)
 				info, err := os.Stat(fullPath)
 				if err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
