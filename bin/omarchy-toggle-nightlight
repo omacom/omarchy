@@ -15,7 +15,9 @@ configured_on_temp() {
 
   [[ -r $SHELL_CONFIG ]] || { printf '%s\n' "$DEFAULT_ON_TEMP"; return; }
   temp=$(jq -r --argjson min "$MIN_ON_TEMP" --argjson identity "$IDENTITY_TEMP" '
-    if (.nightlight | type) == "object"
+    if type == "object"
+       and .version == 1
+       and (.nightlight | type) == "object"
        and (.nightlight.temperature | type) == "number"
        and (.nightlight.temperature == (.nightlight.temperature | floor))
        and (.nightlight.temperature >= $min)

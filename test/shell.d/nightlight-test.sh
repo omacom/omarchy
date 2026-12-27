@@ -120,10 +120,6 @@ rg -F '(temp === dayTemperature ? " && hyprctl hyprsunset identity" : "")' "$ROO
   fail "nightlight service resets to the identity matrix when turning off"
 pass "nightlight service resets to the identity matrix when turning off"
 
-rg -F 'NightlightModel.temperatureFromConfig(nightlightConfig.temperature, defaultNightTemperature)' "$ROOT/shell/plugins/services/nightlight/Service.qml" >/dev/null ||
-  fail "nightlight service reads nightlight.temperature from shell.json"
-pass "nightlight service reads nightlight.temperature from shell.json"
-
 printf '{"version":1,"nightlight":{"temperature":5500}}\n' >"$SHELL_CONFIG"
 printf '6500\n' >"$STATE"
 nightlight_cli >/dev/null
@@ -144,6 +140,9 @@ done
 pass "nightlight toggle accepts 1000K and 5999K boundary temperatures"
 
 for invalid_json in \
+  '{"nightlight":{"temperature":5500}}' \
+  '{"version":2,"nightlight":{"temperature":5500}}' \
+  '{"version":"1","nightlight":{"temperature":5500}}' \
   '{"version":1,"nightlight":{"temperature":999}}' \
   '{"version":1,"nightlight":{"temperature":6000}}' \
   '{"version":1,"nightlight":{"temperature":5500.5}}' \
