@@ -1064,11 +1064,16 @@ func (a *tpm2App) enrollCore(unlockMode, stageUser string) (rc int) {
 	if sigRC := tx.checkInterrupted(); sigRC != 0 {
 		return sigRC
 	}
-	if err := a.luksMarkTokenSlot(dev, omarchyTPM2TokenType, foundSlot); err != nil {
-		return tx.failCode()
-	}
-	if sigRC := tx.checkInterrupted(); sigRC != 0 {
-		return sigRC
+	// Early boot picks one marked token. Keep it on the old token until verification
+	// unless cryptenroll already removed that token and this is the only one left.
+	deferMarker := metaAfter.OmarchyTPM2TokenID() != ""
+	if !deferMarker {
+		if err := a.luksMarkTokenSlot(dev, omarchyTPM2TokenType, foundSlot); err != nil {
+			return tx.failCode()
+		}
+		if sigRC := tx.checkInterrupted(); sigRC != 0 {
+			return sigRC
+		}
 	}
 
 	// Step 3: Live-verify the new TPM2 token unlocks the drive BEFORE retiring old slots.
@@ -1081,6 +1086,11 @@ func (a *tpm2App) enrollCore(unlockMode, stageUser string) (rc int) {
 	}
 	newPin = ""
 	tx.removeCredDir()
+	if deferMarker {
+		if err := a.luksMarkTokenSlot(dev, omarchyTPM2TokenType, foundSlot); err != nil {
+			return tx.failCode()
+		}
+	}
 
 	// Disarm rollback before retiring previous slots.
 	tx.disarm()

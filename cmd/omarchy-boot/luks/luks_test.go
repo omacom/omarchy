@@ -1777,6 +1777,44 @@ func TestWriteAtomicFileSyncAndPermissions(t *testing.T) {
 	}
 }
 
+func TestFailedRekeyWithUnreadableRollbackMetadata(t *testing.T) {
+	fl := newFakeLUKS()
+	app, runner, _ := setupTPM2TestApp(t, fl)
+	app.stdin = strings.NewReader("my-disk-passphrase\x00")
+	if rc := app.run([]string{"enroll", "--stage-for", "alice"}); rc != 0 {
+		t.Fatalf("enroll failed: %d", rc)
+	}
+	before, err := ParseLUKSMetadata(fl.dumpJSON())
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := runner.handler
+	failedVerify := false
+	runner.handler = func(spec cmdSpec, stdin string) cmdResult {
+		if filepath.Base(spec.name) == "cryptsetup" {
+			if spec.args[0] == "open" && stdin == "replacement" {
+				failedVerify = true
+				return cmdResult{code: 2}
+			}
+			if failedVerify && spec.args[0] == "luksDump" {
+				return cmdResult{code: 1}
+			}
+		}
+		return run(spec, stdin)
+	}
+	app.stdin = strings.NewReader("my-disk-passphrase\x00replacement\x00")
+	if rc := app.run([]string{"__rekey"}); rc == 0 || !failedVerify {
+		t.Fatalf("expected a failed replacement verification, rc=%d", rc)
+	}
+	after, err := ParseLUKSMetadata(fl.dumpJSON())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(after.OmarchyTPM2Slots(), before.OmarchyTPM2Slots()) {
+		t.Fatalf("early boot can select the failed replacement: %v", after.OmarchyTPM2Slots())
+	}
+}
+
 func TestTPM2RekeyAutoWipeAndRollbackPreservation(t *testing.T) {
 	fl := newFakeLUKS()
 	fl.autoWipeTPM2 = true
