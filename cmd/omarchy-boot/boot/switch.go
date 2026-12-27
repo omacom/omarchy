@@ -235,7 +235,7 @@ func (entry bootEntryInfo) partition() string {
 	return ""
 }
 
-func isValidFallbackEntry(info bootEntryInfo, currentOnESP bool) bool {
+func isValidFallbackEntry(info bootEntryInfo, current bool, esp string) bool {
 	if !info.active {
 		return false
 	}
@@ -297,10 +297,17 @@ func isValidFallbackEntry(info bootEntryInfo, currentOnESP bool) bool {
 			return false
 		}
 	}
-	if !currentOnESP && (strings.Contains(label, "usb") || strings.Contains(devPath, "usb(")) && !strings.Contains(label, "limine") && !strings.Contains(devPath, `\efi\limine\`) && !strings.Contains(devPath, "/efi/limine/") {
-		return false
+	liminePath := strings.Contains(devPath, `\efi\limine\`) || strings.Contains(devPath, "/efi/limine/")
+	if strings.Contains(label, "usb") || strings.Contains(devPath, "usb(") {
+		// Neither a Limine label nor BootCurrent rules out a disconnected USB disk.
+		if esp == "" || info.partition() != esp {
+			return false
+		}
+		if !current && !strings.Contains(label, "limine") && !liminePath {
+			return false
+		}
 	}
-	if strings.Contains(label, "linux boot manager") && !strings.Contains(devPath, `\efi\limine\`) && !strings.Contains(devPath, "/efi/limine/") {
+	if strings.Contains(label, "linux boot manager") && !liminePath {
 		return false
 	}
 	return true
@@ -364,13 +371,11 @@ func FilterBootOrder(table, want, required string, requireFallback bool) (string
 	}
 	if requireFallback {
 		bootCurrent := strings.ToUpper(ParseBootCurrent(table))
-		// BootCurrent can still point to a different, disconnected USB disk.
 		esp := entries[reqUpper].partition()
 		hasFallback := false
 		for _, item := range out {
 			k := strings.ToUpper(item)
-			currentOnESP := k == bootCurrent && esp != "" && entries[k].partition() == esp
-			if k != reqUpper && isValidFallbackEntry(entries[k], currentOnESP) {
+			if k != reqUpper && isValidFallbackEntry(entries[k], k == bootCurrent, esp) {
 				hasFallback = true
 				break
 			}

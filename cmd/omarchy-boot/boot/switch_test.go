@@ -253,6 +253,11 @@ func TestFilterBootOrderAndRegisterTrial(t *testing.T) {
 		t.Fatalf("expected Limine on external USB SSD to be accepted as fallback: got %q err=%v", got, err)
 	}
 
+	staleLimine := strings.Replace(usbSSDTable, "USB(1,0)/HD(1,GPT,afb14d5f", "USB(1,0)/HD(1,GPT,12345678", 1)
+	if _, err := FilterBootOrder(staleLimine, "0001,0002,0003", "0003", true); err == nil {
+		t.Fatal("Limine on another USB disk counted as a fallback")
+	}
+
 	// External USB disk booting Limine through removable path (\EFI\BOOT\BOOTX64.EFI) is accepted when it is BootCurrent.
 	usbBootCurrentTable := "BootCurrent: 0008\nBootOrder: 0001,0008,0003\nBoot0001* Windows Boot Manager\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\Microsoft\\Boot\\bootmgfw.efi)\nBoot0008* UEFI: SanDisk\tPciRoot(0x0)/Pci(0x14,0x0)/USB(2,0)/HD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\BOOT\\BOOTX64.EFI)\nBoot0003* Omarchy Boot\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\systemd\\systemd-bootx64.efi)\n"
 	if got, err := FilterBootOrder(usbBootCurrentTable, "0001,0008,0003", "0003", true); err != nil || got != "0001,0008,0003" {
