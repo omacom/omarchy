@@ -4,7 +4,10 @@
 (() => {
   // A page Back restores from the cache keeps its script, and carries on from the tab's latest number too.
   if (window.__omarchy?.of === window.__omarchyOf) return window.__omarchy.after(window.__omarchyBase || 0)
-  const invalid = event => { state.invalid = event.target.form }  // the browser sends no form with such a field in it
+  // A page can check validity on every edit, even on Space or a newline in a textarea.
+  const editing = () => { state.editing = true }
+  const acting = () => { state.editing = false }
+  const invalid = event => { if (!state.editing) state.invalid = event.target.form }
   const state = { top: window.__omarchyBase || 0, elements: new Map() }
   const CONTROLS = [
     "a[href]", "button", "input:not([type=hidden])", "select", "textarea", "summary", "[contenteditable='']",
@@ -1241,7 +1244,13 @@
     forms: () => {
       state.invalid = null
       const roots = [document, ...[...every(document)].map(el => el.shadowRoot || inside(el))]  // what is said in one is not heard outside it
-      for (const root of roots) root?.addEventListener("invalid", invalid, true)
+      state.editing = false
+      for (const root of roots) if (root) {
+        root.addEventListener("keydown", acting, true)
+        root.addEventListener("mousedown", acting, true)
+        root.addEventListener("input", editing, true)
+        root.addEventListener("invalid", invalid, true)
+      }
     },
     refused: () => {
       const el = active()
