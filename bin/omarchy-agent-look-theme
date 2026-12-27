@@ -24,20 +24,27 @@ REQUIRED = ["mode", "accent", "selection", "muted", "background", "dark_backgrou
             "bright_cyan", "bright_blue", "bright_magenta"]
 
 colors = {}
-path = os.path.join(theme, "colors.toml")
+problems = []
+path = os.path.join(theme, "theme.toml")
 if os.path.exists(path):
-    for line in open(path, encoding="utf-8", errors="replace"):
+    result = subprocess.run(["omarchy-theme-unpack", "--colors", path], capture_output=True, text=True)
+    problems += result.stderr.splitlines()
+    lines = result.stdout.splitlines()
+else:
+    path = os.path.join(theme, "colors.toml")
+    lines = open(path, encoding="utf-8", errors="replace") if os.path.exists(path) else []
+if lines:
+    for line in lines:
         # As omarchy-theme-color reads it: what is between the quotes.
         m = re.match(r'\s*([a-z_]+)\s*=\s*(?:["\']([^"\']*)["\']|(.*?)\s*$)', line)
         if m:
             colors[m.group(1)] = m.group(2) if m.group(2) is not None else m.group(3)
 
-problems = []
 missing = [k for k in REQUIRED if k not in colors]
 if not os.path.exists(path):
     problems.append("no colors.toml")
 elif missing:
-    problems.append("colors.toml is missing: " + ", ".join(missing))
+    problems.append(f"{os.path.basename(path)} is missing: " + ", ".join(missing))
 
 
 def valid(key):
@@ -47,7 +54,7 @@ def valid(key):
 # The preview draws gray for a color it can't read, so say which those are.
 invalid = [f"{k} {colors[k]}" for k in REQUIRED if k != "mode" and k in colors and not valid(k)]
 if invalid:
-    problems.append("colors.toml has colors that aren't #rrggbb: " + ", ".join(invalid))
+    problems.append(f"{os.path.basename(path)} has colors that aren't #rrggbb: " + ", ".join(invalid))
 
 
 def c(key, fallback="#888888"):
@@ -78,7 +85,11 @@ if mode == "dark" and luminance(bg) > 0.2:
     problems.append(f"mode is dark but background {bg} is light")
 
 bgdir = os.path.join(theme, "backgrounds")
-images = sorted(f for f in os.listdir(bgdir) if not f.startswith("omarchy.") and os.path.isfile(os.path.join(bgdir, f))) if os.path.isdir(bgdir) else []
+# One for the mode takes the place of a shared one of the same name.
+images = {f: os.path.join(folder, f) for folder in ("", mode) if os.path.isdir(os.path.join(bgdir, folder))
+          for f in os.listdir(os.path.join(bgdir, folder))
+          if not f.startswith("omarchy.") and os.path.isfile(os.path.join(bgdir, folder, f))}
+images = [images[f] for f in sorted(images)]
 if not images:
     problems.append("no backgrounds (besides omarchy.*) in backgrounds/")
 for name in images:
