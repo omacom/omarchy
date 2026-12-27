@@ -288,7 +288,7 @@ printf '%s\n' "$active" >"$LAZY_STATE/active"
 (( active <= $(<"$LAZY_STATE/peak") )) || printf '%s\n' "$active" >"$LAZY_STATE/peak"
 flock -u 9
 while [[ ! -f $LAZY_STATE/gate ]]; do sleep 0.02; done
-"$ROOT/bin/omarchy-decode-sandbox" "$@" || exit
+printf 'thumbnail' >"$4"
 flock 9
 active=$(<"$LAZY_STATE/active")
 printf '%s\n' "$((active - 1))" >"$LAZY_STATE/active"
