@@ -372,9 +372,6 @@ hl = {
     load = function(path)
       plugin_loads = plugin_loads + 1
       assert(path == "/usr/lib/omarchy-hyprland-titlebars/titlebars.so", "the titlebars were loaded from the wrong place")
-      if os.getenv("TITLEBARS_LOADED") == "1" then
-        hl.plugin.hyprbars = { add_button = function(button) table.insert(buttons, button) end }
-      end
     end,
   },
 }
@@ -405,6 +402,10 @@ end
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
 require("default.hypr.helpers")
 require("default.hypr.tiny")
+-- A plugin already in stays in through a reload, so the theme finds it.
+if os.getenv("TITLEBARS_LOADED") == "1" then
+  hl.plugin.hyprbars = { add_button = function(button) table.insert(buttons, button) end }
+end
 require("default.hypr.require_optional").module("omarchy.current.theme.hyprland")
 require("default.hypr.workspace-modes").titlebars()
 LUA

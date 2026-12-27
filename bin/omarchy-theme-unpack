@@ -288,6 +288,8 @@ def picture(directory):
                   "names a PNG that is broken, or over 1024 pixels a side")
             draw = ["magick", "-regard-warnings", f"png:{path}", "null:"]
         else:
+            with open(path, "rb") as image:
+                check(b"<svg" in image.read(), "names an SVG that doesn't start with a plain <svg> tag")
             draw = ["rsvg-convert", "--width", "1024", "--height", "1024", path]
         try:
             subprocess.run(draw, check=True, timeout=1, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

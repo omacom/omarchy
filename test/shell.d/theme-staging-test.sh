@@ -477,6 +477,7 @@ pass "mistakes in a theme.toml are reported and left out"
 # pictures reach it.
 printf '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#f00"/></svg>' >"$whole/good.svg"
 printf '<svg xmlns="http://www.w3.org/2000/svg"' >"$whole/torn.svg"
+printf '<s:svg xmlns:s="http://www.w3.org/2000/svg" width="8" height="8"/>' >"$whole/prefixed.svg"
 printf '\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x40\0\0\0\x40\0' >"$whole/huge.png"
 cp "$whole/good.svg" "$test_tmp/outside.svg"
 decorations() {
@@ -524,7 +525,7 @@ image_inactive = "huge.png"
 font = "evil\" .. os.execute()"
 buttons = [{ action = "evil" }, { action = "close", image = "../outside.svg", image_hover = "nope.svg" }]
 [frame]
-image = "backgrounds"
+image = "prefixed.svg"
 TOML
 for setting in titlebar.height titlebar.on_double_click titlebar.image titlebar.image_inactive titlebar.font titlebar.buttons.action titlebar.buttons.image titlebar.buttons.image_hover frame.image; do
   grep -q "$setting " "$test_tmp/stderr" || grep -q "$setting$" "$test_tmp/stderr" || fail "the mistake in $setting is reported" "$(cat "$test_tmp/stderr")"

@@ -26,6 +26,7 @@ local WORKSPACE_TAG = "omarchy-floating-workspace"
 local OPENED_TAG = "omarchy-mode-opened"
 local OPEN_RULE = "omarchy-floating-open-"
 local LAST_WORKSPACE = 2147483647
+local TITLEBARS = "/usr/lib/omarchy-hyprland-titlebars/titlebars.so"
 local TITLEBAR_TAG = "omarchy-titlebar"
 local CASCADE_STEP = 36
 local CASCADE_SLOTS = 4
@@ -481,13 +482,21 @@ end
 -- The plugin draws a bar only on a floating window with its tag, and every
 -- window carries the tag, so tiling a window takes its titlebar away and
 -- floating it brings it back.
+local function titlebars_installed()
+  local file = io.open(TITLEBARS, "r")
+  if not file then
+    return false
+  end
+  file:close()
+  return true
+end
+
 function M.titlebars()
-  local plugin = o.titlebars_plugin()
-  if not plugin then
+  if not titlebars_installed() then
     return
   end
 
-  hl.plugin.load(plugin)
+  hl.plugin.load(TITLEBARS)
 
   if not hl.plugin.hyprbars then
     return
