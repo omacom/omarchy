@@ -86,6 +86,10 @@ if [[ -e $SCREENSAVER_PATH || -L $SCREENSAVER_PATH ]]; then
   cp -p "$SCREENSAVER_PATH/.git/config" "$FRESH/original-config" || exit 1
   if cmp -s "$SCREENSAVER_PATH/.git/HEAD" "$FRESH/screensaver/.git/HEAD"; then
     cp -p "$FRESH/original-config" "$FRESH/screensaver/.git/config" || exit 1
+    if ! git -C "$FRESH/screensaver" rev-parse --verify --quiet '@{upstream}' >/dev/null; then
+      echo "Error: the new clone cannot preserve the installed screensaver's upstream." >&2
+      exit 1
+    fi
   else
     branch=$(git -C "$SCREENSAVER_PATH" symbolic-ref --short HEAD) || exit 1
     default=$(git -C "$SCREENSAVER_PATH" symbolic-ref refs/remotes/origin/HEAD) || exit 1

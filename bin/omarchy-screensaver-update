@@ -7,8 +7,16 @@
 # shared. Its author's own commits are never merged into: only fast forwards are allowed.
 update() (
   cd "$1" || exit 1
-  git fetch || exit 1
-  upstream=$(git rev-parse --verify '@{upstream}') || exit 1
+  branch=$(git symbolic-ref -q HEAD 2>/dev/null) || exit 0
+  branch=${branch#refs/heads/}
+  ref=$(git config --get "branch.$branch.merge") || exit 0
+  remote=$(git config --get "branch.$branch.remote") || exit 1
+  echo "Updating: $(basename "$1")"
+
+  # A wildcard fetch can leave a stale tracking ref after a branch rename.
+  git check-ref-format "$ref" || exit 1
+  git fetch -- "$remote" "$ref" || exit 1
+  upstream=$(git rev-parse --verify FETCH_HEAD) || exit 1
 
   # Validate the exact commit we will merge, before touching the checkout.
   # Follow links within the tree without consulting the local filesystem.
@@ -24,8 +32,6 @@ status=0
 
 for screensaver in ~/.config/omarchy/screensavers/*; do
   [[ ! -L $screensaver && -d $screensaver/.git ]] || continue
-  git -C "$screensaver" rev-parse --verify --quiet '@{upstream}' >/dev/null || continue
-  echo "Updating: $(basename "$screensaver")"
   update "$screensaver" || status=1
 done
 
