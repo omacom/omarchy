@@ -25,8 +25,7 @@ Item {
   property string actionStatus: ""
   property string lastError: ""
 
-  readonly property int refreshIntervalSec: intSetting("refreshIntervalSec", 30, 5, 3600)
-  readonly property int openRefreshIntervalSec: Math.min(5, refreshIntervalSec)
+  readonly property int refreshIntervalSec: intSetting("refreshIntervalSec", 5, 2, 3600)
   readonly property bool canLaunchScratch: installed && daemonRunning && hasBaseImage
   readonly property bool canOpenApp: appInstalled || installed
   readonly property bool actionBusy: actionProcess.running
@@ -40,6 +39,7 @@ Item {
   property string _actionOutput: ""
   property string _actionError: ""
   property string _vmsSig: "[]"
+  property var _pendingOpenArgs: null
 
   function setting(name, fallback) {
     var value = settings ? settings[name] : undefined
@@ -198,6 +198,12 @@ Item {
       extra.push(args)
     }
 
+    if (!checkedInstall) {
+      root._pendingOpenArgs = extra
+      root.refresh(true)
+      return true
+    }
+
     if (appInstalled && appBin !== "") {
       lastError = ""
       Util.execArgv([appBin].concat(extra))
@@ -242,7 +248,7 @@ Item {
 
   Timer {
     id: openRefreshTimer
-    interval: root.openRefreshIntervalSec * 1000
+    interval: root.refreshIntervalSec * 1000
     repeat: true
     running: root.panelOpen && root.installed
     onTriggered: root.refresh()
@@ -302,6 +308,11 @@ Item {
       } else {
         root.installed = false
         root.clearRuntimeState()
+      }
+      if (root._pendingOpenArgs !== null) {
+        var pending = root._pendingOpenArgs
+        root._pendingOpenArgs = null
+        root.openApp(pending)
       }
     }
   }

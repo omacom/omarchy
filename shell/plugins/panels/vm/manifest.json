@@ -19,17 +19,17 @@
     "allowMultiple": false,
     "defaultSection": "right",
     "defaults": {
-      "refreshIntervalSec": 30
+      "refreshIntervalSec": 5
     },
     "schema": [
       {
         "key": "refreshIntervalSec",
         "type": "integer",
         "label": "Refresh interval (seconds)",
-        "min": 5,
+        "min": 2,
         "max": 3600,
-        "step": 5,
-        "defaultValue": 30
+        "step": 1,
+        "defaultValue": 5
       }
     ]
   }
