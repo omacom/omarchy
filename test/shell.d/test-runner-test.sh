@@ -301,25 +301,13 @@ for arg in "$@"; do
     --quiet|-q) quiet=1 ;;
   esac
 done
+kind=none
 case ${VIRT_KIND:-none} in
-  vm)
-    (( quiet )) || echo "kvm"
-    exit 0
-    ;;
-  container)
-    if (( vm_only )); then
-      (( quiet )) || echo "none"
-      exit 1
-    else
-      (( quiet )) || echo "docker"
-      exit 0
-    fi
-    ;;
-  *)
-    (( quiet )) || echo "none"
-    exit 1
-    ;;
+  vm) kind=kvm ;;
+  container) (( vm_only )) || kind=docker ;;
 esac
+(( quiet )) || echo "$kind"
+[[ $kind != "none" ]]
 SH
 cat >"$acc_dir/bin/hyprctl" <<'SH'
 #!/bin/bash

@@ -37,12 +37,9 @@ verify_kernel_headers() {
     kernel=$(cat "/usr/lib/modules/$release/pkgbase") ||
       fail "the running kernel names its package" "/usr/lib/modules/$release/pkgbase is missing"
 
-    if omarchy-pkg-present "$kernel-headers"; then
-      [[ $(cat "/usr/lib/modules/$release/build/include/config/kernel.release") == "$release" ]] ||
-        fail "headers match the running kernel" "$release has mismatched headers"
-      pass "the running $kernel kernel has matching headers ($release)"
-    else
+    if ! omarchy-pkg-present "$kernel-headers"; then
       pass "the running $kernel kernel has no optional headers installed ($release)"
+      return
     fi
   else
     omarchy-pkg-present linux-t2 && kernel=linux-t2
@@ -50,10 +47,11 @@ verify_kernel_headers() {
     [[ $(cat "/usr/lib/modules/$release/pkgbase") == "$kernel" ]] ||
       fail "the installed system boots the supported kernel" "$release is not $kernel"
     omarchy-pkg-present "$kernel-headers" || fail "kernel headers are installed" "$kernel-headers is missing"
-    [[ $(cat "/usr/lib/modules/$release/build/include/config/kernel.release") == "$release" ]] ||
-      fail "headers match the running kernel" "$release has missing or mismatched headers"
-    pass "the running $kernel kernel has matching headers ($release)"
   fi
+
+  [[ $(cat "/usr/lib/modules/$release/build/include/config/kernel.release") == "$release" ]] ||
+    fail "headers match the running kernel" "$release has missing or mismatched headers"
+  pass "the running $kernel kernel has matching headers ($release)"
 }
 
 verify_defaults() {
