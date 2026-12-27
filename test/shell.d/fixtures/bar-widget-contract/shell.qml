@@ -369,6 +369,8 @@ ShellRoot {
     property string fontFamily: "monospace"
     property color foreground: "white"
     property color barForeground: "white"
+    property var secondaryWidget: null
+    function foregroundForItem(target) { return target === secondaryWidget ? "black" : barForeground }
     property bool foregroundAnimationEnabled: true
     property color background: "black"
     property color urgent: "red"
@@ -399,6 +401,13 @@ ShellRoot {
           root.assertTrue(root.finiteDimension(item.implicitWidth), id + " has a finite implicitWidth")
           root.assertTrue(root.finiteDimension(item.implicitHeight), id + " has a finite implicitHeight")
           if (id === "omarchy.clock") root.assertClockResyncs(item)
+          if (id === "omarchy.screen-title" || id === "omarchy.window-list") {
+            var label = id === "omarchy.screen-title" ? root.findDescendant(item, n => "textFormat" in n && "color" in n) : null
+            fakeBar.secondaryWidget = item
+            root.assertTrue(Qt.colorEqual(label ? label.color : item.ink, "black"), id + " uses the secondary screen's ink")
+            fakeBar.secondaryWidget = null
+            root.assertTrue(Qt.colorEqual(label ? label.color : item.ink, "white"), id + " follows the widget back to the primary screen")
+          }
           if (id === "omarchy.active-window")
             root.assertTrue("tooltipHovered" in item && item.tooltipHovered === false, id + " exposes tooltipHovered for bar tooltips")
           if (id === "omarchy.tray") root.assertTrayChevronTogglesManage(item, id + " horizontal")
