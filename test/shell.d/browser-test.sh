@@ -26,7 +26,7 @@ omarchy-agent-browser controls >/dev/null 2>"$TMP_ROOT/err" || status=$?
 
 PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
 import json, os, socket, subprocess, sys, threading, time
-from omarchy_computer import browser, browserd
+from omarchy_computer import browser, browserd, card
 from omarchy_computer.errors import ComputerError, Usage
 
 # Combos become DevTools key events; editing shortcuts carry the command Chromium runs for them.
@@ -70,8 +70,19 @@ assert argv[:3] == ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"'] and "--r
 assert f"--user-data-dir={browserd.profile()}" in argv and "--class=omarchy-browser" in argv
 assert os.stat(browserd.home()).st_mode & 0o777 == 0o700
 
-# It is the person's default browser, each with a profile of its own, or one that can be driven where theirs cannot.
 from unittest.mock import patch as patched
+with patched.object(card, "forget", return_value={"card": None}) as forget:
+  assert browser.run("wallet", ["--use", "saved"])[0] == {"use": "saved"}
+  try:
+    browser.run("wallet", ["--forget", "--use", "saved"])
+    raise AssertionError("choosing a payment method must not silently ignore --forget")
+  except Usage:
+    pass
+  forget.assert_not_called()
+  assert browser.render("wallet", browser.run("wallet", ["--forget"])[0]) == "no card is saved"
+  forget.assert_called_once_with()
+
+# It is the person's default browser, each with a profile of its own, or one that can be driven where theirs cannot.
 for default, installed, chosen in (("chromium.desktop", {"google-chrome-stable", "chromium"}, "chromium"), ("firefox.desktop", {"chromium", "firefox", "brave"}, "chromium"),
                                    ("firefox.desktop", {"chromium", "google-chrome-stable"}, "chromium"),
                                    ("brave-browser.desktop", {"google-chrome-stable", "brave"}, "brave"), ("chromium.desktop", {"google-chrome-stable"}, "google-chrome-stable")):
@@ -1175,7 +1186,7 @@ for confirm in ([], ["--confirm"]):
 html("<div role=dialog><p>Permanently delete account A?</p><button>OK</button></div>")
 with answer() as approve:
   run("press", "OK", "--confirm")
-assert "delete account A? OK" in approve.call_args.args[0], approve.call_args
+assert approve.call_args.args[0] == "Permanently delete account A? OK", approve.call_args
 # A tab is the page's own only when that page opened it.
 with patch.object(browser, "pages", return_value=[{"targetId": t, "n": n, "title": "", "url": "http://x/", "openerId": by} for n, (t, by) in enumerate((("B", "A"), ("C", "Z")))]):
   assert [t.get("from_page") for t in browser._opened(None, set(), "A")] == [True, None]
@@ -1299,6 +1310,7 @@ class Shop(http.server.BaseHTTPRequestHandler):
             "/srcdoc": "<title>S</title><iframe srcdoc='<input autocomplete=cc-number>'></iframe>" + pay,
             "/picky": "<title>Picky</title>" + fields.replace('placeholder="MM / YY"', "oninput=\"this.value=''\"") + "<input autocomplete=cc-name value=Ann>" + tell + pay,
             "/whole": "<title>Whole</title><form onsubmit='return false'>" + fields.replace("autocomplete=cc-exp", "autocomplete=cc-name") + "<select autocomplete=cc-exp-month><option>Month<option>03<option>04</select><select autocomplete=cc-exp-year><option>Year<option>2039</select>" + tell + pay + "</form>",
+            "/blocked": "<title>Blocked</title><form onsubmit='return false'><p>Order total: $48.38</p>" + fields + "<input aria-label=Street required><button>Pay now</button></form>",
             "/two": "<title>Two</title>" + fields + f"<iframe src='http://localhost:{port}/frame'></iframe>" + pay}.get(self.path, "")
     self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(("<!doctype html>" + body).encode())
 shop = http.server.ThreadingHTTPServer(("0.0.0.0", 0), Shop)
@@ -1368,6 +1380,11 @@ def refused_card(words):
 refused_card("without https")
 html("<form><input autocomplete=cc-number value=4000000000000002><input autocomplete=cc-csc></form><form><input autocomplete=cc-number></form>")
 refused_card("more than one form")
+# A form that is not sent once the card is in it says why.
+run("open", f"http://{at}/blocked")
+assert until(lambda: typed() == 3), typed()
+with patch.object(card, "saved", return_value=CARD), answer():
+  assert run(*pay)["changes"]["refused"]["name"] == "Street"
 # A press that fails before it lands leaves no card behind.
 run("open", f"http://{at}/own")
 assert until(lambda: typed() == 3), typed()
@@ -1960,6 +1977,8 @@ assert "refused" in run("press", "Save")["changes"]
 pilot, _ = told("<form oninput='this.checkValidity()'><input id=p aria-label=Plate pattern='[A-Z]{3}'><button>Save</button></form>")
 run("press", "Plate")
 assert "refused" not in run("key", "A")["changes"]
+assert "refused" not in run("key", "Space")["changes"]
+assert run("key", "Enter")["changes"]["refused"]["name"] == "Plate"
 # A button that only opens one, with the pointer put in a field that must be filled in, has sent nothing.
 pilot, _ = told("""<form><button type=button onclick="f.hidden = false; n.focus()">Edit</button><div id=f hidden><input id=n aria-label=Street required></div></form>""")
 assert "not sent" not in pilot._do(pilot._parse('press "Edit"'))[0]

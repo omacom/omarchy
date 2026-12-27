@@ -236,10 +236,12 @@ class Confirmation:
             wallet=None) -> bool:
     """Return whether we paused, so callers can revalidate the target before acting. order is what a page says of the
     order there, and about what the agent says it buys, both shown to the person before money is spent."""
+    if bare(label) and callable(question):
+      question = question()
     loss = consequence(label, question)
     if loss is None and not self.requested:
       return False
-    asked = (question() if callable(question) else question) if self.requested and not action and bare(label) else None
+    asked = question if not action and bare(label) else None
     label = " ".join((action or label).split())[:180] or "this control"
     loss = loss or "This may commit a change you cannot undo."
     if not self.requested:
@@ -247,7 +249,7 @@ class Confirmation:
                           "to show them the action on their desktop", confirmation_required=True,
                           **({"purchase": True} if loss == SPENDS else {}))
     if asked := " ".join((asked or "").split())[:300]:  # OK alone does not say to what
-      label = f"{asked} {label}"
+      label = asked if asked.endswith(f" {label}") or asked == label else f"{asked} {label}"
     purchase = {}
     if order is not None and (about or loss == SPENDS):
       if not (about := " ".join((about or "").split())[:300]):

@@ -1354,8 +1354,9 @@ def _parser(verb: str) -> Parser:
     where.add_argument("--after", help="the item to put it after")
     p.add_argument("--confirm", action="store_true", help="ask the person to confirm this action on their desktop")
   elif verb == "wallet":
-    p.add_argument("--use", choices=["link", "shop", "saved"], help="pay with a one-time card from Link or Shop, connected here, or with the saved card")
-    p.add_argument("--forget", action="store_true", help="take the card out of the keyring")
+    action = p.add_mutually_exclusive_group()
+    action.add_argument("--use", choices=["link", "shop", "saved"], help="pay with a one-time card from Link or Shop, connected here, or with the saved card")
+    action.add_argument("--forget", action="store_true", help="take the card out of the keyring")
   elif verb == "confirm-email":
     p.add_argument("--timeout", type=float, default=120, help="seconds to wait for the mail (default 120)")
   elif verb == "shop":
@@ -1675,9 +1676,6 @@ def _run(verb: str, a):
       raise
     if watch:
       result["changes"] = watch.report()
-      # A page may check a form at every letter: only what sends one can be kept from it.
-      if not (verb == "press" and (text is None or a.enter) or verb == "key" and any(_key(c)["key"] in ("Enter", " ") for c in a.combos)):
-        result["changes"].pop("refused", None)
     return _noted(tab, result, before, report, text is not None and not a.enter if verb == "press" else False), a.json
   if verb == "scroll":
     view = tab.call("Page.getLayoutMetrics")["cssLayoutViewport"]
