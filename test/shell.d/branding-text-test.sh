@@ -7,17 +7,12 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 require_command setsid
 require_command pgrep
 
-test_tmp=$(mktemp -d)
+test_tmp=$(mktemp -d "${TMPDIR:-/tmp}/branding text+.XXXXXXXX")
 trap 'rm -rf "$test_tmp"' EXIT
 
 mock_bin="$test_tmp/bin"
 fake_home="$test_tmp/home"
 mkdir -p "$mock_bin" "$fake_home/.config/omarchy/branding"
-
-cat >"$mock_bin/plain" <<'STUB'
-#!/bin/bash
-exit 0
-STUB
 
 cat >"$mock_bin/omarchy-launch-app" <<'STUB'
 #!/bin/bash
@@ -33,23 +28,17 @@ cat >"$mock_bin/omarchy-launch-about" <<'STUB'
 printf 'about\n' >"$TEST_PREVIEW"
 STUB
 
-cat >"$mock_bin/omarchy-launch-screensaver" <<'STUB'
-#!/bin/bash
-echo "unexpected generic screensaver preview: $*" >&2
-exit 1
-STUB
-
 cat >"$mock_bin/omarchy-screensaver" <<'STUB'
 #!/bin/bash
 printf 'screensaver:%s\n' "$*" >"$TEST_PREVIEW"
 STUB
 
+# Only Terminal Effects previews the edited text, regardless of the selected screensaver.
+sed 's|/usr/lib/omarchy-screensaver/omarchy-screensaver|omarchy-screensaver|g' \
+  "$ROOT/bin/omarchy-branding-screensaver" >"$mock_bin/omarchy-branding-screensaver"
 chmod +x "$mock_bin"/*
-
-screensaver_cmd="$test_tmp/omarchy-branding-screensaver"
-sed "s|/usr/lib/omarchy-screensaver/omarchy-screensaver|$mock_bin/omarchy-screensaver|g" \
-  "$ROOT/bin/omarchy-branding-screensaver" >"$screensaver_cmd"
-chmod +x "$screensaver_cmd"
+ln -s /usr/bin/true "$mock_bin/plain"
+ln -s /usr/bin/false "$mock_bin/omarchy-launch-screensaver"
 
 wait_for_file() {
   local path=$1
@@ -80,17 +69,17 @@ assert_no_preview_while_editor_open() {
 wait_for_editor_chain_exit() {
   local branding_file=$1
   for _ in $(seq 80); do
-    pgrep -f "omarchy-launch-editor.*$branding_file" >/dev/null || return 0
+    pgrep -af omarchy-launch-editor | grep -F -- "$branding_file" >/dev/null || return 0
     sleep 0.05
   done
   return 1
 }
 
 check_branding_text() {
-  local name=$1 cmd=$2 expected_file=$3 expected_preview=$4
-  local hold="$test_tmp/$name.hold"
-  local started="$test_tmp/$name.started"
-  local preview="$test_tmp/$name.preview"
+  local name=$1 expected_file=$2 expected_preview=$3 editor_exit=${4:-0}
+  local hold="$test_tmp/$name.$editor_exit.hold"
+  local started="$test_tmp/$name.$editor_exit.started"
+  local preview="$test_tmp/$name.$editor_exit.preview"
   : >"$hold"
 
   # Command substitution + timeout proves both immediate return and closed stdio.
@@ -100,15 +89,26 @@ check_branding_text() {
     WAYLAND_DISPLAY=wayland-1 \
     PATH="$mock_bin:$ROOT/bin:$PATH" \
     TEST_HOLD="$hold" \
+    TEST_APP_EXIT="$editor_exit" \
     TEST_APP_STARTED="$started" \
     TEST_PREVIEW="$preview" \
-    "$cmd" text 2>&1) ||
+    "omarchy-branding-$name" text 2>&1) ||
     fail "omarchy-branding-$name text returns immediately without blocking the caller" "$out"
 
   wait_for_file "$started" ||
     fail "omarchy-branding-$name text launches the editor in the background"
   [[ $(<"$started") == "-- plain -- $fake_home/.config/omarchy/branding/$expected_file" ]] ||
     fail "omarchy-branding-$name text opens $expected_file in the default editor" "$(<"$started")"
+
+  if (( editor_exit )); then
+    rm -f "$hold"
+    wait_for_editor_chain_exit "$fake_home/.config/omarchy/branding/$expected_file" ||
+      fail "omarchy-branding-$name text editor chain exits after the editor fails"
+    [[ ! -e $preview ]] ||
+      fail "omarchy-branding-$name text skips the preview when the editor exits non-zero"
+    pass "omarchy-branding-$name text skips the preview when the editor fails"
+    return
+  fi
 
   assert_no_preview_while_editor_open "$preview" \
     "omarchy-branding-$name text waits for the editor to close before previewing"
@@ -121,31 +121,6 @@ check_branding_text() {
   pass "omarchy-branding-$name text detaches from the terminal and previews after the editor closes"
 }
 
-check_branding_text about "$ROOT/bin/omarchy-branding-about" about.txt about
-check_branding_text screensaver "$screensaver_cmd" screensaver.txt screensaver:force
-
-# A failing editor must not trigger the preview.
-fail_hold="$test_tmp/fail.hold"
-fail_started="$test_tmp/fail.started"
-fail_preview="$test_tmp/fail.preview"
-: >"$fail_hold"
-
-timeout 5 env \
-  HOME="$fake_home" \
-  WAYLAND_DISPLAY=wayland-1 \
-  PATH="$mock_bin:$ROOT/bin:$PATH" \
-  TEST_HOLD="$fail_hold" \
-  TEST_APP_STARTED="$fail_started" \
-  TEST_PREVIEW="$fail_preview" \
-  TEST_APP_EXIT=1 \
-  "$screensaver_cmd" text >/dev/null ||
-  fail "omarchy-branding-screensaver text detaches cleanly even if the editor later fails"
-
-wait_for_file "$fail_started" ||
-  fail "failed-editor check started the editor"
-rm -f "$fail_hold"
-wait_for_editor_chain_exit "$fake_home/.config/omarchy/branding/screensaver.txt" ||
-  fail "omarchy-branding-screensaver text editor chain exits after the editor fails"
-[[ ! -e $fail_preview ]] ||
-  fail "omarchy-branding-screensaver text skips the preview when the editor exits non-zero"
-pass "omarchy-branding-screensaver text skips the preview when the editor fails"
+check_branding_text about about.txt about
+check_branding_text screensaver screensaver.txt screensaver:force
+check_branding_text screensaver screensaver.txt "" 1
