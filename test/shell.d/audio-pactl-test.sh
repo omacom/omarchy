@@ -567,18 +567,11 @@ match_for_sku() {
     "$ROOT/bin/omarchy-audio-tuning" match
 }
 
-matched=$(match_for_sku "FRANMJCP07") ||
-  fail 'audio-tuning matches mass-production Framework Laptop 13 Pro (FRANMJCP07)'
-[[ $matched == "$ROOT/default/audio/tunings/flower-sakura" ]] ||
-  fail 'FRANMJCP07 resolves to flower-sakura' "$matched"
-matched=$(match_for_sku "franmjcp07") ||
-  fail 'audio-tuning matches FRANMJCP07 case-insensitively'
-[[ $matched == "$ROOT/default/audio/tunings/flower-sakura" ]] ||
-  fail 'lowercase franmjcp07 resolves to flower-sakura' "$matched"
-matched=$(match_for_sku "FRANQE0006") ||
-  fail 'audio-tuning still matches pre-production Flower Sakura (FRANQE0006)'
-[[ $matched == "$ROOT/default/audio/tunings/flower-sakura" ]] ||
-  fail 'FRANQE0006 resolves to flower-sakura' "$matched"
+for sku in FRANMJCP07 franmjcp07 FRANQE0006; do
+  matched=$(match_for_sku "$sku") || fail "audio-tuning matches $sku"
+  [[ $matched == "$ROOT/default/audio/tunings/flower-sakura" ]] ||
+    fail "$sku resolves to flower-sakura" "$matched"
+done
 for unrelated in FRANOTHER01 FRANMJCP070 FRANQE000; do
   if matched=$(match_for_sku "$unrelated"); then
     fail "unrelated SKU $unrelated must not match flower-sakura" "$matched"

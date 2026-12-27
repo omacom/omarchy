@@ -5,9 +5,8 @@ if [[ ${sku,,} != "franmjcp07" ]]; then
   exit 0
 fi
 
-tuning_conf="$OMARCHY_PATH/default/audio/tunings/flower-sakura/tuning.conf"
-matched_tuning=$(omarchy-audio-tuning match 2>/dev/null || true)
-if [[ ! -r $tuning_conf || -z $matched_tuning || $(basename "$matched_tuning") != "flower-sakura" ]]; then
+tuning_dir="$OMARCHY_PATH/default/audio/tunings/flower-sakura"
+if [[ $(omarchy-audio-tuning match 2>/dev/null) != "$tuning_dir" ]]; then
   echo "Waiting for omarchy-settings to ship the flower-sakura speaker tuning for FRANMJCP07"
   exit 75
 fi
@@ -33,7 +32,7 @@ fi
 # Skip rather than blocking future updates if the built-in speaker sink is not
 # exposed (for example when using USB audio with the internal card profile Off).
 # shellcheck disable=SC1090
-source "$tuning_conf"
+source "$tuning_dir/tuning.conf"
 if ! pactl list sinks short 2>/dev/null | awk -v pattern="$sink_pattern" '$2 ~ pattern { found = 1 } END { exit !found }'; then
   echo "Skipping automatic speaker tuning because the built-in speaker output is unavailable. Once enabled, run: omarchy audio tuning on"
   exit 0
