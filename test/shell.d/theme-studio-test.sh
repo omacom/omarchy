@@ -55,7 +55,7 @@ mkdir -p "$current/theme"
 cp -r "$HOME/.config/omarchy/themes/$1/"* "$current/theme/"
 printf '%s\n' "$1" >"$current/theme.name"
 # As the real one does for the theme already on: on to the next wallpaper.
-ln -sfn "$current/theme/backgrounds/2-garden.jpg" "$current/background"
+ln -sfn "$(ls "$current/theme/backgrounds/"*.* | tail -1)" "$current/background"
 SET
 printf '#!/bin/bash\nln -sfn "$1" "$HOME/.local/state/omarchy/current/background"\n' >"$test_tmp/omarchy/bin/omarchy-theme-bg-set"
 chmod +x "$test_tmp"/omarchy/bin/omarchy-{theme-set,theme-bg-set,shell}
@@ -101,7 +101,7 @@ async function until(check) {
 }
 
 try {
-  assert.equal((await change('color', { key: 'accent', value: '#000000' })).status, 403, 'changes need the page session');
+  assert.equal((await change('set', { key: 'colors.accent', value: '#000000' })).status, 403, 'changes need the page session');
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=1-lantern.jpg&picked=1')).status, 403);
 
   const page = await request('GET', ready.bootUrl.slice(ready.shellOrigin.length));
@@ -113,19 +113,19 @@ try {
   const [listed, ...others] = await state();
   assert.equal(others.length, 0, 'stock themes are not offered');
   assert.equal(listed.title, 'Tea House');
-  assert.equal(listed.colors.accent, '#7aa2f7');
-  assert.deepEqual(listed.candidates.map(i => i.name), ['temple.jpg']);
-  assert.equal(listed.applied, false);
+  assert.equal(listed.modes.dark.settings.colors.accent, '#7aa2f7');
+  assert.deepEqual(listed.modes.dark.candidates.map(i => i.name), ['temple.jpg']);
+  assert.equal(listed.applied, '');
 
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=1-lantern.jpg&picked=1')).text, 'lantern');
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=../colors.toml&picked=1')).status, 404);
   assert.equal((await request('GET', '/wallpaper?theme=..&name=1-lantern.jpg&picked=1')).status, 404);
 
   const before = colors();
-  assert.equal((await change('color', { key: 'accent', value: '#abcdef' })).status, 200);
+  assert.equal((await change('set', { key: 'colors.accent', value: '#abcdef' })).status, 200);
   assert.equal(colors(), before.replace('accent = "#7aa2f7"', 'accent = "#abcdef"'), 'only the one color changes');
-  assert.equal((await change('color', { key: 'accent', value: 'red"\nx = "' })).status, 400);
-  assert.equal((await change('color', { key: 'nope', value: '#abcdef' })).status, 400);
+  assert.equal((await change('set', { key: 'colors.accent', value: 'red"\nx = "' })).status, 400);
+  assert.equal((await change('set', { key: 'colors.nope', value: '#abcdef' })).status, 400);
 
   await change('wallpaper', { action: 'pick', name: 'temple.jpg' });
   assert.equal(wallpapers(), '1-lantern.jpg 2-garden.jpg 3-temple.jpg');
@@ -140,7 +140,7 @@ try {
   fs.rmSync(path.join(theme, 'backgrounds/3-garden.png'));
   await change('wallpaper', { action: 'drop', name: '2-lantern.jpg' });
   assert.equal(wallpapers(), '1-temple.jpg 2-garden.jpg');
-  assert.deepEqual((await state())[0].candidates.map(i => i.name), ['lantern.jpg'], 'a dropped wallpaper can be picked again');
+  assert.deepEqual((await state())[0].modes.dark.candidates.map(i => i.name), ['lantern.jpg'], 'a dropped wallpaper can be picked again');
   assert.equal((await change('wallpaper', { action: 'drop', name: '../colors.toml' })).status, 400);
   assert.equal(fs.readFileSync(path.join(candidates, 'temple.jpg'), 'utf8'), 'temple');
   fs.writeFileSync(path.join(candidates, 'temple.jpg'), 'other');
@@ -166,7 +166,7 @@ try {
   fs.writeFileSync(path.join(elsewhere, 'family.jpg'), 'family');
   fs.renameSync(path.join(theme, 'backgrounds'), path.join(theme, '.backgrounds'));
   fs.symlinkSync(elsewhere, path.join(theme, 'backgrounds'));
-  assert.deepEqual((await state())[0].wallpapers, []);
+  assert.deepEqual((await state())[0].modes.dark.wallpapers, []);
   assert.equal((await change('wallpaper', { action: 'drop', name: 'family.jpg' })).status, 400);
   assert.equal((await change('wallpaper', { action: 'pick', name: 'temple.jpg' })).status, 400);
   assert.equal(fs.readdirSync(elsewhere).join(), 'family.jpg');
@@ -174,18 +174,18 @@ try {
   fs.renameSync(path.join(theme, '.backgrounds'), path.join(theme, 'backgrounds'));
 
   assert.equal((await change('apply')).status, 400, 'a desktop that cannot be reached is not called applied');
-  assert.equal((await state())[0].applied, false);
+  assert.equal((await state())[0].applied, '');
   fs.writeFileSync(path.join(process.env.HOME, 'shell-runs'), '');
   assert.equal((await change('apply')).status, 200);
-  assert.equal((await state())[0].applied, true);
+  assert.equal((await state())[0].applied, 'dark');
   assert.match(fs.readlinkSync(path.join(process.env.HOME, '.local/state/omarchy/current/background')), /1-lantern\.jpg$/, 'the first wallpaper is shown');
   fs.writeFileSync(path.join(theme, 'backgrounds/1-lantern.jpg'), 'another picture');
-  assert.equal((await state())[0].applied, false, 'another image under the same name can be applied');
-  await change('color', { key: 'accent', value: '#abcdef' });
-  assert.equal((await state())[0].applied, false, 'a change after applying can be applied again');
+  assert.equal((await state())[0].applied, '', 'another image under the same name can be applied');
+  await change('set', { key: 'colors.accent', value: '#abcdef' });
+  assert.equal((await state())[0].applied, '', 'a change after applying can be applied again');
 
   assert.equal((await change('apply')).status, 200);
-  assert.equal((await state())[0].applied, true);
+  assert.equal((await state())[0].applied, 'dark');
 
   // Themes are named as installed ones can be, and drawn in the colors the desktop
   // gives them; videos and animations show as their first frame.
@@ -196,24 +196,98 @@ try {
   fs.writeFileSync(path.join(legacy, 'colors.toml'), 'bg = "#101010"\nfg = "#eeeeee"\ncolor1 = "#cc3333"\n');
   await until(async () => (await state()).some(t => t.name === 'my_theme.v2'));
   const drawn = (await state()).find(t => t.name === 'my_theme.v2');
-  assert.deepEqual([drawn.drawn.background, drawn.drawn.foreground, drawn.drawn.red], ['#101010', '#eeeeee', '#cc3333']);
-  assert.deepEqual(drawn.wallpapers.map(i => i.name), ['1-waves.webp', '2-sea.mp4']);
+  assert.deepEqual([drawn.modes.dark.palette.background, drawn.modes.dark.palette.foreground, drawn.modes.dark.palette.red], ['#101010', '#eeeeee', '#cc3333']);
+  assert.deepEqual(drawn.modes.dark.wallpapers.map(i => i.name), ['1-waves.webp', '2-sea.mp4']);
   assert.equal((await request('GET', '/wallpaper?theme=my_theme.v2&name=1-waves.webp&picked=1&thumb=1')).status, 200);
   assert.equal((await request('GET', '/wallpaper?theme=my_theme.v2&name=2-sea.mp4&picked=1&thumb=1')).status, 404);
   const { problems } = (await request('POST', '/api/theme/check', { theme: 'my_theme.v2' })).json();
   assert.ok(!problems.some(p => p.includes('1-waves.webp is bright')), 'only the first frame of an animation is measured');
   fs.rmSync(legacy, { recursive: true });
 
+  // A colors.toml can turn light, and can't name another folder as its mode.
+  const plain = path.join(themes, 'plain');
+  fs.mkdirSync(path.join(plain, 'backgrounds'), { recursive: true });
+  fs.writeFileSync(path.join(plain, 'colors.toml'), 'background = "#101010"\nforeground = "#eeeeee"\n');
+  await until(async () => (await state()).some(t => t.name === 'plain'));
+  assert.equal((await request('POST', '/api/theme/set', { theme: 'plain', mode: 'dark', key: 'colors.background', value: '#fafafa' })).status, 200);
+  assert.equal((await state()).find(t => t.name === 'plain').mode, 'light');
+  fs.writeFileSync(path.join(plain, 'colors.toml'), 'mode = "../../made/backgrounds"\nbackground = "#101010"\nforeground = "#eeeeee"\n');
+  assert.deepEqual(Object.keys((await state()).find(t => t.name === 'plain').modes), ['dark']);
+  fs.rmSync(plain, { recursive: true });
+
+  // A full theme: both modes, each with its wallpapers, and settings that change
+  // where the file has them, comments and all.
+  const full = path.join(themes, 'full');
+  for (const dir of ['', 'light', 'dark']) fs.mkdirSync(path.join(full, 'backgrounds', dir), { recursive: true });
+  for (const file of ['light/1-day.jpg', 'dark/1-night.jpg', '2-both.jpg']) fs.writeFileSync(path.join(full, 'backgrounds', file), file);
+  execFileSync('magick', ['-size', '1920x1080', 'gradient:', path.join(full, 'backgrounds/2-both.jpg')]);
+  const toml = `[theme]
+mode = "dark"
+
+[hyprland]
+gaps_out = [10, 20, 10, 20] # wide
+shadow = { enabled = true }
+
+[dark.colors]
+background = "#101010"
+foreground = "#eeeeee"
+accent = "#3366cc" # the lake
+
+[light.colors]
+background = "#fafafa"
+foreground = "#222222"
+accent = "#3366cc"
+
+[light.terminal]
+opacity = 0.9
+`;
+  fs.writeFileSync(path.join(full, 'theme.toml'), toml);
+  const fullTheme = async () => (await state()).find(t => t.name === 'full');
+  const set = (mode, key, value) => request('POST', '/api/theme/set', { theme: 'full', mode, key, value });
+  const saved = () => fs.readFileSync(path.join(full, 'theme.toml'), 'utf8');
+  await until(fullTheme);
+  const { mode, modes } = await fullTheme();
+  assert.equal(mode, 'dark');
+  assert.deepEqual(modes.light.wallpapers.map(i => i.name), ['light/1-day.jpg', '2-both.jpg'], 'a mode shows its own wallpapers and the shared ones');
+  assert.deepEqual([modes.dark.palette.background, modes.light.palette.background], ['#101010', '#fafafa']);
+  assert.equal((await set('dark', 'colors.accent', '#abcdef')).status, 200);
+  assert.equal((await set('light', 'hyprland.gaps_out', 14)).status, 200);
+  assert.equal((await set('light', 'terminal.opacity', 0.8)).status, 200);
+  assert.equal((await set('light', 'terminal.blur', true)).status, 200);
+  assert.equal(saved(), `${toml.replace('"#3366cc" # the lake', '"#abcdef" # the lake').replace('[10, 20, 10, 20]', '14').replace('0.9', '0.8')}
+[terminal]
+blur = true
+`, 'only the mode that has a setting of its own keeps it apart');
+  const unchanged = saved();
+  assert.equal((await set('dark', 'hyprland.shadow.enabled', false)).status, 400, 'a setting written in a way that cannot be edited is left to the agent');
+  assert.equal((await set('dark', 'hyprland.layout', 'x"\n[evil]')).status, 400);
+  assert.equal(saved(), unchanged);
+  await request('POST', '/api/theme/wallpaper', { theme: 'full', mode: 'light', action: 'first', name: '2-both.jpg' });
+  assert.deepEqual((await fullTheme()).modes.light.wallpapers.map(i => i.name), ['1-both.jpg', 'light/2-day.jpg']);
+  assert.ok((await request('POST', '/api/theme/check', { theme: 'full', mode: 'light' })).json().problems.some(p => p.includes('2-day.jpg')), 'the mode shown is checked');
+  // Put back among the candidates, a wallpaper leaves others of its name alone.
+  const dropped = path.join(process.env.HOME, '.cache/omarchy/theme-studio/candidates/full');
+  fs.mkdirSync(dropped, { recursive: true });
+  for (const name of ['day.jpg', '2-day.jpg']) fs.writeFileSync(path.join(dropped, name), name);
+  await request('POST', '/api/theme/wallpaper', { theme: 'full', mode: 'light', action: 'drop', name: 'light/2-day.jpg' });
+  assert.deepEqual(fs.readdirSync(dropped).map(name => fs.readFileSync(path.join(dropped, name), 'utf8')).sort(), ['2-day.jpg', 'day.jpg', 'light/1-day.jpg']);
+  fs.writeFileSync(path.join(full, 'theme.toml'), `${saved()}[`);
+  assert.equal((await fullTheme()).modes.light.palette.background, '#fafafa', 'a file being written still shows');
+  fs.writeFileSync(path.join(full, 'theme.toml'), toml);
+  assert.equal((await request('POST', '/api/theme/apply', { theme: 'full', mode: 'light' })).status, 200);
+  assert.equal(fs.readFileSync(path.join(process.env.HOME, '.local/state/omarchy/theme-mode'), 'utf8').trim(), 'light', 'a theme is applied in the mode shown');
+  fs.rmSync(full, { recursive: true });
+
   await request('POST', '/api/vibe', { theme: 'tea-house', prompt: 'calmer', agent: 'claude' });
-  assert.equal((await change('color', { key: 'accent', value: '#abcdef' })).status, 400, 'the agent has the theme to itself');
+  assert.equal((await change('set', { key: 'colors.accent', value: '#abcdef' })).status, 400, 'the agent has the theme to itself');
   fs.writeFileSync(path.join(process.env.HOME, 'finish'), '');
-  await until(async () => (await change('color', { key: 'red', value: '#aa0000' })).status === 200);
+  await until(async () => (await change('set', { key: 'colors.red', value: '#aa0000' })).status === 200);
   assert.match(colors(), /^accent = "#445566"$/m);
 
   // A new theme shows up, and is the turn's, while the agent is still working on it.
   await request('POST', '/api/vibe', { newTheme: true, prompt: 'fog', agent: 'claude' });
   await until(async () => (await state()).some(t => t.name === 'made'));
-  assert.equal((await request('POST', '/api/theme/color', { theme: 'made', key: 'accent', value: '#abcdef' })).status, 400);
+  assert.equal((await request('POST', '/api/theme/set', { theme: 'made', key: 'colors.accent', value: '#abcdef' })).status, 400);
   assert.equal((await request('POST', '/api/vibe/stop', { theme: 'made' })).json().stopped, true);
 } finally {
   server.kill('SIGTERM');

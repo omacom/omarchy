@@ -147,7 +147,7 @@ The layout, cursors and branding are things a user picks too. A theme's show whi
 
 ### Checks
 
-A mistake or a setting this version doesn't know is reported and left out, and the rest still applies. A file that isn't TOML is refused and the current theme stays, and so is one whose `[colors]` lack a background or foreground.
+A mistake or a setting this version doesn't know is reported and left out, and the rest still applies. `omarchy agent look theme <dir>` reports them without applying the theme, for the mode in use or the one named with `--mode`. A file that isn't TOML is refused and the current theme stays, and so is one whose `[colors]` lack a background or foreground.
 
 All of it is data, so a theme installed from a git repo may ship it, apart from `[neovim]` and `[vscode]`: those name plugins, which run code. New Hyprland settings are added in `omarchy-theme-unpack`, with a check of their own. A key added to `shell.toml` works without a change there.
 

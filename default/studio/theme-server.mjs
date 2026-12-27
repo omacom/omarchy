@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 
 // Theme Studio: make a theme with a coding agent while watching it drawn as a
-// desktop. Colors and wallpapers can be changed by hand too, and nothing
-// touches the real desktop until the person applies the theme.
+// desktop. Colors, wallpapers and the main settings of a theme.toml can be
+// changed by hand too, and nothing touches the real desktop until the person
+// applies the theme.
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { OMARCHY_PATH, OMARCHY_BIN, HOME } from './agents.mjs';
 import {
@@ -16,6 +19,8 @@ import {
 
 const THEMES_DIR = path.join(HOME, '.config', 'omarchy', 'themes');
 const CURRENT_DIR = path.join(HOME, '.local', 'state', 'omarchy', 'current');
+// Light or dark, as omarchy theme mode remembers it.
+const MODE_FILE = path.join(HOME, '.local', 'state', 'omarchy', 'theme-mode');
 const CACHE_DIR = path.join(process.env.XDG_CACHE_HOME || path.join(HOME, '.cache'), 'omarchy', 'theme-studio');
 // Wallpapers the agent found, by theme, for the person to pick from.
 const CANDIDATES_DIR = path.join(CACHE_DIR, 'candidates');
@@ -28,34 +33,55 @@ const IMAGE_TYPES = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'imag
 const VIDEO_RE = /\.(mp4|m4v|mov|webm|mkv|avi)$/i;
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 
+// The commands run here find each other on the PATH.
+process.env.PATH = `${OMARCHY_BIN}${path.delimiter}${process.env.PATH}`;
 for (const dir of [CANDIDATES_DIR, THUMBS_DIR]) fs.mkdirSync(dir, { recursive: true });
 const undoStacks = new Map();     // slug -> [snapshot dir]
 
-const colorsFile = slug => path.join(THEMES_DIR, slug, 'colors.toml');
+// A theme.toml holds everything, and takes the place of a colors.toml.
+const MAIN_FILES = ['theme.toml', 'colors.toml'];
+const mainFile = slug => MAIN_FILES.map(name => path.join(THEMES_DIR, slug, name)).find(file => readFilePrefix(file, 1) !== null);
 
 // As omarchy-theme-color reads it: what is between the quotes.
-function readColors(slug) {
-  const colors = {};
-  for (const [, key, value] of (readFilePrefix(colorsFile(slug), 65536) || '').matchAll(/^\s*([a-z0-9_]+)\s*=\s*["']([^"'\n]*)["']/gm)) {
-    colors[key] = value;
-  }
-  return colors;
+function parseColors(text) {
+  return Object.fromEntries([...text.matchAll(/^\s*([a-z0-9_]+)\s*=\s*["']([^"'\n]*)["']/gm)].map(([, key, value]) => [key, value]));
 }
 
-// Every color as the desktop gets it, those the file leaves out included.
-const resolved = new Map();       // slug -> { text, colors }
-function resolveColors(slug) {
-  const text = readFilePrefix(colorsFile(slug), 65536);
-  if (resolved.get(slug)?.text !== text) {
-    const colors = {};
-    try {
-      const out = execFileSync(path.join(OMARCHY_BIN, 'omarchy-theme-color'), ['--file', colorsFile(slug), '--all'], { encoding: 'utf8', timeout: 5000 });
-      for (const line of out.trim().split('\n')) colors[line.split('\t')[0]] = line.split('\t')[1];
-    } catch {}
-    resolved.set(slug, { text, colors });
+// Every mode's settings as the file has them, and its palette as the desktop
+// gets it, colors the file leaves out included.
+function describe(file, text) {
+  if (path.basename(file) === 'theme.toml') {
+    return JSON.parse(execFileSync(path.join(OMARCHY_BIN, 'omarchy-theme-unpack'), ['--json', file], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }));
   }
-  return resolved.get(slug).colors;
+  const out = execFileSync(path.join(OMARCHY_BIN, 'omarchy-theme-color'), ['--file', file, '--all'], { encoding: 'utf8', timeout: 5000 });
+  const palette = Object.fromEntries(out.trim().split('\n').map(line => line.split('\t')));
+  const mode = palette.mode === 'light' ? 'light' : 'dark';
+  return { mode, modes: { [mode]: { palette, settings: { colors: parseColors(text) } } } };
 }
+
+const described = new Map();      // slug -> { key, theme }
+function readTheme(slug) {
+  const file = mainFile(slug);
+  const text = file ? readFilePrefix(file, 262144) : '';
+  // The chosen mode is part of the answer.
+  const key = [file, text, readFilePrefix(MODE_FILE, 16)].join('\0');
+  const last = described.get(slug);
+  if (last?.key !== key) {
+    // One an agent is halfway through writing keeps showing as it last was.
+    let theme = last?.theme || { mode: 'dark', modes: { dark: { palette: {}, settings: {} } } };
+    try {
+      const read = describe(file, text);
+      if (read.mode) theme = read;
+    } catch {}
+    described.set(slug, { key, theme });
+  }
+  return described.get(slug).theme;
+}
+
+const inMode = (slug, mode) => {
+  const theme = readTheme(slug);
+  return theme.modes[mode] ? mode : theme.mode;
+};
 
 const wallpaperDir = (slug, picked) => (picked ? path.join(THEMES_DIR, slug, 'backgrounds') : path.join(CANDIDATES_DIR, slug));
 
@@ -76,17 +102,32 @@ function listImages(dir) {
   });
 }
 
-const baseName = name => name.replace(/^\d+-/, '');
+const baseName = name => path.basename(name).replace(/^\d+-/, '');
 
-// Whether the desktop shows this theme as it is now, edits included.
-function isApplied(slug, wallpapers) {
-  const files = images => images.map(i => `${i.name}:${i.size}`).join('/');
+// The wallpapers a mode shows: its own, from backgrounds/light or dark, and the
+// shared ones, whose names it can take over. Named by their path in backgrounds/.
+function listWallpapers(slug, mode) {
+  if (!isContainedDir(path.join(THEMES_DIR, slug), 'backgrounds')) return [];
+  const dir = wallpaperDir(slug, true);
+  const shown = new Map();
+  for (const image of listImages(dir)) shown.set(image.name, image);
+  for (const image of listImages(path.join(dir, mode))) shown.set(image.name, { ...image, name: `${mode}/${image.name}` });
+  return [...shown.keys()].sort().map(name => shown.get(name));
+}
+
+const newest = dir => Math.max(fs.statSync(dir).mtimeMs, ...visible(dir).map(name => {
+  const st = fs.lstatSync(path.join(dir, name));
+  return st.isDirectory() ? newest(path.join(dir, name)) : st.mtimeMs;
+}));
+
+// The mode the desktop shows this theme in, as it is now, edits included.
+function appliedMode(slug) {
   try {
-    return fs.readFileSync(path.join(CURRENT_DIR, 'theme.name'), 'utf8').trim() === slug
-      && fs.readFileSync(path.join(CURRENT_DIR, 'theme', 'colors.toml'), 'utf8') === fs.readFileSync(colorsFile(slug), 'utf8')
-      && files(listImages(path.join(CURRENT_DIR, 'theme', 'backgrounds'))) === files(wallpapers);
+    const set = path.join(CURRENT_DIR, 'theme.name');
+    if (fs.readFileSync(set, 'utf8').trim() !== slug || newest(path.join(THEMES_DIR, slug)) > fs.statSync(set).mtimeMs) return '';
+    return inMode(slug, parseColors(fs.readFileSync(path.join(CURRENT_DIR, 'theme', 'colors.toml'), 'utf8')).mode);
   } catch {
-    return false;
+    return '';
   }
 }
 
@@ -97,18 +138,22 @@ function listThemes() {
   for (const slug of undoStacks.keys()) if (!names.includes(slug)) undoStacks.delete(slug);
   return names
     // Only once known: until then a new theme is not yet its agent's.
-    .filter(slug => isKnownItem(slug) && isContainedDir(THEMES_DIR, slug) && readFilePrefix(colorsFile(slug), 1) !== null)
+    .filter(slug => isKnownItem(slug) && isContainedDir(THEMES_DIR, slug) && mainFile(slug))
     .map(slug => {
-      const wallpapers = listImages(wallpaperDir(slug, true));
-      const picked = new Set(wallpapers.map(i => baseName(i.name)));
+      const { mode, modes } = readTheme(slug);
+      const candidates = listImages(wallpaperDir(slug, false));
       return {
         name: slug,
         title: slug.split(/[-_]/).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' '),
-        colors: readColors(slug),
-        drawn: resolveColors(slug),
-        wallpapers,
-        candidates: listImages(wallpaperDir(slug, false)).filter(i => !picked.has(baseName(i.name))),
-        applied: isApplied(slug, wallpapers),
+        full: path.basename(mainFile(slug)) === 'theme.toml',
+        cursors: Boolean(isContainedDir(path.join(THEMES_DIR, slug), 'cursors')),
+        mode,
+        modes: Object.fromEntries(Object.entries(modes).map(([name, { palette, settings }]) => {
+          const wallpapers = listWallpapers(slug, name);
+          const picked = new Set(wallpapers.map(i => baseName(i.name)));
+          return [name, { palette, settings, wallpapers, candidates: candidates.filter(i => !picked.has(baseName(i.name))) }];
+        })),
+        applied: appliedMode(slug),
         undoDepth: undoStacks.get(slug)?.length || 0,
       };
     });
@@ -154,63 +199,118 @@ function undo(slug) {
 }
 
 // ---- Changes made by hand --------------------------------------------------
-function setColor(slug, key, value) {
-  const text = fs.readFileSync(colorsFile(slug), 'utf8');
-  const line = new RegExp(`^(\\s*${key}\\s*=\\s*)(["'])[^"'\\n]*\\2`, 'm');
-  if (!line.test(text)) throw new Error(`No ${key} in colors.toml`);
+const KEY_RE = /^[a-z][a-z0-9_]*$/;
+
+// Changes one value where the file has it, and leaves the rest of the text as it
+// is. The first of the tables that has the key is the one, or else the last gets it.
+function editToml(text, tables, key, value) {
+  const lines = text.split('\n');
+  const headers = new Map();
+  const found = new Map();
+  let table = '';
+  lines.forEach((line, i) => {
+    const header = line.match(/^\s*\[\s*([^[\]]+?)\s*\]\s*(#.*)?$/);
+    if (header) headers.set(table = header[1], i);
+    else if (new RegExp(`^\\s*${key}\\s*=`).test(line)) found.set(table, i);
+  });
+  const at = tables.map(name => found.get(name)).find(i => i !== undefined);
+  const last = tables.at(-1);
+  if (at !== undefined) {
+    lines[at] = lines[at].replace(/(=\s*)("(?:[^"\\]|\\.)*"|'[^']*'|\[[^\]]*\]|[^\s#]+)/, (_all, equals) => equals + JSON.stringify(value));
+  } else if (headers.has(last)) {
+    lines.splice(headers.get(last) + 1, 0, `${key} = ${JSON.stringify(value)}`);
+  } else {
+    lines.splice(lines.at(-1) ? lines.length : -1, 0, '', `[${last}]`, `${key} = ${JSON.stringify(value)}`);
+  }
+  return lines.join('\n');
+}
+
+// A setting by its path, such as hyprland.blur.size. One the mode shown has of its
+// own changes there, and any other in both.
+function setValue(slug, mode, name, value) {
+  const file = mainFile(slug);
+  const keys = name.split('.');
+  // A colors.toml whose background turns light has turned into a light theme.
+  const get = theme => keys.reduce((at, key) => at?.[key], (theme.modes[mode] || theme.modes[theme.mode]).settings);
+  const text = fs.readFileSync(file, 'utf8');
+  if (keys[0] === 'colors' && get(readTheme(slug)) === undefined) throw new Error(`No ${keys[1]} in ${path.basename(file)}`);
+  const full = path.basename(file) === 'theme.toml';
+  const table = keys.slice(0, -1).join('.');
+  const edited = editToml(text, full ? [`${mode}.${table}`, table] : [''], keys.at(-1), value);
+  // TOML can write the same thing in ways this doesn't read, so make sure of it.
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'theme-studio-'));
+  try {
+    const copy = path.join(scratch, path.basename(file));
+    fs.writeFileSync(copy, edited);
+    let landed = false;
+    try { landed = isDeepStrictEqual(get(describe(copy, edited)), value); } catch {}
+    if (!landed) throw new Error(`Couldn't change ${name} in ${path.basename(file)}; ask the agent to`);
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
   snapshot(slug);
-  fs.writeFileSync(colorsFile(slug), text.replace(line, `$1"${value}"`));
+  fs.writeFileSync(file, edited);
 }
 
 // Backgrounds are shown in name order, so their numbers are their order. Every
 // one goes through a name of its own first, since the new names can be taken.
-function orderWallpapers(slug, names) {
+function orderWallpapers(slug, mode, names) {
   const dir = wallpaperDir(slug, true);
   const stem = name => path.parse(name).name;
   const moves = names.flatMap((name, i) => {
     const next = `${i + 1}-${baseName(name)}`;
-    // An intro or loop belongs to the wallpaper it shares its name with, or to the
-    // first of several.
-    const videos = ['intros', 'loops'].map(sub => path.join(dir, sub)).flatMap(sub => listImages(sub)
-      .filter(video => stem(video.name) === stem(name) && names.findIndex(other => stem(other) === stem(name)) === i)
-      .map(video => [sub, video.name, stem(next) + path.extname(video.name)]));
-    return [[dir, name, next], ...videos];
+    const first = names.findIndex(other => stem(other) === stem(name)) === i;
+    return ['', mode].filter(sub => isContainedDir(dir, sub)).flatMap(sub => {
+      const folder = path.join(dir, sub);
+      const image = listImages(folder).some(other => other.name === path.basename(name)) ? [[folder, path.basename(name), next]] : [];
+      // An intro or loop belongs to the wallpaper it shares its name with, or to the
+      // first of several.
+      const videos = ['intros', 'loops'].map(kind => path.join(folder, kind)).flatMap(kind => listImages(kind)
+        .filter(video => first && stem(video.name) === stem(name))
+        .map(video => [kind, video.name, stem(next) + path.extname(video.name)]));
+      return [...image, ...videos];
+    });
   });
   moves.forEach(([folder, name], i) => fs.renameSync(path.join(folder, name), path.join(folder, `.moving-${i}`)));
   moves.forEach(([folder, , next], i) => fs.renameSync(path.join(folder, `.moving-${i}`), path.join(folder, next)));
 }
 
 // Pick a candidate, put a wallpaper back among them, or show one first.
-function changeWallpaper(slug, action, name) {
-  const picked = listImages(wallpaperDir(slug, true)).map(i => i.name);
+function changeWallpaper(slug, mode, action, name) {
+  const picked = listWallpapers(slug, mode).map(i => i.name);
   const from = action === 'pick' ? listImages(wallpaperDir(slug, false)).map(i => i.name) : picked;
   if (!from.includes(name)) throw new Error(`No wallpaper ${name}`);
   snapshot(slug);
   if (action === 'pick') {
-    const added = `${picked.length + 1}-${baseName(name)}`;
-    fs.mkdirSync(wallpaperDir(slug, true), { recursive: true });
-    if (!isContainedDir(path.join(THEMES_DIR, slug), 'backgrounds')) throw new Error('backgrounds/ is a link to another folder');
-    fs.copyFileSync(path.join(wallpaperDir(slug, false), name), path.join(wallpaperDir(slug, true), added), fs.constants.COPYFILE_EXCL);
-    orderWallpapers(slug, [...picked, added]);
+    // With a light and a dark mode, it is picked for the one shown.
+    const added = path.join(Object.keys(readTheme(slug).modes).length > 1 ? mode : '', `${picked.length + 1}-${baseName(name)}`);
+    const file = path.join(wallpaperDir(slug, true), added);
+    if (fs.existsSync(wallpaperDir(slug, true)) && !isContainedDir(path.join(THEMES_DIR, slug), 'backgrounds')) throw new Error('backgrounds/ is a link to another folder');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (!isContainedDir(wallpaperDir(slug, true), path.relative(wallpaperDir(slug, true), path.dirname(file)))) throw new Error(`backgrounds/${mode} is a link to another folder`);
+    fs.copyFileSync(path.join(wallpaperDir(slug, false), name), file, fs.constants.COPYFILE_EXCL);
+    orderWallpapers(slug, mode, [...picked, added]);
   } else if (action === 'drop') {
     const file = path.join(wallpaperDir(slug, true), name);
-    const kept = path.join(wallpaperDir(slug, false), baseName(name));
-    fs.mkdirSync(path.dirname(kept), { recursive: true });
+    const kept = wallpaperDir(slug, false);
+    fs.mkdirSync(kept, { recursive: true });
     // Usually still there from when it was picked; another image of its name stays too.
-    if (!fs.existsSync(kept)) fs.copyFileSync(file, kept);
-    else if (!fs.readFileSync(kept).equals(fs.readFileSync(file))) fs.copyFileSync(file, path.join(path.dirname(kept), name));
+    const { name: stem, ext } = path.parse(baseName(name));
+    let copy = path.join(kept, stem + ext);
+    for (let i = 2; fs.existsSync(copy) && !fs.readFileSync(copy).equals(fs.readFileSync(file)); i++) copy = path.join(kept, `${stem}-${i}${ext}`);
+    if (!fs.existsSync(copy)) fs.copyFileSync(file, copy);
     fs.unlinkSync(file);
-    orderWallpapers(slug, picked.filter(other => other !== name));
+    orderWallpapers(slug, mode, picked.filter(other => other !== name));
   } else {
-    orderWallpapers(slug, [name, ...picked.filter(other => other !== name)]);
+    orderWallpapers(slug, mode, [name, ...picked.filter(other => other !== name)]);
   }
 }
 
 // What omarchy agent look theme, which the agent answers to as well, finds wrong.
-function checkTheme(slug) {
+function checkTheme(slug, mode) {
   return new Promise(resolve => {
     const out = path.join(CACHE_DIR, `look-${process.pid}.png`);
-    execFile(path.join(OMARCHY_BIN, 'omarchy-agent-look-theme'), [path.join(THEMES_DIR, slug), '--out', out], { timeout: 60000 }, (err, stdout) => {
+    execFile(path.join(OMARCHY_BIN, 'omarchy-agent-look-theme'), [path.join(THEMES_DIR, slug), ...(path.basename(mainFile(slug)) === 'theme.toml' ? ['--mode', mode] : []), '--out', out], { timeout: 60000 }, (err, stdout) => {
       fs.rmSync(out, { force: true });
       const problems = [...String(stdout).matchAll(/^  - (.+)$/gm)].map(m => m[1]);
       resolve(err && !problems.length ? ['the theme could not be drawn; a wallpaper may be damaged'] : problems);
@@ -218,11 +318,15 @@ function checkTheme(slug) {
   });
 }
 
+const findWallpaper = (slug, name, picked) => (picked
+  ? Object.keys(readTheme(slug).modes).flatMap(mode => listWallpapers(slug, mode))
+  : listImages(wallpaperDir(slug, false))).find(i => i.name === name);
+
 // The shell's own choice of bar text over a wallpaper: a color, or "mist" for
 // the theme's text on a faint background.
-function barText(slug, name, picked) {
-  if (!listImages(wallpaperDir(slug, picked)).some(i => i.name === name)) throw new Error(`No wallpaper ${name}`);
-  const { foreground, background } = resolveColors(slug);
+function barText(slug, mode, name, picked) {
+  if (!findWallpaper(slug, name, picked)) throw new Error(`No wallpaper ${name}`);
+  const { foreground, background } = readTheme(slug).modes[mode].palette;
   return new Promise(resolve => {
     execFile(path.join(OMARCHY_BIN, 'omarchy-bar-text-color'), ['top', '26', foreground, background,
       '--background', path.join(wallpaperDir(slug, picked), name), '--screen', '1280x720', '--spans', '0-0.12,0.42-0.58,0.88-1'],
@@ -230,20 +334,26 @@ function barText(slug, name, picked) {
   });
 }
 
-async function applyTheme(slug) {
+async function applyTheme(slug, mode) {
   // omarchy theme set succeeds without the shell, leaving the old bar and wallpaper up.
   await new Promise((resolve, reject) => {
     execFile(path.join(OMARCHY_BIN, 'omarchy-shell'), ['shell', 'ping'], { timeout: 5000 },
       err => (err ? reject(new Error('Not applied: the Omarchy shell did not answer')) : resolve()));
   });
+  const chosen = readFilePrefix(MODE_FILE, 16);
+  if (Object.keys(readTheme(slug).modes).length > 1) fs.writeFileSync(MODE_FILE, `${mode}\n`);
   await new Promise((resolve, reject) => {
     // Its background jobs outlive it, so wait for its exit and not its output.
     const proc = spawn(path.join(OMARCHY_BIN, 'omarchy-theme-set'), [slug], { stdio: 'ignore' });
     proc.on('error', reject);
     proc.on('exit', code => (code === 0 ? resolve() : reject(new Error(`omarchy theme set failed (exit ${code})`))));
+  }).catch(err => {
+    if (chosen === null) fs.rmSync(MODE_FILE, { force: true });
+    else fs.writeFileSync(MODE_FILE, chosen);
+    throw err;
   });
   // It moves on to the next wallpaper, or back to the last one shown; the page promises the first.
-  const first = path.join(CURRENT_DIR, 'theme', 'backgrounds', listImages(wallpaperDir(slug, true))[0]?.name || '');
+  const first = path.join(CURRENT_DIR, 'theme', 'backgrounds', path.basename(listWallpapers(slug, mode)[0]?.name || ''));
   if (fs.existsSync(first) && fs.realpathSync(path.join(CURRENT_DIR, 'background')) !== fs.realpathSync(first)) {
     await new Promise(resolve => execFile(path.join(OMARCHY_BIN, 'omarchy-theme-bg-set'), [first], { timeout: 10000 }, resolve));
   }
@@ -268,9 +378,9 @@ async function sendWallpaper(req, res, url) {
   const err = verifyShellSecurity(req, { requireToken: false });
   if (err) return sendJson(res, 403, { error: err });
   const slug = url.searchParams.get('theme') || '';
-  const dir = wallpaperDir(slug, url.searchParams.has('picked'));
-  const image = THEME_RE.test(slug) && listImages(dir).find(i => i.name === url.searchParams.get('name'));
-  const file = image && path.join(dir, image.name);
+  const picked = url.searchParams.has('picked');
+  const image = THEME_RE.test(slug) && isContainedDir(THEMES_DIR, slug) && findWallpaper(slug, url.searchParams.get('name'), picked);
+  const file = image && path.join(wallpaperDir(slug, picked), image.name);
   const size = url.searchParams.has('thumb') ? '320x180' : VIDEO_RE.test(file) && '1920x1080';
   const shown = file && size ? await still(file, image.v, size) : file;
   if (!shown) return sendJson(res, 404, { error: 'No such wallpaper' });
@@ -284,24 +394,27 @@ async function sendWallpaper(req, res, url) {
 
 async function themeRoute(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/wallpaper') return sendWallpaper(req, res, url);
-  const action = url.pathname.match(/^\/api\/theme\/(check|bar|color|wallpaper|apply)$/)?.[1];
+  const action = url.pathname.match(/^\/api\/theme\/(check|bar|set|wallpaper|apply)$/)?.[1];
   if (req.method !== 'POST' || !action) return;
 
   const body = await readJsonBody(req).catch(() => ({}));
   const slug = body.theme;
   if (!listThemes().some(theme => theme.name === slug)) return sendJson(res, 404, { error: 'No such theme' });
+  const mode = inMode(slug, body.mode);
   try {
-    if (action === 'check') return sendJson(res, 200, { problems: await checkTheme(slug) });
-    if (action === 'bar') return sendJson(res, 200, { text: await barText(slug, body.name, Boolean(body.picked)) });
+    if (action === 'check') return sendJson(res, 200, { problems: await checkTheme(slug, mode) });
+    if (action === 'bar') return sendJson(res, 200, { text: await barText(slug, mode, body.name, Boolean(body.picked)) });
     if (activeTurns.has(slug)) throw new Error('The agent is still working on this theme');
     if (action === 'apply') {
-      await applyTheme(slug);
-    } else if (action === 'color') {
-      if (!/^[a-z0-9_]+$/.test(body.key) || !COLOR_RE.test(body.value)) throw new Error('Invalid color');
-      setColor(slug, body.key, body.value);
+      await applyTheme(slug, mode);
+    } else if (action === 'set') {
+      const [section, ...keys] = String(body.key).split('.');
+      if (!keys.length || ![section, ...keys].every(key => KEY_RE.test(key))) throw new Error('Invalid setting');
+      if (section === 'colors' ? !COLOR_RE.test(body.value) : !['number', 'boolean'].includes(typeof body.value) && !/^[a-z]+$/.test(body.value)) throw new Error('Invalid value');
+      setValue(slug, mode, body.key, body.value);
     } else {
       if (!['pick', 'drop', 'first'].includes(body.action)) throw new Error('Invalid action');
-      changeWallpaper(slug, body.action, body.name);
+      changeWallpaper(slug, mode, body.action, body.name);
     }
     broadcastList();
     sendJson(res, 200, { ok: true });
@@ -319,9 +432,10 @@ function buildThemePrompt(slug, userPrompt, isFirstTurn, isNew) {
       : `You are editing the Omarchy theme "${slug}" in ${path.join(THEMES_DIR, slug)}. Follow the conventions in ${skill}.`,
     `IMPORTANT: You are running inside Theme Studio, which differs from the skill in these ways:`,
     `- The theme is drawn live beside you each time you save. NEVER run omarchy theme set or open a window: the person applies the theme with a button when they like it.`,
-    isNew ? `- Write colors.toml first, in one go with its final values, so there is something to look at while you find wallpapers.` : '',
+    isNew ? `- Write colors.toml first, or theme.toml for a full theme, in one go with its final values, so there is something to look at while you find wallpapers.` : '',
+    `- Asked for a full theme, or for more than colors and wallpapers, follow "A Full Theme" in the skill. A wallpaper for one mode goes in backgrounds/light/ or backgrounds/dark/.`,
     `- Download wallpaper candidates to ${CANDIDATES_DIR}/${isNew ? '<slug>' : slug}/, not /tmp/candidates, under short descriptive names. Leave there the six to twelve that suit the theme, delete the rest, and copy your best two to four to backgrounds/. The person picks from the others by eye.`,
-    `- Colors and wallpapers can also be changed by hand here, so read the files again before each edit and keep what changed.`,
+    `- Colors, wallpapers and settings can also be changed by hand here, so read the files again before each edit and keep what changed.`,
     `Share brief 1-line progress notes as you work, and keep your final reply to 1-3 sentences.`,
     ``,
     `${isNew ? 'Look or inspiration' : 'Requested change'}: ${userPrompt}`,
@@ -342,7 +456,7 @@ await startStudio({
   launcher: 'omarchy studio theme',
   page: path.join(OMARCHY_PATH, 'default', 'studio', 'theme-studio.html'),
   root: THEMES_DIR,
-  mainFile: 'colors.toml',
+  mainFiles: MAIN_FILES,
   slugRe: THEME_RE,
   list: listThemes,
   prepareTurn(slug) {
