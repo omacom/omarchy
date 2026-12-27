@@ -1,8 +1,10 @@
 use std::env;
-use std::ffi::{OsStr, OsString};
+use std::ffi::{c_int, c_ulong, c_void, OsStr, OsString};
 use std::fs;
 use std::io::{self, ErrorKind, Read, Write};
+use std::mem;
 use std::net::Shutdown;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::os::unix::net::UnixStream;
@@ -210,6 +212,147 @@ fn socket_path(omarchy_path: &OsStr, wayland_display: &OsStr, runtime_dir: &Path
     runtime_dir.join(format!("omarchy-shell-{hash16}.sock"))
 }
 
+const AF_UNIX: c_int = 1;
+const SOCK_STREAM: c_int = 1;
+const SOCK_NONBLOCK: c_int = 0x800;
+const SOCK_CLOEXEC: c_int = 0x80000;
+const SOL_SOCKET: c_int = 1;
+const SO_ERROR: c_int = 4;
+const POLLOUT: i16 = 0x0004;
+const EINTR: i32 = 4;
+const EAGAIN: i32 = 11;
+const EINPROGRESS: i32 = 115;
+
+#[repr(C)]
+struct SockAddrUn {
+    sun_family: u16,
+    sun_path: [u8; 108],
+}
+
+#[repr(C)]
+struct PollFd {
+    fd: c_int,
+    events: i16,
+    revents: i16,
+}
+
+unsafe extern "C" {
+    fn socket(domain: c_int, ty: c_int, protocol: c_int) -> c_int;
+    fn connect(sockfd: c_int, addr: *const SockAddrUn, addrlen: u32) -> c_int;
+    fn poll(fds: *mut PollFd, nfds: c_ulong, timeout: c_int) -> c_int;
+    fn getsockopt(
+        sockfd: c_int,
+        level: c_int,
+        optname: c_int,
+        optval: *mut c_void,
+        optlen: *mut u32,
+    ) -> c_int;
+}
+
+enum ConnectOutcome {
+    Connected(UnixStream),
+    Failed,
+    TimedOut,
+}
+
+fn build_sockaddr_un(path: &Path) -> Option<(SockAddrUn, u32)> {
+    let bytes = path.as_os_str().as_bytes();
+    if bytes.is_empty() || bytes.len() >= 108 || bytes.contains(&0) {
+        return None;
+    }
+    let mut addr = SockAddrUn {
+        sun_family: AF_UNIX as u16,
+        sun_path: [0u8; 108],
+    };
+    addr.sun_path[..bytes.len()].copy_from_slice(bytes);
+    let len = (mem::offset_of!(SockAddrUn, sun_path) + bytes.len() + 1) as u32;
+    Some((addr, len))
+}
+
+fn connect_unix_with_timeout(path: &Path, deadline: Instant) -> ConnectOutcome {
+    let Some((addr, addrlen)) = build_sockaddr_un(path) else {
+        return ConnectOutcome::Failed;
+    };
+
+    let raw_fd = unsafe { socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0) };
+    if raw_fd < 0 {
+        return ConnectOutcome::Failed;
+    }
+    let owned_fd = unsafe { OwnedFd::from_raw_fd(raw_fd) };
+
+    loop {
+        let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+            return ConnectOutcome::TimedOut;
+        };
+        if remaining.is_zero() {
+            return ConnectOutcome::TimedOut;
+        }
+
+        let rc = unsafe { connect(owned_fd.as_raw_fd(), &addr, addrlen) };
+        if rc == 0 {
+            let stream = UnixStream::from(owned_fd);
+            if stream.set_nonblocking(false).is_err() {
+                return ConnectOutcome::Failed;
+            }
+            return ConnectOutcome::Connected(stream);
+        }
+
+        match io::Error::last_os_error().raw_os_error() {
+            Some(EINTR) => continue,
+            // On Linux AF_UNIX, a non-blocking connect() to a listener whose accept
+            // backlog is full returns EAGAIN rather than EINPROGRESS. Retry until
+            // the deadline expires so a wedged shell never hangs connect().
+            Some(EAGAIN) => {
+                thread::sleep(remaining.min(Duration::from_millis(5)));
+            }
+            Some(EINPROGRESS) => loop {
+                let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
+                    return ConnectOutcome::TimedOut;
+                };
+                if rem.is_zero() {
+                    return ConnectOutcome::TimedOut;
+                }
+                let timeout_ms = rem.as_millis().clamp(1, c_int::MAX as u128) as c_int;
+                let mut pfd = PollFd {
+                    fd: owned_fd.as_raw_fd(),
+                    events: POLLOUT,
+                    revents: 0,
+                };
+                let prc = unsafe { poll(&mut pfd, 1, timeout_ms) };
+                if prc == 0 {
+                    return ConnectOutcome::TimedOut;
+                }
+                if prc < 0 {
+                    if io::Error::last_os_error().raw_os_error() == Some(EINTR) {
+                        continue;
+                    }
+                    return ConnectOutcome::Failed;
+                }
+                let mut so_err: c_int = 0;
+                let mut optlen = mem::size_of::<c_int>() as u32;
+                let grc = unsafe {
+                    getsockopt(
+                        owned_fd.as_raw_fd(),
+                        SOL_SOCKET,
+                        SO_ERROR,
+                        (&mut so_err as *mut c_int).cast(),
+                        &mut optlen,
+                    )
+                };
+                if grc != 0 || so_err != 0 {
+                    return ConnectOutcome::Failed;
+                }
+                let stream = UnixStream::from(owned_fd);
+                if stream.set_nonblocking(false).is_err() {
+                    return ConnectOutcome::Failed;
+                }
+                return ConnectOutcome::Connected(stream);
+            },
+            _ => return ConnectOutcome::Failed,
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum SocketOutcome {
     Ok(Vec<u8>),
@@ -219,12 +362,12 @@ enum SocketOutcome {
 }
 
 fn socket_ipc_call(socket: &Path, args: &[OsString], timeout: Duration) -> SocketOutcome {
-    let mut stream = match UnixStream::connect(socket) {
-        Ok(s) => s,
-        Err(_) => return SocketOutcome::ConnectFailed,
-    };
-
     let deadline = Instant::now() + timeout;
+    let mut stream = match connect_unix_with_timeout(socket, deadline) {
+        ConnectOutcome::Connected(s) => s,
+        ConnectOutcome::Failed => return SocketOutcome::ConnectFailed,
+        ConnectOutcome::TimedOut => return SocketOutcome::Unresponsive,
+    };
 
     let mut request = Vec::new();
     for (i, arg) in args.iter().enumerate() {
@@ -1231,6 +1374,80 @@ mod tests {
             matches!(listener.accept(), Err(ref e) if e.kind() == ErrorKind::WouldBlock),
             "socket must never be touched when an argument contains 0x1e/0x1f"
         );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn nonblocking_connect_full_backlog_times_out_and_recovers() {
+        unsafe extern "C" {
+            fn bind(sockfd: c_int, addr: *const SockAddrUn, addrlen: u32) -> c_int;
+            fn listen(sockfd: c_int, backlog: c_int) -> c_int;
+        }
+
+        let dir = temp_dir("backlog");
+        let sock = dir.join("wedged.sock");
+        let (addr, addrlen) = build_sockaddr_un(&sock).unwrap();
+
+        let raw_listener = unsafe { socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0) };
+        assert!(raw_listener >= 0, "create listening socket");
+        let listener_fd = unsafe { OwnedFd::from_raw_fd(raw_listener) };
+        assert_eq!(unsafe { bind(listener_fd.as_raw_fd(), &addr, addrlen) }, 0, "bind");
+        assert_eq!(unsafe { listen(listener_fd.as_raw_fd(), 1) }, 0, "listen(1)");
+        let listener = UnixListener::from(listener_fd);
+
+        // Fill the listener's accept queue without calling accept().
+        let mut fillers = Vec::new();
+        for _ in 0..32 {
+            match connect_unix_with_timeout(&sock, Instant::now() + Duration::from_millis(20)) {
+                ConnectOutcome::Connected(s) => fillers.push(s),
+                ConnectOutcome::TimedOut => break,
+                ConnectOutcome::Failed => panic!("unexpected connect failure while filling backlog"),
+            }
+        }
+        assert!(
+            !fillers.is_empty(),
+            "at least one connection should queue before backlog fills"
+        );
+
+        // With the backlog saturated and nobody accepting, socket_ipc_call must
+        // bound connect() by the timeout and report Unresponsive rather than hanging.
+        let start = Instant::now();
+        let res = socket_ipc_call(
+            &sock,
+            &[OsString::from("lock"), OsString::from("status")],
+            Duration::from_millis(80),
+        );
+        let elapsed = start.elapsed();
+        assert_eq!(res, SocketOutcome::Unresponsive);
+        assert!(
+            elapsed < Duration::from_millis(350),
+            "full-backlog connect hung for {elapsed:?}"
+        );
+
+        // Once the listener drains the backlog before the deadline, a waiting
+        // non-blocking connect succeeds and completes the IPC exchange.
+        let drain_count = fillers.len();
+        let server = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(30));
+            for _ in 0..drain_count {
+                let _ = listener.accept().unwrap();
+            }
+            let (mut conn, _) = listener.accept().unwrap();
+            let mut req = Vec::new();
+            conn.read_to_end(&mut req).unwrap();
+            assert_eq!(req, b"lock\x1fstatus\x1e");
+            conn.write_all(b"OK\x1funlocked\x1e").unwrap();
+        });
+
+        let recovered = socket_ipc_call(
+            &sock,
+            &[OsString::from("lock"), OsString::from("status")],
+            Duration::from_millis(500),
+        );
+        server.join().unwrap();
+        drop(fillers);
+        assert_eq!(recovered, SocketOutcome::Ok(b"unlocked".to_vec()));
 
         let _ = fs::remove_dir_all(&dir);
     }

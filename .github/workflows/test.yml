@@ -154,6 +154,26 @@ jobs:
               '\''
             '
 
+      # Build and test Rust cores before the VM boots, since the VM has no cargo.
+      - name: Test and build Rust cores
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD/src/omarchy:/omarchy" -w /omarchy docker.io/library/rust:1-slim \
+            sh -euc '
+              for manifest in cmd/*/Cargo.toml; do
+                [ -e "$manifest" ] || continue
+                dir=${manifest%/Cargo.toml}
+                name=${dir##*/}
+                (
+                  cd "$dir"
+                  cargo test --locked
+                  cargo build --release --locked
+                  mkdir -p build
+                  install -m 755 "target/release/${name}-core" "build/${name}-core"
+                )
+              done
+            '
+
       # QEMU runs in an Arch container on the runner's KVM: Arch's current QEMU
       # (11) instead of Ubuntu's older one, sized to the runner's CPUs and RAM,
       # with its throwaway overlay in a RAM tmpfs and cache=unsafe.

@@ -170,6 +170,27 @@ grep -q 'sudo' "$log_file" || fail "dev link completes when packaged fallback co
   fail "checkout wrapper resolves and runs the packaged fallback core"
 pass "dev link drops a stale Go core and falls back to the packaged core on PATH"
 
+# Rust cores under cmd/*/Cargo.toml are also built into bin/ by dev link.
+mkdir -p "$checkout/cmd/omarchy-shell"
+touch "$checkout/cmd/omarchy-shell/Cargo.toml"
+printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-shell ]]; then mkdir -p target/release; printf "#!/bin/bash\\necho built-rust-core-ok\\n" >target/release/omarchy-shell-core; chmod +x target/release/omarchy-shell-core; fi\n' >"$stub_bin/cargo"
+chmod +x "$stub_bin/cargo"
+PATH="$test_tmp/sys-bin-with-core:$PATH" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" \
+  run_dev link "$checkout" --no-reboot >/dev/null 2>/dev/null
+[[ -x $checkout/bin/omarchy-shell-core && $("$checkout/bin/omarchy-shell-core") == "built-rust-core-ok" ]] ||
+  fail "dev link builds the checkout's Rust cores"
+pass "dev link builds the checkout's Rust cores"
+
+# When Cargo fails and no packaged Rust core exists, dev link warns, drops the stale binary, and succeeds so wrappers can fall back.
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+PATH="$test_tmp/sys-bin-with-core:$PATH" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" \
+  run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-fallback.err"
+[[ ! -e $checkout/bin/omarchy-shell-core ]] || fail "dev link drops stale Rust core when cargo build fails"
+grep -F "Warning: couldn't build omarchy-shell-core" "$test_tmp/rust-fallback.err" >/dev/null ||
+  fail "dev link warns when Rust core build fails" "$(cat "$test_tmp/rust-fallback.err")"
+pass "dev link warns and drops stale Rust core when cargo build fails"
+rm -rf "$checkout/cmd/omarchy-shell" "$stub_bin/cargo"
+
 # omarchy-update-dev rebuilds Go cores after fast-forwarding a dev checkout.
 printf '#!/bin/bash\necho "$*"\n' >"$stub_bin/omarchy-i18n"
 chmod +x "$stub_bin/omarchy-i18n"
