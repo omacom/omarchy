@@ -1222,16 +1222,6 @@ Item {
     setBarOption("floating", !floating)
   }
 
-  // Whether a scene point in a slot falls in the pill gap at a run's end:
-  // empty bar space between two pills, not part of either.
-  function inPillGap(slot, scenePoint) {
-    var local = slot.mapFromItem(null, scenePoint.x, scenePoint.y)
-    var along = root.vertical ? local.y : local.x
-    var length = root.vertical ? slot.height : slot.width
-    return (BarModel.pillStartsRound(slot.pillRole) && along < slot.pillGapLead)
-      || (BarModel.pillEndsRound(slot.pillRole) && along >= length - slot.pillGapTrail)
-  }
-
   // The drawn widget slot under a scene point on one bar surface, if any.
   // A slot in the tray's drawer counts only where the drawer shows it: while
   // the drawer is closed its slots sit clipped past the tray.
@@ -1662,6 +1652,16 @@ Item {
       && typeof target.triggerPress === "function"
   }
 
+  // Whether a scene point in a slot falls in the pill gap at a run's end:
+  // empty bar space between two pills, not part of either.
+  function inPillGap(slot, scenePoint) {
+    var local = slot.mapFromItem(null, scenePoint.x, scenePoint.y)
+    var along = root.vertical ? local.y : local.x
+    var length = root.vertical ? slot.height : slot.width
+    return (BarModel.pillStartsRound(slot.pillRole) && along < slot.pillGapLead)
+      || (BarModel.pillEndsRound(slot.pillRole) && along >= length - slot.pillGapTrail)
+  }
+
   function moduleClickTargetAt(slot, localX, localY) {
     for (var i = clickTargets.length - 1; i >= 0; i--) {
       var target = clickTargets[i]
@@ -1672,6 +1672,9 @@ Item {
       }
     }
 
+    // The gap between two pills is bar space, so a click there runs neither
+    // pill's command.
+    if (inPillGap(slot, slot.mapToItem(null, localX, localY))) return null
     if (moduleTargetClickable(slot.activeItem)) return slot.activeItem
     return null
   }
