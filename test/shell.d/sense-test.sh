@@ -141,6 +141,19 @@ sense_flow=$(sense_run 1760519000 flow)
 [[ $sense_flow == "in flow"* ]] && fail "sense does not count disabled time as flow" "$sense_flow"
 pass "sense excludes disabled time from flow"
 
+# Focusing a browser from an empty workspace must not re-silence notifications:
+# the __away__ restore already brought them back, and the old editor stretch is
+# not the app under your fingers now.
+: >"$sense_state/events.tsv"
+for i in 0 1 2 3 4 5 6 7; do printf '%s\tcode\n' $(( 1760510000 + i * 45 )) >>"$sense_state/events.tsv"; done
+printf '1760511300\t__away__\n1760511310\tfirefox\n' >>"$sense_state/events.tsv"
+rm -f "$sense_home/.sense-dnd" "$sense_state/guardian-dnd"
+sense_flow=$(sense_run 1760511315 flow)
+[[ $sense_flow == "in flow"* ]] && fail "sense does not call a fresh focus flow" "$sense_flow"
+sense_run 1760511315 guard >/dev/null
+[[ -f $sense_home/.sense-dnd ]] && fail "sense does not re-silence notifications after a fresh focus"
+pass "sense keeps notifications on after switching from an empty workspace"
+
 printf '1760259600\t2025-10-12\t09\tcode@2,ghostty@my%%20project\n1760346000\t2025-10-13\t09\tcode@2,ghostty@my%%20project\n1760432400\t2025-10-14\t09\tcode@2,ghostty@my%%20project\n' >"$sense_state/snapshots.tsv"
 cat >"$sense_home/clients.json" <<'JSON'
 [{"address":"0x1","class":"ghostty","workspace":{"id":1,"name":"1"}},

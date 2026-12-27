@@ -277,10 +277,14 @@ flow_report() {
 
       # Idle is the screensaver or lock marker, not time since the last
       # switch. A long stretch in one app is still work.
+      # Flow is the app under your fingers now: a long stretch in an app you
+      # already left must not re-silence notifications right after the
+      # __away__ restore, when the next focus event runs the guardian again.
+      current_seconds = (last_class in seconds) ? seconds[last_class] : 0
       if (total < 8) state = "learning"
       else if (last_class == "__away__") state = "idle"
       else if (switches >= 12 && distinct_count >= 4) state = "scattered"
-      else if (longest >= 300 && switches <= 8) state = "flow"
+      else if (current_seconds >= 300 && switches <= 8) state = "flow"
       else state = "settling"
 
       printf "%s\t%d\t%d\t%s\t%d\t%s\t%d\n", state, switches, distinct_count, last_class, dwell, top_class, longest
