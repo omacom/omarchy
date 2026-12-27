@@ -32,7 +32,7 @@ find_preview() {
   for ext in png jpg jpeg webp gif bmp svg mp4 m4v mov webm mkv avi; do
     matches=("$theme_path/"[p]review."$ext")
     for match in "${matches[@]}"; do
-      if [[ -f $match ]]; then
+      if [[ -f $match && -r $match ]]; then
         shopt -u nocaseglob
         printf '%s\n' "$match"
         return
@@ -44,7 +44,7 @@ find_preview() {
     [[ -d $dir ]] || continue
     for ext in jpg jpeg png gif bmp webp svg mp4 m4v mov webm mkv avi; do
       for match in "$dir"/*."$ext"; do
-        [[ -f $match && ${match##*/} != *@* ]] || continue
+        [[ -f $match && -r $match && ${match##*/} != *@* ]] || continue
         if [[ -z $best || ${match##*/} < ${best##*/} ]]; then
           best="$match"
         fi
@@ -66,10 +66,10 @@ write_palette_preview() {
   [[ -f $palette ]] || return 1
   for dir in "$@"; do
     for template in "$dir"/*.svg.tpl; do
-      [[ -f $template && ${template##*/} != *@* ]] && break 2
+      [[ -f $template && -r $template && ${template##*/} != *@* ]] && break 2
     done
   done
-  [[ -f $template && ${template##*/} != *@* ]] || return 1
+  [[ -f $template && -r $template && ${template##*/} != *@* ]] || return 1
   while IFS=$'\t' read -r key value; do
     [[ $value =~ ^#[[:xdigit:]]{6}$ ]] || continue
     case $key in
@@ -99,7 +99,7 @@ for theme_dir in "${theme_dirs[@]}"; do
   fi
 done
 
-fast_signature="v7"$'\n'
+fast_signature="v8"$'\n'
 if (( ${#sig_dirs[@]} > 0 )); then
   fast_signature+="$(stat -Lc '%n:%s:%.9Y' "${sig_dirs[@]}" 2>/dev/null)"$'\n'
 fi

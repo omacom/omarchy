@@ -407,14 +407,16 @@ heading       = 20
 display-large = 36
 ```
 
-Recognized override keys: `base-size`, `caption`, `body-small`,
+Recognized override keys: `family`, `file`, `base-size`, `caption`, `body-small`,
 `body`, `subtitle`, `title`, `heading`, `display`, `display-large`,
 `icon-small`, `icon`, `icon-large`.
 
 `base-size` has no upper clamp; the shell only floors it at **1px** to
 avoid nonsensical zero/negative sizes. Per-token overrides aren't clamped
-either. The shell font family is the fontconfig `monospace` alias —
-themes don't set it, the user does via `omarchy font set <name>`.
+either. The shell font family is the fontconfig `monospace` alias, which the
+user sets with `omarchy font set <name>`, unless the theme names another
+with `family`, and `file` for one [in its `fonts/`
+folder](theming.md#a-themes-own-icons-screensaver-and-fonts).
 
 ### Bar size
 

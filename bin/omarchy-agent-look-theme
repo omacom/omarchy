@@ -106,12 +106,19 @@ files = {entry.name: entry.path for folder in folders if os.path.isdir(folder)
          for entry in os.scandir(folder) if "@" not in entry.name
          and not entry.name.startswith("omarchy.") and entry.is_file()}
 generated = [name[:-4] for name in files if name.endswith(".svg.tpl") and name[:-4] not in files]
-if generated and os.path.isfile(path):
-  # Render only in a private copy, with the same sibling resources as staging.
+# A finished SVG can use a shared texture or one replaced by the selected mode.
+merge_svg = len(folders) > 1 and any(name.lower().endswith(".svg") for name in files)
+render_templates = generated and os.path.isfile(path)
+if merge_svg or render_templates:
   stage = render_directory.name
   staged = os.path.join(stage, "backgrounds")
   for folder in folders:
     subprocess.run(["cp", "-rHT", "--reflink=auto", "--remove-destination", "--", folder, staged], check=True)
+  if merge_svg:
+    for name in files:
+      if name.lower().endswith(".svg"):
+        files[name] = os.path.join(staged, name)
+if render_templates:
   # Use the exact palette selected above, including a Studio --mode override.
   palette_dir = theme
   if os.path.basename(path) == "theme.toml":
