@@ -154,3 +154,19 @@ bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
 [[ -L $OPENCODE_CONFIG_DIR/cli.json && ! -e $test_dir/not-checked-out/cli.json ]] ||
   fail "theme sync skips a cli.json link into a missing directory" "$(readlink "$OPENCODE_CONFIG_DIR/cli.json")"
 pass "theme sync skips a cli.json link into a missing directory without failing"
+
+# An empty cli.json gains both members without a trailing comma: the
+# result must stay strict JSON for jq-based consumers.
+rm "$OPENCODE_CONFIG_DIR/cli.json"
+printf '{}\n' >"$OPENCODE_CONFIG_DIR/cli.json"
+bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
+jq -e '.theme == {name:"omarchy"} and (.plugins | length) == 1' "$OPENCODE_CONFIG_DIR/cli.json" >/dev/null ||
+  fail "theme sync activates an empty cli.json as strict JSON" "$(<"$OPENCODE_CONFIG_DIR/cli.json")"
+pass "theme sync activates an empty cli.json as strict JSON"
+
+# A legacy string theme is replaced by the omarchy object on activation.
+printf '{"theme":"custom"}\n' >"$OPENCODE_CONFIG_DIR/cli.json"
+bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
+jq -e '.theme == {name:"omarchy"} and (.plugins | length) == 1' "$OPENCODE_CONFIG_DIR/cli.json" >/dev/null ||
+  fail "theme sync activates past a string theme" "$(<"$OPENCODE_CONFIG_DIR/cli.json")"
+pass "theme sync activates past a string theme"
