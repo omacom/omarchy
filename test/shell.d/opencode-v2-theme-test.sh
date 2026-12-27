@@ -70,7 +70,8 @@ rm "$HOME/.local/state/opencode/kv.json"
 # not abort the sync (or the migration that calls it with --activate).
 printf '{\n  // user comment\n  "theme": {"name": "custom", "mode": "dark",},\n  "plugins": ["./herdr-opencode",],\n}\n' >"$OPENCODE_CONFIG_DIR/cli.json"
 bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
-jq -e '.theme == {name:"omarchy",mode:"dark"} and (.plugins | length) == 2' "$OPENCODE_CONFIG_DIR/cli.json" >/dev/null ||
+grep -Fq '"name": "omarchy"' "$OPENCODE_CONFIG_DIR/cli.json" &&
+  grep -Fq '"./herdr-opencode","'"$OPENCODE_CONFIG_DIR"'/omarchy-theme"' "$OPENCODE_CONFIG_DIR/cli.json" ||
   fail "theme sync accepts a JSONC cli.json" "$(<"$OPENCODE_CONFIG_DIR/cli.json")"
 pass "theme sync accepts a JSONC cli.json with comments and trailing commas"
 
@@ -93,7 +94,9 @@ pass "theme sync skips an unparseable cli.json without failing"
 # A trailing comma followed by a comment is still a trailing comma.
 printf '{\n  "theme": {"name": "custom"},\n  "plugins": ["./herdr-opencode", /* keep this */]\n}\n' >"$OPENCODE_CONFIG_DIR/cli.json"
 bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
-jq -e '.theme.name == "omarchy" and (.plugins | length) == 2 and .plugins[0] == "./herdr-opencode"' "$OPENCODE_CONFIG_DIR/cli.json" >/dev/null ||
+grep -Fq '"name": "omarchy"' "$OPENCODE_CONFIG_DIR/cli.json" &&
+  grep -Fq '"./herdr-opencode", /* keep this */' "$OPENCODE_CONFIG_DIR/cli.json" &&
+  grep -Fq "$OPENCODE_CONFIG_DIR/omarchy-theme" "$OPENCODE_CONFIG_DIR/cli.json" ||
   fail "theme sync activates past a trailing comma and comment" "$(<"$OPENCODE_CONFIG_DIR/cli.json")"
 pass "theme sync activates past a trailing comma followed by a comment"
 
@@ -105,6 +108,20 @@ bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
 cmp "$test_dir/cli.before" "$OPENCODE_CONFIG_DIR/cli.json" ||
   fail "theme sync leaves an already-registered cli.json untouched" "$(<"$OPENCODE_CONFIG_DIR/cli.json")"
 pass "theme sync preserves comments when cli.json is already registered"
+
+# First registration rewrites are surgical: comments and commented-out
+# entries elsewhere in the file survive an activate that changes settings.
+printf '{\n  // "plugins": ["./disabled-later"],\n  "theme": {"name": "custom", "mode": "dark"},\n  "plugins": ["./herdr-opencode"] // trailing note\n}\n' >"$OPENCODE_CONFIG_DIR/cli.json"
+bash "$ROOT/bin/omarchy-theme-set-opencode" --activate
+grep -Fxq '  // "plugins": ["./disabled-later"],' "$OPENCODE_CONFIG_DIR/cli.json" ||
+  fail "first activation preserves commented-out entries" "$(<"$OPENCODE_CONFIG_DIR/cli.json")"
+grep -Fq '// trailing note' "$OPENCODE_CONFIG_DIR/cli.json" ||
+  fail "first activation preserves trailing comments" "$(<"$OPENCODE_CONFIG_DIR/cli.json")"
+grep -Fq '"name": "omarchy"' "$OPENCODE_CONFIG_DIR/cli.json" &&
+  grep -Fq '"mode": "dark"' "$OPENCODE_CONFIG_DIR/cli.json" &&
+  grep -Fq '"./herdr-opencode", "'"$OPENCODE_CONFIG_DIR"'/omarchy-theme"' "$OPENCODE_CONFIG_DIR/cli.json" ||
+  fail "first activation registers the theme past comments" "$(<"$OPENCODE_CONFIG_DIR/cli.json")"
+pass "first activation preserves cli.json comments"
 
 # A read-only config directory (e.g. the whole opencode dir symlinked into
 # a Home Manager store profile) cannot take the synced files; skipping it
