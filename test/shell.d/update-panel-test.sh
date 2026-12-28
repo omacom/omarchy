@@ -18,8 +18,8 @@ export QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_QUICK_BACKEND=software
 qml_fixture_scratch
 export OMARCHY_QML_TEST_STUB_DIR="$QML_FIXTURE_TMP/stub"
 export XDG_RUNTIME_DIR="$QML_FIXTURE_TMP/run"
-export XDG_STATE_HOME="$QML_FIXTURE_TMP/state"
-mkdir -m 700 "$OMARCHY_QML_TEST_STUB_DIR" "$XDG_RUNTIME_DIR" "$XDG_STATE_HOME"
+mkdir -m 700 "$OMARCHY_QML_TEST_STUB_DIR" "$XDG_RUNTIME_DIR"
+mkdir -p "$QML_FIXTURE_TMP/home/.local/state/omarchy"
 : >"$OMARCHY_QML_TEST_STUB_DIR/calls"
 
 # Logs every call. An inspect answers with what it found when it started, after

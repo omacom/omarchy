@@ -528,6 +528,13 @@ ShellRoot {
         panel.activateActionById("reboot")
         check(panel.screenMode === "unsafe" && panel.opened, "unverified boot files refuse a reboot too")
         check(service.barStatus === "failed", "unsafe shows as failed in the bar")
+        service.parseRunState(run({ status: "failed", bootUnverified: true, canAttach: false, transcriptPath: terminalLog.path }))
+        check(actionIds().includes("console") && !actionIds().includes("terminal"), "a recovered warning can show a terminal log without attaching")
+        service.parseRunState(run({ status: "failed", bootUnverified: true, canAttach: false, transcriptPath: "" }))
+        type("c")
+        type("t")
+        check(panel.opened && !panel.consoleShown && !actionIds().includes("console"), "a warning without a log ignores console and terminal shortcuts")
+        check(panel.currentActions[panel.selectedActionIndex].id === "close", "Enter cannot start a retry when there is no log")
         check(actionIds().split(" ").indexOf("done") !== -1, "unsafe offers Dismiss")
         panel.activateActionById("done")
         check(!panel.opened && service.barStatus === "none", "Dismiss acknowledges an unsafe run")
@@ -767,6 +774,23 @@ ShellRoot {
       until: function() { return summons === 1 },
       then: function() {
         check(panel.opened && panel.screenMode === "external" && lastSummon.restored === true, "a terminal update's card reopens after a restart")
+        reportExternal(false)
+      }
+    },
+    {
+      name: "a marker appears without a saved run",
+      until: function() { return !service.runState },
+      then: function() {
+        mark = count("status")
+        statusFile.setText(run({ status: "complete", initramfsWarning: true, canAttach: false }))
+        Quickshell.execDetached(["touch", Quickshell.env("XDG_STATE_HOME") + "/omarchy/initramfs-warning"])
+      }
+    },
+    {
+      name: "the marker wakes the service",
+      until: function() { return count("status") > mark && panel.screenMode === "unsafe" },
+      then: function() {
+        check(!panel.consoleShown && service.barStatus === "failed", "a persistent initramfs warning replaces the terminal log in the panel and bar")
       }
     },
     {

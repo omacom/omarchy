@@ -1003,6 +1003,8 @@
   "update.failedDuring": "Failed during %1.",
   "update.completedIn": "Completed in %1.",
   "update.bootUnverifiedBody": "Boot files did not pass verification. Review the console log and re-run omarchy update before rebooting.",
+  "update.bootPending": "Boot files did not pass verification. Run the update again before rebooting.",
+  "update.initramfsPending": "The last initramfs build may have failed. Verify that it rebuilt successfully before rebooting.",
   "update.initramfsWarningBody": "Initramfs generation may have failed. Review the console log carefully before restarting.",
   "update.rebootReasonKernel": "Linux kernel was updated",
   "update.rebootReasonHyprland": "Hyprland was updated",

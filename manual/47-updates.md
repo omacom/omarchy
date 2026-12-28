@@ -15,7 +15,7 @@ Opening _Update > Omarchy_ or clicking the top-bar icon launches Omarchy's built
 - **Live progress and console:** Follow the update across its five stages (`Prepare`, `Packages`, `Migrate`, `Apps & tools`, `Verify boot`), press `c` at any time to inspect the live console log (`j`/`k` to scroll, `G` to follow), or press `t` to pop out into a real terminal (`Ctrl+Q` returns to the panel).
 - **Inline prompts:** Package conflicts, multi-provider choices, and migration confirmations appear inline with keyboard shortcuts (`y`/`n`, `j`/`k`, `Enter`), defaulting safely on destructive questions. Unrecognized or sensitive prompts hand over to the terminal automatically.
 - **Stay out of your way:** Press `Esc` while an update is running to hide the panel and keep working—the top bar shows live status and alerts you if a prompt needs your answer, and the run continues seamlessly across shell restarts.
-- **Safe finish:** When a kernel or Hyprland update requires a restart, the panel shows why and offers _Reboot Now_ only after boot files pass verification. If verification fails or an initramfs build warns, reboot is withheld and the log is ready to review or retry.
+- **Safe finish:** When a kernel or Hyprland update requires a restart, the panel shows why and offers _Reboot Now_ only after boot files pass verification. If verification fails or an initramfs build warns, the panel withholds reboot and offers a retry. The warning stays visible even after you log out and the session log is gone.
 
 Updates started directly with `omarchy update` in a terminal still work the same way; while one is running, the top bar tracks its progress and opening the panel shows its live log read-only.
 
