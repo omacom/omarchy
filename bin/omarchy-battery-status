@@ -9,8 +9,6 @@ sleep_run_dir="${OMARCHY_SLEEP_RUN_DIR:-/run/omarchy}"
 sleep_state_dir="${OMARCHY_SLEEP_STATE_DIR:-/var/lib/omarchy}"
 battery_state_dir="${OMARCHY_BATTERY_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/battery}"
 surface_battery_dir="${OMARCHY_SURFACE_BATTERY_DIR:-/run/surface-pro-11-battery}"
-dmi_path="${OMARCHY_DMI_PATH:-/sys/class/dmi/id}"
-cros_ec_path="${OMARCHY_CROS_EC_PATH:-/dev/cros_ec}"
 
 case "${1:-}" in
   "")
@@ -105,31 +103,7 @@ upower_threshold_supported=$(awk '/charge-threshold-supported:/ { print tolower(
 sysfs_threshold_end=$(read_sysfs_number "$battery_path/charge_control_end_threshold" || true)
 sysfs_threshold_start=$(read_sysfs_number "$battery_path/charge_control_start_threshold" || true)
 
-is_framework_ec() {
-  local vendor
-  [[ -r $dmi_path/sys_vendor ]] || return 1
-  read -r vendor <"$dmi_path/sys_vendor" || true
-  vendor=${vendor//$'\r'/}
-  vendor=${vendor#"${vendor%%[![:space:]]*}"}
-  vendor=${vendor%"${vendor##*[![:space:]]}"}
-  [[ $vendor == "Framework" ]] || return 1
-  if [[ -n ${OMARCHY_CROS_EC_PATH:-} ]]; then
-    [[ -e $cros_ec_path ]]
-  else
-    [[ -c $cros_ec_path ]]
-  fi
-}
-
-# On Framework laptops, read the native EC BBRAM limit before UPower/sysfs so
-# stale cros_charge_control values cannot claim a limit is active while the EC
-# charges to 100%.
-framework_ec_limit=""
-if is_framework_ec; then
-  fw_limit=$(omarchy-framework-charge-limit get 2>/dev/null || true)
-  if [[ $fw_limit =~ ^(100|[2-9][0-9])$ ]]; then
-    framework_ec_limit=$fw_limit
-  fi
-fi
+source "$OMARCHY_PATH/default/omarchy/framework-charge-limit.sh"
 
 # Sysfs charge_control_end_threshold is the kernel's ground truth: UPower 1.91+
 # prints hwdb defaults (e.g. 75/80%) in `upower -i` even when ChargeThresholdEnabled
@@ -138,9 +112,9 @@ fi
 threshold_start=""
 threshold_end=""
 if [[ -n $framework_ec_limit ]]; then
-  if (( framework_ec_limit < 100 )); then
+  if [[ $framework_ec_limit != "unknown" ]] && (( framework_ec_limit < 100 )); then
     threshold_end=$framework_ec_limit
-    threshold_start=$(( framework_ec_limit - 5 > 20 ? framework_ec_limit - 5 : 20 ))
+    threshold_start=$framework_start
   fi
 elif [[ -n $sysfs_threshold_end ]]; then
   if (( sysfs_threshold_end > 0 && sysfs_threshold_end < 100 )); then
@@ -286,66 +260,48 @@ if [[ $shell_output == "true" ]]; then
   fi
 
   # Charge limit control metadata for the power panel.
-  if [[ -n $framework_ec_limit ]]; then
+  limit_supported=0
+  if [[ -n $framework_end ]]; then
     limit_supported=1
+    upower_threshold_end=$framework_end
+    upower_threshold_start=$framework_start
+    upower_threshold_enabled=no
+  elif [[ -z $framework_ec_limit && ( $upower_threshold_supported == "yes" || -r $battery_path/charge_control_end_threshold ) ]]; then
+    limit_supported=1
+  fi
+  printf 'limit_supported\t%s\n' "$limit_supported"
+
+  if (( limit_supported == 1 )); then
     limit_mode="threshold"
-    if (( framework_ec_limit < 100 )); then
+    if [[ $upower_threshold_supported == "yes" && ! -r $battery_path/charge_control_end_threshold && -z $upower_threshold_end ]]; then
+      limit_mode="firmware"
+    fi
+
+    limit_state="off"
+    # UPower's flag only counts without a sysfs threshold: it stays "yes" when
+    # the driver refused the values UPower wrote and sysfs is still at 100%.
+    if [[ -z $sysfs_threshold_end && $upower_threshold_enabled == "yes" ]] || { [[ -n $threshold_end ]] && (( threshold_end < 100 )); }; then
       limit_state="on"
-      limit_end=$framework_ec_limit
-    else
-      if [[ -f $battery_state_dir/top-up-once ]]; then
-        limit_state="once"
-      else
-        limit_state="off"
-      fi
-      limit_end=80
-    fi
-    limit_start=$(( limit_end - 5 > 20 ? limit_end - 5 : 20 ))
-
-    printf 'limit_supported\t%s\n' "$limit_supported"
-    printf 'limit_state\t%s\n' "$limit_state"
-    printf 'limit_mode\t%s\n' "$limit_mode"
-    printf 'limit_end\t%s\n' "$limit_end"
-    printf 'limit_start\t%s\n' "$limit_start"
-  else
-    limit_supported=0
-    if [[ $upower_threshold_supported == "yes" || -r $battery_path/charge_control_end_threshold ]]; then
-      limit_supported=1
-    fi
-    printf 'limit_supported\t%s\n' "$limit_supported"
-
-    if (( limit_supported == 1 )); then
-      limit_mode="threshold"
-      if [[ $upower_threshold_supported == "yes" && ! -r $battery_path/charge_control_end_threshold && -z $upower_threshold_end ]]; then
-        limit_mode="firmware"
-      fi
-
-      limit_state="off"
-      # UPower's flag only counts without a sysfs threshold: it stays "yes" when
-      # the driver refused the values UPower wrote and sysfs is still at 100%.
-      if [[ -z $sysfs_threshold_end && $upower_threshold_enabled == "yes" ]] || { [[ -n $threshold_end ]] && (( threshold_end < 100 )); }; then
+    elif [[ $limit_mode == "firmware" ]] && command -v busctl >/dev/null 2>&1; then
+      if [[ $(busctl get-property org.freedesktop.UPower "$battery" org.freedesktop.UPower.Device ChargeThresholdEnabled 2>/dev/null || true) == "b true" ]]; then
         limit_state="on"
-      elif [[ $limit_mode == "firmware" ]] && command -v busctl >/dev/null 2>&1; then
-        if [[ $(busctl get-property org.freedesktop.UPower "$battery" org.freedesktop.UPower.Device ChargeThresholdEnabled 2>/dev/null || true) == "b true" ]]; then
-          limit_state="on"
-        elif [[ -f $battery_state_dir/top-up-once ]]; then
-          limit_state="once"
-        fi
       elif [[ -f $battery_state_dir/top-up-once ]]; then
         limit_state="once"
       fi
-
-      limit_end=$upower_threshold_end
-      [[ -n $limit_end ]] || limit_end=$threshold_end
-      if [[ -z $limit_end && $limit_mode == "threshold" ]]; then
-        limit_end=80
-      fi
-
-      printf 'limit_state\t%s\n' "$limit_state"
-      printf 'limit_mode\t%s\n' "$limit_mode"
-      [[ -n $limit_end ]] && printf 'limit_end\t%s\n' "$limit_end"
-      [[ -n $upower_threshold_start ]] && printf 'limit_start\t%s\n' "$upower_threshold_start"
+    elif [[ -f $battery_state_dir/top-up-once ]]; then
+      limit_state="once"
     fi
+
+    limit_end=$upower_threshold_end
+    [[ -n $limit_end ]] || limit_end=$threshold_end
+    if [[ -z $limit_end && $limit_mode == "threshold" ]]; then
+      limit_end=80
+    fi
+
+    printf 'limit_state\t%s\n' "$limit_state"
+    printf 'limit_mode\t%s\n' "$limit_mode"
+    [[ -n $limit_end ]] && printf 'limit_end\t%s\n' "$limit_end"
+    [[ -n $upower_threshold_start ]] && printf 'limit_start\t%s\n' "$upower_threshold_start"
   fi
 
   # Last sleep drain telemetry written by /usr/lib/systemd/system-sleep/omarchy-sleep-stats.

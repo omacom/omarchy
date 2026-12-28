@@ -63,6 +63,7 @@ DMI_VENDOR_PATH = "/sys/class/dmi/id/sys_vendor"
 CROS_EC_PATH = "/dev/cros_ec"
 CROS_EC_DEV_IOCXCMD = 0xC014EC00
 EC_CMD_CHARGE_LIMIT_CONTROL = 0x3E03
+EC_RES_INVALID_COMMAND = 1
 CHG_LIMIT_SET = 0x02
 CHG_LIMIT_GET = 0x08
 CHG_LIMIT_OVERRIDE = 0x80
@@ -77,11 +78,13 @@ def ec_cmd(fd, outsize, insize, payload):
   )
   buf[HEADER_SIZE : HEADER_SIZE + len(payload)] = payload
   ret = fcntl.ioctl(fd, CROS_EC_DEV_IOCXCMD, buf, True)
-  if ret < insize:
-    raise OSError(f"short cros_ec response: {ret} < {insize}")
   result = struct.unpack_from("<I", buf, 16)[0]
+  if result == EC_RES_INVALID_COMMAND:
+    raise NotImplementedError("EC does not support charge limits")
   if result != 0:
     raise RuntimeError(f"EC_CMD_CHARGE_LIMIT_CONTROL failed with result {result}")
+  if ret < insize:
+    raise OSError(f"short cros_ec response: {ret} < {insize}")
   return bytes(buf[HEADER_SIZE : HEADER_SIZE + insize])
 
 
@@ -146,9 +149,8 @@ def main(argv):
       set_limit(fd, 100)
     return 0
   except (OSError, RuntimeError, ValueError) as exc:
-    if action != "get":
-      print(f"omarchy-framework-charge-limit: {exc}", file=sys.stderr)
-    return 1
+    print(f"omarchy-framework-charge-limit: {exc}", file=sys.stderr)
+    return 3 if isinstance(exc, NotImplementedError) else 1
   finally:
     os.close(fd)
 
