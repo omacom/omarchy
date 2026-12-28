@@ -20,7 +20,7 @@ pkgver=${ver_line#* }
 pkgver_base=${pkgver%%[-.]aurora*}
 (( $(vercmp "$pkgver_base" 7.3) >= 0 )) || exit 0
 
-installed=$(pacman -Qq 2>/dev/null) || exit 0
+installed=$(pacman -Qq)
 is_installed() {
   grep -Fxq -- "$1" <<<"$installed"
 }
@@ -56,7 +56,7 @@ fail_swap() {
 # conflicts=("mesa-aurora<MIN" "vulkan-aurora<MIN"). Verify every target exists
 # in [omarchy] and satisfies linux-aurora's conflict floor before invoking
 # pacman so a lagging mirror can never uninstall the kernel.
-kernel_conflicts=$(LC_ALL=C pacman -Qi linux-aurora 2>/dev/null | awk '
+kernel_conflicts=$(LC_ALL=C pacman -Qi linux-aurora | awk '
   /^Conflicts With[[:space:]]*:/ {
     sub(/^[^:]*:[[:space:]]*/, "")
     in_conflicts = 1
