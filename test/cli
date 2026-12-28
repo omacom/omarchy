@@ -1387,3 +1387,12 @@ for cmd in omarchy-version omarchy-version-branch omarchy-version-channel omarch
   done
 done
 pass "version commands print help on stdout and reject unexpected arguments on stderr"
+
+for args in "--help" "-h" "--no-sudo --help"; do
+  read -r -a argv <<<"$args"
+  status=0
+  "$ROOT/bin/omarchy-debug" "${argv[@]}" >"$PI_TMPDIR/debug.out" 2>"$PI_TMPDIR/debug.err" || status=$?
+  (( status == 0 )) && [[ $(<"$PI_TMPDIR/debug.out") == "Usage: omarchy-debug [--no-sudo] [--print]" && ! -s $PI_TMPDIR/debug.err ]] ||
+    fail "omarchy-debug $args prints usage on stdout and exits 0"
+done
+pass "omarchy-debug prints help on stdout for -h and --help"

@@ -18,6 +18,10 @@ while (( $# > 0 )); do
       PRINT_ONLY=true
       shift
       ;;
+    -h|--help)
+      echo "Usage: omarchy-debug [--no-sudo] [--print]"
+      exit 0
+      ;;
     *)
       echo "Unknown option: $1"
       echo "Usage: omarchy-debug [--no-sudo] [--print]"
