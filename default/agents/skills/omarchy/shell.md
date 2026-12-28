@@ -69,11 +69,12 @@ Off as it comes. `omarchy desktop icons left home documents trash` shows those d
 ```bash
 omarchy lock screen layout [field|clock|corner|splash]   # the password alone, a large clock, a small one in the corner, or the drive unlock screen
 omarchy lock screen blur [on|off]
+omarchy lock screen status [on|off]                      # the network and the battery in the corner
 omarchy lock screen defaults
 omarchy-shell lock preview                               # shows it without locking; a click closes it
 ```
 
-They are `lock.layout` and `lock.blur` in `shell.json`. A theme can set its own while it is on; a change made then is kept for that theme alone.
+They are `lock.layout`, `lock.blur` and `lock.status` in `shell.json`. A theme can set its own while it is on; a change made then is kept for that theme alone.
 
 ## Customizing Built-In Plugins and Widgets
 

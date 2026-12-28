@@ -757,6 +757,7 @@ icons = ["home", { id = "trash", label = "Regret Bin" }]
 [lock]
 layout = "clock"
 blur = false
+status = true
 TOML
 set_theme own || fail "a theme with a bar applies" "$(cat "$test_tmp/stderr")"
 jq -e '. == {
@@ -765,7 +766,7 @@ jq -e '. == {
     right: [{ id: "omarchy.clock", format: "h:mm AP", verticalFormat: "HH\nmm" }], tray: [] } },
   dock: { visibility: "off", autohide: null },
   desktop: { side: "left", icons: [{ id: "home" }, { id: "trash", label: "Regret Bin" }], list: null },
-  lock: { layout: "clock", blur: false }
+  lock: { layout: "clock", blur: false, status: true }
 }' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar, dock, desktop and lock screen are staged" "$(cat "$(staged unpacked/shell.json)" "$test_tmp/stderr")"
 
 # Nothing that would run a command or load a file gets through.

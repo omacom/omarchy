@@ -498,6 +498,7 @@ def layout_json(document):
     }, "desktop")
     lock = checked(document.get("lock", {}), {
         "layout": text("field|clock|corner|splash", '"field", "clock", "corner" or "splash"'), "blur": boolean,
+        "status": boolean,
     }, "lock")
     if any(section in bar for section in BAR_SECTIONS):
         bar["layout"] = {name: bar.pop(section, []) for section, name in BAR_SECTIONS.items()}

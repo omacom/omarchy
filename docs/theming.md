@@ -144,7 +144,7 @@ opacity = 0.98
 | `[bar]` | `position` (`top`, `bottom`, `left` or `right`), `background` (`opaque`, `glassy` or `none`), and the [widgets](#bar-dock-and-desktop) in `left`, `center_begin`, `center`, `center_end`, `right` and `tray` |
 | `[dock]` | `position`, `background` (`auto`, `glassy` or `none`) and `visibility` (`always`, `first-app`, `hidden` or `off`) |
 | `[desktop]` | [Icons on the desktop](#bar-dock-and-desktop): `side` (`left`, `right` or `off`), `icons`, and `list` for a text listing |
-| `[lock]` | The [lock screen](#lock-screen)'s `layout` (`field`, `clock`, `corner` or `splash`), and `blur` for its wallpaper |
+| `[lock]` | The [lock screen](#lock-screen)'s `layout` (`field`, `clock`, `corner` or `splash`), `blur` for its wallpaper, and `status` for the network and the battery |
 | `[keyboard]`, `[browser]` | `color`, for the keyboard's lights and the browser's toolbar |
 | `[branding]` | `about` and `screensaver`, each a text file, PNG or SVG in the theme |
 | `[cursors]` | `name`, a cursor set to use |
@@ -178,7 +178,7 @@ These arrange Omarchy's own plugins. `omarchy-theme-unpack` writes them to `unpa
 
 ### Lock screen
 
-`layout` in `[lock]` picks one of four arrangements, and `blur = false` leaves the wallpaper sharp. As with the bar, `omarchy-theme-unpack` puts them in `unpacked/shell.json`, over the `lock` that the user set with `omarchy lock screen`.
+`layout` in `[lock]` picks one of four arrangements, `blur = false` leaves the wallpaper sharp, and `status = true` shows the network and the battery in a bottom corner. As with the bar, `omarchy-theme-unpack` puts them in `unpacked/shell.json`, over the `lock` that the user set with `omarchy lock screen`.
 
 | `layout` | What it shows |
 | --- | --- |
@@ -191,9 +191,10 @@ These arrange Omarchy's own plugins. `omarchy-theme-unpack` writes them to `unpa
 [lock]
 layout = "clock"
 blur = false
+status = true
 ```
 
-The colors are in [`[shell.lock]`](#surface-tokens). The time is 12-hour or 24-hour as the bar's clock is, or as Setup > Region > Formats says when the bar shows no time. `omarchy-shell lock preview` shows the result without locking, and a click closes it. Leave anything about the owner, such as a name or a notification, out of the lock screen, since a stranger can read it.
+The colors are in [`[shell.lock]`](#surface-tokens). The time is 12-hour or 24-hour as the bar's clock is, or as Setup > Region > Formats says when the bar shows no time. `omarchy-shell lock preview` shows the result without locking, and a click closes it. The status shows the network as an icon and never by name, which would say where the machine is. Leave anything about the owner, such as a name or a notification, out of the lock screen, since a stranger can read it.
 
 ### Titlebars and frames
 
