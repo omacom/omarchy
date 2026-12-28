@@ -1,57 +1,57 @@
-# Tvorba vlastnej témy
+# Vytvorenie vlastnej témy
 
-Téma je priečinok v `~/.config/omarchy/themes`. Jej srdcom je jeden súbor farieb, `colors.toml`, ktorý Omarchy premení na zodpovedajúce konfigurácie pre každú aplikáciu, ktorú tematizuje. Pokiaľ je vaša téma vnútri tohto priečinka, je zahrnutá v menu výberu témy.
+Téma je priečinok v `~/.config/omarchy/themes`. Jej srdcom je jeden súbor farieb, `colors.toml`, ktorý Omarchy premení na zodpovedajúce konfigurácie pre každú aplikáciu, ktorej vzhľad upravuje. Pokiaľ je vaša téma v tomto priečinku, je zahrnutá v ponuke výberu tém.
 
-Existujú tri spôsoby, ako jednu vytvoriť:
+Existujú tri spôsoby, ako si jednu vytvoriť:
 
-- **S agentom.** Vyberte _Vibe Studios > Theme_ v paneli agentov, otvorte Theme Studio zo spúšťača aplikácií alebo spustite `omarchy studio theme` a opíšte vzhľad, náladu alebo miesto. Theme Studio kreslí tému ako pracovnú plochu, zatiaľ čo na nej pracuje váš agent. Kliknite na pracovnú plochu, aby ste videli menu a panely, a znova, aby ste videli iba tapetu, zmeňte si sami ľubovoľnú farbu alebo tapetu a stlačte _Apply theme_, keď sa vám páči. Začiarknite _A full theme_, aby ste získali tému so všetkým, čo téma môže obsahovať: svetlé a tmavé prevedenie, rohy okien, medzery a okraje, animácie, priehľadné terminály, menu, kurzory a logá. _In this theme_ ukazuje, čo téma má, a pridáva, čo jej chýba, takže jednoduchá téma môže neskôr narásť.
-- **Ručne.** Skopírujte jednu z existujúcich tém ako základ (pozrite sa do `/usr/share/omarchy/themes`), potom ju dolaďte podľa svojho gusta.
-- **S Aether.** Priložená aplikácia Aether vám umožňuje vytvoriť novú tému pomocou príjemného GUI, v ktorom sa môžete hrať s farbami a vyhľadávať pozadia. Spustite ju z mriežky aplikácií pomocou `Super + Alt + Space`.
+- **S agentom.** Vyberte _Vibe Studios > Theme_ v paneli agentov, otvorte Theme Studio zo spúšťača aplikácií alebo spustite `omarchy studio theme` a opíšte vzhľad, náladu alebo miesto. Theme Studio nakreslí tému ako pracovnú plochu, zatiaľ čo na nej váš agent pracuje. Kliknite na pracovnú plochu, ak chcete vidieť ponuku a panely, a znova, ak chcete vidieť iba tapetu, sami zmeňte ľubovoľnú farbu alebo tapetu a stlačte _Použiť tému_, keď sa vám bude páčiť. Začiarknite _Úplná téma_, ak chcete získať tému so všetkým, čo téma môže obsahovať: svetlý a tmavý režim, rohy okien, medzery a okraje, animácie, priehľadné terminály, ponuky, kurzory a logá. _V tejto téme_ ukazuje, čo téma má, a pridáva to, čo jej chýba, takže jednoduchá téma môže neskôr narásť.
+- **Ručne.** Skopírujte jednu z existujúcich tém ako základ (pozrite sa do `/usr/share/omarchy/themes`) a potom ju upravujte podľa svojho vkusu.
+- **S aplikáciou Aether.** Priložená aplikácia Aether vám umožňuje vytvoriť novú tému pomocou pôvabného GUI, v ktorom sa môžete hrať s farbami a vyhľadávať pozadia. Spustite ju z mriežky aplikácií pomocou `Super + Alt + Space`.
 
-### Čo tematizuje colors.toml
+### Čo ovplyvňuje colors.toml
 
-Hlavný súbor, ktorý musíte doladiť, je `colors.toml`. Definuje sadu farieb, ktorá sa používa na generovanie konfigurácií pre:
+Hlavný súbor, ktorý musíte upraviť, je `colors.toml`. Definuje súpravu farieb, ktorá sa používa na generovanie konfigurácií pre:
 
-- Celý shell Omarchy (horná lišta, menu, notifikácie, OSD a uzamknutá obrazovka) a Hyprland
+- Celé prostredie Omarchy (horná lišta, ponuka, oznámenia, OSD a uzamknutá obrazovka) a Hyprland
 - Terminál (Foot/Alacritty/Ghostty/Kitty) a btop
 - Chrome a ďalšie prehliadače Chromium
 - Neovim, Helix, VSCode a Obsidian
-- Qt aplikácie, ikony aplikácií, metódu vstupu a výber zdieľania obrazovky
+- Aplikácie Qt, ikony aplikácií, metódu vstupu a výber zdieľania obrazovky
 - Podsvietenie klávesnice
-- Niekoľko AI nástrojov (Claude, Pi, Hermes, T3 Code, Herdr)
+- Niekoľko nástrojov AI (Claude, Pi, Hermes, T3 Code, Herdr)
 
 ### Svetlý režim
 
-Ak vytvárate tému so svetlým režimom, nastavte `mode = "light"` na začiatok svojho `colors.toml`. Potom sa automaticky spáruje so svetlým režimom pre všetky aplikácie. (Funguje aj vloženie prázdneho súboru s názvom `light.mode` do koreňa vašej témy.)
+Ak vytvárate tému so svetlým režimom, nastavte na začiatku svojho súboru `colors.toml` hodnotu `mode = "light"`. Potom sa automaticky spáruje so svetlým režimom pre všetky aplikácie. (Funguje aj to, ak do koreňového priečinka svojej témy vložíte prázdny súbor s názvom `light.mode`.)
 
-### Obrazovky spustenia a prihlásenia
+### Obrazovky zavádzania a prihlásenia
 
-Obrazovka, ktorá pri spustení žiada heslo k disku, a prihlasovacia obrazovka kreslia logo Omarchy vo farbe `accent` vašej témy na jej `background`, s poľom pre heslo v jej `foreground` a `red` pre nesprávne heslo. Nemusíte pre ne dodávať nič navyše, ale téma môže: `splash/unlock.png` nahradí logo a `splash/shutdown.png` ikonu obrazovky vypnutia. Nakreslite ich ako pixel art s veľkosťou až 320 na 200 pixelov a 16 farieb. Väčšie sa zmenšia na túto veľkosť. `unlock.png` alebo `preview-unlock.png` vedľa `colors.toml` sa nepoužíva. Na počítačoch Apple Silicon Mac si obrazovka hesla k disku zachováva predvolený vzhľad Omarchy bez ohľadu na tému.
+Obrazovka, ktorá pri zavádzaní žiada heslo k disku, a prihlasovacia obrazovka kreslia logo Omarchy vo farbe `accent` vašej témy na jej pozadí `background`, pričom pole pre heslo je vo farbe `foreground` a farba `red` označuje nesprávne heslo. Nemusíte pre ne dodávať nič navyše, ale téma môže: súbor `splash/unlock.png` nahradí logo a súbor `splash/shutdown.png` ikonu obrazovky vypnutia. Nakreslite ich ako pixel art s veľkosťou najviac 320 na 200 pixelov a 16 farieb. Väčšie sa zmenšia na túto veľkosť. Súbor `unlock.png` alebo `preview-unlock.png` vedľa súboru `colors.toml` sa nepoužíva. Na počítačoch Mac s Apple Silicon si obrazovka hesla k disku zachováva predvolený vzhľad Omarchy bez ohľadu na tému.
 
 ### Zvuk pri spustení
 
-Téma vás môže pri prihlásení privítať zvukom. Pridajte `startup.mp3`, `startup.ogg` alebo `startup.wav` s dĺžkou približne dve sekundy do koreňa svojej témy; čokoľvek po dvoch a pol sekundách sa odreže. Zvuky pri spustení sú vypnuté, kým ich nezapnete v _Appearance > Sounds > Startup_, kde sa zároveň prehrá zvuk aktuálnej témy, aby ste si ho mohli vypočuť. Ak si ho chcete vypočuť znova, spustite `omarchy theme startup sound play`.
+Téma vás môže pri prihlásení privítať zvukom. Pridajte do koreňového priečinka svojej témy súbor `startup.mp3`, `startup.ogg` alebo `startup.wav` s dĺžkou približne dve sekundy; všetko po dvoch a pol sekundách sa odreže. Zvuky pri spustení sú vypnuté, kým ich nezapnete v časti _Vzhľad > Zvuky > Pri spustení_, ktorá zároveň prehrá zvuk aktuálnej témy, aby ste si ho mohli vypočuť. Ak si ho chcete vypočuť znova, spustite `omarchy theme startup sound play`.
 
 ### Ikony, kurzory, šetrič obrazovky a písma
 
-Téma môže ísť nad rámec farieb a priniesť si vlastné prevedenie každého z nich. Zobrazujú sa, kým je vaša téma zapnutá, a to, čo si ľudia vybrali sami, sa vráti s tou ďalšou:
+Téma môže ísť nad rámec farieb a priniesť si vlastné položky z každého z nich. Zobrazia sa, keď je vaša téma zapnutá, a to, čo si ľudia vybrali sami, sa vráti s ďalšou témou:
 
-- `icons/` obsahuje ikony aplikácií, usporiadané ako [sada ikon](39-themes.md).
-- `cursors/` obsahuje kurzory myši, usporiadané ako sada kurzorov.
-- `screensaver/` obsahuje `screensaver.mp4`, ktorý sa prehráva v slučke, alebo shader `screensaver.frag`, ktorý má kresliť grafická karta.
-- `fonts/` obsahuje písma pre lištu, menu a notifikácie. `family`, názov písma, a `file`, jeho súbor v priečinku, vyberajú jedno: pod `[font]` v `shell.toml` pre tému s `colors.toml` alebo pod `[shell.font]` pre tému s `theme.toml`, ktorý obsahuje celú tému a nahrádza `colors.toml`. Terminál si zachováva písmo, ktoré si ľudia vybrali.
+- `icons/` obsahuje ikony aplikácií, usporiadané ako [súprava ikon](39-themes.md).
+- `cursors/` obsahuje kurzory myši, usporiadané ako súprava kurzorov.
+- `screensaver/` obsahuje súbor `screensaver.mp4`, ktorý sa prehráva v slučke, alebo shader `screensaver.frag`, ktorý má kresliť grafická karta.
+- `fonts/` obsahuje písma pre lištu, ponuky a oznámenia. `family`, názov písma, a `file`, jeho súbor v priečinku, vyberajú jedno písmo: v časti `[font]` v súbore `shell.toml` pre tému so súborom `colors.toml` alebo v časti `[shell.font]` pre tému so súborom `theme.toml`, ktorý obsahuje celú tému a nahrádza súbor `colors.toml`. Terminál si zachová písmo, ktoré si ľudia vybrali.
 
-### Tematizovanie aplikácií, ktoré Omarchy nepokrýva
+### Úprava vzhľadu aplikácií, ktoré Omarchy nepokrýva
 
-Ak používate aplikáciu, ktorá nie je vo vyššie uvedenom zozname, môžete Omarchy naučiť tematizovať ju sami pomocou šablóny. Vložte súbor do `~/.config/omarchy/themed/` pomenovaný podľa konfigurácie, ktorú generuje, plus prípona `.tpl`, a napíšte konfiguráciu s `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` až `{{ color15 }}` a zvyškom palety ako zástupnými symbolmi. Pri každom prepnutí tém sa súbor znova vygeneruje s farbami danej témy.
+Ak používate aplikáciu, ktorá nie je vo vyššie uvedenom zozname, môžete Omarchy naučiť upravovať jej vzhľad sami pomocou šablóny. Vložte súbor do priečinka `~/.config/omarchy/themed/` pomenovaný podľa konfigurácie, ktorú generuje, plus príponu `.tpl`, a napíšte konfiguráciu so zástupnými symbolmi `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` až `{{ color15 }}` a so zvyškom palety. Pri každom prepnutí tém sa súbor znova vygeneruje s farbami danej témy.
 
-V tomto priečinku je plne okomentovaný súbor `alacritty.toml.tpl.sample`, z ktorého môžete kopírovať. Uvádza každú premennú, ktorú môžete použiť, plus modifikátory `_strip` a `_rgb` pre aplikácie, ktoré chcú svoje farby bez `#` alebo ako desiatkové RGB. Vaše šablóny majú prednosť pred vlastnými šablónami Omarchy, takže to môžete použiť aj na prepísanie spôsobu, akým sa tematizuje vstavaná aplikácia.
+V tomto priečinku nájdete plne okomentovaný súbor `alacritty.toml.tpl.sample`, z ktorého môžete vychádzať pri kopírovaní. Uvádza každú premennú, ktorú môžete použiť, plus modifikátory `_strip` a `_rgb` pre aplikácie, ktoré chcú svoje farby bez znaku `#` alebo ako desiatkové RGB. Vaše šablóny majú prednosť pred vlastnými šablónami Omarchy, takže to môžete použiť aj na prepísanie spôsobu, akým sa upravuje vzhľad vstavanej aplikácie.
 
 ### Distribúcia vašej témy
 
-Ak chcete svoju tému zdieľať, umiestnite ju na verejný git server, napríklad GitHub. Potom si ju ľudia môžu nainštalovať pomocou _Appearance > Theme > Install_ v menu Omarchy (`Super + Space`) s tou URL.
+Ak chcete svoju tému zdieľať, umiestnite ju na verejný git server, napríklad GitHub. Potom si ju ľudia môžu nainštalovať pomocou položky _Vzhľad > Téma > Inštalovať_ v ponuke Omarchy (`Super + Space`) s danou URL.
 
-Pomenujte repo `omarchy-[themename]-theme` a téma sa po inštalácii v menu výberu témy správne zobrazí len ako `[themename]`. To `[themename]` sa stane názvom adresára témy, takže preň platia pravidlá:
+Repozitár pomenujte `omarchy-[themename]-theme` a téma sa po inštalácii v ponuke výberu tém správne zobrazí len ako `[themename]`. Tento názov `[themename]` sa stane názvom priečinka témy, takže preň platia pravidlá:
 
 - Musí začínať písmenom, číslicou alebo podčiarkovníkom.
 - Zvyšok môže obsahovať písmená, číslice, `.`, `_`, `+` a `-`.
@@ -60,30 +60,30 @@ Pomenujte repo `omarchy-[themename]-theme` a téma sa po inštalácii v menu vý
 
 Takže `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` a `omarchy-c++-theme` sa všetky nainštalujú bez problémov.
 
-Svoju tému môžete pridať na [stránku extra tém](https://omarchy.org/themes/) zaslaním pull requestu do [repa omarchy-site](https://github.com/omacom-io/omarchy-site).
+Svoju tému môžete nechať pridať na [stránku s ďalšími témami](https://omarchy.org/themes/) odoslaním pull requestu do [repozitára omarchy-site](https://github.com/omacom-io/omarchy-site).
 
 ### Čo môže obsahovať nainštalovaná téma
 
-Inštalácia cudzej témy má zmeniť, ako vyzerá vaša pracovná plocha, nikdy nie to, čo spúšťa. Omarchy preto zaobchádza s týmito dvoma druhmi tém odlišne:
+Inštalácia cudzej témy by mala zmeniť vzhľad vašej pracovnej plochy, nikdy nie to, čo sa na nej spúšťa. Omarchy preto zaobchádza s týmito dvoma druhmi tém odlišne:
 
-- **Téma, ktorú si napíšete sami** v `~/.config/omarchy/themes`, môže obsahovať čokoľvek, čo chcete. Je to váš počítač a váš súbor a Omarchy použije všetko z nej.
-- **Téma nainštalovaná z cudzieho repa** pomocou `omarchy theme install` si zachová všetko, čo je farba, a stratí hŕstku súborov, ktoré by na vašom počítači spustili kód.
+- **Téma, ktorú si napíšete sami** v priečinku `~/.config/omarchy/themes`, môže obsahovať čokoľvek chcete. Je to váš počítač a váš súbor a Omarchy použije všetko z neho.
+- **Téma nainštalovaná z cudzieho repozitára** pomocou príkazu `omarchy theme install` si zachová všetko, čo sa týka farieb, a stratí niekoľko súborov, ktoré by na vašom počítači spúšťali kód.
 
-Čo sa z nainštalovanej témy zahadzuje a prečo:
+Čo sa z nainštalovanej témy vyradí a prečo:
 
-| Súbor | Prečo sa zahadzuje |
+| Súbor | Prečo sa vyradí |
 | --- | --- |
-| Ľubovoľný súbor `.lua` | `hyprland.lua` témy je Lua, ktorú váš kompozítor spúšťa pri prihlásení |
+| Ľubovoľný súbor `.lua` | Súbor `hyprland.lua` témy je Lua, ktorú váš kompozitor spúšťa pri prihlásení |
 | Konfigurácie terminálu (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Konfigurácia terminálu pomenúva program, ktorý váš terminál spúšťa |
 | `vscode.json` | Pomenúva rozšírenie VSCode, ktoré sa má nainštalovať |
 
-Pokiaľ téma nemá `theme.toml`, všetko ostatné stále funguje presne tak, ako to autor témy napísal: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, pozadia, náhľady a všetky ikony, kurzory, šetrič obrazovky a písma zostávajú zachované. Len to, čo bolo zahodené, sa na vašom počítači znova vygeneruje z `colors.toml`. Takže ak distribuujete tému, nestavajte ju na týchto súboroch. Vložte rovnaký vzhľad namiesto toho do `theme.toml` a budú fungovať pre každého, kto si ju nainštaluje.
+Pokiaľ téma nemá súbor `theme.toml`, všetko ostatné stále funguje presne tak, ako to autor témy napísal: súbory `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, pozadia, náhľady a všetky ikony, kurzory, šetrič obrazovky a písma sa zachovajú. Iba to, čo bolo vyradené, sa na vašom počítači znova vygeneruje zo súboru `colors.toml`. Ak teda tému distribuujete, nestavajte ju na týchto súboroch. Rovnaký vzhľad namiesto toho vložte do súboru `theme.toml` a bude fungovať pre každého, kto si ju nainštaluje.
 
-Omarchy rozlišuje tieto dva druhy podľa toho, či má téma vnútri vlastné git repo, čo je to, čo `omarchy theme install` zanecháva, keď klonuje.
+Omarchy tieto dva druhy rozlišuje podľa toho, či má téma vo vnútri svoj vlastný git repozitár, čo je to, čo po sebe zanechá príkaz `omarchy theme install`, keď ho naklonuje.
 
 ## Jeden súbor pre celú tému
 
-`theme.toml` môže obsahovať všetko: farby, priehľadnosť terminálov, rozloženie okien, medzery, rohy, tiene a animácie, lištu, menu a panely, kurzory myši a logo v časti About. Potom vedľa neho sedia už len obrázky a staršie súbory sa ignorujú. Môže obsahovať aj svetlú a tmavú verziu témy:
+Súbor `theme.toml` môže obsahovať všetko: farby, priehľadnosť terminálov, rozloženie okien, medzery, rohy, tiene, animácie, titulkové lišty a rámy obrázkov, lištu, ponuku a panely, kurzory myši a logo v časti About. Potom vedľa neho sedia iba obrázky a staršie súbory sa ignorujú. Môže obsahovať aj svetlú a tmavú verziu témy:
 
 ```toml
 [theme]
@@ -108,4 +108,4 @@ accent = "#2e7de9"
 # and the rest of the palette
 ```
 
-Prepínajte medzi nimi pomocou `omarchy theme mode light` a `omarchy theme mode dark`. [Každé nastavenie je uvedené tu](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).
+Prepínajte medzi nimi pomocou príkazov `omarchy theme mode light` a `omarchy theme mode dark`. [Každé nastavenie je uvedené tu](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).
