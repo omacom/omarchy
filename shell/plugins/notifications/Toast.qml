@@ -246,10 +246,12 @@ Item {
   // inset by those exact widths.
   BorderSurface {
     id: plate
+    shadowSection: "notifications"
     width: body.width
     height: body.height
     radius: Style.cornerRadius
     color: Commons.Color.notifications.background
+    texture: Border.texture("notifications")
     borderSpec: Border.surfaceSpec("notifications", "border", Commons.Color.notifications.border,
                                    Math.max(1, Style.space(2)))
   }
@@ -368,7 +370,7 @@ Item {
         readonly property bool photo: best !== "" && best === sent
         readonly property bool mono: !photo && Icons.isSymbolic(best)
 
-        Rectangle {
+        CornerRectangle {
           anchors.fill: parent
           visible: thumb.lettered
           radius: Style.cornerRadius
@@ -415,7 +417,10 @@ Item {
           // rounded like the card, only when the theme rounds at all.
           readonly property bool rounded: thumb.photo && Style.cornerRadius > 0
           opacity: thumb.mono ? 0.85 : 1
-          layer.enabled: visible && (thumb.mono || rounded)
+          // A DPR change reloads the image asynchronously. Keep its effect
+          // alive while Loading: Qt may still be visiting that sibling in
+          // the same device-pixel-ratio walk.
+          layer.enabled: thumb.mono || rounded
           layer.effect: MultiEffect {
             maskEnabled: picture.rounded
             maskSource: mask
@@ -425,7 +430,7 @@ Item {
           }
         }
 
-        Rectangle {
+        CornerRectangle {
           id: mask
           anchors.fill: parent
           visible: false
@@ -458,7 +463,7 @@ Item {
                    - (titleMarks.visible ? titleMarks.width + Style.space(7) : 0))
             text: card.redacted ? I18n.t("notifications.redactedSummary") : String(card.row.summary || "")
             color: Commons.Color.notifications.text
-            font.family: "Liberation Sans"
+            font.family: Style.font.proseFamily
             font.pixelSize: Style.font.title
             font.bold: true
             wrapMode: Text.Wrap
@@ -563,7 +568,7 @@ Item {
 
         FontMetrics {
           id: metrics
-          font.family: "Liberation Sans"
+          font.family: Style.font.proseFamily
           font.pixelSize: Style.font.title
         }
 
@@ -581,7 +586,7 @@ Item {
           text: card.redacted ? I18n.t("notifications.redactedBody") : String(card.row.bodyRich || "")
           color: card.bodyColor
           linkColor: Commons.Color.notifications.countdown
-          font.family: "Liberation Sans"
+          font.family: Style.font.proseFamily
           font.pixelSize: Style.font.title
           wrapMode: Text.Wrap
           maximumLineCount: card.bodyLines

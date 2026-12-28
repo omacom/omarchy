@@ -10,7 +10,7 @@ You can find even more themes on [the extra themes page](https://omarchy.org/the
 
 ### Mouse cursors
 
-Open _Appearance > Cursors > Choose_ to preview the sets in your current colors. **Kite**, the default, has a folded pointer and a spinning ring. **Arcade** pairs stepped edges and a pixel hourglass with the Arcade icons. Both follow your colors when you change themes. Pick **Adwaita** to return to the standard cursor.
+Open _Appearance > Cursors > Choose_ to preview the sets in your current colors. **Kite**, the default, has a folded pointer and a spinning ring. **Arcade** pairs stepped edges and a pixel hourglass with the Arcade icons. **Monolith** is the sober one: a tailless wedge, straight edges and hard corners throughout, and a ring of blocks for waiting. All three follow your colors when you change themes. Pick **Adwaita** to return to the standard cursor.
 
 Cursor themes you install yourself, from a package or into `~/.local/share/icons`, show up in the same picker with their own preview. They keep their own colors.
 
@@ -40,7 +40,7 @@ The default set in `/usr/share/omarchy/icons/papercraft/` is a good place to sta
 
 ### Boot and login
 
-The screen that asks for your drive password when the computer starts, and the login screen, follow the theme too. Every time you switch themes, they pick up its background, text, accent, and red colors, so there's no separate unlock design to pick. On Apple Silicon Macs, the drive password screen keeps Omarchy's default look whatever the theme.
+The screen that asks for your drive password when the computer starts, and the login screen, follow the theme too. Every time you switch themes, they pick up its background, text, accent, and red colors, and its own picture in place of the Omarchy logo if it has one, so there's no separate unlock design to pick. A theme can also have a picture for the shutdown screen. On Apple Silicon Macs, the drive password screen keeps Omarchy's default look whatever the theme.
 
 ![The drive password screen in three themes, each with the Omarchy logo and password field in that theme's colors](images/themes-login.webp)
 
