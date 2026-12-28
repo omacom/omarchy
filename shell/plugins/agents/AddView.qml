@@ -5,7 +5,7 @@ import qs.Ui
 
 // Adding a subscription, in place of the list: pick, name, sign in.
 Column {
-  id: add
+  id: root
   required property var panel
   spacing: Style.space(14)
   // The panel's key catcher can't see inside this component, so it asks here.
@@ -15,11 +15,11 @@ Column {
   component AddChoice: Item {
     id: choice
     property var entry: ({})
-    readonly property string state: add.panel.addChecks[entry.signsInAs || entry.providerId] || ""
+    readonly property string state: root.panel.addChecks[entry.signsInAs || entry.providerId] || ""
     readonly property bool available: !!entry.more || !!entry.terminalLogin || state === "first" || state === "additional"
-    readonly property bool hasCursor: add.panel.hasKey("choice", entry.providerId)
+    readonly property bool hasCursor: root.panel.hasKey("choice", entry.providerId)
     implicitHeight: choiceBody.implicitHeight + Style.space(16)
-    onHasCursorChanged: if (hasCursor) add.panel.revealItem(choice)
+    onHasCursorChanged: if (hasCursor) root.panel.revealItem(choice)
 
     Column {
       id: choiceBody
@@ -39,14 +39,14 @@ Column {
           anchors.centerIn: parent
           text: "󰇘"
           textFormat: Text.PlainText
-          color: choice.hasCursor ? Commons.Color.accent : add.panel.foreground
-          font.family: add.panel.fontFamily
+          color: choice.hasCursor ? Commons.Color.accent : root.panel.foreground
+          font.family: root.panel.fontFamily
           font.pixelSize: Style.font.display * 1.6
         }
       }
 
       ProviderIcon {
-        panel: add.panel
+        panel: root.panel
         visible: !choice.entry.more
         anchors.horizontalCenter: parent.horizontalCenter
         provider: choice.entry
@@ -59,8 +59,8 @@ Column {
         anchors.horizontalCenter: parent.horizontalCenter
         textFormat: Text.PlainText
         text: choice.entry.providerName || ""
-        color: choice.hasCursor ? Commons.Color.accent : add.panel.foreground
-        font.family: add.panel.fontFamily
+        color: choice.hasCursor ? Commons.Color.accent : root.panel.foreground
+        font.family: root.panel.fontFamily
         font.pixelSize: Style.font.body
         font.bold: true
       }
@@ -70,25 +70,25 @@ Column {
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: choice.available ? Qt.PointingHandCursor : Qt.ArrowCursor
-      onEntered: add.panel.pointAt("choice", choice.entry.providerId)
-      onClicked: add.panel.chooseAddProvider(choice.entry.providerId)
+      onEntered: root.panel.pointAt("choice", choice.entry.providerId)
+      onClicked: root.panel.chooseAddProvider(choice.entry.providerId)
     }
   }
 
-  PanelSeparator { foreground: add.panel.foreground }
+  PanelSeparator { foreground: root.panel.foreground }
 
   // Pick, in three blocks: a subscription, a model provider, or a model of
   // your own. Each agent is a large mark over its name, four across.
   Column {
-    visible: add.panel.picking
+    visible: root.panel.picking
     width: parent.width
     spacing: Style.space(14)
 
     Repeater {
-      model: add.panel.picking ? [
+      model: root.panel.picking ? [
         { group: "subscription", label: Commons.I18n.t("agents.blockSubscriptions") },
         { group: "provider", label: Commons.I18n.t("agents.blockProviders") }
-      ].filter(function(b) { return add.panel.addGroup(b.group).length > 0 }) : []
+      ].filter(function(b) { return root.panel.addGroup(b.group).length > 0 }) : []
 
       Column {
         id: block
@@ -100,28 +100,28 @@ Column {
         // A line between blocks; the first sits under the hero's own.
         PanelSeparator {
           visible: block.index > 0
-          foreground: add.panel.foreground
+          foreground: root.panel.foreground
         }
 
         PanelSectionHeader {
           text: block.modelData.label
-          foreground: add.panel.foreground
-          fontFamily: add.panel.fontFamily
+          foreground: root.panel.foreground
+          fontFamily: root.panel.fontFamily
         }
 
         Grid {
           id: choiceRow
           width: parent.width
-          columns: add.panel.addColumns
+          columns: root.panel.addColumns
           spacing: Style.space(10)
 
           Repeater {
-            model: add.panel.addGroup(block.modelData.group)
+            model: root.panel.addGroup(block.modelData.group)
 
             AddChoice {
               required property var modelData
               entry: modelData
-              width: (choiceRow.width - choiceRow.spacing * (add.panel.addColumns - 1)) / add.panel.addColumns
+              width: (choiceRow.width - choiceRow.spacing * (root.panel.addColumns - 1)) / root.panel.addColumns
             }
           }
         }
@@ -131,50 +131,50 @@ Column {
     // A model from a paired machine, or shared by one to pair with, in a
     // block of its own above this machine's.
     Column {
-      visible: add.panel.networkOfferCount > 0
+      visible: root.panel.networkOfferCount > 0
       width: parent.width
       spacing: Style.space(10)
 
-      PanelSeparator { foreground: add.panel.foreground }
+      PanelSeparator { foreground: root.panel.foreground }
 
       PanelSectionHeader {
         text: Commons.I18n.t("agents.blockNetworkModel")
-        foreground: add.panel.foreground
-        fontFamily: add.panel.fontFamily
+        foreground: root.panel.foreground
+        fontFamily: root.panel.fontFamily
       }
 
       Repeater {
-        model: add.panel.ownModelOffers.slice(0, add.panel.networkOfferCount)
+        model: root.panel.ownModelOffers.slice(0, root.panel.networkOfferCount)
         delegate: ownModelRow
       }
     }
 
     Column {
-      visible: add.panel.ownModelOffers.length > add.panel.networkOfferCount || add.panel.localModelUnavailable
+      visible: root.panel.ownModelOffers.length > root.panel.networkOfferCount || root.panel.localModelUnavailable
       width: parent.width
       spacing: Style.space(10)
 
-      PanelSeparator { foreground: add.panel.foreground }
+      PanelSeparator { foreground: root.panel.foreground }
 
       PanelSectionHeader {
         text: Commons.I18n.t("agents.blockOwnModel")
-        foreground: add.panel.foreground
-        fontFamily: add.panel.fontFamily
+        foreground: root.panel.foreground
+        fontFamily: root.panel.fontFamily
       }
 
       Text {
-        visible: add.panel.localModelUnavailable
+        visible: root.panel.localModelUnavailable
         width: parent.width
         text: Commons.I18n.t("agents.noFittingLocalModel")
         textFormat: Text.PlainText
-        color: add.panel.dim
-        font.family: add.panel.fontFamily
+        color: root.panel.dim
+        font.family: root.panel.fontFamily
         font.pixelSize: Style.font.caption
         wrapMode: Text.Wrap
       }
 
       Repeater {
-        model: add.panel.ownModelOffers.slice(add.panel.networkOfferCount)
+        model: root.panel.ownModelOffers.slice(root.panel.networkOfferCount)
         delegate: ownModelRow
       }
     }
@@ -188,27 +188,27 @@ Column {
         id: ownModel
         required property var modelData
         required property int index
-        readonly property int offerIndex: index + (modelData.host !== "" ? 0 : add.panel.networkOfferCount)
-        readonly property bool hasCursor: add.panel.hasKey("ownModel", offerIndex)
+        readonly property int offerIndex: index + (modelData.host !== "" ? 0 : root.panel.networkOfferCount)
+        readonly property bool hasCursor: root.panel.hasKey("ownModel", offerIndex)
         // Too big for the memory free now: dimmed, saying so, and not chosen.
         readonly property var shortfall: modelData.shortfall || null
-        readonly property bool recommended: add.panel.offerRecommended(modelData, add.panel.localModelOfferCount)
-        readonly property var pairingState: modelData.pair && modelData.target === add.panel.pairingLocal ? add.panel.pairingStatus : null
-        readonly property var offerMeterState: modelData.pair ? null : add.panel.offerMeter(modelData)
+        readonly property bool recommended: root.panel.offerRecommended(modelData, root.panel.localModelOfferCount)
+        readonly property var pairingState: modelData.pair && modelData.target === root.panel.pairingLocal ? root.panel.pairingStatus : null
+        readonly property var offerMeterState: modelData.pair ? null : root.panel.offerMeter(modelData)
         readonly property bool downloading: !!offerMeterState && offerMeterState.downloading === true
         width: parent.width
         implicitHeight: ownModelText.implicitHeight + Style.space(16)
-        onHasCursorChanged: if (hasCursor) add.panel.revealItem(ownModel)
+        onHasCursorChanged: if (hasCursor) root.panel.revealItem(ownModel)
 
         CursorSurface {
           anchors.fill: parent
           hasCursor: ownModel.hasCursor || ownModelMouse.containsMouse
-          foreground: add.panel.foreground
+          foreground: root.panel.foreground
         }
 
         // The maker's mark.
         ProviderIcon {
-          panel: add.panel
+          panel: root.panel
           opacity: ownModel.shortfall ? 0.5 : 1
           id: ownModelMark
           anchors.left: parent.left
@@ -241,8 +241,8 @@ Column {
                 : parent.width
               text: ownModel.modelData.name
               textFormat: Text.PlainText
-              color: ownModel.shortfall ? add.panel.dim : ownModel.hasCursor ? Commons.Color.accent : add.panel.foreground
-              font.family: add.panel.fontFamily
+              color: ownModel.shortfall ? root.panel.dim : ownModel.hasCursor ? Commons.Color.accent : root.panel.foreground
+              font.family: root.panel.fontFamily
               font.pixelSize: Style.font.body
               font.bold: true
               elide: Text.ElideRight
@@ -257,9 +257,9 @@ Column {
               implicitWidth: ownModelRecommendedLabel.implicitWidth + Style.space(12)
               implicitHeight: ownModelRecommendedLabel.implicitHeight + Style.space(4)
               radius: Style.cornerRadius
-              color: add.panel.alpha(Commons.Color.accent, 0.14)
+              color: root.panel.alpha(Commons.Color.accent, 0.14)
               border.width: Style.spacing.hairline
-              border.color: add.panel.alpha(Commons.Color.accent, 0.35)
+              border.color: root.panel.alpha(Commons.Color.accent, 0.35)
 
               Text {
                 id: ownModelRecommendedLabel
@@ -267,7 +267,7 @@ Column {
                 text: Commons.I18n.t("localModels.recommended")
                 textFormat: Text.PlainText
                 color: Commons.Color.accent
-                font.family: add.panel.fontFamily
+                font.family: root.panel.fontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
               }
@@ -283,13 +283,13 @@ Column {
             visible: !ownModel.downloading
             width: parent.width
             text: ownModel.pairingState ? ownModel.pairingState.text
-              : ownModel.shortfall ? add.panel.memoryShortText(ownModel.shortfall)
+              : ownModel.shortfall ? root.panel.memoryShortText(ownModel.shortfall)
               : ownModel.modelData.link ? Commons.I18n.t("localModels.linkSetUp")
-              : [ownModel.modelData.host, add.panel.ownModelFacts(ownModel.modelData.facts)].filter(function(part) { return part !== "" }).join(" · ")
+              : [ownModel.modelData.host, root.panel.ownModelFacts(ownModel.modelData.facts)].filter(function(part) { return part !== "" }).join(" · ")
             textFormat: Text.PlainText
-            color: ownModel.pairingState ? (ownModel.pairingState.failed ? add.panel.urgent : add.panel.foreground)
-              : ownModel.shortfall ? add.panel.urgent : add.panel.dim
-            font.family: add.panel.fontFamily
+            color: ownModel.pairingState ? (ownModel.pairingState.failed ? root.panel.urgent : root.panel.foreground)
+              : ownModel.shortfall ? root.panel.urgent : root.panel.dim
+            font.family: root.panel.fontFamily
             font.pixelSize: Style.font.caption
             wrapMode: ownModel.pairingState && ownModel.pairingState.failed ? Text.Wrap : Text.NoWrap
             elide: ownModel.pairingState && ownModel.pairingState.failed ? Text.ElideNone : Text.ElideRight
@@ -298,7 +298,7 @@ Column {
           // The setup or start begun here: installing, downloading, then
           // loading, as its line will show it.
           LocalMeterRow {
-            panel: add.panel
+            panel: root.panel
             meter: ownModel.offerMeterState
             visible: !!meter
             width: parent.width
@@ -311,8 +311,8 @@ Column {
           anchors.fill: parent
           hoverEnabled: true
           cursorShape: ownModel.shortfall ? Qt.ArrowCursor : Qt.PointingHandCursor
-          onEntered: add.panel.pointAt("ownModel", ownModel.offerIndex)
-          onClicked: add.panel.chooseOwnModel(ownModel.offerIndex)
+          onEntered: root.panel.pointAt("ownModel", ownModel.offerIndex)
+          onClicked: root.panel.chooseOwnModel(ownModel.offerIndex)
         }
       }
     }
@@ -321,36 +321,36 @@ Column {
   // More: the providers behind the More tile, each to the key step, then
   // OpenCode's own sign-in for the rest.
   Column {
-    visible: add.panel.addStage === "more"
+    visible: root.panel.addStage === "more"
     width: parent.width
     spacing: Style.space(4)
 
     PanelSectionHeader {
-      text: add.panel.addMore === "moreSubscriptions" ? Commons.I18n.t("agents.blockSubscriptions") : Commons.I18n.t("agents.blockProviders")
-      foreground: add.panel.foreground
-      fontFamily: add.panel.fontFamily
+      text: root.panel.addMore === "moreSubscriptions" ? Commons.I18n.t("agents.blockSubscriptions") : Commons.I18n.t("agents.blockProviders")
+      foreground: root.panel.foreground
+      fontFamily: root.panel.fontFamily
     }
 
     Repeater {
-      model: add.panel.addStage === "more" ? add.panel.moreChoices : []
+      model: root.panel.addStage === "more" ? root.panel.moreChoices : []
 
       Item {
         id: moreRow
         required property var modelData
-        readonly property bool hasCursor: add.panel.hasKey("choice", modelData.providerId)
+        readonly property bool hasCursor: root.panel.hasKey("choice", modelData.providerId)
         width: parent.width
         implicitHeight: Style.space(36)
-        onHasCursorChanged: if (hasCursor) add.panel.revealItem(moreRow)
+        onHasCursorChanged: if (hasCursor) root.panel.revealItem(moreRow)
 
         CursorSurface {
           anchors.fill: parent
           hasCursor: moreRow.hasCursor || moreMouse.containsMouse
-          foreground: add.panel.foreground
+          foreground: root.panel.foreground
         }
 
         ProviderIcon {
           id: moreMark
-          panel: add.panel
+          panel: root.panel
           visible: !moreRow.modelData.opencode
           anchors.left: parent.left
           anchors.leftMargin: Style.space(8)
@@ -365,8 +365,8 @@ Column {
           anchors.verticalCenter: parent.verticalCenter
           text: moreRow.modelData.providerName
           textFormat: Text.PlainText
-          color: moreRow.hasCursor ? Commons.Color.accent : add.panel.foreground
-          font.family: add.panel.fontFamily
+          color: moreRow.hasCursor ? Commons.Color.accent : root.panel.foreground
+          font.family: root.panel.fontFamily
           font.pixelSize: Style.font.body
           font.bold: !moreRow.modelData.opencode
           elide: Text.ElideRight
@@ -377,8 +377,8 @@ Column {
           anchors.fill: parent
           hoverEnabled: true
           cursorShape: Qt.PointingHandCursor
-          onEntered: add.panel.pointAt("choice", moreRow.modelData.providerId)
-          onClicked: add.panel.chooseAddProvider(moreRow.modelData.providerId)
+          onEntered: root.panel.pointAt("choice", moreRow.modelData.providerId)
+          onClicked: root.panel.chooseAddProvider(moreRow.modelData.providerId)
         }
       }
     }
@@ -386,7 +386,7 @@ Column {
 
   // Name: a second account needs telling apart from the first.
   Column {
-    visible: add.panel.addStage === "name"
+    visible: root.panel.addStage === "name"
     width: parent.width
     spacing: Style.space(10)
 
@@ -394,32 +394,32 @@ Column {
       width: parent.width
       text: Commons.I18n.t("agents.nameAccount")
       textFormat: Text.PlainText
-      color: add.panel.dim
-      font.family: add.panel.fontFamily
+      color: root.panel.dim
+      font.family: root.panel.fontFamily
       font.pixelSize: Style.font.caption
       wrapMode: Text.WordWrap
     }
 
     TextField {
-      id: addNameField
+      id: rootNameField
       width: parent.width
       rightPadding: addNameSubmit.width + addNameSubmit.inset * 2
       placeholderText: Commons.I18n.t("agents.placeholderWork")
-      foreground: add.panel.foreground
-      font.family: add.panel.fontFamily
+      foreground: root.panel.foreground
+      font.family: root.panel.fontFamily
       font.pixelSize: Style.font.body
       function claimFocus() { if (visible) { text = ""; forceActiveFocus() } }
-      function submit() { add.panel.startAdd(text.trim()) }
+      function submit() { root.panel.startAdd(text.trim()) }
       onVisibleChanged: claimFocus()
       Component.onCompleted: claimFocus()
       // Enter stops here, or the panel would press its cursor too.
       Keys.onReturnPressed: function(event) { submit(); event.accepted = true }
       Keys.onEnterPressed: function(event) { submit(); event.accepted = true }
-      Keys.onEscapePressed: function(event) { add.panel.cancelAdd(); event.accepted = true }
+      Keys.onEscapePressed: function(event) { root.panel.cancelAdd(); event.accepted = true }
 
       FieldConfirm {
-        id: addNameSubmit
-        panel: add.panel
+        id: rootNameSubmit
+        panel: root.panel
         onClicked: addNameField.submit()
       }
     }
@@ -428,34 +428,34 @@ Column {
   // Setting up a subscription: the CLI installing, then logging in through
   // the browser.
   Column {
-    visible: add.panel.addStage === "running"
+    visible: root.panel.addStage === "running"
     width: parent.width
     spacing: Style.space(12)
 
     Text {
-      visible: add.panel.addStage === "running" && !add.panel.addSigningIn
+      visible: root.panel.addStage === "running" && !root.panel.addSigningIn
       width: parent.width
       textFormat: Text.PlainText
-      text: add.panel.addStatus
-      color: add.panel.dim
-      font.family: add.panel.fontFamily
+      text: root.panel.addStatus
+      color: root.panel.dim
+      font.family: root.panel.fontFamily
       font.pixelSize: Style.font.bodySmall
       wrapMode: Text.WordWrap
     }
 
     Column {
-      visible: add.panel.addStage === "running" && add.panel.addSigningIn
+      visible: root.panel.addStage === "running" && root.panel.addSigningIn
       width: parent.width
       spacing: Style.space(10)
 
       Text {
         width: parent.width
         textFormat: Text.PlainText
-        text: add.panel.addKeyEntry
-          ? (add.panel.addNeedsPaste ? Commons.I18n.t("agents.enterApiKey") : Commons.I18n.t("agents.checkingKey"))
-          : (add.panel.addCheckingCode ? Commons.I18n.t("agents.checkingCode") : Commons.I18n.t("agents.loginBrowser"))
-        color: add.panel.foreground
-        font.family: add.panel.fontFamily
+        text: root.panel.addKeyEntry
+          ? (root.panel.addNeedsPaste ? Commons.I18n.t("agents.enterApiKey") : Commons.I18n.t("agents.checkingKey"))
+          : (root.panel.addCheckingCode ? Commons.I18n.t("agents.checkingCode") : Commons.I18n.t("agents.loginBrowser"))
+        color: root.panel.foreground
+        font.family: root.panel.fontFamily
         font.pixelSize: Style.font.body
         font.bold: true
         wrapMode: Text.WordWrap
@@ -464,34 +464,34 @@ Column {
       // Only what the plain line doesn't say: which window to use when it's
       // a private one.
       Text {
-        visible: add.panel.addPrivate && !add.panel.addCheckingCode
+        visible: root.panel.addPrivate && !root.panel.addCheckingCode
         width: parent.width
         textFormat: Text.PlainText
-        text: add.panel.addStatus
-        color: add.panel.dim
-        font.family: add.panel.fontFamily
+        text: root.panel.addStatus
+        color: root.panel.dim
+        font.family: root.panel.fontFamily
         font.pixelSize: Style.font.bodySmall
         wrapMode: Text.WordWrap
       }
 
       Column {
-        visible: add.panel.addCode !== ""
+        visible: root.panel.addCode !== ""
         width: parent.width
         spacing: Style.space(4)
 
         Text {
           text: Commons.I18n.t("agents.confirmCode")
           textFormat: Text.PlainText
-          color: add.panel.dim
-          font.family: add.panel.fontFamily
+          color: root.panel.dim
+          font.family: root.panel.fontFamily
           font.pixelSize: Style.font.caption
         }
 
         Text {
           textFormat: Text.PlainText
-          text: add.panel.addCode
+          text: root.panel.addCode
           color: Commons.Color.accent
-          font.family: add.panel.fontFamily
+          font.family: root.panel.fontFamily
           font.pixelSize: Style.font.display
           font.bold: true
           font.letterSpacing: 2
@@ -499,16 +499,16 @@ Column {
       }
 
       Column {
-        visible: add.panel.addNeedsPaste
+        visible: root.panel.addNeedsPaste
         width: parent.width
         spacing: Style.space(6)
 
         Text {
           width: parent.width
-          text: add.panel.addPasteHint || Commons.I18n.t("agents.pasteCode")
+          text: root.panel.addPasteHint || Commons.I18n.t("agents.pasteCode")
           textFormat: Text.PlainText
-          color: add.panel.dim
-          font.family: add.panel.fontFamily
+          color: root.panel.dim
+          font.family: root.panel.fontFamily
           font.pixelSize: Style.font.caption
           wrapMode: Text.WordWrap
         }
@@ -517,33 +517,33 @@ Column {
           id: pasteField
           width: parent.width
           rightPadding: pasteSubmit.width + pasteSubmit.inset * 2
-          placeholderText: add.panel.addKeyEntry ? Commons.I18n.t("agents.placeholderApiKey") : Commons.I18n.t("agents.placeholderCode")
+          placeholderText: root.panel.addKeyEntry ? Commons.I18n.t("agents.placeholderApiKey") : Commons.I18n.t("agents.placeholderCode")
           password: true
-          foreground: add.panel.foreground
-          font.family: add.panel.fontFamily
+          foreground: root.panel.foreground
+          font.family: root.panel.fontFamily
           font.pixelSize: Style.font.body
           // Enter stops here, or the panel would press its cursor too.
-          function submit() { add.panel.submitPaste(text); text = "" }
+          function submit() { root.panel.submitPaste(text); text = "" }
           Keys.onReturnPressed: function(event) { submit(); event.accepted = true }
           Keys.onEnterPressed: function(event) { submit(); event.accepted = true }
           function syncPasteFocus() {
-            add.panel.pasteFieldItem = visible ? pasteField : null
+            root.panel.pasteFieldItem = visible ? pasteField : null
             if (visible) forceActiveFocus()
           }
           onVisibleChanged: syncPasteFocus()
           Component.onCompleted: if (visible) syncPasteFocus()
           Connections {
-            target: add.panel
+            target: root.panel
             ignoreUnknownSignals: true
-            function onAddStageChanged() { if (add.panel.addStage !== "running") pasteField.text = "" }
-            function onAddNeedsPasteChanged() { if (!add.panel.addNeedsPaste) pasteField.text = "" }
+            function onAddStageChanged() { if (root.panel.addStage !== "running") pasteField.text = "" }
+            function onAddNeedsPasteChanged() { if (!root.panel.addNeedsPaste) pasteField.text = "" }
           }
-          Component.onDestruction: if (add.panel.pasteFieldItem === pasteField) add.panel.pasteFieldItem = null
-          Keys.onEscapePressed: function(event) { add.panel.cancelAdd(); event.accepted = true }
+          Component.onDestruction: if (root.panel.pasteFieldItem === pasteField) root.panel.pasteFieldItem = null
+          Keys.onEscapePressed: function(event) { root.panel.cancelAdd(); event.accepted = true }
 
           FieldConfirm {
             id: pasteSubmit
-            panel: add.panel
+            panel: root.panel
             enabled: pasteField.text.trim() !== ""
             onClicked: pasteField.submit()
           }
@@ -551,33 +551,33 @@ Column {
       }
 
       TextLink {
-        panel: add.panel
-        visible: add.panel.pasteLinkShown
-        picked: add.panel.hasKey("pasteCode")
-        onHovered: add.panel.hoverAt("pasteCode")
+        panel: root.panel
+        visible: root.panel.pasteLinkShown
+        picked: root.panel.hasKey("pasteCode")
+        onHovered: root.panel.hoverAt("pasteCode")
         text: Commons.I18n.t("agents.pasteCodeLink")
-        onClicked: add.panel.openPasteField()
+        onClicked: root.panel.openPasteField()
       }
 
       TextLink {
-        panel: add.panel
-        visible: add.panel.addUrl !== "" && !add.panel.addCheckingCode
-        picked: add.panel.hasKey("reopenSignIn")
-        onHovered: add.panel.hoverAt("reopenSignIn")
+        panel: root.panel
+        visible: root.panel.addUrl !== "" && !root.panel.addCheckingCode
+        picked: root.panel.hasKey("reopenSignIn")
+        onHovered: root.panel.hoverAt("reopenSignIn")
         text: Commons.I18n.t("agents.reopenSignIn")
-        onClicked: add.panel.reopenSignIn()
+        onClicked: root.panel.reopenSignIn()
       }
     }
   }
 
   // Failed.
   Text {
-    visible: add.panel.addStage === "error"
+    visible: root.panel.addStage === "error"
     width: parent.width
     textFormat: Text.PlainText
-    text: add.panel.addResult
-    color: add.panel.addStage === "error" ? add.panel.urgent : add.panel.foreground
-    font.family: add.panel.fontFamily
+    text: root.panel.addResult
+    color: root.panel.addStage === "error" ? root.panel.urgent : root.panel.foreground
+    font.family: root.panel.fontFamily
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.WordWrap
   }
