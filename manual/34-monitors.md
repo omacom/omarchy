@@ -11,7 +11,7 @@ Scale is how big everything is drawn. Omarchy lets Hyprland pick a scale for eac
 - Pick a scale in the display panel (`Super + Ctrl + D`), or
 - Step through the major ones (1x, 1.25x, 1.5x, 2x, 3x, 4x) with `Super + /` to go higher and `Super + Alt + /` to go lower.
 
-Either way, the change applies only to the monitor you're focused on, so a laptop screen and an external display can each have their own scale.
+Either way, the change applies only to the monitor you're focused on, so a laptop screen and an external display can each have their own scale. On a laptop, the built-in display also remembers a separate scale when connected to an external monitor versus when used on its own.
 
 Your choices in the panel are saved per physical monitor in `~/.local/state/omarchy/monitors/settings`, so they persist past a reboot and follow the monitor to whichever port or dock it's plugged into next.
 

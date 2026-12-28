@@ -8,10 +8,11 @@
 # dock renames connectors between plugs: one line per monitor in
 # $XDG_STATE_HOME/omarchy/monitors/settings, which default/hypr/monitor-settings.lua
 # applies whenever the config loads or the monitor arrives. Each line holds the
-# mode, position, scale and transform, then the monitor's identity last; lines
-# saved before rotation was saved lack the transform. An empty MODE, POSITION
-# or TRANSFORM keeps the saved one. hypr/monitors.lua is the user's and is never
-# written here.
+# mode, position, scale, transform, an optional docked scale (for internal
+# panels when an external display is active), and the monitor's identity last;
+# lines saved before rotation was saved lack the transform. An empty MODE,
+# POSITION or TRANSFORM keeps the saved one. hypr/monitors.lua is the user's
+# and is never written here.
 
 output="${1:-}"
 scale="${2:-}"
@@ -34,21 +35,60 @@ if [[ ! $output =~ ^[A-Za-z0-9._-]+$ || ! $scale =~ ^[0-9]+([.][0-9]+)?$ ]] ||
   exit 1
 fi
 
+is_internal_monitor() {
+  [[ $1 =~ ^(eDP|LVDS|DSI)- ]]
+}
+
+is_docked() {
+  local monitors
+  monitors=$(hyprctl monitors -j 2>/dev/null) || return 1
+  jq -e 'type == "array" and any(.[]; (.name | test("^(eDP|LVDS|DSI)-") | not) and .name != "FALLBACK" and .disabled != true and ((.mirrorOf // "none") == "none"))' <<<"$monitors" >/dev/null 2>&1
+}
+
+save_docked=0
+if is_internal_monitor "$output" && is_docked; then
+  save_docked=1
+fi
+
 settings="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitors/settings"
 identity=$(omarchy-hyprland-monitor-identity "$output")
 
 mkdir -p "${settings%/*}"
 touch "$settings"
 tmp=$(mktemp "$settings.XXXXXX")
-awk -F'\t' -v OFS='\t' -v identity="$identity" -v mode="$mode" -v position="$position" -v scale="$scale" -v transform="$transform" '
+awk -F'\t' -v OFS='\t' \
+  -v identity="$identity" \
+  -v mode="$mode" \
+  -v position="$position" \
+  -v scale="$scale" \
+  -v transform="$transform" \
+  -v save_docked="$save_docked" '
   $NF == identity {
-    if (mode == "") mode = $1
-    if (position == "") position = $2
-    if (transform == "" && NF > 4) transform = $4
+    prev_mode = $1
+    prev_position = $2
+    prev_scale = $3
+    prev_transform = (NF > 4 ? $4 : "")
+    prev_docked_scale = (NF > 5 ? $5 : "")
     next
   }
   { print }
-  END { print mode, position, scale, transform, identity }
+  END {
+    if (mode == "") mode = prev_mode
+    if (position == "") position = prev_position
+    if (transform == "") transform = prev_transform
+    if (save_docked == 1) {
+      out_scale = prev_scale
+      out_docked_scale = scale
+    } else {
+      out_scale = scale
+      out_docked_scale = prev_docked_scale
+    }
+    if (out_docked_scale != "") {
+      print mode, position, out_scale, transform, out_docked_scale, identity
+    } else {
+      print mode, position, out_scale, transform, identity
+    }
+  }
 ' "$settings" >"$tmp"
 mv "$tmp" "$settings"
 

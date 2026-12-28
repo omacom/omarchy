@@ -19,13 +19,14 @@ settings="$tmpdir/state/omarchy/monitors/settings"
 cat >"$tmpdir/fake.lua" <<'LUA'
 package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
 
-applied, env, handlers, monitors, identities = {}, {}, {}, {}, {}
+applied, env, handlers, monitors, identities, timers = {}, {}, {}, {}, {}, {}
 
 hl = {
   get_monitors = function() return monitors end,
   monitor = function(spec) applied[#applied + 1] = spec end,
   env = function(name, value) env[name] = value end,
   on = function(name, handler) handlers[name] = handler end,
+  timer = function(cb, opts) timers[#timers + 1] = { cb = cb, opts = opts } end,
 }
 
 o = { workspaces = { identities = function() return identities end } }
@@ -36,8 +37,25 @@ function plug(name, identity, fields)
   identities[name] = identity
 end
 
+function unplug(name)
+  for i = #monitors, 1, -1 do
+    if monitors[i].name == name then
+      table.remove(monitors, i)
+    end
+  end
+  identities[name] = nil
+end
+
+function fire_timers()
+  local pending = timers
+  timers = {}
+  for _, timer in ipairs(pending) do
+    timer.cb()
+  end
+end
+
 function load_module()
-  applied, env = {}, {}
+  applied, env, timers = {}, {}, {}
   package.loaded["default.hypr.monitor-settings"] = nil
   return require("default.hypr.monitor-settings")
 end
@@ -159,6 +177,147 @@ load_module()
 check(#applied == 0 and env.GDK_SCALE == nil, "applies nothing without saved settings")
 ' || fail "monitor settings leave monitors.lua alone until something is saved"
 pass "monitor settings leave monitors.lua alone until something is saved"
+
+# On a laptop, an internal panel with a docked scale uses it on startup and
+# reload when an external display is connected, uses its undocked scale when
+# alone, and sets GDK_SCALE from the active effective scale.
+printf '%s\t%s\t%s\t%s\t%s\t%s\n' "" "" "1.25" "" "2" "LG Display 0x0804" >"$settings"
+run_lua '
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 0, y = 0 })
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 1.25, x = 2560, y = 0 })
+load_module()
+check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 2, "applies docked_scale on startup when docked")
+check(env.GDK_SCALE == "2", "sets GDK_SCALE from docked_scale, got " .. tostring(env.GDK_SCALE))
+applied, env = {}, {}
+handlers["config.reloaded"]()
+check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 2, "applies docked_scale on reload when docked")
+check(env.GDK_SCALE == "2", "keeps GDK_SCALE at 2 on reload when docked")
+' || fail "monitor settings use docked_scale on startup and reload when docked"
+run_lua '
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 2, x = 0, y = 0 })
+load_module()
+check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 1.25, "applies undocked scale on startup when alone")
+check(env.GDK_SCALE == "1", "sets GDK_SCALE from undocked scale, got " .. tostring(env.GDK_SCALE))
+' || fail "monitor settings use undocked scale on startup when alone"
+pass "monitor settings pick docked or undocked scale on startup and reload"
+
+# Docking switches the internal panel to its docked scale immediately; undocking
+# waits for the 3000 ms grace period before switching back and updating GDK_SCALE.
+run_lua '
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 1.25, x = 0, y = 0 })
+load_module()
+applied, env, timers = {}, {}, {}
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 2304, y = 0 })
+handlers["monitor.added"]({ name = "DP-2" })
+check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 2, "docking switches eDP-1 to docked_scale")
+check(env.GDK_SCALE == "2", "docking updates GDK_SCALE to 2")
+monitors[1].scale = 2
+applied, env, timers = {}, {}, {}
+unplug("DP-2")
+handlers["monitor.removed"]({ name = "DP-2" })
+check(#applied == 0, "undocking does not modeset before the grace period")
+check(#timers == 1 and timers[1].opts.type == "oneshot" and timers[1].opts.timeout == 3000, "undocking schedules a 3000 ms grace timer")
+fire_timers()
+check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 1.25, "undocking applies undocked scale after grace")
+check(env.GDK_SCALE == "1", "undocking updates GDK_SCALE to 1")
+' || fail "monitor settings switch scale on dock and after undock grace"
+pass "monitor settings switch scale on dock and after undock grace"
+
+# A brief DisplayPort dropout that returns before the grace timer fires cancels
+# the pending undock with zero modesets.
+run_lua '
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 0, y = 0 })
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 2, x = 2560, y = 0 })
+load_module()
+applied, timers = {}, {}
+unplug("DP-2")
+handlers["monitor.removed"]({ name = "DP-2" })
+check(#timers == 1, "schedules grace timer on dropout")
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 0, y = 0 })
+handlers["monitor.added"]({ name = "DP-2" })
+fire_timers()
+check(#applied == 0, "cancels pending undock with zero modesets on brief dropout")
+' || fail "monitor settings cancel undock on brief external dropout"
+pass "monitor settings cancel undock on brief external dropout"
+
+# Sleep DP drop: no modesets while the panel is asleep; waking grants a full
+# 3000 ms post-wake grace so a returning monitor cancels undock, while a
+# still-absent monitor switches to the undocked scale once the grace expires.
+printf '%s\t%s\t%s\t%s\t%s\t%s\n' "" "" "1.6" "" "2" "LG Display 0x0804" >"$settings"
+run_lua '
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 0, y = 0 })
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 2, x = 2560, y = 0, dpms_status = true })
+load_module()
+applied, timers = {}, {}
+monitors[2].dpms_status = false
+unplug("DP-2")
+handlers["monitor.removed"]({ name = "DP-2" })
+check(#applied == 0 and #timers == 1 and timers[1].opts.timeout == 5000, "polls while asleep instead of modesetting")
+fire_timers()
+check(#applied == 0 and #timers == 1 and timers[1].opts.timeout == 5000, "stays deferred while still asleep")
+monitors[1].dpms_status = true
+fire_timers()
+check(#applied == 0 and #timers == 1 and timers[1].opts.timeout == 3000, "waits full 3000 ms grace after waking")
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 0, y = 0 })
+handlers["monitor.added"]({ name = "DP-2" })
+fire_timers()
+check(#applied == 0, "returning monitor cancels post-wake undock")
+' || fail "monitor settings defer undock through sleep and cancel when monitor retrains"
+run_lua '
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 0, y = 0 })
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 2, x = 2560, y = 0, dpms_status = false })
+load_module()
+applied, timers = {}, {}
+unplug("DP-2")
+handlers["monitor.removed"]({ name = "DP-2" })
+check(#timers == 1 and timers[1].opts.timeout == 5000, "starts sleep poll on asleep undock")
+monitors[1].dpms_status = true
+handlers["input.keyboard.key"]()
+check(#applied == 0 and timers[#timers].opts.timeout == 3000, "wake event starts 3000 ms post-wake grace")
+fire_timers()
+check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 1.6, "applies undocked scale after post-wake grace")
+' || fail "monitor settings apply undocked scale after post-wake grace when external stays absent"
+pass "monitor settings defer undock during sleep and wait for post-wake grace"
+
+# A disabled (clamshell) internal panel is never modeset on undock, and
+# unplugging one of two external displays keeps the docked scale.
+run_lua '
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 0, y = 0 })
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 2, x = 2560, y = 0, enabled = false })
+load_module()
+applied, timers = {}, {}
+unplug("DP-2")
+handlers["monitor.removed"]({ name = "DP-2" })
+fire_timers()
+check(#applied == 0, "never modesets a disabled internal panel on undock")
+' || fail "monitor settings leave a disabled internal panel alone on undock"
+run_lua '
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 0, y = 0 })
+plug("HDMI-A-1", "Dell Inc. DELL U2723QE", { width = 3840, height = 2160, refresh_rate = 60, scale = 1, x = 2560, y = 0 })
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 2, x = 6400, y = 0 })
+load_module()
+applied, timers = {}, {}
+unplug("DP-2")
+handlers["monitor.removed"]({ name = "DP-2" })
+check(#timers == 0 and #applied == 0, "keeps docked_scale when another external display remains")
+' || fail "monitor settings keep docked_scale while another external display stays connected"
+pass "monitor settings guard disabled panels and multi-external undocks"
+
+# A legacy 5-field line without docked_scale applies its single scale both
+# docked and undocked.
+printf '%s\t%s\t%s\t%s\t%s\n' "" "0x0" "1.6" "0" "LG Display 0x0804" >"$settings"
+run_lua '
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 1800, y = 0 })
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 2, x = 0, y = 0, transform = 0 })
+load_module()
+check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 1.6, "applies legacy scale while docked")
+' || fail "monitor settings apply legacy 5-field scale while docked"
+run_lua '
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 2, x = 0, y = 0, transform = 0 })
+load_module()
+check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 1.6, "applies legacy scale while undocked")
+' || fail "monitor settings apply legacy 5-field scale while undocked"
+pass "monitor settings apply legacy 5-field lines both docked and undocked"
 
 # On Apple Silicon the built-in panel and Apple's wide-gamut displays map sRGB
 # into their own gamut, whatever port they're on and whenever they're plugged

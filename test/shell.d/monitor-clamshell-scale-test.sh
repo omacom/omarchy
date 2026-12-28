@@ -293,4 +293,21 @@ expect_sync "clamshell recovery ignores a switch inside a block comment" off - \
 omarchy_monitor_panel_settings = false
 ]]
 $internal_config"
+
+# A laptop panel with separate undocked and docked scales uses the docked scale
+# while an external display is active (without flapping) and the undocked scale
+# when no external display is active.
+printf '%s\t%s\t%s\t%s\t%s\t%s\n' "2560x1600@60" "640x1440" "1.6" "0" "2" "eDP-1" >"$settings_file"
+OMARCHY_TEST_EXTERNAL_ACTIVE=true \
+  expect_sync "clamshell sync keeps the docked scale while an external display is active" 2 - '!scale = ' <<<"$internal_config"
+OMARCHY_TEST_EXTERNAL_ACTIVE=true \
+  expect_sync "clamshell sync corrects a drifted panel toward the docked scale while docked" 1.6 - 'scale = 2' <<<"$internal_config"
+OMARCHY_TEST_EXTERNAL_ACTIVE=true \
+  expect_sync "clamshell recovery uses the docked scale while an external display is active" off - \
+  'mode = "2560x1600@60", position = "640x1440", scale = 2' <<<"$internal_config"
+OMARCHY_TEST_EXTERNAL_ACTIVE=false \
+  expect_sync "clamshell sync keeps the undocked scale when no external display is active" 1.6 - '!scale = ' <<<"$internal_config"
+OMARCHY_TEST_EXTERNAL_ACTIVE=false \
+  expect_sync "clamshell recovery uses the undocked scale when no external display is active" off - \
+  'mode = "2560x1600@60", position = "640x1440", scale = 1.6' <<<"$internal_config"
 rm -f "$settings_file"
