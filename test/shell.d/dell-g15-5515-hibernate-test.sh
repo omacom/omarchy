@@ -52,15 +52,33 @@ PATH="$mock_bin:$PATH" TEST_X86=0 OMARCHY_SLEEP_CONFIG_DIR="$arm_dir" \
 [[ ! -e $arm_dir ]] || fail "leaf skips non-x86 platforms"
 pass "leaf skips non-x86 platforms"
 
-# 4. Wiring: all.sh runs the leaf and logging.sh scopes it to x86.
-grep -Fxq 'run_logged "$OMARCHY_INSTALL/hardware/dell/fix-dell-g15-5515-hibernate.sh"' \
-  "$ROOT/install/hardware/all.sh" ||
-  fail "install/hardware/all.sh wires fix-dell-g15-5515-hibernate.sh"
+# 4. Wiring: sourcing all.sh with omarchy_skip_leaf runs the leaf on x86 and skips it on ARM.
+list_executed() {
+  local stub_dir=$1
+  PATH="$stub_dir:$mock_bin:$PATH" OMARCHY_INSTALL="$ROOT/install" \
+    bash -c '
+      source "$OMARCHY_INSTALL/helpers/logging.sh"
+      run_logged() {
+        omarchy_skip_leaf "$1" && return 0
+        printf "%s\n" "${1#"$OMARCHY_INSTALL"/}"
+      }
+      source "$OMARCHY_INSTALL/hardware/all.sh"
+    '
+}
 
-platform=""
-source "$ROOT/install/helpers/logging.sh"
-omarchy_leaf_platform "hardware/dell/fix-dell-g15-5515-hibernate.sh" platform ||
-  fail "omarchy_leaf_platform maps fix-dell-g15-5515-hibernate.sh"
-[[ $platform == "x86" ]] ||
-  fail "omarchy_leaf_platform maps fix-dell-g15-5515-hibernate.sh to x86" "$platform"
-pass "all.sh and logging.sh wire fix-dell-g15-5515-hibernate.sh for x86"
+x86_stub="$test_tmp/stub-x86"
+arm_stub="$test_tmp/stub-arm"
+mkdir -p "$x86_stub" "$arm_stub"
+printf '#!/bin/bash\nexit 1\n' >"$x86_stub/omarchy-hw-aarch64"
+printf '#!/bin/bash\nexit 0\n' >"$arm_stub/omarchy-hw-aarch64"
+printf '#!/bin/bash\necho aarch64-qualcomm\n' >"$arm_stub/omarchy-hw-platform"
+chmod +x "$x86_stub/omarchy-hw-aarch64" "$arm_stub/omarchy-hw-aarch64" "$arm_stub/omarchy-hw-platform"
+
+x86_leaves=$(list_executed "$x86_stub")
+arm_leaves=$(list_executed "$arm_stub")
+
+grep -qx 'hardware/dell/fix-dell-g15-5515-hibernate.sh' <<<"$x86_leaves" ||
+  fail "all.sh executes fix-dell-g15-5515-hibernate.sh on x86"
+! grep -qx 'hardware/dell/fix-dell-g15-5515-hibernate.sh' <<<"$arm_leaves" ||
+  fail "all.sh skips fix-dell-g15-5515-hibernate.sh on aarch64-qualcomm"
+pass "all.sh runs fix-dell-g15-5515-hibernate.sh on x86 and skips it on ARM"
