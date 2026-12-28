@@ -432,6 +432,10 @@ omarchy bar set omarchy.agents providers '{
 hide a subscription that is installed. Disabled agents are also skipped when
 the records regenerate.
 
+`providers.local.enabled` controls transcript usage. `providers.local-router.enabled`
+only controls whether the open panel watches and displays the optional router
+snapshot. It does not start or stop the observer.
+
 With `syncMode` on, every `*.json` snapshot in `syncDir` is merged, so today,
 the last 7 days, and the all-time totals cover every machine you code on —
 active days are unioned by date rather than summed. Rate limits stay

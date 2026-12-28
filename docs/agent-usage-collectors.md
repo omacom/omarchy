@@ -1,6 +1,8 @@
 # Agent Usage Collectors
 
-Every agent or provider in the agents panel is a collector: `bin/omarchy-agent-usage-<id>`, a Python script that prints one JSON record. `omarchy-agent-usage-update` finds collectors by globbing `bin/omarchy-agent-usage-*`, runs them, and the panel (`shell/plugins/agents/Main.qml`, `Panel.qml`) reads the records. This is the contract every collector follows, so that each agent behaves the same in the panel. `bin/omarchy-agent-usage-claude` is the reference implementation.
+An agent usage collector is a Python script named `bin/omarchy-agent-usage-<id>` that prints one JSON record. `omarchy-agent-usage-update` finds these scripts by globbing `bin/omarchy-agent-usage-*`, runs them and writes their records to `$XDG_STATE_HOME/omarchy/agents/usage/` for the agents panel to read. `bin/omarchy-agent-usage-claude` is the reference implementation.
+
+The `local` collector counts tokens from transcripts. The optional [llama.cpp router observer](local-agent-statistics.md) runs separately: `omarchy agent local stats --run --publish` writes `$XDG_STATE_HOME/omarchy/local-router/agents/local.json`. The usage updater never starts it. The panel displays the snapshot in a read-only section. Because transcripts can include the same tokens, router observations stay out of account records, token totals and device sync.
 
 New collectors build on the shared module, [`shell/plugins/agents/collectors.py`](../shell/plugins/agents/collectors.py), which holds the parts of this contract every collector shares. A collector keeps only what is its own: its credentials, its endpoint and how to read it, its provider filter, and the specifics of its record.
 
@@ -109,6 +111,8 @@ The `local` collector counts usage on self-hosted models; [Local models](local-m
 - A scan is cached per day (`scanDate`) and rebuilt under `flock`, and a scan that couldn't read all its sources isn't cached.
 
 ## Assets, docs and tests
+
+This checklist applies only to `omarchy-agent-usage-<id>` collectors. The `local-router` entry in `manifest.json` is a display setting, so it needs neither a collector table row nor a usage test adapter. The observer and its panel integration have their own tests in `test/shell.d/`: `local-stats-test.sh`, `local-stats-native-test.sh` and `local-stats-qml-test.sh`.
 
 - `shell/plugins/agents/assets/<id>.svg`, plus `<id>-light.svg` when the mark is white and needs a dark twin for light surfaces.
 - A provider entry in `shell/plugins/agents/manifest.json`, a row in the README's collector table, and a `###` section in the README naming where its credentials and data come from.
