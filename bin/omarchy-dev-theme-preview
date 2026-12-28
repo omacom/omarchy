@@ -17,7 +17,7 @@ declare -A COLORS
 
 usage() {
   cat <<'USAGE'
-Usage: omarchy-dev-theme-preview [theme-name|theme-dir|colors.toml] [--no-color] [--no-osc]
+Usage: omarchy-dev-theme-preview [theme-name|theme-dir|colors.toml] [--no-color] [--no-osc|--osc]
 
 Preview a theme palette in the terminal. Without an argument, previews the
 current theme from ~/.local/state/omarchy/current/theme/colors.toml.
