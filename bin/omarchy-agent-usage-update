@@ -9,6 +9,11 @@
 # agents panel watches them. Adding an agent is adding a collector — the
 # panel picks up any record that appears here.
 
+for arg in "$@"; do
+  [[ $arg == "--" ]] && break
+  [[ $arg == "-h" || $arg == "--help" ]] && exec omarchy agent usage-update --help
+done
+
 USAGE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/usage"
 mkdir -p "$USAGE_DIR"
 

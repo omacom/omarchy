@@ -134,3 +134,26 @@ pass "update runs its collectors at idle CPU and I/O priority"
 [[ $(<"$IDLE/alert") == *SCHED_OTHER* ]] ||
   fail "update leaves the limit alert at normal priority" "$(<"$IDLE/alert")"
 pass "update leaves the limit alert at normal priority"
+
+help_state="$TEST_HOME/help-state"
+mkdir -p "$help_state/omarchy/agents/accounts/codex"
+PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy" agent usage-update --help >"$TEST_HOME/expected-help" ||
+  fail "omarchy agent usage-update --help exits 0"
+for help_args in "--help" "-h" "--force --help" "skipped --help"; do
+  read -r -a args <<<"$help_args"
+  HOME="$TEST_HOME" OMARCHY_PATH="$FAKE_OMARCHY" XDG_STATE_HOME="$help_state" PATH="$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-agent-usage-update" "${args[@]}" >"$TEST_HOME/help.out" 2>"$TEST_HOME/help.err" ||
+    fail "update $help_args exits 0" "$(<"$TEST_HOME/help.err")"
+  cmp -s "$TEST_HOME/expected-help" "$TEST_HOME/help.out" && [[ ! -s $TEST_HOME/help.err ]] ||
+    fail "update $help_args prints router help to stdout" "$(<"$TEST_HOME/help.out") $(<"$TEST_HOME/help.err")"
+  [[ ! -e $help_state/omarchy/agents/usage && ! -e $help_state/omarchy/agents/accounts/codex.json && ! -e $help_state/omarchy/agents/accounts/.codex.lock ]] ||
+    fail "update $help_args leaves state directories untouched"
+done
+pass "update prints help for -h and --help without touching state"
+
+HOME="$TEST_HOME" OMARCHY_PATH="$FAKE_OMARCHY" XDG_STATE_HOME="$help_state" PATH="$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-agent-usage-update" skipped -- --help >"$TEST_HOME/help.out" 2>/dev/null ||
+  fail "update skipped -- --help exits 0"
+[[ ! -s $TEST_HOME/help.out && -e $help_state/omarchy/agents/usage/skipped.json ]] ||
+  fail "update stops scanning for help at --" "$(<"$TEST_HOME/help.out")"
+pass "update stops scanning for help at --"
