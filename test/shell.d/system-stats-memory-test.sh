@@ -119,3 +119,60 @@ out=$(MEMINFO=$meminfo_zram OMARCHY_ZRAM_MM_STAT=$zram_stat MOCK_PROFILE='{"gpus
 [[ $out == *"  Kernel                1.3 GiB   (zram 700 MiB, slab 200 MiB, other 198 MiB)"* ]] || fail "zram kernel breakdown: $out"
 [[ $out == *"Swap used               2.0 GiB   / 8.0 GiB (zram 700 MiB in RAM, 2.9x)"* ]] || fail "zram swap note: $out"
 pass "zram RAM footprint and app-graphical services are accounted cleanly"
+
+# Unified GPU whose rounded memory_gib lands just below MemTotal keeps RAM-only output with no false GPU cap note,
+# and clamps inflated GPUReclaim to remaining physical RAM.
+meminfo_unified=$test_tmp/meminfo-unified
+sed 's/MemTotal:.*/MemTotal:       33558528 kB/' "$meminfo" >"$meminfo_unified"
+out=$(MEMINFO=$meminfo_unified MOCK_PROFILE='{"gpus":[{"vendor":"nvidia","unified":true,"memory_gib":32.0,"sysfs":""}]}' run_mem)
+[[ $out == *"Available for models   28.0 GiB   (27.5 GiB free & cache + 0.5 GiB GPU reclaimable)"* ]] || fail "unified rounded cap: $out"
+meminfo_inflated=$test_tmp/meminfo-inflated
+sed 's/GPUReclaim:.*/GPUReclaim:     12582912 kB/' "$meminfo_unified" >"$meminfo_inflated"
+out=$(MEMINFO=$meminfo_inflated MOCK_PROFILE='{"gpus":[{"vendor":"nvidia","unified":true,"memory_gib":32.0,"sysfs":""}]}' run_mem)
+[[ $out == *"Available for models   30.5 GiB   (27.5 GiB free & cache + 3.0 GiB GPU reclaimable)"* ]] || fail "unified inflated reclaim: $out"
+pass "unified GPU ignores rounding drift when memory_gib equals MemTotal"
+
+# Unified AMD APU with a small BIOS UMA carveout (4 GiB) counts free VRAM toward RAM-limited model headroom,
+# and omits a "+ 0.0 GiB VRAM" note when free VRAM rounds to 0.0 GiB (20 MiB).
+amd_small_sysfs=$test_tmp/amd-small
+mkdir -p "$amd_small_sysfs"
+printf '%d\n' $((4 * 1024 * 1024 * 1024)) >"$amd_small_sysfs/mem_info_vram_total"
+printf '%d\n' $((1 * 1024 * 1024 * 1024)) >"$amd_small_sysfs/mem_info_vram_used"
+printf '%d\n' 0 >"$amd_small_sysfs/mem_info_gtt_used"
+out=$(MOCK_PROFILE="{\"gpus\":[{\"vendor\":\"amd\",\"unified\":true,\"memory_gib\":34.0,\"sysfs\":\"$amd_small_sysfs\"}]}" run_mem)
+[[ $out == *"Available for models   31.0 GiB   (RAM limited; 28.0 GiB RAM + 3.0 GiB VRAM; GPU cap 34.0 GiB - 1.0 GiB active)"* ]] || fail "amd small uma: $out"
+printf '%d\n' $((4 * 1024 * 1024 * 1024 - 20 * 1024 * 1024)) >"$amd_small_sysfs/mem_info_vram_used"
+out=$(MOCK_PROFILE="{\"gpus\":[{\"vendor\":\"amd\",\"unified\":true,\"memory_gib\":34.0,\"sysfs\":\"$amd_small_sysfs\"}]}" run_mem)
+[[ $out == *"Available for models   28.0 GiB   (RAM limited; GPU cap 34.0 GiB - 4.0 GiB active)"* ]] || fail "amd tiny free uma: $out"
+pass "unified AMD APU includes free carved-out VRAM for small UMA carveouts"
+
+# Unified AMD APU with a large BIOS UMA carveout (96 GiB, GPU cap > MemTotal) still counts free VRAM and caps headroom accurately.
+amd_large_sysfs=$test_tmp/amd-large
+mkdir -p "$amd_large_sysfs"
+printf '%d\n' $((96 * 1024 * 1024 * 1024)) >"$amd_large_sysfs/mem_info_vram_total"
+printf '%d\n' $((2 * 1024 * 1024 * 1024)) >"$amd_large_sysfs/mem_info_vram_used"
+printf '%d\n' $((1 * 1024 * 1024 * 1024)) >"$amd_large_sysfs/mem_info_gtt_used"
+meminfo_uma96=$test_tmp/meminfo-uma96
+# 28.0039 GiB MemTotal + 96 GiB UMA rounds to 124.00 GiB in omarchy-models profile.
+sed -e 's/MemTotal:.*/MemTotal:       29364224 kB/' \
+  -e 's/MemFree:.*/MemFree:        24117248 kB/' \
+  -e 's/MemAvailable:.*/MemAvailable:   24645632 kB/' "$meminfo" >"$meminfo_uma96"
+out=$(MEMINFO=$meminfo_uma96 MOCK_PROFILE="{\"gpus\":[{\"vendor\":\"amd\",\"unified\":true,\"memory_gib\":116.0,\"sysfs\":\"$amd_large_sysfs\"}]}" run_mem)
+[[ $out == *"Available for models   113.0 GiB   (GPU cap 116.0 GiB - 3.0 GiB active; 24.5 GiB RAM + 94.0 GiB VRAM available)"* ]] || fail "amd large uma: $out"
+pass "unified AMD APU counts free carved-out VRAM when UMA carveout makes GPU cap exceed MemTotal"
+
+# Unified AMD APU with uncapped GTT (GPU cap == rounded MemTotal + UMA) still includes free VRAM without a false cap note.
+printf '%d\n' $((3584 * 1024 * 1024)) >"$amd_large_sysfs/mem_info_gtt_used"
+out=$(MEMINFO=$meminfo_uma96 MOCK_PROFILE="{\"gpus\":[{\"vendor\":\"amd\",\"unified\":true,\"memory_gib\":124.0,\"sysfs\":\"$amd_large_sysfs\"}]}" run_mem)
+[[ $out == *"Available for models   118.5 GiB   (24.5 GiB RAM + 94.0 GiB VRAM available)"* ]] || fail "amd uncapped uma: $out"
+pass "unified AMD APU with uncapped GTT still includes free carved-out VRAM"
+
+# Non-numeric or empty sysfs counters are validated independently without losing valid GTT usage or crediting unknown VRAM.
+printf 'unknown\n' >"$amd_large_sysfs/mem_info_gtt_used"
+out=$(MEMINFO=$meminfo_uma96 MOCK_PROFILE="{\"gpus\":[{\"vendor\":\"amd\",\"unified\":true,\"memory_gib\":116.0,\"sysfs\":\"$amd_large_sysfs\"}]}" run_mem)
+[[ $out == *"Available for models   114.0 GiB   (GPU cap 116.0 GiB - 2.0 GiB active; 24.5 GiB RAM + 94.0 GiB VRAM available)"* ]] || fail "amd malformed gtt: $out"
+: >"$amd_small_sysfs/mem_info_vram_used"
+printf '%d\n' $((8 * 1024 * 1024 * 1024)) >"$amd_small_sysfs/mem_info_gtt_used"
+out=$(MOCK_PROFILE="{\"gpus\":[{\"vendor\":\"amd\",\"unified\":true,\"memory_gib\":34.0,\"sysfs\":\"$amd_small_sysfs\"}]}" run_mem)
+[[ $out == *"Available for models   22.0 GiB   (GPU cap 34.0 GiB - 12.0 GiB active; 28.0 GiB RAM available)"* ]] || fail "amd empty vram used: $out"
+pass "unified AMD APU validates VRAM and GTT sysfs counters independently"
