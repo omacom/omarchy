@@ -247,15 +247,18 @@ assertEqual(deletion.deleteThemeProc.command.length, 0, 'a second removal cannot
 const openFn = imagePickerQml.match(/function open\(payload\) \{[\s\S]*?\n  \}/)[0]
 const openCtx = {
   themeDeleteMode: false, imageDirs: '', selectedImage: '', refreshed: 0,
-  openSelector() { openCtx.themeDeleteMode = false },
+  openSelector(dirs, rows) { openCtx.themeDeleteMode = false; openCtx.rows = rows },
+  withMoreThemes(rows) { return rows + '\nmore:' },
   refreshExtraThemes() { openCtx.refreshed += 1 },
   refreshStockThemes() {}
 }
 require('vm').runInNewContext(openFn, openCtx)
 openCtx.open(JSON.stringify({ imageRows: '/c/p/fjord.jpg', themeDelete: 'true' }))
 assert(openCtx.themeDeleteMode && openCtx.refreshed === 1, 'a generic open with themeDelete allows deletion and lists the deletable themes')
+assertEqual(openCtx.rows, '/c/p/fjord.jpg\nmore:', 'themes opened from a terminal end in the card for more')
 openCtx.open(JSON.stringify({ imageRows: '/c/p/fjord.jpg', themeDelete: 'false' }))
 assert(!openCtx.themeDeleteMode, 'a generic open without themeDelete never allows deletion')
+assertEqual(openCtx.rows, '/c/p/fjord.jpg', 'other pictures have no card for more')
 deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], false, true)
 deletion.requestDeleteSelectedTheme()
 assert(deletion.deleteConfirmOpen && deletion.pendingDeleteTheme === 'fjord', 'Delete asks to confirm an extra theme in the theme switcher\'s generic picker')
@@ -346,12 +349,16 @@ deletion.requestDeleteSelectedTheme()
 assert(!deletion.deleteConfirmOpen, 'Delete does not ask while the post-delete refresh is pending')
 
 const applyFn = imagePickerQml.match(/function applySelected\(\) \{[\s\S]*?\n  \}/)[0]
-function applyContext(awaiting) {
+function applyContext(awaiting, path = '/p/fjord.jpg') {
   const ctx = {
     themeMode: true, opened: true, awaitingDeleteRefresh: awaiting,
     deleteThemeProc: { running: false },
-    currentPath() { return '/p/fjord.jpg' },
+    currentPath() { return path },
     nameForPath: picker.nameForPath,
+    ImagePickerModel: picker,
+    filterText: 'dune',
+    cancel() { ctx.opened = false },
+    shell: { summon(...call) { ctx.summoned = call } },
     Util: { execArgv(argv) { ctx.applied = argv } }
   }
   ctx.root = ctx
@@ -364,6 +371,13 @@ assert(application.applied === undefined && application.opened, 'Enter cannot ap
 application = applyContext(false)
 application.applySelected()
 assertDeepEqual(application.applied, ['omarchy-theme-set', 'fjord'], 'Enter applies the selected theme once no deletion is pending')
+application = applyContext(false, 'more:')
+application.applySelected()
+assertDeepEqual([application.opened, application.applied, application.summoned],
+  [false, undefined, ['omarchy.theme-browser', '{"search":"dune"}']], 'Enter on the last card opens the theme browser on what was typed')
+const withMore = picker.loadRows('/p/nord.png\nmore:')
+assertDeepEqual([picker.matchingIndices(withMore, 'nord'), picker.matchingIndices(withMore, 'dune')], [[0, 1], [1]],
+  'the last card stays whatever is typed')
 
 updateCtx.awaitingDeleteRefresh = true
 updateCtx.deleteSelectionPath = '/p/alpha.png'
