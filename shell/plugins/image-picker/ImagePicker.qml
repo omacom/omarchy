@@ -676,7 +676,7 @@ Item {
     command: [root.omarchyPath + "/bin/omarchy-theme-switcher", "--print-rows"]
     stdout: StdioCollector {
       // The card that opens the theme browser comes after every theme.
-      onStreamFinished: root.updateThemeRows(String(text || "").trim() + "\nmore:")
+      onStreamFinished: root.updateThemeRows(String(text || "").trim() + "\nmore:\t" + root.scriptPath("more-themes.webp"))
     }
     onExited: {
       if (queued) {
@@ -1041,13 +1041,27 @@ Item {
                 }
               }
 
-              Text {
-                textFormat: Text.PlainText
+              Rectangle {
                 anchors.centerIn: parent
                 visible: ImagePickerModel.isMore(item.filePath)
-                text: "+"
-                color: root.foreground
-                font.pixelSize: item.selected ? Style.space(120) : Style.space(48)
+                width: item.selected ? Style.space(140) : Style.space(56)
+                height: width
+                radius: width / 2
+                color: Util.alpha(root.dimColor, 0.7)
+
+                Repeater {
+                  model: [0, 90]
+
+                  Rectangle {
+                    required property int modelData
+                    anchors.centerIn: parent
+                    width: parent.width * 0.4
+                    height: parent.width * 0.06
+                    radius: height / 2
+                    rotation: modelData
+                    color: root.foreground
+                  }
+                }
               }
 
               Shape {

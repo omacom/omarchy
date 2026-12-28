@@ -66,7 +66,7 @@ function loadRows(rows) {
     images.push({
       filePath: path,
       fileName: fileName,
-      thumbnailPath: isMore(path) ? "" : columns[1] || path
+      thumbnailPath: columns[1] || path
     })
   }
 
