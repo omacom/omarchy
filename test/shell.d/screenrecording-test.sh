@@ -678,11 +678,34 @@ none_runtime="$tmp_dir/none-runtime"
 none_recordings="$tmp_dir/none-recordings"
 mkdir -p "$none_runtime" "$none_recordings"
 echo 424242 >"$none_runtime/omarchy-screenrecord-pid"
-XDG_RUNTIME_DIR="$none_runtime" OMARCHY_SCREENRECORD_DIR="$none_recordings" \
-  "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1 || true
+if XDG_RUNTIME_DIR="$none_runtime" OMARCHY_SCREENRECORD_DIR="$none_recordings" \
+  "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1; then
+  fail "a recorder that cannot start exits non-zero"
+fi
 [[ ! -e $none_runtime/omarchy-screenrecord-pid && ! -e $none_runtime/omarchy-screenrecord-filename ]] ||
   fail "a recorder that cannot start records no state, and clears a stale pid" "$(ls -a "$none_runtime")"
 pass "a recorder that cannot start records no state, and clears a stale pid"
+
+# Invalid --resolution values fail upfront on stderr without opening the picker,
+# creating a debug log, or launching a recorder.
+bad_res_runtime="$tmp_dir/bad-res-runtime"
+bad_res_recordings="$tmp_dir/bad-res-recordings"
+mkdir -p "$bad_res_runtime" "$bad_res_recordings"
+for bad_res in bogus 1920 0x1080 1x1; do
+  : >"$tmp_dir/bad-res.out"
+  : >"$tmp_dir/bad-res.err"
+  res_status=0
+  XDG_RUNTIME_DIR="$bad_res_runtime" OMARCHY_SCREENRECORD_DIR="$bad_res_recordings" \
+    OMARCHY_SCREENRECORD_DEBUG=true OMARCHY_TEST_CAPTURE_TARGET=monitor:DP-1 \
+    "$ROOT/bin/omarchy-capture-screenrecording" --resolution="$bad_res" \
+    >"$tmp_dir/bad-res.out" 2>"$tmp_dir/bad-res.err" || res_status=$?
+  (( res_status == 1 )) || fail "invalid --resolution=$bad_res exits 1" "$res_status"
+  [[ ! -s $tmp_dir/bad-res.out && -s $tmp_dir/bad-res.err ]] ||
+    fail "invalid --resolution=$bad_res reports error on stderr only" "$(<"$tmp_dir/bad-res.err")"
+  [[ ! -e $bad_res_runtime/omarchy-screenrecord.log ]] ||
+    fail "invalid --resolution=$bad_res does not launch a recorder or create a debug log"
+done
+pass "invalid --resolution values are rejected before picking or launching a recorder"
 
 # Another recorder runs in both cases below: the helper answers for any
 # selection but a pid, and a stop by name ends it.

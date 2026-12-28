@@ -81,6 +81,11 @@ small | medium | large) ;;
   ;;
 esac
 
+if [[ -n $RESOLUTION && $RESOLUTION != "0x0" && ! $RESOLUTION =~ ^([2-9]|[1-9][0-9]+)x([2-9]|[1-9][0-9]+)$ ]]; then
+  echo "Invalid resolution: $RESOLUTION (expected 0x0 or WxH with dimensions >= 2)" >&2
+  exit 1
+fi
+
 # --status only answers whether our recording runs, for the bar and the menu, so
 # it skips looking up the recordings directory. Only a start checks that the
 # directory exists (below), so a running recording stays stoppable.
@@ -332,9 +337,7 @@ launch_wf_recorder() {
   # wf-recorder runs the filter before rotating the picture. Match a
   # region by its logical origin, even on an unfocused, scaled monitor.
   if [[ -n $RESOLUTION && $RESOLUTION != "0x0" ]]; then
-    [[ $RESOLUTION =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]] || return 1
     local width=${RESOLUTION%x*} height=${RESOLUTION#*x} rotated
-    [[ $width != "1" && $height != "1" ]] || return 1
     rotated=$(hyprctl monitors -j | jq -er --arg name "$monitor" --argjson x "$x" --argjson y "$y" '
       first(.[] | ((.transform // 0) % 2) as $rot |
         select(if $name != "" then .name == $name else
@@ -364,7 +367,7 @@ launch_wf_recorder() {
   # speaker DSPs, play as silence. -D captures every frame, not only changed
   # ones: wf-recorder reads a stop signal only when a frame arrives, so on a
   # still screen it would never exit and the stop would have to kill it.
-  wf-recorder "${geom_args[@]}" -D -r 60 -R 48000 "${audio_args[@]}" -f "$filename" 9>&- 2>>"$LOG_FILE" &
+  wf-recorder "${geom_args[@]}" -D -r 60 -R 48000 "${audio_args[@]}" -f "$filename" 9>&- >>"$LOG_FILE" 2>&1 &
   REC_PID=$!
 }
 
@@ -452,7 +455,7 @@ start_screenrecording() {
 
       [[ -n $audio_devices ]] && audio_args+=(-a "$audio_devices" -ac aac)
 
-      gpu-screen-recorder "${capture_args[@]}" "${encoder_args[@]}" -k auto -f 60 -fm cfr -fallback-cpu-encoding yes -o "$filename" "${audio_args[@]}" 9>&- 2>>"$LOG_FILE" &
+      gpu-screen-recorder "${capture_args[@]}" "${encoder_args[@]}" -k auto -f 60 -fm cfr -fallback-cpu-encoding yes -o "$filename" "${audio_args[@]}" 9>&- >>"$LOG_FILE" 2>&1 &
       pid=$!
     fi
 
@@ -716,6 +719,7 @@ fi
         wf_audio_cleanup
         cleanup_webcam
         rm -f "$CANCEL_FILE"
+        exit 1
       fi
     fi
   fi
