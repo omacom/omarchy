@@ -62,13 +62,19 @@ def plant_vibe():
   os.environ["PATH"] = f"{bin_dir}:{ORIGINAL_PATH}"
 
 
-def helper_case(answer, exit_code=0, principal="oidc:v1:abc123"):
+def helper_case(answer, exit_code=0, principal="oidc:v1:abc123", in_use=False):
   """A run with no API key, an OIDC sign-in in the whoami cache, and the
-  billing helper mocked to answer `answer` (None: no stdout)."""
+  billing helper mocked to answer `answer` (None: no stdout). `in_use` plants
+  a Mistral-served pi session, so the agent has local usage."""
   sandbox()
   os.environ["PATH"] = ORIGINAL_PATH
   whoami(principal)
   plant_vibe()
+  if in_use:
+    # The planted vibe and python3, the sandbox's rg, and no real vibe.
+    os.environ["PATH"] = f"{home() / 'bin'}:{os.environ['SANDBOX']}/tools"
+    write_pi_session(home() / ".pi" / "agent" / "sessions" / "used.jsonl",
+                     [pi_reply("mistral", 10, id="used", model="mistral-medium-3.5")])
   calls = []
 
   def run(cmd, **kwargs):
@@ -223,12 +229,44 @@ record, _ = helper_case({"unavailable": "transient"})
 expect("A transient sign-in failure advises a retry", record.get("retryAdvised"), True, record)
 
 record, _ = helper_case({"unavailable": "missing"})
-expect("No stored sign-in left is quiet, not trouble",
+expect("No stored sign-in left reads as signed out, not as a failed check",
        [record["limits"], record["usageStatusText"], record["authHelpText"]], [[], "", ""], record)
 
+record, _ = helper_case({"unavailable": "missing"}, in_use=True)
+expect("In use with the sign-in gone says Waiting for auth",
+       [record["ready"], record["usageStatusText"], "vibe --setup" in record["authHelpText"], record["limits"]],
+       [True, "Waiting for auth", True, []], record)
+
 record, _ = helper_case(None, exit_code=3)
-expect("A Vibe without the helper's modules is quiet, not trouble",
-       [record["limits"], record["usageStatusText"]], [[], ""], record)
+expect("A Vibe without the helper's modules says the limits are unavailable",
+       [record["limits"], record["usageStatusText"]], [[], "Mistral Vibe limits unavailable"], record)
+
+sandbox()
+os.environ["PATH"] = ORIGINAL_PATH
+whoami()
+plant_vibe()
+def launch_fails(cmd, **kwargs):
+  raise OSError("cannot start the helper")
+with mock.patch("subprocess.run", launch_fails):
+  record = collect("vibe", "--force")
+expect("A helper that cannot be started says the limits are unavailable",
+       [record["limits"], record["usageStatusText"]], [[], "Mistral Vibe limits unavailable"], record)
+
+sandbox()
+os.environ["PATH"] = ORIGINAL_PATH
+whoami()
+plant_vibe()
+def good_answer(cmd, **kwargs):
+  return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"budget": {"status": 200, "body": budget_answer()}}) + "\n", stderr="")
+with mock.patch("subprocess.run", good_answer):
+  collect("vibe", "--force")
+def unsupported(cmd, **kwargs):
+  return subprocess.CompletedProcess(cmd, 3, stdout="", stderr="")
+with mock.patch("subprocess.run", unsupported):
+  record = collect("vibe", "--force")
+expect("A Vibe that cannot be asked keeps the last good meters, stale",
+       [pool_names(record), record["limitsStale"], record["usageStatusText"]],
+       [["Vibe", "API"], True, ""], record)
 
 record, _ = helper_case({"budget": {"status": 403, "body": None}})
 expect("A sign-in without the usage permission shows no meters, no trouble",

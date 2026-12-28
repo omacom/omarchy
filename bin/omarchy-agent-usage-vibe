@@ -81,6 +81,8 @@ AUTH_HELP_SIGNIN = "Mistral refused Vibe's sign-in. Run vibe --setup to sign in 
 AUTH_HELP_NO_KEY = "Run vibe --setup to sign in, or set MISTRAL_API_KEY, to show plan limits."
 RETRY_DETAIL = "Couldn't reach Mistral's billing API. Retrying shortly."
 INVALID_DETAIL = "Mistral's billing API returned an invalid response. Local stats are still shown."
+HELPER_LAUNCH_DETAIL = "Vibe's Python could not be started to read plan limits. Local stats are still shown."
+HELPER_UNSUPPORTED_DETAIL = "This Vibe cannot read plan limits. Update Vibe, or set MISTRAL_API_KEY. Local stats are still shown."
 
 # When no API key exists, the billing read runs in Vibe's own Python, which
 # reads and renews Vibe's own sign-in under its own lock, so the collector
@@ -899,10 +901,11 @@ def fetch_budget_via_vibe(python):
   except subprocess.TimeoutExpired:
     return {"ok": False, "transport": True, "detail": RETRY_DETAIL}
   except OSError:
-    return {"ok": False, "quiet": True}
+    return {"ok": False, "detail": HELPER_LAUNCH_DETAIL}
   if run.returncode == VIBE_HELPER_UNSUPPORTED:
-    # This Vibe lacks the modules the helper borrows: no meters, no trouble.
-    return {"ok": False, "quiet": True}
+    # This Vibe lacks the modules the helper borrows: the check failed, and
+    # with nothing kept to show the status says so.
+    return {"ok": False, "detail": HELPER_UNSUPPORTED_DETAIL}
   if run.returncode != 0:
     warn(f"billing helper exited {run.returncode}")
     return {"ok": False, "detail": "Vibe's billing read failed. Local stats are still shown."}
@@ -917,8 +920,9 @@ def fetch_budget_via_vibe(python):
   if reason == "transient":
     return {"ok": False, "transport": True, "detail": RETRY_DETAIL}
   if reason == "missing":
-    # No stored sign-in left: no meters, no trouble.
-    return {"ok": False, "quiet": True}
+    # No stored sign-in left behind the principal the whoami cache remembers:
+    # main reads this as no credential at all, like an empty billing_credential().
+    return {"ok": False, "credentialGone": True}
   if reason is not None:
     return {"ok": False, "refused": True, "detail": AUTH_HELP_SIGNIN}
   budget = obj(answer.get("budget"))
@@ -958,10 +962,9 @@ def collect_limits(credential, force, python=None):
   result.update(limits=emitted(kept), payg=bool(cache.data.get("payg")), fetchedAt=fetched_at, retryAdvised=bool(probe.get("transport")))
   if probe.get("refused"):
     result.update(usageStatusText="Sign-in expired", authHelpText=probe["detail"])
-  elif probe.get("quiet"):
-    # No credential left to ask with, or a Vibe that can't be asked: the kept
-    # limits stay, and no status claims trouble there isn't.
-    pass
+  elif probe.get("credentialGone"):
+    # No sign-in left to ask with: main reads this as no credential at all.
+    result["credentialGone"] = True
   elif kept:
     result["authHelpText"] = probe["detail"]
   elif not cache.fetched_at:
@@ -1047,21 +1050,26 @@ def main():
   credential, python = billing_credential()
   if credential:
     limits = collect_limits(credential, args.force, python)
-    record.update(
-      ready=True,
-      limits=limits["limits"],
-      limitsStale=bool(limits["limits"]) and not limits["live"],
-      limitsFetchedAt=limits["fetchedAt"],
-      usageStatusText=limits["usageStatusText"],
-      authHelpText=limits["authHelpText"],
-    )
-    if limits["payg"] and record["tierLabel"]:
-      # Pay-as-you-go continues past the Vibe allowance; the plan label says so,
-      # as the service names the setting beside the plan.
-      record["tierLabel"] += " · PAYG"
-    if limits["retryAdvised"]:
-      record["retryAdvised"] = True
-  elif in_use:
+    if limits.pop("credentialGone", False):
+      # The sign-in behind the cached principal is gone after all: nothing to
+      # ask with, read exactly like an empty billing_credential().
+      credential = ""
+    else:
+      record.update(
+        ready=True,
+        limits=limits["limits"],
+        limitsStale=bool(limits["limits"]) and not limits["live"],
+        limitsFetchedAt=limits["fetchedAt"],
+        usageStatusText=limits["usageStatusText"],
+        authHelpText=limits["authHelpText"],
+      )
+      if limits["payg"] and record["tierLabel"]:
+        # Pay-as-you-go continues past the Vibe allowance; the plan label says so,
+        # as the service names the setting beside the plan.
+        record["tierLabel"] += " · PAYG"
+      if limits["retryAdvised"]:
+        record["retryAdvised"] = True
+  if not credential and in_use:
     # In use here with nothing to ask the limits with; a machine that has
     # never used Vibe is simply skipped.
     record.update(usageStatusText="Waiting for auth", authHelpText=AUTH_HELP_NO_KEY)
