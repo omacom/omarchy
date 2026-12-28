@@ -207,6 +207,11 @@ for format in jpg png; do
 done
 pass "omarchy-media-transcode keeps the colors of a picture with a profile"
 
+sed "s|$profiles|$tmp/missing|g" "$ROOT/bin/omarchy-media-transcode" >"$tmp/transcode"
+HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" bash "$tmp/transcode" "$tmp/pics/tagged.png" png medium >/dev/null
+magick identify "$tmp/pics/tagged-medium.png" >/dev/null || fail "omarchy-media-transcode writes a PNG without Ghostscript"
+pass "omarchy-media-transcode works without Ghostscript"
+
 # omarchy-hyprland-window-pop exits cleanly without dispatching on an empty workspace,
 # batches focused window operations, falls back when Lua dispatchers are rejected,
 # and avoids replaying toggles after a partial batch failure.

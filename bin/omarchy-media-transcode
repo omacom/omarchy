@@ -60,7 +60,8 @@ transcode_picture() {
   local input="$1" format="$2" resolution="$3" output="$4"
   # Phone photos are often Display P3: convert the colors before -strip drops the profile that explains them.
   local srgb=/usr/share/ghostscript/iccprofiles/srgb.icc
-  local resize
+  local resize profile=()
+  [[ -r $srgb ]] && profile=(-profile "$srgb")
 
   case "$resolution" in
   high) resize='3160x>' ;;
@@ -74,10 +75,10 @@ transcode_picture() {
 
   case "$format" in
   jpg)
-    magick "$input" -resize "$resize" -profile "$srgb" -quality 85 -strip "$output"
+    magick "$input" -resize "$resize" "${profile[@]}" -quality 85 -strip "$output"
     ;;
   png)
-    magick "$input" -resize "$resize" -profile "$srgb" -strip -define png:compression-filter=5 \
+    magick "$input" -resize "$resize" "${profile[@]}" -strip -define png:compression-filter=5 \
       -define png:compression-level=9 \
       -define png:compression-strategy=1 \
       -define png:exclude-chunk=all \
