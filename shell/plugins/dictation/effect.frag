@@ -72,12 +72,14 @@ vec3 blend(float at) {
 }
 
 // One bar per part, solid or in blocks. Neighbours differ a little, as in speech.
+// Text shows through them above the window's padding.
 vec4 bars(float px, float y, float high, bool blocks) {
   float i = floor(px / part + 0.5);
   float d = abs(i * part * 2.0 / extent.x);
   float reach = high * heard(d) * max(0.0, 1.0 - d * d) * (0.8 + 0.2 * sin(i * 2.4 + t * 5.0));
   float gap = max(1.0, floor(part * 0.2));
-  float inside = step(abs(px - i * part), (part - gap) * 0.5) * step(0.0, y) * step(d, 0.98);
+  float inside = step(abs(px - i * part), (part - gap) * 0.5) * step(0.0, y) * step(d, 0.98)
+    * mix(1.0, 0.45, smoothstep(6.0, 18.0, y));
   if (!blocks) return vec4(blend(d), 1.0) * inside * clamp(max(2.0, reach) - y, 0.0, 1.0);
   float row = floor(y / part);
   inside *= step(y - row * part, part - gap) * step(row, floor(reach / part));
