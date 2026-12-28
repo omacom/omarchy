@@ -27,12 +27,12 @@ unloaded=$run/facetimehd.unloaded
 activate=$run/facetimehd-firmware-fetcher.activate
 
 camera_users() {
-  local fd pid
-  for fd in "$proc"/[0-9]*/fd/*; do
-    [[ $(readlink "$fd" 2>/dev/null) == /dev/video* ]] || continue
-    pid=${fd#"$proc"/}
-    cat "$proc/${pid%%/*}/comm" 2>/dev/null
-  done | sort -u | paste -sd, - | sed 's/,/, /g'
+  local dir
+  # Inspect the links in one pass instead of spawning readlink for every open file on the machine.
+  find "$proc"/[0-9]*/fd -maxdepth 1 -lname '/dev/video*' -printf '%h\0' 2>/dev/null |
+    while IFS= read -r -d '' dir; do
+      cat "${dir%/fd}/comm" 2>/dev/null
+    done | sort -u | paste -sd, - | sed 's/,/, /g'
 }
 
 # The module loading proves nothing about the camera, since the kernel keeps a module whose device failed to probe: it
