@@ -475,6 +475,7 @@
     "other": "%1 terpilih"
   },
   "menuBar.about": "Tentang Omarchy",
+  "menuBar.applications": "Aplikasi…",
   "menuBar.closeWindow": "Tutup Jendela",
   "menuBar.copy": "Salin",
   "menuBar.cut": "Potong",

@@ -501,6 +501,7 @@
     "other": "%1 selecionados"
   },
   "menuBar.about": "Sobre o Omarchy",
+  "menuBar.applications": "Aplicações…",
   "menuBar.closeWindow": "Fechar Janela",
   "menuBar.copy": "Copiar",
   "menuBar.cut": "Cortar",

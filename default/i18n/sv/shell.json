@@ -488,6 +488,7 @@
     "other": "%1 valda"
   },
   "menuBar.about": "Om Omarchy",
+  "menuBar.applications": "Program…",
   "menuBar.closeWindow": "Stäng fönster",
   "menuBar.copy": "Kopiera",
   "menuBar.cut": "Klipp ut",

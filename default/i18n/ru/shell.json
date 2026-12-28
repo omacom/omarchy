@@ -514,6 +514,7 @@
     "other": "Выбрано: %1"
   },
   "menuBar.about": "Об Omarchy",
+  "menuBar.applications": "Приложения…",
   "menuBar.closeWindow": "Закрыть окно",
   "menuBar.copy": "Копировать",
   "menuBar.cut": "Вырезать",

@@ -488,6 +488,7 @@
     "other": "%1 valitud"
   },
   "menuBar.about": "Omarchy teave",
+  "menuBar.applications": "Rakendused…",
   "menuBar.closeWindow": "Sule aken",
   "menuBar.copy": "Kopeeri",
   "menuBar.cut": "Lõika",

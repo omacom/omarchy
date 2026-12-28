@@ -475,6 +475,7 @@
     "other": "%1 件選択中"
   },
   "menuBar.about": "Omarchyについて",
+  "menuBar.applications": "アプリケーション…",
   "menuBar.closeWindow": "ウィンドウを閉じる",
   "menuBar.copy": "コピー",
   "menuBar.cut": "カット",

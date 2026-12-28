@@ -488,6 +488,7 @@
     "other": "%1 valgt"
   },
   "menuBar.about": "Om Omarchy",
+  "menuBar.applications": "Programmer…",
   "menuBar.closeWindow": "Lukk vindu",
   "menuBar.copy": "Kopier",
   "menuBar.cut": "Klipp ut",

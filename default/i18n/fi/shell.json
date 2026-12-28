@@ -488,6 +488,7 @@
     "other": "%1 valittua"
   },
   "menuBar.about": "Tietoa Omarchystä",
+  "menuBar.applications": "Sovellukset…",
   "menuBar.closeWindow": "Sulje ikkuna",
   "menuBar.copy": "Kopioi",
   "menuBar.cut": "Leikkaa",
