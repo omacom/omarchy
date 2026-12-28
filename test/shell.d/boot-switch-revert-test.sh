@@ -99,6 +99,18 @@ run 'created=$1/created
   [[ $(state_get loader_entry_created) == 1 ]]' || fail "a created entry is marked"
 pass "a boot entry the switch creates is marked as its own"
 
+# A call without active still takes only an active entry at the exact path:
+# an inactive entry or a stale .bak beside it is not a working boot route.
+new_esp
+run 'esp_partuuid() { echo abcd-1234; }
+  efibootmgr() { printf "%s\n" "BootOrder: 0001,0004" \
+    "Boot0001* Limine HD(1,GPT,abcd-1234,0,1)/File(\\EFI\\limine\\limine_x64.efi.bak)" \
+    "Boot0002  Limine HD(1,GPT,abcd-1234,0,1)/File(\\EFI\\limine\\limine_x64.efi)" \
+    "Boot0004* Limine HD(1,GPT,abcd-1234,0,1)/File(\\EFI\\limine\\limine_x64.efi)"; }
+  [[ $(boot_entry_for "\\EFI\\limine\\limine_x64.efi") == 0004 ]]' ||
+  fail "boot_entry_for accepted an inactive entry or a stale .bak path"
+pass "boot_entry_for requires an active entry at the exact path without active"
+
 # A finish that finds no package to install hasn't started: revert still
 # works, and the user is told.
 new_esp
@@ -272,6 +284,36 @@ run 'state_set esp_backed_up 1; boot_entry_for() { echo 0004; }; take_over_fallb
   restore_esp' || fail "both updated copies must match the packaged loader"
 [[ $(<"$fallback") == "Limine 12.12.0" ]] || fail "revert restores Limine after a loader update"
 pass "a systemd-boot update between boots preserves confirmation and revert"
+
+# With BootCurrent naming the fallback after bootctl refreshed both copies,
+# confirm still recognizes the updated fallback as ours and finishes.
+echo 22222222-2222-2222-2222-222222222222 >"$test_tmp/boot-id-updated"
+trial_esp
+BOOT_ID_FILE="$test_tmp/boot-id-updated" \
+  run 'state_set phase promoted; state_set loader_entry 0003
+    state_set trial_boot_id 11111111-1111-1111-1111-111111111111
+    state_set esp_backed_up 1
+    boot_entry_for() { echo 0004; }
+    take_over_fallback
+    echo updated >"$LOADER_SOURCE.signed"
+    cp "$LOADER_SOURCE.signed" "$ESP/$FALLBACK"
+    cp "$LOADER_SOURCE.signed" "$ESP/EFI/systemd/systemd-bootx64.efi"
+    started_by_systemd_boot() { :; }
+    boot_current() { echo 0009; }
+    efivar_string() {
+      case $1 in
+      LoaderDevicePartUUID) printf "%s" "afb14d5f-1582-4ec5-8a76-a32bc3d163d5" ;;
+      LoaderImageIdentifier) printf "%s" "\EFI\BOOT\BOOTX64.EFI" ;;
+      esac
+    }
+    findmnt() { echo /dev/nvme0n1p2; }
+    lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+    live_root() { :; }
+    finalize() { touch "$STORE/finalized"; }
+    confirm' || fail "confirm runs on a promoted boot from an updated fallback loader"
+[[ -e $test_tmp/store/finalized ]] ||
+  fail "an updated fallback loader matching the live and packaged loader paused confirmation"
+pass "an updated fallback loader with fallback BootCurrent confirms the promoted boot"
 
 trial_esp
 run 'boot_entry_for() { :; }; take_over_fallback'

@@ -182,17 +182,26 @@ boot_entry_for() {
   partuuid=$(esp_partuuid) || return 0
   # Through ENVIRON: awk -v would read the backslashes in the path as escapes.
   [[ -n $partuuid ]] || return 0
-  # Pass active where only an entry the firmware can boot now proves a route:
-  # an active * entry in BootOrder, on this ESP, at exactly this file. An
-  # inactive entry or a stale file beside it such as limine_x64.efi.bak is not.
+  # Only an active entry (the firmware's *) at exactly this path is a route the
+  # firmware boots: an inactive entry, or a stale file beside it such as
+  # limine_x64.efi.bak, is not. A prefix path ending in a backslash names the
+  # files under it. Pass active where the entry must also be listed in BootOrder
+  # on this ESP at its own boot device, as promotion needs.
   # awk reads to the end: leaving early could kill efibootmgr with SIGPIPE,
   # which pipefail turns into a silent exit of the whole switch.
   efibootmgr -v | OMARCHY_UUID=${partuuid,,} OMARCHY_LOADER=${path,,} awk -v active="${2:-}" '
+    function at_path(line, loader, at, after) {
+      at = index(line, loader)
+      if (!at) return 0
+      if (substr(loader, length(loader)) == "\\") return 1
+      after = substr(line, at + length(loader), 1)
+      return after == "" || after == ")" || after == " " || after == "\t"
+    }
     /^BootOrder:/ { order = "," tolower($2) "," }
-    !found && $1 ~ /^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\*?$/ &&
-      index(tolower($0), ENVIRON["OMARCHY_UUID"]) && index(tolower($0), ENVIRON["OMARCHY_LOADER"]) {
+    !found && $1 ~ /^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\*$/ &&
+      index(tolower($0), ENVIRON["OMARCHY_UUID"]) && at_path(tolower($0), ENVIRON["OMARCHY_LOADER"]) {
       if (active) {
-        if ($1 !~ /\*$/ || !index(order, "," tolower(substr($1, 5, 4)) ",")) next
+        if (!index(order, "," tolower(substr($1, 5, 4)) ",")) next
         device = tolower($0)
         if (!match(device, /hd\([0-9]+,gpt,[^,]+,[^)]*\)\//)) next
         if (!index(substr(device, RSTART, RLENGTH), ",gpt," ENVIRON["OMARCHY_UUID"] ",")) next
