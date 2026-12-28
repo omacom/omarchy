@@ -933,6 +933,7 @@ func TestGlassKeepsFollowingCSS(t *testing.T) {
 		{begin + rule, begin + rule},
 		{begin + rule + begin + end, begin + rule},
 		{rule + appended + end, "button { color: blue; }"},
+		{rule + strings.ReplaceAll(appended+end, "\r\n", "\n"), "button { color: blue; }\r"},
 		{rule + appended + end + rule, rule + rule},
 	} {
 		if err := os.WriteFile(path, []byte(tc.before), 0o644); err != nil {

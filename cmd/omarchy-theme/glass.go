@@ -151,7 +151,7 @@ func removeGlassBlock(file, open, closeMark string) error {
 	// Keep each line until a matching end proves the block is complete.
 	// An edited marker must never take the rest of the user's file with it.
 	start := -1
-	addedNewline := false
+	var addedNewline []byte
 	var out bytes.Buffer
 	out.Grow(len(data))
 
@@ -160,7 +160,11 @@ func removeGlassBlock(file, open, closeMark string) error {
 		switch line {
 		case beginPrefix + closeMark, addedNLMarker:
 			start = out.Len()
-			addedNewline = line == addedNLMarker
+			addedNewline = nil
+			if line == addedNLMarker {
+				// With LF markers a preceding CR belongs to the user's file.
+				addedNewline = rawLine[len(line):]
+			}
 		case endExact:
 			if start >= 0 {
 				out.Truncate(start)
@@ -169,7 +173,7 @@ func removeGlassBlock(file, open, closeMark string) error {
 			}
 		}
 		if start < 0 {
-			addedNewline = false
+			addedNewline = nil
 		}
 		out.Write(rawLine)
 	}
@@ -178,9 +182,8 @@ func removeGlassBlock(file, open, closeMark string) error {
 		return nil
 	}
 	result := out.Bytes()
-	if start < 0 && addedNewline {
-		result = bytes.TrimSuffix(result, []byte("\n"))
-		result = bytes.TrimSuffix(result, []byte("\r"))
+	if start < 0 {
+		result = bytes.TrimSuffix(result, addedNewline)
 	}
 	return writeThroughSymlink(file, result)
 }
