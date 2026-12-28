@@ -150,21 +150,28 @@ install_all() {
   }
 
   wait_for_connection() {
-    local status=0
+    local connectivity status prompted=0 fast_until=$((SECONDS + 300))
     interrupted=0
-    nm-online -q -x -t 1 || status=$?
-    if (( status != 0 && status != 130 && ! interrupted )); then
-      heading "Waiting for an internet connection"
-      echo "Connect from the network panel in the bar, or press Ctrl+C to skip remaining installs."
-      while (( ! interrupted )); do
-        status=0
-        nm-online -q -t 86400 || status=$?
-        (( interrupted || status == 0 || status == 130 )) && break
-        # Back off if NetworkManager isn't running.
-        sleep 1
-      done
-    fi
-    (( interrupted || status == 130 )) || return 0
+    # A link can be up behind a captive portal. As in omarchy-network-captive-portal,
+    # ask NetworkManager to recheck after sign-in even if the link never changes.
+    while (( ! interrupted )); do
+      status=0
+      connectivity=$(LC_ALL=C timeout 5 nmcli networking connectivity check 2>/dev/null) || status=$?
+      (( interrupted || status == 130 )) && break
+      if (( status == 0 )) && [[ $connectivity == "full" ]]; then
+        return 0
+      fi
+      if (( ! prompted )); then
+        heading "Waiting for an internet connection"
+        echo "Connect or sign in from the network panel in the bar, or press Ctrl+C to skip remaining installs."
+        prompted=1
+      fi
+      if (( SECONDS < fast_until )); then
+        sleep 2
+      else
+        sleep 15
+      fi
+    done
     skipped+=("remaining installs")
     skip_installs=1
     return 130

@@ -243,13 +243,18 @@ done
 exit 1
 SH
 
-cat >"$stubs/nm-online" <<'SH'
+cat >"$stubs/nmcli" <<'SH'
 #!/bin/bash
-echo "nm-online $*" >>"$OMARCHY_TEST_CALLS"
-if [[ $OMARCHY_TEST_OFFLINE ]]; then
-  [[ $* == *-x* ]] && exit 1
-  exit 130
+if [[ -n $OMARCHY_TEST_CONNECTIVITY ]]; then
+  if ! grep -q '^nmcli ' "$OMARCHY_TEST_CALLS"; then
+    echo "nmcli $OMARCHY_TEST_CONNECTIVITY" >>"$OMARCHY_TEST_CALLS"
+    echo "$OMARCHY_TEST_CONNECTIVITY"
+    exit 0
+  fi
+  [[ $OMARCHY_TEST_CONNECTIVITY == "none" ]] && exit 130
 fi
+echo "nmcli full" >>"$OMARCHY_TEST_CALLS"
+echo full
 SH
 
 # Each show consumes one snapshot of the asynchronous model queue.
@@ -361,19 +366,23 @@ for mode in offline cloud; do
   fi
   OMARCHY_TEST_DICTATION=superwhisper run_env omarchy-welcome-apply --install --dictation superwhisper --dictation-mode "$mode" ||
     fail "local mode switch succeeds" "$(<"$work/output")"
-  if grep -q '^nm-online' "$calls"; then
+  if grep -q '^nmcli' "$calls"; then
     fail "local mode switch never waits for a connection" "$(<"$calls")"
   fi
 done
 echo "$both" >"$calls.states"
-OMARCHY_TEST_OFFLINE=1 OMARCHY_TEST_DICTATION=superwhisper run_env "${offline[@]}" --tailscale ||
+OMARCHY_TEST_CONNECTIVITY=none OMARCHY_TEST_DICTATION=superwhisper run_env "${offline[@]}" --tailscale ||
   fail "Ctrl+C skips network installs" "$(<"$work/output")"
 grep -Fq 'Ctrl+C' "$work/output" || fail "network wait explains how to skip" "$(<"$work/output")"
 grep -Fxq 'superwhisper models select offline' "$calls" || fail "local selection precedes network wait" "$(<"$calls")"
 if grep -Eq 'models prepare|omarchy-install-service-tailscale' "$calls"; then
   fail "skipping the connection wait skips remaining installs" "$(<"$calls")"
 fi
-pass "only network work waits for a connection and Ctrl+C skips it"
+OMARCHY_TEST_CONNECTIVITY=portal run_env omarchy-welcome-apply --install --tailscale ||
+  fail "Tailscale resumes after portal sign-in" "$(<"$work/output")"
+[[ $(<"$calls") == *$'nmcli portal\nnmcli full\nomarchy-install-service-tailscale'* ]] ||
+  fail "Tailscale waits for full internet access even with a working local link" "$(<"$calls")"
+pass "only network work waits for full connectivity and Ctrl+C skips it"
 
 # Tailscale exiting 130 after a completed dictation step: exit 0, dictation not failed, Agents still opens.
 OMARCHY_TEST_DICTATION=voxtype OMARCHY_TEST_TAILSCALE_STATUS=130 run_env omarchy-welcome-apply --dictation voxtype --tailscale --agent ||
