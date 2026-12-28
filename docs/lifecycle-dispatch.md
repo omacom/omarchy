@@ -9,7 +9,7 @@ omarchy-lifecycle-dispatch <operation> [arguments...]
 omarchy-lifecycle-dispatch --resolve <operation>
 ```
 
-The first form runs the operation. `--resolve` prints the entrypoint the operation would run, or nothing when the operation is a no-op on this machine. A caller uses it when a platform implementation replaces a generic step (see [Callers](#callers)).
+The first form runs the operation. `--resolve` prints the entrypoint the operation would run, or nothing when the operation is a no-op on this machine. A caller uses it when a platform implementation replaces a generic step (see [Callers](#callers)). A standalone `-h` or `--help` (optionally after `--resolve`) prints usage to stdout and exits 0 without checking the platform or running an entrypoint.
 
 | Situation | Run | `--resolve` |
 | --- | --- | --- |
@@ -21,7 +21,8 @@ The first form runs the operation. `--resolve` prints the entrypoint the operati
 | A user operation (`setup-user`, `post-install`, `pre-remove`) is run as root on a platform that registers it (Apple Silicon), its entrypoint installed or not | exit 1: `Error: <operation> runs as the user, never as root` | same error |
 | The entrypoint fails the trust rules | exit 1: `Error: refusing <path>: ...` (optional operations too) | same error |
 | `omarchy-hw-platform` can't settle the platform | exit 1 | exit 1 |
-| No operation, or one outside the fixed set | exit 2 with usage | exit 2 |
+| Standalone `-h` or `--help` | prints usage to stdout, exit 0 | prints usage to stdout, exit 0 |
+| No operation, one outside the fixed set, or extra arguments after `-h`/`--help` | exit 2 with usage on stderr | exit 2 with usage on stderr |
 
 ## Operations
 
