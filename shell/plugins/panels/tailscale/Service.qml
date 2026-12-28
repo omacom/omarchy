@@ -14,7 +14,10 @@ Item {
   property var settings: ({})
 
   onEffectiveSessionLockedChanged: {
-    if (effectiveSessionLocked) delayedRefresh.stop()
+    if (effectiveSessionLocked) {
+      _pendingFullPeers = false
+      delayedRefresh.stop()
+    }
   }
 
   property bool installed: false
@@ -593,7 +596,7 @@ Item {
       Util.execArgv(["omarchy-launch-browser", url])
       if (_addingAccount) {
         _lastAccountsRefreshMs = 0
-        delayedRefresh.restart()
+        if (!root.effectiveSessionLocked) delayedRefresh.restart()
       }
       return true
     }
@@ -636,7 +639,7 @@ Item {
     id: delayedRefresh
     interval: 600
     repeat: false
-    onTriggered: root.refresh()
+    onTriggered: if (!root.effectiveSessionLocked) root.refresh()
   }
 
   Timer {
@@ -682,8 +685,10 @@ Item {
     command: []
     onExited: function(exitCode) {
       root.installed = exitCode === 0
-      if (root.installed) root.refreshStatusAndAccounts()
-      else {
+      if (root.installed) {
+        if (!root.effectiveSessionLocked) root.refreshStatusAndAccounts()
+        else root.refreshing = false
+      } else {
         root.refreshing = false
         root.resetUnavailable("Not installed")
       }
@@ -707,7 +712,7 @@ Item {
       }
       if (root._pendingFullPeers) {
         root._pendingFullPeers = false
-        root.refreshStatusAndAccounts(false, true)
+        if (!root.effectiveSessionLocked) root.refreshStatusAndAccounts(false, true)
       }
     }
   }
@@ -765,7 +770,7 @@ Item {
       } else {
         root.lastError = ""
       }
-      delayedRefresh.restart()
+      if (!root.effectiveSessionLocked) delayedRefresh.restart()
     }
   }
 
@@ -800,7 +805,7 @@ Item {
         root.lastError = ""
         root.actionStatus = ""
       }
-      delayedRefresh.restart()
+      if (!root.effectiveSessionLocked) delayedRefresh.restart()
     }
   }
 
@@ -844,7 +849,7 @@ Item {
         }
       }
       if (wasAdding) root._lastAccountsRefreshMs = 0
-      delayedRefresh.restart()
+      if (!root.effectiveSessionLocked) delayedRefresh.restart()
     }
   }
 
@@ -870,7 +875,7 @@ Item {
         root.selectedAccountId = root.switchingAccountId
       }
       root.switchingAccountId = ""
-      delayedRefresh.restart()
+      if (!root.effectiveSessionLocked) delayedRefresh.restart()
     }
   }
 
@@ -893,7 +898,7 @@ Item {
         root._lastAccountsRefreshMs = 0
       }
       root.renamingAccountId = ""
-      delayedRefresh.restart()
+      if (!root.effectiveSessionLocked) delayedRefresh.restart()
     }
   }
 
@@ -915,7 +920,7 @@ Item {
         root.actionStatus = ""
       }
       root.settingExitNodeId = ""
-      delayedRefresh.restart()
+      if (!root.effectiveSessionLocked) delayedRefresh.restart()
     }
   }
 
@@ -939,7 +944,7 @@ Item {
         actionStatusTimer.restart()
         root._lastAccountsRefreshMs = 0
       }
-      delayedRefresh.restart()
+      if (!root.effectiveSessionLocked) delayedRefresh.restart()
     }
   }
 }

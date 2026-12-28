@@ -16,6 +16,7 @@ Item {
 
   onEffectiveSessionLockedChanged: {
     if (effectiveSessionLocked) {
+      _fullRefreshPending = false
       delayedRefresh.stop()
       settleTimer.ticks = 0
       settleTimer.stop()
@@ -224,7 +225,7 @@ Item {
     id: delayedRefresh
     interval: 1000
     repeat: false
-    onTriggered: root.refresh()
+    onTriggered: if (!root.effectiveSessionLocked) root.refresh()
   }
 
   Timer {
@@ -244,6 +245,11 @@ Item {
     repeat: true
     running: false
     onTriggered: {
+      if (root.effectiveSessionLocked) {
+        settleTimer.ticks = 0
+        settleTimer.running = false
+        return
+      }
       settleTimer.ticks += 1
       root.refresh()
       if (settleTimer.ticks >= 4) {
@@ -266,7 +272,10 @@ Item {
       var stderr = String(statusStderr.text || root._statusError || "")
       if (exitCode === 0) root.applyStatus(stdout)
       else root.lastError = root.elideStatus(stderr || stdout || I18n.t("dropbox.statusReadFailed"))
-      if (root._fullRefreshPending) root.refresh()
+      if (root._fullRefreshPending) {
+        root._fullRefreshPending = false
+        if (!root.effectiveSessionLocked) root.refresh()
+      }
     }
   }
 
@@ -286,7 +295,7 @@ Item {
         root.actionStatus = ""
         root.lastError = ""
       }
-      delayedRefresh.restart()
+      if (!root.effectiveSessionLocked) delayedRefresh.restart()
     }
   }
 
@@ -308,8 +317,10 @@ Item {
         root.actionStatus = ""
       }
       settleTimer.ticks = 0
-      settleTimer.restart()
-      delayedRefresh.restart()
+      if (!root.effectiveSessionLocked) {
+        settleTimer.restart()
+        delayedRefresh.restart()
+      }
     }
   }
 }

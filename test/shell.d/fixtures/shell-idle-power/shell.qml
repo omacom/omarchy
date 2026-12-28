@@ -3,10 +3,15 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 
-// Verifies that background polling services (agents, dropbox, tailscale) pause
-// their polling timers while shell.sessionLocked is true and refresh on unlock,
-// and that FrameAnimations in Background, ImagePicker, Dictation, Bond, and
-// BackgroundIntro do not spin when idle, locked, hidden, or under reduceMotion.
+// Verifies that:
+// 1. Background polling services (agents, dropbox, tailscale) pause polling
+//    timers while shell.sessionLocked is true, do NOT restart refresh timers
+//    when in-flight control/action commands exit while locked, and refresh on
+//    unlock.
+// 2. Real Background.qml, Dictation.qml, ImagePicker.qml, Bar.qml, Bond.qml,
+//    and BackgroundIntro.qml FrameAnimations stop when locked, hidden,
+//    settled, or under reduceMotion (and actively run before locking so
+//    reverting any guard makes this test fail).
 ShellRoot {
   id: root
 
@@ -15,6 +20,7 @@ ShellRoot {
   readonly property string agentsLogPath: Quickshell.env("OMARCHY_TEST_AGENTS_LOG")
   readonly property string dropboxLogPath: Quickshell.env("OMARCHY_TEST_DROPBOX_LOG")
   readonly property string tailscaleLogPath: Quickshell.env("OMARCHY_TEST_TAILSCALE_LOG")
+  readonly property string actionsLogPath: Quickshell.env("OMARCHY_TEST_ACTIONS_LOG")
   readonly property string dropboxRoot: Quickshell.env("OMARCHY_TEST_DROPBOX_ROOT")
 
   property var failures: []
@@ -27,6 +33,7 @@ ShellRoot {
   property var backgroundItem: null
   property var imagePickerItem: null
   property var dictationItem: null
+  property var barItem: null
   property var bondItem: null
   property var introItem: null
 
@@ -75,8 +82,19 @@ ShellRoot {
     return ("frameTime" in node) && ("currentFrame" in node) && ("running" in node)
   }
 
+  function isPanelWindow(node) {
+    return ("exclusionMode" in node) && ("visible" in node) && ("screen" in node)
+  }
+
   function runningPollingTimers(node) {
     return collectDescendants(node, function(n) { return isTimer(n) && n.repeat && n.running }, [])
+  }
+
+  // Excludes the 15s pollWatchdog reaper which never initiates a poll.
+  function runningRefreshTimers(node) {
+    return collectDescendants(node, function(n) {
+      return isTimer(n) && n.running && (n.repeat || n.interval <= 5000)
+    }, [])
   }
 
   function runningFrameAnimations(node) {
@@ -102,10 +120,52 @@ ShellRoot {
     return obj
   }
 
+  Component {
+    id: testBarWidget
+
+    Rectangle {
+      property var bar: null
+      property string moduleName: ""
+      property var settings: ({})
+      property string fixedEdge: "center"
+      implicitWidth: 30
+      implicitHeight: 20
+      color: "steelblue"
+    }
+  }
+
+  QtObject {
+    id: barRegistry
+    property int revision: 0
+    property var widgets: ({
+      "test.a": { component: testBarWidget },
+      "test.b": { component: testBarWidget }
+    })
+    function metadataFor(id) {
+      return widgets[id] ? { firstParty: true } : null
+    }
+  }
+
   QtObject {
     id: fakeShell
     property bool sessionLocked: false
+    property var config: ({
+      bar: {
+        position: "top",
+        background: "opaque",
+        layout: {
+          left: [{ id: "test.a" }],
+          center: [],
+          right: [{ id: "test.b" }]
+        }
+      }
+    })
     function summon() { return false }
+    function mutateShellConfig(mutator) {
+      var copy = JSON.parse(JSON.stringify(config))
+      mutator(copy)
+      config = copy
+    }
   }
 
   Item { id: host }
@@ -119,11 +179,13 @@ ShellRoot {
   FileView { id: agentsLog; path: root.agentsLogPath; printErrors: false }
   FileView { id: dropboxLog; path: root.dropboxLogPath; printErrors: false }
   FileView { id: tailscaleLog; path: root.tailscaleLogPath; printErrors: false }
+  FileView { id: actionsLog; path: root.actionsLogPath; printErrors: false }
 
   function reloadLogs() {
     agentsLog.reload()
     dropboxLog.reload()
     tailscaleLog.reload()
+    actionsLog.reload()
   }
 
   function counts() {
@@ -132,6 +194,104 @@ ShellRoot {
       dropbox: lineCount(dropboxLog.text()),
       tailscale: lineCount(tailscaleLog.text())
     }
+  }
+
+  function verifyRealFrameAnimations() {
+    var prevReduceMotion = Style.reduceMotionOverride
+    Style.reduceMotionOverride = false
+
+    // 1. Background.qml: real decoded PNG wallpaper (base.ready === true).
+    var screen = Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
+    var bgPanel = screen ? backgroundItem.panelForScreen(screen) : null
+    check(!!bgPanel && backgroundItem.ready, "Background.qml decoded real wallpaper and reached ready state")
+    if (bgPanel) {
+      bgPanel.readyFrames = 0
+      check(runningFrameAnimations(bgPanel).length === 1,
+        "Background.qml FrameAnimation runs when unlocked, visible, and readyFrames < 2 (running=" + runningFrameAnimations(bgPanel).length + ")")
+
+      // Hidden via suspended (while unlocked) must stop the FrameAnimation.
+      backgroundItem.suspended = true
+      check(runningFrameAnimations(bgPanel).length === 0,
+        "Background.qml FrameAnimation stops when suspended/hidden while unlocked (running=" + runningFrameAnimations(bgPanel).length + ")")
+      backgroundItem.suspended = false
+      check(runningFrameAnimations(bgPanel).length === 1,
+        "Background.qml FrameAnimation resumes when visible again while unlocked")
+
+      // Locked while STILL visible (suspended === false) must stop the FrameAnimation.
+      fakeShell.sessionLocked = true
+      check(runningFrameAnimations(bgPanel).length === 0,
+        "Background.qml FrameAnimation stops on sessionLocked even while panel.visible is true (running=" + runningFrameAnimations(bgPanel).length + ")")
+      bgPanel.readyFrames = 2
+      fakeShell.sessionLocked = false
+    }
+
+    // 2. Dictation.qml: real PanelWindow visible=true -> FrameAnimation runs unlocked, stops locked.
+    var dictationWindows = collectDescendants(dictationItem, isPanelWindow, [])
+    var dictationWindow = dictationWindows.length > 0 ? dictationWindows[0] : null
+    check(!!dictationWindow, "Dictation.qml exposes its PanelWindow")
+    if (dictationWindow) {
+      dictationWindow.visible = true
+      check(runningFrameAnimations(dictationItem).length === 1,
+        "Dictation.qml FrameAnimation runs when window.visible is true and unlocked (running=" + runningFrameAnimations(dictationItem).length + ")")
+      fakeShell.sessionLocked = true
+      check(runningFrameAnimations(dictationItem).length === 0,
+        "Dictation.qml FrameAnimation stops on sessionLocked even while window.visible is true (running=" + runningFrameAnimations(dictationItem).length + ")")
+      dictationWindow.visible = false
+      fakeShell.sessionLocked = false
+    }
+
+    // 3. ImagePicker.qml: opened & unsettled -> FrameAnimation runs unlocked, stops locked.
+    imagePickerItem.opened = true
+    imagePickerItem.layoutSettled = false
+    imagePickerItem.renderedFrames = 0
+    check(runningFrameAnimations(imagePickerItem).length === 1,
+      "ImagePicker.qml FrameAnimation runs when opened and unlocked (running=" + runningFrameAnimations(imagePickerItem).length + ")")
+    fakeShell.sessionLocked = true
+    check(runningFrameAnimations(imagePickerItem).length === 0,
+      "ImagePicker.qml FrameAnimation stops on sessionLocked (running=" + runningFrameAnimations(imagePickerItem).length + ")")
+    imagePickerItem.opened = false
+    fakeShell.sessionLocked = false
+
+    // 4. Bar.qml: real roomFader FrameAnimation guards (settled, lock clears drag, locked blocks start).
+    check(!!barItem && barItem.moduleSlots.length >= 2, "Bar.qml instantiated with real widget slots")
+    if (barItem && barItem.moduleSlots.length >= 2) {
+      // 4a. Already settled drag shares must not start roomFader.
+      barItem.clearBarDrag()
+      barItem.setBarDragRemoveArmed(true)
+      check(runningFrameAnimations(barItem).length === 0,
+        "Bar.qml roomFader does not start when dragRoomSettled() is already true (running=" + runningFrameAnimations(barItem).length + ")")
+      barItem.clearBarDrag()
+
+      // 4b. Unsettled drag starts roomFader while unlocked; locking clears drag and stops roomFader.
+      var slot = barItem.moduleSlots[0]
+      barItem.barDragSource = slot
+      barItem.barDragWindow = barItem.slotWindow(slot)
+      barItem.barDragShares = ({ "left:0": 1 })
+      barItem.setBarDragRemoveArmed(true)
+      check(runningFrameAnimations(barItem).length === 1,
+        "Bar.qml roomFader runs during active unsettled drag while unlocked (running=" + runningFrameAnimations(barItem).length + ")")
+      fakeShell.sessionLocked = true
+      check(barItem.barDragSource === null, "Bar.qml clears barDragSource on sessionLocked")
+      check(runningFrameAnimations(barItem).length === 0,
+        "Bar.qml roomFader stops on sessionLocked (running=" + runningFrameAnimations(barItem).length + ")")
+
+      // 4c. While locked, setBarDragRemoveArmed must not start roomFader even with unsettled shares.
+      barItem.barDragShares = ({ "left:0": 1 })
+      barItem.setBarDragRemoveArmed(true)
+      check(runningFrameAnimations(barItem).length === 0,
+        "Bar.qml roomFader does not start while sessionLocked (running=" + runningFrameAnimations(barItem).length + ")")
+      barItem.clearBarDrag()
+      fakeShell.sessionLocked = false
+    }
+
+    // 5. Bond.qml: reduceMotion stops FrameAnimation.
+    Style.reduceMotionOverride = true
+    bondItem.working = true
+    bondItem.animated = true
+    check(runningFrameAnimations(bondItem).length === 0,
+      "Bond.qml FrameAnimation stops under reduceMotion (running=" + runningFrameAnimations(bondItem).length + ")")
+    bondItem.working = false
+    Style.reduceMotionOverride = prevReduceMotion
   }
 
   Timer {
@@ -147,10 +307,12 @@ ShellRoot {
       var c = root.counts()
 
       if (phase === 0) {
-        // Wait for initial startup polls to finish for all 3 services.
+        // Wait for initial startup polls, real wallpaper decode, and bar slots.
         var ready = c.agents >= 1 && c.dropbox >= 1 && c.tailscale >= 1
           && !root.dropboxService.refreshing && !root.tailscaleService.refreshing
-        if (!ready && ticks < 50) return
+          && root.backgroundItem.ready
+          && root.barItem.moduleSlots.length >= 2
+        if (!ready && ticks < 80) return
         root.check(c.agents >= 1, "agents performed initial startup poll (count=" + c.agents + ")")
         root.check(c.dropbox >= 1, "dropbox performed initial startup poll (count=" + c.dropbox + ")")
         root.check(c.tailscale >= 1, "tailscale performed initial startup poll (count=" + c.tailscale + ")")
@@ -163,8 +325,15 @@ ShellRoot {
         root.check(unlockedDropboxTimers >= 1, "dropbox polling timer runs while unlocked")
         root.check(unlockedTailscaleTimers >= 1, "tailscale polling timer runs while unlocked")
 
-        // Transition to sessionLocked = true.
+        // Start in-flight dropbox pause and tailscale down right BEFORE locking
+        // so their exit handlers run AFTER sessionLocked becomes true.
+        root.dropboxService.pause()
+        root.tailscaleService.down()
+
+        // Transition to sessionLocked = true immediately while commands are in flight.
         fakeShell.sessionLocked = true
+        root.reloadLogs()
+        c = root.counts()
         root.agentsLockedBaseline = c.agents
         root.dropboxLockedBaseline = c.dropbox
         root.tailscaleLockedBaseline = c.tailscale
@@ -177,23 +346,8 @@ ShellRoot {
         root.check(lockedDropboxTimers === 0, "dropbox stops all polling timers while sessionLocked (running=" + lockedDropboxTimers + ")")
         root.check(lockedTailscaleTimers === 0, "tailscale stops all polling timers while sessionLocked (running=" + lockedTailscaleTimers + ")")
 
-        // Verify FrameAnimations are stopped when locked/idle/hidden/reduceMotion.
-        root.imagePickerItem.opened = true
-        root.imagePickerItem.layoutSettled = false
-        root.imagePickerItem.renderedFrames = 0
-        root.backgroundItem.suspended = true
-
-        var prevReduceMotion = Style.reduceMotionOverride
-        Style.reduceMotionOverride = true
-        root.bondItem.working = true
-        root.bondItem.animated = true
-
         var lockedFrameAnims = root.runningFrameAnimations(host).length
-        root.check(lockedFrameAnims === 0, "zero FrameAnimations run while locked/hidden/reduceMotion (running=" + lockedFrameAnims + ")")
-
-        root.imagePickerItem.opened = false
-        root.bondItem.working = false
-        Style.reduceMotionOverride = prevReduceMotion
+        root.check(lockedFrameAnims === 0, "zero FrameAnimations run while locked (running=" + lockedFrameAnims + ")")
 
         root.metrics = {
           unlockedActivePollingTimers: unlockedAgentsTimers + unlockedDropboxTimers + unlockedTailscaleTimers,
@@ -207,8 +361,19 @@ ShellRoot {
       }
 
       if (phase === 1) {
-        // Hold locked for 600ms and confirm zero new polls fire while locked.
-        if (ticks < 6) return
+        // Hold locked for 1500ms so both in-flight commands (250ms) exit while
+        // locked AND both delayedRefresh timers (600ms / 1000ms) would have
+        // fired if their exit handlers had restarted them.
+        if (ticks < 15) return
+        var actionsText = String(actionsLog.text() || "")
+        root.check(actionsText.indexOf("dropbox-cli stop done") !== -1,
+          "in-flight dropbox-cli stop ran and exited while locked")
+        root.check(actionsText.indexOf("tailscale down done") !== -1,
+          "in-flight tailscale down ran and exited while locked")
+        root.check(root.runningRefreshTimers(root.dropboxService).length === 0,
+          "dropbox started no refresh timers after controlProcess exited while locked (running=" + root.runningRefreshTimers(root.dropboxService).length + ")")
+        root.check(root.runningRefreshTimers(root.tailscaleService).length === 0,
+          "tailscale started no refresh timers after actionProcess exited while locked (running=" + root.runningRefreshTimers(root.tailscaleService).length + ")")
         root.check(c.agents === root.agentsLockedBaseline, "agents spawned no polls while locked (" + root.agentsLockedBaseline + " -> " + c.agents + ")")
         root.check(c.dropbox === root.dropboxLockedBaseline, "dropbox spawned no polls while locked (" + root.dropboxLockedBaseline + " -> " + c.dropbox + ")")
         root.check(c.tailscale === root.tailscaleLockedBaseline, "tailscale spawned no polls while locked (" + root.tailscaleLockedBaseline + " -> " + c.tailscale + ")")
@@ -232,6 +397,9 @@ ShellRoot {
         root.check(c.agents > root.agentsLockedBaseline, "agents triggers refresh on unlock (" + root.agentsLockedBaseline + " -> " + c.agents + ")")
         root.check(c.dropbox > root.dropboxLockedBaseline, "dropbox triggers refresh on unlock (" + root.dropboxLockedBaseline + " -> " + c.dropbox + ")")
         root.check(c.tailscale > root.tailscaleLockedBaseline, "tailscale triggers refresh on unlock (" + root.tailscaleLockedBaseline + " -> " + c.tailscale + ")")
+
+        // Exercise real FrameAnimations in Background, Dictation, ImagePicker, Bar, and Bond.
+        root.verifyRealFrameAnimations()
 
         // Verify idle unlocked state also has zero running FrameAnimations.
         var idleFrameAnims = root.runningFrameAnimations(host).length
@@ -268,12 +436,18 @@ ShellRoot {
     dictationItem = loadComponent("shell/plugins/dictation/Dictation.qml", {
       shell: fakeShell
     })
+    barItem = loadComponent("shell/plugins/bar/Bar.qml", {
+      barWidgetRegistry: barRegistry,
+      shell: fakeShell,
+      barConfig: fakeShell.config.bar
+    })
+    if (barItem) barItem.barConfig = Qt.binding(function() { return fakeShell.config.bar })
     bondItem = loadComponent("shell/plugins/panels/disklock/Bond.qml", {})
     introItem = loadComponent("shell/services/BackgroundIntro.qml", {
       startupPending: false
     })
 
-    if (!agentsMain || !dropboxService || !tailscaleService || !backgroundItem || !imagePickerItem || !dictationItem || !bondItem || !introItem) {
+    if (!agentsMain || !dropboxService || !tailscaleService || !backgroundItem || !imagePickerItem || !dictationItem || !barItem || !bondItem || !introItem) {
       finish()
       return
     }
