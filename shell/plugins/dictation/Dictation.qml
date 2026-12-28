@@ -1,8 +1,8 @@
 // Omarchy Dictation
 //
 // While dictate records, a band of fluted glass stands on the bottom border of
-// the active window. The voice lifts and widens it, and when recording stops it
-// flattens into one last glint as the text lands.
+// the active window. Every word lifts it in the middle and runs out to both sides,
+// and when recording stops it flattens into one last glint as the text lands.
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
@@ -120,27 +120,44 @@ Item {
       property real dark: Commons.Color.background.hslLightness < 0.5 ? 1 : 0
       property real flutes: width / 30
       property real t: 0
-      property real voice: 0
+      property vector4d near
+      property vector4d mid
+      property vector4d far
+      property vector4d edge
       property real swell: 0
       property real live: 0
       property real release: 0
       fragmentShader: "glass.frag.qsb"
 
       function reset() {
-        t = voice = swell = release = 0
+        t = swell = release = 0
+        past = Array(32).fill(0)
         live = Style.reduceMotion ? 1 : 0.72
       }
 
-      // Width trails height, and only the voice moves the glass without motion.
+      // The voice over the last half second, newest first. A word starts in the
+      // middle and runs out to both sides. Without motion all of it rises at once.
+      property var past: Array(32).fill(0)
+      property real tick: 0
+
+      function step(dt) {
+        if (!Style.reduceMotion) t += dt
+        live += (1 - live) * (1 - Math.exp(-dt * 14))
+        for (tick += dt * 60; tick >= 1; tick--) {
+          past.unshift(past[0] + (root.level - past[0]) * (root.level > past[0] ? 0.6 : 0.25))
+          past.pop()
+        }
+        swell += (past[0] - swell) * (1 - Math.exp(-dt * 12))
+        var at = i => Style.reduceMotion ? past[0] : past[2 * i] * (1 - tick) + past[Math.max(0, 2 * i - 1)] * tick
+        near = Qt.vector4d(at(0), at(1), at(2), at(3))
+        mid = Qt.vector4d(at(4), at(5), at(6), at(7))
+        far = Qt.vector4d(at(8), at(9), at(10), at(11))
+        edge = Qt.vector4d(at(12), at(13), at(14), at(15))
+      }
+
       FrameAnimation {
         running: window.visible
-        onTriggered: {
-          var dt = Math.min(0.05, frameTime)
-          if (!Style.reduceMotion) glass.t += dt
-          glass.voice += (root.level - glass.voice) * (1 - Math.exp(-dt * 20))
-          glass.swell += (glass.voice - glass.swell) * (1 - Math.exp(-dt * 12))
-          glass.live += (1 - glass.live) * (1 - Math.exp(-dt * 14))
-        }
+        onTriggered: glass.step(Math.min(0.05, frameTime))
       }
     }
   }
