@@ -91,15 +91,6 @@ if compgen -G "$icons_dir/*.png" >/dev/null; then
 fi
 pass "webapp install refuses a slashed name before fetching its icon"
 
-# A normal name still installs and removes.
-run_install "Example App" "https://example.com" hey >/dev/null
-[[ -f "$apps_dir/Example App.desktop" ]] ||
-  fail "webapp install writes the launcher for an ordinary name"
-run_remove "Example App" >/dev/null
-[[ -f "$apps_dir/Example App.desktop" ]] &&
-  fail "webapp remove deletes the launcher it installed"
-pass "webapp install and remove round-trip an ordinary name"
-
 # A parent directory's dot is not an icon extension.
 mkdir -p "$tmp_dir/home/.cache"
 icon="$tmp_dir/home/.cache/icon"
@@ -111,6 +102,15 @@ for name in localweb localtui; do
   cmp -s "$icon" "$icons_dir/$name.png" || fail "$name keeps the extensionless local icon"
 done
 pass "web app and TUI installs use the PNG fallback for extensionless files in .cache"
+
+# A normal name still installs and removes.
+run_install "Example App" "https://example.com" hey >/dev/null
+[[ -f "$apps_dir/Example App.desktop" ]] ||
+  fail "webapp install writes the launcher for an ordinary name"
+run_remove "Example App" >/dev/null
+[[ -f "$apps_dir/Example App.desktop" ]] &&
+  fail "webapp remove deletes the launcher it installed"
+pass "webapp install and remove round-trip an ordinary name"
 
 # Anything installed by an older version can still be nested. Removal has to
 # reach it, which a path rebuilt from the displayed name never could.
