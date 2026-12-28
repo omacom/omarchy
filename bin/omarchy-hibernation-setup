@@ -220,7 +220,7 @@ create_swapfile() (
   local mem_total_kb page_size physical_start attempt gap lock
   local lock_dir=/run/omarchy-hibernation-setup
   local staged="$SWAP_SUBVOLUME/.omarchy-swapfile-new"
-  local -a spacers=("$SWAP_SUBVOLUME"/.omarchy-align-spacer-{1..7})
+  local -a spacers=("$SWAP_SUBVOLUME"/.omarchy-align-spacer-{1,2})
 
   mem_total_kb="$(awk '/MemTotal/ {print $2}' /proc/meminfo)k"
   page_size=$(getconf PAGESIZE 2>/dev/null || echo 4096)
@@ -253,7 +253,14 @@ create_swapfile() (
 
     (( attempt < ${#spacers[@]} )) || break
     gap=$(( page_size - (physical_start % page_size) ))
-    sudo rm -f -- "$staged" && sudo fallocate -l "$gap" "${spacers[attempt]}" || return 1
+    sudo rm -f -- "$staged" || return 1
+    if (( attempt == 1 )); then
+      # Release the deleted extent and try a spacer in the swapfile's Btrfs
+      # allocation class (>8 MiB), keeping the same offset within a page.
+      sudo sync -f "$SWAP_SUBVOLUME" || return 1
+      (( gap += 8 * 1024 * 1024 ))
+    fi
+    sudo fallocate -l "$gap" "${spacers[attempt]}" || return 1
   done
 
   echo "Could not allocate a ${page_size}-byte page-aligned swapfile at $SWAP_FILE" >&2
