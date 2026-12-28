@@ -40,7 +40,7 @@ Item {
 
   readonly property int refreshIntervalSec: intSetting("refreshIntervalSec", 60, 10, 3600)
   readonly property bool busy: statusProcess.running || loginProcess.running || controlProcess.running
-  readonly property string helperPath: (omarchyPath || "") + "/shell/plugins/panels/dropbox/status.py"
+  readonly property string helperPath: (omarchyPath || "") + "/shell/plugins/panels/dropbox/status.sh"
 
   property string _statusOutput: ""
   property string _statusError: ""
@@ -68,12 +68,12 @@ Item {
       if (statusOnly !== true) _fullRefreshPending = true
       return
     }
-    if (helperPath === "/shell/plugins/panels/dropbox/status.py") return
+    if (helperPath === "/shell/plugins/panels/dropbox/status.sh") return
     if (statusOnly !== true) _fullRefreshPending = false
     _statusOutput = ""
     _statusError = ""
     refreshing = true
-    statusProcess.command = statusOnly === true ? ["python3", helperPath, "25", "--status-only"] : ["python3", helperPath, "25"]
+    statusProcess.command = statusOnly === true ? [helperPath, "25", "--status-only"] : [helperPath, "25"]
     statusProcess.running = true
   }
 
