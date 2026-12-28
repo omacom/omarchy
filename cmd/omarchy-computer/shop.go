@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -166,9 +167,14 @@ func country() string {
 	return "US"
 }
 
-func offersFile() (string, error) {
-	dir, err := home()
-	return filepath.Join(dir, "offers.json"), err
+// Two searches can return identical offers. Only the search the person approved may be spent.
+type searchResult struct {
+	ID     string
+	Offers []offer
+}
+
+func withOffers(do func(string) error) error {
+	return (&caller{}).turn(func(dir string) error { return do(filepath.Join(dir, "offers.json")) })
 }
 
 func secureAddress(said string) string {
@@ -236,10 +242,9 @@ func searchShops(query string, buying bool) (*result, error) {
 			break
 		}
 	}
-	path, err := offersFile()
-	if err == nil {
-		err = os.WriteFile(path, []byte(plain(offers)), 0o600)
-	}
+	err = withOffers(func(path string) error {
+		return os.WriteFile(path, encoded(searchResult{unique(), offers}), 0o600)
+	})
 	return &result{Offers: offers}, err
 }
 
@@ -327,18 +332,21 @@ var howMany = regexp.MustCompile(`(/\d+:)1([?/]|$)`)
 // buyOffer buys one through the person's Shop account, on their approval of the finished order. Where that takes anything
 // more than their approval, such as an address or signing in, it gives the address of its filled checkout instead.
 func buyOffer(number, quantity int, c *confirmation) (r *result, open string, err error) {
-	path, err := offersFile()
+	var kept []byte
+	err = withOffers(func(path string) error {
+		kept, _ = os.ReadFile(path)
+		return nil
+	})
 	if err != nil {
 		return nil, "", err
 	}
-	kept, _ := os.ReadFile(path)
-	var offers []offer
-	json.Unmarshal(kept, &offers)
-	at := slices.IndexFunc(offers, func(o offer) bool { return o.N == number })
-	if at < 0 {
+	var found searchResult
+	json.Unmarshal(kept, &found)
+	at := slices.IndexFunc(found.Offers, func(o offer) bool { return o.N == number })
+	if at < 0 || found.ID == "" {
 		return nil, "", notFound("There is no offer %d: search again", number)
 	}
-	o := offers[at]
+	o := found.Offers[at]
 	what := fmt.Sprintf("%d \u00d7 %s", quantity, o.Title)
 	reason := func(total string) string {
 		return cut(fmt.Sprintf("%s, from %s, for %s. The buyer asked their agent on their own computer to find this and buy it for them, and approves the final order themselves.",
@@ -417,8 +425,15 @@ func buyOffer(number, quantity int, c *confirmation) (r *result, open string, er
 	if err != nil {
 		return nil, "", err
 	}
-	if os.Remove(path) != nil { // it is paid for once, whatever Shop answers now and whoever else was approved to buy it
-		return nil, "", fail("Offer %d was ordered meanwhile, so it was not ordered again. Search again for another", number)
+	err = withOffers(func(path string) error {
+		current, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(current, kept) || os.Remove(path) != nil {
+			return declined("Offer %d was ordered or replaced meanwhile, so it was not ordered again. Search again for another", number)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, "", err
 	}
 	var done checkout
 	shopping(2*time.Minute, &done, now.instrument(), "checkout", "complete", asked.ID, "--shop", o.Domain, "--reviewer", "human", "--intent", reason(total), "--instrument", "-")
