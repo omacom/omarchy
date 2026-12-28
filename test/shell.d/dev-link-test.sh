@@ -303,6 +303,43 @@ if grep -F "mise ERROR" "$test_tmp/module-go.err" >/dev/null; then
 fi
 pass "dev link rebuilds when Go works in the module directory"
 
+# omarchy-update-dev rebuilds optional Rust cores after fast-forwarding and drops stale cores on Cargo failure.
+mkdir -p "$test_tmp/other-checkout/cmd/omarchy-cli"
+touch "$test_tmp/other-checkout/cmd/omarchy-cli/Cargo.toml"
+git -C "$test_tmp/other-checkout" add -A
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q -m "add rust core"
+git -C "$test_tmp/other-checkout" push -q
+
+mkdir -p "$git_work/cmd/omarchy-cli/build"
+printf '#!/bin/bash\necho stale-build-core\n' >"$git_work/cmd/omarchy-cli/build/omarchy-cli-core"
+chmod +x "$git_work/cmd/omarchy-cli/build/omarchy-cli-core"
+printf '#!/bin/bash\nif [[ $1 == "build" && " $* " == *" --release "* && " $* " == *" --locked "* && $PWD == */cmd/omarchy-cli ]]; then mkdir -p target/release; printf "#!/bin/bash\\necho rust-update-ok\\n" >target/release/omarchy-cli-core; chmod +x target/release/omarchy-cli-core; else exit 1; fi\n' >"$stub_bin/cargo"
+chmod +x "$stub_bin/cargo"
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>&1
+[[ -x $git_work/bin/omarchy-cli-core && $("$git_work/bin/omarchy-cli-core") == "rust-update-ok" ]] ||
+  fail "omarchy-update-dev rebuilds Rust cores after fast-forward"
+[[ ! -e $git_work/cmd/omarchy-cli/build/omarchy-cli-core ]] ||
+  fail "omarchy-update-dev clears stale cmd/*/build core after installing rebuilt Rust core"
+pass "omarchy-update-dev rebuilds Rust cores after fast-forward"
+
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>&1
+[[ -x $git_work/bin/omarchy-cli-core ]] || fail "omarchy-update-dev keeps a Rust core the pull didn't change"
+pass "omarchy-update-dev keeps a Rust core the pull didn't change"
+
+mkdir -p "$git_work/cmd/omarchy-cli/build" "$git_work/cmd/omarchy-cli/target/release"
+printf '#!/bin/bash\necho stale\n' >"$git_work/cmd/omarchy-cli/build/omarchy-cli-core"
+printf '#!/bin/bash\necho stale\n' >"$git_work/cmd/omarchy-cli/target/release/omarchy-cli-core"
+chmod +x "$git_work/cmd/omarchy-cli/build/omarchy-cli-core" "$git_work/cmd/omarchy-cli/target/release/omarchy-cli-core"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m "bump rust core"
+git -C "$test_tmp/other-checkout" push -q
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-rust-fail.err"
+[[ ! -e $git_work/bin/omarchy-cli-core && ! -e $git_work/cmd/omarchy-cli/build/omarchy-cli-core && ! -e $git_work/cmd/omarchy-cli/target/release/omarchy-cli-core ]] ||
+  fail "omarchy-update-dev drops stale Rust cores on Cargo failure"
+grep -F "falling back to Bash" "$test_tmp/update-rust-fail.err" >/dev/null ||
+  fail "omarchy-update-dev warns about Bash fallback when Rust core rebuild fails" "$(cat "$test_tmp/update-rust-fail.err")"
+pass "omarchy-update-dev drops stale Rust cores and falls back to Bash on Cargo failure"
+
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
 
