@@ -195,6 +195,7 @@ for step in omarchy-migrate omarchy-restart-shell omarchy-hook omarchy-update-au
     fail "a blocked package upgrade still runs $step"
   fi
 done
+grep -q '^omarchy-update-analyze-logs ' "$test_tmp/steps" || fail "a failed package upgrade skips the check for initramfs failures"
 pass "a blocked package upgrade stops the update before it migrates"
 
 if FAILING_STEP=omarchy-hook run_update -y; then

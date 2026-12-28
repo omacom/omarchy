@@ -19,66 +19,225 @@ update_output() {
 # machine, since pacman prints the description before the hook checks for a Mac,
 # but it only builds an initramfs on one.
 limine_skipped=0
+apple_silicon=0
 if omarchy-hw-aarch64-apple; then
+  apple_silicon=1
   initcpio_hook="Updating linux initcpios"
   # limine-apple-gate consumes the second hook without building until activation.
   [[ -e ${OMARCHY_LIMINE_GATE:-/var/lib/omarchy/limine.enabled} && -f ${OMARCHY_LIMINE_DEFAULT:-/etc/default/limine} ]] || limine_skipped=1
 else
   initcpio_hook="Updating linux initcpios..."
 fi
+boot_images_hook="Updating Omarchy boot images..."
+modules_dir="${OMARCHY_BOOT_MODULES:-/usr/lib/modules}"
 
-# Check for initramfs generation failure across every hook invocation and preset
-# so one successful build cannot hide a failed kernel or preset build.
+# Check for initramfs/boot-image generation failure across every hook invocation
+# and kernel/preset target so one successful build cannot hide a failed one.
 initramfs_state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/initramfs-warning"
-initramfs_result=$(
-  update_output | awk -v hook_str="$initcpio_hook" -v limine_skipped="$limine_skipped" '
-    function close_hook() {
+mapfile -t scan_lines < <(
+  update_output | awk \
+    -v hook_str="$initcpio_hook" \
+    -v boot_hook_str="$boot_images_hook" \
+    -v limine_skipped="$limine_skipped" \
+    -v modules_dir="$modules_dir" '
+    function kver_to_target(kver,    path, pkg) {
+      path = modules_dir "/" kver "/pkgbase"
+      if ((getline pkg < path) > 0) {
+        close(path)
+        gsub(/[[:space:]]+$/, "", pkg)
+        if (pkg != "") return pkg
+      }
+      close(path)
+      return kver
+    }
+    function close_hook(    t) {
       if (!in_hook) return
       in_hook = 0
-      if (skipped && presets == 0 && successes == 0) return
-      if (successes == 0 || successes < presets) failed = 1
+      if (skipped && builds == 0 && successes == 0 && !hook_failed) return
+      if (successes == 0 || successes < builds) {
+        hook_failed = 1
+        for (t in h_builds) {
+          if (h_ok[t] < h_builds[t]) h_fail[t] = 1
+        }
+        if (builds == 0) hook_unscoped_fail = 1
+      }
+      if (hook_failed) {
+        failed = 1
+        any_named_fail = 0
+        for (t in h_fail) {
+          failed_targets[t] = 1
+          any_named_fail = 1
+        }
+        if (hook_unscoped_fail || !any_named_fail) failed_targets["*"] = 1
+      }
+      if (!hook_unscoped_fail) {
+        for (t in h_builds) {
+          if (h_ok[t] >= h_builds[t] && !(t in h_fail)) succeeded_targets[t] = 1
+        }
+      }
     }
     {
       gsub(/\r/, "")
       gsub(/\033\[[0-9;?]*[ -\/]*[@-~]/, "")
-      if (index($0, hook_str) > 0) {
+      if (index($0, hook_str) > 0 || index($0, boot_hook_str) > 0) {
         close_hook()
-        skipped = limine_skipped && apple_hook && index($0, "Updating linux initcpios...")
+        is_boot_images = index($0, boot_hook_str) > 0
+        skipped = !is_boot_images && limine_skipped && apple_hook && index($0, "Updating linux initcpios...")
         apple_hook = index($0, "Updating linux initcpios under /boot (Apple Silicon)")
         hooks++
         in_hook = 1
-        presets = 0
+        builds = 0
         successes = 0
+        hook_failed = 0
+        hook_unscoped_fail = 0
+        cur_target = ""
+        delete h_builds
+        delete h_ok
+        delete h_fail
         next
       }
       if (!in_hook) next
-      if ($0 ~ /^(\([0-9]+\/[0-9]+\)|:: )/) {
+      if ($0 ~ /^(\([[:space:]]*[0-9]+\/[[:space:]]*[0-9]+\)|:: )/) {
         close_hook()
         next
       }
       if ($0 ~ /Building image from preset:/) {
-        presets++
-      } else if ($0 ~ /Initcpio image generation successful/) {
+        builds++
+        cur_target = ""
+        line = $0
+        sub(/^.*Building image from preset:[[:space:]]*/, "", line)
+        sub(/:.*$/, "", line)
+        sub(/^.*\//, "", line)
+        sub(/\.preset$/, "", line)
+        gsub(/[[:space:]]+$/, "", line)
+        if (line != "") {
+          cur_target = line
+          h_builds[cur_target]++
+        }
+      } else if ($0 ~ /Starting build:/) {
+        builds++
+        cur_target = ""
+        line = $0
+        sub(/^.*Starting build:[[:space:]]*'\''?/, "", line)
+        sub(/'\''.*$/, "", line)
+        gsub(/[[:space:]]+$/, "", line)
+        if (line != "") {
+          cur_target = kver_to_target(line)
+          h_builds[cur_target]++
+        }
+      } else if ($0 ~ /Using the pre-built initramfs .* for kernel /) {
+        builds++
         successes++
+        line = $0
+        sub(/^.*for kernel[[:space:]]+/, "", line)
+        sub(/[[:space:]].*$/, "", line)
+        cur_target = line
+        if (cur_target != "") {
+          h_builds[cur_target]++
+          h_ok[cur_target]++
+        }
+      } else if ($0 ~ /(Initcpio image generation successful|Image generation successful)/) {
+        successes++
+        if (cur_target != "") h_ok[cur_target]++
+      } else if ($0 ~ /mkinitcpio failed for kernel /) {
+        hook_failed = 1
+        line = $0
+        sub(/^.*mkinitcpio failed for kernel[[:space:]]+/, "", line)
+        sub(/[[:space:]].*$/, "", line)
+        if (line != "") h_fail[line] = 1
+        else hook_unscoped_fail = 1
+      } else if ($0 ~ /(error: command failed to execute correctly|Boot hook .* failed)/) {
+        hook_failed = 1
+        hook_unscoped_fail = 1
       } else if ($0 ~ /(Image generation FAILED|ERROR:.*mkinitcpio|==> ERROR:)/) {
-        failed = 1
+        hook_failed = 1
+        if (cur_target != "") h_fail[cur_target] = 1
+        else hook_unscoped_fail = 1
       }
     }
     END {
       close_hook()
-      if (hooks == 0) print "none"
-      else if (failed) print "failed"
-      else print "ok"
+      if (hooks == 0) {
+        print "none"
+      } else if (failed) {
+        print "failed"
+      } else {
+        print "ok"
+      }
+      flist = ""
+      for (t in failed_targets) flist = (flist == "" ? t : flist " " t)
+      print flist
+      slist = ""
+      for (t in succeeded_targets) {
+        if (!(t in failed_targets)) slist = (slist == "" ? t : slist " " t)
+      }
+      print slist
     }
   '
 )
 
+initramfs_result="${scan_lines[0]:-none}"
+read -r -a failed_targets <<<"${scan_lines[1]:-}"
+read -r -a succeeded_targets <<<"${scan_lines[2]:-}"
+
+declare -A unresolved_targets=()
+if [[ -f $initramfs_state && ! -L $initramfs_state ]]; then
+  has_named=0
+  while IFS= read -r target; do
+    [[ -n $target ]] || continue
+    unresolved_targets["$target"]=1
+    has_named=1
+  done <"$initramfs_state"
+  (( has_named )) || unresolved_targets["*"]=1
+fi
+
+declare -A succeeded_map=()
+for target in "${succeeded_targets[@]}"; do
+  [[ -n $target ]] || continue
+  succeeded_map["$target"]=1
+  unset 'unresolved_targets[$target]'
+done
+
 if [[ $initramfs_result == "ok" ]]; then
-  # Clear any earlier failed build remembered across terminal/GUI runs and logouts.
-  rm -f "$initramfs_state" 2>/dev/null || true
+  if [[ -n ${unresolved_targets["*"]:-} ]]; then
+    clear_unscoped=1
+    if [[ -n ${OMARCHY_BOOT_MODULES:-} || -z ${OMARCHY_UPDATE_LOG_PATH:-} ]]; then
+      installed_count=0
+      for pkgbase_file in "$modules_dir"/*/pkgbase; do
+        [[ -f $pkgbase_file ]] || continue
+        pkg=$(<"$pkgbase_file")
+        pkg=${pkg%%[[:space:]]*}
+        [[ -n $pkg ]] || continue
+        installed_count=$((installed_count + 1))
+        if [[ -z ${succeeded_map["$pkg"]:-} ]]; then
+          clear_unscoped=0
+        fi
+      done
+      if (( installed_count > 1 && ${#succeeded_map[@]} == 0 )); then
+        clear_unscoped=0
+      fi
+    fi
+    if (( clear_unscoped )); then
+      unset 'unresolved_targets[*]'
+    fi
+  fi
+
+  if (( ${#unresolved_targets[@]} == 0 )); then
+    rm -f "$initramfs_state" 2>/dev/null || true
+  elif [[ ! -L $initramfs_state ]]; then
+    mkdir -p -m 700 "${initramfs_state%/*}" 2>/dev/null || true
+    printf '%s\n' "${!unresolved_targets[@]}" | sort >"$initramfs_state" 2>/dev/null || true
+  fi
 elif [[ $initramfs_result == "failed" ]]; then
+  for target in "${failed_targets[@]}"; do
+    [[ -n $target ]] || continue
+    unresolved_targets["$target"]=1
+  done
+  (( ${#unresolved_targets[@]} > 0 )) || unresolved_targets["*"]=1
   mkdir -p -m 700 "${initramfs_state%/*}" 2>/dev/null || true
-  [[ -L $initramfs_state ]] || : >"$initramfs_state" 2>/dev/null || true
+  if [[ ! -L $initramfs_state ]]; then
+    printf '%s\n' "${!unresolved_targets[@]}" | sort >"$initramfs_state" 2>/dev/null || true
+  fi
   [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "warn=initramfs" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
   echo -e '\e[31mError: Initramfs generation may have failed. Review logs before restart.\e[0m'
   echo

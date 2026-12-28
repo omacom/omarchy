@@ -255,6 +255,9 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # them, so everything below waits on this finishing. An upgrade that stopped
   # takes the update with it rather than migrating against what is still on disk.
   set_update_stage "packages"
+  # Scan on early exit too if a package transaction, reauthorization, migration,
+  # or hook fails after initramfs hooks have already run.
+  pending_log_start=$update_log_start
   ensure_update_authorization
   omarchy-update-system-pkgs
   ensure_update_authorization
@@ -269,9 +272,6 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   omarchy-migrate
   ensure_update_authorization
   omarchy-update-orphan-pkgs -y
-
-  # Keep the scan on early exit too, even if a service restart or post-update hook fails.
-  pending_log_start=$update_log_start
 
   # The dev checkout was fast-forwarded and the full upgrade went through, so
   # there is no Omarchy update left to show. Rechecking would download every
