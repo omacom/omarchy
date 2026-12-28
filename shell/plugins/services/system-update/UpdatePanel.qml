@@ -100,7 +100,9 @@ Item {
   // The same without a run or a full disk in the way, for the summary line.
   readonly property string pendingMode: UpdateModel.derivePendingMode(effectiveInspect, inspecting && !isDemo)
   // An update running in a terminal has only its log to show.
-  readonly property bool consoleShown: activeView === "console" || isExternalCli
+  readonly property bool recoveredWarning: screenMode === "unsafe" && activeRun.canAttach === false
+  readonly property bool hasConsole: !recoveredWarning || !!activeRun.transcriptPath
+  readonly property bool consoleShown: (hasConsole && activeView === "console") || isExternalCli
 
   readonly property color fg: Commons.Color.popups.text
   readonly property color dim: Qt.darker(fg, 1.4)
@@ -211,13 +213,15 @@ Item {
       return list
     }
     if (screenMode === "unsafe") {
-      return [
-        { id: "console", label: Commons.I18n.t("update.actionViewConsole"), primary: true },
-        { id: "retry", label: Commons.I18n.t("update.actionRetry"), primary: false },
-        { id: "terminal", label: Commons.I18n.t("update.actionOpenTerminal"), primary: false },
-        { id: "done", label: Commons.I18n.t("update.actionDismiss"), primary: false },
-        { id: "close", label: Commons.I18n.t("update.actionClose"), primary: false }
-      ]
+      var actions = []
+      if (hasConsole)
+        actions.push({ id: "console", label: Commons.I18n.t("update.actionViewConsole"), primary: true })
+      actions.push({ id: "retry", label: Commons.I18n.t("update.actionRetry"), primary: false })
+      if (!recoveredWarning)
+        actions.push({ id: "terminal", label: Commons.I18n.t("update.actionOpenTerminal"), primary: false })
+      actions.push({ id: "done", label: Commons.I18n.t("update.actionDismiss"), primary: false })
+      actions.push({ id: "close", label: Commons.I18n.t("update.actionClose"), primary: !hasConsole })
+      return actions
     }
     if (screenMode === "failed") {
       return [
@@ -260,6 +264,7 @@ Item {
     if (screenMode === "attention" && !isAttached) return Commons.I18n.t("update.hintAttention")
     if (isRunning) return Commons.I18n.t("update.hintRunning")
     if (screenMode === "reboot") return Commons.I18n.t("update.hintReboot")
+    if (recoveredWarning) return hasConsole ? Commons.I18n.t("update.hintChecking") : ""
     if (screenMode === "unsafe") return Commons.I18n.t("update.hintUnsafe")
     if (screenMode === "failed") return Commons.I18n.t("update.hintFailed")
     return Commons.I18n.t("update.hintDone")
@@ -413,7 +418,7 @@ Item {
   }
 
   function toggleView() {
-    if (isExternalCli) return
+    if (isExternalCli || !hasConsole) return
     setView(activeView === "console" ? "progress" : "console")
   }
 
@@ -478,6 +483,7 @@ Item {
   }
 
   function openInTerminal() {
+    if (recoveredWarning) return
     if (isDemo) {
       ctrlCWhisper = Commons.I18n.t("update.attachedNotice")
       whisperTimer.restart()
@@ -1018,7 +1024,7 @@ Item {
 
                 BorderSurface {
                   id: switchBox
-                  visible: !root.isExternalCli
+                  visible: !root.isExternalCli && root.hasConsole
                   anchors.verticalCenter: parent.verticalCenter
                   implicitWidth: switchRow.implicitWidth + Style.space(4)
                   implicitHeight: switchRow.implicitHeight + Style.space(4)
@@ -1287,6 +1293,9 @@ Item {
                   strong: unsafe || asking
                   message: {
                     if (unsafe) {
+                      if (!root.hasConsole) {
+                        return root.activeRun.bootUnverified ? Commons.I18n.t("update.bootPending") : Commons.I18n.t("update.initramfsPending")
+                      }
                       return root.activeRun && root.activeRun.bootUnverified === true
                         ? "\u2717  " + Commons.I18n.t("update.bootUnverifiedBody")
                         : "!  " + Commons.I18n.t("update.initramfsWarningBody")
