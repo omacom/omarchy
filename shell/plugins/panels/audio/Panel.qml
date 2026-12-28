@@ -1446,6 +1446,8 @@ Panel {
         // Notches at 50%, 100% and 150%, so full volume has a place on the track.
         tickCount: 4
         value: streamRow.streamVolume
+        // Cancel the grab if this stream disappears and PipeWire reuses its id.
+        enabled: !!streamRow.node
         opacity: streamRow.streamMuted ? 0.5 : 1.0
 
         onMoved: function(v) {
