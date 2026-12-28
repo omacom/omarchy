@@ -1,6 +1,6 @@
 # Hardware-Authentifizierung
 
-Du musst dein Passwort nicht jedes Mal eintippen. Omarchy kann dich mit dem Fingerabdrucksensor deines Laptops oder einem FIDO2-Sicherheitsschlüssel authentifizieren. Beides richtest du über das Omarchy-Menü ein (`Super + Space`).
+Du musst nicht jedes Mal dein Passwort eintippen. Omarchy kann dich mit dem Fingerabdrucksensor deines Laptops oder einem FIDO2-Sicherheitsschlüssel authentifizieren. Beides richtest du über das Omarchy-Menü (`Super + Space`) ein.
 
 | | Fingerabdruck | FIDO2-Schlüssel |
 | --- | --- | --- |
@@ -8,22 +8,22 @@ Du musst dein Passwort nicht jedes Mal eintippen. Omarchy kann dich mit dem Fing
 | `sudo` im Terminal | Ja | Ja |
 | System-Autorisierungsabfragen | Ja | Ja |
 
-### Fingerabdruck-Authentifizierung
+### Authentifizierung per Fingerabdruck
 
-Öffne im Omarchy-Menü _Setup > Security > Fingerprint_. Daraufhin erscheint ein Fingerabdruck in Vollbild, der sich füllt, während du den Sensor berührst. Im Hintergrund installiert Omarchy das Fingerabdruck-Paket, erfasst deinen Abdruck und verifiziert ihn.
+Führe im Omarchy-Menü _Einrichtung > Sicherheit > Fingerabdruck_ aus. Das öffnet einen Fingerabdruck in Vollbild, der sich füllt, während du den Sensor berührst. Dahinter installiert Omarchy das Fingerabdruck-Paket, erfasst deinen Abdruck und verifiziert ihn.
 
-Ab dann kannst du deinen Fingerabdruck verwenden, um vom Sperrbildschirm zu entsperren (den du mit `Super + Ctrl + L` auslösen kannst), sudo auszuführen und Systemabfragen zu autorisieren.
+Ab dann kannst du deinen Fingerabdruck verwenden, um vom Sperrbildschirm zu entsperren (den du mit `Super + Ctrl + L` auslösen kannst), in den sudo-Modus zu wechseln und Systemabfragen zu autorisieren.
 
 Ein paar Dinge, die du wissen solltest:
 
-- Sobald der Sperrbildschirm das Display ausgeschaltet hat, ruht der Sensor, um Strom zu sparen. Wecke den Bildschirm also mit einer beliebigen Taste oder dem Touchpad auf, bevor du ihn berührst.
+- Sobald der Sperrbildschirm das Display ausgeschaltet hat, ruht der Sensor, um Strom zu sparen, also wecke den Bildschirm mit einer beliebigen Taste oder dem Touchpad, bevor du ihn berührst.
 - Wenn der Deckel deines Laptops geschlossen ist, wird die Fingerabdruck-Abfrage automatisch übersprungen, sodass du direkt zur Passwortabfrage gelangst, statt auf einen Sensor zu warten, den du nicht erreichen kannst.
-- Wenn du stattdessen an einer externen Tastatur ohne Sensor arbeiten musst, drücke `Ctrl + C`, wenn `sudo` nach deinem Fingerabdruck fragt.
+- Wenn du sonst an einer externen Tastatur ohne Sensor arbeiten musst, drücke `Ctrl + C`, wenn `sudo` nach deinem Fingerabdruck fragt.
 
-Entferne die Fingerabdruck-Authentifizierung mit _Remove > Security > Fingerprint_.
+Entferne die Authentifizierung per Fingerabdruck mit _Entfernen > Sicherheit > Fingerabdruck_.
 
-### FIDO2-Authentifizierung
+### Authentifizierung per FIDO2
 
-Wenn du ein FIDO2-Gerät verwendest, richte es mit _Setup > Security > Fido2_ ein. Das deckt `sudo` und System-Autorisierungsabfragen ab, aber nicht das Entsperren deines Computers.
+Wenn du ein FIDO2-Gerät verwendest, richte es mit _Einrichtung > Sicherheit > Sicherheitsschlüssel_ ein. Es deckt `sudo` und System-Autorisierungsabfragen ab, aber nicht das Entsperren deines Computers.
 
-Entferne es mit _Remove > Security > Fido2_.
+Entferne es mit _Entfernen > Sicherheit > Sicherheitsschlüssel_.

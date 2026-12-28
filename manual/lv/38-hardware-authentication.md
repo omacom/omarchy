@@ -1,6 +1,6 @@
 # Aparatūras autentifikācija
 
-Tev parole nav jāievada katru reizi. Omarchy var tevi autentificēt ar klēpjdatora pirksta nospieduma sensoru vai FIDO2 drošības atslēgu. Abus iestata no Omarchy izvēlnes (`Super + Space`).
+Tev nav katru reizi jāievada parole. Omarchy var tevi autentificēt ar klēpjdatora pirksta nospieduma sensoru vai FIDO2 drošības atslēgu. Abus iestata no Omarchy izvēlnes (`Super + Space`).
 
 | | Pirksta nospiedums | FIDO2 atslēga |
 | --- | --- | --- |
@@ -10,20 +10,20 @@ Tev parole nav jāievada katru reizi. Omarchy var tevi autentificēt ar klēpjda
 
 ### Autentifikācija ar pirksta nospiedumu
 
-Omarchy izvēlnē palaid _Iestatīšana > Drošība > Pirksta nospiedums_. Tiks atvērts pilnekrāna pirksta nospiedums, kas aizpildās, tev pieskaroties sensoram. Fonā Omarchy instalē pirksta nospieduma pakotni, nolasa tavu nospiedumu un to pārbauda.
+Palaid _Iestatīšana > Drošība > Pirksta nospiedums_ Omarchy izvēlnē. Tas atver pilnekrāna pirksta nospiedumu, kas aizpildās, tev pieskaroties sensoram. Fonā Omarchy instalē pirksta nospieduma pakotni, reģistrē tavu nospiedumu un to pārbauda.
 
-No tā brīža ar pirksta nospiedumu vari atbloķēt bloķēšanas ekrānu (ko vari izsaukt ar `Super + Ctrl + L`), ieslēgt sudo režīmu un autorizēt sistēmas uzvednes.
+No tā brīža vari izmantot pirksta nospiedumu, lai atbloķētu no bloķēšanas ekrāna (ko vari izsaukt ar `Super + Ctrl + L`), izmantotu sudo un apstiprinātu sistēmas uzvednes.
 
 Dažas lietas, kas jāzina:
 
 - Kad bloķēšanas ekrāns ir izslēdzis displeju, sensors atpūšas, lai taupītu enerģiju, tāpēc pirms pieskaršanās tam pamodini ekrānu ar jebkuru taustiņu vai skārienpaliktni.
 - Kad klēpjdatora vāks ir aizvērts, pirksta nospieduma uzvedne tiek automātiski izlaista, tāpēc tu uzreiz nonāc pie paroles uzvednes, nevis gaidi sensoru, kuram nevari piekļūt.
-- Ja tev citādi jāstrādā ar ārēju tastatūru, kurai nav sensora, nospied `Ctrl + C`, kad `sudo` prasa tavu pirksta nospiedumu.
+- Ja citādi tev jāstrādā ar ārēju tastatūru, kurai nav sensora, spied `Ctrl + C`, kad `sudo` prasa tavu pirksta nospiedumu.
 
-Noņem autentifikāciju ar pirksta nospiedumu ar _Noņemšana > Drošība > Pirksta nospiedums_.
+Autentifikāciju ar pirksta nospiedumu noņem ar _Noņemt > Drošība > Pirksta nospiedums_.
 
 ### FIDO2 autentifikācija
 
-Ja lieto FIDO2 ierīci, iestati to ar _Iestatīšana > Drošība > Fido2_. Tā darbojas `sudo` un sistēmas autorizācijas uzvednēm, bet ne datora atbloķēšanai.
+Ja izmanto FIDO2 ierīci, iestati to ar _Iestatīšana > Drošība > Drošības atslēga_. Tā attiecas uz `sudo` un sistēmas autorizācijas uzvednēm, bet ne datora atbloķēšanu.
 
-Noņem to ar _Noņemšana > Drošība > Fido2_.
+Noņem to ar _Noņemt > Drošība > Drošības atslēga_.

@@ -1,10 +1,10 @@
 # omarchy 指令
 
-Omarchy 通常透過熱鍵和 Omarchy 選單（`Super + Space`）來控制。但它們所做的一切，也都是你可以在終端機中輸入的指令：`omarchy`，也就是 Omarchy 的 CLI（command-line interface）。這在撰寫腳本、使用你自己的熱鍵，以及讓 AI agent 協助你進行客製化或設定時，特別好用。
+Omarchy 通常是透過快捷鍵和 Omarchy 選單 (`Super + Space`) 來控制。但它們所做的一切，其實也都是你可以在終端機中輸入的指令：`omarchy`，也就是 Omarchy 的 CLI (command-line interface)。這在撰寫腳本、設定你自己的快捷鍵，以及讓 AI agent 協助你進行客製化或設定時，特別有幫助。
 
-在終端機中執行 `omarchy`，就可以看到所有可用的內容。
+你可以透過在終端機中執行 `omarchy`，來查看所有可用的功能。
 
-它看起來大致像這樣：
+看起來大概會像這樣：
 
 ```
 ~ ❯ omarchy
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-而你可以深入查看每個群組：
+而且你可以針對每個群組深入查看：
 
 ```
 ~ ❯ omarchy capture
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-實際的輸出還會列出每個指令所接受的選項。
+實際輸出還會列出每個指令可接受的選項。
 
-每個指令也都接受 `--help`，無論你是詢問整個群組（`omarchy capture --help`）還是單一指令（`omarchy capture screenshot --help`）。
+每個指令也都支援 `--help`，不論你查詢的是整個群組 (`omarchy capture --help`) 還是單一指令 (`omarchy capture screenshot --help`)。
 
 ### 從終端機開啟選單
 
-Omarchy 選單同樣可以透過腳本控制，這對設定你自己的熱鍵來說很方便。`omarchy menu` 會從根目錄開啟選單，而且你只要指定名稱，就能直接跳到樹狀結構中的任何位置：`omarchy menu summon appearance.theme` 會直接前往主題選擇器，`omarchy menu toggle system` 會開啟系統選單，若選單已開啟則會將其關閉，而 `omarchy menu close` 則會將選單收起來。
+Omarchy 選單同樣可以透過指令碼來控制，這對於設定你自己的快捷鍵非常方便。`omarchy menu` 會從根目錄開啟選單，而你只要指定名稱，就可以直接跳到選單樹中的任一位置：`omarchy menu summon theme` 會直接進入主題選擇器，`omarchy menu toggle system` 會開啟系統選單，若已開啟則會將它關閉，而 `omarchy menu close` 則會將它收起。
 
 ### 診斷
 
-執行 `omarchy debug --no-sudo --print` 即可印出診斷資訊並寫入 `/tmp/omarchy-debug.log`，且不會出現 sudo 提示。如需更多資訊，請參閱[疑難排解](50-troubleshooting.md)。
+執行 `omarchy debug --no-sudo --print` 即可列印診斷資訊，並寫入 `/tmp/omarchy-debug.log`，且不會跳出 sudo 提示。詳情請參閱 [故障排除](50-troubleshooting.md)。

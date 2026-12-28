@@ -1,47 +1,47 @@
 # සංවර්ධන මෙවලම්
 
-Omarchy සාදා ඇත්තේ ක්‍රමලේඛනය සඳහා ය. දැනටමත් ස්ථාපනය කර ඇති හෝ Omarchy මෙනුවෙන් එක තේරීමකින් ලබාගත හැකි සංස්කාරක, භාෂා පරිසර, Docker සහ Git මෙවලම් මෙම පරිච්ඡේදයෙන් ආවරණය කෙරේ.
+Omarchy නිර්මාණය කර ඇත්තේ ක්‍රමලේඛනය සඳහා ය. මෙම පරිච්ඡේදය, දැනටමත් ස්ථාපනය කර ඇති හෝ Omarchy මෙනුවෙන් එක් තේරීමකින් ලබාගත හැකි සංස්කාරක, භාෂා පරිසරයන්, Docker, සහ Git මෙවලම් ආවරණය කරයි.
 
 ## විකල්ප සංස්කාරක
 
-නව ස්ථාපනයන්හි පෙරනිමි සංස්කාරකය ලෙස [Plain](20-guis.md#plain) සහිතව Omarchy එන අතර [Neovim](30-neovim.md) ද පෙර-ස්ථාපනය කර ඇත, නමුත් ඔබට තරමක් වඩා ප්‍රධාන ධාරාවේ සහ හුරුපුරුදු දෙයක් අවශ්‍ය නම්, Omarchy මෙනුව (`Super + Space`) විවෘත කර _Install > Editor_ යටතේ ඇති විකල්ප බලන්න: VSCode, Grok Build (කලින් Cursor), Zed, Sublime Text, Helix, Vim සහ Emacs.
+නව ස්ථාපනයන්හි පෙරනිමි සංස්කාරකය ලෙස [Plain](20-guis.md#plain) සමඟින් සහ [Neovim](30-neovim.md) කලින් ස්ථාපනය කරමින් Omarchy එන නමුත්, ඔබට තරමක් වඩා ප්‍රධාන ධාරාවේ සහ හුරුපුරුදු යමක් අවශ්‍ය නම්, Omarchy මෙනුව (`Super + Space`) විවෘත කර _Install > Editor_ යටතේ ඇති විකල්ප බලන්න: VSCode, Grok Build (කලින් Cursor), Zed, Sublime Text, Helix, Vim, සහ Emacs.
 
-ඔබ සොයන දේ ඔබට හමු නොවන්නේ නම්, ඒ සඳහා Arch පැකේජයක් තිබේදැයි බැලීමට _Install > Package_ පරීක්ෂා කරන්න, එසේ නොමැති නම්, ප්‍රජාව විසින් සාදන ලද පැකේජවල Arch User Repository එක වන AUR එක පරීක්ෂා කිරීමට _Install > AUR_ උත්සාහ කරන්න. [වෙනත් පැකේජ](17-other-packages.md) බලන්න.
+ඔබ සොයන දේ ඔබට හමු නොවන්නේ නම්, ඒ සඳහා Arch පැකේජයක් ඇත්දැයි බැලීමට _Install > Package_ පරීක්ෂා කරන්න, නැතිනම්, ප්‍රජාව විසින් සාදන ලද පැකේජවල Arch User Repository එක වන AUR පරීක්ෂා කිරීමට _Install > AUR_ උත්සාහ කරන්න. [අනෙකුත් පැකේජ](17-other-packages.md) බලන්න.
 
-මුල් `vi` සංස්කාරකය ද පෙට්ටියෙන් එළියට ගත් වහාම ලබාගත හැකිය. ටර්මිනලය තුළ ගොනුවක් සංස්කරණය කිරීමට `vi filename` ධාවනය කරන්න.
+මුල් `vi` සංස්කාරකය ද පෙට්ටියෙන් පිටතටම තිබේ. ටර්මිනලය තුළ ගොනුවක් සංස්කරණය කිරීමට `vi filename` ධාවනය කරන්න.
 
-`VSCode`, `Grok Build`, `VSCodium` සහ `Helix` සඳහා තේමා ගැලපීම පිරිනැමේ.
+`VSCode`, `Grok Build`, `VSCodium`, සහ `Helix` සඳහා තේමා ගැලපීම පිරිනැමේ.
 
-_ Setup > Defaults > Editor_ යටතේ ඔබට පද්ධතිය පුරා පෙරනිමි සංස්කාරකය සැකසිය හැකිය.
+ඔබට පද්ධතිය පුරා පෙරනිමි සංස්කාරකය _Setup > Defaults > Editor_ යටතේ සැකසිය හැකිය.
 
 ## පරිසරය
 
-Omarchy මෙනුවේ (`Super + Space`) _Install > Development_ කොටස හරහා සම්පූර්ණ සංවර්ධන පරිසර රාශියක් සැකසීමට Omarchy සහාය දෙයි. ඇත්ත වශයෙන්ම ඔබට _Ruby on Rails_ හමුවනු ඇත, නමුත් JavaScript සඳහා ප්‍රධාන ධාවන කාල තුනම (Node.js, Bun, Deno) මෙන්ම Laravel සහ Symfony වැනි ජනප්‍රිය PHP රාමු ද හමුවනු ඇත. අහෝ, Go, Rust, Python, Java, Elixir (Phoenix සමඟ), .NET, OCaml, Zig, Clojure සහ Scala ද ඇත. එය ඉතා පුළුල් තේරීමකි!
+Omarchy මෙනුවේ (`Super + Space`) _Install > Development_ අංශය හරහා සංවර්ධන පරිසරයන් රාශියක්ම සැකසීමට Omarchy සහාය දක්වයි. ඇත්ත වශයෙන්ම ඔබට _Ruby on Rails_ හමුවනු ඇති නමුත්, JavaScript සඳහා ඇති ප්‍රධාන runtimes තුනම (Node.js, Bun, Deno) ද, Laravel සහ Symfony වැනි ජනප්‍රිය PHP frameworks ද ලැබේ. ආ, තවද Go, Rust, Python, Java, Elixir (Phoenix සමඟ), .NET, OCaml, Zig, Clojure, සහ Scala ද ඇත. එය ඉතා පුළුල් තේරීමකි!
 
-මෙම පරිසරවලින් බහුතරය කළමනාකරණය කරනු ලබන්නේ [Mise](https://mise.jdx.dev/) විසිනි. එය එකම යන්ත්‍රයේ ක්‍රමලේඛන භාෂාවක බහු අනුවාද ස්ථාපනය කිරීමට සහ ධාවනය කිරීමට ඔබට ඉඩ දෙන මෙවලමකි. එය Ruby සඳහා rbenv හෝ rvm වැනි, හෝ Python සඳහා virtualenv වැනි දෙයකි, නමුත් එය විවිධ පරිසර රාශියක් සඳහා ක්‍රියා කරයි.
+මෙම පරිසරයන්ගෙන් බහුතරය කළමනාකරණය කරනු ලබන්නේ [Mise](https://mise.jdx.dev/) විසිනි. එය එක් යන්ත්‍රයකම ක්‍රමලේඛන භාෂාවක අනුවාද කිහිපයක් ස්ථාපනය කිරීමට සහ ධාවනය කිරීමට ඔබට ඉඩ සලසන මෙවලමකි. එය Ruby සඳහා rbenv හෝ rvm වැනි හෝ Python සඳහා virtualenv වැනි දෙයක් නමුත්, එය විවිධ පරිසරයන් ගණනාවක් සඳහා ක්‍රියා කරයි.
 
-උදාහරණයක් ලෙස, Ruby ඔබ විසින්ම ස්ථාපනය කිරීමට, ඔබ `mise use -g ruby` ධාවනය කරනු ඇත, එය Ruby ස්ථාපනය කරන අතරම එය ගෝලීය පෙරනිමිය ලෙස ද සකසනු ඇත. නැතහොත්, ඔබේ ව්‍යාපෘතියේ `.ruby-version` ගොනුවක් තිබේ නම්, එම ව්‍යාපෘතියේ මූලයේ `mise i` ධාවනය කිරීම පමණක් ප්‍රමාණවත් ය.
+උදාහරණයක් ලෙස Ruby ඔබ විසින්ම ස්ථාපනය කිරීමට, ඔබ `mise use -g ruby` ධාවනය කරනු ඇත, එය Ruby ස්ථාපනය කරන අතරම එය ගෝලීය පෙරනිමිය ලෙස ද සකසනු ඇත. නැතිනම්, ඔබේ ව්‍යාපෘතියේ `.ruby-version` ගොනුවක් තිබේ නම්, එම ව්‍යාපෘතියේ root තුළ `mise i` ධාවනය කළ හැකිය.
 
-Mise කළමනාකරණය කරන්නේ _Install > Development_ වෙතින් හෝ `mise use` භාවිතයෙන් ඔබ විසින්ම සකසන ධාවන කාල පමණි; Omarchy තනිවම එය හරහා කිසිවක් ස්ථාපනය නොකරයි. `omarchy update` මඟින් Omarchy හි ඉතිරි කොටස් සමඟ ඒවා යාවත්කාලීන කරන අතර, `mup` අනුනාමය මඟින් යාවත්කාලීන කරන්නේ Mise මඟින් කළමනාකරණය කරන මෙවලම් පමණි.
+Mise කළමනාකරණය කරන්නේ ඔබ _Install > Development_ වෙතින් හෝ `mise use` මඟින් ඔබ විසින්ම සකසන runtimes පමණි; Omarchy තනිවම එය හරහා කිසිවක් ස්ථාපනය නොකරයි. `omarchy update` ඒවා Omarchy හි ඉතිරි කොටස් සමඟ යාවත්කාලීන කරන අතර, `mup` අනුනාමය යාවත්කාලීන කරන්නේ Mise මඟින් කළමනාකරණය කරන මෙවලම් පමණි.
 
-## පෙර-ස්ථාපනය කළ CLI මෙවලම්
+## කලින් ස්ථාපිත CLI මෙවලම්
 
-`uv`, Node.js සහ `playwright-cli` (ස්ථාපනය කර ඇති Chrome භාවිතයෙන් බ්‍රවුසරයක් ධාවනය කිරීමට agent ලා සඳහා) පැකේජ ලෙස ස්ථාපනය කර ඇති අතර, `omarchy update` මඟින් ඒවා පද්ධතියේ ඉතිරි කොටස් සමඟ යාවත්කාලීනව තබයි. [Hunk](https://github.com/modem-dev/hunk) සහ GitHub, Basecamp, Cloudflare සහ HEY CLI _Install > CLI_ යටතේ එක තේරීමක් දුරින් ඇති අතර, [ක්‍රමලේඛන agent ලා](32-ai.md) _Install > AI > CLI_ යටතේ ඇත.
+`uv`, Node.js, සහ `playwright-cli` (ස්ථාපිත Chrome භාවිතා කරමින් agents ලට browser එකක් මෙහෙයවීමට) පැකේජ ලෙස ස්ථාපනය වී එන අතර, `omarchy update` ඒවා පද්ධතියේ ඉතිරි කොටස් සමඟම යාවත්කාලීනව තබා ගනී. [Hunk](https://github.com/modem-dev/hunk) සහ GitHub, Basecamp, Cloudflare සහ HEY CLIs _Install > CLI_ යටතේ එක් තේරීමකින් ලබාගත හැකි අතර, [coding agents](32-ai.md) _Install > AI > CLI_ යටතේ ලබාගත හැකිය.
 
 ## Docker
 
-[Docker](https://www.docker.com/) සඳහා හඳුන්වාදීමක් අවශ්‍යම නැති තරම් ය. එය හුදකලා කරන ලද containers ධාවනය කිරීමට ඔබට ඉඩ දෙන අතර, Docker ම සහ [Docker Compose](https://docs.docker.com/compose/) ද ඇතුළුව එය හොඳින් ධාවනය කිරීමට අවශ්‍ය සියල්ල Omarchy ස්ථාපනය කරයි.
+[Docker](https://www.docker.com/) ගැන හැඳින්වීමක් අවශ්‍යම නැති තරම් ය. එය හුදකලා containers ධාවනය කිරීමට ඔබට ඉඩ සලසන අතර, Docker ම සහ [Docker Compose](https://docs.docker.com/compose/) ඇතුළුව එය හොඳින් ධාවනය කිරීමට අවශ්‍ය සියල්ල Omarchy ස්ථාපනය කරයි.
 
-විධාන රේඛාවේ ඔබ Docker ධාවනය කරන්නේ `sudo` සමඟ ය: `sudo docker ps`, `sudo docker compose up`. [Windows VM](24-windows-vm.md) වැනි Docker සමඟ කතා කරන චිත්‍රක මෙවලම්, ඒවාට අවශ්‍ය වූ විට අවසරය ඉල්ලා සිටියි.
+විධාන පේළියේදී ඔබ Docker ධාවනය කරන්නේ `sudo` සමඟිනි: `sudo docker ps`, `sudo docker compose up`. [Windows VM](24-windows-vm.md) වැනි Docker සමඟ අදහස් හුවමාරු කරන චිත්‍රක මෙවලම්, අවශ්‍ය වූ විට අවසරය ඉල්ලා සිටියි.
 
-ඒයට හේතුව පෙරනිමියෙන් ඔබේ පරිශීලකයා `docker` කණ්ඩායමේ *නොමැති* වීමයි. එම කණ්ඩායම ඇත්ත වශයෙන්ම මුරපද රහිත root වේ: එහි ඇති ඕනෑම දෙයකට `docker run -v /:/host` ධාවනය කර යන්ත්‍රය අත්පත් කරගත හැකිය, එබැවින් ඔබ ලෙස ධාවනය වන එකම එක අයාලේ යන script එකක් හෝ dependency එකක්, එසේ නොමැති නම්, root දක්වා එක විධානයක් දුරින් සිටිනු ඇත.
+ඊට හේතුව පෙරනිමියෙන් ඔබේ පරිශීලකයා `docker` කණ්ඩායමේ *නොමැති* වීමයි. එම කණ්ඩායම ඵලදායී ලෙස මුරපද රහිත root එකකි: එහි ඇති ඕනෑම දෙයකට `docker run -v /:/host` ධාවනය කර යන්ත්‍රය අත්පත් කර ගත හැකි බැවින්, එසේ නොවූයේ නම් ඔබ ලෙස ධාවනය වන එක් අනිෂ්ට script එකක් හෝ dependency එකක් root වෙතින් එක් විධානයක් පමණක් ඈත්ව තිබෙනු ඇත.
 
-ඔබට `sudo` නොමැතිව Docker ධාවනය කිරීමේ පහසුව අවශ්‍ය නම් සහ එමුවෙන් ඇතිවන අවදානම-ප්‍රතිලාභ ගණුදෙනුව තේරුම් ගන්නේ නම්, _Setup > Security > Sudoless Docker_ වෙතින් (හෝ `omarchy setup security sudoless docker` ධාවනය කර) එය සබල කරන්න, එය අනතුරු ඇඟවීමකින් පසුව ඔබව `docker` කණ්ඩායමට එක් කරයි. ඉන්පසු සරල `docker` සහ `d` අනුනාමය `sudo` නොමැතිව ක්‍රියා කරයි.
+`sudo` නොමැතිව Docker ධාවනය කිරීමේ පහසුව ඔබට අවශ්‍ය නම් සහ එහි හුවමාරුව තේරුම් ගන්නේ නම්, අනතුරු ඇඟවීමකින් පසු ඔබව `docker` කණ්ඩායමට එක් කරන _Setup > Security > Sudoless Docker_ වෙතින් (හෝ `omarchy security sudoless docker` ධාවනය කරන්න) එය සබල කරන්න. එවිට සරල `docker` සහ `d` අනුනාමය `sudo` නොමැතිව ක්‍රියා කරයි.
 
-Omarchy මෙනුවේ _Install > Development > Docker DB_ භාවිතයෙන් ඔබට ප්‍රාදේශීය සංවර්ධනය සඳහා පොදු දත්ත සමුදා Docker තුළ සැකසිය හැකිය.
+Omarchy මෙනුවේ _Install > Development > Docker DB_ භාවිතා කරමින් දේශීය සංවර්ධනය සඳහා පොදු databases Docker තුළ සැකසිය හැකිය.
 
 ## GitHub CLI
 
-[GitHub CLI](https://cli.github.com/) යනු ටර්මිනලයෙන් repositories, issues සහ pull requests සමඟ වැඩ කිරීමට ඇති `gh` වේ. ඔබ එහිදී GitHub වෙත පුරනය වීමට තෝරන විට _Setup > Git_ එය ස්ථාපනය කරයි: එය ඔබේ පරිගණකයේ නම සහ නිවැරදි scopes පුරවා GitHub හි නව token පිටුව විවෘත කරයි, එබැවින් ඔබට කිරීමට ඇත්තේ token එක ජනනය කර එය ආපසු අලවා දැමීම පමණි. නැතහොත් එය තනියම _Install > CLI > GitHub_ වෙතින් ස්ථාපනය කරන්න. ඉන්පසු `gh repo clone org/repo` මඟින් repository එකක් clone කරයි; එහි විධාන ගවේෂණය කිරීමට `gh --help` ධාවනය කරන්න.
+[GitHub CLI](https://cli.github.com/) යනු ටර්මිනලයෙන් repositories, issues, සහ pull requests සමඟ වැඩ කිරීමට ඇති `gh` ය. ඔබ එහිදී GitHub වෙත පුරනය වීමට තෝරා ගන්නා විට _Setup > Git_ එය ස්ථාපනය කරයි: එය ඔබේ පරිගණකයේ නම සහ නිවැරදි scopes පුරවා GitHub හි නව token පිටුව විවෘත කරයි, එවිට ඔබට සිදු වන්නේ token එක ජනනය කර එය ආපසු ඇලවීම පමණි. නැතිනම් එය _Install > CLI > GitHub_ වෙතින් වෙනමම ස්ථාපනය කරන්න. ඉන්පසු `gh repo clone org/repo` repository එකක් clone කරයි; එහි විධාන ගවේෂණය කිරීමට `gh --help` ධාවනය කරන්න.
 
-Git සමඟම වැඩ කිරීමට [Lazygit](29-tuis.md#lazygit) පෙර-ස්ථාපනය කර ඇත.
+Git සමඟම වැඩ කිරීමට [Lazygit](29-tuis.md#lazygit) කලින් ස්ථාපනය කර ඇත.
