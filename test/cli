@@ -320,7 +320,17 @@ pass "theme switcher reports an empty picker"
 "$CLI" font list >/dev/null
 pass "safe dispatch works for font list"
 
-"$CLI" font current >/dev/null
+make_tmpdir FONT_TMPDIR
+cat >"$FONT_TMPDIR/fonts.conf" <<'XML'
+<fontconfig>
+  <include>/etc/fonts/fonts.conf</include>
+  <match target="font">
+    <edit name="family" mode="assign_replace"><string>Mono, Wide</string><string>Alias</string></edit>
+  </match>
+</fontconfig>
+XML
+[[ $(FONTCONFIG_FILE="$FONT_TMPDIR/fonts.conf" "$CLI" font current) == "Mono, Wide" ]] ||
+  fail "font current preserves commas within the first family name"
 pass "safe dispatch works for font current"
 
 # A Chromium-based browser refuses a profile whose SingletonLock names another
