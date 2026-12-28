@@ -609,6 +609,9 @@ printf '%s\n' "$FAKE_ASKPASS_RESULT" >"$OMARCHY_UPDATE_ASKPASS_DIR/askpass-resul
 exit 1
 STUB
 stub "$auth_dir/bin/omarchy-i18n" <<<'printf "i18n:%s\n" "$1"'
+# Pin the password path even on hosts configured for a fingerprint or security key.
+sed 's|/etc/pam.d/sudo|/dev/null|' "$ROOT/bin/omarchy-update" >"$auth_dir/update"
+cp "$ROOT/bin/omarchy-update-keyring-wkd-sync" "$auth_dir/"
 gui_auth_case() {
   : >"$events"
   rm -rf "$auth_dir/askpass"
@@ -618,7 +621,7 @@ gui_auth_case() {
     OMARCHY_UPDATE_ASKPASS_DIR="$auth_dir/askpass" OMARCHY_UPDATE_RUN_ID="run-auth" \
     OMARCHY_UPDATE_LOG_PATH="$auth_dir/log" OMARCHY_UPDATE_EVENTS_FILE="$events" \
     FAKE_ASKPASS_RESULT="$1" \
-    "$ROOT/bin/omarchy-update" -y >"$auth_dir/out" 2>&1
+    bash "$auth_dir/update" -y >"$auth_dir/out" 2>&1
 }
 if gui_auth_case cancelled; then
   fail "a cancelled GUI askpass stops the update"
