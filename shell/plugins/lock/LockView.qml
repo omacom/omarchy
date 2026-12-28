@@ -1,9 +1,9 @@
 import QtQuick
 import QtQuick.Effects
+import Quickshell
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
-import "LockLayout.js" as LockLayout
 
 Item {
   id: root
@@ -34,14 +34,14 @@ Item {
   property string passwordText: ""
   property bool syncingPasswordText: false
   property bool viewReady: false
-
-  // How the theme, or the user over it, arranges the screen: LockLayout.js.
-  property var shellValues: Commons.Color.shellValues
   property date now: new Date()
-  readonly property var layout: LockLayout.parse(shellValues)
-  // The margin has room for the fingerprint notice under a field at the bottom.
-  readonly property var grid: LockLayout.grid(width, height, fieldWidth, fieldHeight, Math.max(64, 26 + Math.ceil(Style.font.heading * 1.5)))
-  readonly property var fieldCell: LockLayout.cell(grid, layout.field)
+
+  // How the theme's [lock] arranges the screen. "clock" has a large clock over
+  // the field, "corner" a small one in the corner, and "splash" looks like the
+  // drive unlock screen. Anything else is the field alone.
+  readonly property string layout: Commons.Color.pick("lock.layout", "field")
+  readonly property bool splash: layout === "splash"
+  readonly property bool cornerClock: layout === "corner"
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
   readonly property int fieldWidth: 381
@@ -141,13 +141,13 @@ Item {
 
   Rectangle {
     anchors.fill: parent
-    color: Commons.Color.background
+    color: root.splash ? Commons.Color.splashBackground : Commons.Color.background
 
     BackgroundMedia {
       id: wallpaper
       objectName: "lockWallpaper"
       anchors.fill: parent
-      path: root.loadBackground ? (root.video ? root.videoPosterPath : root.backgroundPath) : ""
+      path: root.loadBackground && !root.splash ? (root.video ? root.videoPosterPath : root.backgroundPath) : ""
       version: root.backgroundVersion
       versionPrefix: root.backgroundVersionPrefix
       // Decode only once sized, at the lock's own size: an unsized first
@@ -165,31 +165,56 @@ Item {
       anchors.fill: wallpaper
       source: wallpaper
       autoPaddingEnabled: false
-      blurEnabled: root.loadBackground && wallpaper.ready && root.layout.blur > 0
-      blur: root.layout.blur
+      blurEnabled: root.loadBackground && wallpaper.ready && Commons.Color.pick("lock.blur", "true") !== "false"
+      blur: 1.0
       blurMax: 128
       blurMultiplier: 1.25
       contrast: -0.08
     }
 
-    Rectangle {
+    Loader {
+      id: mark
+      objectName: "lockMark"
       anchors.fill: parent
-      color: Commons.Color.background
-      opacity: root.layout.dim
-      visible: opacity > 0
+      active: root.splash && root.loadBackground
+      source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Mark.qml")
+      onLoaded: item.color = Qt.binding(() => Commons.Color.splashAccent)
     }
 
-    Loader {
-      id: decorations
-      objectName: "lockDecorations"
-      anchors.fill: parent
-      active: root.loadBackground && Boolean(root.layout.image || root.layout.imageSpot || root.layout.clock || root.layout.date)
-      sourceComponent: LockDecorations {
-        layout: root.layout
-        grid: root.grid
-        fieldCell: root.fieldCell
-        fieldHeight: root.fieldHeight
-        now: root.now
+    Column {
+      objectName: "lockClock"
+      readonly property real screenSize: Math.min(root.width, root.height)
+
+      visible: root.cornerClock || root.layout === "clock"
+      x: root.cornerClock ? Math.round(screenSize * 0.05) : Math.round((root.width - width) / 2)
+      y: root.cornerClock ? Math.round(root.height - height - screenSize * 0.05) : Math.round(root.height / 4 - height / 2)
+
+      // Keeps the text readable on any wallpaper, blurred or not.
+      layer.enabled: visible
+      layer.effect: MultiEffect {
+        shadowEnabled: true
+        shadowColor: Commons.Color.background
+        shadowBlur: 0.6
+        shadowOpacity: 0.7
+        shadowVerticalOffset: 2
+      }
+
+      Text {
+        x: root.cornerClock ? 0 : (parent.width - width) / 2
+        textFormat: Text.PlainText
+        text: root.now.toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), Commons.I18n.t("clock.dayMonthFormat"))
+        color: Commons.Color.foreground
+        font.family: Style.font.family
+        font.pixelSize: Math.round(parent.screenSize * (root.cornerClock ? 0.02 : 0.027))
+      }
+
+      Text {
+        x: root.cornerClock ? 0 : (parent.width - width) / 2
+        textFormat: Text.PlainText
+        text: root.now.toLocaleTimeString(Qt.locale(Commons.I18n.formatLocale), Locale.ShortFormat)
+        color: Commons.Color.foreground
+        font.family: Style.font.family
+        font.pixelSize: Math.round(parent.screenSize * (root.cornerClock ? 0.06 : 0.14))
       }
     }
 
@@ -217,12 +242,11 @@ Item {
     BorderSurface {
       id: inputField
       objectName: "lockField"
-      readonly property real stackHeight: decorations.item ? decorations.item.fieldStackHeight : 0
-      readonly property real groupHeight: height + (stackHeight > 0 ? stackHeight + root.grid.gap : 0)
       width: root.fieldWidth
       height: root.fieldHeight
-      x: Math.floor(root.fieldCell.x + (root.grid.cellWidth - width) * root.fieldCell.alignX)
-      y: Math.floor(root.fieldCell.y + (root.grid.cellHeight - groupHeight) * root.fieldCell.alignY + groupHeight - height)
+      anchors.horizontalCenter: parent.horizontalCenter
+      // Under the mark, with room below for the fingerprint notice.
+      y: Math.round(mark.item ? Math.min(mark.item.markBottom + 40, parent.height - height - 64) : (parent.height - height) / 2)
       color: Commons.Color.lock.background
       borderSpec: root.inputBorderSpec
       radius: Style.cornerRadius
@@ -391,10 +415,7 @@ Item {
       textFormat: Text.PlainText
       anchors.top: inputField.bottom
       anchors.topMargin: 18
-      // Centered under the field, but kept on screen when that is by an edge.
-      width: Math.min(implicitWidth, root.width - 2 * root.grid.side)
-      x: Math.max(root.grid.side, Math.min(root.width - root.grid.side - width, inputField.x + (inputField.width - width) / 2))
-      wrapMode: Text.Wrap
+      anchors.horizontalCenter: inputField.horizontalCenter
       visible: root.fingerprintConfigured && root.fingerprintUnavailable
       text: Commons.I18n.t("lock.fingerprintUnavailable")
       color: Commons.Color.lock.textError

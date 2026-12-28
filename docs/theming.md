@@ -461,6 +461,27 @@ border-width = 2
 
 The four colors are the outer light, inner light, inner shade and outer shade. Two colors, `bevel(#ffffff #808080)`, make a single ring. In reverse order the edge is sunken. A bevel ignores the border alpha, and with rounded corners it turns into a plain border in the last color. `[bar]` takes `border` and `border-width` too, shown while the bar is solid. Its `item-border` and `active-item-border`, with their widths, go around the items with a label, such as the windows in the window list, and the one in use.
 
+### Lock screen
+
+`layout` in `[lock]` picks one of four arrangements, and `blur = false` leaves the wallpaper sharp:
+
+| `layout` | What it shows |
+| --- | --- |
+| `field` | The password field alone. The default |
+| `clock` | A large clock and the date over the field |
+| `corner` | A small clock and the date in the bottom left corner |
+| `splash` | The drive unlock screen: the theme's `splash/unlock.png`, or the Omarchy logo, on its splash background, with no wallpaper |
+
+In a `theme.toml` that is:
+
+```toml
+[shell.lock]
+layout = "clock"
+blur = false
+```
+
+The time reads as the region's does. `[lock]` in the user's `~/.config/omarchy/shell.toml` goes over the theme's, so `layout = "clock"` there holds for every theme. `omarchy-shell lock preview` shows the result without locking, and a click closes it. Leave anything about the owner, such as a name or a notification, out of the lock screen, since a stranger can read it.
+
 ### Border widths
 
 Border widths accept CSS-style lists:
@@ -560,29 +581,6 @@ Common shell sections include:
 
 Clipboard and emojis inherit menu tokens. Popups are used by bar flyouts,
 dropdowns, OSD, and popup cards.
-
-## Lock screen layout
-
-A theme can arrange the lock screen by shipping `shell.lock-screen.toml`, the `[lock-screen]` section of `shell.toml`. Without it the lock screen is the password field alone, centered on the blurred wallpaper.
-
-```toml
-field       = "bottom"       # where the password field goes, "center" by default
-clock       = "center"
-clock-size  = "large"        # small, medium or large
-date        = "center"
-image       = "0.9 1"        # shows the theme's lock-screen.png
-image-size  = 0.25           # its height as a part of the screen's, 0.2 by default
-blur        = 0.5            # wallpaper blur, 0 to 1, 1 by default
-dim         = 0.3            # how much of the background color to lay over it, 0 to 1, 0 by default
-```
-
-A position is `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom` or `bottom-right`. The image can also go anywhere, with how far across and down as two numbers from 0 to 1: `"0.9 1"` stands it on the bottom edge near the right corner, all of it on screen. Placed that way it is drawn behind the field, the clock and the date. The clock, date and image are left out unless given a place. Those that share a position stack, image first and the field last. A portrait display has one column, so left and right are centered there, and a very short one has one row. Positions are not mirrored in right-to-left languages, since they are chosen to suit a wallpaper, which isn't either.
-
-The colors of the field stay in `[lock]`. This is a section of its own because `shell.lock.toml` replaces all of `[lock]`, so a theme that only wanted a clock would have lost its generated colors.
-
-The user's `~/.config/omarchy/shell.toml` goes over the theme key by key: `clock = "none"` under `[lock-screen]` removes a theme's clock, and `clock-format = "12h"` changes how any theme's reads. `omarchy-shell lock preview` shows the result without locking, and a click closes it.
-
-It is safe in a theme installed from a git repo, because it is only data. `LockLayout.js` takes names from a fixed list and clamped numbers and reads anything else as the default, and the image has one fixed name, so there is no path, markup or QML to supply. The shell draws all of it, the field is drawn last and always whole, and nothing around it takes input or is told what is typed. Leave out of it anything that tells a stranger at a locked screen about its owner, such as a name, a network or a notification. A lock screen that needs code is a plugin.
 
 ## QML border API
 
