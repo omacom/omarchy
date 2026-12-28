@@ -154,16 +154,15 @@ for virt in vm none; do
 done
 pass "a VM install starts without animations and with opaque windows"
 
-# Argument-less toggle commands show usage on -h/--help and reject unsupported
-# or trailing arguments before touching toggle flags, systemd, the shell, or
-# notifications.
+# Help and invalid arguments must stop before a command changes state,
+# queries the network, opens a panel or sends a notification.
 guard_home="$TMPDIR/guard-home"
 guard_bin="$TMPDIR/guard-bin"
 side_effects="$TMPDIR/guard-side-effects"
 mkdir -p "$guard_home" "$guard_bin"
 : >"$side_effects"
 
-for helper in systemctl omarchy-shell omarchy-notification-send; do
+for helper in systemctl omarchy-shell omarchy-notification-send omarchy-battery-status omarchy-language omarchy-weather-location curl; do
   cat >"$guard_bin/$helper" <<'SH'
 #!/bin/bash
 printf '%s %s\n' "$(basename -- "$0")" "$*" >>"$GUARD_SIDE_EFFECTS"
@@ -208,6 +207,11 @@ assert_toggle_rejected() {
 }
 
 for cmd in \
+  omarchy-notification-battery \
+  omarchy-notification-time \
+  omarchy-notification-weather \
+  omarchy-weather-icon \
+  omarchy-weather-status \
   omarchy-toggle-crash-capture \
   omarchy-toggle-notification-silencing \
   omarchy-toggle-screensaver \
@@ -215,6 +219,7 @@ for cmd in \
   omarchy-toggle-theme-sync; do
   assert_toggle_help "$cmd" "Usage: $cmd"
   assert_toggle_rejected "$cmd" "Usage: $cmd" bogus
+  assert_toggle_rejected "$cmd" "Usage: $cmd" --bogus
   assert_toggle_rejected "$cmd" "Usage: $cmd" --help bogus
 done
-pass "argument-less toggle commands handle help and reject bogus arguments without changing state"
+pass "argument-less commands handle help and reject bogus arguments without changing state"
