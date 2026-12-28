@@ -10,15 +10,22 @@ QtObject {
   // { widgetId: { component: Component, metadata: var } }
   property var widgets: ({})
   property int revision: 0
+  property var _metadataJsonById: ({})
 
   signal changed()
 
   function register(id, component, metadata) {
     var key = String(id)
     if (!key) return
+    var comp = component || null
+    var meta = metadata || ({})
+    var metaJson = JSON.stringify(meta)
+    var existing = widgets[key]
+    if (existing && existing.component === comp && _metadataJsonById[key] === metaJson) return
     var next = {}
     for (var k in widgets) next[k] = widgets[k]
-    next[key] = { component: component, metadata: metadata || {} }
+    next[key] = { component: comp, metadata: meta }
+    _metadataJsonById[key] = metaJson
     widgets = next
     revision++
     changed()
@@ -28,14 +35,23 @@ QtObject {
     if (!entries) return
     var keys = Object.keys(entries)
     if (keys.length === 0) return
-    var next = {}
-    for (var k in widgets) next[k] = widgets[k]
+    var next = null
     var updated = false
     for (var i = 0; i < keys.length; i++) {
       var key = String(keys[i])
       if (!key) continue
       var item = entries[keys[i]]
-      next[key] = { component: item.component || null, metadata: item.metadata || {} }
+      var comp = item.component || null
+      var meta = item.metadata || ({})
+      var metaJson = JSON.stringify(meta)
+      var existing = widgets[key]
+      if (existing && existing.component === comp && _metadataJsonById[key] === metaJson) continue
+      if (!next) {
+        next = {}
+        for (var k in widgets) next[k] = widgets[k]
+      }
+      next[key] = { component: comp, metadata: meta }
+      _metadataJsonById[key] = metaJson
       updated = true
     }
     if (!updated) return
@@ -49,6 +65,28 @@ QtObject {
     if (!widgets[key]) return
     var next = {}
     for (var k in widgets) if (k !== key) next[k] = widgets[k]
+    delete _metadataJsonById[key]
+    widgets = next
+    revision++
+    changed()
+  }
+
+  function unregisterBatch(ids) {
+    if (!Array.isArray(ids) || ids.length === 0) return
+    var remove = ({})
+    var updated = false
+    for (var i = 0; i < ids.length; i++) {
+      var key = String(ids[i] || "")
+      if (!key || !widgets[key]) continue
+      remove[key] = true
+      updated = true
+    }
+    if (!updated) return
+    var next = {}
+    for (var k in widgets) {
+      if (remove[k]) delete _metadataJsonById[k]
+      else next[k] = widgets[k]
+    }
     widgets = next
     revision++
     changed()
