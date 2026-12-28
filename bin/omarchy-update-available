@@ -14,8 +14,9 @@ if [[ $OMARCHY_PATH != "/usr/share/omarchy" ]]; then
       check_failed=1
     fi
 
-    behind=$(git -C "$OMARCHY_PATH" rev-list --count "HEAD..$upstream" 2>/dev/null || echo 0)
-    if (( behind > 0 )); then
+    if ! behind=$(git -C "$OMARCHY_PATH" rev-list --count "HEAD..$upstream" 2>/dev/null); then
+      check_failed=1
+    elif (( behind > 0 )); then
       commit_label=commits
       (( behind == 1 )) && commit_label=commit
       updates+=("omarchy-dev-checkout $behind new $commit_label on $upstream")
