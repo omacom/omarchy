@@ -77,10 +77,8 @@ Item {
   // ── The window dictated into ───────────────────────────────────────────────
   readonly property var target: Hyprland.toplevels.values.find(window => window.wayland && window.wayland === ToplevelManager.activeToplevel) || null
   readonly property var frame: target && target.lastIpcObject.at ? target.lastIpcObject : null
-  readonly property real middleX: frame ? frame.at[0] + frame.size[0] / 2 : 0
-  readonly property real middleY: frame ? frame.at[1] + frame.size[1] / 2 : 0
-  readonly property var screen: frame ? Quickshell.screens.find(screen => middleX >= screen.x && middleX < screen.x + screen.width
-    && middleY >= screen.y && middleY < screen.y + screen.height) || null : null
+  readonly property var monitor: frame ? Hyprland.monitors.values.find(monitor => monitor.id === frame.monitor) || null : null
+  readonly property var screen: monitor ? Quickshell.screens.find(screen => screen.name === monitor.name) || null : null
 
   // Hyprland says nothing when a window is resized or dragged.
   Timer {
@@ -98,10 +96,12 @@ Item {
     anchors { top: true; left: true }
     // The shader draws its foot 8 pixels up, on the border just below the window,
     // or on the screen's edge when the window hangs below it.
+    // qmllint disable unresolved-type
     margins {
-      left: root.screen ? root.middleX - implicitWidth / 2 - root.screen.x : 0
+      left: root.screen ? root.frame.at[0] + (root.frame.size[0] - implicitWidth) / 2 - root.screen.x : 0
       top: root.screen ? Math.min(root.frame.at[1] + root.frame.size[1] - root.screen.y, root.screen.height) + 9 - implicitHeight : 0
     }
+    // qmllint enable unresolved-type
     implicitWidth: root.frame ? Math.min(root.frame.size[0], 1152) : 1
     implicitHeight: 96
     exclusionMode: ExclusionMode.Ignore
@@ -128,7 +128,7 @@ Item {
 
       function reset() {
         t = voice = swell = release = 0
-        live = 0.72
+        live = Style.reduceMotion ? 1 : 0.72
       }
 
       // Width trails height, and only the voice moves the glass without motion.
