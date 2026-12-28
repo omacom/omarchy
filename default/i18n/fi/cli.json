@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "Teema ei tullut käyttöön kaikkialla",
   "theme.removeExtraTitle": "Poista ylimääräinen teema",
   "theme.removed": "Teema poistettu",
-  "theme.repoPlaceholder": "Git-repositorion URL (https tai git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Teeman nimi tai git-repon URL (https tai git@host:org/repo.git)",
   "themeSync.disabled": "Herdr-teeman synkronointi pois käytöstä",
   "themeSync.enabled": "Herdr-teeman synkronointi käytössä",
   "time.now": "%1  ·  %2  ·  Viikko %3",

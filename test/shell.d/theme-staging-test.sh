@@ -283,6 +283,16 @@ XML
   rm "$state/theme/unpacked/fontconfig.conf"
   [[ $(font_for foot) == "$letters" ]] || fail "terminals go back to the user's font" "$(font_for foot)"
   pass "a theme's terminal font shows in terminals alone"
+  # Hyprland's config takes plainer names than a terminal's.
+  if [[ $family =~ ^[A-Za-z0-9\ .+-]+$ ]]; then
+    printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[windows.titlebar]\nfont = "%s"\n' "$family" >"$themes/typed/theme.toml"
+    set_theme typed || fail "a theme with a titlebar font applies" "$(cat "$test_tmp/stderr")"
+    [[ $(font_for Hyprland) == "$state/theme/fonts/$bundled" ]] || fail "titlebars show the theme's font" "$(font_for Hyprland)"
+    [[ $(font_for foot) == "$letters" ]] || fail "a titlebar font leaves terminals alone" "$(font_for foot)"
+    pass "a theme's titlebar font shows in titlebars alone"
+  else
+    skip "$family can't be a titlebar's font"
+  fi
 else
   skip "no monospace font to check a theme's terminal font with"
 fi
@@ -731,6 +741,46 @@ done
 
 pass "a theme brings its branding, cursors and layout"
 
+# --- The bar, dock and desktop icons ---
+
+cat >>"$themes/own/theme.toml" <<'TOML'
+[bar]
+position = "bottom"
+background = "opaque"
+left = [{ id = "omarchy.menu", label = "Start" }, "omarchy.window-list"]
+right = [{ id = "omarchy.clock", format = "h:mm AP", vertical_format = "HH\nmm" }]
+[dock]
+visibility = "off"
+[desktop]
+side = "left"
+icons = ["home", { id = "trash", label = "Regret Bin" }]
+[lock]
+layout = "clock"
+blur = false
+TOML
+set_theme own || fail "a theme with a bar applies" "$(cat "$test_tmp/stderr")"
+jq -e '. == {
+  bar: { id: null, position: "bottom", background: "opaque", transparent: null, layout: {
+    left: [{ id: "omarchy.menu", label: "Start" }, { id: "omarchy.window-list" }], centerBegin: [], center: [], centerEnd: [],
+    right: [{ id: "omarchy.clock", format: "h:mm AP", verticalFormat: "HH\nmm" }], tray: [] } },
+  dock: { visibility: "off", autohide: null },
+  desktop: { side: "left", icons: [{ id: "home" }, { id: "trash", label: "Regret Bin" }], list: null },
+  lock: { layout: "clock", blur: false }
+}' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar, dock, desktop and lock screen are staged" "$(cat "$(staged unpacked/shell.json)" "$test_tmp/stderr")"
+
+# Nothing that would run a command or load a file gets through.
+cp "$themes/own/theme.toml" "$test_tmp/good.toml"
+for widget in '{ id = "omarchy.clock", exec = "id" }' '{ id = "omarchy.clock", type = "command" }' '{ id = "omarchy.clock", source = "~/x.qml" }' \
+  '{ id = "omarchy.clock", on_click = "id" }' '{ id = "omarchy.clock", onClick = "id" }' '"acme.vpn"' '"../x"' '"omarchy.nothing"' '{ id = ["omarchy.clock"] }' '"omarchy.lock"' '{ id = "omarchy.menu", label = "<img src=x>" }'; do
+  sed "s|^right = .*|right = [$widget]|" "$test_tmp/good.toml" >"$themes/own/theme.toml"
+  set_theme own || fail "a refused widget leaves the rest" "$(cat "$test_tmp/stderr")"
+  grep -q 'bar' "$test_tmp/stderr" || fail "a refused widget is reported" "$widget"
+  jq -e '[.bar.layout.right[]? | select(. != { id: "omarchy.clock" } and . != { id: "omarchy.menu" })] == []' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar runs nothing" "$widget: $(cat "$(staged unpacked/shell.json)")"
+done
+cp "$test_tmp/good.toml" "$themes/own/theme.toml"
+set_theme tokyo-night && [[ ! -e $(staged unpacked/shell.json) ]] || fail "a theme's bar goes with it"
+pass "a theme arranges the bar, dock, desktop and lock screen with Omarchy's own plugins alone"
+
 # Glassy goes over what a theme sets for terminals, and leaves it as it was.
 printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n'"$hues"'[terminal]\nopacity = 0.8\nblur = false\n' >"$themes/own/theme.toml"
 glassy="$home/.local/state/omarchy/toggles/hypr/window-glassy.lua"
@@ -770,3 +820,9 @@ touch -d '@1700000000.200' "$moded/backgrounds/dark"
 pick_rows >/dev/null
 [[ $home/.cache/omarchy/theme-selector/previews/moded.png -ef $moded/backgrounds/dark/2-night.png ]] || fail "the picker follows a wallpaper renamed within a second"
 pass "the theme picker lists themes with only light or dark wallpapers"
+
+printf '[theme]\ngroup = "Night Shift"\n' >>"$moded/theme.toml"
+pick_rows | grep -q "/previews/groups/Night Shift/moded.png" || fail "the picker keeps a theme with its group"
+sed -i 's/Night Shift/..\/..\/out/' "$moded/theme.toml"
+pick_rows | grep -q "/previews/moded.png" || fail "a group that isn't a plain name is left out"
+pass "the theme picker keeps a theme with its group"

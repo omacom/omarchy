@@ -61,6 +61,7 @@ fi
 if [[ $1 == "config" ]]; then echo "$4" > "$VOXTYPE_SETTINGS/$3"; exit 0; fi
 printf '%s %s\n' "${0##*/}" "$*" >> "$DICTATION_LOG"
 if [[ $1 == "status" ]]; then echo "${DICTATION_STATUS:-idle}"; exit 0; fi
+if [[ ${0##*/} == "dictate" && -n ${DICTATED:-} ]]; then "${@:2}" "$DICTATED"; fi
 if [[ -n ${FAIL_SETUP_STEP:-} && $* == "$FAIL_SETUP_STEP" ]]; then exit 7; fi
 if [[ ${0##*/} == "superwhisper" && $1 == "shortcuts" && ${DICTATION_EXIT:-0} == 0 ]]; then
   if [[ $2 == "show" ]]; then
@@ -168,13 +169,23 @@ for backend in voxtype superwhisper hex dictate; do
   elif [[ $backend == "superwhisper" ]]; then
     expected=$'superwhisper start\nsuperwhisper stop\nsuperwhisper record'
   elif [[ $backend == "dictate" ]]; then
-    expected=$'dictate start omarchy-clipboard-paste-text --universal\ndictate stop\ndictate toggle omarchy-clipboard-paste-text --universal'
+    paste="bash -c omarchy-clipboard-paste-text --universal \"\${1# } \" paste"
+    expected="dictate start $paste"$'\ndictate stop\n'"dictate toggle $paste"
   else
     expected=$'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello\nhex dictation start'
   fi
   [[ $(cat "$DICTATION_LOG") == "$expected" ]] || fail "adapter dispatches recording for $backend"
 done
 pass "built-in adapters implement start stop and toggle"
+
+omarchy-clipboard-paste-text() { printf '<%s>' "$@" > "$DICTATION_LOG"; }
+export -f omarchy-clipboard-paste-text
+for text in "It's \$5." " It's \$5."; do
+  DICTATED="$text" omarchy-dictation-dictate start
+  [[ $(cat "$DICTATION_LOG") == "<--universal><It's \$5. >" ]] || fail "Omarchy Dictation ends with one space" "$(cat "$DICTATION_LOG")"
+done
+unset -f omarchy-clipboard-paste-text
+pass "Omarchy Dictation ends with a space, so the next one doesn't run into it"
 
 : > "$DICTATION_LOG"
 DICTATION_STATUS=streaming omarchy-dictation-voxtype toggle
@@ -555,6 +566,10 @@ omarchy-remove-dictation-hex
 pass "Hex installer selects Hex only after setup succeeds, and removal clears only its own selection"
 
 : > "$DICTATION_LOG"
+printf '#!/bin/bash\nexit "${PANTHER_LAKE:-1}"\n' > "$test_tmp/bin/omarchy-hw-intel-ptl"
+chmod +x "$test_tmp/bin/omarchy-hw-intel-ptl"
+PANTHER_LAKE=0 omarchy-install-dictation-dictate > "$test_tmp/output" 2>&1
+grep -qxF "omarchy-pkg-add-curated omarchy-dictation omarchy-dictation-npu" "$DICTATION_LOG" || fail "Panther Lake gets the NPU package too"
 omarchy-install-dictation-dictate > "$test_tmp/output" 2>&1
 DICTATION_INSTALLED+=" dictate"
 grep -qxF "omarchy-pkg-add-curated omarchy-dictation" "$DICTATION_LOG" || fail "installer requests Omarchy Dictation"
@@ -564,7 +579,7 @@ if DICTATION_STATUS=recording omarchy-remove-dictation-dictate; then fail "remov
 [[ $(cat "$config") == "dictate" ]] || fail "recording keeps its hotkeys"
 if grep -q '^omarchy-dictation ' "$DICTATION_LOG"; then fail "recording keeps its packages"; fi
 omarchy-remove-dictation-dictate
-grep -qxF "omarchy-dictation omarchy-dictation-models" "$DICTATION_LOG" || fail "removal drops the program and models"
+grep -qxF "omarchy-dictation omarchy-dictation-models omarchy-dictation-npu" "$DICTATION_LOG" || fail "removal drops the program and models"
 [[ ! -e $config ]] || fail "Omarchy Dictation removal clears its selection"
 printf '%s\n' voxtype > "$config"
 omarchy-remove-dictation-dictate

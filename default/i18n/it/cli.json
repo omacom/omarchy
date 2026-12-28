@@ -543,7 +543,7 @@
   "theme.notAppliedEverywhere": "Tema non applicato ovunque",
   "theme.removeExtraTitle": "Rimuovi tema extra",
   "theme.removed": "Tema rimosso",
-  "theme.repoPlaceholder": "URL repo Git (https o git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Nome del tema, o URL del repo git (https o git@host:org/repo.git)",
   "themeSync.disabled": "Sincronizzazione tema Herdr disattivata",
   "themeSync.enabled": "Sincronizzazione tema Herdr attivata",
   "time.now": "%1  ·  %2  ·  Settimana %3",

@@ -20,6 +20,9 @@ from .errors import ComputerError, Usage
 NAME = hypr.AGENT_WORKSPACE.removeprefix("special:")
 INTERPRETERS = {"python", "python3", "bash", "sh", "zsh", "fish", "node", "perl", "ruby", "lua"}
 CHROMIUM = {"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave", "brave-browser"}
+# As in cmd/omarchy-computer/chromium.go.
+BROWSERS = {"chromium.desktop": "chromium", "google-chrome.desktop": "google-chrome-stable", "brave-browser.desktop": "brave",
+            "brave-origin.desktop": "brave-origin", "microsoft-edge.desktop": "microsoft-edge-stable"}
 # A hidden Chromium otherwise stops its pages, and only an instance of its own lands on the agent's workspace.
 CHROMIUM_FLAGS = ["--force-renderer-accessibility", "--disable-renderer-backgrounding",
                   "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", "--no-first-run"]
@@ -59,6 +62,15 @@ def command_line(argv: list, own_profile: bool) -> list:
   return list(argv)
 
 
+def _browser() -> str:
+  """The person's default browser, or where it cannot be driven, as with Firefox, the first installed that can."""
+  default = subprocess.run(["omarchy-cmd-default-browser"], capture_output=True, text=True).stdout.strip()
+  for name in (BROWSERS.get(default), *BROWSERS.values()):
+    if name and shutil.which(name):
+      return name
+  raise ComputerError("No Chrome, Chromium, Brave or Edge is installed for this web app")
+
+
 def desktop_command(desktop_id: str, own_profile: bool) -> list:
   if not own_profile:
     return ["gtk-launch", "--", desktop_id]
@@ -76,9 +88,8 @@ def desktop_command(desktop_id: str, own_profile: bool) -> list:
   argv = [argv[0], *(arg.replace("%%", "%") for arg in args)]
   program = os.path.basename(argv[0])
   if program == "omarchy-launch-webapp":
-    from .browserd import binary
     if len(argv) == 2 and argv[1].startswith(("https://", "http://")):
-      return [binary(), f"--app={argv[1]}"]
+      return [_browser(), f"--app={argv[1]}"]
     raise ComputerError("This web app needs a single HTTP or HTTPS address. Ask to use the person's screen")
   if program == "omarchy-launch-browser":
     try:

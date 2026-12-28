@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "Mavzu hamma joyda qoʻllanmadi",
   "theme.removeExtraTitle": "Qoʻshimcha mavzuni olib tashlash",
   "theme.removed": "Mavzu olib tashlandi",
-  "theme.repoPlaceholder": "Git repo URL (https yoki git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Mavzu nomi, yoki git repo URL (https or git@host:org/repo.git)",
   "themeSync.disabled": "Herdr mavzu sinxronlash oʻchirildi",
   "themeSync.enabled": "Herdr mavzu sinxronlash yoqildi",
   "time.now": "%1  ·  %2  ·  %3-hafta",

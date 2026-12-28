@@ -1,6 +1,6 @@
 # Extração de Texto e Ditado
 
-Duas maneiras de obter texto sem digitá-lo: extraí-lo de qualquer coisa na tela, ou falar.
+Duas maneiras de obter texto sem digitá-lo: extraí-lo de qualquer coisa na tela ou falar.
 
 ### Extração de Texto
 
@@ -12,25 +12,25 @@ Isso é muito útil para pegar endereços em rodapés de imagens ou números de 
 
 ### Ditado
 
-Segure o `Right Alt` e fale, e o texto ditado aparece na área de entrada em foco quando você soltar. Ou pressione `Alt + Space` para começar a ditar e novamente para parar.
+Mantenha pressionado `Right Alt` e fale, e o texto ditado aparece na área de entrada em foco quando você soltar. Ou pressione `Alt + Space` para começar a ditar e novamente para parar.
 
-Quatro backends de ditado (os programas que fazem a transcrição) são compatíveis, e os mesmos atalhos funcionam com todos eles. Escolha um em _Setup > Defaults > Dictation_ no menu do Omarchy. Selecionar um backend o instala, se necessário, e o torna o padrão para o ditado.
+Quatro backends de ditado (os programas que fazem a transcrição) são compatíveis, e as mesmas teclas de atalho funcionam com todos eles. Escolha um em _Setup > Defaults > Dictation_ no menu do Omarchy. Selecionar um backend o instala, se necessário, e o torna o padrão para o ditado.
 
 | Backend | Como funciona | Configurações |
 | --- | --- | --- |
-| [Superwhisper](https://superwhisper.com/) | O padrão em instalações novas, usando processamento em nuvem sem downloads de modelos offline | Sua própria janela de configurações, onde você escolhe processamento em nuvem ou local. Ele é mantido atualizado pelo `omarchy update` |
-| [Omarchy](https://github.com/omacom/omarchy-dictation) | Executa inteiramente na sua máquina, sem conta nem serviço em segundo plano. Um download de 420MB. Também retira os "um"s e falsos começos, somente em inglês | Nada para configurar. Um ícone de microfone aparece na barra superior enquanto ele escuta |
-| [Voxtype](https://voxtype.io/) | Executa na sua máquina. Carrega um modelo básico em inglês que ocupa 150MB | Altere o modelo com `voxtype setup model`, e outras configurações em `~/.config/voxtype/config.toml` |
-| [Hex](https://anoma.ly/hex/) | Executa na sua máquina. Baixa seu modelo de fala durante a configuração e executa como o serviço de usuário `hex.service` | Abra sua janela pelo ícone da bandeja na barra superior ou executando `hex` para alterar o modelo e outras configurações |
+| [Superwhisper](https://superwhisper.com/) | O padrão em instalações novas, usando processamento em nuvem sem downloads de modelos offline | Sua própria janela de configurações, onde você escolhe o processamento em nuvem ou local. Ele é mantido atualizado pelo `omarchy update` |
+| [Omarchy](https://github.com/omacom/omarchy-dictation) | Roda inteiramente na sua máquina, sem conta nem serviço em segundo plano. Um download de 430MB, mais cerca de 440MB no Intel Panther Lake, onde roda na NPU. Também remove os "um" e os falsos começos | Nada para configurar. Enquanto ele escuta, um ícone de microfone aparece na barra superior e um brilho acompanha a sua voz na parte inferior da janela |
+| [Voxtype](https://voxtype.io/) | Roda na sua máquina. Carrega um modelo básico em inglês que ocupa 150MB | Mude o modelo com `voxtype setup model`, e outras configurações em `~/.config/voxtype/config.toml` |
+| [Hex](https://anoma.ly/hex/) | Roda na sua máquina. Baixa seu modelo de fala durante a configuração e roda como o serviço de usuário `hex.service` | Abra a janela dele pelo ícone da bandeja na barra superior ou executando `hex` para mudar o modelo e outras configurações |
 
 Execute `omarchy default dictation` para ver qual está selecionado.
 
-Algumas coisas para saber sobre as teclas:
+Algumas coisas que você precisa saber sobre as teclas:
 
-- O `Right Alt` também inicia o ditado quando usado junto com outro modificador, então use o `Left Alt` para atalhos que precisam do Alt.
-- Em layouts de teclado em que o `Right Alt` é AltGr, inclusive quando esse layout é um para o qual você alterna, segure-o sozinho por um momento para ditar. O AltGr pressionado junto com outra tecla ainda digita seu caractere.
-- Selecionar o Superwhisper desativa seu próprio atalho de segurar para falar e define seu próprio alternador como `Ctrl + Alt + Space`, mantendo-o separado das teclas de gravação do Omarchy. O Superwhisper exige pelo menos um atalho de gravação próprio, e seu atalho de cancelamento continua disponível. Nenhuma configuração do Superwhisper é necessária em `~/.config/hypr/`.
-- Se você configurou o ditado antes de o `Alt + Space` se tornar o padrão, você ainda pode ter o `F9` para push-to-talk ou o `Super + Ctrl + X` para alternar o ditado. O painel de agentes também usa `Super + Ctrl + X`. Para liberar essas teclas para os aplicativos e o painel, remova quaisquer vínculos antigos do ditado em _Setup > Keyboard > Keybindings_.
+- O `Right Alt` também inicia o ditado quando usado junto com outro modificador, então use `Left Alt` para atalhos que precisam de Alt.
+- Em layouts de teclado em que o `Right Alt` é AltGr, inclusive quando esse layout é um para o qual você alterna, mantenha-o pressionado sozinho por um momento para ditar. O AltGr pressionado junto com outra tecla ainda digita o caractere dela.
+- Selecionar o Superwhisper desativa seu próprio atalho de manter pressionado e define seu próprio alternador para `Ctrl + Alt + Space`, mantendo-o separado das teclas de gravação do Omarchy. O Superwhisper exige pelo menos um atalho de gravação próprio, e seu atalho de cancelamento continua disponível. Nenhuma configuração do Superwhisper é necessária em `~/.config/hypr/`.
+- Se você configurou o ditado antes de `Alt + Space` se tornar o padrão, talvez ainda tenha `F9` para push-to-talk ou `Super + Ctrl + X` para alternar o ditado. O painel de agentes também usa `Super + Ctrl + X`. Para liberar essas teclas para os aplicativos e o painel, remova quaisquer associações antigas de ditado em _Setup > Keyboard > Keybindings_.
 
 Para seus próprios atalhos e scripts, use `omarchy dictation start`, `omarchy dictation stop` e `omarchy dictation toggle`. O backend selecionado cuida da gravação e da transcrição.
 
@@ -38,8 +38,8 @@ Para seus próprios atalhos e scripts, use `omarchy dictation start`, `omarchy d
 
 Backends adicionais podem se integrar sem alterar o Omarchy:
 
-- Forneça um executável chamado `omarchy-dictation-<backend>` no `PATH` que aceite `start`, `stop` e `toggle` e retorne prontamente, com um status diferente de zero em caso de falha. O `stop` precisa ter sucesso quando o provedor estiver ocioso ou indisponível.
-- Forneça `omarchy-install-dictation-<backend>` para a configuração; o `omarchy default dictation <backend>` o inicia. Ele configura o provedor e chama `omarchy-dictation-use <backend>` após uma configuração bem-sucedida, o que para o backend anterior e salva a seleção.
-- Os nomes dos backends usam letras minúsculas, dígitos e hífens.
-- Adicione uma entrada ao menu Defaults por meio de uma extensão de menu do Omarchy para chamar esse seletor.
+- Forneça um executável chamado `omarchy-dictation-<backend>` no `PATH` que aceite `start`, `stop` e `toggle` e retorne prontamente, com um status diferente de zero em caso de falha. O `stop` deve ter sucesso quando o provedor estiver ocioso ou indisponível.
+- Forneça `omarchy-install-dictation-<backend>` para a configuração; o `omarchy default dictation <backend>` o executa. Ele configura o provedor e chama `omarchy-dictation-use <backend>` após uma configuração bem-sucedida, o que para o backend anterior e salva a seleção.
+- Os nomes dos backends usam letras minúsculas, dígitos e hifens.
+- Adicione uma entrada no menu Defaults por meio de uma extensão de menu do Omarchy para chamar esse seletor.
 - A integração opcional com a área de trabalho pode ficar em `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua`.

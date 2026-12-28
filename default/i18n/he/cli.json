@@ -543,7 +543,7 @@
   "theme.notAppliedEverywhere": "ערכת הנושא לא הוחלה בכל מקום",
   "theme.removeExtraTitle": "הסרת ערכת נושא נוספת",
   "theme.removed": "ערכת הנושא הוסרה",
-  "theme.repoPlaceholder": "URL של מאגר Git (https או git@host:org/repo.git)",
+  "theme.repoPlaceholder": "שם ערכת נושא, או URL של מאגר git (https או git@host:org/repo.git)",
   "themeSync.disabled": "סנכרון ערכת נושא Herdr כבוי",
   "themeSync.enabled": "סנכרון ערכת נושא Herdr פעיל",
   "time.now": "%1  ·  %2  ·  שבוע %3",

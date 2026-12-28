@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "Temat tillämpades inte överallt",
   "theme.removeExtraTitle": "Ta bort extratema",
   "theme.removed": "Tema borttaget",
-  "theme.repoPlaceholder": "Git-repo-URL (https eller git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Temanamn, eller git-repo-URL (https eller git@host:org/repo.git)",
   "themeSync.disabled": "Herdr-temasynk inaktiverad",
   "themeSync.enabled": "Herdr-temasynk aktiverad",
   "time.now": "%1  ·  %2  ·  Vecka %3",
