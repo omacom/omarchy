@@ -139,6 +139,7 @@ pam_stack=$(awk '/tee \/etc\/pam\.d\/omarchy-lock-password/{ inside = 1; next } 
 simulate_pam() {
   RESULTS="$1" python3 - "$pam_stack" <<'PY'
 import os
+import re
 import sys
 
 results = {}
@@ -155,9 +156,10 @@ index = 0
 while index < len(lines):
     line = lines[index]
     index += 1
-    fields = line.split()
-    control = fields[1]
-    module = " ".join(fields[2:])
+    match = re.match(r"^\s*\S+\s+(\[[^\]]*\]|\S+)\s+(.*)$", line)
+    if not match:
+        raise SystemExit(f"unparsed PAM line: {line}")
+    control, module = match.group(1), match.group(2)
     executed.append(module)
     result = results.get(module.split()[0], "success")
 
@@ -189,15 +191,16 @@ print("pam_faillock.so authfail executed" if any("authfail" in item for item in 
 PY
 }
 
-[[ $(simulate_pam "pam_unix.so=success") == "success
+[[ $(simulate_pam "pam_systemd_home.so=ignore,pam_unix.so=success") == "success
 authfail skipped" ]] ||
   fail "a correct pam_unix password unlocks cleanly" "$pam_stack"
 [[ $(simulate_pam "pam_systemd_home.so=success") == "success
 authfail skipped" ]] ||
   fail "a correct systemd home password unlocks cleanly" "$pam_stack"
-[[ $(simulate_pam "pam_unix.so=auth_err") == *"fail"* ]] ||
+[[ $(simulate_pam "pam_systemd_home.so=ignore,pam_unix.so=auth_err") == "fail
+pam_faillock.so authfail executed" ]] ||
   fail "a wrong password still fails"
-[[ $(simulate_pam "pam_unix.so=success,pam_aurora_touchid.so=auth_err") == "success
+[[ $(simulate_pam "pam_systemd_home.so=ignore,pam_unix.so=success,pam_aurora_touchid.so=auth_err") == "success
 authfail skipped" ]] ||
   fail "an optional Touch ID module cannot break password unlocking"
 pass "correct passwords unlock cleanly through the configured PAM stack"
