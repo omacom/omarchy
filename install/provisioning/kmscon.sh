@@ -16,6 +16,8 @@
 #   omarchy_kmscon_face <lang>       the font family Han characters are drawn in
 #   omarchy_kmscon <log> <keymap> <lang> <#rrggbb or ""> <command...>
 #       run command in kmscon on this VT; returns when kmscon ends
+#   omarchy_kmscon_cell_size <log>   "<width> <height>" of the cell kmscon
+#                                    last started with, in pixels, or nothing
 #
 # omarchy_keymap_xkb reads the XKB layouts of the form's keymaps that systemd's
 # kbd-model-map lacks from omarchy_keymap_xkb_extra in setup-form.sh, sourcing
@@ -97,6 +99,12 @@ omarchy_kmscon_font_size() {
   printf '%s' "$size"
 }
 
+# kmscon logs the cell its font makes each time it starts ("font_pango: Using
+# [...] size 14 -> cell size 8x19"); the terminal it runs can't ask.
+omarchy_kmscon_cell_size() {
+  sed -n 's/.* cell size \([1-9][0-9]*\)x\([1-9][0-9]*\)$/\1 \2/p' "$1" 2>/dev/null | tail -n 1
+}
+
 omarchy_kmscon() {
   local log=$1 keymap=$2 language=$3 color=${4#\#}
   local layout model variant options bright_red="247, 118, 142"
@@ -124,8 +132,10 @@ omarchy_kmscon() {
     # On Qualcomm Snapdragon (msm DRM), kmscon's atomic DRM backend fails
     # with EINVAL (-22) when switching a plane across CRTCs when an external
     # display is attached, leaving the external screen blank and spamming
-    # adreno_request_fw. Fall back to fbdev (--no-drm) on msmdrmfb, where
-    # kmscon renders cleanly across both panels.
+    # adreno_request_fw. Fall back to fbdev (--no-drm) on msmdrmfb only.
+    # Keep i915drmfb on DRM: kmscon's fbdev backend issues no flush ioctls on
+    # i915's direct GEM mmap, so eDP PSR panels stop repainting. kmscon
+    # 10.1.3 fixes the DRM EBUSY redraw bug instead.
     local fb_name=${OMARCHY_KMSCON_FB_NAME-}
     if [[ -z $fb_name && -r /sys/class/graphics/fb0/name ]]; then
       read -r fb_name </sys/class/graphics/fb0/name 2>/dev/null || true
