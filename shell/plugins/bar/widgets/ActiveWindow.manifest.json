@@ -17,5 +17,13 @@
     "category": "Compositor",
     "allowMultiple": false,
     "defaultSection": "left"
+  },
+  "omarchy": {
+    "clonePaths": [
+      {
+        "source": "OpenWindows.qml",
+        "target": "OpenWindows.qml"
+      }
+    ]
   }
 }
