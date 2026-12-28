@@ -579,7 +579,7 @@ if DICTATION_STATUS=recording omarchy-remove-dictation-dictate; then fail "remov
 [[ $(cat "$config") == "dictate" ]] || fail "recording keeps its hotkeys"
 if grep -q '^omarchy-dictation ' "$DICTATION_LOG"; then fail "recording keeps its packages"; fi
 omarchy-remove-dictation-dictate
-grep -qxF "omarchy-dictation-npu omarchy-dictation omarchy-dictation-models" "$DICTATION_LOG" || fail "removal drops the program and models"
+grep -qxF "omarchy-dictation omarchy-dictation-models omarchy-dictation-npu" "$DICTATION_LOG" || fail "removal drops the program and models"
 [[ ! -e $config ]] || fail "Omarchy Dictation removal clears its selection"
 printf '%s\n' voxtype > "$config"
 omarchy-remove-dictation-dictate
