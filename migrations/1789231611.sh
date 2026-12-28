@@ -1,10 +1,18 @@
 echo "Restrict /boot so it is not world-accessible"
 
+fstab_needs_boot_masks() {
+  local fstab=$1
+  awk '$1 !~ /^#/ && $2 == "/boot" && $3 == "vfat" && !($4 ~ /(^|,)fmask=0?[0-7]77(,|$)/ && $4 ~ /(^|,)dmask=0?[0-7]77(,|$)/) { found=1 } END { exit found ? 0 : 1 }' <<<"$fstab"
+}
+
 # Already private, and fstab does not need a mask rewrite: nothing to authorize.
+# An unreadable fstab is not the same as "no rewrite needed".
 if [[ -d /boot ]] && [[ $(stat -c %a /boot 2>/dev/null || stat -f %OLp /boot) == 700 ]]; then
   if [[ ! -e /boot/loader/random-seed ]] || [[ $(stat -c %a /boot/loader/random-seed 2>/dev/null || stat -f %OLp /boot/loader/random-seed) == 600 ]]; then
-    if [[ ! -f /etc/fstab ]] || ! awk '$1 !~ /^#/ && $2 == "/boot" && $3 == "vfat" && !($4 ~ /(^|,)fmask=0?[0-7]77(,|$)/ && $4 ~ /(^|,)dmask=0?[0-7]77(,|$)/) { found=1 } END { exit found ? 0 : 1 }' /etc/fstab; then
+    if [[ ! -e /etc/fstab ]]; then
       exit 0
+    elif [[ -r /etc/fstab ]]; then
+      fstab_needs_boot_masks "$(cat /etc/fstab)" || exit 0
     fi
   fi
 fi

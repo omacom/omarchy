@@ -17,13 +17,13 @@ omarchy_sig_override='SigLevel = Optional TrustAll'
 pacman_conf=""
 if [[ -r /etc/pacman.conf ]]; then
   pacman_conf=$(cat /etc/pacman.conf)
-elif (( EUID != 0 )) && ! sudo -n true 2>/dev/null; then
-  # 0600 root-only configs are unreadable here. Exiting 0 would mark the
-  # migration complete and skip the repair forever.
+elif (( EUID != 0 )) && ! pacman_conf=$(sudo -n cat /etc/pacman.conf 2>/dev/null); then
+  # 0600 root-only configs are unreadable here. sudo -n true can succeed while
+  # sudo cat still prompts, and a cancelled prompt aborts later migrations.
   echo "Waiting for sudo authorization to read pacman signature settings. Run omarchy update as a wheel user."
   exit 75
-else
-  pacman_conf=$(sudo cat /etc/pacman.conf)
+elif (( EUID == 0 )); then
+  pacman_conf=$(cat /etc/pacman.conf)
 fi
 
 printf '%s\n' "$pacman_conf" | sed -n '/^\[omarchy\]/,/^\[/p' | grep -qxF "$omarchy_sig_override" || exit 0
@@ -40,8 +40,8 @@ fi
 # omarchy transaction, including the one that could repair it. --local only
 # touches the local keyring, so it never prompts past the sudo above.
 if omarchy-pkg-missing omarchy-keyring ||
-  ! sudo pacman-key --list-keys 40DFB630FF42BCFFB047046CF0134EE680CAC571 &>/dev/null; then
+  ! sudo -n pacman-key --list-keys 40DFB630FF42BCFFB047046CF0134EE680CAC571 &>/dev/null; then
   omarchy-update-keyring --local
 fi
 
-sudo sed -i "/^\[omarchy\]/,/^\[/{/^$omarchy_sig_override$/d}" /etc/pacman.conf
+sudo -n sed -i "/^\[omarchy\]/,/^\[/{/^$omarchy_sig_override$/d}" /etc/pacman.conf
