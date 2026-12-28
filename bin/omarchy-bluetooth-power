@@ -60,13 +60,28 @@ wait_powered() {
   done
 }
 
+# Lifting a platform switch brings the controller back with a switch of its
+# own, and systemd-rfkill restores that one to whatever it last saved. A radio
+# turned off before the platform block landed comes back blocked, after the
+# unblock above has already run, so lift any block that shows up while waiting.
+wait_powered_unblocking() {
+  local deadline=$((SECONDS + POWER_WAIT_SECONDS))
+
+  while :; do
+    powered && return 0
+    blocked && rfkill unblock bluetooth
+    ((SECONDS < deadline)) || return 1
+    sleep 0.2
+  done
+}
+
 power_on() {
   rfkill unblock bluetooth
 
   # Usually all it takes: with AutoEnable at its default, bluetoothd powers the
   # adapter up on its own once the block is gone. It will not do that for an
   # adapter powered down without a block, so ask directly before giving up.
-  wait_powered && return 0
+  wait_powered_unblocking && return 0
 
   timeout 5s bluetoothctl power on >/dev/null 2>&1
   wait_powered && return 0

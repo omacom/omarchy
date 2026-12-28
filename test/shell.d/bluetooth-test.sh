@@ -158,6 +158,24 @@ printf 'rfkill %s\n' "$*" >>"$BLUETOOTHCTL_LOG"
 # util-linux translates the cell values, so a German session prints "gesperrt"
 # where the C locale prints "blocked": the mock does the same unless the caller
 # pinned the locale.
+# MOCK_REBLOCK_FILE stands in for a controller behind a platform switch whose
+# own switch was saved as blocked: the first unblock lifts the platform switch,
+# the controller comes back blocked, and only a second unblock powers it.
+if [[ -n ${MOCK_REBLOCK_FILE:-} ]]; then
+  if [[ $1 == "--noheadings" ]]; then
+    [[ -e $MOCK_REBLOCK_FILE ]] && echo blocked || echo unblocked
+    exit 0
+  fi
+  if [[ $1 == "unblock" ]]; then
+    if [[ ! -e $MOCK_REBLOCK_FILE.lifted ]]; then
+      touch "$MOCK_REBLOCK_FILE" "$MOCK_REBLOCK_FILE.lifted"
+    else
+      rm -f "$MOCK_REBLOCK_FILE"
+      echo yes >"$POWERED_FILE"
+    fi
+    exit 0
+  fi
+fi
 if [[ $1 == "--noheadings" ]]; then
   if [[ -n ${MOCK_SOFT_STATE:-} ]]; then
     if [[ ${LC_ALL:-} == "C" ]]; then
@@ -318,6 +336,22 @@ platform_on_log=$(RFKILL_LIST=$'0 tpacpi_bluetooth_sw\n5 hci0' bluetooth_power n
 grep -qx "rfkill unblock bluetooth" "$platform_on_log" ||
   fail "bluetooth still unblocks all bluetooth rfkill switches on power-on" "$(cat "$platform_on_log")"
 pass "bluetooth unblocks all bluetooth rfkill switches on power-on"
+
+# Lifting the platform switch brings the controller back, and systemd-rfkill
+# restores its own switch to what it last saved. A radio turned off before the
+# platform block landed comes back blocked after the unblock has already run,
+# so one `on` has to lift that block too instead of failing on bluetoothctl.
+echo no >"$POWERED_FILE"
+: >"$device_tmp/log"
+PATH="$mock_bin:$ROOT/bin:$PATH" BLUETOOTHCTL_LOG="$device_tmp/log" \
+  MOCK_REBLOCK_FILE="$device_tmp/reblocked" OMARCHY_BLUETOOTH_POWER_WAIT_SECONDS=2 \
+  "$ROOT/bin/omarchy-bluetooth-power" on ||
+  fail "bluetooth turns on a controller that comes back blocked" "$(cat "$device_tmp/log")"
+[[ $(grep -cx "rfkill unblock bluetooth" "$device_tmp/log") == 2 ]] ||
+  fail "bluetooth lifts the block a returning controller brings with it" "$(cat "$device_tmp/log")"
+grep -q "power on" "$device_tmp/log" &&
+  fail "bluetooth does not ask a blocked controller to power on" "$(cat "$device_tmp/log")"
+pass "bluetooth lifts the block a returning controller brings with it"
 
 # CLI tests for `omarchy-bluetooth` (`omarchy bluetooth ...`).
 cli_tmp=$(mktemp -d)
