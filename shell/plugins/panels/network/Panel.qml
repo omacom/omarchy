@@ -97,8 +97,19 @@ Panel {
   property string actionSsid: ""
   property string actionKind: ""  // "connect" | "disconnect" | "forget"
   property string failureSsid: ""
-  property string failureReason: ""
   property string failureKind: ""  // the actionKind that failed
+  property int failureCode: -1
+  property bool failureNeedsCredentials: false
+  property bool failureTimedOut: false
+  readonly property string failureReason: {
+    if (failureSsid === "") return ""
+    if (failureTimedOut) {
+      if (failureKind === "connect") return Commons.I18n.t("network.timedOutConnecting")
+      if (failureKind === "disconnect") return Commons.I18n.t("network.timedOutDisconnecting")
+      return Commons.I18n.t("network.timedOutForgetting")
+    }
+    return networkFailureReason(failureCode, failureNeedsCredentials)
+  }
   property string passwordSsid: ""
   property string passwordText: ""
   property string identityText: ""
@@ -938,7 +949,7 @@ Panel {
     switchHeldSpeed = switchingNetwork && canRunSpeedTest
     actionKind = kind
     failureSsid = ""
-    failureReason = ""
+    failureTimedOut = false
     // Already in the asked-for state: no-op without spawning the CLI.
     checkActionCompletion(network)
     if (actionKind === "") return
@@ -955,7 +966,7 @@ Panel {
     wifiAction.timedOut = false
     if (actionKind === "connect" && passwordSsid === actionSsid) passwordSsid = ""
     failureSsid = ""
-    failureReason = ""
+    failureTimedOut = false
     actionSsid = ""
     actionKind = ""
     refresh()
@@ -969,7 +980,9 @@ Panel {
     wifiAction.timedOut = false
     failureSsid = actionSsid
     failureKind = actionKind
-    failureReason = networkFailureReason(reason, requiresCredentials(network.security))
+    failureCode = reason
+    failureNeedsCredentials = requiresCredentials(network.security)
+    failureTimedOut = false
     actionSsid = ""
     actionKind = ""
     refresh()
@@ -993,7 +1006,7 @@ Panel {
     // it failed; only a failed connect, since a timed-out disconnect stays connected.
     if (settled && failureKind === "connect" && failureReason !== "" && failureSsid === (network.name || "")) {
       failureSsid = ""
-      failureReason = ""
+      failureTimedOut = false
     }
     if (actionKind === "" || actionSsid !== (network.name || "")) return
     if (actionKind === "connect" && network.connected) clearNetworkAction()
@@ -1107,7 +1120,9 @@ Panel {
         actionTimeout.stop()
         root.failureSsid = failedSsid
         root.failureKind = root.actionKind
-        root.failureReason = root.networkFailureReason(reason, false)
+        root.failureCode = reason
+        root.failureNeedsCredentials = false
+        root.failureTimedOut = false
         root.actionSsid = ""
         root.actionKind = ""
         root.refresh()
@@ -1290,13 +1305,9 @@ Panel {
 
   function finishActionTimeout() {
     if (!root.actionKind) return
-    var reason
-    if (root.actionKind === "connect") reason = Commons.I18n.t("network.timedOutConnecting")
-    else if (root.actionKind === "disconnect") reason = Commons.I18n.t("network.timedOutDisconnecting")
-    else reason = Commons.I18n.t("network.timedOutForgetting")
     root.failureSsid = root.actionSsid
     root.failureKind = root.actionKind
-    root.failureReason = reason
+    root.failureTimedOut = true
     root.actionSsid = ""
     root.actionKind = ""
     root.refresh()
@@ -2243,7 +2254,7 @@ Panel {
       running: row.isFailed && row.isPasswordOpen
       onTriggered: {
         root.failureSsid = ""
-        root.failureReason = ""
+        root.failureTimedOut = false
         pwField.forceActiveFocus()
       }
     }
