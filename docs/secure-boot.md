@@ -42,7 +42,7 @@ Every Type 1 entry generated under `secure_boot=enabled` carries these kernel co
 - `intel_iommu=on` — added on `x86_64` to enable Intel VT-d DMA remapping on Intel platforms (ignored harmlessly on AMD, where AMD-Vi is enabled by default; omitted on `aarch64`, where ARM SMMU uses `iommu.passthrough=0`).
 - `sysctl.kernel.kexec_load_disabled=1` — disables `kexec` from boot so the running kernel cannot be replaced without going through UEFI Secure Boot again.
 
-State transitions run through `omarchy-boot-sync` under its boot store lock. `secure-check` validates prerequisites without mutating the ESP. `secure-enable` syncs the verified signed loader and writes Type 1 entries before setting `secure_boot=enabled` and retiring unsigned UKIs. `secure-disable` returns to UKIs and sets `secure_boot=off`. During `omarchy boot secure enable` in Setup Mode, the signed loader and Type 1 entries are published **before** `PK` enrollment so a power loss mid-enrollment never leaves an unsigned default boot entry behind.
+State transitions run through `omarchy-boot-sync` under its boot store lock. `secure-check` validates prerequisites without mutating the ESP. `secure-enable` syncs the verified signed loader and writes Type 1 entries before setting `secure_boot=enabled` and retiring unsigned UKIs. `secure-disable` returns to UKIs and sets `secure_boot=off`. During `omarchy boot secure enable` in Setup or Audit Mode, the signed loader and Type 1 entries are published **before** `PK` enrollment so a power loss mid-enrollment never leaves an unsigned default boot entry behind.
 
 ## Kernel hardening and module signing
 

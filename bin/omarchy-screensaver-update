@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Update the screensavers installed from git repositories
+
+# Only the screensavers that came from a clone. A symlinked one is someone's
+# working copy, and one made here has no upstream to pull from until it is
+# shared. Its author's own commits are never merged into: only a pull that fast
+# forwards is made.
+status=0
+
+for screensaver in ~/.config/omarchy/screensavers/*; do
+  [[ ! -L $screensaver && -d $screensaver/.git ]] || continue
+  git -C "$screensaver" rev-parse --verify --quiet '@{upstream}' >/dev/null || continue
+  echo "Updating: $(basename "$screensaver")"
+  git -C "$screensaver" pull --ff-only || status=1
+done
+
+exit $status
