@@ -708,13 +708,12 @@ schedule_share_privacy_restore() {
     watcher "$self" "$dir"; then
     return 0
   fi
-  # No user bus (tests, a stripped session): ignore HUP/TERM so a closing
-  # terminal cannot kill the wait the way the scope would.
+  # Ignore terminal shutdown before forking so the child inherits the
+  # disposition even if the terminal closes before it gets to run.
   (
     trap '' HUP TERM
-    watch_share_privacy "$dir"
-  ) >/dev/null 2>&1 &
-  disown || true
+    watch_share_privacy "$dir" &
+  ) >/dev/null 2>&1
 }
 
 prepare_caller_mounts() {
@@ -1063,22 +1062,33 @@ assert_mounts_safe() {
 
 __priv_up() { assert_mounts_safe && dc up -d; }
 
+# Stop can precede the first launch that migrates an older compose.
+restore_legacy_shared_privacy() {
+  local shared fd
+  if ((EUID == 0)) && [[ $RUNTIME_DIR != /var/lib/omarchy/windows ]]; then return 0; fi
+  assert_compose_trusted || return 0
+  [[ $(mount_source_count /storage) == 1 && $(mount_source_count /shared) == 1 ]] || return 0
+  shared=$(get_mount_source /shared)
+  compose_mount_pair_is_migratable "$(get_mount_source /storage)" "$shared" || return 0
+
+  # Pin the caller-owned directory just as launch does, without rebinding it.
+  open_mount_source "$shared" shared || return 0
+  fd=$OPENED_MOUNT_FD
+  chmod_private_dir "/proc/$BASHPID/fd/$fd" || true
+  exec {fd}<&-
+}
+
 __priv_down() {
   local rc=0
   dc down || rc=$?
   if ((EUID == 0)); then
     restore_all_shared_privacy
-  else
-    # A sudoless-Docker stop runs unelevated, where the mounts tree is not
-    # listable. restore_shared_privacy still works here: the anchor sits under
-    # the root-owned boundary tree the caller cannot rename, and while the
-    # bind exists it is the caller's own inode, so the owner chmod succeeds.
-    # If the bind is gone (fresh reboot) the chmod fails and the next launch
-    # re-hardens through prepare_caller_mounts instead. Best-effort: the
-    # container is already down, so a failed restore must not fail the stop.
-    if resolve_caller; then
+  fi
+  if PKEXEC_UID=${PKEXEC_UID:-${SUDO_UID:-}} resolve_caller 2>/dev/null; then
+    if ((EUID != 0)); then
       restore_shared_privacy
     fi
+    restore_legacy_shared_privacy
   fi
   return "$rc"
 }

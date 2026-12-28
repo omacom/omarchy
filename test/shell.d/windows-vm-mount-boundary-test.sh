@@ -474,6 +474,7 @@ setpriv --reuid=${TEST_UID} --regid=${TEST_UID} --clear-groups bash -c '
     return 2
   }
   set -- help
+  omarchy-hw-x86() { return 0; }
   source /var/vm-test-bin/omarchy-windows-vm >/dev/null 2>&1
   resolve_caller || exit 10
   restore_all_shared_privacy || exit 11
@@ -521,6 +522,23 @@ with_vm_lock prepare_caller_mounts || fail "root rejected setgid sources behind 
 mounts_ready || fail "final guard rejected re-hardened setgid sources"
 umount "$EXPECTED_SHARED"
 umount "$EXPECTED_STORAGE"
+
+# A VM started before the upgrade has no current bind to repair on stop.
+(
+  dc() { [[ $1 == "down" ]]; }
+  mkdir -p "$OLD_EXPECTED_SHARED"
+  chown "$TEST_UID:$TEST_UID" "$OLD_EXPECTED_SHARED"
+  check_legacy_stop() {
+    printf '  - %s:/storage\n  - %s:/shared\n' "$1" "$2" >"$COMPOSE_FILE"
+    chmod 2777 "$2"
+    with_vm_lock __priv_down || fail "stop failed for $2"
+    [[ $(command stat -Lc '%a' "$2") == 700 ]] || fail "stop left $2 open"
+  }
+  check_legacy_stop "$LEGACY_STORAGE" "$LEGACY_SHARED"
+  check_legacy_stop "$OLD_EXPECTED_STORAGE" "$OLD_EXPECTED_SHARED"
+)
+pass "stop restores both earlier compose layouts without a current bind"
+
 chmod 2777 /home/shared-target
 chmod 6755 /home/storage-target
 with_vm_lock prepare_caller_mounts || fail "root could not rebind setgid sources"
