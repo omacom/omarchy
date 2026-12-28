@@ -59,4 +59,4 @@ else
   echo "ROCm is answering."
 fi
 
-omarchy-plugin-enable omarchy.gpu --section center --before omarchy.system-update || true
+omarchy-plugin-enable omarchy.gpu --section centerEnd --before omarchy.system-update

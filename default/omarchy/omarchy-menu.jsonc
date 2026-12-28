@@ -221,7 +221,7 @@
   "trigger.ml.park": {"icon":"󰅶","label":"Park training workspace","action":"omarchy-ml-workspace park"},
   "trigger.ml.chat": {"icon":"󱚤","label":"Local chat","action":"omarchy-ml-chat"},
   "trigger.ml.jupyter": {"icon":"","label":"Jupyter","action":"omarchy-launch-jupyter"},
-  "trigger.ml.gpu-bar": {"icon":"","label":"GPU in the bar","action":"omarchy-plugin-enable omarchy.gpu --section center --before omarchy.system-update"},
+  "trigger.ml.gpu-bar": {"icon":"","label":"GPU in the bar","action":"omarchy-plugin-enable omarchy.gpu --section centerEnd --before omarchy.system-update"},
   "trigger.share": {"icon":"","label":"Share","aliases":["share"]},
   "trigger.hardware": {"icon":"","label":"Hardware","aliases":["hardware","hw"]},
   "trigger.tests": {"icon":"󰓅","label":"Speed Test"},

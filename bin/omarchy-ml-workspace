@@ -72,8 +72,8 @@ def grouped(rows, active_wid=None):
   chosen = max(order, key=lambda wid: len(groups[wid]))
   return chosen, groups[chosen]
 
-def record():
-  wid, apps = grouped(clients(), active_workspace_id())
+def record(prefer=None):
+  wid, apps = grouped(clients(), prefer if prefer is not None else active_workspace_id())
   if not apps:
     return
   row = {"workspace": wid, "apps": apps}
@@ -184,7 +184,7 @@ def park(print_only):
     print("Nothing on the training workspace.", file=sys.stderr)
     sys.exit(1)
   if not print_only:
-    record()  # remember the training window set before moving it away
+    record(int(TRAIN_WORKSPACE))  # remember the training windows, not the workspace park was run from
   run(lines, print_only)
   if print_only:
     return

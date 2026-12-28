@@ -33,7 +33,7 @@ write_limits() {
 [Manager]
 DefaultLimitNOFILE=1048576
 EOF
-  if ((EUID == 0)); then
+  if ((EUID == 0)) && [[ -n ${SUDO_USER:-} ]]; then
     mkdir -p /etc/security/limits.d
     cat > /etc/security/limits.d/omarchy-ml.conf <<'EOF'
 * soft nofile 1048576

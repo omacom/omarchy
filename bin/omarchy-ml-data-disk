@@ -60,6 +60,11 @@ run_as_target() {
   fi
 }
 
+if [[ -L $root/models || -L $root/models/ollama ]]; then
+  echo "$root/models/ollama cannot be a symlink." >&2
+  exit 1
+fi
+
 data_dirs=(
   "$root/huggingface/hub"
   "$root/torch"
@@ -100,16 +105,21 @@ OLLAMA_MODELS=$root/models/ollama
 EOF
 
 if id ollama >/dev/null 2>&1; then
-  if ! chown ollama:ollama "$root/models/ollama" 2>/dev/null && [[ -z ${OMARCHY_OLLAMA_DROPIN:-} ]]; then
-    sudo chown ollama:ollama "$root/models/ollama"
+  if ! chown -h ollama:ollama "$root/models/ollama" 2>/dev/null && [[ -z ${OMARCHY_OLLAMA_DROPIN:-} ]]; then
+    sudo chown -h ollama:ollama "$root/models/ollama"
   fi
 fi
 
 system_dropin() {
   cat <<'EOF'
+[Unit]
+RequiresMountsFor=/data
 [Service]
 Environment=OLLAMA_MODELS=/data/models/ollama
+ExecStartPre=+/usr/bin/test ! -L /data/models
+ExecStartPre=+/usr/bin/test ! -L /data/models/ollama
 ExecStartPre=+/usr/bin/install -d -o ollama -g ollama -m 0755 /data/models/ollama
+BindPaths=/data/models/ollama
 EOF
 }
 
