@@ -841,9 +841,80 @@ func cmdSetFoot(_ []string, cio cmdIO) error {
 
 // --- omarchy-theme-set-gnome ---
 
-func cmdSetGnome(_ []string, cio cmdIO) error {
-	if os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" {
+const (
+	gtkThemeBegin = "/* omarchy-theme begin */"
+	gtkThemeEnd   = "/* omarchy-theme end */"
+)
+
+func stripGtkThemeBlock(data []byte) ([]byte, bool) {
+	if !bytes.Contains(data, []byte(gtkThemeBegin)) {
+		return data, false
+	}
+	var out strings.Builder
+	out.Grow(len(data))
+	inBlock := false
+	changed := false
+	for rawLine := range strings.Lines(string(data)) {
+		line := strings.TrimSuffix(rawLine, "\n")
+		if !inBlock && line == gtkThemeBegin {
+			inBlock = true
+			changed = true
+			continue
+		}
+		if inBlock {
+			if line == gtkThemeEnd {
+				inBlock = false
+			}
+			continue
+		}
+		out.WriteString(rawLine)
+	}
+	return []byte(out.String()), changed
+}
+
+// syncGtkThemeCSS maintains a managed @import block at the top of
+// ~/.config/gtk-4.0/gtk.css pointing to the active theme's gtk.css, leaving
+// user rules and the omarchy-glass block untouched and writing through symlinks.
+func syncGtkThemeCSS() error {
+	gtkCSS := filepath.Join(xdgConfigHome(), "gtk-4.0/gtk.css")
+	themeCSS := filepath.Join(currentThemeDir(), "gtk.css")
+
+	data, err := os.ReadFile(gtkCSS)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	exists := err == nil
+
+	if !isRegularFile(themeCSS) {
+		if !exists {
+			return nil
+		}
+		cleaned, changed := stripGtkThemeBlock(data)
+		if !changed {
+			return nil
+		}
+		return writeThroughSymlink(gtkCSS, cleaned)
+	}
+
+	block := fmt.Sprintf("%s\n@import url(\"file://%s\");\n%s\n", gtkThemeBegin, themeCSS, gtkThemeEnd)
+	cleaned, _ := stripGtkThemeBlock(data)
+	want := append([]byte(block), cleaned...)
+	if exists && bytes.Equal(data, want) {
 		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(gtkCSS), 0o755); err != nil {
+		return err
+	}
+	return writeThroughSymlink(gtkCSS, want)
+}
+
+func cmdSetGnome(_ []string, cio cmdIO) error {
+	gtkErr := syncGtkThemeCSS()
+	if gtkErr != nil && cio.stderr != nil {
+		fmt.Fprintf(cio.stderr, "omarchy-theme-set-gnome: %v\n", gtkErr)
+	}
+	if os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" {
+		return gtkErr
 	}
 	colorsFile := filepath.Join(currentThemeDir(), "colors.toml")
 	mode, _ := colorValueOrExternal(colorsFile, true, "mode", cio)
@@ -874,7 +945,7 @@ func cmdSetGnome(_ []string, cio cmdIO) error {
 		setIfChanged("gtk-theme", "Adwaita-dark")
 	}
 	setIfChanged("icon-theme", "Adwaita")
-	return lastErr
+	return cmp.Or(lastErr, gtkErr)
 }
 
 // --- omarchy-theme-set-splash, -splash-icon, -splash-colors ---

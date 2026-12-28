@@ -89,6 +89,20 @@ Item {
   readonly property bool anonymous: row.app === "omarchy-action" || row.app === "notify-send"
   readonly property bool glyphLed: Delivery.summaryStartsWithGlyph(row.summary)
   readonly property real contentPaddingY: hasBody ? Style.space(10) : Style.space(7)
+
+  readonly property var iconWellShadowSpec: Shadow.tokenSpec("notifications", "icon-well-shadows")
+  readonly property bool hasIconWell: Border.value("notifications", "icon-well-background") !== ""
+    || Border.value("notifications", "icon-well-border") !== ""
+    || Border.value("notifications", "icon-well-border-width") !== ""
+    || Border.value("notifications", "icon-well-radius") !== ""
+    || iconWellShadowSpec.enabled
+  readonly property color iconWellBackground: Commons.Color.tokenColor("notifications", "icon-well-background", "transparent")
+  readonly property var iconWellBorderSpec: (Border.value("notifications", "icon-well-border") !== ""
+    || Border.value("notifications", "icon-well-border-width") !== "")
+    ? Border.surfaceSpec("notifications", "icon-well-border", Commons.Color.notifications.border,
+                         Border.value("notifications", "icon-well-border") !== "" ? 1 : 0)
+    : Border.none()
+  readonly property int iconWellRadius: Math.round(Style.tokenNumber("notifications", "icon-well-radius", Style.cornerRadius))
   // A card behind the front of a collapsed deck is a shape: the cards are
   // translucent, so its text would read through the one in front. The text
   // fades as the deck moves (opening, closing, a card arriving over it or
@@ -394,11 +408,24 @@ Item {
         readonly property bool photo: best !== "" && best === sent
         readonly property bool mono: !photo && Icons.isSymbolic(best)
 
+        Loader {
+          anchors.fill: parent
+          active: card.hasIconWell && thumb.visible && !thumb.compact
+          sourceComponent: BorderSurface {
+            radius: card.iconWellRadius
+            color: card.iconWellBackground
+            borderSpec: card.iconWellBorderSpec
+            shadowSpec: card.iconWellShadowSpec
+          }
+        }
+
         CornerRectangle {
           anchors.fill: parent
           visible: thumb.lettered
-          radius: Style.cornerRadius
-          color: Style.normalFillFor(Commons.Color.notifications.text, card.accentColor, Commons.Color.urgent)
+          radius: card.hasIconWell ? card.iconWellRadius : Style.cornerRadius
+          color: card.hasIconWell
+            ? "transparent"
+            : Style.normalFillFor(Commons.Color.notifications.text, card.accentColor, Commons.Color.urgent)
 
           Text {
             textFormat: Text.PlainText
@@ -425,6 +452,7 @@ Item {
         Image {
           id: picture
           anchors.fill: parent
+          anchors.margins: card.hasIconWell && !thumb.photo ? Style.space(5) : 0
           visible: thumb.pictured
           source: card.reloading ? "" : thumb.best
           onStatusChanged: if (status === Image.Error && thumb.failed < thumb.sources.length) thumb.failed += 1
@@ -439,7 +467,7 @@ Item {
           // A one-colour icon is brightened to a silhouette and tinted with the
           // theme's text colour, keeping its anti-aliased edge. A photo is
           // rounded like the card, only when the theme rounds at all.
-          readonly property bool rounded: thumb.photo && Style.cornerRadius > 0
+          readonly property bool rounded: thumb.photo && (card.hasIconWell ? card.iconWellRadius > 0 : Style.cornerRadius > 0)
           opacity: thumb.mono ? 0.85 : 1
           // A DPR change reloads the image asynchronously. Keep its effect
           // alive while Loading: Qt may still be visiting that sibling in
@@ -459,7 +487,7 @@ Item {
           anchors.fill: parent
           visible: false
           layer.enabled: true
-          radius: Style.cornerRadius
+          radius: card.hasIconWell ? card.iconWellRadius : Style.cornerRadius
           color: "black"
         }
       }

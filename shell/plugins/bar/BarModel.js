@@ -747,8 +747,125 @@ function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceNam
   return false
 }
 
+// CSS-style margin spec: N, "Y X", "T X B", or "T R B L" (whole px, 0..128).
+function parseMarginSpec(raw) {
+  if (raw === undefined || raw === null || raw === "") {
+    return { top: 0, right: 0, bottom: 0, left: 0 }
+  }
+  var parts = String(raw).match(/-?\d+(?:\.\d+)?/g) || []
+  var nums = []
+  for (var i = 0; i < parts.length && i < 4; i++) {
+    var n = Math.round(Number(parts[i]))
+    nums.push(isFinite(n) ? Math.max(0, Math.min(128, n)) : 0)
+  }
+  if (nums.length === 0) return { top: 0, right: 0, bottom: 0, left: 0 }
+  if (nums.length === 1) return { top: nums[0], right: nums[0], bottom: nums[0], left: nums[0] }
+  if (nums.length === 2) return { top: nums[0], right: nums[1], bottom: nums[0], left: nums[1] }
+  if (nums.length === 3) return { top: nums[0], right: nums[1], bottom: nums[2], left: nums[1] }
+  return { top: nums[0], right: nums[1], bottom: nums[2], left: nums[3] }
+}
+
+// Optional non-negative pixel value clamped to [0, max], or null when unset.
+function parseOptionalPx(raw, max) {
+  if (raw === undefined || raw === null) return null
+  var s = String(raw).replace(/^\s+|\s+$/g, "")
+  if (s === "") return null
+  var n = Number(s)
+  if (!isFinite(n)) return null
+  var cap = max > 0 ? max : 999
+  return Math.max(0, Math.min(cap, Math.round(n)))
+}
+
+// Clamp corner radius to a full pill (min(width, height) / 2).
+function clampedRadius(radius, width, height) {
+  var r = Number(radius)
+  var w = Number(width)
+  var h = Number(height)
+  if (!isFinite(r) || !(r > 0) || !isFinite(w) || !(w > 0) || !isFinite(h) || !(h > 0)) return 0
+  return Math.min(r, Math.min(w, h) / 2)
+}
+
+// Envelope across multiple outer shadow specs so the bar window reserves enough
+// transparent margin for bar and floating-group outer shadows without clipping.
+function combineOuterShadow(specs) {
+  var top = 0, right = 0, bottom = 0, left = 0
+  var list = Array.isArray(specs) ? specs : []
+  for (var i = 0; i < list.length; i++) {
+    var s = list[i]
+    if (!s || !s.enabled) continue
+    top = Math.max(top, Math.max(0, Math.ceil(Number(s.top) || 0)))
+    right = Math.max(right, Math.max(0, Math.ceil(Number(s.right) || 0)))
+    bottom = Math.max(bottom, Math.max(0, Math.ceil(Number(s.bottom) || 0)))
+    left = Math.max(left, Math.max(0, Math.ceil(Number(s.left) || 0)))
+  }
+  return { enabled: top > 0 || right > 0 || bottom > 0 || left > 0, top: top, right: right, bottom: bottom, left: left }
+}
+
+// Layer-shell window thickness, exclusive zone, and margin offsets for a bar
+// along any screen edge. Outer shadows extend the window without inflating the
+// exclusive zone, so tiled windows clear the floating bar cleanly while shadows
+// paint unclipped into the transparent buffer.
+function surfaceGeometry(position, stripThickness, margin, shadow) {
+  var pos = normalizePosition(position)
+  var strip = Math.max(0, Math.round(Number(stripThickness) || 0))
+  var m = margin || {}
+  var mt = Math.max(0, Math.round(Number(m.top) || 0))
+  var mr = Math.max(0, Math.round(Number(m.right) || 0))
+  var mb = Math.max(0, Math.round(Number(m.bottom) || 0))
+  var ml = Math.max(0, Math.round(Number(m.left) || 0))
+  var s = shadow && shadow.enabled ? shadow : null
+  var st = s ? Math.max(0, Math.ceil(Number(s.top) || 0)) : 0
+  var sr = s ? Math.max(0, Math.ceil(Number(s.right) || 0)) : 0
+  var sb = s ? Math.max(0, Math.ceil(Number(s.bottom) || 0)) : 0
+  var sl = s ? Math.max(0, Math.ceil(Number(s.left) || 0)) : 0
+
+  var vertical = pos === "left" || pos === "right"
+  var exclusiveZone = vertical ? (ml + strip + mr) : (mt + strip + mb)
+  var windowThickness = strip
+  if (pos === "top") windowThickness = mt + strip + Math.max(mb, sb)
+  else if (pos === "bottom") windowThickness = Math.max(mt, st) + strip + mb
+  else if (pos === "left") windowThickness = ml + strip + Math.max(mr, sr)
+  else windowThickness = Math.max(ml, sl) + strip + mr
+
+  return {
+    stripThickness: strip,
+    exclusiveZone: exclusiveZone,
+    windowThickness: windowThickness,
+    marginTop: mt,
+    marginRight: mr,
+    marginBottom: mb,
+    marginLeft: ml,
+    hasPadding: mt > 0 || mr > 0 || mb > 0 || ml > 0 || windowThickness > strip
+  }
+}
+
+// The painted bar strip rectangle in screen coordinates, for drag removal
+// distance and edge preview geometry.
+function stripScreenRect(position, screenWidth, screenHeight, stripThickness, margin) {
+  var pos = normalizePosition(position)
+  var sw = Math.max(0, Number(screenWidth) || 0)
+  var sh = Math.max(0, Number(screenHeight) || 0)
+  var strip = Math.max(0, Math.round(Number(stripThickness) || 0))
+  var m = margin || {}
+  var mt = Math.max(0, Math.round(Number(m.top) || 0))
+  var mr = Math.max(0, Math.round(Number(m.right) || 0))
+  var mb = Math.max(0, Math.round(Number(m.bottom) || 0))
+  var ml = Math.max(0, Math.round(Number(m.left) || 0))
+
+  if (pos === "left") return { x: ml, y: mt, width: strip, height: Math.max(0, sh - mt - mb) }
+  if (pos === "right") return { x: Math.max(0, sw - mr - strip), y: mt, width: strip, height: Math.max(0, sh - mt - mb) }
+  if (pos === "bottom") return { x: ml, y: Math.max(0, sh - mb - strip), width: Math.max(0, sw - ml - mr), height: strip }
+  return { x: ml, y: mt, width: Math.max(0, sw - ml - mr), height: strip }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
+    parseMarginSpec: parseMarginSpec,
+    parseOptionalPx: parseOptionalPx,
+    clampedRadius: clampedRadius,
+    combineOuterShadow: combineOuterShadow,
+    surfaceGeometry: surfaceGeometry,
+    stripScreenRect: stripScreenRect,
     barSizeFor: barSizeFor,
     fullscreenOn: fullscreenOn,
     centerBesideRight: centerBesideRight,

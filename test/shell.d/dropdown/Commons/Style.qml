@@ -11,7 +11,10 @@ QtObject {
   property real focusBorderAlpha: 1
   property real hoverBorderAlpha: 1
   property real cornerRadius: 0
+  property real controlRadius: cornerRadius
+  property real fieldRadius: controlRadius
   property real cornerRoundingPower: 2
+  function tokenNumber(section, key, fallback) { return fallback }
   property real touchpadScrollFactor: 3.0
   property QtObject spacing: QtObject {
     property int controlHeight: 28

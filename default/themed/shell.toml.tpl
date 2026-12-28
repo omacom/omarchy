@@ -14,11 +14,34 @@ active           = "{{ red }}"
 # border             = "bevel(#ffffff #808080)"
 # border-width       = "1 0 0"
 # background-texture = "stripes(#ffffff #eeeeee 2)"
-# An edge around the items with a label, and the one in use.
-# item-border              = "bevel(#ffffff #808080)"
-# item-border-width        = 1
-# active-item-border       = "bevel(#808080 #ffffff)"
-# active-item-border-width = 1
+# Floating / pill bar geometry and shadows (all optional, default = edge-to-edge).
+# margin             = "10 14 0 14"
+# radius             = 999
+# padding-x          = 12
+# padding-y          = 4
+# shadows            = "-6 -6 18 0 #ffffffe6, 7 9 22 0 #aeb9c98c"
+# An edge, fill, radius, and shadows around bar items and the active item.
+# item-border                  = "bevel(#ffffff #808080)"
+# item-border-width            = 1
+# item-background              = "{{ background }}"
+# item-background-alpha        = 1.0
+# item-radius                  = 999
+# item-shadows                 = ""
+# active-item-border           = "bevel(#808080 #ffffff)"
+# active-item-border-width     = 1
+# active-item-background       = "{{ accent }}"
+# active-item-background-alpha = 1.0
+# active-item-shadows          = ""
+# Optional capsule chrome around logical widget groups (workspaces, status pills).
+# group-background       = "{{ background }}"
+# group-background-alpha = 1.0
+# group-border           = "{{ foreground }}"
+# group-border-width     = 0
+# group-border-alpha     = 0.25
+# group-radius           = 999
+# group-shadows          = ""
+# group-padding-x        = 8
+# group-padding-y        = 3
 # Carries the bar's color around the desktop, this many pixels wide.
 # frame = 48
 # Cross-axis size at font base-size 12. size-horizontal is the height of
@@ -83,12 +106,58 @@ selection-fill-alpha = 0.35
 # Off unless set: a held button's own border, a text field's border, and a fill
 # for fields and for buttons in each state (normal, hover-cursor, focus,
 # selected, pressed), in place of the ones above. A fill is a color or a
-# gradient, as in [menu].
-# pressed-border    = "bevel(#808080 #ffffff)"
-# field-border      = "bevel(#808080 #ffffff)"
-# field-focus-border = "{{ accent }}"
-# field-background  = "#ffffff"
-# normal-background = "#ffffff #dddddd 90deg"
+# gradient, as in [menu]. Controls can also override corner radii, multi-layer
+# shadows per state, and a shared recessed `well-*` surface role.
+# pressed-border       = "bevel(#808080 #ffffff)"
+# field-border         = "bevel(#808080 #ffffff)"
+# field-focus-border   = "{{ accent }}"
+# field-background     = "#ffffff"
+# normal-background    = "#ffffff #dddddd 90deg"
+# radius               = 10
+# field-radius         = 10
+# normal-shadows       = ""
+# hover-cursor-shadows = ""
+# focus-shadows        = ""
+# selected-shadows     = ""
+# pressed-shadows      = ""
+# field-shadows        = ""
+# field-focus-shadows  = ""
+# well-background      = "{{ background }}"
+# well-border          = "{{ foreground }}"
+# well-border-width    = 0
+# well-radius          = 10
+# well-shadows         = ""
+
+# [slider]
+# Optional tactile styling for PanelSlider tracks and knobs (off unless set).
+# track-height      = 8
+# track-radius      = 999
+# track-background  = "{{ background }}"
+# track-border      = "{{ foreground }}"
+# track-border-width = 0
+# track-shadows     = ""
+# fill-color        = "{{ accent }}"
+# knob-size         = 18
+# knob-color        = "{{ foreground }}"
+# knob-border       = "{{ foreground }}"
+# knob-border-width = 0
+# knob-shadows      = ""
+
+# [switch]
+# Optional tactile styling for ToggleSwitch tracks and knobs (off unless set).
+# track-height        = 22
+# track-width         = 40
+# track-radius        = 999
+# track-background    = "{{ background }}"
+# on-track-background = "{{ accent }}"
+# track-border        = "{{ foreground }}"
+# track-border-width  = 0
+# track-shadows       = ""
+# knob-color          = "{{ foreground }}"
+# on-knob-color       = "{{ background }}"
+# knob-border         = "{{ foreground }}"
+# knob-border-width   = 0
+# knob-shadows        = ""
 
 [spacing]
 # `scale` multiplies shared margins, gaps, padding, controls, and panel
@@ -153,10 +222,13 @@ base-size = 12
 # Shared by every bar flyout (dropdowns, OSD, popup cards).
 # background also accepts a gradient on panels, popup cards and menus, as in
 # [menu]; dropdown lists use its first color.
-# Optional outer shadows (off by default). The same keys work in [menu],
-# [notifications], [tooltip], [polkit], and [lock], but never on [bar].
+# Optional outer or inset shadows (off by default). The single-shadow keys
+# below work in [popups], [menu], [notifications], [tooltip], [polkit], and
+# [lock]. Multi-layer `shadows` (up to 4 comma-separated layers of
+# "[inset] x y blur [spread] color") also works on [bar], [dock], and controls.
 # Sizes are logical pixels, independent of the font/spacing scale.
 # Alpha: 0..1; blur: 0..128; spread: -64..64; offsets: -128..128.
+# shadows         = "0 6 24 0 #00000059"
 # shadow-color    = "#000000"
 # shadow-alpha    = 0.35
 # shadow-blur     = 24
@@ -205,7 +277,12 @@ border           = "hyprland.active-border"
 border-alpha     = 1.0
 # border-width     = 2
 countdown        = "{{ accent }}"
-# background-texture = "stripes(#ffffff #eeeeee 2)"
+# background-texture    = "stripes(#ffffff #eeeeee 2)"
+# icon-well-background  = "{{ background }}"
+# icon-well-border      = "{{ foreground }}"
+# icon-well-border-width = 0
+# icon-well-radius      = 10
+# icon-well-shadows     = ""
 
 [launcher]
 # Same six tokens as [menu], applied to the launcher overlay. Alpha
@@ -244,7 +321,19 @@ selected-background-alpha = 0.08
 selected-text             = "{{ accent }}"
 selected-border           = "hyprland.active-border-foreground"
 selected-border-alpha     = 0.25
-# background-texture = "stripes(#ffffff #eeeeee 2)"
+# background-texture      = "stripes(#ffffff #eeeeee 2)"
+# item-radius             = 10
+# selected-shadows        = ""
+# search-background       = "{{ background }}"
+# search-border           = "{{ foreground }}"
+# search-border-width     = 0
+# search-radius           = 10
+# search-shadows          = ""
+# icon-well-background    = "{{ background }}"
+# icon-well-border        = "{{ foreground }}"
+# icon-well-border-width  = 0
+# icon-well-radius        = 10
+# icon-well-shadows       = ""
 
 [polkit]
 # Polkit authentication prompt (sudo/password dialogs). scrim is the

@@ -139,6 +139,52 @@ Item {
   readonly property real rowReservedBorderLeft: Border.left(selectedBorderSpec)
   readonly property real rowReservedBorderRight: Border.right(selectedBorderSpec)
   readonly property int cornerRadius: Style.cornerRadius
+
+  function menuSectionFor(key) {
+    if (Border.value("menu", key) !== "") return "menu"
+    if (Border.value("launcher", key) !== "") return "launcher"
+    return ""
+  }
+  function menuNum(key, fallback) {
+    var sec = menuSectionFor(key)
+    return sec ? Math.round(Style.tokenNumber(sec, key, fallback)) : fallback
+  }
+  function menuColor(key, fallback) {
+    var sec = menuSectionFor(key)
+    return sec ? Commons.Color.tokenColor(sec, key, fallback) : fallback
+  }
+  function menuShadow(key) {
+    var sec = menuSectionFor(key)
+    return sec ? Shadow.tokenSpec(sec, key) : Shadow.none()
+  }
+  function menuBorderSpec(token, fallbackColor, defaultWidth) {
+    var sec = menuSectionFor(token) || menuSectionFor(token + "-width")
+    if (!sec) return Border.none()
+    return Border.surfaceSpec(sec, token, fallbackColor, Border.value(sec, token) !== "" ? defaultWidth : 0)
+  }
+
+  readonly property int itemRadius: menuNum("item-radius", cornerRadius)
+  readonly property var selectedShadowSpec: menuShadow("selected-shadows")
+
+  readonly property var searchShadowSpec: menuShadow("search-shadows")
+  readonly property bool hasSearchChrome: menuSectionFor("search-background") !== ""
+    || menuSectionFor("search-border") !== ""
+    || menuSectionFor("search-border-width") !== ""
+    || menuSectionFor("search-radius") !== ""
+    || searchShadowSpec.enabled
+  readonly property color searchBackground: menuColor("search-background", "transparent")
+  readonly property var searchBorderSpec: menuBorderSpec("search-border", foreground, 1)
+  readonly property int searchRadius: menuNum("search-radius", cornerRadius)
+
+  readonly property var iconWellShadowSpec: menuShadow("icon-well-shadows")
+  readonly property bool hasIconWell: menuSectionFor("icon-well-background") !== ""
+    || menuSectionFor("icon-well-border") !== ""
+    || menuSectionFor("icon-well-border-width") !== ""
+    || menuSectionFor("icon-well-radius") !== ""
+    || iconWellShadowSpec.enabled
+  readonly property color iconWellBackground: menuColor("icon-well-background", "transparent")
+  readonly property var iconWellBorderSpec: menuBorderSpec("icon-well-border", foreground, 1)
+  readonly property int iconWellRadius: menuNum("icon-well-radius", cornerRadius)
   property int contentMargin: Style.spacing.panelPadding
   property int headerHeight: Math.max(Style.space(34), Style.font.title + Style.spacing.controlPaddingY * 2)
   property int contentSpacing: Style.spacing.md
@@ -1677,17 +1723,23 @@ Item {
           mipmap: true
         }
 
-        CornerRectangle {
+        BorderSurface {
+          id: searchBar
           width: parent.width
           height: root.headerHeight
-          radius: root.cornerRadius
-          color: "transparent"
+          radius: Math.min(root.searchRadius, height / 2)
+          color: root.searchBackground
+          borderSpec: root.searchBorderSpec
+          shadowSpec: root.searchShadowSpec
+          readonly property real insetLeft: root.hasSearchChrome ? borderLeft + Style.spacing.controlPaddingX : 0
+          readonly property real insetRight: root.hasSearchChrome ? borderRight + Style.spacing.controlPaddingX : 0
 
           PanelActionButton {
             id: backButton
             visible: root.activeMenu !== "root"
             enabled: !root.deleteConfirmOpen
             anchors.left: parent.left
+            anchors.leftMargin: searchBar.insetLeft
             anchors.verticalCenter: parent.verticalCenter
             iconText: Commons.I18n.rightToLeft ? "→" : "←"
             tooltipText: Commons.I18n.t("common.back")
@@ -1701,8 +1753,9 @@ Item {
           FilterInput {
             id: filterInput
             anchors.left: backButton.visible ? backButton.right : parent.left
-            anchors.leftMargin: backButton.visible ? Style.spacing.sm : 0
+            anchors.leftMargin: backButton.visible ? Style.spacing.sm : searchBar.insetLeft
             anchors.right: parent.right
+            anchors.rightMargin: searchBar.insetRight
             anchors.verticalCenter: parent.verticalCenter
             keyHandler: keyCatcher
             // Input-method commits bypass key handling, so the dialog has to refuse them here.
@@ -1802,10 +1855,27 @@ Item {
               // The entry standing in for this row while Alt or Ctrl is held.
               readonly property var altVariant: (root.heldModifiers & (Qt.AltModifier | Qt.ControlModifier)) && row.kind === "action"
                 ? root.heldVariantFor(row.itemId) : null
-              radius: root.cornerRadius
+              radius: Math.min(root.itemRadius, height / 2)
               color: row.hasCursor ? root.selectedBackground : "transparent"
               fillGradient: row.hasCursor ? Commons.Color.menu.selectedBackgroundGradient : null
               borderSpec: row.hasCursor ? root.selectedBorderSpec : Border.none()
+              shadowSpec: row.hasCursor ? root.selectedShadowSpec : null
+
+              Loader {
+                id: iconWell
+                active: root.hasIconWell && row.hasIcon
+                width: Style.space(36)
+                height: Style.space(36)
+                anchors.left: parent.left
+                anchors.leftMargin: root.rowReservedBorderLeft + Style.space(8)
+                y: contentColumn.y + labelText.y + (labelText.height - height) / 2
+                sourceComponent: BorderSurface {
+                  radius: Math.min(root.iconWellRadius, height / 2)
+                  color: root.iconWellBackground
+                  borderSpec: root.iconWellBorderSpec
+                  shadowSpec: root.iconWellShadowSpec
+                }
+              }
 
               CornerRectangle {
                 visible: false

@@ -120,7 +120,7 @@ Item {
   readonly property bool consoleFading: consoleBlendAnimation.running || consoleBlend !== (consoleShown ? 1 : 0)
 
   // Alpha is mixed too, so translucent theme text stays translucent.
-  property color barForeground: useTransparentForeground ? Util.mix(transparentForeground, themeForeground, consoleBlend) : themeForeground
+  property color barForeground: useTransparentForeground && !hasOpaqueBarGroup ? Util.mix(transparentForeground, themeForeground, consoleBlend) : themeForeground
   property bool foregroundAnimationWanted: true
   readonly property bool foregroundAnimationEnabled: foregroundAnimationWanted && !consoleFading
   property color background: Commons.Color.bar.background
@@ -797,6 +797,51 @@ Item {
   readonly property bool vertical: position === "left" || position === "right"
   readonly property int barSize: vertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal
 
+  // Supertheme bar chrome from [bar] in shell.toml. All keys are optional and
+  // leave the default edge-to-edge strip unchanged when unset.
+  readonly property var barMargin: BarModel.parseMarginSpec(Commons.Color.shellValues["bar.margin"])
+  readonly property int barRadius: {
+    var r = BarModel.parseOptionalPx(Commons.Color.shellValues["bar.radius"], 999)
+    return r === null ? 0 : r
+  }
+  readonly property var barPaddingX: BarModel.parseOptionalPx(Commons.Color.shellValues["bar.padding-x"], 64)
+  readonly property var barPaddingY: BarModel.parseOptionalPx(Commons.Color.shellValues["bar.padding-y"], 64)
+  readonly property int barHorizontalEndPadding: barPaddingX !== null ? barPaddingX : Style.space(8)
+  readonly property int barVerticalEndPadding: barPaddingY !== null ? barPaddingY : Style.space(8)
+  readonly property int barCrossPadding: vertical ? (barPaddingX || 0) : (barPaddingY || 0)
+
+  readonly property bool barSolidSurface: !transparent && !glassy
+  readonly property var barSurfaceShadow: barSolidSurface ? Shadow.surfaceSpec("bar") : null
+
+  readonly property bool hasBarGroupBackground: Commons.Color.pick("bar.group-background", "") !== ""
+  readonly property color barGroupBackground: hasBarGroupBackground
+    ? Commons.Color.composed("bar.group-background", "bar.group-background-alpha", "transparent", 1.0)
+    : "transparent"
+  readonly property var barGroupFillGradient: hasBarGroupBackground
+    ? Commons.Color.fillGradient("bar.group-background", "bar.group-background-alpha", "transparent", 1.0)
+    : null
+  readonly property var barGroupBorderSpec: Border.barItemSpec("group-border")
+  readonly property var barGroupShadowSpec: Shadow.tokenSpec("bar", "group-shadows")
+  readonly property var barGroupConfiguredRadius: BarModel.parseOptionalPx(Commons.Color.shellValues["bar.group-radius"], 999)
+  readonly property bool hasBarGroupChrome: hasBarGroupBackground
+    || !Border.isNone(barGroupBorderSpec)
+    || !!(barGroupShadowSpec && barGroupShadowSpec.enabled)
+  // An opaque or translucent group backdrop carries its own text contrast, so
+  // a transparent island bar keeps themeForeground and skips edge mist.
+  readonly property bool hasOpaqueBarGroup: hasBarGroupBackground && barGroupBackground.a >= 0.25
+  readonly property int barGroupPaddingX: hasBarGroupChrome
+    ? (BarModel.parseOptionalPx(Commons.Color.shellValues["bar.group-padding-x"], 64) || 0)
+    : 0
+  readonly property int barGroupPaddingY: hasBarGroupChrome
+    ? (BarModel.parseOptionalPx(Commons.Color.shellValues["bar.group-padding-y"], 64) || 0)
+    : 0
+  readonly property int barGroupCrossPadding: vertical ? barGroupPaddingX : barGroupPaddingY
+
+  readonly property var barOuterShadow: BarModel.combineOuterShadow([
+    barSurfaceShadow,
+    hasBarGroupChrome ? barGroupShadowSpec : null
+  ])
+
   // Display cutouts (a camera notch) the platform's own package describes in
   // the fixed platform root, which no environment variable moves. Most machines
   // have none. It is read as the shell starts (blockLoading), so a bar surface
@@ -839,13 +884,22 @@ Item {
     }) : null
   }
 
-  // How thick the bar is on a screen. A top bar shorter than a panel's camera
-  // cutout leaves a sliver of every window peeking out beside the camera, so
-  // the cutout is this panel's minimum sensible top-bar height. An
-  // intentionally taller bar still wins.
+  // How thick the painted bar strip is on a screen. A top bar shorter than a
+  // panel's camera cutout leaves a sliver of every window peeking out beside
+  // the camera, so the cutout is this panel's minimum sensible top-bar height.
+  function stripThicknessFor(screen) {
+    var content = root.barSize + (root.barCrossPadding + root.barGroupCrossPadding) * 2
+    if (root.vertical || !screen) return content
+    return Math.max(content, BarModel.notchFloor(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, root.panelModeFor(screen), Style.bar.notchHeight))
+  }
+
+  function surfaceGeometryFor(screen) {
+    return BarModel.surfaceGeometry(root.position, root.stripThicknessFor(screen), root.barMargin, root.barOuterShadow)
+  }
+
+  // Exclusive clearance the bar occupies from its screen edge (strip + margins).
   function thicknessFor(screen) {
-    if (root.vertical || !screen) return root.barSize
-    return Math.max(root.barSize, BarModel.notchFloor(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, root.panelModeFor(screen), Style.bar.notchHeight))
+    return root.surfaceGeometryFor(screen).exclusiveZone
   }
 
   // Each screen's bar thickness, by screen name: barSize, or more where a notch
@@ -1187,7 +1241,7 @@ Item {
       var section = { x: origin.x, y: origin.y, width: shown.width, height: shown.height }
       var corner = area.mapToItem(null, 0, 0)
       var tray = { x: corner.x, y: corner.y, width: area.width, height: area.height }
-      var reach = thicknessFor(window.screen)
+      var reach = stripThicknessFor(window.screen)
       return BarModel.sectionDropZone(section, reach, vertical, tray)
     } catch (e) {
       return null
@@ -1432,19 +1486,12 @@ Item {
   }
 
   // How far past the bar the drag point sits, in screen coordinates: past
-  // the strip its screen's bar surface draws, thickness deep along its edge.
+  // the painted strip its screen's bar surface draws (inset by bar.margin).
   function moduleRemoveDistance(screenPoint) {
     var screen = barDragScreen
     if (!screen) return 0
-    var thickness = thicknessFor(screen)
-    var x = screenPoint.x
-    var y = screenPoint.y
-    if (vertical) {
-      if (position === "right") x -= Math.max(0, screen.width - thickness)
-      return BarModel.dragDistanceOutside({ x: x, y: y }, thickness, screen.height)
-    }
-    if (position === "bottom") y -= Math.max(0, screen.height - thickness)
-    return BarModel.dragDistanceOutside({ x: x, y: y }, screen.width, thickness)
+    var rect = BarModel.stripScreenRect(position, screen.width, screen.height, stripThicknessFor(screen), barMargin)
+    return BarModel.dragDistanceOutside({ x: screenPoint.x - rect.x, y: screenPoint.y - rect.y }, rect.width, rect.height)
   }
 
   // Arming closes the dragged widget's room, and disarming opens it again
@@ -1968,7 +2015,7 @@ Item {
   // on the bar's one color fade. It is tinted with the bar's fill color. A
   // background switch's cover sits above the mist windows and draws the mist
   // itself from these (BackgroundIntro).
-  property real mistLevel: barMist && !barHidden ? 1 : 0
+  property real mistLevel: barMist && !barHidden && !hasOpaqueBarGroup ? 1 : 0
   Behavior on mistLevel { NumberAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
   function mistDepthFor(screen) {
     return Math.round(thicknessFor(screen) * 1.5)
@@ -2054,7 +2101,7 @@ Item {
     // An explicit zone instead of Auto, so it moves with the surface's
     // thickness in the same commit (settle below).
     exclusionMode: root.barHidden ? ExclusionMode.Ignore : ExclusionMode.Normal
-    exclusiveZone: surfaceThickness
+    exclusiveZone: surfaceExclusiveZone
 
     // sameWindow, not identity: the drag records the QsWindow interface of
     // the slot's window, which is not this PanelWindow object itself.
@@ -2096,14 +2143,23 @@ Item {
       onTriggered: barWindow.cutoutWaitOver = true
     }
 
-    // The same thickness the bar publishes for its screen (screenBarSizes).
-    readonly property int thickness: root.thicknessFor(screen)
+    // Strip thickness, exclusive clearance (strip + margins), and full layer
+    // window thickness (including outer shadow buffer so shadows never clip).
+    readonly property var surfaceGeom: root.surfaceGeometryFor(screen)
+    readonly property int stripThickness: surfaceGeom.stripThickness
+    readonly property int exclusiveThickness: surfaceGeom.exclusiveZone
+    readonly property int thickness: surfaceGeom.windowThickness
+    readonly property int marginTop: surfaceGeom.marginTop
+    readonly property int marginRight: surfaceGeom.marginRight
+    readonly property int marginBottom: surfaceGeom.marginBottom
+    readonly property int marginLeft: surfaceGeom.marginLeft
+    readonly property bool hasChromePadding: surfaceGeom.hasPadding
 
-    // The surface is the strip and nothing more: a drag that strays off it
-    // keeps the pointer because the compositor holds a pressed surface's
-    // pointer focus until release. Omarchy's Hyprland carries that for an
-    // empty workspace (held-pointer-without-keyboard-focus.patch); stock
-    // Hyprland drops it there unless something holds keyboard focus.
+    // The surface is the strip and its optional margin/shadow buffer: a drag
+    // that strays off it keeps the pointer because the compositor holds a
+    // pressed surface's pointer focus until release. Omarchy's Hyprland carries
+    // that for an empty workspace (held-pointer-without-keyboard-focus.patch);
+    // stock Hyprland drops it there unless something holds keyboard focus.
     //
     // A resize, moving to a side edge or changing thickness, commits the new
     // size with the last buffer still attached, and Hyprland draws that
@@ -2114,6 +2170,7 @@ Item {
     // Until its first frame is up the surface follows the bar directly, so a
     // bar that waits for its notch floor maps at it.
     property int surfaceThickness: thickness
+    property int surfaceExclusiveZone: exclusiveThickness
     implicitWidth: surfaceVertical ? surfaceThickness : 0
     implicitHeight: surfaceVertical ? 0 : surfaceThickness
 
@@ -2139,6 +2196,7 @@ Item {
       if (remapping) reanchoring = true
       surfaceEdge = root.position
       surfaceThickness = thickness
+      surfaceExclusiveZone = exclusiveThickness
       if (remapping) reanchoring = false
       return remapping
     }
@@ -2184,6 +2242,9 @@ Item {
       }
     }
     onThicknessChanged: followLater.restart()
+    onExclusiveThicknessChanged: {
+      if (!resizeDue && settle === "") surfaceExclusiveZone = exclusiveThickness
+    }
     Connections {
       target: root
       function onPositionChanged() {
@@ -2283,30 +2344,52 @@ Item {
     // layer below fullscreen, and it lifts every layer on the monitor back
     // above whenever a window on any other workspace leaves fullscreen, or
     // the layer remaps. The invisible strip would then take the clicks meant
-    // for the top of the fullscreen window.
-    mask: underFullscreen && !dragActive ? noInputRegion : null
+    // for the top of the fullscreen window. When floating margins or outer
+    // shadows pad the window, mask input to barStrip so clicks pass through
+    // the transparent margin and shadow regions to tiled windows beneath.
+    mask: underFullscreen && !dragActive ? noInputRegion
+      : (hasChromePadding && !dragActive ? stripInputRegion : null)
 
     Region {
       id: noInputRegion
     }
 
-    // The bar itself, along its screen edge.
+    Region {
+      id: stripInputRegion
+      item: barStrip
+    }
+
+    // The bar itself, along its screen edge (or floating inset by bar.margin).
     Item {
       id: barStrip
       opacity: barWindow.settle === "" && !barWindow.resizeDue ? 1 : 0
 
-      x: root.position === "right" ? parent.width - barWindow.thickness : 0
-      y: root.position === "bottom" ? parent.height - barWindow.thickness : 0
-      width: root.vertical ? barWindow.thickness : parent.width
-      height: root.vertical ? parent.height : barWindow.thickness
+      x: root.position === "right"
+        ? parent.width - barWindow.marginRight - barWindow.stripThickness
+        : barWindow.marginLeft
+      y: root.position === "bottom"
+        ? parent.height - barWindow.marginBottom - barWindow.stripThickness
+        : barWindow.marginTop
+      width: root.vertical
+        ? barWindow.stripThickness
+        : Math.max(0, parent.width - barWindow.marginLeft - barWindow.marginRight)
+      height: root.vertical
+        ? Math.max(0, parent.height - barWindow.marginTop - barWindow.marginBottom)
+        : barWindow.stripThickness
 
-      // A theme's edge and texture belong to a solid bar: over a clear one they
-      // would be lines across the wallpaper.
+      readonly property real effectiveBarRadius: BarModel.clampedRadius(root.barRadius, width, height)
+
+      // A theme's edge, texture and shadow belong to a solid bar: over a clear
+      // one they would be lines across the wallpaper.
       BorderSurface {
-        readonly property bool solid: !root.transparent && !root.glassy
+        id: barSurface
+        readonly property bool solid: root.barSolidSurface
 
         anchors.fill: parent
         color: root.transparent ? "transparent" : (root.glassy ? root.glassBackground : root.background)
+        fillGradient: solid ? Commons.Color.fillGradient("bar.background", "bar.background-alpha", root.background, 1.0) : null
+        radius: barStrip.effectiveBarRadius
+        shadowSection: solid ? "bar" : ""
         borderSpec: solid ? Border.surfaceSpec("bar", "border", root.background, 0) : Border.none()
         texture: solid ? Border.texture("bar") : null
       }
@@ -2316,6 +2399,7 @@ Item {
       // the bar settles as the panel lands and clears as it retracts.
       Rectangle {
         anchors.fill: parent
+        radius: barStrip.effectiveBarRadius
         color: root.background
         visible: opacity > 0 && (root.transparent || root.glassy)
         opacity: root.consoleBlend
@@ -2432,7 +2516,7 @@ Item {
           window: barWindow
           pool: horizontalPool
           anchors.left: parent.left
-          anchors.leftMargin: Style.space(8)
+          anchors.leftMargin: root.barHorizontalEndPadding
           anchors.verticalCenter: parent.verticalCenter
         }
 
@@ -2441,7 +2525,7 @@ Item {
           pool: horizontalPool
           id: rightModules
           anchors.right: parent.right
-          anchors.rightMargin: Style.space(8)
+          anchors.rightMargin: root.barHorizontalEndPadding
           anchors.verticalCenter: parent.verticalCenter
         }
 
@@ -2481,7 +2565,7 @@ Item {
           window: barWindow
           pool: verticalPool
           anchors.top: parent.top
-          anchors.topMargin: Style.space(8)
+          anchors.topMargin: root.barVerticalEndPadding
           anchors.horizontalCenter: parent.horizontalCenter
         }
 
@@ -2489,7 +2573,7 @@ Item {
           window: barWindow
           pool: verticalPool
           anchors.bottom: parent.bottom
-          anchors.bottomMargin: Style.space(8)
+          anchors.bottomMargin: root.barVerticalEndPadding
           anchors.horizontalCenter: parent.horizontalCenter
         }
       }
@@ -2729,12 +2813,16 @@ Item {
 
         required property string modelData
         readonly property bool edgeVertical: modelData === "left" || modelData === "right"
-        readonly property int edgeSize: edgeVertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal
+        readonly property int edgeSize: edgeVertical
+          ? Style.bar.sizeVertical + ((root.barPaddingX || 0) + root.barGroupPaddingX) * 2
+          : Style.bar.sizeHorizontal + ((root.barPaddingY || 0) + root.barGroupPaddingY) * 2
+        readonly property var edgeRect: BarModel.stripScreenRect(modelData, parent.width, parent.height, edgeSize, root.barMargin)
 
-        x: modelData === "right" ? parent.width - edgeSize : 0
-        y: modelData === "bottom" ? parent.height - edgeSize : 0
-        width: edgeVertical ? edgeSize : parent.width
-        height: edgeVertical ? parent.height : edgeSize
+        x: edgeRect.x
+        y: edgeRect.y
+        width: edgeRect.width
+        height: edgeRect.height
+        radius: BarModel.clampedRadius(root.barRadius, width, height)
         color: root.transparent ? "transparent" : root.background
         borderSpec: Border.flat(root.barForeground, 1)
         visible: opacity > 0
@@ -2810,16 +2898,20 @@ Item {
     property real rightStart: width
     // Around a notch, the room each side keeps clear of its edge.
     readonly property bool aroundNotch: !root.vertical && !besideRight && notchSpan > 0
-    readonly property real notchStart: Math.round((width - notchSpan) / 2) - Style.space(4)
-    readonly property real notchEnd: Math.round((width + notchSpan) / 2) + Style.space(4)
+    readonly property real notchCenter: Math.round((width + (window ? (window.marginRight - window.marginLeft) : 0)) / 2)
+    readonly property real notchStart: notchCenter - Math.round(notchSpan / 2) - Style.space(4)
+    readonly property real notchEnd: notchCenter + Math.round(notchSpan / 2) + Style.space(4)
     readonly property bool dragHere: active && !!root.barDragSource && root.sameWindow(root.barDragWindow, window)
+    readonly property int sectionGap: root.hasBarGroupChrome ? Style.space(6) : 0
+    readonly property real beginBoxGap: beginList.contentVisible && centerBox.extent > 0 ? sectionGap : 0
+    readonly property real endBoxGap: endList.contentVisible && (centerBox.extent > 0 || (!aroundNotch && beginList.contentVisible)) ? sectionGap : 0
 
     // Keep measuring crowded sections. Making a list invisible releases its
     // widgets, shrinking it to zero and making it fit again on the next frame.
     // Hold the fit steady while a drag is opening spacers on this bar so a
     // spacer cannot hide its own section and yank the drop target out from
     // under the pointer.
-    readonly property var liveFit: aroundNotch ? BarModel.notchFit(notchStart - leftEnd, rightStart - notchEnd, beginList.width, centerBox.width, endList.width) : null
+    readonly property var liveFit: aroundNotch ? BarModel.notchFit(notchStart - leftEnd, rightStart - notchEnd, beginList.width, centerBox.width, endList.width + endBoxGap) : null
     property var fit: null
 
     function sameFit(a, b) {
@@ -2848,8 +2940,8 @@ Item {
     onLiveFitChanged: syncFit(false)
     onFitChanged: root.noteWidgetsMoved()
 
-    implicitWidth: root.vertical ? root.barSize : beginList.width + centerBox.width + endList.width
-    implicitHeight: root.vertical ? beginList.height + centerBox.height + endList.height : root.barSize
+    implicitWidth: root.vertical ? root.barSize : beginList.width + centerBox.width + endList.width + beginBoxGap + endBoxGap
+    implicitHeight: root.vertical ? beginList.height + centerBox.height + endList.height + beginBoxGap + endBoxGap : root.barSize
 
     ModuleList {
       id: beginList
@@ -2860,8 +2952,8 @@ Item {
       pool: sections.pool
       region: "centerBegin"
       fixedEdge: "end"
-      x: root.vertical ? Math.round((sections.width - width) / 2) : (sections.aroundNotch ? sections.notchStart - width : centerBox.x - width)
-      y: root.vertical ? centerBox.y - height : Math.round((sections.height - height) / 2)
+      x: root.vertical ? Math.round((sections.width - width) / 2) : (sections.besideRight ? 0 : (sections.aroundNotch ? sections.notchStart - width : centerBox.x - width - sections.beginBoxGap))
+      y: root.vertical ? centerBox.y - height - sections.beginBoxGap : Math.round((sections.height - height) / 2)
     }
 
     ModuleList {
@@ -2873,8 +2965,8 @@ Item {
       pool: sections.pool
       region: "centerEnd"
       fixedEdge: sections.besideRight ? "end" : "start"
-      x: root.vertical ? Math.round((sections.width - width) / 2) : centerBox.x + centerBox.width
-      y: root.vertical ? centerBox.y + centerBox.height : Math.round((sections.height - height) / 2)
+      x: root.vertical ? Math.round((sections.width - width) / 2) : centerBox.x + centerBox.width + sections.endBoxGap
+      y: root.vertical ? centerBox.y + centerBox.height + sections.endBoxGap : Math.round((sections.height - height) / 2)
     }
 
     CenterBox {
@@ -2889,7 +2981,7 @@ Item {
       allowBegin: beginList.enabled
       allowEnd: endList.enabled
       crossSize: root.vertical ? sections.width : sections.height
-      x: root.vertical ? 0 : (sections.besideRight ? beginList.width : (sections.aroundNotch ? sections.notchEnd : Math.round((sections.width - width) / 2)))
+      x: root.vertical ? 0 : (sections.besideRight ? beginList.width + sections.beginBoxGap : (sections.aroundNotch ? sections.notchEnd : Math.round((sections.width - width) / 2)))
       y: root.vertical ? Math.round((sections.height - height) / 2) : 0
     }
   }
@@ -3096,8 +3188,10 @@ Item {
 
   // A layout rather than a Row or Column: sizes drive it, so spacers and a
   // folding dragged widget move their neighbours as they grow and shrink,
-  // and it keeps placing a widget folded to nothing where it left.
-  component ModuleList: GridLayout {
+  // and it keeps placing a widget folded to nothing where it left. When a theme
+  // defines [bar] group-* tokens, non-tray sections wrap their visible widgets
+  // in a BorderSurface capsule.
+  component ModuleList: Item {
     id: moduleListRoot
 
     // The widgets the list shows, by their keys (root.layoutWidgets).
@@ -3122,44 +3216,75 @@ Item {
     // is shown (BarModel.sectionRows).
     property var rowMemo: ({})
     readonly property var listRows: BarModel.sectionRows(keys, root.sectionSpacers(region, window), rowMemo)
+    readonly property bool contentVisible: listGrid.implicitWidth > 0 && listGrid.implicitHeight > 0
+    readonly property bool showGroupChrome: root.hasBarGroupChrome && region !== "tray" && contentVisible
+    readonly property int padX: showGroupChrome ? root.barGroupPaddingX : 0
+    readonly property int padY: showGroupChrome ? root.barGroupPaddingY : 0
 
     visible: listRows.length > 0
-    flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-    rowSpacing: 0
-    columnSpacing: 0
+    implicitWidth: contentVisible ? listGrid.implicitWidth + padX * 2 : 0
+    implicitHeight: contentVisible ? listGrid.implicitHeight + padY * 2 : 0
+    width: implicitWidth
+    height: implicitHeight
 
-    Repeater {
-      // Keyed rows, so a config change or a drag only adds, moves and removes
-      // the slots and spacers that changed. A list makes no slots while it is
-      // hidden, where they would hold their widgets out of sight, or before it
-      // has the pool its slots take their widgets from, as the tray's drawer
-      // section until its slot hands it one.
-      model: ScriptModel {
-        objectProp: "key"
-        values: moduleListRoot.visible && moduleListRoot.pool ? moduleListRoot.listRows : []
+    Loader {
+      id: groupSurfaceLoader
+      z: -1
+      anchors.fill: parent
+      active: moduleListRoot.showGroupChrome
+      sourceComponent: BorderSurface {
+        color: root.barGroupBackground
+        fillGradient: root.barGroupFillGradient
+        borderSpec: root.barGroupBorderSpec
+        shadowSpec: root.barGroupShadowSpec
+        radius: BarModel.clampedRadius(
+          root.barGroupConfiguredRadius !== null ? root.barGroupConfiguredRadius : Style.cornerRadius,
+          width, height
+        )
       }
+    }
 
-      delegate: DelegateChooser {
-        role: "kind"
+    GridLayout {
+      id: listGrid
+      x: moduleListRoot.padX
+      y: moduleListRoot.padY
+      flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
+      rowSpacing: 0
+      columnSpacing: 0
 
-        DelegateChoice {
-          roleValue: "spacer"
-
-          DragSpacer {
-            region: moduleListRoot.region
-            window: moduleListRoot.window
-          }
+      Repeater {
+        // Keyed rows, so a config change or a drag only adds, moves and removes
+        // the slots and spacers that changed. A list makes no slots while it is
+        // hidden, where they would hold their widgets out of sight, or before it
+        // has the pool its slots take their widgets from, as the tray's drawer
+        // section until its slot hands it one.
+        model: ScriptModel {
+          objectProp: "key"
+          values: moduleListRoot.visible && moduleListRoot.pool ? moduleListRoot.listRows : []
         }
 
-        DelegateChoice {
-          ModuleSlot {
-            required property var modelData
-            widgetKey: modelData.key
-            region: moduleListRoot.region
-            trayHostRegion: moduleListRoot.trayHostRegion
-            fixedEdge: BarModel.slotEdge(moduleListRoot.keys.length, moduleListRoot.keys.indexOf(modelData.key), moduleListRoot.fixedEdge, moduleListRoot.firstEdge, moduleListRoot.lastEdge)
-            pool: moduleListRoot.pool
-            window: moduleListRoot.window
+        delegate: DelegateChooser {
+          role: "kind"
+
+          DelegateChoice {
+            roleValue: "spacer"
+
+            DragSpacer {
+              region: moduleListRoot.region
+              window: moduleListRoot.window
+            }
+          }
+
+          DelegateChoice {
+            ModuleSlot {
+              required property var modelData
+              widgetKey: modelData.key
+              region: moduleListRoot.region
+              trayHostRegion: moduleListRoot.trayHostRegion
+              fixedEdge: BarModel.slotEdge(moduleListRoot.keys.length, moduleListRoot.keys.indexOf(modelData.key), moduleListRoot.fixedEdge, moduleListRoot.firstEdge, moduleListRoot.lastEdge)
+              pool: moduleListRoot.pool
+              window: moduleListRoot.window
+            }
           }
         }
       }

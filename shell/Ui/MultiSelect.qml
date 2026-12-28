@@ -320,7 +320,7 @@ Item {
       id: trigger
       width: parent.width
       height: root.rowHeight
-      radius: Style.cornerRadius
+      radius: Style.controlRadius
 
       readonly property bool _focused: trigger.activeFocus
       readonly property bool _hot: triggerHover.hovered || root.hasCursor
@@ -328,6 +328,7 @@ Item {
 
       color: Style.controlFill(trigger._focused, trigger._hot, root.foreground, root.accent)
       borderSpec: _borderSpec
+      shadowSpec: Shadow.controlShadow(trigger._focused ? "focus" : (trigger._hot ? "hover-cursor" : "normal"), true)
 
       activeFocusOnTab: true
 
@@ -506,13 +507,14 @@ Item {
                 enabled: !root.loadingOptions
                 width: parent.height
                 height: parent.height
-                radius: Style.cornerRadius
+                radius: Style.controlRadius
                 color: refreshHover.hovered
                   ? Style.hoverFillFor(root.foreground, root.accent)
                   : Style.normalFillFor(root.foreground, root.accent)
                 borderSpec: refreshHover.hovered
                   ? Border.controlSpec("hover-cursor", root.foreground, root.accent)
                   : Border.controlSpec("normal", root.foreground, root.accent)
+                shadowSpec: Shadow.controlShadow(refreshHover.hovered ? "hover-cursor" : "normal", true)
 
                 Text {
                   textFormat: Text.PlainText
@@ -632,12 +634,13 @@ Item {
                     id: checkbox
                     width: Style.space(16)
                     height: Style.space(16)
-                    radius: Math.max(2, Style.cornerRadius / 2)
+                    radius: Math.max(2, Style.controlRadius / 2)
                     anchors.verticalCenter: parent.verticalCenter
                     color: selected ? Style.selectedFillFor(root.foreground, root.accent) : "transparent"
                     borderSpec: selected
                       ? Border.controlSpec("selected", root.foreground, root.accent)
                       : Border.controlSpec("normal", root.foreground, root.accent)
+                    shadowSpec: selected ? Shadow.controlShadow("selected", false) : Shadow.fieldShadow(false)
 
                     Text {
                       anchors.centerIn: parent

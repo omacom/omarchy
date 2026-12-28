@@ -90,7 +90,7 @@ Item {
       id: trigger
       width: parent.width
       height: root.rowHeight
-      radius: Style.cornerRadius
+      radius: Style.controlRadius
 
       readonly property bool _focused: trigger.activeFocus
       readonly property bool _hot: triggerHover.hovered || root.hasCursor
@@ -98,6 +98,7 @@ Item {
 
       color: Style.controlFill(trigger._focused, trigger._hot, root.foreground, root.accent)
       borderSpec: _borderSpec
+      shadowSpec: Shadow.controlShadow(trigger._focused ? "focus" : (trigger._hot ? "hover-cursor" : "normal"), true)
 
       activeFocusOnTab: true
 

@@ -22,7 +22,7 @@ ShellRoot {
     { toml: '[popups]\nshadow-alpha = 0.5\nshadow-color = "menu.text"\n[menu]\ntext = "accent"', check: function() { return near(spec.color.b, Commons.Color.accent.b) } },
     { toml: '[popups]\nshadow-alpha = 0.5\nshadow-color = "not-a-color"', check: function() { return color(0, 0.5) } },
     { toml: '[popups]\nshadow-alpha = 0.5\nshadow-color = "transparent"', check: function() { return !spec.enabled } },
-    { toml: '[bar]\nshadow-alpha = 1', check: function() { return !Shadow.surfaceSpec("bar").enabled } }
+    { toml: '[bar]\nshadow-alpha = 1', check: function() { return Shadow.surfaceSpec("bar").enabled } }
   ]
 
   function near(a, b) { return Math.abs(a - b) < 0.01 }

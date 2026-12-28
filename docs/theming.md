@@ -132,6 +132,7 @@ opacity = 0.98
 | --- | --- |
 | `[theme]` | `name`, `author` and `description`, the `mode` to start in, `light` or `dark`, and a [`group`](#groups) |
 | `[colors]` | The palette, with the keys of [`colors.toml`](#colorstoml) but `mode`, which goes in `[theme]` |
+| `[background]` | Declarative studio wallpaper (`backgrounds/0-studio.png`): `color` (solid color or 2-stop gradient with optional angle), optional `vignette` (0–0.5) and `grain` (0–0.1). Works at top level and per mode (`[light.background]` / `[dark.background]`) |
 | `[hyprland]` | `layout`, the default for workspaces (`tiling`, `scrolling` or `floating`), `gaps_in`, `gaps_out` (one number, or top, right, bottom and left), `border_size`, `rounding`, `rounding_power` (1 cuts the corners off, 2 rounds them, higher is squarer), `active_border` and `inactive_border` (colors and an angle), `active_opacity`, `inactive_opacity` and `fullscreen_opacity` (0.2 to 1), `dim_inactive`, `dim_strength` |
 | `[hyprland.blur]` | `enabled`, `size`, `passes`, `noise`, `contrast`, `brightness`, `vibrancy`, `vibrancy_darkness`, `ignore_opacity` |
 | `[hyprland.shadow]` | `enabled`, `range`, `render_power`, `scale`, `color`, `color_inactive`, `offset` (two numbers) |
@@ -288,6 +289,7 @@ All of it is data, so a theme installed from a git repo may ship it, apart from 
 
 - any `*.lua` — Hyprland `require`s a theme's `hyprland.lua` at login, and Neovim loads its `neovim.lua` at startup
 - `alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf` — each names the program the terminal launches
+- `gtk.css` — raw GTK4 CSS can `@import` arbitrary paths; themes declare GTK4 colors and tactile surfaces via `colors.toml` and `theme.toml` instead
 - `vscode.json` — names the extension `omarchy-theme-set-vscode` installs, and a VS Code extension is arbitrary JavaScript
 
 Symlinks are dropped with them, at any depth; in a cloned theme they point wherever the theme author chose. Everything a cloned theme ships that is colour is kept, including files Omarchy would otherwise have generated — `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, `keyboard.rgb` and the rest — so a theme can still say exactly how it wants each app to look. What is dropped gets generated from `default/themed/*.tpl` instead, and is named on stderr. With a [`theme.toml`](#themetoml), those files are generated from it too.
@@ -456,7 +458,9 @@ Stops are spread evenly. `0deg` runs left to right and `90deg` runs top to botto
 
 ### Surface shadows
 
-Outer shell cards can opt into one shadow per surface section. Shadows are off by default, so existing themes keep their appearance. Set `shadow-alpha` above zero to enable a shadow; setting only its color or geometry does not enable it.
+Shell surfaces and controls can opt into single or multi-layer shadows. Shadows are off by default, so existing themes keep their appearance.
+
+For a single outer shadow, set `shadow-alpha` above zero (setting only its color or geometry does not enable it):
 
 ```toml
 [popups]
@@ -468,16 +472,35 @@ shadow-offset-x = 0
 shadow-offset-y = 6
 ```
 
+For multi-layer outer and `inset` shadows (up to 4 layers), use `shadows` (or a token-specific `*-shadows` key such as `normal-shadows`, `pressed-shadows`, `field-shadows`, `well-shadows`, `selected-shadows`, `item-shadows`, `active-item-shadows`, `group-shadows`, `track-shadows`, `knob-shadows`, `search-shadows`, or `icon-well-shadows`):
+
+```toml
+# In shell.toml: comma-separated "[inset] x y blur [spread] color"
+[popups]
+shadows = "-6 -6 18 0 #ffffffe6, 7 9 22 0 #aeb9c98c"
+
+# In theme.toml: string, array of strings, or array of tables
+[shell.controls]
+field_shadows = [
+  { inset = true, x = 3, y = 3, blur = 8, color = "darker_background", alpha = 0.6 },
+  { inset = true, x = -3, y = -3, blur = 8, color = "#ffffff", alpha = 0.85 },
+]
+```
+
+Multi-layer `shadows` work on `[bar]`, `[dock]`, `[controls]`, `[slider]`, `[switch]`, `[popups]`, `[menu]`, `[launcher]`, `[notifications]`, `[tooltip]`, `[polkit]`, and `[lock]`.
+
 | Section | Surfaces |
 | --- | --- |
+| `[bar]` | Floating bar strip, bar items (`item-shadows`, `active-item-shadows`), and widget groups (`group-shadows`) |
 | `[popups]` | Bar panels, popup cards, dock menus, dropdown lists, confirmation dialogs, OSD, and the Wi-Fi QR canvas |
-| `[menu]` | Menu, app grid, clipboard, emoji picker, and reminders |
-| `[notifications]` | Notification toasts only, not cards embedded in notification history |
+| `[menu]` / `[launcher]` | Menu, launcher, app grid, clipboard, emoji picker, and reminders (`shadows`, `selected-shadows`, `search-shadows`, `icon-well-shadows`) |
+| `[notifications]` | Notification toasts (`shadows`, `icon-well-shadows`), not cards embedded in notification history |
+| `[controls]` / `[slider]` / `[switch]` | Buttons, fields, dropdowns, toggles, wells, sliders, and switches |
 | `[tooltip]` | Bar tooltips and panel/button tooltips |
 | `[polkit]` | Authentication dialog card |
 | `[lock]` | Password field card, including the lock preview |
 
-The bar itself, ordinary controls and rows, fullscreen scrims, wallpaper, image picker, and cardless speed-test overlay do not receive shadows. `[bar]` shadow keys have no effect.
+Fullscreen scrims, wallpaper, image picker, and the cardless speed-test overlay do not receive shadows.
 
 | Key | Default | Accepted range |
 | --- | --- | --- |
@@ -619,13 +642,15 @@ normal-background = "#ffffff #dddddd 90deg"
 
 Common shell sections include:
 
-- `[bar]`
-- `[controls]`
+- `[bar]` — bar fill, floating pill/island layout (`margin`, `radius`, `padding-x`, `padding-y`, `shadows`), item chrome (`item-*`, `active-item-*`), and widget group capsules (`group-*`)
+- `[controls]` — button/field/dropdown states, optional `radius`, `field-radius`, per-state `*-shadows`, and recessed `well-*` tokens
+- `[slider]` — optional `PanelSlider` track (`track-height`, `track-radius`, `track-background`, `track-border`, `track-border-width`, `track-shadows`, `fill-color`) and knob (`knob-size`, `knob-color`, `knob-border`, `knob-border-width`, `knob-shadows`) tokens
+- `[switch]` — optional `ToggleSwitch` track (`track-height`, `track-width`, `track-radius`, `track-background`, `on-track-background`, `track-border`, `track-border-width`, `track-shadows`) and knob (`knob-color`, `on-knob-color`, `knob-border`, `knob-border-width`, `knob-shadows`) tokens
 - `[popups]`
 - `[tooltip]`
-- `[notifications]`
+- `[notifications]` — toast card and optional `icon-well-*` tokens
 - `[launcher]`
-- `[menu]`
+- `[menu]` — card, rows, optional `item-radius`, `selected-shadows`, `search-*`, and `icon-well-*` tokens
 - `[polkit]`
 - `[lock]`
 - `[image-picker]`
@@ -717,6 +742,12 @@ The input method's candidate window is drawn by Fcitx's classicui, from `default
 ## RetroArch menu
 
 `omarchy-install-gaming-retroarch` sets RetroArch to RGUI, its 240-line pixel menu, with a custom preset at `~/.config/retroarch/omarchy/rgui-theme.cfg`. `omarchy-theme-set-retroarch` writes that preset on every theme switch, and does nothing on a machine without `~/.config/retroarch`: the menu's text colors, and a Sunset Grid wallpaper drawn from the palette for each menu aspect ratio the installer can pick (4:3, 16:9, 16:10, 21:9). RGUI silently drops a wallpaper that is not exactly its framebuffer size (320, 426, 384 and 560 by 240), and names each ratio's wallpaper with its own preset key. The sun sits low on the right so the box art RGUI shows top-right in a playlist stays clear of it. RetroArch reads the preset at startup and rewrites `retroarch.cfg` when it exits, so a switch shows on its next launch and nothing here edits `retroarch.cfg`.
+
+## GTK4 apps
+
+`default/themed/gtk.css.tpl` generates `gtk.css` with GTK4/libadwaita `@define-color` palette roles (`window_bg_color`, `view_bg_color`, `headerbar_bg_color`, `card_bg_color`, `accent_bg_color`, `accent_color`, `window_fg_color`, and status colors). When a theme's `theme.toml` opts into tactile surfaces, shadows, or control/slider/switch styling, `omarchy-theme-unpack` appends matching border-radius, card/button box-shadows, inset entry wells, and slider/switch CSS rules via `unpacked/settings/gtk.css`.
+
+`omarchy-theme-set-gnome` keeps a managed `/* omarchy-theme begin */` ... `/* omarchy-theme end */` `@import` block at the top of `~/.config/gtk-4.0/gtk.css` pointing to `~/.local/state/omarchy/current/theme/gtk.css`, preserving user rules, the `omarchy-glass` block, and symlinked dotfiles.
 
 ## Qt apps
 

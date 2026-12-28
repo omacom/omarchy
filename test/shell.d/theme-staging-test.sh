@@ -77,6 +77,7 @@ printf 'shell %s\n' "$marker" >"$hostile/kitty.conf"
 printf '[terminal.shell]\nprogram = "%s"\n' "$marker" >"$hostile/alacritty.toml"
 printf 'shell = "%s"\n' "$marker" >"$hostile/foot.ini"
 printf 'command = "%s"\n' "$marker" >"$hostile/ghostty.conf"
+printf '@import url("file:///%s");\n' "$marker" >"$hostile/gtk.css"
 printf '[bar]\nbackground = "#%s"\n' "000000" >"$hostile/shell.toml"
 printf '{}\n' >"$hostile/vscode.json"
 printf 'Yaru-red\n' >"$hostile/icons.theme"
@@ -106,7 +107,7 @@ assert_not_staged .git "the clone's own git directory is never staged"
 
 # These run code, so the theme's versions must lose to Omarchy's generated ones
 # rather than merely be absent.
-for generated in hyprland.lua neovim.lua kitty.conf alacritty.toml foot.ini ghostty.conf; do
+for generated in hyprland.lua neovim.lua kitty.conf alacritty.toml foot.ini ghostty.conf gtk.css; do
   assert_staged "$generated" "$generated is generated from Omarchy's template"
   assert_no_marker "$generated" "an installed theme cannot supply $generated"
 done
@@ -313,7 +314,7 @@ pass "a font may be named in any script"
 # A denylist is only correct while someone adding a template classifies what it
 # generates. Every generated theme file is either denied to an installed theme or
 # recorded here as carrying colour, so a new template fails until it is placed.
-denied=(alacritty.toml foot.ini ghostty.conf kitty.conf hyprland.lua neovim.lua vscode.json)
+denied=(alacritty.toml foot.ini ghostty.conf gtk.css kitty.conf hyprland.lua neovim.lua vscode.json)
 colour_only=(btop.theme chromium.theme claude.json fcitx5-theme.conf helix.toml herdr-app.json hermes.yaml hyprland-preview-share-picker.css keyboard.rgb obsidian.css pi.json qtengine.colors shell.toml t3code.css t3code.json vscode-theme.json)
 
 for tpl in "$ROOT"/default/themed/*.tpl; do
@@ -724,8 +725,10 @@ grep -q '\["blur"\] = { \["enabled"\] = false }' "$(staged hyprland.lua)" || fai
   printf '#!/bin/bash\necho "set ${OMARCHY_THEME_SKIP_BACKGROUND:-0}" >>"%s"\n' "$test_tmp/set-calls" >"$test_tmp/stub/omarchy-theme-set"
   chmod +x "$test_tmp/stub/omarchy-theme-set"
   HOME="$home" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stub:$ROOT/bin:$PATH" omarchy-theme-mode light || true # The stub applies nothing.
+  ln -sfn "$state/theme/backgrounds/0-studio.png" "$state/background"
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stub:$ROOT/bin:$PATH" omarchy-theme-mode light || true
 )
-[[ $(<"$test_tmp/set-calls") == "set 0" ]] || fail "a wallpaper drawn from the colors changes with the mode" "$(cat "$test_tmp/set-calls")"
+[[ $(<"$test_tmp/set-calls") == $'set 0\nset 0' ]] || fail "drawn and studio wallpapers change with the mode" "$(cat "$test_tmp/set-calls")"
 
 pass "a drawn wallpaper follows the mode"
 
@@ -871,3 +874,243 @@ pick_rows | grep -q "/previews/groups/Night Shift/moded.png" || fail "the picker
 sed -i 's/Night Shift/..\/..\/out/' "$moded/theme.toml"
 pick_rows | grep -q "/previews/moded.png" || fail "a group that isn't a plain name is left out"
 pass "the theme picker keeps a theme with its group"
+
+# --- Supertheme primitives: multi-layer shadows, studio [background], and GTK4 CSS ---
+
+super="$themes/super"
+mkdir -p "$super/.git"
+cat >"$super/theme.toml" <<'TOML'
+[theme]
+name = "Super"
+mode = "light"
+
+[colors]
+background = "#e4e8ee"
+dark_background = "#d8dde6"
+darker_background = "#aeb9c9"
+lighter_background = "#eef1f6"
+foreground = "#1f2937"
+dark_foreground = "#4b5563"
+light_foreground = "#111827"
+bright_foreground = "#0f172a"
+accent = "#c85020"
+selection = "#cfd7e3"
+muted = "#7b8794"
+red = "#b91c1c"
+green = "#15803d"
+yellow = "#a16207"
+blue = "#1d4ed8"
+magenta = "#7e22ce"
+cyan = "#0e7490"
+bright_red = "#dc2626"
+bright_green = "#16a34a"
+bright_yellow = "#ca8a04"
+bright_blue = "#2563eb"
+bright_magenta = "#9333ea"
+bright_cyan = "#0891b2"
+
+[background]
+color = "#e6ebf1 #d4dce6 135deg"
+vignette = 0.08
+grain = 0.01
+
+[dark.colors]
+background = "#1b1f27"
+dark_background = "#141820"
+darker_background = "#0d1016"
+lighter_background = "#252b36"
+foreground = "#e5e9f0"
+dark_foreground = "#9aa5b4"
+light_foreground = "#f0f4f8"
+bright_foreground = "#ffffff"
+accent = "#f0713a"
+selection = "#2e3544"
+muted = "#636e7e"
+red = "#f87171"
+green = "#4ade80"
+yellow = "#facc15"
+blue = "#60a5fa"
+magenta = "#c084fc"
+cyan = "#22d3ee"
+bright_red = "#fca5a5"
+bright_green = "#86efac"
+bright_yellow = "#fde047"
+bright_blue = "#93c5fd"
+bright_magenta = "#d8b4fe"
+bright_cyan = "#67e8f9"
+
+[dark.background]
+color = "dark_background"
+vignette = 0.12
+
+[hyprland]
+rounding = 16
+
+[shell.bar]
+margin = [10, 14, 0, 14]
+radius = 999
+shadows = "-6 -6 18 0 #ffffffe6, 7 9 22 0 #aeb9c98c"
+group_background = "dark_background"
+group_shadows = ["inset 2 2 6 #aeb9c999", "inset -2 -2 6 #ffffffd9"]
+
+[shell.popups]
+shadows = [
+  { inset = false, x = -6, y = -6, blur = 18, spread = 0, color = "#ffffff", alpha = 0.9 },
+  { x = 7, y = 9, blur = 22, color = "darker_background", alpha = 0.55 },
+]
+
+[shell.controls]
+radius = 12
+field_radius = 10
+field_background = "dark_background"
+normal_shadows = "-4 -4 10 #ffffffcc, 4 4 12 darker_background"
+pressed_shadows = [
+  { inset = true, x = 2, y = 2, blur = 6, color = "darker_background", alpha = 0.65 },
+  { inset = true, x = -2, y = -2, blur = 6, color = "#ffffff", alpha = 0.8 },
+]
+field_shadows = [
+  { inset = true, x = 3, y = 3, blur = 8, color = "darker_background", alpha = 0.6 },
+  { inset = true, x = -3, y = -3, blur = 8, color = "#ffffff", alpha = 0.85 },
+]
+
+[shell.slider]
+track_radius = 999
+track_background = "dark_background"
+track_shadows = "inset 2 2 5 darker_background"
+fill_color = "accent"
+knob_color = "lighter_background"
+knob_shadows = "0 2 6 #00000040"
+
+[shell.switch]
+track_radius = 999
+track_background = "dark_background"
+on_track_background = "accent"
+track_shadows = "inset 2 2 5 darker_background"
+knob_color = "lighter_background"
+on_knob_color = "#ffffff"
+knob_shadows = "0 2 6 #00000040"
+
+[shell.menu]
+item_radius = 10
+selected_shadows = "-3 -3 8 #ffffffcc, 3 3 8 #aeb9c980"
+search_shadows = "inset 2 2 6 #aeb9c999"
+icon_well_shadows = "inset 2 2 4 #aeb9c980"
+
+[shell.notifications]
+icon_well_shadows = "inset 2 2 4 #aeb9c980"
+TOML
+
+# --check validates without creating backgrounds/0-studio.png in the source theme.
+HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-unpack" --check "$super" light 2>"$test_tmp/check.err" || fail "supertheme passes --check" "$(cat "$test_tmp/check.err")"
+[[ ! -s $test_tmp/check.err ]] || fail "supertheme --check reports no warnings" "$(cat "$test_tmp/check.err")"
+[[ ! -e $super/backgrounds/0-studio.png ]] || fail "--check does not write studio background into source theme"
+
+# omarchy-agent-look-theme accepts a theme with [background] and no backgrounds/ folder.
+look_out=$(HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-agent-look-theme" "$super" --mode light --out "$test_tmp/look.png" 2>&1) || fail "omarchy-agent-look-theme accepts [background] theme" "$look_out"
+grep -q "problems: none" <<<"$look_out" || fail "omarchy-agent-look-theme reports no problems for [background] theme" "$look_out"
+[[ -s $test_tmp/look.png ]] || fail "omarchy-agent-look-theme renders preview for [background] theme"
+
+# Full staging generates multi-layer shadows, 1920x1080 0-studio.png, and tactile gtk.css.
+mode_of light >/dev/null 2>&1 || true
+printf 'light\n' >"$home/.local/state/omarchy/theme-mode"
+set_theme super || fail "omarchy-theme-set applies supertheme" "$(cat "$test_tmp/stderr")"
+[[ ! -s $test_tmp/stderr ]] || fail "supertheme stages cleanly with no warnings" "$(cat "$test_tmp/stderr")"
+
+in_shell bar margin "10 14 0 14" && in_shell bar radius 999 || fail "bar margin and radius unpack"
+in_shell bar shadows "-6 -6 18 0 #ffffffe6, 7 9 22 0 #aeb9c98c" || fail "string multi-layer shadows normalize"
+in_shell bar group-shadows "inset 2 2 6 0 #aeb9c999, inset -2 -2 6 0 #ffffffd9" || fail "array-of-strings inset shadows normalize"
+in_shell popups shadows "-6 -6 18 0 #ffffffe6, 7 9 22 0 #aeb9c98c" || fail "array-of-tables shadows resolve palette and alpha"
+in_shell controls field-shadows "inset 3 3 8 0 #aeb9c999, inset -3 -3 8 0 #ffffffd9" || fail "inset table shadows normalize"
+in_shell slider fill-color "#c85020" && in_shell switch on-track-background "#c85020" || fail "slider and switch palette colors resolve"
+in_shell menu selected-shadows "-3 -3 8 0 #ffffffcc, 3 3 8 0 #aeb9c980" || fail "menu selected-shadows normalize"
+in_shell notifications icon-well-shadows "inset 2 2 4 0 #aeb9c980" || fail "notifications icon-well-shadows normalize"
+
+[[ -f $(staged backgrounds/0-studio.png) ]] || fail "studio [background] generates backgrounds/0-studio.png"
+[[ $(magick "$(staged backgrounds/0-studio.png)" -format "%wx%h" info:) == "1920x1080" ]] || fail "0-studio.png is 1920x1080"
+
+# Mode-specific [dark.background] generates a dark 0-studio.png.
+printf 'dark\n' >"$home/.local/state/omarchy/theme-mode"
+set_theme super || fail "dark mode of supertheme applies" "$(cat "$test_tmp/stderr")"
+dark_mean=$(magick "$(staged backgrounds/0-studio.png)" -format "%[fx:mean]" info:)
+python3 -c "import sys; assert float(sys.argv[1]) < 0.25" "$dark_mean" || fail "[dark.background] produces a dark studio wallpaper (mean=$dark_mean)"
+
+# Tactile gtk.css contains both @define-color roles and generated tactile rules, and user gtk-4.0 imports it.
+grep -q '^@define-color accent_bg_color #f0713a;' "$(staged gtk.css)" || fail "gtk.css defines accent_bg_color"
+grep -q 'box-shadow: inset 3px 3px 8px 0px rgba(13, 16, 22, 0.60)' "$(staged gtk.css)" || fail "tactile gtk.css includes inset entry box-shadow"
+grep -q 'scale highlight' "$(staged gtk.css)" && grep -q 'switch:checked' "$(staged gtk.css)" || fail "tactile gtk.css includes slider and switch rules"
+grep -qF "omarchy-theme begin" "$home/.config/gtk-4.0/gtk.css" && grep -qF "$(staged gtk.css)" "$home/.config/gtk-4.0/gtk.css" || fail "user gtk-4.0/gtk.css imports the active theme gtk.css"
+
+# Switching to stock dark and light themes keeps gtk.css clean (only @define-color, no tactile box-shadows).
+set_theme catppuccin || fail "switching to dark stock theme succeeds"
+grep -q '^@define-color window_bg_color #' "$(staged gtk.css)" && ! grep -q 'box-shadow:' "$(staged gtk.css)" || fail "dark stock theme gets clean gtk.css palette"
+set_theme catppuccin-latte || fail "switching to light stock theme succeeds"
+grep -q '^@define-color window_bg_color #e3e4e8;' "$(staged gtk.css)" && ! grep -q 'box-shadow:' "$(staged gtk.css)" || fail "light stock theme gets clean gtk.css palette"
+
+# omarchy-agent-look-theme also allows a flat 0-studio.png when [background] is declared.
+mkdir -p "$super/backgrounds"
+magick -size 1920x1080 xc:#dde2e8 "$super/backgrounds/0-studio.png"
+look_flat=$(HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-agent-look-theme" "$super" --mode light --out "$test_tmp/look-flat.png" 2>&1) || fail "omarchy-agent-look-theme allows flat studio background" "$look_flat"
+grep -q "problems: none" <<<"$look_flat" || fail "omarchy-agent-look-theme reports no problems for flat studio background" "$look_flat"
+
+# "none" shadows and CSS rgba() shadows unpack cleanly, and "none" alone emits no tactile gtk.css rules.
+none_theme="$themes/none-shadows"
+mkdir -p "$none_theme"
+cat >"$none_theme/theme.toml" <<'TOML'
+[colors]
+background = "#101010"
+foreground = "#eeeeee"
+accent = "#7aa2f7"
+red = "#f7768e"
+green = "#9ece6a"
+yellow = "#e0af68"
+blue = "#7aa2f7"
+magenta = "#bb9af7"
+cyan = "#7dcfff"
+
+[shell.popups]
+shadows = "none"
+
+[shell.tooltip]
+shadows = "0 4 12 rgba(0, 0, 0, 0.5), inset 0 1 0 transparent"
+TOML
+set_theme none-shadows || fail "none and rgba() shadow theme applies" "$(cat "$test_tmp/stderr")"
+[[ ! -s $test_tmp/stderr ]] || fail "none and rgba() shadow theme warns nothing" "$(cat "$test_tmp/stderr")"
+in_shell popups shadows "none" || fail "shadows = none passes through unpack"
+in_shell tooltip shadows "0 4 12 0 #00000080, inset 0 1 0 0 #00000000" || fail "rgba() and transparent shadows normalize"
+! grep -q 'box-shadow:' "$(staged gtk.css)" || fail "shadows = none does not trigger tactile gtk.css rules"
+
+# Invalid shadow bounds and bad [background] values are reported and dropped.
+bad="$themes/bad-super"
+mkdir -p "$bad"
+cat >"$bad/theme.toml" <<'TOML'
+[colors]
+background = "#101010"
+foreground = "#eeeeee"
+accent = "#7aa2f7"
+
+[background]
+color = "#111111 #222222 #333333"
+vignette = 0.9
+grain = 0.5
+
+[shell.popups]
+shadows = [
+  "0 0 10 #000000",
+  "0 0 10 #000000",
+  "0 0 10 #000000",
+  "0 0 10 #000000",
+  "0 0 10 #000000",
+]
+
+[shell.bar]
+shadows = [{ x = 200, y = 0, blur = 10, color = "#000000" }]
+item_shadows = [{ x = 0, y = 0, blur = 10, spread = 99, color = "#000000" }]
+group_shadows = [{ x = 0, y = 0, blur = 10, color = "#000000", alpha = 2.0 }]
+active_item_shadows = [{ x = 0, y = 0, blur = 10, bogus = 1 }]
+TOML
+HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-unpack" --check "$bad" 2>"$test_tmp/bad.err"
+for expected in background.color background.vignette background.grain shell.popups.shadows shell.bar.shadows shell.bar.item_shadows shell.bar.group_shadows shell.bar.active_item_shadows; do
+  grep -q "$expected" "$test_tmp/bad.err" || fail "bad $expected is reported by --check" "$(cat "$test_tmp/bad.err")"
+done
+
+pass "supertheme shadows, studio backgrounds, look-theme, and GTK4 CSS work end to end"

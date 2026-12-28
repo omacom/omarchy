@@ -11,9 +11,14 @@ import "../Commons/BorderGeometry.js" as Geometry
 CornerRectangle {
   id: root
 
-  // Opt in only on outer cards, never ordinary controls or the bar.
+  // Callers may pass either a section name (`shadowSection: "popups"`) or an
+  // explicit `shadowSpec` (e.g. `Shadow.tokenSpec("controls", "field-shadows")`).
   property string shadowSection: ""
-  readonly property var shadowSpec: shadowSection ? Shadow.surfaceSpec(shadowSection) : null
+  property var shadowSpec: shadowSection ? Shadow.surfaceSpec(shadowSection) : null
+  readonly property bool _hasOuterShadow: !!root.shadowSpec && !!root.shadowSpec.enabled
+    && (root.shadowSpec.outerLayers ? root.shadowSpec.outerLayers.length > 0 : true)
+  readonly property bool _hasInsetShadow: !!root.shadowSpec && !!root.shadowSpec.enabled
+    && !!(root.shadowSpec.insetLayers && root.shadowSpec.insetLayers.length > 0)
   property var borderSpec: Border.none()
   // Lines over the fill, from Border.texture(section).
   property var texture: null
@@ -66,9 +71,21 @@ CornerRectangle {
   Loader {
     anchors.fill: parent
     z: -1
-    active: root.shadowSpec !== null && root.shadowSpec.enabled
+    active: root._hasOuterShadow
     sourceComponent: SurfaceShadow {
       spec: root.shadowSpec
+      radius: root.radius
+      roundingPower: root.roundingPower
+    }
+  }
+
+  Loader {
+    anchors.fill: parent
+    z: 99999
+    active: root._hasInsetShadow
+    sourceComponent: SurfaceShadow {
+      spec: root.shadowSpec
+      inset: true
       radius: root.radius
       roundingPower: root.roundingPower
     }

@@ -65,6 +65,7 @@ TextField {
     color: Style.controlFill(root._focused, root._hot, root.foreground, root.accent)
     fillGradient: Commons.Color.controlFill("field")
     borderSpec: root._borderSpec
-    radius: Style.cornerRadius
+    shadowSpec: Shadow.fieldShadow(root._focused)
+    radius: Style.fieldRadius
   }
 }

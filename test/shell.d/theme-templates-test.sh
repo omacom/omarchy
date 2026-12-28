@@ -76,6 +76,10 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
   name=${name%.tpl}
   [[ -f $next/$name ]] || fail "every built-in template renders ($name)"
 done
+grep -qx '@define-color accent_bg_color #ff0000;' "$next/gtk.css" &&
+  grep -qx '@define-color view_bg_color #000000;' "$next/gtk.css" &&
+  grep -qx '@define-color window_fg_color #e0e0e0;' "$next/gtk.css" ||
+  fail "gtk.css renders GTK4/libadwaita color tokens"
 pass "theme templates render every built-in template"
 
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"

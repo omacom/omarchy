@@ -33,6 +33,7 @@ var installedThemeDenied = map[string]bool{
 	"alacritty.toml": true,
 	"foot.ini":       true,
 	"ghostty.conf":   true,
+	"gtk.css":        true,
 	"kitty.conf":     true,
 	"vscode.json":    true,
 }
@@ -155,7 +156,7 @@ func cmdSet(args []string, cio cmdIO) error {
 		}
 		if len(ignored) > 0 {
 			fmt.Fprintf(cio.stderr, "Ignored in %s: %s\n", userDir, strings.Join(ignored, " "))
-			fmt.Fprintln(cio.stderr, "A theme installed from a git repo cannot supply Lua, a terminal config, or vscode.json. It can set those looks in theme.toml.")
+			fmt.Fprintln(cio.stderr, "A theme installed from a git repo cannot supply Lua, a terminal config, gtk.css, or vscode.json. It can set those looks in theme.toml.")
 		}
 	} else if err := copyOptionalDir(userDir, nextTheme, copyPolicy{skipTopDots: true}); err != nil {
 		return err
@@ -268,6 +269,7 @@ func cmdSet(args []string, cio cmdIO) error {
 		}
 		_ = runOrSelf("omarchy-theme-set-icons", nil, cmdSetIcons, cio)
 		_ = exec.Command("omarchy-theme-set-cursors").Run()
+		_ = syncGtkThemeCSS()
 	} else if skipBG {
 		shellIPC("shell", "applyTheme", bg.colorsPayload, bg.shellPayload)
 	} else {

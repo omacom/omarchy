@@ -241,6 +241,12 @@ BarWidget {
   }
 
   readonly property real trailingGap: root.vertical ? 0 : Style.spaceReal(1.5)
+  readonly property bool hasItemChrome: !Border.isNone(Border.barItemSpec("item-border"))
+    || !Border.isNone(Border.barItemSpec("active-item-border"))
+    || Commons.Color.pick("bar.item-background", "") !== ""
+    || Commons.Color.pick("bar.active-item-background", "") !== ""
+    || Shadow.tokenSpec("bar", "item-shadows").enabled
+    || Shadow.tokenSpec("bar", "active-item-shadows").enabled
 
   implicitWidth: grid.implicitWidth + trailingGap
   implicitHeight: grid.implicitHeight
@@ -257,6 +263,7 @@ BarWidget {
       model: root.workspaceIds()
 
       WidgetButton {
+        id: workspaceButton
         required property int modelData
 
         readonly property var workspace: root.workspaceById(modelData)
@@ -290,13 +297,25 @@ BarWidget {
         opacity: occupied || shown || root.setting("imageEmpty", "") !== "" ? 1 : 0.5
         horizontalMargin: 6
         verticalPadding: 6
-        fixedWidth: root.vertical ? root.barSize : Style.space(20)
+        fixedWidth: root.vertical ? root.barSize : (root.hasItemChrome ? Style.space(24) : Style.space(20))
         fixedHeight: root.barSize
         onPressed: function() {
           if (shown) root.cycleLayout()
           else root.focusWorkspace(modelData)
         }
         onWheelMoved: function(delta) { root.scrollWorkspaces(delta) }
+
+        Loader {
+          z: -1
+          anchors.fill: parent
+          anchors.margins: Style.space(2)
+          active: root.hasItemChrome
+          sourceComponent: BarChip {
+            ink: workspaceButton.foreground
+            lit: workspaceButton.shown
+            hovered: workspaceButton.tooltipHovered
+          }
+        }
       }
     }
   }

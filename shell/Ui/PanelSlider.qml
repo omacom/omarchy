@@ -11,13 +11,21 @@ Item {
   property real maximum: 1
   property real step: 0.05
   property bool integer: false
-  property color trackColor: bar ? Style.selectedFillFor(bar.foreground, Commons.Color.accent) : "#333"
-  property color fillColor: bar ? bar.foreground : Commons.Color.foreground
-  property color knobColor: bar ? bar.foreground : Commons.Color.foreground
+  property color trackColor: Commons.Color.tokenColor("slider", "track-background", bar ? Style.selectedFillFor(bar.foreground, Commons.Color.accent) : "#333")
+  property color fillColor: Commons.Color.tokenColor("slider", "fill-color", bar ? bar.foreground : Commons.Color.foreground)
+  property color knobColor: Commons.Color.tokenColor("slider", "knob-color", bar ? bar.foreground : Commons.Color.foreground)
   property bool dragging: false
-  property real trackHeight: Math.max(4, Math.round(Style.spacing.controlHeight * 0.11))
-  property real knobSize: Math.max(14, Math.round(Style.spacing.controlHeight * 0.38))
+  property real trackHeight: Style.tokenNumber("slider", "track-height", Math.max(4, Math.round(Style.spacing.controlHeight * 0.11)))
+  property real knobSize: Style.tokenNumber("slider", "knob-size", Math.max(14, Math.round(Style.spacing.controlHeight * 0.38)))
   property real liveValue: value
+
+  readonly property real _trackRadius: Style.tokenNumber("slider", "track-radius", trackHeight / 2)
+  readonly property var _trackBorderSpec: (Border.value("slider", "track-border") !== "" || Border.value("slider", "track-border-width") !== "")
+    ? Border.surfaceSpec("slider", "track-border", "transparent", Border.value("slider", "track-border") !== "" ? 1 : 0)
+    : Border.none()
+  readonly property var _knobBorderSpec: (Border.value("slider", "knob-border") !== "" || Border.value("slider", "knob-border-width") !== "")
+    ? Border.surfaceSpec("slider", "knob-border", root.bar ? root.bar.background : "#101315", Math.max(1, Style.space(2)))
+    : Border.flat(root.bar ? root.bar.background : "#101315", Math.max(1, Style.space(2)))
 
   // macOS-style notches. When > 1, that many evenly-spaced tick marks are cut
   // into the track (drawn in the panel background color, so only the part
@@ -48,7 +56,7 @@ Item {
     return track.x + track.width * (root.mirrored ? 1 - fraction : fraction)
   }
 
-  Rectangle {
+  BorderSurface {
     id: track
     anchors.verticalCenter: parent.verticalCenter
     anchors.left: parent.left
@@ -56,22 +64,26 @@ Item {
     anchors.leftMargin: root.knobSize / 2
     anchors.rightMargin: root.knobSize / 2
     height: root.trackHeight
-    radius: height / 2
+    radius: Math.min(root._trackRadius, height / 2)
+    roundingPower: 2
     color: root.trackColor
-  }
+    borderSpec: root._trackBorderSpec
+    shadowSpec: Shadow.tokenSpec("slider", "track-shadows")
 
-  Rectangle {
-    id: fill
-    anchors.verticalCenter: track.verticalCenter
-    anchors.left: track.left
-    height: track.height
-    radius: track.radius
-    color: root.fillColor
-    width: track.width * root.progress
+    Rectangle {
+      id: fill
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.left: parent.left
+      anchors.leftMargin: track.borderLeft
+      height: Math.max(0, track.height - track.borderTop - track.borderBottom)
+      radius: Math.min(track.radius, height / 2)
+      color: root.fillColor
+      width: Math.max(0, (track.width - track.borderLeft - track.borderRight) * root.progress)
 
-    Behavior on width {
-      enabled: !root.dragging
-      NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
+      Behavior on width {
+        enabled: !root.dragging
+        NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
+      }
     }
   }
 
@@ -95,7 +107,8 @@ Item {
     radius: root.knobSize / 2
     roundingPower: 2
     color: root.knobColor
-    borderSpec: Border.flat(root.bar ? root.bar.background : "#101315", Math.max(1, Style.space(2)))
+    borderSpec: root._knobBorderSpec
+    shadowSpec: Shadow.tokenSpec("slider", "knob-shadows")
     anchors.verticalCenter: track.verticalCenter
     x: root.trackX(root.progress) - width / 2
     scale: root._hot ? 1.15 : 1.0

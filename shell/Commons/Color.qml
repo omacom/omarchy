@@ -59,7 +59,9 @@ QtObject {
   function firstColorToken(value) {
     var bevel = Geometry.bevelColors(value)
     if (bevel.length > 0) return bevel[bevel.length - 1]
-    var parts = String(value || "").replace(/^\s+|\s+$/g, "").split(/\s+/)
+    var trimmed = String(value || "").replace(/^\s+|\s+$/g, "")
+    if (/^[Rr][Gg][Bb][Aa]?\([^()]*\)$/.test(trimmed)) return trimmed.replace(/\s+/g, "")
+    var parts = trimmed.split(/\s+/)
     for (var i = 0; i < parts.length; i++) {
       if (!parts[i].match(/^-?\d+(?:\.\d+)?deg$/)) return parts[i]
     }
@@ -124,6 +126,34 @@ QtObject {
   function fillColor(gradient, colorKey, alphaKey, colorFallback, alphaFallback) {
     if (!gradient) return composed(colorKey, alphaKey, colorFallback, alphaFallback)
     return Util.alpha(gradient.colors[0], Math.max(...gradient.colors.map(color => Qt.color(color).a)))
+  }
+
+  // Resolve an optional color key ("section.key") with its optional "-alpha"
+  // companion, preserving any alpha embedded in the color token itself.
+  function tokenColor(section, key, fallback) {
+    var fullKey = section + "." + key
+    var raw = pick(fullKey, "")
+    if (raw === "") return fallback
+    var base = flatColor(raw, fallback)
+    var c = typeof base === "string" ? Qt.color(base) : base
+    if (!c || c.r === undefined) return fallback
+    return Qt.rgba(c.r, c.g, c.b, c.a * pickAlpha(fullKey + "-alpha", 1.0))
+  }
+
+  // Reusable recessed/framed well role from [controls] well-* tokens.
+  readonly property QtObject well: QtObject {
+    property bool defined: root.pick("controls.well-background", "") !== ""
+      || root.pick("controls.well-border", "") !== ""
+      || root.pick("controls.well-border-width", "") !== ""
+      || root.pick("controls.well-radius", "") !== ""
+      || (root.pick("controls.well-shadows", "") !== "" && root.pick("controls.well-shadows", "").toLowerCase() !== "none")
+    property var backgroundGradient: root.pick("controls.well-background", "") !== ""
+      ? root.fillGradient("controls.well-background", "controls.well-background-alpha", root.background, 1.0)
+      : null
+    property color background: root.pick("controls.well-background", "") !== ""
+      ? root.fillColor(backgroundGradient, "controls.well-background", "controls.well-background-alpha", root.background, 1.0)
+      : "transparent"
+    property color border: root.tokenColor("controls", "well-border", "transparent")
   }
 
   readonly property QtObject bar: QtObject {
@@ -248,7 +278,7 @@ QtObject {
         var bareKv = line.match(/^([A-Za-z0-9_-]+)\s*=\s*([A-Za-z][A-Za-z0-9_-]*)\s*(#.*)?$/)
         var kv = stringKv || numKv || widthKv || bareKv
         // Longer than any real value, one could hold up the shell while it is parsed.
-        if (!kv || !section || kv[2].length > 300) continue
+        if (!kv || !section || kv[2].length > 600) continue
         parsed[section + "." + kv[1]] = kv[2]
       }
     }

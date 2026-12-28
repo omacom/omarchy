@@ -393,6 +393,131 @@ def frame(section, directory):
 
 # --- [shell] ---
 
+def fmt_num(value):
+    if isinstance(value, int) or float(value).is_integer():
+        return str(int(value))
+    text = f"{round(float(value), 4):.4f}".rstrip("0").rstrip(".")
+    return "0" if text in ("", "-0") else text
+
+
+def split_top_level(text, sep=","):
+    out, depth, start = [], 0, 0
+    for i, ch in enumerate(text):
+        if ch == "(":
+            depth += 1
+        elif ch == ")" and depth > 0:
+            depth -= 1
+        elif depth == 0 and ((sep == "," and ch == ",") or (sep is None and ch.isspace())):
+            part = text[start:i].strip()
+            if part:
+                out.append(part)
+            start = i + 1
+    tail = text[start:].strip()
+    if tail:
+        out.append(tail)
+    return out
+
+
+def shadow_color(value, alpha=None):
+    check(isinstance(value, str), "must be a color")
+    raw = value.strip()
+    resolved = palette.get(raw, raw)
+    low = resolved.lower()
+    if low == "urgent":
+        resolved = palette.get("red", palette.get("color1", resolved))
+    elif low == "text":
+        resolved = palette.get("foreground", resolved)
+    elif low == "white":
+        resolved = "#ffffff"
+    elif low == "black":
+        resolved = "#000000"
+    elif low == "transparent":
+        resolved = "#00000000"
+    compact = re.sub(r"\s+", "", resolved)
+    m_hex = (re.fullmatch(r"#([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?", compact)
+             or re.fullmatch(r"rgb\(([0-9A-Fa-f]{6})\)", compact, re.IGNORECASE)
+             or re.fullmatch(r"rgba\(([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})\)", compact, re.IGNORECASE))
+    m_css = re.fullmatch(r"rgba?\((\d{1,3}),(\d{1,3}),(\d{1,3})(?:,([0-9]*\.?[0-9]+))?\)", compact, re.IGNORECASE)
+    if m_hex:
+        rgb = m_hex.group(1).lower()
+        base_alpha = int(m_hex.group(2), 16) / 255.0 if m_hex.lastindex and m_hex.group(2) else 1.0
+    elif m_css:
+        channels = [int(m_css.group(i)) for i in (1, 2, 3)]
+        check(all(0 <= c <= 255 for c in channels), "must be a color or a name from [colors]")
+        rgb = "".join(f"{c:02x}" for c in channels)
+        base_alpha = float(m_css.group(4)) if m_css.group(4) is not None else 1.0
+        check(0.0 <= base_alpha <= 1.0, "must be a color or a name from [colors]")
+    else:
+        raise Invalid("must be a color or a name from [colors]")
+    if alpha is not None:
+        base_alpha *= number(0, 1)(alpha)
+    aa = max(0, min(255, round(base_alpha * 255)))
+    return f"#{rgb}{aa:02x}"
+
+
+def parse_shadow_num(token, low, high, label):
+    try:
+        value = float(token)
+    except ValueError:
+        raise Invalid(f"shadow {label} must be a number from {low} to {high}")
+    check(low <= value <= high, f"shadow {label} must be a number from {low} to {high}")
+    return int(value) if value.is_integer() else value
+
+
+def shadow_layer(item):
+    if isinstance(item, str):
+        parts = split_top_level(item.strip(), sep=None)
+        check(bool(parts), "shadow layer must not be empty")
+        inset = False
+        if parts[0].lower() == "inset":
+            inset = True
+            parts = parts[1:]
+        elif parts[-1].lower() == "inset":
+            inset = True
+            parts = parts[:-1]
+        check(len(parts) in (4, 5), "shadow layer must be '[inset] x y blur [spread] color'")
+        x = parse_shadow_num(parts[0], -128, 128, "x")
+        y = parse_shadow_num(parts[1], -128, 128, "y")
+        blur = parse_shadow_num(parts[2], 0, 128, "blur")
+        spread = parse_shadow_num(parts[3], -64, 64, "spread") if len(parts) == 5 else 0
+        col = shadow_color(parts[-1])
+    elif isinstance(item, dict):
+        unknown = set(item) - {"inset", "x", "y", "blur", "spread", "color", "alpha"}
+        check(not unknown, f"has an unknown shadow key: {', '.join(sorted(unknown))}")
+        inset = boolean(item["inset"]) if "inset" in item else False
+        x = number(-128, 128)(item.get("x", 0))
+        y = number(-128, 128)(item.get("y", 0))
+        blur = number(0, 128)(item.get("blur", 0))
+        spread = number(-64, 64)(item.get("spread", 0))
+        col = shadow_color(item.get("color", "#000000"), item.get("alpha"))
+    else:
+        raise Invalid("shadow layer must be a string or a table")
+    prefix = "inset " if inset else ""
+    return f"{prefix}{fmt_num(x)} {fmt_num(y)} {fmt_num(blur)} {fmt_num(spread)} {col}"
+
+
+def shell_shadows(value):
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            return ""
+        if stripped.lower() == "none":
+            return "none"
+        layers = split_top_level(stripped, sep=",")
+    elif isinstance(value, dict):
+        layers = [value]
+    elif isinstance(value, list):
+        if not value:
+            return ""
+        layers = value
+    else:
+        raise Invalid("must be a shadow string, a list of shadow strings, or a list of shadow tables")
+    check(len(layers) <= 4, "may have at most 4 shadow layers")
+    result = ", ".join(shadow_layer(layer) for layer in layers)
+    check(len(result) <= 600, "is too long")
+    return result
+
+
 # The shell checks its own values and runs none of them, so any setting it may
 # learn passes through. Palette names become colors here, as it knows only a few.
 def shell_value(value):
@@ -403,7 +528,7 @@ def shell_value(value):
     if isinstance(value, list):
         check(all(type(item) in (int, float) for item in value), "may only list numbers")
         return '"' + " ".join(map(str, value)) + '"'
-    check(isinstance(value, str) and re.fullmatch(r"[\w #(),.+/%:\[\]-]{0,300}", value),
+    check(isinstance(value, str) and re.fullmatch(r"[\w #(),.+/%:\[\]-]{0,600}", value),
           "has characters that can't be used here")
     if value.startswith("bevel(") or value.startswith("stripes("):
         value = re.sub(r"[a-z_0-9]+", lambda match: palette.get(match[0], match[0]) if match.start() else match[0], value)
@@ -491,18 +616,197 @@ def shell_pictures(name, values, directory):
 
 def shell(section, directory):
     lines = []
+    parsed = {}
     for name, values in section.items():
         if not re.fullmatch(KEY, name) or not isinstance(values, dict):
             warn(f"shell.{name} must be a table, such as [shell.menu]")
             continue
-        lines.append(f"[{name.replace('_', '-')}]")
+        sec_name = name.replace("_", "-")
+        lines.append(f"[{sec_name}]")
+        sec_parsed = parsed.setdefault(sec_name, {})
         for key, value in shell_pictures(name, values, directory).items():
             try:
                 check(re.fullmatch(KEY, key), "is not a setting's name")
-                lines.append(f"{key.replace('_', '-')} = {shell_value(value)}")
+                out_key = key.replace("_", "-")
+                if out_key == "shadows" or out_key.endswith("-shadows"):
+                    normalized = shell_shadows(value)
+                    lines.append(f'{out_key} = "{normalized}"')
+                    sec_parsed[out_key] = normalized
+                else:
+                    formatted = shell_value(value)
+                    lines.append(f"{out_key} = {formatted}")
+                    sec_parsed[out_key] = formatted[1:-1] if formatted.startswith('"') and formatted.endswith('"') else formatted
             except Invalid as error:
                 warn(f"shell.{name}.{key} {error}")
-    return lines
+    return lines, parsed
+
+
+def css_box_shadow(spec):
+    if not spec:
+        return None
+    out = []
+    for layer in spec.split(","):
+        parts = layer.strip().split()
+        inset = ""
+        if parts and parts[0] == "inset":
+            inset = "inset "
+            parts = parts[1:]
+        if len(parts) != 5:
+            continue
+        x, y, blur, spread, col = parts
+        m = re.fullmatch(r"#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})", col)
+        if not m:
+            continue
+        r, g, b, a = (int(m.group(i), 16) for i in (1, 2, 3, 4))
+        out.append(f"{inset}{x}px {y}px {blur}px {spread}px rgba({r}, {g}, {b}, {a / 255:.2f})")
+    return ", ".join(out) if out else None
+
+
+def css_solid_color(value):
+    if not isinstance(value, str):
+        return None
+    m = re.fullmatch(r"#([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?", value)
+    if not m:
+        return None
+    if m.group(2):
+        rgb = m.group(1)
+        r, g, b = (int(rgb[i:i + 2], 16) for i in (0, 2, 4))
+        a = int(m.group(2), 16) / 255
+        return f"rgba({r}, {g}, {b}, {a:.2f})"
+    return value.lower()
+
+
+def css_radius(value, limit=64):
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not (0 <= n <= 999):
+        return None
+    return f"{fmt_num(min(n, limit))}px"
+
+
+def gtk_css(hypr_rounding, shell_parsed):
+    controls = shell_parsed.get("controls", {})
+    popups = shell_parsed.get("popups", {})
+    slider = shell_parsed.get("slider", {})
+    switch = shell_parsed.get("switch", {})
+
+    if not (css_box_shadow(popups.get("shadows")) or slider or switch or
+            any(controls.get(k) for k in ("radius", "field-radius")) or
+            any(css_box_shadow(controls.get(k)) for k in ("normal-shadows", "pressed-shadows", "field-shadows", "well-shadows"))):
+        return []
+
+    rules = []
+
+    def rule(selector, *props):
+        items = [(k, v) for k, v in props if v]
+        if items:
+            rules.append(f"{selector} {{\n" + "\n".join(f"  {k}: {v};" for k, v in items) + "\n}")
+
+    card_radius = css_radius(hypr_rounding, 24) if hypr_rounding is not None else None
+    control_radius = css_radius(controls.get("radius"), 24) or (css_radius(min(hypr_rounding, 16), 24) if hypr_rounding is not None else None)
+    field_radius = css_radius(controls.get("field-radius"), 24) or control_radius
+
+    rule(".card, popover > contents",
+         ("border-radius", card_radius),
+         ("box-shadow", css_box_shadow(popups.get("shadows") or controls.get("normal-shadows"))))
+    rule("button:not(.flat):not(.circular):not(.image-button)",
+         ("border-radius", control_radius),
+         ("box-shadow", css_box_shadow(controls.get("normal-shadows"))))
+    rule("button:not(.flat):not(.circular):active, button:not(.flat):not(.circular):checked",
+         ("box-shadow", css_box_shadow(controls.get("pressed-shadows"))))
+    rule("entry, searchentry",
+         ("border-radius", field_radius),
+         ("background-color", css_solid_color(controls.get("field-background") or controls.get("well-background"))),
+         ("box-shadow", css_box_shadow(controls.get("field-shadows") or controls.get("well-shadows"))))
+    rule("scale trough",
+         ("border-radius", css_radius(slider.get("track-radius"), 999)),
+         ("background-color", css_solid_color(slider.get("track-background"))),
+         ("box-shadow", css_box_shadow(slider.get("track-shadows"))))
+    rule("scale highlight", ("background-color", css_solid_color(slider.get("fill-color"))))
+    rule("scale slider",
+         ("background-color", css_solid_color(slider.get("knob-color"))),
+         ("box-shadow", css_box_shadow(slider.get("knob-shadows"))))
+    rule("switch",
+         ("border-radius", css_radius(switch.get("track-radius"), 999)),
+         ("background-color", css_solid_color(switch.get("track-background"))),
+         ("box-shadow", css_box_shadow(switch.get("track-shadows"))))
+    rule("switch:checked", ("background-color", css_solid_color(switch.get("on-track-background"))))
+    rule("switch slider",
+         ("background-color", css_solid_color(switch.get("knob-color"))),
+         ("box-shadow", css_box_shadow(switch.get("knob-shadows"))))
+    rule("switch:checked slider", ("background-color", css_solid_color(switch.get("on-knob-color"))))
+    return rules
+
+
+def studio_color(value):
+    check(isinstance(value, str), "must be a color or a 2-stop gradient")
+    parts = value.split()
+    angles = [part for part in parts if re.fullmatch(ANGLE, part)]
+    stops = [part for part in parts if not re.fullmatch(ANGLE, part)]
+    check(1 <= len(stops) <= 2 and len(angles) <= 1, "must be a color or a 2-stop gradient with an optional angle")
+    check(not (len(stops) == 1 and angles), "an angle requires two gradient colors")
+    hexes = []
+    for part in stops:
+        resolved = palette.get(part, part)
+        check(re.fullmatch(COLOR, resolved), "must be a color or a name from [colors]")
+        hexes.append("#" + re.search(r"[0-9A-Fa-f]{6}", resolved)[0].lower())
+    angle = angles[0][:-3] if angles else "180"
+    return hexes, angle
+
+
+def studio_background(section, directory, render=True):
+    if section is None:
+        return
+    raw = table(section, "background")
+    if not raw:
+        return
+    values = checked(raw, {
+        "color": studio_color,
+        "vignette": number(0, 0.5),
+        "grain": number(0, 0.1),
+    }, "background")
+    if "color" not in values:
+        if "color" not in raw:
+            warn("[background] needs a color")
+        return
+    if not render:
+        return
+
+    hexes, angle = values["color"]
+    vignette = values.get("vignette", 0)
+    grain = values.get("grain", 0)
+
+    bg_dir = f"{directory}/backgrounds"
+    if os.path.islink(bg_dir):
+        copied = f"{directory}/backgrounds.copied"
+        shutil.copytree(bg_dir, copied, copy_function=shutil.copyfile)
+        os.remove(bg_dir)
+        os.rename(copied, bg_dir)
+    os.makedirs(bg_dir, exist_ok=True)
+    target = f"{bg_dir}/0-studio.png"
+    if os.path.lexists(target):
+        os.remove(target)
+
+    cmd = ["magick", "-size", "1920x1080"]
+    if len(hexes) == 1:
+        cmd.append(f"xc:{hexes[0]}")
+    else:
+        cmd += ["-define", f"gradient:angle={angle}", f"gradient:{hexes[0]}-{hexes[1]}"]
+    if vignette > 0:
+        edge = max(0, min(255, round((1.0 - vignette) * 255)))
+        cmd += ["(", "-size", "1920x1080", "-define", "gradient:radii=1100,620",
+                f"radial-gradient:#ffffff-#{edge:02x}{edge:02x}{edge:02x}", ")", "-compose", "Multiply", "-composite"]
+    if grain > 0:
+        att = round(grain * 6.5, 4)
+        cmd += ["(", "-size", "1920x1080", "xc:#808080", "-attenuate", str(att), "+noise", "Gaussian",
+                "-colorspace", "gray", ")", "-compose", "LinearLight", "-composite"]
+    cmd += ["-depth", "8", target]
+    try:
+        subprocess.run(cmd, check=True, timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        warn("[background] failed to generate studio background")
 
 
 # --- [bar], [dock], [desktop] and [lock] ---
@@ -736,7 +1040,7 @@ def neovim(section):
             f"  {{ \"LazyVim/LazyVim\", opts = {{ colorscheme = {lua(scheme)} }} }},\n}}\n")
 
 
-def unpack(directory, untrusted, chosen=None):
+def unpack(directory, untrusted, chosen=None, render_background=True):
     global palette
     document, mode, _ = load(f"{directory}/theme.toml", chosen)
     remove_older_files(directory)
@@ -750,6 +1054,8 @@ def unpack(directory, untrusted, chosen=None):
     if missing:
         warn(f"[colors] leaves out {', '.join(missing)}, which terminals and other apps need")
     pick_backgrounds(directory, mode)
+    if "background" in document:
+        studio_background(document["background"], directory, render=render_background)
 
     settings, font = terminals(document.get("terminal", {}))
     section = dict(table(document.get("hyprland", {}), "hyprland"))
@@ -757,6 +1063,7 @@ def unpack(directory, untrusted, chosen=None):
     if "blur=yes" in settings.get("foot.ini", ()):
         section = merge({"blur": {"enabled": True}}, section)
     layout = checked({key: section.pop(key) for key in ("layout",) if key in section}, {"layout": LAYOUT}, "hyprland")
+    hypr_rounding = section.get("rounding") if type(section.get("rounding")) is int and 0 <= section["rounding"] <= 40 else None
     borders, lines = hyprland(section)
     windows = checked(document.get("windows", {}), {
         "titlebar": lambda section: titlebar(table(section, "windows.titlebar"), directory),
@@ -768,7 +1075,8 @@ def unpack(directory, untrusted, chosen=None):
     if borders:
         with open(colors, "a", encoding="utf-8") as file:
             file.writelines(f'{key} = "{value}"\n' for key, value in borders.items())
-    settings["shell.toml"] = shell(table(document.get("shell", {}), "shell"), directory)
+    settings["shell.toml"], shell_parsed = shell(table(document.get("shell", {}), "shell"), directory)
+    settings["gtk.css"] = gtk_css(hypr_rounding, shell_parsed)
     for file, lines in settings.items():
         if lines:
             write(f"{directory}/unpacked/settings/{file}", "\n".join(lines) + "\n")
@@ -807,8 +1115,8 @@ def unpack(directory, untrusted, chosen=None):
         "screensaver": branding(directory, "screensaver", ()),
     }, "branding")
 
-    known = {"branding", "cursors", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser", "windows",
-             "bar", "dock", "desktop", "lock", "notifications", "osd"}
+    known = {"background", "branding", "cursors", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard",
+             "browser", "windows", "bar", "dock", "desktop", "lock", "notifications", "osd"}
     for name in sorted(set(document) - known):
         warn(f"unknown section [{name}]" if isinstance(document[name], dict) else f"{name} is outside a section")
 
@@ -829,7 +1137,7 @@ def check_theme(directory, mode):
     with tempfile.TemporaryDirectory() as scratch:
         shutil.copytree(directory, f"{scratch}/theme", ignore=shutil.ignore_patterns(".*", "backgrounds", "unpacked"),
                         symlinks=True)
-        unpack(f"{scratch}/theme", os.path.isdir(f"{directory}/.git"), mode)
+        unpack(f"{scratch}/theme", os.path.isdir(f"{directory}/.git"), mode, render_background=False)
 
 
 palette = {}

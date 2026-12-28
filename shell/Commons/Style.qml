@@ -86,6 +86,37 @@ QtObject {
   readonly property int selectedBorderWidth: Math.max(0, Math.round(styleNum("selected-border-width", 0)))
   readonly property int focusBorderWidth: Math.max(0, Math.round(styleNum("focus-border-width", hoverBorderWidth)))
 
+  readonly property int controlRadius: {
+    var n = styleRawNum("radius")
+    return n !== null && n >= 0 ? Math.round(n) : cornerRadius
+  }
+  readonly property int fieldRadius: {
+    var n = styleRawNum("field-radius")
+    return n !== null && n >= 0 ? Math.round(n) : controlRadius
+  }
+  readonly property int wellRadius: {
+    var n = styleRawNum("well-radius")
+    return n !== null && n >= 0 ? Math.round(n) : controlRadius
+  }
+
+  function tokenNumber(section, key, fallback) {
+    var raw = Commons.Color.shellValues[section + "." + key]
+    if (raw === undefined || raw === null || String(raw).trim() === "") return fallback
+    var n = Number(raw)
+    return isFinite(n) && n >= 0 ? n : fallback
+  }
+
+  readonly property QtObject well: QtObject {
+    readonly property bool enabled: Commons.Color.well.defined
+    readonly property color background: Commons.Color.well.background
+    readonly property var backgroundGradient: Commons.Color.well.backgroundGradient
+    readonly property int radius: root.wellRadius
+    readonly property var borderSpec: (Commons.Color.pick("controls.well-border", "") !== "" || Commons.Color.pick("controls.well-border-width", "") !== "")
+      ? Border.surfaceSpec("controls", "well-border", Commons.Color.foreground, Commons.Color.pick("controls.well-border", "") !== "" ? 1 : 0)
+      : Border.none()
+    readonly property var shadowSpec: Shadow.tokenSpec("controls", "well-shadows")
+  }
+
   readonly property real normalFillAlpha:    styleAlpha("normal-fill-alpha", 0.04)
   readonly property real hoverFillAlpha:     styleAlpha("hover-cursor-fill-alpha", 0.08)
   readonly property real selectedFillAlpha:  styleAlpha("selected-fill-alpha", 0.18)

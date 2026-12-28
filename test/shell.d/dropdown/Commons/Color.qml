@@ -15,4 +15,5 @@ QtObject {
   }
 
   function controlFill(state) { return null }
+  function tokenColor(section, key, fallback) { return fallback }
 }

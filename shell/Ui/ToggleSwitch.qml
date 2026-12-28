@@ -59,8 +59,8 @@ Item {
   // and blurs their edges. The derived sizes only carry floors low enough to
   // stay out of an override's way; at the default track height each one is
   // already above its floor, so nothing about the normal switch changes.
-  property int trackHeight: Math.max(22, Math.round(Style.spacing.controlHeight * 0.55))
-  property int trackWidth: Math.round(trackHeight * 1.9)
+  property int trackHeight: Math.round(Style.tokenNumber("switch", "track-height", Math.max(22, Math.round(Style.spacing.controlHeight * 0.55))))
+  property int trackWidth: Math.round(Style.tokenNumber("switch", "track-width", Math.round(trackHeight * 1.9)))
   // Derive knobSize from trackHeight - 2 * knobInset so top/bottom/left/right
   // gaps are always exact integers and the knob never touches the track border
   // at compact header sizes (e.g. 12–14px trackHeight).
@@ -69,6 +69,18 @@ Item {
     Math.round((trackHeight - Math.round(trackHeight * 0.72)) / 2)
   )
   property int knobSize: Math.max(4, trackHeight - knobInset * 2)
+
+  readonly property real _trackRadius: Border.value("switch", "track-radius") !== ""
+    ? Style.tokenNumber("switch", "track-radius", root.rounded ? trackHeight / 2 : 0)
+    : (root.rounded ? trackHeight / 2 : 0)
+  readonly property var _trackBorderSpec: (Border.value("switch", "track-border") !== "" || Border.value("switch", "track-border-width") !== "")
+    ? Border.surfaceSpec("switch", "track-border",
+        root.checked ? Style.selectedStateColor(root.foreground, root.accent) : Style.normalStateColor(root.foreground, root.accent),
+        Border.value("switch", "track-border") !== "" ? 1 : 0)
+    : Border.controlSpec(root.checked ? "selected" : "normal", root.foreground, root.accent)
+  readonly property var _knobBorderSpec: (Border.value("switch", "knob-border") !== "" || Border.value("switch", "knob-border-width") !== "")
+    ? Border.surfaceSpec("switch", "knob-border", "transparent", Border.value("switch", "knob-border") !== "" ? 1 : 0)
+    : Border.none()
 
   readonly property int _pad: cursorRing ? cursorPad : 0
 
@@ -79,7 +91,7 @@ Item {
     anchors.fill: parent
     visible: root.cursorRing && root.hot
     color: "transparent"
-    radius: Style.cornerRadius
+    radius: Style.controlRadius
     borderSpec: Border.controlSpec("hover-cursor", root.foreground, root.accent)
   }
 
@@ -88,26 +100,33 @@ Item {
     width: root.trackWidth
     height: root.trackHeight
     anchors.centerIn: parent
-    radius: root.rounded ? height / 2 : 0
+    radius: Math.min(root._trackRadius, height / 2)
     roundingPower: 2
     color: root.checked
-      ? Style.selectedFillFor(root.foreground, root.accent)
-      : Style.normalFillFor(root.foreground, root.accent)
-    borderSpec: Border.controlSpec(root.checked ? "selected" : "normal", root.foreground, root.accent)
+      ? Commons.Color.tokenColor("switch", "on-track-background", Style.selectedFillFor(root.foreground, root.accent))
+      : Commons.Color.tokenColor("switch", "track-background", Style.normalFillFor(root.foreground, root.accent))
+    borderSpec: root._trackBorderSpec
+    shadowSpec: Shadow.tokenSpec("switch", "track-shadows")
 
     Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+  }
 
-    Rectangle {
-      width: root.knobSize
-      height: root.knobSize
-      radius: root.rounded ? height / 2 : 0
-      x: root.checked !== root.mirrored ? track.width - width - root.knobInset : root.knobInset
-      y: root.knobInset
-      color: root.checked ? Style.selectedStateColor(root.foreground, root.accent) : Qt.darker(root.foreground, 1.25)
+  BorderSurface {
+    id: knob
+    width: root.knobSize
+    height: root.knobSize
+    radius: Math.min(root._trackRadius, height / 2)
+    roundingPower: 2
+    x: track.x + (root.checked !== root.mirrored ? track.width - width - root.knobInset : root.knobInset)
+    y: track.y + root.knobInset
+    color: root.checked
+      ? Commons.Color.tokenColor("switch", "on-knob-color", Commons.Color.tokenColor("switch", "knob-color", Style.selectedStateColor(root.foreground, root.accent)))
+      : Commons.Color.tokenColor("switch", "knob-color", Qt.darker(root.foreground, 1.25))
+    borderSpec: root._knobBorderSpec
+    shadowSpec: Shadow.tokenSpec("switch", "knob-shadows")
 
-      Behavior on x { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
-      Behavior on color { ColorAnimation { duration: Style.duration(120) } }
-    }
+    Behavior on x { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+    Behavior on color { ColorAnimation { duration: Style.duration(120) } }
   }
 
   MouseArea {

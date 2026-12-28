@@ -61,7 +61,8 @@ Column {
       color: Style.controlFill(spin._focused, spin._hot, root.foreground, root.accent)
       fillGradient: Commons.Color.controlFill("field")
       borderSpec: spin._borderSpec
-      radius: Style.cornerRadius
+      shadowSpec: Shadow.fieldShadow(spin._focused)
+      radius: Style.fieldRadius
 
       HoverHandler {
         onHoveredChanged: {

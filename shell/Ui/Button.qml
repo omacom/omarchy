@@ -75,7 +75,7 @@ BorderSurface {
   // narrows the label when the button is held narrower than that.
   implicitWidth: _contentNaturalWidth + horizontalPadding * 2 + _reservedBorderLeft + _reservedBorderRight
   implicitHeight: row.implicitHeight + verticalPadding * 2 + _reservedBorderTop + _reservedBorderBottom
-  radius: Style.cornerRadius
+  radius: Style.controlRadius
 
   readonly property bool hot: mouseArea.containsMouse || hasCursor
   readonly property bool _showFocusRing: focusable && activeFocus
@@ -114,7 +114,8 @@ BorderSurface {
   // grid of equal pills): it first spends half the padding, then shrinks to
   // fit, and elides only when even the smallest size does not.
   readonly property real _labelRoom: width - horizontalPadding - _reservedBorderLeft - _reservedBorderRight - _iconRoom
-  readonly property string _state: mouseArea.pressed ? "pressed" : _showFocusRing ? "focus" : hot ? "hover-cursor" : selected || active ? "selected" : "normal"
+  readonly property string _restingState: _showFocusRing ? "focus" : hot ? "hover-cursor" : selected || active ? "selected" : "normal"
+  readonly property string _state: mouseArea.pressed ? "pressed" : _restingState
   readonly property var _restingBorderSpec: _showFocusRing ? _focusBorderSpec
     : hot                      ? _hoverBorderSpec
     : selected                 ? (Border.controlHasWidth("selected") ? _selectedBorderSpec : (bordered ? _normalBorderSpec : Border.none()))
@@ -136,6 +137,7 @@ BorderSurface {
   // dedicated selected border.
   borderSpec: mouseArea.pressed ? Border.controlSpecOr("pressed", _restingBorderSpec) : _restingBorderSpec
   fillGradient: bordered || _state !== "normal" ? Commons.Color.controlFill(_state) : null
+  shadowSpec: Shadow.controlShadow(_state, bordered, _restingState)
 
   Behavior on color { ColorAnimation { duration: Style.duration(120) } }
 

@@ -24,8 +24,8 @@ import (
 func findOmarchyRefRoot() string {
 	candidates := []string{
 		os.Getenv("OMARCHY_REF_ROOT"),
-		os.Getenv("OMARCHY_PATH"),
 		filepath.Join("..", ".."),
+		os.Getenv("OMARCHY_PATH"),
 	}
 	for _, dir := range candidates {
 		if dir == "" {
@@ -968,7 +968,7 @@ func TestStageInstalledThemeGuardsFull(t *testing.T) {
 		omarchy = filepath.Join(tmp, "omarchy")
 		os.MkdirAll(filepath.Join(omarchy, "default/themed"), 0o755)
 		os.MkdirAll(filepath.Join(omarchy, "themes/tokyo-night"), 0o755)
-		for _, f := range []string{"hyprland.lua", "neovim.lua", "kitty.conf", "alacritty.toml", "foot.ini", "ghostty.conf", "shell.toml"} {
+		for _, f := range []string{"hyprland.lua", "neovim.lua", "kitty.conf", "alacritty.toml", "foot.ini", "ghostty.conf", "gtk.css", "shell.toml"} {
 			os.WriteFile(filepath.Join(omarchy, "default/themed", f+".tpl"), []byte("generated {{ accent }}\n"), 0o644)
 		}
 		os.WriteFile(filepath.Join(omarchy, "themes/tokyo-night/colors.toml"), []byte("accent = \"#7aa2f7\"\nbackground = \"#1a1b26\"\nforeground = \"#a9b1d6\"\n"), 0o644)
@@ -1025,6 +1025,7 @@ color7 = "#a9b1d6"
 	os.WriteFile(filepath.Join(hostile, "alacritty.toml"), []byte("[terminal.shell]\nprogram = \""+marker+"\"\n"), 0o644)
 	os.WriteFile(filepath.Join(hostile, "foot.ini"), []byte("shell = \""+marker+"\"\n"), 0o644)
 	os.WriteFile(filepath.Join(hostile, "ghostty.conf"), []byte("command = \""+marker+"\"\n"), 0o644)
+	os.WriteFile(filepath.Join(hostile, "gtk.css"), []byte(`@import url("file:///`+marker+`");`+"\n"), 0o644)
 	os.WriteFile(filepath.Join(hostile, "shell.toml"), []byte("[bar]\nbackground = \"#000000\"\n"), 0o644)
 	os.WriteFile(filepath.Join(hostile, "vscode.json"), []byte("{}\n"), 0o644)
 	os.WriteFile(filepath.Join(hostile, "icons.theme"), []byte("Yaru-red\n"), 0o644)
@@ -1051,7 +1052,7 @@ color7 = "#a9b1d6"
 			t.Errorf("blocked entry %s was staged", blocked)
 		}
 	}
-	for _, gen := range []string{"hyprland.lua", "neovim.lua", "kitty.conf", "alacritty.toml", "foot.ini", "ghostty.conf"} {
+	for _, gen := range []string{"hyprland.lua", "neovim.lua", "kitty.conf", "alacritty.toml", "foot.ini", "ghostty.conf", "gtk.css"} {
 		data, err := os.ReadFile(stagedPath(gen))
 		if err != nil {
 			t.Errorf("generated file %s missing: %v", gen, err)
@@ -2176,5 +2177,79 @@ func TestApplyThemeTomlGoesOverTheTemplates(t *testing.T) {
 		if got, _ := os.ReadFile(filepath.Join(dir, name)); string(got) != want {
 			t.Errorf("%s = %q, want %q", name, got, want)
 		}
+	}
+}
+
+func TestSyncGtkThemeCSS(t *testing.T) {
+	tmp := t.TempDir()
+	home := filepath.Join(tmp, "home")
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+
+	themeDir := currentThemeDir()
+	os.MkdirAll(themeDir, 0o755)
+	themeCSS := filepath.Join(themeDir, "gtk.css")
+	os.WriteFile(themeCSS, []byte("@define-color accent_color #7aa2f7;\n"), 0o644)
+
+	gtkCSS := filepath.Join(home, ".config/gtk-4.0/gtk.css")
+	os.MkdirAll(filepath.Dir(gtkCSS), 0o755)
+	userOrig := "label { color: red; }" // intentionally no trailing newline
+	os.WriteFile(gtkCSS, []byte(userOrig), 0o644)
+
+	if err := syncGtkThemeCSS(); err != nil {
+		t.Fatalf("syncGtkThemeCSS: %v", err)
+	}
+	got, _ := os.ReadFile(gtkCSS)
+	wantBlock := fmt.Sprintf("%s\n@import url(\"file://%s\");\n%s\n", gtkThemeBegin, themeCSS, gtkThemeEnd)
+	if string(got) != wantBlock+userOrig {
+		t.Fatalf("gtk.css = %q, want %q", string(got), wantBlock+userOrig)
+	}
+
+	// Idempotent and coexists cleanly with omarchy-glass markers.
+	if err := appendGlassBlock(gtkCSS, "/*", " */", `@import url("file:///glass.css");`); err != nil {
+		t.Fatalf("appendGlassBlock: %v", err)
+	}
+	if err := syncGtkThemeCSS(); err != nil {
+		t.Fatalf("syncGtkThemeCSS second call: %v", err)
+	}
+	withBoth, _ := os.ReadFile(gtkCSS)
+	if strings.Count(string(withBoth), gtkThemeBegin) != 1 || !strings.Contains(string(withBoth), "omarchy-glass begin") {
+		t.Fatalf("expected one theme block alongside glass block, got:\n%s", withBoth)
+	}
+
+	// Removing glass leaves theme block and user CSS intact.
+	if err := removeGlassBlock(gtkCSS, "/*", " */"); err != nil {
+		t.Fatalf("removeGlassBlock: %v", err)
+	}
+	afterGlass, _ := os.ReadFile(gtkCSS)
+	if string(afterGlass) != wantBlock+userOrig {
+		t.Fatalf("after removeGlassBlock = %q, want %q", string(afterGlass), wantBlock+userOrig)
+	}
+
+	// Removing theme gtk.css strips managed block and restores original user CSS byte-for-byte.
+	os.Remove(themeCSS)
+	if err := syncGtkThemeCSS(); err != nil {
+		t.Fatalf("syncGtkThemeCSS cleanup: %v", err)
+	}
+	restored, _ := os.ReadFile(gtkCSS)
+	if string(restored) != userOrig {
+		t.Fatalf("restored = %q, want %q", string(restored), userOrig)
+	}
+
+	// Symlinked gtk.css (including dangling target) is written through without replacing the symlink.
+	dotfiles := filepath.Join(tmp, "dotfiles")
+	os.MkdirAll(dotfiles, 0o755)
+	dotTarget := filepath.Join(dotfiles, "gtk.css")
+	os.Remove(gtkCSS)
+	os.Symlink(dotTarget, gtkCSS)
+	os.WriteFile(themeCSS, []byte("@define-color accent_color #112233;\n"), 0o644)
+	if err := syncGtkThemeCSS(); err != nil {
+		t.Fatalf("syncGtkThemeCSS on dangling symlink: %v", err)
+	}
+	if !isSymlink(gtkCSS) {
+		t.Fatal("symlinked gtk.css was replaced instead of written through")
+	}
+	if targetData, err := os.ReadFile(dotTarget); err != nil || !strings.Contains(string(targetData), gtkThemeBegin) {
+		t.Fatalf("dangling symlink target missing theme block: err=%v data=%q", err, targetData)
 	}
 }
