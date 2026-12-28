@@ -12,6 +12,18 @@ const charging = 2
 assertEqual(battery.batteryPercentage({ isPresent: true, percentage: 0.126 }), 13, 'battery rounds display percentage')
 assertEqual(battery.batteryPercentage({ isPresent: false, percentage: 0.5 }), -1, 'battery reports missing battery')
 assertEqual(battery.batteryPercentage({ ready: false, isPresent: true, percentage: 0 }), -1, 'battery ignores unready device during startup hydration')
+for (const percentage of [undefined, null, NaN, Infinity, -0.01]) {
+  assertDeepEqual(
+    battery.shouldWarnLowBattery({ isPresent: true, percentage, state: discharging }, discharging, 10, true),
+    { level: -1, notify: false, notifiedLowBattery: true },
+    'battery keeps the latch across invalid readings (' + String(percentage) + ')'
+  )
+}
+assertDeepEqual(
+  battery.shouldWarnLowBattery({ isPresent: true, ready: false, percentage: 0.8, state: charging }, discharging, 10, true),
+  { level: -1, notify: false, notifiedLowBattery: true },
+  'battery preserves a previous warning until the device becomes ready'
+)
 assertDeepEqual(
   battery.shouldWarnLowBattery({ ready: false, isPresent: true, percentage: 0, state: discharging }, discharging, 10, false),
   { level: -1, notify: false, notifiedLowBattery: false },

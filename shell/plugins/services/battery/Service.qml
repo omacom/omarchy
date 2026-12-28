@@ -87,8 +87,15 @@ Item {
     return BatteryModel.isDischarging(UPower.displayDevice, UPowerDeviceState.Discharging)
   }
 
-  function checkBattery() {
+  function checkBattery(confirmedZero) {
     var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, persisted.notifiedLowBattery)
+    // A transient zero can appear even after UPower is ready. Confirm the
+    // exact reading once, without delaying a genuine fraction below 1%.
+    if (!confirmedZero && state.notify && UPower.displayDevice.percentage === 0) {
+      if (!zeroConfirmation.running) zeroConfirmation.start()
+      return
+    }
+    zeroConfirmation.stop()
     persisted.notifiedLowBattery = state.notifiedLowBattery
     if (state.notify) sendLowBatteryWarning(state.level)
   }
@@ -211,14 +218,18 @@ Item {
   }
 
   Timer {
+    id: zeroConfirmation
+    interval: 6000
+    onTriggered: root.checkBattery(true)
+  }
+
+  // The usage chart tracks elapsed time. Warnings follow device changes.
+  Timer {
     interval: 30000
     running: true
     repeat: true
     triggeredOnStart: true
-    onTriggered: {
-      root.checkBattery()
-      root.recordUsage(false)
-    }
+    onTriggered: root.recordUsage(false)
   }
 
   Connections {
@@ -242,9 +253,8 @@ Item {
 
   Connections {
     target: UPower.displayDevice
-    function onReadyChanged() {
-      if (UPower.displayDevice.ready) root.checkBattery()
-    }
+    function onReadyChanged() { root.checkBattery() }
+    function onIsPresentChanged() { root.checkBattery() }
     function onStateChanged() {
       root.checkBattery()
       root.checkTopUpOnceRearm()
@@ -257,6 +267,7 @@ Item {
   }
 
   Component.onCompleted: {
+    root.checkBattery()
     root.refreshPowerProfile()
     root.checkTopUpOnceRearm()
   }
