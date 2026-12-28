@@ -847,7 +847,7 @@ const evalLaunch = (opts) => {
 }
 
 const freshGui = evalLaunch({})
-for (const [providerId, name] of [['claude', 'Claude'], ['codex', 'ChatGPT'], ['agy', 'Antigravity']]) {
+for (const [providerId, name] of [['claude', 'Claude'], ['codex', 'ChatGPT'], ['agy', 'Antigravity'], ['opencode', 'OpenCode']]) {
   const p = { providerId }
   const app = freshGui.desktopFor(p)
   assert(app && app.entry === null && app.name === name && app.installable === true,
@@ -859,6 +859,7 @@ assertEqual(freshGui.desktopFor({ providerId: 'cursor' }), null, 'non-default de
 const cnGui = evalLaunch({ isChinaRegion: true })
 assertEqual(cnGui.desktopFor({ providerId: 'claude' }), null, 'cn installs do not offer uninstalled global desktop apps')
 assertEqual(cnGui.prefersGui({ providerId: 'claude' }), false, 'cn installs stay on CLI when no desktop app is installed')
+assertEqual(cnGui.prefersGui({ providerId: 'opencode' }), true, 'cn installs still offer OpenCode, which is reachable there')
 
 // An only account is remembered under main, whatever its id, as the Agent
 // hotkey looks it up.

@@ -4,12 +4,13 @@ import contextlib
 import fcntl
 import json
 import os
+import re
 import shlex
 import time
 
 from . import activity, capture, hypr, keyboard, pointer
-from .accessibility_events import Changes
-from .commitment import Confirmation, consequence
+from .accessibility_events import Changes, Settling
+from .commitment import SENDS, Confirmation, answers, bare, consequence
 from .errors import ComputerError, NotFound, Usage
 from .text import SECRET, begins
 
@@ -27,6 +28,8 @@ SELECTABLE = {"list item", "table cell", "tree item", "page tab"}
 PREFERRED_ACTIONS = ("click", "press", "activate", "toggle", "check", "uncheck", "jump", "open", "select", "expand", "collapse")
 MAX_NODES = 6000
 MAX_SECONDS = 6.0
+# What LibreOffice gives a number to, though it says nothing that the states do not.
+UNVALUED = {"button", "push button", "toggle button", "menu", "menu item", "check menu item", "radio menu item"}
 # Pressing these at their center sets them to whatever value sits there.
 POSITIONAL = {"slider", "scroll bar", "spin button", "dial"}
 # Rows and tabs a control sits in, named in its reference so a list that shifted cannot redirect a press.
@@ -36,6 +39,9 @@ OPTIONS = {"menu item", "list item", "check menu item", "radio menu item", "opti
 CHROMIUMS = ("chromium", "chrome", "brave", "electron", "slack", "discord", "obsidian")
 
 _atspi = None
+_listener = None  # this process's Settling, once an action has needed it
+ONLY = None  # the app a pilot keeps to: focus going to another app's window is then no result of its action
+_settling = None  # the same while an action whose changes are reported is under way
 
 
 def atspi():
@@ -51,6 +57,79 @@ def atspi():
     Atspi.set_timeout(1500, 15000)
     _atspi = Atspi
   return _atspi
+
+
+def settling(wanted: bool = True) -> None:
+  """Start listening for what the coming action does, or with wanted false leave it be: nothing will be reported, so
+  nothing is waited for. One listener serves every action of this process."""
+  global _settling, _listener
+  if wanted and _listener is None:
+    _listener = Settling(atspi())
+  _settling = _listener if wanted else None
+  _acting()
+
+
+def _acting(first: float = Settling.FIRST, focus: bool = False) -> None:
+  """The action goes out now: what the app did while it was being prepared does not count. first is how long
+  to wait for it to show anything at all."""
+  if _settling is not None:
+    _settling.start(first, _shown(), focus)
+
+
+def _shown() -> set:
+  return {c.get("address") for c in hypr.clients() if ONLY is None or c.get("pid") == ONLY}
+
+
+def _within(node, frame) -> bool:
+  """Whether a node is in this window and in no part of it that holds a secret."""
+  for _ in range(64):
+    if node is None or node == frame:
+      return node is not None
+    if _secret(node, _safe(node.get_role_name) or ""):
+      return False
+    node = _safe(node.get_parent)
+  return False
+
+
+def _in_secret(node) -> bool:
+  """Whether a field is one of a secret's parts, such as a box for one digit of a code."""
+  for _ in range(4):
+    node = _safe(node.get_parent)
+    if node is None or (role := _safe(node.get_role_name) or "") not in ("panel", "filler", "grouping", "section", "form"):
+      return False
+    if _secret(node, role):
+      return True
+  return False
+
+
+def _now_says(pid, frame) -> list:
+  """The labels whose text the action changed, as they read now: a status line, a total. Never a field's text."""
+  if _settling is None:
+    return []
+  said, editable = [], atspi().StateType.EDITABLE
+  for node in _settling.texts.get(pid, ()):
+    role = _safe(node.get_role_name) or ""
+    states = _safe(_fresh(node).get_state_set)
+    if (role not in LABEL_ROLES and role != "table cell" or not _within(node, frame)
+        or states is None or states.contains(editable) or not states.contains(atspi().StateType.SHOWING)):
+      continue
+    text = (_text(node) if "Text" in _interfaces(node) else "") or _label(node)
+    # A cell that holds more than text has a placeholder for each part, and those speak for themselves.
+    if text and text not in said and not (role == "table cell" and "\ufffc" in text):
+      said.append(text)
+  return said[:8]
+
+
+def _settled(pid) -> None:
+  _settling.wait(pid, lambda: _shown() != _settling.windows)
+
+
+def _settle(target) -> None:
+  """Let an action show in the control it was sent to."""
+  if _settling is not None:
+    _settled(target.window["pid"])
+  else:
+    time.sleep(0.05)
 
 
 def ensure_enabled() -> bool:
@@ -160,7 +239,13 @@ class Target:
     self.frame_index, self.frame = _frame_for(app, window, siblings)
     if self.frame is None:
       raise NotFound(f"{window['class']} has no window on the accessibility bus. {_hint(window)}")
-    Atspi = atspi()
+    self.measure()
+    self.sheets = {}  # each sheet's place, and how many columns it has
+    self.complete = True
+
+  def measure(self) -> None:
+    """How the app's coordinates relate to the window's, which a new size or monitor changes."""
+    Atspi, window = atspi(), self.window
     origin = _safe(lambda: self.frame.get_extents(Atspi.CoordType.WINDOW))
     self.origin = (origin.x, origin.y) if origin is not None else (0, 0)
     # On a scaled monitor some toolkits report device pixels: a whole frame measuring the window times
@@ -169,7 +254,6 @@ class Target:
     self.frame_width = origin.width if origin is not None else 0
     self.factor = self.scale if self._scaled(self.frame_width, window["width"]) else 1.0
     self.pages = {}  # page node -> its own factor
-    self.complete = True
 
   def _scaled(self, measured: float, logical: float) -> bool:
     return self.scale > 1.05 and logical > 0 and abs(measured / logical - self.scale) <= 0.03 * self.scale
@@ -230,10 +314,15 @@ class Target:
       if trails and path and role in ROW_ROLES:
         trail = trail + (f"{role}:{_row_label(node)}",)
       count = _safe(node.get_child_count, 0) or 0
+      wanted = range(count)
       if count > 500:
-        self.complete, count = False, 500
+        cells = _sheet_cells(node, deadline) if _is_sheet(node, role) else None
+        if cells is None:
+          self.complete, wanted = False, range(500)
+        else:
+          wanted, self.sheets[path] = cells
       children = []
-      for i in range(count):
+      for i in wanted:
         child = _safe(lambda: node.get_child_at_index(i))
         if child is not None:
           children.append((path + (i,), child, trail))
@@ -253,8 +342,58 @@ class Target:
     return node, list(trail)
 
 
+def _is_sheet(node, role: str) -> bool:
+  """Whether this is a spreadsheet, which counts every cell it could ever hold, and not a long table of rows."""
+  return role == "table" and (_safe(node.get_child_count, 0) or 0) >= 1_000_000
+
+
+def _sheet_cells(table, deadline: float):
+  """Which children of a sheet to read, and how many columns it has: a sheet counts every cell it could ever hold, so
+  only those in view, and of the empty ones no more than a row and a column past what is filled in."""
+  at = atspi()
+  columns = _safe(lambda: at.Table.get_n_columns(table)) or 0
+  box = _safe(lambda: at.Component.get_extents(table, at.CoordType.WINDOW))
+  if columns < 1 or box is None:
+    return None
+  corners = []
+  for x, y in ((box.x + 3, box.y + 3), (box.x + box.width - 3, box.y + box.height - 3)):
+    cell = _safe(lambda: at.Component.get_accessible_at_point(table, x, y, at.CoordType.WINDOW))
+    index = _safe(cell.get_index_in_parent) if cell is not None else None
+    if index is None or index < 0:
+      return None
+    corners.append(divmod(index, columns))
+  (top, left), (bottom, right) = corners
+  if bottom < top or right < left or (bottom - top + 1) * (right - left + 1) > MAX_NODES // 2:
+    return None
+  last_row, last_column, focused = top, left, None
+  for row in range(top, bottom + 1):
+    if time.monotonic() >= deadline:
+      return None
+    for column in range(left, right + 1):
+      cell = _safe(lambda: table.get_child_at_index(row * columns + column))
+      if cell is None:
+        continue
+      if _safe(lambda: at.Text.get_character_count(cell), 0):
+        last_row, last_column = max(last_row, row), max(last_column, column)
+      states = _safe(cell.get_state_set)
+      if states is not None and states.contains(at.StateType.FOCUSED):
+        focused = row * columns + column
+  cells = [row * columns + column for row in range(top, min(last_row + 1, bottom) + 1)
+           for column in range(left, min(last_column + 1, right) + 1)]
+  return cells + ([focused] if focused is not None and focused not in cells else []), columns
+
+
 def _label(node) -> str:
-  return (_safe(node.get_name) or "").strip() or (_safe(node.get_description) or "").strip()
+  own = (_safe(node.get_name) or "").strip() or (_safe(node.get_description) or "").strip()
+  if own or _safe(node.get_role_name) not in ("text", "entry"):
+    return own
+  # The field of a box that also offers choices: GTK 3 names the list beside it instead.
+  box = _safe(node.get_parent)
+  if box is None or _safe(box.get_role_name) != "combo box":
+    return ""
+  beside = (_safe(lambda: box.get_child_at_index(i)) for i in range(min(_safe(box.get_child_count, 0) or 0, 4)))
+  return next((name for part in (box, *beside) if part is not None and part != node
+               if (name := (_safe(part.get_name) or "").strip() or (_safe(part.get_description) or "").strip())), "")
 
 
 def _row_label(node) -> str:
@@ -291,7 +430,12 @@ def _interfaces(node) -> set:
 def _text(node, limit: int = 200) -> str:
   Atspi = atspi()
   count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
-  return (_safe(lambda: Atspi.Text.get_text(node, 0, min(count, limit)), "") or "").strip()
+  return _lined(_safe(lambda: Atspi.Text.get_text(node, 0, min(count, limit)), "") or "").strip()
+
+
+def _lined(text: str) -> str:
+  """Text with its line breaks as such: Qt has separators of its own for them, which a model takes for spaces."""
+  return text.replace("\u2029", "\n").replace("\u2028", "\n")
 
 
 def _describe(target: Target, node, role: str, n: int | None = None, boxes: bool = True):
@@ -306,9 +450,13 @@ def _describe(target: Target, node, role: str, n: int | None = None, boxes: bool
     element["value"] = ""
   elif "Text" in interfaces and (role in TEXT_ROLES or has(Atspi.StateType.EDITABLE)):
     element["value"] = _text(node)
+    if (_safe(lambda: Atspi.Text.get_character_count(node), 0) or 0) > 200:
+      element["cut"] = True
+    if role in ("text", "entry") and (box := _safe(node.get_parent)) is not None and _safe(box.get_role_name) == "combo box":
+      element["boxed"] = True
   elif role == "combo box" and (chosen := _chosen(node)):
     element["value"] = chosen
-  elif "Value" in interfaces:
+  elif "Value" in interfaces and role not in UNVALUED:
     element["value"] = _safe(lambda: Atspi.Value.get_current_value(node))
   flags = [label for label, state in (
     ("focused", Atspi.StateType.FOCUSED), ("checked", Atspi.StateType.CHECKED),
@@ -329,12 +477,22 @@ def _chosen(node) -> str:
   the box after its choice already, and Chromium's text is only a placeholder for the popup inside it."""
   if "Text" in _interfaces(node) and (shown := _text(node).replace("\ufffc", "").strip()):
     return shown
+  if _holds_choice(node):
+    chosen = _safe(lambda: atspi().Selection.get_selected_child(node, 0))
+    return _label(chosen) if chosen is not None else ""
   selected = atspi().StateType.SELECTED
   for _, _, option in _combo_options(node):
     states = _safe(option.get_state_set)
     if states is not None and states.contains(selected) and (name := _label(option)):
       return name
   return ""
+
+
+def _holds_choice(node) -> bool:
+  """Whether the box itself holds the choice, as in GTK 3: there an option marked selected in its menu is only the
+  highlighted one, and selecting it changes nothing in the app."""
+  return ("Selection" in _interfaces(node) and _safe(node.get_toolkit_name) == "gtk"
+          and (_safe(node.get_toolkit_version) or "").startswith("3."))
 
 
 def _combo_options(node, strict: bool = False):
@@ -384,9 +542,14 @@ def _choose(target: Target, node, element: dict, text: str, confirmation: Confir
                                for entry in ([match[0] for match in matches] or options)[:20] if entry[3]])
   (parent, index, option, name), states = matches[0]
   result = {"filled": {**element, "value": name}, "via": "selection", "_acted_on": target.window}
-  if states.contains(at.StateType.SELECTED):
+  holder = _holds_choice(node)
+  # The box counts rows, which are its menu's items one for one unless the menu has menus in it.
+  row_of = holder and all(entry[0] == parent and not _safe(entry[2].get_child_count, 0) for entry in options)
+  if _safe(lambda: at.Selection.is_child_selected(node, index)) if row_of else states.contains(at.StateType.SELECTED) and not holder:
     return result
-  if (confirmation or Confirmation()).check(name):
+  confirmation = confirmation or Confirmation()
+  around = (_context(target, node), _approval_fields(target, node)) if confirmation.requested else None
+  if confirmation.check(name, question=lambda: f'{element["name"]}\n{around[0][0] if around else _context(target, node)[0]}'):
     current = next((w for w in hypr.windows() if w["address"] == target.window["address"] and
                     w["pid"] == target.window["pid"]), None)
     if current is None:
@@ -396,8 +559,14 @@ def _choose(target: Target, node, element: dict, text: str, confirmation: Confir
     if (available is None or not (available.contains(at.StateType.ENABLED) or available.contains(at.StateType.SENSITIVE))
         or _label(option) != name or _safe(lambda: parent.get_child_at_index(index)) != option):
       raise ComputerError("The option changed during confirmation. List its options again")
+    if (_context(target, node), _approval_fields(target, node)) != around:
+      raise ComputerError("The window around it changed during confirmation. List the controls again")
   actions = []
-  if "Selection" in _interfaces(parent):
+  if row_of:
+    actions.append(lambda: at.Selection.select_child(node, index))
+  elif holder and "click" in (clicks := _action_names(option)):
+    actions.append(lambda: at.Action.do_action(option, clicks.index("click")))
+  elif "Selection" in _interfaces(parent):
     actions.append(lambda: at.Selection.select_child(parent, index))
   names = _action_names(option) if "Action" in _interfaces(option) else []
   if "select" in names:
@@ -407,21 +576,22 @@ def _choose(target: Target, node, element: dict, text: str, confirmation: Confir
   for action in actions:
     if ready is not None:
       ready()
+    _acting()
     accepted = _safe(action, False)
-    if _wait_selected(node, option, name, 0.5 if accepted else 0.15):
+    if _wait_selected(node, option, name, 0.5 if accepted else 0.15, holder):
       return result
     if accepted:
       break  # the app accepted the choice, so don't send it again
   raise ComputerError(f'"{element["name"]}" did not report "{name}" selected')
 
 
-def _wait_selected(node, option, name: str, seconds: float) -> bool:
+def _wait_selected(node, option, name: str, seconds: float, holder: bool = False) -> bool:
   selected = atspi().StateType.SELECTED
   deadline = time.monotonic() + seconds
   while True:
     states = _safe(_fresh(option).get_state_set)
     chosen = _chosen(_fresh(node))
-    if chosen == name or (states is not None and states.contains(selected)):
+    if chosen == name or (not holder and states is not None and states.contains(selected)):
       return True
     if time.monotonic() >= deadline:
       return False
@@ -447,7 +617,8 @@ def _is_control(node, role: str) -> bool:
   return False
 
 
-def _list(target: Target, limit: int, find: str | None = None, role: str | None = None, offscreen: bool = False):
+def _list(target: Target, limit: int, find: str | None = None, role: str | None = None, offscreen: bool = False,
+          boxes: bool = True):
   """(path, trail, element) for each control on screen that passes the filters, unnumbered."""
   found = []
   wanted = find.casefold() if find else None
@@ -458,6 +629,8 @@ def _list(target: Target, limit: int, find: str | None = None, role: str | None 
     element = _describe(target, node, node_role, boxes=False)
     if not element["name"] and "value" not in element:
       continue
+    if isinstance(element.get("value"), str) and element["value"] and _in_secret(node):
+      element["value"] = ""
     # The nearest enclosing label that says something the name does not: a cell repeating its button's
     # name is skipped for the row around it.
     labels = ((t.split(":", 1)[0], t.split(":", 1)[1].replace("\ufffc", "").strip()) for t in reversed(trail))
@@ -469,7 +642,7 @@ def _list(target: Target, limit: int, find: str | None = None, role: str | None 
     shown_row = next((part for part in row.split("|") if any(ch.isalnum() for ch in part)), "") if row_role in LINES else ""
     if wanted and not any(wanted in str(text).casefold() for text in (element["name"], element.get("value", ""), shown_row)):
       continue
-    if box := target.box(node):
+    if boxes and (box := target.box(node)):
       element.update(box)
     # A cell or item that only repeats the name of a control inside it is the same thing listed
     # twice, and a press by that name would be ambiguous: keep the control.
@@ -560,11 +733,12 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
   """Keep the listing for the window and as the one a bare number refers to. A partial listing (filtered,
   cut short) is merged into what was saved, since it says nothing about the controls it left out."""
   entries = [{"n": e["n"], "path": list(p), "trail": list(t), "role": e["role"], "name": e["name"],
-              "value": e.get("value"), "states": e.get("states", [])} for p, t, e in found]
+              "value": e.get("value"), "states": e.get("states", []), **{k: True for k in ("cut", "boxed") if e.get(k)}} for p, t, e in found]
   if not whole:
     # Keep what this listing left out, but not an old number at a place a control shown now holds.
     shown, places = {e["n"] for e in entries}, {tuple(e["path"]) for e in entries}
     entries += [e for e in saved.get("elements") or [] if e["n"] not in shown and tuple(e["path"]) not in places]
+    entries.sort(key=lambda e: e["path"])  # the order they stand in, which a later report compares with
   data = json.dumps({
     "address": target.window["address"], "pid": target.window["pid"], "frame": target.frame_index,
     "stable_id": target.window.get("stable_id"),
@@ -686,6 +860,46 @@ def focused_secret(window: dict) -> str | None:
 
 
 APPROVAL_SCOPES = ("form", "dialog", "alert")
+DIALOGS = ("dialog", "alert", "alert dialog", "file chooser")
+
+
+def _question(target, control) -> str:
+  """The question a control answers, if its label only says yes."""
+  text, dialog = _context(target, control)
+  return text if answers(_label(control), dialog, text) else ""
+
+
+def _context(target, control) -> tuple:
+  """What the dialog around a control says, or a small window's own text, which is a dialog in all but name. Text the
+  person or the agent can edit is not the app's question. Also whether it is a real dialog."""
+  nodes = list(target.walk())
+  anchor = next((path for path, node, _ in nodes if node == control), None)
+  if anchor is None:
+    return "", False
+  scope, dialog = (), False
+  for path, _, role in nodes:
+    if role in DIALOGS and anchor[:len(path)] == path:
+      scope, dialog = path, True
+  title = target.window.get("title", "") if not dialog and target.window.get("floating") else ""
+  said = [((), title)]
+  editable = atspi().StateType.EDITABLE
+  for path, node, role in nodes:
+    if path[:len(scope)] != scope or _secret(node, role) or not path and not dialog:
+      continue
+    if path != scope and _is_control(node, role):
+      continue
+    states = _safe(node.get_state_set)
+    if states is not None and states.contains(editable):
+      continue
+    said.append((path, _label(node)))
+    if "Text" in _interfaces(node):
+      said.append((path, _text(node, 1000).replace("\ufffc", " ")))
+  # Without a dialog, the widest part of the window around the control that says little enough to be a question.
+  for depth in range(len(scope), len(anchor)):
+    text = "\n".join(dict.fromkeys(line for path, line in said if line and path[:depth] == anchor[:depth]))
+    if dialog or len(text) <= 500:
+      return text, dialog
+  return title, False
 
 
 def _approval_fields(target, control):
@@ -746,14 +960,16 @@ def activation_target(window: dict, enter: bool, check_fields: bool = False):
     if enter and state.contains(Atspi.StateType.EDITABLE):
       ancestor = next((path[:depth] for depth in range(len(path) - 1, -1, -1)
                        if parents.get(path[:depth]) in APPROVAL_SCOPES), None)
-      if ancestor is not None:
-        for action_path, action, action_role in target.walk():
-          if action_path[:len(ancestor)] == ancestor and action_role in ("button", "push button"):
-            label = _label(action)
-            if consequence(label):
-              path, node, role, name = action_path, action, action_role, label
-              break
-    return name, focused, path, role, _approval_fields(target, node) if check_fields else None
+      # With no form around it, as in many a chat window, a Send button right beside the field says what Enter does.
+      near = ancestor if ancestor is not None else focused[:-2] if len(focused) > 2 else focused[:-1]
+      for action_path, action, action_role in target.walk():
+        if action_path[:len(near)] == near and action_role in ("button", "push button"):
+          label = _label(action)
+          if consequence(label, lambda: _question(target, action)) if ancestor is not None else consequence(label) == SENDS:
+            path, node, role, name = action_path, action, action_role, label
+            break
+    question = _question(target, node) if bare(name) else ""
+    return name, focused, path, role, _approval_fields(target, node) if check_fields else None, question
   return None
 
 
@@ -761,7 +977,7 @@ def confirm_activation(window: dict | None, enter: bool, confirmation: Confirmat
   target = activation_target(window, enter, confirmation.requested) if window is not None else None
   label = f"Press {shortcut}" if shortcut else target[0] if target else ("Press Enter" if enter else "Press Space")
   action = f'Press Enter near "{label}"' if enter and target and target[1] != target[2] else None
-  if not confirmation.check(label, action=action):
+  if not confirmation.check(label, action=action, question=target[-1] if target and bare(label) else None):
     return None
 
   def recheck():
@@ -818,8 +1034,7 @@ def focus_for_keys(window: dict, typing: bool = False) -> None:
     if _focus_node(node):
       deadline = time.monotonic() + 0.3
       while time.monotonic() < deadline:
-        states = _safe(_fresh(node).get_state_set)
-        if states is not None and states.contains(Atspi.StateType.FOCUSED):
+        if _focused(node):
           return
         time.sleep(0.02)
     if typing:
@@ -958,12 +1173,16 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   choosing = node_role == "combo box" and "EditableText" not in interfaces and "editable" not in before.get("states", [])
   check_approval = text is None or confirmation.requested and not enter and not choosing
   fields = _approval_fields(target, node) if check_approval and confirmation.requested else None
-  if check_approval and confirmation.check(before["name"]):
+  asked = check_approval and (bare(before["name"]) or confirmation.requested)
+  context = _context(target, node) if asked else ("", False)
+  question = context[0] if answers(before["name"], context[1], context[0]) else ""
+  if check_approval and confirmation.check(before["name"], question=question):
     current, fresh, fresh_role = _press_target(control, window, role, listed)
     hypr.may_act(current.window)
     if (fresh != node or fresh_role != node_role or current.window["address"] != target.window["address"]
         or current.window.get("stable_id") != target.window.get("stable_id")
-        or _label(fresh) != before["name"] or _approval_fields(current, fresh) != fields):
+        or _label(fresh) != before["name"] or _approval_fields(current, fresh) != fields
+        or asked and _context(current, fresh) != context):
       raise ComputerError("The target changed during confirmation. List the controls again")
     target, node = current, _fresh(fresh)
     before = _describe(target, node, node_role)
@@ -989,6 +1208,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       raise Usage(f'"{before["name"]}" is a {node_role} that takes no typing: --text fills editable fields only')
     mark("Filling")
     via = "accessibility"
+    _acting(0.3)
     if not ("EditableText" in interfaces and _safe(lambda: Atspi.EditableText.set_text_contents(node, text), False)):
       via = "keyboard"
       _fill_with_keys(target, node, before, text, ready)
@@ -1000,6 +1220,11 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     reads = _value(node)
     if reads.rstrip() != text.rstrip():  # fields may trim trailing spaces or keep a final newline
       shown = reads if len(reads) <= 200 else reads[:200] + "…"
+      if _in_sheet(node, node_role) and reads and (text.startswith("=") or reads != before.get("value") and (
+          re.search(r"\d", text) or reads.casefold() == text.casefold())):
+        # A sheet shows a formula's result, or a number or date in its own way.
+        still = "still shows" if reads == before.get("value") else "shows"
+        return {"filled": filled, "via": via, "_acted_on": target.window, "note": f'"{before["name"]}" {still} "{shown}" for what was entered'}
       raise ComputerError(f'"{before["name"]}" reads "{shown}" after filling it, not the text given', filled=filled, via=via)
     if enter and target.window.get("workspace") == hypr.AGENT_WORKSPACE:
       # Return is addressed to the agent's window, shown or not, so it lands in the field only if the field
@@ -1013,11 +1238,11 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       def still_focused():
         if ready is not None:
           ready()
-        states = _safe(_fresh(node).get_state_set)
-        if states is None or not states.contains(Atspi.StateType.FOCUSED):
+        if not _focused(node):
           raise _FocusMoved()
         if recheck_approval is not None:
           recheck_approval()
+        _acting()
       try:
         keyboard.send_to(target.window, ["Return"], ready=still_focused)
       except _FocusMoved:
@@ -1046,6 +1271,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
           recheck_approval()
         if ready is not None:
           ready()
+        _acting()
       keyboard.send(["Return"], None, target.window, ready=still_focused)
       return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
     return {"filled": filled, "via": via, "_acted_on": target.window}
@@ -1063,8 +1289,9 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     mark("Pressing")
     if ready is not None:
       ready()
+    _acting()
     if _safe(lambda: Atspi.Action.do_action(node, index), False):
-      time.sleep(0.05)
+      _settle(target)
       return {"pressed": _after(target, node, node_role, before), "via": f"action:{names[index]}",
               "_acted_on": target.window}
 
@@ -1072,14 +1299,36 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   if editable:
     mark("Focusing")
   if editable and _focus_node(node, interfaces, names):
-    time.sleep(0.05)
+    time.sleep(0.02)
     return {"pressed": _after(target, node, node_role, before), "via": "focus",
             "_acted_on": target.window}
 
+  if node_role == "page tab" and _select_tab(node, lambda: mark("Pressing"), ready):
+    _settle(target)
+    return {"pressed": _after(target, node, node_role, before), "via": "selection", "_acted_on": target.window}
+
+  _acting()
   _pointer_click(target, before, "is selected by a click" if item else "has no press action", ready)
-  time.sleep(0.05)
+  _settle(target)
   return {"pressed": _after(target, node, node_role, before), "via": "pointer",
           "_acted_on": target.window}
+
+
+def _select_tab(node, mark, ready=None) -> bool:
+  """Turn to a tab through its tab list, which does what a click on it does without needing the pointer to land."""
+  at = atspi()
+  tabs = _safe(node.get_parent)
+  index = _safe(node.get_index_in_parent, -1)
+  if tabs is None or index is None or index < 0 or "Selection" not in _interfaces(tabs):
+    return False
+  mark()
+  if ready is not None:
+    ready()
+  _acting()
+  if not _safe(lambda: at.Selection.select_child(tabs, index), False):
+    return False
+  states = _safe(_fresh(node).get_state_set)
+  return states is not None and states.contains(at.StateType.SELECTED)
 
 
 def _focused(node) -> bool:
@@ -1090,7 +1339,7 @@ def _focused(node) -> bool:
 def _value(node) -> str:
   Atspi = atspi()
   count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
-  return _safe(lambda: Atspi.Text.get_text(node, 0, count), "") or ""
+  return _lined(_safe(lambda: Atspi.Text.get_text(node, 0, count), "") or "")
 
 
 def _fill_with_keys(target: Target, node, element: dict, text: str, guard=None) -> None:
@@ -1127,11 +1376,47 @@ def _fill_with_keys(target: Target, node, element: dict, text: str, guard=None) 
         or hypr.active_address() != target.window["address"]):
       raise ComputerError(f'"{name}" no longer accepts typing, so typing stopped')
 
+  if _in_sheet(node, role):
+    # ctrl+a is the whole sheet here. Typing replaces the cell, Delete drops an ending the app suggested, and only
+    # Return puts it in. Both go to the cell's own editor, which has focus while it is typed in and holds the text.
+    def still_here():
+      if guard is not None:
+        guard()
+      if not _editing(target, text) or hypr.active_address() != target.window["address"]:
+        raise ComputerError(f'"{name}" is no longer being typed in, so its text was not entered. Look at the window before going on')
+    with Changes(atspi(), node, "object:text-changed") as edits:
+      if text:
+        keyboard.send([], text, target.window, ready=ready)
+        time.sleep(0.05)
+        keyboard.send(["Delete", "Return"], None, target.window, ready=still_here)
+      else:
+        keyboard.send(["Delete"], None, target.window, ready=ready)
+      edits.until(lambda: _value(node).rstrip() == text.rstrip(), 0.4)
+    return
+
   combos = ["ctrl+a"] if text else ["ctrl+a", "BackSpace"]
   with Changes(atspi(), node, "object:text-changed") as edits:
     keyboard.send(combos, text or None, target.window, ready=ready, recheck=32)
     if "Text" in _interfaces(node):
       edits.until(lambda: _value(node).rstrip() == text.rstrip(), 0.3)
+
+
+def _in_sheet(node, role: str) -> bool:
+  if role != "table cell":
+    return False
+  table = _safe(node.get_parent)
+  return table is not None and _is_sheet(table, _safe(table.get_role_name) or "")
+
+
+def _editing(target: Target, text: str) -> bool:
+  """Whether what has focus in the window is an editor that holds this text, and maybe an ending the app suggests."""
+  start = " ".join(text.split()).casefold()
+  for _ in range(5):
+    for _, node, role in target.walk():
+      if role not in ("table", "table cell") and _focused(node) and " ".join(_value(node).split()).casefold().startswith(start):
+        return True
+    time.sleep(0.03)
+  return False
 
 
 def _after(target: Target, node, role: str, before: dict) -> dict:
@@ -1155,13 +1440,17 @@ def changes(acted_on: dict | None, focused_before: dict | None = None, before: s
   that are new or changed, the ones gone, and how many are as they were. When the action moved focus to
   another window, such as a dialog, that window is listed whole instead, and only then: a window that
   closed while focus stayed put is reported closed, never swapped for whatever else is focused."""
-  time.sleep(0.15)
+  acted_pid = acted_on.get("pid") if acted_on else None
+  if _settling is not None:
+    _settled(acted_pid)
+  else:
+    time.sleep(0.15)
   wins = hypr.windows()
   now = next((w for w in wins if w["focused"]), None)
   same = next((w for w in wins if acted_on and w["address"] == acted_on["address"]), None)
   # Moved: focus is now on a window that is neither the one acted on nor the one focused before (if any).
   moved = now is not None and (same is None or now["address"] != same["address"]) and (
-    focused_before is None or now["address"] != focused_before["address"])
+    focused_before is None or now["address"] != focused_before["address"]) and (ONLY is None or now.get("pid") == ONLY)
   if acted_on and acted_on.get("workspace") == hypr.AGENT_WORKSPACE:
     # The person keeps working meanwhile, so where their focus went says nothing about the action: follow
     # only a window that opened on the agent's workspace, such as a dialog.
@@ -1181,7 +1470,10 @@ def changes(acted_on: dict | None, focused_before: dict | None = None, before: s
   while True:
     _safe(lambda: target.app.clear_cache())  # what the walk before the action, or the last pass, cached
     target.complete = True
-    found = _list(target, limit)
+    listed_from = time.monotonic()
+    found = _list(target, limit, boxes=False)  # a report has no places in it, and each is a question to the app
+    if _settling is not None and _settling.last(window["pid"]) < listed_from:
+      break  # it had settled, and reported no change while it was read
     shape = [(p, e["role"], e["name"], e.get("value"), tuple(e.get("states", []))) for p, _, e in found]
     if shape == last or time.monotonic() >= deadline:
       break
@@ -1194,6 +1486,8 @@ def changes(acted_on: dict | None, focused_before: dict | None = None, before: s
     found = _renumber(found, saved, whole)
     _save(target, found, whole, saved)
   result = {"window": {k: window[k] for k in ("address", "class", "title")}}
+  if says := _now_says(window["pid"], target.frame):
+    result["says"] = says
   if moved:
     result["moved"] = True
   if moved or not previous:
@@ -1212,6 +1506,13 @@ def changes(acted_on: dict | None, focused_before: dict | None = None, before: s
   # Controls not seen are gone only if the whole window was seen.
   gone = [{"role": e["role"], "name": e["name"]} for e in before.values()] if whole else []
   result.update({"new": fresh, "gone": gone, "same": unchanged})
+  # A list put in another order has the same controls in it, which would otherwise read as nothing having changed.
+  now_at = [e["n"] for _, _, e in found]
+  kept = set(now_at)
+  was_at = [e["n"] for e in previous if e["n"] in kept]
+  known = set(was_at)
+  if [n for n in now_at if n in known] != was_at:
+    result["reordered"] = True
   if not whole:
     result["note"] = "The window is too large to compare whole: only controls seen are reported"
   return result
@@ -1221,8 +1522,7 @@ def _await_focus(node, name: str) -> None:
   """Wait for the clicked field to take keyboard focus, so select-all and typing cannot land elsewhere."""
   deadline = time.monotonic() + 1.0
   while True:
-    states = _safe(_fresh(node).get_state_set)
-    if states is not None and states.contains(atspi().StateType.FOCUSED):
+    if _focused(node):
       return
     if time.monotonic() >= deadline:
       raise ComputerError(f'Clicked "{name}" but it did not take keyboard focus, so nothing was typed')
@@ -1276,7 +1576,7 @@ def read(window: str | None = None, limit: int = 20000, *, own: bool = False) ->
     hypr.may_act(found_window)
   target = Target(found_window)
   Atspi = atspi()
-  lines, total, hidden = [], 0, []
+  lines, total, hidden, row = [], 0, [], None
   for path, node, role in target.walk():
     if any(path[: len(h)] == h for h in hidden):
       continue
@@ -1288,16 +1588,22 @@ def read(window: str | None = None, limit: int = 20000, *, own: bool = False) ->
       count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
     if count:
       text = (_safe(lambda: Atspi.Text.get_text(node, 0, min(count, limit - total)), "") or "").strip()
-    elif role in LABEL_ROLES:
+    elif role in LABEL_ROLES or role == "list item" and not _safe(node.get_child_count, 0):
       # Qt Quick and some GTK labels carry their text only as the accessible name.
       text = (_safe(node.get_name) or "").strip()[: limit - total]
     else:
       continue
     # A container's text repeats its children's, which appear as U+FFFC placeholders; keep the leaves.
-    text = text.replace("￼", "").strip()
+    text = _lined(text).replace("￼", "").strip()
     if not text or (lines and text == lines[-1]):
       continue
-    lines.append(text)
+    before, row = row, (path[:-1], path[-1] // target.sheets[path[:-1]]) if path and path[:-1] in target.sheets else None
+    if row is not None:
+      text = f"{_label(node)}: {text}"  # a sheet's rows a line each, or nothing says which cells go together
+    if row is not None and row == before:
+      lines[-1] += " | " + text
+    else:
+      lines.append(text)
     total += len(text) + 1
     if total >= limit:
       break
