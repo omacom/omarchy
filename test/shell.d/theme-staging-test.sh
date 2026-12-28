@@ -11,7 +11,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
-trap 'rm -rf "$test_tmp"' EXIT
+# The theme picker draws thumbnails in the background, which may still add files.
+trap 'until rm -rf "$test_tmp" 2>/dev/null; do sleep 0.1; done' EXIT
 
 home="$test_tmp/home"
 state="$home/.local/state/omarchy/current"
