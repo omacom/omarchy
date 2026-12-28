@@ -84,11 +84,12 @@ cat >"$mock_bin/yay" <<'STUB'
 
 : "${OMARCHY_TEST_PACKAGE_CALLS:?}"
 {
-  printf 'yay'
+  printf '%s' "${0##*/}"
   printf ' <%s>' "$@"
   printf '\n'
 } >>"$OMARCHY_TEST_PACKAGE_CALLS"
 STUB
+ln -s "$mock_bin/yay" "$mock_bin/pkexec"
 chmod +x "$mock_bin/omarchy-pkg-missing" "$mock_bin/sudo" "$mock_bin/yay"
 
 : >"$package_calls"
@@ -103,13 +104,38 @@ pass "pkg-add keeps option-shaped package names out of pacman option parsing"
 
 : >"$package_calls"
 PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
-  "$ROOT/bin/omarchy-pkg-aur-add" --hookdir=/tmp/hooks
+  "$ROOT/bin/omarchy-pkg-aur-add" --hookdir=/tmp/hooks </dev/null
 
-grep -Fx 'yay <-S> <--noconfirm> <--needed> <--> <--hookdir=/tmp/hooks>' "$package_calls" >/dev/null ||
+grep -Fx 'yay <--sudo> <pkexec> <--sudoflags> <> <-S> <--noconfirm> <--needed> <--> <--hookdir=/tmp/hooks>' "$package_calls" >/dev/null ||
   fail "pkg-aur-add separates package operands from yay options" "$(<"$package_calls")"
 grep -Fx 'pacman <-Q> <--> <--hookdir=/tmp/hooks>' "$package_calls" >/dev/null ||
   fail "pkg-aur-add verifies an option-shaped package name literally" "$(<"$package_calls")"
 pass "pkg-aur-add keeps option-shaped package names out of package-manager option parsing"
+
+for cmd in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-add-curated; do
+  for args in "--help" "-h" "bash --help"; do
+    : >"$package_calls"
+    read -r -a words <<<"$args"
+    help_out=$(PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
+      OMARCHY_PKG_DEFER=1 OMARCHY_PKG_QUEUE_FILE="$test_tmp/pkg-help-queue" \
+      "$ROOT/bin/$cmd" "${words[@]}" </dev/null) || fail "$cmd $args exits 0"
+    [[ $help_out == *"Usage:"* && $help_out == *"$cmd"* && ! -s $package_calls && ! -e $test_tmp/pkg-help-queue ]] ||
+      fail "$cmd $args prints usage without package calls or queuing" "$help_out"
+    if [[ $cmd == "omarchy-pkg-add-curated" ]]; then
+      [[ $help_out == "Usage: omarchy-pkg-add-curated <packages...>" ]] || fail "$cmd $args prints usage" "$help_out"
+    fi
+  done
+  pass "$cmd prints usage for -h and --help"
+
+  # The root-only curated path rejects option-shaped names before querying pacman.
+  if (( EUID != 0 )) || [[ $cmd != "omarchy-pkg-add-curated" ]]; then
+    : >"$package_calls"
+    PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" "$ROOT/bin/$cmd" -- --help </dev/null
+    grep -Fx 'pacman <-Q> <--> <--help>' "$package_calls" >/dev/null ||
+      fail "$cmd treats --help after -- as a package name" "$(<"$package_calls")"
+    pass "$cmd treats --help after -- as a package name"
+  fi
+done
 
 cat >"$mock_bin/grep" <<'STUB'
 #!/bin/bash
@@ -208,11 +234,11 @@ exit 0
 STUB
 chmod +x "$mock_bin/code"
 
-HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_SETSID_CALLS="$setsid_calls" \
+HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 OMARCHY_TEST_SETSID_CALLS="$setsid_calls" \
   "$ROOT/bin/omarchy-launch-editor" -cquit
 
 setsid_argv=$(<"$setsid_calls")
-[[ $setsid_argv == $'<uwsm-app>\n<-->\n<code>\n<-->\n<-cquit>' ]] ||
+[[ $setsid_argv == $'<omarchy-launch-app>\n<-->\n<code>\n<-->\n<-cquit>' ]] ||
   fail "launch-editor separates a graphical editor path from editor options" "$setsid_argv"
 pass "launch-editor separates a graphical editor path from editor options"
 
@@ -237,7 +263,7 @@ editor_argv=$(<"$editor_calls")
 HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 OMARCHY_TEST_SETSID_CALLS="$setsid_calls" \
   "$ROOT/bin/omarchy-launch-editor" -cquit
 setsid_argv=$(<"$setsid_calls")
-[[ $setsid_argv == $'<uwsm-app>\n<-->\n<plain>\n<-->\n<-cquit>' ]] ||
+[[ $setsid_argv == $'<omarchy-launch-app>\n<-->\n<plain>\n<-->\n<-cquit>' ]] ||
   fail "launch-editor opens Plain as an app when not inline" "$setsid_argv"
 
 cat >"$mock_bin/vi" <<'STUB'
@@ -254,8 +280,23 @@ env -u WAYLAND_DISPLAY HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCH
 editor_argv=$(<"$editor_calls")
 [[ $editor_argv == $'<vi>\n<-->\n<-cquit>' ]] ||
   fail "launch-editor uses vi for Plain without a display" "$editor_argv"
-rm -f "$mock_bin/vi"
-pass "launch-editor defaults to Plain, inline for \$EDITOR, and vi without a display"
+
+# --terminal keeps the edit in the calling terminal: a window editor gives way
+# to vi, while a terminal editor is kept.
+HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 OMARCHY_TEST_EDITOR_CALLS="$editor_calls" \
+  "$ROOT/bin/omarchy-launch-editor" --terminal -cquit
+editor_argv=$(<"$editor_calls")
+[[ $editor_argv == $'<vi>\n<-->\n<-cquit>' ]] ||
+  fail "launch-editor --terminal uses vi in place of Plain" "$editor_argv"
+
+printf 'nvim\n' >"$fake_home/.local/state/omarchy/defaults/editor"
+HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 OMARCHY_TEST_EDITOR_CALLS="$editor_calls" \
+  "$ROOT/bin/omarchy-launch-editor" --terminal -cquit
+editor_argv=$(<"$editor_calls")
+[[ $editor_argv == $'<-->\n<-cquit>' ]] ||
+  fail "launch-editor --terminal keeps a terminal editor inline" "$editor_argv"
+rm -f "$mock_bin/vi" "$fake_home/.local/state/omarchy/defaults/editor"
+pass "launch-editor defaults to Plain, inline for \$EDITOR, and vi without a display or with --terminal"
 
 hook_calls="$test_tmp/hook-calls"
 hook_home="$test_tmp/hook-home"
