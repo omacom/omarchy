@@ -149,3 +149,19 @@ output=$(TEST_DF_INVALID=1 run_update -y)
 [[ -z $output ]] || fail "failed disk-space detection remains silent"
 [[ -f $snapshot_marker ]] || fail "failed disk-space detection does not block the update"
 pass "failed disk-space detection silently continues"
+
+for flag in -h --help; do
+  status=0
+  "$ROOT/bin/omarchy-update-requires-free-space" "$flag" >"$test_tmp/free-space.out" 2>"$test_tmp/free-space.err" || status=$?
+  (( status == 0 )) && [[ $(<"$test_tmp/free-space.out") == "Usage: omarchy-update-requires-free-space" && ! -s $test_tmp/free-space.err ]] ||
+    fail "free-space helper $flag prints usage on stdout and exits 0"
+done
+
+for bad in "extra-arg" "--bogus-xyz" "--help extra"; do
+  read -r -a args <<<"$bad"
+  status=0
+  OMARCHY_UPDATE_FORCE=1 "$ROOT/bin/omarchy-update-requires-free-space" "${args[@]}" >"$test_tmp/free-space.out" 2>"$test_tmp/free-space.err" || status=$?
+  (( status == 2 )) && [[ ! -s $test_tmp/free-space.out && $(<"$test_tmp/free-space.err") == "Usage: omarchy-update-requires-free-space" ]] ||
+    fail "free-space helper $bad prints usage on stderr and exits 2 even when forced"
+done
+pass "free-space helper prints help on stdout and rejects unexpected arguments on stderr"
