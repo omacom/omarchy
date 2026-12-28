@@ -139,10 +139,6 @@ scan_mtp_volumes() {
 }
 
 watch_mtp_volumes() {
-  # Only this MTP watching needs gio. Skip just the gio-dependent part when it
-  # is unavailable; the UDisks2 device watcher below keeps running regardless.
-  command -v gio >/dev/null 2>&1 || return 0
-
   local line
   local -A mtp_seen=()
   setpriv --pdeathsig TERM gio mount -o 2>/dev/null | {
@@ -165,8 +161,6 @@ coproc MONITOR {
 # subscription is active before enumerating existing devices.
 IFS= read -r _ <&"${MONITOR[0]}" || exit 0
 
-# The MTP watcher no-ops by itself when gio is missing, so the device watcher
-# below is never skipped over a gio availability check.
 watch_mtp_volumes &
 mtp_watcher_pid=$!
 trap 'kill "$mtp_watcher_pid" 2>/dev/null || true' EXIT
