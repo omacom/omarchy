@@ -340,7 +340,7 @@ def titlebar(section, directory):
         lines.append(f"o.titlebar_buttons = {lua(shown)}")
     elif buttons is not None:
         warn("windows.titlebar.buttons must be a list of tables")
-    return lines
+    return lines, config.get("bar_text_font")
 
 
 def frame(section, directory):
@@ -391,8 +391,38 @@ def shell_value(value):
     return f'"{value}"'
 
 
+# Terminals read the user's own config after the theme's, so fontconfig puts the
+# theme's font first, in them alone. Every app can see the theme's fonts folder
+# while it is on, so its fonts take names no other has, which omarchy-font-list
+# leaves out, and come last for a character that an app's own font lacks. Hyprland
+# draws the titlebars, and asks for their font by name. Each rule is a line, as
+# omarchy-font-set takes out those for terminals.
+def theme_fonts(terminal, titlebar):
+    if not terminal and not titlebar:
+        return None
+    asked = [(program, terminal, "") for program in ("alacritty", "foot", "ghostty", "kitty") if terminal]
+    if titlebar:
+        asked.append(("Hyprland", titlebar, f'<test name="family"><string>{titlebar}</string></test>'))
+    rules = "\n".join(f'  <match target="pattern"><test name="prgname"><string>{program}</string></test>{test}'
+                      f'<edit name="family" mode="prepend_first" binding="strong"><string>Omarchy theme {name}</string><string>{name}</string></edit></match>'
+                      for program, name, test in asked)
+    return f"""<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <dir>~/.local/state/omarchy/current/theme/fonts</dir>
+  <match target="scan">
+    <test name="file" compare="contains"><string>/omarchy/current/theme/fonts</string></test>
+    <edit name="family" mode="assign"><plus><string>Omarchy theme </string><name>family</name></plus></edit>
+    <edit name="order" mode="assign"><int>1000</int></edit>
+  </match>
+{rules}
+</fontconfig>"""
+
+
 def terminals(section):
-    values = checked(section, {"opacity": number(0, 1), "blur": boolean}, "terminal")
+    values = checked(section, {"opacity": number(0, 1), "blur": boolean,
+                               "font": text(r"\w[\w .+-]{0,99}", "a font's name")}, "terminal")
+    font = values.pop("font", None)
     lines = {"alacritty.toml": ["[window]"], "foot.ini": ["[colors-dark]"], "ghostty.conf": [], "kitty.conf": []}
     if "opacity" in values:
         opacity = values["opacity"]
@@ -407,7 +437,7 @@ def terminals(section):
         lines["kitty.conf"].append(f"background_blur {20 if blur else 0}")
         # GTK asks for blur in its CSS.
         lines["ghostty.conf"] += [f"gtk-custom-css = {OMARCHY_PATH}/default/gtk/glass.css"] if blur else []
-    return lines if values else {}
+    return lines if values else {}, font
 
 
 def shell(section):
@@ -426,6 +456,55 @@ def shell(section):
     return lines
 
 
+# --- [bar], [dock] and [desktop] ---
+
+# A list of ids, or tables of an id and its settings. Only Omarchy's own, and only
+# how they look: the bar would run a command or load a file named in an entry.
+def listed(section, ids, settings):
+    def parse(value):
+        check(isinstance(value, list) and len(value) <= 64, "must be a list")
+        entries = [{"id": entry} if isinstance(entry, str) else entry for entry in value]
+        check(all(isinstance(entry, dict) and entry.get("id") in ids for entry in entries), "may only list Omarchy's own, by their ids")
+        return [{"id": entry.pop("id")} | {re.sub("_(.)", lambda match: match[1].upper(), key): item
+                                          for key, item in checked(entry, settings, section).items()}
+                for entry in map(dict, entries)]
+    return parse
+
+
+def layout_json(document):
+    manifests = [json.load(open(path, encoding="utf-8"))
+                 for path in glob.glob(f"{OMARCHY_PATH}/shell/plugins/**/*manifest.json", recursive=True)]
+    widgets = listed("bar", [manifest["id"] for manifest in manifests if "bar-widget" in manifest["kinds"]], {
+        "app": text("start|end", '"start" or "end"'),
+        "min_width": integer(16, 2000),
+        "max_width": integer(16, 2000),
+        "always_show": boolean,
+        "show_percentage": boolean,
+        **dict.fromkeys(("label", "text", "format", "format_alt", "vertical_format", "vertical_format_alt"), WORDS),
+    })
+    bar = checked(document.get("bar", {}), {
+        "position": SIDE, "background": text("opaque|glassy|none", '"opaque", "glassy" or "none"'),
+        **dict.fromkeys(BAR_SECTIONS, widgets),
+    }, "bar")
+    dock = checked(document.get("dock", {}), {
+        "position": SIDE, "background": text("auto|glassy|none", '"auto", "glassy" or "none"'),
+        "visibility": text("always|first-app|hidden|off", '"always", "first-app", "hidden" or "off"'),
+    }, "dock")
+    desktop = checked(document.get("desktop", {}), {
+        "side": text("left|right|off", '"left", "right" or "off"'),
+        "icons": listed("desktop", ICONS, {"label": WORDS}),
+        "list": lambda value: checked(value, {"title": WORDS, "footer": WORDS}, "desktop.list"),
+    }, "desktop")
+    if any(section in bar for section in BAR_SECTIONS):
+        bar["layout"] = {name: bar.pop(section, []) for section, name in BAR_SECTIONS.items()}
+    # null takes away what the user's shell.json has for the same thing.
+    for section, key, other in ((bar, "layout", "id"), (bar, "background", "transparent"), (dock, "background", "backdrop"),
+                                (dock, "visibility", "autohide"), (desktop, "icons", "list")):
+        if key in section:
+            section.setdefault(other, None)
+    return {name: section for name, section in (("bar", bar), ("dock", dock), ("desktop", desktop)) if section}
+
+
 # --- The file as a whole ---
 
 def merge(base, over):
@@ -435,6 +514,12 @@ def merge(base, over):
     return merged
 
 
+SIDE = text("top|bottom|left|right", '"top", "bottom", "left" or "right"')
+# No markup, which the shell would draw.
+WORDS = text(r"[^<>&\x00-\x09\x0b-\x1f]{1,100}", "up to 100 letters, without <, > or &")
+BAR_SECTIONS = {"left": "left", "center_begin": "centerBegin", "center": "center", "center_end": "centerEnd",
+                "right": "right", "tray": "tray"}
+ICONS = ("computer", "disk", "home", "documents", "network", "terminal", "browser", "settings", "trash")
 LAYOUT = text("tiling|scrolling|floating", '"tiling", "scrolling" or "floating"')
 MODE = text("light|dark", '"light" or "dark"')
 LINE = text(r"[^\x00-\x1f]*", "a line of text")
@@ -575,7 +660,7 @@ def unpack(directory, untrusted, chosen=None):
         warn(f"[colors] leaves out {', '.join(missing)}, which terminals and other apps need")
     pick_backgrounds(directory, mode)
 
-    settings = terminals(document.get("terminal", {}))
+    settings, font = terminals(document.get("terminal", {}))
     section = dict(table(document.get("hyprland", {}), "hyprland"))
     # Terminals only ask for blur. Hyprland draws it, and has it off.
     if "blur=yes" in settings.get("foot.ini", ()):
@@ -586,8 +671,9 @@ def unpack(directory, untrusted, chosen=None):
         "titlebar": lambda section: titlebar(table(section, "windows.titlebar"), directory),
         "frame": lambda section: frame(table(section, "windows.frame"), directory),
     }, "windows")
+    titlebars, titlebar_font = windows.get("titlebar", ([], None))
     # The frame first, so a border the theme sets itself stays.
-    settings["hyprland.lua"] = windows.get("frame", []) + lines + windows.get("titlebar", [])
+    settings["hyprland.lua"] = windows.get("frame", []) + lines + titlebars
     if borders:
         with open(colors, "a", encoding="utf-8") as file:
             file.writelines(f'{key} = "{value}"\n' for key, value in borders.items())
@@ -619,15 +705,19 @@ def unpack(directory, untrusted, chosen=None):
 
     # What stands in for the user's own pick while the theme is on.
     cursors = checked(document.get("cursors", {}), {"name": text(r"[\w][\w .+-]{0,99}", "a cursor set's name")}, "cursors")
-    for file, value in (("cursors", cursors.get("name")), ("layout", layout.get("layout"))):
+    for file, value in (("cursors", cursors.get("name")), ("layout", layout.get("layout")),
+                        ("fontconfig.conf", theme_fonts(font, titlebar_font))):
         if value:
             write(f"{directory}/unpacked/{file}", value + "\n")
+    if arranged := layout_json(document):
+        write(f"{directory}/unpacked/shell.json", json.dumps(arranged) + "\n")
     checked(document.get("branding", {}), {
         "about": branding(directory, "about", ("--width", "54", "--height", "26")),
         "screensaver": branding(directory, "screensaver", ()),
     }, "branding")
 
-    known = {"branding", "cursors", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser", "windows"}
+    known = {"branding", "cursors", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser", "windows",
+             "bar", "dock", "desktop"}
     for name in sorted(set(document) - known):
         warn(f"unknown section [{name}]" if isinstance(document[name], dict) else f"{name} is outside a section")
 
@@ -646,7 +736,7 @@ def describe(path):
 # Staging it reports everything, so that is done to a copy without the wallpapers.
 def check_theme(directory, mode):
     with tempfile.TemporaryDirectory() as scratch:
-        shutil.copytree(directory, f"{scratch}/theme", ignore=shutil.ignore_patterns(".*", "backgrounds"),
+        shutil.copytree(directory, f"{scratch}/theme", ignore=shutil.ignore_patterns(".*", "backgrounds", "unpacked"),
                         symlinks=True)
         unpack(f"{scratch}/theme", os.path.isdir(f"{directory}/.git"), mode)
 

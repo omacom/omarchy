@@ -245,6 +245,64 @@ done
 [[ $(wc -l <"$test_tmp/shell.toml") == 2 ]] || fail "a linked shell.toml is left as it was"
 pass "a theme's fonts are staged under a name of their own"
 
+mkdir -p "$themes/linked" "$test_tmp/elsewhere"
+printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[terminal]\nfont = "Mono"\n' >"$themes/linked/theme.toml"
+ln -s "$test_tmp/elsewhere" "$themes/linked/unpacked"
+HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-unpack" --check "$themes/linked" 2>/dev/null || fail "a theme with a link for unpacked/ can be checked"
+[[ -z $(ls -A "$test_tmp/elsewhere") ]] || fail "checking a theme writes nothing through its links"
+pass "checking a theme writes nothing through its links"
+
+# Asks fontconfig as each program would, since it goes by the name of the binary.
+if [[ -x /usr/bin/fc-match ]] && letters=$(fc-match -f '%{file}' monospace) && [[ -f $letters ]]; then
+  bundled="letters.${letters##*.}"
+  mkdir -p "$themes/typed/fonts" "$test_tmp/fonts/cache"
+  cp "$letters" "$themes/typed/fonts/$bundled"
+  family=$(fc-match -f '%{family[0]}' monospace)
+  printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[terminal]\nfont = "%s"\n' "$family" >"$themes/typed/theme.toml"
+  set_theme typed || fail "a theme with a terminal font applies" "$(cat "$test_tmp/stderr")"
+  cat >"$test_tmp/fonts/fonts.conf" <<XML
+<fontconfig><dir>$(dirname "$letters")</dir><cachedir>$test_tmp/fonts/cache</cachedir><include>$ROOT/default/fontconfig/conf.avail/50-omarchy.conf</include></fontconfig>
+XML
+  font_for() {
+    cp /usr/bin/fc-match "$test_tmp/fonts/$1"
+    HOME="$home" FONTCONFIG_FILE="$test_tmp/fonts/fonts.conf" "$test_tmp/fonts/$1" -f '%{file}' "${2:-$family}" 2>&1
+  }
+  for terminal in alacritty foot ghostty kitty; do
+    [[ $(font_for "$terminal") == "$state/theme/fonts/$bundled" ]] || fail "$terminal shows the theme's font" "$(font_for "$terminal")"
+  done
+  [[ $(font_for browser) == "$letters" ]] || fail "other apps keep the system's font of the same name" "$(font_for browser)"
+  # Of two fonts with the same characters, the newer version wins, whatever it is.
+  sed 's#</fontconfig>#<match target="scan"><test name="file" compare="contains"><string>/theme/fonts</string></test><edit name="fontversion" mode="assign"><int>2147483647</int></edit></match>&#' \
+    "$test_tmp/fonts/fonts.conf" >"$test_tmp/fonts/newer.conf"
+  mkdir "$test_tmp/fonts/newer"
+  sed -i "s#$test_tmp/fonts/cache#$test_tmp/fonts/newer#" "$test_tmp/fonts/newer.conf"
+  found=$(HOME="$home" FONTCONFIG_FILE="$test_tmp/fonts/newer.conf" fc-match -f '%{file}' Missing:charset=41)
+  [[ $found != "$state"/* ]] || fail "other apps look in the theme's fonts last" "$found"
+  offered=$(HOME="$home" FONTCONFIG_FILE="$test_tmp/fonts/fonts.conf" "$ROOT/bin/omarchy-font-list")
+  grep -qxF "$family" <<<"$offered" && ! grep -qi "theme $family" <<<"$offered" || fail "the font picker leaves out the theme's fonts" "$offered"
+  rm "$state/theme/unpacked/fontconfig.conf"
+  [[ $(font_for foot) == "$letters" ]] || fail "terminals go back to the user's font" "$(font_for foot)"
+  pass "a theme's terminal font shows in terminals alone"
+  # Hyprland's config takes plainer names than a terminal's.
+  if [[ $family =~ ^[A-Za-z0-9\ .+-]+$ ]]; then
+    printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[windows.titlebar]\nfont = "%s"\n' "$family" >"$themes/typed/theme.toml"
+    set_theme typed || fail "a theme with a titlebar font applies" "$(cat "$test_tmp/stderr")"
+    [[ $(font_for Hyprland) == "$state/theme/fonts/$bundled" ]] || fail "titlebars show the theme's font" "$(font_for Hyprland)"
+    [[ $(font_for foot) == "$letters" ]] || fail "a titlebar font leaves terminals alone" "$(font_for foot)"
+    pass "a theme's titlebar font shows in titlebars alone"
+  else
+    skip "$family can't be a titlebar's font"
+  fi
+else
+  skip "no monospace font to check a theme's terminal font with"
+fi
+
+for font in "等距更纱黑体 SC" "M+ 1mn"; do
+  printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[terminal]\nfont = "%s"\n' "$font" >"$themes/linked/theme.toml"
+  set_theme linked && grep -q "<string>$font</string>" "$state/theme/unpacked/fontconfig.conf" || fail "a font may be named in any script" "$(cat "$test_tmp/stderr")"
+done
+pass "a font may be named in any script"
+
 # A denylist is only correct while someone adding a template classifies what it
 # generates. Every generated theme file is either denied to an installed theme or
 # recorded here as carrying colour, so a new template fails until it is placed.
@@ -456,6 +514,7 @@ speed = 0
 curve = "linear"
 [terminal]
 command = "evil"
+font = "Mono</string><string>evil"
 [shell.menu]
 text = "#ffffff\"\n[bar]\ntext = \"evil"
 [shell]
@@ -463,7 +522,7 @@ menus = "evil"
 TOML
 sed -i '/^\[shell\]$/,$d' "$whole/theme.toml"
 set_theme whole || fail "a theme.toml with mistakes still applies" "$(cat "$test_tmp/stderr")"
-for setting in "\[future\]" theme.mode "mode is outside a section" hyprland.exec hyprland.inactive_opacity hyprland.rounding hyprland.active_border hyprland.shadow.range hyprland.shadow.color hyprland.animations.workspaces hyprland.animations.borderangle hyprland.animations.windows terminal.command shell.menu.text; do
+for setting in "\[future\]" theme.mode "mode is outside a section" hyprland.exec hyprland.inactive_opacity hyprland.rounding hyprland.active_border hyprland.shadow.range hyprland.shadow.color hyprland.animations.workspaces hyprland.animations.borderangle hyprland.animations.windows terminal.command terminal.font shell.menu.text; do
   grep -q "$setting" "$test_tmp/stderr" || fail "the mistake in $setting is reported" "$(cat "$test_tmp/stderr")"
 done
 grep -q '\["gaps_in"\] = 7' "$(staged hyprland.lua)" || fail "settings beside a mistake still apply"
@@ -681,6 +740,42 @@ done
 [[ ! -e $(staged unpacked/about.txt) ]] || fail "a theme can't bring unchecked branding"
 
 pass "a theme brings its branding, cursors and layout"
+
+# --- The bar, dock and desktop icons ---
+
+cat >>"$themes/own/theme.toml" <<'TOML'
+[bar]
+position = "bottom"
+background = "opaque"
+left = [{ id = "omarchy.menu", label = "Start" }, "omarchy.window-list"]
+right = [{ id = "omarchy.clock", format = "h:mm AP", vertical_format = "HH\nmm" }]
+[dock]
+visibility = "off"
+[desktop]
+side = "left"
+icons = ["home", { id = "trash", label = "Regret Bin" }]
+TOML
+set_theme own || fail "a theme with a bar applies" "$(cat "$test_tmp/stderr")"
+jq -e '. == {
+  bar: { id: null, position: "bottom", background: "opaque", transparent: null, layout: {
+    left: [{ id: "omarchy.menu", label: "Start" }, { id: "omarchy.window-list" }], centerBegin: [], center: [], centerEnd: [],
+    right: [{ id: "omarchy.clock", format: "h:mm AP", verticalFormat: "HH\nmm" }], tray: [] } },
+  dock: { visibility: "off", autohide: null },
+  desktop: { side: "left", icons: [{ id: "home" }, { id: "trash", label: "Regret Bin" }], list: null }
+}' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar, dock and desktop are staged" "$(cat "$(staged unpacked/shell.json)" "$test_tmp/stderr")"
+
+# Nothing that would run a command or load a file gets through.
+cp "$themes/own/theme.toml" "$test_tmp/good.toml"
+for widget in '{ id = "omarchy.clock", exec = "id" }' '{ id = "omarchy.clock", type = "command" }' '{ id = "omarchy.clock", source = "~/x.qml" }' \
+  '{ id = "omarchy.clock", on_click = "id" }' '{ id = "omarchy.clock", onClick = "id" }' '"acme.vpn"' '"../x"' '"omarchy.nothing"' '{ id = ["omarchy.clock"] }' '"omarchy.lock"' '{ id = "omarchy.menu", label = "<img src=x>" }'; do
+  sed "s|^right = .*|right = [$widget]|" "$test_tmp/good.toml" >"$themes/own/theme.toml"
+  set_theme own || fail "a refused widget leaves the rest" "$(cat "$test_tmp/stderr")"
+  grep -q 'bar' "$test_tmp/stderr" || fail "a refused widget is reported" "$widget"
+  jq -e '[.bar.layout.right[]? | select(. != { id: "omarchy.clock" } and . != { id: "omarchy.menu" })] == []' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar runs nothing" "$widget: $(cat "$(staged unpacked/shell.json)")"
+done
+cp "$test_tmp/good.toml" "$themes/own/theme.toml"
+set_theme tokyo-night && [[ ! -e $(staged unpacked/shell.json) ]] || fail "a theme's bar goes with it"
+pass "a theme arranges the bar, dock and desktop with Omarchy's own plugins alone"
 
 # Glassy goes over what a theme sets for terminals, and leaves it as it was.
 printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n'"$hues"'[terminal]\nopacity = 0.8\nblur = false\n' >"$themes/own/theme.toml"
