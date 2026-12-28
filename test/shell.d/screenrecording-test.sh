@@ -556,8 +556,8 @@ mkdir -p "$multi_bin"
 cat >"$stub_bin/omarchy-capture-region" <<'SH'
 #!/bin/bash
 [[ -n ${OMARCHY_TEST_REGION_CALLS:-} ]] && printf '%s\n' "$*" >>"$OMARCHY_TEST_REGION_CALLS"
-[[ ${OMARCHY_TEST_CAPTURE_CANCEL:-false} == "true" ]] && exit 1
-[[ ${OMARCHY_TEST_CANCEL_AFTER_PICK:-false} == "true" ]] && : >"$XDG_RUNTIME_DIR/omarchy-screenrecord-cancel"
+[[ ${OMARCHY_TEST_CANCEL_AT:-} == "picker" ]] && exit 1
+[[ ${OMARCHY_TEST_CANCEL_AT:-} == "startup" ]] && : >"$XDG_RUNTIME_DIR/omarchy-screenrecord-cancel"
 printf '%s\n' "$OMARCHY_TEST_CAPTURE_TARGET"
 SH
 cat >"$multi_bin/hyprctl" <<'SH'
@@ -696,9 +696,6 @@ bad_res_recordings="$tmp_dir/bad-res-recordings"
 bad_res_picker_calls="$tmp_dir/bad-res-picker-calls"
 mkdir -p "$bad_res_runtime" "$bad_res_recordings"
 for bad_res in "" bogus 1920 0x1080 1x1; do
-  : >"$tmp_dir/bad-res.out"
-  : >"$tmp_dir/bad-res.err"
-  : >"$bad_res_picker_calls"
   res_status=0
   XDG_RUNTIME_DIR="$bad_res_runtime" OMARCHY_SCREENRECORD_DIR="$bad_res_recordings" \
     OMARCHY_SCREENRECORD_DEBUG=true OMARCHY_TEST_CAPTURE_TARGET=monitor:DP-1 \
@@ -722,16 +719,10 @@ cancel_recordings="$tmp_dir/cancel-recordings"
 mkdir -p "$cancel_runtime" "$cancel_recordings"
 for cancel_mode in picker startup; do
   cancel_status=0
-  if [[ $cancel_mode == "picker" ]]; then
-    XDG_RUNTIME_DIR="$cancel_runtime" OMARCHY_SCREENRECORD_DIR="$cancel_recordings" \
-      OMARCHY_SCREENRECORD_DEBUG=true OMARCHY_TEST_CAPTURE_CANCEL=true \
-      "$ROOT/bin/omarchy-capture-screenrecording" >/dev/null 2>&1 || cancel_status=$?
-  else
-    XDG_RUNTIME_DIR="$cancel_runtime" OMARCHY_SCREENRECORD_DIR="$cancel_recordings" \
-      OMARCHY_SCREENRECORD_DEBUG=true OMARCHY_TEST_CAPTURE_TARGET=monitor:DP-1 \
-      OMARCHY_TEST_CANCEL_AFTER_PICK=true \
-      "$ROOT/bin/omarchy-capture-screenrecording" >/dev/null 2>&1 || cancel_status=$?
-  fi
+  XDG_RUNTIME_DIR="$cancel_runtime" OMARCHY_SCREENRECORD_DIR="$cancel_recordings" \
+    OMARCHY_SCREENRECORD_DEBUG=true OMARCHY_TEST_CAPTURE_TARGET=monitor:DP-1 \
+    OMARCHY_TEST_CANCEL_AT="$cancel_mode" \
+    "$ROOT/bin/omarchy-capture-screenrecording" >/dev/null 2>&1 || cancel_status=$?
   (( cancel_status == 0 )) || fail "cancelling $cancel_mode exits 0" "$cancel_status"
   [[ ! -e $cancel_runtime/omarchy-screenrecord.log && ! -e $cancel_runtime/omarchy-screenrecord-pid && ! -e $cancel_runtime/omarchy-screenrecord-cancel ]] ||
     fail "cancelling $cancel_mode leaves no debug, pid, or cancel state" "$(ls -a "$cancel_runtime")"
