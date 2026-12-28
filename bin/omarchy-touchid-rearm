@@ -9,6 +9,10 @@
 
 set -euo pipefail
 
+if (( EUID == 0 )); then
+  export PATH=/usr/local/bin:/usr/bin:/bin
+fi
+
 socket="${OMARCHY_TOUCHID_REARM_SOCKET:-/run/aurora-touchid-rearm.sock}"
 
 # Pair the re-arm with the desktop user, not with root: sudo sets USER=root,

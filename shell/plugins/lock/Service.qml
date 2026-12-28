@@ -270,6 +270,7 @@ Item {
     var secret = String(password || "")
     if (secret.length === 0) return
     touchidRearmProc.password = secret
+    touchidRearmProc.stdinEnabled = true
     if (!touchidRearmProc.running) touchidRearmProc.running = true
   }
 
@@ -923,7 +924,7 @@ Item {
     id: touchidRearmProc
     property string password: ""
     command: ["bash", "-c", "if [[ -S /run/aurora-touchid-rearm.sock ]]; then exec sudo -n /usr/bin/omarchy-touchid-rearm; else cat >/dev/null; fi"]
-    stdinEnabled: password !== ""
+    stdinEnabled: false
     onStarted: {
       write(password)
       password = ""
