@@ -23,7 +23,7 @@ fail() {
 # Only a theme that came from here, and is unchanged since, is replaced.
 refuse_own_copy() {
   [[ -e $theme || -L $theme ]] || return 0
-  if [[ -L $theme || ! -s $theme/$marker || $(<"$theme/$marker") != "$(git -C "$theme" rev-parse HEAD)" || -n $(git -C "$theme" status --porcelain) ]]; then
+  if [[ -L $theme || ! -s $theme/$marker || $(<"$theme/$marker") != "$(git -C "$theme" rev-parse HEAD)" || -n $(git -C "$theme" status --porcelain --ignored) ]]; then
     fail "You have your own copy of '$name'. Remove it first with: omarchy theme remove $name"
   fi
 }

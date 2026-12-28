@@ -50,8 +50,12 @@ pass "a listed theme is installed at the version the site checked"
 
 list "$second"
 omarchy-theme-update >/dev/null
+[[ $(wc -l <"$tmp/set") == 1 ]] || fail "an update leaves the desktop alone when another theme is in use"
+mkdir -p "$HOME/.local/state/omarchy/current"
+echo dune >"$HOME/.local/state/omarchy/current/theme.name"
+omarchy-theme-update >/dev/null
 [[ $(<"$theme/colors.toml") == "second" ]] || fail "an update moves to the version the site lists now"
-[[ $(<"$tmp/set") == "dune" ]] || fail "an update doesn't switch themes"
+[[ $(<"$tmp/set") == $'dune\ndune' ]] || fail "an update applies the theme in use again"
 pass "an update moves to the version the site lists now"
 
 list "$(printf '0%.0s' {1..40})"
@@ -66,6 +70,11 @@ git -C "$theme" commit -qam mine
 ! omarchy-theme-fetch dune >/dev/null || fail "a theme with commits of the user's own is refused"
 [[ $(<"$theme/colors.toml") == "mine" ]] || fail "a theme with commits of the user's own is kept"
 git -C "$theme" reset -q --hard "$second"
+echo '*.jpg' >"$theme/.git/info/exclude"
+touch "$theme/mine.jpg"
+! omarchy-theme-fetch dune >/dev/null || fail "a theme with files of the user's own is refused"
+[[ -f $theme/mine.jpg ]] || fail "a theme with files of the user's own is kept"
+rm "$theme/mine.jpg"
 echo mine >"$theme/colors.toml"
 ! omarchy-theme-fetch dune >/dev/null || fail "a theme with changes is refused"
 [[ $(<"$theme/colors.toml") == "mine" ]] || fail "a theme with changes is kept"

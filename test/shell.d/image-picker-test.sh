@@ -247,15 +247,18 @@ assertEqual(deletion.deleteThemeProc.command.length, 0, 'a second removal cannot
 const openFn = imagePickerQml.match(/function open\(payload\) \{[\s\S]*?\n  \}/)[0]
 const openCtx = {
   themeDeleteMode: false, imageDirs: '', selectedImage: '', refreshed: 0,
-  openSelector() { openCtx.themeDeleteMode = false },
+  openSelector(dirs, rows) { openCtx.themeDeleteMode = false; openCtx.rows = rows },
+  withMoreThemes(rows) { return rows + '\nmore:' },
   refreshExtraThemes() { openCtx.refreshed += 1 },
   refreshStockThemes() {}
 }
 require('vm').runInNewContext(openFn, openCtx)
 openCtx.open(JSON.stringify({ imageRows: '/c/p/fjord.jpg', themeDelete: 'true' }))
 assert(openCtx.themeDeleteMode && openCtx.refreshed === 1, 'a generic open with themeDelete allows deletion and lists the deletable themes')
+assertEqual(openCtx.rows, '/c/p/fjord.jpg\nmore:', 'themes opened from a terminal end in the card for more')
 openCtx.open(JSON.stringify({ imageRows: '/c/p/fjord.jpg', themeDelete: 'false' }))
 assert(!openCtx.themeDeleteMode, 'a generic open without themeDelete never allows deletion')
+assertEqual(openCtx.rows, '/c/p/fjord.jpg', 'other pictures have no card for more')
 deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], false, true)
 deletion.requestDeleteSelectedTheme()
 assert(deletion.deleteConfirmOpen && deletion.pendingDeleteTheme === 'fjord', 'Delete asks to confirm an extra theme in the theme switcher\'s generic picker')

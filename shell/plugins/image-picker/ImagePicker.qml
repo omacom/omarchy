@@ -579,6 +579,11 @@ Item {
     deleteThemeProc.running = true
   }
 
+  // The card that opens the theme browser comes after every theme.
+  function withMoreThemes(rows) {
+    return rows.trim() + "\nmore:\t" + scriptPath("more-themes.webp")
+  }
+
   function updateThemeRows(rows) {
     // Measured against the rows on screen: the theme switcher's generic open
     // shows rows that never pass through themeRows.
@@ -675,8 +680,7 @@ Item {
     property bool queued: false
     command: [root.omarchyPath + "/bin/omarchy-theme-switcher", "--print-rows"]
     stdout: StdioCollector {
-      // The card that opens the theme browser comes after every theme.
-      onStreamFinished: root.updateThemeRows(String(text || "").trim() + "\nmore:\t" + root.scriptPath("more-themes.webp"))
+      onStreamFinished: root.updateThemeRows(root.withMoreThemes(String(text || "")))
     }
     onExited: {
       if (queued) {
@@ -793,8 +797,9 @@ Item {
     var doneF = String(args.doneFile || "")
     var labels = args.showLabels === true || args.showLabels === "true"
     var filter = args.filterable === true || args.filterable === "true"
-    openSelector(dirs, rows, sel, selFile, doneF, labels, filter)
-    if (args.themeDelete === true || args.themeDelete === "true") {
+    var themes = args.themeDelete === true || args.themeDelete === "true"
+    openSelector(dirs, themes ? withMoreThemes(rows) : rows, sel, selFile, doneF, labels, filter)
+    if (themes) {
       themeDeleteMode = true
       refreshExtraThemes()
       refreshStockThemes()
