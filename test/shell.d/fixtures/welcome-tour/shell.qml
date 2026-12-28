@@ -201,11 +201,23 @@ ShellRoot {
         root.agree(root.nextLayout.id, root.nextLayout.args[1], "Right arrow picks next layout")
         root.lit([], "arrow clears pointer hover")
 
+        root.key(Qt.Key_Tab)
+        root.key(Qt.Key_Left)
+        root.check(card.focusZone === "back", "Left from Continue focuses Back")
+        root.key(Qt.Key_H, "h")
+        root.check(card.focusZone === "skip", "h from Back focuses Skip")
+        root.key(Qt.Key_Right)
+        root.key(Qt.Key_Up)
+        root.check(card.focusZone === "control", "Up returns to the layout grid")
+        root.agree(root.nextLayout.id, root.nextLayout.args[1], "footer navigation preserves the layout")
+
         // Escape guard: with a staged change, first Escape arms discard without closing;
         // any other key disarms it; two consecutive Escapes dismiss.
         root.dismissCount = 0
         root.key(Qt.Key_Escape)
         root.check(card.confirmDiscard && root.dismissCount === 0, "first Escape with staged changes arms confirmDiscard without closing")
+        card.handleKey({ key: Qt.Key_Escape, text: "", modifiers: 0, isAutoRepeat: true })
+        root.check(card.confirmDiscard && root.dismissCount === 0, "holding Escape cannot confirm discard")
         root.key(Qt.Key_Space)
         root.check(!card.confirmDiscard && card.step && card.step.id === "layout", "Space disarms confirmDiscard and stays on choice step")
         root.key(Qt.Key_Escape)
@@ -239,6 +251,12 @@ ShellRoot {
       [function() {
         root.check(JSON.stringify(root.themeRequests) === JSON.stringify(["tokyo-night"]),
           "5 quick arrows fire exactly one theme request: " + JSON.stringify(root.themeRequests))
+        root.key(Qt.Key_Tab)
+        root.key(Qt.Key_Left)
+        root.check(card.focusZone === "keep" && card.queuedTheme === "" && card.activeTheme === "tokyo-night",
+          "Left on Reset does not preview another theme")
+        root.key(Qt.Key_Down)
+        root.check(card.focusZone === "control", "Down from Reset returns to the theme grid")
 
         // Theme -> Dictation -> Tailscale, test toggle Space/Left/Right/click.
         root.key(Qt.Key_Return) // Theme -> Dictation
@@ -253,6 +271,22 @@ ShellRoot {
         root.check(!card.toggleEnabled, "Left turns toggle off")
         root.key(Qt.Key_Space)
         root.check(card.toggleEnabled, "Space flips toggle on")
+        root.key(Qt.Key_Tab)
+        root.key(Qt.Key_Left)
+        root.check(card.toggleEnabled && card.focusZone === "back", "footer arrows leave the toggle on")
+        root.key(Qt.Key_Right)
+        root.key(Qt.Key_Return)
+        root.check(card.onSummary && card.focusZone === "primary", "Ready starts on its primary action")
+        root.key(Qt.Key_Backtab)
+        root.key(Qt.Key_Backtab)
+        root.key(Qt.Key_Return)
+        root.check(card.step && card.step.id === "layout", "reverse Tab reaches the first change for editing")
+        card.goToStep(card.steps.length)
+        root.key(Qt.Key_Up)
+        root.key(Qt.Key_Up)
+        root.key(Qt.Key_Tab)
+        root.key(Qt.Key_Space)
+        root.check(card.step && card.step.id === "tailscale", "Tab to the next change and Space edits that step")
       }, root.settle],
 
       [function() {

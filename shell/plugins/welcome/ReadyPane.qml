@@ -11,6 +11,7 @@ Item {
   id: root
 
   property var plan: ({ changes: [], argv: [], hasInstalls: false })
+  property int focusedChangeIndex: -1
   property var finale: ({ title: "", subtitle: "", primary: null, secondary: null })
   property bool agentsAvailable: false
   property bool pointerAwake: false
@@ -104,7 +105,8 @@ Item {
             id: changeRow
             required property int index
             required property var modelData
-            readonly property bool hovered: root.pointerAwake && rowMouse.containsMouse
+            readonly property bool hasCursor: index === root.focusedChangeIndex
+            readonly property bool hot: hasCursor || (root.pointerAwake && rowMouse.containsMouse)
 
             width: parent.width
             height: Style.space(36)
@@ -125,7 +127,9 @@ Item {
               anchors.topMargin: Style.space(2)
               anchors.bottomMargin: Style.space(2)
               radius: Style.cornerRadius > 0 ? Math.max(0, Style.cornerRadius - 1) : 0
-              color: changeRow.hovered ? Style.hoverFillFor(root.foreground, root.accent) : "transparent"
+              color: changeRow.hot ? Style.hoverFillFor(root.foreground, root.accent) : "transparent"
+              border.width: changeRow.hasCursor ? Style.spacing.hairline : 0
+              border.color: root.accent
               Behavior on color { ColorAnimation { duration: Style.duration(110) } }
             }
 
@@ -146,7 +150,7 @@ Item {
             Text {
               textFormat: Text.PlainText
               text: modelData.title
-              color: changeRow.hovered ? root.foreground : root.dim
+              color: changeRow.hot ? root.foreground : root.dim
               font.family: root.fontFamily
               font.pixelSize: Style.font.body
               elide: Text.ElideRight
@@ -176,7 +180,7 @@ Item {
 
             Text {
               id: rowChevron
-              visible: changeRow.hovered
+              visible: changeRow.hot
               textFormat: Text.PlainText
               text: "\u{f054}"
               color: Util.alpha(root.foreground, 0.55)
@@ -189,6 +193,8 @@ Item {
 
             Accessible.role: Accessible.Button
             Accessible.name: modelData.title + ": " + modelData.label
+            Accessible.focusable: true
+            Accessible.focused: hasCursor
             Accessible.onPressAction: root.editStep(modelData.page)
 
             MouseArea {

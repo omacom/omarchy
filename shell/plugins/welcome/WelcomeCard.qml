@@ -35,7 +35,7 @@ BorderSurface {
   property bool confirmDiscard: false
   // Keyboard focus zone within the current screen.
   // Steps: "control", "sub", "keep", "continue", "skip", "back"
-  // Ready: "primary", "secondary", "back"
+  // Ready: "primary", "secondary", "back", "change:<step id>"
   property string focusZone: "control"
   // Pointer hover lights cards only after the pointer physically moves.
   property bool pointerAwake: false
@@ -92,6 +92,8 @@ BorderSurface {
   readonly property bool hasStepSubOptions: isChoice && options.some(function(opt) { return !!opt.subOptions && opt.subOptions.length > 0 })
   readonly property bool toggleEnabled: isToggle && !!pickedOption
   readonly property var plan: WelcomeModel.tourPlan(steps, staged, stagedSub)
+  readonly property var changeZones: plan.changes.map(function(change) { return "change:" + change.page })
+  readonly property int focusedChangeIndex: changeZones.indexOf(focusZone)
   readonly property var finale: WelcomeModel.finale(plan, agentsAvailable, Commons.I18n.t)
   readonly property bool compactChoices: isChoice && options.length > 3
   readonly property int columns: isInfo ? 2
@@ -341,7 +343,7 @@ BorderSurface {
       var order = ["primary"]
       if (finale.secondary) order.push("secondary")
       if (steps.length > 0) order.push("back")
-      return order
+      return order.concat(changeZones)
     }
     var zones = ["control"]
     if (showSubOptions) zones.push("sub")
@@ -352,28 +354,37 @@ BorderSurface {
     return zones
   }
 
-  function readyVisualOrder() {
-    var order = []
-    if (steps.length > 0) order.push("back")
-    if (finale.secondary) order.push("secondary")
-    order.push("primary")
-    return order
-  }
-
   function cycleFocus(delta) {
     confirmDiscard = false
+    pointerAwake = false
     var zones = stepFocusOrder()
     var idx = zones.indexOf(focusZone)
     if (idx < 0) idx = 0
     focusZone = zones[(idx + delta + zones.length) % zones.length]
   }
 
-  function moveReadyFocus(delta) {
-    confirmDiscard = false
-    var order = readyVisualOrder()
+  // Arrow keys follow the visible buttons, independently of Tab order.
+  function moveFooterFocus(delta) {
+    var order = []
+    if (onSummary) {
+      if (steps.length > 0) order.push("back")
+      if (finale.secondary) order.push("secondary")
+      order.push("primary")
+    } else {
+      order.push("skip")
+      if (stepIndex > 0) order.push("back")
+      order.push("continue")
+    }
     var idx = order.indexOf(focusZone)
-    if (idx < 0) idx = order.length - 1
-    focusZone = order[Math.max(0, Math.min(order.length - 1, idx + delta))]
+    if (idx >= 0 && order[idx + delta]) focusZone = order[idx + delta]
+  }
+
+  function moveChangeFocus(delta) {
+    // The footer sits one position below the last summary row.
+    var index = focusedChangeIndex < 0 ? changeZones.length : focusedChangeIndex
+    var next = index + delta
+    if (next === changeZones.length) focusZone = "primary"
+    else if (changeZones[next]) focusZone = changeZones[next]
   }
 
   function activateFocusedButton() {
@@ -386,6 +397,7 @@ BorderSurface {
     else if (focusZone === "continue") goToStep(stepIndex + 1)
     else if (focusZone === "primary") confirmFinale(finale.primary)
     else if (focusZone === "secondary" && finale.secondary) confirmFinale(finale.secondary)
+    else if (focusedChangeIndex >= 0) summaryPane.editStep(plan.changes[focusedChangeIndex].page)
   }
 
   function confirmFinale(action) {
@@ -413,16 +425,16 @@ BorderSurface {
     var isReturn = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
     var isSpace = event.key === Qt.Key_Space
     var isTab = event.key === Qt.Key_Tab
-    var isBacktab = event.key === Qt.Key_Backtab
+    var isBacktab = event.key === Qt.Key_Backtab || (isTab && (event.modifiers & Qt.ShiftModifier))
     var isBack = event.key === Qt.Key_Backspace || event.key === Qt.Key_PageUp
     var isPageNext = event.key === Qt.Key_PageDown
-    var left = key === Qt.Key_Left || event.text === "h"
-    var right = key === Qt.Key_Right || event.text === "l"
+    var left = key === Qt.Key_Left
+    var right = key === Qt.Key_Right
     var up = event.key === Qt.Key_Up || event.text === "k"
     var down = event.key === Qt.Key_Down || event.text === "j"
 
     if (event.key === Qt.Key_Escape) {
-      requestDismiss()
+      if (!event.isAutoRepeat) requestDismiss()
       return true
     }
     if (event.isAutoRepeat && (isReturn || isSpace || isTab || isBacktab || isBack || isPageNext)) return true
@@ -441,30 +453,15 @@ BorderSurface {
 
     if (!ready) return true
 
-    if (onSummary) {
-      if (isReturn || isSpace) activateFocusedButton()
-      else if (isTab) cycleFocus(1)
-      else if (isBacktab) cycleFocus(-1)
-      else if (isBack && steps.length > 0) goToStep(stepIndex - 1)
-      else if (left) moveReadyFocus(-1)
-      else if (right) moveReadyFocus(1)
-      else return false
-      return true
-    }
-
-    if (isTab) {
-      cycleFocus(1)
-      return true
-    }
-    if (isBacktab) {
-      cycleFocus(-1)
+    if (isTab || isBacktab) {
+      cycleFocus(isBacktab ? -1 : 1)
       return true
     }
     if (isBack) {
       if (stepIndex > 0) goToStep(stepIndex - 1)
       return true
     }
-    if (isPageNext) {
+    if (isPageNext && !onSummary) {
       goToStep(stepIndex + 1)
       return true
     }
@@ -484,10 +481,10 @@ BorderSurface {
         return true
       }
       if (left || right || up || down) {
-        if (usesGrid) moveChoice(left ? -1 : right ? 1 : 0, up ? -1 : down ? 1 : 0)
-        else if (isTheme) moveTheme(left ? -1 : right ? 1 : 0, up ? -1 : down ? 1 : 0)
-        else if (isToggle && (left || right)) setToggle(right)
-        else focusZone = "control"
+        pointerAwake = false
+        if (left || right) moveFooterFocus(left ? -1 : 1)
+        else if (onSummary) moveChangeFocus(up ? -1 : 1)
+        else if (up || focusZone === "keep") focusZone = "control"
         return true
       }
       return false
@@ -1052,6 +1049,7 @@ BorderSurface {
       anchors.left: parent.left
       anchors.right: parent.right
       plan: root.plan
+      focusedChangeIndex: root.focusedChangeIndex
       finale: root.finale
       agentsAvailable: root.agentsAvailable
       pointerAwake: root.pointerAwake
