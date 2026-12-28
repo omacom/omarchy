@@ -166,6 +166,30 @@ class TypingSetupTest(unittest.TestCase):
       typing.apply_selection("input", {"catalog": {"mozc": "Japanese"}}, [])
       self.assertEqual(save.call_args.args, ([], None))
 
+  def test_non_latin_default_preserves_shortcuts_and_switching_order(self):
+    self.assertEqual(typing.keyboard_values(["ru", "pt"]), ("pt,ru", ","))
+    self.assertEqual(typing.keyboard_values(["ru", "us:dvorak"]), ("us,ru", "dvorak,"))
+    self.assertEqual(typing.keyboard_values(["us:rus", "us:chr"]), ("us,us,us", ",rus,chr"))
+    with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}):
+      group = ("Default", "pt", [["keyboard-pt", ""]])
+      with patch.object(typing.setup, "live_group", return_value=group), patch.object(typing.setup, "live_set"), patch.object(typing.setup, "run", return_value=""), patch.object(typing, "keyboard_selection", return_value=["pt", "ru", "ua"]), patch.object(typing, "activate_layout") as activate:
+        typing.save_keyboard(["ru", "ua", "pt"])
+        activate.assert_called_once_with("pt,ru,ua", ",,", 1)
+        self.assertEqual(typing.picker_selection(), ["ru", "ua", "pt"])
+      with patch.object(typing, "keyboard_selection", return_value=["fr", "ru"]):
+        self.assertEqual(typing.picker_selection(), ["fr", "ru"])
+
+  def test_restore_without_variants_only_switches_matching_keyboards(self):
+    saved = "XKBLAYOUT=pt,ru\nXKBDEFAULT=ru\n"
+    devices = """{"keyboards": [
+      {"name":"main","layout":"pt,ru","variant":",","active_layout_index":0},
+      {"name":"other","layout":"pt,ru","variant":"nodeadkeys,","active_layout_index":0},
+      {"name":"virtual","layout":"pt,ru","variant":"","active_layout_index":none}
+    ]}"""
+    with patch.object(sys, "argv", ["typing_setup.py", "restore-keyboard"]), patch.object(typing.setup, "read", return_value=saved), patch.object(typing, "keyboard_selection", return_value=["pt", "ru"]), patch.object(typing.setup, "run", side_effect=[devices, "ok"]) as run:
+      typing.main()
+      run.assert_called_with(["hyprctl", "switchxkblayout", "--", "main", "1"])
+
   def test_keyboard_checks_reflect_normalized_selection(self):
     with patch.object(typing, "save_keyboard"), patch.object(typing, "keyboard_selection", return_value=["us", "ru"]), patch("builtins.print") as output:
       typing.apply_selection("keyboard", {"catalog": {"us": "English", "ru": "Russian"}}, ["Russian"])
@@ -193,8 +217,13 @@ class TypingSetupTest(unittest.TestCase):
     with tempfile.TemporaryDirectory() as temporary:
       before = ("Default", "us", [["keyboard-us", ""], ["mozc", "jp"]])
       after = ("Default", "fr", [["keyboard-fr", ""], ["mozc", "jp"]])
-      with patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}), patch.object(typing.setup, "live_group", side_effect=[before, after]), patch.object(typing.setup, "run", return_value=""), patch.object(typing, "keyboard_selection", return_value=["fr", "us:intl"]), patch.object(typing.setup, "live_set") as setter:
+      path = Path(temporary) / "omarchy/keyboard-layouts"
+      path.parent.mkdir()
+      path.write_text("XKBLAYOUT=us,fr\nXKBVARIANT=intl,\n")
+      devices = '{"keyboards":[{"name":"main","layout":"fr,us","variant":",intl","active_layout_index":1}]}'
+      with patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}), patch.object(typing.setup, "live_group", side_effect=[before, after]), patch.object(typing.setup, "run", return_value=devices) as run, patch.object(typing, "keyboard_selection", return_value=["fr", "us:intl"]), patch.object(typing.setup, "live_set") as setter:
         typing.save_keyboard(["fr", "us:intl"])
+        run.assert_called_with(["hyprctl", "switchxkblayout", "--", "main", "0"])
       self.assertEqual(setter.call_args.args, after)
       self.assertEqual((Path(temporary) / "omarchy/keyboard-layouts").read_text(), "XKBLAYOUT=fr,us\nXKBVARIANT=,intl\n")
 

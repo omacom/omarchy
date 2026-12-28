@@ -9,6 +9,11 @@ const fs = require('fs')
 const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
 const defaultMenuJsonc = fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8')
 
+assertDeepEqual(menu.makeDefaultSelection(['pt', 'us', 'fr'], 'us'), ['us', 'pt', 'fr'],
+  'making a layout the default preserves the order of the other layouts')
+assertDeepEqual(menu.makeDefaultSelection(['pt', 'us'], 'fr'), ['fr', 'pt', 'us'],
+  'making an unchecked layout the default also enables it')
+
 const snapshotTitle = 'Snapshot 12 (4.0.5-1 (255bb001a) · Dec 2 00:07)'
 const [snapshotLabel, snapshotDetail] = menu.snapshotTitleParts(snapshotTitle)
 assertDeepEqual(
