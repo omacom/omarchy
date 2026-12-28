@@ -1,8 +1,8 @@
 # Příkaz omarchy
 
-Omarchy se obvykle ovládá pomocí klávesových zkratek a nabídky Omarchy (`Super + Space`). Všechno, co dělají, je ale také příkaz, který můžete zadat v terminálu: `omarchy`, CLI Omarchy (rozhraní příkazového řádku). To se hodí zejména pro skripty, pro vaše vlastní klávesové zkratky a když s vámi na úpravách nebo konfiguraci pracuje AI agent.
+Omarchy se obvykle ovládá pomocí klávesových zkratek a nabídky Omarchy (`Super + Space`). Ale všechno, co dělají, je zároveň i příkaz, který můžete zadat v terminálu: `omarchy`, CLI (rozhraní příkazového řádku) Omarchy. To se hodí zejména pro skripty, pro vaše vlastní klávesové zkratky a když s vámi na přizpůsobení nebo konfiguraci pracuje AI agent.
 
-Vše, co je k dispozici, si můžete zobrazit spuštěním příkazu `omarchy` v terminálu.
+Vše, co je k dispozici, uvidíte, když v terminálu spustíte `omarchy`.
 
 Vypadá to nějak takto:
 
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-A u každé skupiny můžete jít více do hloubky:
+A u každé skupiny se můžete ponořit hlouběji:
 
 ```
 ~ ❯ omarchy capture
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-Skutečný výstup také uvádí volby, které každý příkaz přijímá.
+Skutečný výstup uvádí také možnosti, které každý příkaz přijímá.
 
-Každý příkaz také přijímá `--help`, ať už se zeptáte na celou skupinu (`omarchy capture --help`), nebo na jeden příkaz (`omarchy capture screenshot --help`).
+Každý příkaz přijímá také `--help`, ať už se ptáte na celou skupinu (`omarchy capture --help`), nebo na jeden příkaz (`omarchy capture screenshot --help`).
 
 ### Otevření nabídky z terminálu
 
-Nabídka Omarchy je také skriptovatelná, což se hodí pro vaše vlastní klávesové zkratky. Příkaz `omarchy menu` ji otevře v kořenu a zadáním názvu můžete přejít rovnou na libovolné místo ve stromu: `omarchy menu summon appearance.theme` přejde přímo do výběru motivu, `omarchy menu toggle system` otevře systémovou nabídku a znovu ji zavře, pokud je už otevřená, a `omarchy menu close` ji zavře.
+Nabídku Omarchy lze také skriptovat, což se hodí pro vaše vlastní klávesové zkratky. `omarchy menu` ji otevře v kořenu a pojmenováním můžete skočit rovnou na libovolné místo ve stromu: `omarchy menu summon theme` přejde přímo do výběru motivu, `omarchy menu toggle system` otevře systémovou nabídku a zase ji zavře, pokud už je otevřená, a `omarchy menu close` ji schová.
 
 ### Diagnostika
 
-Spuštěním příkazu `omarchy debug --no-sudo --print` vytisknete diagnostiku a zapíšete `/tmp/omarchy-debug.log` bez výzvy sudo. Další informace najdete v části [řešení potíží](50-troubleshooting.md).
+Spusťte `omarchy debug --no-sudo --print`, abyste vytiskli diagnostiku a zapsali `/tmp/omarchy-debug.log` bez výzvy sudo. Více najdete v [řešení potíží](50-troubleshooting.md).
