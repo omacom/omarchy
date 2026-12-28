@@ -19,7 +19,7 @@ systemctl disable --now ollama.service 2>/dev/null || true
 omarchy-pkg-drop ollama ollama-cuda ollama-rocm ollama-vulkan
 rm -rf /var/lib/ollama
 if [[ -n $relocated && $relocated == /* && $relocated != "/" ]]; then
-  rm -rf -- "$relocated"
+  rm -rf -- "$relocated/blobs" "$relocated/manifests"
 fi
 rm -f "$dropin" /etc/tmpfiles.d/omarchy-ollama-models.conf
 systemctl daemon-reload 2>/dev/null || true

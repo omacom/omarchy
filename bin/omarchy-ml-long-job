@@ -5,6 +5,10 @@
 
 set -euo pipefail
 
+if [[ -d /opt/rocm/bin && :$PATH: != *:/opt/rocm/bin:* ]]; then
+  PATH="/opt/rocm/bin:$PATH"
+fi
+
 busy() {
   if [[ -n ${OMARCHY_ML_GPU_BUSY+x} ]]; then
     [[ $OMARCHY_ML_GPU_BUSY == "1" ]]

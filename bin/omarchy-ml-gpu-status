@@ -4,6 +4,21 @@
 
 set -euo pipefail
 
+if [[ -d /opt/rocm/bin && :$PATH: != *:/opt/rocm/bin:* ]]; then
+  PATH="/opt/rocm/bin:$PATH"
+fi
+
+nvidia_runtime_asleep() {
+  local status found=0
+  for status in /sys/bus/pci/devices/*/power/runtime_status; do
+    [[ -r $status ]] || continue
+    [[ $(cat "${status%/power/runtime_status}/vendor" 2>/dev/null) == "0x10de" ]] || continue
+    found=1
+    [[ $(cat "$status") == "suspended" ]] || return 1
+  done
+  (( found ))
+}
+
 if [[ -n ${OMARCHY_ML_GPU_STATUS+x} ]]; then
   if [[ -z $OMARCHY_ML_GPU_STATUS ]]; then
     exit 1
@@ -24,6 +39,9 @@ format_nvidia() {
 }
 
 if omarchy-cmd-present nvidia-smi; then
+  if nvidia_runtime_asleep; then
+    exit 1
+  fi
   line=$(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits | head -n 1)
   printf '%s\n' "$line" | format_nvidia
   exit 0

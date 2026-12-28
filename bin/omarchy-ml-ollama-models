@@ -65,8 +65,11 @@ sudo mkdir -p /etc/systemd/system/ollama.service.d
 dropin_stage=$(sudo mktemp /etc/systemd/system/ollama.service.d/omarchy-models.XXXXXX)
 python3 - "$target" <<'PY' | sudo tee "$dropin_stage" >/dev/null
 import json, sys
-print("[Service]")
 path = sys.argv[1].replace("%", "%%")
+if path == "/data" or path.startswith("/data/"):
+  print("[Unit]")
+  print("RequiresMountsFor=/data")
+print("[Service]")
 print("Environment=" + json.dumps("OLLAMA_MODELS=" + path))
 print("ExecStartPre=+/usr/bin/install -d -o ollama -g ollama -m 0755 " + json.dumps(path))
 print("ProtectHome=tmpfs")
@@ -75,7 +78,11 @@ PY
 sudo chmod 644 "$dropin_stage"
 sudo mv -f "$dropin_stage" /etc/systemd/system/ollama.service.d/omarchy-models.conf
 dropin_stage=""
-sudo mkdir -p /etc/tmpfiles.d
-printf 'd %s 0755 ollama ollama -\n' "$target" | sudo tee /etc/tmpfiles.d/omarchy-ollama-models.conf >/dev/null
-sudo chmod 644 /etc/tmpfiles.d/omarchy-ollama-models.conf
+if [[ $target == /data || $target == /data/* ]]; then
+  sudo rm -f /etc/tmpfiles.d/omarchy-ollama-models.conf
+else
+  sudo mkdir -p /etc/tmpfiles.d
+  printf 'd %s 0755 ollama ollama -\n' "$target" | sudo tee /etc/tmpfiles.d/omarchy-ollama-models.conf >/dev/null
+  sudo chmod 644 /etc/tmpfiles.d/omarchy-ollama-models.conf
+fi
 sudo systemctl daemon-reload

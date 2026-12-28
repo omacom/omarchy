@@ -84,7 +84,21 @@ EOF
     boot_config_changed=1
   fi
 
-  if (( boot_config_changed )) && [[ -z ${OMARCHY_PKG_QUEUE_FILE:-} ]]; then
+  # First-boot provisioning rebuilds once after every hardware step. Asking
+  # for that rebuild keeps an interrupted NVIDIA step from publishing a
+  # half-finished image. A standalone retry still rebuilds when the drop-ins
+  # are already in place but the previous rebuild never landed.
+  pending=/var/lib/omarchy/nvidia-boot-rebuild-pending
+  if (( boot_config_changed )); then
+    mkdir -p /var/lib/omarchy
+    : >"$pending"
+  fi
+  if [[ -n ${OMARCHY_IMAGE_BOOT_REBUILD:-} ]]; then
+    if [[ -f $pending ]]; then
+      : >"$OMARCHY_IMAGE_BOOT_REBUILD"
+    fi
+  elif [[ -z ${OMARCHY_PKG_QUEUE_FILE:-} && -f $pending ]]; then
     omarchy-boot-rebuild
+    rm -f "$pending"
   fi
 fi

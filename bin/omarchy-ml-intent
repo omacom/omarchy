@@ -51,7 +51,11 @@ def load_menu(path):
         continue
       lines.append(line)
   text = re.sub(r",(\s*[}\]])", r"\1", "".join(lines))
-  return json.loads(text)
+  try:
+    loaded = json.loads(text)
+  except json.JSONDecodeError:
+    return {}
+  return loaded if isinstance(loaded, dict) else {}
 
 def shell_ok(script):
   if not script:
@@ -164,9 +168,10 @@ def best_action(query):
   removal = wants_removal(query)
   ranked = []
   for key, label, action, when, disabled in menu_actions():
-    if removal and not key.startswith("remove."):
+    is_removal = key.startswith("remove.") or key.endswith(".remove") or "remove" in tokens(label)
+    if removal and not is_removal:
       continue
-    if not removal and key.startswith("remove."):
+    if not removal and is_removal:
       continue
     hay = tokens(label + " " + key.replace(".", " "))
     score = sum(1 for word in wanted if word in hay)

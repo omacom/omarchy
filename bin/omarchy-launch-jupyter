@@ -13,7 +13,7 @@ fi
 
 venv="${OMARCHY_ML_PYTORCH:-$HOME/.local/share/omarchy/ml/pytorch}"
 python="$venv/bin/python"
-if [[ ! -x $python ]]; then
+if [[ ! -x $python ]] || ! "$python" -c 'import jupyterlab' >/dev/null 2>&1; then
   echo "Install Jupyter from Install > Machine Learning." >&2
   exit 1
 fi

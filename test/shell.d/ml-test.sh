@@ -429,9 +429,7 @@ case "$*" in
     ;;
   '-m jupyter lab '*)
     printf 'start\n' >>"$JUPYTER_TEST_STARTS"
-    for arg in "$@"; do
-      [[ $arg != --ServerApp.token=* ]] || printf '%s' "${arg#*=}" >"$JUPYTER_TEST_STARTED"
-    done
+    printf '%s' "${JUPYTER_TOKEN:-}" >"$JUPYTER_TEST_STARTED"
     printf 'http://127.0.0.1:8888/lab?token=...\n'
     ;;
 esac
