@@ -50,12 +50,12 @@ while (( $# > 0 )); do
       ;;
     --before)
       before="${2:-}"
-      [[ -n $before ]] || fail "--before requires a widget id"
+      [[ -n $before && $before != -* ]] || fail "--before requires a widget id"
       shift 2
       ;;
     --after)
       after="${2:-}"
-      [[ -n $after ]] || fail "--after requires a widget id"
+      [[ -n $after && $after != -* ]] || fail "--after requires a widget id"
       shift 2
       ;;
     *)

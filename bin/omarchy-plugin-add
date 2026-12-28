@@ -75,11 +75,15 @@ while (( $# > 0 )); do
     [[ -n ${2:-} ]] || fail "$1 requires a value"
     case "$1" in
     --section)
+      [[ " ${ENABLE_PLACEMENT[*]} " != *" --section "* ]] || fail "specify --section only once"
       [[ $2 =~ ^(left|centerBegin|center|centerEnd|tray|right)$ ]] ||
         fail "section must be left, centerBegin, center, centerEnd, tray, or right"
       ;;
     --index)
       [[ $2 =~ ^[0-9]+$ ]] || fail "index must be a non-negative integer"
+      ;;
+    --before | --after)
+      [[ $2 != -* ]] || fail "$1 requires a widget id"
       ;;
     esac
     ENABLE_PLACEMENT+=("$1" "$2")
