@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Print the themed Omarchy logo's color for each of its 15 rows
+# omarchy:args=<accent>
+# omarchy:hidden=true
+
+exec omarchy-theme-core logo-colors "$@"

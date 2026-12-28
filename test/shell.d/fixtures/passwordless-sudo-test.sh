@@ -1,22 +1,11 @@
 #!/bin/bash
 
 # Exercise complete production functions with private paths and harmless
-# command stand-ins. Never install sudo policy or start a host timer.
+# command stand-ins. Never install sudo policy on the host.
 test_tmp=$(mktemp -d)
-children=()
-cleanup_grant_fixture() {
-  local status=$?
-  trap - EXIT
-  if (( ${#children[@]} )); then
-    kill "${children[@]}" 2>/dev/null || true
-    wait "${children[@]}" 2>/dev/null || true
-  fi
-  rm -rf "$test_tmp"
-  exit "$status"
-}
-trap cleanup_grant_fixture EXIT
+trap 'rm -rf "$test_tmp"' EXIT
 export TEST_GRANT_ROOT=$test_tmp
-mkdir -p "$test_tmp/bin" "$test_tmp/etc/sudoers.d" "$test_tmp/etc/tmpfiles.d" "$test_tmp/run/lock" "$test_tmp/var/lib" "$test_tmp/hooks"
+mkdir -p "$test_tmp/bin" "$test_tmp/etc/sudoers.d" "$test_tmp/run/lock" "$test_tmp/var/lib"
 cat >"$test_tmp/bin/mock" <<'STUB'
 #!/bin/bash
 set -euo pipefail
@@ -45,29 +34,13 @@ case "$name" in
     exec /usr/bin/install "${args[@]}"
     ;;
   rm)
-    for path in "$@"; do
-      if [[ ${TEST_DELETE_FAIL:-0} == 1 && $path == "$TEST_GRANT_ROOT/etc/sudoers.d/99-omarchy-nopasswd-1000" ]]; then exit 1; fi
-    done
+    [[ ${TEST_DELETE_FAIL:-0} != 1 ]] || exit 1
     exec /usr/bin/rm "$@"
     ;;
   mv)
     [[ ${TEST_PUBLISH_FAIL:-0} != 1 ]] || exit 1
-    [[ ${TEST_REQUIRE_EXISTING_TARGET:-0} != 1 || -f ${@: -1} ]] || exit 1
     /usr/bin/mv "$@"
-    [[ ${TEST_KILL_AFTER_PUBLISH:-0} != 1 ]] || /usr/bin/kill -KILL "$PPID"
-    [[ ${TEST_POST_PUBLISH_FAIL:-0} != 1 ]] || : >"$TEST_GRANT_ROOT/run/omarchy-sudo-passwordless-package-removing"
-    ;;
-  systemd-run)
-    # The indicator's user refresh timer is not the root expiry timer.
-    [[ ${1:-} != --user ]] || exit 0
-    [[ ${TEST_TIMER_FAIL:-0} != 1 ]] || exit 1
-    if [[ ${TEST_CANCEL_ENABLE:-0} == 1 ]]; then kill -TERM "$PPID"; fi
-    ;;
-  systemctl)
-    [[ $1 != "is-active" || ${TEST_INACTIVE_TIMER:-0} != 1 ]]
-    ;;
-  date)
-    if [[ ${TEST_EXPIRED:-0} == 1 && $* == '-u +%Y%m%d%H%M%SZ' ]]; then echo 99991231235959Z; else /usr/bin/date "$@"; fi
+    [[ ${TEST_CANCEL_ENABLE:-0} != 1 ]] || kill -TERM "$PPID"
     ;;
   omarchy-shell) ;;
   getent) printf '%s:x:1000:1000:Test:/nonexistent:/bin/bash\n' "${TEST_ACCOUNT:-audituser}" ;;
@@ -85,19 +58,12 @@ case "$name" in
     [[ ${2:-} != __status ]] || exit "${TEST_STATUS:-3}"
     [[ ${2:-} != __enable || ${TEST_ENABLE_FAIL:-0} != 1 ]] || exit 1
     ;;
-  gum)
-    if [[ $1 == choose ]]; then
-      [[ ${TEST_CHOICE_CANCEL:-0} != 1 ]] || exit 130
-      printf '%s\n' "${TEST_CHOICE:-15 minutes}"
-    else
-      exit "${TEST_CONFIRM_STATUS:-1}"
-    fi
-    ;;
+  gum) exit "${TEST_CONFIRM_STATUS:-1}" ;;
   *) exit 99 ;;
 esac
 STUB
 chmod +x "$test_tmp/bin/mock"
-for name in stat chown install rm mv systemd-run systemctl date getent sudo gum omarchy-shell; do
+for name in stat chown install rm mv getent sudo gum omarchy-shell; do
   ln -s mock "$test_tmp/bin/$name"
 done
 
@@ -107,11 +73,10 @@ import sys
 root, temp = map(Path, sys.argv[1:])
 for name in ('omarchy-sudo-passwordless', 'omarchy-security-functions'):
     text = (root/'bin'/name).read_text()
-    for path in ('/etc/', '/var/lib', '/run/', '/usr/share/libalpm/hooks'):
-        target = str(temp/'hooks') if path == '/usr/share/libalpm/hooks' else str(temp) + path
-        text = text.replace(path, target)
+    for path in ('/etc/', '/var/lib', '/run/'):
+        text = text.replace(path, str(temp) + path)
     text = text.replace('((EUID == 0))', '((${TEST_EUID:-1} == 0))')
-    for command in ('stat', 'chown', 'install', 'rm', 'mv', 'systemd-run', 'systemctl', 'date', 'getent', 'sudo', 'gum', 'omarchy-shell'):
+    for command in ('stat', 'chown', 'install', 'rm', 'mv', 'getent', 'sudo', 'gum', 'omarchy-shell'):
         text = text.replace('/usr/bin/' + command, str(temp/'bin'/command))
     (temp/name).write_text(text)
     (temp/name).chmod(0o755)
@@ -121,8 +86,6 @@ library="$test_tmp/functions.sh"
   printf 'source %q\n' "$test_tmp/omarchy-security-functions"
   awk '/^set -euo pipefail$/ { functions=1 } /^case "\$\{1:-\}" in$/ { exit } functions { print }' "$test_tmp/omarchy-sudo-passwordless"
 } >"$library"
-cp "$ROOT/default/libalpm/hooks/05-omarchy-passwordless-revoke.hook" "$test_tmp/hooks/"
-sed "s|/etc/|$test_tmp/etc/|g" "$ROOT/etc/tmpfiles.d/omarchy-nopasswd-sudo.conf" >"$test_tmp/etc/tmpfiles.d/omarchy-nopasswd-sudo.conf"
 : >"$test_tmp/commands"
 
 # New subshell per case prevents one test's overrides and readonly constants
@@ -134,6 +97,6 @@ assert_status() {
   (( actual == expected )) || fail "expected status $expected, got $actual from $*"
 }
 reset_grant() {
-  rm -f "$test_tmp/etc/sudoers.d/99-omarchy-permanent-nopasswd-1000" "$test_tmp/etc/sudoers.d/99-omarchy-nopasswd-1000" "$test_tmp/run/omarchy-sudo-passwordless-package-removing"
+  rm -f "$test_tmp"/etc/sudoers.d/*
   : >"$test_tmp/commands"
 }
