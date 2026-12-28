@@ -7,10 +7,15 @@ runtime from `$OMARCHY_PATH`) and overlaid by the user's
 at startup and watches them for changes, so the keybind → IPC → visible path
 never shells out to parse anything, and edits to either file take effect
 without restarting the shell. Rendering and behavior live in
-`shell/plugins/menu/Menu.qml`; the pure logic lives in
-`shell/plugins/menu/MenuModel.js`, which is plain JavaScript that Node can
+`shell/plugins/menu/Menu.qml`, which is the top-level entry point
+orchestrating focused subcomponents (`MenuHeader.qml`, `MenuKeyHandler.qml`,
+`MenuScrollList.qml`, `MenuRowDelegate.qml`, `MenuSources.qml`,
+`MenuGuardRunner.qml`, `MenuProviderRunner.qml`, `MenuSelectionRunner.qml`,
+and `MenuKeybindingsStore.qml`); the pure logic lives in
+`shell/plugins/menu/MenuModel.js`, and row/list layout helpers live in
+`shell/plugins/menu/MenuLayout.js`. Both are plain JavaScript that Node can
 also load — the shell tests in `test/shell.d/menu-test.sh` and
-`menu-guards-test.sh` exercise it directly.
+`menu-guards-test.sh` exercise `MenuModel.js` directly.
 
 JSONC here means JSON plus comments and trailing commas, stripped by the
 parser rather than a real JSONC grammar: only whole-line `//` comments are
@@ -68,7 +73,7 @@ Labels can therefore stay short: name what the parent doesn't already say. Theme
 
 ## Alt variants
 
-An action row can name another entry with `alt:` to stand in for it while Alt is held, and with `ctrl:` while Ctrl is held: System > Reboot carries `"alt":"system.firmware"` and `"ctrl":"system.tiny"`, so holding Alt turns it into Reboot to BIOS and holding Ctrl into Reboot into Tiny, and Enter or a click with the modifier runs that instead. Alt wins when both are held. The stand-in is an ordinary entry with its own label, icon, guards, and translation, so it stays searchable and routable (`omarchy menu summon system.firmware`); it is only left out of its submenu's list, where it would duplicate the row it replaces. When its `when:` fails or its `disabled:` succeeds, the row stays as it is, and a reference to a submenu or a missing id is ignored rather than hiding anything. `altVariant` and `altVariantIds` in `MenuModel.js` hold the logic; `Menu.qml` tracks Alt and Ctrl from the key events it already receives, so a modifier held down before the menu opened only counts once another key or a click reports it.
+An action row can name another entry with `alt:` to stand in for it while Alt is held, and with `ctrl:` while Ctrl is held: System > Reboot carries `"alt":"system.firmware"` and `"ctrl":"system.tiny"`, so holding Alt turns it into Reboot to BIOS and holding Ctrl into Reboot into Tiny, and Enter or a click with the modifier runs that instead. Alt wins when both are held. The stand-in is an ordinary entry with its own label, icon, guards, and translation, so it stays searchable and routable (`omarchy menu summon system.firmware`); it is only left out of its submenu's list, where it would duplicate the row it replaces. When its `when:` fails or its `disabled:` succeeds, the row stays as it is, and a reference to a submenu or a missing id is ignored rather than hiding anything. `altVariant` and `altVariantIds` in `MenuModel.js` hold the logic; `MenuKeyHandler.qml` tracks Alt and Ctrl from the key events it already receives, so a modifier held down before the menu opened only counts once another key or a click reports it.
 
 ## Load and merge
 
@@ -141,7 +146,7 @@ can point a submenu at an existing provider but cannot declare a new one:
   routable, so an installed app cannot capture a menu route (htop ships
   `Keywords=system;...`, and SUPER+ESCAPE must still open the system menu).
 - `fonts`, `power-profiles`, `kernels`, `languages`, and `screensavers` are bash one-liners in the `providers` map in
-  `Menu.qml`. The contract is one tab-delimited line per row:
+  `Menu.qml` (executed by `MenuProviderRunner.qml`). The contract is one tab-delimited line per row:
   `label\tvalue\tcurrent`, with an optional fourth field that becomes a search-only
   term for the row (the languages provider passes each language's English name, so
   searching "danish" finds the row labeled "Dansk", without making "danish" a routable command). The row whose value equals `current` gets the ✓
@@ -162,8 +167,8 @@ writing into a map held by a QML `var` property occasionally loses the write,
 which used to duplicate launcher rows. Never mutate `root.items` in place.
 
 Adding a provider means adding an entry to the `providers` map in `Menu.qml`
-(script, icon, `actionFor`, optionally `volatile`) and pointing a submenu at
-it with `provider:`.
+(script, icon, `actionFor`, optionally `volatile`), executed by
+`MenuProviderRunner.qml`, and pointing a submenu at it with `provider:`.
 
 ## Driving the menu from the CLI
 
