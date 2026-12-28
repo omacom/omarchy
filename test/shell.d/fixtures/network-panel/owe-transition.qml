@@ -148,6 +148,8 @@ ShellRoot {
 
   function iwdDisconnectChecks() {
     check(panel.activeApSignal === -1 && panel.kind === "disconnected" && !panel.testApPoll.running, "disconnect after the live link read clears it")
+    // Keep the periodic poll from masking a missing retry when the stale read finishes.
+    panel.testApPoll.interval = 2 * staleTimeout.interval
     staleTimeout.start()
     NetworkMock.wifi.connected = true
   }
