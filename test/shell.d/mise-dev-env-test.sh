@@ -31,3 +31,11 @@ grep -q 'uv' "$mise_log" && fail "Python removal does not remove the independent
 [[ -e $test_home/.local/bin/uv && -e $test_home/.local/bin/uvx && -e $test_home/.cargo/bin/uv ]] ||
   fail "Python removal preserves uv commands"
 pass "Python removal preserves the default uv tool"
+
+# The system update should reach the runtimes installed by Install > Development
+# even when run inside a project with its own version of the same tool.
+: >"$mise_log"
+bash "$ROOT/bin/omarchy-update-mise" >/dev/null
+grep -Fx 'up --global' "$mise_log" >/dev/null ||
+  fail "mise updates target the global tools" "$(cat "$mise_log")"
+pass "mise updates target the global tools"
