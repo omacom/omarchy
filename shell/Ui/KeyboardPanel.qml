@@ -160,6 +160,21 @@ PanelWindow {
 
   onBackingWindowVisibleChanged: beginFocusPrime()
 
+  // Until the surface maps and takes the keyboard, keys still reach the window
+  // beneath. Escape pressed in that gap cancels the open, as it would close
+  // the panel a moment later. Hyprland passes every Escape on (PanelEscape);
+  // only a panel still opening acts on it.
+  readonly property bool keyboardOwned: contentHolder.Window.active
+  property bool opening: false
+  onKeyboardOwnedChanged: if (keyboardOwned) opening = false
+
+  Connections {
+    target: PanelEscape
+    function onPressed() {
+      if (root.open && root.opening && !root.yielding) root.close()
+    }
+  }
+
   // Full-screen layer-shell. The visible card is positioned inside via
   // `cardOrigin`. The `mask` below makes the bar area click-through (so
   // the user can click another bar icon while the panel is open and the
@@ -301,6 +316,7 @@ PanelWindow {
   // animation, which made ownership transfer to a sibling popup race.
   onOpenChanged: {
     heightLive = false
+    opening = open && !keyboardOwned
     if (open) {
       heightSettle.restart()
       if (content) contentRequested = true

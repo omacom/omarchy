@@ -15,3 +15,4 @@ ShellIpc 1.0 ShellIpc.qml
 Translations 1.0 Translations.qml
 WatchedFile 1.0 WatchedFile.qml
 singleton MinimizedWindows 1.0 MinimizedWindows.qml
+singleton PanelEscape 1.0 PanelEscape.qml

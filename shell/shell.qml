@@ -2042,6 +2042,13 @@ ShellRoot {
       onPressed: shell.runShortcut(modelData)
     }
   }
+
+  GlobalShortcut {
+    appid: "omarchy"
+    name: "escape"
+    description: "Cancel a panel that is still opening"
+    onPressed: PanelEscape.pressed()
+  }
   // qmllint enable unresolved-type required
 
   // ------------------------------------------------------------ IPC socket
