@@ -1,0 +1,468 @@
+#!/bin/bash
+
+# omarchy:summary=Share the cellular link as a Wi-Fi hotspot
+# omarchy:group=network
+# omarchy:name=hotspot
+# omarchy:args=[status|start|stop|toggle|qr|forward] [--no-restore] [--ssid <name>] [--band a|bg|6GHz]
+# omarchy:examples=omarchy-network-hotspot start | omarchy-network-hotspot status
+
+# One radio cannot be a station and an access point at the same time on this
+# machine's PHY, so the hotspot owns the Wi-Fi interface while it runs: the
+# station link is torn down on start and brought back on stop. That is the
+# point — the hotspot is meant to share the cellular link through the VPN
+# tunnel, not to rebroadcast the Wi-Fi the machine is sitting on.
+#
+# Everything here is NetworkManager's own AP + shared-IPv4 support: NM runs
+# dnsmasq for DHCP/DNS and installs the masquerade rule. No hostapd, no
+# create_ap.
+
+set -euo pipefail
+
+# Machine-readable nmcli/iw output and state comparisons are in English.
+export LC_ALL=C
+
+# Overridable so the tests can stub the tools they exercise.
+NMCLI=${NMCLI:-nmcli}
+IW=${IW:-iw}
+IP=${IP:-ip}
+QR=${QR:-omarchy-network-qr}
+PROFILE=${HOTSPOT_PROFILE:-omarchy-hotspot}
+STATE_FILE=${HOTSPOT_STATE_FILE:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/network-hotspot.state}
+UFW_CONF=${HOTSPOT_UFW_CONF:-/etc/ufw/ufw.conf}
+UFW_RULES=${HOTSPOT_UFW_RULES:-/etc/ufw/user.rules}
+PASSWORD_HELPER=${HOTSPOT_PASSWORD_HELPER:-omarchy-network-password}
+ACTIVATION_TIMEOUT=${HOTSPOT_ACTIVATION_TIMEOUT:-20}
+RESTORE_TIMEOUT=${HOTSPOT_RESTORE_TIMEOUT:-30}
+
+usage() {
+  cat >&2 <<'USAGE'
+Usage: omarchy-network-hotspot [status|start|stop|toggle|qr|forward] [options]
+
+  status   Print the hotspot state for the shell (key/value lines)
+  start    Activate the hotspot, remembering how to restore Wi-Fi afterwards
+  stop     Deactivate the hotspot and restore the previous Wi-Fi connection
+  toggle   start or stop, whichever applies
+  qr       Print the Wi-Fi QR matrix for the hotspot
+  forward  Allow client traffic through ufw (needs sudo; persistent)
+
+Options:
+  --no-restore        Stop without bringing the previous Wi-Fi link back
+  --ssid <name>       SSID for the hotspot (default: <hostname>-hotspot)
+  --band a|bg|6GHz    Radio band (default: bg)
+USAGE
+  exit 2
+}
+
+wifi_device() {
+  "$NMCLI" -t -f DEVICE,TYPE device status 2>/dev/null |
+    awk -F: '$2 == "wifi" { print $1; exit }'
+}
+
+ap_capable() {
+  [[ $("$NMCLI" -g WIFI-PROPERTIES.AP device show "$1" 2>/dev/null) == yes ]]
+}
+
+profile_uuid() {
+  "$NMCLI" -g connection.uuid connection show "$PROFILE" 2>/dev/null | head -n 1
+}
+
+profile_active() {
+  local u
+  u=$(profile_uuid || true)
+  [[ -n $u ]] || return 1
+  [[ -n $("$NMCLI" -t -f UUID,TYPE connection show --active 2>/dev/null |
+    awk -F: -v u="$u" '$1 == u && $2 == "802-11-wireless" { print 1; exit }') ]]
+}
+
+station_active() {
+  "$NMCLI" -t -f DEVICE,TYPE,STATE device status 2>/dev/null |
+    awk -F: '$2 == "wifi" && $3 ~ /^connected/ { found = 1 } END { exit !found }'
+}
+
+# The station connection the hotspot is about to take down, so stop() can put
+# the same profile back rather than whatever autoconnect happens to pick.
+# Query only UUID and TYPE (neither can contain a colon): a NAME like
+# "Phone: Wi-Fi" even escaped as "Phone\: Wi-Fi" never shifts columns.
+station_connection() {
+  local uuid hotspot_u
+  hotspot_u=$(profile_uuid || true)
+  uuid=$("$NMCLI" -t -f UUID,TYPE connection show --active 2>/dev/null |
+    awk -F: -v h="$hotspot_u" '$2 == "802-11-wireless" && $1 != h && $1 != "" { print $1; exit }')
+  [[ -n $uuid ]] && printf '%s' "$uuid"
+}
+
+state_get() {
+  [[ -f $STATE_FILE ]] || return 0
+  awk -F= -v key="$1" '$1 == key { sub(/^[^=]*=/, ""); print; exit }' "$STATE_FILE"
+}
+
+write_state() {
+  local wifi_radio=$1 station_uuid=$2
+  mkdir -p -- "${STATE_FILE%/*}"
+  umask 077
+  {
+    printf '# Written by omarchy-network-hotspot; removed when the hotspot stops.\n'
+    printf 'wifi_radio=%s\n' "$wifi_radio"
+    printf 'station_uuid=%s\n' "$station_uuid"
+  } >"$STATE_FILE"
+}
+
+# A WPA2 passphrase is 8-63 characters. Alphanumerics only, because the
+# NetworkManager editor feeds the value through its own parser over stdin: the
+# secret never reaches an argv, where /proc would expose it to every user.
+generate_psk() {
+  local psk
+  psk=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom 2>/dev/null | head -c 16 || true)
+  [[ ${#psk} -eq 16 ]] || { echo "Could not generate a hotspot password" >&2; return 1; }
+  printf '%s' "$psk"
+}
+
+set_psk() {
+  local uuid=$1 psk=$2
+  printf 'set 802-11-wireless-security.psk %s\nsave\nquit\n' "$psk" |
+    "$NMCLI" connection edit uuid "$uuid" >/dev/null 2>&1
+}
+
+default_ssid() {
+  local host=${HOSTNAME:-$(uname -n)}
+  host=${host%%.*}
+  [[ -n $host ]] || host=omarchy
+  printf '%s-hotspot' "$host"
+}
+
+validate_ssid() {
+  local ssid=$1
+  [[ -n $ssid ]] || { echo "The hotspot SSID cannot be empty" >&2; return 1; }
+  ((${#ssid} <= 32)) || { echo "The hotspot SSID must be 32 bytes or fewer" >&2; return 1; }
+}
+
+validate_band() {
+  case "$1" in
+    a | bg | 6GHz) return 0 ;;
+    *) echo "Unsupported band: $1 (use a, bg, or 6GHz)" >&2; return 1 ;;
+  esac
+}
+
+# NetworkManager activates the profile before dnsmasq has the lease range up,
+# so "connected" is not the same as "usable". Poll for the AP address, which
+# only appears once the shared connection finished.
+wait_for_address() {
+  local iface=$1 attempts=$((ACTIVATION_TIMEOUT * 4))
+  while ((attempts-- > 0)); do
+    if [[ -n $("$NMCLI" -g IP4.ADDRESS device show "$iface" 2>/dev/null | head -n 1) ]]; then
+      return 0
+    fi
+    sleep 0.25
+  done
+  return 1
+}
+
+wait_for_station() {
+  local attempts=$((RESTORE_TIMEOUT * 4))
+  while ((attempts-- > 0)); do
+    station_active && return 0
+    sleep 0.25
+  done
+  return 1
+}
+
+# What a client needs allowed through ufw: FORWARD for its traffic, plus INPUT
+# for the DHCP and DNS it sends to this machine. ufw's default policies are
+# DROP for all three, and only installing the forward rule leaves a client
+# stuck on a 169.254.x.x self-assigned address with no DNS -- which reads as
+# "connected, no internet".
+#
+# The checks read /etc/ufw/user.rules, which is world-readable, so the panel
+# can report the state without privileges.
+# Matches rules by action, protocol, exact interface/port tokens and source /
+# destination scope — a DROP/REJECT rule or a rule scoped to another address
+# is not an allowance. Rules without -p allow all protocols including udp.
+input_rule_present() {
+  local iface=$1 port=$2 want_proto=${3:-udp} line
+  [[ -r $UFW_RULES ]] || return 1
+  while IFS= read -r line; do
+    [[ $line == -A\ ufw-user-input* ]] || continue
+    if awk -v iface="$iface" -v port="$port" -v want_proto="$want_proto" '
+      {
+        act=""; iif=""; proto=""; dport=""; src=""; dst=""
+        for (i = 1; i <= NF; i++) {
+          if ($i == "-j") act = $(++i)
+          else if ($i == "-i" || $i == "--in-interface") iif = $(++i)
+          else if ($i == "-p" || $i == "--protocol") proto = $(++i)
+          else if ($i == "--dport") dport = $(++i)
+          else if ($i == "-s" || $i == "--source") src = $(++i)
+          else if ($i == "-d" || $i == "--destination") dst = $(++i)
+        }
+        if (act != "ACCEPT" || iif != iface || dport != port) exit 1
+        if (proto != "" && proto != want_proto) exit 1
+        if (src != "" && src != "0.0.0.0/0" && src != "0.0.0.0" && src != "any") exit 1
+        if (dst != "" && dst != "0.0.0.0/0" && dst != "0.0.0.0" && dst != "any") exit 1
+        exit 0
+      }' <<<"$line"; then
+      return 0
+    fi
+  done <"$UFW_RULES"
+  return 1
+}
+
+forward_state() {
+  [[ -r $UFW_CONF && -r $UFW_RULES ]] || { printf 'off'; return 0; }
+  grep -Eq '^[[:space:]]*ENABLED=yes' "$UFW_CONF" || { printf 'off'; return 0; }
+  local iface=$1 line
+  while IFS= read -r line; do
+    [[ $line == -A\ ufw-user-forward* ]] || continue
+    if awk -v iface="$iface" '
+      {
+        act=""; iif=""; proto=""; src=""; dst=""
+        for (i = 1; i <= NF; i++) {
+          if ($i == "-j") act = $(++i)
+          else if ($i == "-i" || $i == "--in-interface") iif = $(++i)
+          else if ($i == "-p" || $i == "--protocol") proto = $(++i)
+          else if ($i == "-s" || $i == "--source") src = $(++i)
+          else if ($i == "-d" || $i == "--destination") dst = $(++i)
+        }
+        if (act != "ACCEPT" || iif != iface) exit 1
+        if (proto != "" && proto != "all" && proto != "any") exit 1
+        if (src != "" && src != "0.0.0.0/0" && src != "0.0.0.0" && src != "any") exit 1
+        if (dst != "" && dst != "0.0.0.0/0" && dst != "0.0.0.0" && dst != "any") exit 1
+        exit 0
+      }' <<<"$line"; then
+      printf 'yes'
+      return 0
+    fi
+  done <"$UFW_RULES"
+  printf 'no'
+}
+
+print_status() {
+  local iface ip ssid clients ap=no active=no
+  iface=$(wifi_device)
+  [[ -n $iface ]] && ap_capable "$iface" && ap=yes
+  profile_active && active=yes
+
+  # Plain key/value lines, the same shape omarchy-network-status emits, so the
+  # panel's existing parseKeyValue covers this too.
+  local uplink
+  uplink=$("$IP" route show default 2>/dev/null | awk '/^default/ { print $5; exit }')
+  [[ -n $uplink && $uplink != "$iface" ]] || uplink=""
+
+  printf 'state\t%s\n' "$active"
+  printf 'iface\t%s\n' "${iface:-}"
+  printf 'ap\t%s\n' "$ap"
+  printf 'forward\t%s\n' "$(forward_state "${iface:-}")"
+  printf 'uplink\t%s\n' "${uplink:-}"
+  # A client needs three separate ufw openings; report them apart so the panel
+  # names the one that is actually missing instead of a vague "no internet".
+  if [[ -n $iface ]] && input_rule_present "$iface" 67 udp; then printf 'dhcp\tyes\n'; else printf 'dhcp\tno\n'; fi
+  if [[ -n $iface ]] && input_rule_present "$iface" 53 udp && input_rule_present "$iface" 53 tcp; then printf 'dns\tyes\n'; else printf 'dns\tno\n'; fi
+
+  [[ $active == yes ]] || return 0
+
+  ip=$("$NMCLI" -g IP4.ADDRESS device show "$iface" 2>/dev/null | head -n 1)
+  ssid=$("$NMCLI" -g 802-11-wireless.ssid connection show "$PROFILE" 2>/dev/null | head -n 1)
+  # Counted from the driver rather than dnsmasq's lease file: a lease outlives
+  # the client, and the AP station table is what the radio is actually serving.
+  clients=$("$IW" dev "$iface" station dump 2>/dev/null | grep -c '^Station' || true)
+  printf 'address\t%s\n' "${ip%%/*}"
+  printf 'ssid\t%s\n' "$ssid"
+  printf 'clients\t%s\n' "${clients:-0}"
+}
+
+ensure_profile() {
+  local iface=$1 ssid=$2 band=$3 uuid key_mgmt
+  uuid=$(profile_uuid)
+  if [[ -z $uuid ]]; then
+    "$NMCLI" connection add type wifi ifname "$iface" con-name "$PROFILE" \
+      wifi.mode ap wifi.ssid "$ssid" wifi.band "$band" \
+      wifi-sec.key-mgmt wpa-psk \
+      ipv4.method shared ipv6.method ignore autoconnect no >/dev/null || return 1
+    uuid=$(profile_uuid)
+    [[ -n $uuid ]] || { echo "Could not create the hotspot profile" >&2; return 1; }
+  else
+    "$NMCLI" connection modify uuid "$uuid" \
+      wifi.ssid "$ssid" wifi.band "$band" \
+      ipv4.method shared ipv6.method ignore autoconnect no >/dev/null || return 1
+  fi
+
+  # key-mgmt is set at creation, so its value says nothing about whether a
+  # secret was ever stored: a profile added without --ask has key-mgmt=wpa-psk
+  # and no PSK, and activation then fails with "Secrets were required".
+  key_mgmt=$("$NMCLI" -g 802-11-wireless-security.key-mgmt connection show uuid "$uuid" 2>/dev/null | head -n 1)
+  [[ $key_mgmt == wpa-psk ]] || "$NMCLI" connection modify uuid "$uuid" \
+    wifi-sec.key-mgmt wpa-psk >/dev/null || return 1
+  if [[ -z $("$NMCLI" --show-secrets -g 802-11-wireless-security.psk connection show uuid "$uuid" 2>/dev/null) ]]; then
+    set_psk "$uuid" "$(generate_psk)" || return 1
+  fi
+}
+
+start_hotspot() {
+  local ssid=$1 band=$2 iface station radio uuid
+  # Arguments are checked before anything touches the radio: a typo must not
+  # tear the station down.
+  validate_ssid "$ssid" || return 1
+  validate_band "$band" || return 1
+  iface=$(wifi_device)
+  [[ -n $iface ]] || { echo "No Wi-Fi device to run the hotspot on" >&2; return 1; }
+  ap_capable "$iface" || { echo "$iface does not support access-point mode" >&2; return 1; }
+
+  if profile_active; then
+    print_status
+    return 0
+  fi
+
+  # Recorded before activation, which is what tears the station down.
+  station=$(station_connection || true)
+  radio=$("$NMCLI" -t -f WIFI radio 2>/dev/null || true)
+  write_state "${radio:-unknown}" "${station:-}"
+
+  if [[ $radio != enabled ]]; then
+    "$NMCLI" radio wifi on >/dev/null 2>&1 || true
+  fi
+
+  if ! ensure_profile "$iface" "$ssid" "$band"; then
+    rm -f -- "$STATE_FILE"
+    return 1
+  fi
+
+  uuid=$(profile_uuid)
+  if ! "$NMCLI" connection up uuid "$uuid" >/dev/null; then
+    rm -f -- "$STATE_FILE"
+    echo "NetworkManager refused to activate the hotspot" >&2
+    return 1
+  fi
+  if ! wait_for_address "$iface"; then
+    rm -f -- "$STATE_FILE"
+    echo "The hotspot started but never received its address" >&2
+    return 1
+  fi
+
+  print_status
+}
+
+stop_hotspot() {
+  local restore=$1 iface station radio
+  iface=$(wifi_device)
+  station=$(state_get station_uuid || true)
+  radio=$(state_get wifi_radio || true)
+
+  if profile_active; then
+    "$NMCLI" connection down "$PROFILE" >/dev/null 2>&1 || {
+      echo "Could not deactivate the hotspot" >&2
+      return 1
+    }
+  fi
+
+  rm -f -- "$STATE_FILE"
+  [[ $restore == yes ]] || { print_status; return 0; }
+
+  # Put the radio back the way it was before the hotspot started it: starting
+  # turns Wi-Fi on, so a deliberately disabled radio must go back to disabled.
+  if [[ $radio == disabled ]]; then
+    "$NMCLI" radio wifi off >/dev/null 2>&1 || true
+    print_status
+    return 0
+  fi
+  [[ $radio == enabled || $radio == unknown || $radio == "" ]] || { print_status; return 0; }
+  "$NMCLI" radio wifi on >/dev/null 2>&1 || true
+
+  if [[ -n $station ]]; then
+    # A pinned activation blocks until NetworkManager settles, so a wrong
+    # saved secret fails here rather than leaving the caller to poll. The
+    # failure is reported but does not fail the stop: the hotspot is down,
+    # which is what was asked for.
+    timeout "$RESTORE_TIMEOUT" "$NMCLI" --wait "$RESTORE_TIMEOUT" connection up uuid "$station" >/dev/null 2>&1 ||
+      echo "The hotspot stopped, but '$station' did not reconnect" >&2
+  else
+    wait_for_station || true
+  fi
+
+  print_status
+}
+
+# ufw's FORWARD policy is DROP, so a shared connection hands out leases and
+# then drops every client packet. Runs once, as root, and the rule persists.
+# The AP interface is fixed per machine when a single radio is used, so the
+# rule names the interface rather than a subnet.
+enable_forward() {
+  local iface
+  iface=$(wifi_device)
+  [[ -n $iface ]] || { echo "No Wi-Fi device to allow forwarding on" >&2; return 1; }
+  [[ $(id -u) -eq 0 ]] || { echo "Run this through sudo: sudo omarchy-network-hotspot forward" >&2; return 2; }
+
+  # FORWARD for the client traffic itself.
+  if [[ $(forward_state "$iface") != yes ]]; then
+    ufw route allow in on "$iface" || return 1
+  fi
+
+  # INPUT for DHCP. The DISCOVER that starts every lease arrives with source
+  # 0.0.0.0, so the rule cannot be scoped to the AP subnet -- it would never
+  # match and the client would sit on a self-assigned address forever. Port 67
+  # bound to this interface is the narrowest honest expression of it.
+  input_rule_present "$iface" 67 ||
+    ufw allow in on "$iface" proto udp to any port 67 comment 'omarchy hotspot dhcp' || return 1
+
+  # INPUT for DNS over UDP and TCP. Truncated UDP replies fall back to TCP, so
+  # opening only UDP breaks large lookups even while the panel says DNS is open.
+  # Bound to the AP interface, which already scopes both to hotspot clients.
+  input_rule_present "$iface" 53 udp ||
+    ufw allow in on "$iface" proto udp to any port 53 comment 'omarchy hotspot dns' || return 1
+  input_rule_present "$iface" 53 tcp ||
+    ufw allow in on "$iface" proto tcp to any port 53 comment 'omarchy hotspot dns tcp' || return 1
+
+  printf 'forward\t%s\n' "$(forward_state "$iface")"
+}
+
+command=${1:-status}
+[[ $# -gt 0 ]] && shift
+
+restore=yes
+ssid=""
+ssid_set=no
+band=""
+while (($# > 0)); do
+  case "$1" in
+    --no-restore) restore=no ;;
+    --ssid)
+      shift
+      ssid=${1:-}
+      ssid_set=yes
+      ;;
+    --ssid=*)
+      ssid=${1#--ssid=}
+      ssid_set=yes
+      ;;
+    --band)
+      shift
+      band=${1:-}
+      ;;
+    --band=*) band=${1#--band=} ;;
+    -h | --help) usage ;;
+    *) echo "Unknown argument: $1" >&2; usage ;;
+  esac
+  shift
+done
+
+# An explicit --ssid is validated as given; only an absent flag falls back to
+# the hostname default, so "--ssid ''" is a mistake worth reporting rather than
+# a silent rename.
+[[ $ssid_set == yes ]] || ssid=$(default_ssid)
+[[ -n $band ]] || band=bg
+
+case "$command" in
+  status) print_status ;;
+  start) start_hotspot "$ssid" "$band" ;;
+  stop) stop_hotspot "$restore" ;;
+  toggle)
+    if profile_active; then stop_hotspot "$restore"; else start_hotspot "$ssid" "$band"; fi
+    ;;
+  forward) enable_forward ;;
+  qr)
+    # Self-detection would pick up whatever the station is joined to; the
+    # hotspot QR must describe the hotspot or nothing.
+    profile_active || { echo "The hotspot is not running" >&2; exit 1; }
+    iface=$(wifi_device)
+    [[ -n $iface ]] || { echo "No Wi-Fi device to share" >&2; exit 1; }
+    exec "$QR" --meta "$iface"
+    ;;
+  *) usage ;;
+esac

@@ -51,12 +51,27 @@ source = source.replace('  id: root', `  id: root
   property alias testPoll: connectivityPoll
   property alias testLimitedSettle: limitedSettle
   property alias testApPoll: activeApSignalPoll
-  property alias testBarButton: button`)
+  property alias testBarButton: button
+  property alias testOpenProbeTimer: openPanelProbe
+  property alias testIpc: networkIpc
+  property alias testMmMonitor: mmMonitor
+  property alias testNmMonitor: nmMonitor
+  property alias testWwanProbe: wwanProc`)
 fs.writeFileSync(`${stage}/network/Panel.qml`, source)
 JS
   printf '#!/bin/bash\nexit 0\n' >"$stage/bin/noop"
   chmod +x "$stage/bin/noop"
   stub_login_shell "$stage/bin"
+  # The cellular probe shells out to mmcli/nmcli; a host modem would leak
+  # GSM profiles into the fixture and flip the panel's kind to wwan. Plain
+  # files, not symlinks to noop, so fixtures that overwrite nmcli stay safe.
+  printf '#!/bin/bash\nexit 0\n' >"$stage/bin/mmcli"
+  printf '#!/bin/bash\ncase "$*" in *monitor*) exec sleep 30 ;; esac\nexit 0\n' >"$stage/bin/nmcli"
+  chmod +x "$stage/bin/mmcli" "$stage/bin/nmcli"
+  # The hotspot script ships beside the panel, which the stage does not copy.
+  mkdir -p "$stage/network/bin"
+  printf '#!/bin/bash\nexit 0\n' >"$stage/network/bin/omarchy-network-hotspot"
+  chmod +x "$stage/network/bin/omarchy-network-hotspot"
   for command in omarchy-dns omarchy-network-band; do
     ln -s noop "$stage/bin/$command"
   done
@@ -76,6 +91,8 @@ run_panel() {
   output=$(HOME="$stage/home" OMARCHY_PATH="$ROOT" PATH="$stage/bin:$PATH" \
     NETWORK_TEST_BROWSER_LOG="$stage/browser.log" NETWORK_TEST_NMCLI_LOG="$stage/nmcli.log" \
     NETWORK_TEST_WIFI_LOG="$stage/wifi.log" \
+    NETWORK_TEST_PKEXEC_LOG="$stage/pkexec.log" NETWORK_TEST_HS_LOG="$stage/hotspot.log" \
+    NETWORK_TEST_HS_STATE="$stage/hotspot-status.txt" NETWORK_TEST_NO_MODEM="$stage/no-modem" \
     timeout 30 quickshell -p "$stage" --no-color 2>&1) || fail "$1 fixture exits cleanly" "$output"
   [[ $output == *"RESULT pass"* ]] || fail "$1 runtime assertions pass" "$output"
   if rg -q 'RESULT fail|ReferenceError|TypeError|Error:|Unable to assign|Binding loop' <<<"$output"; then
@@ -100,6 +117,10 @@ stage_panel owe-transition
 # host's NetworkManager.
 cat >"$stage/bin/nmcli" <<'SH'
 #!/bin/bash
+case "$*" in
+  *"IN-USE,SIGNAL"*) ;;
+  *) exit 0 ;;
+esac
 printf '%s\n' "$*" >> "$NETWORK_TEST_NMCLI_LOG"
 count=$(wc -l < "$NETWORK_TEST_NMCLI_LOG")
 case $count in
@@ -126,3 +147,79 @@ grep -qx "connect --interface test-wifi -- Cafe" "$stage/wifi.log" ||
 grep -q "Home" "$stage/wifi.log" &&
   fail "network panel does not spawn omarchy-network-wifi for an already-connected SSID" "$(cat "$stage/wifi.log")"
 pass "network rows follow connects, drops, saves and forgets made outside the panel, with the cursor on its network"
+
+stage_panel wwan-hotspot
+# Keep event-stream monitors asleep unless emitting, and log action argv.
+# Probe queries serve the two-modem fixture until the fixture touches
+# NETWORK_TEST_NO_MODEM, so refresh() probes never race fixture state.
+cat >"$stage/bin/nmcli" <<'SH'
+#!/bin/bash
+case "$*" in
+  *monitor*) exec sleep 30 ;;
+esac
+case "$*" in
+  "radio "*|"device disconnect "*|"connection up "*) printf '%s\n' "$*" >> "$NETWORK_TEST_NMCLI_LOG" ;;
+esac
+if [[ -f ${NETWORK_TEST_NO_MODEM:-} ]]; then exit 0; fi
+case "$*" in
+  "-t -f wwan radio") printf 'enabled\n' ;;
+  "-t -f DEVICE,TYPE device") printf 'cdc-wdm0:gsm\ncdc-wdm1:gsm\n' ;;
+  "-g GENERAL.IP-IFACE device show cdc-wdm0") printf 'wwan0\n' ;;
+  "-g GENERAL.IP-IFACE device show cdc-wdm1") printf 'wwan1\n' ;;
+  "-t -f UUID,ACTIVE,TYPE,DEVICE,NAME connection show")
+    printf 'uuid-b:yes:gsm:cdc-wdm1:Second SIM\nuuid-a:no:gsm:cdc-wdm0:First SIM\n' ;;
+esac
+exit 0
+SH
+chmod +x "$stage/bin/nmcli"
+cat >"$stage/bin/mmcli" <<'SH'
+#!/bin/bash
+if [[ -f ${NETWORK_TEST_NO_MODEM:-} ]]; then exit 0; fi
+if [[ "${1:-}" == "-L" ]]; then
+  printf '    /org/freedesktop/ModemManager1/Modem/0 [Q] A\n'
+  printf '    /org/freedesktop/ModemManager1/Modem/1 [Q] B\n'
+  exit 0
+fi
+if [[ "${1:-}" == "-J" && "${2:-}" == "-m" ]]; then
+  case "$3" in
+    0) printf '{"modem":{"generic":{"primary-port":"cdc-wdm0","ports":["cdc-wdm0 (qmi)","wwan0 (net)"],"state":"connected","signal-quality":{"value":61},"access-technologies":["lte"]},"3gpp":{"operator-name":"OpA"}}}\n' ;;
+    1) printf '{"modem":{"generic":{"primary-port":"cdc-wdm1","ports":["cdc-wdm1 (qmi)","wwan1 (net)"],"state":"connected","signal-quality":{"value":88},"access-technologies":["nr5g"]},"3gpp":{"operator-name":"OpB"}}}\n' ;;
+  esac
+fi
+exit 0
+SH
+chmod +x "$stage/bin/mmcli"
+cat >"$stage/bin/gdbus" <<'SH'
+#!/bin/bash
+exec sleep 30
+SH
+chmod +x "$stage/bin/gdbus"
+cat >"$stage/bin/pkexec" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >> "$NETWORK_TEST_PKEXEC_LOG"
+exit 0
+SH
+chmod +x "$stage/bin/pkexec"
+cat >"$stage/network/bin/omarchy-network-hotspot" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >> "$NETWORK_TEST_HS_LOG"
+if [[ "${1:-}" == status ]]; then
+  if [[ -f ${NETWORK_TEST_HS_STATE:-} ]]; then cat "$NETWORK_TEST_HS_STATE"; fi
+  exit 0
+fi
+exit 0
+SH
+chmod +x "$stage/network/bin/omarchy-network-hotspot"
+printf 'state\tno\niface\twlan0\nap\tyes\nforward\tyes\ndhcp\tyes\ndns\tyes\nuplink\twwan1\nssid\tHost-AP\n' >"$stage/hotspot-status.txt"
+run_panel "network cellular and hotspot"
+grep -qx "device disconnect cdc-wdm1" "$stage/nmcli.log" ||
+  fail "disconnecting an active profile targets its own modem's device, not the first modem" "$(cat "$stage/nmcli.log")"
+grep -q "^device disconnect cdc-wdm0$" "$stage/nmcli.log" &&
+  fail "disconnecting profile on second modem never disconnects first modem" "$(cat "$stage/nmcli.log")"
+grep -qx "radio wwan off" "$stage/nmcli.log" ||
+  fail "the toggleWwan IPC handler toggles the WWAN radio through nmcli" "$(cat "$stage/nmcli.log")"
+grep -qx "start" "$stage/hotspot.log" ||
+  fail "Enter on the hotspot switch while off runs hotspot start, not QR" "$(cat "$stage/hotspot.log")"
+grep -q "omarchy-network-hotspot forward" "$stage/pkexec.log" ||
+  fail "forward keyboard slot runs pkexec on the hotspot forward helper" "$(cat "$stage/pkexec.log" 2>/dev/null || true)"
+pass "cellular and hotspot runtime behavior (no idle probe timers, modem-matched actions, keyboard slots and navigation) works in QML"
