@@ -146,7 +146,7 @@ set_band() {
     desired=""
   else
     read_link "$device"
-    if [[ " $(available_bands "$device" "$ssid" "$(band_for_freq "$freq" || true)") " != *" $target "* ]]; then
+    if [[ -z $ssid || " $(available_bands "$device" "$ssid" "$(band_for_freq "$freq" || true)") " != *" $target "* ]]; then
       echo "Error: ${target}GHz is not available on this network." >&2
       exit 1
     fi

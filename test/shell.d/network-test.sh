@@ -264,6 +264,29 @@ JS
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 mkdir -p "$tmpdir/bin"
+
+cat >"$tmpdir/bin/nmcli" <<'SH'
+#!/bin/bash
+case "$4" in
+  DEVICE,TYPE,STATE) echo "wlan0:wifi:connected" ;;
+  GENERAL.CONNECTION) echo "Home" ;;
+  FREQ,SSID) printf '2412 MHz:\n5240 MHz:Home\n' ;;
+esac
+SH
+cat >"$tmpdir/bin/iw" <<'SH'
+#!/bin/bash
+printf '%s' "${IW_LINK:-}"
+exit 255
+SH
+printf '#!/bin/bash\necho "b false"\n' >"$tmpdir/bin/busctl"
+chmod +x "$tmpdir/bin/"*
+out=$(PATH="$tmpdir/bin:$PATH" IW_LINK=$'SSID: Home\nfreq: 5240.0' "$ROOT/bin/omarchy-network-band")
+[[ $out == $'band\t5\navailable\t5\nselected\tauto' ]] || fail "Wi-Fi band survives a late iw failure" "$out"
+if PATH="$tmpdir/bin:$PATH" IW_LINK="" "$ROOT/bin/omarchy-network-band" 2.4 2>/dev/null; then
+  fail "Wi-Fi band must not pin to an unrelated hidden network when iw returns no SSID"
+fi
+pass "Wi-Fi band keeps partial iw output and refuses a pin without an SSID"
+
 printf '#!/bin/bash\nexit 0\n' >"$tmpdir/bin/nmcli"
 cat >"$tmpdir/bin/rfkill" <<'SH'
 #!/bin/bash
