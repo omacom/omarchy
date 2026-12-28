@@ -218,14 +218,18 @@ pass "a theme is set by the name omarchy-theme-list shows"
 # Surplus arguments must be rejected before touching theme state.
 before_theme=$(<"$state/theme.name")
 before_generation=$(<"$state/theme.generation")
-status=0
-set_theme "Tokyo Night" extra >"$test_tmp/stdout" || status=$?
-(( status == 1 )) || fail "omarchy-theme-set rejects surplus arguments with exit 1" "status $status: $(cat "$test_tmp/stderr")"
-[[ ! -s $test_tmp/stdout ]] || fail "omarchy-theme-set writes nothing to stdout on surplus arguments" "$(cat "$test_tmp/stdout")"
-[[ $(<"$test_tmp/stderr") == "Usage: omarchy-theme-set <theme-name>" ]] || fail "omarchy-theme-set prints usage on stderr for surplus arguments" "$(cat "$test_tmp/stderr")"
-[[ $(<"$state/theme.name") == "$before_theme" ]] || fail "omarchy-theme-set leaves theme.name unchanged on surplus arguments" "$(<"$state/theme.name")"
-[[ $(<"$state/theme.generation") == "$before_generation" ]] || fail "omarchy-theme-set leaves theme.generation unchanged on surplus arguments" "$(<"$state/theme.generation")"
 
+assert_set_usage_error() {
+  local status=0
+  set_theme "$@" >"$test_tmp/stdout" || status=$?
+  (( status == 1 )) || fail "omarchy-theme-set $* exits 1" "status $status: $(cat "$test_tmp/stderr")"
+  [[ ! -s $test_tmp/stdout && $(<"$test_tmp/stderr") == "Usage: omarchy-theme-set <theme-name>" ]] ||
+    fail "omarchy-theme-set $* prints usage only to stderr" "out=$(cat "$test_tmp/stdout") err=$(cat "$test_tmp/stderr")"
+  [[ $(<"$state/theme.name") == "$before_theme" ]] || fail "omarchy-theme-set $* leaves theme.name unchanged" "$(<"$state/theme.name")"
+  [[ $(<"$state/theme.generation") == "$before_generation" ]] || fail "omarchy-theme-set $* leaves theme.generation unchanged" "$(<"$state/theme.generation")"
+}
+
+assert_set_usage_error "Tokyo Night" extra
 pass "omarchy-theme-set rejects surplus arguments without changing theme state"
 
 # Help prints usage to stdout and exits 0; flags and bare -- are rejected before touching theme state.
@@ -239,23 +243,11 @@ for flag in -h --help; do
     fail "omarchy-theme-set $flag leaves theme state unchanged"
 done
 
-for bad_arg in --bogusflag -x -- -; do
-  status=0
-  set_theme "$bad_arg" >"$test_tmp/stdout" || status=$?
-  (( status == 1 )) || fail "omarchy-theme-set $bad_arg exits 1" "status $status: $(cat "$test_tmp/stderr")"
-  [[ ! -s $test_tmp/stdout && $(<"$test_tmp/stderr") == "Usage: omarchy-theme-set <theme-name>" ]] ||
-    fail "omarchy-theme-set $bad_arg prints usage only to stderr" "out=$(cat "$test_tmp/stdout") err=$(cat "$test_tmp/stderr")"
-  [[ $(<"$state/theme.name") == "$before_theme" && $(<"$state/theme.generation") == "$before_generation" ]] ||
-    fail "omarchy-theme-set $bad_arg leaves theme state unchanged"
-done
-
-status=0
-set_theme --help extra >"$test_tmp/stdout" || status=$?
-(( status == 1 )) || fail "omarchy-theme-set --help extra exits 1" "status $status: $(cat "$test_tmp/stderr")"
-[[ ! -s $test_tmp/stdout && $(<"$test_tmp/stderr") == "Usage: omarchy-theme-set <theme-name>" ]] ||
-  fail "omarchy-theme-set --help extra prints usage only to stderr" "out=$(cat "$test_tmp/stdout") err=$(cat "$test_tmp/stderr")"
-[[ $(<"$state/theme.name") == "$before_theme" && $(<"$state/theme.generation") == "$before_generation" ]] ||
-  fail "omarchy-theme-set --help extra leaves theme state unchanged"
+assert_set_usage_error --bogusflag
+assert_set_usage_error -x
+assert_set_usage_error --
+assert_set_usage_error -
+assert_set_usage_error --help extra
 
 pass "omarchy-theme-set handles help and rejects flags without changing theme state"
 
