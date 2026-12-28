@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/idle-core.sh"
 
 run_node_test <<'JS'
 const idle = requireFromRoot('shell/plugins/services/idle/IdleModel.js')
@@ -60,11 +61,11 @@ pass "Stay Awake handles help and rejects invalid arguments without changing sta
 if ! command -v dbus-run-session >/dev/null; then
   skip "screensaver helper honors inhibits on a private bus"
 else
-  if ! output=$(timeout 20 dbus-run-session -- /usr/bin/python3 - "$ROOT/shell/plugins/services/idle/screensaver.py" 2>&1 <<'PY'
+  if ! output=$(timeout 20 dbus-run-session -- /usr/bin/python3 - 2>&1 <<'PY'
 import json, select, subprocess, sys, time
 from gi.repository import Gio, GLib
 
-helper = subprocess.Popen(["/usr/bin/python3", sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+helper = subprocess.Popen(["omarchy-idle-core"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
 def apps():
   if not select.select([helper.stdout], [], [], 5)[0]:
@@ -128,7 +129,7 @@ helper.stdin.close()
 assert helper.wait(5) == 0, "helper exits cleanly when stdin closes"
 
 # Broken stdout pipe fails Inhibit and exits instead of holding the name stale.
-broken = subprocess.Popen(["/usr/bin/python3", sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+broken = subprocess.Popen(["omarchy-idle-core"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 assert select.select([broken.stdout], [], [], 5)[0]
 assert json.loads(broken.stdout.readline()) == {"inhibitors": []}
 watcher = client()
@@ -153,6 +154,6 @@ PY
 fi
 
 no_bus_status=0
-env -u DBUS_SESSION_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS="" /usr/bin/python3 "$ROOT/shell/plugins/services/idle/screensaver.py" </dev/null >/dev/null 2>&1 || no_bus_status=$?
+env -u DBUS_SESSION_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS="" omarchy-idle-core </dev/null >/dev/null 2>&1 || no_bus_status=$?
 (( no_bus_status == 78 )) || fail "screensaver helper exits 78 without a session bus" "got $no_bus_status"
 pass "screensaver helper exits 78 without a session bus"
