@@ -15,11 +15,12 @@ from .client import VoiceAPIClient
 class VoiceTurnPreview:
   """Keep speculative model output private until the committed request matches."""
 
-  def __init__(self, brain, endpoint, prepare_pcm, rate, history, voice, speed, accept_text):
+  def __init__(self, brain, endpoint, prepare_pcm, rate, history, voice, speed, accept_text, language=""):
     self._brain = brain
     self._client = VoiceAPIClient(endpoint)
     self._voice = voice
     self._speed = speed
+    self._language = language
     self._cancelled = threading.Event()
     self._lines: queue.Queue[bytes | None] = queue.Queue(maxsize=64)
     self._request = None
@@ -101,7 +102,8 @@ class VoiceTurnPreview:
       text = self._client.transcribe(pcm, sample_rate=rate)
       if not text or self._cancelled.is_set() or not accept_text(text):
         return
-      self._request = brain._reply_request(text, history)
+      self._request = brain._reply_request(text, history, language=self._language)
+      computer_turn = self._request[-1]
       req = brain._stream_request(*self._request)
       url = urllib.parse.urlsplit(req.full_url)
       conn = http.client.HTTPConnection(url.hostname, url.port, timeout=1)
@@ -118,18 +120,18 @@ class VoiceTurnPreview:
         for line in response:
           if self._cancelled.is_set():
             return
-          if not self._response_ok or self._clause is None:
+          if not self._response_ok or (not computer_turn and self._clause is None):
             for delta in iter_sse_chunks(iter((line,))):
               content = delta.get("content")
               if not self._response_ok and (content or delta.get("tool_calls") or delta.get("reasoning")
                                             or delta.get("reasoning_content")):
                 self._response_ok = True
                 self._response_ready.set()
-              if self._clause is None and isinstance(content, str):
+              if not computer_turn and self._clause is None and isinstance(content, str):
                 for clause in chunker.feed(content):
                   self._render(clause)
           self._put(line)
-      if self._clause is None:
+      if not computer_turn and self._clause is None:
         for clause in chunker.flush():
           self._render(clause)
     except Exception as error:
@@ -148,7 +150,8 @@ class VoiceTurnPreview:
 
     def synthesize():
       try:
-        self._audio = self._client.synthesize(clause, voice=self._voice, speed=self._speed)
+        kwargs = {"language": self._language} if self._language else {}
+        self._audio = self._client.synthesize(clause, voice=self._voice, speed=self._speed, **kwargs)
       except Exception:
         pass
       finally:
@@ -157,8 +160,9 @@ class VoiceTurnPreview:
     self._tts_thread = threading.Thread(target=synthesize, daemon=True)
     self._tts_thread.start()
 
-  def speech(self, text, voice, speed, cancelled):
-    if self._cancelled.is_set() or not self._taken or (text, voice, speed) != (self._clause, self._voice, self._speed):
+  def speech(self, text, voice, speed, cancelled, language=""):
+    if (self._cancelled.is_set() or not self._taken
+        or (text, voice, speed, language) != (self._clause, self._voice, self._speed, self._language)):
       return None
     # The verified clause is already rendering on the same server. Wait for
     # that request's ordinary TTS deadline so we do not render it twice.
@@ -178,8 +182,9 @@ class PreviewSpeechClient:
     self._preview = preview
     self._cancelled = cancelled
 
-  def synthesize(self, text, voice, speed):
-    prepared = self._preview.speech(text, voice, speed, self._cancelled)
+  def synthesize(self, text, voice, speed, language=""):
+    prepared = self._preview.speech(text, voice, speed, self._cancelled, language=language)
     if prepared is not None:
       return prepared
-    return self._client.synthesize(text, voice=voice, speed=speed)
+    kwargs = {"language": language} if language else {}
+    return self._client.synthesize(text, voice=voice, speed=speed, **kwargs)
