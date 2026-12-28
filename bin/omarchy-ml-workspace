@@ -73,7 +73,17 @@ def grouped(rows, active_wid=None):
   return chosen, groups[chosen]
 
 def record(prefer=None):
-  wid, apps = grouped(clients(), prefer if prefer is not None else active_workspace_id())
+  if prefer == int(TRAIN_WORKSPACE):
+    apps = []
+    for client in clients():
+      if not on_training_workspace(client):
+        continue
+      name = client.get("class") or client.get("initialClass") or ""
+      if name:
+        apps.append(name)
+    wid = int(TRAIN_WORKSPACE)
+  else:
+    wid, apps = grouped(clients(), prefer if prefer is not None else active_workspace_id())
   if not apps:
     return
   row = {"workspace": wid, "apps": apps}

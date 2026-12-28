@@ -75,14 +75,14 @@ data_dirs=(
 if [[ $(id -u) -eq 0 ]]; then
   mkdir -p "${data_dirs[@]}"
   if [[ $target_user != "$USER" ]]; then
-    chown "$target_user" "$root/huggingface" "$root/huggingface/hub" \
+    chown -h "$target_user" "$root/huggingface" "$root/huggingface/hub" \
       "$root/torch" "$root/pip" "$root/uv" "$root/models" "$root/models/ollama"
   fi
 elif mkdir -p "${data_dirs[@]}" 2>/dev/null; then
   :
 elif sudo -n true 2>/dev/null; then
   sudo mkdir -p "${data_dirs[@]}"
-  sudo chown "$target_user" "$root/huggingface" "$root/huggingface/hub" \
+  sudo chown -h "$target_user" "$root/huggingface" "$root/huggingface/hub" \
     "$root/torch" "$root/pip" "$root/uv" "$root/models" "$root/models/ollama"
 else
   echo "Cannot write $root. Mount it for $target_user, or run this with sudo." >&2
@@ -114,10 +114,12 @@ system_dropin() {
   cat <<'EOF'
 [Unit]
 RequiresMountsFor=/data
+ConditionPathIsMountPoint=/data
 [Service]
 Environment=OLLAMA_MODELS=/data/models/ollama
 ExecStartPre=+/usr/bin/test ! -L /data/models
 ExecStartPre=+/usr/bin/test ! -L /data/models/ollama
+ExecStartPre=+/usr/bin/findmnt -n /data
 ExecStartPre=+/usr/bin/install -d -o ollama -g ollama -m 0755 /data/models/ollama
 BindPaths=/data/models/ollama
 EOF
