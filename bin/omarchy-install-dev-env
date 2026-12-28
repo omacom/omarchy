@@ -5,8 +5,10 @@
 # omarchy:args=<ruby|node|bun|deno|go|laravel|symfony|php|python|elixir|phoenix|rust|java|zig|ocaml|dotnet|clojure|scala>
 # omarchy:examples=omarchy install dev-env ruby | omarchy install dev-env node
 
-if [[ -z $1 ]]; then
-  echo "Usage: omarchy-install-dev-env <ruby|node|bun|deno|go|laravel|symfony|php|python|elixir|phoenix|rust|java|zig|ocaml|dotnet|clojure|scala>" >&2
+usage="Usage: omarchy-install-dev-env <ruby|node|bun|deno|go|laravel|symfony|php|python|elixir|phoenix|rust|java|zig|ocaml|dotnet|clojure|scala>"
+
+if (( $# != 1 )); then
+  echo "$usage" >&2
   exit 1
 fi
 
@@ -23,6 +25,10 @@ install_node() {
 }
 
 case "$1" in
+-h | --help)
+  echo "$usage"
+  exit 0
+  ;;
 ruby)
   echo -e "Installing Ruby on Rails...\n"
   omarchy-pkg-add-curated libyaml
@@ -126,5 +132,9 @@ scala)
   mise use --global java@latest
   mise use --global scala@latest
   mise use --global scala-cli@latest
+  ;;
+*)
+  echo "$usage" >&2
+  exit 1
   ;;
 esac

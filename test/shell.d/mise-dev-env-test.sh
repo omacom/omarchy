@@ -31,3 +31,30 @@ grep -q 'uv' "$mise_log" && fail "Python removal does not remove the independent
 [[ -e $test_home/.local/bin/uv && -e $test_home/.local/bin/uvx && -e $test_home/.cargo/bin/uv ]] ||
   fail "Python removal preserves uv commands"
 pass "Python removal preserves the default uv tool"
+
+usage="Usage: omarchy-install-dev-env <ruby|node|bun|deno|go|laravel|symfony|php|python|elixir|phoenix|rust|java|zig|ocaml|dotnet|clojure|scala>"
+
+check_install_dev_env() {
+  local expected=$1 status=0
+  shift
+
+  bash "$ROOT/bin/omarchy-install-dev-env" "$@" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?
+  (( status == expected )) || fail "install-dev-env $* exits $expected" "exit $status"
+
+  if (( expected == 0 )); then
+    [[ $(<"$test_tmp/out") == "$usage" && ! -s $test_tmp/err ]] ||
+      fail "install-dev-env $* prints usage only to stdout"
+  else
+    [[ ! -s $test_tmp/out && $(<"$test_tmp/err") == "$usage" ]] ||
+      fail "install-dev-env $* prints usage only to stderr"
+  fi
+}
+
+check_install_dev_env 0 -h
+check_install_dev_env 0 --help
+check_install_dev_env 1
+check_install_dev_env 1 ""
+check_install_dev_env 1 bogus
+check_install_dev_env 1 --help extra
+check_install_dev_env 1 ruby extra
+pass "install-dev-env handles help and rejects invalid arguments"
