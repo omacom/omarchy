@@ -63,15 +63,12 @@ cols=$(tput cols 2>/dev/null || printf 0)
 [[ $rows =~ ^[0-9]+$ ]] || rows=0
 [[ $cols =~ ^[0-9]+$ ]] || cols=0
 
-# Rows the surrounding chrome takes up. Directly in a terminal that is just
-# the coming prompt; inside the presentation wrapper the logo is printed above
-# the code (its lines plus the three blank lines omarchy-show-logo adds) and
-# the Done prompt waits on two rows below it, so none of those can hold QR.
+# Rows the surrounding chrome takes up below the code. Directly in a terminal
+# that is just the coming prompt; inside the presentation wrapper the logo
+# scrolls off first and only the two-row Done prompt shares the screen with it.
 chrome_rows=1
 if (( display )); then
-  logo_rows=$(wc -l <"${OMARCHY_PATH:-/usr/share/omarchy}/logo.txt" 2>/dev/null | tr -d '[:space:]' || printf 0)
-  [[ $logo_rows =~ ^[0-9]+$ ]] || logo_rows=0
-  (( chrome_rows = logo_rows + 3 + 2 ))
+  chrome_rows=2
 fi
 
 qr_fits() {
