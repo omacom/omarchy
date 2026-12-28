@@ -1,10 +1,10 @@
 # omarchy Komutu
 
-Omarchy genellikle kısayol tuşları ve Omarchy menüsü (`Super + Space`) üzerinden kontrol edilir. Ama bunların yaptığı her şey aynı zamanda terminalde yazabileceğiniz bir komuttur: `omarchy`, Omarchy'nin CLI'sı (command-line interface). Bu özellikle script'ler için, kendi kısayol tuşlarınız için ve bir AI agent ile birlikte özelleştirme veya yapılandırma üzerinde çalışırken faydalıdır.
+Omarchy genellikle kısayol tuşları ve Omarchy menüsü (`Super + Space`) üzerinden kontrol edilir. Ancak bunların yaptığı her şey, aynı zamanda terminale yazabileceğiniz bir komuttur: `omarchy`, Omarchy'nin CLI'si (komut satırı arayüzü). Bu, özellikle script'ler için, kendi kısayol tuşlarınız için ve bir AI agent ile birlikte özelleştirme veya yapılandırma üzerinde çalışırken kullanışlıdır.
 
-Terminalde `omarchy` çalıştırarak mevcut olan her şeyi görebilirsiniz.
+Kullanılabilir her şeyi terminalde `omarchy` çalıştırarak görebilirsiniz.
 
-Görünümü şöyle bir şeydir:
+Şunun gibi bir şeye benzer:
 
 ```
 ~ ❯ omarchy
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-Ve her grubun daha derinine de inebilirsiniz:
+Ve her grubun derinine de inebilirsiniz:
 
 ```
 ~ ❯ omarchy capture
@@ -58,12 +58,12 @@ Capture commands — Screenshots and screen recording:
 
 Gerçek çıktı, her komutun aldığı seçenekleri de listeler.
 
-Her komut `--help` de kabul eder; ister bütün bir grubu (`omarchy capture --help`) ister tek bir komutu (`omarchy capture screenshot --help`) sorun.
+Her komut `--help` de kabul eder; ister bir grubun tamamını (`omarchy capture --help`), ister tek bir komutu (`omarchy capture screenshot --help`) sorun.
 
 ### Menüyü terminalden açma
 
-Omarchy menüsü de script'lenebilir; bu da kendi kısayol tuşlarınız için kullanışlıdır. `omarchy menu` onu kökte açar ve adını vererek ağacın herhangi bir noktasına doğrudan atlayabilirsiniz: `omarchy menu summon appearance.theme` doğrudan tema seçiciye gider, `omarchy menu toggle system` sistem menüsünü açar ve zaten açıksa tekrar kapatır, `omarchy menu close` ise onu kaldırır.
+Omarchy menüsü de script'lenebilir, bu da kendi kısayol tuşlarınız için kullanışlıdır. `omarchy menu` onu kökte açar ve ağaçtaki herhangi bir noktaya adını vererek doğrudan atlayabilirsiniz: `omarchy menu summon theme` doğrudan tema seçiciye gider, `omarchy menu toggle system` sistem menüsünü açar ve zaten açıksa yeniden kapatır ve `omarchy menu close` onu kaldırır.
 
 ### Tanılama
 
-Tanılamayı yazdırmak ve sudo istemi olmadan `/tmp/omarchy-debug.log` dosyasını yazmak için `omarchy debug --no-sudo --print` çalıştırın. Daha fazlası için bkz. [sorun giderme](50-troubleshooting.md).
+Tanılamayı yazdırmak ve sudo istemi olmadan `/tmp/omarchy-debug.log` yazmak için `omarchy debug --no-sudo --print` çalıştırın. Daha fazlası için [sorun giderme](50-troubleshooting.md) bölümüne bakın.
