@@ -137,6 +137,7 @@ cat >"$launch_data/applications/foot.desktop" <<'EOF'
 [Desktop Entry]
 TryExec=foot
 Exec=foot
+Categories=System;TerminalEmulator;
 X-TerminalArgDir=--working-directory=
 X-TerminalArgAppId=--app-id=
 X-TerminalArgExec=-e
@@ -162,19 +163,29 @@ run_launch() {
 [[ $(run_launch --title=Custom herdr) == *"OPTS=-p OOMPolicy=continue ARGS=xdg-terminal-exec --dir=$work_dir --title=Custom herdr" ]] ||
   fail "terminal launch fallback to xdg-terminal-exec also sets OOMPolicy=continue" "$(cat "$launch_out")"
 
+printf '[Desktop Entry]\nExec=kitty\nCategories=System;TerminalEmulator;\n' >"$launch_data/applications/kitty.desktop"
+cp "$launch_bin/foot" "$launch_bin/kitty"
+printf ' \tkitty.desktop \t\nfoot.desktop\n' >"$launch_cfg/xdg-terminals.list"
+[[ $(run_launch) == *"ARGS=kitty" ]] ||
+  fail "whitespace around the preferred terminal does not select the next entry" "$(cat "$launch_out")"
+
 printf 'foot.desktop:New\nfoot.desktop\n' >"$launch_cfg/xdg-terminals.list"
 [[ $(run_launch) == *"ARGS=xdg-terminal-exec --dir=$work_dir" ]] ||
   fail "terminal launch with a desktop action entry falls back to xdg-terminal-exec" "$(cat "$launch_out")"
 
-printf -- '-foot.desktop\nfoot.desktop\n' >"$launch_cfg/xdg-terminals.list"
+# A fallback exclusion must not let a later choice override an explicit preference.
+cp "$ROOT/default/alacritty/Alacritty.desktop" "$launch_data/applications/"
+cp "$launch_bin/foot" "$launch_bin/alacritty"
+printf -- '-Alacritty.desktop\nAlacritty.desktop\nfoot.desktop\n' >"$launch_cfg/xdg-terminals.list"
 [[ $(run_launch) == *"ARGS=xdg-terminal-exec --dir=$work_dir" ]] ||
-  fail "excluded terminal entries are skipped by the fast path" "$(cat "$launch_out")"
+  fail "terminal fallback exclusions defer to xdg-terminal-exec before trying the next choice" "$(cat "$launch_out")"
 
 printf 'foot.desktop\n' >"$launch_cfg/xdg-terminals.list"
 cat >"$launch_data/applications/foot.desktop" <<'EOF'
 [Desktop Entry]
 TryExec=foot
 Exec=foot
+Categories=System;TerminalEmulator;
 EOF
 [[ $(run_launch) == "PWD=$work_dir OPTS=-p OOMPolicy=continue ARGS=foot" ]] ||
   fail "terminal without X-TerminalArgDir changes directory before launching" "$(cat "$launch_out")"
@@ -183,3 +194,9 @@ pass "plain terminal launch resolves xdg-terminals.list directly, falls back for
 [[ $(OMARCHY_TEST_TINY=1 run_launch) == "PWD=$work_dir OPTS=-p OOMPolicy=continue ARGS=foot" ]] ||
   fail "Tiny terminal launch also uses omarchy-launch-app with OOMPolicy=continue" "$(cat "$launch_out")"
 pass "Tiny terminal launch uses omarchy-launch-app with OOMPolicy=continue"
+
+printf '[Desktop Entry]\nExec=cat\nCategories=Utility;TextEditor;\n' >"$launch_data/applications/editor.desktop"
+printf 'editor.desktop\nfoot.desktop\n' >"$launch_cfg/xdg-terminals.list"
+[[ $(run_launch) == *"ARGS=xdg-terminal-exec --dir=$work_dir" ]] ||
+  fail "an entry outside the TerminalEmulator category defers to xdg-terminal-exec" "$(cat "$launch_out")"
+pass "a non-terminal desktop entry cannot take over a terminal launch"
