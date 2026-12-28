@@ -7,7 +7,8 @@ import qs.Ui
 
 // Icons standing on the desktop, under every window: down the side shell.json's
 // desktop.side says, and those desktop.icons names, or all of them. With no
-// side, as Omarchy comes, there is nothing here at all.
+// side, as Omarchy comes, there is nothing here at all. With desktop.list,
+// { title, footer }, they are lines of text, as a disk's directory was.
 Item {
   id: root
 
@@ -18,6 +19,7 @@ Item {
   readonly property var appLibrary: shell ? shell.appLibrary : null
   readonly property string side: String(config.side || "off")
   readonly property bool onRight: side === "right"
+  readonly property var list: Util.isPlainObject(config.list) ? config.list : null
 
   // Each is drawn by the icon set, or by the system's own icons where it has none.
   readonly property var known: ({
@@ -60,13 +62,16 @@ Item {
       // Only as wide as the icons, and no input beside them, so the rest of the
       // desktop keeps its own double-clicks. The last column can be a short one.
       anchors { top: true; bottom: true; left: !root.onRight; right: root.onRight }
-      implicitWidth: grid.width + Style.space(24)
+      // qmllint disable unresolved-type
+      margins { top: Style.bar.frame; bottom: Style.bar.frame; left: Style.bar.frame; right: Style.bar.frame }
+      // qmllint enable unresolved-type
+      implicitWidth: (root.list ? listing : grid).width + Style.space(24)
       WlrLayershell.namespace: "omarchy-desktop-icons"
       WlrLayershell.layer: WlrLayer.Bottom
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       mask: Region {
-        item: fullColumns
-        Region { item: lastColumn }
+        item: root.list ? listing : fullColumns
+        Region { item: root.list ? null : lastColumn }
       }
 
       function open(id) {
@@ -91,9 +96,61 @@ Item {
         height: count * (Style.space(92) + grid.rowSpacing)
       }
 
+      Rectangle {
+        id: listing
+
+        // At the foot of the screen, clear of the notifications.
+        x: Style.space(12)
+        y: panel.height - height - Style.space(16)
+        width: lines.width + Style.space(12)
+        height: lines.height + Style.space(8)
+        visible: !!root.list
+        color: Util.alpha(Commons.Color.background, 0.75)
+
+        Column {
+          id: lines
+          anchors.centerIn: parent
+
+          Repeater {
+            model: root.list ? [{ label: String(root.list.title || "") }].concat(root.icons, { label: String(root.list.footer || "") }) : []
+
+            Rectangle {
+              id: line
+
+              required property var modelData
+              required property int index
+              readonly property bool lit: index === 0 || !!modelData.id && panel.selected === modelData.id
+
+              visible: modelData.label !== ""
+              width: words.width + Style.space(8)
+              height: words.height + Style.space(6)
+              color: lit ? Commons.Color.foreground : "transparent"
+
+              Text {
+                id: words
+                anchors.centerIn: parent
+                textFormat: Text.PlainText
+                text: line.modelData.label
+                color: line.lit ? Commons.Color.background : Commons.Color.foreground
+                font.family: Style.font.family
+                font.pixelSize: Math.round(Style.font.body * 1.5)
+              }
+
+              MouseArea {
+                anchors.fill: parent
+                enabled: !!line.modelData.id
+                onPressed: panel.selected = line.modelData.id
+                onDoubleClicked: panel.open(line.modelData.id)
+              }
+            }
+          }
+        }
+      }
+
       Grid {
         id: grid
 
+        visible: !root.list
         x: Style.space(12)
         y: Style.space(16)
         flow: Grid.TopToBottom
@@ -102,7 +159,7 @@ Item {
         layoutDirection: root.onRight ? Qt.RightToLeft : Qt.LeftToRight
 
         Repeater {
-          model: root.icons
+          model: root.list ? [] : root.icons
 
           Item {
             id: icon

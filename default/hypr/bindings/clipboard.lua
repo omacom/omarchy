@@ -70,12 +70,15 @@ o.send_app_shortcut = function(mods, key)
   end
 end
 
-o.bind("SUPER + A", "Select all", send_shortcut_once("CTRL", "A"))
 -- Scripts and the menu bar copy and paste the same way, with
 -- `hyprctl dispatch 'o.universal_copy'` and 'o.universal_paste'.
 o.universal_copy = universal_clipboard_shortcut("CTRL", "C", "CTRL SHIFT", "C")
-o.bind("SUPER + C", "Universal copy", o.universal_copy)
 o.universal_paste = universal_clipboard_shortcut("CTRL", "V", "CTRL SHIFT", "V")
-o.bind("SUPER + V", "Universal paste", o.universal_paste)
-o.bind("SUPER + X", "Universal cut", send_shortcut_once("CTRL", "X"))
-o.bind("SUPER + CTRL + V", "Clipboard manager", { panel = "omarchy.clipboard" })
+
+if _G.omarchy_default_bindings ~= false then
+  o.bind("SUPER + A", "Select all", send_shortcut_once("CTRL", "A"))
+  o.bind("SUPER + C", "Universal copy", o.universal_copy)
+  o.bind("SUPER + V", "Universal paste", o.universal_paste)
+  o.bind("SUPER + X", "Universal cut", send_shortcut_once("CTRL", "X"))
+  o.bind("SUPER + CTRL + V", "Clipboard manager", { panel = "omarchy.clipboard" })
+end
