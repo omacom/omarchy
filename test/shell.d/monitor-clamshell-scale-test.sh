@@ -314,6 +314,10 @@ OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=DP-1 OMARCHY_TEST_OT
 OMARCHY_TEST_EXTERNAL_ACTIVE=false \
   expect_sync "clamshell sync keeps the undocked scale when no external display is active" 1.6 - '!scale = ' <<<"$internal_config"
 OMARCHY_TEST_EXTERNAL_ACTIVE=false \
+  expect_sync "clamshell sync defers undocking a panel still at its docked scale" 2 - '!scale = ' <<<"$internal_config"
+OMARCHY_TEST_EXTERNAL_ACTIVE=false \
+  expect_sync "clamshell sync corrects a drifted panel toward the undocked scale when no external display is active" 1.25 - 'scale = 1.6' <<<"$internal_config"
+OMARCHY_TEST_EXTERNAL_ACTIVE=false \
   expect_sync "clamshell recovery uses the undocked scale when no external display is active" off - \
   'mode = "2560x1600@60", position = "640x1440", scale = 1.6' <<<"$internal_config"
 rm -f "$settings_file"

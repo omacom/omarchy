@@ -149,6 +149,7 @@ saved_internal_monitor_value() {
     field=3
     extended_external_active && docked=1 || true
     ;;
+  docked_scale) field=5 ;;
   *) return 0 ;;
   esac
 
@@ -159,6 +160,8 @@ saved_internal_monitor_value() {
     $NF == identity {
       if (field == 3 && docked == 1 && NF > 5 && $5 != "") {
         print $5
+      } else if (field == 5) {
+        if (NF > 5) print $5
       } else {
         print $field
       }
@@ -290,6 +293,17 @@ sync_internal_scale() {
   # monitors.lua; only one that is off is brought back at the file's scale.
   if panel_settings_off && valid_scale "$active_scale"; then
     return 0
+  fi
+
+  # Defer undocking an enabled panel from its saved docked_scale to
+  # monitor-settings.lua so brief external dropouts respect its undock grace
+  # timer and DPMS sleep deferral.
+  if valid_scale "$active_scale" && ! extended_external_active; then
+    local saved_docked_scale
+    saved_docked_scale=$(saved_internal_monitor_value docked_scale)
+    if valid_scale "$saved_docked_scale" && scales_match "$active_scale" "$saved_docked_scale"; then
+      return 0
+    fi
   fi
 
   desired_scale=$(read_monitor_scale "$configured_scale")
