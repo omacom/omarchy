@@ -1007,7 +1007,8 @@ def launch_controller(run_id: str, *run_args: str) -> None:
             "--property=KillMode=process",
             "--property=OOMPolicy=continue",
         ]
-        sd_cmd += [f"--setenv={key}={os.environ[key]}" for key in FORWARDED_ENV_KEYS if key in os.environ]
+        # Let systemd-run copy values so proxy credentials stay out of argv.
+        sd_cmd += [f"--setenv={key}" for key in FORWARDED_ENV_KEYS if key in os.environ]
         if run_cmd([*sd_cmd, *runner_cmd], timeout=8)[0] == 0:
             return
 
