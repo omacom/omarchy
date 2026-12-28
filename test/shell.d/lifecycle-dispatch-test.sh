@@ -172,11 +172,12 @@ untrusted "a directory in place of an entrypoint" reset-verify
 pass "apple: an entrypoint that is not a root-owned file in root-owned directories never runs"
 
 install_implementation "$full"
-for arguments in "" "unknown-operation" "--resolve" "--resolve unknown-operation"; do
+for arguments in "" "unknown-operation" "--resolve" "--resolve unknown-operation" "--help extra" "--resolve --help extra"; do
   rm -f "$tmp/ran"
   status=0
-  output=$(on aarch64-apple "$full" $arguments 2>&1) || status=$?
-  (( status == 2 )) && [[ $output == Usage:* ]] || fail "'$arguments' is a usage error" "status $status: $output"
+  on aarch64-apple "$full" $arguments >"$tmp/out" 2>"$tmp/err" || status=$?
+  (( status == 2 )) && [[ ! -s $tmp/out && $(<"$tmp/err") == Usage:* ]] ||
+    fail "'$arguments' prints usage to stderr and exits 2" "status $status: out=$(<"$tmp/out") err=$(<"$tmp/err")"
   [[ ! -e $tmp/ran ]] || fail "'$arguments' runs nothing"
 done
 status=0
@@ -192,15 +193,7 @@ for arguments in -h --help "--resolve -h" "--resolve --help"; do
     fail "'$arguments' prints usage to stdout and exits 0" "status $status: out=$(<"$tmp/out") err=$(<"$tmp/err")"
   [[ ! -e $tmp/ran ]] || fail "'$arguments' runs nothing"
 done
-for arguments in "--help extra" "--resolve --help extra"; do
-  rm -f "$tmp/ran"
-  status=0
-  on aarch64-apple "$full" $arguments >"$tmp/out" 2>"$tmp/err" || status=$?
-  (( status == 2 )) && [[ ! -s $tmp/out && $(<"$tmp/err") == Usage:* ]] ||
-    fail "'$arguments' prints usage to stderr and exits 2" "status $status: out=$(<"$tmp/out") err=$(<"$tmp/err")"
-  [[ ! -e $tmp/ran ]] || fail "'$arguments' runs nothing"
-done
-pass "-h and --help print usage to stdout and reject surplus arguments on stderr"
+pass "-h and --help print usage to stdout"
 
 rm -f "$tmp/ran"
 if output=$(on contradiction "$full" provision-commit 2>&1); then
