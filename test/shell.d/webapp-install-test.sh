@@ -68,6 +68,9 @@ for case in \
   "https://web.whatsapp.com/|chrome-web.whatsapp.com__-Default" \
   "https://maps.google.com|chrome-maps.google.com__-Default" \
   "https://discord.com/channels/@me|chrome-discord.com__channels_@me-Default" \
+  "http://[::1]/|chrome-[__1]__-Default" \
+  "http://[::1]:8765/dashboard|chrome-[__1]__dashboard-Default" \
+  "http://localhost:8765/dashboard/a:b|chrome-localhost__dashboard_a_b-Default" \
   "https://Example.com:8443/a/b?x=1#y|chrome-example.com__a_b-Default"; do
   [[ $("$ROOT/bin/omarchy-webapp-window-class" "${case%%|*}") == "${case#*|}" ]] ||
     fail "the window class of ${case%%|*} is ${case#*|}" "$("$ROOT/bin/omarchy-webapp-window-class" "${case%%|*}")"
