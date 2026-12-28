@@ -5,8 +5,8 @@
 
 set -euo pipefail
 
+omarchy-pkg-drop llama-cpp
 systemctl --user disable --now omarchy-ml-chat.service 2>/dev/null || true
 rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/omarchy-ml-chat.service"
 systemctl --user daemon-reload || true
-omarchy-pkg-drop llama-cpp
 echo "Models in $HOME/models were left in place."

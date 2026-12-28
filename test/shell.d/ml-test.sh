@@ -135,7 +135,7 @@ grep -Fq "gio launch" <<<"$restore" ||
 train=$("$ROOT/bin/omarchy-ml-workspace" train --print)
 grep -Fq 'hl.dsp.focus({ workspace = "9" })' <<<"$train" ||
   fail "training workspace opens the notebook on workspace 9" "$train"
-grep -Fq "http://127.0.0.1:8888" <<<"$train" ||
+grep -Fq "omarchy-launch-jupyter" <<<"$train" ||
   fail "training workspace opens the notebook" "$train"
 grep -Eq "btop|nvtop" <<<"$train" ||
   fail "training workspace opens a gpu monitor" "$train"
@@ -189,11 +189,11 @@ cat >"$model_bin/sudo" <<'SHMODEL'
 #!/bin/bash
 printf 'sudo %s\n' "$*" >>"$MODEL_SERVICE_CALLS"
 case $1 in
-  tee) cat >"$2" ;;
+  tee) if [[ $2 == /etc/* ]]; then cat >"${MODEL_SERVICE_CALLS}.$(basename "$2")"; else cat >"$2"; fi ;;
   mktemp) mktemp "${MODEL_SERVICE_CALLS}.stage.XXXXXX" ;;
   mv) mv "$3" "$MODEL_SERVICE_CALLS.dropin" ;;
   test | cp) exec "$@" ;;
-  mkdir) if [[ $* != *"/etc/systemd/"* ]]; then exec "$@"; fi ;;
+  mkdir) if [[ $* != *"/etc/"* ]]; then exec "$@"; fi ;;
 esac
 SHMODEL
 cat >"$model_bin/id" <<'SHMODEL'

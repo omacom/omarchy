@@ -31,6 +31,7 @@ url=$("$python" -m jupyter server list --json 2>/dev/null | jq -sr '
   | .url + "lab" + (if (.token // "") == "" then "" else "?token=" + (.token | @uri) end)
 ' || true)
 if [[ -n $url ]]; then
+  exec {launch_lock}>&-
   omarchy-notification-send "$(omarchy-i18n ml.jupyterTitle)" "$(omarchy-i18n ml.jupyterOpen)"
   xdg-open "$url"
   exit 0
@@ -38,12 +39,11 @@ fi
 
 token=$(openssl rand -hex 8)
 : > "$state/jupyter.log"
-nohup "$python" -m jupyter lab \
+JUPYTER_TOKEN="$token" nohup "$python" -m jupyter lab \
   --no-browser \
   --ip=127.0.0.1 \
   --port=8888 \
   --ServerApp.port_retries=0 \
-  --ServerApp.token="$token" \
   --ServerApp.password='' \
   > "$state/jupyter.log" 2>&1 {launch_lock}>&- &
 server_pid=$!
@@ -66,6 +66,7 @@ if [[ -z $url ]]; then
 fi
 printf '%s\n' "$url" > "$state/jupyter.url"
 chmod 600 "$state/jupyter.url"
+exec {launch_lock}>&-
 
 omarchy-notification-send "$(omarchy-i18n ml.jupyterTitle)" "$(omarchy-i18n ml.jupyterOpen)"
 xdg-open "$url"

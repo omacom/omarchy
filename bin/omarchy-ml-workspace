@@ -174,6 +174,12 @@ def restore(print_only):
     sys.exit(1)
   open_row(row, print_only)
 
+def client_on_workspace(client, workspace):
+  ws = client.get("workspace") or {}
+  if isinstance(ws, dict):
+    return workspace_identity(ws) == workspace or str(ws.get("id") or "") == workspace
+  return str(ws) == workspace
+
 def open_row(row, print_only):
   workspace = str(row.get("workspace") or 1)
   # A saved workspace is a positive number, or the name it was saved by.
@@ -190,7 +196,7 @@ def open_row(row, print_only):
       and re.fullmatch(r"0x[0-9a-fA-F]+", str(client.get("address") or "")) and client["address"] not in used]
     if matches:
       # A window already on this workspace stays; only then borrow another.
-      client = min(matches, key=lambda match: str(workspace_id(match)) != workspace)
+      client = min(matches, key=lambda match: not client_on_workspace(match, workspace))
       used.add(client["address"])
       run([move_window(workspace, "address:" + client["address"])], print_only)
       continue
@@ -219,9 +225,6 @@ def open_row(row, print_only):
 def monitor():
   return "nvtop" if shutil.which("nvtop") else "btop"
 
-def monitor():
-  return "nvtop" if shutil.which("nvtop") else "btop"
-
 def on_training_workspace(client):
   workspace = client.get("workspace") or {}
   name = workspace.get("name") if isinstance(workspace, dict) else ""
@@ -231,15 +234,10 @@ def train(print_only):
   commands = [
     focus_workspace(TRAIN_WORKSPACE),
     ["xdg-terminal-exec", "--app-id=org.omarchy.ml-train"],
-    ["xdg-terminal-exec", f"--app-id=org.omarchy.ml-gpu", monitor()],
-    ["xdg-open", "http://127.0.0.1:8888"],
+    ["xdg-terminal-exec", "--app-id=org.omarchy.ml-gpu", monitor()],
+    ["omarchy-launch-jupyter"],
   ]
   run(commands, print_only)
-
-def on_training_workspace(client):
-  workspace = client.get("workspace") or {}
-  name = workspace.get("name") if isinstance(workspace, dict) else ""
-  return str(workspace_id(client)) == TRAIN_WORKSPACE or name == "special:mltrain"
 
 def park(print_only):
   flag = os.path.join(state_dir(), "parked")

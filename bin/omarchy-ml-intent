@@ -78,11 +78,13 @@ def menu_actions():
   order = []
   for menu in menus:
     for key, value in menu.items():
-      if not isinstance(value, dict) or not value.get("action"):
+      if not isinstance(value, dict):
         continue
       if key in merged:
         combined = dict(merged[key])
         combined.update(value)
+        if ("action" in value and not value["action"]) or any(k in value for k in ("url", "submenu", "items")):
+          combined["action"] = ""
         value = combined
       else:
         order.append(key)
@@ -90,6 +92,8 @@ def menu_actions():
   actions = []
   for key in order:
     value = merged[key]
+    if not value.get("action"):
+      continue
     actions.append((key, value.get("label") or key, value["action"], value.get("when") or "", value.get("disabled") or ""))
   return actions
 
@@ -145,28 +149,31 @@ def phrase_command(query):
     return "xdg-open " + shlex.quote(path)
   return ""
 
+def has_negation(query):
+  return bool(re.search(r"\b(don['’]?t|do\s+not|doesn['’]?t|does\s+not|won['’]?t|will\s+not|never|not)\b", query.lower()))
+
 def wants_removal(query):
   return bool(re.search(r"\b(remove|uninstall|delete|get rid of)\b", query.lower()))
 
-def wants_switch(query):
-  return bool(re.search(r"\b(switch|use|make|set|default|enable|turn on)\b", query.lower()))
-
 def best_action(query):
+  if has_negation(query):
+    return None
   wanted = tokens(query)
-  # "switch to whisper.cpp" must select the setup row, never the removal
-  # row that also mentions whisper. Removal only wins when asked for.
+  # Removal actions only run when explicitly asked for, and a removal request
+  # must never fall back to an install or setup action.
   removal = wants_removal(query)
-  switch = wants_switch(query) and not removal
   ranked = []
   for key, label, action, when, disabled in menu_actions():
-    if switch and key.startswith("remove."):
+    if removal and not key.startswith("remove."):
+      continue
+    if not removal and key.startswith("remove."):
       continue
     hay = tokens(label + " " + key.replace(".", " "))
     score = sum(1 for word in wanted if word in hay)
     if score > 0:
-      # On a tie, the shorter label wins: "Restore workspace" must beat
-      # "Remember workspace for restore" for "restore workspace".
-      ranked.append((score, len(hay), len(ranked), action, when, disabled))
+      # On a tie, the shorter label wins ("Restore workspace" beats
+      # "Remember workspace for restore"), then menu order breaks ties.
+      ranked.append((score, len(tokens(label)), len(ranked), action, when, disabled))
   ranked.sort(key=lambda row: (-row[0], row[1], row[2]))
   for score, _, _, action, when, disabled in ranked:
     if when and not shell_ok(when):
@@ -184,6 +191,9 @@ if args and args[0] == "--print":
 query = " ".join(args).strip()
 if not query:
   print("Say what you want done.", file=sys.stderr)
+  sys.exit(1)
+if has_negation(query):
+  print("No matching action.", file=sys.stderr)
   sys.exit(1)
 
 command = phrase_command(query)

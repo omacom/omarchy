@@ -46,7 +46,7 @@ else
   # uv ships in omarchy-base.packages, so it is called directly.
   venv="${OMARCHY_ML_PYTORCH:-$HOME/.local/share/omarchy/ml/pytorch}"
   rm -f "$venv/WHEEL_INDEX"
-  uv venv --python 3.12 "$venv"
+  uv venv --clear --python 3.12 "$venv"
   uv pip install --python "$venv/bin/python" torch --index-url "$index"
 
   want=cpu

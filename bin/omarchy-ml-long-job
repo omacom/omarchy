@@ -19,7 +19,7 @@ busy() {
   if omarchy-cmd-present rocm-smi; then
     local apps
     apps=$(rocm-smi --showpids 2>/dev/null || true)
-    [[ $apps == *PID* ]]
+    grep -Eq '(^|[[:space:]])PID[[:space:]]+[0-9]+|^[[:space:]]*[0-9]+[[:space:]]' <<< "$apps"
     return
   fi
   return 1

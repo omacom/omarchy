@@ -21,15 +21,23 @@ EOF
 
 if [[ ! -d $root ]]; then
   print_plan
-  echo "Mount a second drive at $root, then run this again."
+  echo "Mount a second drive at $root and add it to /etc/fstab, then run this again."
   echo "  sudo mkdir -p $root"
-  echo "  sudo mount /dev/disk/by-label/data $root"
+  echo "  echo 'LABEL=data $root ext4 defaults,nofail 0 2' | sudo tee -a /etc/fstab"
+  echo "  sudo mount -a"
+  echo "  sudo chown \"\$USER:\$USER\" $root"
   exit 1
 fi
 
-if [[ $mode != "--print" && -z ${OMARCHY_OLLAMA_DROPIN:-} ]] && ! mountpoint -q "$root"; then
-  echo "Mount the dataset drive at $root before moving caches." >&2
-  exit 1
+if [[ $mode != "--print" && -z ${OMARCHY_OLLAMA_DROPIN:-} ]]; then
+  if ! mountpoint -q "$root"; then
+    echo "Mount the dataset drive at $root before moving caches." >&2
+    exit 1
+  fi
+  if ! findmnt --fstab --target "$root" >/dev/null 2>&1; then
+    echo "Add $root to /etc/fstab so the dataset drive stays mounted after reboot." >&2
+    exit 1
+  fi
 fi
 
 print_plan
@@ -43,6 +51,10 @@ fi
 if [[ $root != /* || $root == *[!a-zA-Z0-9_./-]* ]]; then
   echo "The dataset directory must be a plain absolute path." >&2
   exit 1
+fi
+
+if [[ ! -w $root ]]; then
+  sudo chown "$(id -un):$(id -gn)" "$root"
 fi
 
 mkdir -p \

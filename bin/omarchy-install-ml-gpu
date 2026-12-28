@@ -51,6 +51,9 @@ else
     echo "NVIDIA is answering."
   else
     omarchy-pkg-add hip-runtime-amd rocm-smi-lib
+    if [[ -d /opt/rocm/bin && :$PATH: != *:/opt/rocm/bin:* ]]; then
+      export PATH="/opt/rocm/bin:$PATH"
+    fi
     if ! rocm-smi; then
       echo "rocm-smi did not answer. ROCm is not ready." >&2
       exit 1
