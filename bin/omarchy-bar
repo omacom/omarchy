@@ -474,6 +474,15 @@ cmd_get() {
 
 # --------------------------------------------------------------------- dispatch
 
+for arg in "$@"; do
+  if [[ $arg == "--" ]]; then
+    break
+  elif [[ $arg == "-h" || $arg == "--help" ]]; then
+    usage
+    exit 0
+  fi
+done
+
 command="${1:-}"
 (( $# > 0 )) && shift || true
 

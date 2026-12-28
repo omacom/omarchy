@@ -252,6 +252,37 @@ cat >"$TMPDIR/home/.config/omarchy/plugins/local.demo-bar/manifest.json" <<'JSON
 JSON
 touch "$TMPDIR/home/.config/omarchy/plugins/local.demo-bar/Bar.qml"
 
+bar_usage=$(HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar --help)
+for args in \
+  "use --help" \
+  "reset --help" \
+  "defaults --help" \
+  "position --help" \
+  "background --help" \
+  "transparent --help" \
+  "sync-glass --help" \
+  "put --help" \
+  "move --help" \
+  "put omarchy.clock -h" \
+  "move omarchy.clock -h" \
+  "set --help" \
+  "set omarchy.clock --help" \
+  "get --help" \
+  "get omarchy.clock --help" \
+  "get omarchy.clock format --help"; do
+  read -r -a argv <<<"$args"
+  got=$(HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar "${argv[@]}") ||
+    fail "omarchy-bar $args exits 0"
+  [[ $got == "$bar_usage" ]] ||
+    fail "omarchy-bar $args prints usage" "$got"
+done
+if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar reset -- --help 2>/dev/null; then
+  fail "omarchy-bar reset intercepted --help after --"
+fi
+[[ ! -e $TMPDIR/home/.local/state/omarchy/shell-ipc-calls ]] ||
+  fail "omarchy-bar help calls do not invoke omarchy-shell"
+pass "bar subcommands honor -h and --help before -- without side effects"
+
 if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar use local.nonexistent-bar 2>/dev/null; then
   fail "bar use accepted an unknown bar option"
 fi
