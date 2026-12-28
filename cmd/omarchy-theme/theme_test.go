@@ -1089,6 +1089,24 @@ color7 = "#a9b1d6"
 	os.Remove(filepath.Join(hostile, "backgrounds/\x1b]0;evil\a.png"))
 	writeStub(t, emptyBin, "omarchy-theme-bg-clean", `/bin/cp "$1" "$2"`)
 
+	// 1c. A refresh (OMARCHY_THEME_SKIP_BACKGROUND=1) that drops the active
+	// staged wallpaper repairs current/background to a surviving fallback.
+	os.WriteFile(filepath.Join(hostile, "backgrounds/2-drop.png"), []byte("bad\n"), 0o644)
+	bgLink := filepath.Join(state, "background")
+	os.Remove(bgLink)
+	os.Symlink(stagedPath("backgrounds/2-drop.png"), bgLink)
+	writeStub(t, emptyBin, "omarchy-theme-bg-clean", `case "$1" in *2-drop.png) echo "over limits" >&2; exit 4;; *) /bin/cp "$1" "$2";; esac`)
+	if _, err := runSet("hostile"); err != nil {
+		t.Fatalf("hostile refresh failed: %v", err)
+	}
+	gotTarget, err := os.Readlink(bgLink)
+	if err != nil || gotTarget != stagedPath("backgrounds/1-real.png") {
+		t.Errorf("broken background after refresh = (%q, %v), want %q", gotTarget, err, stagedPath("backgrounds/1-real.png"))
+	}
+	os.Remove(bgLink)
+	os.Remove(filepath.Join(hostile, "backgrounds/2-drop.png"))
+	writeStub(t, emptyBin, "omarchy-theme-bg-clean", `/bin/cp "$1" "$2"`)
+
 	// 2. Symlinked icons.theme in git-installed theme is rejected.
 	linked := filepath.Join(themes, "linked")
 	os.MkdirAll(filepath.Join(linked, ".git"), 0o755)

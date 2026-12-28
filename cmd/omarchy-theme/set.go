@@ -291,9 +291,10 @@ func cmdSet(args []string, cio cmdIO) error {
 	bg.colorsPayload = readBase64(filepath.Join(currentTheme, "colors.toml"))
 	bg.shellPayload = readBase64(filepath.Join(currentTheme, "shell.toml"))
 
+	bgMissing := skipBG && stagedBackgroundMissing(currentBGLink, currentTheme)
 	var themeIntroToken string
 	if headless {
-		if !skipBG {
+		if !skipBG || bgMissing {
 			if chosen, ok := chooseThemeBackground(themeName, previousTheme, currentTheme, currentTheme, currentBGLink, bgStatePath); ok {
 				if err := atomicSymlink(chosen, currentBGLink); err != nil {
 					fmt.Fprintf(cio.stderr, "omarchy-theme-set: failed updating background link: %v\n", err)
@@ -304,6 +305,15 @@ func cmdSet(args []string, cio cmdIO) error {
 		_ = exec.Command("omarchy-theme-set-cursors").Run()
 	} else if skipBG {
 		shellIPC("shell", "applyTheme", bg.colorsPayload, bg.shellPayload)
+		if bgMissing {
+			if chosen, ok := chooseThemeBackground(themeName, previousTheme, currentTheme, currentTheme, currentBGLink, bgStatePath); ok {
+				if err := atomicSymlink(chosen, currentBGLink); err != nil {
+					fmt.Fprintf(cio.stderr, "omarchy-theme-set: failed updating background link: %v\n", err)
+				} else {
+					shellIPC("background", "set", chosen)
+				}
+			}
+		}
 	} else {
 		bgHandedOff = true
 		themeIntroToken = setThemeBackground(bg, cio)
@@ -795,6 +805,17 @@ func stageInstalledTheme(source, dest string, skip []string, cio cmdIO) ([]strin
 
 	ignoredStills := stageInstalledStills(source, dest, stills)
 	return ignored, ignoredStills, nil
+}
+
+// stagedBackgroundMissing reports when currentBGLink points into the staged
+// theme's backgrounds folder and that file was dropped during staging.
+func stagedBackgroundMissing(currentBGLink, currentTheme string) bool {
+	target, err := os.Readlink(currentBGLink)
+	if err != nil {
+		return false
+	}
+	bgDir := filepath.Join(currentTheme, "backgrounds") + string(filepath.Separator)
+	return strings.HasPrefix(target, bgDir) && !isRegularFile(currentBGLink)
 }
 
 // --- Background memory, selection, snapshots, and shell IPC ---
