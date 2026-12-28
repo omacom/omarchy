@@ -388,10 +388,23 @@ SH
         mount --bind "$2" "$3"
         mount --bind "$4" /usr/local/bin
         export PATH="$TEST_TMP/switch-bin:$OMARCHY_PATH/bin:$PATH"
+        # One event stream orders both renames, even if the switch finishes before we read it.
+        exec 8< <(LC_ALL=C inotifywait -m -e moved_to --format "%f" --include "/(shutdown[.]png|theme)$" \
+          "$1" "$HOME/.local/state/omarchy/current" 2>&1)
+        trap "kill $!" EXIT
+        while read -r event <&8; do
+          [[ $event != "Watches established." ]] || break
+        done
         exec 6>"$TEST_TMP/gate"
         flock 6
         for theme in catppuccin tokyo-night catppuccin tokyo-night; do
           omarchy-theme-set "$theme" </dev/null 6>&-
+          read -r first <&8
+          read -r second <&8
+          if [[ $first != "shutdown.png" || $second != "theme" ]]; then
+            echo "$theme published $first then $second, expected shutdown.png then theme" >&2
+            exit 1
+          fi
           cmp "$TEST_TMP/$theme.png" "$TEST_TMP/at-activation.png"
           rm "$TEST_TMP/at-activation.png"
           cmp "$TEST_TMP/$theme.png" "$1/shutdown.png"
