@@ -8,10 +8,13 @@ Grok Bot runs on a Cursor account, but its weekly allowance is metered apart
 from Cursor's own plan: the dashboard's GetSandUsageStatus RPC (Sand is Grok
 Bot's internal name) says how much of this week's included usage is gone and
 when it resets. It is asked as the same account the Cursor collector reads,
-found the same way, so the two never describe different people. Grok Bot
-keeps nothing countable on disk, so the record carries the limit alone, and
-an account without a Grok Bot allowance gives an unused record, which the
-panel skips. The agents panel only ever reads the JSON this prints.
+found the same way, so the two never describe different people. On a unified
+SuperGrok account the RPC instead reads the shared weekly pool the Grok
+collector reports. The panel hides the duplicate when Grok actually
+reports the matching pool. Grok Bot keeps nothing countable on disk, so the record
+carries the limit alone, and an account without a Grok Bot allowance gives
+an unused record, which the panel skips. The agents panel only ever reads
+the JSON this prints.
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ from collectors import (  # noqa: E402
   cursor_token,
   emit,
   finite,
+  is_shared_grok_pool,
   open_json,
   token_lapsed,
 )
@@ -85,6 +89,7 @@ def weekly_limits(status: dict[str, Any]) -> list[dict[str, Any]]:
     "label": "Weekly",
     "percent": max(0.0, min(1.0, finite(status.get("usagePercent")) / 100)),
     "resetsAt": resets.isoformat() if resets else "",
+    **({"sharedGrokPool": True} if is_shared_grok_pool(status.get("isUnified"), status.get("billingBrand")) else {}),
   }]
 
 

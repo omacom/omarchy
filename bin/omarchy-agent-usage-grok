@@ -223,10 +223,12 @@ def credits_limit(data, unified=True):
     if ends.timestamp() <= time.time():
       raise ValueError("an ended period without a percentage")
     used = 0
+  weekly = "WEEK" in str(period.get("type"))
   return {
-    "label": "Weekly" if "WEEK" in str(period.get("type")) else "Monthly",
+    "label": "Weekly" if weekly else "Monthly",
     "percent": max(0.0, min(1.0, amount(used) / 100)),
     "resetsAt": ends.isoformat(),
+    **({"sharedGrokPool": True} if weekly and config.get("isUnifiedBillingUser") is True else {}),
   }
 
 
@@ -349,6 +351,13 @@ def account_limits(account, force):
   home = home_of(account)
   limits = collect_limits(home, cache_key(home, account["id"]), force)
   email = str(login(home).get("email") or "")
+  # A registry email can outlive a sign-in. It can still label the row,
+  # but must never authorize deduping another service's meter.
+  if not email:
+    limits["limits"] = [
+      {k: v for k, v in entry.items() if k != "sharedGrokPool"}
+      for entry in limits["limits"]
+    ]
   extra = {"email": email} if email else {}
   return account_entry(account, limits, plan(home), **extra)
 
