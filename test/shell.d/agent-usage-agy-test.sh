@@ -217,4 +217,61 @@ check("every account is probed as itself, from a scratch HOME with the keyring o
 check("probing never changes the account's own sign-in",
       json.loads((work / ".gemini" / "antigravity-cli" / "antigravity-oauth-token").read_text())["token"]["access_token"] == "token-work")
 check("no HTTP request of the collector's own", http.requests == [])
+
+# T3 Code's antigravity-acp store has no history.jsonl, so its USER_INPUT steps
+# count as prompts; a subagent's steps join the conversation that spawned it. An
+# AGY_DIR with history.jsonl still counts from history.jsonl alone.
+def plant_t3(summaries, transcripts):
+  acp = home() / "t3" / "userdata" / "providers" / "antigravity" / "hash-1" / "antigravity-acp"
+  acp.mkdir(parents=True, exist_ok=True)
+  os.environ["T3CODE_HOME"] = str(home() / "t3")
+  db = acp / "conversation_summaries.db"
+  conn = sqlite3.connect(db)
+  conn.execute("CREATE TABLE conversation_summaries (conversation_id text PRIMARY KEY, last_modified_time datetime NOT NULL, parent_conversation_id text NOT NULL DEFAULT '')")
+  conn.executemany("INSERT INTO conversation_summaries VALUES (?, ?, ?)", summaries)
+  conn.commit()
+  conn.close()
+  for cid, steps in transcripts.items():
+    transcript = acp / "brain" / cid / ".system_generated" / "logs" / "transcript.jsonl"
+    transcript.parent.mkdir(parents=True, exist_ok=True)
+    transcript.write_text("".join(json.dumps(step) + "\n" for step in steps))
+  return acp
+
+
+freeze_today()
+machine()
+(home() / "keyring.json").unlink()
+now_iso = today_stamp(10)
+write_json(home() / "agy" / "history.jsonl", {"timestamp": now_iso, "conversationId": "agy-main"})
+agy_transcript = home() / "agy" / "brain" / "agy-main" / ".system_generated/logs/transcript.jsonl"
+agy_transcript.parent.mkdir(parents=True, exist_ok=True)
+agy_transcript.write_text("".join(json.dumps({"type": "USER_INPUT", "source": "USER_EXPLICIT", "created_at": now_iso}) + "\n" for _ in range(2)))
+t3_acp = plant_t3(
+  [("conv-main", now_iso, ""), ("conv-sub", now_iso, "conv-main")],
+  {
+    "conv-main": [
+      {"type": "USER_INPUT", "source": "USER_EXPLICIT", "created_at": now_iso},
+      {"type": "PLANNER_RESPONSE", "created_at": now_iso, "model": "gemini-4-hydrogen-high", "input_tokens": 300, "output_tokens": 50},
+      {"type": "USER_INPUT", "source": "USER_EXPLICIT", "created_at": now_iso},
+      {"type": "PLANNER_RESPONSE", "created_at": now_iso, "input_tokens": 200, "output_tokens": 10},
+    ],
+    "conv-sub": [
+      {"type": "USER_INPUT", "source": "USER_EXPLICIT", "created_at": now_iso},
+      {"type": "PLANNER_RESPONSE", "created_at": now_iso, "model": "gemini-4-hydrogen-high", "input_tokens": 40, "output_tokens": 10},
+    ],
+  },
+)
+record, _ = agy({})
+expect("T3 Code USER_INPUT steps count as prompts without history.jsonl, excluding subagents",
+       (record["hasLocalStats"], record["todayPrompts"], record["totalPrompts"],
+        record["todaySessions"], record["totalSessions"], record["todayTotalTokens"]),
+       (True, 3, 3, 2, 2, 610), record)
+
+# Pointing AGY_DIR directly at a T3 antigravity-acp directory does not double-count it.
+os.environ["AGY_DIR"] = str(t3_acp)
+record, _ = agy({})
+expect("pointing AGY_DIR at a T3 antigravity-acp root does not double-count usage",
+       (record["todayPrompts"], record["totalPrompts"], record["todaySessions"], record["todayTotalTokens"]),
+       (2, 2, 1, 610), record)
+del os.environ["AGY_DIR"], os.environ["T3CODE_HOME"]
 PY
