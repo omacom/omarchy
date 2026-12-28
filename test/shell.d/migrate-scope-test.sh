@@ -201,3 +201,143 @@ grep -Fxq -- "-n true" "$sudo_log" || fail "omarchy-migrate did not check cached
 grep -Fxq -- "true" "$sudo_log" || fail "omarchy-migrate did not re-authenticate when update sudo expired" "$(cat "$sudo_log")"
 grep -Fxq "ran-migration" "$sudo_calls" || fail "omarchy-migrate did not run pending migration after re-auth" "$(cat "$sudo_calls")"
 pass "omarchy-migrate re-authenticates before pending migrations when update sudo expired"
+
+# Rust-vs-Bash raw-byte parity tests for omarchy-migrate-core.
+migrate_core_bin=""
+for candidate in \
+  "$ROOT/bin/omarchy-migrate-core" \
+  "$ROOT/cmd/omarchy-migrate/build/omarchy-migrate-core" \
+  "$ROOT/cmd/omarchy-migrate/target/release/omarchy-migrate-core"; do
+  if [[ -x $candidate ]]; then
+    migrate_core_bin="$candidate"
+    break
+  fi
+done
+if [[ -z $migrate_core_bin ]] && command -v cargo >/dev/null 2>&1; then
+  mkdir -p "$ROOT/cmd/omarchy-migrate/build"
+  (cd "$ROOT/cmd/omarchy-migrate" && cargo build --release --locked >/dev/null 2>&1) &&
+    cp -f "$ROOT/cmd/omarchy-migrate/target/release/omarchy-migrate-core" \
+      "$ROOT/cmd/omarchy-migrate/build/omarchy-migrate-core"
+  [[ -x $ROOT/cmd/omarchy-migrate/build/omarchy-migrate-core ]] &&
+    migrate_core_bin="$ROOT/cmd/omarchy-migrate/build/omarchy-migrate-core"
+fi
+
+if [[ -z $migrate_core_bin ]]; then
+  skip "omarchy-migrate-core not built and cargo unavailable; skipping Rust-vs-Bash parity tests"
+else
+  parity_dir="$test_tmp/parity"
+  parity_root="$parity_dir/omarchy"
+  parity_home="$parity_dir/home"
+  parity_state="$parity_home/.local/state/omarchy/migrations"
+  parity_core_dir="$parity_dir/core-bin"
+  mkdir -p "$parity_root/migrations" "$parity_state" "$parity_core_dir"
+  ln -s "$migrate_core_bin" "$parity_core_dir/omarchy-migrate-core"
+
+  # Mixed fixture: pending, already-applied, dotfiles, non-.sh, dir.sh, symlinks, broken/dir markers.
+  printf 'echo 100 >>"$TEST_CALLS"\n' >"$parity_root/migrations/100-alpha.sh"
+  printf 'echo 200 >>"$TEST_CALLS"\n' >"$parity_root/migrations/200-applied.sh"
+  printf 'echo 300 >>"$TEST_CALLS"\n' >"$parity_root/migrations/300-beta.sh"
+  printf 'echo dot >>"$TEST_CALLS"\n' >"$parity_root/migrations/.050-hidden.sh"
+  printf 'echo txt >>"$TEST_CALLS"\n' >"$parity_root/migrations/150-notes.txt"
+  mkdir -p "$parity_root/migrations/250-dir.sh"
+  printf 'echo sym >>"$TEST_CALLS"\n' >"$parity_dir/real-mig.sh"
+  ln -s "$parity_dir/real-mig.sh" "$parity_root/migrations/350-symlink.sh"
+  ln -s "$parity_dir/nonexistent.sh" "$parity_root/migrations/400-broken.sh"
+  ln -s "$parity_root/migrations/250-dir.sh" "$parity_root/migrations/450-linkdir.sh"
+
+  touch "$parity_state/200-applied.sh"
+  mkdir -p "$parity_state/300-beta.sh"
+  ln -s "$parity_dir/no-marker" "$parity_state/350-symlink.sh"
+
+  compare_parity() {
+    local label="$1" home="$2" root="$3"
+    shift 3
+    local rust_rc=0 bash_rc=0
+    HOME="$home" OMARCHY_PATH="$root" PATH="$parity_core_dir:$stub_bin:$ROOT/bin:$PATH" \
+      TEST_CALLS="$parity_dir/rust-calls" TEST_DISMISSALS="$parity_dir/rust-dismissals" \
+      OMARCHY_MIGRATE_DISABLE_RUST=0 \
+      "$ROOT/bin/omarchy-migrate" "$@" >"$parity_dir/rust.out" 2>"$parity_dir/rust.err" || rust_rc=$?
+    HOME="$home" OMARCHY_PATH="$root" PATH="$parity_core_dir:$stub_bin:$ROOT/bin:$PATH" \
+      TEST_CALLS="$parity_dir/bash-calls" TEST_DISMISSALS="$parity_dir/bash-dismissals" \
+      OMARCHY_MIGRATE_DISABLE_RUST=1 \
+      "$ROOT/bin/omarchy-migrate" "$@" >"$parity_dir/bash.out" 2>"$parity_dir/bash.err" || bash_rc=$?
+
+    (( rust_rc == bash_rc )) || fail "$label exit code matches (rust=$rust_rc bash=$bash_rc)"
+    cmp -s "$parity_dir/rust.out" "$parity_dir/bash.out" ||
+      fail "$label stdout matches byte-for-byte" "$(diff -u "$parity_dir/bash.out" "$parity_dir/rust.out" || true)"
+    cmp -s "$parity_dir/rust.err" "$parity_dir/bash.err" ||
+      fail "$label stderr matches byte-for-byte" "$(diff -u "$parity_dir/bash.err" "$parity_dir/rust.err" || true)"
+    pass "$label"
+  }
+
+  compare_parity "Rust vs Bash --pending parity on mixed fixtures" "$parity_home" "$parity_root" --pending
+  compare_parity "Rust vs Bash --check parity on mixed fixtures" "$parity_home" "$parity_root" --check
+  compare_parity "Rust vs Bash --help parity" "$parity_home" "$parity_root" --help
+  compare_parity "Rust vs Bash unknown option parity" "$parity_home" "$parity_root" --bogus-flag
+
+  # 0-pending fast-path parity (all migrations applied).
+  zero_home="$parity_dir/zero-home"
+  zero_state="$zero_home/.local/state/omarchy/migrations"
+  mkdir -p "$zero_state"
+  touch "$zero_state/100-alpha.sh" "$zero_state/200-applied.sh" \
+    "$zero_state/300-beta.sh" "$zero_state/350-symlink.sh"
+  : >"$parity_dir/rust-dismissals"
+  : >"$parity_dir/bash-dismissals"
+  compare_parity "Rust vs Bash 0-pending --pending fast-path parity" "$zero_home" "$parity_root" --pending
+  compare_parity "Rust vs Bash 0-pending run fast-path parity" "$zero_home" "$parity_root"
+  cmp -s "$parity_dir/rust-dismissals" "$parity_dir/bash-dismissals" ||
+    fail "Rust vs Bash 0-pending run dismissal parity"
+  pass "Rust vs Bash 0-pending run dismissal parity"
+
+  # Missing migrations dir parity.
+  missing_root="$parity_dir/missing-omarchy"
+  mkdir -p "$missing_root"
+  : >"$parity_dir/rust-dismissals"
+  : >"$parity_dir/bash-dismissals"
+  compare_parity "Rust vs Bash missing migrations dir --pending parity" "$parity_dir/missing-home-1" "$missing_root" --pending
+  compare_parity "Rust vs Bash missing migrations dir run parity" "$parity_dir/missing-home-2" "$missing_root"
+  cmp -s "$parity_dir/rust-dismissals" "$parity_dir/bash-dismissals" ||
+    fail "Rust vs Bash missing migrations dir dismissal parity"
+  pass "Rust vs Bash missing migrations dir dismissal parity"
+
+  # Full run mode parity (fresh state for each).
+  run_home_rust="$parity_dir/run-rust-home"
+  run_home_bash="$parity_dir/run-bash-home"
+  mkdir -p "$run_home_rust/.local/state/omarchy/migrations" "$run_home_bash/.local/state/omarchy/migrations"
+  touch "$run_home_rust/.local/state/omarchy/migrations/200-applied.sh"
+  touch "$run_home_bash/.local/state/omarchy/migrations/200-applied.sh"
+  : >"$parity_dir/rust-calls"
+  : >"$parity_dir/bash-calls"
+  : >"$parity_dir/rust-dismissals"
+  : >"$parity_dir/bash-dismissals"
+  HOME="$run_home_rust" OMARCHY_PATH="$parity_root" PATH="$parity_core_dir:$stub_bin:$ROOT/bin:$PATH" \
+    TEST_CALLS="$parity_dir/rust-calls" TEST_DISMISSALS="$parity_dir/rust-dismissals" \
+    OMARCHY_MIGRATE_DISABLE_RUST=0 \
+    "$ROOT/bin/omarchy-migrate" >"$parity_dir/run-rust.out" 2>"$parity_dir/run-rust.err"
+  HOME="$run_home_bash" OMARCHY_PATH="$parity_root" PATH="$parity_core_dir:$stub_bin:$ROOT/bin:$PATH" \
+    TEST_CALLS="$parity_dir/bash-calls" TEST_DISMISSALS="$parity_dir/bash-dismissals" \
+    OMARCHY_MIGRATE_DISABLE_RUST=1 \
+    "$ROOT/bin/omarchy-migrate" >"$parity_dir/run-bash.out" 2>"$parity_dir/run-bash.err"
+  cmp -s "$parity_dir/run-rust.out" "$parity_dir/run-bash.out" ||
+    fail "Rust vs Bash run stdout parity" "$(diff -u "$parity_dir/run-bash.out" "$parity_dir/run-rust.out" || true)"
+  cmp -s "$parity_dir/run-rust.err" "$parity_dir/run-bash.err" ||
+    fail "Rust vs Bash run stderr parity"
+  cmp -s "$parity_dir/rust-calls" "$parity_dir/bash-calls" ||
+    fail "Rust vs Bash run executed migrations parity"
+  cmp -s "$parity_dir/rust-dismissals" "$parity_dir/bash-dismissals" ||
+    fail "Rust vs Bash run notification dismissal parity"
+  pass "Rust vs Bash full run mode parity"
+
+  # Kill-switch OMARCHY_MIGRATE_DISABLE_RUST=1 bypasses a broken core binary.
+  decoy_root="$parity_dir/decoy-omarchy"
+  mkdir -p "$decoy_root/bin" "$decoy_root/migrations"
+  printf '#!/bin/bash\nexit 99\n' >"$decoy_root/bin/omarchy-migrate-core"
+  chmod +x "$decoy_root/bin/omarchy-migrate-core"
+  printf 'true\n' >"$decoy_root/migrations/100-only.sh"
+  decoy_out=$(HOME="$parity_dir/decoy-home" OMARCHY_PATH="$decoy_root" \
+    PATH="$stub_bin:$ROOT/bin:$PATH" OMARCHY_MIGRATE_DISABLE_RUST=1 \
+    "$ROOT/bin/omarchy-migrate" --pending)
+  [[ $decoy_out == "100-only.sh" ]] ||
+    fail "OMARCHY_MIGRATE_DISABLE_RUST=1 bypasses omarchy-migrate-core" "$decoy_out"
+  pass "OMARCHY_MIGRATE_DISABLE_RUST=1 bypasses omarchy-migrate-core"
+fi
