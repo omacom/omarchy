@@ -779,11 +779,7 @@ def finish_run(root: Path, run_dir: Path, state: dict, pane: dict | None) -> int
         if pane and not pane["attached"]:
             tmux_cmd(run_dir / "tmux.sock", "kill-server")
             (run_dir / "tmux.sock").unlink(missing_ok=True)
-        saved = read_json(root / "saved-unsafe.json")
-        (root / "saved-unsafe.json").unlink(missing_ok=True)
-        if saved and is_unsafe_run(saved) and unsafe_still_unresolved(saved):
-            atomic_write_json(root / "current.json", saved)
-        else:
+        if restore_saved_unsafe(root) is None:
             try:
                 (root / "current.json").unlink(missing_ok=True)
             except OSError:
@@ -1363,17 +1359,17 @@ def is_unsafe_run(state: dict | None) -> bool:
     )
 
 
-def unsafe_still_unresolved(state: dict) -> bool:
-    if state.get("bootUnverified") is True and boot_unverified_marker().exists():
-        return True
-    if state.get("initramfsWarning") is True and initramfs_marker().exists():
-        return True
-    # If neither persistent marker was created (e.g. legacy run), preserve on abort unless boot verified.
-    if state.get("bootUnverified") is True and not boot_unverified_marker().exists():
-        return False
-    if state.get("initramfsWarning") is True and not initramfs_marker().exists():
-        return False
-    return False
+def restore_saved_unsafe(root: Path) -> dict | None:
+    saved = read_json(root / "saved-unsafe.json")
+    (root / "saved-unsafe.json").unlink(missing_ok=True)
+    if not saved or not is_unsafe_run(saved):
+        return None
+    if (saved.get("bootUnverified") is True and boot_unverified_marker().exists()) or (
+        saved.get("initramfsWarning") is True and initramfs_marker().exists()
+    ):
+        atomic_write_json(root / "current.json", saved)
+        return saved
+    return None
 
 
 def reconcile_current(root: Path) -> dict | None:
@@ -1413,10 +1409,7 @@ def reconcile_current(root: Path) -> dict | None:
         current = build_external_cli_state(root, lock_pid, current)
         atomic_write_json(root / "current.json", current)
     elif current and current.get("externalCli"):
-        saved = read_json(root / "saved-unsafe.json")
-        (root / "saved-unsafe.json").unlink(missing_ok=True)
-        if saved and is_unsafe_run(saved) and unsafe_still_unresolved(saved):
-            atomic_write_json(root / "current.json", saved)
+        if saved := restore_saved_unsafe(root):
             return saved
         (root / "current.json").unlink(missing_ok=True)
         return None
