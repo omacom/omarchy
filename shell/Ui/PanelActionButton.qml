@@ -118,7 +118,7 @@ BorderSurface {
   }
 
   PanelToolTip {
-    visible: root.tooltipText !== "" && mouse.containsMouse
+    visible: root.tooltipText !== "" && mouse.containsMouse && !mouse.pressed
     text: root.tooltipText
     fontFamily: root.fontFamily
   }

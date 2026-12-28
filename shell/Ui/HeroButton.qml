@@ -41,7 +41,7 @@ Rectangle {
   }
 
   PanelToolTip {
-    visible: heroMouse.containsMouse
+    visible: heroButton.tooltip !== "" && heroMouse.containsMouse && !heroMouse.pressed
     text: heroButton.tooltip
   }
 }
