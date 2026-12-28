@@ -95,7 +95,9 @@ EOF
       : >"$OMARCHY_IMAGE_BOOT_REBUILD"
       rm -f "$pending"
     fi
-  elif [[ -z ${OMARCHY_PKG_QUEUE_FILE:-} ]]; then
+  else
+    # A package queue skips packages that are already installed, so no pacman
+    # hook rebuilds the initramfs after these drop-ins change.
     if (( boot_config_changed )); then
       mkdir -p /var/lib/omarchy
       : >"$pending"
