@@ -997,6 +997,18 @@ Panel {
     return facts.join(" · ")
   }
 
+  // Where a model runs and what it offers. One served outside Omarchy may have
+  // a context an agent's tools and instructions fill by themselves, which
+  // leaves no answer and no word why: that comes first, before a long container
+  // name can push it off the row. No model of Omarchy's own has under 32K.
+  function modelCaption(host, server, facts) {
+    var context = Number(facts.context) || 0
+    var parts = [host, server, server !== "" && context === 0 ? Commons.I18n.t("localModels.contextUnknown") : ownModelFacts(facts)]
+    if (server !== "" && context > 0 && context < 32768)
+      parts = [Commons.I18n.t("localModels.contextSmall").arg(Commons.I18n.formatNumber(Math.floor(context / 1024), 0)), server]
+    return parts.filter(function(part) { return part !== "" }).join(" · ")
+  }
+
   // The local model the default opens: the pinned one, else the one started
   // last.
   readonly property string localDefaultTarget: {
@@ -2830,7 +2842,8 @@ Panel {
               text: ownModel.pairingState ? ownModel.pairingState.text
                 : ownModel.shortfall ? root.memoryShortText(ownModel.shortfall)
                 : ownModel.modelData.link ? Commons.I18n.t("localModels.linkSetUp")
-                : [ownModel.modelData.host, ownModel.modelData.server || "", ownModel.modelData.found && ownModel.modelData.found.needs_key ? Commons.I18n.t("localModels.needsKey") : root.ownModelFacts(ownModel.modelData.facts)].filter(function(part) { return part !== "" }).join(" · ")
+                : ownModel.modelData.found && ownModel.modelData.found.needs_key ? [ownModel.modelData.server, Commons.I18n.t("localModels.needsKey")].filter(function(part) { return part !== "" }).join(" · ")
+                : root.modelCaption(ownModel.modelData.host, ownModel.modelData.server || "", ownModel.modelData.facts)
               textFormat: Text.PlainText
               color: ownModel.pairingState ? (ownModel.pairingState.failed ? root.urgent : root.foreground)
                 : ownModel.shortfall ? root.urgent : root.dim
@@ -3603,7 +3616,9 @@ Panel {
       visible: !!section.local && text !== "" && !(section.localMeter && section.localMeter.downloading === true)
       width: parent.width
       textFormat: Text.PlainText
-      text: section.local ? [section.local.host, section.local.server || "", section.localState && section.localState.external === true && section.localState.unit !== "active" ? Commons.I18n.t("localModels.notRunning") : root.ownModelFacts(section.local)].filter(function(part) { return part !== "" }).join(" · ") : ""
+      text: !section.local ? ""
+        : section.localState && section.localState.external === true && section.localState.unit !== "active" ? [section.local.server || "", Commons.I18n.t("localModels.notRunning")].filter(function(part) { return part !== "" }).join(" · ")
+        : root.modelCaption(section.local.host, section.local.server || "", section.local)
       color: root.dim
       opacity: section.resting ? 0.6 : 1
       font.family: root.fontFamily

@@ -243,6 +243,12 @@ assertDeepEqual(builtWithBest.map(line => [line.localModel.target, line.localMod
   [['n', true], ['q', false], ['box/n', false]],
   'local model lines carry best from this machine\'s catalog and never for a network model')
 
+const caption = new Function('Commons', fn('ownModelFacts') + fn('modelCaption') + '\nreturn modelCaption')(
+  { I18n: { t: key => ({ toString: () => key.split('.')[1], arg: value => key.split('.')[1] + ' ' + value }), formatNumber: String } })
+assertDeepEqual([caption('', 'vLLM · box', { context: 32768 }), caption('', 'vLLM · box', { context: 8192 }), caption('', 'Jan', {}), caption('', '', { context: 8192 }), caption('', '', {}), caption('spark', '', { context: 8192 })],
+  ['vLLM · box · contextFact 32', 'contextSmall 8 · vLLM · box', 'Jan · contextUnknown', 'contextFact 8', '', 'spark · contextFact 8'],
+  'a model served outside Omarchy says first when its context is small, and that it is unknown when its server does not tell')
+
 const findAddedLine = new Function(fn('findAddedLine') + '\nreturn findAddedLine')()
 const servedLines = ['recipe', 'ext-vllm-old', 'ext-vllm-new'].map(target => ({ localModel: { target } }))
 const servedAt = { external: true, server: 'http://127.0.0.1:8000' }

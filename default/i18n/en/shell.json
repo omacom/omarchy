@@ -255,6 +255,8 @@
   "localModels.addFailed": "Couldn't add it",
   "localModels.adding": "Adding…",
   "localModels.contextFact": "%1K context",
+  "localModels.contextSmall": "%1K context, small for agents",
+  "localModels.contextUnknown": "Context unknown",
   "localModels.found": "%1 is running on this machine",
   "localModels.foundBody": "Add to your agents and share with your other machines",
   "localModels.foundSeveral": {
