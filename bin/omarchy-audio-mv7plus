@@ -177,9 +177,11 @@ def encode_value(fmt: str, value, min_val, max_val) -> bytes:
     raise ValueError(f"unsupported format: {fmt}")
 
 
-def decode_value(fmt: str, raw: bytes):
+def decode_value(fmt: str, raw: bytes | None):
+    if not raw:
+        return None
     if fmt == "u8":
-        return raw[0] if raw else None
+        return raw[0]
     if fmt == "u16x100":
         return round(struct.unpack(">H", raw[:2])[0] / 100.0, 1) if len(raw) >= 2 else None
     if fmt == "i16":
@@ -253,10 +255,10 @@ class MV7Plus:
         if name not in FEATURE_MAP:
             raise ValueError(f"unknown feature: {name}")
         _, pfx, f0, f1, fmt, _, _ = FEATURE_MAP[name]
-        raw = self.get_feat(pfx, (f0, f1))
-        if raw is None:
+        value = decode_value(fmt, self.get_feat(pfx, (f0, f1)))
+        if value is None:
             raise TimeoutError(f"MV7+ did not confirm {name}")
-        return {name: decode_value(fmt, raw)}
+        return {name: value}
 
     def toggle_named(self, name: str):
         if name not in FEATURE_MAP:
@@ -275,12 +277,9 @@ class MV7Plus:
         out = {}
         missing = []
         for name, pfx, f0, f1, fmt, _, _ in FEATURES:
-            raw = self.get_feat(pfx, (f0, f1))
-            if raw is None:
-                out[name] = None
+            out[name] = decode_value(fmt, self.get_feat(pfx, (f0, f1)))
+            if out[name] is None:
                 missing.append(name)
-            else:
-                out[name] = decode_value(fmt, raw)
         if len(missing) == len(FEATURES) or (require_complete and missing):
             raise TimeoutError(f"MV7+ did not reply for: {', '.join(missing[:3])}")
         return out
