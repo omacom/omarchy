@@ -473,6 +473,32 @@ assert(kpSrc.includes('width: root.surfaceActive ? root.screenW : 0'),
   'KeyboardPanel input mask Region must bind width to root.surfaceActive')
 assert(kpSrc.includes('height: root.surfaceActive ? root.screenH : 0'),
   'KeyboardPanel input mask Region must bind height to root.surfaceActive')
+assert(kpSrc.includes('Style.focusedScreen(Quickshell.screens, Hyprland.focusedMonitor)'),
+  'KeyboardPanel screen fallback must target the focused monitor')
+
+const kpOnSurfaceMatch = kpSrc.match(/onSurfaceActiveChanged:\s*\{([\s\S]*?)\n  \}/)
+assert(kpOnSurfaceMatch, 'KeyboardPanel handles onSurfaceActiveChanged for standalone teardown')
+const runKpOnSurface = (opts) => {
+  const hidden = []
+  const deferred = []
+  const ctx = {
+    surfaceActive: opts.surfaceActive,
+    open: opts.open,
+    bar: opts.bar || null,
+    owner: opts.owner || { effectiveShell: { hide(id) { hidden.push(id) } }, moduleName: 'omarchy.dropbox' },
+    root: { open: opts.reopened ? true : opts.open, surfaceActive: opts.reopened ? true : opts.surfaceActive },
+    Qt: { callLater(fn) { deferred.push(fn) } }
+  }
+  vm.runInNewContext(kpOnSurfaceMatch[1], ctx)
+  for (const fn of deferred) fn()
+  return hidden
+}
+assertDeepEqual(runKpOnSurface({ surfaceActive: false, open: false, bar: null }), ['omarchy.dropbox'],
+  'standalone KeyboardPanel calls shell.hide(id) once close animation finishes')
+assertDeepEqual(runKpOnSurface({ surfaceActive: false, open: false, bar: {} }), [],
+  'bar-docked KeyboardPanel does not tear down standalone loader on close')
+assertDeepEqual(runKpOnSurface({ surfaceActive: false, open: false, bar: null, reopened: true }), [],
+  'deferred standalone teardown aborts if panel reopens before Qt.callLater runs')
 
 const netOnSurface = netSrc.match(/onSurfaceActiveChanged:\s*([^\n]+)/)
 assert(netOnSurface, 'network/Panel.qml releases scanner on panel.onSurfaceActiveChanged')
@@ -582,6 +608,7 @@ pragma Singleton
 import QtQuick
 
 QtObject {
+  property var focusedMonitor: null
   signal rawEvent(var event)
 }
 EOF
@@ -675,6 +702,7 @@ cat >"$work/tst_adaptive_shell.qml" <<'EOF'
 import QtQuick
 import QtTest
 import Quickshell
+import Quickshell.Hyprland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -772,6 +800,7 @@ Item {
     function init() {
       Style.formFactorOverride = ""
       Quickshell.screens = []
+      Hyprland.focusedMonitor = null
       Quickshell.execCalls = []
       mockBar.runCommands = []
       shellApi.log = []
@@ -802,6 +831,22 @@ Item {
       Quickshell.screens = [{ name: "DSI-1", width: 780, height: 360 }]
       compare(Style.formFactor, "compact")
       compare(Style.isCompact, true)
+
+      // Multi-monitor: Style follows Hyprland.focusedMonitor rather than screens[0].
+      var desktopMon = { name: "DP-1", width: 1920, height: 1080 }
+      var phoneMon = { name: "DSI-1", width: 360, height: 780 }
+      Quickshell.screens = [desktopMon, phoneMon]
+      Hyprland.focusedMonitor = { name: "DP-1" }
+      compare(Style.focusedScreen(Quickshell.screens, Hyprland.focusedMonitor), desktopMon)
+      compare(Style.formFactor, "desktop")
+      Hyprland.focusedMonitor = { name: "DSI-1" }
+      compare(Style.focusedScreen(Quickshell.screens, Hyprland.focusedMonitor), phoneMon)
+      compare(Style.formFactor, "compact")
+      // Unknown or null focusedMonitor falls back to screens[0].
+      Hyprland.focusedMonitor = { name: "HDMI-A-9" }
+      compare(Style.focusedScreen(Quickshell.screens, Hyprland.focusedMonitor), desktopMon)
+      compare(Style.formFactor, "desktop")
+      Hyprland.focusedMonitor = null
 
       // Explicit override beats screen geometry in both directions.
       Style.formFactorOverride = "desktop"

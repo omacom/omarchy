@@ -37,19 +37,29 @@ QtObject {
   // ---------------------------------------------------------- form factor
   //
   // Form factor adapts touch-target sizing and overlay presentation (desktop
-  // popovers vs compact full-width sheets) from the primary display geometry,
-  // unless overridden via `shell.json` (`formFactor: "desktop" | "compact"`).
-  // Screens whose shortest logical side is under 600px resolve to "compact";
-  // everything else (including headless sessions with no outputs) resolves to
-  // "desktop".
+  // popovers vs compact full-width sheets) from the active/focused display
+  // geometry (falling back to the first screen), unless overridden via
+  // `shell.json` (`formFactor: "desktop" | "compact"`). Screens whose shortest
+  // logical side is under 600px resolve to "compact"; everything else
+  // (including headless sessions with no outputs) resolves to "desktop".
   property string formFactorOverride: ""
 
-  function screenMinDimension(screens) {
-    if (!screens || screens.length === 0) return 0
-    var primary = screens[0]
-    if (!primary) return 0
-    var w = Number(primary.width) || 0
-    var h = Number(primary.height) || 0
+  function focusedScreen(screens, focusedMonitor) {
+    if (!screens || screens.length === 0) return null
+    var focusedName = focusedMonitor && focusedMonitor.name ? String(focusedMonitor.name) : ""
+    if (focusedName !== "") {
+      for (var i = 0; i < screens.length; i++) {
+        if (screens[i] && String(screens[i].name || "") === focusedName) return screens[i]
+      }
+    }
+    return screens[0]
+  }
+
+  function screenMinDimension(screens, focusedMonitor) {
+    var active = focusedScreen(screens, focusedMonitor)
+    if (!active) return 0
+    var w = Number(active.width) || 0
+    var h = Number(active.height) || 0
     if (w <= 0 || h <= 0) return 0
     return Math.min(w, h)
   }
@@ -60,7 +70,7 @@ QtObject {
     return (minDim > 0 && minDim < 600) ? "compact" : "desktop"
   }
 
-  readonly property string formFactor: resolveFormFactor(formFactorOverride, screenMinDimension(Quickshell.screens))
+  readonly property string formFactor: resolveFormFactor(formFactorOverride, screenMinDimension(Quickshell.screens, Hyprland.focusedMonitor))
   readonly property bool isCompact: formFactor === "compact"
 
   // ---------------------------------------------------------- state tokens

@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -152,8 +153,24 @@ PanelWindow {
   // Unlike `visible`, this drops to false when a parked compact sheet finishes
   // closing so panels can release resources (e.g. Wi-Fi scanning) reliably.
   readonly property bool surfaceActive: open || card.opacity > 0 || popoutSwitching
+  onSurfaceActiveChanged: {
+    // Once a standalone sheet finishes closing (e.g. dismissed via outside
+    // click, swipe, or Escape), clear shell.openPanelIds so the panel loader
+    // tears down and embedded services (Dropbox, Tailscale, etc.) stop polling.
+    // Defer so sibling onSurfaceActiveChanged slots (e.g. releaseScanner) run
+    // before the loader destroys the panel instance.
+    if (!surfaceActive && !open && !bar && owner) {
+      var sh = owner.effectiveShell || owner.shell
+      var id = owner.moduleName || owner.pluginId || ""
+      if (sh && id !== "" && typeof sh.hide === "function") {
+        Qt.callLater(function() {
+          if (root && !root.open && !root.surfaceActive) sh.hide(id)
+        })
+      }
+    }
+  }
   screen: anchorWindow ? anchorWindow.screen
-    : (Quickshell.screens && Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
+    : Style.focusedScreen(Quickshell.screens, Hyprland.focusedMonitor)
   visible: surfaceActive || (parkWhenClosed && screen !== null)
   color: "transparent"
   exclusionMode: ExclusionMode.Ignore
