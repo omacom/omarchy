@@ -181,6 +181,24 @@ grep -Fxq 'font-bold-italic=JetBrainsMono Nerd Font:style=Bold Italic' "$tmp/dot
   fail "does not invent a size for the Foot bold-italic entry" "$(<"$tmp/dots/foot.ini")"
 pass "omarchy font size scales spaced and bold/italic Foot entries"
 
+# Reading back reports the plain font entry's own size, never a fallback
+# size carried on a bold line above it. This needs a Foot-only home: the
+# reader prefers Ghostty/Alacritty/Kitty configs when they exist.
+foot_home="$tmp/foot-home"
+mkdir -p "$foot_home/.config/foot" "$tmp/foot-bin"
+printf '#!/bin/bash\nexit 1\n' >"$tmp/foot-bin/omarchy-cmd-present"
+chmod +x "$tmp/foot-bin/omarchy-cmd-present"
+printf '[main]\nfont-bold=Bold,Fallback:size=10\nfont=Regular:size=9\n' >"$foot_home/.config/foot/foot.ini"
+run_foot_size() {
+  HOME="$foot_home" OMARCHY_PATH="$ROOT" XDG_RUNTIME_DIR="$tmp" \
+    PATH="$tmp/foot-bin:$tmp/bin:$ROOT/bin:$PATH" omarchy font size "$@"
+}
+run_foot_size 18
+[[ $(run_foot_size) == "18" ]] || fail "omarchy font size reads the plain Foot entry, not a fallback above it" "$(run_foot_size)"
+grep -Fxq 'font-bold=Bold,Fallback:size=10' "$foot_home/.config/foot/foot.ini" ||
+  fail "setting the size leaves the bold fallback size alone" "$(<"$foot_home/.config/foot/foot.ini")"
+pass "omarchy font size reads the plain Foot entry size"
+
 # Only [main] holds Foot font entries: a text binding spelled like one keeps
 # its key name, in both the implicit preamble and an explicit [main] section.
 printf 'font=Test:size=9\n[text-bindings]\nfont=Mod4+F9\n' >"$tmp/dots/foot.ini"
