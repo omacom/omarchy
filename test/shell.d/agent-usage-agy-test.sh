@@ -58,11 +58,15 @@ agy_payload = json.dumps({
     ]},
   ]}},
 })
-machine(agy_script=f"#!/bin/bash\nprintf '%s\\n' '{agy_payload}'\n", expiry=iso_in(-3600))
+machine(agy_script="", expiry=iso_in(-3600))
+(home() / "bin" / "agy").write_text(f"#!/bin/bash\nprintf '%s %s %s\\n' \"$HOME\" \"${{DBUS_SESSION_BUS_ADDRESS:-}}\" \"$*\" > \"{home()}/agy-call\"\nprintf '%s\\n' '{agy_payload}'\n")
 record = agy()
 expect("agy CLI supplies Session, Weekly, and touched Claude/GPT Weekly with zero direct HTTP calls",
        [(w["title"], round(w["percent"], 3), w["resetsAt"]) for w in record["limits"]],
        [("Session", 0.06, reset_early), ("Weekly", 0.52, reset_week), ("Claude/GPT Weekly", 0.815, reset_3p)], record)
+call = (home() / "agy-call").read_text().strip()
+check("the seated probe runs from a scratch HOME with the keyring off and its own server",
+      call.split()[0] != str(home()) and " disabled: " in call and "--no-server" in call)
 
 # agy 1.6 keeps a second entry for the same account, with its own tokens and
 # the plan: the one that lasts longer is read, as switching reads it.
