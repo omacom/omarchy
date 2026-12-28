@@ -112,12 +112,11 @@ restore_width() {
   width=$(<"$state_file")
   [[ $width =~ ^[0-9]+$ ]] || exit 1
 
-  address=$(jq -r '.address // empty' <<<"$active")
-  [[ -n $address ]] || exit 1
+  # Only ask for the full client list after resizing the window.
+  read -r address current_width < <(jq -r '[.address, .size[0]] | @tsv' <<<"$active")
+  [[ -n $address && $current_width =~ ^[0-9]+$ ]] || exit 1
 
   window="address:$address"
-
-  current_width=$(window_width "$address")
   ((current_width == width)) && return
 
   for probe in 10 -10; do
