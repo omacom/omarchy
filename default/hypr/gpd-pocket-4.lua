@@ -18,7 +18,16 @@ local function dmi_matches(pattern)
 end
 
 if dmi_matches("g1628-04") or dmi_matches("pocket 4") then
+  -- Hyprland replaces the udev matrix. Both live and saved Display panel
+  -- rotations go through hl.monitor, so turn the digitizer with the panel.
+  local monitor = hl.monitor
+  hl.monitor = function(rule)
+    local result = monitor(rule)
+    if type(rule) == "table" and rule.output == "eDP-1" and rule.transform ~= nil then
+      hl.device({ name = "nvtk0603:00-0603:f001", transform = rule.transform })
+    end
+    return result
+  end
+
   hl.monitor({ output = "eDP-1", transform = 3 })
-  -- Hyprland replaces the udev matrix, so touch needs an explicit transform.
-  hl.device({ name = "nvtk0603:00-0603:f001", transform = 3 })
 end

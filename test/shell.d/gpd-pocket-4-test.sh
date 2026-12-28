@@ -31,33 +31,46 @@ io.open = function(path, mode)
   return real_open(path, mode)
 end
 
-hl = {
-  monitor = function(config) calls[#calls + 1] = { "monitor", config } end,
-  device = function(config) calls[#calls + 1] = { "device", config } end
-}
+local function load_defaults()
+  calls = {}
+  hl = {
+    monitor = function(config) calls[#calls + 1] = { "monitor", config } end,
+    device = function(config) calls[#calls + 1] = { "device", config } end
+  }
+  dofile(module)
+end
 
 set_dmi("ThinkPad X1\n", "ThinkPad\n")
-dofile(module)
+load_defaults()
 assert(#calls == 0, "other hardware must remain untouched")
+hl.monitor({ output = "eDP-1", transform = 1 })
+assert(#calls == 1, "other laptops must keep their own touch settings")
 
 set_dmi("G1628-04\n", "")
-dofile(module)
+load_defaults()
 assert(#calls == 2)
 assert(calls[1][1] == "monitor" and calls[1][2].output == "eDP-1" and calls[1][2].transform == 3)
 assert(calls[2][1] == "device" and calls[2][2].name == "nvtk0603:00-0603:f001" and calls[2][2].transform == 3)
 
+for transform = 0, 3 do
+  calls = {}
+  hl.monitor({ output = "eDP-1", transform = transform })
+  assert(#calls == 2 and calls[2][1] == "device" and calls[2][2].transform == transform, "touch must follow panel rotation")
+end
 calls = {}
-dofile(module)
+hl.monitor({ output = "DP-1", transform = 1 })
+hl.monitor({ output = "eDP-1", scale = 2 })
+assert(#calls == 2, "external rotation and scale must leave touch alone")
+
+load_defaults()
 assert(#calls == 2 and calls[1][2].transform == calls[2][2].transform, "reload must restore matching transforms")
 
-calls = {}
 set_dmi("Other\n", "gpd pocket 4\n")
-dofile(module)
+load_defaults()
 assert(#calls == 2, "product family match is case-insensitive")
 
-calls = {}
 set_dmi("GPD Pocket 4\n", "Other\n")
-dofile(module)
+load_defaults()
 assert(#calls == 2, "product name Pocket 4 match is case-insensitive")
 LUA
 lua "$test_tmp/check.lua" "$ROOT/default/hypr/gpd-pocket-4.lua" \
