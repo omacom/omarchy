@@ -22,6 +22,9 @@ Item {
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
+  // How much of its edge a dock that stays out on an empty workspace takes,
+  // for the desktop icons to stand beside. One that comes and goes takes none.
+  readonly property int standingDepth: (visibility === "always" || visibility === "first-app") && docks.instances.length > 0 ? docks.instances[0].gap + docks.instances[0].slotSize : 0
   // Auto unless set to glassy or none, or turned on or off as the
   // backdrop it used to be.
   readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
