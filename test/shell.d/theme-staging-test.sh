@@ -283,11 +283,16 @@ XML
   rm "$state/theme/unpacked/fontconfig.conf"
   [[ $(font_for foot) == "$letters" ]] || fail "terminals go back to the user's font" "$(font_for foot)"
   pass "a theme's terminal font shows in terminals alone"
-  printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[windows.titlebar]\nfont = "%s"\n' "$family" >"$themes/typed/theme.toml"
-  set_theme typed || fail "a theme with a titlebar font applies" "$(cat "$test_tmp/stderr")"
-  [[ $(font_for Hyprland) == "$state/theme/fonts/$bundled" ]] || fail "titlebars show the theme's font" "$(font_for Hyprland)"
-  [[ $(font_for foot) == "$letters" ]] || fail "a titlebar font leaves terminals alone" "$(font_for foot)"
-  pass "a theme's titlebar font shows in titlebars alone"
+  # Hyprland's config takes plainer names than a terminal's.
+  if [[ $family =~ ^[A-Za-z0-9\ .+-]+$ ]]; then
+    printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[windows.titlebar]\nfont = "%s"\n' "$family" >"$themes/typed/theme.toml"
+    set_theme typed || fail "a theme with a titlebar font applies" "$(cat "$test_tmp/stderr")"
+    [[ $(font_for Hyprland) == "$state/theme/fonts/$bundled" ]] || fail "titlebars show the theme's font" "$(font_for Hyprland)"
+    [[ $(font_for foot) == "$letters" ]] || fail "a titlebar font leaves terminals alone" "$(font_for foot)"
+    pass "a theme's titlebar font shows in titlebars alone"
+  else
+    skip "$family can't be a titlebar's font"
+  fi
 else
   skip "no monospace font to check a theme's terminal font with"
 fi

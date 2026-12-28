@@ -82,12 +82,8 @@ PanelWindow {
   readonly property bool contentShown: shown && !tucked
 
   readonly property int gap: Style.spacing.xs
-  // The icons give way before the dock outgrows the room the bar leaves it.
-  readonly property int iconSize: {
-    var wanted = Math.max(16, Math.min(96, Number(Border.value("dock", "icon-size")) || 36)) * Style.fontScale
-    var length = !screen ? 0 : vertical ? screen.height - Style.bar.sizeHorizontal : screen.width - Style.bar.sizeVertical
-    return Math.round(Math.min(wanted, Math.max(16, Math.floor(length / (appRepeater.count + 2)) - iconInset * 2)))
-  }
+  // A theme's icons go no larger than lets the default apps fit a small screen.
+  readonly property int iconSize: Math.round(Math.max(16, Math.min(64, Number(Border.value("dock", "icon-size")) || 36)) * Style.fontScale)
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
   readonly property int iconInset: Style.spacing.md
