@@ -7,6 +7,14 @@
 
 set -e
 
+for arg in "$@"; do
+  if [[ $arg == "--" ]]; then
+    break
+  elif [[ $arg == "-h" || $arg == "--help" ]]; then
+    exec omarchy install gaming gpu-lib32 --help
+  fi
+done
+
 # A game launcher names its packages here, to go in with the drivers in one
 # transaction, so pacman never picks a provider for another vendor's GPU.
 #

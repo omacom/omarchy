@@ -258,6 +258,27 @@ ARCH_X86=1 GPU="Advanced Micro Devices, Inc. [AMD/ATI] Navi 31" PATH="$gpu_bin:$
 [[ ! -e $tmp/calls ]] || fail "aarch64 installs no 32-bit driver" "$(cat "$tmp/calls")"
 pass "32-bit drivers: aarch64 adds none, even with a supported GPU"
 
+PATH="$ROOT/bin:$PATH" OMARCHY_SYSTEM_BIN_DIR="" "$ROOT/bin/omarchy" install gaming gpu-lib32 --help >"$tmp/gpu-expected-help" ||
+  fail "omarchy install gaming gpu-lib32 --help exits 0"
+for args in "--help" "-h" "steam --help"; do
+  rm -f "$tmp/calls"
+  read -r -a words <<<"$args"
+  PATH="$gpu_bin:$ROOT/bin:$PATH" OMARCHY_SYSTEM_BIN_DIR="" \
+    bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" "${words[@]}" >"$tmp/gpu-help.out" 2>"$tmp/gpu-help.err" ||
+    fail "omarchy-install-gaming-gpu-lib32 $args exits 0" "$(cat "$tmp/gpu-help.err")"
+  cmp -s "$tmp/gpu-expected-help" "$tmp/gpu-help.out" ||
+    fail "omarchy-install-gaming-gpu-lib32 $args prints router help" "$(cat "$tmp/gpu-help.out")"
+  [[ ! -s $tmp/gpu-help.err && ! -e $tmp/calls ]] ||
+    fail "omarchy-install-gaming-gpu-lib32 $args has no stderr or package calls" "$(cat "$tmp/gpu-help.err" "$tmp/calls" 2>/dev/null || true)"
+done
+rm -f "$tmp/calls"
+PATH="$gpu_bin:$ROOT/bin:$PATH" OMARCHY_SYSTEM_BIN_DIR="" \
+  bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" -- --help >/dev/null 2>&1 ||
+  fail "omarchy-install-gaming-gpu-lib32 -- --help passes operand through"
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add-curated -- --help" ]] ||
+  fail "omarchy-install-gaming-gpu-lib32 stops scanning help flags at --" "$(cat "$tmp/calls")"
+pass "32-bit drivers: -h and --help print command help without installing"
+
 # ── Hybrid GPU Integrated-mode hints ─────────────────────────────────────────
 
 printf '{\n  "mode": "Integrated"\n}\n' >"$tmp/supergfxd-integrated.conf"
