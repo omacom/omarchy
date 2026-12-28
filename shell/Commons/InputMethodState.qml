@@ -8,6 +8,7 @@ Singleton {
   id: root
   property var state: ({})
   property bool profileResolved: false
+  property bool profileRefreshPending: false
   property string resolvedProfilePath: ""
   property bool watcherForced: false
   property bool profileNeedsWatcher: false
@@ -35,7 +36,12 @@ Singleton {
   }
 
   function refreshProfilePath() {
-    if (!resolveProfile.running) resolveProfile.running = true
+    if (resolveProfile.running) {
+      root.profileRefreshPending = true
+    } else {
+      root.profileRefreshPending = false
+      resolveProfile.running = true
+    }
   }
 
   function cycle(back) {
@@ -128,6 +134,7 @@ Singleton {
         root.profileResolved = true
         if (!root.resolvedProfilePath) root.profileNeedsWatcher = true
       }
+      if (root.profileRefreshPending) root.refreshProfilePath()
     }
   }
 

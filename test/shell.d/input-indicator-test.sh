@@ -451,3 +451,175 @@ assert(
   'an empty or unreadable profile falls back to the Python watcher'
 )
 JS
+
+# A bus-owner change that arrives during profile resolution must not be lost.
+# Block the first real singleton resolution after it captures the old owner,
+# request a refresh for the new owner, then release the old result.
+refresh_tmp=$(mktemp -d)
+refresh_control="$refresh_tmp/control"
+refresh_config="$refresh_tmp/config"
+refresh_old_pid=""
+refresh_new_pid=""
+
+refresh_cleanup() {
+  refresh_result=$?
+  trap - EXIT
+  if (( refresh_result != 0 )) && [[ -f $refresh_control/profiles ]]; then
+    printf '%s\n' '--- resolution paths ---'
+    cat "$refresh_control/profiles"
+  fi
+  if [[ -f $refresh_control/resolve-count ]]; then
+    printf 'resolution-count=%s\n' "$(<"$refresh_control/resolve-count")"
+  fi
+  for refresh_pid in "$refresh_old_pid" "$refresh_new_pid"; do
+    [[ -z $refresh_pid ]] || kill "$refresh_pid" 2>/dev/null || true
+  done
+  for refresh_pid in "$refresh_old_pid" "$refresh_new_pid"; do
+    [[ -z $refresh_pid ]] || wait "$refresh_pid" 2>/dev/null || true
+  done
+  rm -rf "$refresh_tmp" "$stubs"
+  exit "$refresh_result"
+}
+trap refresh_cleanup EXIT
+
+mkdir -p "$refresh_control" "$refresh_config" "$refresh_tmp/bin" \
+  "$refresh_tmp/old-fcitx" "$refresh_tmp/new-xdg/fcitx5" "$refresh_tmp/runtime"
+install -dm 700 "$refresh_tmp/runtime"
+ln -s "$ROOT/shell/Commons" "$refresh_config/Commons"
+refresh_old_profile="$refresh_tmp/old-fcitx/profile"
+refresh_new_profile="$refresh_tmp/new-xdg/fcitx5/profile"
+printf '[Groups/0]\nName=Default\n[Groups/0/Items/0]\nName=keyboard-us\n' >"$refresh_old_profile"
+printf '[Groups/0]\nName=Default\n[Groups/0/Items/0]\nName=keyboard-fr\n' >"$refresh_new_profile"
+
+# Both owners have synthetic environments; wait until exec publishes them.
+env -i HOME="$refresh_tmp/old-home" FCITX_CONFIG_HOME="$refresh_tmp/old-fcitx" /usr/bin/sleep 30 &
+refresh_old_pid=$!
+env -i HOME="$refresh_tmp/new-home" XDG_CONFIG_HOME="$refresh_tmp/new-xdg" /usr/bin/sleep 30 &
+refresh_new_pid=$!
+python3 - "$refresh_old_pid" "$refresh_new_pid" "$refresh_tmp/old-fcitx" "$refresh_tmp/new-xdg" <<'PY'
+import sys
+import time
+old_pid, new_pid, old_home, new_home = sys.argv[1:]
+checks = [
+    (old_pid, f"FCITX_CONFIG_HOME={old_home}".encode()),
+    (new_pid, f"XDG_CONFIG_HOME={new_home}".encode()),
+]
+for pid, marker in checks:
+    for _ in range(500):
+        try:
+            with open(f"/proc/{pid}/environ", "rb") as file:
+                entries = file.read().split(b"\0")
+            if marker in entries:
+                break
+        except (FileNotFoundError, PermissionError):
+            pass
+        time.sleep(0.01)
+    else:
+        raise SystemExit(f"synthetic owner environment was not ready for pid {pid}")
+PY
+printf '%s\n' "$refresh_old_pid" >"$refresh_control/owner-pid"
+
+cat >"$refresh_tmp/bin/busctl" <<'SH'
+#!/bin/bash
+read -r pid <"$CONTROL/owner-pid"
+printf 'u %s\n' "$pid"
+SH
+
+# The first resolver blocks after computing the old path. The new owner then
+# replaces owner-pid, so a queued refresh must resolve the new path next.
+cat >"$refresh_tmp/bin/readlink" <<'SH'
+#!/bin/bash
+profile=${@: -1}
+count=0
+[[ ! -f $CONTROL/resolve-count ]] || read -r count <"$CONTROL/resolve-count"
+printf '%s\n' "$((count + 1))" >"$CONTROL/resolve-count"
+printf '%s\n' "$profile" >>"$CONTROL/profiles"
+if (( count == 0 )); then
+  printf '%s\n' "$NEW_PID" >"$CONTROL/owner-pid"
+  printf 'go\n' >"$CONTROL/a-captured"
+  while [[ ! -e $CONTROL/release-a ]]; do sleep 0.01; done
+fi
+printf '%s\n' "$profile"
+SH
+
+cat >"$refresh_tmp/bin/dbus-monitor" <<'SH'
+#!/bin/bash
+exit 0
+SH
+chmod +x "$refresh_tmp/bin/busctl" "$refresh_tmp/bin/readlink" "$refresh_tmp/bin/dbus-monitor"
+
+cat >"$refresh_config/shell.qml" <<'QML'
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "Commons"
+
+ShellRoot {
+  id: root
+  property string expectedNew: Quickshell.env("EXPECTED_NEW")
+  property string expectedMethod: Quickshell.env("EXPECTED_METHOD")
+  property bool refreshSent: false
+  property int elapsed: 0
+
+  FileView {
+    id: captured
+    path: Quickshell.env("CONTROL") + "/a-captured"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      if (root.refreshSent) return
+      root.refreshSent = true
+      // Repeated notifications coalesce into one trailing resolution.
+      InputMethodState.refreshProfilePath()
+      InputMethodState.refreshProfilePath()
+      release.setText("go\n")
+    }
+  }
+
+  FileView {
+    id: release
+    path: Quickshell.env("CONTROL") + "/release-a"
+    printErrors: false
+  }
+
+  Timer {
+    interval: 50
+    running: true
+    repeat: true
+    onTriggered: {
+      root.elapsed += interval
+      if (InputMethodState.resolvedProfilePath === root.expectedNew &&
+          InputMethodState.state.current === root.expectedMethod) {
+        console.log("ok - owner change during resolution refreshes to the new profile and method")
+        Qt.exit(0)
+      }
+      if (root.elapsed >= 5000) {
+        console.error("not ok - owner change during resolution refreshes to the new profile and method")
+        console.error("refreshSent=" + root.refreshSent + " path=" + InputMethodState.resolvedProfilePath +
+                      " method=" + InputMethodState.state.current)
+        Qt.exit(1)
+      }
+    }
+  }
+}
+QML
+
+refresh_result=0
+env -i PATH="$refresh_tmp/bin:/usr/bin:/bin" \
+  HOME="$refresh_tmp/shell-home" XDG_CONFIG_HOME="$refresh_tmp/shell-xdg" \
+  XDG_RUNTIME_DIR="$refresh_tmp/runtime" XDG_CACHE_HOME="$refresh_tmp/cache" \
+  XDG_STATE_HOME="$refresh_tmp/state" OMARCHY_PATH="$ROOT" \
+  QML_IMPORT_PATH="$ROOT/shell" QML2_IMPORT_PATH="$ROOT/shell" \
+  QT_QPA_PLATFORM=offscreen LANG=C.UTF-8 CONTROL="$refresh_control" NEW_PID="$refresh_new_pid" \
+  EXPECTED_NEW="$refresh_new_profile" EXPECTED_METHOD="keyboard-fr" \
+  timeout 10 quickshell -p "$refresh_config" --no-color || refresh_result=$?
+
+if (( refresh_result != 0 )); then
+  exit "$refresh_result"
+fi
+[[ -f $refresh_control/resolve-count ]] || exit 1
+(( $(<"$refresh_control/resolve-count") == 2 )) || {
+  echo 'not ok - repeated owner notifications did not coalesce into one second resolution' >&2
+  exit 1
+}
