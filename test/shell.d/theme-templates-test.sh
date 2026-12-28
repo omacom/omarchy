@@ -238,6 +238,8 @@ printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"%s"\n' "$test_tmp/git-calls" >"$tes
 chmod +x "$test_tmp/stubs/git"
 icons icons-update >/dev/null
 [[ $(<"$test_tmp/git-calls") == "-C $sets/cloned pull" ]] || fail "updating icon sets pulls the cloned ones only"
+printf "exit 1\n" >>"$test_tmp/stubs/git"
+! icons icons-update >/dev/null || fail "redrawing icons does not hide a failed pull"
 rm -r "$sets/cloned" "$sets/linked" "$test_tmp/stubs/git"
 pass "updating icon sets pulls only the ones cloned from git"
 
