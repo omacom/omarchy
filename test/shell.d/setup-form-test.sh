@@ -452,3 +452,51 @@ pass "review uses tab-separated cells and propagates confirmation status"
   [[ $(field language) == "de" ]] || fail "language prompt resolves choice after early picker exit"
 )
 pass "keyboard and language prompts survive early picker exit under pipefail"
+
+# Under Turkish collation/case-folding, I/i breaks ASCII ranges and ${var,,}.
+(
+  loc_dir="$tmp_dir/locales"
+  mkdir -p "$loc_dir"
+  if ! LC_ALL=C locale -a | grep -ixE 'tr_TR\.utf-?8' >/dev/null; then
+    export LOCPATH=$loc_dir
+    localedef -i tr_TR -f UTF-8 "$LOCPATH/tr_TR.UTF-8" ||
+      fail "a private Turkish UTF-8 locale can be generated"
+  fi
+
+  unset LC_ALL LC_CTYPE LC_COLLATE
+  export LANG=tr_TR.UTF-8
+
+  [[ $(omarchy_hostname_slug "Lenovo IdeaPad 320-15IKB") == "lenovo-ideapad-320-15ikb" ]] ||
+    fail "hostname slug preserves i under Turkish locale"
+
+  dmi_tr="$tmp_dir/dmi-tr"
+  mkdir -p "$dmi_tr"
+  printf 'LENOVO\n' >"$dmi_tr/sys_vendor"
+  printf 'Lenovo ideapad 320-15IKB\n' >"$dmi_tr/product_version"
+  [[ $(OMARCHY_DMI_DIR=$dmi_tr omarchy_hardware_name) == "lenovo ideapad320" ]] ||
+    fail "hardware name keeps i under Turkish locale"
+  (
+    username=dhh
+    OMARCHY_DMI_DIR=$dmi_tr omarchy_generate_hostname
+    [[ $hostname == "dhh-lenovo-ideapad320" ]] ||
+      fail "generated hostname keeps i and passes validation under Turkish locale" "$hostname"
+  )
+
+  dmi_oem="$tmp_dir/dmi-oem"
+  mkdir -p "$dmi_oem"
+  printf 'TO BE FILLED BY O.E.M.\n' >"$dmi_oem/sys_vendor"
+  printf 'DEFAULT STRING\n' >"$dmi_oem/product_name"
+  oem_hw=$(OMARCHY_DMI_DIR=$dmi_oem omarchy_hardware_name)
+  [[ -z ${oem_hw// /} ]] ||
+    fail "uppercase firmware placeholders are filtered under Turkish locale" "$oem_hw"
+
+  en_prompt=$(OMARCHY_FORM_LANGUAGE=en omarchy_form_text setupForm.usernamePrompt)
+  id_prompt=$(OMARCHY_FORM_LANGUAGE=id omarchy_form_text setupForm.usernamePrompt)
+  [[ $id_prompt != "$en_prompt" ]] ||
+    fail "language code containing i selects its catalog under Turkish locale" "$id_prompt"
+
+  run_prompt omarchy_prompt_username "0:alice"
+  assert_status 0 "username containing i is accepted under Turkish locale"
+  [[ $(field username) == "alice" ]] || fail "username containing i is preserved under Turkish locale"
+)
+pass "setup form ASCII ranges and case folding stay locale-independent under Turkish locale"

@@ -189,10 +189,7 @@ omarchy_form_i18n=${OMARCHY_PATH:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." &&
 omarchy_form_text() {
   local language=${OMARCHY_FORM_LANGUAGE:-en} text key=$1 arg i=1
   local -a catalogs=("$omarchy_form_i18n/en/cli.json")
-  # The language check is an ASCII range match, and Bash ranges follow the session
-  # locale: under Turkish `[a-z]` excludes i, so "id" missed and fell back to English.
-  # Pin it unexported so this builtin match is locale-independent while the jq below
-  # keeps the session locale for the catalog's UTF-8 text.
+  # Pin C locale so the ASCII language-code range check stays locale-independent.
   local LC_ALL=C
   [[ $language =~ ^[a-z]{2,3}(-[A-Z]{2})?$ && -r $omarchy_form_i18n/$language/cli.json ]] &&
     catalogs=("$omarchy_form_i18n/$language/cli.json" "${catalogs[@]}")
@@ -291,9 +288,7 @@ omarchy_persist_input_selection() {
 
 omarchy_prompt_username() {
   local status
-  # Same ASCII-range cause as omarchy_form_text: under Turkish `[a-z]` excludes i, so
-  # a name like "alice" was rejected as invalid. Unexported, so gum keeps the session
-  # locale for the prompt text.
+  # Pin C locale so the ASCII username range check stays locale-independent.
   local LC_ALL=C
   while true; do
     username=$(gum input --placeholder "$(omarchy_form_text setupForm.usernamePlaceholder)" --prompt.foreground="#845DF9" --prompt "$(omarchy_form_text setupForm.usernamePrompt)") && status=0 || status=$?
@@ -345,13 +340,9 @@ omarchy_prompt_identity() {
 # Lowercase letters and digits, every other run of characters one dash, none at
 # either end: "Dell Inc." is "dell-inc".
 omarchy_hostname_slug() {
-  # `${1,,}` and sed both follow the session locale. A Turkish one lowercases I to a
-  # dotless i, which sed then treats as a non-alphanumeric and turns into a dash, so
-  # "IdeaPad" became "deapad". Export the pin: Bash only re-reads its locale when an
-  # exported locale variable changes, and sed needs it too. `local` keeps it from
-  # leaking into the shell that sourced this file.
-  local -x LC_ALL=C
-  sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' <<<"${1,,}"
+  # Pin C locale so ${1,,} and sed ASCII ranges stay locale-independent.
+  local LC_ALL=C
+  LC_ALL=C sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' <<<"${1,,}"
 }
 
 # The machine's maker and model, "dell xps14", from the firmware's DMI tables,
@@ -363,11 +354,8 @@ omarchy_hostname_slug() {
 omarchy_hardware_name() {
   local dmi=${OMARCHY_DMI_DIR:-/sys/class/dmi/id} tree=${OMARCHY_DEVICE_TREE_MODEL:-/proc/device-tree/model}
   local vendor="" model="" maker first words
-  # The `${vendor,,}`/`${model,,}` comparisons below follow the session locale, so an
-  # all-caps firmware placeholder like "TO BE FILLED BY O.E.M." stopped matching
-  # `*"to be filled"*` under Turkish and leaked into the hostname as "to bef".
-  # Exported and function-scoped for the same reasons as in omarchy_hostname_slug.
-  local -x LC_ALL=C
+  # Pin C locale so ${vendor,,}/${model,,} match ASCII firmware placeholders.
+  local LC_ALL=C
 
   if [[ -r $dmi/sys_vendor ]]; then
     vendor=$(<"$dmi/sys_vendor")
@@ -414,9 +402,7 @@ omarchy_hardware_name() {
 # than asked for; Setup > Network > Hostname changes it after install.
 omarchy_generate_hostname() {
   local hardware
-  # Validate under a pinned locale too. The slug now keeps its i (see
-  # omarchy_hostname_slug), but under Turkish the `[A-Za-z0-9]` range here excluded i,
-  # so the corrected hostname failed this check and fell back to the default.
+  # Pin C locale so the ASCII hostname range check stays locale-independent.
   local LC_ALL=C
   hardware=$(omarchy_hardware_name)
   [[ -n ${hardware// /} ]] || hardware=$OMARCHY_HOSTNAME_DEFAULT
