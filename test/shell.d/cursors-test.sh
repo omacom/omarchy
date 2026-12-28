@@ -161,6 +161,9 @@ if [[ $(LC_ALL=tr_TR.UTF-8 locale charmap 2>/dev/null) == "UTF-8" ]]; then
   echo Adwaita >"$state/cursors.theme"
   LC_ALL=tr_TR.UTF-8 XCURSOR_THEME=old omarchy-launch-app -- true
   grep -q "^systemd-run .* Adwaita$" "$HOME/calls" || fail "launcher accepts Adwaita under Turkish collation"
+  pass "launcher accepts Adwaita under Turkish collation"
+else
+  skip "launcher cursor check needs a Turkish locale"
 fi
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/hyprctl"
 : >"$HOME/calls"
