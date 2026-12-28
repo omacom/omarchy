@@ -103,8 +103,7 @@ if (( urandom )) && [[ -n $of ]]; then
 fi
 if (( direct )) && [[ -n $of ]]; then
   printf 'staged' >"$of"
-  sleep "${DD_STAGE_SLEEP:-2}"
-  exit 0
+  exec sleep "${DD_STAGE_SLEEP:-2}"
 fi
 exit 0
 SH
@@ -162,7 +161,13 @@ pass "disk speedtest emits ordered stage rates and stops when staging finishes"
 # in-flight stager. This only works while the stager is tracked in
 # worker_pids, so removing that tracking fails here with an orphaned dd.
 term_out="$tmpdir/term-output"
-speedtest_env DD_STAGE_SLEEP=30 OMARCHY_DISK_STAGE_ONLY=1 \
+env \
+  PATH="$stub:$(dirname -- "$BASH"):/usr/bin:/bin" \
+  MKTEMP_N="$tmpdir/mktemp-n" \
+  OMARCHY_DISK_STAT="$stat_file" \
+  OMARCHY_DISK_CHUNK_DIR="$tmpdir/chunk" \
+  DD_STAGE_SLEEP=30 \
+  OMARCHY_DISK_STAGE_ONLY=1 \
   "$BASH" "$ROOT/bin/omarchy-disk-speedtest" "$tmpdir/target" >"$term_out" 2>&1 &
 speedtest_pid=$!
 staging_started=0
