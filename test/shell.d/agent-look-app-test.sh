@@ -14,7 +14,7 @@ APP
 chmod +x "$tmp/app"
 
 preview() {
-  "$ROOT/bin/omarchy-agent-look-app" --out "$tmp/last shot.png" -- "$tmp/app" "$1" >"$tmp/result" 2>&1
+  "$ROOT/bin/omarchy-agent-look-app" --out "${2:-$tmp/last shot.png}" -- "$tmp/app" "$1" >"$tmp/result" 2>&1
 }
 
 echo previous >"$tmp/last shot.png"
@@ -24,3 +24,7 @@ preview invalid && fail "an unreadable screenshot fails the preview"
 preview $'P3\n1 1\n255\n255 0 0' || fail "a valid preview succeeds" "$(cat "$tmp/result")"
 [[ $(magick identify -format '%m' "$tmp/last shot.png") == "PNG" ]] || fail "a successful preview replaces the previous screenshot"
 pass "app previews replace the requested file only after conversion succeeds"
+
+preview $'P3\n1 1\n255\n255 0 0' "$tmp/last shot.jpg" || fail "a JPEG preview succeeds" "$(cat "$tmp/result")"
+[[ $(magick identify -format '%m' "$tmp/last shot.jpg") == "JPEG" ]] || fail "a .jpg preview contains JPEG data"
+pass "app previews use the requested output format"

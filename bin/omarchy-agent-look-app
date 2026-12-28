@@ -71,7 +71,9 @@ fi
 destination=$out
 directory=${TMPDIR:-/tmp}
 [[ -z $destination ]] || directory=$(dirname -- "$destination")
-out=$(mktemp --suffix=.png -p "$directory" look-XXXXXX) || exit 1
+suffix=.png
+[[ ${destination##*/} =~ \.([[:alnum:]]+)$ ]] && suffix=.${BASH_REMATCH[1]}
+out=$(mktemp --suffix="$suffix" -p "$directory" look-XXXXXX) || exit 1
 trap 'rm -f -- "$out"' EXIT
 log=$(mktemp) || exit 1
 
