@@ -468,6 +468,11 @@ assertEqual(evalSurfaceActive({ open: false, card: { opacity: 0.4 }, popoutSwitc
   'surfaceActive stays true during close fade')
 assertEqual(evalSurfaceActive({ open: false, card: { opacity: 0 }, popoutSwitching: false }), false,
   'surfaceActive drops to false once close fade finishes even when parked')
+assert(!kpSrc.includes('_surfaceActive'), 'KeyboardPanel must not reference stale _surfaceActive')
+assert(kpSrc.includes('width: root.surfaceActive ? root.screenW : 0'),
+  'KeyboardPanel input mask Region must bind width to root.surfaceActive')
+assert(kpSrc.includes('height: root.surfaceActive ? root.screenH : 0'),
+  'KeyboardPanel input mask Region must bind height to root.surfaceActive')
 
 const netOnSurface = netSrc.match(/onSurfaceActiveChanged:\s*([^\n]+)/)
 assert(netOnSurface, 'network/Panel.qml releases scanner on panel.onSurfaceActiveChanged')

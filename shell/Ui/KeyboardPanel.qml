@@ -195,9 +195,9 @@ PanelWindow {
   // Yielding, only the card is: the rest reaches the windows beneath.
   readonly property real _barStripSize: bar ? barThickness + gap : 0
   mask: Region {
-    item: root.yielding && root._surfaceActive ? card : null
-    width: root._surfaceActive ? root.screenW : 0
-    height: root._surfaceActive ? root.screenH : 0
+    item: root.yielding && root.surfaceActive ? card : null
+    width: root.surfaceActive ? root.screenW : 0
+    height: root.surfaceActive ? root.screenH : 0
   }
 
   // Track every layout change between the bar's contentItem and the
