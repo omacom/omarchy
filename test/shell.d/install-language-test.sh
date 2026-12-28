@@ -27,8 +27,19 @@ for bad in 'zh_CN' '../x' 'zh-CN; reboot' '$(touch NEVER)'; do
 done
 pass "the system step generates only a well-formed preset language's locale"
 
-grep -qxF '[[ -r /etc/omarchy/language ]] && read -r code </etc/omarchy/language' "$ROOT/install/user/language.sh" ||
-  fail "the user step reads the preset as data"
+# read returns failure at EOF even when it has read a complete code.
+sed 's|/etc/omarchy/language|"$OMARCHY_LANGUAGE_MARKER"|g' "$ROOT/install/user/language.sh" >"$scratch/user.sh"
+printf 'zh-CN' >"$OMARCHY_LANGUAGE_MARKER"
+system_step || fail "the system step accepts a preset without a final newline"
+bash -e "$scratch/user.sh" || fail "the user step accepts a preset without a final newline"
+[[ $(<"$COMMAND_LOG") == $'omarchy-locale-generate zh-CN\nomarchy-language seed zh-CN' ]] ||
+  fail "both steps use the entire preset" "$(<"$COMMAND_LOG")"
+: >"$OMARCHY_LANGUAGE_MARKER"
+system_step || fail "an empty preset does not stop system setup"
+bash -e "$scratch/user.sh" || fail "an empty preset does not stop user setup"
+[[ ! -s $COMMAND_LOG ]] || fail "an empty preset sets no language"
+pass "both steps handle a preset without a final newline and an empty marker"
+
 ! grep -qE '(^|[^a-z])(source|\.) .*/etc/omarchy/language' "$ROOT/install/user/language.sh" "$ROOT/install/config/language.sh" ||
   fail "neither step sources the preset"
 pass "neither finalization step runs the preset as code"
