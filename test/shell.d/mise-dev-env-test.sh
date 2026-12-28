@@ -15,12 +15,21 @@ mkdir -p "$mock_bin" "$test_home/.local/bin" "$test_home/.cargo/bin"
 cat >"$mock_bin/mise" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_MISE_LOG"
+if [[ $* == "${FAIL_MISE_COMMAND:-}" ]]; then
+  exit 1
+fi
 SH
 chmod +x "$mock_bin/mise"
 
 export HOME="$test_home"
 export OMARCHY_TEST_MISE_LOG="$mise_log"
 export PATH="$mock_bin:$ROOT/bin:$PATH"
+
+if FAIL_MISE_COMMAND="use --global erlang@latest" bash "$ROOT/bin/omarchy-install-dev-env" phoenix >"$test_tmp/output"; then
+  fail "Phoenix setup succeeded after Erlang failed" "$(<"$test_tmp/output")"
+fi
+! grep -q 'mix ' "$mise_log" || fail "Phoenix ran Mix after Erlang failed" "$(<"$mise_log")"
+pass "Phoenix setup stops when a required runtime fails to install"
 
 touch "$test_home/.local/bin/uv" "$test_home/.local/bin/uvx" "$test_home/.cargo/bin/uv"
 : >"$mise_log"
