@@ -19,7 +19,7 @@ fi
 if [[ ! -x $core_bin ]]; then
   if command -v cargo >/dev/null 2>&1; then
     mkdir -p "$ROOT/cmd/omarchy-hw-probe/build"
-    (cd "$ROOT/cmd/omarchy-hw-probe" && cargo build --release --locked >/dev/null)
+    (cd "$ROOT/cmd/omarchy-hw-probe" && cargo build --release --locked --target-dir "$ROOT/cmd/omarchy-hw-probe/target" >/dev/null)
     cp -f "$ROOT/cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core" "$ROOT/cmd/omarchy-hw-probe/build/omarchy-hw-probe-core"
     core_bin="$ROOT/cmd/omarchy-hw-probe/build/omarchy-hw-probe-core"
   else
@@ -63,6 +63,10 @@ OMARCHY_DMI_ID_PATH="$dmi" assert_parity "hw-match bracket class" omarchy-hw-mat
 OMARCHY_DMI_ID_PATH="$dmi" assert_parity "hw-match bracket miss" omarchy-hw-match '^21N[34]'
 OMARCHY_DMI_ID_PATH="$dmi" assert_parity "hw-match wildcard" omarchy-hw-match 'rog.*z13'
 OMARCHY_DMI_ID_PATH="$dmi" assert_parity "hw-match exotic BRE fallback" omarchy-hw-match '\(MacBook\|XPS\)'
+OMARCHY_DMI_ID_PATH="$dmi" assert_parity "hw-match option-shaped --help" omarchy-hw-match --help
+OMARCHY_DMI_ID_PATH="$dmi" assert_parity "hw-match option-shaped -e" omarchy-hw-match -e
+OMARCHY_DMI_ID_PATH="$dmi" assert_parity "hw-match option-shaped --" omarchy-hw-match --
+OMARCHY_DMI_ID_PATH="$dmi" assert_parity "hw-match option-shaped exotic BRE" omarchy-hw-match '--\(MacBook\|XPS\)'
 OMARCHY_DMI_ID_PATH="$dmi" assert_parity "hw-match miss" omarchy-hw-match "Surface"
 OMARCHY_DMI_ID_PATH="$test_tmp/no-dmi" assert_parity "hw-match missing dmi dir" omarchy-hw-match "anything"
 OMARCHY_DMI_ID_PATH="$dmi" assert_parity "hw-asus-rog hit" omarchy-hw-asus-rog

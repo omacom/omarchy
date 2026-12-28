@@ -267,11 +267,35 @@ pass "dev link rebuilds when Go works in the module directory"
 rust_checkout=$(make_checkout rust-checkout)
 mkdir -p "$rust_checkout/cmd/omarchy-hw-probe"
 touch "$rust_checkout/cmd/omarchy-hw-probe/Cargo.toml"
-printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-hw-probe ]]; then mkdir -p target/release; printf "#!/bin/bash\\necho rust-core-ok\\n" >target/release/omarchy-hw-probe-core; chmod +x target/release/omarchy-hw-probe-core; fi\n' >"$stub_bin/cargo"
+cat >"$stub_bin/cargo" <<'SH'
+#!/bin/bash
+if [[ $1 == "build" && $PWD == */cmd/omarchy-hw-probe ]]; then
+  target_dir="${CARGO_TARGET_DIR:-target}"
+  shift
+  while (( $# > 0 )); do
+    if [[ $1 == "--target-dir" && $# -ge 2 ]]; then
+      target_dir="$2"
+      shift 2
+      continue
+    fi
+    shift
+  done
+  mkdir -p "$target_dir/release"
+  printf '#!/bin/bash\necho rust-core-ok\n' >"$target_dir/release/omarchy-hw-probe-core"
+  chmod +x "$target_dir/release/omarchy-hw-probe-core"
+fi
+SH
 chmod +x "$stub_bin/cargo"
-run_dev link "$rust_checkout" --no-reboot >/dev/null
-[[ -x $rust_checkout/bin/omarchy-hw-probe-core ]] || fail "dev link builds the checkout's Rust cores"
-pass "dev link builds the checkout's Rust cores"
+CARGO_TARGET_DIR="relative-target" run_dev link "$rust_checkout" --no-reboot >/dev/null
+[[ -x $rust_checkout/bin/omarchy-hw-probe-core ]] || fail "dev link builds the checkout's Rust cores even with relative CARGO_TARGET_DIR"
+pass "dev link builds the checkout's Rust cores even with relative CARGO_TARGET_DIR"
+
+mkdir -p "$git_work/cmd/omarchy-hw-probe"
+touch "$git_work/cmd/omarchy-hw-probe/Cargo.toml"
+CARGO_TARGET_DIR="relative-target" OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" \
+  PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null
+[[ -x $git_work/bin/omarchy-hw-probe-core ]] || fail "omarchy-update-dev builds Rust cores even with relative CARGO_TARGET_DIR"
+pass "omarchy-update-dev builds Rust cores even with relative CARGO_TARGET_DIR"
 
 mkdir -p "$rust_checkout/cmd/omarchy-hw-probe/build" "$rust_checkout/cmd/omarchy-hw-probe/target/release"
 touch "$rust_checkout/bin/omarchy-hw-probe-core" \

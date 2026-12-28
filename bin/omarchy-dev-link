@@ -157,12 +157,12 @@ for manifest in "$target"/cmd/*/Cargo.toml; do
   [[ -e $manifest ]] || continue
   dir=${manifest%/Cargo.toml}
   name=${dir##*/}
-  cargo_target=${CARGO_TARGET_DIR:-$dir/target}
+  cargo_target="$dir/target"
   if [[ -z $staged_cores ]]; then
     mkdir -p "$target/bin"
     staged_cores=$(mktemp -d "$target/bin/.omarchy-dev-link.XXXXXX")
   fi
-  if command -v cargo >/dev/null && (cd "$dir" && cargo build --release --locked) && [[ -x $cargo_target/release/${name}-core ]]; then
+  if command -v cargo >/dev/null && (cd "$dir" && cargo build --release --locked --target-dir "$cargo_target") && [[ -x $cargo_target/release/${name}-core ]]; then
     cp -f -- "$cargo_target/release/${name}-core" "$staged_cores/${name}-core"
     built_cores+=("$name")
   else
