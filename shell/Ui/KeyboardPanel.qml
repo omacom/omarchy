@@ -148,10 +148,13 @@ PanelWindow {
 
   // --- screen + lifetime ---------------------------------------------------
 
-  readonly property bool _surfaceActive: open || card.opacity > 0 || popoutSwitching
+  // True while the panel is open, fading out, or handing off to another popout.
+  // Unlike `visible`, this drops to false when a parked compact sheet finishes
+  // closing so panels can release resources (e.g. Wi-Fi scanning) reliably.
+  readonly property bool surfaceActive: open || card.opacity > 0 || popoutSwitching
   screen: anchorWindow ? anchorWindow.screen
     : (Quickshell.screens && Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
-  visible: _surfaceActive || (parkWhenClosed && screen !== null)
+  visible: surfaceActive || (parkWhenClosed && screen !== null)
   color: "transparent"
   exclusionMode: ExclusionMode.Ignore
 

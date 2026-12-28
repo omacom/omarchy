@@ -451,17 +451,74 @@ assertEqual(compact.shell.getState().keyboardVisible, true, 'requestKeyboard set
 assertEqual(compact.shell.dismissKeyboard(), true, 'dismissKeyboard dispatches to registered handler')
 assertEqual(compact.shell.getState().keyboardVisible, false, 'dismissKeyboard clears keyboardVisible')
 assertDeepEqual(kbCalls, ['show:pin', 'hide'], 'keyboard handler received show/hide calls in order')
+
+// 3b. Verify parked compact KeyboardPanel releases Wi-Fi scanner via surfaceActive
+//     even while visible stays true, and power/Panel scrolls offscreen cursor into view.
+const vm = require('node:vm')
+const kpSrc = fs.readFileSync(path.join(root, 'shell/Ui/KeyboardPanel.qml'), 'utf8')
+const netSrc = fs.readFileSync(path.join(root, 'shell/plugins/panels/network/Panel.qml'), 'utf8')
+const powerSrc = fs.readFileSync(path.join(root, 'shell/plugins/panels/power/Panel.qml'), 'utf8')
+
+const surfaceActiveExpr = kpSrc.match(/readonly property bool surfaceActive:\s*([^\n]+)/)
+assert(surfaceActiveExpr, 'KeyboardPanel defines surfaceActive')
+const evalSurfaceActive = ctx => vm.runInNewContext(`(${surfaceActiveExpr[1]})`, ctx)
+assertEqual(evalSurfaceActive({ open: true, card: { opacity: 1 }, popoutSwitching: false }), true,
+  'surfaceActive is true while open')
+assertEqual(evalSurfaceActive({ open: false, card: { opacity: 0.4 }, popoutSwitching: false }), true,
+  'surfaceActive stays true during close fade')
+assertEqual(evalSurfaceActive({ open: false, card: { opacity: 0 }, popoutSwitching: false }), false,
+  'surfaceActive drops to false once close fade finishes even when parked')
+
+const netOnSurface = netSrc.match(/onSurfaceActiveChanged:\s*([^\n]+)/)
+assert(netOnSurface, 'network/Panel.qml releases scanner on panel.onSurfaceActiveChanged')
+let released = 0
+vm.runInNewContext(netOnSurface[1], {
+  surfaceActive: false,
+  root: { opened: false, releaseScanner() { released++ } }
+})
+assertEqual(released, 1, 'network panel releases Wi-Fi scanner when compact sheet finishes closing')
+assert(netSrc.includes('if (!panel.surfaceActive) releaseScanner()'),
+  'network onOpenedChanged checks panel.surfaceActive instead of parked panel.visible')
+
+const ensureFn = powerSrc.match(/^        function ensureCursorVisible\(item\) \{[\s\S]*?^        \}/m)
+assert(ensureFn, 'power/Panel.qml defines powerScroll.ensureCursorVisible()')
+const scrollCtx = {
+  height: 460,
+  contentHeight: 720,
+  contentY: 0,
+  contentItem: {},
+  Style: { spacing: { sm: 6 } }
+}
+vm.runInNewContext(ensureFn[0], scrollCtx)
+// Profile button sits below the 460px viewport at y=600..644 on a 360x640 sheet.
+scrollCtx.ensureCursorVisible({ height: 44, mapToItem: () => ({ y: 600 }) })
+assert(scrollCtx.contentY > 0 && scrollCtx.contentY + scrollCtx.height >= 644,
+  `ensureCursorVisible scrolls offscreen profile into view (got contentY=${scrollCtx.contentY})`)
+// Moving cursor back to an item above the viewport scrolls back up.
+scrollCtx.ensureCursorVisible({ height: 32, mapToItem: () => ({ y: 80 }) })
+assert(scrollCtx.contentY <= 80, `ensureCursorVisible scrolls back up to upper item (got contentY=${scrollCtx.contentY})`)
 JS
 
-# 4. Run real offscreen QtQuick runtime tests via qmltestrunner for Style,
+# 4. Run real offscreen QtQuick runtime tests via Qt 6 qmltestrunner for Style,
 #    Ui/Panel, Ui/PanelSlider, NotificationCard, and PluginShellApi.
-qmltest=$(command -v qmltestrunner || command -v qmltestrunner6 || true)
-if [[ -z $qmltest && -x /usr/lib/qt6/bin/qmltestrunner ]]; then
-  qmltest=/usr/lib/qt6/bin/qmltestrunner
-fi
+#    Probe Qt 6 paths explicitly: /usr/bin/qmltestrunner on Arch is Qt 5 and
+#    exits 0 without running Qt 6 tests (see test/shell.d/filter-input-test.sh).
+qmltest=""
+qt6_bins=$(qtpaths6 --query QT_INSTALL_BINS 2>/dev/null || true)
+for candidate in \
+  /usr/lib/qt6/bin/qmltestrunner \
+  /usr/lib/qt6/qmltestrunner \
+  /usr/lib64/qt6/bin/qmltestrunner \
+  "${qt6_bins:+$qt6_bins/qmltestrunner}" \
+  "$(command -v qmltestrunner6 || true)"; do
+  if [[ -n $candidate && -x $candidate ]]; then
+    qmltest=$candidate
+    break
+  fi
+done
 
 if [[ -z $qmltest ]]; then
-  skip "qmltestrunner not installed; skipping offscreen QtQuick adaptive shell tests"
+  skip "qt6 qmltestrunner not installed; skipping offscreen QtQuick adaptive shell tests"
   exit 0
 fi
 

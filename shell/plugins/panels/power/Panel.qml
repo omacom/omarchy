@@ -509,6 +509,20 @@ Panel {
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height
 
+        function ensureCursorVisible(item) {
+          if (!item || contentHeight <= height) return
+          var pos = item.mapToItem(contentItem, 0, 0)
+          var top = pos.y
+          var bottom = top + item.height
+          var pad = Style.spacing.sm
+          var maxY = Math.max(0, contentHeight - height)
+          if (top - pad < contentY) {
+            contentY = Math.max(0, top - pad)
+          } else if (bottom + pad > contentY + height) {
+            contentY = Math.min(maxY, bottom + pad - height)
+          }
+        }
+
       Column {
         id: column
         width: powerScroll.width
@@ -889,6 +903,7 @@ Panel {
             spacing: Style.spacing.labelGap
 
             Item {
+              id: limitRow
               width: parent.width
               implicitHeight: limitLabel.implicitHeight
 
@@ -908,6 +923,7 @@ Panel {
                 trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
                 cursorPad: Style.space(3)
                 hasCursor: root.cursorActive && root.focusRow === "limit"
+                onHasCursorChanged: if (hasCursor) powerScroll.ensureCursorVisible(limitRow)
                 foreground: root.panelForeground
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
@@ -965,6 +981,7 @@ Panel {
                   trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
                   cursorPad: Style.space(3)
                   hasCursor: root.cursorActive && root.focusRow === "topup"
+                  onHasCursorChanged: if (hasCursor) powerScroll.ensureCursorVisible(topUpRow)
                   foreground: root.panelForeground
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
@@ -1027,6 +1044,7 @@ Panel {
             Repeater {
               model: root.profiles
               Button {
+                id: profileBtn
                 required property var modelData
                 required property int index
                 width: profileRow.cellWidth
@@ -1041,6 +1059,7 @@ Panel {
                 bordered: true
                 active: root.activeProfile === modelData
                 hasCursor: root.cursorActive && root.focusRow === "profile" && root.profileIndex === index
+                onHasCursorChanged: if (hasCursor) powerScroll.ensureCursorVisible(profileBtn)
                 onClicked: root.setProfile(modelData)
                 onHovered: function(h) {
                   if (h) {

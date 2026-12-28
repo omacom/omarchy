@@ -434,9 +434,10 @@ Panel {
       internetPingPacketLoss = 0
       // Quickshell's WifiDevice.scannerEnabled write is synchronous on D-Bus
       // (~80-100ms), so wait for KeyboardPanel's close fade to finish
-      // (panel.onVisibleChanged) before releasing it; release now only if the
-      // panel is already hidden.
-      if (!panel.visible) releaseScanner()
+      // (panel.onSurfaceActiveChanged) before releasing it; release now only if
+      // the panel surface is already inactive (covers both unmapped popovers
+      // and parked compact sheets).
+      if (!panel.surfaceActive) releaseScanner()
     }
   }
 
@@ -1443,7 +1444,7 @@ Panel {
     owner: root
     bar: root.bar
     open: root.opened
-    onVisibleChanged: if (!visible && !root.opened) root.releaseScanner()
+    onSurfaceActiveChanged: if (!surfaceActive && !root.opened) root.releaseScanner()
     focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
