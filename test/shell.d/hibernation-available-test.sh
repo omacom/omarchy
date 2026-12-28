@@ -28,6 +28,7 @@ hibernation_available() {
   OMARCHY_SYS_POWER_PATH="$sys_power" \
     OMARCHY_SWAPS_PATH="$swaps" \
     OMARCHY_RESUME_CONF_PATH="$resume_conf" \
+    OMARCHY_HIBERNATION_SWAP_FILE="$tmp_dir/swapfile" \
     "$ROOT/bin/omarchy-hibernation-available"
 }
 
@@ -85,6 +86,12 @@ if hibernation_available; then
 fi
 pass "hibernation is unavailable when only zram swap is active"
 
+# Setup keeps the swapfile off until the moment it hibernates.
+truncate -s 8G "$tmp_dir/swapfile"
+hibernation_available || fail "hibernation is available while its swapfile is switched off"
+pass "hibernation is available while its swapfile is switched off"
+rm "$tmp_dir/swapfile"
+
 write_swaps '/swap/swapfile                          file            1024            0       0'
 
 if hibernation_available; then
@@ -99,3 +106,36 @@ if hibernation_available; then
   fail "hibernation is unavailable without the resume config"
 fi
 pass "hibernation is unavailable without the resume config"
+
+# The image goes to the hibernation swapfile even while it is switched off, so
+# whether hibernation is encrypted is judged by it too.
+mock_bin="$tmp_dir/bin"
+fstab="$tmp_dir/fstab"
+mkdir -p "$mock_bin"
+printf '#!/bin/bash\necho /dev/zram0\n' >"$mock_bin/swapon"
+printf '#!/bin/bash\n[[ ${@: -1} == "$SWAP_FILE_PATH" ]] && echo "$ROOT_SOURCE[/@swap]"\n' >"$mock_bin/findmnt"
+cat >"$mock_bin/lsblk" <<'SH'
+#!/bin/bash
+case ${@: -1} in
+  /dev/mapper/root) echo '{"blockdevices":[{"name":"/dev/mapper/root","type":"crypt"}]}' ;;
+  /dev/nvme0n1p2) echo '{"blockdevices":[{"name":"/dev/nvme0n1p2","type":"part"}]}' ;;
+esac
+SH
+chmod +x "$mock_bin"/*
+hibernation_encrypted() {
+  PATH="$mock_bin:$PATH" SWAP_FILE_PATH="$tmp_dir/swapfile" ROOT_SOURCE="$1" \
+    OMARCHY_HIBERNATION_SWAP_FILE="$tmp_dir/swapfile" OMARCHY_FSTAB_PATH="$fstab" \
+    "$ROOT/bin/omarchy-hibernation-encrypted"
+}
+
+: >"$fstab"
+if hibernation_encrypted /dev/mapper/root; then
+  fail "zram alone is no encrypted hibernation"
+fi
+truncate -s 8G "$tmp_dir/swapfile"
+printf '%s none swap noauto,pri=0 0 0\n' "$tmp_dir/swapfile" >"$fstab"
+hibernation_encrypted /dev/mapper/root || fail "hibernation is encrypted when its switched-off swapfile is on an encrypted disk"
+if hibernation_encrypted /dev/nvme0n1p2; then
+  fail "hibernation is not encrypted when its switched-off swapfile is on a plain disk"
+fi
+pass "a switched-off hibernation swapfile decides whether hibernation is encrypted"
