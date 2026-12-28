@@ -467,7 +467,7 @@ Muse's cover every session still on disk.
 
 ## Runtime marks
 
-The marks of the runtimes whose models can be added from this machine are the projects' own, unchanged apart from size, margin, format and, for llama.cpp, a single color for the theme. They only say what serves a model. Each project keeps its rights to its mark.
+The marks of the runtimes whose models can be added from this machine are the projects' own, unchanged apart from size, margin and format. They only say what serves a model. Each project keeps its rights to its mark.
 
 | File | Source |
 | --- | --- |
@@ -475,8 +475,8 @@ The marks of the runtimes whose models can be added from this machine are the pr
 | `sglang.svg` | [sgl-project/sglang](https://github.com/sgl-project/sglang/blob/main/assets/logo_square.png) |
 | `llama-cpp.svg`, `llama-cpp-light.svg` | [ggml-org/llama-brand](https://github.com/ggml-org/llama-brand), CC BY-NC 4.0 with its [permission for software distributions](https://github.com/ggml-org/llama-brand/blob/master/BRAND-USAGE.md) |
 | `ollama.svg`, `ollama-light.svg` | [Ollama](https://github.com/ollama/ollama), through Dashboard Icons |
-| `lm-studio.svg` | [LM Studio](https://lmstudio.ai/brand) |
+| `lm-studio.svg` | [LM Studio](https://lmstudio.ai/brand), whose guidelines keep it out of other apps' icons, so a launcher gets the generic one |
 | `localai.svg` | [LocalAI](https://localai.io/img/brand/mark-color.svg), kept exactly as published, as its [terms](https://github.com/mudler/LocalAI/blob/HEAD/BRAND-USAGE.md) ask. They want permission for an app icon, so a LocalAI model's launcher gets the generic one |
 | `jan.svg` | [janhq/jan](https://github.com/janhq/jan), through Dashboard Icons |
-| `koboldcpp.svg` | [KoboldCpp](https://koboldcpp.net), through Dashboard Icons |
+| `koboldcpp.svg` | [KoboldCpp](https://koboldcpp.net) |
 | `tensorfold.svg` | [ashhart/TensorFold](https://github.com/ashhart/TensorFold/blob/HEAD/assets/tensorfold-logo.png) |
