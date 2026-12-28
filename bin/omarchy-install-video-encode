@@ -1,0 +1,255 @@
+#!/bin/bash
+
+# omarchy:summary=Let Chromium-based browsers use the hardware video encoder, except on AMD GPUs
+
+set -euo pipefail
+
+# Chromium's VA-API H.264 encoder submits the packed slice header ahead of the
+# packed SPS/PPS for I slices, and Mesa radeonsi writes packed headers in
+# submission order. Receivers then never get a key frame they can start on, so
+# camera and screen shares stay black for everyone else in a WebRTC call.
+# Upstream: https://issues.chromium.org/issues/574768145
+# Hardware decoding is unaffected, so only the encoder feature is toggled, and
+# only on the GPUs whose driver shows the ordering.
+
+feature=AcceleratedVideoEncoder
+flags_files=(chromium chrome microsoft-edge-stable brave brave-origin)
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
+
+mode=on
+if omarchy-hw-pci --class 03 '1002:*'; then
+  mode=off
+fi
+
+# Each launcher reads its flags file differently, so the rewrite follows the
+# launcher that will read it:
+#
+#   chromium            xargs; shell quoting, quotes group and strip
+#   chrome, edge        unquoted expansion; whitespace splits, quotes literal
+#   brave, brave-origin mapfile -t; one whole line is one argument
+#
+# Chromium then splits --enable-features on commas and trims spaces, so a Brave
+# line may hold "A, B" as one argument. A later --enable-features switch
+# replaces an earlier one, so emptying the last one keeps an empty override
+# rather than deleting it and letting an earlier list take effect.
+
+# Trim the spaces Chromium trims around each feature name.
+trim() {
+  local text=$1
+  text=${text#"${text%%[![:space:]]*}"}
+  text=${text%"${text##*[![:space:]]}"}
+  printf '%s' "$text"
+}
+
+parser_for() {
+  case ${1##*/} in
+  brave-flags.conf | brave-origin-flags.conf) printf 'line' ;;
+  chrome-flags.conf | microsoft-edge-stable-flags.conf) printf 'words' ;;
+  *) printf 'shell' ;;
+  esac
+}
+
+# Save the raw token beside the word xargs will pass to Chromium.
+tokenize() {
+  local LC_ALL=C line=$1 ch quote="" word="" start=0 i
+  tokens=()
+  shell_words=()
+  for ((i = 0; i < ${#line}; i++)); do
+    ch=${line:i:1}
+    if [[ -n $quote ]]; then
+      if [[ $ch == "$quote" ]]; then
+        quote=""
+      else
+        word+=$ch
+      fi
+      continue
+    fi
+    case $ch in
+    '"' | "'") quote=$ch ;;
+    '\')
+      ((i + 1 < ${#line})) || return 1
+      ((i += 1))
+      word+=${line:i:1}
+      ;;
+    ' ' | $'\t')
+      if ((i > start)); then
+        tokens+=("${line:start:i-start}")
+        shell_words+=("$word")
+        word=""
+      fi
+      start=$((i + 1))
+      ;;
+    *) word+=$ch ;;
+    esac
+  done
+  [[ -z $quote ]] || return 1
+  if ((i > start)); then
+    tokens+=("${line:start:i-start}")
+    shell_words+=("$word")
+  fi
+}
+
+quote_shell_word() {
+  local word=$1
+  if [[ $word == *[[:space:]\"\'\\]* ]]; then
+    # xargs takes backslashes literally inside quotes.
+    word=${word//\'/\'\\\'\'}
+    printf "'%s'" "$word"
+  else
+    printf '%s' "$word"
+  fi
+}
+
+# Rewrite one --enable-features= token into rebuilt_token, and keep seen_enable
+# as the effective value of the last switch seen so far: 1 when it still names
+# a feature, 0 when it is empty.
+rewrite_feature_token() {
+  local token=$1 value item base has_features=0 out present=0
+  local -a parts kept
+
+  value=${token#--enable-features=}
+
+  kept=()
+  IFS=, read -ra parts <<<"$value"
+  for item in "${parts[@]}"; do
+    item=$(trim "$item")
+    [[ -n $item ]] && has_features=1
+    base=${item%%<*}
+    base=${base%%:*}
+    if [[ $base == "$feature" ]]; then
+      present=1
+      continue
+    fi
+    [[ -n $item ]] && kept+=("$item")
+  done
+
+  if [[ $mode == on ]]; then
+    if ((present)); then
+      rebuilt_token=$token
+      seen_enable=1
+      return
+    fi
+    kept+=("$feature")
+  elif ((!present)); then
+    # Untouched: keep the line exactly, and remember whether it enables anything.
+    rebuilt_token=$token
+    seen_enable=$has_features
+    return
+  fi
+
+  if (( ${#kept[@]} == 0 )); then
+    if ((seen_enable)); then
+      rebuilt_token="--enable-features="
+    else
+      rebuilt_token=""
+    fi
+    seen_enable=0
+    return
+  fi
+
+  out=$(IFS=,; printf '%s' "${kept[*]}")
+  rebuilt_token="--enable-features=$out"
+  seen_enable=1
+}
+
+# Rewrite only the enable-features arguments, keeping other tokens as written.
+rewrite_live() {
+  local line=$1 token word i changed=0 rebuilt_token
+  local -a tokens=() shell_words=() out=()
+  local IFS=' '
+  rebuilt_live=$line
+
+  case $parser in
+  line) tokens=("$line") ;;
+  words) IFS=$' \t\n' read -ra tokens <<<"$line" ;;
+  shell) tokenize "$line" || return 0 ;;
+  esac
+
+  for i in "${!tokens[@]}"; do
+    token=${tokens[i]}
+    word=$token
+    [[ $parser == shell ]] && word=${shell_words[i]}
+
+    if [[ $word == --enable-features=* ]]; then
+      has_switch=1
+      rewrite_feature_token "$word"
+      if [[ $rebuilt_token != "$word" ]]; then
+        changed=1
+        [[ -n $rebuilt_token ]] || continue
+        if [[ $parser == shell ]]; then
+          token="--enable-features=$(quote_shell_word "${rebuilt_token#--enable-features=}")"
+        else
+          token=$rebuilt_token
+        fi
+      fi
+    fi
+    out+=("$token")
+  done
+  if ((changed)); then
+    # Keep a formerly inline hash from turning the rest into a comment.
+    if [[ $parser == shell && ${out[0]-} == '#'* ]]; then
+      out[0]="\\${out[0]}"
+    fi
+    rebuilt_live="${out[*]}"
+  fi
+}
+
+set_feature() {
+  local conf=$1 parser line has_switch=0 file_changed=0 tmp seen_enable=0 rebuilt_live
+
+  parser=$(parser_for "$conf")
+  [[ -f $conf ]] || return 0
+  if [[ ! -r $conf ]]; then
+    printf 'Skipped %s: the file is not readable\n' "$conf" >&2
+    return 0
+  fi
+
+  tmp=$(mktemp) || return 1
+  while IFS= read -r line || [[ -n $line ]]; do
+    line=${line%$'\r'}
+    if [[ $parser != words && $line =~ ^[[:space:]]*(#|$) ]] ||
+      [[ $parser == words && $line == '#'* ]]; then
+      printf '%s\n' "$line"
+      continue
+    fi
+
+    rewrite_live "$line"
+    if [[ $rebuilt_live != "$line" ]]; then
+      file_changed=1
+      line=$rebuilt_live
+    fi
+    if [[ -n $line ]]; then
+      printf '%s\n' "$line"
+    fi
+  done <"$conf" >"$tmp" || { rm -f "$tmp"; return 1; }
+
+  if [[ $mode == on ]] && ((has_switch == 0)); then
+    file_changed=1
+    printf '%s\n' "--enable-features=$feature" >>"$tmp" || { rm -f "$tmp"; return 1; }
+  fi
+
+  # A file already in the wanted state is never rewritten, so a read-only one
+  # that needs no change is not an error, and an unchanged file keeps its mtime.
+  if ((!file_changed)) || cmp -s "$tmp" "$conf"; then
+    rm -f "$tmp"
+    return 0
+  fi
+
+  # A flags file the user made read-only is their call. Say what was skipped and
+  # carry on: failing here would hold back every migration queued behind this one.
+  if [[ ! -w $conf ]]; then
+    printf 'Skipped %s: the file is not writable\n' "$conf" >&2
+    rm -f "$tmp"
+    return 0
+  fi
+
+  # Write through the redirect so a symlinked flags file stays a symlink.
+  cat "$tmp" >"$conf" || { rm -f "$tmp"; return 1; }
+  rm -f "$tmp"
+}
+
+status=0
+for name in "${flags_files[@]}"; do
+  set_feature "$config_dir/$name-flags.conf" || status=$?
+done
+exit "$status"
