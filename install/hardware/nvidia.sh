@@ -20,6 +20,7 @@ elif omarchy-hw-nvidia; then
         leftover_r580+=("$pkg")
       fi
     done
+    PACKAGES=(linux-omarchy-nvidia-open nvidia-utils libva-nvidia-driver)
     # A Pascal card still beside the new one needs them.
     # Only swap automatically on stock single-kernel linux-omarchy installs;
     # EEVDF/MUQSS legacy modules still depend on nvidia-580xx-utils, and
@@ -34,14 +35,15 @@ elif omarchy-hw-nvidia; then
       # refusing to remove a Vulkan provider (e.g. for Steam) that nothing
       # replaces yet. lib32-nvidia-utils joins when its legacy counterpart
       # is installed, to keep Steam's lib32-vulkan-driver satisfied.
-      replace=(linux-omarchy-nvidia-open nvidia-utils libva-nvidia-driver)
       if omarchy-pkg-present lib32-nvidia-580xx-utils; then
-        replace+=(lib32-nvidia-utils)
+        PACKAGES+=(lib32-nvidia-utils)
       fi
-      sudo pacman -S --noconfirm --ask 4 --needed -- "${replace[@]}"
+      sudo pacman -S --noconfirm --ask 4 --needed -- "${PACKAGES[@]}"
       omarchy-pkg-drop "${leftover_r580[@]}"
+    elif (( ${#leftover_r580[@]} )); then
+      # The deferred install must keep the same driver family too.
+      PACKAGES=("${leftover_r580[@]}")
     fi
-    PACKAGES=(linux-omarchy-nvidia-open nvidia-utils libva-nvidia-driver)
   elif omarchy-hw-nvidia-without-gsp && omarchy-hw-x86; then
     installed_r580=()
     for pkg in nvidia-580xx-dkms linux-omarchy-nvidia-580xx linux-omarchy-eevdf-nvidia-580xx linux-omarchy-muqss-nvidia-580xx; do
