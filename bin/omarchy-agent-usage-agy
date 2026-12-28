@@ -12,11 +12,11 @@ conversation transcripts under ~/.gemini/antigravity-cli/, and from the
 Antigravity answers pi, omp, OpenClaw, and opencode's Antigravity plugin
 recorded; no other collector counts those. Limits come only from the official
 CLI, `agy -p /usage --output-format json`, which handles auth, token refresh,
-and Google's API itself: Antigravity's terms keep its sign-in inside the
-Antigravity runtime, so no token is ever sent anywhere by this collector, and
-no other harness's sign-in is read. Each account `omarchy agent account` added
-is asked through agy too, run with HOME set to a copy of its own home and the
-keyring out of reach. The agents panel only ever reads the JSON this prints.
+and Google's API itself. Antigravity's terms keep its sign-in inside the
+Antigravity runtime, so the collector never sends a token anywhere or reads
+another harness's sign-in. Each probe runs in a scratch home with just that
+account's sign-in, away from the user's MCP configuration and shared server.
+The agents panel only ever reads the JSON this prints.
 """
 
 import argparse
@@ -25,11 +25,13 @@ import json
 import math
 import os
 import re
+import select
+import signal
 import sqlite3
 import subprocess
 import sys
 import tempfile
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -58,6 +60,7 @@ from collectors import (  # noqa: E402
 )
 
 AGENT_ID = "agy"
+AGY_USAGE_TIMEOUT_MS = 30_000
 # The panel names the subscription, as it does Claude and Grok; Antigravity is
 # the harness that codes on it.
 AGENT_NAME = "Gemini"
@@ -110,9 +113,7 @@ def local_day(value):
   return day.isoformat() if 2000 <= day.year <= 2100 else ""
 
 
-# The sign-in agy keeps: in the keyring when `home` is the person's own and
-# there is one, else in the file under `home`. Only who it is and its plan
-# come out of it; no token leaves this process.
+# Only the user's own home can use the keyring. Other accounts keep a file.
 def login(home=None):
   found = []
   if home is None:
@@ -134,8 +135,7 @@ def login(home=None):
   if data is None:
     return None
   token = sign_in_token(data)
-  # Kept only in memory, for a probe that runs once the switching lock is
-  # released: whatever is seated by then, this account is the one asked.
+  # Take a copy under the switching lock so a later switch can't change who we ask.
   sign_in = json.dumps(data)
   raw_tier = str(data.get("user_tier") or data.get("tier_display_name") or "").strip()
   return {
@@ -279,12 +279,37 @@ def extract_limits(data):
   return limits
 
 
-# Ask agy's own headless /usage command, so the official CLI handles auth,
-# token refresh, and Google's API itself. With `sign_in`, agy runs as that
-# account: HOME set to a scratch home holding only it, the keyring out of
-# reach so agy reads the file, and its own server, never the person's shared
-# one, which runs as whichever account is seated.
-def agy_usage(agy_bin, sign_in=None):
+def run_agy_probe(agy_bin, env):
+  cmd = [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null", "--no-server"]
+  # An MCP server can inherit the output descriptors and outlive agy.
+  with tempfile.TemporaryFile(mode="w+t") as stdout, tempfile.TemporaryFile(mode="w+t") as stderr:
+    with subprocess.Popen(
+      cmd, env=env, cwd=env["HOME"], stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
+      start_new_session=True,
+    ) as proc:
+      try:
+        pidfd = os.pidfd_open(proc.pid)
+        try:
+          exited = select.poll()
+          exited.register(pidfd, select.POLLIN)
+          timed_out = not exited.poll(AGY_USAGE_TIMEOUT_MS)
+        finally:
+          os.close(pidfd)
+      finally:
+        # Keep the group leader unreaped until after we signal its group.
+        with suppress(ProcessLookupError):
+          os.killpg(proc.pid, signal.SIGKILL)
+
+    stdout.seek(0)
+    stderr.seek(0)
+    if timed_out:
+      raise subprocess.TimeoutExpired(
+        cmd, AGY_USAGE_TIMEOUT_MS / 1000, output=stdout.buffer.read(), stderr=stderr.buffer.read(),
+      )
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout.read(), stderr.read())
+
+
+def agy_usage(agy_bin, sign_in):
   auth_prompt = "authentication required."
   try:
     with tempfile.TemporaryDirectory(prefix="omarchy-agy-") as scratch:
@@ -292,20 +317,17 @@ def agy_usage(agy_bin, sign_in=None):
       no_browser = Path(scratch) / "bin"
       no_browser.mkdir()
       (no_browser / "xdg-open").symlink_to("/usr/bin/true")
-      env = {**os.environ, "PATH": str(no_browser) + os.pathsep + os.environ.get("PATH", os.defpath)}
-      command = [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"]
-      if sign_in is not None:
-        probe_home = Path(scratch) / "home"
-        (probe_home / TOKEN_FILE).parent.mkdir(parents=True, mode=0o700)
-        fd = os.open(probe_home / TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-          handle.write(sign_in)
-        env.update(HOME=str(probe_home), DBUS_SESSION_BUS_ADDRESS="disabled:")
-        command.append("--no-server")
-      proc = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+      probe_home = Path(scratch) / "home"
+      (probe_home / TOKEN_FILE).parent.mkdir(parents=True, mode=0o700)
+      fd = os.open(probe_home / TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+      with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(sign_in)
+      env = {**os.environ, "PATH": str(no_browser) + os.pathsep + os.environ.get("PATH", os.defpath),
+             "HOME": str(probe_home), "DBUS_SESSION_BUS_ADDRESS": "disabled:"}
+      env.pop("AGY_DIR", None)
+      proc = run_agy_probe(os.path.abspath(agy_bin), env)
   except subprocess.TimeoutExpired as err:
     output = (err.stdout or b"") + (err.stderr or b"")
-    output = output.encode() if isinstance(output, str) else output
     return None, "auth" if auth_prompt.encode() in output.lower() else "transport"
   except (OSError, ValueError, subprocess.SubprocessError):
     return None, "error"
@@ -335,7 +357,7 @@ def agy_usage(agy_bin, sign_in=None):
 
 # One account's plan and limits, asked of agy. Its last good answer stands
 # in, marked stale, when the check fails, and spares a check made too soon.
-def collect_limits(entry, agy_bin, force, isolated=False):
+def collect_limits(entry, agy_bin, force):
   result = {"limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": "", "live": False, "fetchedAtMs": 0, "retryAdvised": False}
   if not entry:
     result.update(usageStatusText="Waiting for auth", authHelpText=AUTH_HELP)
@@ -355,7 +377,7 @@ def collect_limits(entry, agy_bin, force, isolated=False):
     if not result["limits"]:
       result["usageStatusText"] = "Gemini limits unavailable"
     return result
-  limits, err_kind = agy_usage(agy_bin, entry["signIn"] if isolated else None)
+  limits, err_kind = agy_usage(agy_bin, entry["signIn"])
   if limits is not None:
     fetched = cache.save(limits, tierLabel=tier) if cache else now_ms()
     result.update(limits=limits, live=True, fetchedAtMs=fetched)
@@ -620,7 +642,7 @@ def main():
   accounts = [
     account_entry(account, limits, limits["tierLabel"], email=limits["accountName"] or str(account.get("email") or ""))
     for account, entry in zip(registered, entries)
-    for limits in [collect_limits(entry, agy_bin, args.force, isolated=True)]
+    for limits in [collect_limits(entry, agy_bin, args.force)]
   ]
 
   # The top-level fields describe the account agy runs as, so the bar icon
