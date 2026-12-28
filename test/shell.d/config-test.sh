@@ -496,6 +496,19 @@ jq -e '
 ' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null
 pass "bar defaults places service widgets without a running shell"
 
+(
+  export HOME="$TMPDIR/refresh-help" OMARCHY_PATH="$ROOT" PATH="$mock_path"
+  mkdir -p "$HOME/.config/omarchy"
+  echo '{"plugins":["custom"]}' >"$HOME/.config/omarchy/shell.json"
+  status=0
+  omarchy refresh shell --dry-run >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  [[ $status == 2 && -s $TMPDIR/err ]] || fail "shell refresh rejects unknown flags"
+  omarchy-refresh-shell --help >"$TMPDIR/out"
+  [[ -s $TMPDIR/out && $(<"$HOME/.config/omarchy/shell.json") == '{"plugins":["custom"]}' &&
+    ! -e $HOME/.local/state/omarchy/restart-shell-called ]] || fail "shell refresh help and bad flags leave the shell alone"
+)
+pass "shell refresh help and bad flags leave the shell alone"
+
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" PATH="$mock_path" OMARCHY_TEST_DROPBOX=0 OMARCHY_TEST_TAILSCALE=0 omarchy-refresh-shell
 jq -e '
   def ids: map(.id // .);
