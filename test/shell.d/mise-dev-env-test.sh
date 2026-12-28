@@ -16,7 +16,7 @@ cat >"$mock_bin/mise" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_MISE_LOG"
 if [[ $* == "${FAIL_MISE_COMMAND:-}" ]]; then
-  exit 1
+  exit 42
 fi
 SH
 chmod +x "$mock_bin/mise"
@@ -25,10 +25,11 @@ export HOME="$test_home"
 export OMARCHY_TEST_MISE_LOG="$mise_log"
 export PATH="$mock_bin:$ROOT/bin:$PATH"
 
-if FAIL_MISE_COMMAND="use --global erlang@latest" bash "$ROOT/bin/omarchy-install-dev-env" phoenix >"$test_tmp/output"; then
-  fail "Phoenix setup succeeded after Erlang failed" "$(<"$test_tmp/output")"
-fi
-! grep -q 'mix ' "$mise_log" || fail "Phoenix ran Mix after Erlang failed" "$(<"$mise_log")"
+erlang="use --global erlang@latest"
+status=0
+FAIL_MISE_COMMAND="$erlang" bash "$ROOT/bin/omarchy-install-dev-env" phoenix >"$test_tmp/output" || status=$?
+(( status == 42 )) || fail "Phoenix must return the Erlang failure" "exit $status: $(<"$test_tmp/output")"
+diff -u <(printf '%s\n' "$erlang") "$mise_log" || fail "Phoenix must try Erlang and stop before Elixir or Mix"
 pass "Phoenix setup stops when a required runtime fails to install"
 
 touch "$test_home/.local/bin/uv" "$test_home/.local/bin/uvx" "$test_home/.cargo/bin/uv"
