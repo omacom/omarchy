@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>T3 Code</title>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M6 11h11v1h-11zM18 11h9v1h-9zM5 12h1v3h-1zM17 12h1v3h-1zM27 12h1v2h-1zM26 14h1v2h-1zM6 15h4v1h-4zM13 15h4v1h-4zM18 15h4v1h-4zM9 16h1v9h-1zM13 16h1v9h-1zM20 16h1v3h-1zM25 16h1v2h-1zM24 17h1v1h-1zM26 18h1v1h-1zM21 19h1v1h-1zM27 19h1v4h-1zM22 20h2v2h-2zM18 21h3v1h-3zM17 22h1v1h-1zM21 22h1v1h-1zM16 23h1v1h-1zM26 23h1v1h-1zM17 24h2v1h-2zM25 24h1v1h-1zM10 25h3v1h-3zM19 25h6v1h-6z"/>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M6 12h11v3h-11zM18 12h9v2h-9zM18 14h8v1h-8zM10 15h3v10h-3zM22 15h4v1h-4zM21 16h4v1h-4zM21 17h3v2h-3zM24 18h2v6h-2zM22 19h2v1h-2zM26 19h1v4h-1zM18 22h3v2h-3zM22 22h2v3h-2zM17 23h1v1h-1zM21 23h1v2h-1zM19 24h2v1h-2zM24 24h1v1h-1z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M28 13h1v2h-1zM27 14h1v3h-1zM17 15h1v2h-1zM7 16h2v1h-2zM14 16h3v1h-3zM19 16h1v1h-1zM26 16h1v2h-1zM14 17h1v9h-1zM28 20h1v4h-1zM27 23h1v2h-1zM26 24h1v2h-1zM13 25h1v2h-1zM18 25h1v1h-1zM25 25h1v2h-1zM11 26h2v1h-2zM20 26h5v1h-5z"/>
+</svg>

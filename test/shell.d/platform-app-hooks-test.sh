@@ -37,12 +37,9 @@ chmod -R go-w "$lifecycle"
 
 stub_bin=$tmp/bin
 omarchy_path=$tmp/omarchy
-mkdir -p "$stub_bin" "$omarchy_path/install/helpers" "$omarchy_path/config"
-printf 'browser_policy_setup_dir() { :; }\nbrowser_policy_setup_firefox_distribution() { :; }\nas_root() { "$@"; }\n' \
-  >"$omarchy_path/install/helpers/browser-policy.sh"
+mkdir -p "$stub_bin" "$omarchy_path/config"
 cp "$ROOT/config/chromium-flags.conf" "$omarchy_path/config/"
-cp "$ROOT/install/helpers/battlenet.sh" "$omarchy_path/install/helpers/"
-for command in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-drop omarchy-install-gaming-gpu-lib32; do
+for command in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-add-curated omarchy-apply-app-setup omarchy-pkg-drop omarchy-install-gaming-gpu-lib32; do
   printf '#!/bin/bash\nprintf "%%s %%s\\n" "%s" "$*" >>"%s"\n' "$command" "$tmp/calls" >"$stub_bin/$command"
 done
 for command in omarchy-install-chromium-copy-url omarchy-install-chromium-ytdlp omarchy-theme-set-browser setsid; do
@@ -64,7 +61,7 @@ run() {
   rm -f "$tmp/calls" "$tmp/flags-at-hook"
   rm -rf "$tmp/home"
   mkdir -p "$tmp/home"
-  HOME="$tmp/home" OMARCHY_PATH="$omarchy_path" OMARCHY_OPT_PATH="$tmp/opt" \
+  HOME="$tmp/home" OMARCHY_PATH="$omarchy_path" \
     OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_SYS_ROOT="$tmp/$platform/sys" OMARCHY_LIFECYCLE_ROOT="$lifecycle" \
     PATH="$stub_bin:$tmp/$platform/bin:$ROOT/bin:$PATH" bash "$@" >"$tmp/output" 2>&1
 }
@@ -72,10 +69,21 @@ run() {
 # ── browsers ─────────────────────────────────────────────────────────────────
 
 declare -A flags=(
-  [chromium]=chromium-flags.conf [chrome]=chrome-flags.conf [edge]=microsoft-edge-stable-flags.conf
+  [chromium]=chromium-flags.conf [chrome]=chrome-flags.conf
   [brave]=brave-flags.conf [brave-origin]=brave-origin-flags.conf [firefox]="" [zen]="" [ladybird]=""
 )
-for browser in chromium chrome edge brave brave-origin firefox zen ladybird; do
+for platform in apple qualcomm; do
+  if run "$platform" "$ROOT/bin/omarchy-install-browser" edge; then
+    fail "$platform: Edge's x86-only package is refused"
+  fi
+  grep -Fq "Edge is only available on x86_64" "$tmp/output" ||
+    fail "$platform: refusing Edge explains the unsupported architecture" "$(cat "$tmp/output")"
+  [[ ! -s $tmp/calls && ! -e $tmp/home/.config ]] ||
+    fail "$platform: refusing Edge performs no package or setup steps" "$(cat "$tmp/calls" 2>/dev/null)"
+done
+pass "ARM: Edge is refused before package installation or browser setup"
+
+for browser in chromium chrome brave brave-origin firefox zen ladybird; do
   run apple "$ROOT/bin/omarchy-install-browser" "$browser" || fail "apple: $browser installs" "$(cat "$tmp/output")"
   [[ $(grep -c '^post-install ' "$tmp/calls") == 1 ]] && grep -qx "post-install $browser" "$tmp/calls" ||
     fail "apple: a $browser install runs post-install $browser once" "$(cat "$tmp/calls")"
@@ -108,7 +116,7 @@ for browser in chromium brave; do
 done
 pass "apple: a failed browser hook fails the install"
 
-for browser in chromium brave-origin zen; do
+for browser in chromium edge brave-origin zen; do
   run x86 "$ROOT/bin/omarchy-install-browser" "$browser" || fail "x86: $browser installs" "$(cat "$tmp/output")"
   ! grep -q '^post-install' "$tmp/calls" || fail "x86: a $browser install runs no hook" "$(cat "$tmp/calls")"
 done
@@ -118,8 +126,8 @@ pass "x86: browser installs run no hook, even with Mac entrypoints on disk"
 # ── Steam ────────────────────────────────────────────────────────────────────
 
 run apple "$ROOT/bin/omarchy-install-gaming-steam" || fail "apple: Steam installs" "$(cat "$tmp/output")"
-[[ $(cat "$tmp/calls") == $'omarchy-install-gaming-gpu-lib32 \nomarchy-pkg-add steam\npost-install steam' ]] ||
-  fail "apple: Steam's hook runs after the 32-bit drivers and the package" "$(cat "$tmp/calls")"
+[[ $(cat "$tmp/calls") == $'omarchy-install-gaming-gpu-lib32 steam\npost-install steam' ]] ||
+  fail "apple: Steam's hook runs after the package and its 32-bit drivers" "$(cat "$tmp/calls")"
 run apple "$ROOT/bin/omarchy-remove-gaming-steam" || fail "apple: Steam is removed" "$(cat "$tmp/output")"
 [[ $(head -n 2 "$tmp/calls") == $'pre-remove steam\nomarchy-pkg-drop steam' ]] ||
   fail "apple: Steam's pre-remove hook runs before the package goes" "$(cat "$tmp/calls")"
@@ -134,7 +142,7 @@ fi
 pass "apple: Steam's install and removal run their hooks in order, and fail with them"
 
 run x86 "$ROOT/bin/omarchy-install-gaming-steam" || fail "x86: Steam installs" "$(cat "$tmp/output")"
-[[ $(cat "$tmp/calls") == $'omarchy-install-gaming-gpu-lib32 \nomarchy-pkg-add steam' ]] ||
+[[ $(cat "$tmp/calls") == 'omarchy-install-gaming-gpu-lib32 steam' ]] ||
   fail "x86: Steam installs as before" "$(cat "$tmp/calls")"
 run x86 "$ROOT/bin/omarchy-remove-gaming-steam" || fail "x86: Steam is removed" "$(cat "$tmp/output")"
 [[ $(cat "$tmp/calls") == "omarchy-pkg-drop steam" ]] || fail "x86: Steam is removed as before" "$(cat "$tmp/calls")"
@@ -185,7 +193,7 @@ for pkg in "$@"; do
   esac
 done
 SH
-printf '#!/bin/bash\necho "omarchy-pkg-add $*" >>"%s"\n' "$tmp/calls" >"$gpu_bin/omarchy-pkg-add"
+printf '#!/bin/bash\necho "omarchy-pkg-add-curated $*" >>"%s"\n' "$tmp/calls" >"$gpu_bin/omarchy-pkg-add-curated"
 chmod +x "$gpu_bin"/*
 rm -f "$tmp/calls"
 PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >"$tmp/output" 2>&1 ||
@@ -193,21 +201,38 @@ PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >"$tmp/o
 [[ ! -e $tmp/calls ]] || fail "no supported GPU installs nothing" "$(cat "$tmp/calls")"
 GPU="Advanced Micro Devices, Inc. [AMD/ATI] Navi 31" PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
   fail "an AMD GPU installs its 32-bit driver"
-[[ $(cat "$tmp/calls") == "omarchy-pkg-add lib32-vulkan-radeon" ]] || fail "an AMD GPU gets lib32-vulkan-radeon" "$(cat "$tmp/calls")"
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add-curated lib32-vulkan-radeon" ]] || fail "an AMD GPU gets lib32-vulkan-radeon" "$(cat "$tmp/calls")"
 pass "32-bit drivers: a machine with no supported GPU adds nothing without failing"
+
+rm -f "$tmp/calls"
+for arch in 0 1; do
+  ARCH_X86=$arch GPU="Intel Corporation Raptor Lake-P" PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" steam >/dev/null 2>&1 ||
+    fail "a game installs through its drivers"
+done
+[[ $(cat "$tmp/calls") == $'omarchy-pkg-add-curated steam lib32-vulkan-intel\nomarchy-pkg-add-curated steam' ]] ||
+  fail "a game goes in with its drivers, and alone where there are none" "$(cat "$tmp/calls")"
+pass "32-bit drivers: a game goes in with its drivers, and alone on ARM"
 
 # An active NVIDIA GPU adds its 32-bit driver and nvidia-prime for prime-run.
 rm -f "$tmp/calls"
 NVIDIA_GSP=0 PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
   fail "an active GSP NVIDIA GPU installs its 32-bit driver and nvidia-prime"
-[[ $(cat "$tmp/calls") == "omarchy-pkg-add lib32-nvidia-utils nvidia-prime" ]] ||
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add-curated lib32-nvidia-utils nvidia-prime" ]] ||
   fail "an active GSP NVIDIA GPU gets lib32-nvidia-utils and nvidia-prime" "$(cat "$tmp/calls")"
 rm -f "$tmp/calls"
 NVIDIA_WITHOUT_GSP=0 PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
   fail "an active non-GSP NVIDIA GPU installs its 32-bit driver and nvidia-prime"
-[[ $(cat "$tmp/calls") == "omarchy-pkg-add lib32-nvidia-580xx-utils nvidia-prime" ]] ||
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add-curated lib32-nvidia-580xx-utils nvidia-prime" ]] ||
   fail "an active non-GSP NVIDIA GPU gets lib32-nvidia-580xx-utils and nvidia-prime" "$(cat "$tmp/calls")"
 pass "32-bit drivers: active NVIDIA GPUs add their matching lib32 driver and nvidia-prime"
+
+rm -f "$tmp/calls"
+NVIDIA_GSP=0 INSTALLED_PKGS="lib32-nvidia-utils nvidia-prime" \
+  PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" steam >/dev/null 2>&1 ||
+  fail "Steam installs with existing NVIDIA drivers"
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add-curated steam" ]] ||
+  fail "installing Steam leaves installed drivers alone" "$(cat "$tmp/calls")"
+pass "32-bit drivers: installing Steam leaves installed drivers alone"
 
 # In supergfxd Integrated mode the NVIDIA PCI device is detached, so hardware
 # probes return false. Fall back to the installed userspace driver package,
@@ -216,13 +241,13 @@ rm -f "$tmp/calls"
 GPU="Intel Corporation Raptor Lake-P" INSTALLED_PKGS="nvidia-utils" \
   PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
   fail "Integrated mode with nvidia-utils installs lib32-nvidia-utils and nvidia-prime"
-[[ $(cat "$tmp/calls") == "omarchy-pkg-add lib32-vulkan-intel lib32-nvidia-utils nvidia-prime" ]] ||
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add-curated lib32-vulkan-intel lib32-nvidia-utils nvidia-prime" ]] ||
   fail "Integrated mode with nvidia-utils gets iGPU Vulkan, lib32-nvidia-utils, and nvidia-prime" "$(cat "$tmp/calls")"
 rm -f "$tmp/calls"
 GPU="Intel Corporation Raptor Lake-P" INSTALLED_PKGS="nvidia-580xx-utils" \
   PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
   fail "Integrated mode with nvidia-580xx-utils installs lib32-nvidia-580xx-utils and nvidia-prime"
-[[ $(cat "$tmp/calls") == "omarchy-pkg-add lib32-vulkan-intel lib32-nvidia-580xx-utils nvidia-prime" ]] ||
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add-curated lib32-vulkan-intel lib32-nvidia-580xx-utils nvidia-prime" ]] ||
   fail "Integrated mode with nvidia-580xx-utils gets lib32-nvidia-580xx-utils rather than lib32-nvidia-utils" "$(cat "$tmp/calls")"
 pass "32-bit drivers: Integrated mode falls back to installed NVIDIA driver packages"
 
@@ -263,6 +288,7 @@ pass "32-bit drivers: hints about Switch to dGPU only in Integrated mode"
 # Battle.net install and launch use isolated GE-Proton storage, avoiding a new
 # versioned Steam compatibility-tool directory on each install/update.
 mkdir -p "$omarchy_path/default/applications"
+install -Dm644 "$ROOT/install/helpers/battlenet.sh" "$omarchy_path/install/helpers/battlenet.sh"
 cp "$ROOT/default/applications/battlenet.desktop" "$omarchy_path/default/applications/"
 printf '#!/bin/bash\nexit 0\n' >"$stub_bin/curl"
 cat >"$stub_bin/setsid" <<SH
@@ -377,7 +403,12 @@ HOME="$removal_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" P
   ' >"$tmp/remove-battlenet.out" 2>&1 ||
   fail "Battle.net removal leaves the prefix intact while a session is active" "$(cat "$tmp/remove-battlenet.out")"
 HOME="$removal_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" PATH="$stub_bin:$ROOT/bin:$PATH" \
-  bash "$ROOT/bin/omarchy-remove-gaming-battlenet" >"$tmp/remove-battlenet.out" 2>&1 ||
+  bash "$ROOT/bin/omarchy-remove-gaming-battlenet" </dev/null >"$tmp/remove-battlenet.out" 2>&1 ||
+  fail "Battle.net removal succeeds without a terminal" "$(cat "$tmp/remove-battlenet.out")"
+[[ ! -e $removal_home/Games/battlenet && -d $compat_dir ]] ||
+  fail "Noninteractive Battle.net removal keeps optional Proton data"
+HOME="$removal_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" PATH="$stub_bin:$ROOT/bin:$PATH" \
+  script -qec '"$OMARCHY_PATH/bin/omarchy-remove-gaming-battlenet"' /dev/null </dev/null >"$tmp/remove-battlenet.out" 2>&1 ||
   fail "Battle.net removal accepts the managed Proton paths" "$(cat "$tmp/remove-battlenet.out")"
 [[ ! -e $compat_dir ]] || fail "Battle.net removal deletes isolated Battle.net Proton data"
 [[ -d $removal_home/.local/share/umu/compatibilitytools/GE-Latest ]] || fail "Battle.net removal preserves the shared GE-Latest runtime"

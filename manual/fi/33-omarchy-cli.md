@@ -1,8 +1,8 @@
 # omarchy-komento
 
-Omarchya ohjataan yleensä pikanäppäimillä ja Omarchy-valikolla (`Super + Space`). Mutta kaikki, mitä ne tekevät, on myös komento, jonka voit kirjoittaa terminaaliin: `omarchy`, Omarchyn CLI (komentoriviliittymä). Tämä on erityisen hyödyllistä skripteille, omille pikanäppäimillesi ja silloin, kun annat tekoälyagentin työskennellä kanssasi mukautusten tai määritysten parissa.
+Omarchya ohjataan yleensä pikanäppäimillä ja Omarchy-valikolla (`Super + Space`). Mutta kaikki, mitä ne tekevät, on myös komento, jonka voit kirjoittaa päätteeseen: `omarchy`, Omarchyn CLI (komentorivikäyttöliittymä). Tästä on erityisesti hyötyä skripteissä, omissa pikanäppäimissäsi ja silloin, kun teetät tekoälyagentilla muokkaus- tai määritystöitä kanssasi.
 
-Näet kaiken saatavilla olevan suorittamalla `omarchy` terminaalissa.
+Näet kaiken saatavilla olevan ajamalla päätteessä komennon `omarchy`.
 
 Se näyttää suunnilleen tältä:
 
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-Todellinen tuloste luettelee myös kunkin komennon hyväksymät valitsimet.
+Oikea tuloste luettelee myös kunkin komennon hyväksymät valitsimet.
 
-Jokainen komento hyväksyy myös `--help`-valitsimen, kysyitpä sitä koko ryhmältä (`omarchy capture --help`) tai yksittäiseltä komennolta (`omarchy capture screenshot --help`).
+Jokainen komento hyväksyy myös valitsimen `--help`, kysyitpä sitä koko ryhmältä (`omarchy capture --help`) tai yksittäiseltä komennolta (`omarchy capture screenshot --help`).
 
-### Valikon avaaminen terminaalista
+### Valikon avaaminen päätteestä
 
-Omarchy-valikko on myös skriptattavissa, mikä on kätevää omia pikanäppäimiäsi varten. `omarchy menu` avaa sen juuresta, ja voit hypätä suoraan mihin tahansa kohtaan puussa nimeämällä sen: `omarchy menu summon appearance.theme` siirtyy suoraan teemanvalitsimeen, `omarchy menu toggle system` avaa järjestelmävalikon ja sulkee sen uudelleen, jos se on jo auki, ja `omarchy menu close` sulkee sen.
+Omarchy-valikko on myös skriptattavissa, mikä on kätevää omia pikanäppäimiäsi varten. `omarchy menu` avaa sen juuresta, ja voit hypätä suoraan mihin tahansa kohtaan puussa nimeämällä sen: `omarchy menu summon theme` menee suoraan teemanvalitsimeen, `omarchy menu toggle system` avaa järjestelmävalikon ja sulkee sen uudelleen, jos se on jo auki, ja `omarchy menu close` sulkee sen pois.
 
 ### Diagnostiikka
 
-Suorita `omarchy debug --no-sudo --print` tulostaaksesi diagnostiikan ja kirjoittaaksesi `/tmp/omarchy-debug.log` ilman sudo-kehotetta. Katso lisätietoja kohdasta [vianmääritys](50-troubleshooting.md).
+Aja `omarchy debug --no-sudo --print` tulostaaksesi diagnostiikan ja kirjoittaaksesi tiedoston `/tmp/omarchy-debug.log` ilman sudo-kehotetta. Katso lisätietoja kohdasta [vianmääritys](50-troubleshooting.md).

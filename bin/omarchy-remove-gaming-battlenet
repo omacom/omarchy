@@ -27,14 +27,14 @@ update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 echo
 echo "Battle.net and its Proton prefix at $PREFIX have been removed."
 
-if omarchy-pkg-present umu-launcher; then
+if [[ -t 0 ]] && omarchy-pkg-present umu-launcher; then
   echo
   if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n battlenet.removeUmu)"; then
     omarchy-pkg-drop umu-launcher
   fi
 fi
 
-if [[ -d $BATTLE_NET_UMU_FOLDERS_PATH ]]; then
+if [[ -t 0 && -d $BATTLE_NET_UMU_FOLDERS_PATH ]]; then
   echo
   if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n battlenet.removeProton)"; then
     rm -rf -- "$BATTLE_NET_UMU_FOLDERS_PATH"
