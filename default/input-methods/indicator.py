@@ -103,7 +103,7 @@ class Indicator:
     self.pending = following
     for command in layout_switches(keyboards, index) if index is not None else []:
       subprocess.run(command, check=True, capture_output=True)
-    self.refresh()
+    return self.refresh()
 
   def refresh(self):
     state = snapshot(self.bus)
@@ -222,10 +222,11 @@ def watch(bus):
   failed = False
   present = True
 
-  def refresh():
+  def refresh(state=None):
     nonlocal previous, polling, failed
     try:
-      state = indicator.refresh()
+      if state is None:
+        state = indicator.refresh()
     except GLib.Error:
       failed = True
       indicator.pending = ""
@@ -297,10 +298,12 @@ def watch(bus):
       line, buffer = buffer.split("\n", 1)
       if line in ("cycle", "cycle back"):
         try:
-          indicator.select_next(-1 if line == "cycle back" else 1)
+          state = indicator.select_next(-1 if line == "cycle back" else 1)
         except (GLib.Error, OSError, ValueError, subprocess.CalledProcessError):
           indicator.pending = ""
-        refresh()
+          state = None
+        # A second read would immediately retry a pending switch.
+        refresh(state)
     schedule()
     return GLib.SOURCE_CONTINUE
 
