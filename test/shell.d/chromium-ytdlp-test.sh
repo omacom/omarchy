@@ -242,9 +242,13 @@ YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$fa
     download_url "$2"
   ' bash "$ROOT/bin/omarchy-chromium-ytdlp-host" "https://example.test/watch" >/dev/null 2>&1
 
-grep -qF -- "-ss 1.250 " "$fake_root/seek" ||
-  fail "yt-dlp passes a tenth of the duration to ffmpeg in seconds" "$(<"$fake_root/seek")"
-pass "yt-dlp formats the thumbnail offset independently of the locale"
+if [[ $numeric_locale == "C" ]]; then
+  skip "yt-dlp thumbnail offset needs a locale with a decimal comma"
+else
+  grep -qF -- "-ss 1.250 " "$fake_root/seek" ||
+    fail "yt-dlp passes a tenth of the duration to ffmpeg in seconds" "$(<"$fake_root/seek")"
+  pass "yt-dlp formats the thumbnail offset independently of the locale"
+fi
 
 (($(grep -c -- '--no-exec-before-download' "$ytdlp_argv") == 2)) ||
   fail "yt-dlp native host disarms configured exec hooks on both yt-dlp runs" "$(cat "$ytdlp_argv")"
