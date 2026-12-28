@@ -774,7 +774,7 @@ Panel {
       if (usage.defaultAgent === "") selectLocalDefault(added.localModel.target)
       addingLocal = ""
       addingServer = null
-      if (settingUpLocal === "" && pairingLocal === "" && addStage === "pick") cancelAdd()
+      if (settingUpLocal === "" && pairingLocal === "" && addStage === "pick" && !addProcess.running) cancelAdd()
     }
     if (pairingLocal === "" || !localModelLines.some(function(line) { return line.localModel.target === pairingLocal })) return
     if (usage.defaultAgent === "") selectLocalDefault(pairingLocal)
