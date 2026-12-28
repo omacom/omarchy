@@ -64,6 +64,18 @@ pass "update succeeds when the requested collectors all pass"
   fail "update with agent arguments only runs the named collectors"
 pass "update with agent arguments only runs the named collectors"
 
+cat >"$FAKE_OMARCHY/bin/omarchy-agent-usage-good" <<'EOF'
+#!/bin/bash
+echo '{"id":"good"}'
+echo '{"id":"good"}'
+EOF
+HOME="$TEST_HOME" OMARCHY_PATH="$FAKE_OMARCHY" XDG_STATE_HOME="" \
+  "$ROOT/bin/omarchy-agent-usage-update" good 2>/dev/null &&
+  fail "update refuses multiple JSON records from one collector"
+[[ $(jq -r '.name' "$usage_dir/good.json") == "Good Agent" ]] ||
+  fail "update keeps the last good record when a collector prints two"
+pass "update refuses multiple JSON records and keeps the last good one"
+
 rm -rf "$usage_dir"
 if output=$(HOME="$TEST_HOME" OMARCHY_PATH="$FAKE_OMARCHY" XDG_STATE_HOME="" \
   "$ROOT/bin/omarchy-agent-usage-update" --except '' 2>&1); then
