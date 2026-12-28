@@ -63,7 +63,7 @@ enable() {
 
 disable() {
   require_device
-  apply_device false
+  apply_device false || return 1
   mkdir -p "$(dirname "$NAME_FILE")"
   printf '%s\n' "$device" >"$NAME_FILE"
   if [[ $KIND == "touchpad" ]]; then

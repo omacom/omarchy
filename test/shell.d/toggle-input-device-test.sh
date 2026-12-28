@@ -23,7 +23,10 @@ state_lua="$state_dir/touchpad-disabled.lua"
 cat >"$stub_dir/hyprctl" <<'EOF'
 #!/bin/bash
 case $1 in
-  eval) printf '%s\n' "$2" >>"$HYPRCTL_LOG" ;;
+  eval)
+    printf '%s\n' "$2" >>"$HYPRCTL_LOG"
+    [[ ${REJECT_DEVICE:-0} == "0" ]]
+    ;;
   reload) printf 'reload\n' >>"$HYPRCTL_LOG" ;;
 esac
 EOF
@@ -65,6 +68,13 @@ assert_decoy_untouched() {
 : >"$log_file"
 stub_device touchpad 'elan-touchpad'
 
+status=0
+REJECT_DEVICE=1 run_toggle touchpad off || status=$?
+[[ ! -e $name_file ]] || fail "a rejected touchpad disable must not take effect on reload" "$(<"$name_file")"
+(( status != 0 )) || fail "a rejected touchpad disable returns failure"
+pass "a rejected disable leaves the touchpad enabled on reload"
+
+: >"$log_file"
 run_toggle touchpad off
 [[ $(<"$name_file") == "elan-touchpad" ]] || fail "touchpad disable stores the device name as data"
 [[ ! -e $state_lua ]] || fail "touchpad disable writes no generated Lua"
