@@ -278,6 +278,7 @@ Item {
   Component.onCompleted: {
     root.refreshPowerProfile()
     root.checkTopUpOnceRearm()
+    root.applyDisplayRefresh()
   }
 
   Component.onDestruction: root.recordUsage(true)

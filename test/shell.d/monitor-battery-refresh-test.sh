@@ -195,3 +195,29 @@ OMARCHY_TEST_MONITORS_JSON="$EDP_60" run_cmd disable
 status_out=$(run_cmd status)
 [[ $status_out == *"state=disabled"* && $status_out == *"active=no"* ]] || fail "status reports disabled after disable" "actual: $status_out"
 pass "opt-in auto/enable/status/disable lifecycle works"
+
+# 11. Hyprland reload on battery returning panel to saved high-Hz rate re-applies step-down.
+fresh
+OMARCHY_TEST_MONITORS_JSON="$EDP_144_FRAC" run_cmd battery
+[[ -f $state_file ]] || fail "initial battery step-down writes state file"
+rm -f "$eval_out"
+# Simulate Hyprland reload restoring 144Hz while state file still marks saver active.
+OMARCHY_TEST_MONITORS_JSON="$EDP_144_FRAC" run_cmd battery
+[[ -f $eval_out ]] || fail "battery re-applies 59.94Hz after Hyprland reload returns panel to 144Hz"
+eval_text=$(<"$eval_out")
+[[ $eval_text == *'mode = "2560x1600@59.94"'* ]] || fail "reload on battery re-applies 59.94Hz" "actual: $eval_text"
+saved_mode=$(jq -r '.mode' "$state_file")
+[[ $saved_mode == "2560x1600@144" ]] || fail "reload on battery preserves 144Hz saved mode" "actual: $saved_mode"
+pass "Hyprland reload on battery re-applies step-down without losing saved mode"
+
+# 12. Manual refresh-rate change at the same resolution on battery is respected on AC.
+fresh
+EDP_144_MULTI='[{"name":"eDP-1","focused":true,"disabled":false,"x":0,"y":0,"scale":1.5,"transform":0,"vrr":true,"width":2560,"height":1600,"refreshRate":144.0,"availableModes":["2560x1600@144.00Hz","2560x1600@120.00Hz","2560x1600@60.00Hz"]}]'
+EDP_120_SAME_RES='[{"name":"eDP-1","focused":true,"disabled":false,"x":0,"y":0,"scale":1.5,"transform":0,"vrr":true,"width":2560,"height":1600,"refreshRate":120.0,"availableModes":["2560x1600@144.00Hz","2560x1600@120.00Hz","2560x1600@60.00Hz"]}]'
+OMARCHY_TEST_MONITORS_JSON="$EDP_144_MULTI" run_cmd battery
+rm -f "$eval_out"
+# User manually switches to 120Hz at the same 2560x1600 resolution while on battery.
+OMARCHY_TEST_MONITORS_JSON="$EDP_120_SAME_RES" run_cmd ac
+[[ ! -e $eval_out ]] || fail "manual refresh-rate choice at same resolution is not clobbered on ac"
+[[ ! -e $state_file ]] || fail "state file is cleaned up after manual refresh-rate change"
+pass "manual refresh-rate change at same resolution on battery is respected on AC"

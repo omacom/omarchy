@@ -12,7 +12,7 @@
 set -euo pipefail
 export LC_ALL=C
 
-TOGGLE_DIR="$HOME/.local/state/omarchy/toggles"
+TOGGLE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles"
 TOGGLE_FLAG="$TOGGLE_DIR/battery-display-refresh"
 BLUR_TOGGLE_FLAG="$TOGGLE_DIR/battery-display-blur"
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/omarchy-runtime-$EUID}"
@@ -53,6 +53,26 @@ state_file_active() {
     jq -e '.monitor | type == "string" and length > 0' "$STATE_FILE" >/dev/null 2>&1
 }
 
+monitor_matches_mode() {
+  local monitors_json="$1" monitor="$2" mode="$3"
+  local dims="${mode%@*}"
+  local expected_width="${dims%x*}"
+  local expected_height="${dims#*x}"
+  local expected_rate="${mode#*@}"
+
+  jq -e \
+    --arg name "$monitor" \
+    --argjson w "$expected_width" \
+    --argjson h "$expected_height" \
+    --argjson r "$expected_rate" \
+    'any(.[]; .name == $name
+      and (.disabled // false) == false
+      and (.width // 0) == $w
+      and (.height // 0) == $h
+      and ((((.refreshRate // 0) | tonumber) - $r) | fabs) <= 0.5)' \
+    <<<"$monitors_json" >/dev/null 2>&1
+}
+
 read_blur_enabled() {
   local opt=""
   opt=$(hyprctl -j getoption decoration:blur:enabled 2>/dev/null) || return 1
@@ -70,14 +90,50 @@ apply_battery() {
     return 0
   fi
 
-  # Idempotency: if we already stepped down, preserve the saved original mode.
-  if state_file_active; then
-    return 0
-  fi
-
   local monitors_json=""
   monitors_json=$(hyprctl monitors -j 2>/dev/null) || return 0
   [[ -n $monitors_json ]] || return 0
+
+  local prior_blur_modified="false"
+  local prior_blur_prior="false"
+
+  # Idempotency: if we already stepped down and the panel is still running at
+  # the stepped-down target mode, preserve the saved original mode. If a
+  # Hyprland reload returned the panel to its saved high-Hz rate, fall through
+  # and re-apply the step-down.
+  if state_file_active; then
+    local saved=""
+    if saved=$(jq -r '[
+        .monitor // "",
+        .target_mode // "",
+        (.blur_modified // false | tostring),
+        (.blur_prior // false | tostring)
+      ] | @tsv' "$STATE_FILE" 2>/dev/null); then
+      local saved_monitor saved_target_mode
+      IFS=$'\t' read -r saved_monitor saved_target_mode prior_blur_modified prior_blur_prior <<<"$saved"
+      if [[ $saved_monitor =~ ^[A-Za-z0-9._-]+$ && $saved_target_mode =~ ^[0-9]+x[0-9]+@[0-9]+([.][0-9]+)?$ ]] &&
+        monitor_matches_mode "$monitors_json" "$saved_monitor" "$saved_target_mode"; then
+        if (( use_blur )) || [[ $prior_blur_modified == "true" ]]; then
+          local blur_now=""
+          blur_now=$(read_blur_enabled || true)
+          if [[ $blur_now == "true" ]]; then
+            if hyprctl eval 'hl.config({ decoration = { blur = { enabled = false } } })' >/dev/null 2>&1 &&
+              [[ $prior_blur_modified != "true" ]]; then
+              local tmp=""
+              tmp=$(mktemp "${STATE_FILE}.XXXXXX")
+              chmod 600 "$tmp"
+              if jq '.blur_modified = true | .blur_prior = true' "$STATE_FILE" >"$tmp"; then
+                mv -f "$tmp" "$STATE_FILE"
+              else
+                rm -f -- "$tmp"
+              fi
+            fi
+          fi
+        fi
+        return 0
+      fi
+    fi
+  fi
 
   local plan=""
   plan=$(jq -r '
@@ -129,9 +185,9 @@ apply_battery() {
 
   hyprctl eval "hl.monitor({ output = \"$monitor\", mode = \"$target_mode\", position = \"$position\", scale = $scale, transform = $transform })" >/dev/null
 
-  local blur_modified="false"
-  local blur_prior="false"
-  if (( use_blur )); then
+  local blur_modified="$prior_blur_modified"
+  local blur_prior="$prior_blur_prior"
+  if (( use_blur )) || [[ $prior_blur_modified == "true" ]]; then
     local blur_now=""
     blur_now=$(read_blur_enabled || true)
     if [[ $blur_now == "true" ]]; then
@@ -193,6 +249,7 @@ apply_ac() {
       (.width // 0 | tostring),
       (.height // 0 | tostring),
       .mode // "",
+      .target_mode // "",
       .position // "",
       (.scale // 1 | tostring),
       (.transform // 0 | tostring),
@@ -203,10 +260,11 @@ apply_ac() {
     return 0
   fi
 
-  local monitor width height mode position scale transform blur_modified blur_prior
-  IFS=$'\t' read -r monitor width height mode position scale transform blur_modified blur_prior <<<"$saved"
+  local monitor width height mode target_mode position scale transform blur_modified blur_prior
+  IFS=$'\t' read -r monitor width height mode target_mode position scale transform blur_modified blur_prior <<<"$saved"
 
   if ! valid_monitor_fields "$monitor" "$mode" "$position" "$scale" "$transform" ||
+    ! valid_monitor_fields "$monitor" "$target_mode" "$position" "$scale" "$transform" ||
     [[ ! $width =~ ^[0-9]+$ || ! $height =~ ^[0-9]+$ ]]; then
     rm -f -- "$STATE_FILE"
     return 0
@@ -214,28 +272,26 @@ apply_ac() {
 
   local monitors_json=""
   if monitors_json=$(hyprctl monitors -j 2>/dev/null) && [[ -n $monitors_json ]]; then
-    local current=""
-    current=$(jq -r --arg name "$monitor" '
-      first(.[] | select(.name == $name and (.disabled // false) == false))
-      | if . == null then empty
-        else [
-          (.width // 0 | tostring),
-          (.height // 0 | tostring),
-          "\(.x // 0)x\(.y // 0)",
-          (.scale // 1 | tostring),
-          (.transform // 0 | tostring)
-        ] | @tsv
-        end
-    ' <<<"$monitors_json" 2>/dev/null || true)
+    # Only restore the prior refresh rate if the panel is still running at the
+    # stepped-down resolution and refresh rate we applied (do not clobber a
+    # manual resolution or refresh-rate choice made while on battery).
+    if monitor_matches_mode "$monitors_json" "$monitor" "$target_mode"; then
+      local current=""
+      current=$(jq -r --arg name "$monitor" '
+        first(.[] | select(.name == $name and (.disabled // false) == false))
+        | if . == null then empty
+          else [
+            "\(.x // 0)x\(.y // 0)",
+            (.scale // 1 | tostring),
+            (.transform // 0 | tostring)
+          ] | @tsv
+          end
+      ' <<<"$monitors_json" 2>/dev/null || true)
 
-    if [[ -n $current ]]; then
-      local cur_width cur_height cur_position cur_scale cur_transform
-      IFS=$'\t' read -r cur_width cur_height cur_position cur_scale cur_transform <<<"$current"
+      if [[ -n $current ]]; then
+        local cur_position cur_scale cur_transform
+        IFS=$'\t' read -r cur_position cur_scale cur_transform <<<"$current"
 
-      # Only restore the prior refresh rate if the resolution has not been
-      # changed manually while on battery.
-      if [[ $cur_width =~ ^[0-9]+$ && $cur_height =~ ^[0-9]+$ ]] &&
-        (( cur_width == width && cur_height == height )); then
         local restore_position="$position"
         local restore_scale="$scale"
         local restore_transform="$transform"
