@@ -101,8 +101,10 @@ if [[ ! -f $image_path ]]; then
   exit 1
 fi
 
-if [[ ! $width =~ ^[0-9]+$ || ! $height =~ ^[0-9]+$ ]] || (( 10#$width < 1 || 10#$height < 1 )); then
-  echo "Width and height must be positive integers" >&2
+# Even four pixels per row must fit in Bash's signed 64-bit arithmetic.
+dimension='^0*[1-9][0-9]{0,17}$'
+if [[ ! $width =~ $dimension || ! $height =~ $dimension ]]; then
+  echo "Width and height must be positive integers of at most 18 significant digits" >&2
   exit 1
 fi
 
