@@ -1,5 +1,41 @@
 #!/bin/bash
 
+if [[ ${OMARCHY_IMAGE_PICKER_DISABLE_RUST:-0} != "1" ]]; then
+  _omarchy_image_picker_core=""
+  if [[ -n ${OMARCHY_PATH:-} ]]; then
+    for _candidate in \
+      "$OMARCHY_PATH/bin/omarchy-image-picker-core" \
+      "$OMARCHY_PATH/cmd/omarchy-image-picker/build/omarchy-image-picker-core" \
+      "$OMARCHY_PATH/cmd/omarchy-image-picker/target/release/omarchy-image-picker-core"; do
+      if [[ -x $_candidate ]]; then
+        _omarchy_image_picker_core=$_candidate
+        break
+      fi
+    done
+  fi
+  if [[ -z $_omarchy_image_picker_core ]]; then
+    _script_path=$(readlink -f -- "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")
+    _script_root=${_script_path%/shell/plugins/image-picker/list.sh}
+    if [[ $_script_root != "$_script_path" && $_script_root != "${OMARCHY_PATH:-}" ]]; then
+      for _candidate in \
+        "$_script_root/bin/omarchy-image-picker-core" \
+        "$_script_root/cmd/omarchy-image-picker/build/omarchy-image-picker-core" \
+        "$_script_root/cmd/omarchy-image-picker/target/release/omarchy-image-picker-core"; do
+        if [[ -x $_candidate ]]; then
+          _omarchy_image_picker_core=$_candidate
+          break
+        fi
+      done
+    fi
+  fi
+  if [[ -z $_omarchy_image_picker_core ]]; then
+    _omarchy_image_picker_core=$(type -P omarchy-image-picker-core 2>/dev/null || true)
+  fi
+  if [[ -n $_omarchy_image_picker_core ]]; then
+    exec "$_omarchy_image_picker_core" "$@"
+  fi
+fi
+
 image_dirs=${1:-}
 cache_dir=${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/image-selector
 index_file="$cache_dir/index.tsv"
