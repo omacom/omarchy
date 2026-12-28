@@ -903,13 +903,28 @@ ln -s "$qt_config_target" "$qt_config_link"
 
 mkdir -p "$qt_data_home/icons"
 chmod 555 "$qt_data_home/icons"
-if [[ ! -w $qt_data_home/icons ]]; then
-  run_qt_sync
-  jq -e '.theme.iconTheme == "Adwaita"' "$qt_config_target" >/dev/null ||
-    fail "qt sync retires Yaru even when the icon directory is read-only"
-  pass "qt sync falls back to Adwaita with read-only icons"
+# Root can still write there, so block creation with a file instead.
+if [[ -w $qt_data_home/icons ]]; then
+  touch "$qt_dark_dir"
 fi
+run_qt_sync
+jq -e '.theme.iconTheme == "Adwaita"' "$qt_config_target" >/dev/null ||
+  fail "qt sync retires Yaru when it cannot install the dark icon theme"
+pass "qt sync falls back to Adwaita when it cannot install the dark icon theme"
 chmod 755 "$qt_data_home/icons"
+rm -f "$qt_dark_dir"
+
+ln -s "$qt_home/dotfiles" "$qt_breeze_dir"
+run_qt_sync
+[[ -L $qt_breeze_dir && ! -e $qt_home/dotfiles/index.theme ]] ||
+  fail "qt sync leaves a linked Breeze directory alone"
+unlink "$qt_breeze_dir"
+mkdir "$qt_breeze_dir"
+ln -s "$qt_config_target" "$qt_breeze_index"
+run_qt_sync
+[[ -L $qt_breeze_index ]] || fail "qt sync preserves a linked Breeze index"
+unlink "$qt_breeze_index"
+pass "qt sync preserves linked Breeze overrides"
 
 run_qt_sync
 [[ -L $qt_config_link ]] || fail "qt sync writes through a symlinked config"
