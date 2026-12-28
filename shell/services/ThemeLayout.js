@@ -48,7 +48,7 @@ function without(list, id) {
 function onBar(own) {
   return entries(clone(own)).filter(function(item) {
     return !/^omarchy\./.test(item.id) && !custom(item) && !byId(own.plugins || [], item.id)
-  }).map(function(item) { return item.id })
+  })
 }
 
 // The config to show. A widget keeps the settings the user gave it, such as
@@ -70,8 +70,8 @@ function lay(own, theme) {
     for (var key in shown[section]) if (shown[section][key] === null) delete shown[section][key]
   }
   // Those the theme's bar covers keep running.
-  onBar(own).forEach(function(id) {
-    if (!byId(entries(clone(shown)), id)) shown.plugins = (shown.plugins || []).concat([{ id: id }])
+  onBar(own).forEach(function(item) {
+    if (!byId(entries(clone(shown)), item.id)) shown.plugins = (shown.plugins || []).concat([item])
   })
   return shown
 }
@@ -116,11 +116,14 @@ function split(next, own, theme) {
           mine.bar.layout[place] = (mine.bar.layout[place] || []).concat([clone(item)])
     }
   })
-  onBar(own).forEach(function(id) {
-    var running = byId(next.plugins || [], id)
-    if (running) mine.plugins = without(mine.plugins, id)
-    if (running || byId(entries(clone(next)), id)) return
-    for (var place in mine.bar.layout) mine.bar.layout[place] = without(mine.bar.layout[place], id)
+  onBar(own).forEach(function(item) {
+    var running = byId(next.plugins || [], item.id)
+    if (running) mine.plugins = without(mine.plugins, item.id)
+    if (!running && byId(entries(clone(next)), item.id)) return
+    for (var place in mine.bar.layout)
+      mine.bar.layout[place] = running
+        ? mine.bar.layout[place].map(function(other) { return other.id === item.id ? clone(running) : other })
+        : without(mine.bar.layout[place], item.id)
   })
   return { own: mine, theme: themed }
 }

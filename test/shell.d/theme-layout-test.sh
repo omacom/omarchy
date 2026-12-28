@@ -15,7 +15,7 @@ const copy = value => JSON.parse(JSON.stringify(value));
 const own = {
   version: 1, idle: { lock: 300 }, plugins: [{ id: 'acme.panel' }],
   bar: { id: 'acme.bar', position: 'top', transparent: false, layout: {
-    left: ['omarchy.menu', { id: 'acme.vpn' }],
+    left: ['omarchy.menu', { id: 'acme.vpn', label: 'A' }],
     center: [{ id: 'omarchy.clock', format: 'HH:mm', weekStartDay: 1 }],
     right: [{ id: 'omarchy.elsewhen', cities: ['Oslo'] }, { id: 'script', type: 'command', exec: 'true' }],
   } },
@@ -36,7 +36,7 @@ assert.ok(!('id' in shown.bar) && !('transparent' in shown.bar), "the user's own
 assert.deepEqual(shown.bar.layout.left[0], { id: 'omarchy.menu', label: 'Start' });
 assert.deepEqual(shown.bar.layout.right, [{ id: 'omarchy.elsewhen', cities: ['Oslo'] }, { id: 'omarchy.clock', format: 'h:mm AP', weekStartDay: 1 }]);
 assert.deepEqual(shown.dock, { position: 'left', pinned: ['a'], visibility: 'off' });
-assert.deepEqual(shown.plugins, [{ id: 'acme.panel' }, { id: 'acme.vpn' }], "plugins the theme's bar covers keep running");
+assert.deepEqual(shown.plugins, [{ id: 'acme.panel' }, { id: 'acme.vpn', label: 'A' }], "plugins the theme's bar covers keep running");
 assert.deepEqual(lay(own, {}), own);
 
 const edit = change => {
@@ -47,7 +47,8 @@ const edit = change => {
   return parts;
 };
 const mine = change => edit(change).own;
-assert.deepEqual(split(shown, own, theme).own, { ...own, bar: { ...own.bar, layout: { ...own.bar.layout, left: [{ id: 'omarchy.menu' }, { id: 'acme.vpn' }] } } });
+assert.deepEqual(split(shown, own, theme).own, { ...own, bar: { ...own.bar, layout: { ...own.bar.layout, left: [{ id: 'omarchy.menu' }, { id: 'acme.vpn', label: 'A' }] } } });
+assert.equal(mine(c => { c.plugins[1].label = 'B'; }).bar.layout.left[1].label, 'B', "a covered plugin's settings are saved where they were");
 assert.deepEqual(mine(c => { c.bar.position = 'right'; c.bar.layout.left.pop(); }).bar.position, 'top', "changes to the theme's part leave the user's alone");
 assert.deepEqual(mine(c => { c.bar.layout.right[0].cities.push('Rome'); }).bar.layout.right[0].cities, ['Oslo', 'Rome'], "a widget's own settings are the user's");
 assert.equal(mine(c => { c.bar.layout.right[1].format = 'ss'; }).bar.layout.center[0].format, 'HH:mm');
