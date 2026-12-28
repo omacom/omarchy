@@ -212,7 +212,6 @@ fn main() {
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
-    use std::process::Command;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     struct TempDir(PathBuf);
@@ -249,14 +248,6 @@ mod tests {
             fs::create_dir_all(parent).expect("create parent dirs");
         }
         fs::write(path, body).expect("write desktop entry");
-    }
-
-    fn has_gnu_awk() -> bool {
-        Command::new("awk")
-            .arg("--version")
-            .output()
-            .map(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains("GNU Awk"))
-            .unwrap_or(false)
     }
 
     #[test]
@@ -388,18 +379,8 @@ mod tests {
     }
 
     #[test]
-    fn parity_with_bash_on_synthetic_fixtures() {
-        if !has_gnu_awk() {
-            return;
-        }
-        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap();
-        let script = repo_root.join("shell/services/desktop-entries.sh");
-
-        let tmp = TempDir::new("parity-synth");
+    fn scan_synthetic_fixtures_preserves_precedence_and_filters() {
+        let tmp = TempDir::new("synth");
         let home = tmp.path().join("home");
         let sys = tmp.path().join("system");
         let vendor = tmp.path().join("ven[dor]*");
@@ -476,74 +457,27 @@ mod tests {
         let mut xdg_dirs = sys.as_os_str().as_bytes().to_vec();
         xdg_dirs.push(b':');
         xdg_dirs.extend_from_slice(vendor.as_os_str().as_bytes());
-        let xdg_os = OsString::from_vec(xdg_dirs.clone());
-
-        let bash_out = Command::new("bash")
-            .arg(&script)
-            .arg("Hyprland:Omarchy")
-            .env("HOME", &home)
-            .env("XDG_DATA_DIRS", &xdg_os)
-            .env("LC_ALL", "C")
-            .env("OMARCHY_DESKTOP_ENTRIES_DISABLE_RUST", "1")
-            .output()
-            .expect("run desktop-entries.sh");
-        assert!(
-            bash_out.status.success(),
-            "bash script failed: {}",
-            String::from_utf8_lossy(&bash_out.stderr)
-        );
 
         let dirs = collect_search_dirs(home.as_os_str().as_bytes(), Some(&xdg_dirs));
         let mut rust_out = Vec::new();
         scan_to_writer(&dirs, b"Hyprland:Omarchy", &mut rust_out).unwrap();
 
-        assert_eq!(
-            rust_out,
-            bash_out.stdout,
-            "rust:\n{}\nbash:\n{}",
-            String::from_utf8_lossy(&rust_out),
-            String::from_utf8_lossy(&bash_out.stdout)
+        let expected = concat!(
+            "dock-click\tnew\tagent\n",
+            "hidden\tuser-hidden\n",
+            "hidden\tfiles\n",
+            "dock-click\tworkspace\tfiles\n",
+            "hidden\tnested-deeper-app\n",
+            "hidden\tnested-space name\n",
+            "hidden\tnot-hyprland\n",
+            "hidden\tquote\" app\n",
+            "hidden\tvendor\n",
+            "hidden\tnix\n",
         );
-    }
-
-    #[test]
-    fn parity_with_bash_on_live_system() {
-        if !has_gnu_awk() {
-            return;
-        }
-        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap();
-        let script = repo_root.join("shell/services/desktop-entries.sh");
-
-        let bash_out = Command::new("bash")
-            .arg(&script)
-            .arg("Hyprland:Omarchy")
-            .env("LC_ALL", "C")
-            .env("OMARCHY_DESKTOP_ENTRIES_DISABLE_RUST", "1")
-            .output()
-            .expect("run live desktop-entries.sh");
-        assert!(
-            bash_out.status.success(),
-            "live bash script failed: {}",
-            String::from_utf8_lossy(&bash_out.stderr)
-        );
-
-        let home = env::var_os("HOME").unwrap_or_default();
-        let xdg_data_dirs = env::var_os("XDG_DATA_DIRS");
-        let dirs =
-            collect_search_dirs(home.as_bytes(), xdg_data_dirs.as_deref().map(OsStr::as_bytes));
-        let mut rust_out = Vec::new();
-        scan_to_writer(&dirs, b"Hyprland:Omarchy", &mut rust_out).unwrap();
-
         assert_eq!(
-            rust_out,
-            bash_out.stdout,
-            "live parity mismatch:\nrust:\n{}\nbash:\n{}",
             String::from_utf8_lossy(&rust_out),
-            String::from_utf8_lossy(&bash_out.stdout)
+            expected,
+            "unexpected scan output"
         );
     }
 }

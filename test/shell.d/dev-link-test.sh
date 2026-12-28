@@ -199,6 +199,8 @@ OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" \
 [[ ! -e $rust_checkout/bin/omarchy-desktop-entries-core ]] || fail "dev link removes stale Rust core from bin/ on build failure"
 [[ ! -e $rust_checkout/cmd/omarchy-desktop-entries/build/omarchy-desktop-entries-core ]] ||
   fail "dev link removes stale Rust core from cmd/*/build/ on build failure"
+[[ ! -e $rust_checkout/cmd/omarchy-desktop-entries/target/release/omarchy-desktop-entries-core ]] ||
+  fail "dev link removes stale Rust core from cmd/*/target/release/ on build failure"
 grep -F "falling back to shell implementation" "$test_tmp/rust-fallback.err" >/dev/null ||
   fail "dev link warns when Rust core falls back to shell implementation" "$(cat "$test_tmp/rust-fallback.err")"
 grep -q 'sudo' "$log_file" || fail "dev link still completes when Rust core build fails" "$(cat "$log_file")"
@@ -316,7 +318,7 @@ touch "$git_work/cmd/omarchy-desktop-entries/build/omarchy-desktop-entries-core"
 git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m next-rust
 git -C "$test_tmp/other-checkout" push -q
 OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-rust-fail.err"
-[[ ! -e $git_work/bin/omarchy-desktop-entries-core && ! -e $git_work/cmd/omarchy-desktop-entries/build/omarchy-desktop-entries-core ]] ||
+[[ ! -e $git_work/bin/omarchy-desktop-entries-core && ! -e $git_work/cmd/omarchy-desktop-entries/build/omarchy-desktop-entries-core && ! -e $git_work/cmd/omarchy-desktop-entries/target/release/omarchy-desktop-entries-core ]] ||
   fail "omarchy-update-dev drops stale Rust cores on rebuild failure"
 grep -F "falling back to shell implementation" "$test_tmp/update-rust-fail.err" >/dev/null ||
   fail "omarchy-update-dev warns when Rust core rebuild fails" "$(cat "$test_tmp/update-rust-fail.err")"
