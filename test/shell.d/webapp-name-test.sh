@@ -100,6 +100,18 @@ run_remove "Example App" >/dev/null
   fail "webapp remove deletes the launcher it installed"
 pass "webapp install and remove round-trip an ordinary name"
 
+# A parent directory's dot is not an icon extension.
+mkdir -p "$tmp_dir/home/.cache"
+icon="$tmp_dir/home/.cache/icon"
+cp "$ROOT/applications/icons/HEY.png" "$icon"
+run_install "LocalWeb" "https://example.com" "$icon" >/dev/null
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" "LocalTui" "btop" tile "$icon" >/dev/null
+for name in localweb localtui; do
+  cmp -s "$icon" "$icons_dir/$name.png" || fail "$name keeps the extensionless local icon"
+done
+pass "web app and TUI installs use the PNG fallback for extensionless files in .cache"
+
 # Anything installed by an older version can still be nested. Removal has to
 # reach it, which a path rebuilt from the displayed name never could.
 mkdir -p "$apps_dir/http:/127.0.0.1:4000"

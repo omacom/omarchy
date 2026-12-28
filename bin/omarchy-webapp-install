@@ -60,9 +60,10 @@ icon_name_from_ref() {
 install_user_icon() {
   local source="$1"
   local name="$2"
-  local ext="${source##*.}"
+  local filename="${source##*/}"
+  local ext="${filename##*.}"
 
-  [[ $ext == "$source" ]] && ext="png"
+  [[ $ext == "$filename" ]] && ext="png"
   mkdir -p "$ICON_DIR"
   cp "$source" "$ICON_DIR/$name.$ext"
   gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
