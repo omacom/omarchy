@@ -401,7 +401,7 @@ Column {
     }
 
     TextField {
-      id: rootNameField
+      id: addNameField
       width: parent.width
       rightPadding: addNameSubmit.width + addNameSubmit.inset * 2
       placeholderText: Commons.I18n.t("agents.placeholderWork")
@@ -418,7 +418,7 @@ Column {
       Keys.onEscapePressed: function(event) { root.panel.cancelAdd(); event.accepted = true }
 
       FieldConfirm {
-        id: rootNameSubmit
+        id: addNameSubmit
         panel: root.panel
         onClicked: addNameField.submit()
       }
