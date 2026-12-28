@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import qs.Commons as Commons
 
 ShellRoot {
   id: root
@@ -45,6 +46,14 @@ ShellRoot {
           root.view.loadBackground = false
         } else {
           check(root.wallpaper.path === "", "unlock releases the poster image")
+          Commons.Color.loadShell('[lock]\nlayout = "splash"')
+          root.view.loadBackground = true
+          var mark = findItem(root.view, "lockMark")
+          var field = findItem(root.view, "lockField")
+          root.view.width = 640
+          root.view.height = 360
+          check(mark.scale > 0, "the splash stays visible on a short output")
+          check(mark.mapToItem(root.view, 0, mark.item.markBottom).y < field.y, "the splash clears the password field on a short output")
           console.log("LOCK_POSTER_TEST_PASS")
           Qt.quit()
         }

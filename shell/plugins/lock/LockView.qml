@@ -175,6 +175,8 @@ Item {
     Loader {
       id: mark
       objectName: "lockMark"
+      transformOrigin: Item.Top
+      scale: item ? Util.clamp((inputField.y - 16) / Math.max(1, item.markBottom), 0, 1) : 1
       anchors.fill: parent
       active: root.splash && root.loadBackground
       source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Mark.qml")
