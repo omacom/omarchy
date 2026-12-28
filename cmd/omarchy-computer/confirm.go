@@ -296,65 +296,55 @@ var confirmed = func(label, loss string, o *order, w *wallet) (accepted bool, er
 	// withdrawn is whether the person pressed Cancel just before what would go ahead.
 	withdrawn := func() bool {
 		for {
-			var m *dbus.Message
-			if len(bus.Signals) > 0 {
-				m, bus.Signals = bus.Signals[0], bus.Signals[1:]
-			} else {
-				select {
-				case got, open := <-bus.Got():
-					if !open {
-						return true
-					}
-					m = got
-				default:
-					return false
+			select {
+			case m, open := <-bus.Got():
+				if !open {
+					return true
 				}
-			}
-			if closed, action := n.said(m); closed || action == n.cancel {
-				return true
+				if closed, action := n.said(m); closed || action == n.cancel {
+					return true
+				}
+			default:
+				return false
 			}
 		}
 	}
 	unanswered, left, tick := 0, 0, (<-chan time.Time)(nil) // left: the seconds of the countdown, once it runs
 	for {
 		var m *dbus.Message
-		if len(bus.Signals) > 0 {
-			m, bus.Signals = bus.Signals[0], bus.Signals[1:]
-		} else {
-			select {
-			case got, open := <-bus.Got():
-				if !open {
-					return false, errors.New("the bus closed the connection")
-				}
-				m = got
-			case sig := <-stopped:
-				return false, interrupted(sig)
-			case <-expired:
-				return false, nil
-			case <-ask:
-				ask = nil
-				go func() {
-					var err error
-					approved, err = w.approved()
-					answers <- err
-				}()
-			case err := <-answers:
-				if ask = time.After(2 * time.Second); err == nil {
-					if unanswered = 0; approved != nil {
-						return *approved && !withdrawn(), nil
-					}
-				} else if unanswered++; unanswered == 5 { // the network may be back for the next one
-					return false, err
-				}
-			case <-tick:
-				if left--; left == 0 {
-					return !withdrawn(), nil
-				}
-				if err := n.count(left); err != nil {
-					return false, err
-				}
-				tick = time.After(time.Second)
+		select {
+		case got, open := <-bus.Got():
+			if !open {
+				return false, errors.New("the bus closed the connection")
 			}
+			m = got
+		case sig := <-stopped:
+			return false, interrupted(sig)
+		case <-expired:
+			return false, nil
+		case <-ask:
+			ask = nil
+			go func() {
+				var err error
+				approved, err = w.approved()
+				answers <- err
+			}()
+		case err := <-answers:
+			if ask = time.After(2 * time.Second); err == nil {
+				if unanswered = 0; approved != nil {
+					return *approved && !withdrawn(), nil
+				}
+			} else if unanswered++; unanswered == 5 { // the network may be back for the next one
+				return false, err
+			}
+		case <-tick:
+			if left--; left == 0 {
+				return !withdrawn(), nil
+			}
+			if err := n.count(left); err != nil {
+				return false, err
+			}
+			tick = time.After(time.Second)
 		}
 		if m == nil {
 			continue

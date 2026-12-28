@@ -1,4 +1,4 @@
--- The agent's own desktop (omarchy agent computer, desktop.py): a Hyprland inside a window on the person's agent
+-- The agent's own desktop (omarchy agent computer, desktop.go): a Hyprland inside a window on the person's agent
 -- workspace, with their keyboard layout.
 local env = os.getenv
 
@@ -32,5 +32,5 @@ hl.on("monitor.removed", function(monitor)
 end)
 
 hl.on("hyprland.start", function()
-  hl.exec_cmd("env PYTHONPATH=\"$OMARCHY_AGENT_COMPUTER\" python3 -m omarchy_computer.desktop")
+  hl.exec_cmd("exec \"$OMARCHY_AGENT_COMPUTER\" desktop")
 end)

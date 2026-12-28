@@ -1,4 +1,5 @@
-// omarchy-computer is how an agent sees and works this computer: omarchy agent browser and omarchy agent email.
+// omarchy-computer is how an agent sees and works this computer: omarchy agent computer, omarchy agent browser and omarchy agent
+// email.
 package main
 
 import (
@@ -11,8 +12,14 @@ import (
 )
 
 func main() {
-	if len(os.Args) == 2 && os.Args[1] == "helper" { // which holds the browser, started by the first command that opens a page
-		err := serve()
+	program := ""
+	if len(os.Args) > 1 {
+		program = os.Args[1]
+	}
+	// These run by themselves: what holds the browser, started by the first command that opens a page, and what keeps the
+	// agent's own desktop, started inside it.
+	if by := map[string]func() error{"helper": serve, "desktop": runDesktop}[program]; by != nil {
+		err := by()
 		saving.Wait()
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -20,17 +27,30 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) < 3 || os.Args[1] != "browser" && os.Args[1] != "email" {
-		program := "browser"
-		if len(os.Args) > 1 && os.Args[1] == "email" {
-			program = "email"
+	if len(os.Args) < 3 || !slices.Contains([]string{"computer", "browser", "email"}, program) {
+		if program != "email" && program != "browser" {
+			program = "computer"
 		}
 		fmt.Fprintln(os.Stderr, "Usage: omarchy agent "+program+" <verb> [args]")
 		os.Exit(2)
 	}
 	name, args := os.Args[2], os.Args[3:]
 	asJSON := slices.Contains(args, "--json")
-	if os.Args[1] == "email" {
+	if program == "computer" {
+		d, err := computer(name, args)
+		if err == nil && d == nil { // it told all as it went
+			return
+		}
+		if err != nil {
+			d = &done{}
+		}
+		finish(d.told, d.text, err, asJSON)
+		if d.outcome != nil && !d.outcome.Done {
+			os.Exit(1)
+		}
+		return
+	}
+	if program == "email" {
 		told, said, err := email(name, args)
 		if help := asksHelp(""); err != nil && asJSON && !errors.As(err, &help) {
 			fmt.Println(plain(object{"error": err.Error()}))
@@ -66,6 +86,9 @@ func finish(told any, said string, err error, asJSON bool) {
 	if err != nil {
 		f := failed(err)
 		fmt.Fprintln(os.Stderr, f.message)
+		if f.partly != "" && !asJSON {
+			fmt.Fprintln(os.Stderr, f.partly)
+		}
 		if asJSON && f.details != nil {
 			fmt.Fprintln(os.Stderr, plain(f.details))
 		} else if !asJSON { // the message says the rest; candidates are what to choose from
@@ -74,9 +97,17 @@ func finish(told any, said string, err error, asJSON bool) {
 				for _, c := range all {
 					fmt.Fprintln(os.Stderr, c.line())
 				}
-			case []object:
+			case []*element:
+				for _, e := range all {
+					fmt.Fprintln(os.Stderr, "  "+e.line(false, true))
+				}
+			case []object: // options, or windows
 				for _, o := range all {
-					fmt.Fprintln(os.Stderr, o["option"])
+					if o["address"] != nil {
+						fmt.Fprintf(os.Stderr, "  %s %s %s\n", o["address"], o["class"], quoted(o["title"].(string)))
+					} else {
+						fmt.Fprintln(os.Stderr, o["option"])
+					}
 				}
 			}
 		}

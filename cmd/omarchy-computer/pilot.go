@@ -171,7 +171,9 @@ func (p *pilot) line(c *control, twins, byName bool) string {
 	if slices.Contains(switches, c.Role) {
 		said += map[bool]string{true: " on", false: " off"}[c.isOn()]
 	} else if c.value() != "" {
-		said += " = " + quoted(c.value())
+		if said += " = " + quoted(c.value()); c.cut {
+			said += " and more"
+		}
 	} else if c.is("editable") {
 		said += ` = ""`
 	}
@@ -304,7 +306,7 @@ func (p *pilot) holds(s *step) bool {
 	}
 	c := p.entries.by[*s.n]
 	// A text that was to be submitted too may not have been.
-	return c != nil && !(s.verb == "enter" && c.Role != "combo box") && c.value() == s.said()
+	return c != nil && !c.cut && !(s.verb == "enter" && c.Role != "combo box") && c.value() == s.said()
 }
 
 // keeps refuses to replace a text with one that loses its line breaks.

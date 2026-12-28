@@ -219,6 +219,12 @@ func (b *bridge) do(a asked) (any, error) {
 			return object{"result": r.Outcome, "text": r.render(a.Args[0])}, nil
 		}
 		return object{"result": r, "answered": r.Answered, "text": r.render(a.Args[0])}, nil
+	case "computer":
+		d, err := computer(a.Args[0], a.Args[1:])
+		if err != nil {
+			return nil, err
+		}
+		return object{"result": d.told, "text": d.text}, nil
 	case "js":
 		var value json.RawMessage
 		return &value, lookingOn(func(t *tab) (err error) {

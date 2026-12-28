@@ -116,13 +116,13 @@ class Scripted(http.server.ThreadingHTTPServer):
     self.url = f"http://127.0.0.1:{self.server_port}/v1"
     threading.Thread(target=self.serve_forever, daemon=True).start()
 
-  def next(self):
+  def next(self, _seen):
     step = self.script.pop(0) if self.script else "done: finished"
     if callable(step):  # one that looks its control up by itself
       return step(self.pilot)
     if pause := re.fullmatch(r"wait ([\d.]+)", step):
       time.sleep(float(pause[1]))
-      return self.next()
+      return self.next(_seen)
     if nth := re.fullmatch(r'(\w+) ("(?:[^"\\]|\\.)*") #(\d+)(.*)', step):
       name = json.loads(nth[2])
       found = [c["n"] for c in run("controls", "--all", "--limit", "5000")["controls"] if c["name"] == name]
@@ -140,9 +140,9 @@ class Written(http.server.BaseHTTPRequestHandler):
     pass
 
   def do_POST(self):
-    self.rfile.read(int(self.headers.get("Content-Length") or 0))
+    asked = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
     known = self.path.endswith("/chat/completions")
-    said = {"choices": [{"delta": {"content": self.server.next()}, "finish_reason": "stop"}]} if known else {}
+    said = {"choices": [{"delta": {"content": self.server.next(asked["messages"][-1]["content"])}, "finish_reason": "stop"}]} if known else {}
     body = f"data: {json.dumps(said)}\n\ndata: [DONE]\n\n".encode()
     self.send_response(200 if known else 404)
     self.send_header("Content-Length", str(len(body)))
