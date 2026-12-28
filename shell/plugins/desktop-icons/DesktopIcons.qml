@@ -60,6 +60,9 @@ Item {
       // Only as wide as the icons, and no input beside them, so the rest of the
       // desktop keeps its own double-clicks. The last column can be a short one.
       anchors { top: true; bottom: true; left: !root.onRight; right: root.onRight }
+      // qmllint disable unresolved-type
+      margins { top: Style.bar.frame; bottom: Style.bar.frame; left: Style.bar.frame; right: Style.bar.frame }
+      // qmllint enable unresolved-type
       implicitWidth: grid.width + Style.space(24)
       WlrLayershell.namespace: "omarchy-desktop-icons"
       WlrLayershell.layer: WlrLayer.Bottom

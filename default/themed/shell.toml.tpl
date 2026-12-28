@@ -14,6 +14,8 @@ active           = "{{ red }}"
 # border             = "bevel(#ffffff #808080)"
 # border-width       = "1 0 0"
 # background-texture = "stripes(#ffffff #eeeeee 2)"
+# Carries the bar's color around the desktop, this many pixels wide.
+# frame = 48
 # Cross-axis size at font base-size 12. size-horizontal is the height of
 # top/bottom bars; size-vertical is the width of left/right bars. With
 # scale-with-font enabled, these grow/shrink with [font] base-size.
@@ -167,6 +169,16 @@ border-alpha     = 1.0
 # Lines over the background, "stripes(color color [px])", in hex. [bar], [menu],
 # [notifications] and [polkit] take them too.
 # background-texture = "stripes(#ffffff #eeeeee 2)"
+
+[dock]
+# The shelf behind a glassy dock, its icons, and an icon for the apps button.
+# Off unless set.
+# background-texture = "stripes(#ffffff #eeeeee 2)"
+# background-alpha   = 0.75
+# border             = "#8a8a8a"
+# border-width       = 1
+# icon-size          = 56
+# apps-icon          = "apps"
 
 [tooltip]
 # Hover tooltips across the bar, panels, and buttons. background-alpha of
