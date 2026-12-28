@@ -101,9 +101,27 @@ def current_monitor_transform(monitor):
     return None
 
 
+def instance_reachable(signature):
+    env = dict(os.environ, HYPRLAND_INSTANCE_SIGNATURE=signature)
+    try:
+        reply = subprocess.run(["hyprctl", "monitors", "-j"],
+                               capture_output=True, text=True, check=True,
+                               timeout=3, env=env)
+        monitors = json.loads(reply.stdout)
+    except (subprocess.SubprocessError, ValueError):
+        return False
+    return isinstance(monitors, list) and bool(monitors)
+
+
 def ensure_hyprland_env():
-    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
-        return True
+    signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    if signature:
+        if instance_reachable(signature):
+            return True
+        # Stale signature exported from a previous Hyprland instance:
+        # clear it and rediscover below, or every restart keeps waiting
+        # on the dead instance's socket.
+        os.environ.pop("HYPRLAND_INSTANCE_SIGNATURE", None)
     runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
     hypr_dir = os.path.join(runtime, "hypr")
     try:
@@ -119,18 +137,9 @@ def ensure_hyprland_env():
         except OSError:
             continue
     for _, signature in sorted(candidates, reverse=True):
-        env = dict(os.environ, HYPRLAND_INSTANCE_SIGNATURE=signature)
-        try:
-            reply = subprocess.run(["hyprctl", "monitors", "-j"],
-                                   capture_output=True, text=True, check=True,
-                                   timeout=3, env=env)
-            monitors = json.loads(reply.stdout)
-            if not isinstance(monitors, list) or not monitors:
-                continue
-        except (subprocess.SubprocessError, ValueError):
-            continue
-        os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = signature
-        return True
+        if instance_reachable(signature):
+            os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = signature
+            return True
     return False
 
 
