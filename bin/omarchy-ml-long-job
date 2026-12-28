@@ -19,8 +19,8 @@ busy() {
   if omarchy-cmd-present rocm-smi; then
     local apps
     apps=$(rocm-smi --showpids 2>/dev/null || true)
-    # "No KFD PIDs currently running" also contains PID, so require a number.
-    grep -qE 'PID[[:space:]]+[0-9]+' <<<"$apps"
+    # "No KFD PIDs currently running" has no leading numeric PID row.
+    grep -qE '^[[:space:]]*[0-9]+[[:space:]]+[^[:space:]]' <<<"$apps"
     return
   fi
   return 1

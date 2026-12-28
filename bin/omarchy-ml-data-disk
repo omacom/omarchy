@@ -52,6 +52,14 @@ if [[ $(id -u) -eq 0 && -n ${SUDO_USER:-} && $SUDO_USER != root ]]; then
   fi
 fi
 
+run_as_target() {
+  if [[ $target_user != "$USER" ]]; then
+    sudo -u "$target_user" -- "$@"
+  else
+    "$@"
+  fi
+}
+
 data_dirs=(
   "$root/huggingface/hub"
   "$root/torch"
@@ -59,21 +67,21 @@ data_dirs=(
   "$root/uv"
   "$root/models/ollama"
 )
-if mkdir -p "${data_dirs[@]}" 2>/dev/null; then
-  :
-else
-  # The mount is root-owned, as after "sudo mkdir -p /data && sudo mount ...".
-  if [[ $(id -u) -eq 0 ]]; then
-    elevate=()
-  elif sudo -n true 2>/dev/null; then
-    elevate=(sudo)
-  else
-    echo "Cannot write $root. Mount it for $target_user, or run this with sudo." >&2
-    exit 1
+if [[ $(id -u) -eq 0 ]]; then
+  mkdir -p "${data_dirs[@]}"
+  if [[ $target_user != "$USER" ]]; then
+    chown "$target_user" "$root/huggingface" "$root/huggingface/hub" \
+      "$root/torch" "$root/pip" "$root/uv" "$root/models" "$root/models/ollama"
   fi
-  "${elevate[@]}" mkdir -p "${data_dirs[@]}"
-  "${elevate[@]}" chown "$target_user" "$root/huggingface" "$root/huggingface/hub" \
+elif mkdir -p "${data_dirs[@]}" 2>/dev/null; then
+  :
+elif sudo -n true 2>/dev/null; then
+  sudo mkdir -p "${data_dirs[@]}"
+  sudo chown "$target_user" "$root/huggingface" "$root/huggingface/hub" \
     "$root/torch" "$root/pip" "$root/uv" "$root/models" "$root/models/ollama"
+else
+  echo "Cannot write $root. Mount it for $target_user, or run this with sudo." >&2
+  exit 1
 fi
 
 if [[ $target_user != "$USER" ]]; then
@@ -81,8 +89,8 @@ if [[ $target_user != "$USER" ]]; then
 else
   config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/environment.d"
 fi
-mkdir -p "$config_dir"
-cat > "$config_dir/omarchy-ml-data.conf" <<EOF
+run_as_target mkdir -p "$config_dir"
+run_as_target tee "$config_dir/omarchy-ml-data.conf" >/dev/null <<EOF
 HF_HOME=$root/huggingface
 HF_HUB_CACHE=$root/huggingface/hub
 TORCH_HOME=$root/torch
@@ -90,24 +98,18 @@ PIP_CACHE_DIR=$root/pip
 UV_CACHE_DIR=$root/uv
 OLLAMA_MODELS=$root/models/ollama
 EOF
-if [[ $target_user != "$USER" ]]; then
-  chown "$target_user" "$config_dir/omarchy-ml-data.conf"
-fi
 
 if id ollama >/dev/null 2>&1; then
   if ! chown ollama:ollama "$root/models/ollama" 2>/dev/null && [[ -z ${OMARCHY_OLLAMA_DROPIN:-} ]]; then
     sudo chown ollama:ollama "$root/models/ollama"
   fi
-else
-  # Ollama is not installed yet. Leave the directory writable so the service
-  # account created by a later install can write its model blobs.
-  chmod 0777 "$root/models/ollama"
 fi
 
 system_dropin() {
   cat <<'EOF'
 [Service]
 Environment=OLLAMA_MODELS=/data/models/ollama
+ExecStartPre=+/usr/bin/install -d -o ollama -g ollama -m 0755 /data/models/ollama
 EOF
 }
 
@@ -139,8 +141,5 @@ else
   state_dir="${XDG_STATE_HOME:-$HOME/.local/state}"
 fi
 marker="$state_dir/omarchy/ml/data-disk-ready"
-mkdir -p "${marker%/*}"
-printf '%s\n' "$root" >"$marker"
-if [[ $target_user != "$USER" ]]; then
-  chown "$target_user" "${marker%/*}" "$marker"
-fi
+run_as_target mkdir -p "${marker%/*}"
+printf '%s\n' "$root" | run_as_target tee "$marker" >/dev/null

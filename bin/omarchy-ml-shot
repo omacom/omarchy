@@ -467,7 +467,7 @@ elif command == "saved":
     if not saved:
       print("No saved searches.", file=sys.stderr)
       sys.exit(1)
-    handle = tty()
+    handle = tty() if sys.stdout.isatty() else None
     if handle:
       try:
         result = subprocess.run(["gum", "choose", *saved.keys()], stdin=handle, stdout=subprocess.PIPE, text=True)

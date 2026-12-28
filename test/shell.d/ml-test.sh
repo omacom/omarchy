@@ -7,6 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+unset SUDO_USER
 export HOME="$test_tmp/home"
 export XDG_CONFIG_HOME="$test_tmp/config"
 export XDG_STATE_HOME="$test_tmp/state"
