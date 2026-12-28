@@ -181,12 +181,19 @@ echo 81:1 >"$udev_v4l/video1/dev"
 printf '%s\n' 'E:ID_V4L_VERSION=2' 'E:ID_V4L_CAPABILITIES=:' >"$udev_data/c81:0"
 printf '%s\n' 'E:ID_V4L_CAPABILITIES=:capture:' >"$udev_data/c81:1"
 v4l2_log="$tmp_dir/v4l2-log"
+ln -s "../../../../bus/usb/drivers/uvcvideo" "$udev_v4l/video0/device/driver"
+printf '#!/bin/bash\necho "$1" >>"$XDG_RUNTIME_DIR/driver-lookups"\nexec /usr/bin/readlink "$@"\n' >"$stub_bin/readlink"
+chmod +x "$stub_bin/readlink"
 
 OMARCHY_TEST_V4L2_LOG="$v4l2_log" OMARCHY_V4L_CLASS_PATH="$udev_v4l" OMARCHY_UDEV_DATA_PATH="$udev_data" \
   "$ROOT/bin/omarchy-hw-webcam" ||
   fail "webcam hardware detection reads a capture node from udev"
 [[ ! -s $v4l2_log ]] ||
   fail "webcam hardware detection opens no video device when udev answers" "$(cat "$v4l2_log")"
+if grep -Fq "$udev_v4l/video0/device/driver" "$tmp_dir/driver-lookups" 2>/dev/null; then
+  fail "webcam hardware detection skips driver lookups for non-capture nodes"
+fi
+rm "$stub_bin/readlink"
 pass "webcam hardware detection reads udev's record without opening a device"
 
 # A node udev has no record for, sorted before a recorded capture node, must not
