@@ -158,8 +158,7 @@ ShellRoot {
   }
 
   function showShellConfig() {
-    var edits = Object.keys(themeLayout).length > 0 ? themeEdits[themeNameFile.text().trim()] : {}
-    shellConfig = ThemeLayout.over(ThemeLayout.lay(ownShellConfig, themeLayout), edits)
+    shellConfig = ThemeLayout.lay(ownShellConfig, themeLayout, themeEdits[themeNameFile.text().trim()])
   }
 
   function parsedObject(text) {
@@ -193,9 +192,10 @@ ShellRoot {
     var payload = JSON.parse(JSON.stringify(nextConfig))
     payload.version = 1
     if (Object.keys(themeLayout).length > 0) {
-      var parts = ThemeLayout.split(payload, ownShellConfig, themeLayout)
+      var name = themeNameFile.text().trim()
+      var parts = ThemeLayout.split(payload, ownShellConfig, themeLayout, themeEdits[name])
       payload = parts.own
-      themeEdits[themeNameFile.text().trim()] = parts.edits
+      themeEdits[name] = parts.edits
       themeEditsFile.setText(JSON.stringify(themeEdits) + "\n")
     }
     ownShellConfig = payload

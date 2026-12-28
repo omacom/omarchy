@@ -17,38 +17,44 @@ function widgets(config) {
   }, [])
 }
 
-function over(config, layer) {
+// Only the keys the theme sets now: the user may have changed more in its other mode.
+function over(config, theme, layer) {
   var shown = clone(config)
-  for (var section in layer) {
-    shown[section] = Object.assign({}, plain(shown[section]), clone(layer[section]))
-    for (var key in layer[section]) if (layer[section][key] === null) delete shown[section][key]
+  for (var section in theme) {
+    shown[section] = plain(shown[section])
+    for (var key in theme[section]) {
+      if (!layer[section] || !(key in layer[section])) continue
+      if (layer[section][key] === null) delete shown[section][key]
+      else shown[section][key] = clone(layer[section][key])
+    }
   }
   return shown
 }
 
 // The config to show. A widget the theme lists keeps the settings the user gave
 // it, such as Elsewhen's cities, unless it runs a command or file of theirs.
-function lay(own, theme) {
+function lay(own, theme, edits) {
   theme = clone(theme)
   widgets(theme).forEach(function(widget) {
     var mine = widgets(own).filter(function(item) { return item && item.id === widget.id })[0]
     if (mine && !mine.type && !mine.exec && !mine.source) Object.assign(widget, Object.assign({}, mine, widget))
   })
-  return over(own, theme)
+  return over(over(own, theme, theme), theme, plain(edits))
 }
 
 // The two parts of a changed config. The keys the theme sets are changed for
-// that theme alone, and the rest is the user's own.
-function split(next, own, theme) {
+// that theme alone, and the rest is the user's own. `edits` are those so far.
+function split(next, own, theme, edits) {
   var given = lay(own, theme)
   var mine = clone(next)
-  var edits = {}
+  edits = clone(plain(edits))
   for (var section in theme) {
+    edits[section] = plain(edits[section])
     mine[section] = plain(mine[section])
     for (var key in theme[section]) {
       var value = plain(next[section])[key]
-      if (JSON.stringify(value) !== JSON.stringify(given[section][key]))
-        edits[section] = Object.assign({}, edits[section], { [key]: value === undefined ? null : value })
+      if (JSON.stringify(value) === JSON.stringify(given[section][key])) delete edits[section][key]
+      else edits[section][key] = value === undefined ? null : value
       mine[section][key] = plain(own[section])[key]
     }
     if (!own[section] && Object.keys(mine[section]).every(function(key) { return mine[section][key] === undefined })) delete mine[section]
@@ -56,4 +62,4 @@ function split(next, own, theme) {
   return { own: clone(mine), edits: clone(edits) }
 }
 
-if (typeof module !== "undefined") module.exports = { lay: lay, over: over, split: split }
+if (typeof module !== "undefined") module.exports = { lay: lay, split: split }

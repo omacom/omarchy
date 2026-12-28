@@ -6,7 +6,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
 const strict = require('assert/strict')
-const { lay, over, split } = requireFromRoot('shell/services/ThemeLayout.js')
+const { lay, split } = requireFromRoot('shell/services/ThemeLayout.js')
 const copy = value => JSON.parse(JSON.stringify(value))
 
 const own = {
@@ -38,13 +38,19 @@ strict.deepEqual(shown, {
   desktop: { side: 'left' },
 })
 strict.deepEqual(lay(own, {}), own)
-strict.deepEqual(split(shown, own, theme), { own, edits: {} })
+strict.deepEqual(split(shown, own, theme), { own, edits: { bar: {}, dock: {}, desktop: {} } })
 
 const pinned = copy(shown)
 pinned.dock.pinned.push('b'); pinned.dock.visibility = 'always'; pinned.idle.lock = 9
 strict.deepEqual(split(pinned, own, theme), {
-  own: { ...own, idle: { lock: 9 }, dock: { ...own.dock, pinned: ['a', 'b'] } }, edits: { dock: { visibility: 'always' } },
+  own: { ...own, idle: { lock: 9 }, dock: { ...own.dock, pinned: ['a', 'b'] } }, edits: { bar: {}, dock: { visibility: 'always' }, desktop: {} },
 })
+
+// A theme's other mode can leave out what the user changed in this one.
+const edits = { bar: { position: 'left' } }
+const light = { dock: { visibility: 'off' } }
+strict.deepEqual(lay(own, light, edits).bar, own.bar)
+strict.deepEqual(split(lay(own, light, edits), own, light, edits), { own, edits: { ...edits, dock: {} } })
 
 // Any run of edits shows as made, and leaves what the theme covers alone.
 let seed = 7
@@ -52,7 +58,7 @@ const pick = n => (seed = (seed * 48271) % 2147483647) % n
 for (let run = 0; run < 2000; run++) {
   let parts = { own, edits: {} }
   for (let step = 0; step < 5; step++) {
-    const next = over(lay(parts.own, theme), parts.edits)
+    const next = lay(parts.own, theme, parts.edits)
     const sections = Object.values(next.bar.layout)
     const section = sections[pick(sections.length)]
     const at = pick(section.length + 1)
@@ -68,8 +74,8 @@ for (let run = 0; run < 2000; run++) {
       () => { next.dock.pinned = [String(pick(9))]; next.dock.visibility = 'always' },
       () => { next.desktop = { side: 'right' } },
     ][pick(10)]()
-    parts = split(next, parts.own, theme)
-    strict.deepEqual(over(lay(parts.own, theme), parts.edits), next, `run ${run}, step ${step}`)
+    parts = split(next, parts.own, theme, parts.edits)
+    strict.deepEqual(lay(parts.own, theme, parts.edits), next, `run ${run}, step ${step}`)
   }
   strict.deepEqual({ ...parts.own, dock: { ...parts.own.dock, pinned: ['a'] } }, own)
 }
