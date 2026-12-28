@@ -124,6 +124,8 @@ if [[ $(LC_ALL=tr_TR.UTF-8 locale charmap 2>/dev/null) == "UTF-8" ]]; then
     fail "the selected screensaver stays available in Turkish"
   LC_ALL=tr_TR.UTF-8 run omarchy-screensaver-remove mine >/dev/null ||
     fail "a screensaver with i in its name can be removed in Turkish"
+else
+  skip "no Turkish locale installed"
 fi
 
 run omarchy-screensaver-remove night-drive >/dev/null || fail "omarchy-screensaver-remove removes an installed screensaver"
