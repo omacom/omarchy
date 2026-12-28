@@ -178,11 +178,13 @@ for backend in voxtype superwhisper hex dictate; do
 done
 pass "built-in adapters implement start stop and toggle"
 
+omarchy-clipboard-paste-text() { printf '<%s>' "$@" > "$DICTATION_LOG"; }
+export -f omarchy-clipboard-paste-text
 for text in "It's \$5." " It's \$5."; do
-  : > "$DICTATION_LOG"
   DICTATED="$text" omarchy-dictation-dictate start
-  [[ $(tail -1 "$DICTATION_LOG") == "omarchy-clipboard-paste-text --universal It's \$5. " ]] || fail "Omarchy Dictation ends with one space" "$(cat "$DICTATION_LOG")"
+  [[ $(cat "$DICTATION_LOG") == "<--universal><It's \$5. >" ]] || fail "Omarchy Dictation ends with one space" "$(cat "$DICTATION_LOG")"
 done
+unset -f omarchy-clipboard-paste-text
 pass "Omarchy Dictation ends with a space, so the next one doesn't run into it"
 
 : > "$DICTATION_LOG"
