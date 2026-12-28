@@ -309,3 +309,13 @@ HOME="$bnet_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" \
 [[ ! -e $tmp/notify ]] || fail "Battle.net sends no Integrated-mode hint in Hybrid mode" "$(cat "$tmp/notify")"
 [[ -s $tmp/umu ]] || fail "Battle.net launches in Hybrid mode"
 pass "Battle.net launch sends a transient Switch to dGPU hint only in Integrated mode"
+
+# Standalone Battle.net still launches through umu-run after removing Lutris.
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" >"%s"\n' "$tmp/dropped" >"$hint_bin/omarchy-pkg-drop"
+chmod +x "$hint_bin/omarchy-pkg-drop"
+mkdir -p "$bnet_home/.local/share/umu" "$bnet_home/.cache/umu"
+HOME="$bnet_home" PATH="$hint_bin:$PATH" "$ROOT/bin/omarchy-remove-gaming-lutris"
+grep -Fxq lutris "$tmp/dropped" && ! grep -Fxq umu-launcher "$tmp/dropped" &&
+  [[ -d $bnet_home/.local/share/umu && -d $bnet_home/.cache/umu ]] ||
+  fail "removing Lutris keeps the runtime Battle.net needs" "$(cat "$tmp/dropped")"
+pass "removing Lutris keeps the runtime Battle.net needs"
