@@ -170,39 +170,35 @@ install_all() {
     return 130
   }
 
-  # Superwhisper may select offline_lite on machines with less than 12 GB.
-  # Read the selected mode's current requirements after every download, including
-  # the last one. An idle downloader alone doesn't mean the model was installed.
+  # Superwhisper may choose offline_lite on smaller machines. The mode lists
+  # required downloads, but the selected models can still be preparing.
   wait_for_superwhisper() {
     local state result deadline=$((SECONDS + 1800))
     while (( ! interrupted )); do
       state=$(timeout --kill-after=1s 3s superwhisper models show </dev/null) || return $?
       result=$(jq -ers --arg requested "$dictation_mode" --arg mode "$mode" '
-        def model_id: type == "string" and test("\\A[a-zA-Z0-9][a-zA-Z0-9._-]*\\z");
         select(length == 1) | .[0]
         | .processing as $selected
         | select($selected == $requested or ($requested == "offline" and $selected == "offline_lite"))
         | select($mode == "" or $mode == $selected)
         | if $selected == "cloud" then "cloud ready"
           else
-            select(has("active") and (.active == null or (.active | model_id)))
-            | select((has("queued") | not) or (.queued | type == "array" and all(.[]; model_id)))
+            select(has("active") and (.active == null or (.active | type == "string")))
+            | select((has("queued") | not) or (.queued | type == "array"))
             | select(.processingModes | type == "array")
             | [.processingModes[] | select(.value == $selected)] as $modes
             | select(($modes | length) == 1)
             | $modes[0].missing as $missing
-            | select($missing | type == "array" and all(.[]; model_id))
-            | if ($mode != "" or ($missing | length) > 0) and (.active != null or (.queued | length) > 0)
-              then "\($selected) busy"
-              elif ($missing | length) > 0 then "\($selected) download \($missing[0])"
-              else
-                select((has("selectionModels") | not) or
-                  (.selectionModels | type == "array" and length > 0 and all(.[]; .ready == true)))
-                | "\($selected) ready"
+            | select($missing | type == "array" and all(.[]; type == "string" and length > 0))
+            | select((has("selectionModels") | not) or
+                (.selectionModels | type == "array" and length > 0 and all(.[]; .ready | type == "boolean")))
+            | if .active != null or (.queued | length) > 0 then "\($selected) busy"
+              elif ($missing | length) > 0 or any(.selectionModels[]?; .ready != true) then "\($selected) download"
+              else "\($selected) ready"
               end
           end
       ' <<<"$state") || return 1
-      read -r mode action model <<<"$result"
+      read -r mode action <<<"$result"
       (( ! interrupted )) || return 130
       [[ $action == "busy" ]] || return 0
       if (( SECONDS >= deadline )); then
@@ -215,23 +211,21 @@ install_all() {
   }
 
   configure_superwhisper_mode() {
-    local mode="" action model
-    local -A requested=()
-
+    local mode="" action
     run_step "dictation mode" superwhisper models select "$dictation_mode" </dev/null >/dev/null || return $?
-    while run_step "Superwhisper models" wait_for_superwhisper; do
-      [[ $action == "download" ]] || return 0
-      if [[ -n ${requested[$model]} ]]; then
-        echo "Superwhisper model is still missing after download: $model" >&2
-        failed+=("Superwhisper model $model")
-        return 1
-      fi
-      wait_for_connection || return $?
-      echo "Downloading Superwhisper model: $model"
-      requested[$model]=1
-      run_step "Superwhisper model $model" superwhisper models download "$model" </dev/null >/dev/null || break
-    done
-    echo "Finish dictation setup any time in Superwhisper settings."
+    run_step "Superwhisper models" wait_for_superwhisper || return $?
+    [[ $action == "download" ]] || return 0
+
+    # Queue the whole selection once, as Superwhisper's own panel does.
+    wait_for_connection || return $?
+    echo "Downloading Superwhisper models..."
+    run_step "Superwhisper models" superwhisper models prepare </dev/null >/dev/null || return $?
+    run_step "Superwhisper models" wait_for_superwhisper || return $?
+    if [[ $action != "ready" ]]; then
+      echo "Superwhisper models are still missing. Finish setup in Superwhisper settings." >&2
+      failed+=("Superwhisper models")
+      return 1
+    fi
   }
 
   if [[ -n $dictation ]]; then

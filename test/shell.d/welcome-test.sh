@@ -89,6 +89,12 @@ for (const mode of ['cloud', 'offline']) {
 const chooseSw = { dictation: 'setup.default.dictation.superwhisper' }
 assertDeepEqual(Welcome.tourPlan(stepsFor(nothing), chooseSw).argv, swArgs('cloud'), 'new Superwhisper selection still defaults to Cloud')
 
+const preparing = Welcome.parseSuperwhisperMode(JSON.stringify({
+  processing: 'offline', processingModes: [{ value: 'offline', missing: [] }], selectionModels: [{ id: 'transcription', ready: false }]
+}))
+assertDeepEqual(Welcome.tourPlan(stepsFor(current, twoThemes, shipped, preparing), {}, { dictation: 'offline' }).argv,
+  swArgs('offline'), 'a selected model can need repair even with an empty download list')
+
 const swCloudToLocal = Welcome.tourPlan(tour, {}, { dictation: 'offline' })
 assertDeepEqual(swCloudToLocal.argv, swArgs('offline'),
   'switching current Superwhisper from Cloud to On-device stages --dictation-mode offline')
@@ -246,7 +252,7 @@ if [[ $OMARCHY_TEST_OFFLINE ]]; then
 fi
 SH
 
-# Each show consumes one snapshot. Download drains stdin so it can't double as a model list.
+# Each show consumes one snapshot of the asynchronous model queue.
 cat >"$stubs/superwhisper" <<'SH'
 #!/bin/bash
 echo "superwhisper $*" >>"$OMARCHY_TEST_CALLS"
@@ -259,8 +265,7 @@ if [[ $1 == "models" && $2 == "show" ]]; then
     fail) exit 1 ;;
     *) echo "$state" ;;
   esac
-elif [[ $1 == "models" && $2 == "download" ]]; then
-  cat >/dev/null
+elif [[ $1 == "models" && $2 == "prepare" ]]; then
   exit "${OMARCHY_TEST_SW_DOWNLOAD_STATUS:-0}"
 fi
 SH
@@ -310,17 +315,20 @@ ready=$(lite_state '')
 unready=$(jq -c '.selectionModels = [{"id":"vocabulary","ready":false}]' <<<"$ready")
 offline=(omarchy-welcome-apply --install --dictation superwhisper --dictation-mode offline)
 
-printf '%s\n' "$both" "$last" "$busy" "$ready" >"$calls.states"
+printf '%s\n' "$both" "$busy" "$ready" >"$calls.states"
 OMARCHY_TEST_DICTATION=superwhisper run_env omarchy-welcome-apply --dictation superwhisper --dictation-mode offline ||
   fail "superwhisper mode switch succeeds" "$(<"$work/output")"
 if grep -Fq 'omarchy-install-dictation-superwhisper' "$calls"; then
   fail "already-default superwhisper mode switch skips installer" "$(<"$calls")"
 fi
 grep -Fxq 'superwhisper models select offline' "$calls" || fail "superwhisper mode is selected" "$(<"$calls")"
-grep -Fxq 'superwhisper models download transcription' "$calls" || fail "first missing offline model downloads" "$(<"$calls")"
-grep -Fxq 'superwhisper models download vocabulary' "$calls" || fail "second missing offline model downloads even when download drains stdin" "$(<"$calls")"
+grep -Fxq 'superwhisper models prepare' "$calls" || fail "queues missing models for the selected mode" "$(<"$calls")"
 [[ ! -s $calls.states ]] || fail "waits for the final asynchronous download" "$(<"$calls")"
 grep -Fxq 'omarchy-show-done 0' "$calls" || fail "completed downloads are reported as successful" "$(<"$calls")"
+
+printf '%s\n' "$unready" "$ready" >"$calls.states"
+OMARCHY_TEST_DICTATION=superwhisper run_env "${offline[@]}" || fail "repair succeeds" "$(<"$work/output")"
+grep -Fxq 'superwhisper models prepare' "$calls" || fail "repairs unready selected models" "$(<"$calls")"
 
 for state in 'fail' 'invalid' '{"processing":"cloud"}' '{"processing":"offline","active":null,"processingModes":[{"value":"offline"}]}'; do
   echo "$state" >"$calls.states"
@@ -362,7 +370,7 @@ OMARCHY_TEST_OFFLINE=1 OMARCHY_TEST_DICTATION=superwhisper run_env "${offline[@]
   fail "Ctrl+C skips network installs" "$(<"$work/output")"
 grep -Fq 'Ctrl+C' "$work/output" || fail "network wait explains how to skip" "$(<"$work/output")"
 grep -Fxq 'superwhisper models select offline' "$calls" || fail "local selection precedes network wait" "$(<"$calls")"
-if grep -Eq 'models download|omarchy-install-service-tailscale' "$calls"; then
+if grep -Eq 'models prepare|omarchy-install-service-tailscale' "$calls"; then
   fail "skipping the connection wait skips remaining installs" "$(<"$calls")"
 fi
 pass "only network work waits for a connection and Ctrl+C skips it"

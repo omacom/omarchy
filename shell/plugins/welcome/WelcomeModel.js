@@ -259,9 +259,12 @@ function parseSuperwhisperMode(raw) {
   var mode = data && typeof data.processing === "string" ? data.processing : ""
   if (mode === "cloud") return "cloud"
   if ((mode !== "offline" && mode !== "offline_lite") || !Array.isArray(data.processingModes)) return ""
-  var active = data.processingModes.find(function(row) { return row && row.value === mode })
-  if (!active || !Array.isArray(active.missing)) return ""
-  return active.missing.length ? "offline-missing" : "offline"
+  var active = data.processingModes.filter(function(row) { return row && row.value === mode })
+  if (active.length !== 1 || !Array.isArray(active[0].missing)) return ""
+  var models = data.selectionModels
+  if (models !== undefined && (!Array.isArray(models) || !models.length)) return ""
+  return active[0].missing.length || (models && models.some(function(m) { return !m || m.ready !== true }))
+    ? "offline-missing" : "offline"
 }
 
 // ------------------------------------------------------------- tour steps
