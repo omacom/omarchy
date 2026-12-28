@@ -566,7 +566,7 @@ Panel {
     if (!model.runtime_name) return ""
     var name = [model.runtime_name, String(model.container || "") || ({ docker: "Docker", podman: "Podman" })[model.source] || ""].filter(function(part) { return part !== "" }).join(" · ")
     var twin = Object.keys(models || {}).some(function(id) { return models[id] !== model && models[id].name === model.name && serverName(models[id]) === name })
-    return twin ? name + " · " + serverAddress(model) : name
+    return twin ? serverAddress(model) + " · " + name : name
   }
 
   function serverAddress(model) {

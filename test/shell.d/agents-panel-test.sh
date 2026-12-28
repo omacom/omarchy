@@ -245,8 +245,8 @@ assertDeepEqual(builtWithBest.map(line => [line.localModel.target, line.localMod
 
 const twin = (recipe, port, more) => ({ recipe, name: 'Qwen', kind: 'text', external: true, runtime_name: 'vLLM', server: 'http://127.0.0.1:' + port, ...more })
 assertDeepEqual(build({ a: twin('a', 8000), b: twin('b', 8001), c: twin('c', 8002, { container: 'box' }), d: twin('d', 8003, { name: 'Other' }) }, [], {}, []).map(line => line.localModel.server),
-  ['vLLM · 127.0.0.1:8000', 'vLLM · 127.0.0.1:8001', 'vLLM · box', 'vLLM'],
-  'a model served twice by one runtime is told apart by its address, and any other goes without')
+  ['127.0.0.1:8000 · vLLM', '127.0.0.1:8001 · vLLM', 'vLLM · box', 'vLLM'],
+  'the address precedes the runtime only for identical models so the picker keeps their ports visible')
 
 const caption = new Function('Commons', fn('ownModelFacts') + fn('modelCaption') + '\nreturn modelCaption')(
   { I18n: { t: key => ({ toString: () => key.split('.')[1], arg: value => key.split('.')[1] + ' ' + value }), formatNumber: String } })
