@@ -131,6 +131,10 @@ grep -qx -- "--available" <<<"$boot_flags" && ! grep -qx -- "--prefer" <<<"$boot
   fail "flag completion only offers flags valid at the current subcommand" "$boot_flags"
 grep -qx -- "--prefer" <<<"$(complete_words omarchy boot switch install -)" ||
   fail "subcommand flags complete after typing the subcommand"
+grep -qx -- "--with-webcam" <<<"$(complete_words omarchy capture screenrecording --resolution=1280x720 --with)" ||
+  fail "flag completion resumes after an inline value"
+grep -qx -- "--with-webcam" <<<"$(complete_words omarchy capture screenrecording --webcam-size = small --with)" ||
+  fail "flag completion handles Bash splitting an inline value at the equals sign"
 pass "optional leading flags preserve positional and scoped flag completion"
 
 source "$ROOT/default/bash/completions"

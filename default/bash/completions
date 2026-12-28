@@ -51,7 +51,7 @@ _omarchy_complete_from_usage() {
         f = words[1]
         sub(/=.*$/, "", f)
         if (f !~ /^-[[:alnum:]-]+$/ && f != "--") { shared = 0; continue }
-        flags[f] = 1
+        flags[f] = (words[1] ~ /=/ ? "inline" : "plain")
         if (!(f in flag_pos) || after_pos < flag_pos[f]) flag_pos[f] = after_pos
         if (nw > 1 && words[1] !~ /=/) {
           takes_val[f] = 1
@@ -144,7 +144,16 @@ _omarchy_complete_from_usage() {
             t++
             continue
           }
-          if (!end_opts && (w in flags)) continue
+          # Bash splits --flag=value at "=" by default. The launcher passes one word.
+          if (!end_opts && w ~ /^-/) {
+            f = w
+            sub(/=.*/, "", f)
+            if ((f in flags) && flags[f] == "inline") {
+              if (w == f && typed[t + 1] == "=") t += 2
+              continue
+            }
+            if (w in flags) continue
+          }
           if (p > npos || !matches_token(pos[p], w)) { p = -1; break }
           p++
         }
