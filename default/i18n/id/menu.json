@@ -1687,5 +1687,45 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Ikon Desktop"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Kiri"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Kanan"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Sembunyikan"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Suara"
+  },
+  "appearance.sounds.startup": {
+    "label": "Pembuka",
+    "title": "Suara Pembuka"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Nyala"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Mati"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }

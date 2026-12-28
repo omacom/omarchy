@@ -309,14 +309,13 @@ Item {
             Loader {
               id: startupCoverLogo
               active: !root.startupSetupPicture
-              anchors.centerIn: parent
+              anchors.fill: parent
               opacity: startupCoverRoot.logoOpacity
-              layer.enabled: true
-              width: Math.min(810, Math.max(0, parent.width / startupCoverPanel.splashUnit - 80)) * startupCoverPanel.splashUnit
-              height: width * 19 / 81
-              source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Logo.qml")
+              source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Mark.qml")
               onLoaded: {
                 item.color = Qt.binding(() => Commons.Color.splashAccent)
+                item.unit = Qt.binding(() => startupCoverPanel.splashUnit)
+                item.dot = Qt.binding(() => 1 / Hyprland.monitorFor(startupCoverPanel.modelData).scale)
               }
             }
           }

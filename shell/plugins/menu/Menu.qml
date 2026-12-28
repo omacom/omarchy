@@ -3,6 +3,7 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
+import QtQuick.Effects
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -1522,13 +1523,16 @@ Item {
 
     BorderSurface {
       id: card
+      shadowSection: "menu"
       width: root.cardWidth
       height: Math.min(root.cardHeight, panel.height - Style.gapsOut - panel.effectiveCardTop)
       radius: root.cornerRadius
       anchors.horizontalCenter: parent.horizontalCenter
       y: panel.effectiveCardTop
       color: root.background
+      fillGradient: Commons.Color.menu.backgroundGradient
       borderSpec: root.borderSpec
+      texture: Border.texture("menu")
       padding: root.contentMargin
 
       MouseArea {
@@ -1628,7 +1632,7 @@ Item {
         anchors.leftMargin: card.contentLeftInset
         spacing: root.contentSpacing
 
-        Rectangle {
+        CornerRectangle {
           width: parent.width
           height: root.headerHeight
           radius: root.cornerRadius
@@ -1686,6 +1690,13 @@ Item {
           ListView {
             id: resultList
             anchors.fill: parent
+            layer.enabled: scrollMask.active
+            layer.effect: MultiEffect {
+              maskEnabled: true
+              maskSource: scrollMask
+              maskThresholdMin: 0.5
+              maskSpreadAtMin: 1.0
+            }
             model: displayModel
             clip: true
             spacing: root.rowSpacing
@@ -1748,9 +1759,10 @@ Item {
                 ? root.heldVariantFor(row.itemId) : null
               radius: root.cornerRadius
               color: row.hasCursor ? root.selectedBackground : "transparent"
+              fillGradient: row.hasCursor ? Commons.Color.menu.selectedBackgroundGradient : null
               borderSpec: row.hasCursor ? root.selectedBorderSpec : Border.none()
 
-              Rectangle {
+              CornerRectangle {
                 visible: false
                 width: Style.space(4)
                 height: parent.height - Style.space(18)
@@ -1920,12 +1932,30 @@ Item {
           // tracks the distance still hidden past each edge rather than
           // animating on a clock, so a programmatic jump — wrapping from the
           // last row back to the first — lands with the fade already applied.
+          // No one color blends into a gradient card, so there the rows
+          // themselves fade out instead of being covered.
           Rectangle {
+            id: scrollMask
+            readonly property bool active: (!!Commons.Color.menu.backgroundGradient || !!Border.texture("menu")) && resultList.contentHeight > resultList.height
+            readonly property real fade: height > 0 ? topFade.height / height : 0
+            anchors.fill: parent
+            visible: false
+            layer.enabled: active
+            gradient: Gradient {
+              GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 1 - topFade.opacity) }
+              GradientStop { position: scrollMask.fade; color: "white" }
+              GradientStop { position: 1 - scrollMask.fade; color: "white" }
+              GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 1 - bottomFade.opacity) }
+            }
+          }
+
+          Rectangle {
+            id: topFade
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
             height: Math.min(Style.space(28), parent.height / 2)
-            visible: opacity > 0
+            visible: opacity > 0 && !scrollMask.active
             opacity: resultList.contentHeight > resultList.height
               ? Math.max(0, Math.min(1, (resultList.contentY - resultList.originY) / height))
               : 0
@@ -1936,11 +1966,12 @@ Item {
           }
 
           Rectangle {
+            id: bottomFade
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             height: Math.min(Style.space(28), parent.height / 2)
-            visible: opacity > 0
+            visible: opacity > 0 && !scrollMask.active
             opacity: resultList.contentHeight > resultList.height
               ? Math.max(0, Math.min(1, (resultList.originY + resultList.contentHeight - resultList.height - resultList.contentY) / height))
               : 0
