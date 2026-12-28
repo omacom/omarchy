@@ -1400,6 +1400,8 @@ func TestSetIconsAtomicPublishAndLinks(t *testing.T) {
 	// An icon theme in the theme's icons folder leaves the set in place.
 	os.WriteFile(currentSetFile, []byte("demo\n"), 0o644)
 	os.MkdirAll(filepath.Join(themeDir, "icons/Yaru/48x48"), 0o755)
+	os.Mkdir(filepath.Join(themeDir, "icons/archive.svg"), 0o755)
+	os.WriteFile(filepath.Join(themeDir, "icons/app.svg.bak"), nil, 0o644)
 	if err := cmdSetIcons(nil, cmdIO{stdout: io.Discard, stderr: io.Discard}); err != nil {
 		t.Fatalf("cmdSetIcons(icon theme in the theme): %v", err)
 	}

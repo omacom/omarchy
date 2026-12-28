@@ -130,7 +130,7 @@ printf '<svg>{{ icon_main }}</svg>\n' >"$sets/papercraft/plain.svg.tpl"
 printf 'drawn\n' >"$sets/papercraft/gliff.svg"
 ln -s "$test_tmp/gone/omacalc.svg" "$apps/omacalc.svg"
 mkdir -p "$test_tmp/stubs"
-printf '#!/bin/bash\nexit 0\n' >"$test_tmp/stubs/omarchy-notification-send"
+printf '#!/bin/bash\ntouch "$HOME/notified"\n' >"$test_tmp/stubs/omarchy-notification-send"
 chmod +x "$test_tmp/stubs/omarchy-notification-send"
 icons() { HOME="$home" XDG_DATA_HOME="$home/.local/share" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stubs:$PATH" "$ROOT/bin/omarchy-$1" "${@:2}"; }
 set_icons() { icons theme-set-icons; }
@@ -179,13 +179,18 @@ pass "a cloned icon set contributes only its own icon files"
 
 # A theme's own icons stand in for the whole set, which stays picked.
 mkdir "$state/theme/icons"
+touch "$state/theme/icons/folio.svg.bak"
+icons icons-set Mine
+[[ ! -e $home/notified ]] || fail "a backup alone must not announce theme icons"
 printf '<svg>{{ icon_main }}</svg>\n' >"$state/theme/icons/folio.svg.tpl"
 mkdir "$state/icons/folio.svg"
 if icons icons-set Mine 2>/dev/null; then
   fail "picking a set reports a failed icon draw"
 fi
+[[ ! -e $home/notified ]] || fail "a failed draw must not announce theme icons"
 rmdir "$state/icons/folio.svg"
-set_icons
+icons icons-set Mine
+[[ -e $home/notified ]] || fail "picking a set explains why the theme's icons still show"
 [[ $(ls "$state/icons") == "folio.svg" && $(<"$apps/folio.svg") == "<svg>#"* && $(icons icons-current --id) == "mine" ]] || fail "a theme shows its own icons and no others"
 rm -r "$state/theme/icons"
 set_icons
