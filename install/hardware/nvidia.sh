@@ -89,16 +89,20 @@ EOF
   # half-finished image. A standalone retry still rebuilds when the drop-ins
   # are already in place but the previous rebuild never landed.
   pending=/var/lib/omarchy/nvidia-boot-rebuild-pending
-  if (( boot_config_changed )); then
-    mkdir -p /var/lib/omarchy
-    : >"$pending"
-  fi
   if [[ -n ${OMARCHY_IMAGE_BOOT_REBUILD:-} ]]; then
-    if [[ -f $pending ]]; then
+    # The provisioner rebuilds once at the end and clears only its own request.
+    if (( boot_config_changed )) || [[ -f $pending ]]; then
       : >"$OMARCHY_IMAGE_BOOT_REBUILD"
+      rm -f "$pending"
     fi
-  elif [[ -z ${OMARCHY_PKG_QUEUE_FILE:-} && -f $pending ]]; then
-    omarchy-boot-rebuild
-    rm -f "$pending"
+  elif [[ -z ${OMARCHY_PKG_QUEUE_FILE:-} ]]; then
+    if (( boot_config_changed )); then
+      mkdir -p /var/lib/omarchy
+      : >"$pending"
+    fi
+    if [[ -f $pending ]]; then
+      omarchy-boot-rebuild || exit 1
+      rm -f "$pending"
+    fi
   fi
 fi

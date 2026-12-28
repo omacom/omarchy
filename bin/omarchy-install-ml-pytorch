@@ -51,10 +51,10 @@ else
   venv="${OMARCHY_ML_PYTORCH:-$HOME/.local/share/omarchy/ml/pytorch}"
   rm -f "$venv/WHEEL_INDEX"
   if [[ -x $venv/bin/python ]]; then
-    uv pip install --python "$venv/bin/python" torch --index-url "$index"
+    uv pip install --python "$venv/bin/python" --reinstall torch --index-url "$index"
   else
     uv venv --python 3.12 "$venv"
-    uv pip install --python "$venv/bin/python" torch --index-url "$index"
+    uv pip install --python "$venv/bin/python" --reinstall torch --index-url "$index"
   fi
 
   want=cpu

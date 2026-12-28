@@ -53,9 +53,11 @@ def load_menu(path):
   text = re.sub(r",(\s*[}\]])", r"\1", "".join(lines))
   try:
     loaded = json.loads(text)
-  except json.JSONDecodeError:
-    return {}
-  return loaded if isinstance(loaded, dict) else {}
+  except json.JSONDecodeError as error:
+    raise SystemExit(f"Could not read {path}: {error}") from error
+  if not isinstance(loaded, dict):
+    raise SystemExit(f"Could not read {path}: expected an object")
+  return loaded
 
 def shell_ok(script):
   if not script:
@@ -164,17 +166,22 @@ def best_action(query):
     return None
   wanted = tokens(query)
   # Removal actions only run when explicitly asked for, and a removal request
-  # must never fall back to an install or setup action.
+  # must never fall back to an install or setup action. The verb itself is not
+  # enough to pick a theme, cursor, or plugin removal over the package picker.
   removal = wants_removal(query)
+  match_words = [word for word in wanted if word not in {"remove", "uninstall", "delete"}] if removal else wanted
   ranked = []
+  package_removal = None
   for key, label, action, when, disabled in menu_actions():
     is_removal = key.startswith("remove.") or key.endswith(".remove") or "remove" in tokens(label)
+    if key == "remove.package":
+      package_removal = (action, when, disabled)
     if removal and not is_removal:
       continue
     if not removal and is_removal:
       continue
     hay = tokens(label + " " + key.replace(".", " "))
-    score = sum(1 for word in wanted if word in hay)
+    score = sum(1 for word in match_words if word in hay)
     if score > 0:
       # On a tie, the shorter label wins ("Restore workspace" beats
       # "Remember workspace for restore"), then menu order breaks ties.
@@ -186,6 +193,10 @@ def best_action(query):
     if disabled and shell_ok(disabled):
       continue
     return action
+  if removal and package_removal:
+    action, when, disabled = package_removal
+    if (not when or shell_ok(when)) and not (disabled and shell_ok(disabled)):
+      return action
   return None
 
 args = sys.argv[1:]
