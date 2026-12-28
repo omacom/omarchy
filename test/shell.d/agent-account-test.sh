@@ -575,6 +575,23 @@ OMARCHY_TEST_DEFAULT_AGENT=claude omarchy-agent-account-threshold 90 >/dev/null
 if omarchy-agent-account-threshold claude soon >/dev/null 2>&1; then
   fail "threshold refuses anything but a percentage"
 fi
+check_threshold_help() {
+  local default_agent=$1
+  shift
+  OMARCHY_TEST_DEFAULT_AGENT=$default_agent omarchy-agent-account-threshold "$@" >"$test_tmp/threshold.out" 2>"$test_tmp/threshold.err" ||
+    fail "threshold $* exits 0 (default=${default_agent:-none})" "exit $? stderr=$(cat "$test_tmp/threshold.err")"
+  [[ $(<"$test_tmp/threshold.out") == "Usage: omarchy-agent-account-threshold [claude|codex|grok|agy] [percent]" && ! -s $test_tmp/threshold.err ]] ||
+    fail "threshold $* prints usage to stdout (default=${default_agent:-none})" "out=$(cat "$test_tmp/threshold.out") err=$(cat "$test_tmp/threshold.err")"
+}
+check_threshold_help "" --help
+check_threshold_help "" -h
+check_threshold_help claude --help
+check_threshold_help claude claude --help
+check_threshold_help claude claude 80 --help
+[[ $(jq -r .threshold "$accounts/claude.json") == 90 ]] || fail "threshold help leaves the configured threshold unchanged"
+if omarchy-agent-account-threshold claude -- --help >/dev/null 2>&1; then
+  fail "threshold stops looking for help at --"
+fi
 pass "threshold sets when an account is announced"
 
 omarchy-agent-account-use claude main >/dev/null

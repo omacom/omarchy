@@ -746,7 +746,7 @@ BarWidget {
           width: menuHeader.width
           implicitHeight: Style.space(30)
 
-          Rectangle {
+          CornerRectangle {
             anchors.fill: parent
             radius: Math.max(2, Style.cornerRadius)
             color: backMouse.containsMouse ? Style.hoverFillFor(root.foreground, root.foreground) : "transparent"
@@ -868,7 +868,7 @@ BarWidget {
                 opacity: 0.45
               }
 
-              Rectangle {
+              CornerRectangle {
                 visible: !menuRow.modelData.isSeparator
                 anchors.fill: parent
                 radius: Math.max(2, Style.cornerRadius)
@@ -964,6 +964,7 @@ BarWidget {
   component TrayIcon: Item {
     id: trayIconRoot
     required property var icon
+    property color color: root.foreground
     readonly property bool symbolic: root.iconIsSymbolic(icon)
 
     Image {
@@ -984,7 +985,7 @@ BarWidget {
     // keeps the source's lightness, so a dark fill stayed dark on a dark bar.
     Rectangle {
       anchors.fill: trayIconImage
-      color: root.foreground
+      color: trayIconRoot.color
       visible: trayIconRoot.symbolic
       layer.enabled: trayIconRoot.symbolic
       layer.effect: MultiEffect {
@@ -1024,6 +1025,7 @@ BarWidget {
     }
 
     TrayIcon {
+      color: root.bar ? root.bar.barForeground : root.foreground
       x: Math.round((parent.width - width) / 2)
       y: Math.round((parent.height - height) / 2)
       width: Style.bar.iconSize
