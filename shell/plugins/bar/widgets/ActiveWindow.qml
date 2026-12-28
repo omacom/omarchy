@@ -9,22 +9,25 @@ BarWidget {
   id: root
   moduleName: "omarchy.active-window"
 
-  property string fixedEdge: "center"
   property bool menuOpen: false
   readonly property bool marksOwnPanel: true
 
   readonly property var appLibrary: bar && bar.shell ? bar.shell.appLibrary : null
   readonly property var toplevel: ToplevelManager.activeToplevel
-  readonly property string title: toplevel ? (toplevel.title || toplevel.appId || "") : ""
   readonly property int maxLabelWidth: Number(setting("maxWidth", 280))
   // Holds this much room whatever the title, so what stands beside it keeps still.
   readonly property int minLabelWidth: Number(setting("minWidth", 0))
   // Shown while no window is focused so a reserved slot doesn't sit empty.
   readonly property string emptyLabel: String(setting("label", "")) || (minLabelWidth > 0 ? Commons.I18n.t("menuBar.desktop") : "")
-  readonly property string displayTitle: title || emptyLabel
+  readonly property string title: titleFor(toplevel)
   readonly property bool showDivider: minLabelWidth > 0 && fixedEdge === "end"
   readonly property bool canSwitch: open.windows.length > 0
   readonly property bool tooltipHovered: visible && opacity > 0 && mouseArea.containsMouse && !menuOpen
+
+  function titleFor(window) {
+    if (window) return window.title || window.appId || ""
+    return emptyLabel
+  }
 
   function close() {
     root.menuOpen = false
@@ -38,7 +41,7 @@ BarWidget {
 
   onCanSwitchChanged: if (!canSwitch) menuOpen = false
 
-  visible: (displayTitle !== "" || minLabelWidth > 0) && !vertical
+  visible: (title !== "" || minLabelWidth > 0) && !vertical
   implicitWidth: visible ? Math.max(minLabelWidth, Math.min(maxLabelWidth, labelText.implicitWidth)) + Style.spacing.controlPaddingX * 2 : 0
   implicitHeight: barSize
 
@@ -49,7 +52,7 @@ BarWidget {
   OpenWindows {
     id: open
     window: root.QsWindow.window
-    bringsBack: root.enabled && !root.vertical && !(root.bar && root.bar.barHidden) && (root.minLabelWidth > 0 || root.emptyLabel !== "")
+    bringsBack: root.enabled && root.visible && !(root.bar && root.bar.barHidden) && root.emptyLabel !== ""
   }
 
   Rectangle {
@@ -83,7 +86,7 @@ BarWidget {
       anchors.verticalCenter: parent.verticalCenter
       anchors.left: parent.left
       width: parent.width
-      text: root.displayTitle
+      text: root.title
       color: root.bar ? root.bar.barForeground : Commons.Color.foreground
       font.family: root.bar ? root.bar.fontFamily : Style.font.family
       font.pixelSize: Style.font.body
@@ -108,7 +111,7 @@ BarWidget {
       root.menuOpen = !root.menuOpen
       if (root.menuOpen && root.bar) root.bar.hideTooltip(root)
     }
-    onEntered: if (root.bar && root.title && !root.menuOpen) root.bar.showTooltip(root, root.title)
+    onEntered: if (root.bar && root.toplevel && root.title && !root.menuOpen) root.bar.showTooltip(root, root.title)
     onExited: if (root.bar) root.bar.hideTooltip(root)
   }
 
