@@ -363,10 +363,13 @@ def has_bredr(transport: dict | None) -> bool:
 
 
 def bredr_scan_seconds() -> float:
+    # Non-simultaneous controllers (e.g. hci_bcm4377) scan LE for 5.12 s before
+    # BR/EDR inquiry when another BlueZ client holds an unfiltered scan; early
+    # exit in discover_bredr() keeps the fast case fast.
     try:
-        wait_s = float(os.environ.get("OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS", "6"))
+        wait_s = float(os.environ.get("OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS", "12"))
     except ValueError:
-        wait_s = 6.0
+        wait_s = 12.0
     return max(0.0, wait_s)
 
 
@@ -431,17 +434,20 @@ def run_pair_trust_connect(addr: str, label: str, *, already_paired: bool = Fals
 
 
 def pair_over_bredr(addr: str, label: str) -> dict:
-    bt_cmd(["--timeout", "10", "disconnect", addr], timeout=15)
-    bt_cmd(["--timeout", "10", "remove", addr], timeout=15, check=True)
-    if not discover_bredr(addr):
-        raise RuntimeError(
-            f"failed to discover {label} ({addr}) over Bluetooth Classic (BR/EDR); "
-            "ensure the device is in pairing mode and try again"
-        )
-    updated, transport = run_pair_trust_connect(addr, label)
-    if needs_bredr_pair(transport):
-        raise RuntimeError(f"{label} ({addr}) still has no Bluetooth Classic audio after pairing")
-    return updated
+    # Retry once if a concurrent unfiltered scan delivers a fresher LE advert
+    # before `pair`, causing BlueZ's select_conn_bearer() to land on LE again.
+    for _ in range(2):
+        bt_cmd(["--timeout", "10", "disconnect", addr], timeout=15)
+        bt_cmd(["--timeout", "10", "remove", addr], timeout=15, check=True)
+        if not discover_bredr(addr):
+            raise RuntimeError(
+                f"failed to discover {label} ({addr}) over Bluetooth Classic (BR/EDR); "
+                "ensure the device is in pairing mode and try again"
+            )
+        updated, transport = run_pair_trust_connect(addr, label)
+        if not needs_bredr_pair(transport):
+            return updated
+    raise RuntimeError(f"{label} ({addr}) still has no Bluetooth Classic audio after pairing")
 
 
 def list_devices(

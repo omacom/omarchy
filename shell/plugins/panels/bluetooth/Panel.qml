@@ -20,6 +20,7 @@ Panel {
   // The actual Bluetooth sequencing lives in bin/omarchy-bluetooth;
   // this map only keeps the panel responsive while BlueZ catches up.
   property var pendingActions: ({})
+  readonly property bool connectingPending: Model.hasPendingAction(pendingActions, "connecting")
 
   readonly property var adapter: Bluetooth.defaultAdapter
 
@@ -115,8 +116,10 @@ Panel {
     return devicesForSection(section).length
   }
 
+  readonly property bool showDiscovered: !!(adapter && (adapter.discovering || (adapter.enabled && connectingPending)))
+
   readonly property var visibleSections: {
-    return Model.visibleSections(deviceGroups, adapter && adapter.discovering)
+    return Model.visibleSections(deviceGroups, showDiscovered)
   }
 
   function devicesForSection(section) {
@@ -131,7 +134,7 @@ Panel {
     var rows = []
     for (var k = 0; k < knownDevices.length; k++)
       rows.push({ dev: Model.deviceRow(knownDevices[k]), section: "known", indexInSection: k })
-    if (adapter && adapter.discovering)
+    if (showDiscovered)
       for (var d = 0; d < discoveredRows.length; d++)
         rows.push({ dev: discoveredRows[d], section: "discovered", indexInSection: d })
     return rows
@@ -430,7 +433,7 @@ Panel {
       // Adopt a discovery session that is already running — a popout handoff
       // from another monitor, or one leaked by an instance that could not
       // finish its own stop — so this close settles it either way.
-      if (adapter !== null && adapter.discovering) owesDiscoveryStop = true
+      if (adapter !== null && adapter.discovering && !connectingPending) owesDiscoveryStop = true
       expandedDiscoveryGroups = ({})
       lastPointerPosition = Qt.point(-1, -1)
       selectCursor(visibleSections[0] || "header", 0, false)
@@ -489,15 +492,24 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
+  // Drop the panel's unfiltered discovery session immediately when pairing or
+  // connecting starts so BlueZ does not merge it with `omarchy-bluetooth`'s
+  // BR/EDR discovery filter or deliver fresher LE adverts before `pair`.
+  onConnectingPendingChanged: {
+    if (connectingPending && owesDiscoveryStop && adapter !== null && adapter.discovering)
+      adapter.discovering = false
+  }
+
   // BlueZ rejects StartDiscovery while the adapter is still powering up, and
-  // discovery can also time out on its own. While the panel is open, keep
-  // nudging it back on so an enabled adapter is always scanning.
+  // discovery can also time out on its own. While the panel is open and not
+  // pairing/connecting a device, keep nudging it back on so an enabled adapter
+  // is always scanning.
   Timer {
     id: discoveryRetry
     interval: 1000
     repeat: true
     triggeredOnStart: true
-    running: root.opened && root.adapter !== null && root.adapter.enabled && !root.adapter.discovering
+    running: root.opened && !root.connectingPending && root.adapter !== null && root.adapter.enabled && !root.adapter.discovering
     onTriggered: {
       root.owesDiscoveryStop = true
       root.adapter.discovering = true
@@ -523,14 +535,14 @@ Panel {
     interval: 1000
     repeat: true
     property int attempts: 0
-    running: !root.opened && root.owesDiscoveryStop && root.adapter !== null && root.adapter.discovering === true
+    running: (!root.opened || root.connectingPending) && root.owesDiscoveryStop && root.adapter !== null && root.adapter.discovering === true
     onRunningChanged: if (running) attempts = 0
     onTriggered: {
       // The scan now serves the open panel, so the debt moves with it — B may
       // have opened before BlueZ confirmed A's start, in which case B's own
       // open-time adoption saw nothing to adopt.
-      var sibling = root.openSibling()
-      if (sibling) {
+      var sibling = !root.connectingPending ? root.openSibling() : null
+      if (sibling && !sibling.connectingPending) {
         sibling.owesDiscoveryStop = true
         root.owesDiscoveryStop = false
         return
@@ -549,6 +561,7 @@ Panel {
     target: root.adapter
     function onDiscoveringChanged() {
       if (!root.adapter.discovering) root.owesDiscoveryStop = false
+      else if (root.connectingPending && root.owesDiscoveryStop) root.adapter.discovering = false
     }
   }
 

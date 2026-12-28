@@ -90,6 +90,8 @@ assertDeepEqual(
   'bluetooth adds pending actions immutably'
 )
 assertDeepEqual(bluetooth.withPendingAction({ a: 'connecting' }, 'a', ''), {}, 'bluetooth clears pending actions immutably')
+assert(bluetooth.hasPendingAction({ a: 'forgetting', b: 'connecting' }, 'connecting'), 'bluetooth detects a matching pending action')
+assert(!bluetooth.hasPendingAction({ a: 'forgetting' }, 'connecting'), 'bluetooth ignores unrelated pending actions')
 
 const bluetoothSink = {
   isSink: true,
@@ -528,7 +530,13 @@ if cmd[:1] == ["pair"] and len(cmd) >= 2:
         write_s("speaker_paired", "yes")
     elif mac == "AA:BB:CC:DD:EE:05":
         write_s("bose_paired", "yes")
-        if read_s("bose_force_le_once", "no") == "yes" or os.environ.get("TEST_FORCE_LE") == "1":
+        force_le_count = int(read_s("bose_force_le_count", "0") or "0")
+        if force_le_count > 0:
+            write_s("bose_force_le_count", str(force_le_count - 1))
+            write_s("bose_le_only_pair", "yes")
+            write_s("bose_le_paired", "yes")
+            write_s("bose_bredr_paired", "no")
+        elif read_s("bose_force_le_once", "no") == "yes" or os.environ.get("TEST_FORCE_LE") == "1":
             write_s("bose_force_le_once", "no")
             write_s("bose_le_only_pair", "yes")
             write_s("bose_le_paired", "yes")
@@ -873,6 +881,21 @@ grep -qx "systemctl --user start bt-agent.service" "$BT_STATE_DIR/bt.log" || fai
 [[ -z $(bt_cli off) ]] || fail "bluetooth off is quiet without --json"
 pass "bluetooth CLI start/stop manages bluetooth.service, stays quiet without --json, and status does not wake a stopped daemon"
 
+python3 - "$ROOT/bin/omarchy-bluetooth" <<'PY'
+import importlib.machinery, importlib.util, os, sys
+
+loader = importlib.machinery.SourceFileLoader("omarchy_bluetooth", sys.argv[1])
+spec = importlib.util.spec_from_loader(loader.name, loader)
+mod = importlib.util.module_from_spec(spec)
+loader.exec_module(mod)
+
+os.environ.pop("OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS", None)
+assert mod.bredr_scan_seconds() == 12.0, mod.bredr_scan_seconds()
+os.environ["OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS"] = "invalid"
+assert mod.bredr_scan_seconds() == 12.0, mod.bredr_scan_seconds()
+PY
+pass "bluetooth CLI defaults BR/EDR discovery scan timeout to 12 seconds"
+
 # Dual-mode Fast Pair earbuds initially discovered via BLE-only (0000fe2c) must
 # be discovered over BR/EDR before pairing so Classic audio profiles come up.
 printf 'yes\n' >"$BT_STATE_DIR/powered"
@@ -926,6 +949,34 @@ assert "Audio Sink" in d["profiles"], d
 PY
 grep -q "bluetoothctl --timeout 10 remove AA:BB:CC:DD:EE:05" "$BT_STATE_DIR/bt.log" || fail "LE-only Fast Pair recovery removes stale bond" "$(cat "$BT_STATE_DIR/bt.log")"
 pass "bluetooth CLI pair recovers when a Fast Pair device initially connects LE-only"
+
+# If the first BR/EDR re-pair attempt also lands on LE-only (e.g. a concurrent
+# unfiltered scan refreshed the LE advert before pair), pair_over_bredr retries
+# once and succeeds on the second attempt.
+printf 'no\n' >"$BT_STATE_DIR/bose_removed"
+printf 'no\n' >"$BT_STATE_DIR/bose_bredr_seen"
+printf 'no\n' >"$BT_STATE_DIR/bose_paired"
+printf 'no\n' >"$BT_STATE_DIR/bose_trusted"
+printf 'no\n' >"$BT_STATE_DIR/bose_connected"
+printf 'no\n' >"$BT_STATE_DIR/bose_le_paired"
+printf 'no\n' >"$BT_STATE_DIR/bose_le_connected"
+printf 'no\n' >"$BT_STATE_DIR/bose_bredr_paired"
+printf 'no\n' >"$BT_STATE_DIR/bose_bredr_connected"
+printf 'no\n' >"$BT_STATE_DIR/bose_le_only_pair"
+printf 'no\n' >"$BT_STATE_DIR/bose_force_le_once"
+printf '2\n' >"$BT_STATE_DIR/bose_force_le_count"
+
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli pair "Bose QC Earbuds" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, d
+assert "Audio Sink" in d["profiles"], d
+PY
+remove_count=$(grep -c "bluetoothctl --timeout 10 remove AA:BB:CC:DD:EE:05" "$BT_STATE_DIR/bt.log" || true)
+(( remove_count == 2 )) || fail "pair_over_bredr should retry once when the first BR/EDR re-pair lands on LE" "$(cat "$BT_STATE_DIR/bt.log")"
+pass "bluetooth CLI pair retries BR/EDR re-pair once if the first attempt still lands on LE"
 
 # When connect fails with br-connection-key-missing, pair removes the LE-only
 # pairing, re-discovers via scan bredr, pairs, trusts, and connects.
@@ -993,10 +1044,13 @@ printf 'no\n' >"$BT_STATE_DIR/bose_bredr_seen"
 printf 'no\n' >"$BT_STATE_DIR/bose_bredr_connected"
 printf 'no\n' >"$BT_STATE_DIR/bose_bredr_paired"
 printf 'no\n' >"$BT_STATE_DIR/bose_connected"
+: >"$BT_STATE_DIR/bt.log"
 if TEST_FORCE_LE=1 bt_cli pair "Bose QC Earbuds" --json 2>"$cli_tmp/error"; then
   fail "a second LE-only connection is not Classic audio recovery"
 fi
 grep -q "Bluetooth Classic" "$cli_tmp/error" || fail "explain the failed Classic recovery" "$(cat "$cli_tmp/error")"
+remove_count=$(grep -c "bluetoothctl --timeout 10 remove AA:BB:CC:DD:EE:05" "$BT_STATE_DIR/bt.log" || true)
+(( remove_count == 2 )) || fail "pair_over_bredr should bound retries to one retry before failing" "$(cat "$BT_STATE_DIR/bt.log")"
 pass "bluetooth CLI reports a retry that still connected over LE only"
 
 : >"$BT_STATE_DIR/bt.log"
