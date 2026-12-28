@@ -356,6 +356,7 @@ Item {
           limitsStale: a.stale === true,
           limitsFetchedAt: Number(a.fetchedAt || 0),
           tierLabel: String(a.plan || ""),
+          balance: balanceValue(a.balance),
           resetCredits: a.resetCredits || null,
           usageStatusText: String(a.usageStatusText || ""),
           authHelpText: String(a.authHelpText || "")
