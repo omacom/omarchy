@@ -576,3 +576,28 @@ if grep -q '^audio/mpeg=test-player.desktop' "$list"; then fail "video choice ch
 omarchy-default-player audio test-player.desktop
 grep -q '^audio/mpeg=test-player.desktop' "$list" || fail "default audio player receives audio types"
 pass "audio and video defaults are independent"
+
+# Show the effective choice even when the two players have the same name.
+sed 's/^MimeType=.*/MimeType=audio\/mpeg;/' "$XDG_DATA_HOME/applications/test-player.desktop" >"$XDG_DATA_HOME/applications/music.desktop"
+omarchy-default-player audio music.desktop
+cat >"$mock_bin/omarchy-menu-select" <<'MENU'
+#!/bin/bash
+shift
+printf '%s\n' "$@" >"$HOME/player-options"
+MENU
+chmod +x "$mock_bin/omarchy-menu-select"
+omarchy-default-player audio
+grep -Fxq $'✓\tTest Player\tmusic.desktop' "$HOME/player-options" &&
+  grep -Fxq $'\tTest Player\ttest-player.desktop' "$HOME/player-options" ||
+  fail "the audio picker marks only the current desktop ID" "$(<"$HOME/player-options")"
+omarchy-default-player video
+grep -Fxq $'✓\tTest Player\ttest-player.desktop' "$HOME/player-options" ||
+  fail "the video picker marks its own default" "$(<"$HOME/player-options")"
+pass "audio and video pickers mark their current players"
+
+sed 's/^MimeType=.*/MimeType=video\/webm;/' "$XDG_DATA_HOME/applications/test-player.desktop" >"$XDG_DATA_HOME/applications/webm.desktop"
+omarchy-default-player video webm.desktop
+omarchy-default-player video
+[[ -s $HOME/player-options ]] && ! grep -q '^✓' "$HOME/player-options" ||
+  fail "split video defaults have no single current player" "$(<"$HOME/player-options")"
+pass "the picker leaves split video defaults unmarked"

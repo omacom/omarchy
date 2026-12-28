@@ -60,9 +60,13 @@ def main():
     if not players:
       notify("omarchy-i18n default.noPlayer")
       return 1
+    # Defaults are per MIME type. Only mark a player when they agree.
+    types = {mime for _, supported in players.values() for mime in supported}
+    defaults = {app.get_id() for mime in types if (app := Gio.AppInfo.get_default_for_type(mime, False))}
     rows = {f"{app.get_display_name()}\t{key}": key for key, (app, _) in players.items()}
-    result = subprocess.run(["omarchy-menu-select", translate("omarchy-i18n default.audioPlayer" if kind == "audio" else "omarchy-i18n default.videoPlayer"),
-                             *["\t" + row for row in sorted(rows)]], capture_output=True, text=True)
+    options = [("✓" if defaults == {rows[row]} else "") + "\t" + row for row in sorted(rows)]
+    prompt = translate("omarchy-i18n default.audioPlayer" if kind == "audio" else "omarchy-i18n default.videoPlayer")
+    result = subprocess.run(["omarchy-menu-select", prompt, *options], capture_output=True, text=True)
     if result.returncode:
       return result.returncode
     choice = rows.get(result.stdout.rstrip("\n"))
