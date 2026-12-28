@@ -347,9 +347,11 @@ func cmdSetIcons(_ []string, cio cmdIO) error {
 		return err
 	}
 
-	// A theme's own icons are drawn instead of the set.
+	// A theme's own icons are drawn instead of the set. Some themes keep an
+	// icon theme for other apps in the folder, which holds no drawings for this.
 	sources := []string{builtInSet, userSet}
-	if own := filepath.Join(themeDir, "icons"); isDir(own) {
+	own := filepath.Join(themeDir, "icons")
+	if drawings, _ := filepath.Glob(filepath.Join(own, "*.svg*")); len(drawings) > 0 {
 		sources = []string{own}
 	}
 
