@@ -90,12 +90,17 @@ func firstWords(row string) string {
 	return ""
 }
 
+// sameRole knows a button by the name that accessibility gave it before too.
+func sameRole(is, asked string) bool {
+	return strings.TrimPrefix(is, "push ") == strings.TrimPrefix(asked, "push ")
+}
+
 // list is each control that passes the filters, unnumbered.
 func (p *pane) list(limit int, find, role string) []*element {
 	var found []*element
 	wanted := fold(find)
 	for _, it := range p.items[1:] {
-		if role != "" && it.Role != role || !it.isControl() {
+		if role != "" && !sameRole(it.Role, role) || !it.isControl() {
 			continue
 		}
 		e := p.describe(it)
@@ -426,7 +431,7 @@ func (p *pane) named(name, role string) (*item, []*item) {
 	wanted, tiers := fold(name), [3][]match{} // exact, begins so, has it in it
 	for _, it := range p.items[1:] {
 		label := fold(it.label())
-		if label == "" || role != "" && it.Role != role || !it.isControl() || !strings.Contains(label, wanted) {
+		if label == "" || role != "" && !sameRole(it.Role, role) || !it.isControl() || !strings.Contains(label, wanted) {
 			continue
 		}
 		tier := 2

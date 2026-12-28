@@ -35,7 +35,7 @@ func main() {
 		os.Exit(2)
 	}
 	name, args := os.Args[2], os.Args[3:]
-	asJSON := slices.Contains(args, "--json")
+	asJSON := wantsJSON(map[string]map[string]*verb{"computer": desktopVerbs, "browser": browserVerbs, "email": emailVerbs}[program], name, args)
 	if program == "computer" {
 		d, err := computer(name, args)
 		if err == nil && d == nil { // it told all as it went

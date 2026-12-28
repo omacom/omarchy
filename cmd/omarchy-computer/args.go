@@ -88,6 +88,15 @@ type asksHelp string
 
 func (h asksHelp) Error() string { return string(h) }
 
+// wantsJSON is whether --json is asked of the command itself, and is not among the words it passes on. Of arguments that are
+// wrong, any will do.
+func wantsJSON(verbs map[string]*verb, name string, args []string) bool {
+	if a, err := parse("", verbs, name, args); err == nil {
+		return a.has("json")
+	}
+	return slices.Contains(args, "--json")
+}
+
 func parse(program string, verbs map[string]*verb, name string, args []string) (*given, error) {
 	v := verbs[name]
 	if v == nil {

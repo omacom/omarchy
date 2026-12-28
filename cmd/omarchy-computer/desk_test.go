@@ -314,8 +314,8 @@ func TestNoteOnAnotherWorkspace(t *testing.T) {
 
 func TestDesktopOfThisLogin(t *testing.T) {
 	t.Setenv("OMARCHY_PATH", "/omarchy")
-	begin := func(host string) int {
-		p := exec.Command("sh", "-c", "read _; exit", desktopConfig())
+	begin := func(host, config string) int {
+		p := exec.Command("sh", "-c", "read _; exit", config)
 		p.Env = append(os.Environ(), "OMARCHY_AGENT_HOST="+host)
 		in, _ := p.StdinPipe()
 		if err := p.Start(); err != nil {
@@ -324,14 +324,15 @@ func TestDesktopOfThisLogin(t *testing.T) {
 		t.Cleanup(func() { in.Close(); p.Wait() })
 		return p.Process.Pid
 	}
-	mine, theirs := begin("person"), begin("another")
+	mine, theirs := begin("person", desktopConfig()), begin("another", desktopConfig())
+	python := begin("person", "/omarchy/default/computer/omarchy_computer/desktop.lua")
 	listed := plain([]object{{"instance": "person", "pid": mine}, {"instance": "nested", "pid": mine, "wl_socket": "wayland-2"},
-		{"instance": "other-login", "pid": theirs}, {"instance": "plain", "pid": os.Getpid()}, {"instance": "odd"}})
+		{"instance": "from-python", "pid": python}, {"instance": "other-login", "pid": theirs}, {"instance": "plain", "pid": os.Getpid()}, {"instance": "odd"}})
 	programs(t, map[string]string{"hyprctl": `[[ $* == *instances ]] && echo '` + listed + `' || echo '[{"width":1280}]'`})
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "person")
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/person")
-	if got := ownInstances(); len(got) != 1 || got[0].Instance != "nested" {
+	if got := ownInstances(); len(got) != 2 || got[0].Instance != "nested" || got[1].Instance != "from-python" {
 		t.Error(got)
 	}
 	// The saved state never names the person's own Hyprland, socket or bus.

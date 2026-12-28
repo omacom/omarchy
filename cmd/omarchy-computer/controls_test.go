@@ -105,6 +105,7 @@ func TestListing(t *testing.T) {
 			"list item Delete 1; list item Keep"},
 		{"a row is found by its words", []*item{part("table row", "Copper 44", part("push button", "Approve")), part("table row", "Copper 48", part("push button", "Approve"))},
 			"copper 48", "", "push button Approve in Copper 48"},
+		{"a button goes by its older name too", []*item{part("button", "Save"), part("link", "Help")}, "", "push button", "button Save"},
 		{"a dialog's title is no row", []*item{part("dialog", "Delete file?", part("push button", "Cancel"), part("push button", "Delete"))}, "delete", "",
 			"push button Delete in Delete file?"},
 		{"a row without a name goes by the text in it, however deep",

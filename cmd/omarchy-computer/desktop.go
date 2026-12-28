@@ -125,7 +125,9 @@ var ownInstances = func() (ours []instance) {
 			said, _ := os.ReadFile("/proc/" + strconv.Itoa(i.Pid) + "/" + file)
 			return slices.Contains(strings.Split(string(said), "\x00"), what)
 		}
-		if i.Instance != host && has("cmdline", desktopConfig()) && has("environ", "OMARCHY_AGENT_HOST="+host) {
+		// Before it moved to Go, the desktop was started with a file one folder further in, and may still be up after an update.
+		before := filepath.Join(filepath.Dir(desktopConfig()), "omarchy_computer/desktop.lua")
+		if i.Instance != host && (has("cmdline", desktopConfig()) || has("cmdline", before)) && has("environ", "OMARCHY_AGENT_HOST="+host) {
 			ours = append(ours, i)
 		}
 	}
