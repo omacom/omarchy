@@ -26,6 +26,14 @@ if swapon --show | grep -q "$SWAP_FILE"; then
   sudo swapoff "$SWAP_FILE"
 fi
 
+# Remove what turns the swapfile on only to hibernate
+if [[ -f /etc/systemd/system/omarchy-hibernate-swap.service ]]; then
+  sudo systemctl disable omarchy-hibernate-swap.service || exit 1
+  sudo rm -f /etc/systemd/system/omarchy-hibernate-swap.service /run/omarchy-hibernate-swap
+fi
+sudo rm -f /etc/systemd/system/systemd-logind.service.d/10-omarchy-hibernate-swap.conf
+sudo systemctl daemon-reload
+
 # Remove swapfile
 if [[ -f $SWAP_FILE ]]; then
   echo "Removing swapfile"

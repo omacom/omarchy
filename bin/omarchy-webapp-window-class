@@ -8,6 +8,12 @@
 # launcher can name its window in StartupWMClass, which titlebars use to show
 # the app's name rather than the page title.
 
+ascii_lower() {
+  local -n _dest=$1
+  local LC_ALL=C
+  _dest=${2,,}
+}
+
 url=${1:-}
 if [[ -z $url ]]; then
   echo "Usage: omarchy-webapp-window-class <url>" >&2
@@ -20,5 +26,6 @@ host=${address%%/*}
 path=${address:${#host}}
 host=${host##*@}
 host=${host%%:*}
+ascii_lower host "$host"
 
-printf 'chrome-%s_%s-Default\n' "${host,,}" "${path:-/}" | sed 's|/|_|g'
+printf 'chrome-%s_%s-Default\n' "$host" "${path:-/}" | sed 's|/|_|g'

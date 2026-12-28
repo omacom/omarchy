@@ -191,6 +191,8 @@ fixture() {
 # The real omarchy-boot-partitions reads the factory root's fstab, as on a machine.
 mkdir -p "$tmp/helpers"
 ln -sfn "$ROOT/bin/omarchy-boot-partitions" "$tmp/helpers/omarchy-boot-partitions"
+printf '#!/bin/bash\necho limine\n' >"$tmp/helpers/omarchy-boot-backend"
+chmod +x "$tmp/helpers/omarchy-boot-backend"
 
 run() {
   local mode=$1 platform=$2

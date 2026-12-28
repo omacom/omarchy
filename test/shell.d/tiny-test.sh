@@ -3,9 +3,13 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
+
+unset OMARCHY_CLOUD
+export OMARCHY_CLOUD_PROFILE="$test_tmp/no-profile"
 
 mock_bin=$test_tmp/bin
 log=$test_tmp/log
@@ -19,7 +23,7 @@ echo "root=/dev/mapper/root" >"$test_tmp/cmdline"
 
 tiny() {
   LOG=$log XDG_CONFIG_HOME=$test_tmp/config XDG_STATE_HOME=$test_tmp/state XDG_RUNTIME_DIR=$test_tmp/run OMARCHY_TINY_CMDLINE=$test_tmp/cmdline \
-    PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-tiny" "$@"
+    PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-system-tiny" "$@"
 }
 
 # Off, a login is the desktop, and bare status doesn't arm or reboot.
@@ -79,7 +83,7 @@ pass "omarchy.tiny at the boot menu makes one boot Tiny"
 
 # Locking in Tiny signs out, which the login screen then guards.
 : >"$log"
-LOG=$log OMARCHY_TINY=1 PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-lock"
+LOG=$log OMARCHY_TINY=1 XDG_RUNTIME_DIR="$test_tmp/run" PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-system-lock"
 grep -qx "omarchy-system logout" "$log" || fail "locking in Tiny signs out" "$(cat "$log")"
 pass "locking in Tiny signs out to the login screen"
 
@@ -95,7 +99,7 @@ for cmd in fakedict omarchy-dictation-fakedict; do
   printf '#!/bin/bash\n' >"$mock_bin/$cmd"
 done
 chmod +x "$mock_bin"/*
-OMARCHY_TINY=1 OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/home/.config" PATH="$mock_bin:$PATH" lua - <<'LUA'
+OMARCHY_TINY=1 OMARCHY_TINY_BATTERY= OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/home/.config" PATH="$mock_bin:$PATH" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 local configs, start_fns, ran, binds = {}, {}, {}, {}
 local function proxy()
@@ -109,6 +113,7 @@ rawset(dsp, "global", function(n) return { global = n } end)
 rawset(dsp, "exec_cmd", function(c) return { exec = c } end)
 hl = setmetatable({
   dsp = dsp,
+  plugin = { load = function() end },
   config = function(t) table.insert(configs, t) end,
   on = function(ev, fn) if ev == "hyprland.start" then table.insert(start_fns, fn) end end,
   exec_cmd = function(c) ran[c] = true end,
@@ -129,7 +134,7 @@ for cmd in pairs(ran) do
   assert(not cmd:find("omarchy-drive-automount", 1, true), "Tiny does not run drive automount: " .. cmd)
   assert(not cmd:find("uwsm-app", 1, true), "Tiny does not launch via uwsm-app: " .. cmd)
 end
-assert(o.launch("foot"):find("^systemd%-run "), "Tiny launches via systemd-run instead of uwsm-app")
+assert(o.launch("foot"):find("^omarchy%-launch%-app "), "Tiny launches via omarchy-launch-app instead of uwsm-app")
 
 local anim, xwayland, hold, sync_gsettings
 for _, cfg in ipairs(configs) do
@@ -152,25 +157,136 @@ assert(not dictation_backend_loaded, "Tiny does not load the dictation backend's
 LUA
 pass "Tiny's Hyprland config disables shell shortcuts, dictation, animations, Xwayland, and startup hold"
 
+# Login marks a Tiny laptop as having a battery; a wireless mouse's doesn't count.
+mkdir -p "$test_tmp/power/BAT0" "$test_tmp/power/hidpp_battery_0"
+printf '1\n' >"$test_tmp/power/BAT0/present"
+printf 'Battery\n' >"$test_tmp/power/BAT0/type"
+printf '1\n' >"$test_tmp/power/hidpp_battery_0/present"
+printf 'Battery\n' >"$test_tmp/power/hidpp_battery_0/type"
+printf 'Device\n' >"$test_tmp/power/hidpp_battery_0/scope"
+echo "root=/dev/mapper/root omarchy.tiny" >"$test_tmp/tiny-cmdline"
+printf '#!/bin/bash\nexit 1\n' >"$mock_bin/omarchy-hibernation-encrypted"
+chmod +x "$mock_bin/omarchy-hibernation-encrypted"
+login_env() {
+  timeout 30 env -i HOME="$test_tmp/home" OMARCHY_PATH="$ROOT" OMARCHY_POWER_SUPPLY_PATH="$test_tmp/power" XDG_STATE_HOME="$test_tmp/state" XDG_RUNTIME_DIR="$test_tmp/run" \
+    OMARCHY_TINY_CMDLINE="$1" PATH="$mock_bin:$PATH" LOG="$log" \
+    bash -c 'source "$1"; echo "${OMARCHY_TINY:-}:${OMARCHY_TINY_BATTERY:-}"' _ "$ROOT/default/uwsm/default"
+}
+[[ $(login_env "$test_tmp/tiny-cmdline") == "1:1" ]] || fail "a Tiny login on a laptop is marked as having a battery"
+[[ $(login_env "$test_tmp/cmdline") == ":" ]] || fail "a desktop login is neither Tiny nor marked as having a battery"
+rm -rf "$test_tmp/power/BAT0"
+[[ $(login_env "$test_tmp/tiny-cmdline") == "1:" ]] || fail "a Tiny login whose only battery is a mouse's is not"
+pass "a Tiny login says whether the machine has a battery of its own"
+
+printf '#!/bin/bash\necho reload >>"$LOG"\n' >"$mock_bin/omarchy-restart-hyprctl"
+chmod +x "$mock_bin/omarchy-restart-hyprctl"
+: >"$log"
+printf '{"dock":{"background":"glassy"}}\n' >"$test_tmp/home/.config/omarchy/shell.json"
+login_env "$test_tmp/tiny-cmdline" >/dev/null
+[[ -f $state/toggles/hypr/dock-glassy.lua ]] || fail "a Tiny login turns on the dock's blur before Hyprland loads"
+! grep -qx reload "$log" || fail "login prepares dock state without reloading a compositor"
+pass "a Tiny login prepares the dock's blur before the compositor starts"
+
+exec {dock_lock}>"$state/.dock.lock"
+flock "$dock_lock"
+[[ $(login_env "$test_tmp/tiny-cmdline" 2>/dev/null) == "1:" ]] || fail "a Tiny login continues when the dock lock is busy"
+exec {dock_lock}>&-
+pass "a Tiny login continues when the dock lock is busy"
+
+# On a laptop, Tiny turns the display off after ten minutes without a key or a
+# pointer move, unless a window inhibits idle.
+screen_off() {
+  OMARCHY_TINY=1 OMARCHY_TINY_BATTERY=$1 OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local world = { cursor = { x = 0, y = 0 }, windows = {}, off = 0, lit = true }
+hl = setmetatable({
+  dsp = { dpms = function(opts) return { dpms = opts.action } end },
+  dispatch = function(d) if d.dpms == "disable" then world.off, world.lit = world.off + 1, false end end,
+  get_monitors = function() return { { dpms_status = world.lit } } end,
+  on = function(event, fn) if event == "input.keyboard.key" then world.key = fn end end,
+  timer = function(fn, opts) world.tick, world.timer = fn, opts end,
+  get_cursor_pos = function() return { x = world.cursor.x, y = world.cursor.y } end,
+  get_windows = function() return world.windows end,
+}, { __index = function() return function() return {} end end })
+require("default.hypr.helpers")
+require("default.hypr.tiny")
+if not world.tick then
+  print("no timer")
+  return
+end
+assert(world.timer.type == "repeat" and world.timer.timeout == 60000, "the idle tick runs once a minute")
+local function minutes(n) for _ = 1, n do world.tick() end end
+
+minutes(9)
+assert(world.off == 0, "the display stays on for nine idle minutes")
+minutes(1)
+assert(world.off == 1, "the display turns off at ten idle minutes")
+minutes(20)
+assert(world.off == 1, "the display is turned off once, not every minute after")
+
+world.lit = true
+world.key()
+minutes(10)
+assert(world.off == 1, "a key press starts ten whole minutes over")
+minutes(1)
+assert(world.off == 2, "the display turns off again ten minutes after the last key")
+
+world.lit = true
+minutes(10)
+assert(world.off == 2, "a display woken without a key or pointer move, such as by a touch, gets ten minutes")
+minutes(1)
+assert(world.off == 3, "and then turns off again")
+
+world.lit = true
+world.key()
+minutes(9)
+world.cursor.x = 5
+minutes(10)
+assert(world.off == 3, "moving the pointer starts the ten minutes over")
+
+world.windows = { { inhibiting_idle = true } }
+minutes(30)
+assert(world.off == 3, "a window inhibiting idle, such as a playing video, keeps the display on")
+world.windows = {}
+minutes(10)
+assert(world.off == 4, "the display turns off once nothing inhibits idle")
+print("timer")
+LUA
+}
+[[ $(screen_off 1) == "timer" ]] || fail "Tiny on a laptop turns the display off after ten idle minutes"
+pass "Tiny on a laptop turns the display off after ten idle minutes, held by input and idle inhibitors"
+[[ $(screen_off "") == "no timer" ]] || fail "Tiny without a battery runs no idle timer"
+pass "Tiny without a battery of its own runs no idle timer"
+
 # Tiny's background: the screen takes the top-left pixel, so that is the theme's
 # background; the logo's top and bottom rows take the shutdown icon's first and
 # last bands, and TINY the foreground.
-PATH="$ROOT/bin:$PATH" python3 -I - "$ROOT/bin/omarchy-theme-set-tiny" "$ROOT/default/hypr/tiny.pam" <<'PY' || fail "Tiny's background draws the logo in the shutdown icon's bands on the theme"
-import sys
-from importlib.machinery import SourceFileLoader
-from importlib.util import module_from_spec, spec_from_loader
+tiny_home=$test_tmp/tiny-home
+tiny_bin=$test_tmp/tiny-bin
+mkdir -p "$tiny_home/.local/state/omarchy/current/theme" "$tiny_bin"
+cat >"$tiny_home/.local/state/omarchy/current/theme/colors.toml" <<'TOML'
+accent = "#e68e0d"
+background = "#102030"
+foreground = "#c0c0c0"
+TOML
+printf '#!/bin/bash\nexit 0\n' >"$tiny_bin/systemd-run"
+printf '#!/bin/bash\nexit 1\n' >"$tiny_bin/pgrep"
+chmod +x "$tiny_bin/systemd-run" "$tiny_bin/pgrep"
+OMARCHY_TINY=1 HOME="$tiny_home" XDG_RUNTIME_DIR="$test_tmp/run" OMARCHY_PATH="$ROOT" \
+  PATH="$tiny_bin:$PATH" "$ROOT/bin/omarchy-theme-set-tiny" ||
+  fail "omarchy-theme-set-tiny renders Tiny's background"
 
-loader = SourceFileLoader("tiny", sys.argv[1])
-tiny = module_from_spec(spec_from_loader("tiny", loader))
-loader.exec_module(tiny)
+python3 -I - "$tiny_home/.cache/omarchy/tiny-background.pam" <<'PY' || fail "Tiny's background draws the logo in the shutdown icon's bands on the theme"
+import subprocess, sys
 
-header, _, pixels = tiny.render(sys.argv[2], "#e68e0d", "#102030", "#c0c0c0").partition(b"ENDHDR\n")
+with open(sys.argv[1], "rb") as fh:
+    header, _, pixels = fh.read().partition(b"ENDHDR\n")
 fields = dict(line.split(None, 1) for line in header.decode().splitlines()[1:])
 width, height = int(fields["WIDTH"]), int(fields["HEIGHT"])
 assert fields["DEPTH"] == "3" and len(pixels) == width * height * 3
 rows = [{pixels[(y * width + x) * 3:(y * width + x) * 3 + 3] for x in range(width)} for y in range(height)]
 
-colors = tiny.subprocess.run(["omarchy-theme-logo-colors", "e68e0d"], capture_output=True, text=True).stdout.split()
+colors = subprocess.run(["omarchy-theme-logo-colors", "e68e0d"], capture_output=True, text=True).stdout.split()
 first, last = bytes.fromhex(colors[0][1:]), bytes.fromhex(colors[-1][1:])
 assert first != last and pixels[:3] == bytes.fromhex("102030")
 logo = [y for y in range(height) if first in rows[y] or last in rows[y]]
@@ -185,7 +301,7 @@ printf '#!/bin/bash\necho "busctl $*" >>"$LOG"\nexit 1\n' >"$mock_bin/busctl"
 chmod +x "$mock_bin/busctl"
 touch "$test_tmp/run/omarchy-tiny"
 : >"$log"
-LOG=$log XDG_RUNTIME_DIR=$test_tmp/run PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-notification-send" "Animations enabled" ||
+LOG=$log XDG_RUNTIME_DIR=$test_tmp/run PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-notification-send" "Animations enabled" ||
   fail "a notification in Tiny succeeds"
 ! grep -q busctl "$log" || fail "a notification in Tiny calls no notification server"
 pass "Tiny drops notifications quietly"
