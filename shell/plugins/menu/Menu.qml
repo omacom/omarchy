@@ -1001,6 +1001,7 @@ Item {
     var row = displayModel.get(root.selectedIndex)
     if (!row || row.kind !== "app") return
     root.deleteTarget = { appId: row.appId, label: row.label }
+    filterInput.commitComposition()
     deleteConfirm.selectedIndex = 1
     root.deleteConfirmOpen = true
   }
