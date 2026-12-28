@@ -638,7 +638,7 @@ def main():
   tier = limits["tierLabel"]
   if not tier and seated and seated["authMethod"] == "enterprise":
     tier = "Enterprise"
-  elif not tier and seated and seated["authMethod"] in ("cloud", "vertex"):
+  elif not tier and seated and seated["authMethod"] in ("cloud", "gcp", "vertex"):
     tier = "Cloud"
 
   record = base_record(
