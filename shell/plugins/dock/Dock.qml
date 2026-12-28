@@ -301,13 +301,25 @@ Item {
     for (var i = 0; i < windows.length; i++) windows[i].toplevel.close()
   }
 
+  property bool appGridRequested: false
+  property bool pendingAppGridOpen: false
+  property string pendingAppGridSearch: ""
+
   function openApps(search) {
     if (root.shell) root.shell.hide("omarchy.menu")
-    appGrid.open(search)
+    if (appGridLoader.item) {
+      appGridLoader.item.open(search)
+    } else {
+      root.pendingAppGridSearch = String(search || "")
+      root.pendingAppGridOpen = true
+      root.appGridRequested = true
+    }
   }
 
   function closeApps() {
-    if (appGrid.opened) appGrid.close()
+    root.pendingAppGridOpen = false
+    root.pendingAppGridSearch = ""
+    if (appGridLoader.item && appGridLoader.item.opened) appGridLoader.item.close()
   }
 
   readonly property var pinnedKeys: root.pendingPins || root.savedPins()
@@ -447,7 +459,10 @@ Item {
 
     // The layout commands call this after changing a workspace's mode.
     function refresh(): void { root.refresh() }
-    function apps(): void { appGrid.opened ? appGrid.close() : root.openApps() }
+    function apps(): void {
+      if ((appGridLoader.item && appGridLoader.item.opened) || root.pendingAppGridOpen) root.closeApps()
+      else root.openApps()
+    }
     // Opens the grid with a search already typed in.
     function searchApps(query: string): void { root.openApps(query) }
   }
@@ -509,9 +524,21 @@ Item {
     }
   }
 
-  AppGrid {
-    id: appGrid
-    appLibrary: root.appLibrary
-    dock: root
+  Loader {
+    id: appGridLoader
+    active: root.appGridRequested
+    sourceComponent: Component {
+      AppGrid {
+        appLibrary: root.appLibrary
+        dock: root
+      }
+    }
+    onLoaded: {
+      if (!root.pendingAppGridOpen) return
+      var search = root.pendingAppGridSearch
+      root.pendingAppGridOpen = false
+      root.pendingAppGridSearch = ""
+      item.open(search)
+    }
   }
 }

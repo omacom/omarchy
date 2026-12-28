@@ -68,6 +68,7 @@ Item {
   // Outputs the lock last saw, so only a display arriving counts as a wake.
   property int knownScreenCount: 0
   property bool previewVisible: false
+  property bool previewRequested: false
   property string enteredPassword: ""
   property string pendingPassword: ""
   property string failureMessage: ""
@@ -664,42 +665,47 @@ Item {
     }
   }
 
-  PanelWindow {
-    id: previewWindow
-    visible: root.previewVisible
-    anchors { top: true; bottom: true; left: true; right: true }
-    color: "transparent"
-    WlrLayershell.namespace: "omarchy-lock-preview"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-    exclusionMode: ExclusionMode.Ignore
+  Loader {
+    active: root.previewRequested || root.previewVisible
+    sourceComponent: Component {
+      PanelWindow {
+        id: previewWindow
+        visible: root.previewVisible
+        anchors { top: true; bottom: true; left: true; right: true }
+        color: "transparent"
+        WlrLayershell.namespace: "omarchy-lock-preview"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+        exclusionMode: ExclusionMode.Ignore
 
-    LockView {
-      anchors.fill: parent
-      readonly property var wallpaperRequest: root.lockWallpaperRequest(previewWindow.screen, width, height)
-      backgroundPath: root.backgroundPath
-      videoPosterPath: root.videoPosterPath
-      backgroundVersion: wallpaperRequest.version
-      backgroundVersionPrefix: wallpaperRequest.versionPrefix
-      wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
-      fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
-      fingerprintUnavailable: root.fingerprintUnavailable
-      // Preview does not start a PAM conversation.
-      fingerprintReady: root.fingerprintConfigured
-      fingerprintScanning: false
-      fingerprintRejected: false
-      authenticatingPassword: false
-      failureMessage: ""
-      failedAttempts: 0
-      inputEnabled: false
-      loadBackground: root.previewVisible
-      passwordText: ""
-    }
+        LockView {
+          anchors.fill: parent
+          readonly property var wallpaperRequest: root.lockWallpaperRequest(previewWindow.screen, width, height)
+          backgroundPath: root.backgroundPath
+          videoPosterPath: root.videoPosterPath
+          backgroundVersion: wallpaperRequest.version
+          backgroundVersionPrefix: wallpaperRequest.versionPrefix
+          wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
+          fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
+          fingerprintUnavailable: root.fingerprintUnavailable
+          // Preview does not start a PAM conversation.
+          fingerprintReady: root.fingerprintConfigured
+          fingerprintScanning: false
+          fingerprintRejected: false
+          authenticatingPassword: false
+          failureMessage: ""
+          failedAttempts: 0
+          inputEnabled: false
+          loadBackground: root.previewVisible
+          passwordText: ""
+        }
 
-    MouseArea {
-      anchors.fill: parent
-      acceptedButtons: Qt.LeftButton | Qt.RightButton
-      onClicked: root.previewVisible = false
+        MouseArea {
+          anchors.fill: parent
+          acceptedButtons: Qt.LeftButton | Qt.RightButton
+          onClicked: root.previewVisible = false
+        }
+      }
     }
   }
 
@@ -1205,6 +1211,7 @@ Item {
       root.refreshBackground()
       root.refreshFingerprintStatus()
       root.previewVisible = true
+      root.previewRequested = true
       return "ok"
     }
 

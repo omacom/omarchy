@@ -272,14 +272,53 @@ assertEqual(themedLookups, 0, 'dock leaves the themed lookup alone until the ico
 
 // The root menu and the app grid never stack: opening one closes the other.
 const appGrid = { opened: false, open(search) { this.opened = true; this.search = search }, close() { this.opened = false } }
+const appGridLoader = { item: null }
 const hidden = []
-const appsCtx = { appGrid, root: { shell: { hide(id) { hidden.push(id) } } } }
+const appsCtx = {
+  appGridLoader,
+  root: {
+    appGridRequested: false,
+    pendingAppGridOpen: false,
+    pendingAppGridSearch: '',
+    shell: { hide(id) { hidden.push(id) } }
+  }
+}
 vm.runInNewContext(['openApps', 'closeApps'].map(name =>
   dockQml.match(new RegExp(`function ${name}\\(\\w*\\) \\{[\\s\\S]*?\\n  \\}`))[0]).join('\n'), appsCtx)
-appsCtx.openApps()
-assert(appGrid.opened && hidden[0] === 'omarchy.menu', 'opening the app grid hides the root menu')
+const loaderOnLoadedMatch = dockQml.match(/id: appGridLoader[\s\S]*?onLoaded: \{([\s\S]*?)\n    \}/)
+assert(!!loaderOnLoadedMatch, 'appGridLoader defines an onLoaded handler')
+const runAppGridLoaded = vm.runInNewContext(`(function(item) {${loaderOnLoadedMatch[1]}})`, appsCtx)
+
+appsCtx.closeApps()
+assert(
+  !appsCtx.root.appGridRequested && !appsCtx.root.pendingAppGridOpen,
+  'closing the app grid before first open keeps it unloaded'
+)
 appsCtx.openApps('google')
-assert(appGrid.search === 'google', 'the app grid opens with a search typed in')
+assert(
+  appsCtx.root.appGridRequested && appsCtx.root.pendingAppGridOpen && appsCtx.root.pendingAppGridSearch === 'google' && hidden[0] === 'omarchy.menu',
+  'first open requests the lazy app grid with its search and hides the root menu'
+)
+appsCtx.closeApps()
+assert(
+  !appsCtx.root.pendingAppGridOpen && appsCtx.root.pendingAppGridSearch === '',
+  'closing the app grid while it is still loading cancels its queued open and search'
+)
+runAppGridLoaded(appGrid)
+assert(!appGrid.opened, 'finishing load after closeApps does not reopen the app grid')
+
+appsCtx.openApps('google')
+appGridLoader.item = appGrid
+runAppGridLoaded(appGrid)
+assert(
+  appGrid.opened && appGrid.search === 'google' && !appsCtx.root.pendingAppGridOpen && appsCtx.root.pendingAppGridSearch === '',
+  'finishing load opens the app grid with the queued search'
+)
+hidden.length = 0
+appsCtx.openApps()
+assert(appGrid.opened && hidden.length === 1 && hidden[0] === 'omarchy.menu', 'opening the loaded app grid hides the root menu')
+appsCtx.openApps('firefox')
+assert(appGrid.search === 'firefox', 'the loaded app grid opens with a search typed in')
 
 const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
 const scopedHide = shellQml.match(/_hide: (function\(requestedId\) \{[\s\S]*?\n      \}),/)[1]
