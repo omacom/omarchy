@@ -50,6 +50,7 @@ Item {
   property bool pendingStayAwakePersist: false
   property bool idledThisCycle: false
   property bool screensaverStartedThisCycle: false
+  property bool blanked: false
   property string lastEvent: "starting"
   property string lastEventAt: ""
   // Apps holding org.freedesktop.ScreenSaver inhibits. They suppress idle like
@@ -104,6 +105,7 @@ Item {
   // Nothing locked, so reopen the cycle: the next input runs the wake.
   function handleBlanked() {
     root.idledThisCycle = true
+    root.blanked = true
     if (!idleMonitor.isIdle) userReturned()
   }
 
@@ -146,6 +148,19 @@ Item {
 
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
+    root.blanked = false
+  }
+
+  // Opening the lid lights the displays without counting as input, so restart
+  // the idle timeout or they would stay lit until someone touches the machine.
+  // A blank still in flight finds the monitor active and wakes by itself.
+  function wakeBlanked() {
+    if (!root.blanked && !lockProcess.running) return "active"
+
+    var wasBlanked = root.blanked
+    if (wasBlanked) userReturned()
+    idleMonitorRearmTimer.restart()
+    return wasBlanked ? "ok" : "active"
   }
 
   function handleActiveSignal() {
@@ -413,6 +428,10 @@ Item {
 
     function debug(): string {
       return root.statusJson()
+    }
+
+    function wake(): string {
+      return root.wakeBlanked()
     }
 
     function enable(): string {
