@@ -15,6 +15,7 @@ case "$name" in
   stat)
     path=${@: -1}
     owner=0
+    group=${TEST_STAT_GROUP:-$(/usr/bin/stat -Lc '%g' -- "$path")}
     mode=$(/usr/bin/stat -Lc '%a' -- "$path")
     [[ $path != /tmp ]] || mode=755
     [[ $path != "${TEST_BAD_PATH:-}" ]] || owner=1000
@@ -22,6 +23,7 @@ case "$name" in
       '%u') echo "$owner" ;;
       '%a') echo "$mode" ;;
       '%u %a') echo "$owner $mode" ;;
+      '%u %g %a') echo "$owner $group $mode" ;;
       *) exec /usr/bin/stat "$@" ;;
     esac
     ;;

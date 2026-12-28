@@ -51,7 +51,7 @@ directory_is_private() {
 
 root_owned_parent_chain() {
   local directory="$1"
-  local parent owner mode type canonical
+  local parent owner group mode type canonical
 
   parent=$(/usr/bin/dirname -- "$directory") || return 1
   while :; do
@@ -59,9 +59,13 @@ root_owned_parent_chain() {
     canonical=$(/usr/bin/readlink -e -- "$parent") || return 1
     [[ $canonical == "$parent" ]] || return 1
     # %F is translated (fr_FR: répertoire). Force C so this matches "directory".
-    read -r owner mode type < <(LC_ALL=C /usr/bin/stat -Lc '%u %a %F' -- "$parent") || return 1
+    read -r owner group mode type < <(LC_ALL=C /usr/bin/stat -Lc '%u %g %a %F' -- "$parent") || return 1
     [[ $owner == 0 && $type == "directory" ]] || return 1
-    ! ((8#$mode & 022)) || return 1
+    # A root-group-writable ancestor (such as / at 0775) cannot be written by
+    # unprivileged users, so it does not weaken the chain. Any other group,
+    # or the other-write bit on any ancestor, still refuses.
+    (( (8#$mode & 002) == 0 )) || return 1
+    if (( (8#$mode & 020) )) && [[ $group != 0 ]]; then return 1; fi
     [[ $parent == / ]] && break
     parent=$(/usr/bin/dirname -- "$parent") || return 1
   done
