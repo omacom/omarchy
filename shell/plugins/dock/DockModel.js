@@ -223,8 +223,7 @@ function orderWithKeyAt(order, key, index) {
   return keys
 }
 
-// How long each slot is: in full, or less when that many don't fit the room
-// along the dock's edge.
+// A full slot, or a smaller one when that many don't fit the room.
 function slotSize(full, room, slots) {
   return room > 0 ? Math.max(1, Math.min(full, Math.floor(room / slots))) : full
 }

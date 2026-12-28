@@ -85,9 +85,8 @@ PanelWindow {
   // A theme's icons go no larger than lets the default apps fit a small screen.
   readonly property int fullIconSize: Math.round(Math.max(16, Math.min(64, Number(Border.value("dock", "icon-size")) || 36)) * Style.fontScale)
   readonly property int fullSlotSize: fullIconSize + Style.spacing.md * 2
-  // A dock with more apps than fit along its edge shrinks until they do. The
-  // compositor has already taken the bar's room off the window's length, and
-  // the window stays as thick as for full slots, so its size never follows.
+  // Shrinks when more apps than fit are on the dock. The window's length is the
+  // room the bar leaves, and its thickness stays that of full slots.
   readonly property int slotSize: DockModel.slotSize(fullSlotSize, (vertical ? window.height : window.width) - gap * 2, (dock ? dock.itemModel.count : 0) + (externalDragging ? 2 : 1))
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
@@ -124,8 +123,8 @@ PanelWindow {
   // they think is hovered is stale until it moves again.
   property bool hoverStale: false
   property point dropPoint
-  // An app dragged in from the app grid has a slot kept for it throughout, so
-  // the dock holds still as it comes and goes, and where it would land, or -1.
+  // An app dragged in from the app grid: a slot is kept for it throughout, so
+  // the dock holds still, and this is where it would land, or -1.
   property bool externalDragging: false
   property int insertIndex: -1
   // The apps button dragged toward another screen edge moves the dock there,
