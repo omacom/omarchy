@@ -458,7 +458,13 @@ start_screenrecording() {
     use_portal=true
   elif [[ ${OMARCHY_SCREENRECORD_USE_KMS:-false} != "true" ]] &&
     ! gsr_kms_has_sys_admin; then
-    skip_gsr=true
+    # wf-recorder keeps monitor and region capture noninteractive. Without it,
+    # the portal is the remaining unprivileged backend.
+    if omarchy-cmd-present wf-recorder; then
+      skip_gsr=true
+    else
+      use_portal=true
+    fi
   fi
 
   # Portal covers HDR, external-GPU monitors, and window capture. KMS avoids
