@@ -331,6 +331,12 @@ restart_prewarm() { # <clients-json> [main-pid] [flag, --quiet as an update pass
   PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_TEST_SYSTEMCTL="$systemctl_log" OMARCHY_TEST_CLIENTS="$1" \
     OMARCHY_TEST_MAINPID="${2:-4242}" OMARCHY_TEST_NOTIFY="$notify_restart_log" bash "$ROOT/bin/omarchy-restart-browser" ${flag:+"$flag"}
 }
+restart_prewarm '[]' 4242 --help >"$test_tmp/help"
+[[ ! -e $systemctl_log && $(<"$test_tmp/help") == "Usage: "* ]] || fail "browser restart help leaves the hidden browser alone"
+if restart_prewarm '[]' 4242 --unknown 2>/dev/null || [[ -e $systemctl_log ]]; then
+  fail "invalid restart options leave the hidden browser alone"
+fi
+
 restart_prewarm '[{"pid": 1, "class": "Alacritty"}]'
 [[ $(head -1 "$systemctl_log" 2>/dev/null) == pkill* && $(tail -1 "$systemctl_log") == "--user restart omarchy-browser-prewarm.service" ]] ||
   fail "a browser with no windows, hidden or not, is closed and the hidden one restarted after an update" "$(cat "$systemctl_log" 2>/dev/null)"
