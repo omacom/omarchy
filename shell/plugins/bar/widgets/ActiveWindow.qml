@@ -19,6 +19,8 @@ BarWidget {
   readonly property int minLabelWidth: Number(setting("minWidth", 0))
   // Shown while no window is focused so a reserved slot doesn't sit empty.
   readonly property string emptyLabel: String(setting("label", "")) || (minLabelWidth > 0 ? Commons.I18n.t("menuBar.desktop") : "")
+  readonly property real labelWidth: minLabelWidth >= maxLabelWidth ? minLabelWidth
+    : Math.max(minLabelWidth, Math.min(maxLabelWidth, labelText.implicitWidth))
   readonly property string title: titleFor(toplevel)
   readonly property bool showDivider: minLabelWidth > 0 && fixedEdge === "end"
   readonly property bool canSwitch: open.windows.length > 0
@@ -42,7 +44,7 @@ BarWidget {
   onCanSwitchChanged: if (!canSwitch) menuOpen = false
 
   visible: (title !== "" || minLabelWidth > 0) && !vertical
-  implicitWidth: visible ? Math.max(minLabelWidth, Math.min(maxLabelWidth, labelText.implicitWidth)) + Style.spacing.controlPaddingX * 2 : 0
+  implicitWidth: visible ? labelWidth + Style.spacing.controlPaddingX * 2 : 0
   implicitHeight: barSize
 
   Behavior on implicitWidth {
