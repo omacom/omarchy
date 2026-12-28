@@ -376,11 +376,13 @@ Panel {
 
   Connections {
     target: root.batteryService
+    ignoreUnknownSignals: true
     function onActivePowerProfileChanged() {
       if (root.batteryService) root.syncActiveProfile(root.batteryService.activePowerProfile)
     }
     function onChargeLimitSignalsChanged() {
       if (root.opened) root.refreshPanel()
+      if (!root.sharedBattery) root.refreshBatteryInfo()
     }
     function onChargeLimitFinished(exitCode) { root.chargeLimitFinished(exitCode) }
   }
