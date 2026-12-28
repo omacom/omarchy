@@ -1,30 +1,30 @@
 # Okna in delovni prostori
 
-Omarchy je namizje s ploščicami: okna se razporedijo tako, da zapolnijo zaslon, namesto da bi se prekrivala, med njimi in med delovnimi prostori (navideznimi namizji) pa se premikate s tipkovnico. Vse v Omarchyju se dogaja prek tipkovnice. _VSE!_
+Omarchy je namizje s ploščičnim razporejanjem: okna se sama razporedijo tako, da zapolnijo zaslon, namesto da bi se prekrivala, med njimi in med delovnimi prostori (navideznimi namizji) pa se premikate s tipkovnico. V Omarchyju se vse dogaja prek tipkovnice. _VSE!_
 
-Ko se sistem prvič zažene, dobite prazen delovni prostor z zgornjo vrstico in dokom, kliknete pa lahko aplikacijo v doku ali logotip Omarchy v zgornji vrstici. Toda hitra pot je, da pritisnete `Super + Space`, da prikažete meni Omarchy, od tam pa lahko naredite skoraj vse.
+Ko se sistem prvič zažene, dobite prazen delovni prostor z zgornjo vrstico in dokom, kliknete pa lahko aplikacijo v doku ali logotip Omarchyja v zgornji vrstici. A najhitreje gre tako, da pritisnete `Super + Space`, da odprete meni Omarchy, od tam pa lahko naredite skoraj vse.
 
-![Prazen delovni prostor z zgornjo vrstico zgoraj in dokom pripetih aplikacij spodaj](images/navigation-dock.webp)
+![Prazen delovni prostor z zgornjo vrstico zgoraj in dokom s pripetimi aplikacijami spodaj](images/navigation-dock.webp)
 
-Toda meni Omarchy večino časa niti ni namenjen temu, da bi bil glavni način upravljanja sistema. Lahko ste še hitrejši! Vse najpomembnejše aplikacije so vezane neposredno na posamezne bližnjice na tipkovnici. Terminal zaženete s `Super + Return`, brskalnik pa s `Super + Shift + Return`. Poskusite narediti eno za drugim in videli boste čarobnost Hyprlandovega polaganja ploščic v akciji:
+A meni Omarchy večinoma sploh ni predviden kot glavni način upravljanja sistema. Gre še hitreje! Vse najpomembnejše aplikacije so neposredno vezane na posamezne bližnjice. Terminal zaženete s `Super + Return`, brskalnik pa s `Super + Shift + Return`. Poskusite eno za drugim in videli boste čarobnost ploščičnega razporejanja v Hyprlandu:
 
-![Brskalnik in terminal v ploščicah drug ob drugem](images/navigation-browser-terminal.webp)
+![Brskalnik in terminal, razporejena drug ob drugem kot ploščici](images/navigation-browser-terminal.webp)
 
 Nato lahko pritisnete `Super + J`, da ju zložite enega na drugega namesto drug ob drugem:
 
-![Brskalnik zložen na terminalu](images/navigation-stacked.webp)
+![Brskalnik, zložen na terminal](images/navigation-stacked.webp)
 
 Znova pritisnite `Super + J`, da ju vrnete v položaj drug ob drugem. Nato v brskalniku poskusite `Super + Shift + Arrow Right`, da zamenjate okni.
 
-Zdaj poskusite `Super + Shift + T`, da zaženete Activity Monitor. Ta se bo prikazal kot lebdeče okno z naslovno vrstico, za katero ga lahko vlečete, in gumbi za minimiziranje, maksimiziranje, polaganje ploščic in zapiranje. Vsako lebdeče okno dobi eno, kjer koli je. V ploščice ga lahko položite z njegovim gumbom za ploščice ali s `Super + T` (in to pritisnete znova, da spet postane lebdeče, saj okno v ploščicah nima naslovne vrstice). Zdaj pritisnite `Super + Shift + F`, da odprete upravitelja datotek. Imeli boste urejeno postavitev s štirimi okni:
+Zdaj poskusite `Super + Shift + T`, da zaženete Activity Monitor. Ta se bo prikazal kot lebdeče okno z naslovno vrstico, za katero ga lahko vlečete, in gumbi za minimiziranje, maksimiziranje, ploščično razporeditev in zapiranje. Vsako lebdeče okno jo dobi, kjerkoli je. Razporedite ga lahko kot ploščico z njegovim gumbom za ploščično razporeditev ali s `Super + T` (in to pritisnete znova, da spet postane lebdeče, saj okno, razporejeno kot ploščica, nima naslovne vrstice). Zdaj pritisnite `Super + Shift + F`, da odprete upravitelj datotek. Imeli boste lično razporeditev na štiri dele:
 
-![Štiri okna v ploščicah: brskalnik, terminal, nadzornik dejavnosti in upravitelj datotek](images/navigation-fourway-tiling.webp)
+![Štiri okna, razporejena kot ploščice: brskalnik, terminal, Activity Monitor in upravitelj datotek](images/navigation-fourway-tiling.webp)
 
 ### Premikanje
 
-To so bližnjice na tipkovnici, ki jih boste uporabljali ves dan. Celoten seznam je v [hotkeys](10-hotkeys.md), `Super + K` pa ga pokaže na zaslonu.
+To so bližnjice, ki jih boste uporabljali ves dan. Celoten seznam je v [bližnjicah](10-hotkeys.md), `Super + K` pa ga pokaže na zaslonu.
 
-| Bližnjica na tipkovnici | Funkcija |
+| Bližnjica | Funkcija |
 | --- | --- |
 | `Super + Arrow` | Premakne fokus na okno v tisti smeri. Kazalec se premakne v njegovo središče, na robu zaslona pa se fokus nadaljuje na monitor na tisti strani |
 | `Super + Shift + Arrow` | Zamenja okno z oknom v tisti smeri |
@@ -37,7 +37,7 @@ To so bližnjice na tipkovnici, ki jih boste uporabljali ves dan. Celoten seznam
 | `Super + Alt + F` | Celotna širina, zgornja vrstica ostane |
 | `Super + Ctrl + F` | Cel zaslon znotraj okna (dobro za YouTube!) |
 
-Če držite `Super` in z miško kliknete okno, ga boste lahko prerazporedili, kjer sedi. Če držite `Super` in uporabite desni gumb miške, lahko oknu prosto spreminjate velikost.
+Če držite `Super` in z miško kliknete okno, boste lahko preuredili, kje sedi. Če držite `Super` in uporabite desni gumb miške, lahko oknu prosto spreminjate velikost.
 
 ### Več kot en monitor
 
@@ -48,81 +48,81 @@ Z več kot enim monitorjem ima vsak monitor svoje delovne prostore od 1 do 10, z
 - `Super + Shift + Ctrl + Arrows` premakne okno, na katerem ste, na monitor v tisti smeri, na delovni prostor, ki ga ta prikazuje.
 - `Super + Shift + Alt + Arrows` premakne delovni prostor, na katerem ste, na monitor v tisti smeri, kjer prevzame isto številko, če je prosta.
 
-Monitor obdrži svoje delovne prostore, ko ga izključite: pridružijo se delovnim prostorom drugega zaslona, oštevilčeni za tistimi, ki jih ta že ima, in se vrnejo pod svoje stare številke, ko se monitor vrne.
+Monitor obdrži svoje delovne prostore, ko ga izključite: pridružijo se drugemu zaslonu, oštevilčeni za tistimi, ki jih ta že ima, in se vrnejo pod svoje stare številke, ko se monitor vrne.
 
-### Postavitev dwindle v primerjavi z drsno postavitvijo
+### Postavitev dwindle v primerjavi s pomično postavitvijo
 
-Privzeta postavitev Omarchyja se imenuje dwindle. Vsa okna, ki jih odprete na enem delovnem prostoru, ves čas ohranja vidna, tudi če jih mora zaradi tega skrčiti.
+Privzeta postavitev v Omarchyju se imenuje dwindle. Vsa okna, ki jih odprete na enem delovnem prostoru, ves čas ohranja vidna, tudi če jih mora zaradi tega pomanjšati.
 
 ![Postavitev dwindle s tremi okni, ki si delijo en delovni prostor](images/navigation-dwindle-layout.webp)
 
-Lahko pa se odločite tudi, da delovni prostor spremenite v drsno postavitev, kjer so okna postavljena drugo ob drugem, onkraj vidnega roba zaslona. Lahko pa ga naredite lebdečega, kjer se okna prosto prekrivajo in jih postavite sami.
+Lahko pa se tudi odločite, da delovni prostor spremenite v pomično postavitev, kjer so okna postavljena drug ob drugem čez vidni rob zaslona. Lahko pa ga naredite lebdečega, kjer se okna prosto prekrivajo in jih postavite sami.
 
-![Drsna postavitev z dvema oknoma v celotni višini in obvestilom, da je postavitev delovnega prostora nastavljena na drsno](images/navigation-scrolling-layout.webp)
+![Pomična postavitev z dvema oknoma v polni višini in obvestilom, da je postavitev delovnega prostora nastavljena na pomično](images/navigation-scrolling-layout.webp)
 
-Pritisk na `Super + L` en sam delovni prostor spremeni v lebdečega, ponovni pritisk ga spremeni v drsnega, tretji pritisk pa ga vrne v dwindle. `Super + Alt + L` gre skozi njih v drugo smer.
+Pritisk na `Super + L` en delovni prostor spremeni v lebdečega, ponovni pritisk ga spremeni v pomičnega, tretji pritisk pa ga vrne v dwindle. `Super + Alt + L` gre skozi njiju v obratno smer.
 
-Zgornja vrstica delovni prostor, na katerem ste, označi z njegovo postavitvijo: kvadrat za dwindle, trikotnik za lebdečo in krog za drsno. Klik na to oznako prav tako kroži med postavitvami, enako pa tudi tipka za zaslon na prenosnikih, ki jo imajo.
+Zgornja vrstica delovni prostor, na katerem ste, označi z njegovo postavitvijo: kvadrat za dwindle, trikotnik za lebdečo in krog za pomično. Klik na to oznako prav tako kroži med postavitvami, prav tako pa tudi tipka za zaslon na prenosnikih, ki jo imajo.
 
-Izbira velja za posamezen delovni prostor in ostane. Tako lahko delovni prostor 1 obdržite na dwindle za brskanje, delovni prostor 2 pa na drsni za kodo, in po ponovnem zagonu se bosta vrnila taka.
+Izbira velja za vsak delovni prostor posebej in ostane. Tako lahko delovni prostor 1 obdržite na dwindle za brskanje, delovni prostor 2 pa na pomični postavitvi za kodo, in po ponovnem zagonu se bosta vrnila prav taka.
 
-Okno, ki tako ali tako lebdi (takšno, ki ste ga izločili s `Super + T`, ali aplikacija, ki se vedno odpre lebdeča), ostane lebdeče, ko se delovni prostor vrne v polaganje ploščic.
+Okno, ki tako ali tako lebdi (takšno, ki ste ga izločili s `Super + T`, ali aplikacija, ki se vedno odpre lebdeča), ostane lebdeče, ko se delovni prostor vrne na ploščično razporejanje.
 
 ### Privzeta postavitev
 
-Novi delovni prostori in vsi, ki jim s `Super + L` niste dali lastne postavitve, uporabljajo privzeto postavitev. Izberite jo pod _Appearance > Workspace Layout_: Tiling, Floating ali Scrolling. `omarchy hyprland workspace layout default scrolling` jo nastavi iz terminala.
+Novi delovni prostori in vsi, ki jim s `Super + L` niste dali lastne postavitve, uporabljajo privzeto postavitev. Izberete jo pod _Videz > Postavitev delovnega prostora_: Ploščična, Lebdeča ali Pomična. `omarchy hyprland workspace layout default scrolling` jo nastavi iz terminala.
 
-Sprememba privzete postavitve ponastavi vsak delovni prostor brez oken nanjo, medtem ko delovni prostor z okni na njem obdrži postavitev, ki jo ima. Okno, minimizirano v dok, še vedno šteje kot okno na delovnem prostoru, ki ga je zapustilo.
+Sprememba privzete postavitve ponastavi vsak delovni prostor brez oken nanjo, medtem ko tisti z okni na njem obdrži postavitev, ki jo ima. Okno, minimizirano v dok, še vedno šteje kot okno na delovnem prostoru, ki ga je zapustilo.
 
 ### Lebdeči delovni prostori
 
-Lebdeči delovni prostor deluje kot tradicionalno namizje: okna se prekrivajo, premikate in velikost jim spreminjate sami. Vsako okno dobi naslovno vrstico v barvah vaše teme, z gumbi za minimiziranje, maksimiziranje, polaganje ploščic in zapiranje.
+Lebdeči delovni prostor deluje kot tradicionalno namizje: okna se prekrivajo, premikate in spreminjate pa jih po velikosti sami. Vsako okno dobi naslovno vrstico v barvah vaše teme z gumbi za minimiziranje, maksimiziranje, ploščično razporeditev in zapiranje.
 
-![Lebdeči delovni prostor s prekrivajočimi se okni, vsako z naslovno vrstico in gumbi za minimiziranje, maksimiziranje, polaganje ploščic in zapiranje](images/navigation-floating-workspace.webp)
+![Lebdeči delovni prostor s prekrivajočimi se okni, od katerih ima vsako naslovno vrstico ter gumbe za minimiziranje, maksimiziranje, ploščično razporeditev in zapiranje](images/navigation-floating-workspace.webp)
 
 - Kliknite okno, da ga prinesete v ospredje.
-- Velikost mu spreminjajte s katerega koli roba ali vogala.
-- Dvokliknite naslovno vrstico, da maksimizirate okno, medtem ko zgornja vrstica ostane vidna, in znova, da dobite nazaj njegovo staro velikost.
-- `Super + M` minimizira tudi fokusirano okno. Minimizirano okno čaka v doku; kliknite njegovo aplikacijo, da ga prinesete nazaj.
+- Velikost mu spreminjajte s kateregakoli roba ali vogala.
+- Dvokliknite naslovno vrstico, da maksimizirate okno, zgornja vrstica pa ostane vidna, in znova, da dobite nazaj njegovo staro velikost.
+- Tudi `Super + M` minimizira fokusirano okno. Minimizirano okno čaka v doku; kliknite njegovo aplikacijo, da ga prinesete nazaj.
 
-Chrome in drugi brskalniki, ki temeljijo na Chromiumu, dobijo isto naslovno vrstico, ker jih Omarchy nastavi tako, da uporabljajo sistemsko naslovno vrstico. Brskalnik, ki ste ga preklopili nazaj na njegov lastni okvir, naslovno vrstico preskoči in namesto nje uporabi svojo glavo; `Super + Alt + F` ga maksimizira, `Super + M` pa ga minimizira.
+Chrome in drugi brskalniki, ki temeljijo na Chromiumu, dobijo isto naslovno vrstico, ker jih Omarchy nastavi tako, da uporabljajo sistemsko naslovno vrstico. Brskalnik, ki ste ga preklopili nazaj na njegov lastni okvir, naslovno vrstico preskoči in namesto nje uporablja svojo lastno glavo; `Super + Alt + F` ga maksimizira, `Super + M` pa ga minimizira.
 
 ### Dok
 
-Vsak delovni prostor ima dok s pripetimi aplikacijami, vsem, kar se izvaja, in gumbom za aplikacije, ki odpre mrežo vseh aplikacij. `Super + Alt + Space` in _Apps_ v meniju Omarchy odpreta tudi to mrežo. Dok ostane zunaj, ko je delovni prostor prazen, in ko delovni prostor ima okno, se skrije, dokler kazalec ne doseže njegovega roba. Okno v celozaslonskem načinu ga skrije v celoti.
+Vsak delovni prostor ima dok s pripetimi aplikacijami, vsem, kar se izvaja, in gumbom za aplikacije, ki odpre mrežo vseh aplikacij. `Super + Alt + Space` in _Aplikacije_ v meniju Omarchy odpreta tudi to mrežo. Dok ostane zunaj, dokler je delovni prostor prazen, ko pa ima delovni prostor okno, se skrije, dokler kazalec ne doseže njegovega roba. Celozaslonsko okno ga skrije v celoti.
 
-![Dok, prikazan nad dvema oknoma v ploščicah, upraviteljem datotek in Neovimom](images/navigation-dock-windows.webp)
+![Dok, prikazan nad dvema oknoma, razporejenima kot ploščici, upraviteljem datotek in Neovimom](images/navigation-dock-windows.webp)
 
 ![Mreža aplikacij z iskalnim poljem in ikono za vsako nameščeno aplikacijo](images/navigation-apps-grid.webp)
 
-| Naredite to | Za |
+| Naredite to | Za to |
 | --- | --- |
 | Kliknite aplikacijo | Jo odprete ali prinesete njeno okno v ospredje. Kliknite znova, da krožite med njenimi okni |
 | Srednje kliknite aplikacijo | Odprete novo okno |
-| Desno kliknite aplikacijo | Jo obdržite v doku, jo vzamete iz njega ali jo zaprete |
-| Vlečete ikono vzdolž doka | Jo premaknete. Če aplikacijo, ki se izvaja, povlečete med druge, tam ostane |
-| Povlečete gumb za aplikacije proti drugemu robu zaslona | Tja premaknete dok |
-| Desno kliknite gumb za aplikacije | Nastavite _Position_, _Layout_, _Visibility_ in _Background_ |
-| Desno kliknite aplikacijo na mreži ali pritisnite `Delete` | Jo odstranite |
+| Z desno tipko kliknite aplikacijo | Jo obdržite v doku, vzamete ven ali zaprete |
+| Povlecite ikono vzdolž doka | Jo premaknete. Če aplikacijo, ki se izvaja, povlečete med druge, tam ostane |
+| Povlecite gumb za aplikacije proti drugemu robu zaslona | Tja premaknete dok |
+| Z desno tipko kliknite gumb za aplikacije | Nastavite _Položaj_, _Postavitev_, _Vidnost_ in _Ozadje_ |
+| Z desno tipko kliknite aplikacijo na mreži ali pritisnite `Delete` | Jo odstranite |
 
-Nekaj aplikacij se na klik odzove drugače. Files prinese nazaj samo okno z delovnega prostora, na katerem ste, sicer pa odpre novega. Terminal in Agent vedno zaženeta drugo okno, čeprav se najprej vrne minimizirano okno. Aplikacije, ki jih obdržite v doku, so obledele, ko se ne izvajajo.
+Nekaj aplikacij se na klik odzove drugače. Files prinese nazaj samo okno z delovnega prostora, na katerem ste, sicer pa odpre novo. Terminal in Agent vedno zaženeta še eno okno, čeprav se minimizirano okno vrne najprej. Aplikacije, ki jih obdržite v doku, so zbledele, ko se ne izvajajo.
 
-Meni gumba za aplikacije, _Appearance_ v meniju Omarchy in ukazi v terminalu spreminjajo iste nastavitve:
+Meni gumba za aplikacije, _Videz_ v meniju Omarchy in ukazi v terminalu vsi spreminjajo iste nastavitve:
 
 | Nastavitev | Kaj naredi | V meniju Omarchy | Iz terminala |
 | --- | --- | --- | --- |
-| _Position_ | Izbere rob zaslona, na katerem sedi dok | _Appearance > Dock > Position_ | `omarchy dock position left` |
-| _Layout_ | Nastavi [the default layout](#the-default-layout) | _Appearance > Workspace Layout_ | `omarchy hyprland workspace layout default scrolling` |
-| _Visibility_ | Dok ohrani vedno vklopljen, ga prva aplikacija skrije ali ga ohrani vedno skritega | _Appearance > Dock > Visibility_ | `omarchy dock visibility always` |
-| _Background_ | Ikone vedno ohrani _Glassy_ ali _Clear_ | _Appearance > Dock > Background_ | `omarchy dock background glassy` |
+| _Položaj_ | Izbere rob zaslona, na katerem sedi dok | _Videz > Dok > Položaj_ | `omarchy dock position left` |
+| _Postavitev_ | Nastavi [privzeto postavitev](#the-default-layout) | _Videz > Postavitev delovnega prostora_ | `omarchy hyprland workspace layout default scrolling` |
+| _Vidnost_ | Obdrži dok vedno vklopljen, poskrbi, da ga prva aplikacija skrije, ali ga obdrži vedno skritega | _Videz > Dok > Vidnost_ | `omarchy dock visibility always` |
+| _Ozadje_ | Obdrži ikone vedno _Glassy_ ali _Clear_ | _Videz > Dok > Ozadje_ | `omarchy dock background glassy` |
 
-Če ne nastavite ozadja, ikone stojijo gole na praznem delovnem prostoru, na stekleni polici, ki zamegli vse, kar je za njimi, pa, ko delovni prostor ima okno.
+Če ne nastavite ozadja, ikone stojijo gole na praznem delovnem prostoru, na stekleni polici, ki zamegli vse, kar je za njimi, pa, ko ima delovni prostor okno.
 
-Če želite dok izklopiti, uporabite _Appearance > Dock > Visibility > Disable_ ali `omarchy dock visibility off`.
+Če želite dok izklopiti, uporabite _Videz > Dok > Vidnost > Onemogoči_ ali `omarchy dock visibility off`. Nato pride ven samo, ko je okno minimizirano, da lahko to okno dobite nazaj, razen če ima vrstica [seznam oken ali menijsko vrstico](09-the-top-bar.md#a-taskbar-or-a-menu-bar).
 
 ### Ikone na namizju
 
-Namizje je tako, kot pride, golo. _Appearance > Desktop Icons_ postavi ikone ob levo ali desno stran namizja, za vaš računalnik, domačo mapo, dokumente, disk, omrežje, brskalnik, terminal, nastavitve in smeti. Dvokliknite eno, da jo odprete.
+Namizje je tako, kot pride, golo. _Videz > Ikone na namizju_ postavi ikone po levi ali desni strani namizja za vaš računalnik, domačo mapo, dokumente, disk, omrežje, brskalnik, terminal, nastavitve in smeti. Dvokliknite eno, da jo odprete.
 
 Če želite imeti samo nekatere od njih, poimenujte tiste, ki jih želite, po vrsti:
 
@@ -133,32 +133,32 @@ omarchy desktop icons off
 
 ### Združevanje oken v skupine
 
-Skupina je več oken, ki si delijo eno ploščico, kot zavihki. Okna združujete v skupine s `Super + G`. Ko ste enkrat v skupini, bo vsako okno, ki ga zaženete, medtem ko je ta aktivna, pripadalo skupini. Med temi združenimi okni se lahko premikate s `Super + Ctrl + Arrow Left/Right` ali s `Super + Alt + 1/2/3/4`, da greste neposredno na združena okna po vrsti.
+Skupina je več oken, ki si delijo eno ploščico, kot zavihki. Okna združujete s `Super + G`. Ko ste v skupini, bo vsako okno, ki ga zaženete, ko je ta aktivna, pripadalo skupini. Med temi združenimi okni se lahko premikate s `Super + Ctrl + Arrow Left/Right` ali s `Super + Alt + 1/2/3/4`, da greste neposredno na združena okna po vrsti.
 
 Okno lahko premaknete iz skupine s `Super + Alt + G` ali razstavite celotno skupino tako, da znova pritisnete `Super + G`. Nazadnje lahko okna zunaj skupine premaknete vanjo s `Super + Alt + Arrows`.
 
 ### Izločanje oken
 
-Okno lahko izločite iz njegove dodelitve delovnemu prostoru s `Super + O`. To ga bo pripelo kot lebdeče okno, ki vam sledi na kateri koli delovni prostor greste. Odlično za predvajalnike videa in podobno.
+Okno lahko izločite iz njegove dodelitve delovnemu prostoru s `Super + O`. To ga bo pripelo kot lebdeče okno, ki vam sledi, na kateri koli delovni prostor greste. Odlično za predvajalnike videa in podobno.
 
-![Nadzornik dejavnosti, izločen in lebeč nad dvema oknoma v ploščicah](images/navigation-popped-window.webp)
+![Activity Monitor, izločen in lebdeč nad dvema oknoma, razporejenima kot ploščici](images/navigation-popped-window.webp)
 
-### Delovni prostor Scratchpad
+### Delovni prostor scratchpad
 
-Obstaja poseben delovni prostor scratchpad v celotni velikosti, ki prekriva kateri koli delovni prostor, na katerem ste trenutno. Do tega, kar je na njem, dostopate s `Super + S`, okna pa tja postavite s `Super + Alt + S`.
+Obstaja poseben delovni prostor scratchpad v polni velikosti, ki prekriva kateri koli delovni prostor, na katerem ste trenutno. Do tega, kar je na njem, dostopate s `Super + S`, okna pa tja postavite s `Super + Alt + S`.
 
 Dobro deluje za kontrolnike ali terminal, s katerim želite hitro komunicirati, ne da bi zapustili trenutni delovni prostor.
 
 ### Konzola Quake
 
-Nazadnje je tu še konzola Quake v polovični višini, ki se spusti nad kateri koli delovni prostor, na katerem ste trenutno. Preklopite jo s `Super + the key above Tab` (grave na postavitvah US), okno pa tja postavite s `Super + Shift + the key above Tab`.
+Nazadnje obstaja konzola Quake v polovični višini, ki se spusti nad kateri koli delovni prostor, na katerem ste trenutno. Preklopite jo s `Super + the key above Tab` (gravis na razporeditvah US), okno pa tja postavite s `Super + Shift + the key above Tab`.
 
-Prvič, ko se odpre, zažene terminal. Če bi tam raje imeli svojega privzetega [agent](32-ai.md), ga izberite pod _Setup > Keyboard > Qconsole_. Naprave, nameščene, preden je ta nastavitev obstajala, ostanejo na agentu, dokler je ne spremenite.
+Ko se prvič odpre, zažene terminal. Če bi tam raje imeli svojega privzetega [agenta](32-ai.md), ga izberite pod _Nastavitev > Tipkovnica > Qconsole_. Naprave, nameščene, preden je ta nastavitev obstajala, ostanejo na agentu, dokler je ne spremenite.
 
-Medtem ko je v konzoli eno samo okno, se spusti kot na sredino postavljena plošča, namesto da bi se raztezala čez zaslon. Nanjo postavite drugo aplikacijo in vrne se na celotno širino, da imata obe prostor, da sedita druga ob drugi.
+Ko ima konzola eno samo okno, se spusti kot osredinjena plošča, namesto da bi prekrivala zaslon. Nanjo postavite drugo aplikacijo in vrne se na celotno širino, da imata obe prostor, da sedita druga ob drugi.
 
-Če želite okno premakniti s scratchpada ali s konzole, ga pošljite neposredno na drug delovni prostor z nečim, kot je `Super + Shift + 1`.
+Če želite okno premakniti z delovnega prostora scratchpad ali konzole, ga pošljite neposredno na drug delovni prostor z nečim, kot je `Super + Shift + 1`.
 
 ### Treba se je malo navaditi!
 
-Traja malo časa, da se navadite na takšno navigacijo po namizju, toda ko se, se bo težko vrniti na tradicionalno izkušnjo namizja, ki se upravlja z miško!
+Malo traja, da se navadite tako krmariti po namizju, ko pa se, se boste težko vrnili k tradicionalni izkušnji namizja, ki ga poganja miška!

@@ -3,7 +3,8 @@ import qs.Commons
 import qs.Ui
 
 // The Omarchy mark, which opens the menu.
-//   label - a word beside the mark, such as "Start"
+//   label    - a word beside the mark, such as "Start"
+//   attached - opens the menu against this button, not in the middle of the screen
 BarWidget {
   id: root
   moduleName: "omarchy.menu"

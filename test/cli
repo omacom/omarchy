@@ -6,8 +6,6 @@ ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 CLI="$ROOT/bin/omarchy"
 TMPDIRS=()
 
-export PATH="$ROOT/bin:$PATH"
-
 # Tests point HOME at a scratch directory, but a desktop session also exports
 # the XDG base directories, which would keep pointing at the real home. Unset,
 # they follow HOME, as in test/shell.d/base-test.sh.
@@ -33,6 +31,8 @@ fail() {
   printf 'not ok - %s\n' "$1" >&2
   exit 1
 }
+
+source "$ROOT/test/shell.d/theme-core.sh"
 
 assert_output_contains() {
   local description="$1"
@@ -379,7 +379,7 @@ done
 printf '#!/bin/bash\necho "Test Font"\n' >"$FONT_TMPDIR/fake-bin/fc-list"
 chmod +x "$FONT_TMPDIR/fake-bin/fc-list"
 
-PATH="$FONT_TMPDIR/fake-bin:$ROOT/bin:$PATH" HOME="$FONT_TMPDIR" \
+PATH="$FONT_TMPDIR/fake-bin:$PATH" HOME="$FONT_TMPDIR" \
   "$ROOT/bin/omarchy-font-set" "Test Font" >/dev/null
 
 grep -qx 'font=Test Font:size=12' "$FONT_TMPDIR/.config/foot/foot.ini" || fail "font set preserves the Foot size set by omarchy display text size"
@@ -745,7 +745,7 @@ pass "headless theme set takes a dev-linked theme's stills from the package"
 make_tmpdir NOBG_TMPDIR
 mkdir -p "$NOBG_TMPDIR/.config/omarchy/backgrounds/tokyo-night"
 touch "$NOBG_TMPDIR/.config/omarchy/backgrounds/tokyo-night/README.md"
-PATH="$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" HOME="$NOBG_TMPDIR" OMARCHY_PACKAGED_THEMES_PATH="$NOBG_TMPDIR/none" \
+OMARCHY_PATH="$ROOT" HOME="$NOBG_TMPDIR" OMARCHY_PACKAGED_THEMES_PATH="$NOBG_TMPDIR/none" \
   OMARCHY_THEME_HEADLESS=1 "$ROOT/bin/omarchy-theme-set" "Tokyo Night"
 background_path=$(readlink -f "$NOBG_TMPDIR/.local/state/omarchy/current/background" 2>/dev/null || true)
 [[ $background_path == "$NOBG_TMPDIR/.local/state/omarchy/current/theme/backgrounds/omarchy.png" && -s $background_path ]] ||
@@ -785,7 +785,7 @@ esac
 EOF
 chmod +x "$FAKE_BIN/tmux"
 
-TMUX_LOG="$PI_TMPDIR/tmux.log" PATH="$FAKE_BIN:$ROOT/bin:$PATH" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-tmux"
+TMUX_LOG="$PI_TMPDIR/tmux.log" PATH="$FAKE_BIN:$PATH" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-tmux"
 grep -Fxq "'set-environment' '-g' 'COLORFGBG' '0;15'" "$PI_TMPDIR/tmux.log" || fail "tmux sync reads mode from colors.toml"
 pass "tmux sync reads mode from colors.toml"
 
@@ -809,7 +809,7 @@ done
 EOF
 chmod +x "$FAKE_BIN/sleep"
 
-HUNK_RUNNING=1 HUNK_SETTLED="$PI_TMPDIR/hunk-settled" PKILL_LOG="$PI_TMPDIR/pkill.log" PATH="$FAKE_BIN:$ROOT/bin:$PATH" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-hunk"
+HUNK_RUNNING=1 HUNK_SETTLED="$PI_TMPDIR/hunk-settled" PKILL_LOG="$PI_TMPDIR/pkill.log" PATH="$FAKE_BIN:$PATH" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-hunk"
 [[ $(grep -c -- '-WINCH -x hunk' "$PI_TMPDIR/pkill.log") == "1" ]] || fail "hunk sync returns before its settled nudge"
 touch "$PI_TMPDIR/hunk-settled"
 for _ in {1..200}; do
@@ -819,7 +819,7 @@ done
 [[ $(grep -c -- '-WINCH -x hunk' "$PI_TMPDIR/pkill.log") == "2" ]] || fail "hunk sync signals running hunk sessions"
 pass "hunk sync signals running hunk sessions"
 
-PKILL_LOG="$PI_TMPDIR/pkill-idle.log" PATH="$FAKE_BIN:$ROOT/bin:$PATH" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-hunk"
+PKILL_LOG="$PI_TMPDIR/pkill-idle.log" PATH="$FAKE_BIN:$PATH" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-hunk"
 [[ ! -e $PI_TMPDIR/pkill-idle.log ]] || fail "hunk sync skips signaling without running hunk"
 pass "hunk sync skips signaling without running hunk"
 rm -f "$FAKE_BIN/pgrep" "$FAKE_BIN/pkill" "$FAKE_BIN/sleep"
@@ -832,7 +832,7 @@ chmod +x "$FAKE_BIN/gsettings"
 
 # Every theme gets the Adwaita icons, whatever an old theme's icons.theme names.
 printf 'Yaru-blue\n' >"$CURRENT_THEME/icons.theme"
-GSETTINGS_LOG="$PI_TMPDIR/gsettings.log" DBUS_SESSION_BUS_ADDRESS="unix:path=$PI_TMPDIR/bus" PATH="$FAKE_BIN:$ROOT/bin:$PATH" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-gnome"
+GSETTINGS_LOG="$PI_TMPDIR/gsettings.log" DBUS_SESSION_BUS_ADDRESS="unix:path=$PI_TMPDIR/bus" PATH="$FAKE_BIN:$PATH" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-gnome"
 rm "$CURRENT_THEME/icons.theme"
 grep -q 'org.gnome.desktop.interface color-scheme prefer-light' "$PI_TMPDIR/gsettings.log" || fail "gnome sync reads mode from colors.toml"
 pass "gnome sync reads mode from colors.toml"
@@ -846,7 +846,7 @@ jq '.theme.font.family = "Inter"' "$ROOT/config/qtengine/config.json" >"$qt_home
 ln -s "$qt_home/dotfiles/qtengine.json" "$qt_home/.config/qtengine/config.json"
 
 jq '.theme.iconTheme = "Yaru-blue"' "$qt_home/dotfiles/qtengine.json" >"$qt_home/dotfiles/qtengine.tmp" && mv "$qt_home/dotfiles/qtengine.tmp" "$qt_home/dotfiles/qtengine.json"
-HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-qt"
+HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" "$ROOT/bin/omarchy-theme-set-qt"
 [[ -L $qt_home/.config/qtengine/config.json ]] || fail "qt sync writes through a symlinked config"
 jq -e '.theme.iconTheme == "Adwaita" and .theme.font.family == "Inter"' "$qt_home/dotfiles/qtengine.json" >/dev/null ||
   fail "qt sync changes only the icon theme in the user's config, to Adwaita"
@@ -867,7 +867,7 @@ chmod +x "$FAKE_BIN/omarchy-toggle-enabled"
 mkdir -p "$PI_TMPDIR/.vscode/extensions"
 generated_version="1.0.$(cksum "$PI_TMPDIR/.local/state/omarchy/current/theme/vscode-theme.json" | cut -d' ' -f1)"
 jq -n --arg key "local.omarchy-theme-$generated_version" '{($key):true}' >"$PI_TMPDIR/.vscode/extensions/.obsolete"
-PATH="$FAKE_BIN:$ROOT/bin:$PATH" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-vscode"
+PATH="$FAKE_BIN:$PATH" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-vscode"
 jq -e '.contributes.themes[0].uiTheme == "vs"' "$PI_TMPDIR/.vscode/extensions/omarchy-theme/package.json" >/dev/null || fail "vscode generated light theme uses VS Code light uiTheme"
 pass "vscode generated light theme uses VS Code light uiTheme"
 [[ ! -L $PI_TMPDIR/.vscode/extensions/omarchy-theme/themes/omarchy-color-theme.json ]] || fail "vscode generated theme survives current theme replacement"
@@ -891,7 +891,7 @@ bin_dir = os.path.join(os.environ['ROOT'], 'bin')
 removed_re = re.compile(r'^# omarchy:(legacy|usage|visibility|mutates|interactive)=')
 
 for name in sorted(os.listdir(bin_dir)):
-  if not name.startswith('omarchy-'):
+  if not name.startswith('omarchy-') or name.endswith('-core'):
     continue
   path = os.path.join(bin_dir, name)
   if not (os.path.isfile(path) and os.access(path, os.X_OK)):
@@ -1370,3 +1370,20 @@ assert_output_contains "transcode legacy route preserves args in help" "$output"
 # Compatibility wrapper resolves sibling binary even when checkout bin/ is not on PATH
 output=$(PATH="/usr/bin:/bin" "$(dirname -- "$CLI")/omarchy-transcode-ascii" --help)
 assert_output_contains "transcode ascii compatibility wrapper works off PATH" "$output" "omarchy media ascii"
+
+for cmd in omarchy-version omarchy-version-branch omarchy-version-channel omarchy-version-pkgs; do
+  for flag in -h --help; do
+    status=0
+    "$ROOT/bin/$cmd" "$flag" >"$PI_TMPDIR/ver.out" 2>"$PI_TMPDIR/ver.err" || status=$?
+    (( status == 0 )) && [[ $(<"$PI_TMPDIR/ver.out") == "Usage: $cmd" && ! -s $PI_TMPDIR/ver.err ]] ||
+      fail "$cmd $flag prints usage on stdout and exits 0"
+  done
+  for bad in "--bogus" "extra" "--help extra"; do
+    read -r -a args <<<"$bad"
+    status=0
+    "$ROOT/bin/$cmd" "${args[@]}" >"$PI_TMPDIR/ver.out" 2>"$PI_TMPDIR/ver.err" || status=$?
+    (( status == 2 )) && [[ ! -s $PI_TMPDIR/ver.out && $(<"$PI_TMPDIR/ver.err") == "Usage: $cmd" ]] ||
+      fail "$cmd $bad prints usage on stderr and exits 2"
+  done
+done
+pass "version commands print help on stdout and reject unexpected arguments on stderr"

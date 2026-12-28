@@ -1708,5 +1708,27 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Terminālis"
+  },
+  "appearance.sounds": {
+    "label": "Skaņas"
+  },
+  "appearance.sounds.startup": {
+    "label": "Palaišana",
+    "title": "Palaišanas skaņa"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Ieslēgts"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Izslēgts"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Vairāk"
   }
 }

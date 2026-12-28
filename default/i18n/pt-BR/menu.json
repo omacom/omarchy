@@ -1708,5 +1708,27 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Sons"
+  },
+  "appearance.sounds.startup": {
+    "label": "Inicialização",
+    "title": "Som de inicialização"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Ligado"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Desligado"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Mais"
   }
 }

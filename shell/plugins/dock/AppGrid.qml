@@ -220,6 +220,9 @@ Item {
       anchors.centerIn: parent
       radius: Style.cornerRadius
       color: Commons.Color.menu.background
+      fillGradient: Commons.Color.menu.backgroundGradient
+      texture: Border.texture("menu")
+      shadowSection: "menu"
       borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, root.borderWidth)
       padding: root.contentMargin
       opacity: root.dragging ? 0 : 1
@@ -301,7 +304,7 @@ Item {
         anchors.bottomMargin: card.contentBottomInset
         spacing: root.headerSpacing
 
-        Rectangle {
+        CornerRectangle {
           x: root.cellGutter
           width: parent.width - root.cellGutter * 2
           height: root.headerHeight
@@ -375,12 +378,13 @@ Item {
               }
 
               // The selection marks the app's name, not the whole cell.
-              Rectangle {
+              CornerRectangle {
                 anchors.centerIn: label
                 width: Math.min(cell.width - root.cellGutter * 2, label.contentWidth + Style.spacing.md * 2)
                 height: label.contentHeight + Style.spacing.xs * 2
                 radius: Style.cornerRadius
                 color: cell.selected ? Commons.Color.menu.selectedBackground : "transparent"
+                fillGradient: cell.selected ? Commons.Color.menu.selectedBackgroundGradient : null
               }
 
               Text {
@@ -460,39 +464,18 @@ Item {
             }
           }
 
-          // Measure the localized template without the query using Text so
-          // fallback glyphs (e.g. CJK) are shaped at their real advance width.
           Text {
-            id: emptyTemplateMeasure
-            visible: false
-            textFormat: Text.PlainText
-            text: Commons.I18n.t("dock.noAppsMatch").arg("")
-            font: emptyText.font
-          }
-
-          TextMetrics {
-            id: emptyQueryMetrics
-            font: emptyText.font
-            text: root.apps.length === 0 ? root.filterText : ""
-            elide: Qt.ElideRight
-            elideWidth: Math.max(0, emptyText.width - Math.ceil(emptyTemplateMeasure.implicitWidth))
-          }
-
-          Text {
-            id: emptyText
             anchors.centerIn: parent
             width: parent.width - Style.spacing.controlPaddingX * 2
             visible: root.apps.length === 0
             textFormat: Text.PlainText
-            text: root.filterText !== "" && emptyQueryMetrics.elidedText === ""
-              ? Commons.I18n.t("common.noMatches")
-              : Commons.I18n.t("dock.noAppsMatch").arg(emptyQueryMetrics.elidedText)
+            text: Commons.I18n.t("dock.noAppsMatch").arg(root.filterText)
             color: Commons.Color.menu.text
             opacity: 0.7
             font.family: Style.font.menuFamily
             font.pixelSize: Style.font.title
             horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
+            elide: Text.ElideMiddle
           }
         }
       }
@@ -529,6 +512,9 @@ Item {
       y: Math.min(root.menuPoint.y, panel.height - height - Style.gapsOut)
       radius: Style.cornerRadius
       color: Commons.Color.popups.background
+      fillGradient: Commons.Color.popups.backgroundGradient
+      texture: Border.texture("popups")
+      shadowSection: "popups"
       borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
       padding: Style.spacing.sm
 
@@ -571,7 +557,7 @@ Item {
     }
   }
 
-  component MenuRow: Rectangle {
+  component MenuRow: CornerRectangle {
     id: row
 
     property string text: ""
