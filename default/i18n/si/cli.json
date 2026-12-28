@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "තේමාව සෑම තැනම නොයෙදුණි",
   "theme.removeExtraTitle": "අමතර තේමාව ඉවත් කරන්න",
   "theme.removed": "තේමාව ඉවත් කළා",
-  "theme.repoPlaceholder": "Git repo URL (https හෝ git@host:org/repo.git)",
+  "theme.repoPlaceholder": "තේමාවේ නම, හෝ git repo URL එක (https හෝ git@host:org/repo.git)",
   "themeSync.disabled": "Herdr තේමා සමමුහුර්තය අක්‍රිය කළා",
   "themeSync.enabled": "Herdr තේමා සමමුහුර්තය සක්‍රිය කළා",
   "time.now": "%1  ·  %2  ·  සතිය %3",

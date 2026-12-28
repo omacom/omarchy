@@ -529,7 +529,7 @@
   "theme.notAppliedEverywhere": "Chủ đề chưa được áp dụng mọi nơi",
   "theme.removeExtraTitle": "Xóa chủ đề bổ sung",
   "theme.removed": "Đã xóa chủ đề",
-  "theme.repoPlaceholder": "URL kho Git (https hoặc git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Tên chủ đề, hoặc URL git repo (https hoặc git@host:org/repo.git)",
   "themeSync.disabled": "Đã tắt đồng bộ chủ đề Herdr",
   "themeSync.enabled": "Đã bật đồng bộ chủ đề Herdr",
   "time.now": "%1  ·  %2  ·  Tuần %3",

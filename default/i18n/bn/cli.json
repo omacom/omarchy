@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "থিম সব জায়গায় প্রয়োগ হয়নি",
   "theme.removeExtraTitle": "অতিরিক্ত থিম সরান",
   "theme.removed": "থিম সরানো হয়েছে",
-  "theme.repoPlaceholder": "Git রিপো URL (https বা git@host:org/repo.git)",
+  "theme.repoPlaceholder": "থিমের নাম, অথবা git repo URL (https বা git@host:org/repo.git)",
   "themeSync.disabled": "Herdr থিম সিঙ্ক বন্ধ",
   "themeSync.enabled": "Herdr থিম সিঙ্ক চালু",
   "time.now": "%1  ·  %2  ·  সপ্তাহ %3",

@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 
 # omarchy:summary=Turn a theme's theme.toml into the files Omarchy reads
-# omarchy:args=[--untrusted] | --colors <theme.toml> [mode] | --modes <theme.toml> | --json <theme.toml> | --check <theme-dir> [mode]
+# omarchy:args=[--untrusted] | --colors <theme.toml> [mode] | --modes <theme.toml> | --json <theme.toml> | --groups <theme.toml>... | --check <theme-dir> [mode]
 # omarchy:hidden=true
 
 # theme.toml holds a whole theme, light and dark. In the theme omarchy-theme-set
@@ -16,6 +16,7 @@
 #   --colors     print the colors.toml the theme gives in the mode it is in
 #   --modes      print that mode, then any other the theme has
 #   --json       print every mode's settings and full palette, for Theme Studio
+#   --groups     print the name and group of each theme that is in one, for the picker
 #   --check      report what is wrong with a theme that isn't staged
 
 import glob
@@ -340,7 +341,7 @@ def titlebar(section, directory):
         lines.append(f"o.titlebar_buttons = {lua(shown)}")
     elif buttons is not None:
         warn("windows.titlebar.buttons must be a list of tables")
-    return lines
+    return lines, config.get("bar_text_font")
 
 
 def frame(section, directory):
@@ -394,12 +395,18 @@ def shell_value(value):
 # Terminals read the user's own config after the theme's, so fontconfig puts the
 # theme's font first, in them alone. Every app can see the theme's fonts folder
 # while it is on, so its fonts take names no other has, which omarchy-font-list
-# leaves out, and come last for a character that an app's own font lacks.
-def terminal_font(name):
-    rules = "\n".join(f"""  <match target="pattern">
-    <test name="prgname"><string>{terminal}</string></test>
-    <edit name="family" mode="prepend_first" binding="strong"><string>Omarchy theme {name}</string><string>{name}</string></edit>
-  </match>""" for terminal in ("alacritty", "foot", "ghostty", "kitty"))
+# leaves out, and come last for a character that an app's own font lacks. Hyprland
+# draws the titlebars, and asks for their font by name. Each rule is a line, as
+# omarchy-font-set takes out those for terminals.
+def theme_fonts(terminal, titlebar):
+    if not terminal and not titlebar:
+        return None
+    asked = [(program, terminal, "") for program in ("alacritty", "foot", "ghostty", "kitty") if terminal]
+    if titlebar:
+        asked.append(("Hyprland", titlebar, f'<test name="family"><string>{titlebar}</string></test>'))
+    rules = "\n".join(f'  <match target="pattern"><test name="prgname"><string>{program}</string></test>{test}'
+                      f'<edit name="family" mode="prepend_first" binding="strong"><string>Omarchy theme {name}</string><string>{name}</string></edit></match>'
+                      for program, name, test in asked)
     return f"""<?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
 <fontconfig>
@@ -431,7 +438,7 @@ def terminals(section):
         lines["kitty.conf"].append(f"background_blur {20 if blur else 0}")
         # GTK asks for blur in its CSS.
         lines["ghostty.conf"] += [f"gtk-custom-css = {OMARCHY_PATH}/default/gtk/glass.css"] if blur else []
-    return lines if values else {}, font and terminal_font(font)
+    return lines if values else {}, font
 
 
 def shell(section):
@@ -450,7 +457,7 @@ def shell(section):
     return lines
 
 
-# --- [bar], [dock] and [desktop] ---
+# --- [bar], [dock], [desktop] and [lock] ---
 
 # A list of ids, or tables of an id and its settings. Only Omarchy's own, and only
 # how they look: the bar would run a command or load a file named in an entry.
@@ -470,9 +477,11 @@ def layout_json(document):
                  for path in glob.glob(f"{OMARCHY_PATH}/shell/plugins/**/*manifest.json", recursive=True)]
     widgets = listed("bar", [manifest["id"] for manifest in manifests if "bar-widget" in manifest["kinds"]], {
         "app": text("start|end", '"start" or "end"'),
+        "mark": text("text|accent", '"text" or "accent"'),
         "min_width": integer(16, 2000),
         "max_width": integer(16, 2000),
         "always_show": boolean,
+        "attached": boolean,
         "show_percentage": boolean,
         **dict.fromkeys(("label", "text", "format", "format_alt", "vertical_format", "vertical_format_alt"), WORDS),
     })
@@ -489,6 +498,9 @@ def layout_json(document):
         "icons": listed("desktop", ICONS, {"label": WORDS}),
         "list": lambda value: checked(value, {"title": WORDS, "footer": WORDS}, "desktop.list"),
     }, "desktop")
+    lock = checked(document.get("lock", {}), {
+        "layout": text("field|clock|corner|splash", '"field", "clock", "corner" or "splash"'), "blur": boolean,
+    }, "lock")
     if any(section in bar for section in BAR_SECTIONS):
         bar["layout"] = {name: bar.pop(section, []) for section, name in BAR_SECTIONS.items()}
     # null takes away what the user's shell.json has for the same thing.
@@ -496,7 +508,7 @@ def layout_json(document):
                                 (dock, "visibility", "autohide"), (desktop, "icons", "list")):
         if key in section:
             section.setdefault(other, None)
-    return {name: section for name, section in (("bar", bar), ("dock", dock), ("desktop", desktop)) if section}
+    return {name: section for name, section in (("bar", bar), ("dock", dock), ("desktop", desktop), ("lock", lock)) if section}
 
 
 # --- The file as a whole ---
@@ -517,7 +529,9 @@ ICONS = ("computer", "disk", "home", "documents", "network", "terminal", "browse
 LAYOUT = text("tiling|scrolling|floating", '"tiling", "scrolling" or "floating"')
 MODE = text("light|dark", '"light" or "dark"')
 LINE = text(r"[^\x00-\x1f]*", "a line of text")
-THEME = {"name": LINE, "author": LINE, "description": LINE, "mode": MODE}
+# The picker keeps a group's previews in a folder of this name.
+GROUP = text(r"[^\x00-\x1f/.][^\x00-\x1f/]{0,39}", "up to 40 letters, without a slash or a dot at the start")
+THEME = {"name": LINE, "author": LINE, "description": LINE, "group": GROUP, "mode": MODE}
 
 
 def load(path, chosen=None):
@@ -665,8 +679,9 @@ def unpack(directory, untrusted, chosen=None):
         "titlebar": lambda section: titlebar(table(section, "windows.titlebar"), directory),
         "frame": lambda section: frame(table(section, "windows.frame"), directory),
     }, "windows")
+    titlebars, titlebar_font = windows.get("titlebar", ([], None))
     # The frame first, so a border the theme sets itself stays.
-    settings["hyprland.lua"] = windows.get("frame", []) + lines + windows.get("titlebar", [])
+    settings["hyprland.lua"] = windows.get("frame", []) + lines + titlebars
     if borders:
         with open(colors, "a", encoding="utf-8") as file:
             file.writelines(f'{key} = "{value}"\n' for key, value in borders.items())
@@ -699,7 +714,7 @@ def unpack(directory, untrusted, chosen=None):
     # What stands in for the user's own pick while the theme is on.
     cursors = checked(document.get("cursors", {}), {"name": text(r"[\w][\w .+-]{0,99}", "a cursor set's name")}, "cursors")
     for file, value in (("cursors", cursors.get("name")), ("layout", layout.get("layout")),
-                        ("fontconfig.conf", font)):
+                        ("fontconfig.conf", theme_fonts(font, titlebar_font))):
         if value:
             write(f"{directory}/unpacked/{file}", value + "\n")
     if arranged := layout_json(document):
@@ -710,7 +725,7 @@ def unpack(directory, untrusted, chosen=None):
     }, "branding")
 
     known = {"branding", "cursors", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser", "windows",
-             "bar", "dock", "desktop"}
+             "bar", "dock", "desktop", "lock"}
     for name in sorted(set(document) - known):
         warn(f"unknown section [{name}]" if isinstance(document[name], dict) else f"{name} is outside a section")
 
@@ -744,6 +759,14 @@ if __name__ == "__main__":
     elif len(args) == 2 and args[0] == "--modes":
         _, mode, others = load(args[1])
         print("\n".join(filter(None, [mode, *others])))
+    elif len(args) > 1 and args[0] == "--groups":
+        for path in args[1:]:
+            try:
+                with open(path, "rb") as file:
+                    group = GROUP(tomllib.load(file)["theme"]["group"])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            print(os.path.basename(os.path.dirname(path)), group, sep="\t")
     elif len(args) == 2 and args[0] == "--json":
         print(json.dumps(describe(args[1]), default=str))
     elif len(args) in (2, 3) and args[0] == "--check":
@@ -752,4 +775,4 @@ if __name__ == "__main__":
         unpack(STAGED, bool(args))
     else:
         sys.exit("Usage: omarchy-theme-unpack [--untrusted] | --colors <theme.toml> [mode] | --modes <theme.toml> | "
-                 "--json <theme.toml> | --check <theme-dir> [mode]")
+                 "--json <theme.toml> | --groups <theme.toml>... | --check <theme-dir> [mode]")

@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "A téma nem érvényesült mindenhol",
   "theme.removeExtraTitle": "Extra téma eltávolítása",
   "theme.removed": "Téma eltávolítva",
-  "theme.repoPlaceholder": "Git repo URL (https vagy git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Téma neve vagy git tároló URL-je (https vagy git@host:org/repo.git)",
   "themeSync.disabled": "Herdr témaszinkron kikapcsolva",
   "themeSync.enabled": "Herdr témaszinkron bekapcsolva",
   "time.now": "%1  ·  %2  ·  %3. hét",

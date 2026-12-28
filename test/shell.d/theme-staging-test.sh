@@ -11,7 +11,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
-trap 'rm -rf "$test_tmp"' EXIT
+# The theme picker draws thumbnails in the background, which may still add files.
+trap 'until rm -rf "$test_tmp" 2>/dev/null; do sleep 0.1; done' EXIT
 
 home="$test_tmp/home"
 state="$home/.local/state/omarchy/current"
@@ -240,10 +241,16 @@ for font in one two; do
   set_theme lettered || fail "omarchy-theme-set applies a theme with fonts" "$(cat "$test_tmp/stderr")"
   last=$folder
   folder=$(sed -n '/^\[fonts\]$/,$s/^folder = "\(.*\)"$/\1/p' "$(staged shell.toml)")
-  [[ $folder != "$last" && $(cat "$(staged "$folder/letters.ttf")") == "$font" ]] || fail "a theme's fonts folder is named after what is in it"
+  [[ $folder != "$last" && $(cat "$state/../theme-fonts/$folder/letters.ttf") == "$font" ]] || fail "a theme's fonts are kept in a folder named after what is in them"
 done
+set_theme tokyo-night
+[[ $(cat "$state/../theme-fonts/$last/letters.ttf" "$state/../theme-fonts/$folder/letters.ttf") == "onetwo" ]] || fail "a theme's fonts stay when it goes, as the shell still holds them"
+mv "$themes/lettered/fonts/letters.ttf" "$themes/lettered/fonts/text.ttf"
+set_theme lettered
+folder=$(sed -n '/^\[fonts\]$/,$s/^folder = "\(.*\)"$/\1/p' "$(staged shell.toml)")
+[[ -f $state/../theme-fonts/$folder/text.ttf ]] || fail "a theme's renamed font is kept by its new name"
 [[ $(wc -l <"$test_tmp/shell.toml") == 2 ]] || fail "a linked shell.toml is left as it was"
-pass "a theme's fonts are staged under a name of their own"
+pass "a theme's fonts are kept under a name of their own"
 
 mkdir -p "$themes/linked" "$test_tmp/elsewhere"
 printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[terminal]\nfont = "Mono"\n' >"$themes/linked/theme.toml"
@@ -283,6 +290,16 @@ XML
   rm "$state/theme/unpacked/fontconfig.conf"
   [[ $(font_for foot) == "$letters" ]] || fail "terminals go back to the user's font" "$(font_for foot)"
   pass "a theme's terminal font shows in terminals alone"
+  # Hyprland's config takes plainer names than a terminal's.
+  if [[ $family =~ ^[A-Za-z0-9\ .+-]+$ ]]; then
+    printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[windows.titlebar]\nfont = "%s"\n' "$family" >"$themes/typed/theme.toml"
+    set_theme typed || fail "a theme with a titlebar font applies" "$(cat "$test_tmp/stderr")"
+    [[ $(font_for Hyprland) == "$state/theme/fonts/$bundled" ]] || fail "titlebars show the theme's font" "$(font_for Hyprland)"
+    [[ $(font_for foot) == "$letters" ]] || fail "a titlebar font leaves terminals alone" "$(font_for foot)"
+    pass "a theme's titlebar font shows in titlebars alone"
+  else
+    skip "$family can't be a titlebar's font"
+  fi
 else
   skip "no monospace font to check a theme's terminal font with"
 fi
@@ -737,22 +754,26 @@ cat >>"$themes/own/theme.toml" <<'TOML'
 [bar]
 position = "bottom"
 background = "opaque"
-left = [{ id = "omarchy.menu", label = "Start" }, "omarchy.window-list"]
+left = [{ id = "omarchy.menu", label = "Start", attached = true }, "omarchy.window-list"]
 right = [{ id = "omarchy.clock", format = "h:mm AP", vertical_format = "HH\nmm" }]
 [dock]
 visibility = "off"
 [desktop]
 side = "left"
 icons = ["home", { id = "trash", label = "Regret Bin" }]
+[lock]
+layout = "clock"
+blur = false
 TOML
 set_theme own || fail "a theme with a bar applies" "$(cat "$test_tmp/stderr")"
 jq -e '. == {
   bar: { id: null, position: "bottom", background: "opaque", transparent: null, layout: {
-    left: [{ id: "omarchy.menu", label: "Start" }, { id: "omarchy.window-list" }], centerBegin: [], center: [], centerEnd: [],
+    left: [{ id: "omarchy.menu", label: "Start", attached: true }, { id: "omarchy.window-list" }], centerBegin: [], center: [], centerEnd: [],
     right: [{ id: "omarchy.clock", format: "h:mm AP", verticalFormat: "HH\nmm" }], tray: [] } },
   dock: { visibility: "off", autohide: null },
-  desktop: { side: "left", icons: [{ id: "home" }, { id: "trash", label: "Regret Bin" }], list: null }
-}' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar, dock and desktop are staged" "$(cat "$(staged unpacked/shell.json)" "$test_tmp/stderr")"
+  desktop: { side: "left", icons: [{ id: "home" }, { id: "trash", label: "Regret Bin" }], list: null },
+  lock: { layout: "clock", blur: false }
+}' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar, dock, desktop and lock screen are staged" "$(cat "$(staged unpacked/shell.json)" "$test_tmp/stderr")"
 
 # Nothing that would run a command or load a file gets through.
 cp "$themes/own/theme.toml" "$test_tmp/good.toml"
@@ -765,7 +786,7 @@ for widget in '{ id = "omarchy.clock", exec = "id" }' '{ id = "omarchy.clock", t
 done
 cp "$test_tmp/good.toml" "$themes/own/theme.toml"
 set_theme tokyo-night && [[ ! -e $(staged unpacked/shell.json) ]] || fail "a theme's bar goes with it"
-pass "a theme arranges the bar, dock and desktop with Omarchy's own plugins alone"
+pass "a theme arranges the bar, dock, desktop and lock screen with Omarchy's own plugins alone"
 
 # Glassy goes over what a theme sets for terminals, and leaves it as it was.
 printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n'"$hues"'[terminal]\nopacity = 0.8\nblur = false\n' >"$themes/own/theme.toml"
@@ -806,3 +827,9 @@ touch -d '@1700000000.200' "$moded/backgrounds/dark"
 pick_rows >/dev/null
 [[ $home/.cache/omarchy/theme-selector/previews/moded.png -ef $moded/backgrounds/dark/2-night.png ]] || fail "the picker follows a wallpaper renamed within a second"
 pass "the theme picker lists themes with only light or dark wallpapers"
+
+printf '[theme]\ngroup = "Night Shift"\n' >>"$moded/theme.toml"
+pick_rows | grep -q "/previews/groups/Night Shift/moded.png" || fail "the picker keeps a theme with its group"
+sed -i 's/Night Shift/..\/..\/out/' "$moded/theme.toml"
+pick_rows | grep -q "/previews/moded.png" || fail "a group that isn't a plain name is left out"
+pass "the theme picker keeps a theme with its group"

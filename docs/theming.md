@@ -130,7 +130,7 @@ opacity = 0.98
 
 | Section | What it sets |
 | --- | --- |
-| `[theme]` | `name`, `author` and `description`, and the `mode` to start in, `light` or `dark` |
+| `[theme]` | `name`, `author` and `description`, the `mode` to start in, `light` or `dark`, and a [`group`](#groups) |
 | `[colors]` | The palette, with the keys of [`colors.toml`](#colorstoml) but `mode`, which goes in `[theme]` |
 | `[hyprland]` | `layout`, the default for workspaces (`tiling`, `scrolling` or `floating`), `gaps_in`, `gaps_out` (one number, or top, right, bottom and left), `border_size`, `rounding`, `rounding_power` (1 cuts the corners off, 2 rounds them, higher is squarer), `active_border` and `inactive_border` (colors and an angle), `active_opacity`, `inactive_opacity` and `fullscreen_opacity` (0.2 to 1), `dim_inactive`, `dim_strength` |
 | `[hyprland.blur]` | `enabled`, `size`, `passes`, `noise`, `contrast`, `brightness`, `vibrancy`, `vibrancy_darkness`, `ignore_opacity` |
@@ -144,6 +144,7 @@ opacity = 0.98
 | `[bar]` | `position` (`top`, `bottom`, `left` or `right`), `background` (`opaque`, `glassy` or `none`), and the [widgets](#bar-dock-and-desktop) in `left`, `center_begin`, `center`, `center_end`, `right` and `tray` |
 | `[dock]` | `position`, `background` (`auto`, `glassy` or `none`) and `visibility` (`always`, `first-app`, `hidden` or `off`) |
 | `[desktop]` | [Icons on the desktop](#bar-dock-and-desktop): `side` (`left`, `right` or `off`), `icons`, and `list` for a text listing |
+| `[lock]` | The [lock screen](#lock-screen)'s `layout` (`field`, `clock`, `corner` or `splash`), and `blur` for its wallpaper |
 | `[keyboard]`, `[browser]` | `color`, for the keyboard's lights and the browser's toolbar |
 | `[branding]` | `about` and `screensaver`, each a text file, PNG or SVG in the theme |
 | `[cursors]` | `name`, a cursor set to use |
@@ -154,9 +155,13 @@ A color is `#rrggbb`, `#rrggbbaa`, `rgb(rrggbb)`, `rgba(rrggbbaa)` or a key from
 
 Sections at the top hold for both modes, and `[light.*]` and `[dark.*]` go over them, whichever section it is. A theme has a mode when it has colors for it, and `mode` in `[theme]` says which to start in. One with a single palette just has `[colors]` and needs no `mode`, as its background tells. Wallpapers for one mode go in `backgrounds/light/` or `backgrounds/dark/`, and the others are used in both. `omarchy theme mode light` switches, and the choice holds for every theme that has both.
 
+### Groups
+
+Themes with the same `group = "Vintage Machines"` in `[theme]` share one card in the theme picker, after the other themes. `Enter` opens it and `Escape` goes back, and typing still finds every theme. A theme alone in its group is listed with the others. `omarchy-theme-switcher` keeps a group's previews in `groups/<its name>`, which is how the picker knows.
+
 ### In place of the user's own
 
-The bar, dock, desktop icons, layout, cursors and branding are things a user picks too. A theme's show while it is on, and theirs are back with the next theme.
+The bar, dock, desktop icons, lock screen, layout, cursors and branding are things a user picks too. A theme's show while it is on, and theirs are back with the next theme.
 
 - **Layout:** `omarchy-theme-set-layout` sets the default, so a workspace with windows on it keeps the layout it has. Layouts saved for single workspaces are put aside and come back too. A default the user picks while the theme is on stays theirs.
 - **Cursors:** `name` is a set from `omarchy cursors list`. A theme can also bring its own in a `cursors/` folder, laid out as [a set](#drawing-a-set) is, and then needs no name. It is held to the same checks, so a theme from a git repo can ship one. A set that is missing or broken leaves the user's in use, and an account that never picked one is left alone.
@@ -166,10 +171,29 @@ The bar, dock, desktop icons, layout, cursors and branding are things a user pic
 
 These arrange Omarchy's own plugins. `omarchy-theme-unpack` writes them to `unpacked/shell.json`, which the shell lays over the user's `shell.json` without changing it.
 
-- **Widgets:** each is an id, or a table with an `id` and any of `label` (the menu button's), `text` (the screen title's), `format`, `format_alt`, `vertical_format` and `vertical_format_alt` (the clock's), `min_width` and `max_width` (the window title's, and the window list's `max_width`), `app = "end"` (the menu bar leaves the app's name to a window title elsewhere), `always_show` (the indicators) and `show_percentage` (the battery). Naming any widget sets the whole bar, so a section left out is empty. Settings the theme leaves alone, such as the user's cities, stay theirs.
+- **Widgets:** each is an id, or a table with an `id` and any of `label` and `attached` (the menu button's word and whether the menu opens against it; `label` also names the window title when no window is focused), `text` (the screen title's), `format`, `format_alt`, `vertical_format` and `vertical_format_alt` (the clock's), `min_width` and `max_width` (the window title's, and the window list's `max_width`), `app = "end"` (the menu bar leaves the app's name to a window title elsewhere), `mark = "accent"` (the menu bar's system mark in the theme's accent color), `always_show` (the indicators) and `show_percentage` (the battery). Naming any widget sets the whole bar, so a section left out is empty. Settings the theme leaves alone, such as the user's cities, stay theirs.
 - **Desktop icons:** `computer`, `disk`, `home`, `documents`, `network`, `terminal`, `browser`, `settings` and `trash`, each with a `label` if it should have another name. `[desktop.list]` shows them as lines of text, between its `title` and `footer`.
 - **Only Omarchy's own:** a theme can't name another plugin, a command or a QML file, since those run code. The user's own plugins on a bar the theme replaces come back with it.
 - **Changes while it is on:** a change to a key the theme sets, such as a widget added to its bar or dragged elsewhere, belongs to that theme. It is there again when the user comes back to it, and `omarchy bar defaults` or `omarchy dock defaults` drops it. A change to any other key, such as an app pinned to the dock, is to the user's own.
+
+### Lock screen
+
+`layout` in `[lock]` picks one of four arrangements, and `blur = false` leaves the wallpaper sharp. As with the bar, `omarchy-theme-unpack` puts them in `unpacked/shell.json`, over the `lock` that the user set with `omarchy lock screen`.
+
+| `layout` | What it shows |
+| --- | --- |
+| `field` | The password field alone. The default |
+| `clock` | A large clock and the date over the field |
+| `corner` | A small clock and the date in the bottom left corner, or the right one in a right-to-left language |
+| `splash` | The drive unlock screen: the theme's `splash/unlock.png`, or the Omarchy logo, on its splash background, with no wallpaper |
+
+```toml
+[lock]
+layout = "clock"
+blur = false
+```
+
+The colors are in [`[shell.lock]`](#surface-tokens). The time is 12-hour or 24-hour as the bar's clock is, or as Setup > Region > Formats says when the bar shows no time. `omarchy-shell lock preview` shows the result without locking, and a click closes it. Leave anything about the owner, such as a name or a notification, out of the lock screen, since a stranger can read it.
 
 ### Titlebars and frames
 
@@ -193,6 +217,8 @@ repeat = 24
 
 - **Buttons:** the ones listed take the place of Omarchy's, each side filling inward. An `action` is `close`, `tile`, `maximize`, `minimize`, `front` or `back`, and the last two put a window over or under the others. `side`, `size`, `image`, `image_inactive` and `image_hover` are optional.
 - **Frames:** tiled and floating windows both get one. `size` is its width on screen, `slice` the side of the picture's corners and `repeat` the length between them, both in the picture's own pixels. Hyprland's border goes, unless `border_size` is set too, and gaps turned off with `Super + Shift + Backspace` take the frame with them.
+
+`font` is a font's own name, one on the system or in the theme's [`fonts/` folder](#a-themes-own-icons-screensaver-and-fonts).
 
 Hyprland draws the pictures itself, so `omarchy-theme-unpack` draws each once first, and leaves out one that fails or takes over a second. The user's own `plugin.hyprbars` settings in `~/.config/hypr` come after the theme's.
 
@@ -226,7 +252,11 @@ A theme predating `colors.toml` is not left without a palette: its `alacritty.to
 
 The restriction lives in `omarchy-theme-set` rather than in `omarchy-theme-install` on purpose. Filtering at staging also covers themes installed before the rule existed and files a theme gains later through `omarchy theme update`.
 
-What this does not cover: a theme distributed as an archive rather than a git repo, extracted into `~/.config/omarchy/themes/` by hand, is indistinguishable from one the user wrote and stages in full. `omarchy theme install` only takes git URLs, so the supported path is always filtered, but the check is a statement about where a theme came from and not a sandbox.
+### Themes from themes.omarchy.org
+
+`omarchy theme install <name>` and the theme browser (`omarchy theme browse`, `shell/plugins/theme-browser`) take a theme from the site instead of a URL. The site checks each listed repo at one commit, and `omarchy-theme-fetch` installs exactly that commit, so nothing pushed since comes along. It downloads only the kinds of files a theme is made of, listed at the top of that script: TOML, pictures, videos, sounds, fonts, shaders, text, and the license and readme. Scripts, programs and Lua in the repo never reach the machine, and `alacritty.toml` only does for an old theme with neither a `colors.toml` nor a `theme.toml` to take its colors from. A new kind of file themes can use has to be added there. It leaves an `omarchy-marketplace` file in the clone's `.git`, where no repo can put one of its own. `omarchy theme update` moves a theme with that file to the commit the site lists now, and pulls the others as before. A folder without the file, or with changes in it, is the user's own and is never replaced. `omarchy-theme-set` then applies the rules above to these themes as to any other repo.
+
+What this does not cover: a theme distributed as an archive rather than a git repo, extracted into `~/.config/omarchy/themes/` by hand, is indistinguishable from one the user wrote and stages in full. `omarchy theme install` only takes a git URL or a listed name, so the supported paths are always filtered, but the check is a statement about where a theme came from and not a sandbox.
 
 ## `colors.toml`
 
@@ -374,6 +404,10 @@ selected-background-alpha = 0.35
 
 Stops are spread evenly. `0deg` runs left to right and `90deg` runs top to bottom. The alpha companion multiplies every stop's own alpha. The menu, app grid, clipboard, emoji picker and reminders share the card fill, and all but reminders share the selected-item fill. `[popups]` covers the bar panels, popup cards, and the tray and dock menus; dropdown lists stay solid. Anything that can only take a solid color uses the first stop.
 
+`background-texture = "stripes(#f7f7f7 #ececec 2)"` in `[bar]`, `[popups]`, `[menu]`, `[notifications]` and `[polkit]` lays lines over that fill: two hex colors in turn, each as many pixels high as the number says, or one. A bar has them only while it is solid.
+
+`[dock]` styles the shelf behind a glassy dock: `background-texture`, which also squares its corners, `flush` (true to extend the shelf flush against the screen edge), `border`, `border-width`, and `background-alpha` for all of it. `icon-size` is 16 to 64 (36 unless set, and less while the dock holds more apps than fit), and `apps-icon` names an icon to show on the apps button. `frame` in `[bar]` carries the bar's color around the desktop, that many pixels wide up to 128. Windows go over it, so the theme leaves room with `gaps_out`.
+
 ### Surface shadows
 
 Outer shell cards can opt into one shadow per surface section. Shadows are off by default, so existing themes keep their appearance. Set `shadow-alpha` above zero to enable a shadow; setting only its color or geometry does not enable it.
@@ -445,6 +479,16 @@ border-alpha = 0.8
 If a color stop already includes alpha, the stop alpha and `border-alpha` are
 combined.
 
+A border can also be a raised edge, lit from the top left:
+
+```toml
+[popups]
+border = "bevel(#ffffff #dfdfdf #808080 #000000)"
+border-width = 2
+```
+
+The four colors are the outer light, inner light, inner shade and outer shade. Two colors, `bevel(#ffffff #808080)`, make a single ring. In reverse order the edge is sunken. A bevel ignores the border alpha, and with rounded corners it turns into a plain border in the last color. `[bar]` takes `border` and `border-width` too, shown while the bar is solid. Its `item-border` and `active-item-border`, with their widths, go around the items with a label, such as the windows in the window list, and the one in use.
+
 ### Border widths
 
 Border widths accept CSS-style lists:
@@ -513,6 +557,17 @@ focus-border-width = "2 2 2 4"
 ```
 
 Set a border width to `0` to keep the fill but remove that state border.
+
+A few keys are off unless set. `pressed-border` is a held button's border, `field-border` a text field's, and `field-focus-border` that of the one being typed in, which otherwise has the focus border. `field-background` fills text fields, and `normal-background`, `hover-cursor-background`, `focus-background`, `selected-background` and `pressed-background` fill buttons in each state (at rest only those with a border), with a color or a [gradient](#surface-fills):
+
+```toml
+[controls]
+normal-border     = "bevel(#ffffff #808080)"
+pressed-border    = "bevel(#808080 #ffffff)"
+field-border      = "bevel(#808080 #ffffff)"
+field-background  = "#ffffff"
+normal-background = "#ffffff #dddddd 90deg"
+```
 
 ### Surface sections
 
@@ -608,7 +663,7 @@ A theme can hold an `icons/` folder, laid out as an icon set, as it can hold [cu
 
 A `screensaver/` folder is shown in place of the picked screensaver in the same way. It has no code to run either, only a shader or a movie: [screensavers.md](screensavers.md#a-themes-own) says what goes in it.
 
-A `fonts/` folder holds the fonts the theme's `shell.toml`, or `[shell.font]` and `[shell.bar]` in its `theme.toml`, name, as a file name alone. The shell loads them from there, so nothing is installed. Terminals keep the font their user picked, unless [`font` in `[terminal]`](#terminals) names one. In `shell.toml`:
+A `fonts/` folder holds the fonts the theme's `shell.toml`, or `[shell.font]` and `[shell.bar]` in its `theme.toml`, name, as a file name alone. The shell loads its own copy, kept in `~/.local/state/omarchy/theme-fonts`, so nothing is installed. Terminals keep the font their user picked, unless [`font` in `[terminal]`](#terminals) names one. In `shell.toml`:
 
 - `[font]` `family` is the font's own name, and letters the bar, menus, panels and notifications. `file` is the font file that holds it, which does nothing without `family` and is left out for a font already on the system.
 - `[bar]` `icon-file` draws the bar's icons, at the code points the bar already uses. One it lacks stays as it is. With glyphs 14 pixels across on a grid of 16, `icon-size = 14` and `icon-font = 16` show them pixel for pixel.

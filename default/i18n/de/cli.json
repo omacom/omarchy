@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "Design nicht überall angewendet",
   "theme.removeExtraTitle": "Zusätzliches Design entfernen",
   "theme.removed": "Design entfernt",
-  "theme.repoPlaceholder": "Git-Repo-URL (https oder git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Designname oder Git-Repo-URL (https oder git@host:org/repo.git)",
   "themeSync.disabled": "Herdr-Design-Sync deaktiviert",
   "themeSync.enabled": "Herdr-Design-Sync aktiviert",
   "time.now": "%1  ·  %2  ·  Woche %3",

@@ -25,4 +25,4 @@
 # omarchy:subcommand=ask <message> [--wait] [--timeout seconds] — Tell the person the agent needs them, with a button that shows the agent's desktop
 # omarchy:examples=omarchy agent computer launch omawrite | omarchy agent computer controls | omarchy agent computer press 1 --text 'Draft' | omarchy agent computer type 'Hello' | omarchy agent computer ask 'Please sign in to the site' --wait | omarchy agent computer controls --window Settings --foreground | omarchy agent computer press Search --text 'night light' --foreground | omarchy agent computer screenshot --window firefox --jpeg | omarchy agent computer do 'Turn off notifications' --window Settings
 
-PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer "$@"
+exec omarchy-computer-core computer "$@"

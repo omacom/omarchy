@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "Hindi nailapat kahit saan ang tema",
   "theme.removeExtraTitle": "Alisin ang sobrang tema",
   "theme.removed": "Naalis ang tema",
-  "theme.repoPlaceholder": "URL ng Git repo (https o git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Pangalan ng tema, o URL ng git repo (https o git@host:org/repo.git)",
   "themeSync.disabled": "Naka-disable ang sync ng tema ng Herdr",
   "themeSync.enabled": "Naka-enable ang sync ng tema ng Herdr",
   "time.now": "%1  ·  %2  ·  Linggo %3",

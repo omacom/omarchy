@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Limine Snapper Restore</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M5 3h22v5h-22zM4 4h1v24h-1zM27 4h1v24h-1zM3 5h1v22h-1zM28 5h1v22h-1zM5 8h2v21h-2zM9 8h4v1h-4zM20 8h7v1h-7zM10 9h1v1h-1zM21 9h6v1h-6zM14 10h4v2h-4zM22 10h5v1h-5zM12 11h2v2h-2zM18 11h2v6h-2zM23 11h4v1h-4zM14 12h1v10h-1zM17 12h1v4h-1zM20 12h1v8h-1zM24 12h3v17h-3zM7 14h1v15h-1zM21 14h1v5h-1zM8 15h6v4h-6zM15 17h1v5h-1zM16 18h2v4h-2zM8 19h1v10h-1zM11 19h3v1h-3zM18 19h2v2h-2zM12 20h2v1h-2zM23 20h1v9h-1zM9 21h1v8h-1zM18 21h1v1h-1zM10 22h1v7h-1zM22 22h1v7h-1zM11 23h1v6h-1zM20 23h2v6h-2zM12 24h8v5h-8z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M29 6h1v22h-1zM28 27h1v2h-1zM27 28h1v2h-1zM6 29h21v1h-21z"/>
+  <path fill="#0000ff" stroke="#0000ff" stroke-width=".06" d="M7 8h2v6h-2zM13 8h7v2h-7zM9 9h1v6h-1zM11 9h2v2h-2zM20 9h1v3h-1zM10 10h1v5h-1zM13 10h1v1h-1zM18 10h2v1h-2zM21 10h1v4h-1zM11 11h1v4h-1zM22 11h1v11h-1zM23 12h1v8h-1zM12 13h2v2h-2zM8 14h1v1h-1zM9 19h2v2h-2zM21 19h1v4h-1zM11 20h1v3h-1zM20 20h1v3h-1zM10 21h1v1h-1zM12 21h2v3h-2zM19 21h1v3h-1zM14 22h5v2h-5z"/>
+  <path fill="#ffff00" stroke="#ffff00" stroke-width=".06" d="M15 12h2v5h-2zM17 16h1v2h-1zM16 17h1v1h-1zM18 17h2v2h-2z"/>
+</svg>
