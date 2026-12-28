@@ -755,7 +755,10 @@ visibility = "off"
 side = "left"
 icons = ["home", { id = "trash", label = "Regret Bin" }]
 TOML
-set_theme own || fail "a theme with a bar applies" "$(cat "$test_tmp/stderr")"
+# Brackets in the checkout path must not hide templates or widget manifests.
+ln -s "$ROOT" "$test_tmp/Omarchy [dev]"
+ROOT="$test_tmp/Omarchy [dev]" set_theme own || fail "a theme with a bar applies" "$(cat "$test_tmp/stderr")"
+assert_staged btop.theme "the built-in templates render from a checkout with brackets in its path"
 jq -e '. == {
   bar: { id: null, position: "bottom", background: "opaque", transparent: null, layout: {
     left: [{ id: "omarchy.menu", label: "Start" }, { id: "omarchy.window-list" }], centerBegin: [], center: [], centerEnd: [],

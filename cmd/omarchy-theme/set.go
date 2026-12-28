@@ -315,7 +315,7 @@ func cmdSet(args []string, cio cmdIO) error {
 // through.
 func nameThemeFonts(dir string) error {
 	fonts := filepath.Join(dir, "fonts")
-	files, _ := filepath.Glob(filepath.Join(fonts, "*"))
+	files := globIn(fonts, "*")
 	if len(files) == 0 {
 		return nil
 	}

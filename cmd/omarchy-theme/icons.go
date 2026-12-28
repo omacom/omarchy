@@ -401,7 +401,7 @@ func cmdSetIcons(_ []string, cio cmdIO) error {
 		return err
 	}
 
-	rendered, _ := filepath.Glob(filepath.Join(scratchOut, "*.svg"))
+	rendered := globIn(scratchOut, "*.svg")
 	drawn := make(map[string]bool, len(rendered))
 	linksChanged := false
 
@@ -434,7 +434,7 @@ func cmdSetIcons(_ []string, cio cmdIO) error {
 		}
 	}
 
-	existing, _ := filepath.Glob(filepath.Join(iconsDir, "*.svg"))
+	existing := globIn(iconsDir, "*.svg")
 	for _, icon := range existing {
 		name := filepath.Base(icon)
 		if drawn[name] {
