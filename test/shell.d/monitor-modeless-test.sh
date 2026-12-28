@@ -155,6 +155,10 @@ assert_state $WORKING '[]' "a session with no monitors is not reported as modele
 # Nothing fires an event for this state, so taking an unanswered query for a
 # healthy monitor would leave the screen black for good.
 assert_state $UNDETERMINED 'not json' "an unreadable monitor payload cannot say"
+assert_state $UNDETERMINED '[] trailing' "a parse error invalidates even a readable first result"
+assert_state $UNDETERMINED '{}' "an object is not an empty monitor list"
+assert_state $UNDETERMINED '[{"name":"DP-1","width":2560,"disabled":false}]' \
+  "an incomplete mode cannot confirm recovery"
 
 printf '%s' '[{"name":"DP-1","width":0,"height":0,"disabled":false}]' >"$monitors_file"
 touch "$hyprctl_fail"

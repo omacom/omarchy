@@ -12,8 +12,13 @@
 # leave the screen black for good.
 monitors=$(hyprctl monitors all -j 2>/dev/null) || exit 2
 
-state=$(jq 'if any(.[]; .disabled != true and (.width == 0 or .height == 0)) then 0 else 1 end' \
-  <<<"$monitors" 2>/dev/null)
+state=$(jq '
+  if type != "array" then error("expected array") else . end
+  | map(select(.disabled != true))
+  | if any(.[]; .width == 0 or .height == 0) then 0
+    elif all(.[] | .width, .height; type == "number" and . > 0) then 1
+    else 2 end
+' <<<"$monitors" 2>/dev/null) || exit 2
 
 case $state in
   0 | 1) exit "$state" ;;
