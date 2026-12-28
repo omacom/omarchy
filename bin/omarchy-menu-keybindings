@@ -759,8 +759,30 @@ refresh_keybindings_cache() {
   fi
 }
 
+omarchy_menu_keybindings_core() {
+  [[ ${OMARCHY_MENU_KEYBINDINGS_DISABLE_RUST:-0} != "1" ]] || return 1
+
+  local candidate
+  for candidate in \
+    "${OMARCHY_PATH:+$OMARCHY_PATH/bin/omarchy-menu-keybindings-core}" \
+    "${OMARCHY_PATH:+$OMARCHY_PATH/cmd/omarchy-menu-keybindings/build/omarchy-menu-keybindings-core}" \
+    "${OMARCHY_PATH:+$OMARCHY_PATH/cmd/omarchy-menu-keybindings/target/release/omarchy-menu-keybindings-core}"; do
+    if [[ -n $candidate && -x $candidate ]]; then
+      printf '%s' "$candidate"
+      return 0
+    fi
+  done
+
+  command -v omarchy-menu-keybindings-core 2>/dev/null
+}
+
 output_binding_records() {
-  local cache_dir cache_file cache_name
+  local core cache_dir cache_file cache_name
+
+  if core=$(omarchy_menu_keybindings_core); then
+    "$core" --key-names "$key_names_file" --records
+    return
+  fi
 
   cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy"
   cache_name="keybindings-$(keybindings_cache_key).records"
@@ -859,9 +881,17 @@ dispatch_binding() {
 }
 
 if [[ ${1:-} == "--print" || ${1:-} == "-p" ]]; then
-  output_keybindings
+  if core=$(omarchy_menu_keybindings_core); then
+    exec "$core" --key-names "$key_names_file" --print
+  else
+    output_keybindings
+  fi
 elif [[ ${1:-} == "--records" ]]; then
-  output_binding_records
+  if core=$(omarchy_menu_keybindings_core); then
+    exec "$core" --key-names "$key_names_file" --records
+  else
+    output_binding_records
+  fi
 elif [[ ${1:-} == "--dispatch" ]]; then
   dispatch_binding "${2:-}" "${3:-}"
 elif omarchy-shell shell toggle omarchy.menu '{"mode":"keybindings"}' >/dev/null 2>&1; then
