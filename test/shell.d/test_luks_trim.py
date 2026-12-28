@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "install" / "helpers"))
@@ -143,6 +144,78 @@ class LuksTrimTest(unittest.TestCase):
 
         luks1 = plain.replace("LUKS2", "LUKS1")
         self.assertIsNone(luks_trim.backing_device_from_status(luks1))
+
+    def test_btrfs_root_discovers_every_member(self):
+        statuses = {
+            "/dev/mapper/root": (
+                "/dev/mapper/root is active and is in use.\n"
+                "  type:    LUKS2\n"
+                "  device:  /dev/nvme0n1p2\n"
+                "  mode:    read/write\n"
+            ),
+            "/dev/mapper/root2": (
+                "/dev/mapper/root2 is active and is in use.\n"
+                "  type:    LUKS2\n"
+                "  device:  /dev/nvme1n1p3\n"
+                "  mode:    read/write\n"
+            ),
+        }
+        show = (
+            "Label: none  uuid: d5ea81c4\n"
+            "Total devices 2 FS bytes used 1.00GiB\n"
+            "\tdevid    1 size 10.00GiB used 1.00GiB path /dev/mapper/root\n"
+            "\tdevid    2 size 10.00GiB used 0.00B path /dev/mapper/root2\n"
+        )
+        stacks = {
+            "/dev/mapper/root": "/dev/mapper/root crypt\n/dev/nvme0n1p2 part\n/dev/nvme0n1 disk\n",
+            "/dev/mapper/root2": "/dev/mapper/root2 crypt\n/dev/nvme1n1p3 part\n/dev/nvme1n1 disk\n",
+        }
+
+        def run(args, **kwargs):
+            if args[0] == "findmnt" and args[2] == "FSTYPE":
+                stdout = "btrfs\n"
+            elif args[0] == "btrfs":
+                stdout = show
+            elif args[0] == "lsblk" and args[1] == "-nlpso":
+                stdout = stacks[args[3]]
+            elif args[0] == "lsblk":
+                stdout = (
+                    "/dev/mapper/root crypt\n"
+                    "/dev/mapper/root2 crypt\n"
+                    "/dev/nvme0n1p2 part\n"
+                    "/dev/nvme1n1p3 part\n"
+                )
+            elif args[0] == "cryptsetup":
+                stdout = statuses[args[2]]
+            else:
+                raise AssertionError(f"unexpected command: {args}")
+            return subprocess.CompletedProcess(args, 0, stdout=stdout, stderr="")
+
+        with mock.patch.object(luks_trim.subprocess, "run", side_effect=run):
+            self.assertEqual(luks_trim.parse_btrfs_devices(show), ["/dev/mapper/root", "/dev/mapper/root2"])
+            self.assertEqual(
+                luks_trim.root_crypt_devices(),
+                ["/dev/nvme0n1p2", "/dev/nvme1n1p3"],
+            )
+
+    def test_probe_distinguishes_unencrypted_ready_and_pending(self):
+        def probe(mappings, states):
+            with mock.patch.object(luks_trim, "root_crypt_mappings", return_value=mappings), \
+                    mock.patch.object(luks_trim, "_mapping_trim_state", side_effect=states):
+                return luks_trim.root_trim_probe()
+
+        self.assertEqual(probe([], []), "none")
+        self.assertEqual(probe(["/dev/mapper/root"], [(False, False)]), "none")
+        self.assertEqual(probe(["/dev/mapper/root"], [(True, True)]), "ready")
+        self.assertEqual(probe(["/dev/mapper/root"], [(True, False)]), "pending")
+        self.assertEqual(
+            probe(
+                ["/dev/mapper/root", "/dev/mapper/root2"],
+                [(True, True), (True, False)],
+            ),
+            "pending",
+        )
+        self.assertEqual(probe(["/dev/mapper/root"], [None]), "pending")
 
 
 if __name__ == "__main__":
