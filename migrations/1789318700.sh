@@ -13,7 +13,9 @@ if [[ -x /usr/bin/gsr-kms-server ]] && command -v setcap >/dev/null 2>&1; then
   fi
 fi
 
-omarchy-pkg-add wf-recorder
+# Skip installing wf-recorder when a provider (e.g. wf-recorder-git from AUR)
+# already supplies the binary, so pacman does not fail on a package conflict.
+omarchy-cmd-present wf-recorder || omarchy-pkg-add wf-recorder
 
 # The same hook ships in the omarchy package (default/libalpm/hooks). Where that
 # has not landed yet, keep the same hook under /etc/pacman.d/hooks instead; where
