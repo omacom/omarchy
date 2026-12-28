@@ -1681,5 +1681,54 @@
   },
   "appearance.screensaver.remove": {
     "label": "Bain"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Deilbhíní Deisce"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Clé"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Deas"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Folaigh"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Críochfort"
+  },
+  "appearance.sounds": {
+    "label": "Fuaimeanna"
+  },
+  "appearance.sounds.startup": {
+    "label": "Tosú",
+    "title": "Fuaim Tosaithe"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Ar"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "As"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Tuilleadh"
   }
 }

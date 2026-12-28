@@ -1681,5 +1681,54 @@
   },
   "appearance.screensaver.remove": {
     "label": "Olib tashlash"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Ish stoli belgilari"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Chap"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "O'ng"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Yashirish"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Tovushlar"
+  },
+  "appearance.sounds.startup": {
+    "label": "Ishga tushirish",
+    "title": "Ishga tushish tovushi"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Yoqilgan"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "O‘chirilgan"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Yana"
   }
 }

@@ -575,6 +575,23 @@ OMARCHY_TEST_DEFAULT_AGENT=claude omarchy-agent-account-threshold 90 >/dev/null
 if omarchy-agent-account-threshold claude soon >/dev/null 2>&1; then
   fail "threshold refuses anything but a percentage"
 fi
+check_threshold_help() {
+  local default_agent=$1
+  shift
+  OMARCHY_TEST_DEFAULT_AGENT=$default_agent omarchy-agent-account-threshold "$@" >"$test_tmp/threshold.out" 2>"$test_tmp/threshold.err" ||
+    fail "threshold $* exits 0 (default=${default_agent:-none})" "exit $? stderr=$(cat "$test_tmp/threshold.err")"
+  [[ $(<"$test_tmp/threshold.out") == "Usage: omarchy-agent-account-threshold [claude|codex|grok|agy] [percent]" && ! -s $test_tmp/threshold.err ]] ||
+    fail "threshold $* prints usage to stdout (default=${default_agent:-none})" "out=$(cat "$test_tmp/threshold.out") err=$(cat "$test_tmp/threshold.err")"
+}
+check_threshold_help "" --help
+check_threshold_help "" -h
+check_threshold_help claude --help
+check_threshold_help claude claude --help
+check_threshold_help claude claude 80 --help
+[[ $(jq -r .threshold "$accounts/claude.json") == 90 ]] || fail "threshold help leaves the configured threshold unchanged"
+if omarchy-agent-account-threshold claude -- --help >/dev/null 2>&1; then
+  fail "threshold stops looking for help at --"
+fi
 pass "threshold sets when an account is announced"
 
 omarchy-agent-account-use claude main >/dev/null
@@ -1027,7 +1044,9 @@ ln -s "$lazy_bin/mise" "$lazy_bin/codex"
 SH
   (
     export HOME="$test_tmp/first-home$not_built" XDG_STATE_HOME="$test_tmp/first-state$not_built" OMARCHY_TEST_NOT_BUILT=$not_built
-    mkdir -p "$HOME/.codex"
+    export XDG_DATA_HOME="$HOME/.local/share" XDG_DATA_DIRS="$test_tmp/no-data"
+    mkdir -p "$HOME/.codex" "$XDG_DATA_HOME/applications"
+    [[ -n $not_built ]] || touch "$XDG_DATA_HOME/applications/chatgpt.desktop"
     OMARCHY_TEST_LOGIN_UUID=acct-fast OMARCHY_TEST_LOGIN_EMAIL=fast@example.com add_lazy >"$test_tmp/first-output" 2>&1
   ) || fail "a panel first sign-in installs and signs in" "$(cat "$test_tmp/first-output")"
   packages="openai-codex openai-codex-desktop"
@@ -1039,7 +1058,23 @@ SH
   [[ $(grep -cF -- "$(omarchy-i18n install.ready Codex)" "$notifications") == 1 ]] || fail "only the sign-in says the agent is ready" "$(cat "$notifications")"
   grep -qx "@@omarchy done $(omarchy-i18n agents.signedIn Codex)" "$test_tmp/first-output" ||
     fail "a panel first sign-in completes after installing" "$(cat "$test_tmp/first-output")"
+  pinned=$(HOME="$test_tmp/first-home$not_built" omarchy-dock pinned)
+  if [[ -z $not_built ]]; then
+    grep -qx "chatgpt" <<<"$pinned" || fail "a first sign-in keeps the desktop app in the dock" "$pinned"
+    # Taken out of the dock, it stays out when another account is added.
+    (
+      export HOME="$test_tmp/first-home" XDG_STATE_HOME="$test_tmp/first-state"
+      export XDG_DATA_HOME="$HOME/.local/share" XDG_DATA_DIRS="$test_tmp/no-data"
+      omarchy-dock unpin chatgpt
+      OMARCHY_TEST_LOGIN_UUID=acct-second OMARCHY_TEST_LOGIN_EMAIL=second@example.com add_lazy Second >"$test_tmp/second-output" 2>&1 ||
+        fail "a second account signs in" "$(cat "$test_tmp/second-output")"
+      ! omarchy-dock pinned | grep -qx "chatgpt" || fail "a second account leaves the dock alone"
+    ) || exit 1
+  else
+    ! grep -qx "chatgpt" <<<"$pinned" || fail "an app that isn't installed isn't put in the dock" "$pinned"
+  fi
 done
+pass "a first sign-in keeps the desktop app in the dock, and only then"
 pass "a first sign-in installs the CLI and desktop app together, in the install notification"
 
 # ------------------------------------------------------------ removing the primary
@@ -1283,6 +1318,17 @@ pass "any account can be removed, the primary handing its role on"
   if omarchy-agent-account-remove claude work </dev/null >/dev/null 2>&1; then
     kill "$desktop_holder" 2>/dev/null || true
     fail "removing an account whose desktop profile is open is refused"
+  fi
+  kill "$desktop_holder" 2>/dev/null || true
+  wait "$desktop_holder" 2>/dev/null || true
+
+  # Claude's real process joins its command line into one string.
+  (exec -a "claude-desktop --user-data-dir=$accounts/claude/.desktop/work" sleep 30) &
+  desktop_holder=$!
+  sleep 0.2
+  if omarchy-agent-account-remove claude work </dev/null >/dev/null 2>&1; then
+    kill "$desktop_holder" 2>/dev/null || true
+    fail "removing an account is refused while its desktop app has a joined command line"
   fi
   kill "$desktop_holder" 2>/dev/null || true
   wait "$desktop_holder" 2>/dev/null || true
