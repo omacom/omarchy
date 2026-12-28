@@ -203,14 +203,14 @@ Item {
       clearNotice()
       Qt.callLater(refocus)
     }
-    startPendingNotice()
+    Qt.callLater(startPendingNotice)
   }
 
   // The next notice waits for the sender already running, so its token and
   // command are never overwritten mid-send.
   function startPendingNotice() {
     var send = pendingNotice
-    if (!send) return
+    if (!send || noticeProc.running) return
     pendingNotice = null
     if (!awaitingNotice || noticeToken === "" || send.token !== noticeToken) return
     noticeProc.forToken = send.token

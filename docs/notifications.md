@@ -207,10 +207,9 @@ The buttons ride as the `omarchy-actions` hint (`[{"label", "argv"}]`, each argv
 For example:
 
 ```bash
-omarchy-notification-send "Agent needs root" "$command" \
-  --action "Authorize" omarchy-shell -q omarchy.polkit authorizeNotice "$token" \
-  --action "Decline" omarchy-shell -q omarchy.polkit declineNotice "$token" \
-  --on-dismiss omarchy-shell -q omarchy.polkit declineNotice "$token"
+omarchy-notification-send "Export ready" "$file" \
+  --action "Open" omaview open "$file" \
+  --on-dismiss omarchy-shell -q my-exporter dismiss "$job"
 ```
 
 The words follow the click-command rule and ride as the `omarchy-dismiss-argv` hint, validated like `omarchy-exec-argv` and stored with the row. A caller that must know whether a person refused rather than closed the card uses it to answer the same way as its Decline action.

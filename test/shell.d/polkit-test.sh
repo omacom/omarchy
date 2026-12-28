@@ -216,6 +216,7 @@ const cancelledBody = agentSource.match(/function onAuthenticationRequestCancell
 
 const makeScope = () => {
   let cancelled = 0
+  const later = []
   const scope = {
     polkitAgent: { isActive: true, flow: { message: '', cancelAuthenticationRequest: () => { cancelled += 1 } } },
     authenticationBlocked: false,
@@ -266,10 +267,11 @@ const makeScope = () => {
     refreshLidState: () => {},
     triggerFailureFeedback: () => {},
     refocus: () => {},
-    Qt: { callLater: () => {} },
+    Qt: { callLater: fn => later.push(fn) },
     get cancelledCount() { return cancelled },
   }
   scope.root = scope
+  scope.drainCallLater = () => { while (later.length) later.shift()() }
   vm.createContext(scope)
   vm.runInContext([
     extractFn('authorizationLabel'),
@@ -502,9 +504,12 @@ const makeScope = () => {
   assertEqual(s.noticeProc.forToken, 'old', 'the running sender keeps its token')
   assertEqual(s.noticeProc.command.join(' '), 'omarchy-notification-send old-send', 'the running sender keeps its command')
   assert(s.pendingNotice && s.pendingNotice.token === queuedToken, 'the next send waits for the running sender')
-  s.noticeProc.running = false
   s.noticeSent('old', 0, '77\n')
   assert(s.sentArgv.some(a => a.join(' ') === 'omarchy-shell -q notifications dismissId 77'), 'the old sender closes only its own notice')
+  assertEqual(s.noticeProc.forToken, 'old', 'the exiting sender keeps its token until the event loop turns')
+  assert(s.pendingNotice && s.pendingNotice.token === queuedToken, 'the next send stays queued until the exited process settles')
+  s.noticeProc.running = false
+  s.drainCallLater()
   assertEqual(s.noticeProc.forToken, queuedToken, 'the queued send starts with its own token')
   assertEqual(s.noticeProc.command[0], 'omarchy-notification-send', 'the queued notification starts after the old sender exits')
   assert(s.noticeProc.running, 'the queued notification is running')
