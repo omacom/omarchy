@@ -116,6 +116,25 @@ qml_matches "$shell_qml" 'shellApi\.idleConfig *= *shell\.publicConfigFor\( *she
   fail "cloned idle service configuration does not refresh"
 qml_matches "$idle_service" 'shell *&& *shell\.idleConfig *\? *shell\.idleConfig *: *\(\{\}\)' ||
   fail "the idle service does not consume its scoped configuration"
+run_node_test <<'JS'
+const fs = require('fs')
+const strict = require('assert/strict')
+const source = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8').match(/^  function publicConfigFor\([^]*?^  }$/m)[0]
+const shell = { shellConfig: { idle: { lock: 300 }, lock: { layout: 'clock' }, bar: {} } }
+const Util = { isPlainObject: value => !!value && typeof value === 'object' && !Array.isArray(value) }
+const publicConfigFor = new Function('shell', 'Util', `${source}; return publicConfigFor`)(shell, Util)
+const clone = clonedFrom => ({ omarchy: { clonedFrom } })
+const given = publicConfigFor(clone('omarchy.lock'), 'lock')
+strict.deepEqual(given, { layout: 'clock' })
+given.layout = 'splash'
+strict.equal(shell.shellConfig.lock.layout, 'clock', 'a clone gets a copy')
+strict.deepEqual(publicConfigFor(clone('omarchy.lock'), 'idle'), {})
+strict.deepEqual(publicConfigFor(clone('omarchy.idle'), 'lock'), {})
+strict.deepEqual(publicConfigFor({}, 'lock'), {})
+shell.shellConfig.lock = false
+strict.deepEqual(publicConfigFor(clone('omarchy.lock'), 'lock'), {})
+pass('a clone is given a copy of its own plugin\'s settings alone')
+JS
 bar_entry_shell=$(sed -n '/^  function pluginShellForBarEntry(/,/^  function pluginShellFor(/p' "$shell_qml")
 tr '\n\r\t' '   ' <<<"$bar_entry_shell" |
   grep -Eq 'var id *= *shell\.pluginRegistry\.resolveEnabledId\( *target *\)[^}]*return shell\.pluginRegistry\.installedPlugins\[id\] *\|\| *null' ||

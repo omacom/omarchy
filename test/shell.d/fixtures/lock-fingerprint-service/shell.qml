@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.Pam
 import qs.Commons
+import "services"
 import "services/AuthServiceStore.js" as AuthServiceStore
 
 ShellRoot {
@@ -14,6 +15,12 @@ ShellRoot {
 
   Item { id: host }
   QtObject { id: agent; property bool authenticationBlocked: true }
+  PluginShellApi {
+    id: cloneShell
+    pluginId: "custom.lock"
+    lockConfig: ({ layout: "clock", blur: false })
+    barConfig: ({ layout: { center: [{ id: "omarchy.clock", format: "h:mm AP" }] } })
+  }
 
   function check(condition, message) {
     checks += 1
@@ -53,6 +60,11 @@ ShellRoot {
       AuthServiceStore.put("custom.polkit", agent)
       AuthServiceStore.put("custom.lock", service)
       check(agent.authenticationBlocked, "startup lock discovery blocks Polkit")
+      check(service.lockConfig.layout === undefined, "a lock without a shell has the default look")
+      service.shell = cloneShell
+      check(service.lockConfig.layout === "clock" && service.lockConfig.blur === false, "a cloned lock reads its own settings")
+      check(service.timeFormat === "h:mm AP", "a cloned lock's clock follows the bar's")
+      service.shell = null
       service.strandedLockResolved = true
       check(!agent.authenticationBlocked, "an unlocked resolved session permits Polkit")
       service.strandedLock = true
