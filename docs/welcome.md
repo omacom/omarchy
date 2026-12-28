@@ -44,7 +44,7 @@ omarchy-welcome-apply --layout scrolling --dictation superwhisper --dictation-mo
 
 ## First run
 
-`install/user/first-run/welcome-tour.sh` runs `omarchy-launch-welcome --wait` once from `omarchy-provision-first-run`, holding back first-run notifications until Welcome closes. Closing Welcome marks `welcome-tour` done and maps reply markers to fallback-toast done markers:
+`install/user/first-run/welcome-tour.sh` runs `omarchy-launch-welcome --first-run` once from `omarchy-provision-first-run`. If another launch replaces Welcome, first login waits for the overlay to close and collects the screens seen across all openings. Each ordinary `--wait` still reports only its own opening. Only the current request can cancel the overlay. Closing Welcome marks `welcome-tour` done and maps reply markers to fallback-toast done markers:
 
 - `seen-keys` → `welcome-keybindings` (suppresses the keybindings toast in `welcome.sh`)
 - `seen-theme` → `welcome-theme` (suppresses the theme toast in `welcome.sh`)

@@ -563,7 +563,6 @@ tour env OMARCHY_TEST_TOUR_STATUS=1 OMARCHY_TEST_TOUR_PICKED="seen-keys seen-the
 
 # Skipping on Splash produces empty reply: marks welcome-tour only, leaving fallback toasts eligible.
 tour env || fail "skipped tour passes"
-grep -Fxq 'omarchy-launch-welcome --wait' "$calls" || fail "first run calls omarchy-launch-welcome --wait" "$(<"$calls")"
 [[ -e $marker/welcome-tour && ! -e $marker/welcome-keybindings && ! -e $marker/welcome-theme && ! -e $marker/agent-setup-invitation ]] ||
   fail "skipping on Splash leaves fallback toasts eligible"
 tour env || fail "already-taken tour is a no-op"
@@ -586,7 +585,7 @@ require_quickshell "Welcome opening in a running shell"
 
 rm -rf "$work"
 setup_scratch_shell
-for name in omarchy-welcome-apply omarchy-launch-floating-terminal-with-presentation omarchy-theme-set; do
+for name in omarchy-welcome-apply omarchy-launch-floating-terminal-with-presentation omarchy-theme-set superwhisper; do
   printf '#!/bin/bash\nexit 0\n' >"$SCRATCH_BIN/$name"
   chmod +x "$SCRATCH_BIN/$name"
 done
@@ -596,7 +595,7 @@ wait_scratch_shell
 open_tour() {
   local shown=""
 
-  (scratch_exec timeout 30 "$ROOT/bin/omarchy-launch-welcome" --wait) >"$SCRATCH_DIR/wait.log" 2>&1 &
+  (scratch_exec timeout 30 "$@") >"$SCRATCH_DIR/wait.log" 2>&1 &
   waiter=$!
   if ! wait_scratch_layer omarchy-welcome mapped; then
     sed -n '1,120p' "$SCRATCH_LOG" >&2
@@ -611,7 +610,7 @@ open_tour() {
   kill -0 "$waiter" 2>/dev/null || fail "--wait holds while Welcome is open" "$(<"$SCRATCH_DIR/wait.log")"
 }
 
-open_tour
+open_tour omarchy-launch-welcome --wait
 scratch_ipc shell call omarchy.welcome cancel '{}' >/dev/null
 [[ $(scratch_ipc shell call omarchy.welcome state '{}') == "shown" ]] || fail "anonymous cancellation must leave the waiting tour open"
 scratch_ipc shell hide omarchy.welcome >/dev/null
@@ -619,7 +618,7 @@ wait_scratch_layer omarchy-welcome absent || fail "hiding Welcome unmaps it"
 wait "$waiter" || fail "--wait returns when Welcome closes" "$(<"$SCRATCH_DIR/wait.log")"
 pass "Welcome opens in a running shell and --wait returns on close"
 
-open_tour
+open_tour omarchy-launch-welcome --wait
 scratch_ipc shell summon omarchy.welcome '{}' >/dev/null
 wait "$waiter" || fail "--wait returns once replaced by another Welcome opening" "$(<"$SCRATCH_DIR/wait.log")"
 grep -Fxq replaced "$SCRATCH_DIR/wait.log" || fail "replaced wait emits the replaced marker" "$(<"$SCRATCH_DIR/wait.log")"
@@ -627,6 +626,17 @@ grep -Fxq replaced "$SCRATCH_DIR/wait.log" || fail "replaced wait emits the repl
 scratch_ipc shell hide omarchy.welcome >/dev/null
 wait_scratch_layer omarchy-welcome absent || fail "hiding replacement Welcome unmaps it"
 pass "a second Welcome opening replaces an earlier wait cleanly"
+
+open_tour bash "$ROOT/install/user/first-run/welcome-tour.sh"
+scratch_ipc shell summon omarchy.welcome '{}' >/dev/null
+wtype -k Return
+sleep 1
+scratch_ipc shell hide omarchy.welcome >/dev/null
+wait "$waiter" || fail "first run waits for the replacement to close" "$(<"$SCRATCH_DIR/wait.log")"
+marker="$SCRATCH_HOME/.local/state/omarchy/done"
+[[ -e $marker/welcome-tour && -e $marker/welcome-keybindings && ! -e $marker/welcome-theme && ! -e $marker/agent-setup-invitation ]] ||
+  fail "first run suppresses only tips seen in the replacement" "$(<"$SCRATCH_DIR/wait.log")"
+pass "first run suppresses the shortcut tip seen in a replacement Welcome"
 
 scratch_ipc shell summon omarchy.welcome '{"expires":1}' >/dev/null
 sleep 0.5

@@ -1,27 +1,33 @@
 #!/bin/bash
 
 # omarchy:summary=Open the Omarchy welcome tour
-# omarchy:args=[--wait]
+# omarchy:args=[--wait|--first-run]
 
 set -euo pipefail
 
 usage() {
   cat <<USAGE
-Usage: omarchy-launch-welcome [--wait]
+Usage: omarchy-launch-welcome [--wait|--first-run]
 
 Opens the Omarchy welcome tour.
 
   --wait  Return once Welcome has been closed, printing markers for screens
           reached, one a line. Fails if Welcome never reached the screen, or
           went away without being closed.
+  --first-run  Wait through replacement openings and report all screens reached.
 USAGE
 }
 
 wait_for_close=0
+first_run=false
 while (($#)); do
   case "$1" in
     --wait)
       wait_for_close=1
+      ;;
+    --first-run)
+      wait_for_close=1
+      first_run=true
       ;;
     -h | --help)
       usage
@@ -69,7 +75,8 @@ if (( wait_for_close )); then
   expires=$((EPOCHSECONDS + patience))
 fi
 
-payload=$(jq -nc --arg reply "$reply" --argjson expires "$expires" '{ reply: $reply, expires: $expires }')
+payload=$(jq -nc --arg reply "$reply" --argjson expires "$expires" --argjson firstRun "$first_run" \
+  '{ reply: $reply, expires: $expires, firstRun: $firstRun }')
 
 if [[ $(omarchy-shell shell summon omarchy.welcome "$payload") != "ok" ]]; then
   echo "omarchy-launch-welcome: the shell could not open Welcome" >&2

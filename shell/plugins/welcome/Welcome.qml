@@ -19,17 +19,14 @@ Item {
 
   property bool opened: false
   property bool hasOpenedOnce: false
-  // Each opening is a request. One that `omarchy-launch-welcome --wait` made
-  // names a runtime directory for the reply: one marker file per outcome token,
-  // then `closed` last.
+  // Each opening owns its reply directory and cancellation rights.
   property string reply: ""
   // Whether this request has actually appeared on screen.
   property bool seen: false
-  // Which screens the user reached during this request so first-run can
-  // suppress duplicate fallback toasts.
-  property bool sawKeys: false
-  property bool sawTheme: false
-  property bool sawAgent: false
+  property var screens: ({})
+  // First login follows the overlay through replacements. Its launcher can
+  // still cancel only the opening it requested.
+  property var firstRun: null
 
   function open(payloadJson) {
     var payload = {}
@@ -46,6 +43,8 @@ Item {
 
     release(replacing)
     reply = String(payload.reply || "")
+    if (payload.firstRun && reply && !firstRun)
+      firstRun = { reply: reply, screens: {}, seen: false }
     if (opened && panel.contentRevealed) {
       var request = reply
       Qt.callLater(function() {
@@ -73,27 +72,34 @@ Item {
     return !!handler && IpcRegistry.declaredFunctions(handler).indexOf("open") !== -1 && handler.open.length === 0
   }
 
-  // Answers whoever is waiting on this request, if it was seen: markers for
-  // seen screens (and `replaced` if superseded), then `closed` last.
+  function answer(directory, markers, replaced) {
+    var names = Object.keys(markers)
+    if (replaced) names.push("replaced")
+    names.push("closed")
+    Quickshell.execDetached(["touch", "--"].concat(names.map(function(name) { return directory + "/" + name })))
+  }
+
   function release(wasReplaced) {
-    if (reply !== "" && seen) {
-      var names = []
-      if (sawKeys) names.push("seen-keys")
-      if (sawTheme) names.push("seen-theme")
-      if (sawAgent) names.push("seen-agent")
-      if (wasReplaced) names.push("replaced")
-      names.push("closed")
-      Quickshell.execDetached(["touch", "--"].concat(names.map(function(name) { return root.reply + "/" + name })))
+    if (seen) {
+      if (firstRun) {
+        Object.assign(firstRun.screens, screens)
+        firstRun.seen = true
+      }
+      if (reply && (!firstRun || reply !== firstRun.reply)) answer(reply, screens, wasReplaced)
+    }
+    if (!wasReplaced && firstRun) {
+      if (firstRun.seen) answer(firstRun.reply, firstRun.screens, false)
+      firstRun = null
     }
     reply = ""
     seen = false
-    sawKeys = false
-    sawTheme = false
-    sawAgent = false
+    screens = ({})
   }
 
   function state(request) {
-    if (!opened || (String(request).startsWith("/") && request !== reply)) return "other"
+    if (!opened) return "other"
+    if (firstRun && request === firstRun.reply) return firstRun.seen || seen ? "shown" : "opening"
+    if (String(request).startsWith("/") && request !== reply) return "other"
     return seen ? "shown" : "opening"
   }
 
@@ -184,9 +190,9 @@ Item {
         onThemeRequested: function(themeId, immediate) { data.applyTheme(themeId, immediate) }
         onFlushPendingTheme: data.flushPendingTheme()
         onStepViewed: function(stepId) {
-          if (stepId === "keys") root.sawKeys = true
-          else if (stepId === "theme") root.sawTheme = true
-          else if (stepId === "ready" && data.agentsAvailable) root.sawAgent = true
+          if (stepId === "keys") root.screens["seen-keys"] = true
+          else if (stepId === "theme") root.screens["seen-theme"] = true
+          else if (stepId === "ready" && data.agentsAvailable) root.screens["seen-agent"] = true
         }
         onFinished: function(argv) { root.finish(argv) }
       }

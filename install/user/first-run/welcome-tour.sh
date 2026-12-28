@@ -24,13 +24,7 @@ wait_for_active_welcome() {
 }
 
 if ! omarchy-done check welcome-tour; then
-  if reply=$(omarchy-launch-welcome --wait); then
-    # If a second Welcome opening replaced the first-run request, hold off until
-    # the replacement Welcome closes so first-run toasts do not land over it.
-    if grep -qx 'replaced' <<<"$reply"; then
-      wait_for_active_welcome
-    fi
-
+  if reply=$(omarchy-launch-welcome --first-run); then
     omarchy-done mark welcome-tour
 
     # Suppress duplicate fallback toasts only for screens the user actually saw;
@@ -45,9 +39,8 @@ if ! omarchy-done check welcome-tour; then
       omarchy-done mark agent-setup-invitation
     fi
   else
-    # A pre-reveal replacement leaves another Welcome active even though this
-    # wait failed; wait for it to close before releasing first-run toasts, but
-    # skip waiting if nothing is open (e.g. a plain summon failure).
+    # A failed launch may still leave another Welcome active. Keep the
+    # fallback toasts off it until it closes.
     active_state=$(OMARCHY_SHELL_IPC_TIMEOUT=1s omarchy-shell shell call omarchy.welcome state "" 2>/dev/null || true)
     if [[ $active_state == "opening" || $active_state == "shown" ]]; then
       wait_for_active_welcome
