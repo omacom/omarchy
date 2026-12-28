@@ -326,6 +326,14 @@ OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent --select codex
 [[ $(omarchy-default-agent) == "codex" && ! -s $agent_open_log ]] || fail "--select makes an agent the default without opening it"
 pass "--select makes an installed agent the default without opening it"
 
+blocked_home="$test_tmp/blocked-home"
+mkdir -p "$blocked_home/.config/omarchy/defaults/agent"
+if HOME="$blocked_home" OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent claude 2>/dev/null; then
+  fail "an unsaved agent selection must fail"
+fi
+[[ ! -s $agent_open_log ]] || fail "an unsaved selection must not open the previous agent"
+pass "a failed default write stops the agent launch"
+
 # Starring a subscription whose CLI isn't installed here installs it in a
 # terminal first; the default changes only once it's there.
 : >"$terminal_log"

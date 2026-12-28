@@ -130,12 +130,12 @@ if [[ $installing == "true" ]] && ! agent_install; then
   exit 1
 fi
 
-mkdir -p "$(dirname "$agent_file")"
-printf '%s\n' "$agent" >"$agent_file"
+mkdir -p "$(dirname "$agent_file")" || exit 1
+printf '%s\n' "$agent" >"$agent_file" || exit 1
 if [[ $agent == "local" && -n ${2:-} ]]; then
-  printf '%s\n' "$2" >"$local_model_file"
+  printf '%s\n' "$2" >"$local_model_file" || exit 1
 elif [[ $agent == "local" ]]; then
-  rm -f "$local_model_file"
+  rm -f "$local_model_file" || exit 1
 fi
 
 # An installed harness gets a launcher of its own beside Agent, as signing in
