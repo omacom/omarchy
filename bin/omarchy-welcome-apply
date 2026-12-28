@@ -1,0 +1,300 @@
+#!/bin/bash
+
+# omarchy:summary=Apply choices from Welcome: workspace layout, dictation, Tailscale, and opening Agents
+# omarchy:args=[--install] [--layout <dwindle|scrolling|floating>] [--dictation <backend>] [--dictation-mode <cloud|offline>] [--tailscale] [--agent]
+# omarchy:hidden=true
+
+usage() {
+  cat <<USAGE
+Usage: omarchy-welcome-apply [--install] [--layout <dwindle|scrolling|floating>]
+                             [--dictation <backend>] [--dictation-mode <cloud|offline>]
+                             [--tailscale] [--agent]
+
+Applies each staged choice in order. Workspace layout switches at once.
+Installs run sequentially in one floating terminal, waiting for an internet
+connection first. --agent opens the Agents panel once any terminal closes.
+
+  --install  Run the installs here instead: this is that terminal.
+USAGE
+}
+
+needs_value() {
+  if [[ -z ${2:-} || $2 == -* ]]; then
+    echo "$1 needs a value" >&2
+    usage >&2
+    exit 1
+  fi
+}
+
+layout="" dictation="" dictation_mode=""
+tailscale=0 agent=0 here=0
+
+while (($#)); do
+  case "$1" in
+    --install)
+      here=1
+      ;;
+    --layout)
+      needs_value "$@"
+      layout=$2
+      shift
+      ;;
+    --dictation)
+      needs_value "$@"
+      dictation=$2
+      shift
+      ;;
+    --dictation-mode)
+      needs_value "$@"
+      dictation_mode=$2
+      shift
+      ;;
+    --agent)
+      agent=1
+      ;;
+    --tailscale)
+      tailscale=1
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+  shift
+done
+
+if [[ -n $layout && ! $layout =~ ^(dwindle|scrolling|floating)$ ]]; then
+  echo "Unknown workspace layout: $layout" >&2
+  exit 1
+fi
+
+if [[ -n $dictation && ! $dictation =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+  echo "Invalid name: $dictation" >&2
+  exit 1
+fi
+
+if [[ -n $dictation_mode && ! $dictation_mode =~ ^(cloud|offline)$ ]]; then
+  echo "Invalid dictation mode: $dictation_mode" >&2
+  exit 1
+fi
+
+if [[ -n $dictation_mode && $dictation != "superwhisper" ]]; then
+  echo "--dictation-mode requires --dictation superwhisper" >&2
+  exit 1
+fi
+
+installs=()
+[[ -z $dictation ]] || installs+=(--dictation "$dictation")
+[[ -z $dictation_mode ]] || installs+=(--dictation-mode "$dictation_mode")
+(( ! tailscale )) || installs+=(--tailscale)
+
+if [[ -z $layout ]] && (( ${#installs[@]} == 0 && ! agent )); then
+  usage >&2
+  exit 1
+fi
+
+failed=()
+declined=()
+skipped=()
+
+heading() {
+  printf '\n\033[1m%s\033[0m\n' "$1"
+}
+
+report() {
+  local summary
+
+  if (( ${#failed[@]} > 0 )); then
+    printf -v summary '%s, ' "${failed[@]}"
+    printf '\nCould not set up: %s\n' "${summary%, }" >&2
+  fi
+  if (( ${#declined[@]} > 0 )); then
+    printf -v summary '%s, ' "${declined[@]}"
+    printf '\nLeft as it was: %s\n' "${summary%, }" >&2
+  fi
+  if (( ${#skipped[@]} > 0 )); then
+    printf -v summary '%s, ' "${skipped[@]}"
+    printf '\nSkipped: %s\n' "${summary%, }"
+  fi
+}
+
+open_agents_panel() {
+  if omarchy-shell omarchy.agents open; then
+    omarchy-done mark agent-setup-invitation
+    omarchy-notification-dismiss "$(omarchy-i18n firstRun.agentTitle)" >/dev/null 2>&1 || true
+  else
+    failed+=("the agents panel")
+  fi
+}
+
+install_all() {
+  local status interrupted=0
+  trap 'interrupted=1' INT
+
+  run_step() {
+    local name=$1 step_status=0
+    shift
+    interrupted=0
+    "$@" || step_status=$?
+    if (( interrupted || step_status == 130 )); then
+      skipped+=("$name")
+      return 130
+    fi
+    (( step_status == 0 )) || failed+=("$name")
+    return "$step_status"
+  }
+
+  wait_for_superwhisper_idle() {
+    local active deadline=$((SECONDS + 1800))
+    while true; do
+      (( ! interrupted )) || return 130
+      active=$(superwhisper models show </dev/null 2>/dev/null | jq -r '.active // empty' 2>/dev/null || true)
+      [[ -n $active ]] || return 0
+      (( SECONDS < deadline )) || return 1
+      sleep 1 || true
+      (( ! interrupted )) || return 130
+    done
+  }
+
+  configure_superwhisper_mode() {
+    local state active model i wait_status
+    local -a missing=()
+
+    run_step "dictation mode" superwhisper models select "$dictation_mode" </dev/null >/dev/null || return $?
+    [[ $dictation_mode != "cloud" ]] || return 0
+
+    # Superwhisper chooses offline_lite automatically on <12 GB RAM, so inspect
+    # the active processing mode before downloading any missing offline models.
+    state=$(superwhisper models show </dev/null 2>/dev/null) || state=""
+    active=$(jq -r '.processing // empty' <<<"$state" 2>/dev/null || true)
+    mapfile -t missing < <(jq -r --arg m "${active:-$dictation_mode}" \
+      '.processingModes[]? | select(.value == $m) | .missing[]?' <<<"$state" 2>/dev/null)
+
+    for ((i = 0; i < ${#missing[@]}; i++)); do
+      model=${missing[$i]}
+      [[ -n $model ]] || continue
+      if (( i > 0 )); then
+        wait_status=0
+        wait_for_superwhisper_idle || wait_status=$?
+        if (( wait_status == 130 )); then
+          skipped+=("Superwhisper model $model")
+          echo "Skipped remaining Superwhisper downloads. Finish any time in Superwhisper settings."
+          return 0
+        elif (( wait_status != 0 )); then
+          failed+=("Superwhisper model $model")
+          echo "Timed out waiting for the previous Superwhisper download to finish." >&2
+          return 1
+        fi
+      fi
+      echo "Downloading Superwhisper model: $model"
+      status=0
+      run_step "Superwhisper model $model" superwhisper models download "$model" </dev/null >/dev/null || status=$?
+      if (( status == 130 )); then
+        echo "Skipped: Superwhisper model $model. Finish any time in Superwhisper settings."
+        return 0
+      fi
+    done
+  }
+
+  status=0
+  nm-online -q -x -t 30 || status=$?
+  if (( interrupted || status == 130 )); then
+    skipped+=("installs")
+    echo "Skipped remaining installs while waiting for a connection."
+    return 0
+  fi
+
+  if (( status != 0 )); then
+    heading "Waiting for an internet connection"
+    echo "Connect from the network panel in the bar, and this carries on by itself."
+    until nm-online -q -t 86400; do
+      status=$?
+      if (( interrupted || status == 130 )); then
+        skipped+=("installs")
+        echo "Skipped remaining installs while waiting for a connection."
+        return 0
+      fi
+      sleep 1 || true
+      if (( interrupted )); then
+        skipped+=("installs")
+        echo "Skipped remaining installs while waiting for a connection."
+        return 0
+      fi
+    done
+  fi
+
+  if [[ -n $dictation ]]; then
+    heading "Setting up dictation with $dictation"
+    if [[ $dictation == "superwhisper" && -n $dictation_mode && $(omarchy-default-dictation 2>/dev/null) == "superwhisper" ]] && omarchy-cmd-present superwhisper; then
+      configure_superwhisper_mode || true
+    elif omarchy-cmd-present "omarchy-install-dictation-$dictation"; then
+      local -a installer_cmd=("omarchy-install-dictation-$dictation")
+      [[ $dictation != "superwhisper" ]] || installer_cmd+=(--background)
+      status=0
+      run_step "dictation" "${installer_cmd[@]}" || status=$?
+      if (( status == 130 )); then
+        echo "Skipped: dictation. Finish any time with: omarchy default dictation $dictation"
+      elif (( status == 0 )); then
+        if [[ $(omarchy-default-dictation 2>/dev/null) != "$dictation" ]]; then
+          declined+=("dictation")
+        elif [[ $dictation == "superwhisper" && -n $dictation_mode ]] && omarchy-cmd-present superwhisper; then
+          configure_superwhisper_mode || true
+        fi
+      fi
+    else
+      echo "No installer available for dictation backend: $dictation" >&2
+      failed+=("dictation")
+    fi
+  fi
+
+  if (( tailscale )); then
+    heading "Setting up Tailscale"
+    status=0
+    run_step "Tailscale" omarchy-install-service-tailscale || status=$?
+    if (( status == 130 )); then
+      echo "Skipped: Tailscale. Finish any time with: omarchy install service tailscale"
+    fi
+  fi
+}
+
+if [[ -n $layout ]]; then
+  omarchy-hyprland-workspace-layout-default "$layout" || failed+=("the workspace layout")
+fi
+
+# Installs run sequentially in one floating presentation terminal. When --agent
+# is also requested, hand off through the presentation launcher's --after hook
+# so the Agents panel opens cleanly once the user acknowledges and closes it.
+if (( ${#installs[@]} > 0 && ! here )); then
+  if (( ${#failed[@]} > 0 )); then
+    installs=(--layout "$layout" "${installs[@]}")
+  fi
+
+  install_cmd="omarchy-welcome-apply --install ${installs[*]@Q}"
+  if (( agent )); then
+    exec omarchy-launch-floating-terminal-with-presentation --after "omarchy-welcome-apply --agent" "$install_cmd"
+  else
+    exec omarchy-launch-floating-terminal-with-presentation "$install_cmd"
+  fi
+else
+  (( ${#installs[@]} == 0 )) || install_all
+
+  if (( agent )); then
+    open_agents_panel
+  fi
+
+  report
+  if (( ${#failed[@]} > 0 )); then
+    # When no presentation terminal is open, stderr goes unseen; surface the error as a notification.
+    if (( ! here && ${#installs[@]} == 0 )); then
+      printf -v failed_summary '%s, ' "${failed[@]}"
+      omarchy-notification-send -u critical "$(omarchy-i18n welcome.applyFailedTitle)" \
+        "$(omarchy-i18n welcome.applyFailedBody "${failed_summary%, }")" >/dev/null 2>&1 || true
+    fi
+    exit 1
+  fi
+fi
