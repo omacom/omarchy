@@ -1687,5 +1687,45 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Töölaua ikoonid"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Vasak"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Paremal"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Peida"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Helid"
+  },
+  "appearance.sounds.startup": {
+    "label": "Käivitus",
+    "title": "Käivitusheli"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Sees"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Väljas"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }

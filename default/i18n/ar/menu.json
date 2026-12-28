@@ -1687,5 +1687,45 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "أيقونات سطح المكتب"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "يسار"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "يمين"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "إخفاء"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "الوكيل"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "الطرفية"
+  },
+  "appearance.sounds": {
+    "label": "الأصوات"
+  },
+  "appearance.sounds.startup": {
+    "label": "بدء التشغيل",
+    "title": "صوت بدء التشغيل"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "تشغيل"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "إيقاف"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }

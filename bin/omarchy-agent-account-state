@@ -1436,9 +1436,12 @@ def remove(provider: str, target: str) -> dict[str, Any]:
 def set_threshold(provider: str, threshold: str) -> dict[str, Any]:
   with Locked(provider) as registry:
     try:
-      registry["threshold"] = max(50, min(100, int(threshold)))
+      percent = int(threshold)
     except ValueError:
       raise AccountError("The threshold is a percentage between 50 and 100")
+    if not 50 <= percent <= 100:
+      raise AccountError("The threshold is a percentage between 50 and 100")
+    registry["threshold"] = percent
     registry["alert"] = ""
     return dict(registry)
 

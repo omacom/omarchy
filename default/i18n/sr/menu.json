@@ -1687,5 +1687,45 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Иконе радне површине"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Лево"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Десно"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Сакриј"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Агент"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Терминал"
+  },
+  "appearance.sounds": {
+    "label": "Звуци"
+  },
+  "appearance.sounds.startup": {
+    "label": "Покретање",
+    "title": "Звук при покретању"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Укључено"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Искључено"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }
