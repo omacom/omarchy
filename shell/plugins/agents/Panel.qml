@@ -997,16 +997,15 @@ Panel {
     return facts.join(" · ")
   }
 
-  // Where a model runs and what it offers. One served outside Omarchy may have
-  // a context an agent's tools and instructions fill by themselves, which
-  // leaves no answer and no word why: that comes first, before a long container
-  // name can push it off the row. No model of Omarchy's own has under 32K.
+  // Put context warnings first so a long container name can't push them off the row.
   function modelCaption(host, server, facts) {
     var context = Number(facts.context) || 0
-    var parts = [host, server, server !== "" && context === 0 ? Commons.I18n.t("localModels.contextUnknown") : ownModelFacts(facts)]
-    if (server !== "" && context > 0 && context < 32768)
-      parts = [Commons.I18n.t("localModels.contextSmall").arg(Commons.I18n.formatNumber(Math.floor(context / 1024), 0)), server]
-    return parts.filter(function(part) { return part !== "" }).join(" · ")
+    if (server !== "" && context < 32768) {
+      var warning = context > 0 ? Commons.I18n.t("localModels.contextSmall").arg(Commons.I18n.formatNumber(Math.floor(context / 1024), 0))
+        : Commons.I18n.t("localModels.contextUnknown")
+      return warning + " · " + server
+    }
+    return [host, server, ownModelFacts(facts)].filter(function(part) { return part !== "" }).join(" · ")
   }
 
   // The local model the default opens: the pinned one, else the one started
