@@ -11,6 +11,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 require_command jq
 
@@ -121,7 +122,7 @@ run_theme_set() {
     LANG=C.UTF-8 \
     OMARCHY_PATH="$ROOT" \
     HYPRLAND_INSTANCE_SIGNATURE=test_1_1 \
-    PATH="$stub_bin:$ROOT/bin:$tools_bin" \
+    PATH="$stub_bin:$ROOT/cmd/omarchy-theme/build:$ROOT/bin:$tools_bin" \
     XDG_RUNTIME_DIR="$sandbox/run" \
     TMUX_TMPDIR="$sandbox/tmux" \
     OMARCHY_THEME_SKIP_BACKGROUND=1 \

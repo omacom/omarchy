@@ -13,8 +13,21 @@ elif omarchy-hw-nvidia; then
   if omarchy-hw-nvidia-gsp; then
     has_gsp=1
     PACKAGES=(linux-omarchy-nvidia-open nvidia-utils libva-nvidia-driver)
-  elif omarchy-hw-nvidia-without-gsp; then
-    PACKAGES=(nvidia-580xx-dkms nvidia-580xx-utils)
+  elif omarchy-hw-nvidia-without-gsp && omarchy-hw-x86; then
+    installed_r580=()
+    for pkg in nvidia-580xx-dkms linux-omarchy-nvidia-580xx linux-omarchy-eevdf-nvidia-580xx linux-omarchy-muqss-nvidia-580xx; do
+      if omarchy-pkg-present "$pkg"; then
+        installed_r580+=("$pkg")
+      fi
+    done
+    if (( ${#installed_r580[@]} )); then
+      PACKAGES=("${installed_r580[@]}" nvidia-580xx-utils)
+    elif omarchy-pkg-present linux-omarchy &&
+      [[ $(cat /usr/lib/modules/*/pkgbase 2>/dev/null | sort -u) == "linux-omarchy" ]]; then
+      PACKAGES=(linux-omarchy-nvidia-580xx nvidia-580xx-utils)
+    else
+      PACKAGES=(nvidia-580xx-dkms nvidia-580xx-utils)
+    fi
   fi
 
   # Bail if no supported GPU
