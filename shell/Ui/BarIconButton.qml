@@ -87,7 +87,7 @@ WidgetButton {
         anchors.fill: parent
         visible: root.iconComponent === null
         text: root.text
-        fontFamily: root.fontFamily
+        fontFamily: root.iconFontFamily
         fontSize: root.fontSize
         paintedSize: root.visualIconSize
         color: root.active && root.useActiveColor ? root.activeColor : root.foreground
