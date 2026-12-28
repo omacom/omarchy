@@ -1923,7 +1923,7 @@ func TestResolveESPAndWriteCredentials(t *testing.T) {
 	var stderr bytes.Buffer
 	colorsText := "background=#112233\nforeground=#aabbcc\naccent=#445566\nerror=#ff0011\n"
 	const cred = "loader/credentials/omarchy-splash.cred"
-	if !writeESPCredentials([]string{"limine", "systemd-boot"}, limineMulti, cred, colorsText, mkCmd, &stderr) {
+	if !writeESPCredentials([]string{"limine", "systemd-boot"}, limineMulti, cred, colorsText, []byte("grid"), mkCmd, &stderr) {
 		t.Fatalf("distinct ESPs failed: %s", stderr.String())
 	}
 	for _, esp := range []string{espLimine, espSboot} {
@@ -1931,23 +1931,29 @@ func TestResolveESPAndWriteCredentials(t *testing.T) {
 		if err != nil || !strings.Contains(string(data), "background=#112233") {
 			t.Errorf("credential missing in %s: err=%v data=%q", esp, err, data)
 		}
+		if data, _ := os.ReadFile(filepath.Join(esp, "loader/credentials/omarchy-splash-picture.cred")); string(data) != "grid" {
+			t.Errorf("picture missing in %s: %q", esp, data)
+		}
 	}
 
 	// Duplicate ESP across two backends invokes stat/write only once.
 	os.Remove(statCount)
 	limineDup := writeConf("same", fmt.Sprintf("ESP_PATH=%q\n", espSboot))
-	if !writeESPCredentials([]string{"limine", "systemd-boot"}, limineDup, cred, colorsText, mkCmd, &stderr) {
+	if !writeESPCredentials([]string{"limine", "systemd-boot"}, limineDup, cred, colorsText, nil, mkCmd, &stderr) {
 		t.Fatalf("duplicate ESP failed: %s", stderr.String())
 	}
 	lines := strings.Split(strings.TrimSpace(readTrimmed(statCount)), "\n")
 	if len(lines) != 1 {
 		t.Errorf("duplicate ESP checked %d times, want 1", len(lines))
 	}
+	if fileExists(filepath.Join(espSboot, "loader/credentials/omarchy-splash-picture.cred")) {
+		t.Error("the last theme's picture stayed on the ESP")
+	}
 
 	// Non-FAT ESP is rejected without writing credential.
 	stderr.Reset()
 	writeStub(t, stubDir, "omarchy-boot-partitions", fmt.Sprintf("printf '%%s\\t%%s\\n' %q %q", espNonFat, espNonFat))
-	if writeESPCredentials([]string{"systemd-boot"}, filepath.Join(tmp, "missing"), cred, colorsText, mkCmd, &stderr) {
+	if writeESPCredentials([]string{"systemd-boot"}, filepath.Join(tmp, "missing"), cred, colorsText, nil, mkCmd, &stderr) {
 		t.Fatal("expected non-FAT ESP to fail")
 	}
 	if !strings.Contains(stderr.String(), "is not mounted") || fileExists(filepath.Join(espNonFat, cred)) {
