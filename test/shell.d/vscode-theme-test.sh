@@ -1,6 +1,7 @@
 #!/bin/bash
 
 source "$(dirname "$0")/base-test.sh"
+source "$(dirname "$0")/theme-core.sh"
 
 TEST_HOME=$(mktemp -d)
 trap 'rm -rf "$TEST_HOME"' EXIT
@@ -31,7 +32,7 @@ printf '{"name":"Hackerman","extension":"akamud.vscode-theme-onedark"}\n' >"$CUR
 
 EDITOR_PROBE_LOG="$TEST_HOME/editor-probes.log" \
   CURSOR_SHIM_CALLED="$TEST_HOME/cursor-shim-called" \
-  PATH="$FAKE_BIN:$ROOT/bin:$PATH" \
+  PATH="$FAKE_BIN:$PATH" \
   HOME="$TEST_HOME" \
   "$ROOT/bin/omarchy-theme-set-vscode"
 
@@ -71,7 +72,7 @@ run_vscode_sync() {
   rm -f "$EDITOR_LOG"
   EDITOR_LOG="$EDITOR_LOG" \
     LISTED_EXTENSIONS="${LISTED_EXTENSIONS:-}" \
-    PATH="$EDITOR_BIN:$ROOT/bin:$PATH" \
+    PATH="$EDITOR_BIN:$PATH" \
     HOME="$TEST_HOME" \
     "$ROOT/bin/omarchy-theme-set-vscode"
 }
@@ -117,6 +118,28 @@ cat >"$SKIP_BIN/omarchy-toggle-enabled" <<'EOF2'
 [[ $1 == "skip-cursor-theme-changes" ]]
 EOF2
 chmod +x "$SKIP_BIN/omarchy-toggle-enabled"
-EDITOR_PROBE_LOG="$TEST_HOME/editor-probes.log" PATH="$SKIP_BIN:$FAKE_BIN:$ROOT/bin:$PATH" HOME="$TEST_HOME" \
+EDITOR_PROBE_LOG="$TEST_HOME/editor-probes.log" PATH="$SKIP_BIN:$FAKE_BIN:$PATH" HOME="$TEST_HOME" \
   "$ROOT/bin/omarchy-theme-set-vscode" || fail "VS Code theme sync succeeds when the last editor is skipped by its toggle"
 pass "VS Code theme sync succeeds when the last editor is skipped by its toggle"
+
+# Exercise both extension lookup paths through the locale-sensitive validation.
+if tr_locale=$(locale -a 2>/dev/null | grep -im1 -E '^tr_TR\.utf-?8$') && [[ -n $tr_locale ]]; then
+  printf '{"name":"Hackerman","extension":"IBM.hackerman-omarchy"}\n' >"$CURRENT_THEME/vscode.json"
+  mkdir -p "$EXTENSIONS/ibm.hackerman-omarchy-1.0.0"
+  printf '[{"identifier":{"id":"ibm.hackerman-omarchy"},"relativeLocation":"ibm.hackerman-omarchy-1.0.0"}]\n' >"$EXTENSIONS/extensions.json"
+  LC_ALL=$tr_locale run_vscode_sync
+  [[ -z $(editor_calls) ]] || fail "VS Code recognizes an installed registry extension in the Turkish locale" "$(editor_calls)"
+  pass "VS Code recognizes an installed registry extension in the Turkish locale"
+
+  printf '{"ibm.hackerman-omarchy-1.0.0":true}\n' >"$EXTENSIONS/.obsolete"
+  LC_ALL=$tr_locale run_vscode_sync
+  [[ $(editor_calls) == "--install-extension IBM.hackerman-omarchy" ]] || fail "VS Code reinstalls an obsolete registry extension in the Turkish locale" "$(editor_calls)"
+  pass "VS Code reinstalls an obsolete registry extension in the Turkish locale"
+
+  mv "$EXTENSIONS/extensions.json" "$EXTENSIONS/extensions.saved.json"
+  LC_ALL=$tr_locale LISTED_EXTENSIONS=ibm.hackerman-omarchy run_vscode_sync
+  [[ $(editor_calls) == "--list-extensions" ]] || fail "VS Code recognizes an installed listed extension in the Turkish locale" "$(editor_calls)"
+  pass "VS Code recognizes an installed listed extension in the Turkish locale"
+else
+  skip "Turkish locale not available for extension lookup tests"
+fi
