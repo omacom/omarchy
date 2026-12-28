@@ -54,6 +54,10 @@ ShellRoot {
           root.view.height = 360
           check(mark.scale > 0, "the splash stays visible on a short output")
           check(mark.mapToItem(root.view, 0, mark.item.markBottom).y < field.y, "the splash clears the password field on a short output")
+          var picture = String(mark.item.picturePath)
+          Commons.Color.loadShell('[lock]\nlayout = "splash"')
+          check(String(mark.item.picturePath) !== picture, "a new theme refreshes the picture while splash stays open")
+
           console.log("LOCK_POSTER_TEST_PASS")
           Qt.quit()
         }

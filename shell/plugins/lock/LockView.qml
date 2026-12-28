@@ -182,7 +182,8 @@ Item {
       source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Mark.qml")
       onLoaded: {
         item.asynchronous = true
-        item.picturePath = Util.fileUrl(Commons.Color.currentThemePath + "/splash/unlock.png")
+        // Each new theme replaces the picture at the same path.
+        item.picturePath = Qt.binding(() => Util.fileUrl(Commons.Color.currentThemePath + "/splash/unlock.png") + "?v=" + Commons.Color.themeRevision)
         item.color = Qt.binding(() => Commons.Color.splashAccent)
       }
     }
