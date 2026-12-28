@@ -23,9 +23,17 @@ function stripAnsi(raw) {
     .replace(CTRL_STRIP, "")
 }
 
+var MAX_TRANSCRIPT_PARSE_CHARS = 65536
+
 function parseTranscriptLines(raw, maxLines) {
   var limit = maxLines > 0 ? maxLines : 800
-  var cleaned = stripAnsi(raw)
+  var source = String(raw || "")
+  if (source.length > MAX_TRANSCRIPT_PARSE_CHARS) {
+    source = source.slice(source.length - MAX_TRANSCRIPT_PARSE_CHARS)
+    var firstNl = source.indexOf("\n")
+    if (firstNl !== -1) source = source.slice(firstNl + 1)
+  }
+  var cleaned = stripAnsi(source)
   var rawLines = cleaned.split("\n")
   var out = []
   for (var i = 0; i < rawLines.length; i++) {
