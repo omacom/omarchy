@@ -385,25 +385,41 @@ def apply_projection_op(op, entries, envelope):
   return entries, envelope
 
 
-def unified_model(alias, config):
-  """The model label a Unified Harness session ran on and who bills it, as
-  session_model() reads them. The session names only the model's alias, so
-  the model and its provider come from config.toml, over Vibe's built-in
-  default. An alias the config no longer names keeps its label and goes
-  to no one, rather than to whichever model Vibe would fall back to."""
+def catalog_model_ids():
+  """Vibe's cached Mistral models, named by id and by their published aliases."""
+  cache = read_json(vibe_home() / "model_catalog_cache.json")
+  ids, aliases = {}, {}
+  for entry in cache.values():
+    for model in dict_entries(obj(obj(entry).get("payload")).get("models")):
+      model_id = model.get("id")
+      if not isinstance(model_id, str) or not model_id or model.get("provider") not in (None, PROVIDER):
+        continue
+      ids[model_id] = model_id
+      names = model.get("aliases")
+      for name in names if isinstance(names, list) else []:
+        if isinstance(name, str) and name:
+          aliases[name] = model_id if aliases.get(name, model_id) == model_id else None
+  return {**aliases, **ids}
+
+
+def unified_model(alias, config, catalog):
+  """Resolve the session's alias through Vibe's config, default and catalog."""
   models = config.get("models")
   if isinstance(models, dict):
-    models = list(models.values())
-  models = [*(models if isinstance(models, list) else []), DEFAULT_MODEL]
+    models = [{"alias": key, **entry} for key, entry in models.items() if isinstance(entry, dict)]
+  models = [*dict_entries(models), DEFAULT_MODEL]
   if isinstance(alias, str) and alias:
-    known = {str(entry.get("alias") or entry.get("name") or "") for entry in models if isinstance(entry, dict)}
-    if alias not in known:
+    known = {str(entry.get("alias") or entry.get("name") or ""): entry for entry in reversed(models)}
+    if model_id := catalog.get(alias):
+      override = known.get(alias, known.get(model_id, {}))
+      models.insert(0, {"name": model_id, "provider": PROVIDER, **override, "alias": alias})
+    elif alias not in known:
       label = model_label(alias)
       return None if label is None else (label, None)
   return session_model({"config": {"active_model": alias, "models": models, "providers": config.get("providers")}})
 
 
-def parse_unified(session_dir, config):
+def parse_unified(session_dir, config, catalog):
   """One Unified Harness session's index row: [startSeconds, model, input,
   output, cacheRead, prompts, session, owner], or None when it names no
   model or used nothing.
@@ -419,7 +435,7 @@ def parse_unified(session_dir, config):
   # meta.json names the model Vibe resolved for the session; without one, the
   # session's own pin, else the configured model, is the one it ran on.
   alias = obj(meta.get("config")).get("active_model") or metadata.get("active_model") or config.get("active_model")
-  routed = unified_model(alias, config)
+  routed = unified_model(alias, config, catalog)
   if routed is None:
     return None
   model, billed = routed
@@ -447,14 +463,14 @@ def parse_unified(session_dir, config):
   return [started, model, input_tokens - cached, output_tokens, cached, prompts, str(owner), billed]
 
 
-def unified_signature(session_dir, config_path):
+def unified_signature(session_dir, routes):
   journal_dir = session_dir / "journal"
   journals = sorted(journal_dir.glob("*.jsonl")) if journal_dir.is_dir() else []
   return [
     file_signature(session_dir / "CURRENT"),
     file_signature(session_dir / "meta.json"),
     [[path.name, file_signature(path)] for path in journals],
-    file_signature(config_path),
+    routes,
   ]
 
 
@@ -469,14 +485,14 @@ def harness_sources():
   return scan_sources()
 
 
+def route_signature(config, catalog):
+  routes = [config.get(key) for key in ("active_model", "models", "providers")]
+  encoded = json.dumps([*routes, catalog], sort_keys=True, default=str)
+  return hashlib.sha256(encoded.encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
+
 def harness_match():
-  """What harness_rows() decided owners under, for cached_scan(match=...):
-  the models and providers in config.toml, which say where a Unified Harness
-  session went, so a scan made before a route changed never stands in for
-  one after it, in this collector or in local."""
-  config = vibe_config()
-  routes = json.dumps([config.get(key) for key in ("active_model", "models", "providers")], sort_keys=True, default=str)
-  return {"vibeRoutes": hashlib.sha256(routes.encode("utf-8", "surrogatepass")).hexdigest()[:16]}
+  return {"vibeRoutes": route_signature(vibe_config(), catalog_model_ids())}
 
 
 def harness_rows(owner, index_file=False):
@@ -541,7 +557,8 @@ def harness_rows(owner, index_file=False):
         rows.append(UsageRow(day, str(session_dir), "", str(model), counts[0], counts[1], counts[2], 0, prompts=counts[3]))
 
   config = vibe_config()
-  config_path = vibe_home() / "config.toml"
+  catalog = catalog_model_ids()
+  routes = route_signature(config, catalog)
   unified = save_dir / UNIFIED_DIR
   try:
     unified_dirs = sorted(path for path in unified.iterdir() if path.is_dir()) if unified.is_dir() else []
@@ -551,7 +568,7 @@ def harness_rows(owner, index_file=False):
   for session_dir in unified_dirs:
     key = str(session_dir / "CURRENT")
     try:
-      signature = unified_signature(session_dir, config_path)
+      signature = unified_signature(session_dir, routes)
       # A session the Harness hasn't published yet has nothing to count.
       if signature[0] is None:
         continue
@@ -559,7 +576,7 @@ def harness_rows(owner, index_file=False):
       if isinstance(held, dict) and held.get("sig") == signature:
         entry = held
       else:
-        entry = {"sig": signature, "row": parse_unified(session_dir, config)}
+        entry = {"sig": signature, "row": parse_unified(session_dir, config, catalog)}
     except (OSError, ValueError, UnicodeDecodeError) as exc:
       # Mid-write or unreadable: skip it this run, uncached.
       warn(f"skipping {session_dir}: {type(exc).__name__}")

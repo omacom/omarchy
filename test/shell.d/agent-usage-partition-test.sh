@@ -1081,6 +1081,31 @@ for n, (provider, entry, owner) in enumerate(VIBE_ROUTES):
     "active_model": f"v-{tag}", "models": {f"v-{tag}": {"name": f"v-{tag}", "provider": provider, "alias": f"v-{tag}"}}, "providers": [entry]},
     "stats": {"session_prompt_tokens": tokens, "session_cached_tokens": 0, "session_completion_tokens": 0}}))
 
+# Unified Harness sessions keep the alias on disk, including catalog-only models.
+vibe = home / ".vibe"
+catalog_models = []
+for route, owner in [("catalog-id", "vibe"), ("catalog-alias", "vibe"), ("configured", "local"), ("foreign", None), ("unknown", None)]:
+  tag, tokens = cell("vibe", route, owner)
+  alias = f"v-{tag}"
+  model_id = f"canonical-{tag}" if route == "catalog-alias" else alias
+  if route != "unknown":
+    catalog_models.append({"id": model_id, "label": model_id, "aliases": [alias] if alias != model_id else [],
+                           "provider": "other" if route == "foreign" else None})
+  if route == "configured":
+    (vibe / "config.toml").write_text(f'[models."{alias}"]\nprovider = "llamacpp"\n')
+  session = vibe / "logs" / "session" / "unified" / tag
+  generation = session / "generations" / "g1"
+  generation.mkdir(parents=True)
+  (session / "CURRENT").write_text(json.dumps({"generation": "g1"}))
+  (session / "meta.json").write_text(json.dumps({"config": {"active_model": alias}}))
+  (generation / "manifest.json").write_text("{}")
+  (generation / "runtime-state.json").write_text("{}")
+  (generation / "projection-state.json").write_text(json.dumps({"snapshot": {"session": {
+    "createdAt": stamp, "tokenUsage": {"inputTokens": tokens}}}}))
+(vibe / "model_catalog_cache.json").write_text(json.dumps({
+  "test-account": {"stored_at_timestamp": int(now), "payload": {"models": catalog_models}},
+}))
+
 Path(sys.argv[2]).write_text(json.dumps(cells))
 PY
 run_all "$HARNESS_HOME" "$WORK/harness-results"
