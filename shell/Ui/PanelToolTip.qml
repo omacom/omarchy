@@ -124,6 +124,7 @@ HoverHandler {
     parent: overlay
     visible: root._shown && root.text !== "" && overlay !== null && root.parent !== null && root.parent.visible
     z: 100000
+    shadowSection: "tooltip"
     color: root.panelBackground
     borderSpec: root.panelBorderSpec
     radius: root.panelRadius
