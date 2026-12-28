@@ -569,6 +569,7 @@ function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
       })
     }
     var namesFactory = factoryWords.every(coversWord)
+      || (terms.length === 1 && terms[0] === "factory")
       || labelWords.filter(function(word) { return word.length > 2 }).every(coversWord)
       // A spaceless label (Japanese) is named by a two-character prefix.
       || (labelWords.length === 1 && terms.some(function(term) {
