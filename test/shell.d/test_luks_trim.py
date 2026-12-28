@@ -1,4 +1,5 @@
 import hashlib
+import io
 import json
 import struct
 import subprocess
@@ -216,6 +217,12 @@ class LuksTrimTest(unittest.TestCase):
             "pending",
         )
         self.assertEqual(probe(["/dev/mapper/root"], [None]), "pending")
+
+    def test_probe_cli_prints_classification(self):
+        with mock.patch.object(luks_trim, "root_trim_probe", return_value="ready"), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertEqual(luks_trim.main(["--probe"]), 0)
+        self.assertEqual(out.getvalue(), "ready\n")
 
 
 if __name__ == "__main__":
