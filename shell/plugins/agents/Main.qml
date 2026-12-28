@@ -247,14 +247,15 @@ Item {
     return orderedProviders(result)
   }
 
-  // The panel gives a section only to an agent with a subscription to show:
-  // limits, a balance, spend, a plan, or accounts. Local history alone still counts
+  // The panel gives a section only to an agent with a subscription or a
+  // sign-in to show: limits, a balance, spend, a plan, accounts, or a saved
+  // sign-in without meters of its own. Local history alone still counts
   // toward the summary, but would leave an empty section.
   readonly property var subscribedProviders: enabledProviders.filter(providerHasSubscription)
 
   function providerHasSubscription(p) {
     return (p.limits && p.limits.length > 0) || (p.accounts && p.accounts.length > 0)
-      || !!p.balance || !!p.spend || p.tierLabel !== ""
+      || !!p.balance || !!p.spend || p.tierLabel !== "" || p.signedIn === true
   }
 
   // ----------------------------------------------------------------- order
@@ -486,13 +487,14 @@ Item {
   // All-time keeps a quiet day from hiding an agent; today's counts admit a
   // machine whose only source is history.jsonl, which knows nothing older. A
   // signed-in agent with a plan shows before its first numbers arrive, so a
-  // lapsed sign-in still has somewhere to say so.
+  // lapsed sign-in still has somewhere to say so; one signed in without a
+  // plan shows its line too, with local usage alone.
   function providerHasData(p) {
     return numberValue(p.totalPrompts) > 0 || numberValue(p.totalSessions) > 0
       || numberValue(p.activeDays) > 0 || numberValue(p.todayPrompts) > 0
       || numberValue(p.todaySessions) > 0 || (p.limits && p.limits.length > 0)
       || (p.accounts && p.accounts.length > 0) || !!p.balance || !!p.spend
-      || (p.ready === true && p.tierLabel !== "")
+      || (p.ready === true && p.tierLabel !== "") || p.signedIn === true
   }
 
   // A prepaid agent's credit ledger. Like rate limits, the balance is
@@ -543,6 +545,7 @@ Item {
       providerId: String(record.id),
       providerName: String(record.name || record.id),
       ready: record.ready === true || synced,
+      signedIn: record.signedIn === true,
       usageStatusText: String(record.usageStatusText || ""),
       authHelpText: String(record.authHelpText || ""),
 

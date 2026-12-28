@@ -413,6 +413,7 @@ def main():
     ready=number(stats.get("totalPrompts")) > 0 or bool(limits["limits"]) or limits["signedIn"],
     # A sign-in with no sessions here has no local stats to show.
     hasLocalStats=number(stats.get("totalSessions")) > 0 or number(stats.get("totalPrompts")) > 0 or bool(stats.get("modelUsage")),
+    signedIn=limits["signedIn"],
     tierLabel=limits["tierLabel"],
     usageStatusText=limits["usageStatusText"],
     authHelpText=limits["authHelpText"],
