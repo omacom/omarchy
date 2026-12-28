@@ -1,0 +1,384 @@
+#!/usr/bin/python3
+# omarchy:summary=Print the Stencil (omp pass) usage record as JSON
+# omarchy:args=[--force] [--limits-only]
+# omarchy:hidden=true
+"""Collect Stencil (omp pass) usage into one display-ready JSON record.
+
+Limits come from omp's own `omp usage --json --provider stencil`, which asks
+Stencil's usage endpoint with the sign-in omp already holds; this collector
+neither reads nor sends that credential itself. Local stats come from pi/omp
+sessions and opencode messages on the `stencil` provider, so those tokens are
+counted once under Stencil beside the other provider collectors. The agents
+panel only ever reads the JSON this prints.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import subprocess
+import sys
+from datetime import datetime, timezone
+from typing import Any
+
+# The shared collector plumbing ships with the agents panel.
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
+from collectors import (  # noqa: E402
+  LimitsCache,
+  Stats,
+  base_record as shared_base_record,
+  cached_scan,
+  emit,
+  find_command,
+  now_ms,
+  number,
+  obj,
+  opencode_db,
+  pi_session_roots,
+  scan_max_age,
+  scan_opencode,
+  scan_pi_sessions,
+  warn,
+)
+
+AGENT_ID = "stencil"
+AGENT_NAME = "Stencil"
+PROVIDER = "stencil"
+AUTH_HELP = "Sign in to Stencil's omp pass in omp to show its limits."
+MISSING_HELP = "Install omp to read Stencil's omp pass limits."
+REFUSED_HELP = "Sign in to Stencil's omp pass in omp again to show its limits."
+UNREACHABLE_HELP = "Couldn't reach Stencil's usage service. Retrying shortly."
+FAILED_HELP = "Couldn't read Stencil usage from omp."
+LIMITS_UNAVAILABLE = "Stencil limits unavailable"
+OMP_TIMEOUT_SECONDS = 30
+WINDOW_LABELS = {"5h": "Session (5-hour)", "7d": "Weekly (7-day)"}
+
+
+def base_record(stats: dict[str, Any] | None = None) -> dict[str, Any]:
+  record = shared_base_record(AGENT_ID, AGENT_NAME)
+  if stats is not None:
+    record.update(stats, hasLocalStats=has_local_stats(stats))
+  return record
+
+
+# ------------------------------------------------------------- local stats
+
+def billed_here(provider: str, model: str, entry: dict[str, Any]) -> bool:
+  return provider == PROVIDER
+
+
+def model_name(raw: Any) -> str:
+  return str(raw or AGENT_ID).strip() or AGENT_ID
+
+
+def scan_local() -> tuple[dict[str, Any], bool]:
+  stats = Stats()
+  pi_rows, pi_complete = scan_pi_sessions(r'"provider"\s*:\s*"stencil"', billed_here)
+  db_rows, db_complete = scan_opencode([PROVIDER + '"'], billed_here)
+  for row in pi_rows + db_rows:
+    stats.add_row(row, model_name(row.model))
+  return stats.snapshot(), pi_complete and db_complete
+
+
+def cached_local_stats(max_age: float) -> dict[str, Any]:
+  sources = [opencode_db(), *pi_session_roots()]
+  return cached_scan(AGENT_ID, sources, max_age, scan_local)
+
+
+def has_local_stats(stats: dict[str, Any]) -> bool:
+  return number(stats.get("totalSessions")) > 0 or bool(stats.get("modelUsage"))
+
+
+# ---------------------------------------------------------------- omp CLI
+
+def run_omp(omp_bin: str, *args: str) -> tuple[dict[str, Any] | None, str]:
+  """Run an omp usage query: (JSON object, failure class).
+
+  The failure class is "" on success, "missing" for no omp binary, "refused"
+  for a sign-in omp rejected, "unreachable" when the service could not be
+  reached, and "error" for any other failure.
+  """
+  try:
+    proc = subprocess.run(
+      [omp_bin, *args],
+      stdin=subprocess.DEVNULL,
+      stdout=subprocess.PIPE,
+      stderr=subprocess.PIPE,
+      text=True,
+      errors="replace",
+      timeout=OMP_TIMEOUT_SECONDS,
+      check=False,
+    )
+  except FileNotFoundError:
+    return None, "missing"
+  except subprocess.TimeoutExpired:
+    return None, "unreachable"
+  except OSError:
+    return None, "error"
+  if proc.returncode != 0:
+    detail = " ".join((proc.stderr or "").split()).lower()
+    if any(word in detail for word in ("unauthor", "sign in", "login", "credential", "authenticat", "expired", "401", "403")):
+      return None, "refused"
+    if any(word in detail for word in ("timeout", "timed out", "connection", "dial", "lookup", "dns", "network", "unreachable", "eof", "fetch failed")):
+      return None, "unreachable"
+    return None, "error"
+  try:
+    payload = json.loads(proc.stdout)
+  except (TypeError, ValueError):
+    return None, "error"
+  if not isinstance(payload, dict):
+    return None, "error"
+  return payload, ""
+
+
+def current_identity(omp_bin: str) -> tuple[str, str]:
+  payload, error = run_omp(omp_bin, "usage", "accounts", "--json", "--no-extensions")
+  if error:
+    return "", error
+  accounts = payload.get("accounts") if payload else None
+  if not isinstance(accounts, list):
+    return "", "error"
+  for entry in accounts:
+    if not isinstance(entry, dict) or entry.get("provider") != PROVIDER:
+      continue
+    key = str(entry.get("identityKey") or "").strip()
+    if key:
+      return key, ""
+  return "", "signed-out"
+
+
+# ---------------------------------------------------------------- limits
+
+def iso_from_ms(value: Any) -> str:
+  if isinstance(value, bool):
+    return ""
+  try:
+    ts = float(value)
+  except (TypeError, ValueError):
+    return ""
+  if not math.isfinite(ts) or ts <= 0:
+    return ""
+  if ts < 1e12:
+    ts *= 1000
+  try:
+    return datetime.fromtimestamp(ts / 1000, tz=timezone.utc).isoformat()
+  except (OverflowError, OSError, ValueError):
+    return ""
+
+
+def windows_from_report(report: dict[str, Any]) -> list[dict[str, Any]]:
+  entries = report.get("limits")
+  if not isinstance(entries, list):
+    return []
+  windows: list[dict[str, Any]] = []
+  for entry in entries:
+    if not isinstance(entry, dict):
+      continue
+    amount = obj(entry.get("amount"))
+    unit = str(amount.get("unit") or "").strip().lower()
+    if unit not in ("", "percent"):
+      continue
+    used = amount.get("usedFraction")
+    if isinstance(used, bool) or not isinstance(used, (int, float)) or not math.isfinite(float(used)):
+      continue
+    window = obj(entry.get("window"))
+    scope = obj(entry.get("scope"))
+    window_id = str(window.get("id") or scope.get("windowId") or "").strip()
+    label = WINDOW_LABELS.get(window_id) or str(window.get("label") or "").strip()
+    if not label:
+      continue
+    resets = window.get("resetsAt")
+    if resets is None:
+      resets = entry.get("resetsAt")
+    windows.append({
+      "label": label,
+      "percent": max(0.0, min(1.0, float(used))),
+      "resetsAt": iso_from_ms(resets),
+    })
+  return windows
+
+
+def stencil_report(payload: dict[str, Any]) -> dict[str, Any] | None:
+  reports = payload.get("reports")
+  if not isinstance(reports, list):
+    return None
+  for report in reports:
+    if isinstance(report, dict) and report.get("provider") == PROVIDER:
+      return report
+  return None
+
+
+def report_details(report: dict[str, Any]) -> tuple[str, str, str]:
+  meta = obj(report.get("metadata"))
+  email = str(meta.get("email") or "").strip()
+  plan = str(meta.get("subscriptionPlan") or meta.get("plan") or "").strip()[:64]
+  account_id = str(meta.get("accountId") or "").strip()
+  return email, plan, account_id
+
+
+def report_identity(account_id: str, email: str) -> str:
+  if account_id:
+    return f"account:{account_id}"
+  if email:
+    return f"email:{email}"
+  return ""
+
+
+def cached_answer(cache: LimitsCache) -> dict[str, Any]:
+  return {
+    "limits": cache.limits,
+    "tierLabel": str(cache.data.get("tierLabel") or ""),
+    "accountName": str(cache.data.get("accountName") or ""),
+    "usageStatusText": "",
+    "authHelpText": "",
+    "limitsStale": False,
+    "limitsFetchedAt": cache.fetched_at,
+    "retryAdvised": False,
+    "live": True,
+    "accountKnown": True,
+  }
+
+
+def stale_answer(cache: LimitsCache | None, error: str, account_known: bool = False) -> tuple[dict[str, Any], bool]:
+  result = {
+    "limits": [],
+    "tierLabel": "",
+    "accountName": "",
+    "usageStatusText": "",
+    "authHelpText": "",
+    "limitsStale": False,
+    "limitsFetchedAt": 0,
+    "retryAdvised": False,
+    "live": False,
+    "accountKnown": account_known,
+  }
+  if cache is not None:
+    result.update(
+      limits=cache.limits,
+      tierLabel=str(cache.data.get("tierLabel") or ""),
+      accountName=str(cache.data.get("accountName") or ""),
+      limitsStale=bool(cache.limits),
+      limitsFetchedAt=cache.fetched_at if cache.limits else 0,
+    )
+  if error == "refused":
+    result["usageStatusText"] = "Sign-in expired"
+    result["authHelpText"] = REFUSED_HELP
+  elif error == "unreachable":
+    result["retryAdvised"] = True
+  return result, not bool(result["limits"])
+
+
+def collect_limits(omp_bin: str | None, force: bool, in_use: bool) -> dict[str, Any]:
+  if not omp_bin:
+    result, empty = stale_answer(None, "missing")
+    if in_use and empty:
+      result.update(usageStatusText=LIMITS_UNAVAILABLE, authHelpText=MISSING_HELP)
+    return result
+
+  identity, identity_error = current_identity(omp_bin)
+  cache = LimitsCache(AGENT_ID, identity) if identity else None
+  if identity:
+    in_use = True
+
+  if cache is not None and cache.fresh(force, allow_empty=True):
+    return cached_answer(cache)
+
+  def probe(current: LimitsCache | None) -> dict[str, Any]:
+    payload, error = run_omp(omp_bin, "usage", "--json", "--provider", PROVIDER, "--no-extensions")
+    if not error and payload is not None:
+      report = stencil_report(payload)
+      if report is not None:
+        email, plan, account_id = report_details(report)
+        limits = windows_from_report(report)
+        key = report_identity(account_id, email) or identity
+        save_cache = LimitsCache(AGENT_ID, key) if key else None
+        if save_cache is not None:
+          fetched_at = save_cache.save(limits, only_if_newer=True, tierLabel=plan, accountName=email)
+        else:
+          fetched_at = now_ms()
+        return {
+          "limits": limits,
+          "tierLabel": plan,
+          "accountName": email,
+          "usageStatusText": "",
+          "authHelpText": "",
+          "limitsStale": False,
+          "limitsFetchedAt": fetched_at,
+          "retryAdvised": False,
+          "live": True,
+          "accountKnown": bool(key),
+        }
+      error = "signed-out" if not identity else "error"
+
+    result, empty = stale_answer(current if current is not None else cache, error, bool(identity))
+    if empty and in_use:
+      if error == "signed-out":
+        result.update(usageStatusText="Waiting for auth", authHelpText=AUTH_HELP)
+      elif error == "refused":
+        pass
+      elif error == "unreachable":
+        result.update(usageStatusText=LIMITS_UNAVAILABLE, authHelpText=UNREACHABLE_HELP)
+      elif error == "missing":
+        result.update(usageStatusText=LIMITS_UNAVAILABLE, authHelpText=MISSING_HELP)
+      else:
+        result.update(usageStatusText=LIMITS_UNAVAILABLE, authHelpText=FAILED_HELP)
+    elif not empty and error != "refused":
+      # Kept limits are stale: explain why they stopped updating, without a status line.
+      result["authHelpText"] = {
+        "signed-out": AUTH_HELP,
+        "unreachable": UNREACHABLE_HELP,
+        "missing": MISSING_HELP,
+      }.get(error, FAILED_HELP)
+    return result
+
+  if cache is None:
+    return probe(None)
+  with cache.lock():
+    if not force:
+      cache.reload()
+      if cache.fresh(force, allow_empty=True):
+        return cached_answer(cache)
+    return probe(cache)
+
+
+def collect(force: bool, max_age: float) -> dict[str, Any]:
+  stats = cached_local_stats(max_age)
+  has_stats = has_local_stats(stats)
+  record = base_record(stats)
+  omp_bin = find_command("omp")
+  limits = collect_limits(omp_bin, force, has_stats)
+  record.update(
+    ready=bool(limits["limits"]) or bool(limits["tierLabel"]) or has_stats or limits["live"] or limits.get("accountKnown", False),
+    tierLabel=limits["tierLabel"],
+    usageStatusText=limits["usageStatusText"],
+    authHelpText=limits["authHelpText"],
+    limits=limits["limits"],
+    limitsStale=limits["limitsStale"],
+    limitsFetchedAt=limits["limitsFetchedAt"],
+  )
+  if limits["accountName"]:
+    record["accountName"] = limits["accountName"]
+  if limits["retryAdvised"]:
+    record["retryAdvised"] = True
+  return record
+
+
+def main() -> int:
+  parser = argparse.ArgumentParser(description="Print the Stencil usage record as JSON")
+  parser.add_argument("--force", action="store_true")
+  parser.add_argument("--limits-only", action="store_true")
+  args = parser.parse_args()
+  try:
+    record = collect(args.force, scan_max_age(args.force, args.limits_only))
+  except Exception as error:  # noqa: BLE001 - a collector must always emit a record
+    record = base_record()
+    warn(f"{type(error).__name__}: {error}")
+  emit(record)
+  return 0
+
+
+if __name__ == "__main__":
+  raise SystemExit(main())
