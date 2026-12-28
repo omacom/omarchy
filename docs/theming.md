@@ -156,7 +156,7 @@ Sections at the top hold for both modes, and `[light.*]` and `[dark.*]` go over 
 
 ### Groups
 
-Themes with the same `group = "Vintage Machines"` in `[theme]` share one card in the theme picker, after the other themes. `Enter` opens it and `Escape` goes back, and typing still finds every theme. A theme alone in its group is listed with the others. `omarchy-theme-switcher` keeps a group's previews in a folder of its name, which is how the picker knows.
+Themes with the same `group = "Vintage Machines"` in `[theme]` share one card in the theme picker, after the other themes. `Enter` opens it and `Escape` goes back, and typing still finds every theme. A theme alone in its group is listed with the others. `omarchy-theme-switcher` keeps a group's previews in `groups/<its name>`, which is how the picker knows.
 
 ### In place of the user's own
 

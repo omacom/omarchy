@@ -79,12 +79,12 @@ function loadRows(rows) {
   return addGroups(images)
 }
 
-// omarchy-theme-switcher keeps a group's previews in a folder of its name. The
+// omarchy-theme-switcher keeps a group's previews in groups/<its name>. The
 // group's card goes after the themes, and a theme alone in one stays with them.
 function addGroups(images) {
-  var groups = {}
+  var groups = Object.create(null)
   images.forEach(function(image) {
-    var match = /\/theme-selector\/previews\/([^/]+)\/[^/]+$/.exec(image.filePath)
+    var match = /\/theme-selector\/previews\/groups\/([^/]+)\/[^/]+$/.exec(image.filePath)
     if (match) (groups[match[1]] = groups[match[1]] || []).push(image)
   })
 
@@ -109,7 +109,7 @@ function itemMatches(images, index, filterText, group) {
 
   var path = String(images[index].filePath || "")
   return isMore(path)
-      || nameForPath(path).toLowerCase().indexOf(needle) !== -1
+      || !isGroup(path) && nameForPath(path).toLowerCase().indexOf(needle) !== -1
       || labelForPath(path).toLowerCase().indexOf(needle) !== -1
 }
 

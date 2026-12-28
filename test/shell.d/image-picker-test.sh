@@ -380,11 +380,13 @@ assertDeepEqual([picker.matchingIndices(withMore, 'nord'), picker.matchingIndice
   'the last card stays whatever is typed')
 
 const previews = '/c/theme-selector/previews'
-const grouped = picker.loadRows([`${previews}/nord.png`, `${previews}/zen.png`, `${previews}/Lone/solo.png`,
-  `${previews}/Vintage Machines/amiga.png`, `${previews}/Vintage Machines/c64.png`, 'more:'].join('\n'))
+const grouped = picker.loadRows([`${previews}/nord.png`, `${previews}/zen.png`, `${previews}/groups/Lone/solo.png`,
+  `${previews}/groups/Vintage Machines/amiga.png`, `${previews}/groups/Vintage Machines/c64.png`, 'more:'].join('\n'))
 const shown = (filter, group) => picker.matchingIndices(grouped, filter, group).map(index => picker.labelForPath(grouped[index].filePath))
 assertDeepEqual(shown('', '').slice(0, -1), ['Nord', 'Zen', 'Solo', 'Vintage Machines'], 'a group of themes is one card, and a theme alone in one is listed with the others')
 assertDeepEqual(shown('', 'Vintage Machines'), ['Amiga', 'C64'], 'an open group shows its themes alone')
+assertDeepEqual(shown('group', ''), ['More:'], 'the card of a group is found by its name alone')
+assertEqual(picker.loadRows(['a', 'b'].map(name => `${previews}/groups/constructor/${name}.png`).join('\n')).length, 3, 'a group can have any name')
 assertEqual(shown('c64', '')[0], 'C64', 'typing finds a theme inside a group')
 assertEqual(grouped[picker.nextSelectedIndexForFilter(grouped, 4, '', '')].filePath, 'group:Vintage Machines', 'a theme in use inside a group selects the card of the group')
 

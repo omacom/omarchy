@@ -818,7 +818,7 @@ pick_rows >/dev/null
 pass "the theme picker lists themes with only light or dark wallpapers"
 
 printf '[theme]\ngroup = "Night Shift"\n' >>"$moded/theme.toml"
-pick_rows | grep -q "/previews/Night Shift/moded.png" || fail "the picker keeps a theme with its group"
+pick_rows | grep -q "/previews/groups/Night Shift/moded.png" || fail "the picker keeps a theme with its group"
 sed -i 's/Night Shift/..\/..\/out/' "$moded/theme.toml"
 pick_rows | grep -q "/previews/moded.png" || fail "a group that isn't a plain name is left out"
 pass "the theme picker keeps a theme with its group"
