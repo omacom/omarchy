@@ -32,6 +32,10 @@ Omarchy has packaged this as _System > About_ in the Omarchy menu (`Super + Spac
 
 [Cliamp](https://www.cliamp.stream/) is a retro terminal music player inspired by Winamp 2.x, complete with built-in radio stations for lo-fi beats. Launch it with `Super + Shift + Alt + M`, or from the Omarchy menu under _Apps_. Press `?` for the full list of keys.
 
+## Omayt
+
+[Omayt](https://github.com/sabb4th/omayt) lets you search YouTube and play videos from the terminal. Open Omayt from the app launcher or start a search directly with `omayt "omarchy linux"`. Press `Enter` to watch the selected video in mpv or `Alt + A` to listen with the audio visualizer.
+
 ## What about Wi-Fi and Bluetooth?
 
 You won't find TUIs for Wi-Fi and Bluetooth. Those jobs belong to the panels in [the top bar](09-the-top-bar.md#the-panels). Click the Wi-Fi icon in the top bar (or hit `Super + Ctrl + N`) to see networks and connect, and click the Bluetooth icon (or hit `Super + Ctrl + B`) to pair and connect devices. See [networking](36-networking.md) for more.
