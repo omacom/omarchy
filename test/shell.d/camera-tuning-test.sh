@@ -121,7 +121,7 @@ if (
 ) >"$work/guard-log" 2>&1; then
   fail "the camera guard reports a FIFO failure"
 fi
-grep -q 'FIFO' "$work/guard-log" || fail "the camera guard reached FIFO setup" "$(cat "$work/guard-log")"
+grep -Fq "can't make a FIFO for the log reader" "$work/guard-log" || fail "the camera guard reached FIFO setup" "$(cat "$work/guard-log")"
 [[ ! -s $work/signals ]] || fail "the camera guard signalled its caller on startup failure" "$(cat "$work/signals")"
 
 # 2. Non-matching laptop is a clean no-op
