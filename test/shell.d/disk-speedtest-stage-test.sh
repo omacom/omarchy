@@ -109,10 +109,16 @@ exit 0
 SH
 cat >"$stub/sleep" <<SH
 #!/bin/bash
+while ! mkdir "$tmpdir/stat.lock" 2>/dev/null; do
+  /bin/sleep 0.01
+done
 n=\$(<"$tmpdir/sectors")
 n=\$((n + 2048))
-printf '%s\n' "\$n" >"$tmpdir/sectors"
-printf '0 0 0 0 0 0 %s 0 0 0 0\n' "\$n" >"$stat_file"
+printf '%s\n' "\$n" >"$tmpdir/sectors.tmp.\$\$"
+mv "$tmpdir/sectors.tmp.\$\$" "$tmpdir/sectors"
+printf '0 0 0 0 0 0 %s 0 0 0 0\n' "\$n" >"$stat_file.tmp.\$\$"
+mv "$stat_file.tmp.\$\$" "$stat_file"
+rmdir "$tmpdir/stat.lock" 2>/dev/null || true
 exec /bin/sleep "\$@"
 SH
 chmod +x "$stub"/*
@@ -129,7 +135,7 @@ speedtest_env() {
 }
 
 output=$(
-  speedtest_env OMARCHY_DISK_STAGE_ONLY=1 \
+  speedtest_env DD_STAGE_SLEEP=3 OMARCHY_DISK_STAGE_ONLY=1 \
     "$BASH" "$ROOT/bin/omarchy-disk-speedtest" "$tmpdir/target"
 )
 
