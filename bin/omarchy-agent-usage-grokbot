@@ -37,6 +37,7 @@ from collectors import (  # noqa: E402
   finite,
   open_json,
   token_lapsed,
+  x_subscription_label,
 )
 
 AGENT_ID = "grokbot"
@@ -139,7 +140,11 @@ def collect(force: bool = False) -> dict[str, Any]:
     except (ValueError, TypeError, AttributeError):
       status, detail = "", "Cursor's dashboard sent a reply that couldn't be read."
     else:
-      tier = str(answer.get("grokPlanLabel") or "")
+      # A unified account is on The X Subscription, whose tier the same
+      # answer names as the Cursor plan; Grok Bot Plan is its legacy label.
+      unified = answer.get("isUnified") is True
+      name = str(answer.get("cursorPlanName") or answer.get("grokPlanLabel") or "") if unified else str(answer.get("grokPlanLabel") or "")
+      tier = x_subscription_label(name, unified)
       # The cache only backs later runs; failing to keep it never costs this
       # run's live answer.
       record.update(ready=bool(limits), tierLabel=tier, limits=limits, limitsFetchedAt=cache.save(limits, tierLabel=tier))

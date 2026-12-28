@@ -216,6 +216,57 @@ answer["percent"] = None
 expect("a unified-billing account with weekly credits shows the monthly quota beside them",
        [[limit["label"], limit["percent"]] for limit in record["limits"]], [["Weekly", 0.3], ["Monthly", 0.9]], record)
 
+# A unified account is on The X Subscription, one plan for Grok, Grok Build
+# (Cursor), and Grok Bot: every row names that plan, figured from each
+# answer's own unified flag. Grok's cached settings still carry the legacy
+# SuperGrok name, and Grok Bot's answer still calls itself Grok Bot Plan,
+# while the Cursor dashboard already names the X tier. A legacy account
+# keeps the plan name it has, as the cases above hold.
+sandbox()
+signed_in(grok_home(), token="token-unified", tier="SuperGrok")
+answer["percent"] = 30
+record = grok()
+answer["percent"] = None
+expect("a unified Grok account reads as its X Subscription tier, not legacy SuperGrok",
+       record["tierLabel"], "X Premium", record)
+
+CURSOR_ROUTES = {
+  "GetCurrentPeriodUsage": {"billingCycleEnd": "1797275961643", "planUsage": {"totalPercentUsed": 30.0}},
+  "GetAggregatedUsageEvents": {"aggregations": []},
+}
+
+sandbox()
+os.environ["CURSOR_AUTH_TOKEN"] = "cursor-token"
+merged = {"planInfo": {"planName": "Premium", "includedUsagePeriod": "INCLUDED_USAGE_PERIOD_WEEKLY", "includedUsageResetsAt": "1797275961643"}, "isMerged": True}
+with FakeHttp({**CURSOR_ROUTES, "GetPlanInfo": merged}):
+  record = collect("cursor", "--force")
+expect("a merged Cursor account reads as its X Subscription tier",
+       record["tierLabel"], "X Premium", record)
+
+sandbox()
+os.environ["CURSOR_AUTH_TOKEN"] = "cursor-token"
+with FakeHttp({**CURSOR_ROUTES, "GetPlanInfo": {"planInfo": {"planName": "Pro"}}}):
+  record = collect("cursor", "--force")
+expect("a legacy Cursor account keeps its own plan name",
+       record["tierLabel"], "Pro", record)
+
+sandbox()
+os.environ["CURSOR_AUTH_TOKEN"] = "cursor-token"
+sand = {"hasNonZeroIncludedLimit": True, "usagePercent": 30.0, "nextResetTimestampUtc": PERIOD_END,
+        "grokPlanLabel": "Grok Bot Plan", "cursorPlanName": "Premium", "isUnified": True}
+with FakeHttp({"GetSandUsageStatus": sand}):
+  record = collect("grokbot", "--force")
+expect("a unified Grok Bot account reads as its X Subscription tier, not Grok Bot Plan",
+       record["tierLabel"], "X Premium", record)
+
+sandbox()
+os.environ["CURSOR_AUTH_TOKEN"] = "cursor-token"
+with FakeHttp({"GetSandUsageStatus": {key: value for key, value in sand.items() if key != "isUnified"}}):
+  record = collect("grokbot", "--force")
+expect("a legacy Grok Bot account keeps its own plan name",
+       record["tierLabel"], "Grok Bot Plan", record)
+del os.environ["CURSOR_AUTH_TOKEN"]
+
 # ------------------------------------------------------------- accounts
 
 sandbox()
