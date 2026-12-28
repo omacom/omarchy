@@ -1081,7 +1081,8 @@ Item {
     if (!keys.length) return false
     for (var m = 0; m < keys.length; m++)
       if (liveKeys[keys[m]]) liveKeys[keys[m]].row = null
-    closeToasts(keys, "dismissed")
+    // A sender withdrawing its own card, not a dismissal a person chose.
+    closeToasts(keys, "closed")
     return true
   }
 

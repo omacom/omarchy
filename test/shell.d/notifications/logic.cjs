@@ -1822,6 +1822,12 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(ipc.dismissId(4), 'ok')
   s.finishLeaving()
   assert.deepEqual(s.executed.map(a => a.join(' ')), [argv.join(' ')])
+  // Withdrawing by summary is also the sender's own cleanup, not a refusal.
+  const withdrawnBySummary = Object.assign(s.fakeNotification(5, 'Agent withdrew by summary'), { hints: { 'omarchy-dismiss-argv': JSON.stringify(['true']) } })
+  s.admit(withdrawnBySummary)
+  assert.equal(s.dismissBySummary('Agent withdrew by summary'), true)
+  s.finishLeaving()
+  assert.deepEqual(s.executed.map(a => a.join(' ')), [argv.join(' ')])
 }
 
 console.log('notification logic: passed')
