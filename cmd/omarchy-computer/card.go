@@ -286,10 +286,11 @@ func (t *tab) mask() error {
 
 // payment is a purchase's card fields, found before the person is asked and filled after.
 type payment struct {
-	tab    *tab
-	card   *card
-	wallet *wallet
-	places []*place
+	tab     *tab
+	card    *card
+	wallet  *wallet
+	places  []*place
+	stopped stopSignals
 }
 
 func (t *tab) payment() (*payment, error) {
@@ -403,6 +404,9 @@ func (p *payment) fill() error {
 	}
 	for _, at := range p.places {
 		for _, f := range at.fields {
+			if err := p.stopped.check(); err != nil {
+				return err
+			}
 			if err := p.put(at, f); err != nil {
 				return err
 			}

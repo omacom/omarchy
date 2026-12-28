@@ -99,7 +99,8 @@ printf '%s\\n' "$*" >>{tools}/asked
 case "$2" in
   create) echo '[{{"id":"lsrq_1","status":"pending_approval","approval_url":"https://app.link.com/approve/1"}}]' ;;
   cancel) echo '[{{"id":"lsrq_1","status":"canceled"}}]' ;;
-  *) while (( $# )); do if [[ $1 == --output-file ]]; then echo '{{"number":"4242424242424242","cvc":"737","exp_month":4,"exp_year":2039,"valid_until":"x"}}' >"$2"; fi; shift; done
+  *) if [[ -e "{tools}/interrupt" && " $* " == *" --include "* ]]; then kill -INT "$PPID"; fi
+     while (( $# )); do if [[ $1 == --output-file ]]; then echo '{{"number":"4242424242424242","cvc":"737","exp_month":4,"exp_year":2039,"valid_until":"x"}}' >"$2"; fi; shift; done
      echo '[{{"id":"lsrq_1","status":"approved","card":{{"last4":"4242"}}}}]' ;;
 esac
 """)
@@ -134,4 +135,17 @@ for kind, amount_ in (("link", "--amount 4838 --currency usd"), ("shop", '"appro
     assert not yes or until(lambda: paid)
     assert amount_ in asked and asked.count(" create") == 1 and bool(paid) == yes and ("cancel" in asked) == (not yes), (kind, yes, asked, paid)
     assert "42424242" not in told and "737" not in told, told
+
+# Ctrl+C while the approved wallet hands over the card stops the order and withdraws the request.
+paid.clear()
+(tools / "asked").write_text("")
+(tools / "interrupt").touch()
+run("open", f"http://{at}/own")
+with tools_first(), hook("wallet", lambda: "link"), confirming():
+  try:
+    run(*pay)
+    raise AssertionError("the interrupted order went through")
+  except agent_browser.Declined as error:
+    assert error.code == 130, error
+assert not paid and typed() == 3 and "cancel" in (tools / "asked").read_text()
 run("quit")

@@ -91,6 +91,6 @@ var requested = func(title, body, button string, meanwhile func() error) error {
 		}
 	}
 	defer dismiss()
-	defer onEnd(func() { dismiss(); os.Exit(143) })()
+	defer onEnd(dismiss)()
 	return meanwhile()
 }

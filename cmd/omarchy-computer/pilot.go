@@ -354,7 +354,7 @@ func (p *pilot) run() (*outcome, error) {
 		t, err := p.turn()
 		if err != nil {
 			// A server now and then trips over its own model's words. Once more, unless a step of that reply was taken.
-			if broke || len(p.steps) != done {
+			if broke || len(p.steps) != done || failed(err).code >= 128 {
 				return nil, err
 			}
 			broke = true
@@ -513,6 +513,9 @@ func (p *pilot) turn() (t turn, err error) {
 		told, went, err := p.do(s)
 		if err != nil {
 			f := failed(err)
+			if f.code >= 128 {
+				return t, err
+			}
 			if f.declined {
 				t.end = p.result(false, "%s", f.message)
 				return t, nil

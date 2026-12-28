@@ -2,12 +2,10 @@ package main
 
 import (
 	"encoding/json"
-	"os"
 	"os/signal"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"omarchy-computer/commitment"
@@ -276,10 +274,10 @@ func (t *tab) click(n int, c *confirmation, ready func() error) (control, error)
 			return a.Control, first(err, fail("The page changed the action during confirmation. List its controls again"))
 		}
 	}
-	return a.Control, t.clickAt(a)
+	return a.Control, t.clickAt(a, nil)
 }
 
-func (t *tab) clickAt(a aim) error {
+func (t *tab) clickAt(a aim, stopped stopSignals) error {
 	if a.Hidden || a.Offscreen {
 		leads, err := ask[*struct {
 			To    string
@@ -290,6 +288,9 @@ func (t *tab) clickAt(a aim) error {
 		}
 		if leads == nil {
 			return fail("%s is not shown on the page, so it cannot be pressed", a.label())
+		}
+		if err := stopped.check(); err != nil {
+			return err
 		}
 		// A link of a closed menu goes where it says all the same, in a tab of its own if it says that.
 		if apart := text(leads.Apart); apart != "" {
@@ -307,6 +308,9 @@ func (t *tab) clickAt(a aim) error {
 	}
 	if check, err := ask[bool](t, on("checksPerson", a.X, a.Y)); check || err != nil {
 		return first(err, personOnly())
+	}
+	if err := stopped.check(); err != nil {
+		return err
 	}
 	// No move first: a hidden window draws no frames, and a move waits for one.
 	err := t.press(point{a.X, a.Y})
@@ -413,12 +417,15 @@ func (t *tab) buy(n int, c *confirmation, ready func() error, about string) (con
 		order: &order, about: about, wallet: pay.wallet}); err != nil {
 		return control{}, err
 	}
-	// From here to the press it is not cut short, which could leave the card on the page.
-	signal.Ignore(os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	defer signal.Reset()
+	// An interruption before the press must undo the fill. Once the press starts, let it finish.
+	pay.stopped = listenForStop()
+	defer signal.Stop(pay.stopped)
 	what, err := t.pay(n, pay, approved, ready)
 	if f, ok := err.(*failure); err != nil && !(ok && f.pressed) {
 		pay.undo()
+		if stop := pay.stopped.check(); stop != nil {
+			return what, stop
+		}
 	}
 	return what, err
 }
@@ -455,5 +462,5 @@ func (t *tab) pay(n int, pay *payment, approved standing, ready func() error) (w
 	if err != nil {
 		return a.Control, err
 	}
-	return a.Control, t.clickAt(a)
+	return a.Control, t.clickAt(a, pay.stopped)
 }

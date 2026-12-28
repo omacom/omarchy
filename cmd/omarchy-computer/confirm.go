@@ -165,15 +165,36 @@ func described(label, loss string, o *order, w *wallet) (heading, body, yes stri
 	return "Approve " + what + " in " + w.name, body, "Open " + w.name
 }
 
+func interrupted(sig os.Signal) *failure {
+	return &failure{message: "Command interrupted", code: 128 + int(sig.(syscall.Signal)), declined: true}
+}
+
+type stopSignals chan os.Signal
+
+func listenForStop() stopSignals {
+	stopped := make(stopSignals, 1)
+	signal.Notify(stopped, syscall.SIGTERM, syscall.SIGHUP, os.Interrupt)
+	return stopped
+}
+
+func (s stopSignals) check() error {
+	select {
+	case sig := <-s:
+		return interrupted(sig)
+	default:
+		return nil
+	}
+}
+
 // onEnd does something where the command is told to stop, until it is called itself.
 func onEnd(then func()) (done func()) {
-	ended := make(chan os.Signal, 1)
-	signal.Notify(ended, syscall.SIGTERM, syscall.SIGHUP, os.Interrupt)
+	ended := listenForStop()
 	over := make(chan struct{})
 	go func() {
 		select {
-		case <-ended:
+		case sig := <-ended:
 			then()
+			os.Exit(interrupted(sig).code)
 		case <-over:
 		}
 	}()
@@ -229,7 +250,7 @@ func (n *notice) said(m *dbus.Message) (closed bool, action string) {
 }
 
 // confirmed asks the person on their desktop. A purchase from a wallet they approve there, not here.
-var confirmed = func(label, loss string, o *order, w *wallet) (bool, error) {
+var confirmed = func(label, loss string, o *order, w *wallet) (accepted bool, err error) {
 	heading, body, yes := described(label, loss, o, w)
 	bus, err := dbus.Dial(os.Getenv("OMARCHY_AGENT_HOST_BUS"))
 	if err != nil {
@@ -251,9 +272,13 @@ var confirmed = func(label, loss string, o *order, w *wallet) (bool, error) {
 		return false, errors.New("the desktop's notification server cannot accept a confirmation")
 	}
 	// An agent that stops waiting takes its notification away with it, so nobody approves what will not happen.
-	stopped := make(chan os.Signal, 1)
-	signal.Notify(stopped, syscall.SIGTERM, syscall.SIGHUP, os.Interrupt)
-	defer signal.Stop(stopped)
+	stopped := listenForStop()
+	defer func() {
+		signal.Stop(stopped)
+		if stop := stopped.check(); stop != nil {
+			accepted, err = false, stop
+		}
+	}()
 	wait, urgency := 20*time.Second, byte(1)
 	if o != nil {
 		wait, urgency = purchaseWait, 2 // a critical one stays until it is answered
@@ -268,7 +293,7 @@ var confirmed = func(label, loss string, o *order, w *wallet) (bool, error) {
 	if w != nil {
 		ask = time.After(2 * time.Second)
 	}
-	// withdrawn is whether the person pressed Cancel, or the agent stopped waiting, just before what would go ahead.
+	// withdrawn is whether the person pressed Cancel just before what would go ahead.
 	withdrawn := func() bool {
 		for {
 			var m *dbus.Message
@@ -276,8 +301,6 @@ var confirmed = func(label, loss string, o *order, w *wallet) (bool, error) {
 				m, bus.Signals = bus.Signals[0], bus.Signals[1:]
 			} else {
 				select {
-				case <-stopped:
-					return true
 				case got, open := <-bus.Got():
 					if !open {
 						return true
@@ -304,8 +327,8 @@ var confirmed = func(label, loss string, o *order, w *wallet) (bool, error) {
 					return false, errors.New("the bus closed the connection")
 				}
 				m = got
-			case <-stopped:
-				return false, nil
+			case sig := <-stopped:
+				return false, interrupted(sig)
 			case <-expired:
 				return false, nil
 			case <-ask:
