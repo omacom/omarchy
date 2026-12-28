@@ -185,7 +185,7 @@ cmd_background() {
 
 cmd_extend() {
   local current
-  current=$(jq -r 'if .dock.extend == true then "on" else "off" end' "$(source_file)")
+  current=$(jq -r 'if .dock.extend == true then "on" else "off" end' <(shown_config))
   if (( $# == 0 )); then
     printf '%s\n' "$current"
     return
@@ -204,7 +204,7 @@ cmd_extend() {
 
 cmd_align() {
   if (( $# == 0 )); then
-    jq -r '.dock.align // "center"' "$(source_file)"
+    jq -r '.dock.align // "center"' <(shown_config)
     return
   fi
 
@@ -216,7 +216,7 @@ cmd_align() {
 
 cmd_icon_size() {
   if (( $# == 0 )); then
-    jq -r '.dock.iconSize // "medium"' "$(source_file)"
+    jq -r '.dock.iconSize // "medium"' <(shown_config)
     return
   fi
 

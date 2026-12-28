@@ -1328,7 +1328,7 @@ PanelWindow {
 
           visible: window.openSubmenu === "iconSize"
           text: modelData[1]
-          checked: !!window.dock && window.dock.iconSize === modelData[0]
+          checked: !!window.dock && (window.hasUserIconSize || !window.themeSetsIconSize) && window.dock.iconSize === modelData[0]
           onTriggered: {
             Util.execDetached("omarchy-dock icon-size " + modelData[0])
             window.closeMenu()

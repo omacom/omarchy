@@ -26,6 +26,7 @@ Item {
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
   readonly property bool extend: dockConfig.extend === true
   readonly property string align: DockModel.normalizeAlign(dockConfig.align)
+  readonly property bool hasIconSize: typeof dockConfig.iconSize === "string" && dockConfig.iconSize.trim() !== ""
   readonly property string iconSize: DockModel.normalizeIconSize(dockConfig.iconSize)
   // Auto unless set to glassy or none, or turned on or off as the
   // backdrop it used to be.
