@@ -70,8 +70,13 @@ var otherThemeCommands = []string{
 }
 
 func cmdSet(args []string, cio cmdIO) error {
-	if len(args) != 1 || args[0] == "" {
-		return usageError("Usage: omarchy-theme-set <theme-name>")
+	const usage = "Usage: omarchy-theme-set <theme-name>"
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		fmt.Fprintln(cio.stdout, usage)
+		return nil
+	}
+	if len(args) != 1 || args[0] == "" || strings.HasPrefix(args[0], "-") {
+		return usageError(usage)
 	}
 
 	rawArg := args[0]
