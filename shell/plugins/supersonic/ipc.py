@@ -60,6 +60,8 @@ def request(path):
         response = http.client.HTTPResponse(sock)
         try:
             response.begin()
+            if response.status in (401, 403) and path.startswith('/transport/search-'):
+                raise Failure('access-denied')
             raw = response.read(MAX_BYTES + 1)
             if len(raw) > MAX_BYTES:
                 raise Failure('too-large')

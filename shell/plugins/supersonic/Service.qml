@@ -17,10 +17,10 @@ Item {
   property var track: null
   property var year: null
   property string yearTrackId: ""
-  property string yearAttemptId: ""
+  property int yearAttempts: 0
   property var albumTracks: null
   property string albumMetadataId: ""
-  property string albumAttemptId: ""
+  property int albumAttempts: 0
   property string actionState: ""
   property string timingTrackId: ""
   property string timingContextId: ""
@@ -63,11 +63,11 @@ Item {
     if (!track || !albumMetadataId || value.id !== track.albumId || value.id !== albumMetadataId) return
     albumTracks = value.state === "ready" && validCount(value.albumTracks) ? value.albumTracks : null
   }
-  function lookupAlbum() {
+  function lookupAlbum(retry) {
     if (!active || !track || track.type !== 0 || !albumMetadataId) return
-    if (albumRequest.busy || retryAlbum.running || albumAttemptId === albumMetadataId) return
-    albumAttemptId = albumMetadataId
+    if (albumRequest.busy || albumAttempts !== (retry ? 1 : 0)) return
     if (!track.album || track.album.trim().length < 2 || track.album.length > 256) return
+    albumAttempts++
     albumRequest.start({op: "album", id: albumMetadataId, query: track.album})
   }
   function clearTiming() {
@@ -133,35 +133,35 @@ Item {
       retryYear.stop()
       year = null
       yearTrackId = track ? track.id : ""
-      yearAttemptId = ""
+      yearAttempts = 0
     }
     var nextAlbumId = track && track.albumId ? track.albumId : ""
     if (nextAlbumId !== albumMetadataId) {
       retryAlbum.stop()
       albumMetadataId = nextAlbumId
       albumTracks = null
-      albumAttemptId = ""
+      albumAttempts = 0
     }
     lookupAlbum()
     lookupYear()
     if (active && track) refreshTiming()
   }
 
-  function lookupYear() {
+  function lookupYear(retry) {
     if (!active || !track || track.type !== 0) return
-    if (yearRequest.busy || retryYear.running || yearAttemptId === track.id) return
-    yearAttemptId = track.id
+    if (yearRequest.busy || yearAttempts !== (retry ? 1 : 0)) return
     if (!track.title || track.title.trim().length < 2 || track.title.length > 256) return
+    yearAttempts++
     yearRequest.start({op: "year", id: track.id, query: track.title})
   }
 
-  // A failed request isn't a cached miss. Back off per ID, even if MPRIS
-  // keeps sending updates, and retry even if it goes quiet.
+  // Only these timers can spend the second attempt for a song or album.
+  // Status refreshes must neither bypass the delay nor rearm a failed retry.
   function transientLookupError(state) {
     return state === "timeout" || state === "helper-error" || state === "ipc-error"
   }
-  Timer { id: retryYear; interval: 10000; onTriggered: root.lookupYear() }
-  Timer { id: retryAlbum; interval: 10000; onTriggered: root.lookupAlbum() }
+  Timer { id: retryYear; interval: 10000; onTriggered: root.lookupYear(true) }
+  Timer { id: retryAlbum; interval: 10000; onTriggered: root.lookupAlbum(true) }
 
   function action(op) {
     if (!canControl || (op !== "playpause" && op !== "next" && op !== "previous")) return false
@@ -188,12 +188,11 @@ Item {
     id: yearRequest
     helperPath: root.helperPath
     onCompleted: function(value) {
-      if (yearRequest.payload.id === root.yearAttemptId && root.transientLookupError(value.state)) {
-        root.yearAttemptId = ""
+      if (root.yearAttempts === 1 && yearRequest.payload.id === root.yearTrackId && root.transientLookupError(value.state)) {
         retryYear.start()
         return
       }
-      if (value.state === "ready" && root.track?.type === 0 && value.id === root.track.id && value.id === root.yearAttemptId)
+      if (value.state === "ready" && root.yearAttempts > 0 && root.track?.type === 0 && value.id === root.track.id)
         root.year = value.year === null || value.year === undefined ? null : value.year
       root.lookupYear()
     }
@@ -202,12 +201,11 @@ Item {
     id: albumRequest
     helperPath: root.helperPath
     onCompleted: function(value) {
-      if (albumRequest.payload.id === root.albumAttemptId && root.transientLookupError(value.state)) {
-        root.albumAttemptId = ""
+      if (root.albumAttempts === 1 && albumRequest.payload.id === root.albumMetadataId && root.transientLookupError(value.state)) {
         retryAlbum.start()
         return
       }
-      root.acceptAlbum(value)
+      if (root.albumAttempts > 0) root.acceptAlbum(value)
       root.lookupAlbum()
     }
   }

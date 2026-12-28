@@ -220,6 +220,13 @@ class IPC(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIsNone(out['year'])
 
+    def test_library_access_denial_is_not_a_server_failure(self):
+        for op in ('album', 'year'):
+            for code, state in [(401, 'access-denied'), (403, 'access-denied'), (503, 'ipc-error')]:
+                with self.subTest(op=op, code=code):
+                    self.response = code, {'data': None, 'error': 'library unavailable'}
+                    self.assertEqual(self.run_cli({'op': op, 'id': 'a', 'query': 'Song'}), (1, {'state': state}))
+
     def test_error_absent_and_payload_limits(self):
         for code, body, expected in [(500, {'data': None, 'error': 'nothing is playing right now'}, 'idle'), (500, {'data': None, 'error': 'secret-server /private/song'}, 'ipc-error'), (200, b'not json', 'invalid-response'), (200, b'x' * (512*1024+1), 'too-large')]:
             self.response = code, body

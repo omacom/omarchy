@@ -34,7 +34,7 @@ All bar instances share one service, including metadata lookups and the in-fligh
 
 Socket changes, Supersonic MPRIS events and transport completions trigger refreshes. Bursts are combined, and a change during a request queues a fresh read. An open IPC-only player has no MPRIS events, so the service checks its status every ten seconds. It also retries transient IPC errors at this interval.
 
-If a year or album lookup times out or the helper or server reports an error, the widget retries that lookup after ten seconds. A different song or album can be looked up immediately. A completed search with no exact match stays cached as unknown.
+If a year or album lookup times out or the helper or server fails, the widget retries that lookup once after ten seconds. It does not retry a library access denial (HTTP 401 or 403) or a completed search with no exact match. A different song or album can be looked up immediately.
 
 Timing starts from a typed, read-only D-Bus `GetAll` snapshot of exactly `org.mpris.MediaPlayer2.Supersonic`, matched to the IPC track with Supersonic's UTF-8/base32 track-ID contract. The call disables D-Bus service auto-start. A missing player or mismatched ID leaves timing unknown. Each request captures a generation that changes on track-ID changes or loss/reappearance, rejecting stale A-B-A replies while retaining requests across same-ID metadata refreshes. During playback one shared display timer advances a verified position using elapsed time, without starting a helper each second. Pausing stops that timer. If a player omits a seek or track-change signal, the next refresh corrects the display.
 

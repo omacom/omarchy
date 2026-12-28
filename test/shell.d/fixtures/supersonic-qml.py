@@ -19,6 +19,13 @@ with tempfile.TemporaryDirectory(prefix='s-qml-') as td:
     runtime = fixture/'runtime'
     runtime.mkdir(mode=0o700)
     shutil.copytree(ROOT/'shell/plugins/supersonic', fixture/'plugin')
+    # Accelerate only the retry timers. The real IPC-only status poll must not
+    # get a chance to rescue either lookup if its callback is missing.
+    service = fixture/'plugin/Service.qml'
+    service.write_text(service.read_text().replace('  id: root\n', '''  id: root
+  property alias yearRetry: retryYear
+  property alias albumRetry: retryAlbum
+''', 1))
     for name in ('Ui', 'Commons'):
         (fixture/name).symlink_to((ROOT/'shell')/name, target_is_directory=True)
     (fixture/'bin').mkdir()
@@ -46,6 +53,11 @@ exec /usr/bin/python3 "$@"
             parsed = urlsplit(self.path)
             params = parse_qs(parsed.query)
             calls.append((parsed.path, params))
+            if params.get('s') in (['Denied'], ['Unavailable']):
+                self.send_response(403 if params['s'] == ['Denied'] else 503)
+                self.end_headers()
+                self.wfile.write(json.dumps({'data': None, 'error': 'library unavailable'}).encode())
+                return
             # Both library searches miss their first deadline. Playback stays on
             # the same song, so changing tracks can't rescue a cached failure.
             if parsed.path.startswith('/transport/search-') and calls.count((parsed.path, params)) == 1:
@@ -109,7 +121,11 @@ ShellRoot {
     Music.BarWidget { id: peer; bar: fixtureBar }
   }
   Music.Service { id: service; active: false }
-  Music.Service { id: shared }
+  Music.Service {
+    id: shared
+    yearRetry.interval: 200
+    albumRetry.interval: 200
+  }
   Process {
     id: publish
     property string dir: Quickshell.env("XDG_RUNTIME_DIR")
@@ -244,10 +260,13 @@ ShellRoot {
       } else if (root.step === 5 && shared.year === 2001 && shared.albumTracks === 12 && shared.elapsed !== null) {
         console.log("SUPERSONIC_SONG_RETURN_PASS")
         root.step = 6
-        Qt.quit()
+        shared.acceptStatus({state:"ready", track:{id:"denied", type:0, title:"Denied", albumId:"unavailable", album:"Unavailable"}})
+        quiet.start()
       }
     }
   }
+  // Allow several backoff periods for a permanently failing library.
+  Timer { id: quiet; interval: 1500; onTriggered: Qt.quit() }
 }
 '''.replace('EXPECTED_LABELS', json.dumps(labels)))
     env = os.environ.copy()
@@ -278,16 +297,20 @@ ShellRoot {
         assert 'Binding loop detected' not in output, 'widget geometry contains a binding loop'
         allowed = {'/current_track', '/transport/search-track', '/transport/search-album', '/transport/playpause', '/transport/next', '/transport/previous'}
         assert all(path in allowed for path, params in calls), calls
-        assert all(params == {'s':['Fixture song']} for path, params in calls if path == '/transport/search-track'), 'Only exact-track year metadata lookup may search'
-        assert all(params == {'s':['Album']} for path, params in calls if path == '/transport/search-album'), 'Only current exact-album metadata may search'
-        for lookup in ('album', 'track'):
-            # Initial timeout, recovery, and one new lookup after returning from radio.
-            assert sum(path == '/transport/search-' + lookup for path, params in calls) == 3, calls
+        recovery = calls[:calls.index(('/transport/playpause', {}))]
+        assert recovery.count(('/current_track', {})) == 1, ('status polling masked a missing retry', recovery)
+        for lookup, name, failures in [('track', 'Fixture song', ['Denied']), ('album', 'Album', ['Unavailable'] * 2)]:
+            path = '/transport/search-' + lookup
+            assert recovery.count((path, {'s': [name]})) == 2, recovery
+            # Timeout, recovery and return from radio, then a different ID:
+            # no retry for denial and exactly one for persistent server errors.
+            queries = [params for url, params in calls if url == path]
+            assert queries == [{'s': [q]} for q in [name] * 3 + failures], (path, queries)
         assert 'SUPERSONIC_ALBUM_POSITION_PASS' in output
         for op in ('playpause','next','previous'):
             assert calls.count(('/transport/'+op, {})) == 1, calls
         statuses = sum(path == '/current_track' for path, params in calls)
-        assert 1 <= len(timing_calls.read_text().splitlines()) <= statuses + 2, 'at most one timing snapshot per status, including radio and return'
+        assert 1 <= len(timing_calls.read_text().splitlines()) <= statuses + 3, 'at most one timing snapshot per status, including radio, return and denial'
         print('Two widgets shared one service; socket arrival, local timing, metadata and serialized transport passed.')
     finally:
         server.shutdown(); server.server_close(); thread.join()
