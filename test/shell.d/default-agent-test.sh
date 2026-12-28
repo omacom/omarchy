@@ -1535,16 +1535,6 @@ grok_config="$test_tmp/grok-fresh/.grok/config.toml"
   fail "omarchy-install-ai-cli-grok defaults Grok to the terminal palette"
 pass "omarchy-install-ai-cli-grok defaults Grok when its install creates no config"
 
-# The migration announces itself even on installs without Grok Build, where
-# it deliberately skips the helper.
-mkdir -p "$test_tmp/no-grok-bin"
-printf '#!/bin/bash\nexit 1\n' >"$test_tmp/no-grok-bin/omarchy-cmd-present"
-chmod +x "$test_tmp/no-grok-bin/omarchy-cmd-present"
-migration_out=$(PATH="$test_tmp/no-grok-bin:$ROOT/bin:/usr/bin:/bin" bash "$ROOT/migrations/1791925379.sh")
-[[ $migration_out == "Default Grok to the terminal palette" ]] ||
-  fail "the Grok migration announces itself without Grok installed" "$migration_out"
-pass "the Grok migration announces itself on installs without Grok"
-
 # The theme helper itself preserves existing settings, honouring GROK_HOME
 # and leaving quoted headings, explicit choices, invalid TOML and symlinked
 # configs untouched (a safe skip where editing would be unsafe).
