@@ -704,8 +704,8 @@ pass "tmux sync reads mode from colors.toml"
 
 cat >"$FAKE_BIN/pkill" <<'EOF'
 #!/bin/bash
-[[ -n $HUNK_RUNNING ]] || exit 1
 echo "$*" >>"${PKILL_LOG:-/dev/null}"
+[[ -n $HUNK_RUNNING ]]
 EOF
 chmod +x "$FAKE_BIN/pkill"
 
@@ -727,9 +727,11 @@ done
 [[ $(grep -c -- '-WINCH -x hunk' "$PI_TMPDIR/pkill.log") == "2" ]] || fail "hunk sync signals running hunk sessions"
 pass "hunk sync signals running hunk sessions"
 
-PKILL_LOG="$PI_TMPDIR/pkill-idle.log" PATH="$FAKE_BIN:$ROOT/bin:$PATH" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-hunk"
-[[ ! -e $PI_TMPDIR/pkill-idle.log ]] || fail "hunk sync skips signaling without running hunk"
-pass "hunk sync skips signaling without running hunk"
+# Wait for any background retry before counting attempts, including failed ones.
+HUNK_RUNNING="" PKILL_LOG="$PI_TMPDIR/pkill-idle.log" PATH="$FAKE_BIN:$ROOT/bin:$PATH" HOME="$PI_TMPDIR" \
+  bash -ec 'source "$1"; wait' _ "$ROOT/bin/omarchy-theme-set-hunk"
+[[ $(<"$PI_TMPDIR/pkill-idle.log") == "-WINCH -x hunk" ]] || fail "hunk sync does not retry when no session is running"
+pass "hunk sync does not retry when no session is running"
 rm -f "$FAKE_BIN/pkill" "$FAKE_BIN/sleep"
 
 cat >"$FAKE_BIN/gsettings" <<'EOF'
