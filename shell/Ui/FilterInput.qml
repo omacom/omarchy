@@ -42,14 +42,9 @@ TextInput {
     }
     if (event.key !== Qt.Key_Backspace || !(event.modifiers & Qt.ControlModifier)) return false
     var next = effectiveText.replace(/\s+$/, "").replace(/\S+$/, "")
-    if (next === "") {
-      clearAll()
-    } else if (next === text && (inputMethodComposing || preeditText)) {
-      clearAll()
-      text = next
-    } else {
-      text = next
-    }
+    // Removing a word still being composed can leave the committed prefix unchanged.
+    if (!next || next === text) clearAll()
+    if (next) text = next
     return true
   }
 
