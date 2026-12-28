@@ -49,6 +49,8 @@ Item {
   property int cardHeight: Math.min(Style.space(600), panel.height - Style.gapsOut * 2)
   property int rowHeight: Math.max(Style.space(50), Style.font.body + Style.font.caption + Style.spacing.rowPaddingX * 2)
   property int historyLimit: 500
+  // Too narrow for two columns: the preview goes under the list.
+  readonly property bool stacked: cardWidth < Style.space(600)
 
   function open(payloadJson) {
     root.opened = true
@@ -413,6 +415,7 @@ Item {
     fontFamily: root.fontFamily
     fontSize: Style.font.bodySmall
     iconSize: Style.font.bodySmall
+    horizontalPadding: root.stacked ? Style.spacing.xs : Style.spacing.controlPaddingX
   }
 
   PointerMoveGate {
@@ -683,19 +686,20 @@ Item {
           width: parent.width
           height: parent.height - root.headerHeight - root.contentSpacing
 
-          Row {
+          Grid {
             anchors.fill: parent
-            spacing: 0
+            columns: root.stacked ? 1 : 2
 
             Item {
-              width: parent.width / 2
-              height: parent.height
+              width: root.stacked ? parent.width : parent.width / 2
+              height: root.stacked ? parent.height / 2 : parent.height
               clip: true
 
               ListView {
                 id: resultList
                 anchors.fill: parent
-                anchors.rightMargin: root.contentMargin
+                anchors.rightMargin: root.stacked ? 0 : root.contentMargin
+                anchors.bottomMargin: root.stacked ? root.contentMargin : 0
                 model: displayModel
                 clip: true
                 spacing: Style.space(4)
@@ -791,8 +795,8 @@ Item {
 
             Item {
               id: previewPane
-              width: parent.width / 2
-              height: parent.height
+              width: root.stacked ? parent.width : parent.width / 2
+              height: root.stacked ? parent.height / 2 : parent.height
               clip: true
 
               property var activeRow: displayModel.count > 0 && root.selectedIndex >= 0 && root.selectedIndex < displayModel.count ? displayModel.get(root.selectedIndex) : null
@@ -802,8 +806,8 @@ Item {
                 visible: displayModel.count > 0
                 anchors.left: parent.left
                 anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                width: Style.normalBorderWidth
+                width: root.stacked ? parent.width : Style.normalBorderWidth
+                height: root.stacked ? Style.normalBorderWidth : parent.height
                 color: Util.alpha(root.border, 0.28)
               }
 
@@ -814,7 +818,8 @@ Item {
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.bottom: previewActions.top
-                anchors.leftMargin: root.contentMargin
+                anchors.leftMargin: root.stacked ? 0 : root.contentMargin
+                anchors.topMargin: root.stacked ? root.contentMargin : 0
                 anchors.bottomMargin: Style.spacing.md
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
