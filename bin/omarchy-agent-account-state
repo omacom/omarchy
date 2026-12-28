@@ -282,6 +282,9 @@ def read_json(path: Path) -> Any:
 def plan_label(tier: str, subscription: str) -> str:
   match = re.search(r"max_(\d+x)", tier or "", re.IGNORECASE)
   if match:
+    # Anthropic renamed the personal Max 20x plan; the login still says max_20x.
+    if subscription.lower() == "max" and match.group(1).lower() == "20x":
+      return "Ultra"
     return "Max " + match.group(1)
   if subscription:
     return subscription[0].upper() + subscription[1:]

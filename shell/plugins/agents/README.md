@@ -35,7 +35,7 @@ per local coding model added.
   account, and plan stop short of the line's controls and shorten to fit.
 - **Accounts** — an agent with more than one subscription account (see
   `omarchy agent account`) gets a line for each, read as the agent's name and
-  then the account's beside its plan, Claude Work · Max 20x (the email on
+  then the account's beside its plan, Claude Work · Ultra (the email on
   hover), with its own limits. `Main.qml`'s `accountLines` splits the record
   into these; each is keyed by the account's email, or its id without one,
   so a renamed account keeps its place. Click an account's name to rename it
