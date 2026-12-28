@@ -78,6 +78,7 @@ BUDGET_URL = "https://api.mistral.ai/v1/billing/budget"
 API_KEY_NAME = "MISTRAL_API_KEY"
 AUTH_HELP_BAD_KEY = "Mistral refused the API key Vibe uses. Run vibe --setup to set a new one. Local stats are still shown."
 AUTH_HELP_SIGNIN = "Mistral refused Vibe's sign-in. Run vibe --setup to sign in again. Local stats are still shown."
+AUTH_HELP_NO_KEY = "Run vibe --setup to sign in, or set MISTRAL_API_KEY, to show plan limits."
 RETRY_DETAIL = "Couldn't reach Mistral's billing API. Retrying shortly."
 INVALID_DETAIL = "Mistral's billing API returned an invalid response. Local stats are still shown."
 
@@ -784,12 +785,39 @@ def money(amount, currency):
   return f"{symbol}{text}" if symbol else f"{text} {currency}"
 
 
+def meter_title(entry):
+  """The meter's title: the pool, what's left in money, and the PAYG note.
+  Read from the entry's own numbers at emit time, so a window whose reset has
+  passed reads as the renewed allowance instead of keeping a stale amount."""
+  title = str(entry.get("pool") or entry.get("title") or "")
+  currency = entry.get("currency")
+  funded = finite(entry.get("funded"))
+  if isinstance(currency, str) and funded > 0:
+    title += f" · {money(funded * (1 - finite(entry.get('percent'))), currency)} left of {money(funded, currency)}"
+  payg = entry.get("payg")
+  if payg is True:
+    title += " · PAYG"
+  elif payg is False:
+    title += " · no PAYG"
+  return title
+
+
+def emitted(limits):
+  """Limit entries as the record emits them: the contract's keys, with the
+  title recomputed from the entry's own numbers."""
+  out = []
+  for entry in limits:
+    item = {key: entry[key] for key in ("label", "percent", "resetsAt") if key in entry}
+    item["title"] = meter_title(entry)
+    out.append(item)
+  return out
+
+
 def allowance(title, detail):
-  """One monthly allowance's window. A plan without it has no budget to measure
-  against, and Vibe shows no meter for one either. A percentage that can't be
-  trusted leaves the meter out too, as it would otherwise claim nothing is used.
-  The panel renders the title beside the bar, so the title carries what's left
-  in money and whether pay-as-you-go continues past the allowance."""
+  """One monthly allowance's window, as the raw numbers the meter is built
+  from. A plan without it has no budget to measure against, and Vibe shows no
+  meter for one either. A percentage that can't be trusted leaves the meter
+  out too, as it would otherwise claim nothing is used."""
   detail = obj(detail)
   raw = detail.get("usage_percentage")
   used = finite(raw)
@@ -799,22 +827,17 @@ def allowance(title, detail):
   if funded <= 0:
     return []
   reset = detail.get("reset_at")
-  # Pay-as-you-go carries on past a full allowance, and Mistral doesn't report
-  # what it has cost, so the meter stops at full.
-  percent = min(used / 100, 1.0)
-  heading = title
   currency = detail.get("currency")
-  if isinstance(currency, str) and re.fullmatch(r"[A-Z]{3}", currency):
-    heading += f" · {money(funded * (1 - percent), currency)} left of {money(funded, currency)}"
   payg = detail.get("payg_enabled")
-  if payg is True:
-    heading += " · PAYG"
-  elif payg is False:
-    heading += " · no PAYG"
   return [{
     "label": f"{title} monthly allowance",
-    "title": heading,
-    "percent": percent,
+    "pool": title,
+    "funded": funded,
+    "currency": currency if isinstance(currency, str) and re.fullmatch(r"[A-Z]{3}", currency) else None,
+    "payg": payg if isinstance(payg, bool) else None,
+    # Pay-as-you-go carries on past a full allowance, and Mistral doesn't
+    # report what it has cost, so the meter stops at full.
+    "percent": min(used / 100, 1.0),
     "resetsAt": reset if is_moment(reset) else "",
   }]
 
@@ -914,7 +937,7 @@ def collect_limits(credential, force, python=None):
   cache = LimitsCache(AGENT_ID, credential)
 
   def reuse():
-    result.update(limits=cache.limits, payg=bool(cache.data.get("payg")), live=True, fetchedAt=cache.fetched_at)
+    result.update(limits=emitted(cache.limits), payg=bool(cache.data.get("payg")), live=True, fetchedAt=cache.fetched_at)
     return result
 
   if cache.fresh(force, allow_empty=True):
@@ -928,11 +951,11 @@ def collect_limits(credential, force, python=None):
     probe = fetch_budget_via_vibe(python) if python else fetch_budget(credential)
     if probe["ok"]:
       fetched_at = cache.save(probe["limits"], only_if_newer=True, payg=probe.get("payg", False))
-      result.update(limits=probe["limits"], payg=probe.get("payg", False), live=True, fetchedAt=fetched_at)
+      result.update(limits=emitted(probe["limits"]), payg=probe.get("payg", False), live=True, fetchedAt=fetched_at)
       return result
 
   kept, fetched_at = cache.kept()
-  result.update(limits=kept, payg=bool(cache.data.get("payg")), fetchedAt=fetched_at, retryAdvised=bool(probe.get("transport")))
+  result.update(limits=emitted(kept), payg=bool(cache.data.get("payg")), fetchedAt=fetched_at, retryAdvised=bool(probe.get("transport")))
   if probe.get("refused"):
     result.update(usageStatusText="Sign-in expired", authHelpText=probe["detail"])
   elif probe.get("quiet"):
@@ -1038,6 +1061,10 @@ def main():
       record["tierLabel"] += " · PAYG"
     if limits["retryAdvised"]:
       record["retryAdvised"] = True
+  elif in_use:
+    # In use here with nothing to ask the limits with; a machine that has
+    # never used Vibe is simply skipped.
+    record.update(usageStatusText="Waiting for auth", authHelpText=AUTH_HELP_NO_KEY)
   emit(record)
   return 0
 

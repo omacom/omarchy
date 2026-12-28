@@ -157,6 +157,29 @@ with FakeHttp({BUDGET: budget_answer(pool(25.0, 510.0, payg=False))}):
   record = collect("vibe", "--force")
 expect("A plan without pay-as-you-go keeps a plain label", record["tierLabel"], "Team", record)
 
+sandbox()
+keyed()
+with FakeHttp({BUDGET: budget_answer()}):
+  collect("vibe", "--force")
+edit_limits_cache("vibe", resets_past=True)
+with FakeHttp({BUDGET: 500}):
+  record = collect("vibe", "--force")
+expect("An elapsed allowance reads as renewed, not as a stale amount",
+       [record["limits"][0]["percent"], record["limits"][0]["resetsAt"], record["limits"][0]["title"]],
+       [0.0, "", "Vibe · €510.00 left of €510.00 · PAYG"], record)
+
+sandbox()
+# rg but no vibe on PATH: in use, with nothing to ask the limits with.
+os.environ["PATH"] = os.path.join(os.environ["SANDBOX"], "tools")
+write_pi_session(home() / ".pi" / "agent" / "sessions" / "used.jsonl",
+                 [pi_reply("mistral", 10, id="used", model="mistral-medium-3.5")])
+record = collect("vibe", "--force")
+expect("In use with no credential to ask with says Waiting for auth",
+       [record["ready"], record["usageStatusText"], "vibe --setup" in record["authHelpText"]],
+       [True, "Waiting for auth", True], record)
+
+sandbox()
+keyed()
 with FakeHttp({BUDGET: 403}):
   record = collect("vibe", "--force")
 expect("Vibe shows no meters for a member without the usage permission, which is no trouble",
