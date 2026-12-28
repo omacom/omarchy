@@ -121,7 +121,9 @@ pass "each native messaging host admits exactly the bundled extension that talks
 # omarchy-install-browser and mark every migration as already applied. The user
 # install has to register the hosts itself.
 home="$test_tmp/home"
-HOME="$home" XDG_CONFIG_HOME="$home/.config" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+checkout="$test_tmp/Omarchy & friends"
+ln -s "$ROOT" "$checkout"
+HOME="$home" XDG_CONFIG_HOME="$home/.config" OMARCHY_PATH="$checkout" PATH="$ROOT/bin:$PATH" \
   bash -euo pipefail -c 'source "$ROOT/install/user/chromium.sh"' ||
   fail "the user install registers the Chromium native messaging hosts"
 
@@ -131,7 +133,7 @@ for template in "$ROOT"/default/chromium/native-messaging-hosts/*.json; do
     installed="$home/.config/$profile/NativeMessagingHosts/$host.json"
     [[ -f $installed ]] || fail "a fresh install registers native host $host for $profile"
     path=$(jq -r .path "$installed")
-    [[ $path == "$ROOT/bin/"* && -x $path ]] ||
+    [[ $path == "$checkout/bin/"* && -x $path ]] ||
       fail "native host $host for $profile runs an Omarchy host command" "path: $path"
     [[ $(jq -c .allowed_origins "$installed") == "$(jq -c .allowed_origins "$template")" ]] ||
       fail "native host $host for $profile admits the bundled extension"
