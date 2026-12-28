@@ -445,11 +445,11 @@ if stripped[:2] == ["device", "status"]:
         if "-g" in args:
             print(f"wlan0:wifi:{wifi_state}")
             if os.environ.get("TEST_DUAL_WIFI") == "1":
-                print("wlan1:wifi:connected:LabNet")
+                print(f"wlan1:wifi:{read_s('wlan1_state', 'connected')}:LabNet")
         else:
             print(f"wlan0:wifi:{wifi_state}:{wifi_conn}")
             if os.environ.get("TEST_DUAL_WIFI") == "1":
-                print("wlan1:wifi:connected:LabNet")
+                print(f"wlan1:wifi:{read_s('wlan1_state', 'connected')}:LabNet")
     if os.environ.get("TEST_NO_ETH") != "1":
         if "-g" not in args:
             print(f"eth0:ethernet:{eth0_state}:{eth0_conn}")
@@ -772,6 +772,15 @@ assert d["band"] == "2.4" and d["band_selected"] == "2.4" and d["band_available"
 assert d["mac"] == "AA:BB:CC:DD:EE:01", d
 PY
 pass "wifi CLI status <interface> reads band info from the requested adapter"
+
+echo "connecting (externally)" >"$NET_STATE_DIR/wifi_state"
+echo "connected (externally)" >"$NET_STATE_DIR/wlan1_state"
+out=$(TEST_DUAL_WIFI=1 wifi_cli status --json)
+jq -e '.device == "wlan1" and .connected and .band == "2.4"' <<<"$out" >/dev/null ||
+  fail "wifi status should pick the externally connected adapter" "$out"
+echo connected >"$NET_STATE_DIR/wifi_state"
+echo connected >"$NET_STATE_DIR/wlan1_state"
+pass "wifi status distinguishes externally connected adapters from connecting ones"
 
 # 3. NetworkManager read failure exits non-zero instead of returning empty state
 status=0
