@@ -69,12 +69,37 @@ FORWARDED_ENV_KEYS = (
     "HOME",
     "USER",
     "LANG",
+    "LANGUAGE",
     "LC_ALL",
+    "LC_CTYPE",
+    "LC_NUMERIC",
+    "LC_TIME",
+    "LC_COLLATE",
+    "LC_MONETARY",
+    "LC_MESSAGES",
+    "LC_PAPER",
+    "LC_NAME",
+    "LC_ADDRESS",
+    "LC_TELEPHONE",
+    "LC_MEASUREMENT",
+    "LC_IDENTIFICATION",
     "XDG_RUNTIME_DIR",
+    "XDG_STATE_HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_DATA_HOME",
     "WAYLAND_DISPLAY",
     "HYPRLAND_INSTANCE_SIGNATURE",
     "DBUS_SESSION_BUS_ADDRESS",
     "DISPLAY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+    "no_proxy",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
 )
 
 
@@ -1705,8 +1730,18 @@ def cmd_reboot(args: argparse.Namespace) -> int:
                 return 1
             # Keep current.json intact: a successful reboot clears runtime state
             # (and bootId invalidates prior-boot state), while a failed reboot
-            # preserves the Restart Required indicator for retry.
-            proc = subprocess.run([omarchy_bin("omarchy-system"), "reboot"], check=False, close_fds=True)
+            # preserves the Restart Required indicator for retry. Run --execute
+            # synchronously while holding omarchy-update.lock so no new terminal
+            # or GUI update can start while apps are closing before shutdown.
+            prev_hup = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+            try:
+                proc = subprocess.run(
+                    [omarchy_bin("omarchy-system"), "reboot", "--execute"],
+                    check=False,
+                    close_fds=True,
+                )
+            finally:
+                signal.signal(signal.SIGHUP, prev_hup)
             return proc.returncode
         finally:
             os.close(upd_fd)
