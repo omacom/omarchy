@@ -126,10 +126,6 @@ parse_placement() {
         validate_index "$PLACEMENT_FROM_INDEX"
         shift 2
         ;;
-      -h | --help)
-        usage
-        exit 0
-        ;;
       *)
         fail "unknown option: $1"
         ;;
@@ -527,7 +523,7 @@ case "$command" in
   get)
     cmd_get "$@"
     ;;
-  -h | --help | help | "")
+  help | "")
     usage
     ;;
   *)

@@ -280,6 +280,9 @@ done
 if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar reset -- --help 2>/dev/null; then
   fail "omarchy-bar reset intercepted --help after --"
 fi
+if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar put -- --help 2>/dev/null; then
+  fail "omarchy-bar put intercepted --help after --"
+fi
 [[ ! -e $TMPDIR/home/.local/state/omarchy/shell-ipc-calls ]] ||
   fail "omarchy-bar help calls do not invoke omarchy-shell"
 pass "bar subcommands honor -h and --help before -- without side effects"
