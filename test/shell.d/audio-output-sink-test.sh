@@ -117,6 +117,16 @@ printf 'Sink Input #42\n  Sink: 267\n  node.name = "omarchy_speaker_tuning-playb
 [[ $(resolve) == "$physical" ]] || fail "custom legacy tuning suffixes still resolve"
 pass "custom legacy tuning suffixes still resolve"
 
+# Studio and Studio-B feed different devices. Keep their streams apart even
+# when Studio-B starts first or Studio has no playback stream yet.
+reset_scenario
+printf '301\t%s\n302\tStudio-B\n303\tStudio\n' "$headphones" >>"$test_home/data/sinks"
+printf 'Sink Input #41\n  Sink: 301\n  node.name = "Studio-B_output"\n' >"$test_home/data/sink-inputs"
+[[ $(resolve Studio) == "Studio" ]] || fail "an idle filter took another filter's output"
+printf 'Sink Input #42\n  Sink: 267\n  node.name = "Studio_output"\n' >>"$test_home/data/sink-inputs"
+[[ $(resolve Studio) == "$physical" && $(resolve Studio-B) == "$headphones" ]] || fail "filters with a shared prefix resolve separately"
+pass "filters with a shared name prefix control their own outputs"
+
 # Reproduce the reported input/output naming pair and downstream sink ID.
 reset_scenario
 filter=effect_input.Dolby_Balanced
