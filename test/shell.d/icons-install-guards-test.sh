@@ -171,3 +171,14 @@ done
 [[ $(<"$sets/handmade/mpv.svg") == "drawn by hand" && -L $sets/linked ]] || fail "the user's own icon sets are left as they were"
 
 pass "installing never replaces an icon set the user wrote or linked in"
+
+# A built-in set of the same name would still be selectable if the move failed.
+printf '#!/bin/bash\nexit 1\n' >"$mock_bin/mv"
+chmod +x "$mock_bin/mv"
+if install_icons "https://github.com/example/omarchy-arcade-icons.git"; then
+  fail "omarchy-icons-install reports a failed move"
+fi
+[[ ! -s $set_calls ]] || fail "a failed move applies nothing" "$(cat "$set_calls")"
+[[ -z $(find "$test_tmp/home/.config/omarchy" -maxdepth 1 -name '.icons-install.*') ]] || fail "a failed move leaves no staging dir behind"
+
+pass "a failed move does not select the built-in set of the same name"
