@@ -330,10 +330,12 @@ enable_internal() {
 
   # A confirmed absence clears the manual choice in recovery while the
   # desktop is safely unlocked. The one exception is an explicit wake on an
-  # open laptop with no active external display: the unlock screen has to be
-  # visible then even while the session is still locked or blanked.
+  # open laptop with no active external display and none physically connected:
+  # the unlock screen has to be visible then even while the session is still
+  # locked or blanked. A connected panel that is only blanked or renegotiating
+  # must not erase the choice.
   if [[ -f $MANUAL_DISABLE_FLAG && -s $MANUAL_DISABLE_FLAG ]]; then
-    if [[ ${OMARCHY_MONITOR_WAKE:-} == 1 && -n $INTERNAL ]]; then
+    if [[ ${OMARCHY_MONITOR_WAKE:-} == 1 && -n $INTERNAL ]] && ! omarchy-hw-external-monitors; then
       omarchy-hyprland-monitor-external-active || state=$?
       if (( state == 1 )); then
         rm -f "$MANUAL_DISABLE_FLAG"

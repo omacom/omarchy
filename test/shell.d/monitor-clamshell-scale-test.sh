@@ -499,6 +499,16 @@ for state in true unknown; do
 done
 pass "an explicit wake keeps manual disable while an external may be active"
 
+# A connected external that is only blanked/held by the lock or renegotiating
+# its link must not lose the external-only preference.
+: >"$eval_log"
+OMARCHY_MONITOR_WAKE=1 OMARCHY_TEST_CLAMSHELL=false OMARCHY_TEST_LAPTOP_CLOSED=false \
+  OMARCHY_TEST_INTERNAL_DISABLED=true OMARCHY_TEST_EXTERNAL_ACTIVE=false \
+  OMARCHY_TEST_EXTERNAL_CONNECTED=true run_clamshell
+[[ -f $manual ]] && ! grep -Fq 'disabled = false' "$eval_log" ||
+  fail "an explicit wake keeps manual disable while a connected external is inactive" "$(<"$eval_log")"
+pass "an explicit wake keeps manual disable while a connected external is inactive"
+
 # A wake with the lid still closed must not clear the manual disable.
 : >"$eval_log"
 OMARCHY_MONITOR_WAKE=1 OMARCHY_TEST_CLAMSHELL=false OMARCHY_TEST_LAPTOP_CLOSED=true \

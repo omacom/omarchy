@@ -520,6 +520,21 @@ check(#commands == 1 and io.open(os.getenv("MARKER")) == nil, "releases the hold
 ' || fail "holds stay through a double disconnect with the panel disabled"
 pass "holds stay through a double disconnect with the panel disabled"
 
+# On a desktop with no unheld real display left, a held output is not kept
+# forever: the timer releases the hold and reloads so the monitors can return.
+run_lua '
+plug("DP-1", "", { dpms_status = false })
+plug("HDMI-A-1", "", { dpms_status = false })
+load_blank_hold()
+unplug("DP-1")
+check(#applied == 1 and applied[1].output == "DP-1" and applied[1].disabled, "holds the first blanked output")
+unplug("HDMI-A-1")
+check(#applied == 1, "does not hold the last output when no unheld real display remains")
+tick()
+check(#commands == 1 and io.open(os.getenv("MARKER")) == nil, "releases the hold and reloads on wake")
+' || fail "desktop outputs are released when no unheld real display remains"
+pass "desktop outputs are released when no unheld real display remains"
+
 run_lua '
 plug("eDP-1", "", { dpms_status = true })
 plug("DP-1", "", { dpms_status = false })
