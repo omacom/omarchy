@@ -280,7 +280,10 @@ def wait_powered_off() -> None:
         time.sleep(0.15)
 
 
-def is_fast_pair_beacon(info: dict, uuids: set[str]) -> bool:
+def is_fast_pair_beacon(info: dict, uuids: set[str], random_address: bool) -> bool:
+    # Dual-mode earbuds can advertise Fast Pair from the public address they pair on.
+    if not random_address:
+        return False
     if info["connected"] or info["paired"] or info["bonded"] or info["trusted"]:
         return False
     if info["icon"]:
@@ -310,6 +313,7 @@ def _read_device_record(address: str, fallback_name: str = "") -> DeviceRecord |
         "profiles": [],
     }
     uuids: set[str] = set()
+    random_address = re.search(rf"^\s*Device {addr} \(random\)", text, re.MULTILINE | re.IGNORECASE) is not None
     for line in text.splitlines():
         s = line.strip()
         if ":" not in s:
@@ -351,7 +355,7 @@ def _read_device_record(address: str, fallback_name: str = "") -> DeviceRecord |
     if not info["alias"]:
         info["alias"] = info["name"] or fallback_name or addr
     info["label"] = info["name"] or info["alias"] or addr
-    return DeviceRecord(info=info, fast_pair_beacon=is_fast_pair_beacon(info, uuids))
+    return DeviceRecord(info=info, fast_pair_beacon=is_fast_pair_beacon(info, uuids, random_address))
 
 
 def read_device_info(address: str, fallback_name: str = "") -> dict | None:

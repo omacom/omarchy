@@ -359,6 +359,8 @@ if cmd[:1] == ["devices"]:
         print("Device AA:BB:CC:DD:EE:04 AA-BB-CC-DD-EE-04")
         print(f"Device AA:BB:CC:DD:EE:05 {read_s('beacon_name', 'JBL Go')}")
         print("Device AA:BB:CC:DD:EE:06 Lone Tracker")
+        if read_s("public_buds", "no") == "yes":
+            print("Device AA:BB:CC:DD:EE:07 Public Buds")
     raise SystemExit(0)
 
 if cmd[:1] == ["info"] and len(cmd) >= 2:
@@ -423,6 +425,16 @@ if cmd[:1] == ["info"] and len(cmd) >= 2:
         print("\tTrusted: no")
         print("\tConnected: no")
         print("\tServiceData Key: 0000fe2c-0000-1000-8000-00805f9b34fb")
+        raise SystemExit(0)
+    if mac == "AA:BB:CC:DD:EE:07":
+        print("Device AA:BB:CC:DD:EE:07 (public)")
+        print("\tName: Public Buds")
+        print("\tAlias: Public Buds")
+        print("\tPaired: no")
+        print("\tBonded: no")
+        print("\tTrusted: no")
+        print("\tConnected: no")
+        print("\tUUID: Google (0000fe2c-0000-1000-8000-00805f9b34fb)")
         raise SystemExit(0)
     print(f"Device {mac} not available")
     raise SystemExit(1)
@@ -552,6 +564,15 @@ devs = json.loads(sys.argv[1])
 addrs = {d["address"] for d in devs}
 assert len(devs) == 6 and {"AA:BB:CC:DD:EE:04", "AA:BB:CC:DD:EE:05", "AA:BB:CC:DD:EE:06"} <= addrs, devs
 PY
+printf 'yes\n' >"$BT_STATE_DIR/public_buds"
+out=$(bt_cli list --json)
+rm "$BT_STATE_DIR/public_buds"
+python3 - "$out" <<'PY'
+import json, sys
+addrs = {d["address"] for d in json.loads(sys.argv[1])}
+assert "AA:BB:CC:DD:EE:07" in addrs and "AA:BB:CC:DD:EE:06" not in addrs, addrs
+PY
+pass "bluetooth CLI list keeps earbuds that advertise Fast Pair from a public address"
 out=$(bt_cli list --connected --json)
 python3 - "$out" <<'PY'
 import json, sys
@@ -642,13 +663,14 @@ def make_info(**overrides):
 fe2c = {mod.FAST_PAIR_UUID}
 a2dp_sink = "0000110b-0000-1000-8000-00805f9b34fb"
 
-assert mod.is_fast_pair_beacon(make_info(), fe2c) is True
-assert mod.is_fast_pair_beacon(make_info(icon="audio-headset"), fe2c) is False
-assert mod.is_fast_pair_beacon(make_info(paired=True), fe2c) is False
-assert mod.is_fast_pair_beacon(make_info(bonded=True), fe2c) is False
-assert mod.is_fast_pair_beacon(make_info(trusted=True), fe2c) is False
-assert mod.is_fast_pair_beacon(make_info(connected=True), fe2c) is False
-assert mod.is_fast_pair_beacon(make_info(), fe2c | {a2dp_sink}) is False
+assert mod.is_fast_pair_beacon(make_info(), fe2c, True) is True
+assert mod.is_fast_pair_beacon(make_info(), fe2c, False) is False
+assert mod.is_fast_pair_beacon(make_info(icon="audio-headset"), fe2c, True) is False
+assert mod.is_fast_pair_beacon(make_info(paired=True), fe2c, True) is False
+assert mod.is_fast_pair_beacon(make_info(bonded=True), fe2c, True) is False
+assert mod.is_fast_pair_beacon(make_info(trusted=True), fe2c, True) is False
+assert mod.is_fast_pair_beacon(make_info(connected=True), fe2c, True) is False
+assert mod.is_fast_pair_beacon(make_info(), fe2c | {a2dp_sink}, True) is False
 PY
 pass "bluetooth Fast Pair classifier guards hold"
 
