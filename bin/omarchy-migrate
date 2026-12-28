@@ -82,8 +82,21 @@ wait_for_pacman_transaction() {
 
 wait_for_pacman_transaction
 
+# An older omarchy-update stays in memory across pacman -Syu when a package
+# upgrade revokes a temporary passwordless sudo grant, so re-authenticate once
+# here before running pending migrations.
+if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]] && [[ -n $(pending_migrations) ]] && ! sudo -n true 2>/dev/null; then
+  sudo true || exit 1
+fi
+
 mkdir -p "$STATE_DIR"
 [[ -d $MIGRATIONS_DIR ]] || exit 0
+
+# They change the user's own bar and dock, not those of the theme in use.
+if [[ -n $(pending_migrations) ]]; then
+  omarchy-shell -q shell setThemeAside true >/dev/null 2>&1 || true
+  trap 'omarchy-shell -q shell setThemeAside false >/dev/null 2>&1 || true' EXIT
+fi
 
 deferred=0
 while IFS=$'\t' read -r name file marker <&3; do

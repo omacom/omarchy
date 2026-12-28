@@ -38,12 +38,12 @@ SH
 }
 
 mock_passwordless_login() {
-  cat >"$mock_bin/omarchy-setup-security-passwordless-login" <<SH
+  cat >"$mock_bin/omarchy-security-passwordless-login" <<SH
 #!/bin/bash
 
 exit $1
 SH
-  chmod +x "$mock_bin/omarchy-setup-security-passwordless-login"
+  chmod +x "$mock_bin/omarchy-security-passwordless-login"
 }
 
 mock_logind_window() {
