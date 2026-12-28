@@ -130,6 +130,7 @@ hl = setmetatable({
 })
 
 require("default.hypr.omarchy")
+assert(o.in_window and o.send_app_shortcut and o.universal_copy and o.universal_paste, "the menu bar's Edit entries have nothing to call")
 LUA
 }
 
