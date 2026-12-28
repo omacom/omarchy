@@ -6,7 +6,7 @@ ConditionPathExistsGlob=%h/models/*.gguf
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/llama-server --host 127.0.0.1 --port 8080 -m %h/models/chat.gguf
+ExecStart=/usr/bin/omarchy-ml-chat-server
 Restart=on-failure
 RestartSec=5
 

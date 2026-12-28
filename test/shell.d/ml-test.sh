@@ -272,6 +272,8 @@ case "$*" in
   "systemctl daemon-reload" | "systemctl restart ollama.service")
     printf '%s\n' "$*" >> "$OMARCHY_TEST_OLLAMA_SERVICE_LOG"
     ;;
+  setfacl\ -m\ u:ollama:x\ *)
+    ;;
   *)
     printf 'Unexpected sudo call: %s\n' "$*" >&2
     exit 1

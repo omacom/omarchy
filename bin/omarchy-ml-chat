@@ -50,6 +50,9 @@ with open(path, "w", encoding="utf-8") as handle:
     handle.write("\n")
 print(name)
 PY
+  if systemctl --user is-active --quiet omarchy-ml-chat.service; then
+    systemctl --user restart omarchy-ml-chat.service
+  fi
   exit 0
 fi
 
@@ -87,7 +90,12 @@ if omarchy-cmd-present llama-cli; then
     done
   fi
   if [[ -z $weights || ! -e $weights ]]; then
-    weights="$HOME/models/chat.gguf"
+    if [[ $model == "llama3.2" || $model == "chat" ]]; then
+      weights="$HOME/models/chat.gguf"
+    else
+      echo "No local weights for $model. Put $HOME/models/$model.gguf in place, or pick another chat model." >&2
+      exit 1
+    fi
   fi
   if [[ ! -e $weights ]]; then
     echo "Put a .gguf on $HOME/models/chat.gguf, or install Ollama from the menu." >&2

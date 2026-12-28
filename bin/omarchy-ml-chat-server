@@ -1,0 +1,33 @@
+#!/bin/bash
+
+# omarchy:summary=Serve the saved local chat model with llama-server
+# omarchy:hidden=true
+
+set -euo pipefail
+
+chat_file="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/ml/chat.json"
+model="chat"
+if [[ -f $chat_file ]]; then
+  model=$(python3 - "$chat_file" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    data = json.load(handle)
+print(data.get("model") or "chat")
+PY
+)
+fi
+
+weights=""
+for candidate in "$model" "$HOME/models/$model" "$HOME/models/$model.gguf" "$HOME/models/chat.gguf"; do
+  if [[ -e $candidate ]]; then
+    weights=$candidate
+    break
+  fi
+done
+
+if [[ -z $weights ]]; then
+  echo "Put a .gguf in $HOME/models before starting local chat." >&2
+  exit 1
+fi
+
+exec /usr/bin/llama-server --host 127.0.0.1 --port 8080 -m "$weights"
