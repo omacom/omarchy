@@ -94,9 +94,11 @@ for family in aarch64-qualcomm aarch64-n1x aarch64-gb10; do
   while IFS= read -r package; do
     grep -Fxq "$package" <<<"$defaults" || fail "$family keeps the aarch64 addition $package"
   done < <(names_of aarch64)
+  # Use the tree with a synthetic Apple list: two families can request the
+  # same package independently, as Apple Silicon and Snapdragon do for wf-recorder.
   for other in aarch64 aarch64-apple x86; do
     while IFS= read -r package; do
-      ! grep -Fxq "$package" <<<"$(OMARCHY_PATH="$ROOT" omarchy-pkg-defaults "$other")" ||
+      ! grep -Fxq "$package" <<<"$(OMARCHY_PATH="$tree" omarchy-pkg-defaults "$other")" ||
         fail "$other leaves out $family's $package"
     done < <(names_of "$family")
   done

@@ -170,7 +170,8 @@ Item {
     // The incoming frame gates the reveal, so its size is read first.
     requestNativeSize(path)
     requestNativeSize(fromPath || displayedBackground)
-    requestNativeSize(finalPath)
+    // The next theme, or its other mode, can have another picture at this path.
+    requestNativeSize(finalPath, true)
     currentBackground = finalPath
     backgroundVersion += 1
     failedBackground = ""
@@ -283,8 +284,8 @@ Item {
     preparedBackgroundTimer.restart()
   }
 
-  function requestNativeSize(path) {
-    if (!path || String(path).charAt(0) !== "/" || isVideo(path) || nativeSizes[path] !== undefined || sizeQueue.indexOf(path) !== -1) return
+  function requestNativeSize(path, again) {
+    if (!path || String(path).charAt(0) !== "/" || isVideo(path) || (!again && nativeSizes[path] !== undefined) || sizeQueue.indexOf(path) !== -1) return
     sizeQueue = sizeQueue.concat([path])
     probeNextSize()
   }
@@ -659,6 +660,7 @@ Item {
     }
   }
 
+  // What lies on every wallpaper, still or video.
   // Inline components do not see this file's ids, so each one is handed the service.
   component DesktopClicks: MouseArea {
     required property var service
@@ -668,6 +670,14 @@ Item {
       if (mouse.button === Qt.RightButton) service.openThemeSwitcher()
       else service.openSelector()
       mouse.accepted = true
+    }
+
+    // The bar's color, carried around the desktop by a theme's [bar] frame.
+    Rectangle {
+      anchors.fill: parent
+      visible: border.width > 0
+      color: "transparent"
+      border { width: Style.bar.frame; color: Commons.Color.bar.background }
     }
   }
 }

@@ -16,7 +16,7 @@ preview() {
 case "${1:-}" in
 image)
   image=$(omarchy-file-select --title "$(omarchy-i18n branding.pickScreensaverImage)" --extensions "png svg")
-  if omarchy-transcode-ascii "$image" ~/.config/omarchy/branding/screensaver.txt; then
+  if omarchy-media-ascii "$image" ~/.config/omarchy/branding/screensaver.txt; then
     preview
   fi
   ;;

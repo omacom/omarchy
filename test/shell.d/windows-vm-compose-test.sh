@@ -21,6 +21,15 @@ if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then
       fail "Windows VM explains which host CPUs it supports" "$output"
 
     export TEST_MACHINE=aarch64
+    export HOME="$architecture_tmp"
+    vm="$ROOT/bin/omarchy-windows-vm"
+    usage=$("$vm" --help)
+    output=$("$vm" status --help) && [[ $output == "$usage" ]] || fail "status --help shows usage" "$output"
+    output=$("$vm" launch -k -h) && [[ $output == "$usage" ]] || fail "launch finds help after -k" "$output"
+    output=$("$vm" status -- --help) && fail "status intercepted help after --"
+    [[ $output == "Windows VM not configured."* ]] || fail "status runs after --" "$output"
+    pass "Windows VM subcommands honor help flags only before --"
+
     set -- help
     source "$ROOT/bin/omarchy-windows-vm" >/dev/null
     EXPECTED_STORAGE="$architecture_tmp/storage"
