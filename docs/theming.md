@@ -174,7 +174,7 @@ These arrange Omarchy's own plugins. `omarchy-theme-unpack` writes them to `unpa
 
 ### Lock screen
 
-`layout` in `[lock]` picks one of four arrangements, and `blur = false` leaves the wallpaper sharp. As with the bar, `omarchy-theme-unpack` puts them in `unpacked/shell.json`, over the `lock` that the user set with `omarchy lock screen` or Appearance > Unlock Screen.
+`layout` in `[lock]` picks one of four arrangements, and `blur = false` leaves the wallpaper sharp. As with the bar, `omarchy-theme-unpack` puts them in `unpacked/shell.json`, over the `lock` that the user set with `omarchy lock screen`.
 
 | `layout` | What it shows |
 | --- | --- |
