@@ -1687,5 +1687,45 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "桌面图标"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "左侧"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "右侧"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "隐藏"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "智能体"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "终端"
+  },
+  "appearance.sounds": {
+    "label": "声音"
+  },
+  "appearance.sounds.startup": {
+    "label": "启动",
+    "title": "启动音效"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "开"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "关"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }

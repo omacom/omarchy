@@ -176,14 +176,13 @@ ShellRoot {
         Loader {
           id: logo
           active: !root.setupPicture
-          anchors.centerIn: parent
+          anchors.fill: parent
           opacity: root.logoOpacity
-          layer.enabled: true
-          width: Math.min(810, Math.max(0, parent.width / cover.splashUnit - 80)) * cover.splashUnit
-          height: width * 19 / 81
-          source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Logo.qml")
+          source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Mark.qml")
           onLoaded: {
             item.color = Qt.binding(() => Commons.Color.splashAccent)
+            item.unit = Qt.binding(() => cover.splashUnit)
+            item.dot = Qt.binding(() => 1 / Hyprland.monitorFor(cover.modelData).scale)
           }
         }
       }
