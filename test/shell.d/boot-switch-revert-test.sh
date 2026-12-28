@@ -23,32 +23,20 @@ echo 0123456789abcdef0123456789abcdef >"$test_tmp/machine-id"
 echo 11111111-1111-1111-1111-111111111111 >"$test_tmp/boot-id"
 machine=01234567
 
-run_bg() {
-  bash -c '
-    set -euo pipefail
-    source "$1/functions"
-    STORE=$1/store ESP=$1/esp EFI_ARCH=x64 LOADER_PATH="\\EFI\\systemd\\systemd-bootx64.efi" LOADER_LABEL="Omarchy Boot"
-    SNAPSHOTS=$1/snapshots MACHINE_ID_FILE=$1/machine-id BOOT_ID_FILE=${BOOT_ID_FILE:-$1/boot-id} FALLBACK=EFI/BOOT/BOOTX64.EFI LOADER_SOURCE=$1/systemd-bootx64.efi LIMINE_DEFAULTS=$1/limine-defaults LOCK_FILE=$1/store.lock
-    mkdir -p "$STORE"
-    eval "$2"
-  ' _ "$test_tmp" "$1" &
-  bg_pid=$!
-}
-
 run() {
   bash -c '
     set -euo pipefail
     source "$1/functions"
+    LIMINE_GUARD=$1/zz-omarchy-boot-switch.conf
     STORE=$1/store ESP=$1/esp EFI_ARCH=x64 LOADER_PATH="\\EFI\\systemd\\systemd-bootx64.efi" LOADER_LABEL="Omarchy Boot"
-    SNAPSHOTS=$1/snapshots MACHINE_ID_FILE=$1/machine-id BOOT_ID_FILE=${BOOT_ID_FILE:-$1/boot-id} FALLBACK=EFI/BOOT/BOOTX64.EFI LOADER_SOURCE=$1/systemd-bootx64.efi LIMINE_DEFAULTS=$1/limine-defaults LOCK_FILE=$1/store.lock
+    SNAPSHOTS=$1/snapshots MACHINE_ID_FILE=$1/machine-id BOOT_ID_FILE=${BOOT_ID_FILE:-$1/boot-id} FALLBACK=EFI/BOOT/BOOTX64.EFI LOADER_SOURCE=$1/systemd-bootx64.efi
     mkdir -p "$STORE"
     eval "$2"
   ' _ "$test_tmp" "$1"
 }
 
 new_esp() {
-  rm -rf "$test_tmp/esp" "$test_tmp/store"
-  rm -f "$test_tmp/limine-defaults" "$test_tmp/limine-defaults.new"
+  rm -rf "$test_tmp/esp" "$test_tmp/store" "$test_tmp/zz-omarchy-boot-switch.conf"
   mkdir -p "$test_tmp/esp/EFI/Linux"
 }
 
@@ -110,20 +98,6 @@ run 'created=$1/created
   [[ $(loader_entry) == 0007 ]]
   [[ $(state_get loader_entry_created) == 1 ]]' || fail "a created entry is marked"
 pass "a boot entry the switch creates is marked as its own"
-
-# Only an active entry at the exact loader path is a working Limine route: an
-# inactive entry or a stale file next to it is not.
-new_esp
-run 'findmnt() { echo /dev/vda1; }
-  lsblk() { echo 11111111-1111-1111-1111-111111111111; }
-  efibootmgr() { printf "%s\n" \
-    "Boot0001* Limine	HD(1,GPT,11111111-1111-1111-1111-111111111111,0x800,0x100000)/File(\\EFI\\limine\\limine_x64.efi.bak)" \
-    "Boot0002 Limine	HD(1,GPT,11111111-1111-1111-1111-111111111111,0x800,0x100000)/File(\\EFI\\limine\\limine_x64.efi)" \
-    "Boot0003* Limine	HD(1,GPT,11111111-1111-1111-1111-111111111111,0x800,0x100000)/File(\\EFI\\limine\\limine_x64.efi)"; }
-  [[ $(boot_entry_for "\\EFI\\limine\\limine_x64.efi") == 0003 ]]' ||
-  fail "boot_entry_for ignored inactive entries and a stale file at the same path"
-pass "boot_entry_for matches only an active entry at the exact loader path"
-
 
 # A finish that finds no package to install hasn't started: revert still
 # works, and the user is told.
@@ -229,33 +203,11 @@ run 'state_set phase trial; state_set loader_entry 0001; state_set esp_backed_up
   $(<"$test_tmp/store/backup/limine-fallback") == "Limine 12.12.0" &&
   $(run 'state_get fallback_taken') == "$(sha256sum <"$fallback" | cut -d" " -f1)" ]] ||
   fail "promotion puts systemd-boot at the fallback path and keeps Limine's copy" "$(cat "$test_tmp/store/state")"
+grep -qx ENABLE_LIMINE_FALLBACK=no "$test_tmp/zz-omarchy-boot-switch.conf" || fail "Limine updates must leave the fallback alone"
 run 'restore_esp' || fail "the revert restores the ESP"
+[[ ! -L $test_tmp/zz-omarchy-boot-switch.conf ]] || fail "revert lets Limine update its fallback again"
 [[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == "Limine 12.12.0" ]] || fail "revert puts Limine's fallback loader back"
 pass "promoting takes over Limine's fallback loader and revert puts it back"
-
-# A Limine package update reruns limine-install before the reboot; with
-# ENABLE_LIMINE_FALLBACK read from /etc/default/limine, promotion turns it off
-# until revert, and revert puts the original config back.
-trial_esp
-printf 'ESP_PATH="/boot"\nENABLE_LIMINE_FALLBACK=yes\n' >"$test_tmp/limine-defaults"
-printf 'ESP_PATH="/boot"\nENABLE_LIMINE_FALLBACK=yes\n' >"$test_tmp/limine-defaults.orig"
-run 'state_set esp_backed_up 1; boot_entry_for() { echo 0004; }; take_over_fallback' || fail "promotion disables Limine's fallback config"
-grep -qx 'ENABLE_LIMINE_FALLBACK=yes' "$test_tmp/limine-defaults" &&
-  [[ $(tail -1 "$test_tmp/limine-defaults") == ENABLE_LIMINE_FALLBACK=no ]] ||
-  fail "promotion appends ENABLE_LIMINE_FALLBACK=no last" "$(cat "$test_tmp/limine-defaults")"
-run 'restore_esp' || fail "revert restores Limine's config"
-cmp -s "$test_tmp/limine-defaults.orig" "$test_tmp/limine-defaults" ||
-  fail "revert restores the original /etc/default/limine" "$(cat "$test_tmp/limine-defaults")"
-pass "promotion disables Limine's fallback setting and revert restores it"
-
-trial_esp
-rm -f "$test_tmp/limine-defaults"
-run 'state_set esp_backed_up 1; boot_entry_for() { echo 0004; }; take_over_fallback' || fail "promotion runs without /etc/default/limine"
-grep -qx 'ENABLE_LIMINE_FALLBACK=no' "$test_tmp/limine-defaults" ||
-  fail "promotion writes Limine's fallback setting when no config exists" "$(cat "$test_tmp/limine-defaults" 2>&1)"
-run 'restore_esp' || fail "revert runs after promotion wrote /etc/default/limine"
-[[ ! -e $test_tmp/limine-defaults ]] || fail "revert removes the Limine config promotion created"
-pass "promotion writes a missing Limine config and revert takes it away"
 
 # An interrupted copy must leave the last complete loader in place, including
 # when the user reverts immediately after a failed backup.
@@ -295,24 +247,39 @@ run 'restore_esp'
 pass "revert leaves a fallback another system replaced after promotion"
 
 trial_esp
+run 'esp_partuuid() { echo abcd-1234; }
+  efibootmgr() {
+    printf "%s\n" "BootOrder: 0001,0002,0003" \
+      "Boot0001  Limine HD(1,GPT,abcd-1234,0,1)/\EFI\limine\limine_x64.efi" \
+      "Boot0002* Limine HD(1,GPT,abcd-1234,0,1)/\EFI\limine\limine_x64.efi.bak" \
+      "Boot0004* Limine HD(1,GPT,abcd-1234,0,1)/\EFI\limine\limine_x64.efi"
+    if [[ -n ${valid:-} ]]; then echo "Boot0003* Limine HD(1,GPT,ABCD-1234,0,1)/File(\EFI\LIMINE\LIMINE_X64.EFI)"; fi
+  }
+  take_over_fallback
+  cmp "$ESP/$FALLBACK" "$ESP/EFI/limine/limine_x64.efi"
+  valid=1
+  take_over_fallback
+  cmp "$ESP/$FALLBACK" "$LOADER_SOURCE"' || fail "takeover requires a usable Limine entry in BootOrder"
+pass "inactive, stale and unordered entries do not count as a second route to Limine"
+
+trial_esp
+run 'state_set esp_backed_up 1; boot_entry_for() { echo 0004; }; take_over_fallback
+  echo updated >"$LOADER_SOURCE.signed"
+  cp "$LOADER_SOURCE.signed" "$ESP/$FALLBACK"
+  if fallback_is_ours; then exit 1; fi
+  cp "$LOADER_SOURCE.signed" "$ESP/EFI/systemd/systemd-bootx64.efi"
+  fallback_is_ours
+  restore_esp' || fail "both updated copies must match the packaged loader"
+[[ $(<"$fallback") == "Limine 12.12.0" ]] || fail "revert restores Limine after a loader update"
+pass "a systemd-boot update between boots preserves confirmation and revert"
+
+trial_esp
 run 'boot_entry_for() { :; }; take_over_fallback'
 [[ $(<"$fallback") == "Limine 12.12.0" ]] || fail "the only Limine boot path must stay"
 mkdir "$test_tmp/esp/EFI/Microsoft"
 run 'boot_entry_for() { echo 0004; }; take_over_fallback'
 [[ $(<"$fallback") == "Limine 12.12.0" ]] || fail "leave the fallback on a Windows ESP alone"
 pass "early takeover needs a separate Limine boot entry and a dedicated ESP"
-
-trial_esp
-run 'findmnt() { echo /dev/vda1; }
-  lsblk() { echo 11111111-1111-1111-1111-111111111111; }
-  efibootmgr() { printf "%s\n" \
-    "Boot0001 Limine	HD(1,GPT,11111111-1111-1111-1111-111111111111,0x800,0x100000)/File(\\EFI\\limine\\limine_x64.efi)" \
-    "Boot0002* Limine	HD(1,GPT,11111111-1111-1111-1111-111111111111,0x800,0x100000)/File(\\EFI\\limine\\limine_x64.efi.bak)"; }
-  take_over_fallback' || fail "take_over_fallback runs with stale Limine entries"
-[[ $(<"$fallback") == "Limine 12.12.0" && ! -e $test_tmp/store/backup/limine-fallback &&
-  -z $(run 'state_get fallback_taken') ]] ||
-  fail "only a stale or inactive Limine entry must not let promotion replace the working fallback" "$(cat "$test_tmp/store/state")"
-pass "promotion keeps Limine's fallback when Limine has no active entry at its own binary"
 
 trial_esp
 printf 'Windows Boot Manager\n' >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
@@ -357,27 +324,6 @@ for fallback_taken in 1 ""; do
   fi
 done
 pass "only a fallback loader the switch took over confirms a promoted boot"
-
-# A systemd upgrade between the trial and the next boot runs bootctl update and
-# refreshes both systemd-boot copies. The fallback is still the switch's when
-# it matches the live loader: confirmation accepts it and revert restores Limine.
-trial_esp
-run 'state_set esp_backed_up 1; boot_entry_for() { echo 0004; }; take_over_fallback' || fail "promotion takes over the fallback before the loader update"
-printf 'systemd-boot 263.0-1-arch\n' >"$test_tmp/esp/EFI/systemd/systemd-bootx64.efi"
-cp "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" "$fallback"
-run 'efivar_string() {
-    case $1 in
-    LoaderDevicePartUUID) printf "%s" "AFB14D5F-1582-4EC5-8A76-A32BC3D163D5" ;;
-    LoaderImageIdentifier) printf "%s" "\EFI\BOOT\BOOTX64.EFI" ;;
-    esac
-  }
-  findmnt() { echo /dev/nvme0n1p2; }
-  lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
-  started_our_loader' || fail "a refreshed fallback systemd-boot is still our loader"
-run 'restore_esp' || fail "revert runs after the fallback loader was refreshed"
-[[ $(<"$fallback") == "Limine 12.12.0" ]] ||
-  fail "revert didn't restore Limine after bootctl updated the fallback loader" "$(cat "$fallback")"
-pass "a bootctl-updated fallback loader still confirms and still reverts to Limine"
 
 # Some firmwares keep numbers in BootOrder that have no Boot#### entry, and
 # efibootmgr refuses an order naming one: setting the order drops them.
@@ -1094,6 +1040,18 @@ revert_stubs='
     btrfs() { rm -rf "$4"; }; root_device() { echo /dev/null; }
 '
 
+trial_esp
+status=0
+run 'boot_entry_for() { echo 0004; }; take_over_fallback
+  state_set phase promoted; state_set loader_entry 0005; state_set esp_backed_up 1
+  efibootmgr() { :; }; restore_esp() { exit 42; }
+  revert' || status=$?
+((status == 42)) || fail "revert reached the interrupted restore" "exit=$status"
+run 'started_by_systemd_boot() { :; }; boot_current() { echo 0005; }
+  live_root() { :; }; finalize() { touch "$STORE/finalized"; }; confirm'
+[[ ! -e $test_tmp/store/finalized ]] || fail "an interrupted revert must not finalize"
+pass "a boot during revert never finishes removing Limine"
+
 new_esp
 : >"$test_tmp/efi.log"
 table=('BootCurrent: 0000' 'BootOrder: 0000,0002,0005' 'Boot0000* Windows Boot Manager'
@@ -1138,58 +1096,3 @@ EFI_LIST_FAIL=1 run_with_efi_table "$revert_stubs"'state_set phase staged
   ! grep -q -- "--bootorder" "$test_tmp/efi.log" ||
   fail "revert skips BootOrder restore and cleans up when loader_entry was never set" "$(cat "$test_tmp/efi.log")"
 pass "revert still cleans up without touching BootOrder when staging stopped before EFI registration"
-
-# A revert racing the first confirmation waits for promotion's fallback
-# takeover before restoring the ESP and removing the trial boot images. Without
-# the shared lock it sees Limine's fallback still in place, skips restoring it,
-# and confirmation's staged BOOTX64.EFI.new then lands over Limine with no
-# images and no saved Limine loader.
-new_esp
-trial_esp
-mkfifo "$test_tmp/stage.fifo" "$test_tmp/go.fifo" "$test_tmp/wait.fifo"
-export STAGE_FIFO="$test_tmp/stage.fifo" GO_FIFO="$test_tmp/go.fifo" WAIT_FIFO="$test_tmp/wait.fifo"
-run_bg 'state_set phase trial; state_set loader_entry 0001; state_set esp_backed_up 1
-  boot_entry_for() { echo 0004; }
-  started_by_systemd_boot() { :; }
-  boot_current() { echo 0001; }
-  live_root() { :; }
-  omarchy-boot-sync() { :; }
-  efibootmgr() { if [[ ${2:-} == --bootorder ]]; then echo "$3" >"$STORE/order"; else printf "BootOrder: 0001\nBoot0001* Omarchy Boot\n"; fi; }
-  mv() {
-    if [[ ${1:-} == -fT && ${2:-} == "$ESP/$FALLBACK.new" && ${3:-} == "$ESP/$FALLBACK" ]]; then
-      printf "staged\n" >"$STAGE_FIFO"
-      read -r _ <"$GO_FIFO"
-    fi
-    command mv "$@"
-  }
-  confirm' >"$test_tmp/confirm.log" 2>&1
-confirm_pid=$bg_pid
-IFS= read -r staged <"$test_tmp/stage.fifo"
-[[ $staged == staged ]] || fail "confirmation staged the fallback loader" "$(cat "$test_tmp/confirm.log")"
-
-run_bg "$revert_stubs"'state_set phase trial
-  state_set loader_entry 0001
-  state_set esp_backed_up 1
-  flock() { printf "attempt\n" >"$WAIT_FIFO"; command flock "$@"; }
-  revert' >"$test_tmp/revert.log" 2>&1
-revert_pid=$bg_pid
-attempted=0
-if IFS= read -r -t 5 line <"$test_tmp/wait.fifo" && [[ $line == attempt ]]; then
-  attempted=1
-fi
-if ((!attempted)); then
-  timeout 2 bash -c 'printf "go\n" >"$1"' _ "$test_tmp/go.fifo" || true
-  wait "$confirm_pid" 2>/dev/null || true
-  wait "$revert_pid" 2>/dev/null || true
-  fail "revert waits for the switch lock held by confirmation" "$(cat "$test_tmp/revert.log")"
-fi
-printf 'go\n' >"$test_tmp/go.fifo"
-confirm_status=0
-wait "$confirm_pid" || confirm_status=$?
-revert_status=0
-wait "$revert_pid" || revert_status=$?
-((confirm_status == 0 && revert_status == 0)) ||
-  fail "confirmation and revert finish cleanly" "confirm=$confirm_status $(cat "$test_tmp/confirm.log"); revert=$revert_status $(cat "$test_tmp/revert.log")"
-[[ $(<"$fallback") == "Limine 12.12.0" ]] ||
-  fail "revert racing confirmation left the fallback unable to boot Omarchy" "$(cat "$fallback")"
-pass "a revert racing confirmation waits for promotion and restores Limine's fallback"
