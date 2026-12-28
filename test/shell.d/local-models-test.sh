@@ -142,7 +142,7 @@ pass "asking for use --detach --help skips package installation and launcher syn
 # the terminal has opened, and only a model that was added counts as one.
 terminal_dir=$(mktemp -d)
 printf '#!/bin/bash\n[[ -e "%s/broken" ]] && exit 1\nsetsid bash -c "echo \\$\\$ >%s/pid; $*; echo \\$? >%s/shown" >/dev/null 2>&1 &\nuntil [[ -s "%s/asked" ]]; do sleep 0.05; done\nexit "$(cat "%s/late" 2>/dev/null || echo 0)"\n' "$terminal_dir" "$terminal_dir" "$terminal_dir" "$terminal_dir" "$terminal_dir" >"$terminal_dir/omarchy-launch-floating-terminal-with-presentation"
-printf '#!/bin/bash\necho "$*" >"%s/asked"\nuntil [[ -e "%s/answer" ]]; do sleep 0.05; done\nexit "$(cat "%s/answer")"\n' "$terminal_dir" "$terminal_dir" "$terminal_dir" >"$terminal_dir/omarchy-models"
+printf '#!/bin/bash\necho "$*" >"%s/asked"\nuntil [[ -s "%s/answer" ]]; do sleep 0.05; done\nexit "$(cat "%s/answer")"\n' "$terminal_dir" "$terminal_dir" "$terminal_dir" >"$terminal_dir/omarchy-models"
 chmod +x "$terminal_dir"/omarchy-*
 for ending in added refused closed late; do
   rm -f "$terminal_dir"/{asked,answer,pid,shown}
@@ -166,6 +166,11 @@ for ending in added refused closed late; do
     (( status == 1 )) || fail "a terminal that is $ending adds nothing, and says so at once" "$status"
   fi
   [[ -z $(find "$terminal_dir" -name 'omarchy-models-add.*') ]] || fail "waiting on a key leaves nothing behind"
+  # The next terminal is told apart by what it shows, so this one has to be done showing it.
+  if [[ $ending != "closed" ]]; then
+    for _ in {1..100}; do [[ -s $terminal_dir/shown ]] && break; sleep 0.05; done
+    [[ -s $terminal_dir/shown ]] || fail "a terminal finishes once its key is given" "$ending"
+  fi
 done
 pass "waiting on a key ends with the terminal, and only an added model counts"
 # Nobody is waiting any more when the key is given: the terminal still finishes and says so.
