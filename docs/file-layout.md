@@ -16,7 +16,7 @@ separate `omarchy-pkgs` repository, under `pkgbuilds/`):
   (such as `cmd/omarchy-theme/` -> `omarchy-theme-core`; `omarchy dev link`
   builds them into the checkout's `bin/`). Optional Rust cores under `cmd/`
   (such as `cmd/omarchy-dropbox-status/` -> `omarchy-dropbox-status-core`,
-  invoked by `shell/plugins/panels/dropbox/Service.qml` and `status.sh`) are
+  invoked by `shell/plugins/panels/dropbox/Service.qml` via `status.sh`) are
   built into the checkout's `bin/` by dev tooling (`omarchy dev link`,
   `omarchy-update-dev`) and prebuilt in CI, while packaged installs fall back to
   `status.py` until `omarchy-pkgs` adds Cargo builds. Depends on

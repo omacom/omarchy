@@ -18,7 +18,7 @@ done
 
 if [[ -z $rust_core ]] && command -v cargo >/dev/null; then
   mkdir -p "$ROOT/cmd/omarchy-dropbox-status/build"
-  (cd "$ROOT/cmd/omarchy-dropbox-status" && cargo build --release --locked) >/dev/null 2>&1
+  (cd "$ROOT/cmd/omarchy-dropbox-status" && cargo build --release --locked --target-dir "$ROOT/cmd/omarchy-dropbox-status/target") >/dev/null 2>&1
   cp -f -- \
     "$ROOT/cmd/omarchy-dropbox-status/target/release/omarchy-dropbox-status-core" \
     "$ROOT/cmd/omarchy-dropbox-status/build/omarchy-dropbox-status-core"
@@ -95,16 +95,20 @@ lines = [line.rstrip("\r") for line in data.decode("utf-8", "strict").split("\n"
 if not lines or lines[0] != "ok" or "done" not in lines:
   sys.exit(1)
 
+saw_status = False
 status_lines = []
 for line in lines[1:]:
   if line == "done":
     break
   parts = line.split("\t")
   if parts and parts[0] == "status":
+    saw_status = True
     status_lines.extend(parts[1:])
 
-if not status_lines:
-  print("Up to date")
+if not saw_status:
+  print("Couldn't get status: daemon isn't responding")
+elif not status_lines:
+  print("Idle")
 else:
   print("\n".join(status_lines))
 PY
@@ -188,6 +192,18 @@ start_mock_socket 'ok\nstatus\tUp to date\ndone\n'
 assert_parity "idle/up-to-date full scan byte-for-byte parity" 25
 assert_parity "idle/up-to-date --status-only byte-for-byte parity" 25 --status-only
 
+# 1b. Empty status field -> "Idle" (not "Up to date")
+start_mock_socket 'ok\nstatus\ndone\n'
+assert_parity "empty status field (Idle) byte-for-byte parity" 25 --status-only
+grep -Fq '"statusText": "Idle"' "$test_tmp/rs.out" ||
+  fail "empty status field reports Idle" "$(cat "$test_tmp/rs.out")"
+
+# 1c. Missing status field -> daemon-not-responding diagnostic (not "Up to date")
+start_mock_socket 'ok\ndone\n'
+assert_parity "missing status field (daemon not responding) byte-for-byte parity" 25 --status-only
+grep -Fq "Couldn't get status: daemon isn't responding" "$test_tmp/rs.out" ||
+  fail "missing status field reports daemon not responding" "$(cat "$test_tmp/rs.out")"
+
 # 2. Syncing (multiline + Unicode bullet + speed/ETA)
 start_mock_socket 'ok\nstatus\tSyncing 3 files • 2 mins\tDownloading 3 files (1.2 MB/sec)\ndone\n'
 assert_parity "syncing multiline unicode byte-for-byte parity" 25 --status-only
@@ -206,17 +222,57 @@ assert_parity "missing socket (not running) byte-for-byte parity" 25 --status-on
 
 # 6. status.sh wrapper: fast path, kill-switch, and fallback when core absent
 wrapper="$ROOT/shell/plugins/panels/dropbox/status.sh"
+real_python3=$(command -v python3)
+real_readlink=$(command -v readlink)
+real_env=$(command -v env)
+
+# Failing python3 shim proves the Rust fast path does NOT invoke status.py.
+no_py_bin="$test_tmp/no-py-bin"
+mkdir -p "$no_py_bin"
+cat >"$no_py_bin/python3" <<'SH'
+#!/bin/sh
+echo "python3 must not be invoked on the Rust fast path" >&2
+exit 99
+SH
+chmod +x "$no_py_bin/python3"
+
+# Sentinel python3 shim proves the kill switch and missing-core fallback DO invoke status.py.
+py_sentinel_bin="$test_tmp/py-sentinel-bin"
+mkdir -p "$py_sentinel_bin"
+py_marker="$test_tmp/python-invoked"
+cat >"$py_sentinel_bin/python3" <<SH
+#!/bin/sh
+printf '%s\n' "\$*" >>"$py_marker"
+exec "$real_python3" "\$@"
+SH
+chmod +x "$py_sentinel_bin/python3"
+
 start_mock_socket 'ok\nstatus\tUp to date\ndone\n'
-HOME="$fake_home" OMARCHY_PATH="$ROOT" PATH="$fake_bin:$PATH" "$wrapper" 25 --status-only >"$test_tmp/wrap-rs.out"
-HOME="$fake_home" OMARCHY_PATH="$ROOT" OMARCHY_DROPBOX_STATUS_DISABLE_RUST=1 PATH="$fake_bin:$PATH" "$wrapper" 25 --status-only >"$test_tmp/wrap-py.out"
+HOME="$fake_home" OMARCHY_PATH="$ROOT" OMARCHY_DROPBOX_STATUS_DISABLE_RUST=0 \
+  PATH="$no_py_bin:$fake_bin:$PATH" "$wrapper" 25 --status-only >"$test_tmp/wrap-rs.out"
+pass "status.sh fast path runs Rust core without invoking python3"
+
+rm -f "$py_marker"
+HOME="$fake_home" OMARCHY_PATH="$ROOT" OMARCHY_DROPBOX_STATUS_DISABLE_RUST=1 \
+  PATH="$py_sentinel_bin:$fake_bin:$PATH" "$wrapper" 25 --status-only >"$test_tmp/wrap-py.out"
+[[ -f $py_marker ]] && grep -Fq "status.py" "$py_marker" ||
+  fail "OMARCHY_DROPBOX_STATUS_DISABLE_RUST=1 must invoke status.py"
 cmp -s "$test_tmp/wrap-rs.out" "$test_tmp/wrap-py.out" ||
   fail "status.sh fast path matches OMARCHY_DROPBOX_STATUS_DISABLE_RUST=1 fallback"
-pass "status.sh fast path and OMARCHY_DROPBOX_STATUS_DISABLE_RUST=1 fallback produce identical output"
+pass "status.sh OMARCHY_DROPBOX_STATUS_DISABLE_RUST=1 invokes status.py with identical output"
 
-# Verify discovery order and fallback when no Rust binary exists in OMARCHY_PATH or PATH
+# Verify fallback when no Rust binary exists in OMARCHY_PATH or PATH (isolated PATH excludes system /usr/bin)
 empty_root="$test_tmp/empty-root"
-mkdir -p "$empty_root/bin"
-HOME="$fake_home" OMARCHY_PATH="$empty_root" PATH="$fake_bin:/usr/bin:/bin" "$wrapper" 25 --status-only >"$test_tmp/wrap-fallback.out"
+isolated_bin="$test_tmp/isolated-bin"
+mkdir -p "$empty_root/bin" "$isolated_bin"
+ln -s "$py_sentinel_bin/python3" "$isolated_bin/python3"
+ln -s "$real_readlink" "$isolated_bin/readlink"
+ln -s "$real_env" "$isolated_bin/env"
+ln -s "$fake_bin/dropbox-cli" "$isolated_bin/dropbox-cli"
+rm -f "$py_marker"
+HOME="$fake_home" OMARCHY_PATH="$empty_root" PATH="$isolated_bin" "$wrapper" 25 --status-only >"$test_tmp/wrap-fallback.out"
+[[ -f $py_marker ]] && grep -Fq "status.py" "$py_marker" ||
+  fail "status.sh missing-core fallback must invoke status.py"
 cmp -s "$test_tmp/wrap-rs.out" "$test_tmp/wrap-fallback.out" ||
   fail "status.sh falls back cleanly to status.py when core binary is absent"
 pass "status.sh falls back cleanly to status.py when core binary is absent"

@@ -281,6 +281,7 @@ fn parse_socket_status(raw: &[u8]) -> SocketOutcome {
         _ => return SocketOutcome::Failed,
     }
 
+    let mut saw_status_key = false;
     let mut status_lines: Vec<&str> = Vec::new();
     let mut saw_done = false;
     for line in lines {
@@ -294,6 +295,7 @@ fn parse_socket_status(raw: &[u8]) -> SocketOutcome {
         let mut parts = line.split('\t');
         if let Some(key) = parts.next() {
             if key == "status" {
+                saw_status_key = true;
                 for val in parts {
                     status_lines.push(val);
                 }
@@ -305,8 +307,10 @@ fn parse_socket_status(raw: &[u8]) -> SocketOutcome {
         return SocketOutcome::Failed;
     }
 
-    if status_lines.is_empty() {
-        SocketOutcome::Ok("Up to date".to_string())
+    if !saw_status_key {
+        SocketOutcome::Ok("Couldn't get status: daemon isn't responding".to_string())
+    } else if status_lines.is_empty() {
+        SocketOutcome::Ok("Idle".to_string())
     } else {
         SocketOutcome::Ok(status_lines.join("\n").trim().to_string())
     }
@@ -1075,9 +1079,9 @@ mod tests {
         assert_eq!(report.status_text, "Up to date");
         assert_eq!(report.quota_bytes, 2_000_000_000_000);
 
-        // Also test empty status list -> "Up to date"
+        // Also test empty status list -> "Idle" (matching upstream dropbox.in)
         let (stop2, handle2) =
-            spawn_mock_socket(sock, b"ok\nstatus\ndone\n".to_vec(), Duration::ZERO);
+            spawn_mock_socket(sock.clone(), b"ok\nstatus\ndone\n".to_vec(), Duration::ZERO);
         let report2 = collect_status(
             &args,
             &home,
@@ -1088,7 +1092,25 @@ mod tests {
         stop2.store(true, Ordering::Relaxed);
         let _ = handle2.join();
         assert!(report2.running);
-        assert_eq!(report2.status_text, "Up to date");
+        assert_eq!(report2.status_text, "Idle");
+
+        // Missing status field -> daemon-not-responding diagnostic (must NOT report "Up to date")
+        let (stop3, handle3) =
+            spawn_mock_socket(sock, b"ok\ndone\n".to_vec(), Duration::ZERO);
+        let report3 = collect_status(
+            &args,
+            &home,
+            Some(bin.as_os_str()),
+            Path::new("/proc"),
+            Duration::from_secs(2),
+        );
+        stop3.store(true, Ordering::Relaxed);
+        let _ = handle3.join();
+        assert!(report3.running);
+        assert_eq!(
+            report3.status_text,
+            "Couldn't get status: daemon isn't responding"
+        );
     }
 
     #[test]
