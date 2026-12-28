@@ -141,7 +141,7 @@ ladybird)
   ;;
 helium)
   echo "Installing Helium..."
-  omarchy-pkg-aur-add helium-browser-bin || exit 1
+  install_browser_package helium-browser-bin
 
   omarchy-lifecycle-dispatch post-install helium
   announce_browser_installed "Helium"
