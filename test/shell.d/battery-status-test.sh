@@ -862,7 +862,8 @@ grep -Fx $'limit_end\t80' <<<"$shell_out" >/dev/null || fail "Framework EC repor
 grep -Fx $'limit_start\t75' <<<"$shell_out" >/dev/null || fail "Framework EC reports limit_start=75" "$shell_out"
 
 line_out=$(UPOWER_STATE=charging UPOWER_PCT=80% UPOWER_RATE="0.0 W" run_status)
-[[ $line_out == *"Holding at 75-80%"* ]] || fail "Framework EC default output shows Holding at 75-80%" "$line_out"
+holding_label=$(jq -er '."battery.holdingAt" | sub("%1"; "75-80%")' "$ROOT/default/i18n/en/cli.json")
+[[ $line_out == *"$holding_label"* ]] || fail "Framework EC status shows the 75-80% holding range" "$line_out"
 
 printf '85\n' >"$fw_limit_file"
 custom_out=$(UPOWER_STATE=charging UPOWER_PCT=85% UPOWER_RATE="0.0 W" run_status --shell)
