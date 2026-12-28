@@ -100,6 +100,7 @@ const backgroundQml = fs.readFileSync(path.join(root, 'shell/plugins/background/
 const backgroundMediaQml = fs.readFileSync(path.join(root, 'shell/Ui/BackgroundMedia.qml'), 'utf8')
 const readlinkBlock = serviceQml.match(/Process \{\s*id: readlinkProc[\s\S]*?\n  \}/)[0]
 const streamFinishedBody = readlinkBlock.match(/onStreamFinished: \{([\s\S]*?)\n      \}/)[1]
+const lockStillForFn = backgroundQml.match(/function lockStillFor\(screen\) \{[\s\S]*?\n  \}/)
 const panelForScreenFn = backgroundQml.match(/function panelForScreen\(screen\) \{[\s\S]*?\n  \}/)
 const stillCacheEntryFn = backgroundQml.match(/function stillCacheEntry\(screen, path, signature\) \{[\s\S]*?\n  \}/)
 const stillPendingFn = backgroundQml.match(/function stillPending\(screen, path, signature\) \{[\s\S]*?\n  \}/)
@@ -173,6 +174,7 @@ const bgCtx = {
   displayedBackground: '/wall/a.webp',
   currentBackground: '/wall/a.webp',
   suspended: false,
+  needsQt: true,
   reloadVersion: 1,
   nativeSizes: { '/wall/a.webp': { width: 5120, height: 2880, signature: 'sig-a-1' } },
   readlinkProc: { running: false },
@@ -188,7 +190,7 @@ const bgCtx = {
     }]
   }
 }
-require('vm').runInNewContext(`${panelForScreenFn[0]}\n${stillCacheEntryFn[0]}\n${stillPendingFn[0]}`, bgCtx)
+require('vm').runInNewContext(`${panelForScreenFn[0]}\n${lockStillForFn[0]}\n${stillCacheEntryFn[0]}\n${stillPendingFn[0]}`, bgCtx)
 
 const lockCtx = {
   videoBackground: false,
@@ -252,6 +254,25 @@ bgCtx.suspended = false
 const reqHdmi = lockCtx.lockWallpaperRequest(hdmi1, 1920, 1080)
 assertEqual(reqHdmi.shared, false, 'output without a desktop panel does not suppress preload')
 assertEqual(reqHdmi.width, 1920, 'unowned output falls back to logical width')
+
+// With the painter there are no panels: the lock shares the small copy kept for it.
+const panels = bgCtx.backgrounds.instances
+bgCtx.Image = { Ready: 1, Loading: 2, Error: 3 }
+bgCtx.lockStills = { instances: [{ modelData: dp1, status: 2, size: { width: 480, height: 270 } }] }
+bgCtx.backgrounds.instances = []
+bgCtx.needsQt = false
+assertEqual(lockCtx.desktopStillEntry(dp1), null, 'a lock copy that still decodes is not shared')
+assertEqual(lockCtx.desktopStillPending(dp1), true, 'the lock waits for its copy instead of decoding the wallpaper again')
+bgCtx.lockStills.instances[0].status = 1
+const reqPainter = lockCtx.lockWallpaperRequest(dp1, 1920, 1080)
+assertEqual(reqPainter.shared, true, 'the lock shares the copy that the desktop keeps for it')
+assertEqual(reqPainter.width, 480, 'the shared request matches the width of the copy')
+assertEqual(reqPainter.height, 270, 'the shared request matches the height of the copy')
+assertEqual(lockCtx.lockWallpaperRequest(hdmi1, 1920, 1080).shared, false, 'an output without a copy decodes its own')
+bgCtx.lockStills.instances[0].status = 3
+assertEqual(lockCtx.desktopStillPending(dp1), false, 'a copy that cannot be read does not hold up the lock')
+bgCtx.needsQt = true
+bgCtx.backgrounds.instances = panels
 
 // Video wallpaper never suppresses preload.
 lockCtx.videoBackground = true
@@ -322,7 +343,8 @@ assertEqual(probeCtx.reloadVersion, 1, 're-probing overwritten A after switch-aw
 // switch looks at that file again.
 const switchCtx = {
   nativeSizes: { '/wall/a.webp': {} }, sizeQueue: [], currentBackground: '/wall/a.webp', displayedBackground: '/wall/a.webp',
-  preparedBackground: '', backgroundVersion: 0, suspended: false, isVideo: () => false, probeNextSize() {}
+  preparedBackground: '', backgroundVersion: 0, suspended: false, isVideo: () => false, probeNextSize() {},
+  painterTakesReveal: () => false
 }
 for (const name of ['preparedBackgroundTimer', 'revealAnimation', 'revealGraceTimer']) switchCtx[name] = { stop() {} }
 switchCtx.root = switchCtx

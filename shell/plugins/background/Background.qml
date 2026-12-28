@@ -48,7 +48,8 @@ Item {
   property string pendingShellRaw: ""
   property real revealProgress: 1
   readonly property bool ready: {
-    if (isVideo(displayedBackground)) return true
+    if (suspended || isVideo(displayedBackground)) return true
+    if (!needsQt) return drawnKey === wantedKey
     if (backgrounds.instances.length === 0) return false
     for (var panel of backgrounds.instances) {
       if (!panel.backgroundReady) return false
@@ -59,6 +60,189 @@ Item {
   readonly property bool startupReady: ready || (unreadableBackgroundVersion === backgroundVersion
     && backgrounds.instances.length > 0
     && backgrounds.instances.every(panel => panel.backgroundReady || panel.backgroundFailed))
+
+  // --- The light painter ---
+  //
+  // A Qt window as large as the screen holds several buffers of that size, even
+  // for a picture that never changes, and a transition holds many more.
+  // The painter hands the picture to the compositor once and keeps nothing, and
+  // moves a transition with ordinary memory that it gives back. It is a thread
+  // of the shell, from the optional QML module LightWallpaper.
+  // The panels below exist only when it is missing or cannot do its job.
+
+  // What the desktop should show. The version changes when the file behind the
+  // same path may have.
+  readonly property string wantedKey: displayedBackground + "\n" + reloadVersion
+  // What the painter has put on every screen.
+  property string drawnKey: ""
+  // The painter could not read this one. Qt knows more kinds of pictures.
+  property string unreadablePath: ""
+  // The painter ended or does not answer, so Qt draws until it is back.
+  property bool painterFailed: false
+  property int painterTries: 0
+  property int painterRequest: 0
+  // What the last request will have drawn, or "" for a transition.
+  property string painterRequestKey: ""
+  // The painter moves this transition, not the panels. Stays until all is done.
+  property bool painterReveals: false
+
+  // The painter draws only the picture, not a theme's [bar] frame around it.
+  readonly property bool framed: Style.bar.frame > 0
+  readonly property bool needsQt: painterFailed || framed || unreadablePath !== ""
+    && (unreadablePath === displayedBackground || unreadablePath === incomingBackground)
+  // OWE's video would be hidden behind the painter's picture.
+  readonly property bool painterWanted: !suspended && !framed && displayedBackground !== "" && !isVideo(displayedBackground)
+    && unreadablePath !== displayedBackground && painterTries < 4
+  readonly property bool panelsNeeded: !suspended && (needsQt || incomingBackground !== "" && !painterReveals)
+
+  onWantedKeyChanged: paint()
+  onReloadVersionChanged: unreadablePath = ""
+  // Without the frame again, the panels stay until the painter has drawn.
+  onFramedChanged: if (framed) painterFailed = true
+  onPainterWantedChanged: Qt.callLater(updatePainter)
+  onPreparedBackgroundChanged: {
+    if (painterRunning) painter.write(preparedBackground ? "prepare " + preparedBackground + "\n" : "forget\n")
+  }
+
+  function updatePainter() {
+    if (painterRunning === painterWanted) return
+    if (!painterWanted) drawnKey = ""
+    if (painter) painter.running = painterWanted
+    if (painterWanted && !painterRunning) painterGone()
+  }
+
+  function paint() {
+    if (!painterRunning || !painterWanted || drawnKey === wantedKey) return
+    // A transition that still moves ends with this.
+    if (painterReveals && !finishingTransition) return
+    painterRequest += 1
+    painterRequestKey = wantedKey
+    painter.write("show " + painterRequest + " " + displayedBackground + "\n")
+    painterTimeout.restart()
+  }
+
+  // Whether the painter takes over the transition that was just set up.
+  function painterTakesReveal() {
+    if (!painterRunning || !painterWanted || needsQt || drawnKey === "") return false
+    painterRequest += 1
+    painterRequestKey = ""
+    painter.write("reveal " + painterRequest + " " + revealAnimation.duration + " " + incomingBackground + "\n")
+    painterTimeout.restart()
+    return true
+  }
+
+  function painterSaid(line) {
+    var words = String(line).split(" ")
+    if (words[0] === "click") {
+      if (words[1] === "right") openThemeSwitcher()
+      else openSelector()
+      return
+    }
+    // An answer to an earlier request says nothing about this one.
+    if (Number(words[1]) !== painterRequest) return
+    if (words[0] === "started") {
+      if (!painterReveals || finishingTransition) return
+      revealStartedVersion = backgroundVersion
+      applyPendingTheme()
+    } else if (words[0] === "ready") {
+      painterTimeout.stop()
+      // With animations off there is no start to wait for.
+      applyPendingTheme()
+      painterDrawn.restart()
+    } else if (words[0] === "failed") {
+      painterTimeout.stop()
+      var path = painterReveals && !finishingTransition ? incomingBackground : displayedBackground
+      console.warn("light-wallpaper: " + words.slice(2).join(" ") + ": " + path)
+      unreadablePath = path
+      panelsTakeReveal()
+    }
+  }
+
+  // The panels start over with a transition that the painter did not finish.
+  function panelsTakeReveal() {
+    if (!painterReveals) return
+    painterReveals = false
+    revealStartedVersion = -1
+  }
+
+  function painterGone() {
+    drawnKey = ""
+    painterTimeout.stop()
+    painterDrawn.stop()
+    if (!painterWanted) {
+      // A video took over. Nobody sees the rest of the transition.
+      if (painterReveals) finishReveal()
+      return
+    }
+    painterFailed = true
+    panelsTakeReveal()
+    painterTries += 1
+    if (painterTries < 4) painterRestart.restart()
+    else console.warn("light-wallpaper ended " + painterTries + " times; the shell draws the wallpaper itself")
+  }
+
+  // Without the module, or with one that does not fit this version of Qt, the
+  // panels draw everything.
+  property var painter: null
+  readonly property bool painterRunning: painter !== null && painter.running
+  onPainterRunningChanged: painterRunning ? paint() : painterGone()
+
+  function loadPainter() {
+    var component = Qt.createComponent("LightPainter.qml")
+    if (component.status === Component.Ready) painter = component.createObject(root)
+    if (!painter) {
+      var error = component.errorString().trim()
+      if (error.indexOf("is not installed") === -1) console.warn("light-wallpaper: " + error)
+      painterTries = 4
+      painterFailed = true
+    }
+  }
+
+  Connections {
+    target: root.painter
+    function onSaid(line) { root.painterSaid(line) }
+  }
+
+  // The compositor has the picture; a few frames later it is on the screen.
+  Timer {
+    id: painterDrawn
+    interval: 50
+    onTriggered: {
+      if (root.painterReveals && !root.finishingTransition) {
+        // A theme switch reveals a snapshot and ends on the picture itself,
+        // which is then drawn over it.
+        root.drawnKey = root.incomingBackground + "\n" + root.reloadVersion
+        root.finishReveal()
+        return
+      }
+      root.drawnKey = root.painterRequestKey
+      root.painterFailed = false
+    }
+  }
+
+  Timer {
+    id: painterTimeout
+    interval: 5000
+    onTriggered: {
+      console.warn("light-wallpaper does not answer")
+      root.painterFailed = true
+      root.panelsTakeReveal()
+    }
+  }
+
+  Timer {
+    id: painterRestart
+    interval: 2000
+    onTriggered: root.updatePainter()
+  }
+
+  // Ends that lie far apart are no reason to give up.
+  Timer {
+    interval: 600000
+    repeat: true
+    running: root.painterTries > 0 && root.painterTries < 4
+    onTriggered: root.painterTries = 0
+  }
 
   function isVideo(path) {
     return Util.isVideoPath(path)
@@ -76,6 +260,43 @@ Item {
     return null
   }
 
+  // The lock screen blurs the wallpaper until no detail is left, so it needs only
+  // a small copy. This one stays decoded, and the lock finds it in Qt's cache.
+  Variants {
+    id: lockStills
+    model: Quickshell.screens
+
+    Image {
+      required property var modelData
+      readonly property string path: root.painterWanted && !root.needsQt ? root.displayedBackground : ""
+      readonly property size size: root.lockStillSize(path, modelData)
+
+      visible: false
+      // The lock asks for the same address, which is what the cache goes by.
+      source: size.width > 0 ? root.imageUrl(path) + (root.reloadVersion ? "?v=" + root.reloadVersion : "") : ""
+      sourceSize: size
+      fillMode: Image.PreserveAspectCrop
+      asynchronous: true
+      cache: true
+    }
+  }
+
+  function lockStillSize(path, screen) {
+    var full = nativeSizes[path]
+    if (!path || !screen || full === undefined) return Qt.size(0, 0)
+    var width = Math.ceil(screen.width / 4)
+    var height = Math.ceil(screen.height / 4)
+    if (full.width > 0 && (full.width < width || full.height < height)) return Qt.size(full.width, full.height)
+    return Qt.size(width, height)
+  }
+
+  function lockStillFor(screen) {
+    for (var still of lockStills.instances) {
+      if (still.modelData === screen || still.modelData.name === screen.name) return still
+    }
+    return null
+  }
+
   // Returns the desktop background's QQuickPixmapCache descriptor for a still
   // wallpaper on screen once that panel's decoded image is ready, or null when
   // another renderer (video), an in-flight transition or decode, an unsized or
@@ -86,6 +307,11 @@ Item {
     if (displayedBackground !== path) return null
     var meta = nativeSizes[path]
     if (!meta || !meta.signature || meta.signature !== signature) return null
+    if (!needsQt) {
+      var still = lockStillFor(screen)
+      if (!still || still.status !== Image.Ready) return null
+      return { version: reloadVersion, width: still.size.width, height: still.size.height, ready: true }
+    }
     var panel = panelForScreen(screen)
     if (!panel || !panel.backgroundReady) return null
     var size = panel.decodeSize(path)
@@ -105,6 +331,12 @@ Item {
   function stillPending(screen, path, signature) {
     if (!screen || !path || suspended || isVideo(path)) return false
     if (displayedBackground !== "" && displayedBackground !== path) return false
+    if (!needsQt) {
+      if (displayedBackground === "") return readlinkProc.running
+      var still = lockStillFor(screen)
+      if (!still || still.status === Image.Ready || still.status === Image.Error) return false
+      return still.status === Image.Loading || sizeProbe.running || sizeQueue.indexOf(path) !== -1
+    }
     var panel = panelForScreen(screen)
     if (!panel) return false
     if (displayedBackground === "") return readlinkProc.running
@@ -193,14 +425,18 @@ Item {
       oldBackground = ""
       incomingBackground = ""
       preparedBackground = ""
+      painterReveals = false
       displayedBackground = finalPath
       revealProgress = 1
       return
     }
 
     oldBackground = fromPath || displayedBackground
+    // Before the incoming one, which would bring up the panels.
+    painterReveals = true
     incomingBackground = path
     revealProgress = 0
+    painterReveals = painterTakesReveal()
   }
 
   function setPendingTheme(colorsB64, shellB64) {
@@ -270,6 +506,7 @@ Item {
     oldBackground = ""
     preparedBackground = ""
     finishingTransition = false
+    painterReveals = false
     pruneNativeSizes()
   }
 
@@ -445,33 +682,38 @@ Item {
     to: 1
     duration: Style.duration(840)
     easing.type: Easing.OutCubic
-    onFinished: {
-      if (root.incomingBackground) {
-        // After a video was chosen during the reveal, the incoming still
-        // stays until OWE takes the background.
-        root.displayedBackground = root.currentBackground && !root.isVideo(root.currentBackground)
-          ? root.currentBackground : root.incomingBackground
-        root.finishingTransition = true
-      }
-      root.revealProgress = 1
-      // A base already holding the new background stays ready, so no
-      // change of ready would end the transition.
-      Qt.callLater(root.maybeFinishTransition)
-    }
+    onFinished: root.finishReveal()
   }
 
-  Component.onCompleted: refreshBackground()
+  function finishReveal() {
+    if (incomingBackground) {
+      // After a video was chosen during the reveal, the incoming still
+      // stays until OWE takes the background.
+      var shown = currentBackground && !isVideo(currentBackground) ? currentBackground : incomingBackground
+      finishingTransition = true
+      displayedBackground = shown
+    }
+    revealProgress = 1
+    // A base already holding the new background stays ready, so no
+    // change of ready would end the transition.
+    Qt.callLater(maybeFinishTransition)
+  }
+
+  Component.onCompleted: {
+    loadPainter()
+    refreshBackground()
+  }
 
   Variants {
     id: backgrounds
-    model: Quickshell.screens
+    // Gone rather than hidden: a hidden Qt window keeps its buffers.
+    model: root.panelsNeeded ? Quickshell.screens : []
 
     PanelWindow {
       id: panel
       required property var modelData
 
       screen: modelData
-      visible: !root.suspended
       anchors { top: true; bottom: true; left: true; right: true }
 
       color: "transparent"
@@ -538,7 +780,8 @@ Item {
       BackgroundMedia {
         id: base
         anchors.fill: parent
-        path: root.displayedBackground
+        // The painter shows this one, below this panel.
+        path: root.needsQt ? root.displayedBackground : ""
         version: root.reloadVersion
         cached: true
         constrainDecode: true
