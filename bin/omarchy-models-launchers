@@ -92,6 +92,9 @@ for model in "${models[@]}"; do
   # The recipe goes on a command line and the vendor into a file name.
   [[ $recipe =~ ^[a-z0-9][a-z0-9._-]*$ ]] || continue
   [[ $vendor =~ ^[a-z0-9-]+$ ]] || vendor="local"
+  # LocalAI asks for permission before its logo is an app's icon, and allows no
+  # change to it, such as a tile: github.com/mudler/LocalAI BRAND-USAGE.md.
+  [[ $vendor != "localai" ]] || vendor="local"
   [[ -n $name ]] || name=$recipe
 
   entry="$PREFIX$recipe.desktop"

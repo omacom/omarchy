@@ -476,7 +476,7 @@ The marks of the runtimes whose models can be added from this machine are the pr
 | `llama-cpp.svg`, `llama-cpp-light.svg` | [ggml-org/llama-brand](https://github.com/ggml-org/llama-brand), CC BY-NC 4.0 with its [permission for software distributions](https://github.com/ggml-org/llama-brand/blob/master/BRAND-USAGE.md) |
 | `ollama.svg`, `ollama-light.svg` | [Ollama](https://github.com/ollama/ollama), through Dashboard Icons |
 | `lm-studio.svg` | [LM Studio](https://lmstudio.ai/brand) |
-| `localai.svg` | [LocalAI](https://localai.io/img/brand/mark-color.svg), kept exactly as published, as its [terms](https://github.com/mudler/LocalAI/blob/HEAD/BRAND-USAGE.md) ask |
+| `localai.svg` | [LocalAI](https://localai.io/img/brand/mark-color.svg), kept exactly as published, as its [terms](https://github.com/mudler/LocalAI/blob/HEAD/BRAND-USAGE.md) ask. They want permission for an app icon, so a LocalAI model's launcher gets the generic one |
 | `jan.svg` | [janhq/jan](https://github.com/janhq/jan), through Dashboard Icons |
 | `koboldcpp.svg` | [KoboldCpp](https://koboldcpp.net), through Dashboard Icons |
 | `tensorfold.svg` | [ashhart/TensorFold](https://github.com/ashhart/TensorFold/blob/HEAD/assets/tensorfold-logo.png) |
