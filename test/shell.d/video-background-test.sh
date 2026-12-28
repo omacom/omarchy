@@ -148,10 +148,15 @@ pass "direct picker handles legacy thumbnails, backslash paths, and empty caches
 _picker_core="$ROOT/cmd/omarchy-image-picker/build/omarchy-image-picker-core"
 if [[ ! -x $_picker_core && ! -x $ROOT/bin/omarchy-image-picker-core && ! -x $ROOT/cmd/omarchy-image-picker/target/release/omarchy-image-picker-core ]]; then
   if command -v cargo >/dev/null 2>&1; then
-    (cd "$ROOT/cmd/omarchy-image-picker" && cargo build --release --locked >/dev/null 2>&1) && {
-      mkdir -p "$ROOT/cmd/omarchy-image-picker/build"
-      cp -f "$ROOT/cmd/omarchy-image-picker/target/release/omarchy-image-picker-core" "$_picker_core"
-    }
+    _picker_dir="$ROOT/cmd/omarchy-image-picker"
+    _cargo_build_out=$(cd "$_picker_dir" && cargo build --release --locked --target-dir "$_picker_dir/target" 2>&1) ||
+      fail "omarchy-image-picker-core builds with cargo" "$_cargo_build_out"
+    [[ -x $_picker_dir/target/release/omarchy-image-picker-core ]] ||
+      fail "omarchy-image-picker-core binary is missing after cargo build" "$_cargo_build_out"
+    mkdir -p "$_picker_dir/build"
+    cp -f "$_picker_dir/target/release/omarchy-image-picker-core" "$_picker_core"
+    [[ -x $_picker_core ]] ||
+      fail "omarchy-image-picker-core binary is not executable after copy"
   fi
 fi
 
