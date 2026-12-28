@@ -20,6 +20,7 @@ p.write_text(p.read_text().replace('/usr/share/omarchy', sys.argv[2]).replace('/
 PY
 
 for command in omarchy-dev-link omarchy-dev-unlink omarchy-done omarchy-state gum git; do
+  rm -f "$SUDO_TEST_ROOT/bin/$command"
   cat >"$SUDO_TEST_ROOT/bin/$command" <<'STUB'
 #!/bin/bash
 set -euo pipefail
