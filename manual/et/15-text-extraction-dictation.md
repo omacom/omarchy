@@ -1,44 +1,45 @@
 # Teksti väljavõtmine ja dikteerimine
 
-Kaks viisi teksti saamiseks ilma seda tippimata: võta see välja ükskõik millelt ekraanil või räägi see sisse.
+Kaks võimalust saada teksti ilma seda tippimata: võta see ükskõik mille pealt ekraanil või ütle see valjusti.
 
 ### Teksti väljavõtmine
 
-Vajuta `Super + Ctrl + Print Screen`, et valida ekraanil piirkond teksti väljavõtmiseks. Tesseract, avatud lähtekoodiga OCR (tekstituvastuse) mootor, teisendab selle valiku seejärel kiiresti tekstiks ja asetab selle lõikelauale. Seejärel vajutad lihtsalt `Super + V`, et see kleepida. See on saadaval ka Omarchy menüüs _Trigger > Capture_ all koos ülejäänud [hõivevahenditega](14-screenshots-recording.md).
+Vajuta `Super + Ctrl + Print Screen`, et valida ekraanil piirkond teksti väljavõtmiseks. Tesseract, avatud lähtekoodiga OCR (tekstituvastuse) mootor, muudab selle valiku seejärel kiiresti tekstiks ja paneb selle lõikelauale. Seejärel vajuta lihtsalt `Super + V`, et kleepida. See on ka Omarchy menüüs _Trigger > Capture_ all koos ülejäänud [pildistamise tööriistadega](14-screenshots-recording.md).
 
-Sellest on palju abi aadresside haaramisel piltide jalustest või veebisaitide pealkirjadesse manustatud telefoninumbrite väljavõtmisel.
+See on väga abiks aadresside haaramisel piltide jalustest või veebilehtede pealkirjadesse põimitud telefoninumbrite puhul.
 
-![Teatis, mis kinnitab, et valikust pärit tekst kopeeriti lõikelauale](images/text-extraction.webp)
+![Teade, mis kinnitab, et valikust pärit tekst kopeeriti lõikelauale](images/text-extraction.webp)
 
 ### Dikteerimine
 
-Hoia `Right Alt` all ja räägi ning dikteeritud tekst ilmub selle vabastamisel fokuseeritud sisestusalasse. Või vajuta dikteerimise alustamiseks `Alt + Space` ja uuesti selle peatamiseks.
+Hoia all `Right Alt` ja räägi ning dikteeritud tekst ilmub fokuseeritud sisestusalale, kui lahti lased. Või vajuta `Alt + Space` dikteerimise alustamiseks ja uuesti lõpetamiseks.
 
-Toetatud on kolm dikteerimise taustsüsteemi (programmid, mis teevad transkribeerimise) ja samad kiirklahvid töötavad igaühega. Vali üks Omarchy menüüs _Setup > Defaults > Dictation_ kaudu. Taustsüsteemi valimine installib selle vajadusel ja määrab selle dikteerimise vaikesüsteemiks.
+Toetatud on neli dikteerimise taustaprogrammi (programmid, mis transkribeerimise teevad) ja samad kiirklahvid töötavad igaühega. Vali üks Omarchy menüüs _Setup > Defaults > Dictation_ kaudu. Taustaprogrammi valimine installib selle vajadusel ja teeb sellest dikteerimise vaikeseade.
 
-| Taustsüsteem | Kuidas see töötab | Seaded |
+| Taustaprogramm | Kuidas see töötab | Seaded |
 | --- | --- | --- |
-| [Superwhisper](https://superwhisper.com/) | Uute installide vaikevalik; kasutab pilvetöötlust ilma võrguühenduseta mudelite allalaadimiseta | Selle enda seadete aken, kus valid pilve- või kohaliku töötluse. Seda hoiab ajakohasena `omarchy update` |
-| [Voxtype](https://voxtype.io/) | Töötab sinu masinas. Laadib ingliskeelse baasmudeli, mis võtab 150MB | Muuda mudelit käsuga `voxtype setup model` ja muid seadeid failis `~/.config/voxtype/config.toml` |
-| [Hex](https://anoma.ly/hex/) | Töötab sinu masinas. Laadib seadistamise ajal alla oma kõnemudeli ja töötab kasutajateenusena `hex.service` | Ava selle aken ülemisel ribal oleva salveikooni kaudu või käivitades `hex`, et muuta mudelit ja muid seadeid |
+| [Superwhisper](https://superwhisper.com/) | Vaikimisi uutel installidel, kasutab pilvetöötlust ilma võrguühenduseta mudelite allalaadimiseta | Selle oma seadete aken, kus valid pilve- või kohaliku töötluse. Seda hoiab ajakohasena `omarchy update` |
+| [Omarchy](https://github.com/omacom/omarchy-dictation) | Töötab täielikult sinu masinal, ilma konto või taustateenuseta. 420MB allalaadimine. Eemaldab ka „um“-id ja valed algused, ainult inglise keeles | Pole midagi seadistada. Mikrofoni ikoon ilmub ülemisele ribale, kui see kuulab |
+| [Voxtype](https://voxtype.io/) | Töötab sinu masinal. Laadib baas-inglise mudeli, mis võtab 150MB | Muuda mudelit käsuga `voxtype setup model` ja muid seadeid failis `~/.config/voxtype/config.toml` |
+| [Hex](https://anoma.ly/hex/) | Töötab sinu masinal. Laadib oma kõnemudeli seadistamise ajal alla ja töötab `hex.service` kasutajateenusena | Ava selle aken ülemise riba salveikoonilt või käivitades `hex`, et muuta mudelit ja muid seadeid |
 
-Käivita `omarchy default dictation`, et näha, milline neist on valitud.
+Käivita `omarchy default dictation`, et näha, milline on valitud.
 
-Mõned asjad, mida klahvide kohta teada:
+Paar asja, mida klahvide kohta teada:
 
-- `Right Alt` käivitab dikteerimise ka koos teise modifikaatoriga kasutamisel, seega kasuta Alt-klahvi vajavate kiirklahvide puhul `Left Alt`.
-- Klaviatuuripaigutustel, kus `Right Alt` on AltGr, sealhulgas siis, kui selline paigutus on üks neist, millele sa ümber lülitud, hoia seda dikteerimiseks hetke üksinda all. AltGr koos teise klahviga vajutatuna sisestab ikka oma märgi.
-- Superwhisperi valimine keelab selle enda allhoidmise kiirklahvi ja seab selle enda lülitusklahviks `Ctrl + Alt + Space`, hoides selle Omarchy salvestusklahvidest eraldi. Superwhisper nõuab vähemalt ühte enda salvestuskiirklahvi ja selle tühistamise kiirklahv jääb saadaval. Superwhisperi seadistamine kaustas `~/.config/hypr/` ei ole vajalik.
-- Kui seadistasid dikteerimise enne, kui `Alt + Space` sai vaikevalikuks, võib sul ikka olla `F9` vajuta-ja-räägi jaoks või `Super + Ctrl + X` dikteerimise lülitamiseks. Agentide paneel kasutab samuti kombinatsiooni `Super + Ctrl + X`. Nende klahvide vabastamiseks rakenduste ja paneeli jaoks eemalda kõik päranddikteerimise seosed menüü _Setup > Keyboard > Keybindings_ alt.
+- `Right Alt` käivitab dikteerimise ka siis, kui seda kasutatakse koos teise modifikaatoriga, nii et kasuta Alt-i vajavate kiirklahvide jaoks `Left Alt`.
+- Klaviatuuripaigutustel, kus `Right Alt` on AltGr, sealhulgas kui selline paigutus on üks, millele sa ümber lülitud, hoia seda dikteerimiseks korraks üksi all. AltGr koos teise klahviga vajutatuna sisestab ikka oma märgi.
+- Superwhisperi valimine keelab selle oma allhoidmise kiirklahvi ja seab selle oma lülitusklahviks `Ctrl + Alt + Space`, hoides selle Omarchy salvestusklahvidest eraldi. Superwhisper nõuab vähemalt üht oma salvestuse kiirklahvi ja selle tühistamise kiirklahv jääb kättesaadavaks. Kataloogis `~/.config/hypr/` pole Superwhisperi seadistust vaja.
+- Kui seadistasid dikteerimise enne, kui `Alt + Space` sai vaikeseadeks, võib sul ikka olla `F9` all hoides rääkimiseks või `Super + Ctrl + X` dikteerimise sisse- ja väljalülitamiseks. Agentide paneel kasutab ka `Super + Ctrl + X`. Nende klahvide vabastamiseks rakenduste ja paneeli jaoks eemalda kõik pärand-dikteerimise seosed menüüs _Setup > Keyboard > Keybindings_.
 
-Oma kiirklahvide ja skriptide jaoks kasuta käske `omarchy dictation start`, `omarchy dictation stop` ja `omarchy dictation toggle`. Valitud taustsüsteem tegeleb salvestamise ja transkribeerimisega.
+Oma kiirklahvide ja skriptide jaoks kasuta käske `omarchy dictation start`, `omarchy dictation stop` ja `omarchy dictation toggle`. Valitud taustaprogramm tegeleb salvestamise ja transkribeerimisega.
 
-### Teise taustsüsteemi lisamine
+### Teise taustaprogrammi lisamine
 
-Täiendavad taustsüsteemid saavad integreeruda Omarchyt muutmata:
+Täiendavad taustaprogrammid saavad integreeruda ilma Omarchyt muutmata:
 
-- Paku `PATH`-is käivitatavat faili nimega `omarchy-dictation-<backend>`, mis aktsepteerib käske `start`, `stop` ja `toggle`, naaseb kohe ja annab tõrke korral nullist erineva oleku. `stop` peab õnnestuma, kui pakkuja on jõude või kättesaamatu.
-- Paku seadistamiseks `omarchy-install-dictation-<backend>`; `omarchy default dictation <backend>` käivitab selle. See seadistab pakkuja ja kutsub pärast edukat seadistamist välja käsu `omarchy-dictation-use <backend>`, mis peatab eelmise taustsüsteemi ja salvestab valiku.
-- Taustsüsteemide nimed kasutavad väiketähti, numbreid ja sidekriipse.
-- Lisa Omarchy menüü laienduse kaudu vaikevalikute menüüsse kirje, mis kutsub välja selle valija.
-- Valikuline töölauaintegratsioon võib asuda failis `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua`.
+- Paku `PATH`-is käivitatavat faili nimega `omarchy-dictation-<backend>`, mis aktsepteerib käske `start`, `stop` ja `toggle` ning tagastab kohe, rikke korral nullist erineva olekuga. `stop` peab õnnestuma, kui pakkuja on jõude või kättesaamatu.
+- Paku seadistamiseks `omarchy-install-dictation-<backend>`; `omarchy default dictation <backend>` käivitab selle. See seadistab pakkuja ja kutsub pärast edukat seadistamist `omarchy-dictation-use <backend>`, mis peatab eelmise taustaprogrammi ja salvestab valiku.
+- Taustaprogrammide nimed kasutavad väiketähti, numbreid ja sidekriipse.
+- Lisa Omarchy menüülaienduse kaudu Defaults menüü kirje, et seda valijat kutsuda.
+- Valikuline töölaua integratsioon võib asuda failis `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua`.
