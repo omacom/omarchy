@@ -159,6 +159,43 @@ func TestInhibits(t *testing.T) {
 	}
 }
 
+func TestAnswersBeforeItPublishes(t *testing.T) {
+	h, _, p := newHelper()
+	cookie := h.take(t, p, ":1.1", "Inhibit", "a", "").body[0]
+	h.out = writer(func(line []byte) {
+		if p.sent.Len() == 0 {
+			t.Error("the caller waits for the shell to read")
+		}
+	})
+	h.take(t, p, ":1.1", "UnInhibit", cookie)
+}
+
+type writer func([]byte)
+
+func (w writer) Write(line []byte) (int, error) { w(line); return len(line), nil }
+
+func TestStandardCalls(t *testing.T) {
+	h, _, p := newHelper()
+	ask := func(path, iface, member string, body ...any) []byte {
+		call := message{kind: typeCall, serial: 3, body: body}
+		call.texts[fieldPath], call.texts[fieldInterface] = path, "org.freedesktop.DBus."+iface
+		call.texts[fieldMember], call.texts[fieldSender] = member, ":1.1"
+		p.sent.Reset()
+		if err := h.answer(received(t, call.encode())[0]); err != nil {
+			t.Fatal(err)
+		}
+		return p.sent.Bytes()
+	}
+	for path := range parents {
+		if got := ask(path, "Introspectable", "Introspect"); !bytes.Contains(got, []byte("<node name=")) {
+			t.Errorf("%s has no children: %q", path, got)
+		}
+	}
+	if got := ask("/ScreenSaver", "Properties", "GetAll", name); !bytes.Contains(got, []byte("a{sv}")) || !bytes.HasSuffix(got, make([]byte, 8)) {
+		t.Errorf("GetAll: %q", got)
+	}
+}
+
 func TestCookieAfterTheLastOne(t *testing.T) {
 	h, _, p := newHelper()
 	h.nextCookie = 1<<32 - 1

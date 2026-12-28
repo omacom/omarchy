@@ -17,6 +17,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/idle-core.sh"
 
 # Long enough to catch any poll at 30s or faster, the slowest interval a
 # widget has been seen polling at; override to look for slower ones.

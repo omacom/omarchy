@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strings"
 	"syscall"
 )
 
@@ -50,6 +51,13 @@ const (
 </node>
 `
 )
+
+// What tools find on their way down to the two paths.
+var parents = map[string]string{
+	"/":                `<node><node name="org"/><node name="ScreenSaver"/></node>`,
+	"/org":             `<node><node name="freedesktop"/></node>`,
+	"/org/freedesktop": `<node><node name="ScreenSaver"/></node>`,
+}
 
 type inhibitor struct {
 	App    string `json:"app"`
@@ -98,7 +106,8 @@ func shorten(text string) string {
 	count := 0
 	for at := range text {
 		if count++; count > maxText {
-			return text[:at]
+			// A copy, so that the rest of a long text does not stay in memory.
+			return strings.Clone(text[:at])
 		}
 	}
 	return text
@@ -129,6 +138,8 @@ func (h *helper) answer(m message) error {
 		switch {
 		case iface == "org.freedesktop.DBus.Introspectable" && member == "Introspect":
 			return h.bus.reply(m, introspection)
+		case iface == "org.freedesktop.DBus.Properties" && member == "GetAll":
+			return h.bus.reply(m, noProperties{})
 		case iface != name && iface != "":
 		case member == "Inhibit":
 			if m.texts[fieldSignature] == "ss" && len(m.body) == 2 {
@@ -137,12 +148,15 @@ func (h *helper) answer(m message) error {
 			return h.bus.replyError(m, "org.freedesktop.DBus.Error.InvalidArgs", "Inhibit takes two strings")
 		case member == "UnInhibit":
 			if m.texts[fieldSignature] == "u" && len(m.body) == 1 {
+				err := h.bus.reply(m)
 				// Only the caller that took an inhibit can release it.
 				h.release(func(i inhibitor) bool { return i.cookie == m.body[0].(uint32) && i.owner == sender })
-				return h.bus.reply(m)
+				return err
 			}
 			return h.bus.replyError(m, "org.freedesktop.DBus.Error.InvalidArgs", "UnInhibit takes a cookie")
 		}
+	} else if children := parents[path]; children != "" && member == "Introspect" {
+		return h.bus.reply(m, children)
 	}
 	return h.bus.replyError(m, "org.freedesktop.DBus.Error.UnknownMethod", "no such method")
 }

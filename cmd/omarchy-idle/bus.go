@@ -167,6 +167,9 @@ func pad(data []byte, to int) []byte {
 	return data
 }
 
+// noProperties is a dictionary of properties without any in it.
+type noProperties struct{}
+
 func appendValue(data []byte, value any) []byte {
 	data = pad(data, 4)
 	switch value := value.(type) {
@@ -175,8 +178,10 @@ func appendValue(data []byte, value any) []byte {
 	case string:
 		data = binary.LittleEndian.AppendUint32(data, uint32(len(value)))
 		return append(append(data, value...), 0)
+	case noProperties:
+		return pad(binary.LittleEndian.AppendUint32(data, 0), 8)
 	}
-	panic("only strings and numbers")
+	panic("only strings, numbers and noProperties")
 }
 
 func (m message) encode() []byte {
@@ -184,9 +189,12 @@ func (m message) encode() []byte {
 	signature := ""
 	for _, value := range m.body {
 		body = appendValue(body, value)
-		if _, isText := value.(string); isText {
+		switch value.(type) {
+		case string:
 			signature += "s"
-		} else {
+		case noProperties:
+			signature += "a{sv}"
+		default:
 			signature += "u"
 		}
 	}
