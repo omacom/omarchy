@@ -123,8 +123,8 @@ opacity = 0.98
 | `[hyprland.shadow]` | `enabled`, `range`, `render_power`, `scale`, `color`, `color_inactive`, `offset` (two numbers) |
 | `[hyprland.groupbar]` | `enabled`, `render_titles`, `scrolling`, `font_size`, `height`, `indicator_height`, `indicator_gap`, `gaps_in`, `gaps_out`, `gradients`, `gradient_rounding`, `gradient_round_only_edges`, `text_color`, `text_color_inactive`, `active_color`, `inactive_color` |
 | `[hyprland.animations]` | One entry per Hyprland animation: `false`, or a table with `speed`, `curve` (four numbers, or a curve Omarchy has) and optionally `style`. An angle's `loop` style isn't taken, since it draws every frame even when nothing moves |
-| `[titlebar]` | Floating windows' titlebars: `height`, `color` and `color_inactive`, `image` and `image_inactive`, `icon` and `title` (whether to show the app's icon and name), `font`, `font_size`, `font_weight`, `align`, `text_color`, `text_color_inactive`, `text_plate` (a color behind the title) and `text_plate_padding`, `padding`, `button_padding`, and [`buttons`](#titlebars-and-frames) |
-| `[frame]` | A [frame](#titlebars-and-frames) around every window: `image`, `image_inactive`, `size`, `slice` and `repeat` |
+| `[windows.titlebar]` | Floating windows' titlebars: `height`, `color` and `color_inactive`, `image` and `image_inactive`, `icon` and `title` (whether to show the app's icon and name), `font`, `font_size`, `font_weight`, `align`, `text_color`, `text_color_inactive`, `text_plate` (a color behind the title) and `text_plate_padding`, `padding`, `button_padding`, and [`buttons`](#titlebars-and-frames) |
+| `[windows.frame]` | A [frame](#titlebars-and-frames) around every window: `image`, `image_inactive`, `size`, `slice` and `repeat` |
 | `[terminal]` | `opacity` (0 to 1) and `blur`, for all four terminals |
 | `[shell.<section>]` | What [`shell.toml`](#surface-tokens) sets, over the generated values, with `_` for `-` |
 | `[keyboard]`, `[browser]` | `color`, for the keyboard's lights and the browser's toolbar |
@@ -150,7 +150,7 @@ The layout, cursors and branding are things a user picks too. A theme's show whi
 `omarchy-hyprland-titlebars` draws both, and its README says how each picture is stretched or repeated. A picture is an SVG or a PNG in the theme, up to 1 MB, and a PNG up to 1024 pixels a side.
 
 ```toml
-[titlebar]
+[windows.titlebar]
 height = 20
 image = "titlebar/bar.svg"
 buttons = [
@@ -158,7 +158,7 @@ buttons = [
   { action = "maximize", size = 16, image = "titlebar/zoom.svg", image_hover = "titlebar/zoom-hover.svg" },
 ]
 
-[frame]
+[windows.frame]
 image = "frame.svg"
 size = 15
 slice = 20

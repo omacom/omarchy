@@ -270,7 +270,7 @@ def hyprland(section):
     return borders, lines
 
 
-# --- [titlebar] and [frame] ---
+# --- [windows.titlebar] and [windows.frame] ---
 
 # Hyprland itself draws these, so a picture has to be small, and to draw in
 # good time here first.
@@ -324,7 +324,7 @@ def titlebar(section, directory):
     }
     section = dict(section)
     buttons = section.pop("buttons", None)
-    config = {names[key][0]: value for key, value in checked(section, {key: spec[1] for key, spec in names.items()}, "titlebar").items()}
+    config = {names[key][0]: value for key, value in checked(section, {key: spec[1] for key, spec in names.items()}, "windows.titlebar").items()}
     if text_colors := {name: config.pop(name) for name in ("text", "text_inactive") if name in config}:
         config["col"] = text_colors
     lines = [f"o.titlebar = {lua(config)}"] if config else []
@@ -335,11 +335,11 @@ def titlebar(section, directory):
             "size": integer(8, 64),
             **dict.fromkeys(("image", "image_inactive", "image_hover"), picture(directory)),
         }
-        shown = [checked(button, checks, "titlebar.buttons") for button in buttons[:8]]
+        shown = [checked(button, checks, "windows.titlebar.buttons") for button in buttons[:8]]
         shown = [button for button in shown if "action" in button]
         lines.append(f"o.titlebar_buttons = {lua(shown)}")
     elif buttons is not None:
-        warn("titlebar.buttons must be a list of tables")
+        warn("windows.titlebar.buttons must be a list of tables")
     return lines
 
 
@@ -350,9 +350,9 @@ def frame(section, directory):
         "size": integer(1, 128),
         "slice": integer(1, 512),
         "repeat": integer(1, 1024),
-    }, "frame")
+    }, "windows.frame")
     if section and "image" not in values:
-        warn("[frame] needs an image")
+        warn("[windows.frame] needs an image")
     if "image" not in values:
         return []
     # As the plugin takes it, with its own defaults.
@@ -360,7 +360,7 @@ def frame(section, directory):
     side = 2 * corner + values.get("repeat", 12)
     size = values.get("size", 12)
     if side > 1024 or size * side // corner > 1024:
-        warn("[frame] slice and repeat make a picture over 1024 pixels a side, or one that is at that size")
+        warn("[windows.frame] slice and repeat make a picture over 1024 pixels a side, or one that is at that size")
         return []
     # It takes the border's place, and windows resize from all of it.
     border = {"general": {"border_size": 0, "extend_border_grab_area": max(size, 8)}}
@@ -582,9 +582,12 @@ def unpack(directory, untrusted, chosen=None):
         section = merge({"blur": {"enabled": True}}, section)
     layout = checked({key: section.pop(key) for key in ("layout",) if key in section}, {"layout": LAYOUT}, "hyprland")
     borders, lines = hyprland(section)
+    windows = checked(document.get("windows", {}), {
+        "titlebar": lambda section: titlebar(table(section, "windows.titlebar"), directory),
+        "frame": lambda section: frame(table(section, "windows.frame"), directory),
+    }, "windows")
     # The frame first, so a border the theme sets itself stays.
-    settings["hyprland.lua"] = (frame(table(document.get("frame", {}), "frame"), directory) + lines
-                                + titlebar(table(document.get("titlebar", {}), "titlebar"), directory))
+    settings["hyprland.lua"] = windows.get("frame", []) + lines + windows.get("titlebar", [])
     if borders:
         with open(colors, "a", encoding="utf-8") as file:
             file.writelines(f'{key} = "{value}"\n' for key, value in borders.items())
@@ -624,8 +627,7 @@ def unpack(directory, untrusted, chosen=None):
         "screensaver": branding(directory, "screensaver", ()),
     }, "branding")
 
-    known = {"branding", "cursors", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser",
-             "titlebar", "frame"}
+    known = {"branding", "cursors", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser", "windows"}
     for name in sorted(set(document) - known):
         warn(f"unknown section [{name}]" if isinstance(document[name], dict) else f"{name} is outside a section")
 

@@ -485,14 +485,14 @@ decorations() {
   set_theme whole || fail "a theme with titlebars applies" "$(cat "$test_tmp/stderr")"
 }
 decorations <<'TOML'
-[titlebar]
+[windows.titlebar]
 height = 20
 color = "accent"
 text_color = "#ffffff"
 image = "good.svg"
 font = "Liberation Sans"
 buttons = [{ action = "close", side = "left", image = "good.svg" }, { action = "front" }]
-[frame]
+[windows.frame]
 image = "good.svg"
 size = 15
 [hyprland]
@@ -517,17 +517,17 @@ end
 LUA
 done
 decorations <<'TOML'
-[titlebar]
+[windows.titlebar]
 height = 900
 on_double_click = "evil"
 image = "torn.svg"
 image_inactive = "huge.png"
 font = "evil\" .. os.execute()"
 buttons = [{ action = "evil" }, { action = "close", image = "../outside.svg", image_hover = "nope.svg" }]
-[frame]
+[windows.frame]
 image = "prefixed.svg"
 TOML
-for setting in titlebar.height titlebar.on_double_click titlebar.image titlebar.image_inactive titlebar.font titlebar.buttons.action titlebar.buttons.image titlebar.buttons.image_hover frame.image; do
+for setting in windows.titlebar.height windows.titlebar.on_double_click windows.titlebar.image windows.titlebar.image_inactive windows.titlebar.font windows.titlebar.buttons.action windows.titlebar.buttons.image windows.titlebar.buttons.image_hover windows.frame.image; do
   grep -q "$setting " "$test_tmp/stderr" || grep -q "$setting$" "$test_tmp/stderr" || fail "the mistake in $setting is reported" "$(cat "$test_tmp/stderr")"
 done
 [[ $(grep "o\." "$(staged hyprland.lua)") == 'o.titlebar_buttons = { { ["action"] = "close" } }' ]] || fail "only what was checked reaches Hyprland" "$(cat "$(staged hyprland.lua)")"
@@ -541,17 +541,17 @@ echo 'o.titlebar = evil' >"$whole/unpacked/settings/hyprland.lua"
   printf '</filter><rect width="8" height="8" filter="url(#f)"/></svg>'; } >"$whole/slow.svg"
 magick -size 64x64 plasma: "$test_tmp/whole.png" && head -c 2000 "$test_tmp/whole.png" >"$whole/cut.png"
 decorations <<'TOML'
-[titlebar]
+[windows.titlebar]
 image = "slow.svg"
 image_inactive = "cut.png"
-[frame]
+[windows.frame]
 image = "good.svg"
 slice = 512
 TOML
 ! grep "o\." "$(staged hyprland.lua)" || fail "a theme's own unpacked folder is dropped, and nothing is drawn"
-grep -q "titlebar.image names a picture that can't be drawn" "$test_tmp/stderr" && grep -q "titlebar.image_inactive names a picture that can't be drawn" "$test_tmp/stderr" && grep -q "slice and repeat" "$test_tmp/stderr" || fail "pictures Hyprland can't draw in time are left out" "$(cat "$test_tmp/stderr")"
+grep -q "windows.titlebar.image names a picture that can't be drawn" "$test_tmp/stderr" && grep -q "windows.titlebar.image_inactive names a picture that can't be drawn" "$test_tmp/stderr" && grep -q "slice and repeat" "$test_tmp/stderr" || fail "pictures Hyprland can't draw in time are left out" "$(cat "$test_tmp/stderr")"
 decorations <<'TOML'
-[frame]
+[windows.frame]
 image = "good.svg"
 size = 24
 slice = 1
