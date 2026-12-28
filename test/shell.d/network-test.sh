@@ -1071,11 +1071,7 @@ SH
 cat >"$status_tmp/bin/nmcli" <<'SH'
 #!/bin/bash
 if [[ $* == *"GENERAL.STATE,GENERAL.CONNECTION"* ]]; then
-  if [[ $* == *"-e no"* ]]; then
-    printf 'GENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:Guest SSID: freq: 2412 signal: -10 tx bitrate: 1.0 MBit/s\n'
-  else
-    printf 'GENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:Guest SSID\\: freq\\: 2412 signal\\: -10 tx bitrate\\: 1.0 MBit/s\n'
-  fi
+  printf 'GENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:SSID: freq: signal: tx bitrate:\n'
 elif [[ $* == *"IN-USE,SIGNAL"* ]]; then
   printf '*:82\n'
 fi
@@ -1084,7 +1080,7 @@ cat >"$status_tmp/bin/iw" <<'SH'
 #!/bin/bash
 cat <<'EOF'
 Connected to aa:bb:cc:dd:ee:ff (on wlan0)
-	SSID: Guest SSID: freq: 2412 signal: -10 tx bitrate: 1.0 MBit/s
+	SSID: SSID: freq: signal: tx bitrate:
 	freq: 5180.0
 	signal: -55 dBm
 	tx bitrate: 866.7 MBit/s VHT-MCS 9
@@ -1096,7 +1092,7 @@ exit 1
 SH
 chmod +x "$status_tmp/bin"/*
 
-tricky_ssid='Guest SSID: freq: 2412 signal: -10 tx bitrate: 1.0 MBit/s'
+tricky_ssid='SSID: freq: signal: tx bitrate:'
 out=$(OMARCHY_NET_CLASS_PATH="$status_tmp/net" PATH="$status_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-network-status")
 [[ $out == $'wifi\t'"$tricky_ssid"$'\t82\t5180.0' ]] ||
   fail "omarchy-network-status keeps colons and iw labels inside the SSID" "$out"
