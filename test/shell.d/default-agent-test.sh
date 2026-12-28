@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+unset OMO_CODING_AGENT_DIR SENPI_CODING_AGENT_DIR OMO_HOME
 unset PI_CODING_AGENT_DIR OPENCODE_CONFIG_DIR COPILOT_HOME QWEN_HOME MINIMAX_DATA_DIR
 
 test_tmp=$(mktemp -d)
@@ -1710,7 +1711,6 @@ done
 
 (
   export HOME="$instructions_home"
-  unset OMO_CODING_AGENT_DIR SENPI_CODING_AGENT_DIR PI_CODING_AGENT_DIR OMO_HOME
   omarchy-agent-instructions omo >/dev/null
   [[ $HOME/.omo/agent/AGENTS.md -ef $HOME/.agents/AGENTS.md ]] ||
     fail "OmO reads the shared instructions from its agent directory"
