@@ -66,10 +66,13 @@ func typed(prompt string, hidden bool) (string, error) {
 	if hidden {
 		flags = "-rsp"
 	}
-	read := exec.Command("bash", "-p", "-c", `IFS= read `+flags+` "$1" said && printf %s "$said"; [[ -z $2 ]] || echo >&2`, "bash", prompt, map[bool]string{true: "hidden"}[hidden])
+	read := exec.Command("bash", "-p", "-c", `IFS= read `+flags+` "$1" said; ended=$?; [[ -z $2 ]] || echo >&2; (( ended == 0 )) && printf %s "$said"`, "bash", prompt, map[bool]string{true: "hidden"}[hidden])
 	read.Stdin, read.Stderr = os.Stdin, os.Stderr
 	said, err := read.Output()
-	return string(said), err
+	if err != nil { // Ctrl+D
+		return "", fail("Nothing was typed, so nothing was saved")
+	}
+	return string(said), nil
 }
 
 var expiry = rx.New(`^\s*(\d{1,2})\s*/\s*(?:20)?(\d\d)\s*$`)

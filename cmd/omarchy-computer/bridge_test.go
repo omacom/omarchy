@@ -300,7 +300,7 @@ func (b *bridge) do(a asked) (any, error) {
 		for _, n := range w.entries.order {
 			all = append(all, *w.entries.by[n])
 		}
-		return object{"messages": w.messages, "entries": all, "steps": w.steps, "url": w.url, "dialog": w.dialog, "drags": w.drags, "tab": w.tab, "unsure": w.unsure}, nil
+		return object{"messages": append([]said{}, w.messages...), "entries": all, "steps": append([]record{}, w.steps...), "url": w.url, "dialog": w.dialog, "drags": w.drags, "tab": w.tab, "unsure": w.unsure}, nil
 	}
 	return nil, errors.New("no such thing: " + a.Op)
 }
