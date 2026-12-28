@@ -20,8 +20,15 @@ TextInput {
 
   // Clear both committed text and any active IME preedit.
   function clearAll() {
-    if (inputMethodComposing || preeditText) Qt.inputMethod.reset()
-    text = ""
+    if (text !== "") text = ""
+    if (inputMethodComposing || preeditText) clear()
+    if (inputMethodComposing || preeditText) {
+      // On Wayland text-input-v3, Qt.inputMethod.reset() only clears pending
+      // backend state and clear() skips local preedit when read-only or
+      // unfocused; a non-matching setText() cancels local preedit directly.
+      text = " "
+      text = ""
+    }
   }
 
   // Leave ordinary Backspace to the input method or TextInput. The two
@@ -35,8 +42,14 @@ TextInput {
     }
     if (event.key !== Qt.Key_Backspace || !(event.modifiers & Qt.ControlModifier)) return false
     var next = effectiveText.replace(/\s+$/, "").replace(/\S+$/, "")
-    if (inputMethodComposing || preeditText) Qt.inputMethod.reset()
-    text = next
+    if (next === "") {
+      clearAll()
+    } else if (next === text && (inputMethodComposing || preeditText)) {
+      clearAll()
+      text = next
+    } else {
+      text = next
+    }
     return true
   }
 

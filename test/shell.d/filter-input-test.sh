@@ -44,20 +44,44 @@ const QtConst = {
   Key_Backspace: 16777219
 }
 
-function makeInput(text, preeditText, readOnly = false) {
+function makeInput(initialText, preeditText, readOnly = false, activeFocus = !readOnly) {
+  let committed = initialText
   let resets = 0
+  let textWrites = 0
+
+  // Model Qt6 QQuickTextInput + QWaylandTextInputv3:
+  // - Qt.inputMethod.reset() only clears pending backend state, not preeditText.
+  // - setText() returns early when unchanged; otherwise it calls cancelPreedit().
+  // - clear() calls cancelPreedit() only when editable and focused, then clears text.
+  function cancelPreedit() {
+    if (!ctx.preeditText) return
+    resets += 1
+    ctx.preeditText = ''
+  }
+
   const ctx = {
-    text,
+    get text() { return committed },
+    set text(value) {
+      if (value === committed) return
+      cancelPreedit()
+      committed = value
+      textWrites += 1
+    },
     preeditText,
     readOnly,
+    activeFocus,
+    clear() {
+      if (!ctx.readOnly && ctx.activeFocus) cancelPreedit()
+      committed = ''
+    },
     get inputMethodComposing() { return this.preeditText.length > 0 },
     get effectiveText() { return new Function('text', 'preeditText', `return ${effectiveExpr}`)(this.text, this.preeditText) },
     get resets() { return resets },
+    get textWrites() { return textWrites },
     Qt: Object.assign({}, QtConst, {
       inputMethod: {
         reset() {
           resets += 1
-          ctx.preeditText = ''
         }
       }
     })
@@ -79,7 +103,7 @@ assertEqual(
 assertEqual(fi.effectiveText, '한글', 'yielding plain Backspace leaves text and preedit untouched')
 assertEqual(fi.resets, 0, 'yielding plain Backspace does not reset the IME')
 
-// 3. Ctrl+Backspace deletes the whole word across committed + preedit and resets the IME.
+// 3. Ctrl+Backspace deletes the whole word across committed + preedit and cancels preedit.
 fi = makeInput('한글 단', '어')
 assertEqual(
   fi.handleEditKey({ key: QtConst.Key_Backspace, modifiers: QtConst.ControlModifier }),
@@ -87,10 +111,21 @@ assertEqual(
   'Ctrl+Backspace edits across committed text and active preedit'
 )
 assertEqual(fi.text, '한글 ', 'Ctrl+Backspace removes the word spanning committed and preedit text')
-assertEqual(fi.preeditText, '', 'Ctrl+Backspace clears active preedit via Qt.inputMethod.reset()')
+assertEqual(fi.preeditText, '', 'Ctrl+Backspace clears local preedit when committed text changes')
 assertEqual(fi.resets, 1, 'Ctrl+Backspace resets the IME once when composing')
 
-// 4. Ctrl+U clears preedit-only composition even when committed text is empty.
+// 4. Ctrl+Backspace removing a preedit-only trailing word still cancels local preedit.
+fi = makeInput('한글 ', '어')
+assertEqual(
+  fi.handleEditKey({ key: QtConst.Key_Backspace, modifiers: QtConst.ControlModifier }),
+  true,
+  'Ctrl+Backspace removes a preedit-only word after a trailing space'
+)
+assertEqual(fi.text, '한글 ', 'Ctrl+Backspace preserves the preceding committed words')
+assertEqual(fi.preeditText, '', 'Ctrl+Backspace cancels local preedit even when committed text is unchanged')
+assertEqual(fi.resets, 1, 'Ctrl+Backspace resets the IME once for a preedit-only trailing word')
+
+// 5. Ctrl+U clears preedit-only composition even on Wayland text-input-v3 where text is already empty.
 fi = makeInput('', '한')
 assertEqual(
   fi.handleEditKey({ key: QtConst.Key_U, modifiers: QtConst.ControlModifier }),
@@ -98,9 +133,18 @@ assertEqual(
   'Ctrl+U clears preedit-only input'
 )
 assertEqual(fi.effectiveText, '', 'Ctrl+U leaves effectiveText empty')
+assertEqual(fi.preeditText, '', 'Ctrl+U cancels local preedit even when committed text is already empty')
+assertEqual(fi.textWrites, 0, 'Ctrl+U on a focused field cancels preedit via clear() without a dummy text write')
 assertEqual(fi.resets, 1, 'Ctrl+U resets the IME when composing')
 
-// 5. readOnly refuses handleEditKey even when preeditText is non-empty.
+// 6. clearAll also cancels leftover preedit-only composition on a closed/read-only field.
+fi = makeInput('', '한', true, false)
+fi.clearAll()
+assertEqual(fi.effectiveText, '', 'clearAll clears leftover preedit-only input while readOnly')
+assertEqual(fi.preeditText, '', 'clearAll cancels local preedit even when readOnly/unfocused')
+assertEqual(fi.resets, 1, 'clearAll resets the IME once when readOnly/unfocused')
+
+// 7. readOnly refuses handleEditKey even when preeditText is non-empty.
 fi = makeInput('', '한', true)
 assertEqual(
   fi.handleEditKey({ key: QtConst.Key_U, modifiers: QtConst.ControlModifier }),
