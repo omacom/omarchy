@@ -322,12 +322,20 @@ pass "monitor settings apply legacy 5-field lines both docked and undocked"
 # A docked-only saved row (scale empty, docked_scale set) falls back to "auto"
 # on undock when the session started already docked and no pre-dock scale was
 # observed, and restores the pre-dock scale when the session started undocked
-# before any settings file existed.
-printf '%s\t%s\t%s\t%s\t%s\t%s\n' "" "" "" "" "2" "LG Display 0x0804" >"$settings"
+# before any settings file existed, updating GDK_SCALE in both cases.
+printf '%s\t%s\t%s\t%s\t%s\t%s\n' "" "" "" "" "1" "LG Display 0x0804" >"$settings"
 run_lua '
 plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 0, y = 0 })
-plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 2, x = 2560, y = 0 })
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 1, x = 2560, y = 0 })
 load_module()
+check(env.GDK_SCALE == "1", "sets GDK_SCALE to 1 while docked with docked_scale 1, got " .. tostring(env.GDK_SCALE))
+local orig_monitor = hl.monitor
+hl.monitor = function(spec)
+  orig_monitor(spec)
+  if spec.output == "eDP-1" and spec.scale == "auto" then
+    monitors[1].scale = 2
+  end
+end
 applied, timers = {}, {}
 unplug("DP-2")
 handlers["monitor.removed"]({ name = "DP-2" })
@@ -335,25 +343,29 @@ check(#applied == 0 and #timers == 1 and timers[1].opts.timeout == 3000, "schedu
 fire_timers()
 check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == "auto",
   "falls back to auto when undocking with a docked-only row and no observed pre-dock scale, got " .. tostring(applied[1] and applied[1].scale))
+check(env.GDK_SCALE == "2", "updates GDK_SCALE to 2 after auto undock restore, got " .. tostring(env.GDK_SCALE))
 ' || fail "monitor settings fall back to auto on undock for a docked-only row"
 rm -f "$settings"
 run_lua '
-plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 1.5, x = 0, y = 0 })
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 2, x = 0, y = 0 })
 load_module()
 check(#applied == 0, "applies nothing before any settings file exists")
-plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 1920, y = 0 })
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 1440, y = 0 })
 handlers["monitor.added"]({ name = "DP-2" })
 local file = assert(io.open(os.getenv("XDG_STATE_HOME") .. "/omarchy/monitors/settings", "w"))
-file:write("\t\t\t\t2\tLG Display 0x0804\n")
+file:write("\t\t\t\t1\tLG Display 0x0804\n")
 file:close()
-monitors[1].scale = 2
+monitors[1].scale = 1
+o.monitor_settings.update_gdk_scale()
+check(env.GDK_SCALE == "1", "sets GDK_SCALE to 1 after saving docked-only scale, got " .. tostring(env.GDK_SCALE))
 applied, timers = {}, {}
 unplug("DP-2")
 handlers["monitor.removed"]({ name = "DP-2" })
 check(#applied == 0 and #timers == 1 and timers[1].opts.timeout == 3000, "schedules 3000 ms grace after saving docked-only scale")
 fire_timers()
-check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 1.5,
-  "restores pre-dock scale 1.5 on undock, got " .. tostring(applied[1] and applied[1].scale))
+check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 2,
+  "restores pre-dock scale 2 on undock, got " .. tostring(applied[1] and applied[1].scale))
+check(env.GDK_SCALE == "2", "updates GDK_SCALE to 2 on undock, got " .. tostring(env.GDK_SCALE))
 ' || fail "monitor settings restore pre-dock scale on undock for a docked-only row"
 pass "monitor settings restore pre-dock scale or auto on undock for docked-only rows"
 

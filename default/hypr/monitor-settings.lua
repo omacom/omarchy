@@ -145,17 +145,17 @@ end
 -- monitor scale: XWayland apps end up a little small on denser screens rather
 -- than oversized on the others. GTK only honors integers, so round it. Left to
 -- hypr/monitors.lua until a scale has been chosen here.
-local function set_gdk_scale(settings, identities, monitors, docked)
+local function set_gdk_scale(settings, identities, monitors, docked, overrides, force_chosen)
   local lowest = nil
-  local chosen = false
+  local chosen = force_chosen == true
 
   for _, monitor in ipairs(monitors) do
     if not monitor.is_mirror and monitor.enabled ~= false then
       local saved = settings[identities[monitor.name]]
       local effective = saved and effective_saved(monitor, saved, docked)
       chosen = chosen or (effective ~= nil and effective.scale ~= nil)
-      local scale = (effective and effective.scale) or monitor.scale
-      if scale and (not lowest or scale < lowest) then
+      local scale = (overrides and overrides[monitor.name]) or (effective and effective.scale) or monitor.scale
+      if type(scale) == "number" and (not lowest or scale < lowest) then
         lowest = scale
       end
     end
@@ -274,10 +274,14 @@ local function schedule_undock(delay_ms)
       return
     end
 
+    local overrides = {}
     for _, candidate in ipairs(candidates) do
       hl.monitor(rule(candidate.monitor.name, candidate.effective))
+      if type(candidate.effective.scale) == "number" then
+        overrides[candidate.monitor.name] = candidate.effective.scale
+      end
     end
-    set_gdk_scale(settings, identities, monitors, false)
+    set_gdk_scale(settings, identities, hl.get_monitors(), false, overrides, true)
   end
 
   pending_undock = check_undock
