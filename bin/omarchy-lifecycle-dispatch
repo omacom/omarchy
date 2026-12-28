@@ -40,9 +40,8 @@ operations=(
 user_operations=(setup-user post-install pre-remove)
 
 usage() {
-  echo "Usage: omarchy-lifecycle-dispatch [--resolve] <operation> [arguments...]" >&2
-  echo "Operations: ${operations[*]}" >&2
-  exit 2
+  echo "Usage: omarchy-lifecycle-dispatch [--resolve] <operation> [arguments...]"
+  echo "Operations: ${operations[*]}"
 }
 
 listed() {
@@ -60,9 +59,12 @@ if [[ ${1:-} == "--resolve" ]]; then
   shift
 fi
 operation=${1:-}
-[[ -n $operation ]] || usage
+if (( $# == 1 )) && [[ $operation == "-h" || $operation == "--help" ]]; then
+  usage
+  exit 0
+fi
+listed "$operation" "${operations[@]}" || { usage >&2; exit 2; }
 shift
-listed "$operation" "${operations[@]}" || usage
 
 # A privileged caller must not let its environment choose what runs as root:
 # root resolves only the fixed paths below, and the detector beside this file

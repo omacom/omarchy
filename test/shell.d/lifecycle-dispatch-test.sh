@@ -184,6 +184,24 @@ output=$(on aarch64-apple "$full" "provision-prepare provision-commit" 2>&1) || 
 (( status == 2 )) && [[ ! -e $tmp/ran ]] || fail "two operation names in one argument are a usage error" "status $status: $output"
 pass "an operation outside the fixed set is a usage error"
 
+for arguments in -h --help "--resolve -h" "--resolve --help"; do
+  rm -f "$tmp/ran"
+  status=0
+  on aarch64-apple "$full" $arguments >"$tmp/out" 2>"$tmp/err" || status=$?
+  (( status == 0 )) && [[ $(<"$tmp/out") == Usage:* && $(<"$tmp/out") == *"Operations: "* && ! -s $tmp/err ]] ||
+    fail "'$arguments' prints usage to stdout and exits 0" "status $status: out=$(<"$tmp/out") err=$(<"$tmp/err")"
+  [[ ! -e $tmp/ran ]] || fail "'$arguments' runs nothing"
+done
+for arguments in "--help extra" "--resolve --help extra"; do
+  rm -f "$tmp/ran"
+  status=0
+  on aarch64-apple "$full" $arguments >"$tmp/out" 2>"$tmp/err" || status=$?
+  (( status == 2 )) && [[ ! -s $tmp/out && $(<"$tmp/err") == Usage:* ]] ||
+    fail "'$arguments' prints usage to stderr and exits 2" "status $status: out=$(<"$tmp/out") err=$(<"$tmp/err")"
+  [[ ! -e $tmp/ran ]] || fail "'$arguments' runs nothing"
+done
+pass "-h and --help print usage to stdout and reject surplus arguments on stderr"
+
 rm -f "$tmp/ran"
 if output=$(on contradiction "$full" provision-commit 2>&1); then
   fail "a platform the detector cannot settle fails the operation"
