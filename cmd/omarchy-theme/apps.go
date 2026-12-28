@@ -190,6 +190,17 @@ func writeTerminalOSC(tty string, osc []byte) {
 		return
 	}
 	defer syscall.Close(fd)
+
+	// A backed-up PTY can accept just the start of an OSC, leaving the
+	// terminal to swallow subsequent output until the next terminator.
+	var writable syscall.FdSet
+	if fd/strconv.IntSize >= len(writable.Bits) {
+		return
+	}
+	writable.Bits[fd/strconv.IntSize] |= 1 << (fd % strconv.IntSize)
+	if n, err := syscall.Select(fd+1, nil, &writable, nil, &syscall.Timeval{}); err != nil || n == 0 {
+		return
+	}
 	_, _ = syscall.Write(fd, osc)
 }
 
