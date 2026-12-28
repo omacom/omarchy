@@ -27,6 +27,7 @@ local M = {}
 
 local pending_undock = nil
 local waiting_for_wake = false
+local undocked_scale_fallback = {}
 
 local function load()
   local settings = {}
@@ -106,7 +107,7 @@ end
 
 -- Whether a monitor already runs at its saved mode, position and scale.
 local function matches(monitor, saved)
-  if saved.scale and math.abs((monitor.scale or 0) - saved.scale) > 0.001 then
+  if type(saved.scale) == "number" and math.abs((monitor.scale or 0) - saved.scale) > 0.001 then
     return false
   end
 
@@ -165,6 +166,27 @@ local function set_gdk_scale(settings, identities, monitors, docked)
   end
 end
 
+local function record_undocked_fallback(monitors, identities, docked, settings)
+  if docked then
+    return
+  end
+
+  for _, monitor in ipairs(monitors) do
+    if is_internal(monitor.name) and not monitor.is_mirror and monitor.enabled ~= false
+      and type(monitor.scale) == "number" then
+      local identity = identities[monitor.name]
+      if identity then
+        local saved = settings[identity]
+        local is_leftover_docked = saved ~= nil and saved.scale == nil and saved.docked_scale ~= nil
+          and math.abs(monitor.scale - saved.docked_scale) < 0.001
+        if not is_leftover_docked then
+          undocked_scale_fallback[identity] = monitor.scale
+        end
+      end
+    end
+  end
+end
+
 local function cancel_pending_undock()
   pending_undock = nil
   waiting_for_wake = false
@@ -197,11 +219,37 @@ local function schedule_undock(delay_ms)
     local candidates = {}
     for _, monitor in ipairs(monitors) do
       if is_internal(monitor.name) and not monitor.is_mirror and monitor.enabled ~= false then
-        local saved = settings[identities[monitor.name]]
-        if saved and saved.docked_scale ~= nil and saved.scale ~= nil then
-          local effective = effective_saved(monitor, saved, false)
-          if effective and not matches(monitor, effective) then
-            candidates[#candidates + 1] = { monitor = monitor, effective = effective }
+        local identity = identities[monitor.name]
+        local saved = settings[identity]
+        if saved and saved.docked_scale ~= nil then
+          if saved.scale ~= nil then
+            local effective = effective_saved(monitor, saved, false)
+            if effective and not matches(monitor, effective) then
+              candidates[#candidates + 1] = { monitor = monitor, effective = effective }
+            end
+          else
+            local fallback = undocked_scale_fallback[identity]
+            if type(fallback) == "number" then
+              local effective = {
+                mode = saved.mode,
+                position = saved.position,
+                scale = fallback,
+                transform = saved.transform,
+              }
+              if not matches(monitor, effective) then
+                candidates[#candidates + 1] = { monitor = monitor, effective = effective }
+              end
+            elseif type(monitor.scale) == "number" and math.abs(monitor.scale - saved.docked_scale) < 0.001 then
+              candidates[#candidates + 1] = {
+                monitor = monitor,
+                effective = {
+                  mode = saved.mode,
+                  position = saved.position,
+                  scale = "auto",
+                  transform = saved.transform,
+                },
+              }
+            end
           end
         end
       end
@@ -241,24 +289,35 @@ end
 -- hypr/monitors.lua would otherwise win; afterwards one already running as
 -- saved is left alone.
 function M.apply(loading, only)
+  if _G.omarchy_monitor_panel_settings == false then
+    return
+  end
+
   local settings = load()
+  local monitors = hl.get_monitors()
+  local docked = has_external(monitors)
+  local identities = o.workspaces.identities()
+  record_undocked_fallback(monitors, identities, docked, settings)
+
   if next(settings) == nil then
     return
   end
 
-  local monitors = hl.get_monitors()
-  local docked = has_external(monitors)
   local external_arrival = only ~= nil and not is_internal(only) and only ~= "FALLBACK" and docked
-  local identities = o.workspaces.identities()
 
   for _, monitor in ipairs(monitors) do
     if not monitor.is_mirror and monitor.enabled ~= false then
-      local saved = settings[identities[monitor.name]]
+      local identity = identities[monitor.name]
+      local saved = settings[identity]
       if saved then
         local effective = effective_saved(monitor, saved, docked)
         local targeted = not only or monitor.name == only
           or (external_arrival and is_internal(monitor.name) and saved.docked_scale ~= nil)
         if effective and targeted and (loading or not matches(monitor, effective)) then
+          if is_internal(monitor.name) and docked and saved.docked_scale ~= nil and saved.scale == nil
+            and type(monitor.scale) == "number" and math.abs(monitor.scale - saved.docked_scale) > 0.001 then
+            undocked_scale_fallback[identity] = monitor.scale
+          end
           hl.monitor(rule(monitor.name, effective))
         end
       end

@@ -319,6 +319,44 @@ check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 1.6
 ' || fail "monitor settings apply legacy 5-field scale while undocked"
 pass "monitor settings apply legacy 5-field lines both docked and undocked"
 
+# A docked-only saved row (scale empty, docked_scale set) falls back to "auto"
+# on undock when the session started already docked and no pre-dock scale was
+# observed, and restores the pre-dock scale when the session started undocked
+# before any settings file existed.
+printf '%s\t%s\t%s\t%s\t%s\t%s\n' "" "" "" "" "2" "LG Display 0x0804" >"$settings"
+run_lua '
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 0, y = 0 })
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 2, x = 2560, y = 0 })
+load_module()
+applied, timers = {}, {}
+unplug("DP-2")
+handlers["monitor.removed"]({ name = "DP-2" })
+check(#applied == 0 and #timers == 1 and timers[1].opts.timeout == 3000, "schedules 3000 ms grace on docked-only undock")
+fire_timers()
+check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == "auto",
+  "falls back to auto when undocking with a docked-only row and no observed pre-dock scale, got " .. tostring(applied[1] and applied[1].scale))
+' || fail "monitor settings fall back to auto on undock for a docked-only row"
+rm -f "$settings"
+run_lua '
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 1.5, x = 0, y = 0 })
+load_module()
+check(#applied == 0, "applies nothing before any settings file exists")
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 1920, y = 0 })
+handlers["monitor.added"]({ name = "DP-2" })
+local file = assert(io.open(os.getenv("XDG_STATE_HOME") .. "/omarchy/monitors/settings", "w"))
+file:write("\t\t\t\t2\tLG Display 0x0804\n")
+file:close()
+monitors[1].scale = 2
+applied, timers = {}, {}
+unplug("DP-2")
+handlers["monitor.removed"]({ name = "DP-2" })
+check(#applied == 0 and #timers == 1 and timers[1].opts.timeout == 3000, "schedules 3000 ms grace after saving docked-only scale")
+fire_timers()
+check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 1.5,
+  "restores pre-dock scale 1.5 on undock, got " .. tostring(applied[1] and applied[1].scale))
+' || fail "monitor settings restore pre-dock scale on undock for a docked-only row"
+pass "monitor settings restore pre-dock scale or auto on undock for docked-only rows"
+
 # On Apple Silicon the built-in panel and Apple's wide-gamut displays map sRGB
 # into their own gamut, whatever port they're on and whenever they're plugged
 # in; every other monitor gets Hyprland's default sRGB. A rule's own cm wins.

@@ -128,6 +128,12 @@ configured_internal_monitor_value() {
   configured_monitor_value "$INTERNAL" "$1"
 }
 
+extended_external_active() {
+  local monitors
+  monitors=$(hyprctl monitors all -j 2>/dev/null) || return 1
+  jq -e 'type == "array" and any(.[]; (.name | test("^(eDP|LVDS|DSI)-") | not) and .name != "FALLBACK" and .disabled == false and ((.mirrorOf // "none") == "none"))' <<<"$monitors" >/dev/null 2>&1
+}
+
 # The panel's mode, position or scale as chosen in the display panel, which
 # default/hypr/monitor-settings.lua applies over monitors.lua, so it settles the
 # value before anything written there.
@@ -141,7 +147,7 @@ saved_internal_monitor_value() {
   position) field=2 ;;
   scale)
     field=3
-    omarchy-hyprland-monitor-external-active && docked=1 || true
+    extended_external_active && docked=1 || true
     ;;
   *) return 0 ;;
   esac
