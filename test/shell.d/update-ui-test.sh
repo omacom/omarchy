@@ -251,6 +251,17 @@ done
 [[ -z $(SHELL_ANSWER=ok omarchy-update-ui) ]] || fail "omarchy-update-ui opens the terminal over the panel"
 pass "omarchy-update-ui falls back to the floating terminal only when the shell did not open the panel"
 
+mkdir -m 700 "$test_tmp/controller"
+stub "$test_tmp/controller/systemd-run" <<'STUB'
+printf '%s\n' "$@" >"$STUB_LOG"
+STUB
+XDG_RUNTIME_DIR="$test_tmp/controller" PATH="$test_tmp/controller:$PATH" \
+  OMARCHY_UPDATE_NO_SYSTEMD=0 https_proxy=http://proxy.invalid LC_TIME=C "$session" start >/dev/null
+for key in XDG_STATE_HOME https_proxy LC_TIME; do
+  grep -qx -- "--setenv=$key" "$STUB_LOG" || fail "the controller does not inherit $key by name"
+done
+pass "the controller inherits the session's state path, proxy and locale without putting values in argv"
+
 # 3. Event reducer and prompt parser
 python3 -B - "$session" "$test_tmp" <<'PY'
 import importlib.machinery
