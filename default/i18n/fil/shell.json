@@ -626,6 +626,8 @@
   "network.limitedAccessHeader": "LIMITADONG ACCESS SA INTERNET",
   "network.networkLost": "Nawala ang network",
   "network.noConnection": "Walang koneksyon",
+  "network.noWifiAdapter": "WALANG NADETEK NA WI-FI ADAPTER",
+  "network.noWifiAdapterHint": "Patakbuhin ang omarchy rollcall wifi upang ma-diagnose ang card",
   "network.notConnected": "HINDI KONEKTADO",
   "network.openCaptivePortal": "Mag-sign in sa network",
   "network.otherNetworks": "IBA PANG MGA NETWORK",

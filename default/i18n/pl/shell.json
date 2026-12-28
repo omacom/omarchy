@@ -654,6 +654,8 @@
   "network.limitedAccessHeader": "OGRANICZONY DOSTĘP DO INTERNETU",
   "network.networkLost": "Utracono sieć",
   "network.noConnection": "Brak połączenia",
+  "network.noWifiAdapter": "NIE WYKRYTO ADAPTERA WI-FI",
+  "network.noWifiAdapterHint": "Uruchom omarchy rollcall wifi, aby zdiagnozować kartę",
   "network.notConnected": "NIE POŁĄCZONO",
   "network.openCaptivePortal": "Zaloguj się do sieci",
   "network.otherNetworks": "INNE SIECI",

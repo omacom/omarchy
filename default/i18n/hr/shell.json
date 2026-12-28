@@ -640,6 +640,8 @@
   "network.limitedAccessHeader": "OGRANIČEN PRISTUP INTERNETU",
   "network.networkLost": "Mreža izgubljena",
   "network.noConnection": "Nema veze",
+  "network.noWifiAdapter": "WI-FI ADAPTER NIJE OTKRIVEN",
+  "network.noWifiAdapterHint": "Pokreni omarchy rollcall wifi za dijagnostiku kartice",
   "network.notConnected": "NIJE POVEZANO",
   "network.openCaptivePortal": "Prijava na mrežu",
   "network.otherNetworks": "OSTALE MREŽE",

@@ -640,6 +640,8 @@
   "network.limitedAccessHeader": "ACCESSO A INTERNET LIMITATO",
   "network.networkLost": "Rete persa",
   "network.noConnection": "Nessuna connessione",
+  "network.noWifiAdapter": "NESSUN ADATTATORE WI-FI RILEVATO",
+  "network.noWifiAdapterHint": "Esegui omarchy rollcall wifi per diagnosticare la scheda",
   "network.notConnected": "NON CONNESSO",
   "network.openCaptivePortal": "Accedi alla rete",
   "network.otherNetworks": "ALTRE RETI",
