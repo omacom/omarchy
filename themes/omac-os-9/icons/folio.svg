@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Files</title>
+  <path fill="#333344" stroke="#333344" stroke-width=".06" d="M4 5h8v1h-8zM3 6h1v1h-1zM12 6h1v1h-1zM2 7h1v20h-1zM13 7h14v1h-14zM27 8h1v20h-1zM3 12h24v1h-24zM28 12h1v15h-1zM3 13h1v15h-1zM4 26h23v2h-23z"/>
+  <path fill="#ccccff" stroke="#ccccff" stroke-width=".06" d="M4 6h8v6h-8zM3 7h1v5h-1zM12 7h1v5h-1zM13 8h14v4h-14zM5 14h21v3h-21zM5 17h3v8h-3zM20 17h6v8h-6zM8 18h12v7h-12z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M28 9h1v3h-1zM29 13h1v15h-1zM28 27h1v2h-1zM4 28h24v1h-24z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M4 13h22v1h-22zM4 14h1v11h-1z"/>
+  <path fill="#9999cc" stroke="#9999cc" stroke-width=".06" d="M26 13h1v13h-1zM4 25h22v1h-22z"/>
+  <path fill="#c6c6e2" stroke="#c6c6e2" stroke-width=".06" d="M8 17h12v1h-12z"/>
+</svg>

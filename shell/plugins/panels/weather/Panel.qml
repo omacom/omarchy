@@ -840,7 +840,7 @@ Panel {
         Repeater {
           model: root.locationSuggestions
 
-          Rectangle {
+          CornerRectangle {
             required property var modelData
             required property int index
             width: parent.width
