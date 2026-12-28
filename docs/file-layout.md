@@ -14,11 +14,8 @@ separate `omarchy-pkgs` repository, under `pkgbuilds/`):
   (such as `cmd/omarchy-theme/` -> `omarchy-theme-core`; `omarchy dev link`
   builds them into the checkout's `bin/`). A directory there with a
   `Cargo.toml` is a Rust core (`cmd/omarchy-idle/` -> `omarchy-idle-core`),
-  which `omarchy dev link` builds the same way, with the standard library
-  only. The shell runs the first one on `PATH`: the checkout's, or the
-  installed package's where the checkout has none. Without either, it runs
-  the script that the core replaces.
-  Depends on `omarchy-settings`.
+  built the same way, with the standard library only. Depends on
+  `omarchy-settings`.
 - **`omarchy-settings`** — everything that has to be on the target *before*
   the omarchy package installs (specifically before `useradd -m` and the
   limine bootloader install): all `/etc/skel/**`, `/etc/` drop-ins,

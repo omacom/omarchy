@@ -32,7 +32,7 @@ Every pull request runs `./test/all` on a real Omarchy install (`.github/workflo
 
 Go cores under `cmd/` (such as `cmd/omarchy-theme/`) have Go tests of their own: `cd cmd/omarchy-theme && go test -race ./...`. CI tests and builds them before starting the VM, since the VM has no Go. Locally `test/shell.d/theme-core.sh` builds `cmd/omarchy-theme/build/omarchy-theme-core` on demand for `test/cli` and the shell tests that exercise `omarchy-theme-*`.
 
-Rust cores have tests too: `cd cmd/omarchy-idle && cargo test`. CI runs and builds them the same way, and `test/shell.d/idle-core.sh` builds `omarchy-idle-core` for the shell tests when Rust is installed. Without it, `idle-test.sh` covers only the script that the core replaces.
+Rust cores have tests too: `cd cmd/omarchy-idle && cargo test`. CI runs and builds them the same way, and `test/shell.d/idle-core.sh` builds `omarchy-idle-core` on demand for the shell tests that run the idle service.
 
 A new shell test only needs the right name: drop `<area>-test.sh` into
 `test/shell.d/` and `./test/shell` picks it up automatically. Shared fixtures
