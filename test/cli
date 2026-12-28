@@ -1234,22 +1234,21 @@ fi
 pass "an alias dispatch costs a fraction of loading the whole command table (${alias_ms}ms vs ${full_ms}ms)"
 
 if [[ ${OMARCHY_CLI_DISABLE_RUST:-0} != "1" ]] &&
-  { [[ -n ${OMARCHY_PATH:-} && -x $OMARCHY_PATH/cmd/omarchy-cli/build/omarchy-cli-core ]] ||
-    [[ -x $ROOT/cmd/omarchy-cli/build/omarchy-cli-core ]] ||
+  { [[ -x $ROOT/cmd/omarchy-cli/build/omarchy-cli-core ]] ||
     command -v omarchy-cli-core >/dev/null 2>&1; }; then
-  [[ $(OMARCHY_PATH="${OMARCHY_PATH:-$ROOT}" "$ROUTER_BIN/omarchy" screenshot) == "screenshot-stub-ran" ]] ||
+  [[ $(OMARCHY_PATH="$ROOT" "$ROUTER_BIN/omarchy" screenshot) == "screenshot-stub-ran" ]] ||
     fail "omarchy screenshot dispatches to the capture command (rust)"
-  rust_alias_us=$(OMARCHY_PATH="${OMARCHY_PATH:-$ROOT}" fastest_us "$ROUTER_BIN/omarchy" screenshot) ||
+  rust_alias_us=$(OMARCHY_PATH="$ROOT" fastest_us "$ROUTER_BIN/omarchy" screenshot) ||
     fail "timing rust alias dispatch failed"
-  rust_full_us=$(OMARCHY_PATH="${OMARCHY_PATH:-$ROOT}" fastest_us "$ROUTER_BIN/omarchy" screenshot --help) ||
+  rust_full_us=$(OMARCHY_PATH="$ROOT" fastest_us "$ROUTER_BIN/omarchy" screenshot --help) ||
     fail "timing rust full command table load failed"
   rust_alias_ms=$(printf '%d.%d' "$(( rust_alias_us / 1000 ))" "$(( (rust_alias_us % 1000) / 100 ))")
   rust_full_ms=$(printf '%d.%d' "$(( rust_full_us / 1000 ))" "$(( (rust_full_us % 1000) / 100 ))")
-  if (( rust_alias_us > 50000 || rust_full_us > 50000 )); then
-    printf 'rust omarchy screenshot took %sms; full-table help took %sms (limit 50ms).\n' "$rust_alias_ms" "$rust_full_ms" >&2
-    fail "rust alias dispatch and full-table help stay under 50ms"
+  if (( rust_full_us * 2 > full_us || rust_alias_us > full_us )); then
+    printf 'rust omarchy screenshot took %sms; rust full-table help took %sms (bash full-table help took %sms).\n' "$rust_alias_ms" "$rust_full_ms" "$full_ms" >&2
+    fail "rust alias dispatch and full-table help stay faster than bash full-table load"
   fi
-  pass "rust alias dispatch and full-table help stay under 50ms (${rust_alias_ms}ms vs ${rust_full_ms}ms)"
+  pass "rust alias dispatch and full-table help stay faster than bash full-table load (${rust_alias_ms}ms / ${rust_full_ms}ms vs ${full_ms}ms)"
 fi
 
 # Routing and prefix help must not glob against filenames in the current
