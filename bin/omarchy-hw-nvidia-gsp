@@ -12,9 +12,11 @@ pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
 shopt -s nullglob
 
 for device in "$pci_devices_path"/*; do
-  [[ $(< "$device/vendor") == "0x10de" ]] || continue
-  [[ $(< "$device/class") == 0x03* ]] || continue
-  (( $(< "$device/device") >= 0x1e00 )) && exit 0
+  read -r vendor 2>/dev/null <"$device/vendor" && [[ $vendor == "0x10de" ]] || continue
+  read -r class 2>/dev/null <"$device/class" && [[ $class == 0x03* ]] || continue
+  read -r device_id 2>/dev/null <"$device/device" || continue
+  [[ $device_id =~ ^0x[0-9a-fA-F]{4}$ ]] || continue
+  (( device_id >= 0x1e00 )) && exit 0
 done
 
 exit 1
