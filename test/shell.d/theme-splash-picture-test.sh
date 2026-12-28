@@ -79,8 +79,25 @@ as_root </dev/null
 [[ ! -e $picture ]] || fail "an empty grid takes the picture away"
 pass "an empty grid takes the picture away"
 
-printf 'background=#112233\n' >"$test_tmp/login/colors"
-as_root unlock <"$test_tmp/grid"
+# Finish an older boot write while a new picture with the same colors arrives.
+printf 'background=#112233\n' >"$test_tmp/clean"
+cp "$test_tmp/clean" "$test_tmp/login/colors"
+exec 8>"$test_tmp/login/.publish.lock"
+flock 8
+inode=$(stat -c %i "$test_tmp/login/.publish.lock")
+as_root unlock <"$test_tmp/grid" 8>&- &
+writer=$!
+for attempt in {1..200}; do
+  if ! kill -0 "$writer" 2>/dev/null || grep -q -- "-> .*:$inode " /proc/locks; then
+    break
+  fi
+  (( attempt < 200 )) || fail "the picture writer reaches the publication lock"
+  sleep 0.01
+done
+mv "$test_tmp/clean" "$test_tmp/login/colors"
+flock -u 8
+wait "$writer"
+grep -q '^#' "$test_tmp/login/colors" || fail "finishing a boot write cannot clear a newer picture's retry marker"
 as_root unlock <"$test_tmp/grid"
 [[ $(grep -c '^#' "$test_tmp/login/colors") == 1 && $(head -n1 "$test_tmp/login/colors") == "background=#112233" ]] || fail "the colors say once that the ESP is behind"
 [[ $(magick identify -format '%wx%h' "$test_tmp/login/unlock-picture.png") == 320x160 ]] || fail "the unlock picture keeps its size"

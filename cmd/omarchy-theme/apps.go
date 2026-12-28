@@ -1010,6 +1010,13 @@ func cmdSetSplashPicture(args []string, cio cmdIO) error {
 	}
 	dest := filepath.Join(systemDir, args[0]+"-picture")
 	if args[0] == "unlock" {
+		// A finishing boot write must not clear this picture's pending marker.
+		local, err := acquireFlock(filepath.Join(systemDir, ".publish.lock"))
+		if err != nil {
+			return err
+		}
+		defer releaseFlock(local)
+
 		// omarchy-theme-set-splash-colors copies the grid to the ESP. Until it has,
 		// the colors say so, and the next theme change tries again.
 		const pending = "# The boot splash may not have the unlock picture yet.\n"
