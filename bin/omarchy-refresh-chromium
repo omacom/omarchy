@@ -2,17 +2,14 @@
 
 # omarchy:summary=Refresh the ~/.config/chromium-flags.conf file from the Omarchy defaults.
 
-# Refresh the Chromium configuration
-omarchy-refresh-config chromium-flags.conf
-omarchy-tailscale-bridge browsers
+# Don't apply flags to the old configuration if the reset failed.
+omarchy-refresh-config chromium-flags.conf || exit $?
 
-# Install/refresh the native messaging hosts used by the bundled extensions
-omarchy-install-chromium-copy-url
-omarchy-install-chromium-ytdlp
-
-# Put the Snapdragon camera and video decoding settings back. Last, so a
-# failure of either is the command's result.
+# Restore each integration even if another fails.
 status=0
+omarchy-tailscale-bridge browsers || status=$?
+omarchy-install-chromium-copy-url || status=$?
+omarchy-install-chromium-ytdlp || status=$?
 omarchy-install-camera || status=$?
 omarchy-install-video-decode || status=$?
 exit "$status"
