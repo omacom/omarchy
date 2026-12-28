@@ -10,6 +10,11 @@ echo "Remove the installer limine hook that overwrites a signed limine_x64.efi"
 hook="${OMARCHY_LIMINE_PACMAN_HOOK:-/etc/pacman.d/hooks/99-omarchy-limine.hook}"
 efi="${OMARCHY_LIMINE_EFI:-/boot/EFI/limine/limine_x64.efi}"
 
+# Avoid deferring on sudo when there is nothing to repair.
+if [[ ! -e $hook ]] && ! omarchy-cmd-present sbctl; then
+  exit 0
+fi
+
 # A non-wheel user can never authorize the repair, so leave it to a wheel user
 # rather than deferring this migration forever.
 (( EUID == 0 )) || [[ " $(id -nG) " == *" wheel "* ]] || exit 0
