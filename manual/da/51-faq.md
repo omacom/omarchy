@@ -64,11 +64,11 @@ Kør _Opsætning > Region > Tidszone_ i Omarchy-menuen og vælg fra listen. Hvis
 
 ### Hvordan ændrer jeg min DNS, deler min Wi-Fi eller tjekker min forbindelseshastighed?
 
-DNS findes under _Opsætning > Netværk > DNS_, _Opsætning > Netværk > QR Code_ viser en kode, en telefon kan scanne for at komme på din Wi-Fi, og _Udløs > Hastighedstest > Netværk_ måler din forbindelse. Se [netværk](36-networking.md).
+DNS findes under _Opsætning > Netværk > DNS_, _Opsætning > Netværk > QR Code_ viser en kode, en telefon kan scanne for at komme på din Wi-Fi, og _Udfør > Hastighedstest > Netværk_ måler din forbindelse. Se [netværk](36-networking.md).
 
 ### Hvordan tjekker jeg, hvor hurtig min disk er?
 
-_Udløs > Hastighedstest > Disk_ måler live læse- og skrivehastighed på dit drev, eller `omarchy disk speedtest` fra terminalen.
+_Udfør > Hastighedstest > Disk_ måler live læse- og skrivehastighed på dit drev, eller `omarchy disk speedtest` fra terminalen.
 
 ## Printere og skærme
 
