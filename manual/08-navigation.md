@@ -161,7 +161,7 @@ To move a window off either the scratchpad or the console, send it directly to a
 
 ### Controlling windows from scripts
 
-Scripts and agents often drive windows with `hyprctl`, but the classic dispatch syntax from older Hyprland guides no longer works under Omarchy's Lua config: `hyprctl dispatch` is a Lua shorthand, so an argument like `title:Tor Browser` is parsed as Lua and fails on the colon. Pass a Lua expression instead, in a single-quoted string so the shell leaves it alone:
+Omarchy uses Hyprland's Lua config, so `hyprctl dispatch` expects a Lua expression. The old `focuswindow title:Tor Browser` syntax won't parse. Use single quotes to keep the shell from changing the expression.
 
 ```bash
 # Focus a window by title
@@ -170,17 +170,17 @@ hyprctl dispatch 'hl.dsp.focus({ window = "title:Tor Browser" })'
 # Float an open window, or tile it again with "off"
 hyprctl dispatch 'hl.dsp.window.float({ window = "title:Tor Browser", action = "on" })'
 
-# Move a window to workspace 9 without following it
+# Move a window to workspace ID 9 without following it
 hyprctl dispatch 'hl.dsp.window.move({ window = "title:Tor Browser", workspace = "9", follow = false })'
 ```
 
-To float every new window of an app until the next reload, add a runtime window rule the same way:
+Run `hyprctl clients` to find a window's title and class. To open new windows of class `app` floating, add a rule with Omarchy's `o.window` helper.
 
 ```bash
-hyprctl eval 'hl.window_rule({ match = { class = "^app$" }, float = true })'
+hyprctl eval 'o.window("^app$", { float = true })'
 ```
 
-Runtime rules clear on `hyprctl reload`. To keep one permanently, put the same `hl.window_rule(...)` call in a Lua file under `~/.config/hypr/`, such as `looknfeel.lua`, instead of running it with `hyprctl eval`.
+The rule lasts until the next `hyprctl reload`. To keep it across reloads, put `o.window("^app$", { float = true })` in `~/.config/hypr/looknfeel.lua`.
 
 ### It takes some getting used to!
 
