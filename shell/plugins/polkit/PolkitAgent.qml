@@ -51,6 +51,10 @@ Item {
   property string currentSupplementary: ""
   property bool responseRequired: false
   property bool responseVisible: false
+  // The password is shown rather than dots, toggled with the eye or Tab, and
+  // only while there is something typed: every new attempt starts hidden.
+  property bool passwordRevealed: false
+  readonly property bool canReveal: !responseVisible && !submitted && !errorFlash && passwordInput.text.length > 0
   property bool failed: false
   property bool errorFlash: false
   // The private authentication store opens this only after lock discovery.
@@ -248,6 +252,10 @@ Item {
       resetSnapshot()
       nextDrive()
     }
+  }
+
+  function toggleReveal() {
+    passwordRevealed = !passwordRevealed && canReveal
   }
 
   function refocus() {
@@ -557,6 +565,7 @@ Item {
           TextInput {
             id: passwordInput
             anchors.fill: parent
+            anchors.rightMargin: root.canReveal ? revealToggle.implicitWidth + Style.spacing.sm : 0
             verticalAlignment: TextInput.AlignVCenter
             activeFocusOnPress: true
             selectByMouse: true
@@ -565,7 +574,7 @@ Item {
             selectedTextColor: root.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.iconLarge
-            echoMode: root.responseVisible ? TextInput.Normal : TextInput.Password
+            echoMode: root.responseVisible || root.passwordRevealed ? TextInput.Normal : TextInput.Password
             passwordCharacter: "\u2022"
             color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
             cursorVisible: activeFocus && !root.submitted && !root.errorFlash
@@ -573,9 +582,13 @@ Item {
             enabled: root.dialogVisible
             onAccepted: root.submitResponse()
             onTextEdited: root.hideCancel()
+            onTextChanged: if (text.length === 0) root.passwordRevealed = false
             Keys.onPressed: function(event) {
               if (event.key === Qt.Key_Escape) {
                 root.cancelRequest()
+                event.accepted = true
+              } else if (event.key === Qt.Key_Tab && event.modifiers === Qt.NoModifier) {
+                root.toggleReveal()
                 event.accepted = true
               }
             }
@@ -583,6 +596,23 @@ Item {
             HoverHandler {
               enabled: !passwordInput.readOnly
               cursorShape: Qt.IBeamCursor
+            }
+          }
+
+          // Crossed out while the password is hidden, as on the lock screen.
+          PanelActionButton {
+            id: revealToggle
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.canReveal
+            iconText: root.passwordRevealed ? "󰈈" : "󰈉"
+            foreground: root.passwordRevealed ? root.foreground : Util.alpha(root.foreground, 0.6)
+            hoverColor: root.foreground
+            fontFamily: root.fontFamily
+            fontSize: Style.font.iconLarge
+            onClicked: {
+              root.toggleReveal()
+              root.refocus()
             }
           }
 
