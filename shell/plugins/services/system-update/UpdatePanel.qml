@@ -1121,7 +1121,7 @@ Item {
                       if (root.pendingMode === "check_error") return Commons.I18n.t("update.checkFailed")
                       if (root.pendingMode === "uptodate") {
                         var ago = root.service && root.service.lastCheckedMs > 0
-                          ? UpdateModel.formatAgo(root.service.lastCheckedMs)
+                          ? UpdateModel.formatAgo(root.service.lastCheckedMs, Commons.I18n.t, Commons.I18n.formatNumber)
                           : ""
                         var suffix = ago !== "" ? Commons.I18n.t("update.checkedAgo").arg(ago) : Commons.I18n.t("update.checkedJustNow")
                         return Commons.I18n.t("update.upToDate") + "  \u00b7  " + suffix
@@ -1412,7 +1412,7 @@ Item {
                         Text {
                           visible: elapsedSec > 0 && (stStatus === "done" || stStatus === "warning" || stStatus === "failed" || isCurrent)
                           textFormat: Text.PlainText
-                          text: UpdateModel.formatDuration(elapsedSec)
+                          text: UpdateModel.formatDuration(elapsedSec, Commons.I18n.t, Commons.I18n.formatNumber)
                           color: isCurrent ? Commons.Color.accent : root.dim
                           font.family: root.fontFamily
                           font.pixelSize: Style.font.caption
@@ -1586,7 +1586,7 @@ Item {
                     var elapsed = (root.activeRun && root.activeRun.startedAt && root.activeRun.finishedAt)
                       ? Math.max(1, root.activeRun.finishedAt - root.activeRun.startedAt) : 0
                     return elapsed > 0
-                      ? Commons.I18n.t("update.completedIn").arg(UpdateModel.formatDuration(elapsed))
+                      ? Commons.I18n.t("update.completedIn").arg(UpdateModel.formatDuration(elapsed, Commons.I18n.t, Commons.I18n.formatNumber))
                       : Commons.I18n.t("update.upToDate")
                   }
                   color: root.dim

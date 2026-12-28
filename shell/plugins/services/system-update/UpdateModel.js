@@ -62,23 +62,31 @@ function classifyLine(line) {
   return "normal"
 }
 
-function formatDuration(seconds) {
+function formatDuration(seconds, tr, formatNumber) {
+  var t = typeof tr === "function" ? tr : function(_k, fallback) { return fallback }
+  var fmt = typeof formatNumber === "function" ? formatNumber : function(n) { return String(n) }
   var s = Math.max(0, Math.floor(Number(seconds) || 0))
-  if (s < 60) return s + "s"
+  if (s < 60) return t("update.durationSeconds", "%1s").replace("%1", fmt(s))
   var m = Math.floor(s / 60)
   var rem = s % 60
-  if (m < 60) return rem > 0 ? (m + "m " + rem + "s") : (m + "m")
+  if (m < 60) {
+    return rem > 0
+      ? t("update.durationMinutesSeconds", "%1m %2s").replace("%1", fmt(m)).replace("%2", fmt(rem))
+      : t("update.durationMinutes", "%1m").replace("%1", fmt(m))
+  }
   var h = Math.floor(m / 60)
   var rm = m % 60
-  return h + "h " + rm + "m"
+  return t("update.durationHoursMinutes", "%1h %2m").replace("%1", fmt(h)).replace("%2", fmt(rm))
 }
 
-function formatAgo(ms) {
+function formatAgo(ms, tr, formatNumber) {
+  var t = typeof tr === "function" ? tr : function(_k, fallback) { return fallback }
+  var fmt = typeof formatNumber === "function" ? formatNumber : function(n) { return String(n) }
   var diff = Math.max(0, Math.floor((Date.now() - Number(ms || 0)) / 1000))
   if (diff < 60) return ""
-  if (diff < 3600) return Math.floor(diff / 60) + "m"
-  if (diff < 86400) return Math.floor(diff / 3600) + "h"
-  return Math.floor(diff / 86400) + "d"
+  if (diff < 3600) return t("update.durationMinutes", "%1m").replace("%1", fmt(Math.floor(diff / 60)))
+  if (diff < 86400) return t("update.durationHours", "%1h").replace("%1", fmt(Math.floor(diff / 3600)))
+  return t("update.durationDays", "%1d").replace("%1", fmt(Math.floor(diff / 86400)))
 }
 
 function formatGiB(bytes, formatNumber) {

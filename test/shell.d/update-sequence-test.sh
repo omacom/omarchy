@@ -150,7 +150,7 @@ grep -qF "$test_tmp/analyze.log" "$analyzer_bin/omarchy-update-analyze-logs" && 
 printf '#!/bin/bash\nexit 1\n' >"$analyzer_bin/omarchy-hw-aarch64-apple"
 chmod +x "$analyzer_bin/"*
 ln -s "$ROOT/bin/omarchy-i18n" "$analyzer_bin/omarchy-i18n"
-analyze() { PATH="$analyzer_bin:$PATH" omarchy-update-analyze-logs "$@"; }
+analyze() { XDG_STATE_HOME="$test_tmp/state" PATH="$analyzer_bin:$PATH" omarchy-update-analyze-logs "$@"; }
 build="(4/9) Updating linux initcpios..."
 printf '%s\n' "$build" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
 switch_end=$(stat -c %s "$test_tmp/analyze.log")
