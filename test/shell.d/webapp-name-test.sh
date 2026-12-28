@@ -178,6 +178,13 @@ HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
   "$ROOT/bin/omarchy-tui-remove" "!!!" >/dev/null
 [[ ! -e "$apps_dir/!!!.desktop" && ! -e "$icons_dir/$punct_icon.png" ]] ||
   fail "tui remove deletes both launcher and fallback icon for punctuation-only names"
+
+HOME="$tmp_dir/home" PATH="$tmp_dir/ibin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" "!!!" "btop" tile "https://example.test/icon.png" >/dev/null
+touch "$icons_dir/.png"
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-tui-remove-all" >/dev/null
+[[ ! -e "$apps_dir/!!!.desktop" && ! -e "$icons_dir/$punct_icon.png" && -f "$icons_dir/.png" ]] ||
+  fail "tui remove all deletes the fallback icon and leaves unrelated files alone"
 pass "tui install and remove guard against path traversal, key injection, and icon clobbering"
 
 # RetroArch launcher escapes special characters in ROM paths and resolves relative paths.
