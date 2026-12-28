@@ -40,7 +40,6 @@ case "$*" in
     [[ ${STUB_EXTERNAL:-no} != "yes" && ${STUB_ACTIVE:-no} != "yes" ]] || echo /org/freedesktop/NetworkManager/ActiveConnection/1
     ;;
   "-t -f UUID,TYPE connection show") printf '%s\n' "${STUB_PROFILES:-}" ;;
-  "-g connection.controller connection show "*) printf '%s\n' "$controller" ;;
   "device reapply wlan0") [[ ${STUB_REAPPLY:-yes} == yes ]] ;;
   "-g GENERAL.CON-UUID device show wlan0") echo "$STUB_UUID" ;;
   "--escape no -g connection.type,connection.controller,ipv4.method,ipv4.ignore-auto-dns,ipv6.method,ipv6.ignore-auto-dns,ipv4.dns,ipv6.dns connection show "*)
@@ -134,6 +133,19 @@ bash "$dns" --has-managed-dns && fail "manual DNS alone does not identify an Oma
 STUB_LOG=/dev/null bash "$dns" Cloudflare
 bash "$dns" --has-managed-dns || fail "recognizes the generated provider without the old drop-in"
 pass "only the generated resolved.conf identifies a legacy provider"
+
+for saved in 192.0.2.53 1.1.1.1,1.0.0.1; do
+  STUB_LOG=/dev/null bash "$dns" Cloudflare
+  : >"$work/log"
+  STUB_LOG="$work/log" STUB_PROFILES="$uuid:bridge" STUB_TYPE=bridge STUB_METHOD4=manual STUB_IGNORE4=yes STUB_DNS4=$saved STUB_METHOD6=disabled \
+    bash "$dns" DHCP
+  if [[ $saved == "192.0.2.53" ]]; then
+    refute_modify "DHCP preserves a static bridge's own DNS"
+  else
+    grep -Fq "connection modify $uuid ipv4.ignore-auto-dns no ipv4.dns " "$work/log" ||
+      fail "DHCP clears the outgoing provider on a pinned bridge"
+  fi
+done
 
 # A bridge or bond port is an Ethernet profile that takes its IP settings from
 # the controller, and nmcli prints none of them.

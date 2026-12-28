@@ -291,7 +291,7 @@ connection_external() {
 }
 
 # From <info> (profile_dns_info's output), fill profile_dns_settings with the
-# nmcli settings that pin <ipv4> <ipv6>, and set profile_dns_pinned=yes when the
+# nmcli settings to pin or clear <ipv4> <ipv6>. Set profile_dns_pinned=yes when the
 # profile already uses the selected servers on every family it can carry. Returns 1
 # when the profile takes no DNS of its own: not an uplink type, a bridge, bond
 # or team port (its controller carries its IP settings), a hotspot (ipv4.method
@@ -300,7 +300,7 @@ connection_external() {
 # takes no DNS (IPv6 disabled, say) and fails the whole modify, so only those
 # families are set.
 read_profile_dns_settings() {
-  local info="$1" ipv4_dns="$2" ipv6_dns="$3"
+  local info="$1" ipv4_dns="$2" ipv6_dns="$3" action="${4:-}"
   local fields=()
 
   profile_dns_settings=()
@@ -312,20 +312,34 @@ read_profile_dns_settings() {
   [[ -z ${fields[2]:-} ]] || return 1
   [[ ${fields[3]:-} != "shared" ]] || return 1
 
-  case "${fields[3]:-}" in
-    link-local|disabled) ;;
-    *)
-      profile_dns_settings+=(ipv4.ignore-auto-dns yes ipv4.dns "$ipv4_dns")
-      [[ ${fields[4]:-} == "yes" && ${fields[7]:-} == "${ipv4_dns// /,}" ]] || profile_dns_pinned=no
-      ;;
-  esac
-  case "${fields[5]:-}" in
-    link-local|ignore|disabled) ;;
-    *)
-      profile_dns_settings+=(ipv6.ignore-auto-dns yes ipv6.dns "$ipv6_dns")
-      [[ ${fields[6]:-} == "yes" && ${fields[8]:-} == "${ipv6_dns// /,}" ]] || profile_dns_pinned=no
-      ;;
-  esac
+  local family method ignore saved servers pinned
+  for family in ipv4 ipv6; do
+    if [[ $family == "ipv4" ]]; then
+      method=${fields[3]:-} ignore=${fields[4]:-} saved=${fields[7]:-} servers=$ipv4_dns
+    else
+      method=${fields[5]:-} ignore=${fields[6]:-} saved=${fields[8]:-} servers=$ipv6_dns
+    fi
+    case "$method" in
+      link-local|disabled|ignore) continue ;;
+    esac
+
+    pinned=no
+    if [[ $ignore == "yes" && $saved == "${servers// /,}" ]]; then
+      pinned=yes
+    else
+      profile_dns_pinned=no
+    fi
+
+    if [[ $action == "--clear" ]]; then
+      # Unlike Wi-Fi and Ethernet, logical uplinks were never pinned by the old command.
+      case "${fields[1]}" in
+        bridge|bond|vlan|team) [[ $pinned == "yes" && -n ${ipv4_dns}${ipv6_dns} ]] || continue ;;
+      esac
+      profile_dns_settings+=("$family.ignore-auto-dns" no "$family.dns" "")
+    else
+      profile_dns_settings+=("$family.ignore-auto-dns" yes "$family.dns" "$servers")
+    fi
+  done
   (( ${#profile_dns_settings[@]} > 0 ))
 }
 
@@ -346,42 +360,10 @@ set_connection_dns() {
       dns_change_failed=true
       continue
     fi
-    read_profile_dns_settings "$info" "$ipv4_dns" "$ipv6_dns" || continue
+    read_profile_dns_settings "$info" "$ipv4_dns" "$ipv6_dns" "${3:-}" || continue
 
     if ! nmcli connection modify "$uuid" "${profile_dns_settings[@]}" >/dev/null; then
-      echo "omarchy-dns: could not set DNS on $uuid" >&2
-      dns_change_failed=true
-    fi
-  done < <(nmcli -t -f UUID,TYPE connection show)
-}
-
-clear_connection_dns() {
-  local uuid type controller external
-
-  while IFS=: read -r uuid type; do
-    [[ -n $uuid ]] || continue
-    networkmanager_dns_connection "$type" || continue
-    if ! external=$(connection_external "$uuid"); then
-      echo "omarchy-dns: could not read $uuid" >&2
-      dns_change_failed=true
-      continue
-    fi
-    [[ $external == "no" ]] || continue
-    # Bridge/bond/team ports inherit IP settings from their controller.
-    if ! controller=$(nmcli -g connection.controller connection show "$uuid"); then
-      echo "omarchy-dns: could not read $uuid" >&2
-      dns_change_failed=true
-      continue
-    fi
-    [[ -z $controller ]] || continue
-
-    if ! nmcli connection modify "$uuid" \
-      ipv4.ignore-auto-dns no \
-      ipv4.dns "" \
-      ipv6.ignore-auto-dns no \
-      ipv6.dns "" \
-      >/dev/null; then
-      echo "omarchy-dns: could not reset DNS on $uuid" >&2
+      echo "omarchy-dns: could not update DNS on $uuid" >&2
       dns_change_failed=true
     fi
   done < <(nmcli -t -f UUID,TYPE connection show)
@@ -518,6 +500,13 @@ fi
 
 lock_dns_changes
 
+# Keep the outgoing provider available to identify remaining pins if a reset fails.
+if [[ $provider == "DHCP" ]]; then
+  parse_dns_servers "$(resolved_dns)"
+  set_connection_dns "$ipv4_dns" "$ipv6_dns" --clear
+  [[ $dns_change_failed == "false" ]] || exit 1
+fi
+
 rm -f "$NM_DNS_CONF"
 install -d -m 0755 "$(dirname "$NM_DISPATCHER_LINK")"
 ln -sfn "$NM_DISPATCHER_TARGET" "$NM_DISPATCHER_LINK"
@@ -535,10 +524,6 @@ Google)
 
 AliDNS)
   set_connection_dns "223.5.5.5 223.6.6.6" "2400:3200::1 2400:3200:baba::1"
-  ;;
-
-DHCP)
-  clear_connection_dns
   ;;
 
 Custom)
