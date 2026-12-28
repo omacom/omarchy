@@ -77,7 +77,7 @@ Item {
       opacity: mouse.pressed ? 0.7 : 1
       scale: mouse.containsMouse && Style.cornerRadius > 0 ? 1.06 : 1
 
-      Behavior on scale { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+      Behavior on scale { NumberAnimation { duration: Style.duration(140); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
     }
 
     // On a plate of the theme's own background, so it reads on any wallpaper.
@@ -88,7 +88,7 @@ Item {
       radius: Style.cornerRadius
       color: tile.lit ? Commons.Color.accent : Util.alpha(Commons.Color.background, mouse.containsMouse ? 0.9 : 0.75)
 
-      Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+      Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.InOutQuad } }
     }
 
     Text {
