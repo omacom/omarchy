@@ -72,6 +72,7 @@ Item {
   readonly property bool dialogVisible: (polkitAgent.isActive && !authenticationBlocked && !dismissed) || driveDevice !== ""
 
   onSubmittedChanged: if (submitted) hideCancel()
+  onFingerprintModeChanged: Qt.callLater(refocus)
 
   PointerMoveGate {
     id: pointerGate
