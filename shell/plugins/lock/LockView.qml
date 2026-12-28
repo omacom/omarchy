@@ -33,6 +33,10 @@ Item {
   property string passwordText: ""
   property bool syncingPasswordText: false
   property bool viewReady: false
+  // The password is shown rather than dots, toggled with the eye or Tab. Kept
+  // per screen, so showing it on one doesn't show it on a projector too, and
+  // only while there is something typed: every new attempt starts hidden.
+  property bool passwordRevealed: false
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
   readonly property int fieldWidth: 381
@@ -44,6 +48,10 @@ Item {
   // Space to keep clear on each side of the field for the fingerprint icon
   // (icon width plus a gap) so the centered dots never run under it.
   readonly property real fingerprintReserve: fingerprintConfigured ? Math.round(fingerprintIcon.implicitWidth + 12) : 0
+  readonly property bool canReveal: inputEnabled && !authenticatingPassword && passwordInput.text.length > 0
+  // The eye sits inside the fingerprint icon, and only while there is a
+  // password to show, so the prompt and the failure message keep their width.
+  readonly property real revealReserve: canReveal ? revealToggle.implicitWidth + Style.spacing.sm : 0
   // Shrink the dots to fit once the password outgrows the field, so every
   // keystroke stays visible — otherwise long passwords clip with no feedback.
   readonly property real passwordDotScale: dotMetrics.advanceWidth > 0
@@ -80,6 +88,17 @@ Item {
   // typing a password; only holding Backspace/Delete to clear stays useful.
   function dropsAutoRepeat(key) {
     return key !== Qt.Key_Backspace && key !== Qt.Key_Delete
+  }
+
+  function toggleReveal() {
+    passwordRevealed = !passwordRevealed && canReveal
+  }
+
+  // The field can show its text, so nothing but typing may fill it: pasting
+  // would let anyone at a locked machine read its clipboard. Copying would
+  // leave the password on the clipboard, and undo bring back a cleared one.
+  function blocksEditingKey(event) {
+    return [StandardKey.Paste, StandardKey.Copy, StandardKey.Cut, StandardKey.Undo, StandardKey.Redo].some(key => event.matches(key))
   }
 
   function syncPasswordText() {
@@ -120,14 +139,15 @@ Item {
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
   }
 
-  // Measures the masked password at full size; passwordDotScale compares this
-  // against the field width to decide how far the dots must shrink to fit.
+  // Measures the password as drawn, dots or shown, at full size;
+  // passwordDotScale compares this against the field width to decide how far
+  // it must shrink to fit.
   TextMetrics {
     id: dotMetrics
     font.family: Style.font.family
     font.pixelSize: root.passwordDotFontSize
-    font.letterSpacing: root.passwordDotLetterSpacing
-    text: "●".repeat(passwordInput.text.length)
+    font.letterSpacing: root.passwordRevealed ? 0 : root.passwordDotLetterSpacing
+    text: root.passwordRevealed ? passwordInput.text : "●".repeat(passwordInput.text.length)
   }
 
   Rectangle {
@@ -213,18 +233,18 @@ Item {
         id: passwordInput
         anchors.fill: parent
         anchors.topMargin: inputField.borderTop
-        // Reserve the fingerprint icon's width on both sides so the centered
-        // dots stay symmetric and never slide under the icon as they grow.
-        anchors.rightMargin: inputField.borderRight + 18 + root.fingerprintReserve
+        // Reserve the icons' width on both sides so the centered dots stay
+        // symmetric and never slide under the icons as they grow.
+        anchors.rightMargin: inputField.borderRight + 18 + root.fingerprintReserve + root.revealReserve
         anchors.bottomMargin: inputField.borderBottom
-        anchors.leftMargin: inputField.borderLeft + 18 + root.fingerprintReserve
+        anchors.leftMargin: inputField.borderLeft + 18 + root.fingerprintReserve + root.revealReserve
         verticalAlignment: TextInput.AlignVCenter
         horizontalAlignment: TextInput.AlignHCenter
         activeFocusOnPress: true
         clip: true
         enabled: root.inputEnabled && !root.authenticatingPassword
         readOnly: root.authenticatingPassword
-        echoMode: TextInput.Password
+        echoMode: root.passwordRevealed ? TextInput.Normal : TextInput.Password
         passwordCharacter: "\u25CF"
         passwordMaskDelay: 0
         color: Commons.Color.lock.text
@@ -232,7 +252,7 @@ Item {
         selectedTextColor: Commons.Color.lock.text
         font.family: Style.font.family
         font.pixelSize: text.length > 0 ? Math.max(1, Math.floor(root.passwordDotFontSize * root.passwordDotScale)) : root.fieldFontSize
-        font.letterSpacing: text.length > 0 ? root.passwordDotLetterSpacing * root.passwordDotScale : 0
+        font.letterSpacing: text.length > 0 && !root.passwordRevealed ? root.passwordDotLetterSpacing * root.passwordDotScale : 0
         cursorVisible: activeFocus && root.showPasswordCursor && text.length > 0
         cursorDelegate: Rectangle {
           width: 2
@@ -241,6 +261,7 @@ Item {
         }
 
         onTextChanged: {
+          if (text.length === 0) root.passwordRevealed = false
           if (!root.syncingPasswordText) root.passwordTextEdited(text)
           if (text.length > 0) {
             root.wakeRequested()
@@ -263,8 +284,22 @@ Item {
           if (event.key === Qt.Key_Escape || (event.modifiers & Qt.ControlModifier && event.key === Qt.Key_U)) {
             root.passwordTextEdited("")
             event.accepted = true
+          } else if (event.key === Qt.Key_Tab && event.modifiers === Qt.NoModifier) {
+            root.toggleReveal()
+            event.accepted = true
+          } else if (root.blocksEditingKey(event)) {
+            event.accepted = true
           }
         }
+      }
+
+      // Takes the pointer from the field, where a middle click pastes the
+      // selection and a drag copies to it (see blocksEditingKey).
+      MouseArea {
+        anchors.fill: passwordInput
+        acceptedButtons: Qt.AllButtons
+        cursorShape: Qt.IBeamCursor
+        onPressed: { root.wakeRequested(); root.forcePasswordFocus() }
       }
 
       Text {
@@ -280,6 +315,25 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
+      }
+
+      // Crossed out while the password is hidden, as on the login screen.
+      PanelActionButton {
+        id: revealToggle
+        objectName: "revealToggle"
+        anchors.right: parent.right
+        anchors.rightMargin: inputField.borderRight + 18 + root.fingerprintReserve
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.canReveal
+        iconText: root.passwordRevealed ? "󰈈" : "󰈉"
+        foreground: root.passwordRevealed ? Commons.Color.lock.text : Commons.Color.lock.placeholder
+        hoverColor: Commons.Color.lock.text
+        fontSize: Math.round(root.fieldFontSize * 1.1)
+        onClicked: {
+          root.wakeRequested()
+          root.toggleReveal()
+          root.forcePasswordFocus()
+        }
       }
 
       // Fingerprint hint pinned inside the field's right edge when a sensor is

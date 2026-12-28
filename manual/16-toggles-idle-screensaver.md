@@ -103,4 +103,6 @@ _Install_ below the list adds one from a git repository (`omarchy screensaver in
 
 `Super + Ctrl + L` locks the machine. That runs the lock screen from the Omarchy shell, blanks the display, resets your keyboard layout to the first one so you're not typing your password in the wrong alphabet, and, if you have it running, locks 1Password on the way out.
 
+While you type your password, `Tab` or a click on the eye in the field shows it instead of the dots, and hides it again. It's always hidden when you start over, and what you've typed is cleared when the display turns off.
+
 The lock screen takes a password, and it'll take a fingerprint too once you've set one up. That, and the other ways to authenticate, are covered in [hardware authentication](38-hardware-authentication.md).

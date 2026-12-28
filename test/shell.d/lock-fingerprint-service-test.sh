@@ -68,9 +68,11 @@ function input(idle) {
   vm.runInContext('(function() {' + inputChanged + '})()', context)
 }
 
+state.enteredPassword = 'typed'
 state.armBlankTimer()
 fireBlankTimer()
 assert(state.fingerprintPaused && state.blankProcess.running, 'the countdown blanks and pauses retries once input is idle')
+assertEqual(state.enteredPassword, '', 'a blank clears a password left in the field, which the eye could show')
 input(false)
 assert(!state.fingerprintPaused && state.wakeProcess.running, 'compositor-only input wakes the paused reader')
 assert(state.fingerprintRetryTimer.running && state.fingerprintRetryTimer.interval === 250, 'compositor-only wake schedules the existing 250 ms retry')
