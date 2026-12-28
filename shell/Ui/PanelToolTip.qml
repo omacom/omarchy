@@ -59,7 +59,6 @@ HoverHandler {
 
   function _dismiss() {
     delayTimer.stop()
-    timeoutTimer.stop()
     _shown = false
   }
 
@@ -70,24 +69,13 @@ HoverHandler {
   }
 
   function _tryCloseOnPointer(scenePos, isPress) {
-    if (!popupSurface.visible) return false
+    if (!popupSurface.visible) return
     var onOutside = (closePolicy & (isPress ? Popup.CloseOnPressOutside : Popup.CloseOnReleaseOutside)) !== 0
     var onOutsideParent = (closePolicy & (isPress ? Popup.CloseOnPressOutsideParent : Popup.CloseOnReleaseOutsideParent)) !== 0
-    if (!onOutside && !onOutsideParent) return false
-    if (_pointInItem(popupSurface, scenePos)) return false
-    if (onOutsideParent && _pointInItem(root.parent, scenePos)) return false
+    if (!onOutside && !onOutsideParent) return
+    if (_pointInItem(popupSurface, scenePos)) return
+    if (onOutsideParent && _pointInItem(root.parent, scenePos)) return
     _dismiss()
-    return true
-  }
-
-  function _showNow() {
-    _shown = true
-    if (timeout > 0) {
-      timeoutTimer.interval = timeout
-      timeoutTimer.restart()
-    } else {
-      timeoutTimer.stop()
-    }
   }
 
   function _syncVisibility() {
@@ -95,7 +83,7 @@ HoverHandler {
       if (_shown) return
       if (delay <= 0) {
         delayTimer.stop()
-        _showNow()
+        _shown = true
       } else {
         delayTimer.interval = delay
         delayTimer.restart()
@@ -109,20 +97,9 @@ HoverHandler {
   onVisibleChanged: _syncVisibility()
   onTextChanged: _syncVisibility()
   onDelayChanged: _syncVisibility()
-  onTimeoutChanged: {
-    if (_shown) {
-      if (timeout > 0) {
-        timeoutTimer.interval = timeout
-        timeoutTimer.restart()
-      } else {
-        timeoutTimer.stop()
-      }
-    }
-  }
 
   Component.onDestruction: {
     delayTimer.stop()
-    timeoutTimer.stop()
     dismissObserver.visible = false
     dismissObserver.parent = null
     popupSurface.visible = false
@@ -133,13 +110,13 @@ HoverHandler {
     id: delayTimer
     repeat: false
     onTriggered: {
-      if (root.visible && root.text !== "") root._showNow()
+      if (root.visible && root.text !== "") root._shown = true
     }
   }
 
   property Timer _timeoutTimer: Timer {
-    id: timeoutTimer
-    repeat: false
+    interval: Math.max(0, root.timeout)
+    running: root._shown && root.timeout > 0
     onTriggered: root._dismiss()
   }
 
@@ -154,13 +131,10 @@ HoverHandler {
     parent: overlay
     visible: popupSurface.visible && root._hasPointerClosePolicy && overlay !== null
     z: popupSurface.z + 1
-    x: 0
-    y: 0
     width: overlay ? overlay.width : 0
     height: overlay ? overlay.height : 0
 
     PointHandler {
-      id: pointerObserver
       enabled: dismissObserver.visible
       target: null
       acceptedButtons: Qt.AllButtons
