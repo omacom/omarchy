@@ -36,6 +36,23 @@ printf '%s\n' 'nonsense' '{"id":1,"verb":"watch"}' '{"id":2,"verb":"click","args
 jq -se 'length == 6 and .[0].ready and all(.[1:][]; .ok == false and .code == 2) and ([.[2:][].id] == [1, 2, 3, 4])' "$TMP_ROOT/served" >/dev/null ||
   fail "serve should answer each request in order: $(<"$TMP_ROOT/served")"
 
+# libatspi aborts the process when the accessibility bus refuses a connection, as when its socket outlived it.
+status=0
+AT_SPI_BUS_ADDRESS="unix:path=$TMP_ROOT/no-bus" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY' || status=$?
+from omarchy_computer import a11y
+from omarchy_computer.errors import ComputerError
+
+a11y.settling()
+assert a11y._settling is None, "an action goes ahead without its report"
+for needs_bus in (a11y.reach, lambda: a11y._app_for(1, 0)):
+  try:
+    needs_bus()
+    raise SystemExit("an unreachable accessibility bus should be an error")
+  except ComputerError as error:
+    assert "accessibility bus is not reachable" in str(error), error
+PY
+(( status == 0 )) || fail "an unreachable accessibility bus should be reported, not abort, got $status"
+
 XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
 import os, socket, struct, threading
 from omarchy_computer import hypr, keyboard, capture, pointer

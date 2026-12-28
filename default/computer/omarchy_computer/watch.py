@@ -228,6 +228,7 @@ def run(query: str | None, as_json: bool):
     except OSError as error:
       raise ComputerError(f"Cannot connect to Hyprland events: {error}") from error
     a11y.ensure_enabled()
+    a11y.reach()
     listener = Atspi.EventListener.new(watch.accessible)
     registered = []
     dead = GLib.IOCondition.HUP | GLib.IOCondition.ERR
