@@ -700,7 +700,7 @@ pass "direct panel IPC opens and closes default panels"
 sleep 1
 hyprctl --batch 'dispatch hl.dsp.global("omarchy:panel.omarchy.network") ; dispatch hl.dsp.global("omarchy:escape")' >/dev/null
 sleep 1.5
-[[ $(scratch_layer_state omarchy-keyboard-panel) == absent ]] ||
+[[ $(scratch_layer_state omarchy-keyboard-panel) == "absent" ]] ||
   fail_with_log "Escape right after a panel shortcut cancels the panel"
 hyprctl --batch 'dispatch hl.dsp.global("omarchy:escape") ; dispatch hl.dsp.global("omarchy:panel.omarchy.network")' >/dev/null
 wait_scratch_layer omarchy-keyboard-panel mapped ||
