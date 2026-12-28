@@ -2,7 +2,7 @@
 group = "Vintage Machines"
 name = "Omiga Workbench"
 description = "Four colors, and you'll like them"
-mode = "dark"
+mode = "light"
 
 [colors]
 accent = "#ff8800"
