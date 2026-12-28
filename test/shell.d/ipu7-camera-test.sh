@@ -4,39 +4,39 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-leaf="$ROOT/install/hardware/intel/ipu7-camera.sh"
-
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
 stub_bin="$test_tmp/bin"
-mkdir -p "$stub_bin"
-cat >"$stub_bin/omarchy-pkg-add" <<'SH'
-#!/bin/bash
-printf '%s\n' "$*" >>"$CALL_LOG"
-SH
-# Not a sole linux-omarchy install, so the DKMS drivers are the expected choice.
-printf '%s\n' '#!/bin/bash' 'exit 1' >"$stub_bin/omarchy-hw-x86"
-printf '%s\n' '#!/bin/bash' 'exit 1' >"$stub_bin/omarchy-pkg-present"
-chmod +x "$stub_bin"/*
+export HOME="$test_tmp/home" PATH="$stub_bin:$ROOT/bin:$PATH"
+mkdir -p "$stub_bin" "$HOME/.config"
+# Force the DKMS path and keep the Snapdragon browser setup out of the test.
+for cmd in omarchy-hw-x86 omarchy-hw-aarch64-qualcomm; do
+  ln -s /usr/bin/false "$stub_bin/$cmd"
+done
+ln -s /usr/bin/echo "$stub_bin/omarchy-pkg-add"
 
 # An ACPI device with its _STA: 15 when fitted, 0 when the firmware lists one the board does not carry.
 add_acpi() {
-  local dir=$1 hid=$2 status=$3
+  local dir=$1/bus/acpi/devices hid=$2 status=$3
   mkdir -p "$dir/$hid:00"
   printf '%s\n' "$hid" >"$dir/$hid:00/hid"
   printf '%s\n' "$status" >"$dir/$hid:00/status"
 }
 
 assert_ipu7_camera() {
-  local desc=$1 acpi_dir=$2 expected=$3
-  local call_log="$test_tmp/calls.log"
-  : >"$call_log"
-  CALL_LOG="$call_log" OMARCHY_ACPI_DEVICES_PATH="$acpi_dir" OMARCHY_INSTALL_USER=tester PATH="$stub_bin:$PATH" \
-    bash -c 'source "$1"' bash "$leaf" || fail "$desc" "ipu7-camera.sh exited non-zero"
-  local actual
-  actual=$(cat "$call_log")
+  local desc=$1 expected=$3 actual flags="$HOME/.config/chromium-flags.conf"
+  export OMARCHY_SYS_ROOT="$2"
+  actual=$(OMARCHY_INSTALL_USER=tester bash -euo pipefail "$ROOT/install/hardware/intel/ipu7-camera.sh")
   [[ $actual == "$expected" ]] || fail "$desc" "expected: [$expected], actual: [$actual]"
+
+  : >"$flags"
+  omarchy-install-camera
+  if [[ -n $expected ]]; then
+    grep -q WebRtcPipeWireCamera "$flags" || fail "$desc" "Chromium lacks PipeWire capture"
+  else
+    [[ ! -s $flags ]] || fail "$desc" "unexpected Chromium flags"
+  fi
   pass "$desc"
 }
 
