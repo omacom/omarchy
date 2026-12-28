@@ -223,6 +223,8 @@ def best_action(query):
         continue
       if key.startswith("update.channel.") and not ({"channel", "update"} & said):
         continue
+      if key.startswith("setup.default.") and ({"open", "launch", "start"} & said):
+        continue
       if key.startswith("trigger.hardware.laptop-display-") and not ({"laptop", "on", "off"} & said):
         continue
       if key.startswith("trigger.hardware.mirror-display-") and "mirror" not in said:

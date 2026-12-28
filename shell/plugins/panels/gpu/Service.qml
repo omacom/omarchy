@@ -10,7 +10,8 @@ Item {
   property bool barHidden: false
 
   readonly property string widgetId: manifest?.id ?? "omarchy.gpu"
-  readonly property bool inBar: isPlaced(shell?.barConfig, widgetId)
+  // Replacement bars host the widget without the default barConfig layout.
+  readonly property bool inBar: isPlaced(shell?.barConfig, widgetId) || (!!shell?.bar && !shell?.barConfig)
 
   function isPlaced(config, id) {
     var layout = config?.layout || {}

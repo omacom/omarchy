@@ -85,7 +85,14 @@ fi
 sudo mkdir -p "$target"
 if [[ -n $store && $store != "$target" ]] && sudo test -d "$store"; then
   # Keep the old store intact and preserve any models already at the target.
-  sudo cp -a -n -- "$store/." "$target/"
+  # Only model data belongs in the shared store. A Modelfile or other private
+  # file stays behind even when the old parent directory was mode 0700.
+  for name in blobs manifests; do
+    if sudo test -d "$store/$name"; then
+      sudo mkdir -p "$target/$name"
+      sudo cp -a -n -- "$store/$name/." "$target/$name/"
+    fi
+  done
 fi
 if id ollama >/dev/null 2>&1; then
   # Hand over only Ollama's folders; other files in the store stay the user's.

@@ -249,9 +249,14 @@ else
 fi
 pass "gpu status is one line for the bar"
 
-index_output=$(OMARCHY_ML_GPU=nvidia "$ROOT/bin/omarchy-install-ml-pytorch" --print-index)
+index_output=$(OMARCHY_ML_GPU=nvidia OMARCHY_ML_TORCH_INDEX= "$ROOT/bin/omarchy-install-ml-pytorch" --print-index)
 index_line=${index_output%%$'\n'*}
-[[ $index_line == "https://download.pytorch.org/whl/cu132" ]] ||
+if "$ROOT/bin/omarchy-hw-nvidia-without-gsp"; then
+  expected_cuda="https://download.pytorch.org/whl/cu126"
+else
+  expected_cuda="https://download.pytorch.org/whl/cu132"
+fi
+[[ $index_line == "$expected_cuda" ]] ||
   fail "pytorch names the cuda wheel index" "$index_line"
 index_output=$(OMARCHY_ML_GPU=rocm "$ROOT/bin/omarchy-install-ml-pytorch" --print-index)
 [[ ${index_output%%$'\n'*} == "https://download.pytorch.org/whl/rocm7.1" ]] ||

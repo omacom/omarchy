@@ -105,6 +105,10 @@ def launch_for(name):
   # Keep the app id, so the next restore recognises the window it opened.
   if name == "org.omarchy.terminal":
     return ["xdg-terminal-exec", "--app-id=org.omarchy.terminal"]
+  if name == "org.omarchy.ml-train":
+    return ["xdg-terminal-exec", "--app-id=org.omarchy.ml-train"]
+  if name == "org.omarchy.ml-gpu":
+    return ["xdg-terminal-exec", "--app-id=org.omarchy.ml-gpu", monitor()]
   if name.lower() in {"alacritty", "foot", "ghostty", "kitty", "org.omarchy.terminal"}:
     return ["xdg-terminal-exec"]
   roots = [os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")]
@@ -201,6 +205,7 @@ def open_row(row, print_only, dialog=False):
     launch = launch_for(app)
     if not launch:
       print("No desktop launcher for " + repr(app), file=sys.stderr)
+      failed = True
       continue
     before = {client.get("address") for client in available}
     if not run([["hyprctl", "dispatch", "exec", "[workspace " + workspace + " silent] " + shlex.join(launch)]], print_only):
@@ -222,6 +227,7 @@ def open_row(row, print_only, dialog=False):
       time.sleep(0.05)
     else:
       print("No new window appeared for " + repr(app), file=sys.stderr)
+      failed = True
   if failed:
     sys.exit(1)
 
