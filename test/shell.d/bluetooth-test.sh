@@ -90,8 +90,6 @@ assertDeepEqual(
   'bluetooth adds pending actions immutably'
 )
 assertDeepEqual(bluetooth.withPendingAction({ a: 'connecting' }, 'a', ''), {}, 'bluetooth clears pending actions immutably')
-assert(bluetooth.hasPendingAction({ a: 'forgetting', b: 'connecting' }, 'connecting'), 'bluetooth detects a matching pending action')
-assert(!bluetooth.hasPendingAction({ a: 'forgetting' }, 'connecting'), 'bluetooth ignores unrelated pending actions')
 
 const bluetoothSink = {
   isSink: true,
@@ -1060,3 +1058,9 @@ fi
 grep -q "Bluetooth Classic" "$cli_tmp/error" || fail "report the missing Classic connection"
 ! grep -q "remove AA:BB:CC:DD:EE:05" "$BT_STATE_DIR/bt.log" || fail "a cached Class cannot justify removing a saved pairing"
 pass "bluetooth CLI reports missing Classic audio without discarding a saved pairing"
+
+require_quickshell "Bluetooth panel discovery during pairing"
+qml_fixture_scratch
+trap 'qml_fixture_cleanup; rm -rf "$device_tmp" "$cli_tmp"' EXIT
+ln -s /usr/bin/true "$QML_FIXTURE_TMP/bin/omarchy-bluetooth"
+run_qml_fixture bluetooth-pair "all panels pause discovery until the pairing command exits" Ui Commons plugins

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Bluetooth
+import Quickshell.Io
 import Quickshell.Services.Pipewire
 import qs.Ui
 import qs.Commons
@@ -20,7 +21,15 @@ Panel {
   // The actual Bluetooth sequencing lives in bin/omarchy-bluetooth;
   // this map only keeps the panel responsive while BlueZ catches up.
   property var pendingActions: ({})
-  readonly property bool connectingPending: Model.hasPendingAction(pendingActions, "connecting")
+
+  // A temporary LE connection can clear the row while the command is still
+  // retrying. Every monitor shares the adapter and must wait for the command.
+  property int activeConnections: 0
+  readonly property bool connectingPending: {
+    if (activeConnections > 0) return true
+    var peers = bar && typeof bar.moduleWidgets === "function" ? bar.moduleWidgets(moduleName) : []
+    return peers.some(peer => peer && peer.activeConnections > 0)
+  }
 
   readonly property var adapter: Bluetooth.defaultAdapter
 
@@ -277,16 +286,24 @@ Panel {
     return ["omarchy-bluetooth", action, "--", address]
   }
 
-  function runDeviceAction(device, action, pending) {
-    if (!device || !device.address) return
-    setPendingAction(device.address, pending)
-    Quickshell.execDetached(deviceCommand(action, device.address))
+  Component {
+    id: connection
+    Process {
+      onRunningChanged: {
+        if (!running) {
+          root.activeConnections--
+          destroy()
+        }
+      }
+    }
   }
 
   function connectDevice(device) {
-    if (!device || device.connected) return
-    if (device.paired || device.bonded || device.trusted) runDeviceAction(device, "connect", "connecting")
-    else runDeviceAction(device, "pair", "connecting")
+    if (!device || !device.address || device.connected) return
+    var action = device.paired || device.bonded || device.trusted ? "connect" : "pair"
+    setPendingAction(device.address, "connecting")
+    activeConnections++
+    connection.createObject(root, { command: deviceCommand(action, device.address), running: true })
   }
 
   function disconnectDevice(device) {
@@ -301,7 +318,8 @@ Panel {
 
   function forgetDevice(device) {
     if (!device || !device.address) return
-    runDeviceAction(device, "forget", "forgetting")
+    setPendingAction(device.address, "forgetting")
+    Quickshell.execDetached(deviceCommand("forget", device.address))
   }
 
   function syncPendingActions() {
@@ -492,18 +510,13 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  // Drop the panel's unfiltered discovery session immediately when pairing or
-  // connecting starts so BlueZ does not merge it with `omarchy-bluetooth`'s
-  // BR/EDR discovery filter or deliver fresher LE adverts before `pair`.
+  // BlueZ merges our unfiltered scan with the command's Classic inquiry.
   onConnectingPendingChanged: {
     if (connectingPending && owesDiscoveryStop && adapter !== null && adapter.discovering)
       adapter.discovering = false
   }
 
-  // BlueZ rejects StartDiscovery while the adapter is still powering up, and
-  // discovery can also time out on its own. While the panel is open and not
-  // pairing/connecting a device, keep nudging it back on so an enabled adapter
-  // is always scanning.
+  // BlueZ rejects StartDiscovery during power-up and can time out later.
   Timer {
     id: discoveryRetry
     interval: 1000
@@ -542,7 +555,7 @@ Panel {
       // have opened before BlueZ confirmed A's start, in which case B's own
       // open-time adoption saw nothing to adopt.
       var sibling = !root.connectingPending ? root.openSibling() : null
-      if (sibling && !sibling.connectingPending) {
+      if (sibling) {
         sibling.owesDiscoveryStop = true
         root.owesDiscoveryStop = false
         return

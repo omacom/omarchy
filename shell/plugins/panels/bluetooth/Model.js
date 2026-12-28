@@ -174,14 +174,6 @@ function pendingAction(actions, address) {
   return address && actions && actions[address] ? actions[address] : ""
 }
 
-function hasPendingAction(actions, action) {
-  if (!actions || !action) return false
-  for (var address in actions) {
-    if (actions[address] === action) return true
-  }
-  return false
-}
-
 function withPendingAction(actions, address, action) {
   var next = cloneMap(actions)
   if (!address) return next
@@ -224,7 +216,6 @@ if (typeof module !== "undefined") {
     rowKey: rowKey,
     cloneMap: cloneMap,
     pendingAction: pendingAction,
-    hasPendingAction: hasPendingAction,
     withPendingAction: withPendingAction,
     visibleSections: visibleSections,
     sectionDevices: sectionDevices
