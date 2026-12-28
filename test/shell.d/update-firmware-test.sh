@@ -53,7 +53,7 @@ run_fw() {
     OMARCHY_PATH="$ROOT" \
     OMARCHY_UPDATE_FIRMWARE_TEST_ROOT="$root_dir" \
     PATH="$stub_bin:$ROOT/bin:$PATH" \
-    "$@" "$script" >"$test_tmp/out" 2>"$test_tmp/err"
+    "$script" "$@" >"$test_tmp/out" 2>"$test_tmp/err"
 }
 
 # 1. Non-Secure-Boot install: skips signed helper, shim config, and legacy /boot copy.
@@ -61,7 +61,7 @@ r1="$test_tmp/r1"
 mkdir -p "$r1/var/lib/omarchy/boot"
 printf 'secure_boot=off\n' >"$r1/var/lib/omarchy/boot/state"
 
-run_fw "$r1" env TEST_FWUPDMGR_MISSING=0 || fail "non-SB run exits 0"
+TEST_FWUPDMGR_MISSING=0 run_fw "$r1" || fail "non-SB run exits 0"
 if grep -Fq 'fwupd-efi-omarchy-signed' "$test_tmp/log"; then
   fail "non-SB must not install fwupd-efi-omarchy-signed" "$(cat "$test_tmp/log")"
 fi
@@ -80,7 +80,7 @@ pass "non-Secure-Boot path leaves fwupd config untouched and skips /boot copy"
 # 2. Missing boot state file behaves as non-Secure-Boot without failing.
 r_missing="$test_tmp/r_missing"
 mkdir -p "$r_missing"
-run_fw "$r_missing" env TEST_FWUPDMGR_MISSING=0 || fail "missing boot state exits 0"
+TEST_FWUPDMGR_MISSING=0 run_fw "$r_missing" || fail "missing boot state exits 0"
 if grep -Fq 'fwupd-efi-omarchy-signed' "$test_tmp/log"; then
   fail "missing boot state must not install fwupd-efi-omarchy-signed" "$(cat "$test_tmp/log")"
 fi
@@ -90,7 +90,7 @@ pass "missing boot state file skips Secure Boot setup cleanly"
 r_off="$test_tmp/r_off"
 mkdir -p "$r_off/var/lib/omarchy/boot"
 printf 'secure_boot=enabled\nsecure_boot=off\n' >"$r_off/var/lib/omarchy/boot/state"
-run_fw "$r_off" env TEST_FWUPDMGR_MISSING=0 || fail "re-disabled boot state exits 0"
+TEST_FWUPDMGR_MISSING=0 run_fw "$r_off" || fail "re-disabled boot state exits 0"
 if grep -Fq 'modify-config' "$test_tmp/log"; then
   fail "last-value-wins secure_boot=off must skip Secure Boot setup" "$(cat "$test_tmp/log")"
 fi
@@ -101,7 +101,7 @@ r2="$test_tmp/r2"
 mkdir -p "$r2/var/lib/omarchy/boot"
 printf 'secure_boot=enabled\n' >"$r2/var/lib/omarchy/boot/state"
 
-run_fw "$r2" env TEST_FWUPDMGR_MISSING=1 || fail "SB run exits 0"
+TEST_FWUPDMGR_MISSING=1 run_fw "$r2" || fail "SB run exits 0"
 grep -Fxq 'omarchy-pkg-add fwupd' "$test_tmp/log" ||
   fail "SB installs missing fwupd" "$(cat "$test_tmp/log")"
 grep -Fxq 'omarchy-pkg-add fwupd-efi-omarchy-signed' "$test_tmp/log" ||
@@ -113,3 +113,15 @@ grep -Fq 'fwupdmgr refresh --force' "$test_tmp/log" ||
 grep -Fq 'sudo fwupdmgr update' "$test_tmp/log" ||
   fail "SB runs sudo fwupdmgr update" "$(cat "$test_tmp/log")"
 pass "Secure Boot installs signed helper and disables shim via fwupdmgr"
+
+for arg in -h --help --dry-run; do
+  status=0
+  TEST_FWUPDMGR_MISSING=1 run_fw "$r2" "$arg" || status=$?
+  [[ ! -s $test_tmp/log ]] || fail "$arg should never install packages or run fwupdmgr" "$(<"$test_tmp/log")"
+  if [[ $arg == "--dry-run" ]]; then
+    (( status == 2 )) && [[ -s $test_tmp/err ]] || fail "unsupported firmware arguments fail with usage"
+  else
+    (( status == 0 )) && [[ $(<"$test_tmp/out") == "Usage: omarchy-update-firmware" ]] || fail "$arg prints usage"
+  fi
+done
+pass "help and unexpected arguments stop before firmware setup"

@@ -4,6 +4,13 @@
 # omarchy:requires-sudo=true
 
 set -e
+
+case "$#:${1:-}" in
+  0:) ;;
+  1:-h | 1:--help) echo "Usage: omarchy-update-firmware"; exit 0 ;;
+  *) echo "Usage: omarchy-update-firmware" >&2; exit 2 ;;
+esac
+
 echo -e "\e[32mUpdate Firmware\e[0m"
 
 TEST_ROOT=""
