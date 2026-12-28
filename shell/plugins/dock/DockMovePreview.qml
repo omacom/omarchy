@@ -56,8 +56,8 @@ PanelWindow {
     y: preview.edge === "top" ? keepTop + gap
       : preview.edge === "bottom" ? preview.height - keepBottom - gap - height
       : keepTop + Math.round((preview.height - keepTop - keepBottom - height) / 2)
-    width: preview.vertical ? thickness : length
-    height: preview.vertical ? length : thickness
+    width: preview.vertical ? thickness : Math.min(length, preview.width - keepLeft - keepRight - gap * 2)
+    height: preview.vertical ? Math.min(length, preview.height - keepTop - keepBottom - gap * 2) : thickness
     radius: Style.cornerRadius
     color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.18)
     border.color: Commons.Color.accent

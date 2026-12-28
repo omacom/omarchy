@@ -378,7 +378,7 @@ Stops are spread evenly. `0deg` runs left to right and `90deg` runs top to botto
 
 `background-texture = "stripes(#f7f7f7 #ececec 2)"` in `[bar]`, `[popups]`, `[menu]`, `[notifications]` and `[polkit]` lays lines over that fill: two hex colors in turn, each as many pixels high as the number says, or one. A bar has them only while it is solid.
 
-`[dock]` styles the shelf behind a glassy dock: `background-texture`, which also squares its corners, `border`, `border-width`, and `background-alpha` for all of it. `icon-size` is 16 to 64 (36 unless set), and `apps-icon` names an icon to show on the apps button. `frame` in `[bar]` carries the bar's color around the desktop, that many pixels wide up to 128. Windows go over it, so the theme leaves room with `gaps_out`.
+`[dock]` styles the shelf behind a glassy dock: `background-texture`, which also squares its corners, `border`, `border-width`, and `background-alpha` for all of it. `icon-size` is 16 to 64 (36 unless set, and less while the dock holds more apps than fit), and `apps-icon` names an icon to show on the apps button. `frame` in `[bar]` carries the bar's color around the desktop, that many pixels wide up to 128. Windows go over it, so the theme leaves room with `gaps_out`.
 
 ### Surface shadows
 

@@ -83,11 +83,20 @@ PanelWindow {
 
   readonly property int gap: Style.spacing.xs
   // A theme's icons go no larger than lets the default apps fit a small screen.
-  readonly property int iconSize: Math.round(Math.max(16, Math.min(64, Number(Border.value("dock", "icon-size")) || 36)) * Style.fontScale)
+  readonly property int fullIconSize: Math.round(Math.max(16, Math.min(64, Number(Border.value("dock", "icon-size")) || 36)) * Style.fontScale)
+  readonly property int fullSlotSize: fullIconSize + Style.spacing.md * 2
+  // A dock with more apps than fit along its edge shrinks until they do. The
+  // compositor has already taken the bar's room off the window's length, and
+  // the window stays as thick as for full slots, so its size never follows.
+  readonly property int slotSize: {
+    var room = (vertical ? window.height : window.width) - gap * 2
+    var slots = (dock ? dock.itemModel.count : 0) + 1
+    return room > 0 ? Math.max(1, Math.min(fullSlotSize, Math.floor(room / slots))) : fullSlotSize
+  }
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
-  readonly property int iconInset: Style.spacing.md
-  readonly property int slotSize: iconSize + iconInset * 2
+  readonly property int iconInset: Math.round(Style.spacing.md * slotSize / fullSlotSize)
+  readonly property int iconSize: slotSize - iconInset * 2
   readonly property int leftInset: position === "left" ? gap : 0
   readonly property int topInset: position === "top" ? gap : 0
   // An app that is starting pulses down to this.
@@ -371,8 +380,8 @@ PanelWindow {
     right: window.surfaceEdge !== "left"
   }
 
-  implicitWidth: window.surfaceVertical ? window.gap + window.slotSize + window.popupRoom + window.submenuRoom : 0
-  implicitHeight: window.surfaceVertical ? 0 : window.gap + window.slotSize + window.popupRoom
+  implicitWidth: window.surfaceVertical ? window.gap + window.fullSlotSize + window.popupRoom + window.submenuRoom : 0
+  implicitHeight: window.surfaceVertical ? 0 : window.gap + window.fullSlotSize + window.popupRoom
 
   mask: Region {
     item: window.contentShown ? body : null
@@ -439,7 +448,7 @@ PanelWindow {
   // more often than as tall, and a slim shelf pinches them. A theme's [dock]
   // can draw it as a plate of its own.
   BorderSurface {
-    readonly property int inset: window.iconInset - Style.spacing.sm
+    readonly property int inset: Math.max(0, window.iconInset - Style.spacing.sm)
     readonly property int past: Style.spacing.xxs
 
     id: shelf
@@ -893,7 +902,7 @@ PanelWindow {
     Image {
       id: current
       anchors.fill: parent
-      sourceSize: Qt.size(window.iconSize * 2, window.iconSize * 2)
+      sourceSize: Qt.size(window.fullIconSize * 2, window.fullIconSize * 2)
       fillMode: Image.PreserveAspectFit
       asynchronous: true
       smooth: true
