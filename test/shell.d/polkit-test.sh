@@ -399,18 +399,24 @@ for candidate in \
   fi
 done
 
+if [[ -z $rust_requester ]]; then
+  skip "omarchy-polkit-requester-core not built; skipping Rust parity checks"
+fi
+
 assert_requester() {
-  local shown=$1 expected=$2 message=$3 py_out rust_out
-  py_out=$(OMARCHY_PROC_ROOT="$proc_dir" python3 "$ROOT/shell/plugins/polkit/requester.py" "$shown") ||
+  local shown=$1 expected=$2 message=$3 py_file="$proc_dir/.py-out" rust_file="$proc_dir/.rust-out" py_out
+  OMARCHY_PROC_ROOT="$proc_dir" python3 "$ROOT/shell/plugins/polkit/requester.py" "$shown" >"$py_file" ||
     fail "$message" "requester.py exited with status $?"
+  py_out=$(<"$py_file")
   [[ $py_out == "$expected" ]] ||
     fail "$message" "requester.py got: $py_out, want: $expected"
   if [[ -n $rust_requester ]]; then
-    rust_out=$(OMARCHY_PATH="$ROOT" OMARCHY_PROC_ROOT="$proc_dir" "$rust_requester" "$shown") ||
+    OMARCHY_PATH="$ROOT" OMARCHY_PROC_ROOT="$proc_dir" "$rust_requester" "$shown" >"$rust_file" ||
       fail "$message" "omarchy-polkit-requester-core exited with status $?"
-    [[ $rust_out == "$expected" ]] ||
-      fail "$message" "omarchy-polkit-requester-core got: $rust_out, want: $expected"
+    cmp -s "$py_file" "$rust_file" ||
+      fail "$message" "omarchy-polkit-requester-core output differed byte-for-byte from requester.py"
   fi
+  rm -f "$py_file" "$rust_file"
   pass "$message"
 }
 
