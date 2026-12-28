@@ -617,34 +617,23 @@ publish_loader() {
   sync "$dir"
 }
 
-# Limine's config files load lowest to highest priority, /etc/default/limine last.
-limine_config_value() {
-  local key=$1 file line value=""
-  local files=()
-  for file in "$LIMINE_SYSTEM_DIR"/*.conf; do
-    [[ -f $file ]] && files+=("$file")
-  done
-  [[ -f $LIMINE_CONFIG_FILE ]] && files+=("$LIMINE_CONFIG_FILE")
-  for file in "$LIMINE_CONFIG_DIR"/*.conf; do
-    [[ -f $file ]] && files+=("$file")
-  done
-  [[ -f $LIMINE_DEFAULTS ]] && files+=("$LIMINE_DEFAULTS")
-  for file in "${files[@]}"; do
+# Match limine-install's config order and quoting without sourcing the files.
+limine_reclaims_fallback() {
+  local file line value
+  local -A settings=()
+  for file in "$LIMINE_SYSTEM_DIR"/*.conf "$LIMINE_CONFIG_FILE" "$LIMINE_CONFIG_DIR"/*.conf "$LIMINE_DEFAULTS"; do
+    [[ -f $file ]] || continue
     while IFS= read -r line || [[ -n $line ]]; do
-      [[ $line =~ ^[[:space:]]*(#.*)?$ ]] && continue
-      if [[ $line =~ ^[[:space:]]*${key}[[:space:]]*=[[:space:]]*(.*)$ ]]; then
-        value=${BASH_REMATCH[1]}
-        value=${value%\"}
-        value=${value#\"}
+      if [[ $line =~ ^[[:space:]]*(ENABLE_LIMINE_FALLBACK|SET_LIMINE_AS_FALLBACK|SKIP_UEFI)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+        value=${BASH_REMATCH[2]%\"}
+        settings[${BASH_REMATCH[1]}]=${value#\"}
       fi
     done <"$file"
   done
-  printf '%s\n' "$value"
-}
-
-limine_reclaims_fallback() {
-  [[ $(limine_config_value ENABLE_LIMINE_FALLBACK) == yes ||
-    $(limine_config_value SET_LIMINE_AS_FALLBACK) == yes ]]
+  # Skipping UEFI registration forces Limine to deploy the fallback.
+  [[ ${settings[ENABLE_LIMINE_FALLBACK]:-} == "yes" ||
+    ${settings[SET_LIMINE_AS_FALLBACK]:-} == "yes" ||
+    ${settings[SKIP_UEFI]:-} == "yes" ]]
 }
 
 fallback_is_limine() {
@@ -670,9 +659,6 @@ take_over_fallback() {
     ln -sT "$STORE/backup/limine-switch.conf" "$LIMINE_GUARD"
     sync "$(dirname "$LIMINE_GUARD")"
   fi
-  # An owner setting above the drop-in, such as /etc/default/limine from a
-  # pre-mounted install, still leaves Limine's deploy hook reclaiming the
-  # fallback. Leave that configured fallback alone instead of overriding it.
   if limine_reclaims_fallback; then
     release_limine_guard
     rm -f "$STORE/backup/limine-switch.conf"

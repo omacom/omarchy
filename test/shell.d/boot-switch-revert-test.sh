@@ -255,23 +255,23 @@ run 'restore_esp' || fail "the revert restores the ESP"
 [[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == "Limine 12.12.0" ]] || fail "revert puts Limine's fallback loader back"
 pass "promoting takes over Limine's fallback loader and revert puts it back"
 
-# A higher-priority owner setting (/etc/default/limine, as a pre-mounted ISO
-# install writes) leaves ENABLE_LIMINE_FALLBACK=yes above our drop-in: Limine
-# reclaims the fallback on upgrade, so promotion leaves the configured file
-# alone and removes its temporary drop-in rather than overriding the owner.
-trial_esp
-mkdir -p "$test_tmp/limine-entry-tool.d"
-printf 'ENABLE_LIMINE_FALLBACK=no\n' >"$test_tmp/limine-entry-tool.d/omarchy-defaults.conf"
-printf 'ENABLE_LIMINE_FALLBACK=yes\n' >"$test_tmp/default-limine"
-run 'state_set esp_backed_up 1; boot_entry_for() { echo 0004; }; take_over_fallback' ||
-  fail "promotion runs with an effective Limine fallback setting"
-[[ $(<"$fallback") == "Limine 12.12.0" &&
-  ! -e $test_tmp/store/backup/limine-fallback &&
-  ! -e $test_tmp/store/backup/limine-switch.conf &&
-  -z $(run 'state_get fallback_taken') &&
-  ! -e $test_tmp/limine-entry-tool.d/zz-omarchy-boot-switch.conf ]] ||
-  fail "promotion took over a fallback Limine still reclaims" "$(cat "$test_tmp/store/state")"
-pass "promotion skips fallback takeover when the effective ENABLE_LIMINE_FALLBACK stays yes"
+# limine-install also forces fallback deployment when UEFI registration is skipped.
+for setting in ENABLE_LIMINE_FALLBACK SET_LIMINE_AS_FALLBACK SKIP_UEFI; do
+  trial_esp
+  mkdir -p "$test_tmp/limine-entry-tool.d"
+  printf 'ENABLE_LIMINE_FALLBACK=no\n' >"$test_tmp/limine-entry-tool.d/omarchy-defaults.conf"
+  printf '%s=yes\n' "$setting" >"$test_tmp/default-limine"
+  run 'state_set esp_backed_up 1; boot_entry_for() { echo 0004; }; take_over_fallback' ||
+    fail "promotion runs with $setting=yes"
+  [[ $(<"$fallback") == "Limine 12.12.0" &&
+    ! -e $test_tmp/store/backup/limine-fallback &&
+    ! -e $test_tmp/store/backup/limine-switch.conf &&
+    -z $(run 'state_get fallback_taken') &&
+    ! -e $test_tmp/limine-entry-tool.d/zz-omarchy-boot-switch.conf &&
+    ! -L $test_tmp/limine-entry-tool.d/zz-omarchy-boot-switch.conf ]] ||
+    fail "promotion took over a fallback Limine still reclaims with $setting=yes" "$(cat "$test_tmp/store/state")"
+done
+pass "promotion leaves the fallback alone when Limine will redeploy it"
 
 # With the effective setting unset, explicitly no, or yes only below our
 # drop-in, takeover proceeds and the guard keeps Limine's updater off it.
