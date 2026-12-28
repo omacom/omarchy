@@ -133,6 +133,34 @@ HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" 
   fail "omarchy-clipboard-paste-text separates leading-dash text from wtype options" "$(<"$tmp/wtype-out")"
 pass "omarchy-clipboard-paste-text passes -- before typed text"
 
+# A clipboard of one type and content, in two files.
+cat >"$tmp/bin/wl-copy" <<SH
+#!/bin/bash
+type=text/plain
+while (( \$# > 0 )); do [[ \$1 == "--type" ]] && type=\$2; shift; done
+cat >"$tmp/clip"; echo "\$type" >"$tmp/clip-types"
+SH
+cat >"$tmp/bin/wl-paste" <<SH
+#!/bin/bash
+if [[ \$1 == "--list-types" ]]; then cat "$tmp/clip-types"; else cat "$tmp/clip"; fi
+SH
+cat >"$tmp/bin/hyprctl" <<SH
+#!/bin/bash
+cat "$tmp/clip" >"$tmp/pasted"
+[[ ! -e $tmp/copy-meanwhile ]] || printf newer >"$tmp/clip"
+SH
+chmod +x "$tmp/bin/wl-copy" "$tmp/bin/wl-paste" "$tmp/bin/hyprctl"
+
+paste_dictation() { XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" --universal "Dictated. "; }
+printf 'image bytes' >"$tmp/clip"; echo image/png >"$tmp/clip-types"
+paste_dictation
+[[ $(<"$tmp/pasted") == "Dictated. " && $(<"$tmp/clip") == "image bytes" && $(<"$tmp/clip-types") == "image/png" ]] ||
+  fail "pasted dictation gives back what was copied before" "$(<"$tmp/clip")"
+touch "$tmp/copy-meanwhile"
+paste_dictation
+[[ $(<"$tmp/clip") == "newer" ]] || fail "pasted dictation leaves a newer copy alone" "$(<"$tmp/clip")"
+pass "pasted dictation gives back what was copied before, unless something newer was"
+
 # omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.
 cat >"$tmp/bin/file" <<'SH'
 #!/bin/bash
