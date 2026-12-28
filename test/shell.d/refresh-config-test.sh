@@ -18,7 +18,13 @@ cat >"$home/.config/hypr/bindings.lua" <<'EOF'
 -- existing user config
 EOF
 
-HOME="$home" OMARCHY_PATH="$omarchy_path" "$ROOT/bin/omarchy-refresh-config" hypr/bindings.lua >/dev/null
+mkdir "$tmpdir/bin"
+printf '#!/bin/bash\necho 1740000000\n' >"$tmpdir/bin/date"
+chmod +x "$tmpdir/bin/date"
+refresh_bindings() {
+  HOME="$home" OMARCHY_PATH="$omarchy_path" PATH="$tmpdir/bin:$PATH" "$ROOT/bin/omarchy-refresh-config" hypr/bindings.lua >/dev/null
+}
+refresh_bindings || fail "refresh-config replaces the user config"
 
 cmp -s "$omarchy_path/config/hypr/bindings.lua" "$home/.config/hypr/bindings.lua" ||
   fail "refresh-config copies from OMARCHY_PATH/config"
@@ -29,6 +35,14 @@ grep -Fq -- '-- existing user config' "$backup" ||
   fail "refresh-config backup contains previous user config"
 
 pass "refresh-config copies from OMARCHY_PATH/config and backs up existing files"
+
+refresh_bindings || fail "refreshing an unchanged config succeeds"
+grep -Fq -- '-- existing user config' "$backup" || fail "a second refresh keeps the original backup"
+echo "another edit" >"$home/.config/hypr/bindings.lua"
+refresh_bindings || fail "refreshing a second edit succeeds"
+grep -Fq -- '-- existing user config' "$backup" && grep -Fxq 'another edit' "$home/.config/hypr"/bindings.lua.bak.* ||
+  fail "refreshing twice in a second keeps both edits"
+pass "a repeated refresh never replaces or removes a previous backup"
 
 if HOME="$home" OMARCHY_PATH="$omarchy_path" "$ROOT/bin/omarchy-refresh-config" hypr/missing.lua >"$tmpdir/out" 2>"$tmpdir/err"; then
   fail "refresh-config rejects configs missing from OMARCHY_PATH/config"
