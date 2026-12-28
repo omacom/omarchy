@@ -13,8 +13,9 @@ sessions that ran on the `mistral` provider. Vibe also drives other providers
 the model it ran on is served by Mistral; one on a server you run is the
 local collector's, which reads it through harness_rows(). The plan comes from the whoami
 answer Vibe caches in whoami_cache.json, and the meters from Mistral's billing
-API: the plan's monthly Vibe Code and API allowances, asked with the API key
-Vibe uses when there is one, and through Vibe's own sign-in otherwise. The
+API: the plan's monthly Vibe Code and API allowances, asked the way Vibe
+itself would authenticate — with the API key when that is Vibe's choice, and
+through Vibe's own sign-in otherwise. The
 agents panel only ever reads the JSON this prints.
 """
 
@@ -92,6 +93,7 @@ import json
 import sys
 
 try:
+  from httpx2 import HTTPError
   from vibe.app_server._credential_selection import cli_process_credentials
   from vibe.core.platform_auth import MistralPlatformHTTPClient, PlatformCredentialUnavailable
 except ImportError:
@@ -130,6 +132,11 @@ async def read():
 
 try:
   print(json.dumps(asyncio.run(read())))
+except (HTTPError, OSError):
+  # A connection that never reached Mistral, or gave up on the way, fails
+  # well before the parent's own timeout: answer as transient, so the parent
+  # advises a retry soon instead of treating it as a generic failure.
+  print(json.dumps({"unavailable": "transient"}))
 except Exception as error:
   # Only the type: a message could quote the request.
   print(type(error).__name__, file=sys.stderr)
@@ -737,6 +744,39 @@ def vibe_python():
   return python if python.is_file() and os.access(python, os.X_OK) else None
 
 
+def shell_key():
+  """A key exported in the environment, as opposed to one Vibe keeps in .env."""
+  return os.environ.get(API_KEY_NAME, "").strip()
+
+
+def billing_credential():
+  """How the billing ask authenticates: (credential, python), where python is
+  set only when the ask goes through Vibe's own sign-in, and ("", None) when
+  there is nothing to ask with. Mirrors the choice Vibe makes for itself, so
+  the panel shows the account Vibe is signed in as: VIBE_AUTH_MECHANISM=api_key
+  forces a key for one run; a persisted api_key mechanism reads only keys; a
+  persisted OIDC sign-in stays on OIDC — over a key Vibe keeps in .env always,
+  and over a shell-exported key once it was chosen explicitly with
+  ignore_shell_api_key; with nothing persisted, a key comes first and the
+  sign-in is the fallback."""
+  if os.environ.get("VIBE_AUTH_MECHANISM", "").strip().lower() == "api_key":
+    return api_key(), None
+  data = read_json(vibe_home() / "auth_mechanism.json")
+  mechanism = str(data.get("mechanism") or "")
+  if mechanism == "api_key":
+    return api_key(), None
+  if mechanism != "oidc":
+    key = api_key()
+    if key:
+      return key, None
+  elif not (data.get("ignore_shell_api_key") is True and str(data.get("source") or "") == "explicit") and shell_key():
+    # A shell-exported key overrides a plainer persisted OIDC, as it does for Vibe.
+    return api_key(), None
+  python = vibe_python()
+  principal = oidc_principal() if python else ""
+  return (principal, python) if principal else ("", None)
+
+
 def allowance(title, detail):
   """One monthly allowance's window. A plan without it has no budget to measure
   against, and Vibe shows no meter for one either. A percentage that can't be
@@ -974,12 +1014,7 @@ def main():
   in_use = stats["totalSessions"] > 0
   record = base_record(AGENT_ID, AGENT_NAME, ready=in_use or bool(tier), hasLocalStats=in_use, tierLabel=tier)
   record.update(stats)
-  key = api_key()
-  # No key: an OIDC sign-in is asked through Vibe's own Python, which reads
-  # and renews its own tokens. The whoami cache names the sign-in's principal,
-  # which the limits cache answers to.
-  python = None if key else vibe_python()
-  credential = key or (oidc_principal() if python else "")
+  credential, python = billing_credential()
   if credential:
     limits = collect_limits(credential, args.force, python)
     record.update(
