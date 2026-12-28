@@ -107,7 +107,6 @@ expected_steps() {
     ${2-omarchy-restart-shell} \
     omarchy-migrate \
     omarchy-update-orphan-pkgs \
-    omarchy-update-analyze-logs \
     omarchy-done \
     omarchy-shell \
     omarchy-update-restart \
@@ -116,6 +115,7 @@ expected_steps() {
     omarchy-update-aur-pkgs:--pending \
     omarchy-update-aur-pkgs \
     omarchy-restart-browser \
+    omarchy-update-analyze-logs \
     omarchy-update-boot \
     omarchy-update-stay-awake \
     omarchy-update-restart
@@ -230,6 +230,12 @@ fi
 diff <(expected_steps | sed '/^omarchy-migrate$/q') <(steps_run | sed '/^omarchy-migrate$/q') >"$test_tmp/order" ||
   fail "a failed migration changed the steps before it" "$(cat "$test_tmp/order")"
 pass "repository priority is applied before the package upgrade even when a migration fails"
+
+if FAILING_STEP=omarchy-hook run_update -y; then
+  fail "a failed post-update hook passes for a whole update"
+fi
+grep -q '^omarchy-update-analyze-logs ' "$test_tmp/steps" || fail "a failed hook skips the check for initramfs failures"
+pass "a failed post-update hook still checks the log for initramfs failures"
 
 # Optional tools may fail after system packages have already changed. Finish
 # AUR work, verify boot files and release Stay Awake before offering a reboot.
