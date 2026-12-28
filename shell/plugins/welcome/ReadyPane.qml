@@ -211,6 +211,7 @@ Item {
 
     // Only the footer actions commit the staged choices.
     BorderSurface {
+      objectName: "agentCard"
       visible: root.agentsAvailable
       width: parent.width
       implicitHeight: Math.max(Style.space(76), agentRow.implicitHeight + Style.space(24))

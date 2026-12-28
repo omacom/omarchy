@@ -109,7 +109,8 @@ BorderSurface {
     for (var i = 0; i < themes.length; i++) if (themes[i].id === initialTheme) return themes[i].name
     return WelcomeModel.formatThemeName(initialTheme)
   }
-  readonly property bool showKeepCurrent: isChoice && !WelcomeModel.currentOption(step) && !!pickedOption
+  readonly property bool showKeepCurrent: isChoice && !!pickedOption && (!WelcomeModel.currentOption(step)
+    || (!!pickedOption.current && !!pickedSubOption && !WelcomeModel.pickSubOption(pickedOption, "")))
   readonly property bool showResetTheme: isTheme && initialTheme !== "" && activeTheme !== "" && activeTheme !== initialTheme
   readonly property bool showTopAction: showKeepCurrent || showResetTheme
 
@@ -244,12 +245,11 @@ BorderSurface {
     confirmDiscard = false
     pointerAwake = false
     focusZone = "sub"
-    var currentIndex = 0
-    if (pickedSubOption) {
-      for (var i = 0; i < subOptions.length; i++) {
-        if (subOptions[i].id === pickedSubOption.id) { currentIndex = i; break }
-      }
+    if (!pickedSubOption) {
+      pickSubOption(subOptions[wrap || delta < 0 ? 0 : subOptions.length - 1])
+      return
     }
+    var currentIndex = subOptions.indexOf(pickedSubOption)
     var nextIndex = wrap
       ? (currentIndex + delta + subOptions.length) % subOptions.length
       : Math.max(0, Math.min(subOptions.length - 1, currentIndex + delta))
@@ -258,7 +258,9 @@ BorderSurface {
 
   function keepCurrentChoice() {
     if (!ready || !isChoice) return
-    setStaged(step.id, "")
+    var current = WelcomeModel.currentOption(step)
+    setStagedSub(step.id, "")
+    setStaged(step.id, current ? current.id : "")
     focusZone = "control"
   }
 
@@ -918,7 +920,9 @@ BorderSurface {
             BorderSurface {
               id: subPill
               required property var modelData
+              required property int index
               readonly property bool picked: !!root.pickedSubOption && root.pickedSubOption.id === modelData.id
+              readonly property bool hasCursor: root.focusZone === "sub" && (picked || (!root.pickedSubOption && index === 0))
               readonly property bool hovered: root.pointerAwake && segHover.hovered
 
               width: (subRow.width - Math.max(0, subBar.shownSubOptions.length - 1) * subRow.spacing) / Math.max(1, subBar.shownSubOptions.length)
@@ -928,10 +932,10 @@ BorderSurface {
                 : hovered ? Style.hoverFillFor(root.foreground, root.accent)
                 : Style.normalFillFor(root.foreground, root.accent)
               borderSpec: Border.flat(
-                picked ? (root.focusZone === "sub" ? root.accent : Util.alpha(root.accent, 0.72))
+                hasCursor ? root.accent : picked ? Util.alpha(root.accent, 0.72)
                   : hovered ? Util.alpha(root.foreground, 0.34)
                   : Util.alpha(root.foreground, 0.16),
-                picked && root.focusZone === "sub" ? Math.max(1.5, Style.space(1.5)) : Style.spacing.hairline
+                hasCursor ? Math.max(1.5, Style.space(1.5)) : Style.spacing.hairline
               )
 
               Behavior on color { ColorAnimation { duration: Style.duration(130) } }
@@ -939,6 +943,8 @@ BorderSurface {
               Accessible.role: Accessible.RadioButton
               Accessible.name: modelData.label + (modelData.detail ? " " + modelData.detail : "")
               Accessible.checked: picked
+              Accessible.focused: hasCursor
+              Accessible.onPressAction: root.pickSubOption(modelData)
 
               HoverHandler {
                 id: segHover

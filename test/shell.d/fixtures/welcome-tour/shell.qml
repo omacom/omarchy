@@ -296,12 +296,18 @@ ShellRoot {
         pointer.mouseClick(card.parent, spot.x, spot.y)
         root.check(!card.toggleEnabled, "clicking toggle card flips it off")
 
-        // Tab -> continue -> Ready, confirm primary (Set up your agent) carries staged layout + --agent.
+        // Only an explicit Ready action can apply choices and open Agents.
         root.key(Qt.Key_Tab)
         root.check(card.focusZone === "continue", "Tab moves focus to continue: " + card.focusZone)
         root.key(Qt.Key_Return)
         root.check(card.onSummary, "Enter on continue advances to Ready")
         root.check(root.viewed.indexOf("ready") !== -1, "stepViewed fired for ready")
+      }, root.settle],
+
+      [function() {
+        var agent = pointer.findChild(card, "agentCard")
+        pointer.mouseClick(agent, agent.width / 2, agent.height / 2)
+        root.check(root.finished === "" && card.onSummary, "clicking the agent explanation applies nothing")
         root.key(Qt.Key_Return)
         root.check(root.finished === "omarchy-welcome-apply --layout " + root.thirdLayout.args[1] + " --agent",
           "Ready primary runs '" + root.finished + "'")
