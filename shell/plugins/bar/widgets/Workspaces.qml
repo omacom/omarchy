@@ -161,7 +161,7 @@ BarWidget {
       return
     }
     var id = root.activeWorkspaceId()
-    if (id === -1) return
+    if (id < 1) return
     root.modeProcWorkspace = id
     root.modeProcGeneration = root.modeGeneration
     modeProc.command = ["omarchy-hyprland-workspace-layout-current", String(id)]

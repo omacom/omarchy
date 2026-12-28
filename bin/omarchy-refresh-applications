@@ -73,6 +73,8 @@ add_desktop_entry_keys() {
 if [[ -n $system_localsend ]] && ! grep -q '^StartupWMClass=' "$system_localsend"; then
   if [[ ! -f $user_localsend ]] || grep -q '^X-Omarchy-Managed=' "$user_localsend"; then
     add_desktop_entry_keys "$system_localsend" >"$user_localsend"
+  elif ! grep -q '^StartupWMClass=' "$user_localsend"; then
+    printf 'StartupWMClass=org.localsend.localsend_app\n' >>"$user_localsend"
   fi
 elif [[ -f $user_localsend ]] && grep -q '^X-Omarchy-Managed=' "$user_localsend"; then
   rm -f -- "$user_localsend"

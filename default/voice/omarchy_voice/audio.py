@@ -203,7 +203,7 @@ context.modules = [
       }}
       source.props = {{
         node.name = "{AEC_SOURCE_NAME}"
-        node.description = "Omarchy Voice AEC Mic"
+        node.description = "Omavoice AEC Mic"
         media.class = Audio/Source
       }}
       sink.props = {{
@@ -307,7 +307,7 @@ def _is_duckable_stream(stream: dict) -> bool:
   if not app:
     return False
   low_app = app.lower()
-  if any(tok in low_app for tok in ("omarchy voice", "pw-play", "paplay")):
+  if any(tok in low_app for tok in ("omavoice", "pw-play", "paplay")):
     return False
   if node.startswith(("omarchy_speaker_tuning", "omarchy_voice_")):
     return False
@@ -606,7 +606,7 @@ class AudioPlayer:
       if self._interrupted.is_set():
         return False
       env = os.environ.copy()
-      env["PIPEWIRE_PROPS"] = 'application.name="Omarchy Voice"'
+      env["PIPEWIRE_PROPS"] = 'application.name="Omavoice"'
       proc = subprocess.Popen(
         cmd,
         stdin=subprocess.PIPE,
