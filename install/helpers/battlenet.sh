@@ -2,10 +2,11 @@
 # The isolated root lets UMU use its normal GE-Proton update and offline fallback
 # behavior without accumulating releases alongside tools owned by Steam.
 
-BATTLE_NET_UMU_FOLDERS_PATH="$HOME/.local/share/omarchy/battlenet"
+BATTLE_NET_DATA_HOME="$HOME/.local/share"
+[[ ${XDG_DATA_HOME:-} == /* ]] && BATTLE_NET_DATA_HOME=$XDG_DATA_HOME
+BATTLE_NET_UMU_FOLDERS_PATH="$BATTLE_NET_DATA_HOME/omarchy-battlenet"
 BATTLE_NET_UMU_PROTON_DIR="$BATTLE_NET_UMU_FOLDERS_PATH/Steam/compatibilitytools.d"
 BATTLE_NET_PROTON_LOCK="$BATTLE_NET_UMU_FOLDERS_PATH.lock"
-BATTLE_NET_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 BATTLE_NET_LEGACY_PROTON_DIR="$BATTLE_NET_DATA_HOME/Steam/compatibilitytools.d"
 BATTLE_NET_SHARED_UMU="$BATTLE_NET_DATA_HOME/umu"
 

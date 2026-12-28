@@ -303,9 +303,9 @@ cat >"$stub_bin/umu-run" <<SH
 printf 'installer PROTONPATH=%s UMU_FOLDERS_PATH=%s\\n' "\${PROTONPATH:-}" "\${UMU_FOLDERS_PATH:-}" >>"$tmp/calls"
 SH
 chmod +x "$stub_bin/curl" "$stub_bin/setsid" "$stub_bin/umu-run"
-run x86 "$ROOT/bin/omarchy-install-gaming-battlenet" ||
+XDG_DATA_HOME="$tmp/home/custom data" run x86 "$ROOT/bin/omarchy-install-gaming-battlenet" ||
   fail "Battle.net installer launches with isolated GE-Proton storage" "$(cat "$tmp/output")"
-grep -Fxq "installer PROTONPATH=GE-Proton UMU_FOLDERS_PATH=$tmp/home/.local/share/omarchy/battlenet" "$tmp/calls" ||
+grep -Fxq "installer PROTONPATH=GE-Proton UMU_FOLDERS_PATH=$tmp/home/custom data/omarchy-battlenet" "$tmp/calls" ||
   fail "Battle.net installer passes isolated GE-Proton storage to umu-run" "$(cat "$tmp/calls")"
 pass "Battle.net installer uses isolated GE-Proton storage"
 
@@ -323,6 +323,7 @@ printf '#!/bin/bash\necho "[]"\n' >"$hint_bin/hyprctl"
 chmod +x "$hint_bin"/*
 
 bnet_home=$tmp/bnet-home
+bnet_umu=$bnet_home/.local/share/omarchy-battlenet
 mkdir -p "$bnet_home/Games/battlenet/drive_c/Program Files (x86)/Battle.net"
 : >"$bnet_home/Games/battlenet/drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.exe"
 : >"$bnet_home/Games/battlenet/user.reg"
@@ -330,6 +331,9 @@ legacy_proton="$bnet_home/.local/share/Steam/compatibilitytools.d/GE-Proton9-26-
 shared_umu="$bnet_home/.local/share/umu"
 mkdir -p "$legacy_proton/files" "$shared_umu/steamrt3"
 install -m755 /dev/null "$legacy_proton/proton"
+# Quattro upgrades link the old checkout to the read-only system installation.
+mkdir -m 555 "$tmp/system-omarchy"
+ln -s "$tmp/system-omarchy" "$bnet_home/.local/share/omarchy"
 
 rm -f "$tmp/notify" "$tmp/umu"
 HOME="$bnet_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" \
@@ -341,14 +345,14 @@ grep -Fxq -- "--transient" "$tmp/notify" &&
   grep -Fxq "Running on integrated GPU" "$tmp/notify" &&
   grep -Fq "Trigger > Hardware > Switch to dGPU" "$tmp/notify" ||
   fail "Battle.net launch sends a transient Switch to dGPU hint in Integrated mode" "$(cat "$tmp/notify" 2>/dev/null)"
-grep -Fq "PROTONPATH=GE-Proton UMU_FOLDERS_PATH=$bnet_home/.local/share/omarchy/battlenet " "$tmp/umu" ||
+grep -Fq "PROTONPATH=GE-Proton UMU_FOLDERS_PATH=$bnet_umu " "$tmp/umu" ||
   fail "Battle.net launcher uses isolated GE-Proton storage in Integrated mode" "$(cat "$tmp/umu")"
-managed_proton_dir="$bnet_home/.local/share/omarchy/battlenet/Steam/compatibilitytools.d"
+managed_proton_dir="$bnet_umu/Steam/compatibilitytools.d"
 [[ -L $managed_proton_dir/GE-Proton9-26-x86_64 ]] &&
   [[ $(readlink -f "$managed_proton_dir/GE-Proton9-26-x86_64") == "$(readlink -f "$legacy_proton")" ]] ||
   fail "Battle.net launcher migrates the newest legacy Proton as a fallback" "$(find "$managed_proton_dir" -maxdepth 1 -printf '%f -> %l\\n')"
 
-[[ $bnet_home/.local/share/omarchy/battlenet/umu/steamrt3 -ef $shared_umu/steamrt3 ]] ||
+[[ $bnet_umu/umu/steamrt3 -ef $shared_umu/steamrt3 ]] ||
   fail "Battle.net can use the container runtime already installed by UMU"
 
 for version in GE-Proton11-18-x86_64 GE-Proton11-19-x86_64; do
@@ -361,7 +365,7 @@ mkdir -p "$managed_proton_dir/GE-Proton11-20-x86_64"
   flock -s 9
   HOME="$bnet_home" OMARCHY_PATH="$ROOT" OMARCHY_SUPERGFXD_CONF="$tmp/supergfxd-hybrid.conf" \
     PATH="$hint_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-launch-battlenet"
-) 9>"$bnet_home/.local/share/omarchy/battlenet.lock" ||
+) 9>"$bnet_umu.lock" ||
   fail "Battle.net can launch while another session holds the Proton lock"
 [[ -d $managed_proton_dir/GE-Proton11-18-x86_64 ]] ||
   fail "Battle.net keeps older Proton builds while another session can still use them"
@@ -372,7 +376,7 @@ HOME="$bnet_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" \
   PATH="$hint_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-launch-battlenet" >"$tmp/bnet.out" 2>&1 ||
   fail "Battle.net launches in Hybrid mode" "$(cat "$tmp/bnet.out")"
 [[ ! -e $tmp/notify ]] || fail "Battle.net sends no Integrated-mode hint in Hybrid mode" "$(cat "$tmp/notify")"
-grep -Fq "PROTONPATH=GE-Proton UMU_FOLDERS_PATH=$bnet_home/.local/share/omarchy/battlenet " "$tmp/umu" ||
+grep -Fq "PROTONPATH=GE-Proton UMU_FOLDERS_PATH=$bnet_umu " "$tmp/umu" ||
   fail "Battle.net launcher uses isolated GE-Proton storage in Hybrid mode" "$(cat "$tmp/umu")"
 [[ ! -e $managed_proton_dir/GE-Proton9-26-x86_64 && ! -e $managed_proton_dir/GE-Proton11-18-x86_64 ]] ||
   fail "Battle.net launcher cleans older managed Proton builds" "$(find "$managed_proton_dir" -maxdepth 1 -printf '%f -> %l\\n')"
@@ -384,11 +388,12 @@ pass "Battle.net launcher uses isolated GE-Proton storage and keeps one build"
 
 # Removing Battle.net cleans up its isolated Proton data while preserving other runtimes.
 removal_home=$tmp/bnet-removal-home
-compat_dir=$removal_home/.local/share/omarchy/battlenet
+compat_dir=$removal_home/.local/share/omarchy-battlenet
 mkdir -p "$compat_dir/Steam/compatibilitytools.d/GE-Proton11-19-x86_64"
 mkdir -p "$removal_home/.local/share/umu/compatibilitytools/GE-Latest" "$removal_home/.local/share/umu/compatibilitytools/UMU-Latest"
 mkdir -p "$removal_home/.local/share/Steam/compatibilitytools.d/GE-Proton11-18-x86_64"
 ln -s "$removal_home/.local/share/umu" "$compat_dir/umu"
+ln -s "$tmp/system-omarchy" "$removal_home/.local/share/omarchy"
 printf '#!/bin/bash\nexit 0\n' >"$stub_bin/pkill"
 printf '#!/bin/bash\nexit 1\n' >"$stub_bin/omarchy-pkg-present"
 printf '#!/bin/bash\nexit 0\n' >"$stub_bin/gum"
@@ -419,7 +424,7 @@ pass "Battle.net removal deletes managed Proton data and preserves unrelated run
 # A launcher wrapper can exit while a game still owns the prefix's wineserver.
 # Cleanup must leave all Proton builds in place until that session is gone.
 active_home=$tmp/bnet-active-home
-active_proton_dir="$active_home/.local/share/omarchy/battlenet/Steam/compatibilitytools.d"
+active_proton_dir="$active_home/.local/share/omarchy-battlenet/Steam/compatibilitytools.d"
 mkdir -p "$active_home/Games/battlenet"
 for version in GE-Proton11-18-x86_64 GE-Proton11-19-x86_64; do
   mkdir -p "$active_proton_dir/$version/files"
