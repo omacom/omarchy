@@ -153,3 +153,16 @@ assertEqual(
 )
 assertEqual(fi.resets, 0, 'readOnly handleEditKey does not reset the IME')
 JS
+
+require_compositor "Wayland filter input composition"
+qml_fixture_scratch
+probe="$QML_FIXTURE_TMP/bin/preedit"
+c++ -std=c++20 -fPIC "$SHELL_TEST_DIR/filter-input/preedit.cpp" -o "$probe" $(pkg-config --cflags --libs Qt6Quick Qt6Test)
+QT_QPA_PLATFORM=wayland QT_IM_MODULE=wayland QT_QUICK_BACKEND=software "$probe" "$ROOT/shell/Ui/FilterInput.qml" || {
+  case $? in
+    2) fail "Ctrl+U cancels Wayland preedit" ;;
+    3) fail "Ctrl+Backspace cancels Wayland preedit and keeps the prefix" ;;
+    *) fail "Wayland filter input receives focus" ;;
+  esac
+}
+pass "Ctrl+U and Ctrl+Backspace cancel Wayland preedit"

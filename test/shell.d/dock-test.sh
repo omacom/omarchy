@@ -326,7 +326,6 @@ const appGridFns = [
   appGridQml.match(/function rebuild\(\) \{[\s\S]*?\n  \}/)[0]
 ].join('\n')
 const allAppRows = [{ entry: { id: 'firefox' } }, { entry: { id: 'terminal' } }, { entry: { id: 'terminal-settings' } }]
-let appGridClears = 0
 let appGridText = ''
 let appGridPreedit = ''
 const appGridCtx = {
@@ -345,7 +344,7 @@ const appGridCtx = {
   },
   grid: { positionViewAtBeginning() {} },
   filterInput: {
-    clearAll() { appGridClears += 1; appGridText = ''; appGridPreedit = '' },
+    clearAll() { appGridText = ''; appGridPreedit = '' },
     forceActiveFocus() {}
   },
   Qt: { callLater() {} }
@@ -365,7 +364,12 @@ appGridPreedit = ''
 appGridCtx.open()
 assertEqual(appGridCtx.apps.length, 3, 'reopening app grid after a preedit-only filter restores the full app list')
 assertEqual(appGridCtx.appsQuery, '', 'reopening app grid clears appsQuery once rebuilt unfiltered')
-assert(appGridClears >= 2, 'reopening app grid clears any leftover IME composition')
+// Closing can also leave local preedit behind even with an empty committed query.
+appGridCtx.opened = false
+appGridPreedit = 'fire'
+appGridCtx.open()
+assertEqual(appGridCtx.activeFilterText, '', 'reopening app grid clears any leftover IME composition')
+assertEqual(appGridCtx.apps.length, 3, 'leftover preedit does not narrow the reopened app grid')
 // Opening with an explicit initial search filters to that query and recovers
 // if uncommitted preedit narrows it to a non-empty subset before close.
 appGridCtx.opened = false
