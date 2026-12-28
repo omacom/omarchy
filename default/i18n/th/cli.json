@@ -529,7 +529,7 @@
   "theme.notAppliedEverywhere": "ธีมไม่ได้มีผลทุกที่",
   "theme.removeExtraTitle": "นำธีมเสริมออก",
   "theme.removed": "นำธีมออกแล้ว",
-  "theme.repoPlaceholder": "URL ของ Git repo (https หรือ git@host:org/repo.git)",
+  "theme.repoPlaceholder": "ชื่อธีม หรือ URL ของ git repo (https หรือ git@host:org/repo.git)",
   "themeSync.disabled": "ปิดการซิงค์ธีม Herdr แล้ว",
   "themeSync.enabled": "เปิดการซิงค์ธีม Herdr แล้ว",
   "time.now": "%1  ·  %2  ·  สัปดาห์ที่ %3",

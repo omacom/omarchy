@@ -1,48 +1,48 @@
 # Teme
 
-O temă stabilește dintr-odată culorile și fundalul întregului sistem. Omarchy vine cu douăzeci și trei de teme frumoase. Poți alege dintre ele din _Aspect > Temă > Alege_ în meniul Omarchy (`Super + Space`) sau poți sări direct la selectorul de teme cu `Super + Ctrl + T`.
+O temă stabilește culorile și fundalul întregului sistem dintr-o dată. Omarchy vine cu douăzeci și trei de teme frumoase. Poți alege între ele prin _Aspect > Temă > Alege_ în meniul Omarchy (`Super + Space`) sau poți sări direct la selectorul de teme cu `Super + Ctrl + T`.
 
-Fiecare temă stilizează desktopul, terminalul, Neovim, Monitorul de activitate (btop), browserul tău (Chrome, Chromium, Edge sau Brave) și întregul shell Omarchy: bara de sus, meniul, notificările, ferestrele pop-up pentru volum și luminozitate și ecranul de blocare. Pentru Obsidian, trebuie să selectezi manual tema Omarchy din _Aspect > Teme_ în interiorul aplicației.
+Fiecare temă stilizează desktopul, terminalul, Neovim, Monitorul de activitate (btop), browserul tău (Chrome, Chromium, Edge sau Brave) și întregul shell Omarchy: bara de sus, meniul, notificările, ferestrele pop-up pentru volum și luminozitate și ecranul de blocare. Pentru Obsidian, trebuie să selectezi manual tema Omarchy prin _Aspect > Teme_ în interiorul aplicației.
 
-Temele au un set de imagini de fundal între care poți alege folosind `Super + Ctrl + W`. Vezi [fundaluri](40-backgrounds.md) pentru a le adăuga pe ale tale.
+Temele au un set de imagini de fundal între care poți alege folosind `Super + Ctrl + W`. Vezi [fundaluri](40-backgrounds.md) pentru adăugarea propriilor imagini.
 
-Poți găsi și mai multe teme pe [pagina cu teme suplimentare](https://omarchy.org/themes/) sau chiar să [îți creezi propria temă](43-making-your-own-theme.md).
+Ultimul card, _Mai multe teme_, deschide temele create de comunitate pe [themes.omarchy.org](https://themes.omarchy.org). Tastează pentru a căuta și apasă `Enter` pentru a instala tema aleasă și a trece la ea. _Aspect > Temă > Actualizare_ obține cele mai noi versiuni ale acestora. De asemenea, poți [să-ți faci propria temă](43-making-your-own-theme.md).
 
 ### Cursoare de mouse
 
-Deschide _Aspect > Cursoare > Alege_ ca să previzualizezi seturile în culorile tale actuale. **Kite**, cel implicit, are un indicator pliat și un inel care se rotește. **Arcade** combină marginile în trepte și o clepsidră din pixeli cu pictogramele Arcade. **Monolith** este cel sobru: o pană fără coadă, margini drepte și colțuri ascuțite peste tot și un inel de blocuri pentru așteptare. Toate trei îți urmează culorile când schimbi temele. Alege **Adwaita** ca să revii la cursorul standard.
+Deschide _Aspect > Cursoare > Alege_ pentru a previzualiza seturile în culorile tale curente. **Kite**, cursorul implicit, are un indicator pliat și un inel care se învârte. **Arcade** îmbină marginile în trepte și o clepsidră pixelată cu pictogramele Arcade. **Monolith** este cel sobru: o pană fără coadă, margini drepte și colțuri ascuțite peste tot și un inel de blocuri pentru așteptare. Toate trei îți urmează culorile când schimbi temele. Alege **Adwaita** pentru a reveni la cursorul standard.
 
 Temele de cursor pe care le instalezi singur, dintr-un pachet sau în `~/.local/share/icons`, apar în același selector, cu propria lor previzualizare. Ele își păstrează propriile culori.
 
-Poți rula și `omarchy cursors list`, `omarchy cursors current` și `omarchy cursors set Kite`. Instalează un set dintr-un depozit Git din _Aspect > Cursoare > Instalează_ sau cu `omarchy cursors install <git-url>`. Ca să elimini unul, folosește _Aspect > Cursoare > Elimină_ sau `omarchy cursors remove <name>`. Eliminarea setului activ readuce Kite.
+Poți rula și `omarchy cursors list`, `omarchy cursors current` și `omarchy cursors set Kite`. Instalează un set dintr-un depozit Git prin _Aspect > Cursoare > Instalare_ sau cu `omarchy cursors install <git-url>`. Pentru a elimina unul, folosește _Aspect > Cursoare > Eliminare_ sau `omarchy cursors remove <name>`. Eliminarea setului activ aduce înapoi Kite.
 
-Indicatorul de pe desktop se schimbă imediat. Dacă o fereastră arată încă indicatorul anterior, închide și redeschide aplicația din lansator. Aplicațiile Qt, Electron, XWayland și Flatpak pot păstra cursorul pe care l-au încărcat la pornire. Un terminal pe care îl aveai deja deschis poate transmite alegerea anterioară proceselor sale copil.
+Indicatorul de pe desktop se schimbă imediat. Dacă o fereastră arată încă indicatorul anterior, închide aplicația și redeschide-o din lansator. Aplicațiile Qt, Electron, XWayland și Flatpak pot păstra cursorul pe care l-au încărcat la pornire. Un terminal pe care îl aveai deja deschis poate transmite alegerea anterioară proceselor sale copil.
 
 ### Pictogramele aplicațiilor
 
-Pictogramele din lansatorul de aplicații și din dock sunt desenate în culorile temei tale, așa că se schimbă odată cu ea. Ele provin dintr-un set de pictograme, pe care îl alegi separat de temă din _Aspect > Pictograme > Alege_, din previzualizările fiecărui set, la fel cum alegi o temă:
+Pictogramele din lansatorul de aplicații și din dock sunt desenate în culorile temei tale, așa că se schimbă odată cu ea. Ele provin dintr-un set de pictograme, pe care îl alegi separat de temă prin _Aspect > Pictograme > Alege_, dintre previzualizările fiecărui set, în același mod în care alegi o temă:
 
-- _Papercraft_ este cel implicit: tot ce vine instalat, desenat într-un singur stil. Aplicațiile cunoscute după logo, ca Chrome, HEY sau YouTube, își păstrează forma și preiau culorile temei.
-- _Arcade_ desenează aceleași aplicații ca artă pixelată pe 8 biți, cum ar face-o o consolă de jocuri veche.
+- _Papercraft_ este setul implicit: tot ce vine instalat, desenat într-un singur stil. Aplicațiile cunoscute după siglă, cum ar fi Chrome, HEY sau YouTube, își păstrează forma și preiau culorile temei.
+- _Arcade_ desenează aceleași aplicații ca artă pixelată pe 8 biți, așa cum ar fi făcut-o o consolă de jocuri veche.
 - _Original_ arată fiecare aplicație cu pictograma pe care i-a dat-o creatorul ei.
 
 #### Instalarea și crearea seturilor de pictograme
 
-Poți instala un set de pictograme creat de altcineva cu _Aspect > Pictograme > Instalează_ (sau `omarchy icons install <git url>`) și îl poți elimina din nou din _Aspect > Pictograme > Elimină_. _Aspect > Pictograme > Actualizează_ preia cea mai recentă versiune a seturilor pe care le ai instalate.
+Poți instala un set de pictograme creat de altcineva prin _Aspect > Pictograme > Instalare_ (sau `omarchy icons install <git url>`) și îl poți elimina din nou prin _Aspect > Pictograme > Eliminare_. _Aspect > Pictograme > Actualizare_ aduce cea mai recentă versiune a seturilor pe care le ai instalate.
 
-Ca să îți creezi propriul set, pune pictogramele în `~/.config/omarchy/icons/<name>/`, câte un fișier pentru fiecare aplicație, numit după linia `Icon=` din fișierul `.desktop` al aplicației (intrarea ei din lansator):
+Pentru a-ți crea propriul set, pune pictogramele în `~/.config/omarchy/icons/<name>/`, câte un fișier pentru fiecare aplicație, numit după linia `Icon=` din fișierul `.desktop` al aplicației (intrarea sa din lansator):
 
-- Un fișier care se termină în `.svg` este afișat ca atare.
-- Un fișier care se termină în `.svg.tpl` este desenat în culorile temei: scrie `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` sau `{{ icon_orange }}` unde merge o culoare.
-- Adaugă un `preview.png` ca să îți arăți setul în selector. Fără unul, Omarchy desenează o previzualizare din pictogramele tale.
+- Un fișier care se termină în `.svg` este arătat ca atare.
+- Un fișier care se termină în `.svg.tpl` este desenat în culorile temei: scrie `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` sau `{{ icon_orange }}` acolo unde merge o culoare.
+- Adaugă un `preview.png` pentru a-ți arăta setul în selector. Fără unul, Omarchy desenează o previzualizare din pictogramele tale.
 
-Setul implicit din `/usr/share/omarchy/icons/papercraft/` este un bun punct de plecare. Ca să schimbi o singură pictogramă din setul implicit, pune versiunea ta în `~/.config/omarchy/icons/papercraft/`.
+Setul implicit din `/usr/share/omarchy/icons/papercraft/` este un bun punct de plecare. Pentru a schimba o singură pictogramă din setul implicit, pune versiunea ta în `~/.config/omarchy/icons/papercraft/`.
 
 ### Pornire și autentificare
 
-Ecranul care îți cere parola unității la pornirea computerului și ecranul de autentificare urmează și ele tema. De fiecare dată când schimbi temele, ele preiau fundalul, textul, accentul și culorile roșii ale acesteia, precum și propria ei imagine în locul logo-ului Omarchy, dacă are una, așa că nu există un design separat pentru deblocare pe care să îl alegi. O temă poate avea și o imagine pentru ecranul de închidere. Pe Mac-urile cu Apple Silicon, ecranul pentru parola unității păstrează aspectul implicit Omarchy, indiferent de temă.
+Ecranul care îți cere parola unității când pornește computerul și ecranul de autentificare urmează și ele tema. De fiecare dată când schimbi tema, ele preiau fundalul, textul, culoarea de accent și culorile roșii ale acesteia, precum și propria ei imagine în locul siglei Omarchy, dacă are una, așa că nu există un design separat de deblocare pe care să-l alegi. O temă poate avea și o imagine pentru ecranul de închidere. Pe Mac-urile cu Apple Silicon, ecranul pentru parola unității păstrează aspectul implicit Omarchy, indiferent de temă.
 
-![Ecranul pentru parola unității în trei teme, fiecare cu logo-ul Omarchy și câmpul pentru parolă în culorile acelei teme](images/themes-login.webp)
+![Ecranul pentru parola unității în trei teme, fiecare cu sigla Omarchy și câmpul pentru parolă în culorile temei respective](images/themes-login.webp)
 
 ### Temele
 

@@ -1,48 +1,48 @@
 # Teemat
 
-Teema määrittää koko järjestelmän värit ja taustan yhdellä kertaa. Omarchyssa tulee mukana kaksikymmentäkolme kaunista teemaa. Voit valita niiden välillä Omarchy-valikon kohdasta _Ulkoasu > Teema > Valitse_ (`Super + Space`) tai siirtyä suoraan teemanvalitsimeen näppäimillä `Super + Ctrl + T`.
+Teema määrittää koko järjestelmän värit ja taustan kerralla. Omarchyssa on mukana kaksikymmentäkolme kaunista teemaa. Voit valita niiden välillä Omarchy-valikon kohdasta _Appearance > Theme > Choose_ (`Super + Space`) tai siirtyä suoraan teemanvalitsimeen näppäimillä `Super + Ctrl + T`.
 
-Jokainen teema tyylittelee työpöydän, terminaalin, Neovimin, Activity Monitorin (btop), selaimesi (Chrome, Chromium, Edge tai Brave) ja koko Omarchy-kuoren: yläpalkin, valikon, ilmoitukset, äänenvoimakkuuden ja kirkkauden ponnahdusikkunat sekä lukitusnäytön. Obsidianissa sinun on valittava Omarchy-teema manuaalisesti sovelluksen sisältä kohdasta _Ulkoasu > Teemat_.
+Jokainen teema tyylittelee työpöydän, päätteen, Neovimin, Activity Monitorin (btop), selaimesi (Chrome, Chromium, Edge tai Brave) ja koko Omarchy-kuoren: yläpalkin, valikon, ilmoitukset, äänenvoimakkuuden ja kirkkauden ponnahdusikkunat sekä lukitusnäytön. Obsidianissa sinun on valittava Omarchy-teema manuaalisesti sovelluksen sisältä kohdasta _Appearance > Themes_.
 
-Teemoissa on joukko taustakuvia, joista voit valita näppäimillä `Super + Ctrl + W`. Katso [taustakuvat](40-backgrounds.md), jos haluat lisätä omiasi.
+Teemoissa on joukko taustakuvia, joiden välillä voit valita näppäimillä `Super + Ctrl + W`. Katso kohdasta [taustakuvat](40-backgrounds.md), miten lisäät omiasi.
 
-Löydät vielä enemmän teemoja [lisäteemojen sivulta](https://omarchy.org/themes/) tai voit jopa [tehdä oman teemasi](43-making-your-own-theme.md).
+Viimeinen kortti, _More themes_, avaa yhteisön tekemät teemat osoitteessa [themes.omarchy.org](https://themes.omarchy.org). Kirjoita hakeaksesi ja paina `Enter` asentaaksesi valitsemasi teeman ja vaihtaaksesi siihen. _Appearance > Theme > Update_ hakee niiden uusimmat versiot. Voit myös [tehdä oman teemasi](43-making-your-own-theme.md).
 
 ### Hiiren osoittimet
 
-Avaa _Ulkoasu > Osoittimet > Valitse_ esikatsellaksesi sarjoja nykyisissä väreissäsi. **Kite**, oletus, siinä on taitettu osoitin ja pyörivä rengas. **Arcade** yhdistää porrastetut reunat ja pikselitiimalasin Arcade-kuvakkeisiin. **Monolith** on hillitty vaihtoehto: hännätön kiila, suorat reunat ja kovat kulmat kauttaaltaan sekä palikoista muodostuva rengas odottamista varten. Kaikki kolme seuraavat värejäsi, kun vaihdat teemaa. Valitse **Adwaita** palataksesi vakio-osoittimeen.
+Avaa _Appearance > Cursors > Choose_ esikatsellaksesi settejä nykyisissä väreissäsi. **Kite**, oletus, sisältää taitetun osoittimen ja pyörivän renkaan. **Arcade** yhdistää porrastetut reunat ja pikselitiimalasin Arcade-kuvakkeisiin. **Monolith** on hillitty vaihtoehto: hännätön kiila, suorat reunat ja terävät kulmat kauttaaltaan sekä lohkoista muodostuva rengas odottamista varten. Kaikki kolme seuraavat värejäsi, kun vaihdat teemaa. Valitse **Adwaita** palataksesi tavalliseen osoittimeen.
 
 Itse asentamasi osoitinteemat, paketista tai kansioon `~/.local/share/icons`, näkyvät samassa valitsimessa omalla esikatselullaan. Ne säilyttävät omat värinsä.
 
-Voit myös ajaa komennot `omarchy cursors list`, `omarchy cursors current` ja `omarchy cursors set Kite`. Asenna sarja Git-repositoriosta kohdasta _Ulkoasu > Osoittimet > Asenna_ tai komennolla `omarchy cursors install <git-url>`. Poista sarja kohdasta _Ulkoasu > Osoittimet > Poista_ tai komennolla `omarchy cursors remove <name>`. Aktiivisen sarjan poistaminen tuo Kiten takaisin.
+Voit myös ajaa komennot `omarchy cursors list`, `omarchy cursors current` ja `omarchy cursors set Kite`. Asenna setti Git-arkistosta kohdasta _Appearance > Cursors > Install_ tai komennolla `omarchy cursors install <git-url>`. Poista setti kohdasta _Appearance > Cursors > Remove_ tai komennolla `omarchy cursors remove <name>`. Aktiivisen setin poistaminen tuo Kiten takaisin.
 
-Työpöydän osoitin vaihtuu heti. Jos ikkuna näyttää edelleen edellisen osoittimen, sulje sovellus ja avaa se uudelleen käynnistimestä. Qt-, Electron-, XWayland- ja Flatpak-sovellukset voivat säilyttää käynnistyksen yhteydessä lataamansa osoittimen. Jo avoinna ollut terminaali voi välittää edellisen valinnan aliprosesseilleen.
+Työpöydän osoitin vaihtuu välittömästi. Jos ikkuna näyttää yhä edellistä osoitinta, sulje sovellus ja avaa se uudelleen käynnistimestä. Qt-, Electron-, XWayland- ja Flatpak-sovellukset voivat säilyttää käynnistyksen yhteydessä lataamansa osoittimen. Jo avoinna ollut pääte voi välittää edellisen valinnan aliprosesseilleen.
 
 ### Sovelluskuvakkeet
 
-Sovelluskäynnistimen ja telakan kuvakkeet piirretään teemasi väreissä, joten ne muuttuvat sen mukana. Ne tulevat kuvakesarjasta, jonka valitset teemasta erikseen kohdasta _Ulkoasu > Kuvakkeet > Valitse_ kunkin sarjan esikatseluista samalla tavalla kuin valitset teeman:
+Sovelluskäynnistimen ja telakan kuvakkeet piirretään teemasi väreissä, joten ne vaihtuvat sen mukana. Ne tulevat kuvakesetistä, jonka valitset teemasta erikseen kohdasta _Appearance > Icons > Choose_ kunkin setin esikatseluista, samalla tavalla kuin valitset teeman:
 
-- _Papercraft_ on oletus: kaikki asennettuna tuleva, piirrettynä yhdellä tyylillä. Logostaan tunnetut sovellukset, kuten Chrome, HEY tai YouTube, säilyttävät muotonsa ja saavat teeman värit.
+- _Papercraft_ on oletus: kaikki asennettuna tuleva, piirrettynä yhteen tyyliin. Logostaan tunnetut sovellukset, kuten Chrome, HEY tai YouTube, säilyttävät muotonsa ja saavat teeman värit.
 - _Arcade_ piirtää samat sovellukset 8-bittisenä pikselitaiteena, kuten vanha pelikonsoli tekisi.
 - _Original_ näyttää jokaisen sovelluksen sen tekijän sille antamalla kuvakkeella.
 
-#### Kuvakesarjojen asentaminen ja tekeminen
+#### Kuvakesettien asentaminen ja tekeminen
 
-Voit asentaa jonkun toisen tekemän kuvakesarjan kohdasta _Ulkoasu > Kuvakkeet > Asenna_ (tai komennolla `omarchy icons install <git url>`) ja poistaa sen uudelleen kohdasta _Ulkoasu > Kuvakkeet > Poista_. _Ulkoasu > Kuvakkeet > Päivitä_ hakee asentamiesi sarjojen uusimman version.
+Voit asentaa jonkun toisen tekemän kuvakesetin kohdasta _Appearance > Icons > Install_ (tai komennolla `omarchy icons install <git url>`) ja poistaa sen taas kohdasta _Appearance > Icons > Remove_. _Appearance > Icons > Update_ hakee asentamiesi settien uusimman version.
 
-Tee omasi laittamalla kuvakkeesi kansioon `~/.config/omarchy/icons/<name>/`, yksi tiedosto sovellusta kohti, nimettynä sovelluksen `.desktop`-tiedoston (sen käynnistinmerkinnän) `Icon=`-rivin mukaan:
+Tee oma setti sijoittamalla kuvakkeesi kansioon `~/.config/omarchy/icons/<name>/`, yksi tiedosto sovellusta kohti, nimettyinä sovelluksen `.desktop`-tiedoston (sen käynnistysmerkinnän) `Icon=`-rivin mukaan:
 
 - `.svg`-päätteinen tiedosto näytetään sellaisenaan.
-- `.svg.tpl`-päätteinen tiedosto piirretään teeman väreissä: kirjoita `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` tai `{{ icon_orange }}` kohtaan, johon väri tulee.
-- Lisää `preview.png` näyttääksesi sarjasi valitsimessa. Ilman sitä Omarchy piirtää esikatselun kuvakkeistasi.
+- `.svg.tpl`-päätteinen tiedosto piirretään teeman väreissä: kirjoita värin kohdalle `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` tai `{{ icon_orange }}`.
+- Lisää `preview.png` näyttääksesi settisi valitsimessa. Ilman sitä Omarchy piirtää esikatselun kuvakkeistasi.
 
-Oletussarja kansiossa `/usr/share/omarchy/icons/papercraft/` on hyvä lähtökohta. Muuta oletussarjan yksittäistä kuvaketta laittamalla oma versiosi kansioon `~/.config/omarchy/icons/papercraft/`.
+Oletussetti kansiossa `/usr/share/omarchy/icons/papercraft/` on hyvä lähtökohta. Muuta oletussetin yksittäistä kuvaketta sijoittamalla oma versiosi kansioon `~/.config/omarchy/icons/papercraft/`.
 
 ### Käynnistys ja kirjautuminen
 
-Näyttö, joka kysyy asemasi salasanaa tietokoneen käynnistyessä, ja kirjautumisnäyttö seuraavat myös teemaa. Joka kerta kun vaihdat teemaa, ne saavat sen tausta-, teksti-, korostus- ja punaiset värit sekä sen oman kuvan Omarchy-logon tilalle, jos sillä sellainen on, joten erillistä lukituksen avaamisen ulkoasua ei tarvitse valita. Teemassa voi olla myös kuva sammutusnäyttöä varten. Apple Silicon -Maceissa aseman salasanaa kysyvä näyttö säilyttää Omarchyn oletusulkoasun teemasta riippumatta.
+Näyttö, joka kysyy levyn salasanaa tietokoneen käynnistyessä, sekä kirjautumisnäyttö seuraavat myös teemaa. Aina kun vaihdat teemaa, ne saavat sen taustan, tekstin, korostuksen ja punaiset värit sekä sen oman kuvan Omarchy-logon tilalle, jos sillä on sellainen, joten erillistä lukituksen avauksen ulkoasua ei tarvitse valita. Teemassa voi olla myös kuva sammutusnäyttöä varten. Apple Silicon -Maceilla levyn salasananäyttö säilyttää Omarchyn oletusulkoasun teemasta riippumatta.
 
-![Aseman salasanaa kysyvä näyttö kolmessa teemassa, jokaisessa Omarchy-logo ja salasanakenttä kyseisen teeman väreissä](images/themes-login.webp)
+![Levyn salasananäyttö kolmessa teemassa, jokaisessa Omarchy-logo ja salasanakenttä kyseisen teeman väreissä](images/themes-login.webp)
 
 ### Teemat
 

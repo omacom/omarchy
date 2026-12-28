@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "Mandhari hayakutumika kila mahali",
   "theme.removeExtraTitle": "Ondoa mandhari ya ziada",
   "theme.removed": "Mandhari imeondolewa",
-  "theme.repoPlaceholder": "URL ya repo ya Git (https au git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Jina la mandhari, au URL ya hazina ya git (https au git@host:org/repo.git)",
   "themeSync.disabled": "Usawazishaji wa mandhari ya Herdr umezimwa",
   "themeSync.enabled": "Usawazishaji wa mandhari ya Herdr umewashwa",
   "time.now": "%1  ·  %2  ·  Wiki %3",

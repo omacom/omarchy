@@ -1,48 +1,48 @@
 # Temas
 
-Un tema define los colores y el fondo de todo el sistema a la vez. Omarchy incluye veintitrés temas hermosos. Puedes elegir entre ellos desde _Appearance > Theme > Choose_ en el menú de Omarchy (`Super + Space`) o ir directo al selector de temas con `Super + Ctrl + T`.
+Un tema define los colores y el fondo de todo el sistema a la vez. Omarchy viene con veintitrés temas preciosos. Puedes elegir entre ellos en _Apariencia > Tema > Elegir_ en el menú de Omarchy (`Super + Space`) o ir directo al selector de temas con `Super + Ctrl + T`.
 
-Cada tema le da estilo al escritorio, la terminal, Neovim, Activity Monitor (btop), tu navegador (Chrome, Chromium, Edge o Brave) y a toda la interfaz de Omarchy: la barra superior, el menú, las notificaciones, las ventanas emergentes de volumen y brillo, y la pantalla de bloqueo. Para Obsidian, debes seleccionar manualmente el tema de Omarchy desde _Appearance > Themes_ dentro de la app.
+Cada tema le da estilo al escritorio, la terminal, Neovim, el Monitor de actividad (btop), tu navegador (Chrome, Chromium, Edge o Brave) y a toda la interfaz de Omarchy: la barra superior, el menú, las notificaciones, las ventanas emergentes de volumen y brillo, y la pantalla de bloqueo. En Obsidian, tienes que seleccionar manualmente el tema de Omarchy en _Apariencia > Temas_ dentro de la app.
 
 Los temas tienen un conjunto de imágenes de fondo entre las que puedes elegir con `Super + Ctrl + W`. Consulta [fondos](40-backgrounds.md) para agregar las tuyas.
 
-Puedes encontrar aún más temas en [la página de temas extra](https://omarchy.org/themes/) o incluso [crear tu propio tema](43-making-your-own-theme.md).
+La última tarjeta, _Más temas_, abre los temas creados por la comunidad en [themes.omarchy.org](https://themes.omarchy.org). Escribe para buscar y presiona `Enter` para instalar el que elegiste y cambiar a él. _Apariencia > Tema > Actualizar_ obtiene sus versiones más recientes. También puedes [crear tu propio tema](43-making-your-own-theme.md).
 
 ### Cursores del mouse
 
-Abre _Appearance > Cursors > Choose_ para ver una vista previa de los conjuntos con tus colores actuales. **Kite**, el predeterminado, tiene un puntero doblado y un anillo que gira. **Arcade** combina bordes escalonados y un reloj de arena de píxeles con los iconos Arcade. **Monolith** es el sobrio: una cuña sin cola, bordes rectos y esquinas duras en todo, y un anillo de bloques para la espera. Los tres siguen tus colores cuando cambias de tema. Elige **Adwaita** para volver al cursor estándar.
+Abre _Apariencia > Cursores > Elegir_ para previsualizar los conjuntos con tus colores actuales. **Kite**, el predeterminado, tiene un puntero doblado y un anillo que gira. **Arcade** combina bordes escalonados y un reloj de arena de píxeles con los iconos Arcade. **Monolith** es el sobrio: una cuña sin cola, bordes rectos y esquinas duras en todo el diseño, y un anillo de bloques para la espera. Los tres adoptan tus colores cuando cambias de tema. Elige **Adwaita** para volver al cursor estándar.
 
-Los temas de cursor que instalas tú mismo, desde un paquete o en `~/.local/share/icons`, aparecen en el mismo selector con su propia vista previa. Conservan sus propios colores.
+Los temas de cursor que instales por tu cuenta, desde un paquete o en `~/.local/share/icons`, aparecen en el mismo selector con su propia vista previa. Conservan sus propios colores.
 
-También puedes ejecutar `omarchy cursors list`, `omarchy cursors current` y `omarchy cursors set Kite`. Instala un conjunto desde un repositorio Git en _Appearance > Cursors > Install_ o con `omarchy cursors install <git-url>`. Para quitar uno, usa _Appearance > Cursors > Remove_ o `omarchy cursors remove <name>`. Al quitar el conjunto activo, vuelve Kite.
+También puedes ejecutar `omarchy cursors list`, `omarchy cursors current` y `omarchy cursors set Kite`. Instala un conjunto desde un repositorio de Git en _Apariencia > Cursores > Instalar_ o con `omarchy cursors install <git-url>`. Para quitar uno, usa _Apariencia > Cursores > Quitar_ o `omarchy cursors remove <name>`. Quitar el conjunto activo restablece Kite.
 
 El puntero del escritorio cambia de inmediato. Si una ventana todavía muestra el puntero anterior, cierra la app y vuelve a abrirla desde el lanzador. Las apps Qt, Electron, XWayland y Flatpak pueden conservar el cursor que cargaron al iniciar. Una terminal que ya tenías abierta puede pasar la elección anterior a sus procesos hijos.
 
 ### Iconos de apps
 
-Los iconos del lanzador de apps y del dock se dibujan con los colores de tu tema, así que cambian junto con él. Vienen de un conjunto de iconos, que eliges por separado del tema en _Appearance > Icons > Choose_, desde vistas previas de cada conjunto, de la misma forma en que eliges un tema:
+Los iconos del lanzador de apps y del dock se dibujan con los colores de tu tema, así que cambian junto con él. Vienen de un conjunto de iconos, que eliges por separado del tema en _Apariencia > Iconos > Elegir_, a partir de vistas previas de cada conjunto, igual que eliges un tema:
 
-- _Papercraft_ es el predeterminado: todo lo que viene instalado, dibujado en un solo estilo. Las apps conocidas por su logo, como Chrome, HEY o YouTube, conservan su forma y adoptan los colores del tema.
-- _Arcade_ dibuja las mismas apps como pixel art de 8 bits, como lo haría una consola de juegos antigua.
+- _Papercraft_ es el predeterminado: todo lo que viene instalado, dibujado en un solo estilo. Las apps que se reconocen por su logo, como Chrome, HEY o YouTube, conservan su forma y adoptan los colores del tema.
+- _Arcade_ dibuja las mismas apps como arte de píxeles de 8 bits, como lo haría una consola de videojuegos antigua.
 - _Original_ muestra cada app con el icono que le dio su creador.
 
 #### Instalar y crear conjuntos de iconos
 
-Puedes instalar un conjunto de iconos que haya creado otra persona con _Appearance > Icons > Install_ (o `omarchy icons install <git url>`), y quitarlo de nuevo en _Appearance > Icons > Remove_. _Appearance > Icons > Update_ obtiene la versión más reciente de los conjuntos que tienes instalados.
+Puedes instalar un conjunto de iconos creado por otra persona con _Apariencia > Iconos > Instalar_ (o `omarchy icons install <git url>`), y quitarlo de nuevo en _Apariencia > Iconos > Quitar_. _Apariencia > Iconos > Actualizar_ obtiene la versión más reciente de los conjuntos que tienes instalados.
 
-Para crear el tuyo, pon tus iconos en `~/.config/omarchy/icons/<name>/`, un archivo por app, con el nombre que indica la línea `Icon=` del archivo `.desktop` de la app (su entrada en el lanzador):
+Para crear el tuyo, coloca tus iconos en `~/.config/omarchy/icons/<name>/`, un archivo por app, con el nombre que indica la línea `Icon=` del archivo `.desktop` de la app (su entrada en el lanzador):
 
 - Un archivo que termina en `.svg` se muestra tal cual.
 - Un archivo que termina en `.svg.tpl` se dibuja con los colores del tema: escribe `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` o `{{ icon_orange }}` donde va un color.
-- Agrega un `preview.png` para mostrar tu conjunto en el selector. Sin uno, Omarchy dibuja una vista previa a partir de tus iconos.
+- Agrega un `preview.png` para mostrar tu conjunto en el selector. Si no tienes uno, Omarchy genera una vista previa a partir de tus iconos.
 
-El conjunto predeterminado en `/usr/share/omarchy/icons/papercraft/` es un buen punto de partida. Para cambiar un solo icono del conjunto predeterminado, pon tu versión en `~/.config/omarchy/icons/papercraft/`.
+El conjunto predeterminado en `/usr/share/omarchy/icons/papercraft/` es un buen punto de partida. Para cambiar un solo icono del conjunto predeterminado, coloca tu versión en `~/.config/omarchy/icons/papercraft/`.
 
 ### Arranque e inicio de sesión
 
-La pantalla que te pide la contraseña de tu disco cuando la computadora arranca, y la pantalla de inicio de sesión, también siguen el tema. Cada vez que cambias de tema, adoptan su fondo, texto, colores de acento y rojo, y su propia imagen en lugar del logo de Omarchy si tiene una, así que no hay un diseño de desbloqueo aparte que elegir. Un tema también puede tener una imagen para la pantalla de apagado. En las Mac con Apple Silicon, la pantalla de contraseña del disco conserva el aspecto predeterminado de Omarchy sin importar el tema.
+La pantalla que te pide la contraseña de tu disco cuando arranca la computadora y la pantalla de inicio de sesión también siguen el tema. Cada vez que cambias de tema, adoptan sus colores de fondo, texto, acento y rojo, y su propia imagen en lugar del logo de Omarchy si tiene una, así que no hay un diseño de desbloqueo aparte que elegir. Un tema también puede tener una imagen para la pantalla de apagado. En las Mac con Apple Silicon, la pantalla de la contraseña del disco conserva el aspecto predeterminado de Omarchy, sea cual sea el tema.
 
-![La pantalla de contraseña del disco en tres temas, cada uno con el logo de Omarchy y el campo de contraseña en los colores de ese tema](images/themes-login.webp)
+![La pantalla de la contraseña del disco en tres temas, cada uno con el logo de Omarchy y el campo de contraseña en los colores de ese tema](images/themes-login.webp)
 
 ### Los temas
 

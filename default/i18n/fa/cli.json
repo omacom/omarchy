@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "تم در همه‌جا اعمال نشد",
   "theme.removeExtraTitle": "حذف تم اضافی",
   "theme.removed": "تم حذف شد",
-  "theme.repoPlaceholder": "URL مخزن Git (https یا git@host:org/repo.git)",
+  "theme.repoPlaceholder": "نام تم، یا نشانی مخزن گیت (https یا git@host:org/repo.git)",
   "themeSync.disabled": "همگام‌سازی تم Herdr غیرفعال شد",
   "themeSync.enabled": "همگام‌سازی تم Herdr فعال شد",
   "time.now": "%1  ·  %2  ·  هفته %3",

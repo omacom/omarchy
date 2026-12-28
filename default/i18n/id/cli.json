@@ -529,7 +529,7 @@
   "theme.notAppliedEverywhere": "Tema tidak diterapkan di semua tempat",
   "theme.removeExtraTitle": "Hapus tema tambahan",
   "theme.removed": "Tema dihapus",
-  "theme.repoPlaceholder": "URL repo Git (https atau git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Nama tema, atau URL repo git (https atau git@host:org/repo.git)",
   "themeSync.disabled": "Sinkron tema Herdr dinonaktifkan",
   "themeSync.enabled": "Sinkron tema Herdr diaktifkan",
   "time.now": "%1  ·  %2  ·  Minggu %3",

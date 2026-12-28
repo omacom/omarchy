@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "Teemat ei rakendatud kõikjal",
   "theme.removeExtraTitle": "Eemalda lisateema",
   "theme.removed": "Teema eemaldatud",
-  "theme.repoPlaceholder": "Git-hoidla URL (https või git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Teema nimi või git repo URL (https või git@host:org/repo.git)",
   "themeSync.disabled": "Herdr teema sünk keelatud",
   "themeSync.enabled": "Herdr teema sünk lubatud",
   "time.now": "%1  ·  %2  ·  Nädal %3",

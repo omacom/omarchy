@@ -529,7 +529,7 @@
   "theme.notAppliedEverywhere": "테마가 모든 곳에 적용되지 않았습니다",
   "theme.removeExtraTitle": "추가 테마 제거",
   "theme.removed": "테마 제거됨",
-  "theme.repoPlaceholder": "Git 저장소 URL (https 또는 git@host:org/repo.git)",
+  "theme.repoPlaceholder": "테마 이름 또는 git 저장소 URL (https 또는 git@host:org/repo.git)",
   "themeSync.disabled": "Herdr 테마 동기화 비활성화됨",
   "themeSync.enabled": "Herdr 테마 동기화 활성화됨",
   "time.now": "%1  ·  %2  ·  %3주차",

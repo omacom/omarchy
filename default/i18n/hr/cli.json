@@ -543,7 +543,7 @@
   "theme.notAppliedEverywhere": "Tema nije primijenjena svuda",
   "theme.removeExtraTitle": "Uklonite dodatnu temu",
   "theme.removed": "Tema uklonjena",
-  "theme.repoPlaceholder": "URL Git repozitorija (https ili git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Naziv teme ili URL git repozitorija (https ili git@host:org/repo.git)",
   "themeSync.disabled": "Herdr sinkronizacija teme onemogućena",
   "themeSync.enabled": "Herdr sinkronizacija teme omogućena",
   "time.now": "%1  ·  %2  ·  Tjedan %3",
