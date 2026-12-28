@@ -39,6 +39,15 @@ grep -Fq 'Not a shipped user config: hypr/missing.lua' "$tmpdir/err" ||
 
 pass "refresh-config validates against OMARCHY_PATH/config"
 
+printf '#!/bin/bash\ntouch "$HOME/restarted"\n' >"$tmpdir/omarchy-restart-hyprsunset"
+chmod +x "$tmpdir/omarchy-restart-hyprsunset"
+if HOME="$home" OMARCHY_PATH="$omarchy_path" PATH="$tmpdir:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-refresh-hyprsunset" 2>"$tmpdir/err"; then
+  fail "refresh-hyprsunset reports a missing default"
+fi
+[[ ! -e $home/restarted ]] || fail "refresh-hyprsunset leaves the running instance alone on failure"
+pass "refresh-hyprsunset stops when its config cannot be refreshed"
+
 # Both sides of a traversal have to exist for the escape to be live: without a
 # mirrored source the pre-existing "Not a shipped user config" check rejects it
 # anyway, and the test passes with the guard deleted.
