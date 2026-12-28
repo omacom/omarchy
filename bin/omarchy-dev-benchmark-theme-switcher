@@ -37,9 +37,16 @@ measure_once() {
   local start_us end_us
   # EPOCHREALTIME uses the locale's decimal separator, a comma in many.
   start_us=${EPOCHREALTIME//[!0-9]/}
-  "$@" >/dev/null
+  "$@" >/dev/null || return
   end_us=${EPOCHREALTIME//[!0-9]/}
   printf '%s' "$(( end_us - start_us ))"
+}
+
+run_cold() {
+  local label="$1" elapsed_us
+  shift
+  elapsed_us=$(measure_once "$@")
+  printf '%-34s %s ms\n' "$label" "$(format_ms "$elapsed_us")"
 }
 
 run_case() {
@@ -153,12 +160,12 @@ prepare_image_cache() {
 }
 
 printf 'Theme switcher benchmark (%d warm runs each)\n\n' "$REPEAT"
-printf '%-34s %s ms\n' "theme index cold" "$(format_ms "$(measure_once build_theme_index)")"
+run_cold "theme index cold" build_theme_index
 run_case "theme index warm" build_theme_index
-printf '%-34s %s ms\n' "selector prep cold (lazy)" "$(format_ms "$(measure_once prepare_selector_lazy)")"
+run_cold "selector prep cold (lazy)" prepare_selector_lazy
 run_case "selector prep warm (lazy)" prepare_selector_lazy
 "${thumbnail_env[@]}" "$OMARCHY_BIN_DIR/omarchy-theme-switcher" >/dev/null
-printf '%-34s %s ms\n' "thumbnail cache cold" "$(format_ms "$(measure_once prepare_image_cache)")"
+run_cold "thumbnail cache cold" prepare_image_cache
 run_case "thumbnail cache warm" prepare_image_cache
 
 printf '\nTheme previews: %d\n' "$(find -L "$preview_dir" -maxdepth 1 -type f 2>/dev/null | wc -l)"

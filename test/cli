@@ -305,6 +305,16 @@ assert_output_contains "system command help is safe" "$output" "omarchy-system"
 output=$("$CLI" dev benchmark cli --repeat=1)
 assert_output_contains "benchmark command runs" "$output" "Omarchy CLI benchmark"
 
+make_tmpdir BENCH_DIR
+cp "$ROOT/bin/omarchy-dev-benchmark-theme-switcher" "$BENCH_DIR/"
+ln -s /usr/bin/true "$BENCH_DIR/omarchy-theme-switcher"
+printf '#!/bin/bash\nexit 17\n' >"$BENCH_DIR/omarchy-menu-images"
+chmod +x "$BENCH_DIR/omarchy-menu-images"
+status=0
+output=$("$BENCH_DIR/omarchy-dev-benchmark-theme-switcher" --repeat=1) || status=$?
+(( status == 17 )) && [[ $output != *"selector prep cold"* ]] || fail "theme benchmark timed a failed selector"
+pass "theme benchmark stops before reporting a failed selector's time"
+
 "$CLI" theme list >/dev/null
 pass "safe dispatch works for theme list"
 
