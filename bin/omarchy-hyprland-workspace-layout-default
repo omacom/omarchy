@@ -78,8 +78,8 @@ fi
 
 OLD_DEFAULT=$(sed -n 's/.*default = "\([a-z]*\)".*/\1/p' "$DEFAULT_FILE" 2>/dev/null)
 if [[ -z $OLD_DEFAULT ]]; then
-  for looknfeel in "$HOME/.config/hypr/looknfeel.lua" "${OMARCHY_PATH:-$HOME/.local/share/omarchy}/default/hypr/looknfeel.lua"; do
-    [[ -r $looknfeel ]] || continue
+  for looknfeel in "$HOME/.config/hypr/looknfeel.lua" "${OMARCHY_PATH:+$OMARCHY_PATH/default/hypr/looknfeel.lua}"; do
+    [[ -n $looknfeel && -r $looknfeel ]] || continue
     OLD_DEFAULT=$(sed -n '/^[[:space:]]*--/d; s/.*layout[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' "$looknfeel" | tail -n 1)
     [[ -n $OLD_DEFAULT ]] && break
   done
