@@ -34,10 +34,13 @@ function activeWindowForMonitor(toplevels, monitor, floatingOnly) {
     if (!wayland || !wayland.activated) continue
 
     var itemMonitor = item.monitor || (item.workspace ? item.workspace.monitor : null)
-    if (monitor && itemMonitor && itemMonitor !== monitor) {
-      var mName = monitor.name || ""
-      var iName = itemMonitor.name || ""
-      if (!mName || !iName || mName !== iName) continue
+    if (monitor) {
+      if (!itemMonitor) continue
+      if (itemMonitor !== monitor) {
+        var mName = monitor.name || ""
+        var iName = itemMonitor.name || ""
+        if (!mName || !iName || mName !== iName) continue
+      }
     }
 
     var ipc = item.lastIpcObject || {}
