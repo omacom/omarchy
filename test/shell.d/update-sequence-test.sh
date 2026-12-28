@@ -281,6 +281,7 @@ run_snapshot_tty_case() {
 }
 
 expected_snapshot_failed=$(OMARCHY_PATH="$SUDO_TEST_ROOT" "$SUDO_TEST_ROOT/bin/omarchy-i18n" update.snapshotFailed 1)
+expected_snapshot_aborted=$(OMARCHY_PATH="$SUDO_TEST_ROOT" "$SUDO_TEST_ROOT/bin/omarchy-i18n" update.snapshotAborted "OMARCHY_UPDATE_FORCE=1")
 expected_snapshot_forced=$(OMARCHY_PATH="$SUDO_TEST_ROOT" "$SUDO_TEST_ROOT/bin/omarchy-i18n" update.noSnapshotForced "OMARCHY_UPDATE_FORCE=1")
 expected_snapshot_confirm=$(OMARCHY_PATH="$SUDO_TEST_ROOT" "$SUDO_TEST_ROOT/bin/omarchy-i18n" update.noSnapshotConfirm)
 expected_no_snapshot=$(OMARCHY_PATH="$SUDO_TEST_ROOT" "$SUDO_TEST_ROOT/bin/omarchy-i18n" update.noSnapshot)
@@ -333,10 +334,37 @@ if env -u OMARCHY_UPDATE_LOGGED -u OMARCHY_UPDATE_HAS_TTY \
   "$SUDO_TEST_ROOT/bin/omarchy-update" </dev/null >"$test_tmp/out" 2>"$test_tmp/err"; then
   fail "failed snapshot without a TTY through script(1) must abort non-zero"
 fi
+grep -q '^omarchy-snapshot ' "$test_tmp/steps" ||
+  fail "failed snapshot without a TTY through script(1) never reached omarchy-snapshot" "$(cat "$test_tmp/steps")"
+grep -qF "$expected_snapshot_aborted" "$test_tmp/out" ||
+  fail "failed snapshot without a TTY through script(1) did not report snapshot abort" "$(cat "$test_tmp/out")"
 ! grep -q '^omarchy-update-system-pkgs ' "$test_tmp/steps" ||
   fail "failed snapshot without a TTY through script(1) still upgraded packages"
 [[ ! -s $gum_log ]] || fail "failed snapshot without a TTY through script(1) must not prompt interactively" "$(cat "$gum_log")"
 pass "failed snapshot without a TTY aborts even when re-execed through script(1)"
+
+# Verify redirecting stderr in a real terminal still preserves interactive TTY
+# detection across script(1), since script forwards PTY output to stdout.
+: >"$test_tmp/steps"
+: >"$gum_log"
+: >"$test_tmp/tty.out"
+if env -u OMARCHY_UPDATE_LOGGED -u OMARCHY_UPDATE_HAS_TTY \
+  GUM_LOG="$gum_log" \
+  GUM_STATUS=1 \
+  SNAPSHOT_EXIT=1 \
+  OMARCHY_UPDATE_FORCE=0 \
+  STEP_LOG="$test_tmp/steps" \
+  PATH="$stub_bin:$PATH" \
+  script -qefc "$(printf '%q ' "$SUDO_TEST_ROOT/bin/omarchy-update") 2>$(printf '%q' "$test_tmp/outer-stderr.log")" "$test_tmp/tty.out" >/dev/null 2>&1; then
+  fail "declining the interactive snapshot prompt with redirected stderr must abort non-zero"
+fi
+grep -q '^omarchy-snapshot ' "$test_tmp/steps" ||
+  fail "interactive snapshot check with redirected stderr never reached omarchy-snapshot" "$(cat "$test_tmp/steps")"
+grep -qF "confirm --default=false" "$gum_log" && grep -qF "$expected_snapshot_confirm" "$gum_log" ||
+  fail "redirecting stderr in a terminal suppressed the interactive snapshot prompt" "$(cat "$gum_log")"
+! grep -q '^omarchy-update-system-pkgs ' "$test_tmp/steps" ||
+  fail "declining the interactive snapshot prompt with redirected stderr still upgraded packages"
+pass "failed snapshot still prompts interactively when stderr is redirected in a terminal"
 
 SNAPSHOT_EXIT=1 OMARCHY_UPDATE_FORCE=1 run_snapshot_case -y ||
   fail "OMARCHY_UPDATE_FORCE=1 does not bypass a snapshot failure"
