@@ -504,7 +504,8 @@ Panel {
   onVisibleSectionsChanged: Qt.callLater(refreshDeviceCursor)
   onDiscoveredRowsChanged: Qt.callLater(refreshDeviceCursor)
 
-  visible: radioPresent
+  readonly property bool panelAvailable: radioPresent
+  visible: panelAvailable
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
