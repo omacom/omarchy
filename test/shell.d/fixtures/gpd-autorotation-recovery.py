@@ -59,7 +59,7 @@ class RecoveryTests(unittest.TestCase):
         with patch.object(daemon, "Gio", gio), patch.object(daemon.time, "monotonic", side_effect=[0, 61]):
             self.assertIsNone(daemon.wait_for_sensor())
 
-    def run_main(self, action):
+    def run_main(self, action, watch_available=True):
         sensor = Sensor()
         loop = SimpleNamespace(quit=Mock())
         events = {}
@@ -67,7 +67,7 @@ class RecoveryTests(unittest.TestCase):
         def watch(on_event, on_fatal):
             events["callback"] = on_event
             events["fatal"] = on_fatal
-            return object()
+            return object() if watch_available else None
 
         loop.run = lambda: action(sensor, events, loop)
         glib = SimpleNamespace(MainLoop=lambda: loop, Error=RuntimeError)
@@ -92,6 +92,15 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(sensor.claims, 1)
         self.assertEqual([c.args for c in calls], [("eDP-1", "touch", 3)] * 2)
+
+    def test_missing_event_socket_fails_for_systemd_retry(self):
+        def forbidden(*_):
+            raise AssertionError("the loop must not run without the event watch")
+
+        result, sensor, loop, _ = self.run_main(forbidden, watch_available=False)
+        self.assertEqual(result, 1)
+        self.assertEqual(sensor.claims, 1)
+        loop.quit.assert_not_called()
 
     def test_sensor_owner_loss_and_replacement_fail_for_systemd_retry(self):
         for replacement in (None, ":1.11"):
