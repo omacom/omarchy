@@ -529,7 +529,7 @@
   "theme.notAppliedEverywhere": "主题未在各处应用",
   "theme.removeExtraTitle": "移除额外主题",
   "theme.removed": "主题已移除",
-  "theme.repoPlaceholder": "Git 仓库 URL (https 或 git@host:org/repo.git)",
+  "theme.repoPlaceholder": "主题名称，或 git 仓库 URL (https 或 git@host:org/repo.git)",
   "themeSync.disabled": "Herdr 主题同步已禁用",
   "themeSync.enabled": "Herdr 主题同步已启用",
   "time.now": "%1  ·  %2  ·  第 %3 周",

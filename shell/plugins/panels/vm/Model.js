@@ -230,7 +230,7 @@ function scratchHint(installed, daemonRunning, hasBaseImage, defaultSubtitle, tr
   var t = translator(tr)
   if (!installed) return t("vm.missing", "omamox not found in PATH")
   if (!daemonRunning) return t("vm.offline", "Daemon off — start omamox.service")
-  if (!hasBaseImage) return t("vm.noImage", "No base image — seal or import one first")
+  if (!hasBaseImage) return t("vm.pullImage", "Pull Omarchy Cloud")
   return defaultSubtitle
 }
 

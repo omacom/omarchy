@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -24,8 +23,7 @@ func output(wait time.Duration, input string, args ...string) (string, error) {
 	err := cmd.Run()
 	if err != nil && ctx.Err() != nil {
 		err = ctx.Err()
-	}
-	if err != nil && strings.TrimSpace(complaint.String()) != "" {
+	} else if err != nil && strings.TrimSpace(complaint.String()) != "" {
 		err = fail("%s", strings.TrimSpace(complaint.String()))
 	}
 	return strings.TrimSpace(said.String()), err
@@ -33,14 +31,9 @@ func output(wait time.Duration, input string, args ...string) (string, error) {
 
 // showing is the monitors that show the agent's workspace.
 func showing() map[string]bool {
-	var monitors []struct {
-		Name             string
-		SpecialWorkspace struct{ Name string }
-	}
-	said, _ := output(5*time.Second, "", "hyprctl", "-j", "monitors")
-	json.Unmarshal([]byte(said), &monitors)
+	all, _ := monitors()
 	shown := map[string]bool{}
-	for _, m := range monitors {
+	for _, m := range all {
 		if m.SpecialWorkspace.Name == agentWorkspace {
 			shown[m.Name] = true
 		}
@@ -61,24 +54,5 @@ func shell(words []string) string {
 	return strings.Join(quoted, " ")
 }
 
-// launchHidden has Hyprland start a program on the agent's workspace, where its windows may not take focus when they ask
-// for it. The command is a Lua long string, so no quoting in it needs escaping. Hyprland before 0.57 takes only the
-// classic form.
-var launchHidden = func(words []string) error {
-	line, level := shell(words), ""
-	for strings.Contains(line, "]"+level+"]") {
-		level += "="
-	}
-	lua := "hl.dsp.exec_cmd([" + level + "[" + line + "]" + level + `], { workspace = "` + agentWorkspace + ` silent", focus_on_activate = false })`
-	if said, err := output(5*time.Second, "", "hyprctl", "dispatch", lua); err == nil && said == "ok" {
-		return nil
-	}
-	said, err := output(5*time.Second, "", "hyprctl", "dispatch", "exec", "[workspace "+agentWorkspace+" silent] "+line)
-	if err == nil && said != "ok" {
-		err = fail("%s", said)
-	}
-	if err != nil {
-		return fail("Hyprland did not start the browser: %v", err)
-	}
-	return nil
-}
+// launchHidden has Hyprland start a program on the agent's workspace, where its windows may not take focus when they ask for it.
+var launchHidden = func(words []string) error { return execute(words, true) }

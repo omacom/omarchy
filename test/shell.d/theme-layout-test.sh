@@ -54,6 +54,23 @@ strict.deepEqual(split(lay(own, light, edits), own, light, edits), { own, edits:
 const same = { bar: { position: 'left' } }
 strict.deepEqual(split(lay(own, same, edits), own, same, edits).edits, edits, 'nor is one its other mode agrees with dropped')
 
+// A lock screen of the user's own, under a theme's, under a change made to that.
+const locked = { ...own, lock: { layout: 'clock', blur: false } }
+const lockTheme = { lock: { layout: 'splash' } }
+strict.deepEqual(lay(locked, lockTheme).lock, { layout: 'splash', blur: false })
+const relocked = split({ ...locked, lock: { layout: 'corner', blur: true } }, locked, lockTheme)
+strict.deepEqual([relocked.own.lock, relocked.edits.lock], [{ layout: 'clock', blur: true }, { layout: 'corner' }])
+
+// Its clock is as the bar's.
+const { timeFormat } = requireFromRoot('shell/plugins/lock/ClockFormat.js')
+const clock = (settings, position) => timeFormat({ position, layout: { left: ['omarchy.menu', null], center: [{ id: 'omarchy.clock', ...settings }] } })
+strict.equal(clock({ format: 'dddd h:mm AP' }), 'h:mm AP')
+strict.equal(clock({ format: "HH:mm 'at sea'" }), 'HH:mm')
+strict.equal(clock({}), 'HH:mm')
+strict.equal(clock({ format: 'h:mm AP', verticalFormat: 'HH\nmm' }, 'left'), 'HH:mm')
+strict.equal(clock({ format: "d MMMM 'W'ww yyyy" }), '', 'a bar with only the date leaves it to the region')
+strict.equal(timeFormat(undefined), '')
+
 // Any run of edits shows as made, and leaves what the theme covers alone.
 let seed = 7
 const pick = n => (seed = (seed * 48271) % 2147483647) % n

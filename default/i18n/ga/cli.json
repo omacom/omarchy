@@ -557,7 +557,7 @@
   "theme.notAppliedEverywhere": "Níl an téama curtha i bhfeidhm i ngach áit",
   "theme.removeExtraTitle": "Bain téama breise",
   "theme.removed": "Téama bainte",
-  "theme.repoPlaceholder": "URL stór Git (https nó git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Ainm téama, nó URL stór git (https nó git@host:org/repo.git)",
   "themeSync.disabled": "Sionc téama Herdr díchumasaithe",
   "themeSync.enabled": "Sionc téama Herdr cumasaithe",
   "time.now": "%1  ·  %2  ·  Seachtain %3",

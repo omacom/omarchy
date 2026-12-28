@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Ori</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M5 4h9v1h-9zM4 5h1v1h-1zM14 5h1v1h-1zM3 6h1v2h-1zM15 6h1v2h-1zM6 7h3v1h-3zM2 8h1v2h-1zM5 8h1v2h-1zM8 8h1v3h-1zM14 8h1v1h-1zM13 9h1v1h-1zM3 10h1v2h-1zM6 10h2v1h-2zM14 10h1v3h-1zM4 12h1v1h-1zM5 13h9v1h-9z"/>
+  <path fill="#e0a060" stroke="#e0a060" stroke-width=".06" d="M5 5h9v2h-9zM4 6h1v6h-1zM14 6h1v2h-1zM5 7h1v1h-1zM9 7h5v2h-5zM3 8h1v2h-1zM9 9h4v4h-4zM5 10h1v3h-1zM13 10h1v3h-1zM6 11h3v2h-3z"/>
+</svg>

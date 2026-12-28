@@ -3,16 +3,19 @@ package dbus
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -23,28 +26,37 @@ const (
 	signalKind
 )
 
-// Message is a reply or a signal, whose values are read off its body in turn.
+// Message is a reply, a signal or a call, whose values are read off its body in turn.
 type Message struct {
-	Sender, Member string
-	Body           Reader
-	kind           byte
-	answers        uint32
+	Sender, Path, Face, Member string
+	Body                       Reader
+	kind                       byte
+	serial, answers            uint32
 }
 
+// Conn is a connection to a bus, which several may use at once.
 type Conn struct {
 	sock    net.Conn
-	serial  uint32
 	got     chan *Message
-	Signals []*Message // those that came while a call waited for its reply
+	lock    sync.Mutex
+	calls   chan *Message // nil until this program serves
+	serial  uint32
+	waiting map[uint32]chan *Message // for a reply each, nil once the bus is gone
+}
+
+// unread is how many signals may wait to be read. A program that leaves more has stopped listening, and is cut off: it
+// must not go on as if nothing was said.
+const unread = 1 << 14
+
+// Session is the address of the session's bus.
+func Session() string {
+	return cmp.Or(os.Getenv("DBUS_SESSION_BUS_ADDRESS"), "unix:path=/run/user/"+strconv.Itoa(os.Getuid())+"/bus")
 }
 
 // Dial connects to a bus by its address, or the session's own without one.
 func Dial(address string) (*Conn, error) {
 	if address == "" {
-		address = os.Getenv("DBUS_SESSION_BUS_ADDRESS")
-	}
-	if address == "" {
-		address = "unix:path=/run/user/" + strconv.Itoa(os.Getuid()) + "/bus"
+		address = Session()
 	}
 	err := errors.New("no bus at " + address)
 	for one := range strings.SplitSeq(address, ";") {
@@ -74,7 +86,7 @@ func open(path string) (*Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	c, in := &Conn{sock: sock, got: make(chan *Message, 64)}, bufio.NewReader(sock)
+	c, in := &Conn{sock: sock, got: make(chan *Message, unread), waiting: map[uint32]chan *Message{}}, bufio.NewReader(sock)
 	sock.SetDeadline(time.Now().Add(5 * time.Second))
 	fmt.Fprintf(sock, "\x00AUTH EXTERNAL %s\r\n", hex.EncodeToString([]byte(strconv.Itoa(os.Getuid()))))
 	if said, err := in.ReadString('\n'); err != nil || !strings.HasPrefix(said, "OK") {
@@ -84,13 +96,36 @@ func open(path string) (*Conn, error) {
 	io.WriteString(sock, "BEGIN\r\n")
 	sock.SetDeadline(time.Time{})
 	go func() {
-		defer close(c.got)
+		defer c.over()
 		for {
 			m, err := read(in)
 			if err != nil {
 				return
 			}
-			c.got <- m
+			into := c.got
+			if m.kind == callKind {
+				c.lock.Lock()
+				into = c.calls
+				c.lock.Unlock()
+				if into == nil {
+					continue
+				}
+			}
+			if m.kind == signalKind || m.kind == callKind {
+				select {
+				case into <- m:
+				default:
+					return
+				}
+				continue
+			}
+			c.lock.Lock()
+			reply := c.waiting[m.answers]
+			delete(c.waiting, m.answers)
+			c.lock.Unlock()
+			if reply != nil {
+				reply <- m
+			}
 		}
 	}()
 	if _, err = c.Call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello", nil); err != nil {
@@ -101,7 +136,21 @@ func open(path string) (*Conn, error) {
 
 func (c *Conn) Close() { c.sock.Close() }
 
-// Got is where messages arrive while no call is waiting. It is closed when the bus is gone.
+func (c *Conn) over() {
+	c.sock.Close()
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	for _, reply := range c.waiting {
+		close(reply)
+	}
+	c.waiting = nil
+	close(c.got)
+	if c.calls != nil {
+		close(c.calls)
+	}
+}
+
+// Got is where signals arrive, each before the reply to any call that it came before. It is closed when the bus is gone.
 func (c *Conn) Got() <-chan *Message { return c.got }
 
 // Listen has the bus pass on a service's signals, and tells which connection they must be from: anyone may send one here.
@@ -119,59 +168,111 @@ func (c *Conn) Listen(service, face string) (owner string, err error) {
 	return m.Body.String(), nil
 }
 
+// Pending is a call that was sent, whose reply is waited for when it is wanted.
+type Pending struct {
+	c      *Conn
+	serial uint32
+	reply  chan *Message
+	what   string
+	err    error
+}
+
 // Call asks a service for something, and waits for its reply.
 func (c *Conn) Call(service, path, face, member string, body *Body) (*Message, error) {
+	return c.Send(service, path, face, member, body).Wait(2 * time.Second)
+}
+
+// Send asks a service for something without waiting, so that many questions cost one wait and not one each.
+func (c *Conn) Send(service, path, face, member string, body *Body) *Pending {
 	if body == nil {
 		body = &Body{}
 	}
+	fields := newFields()
+	fields.add(1, "o", path)
+	fields.add(2, "s", face)
+	fields.add(3, "s", member)
+	fields.add(6, "s", service)
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	if c.waiting == nil {
+		return &Pending{err: errGone}
+	}
+	p := &Pending{c: c, serial: c.serial + 1, reply: make(chan *Message, 1), what: service + " " + member}
+	c.waiting[p.serial] = p.reply
+	if err := c.write(callKind, fields, body); err != nil {
+		delete(c.waiting, p.serial)
+		return &Pending{err: err}
+	}
+	return p
+}
+
+// newFields is the start of a message's header fields. Their array begins 16 bytes in, which its padding counts from.
+func newFields() *Body { return &Body{data: make([]byte, 16)} }
+
+func (b *Body) add(code byte, kind, value string) {
+	b.align(8)
+	b.data = append(b.data, code)
+	b.signature(kind)
+	if kind == "g" {
+		b.signature(value)
+	} else {
+		b.String(value)
+	}
+}
+
+// write sends a message, while the lock is held.
+func (c *Conn) write(kind byte, fields, body *Body) error {
+	if body.kinds != "" {
+		fields.add(8, "g", body.kinds)
+	}
 	c.serial++
-	head := &Body{}
-	head.data = []byte{'l', callKind, 0, 1}
+	head := &Body{data: []byte{'l', kind, 0, 1}}
 	head.Uint32(uint32(len(body.data)))
 	head.Uint32(c.serial)
-	fields := &Body{data: make([]byte, 16)} // the array starts 16 bytes in, which its padding counts from
-	add := func(code byte, kind, value string) {
-		fields.align(8)
-		fields.data = append(fields.data, code)
-		fields.signature(kind)
-		if kind == "g" {
-			fields.signature(value)
-		} else {
-			fields.String(value)
-		}
-	}
-	add(1, "o", path)
-	add(2, "s", face)
-	add(3, "s", member)
-	add(6, "s", service)
-	if body.kinds != "" {
-		add(8, "g", body.kinds)
-	}
 	head.Uint32(uint32(len(fields.data) - 16))
 	head.data = append(head.data, fields.data[16:]...)
 	head.align(8)
 	c.sock.SetWriteDeadline(time.Now().Add(2 * time.Second))
-	if _, err := c.sock.Write(append(head.data, body.data...)); err != nil {
-		return nil, err
+	_, err := c.sock.Write(append(head.data, body.data...))
+	if err != nil {
+		c.sock.Close() // what was written of it makes nonsense of all after it
 	}
-	late := time.After(2 * time.Second)
-	for {
+	return err
+}
+
+var errGone = errors.New("the bus closed the connection")
+
+// ErrLate is of a call that was not answered in time, which may have been carried out all the same.
+var ErrLate = errors.New("was not answered")
+
+// Wait is for the reply, at most that long.
+func (p *Pending) Wait(most time.Duration) (*Message, error) {
+	if p.err != nil {
+		return nil, p.err
+	}
+	late := time.NewTimer(most)
+	defer late.Stop()
+	var m *Message
+	var open bool
+	select {
+	case m, open = <-p.reply:
+	case <-late.C:
 		select {
-		case m, open := <-c.got:
-			switch {
-			case !open:
-				return nil, errors.New("the bus closed the connection")
-			case m.kind == signalKind:
-				c.Signals = append(c.Signals, m)
-			case m.answers == c.serial && m.kind == errorKind:
-				return nil, errors.New(m.Body.String())
-			case m.answers == c.serial:
-				return m, nil
-			}
-		case <-late:
-			return nil, fmt.Errorf("%s did not answer %s", service, member)
+		case m, open = <-p.reply: // it came in time, and was only looked at late
+		default:
+			p.c.lock.Lock()
+			delete(p.c.waiting, p.serial)
+			p.c.lock.Unlock()
+			return nil, fmt.Errorf("%s %w", p.what, ErrLate)
 		}
 	}
+	if !open {
+		return nil, errGone
+	}
+	if m.kind == errorKind {
+		return nil, errors.New(m.Body.String())
+	}
+	return m, nil
 }
 
 func read(in *bufio.Reader) (*Message, error) {
@@ -190,7 +291,7 @@ func read(in *bufio.Reader) (*Message, error) {
 	if _, err := io.ReadFull(in, rest); err != nil {
 		return nil, err
 	}
-	m := &Message{kind: fixed[1], Body: Reader{data: rest[len(rest)-int(size):]}}
+	m := &Message{kind: fixed[1], serial: binary.LittleEndian.Uint32(fixed[8:]), Body: Reader{data: rest[len(rest)-int(size):]}}
 	for r := (Reader{data: rest[:head]}); r.at < int(head) && !r.short; {
 		r.align(8)
 		code := r.byte()
@@ -203,6 +304,10 @@ func read(in *bufio.Reader) (*Message, error) {
 			r.signature()
 		default:
 			switch value := r.String(); code {
+			case 1:
+				m.Path = value
+			case 2:
+				m.Face = value
 			case 3:
 				m.Member = value
 			case 7:
@@ -280,23 +385,31 @@ func (b *Body) Hints(all ...Hint) *Body {
 		for _, h := range all {
 			b.align(8)
 			b.String(h.Name)
-			switch value := h.Value.(type) {
-			case string:
-				b.signature("s")
-				b.String(value)
-			case byte:
-				b.signature("y")
-				b.data = append(b.data, value)
-			case bool:
-				b.signature("b")
-				if value {
-					b.Uint32(1)
-				} else {
-					b.Uint32(0)
-				}
-			}
+			b.Variant(h.Value)
 		}
 	})
+}
+
+// Variant is a value that says itself what it is: a string, a byte or a bool.
+func (b *Body) Variant(value any) *Body {
+	was := b.kinds
+	switch value := value.(type) {
+	case string:
+		b.signature("s")
+		b.String(value)
+	case byte:
+		b.signature("y")
+		b.data = append(b.data, value)
+	case bool:
+		b.signature("b")
+		if value {
+			b.Uint32(1)
+		} else {
+			b.Uint32(0)
+		}
+	}
+	b.kinds = was + "v"
+	return b
 }
 
 // Reader reads a body in turn. Past its end it gives nothing.
@@ -342,3 +455,32 @@ func (r *Reader) Strings() (all []string) {
 	}
 	return all
 }
+
+func (r *Reader) Int32() int32 { return int32(r.Uint32()) }
+
+func (r *Reader) Bool() bool { return r.Uint32() != 0 }
+
+func (r *Reader) Double() float64 {
+	r.align(8)
+	if b := r.take(8); !r.short {
+		return math.Float64frombits(binary.LittleEndian.Uint64(b))
+	}
+	return 0
+}
+
+// Each reads a list, whose items start at a multiple of align.
+func (r *Reader) Each(align int, item func()) {
+	size := int(r.Uint32())
+	r.align(align)
+	for end := r.at + size; r.at < end && !r.short; {
+		if item(); align == 8 && r.at < end {
+			r.align(8)
+		}
+	}
+}
+
+// Struct is before the first value of one.
+func (r *Reader) Struct() { r.align(8) }
+
+// Variant is the kind of the value that follows.
+func (r *Reader) Variant() string { return r.signature() }

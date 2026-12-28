@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 
 # omarchy:summary=Turn a theme's theme.toml into the files Omarchy reads
-# omarchy:args=[--untrusted] | --colors <theme.toml> [mode] | --modes <theme.toml> | --json <theme.toml> | --check <theme-dir> [mode]
+# omarchy:args=[--untrusted] | --colors <theme.toml> [mode] | --modes <theme.toml> | --json <theme.toml> | --groups <theme.toml>... | --check <theme-dir> [mode]
 # omarchy:hidden=true
 
 # theme.toml holds a whole theme, light and dark. In the theme omarchy-theme-set
@@ -16,6 +16,7 @@
 #   --colors     print the colors.toml the theme gives in the mode it is in
 #   --modes      print that mode, then any other the theme has
 #   --json       print every mode's settings and full palette, for Theme Studio
+#   --groups     print the name and group of each theme that is in one, for the picker
 #   --check      report what is wrong with a theme that isn't staged
 
 import glob
@@ -456,7 +457,7 @@ def shell(section):
     return lines
 
 
-# --- [bar], [dock] and [desktop] ---
+# --- [bar], [dock], [desktop] and [lock] ---
 
 # A list of ids, or tables of an id and its settings. Only Omarchy's own, and only
 # how they look: the bar would run a command or load a file named in an entry.
@@ -479,6 +480,7 @@ def layout_json(document):
         "min_width": integer(16, 2000),
         "max_width": integer(16, 2000),
         "always_show": boolean,
+        "attached": boolean,
         "show_percentage": boolean,
         **dict.fromkeys(("label", "text", "format", "format_alt", "vertical_format", "vertical_format_alt"), WORDS),
     })
@@ -495,6 +497,9 @@ def layout_json(document):
         "icons": listed("desktop", ICONS, {"label": WORDS}),
         "list": lambda value: checked(value, {"title": WORDS, "footer": WORDS}, "desktop.list"),
     }, "desktop")
+    lock = checked(document.get("lock", {}), {
+        "layout": text("field|clock|corner|splash", '"field", "clock", "corner" or "splash"'), "blur": boolean,
+    }, "lock")
     if any(section in bar for section in BAR_SECTIONS):
         bar["layout"] = {name: bar.pop(section, []) for section, name in BAR_SECTIONS.items()}
     # null takes away what the user's shell.json has for the same thing.
@@ -502,7 +507,7 @@ def layout_json(document):
                                 (dock, "visibility", "autohide"), (desktop, "icons", "list")):
         if key in section:
             section.setdefault(other, None)
-    return {name: section for name, section in (("bar", bar), ("dock", dock), ("desktop", desktop)) if section}
+    return {name: section for name, section in (("bar", bar), ("dock", dock), ("desktop", desktop), ("lock", lock)) if section}
 
 
 # --- The file as a whole ---
@@ -523,7 +528,9 @@ ICONS = ("computer", "disk", "home", "documents", "network", "terminal", "browse
 LAYOUT = text("tiling|scrolling|floating", '"tiling", "scrolling" or "floating"')
 MODE = text("light|dark", '"light" or "dark"')
 LINE = text(r"[^\x00-\x1f]*", "a line of text")
-THEME = {"name": LINE, "author": LINE, "description": LINE, "mode": MODE}
+# The picker keeps a group's previews in a folder of this name.
+GROUP = text(r"[^\x00-\x1f/.][^\x00-\x1f/]{0,39}", "up to 40 letters, without a slash or a dot at the start")
+THEME = {"name": LINE, "author": LINE, "description": LINE, "group": GROUP, "mode": MODE}
 
 
 def load(path, chosen=None):
@@ -717,7 +724,7 @@ def unpack(directory, untrusted, chosen=None):
     }, "branding")
 
     known = {"branding", "cursors", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser", "windows",
-             "bar", "dock", "desktop"}
+             "bar", "dock", "desktop", "lock"}
     for name in sorted(set(document) - known):
         warn(f"unknown section [{name}]" if isinstance(document[name], dict) else f"{name} is outside a section")
 
@@ -751,6 +758,14 @@ if __name__ == "__main__":
     elif len(args) == 2 and args[0] == "--modes":
         _, mode, others = load(args[1])
         print("\n".join(filter(None, [mode, *others])))
+    elif len(args) > 1 and args[0] == "--groups":
+        for path in args[1:]:
+            try:
+                with open(path, "rb") as file:
+                    group = GROUP(tomllib.load(file)["theme"]["group"])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            print(os.path.basename(os.path.dirname(path)), group, sep="\t")
     elif len(args) == 2 and args[0] == "--json":
         print(json.dumps(describe(args[1]), default=str))
     elif len(args) in (2, 3) and args[0] == "--check":
@@ -759,4 +774,4 @@ if __name__ == "__main__":
         unpack(STAGED, bool(args))
     else:
         sys.exit("Usage: omarchy-theme-unpack [--untrusted] | --colors <theme.toml> [mode] | --modes <theme.toml> | "
-                 "--json <theme.toml> | --check <theme-dir> [mode]")
+                 "--json <theme.toml> | --groups <theme.toml>... | --check <theme-dir> [mode]")
