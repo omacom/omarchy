@@ -76,8 +76,8 @@ The panel acts on a small vocabulary in `usageStatusText`, so the same situation
 |---|---|
 | `""` | Healthy, or a failed check that kept the last good limits (`limitsStale` says the rest) |
 | `"Waiting for auth"` | The agent is in use but has no credential for its limits |
-| `"Sign-in expired"` | The credential was refused, or a refresh token lapsed; signing in again is needed |
-| `"Limits paused"` | An access token lapsed that the agent's own CLI renews the next time it runs; signing in again is not needed |
+| `"Sign-in expired"` | The credential was refused, or a lapsed access token has a missing or expired refresh token |
+| `"Limits paused"` | An access token lapsed and starting the agent's CLI can attempt to renew it |
 | `"<Name> limits unavailable"` | A check failed with nothing kept to show |
 | `"<Name> unavailable"` | The agent's stats source failed (an unreadable database, a billing API that answered nothing) with nothing kept to show |
 | `"Balance unavailable"` | A prepaid balance couldn't be read and none was kept |

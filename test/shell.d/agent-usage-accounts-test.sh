@@ -128,6 +128,18 @@ with FakeHttp(mode="down"):
   record = collect("claude", "--force")
 expect("the record says when its limits are kept from an earlier check",
        [record["limitsStale"], record["limitsFetchedAt"], record["limits"][0]["percent"]], [True, hour_ago, 0.42], record)
+
+login = {"accessToken": "token-main", "refreshToken": "fixture-refresh", "expiresAt": 1000}
+for label, expiry, status in (
+  ("unknown", {}, "Limits paused"),
+  ("future", {"refreshTokenExpiresAt": ms_in(3600)}, "Limits paused"),
+  ("past", {"refreshTokenExpiresAt": 1000}, "Sign-in expired"),
+):
+  write_json(home() / ".claude" / ".credentials.json", {"claudeAiOauth": login | expiry})
+  with FakeHttp() as http:
+    record = collect("claude", "--force")
+  expect(f"a lapsed Claude access token with {label} refresh expiry keeps cached limits",
+         (record["usageStatusText"], record["limitsStale"], http.count), (status, True, 0), record)
 PY
 
 # -------------------------------------------------------------------- codex
