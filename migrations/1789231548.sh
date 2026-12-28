@@ -1,8 +1,25 @@
 echo "Strip file capabilities from btop"
 
+hook=90-omarchy-strip-btop-caps.hook
+caps_present=0
+if [[ -x /usr/bin/btop ]] && command -v setcap >/dev/null 2>&1 && getcap /usr/bin/btop 2>/dev/null | grep -q .; then
+  caps_present=1
+fi
+if (( ! caps_present )) && [[ -f /usr/share/libalpm/hooks/$hook && ! -e /etc/pacman.d/hooks/$hook ]]; then
+  exit 0
+fi
+
+# A second account outside wheel cannot authorize this. Leave it for a wheel
+# user instead of blocking every later migration.
+(( EUID == 0 )) || id -nG | grep -qw wheel || exit 0
+if (( EUID != 0 )) && ! sudo -n true 2>/dev/null; then
+  echo "Waiting for sudo authorization to strip btop capabilities. Run omarchy update as a wheel user."
+  exit 75
+fi
+
 if [[ -x /usr/bin/btop ]] && command -v setcap >/dev/null 2>&1; then
   if getcap /usr/bin/btop 2>/dev/null | grep -q .; then
-    sudo setcap -r /usr/bin/btop
+    sudo -n setcap -r /usr/bin/btop
   fi
 fi
 
@@ -14,15 +31,14 @@ fi
 # The hook is written whole through a rename and rewritten on every run, so an
 # interrupted update can neither leave a half-written hook behind nor let the
 # migration complete with a broken one: a retry repairs it.
-hook=90-omarchy-strip-btop-caps.hook
 if [[ -f /usr/share/libalpm/hooks/$hook ]]; then
-  sudo rm -f "/etc/pacman.d/hooks/$hook"
+  sudo -n rm -f "/etc/pacman.d/hooks/$hook"
 else
-  sudo mkdir -p /etc/pacman.d/hooks
-  sudo rm -f "/etc/pacman.d/hooks/.$hook.tmp."*
-  tmp=$(sudo mktemp "/etc/pacman.d/hooks/.$hook.tmp.XXXXXX")
-  sudo chmod 644 "$tmp"
-  sudo tee "$tmp" >/dev/null <<'HOOK'
+  sudo -n mkdir -p /etc/pacman.d/hooks
+  sudo -n rm -f "/etc/pacman.d/hooks/.$hook.tmp."*
+  tmp=$(sudo -n mktemp "/etc/pacman.d/hooks/.$hook.tmp.XXXXXX")
+  sudo -n chmod 644 "$tmp"
+  sudo -n tee "$tmp" >/dev/null <<'HOOK'
 [Trigger]
 Operation = Install
 Operation = Upgrade
@@ -36,5 +52,5 @@ When = PostTransaction
 Depends = omarchy
 Exec = /usr/bin/omarchy-strip-btop-caps
 HOOK
-  sudo mv -f "$tmp" "/etc/pacman.d/hooks/$hook"
+  sudo -n mv -f "$tmp" "/etc/pacman.d/hooks/$hook"
 fi
