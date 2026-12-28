@@ -134,3 +134,61 @@ pass "update runs its collectors at idle CPU and I/O priority"
 [[ $(<"$IDLE/alert") == *SCHED_OTHER* ]] ||
   fail "update leaves the limit alert at normal priority" "$(<"$IDLE/alert")"
 pass "update leaves the limit alert at normal priority"
+
+# Record the dispatch decisions, including collectors that would write an
+# empty record. A new sign-in or transcript must count on the very next poll.
+panel="$TEST_HOME/panel"
+mkdir -p "$panel/bin"
+for agent in grok cursor grokbot fireworks muse zai custom; do
+  cat >"$panel/bin/omarchy-agent-usage-$agent" <<'EOF'
+#!/bin/bash
+echo "${0##*-}" >>"$HOME/calls"
+echo '{"ready":false,"limits":[]}'
+EOF
+done
+chmod +x "$panel/bin/"*
+
+poll() {
+  local expected="$1"
+  shift
+  : >"$panel/calls"
+  env -i HOME="$panel" PATH="$PATH" OMARCHY_PATH="$panel" OMARCHY_AGENT_USAGE_PANEL=1 "$@" ||
+    fail "panel refresh succeeds"
+  local calls
+  calls=$(LC_ALL=C sort "$panel/calls" | paste -sd ' ')
+  [[ $calls == "$expected" ]] || fail "expected collectors: $expected" "$calls"
+}
+
+update="$ROOT/bin/omarchy-agent-usage-update"
+poll custom "$update"
+poll "custom grok" GROK_HOME="$panel/elsewhere" "$update" --limits-only
+poll "cursor custom grokbot" CURSOR_AUTH_TOKEN=test "$update"
+poll "custom fireworks muse zai" OPENCODE_DB="$panel/other.db" "$update"
+mkdir -p "$panel/config/omarchy/agents"
+touch "$panel/config/omarchy/agents/zai.json"
+poll "custom zai" XDG_CONFIG_HOME="$panel/config" "$update"
+mkdir -p "$panel/.claude/projects"
+poll "custom zai" "$update"
+mkdir -p "$panel/.pi/profiles/work/agent/sessions"
+poll "custom muse zai" "$update" --except fireworks
+pass "panel skips unused collectors but discovers credentials and shared stores on the next refresh"
+
+poll grok "$update" --limits-only grok
+poll "cursor custom fireworks grok grokbot muse zai" "$update" --force
+poll "cursor custom fireworks grok grokbot muse zai" OMARCHY_AGENT_USAGE_PANEL=0 "$update"
+pass "named, forced and command-line updates still run collectors without sources"
+
+state="$panel/.local/state/omarchy/agents"
+echo '{"ready":true,"limits":[{}]}' >"$state/usage/grok.json"
+poll "custom fireworks grok muse zai" "$update"
+poll "custom fireworks muse zai" "$update"
+mkdir -p "$state/accounts"
+touch "$state/accounts/grok.json"
+cat >"$panel/bin/omarchy-agent-account-state" <<'EOF'
+#!/bin/bash
+echo "$*" >>"$HOME/accounts"
+EOF
+chmod +x "$panel/bin/omarchy-agent-account-state"
+poll "custom fireworks grok muse zai" "$update" --limits-only
+[[ $(<"$panel/accounts") == $'refresh\nalert grok' ]] || fail "panel refreshes and alerts registered accounts"
+pass "the panel refreshes a stale record after sign-out and always polls registered accounts"
