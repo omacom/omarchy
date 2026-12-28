@@ -1687,5 +1687,45 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Työpöydän kuvakkeet"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Vasen"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Oikea"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Piilota"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agentti"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Pääte"
+  },
+  "appearance.sounds": {
+    "label": "Äänet"
+  },
+  "appearance.sounds.startup": {
+    "label": "Käynnistys",
+    "title": "Käynnistysääni"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Päällä"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Pois"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }

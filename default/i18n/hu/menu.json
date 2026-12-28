@@ -1687,5 +1687,45 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Asztali ikonok"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Bal"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Jobb"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Elrejtés"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Ügynök"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminál"
+  },
+  "appearance.sounds": {
+    "label": "Hangok"
+  },
+  "appearance.sounds.startup": {
+    "label": "Indítás",
+    "title": "Indítási hang"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Be"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Ki"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }

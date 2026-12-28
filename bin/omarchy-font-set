@@ -108,6 +108,9 @@ cat >"$fontconfig_file" <<XML
 </fontconfig>
 XML
 
+# A font picked while the theme brings one for terminals takes its place.
+rm -f ~/.local/state/omarchy/current/theme/unpacked/fontconfig.conf
+
 if ! $headless; then
   omarchy-restart-shell
 
