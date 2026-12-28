@@ -1669,5 +1669,66 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "තිර ආරක්ෂකය"
+  },
+  "appearance.screensaver.install": {
+    "label": "ස්ථාපනය කරන්න"
+  },
+  "appearance.screensaver.update": {
+    "label": "යාවත්කාලීන කරන්න"
+  },
+  "appearance.screensaver.remove": {
+    "label": "ඉවත් කරන්න"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "ඩෙස්ක්ටොප් අයිකන"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "වම"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "දකුණ"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "සඟවන්න"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "ඒජන්ට්"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "ටර්මිනලය"
+  },
+  "appearance.sounds": {
+    "label": "ශබ්ද"
+  },
+  "appearance.sounds.startup": {
+    "label": "ආරම්භය",
+    "title": "ආරම්භක ශබ්දය"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "ඔන්"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "ඕෆ්"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "තවත්"
   }
 }

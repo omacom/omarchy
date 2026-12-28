@@ -217,6 +217,7 @@ run_camera() {
   PATH="$work/bin:$PATH" \
     OMARCHY_PATH="$work/omarchy" \
     XDG_CONFIG_HOME="$work/config" \
+    OMARCHY_V4L_VIRTUAL_PATH="$work/no-loopback" \
     MOCK_DT_MATCH="${MOCK_DT_MATCH:-anduril,bluechip}" \
     MOCK_ACTIVE_FILE="$work/relay-active" \
     "$ROOT/bin/omarchy-camera" "$@"
@@ -250,6 +251,51 @@ run_camera resolution 1080p >/dev/null
 [[ $(run_camera resolution) == "1080p (1920x1080)" ]] || fail "omarchy-camera resolution 1080p restores 1920x1080"
 ! run_camera resolution 480p 2>/dev/null || fail "omarchy-camera resolution rejects unsupported presets"
 ! run_camera resolution --live 720p 2>/dev/null || fail "omarchy-camera resolution rejects --live"
+
+# Exercise the resolution guard against the fixture's loopback device.
+OMARCHY_PATH="$ROOT" \
+  OMARCHY_CAMERA_RELAY_ENV="$work/config/omarchy/camera-relay.env" \
+  OMARCHY_V4L_VIRTUAL_PATH="$work/v4l" \
+  OMARCHY_DEV_PATH="$work/dev" \
+  python3 - "$ROOT/bin/omarchy-camera" <<'PY' || fail "omarchy-camera resolution active-stream guard"
+import errno, importlib.machinery, importlib.util, io, struct, sys
+from contextlib import redirect_stdout
+from unittest.mock import patch
+
+loader = importlib.machinery.SourceFileLoader("omarchy_camera", sys.argv[1])
+spec = importlib.util.spec_from_loader(loader.name, loader)
+mod = importlib.util.module_from_spec(spec)
+loader.exec_module(mod)
+
+def client_event(fd, request, buf):
+    if request == mod.VIDIOC_DQEVENT:
+        struct.pack_into("I4xI", buf, 0, mod.V4L2_EVENT_PRI_CLIENT_USAGE, clients)
+
+with patch.object(mod, "persist_raw_updates") as persist, redirect_stdout(io.StringIO()) as out:
+    with patch.object(mod.os, "open", side_effect=OSError(errno.EBUSY, "Device busy")):
+        try:
+            mod.main(["resolution", "720p"])
+            raise AssertionError("a full loopback device must not be treated as idle")
+        except RuntimeError as exc:
+            assert "camera" in str(exc), exc
+
+    with patch.object(mod.fcntl, "ioctl", side_effect=client_event):
+        clients = 1
+        try:
+            mod.main(["resolution", "720p"])
+            raise AssertionError("expected RuntimeError while stream is active")
+        except RuntimeError as exc:
+            assert "using the camera" in str(exc), exc
+
+        assert mod.main(["resolution", "1080p"]) == 0
+        assert out.getvalue().strip() == "1080p (1920x1080)", out.getvalue()
+        persist.assert_not_called()
+
+        # An idle relay may still need a restart after a failed attempt.
+        clients = 0
+        assert mod.main(["resolution", "1080p"]) == 0
+        persist.assert_called_once_with(["width=1920", "height=1080"])
+PY
 
 # Range validation rejects out-of-bounds values
 ! run_camera brightness 2.0 2>/dev/null || fail "omarchy-camera rejects out-of-range brightness"
