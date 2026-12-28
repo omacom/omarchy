@@ -23,15 +23,25 @@ Item {
   property string sort: "trending"
   property bool failed: false
 
-  // The theme being installed or switched to, and why the last one wasn't.
-  property string busy: ""
+  // The theme last installed or switched to, and why that failed if it did.
+  property string target: ""
   property string error: ""
 
-  readonly property var modes: ["all", "dark", "light"]
-  readonly property var sorts: ["trending", "newest", "stars"]
+  readonly property var modes: [
+    { value: "all", label: I18n.t("themeBrowser.all"), tooltip: "Tab" },
+    { value: "dark", label: I18n.t("themeBrowser.dark"), tooltip: "Tab" },
+    { value: "light", label: I18n.t("themeBrowser.light"), tooltip: "Tab" }
+  ]
+  readonly property var sorts: [
+    { value: "trending", label: I18n.t("themeBrowser.trending"), tooltip: "Ctrl+S" },
+    { value: "newest", label: I18n.t("themeBrowser.newest"), tooltip: "Ctrl+S" },
+    { value: "stars", label: I18n.t("themeBrowser.stars"), tooltip: "Ctrl+S" }
+  ]
   readonly property var visibleThemes: ThemeBrowserModel.visible(themes, searchInput.text, mode, sort)
   readonly property var current: visibleThemes[grid.currentIndex] || null
   readonly property bool inUse: !!current && current.name === String(activeTheme.text || "").trim()
+  readonly property bool isTarget: !!current && current.name === target
+  readonly property bool busy: isTarget && applyProc.running
   readonly property bool isInstalled: !!current && installed.indexOf(current.name) !== -1
 
   readonly property color background: Commons.Color.menu.background
@@ -72,10 +82,10 @@ Item {
   }
 
   function apply() {
-    if (!current || inUse || busy) return
-    busy = current.name
+    if (!current || inUse || applyProc.running) return
+    target = current.name
     error = ""
-    applyProc.command = [omarchyPath + "/bin/" + (isInstalled ? "omarchy-theme-set" : "omarchy-theme-install"), busy]
+    applyProc.command = [omarchyPath + "/bin/" + (isInstalled ? "omarchy-theme-set" : "omarchy-theme-install"), target]
     applyProc.running = true
   }
 
@@ -93,25 +103,13 @@ Item {
     if (next.length > 0 && JSON.stringify(next) !== JSON.stringify(themes)) themes = next
   }
 
-  function sortLabel(value) {
-    if (value === "newest") return I18n.t("themeBrowser.newest")
-    if (value === "stars") return I18n.t("themeBrowser.stars")
-    return I18n.t("themeBrowser.trending")
-  }
-
-  function modeLabel(value) {
-    if (value === "dark") return I18n.t("themeBrowser.dark")
-    if (value === "light") return I18n.t("themeBrowser.light")
-    return I18n.t("themeBrowser.all")
-  }
-
-  function next(values, value) {
-    return values[(values.indexOf(value) + 1) % values.length]
+  function next(options, value) {
+    var index = options.findIndex(function(option) { return option.value === value })
+    return options[(index + 1) % options.length].value
   }
 
   onModeChanged: showFirst()
   onSortChanged: showFirst()
-  onCurrentChanged: error = ""
 
   WatchedFile {
     id: activeTheme
@@ -137,7 +135,6 @@ Item {
     onExited: function(exitCode) {
       var reason = /^Error: (.+)$/m.exec(applyOutput.text)
       if (exitCode !== 0) root.error = reason ? reason[1] : I18n.t("themeBrowser.applyFailed")
-      root.busy = ""
       installedProc.running = true
     }
   }
@@ -258,9 +255,7 @@ Item {
             background: root.background
             fontFamily: root.fontFamily
             value: root.mode
-            options: root.modes.map(function(value) {
-              return { value: value, label: root.modeLabel(value), tooltip: "Tab" }
-            })
+            options: root.modes
             onChanged: function(value) { root.mode = value }
           }
 
@@ -271,9 +266,7 @@ Item {
             background: root.background
             fontFamily: root.fontFamily
             value: root.sort
-            options: root.sorts.map(function(value) {
-              return { value: value, label: root.sortLabel(value), tooltip: "Ctrl+S" }
-            })
+            options: root.sorts
             onChanged: function(value) { root.sort = value }
           }
         }
@@ -422,8 +415,8 @@ Item {
           fontSize: Style.font.subtitle
           verticalPadding: Style.spacing.xl
           iconText: root.busy ? "\uf110" : root.inUse ? "\uf00c" : ""
-          iconSpinning: root.busy !== ""
-          text: root.busy && root.installed.indexOf(root.busy) === -1 ? I18n.t("themeBrowser.installing")
+          iconSpinning: root.busy
+          text: root.busy && !root.isInstalled ? I18n.t("themeBrowser.installing")
             : root.inUse ? I18n.t("themeBrowser.inUse")
             : root.isInstalled ? I18n.t("themeBrowser.use") : I18n.t("themeBrowser.install")
           onClicked: root.apply()
@@ -441,7 +434,7 @@ Item {
         }
 
         Line {
-          visible: root.error !== ""
+          visible: root.isTarget && root.error !== ""
           text: root.error
           color: Commons.Color.urgent
           wrapMode: Text.Wrap

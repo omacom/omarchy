@@ -62,6 +62,11 @@ pass "a failed update keeps the theme that was there"
 
 list "$first"
 echo mine >"$theme/colors.toml"
+git -C "$theme" commit -qam mine
+! omarchy-theme-fetch dune >/dev/null || fail "a theme with commits of the user's own is refused"
+[[ $(<"$theme/colors.toml") == "mine" ]] || fail "a theme with commits of the user's own is kept"
+git -C "$theme" reset -q --hard "$second"
+echo mine >"$theme/colors.toml"
 ! omarchy-theme-fetch dune >/dev/null || fail "a theme with changes is refused"
 [[ $(<"$theme/colors.toml") == "mine" ]] || fail "a theme with changes is kept"
 rm -rf "$theme"
