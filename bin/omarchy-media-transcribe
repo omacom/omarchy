@@ -1,0 +1,174 @@
+#!/usr/bin/python3
+
+# omarchy:group=media
+# omarchy:name=transcribe
+# omarchy:summary=Transcribe audio or video into text or subtitles using a local model
+# omarchy:args=[--format txt|srt|vtt] [--language code] [--model recipe] [-o output] <file>
+# omarchy:aliases=omarchy transcribe
+# omarchy:examples=omarchy media transcribe meeting.m4a | omarchy transcribe talk.mp4 -o talk.srt
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import textwrap
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+RATE = 16000
+# How much audio to send at once: Parakeet drops sentences from longer recordings. Without a pause to split at, up to the limit.
+TEXT_SECONDS = 15
+SUBTITLE_SECONDS = 6
+LIMIT_SECONDS = 30
+SUBTITLE_LINE = 42
+
+
+def decode(media: Path, pcm: str) -> list[tuple[float, float]]:
+  """Write the file's audio as 16 kHz mono PCM, and return its pauses"""
+  proc = subprocess.run(
+    ["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-y", "-i", str(media), "-map", "0:a:0", "-ac", "1", "-ar", str(RATE),
+     "-af", "silencedetect=noise=-35dB:duration=0.3", "-f", "s16le", pcm],
+    stderr=subprocess.PIPE, text=True, errors="replace",
+  )
+  if "matches no streams" in proc.stderr or proc.returncode == 0 and os.path.getsize(pcm) == 0:
+    raise RuntimeError(f"{media} has no audio")
+  if proc.returncode != 0:
+    raise RuntimeError(f"Could not read audio from {media}: {(proc.stderr.strip().splitlines() or ['ffmpeg failed'])[-1]}")
+  starts = [max(0.0, float(value)) for value in re.findall(r"silence_start: (-?[\d.]+)", proc.stderr)]
+  ends = [float(value) for value in re.findall(r"silence_end: (-?[\d.]+)", proc.stderr)]
+  return list(zip(starts, ends))
+
+
+def chunks(duration: float, pauses: list[tuple[float, float]], wanted: float) -> list[tuple[float, float]]:
+  """Split the recording in the middle of its pauses, into chunks up to the wanted length, or up to LIMIT_SECONDS
+  where there's no pause. Nothing is left out, since quiet speech can look like a pause."""
+  cuts = [(start + end) / 2 for start, end in pauses]
+  result, start = [], 0.0
+  while duration - start > wanted:
+    near = [cut for cut in cuts if start < cut <= start + wanted]
+    later = [cut for cut in cuts if start + wanted < cut <= start + LIMIT_SECONDS]
+    end = near[-1] if near else later[0] if later else start + LIMIT_SECONDS
+    if end >= duration:
+      break
+    result.append((start, end))
+    start = end
+  return [*result, (start, duration)]
+
+
+def transcribe(opener, target: dict, key: str, audio: bytes, language: str | None) -> str:
+  query = {"sample_rate": RATE, **({"language": language} if language else {})}
+  request = urllib.request.Request(
+    f"{target['endpoint'].rstrip('/')}/audio/transcriptions?{urllib.parse.urlencode(query)}", data=audio,
+    headers={"Content-Type": "application/octet-stream", "Authorization": f"Bearer {key}"},
+  )
+  try:
+    with opener.open(request, timeout=300) as response:
+      return json.load(response)["text"].strip()
+  except urllib.error.HTTPError as err:
+    try:
+      detail = json.load(err)["error"]
+    except (ValueError, KeyError, TypeError):
+      detail = f"HTTP {err.code}"
+    raise RuntimeError(f"{target['label']}: {detail}")
+
+
+def cues(start: float, end: float, text: str, pauses: list[tuple[float, float]]) -> list[tuple[float, float, str]]:
+  """A chunk's subtitles of two lines at most, without the pauses around it, sharing its time by their length"""
+  start = next((b for a, b in pauses if a <= start < b < end), start)
+  end = next((a for a, b in pauses if start < a < end <= b), end)
+  lines = textwrap.wrap(text, SUBTITLE_LINE)
+  per_character = (end - start) / sum(map(len, lines))
+  result = []
+  for index in range(0, len(lines), 2):
+    until = start + sum(map(len, lines[index:index + 2])) * per_character
+    result.append((start, until, "\n".join(lines[index:index + 2])))
+    start = until
+  return result
+
+
+def timestamp(seconds: float, mark: str) -> str:
+  ms = round(seconds * 1000)
+  return f"{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02}{mark}{ms % 1000:03}"
+
+
+def render(spoken: list[tuple[float, float, str]], pauses: list[tuple[float, float]], fmt: str) -> str:
+  if fmt == "txt":
+    return textwrap.fill(" ".join(text for _, _, text in spoken), 100) + "\n"
+  mark = "," if fmt == "srt" else "."
+  blocks = [f"{timestamp(start, mark)} --> {timestamp(end, mark)}\n{text}" for chunk in spoken for start, end, text in cues(*chunk, pauses)]
+  if fmt == "srt":
+    blocks = [f"{number}\n{block}" for number, block in enumerate(blocks, 1)]
+  else:
+    blocks.insert(0, "WEBVTT")
+  return "\n\n".join(blocks) + "\n"
+
+
+def main() -> int:
+  parser = argparse.ArgumentParser(
+    prog="omarchy media transcribe",
+    description="Transcribe audio or video into text or subtitles using a local model.",
+  )
+  parser.add_argument("file", type=Path, help="Audio or video file")
+  parser.add_argument("--format", choices=("txt", "srt", "vtt"), help="Output format (default: the output file's, or txt)")
+  parser.add_argument("--language", help="Spoken language, as a code such as en (default: the model's)")
+  parser.add_argument("--model", help="Voice model to use, when several are set up")
+  parser.add_argument("-o", "--output", type=Path, help="Save to this new file instead of printing")
+  args = parser.parse_args()
+
+  if not args.file.is_file():
+    raise RuntimeError(f"File not found: {args.file}")
+  if args.output and args.output.exists():
+    raise RuntimeError(f"{args.output} already exists")
+  fmt = args.format or (args.output.suffix.lstrip(".").lower() if args.output else "txt")
+  if fmt not in ("txt", "srt", "vtt"):
+    raise RuntimeError(f"Output must be a .txt, .srt or .vtt file (got {args.output.name}), or pass --format")
+
+  with tempfile.TemporaryDirectory(prefix="omarchy-transcribe-", dir="/var/tmp") as scratch:
+    pcm = os.path.join(scratch, "audio")
+    pauses = decode(args.file, pcm)
+    # Starts the model if it isn't running, and says so, or what went wrong, itself
+    resolve = ["omarchy-local-ai", "resolve", "voice", *(["--model", args.model] if args.model else [])]
+    found = subprocess.run(resolve, stdout=subprocess.PIPE)
+    if found.returncode != 0:
+      return found.returncode
+    target = json.loads(found.stdout)
+    key = Path(target["key_file"]).read_text(encoding="utf-8").strip()
+    # The model is on this machine, which no proxy has a part in
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    duration = os.path.getsize(pcm) / 2 / RATE
+    spoken = []
+    with open(pcm, "rb") as audio:
+      for start, end in chunks(duration, pauses, TEXT_SECONDS if fmt == "txt" else SUBTITLE_SECONDS):
+        if sys.stderr.isatty():
+          print(f"\r\033[K\033[?7lTranscribing {start / duration:.0%}: {args.file.name}\033[?7h", end="", file=sys.stderr, flush=True)
+        first, last = round(start * RATE), round(end * RATE)
+        audio.seek(first * 2)
+        if text := transcribe(opener, target, key, audio.read((last - first) * 2), args.language):
+          spoken.append((start, end, text))
+    if sys.stderr.isatty():
+      print("\r\033[K", end="", file=sys.stderr, flush=True)
+
+  if not spoken:
+    raise RuntimeError(f"No speech found in {args.file}")
+  transcript = render(spoken, pauses, fmt)
+  if args.output:
+    with open(args.output, "x", encoding="utf-8") as handle:
+      handle.write(transcript)
+  else:
+    print(transcript, end="")
+  return 0
+
+
+if __name__ == "__main__":
+  try:
+    sys.exit(main())
+  except KeyboardInterrupt:
+    sys.exit(130)
+  except (RuntimeError, OSError) as err:
+    print(f"Error: {err}", file=sys.stderr)
+    sys.exit(1)

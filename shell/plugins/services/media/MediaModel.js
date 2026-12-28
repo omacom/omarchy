@@ -157,11 +157,11 @@ function skipLanded(skip, player) {
 }
 
 // What a volume key does to the output, by omarchy-audio-output-volume's rules:
-// raise and lower step 5 and clamp to 0..100 (so a boosted sink drops to 100
-// on raise), unmuting as they go; mute-toggle flips mute and keeps the volume.
+// raise stops at 100 without lowering boosted outputs, and lower stops at 0.
+// Both unmute; mute-toggle flips mute and keeps the volume.
 function volumeKeyStep(action, percent, muted) {
-  if (action === "raise") return { percent: Math.min(percent + 5, 100), muted: false }
-  if (action === "lower") return { percent: Math.max(percent - 5, 0), muted: false }
+  if (action === "raise") return { percent: Math.max(percent, Math.min(Math.round(percent) + 5, 100)), muted: false }
+  if (action === "lower") return { percent: Math.max(Math.round(percent) - 5, 0), muted: false }
   if (action === "mute-toggle") return { percent: percent, muted: !muted }
   return null
 }

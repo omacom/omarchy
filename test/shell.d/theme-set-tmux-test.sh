@@ -1,6 +1,7 @@
 #!/bin/bash
 
 source "$(dirname "$0")/base-test.sh"
+source "$(dirname "$0")/theme-core.sh"
 
 require_command tmux
 
@@ -42,7 +43,7 @@ for session in one two three; do
 done
 : >"$TMUX_LOG"
 
-PATH="$FAKE_BIN:$ROOT/bin:$PATH" HOME="$TEST_HOME" "$ROOT/bin/omarchy-theme-set-tmux"
+PATH="$FAKE_BIN:$PATH" HOME="$TEST_HOME" "$ROOT/bin/omarchy-theme-set-tmux"
 
 for target in -g "-t one" "-t two" "-t three"; do
   [[ $(tmux show-environment $target COLORFGBG) == "COLORFGBG=0;15" ]] || fail "tmux theme sync sets a light COLORFGBG ($target)"
