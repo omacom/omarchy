@@ -45,6 +45,18 @@ host_fn() {
   ' bash "$ROOT/bin/omarchy-chromium-ytdlp-host" "$@"
 }
 
+# The folder comes from user-dirs.dirs, which nothing exports to the browser.
+videos_home="$TMPDIR/videos-home"
+mkdir -p "$videos_home/.config"
+printf 'XDG_VIDEOS_DIR="$HOME/My Films"\n' >"$videos_home/.config/user-dirs.dirs"
+resolved=$(env -u XDG_CONFIG_HOME -u OMARCHY_YTDLP_DIR HOME="$videos_home" OMARCHY_PATH="$ROOT" bash -c '
+  source "$1"
+  printf "%s" "$DOWNLOAD_DIR"
+' bash "$ROOT/bin/omarchy-chromium-ytdlp-host")
+[[ $resolved == "$videos_home/My Films" ]] ||
+  fail "yt-dlp native host saves to the configured videos folder" "$resolved"
+pass "yt-dlp native host saves to the configured videos folder"
+
 download_dir="$TMPDIR/videos"
 mkdir -p "$download_dir" "$TMPDIR/outside"
 good_file="$download_dir/clip [id].mp4"
