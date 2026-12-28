@@ -60,6 +60,7 @@ desired_state() {
     [[ $scope != "Device" ]] || continue
 
     if [[ $type == "Battery" ]]; then
+      [[ -r $ps/present && $(<"$ps/present") == "0" ]] && continue
       has_battery=1
     elif [[ $type == "Mains" || $type == USB* ]]; then
       if [[ -r $ps/online && $(<"$ps/online") == "1" ]]; then
