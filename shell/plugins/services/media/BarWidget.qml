@@ -21,6 +21,11 @@ BarWidget {
   readonly property bool acceptsUnderFullscreen: true
   readonly property bool scrolling: scrollAnim.running
 
+  // Another player can be playing too, so the one shown here is named.
+  function run(action) {
+    if (root.mediaService) root.mediaService.runAction(action, false, root.mediaService.playerKey(root.activePlayer))
+  }
+
   function close() { popupOpen = false }
   property real maxLabelWidth: 180
 
@@ -92,21 +97,16 @@ BarWidget {
     cursorShape: root.activePlayer ? Qt.PointingHandCursor : Qt.ArrowCursor
     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
 
-    // Another player can be playing too, so the one shown here is named.
-    function run(action) {
-      if (root.mediaService) root.mediaService.runAction(action, false, root.mediaService.playerKey(root.activePlayer))
-    }
-
     onClicked: function(mouse) {
       if (!root.activePlayer) return
-      if (mouse.button === Qt.MiddleButton) run("next")
+      if (mouse.button === Qt.MiddleButton) root.run("next")
       else if (mouse.button === Qt.RightButton) root.popupOpen = !root.popupOpen
-      else run("playPause")
+      else root.run("playPause")
     }
     onWheel: function(wheel) {
       if (!root.activePlayer) return
-      if (wheel.angleDelta.y > 0) run("previous")
-      else if (wheel.angleDelta.y < 0) run("next")
+      if (wheel.angleDelta.y > 0) root.run("previous")
+      else if (wheel.angleDelta.y < 0) root.run("next")
     }
     onEntered: if (root.bar) root.bar.showTooltip(root, root.hasMedia ? (root.title + (root.artist ? " — " + root.artist : "")) : "")
     onExited: if (root.bar) root.bar.hideTooltip(root)
@@ -216,7 +216,7 @@ BarWidget {
           verticalPadding: Style.spacing.controlPaddingY
           enabled: root.activePlayer && root.activePlayer.canGoPrevious
           opacity: enabled ? 1.0 : 0.4
-          onClicked: if (root.mediaService) root.mediaService.runAction("previous", false, root.mediaService.playerKey(root.activePlayer))
+          onClicked: root.run("previous")
         }
 
         Button {
@@ -227,7 +227,7 @@ BarWidget {
           iconSize: Style.font.iconLarge
           enabled: root.activePlayer && (root.activePlayer.canTogglePlaying || root.activePlayer.canPlay || root.activePlayer.canPause)
           opacity: enabled ? 1.0 : 0.4
-          onClicked: if (root.mediaService) root.mediaService.runAction("playPause", false, root.mediaService.playerKey(root.activePlayer))
+          onClicked: root.run("playPause")
         }
 
         Button {
@@ -237,7 +237,7 @@ BarWidget {
           verticalPadding: Style.spacing.controlPaddingY
           enabled: root.activePlayer && root.activePlayer.canGoNext
           opacity: enabled ? 1.0 : 0.4
-          onClicked: if (root.mediaService) root.mediaService.runAction("next", false, root.mediaService.playerKey(root.activePlayer))
+          onClicked: root.run("next")
         }
       }
 
