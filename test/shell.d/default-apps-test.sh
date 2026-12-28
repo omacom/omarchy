@@ -603,9 +603,8 @@ exec /usr/bin/sed "$@"
 SH
 chmod +x "$vdec_bin/sed"
 : >"$vdec_chrome_conf"
-if HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/omarchy-install-video-decode"; then
-  fail "Snapdragon video setup must report a flags read failure"
-fi
+HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/omarchy-install-video-decode" ||
+  fail "an unreadable flags file must not block setup"
 [[ $(cat "$vdec_chromium_conf") == "$vdec_before" ]] || fail "unreadable flags must stay unchanged"
 grep -Fq AcceleratedVideoDecoder "$vdec_chrome_conf" || fail "Chrome still gets video decode"
 pass "Snapdragon video setup skips unreadable flags and configures the other browser"

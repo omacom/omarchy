@@ -32,10 +32,8 @@ setup_chromium() {
 
   for conf in ~/.config/chromium-flags.conf ~/.config/chrome-flags.conf; do
     [[ -f $conf ]] || continue
-    args=$(chromium_args "$conf") || {
-      status=$?
-      continue
-    }
+    # Older migrations call this with errexit. Skip a browser we cannot read.
+    args=$(chromium_args "$conf") || continue
     if ! grep -E -- '(^|[[:space:]])--use-angle=' <<<"$args" >/dev/null; then
       append_line "$conf" '--use-angle=gles-egl' || status=$?
     fi
