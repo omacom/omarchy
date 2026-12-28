@@ -210,18 +210,18 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   set_update_stage "prepare"
   if [[ ${OMARCHY_UPDATE_GUI:-0} == "1" && -n ${SUDO_ASKPASS:-} && -x $SUDO_ASKPASS ]]; then
     if ! authorize_update; then
-      local result_file="${OMARCHY_UPDATE_ASKPASS_DIR:-}/askpass-result"
-      local askpass_result=""
-      [[ -r $result_file && ! -L $result_file ]] && askpass_result=$(<"$result_file")
+      askpass_result_file="${OMARCHY_UPDATE_ASKPASS_DIR:-}/askpass-result"
+      askpass_result=""
+      [[ -r $askpass_result_file && ! -L $askpass_result_file ]] && askpass_result=$(<"$askpass_result_file")
       if [[ $askpass_result == "cancelled" ]]; then
         emit_update_event "cancelled"
         trap - ERR
         exit 1
       fi
       if [[ $askpass_result == "blocked" ]]; then
-        echo "Authorization was blocked because the session is locked." >&2
+        echo "$(omarchy-i18n update.authBlocked)" >&2
       elif [[ $askpass_result == "timeout" ]]; then
-        echo "Authorization timed out." >&2
+        echo "$(omarchy-i18n update.authTimeout)" >&2
       fi
       false
     fi

@@ -937,6 +937,12 @@
   "update.upToDate": "Omarchy is up to date",
   "update.checkedJustNow": "Checked just now",
   "update.checkedAgo": "Checked %1 ago",
+  "update.durationSeconds": "%1s",
+  "update.durationMinutes": "%1m",
+  "update.durationMinutesSeconds": "%1m %2s",
+  "update.durationHours": "%1h",
+  "update.durationHoursMinutes": "%1h %2m",
+  "update.durationDays": "%1d",
   "update.readySummary": "Ready · %1",
   "update.commitsCount": {
     "one": "%1 Omarchy commit",

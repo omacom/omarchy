@@ -1341,11 +1341,11 @@ def build_external_cli_state(root: Path, pid: int | None, previous: dict | None)
         "externalCli": True,
         "canAttach": False,
         "transcriptPath": "/tmp/omarchy-update.log",
-        "transcriptTailPath": str(root / "external-tail.log"),
+        "transcriptTailPath": "",
     })
     if previous and previous.get("runId") == state["runId"]:
         state["startedAt"] = previous["startedAt"]
-    update_transcript_fields(state, Path(state["transcriptPath"]), Path(state["transcriptTailPath"]))
+    update_transcript_fields(state, Path(state["transcriptPath"]))
     return state
 
 

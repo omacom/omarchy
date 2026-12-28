@@ -156,6 +156,11 @@ assertEqual(Model.stageGlyph('running', 3, true), '\u25cf', 'reduceMotion uses s
 assert(Model.stageGlyph('running', 0, false) !== Model.stageGlyph('running', 1, false), 'animated spinner advances frames')
 assertEqual(Model.formatDuration(45), '45s', 'seconds formatting')
 assertEqual(Model.formatDuration(84), '1m 24s', 'minute+second formatting')
+assertEqual(
+  Model.formatDuration(84, (k, f) => k === 'update.durationMinutesSeconds' ? '%1分 %2秒' : f, n => `[${n}]`),
+  '[1]分 [24]秒',
+  'duration formatting uses i18n catalog and formatNumber'
+)
 assertEqual(Model.formatGiB(10 * 1024 * 1024 * 1024), '10.0', 'GiB formatting')
 assertEqual(Model.formatGiB(10 * 1024 * 1024 * 1024, (v, d) => v.toFixed(d).replace('.', ',')), '10,0', 'GiB formatting uses locale formatter when provided')
 
@@ -201,8 +206,8 @@ printf '%s\n' "$$" >&9
 for _ in 1 2; do
   status_json=$("$session" status 9>&-)
 done
-[[ $(jq -c '[.status, .externalCli, .attached, .canAttach, .attention, .phase]' <<<"$status_json") == '["running",true,true,false,"none",""]' ]] ||
-  fail "a terminal update is published read-only" "$status_json"
+[[ $(jq -c '[.status, .externalCli, .attached, .canAttach, .attention, .phase, .transcriptPath, .transcriptTailPath]' <<<"$status_json") == '["running",true,true,false,"none","","/tmp/omarchy-update.log",""]' ]] ||
+  fail "a terminal update is published read-only and watches /tmp/omarchy-update.log live" "$status_json"
 [[ $(jq -c '[.stages[].status] | unique' <<<"$status_json") == '["pending"]' ]] ||
   fail "a terminal update claims no progress it cannot see" "$status_json"
 [[ $(jq -r .runId "$XDG_RUNTIME_DIR/omarchy-update/current.json") == "cli-$$" ]] || fail "a terminal update is published for the shell"
@@ -593,6 +598,41 @@ authorize right || fail "an authorized update completes" "$(cat "$events" "$auth
 [[ $(paste -sd' ' "$events") == "stage=prepare attention=auth attention=auth_ok stage=packages stage=migrate stage=apps stage=verify done" ]] ||
   fail "an update reports its authorization and every stage" "$(cat "$events" "$auth_dir/out")"
 pass "an update reports its authorization and every stage in order"
+
+# GUI askpass cancellation vs blocked failure at top-level omarchy-update.
+stub "$auth_dir/bin/fake-askpass" <<<'exit 1'
+stub "$auth_dir/bin/sudo" <<'STUB'
+if [[ $1 == "-n" ]]; then
+  exit 1
+fi
+printf '%s\n' "$FAKE_ASKPASS_RESULT" >"$OMARCHY_UPDATE_ASKPASS_DIR/askpass-result"
+exit 1
+STUB
+stub "$auth_dir/bin/omarchy-i18n" <<<'printf "i18n:%s\n" "$1"'
+gui_auth_case() {
+  : >"$events"
+  rm -rf "$auth_dir/askpass"
+  mkdir -p "$auth_dir/askpass"
+  env OMARCHY_PATH="$auth_dir" PATH="$auth_dir/bin:$PATH" OMARCHY_UPDATE_LOGGED=1 \
+    OMARCHY_UPDATE_GUI=1 SUDO_ASKPASS="$auth_dir/bin/fake-askpass" \
+    OMARCHY_UPDATE_ASKPASS_DIR="$auth_dir/askpass" OMARCHY_UPDATE_RUN_ID="run-auth" \
+    OMARCHY_UPDATE_LOG_PATH="$auth_dir/log" OMARCHY_UPDATE_EVENTS_FILE="$events" \
+    FAKE_ASKPASS_RESULT="$1" \
+    "$ROOT/bin/omarchy-update" -y >"$auth_dir/out" 2>&1
+}
+if gui_auth_case cancelled; then
+  fail "a cancelled GUI askpass stops the update"
+fi
+[[ $(paste -sd' ' "$events") == "stage=prepare attention=clear cancelled" ]] ||
+  fail "pressing Esc on GUI askpass emits cancelled without fail=prepare" "$(cat "$events" "$auth_dir/out")"
+if gui_auth_case blocked; then
+  fail "a blocked GUI askpass stops the update"
+fi
+[[ $(paste -sd' ' "$events") == "stage=prepare attention=clear fail=prepare" ]] ||
+  fail "a blocked GUI askpass fails prepare instead of silently cancelling" "$(cat "$events" "$auth_dir/out")"
+grep -qF "i18n:update.authBlocked" "$auth_dir/out" ||
+  fail "a blocked GUI askpass prints localized update.authBlocked" "$(cat "$auth_dir/out")"
+pass "GUI askpass distinguishes user cancellation from blocked/timeout failures with localized output"
 
 # The session recognises pacman's questions by their English text.
 pkgs_dir="$test_tmp/pkgs"
