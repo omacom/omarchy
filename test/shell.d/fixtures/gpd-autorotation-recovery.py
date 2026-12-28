@@ -169,6 +169,42 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(attempted, ["dead-newest", "a-live"])
             self.assertEqual(os.environ["HYPRLAND_INSTANCE_SIGNATURE"], "a-live")
 
+    def test_stale_env_signature_falls_back_to_reachable_instance(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict(os.environ, {"XDG_RUNTIME_DIR": directory,
+                                        "HYPRLAND_INSTANCE_SIGNATURE": "stale"}):
+            (Path(directory) / "hypr" / "live").mkdir(parents=True)
+            attempted = []
+
+            def probe(command, **kwargs):
+                self.assertEqual(command, ["hyprctl", "monitors", "-j"])
+                self.assertEqual(kwargs["timeout"], 3)
+                signature = kwargs["env"]["HYPRLAND_INSTANCE_SIGNATURE"]
+                attempted.append(signature)
+                if signature == "stale":
+                    raise subprocess.CalledProcessError(1, command)
+                return SimpleNamespace(stdout=json.dumps([{"name": "eDP-1"}]))
+
+            with patch.object(daemon.subprocess, "run", side_effect=probe):
+                self.assertTrue(daemon.ensure_hyprland_env())
+            self.assertEqual(attempted, ["stale", "live"])
+            self.assertEqual(os.environ["HYPRLAND_INSTANCE_SIGNATURE"], "live")
+
+    def test_env_signature_is_verified_before_use(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict(os.environ, {"XDG_RUNTIME_DIR": directory,
+                                        "HYPRLAND_INSTANCE_SIGNATURE": "good"}):
+            attempted = []
+
+            def probe(command, **kwargs):
+                attempted.append(kwargs["env"]["HYPRLAND_INSTANCE_SIGNATURE"])
+                return SimpleNamespace(stdout=json.dumps([{"name": "eDP-1"}]))
+
+            with patch.object(daemon.subprocess, "run", side_effect=probe):
+                self.assertTrue(daemon.ensure_hyprland_env())
+            self.assertEqual(attempted, ["good"])
+            self.assertEqual(os.environ["HYPRLAND_INSTANCE_SIGNATURE"], "good")
+
     def test_fallback_does_not_publish_unreachable_instance(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"XDG_RUNTIME_DIR": directory}):
             os.environ.pop("HYPRLAND_INSTANCE_SIGNATURE", None)
