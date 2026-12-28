@@ -127,10 +127,10 @@ QtObject {
 
     // A bevel's own colors are its light and its shade, so the alpha that
     // softens a flat border is left out of it. It only has square corners:
-    // rounded ones get a plain border in its darkest color.
+    // BorderOverlay gives rounded ones a plain border in the last color.
     var bevel = Geometry.bevelColors(primaryRaw).map(function(color) { return cssColor(color, 1) })
     if (bevel.length > 0) {
-      return { color: bevel[bevel.length - 1], gradient: { colors: [], angle: 0, enabled: false }, bevel: Style.cornerRadius > 0 ? [] : bevel }
+      return { color: bevel[bevel.length - 1], gradient: { colors: [], angle: 0, enabled: false }, bevel: bevel }
     }
 
     var primary = resolvedGradient(primaryRaw.length > 0 ? primaryRaw : fallbackColor, fallbackColor, opacity)

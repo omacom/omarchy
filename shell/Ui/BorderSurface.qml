@@ -1,5 +1,7 @@
 import QtQuick
+import QtQuick.Shapes
 import qs.Commons
+import "../Commons/BorderGeometry.js" as Geometry
 
 // Item-based surface with Omarchy border specs. Its color/radius/border
 // subset is Rectangle-like, but it is not a Rectangle: plugins using
@@ -38,21 +40,25 @@ CornerRectangle {
   // border, which a Rectangle draws beneath its children.
   Loader {
     anchors.fill: parent
-    anchors.margins: root.border.width
-    anchors.topMargin: Math.max(root.radius, root.border.width)
-    anchors.bottomMargin: anchors.topMargin
     active: !!root.texture
 
-    // One small tile the GPU repeats. It stops short of rounded corners, which
-    // it would fill square.
-    sourceComponent: Image {
-      readonly property int size: root.texture.size
+    sourceComponent: Shape {
+      preferredRendererType: Shape.CurveRenderer
 
-      source: "data:image/svg+xml;utf8," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='8' height='" + size * 2 + "'>"
-        + "<rect width='8' height='" + size + "' fill='" + root.texture.colors[0] + "'/>"
-        + "<rect y='" + size + "' width='8' height='" + size + "' fill='" + root.texture.colors[1] + "'/></svg>")
-      fillMode: Image.Tile
-      smooth: false
+      ShapePath {
+        strokeWidth: 0
+        fillGradient: LinearGradient {
+          y1: root.border.width
+          y2: y1 + root.texture.size * 2
+          spread: ShapeGradient.RepeatSpread
+
+          GradientStop { position: 0; color: root.texture.colors[0] }
+          GradientStop { position: 0.5; color: root.texture.colors[0] }
+          GradientStop { position: 0.5; color: root.texture.colors[1] }
+          GradientStop { position: 1; color: root.texture.colors[1] }
+        }
+        PathSvg { path: Geometry.surfacePath(root.width, root.height, root.effectiveRadius, root.roundingPower, root.border.width) }
+      }
     }
   }
 

@@ -15,7 +15,7 @@ Item {
 
   readonly property var _widths: borderSpec && borderSpec.widths ? borderSpec.widths : Geometry.parseWidthSpec(0, 0)
   readonly property bool hasBorder: Geometry.maxWidth(_widths) > 0
-  readonly property var _bevel: Geometry.bevelRings(borderSpec ? borderSpec.bevel : [])
+  readonly property var _bevel: radius > 0 ? [] : Geometry.bevelRings(borderSpec ? borderSpec.bevel : [])
   readonly property var _gradient: borderSpec && borderSpec.gradient ? borderSpec.gradient : ({ colors: [], angle: 0, enabled: false })
   readonly property var _colors: _gradient.enabled ? _gradient.colors : [Border.color(borderSpec), Border.color(borderSpec)]
   readonly property var _endpoints: Geometry.gradientEndpoints(width, height, _gradient.angle || 0)
