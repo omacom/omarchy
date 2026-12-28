@@ -26,7 +26,7 @@ This ports the existing A La Carchy widget into the canonical Omarchy source tre
 
 The helper uses only the same-user, non-symlink `$XDG_RUNTIME_DIR/supersonic.sock` and validates Linux `SO_PEERCRED` after connecting. It rejects writable/foreign runtime directories, unfamiliar socket types and invalid input. Only status, timing, current-album count lookup, exact-track year lookup, play/pause, next and previous operations are accepted. Removed library-search and play-selected operations are refused before contacting the socket. Metadata queries are URL-encoded, and QML sends private arguments as JSON on stdin rather than shell interpolation or command arguments. There is no TCP, proxy, credential-store access or fallback runtime directory.
 
-Requests have a two-second deadline, a 512 KiB response cap and an 8 KiB input cap. QML prevents overlapping requests and applies a 3.5-second watchdog to its helper. Metadata and year-lookup rows are capped; no library result list is retained or displayed.
+Requests have a two-second deadline, a 512 KiB response cap and an 8 KiB input cap. QML allows one request at a time per category: status, timing, album lookup, year lookup or playback control. Different categories can run concurrently. Each helper has a 3.5-second watchdog. Metadata and year-lookup rows are capped; no library result list is retained or displayed.
 
 ## Updates across displays
 
