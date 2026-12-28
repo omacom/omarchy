@@ -44,7 +44,7 @@ list() {
 # A theme is taken without what isn't part of one, folders with a picture's name included.
 mkdir -p "$repo"/{backgrounds,evil.png,bin}
 echo run >"$repo/run.sh"
-touch "$repo"/{light.mode,LICENSE,hyprland.lua,evil.png/run,bin/tool} "$repo/backgrounds/"{"1 dune.jpg",run}
+touch "$repo"/{light.mode,LICENSE,alacritty.toml,hyprland.lua,evil.png/run,bin/tool} "$repo/backgrounds/"{"1 dune.jpg",run}
 
 first=$(commit first)
 second=$(commit second)

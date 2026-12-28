@@ -62,6 +62,9 @@ git -C "$new" init -q
 
 # The list of files first, and then only the ones a theme is made of.
 git -C "$new" fetch -q --depth 1 --filter=blob:none -- "$repo" "$commit" || fail "Could not download '$name'."
+# Its Alacritty config can name a program to run, and is only for the colors of a
+# theme with no other source of them.
+if [[ -n $(git -C "$new" ls-tree --name-only "$commit" colors.toml theme.toml) ]]; then FILES+=("!alacritty.toml"); fi
 printf '%s\n' "${FILES[@]}" | git -C "$new" sparse-checkout set --no-cone --stdin
 files=$(git -C "$new" ls-tree -rz --name-only "$commit" |
   git -C "$new" sparse-checkout check-rules -z |
