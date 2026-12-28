@@ -188,8 +188,8 @@ printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
 : >"$log_file"
 PATH="$test_tmp/sys-bin-with-core:$PATH" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" \
   run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-fallback.err"
-[[ ! -e $checkout/bin/omarchy-polkit-requester-core && ! -e $checkout/cmd/omarchy-polkit-requester/build/omarchy-polkit-requester-core ]] ||
-  fail "dev link removes stale Rust core binaries from bin/ and cmd/*/build/ on build failure"
+[[ ! -e $checkout/bin/omarchy-polkit-requester-core && ! -e $checkout/cmd/omarchy-polkit-requester/build/omarchy-polkit-requester-core && ! -e $checkout/cmd/omarchy-polkit-requester/target/release/omarchy-polkit-requester-core ]] ||
+  fail "dev link removes stale Rust core binaries from bin/, cmd/*/build/, and cmd/*/target/release/ on build failure"
 grep -F "Warning: couldn't build omarchy-polkit-requester-core" "$test_tmp/rust-fallback.err" >/dev/null ||
   fail "dev link warns when Rust core falls back" "$(cat "$test_tmp/rust-fallback.err")"
 grep -q 'sudo' "$log_file" || fail "dev link still completes when a Rust core build fails"
@@ -305,7 +305,7 @@ pass "omarchy-update-dev keeps Rust core when HEAD did not change"
 git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m rust-next
 git -C "$test_tmp/other-checkout" push -q
 OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-rust-fallback.err"
-[[ ! -e $git_work/bin/omarchy-polkit-requester-core && ! -e $git_work/cmd/omarchy-polkit-requester/build/omarchy-polkit-requester-core ]] ||
+[[ ! -e $git_work/bin/omarchy-polkit-requester-core && ! -e $git_work/cmd/omarchy-polkit-requester/build/omarchy-polkit-requester-core && ! -e $git_work/cmd/omarchy-polkit-requester/target/release/omarchy-polkit-requester-core ]] ||
   fail "omarchy-update-dev drops stale Rust cores on rebuild failure after HEAD changes"
 grep -F "continuing with script fallback" "$test_tmp/update-rust-fallback.err" >/dev/null ||
   fail "omarchy-update-dev warns when Rust core falls back to script" "$(cat "$test_tmp/update-rust-fallback.err")"

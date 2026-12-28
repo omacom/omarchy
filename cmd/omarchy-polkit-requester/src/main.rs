@@ -363,7 +363,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::process::Command;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -441,36 +440,17 @@ mod tests {
         repo_root().join("shell/plugins/agents/assets")
     }
 
-    fn run_python_requester(proc_root: &Path, shown: &str) -> Option<String> {
-        let script = repo_root().join("shell/plugins/polkit/requester.py");
-        let output = Command::new("python3")
-            .arg(&script)
-            .arg(shown)
-            .env("OMARCHY_PROC_ROOT", proc_root)
-            .output()
-            .ok()?;
-        assert!(
-            output.status.success(),
-            "requester.py failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        Some(String::from_utf8_lossy(&output.stdout).into_owned())
-    }
-
-    fn assert_matches_python(proc_root: &Path, uid: u32, shown: &str, expected: Option<&str>) {
+    // Unit tests assert exact expected outputs directly so `cargo test` stays
+    // self-contained in minimal images (e.g. `rust:1-slim` without Python).
+    // Byte-for-byte parity with `shell/plugins/polkit/requester.py` is enforced
+    // unconditionally in `test/shell.d/polkit-test.sh`.
+    fn assert_requester(proc_root: &Path, uid: u32, shown: &str, expected: Option<&str>) {
         let rust_out = find_requester(proc_root, uid, shown, &assets_dir());
         assert_eq!(
             rust_out.as_deref(),
             expected,
             "Rust output mismatch for {shown:?}"
         );
-        if let Some(py_out) = run_python_requester(proc_root, shown) {
-            let rust_str = rust_out.as_deref().unwrap_or("");
-            assert_eq!(
-                rust_str, py_out,
-                "Rust vs Python byte-for-byte mismatch for {shown:?}"
-            );
-        }
     }
 
     #[test]
@@ -494,7 +474,7 @@ mod tests {
         let full =
             "/usr/bin/pacman -S --noconfirm valkey redis-cli sidekiq-dashboard postgresql-libs";
         let shown = format!("{} ... {}", &full[..38], &full[full.len() - 37..]);
-        assert_matches_python(tmp.path(), uid, &shown, Some("claude\tClaude\t0\n"));
+        assert_requester(tmp.path(), uid, &shown, Some("claude\tClaude\t0\n"));
     }
 
     #[test]
@@ -504,7 +484,7 @@ mod tests {
         write_proc(tmp.path(), 100, 1, "foot", uid, &[], &[]);
         write_proc(tmp.path(), 101, 100, "bash", uid, &[], &[]);
         write_proc(tmp.path(), 102, 101, "pkexec", uid, &["/usr/bin/true"], &[]);
-        assert_matches_python(tmp.path(), uid, "/usr/bin/true", None);
+        assert_requester(tmp.path(), uid, "/usr/bin/true", None);
     }
 
     #[test]
@@ -523,13 +503,13 @@ mod tests {
         );
         write_proc(tmp.path(), 102, 101, "pkexec", uid, &["true"], &[]);
 
-        assert_matches_python(
+        assert_requester(
             tmp.path(),
             uid,
             "/usr/local/bin/true",
             Some("claude\tClaude\t0\n"),
         );
-        assert_matches_python(tmp.path(), uid, "/usr/bin/echo /usr/local/bin/true", None);
+        assert_requester(tmp.path(), uid, "/usr/bin/echo /usr/local/bin/true", None);
     }
 
     #[test]
@@ -554,7 +534,7 @@ mod tests {
             &["--", "/usr/bin/true"],
             &[],
         );
-        assert_matches_python(
+        assert_requester(
             tmp.path(),
             uid,
             "/usr/bin/true",
@@ -598,13 +578,13 @@ mod tests {
             &[],
         );
 
-        assert_matches_python(
+        assert_requester(
             tmp.path(),
             uid,
             "/usr/bin/pacman -Syu",
             Some("codex\tCodex\t1\n"),
         );
-        assert_matches_python(
+        assert_requester(
             tmp.path(),
             uid,
             "/usr/bin/true",
@@ -614,7 +594,7 @@ mod tests {
         // Add disagreeing pkexec for /usr/bin/true
         write_proc(tmp.path(), 400, 1, "foot", uid, &[], &[]);
         write_proc(tmp.path(), 401, 400, "pkexec", uid, &["/usr/bin/true"], &[]);
-        assert_matches_python(tmp.path(), uid, "/usr/bin/true", None);
+        assert_requester(tmp.path(), uid, "/usr/bin/true", None);
     }
 
     #[test]
@@ -648,7 +628,7 @@ mod tests {
             String::from_utf8_lossy(&raw[..38]),
             String::from_utf8_lossy(&raw[raw.len() - 37..])
         );
-        assert_matches_python(tmp.path(), uid, &shown, Some("agy\tAntigravity\t1\n"));
+        assert_requester(tmp.path(), uid, &shown, Some("agy\tAntigravity\t1\n"));
     }
 
     #[test]
@@ -718,9 +698,9 @@ mod tests {
     }
 
     #[test]
-    fn live_proc_current_pid_parity_with_python() {
+    fn live_proc_nonexistent_command_returns_none() {
         let uid = current_uid().expect("current uid");
-        assert_matches_python(
+        assert_requester(
             Path::new("/proc"),
             uid,
             "/usr/bin/__omarchy_nonexistent_test__",
