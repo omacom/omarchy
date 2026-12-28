@@ -1462,6 +1462,11 @@ applications="$HOME/.local/share/applications"
 mkdir -p "$applications"
 touch "$applications/omarchy-agent-codex.desktop"
 printf '%s\n' codex >"$agent_file"
+if omarchy-remove-ai-cli codex claude >"$test_tmp/out" 2>&1; then
+  fail "removing more than one agent must fail"
+fi
+[[ $(<"$agent_file") == "codex" && -e $applications/omarchy-agent-codex.desktop ]] ||
+  fail "a rejected removal keeps the default and launcher"
 omarchy-remove-ai-cli codex
 [[ ! -e $agent_file ]] || fail "removing the default agent's CLI clears the default"
 [[ ! -e $applications/omarchy-agent-codex.desktop ]] || fail "removing an agent's CLI removes its launcher"
@@ -1587,6 +1592,14 @@ run_penryn() {
   HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$penryn" \
     PATH="$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin" "$@"
 }
+
+# A query flag after the agent must never start an install.
+for flag in --check --package; do
+  err=$(run_penryn "$ROOT/bin/omarchy-install-ai-cli" codex "$flag" 2>&1) &&
+    fail "a misplaced $flag must fail"
+  [[ $err == "Usage:"* && ! -s $cpu_pkg_log ]] || fail "a misplaced $flag must print usage without installing" "$err"
+done
+pass "omarchy-install-ai-cli refuses trailing query flags before installing"
 
 err=$(run_penryn "$ROOT/bin/omarchy-install-ai-cli" claude 2>&1) &&
   fail "omarchy-install-ai-cli claude must fail on Penryn"
