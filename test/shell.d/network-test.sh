@@ -385,22 +385,65 @@ JS
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 mkdir -p "$tmpdir/bin"
-printf '#!/bin/bash\nexit 0\n' >"$tmpdir/bin/nmcli"
+cat >"$tmpdir/bin/nmcli" <<'SH'
+#!/bin/bash
+[[ -n ${CALLS:-} ]] && printf 'nmcli %s\n' "$*" >>"$CALLS"
+if [[ ${NMCLI_FAIL:-} == "$*" ]]; then
+  echo "Error: failed to set Wi-Fi radio: Not authorized to perform this operation" >&2
+  exit 1
+fi
+exit 0
+SH
 cat >"$tmpdir/bin/rfkill" <<'SH'
 #!/bin/bash
+[[ -n ${CALLS:-} ]] && printf 'rfkill %s\n' "$*" >>"$CALLS"
+if [[ ${RFKILL_FAIL:-} == "$*" ]]; then
+  echo "rfkill: cannot open /dev/rfkill: Permission denied" >&2
+  exit 1
+fi
 if [[ $* == *"--output HARD"* ]]; then
   [[ $LC_ALL == "C" ]] || exit 2
   printf '%s\n' "$HARD_BLOCKS"
 fi
+exit 0
 SH
 chmod +x "$tmpdir/bin/"*
-PATH="$tmpdir/bin:$PATH" HARD_BLOCKS=unblocked "$ROOT/bin/omarchy-restart-wifi" >"$tmpdir/output" 2>&1 ||
-  fail "Wi-Fi restart accepts radios without a hard block" "$(cat "$tmpdir/output")"
+: >"$tmpdir/calls"
+PATH="$tmpdir/bin:$PATH" CALLS="$tmpdir/calls" HARD_BLOCKS=unblocked NMCLI_FAIL='device wifi rescan' \
+  "$ROOT/bin/omarchy-restart-wifi" >"$tmpdir/output" 2>&1 ||
+  fail "Wi-Fi restart accepts radios without a hard block and tolerates a busy rescan" "$(cat "$tmpdir/output")"
+grep -Fx 'nmcli radio wifi on' "$tmpdir/calls" >/dev/null ||
+  fail "Wi-Fi restart turns the radio on" "$(cat "$tmpdir/calls")"
+grep -Fx 'nmcli device wifi rescan' "$tmpdir/calls" >/dev/null ||
+  fail "Wi-Fi restart requests a rescan" "$(cat "$tmpdir/calls")"
+grep -Fx 'rfkill list wifi' "$tmpdir/calls" >/dev/null ||
+  fail "Wi-Fi restart lists wifi after enabling the radio" "$(cat "$tmpdir/calls")"
 status=0
 PATH="$tmpdir/bin:$PATH" HARD_BLOCKS=$'unblocked\nblocked' "$ROOT/bin/omarchy-restart-wifi" >"$tmpdir/output" 2>&1 || status=$?
 (( status == 1 )) && grep -q "still hardware-blocked" "$tmpdir/output" ||
   fail "Wi-Fi restart reports a remaining hardware block" "status=$status: $(cat "$tmpdir/output")"
 pass "Wi-Fi restart distinguishes unblocked and hardware-blocked radios"
+
+: >"$tmpdir/calls"
+status=0
+PATH="$tmpdir/bin:$PATH" CALLS="$tmpdir/calls" HARD_BLOCKS=unblocked NMCLI_FAIL='radio wifi on' \
+  "$ROOT/bin/omarchy-restart-wifi" >"$tmpdir/output" 2>"$tmpdir/err" || status=$?
+(( status != 0 )) || fail "Wi-Fi restart fails when nmcli rejects the radio change"
+grep -qF "Not authorized" "$tmpdir/err" ||
+  fail "Wi-Fi restart keeps the nmcli error on stderr" "$(cat "$tmpdir/err")"
+if grep -Fx 'rfkill list wifi' "$tmpdir/calls" >/dev/null; then
+  fail "Wi-Fi restart stops before rfkill list when nmcli fails" "$(cat "$tmpdir/calls")"
+fi
+
+: >"$tmpdir/calls"
+status=0
+PATH="$tmpdir/bin:$PATH" CALLS="$tmpdir/calls" HARD_BLOCKS=unblocked RFKILL_FAIL='unblock wifi' \
+  "$ROOT/bin/omarchy-restart-wifi" >"$tmpdir/output" 2>"$tmpdir/err" || status=$?
+(( status != 0 )) || fail "Wi-Fi restart fails when rfkill unblock fails"
+if grep -q '^nmcli ' "$tmpdir/calls"; then
+  fail "Wi-Fi restart stops before nmcli when rfkill unblock fails" "$(cat "$tmpdir/calls")"
+fi
+pass "Wi-Fi restart exits non-zero when rfkill or nmcli rejects the change"
 
 # CLI tests for `omarchy-network-wifi` and `omarchy-network-ethernet`.
 cli_tmp=$(mktemp -d)
