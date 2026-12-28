@@ -154,6 +154,11 @@ if [[ -e $omarchy_image_boot_rebuild || $(initramfs_inputs) != "$(<"$omarchy_ima
 fi
 rm -f "$omarchy_image_initramfs_baseline" "$omarchy_image_boot_rebuild"
 
+# The persistent profile now takes over, including on a later restart this boot.
+if [[ -f $omarchy_image_zram_dropin ]]; then
+  rm -f "$omarchy_image_root/run/systemd/zram-generator.conf.d/95-omarchy-low-memory.conf" "$omarchy_image_zram_dropin"
+fi
+
 # Disabled, not deleted: a platform first boot that runs this while the
 # service's start job waits would otherwise fail that job at the next
 # daemon-reload. The emptied queue keeps the unit from running.

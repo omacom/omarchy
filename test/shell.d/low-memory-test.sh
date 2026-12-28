@@ -23,11 +23,16 @@ run_low_memory() {
     OMARCHY_ZRAM_DIR="$zram_dir" \
     OMARCHY_SYSCTL_DIR="$sysctl_dir" \
     OMARCHY_SYSTEMD_DIR="$systemd_dir" \
-    bash "$ROOT/install/hardware/low-memory.sh"
+    bash "$ROOT/install/hardware/low-memory.sh" "$@"
 }
 
 printf 'MemTotal:        8000000 kB\n' >"$meminfo"
+zram_dir="$test_tmp/early" run_low_memory --early-zram
+[[ ! -e $sysctl_dir && ! -e $systemd_dir ]] || fail "early zram setup leaves sysctls and memory floors to provisioning"
 run_low_memory
+cmp "$test_tmp/early/95-omarchy-low-memory.conf" "$zram_dir/95-omarchy-low-memory.conf" ||
+  fail "the first boot uses the same zram profile as subsequent boots"
+pass "early setup stages only the target machine's zram profile before provisioning"
 [[ -f $zram_dir/95-omarchy-low-memory.conf && -f $sysctl_dir/zz-omarchy-low-memory.conf ]] ||
   fail "8 GiB install writes low-memory zram and sysctl overrides"
 pass "8 GiB installs write low-memory zram and swappiness overrides"
@@ -68,6 +73,8 @@ run_low_memory
 pass "the 9 and 17 GiB boundaries fall where the profile says"
 
 printf 'MemTotal:       32000000 kB\n' >"$meminfo"
+zram_dir="$test_tmp/early-large" run_low_memory --early-zram
+[[ ! -e $test_tmp/early-large ]] || fail "early setup leaves the vendor zram profile alone on large machines"
 run_low_memory
 [[ ! -e $zram_dir/95-omarchy-low-memory.conf && ! -e $sysctl_dir/zz-omarchy-low-memory.conf ]] ||
   fail "32 GiB and larger installs remove stale low-memory overrides"
