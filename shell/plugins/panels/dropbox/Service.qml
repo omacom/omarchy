@@ -7,8 +7,20 @@ import "Model.js" as Model
 Item {
   id: root
 
+  property var shell: null
+  property bool sessionLocked: false
+  readonly property bool effectiveSessionLocked: sessionLocked || !!(shell && shell.sessionLocked)
+  property bool _startupRampDone: false
   property var settings: ({})
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
+
+  onEffectiveSessionLockedChanged: {
+    if (effectiveSessionLocked) {
+      delayedRefresh.stop()
+      settleTimer.ticks = 0
+      settleTimer.stop()
+    }
+  }
 
   property bool installed: false
   property bool running: false
@@ -175,9 +187,10 @@ Item {
   }
 
   Timer {
+    id: activeSyncTimer
     interval: 2000
     repeat: true
-    running: root.panelOpen && root.authenticated && root.active
+    running: !root.effectiveSessionLocked && root.panelOpen && root.authenticated && root.active
     onTriggered: root.refresh(true)
   }
 
@@ -185,7 +198,7 @@ Item {
     id: refreshTimer
     interval: root.refreshIntervalSec * 1000
     repeat: true
-    running: true
+    running: !root.effectiveSessionLocked
     triggeredOnStart: true
     onTriggered: root.refresh()
   }
@@ -199,10 +212,10 @@ Item {
     property int ticks: 0
     interval: 2000
     repeat: true
-    running: true
+    running: !root.effectiveSessionLocked && !root._startupRampDone
     onTriggered: {
       ticks += 1
-      if (root.running || ticks >= 15) startupRamp.running = false
+      if (root.running || ticks >= 15) root._startupRampDone = true
       else root.refresh()
     }
   }

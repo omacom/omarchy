@@ -592,6 +592,7 @@ Panel {
     id: tailscale
     settings: root.settings
     peersWanted: root.opened
+    sessionLocked: !!(root.bar && root.bar.sessionLocked)
   }
 
   Connections {

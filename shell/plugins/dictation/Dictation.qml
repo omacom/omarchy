@@ -16,6 +16,8 @@ import qs.Commons as Commons
 Item {
   id: root
 
+  property var shell: null
+
   // Dictate names the stream it records through, so its presence is the state.
   readonly property var stream: Pipewire.nodes.values.find(node => node.isStream && !node.isSink && node.name === "dictate") || null
   readonly property bool recording: !!stream
@@ -183,7 +185,7 @@ Item {
       }
 
       FrameAnimation {
-        running: window.visible
+        running: window.visible && !(root.shell && root.shell.sessionLocked)
         onTriggered: effect.step(Math.min(0.05, frameTime))
       }
     }

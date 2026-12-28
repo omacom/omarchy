@@ -11,7 +11,17 @@ Item {
   id: root
   visible: false
 
+  property var shell: null
+  property bool sessionLocked: false
+  readonly property bool effectiveSessionLocked: sessionLocked || !!(shell && shell.sessionLocked)
   property var settings: ({})
+
+  onEffectiveSessionLockedChanged: {
+    if (effectiveSessionLocked) {
+      limitsRetry.stop()
+      syncDebounce.stop()
+    }
+  }
 
   readonly property string home: Quickshell.env("HOME") || ""
   readonly property string usageDir: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/agents/usage"
@@ -104,6 +114,10 @@ Item {
   }
 
   function scheduleLimitsRetry() {
+    if (effectiveSessionLocked) {
+      limitsRetry.stop()
+      return
+    }
     var advising = []
     for (var i = 0; i < agents.length; i++) {
       var record = agents[i] ? agents[i].record : null
@@ -147,8 +161,9 @@ Item {
   }
 
   Timer {
+    id: refreshTimer
     interval: root.nearLimit ? Math.min(180, root.refreshIntervalSec) * 1000 : root.refreshIntervalSec * 1000
-    running: true
+    running: !root.effectiveSessionLocked
     repeat: true
     triggeredOnStart: true
     onTriggered: root.runUpdate(root.nearLimit ? "limits" : "normal")
@@ -693,7 +708,7 @@ Item {
   }
 
   function scheduleSync() {
-    if (!syncConfigured()) return
+    if (!syncConfigured() || effectiveSessionLocked) return
     syncDebounce.restart()
   }
 

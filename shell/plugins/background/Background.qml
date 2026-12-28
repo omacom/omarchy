@@ -548,7 +548,7 @@ Item {
       readonly property bool backgroundFailed: base.failed
 
       FrameAnimation {
-        running: base.ready && panel.readyFrames < 2
+        running: panel.visible && !(root.shell && root.shell.sessionLocked) && base.ready && panel.readyFrames < 2
         onTriggered: panel.readyFrames += 1
       }
 

@@ -2029,6 +2029,7 @@ Panel {
     settings: root.settings
     localModelLines: root.localModelLines
     localDefaultTarget: root.localDefaultTarget
+    sessionLocked: !!(root.bar && root.bar.sessionLocked)
   }
 
   Process {

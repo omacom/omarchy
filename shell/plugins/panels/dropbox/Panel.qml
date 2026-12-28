@@ -153,6 +153,7 @@ Panel {
   Service {
     id: dropbox
     panelOpen: root.opened
+    sessionLocked: !!(root.bar && root.bar.sessionLocked)
     settings: root.settings
     omarchyPath: root.omarchyPath
   }
