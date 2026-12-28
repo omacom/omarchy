@@ -92,8 +92,11 @@ commit() {
 
 # Resets the bar or dock: the user's own, and the changes they made to the theme's.
 commit_defaults() {
-  local section="$1"
+  local section="$1" state="$HOME/.local/state/omarchy" edits
   shift
-  omarchy-shell -q shell resetThemeLayout "$section" >/dev/null 2>&1 || true
+  if edits=$(jq -c --arg section "$section" --rawfile theme "$state/current/theme.name" \
+    'del(.[$theme | rtrimstr("\n")][$section])' "$state/theme-layout-edits.json" 2>/dev/null); then
+    printf '%s\n' "$edits" >"$state/theme-layout-edits.json"
+  fi
   THEME_LAYOUT="" commit "$@"
 }

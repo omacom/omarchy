@@ -51,6 +51,8 @@ const edits = { bar: { position: 'left' } }
 const light = { dock: { visibility: 'off' } }
 strict.deepEqual(lay(own, light, edits).bar, own.bar)
 strict.deepEqual(split(lay(own, light, edits), own, light, edits), { own, edits: { ...edits, dock: {} } })
+const same = { bar: { position: 'left' } }
+strict.deepEqual(split(lay(own, same, edits), own, same, edits).edits, edits, 'nor is one its other mode agrees with dropped')
 
 // Any run of edits shows as made, and leaves what the theme covers alone.
 let seed = 7
@@ -82,3 +84,13 @@ for (let run = 0; run < 2000; run++) {
 strict.deepEqual([own, theme], before, 'nothing is changed in place')
 pass("a theme's layout goes over the user's and comes off again")
 JS
+
+export HOME="$(mktemp -d)"
+trap 'rm -rf "$HOME"' EXIT
+state="$HOME/.local/state/omarchy"
+mkdir -p "$state/current"
+echo mine >"$state/current/theme.name"
+echo '{"mine":{"dock":{"visibility":"always"},"bar":{"position":"left"}},"other":{"dock":{"visibility":"always"}}}' >"$state/theme-layout-edits.json"
+env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$HOME" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" omarchy-dock defaults >/dev/null 2>&1 || fail "dock defaults works without a shell"
+[[ $(<"$state/theme-layout-edits.json") == '{"mine":{"bar":{"position":"left"}},"other":{"dock":{"visibility":"always"}}}' ]] || fail "dock defaults drops the changes to this theme's dock" "$(<"$state/theme-layout-edits.json")"
+pass "dock defaults drops the changes to this theme's dock, with no shell running"

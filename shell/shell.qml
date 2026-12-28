@@ -268,6 +268,7 @@ ShellRoot {
     blockLoading: true
     atomicWrites: true
     printErrors: false
+    onLoaded: shell.applyShellConfig()
   }
 
   Component.onCompleted: {
@@ -2246,6 +2247,7 @@ ShellRoot {
     function reloadConfig(): string {
       themeNameFile.reload()
       themeLayoutFile.reload()
+      themeEditsFile.reload()
       userConfigFile.reload()
       return "ok"
     }
@@ -2253,15 +2255,6 @@ ShellRoot {
     function setThemeAside(aside: string): void {
       shell.themeAside = aside === "true"
       shell.applyShellConfig()
-    }
-
-    // Puts what the theme sets of the bar or dock back as it came.
-    function resetThemeLayout(section: string): void {
-      var edits = shell.themeEdits[themeNameFile.text().trim()]
-      if (!edits) return
-      delete edits[section]
-      themeEditsFile.setText(JSON.stringify(shell.themeEdits) + "\n")
-      shell.showShellConfig()
     }
 
     // For a command's change while a theme sets some of the config: only the

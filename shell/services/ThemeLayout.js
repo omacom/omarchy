@@ -45,7 +45,7 @@ function lay(own, theme, edits) {
 // The two parts of a changed config. The keys the theme sets are changed for
 // that theme alone, and the rest is the user's own. `edits` are those so far.
 function split(next, own, theme, edits) {
-  var given = lay(own, theme)
+  var shown = lay(own, theme, edits)
   var mine = clone(next)
   edits = clone(plain(edits))
   for (var section in theme) {
@@ -53,8 +53,7 @@ function split(next, own, theme, edits) {
     mine[section] = plain(mine[section])
     for (var key in theme[section]) {
       var value = plain(next[section])[key]
-      if (JSON.stringify(value) === JSON.stringify(given[section][key])) delete edits[section][key]
-      else edits[section][key] = value === undefined ? null : value
+      if (JSON.stringify(value) !== JSON.stringify(shown[section][key])) edits[section][key] = value === undefined ? null : value
       mine[section][key] = plain(own[section])[key]
     }
     if (!own[section] && Object.keys(mine[section]).every(function(key) { return mine[section][key] === undefined })) delete mine[section]
