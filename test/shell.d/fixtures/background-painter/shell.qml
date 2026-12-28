@@ -15,6 +15,7 @@ ShellRoot {
   readonly property var painter: background.painter
   property string asked: ""
   property int request: 0
+  property int shows: 0
   property int step: 0
   property int waited: 0
 
@@ -27,6 +28,7 @@ ShellRoot {
       if (words[0] === "show" || words[0] === "reveal") {
         request = Number(words[1])
         asked = words[0] + " " + words[words.length - 1]
+        if (words[0] === "show") shows += 1
       } else if (words[0] === "hide") {
         asked = "hide"
       }
@@ -51,7 +53,13 @@ ShellRoot {
     ["and is ready again", () => background.ready, () => background.suspended = true],
     ["a video hides the picture", () => asked === "hide" && background.ready, () => background.suspended = false],
     ["which is shown again after it", () => asked === "show " + two && !background.ready, () => answer("ready")],
-    ["and is ready after the video", () => background.ready, () => {}]
+    ["and is ready after the video", () => background.ready, () => background.transitionBackground("", one, one, false, false)],
+    ["a reveal is under way", () => asked === "reveal " + one, () => { answer("started"); shows = 0; background.setBackground(two, true) }],
+    ["an instant switch back ends it", () => asked === "show " + two && waited > 1, () => answer("ready")],
+    ["and is ready on the one before", () => background.ready && background.displayedBackground === two && shows === 1,
+      () => { shows = 0; background.setBackground(one, true) }],
+    ["an instant switch asks for the new one only", () => asked === "show " + one && waited > 1 && shows === 1, () => answer("ready")],
+    ["and is ready at once", () => background.ready && background.displayedBackground === one, () => {}]
   ]
 
   function finish(failures) {

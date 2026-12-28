@@ -74,7 +74,9 @@ Item {
   }
 
   onFrameLineChanged: tell(frameLine)
-  onWantedKeyChanged: paint()
+  // Its two parts, and the transition that this may end, change one after the
+  // other. Only what they come to counts.
+  onWantedKeyChanged: Qt.callLater(paint)
   onPreparedBackgroundChanged: {
     tell(preparedBackground ? "prepare " + preparedBackground : "forget")
     if (suspended && !preparedBackground) paint()
