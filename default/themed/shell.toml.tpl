@@ -86,6 +86,7 @@ selection-fill-alpha = 0.35
 # gradient, as in [menu].
 # pressed-border    = "bevel(#808080 #ffffff)"
 # field-border      = "bevel(#808080 #ffffff)"
+# field-focus-border = "{{ accent }}"
 # field-background  = "#ffffff"
 # normal-background = "#ffffff #dddddd 90deg"
 

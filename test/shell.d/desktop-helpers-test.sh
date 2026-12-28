@@ -31,7 +31,7 @@ ln -s "$tmp/dots/shell.toml" "$tmp/home/.config/omarchy/shell.toml"
 
 theme_font="$tmp/home/.local/state/omarchy/current/theme/unpacked/fontconfig.conf"
 mkdir -p "$(dirname "$theme_font")"
-printf '<test name="prgname"><string>%s</string></test>\n' foot Hyprland >"$theme_font"
+printf '<test name="prgname"><string>%s</string></test><edit name="family"><string>Hyprland</string></edit>\n' foot Hyprland >"$theme_font"
 font_name='B&H <Mono> "Pro" / 1'\''s'
 HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "$font_name"
 

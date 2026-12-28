@@ -378,7 +378,7 @@ Stops are spread evenly. `0deg` runs left to right and `90deg` runs top to botto
 
 `background-texture = "stripes(#f7f7f7 #ececec 2)"` in `[bar]`, `[popups]`, `[menu]`, `[notifications]` and `[polkit]` lays lines over that fill: two hex colors in turn, each as many pixels high as the number says, or one. A bar has them only while it is solid.
 
-`[dock]` styles the shelf behind a glassy dock: `background-texture`, which also squares its corners, `border`, `border-width`, and `background-alpha` for all of it. `icon-size` is 16 to 96 (36 unless set), and `apps-icon` names an icon to show on the apps button. `frame` in `[bar]` carries the bar's color around the desktop, that many pixels wide up to 128. Windows go over it, so the theme leaves room with `gaps_out`.
+`[dock]` styles the shelf behind a glassy dock: `background-texture`, which also squares its corners, `border`, `border-width`, and `background-alpha` for all of it. `icon-size` is 16 to 96 (36 unless set, and less when the dock would outgrow its screen), and `apps-icon` names an icon to show on the apps button. `frame` in `[bar]` carries the bar's color around the desktop, that many pixels wide up to 128. Windows go over it, so the theme leaves room with `gaps_out`.
 
 ### Surface shadows
 
@@ -530,7 +530,7 @@ focus-border-width = "2 2 2 4"
 
 Set a border width to `0` to keep the fill but remove that state border.
 
-A few keys are off unless set. `pressed-border` is a held button's border, and `field-border` a text field's. `field-background` fills text fields, and `normal-background`, `hover-cursor-background`, `focus-background`, `selected-background` and `pressed-background` fill buttons in each state (at rest only those with a border), with a color or a [gradient](#surface-fills):
+A few keys are off unless set. `pressed-border` is a held button's border, `field-border` a text field's, and `field-focus-border` that of the one being typed in, which otherwise has the focus border. `field-background` fills text fields, and `normal-background`, `hover-cursor-background`, `focus-background`, `selected-background` and `pressed-background` fill buttons in each state (at rest only those with a border), with a color or a [gradient](#surface-fills):
 
 ```toml
 [controls]

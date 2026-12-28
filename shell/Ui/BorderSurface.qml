@@ -52,9 +52,10 @@ CornerRectangle {
           y2: y1 + root.texture.size * 2
           spread: ShapeGradient.RepeatSpread
 
+          // Qt puts a stop before another at the same place, so these are a hair apart.
           GradientStop { position: 0; color: root.texture.colors[0] }
-          GradientStop { position: 0.5; color: root.texture.colors[0] }
-          GradientStop { position: 0.5; color: root.texture.colors[1] }
+          GradientStop { position: 0.499; color: root.texture.colors[0] }
+          GradientStop { position: 0.501; color: root.texture.colors[1] }
           GradientStop { position: 1; color: root.texture.colors[1] }
         }
         PathSvg { path: Geometry.surfacePath(root.width, root.height, root.effectiveRadius, root.roundingPower, root.border.width) }

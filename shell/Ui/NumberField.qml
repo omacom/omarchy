@@ -48,7 +48,7 @@ Column {
 
     readonly property bool _focused: spin.activeFocus
     readonly property bool _hot: root._hovered || root.hasCursor
-    readonly property var _borderSpec: Border.controlSpecOr("field", Border.controlSpec(_focused ? "focus" : (_hot ? "hover-cursor" : "normal"), root.foreground, root.accent))
+    readonly property var _borderSpec: Border.controlSpecOr(_focused ? "field-focus" : "field", Border.controlSpec(_focused ? "focus" : (_hot ? "hover-cursor" : "normal"), root.foreground, root.accent))
 
     leftPadding: Border.left(_borderSpec) + Style.spacing.controlPaddingX
     rightPadding: Border.right(_borderSpec) + Style.spacing.controlPaddingX

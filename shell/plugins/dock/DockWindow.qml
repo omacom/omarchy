@@ -82,7 +82,12 @@ PanelWindow {
   readonly property bool contentShown: shown && !tucked
 
   readonly property int gap: Style.spacing.xs
-  readonly property int iconSize: Math.round(Math.max(16, Math.min(96, Number(Border.value("dock", "icon-size")) || 36)) * Style.fontScale)
+  // A theme's larger icons give way before the dock outgrows its screen.
+  readonly property int iconSize: {
+    var wanted = Math.max(16, Math.min(96, Number(Border.value("dock", "icon-size")) || 36)) * Style.fontScale
+    var length = screen ? (vertical ? screen.height : screen.width) : 0
+    return Math.round(Math.min(wanted, Math.max(36 * Style.fontScale, length / (appRepeater.count + 2) - iconInset * 2)))
+  }
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
   readonly property int iconInset: Style.spacing.md
@@ -702,11 +707,14 @@ PanelWindow {
         // Only an icon's name: a theme doesn't get to point at a file.
         readonly property string name: (String(Border.value("dock", "apps-icon")).match(/^[\w.+-]+$/) || [""])[0]
         anchors.fill: parent
-        source: name && window.dock && window.dock.appLibrary ? window.dock.appLibrary.iconSource(name) : ""
+        // Without the icon, the library's stand-in for any app is no use here.
+        readonly property var library: window.dock ? window.dock.appLibrary : null
+        readonly property string found: name && library ? library.iconSource(name) : ""
+        source: found && found !== library.iconSource("") ? found : ""
       }
 
       Grid {
-        visible: appsIcon.name === ""
+        visible: !appsIcon.ready
         // Snapped to device pixels, so a scaled display can use its half steps.
         readonly property real square: Math.round(window.iconSize * 0.185 * Screen.devicePixelRatio) / Screen.devicePixelRatio
         // A theme change fades it with the bar's palette.
@@ -859,6 +867,7 @@ PanelWindow {
     id: appIcon
 
     property url source
+    readonly property bool ready: current.status === Image.Ready || previous.source.toString() !== ""
 
     function reveal() {
       if (current.status !== Image.Loading && previous.source.toString() !== "") fadeIn.restart()
