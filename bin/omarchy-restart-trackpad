@@ -41,9 +41,10 @@ for dev in "$i2c_driver"/i2c-*; do
   rebind_device i2c_hid_acpi "$dev" || status=1
 done
 
-# Apple Silicon trackpads are HID devices on SPI (M1) or DockChannel (M2+),
-# whose transport also carries the internal keyboard. Rebind only the
-# magicmouse HID driver so the keyboard stays usable.
+# Built-in Apple Silicon trackpads on SPI (M1) or DockChannel (M2+) share
+# their transport with the internal keyboard, so rebind only the magicmouse
+# HID driver. This intentionally also resets external USB/Bluetooth Magic
+# Trackpads on any platform while leaving Magic Mouse untouched.
 magicmouse_driver="${OMARCHY_HID_MAGICMOUSE_DRIVER_PATH:-/sys/bus/hid/drivers/magicmouse}"
 for dev in "$magicmouse_driver"/*:*:*.*; do
   rebind_device magicmouse "$dev" || status=1

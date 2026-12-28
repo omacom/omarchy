@@ -99,5 +99,14 @@ for operation in unbind bind; do
   if FAIL_WRITE="$magicmouse_driver/$operation" run_restart "$test_tmp/missing-i2c" "$magicmouse_driver"; then
     fail "failed magicmouse $operation reported success"
   fi
+
+  if [[ $operation == "unbind" ]]; then
+    expected=$'magicmouse/unbind 0019:05AC:0340.0002\nmagicmouse/unbind 001C:05AC:0281.0002'
+  else
+    expected=$'magicmouse/unbind 0019:05AC:0340.0002\nmagicmouse/bind 0019:05AC:0340.0002\nmagicmouse/unbind 001C:05AC:0281.0002\nmagicmouse/bind 001C:05AC:0281.0002'
+  fi
+
+  [[ $(<"$writes") == "$expected" ]] ||
+    fail "failed magicmouse $operation wrote the expected sequence" "$(<"$writes")"
 done
 pass "a failed trackpad reset returns an error"
