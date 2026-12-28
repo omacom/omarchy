@@ -1,7 +1,6 @@
 {
   "Activity": "Δραστηριότητα",
   "Agent": "Πράκτορας",
-  "Agent dialogue": "Διάλογος πράκτορα",
   "Agents": "Πράκτορες",
   "Amap": "Amap",
   "Apps": "Εφαρμογές",
@@ -112,6 +111,7 @@
   "Next workspace": "Επόμενος χώρος εργασίας",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Μενού Omarchy",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Άνοιγμα ιστορικού ειδοποιήσεων",
   "Passwords": "Κωδικοί πρόσβασης",

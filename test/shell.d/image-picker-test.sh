@@ -197,9 +197,10 @@ const deleteFns = [
   imagePickerQml.match(/function cancelDeleteTheme\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function confirmDeleteTheme\(\) \{[\s\S]*?\n  \}/)[0]
 ].join('\n')
-function deleteContext(path, extras, inThemeMode) {
+function deleteContext(path, extras, inThemeMode, inThemeDeleteMode = false) {
   const ctx = {
     themeMode: inThemeMode,
+    themeDeleteMode: inThemeDeleteMode,
     extraThemeNames: extras,
     stockThemeNames: [],
     stockThemesKnown: true,
@@ -240,6 +241,24 @@ deletion.requestDeleteSelectedTheme()
 deletion.deleteThemeProc.running = true
 deletion.confirmDeleteTheme()
 assertEqual(deletion.deleteThemeProc.command.length, 0, 'a second removal cannot start while one is running')
+
+// omarchy-theme-switcher opens the generic picker with --theme-delete, which
+// arrives as themeDelete and turns on deletion; no other generic open does.
+const openFn = imagePickerQml.match(/function open\(payload\) \{[\s\S]*?\n  \}/)[0]
+const openCtx = {
+  themeDeleteMode: false, imageDirs: '', selectedImage: '', refreshed: 0,
+  openSelector() { openCtx.themeDeleteMode = false },
+  refreshExtraThemes() { openCtx.refreshed += 1 },
+  refreshStockThemes() {}
+}
+require('vm').runInNewContext(openFn, openCtx)
+openCtx.open(JSON.stringify({ imageRows: '/c/p/fjord.jpg', themeDelete: 'true' }))
+assert(openCtx.themeDeleteMode && openCtx.refreshed === 1, 'a generic open with themeDelete allows deletion and lists the deletable themes')
+openCtx.open(JSON.stringify({ imageRows: '/c/p/fjord.jpg', themeDelete: 'false' }))
+assert(!openCtx.themeDeleteMode, 'a generic open without themeDelete never allows deletion')
+deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], false, true)
+deletion.requestDeleteSelectedTheme()
+assert(deletion.deleteConfirmOpen && deletion.pendingDeleteTheme === 'fjord', 'Delete asks to confirm an extra theme in the theme switcher\'s generic picker')
 
 assertEqual(typeof picker.replacementSelectionPath, 'function', 'image picker model finds where to land after a deletion')
 const siblings = ['/p/alpha.png', '/p/bravo.png', '/p/charlie.png'].map(filePath => ({ filePath }))
@@ -352,6 +371,18 @@ updateCtx.themeRows = 'new-rows'
 updateCtx.updateThemeRows('after-delete-rows')
 assertEqual(updateCtx.awaitingDeleteRefresh, false, 'the post-delete refresh loading rows releases the apply guard')
 
+// The theme switcher's generic picker shows its own rows; a themeRows cached by
+// an earlier menu open can already equal the post-delete list.
+updateCtx.themeMode = false
+updateCtx.themeDeleteMode = true
+updateCtx.awaitingDeleteRefresh = true
+updateCtx.themeRows = '/p/alpha.png'
+updateCtx.imageRows = '/p/alpha.png\n/p/extra.png'
+updateCtx.loaded = null
+updateCtx.updateThemeRows('/p/alpha.png')
+assertDeepEqual(updateCtx.loaded, ['/p/alpha.png', false], 'a deletion in the generic picker reloads the rows it shows though they match the cached theme rows')
+assertEqual(updateCtx.awaitingDeleteRefresh, false, 'the generic picker\'s post-delete refresh releases the apply guard')
+
 const iconAnchor = picker.createScrubAnchor(3, 1, 720, 1440)
 assertEqual(iconAnchor.leftPitch, 96, 'small collection clamps left scrub pitch to maxPitch')
 assertEqual(iconAnchor.rightPitch, 96, 'small collection clamps right scrub pitch to maxPitch')
@@ -408,7 +439,7 @@ const coldCtx = {
   requestSerial: 0, requestActive: true, selectionFile: '/tmp/sel', doneFile: '/tmp/done',
   filterText: '', releasedDoneFiles: [],
   themeRows: '', backgroundRows: '', themeOpenPending: false, backgroundOpenPending: false,
-  themeMode: false, opened: true, deleteSelectionPath: '', selectedImage: '', imageRows: '',
+  themeMode: false, themeDeleteMode: false, opened: true, deleteSelectionPath: '', selectedImage: '', imageRows: '',
   awaitingDeleteRefresh: false, openedThemes: 0,
   finishDoneFile(path) { coldCtx.releasedDoneFiles.push(path) },
   openThemeRows() { coldCtx.openedThemes += 1 },
@@ -438,4 +469,38 @@ const bgLoadCtx = { root: bgLoadRoot, ImagePickerModel: picker, Qt: { callLater(
 require('vm').runInNewContext(`${refreshHandler}; loadRows`, bgLoadCtx)
 bgLoadCtx.loadRows('/bg/first.png\n/bg/active.png', false)
 assertEqual(bgLoadRoot.initialBackgroundSelection, '/bg/first.png', 'cold background load records initial selection so a late current-background lookup can still jump')
+
+const cardAtFn = imagePickerQml.match(/function imageCardAt\(x, y\) \{[\s\S]*?\n  \}/)[0]
+const skew = 28
+const card = (imageIndex, relativeIndex, selected, visible, x, y, width, height, z) => ({
+  imageIndex, relativeIndex, selected, visible, x, y, width, height, z,
+  topLeft: skew, topRight: width, bottomRight: width - skew, bottomLeft: 0
+})
+const cardItems = [
+  card(0, -1, false, true, 429, 21.5, 108, 432, 49),
+  card(1, 0, true, true, 507, 0, 768, 475, 100),
+  card(2, 1, false, true, 1245, 21.5, 108, 432, 49),
+  card(3, 2, false, true, 1323, 21.5, 108, 432, 48),
+  card(4, 3, false, false, 1245, 21.5, 108, 432, 200)
+]
+const cardAtCtx = { imageCards: { count: cardItems.length, itemAt(i) { return cardItems[i] } } }
+require('vm').runInNewContext(cardAtFn, cardAtCtx)
+assertEqual(cardAtCtx.imageCardAt(1260, 200), cardItems[1], 'right-edge interior resolves to the selected preview')
+assertEqual(cardAtCtx.imageCardAt(1249, 420), cardItems[1], 'right-edge slanted overlap resolves to the selected preview by z-order')
+assertEqual(cardAtCtx.imageCardAt(1265, 420), cardItems[2], 'right neighbor outside the selected preview slant resolves to the neighbor')
+assertEqual(cardAtCtx.imageCardAt(1340, 200), cardItems[2], 'right neighbor overlap resolves to the nearer slice by z-order')
+assertEqual(cardAtCtx.imageCardAt(1340, 420), cardItems[3], 'second right neighbor outside the first slice slant resolves to the second slice')
+assertEqual(cardAtCtx.imageCardAt(524, 200), cardItems[1], 'left-edge slanted overlap resolves to the selected preview by z-order')
+assertEqual(cardAtCtx.imageCardAt(520, 200), cardItems[0], 'left neighbor outside the selected preview slant resolves to the neighbor')
+assertEqual(cardAtCtx.imageCardAt(450, 200), cardItems[0], 'visible left neighbor resolves to that slice')
+assertEqual(cardAtCtx.imageCardAt(1255, 460), null, 'empty space outside the selected preview slant returns null')
+assertEqual(cardAtCtx.imageCardAt(10, 200), null, 'empty space outside carousel slices returns null')
+const negSkewCard = {
+  imageIndex: 0, relativeIndex: 0, selected: true, visible: true, x: 100, y: 0, width: 200, height: 100, z: 100,
+  topLeft: 0, topRight: 172, bottomRight: 200, bottomLeft: 28
+}
+const negSkewCtx = { imageCards: { count: 1, itemAt() { return negSkewCard } } }
+require('vm').runInNewContext(cardAtFn, negSkewCtx)
+assertEqual(negSkewCtx.imageCardAt(120, 90), null, 'negative skew excludes empty bottom-left corner')
+assertEqual(negSkewCtx.imageCardAt(290, 90), negSkewCard, 'negative skew includes filled bottom-right corner')
 JS

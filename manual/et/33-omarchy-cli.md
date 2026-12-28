@@ -1,10 +1,10 @@
 # Käsk omarchy
 
-Omarchyt juhitakse tavaliselt kiirklahvide ja Omarchy menüü kaudu (`Super + Space`). Kuid kõik, mida need teevad, on ka käsk, mille saad terminali tippida: `omarchy`, Omarchy CLI (käsurealiides). See on eriti abiks skriptide puhul, oma kiirklahvide puhul ja siis, kui AI agent töötab koos sinuga kohandamise või konfigureerimise kallal.
+Omarchy't juhitakse tavaliselt kiirklahvide ja Omarchy menüü kaudu (`Super + Space`). Kuid kõik, mida need teevad, on ka käsk, mille saad terminali tippida: `omarchy`, Omarchy CLI (command-line interface). See on eriti abiks skriptide puhul, oma kiirklahvide jaoks ja siis, kui AI agent töötab koos sinuga kohandamise või konfigureerimise kallal.
 
-Saad kõike saadaolevat näha, käivitades terminalis `omarchy`.
+Kõike saadaolevat näed, kui käivitad terminalis käsu `omarchy`.
 
-See näeb välja umbes nii:
+See näeb välja umbes selline:
 
 ```
 ~ ❯ omarchy
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-Ja sa saad iga rühma kohta sügavamale minna:
+Ja iga rühma saad lähemalt uurida:
 
 ```
 ~ ❯ omarchy capture
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-Tegelik väljund loetleb ka iga käsu valikud.
+Tegelik väljund loetleb ka valikud, mida iga käsk võtab.
 
-Iga käsk võtab ka `--help`, olenemata sellest, kas küsid terve rühma (`omarchy capture --help`) või ühe käsu (`omarchy capture screenshot --help`) kohta.
+Iga käsk võtab ka lipu `--help`, olenemata sellest, kas küsid kogu rühma (`omarchy capture --help`) või üksiku käsu (`omarchy capture screenshot --help`) kohta.
 
 ### Menüü avamine terminalist
 
-Omarchy menüü on samuti skriptitav, mis on oma kiirklahvide puhul käepärane. `omarchy menu` avab selle juurtasemel ja sa saad selle nimetamise teel hüpata otse mis tahes kohta puus: `omarchy menu summon appearance.theme` läheb otse teemavalijasse, `omarchy menu toggle system` avab süsteemimenüü ja sulgeb selle uuesti, kui see on juba avatud, ning `omarchy menu close` paneb selle ära.
+Omarchy menüü on samuti skriptitav, mis on mugav oma kiirklahvide jaoks. `omarchy menu` avab selle juurtasemel ja sa saad nimetamise teel hüpata otse puu suvalisse kohta: `omarchy menu summon theme` läheb otse teemavalijasse, `omarchy menu toggle system` avab süsteemimenüü ja sulgeb selle uuesti, kui see on juba üleval, ning `omarchy menu close` paneb selle ära.
 
 ### Diagnostika
 
-Käivita `omarchy debug --no-sudo --print`, et printida diagnostika ja kirjutada `/tmp/omarchy-debug.log` ilma sudo viibata. Vaata lisateabe saamiseks [tõrkeotsing](50-troubleshooting.md).
+Käivita `omarchy debug --no-sudo --print`, et väljastada diagnostika ja kirjutada `/tmp/omarchy-debug.log` ilma sudo viibata. Lisateavet leiad jaotisest [tõrkeotsing](50-troubleshooting.md).

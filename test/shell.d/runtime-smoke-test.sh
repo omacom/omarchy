@@ -26,8 +26,8 @@ cat >"$hot_reload_dir/manifest.json" <<JSON
   "id": "$hot_reload_id",
   "name": "Before Hot Reload",
   "version": "1.0.0",
-  "kinds": ["overlay"],
-  "entryPoints": {"overlay": "Overlay.qml"},
+  "kinds": ["overlay", "service"],
+  "entryPoints": {"overlay": "Overlay.qml", "service": "Service.qml"},
   "omarchy": {"clonedFrom": "omarchy.emojis"}
 }
 JSON
@@ -35,8 +35,30 @@ cat >"$hot_reload_dir/Overlay.qml" <<'QML'
 import QtQuick
 
 Item {
-  function open(payloadJson) {}
+  property var service: null
+  function open(payloadJson) { service.delivered += JSON.parse(payloadJson).tag || "" }
   function close() {}
+}
+QML
+cat >"$hot_reload_dir/Service.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+
+Item {
+  id: root
+  property var shell: null
+  property string delivered: ""
+
+  IpcHandler {
+    target: "acme-hot-reload"
+    function replacePendingSummon(): bool {
+      var id = "acme.hot-reload"
+      return root.shell.summon(id, '{"tag":"cancelled"}')
+        && root.shell.hide(id)
+        && root.shell.summon(id, '{"tag":"current"}')
+    }
+    function payloads(): string { return root.delivered }
+  }
 }
 QML
 
@@ -208,9 +230,17 @@ Item {
 
   property var shell: null
   property var barConfig: ({})
+  property bool trayPopupVisible: true
+  property QtObject trayWidget: QtObject {
+    function close() { root.trayPopupVisible = false }
+  }
+
+  function moduleWidgets(id) { return id === "omarchy.tray" ? [trayWidget] : [] }
 
   IpcHandler {
     target: "acme-review-bar"
+
+    function trayVisible(): string { return root.trayPopupVisible ? "visible" : "closed" }
 
     function probeVictim(): string {
       var genericFactory = root.shell
@@ -442,6 +472,17 @@ pass "installed plugin changes reload without an explicit rescan"
 
 [[ $(scratch_ipc shell setPluginEnabled "$hot_reload_id" true) == "ok" ]] ||
   fail_with_log "installed plugin could not be enabled"
+[[ $(scratch_ipc acme-hot-reload replacePendingSummon) == "true" ]] ||
+  fail_with_log "plugin can replace a pending summon"
+delivered=""
+for _ in {1..50}; do
+  delivered=$(scratch_ipc acme-hot-reload payloads)
+  [[ -z $delivered ]] || break
+  sleep 0.1
+done
+[[ $delivered == "current" ]] ||
+  fail_with_log "hiding a loading panel cancels its queued open (got $delivered)"
+pass "hiding a loading panel cancels its queued open"
 [[ $(scratch_ipc shell summon omarchy.emojis "{}") == "ok" ]] ||
   fail_with_log "calls to a cloned source id do not reach its enabled clone"
 scratch_ipc_quiet shell hide omarchy.emojis >/dev/null
@@ -717,6 +758,20 @@ jq -e 'all(.[]; .id != "omarchy.audio")' <<<"$geometry" >/dev/null || {
 
 pass "bar remove reloads shell config and updates bar layout"
 
+# The menu's hardware rows show for the panels this names.
+openable() {
+  local panels
+  panels=$(scratch_ipc shell listOpenablePanels) && [[ " $panels " == *" $1 "* ]]
+}
+# A call that fails says nothing about the panel, so it does not count as gone.
+not_openable() {
+  local panels
+  panels=$(scratch_ipc shell listOpenablePanels) && [[ -n $panels && " $panels " != *" $1 "* ]]
+}
+openable omarchy.monitor || fail_with_log "shell lists a panel on the bar as openable"
+not_openable omarchy.audio || fail_with_log "shell does not list a panel taken off the bar as openable"
+pass "shell lists the panels on the bar as openable"
+
 # 'bar put' is what migrations use to place a newly shipped widget, so it has
 # to place one that is missing and leave one that is already there alone,
 # however often it runs. The widget it puts must be missing from the default
@@ -770,6 +825,12 @@ for _ in {1..80}; do
   sleep 0.1
 done
 [[ $(center_ids) != *omarchy.microphone* ]] || fail_with_log "shell falls back to defaults on an unreadable shell.json"
+for _ in {1..80}; do
+  openable omarchy.audio && break
+  sleep 0.1
+done
+openable omarchy.audio || fail_with_log "shell lists a panel on the fallback bar as openable"
+pass "shell lists a panel on the fallback bar as openable"
 [[ $(scratch_ipc shell setBarWidget omarchy.clock format '"HH:mm"' '{}') == "ok" ]] ||
   fail_with_log "bar widget setting is applied while shell.json is unreadable"
 jq -e 'any(.bar.layout[][]; .id? == "omarchy.clock" and .format? == "HH:mm")' \
@@ -794,6 +855,22 @@ for _ in {1..40}; do
 done
 jq -e "$saved" "$config" >/dev/null || fail "a bar change is saved again once shell.json is fixed" "$(cat "$config")"
 pass "a bar change is saved again once shell.json is fixed"
+
+cp "$config" "$SCRATCH_DIR/objects.json"
+jq '.bar.layout.right = ["omarchy.audio", {"id": "omarchy.monitor"}]' "$config" >"$SCRATCH_DIR/plain.json"
+cp "$SCRATCH_DIR/plain.json" "$config"
+for _ in {1..80}; do
+  openable omarchy.audio && openable omarchy.monitor && not_openable omarchy.network && break
+  sleep 0.1
+done
+openable omarchy.audio && openable omarchy.monitor && not_openable omarchy.network ||
+  fail_with_log "shell lists panels whose widgets are plain ids as openable"
+pass "shell lists panels whose widgets are plain ids as openable"
+cp "$SCRATCH_DIR/objects.json" "$config"
+for _ in {1..80}; do
+  openable omarchy.network && break
+  sleep 0.1
+done
 
 # Run the replacement-bar probes last: switching bar loaders can transiently
 # leave bar-aware panels without a visual host, which should not add noise to
@@ -842,6 +919,13 @@ jq -e '.genericFactory == false and .entryFacade == false and .victimServiceReac
   printf 'Replacement-bar service probe: %s\n' "$review_probe" >&2
   fail_with_log "replacement bar cannot recover another plugin's live service"
 }
+
+[[ $(scratch_ipc acme-review-bar trayVisible) == "visible" ]] ||
+  fail_with_log "replacement bar starts with its tray popup visible"
+scratch_ipc shell hideAll >/dev/null
+[[ $(scratch_ipc acme-review-bar trayVisible) == "closed" ]] ||
+  fail_with_log "close-all dismisses tray popups in replacement bars"
+pass "close-all dismisses tray popups in replacement bars"
 
 media_proxy_probe=$(scratch_ipc acme-review-bar probeMediaProxy)
 jq -e '.reachable == true and .enabled == true' <<<"$media_proxy_probe" >/dev/null || {
