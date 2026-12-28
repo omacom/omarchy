@@ -149,11 +149,25 @@ generate_secret() {
   openssl rand -base64 24 | tr -d '\n' | tr '+/' 'AB'
 }
 
+# Drop back to the caller's UID/GID before touching paths under their home so
+# root never creates, moves, chowns, or chmods caller-controlled entries.
+run_as_caller() {
+  local uid=${PKEXEC_UID:-${SUDO_UID:-}} gid
+  if [[ $uid =~ ^[0-9]+$ ]] && (( uid != 0 )); then
+    gid=$(getent passwd "$uid" | cut -d: -f4)
+    [[ $gid =~ ^[0-9]+$ ]] || {
+      echo "omarchy-apply-app-setup: could not resolve group for uid $uid" >&2
+      return 1
+    }
+    setpriv --reuid="$uid" --regid="$gid" --clear-groups -- "$@"
+  else
+    "$@"
+  fi
+}
+
 # The credentials directory under the caller's home, resolved to what the
-# filesystem says it is. Root chowns only inside it, so a caller who replaced
-# part of the path with a symlink somewhere else is refused rather than
-# followed: the checked components are the caller's own to write, and nothing
-# under them may lead out of the home before root touches it.
+# filesystem says it is. All filesystem writes inside it run as the caller via
+# run_as_caller, and symlinks out of the caller's home are refused.
 database_creds_dir() {
   local home dir real
 
@@ -163,7 +177,7 @@ database_creds_dir() {
     [[ ! -L $dir ]] || { echo "omarchy-apply-app-setup: refusing credentials under a symlink: $dir" >&2; return 1; }
   done
   dir="$home/.config/omarchy/docker-dbs"
-  mkdir -p -m 700 "$dir"
+  run_as_caller mkdir -p -m 700 -- "$dir" || return 1
   real=$(realpath -- "$dir") || return 1
   [[ $real == "$(realpath -- "$home")/.config/omarchy/docker-dbs" ]] || {
     echo "omarchy-apply-app-setup: refusing credentials outside the caller's home: $dir" >&2
@@ -178,35 +192,40 @@ database_creds_dir() {
 stage_database_creds() {
   local name=$1
   shift
-  local dir stage uid
+  local dir stage
   dir=$(database_creds_dir) || return 1
   CREDS_FILE="$dir/${name}.env"
-  stage=$(umask 077; mktemp "$dir/.${name}.env.XXXXXX") || return 1
-  if ! { chmod 600 "$stage" && printf '%s\n' "$@" >"$stage" && [[ -s $stage ]]; }; then
+  stage=$(printf '%s\n' "$@" | run_as_caller bash -c '
+    set -euo pipefail
+    dir=$1 name=$2
+    umask 077
+    stage=$(mktemp "$dir/.${name}.env.XXXXXX") || exit 1
+    if ! { chmod 600 "$stage" && cat >"$stage" && [[ -s $stage ]]; }; then
+      rm -f -- "$stage" || true
+      exit 1
+    fi
+    printf "%s\n" "$stage"
+  ' _ "$dir" "$name") || {
     echo "omarchy-apply-app-setup: could not write credentials for $name" >&2
-    rm -f -- "$stage" || true
     return 1
-  fi
+  }
   CREDS_STAGE=$stage
-  uid=${PKEXEC_UID:-${SUDO_UID:-}}
-  if [[ $uid =~ ^[0-9]+$ ]] && (( uid != 0 )); then
-    chown "$uid" "$dir" "$stage"
-  fi
 }
 
 publish_database_creds() {
-  local stage=$1 file=$2 dir uid
+  local stage=$1 file=$2 dir
   dir=$(database_creds_dir) || return 1
   if [[ $stage != "$dir"/.* || $file != "$dir"/* ]]; then
     echo "omarchy-apply-app-setup: refusing to publish credentials outside $dir" >&2
     return 1
   fi
-  mv -f -- "$stage" "$file"
-  uid=${PKEXEC_UID:-${SUDO_UID:-}}
-  if [[ $uid =~ ^[0-9]+$ ]] && (( uid != 0 )); then
-    chown "$uid" "$file"
-  fi
-  chmod 600 "$file"
+  run_as_caller bash -c '
+    set -euo pipefail
+    stage=$1 file=$2
+    [[ -f $stage && ! -L $stage ]] || exit 1
+    mv -f -- "$stage" "$file"
+    chmod 600 "$file"
+  ' _ "$stage" "$file"
 }
 
 run_database() {

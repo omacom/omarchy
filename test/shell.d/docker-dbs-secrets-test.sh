@@ -6,15 +6,31 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 # The credential flow runs as root for the active session, so it is exercised
 # against stubs rather than the host Docker: docker records its arguments,
-# chown records what root was asked to own, and getent maps the caller to a
-# scratch home. The functions under test come straight from the setup script.
+# setpriv verifies privilege dropping before executing the command, chown
+# records any root ownership changes (there must be none), and getent maps the
+# caller to a scratch home. The functions under test come straight from the
+# setup script.
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-home="$tmp/home"
+home="$tmp/home with space"
 mkdir -p "$home" "$tmp/bin" "$tmp/outside"
 
-printf '#!/bin/bash\necho "docker $*" >>"%s/calls"\nexit "${DOCKER_STUB_RESULT:-0}"\n' "$tmp" >"$tmp/bin/docker"
-printf '#!/bin/bash\necho "chown $*" >>"%s/calls"\n' "$tmp" >"$tmp/bin/chown"
+printf '#!/bin/bash\nprintf "docker" >>"%s/calls"\nprintf " %%q" "$@" >>"%s/calls"\nprintf "\\n" >>"%s/calls"\nexit "${DOCKER_STUB_RESULT:-0}"\n' "$tmp" "$tmp" "$tmp" >"$tmp/bin/docker"
+printf '#!/bin/bash\nprintf "chown" >>"%s/calls"\nprintf " %%q" "$@" >>"%s/calls"\nprintf "\\n" >>"%s/calls"\n' "$tmp" "$tmp" "$tmp" >"$tmp/bin/chown"
+cat >"$tmp/bin/setpriv" <<EOF
+#!/bin/bash
+printf "setpriv" >>"$tmp/calls"
+printf " %q" "\$@" >>"$tmp/calls"
+printf "\n" >>"$tmp/calls"
+while (( \$# > 0 )); do
+  if [[ \$1 == -- ]]; then
+    shift
+    break
+  fi
+  shift
+done
+exec "\$@"
+EOF
 printf '#!/bin/bash\n[[ $1 == passwd && $2 == 1000 ]] && echo "sam:x:1000:1000::%s:"\n' "$home" >"$tmp/bin/getent"
 chmod +x "$tmp/bin"/*
 
@@ -23,7 +39,7 @@ env_file="$creds/mysql.env"
 
 run_function() {
   env -u SUDO_UID PKEXEC_UID=1000 HOME="$home" PATH="$tmp/bin:$PATH" bash -euo pipefail -c '
-    source <(sed -n "/^caller_home()/,/^}/p; /^database_creds_dir()/,/^}/p; /^stage_database_creds()/,/^}/p; /^publish_database_creds()/,/^}/p; /^run_database()/,/^}/p; /^start_database()/,/^}/p" "$1/bin/omarchy-apply-app-setup")
+    source <(sed -n "/^caller_home()/,/^}/p; /^run_as_caller()/,/^}/p; /^database_creds_dir()/,/^}/p; /^stage_database_creds()/,/^}/p; /^publish_database_creds()/,/^}/p; /^run_database()/,/^}/p; /^start_database()/,/^}/p" "$1/bin/omarchy-apply-app-setup")
     "${@:2}"
   ' _ "$ROOT" "$@" 2>&1
 }
@@ -51,17 +67,27 @@ stages=("$creds"/.mysql.env.*)
 shopt -u nullglob
 pass "database setup hands Docker a private env file and publishes it after the container starts"
 
-# Root changes ownership only inside the credentials directory.
-grep -q '^chown ' "$tmp/calls" || fail "the caller's credentials are chowned to the caller" "$(<"$tmp/calls")"
+# Credential directory and file operations drop to the caller's UID/GID rather
+# than running chown as root on caller-controlled paths.
+if grep -q '^chown ' "$tmp/calls"; then
+  fail "root must not chown caller-controlled credential paths" "$(grep '^chown ' "$tmp/calls")"
+fi
+grep -q '^setpriv --reuid=1000 --regid=1000 --clear-groups -- ' "$tmp/calls" ||
+  fail "credential operations drop privileges to the caller" "$(<"$tmp/calls")"
 while IFS= read -r line; do
-  [[ $line == "chown 1000 "* ]] || fail "root only chowns the caller's credentials" "$line"
-  read -r _ _ paths <<<"$line"
-  for path in $paths; do
-    [[ $path == "$creds" || $path == "$creds"/* ]] ||
-      fail "root only chowns inside the credentials directory" "$line"
-  done
-done < <(grep '^chown ' "$tmp/calls")
-pass "root only chowns inside the credentials directory"
+  [[ $line == "setpriv --reuid=1000 --regid=1000 --clear-groups -- "* ]] ||
+    fail "setpriv always drops to the caller's uid and gid" "$line"
+done < <(grep '^setpriv ' "$tmp/calls")
+pass "credential operations drop to the caller's UID/GID without root chown"
+
+# Replacing a staged file with a symlink before publication is refused.
+printf 'secret-target\n' >"$tmp/outside/target"
+ln -s "$tmp/outside/target" "$creds/.mysql.env.symlink"
+if output=$(run_function publish_database_creds "$creds/.mysql.env.symlink" "$env_file"); then
+  fail "a symlinked staging file is refused during publication" "$output"
+fi
+rm -f "$creds/.mysql.env.symlink" "$tmp/outside/target"
+pass "publication refuses a symlinked staging file"
 
 # A container that does not start fails the setup and keeps the candidates for
 # recovery, without publishing them.
