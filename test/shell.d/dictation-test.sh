@@ -566,6 +566,10 @@ omarchy-remove-dictation-hex
 pass "Hex installer selects Hex only after setup succeeds, and removal clears only its own selection"
 
 : > "$DICTATION_LOG"
+printf '#!/bin/bash\nexit "${PANTHER_LAKE:-1}"\n' > "$test_tmp/bin/omarchy-hw-intel-ptl"
+chmod +x "$test_tmp/bin/omarchy-hw-intel-ptl"
+PANTHER_LAKE=0 omarchy-install-dictation-dictate > "$test_tmp/output" 2>&1
+grep -qxF "omarchy-pkg-add-curated omarchy-dictation omarchy-dictation-npu" "$DICTATION_LOG" || fail "Panther Lake gets the NPU package too"
 omarchy-install-dictation-dictate > "$test_tmp/output" 2>&1
 DICTATION_INSTALLED+=" dictate"
 grep -qxF "omarchy-pkg-add-curated omarchy-dictation" "$DICTATION_LOG" || fail "installer requests Omarchy Dictation"
@@ -575,7 +579,7 @@ if DICTATION_STATUS=recording omarchy-remove-dictation-dictate; then fail "remov
 [[ $(cat "$config") == "dictate" ]] || fail "recording keeps its hotkeys"
 if grep -q '^omarchy-dictation ' "$DICTATION_LOG"; then fail "recording keeps its packages"; fi
 omarchy-remove-dictation-dictate
-grep -qxF "omarchy-dictation omarchy-dictation-models" "$DICTATION_LOG" || fail "removal drops the program and models"
+grep -qxF "omarchy-dictation-npu omarchy-dictation omarchy-dictation-models" "$DICTATION_LOG" || fail "removal drops the program and models"
 [[ ! -e $config ]] || fail "Omarchy Dictation removal clears its selection"
 printf '%s\n' voxtype > "$config"
 omarchy-remove-dictation-dictate
