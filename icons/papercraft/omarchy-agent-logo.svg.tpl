@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 24 24">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-2.17 -2.17 28.34 28.34">
   <title>Agent</title>
   <desc>The agents panel's robot (Material Design Icons' robot-excited) on its own, its eyes cut out to the titlebar, for the titlebar of the terminal it runs in.</desc>
   <defs>
