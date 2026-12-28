@@ -95,7 +95,6 @@ apply_battery() {
   [[ -n $monitors_json ]] || return 0
 
   local prior_blur_modified="false"
-  local prior_blur_prior="false"
 
   # Idempotency: if we already stepped down and the panel is still running at
   # the stepped-down target mode, preserve the saved original mode. If a
@@ -106,11 +105,10 @@ apply_battery() {
     if saved=$(jq -r '[
         .monitor // "",
         .target_mode // "",
-        (.blur_modified // false | tostring),
-        (.blur_prior // false | tostring)
+        (.blur_modified // false | tostring)
       ] | @tsv' "$STATE_FILE" 2>/dev/null); then
       local saved_monitor saved_target_mode
-      IFS=$'\t' read -r saved_monitor saved_target_mode prior_blur_modified prior_blur_prior <<<"$saved"
+      IFS=$'\t' read -r saved_monitor saved_target_mode prior_blur_modified <<<"$saved"
       if [[ $saved_monitor =~ ^[A-Za-z0-9._-]+$ && $saved_target_mode =~ ^[0-9]+x[0-9]+@[0-9]+([.][0-9]+)?$ ]] &&
         monitor_matches_mode "$monitors_json" "$saved_monitor" "$saved_target_mode"; then
         if (( use_blur )) || [[ $prior_blur_modified == "true" ]]; then
@@ -185,8 +183,8 @@ apply_battery() {
 
   hyprctl eval "hl.monitor({ output = \"$monitor\", mode = \"$target_mode\", position = \"$position\", scale = $scale, transform = $transform })" >/dev/null
 
-  local blur_modified="$prior_blur_modified"
-  local blur_prior="$prior_blur_prior"
+  local blur_modified="false"
+  local blur_prior="false"
   if (( use_blur )) || [[ $prior_blur_modified == "true" ]]; then
     local blur_now=""
     blur_now=$(read_blur_enabled || true)

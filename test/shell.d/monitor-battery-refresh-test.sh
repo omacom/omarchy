@@ -221,3 +221,23 @@ OMARCHY_TEST_MONITORS_JSON="$EDP_120_SAME_RES" run_cmd ac
 [[ ! -e $eval_out ]] || fail "manual refresh-rate choice at same resolution is not clobbered on ac"
 [[ ! -e $state_file ]] || fail "state file is cleaned up after manual refresh-rate change"
 pass "manual refresh-rate change at same resolution on battery is respected on AC"
+
+# 13. Hyprland reload on battery with blur disabled in user config does not re-enable blur on AC.
+fresh
+OMARCHY_TEST_BLUR_ENABLED=true OMARCHY_TEST_MONITORS_JSON="$EDP_120" run_cmd battery --blur
+eval_text=$(<"$eval_out")
+[[ $eval_text == *'blur = { enabled = false }'* ]] || fail "initial --blur disables blur" "actual: $eval_text"
+rm -f "$eval_out"
+# Simulate Hyprland reload on battery after user disabled blur in config (panel returns to 120Hz, blur is false).
+OMARCHY_TEST_BLUR_ENABLED=false OMARCHY_TEST_MONITORS_JSON="$EDP_120" run_cmd battery --blur
+eval_text=$(<"$eval_out")
+[[ $eval_text == *'mode = "2880x1800@60"'* ]] || fail "reload re-applies 60Hz" "actual: $eval_text"
+[[ $eval_text != *'blur = { enabled = false }'* ]] || fail "reload skips disabling blur when config already has blur disabled" "actual: $eval_text"
+blur_mod=$(jq -r '.blur_modified' "$state_file")
+[[ $blur_mod == "false" ]] || fail "reload clears blur_modified when blur is already disabled" "actual: $blur_mod"
+rm -f "$eval_out"
+OMARCHY_TEST_MONITORS_JSON="$EDP_60" run_cmd ac
+eval_text=$(<"$eval_out")
+[[ $eval_text == *'mode = "2880x1800@120"'* ]] || fail "ac still restores 120Hz after reload" "actual: $eval_text"
+[[ $eval_text != *'blur = { enabled = true }'* ]] || fail "ac does not re-enable blur when user disabled it before reload" "actual: $eval_text"
+pass "Hyprland reload on battery with blur disabled in config does not re-enable blur on AC"
