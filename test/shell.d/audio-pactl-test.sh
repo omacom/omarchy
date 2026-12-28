@@ -90,6 +90,7 @@ OUT
   "get-sink-volume "*)
     echo "${SINK_VOLUME:-Volume: front-left: 32768 /  50% / -18.06 dB}"
     ;;
+  "set-sink-mute "*" toggle") exit "${MUTE_STATUS:-0}" ;;
   "get-sink-mute "*)
     echo "Mute: no"
     ;;
@@ -147,6 +148,14 @@ XDG_RUNTIME_DIR="$work" LC_ALL=en_US.UTF-8 omarchy-audio-output-volume mute-togg
 grep -qx 'C pactl get-sink-mute alsa_output.speakers' "$CALLS" ||
   fail 'audio-output-volume reads sink mute in the C locale' "$(calls)"
 pass 'audio-output-volume reads pactl outputs in the C locale'
+
+: >"$CALLS"
+mkdir "$work/rejected"
+if XDG_RUNTIME_DIR="$work/rejected" MUTE_STATUS=1 omarchy-audio-output-volume mute-toggle; then
+  fail 'audio-output-volume reports a rejected mute toggle' "$(calls)"
+fi
+! grep -q '^omarchy-osd ' "$CALLS" || fail 'a rejected mute toggle shows no OSD' "$(calls)"
+pass 'audio-output-volume fails without showing the OSD when mute is rejected'
 
 : >"$CALLS"
 SINK_VOLUME='Volume: front-left: 32768 /  50% / -18.06 dB,   front-right: 52428 /  80% / -5.81 dB' \
