@@ -282,19 +282,22 @@ def picture(directory):
         path = f"{directory}/{file}"
         check(os.path.isfile(path), "names a file the theme doesn't have")
         check(os.path.getsize(path) <= 1 << 20, "names a picture over 1 MB")
+        # Hyprland draws these itself, so the decoder that checks them first
+        # runs in the sandbox, where the theme's picture cannot reach the host.
         if file.endswith(".png"):
             with open(path, "rb") as image:
                 head = image.read(24)
             check(head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR"
                   and all(0 < int.from_bytes(head[at:at + 4]) <= 1024 for at in (16, 20)),
                   "names a PNG that is broken, or over 1024 pixels a side")
-            draw = ["magick", "-regard-warnings", f"png:{path}", "null:"]
+            draw = ["magick", "-regard-warnings", "png:{in}", "null:"]
         else:
             with open(path, "rb") as image:
                 check(b"<svg" in image.read(), "names an SVG that doesn't start with a plain <svg> tag")
-            draw = ["rsvg-convert", "--width", "1024", "--height", "1024", path]
+            draw = ["rsvg-convert", "--width", "1024", "--height", "1024", "{in}"]
         try:
-            subprocess.run(draw, check=True, timeout=1, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["omarchy-decode-sandbox", "--in", path, "--timeout", "1", "--", *draw],
+                           check=True, timeout=2, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except (OSError, subprocess.SubprocessError):
             raise Invalid("names a picture that can't be drawn, or takes too long to")
         shown = os.path.expanduser(f"~/.local/state/omarchy/current/theme/{file}")

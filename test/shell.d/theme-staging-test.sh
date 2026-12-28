@@ -686,6 +686,31 @@ grep -q "shell.lock.frame_size must be" "$test_tmp/stderr" || fail "a frame that
 rm "$whole/theme.toml"
 pass "pictures for the shell are checked and drawn first"
 
+# A picture decoder that only works where it can read the user's home: run in
+# the sandbox, a theme's picture cannot reach it.
+mkdir "$test_tmp/hostile-bin"
+printf 'secret' >"$test_tmp/canary"
+for decoder in magick rsvg-convert; do
+  printf '#!/bin/bash\n[[ -r %q ]]\n' "$test_tmp/canary" >"$test_tmp/hostile-bin/$decoder"
+done
+chmod +x "$test_tmp/hostile-bin/"*
+PATH="$test_tmp/hostile-bin:$PATH" magick && PATH="$test_tmp/hostile-bin:$PATH" rsvg-convert ||
+  fail "control: a picture decoder that reads the home works without the sandbox"
+magick -size 8x8 xc:red "$whole/small.png"
+(
+  export PATH="$test_tmp/hostile-bin:$PATH"
+  decorations <<'TOML'
+[windows.titlebar]
+image = "small.png"
+image_inactive = "good.svg"
+TOML
+)
+grep -q "windows.titlebar.image names a picture that can't be drawn" "$test_tmp/stderr" &&
+  grep -q "windows.titlebar.image_inactive names a picture that can't be drawn" "$test_tmp/stderr" &&
+  ! grep -q 'o\.titlebar' "$(staged hyprland.lua)" ||
+  fail "a theme's picture is decoded in the sandbox, without the home" "$(cat "$test_tmp/stderr")"
+pass "a theme's picture is decoded in the sandbox, without the home"
+
 before=$(cat "$state/theme.name")
 for broken in '[colors' '[hyprland]\ngaps_in = 3' 'x = "\xff"'; do
   mkdir -p "$themes/broken"
