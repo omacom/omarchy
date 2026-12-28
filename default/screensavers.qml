@@ -24,7 +24,7 @@ ShellRoot {
 
     property bool shown: false
     // The rate its time is set at, or 0 for a screensaver with neither a time nor a rate.
-    readonly property int fps: Math.min(60, Math.max(0, loader.item?.fps ?? (clock.running ? 30 : 0)))
+    readonly property int fps: Math.min(60, Math.max(clock.running ? 1 : 0, loader.item?.fps ?? (clock.running ? 30 : 0)))
 
     anchors.fill: parent
     onWidthChanged: settle.restart()
