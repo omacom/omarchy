@@ -13,20 +13,29 @@ omarchy-mise-install npm:@moonshot-ai/kimi-code kimi
 omarchy-mise-install cursor-agent
 omarchy-mise-install "http:muse[url=https://api.meta.ai/muse-launcher.sh,bin=muse,version_list_url=https://api.meta.ai/muse-code/channels/muse-stable,version_json_path=.version]" muse
 
+mise_path=$(command -v mise || true)
+
 # A copy mise installed for Omarchy's declaration goes. One a mise config of
-# the user's own asks for is theirs and stays.
+# the user's own asks for is theirs and stays. Without mise there is nothing
+# to retire, so nothing is from Omarchy.
 from_omarchy() {
+  [[ -n $mise_path ]] || return 1
   mise ls "$1" --json 2>/dev/null | jq -e 'length > 0 and all(.[]; .source == null)' >/dev/null
 }
 installed_version() {
   mise ls "$1" --json | jq -r 'map(.version) | last'
 }
 
-# Everyone gets these. gh comes with Setup > Git, ghui, Hunk, Basecamp, HEY and
+# Everyone gets these. gh comes with Setup > Git, Hunk, Basecamp, HEY and
 # Cloudflare from Install > CLI, and each coding agent from Install > AI > CLI,
 # so one of them becomes its package only if it was in use. The lists are read
 # first and installed in one go, with the terminal still on stdin for sudo.
-packages=(nodejs playwright-cli uv)
+packages=(playwright-cli uv)
+# A Node already there, like the nodejs-lts-jod bitwarden-cli needs, serves as
+# well, and the nodejs package would conflict with it.
+if omarchy-pkg-missing nodejs; then
+  packages+=(nodejs)
+fi
 retired=(playwright uv)
 while read -r tool package; do
   if from_omarchy "$tool"; then
@@ -35,7 +44,6 @@ while read -r tool package; do
   fi
 done <<'EOF'
 gh github-cli
-ghui ghui
 hunk hunk
 basecamp basecamp-cli
 hey-cli hey-cli
@@ -43,8 +51,18 @@ npm:cf cloudflare-cli
 EOF
 while read -r tool agent; do
   if from_omarchy "$tool"; then
-    packages+=("$(omarchy-install-ai-cli --package "$agent")")
     retired+=("$tool")
+    # The AUR Grok Build packages already supply grok and conflict with
+    # grok-cli. Keep the user's package and retire only Omarchy's mise copy.
+    if [[ $agent == "grok" ]]; then
+      for aur_package in grok-build grok-build-bin grok-build-git; do
+        if omarchy-pkg-present "$aur_package"; then
+          echo "Keeping $aur_package instead of installing grok-cli"
+          continue 2
+        fi
+      done
+    fi
+    packages+=("$(omarchy-install-ai-cli --package "$agent")")
   fi
 done <<'EOF'
 amp amp
@@ -77,9 +95,18 @@ done
 
 # Node is a runtime projects build on, so one in use stays, at the version it
 # was, in the user's own config, as Install > Development > Node.js sets it up.
-if from_omarchy node; then
-  MISE_OFFLINE=1 mise use -g --quiet "node@$(installed_version node)"
-fi
+# ghui is no longer shipped by Omarchy, so a copy in use stays the same way.
+for tool in node ghui; do
+  if from_omarchy "$tool"; then
+    version=$(installed_version "$tool")
+    spec=$tool
+    # Older ghui installs use the full npm identifier as the install key.
+    if [[ $tool == "ghui" ]] && ! MISE_OFFLINE=1 mise where "$tool@$version" >/dev/null 2>&1; then
+      spec="npm:@kitlangton/ghui"
+    fi
+    MISE_OFFLINE=1 mise use -g --quiet "$spec@$version"
+  fi
+done
 
 # Command Code's and Kiro CLI's terms don't allow Omarchy to ship them, so they
 # are no longer Omarchy's agents. A copy in use moves to the user's own mise
@@ -101,11 +128,13 @@ EOF
 # Account switching for claude, codex and grok is Omarchy's own dispatchers
 # now, not mise's command wrappers, so the wrappers mise built for it go.
 wrappers="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/command-wrappers/bin"
-for command in claude codex grok; do
-  if [[ -L $wrappers/$command && $(readlink -f "$wrappers/$command") == "$(readlink -f "$(command -v mise)")" ]]; then
-    rm -f "$wrappers/$command"
-  fi
-done
+if [[ -n $mise_path ]]; then
+  for command in claude codex grok; do
+    if [[ -L $wrappers/$command && $(readlink -f "$wrappers/$command") == "$(readlink -f "$mise_path")" ]]; then
+      rm -f "$wrappers/$command"
+    fi
+  done
+fi
 rmdir "$wrappers" "${wrappers%/bin}" 2>/dev/null || true
 
 # SSH commands that run no shell take PATH from PAM, so the dispatchers lead
@@ -118,6 +147,8 @@ if grep -qxF "$old_path" "$pam_env"; then
 fi
 
 # The shims of what mise no longer has go first, so only a CLI really there
-# gets an account dispatcher.
-mise reshim
+# gets an account dispatcher. Without mise there is nothing to reshim.
+if [[ -n $mise_path ]]; then
+  mise reshim
+fi
 omarchy-agent-account-dispatch

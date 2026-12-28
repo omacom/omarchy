@@ -72,14 +72,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
-cat >"$fake_dir/ssh" <<EOF
+cat >"$fake_dir/ssh" <<'EOF'
 #!/bin/bash
-[[ \$1 == "-G" ]] && { echo "remotecommand none"; exit 0; }
-n=\$(( \$(cat "$fake_dir/count" 2>/dev/null || echo 0) + 1 ))
-echo "\$n" >"$fake_dir/count"
-read -r duration code <<<"\$(sed -n "\${n}p" "$fake_dir/plan")"
-sleep "\$duration"
-exit "\$code"
+[[ $1 == "-G" ]] && { echo "remotecommand none"; exit 0; }
+dir=${0%/*}
+n=$(( $(cat "$dir/count" 2>/dev/null || echo 0) + 1 ))
+read -r duration code <<<"$(sed -n "${n}p" "$dir/plan")"
+[[ -n $duration && -n $code ]] || exit 99
+printf '%s\n' "$n" >"$dir/count.tmp"
+mv -f "$dir/count.tmp" "$dir/count"
+sleep "$duration"
+exit "$code"
 EOF
 chmod +x "$fake_dir/ssh"
 
@@ -97,16 +100,7 @@ run_case_dir() {
   local dir="$1" plan="$2"
   shift 2
   mkdir -p "$dir"
-  cat >"$dir/ssh" <<EOF
-#!/bin/bash
-[[ \$1 == "-G" ]] && { echo "remotecommand none"; exit 0; }
-n=\$(( \$(cat "$dir/count" 2>/dev/null || echo 0) + 1 ))
-echo "\$n" >"$dir/count"
-read -r duration code <<<"\$(sed -n "\${n}p" "$dir/plan")"
-sleep "\$duration"
-exit "\$code"
-EOF
-  chmod +x "$dir/ssh"
+  cp "$fake_dir/ssh" "$dir/ssh"
   cat >"$dir/driver" <<EOF
 PATH="$dir:\$PATH"
 source <(sed 's/< 30/< 2/' "$fns")
@@ -127,8 +121,7 @@ run_case_dir "$fake_dir/c3" $'2 255\n0 255\n0 0' host & worker_pids+=("$!")
 run_case_dir "$fake_dir/c4" $'2 255\n0 0' host uptime & worker_pids+=("$!")
 (
   mkdir -p "$fake_dir/c5"
-  sed "s|$fake_dir|$fake_dir/c5|g" "$fake_dir/ssh" >"$fake_dir/c5/ssh"
-  chmod +x "$fake_dir/c5/ssh"
+  cp "$fake_dir/ssh" "$fake_dir/c5/ssh"
   cat >"$fake_dir/c5/driver" <<EOF
 PATH="$fake_dir/c5:\$PATH"
 source <(sed 's/< 30/< 2/' "$fns")
@@ -140,34 +133,46 @@ EOF
   script -qec "bash '$fake_dir/c5/driver' host </dev/null" /dev/null | tr -d '\r' >"$fake_dir/c5/out"
 ) & worker_pids+=("$!")
 
-# Ctrl-C must stop the loop, not just the in-flight attempt. Only a real
-# interactive shell reproduces the job-control process groups this depends on,
-# so type the command, wait until the first retry attempt starts, then send ^C
-# and read the exit status. With the loop killed, attempts stay low; a surviving
-# loop would drain the whole plan before reporting a different status.
+# Ctrl-C must stop the loop, not just the in-flight attempt, and still disarm
+# terminal modes. Only a real interactive shell reproduces the job-control
+# process groups this depends on, so type the command, wait until the first
+# retry attempt starts, then send ^C and wait for the prompt to return before
+# reading the exit status. The retry would exit successfully on its own,
+# so merely waiting for it cannot pass the interrupt check.
 cat >"$fake_dir/rcfile" <<EOF
 PATH="$fake_dir:\$PATH"
 source <(sed 's/< 30/< 2/' "$fns")
 sleep() { :; }
+_test_prompt() {
+  local rc=\$?
+  [[ -e "$fake_dir/count" ]] && : >"$fake_dir/prompt-ready"
+  return "\$rc"
+}
+PROMPT_COMMAND=_test_prompt
 PS1='$ '
 EOF
 
-plan="2 255"
-for _ in {1..12}; do plan+=$'\n1 255'; done
-printf '%s\n' "$plan" >"$fake_dir/plan"
-rm -f "$fake_dir/count"
+printf '%s\n' $'2 255\n10 0' >"$fake_dir/plan"
+rm -f "$fake_dir/count" "$fake_dir/prompt-ready" "$fake_dir/done"
 out_ctrlc=$({
   printf 'ssh host\n'
-  for _ in {1..100}; do
-    (( $(cat "$fake_dir/count" 2>/dev/null || echo 0) >= 2 )) && break
+  for _ in {1..200}; do
+    count=$(cat "$fake_dir/count" 2>/dev/null || true)
+    (( ${count:-0} >= 2 )) && break
     command sleep 0.05
   done
   printf '\003'
-  command sleep 0.3
-  printf 'echo DONE rc=$?\n'
-  command sleep 0.3
+  for _ in {1..200}; do
+    [[ -e "$fake_dir/prompt-ready" ]] && break
+    command sleep 0.05
+  done
+  printf 'echo DONE rc=$?; : >"%s"\n' "$fake_dir/done"
+  for _ in {1..200}; do
+    [[ -e "$fake_dir/done" ]] && break
+    command sleep 0.05
+  done
   printf 'exit\n'
-} | script -qec "bash --rcfile '$fake_dir/rcfile' -i" /dev/null | tr -d '\r')
+} | env --default-signal=INT script -qec "bash --rcfile '$fake_dir/rcfile' -i" /dev/null | tr -d '\r')
 
 for pid in "${worker_pids[@]}"; do
   wait "$pid" || fail "parallel ssh-reconnect worker exited cleanly"
@@ -202,6 +207,7 @@ out=$(cat "$fake_dir/c5/out")
   fail "redirected stdin does not reconnect" "$out"
 pass "redirected stdin does not reconnect"
 
-[[ $out_ctrlc == *"Connection lost"* ]] && [[ $out_ctrlc == *"DONE rc=130"* ]] && (( $(cat "$fake_dir/count") < 10 )) ||
-  fail "Ctrl-C during a retry attempt stops the reconnect loop" "$out_ctrlc"
-pass "Ctrl-C during a retry attempt stops the reconnect loop"
+after_lost=${out_ctrlc##*"Connection lost"}
+[[ $out_ctrlc == *"Connection lost"* ]] && [[ $out_ctrlc == *"DONE rc=130"* ]] && [[ $after_lost == *"$disarm"* ]] && (( $(cat "$fake_dir/count") == 2 )) ||
+  fail "Ctrl-C during a retry attempt stops the reconnect loop and disarms terminal modes" "$out_ctrlc"
+pass "Ctrl-C during a retry attempt stops the reconnect loop and disarms terminal modes"

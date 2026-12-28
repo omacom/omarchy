@@ -24,6 +24,9 @@ parse('{"models":{}}')
 assertDeepEqual(state.localModel.models, {}, 'an empty models map clears the local lines')
 parse('{"models":{"model-a":{"recipe":"model-a","unit":"installing","install":{"phase":"downloading","done_bytes":5,"total_bytes":10}}}}')
 assertEqual(state.localModel.models['model-a'].unit, 'installing', 'a setup in progress loads, so its download shows')
+state.handingOff = ['model-a', 'model-b']
+parse('{"models":{"model-a":{"recipe":"model-a","unit":"installing","install":{"phase":"downloading","done_bytes":5,"total_bytes":10}}}}')
+assertDeepEqual(state.handingOff, ['model-b'], 'handing off clears once status.json lists the model')
 JS
 
 # The tailnet survey can be rewritten under the agents panel; models whose host is
@@ -101,6 +104,15 @@ pass "a detached setup with its packages starts without a terminal"
 calls=$(run_wrapper 1 use nemotron-3.5-bolt-tensorfold)
 [[ $calls == $'omarchy-pkg-add podman crun\nomarchy-local-ai use nemotron-3.5-bolt-tensorfold\nomarchy-models-launchers ' ]] || fail "a setup in a terminal installs its packages there" "$calls"
 pass "a setup in a terminal installs its packages there"
+calls=$(run_wrapper 0 use --help)
+[[ $calls == "omarchy-local-ai use --help" ]] || fail "asking for use --help skips package installation and launcher sync" "$calls"
+pass "asking for use --help skips package installation and launcher sync"
+calls=$(run_wrapper 0 use -h)
+[[ $calls == "omarchy-local-ai use -h" ]] || fail "asking for use -h skips package installation and launcher sync" "$calls"
+pass "asking for use -h skips package installation and launcher sync"
+calls=$(run_wrapper 0 use --detach --help)
+[[ $calls == "omarchy-local-ai use --detach --help" ]] || fail "asking for use --detach --help skips package installation and launcher sync" "$calls"
+pass "asking for use --detach --help skips package installation and launcher sync"
 
 # A model set up gets a launcher of its own and one removed loses it, so the
 # launchers are brought up to date after either; the other commands leave them.
@@ -118,9 +130,26 @@ pass "setting up or removing a model brings its launcher up to date"
 # sets it up in a terminal first, until it runs.
 printf '#!/bin/bash\nexit %s\n' 3 >"$wrapper_dir/systemctl"
 chmod +x "$wrapper_dir/systemctl"
+printf '#!/bin/bash\nif [[ "$*" == "status --json" ]]; then printf "%%s\\n" '\''{"models":{"nemotron-3.5-bolt-tensorfold":{"unit":"inactive"},"downloading-model":{"unit":"installing"},"removing-model":{"unit":"removing"}}}'\''; exit 0; fi\nprintf "%%s\\n" "omarchy-local-ai $*" >>"%s/calls"\n' "$wrapper_dir" >"$wrapper_dir/omarchy-local-ai"
+chmod +x "$wrapper_dir/omarchy-local-ai"
 calls=$(run_wrapper 1 share nemotron-3.5-bolt-tensorfold </dev/null)
-[[ $calls == "omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sshd && omarchy-local-ai 'share' 'nemotron-3.5-bolt-tensorfold'" ]] || fail "sharing without an SSH server sets one up in a terminal first" "$calls"
+[[ $calls == "omarchy-launch-floating-terminal-with-presentation omarchy-security-sshd && omarchy-local-ai 'share' 'nemotron-3.5-bolt-tensorfold'" ]] || fail "sharing without an SSH server sets one up in a terminal first" "$calls"
 pass "sharing without an SSH server sets one up in a terminal first"
+calls=$(run_wrapper 1 share nemotron-3.5-bolt-tensorfold -- </dev/null)
+[[ $calls == "omarchy-launch-floating-terminal-with-presentation omarchy-security-sshd && omarchy-local-ai 'share' 'nemotron-3.5-bolt-tensorfold' '--'" ]] || fail "sharing with a trailing -- still sets up SSH" "$calls"
+pass "sharing with a trailing -- still sets up SSH"
+calls=$(run_wrapper 1 share nosuchrecipe </dev/null)
+[[ $calls == "omarchy-local-ai share nosuchrecipe" ]] || fail "sharing a recipe that isn't set up never asks for an SSH server" "$calls"
+pass "sharing a recipe that isn't set up never asks for an SSH server"
+calls=$(run_wrapper 1 share downloading-model </dev/null)
+[[ $calls == "omarchy-local-ai share downloading-model" ]] || fail "sharing a model still installing never asks for an SSH server" "$calls"
+pass "sharing a model still installing never asks for an SSH server"
+calls=$(run_wrapper 1 share removing-model </dev/null)
+[[ $calls == "omarchy-local-ai share removing-model" ]] || fail "sharing a model being removed never asks for an SSH server" "$calls"
+pass "sharing a model being removed never asks for an SSH server"
+calls=$(run_wrapper 1 share nemotron-3.5-bolt-tensorfold --help </dev/null)
+[[ $calls == "omarchy-local-ai share nemotron-3.5-bolt-tensorfold --help" ]] || fail "sharing with extra flags never asks for an SSH server" "$calls"
+pass "sharing with extra flags never asks for an SSH server"
 calls=$(run_wrapper 1 share nemotron-3.5-bolt-tensorfold --off </dev/null)
 [[ $calls == "omarchy-local-ai share nemotron-3.5-bolt-tensorfold --off" ]] || fail "stopping a share never asks for an SSH server" "$calls"
 pass "stopping a share never asks for an SSH server"
@@ -141,7 +170,7 @@ const scope = { I18n: { t: key => key }, setupProcess: {} }
 for (const name of names)
   scope[name] = new Function('scope', 'with (scope) { return ' + source.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0] + ' }')(scope)
 const start = id => {
-  Object.assign(scope, { settingUp: null, setupFailure: null, setupQueue: [], setupOutput: '' })
+  Object.assign(scope, { settingUp: null, setupFailure: null, setupQueue: [], handingOff: [], setupOutput: '' })
   scope.setUp({ id, name: id.toUpperCase(), vendor: 'v' })
 }
 const phases = () => scope.setupRows().map(row => row.recipe + ':' + row.install.phase)
@@ -164,6 +193,11 @@ assertEqual(failed.error, "Couldn't install podman crun", 'with the reason the c
 start('m')
 assertEqual(scope.finishSetup(0), null, 'a setup handed to the background starts nothing more')
 assertDeepEqual(phases(), [], 'and leaves its line to status.json')
+assertDeepEqual(scope.handingOff, ['m'], 'and stays marked as handing off until status.json reloads with it')
+
+start('m')
+scope.finishSetup(126)
+assertDeepEqual(scope.handingOff, [], 'a dismissed password dialog is not marked as handing off')
 
 start('m')
 scope.setUp({ id: 'n' })

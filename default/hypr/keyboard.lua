@@ -65,7 +65,7 @@ end
 -- They put punctuation on the key US types / on, so bind that key instead.
 -- Period has the same problem on the French-derived layouts.
 local needs_shift = {
-  SLASH = { code = 61, layouts = " at az ba be cd ch cz de dk dz ee es fi fo fr hr hu it latam me ml no pt se si sk sn tg tr " },
+  SLASH = { code = 61, layouts = " at az ba be cd ch cz de dk dz ee es fi fo fr hr hu it latam me ml no pt rs se si sk sn tg tr " },
   PERIOD = { code = 60, layouts = " be cd dz fr ml sn tg " },
 }
 
@@ -80,7 +80,8 @@ function keyboard.key(keysym)
   local variant = (selected.XKBVARIANT or ""):match("^[^,]*")
   local symbol = needs_shift[keysym]
 
-  if symbol and symbol.layouts:find(" " .. layout .. " ", 1, true) and not moves_letters(variant) then
+  if symbol and symbol.layouts:find(" " .. layout .. " ", 1, true) and not moves_letters(variant)
+    and (layout ~= "rs" or (variant:match("^latin") and not variant:match("^latinunicode"))) then
     return "code:" .. symbol.code
   end
 

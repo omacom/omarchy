@@ -27,6 +27,7 @@ exit "${TEST_REMOVE_STATUS:-0}"
 EOF
 
 chmod +x "$mock_path/pacman" "$mock_path/sudo"
+mock_path="$mock_path:$ROOT/bin"
 
 PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" \
   "$ROOT/bin/omarchy-pkg-drop" exact-package virtual-package provider-package exact-package
@@ -53,6 +54,95 @@ if PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" TEST_REMOVE_STATUS=1 \
   fail "failed package transaction must fail removal"
 fi
 pass "package removal propagates transaction failures"
+
+# A removal from the menu asks in one dialog, which covers its cleanup. The
+# stand-in runs a script as the test's own user, so the omarchy-pkg-drop inside
+# it asks again where root wouldn't, and pacman itself is never run.
+mkdir "$test_tmp/dialog-bin"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$TEST_TMP/asked"\n[[ -z ${DISMISS:-} ]] || exit 126\n[[ $1 != */bash ]] || exec "$@"\nexit ${PACMAN_EXIT:-0}\n' >"$test_tmp/dialog-bin/pkexec"
+printf '#!/bin/bash\necho "sudo $*" >>"$TEST_TMP/asked"\n' >"$test_tmp/dialog-bin/sudo"
+printf '#!/bin/bash\n[[ $1 == -Qq ]] && printf "app\\n1password\\n" \n' >"$test_tmp/dialog-bin/pacman"
+printf '#!/bin/bash\nprintf "%%s\\n" "${@: -2}" >"$TEST_TMP/expected"\n' >"$test_tmp/dialog-bin/omarchy-shell"
+printf '#!/bin/bash\necho "$*" >>"$TEST_TMP/cards"\n' >"$test_tmp/dialog-bin/omarchy-notification-send"
+printf '#!/bin/bash\necho "$*"\n' >"$test_tmp/dialog-bin/omarchy-i18n"
+# The browser extension's files are the system's own, so only the test's go.
+printf '#!/bin/bash\necho "ran rm $*" >>"$TEST_TMP/asked"\n[[ $* != *"$TEST_TMP"* ]] || exec /usr/bin/rm "$@"\n' >"$test_tmp/dialog-bin/rm"
+chmod +x "$test_tmp/dialog-bin"/*
+export TEST_TMP="$test_tmp"
+remove_app() {
+  rm -f "$test_tmp/asked"
+  HOME="$test_tmp/home" WAYLAND_DISPLAY=test XDG_RUNTIME_DIR="$test_tmp" PATH="$test_tmp/dialog-bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-remove-app" "$@"
+}
+if (( EUID == 0 )); then
+  skip "running as root, where a removal asks for no password"
+else
+  remove_app App omarchy-pkg-drop app gone
+  [[ $(<"$test_tmp/asked") == "/usr/bin/pacman -Rns --noconfirm app" && $(<"$test_tmp/expected") == "/usr/bin/pacman -Rns --noconfirm app"$'\nremove.reason App' ]] ||
+    fail "a removal says in the password dialog what it's for" "$(cat "$test_tmp"/{asked,expected})"
+  pass "a removal says in the password dialog what it's for"
+  pass "a program ahead of the system's in PATH never runs as root"
+
+  rc=0
+  printf '#!/bin/bash\n' >"$test_tmp/dialog-bin/only-in-path"
+  chmod +x "$test_tmp/dialog-bin/only-in-path"
+  rm -f "$test_tmp/asked"
+  PATH="$test_tmp/dialog-bin:$PATH" WAYLAND_DISPLAY=test XDG_RUNTIME_DIR="$test_tmp" "$ROOT/bin/omarchy-sudo-prompt" only-in-path 2>/dev/null || rc=$?
+  [[ $rc == 127 && ! -e $test_tmp/asked ]] || fail "only a system command is run as root by name" "exit $rc"
+  pass "only a system command is run as root by name"
+
+  mkdir -p "$test_tmp/home/.config/1Password"
+  rc=0
+  DISMISS=1 remove_app 1Password omarchy-remove-service-1password || rc=$?
+  [[ $rc == 126 && -d $test_tmp/home/.config/1Password ]] || fail "a dismissed removal keeps the app's files" "exit $rc"
+  pass "a dismissed removal keeps the app's files"
+
+  rc=0
+  PACMAN_EXIT=1 remove_app 1Password omarchy-remove-service-1password || rc=$?
+  [[ $rc != 0 && $(<"$test_tmp/asked") != *"ran rm"* && -d $test_tmp/home/.config/1Password ]] ||
+    fail "a removal that fails cleans nothing up" "exit $rc: $(<"$test_tmp/asked")"
+  pass "a removal that fails cleans nothing up"
+
+  remove_app 1Password omarchy-remove-service-1password
+  [[ $(grep -c '^/usr/bin/bash -ec ' "$test_tmp/asked") == 1 && ! -d $test_tmp/home/.config/1Password ]] &&
+    grep -A1 '^/usr/bin/pacman -Rns --noconfirm 1password$' "$test_tmp/asked" | grep -q '^ran rm -f /usr/share/google-chrome/extensions/' ||
+    fail "one password covers a removal and its cleanup" "$(<"$test_tmp/asked")"
+  pass "one password covers a removal and its cleanup"
+
+  rm -f "$test_tmp/asked"
+  PATH="$test_tmp/dialog-bin:$PATH" "$ROOT/bin/omarchy-pkg-drop" app </dev/null
+  [[ $(<"$test_tmp/asked") == "sudo pacman -Rns --noconfirm app" ]] || fail "other removals keep sudo" "$(<"$test_tmp/asked")"
+  pass "other removals keep sudo"
+fi
+rm -f "$test_tmp/cards"
+
+# The menu's removals say how they went once, and nothing when dismissed.
+export OMARCHY_PACMAN_ROOT="$test_tmp/pacman-root"
+db="$OMARCHY_PACMAN_ROOT/var/lib/pacman/local"
+mkdir -p "$db"/{app,dep,kept}-1.0-1
+printf '%%SIZE%%\n440000000\n\n' >"$db/app-1.0-1/desc"
+printf '%%SIZE%%\n10000000\n\n' >"$db/dep-1.0-1/desc"
+printf '%%SIZE%%\n2000000000\n\n' >"$db/kept-1.0-1/desc"
+remove_app "My App" rm -r "$db/app-1.0-1" "$db/dep-1.0-1"
+[[ $(<"$test_tmp/cards") == *"remove.done My App --body-text remove.returned 450 MB" ]] || fail "a removal says how much space it returned" "$(<"$test_tmp/cards")"
+pass "a removal says how much space it returned"
+rm "$test_tmp/cards"
+rm -r "$db/kept-1.0-1"
+remove_app "My App" true
+rc=0
+remove_app "My App" bash -c 'exit 126' || rc=$?
+[[ $rc == 126 ]] || fail "a dismissed removal keeps its status" "$rc"
+rc=0
+remove_app "My App" bash -c 'echo no; echo why; exit 7' || rc=$?
+[[ $rc == 7 ]] || fail "a failed removal keeps its status" "$rc"
+! remove_app "My App" bash -c "echo \":: removing app breaks dependency 'app' required by other\"; exit 1" || fail "a blocked removal keeps its status"
+[[ $(tail -n 1 "$test_tmp/cards") == *"--body-text remove.neededBy other" ]] || fail "a blocked removal names what needs the app" "$(<"$test_tmp/cards")"
+sed -i '$d' "$test_tmp/cards"
+[[ $(wc -l <"$test_tmp/cards") == 2 && $(head -n 1 "$test_tmp/cards") == "-u low "*"remove.done My App" && $(tail -n 1 "$test_tmp/cards") == "-u critical "*"remove.failed My App --body-text why" ]] ||
+  fail "a removal sends one notification" "$(<"$test_tmp/cards")"
+pass "a removal sends one notification, and none when dismissed"
+remove_app "My App" bash -c 'echo gone; echo "Note: Restart to finish"'
+[[ $(tail -n 1 "$test_tmp/cards") == *"--body-text Restart to finish" ]] || fail "a removal passes on what is left to do" "$(<"$test_tmp/cards")"
+pass "a removal passes on what is left to do"
 
 # omarchy-pkg-add queues packages when OMARCHY_PKG_DEFER=1 with a queue file,
 # skips already-installed queued packages on flush, and folds queued packages
@@ -91,12 +181,104 @@ PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_PKG_QUEUE_FILE="$qu
   "$ROOT/bin/omarchy-pkg-add" pkg-b pkg-c
 [[ ! -e $test_tmp/pkg-add-calls ]] || fail "deferred pkg-add must not invoke pacman immediately"
 
+# Calling omarchy-pkg-add without OMARCHY_PKG_DEFER=1 for already-installed
+# packages must not flush the deferred queue early.
 PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_PKG_QUEUE_FILE="$queue_file" \
-  "$ROOT/bin/omarchy-pkg-add" pkg-d
+  "$ROOT/bin/omarchy-pkg-add" already-installed
+[[ ! -e $test_tmp/pkg-add-calls ]] || fail "already-installed immediate pkg-add must not flush deferred queue early"
+[[ -s $queue_file ]] || fail "already-installed immediate pkg-add must keep deferred queue intact"
+
+PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_PKG_QUEUE_FILE="$queue_file" \
+  "$ROOT/bin/omarchy-pkg-add" already-installed pkg-d
 [[ $(<"$test_tmp/pkg-add-calls") == "-S --noconfirm --needed -- pkg-a pkg-b pkg-c pkg-d" ]] ||
   fail "immediate pkg-add flushes deduplicated missing queued packages in one transaction" "$(<"$test_tmp/pkg-add-calls")"
 [[ ! -s $queue_file ]] || fail "queue file must be empty after flush"
 pass "pkg-add batches deferred packages into a single pacman transaction"
+
+test_curated_package_routes() (
+  if (( EUID == 0 )); then
+    skip "curated package authorization requires an unprivileged caller"
+    return
+  fi
+
+  test_tmp="$test_tmp/curated"
+  mkdir -p "$test_tmp/bin"
+
+  # Keep the copied helper away from the system policy and package manager.
+  command="$test_tmp/omarchy-pkg-add-curated"
+  sed -e 's|^list=.*|list=$CURATED_LIST|' \
+    -e 's|-x $packaged|-x $CURATED_HELPER|' \
+    -e 's|/usr/bin/pacman|"$TEST_TMP/bin/pacman"|g' \
+    "$ROOT/bin/omarchy-pkg-add-curated" >"$command"
+  printf '#!/bin/bash\nexit 99\n' >"$test_tmp/bin/pacman"
+  chmod +x "$command"
+
+  for tool in sudo pkexec; do
+    printf '#!/bin/bash\necho "%s $*" >>"$TEST_TMP/log"\n[[ ! -e $TEST_TMP/refused ]] || exit 1\ntouch "$TEST_TMP/installed"\n' "$tool" >"$test_tmp/bin/$tool"
+  done
+  printf '#!/bin/bash\n[[ -e $TEST_TMP/installed ]]\n' >"$test_tmp/bin/omarchy-pkg-present"
+  # pkcheck answers 2 when the session would have to authenticate.
+  printf '#!/bin/bash\necho "$2" >"$TEST_TMP/action"\n[[ -e $TEST_TMP/local ]] || exit 2\n' >"$test_tmp/bin/pkcheck"
+  chmod +x "$test_tmp/bin"/*
+
+  export TEST_TMP="$test_tmp" PATH="$test_tmp/bin:$PATH"
+  export CURATED_LIST="$ROOT/default/omarchy/curated.packages" CURATED_HELPER="$command"
+
+  in_terminal() {
+    rm -f "$test_tmp"/{log,installed}
+    script -qec 'exec "$CURATED_HELPER" claude-code' /dev/null </dev/null >/dev/null
+  }
+
+  without_terminal() {
+    rm -f "$test_tmp"/{log,installed}
+    "$command" claude-code </dev/null
+  }
+
+  in_terminal || fail "a curated app installs in a terminal that has to authenticate"
+  [[ $(<"$test_tmp/log") == "sudo /usr/bin/omarchy-pkg-add-curated claude-code" ]] ||
+    fail "a terminal that has to authenticate, as over SSH, gets sudo" "$(<"$test_tmp/log")"
+  grep -Fq "<action id=\"$(<"$test_tmp/action")\">" "$ROOT/default/polkit/org.omarchy.pkg-add-curated.policy" ||
+    fail "polkit is asked about the action the policy defines" "$(<"$test_tmp/action")"
+  pass "a terminal that has to authenticate, as over SSH, gets sudo"
+
+  touch "$test_tmp/refused"
+  if in_terminal; then
+    fail "a refused sudo fails the install"
+  fi
+  rm "$test_tmp/refused"
+  pass "a refused sudo fails the install"
+
+  without_terminal || fail "a curated app installs without a terminal"
+  [[ $(<"$test_tmp/log") == "pkexec /usr/bin/omarchy-pkg-add-curated claude-code" ]] ||
+    fail "without a terminal pkexec asks in its dialog" "$(<"$test_tmp/log")"
+  pass "without a terminal pkexec asks in its dialog"
+
+  touch "$test_tmp/local"
+  in_terminal || fail "a curated app installs in the machine's own terminal"
+  [[ $(<"$test_tmp/log") == "pkexec /usr/bin/omarchy-pkg-add-curated claude-code" ]] ||
+    fail "the machine's own terminal installs through pkexec, without a password" "$(<"$test_tmp/log")"
+  pass "the machine's own terminal installs through pkexec, without a password"
+
+  rm -f "$test_tmp"/{log,installed}
+  "$command" steam nmap </dev/null
+  [[ $(<"$test_tmp/log") == "pkexec "*"/pacman -S --noconfirm --needed -- steam nmap" ]] ||
+    fail "a package off the list takes the password for the lot" "$(<"$test_tmp/log")"
+  pass "a package off the list takes the password for the lot"
+
+  # What the privileged half accepts, with the root check answered for it.
+  sed -e 's/EUID == 0/1/' "$command" >"$command-root"
+  printf '#!/bin/bash\necho "pacman $*"\n' >"$test_tmp/bin/pacman"
+  as_root() { bash "$command-root" "$@" 2>/dev/null; }
+  [[ $(as_root steam steam-devices) == "pacman -S --noconfirm --needed -- steam steam-devices" ]] ||
+    fail "the privileged half installs what the list names"
+  for refused in "steam nmap" "#" "Installed" "" "nmap" "steam --root=/tmp" "steam -y"; do
+    # shellcheck disable=SC2086
+    ! as_root $refused >/dev/null || fail "the privileged half refuses what the list does not name" "$refused"
+  done
+  pass "the privileged half installs only what the list names"
+)
+
+test_curated_package_routes
 
 # Failed pacman transactions must leave the queue intact instead of truncating it.
 cat >"$add_bin/pacman" <<'EOF'
@@ -166,15 +348,19 @@ PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
 [[ ! -s $queue_file && ! -s $service_queue ]] || fail "both queues are cleared when packages were already installed"
 pass "flush-packages.sh enables queued services when packages are already installed"
 
-# run_logged skips strictly ARM-only leaves on x86_64 at execution time while
-# running all leaves on aarch64 and keeping hardware/all.sh pure run_logged lines
-# so image builds enumerate the full ordered list.
-hw_x86_bin="$test_tmp/uname-x86"
-hw_arm_bin="$test_tmp/uname-arm"
-mkdir -p "$hw_x86_bin" "$hw_arm_bin"
+# run_logged skips leaves belonging to other platforms at execution time while
+# keeping hardware/all.sh pure run_logged lines so image builds enumerate the
+# full ordered list.
+hw_x86_bin="$test_tmp/platform-x86"
+hw_n1x_bin="$test_tmp/platform-n1x"
+hw_qcom_bin="$test_tmp/platform-qcom"
+mkdir -p "$hw_x86_bin" "$hw_n1x_bin" "$hw_qcom_bin"
 printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo x86_64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$hw_x86_bin/uname"
-printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo aarch64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$hw_arm_bin/uname"
-chmod +x "$hw_x86_bin/uname" "$hw_arm_bin/uname"
+printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo aarch64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$hw_n1x_bin/uname"
+printf '#!/bin/bash\necho aarch64-n1x\n' >"$hw_n1x_bin/omarchy-hw-platform"
+printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo aarch64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$hw_qcom_bin/uname"
+printf '#!/bin/bash\necho aarch64-qualcomm\n' >"$hw_qcom_bin/omarchy-hw-platform"
+chmod +x "$hw_x86_bin/uname" "$hw_n1x_bin/uname" "$hw_n1x_bin/omarchy-hw-platform" "$hw_qcom_bin/uname" "$hw_qcom_bin/omarchy-hw-platform"
 
 list_hw_executed() {
   local bin_dir=$1
@@ -196,18 +382,79 @@ list_hw_enumerated() {
 }
 
 hw_x86=$(list_hw_executed "$hw_x86_bin")
-hw_arm=$(list_hw_executed "$hw_arm_bin")
+hw_n1x=$(list_hw_executed "$hw_n1x_bin")
+hw_qcom=$(list_hw_executed "$hw_qcom_bin")
 hw_enum=$(list_hw_enumerated "$hw_x86_bin")
 
-[[ $hw_arm == "$hw_enum" ]] || fail "aarch64 execution and image enumeration must match the full ordered hardware leaf list"
 ! grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_x86" || fail "x86 execution must skip Qualcomm leaves"
+! grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_x86" || fail "x86 execution must skip the Surface Pro 12in leaf"
+! grep -qx 'hardware/qualcomm/hibernation.sh' <<<"$hw_x86" || fail "x86 execution must skip Qualcomm hibernation leaf"
 ! grep -qx 'hardware/gb10/sleep.sh' <<<"$hw_x86" || fail "x86 execution must skip GB10 leaves"
 ! grep -qx 'hardware/n1x.sh' <<<"$hw_x86" || fail "x86 execution must skip N1x leaf"
 grep -qx 'hardware/nvidia.sh' <<<"$hw_x86" || fail "x86 execution must keep mixed nvidia.sh leaf"
+grep -qx 'hardware/amd/rocm.sh' <<<"$hw_x86" || fail "x86 execution must keep AMD ROCm leaf"
 grep -qx 'hardware/fix-fkeys.sh' <<<"$hw_x86" || fail "x86 execution must keep fix-fkeys.sh"
-grep -qx 'hardware/apple/fix-brcmfmac-supplicant.sh' <<<"$hw_x86" || fail "x86 execution must keep mixed Apple Broadcom leaf"
+grep -qx 'hardware/apple/fix-brcmfmac-supplicant.sh' <<<"$hw_x86" || fail "x86 execution must keep Intel Apple Broadcom leaf"
 grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_enum" || fail "image enumeration on x86 must include ARM leaves"
-pass "run_logged skips strictly ARM-only leaves on x86 while preserving full image enumeration"
+grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_enum" || fail "image enumeration must include the Surface Pro 12in leaf"
+grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_qcom" || fail "Qualcomm execution must keep the Surface Pro 12in leaf"
+
+grep -qx 'hardware/n1x.sh' <<<"$hw_n1x" || fail "N1x execution must keep N1x leaf"
+grep -qx 'hardware/dell-xps-touchpad-haptics.sh' <<<"$hw_n1x" || fail "N1x execution must keep Dell XPS haptic touchpad leaf"
+! grep -qx 'hardware/amd/rocm.sh' <<<"$hw_n1x" || fail "N1x execution must skip AMD leaves"
+! grep -qx 'hardware/intel/lpmd.sh' <<<"$hw_n1x" || fail "N1x execution must skip Intel leaves"
+! grep -qx 'hardware/apple/fix-t2.sh' <<<"$hw_n1x" || fail "N1x execution must skip Intel Apple leaves"
+! grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_n1x" || fail "N1x execution must skip Qualcomm leaves"
+! grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_n1x" || fail "N1x execution must skip the Surface Pro 12in leaf"
+! grep -qx 'hardware/gb10/sleep.sh' <<<"$hw_n1x" || fail "N1x execution must skip GB10 leaves"
+! grep -qx 'hardware/raspberrypi/raspberry-pi-4.sh' <<<"$hw_n1x" || fail "N1x execution must skip Raspberry Pi leaves"
+
+grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_qcom" || fail "Qualcomm execution must keep Qualcomm leaves"
+grep -qx 'hardware/qualcomm/hibernation.sh' <<<"$hw_qcom" || fail "Qualcomm execution must keep Qualcomm hibernation leaf"
+! grep -qx 'hardware/n1x.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip N1x leaves"
+! grep -qx 'hardware/amd/rocm.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip AMD leaves"
+! grep -qx 'hardware/intel/lpmd.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip Intel leaves"
+pass "run_logged skips non-matching platform leaves while preserving full image enumeration"
+
+# install/hardware/amd/rocm.sh queues ROCm GPU tools only on x86_64 machines with an AMD GPU.
+rocm_pci_amd="$test_tmp/pci-amd"
+rocm_pci_nvidia="$test_tmp/pci-nvidia"
+mkdir -p "$rocm_pci_amd/0000:c4:00.0" "$rocm_pci_nvidia/0000:01:00.0"
+printf '0x1002\n' >"$rocm_pci_amd/0000:c4:00.0/vendor"
+printf '0x1586\n' >"$rocm_pci_amd/0000:c4:00.0/device"
+printf '0x038000\n' >"$rocm_pci_amd/0000:c4:00.0/class"
+printf '0x10de\n' >"$rocm_pci_nvidia/0000:01:00.0/vendor"
+printf '0x2684\n' >"$rocm_pci_nvidia/0000:01:00.0/device"
+printf '0x030000\n' >"$rocm_pci_nvidia/0000:01:00.0/class"
+
+rocm_queue="$test_tmp/rocm.queue"
+: >"$rocm_queue"
+OMARCHY_PCI_DEVICES_PATH="$rocm_pci_amd" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
+  PATH="$hw_x86_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
+[[ $(tr '\n' ' ' <"$rocm_queue") == "rocminfo amdsmi rocm-smi-lib " ]] ||
+  fail "amd/rocm.sh queues ROCm GPU tools on x86_64 AMD GPU" "$(cat "$rocm_queue")"
+
+: >"$rocm_queue"
+OMARCHY_PCI_DEVICES_PATH="$rocm_pci_nvidia" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
+  PATH="$hw_x86_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
+[[ ! -s $rocm_queue ]] || fail "amd/rocm.sh skips non-AMD GPUs" "$(cat "$rocm_queue")"
+
+# The Navi 31 HDMI audio function carries the AMD vendor ID but is not a GPU.
+rocm_pci_amd_audio="$test_tmp/pci-amd-audio"
+mkdir -p "$rocm_pci_amd_audio/0000:03:00.1"
+printf '0x1002\n' >"$rocm_pci_amd_audio/0000:03:00.1/vendor"
+printf '0xab30\n' >"$rocm_pci_amd_audio/0000:03:00.1/device"
+printf '0x040300\n' >"$rocm_pci_amd_audio/0000:03:00.1/class"
+: >"$rocm_queue"
+OMARCHY_PCI_DEVICES_PATH="$rocm_pci_amd_audio" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
+  PATH="$hw_x86_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
+[[ ! -s $rocm_queue ]] || fail "amd/rocm.sh skips an AMD function that is not a GPU" "$(cat "$rocm_queue")"
+
+: >"$rocm_queue"
+OMARCHY_PCI_DEVICES_PATH="$rocm_pci_amd" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
+  PATH="$hw_n1x_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
+[[ ! -s $rocm_queue ]] || fail "amd/rocm.sh skips aarch64 machines" "$(cat "$rocm_queue")"
+pass "install/hardware/amd/rocm.sh queues ROCm GPU tools only on x86_64 AMD GPUs"
 
 # install/hardware/network.sh batches systemctl disable and falls back per-unit on error.
 # Copy the script with /etc/systemd/network pointed at test_tmp so host files are never touched.

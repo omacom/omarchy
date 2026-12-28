@@ -121,7 +121,7 @@ pass "each native messaging host admits exactly the bundled extension that talks
 # omarchy-install-browser and mark every migration as already applied. The user
 # install has to register the hosts itself.
 home="$test_tmp/home"
-HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+HOME="$home" XDG_CONFIG_HOME="$home/.config" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
   bash -euo pipefail -c 'source "$ROOT/install/user/chromium.sh"' ||
   fail "the user install registers the Chromium native messaging hosts"
 
@@ -138,6 +138,12 @@ for template in "$ROOT"/default/chromium/native-messaging-hosts/*.json; do
   done
 done
 pass "a fresh install registers every native messaging host for Chromium and Brave Origin"
+
+# Chrome has no profile on a fresh install, and would make its first on a frame
+# of its own, so the user install gives it one on the system title bar.
+jq -e '.browser.custom_chrome_frame == false' "$home/.config/google-chrome/Default/Preferences" >/dev/null ||
+  fail "a fresh install starts Chrome on the system title bar"
+pass "a fresh install starts a browser that has no profile yet on the system title bar"
 
 # Switching to a browser repairs its copies of the bundled extensions: the
 # flags file gains the extensions it lacks without losing the user's own flags
@@ -204,3 +210,47 @@ JS
 else
   skip "node is not installed; skipping the WhatsApp Slim content script check"
 fi
+
+# --- System title bar for profiles that already exist ---
+
+# A profile that never chose a frame is switched; one that chose, either way,
+# is left alone, and so is a browser that is running, since it would write its
+# own Preferences back over the change when it exits.
+title_bar_home="$test_tmp/title-bar-home"
+chrome="$title_bar_home/.config/google-chrome"
+brave="$title_bar_home/.config/BraveSoftware/Brave-Origin"
+mkdir -p "$chrome/Default" "$chrome/Profile 1" "$chrome/Profile 2" "$brave/Default"
+printf '{"browser":{"theme":{"color_scheme":2}}}\n' >"$chrome/Default/Preferences"
+printf '{"browser":{"custom_chrome_frame":true}}\n' >"$chrome/Profile 1/Preferences"
+printf '{"extensions":{}}\n' >"$chrome/Profile 2/Preferences"
+printf '{"browser":{}}\n' >"$brave/Default/Preferences"
+ln -s "host-12345" "$brave/SingletonLock"
+set_title_bar() { env -u XDG_CONFIG_HOME HOME="$title_bar_home" "$ROOT/bin/omarchy-install-chromium-system-title-bar"; }
+
+status=0
+running=$(set_title_bar) || status=$?
+(( status != 0 )) || fail "a running browser makes the command fail"
+[[ $running == "$brave" ]] || fail "the running browser's profile directory is named" "$running"
+jq -e '.browser.custom_chrome_frame == false and .browser.theme.color_scheme == 2' "$chrome/Default/Preferences" >/dev/null ||
+  fail "an undecided profile is switched and keeps its other settings" "$(cat "$chrome/Default/Preferences")"
+jq -e '.browser.custom_chrome_frame == true' "$chrome/Profile 1/Preferences" >/dev/null ||
+  fail "a profile that chose its own frame keeps it" "$(cat "$chrome/Profile 1/Preferences")"
+jq -e '.browser.custom_chrome_frame == false' "$chrome/Profile 2/Preferences" >/dev/null ||
+  fail "a profile with no browser settings yet is switched" "$(cat "$chrome/Profile 2/Preferences")"
+jq -e '.browser | has("custom_chrome_frame") | not' "$brave/Default/Preferences" >/dev/null ||
+  fail "a running browser's profile is left alone" "$(cat "$brave/Default/Preferences")"
+
+ln -sfn "$HOSTNAME-$$" "$brave/SingletonLock"
+set_title_bar >/dev/null && fail "a lock held by a live process on this host counts as running"
+true & dead_pid=$!
+wait "$dead_pid"
+ln -sfn "$HOSTNAME-$dead_pid" "$brave/SingletonLock"
+set_title_bar >/dev/null || fail "a lock left by a browser that died is not running"
+jq -e '.browser.custom_chrome_frame == false' "$brave/Default/Preferences" >/dev/null ||
+  fail "a browser that died without cleaning up is switched" "$(cat "$brave/Default/Preferences")"
+printf '{"browser":{}}\n' >"$brave/Default/Preferences"
+rm "$brave/SingletonLock"
+set_title_bar >/dev/null || fail "with every browser closed nothing is left to report"
+jq -e '.browser.custom_chrome_frame == false' "$brave/Default/Preferences" >/dev/null ||
+  fail "the browser is switched once it is closed" "$(cat "$brave/Default/Preferences")"
+pass "existing Chromium profiles that never chose a frame get the system title bar"
