@@ -34,6 +34,7 @@ import datetime as dt
 import fcntl
 import json
 import os
+import pwd
 import re
 import shutil
 import subprocess
@@ -809,12 +810,12 @@ def home_users(provider: str, home: Path) -> list[int]:
   return users
 
 
-# The CLI's processes started as the primary, which name no home: they're
-# found by the program they run instead.
+# Find CLI processes using the primary login without a provider home override.
 def primary_users(provider: str) -> list[int]:
   wanted = f"{PROVIDERS[provider]['home_env']}=".encode()
-  # Every process has a HOME: an agy uses the seated sign-in when it's ours.
-  own_home = f"HOME={Path.home()}".encode()
+  primary = primary_home(provider)
+  relative_home = primary.relative_to(Path.home())
+  own_home = primary.resolve()
   users = []
   for cmdline in Path("/proc").glob("[0-9]*/cmdline"):
     pid = int(cmdline.parent.name)
@@ -827,10 +828,15 @@ def primary_users(provider: str) -> list[int]:
       continue
     if not any(arg and Path(arg.decode(errors="replace")).stem == provider for arg in args):
       continue
-    if provider == "agy":
-      if any(entry.startswith(wanted) and entry != own_home for entry in entries):
+    if provider != "agy" and any(entry.startswith(wanted) and len(entry) > len(wanted) for entry in entries):
+      continue
+    proc_home = next((os.fsdecode(entry[5:]) for entry in entries if entry.startswith(b"HOME=")), "")
+    try:
+      if not proc_home:
+        proc_home = pwd.getpwuid(cmdline.stat().st_uid).pw_dir
+      if (Path(proc_home) / relative_home).resolve() != own_home:
         continue
-    elif any(entry.startswith(wanted) and len(entry) > len(wanted) for entry in entries):
+    except (KeyError, OSError):
       continue
     users.append(pid)
   return users
