@@ -108,6 +108,9 @@ footer = "664 BLOCKS FREE."
 [lock]
 layout = "splash"
 
+[terminal]
+font = "Omadore 80"
+
 [shell.bar]
 icon_file = "omadore-64-icons.ttf"
 icon_size = 14
