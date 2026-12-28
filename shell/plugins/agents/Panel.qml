@@ -539,7 +539,7 @@ Panel {
           target: target,
           host: host || "",
           // Who runs one Omarchy doesn't: vLLM, or Ollama in a container.
-          server: host ? "" : serverName(model),
+          server: host ? "" : serverName(model, models),
           decode_tok_s: model.decode_tok_s != null ? model.decode_tok_s : recipe.decode_tok_s,
           context: model.ctx != null ? model.ctx : recipe.context,
           memory_gib: recipe.memory_gib,
@@ -560,9 +560,17 @@ Panel {
     return out
   }
 
-  function serverName(model) {
+  // Who runs a model Omarchy doesn't, and where when another of `models` would
+  // read the same: one runtime serving one model twice.
+  function serverName(model, models) {
     if (!model.runtime_name) return ""
-    return [model.runtime_name, String(model.container || "") || ({ docker: "Docker", podman: "Podman" })[model.source] || ""].filter(function(part) { return part !== "" }).join(" · ")
+    var name = [model.runtime_name, String(model.container || "") || ({ docker: "Docker", podman: "Podman" })[model.source] || ""].filter(function(part) { return part !== "" }).join(" · ")
+    var twin = Object.keys(models || {}).some(function(id) { return models[id] !== model && models[id].name === model.name && serverName(models[id]) === name })
+    return twin ? name + " · " + serverAddress(model) : name
+  }
+
+  function serverAddress(model) {
+    return String(model.address || model.server || "").replace("http://", "")
   }
 
   // A line's model on this machine as it is now: as status.json has it, or,
@@ -613,7 +621,7 @@ Panel {
     for (var fid in found)
       offers.push({ target: fid, name: found[fid].name, vendor: found[fid].vendor || "local", host: "",
                     // Until its key is given, one is told from another by where it is.
-                    server: found[fid].needs_key ? [String(found[fid].container || ""), String(found[fid].address || "").replace("http://", "")].filter(function(part) { return part !== "" }).join(" · ") : serverName(found[fid]),
+                    server: found[fid].needs_key ? [String(found[fid].container || ""), serverAddress(found[fid])].filter(function(part) { return part !== "" }).join(" · ") : serverName(found[fid], found),
                     facts: { context: found[fid].ctx }, found: found[fid] })
     var localOffers = []
     lines.filter(function(line) { return line.localModel.host === "" }).forEach(function(line) { offerLine(localOffers, line) })

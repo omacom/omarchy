@@ -220,7 +220,7 @@ run_node_test <<'JS'
 const fs = require('fs')
 const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
 const fn = name => source.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]
-const build = new Function(fn('serverName') + fn('buildLocalModelLines') + '\nreturn buildLocalModelLines')()
+const build = new Function(fn('serverName') + fn('serverAddress') + fn('buildLocalModelLines') + '\nreturn buildLocalModelLines')()
 const targets = (models, setups, network) => build(models, setups, network, []).map(line => line.localModel.target)
 assertDeepEqual(targets({
   q: { recipe: 'q', kind: 'text', unit: 'inactive' },
@@ -242,6 +242,11 @@ const builtWithBest = build(
 assertDeepEqual(builtWithBest.map(line => [line.localModel.target, line.localModel.best]),
   [['n', true], ['q', false], ['box/n', false]],
   'local model lines carry best from this machine\'s catalog and never for a network model')
+
+const twin = (recipe, port, more) => ({ recipe, name: 'Qwen', kind: 'text', external: true, runtime_name: 'vLLM', server: 'http://127.0.0.1:' + port, ...more })
+assertDeepEqual(build({ a: twin('a', 8000), b: twin('b', 8001), c: twin('c', 8002, { container: 'box' }), d: twin('d', 8003, { name: 'Other' }) }, [], {}, []).map(line => line.localModel.server),
+  ['vLLM · 127.0.0.1:8000', 'vLLM · 127.0.0.1:8001', 'vLLM · box', 'vLLM'],
+  'a model served twice by one runtime is told apart by its address, and any other goes without')
 
 const caption = new Function('Commons', fn('ownModelFacts') + fn('modelCaption') + '\nreturn modelCaption')(
   { I18n: { t: key => ({ toString: () => key.split('.')[1], arg: value => key.split('.')[1] + ' ' + value }), formatNumber: String } })
