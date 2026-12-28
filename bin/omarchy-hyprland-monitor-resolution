@@ -32,6 +32,11 @@ if [[ ${1:-} == "--monitor" ]]; then
   shift 2
 fi
 
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  usage
+  exit 0
+fi
+
 if [[ -n ${monitor_name:-} ]]; then
   monitor_info=$(hyprctl monitors -j | jq -e -c --arg name "$monitor_name" '.[] | select(.name == $name)')
 else
@@ -45,11 +50,6 @@ fi
 
 if [[ -z ${1:-} ]]; then
   jq -r '"\(.width)x\(.height)"' <<<"$monitor_info"
-  exit 0
-fi
-
-if [[ $1 == "-h" || $1 == "--help" ]]; then
-  usage
   exit 0
 fi
 
