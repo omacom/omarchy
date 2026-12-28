@@ -245,15 +245,23 @@ stub() {
   chmod +x "$stubs/$1"
 }
 
-for name in omarchy-done omarchy-notification-dismiss omarchy-notification-send omarchy-install-dictation-voxtype omarchy-install-dictation-superwhisper omarchy-show-logo; do
+for name in omarchy-done omarchy-notification-dismiss omarchy-notification-send omarchy-install-dictation-voxtype omarchy-dictation-use omarchy-show-logo; do
   stub "$name"
 done
+stub omarchy-install-dictation-superwhisper OMARCHY_TEST_SW_INSTALL_STATUS
 stub omarchy-hyprland-workspace-layout-default OMARCHY_TEST_LAYOUT_STATUS
 stub omarchy-install-service-tailscale OMARCHY_TEST_TAILSCALE_STATUS
 stub omarchy-shell OMARCHY_TEST_PANEL_STATUS
 stub omarchy-show-done OMARCHY_TEST_DONE_STATUS
 printf '#!/bin/bash\necho "$1"\n' >"$stubs/omarchy-i18n"
-printf '#!/bin/bash\necho "${OMARCHY_TEST_DICTATION:-voxtype}"\n' >"$stubs/omarchy-default-dictation"
+cat >"$stubs/omarchy-default-dictation" <<'SH'
+#!/bin/bash
+if grep -q '^omarchy-install-dictation-superwhisper ' "$OMARCHY_TEST_CALLS"; then
+  echo superwhisper
+else
+  echo "${OMARCHY_TEST_DICTATION:-voxtype}"
+fi
+SH
 
 # Emulates omarchy-launch-app -p OOMPolicy=continue -- xdg-terminal-exec ... -e bash -c "<script>"
 # in a child bash so $$ exits cleanly before waitpid releases --after.
@@ -350,6 +358,12 @@ busy=$(lite_state '"vocabulary"' '"vocabulary"')
 ready=$(lite_state '')
 unready=$(jq -c '.selectionModels = [{"id":"vocabulary","ready":false}]' <<<"$ready")
 offline=(omarchy-welcome-apply --install --dictation superwhisper --dictation-mode offline)
+
+OMARCHY_TEST_SW_INSTALL_STATUS=130 run_env "${offline[@]}" || fail "interrupted installer skips dictation" "$(<"$work/output")"
+grep -Fxq 'omarchy-dictation-use voxtype' "$calls" || fail "restore the previous backend after an interrupted reload" "$(<"$calls")"
+if grep -q '^superwhisper models' "$calls"; then
+  fail "an interrupted installer never starts model setup" "$(<"$calls")"
+fi
 
 printf '%s\n' "$cloud" "$both" "$busy" "$ready" >"$calls.states"
 OMARCHY_TEST_DICTATION=superwhisper run_env omarchy-welcome-apply --dictation superwhisper --dictation-mode offline ||
