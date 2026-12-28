@@ -307,8 +307,9 @@ func cmdSet(args []string, cio cmdIO) error {
 // nameThemeFonts names a staged theme's fonts folder after what is in it, and
 // says so in shell.toml. Qt keeps a font by its path for as long as the shell
 // runs, and would draw this theme's letters with an earlier one's font of the
-// same name. A theme's own shell.toml may be a link, which is replaced rather
-// than written through.
+// same name. A link by the plain name is for fontconfig, which can't be told. A
+// theme's own shell.toml may be a link, which is replaced rather than written
+// through.
 func nameThemeFonts(dir string) error {
 	fonts := filepath.Join(dir, "fonts")
 	files, _ := filepath.Glob(filepath.Join(fonts, "*"))
@@ -323,6 +324,9 @@ func nameThemeFonts(dir string) error {
 	}
 	name := fmt.Sprintf("fonts-%x", hash.Sum(nil)[:6])
 	if err := os.Rename(fonts, filepath.Join(dir, name)); err != nil {
+		return err
+	}
+	if err := os.Symlink(name, fonts); err != nil {
 		return err
 	}
 	shell := filepath.Join(dir, "shell.toml")
