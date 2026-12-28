@@ -39,7 +39,7 @@ pass "Steam on a 1.6x display launches at GDK_SCALE=2"
 pass "Steam follows the lowest connected monitor scale"
 
 # On a Mac with omarchy-steam-fex the launcher is left to that package.
-if omarchy-cmd-present omarchy-launch-steam; then
+if "$ROOT/bin/omarchy-cmd-present" omarchy-launch-steam; then
   skip "omarchy-steam-fex owns the Steam launcher here"
   exit 0
 fi
