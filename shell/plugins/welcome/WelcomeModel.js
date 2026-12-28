@@ -58,7 +58,7 @@ function optionSubtitle(id, entry, t) {
   case "appearance.workspace-layout.dwindle": return t("welcome.layoutTilingDetail", "Windows split the screen, nothing overlaps")
   case "appearance.workspace-layout.floating": return t("welcome.layoutFloatingDetail", "Free windows with a dock")
   case "appearance.workspace-layout.scrolling": return t("welcome.layoutScrollingDetail", "Columns on an endless strip")
-  case "setup.default.dictation.dictate": return t("welcome.dictationDictateDetail", "On-device \u{b7} 420 MB English")
+  case "setup.default.dictation.dictate": return t("welcome.dictationDictateDetail", "On-device \u{b7} Multilingual")
   case "setup.default.dictation.superwhisper": return t("welcome.dictationSuperwhisperDetail", "Cloud or on-device")
   case "setup.default.dictation.voxtype": return t("welcome.dictationVoxtypeDetail", "On-device · 150 MB English")
   case "setup.default.dictation.hex": return t("welcome.dictationHexDetail", "On-device · Model download")
