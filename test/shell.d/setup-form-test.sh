@@ -455,26 +455,18 @@ pass "keyboard and language prompts survive early picker exit under pipefail"
 
 # Under Turkish collation/case-folding, I/i breaks ASCII ranges and ${var,,}.
 (
-  loc_dir="$tmp_dir/locales"
-  tr_ready=0
-  if LC_ALL=C locale -a 2>/dev/null | grep -ixE 'tr_TR\.utf-?8' >/dev/null; then
-    tr_ready=1
-  else
-    mkdir -p "$loc_dir"
+  # An inherited LOCPATH hides the system archive even when locale -a lists it.
+  unset LOCPATH LC_ALL LC_CTYPE LC_COLLATE
+  if ! LC_ALL=C locale -a | grep -ixE 'tr_TR\.utf-?8' >/dev/null; then
+    export LOCPATH="$tmp_dir/locales"
+    mkdir -p "$LOCPATH"
     loc_rc=0
-    localedef -i tr_TR -f UTF-8 "$loc_dir/tr_TR.UTF-8" >/dev/null 2>&1 || loc_rc=$?
-    if (( loc_rc <= 1 )) && LOCPATH=$loc_dir LANG=tr_TR.UTF-8 env -u LC_ALL -u LC_CTYPE -u LC_COLLATE bash -c 's=I; [[ ${s,,} != "i" && ! "i" =~ ^[a-z]$ ]]' 2>/dev/null; then
-      export LOCPATH=$loc_dir
-      tr_ready=1
+    localedef -i tr_TR -f UTF-8 "$LOCPATH/tr_TR.UTF-8" || loc_rc=$?
+    if (( loc_rc > 1 )); then
+      skip "Turkish locale not available for setup-form locale tests"
+      exit 0
     fi
   fi
-
-  if (( ! tr_ready )); then
-    skip "Turkish locale not available for setup-form locale tests"
-    exit 0
-  fi
-
-  unset LC_ALL LC_CTYPE LC_COLLATE
   export LANG=tr_TR.UTF-8
 
   # Exec a child bash so glibc reads an exported LOCPATH from C environ.
