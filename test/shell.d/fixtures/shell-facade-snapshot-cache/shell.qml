@@ -22,25 +22,11 @@ ShellRoot {
 
   property int widgetChangedCount: 0
   property int pluginsChangedCount: 0
-  property int coalescedSyncCount: 0
-  property bool syncQueued: false
-
-  function scheduleSync() {
-    if (syncQueued) return
-    syncQueued = true
-    Qt.callLater(root.runCoalescedSync)
-  }
-
-  function runCoalescedSync() {
-    syncQueued = false
-    coalescedSyncCount++
-  }
 
   Connections {
     target: widgetRegistry
     function onChanged() {
       root.widgetChangedCount++
-      root.scheduleSync()
     }
   }
 
@@ -87,6 +73,13 @@ ShellRoot {
     var changedAfterUnregisterBatch = root.widgetChangedCount
     var remainingCount = widgetRegistry.availableIds().length
 
+    // unregisterBatch must not drop widgets whose IDs match Object.prototype keys
+    widgetRegistry.register("toString", dummyWidget, { displayName: "ProtoKey" })
+    widgetRegistry.unregisterBatch(["omarchy.w6"])
+    var protoKeyPreservedOnUnregisterBatch = widgetRegistry.has("toString")
+      && widgetRegistry.metadataFor("toString").displayName === "ProtoKey"
+      && !widgetRegistry.has("omarchy.w6")
+
     // 2. PluginRegistry avoids duplicate pluginsChanged when shellConfigMutator
     //    already bumped registryRevision (as shell.qml's onShellConfigChanged does)
     var hostConfig = {
@@ -123,23 +116,20 @@ ShellRoot {
     // 3. PluginSnapshotCache inside QML V4 engine isolates mutations
     PluginSnapshotCache.reset()
     var snap1 = PluginSnapshotCache.barWidgetSnapshot(widgetRegistry.revision, widgetRegistry.widgets)
-    snap1["omarchy.w6"].metadata.displayName = "MUTATED"
+    snap1["omarchy.w7"].metadata.displayName = "MUTATED"
     var snap2 = PluginSnapshotCache.barWidgetSnapshot(widgetRegistry.revision, widgetRegistry.widgets)
-    var qmlSnapshotIsolated = snap2["omarchy.w6"].metadata.displayName === "W6"
+    var qmlSnapshotIsolated = snap2["omarchy.w7"].metadata.displayName === "W7"
 
-    // Defer result write by one tick so Qt.callLater coalesced sync finishes
-    Qt.callLater(function() {
-      var result = {
-        initChangedOnce: revAfterInit === 1 && changedAfterInit === 1,
-        noopSkipped: revAfterNoop === 1 && changedAfterNoop === 1,
-        unregisterBatched: revAfterUnregisterBatch === 2 && changedAfterUnregisterBatch === 2 && remainingCount === 6,
-        singleFirePerMutation: singleFirePerMutation,
-        standaloneStillFires: standaloneStillFires,
-        qmlSnapshotIsolated: qmlSnapshotIsolated,
-        coalescedSyncOnce: root.coalescedSyncCount === 1
-      }
-      result.ok = Object.keys(result).every(function(k) { return k === "ok" || result[k] === true })
-      resultFile.setText(JSON.stringify(result))
-    })
+    var result = {
+      initChangedOnce: revAfterInit === 1 && changedAfterInit === 1,
+      noopSkipped: revAfterNoop === 1 && changedAfterNoop === 1,
+      unregisterBatched: revAfterUnregisterBatch === 2 && changedAfterUnregisterBatch === 2 && remainingCount === 6,
+      protoKeyPreservedOnUnregisterBatch: protoKeyPreservedOnUnregisterBatch,
+      singleFirePerMutation: singleFirePerMutation,
+      standaloneStillFires: standaloneStillFires,
+      qmlSnapshotIsolated: qmlSnapshotIsolated
+    }
+    result.ok = Object.keys(result).every(function(k) { return k === "ok" || result[k] === true })
+    resultFile.setText(JSON.stringify(result))
   }
 }

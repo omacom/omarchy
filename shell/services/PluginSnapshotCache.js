@@ -6,7 +6,7 @@ var barConfigCache = { revision: -1, source: null, json: "" }
 var styledBarConfigCache = { revision: -1, source: null, value: null }
 var configCaches = Object.create(null)
 var barWidgetCache = { revision: -1, source: null, entries: [], metadataJson: "{}" }
-var manifestCache = { revision: -1, byId: ({}) }
+var manifestCache = { revision: -1, byId: Object.create(null) }
 
 function styledBarConfig(revision, rawBar, styler) {
   var source = rawBar || ({})
@@ -60,7 +60,7 @@ function publicManifestJson(revision, manifest) {
   if (!manifest) return ""
   if (manifestCache.revision !== revision) {
     manifestCache.revision = revision
-    manifestCache.byId = ({})
+    manifestCache.byId = Object.create(null)
   }
   var key = String(manifest.id || "")
   var cached = key ? manifestCache.byId[key] : null
@@ -118,7 +118,7 @@ function reset() {
   styledBarConfigCache = { revision: -1, source: null, value: null }
   configCaches = Object.create(null)
   barWidgetCache = { revision: -1, source: null, entries: [], metadataJson: "{}" }
-  manifestCache = { revision: -1, byId: ({}) }
+  manifestCache = { revision: -1, byId: Object.create(null) }
 }
 
 if (typeof module !== "undefined") {

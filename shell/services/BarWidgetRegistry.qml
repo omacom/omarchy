@@ -20,10 +20,14 @@ QtObject {
     var comp = component || null
     var meta = metadata || ({})
     var metaJson = JSON.stringify(meta)
-    var existing = widgets[key]
-    if (existing && existing.component === comp && _metadataJsonById[key] === metaJson) return
+    var existing = Object.prototype.hasOwnProperty.call(widgets, key) ? widgets[key] : null
+    if (existing && existing.component === comp
+        && Object.prototype.hasOwnProperty.call(_metadataJsonById, key)
+        && _metadataJsonById[key] === metaJson) return
     var next = {}
-    for (var k in widgets) next[k] = widgets[k]
+    for (var k in widgets) {
+      if (Object.prototype.hasOwnProperty.call(widgets, k)) next[k] = widgets[k]
+    }
     next[key] = { component: comp, metadata: meta }
     _metadataJsonById[key] = metaJson
     widgets = next
@@ -44,11 +48,15 @@ QtObject {
       var comp = item.component || null
       var meta = item.metadata || ({})
       var metaJson = JSON.stringify(meta)
-      var existing = widgets[key]
-      if (existing && existing.component === comp && _metadataJsonById[key] === metaJson) continue
+      var existing = Object.prototype.hasOwnProperty.call(widgets, key) ? widgets[key] : null
+      if (existing && existing.component === comp
+          && Object.prototype.hasOwnProperty.call(_metadataJsonById, key)
+          && _metadataJsonById[key] === metaJson) continue
       if (!next) {
         next = {}
-        for (var k in widgets) next[k] = widgets[k]
+        for (var k in widgets) {
+          if (Object.prototype.hasOwnProperty.call(widgets, k)) next[k] = widgets[k]
+        }
       }
       next[key] = { component: comp, metadata: meta }
       _metadataJsonById[key] = metaJson
@@ -62,9 +70,11 @@ QtObject {
 
   function unregister(id) {
     var key = String(id)
-    if (!widgets[key]) return
+    if (!Object.prototype.hasOwnProperty.call(widgets, key)) return
     var next = {}
-    for (var k in widgets) if (k !== key) next[k] = widgets[k]
+    for (var k in widgets) {
+      if (Object.prototype.hasOwnProperty.call(widgets, k) && k !== key) next[k] = widgets[k]
+    }
     delete _metadataJsonById[key]
     widgets = next
     revision++
@@ -73,17 +83,18 @@ QtObject {
 
   function unregisterBatch(ids) {
     if (!Array.isArray(ids) || ids.length === 0) return
-    var remove = ({})
+    var remove = Object.create(null)
     var updated = false
     for (var i = 0; i < ids.length; i++) {
       var key = String(ids[i] || "")
-      if (!key || !widgets[key]) continue
+      if (!key || !Object.prototype.hasOwnProperty.call(widgets, key)) continue
       remove[key] = true
       updated = true
     }
     if (!updated) return
     var next = {}
     for (var k in widgets) {
+      if (!Object.prototype.hasOwnProperty.call(widgets, k)) continue
       if (remove[k]) delete _metadataJsonById[k]
       else next[k] = widgets[k]
     }
@@ -93,7 +104,8 @@ QtObject {
   }
 
   function metadataFor(id) {
-    var entry = widgets[String(id)]
+    var key = String(id)
+    var entry = Object.prototype.hasOwnProperty.call(widgets, key) ? widgets[key] : null
     return entry ? entry.metadata : null
   }
 
@@ -102,6 +114,6 @@ QtObject {
   }
 
   function has(id) {
-    return widgets[String(id)] !== undefined
+    return Object.prototype.hasOwnProperty.call(widgets, String(id))
   }
 }
