@@ -68,9 +68,10 @@ keep_copy() {
 
 # Gives the app time to read the text, and leaves anything copied since alone.
 restore_copy() {
+  set -o pipefail
   sleep 0.5
   if timeout 1s wl-paste --no-newline 2>/dev/null | cmp -s - <(printf '%s' "$text"); then
-    wl-copy "${sensitive[@]}" --type "$kept_type" <"$kept"
+    wl-copy "${sensitive[@]}" --type "$kept_type" <"$kept" 9>&-
   fi
 }
 
@@ -82,8 +83,14 @@ if [[ -n $history_index ]]; then
 else
   text=${1:-}
   [[ -n $text ]] || exit
-  if [[ $use_universal == "true" ]]; then keep_copy; fi
-  printf '%s' "$text" | wl-copy
+  if [[ $use_universal == "true" && $copy_only == "false" ]]; then
+    # A second chunk must not save the first as the user's copy. Keep the
+    # lock through restore, but out of the long-lived wl-copy processes.
+    exec 9>"$XDG_RUNTIME_DIR/omarchy-dictation-paste.lock" || exit 1
+    flock 9 || exit 1
+    keep_copy
+  fi
+  printf '%s' "$text" | wl-copy 9>&-
 fi
 
 if [[ $copy_only == "true" ]]; then

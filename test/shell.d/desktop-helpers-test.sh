@@ -143,7 +143,12 @@ cat >"$tmp/clip"; echo "\$type" >"$tmp/clip-types"
 SH
 cat >"$tmp/clip-bin/wl-paste" <<SH
 #!/bin/bash
-if [[ \$1 == "--list-types" ]]; then cat "$tmp/clip-types"; else cat "$tmp/clip"; fi
+if [[ \$1 == "--list-types" ]]; then
+  cat "$tmp/clip-types"
+else
+  cat "$tmp/clip"
+  if (( \$# == 1 )) && [[ -e $tmp/failed-read ]]; then exit 1; fi
+fi
 SH
 cat >"$tmp/clip-bin/hyprctl" <<SH
 #!/bin/bash
@@ -157,9 +162,14 @@ printf 'image bytes' >"$tmp/clip"; echo image/png >"$tmp/clip-types"
 paste_dictation
 [[ $(<"$tmp/pasted") == "Dictated. " && $(<"$tmp/clip") == "image bytes" && $(<"$tmp/clip-types") == "image/png" ]] ||
   fail "pasted dictation gives back what was copied before" "$(<"$tmp/clip")"
+touch "$tmp/failed-read"
+paste_dictation
+[[ $(<"$tmp/clip") == "Dictated. " ]] || fail "a failed clipboard read cannot authorize a restore"
+rm "$tmp/failed-read"
+printf 'original' >"$tmp/clip"
 touch "$tmp/copy-meanwhile"
 paste_dictation
-[[ $(<"$tmp/clip") == "Dictated. " ]] || fail "pasted dictation leaves a newer copy alone" "$(<"$tmp/clip")"
+cmp -s "$tmp/clip" <(printf 'Dictated. \n') || fail "pasted dictation leaves a newer copy alone" "$(<"$tmp/clip")"
 pass "pasted dictation gives back what was copied before, unless something newer was"
 
 # omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.
