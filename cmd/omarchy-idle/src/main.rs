@@ -287,8 +287,11 @@ impl<S: Read + Write, W: Write> Helper<S, W> {
 }
 
 fn main() -> ExitCode {
-    let Some(bus) = Bus::session() else {
-        return ExitCode::from(NO_SESSION_BUS);
+    let bus = match Bus::session() {
+        Ok(Some(bus)) => bus,
+        Ok(None) => return ExitCode::from(NO_SESSION_BUS),
+        // The shell tries again.
+        Err(_) => return ExitCode::FAILURE,
     };
     // The shell holds this pipe open for as long as it runs, so its closing means the
     // shell is gone, however it went.

@@ -334,8 +334,8 @@ Item {
 
   Process {
     id: screensaverInhibitService
-    // cmd/omarchy-idle, or the script where that is not built.
-    command: ["sh", "-c", "command -v omarchy-idle-core >/dev/null && exec omarchy-idle-core; exec /usr/bin/python3 \"$0\"",
+    // cmd/omarchy-idle, or the script where that is not built or the bus has no Unix socket.
+    command: ["sh", "-c", "case ${DBUS_SESSION_BUS_ADDRESS-unix:} in ''|unix:*) command -v omarchy-idle-core >/dev/null && exec omarchy-idle-core ;; esac; exec /usr/bin/python3 \"$0\"",
       Quickshell.env("OMARCHY_PATH") + "/shell/plugins/services/idle/screensaver.py"]
     // The helper exits when this pipe closes, so it cannot outlive the shell.
     stdinEnabled: true

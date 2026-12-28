@@ -287,10 +287,17 @@ pub struct Bus<S> {
 }
 
 impl Bus<UnixStream> {
-    pub fn session() -> Option<Self> {
-        session_sockets()
-            .iter()
-            .find_map(|socket| Self::login(UnixStream::connect_addr(socket).ok()?).ok())
+    /// `None` where there is no session bus. After an error it is worth another try.
+    pub fn session() -> io::Result<Option<Self>> {
+        let mut result = Ok(None);
+        for socket in session_sockets() {
+            match UnixStream::connect_addr(&socket).and_then(Self::login) {
+                Ok(bus) => return Ok(Some(bus)),
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) => result = Err(error),
+            }
+        }
+        result
     }
 }
 

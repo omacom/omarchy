@@ -166,6 +166,37 @@ check_screensaver_helper "screensaver script" /usr/bin/python3 "$ROOT/shell/plug
 idle_core="$ROOT/cmd/omarchy-idle/build/omarchy-idle-core"
 if [[ -x $idle_core ]]; then
   check_screensaver_helper "screensaver core" "$idle_core"
+
+  # Nobody listens on this socket. The shell starts the helper again after anything but 78.
+  python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$test_tmp/bus"
+  status=0
+  DBUS_SESSION_BUS_ADDRESS="unix:path=$test_tmp/bus" "$idle_core" </dev/null >/dev/null 2>&1 || status=$?
+  (( status == 1 )) || fail "screensaver core asks for another try when the bus refuses it" "got $status"
+  pass "screensaver core asks for another try when the bus refuses it"
 else
   skip "screensaver core honors inhibits on a private bus"
 fi
+
+# The command that the shell runs, with stand-ins for both helpers.
+helper_command=$(node -e '
+  const text = require("fs").readFileSync(process.argv[1], "utf8")
+  console.log(JSON.parse(text.match(/id: screensaverInhibitService[^]*?"-c", ("(?:[^"\\]|\\.)*")/)[1]))
+' "$ROOT/shell/plugins/services/idle/Service.qml")
+mkdir "$test_tmp/with-core"
+printf '#!/bin/sh\necho core\n' >"$test_tmp/with-core/omarchy-idle-core"
+chmod +x "$test_tmp/with-core/omarchy-idle-core"
+echo 'print("script")' >"$test_tmp/script.py"
+helper_for() {
+  local path="$1"
+  shift
+  env -u DBUS_SESSION_BUS_ADDRESS PATH="$path" "$@" /bin/sh -c "$helper_command" "$test_tmp/script.py"
+}
+for address in unset DBUS_SESSION_BUS_ADDRESS= DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus; do
+  [[ $(helper_for "$test_tmp/with-core" ${address/#unset/}) == "core" ]] || fail "the shell runs the core" "$address"
+done
+for address in tcp:host=localhost,port=1 nonce-tcp:host=localhost autolaunch: disabled:; do
+  [[ $(helper_for "$test_tmp/with-core" "DBUS_SESSION_BUS_ADDRESS=$address") == "script" ]] ||
+    fail "the script takes a bus without a Unix socket" "$address"
+done
+[[ $(helper_for "$test_tmp") == "script" ]] || fail "the script runs where the core is not built"
+pass "the shell picks the helper that can reach the bus"
