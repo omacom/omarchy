@@ -246,6 +246,15 @@ QtObject {
     return raw === "" ? spec : Object.assign(borderValue(raw, spec.color, 1, ""), { widths: spec.widths })
   }
 
+  // The edge of an item on the bar, by widths of its own: the bar's belong to
+  // the bar.
+  function barItemSpec(token) {
+    if (value("bar", token) === "") return none()
+    var width = function(side) { return value("bar", token + "-width" + side) }
+    var widths = Geometry.withSideOverrides(Geometry.parseWidthSpec(width(""), 1), width("-top"), width("-right"), width("-bottom"), width("-left"))
+    return Object.assign(surfaceSpec("bar", token, "transparent", 0), { widths: widths })
+  }
+
   // The lines a surface has over its background, or null.
   function texture(section) { return Geometry.stripes(value(section, "background-texture")) }
 
