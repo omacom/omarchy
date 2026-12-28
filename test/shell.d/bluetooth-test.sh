@@ -529,13 +529,9 @@ if cmd[:1] == ["pair"] and len(cmd) >= 2:
     elif mac == "AA:BB:CC:DD:EE:05":
         write_s("bose_paired", "yes")
         force_le_count = int(read_s("bose_force_le_count", "0") or "0")
-        if force_le_count > 0:
-            write_s("bose_force_le_count", str(force_le_count - 1))
-            write_s("bose_le_only_pair", "yes")
-            write_s("bose_le_paired", "yes")
-            write_s("bose_bredr_paired", "no")
-        elif read_s("bose_force_le_once", "no") == "yes" or os.environ.get("TEST_FORCE_LE") == "1":
-            write_s("bose_force_le_once", "no")
+        if force_le_count > 0 or os.environ.get("TEST_FORCE_LE") == "1":
+            if force_le_count > 0:
+                write_s("bose_force_le_count", str(force_le_count - 1))
             write_s("bose_le_only_pair", "yes")
             write_s("bose_le_paired", "yes")
             write_s("bose_bredr_paired", "no")
@@ -898,80 +894,33 @@ pass "bluetooth CLI defaults BR/EDR discovery scan timeout to 12 seconds"
 # be discovered over BR/EDR before pairing so Classic audio profiles come up.
 printf 'yes\n' >"$BT_STATE_DIR/powered"
 printf 'yes\n' >"$BT_STATE_DIR/bose_present"
-printf 'no\n' >"$BT_STATE_DIR/bose_removed"
-printf 'no\n' >"$BT_STATE_DIR/bose_bredr_seen"
-printf 'no\n' >"$BT_STATE_DIR/bose_paired"
-printf 'no\n' >"$BT_STATE_DIR/bose_trusted"
-printf 'no\n' >"$BT_STATE_DIR/bose_connected"
-printf 'no\n' >"$BT_STATE_DIR/bose_le_paired"
-printf 'no\n' >"$BT_STATE_DIR/bose_le_connected"
-printf 'no\n' >"$BT_STATE_DIR/bose_bredr_paired"
-printf 'no\n' >"$BT_STATE_DIR/bose_bredr_connected"
-printf 'no\n' >"$BT_STATE_DIR/bose_le_only_pair"
-printf 'no\n' >"$BT_STATE_DIR/bose_force_le_once"
-
-: >"$BT_STATE_DIR/bt.log"
-out=$(bt_cli pair "Bose QC Earbuds" --json)
-python3 - "$out" <<'PY'
+pair_earbuds() {
+  local field out
+  for field in removed bredr_seen paired trusted connected le_paired le_connected bredr_paired bredr_connected le_only_pair; do
+    printf 'no\n' >"$BT_STATE_DIR/bose_$field"
+  done
+  printf '%s\n' "$1" >"$BT_STATE_DIR/bose_force_le_count"
+  : >"$BT_STATE_DIR/bt.log"
+  out=$(bt_cli pair "Bose QC Earbuds" --json)
+  python3 - "$out" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
 assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, d
 assert "Audio Sink" in d["profiles"], d
 PY
+}
+
+pair_earbuds 0
 grep -qx "bluetoothctl:stdin scan bredr" "$BT_STATE_DIR/bt.log" || fail "Fast Pair pairing scans directly over BR/EDR" "$(cat "$BT_STATE_DIR/bt.log")"
 ! grep -qx "bluetoothctl:stdin scan on" "$BT_STATE_DIR/bt.log" || fail "Fast Pair pairing does not reset transport filter via scan on" "$(cat "$BT_STATE_DIR/bt.log")"
 grep -qx "bluetoothctl:stdin scan off" "$BT_STATE_DIR/bt.log" || fail "Fast Pair pairing stops BR/EDR scan" "$(cat "$BT_STATE_DIR/bt.log")"
 pass "bluetooth CLI pair discovers dual-mode Fast Pair earbuds over BR/EDR for Classic audio"
 
-# If BlueZ still pairs a Fast Pair device over LE-only without Classic audio,
-# pair removes the LE-only bond, re-discovers over BR/EDR, and connects Classic.
-printf 'no\n' >"$BT_STATE_DIR/bose_removed"
-printf 'no\n' >"$BT_STATE_DIR/bose_bredr_seen"
-printf 'no\n' >"$BT_STATE_DIR/bose_paired"
-printf 'no\n' >"$BT_STATE_DIR/bose_trusted"
-printf 'no\n' >"$BT_STATE_DIR/bose_connected"
-printf 'no\n' >"$BT_STATE_DIR/bose_le_paired"
-printf 'no\n' >"$BT_STATE_DIR/bose_le_connected"
-printf 'no\n' >"$BT_STATE_DIR/bose_bredr_paired"
-printf 'no\n' >"$BT_STATE_DIR/bose_bredr_connected"
-printf 'no\n' >"$BT_STATE_DIR/bose_le_only_pair"
-printf 'yes\n' >"$BT_STATE_DIR/bose_force_le_once"
-
-: >"$BT_STATE_DIR/bt.log"
-out=$(bt_cli pair "Bose QC Earbuds" --json)
-python3 - "$out" <<'PY'
-import json, sys
-d = json.loads(sys.argv[1])
-assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, d
-assert "Audio Sink" in d["profiles"], d
-PY
+pair_earbuds 1
 grep -q "bluetoothctl --timeout 10 remove AA:BB:CC:DD:EE:05" "$BT_STATE_DIR/bt.log" || fail "LE-only Fast Pair recovery removes stale bond" "$(cat "$BT_STATE_DIR/bt.log")"
 pass "bluetooth CLI pair recovers when a Fast Pair device initially connects LE-only"
 
-# If the first BR/EDR re-pair attempt also lands on LE-only (e.g. a concurrent
-# unfiltered scan refreshed the LE advert before pair), pair_over_bredr retries
-# once and succeeds on the second attempt.
-printf 'no\n' >"$BT_STATE_DIR/bose_removed"
-printf 'no\n' >"$BT_STATE_DIR/bose_bredr_seen"
-printf 'no\n' >"$BT_STATE_DIR/bose_paired"
-printf 'no\n' >"$BT_STATE_DIR/bose_trusted"
-printf 'no\n' >"$BT_STATE_DIR/bose_connected"
-printf 'no\n' >"$BT_STATE_DIR/bose_le_paired"
-printf 'no\n' >"$BT_STATE_DIR/bose_le_connected"
-printf 'no\n' >"$BT_STATE_DIR/bose_bredr_paired"
-printf 'no\n' >"$BT_STATE_DIR/bose_bredr_connected"
-printf 'no\n' >"$BT_STATE_DIR/bose_le_only_pair"
-printf 'no\n' >"$BT_STATE_DIR/bose_force_le_once"
-printf '2\n' >"$BT_STATE_DIR/bose_force_le_count"
-
-: >"$BT_STATE_DIR/bt.log"
-out=$(bt_cli pair "Bose QC Earbuds" --json)
-python3 - "$out" <<'PY'
-import json, sys
-d = json.loads(sys.argv[1])
-assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, d
-assert "Audio Sink" in d["profiles"], d
-PY
+pair_earbuds 2
 remove_count=$(grep -c "bluetoothctl --timeout 10 remove AA:BB:CC:DD:EE:05" "$BT_STATE_DIR/bt.log" || true)
 (( remove_count == 2 )) || fail "pair_over_bredr should retry once when the first BR/EDR re-pair lands on LE" "$(cat "$BT_STATE_DIR/bt.log")"
 pass "bluetooth CLI pair retries BR/EDR re-pair once if the first attempt still lands on LE"
