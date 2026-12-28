@@ -10,7 +10,7 @@ if [[ -z $1 ]]; then
 fi
 
 # A screensaver is named as its folder is, or as the menu shows it.
-name=$(tr '[:upper:] ' '[:lower:]-' <<<"$1")
+name=$(LC_ALL=C tr '[:upper:] ' '[:lower:]-' <<<"$1")
 
 if ! omarchy-screensaver-list | grep -qxF -- "$name"; then
   echo "Screensaver '$1' does not exist"
