@@ -56,5 +56,5 @@ check_install_dev_env 1
 check_install_dev_env 1 ""
 check_install_dev_env 1 bogus
 check_install_dev_env 1 --help extra
-check_install_dev_env 1 ruby extra
+check_install_dev_env 1 node extra
 pass "install-dev-env handles help and rejects invalid arguments"
