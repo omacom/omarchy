@@ -13,6 +13,8 @@ CornerRectangle {
   property string shadowSection: ""
   readonly property var shadowSpec: shadowSection ? Shadow.surfaceSpec(shadowSection) : null
   property var borderSpec: Border.none()
+  // Lines over the fill, from Border.texture(section).
+  property var texture: null
   property real padding: 0
   property real topPadding: padding
   property real rightPadding: padding
@@ -31,6 +33,28 @@ CornerRectangle {
 
   border.color: Border.canUseNative(borderSpec) ? Border.color(borderSpec) : "transparent"
   border.width: Border.canUseNative(borderSpec) ? Border.uniformWidth(borderSpec) : 0
+
+  // First, so everything the surface holds is drawn over it, and inside the
+  // border, which a Rectangle draws beneath its children.
+  Loader {
+    anchors.fill: parent
+    anchors.margins: root.border.width
+    anchors.topMargin: Math.max(root.radius, root.border.width)
+    anchors.bottomMargin: anchors.topMargin
+    active: !!root.texture
+
+    // One small tile the GPU repeats. It stops short of rounded corners, which
+    // it would fill square.
+    sourceComponent: Image {
+      readonly property int size: root.texture.size
+
+      source: "data:image/svg+xml;utf8," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='8' height='" + size * 2 + "'>"
+        + "<rect width='8' height='" + size + "' fill='" + root.texture.colors[0] + "'/>"
+        + "<rect y='" + size + "' width='8' height='" + size + "' fill='" + root.texture.colors[1] + "'/></svg>")
+      fillMode: Image.Tile
+      smooth: false
+    }
+  }
 
   Loader {
     anchors.fill: parent

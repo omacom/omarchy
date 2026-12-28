@@ -907,6 +907,7 @@ PanelWindow {
     radius: Style.cornerRadius
     color: Commons.Color.popups.background
     fillGradient: Commons.Color.popups.backgroundGradient
+    texture: Border.texture("popups")
     shadowSection: "popups"
     borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
     padding: Style.spacing.sm
@@ -1018,6 +1019,7 @@ PanelWindow {
     radius: Style.cornerRadius
     color: Commons.Color.popups.background
     fillGradient: Commons.Color.popups.backgroundGradient
+    texture: Border.texture("popups")
     shadowSection: "popups"
     borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
     padding: Style.spacing.sm

@@ -1532,6 +1532,7 @@ Item {
       color: root.background
       fillGradient: Commons.Color.menu.backgroundGradient
       borderSpec: root.borderSpec
+      texture: Border.texture("menu")
       padding: root.contentMargin
 
       MouseArea {

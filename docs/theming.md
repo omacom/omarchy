@@ -346,6 +346,8 @@ selected-background-alpha = 0.35
 
 Stops are spread evenly. `0deg` runs left to right and `90deg` runs top to bottom. The alpha companion multiplies every stop's own alpha. The menu, app grid, clipboard, emoji picker and reminders share the card fill, and all but reminders share the selected-item fill. `[popups]` covers the bar panels, popup cards, and the tray and dock menus; dropdown lists stay solid. Anything that can only take a solid color uses the first stop.
 
+`background-texture = "stripes(#f7f7f7 #ececec 2)"` in `[bar]`, `[popups]`, `[menu]`, `[notifications]` and `[polkit]` lays lines over that fill: two hex colors in turn, each as many pixels high as the number says, or one. A bar has them only while it is solid.
+
 ### Surface shadows
 
 Outer shell cards can opt into one shadow per surface section. Shadows are off by default, so existing themes keep their appearance. Set `shadow-alpha` above zero to enable a shadow; setting only its color or geometry does not enable it.
@@ -417,6 +419,16 @@ border-alpha = 0.8
 If a color stop already includes alpha, the stop alpha and `border-alpha` are
 combined.
 
+A border can also be a raised edge, lit from the top left:
+
+```toml
+[popups]
+border = "bevel(#ffffff #dfdfdf #808080 #000000)"
+border-width = 2
+```
+
+The four colors are the outer light, inner light, inner shade and outer shade. Two colors, `bevel(#ffffff #808080)`, make a single ring. In reverse order the edge is sunken. A bevel ignores the border alpha, and with rounded corners it turns into a plain border in the last color. `[bar]` takes `border` and `border-width` too, shown while the bar is solid.
+
 ### Border widths
 
 Border widths accept CSS-style lists:
@@ -485,6 +497,17 @@ focus-border-width = "2 2 2 4"
 ```
 
 Set a border width to `0` to keep the fill but remove that state border.
+
+A few keys are off unless set. `pressed-border` is a held button's border, and `field-border` a text field's. `field-background` fills text fields, and `normal-background`, `hover-cursor-background`, `focus-background`, `selected-background` and `pressed-background` fill buttons in each state (at rest only those with a border), with a color or a [gradient](#surface-fills):
+
+```toml
+[controls]
+normal-border     = "bevel(#ffffff #808080)"
+pressed-border    = "bevel(#808080 #ffffff)"
+field-border      = "bevel(#808080 #ffffff)"
+field-background  = "#ffffff"
+normal-background = "#ffffff #dddddd 90deg"
+```
 
 ### Surface sections
 

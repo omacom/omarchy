@@ -251,6 +251,7 @@ Item {
     height: body.height
     radius: Style.cornerRadius
     color: Commons.Color.notifications.background
+    texture: Border.texture("notifications")
     borderSpec: Border.surfaceSpec("notifications", "border", Commons.Color.notifications.border,
                                    Math.max(1, Style.space(2)))
   }

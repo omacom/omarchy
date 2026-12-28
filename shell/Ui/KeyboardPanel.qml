@@ -554,6 +554,7 @@ PanelWindow {
     color: Commons.Color.popups.background
     fillGradient: Commons.Color.popups.backgroundGradient
     borderSpec: root.borderSpec
+    texture: Border.texture("popups")
     padding: root.padding
     radius: Style.cornerRadius
 

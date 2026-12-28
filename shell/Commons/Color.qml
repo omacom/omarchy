@@ -55,6 +55,8 @@ QtObject {
   }
 
   function firstColorToken(value) {
+    var bevel = Geometry.bevelColors(value)
+    if (bevel.length > 0) return bevel[bevel.length - 1]
     var parts = String(value || "").replace(/^\s+|\s+$/g, "").split(/\s+/)
     for (var i = 0; i < parts.length; i++) {
       if (!parts[i].match(/^-?\d+(?:\.\d+)?deg$/)) return parts[i]
@@ -104,6 +106,15 @@ QtObject {
       else colors.push(Border.cssColor(flatColor(parts[i], colorFallback), alpha))
     }
     return colors.length > 1 ? { colors: colors.slice(0, 10), angle: angle } : null
+  }
+
+  // A button's or a text field's own fill, when the theme gives its state one:
+  // [controls] normal-background, field-background. A solid color is a gradient
+  // of one stop. Null leaves the control its usual fill.
+  function controlFill(state) {
+    var key = "controls." + state + "-background"
+    if (pick(key, "") === "") return null
+    return fillGradient(key, "", root.background, 1) || { colors: [flatColor(pick(key, ""), root.background)], angle: 0 }
   }
 
   // A surface fill where only a solid color fits: the gradient's first stop, as
