@@ -148,7 +148,8 @@ end
 -- A panel opened by a shortcut takes a moment to get the keyboard, and Escape
 -- pressed until then goes to the window beneath. Pass every Escape on to the
 -- shell as well, so a panel still opening can cancel; the window keeps it too.
-hl.bind("ESCAPE", hl.dsp.global("omarchy:escape"), { non_consuming = true })
+-- The shortcut's own keys may still be held, so any modifiers count.
+hl.bind("ESCAPE", hl.dsp.global("omarchy:escape"), { non_consuming = true, ignore_mods = true })
 
 o.bind("SUPER + CTRL + Z", "Zoom in", function()
   local zoom = hl.get_config("cursor.zoom_factor") or 1
