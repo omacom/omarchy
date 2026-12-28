@@ -76,3 +76,13 @@ if run_function add_caller_to_group nordvpn >/dev/null || [[ -s $tmp/calls ]]; t
   fail "another account can't join the VPN's group by itself" "$(<"$tmp/calls")"
 fi
 pass "only an administrator joins the VPN's group without a password"
+
+# A failed first database must not be hidden by a successful second one.
+printf '#!/bin/bash\necho "$1" >>"%s/calls"\n[[ $1 != "mysql" ]]\n' "$tmp" >"$tmp/bin/omarchy-apply-app-setup"
+chmod +x "$tmp/bin/omarchy-apply-app-setup"
+: >"$tmp/calls"
+if PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-install-docker-dbs" MySQL Redis >/dev/null; then
+  fail "docker-dbs reports a failed database even when the last one succeeds"
+fi
+[[ $(<"$tmp/calls") == $'mysql\nredis' ]] || fail "docker-dbs still tries each selected database" "$(<"$tmp/calls")"
+pass "docker-dbs reports a partial installation"
