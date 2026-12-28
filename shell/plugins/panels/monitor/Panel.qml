@@ -902,7 +902,9 @@ Panel {
 
         Column {
           id: panelColumn
-          width: scrollArea.availableWidth
+          // A mirrored Grid starts from a whole logical width. A fractional remainder
+          // pushes its last pill past the left clip.
+          width: Math.floor(scrollArea.availableWidth)
           spacing: Style.space(14)
 
           // A slider's row is as tall as its knob plus a control gap, with the
