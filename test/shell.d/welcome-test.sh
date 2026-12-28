@@ -166,11 +166,14 @@ if command -v quickshell >/dev/null 2>&1; then
     unset WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE DISPLAY
     qml_fixture_scratch
     mkdir -m 700 "$QML_FIXTURE_TMP/runtime"
+    mkdir -p "$QML_FIXTURE_TMP/home/.local/state/omarchy/current"
+    echo catppuccin >"$QML_FIXTURE_TMP/home/.local/state/omarchy/current/theme.name"
     theme_trace="$QML_FIXTURE_TMP/theme-trace"
     cat >"$QML_FIXTURE_TMP/bin/omarchy-theme-set" <<SH
 #!/bin/bash
 printf 'start:%s\n' "\$1" >>"$theme_trace"
-sleep 0.45
+if [[ \$1 == "gruvbox" ]]; then exit 1; fi
+if [[ \$1 == "kanagawa" ]]; then sleep 0.45; fi
 printf 'done:%s\n' "\$1" >>"$theme_trace"
 SH
     chmod +x "$QML_FIXTURE_TMP/bin/omarchy-theme-set"
@@ -180,12 +183,14 @@ SH
     # Both the in-flight switch (setsid --fork --wait) and the queued switch
     # handed off by detachPendingTheme() must finish after WelcomeData unloads.
     for _ in {1..40}; do
-      if [[ -f $theme_trace ]] && grep -Fxq 'done:tokyo-night' "$theme_trace" && grep -Fxq 'done:nord' "$theme_trace"; then
+      if [[ -f $theme_trace ]] && grep -Fxq 'done:kanagawa' "$theme_trace" && grep -Fxq 'done:nord' "$theme_trace"; then
         break
       fi
       sleep 0.1
     done
-    grep -Fxq 'done:tokyo-night' "$theme_trace" || fail "in-flight omarchy-theme-set survives Welcome unload" "$(cat "$theme_trace" 2>/dev/null || true)"
+    [[ $(sed -n '/^start:kanagawa$/q; s/^start://p' "$theme_trace") == $'tokyo-night\ngruvbox\ngruvbox\neverforest' ]] ||
+      fail "Welcome debounces themes and skips repeated and superseded picks" "$(<"$theme_trace")"
+    grep -Fxq 'done:kanagawa' "$theme_trace" || fail "in-flight omarchy-theme-set survives Welcome unload" "$(cat "$theme_trace" 2>/dev/null || true)"
     grep -Fxq 'done:nord' "$theme_trace" || fail "queued omarchy-theme-set hands off on Welcome unload" "$(cat "$theme_trace" 2>/dev/null || true)"
     pass "in-flight and queued live theme switches survive closing Welcome"
   )

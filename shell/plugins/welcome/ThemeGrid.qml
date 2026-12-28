@@ -3,7 +3,7 @@ import qs.Commons
 import qs.Commons as Commons
 
 // Live 6-column theme swatch grid for Welcome's Theme step. Clicking a swatch
-// applies immediately; keyboard navigation debounces in WelcomeCard. While a
+// applies immediately. Keyboard navigation debounces in WelcomeData. While a
 // switch is in flight, the active swatch's accent border gently breathes.
 WelcomeScroll {
   id: root

@@ -36,7 +36,6 @@ ShellRoot {
   property var failures: []
   property string finished: ""
   property int dismissCount: 0
-  property var themeRequests: []
   property point at
   property real was: 0
   property int listed: 0
@@ -52,6 +51,13 @@ ShellRoot {
 
   function key(code, text) {
     card.handleKey({ key: code, text: text || "", modifiers: 0, isAutoRepeat: false })
+  }
+
+  function expectTheme(id) {
+    var data = dataUnloadLoader.item
+    for (var i = 0; i < 100 && (data.applyingTheme || data.pendingThemeApply); i++) pointer.wait(20)
+    check(!data.applyingTheme && !data.pendingThemeApply && data.currentTheme === id && card.activeTheme === id,
+      "expected " + id + ", applied " + data.currentTheme + ", highlighted " + card.activeTheme)
   }
 
   function cards(item, found) {
@@ -113,13 +119,15 @@ ShellRoot {
       id: card
       anchors.centerIn: parent
       steps: WelcomeModel.tourSteps(root.menu.items, root.menu.itemOrder, root.guards, root.sampleThemes, "cloud", null)
-      currentTheme: "catppuccin"
-      initialTheme: "catppuccin"
+      currentTheme: dataUnloadLoader.item?.selectedTheme ?? ""
+      initialTheme: dataUnloadLoader.item?.initialTheme ?? ""
+      applyingTheme: dataUnloadLoader.item?.applyingTheme ?? false
       agentsAvailable: root.agentsUp
       ready: root.menu.itemOrder.length > 0
       onFinished: function(argv) { root.finished = argv.join(" ") }
       onDismissed: root.dismissCount++
-      onThemeRequested: function(themeId) { root.themeRequests = root.themeRequests.concat([themeId]) }
+      onThemeRequested: function(themeId, immediate) { dataUnloadLoader.item.applyTheme(themeId, immediate) }
+      onFlushPendingTheme: dataUnloadLoader.item.flushPendingTheme()
       onStepViewed: function(stepId) { root.viewed = root.viewed.concat([stepId]) }
     }
   }
@@ -242,21 +250,35 @@ ShellRoot {
         root.key(Qt.Key_Return) // Layout -> Theme
         root.check(card.step && card.step.id === "theme", "on theme step")
         root.check(root.viewed.indexOf("theme") !== -1, "stepViewed fired for theme")
-        root.themeRequests = []
+        card.selectTheme("catppuccin", true)
+        root.check(!card.applyingTheme, "clicking the current theme leaves its wallpaper alone")
         for (var i = 0; i < 5; i++) root.key(Qt.Key_Right)
         root.check(card.activeTheme === "tokyo-night", "5 quick Right arrows land on 6th theme: " + card.activeTheme)
-        root.check(root.themeRequests.length === 0, "debounced theme has not fired synchronously")
+        root.check(!card.applyingTheme, "debounced theme has not fired synchronously")
       }, 520],
 
       [function() {
-        root.check(JSON.stringify(root.themeRequests) === JSON.stringify(["tokyo-night"]),
-          "5 quick arrows fire exactly one theme request: " + JSON.stringify(root.themeRequests))
+        root.expectTheme("tokyo-night")
         root.key(Qt.Key_Tab)
         root.key(Qt.Key_Left)
-        root.check(card.focusZone === "keep" && card.queuedTheme === "" && card.activeTheme === "tokyo-night",
+        root.check(card.focusZone === "keep" && !dataUnloadLoader.item.pendingThemeApply && card.activeTheme === "tokyo-night",
           "Left on Reset does not preview another theme")
         root.key(Qt.Key_Down)
         root.check(card.focusZone === "control", "Down from Reset returns to the theme grid")
+        card.selectTheme("tokyo-night", true)
+        root.check(!card.applyingTheme, "re-clicking a successful switch does nothing")
+
+        // Gruvbox fails. Re-selecting it while running cancels the queued pick
+        // without retrying it. A later failure must preserve a newer choice.
+        card.selectTheme("gruvbox", true)
+        card.selectTheme("everforest", true)
+        card.selectTheme("gruvbox", true)
+        root.expectTheme("tokyo-night")
+        card.selectTheme("gruvbox", true)
+        card.selectTheme("everforest", true)
+        root.check(card.activeTheme === "everforest", "the latest queued pick is highlighted")
+        root.expectTheme("everforest")
+
 
         // Theme -> Dictation -> Tailscale, test toggle Space/Left/Right/click.
         root.key(Qt.Key_Return) // Theme -> Dictation
@@ -338,9 +360,7 @@ ShellRoot {
 
         // Start a slow live theme switch inside a Loader, queue a second theme,
         // hand off pending, and immediately unload WelcomeData (simulating closing Welcome).
-        dataUnloadLoader.active = true
-        root.check(!!dataUnloadLoader.item, "WelcomeData loaded for unload test")
-        dataUnloadLoader.item.applyTheme("tokyo-night")
+        dataUnloadLoader.item.applyTheme("kanagawa")
       }, 140],
 
       [function() {
@@ -353,7 +373,6 @@ ShellRoot {
 
   Loader {
     id: dataUnloadLoader
-    active: false
     sourceComponent: Component { Welcome.WelcomeData {} }
   }
 

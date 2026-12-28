@@ -63,13 +63,19 @@ Item {
 
   property int generation: 0
   property string pendingThemeApply: ""
-  readonly property bool applyingTheme: themeApplyProc.running || pendingThemeApply !== ""
+  readonly property bool applyingTheme: themeApplyProc.themeId !== ""
+  // A failed switch drops out of the selection without touching a newer pick.
+  readonly property string selectedTheme: pendingThemeApply || themeApplyProc.themeId || currentTheme
 
   // Re-reads live system state if Welcome is summoned again while already open.
   // Bumping `generation` ensures an in-flight process from an earlier opening
   // cannot mark the new opening ready with stale answers.
   function reload() {
     generation++
+    if (themeDebounce.running) {
+      themeDebounce.stop()
+      pendingThemeApply = ""
+    }
     frozen = false
     defaultSettled = false
     userSettled = false
@@ -99,29 +105,43 @@ Item {
     }
   }
 
-  // Serialized live theme switcher: at most one `omarchy-theme-set` runs at a
-  // time; if the pick moves on while one is running, the latest pick runs on exit.
-  // `setsid --fork --wait` always forks into a new session so unloading the
-  // plugin kills only the waiter, never a mid-flight theme switch.
-  function applyTheme(themeId) {
+  // Clicks and debounced arrows share one queue. Picking the in-flight theme
+  // again cancels any queued switch. Reapplying a theme cycles its wallpaper.
+  function applyTheme(themeId, immediate) {
     if (!themeId || !/^[A-Za-z0-9][A-Za-z0-9._ -]*$/.test(themeId)) return
-    if (themeApplyProc.running) {
-      pendingThemeApply = themeId
-      return
+    pendingThemeApply = themeId === (themeApplyProc.themeId || currentTheme) ? "" : themeId
+    if (immediate === false && pendingThemeApply) themeDebounce.restart()
+    else flushPendingTheme()
+  }
+
+  Timer {
+    id: themeDebounce
+    interval: 350
+    onTriggered: root.flushPendingTheme()
+  }
+
+  function flushPendingTheme() {
+    themeDebounce.stop()
+    if (applyingTheme || !pendingThemeApply) return
+    // A failed switch can leave the queued return theme already active.
+    if (pendingThemeApply !== currentTheme) {
+      themeApplyProc.themeId = pendingThemeApply
+      // Unloading the plugin kills only the waiter, never the switch.
+      themeApplyProc.command = ["setsid", "--fork", "--wait", "omarchy-theme-set", pendingThemeApply]
+      themeApplyProc.running = true
     }
     pendingThemeApply = ""
-    themeApplyProc.appliedId = themeId
-    themeApplyProc.command = ["setsid", "--fork", "--wait", "omarchy-theme-set", themeId]
-    themeApplyProc.running = true
   }
 
   // Hands any theme queued behind an in-flight switch to a detached process
   // before the plugin unloads; omarchy-theme-set serializes via its own flock.
   function detachPendingTheme() {
+    flushPendingTheme()
     var next = pendingThemeApply
     pendingThemeApply = ""
-    if (next !== "" && (!themeApplyProc.running || next !== themeApplyProc.appliedId)) {
-      Quickshell.execDetached(["omarchy-theme-set", next])
+    if (next !== "") {
+      // The first switch can still fail after close, leaving next active.
+      Quickshell.execDetached(["env", "OMARCHY_THEME_KEEP_BACKGROUND=1", "omarchy-theme-set", next])
     }
   }
 
@@ -250,7 +270,6 @@ Item {
       root.themeNameSettled = true
     }
     onLoadFailed: {
-      root.currentTheme = ""
       if (!root.themeNameSettled) root.initialTheme = ""
       root.themeNameSettled = true
     }
@@ -302,15 +321,13 @@ Item {
 
   Process {
     id: themeApplyProc
-    property string appliedId: ""
-    onExited: {
-      if (root.pendingThemeApply !== "" && root.pendingThemeApply !== appliedId) {
-        var next = root.pendingThemeApply
-        root.pendingThemeApply = ""
-        root.applyTheme(next)
-      } else {
-        root.pendingThemeApply = ""
-      }
+    property string themeId: ""
+    onExited: function(exitCode, exitStatus) {
+      if (exitCode === 0 && exitStatus === 0) root.currentTheme = themeId
+      themeId = ""
+      if (root.pendingThemeApply) Qt.callLater(function() {
+        if (!themeDebounce.running) root.flushPendingTheme()
+      })
     }
   }
 }

@@ -62,7 +62,6 @@ Item {
   }
 
   function close() {
-    card.flushPendingTheme()
     data.detachPendingTheme()
     opened = false
     release(false)
@@ -107,7 +106,6 @@ Item {
   }
 
   function dismiss() {
-    card.flushPendingTheme()
     data.detachPendingTheme()
     if (shell && typeof shell.hide === "function") shell.hide((manifest && manifest.id) || "omarchy.welcome")
     else close()
@@ -167,7 +165,7 @@ Item {
         id: card
         anchors.centerIn: parent
         steps: data.steps
-        currentTheme: data.currentTheme
+        currentTheme: data.selectedTheme
         initialTheme: data.initialTheme
         applyingTheme: data.applyingTheme
         agentsAvailable: data.agentsAvailable
@@ -187,7 +185,8 @@ Item {
 
         onDismissed: root.dismiss()
         onAboutToList: data.freezeAgents(root.agentsPanelThere())
-        onThemeRequested: function(themeId) { data.applyTheme(themeId) }
+        onThemeRequested: function(themeId, immediate) { data.applyTheme(themeId, immediate) }
+        onFlushPendingTheme: data.flushPendingTheme()
         onStepViewed: function(stepId) {
           if (stepId === "keys") root.sawKeys = true
           else if (stepId === "theme") root.sawTheme = true

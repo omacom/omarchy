@@ -25,10 +25,6 @@ BorderSurface {
   property var staged: ({})
   // Staged sub-options by step id (e.g. Superwhisper "cloud" vs "offline").
   property var stagedSub: ({})
-  // Selected theme id on the Theme step (empty until the user picks one).
-  property string pickedTheme: ""
-  // Pending debounced theme id waiting to be applied.
-  property string queuedTheme: ""
   // True while omarchy-theme-set is actively applying a live theme switch.
   property bool applyingTheme: false
   // Armed on first Esc / Skip when staged changes exist; second press discards.
@@ -57,21 +53,13 @@ BorderSurface {
     easing.bezierCurve: Style.easeOut
   }
 
-  // Coalesces rapid keyboard arrow presses on the Theme step into one switch.
-  // Mouse clicks bypass this timer and apply immediately.
-  Timer {
-    id: themeDebounce
-    interval: 350
-    onTriggered: root.flushPendingTheme()
-  }
-
   signal dismissed()
   // Emitted once as the tour leaves Splash so Welcome can freeze IPC availability.
   signal aboutToList()
   // Emitted whenever a step or "ready" is presented on screen.
   signal stepViewed(string stepId)
-  // Emitted when a debounced theme pick should be applied live.
-  signal themeRequested(string themeId)
+  signal themeRequested(string themeId, bool immediate)
+  signal flushPendingTheme()
   // Emitted when a Ready action is confirmed: argv to execute (empty = close only).
   signal finished(var argv)
 
@@ -101,9 +89,7 @@ BorderSurface {
     : options.length <= 3 ? Math.max(1, options.length)
     : 2
   readonly property int themeColumns: 6
-  readonly property string activeTheme: pickedTheme !== "" ? pickedTheme
-    : currentTheme !== "" ? currentTheme
-    : (themes.length > 0 ? themes[0].id : "")
+  readonly property string activeTheme: currentTheme || (themes.length > 0 ? themes[0].id : "")
   readonly property string initialThemeName: {
     if (initialTheme === "") return ""
     for (var i = 0; i < themes.length; i++) if (themes[i].id === initialTheme) return themes[i].name
@@ -129,11 +115,8 @@ BorderSurface {
   // ------------------------------------------------------------- navigation
 
   function start() {
-    themeDebounce.stop()
     staged = ({})
     stagedSub = ({})
-    pickedTheme = ""
-    queuedTheme = ""
     confirmDiscard = false
     stepIndex = -1
     focusZone = "control"
@@ -150,15 +133,6 @@ BorderSurface {
   function begin() {
     if (ready) goToStep(0)
     else pendingStart = true
-  }
-
-  function flushPendingTheme() {
-    themeDebounce.stop()
-    if (queuedTheme !== "") {
-      var id = queuedTheme
-      queuedTheme = ""
-      themeRequested(id)
-    }
   }
 
   function goToStep(index) {
@@ -267,11 +241,8 @@ BorderSurface {
   function selectTheme(themeId, immediate) {
     if (!ready || !isTheme || !themeId) return
     confirmDiscard = false
-    pickedTheme = themeId
     focusZone = "control"
-    queuedTheme = themeId
-    if (immediate) flushPendingTheme()
-    else themeDebounce.restart()
+    themeRequested(themeId, immediate)
   }
 
   function resetTheme() {
