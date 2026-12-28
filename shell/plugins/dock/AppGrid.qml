@@ -24,8 +24,6 @@ Item {
   // The app whose menu is open, and where it opened.
   property var menuEntry: null
   property point menuPoint
-  property string filterText: ""
-  onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
   readonly property string activeFilterText: filterInput.effectiveText
   onActiveFilterTextChanged: {
     if (!root.opened) return
@@ -67,9 +65,9 @@ Item {
     }
     // The cells from last time are reused when nothing changed, so the grid
     // opens with its icons already drawn.
-    if (root.appsStale || root.appsQuery !== query || root.filterText !== query || root.activeFilterText !== query || root.apps.length === 0) {
+    if (root.appsStale || root.appsQuery !== query || filterInput.text !== query || root.activeFilterText !== query || root.apps.length === 0) {
       filterInput.clearAll()
-      root.filterText = query
+      filterInput.text = query
       root.rebuild()
     } else {
       grid.positionViewAtBeginning()
@@ -334,13 +332,12 @@ Item {
             color: Commons.Color.menu.text
             font.family: Style.font.menuFamily
             font.pixelSize: Style.font.heading
-            onTextChanged: if (text !== root.filterText) root.filterText = text
           }
 
           Text {
             anchors.fill: filterInput
             verticalAlignment: Text.AlignVCenter
-            visible: !root.filterText && !filterInput.preeditText
+            visible: !root.activeFilterText
             textFormat: Text.PlainText
             text: Commons.I18n.t("dock.searchApps")
             color: Commons.Color.menu.text

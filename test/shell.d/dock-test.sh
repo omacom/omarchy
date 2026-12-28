@@ -326,16 +326,13 @@ const appGridFns = [
   appGridQml.match(/function rebuild\(\) \{[\s\S]*?\n  \}/)[0]
 ].join('\n')
 const allAppRows = [{ entry: { id: 'firefox' } }, { entry: { id: 'terminal' } }, { entry: { id: 'terminal-settings' } }]
-let appGridText = ''
 let appGridPreedit = ''
 const appGridCtx = {
   opened: false,
   selectedIndex: 0,
   appsStale: false,
   appsQuery: '',
-  get filterText() { return appGridText },
-  set filterText(v) { appGridText = v },
-  get activeFilterText() { return appGridText + appGridPreedit },
+  get activeFilterText() { return this.filterInput.text + appGridPreedit },
   apps: [],
   appLibrary: {
     refreshIcons() {},
@@ -344,7 +341,8 @@ const appGridCtx = {
   },
   grid: { positionViewAtBeginning() {} },
   filterInput: {
-    clearAll() { appGridText = ''; appGridPreedit = '' },
+    text: '',
+    clearAll() { this.text = ''; appGridPreedit = '' },
     forceActiveFocus() {}
   },
   Qt: { callLater() {} }
@@ -375,7 +373,7 @@ assertEqual(appGridCtx.apps.length, 3, 'leftover preedit does not narrow the reo
 appGridCtx.opened = false
 appGridCtx.open('term')
 assertEqual(appGridCtx.apps.length, 2, 'app grid opens filtered when given an initial search')
-assertEqual(appGridCtx.filterText, 'term', 'app grid populates filterText for an initial search')
+assertEqual(appGridCtx.filterInput.text, 'term', 'app grid populates the field for an initial search')
 assertEqual(appGridCtx.appsQuery, 'term', 'app grid records appsQuery for an initial search')
 appGridPreedit = 'inal-settings'
 appGridCtx.rebuild()
