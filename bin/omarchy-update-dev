@@ -47,3 +47,19 @@ for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
     echo "Warning: couldn't build ${name}-core (requires Go); continuing so system package updates can supply it." >&2
   fi
 done
+
+# A Rust core replaces a script that stays, so one that can't be built is only left out.
+for manifest in "$OMARCHY_PATH"/cmd/*/Cargo.toml; do
+  [[ -e $manifest ]] || continue
+  dir=${manifest%/Cargo.toml}
+  name=${dir##*/}
+  core="$OMARCHY_PATH/bin/${name}-core"
+  if command -v cargo >/dev/null && (cd "$dir" && cargo build --quiet --release --locked --target-dir build/target) &&
+    install -m755 "$dir/build/target/release/${name}-core" "$core"; then
+    continue
+  fi
+  if [[ $before_head != "$after_head" ]]; then
+    rm -f -- "$core"
+  fi
+  echo "Warning: couldn't build ${name}-core, which takes Rust. Without it, its script runs instead." >&2
+done

@@ -37,8 +37,8 @@ themes/, applications/, config/. Files installed at fixed system paths
 creation) are NOT covered — for those, use omarchy-dev-pkg-test to build
 and install the package from the checkout.
 
-Go cores under cmd/ are built into the checkout's bin/ here. Link again
-after changing cmd/.
+Go and Rust cores under cmd/ are built into the checkout's bin/ here. Link
+again after changing cmd/.
 
 Also writes $sudoers_file so sudo resolves omarchy-*
 from the checkout instead of the packaged copies, and links every agent
@@ -146,6 +146,24 @@ for mod in "$target"/cmd/*/go.mod; do
       echo "Error: couldn't build ${name}-core (requires Go) and no packaged ${name}-core is installed." >&2
       exit 1
     fi
+  fi
+done
+
+# A Rust core replaces a script that stays, so one that can't be built stops nothing.
+for manifest in "$target"/cmd/*/Cargo.toml; do
+  [[ -e $manifest ]] || continue
+  dir=${manifest%/Cargo.toml}
+  name=${dir##*/}
+  if [[ -z $staged_cores ]]; then
+    mkdir -p "$target/bin"
+    staged_cores=$(mktemp -d "$target/bin/.omarchy-dev-link.XXXXXX")
+  fi
+  if command -v cargo >/dev/null && (cd "$dir" && cargo build --quiet --release --locked --target-dir build/target) &&
+    install -m755 "$dir/build/target/release/${name}-core" "$staged_cores/${name}-core"; then
+    built_cores+=("$name")
+  else
+    echo "Warning: couldn't build ${name}-core, which takes Rust. Its script runs instead." >&2
+    fallback_cores+=("$name")
   fi
 done
 

@@ -200,6 +200,37 @@ grep -F "continuing so system package updates can supply it" "$test_tmp/update-n
   fail "omarchy-update-dev warns when rebuild fails without fallback" "$(cat "$test_tmp/update-nofallback.err")"
 pass "omarchy-update-dev warns and continues without blocking system package updates when rebuild fails"
 
+# Both build Rust cores as well. One that can't be built is left out, and its script runs.
+rm -r "$checkout/cmd/omarchy-theme"
+printf '#!/bin/bash\n[[ $1 == "build" ]] && install -Dm755 /dev/null "build/target/release/${PWD##*/}-core"\n' >"$test_tmp/cargo-works"
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/cargo-fails"
+for rust_checkout in "$checkout" "$git_work"; do
+  mkdir -p "$rust_checkout/cmd/omarchy-idle"
+  touch "$rust_checkout/cmd/omarchy-idle/Cargo.toml"
+done
+rust_core="bin/omarchy-idle-core"
+
+install -m755 "$test_tmp/cargo-works" "$stub_bin/cargo"
+run_dev link "$checkout" --no-reboot >/dev/null
+[[ -x $checkout/$rust_core ]] || fail "dev link builds the checkout's Rust cores"
+OMARCHY_PATH="$git_work" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null
+[[ -x $git_work/$rust_core ]] || fail "omarchy-update-dev builds Rust cores"
+pass "dev link and omarchy-update-dev build Rust cores"
+
+install -m755 "$test_tmp/cargo-fails" "$stub_bin/cargo"
+rm -rf "$checkout/cmd/omarchy-idle/build" "$git_work/cmd/omarchy-idle/build"
+run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/rust.err"
+[[ ! -e $checkout/$rust_core ]] || fail "dev link leaves a stale Rust core behind"
+grep -F "couldn't build omarchy-idle-core" "$test_tmp/rust.err" >/dev/null ||
+  fail "dev link warns about a Rust core it can't build" "$(cat "$test_tmp/rust.err")"
+OMARCHY_PATH="$git_work" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>&1
+[[ -x $git_work/$rust_core ]] || fail "omarchy-update-dev keeps a Rust core the pull didn't change"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m next
+git -C "$test_tmp/other-checkout" push -q
+OMARCHY_PATH="$git_work" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>&1
+[[ ! -e $git_work/$rust_core ]] || fail "omarchy-update-dev drops a stale Rust core"
+pass "dev link and omarchy-update-dev go on without a Rust core they can't build"
+
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
 
