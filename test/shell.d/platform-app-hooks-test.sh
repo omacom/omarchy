@@ -29,7 +29,11 @@ for operation in post-install pre-remove; do
 #!/bin/bash
 printf '%s %s\n' "$operation" "\$*" >>"$tmp/calls"
 ls "\$HOME/.config" 2>/dev/null | grep -- '-flags.conf$' >"$tmp/flags-at-hook" || true
-[[ ! -e $tmp/fail ]]
+if [[ -e $tmp/fail ]]; then
+  # Simulate an edit made while setup was running.
+  [[ -f \$HOME/.config/chromium-flags.conf ]] && echo --user-edit >>"\$HOME/.config/chromium-flags.conf"
+  exit 1
+fi
 SH
   chmod 755 "$lifecycle/usr/lib/omarchy/mac/$operation"
 done
@@ -110,6 +114,8 @@ check_chromium_reset "$ROOT/bin/omarchy-install-browser-extensions" chromium
 # Retry in the same home after the failed repair above.
 [[ ! -e $tmp/home/.config/chromium-flags.conf ]] ||
   fail "apple: failed extension repair removes the incomplete flags file"
+grep -Fxq -- --user-edit "$tmp/home/.config/chromium-flags.conf.bak."* ||
+  fail "apple: failed extension repair backs up edits made during setup"
 run_in_home apple "$ROOT/bin/omarchy-install-browser-extensions" chromium ||
   fail "apple: retrying extension repair after rollback succeeds" "$(cat "$tmp/output")"
 [[ $(<"$tmp/calls") == "post-install chromium" && -f $tmp/home/.config/chromium-flags.conf ]] ||
