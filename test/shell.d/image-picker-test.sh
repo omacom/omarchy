@@ -213,6 +213,7 @@ function deleteContext(path, extras, inThemeMode, inThemeDeleteMode = false) {
     activeFilterText: '', group: '',
     deleteThemeProc: { running: false, command: [] },
     deleteConfirm: { selectedIndex: 0 },
+    filterInput: { commits: 0, commitComposition() { this.commits += 1 } },
     ImagePickerModel: picker,
     nameForPath: picker.nameForPath,
     currentPath() { return path }

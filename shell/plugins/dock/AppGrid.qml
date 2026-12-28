@@ -105,6 +105,7 @@ Item {
 
   function requestUninstall(entry) {
     if (!entry) return
+    filterInput.commitComposition()
     root.menuEntry = null
     uninstallConfirm.selectedIndex = 1
     root.uninstallEntry = entry
@@ -280,7 +281,6 @@ Item {
             return
           }
           if (event.key === Qt.Key_Delete) {
-            if (filterInput.inputMethodComposing) Qt.inputMethod.commit()
             root.requestUninstall(root.apps[root.selectedIndex])
           } else if (event.key === Qt.Key_Escape) {
             if (root.menuEntry) root.menuEntry = null

@@ -235,6 +235,7 @@ Item {
 
   function requestClearHistory() {
     if (root.history.length === 0) return
+    filterInput.commitComposition()
     clearConfirm.selectedIndex = 1
     root.clearConfirmOpen = true
   }
@@ -587,7 +588,6 @@ Item {
             event.accepted = true
           } else if (event.key === Qt.Key_Delete) {
             if (event.modifiers & Qt.ShiftModifier) {
-              if (filterInput.inputMethodComposing) Qt.inputMethod.commit()
               root.requestClearHistory()
             } else {
               root.removeDisplayIndex(root.selectedIndex)

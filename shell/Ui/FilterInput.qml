@@ -14,21 +14,43 @@ TextInput {
   // an extra keystroke to commit it.
   readonly property string effectiveText: text + preeditText
 
+  // On Wayland text-input-v3, Qt.inputMethod.reset() only clears pending
+  // backend state and clear() skips local preedit when read-only or unfocused;
+  // a non-matching setText() cancels QQuickTextInput's local preedit directly.
+  function cancelLocalPreedit() {
+    if (!inputMethodComposing && !preeditText) return
+    var committed = text
+    text = committed ? "" : " "
+    text = committed
+  }
+
   // Drop any in-progress IME composition or candidate popup when the field
   // closes or yields to a modal confirmation dialog.
-  onReadOnlyChanged: if (readOnly && (activeFocus || inputMethodComposing || preeditText)) Qt.inputMethod.reset()
+  onReadOnlyChanged: {
+    if (!readOnly) return
+    if (activeFocus || inputMethodComposing || preeditText) Qt.inputMethod.reset()
+    cancelLocalPreedit()
+  }
+
+  // Commit any in-progress IME composition into text before opening a modal
+  // dialog, so Wayland text-input-v3 (where Qt.inputMethod.commit() only sends
+  // the protocol commit) keeps the composed characters instead of dropping them
+  // when readOnly becomes true.
+  function commitComposition() {
+    if (!inputMethodComposing && !preeditText) return
+    Qt.inputMethod.commit()
+    if (inputMethodComposing || preeditText) {
+      var combined = effectiveText
+      if (combined !== text) text = combined
+      else cancelLocalPreedit()
+    }
+  }
 
   // Clear both committed text and any active IME preedit.
   function clearAll() {
     if (text !== "") text = ""
     if (inputMethodComposing || preeditText) clear()
-    if (inputMethodComposing || preeditText) {
-      // On Wayland text-input-v3, Qt.inputMethod.reset() only clears pending
-      // backend state and clear() skips local preedit when read-only or
-      // unfocused; a non-matching setText() cancels local preedit directly.
-      text = " "
-      text = ""
-    }
+    cancelLocalPreedit()
   }
 
   // Leave ordinary Backspace to the input method or TextInput. The two

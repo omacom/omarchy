@@ -576,6 +576,7 @@ Item {
 
   function requestDeleteSelectedTheme() {
     if (!canDeleteSelectedTheme()) return
+    filterInput.commitComposition()
     pendingDeleteTheme = selectedThemeName()
     deleteConfirm.selectedIndex = 1
     deleteConfirmOpen = true
@@ -949,7 +950,6 @@ Item {
               root.applySelected()
               event.accepted = true
             } else if (event.key === Qt.Key_Delete && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
-              if (filterInput.inputMethodComposing) Qt.inputMethod.commit()
               root.requestDeleteSelectedTheme()
               event.accepted = true
             } else if (root.filterable && filterInput.handleEditKey(event)) {

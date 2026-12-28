@@ -345,6 +345,7 @@ const appGridCtx = {
   grid: { positionViewAtBeginning() {} },
   filterInput: {
     clearAll() { appGridText = ''; appGridPreedit = '' },
+    commitComposition() { appGridText += appGridPreedit; appGridPreedit = '' },
     forceActiveFocus() {}
   },
   Qt: { callLater() {} }

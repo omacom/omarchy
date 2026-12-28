@@ -32,6 +32,9 @@ const vm = require('vm')
 
 const qml = fs.readFileSync(path.join(root, 'shell/Ui/FilterInput.qml'), 'utf8')
 const effectiveExpr = /readonly property string effectiveText: ([^\n]+)/.exec(qml)[1]
+const cancelLocalPreeditFn = qml.match(/function cancelLocalPreedit\(\) \{[\s\S]*?\n  \}/)[0]
+const onReadOnlyBody = qml.match(/onReadOnlyChanged: \{([\s\S]*?)\n  \}/)[1]
+const commitCompositionFn = qml.match(/function commitComposition\(\) \{[\s\S]*?\n  \}/)[0]
 const clearAllFn = qml.match(/function clearAll\(\) \{[\s\S]*?\n  \}/)[0]
 const handleEditKeyFn = qml.match(/function handleEditKey\(event\) \{[\s\S]*?\n  \}/)[0]
 
@@ -47,11 +50,14 @@ const QtConst = {
 
 function makeInput(initialText, preeditText, readOnly = false, activeFocus = !readOnly) {
   let committed = initialText
+  let isReadOnly = readOnly
   let resets = 0
+  let commits = 0
   let textWrites = 0
 
   // Model Qt6 QQuickTextInput + QWaylandTextInputv3:
   // - Qt.inputMethod.reset() only clears pending backend state, not preeditText.
+  // - Qt.inputMethod.commit() only sends the protocol commit, not local text/preedit.
   // - setText() returns early when unchanged; otherwise it calls cancelPreedit().
   // - clear() calls cancelPreedit() only when editable and focused, then clears text.
   function cancelPreedit() {
@@ -69,7 +75,12 @@ function makeInput(initialText, preeditText, readOnly = false, activeFocus = !re
       textWrites += 1
     },
     preeditText,
-    readOnly,
+    get readOnly() { return isReadOnly },
+    set readOnly(value) {
+      if (value === isReadOnly) return
+      isReadOnly = value
+      ctx._onReadOnlyChanged()
+    },
     activeFocus,
     clear() {
       if (!ctx.readOnly && ctx.activeFocus) cancelPreedit()
@@ -78,16 +89,23 @@ function makeInput(initialText, preeditText, readOnly = false, activeFocus = !re
     get inputMethodComposing() { return this.preeditText.length > 0 },
     get effectiveText() { return new Function('text', 'preeditText', `return ${effectiveExpr}`)(this.text, this.preeditText) },
     get resets() { return resets },
+    get commits() { return commits },
     get textWrites() { return textWrites },
     Qt: Object.assign({}, QtConst, {
       inputMethod: {
         reset() {
           resets += 1
+        },
+        commit() {
+          commits += 1
         }
       }
     })
   }
-  vm.runInNewContext(`${clearAllFn}\n${handleEditKeyFn}`, ctx)
+  vm.runInNewContext(
+    `${cancelLocalPreeditFn}\nfunction _onReadOnlyChanged() {${onReadOnlyBody}\n}\n${commitCompositionFn}\n${clearAllFn}\n${handleEditKeyFn}`,
+    ctx
+  )
   return ctx
 }
 
@@ -153,6 +171,34 @@ assertEqual(
   'readOnly blocks Ctrl+U even with active preedit'
 )
 assertEqual(fi.resets, 0, 'readOnly handleEditKey does not reset the IME')
+
+// 8. Turning readOnly on drops unfinished preedit locally on Wayland text-input-v3.
+fi = makeInput('sample ', '한')
+fi.readOnly = true
+assertEqual(fi.preeditText, '', 'readOnly clears local preedit even when Qt.inputMethod.reset() leaves it set')
+assertEqual(fi.text, 'sample ', 'readOnly preserves already committed text')
+assertEqual(fi.effectiveText, 'sample ', 'readOnly drops unfinished preedit from effectiveText')
+
+// 9. Turning readOnly on with preedit-only text leaves effectiveText empty.
+fi = makeInput('', '한')
+fi.readOnly = true
+assertEqual(fi.preeditText, '', 'readOnly clears preedit-only composition')
+assertEqual(fi.effectiveText, '', 'readOnly leaves effectiveText empty for preedit-only composition')
+
+// 10. commitComposition materializes Wayland preedit into text before readOnly flips.
+fi = makeInput('sample ', '한')
+fi.commitComposition()
+assertEqual(fi.commits, 1, 'commitComposition invokes Qt.inputMethod.commit()')
+assertEqual(fi.text, 'sample 한', 'commitComposition preserves composed text locally on Wayland text-input-v3')
+assertEqual(fi.preeditText, '', 'commitComposition clears local preedit')
+fi.readOnly = true
+assertEqual(fi.effectiveText, 'sample 한', 'readOnly after commitComposition keeps the committed query')
+
+// 11. commitComposition is a no-op when not composing.
+fi = makeInput('sample', '')
+fi.commitComposition()
+assertEqual(fi.commits, 0, 'commitComposition skips Qt.inputMethod.commit() when idle')
+assertEqual(fi.textWrites, 0, 'commitComposition avoids text writes when idle')
 JS
 
 require_compositor "Wayland filter input composition"
@@ -163,7 +209,9 @@ QT_QPA_PLATFORM=wayland QT_IM_MODULE=wayland QT_QUICK_BACKEND=software "$probe" 
   case $? in
     2) fail "Ctrl+U cancels Wayland preedit" ;;
     3) fail "Ctrl+Backspace cancels Wayland preedit and keeps the prefix" ;;
+    4) fail "readOnly drops Wayland preedit and disables input method" ;;
+    5) fail "commitComposition keeps Wayland preedit across readOnly" ;;
     *) fail "Wayland filter input receives focus" ;;
   esac
 }
-pass "Ctrl+U and Ctrl+Backspace cancel Wayland preedit"
+pass "Wayland preedit clears on shortcuts, readOnly, and modal commit"
