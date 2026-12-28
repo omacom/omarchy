@@ -20,6 +20,8 @@ export HOME="$tmp/home" XDG_CACHE_HOME="$tmp/cache" OMARCHY_PATH="$ROOT" PATH="$
 export OMARCHY_THEME_CATALOG_URL="file://$site" OMARCHY_THEME_METRICS_URL="file://$site/metrics.json"
 export GIT_CONFIG_GLOBAL="$tmp/gitconfig"
 git config --global url."file://$repo".insteadOf "https://example.com/dune"
+# As on GitHub, where the listed themes are.
+git config --global uploadpack.allowFilter true
 git config --global user.name Test
 git config --global user.email test@example.com
 
@@ -41,7 +43,8 @@ list() {
 
 # A theme is taken without what isn't part of one, folders with a picture's name included.
 mkdir -p "$repo"/{backgrounds,evil.png,bin}
-touch "$repo"/{light.mode,LICENSE,run.sh,hyprland.lua,evil.png/run,bin/tool} "$repo/backgrounds/"{"1 dune.jpg",run}
+echo run >"$repo/run.sh"
+touch "$repo"/{light.mode,LICENSE,hyprland.lua,evil.png/run,bin/tool} "$repo/backgrounds/"{"1 dune.jpg",run}
 
 first=$(commit first)
 second=$(commit second)
@@ -52,9 +55,10 @@ omarchy-theme-install dune >/dev/null
 [[ $(<"$tmp/set") == "dune" ]] || fail "a listed theme is switched to once it is installed"
 pass "a listed theme is installed at the version the site checked"
 
-files=$(cd "$theme" && find . -path ./.git -prune -o -type f -print | sort)
+files=$(cd "$theme" && find . -path ./.git -prune -o -type f -print | LC_ALL=C sort)
 [[ $files == $'./LICENSE\n./backgrounds/1 dune.jpg\n./colors.toml\n./light.mode' ]] ||
   fail "a listed theme brings only the files a theme is made of" "$files"
+! GIT_NO_LAZY_FETCH=1 git -C "$theme" cat-file -e "$first:run.sh" 2>/dev/null || fail "what isn't part of a theme is never downloaded"
 pass "a listed theme brings only the files a theme is made of"
 
 list "$second"
