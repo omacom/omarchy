@@ -269,7 +269,7 @@ mkdir -p "$rust_checkout/cmd/omarchy-image-picker"
 touch "$rust_checkout/cmd/omarchy-image-picker/Cargo.toml"
 cat >"$stub_bin/cargo" <<'SH'
 #!/bin/bash
-if [[ $1 == "build" && $PWD == */cmd/omarchy-image-picker ]]; then
+if [[ $1 == "build" && $PWD == */cmd/omarchy-image-picker && "$*" == *"--target-dir $PWD/target"* ]]; then
   mkdir -p target/release
   printf '#!/bin/bash\necho built-rust-core-ok\n' >target/release/omarchy-image-picker-core
   chmod +x target/release/omarchy-image-picker-core
