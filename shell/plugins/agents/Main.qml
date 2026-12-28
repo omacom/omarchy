@@ -26,6 +26,18 @@ Item {
     try { return routerObservation(JSON.parse(routerFile.text)) } catch (e) { return null }
   }
 
+  // Closing detaches the watcher and clears the sample, not the panel's
+  // choice of index or setup. Settle the file binding before deciding again.
+  property bool hasRouterStats: false
+  Binding {
+    target: root
+    property: "hasRouterStats"
+    when: root.panelVisible
+    value: !!root.routerStats
+    delayed: true
+    restoreMode: Binding.RestoreNone
+  }
+
   WatchedFile {
     id: routerFile
     path: root.routerDir ? root.routerDir + "/agents/local.json" : ""

@@ -133,6 +133,9 @@ ShellRoot {
   property var catalogManifest: MANIFEST
   Services.PluginRegistry { id: registry }
   Agents.Main { id: usage }
+  property bool routerPresent: !!usage.hasRouterStats
+  property int routerRemovals: 0
+  onRouterPresentChanged: if (!routerPresent) routerRemovals++
   QtObject {
     id: bar
     property color foreground: "white"
@@ -194,14 +197,42 @@ ShellRoot {
         publication++
         return
       }
-      if (!usage.routerStats) return
       if (publication === 1) {
+        if (!usage.routerStats) return
         if (usage.routerStats.calendarWeek.totalTokens !== null) throw new Error("First router observation")
         Quickshell.execDetached(["mv", "/f/second.json", "/f/h/state/omarchy/local-router/agents/local.json"])
         publication++
         return
       }
-      if (usage.routerStats.calendarWeek.totalTokens !== 314) return
+      // Count transient changes too: the retained panel builds setup as soon
+      // as its last observation disappears, even during a close animation.
+      if (publication === 2) {
+        if (usage.routerStats?.calendarWeek.totalTokens !== 314) return
+        root.routerRemovals = 0
+        usage.panelVisible = false
+        publication++
+        return
+      }
+      if (publication === 3) {
+        if (usage.routerDir || usage.routerStats || !root.routerPresent) throw new Error("Closing must detach the watcher but keep the router index")
+        usage.panelVisible = true
+        publication++
+        return
+      }
+      if (publication === 4) {
+        if (usage.routerStats?.calendarWeek.totalTokens !== 314) return
+        if (!root.routerPresent || root.routerRemovals) throw new Error("Reopening switched to setup")
+        usage.settings = { providers: { "local-router": { enabled: false } } }
+        publication++
+        return
+      }
+      if (publication === 5) {
+        if (usage.routerStats || root.routerPresent) throw new Error("Disabled router still hides setup")
+        usage.settings = {}
+        publication++
+        return
+      }
+      if (usage.routerStats?.calendarWeek.totalTokens !== 314 || !root.routerPresent) return
       stop()
       console.log("LOCAL_ROUTER_WATCH_PASS")
       var ids = usage.enabledProviders.map(function(p) { return p.providerId }).sort()
