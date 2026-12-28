@@ -198,7 +198,7 @@ function formatThemeName(id) {
 }
 
 // Parses `themes.sh` output into `{ id, name, accent, background, foreground, dots[] }`.
-// Themes missing background, foreground, or accent colours are dropped.
+// A minimal theme needs only a background and foreground.
 function parseThemes(raw) {
   var out = []
   var indexById = {}
@@ -206,6 +206,7 @@ function parseThemes(raw) {
 
   function finish() {
     if (!current) return
+    current.accent = current.accent || current.blue || current.foreground
     if (!HEX_COLOR.test(current.background) || !HEX_COLOR.test(current.foreground) || !HEX_COLOR.test(current.accent)) {
       current = null
       return

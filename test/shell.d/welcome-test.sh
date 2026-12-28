@@ -164,6 +164,34 @@ assertDeepEqual(f4.primary.argv, [], 'no changes without agents runs nothing')
 assertEqual(f4.secondary, null, 'no changes without agents has no secondary button')
 JS
 
+# --- Theme discovery and swatches ---
+
+(
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  user="$work/.config/omarchy/themes"
+  stock="$work/themes"
+  mkdir -p "$user"/{single,both,broken,overlay,legacy} "$stock"/{both,overlay} "$work/.local/state/omarchy"
+  echo dark >"$work/.local/state/omarchy/theme-mode"
+  printf '[colors]\nbackground = "#ffffff"\nforeground = "#222222"\nblue = "#abcdef"\n' >"$stock/overlay/theme.toml"
+  cp "$stock/overlay/theme.toml" "$stock/both/theme.toml"
+  cp "$stock/overlay/theme.toml" "$user/single/theme.toml"
+  printf '[dark.colors]\naccent = "rgb(123456)"\n' >>"$user/single/theme.toml"
+  cp "$user/single/theme.toml" "$user/both/theme.toml"
+  echo '[' >"$user/broken/theme.toml"
+  for id in both broken overlay legacy; do
+    printf 'background = "#111111"\nforeground = "#eeeeee"\naccent = "#aaaaaa"\n' >"$user/$id/colors.toml"
+  done
+
+  themes=$(HOME="$work" OMARCHY_PATH="$work" PATH="$ROOT/bin:$PATH" bash "$ROOT/shell/plugins/welcome/themes.sh")
+  THEMES="$themes" run_node_test <<'JS'
+const themes = requireFromRoot('shell/plugins/welcome/WelcomeModel.js').parseThemes(process.env.THEMES)
+assertDeepEqual(themes.map(t => [t.id, t.accent]), [
+  ['both', '#123456'], ['legacy', '#aaaaaa'], ['overlay', '#abcdef'], ['single', '#123456']
+], 'Welcome previews the chosen mode of the overlaid theme.toml and skips broken themes even with legacy colors')
+JS
+)
+
 # --- Off-screen QML Welcome card interactions ---
 
 if command -v quickshell >/dev/null 2>&1; then
