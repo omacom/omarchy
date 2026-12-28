@@ -371,7 +371,10 @@ finally:
 print("ok - malformed or unreadable Local routing preserves every last-good record")
 
 profiles = home / ".pi/profiles"
-sessions = profiles / "work/agent/sessions/project"
+profiles.mkdir(parents=True)
+(profiles / "retired").symlink_to("missing")
+(profiles / "work").symlink_to(home / "work")
+sessions = home / "work/agent/sessions/project"
 sessions.mkdir(parents=True)
 (sessions / "session.jsonl").write_text(json.dumps({
   "type": "message", "id": "profile-reply", "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -380,7 +383,7 @@ sessions.mkdir(parents=True)
 (sessions / "archive.jsonl").symlink_to("missing.jsonl")
 subprocess.run([update, "--force", "pi-other"], check=True)
 assert published("pi-other")["todayTotalTokens"] == 127
-print("ok - a dangling transcript link does not block publication of other Pi sessions")
+print("ok - dangling profile and transcript links do not block usage from a linked Pi profile")
 for directory in (profiles, sessions.parent.parent, sessions.parent):
   directory.chmod(0)
   try:

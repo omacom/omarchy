@@ -815,7 +815,13 @@ def _pi_session_roots(strict: bool) -> list[Path]:
       continue
     for child in children:
       # is_dir() suppresses permission errors as well as missing paths.
-      is_profile = stat.S_ISDIR(child.stat().st_mode) if strict else child.is_dir()
+      try:
+        is_profile = stat.S_ISDIR(child.stat().st_mode) if strict else child.is_dir()
+      except FileNotFoundError:
+        # Skip a dangling link, not a profile that vanished during discovery.
+        if child.is_symlink():
+          continue
+        raise
       if is_profile:
         agent_dirs.append(child / "agent")
   if os.environ.get("PI_CODING_AGENT_DIR", "").strip():
