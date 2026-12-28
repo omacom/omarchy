@@ -197,7 +197,66 @@ touch "$work/layout-run/omarchy-mobile-mode.test-sig"
 layout_marker=$(env HOME="$work/layout-home" XDG_STATE_HOME="$work/layout-home/.local/state" XDG_RUNTIME_DIR="$work/layout-run" HYPRLAND_INSTANCE_SIGNATURE="test-sig" PATH="$work/layout-stub:$ROOT/bin:$PATH" \
   "$ROOT/bin/omarchy-hyprland-workspace-layout-current")
 [[ $layout_marker == "scrolling" ]] || fail "form-factor mobile runtime marker reports scrolling instead of saved floating default (got: $layout_marker)"
-pass "omarchy-hyprland-workspace-layout-current reports scrolling in mobile mode over saved floating default"
+
+# Verify Super+L cycling works through scrolling -> dwindle -> floating -> scrolling
+# during mobile mode without mutating saved desktop workspace-layouts/1.lua.
+cat > "$work/layout-stub/hyprctl" <<'EOF'
+#!/usr/bin/env bash
+state_file="$LAYOUT_TILED_STATE"
+tiled=$(cat "$state_file" 2>/dev/null || echo scrolling)
+case "${1:-}" in
+  activeworkspace) echo "{\"id\":1,\"tiledLayout\":\"$tiled\"}" ;;
+  workspaces) echo "[{\"id\":1,\"tiledLayout\":\"$tiled\",\"windows\":1}]" ;;
+  clients) echo "[]" ;;
+  eval)
+    if [[ "${2:-}" == *'mode = "dwindle"'* ]]; then echo dwindle >"$state_file"
+    elif [[ "${2:-}" == *'mode = "scrolling"'* ]]; then echo scrolling >"$state_file"
+    fi
+    exit 0 ;;
+  plugin) echo '[{"name":"hyprbars"}]' ;;
+  *) exit 0 ;;
+esac
+EOF
+chmod +x "$work/layout-stub/hyprctl"
+cat > "$work/layout-stub/omarchy-notification-send" <<'EOF'
+#!/usr/bin/env bash
+echo 1
+EOF
+cat > "$work/layout-stub/omarchy-restart-hyprctl" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+cat > "$work/layout-stub/omarchy-shell" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+chmod +x "$work/layout-stub/omarchy-notification-send" "$work/layout-stub/omarchy-restart-hyprctl" "$work/layout-stub/omarchy-shell"
+
+echo scrolling >"$work/layout-tiled"
+run_layout_env=(env HOME="$work/layout-home" XDG_STATE_HOME="$work/layout-home/.local/state" XDG_RUNTIME_DIR="$work/layout-run" HYPRLAND_INSTANCE_SIGNATURE="test-sig" LAYOUT_TILED_STATE="$work/layout-tiled" OMARCHY_PATH="$ROOT" PATH="$work/layout-stub:$ROOT/bin:$PATH")
+
+# Cycle 1: scrolling -> dwindle
+"${run_layout_env[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-toggle"
+cur1=$("${run_layout_env[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-current")
+[[ $cur1 == "dwindle" ]] || fail "first Super+L in mobile mode must advance to dwindle (got: $cur1)"
+[[ ! -f "$work/layout-home/.local/state/omarchy/workspace-layouts/1.lua" ]] || fail "mobile Super+L must not write desktop 1.lua"
+
+# Cycle 2: dwindle -> floating
+"${run_layout_env[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-toggle"
+cur2=$("${run_layout_env[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-current")
+[[ $cur2 == "floating" ]] || fail "second Super+L in mobile mode must advance to floating (got: $cur2)"
+
+# Cycle 3: floating -> scrolling
+"${run_layout_env[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-toggle"
+cur3=$("${run_layout_env[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-current")
+[[ $cur3 == "scrolling" ]] || fail "third Super+L in mobile mode must advance back to scrolling (got: $cur3)"
+
+# Changing desktop default during mobile mode must preserve prior desktop default (floating)
+# on busy workspaces rather than saving mobile's temporary scrolling layout.
+"${run_layout_env[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-default" dwindle --quiet
+saved_ws1=$(cat "$work/layout-home/.local/state/omarchy/workspace-layouts/1.lua" 2>/dev/null || true)
+[[ $saved_ws1 == *'mode = "floating"'* ]] || fail "changing desktop default during mobile mode must preserve floating on busy ws 1 (got: $saved_ws1)"
+pass "omarchy-hyprland-workspace-layout-current/toggle/default stay consistent in mobile mode"
 
 # 1b. Verify default/hypr/monitor-settings.lua preserves GDK_SCALE=1 when mobile mode is active.
 mkdir -p "$work/mon-home/.local/state/omarchy/monitors"
