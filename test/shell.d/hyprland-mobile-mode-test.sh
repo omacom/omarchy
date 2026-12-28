@@ -132,11 +132,11 @@ LUA
 pass "default/hypr/modes/mobile.lua configures scrolling mode, touch settings, and dynamic dialog clamping"
 
 # 1a. Verify default/hypr/workspace-layouts.lua preserves mobile scrolling layout over saved dwindle default.
-mkdir -p "$work/ws-home/.local/state/omarchy/workspace-layouts"
+mkdir -p "$work/ws-home/.local/state/omarchy/workspace-layouts" "$work/ws-run"
 cat > "$work/ws-home/.local/state/omarchy/workspace-layouts/default.lua" <<'EOF'
 o.workspace_mode({ default = "dwindle" })
 EOF
-HOME="$work/ws-home" XDG_STATE_HOME="$work/ws-home/.local/state" lua - "$ROOT" <<'LUA'
+HOME="$work/ws-home" XDG_STATE_HOME="$work/ws-home/.local/state" XDG_RUNTIME_DIR="$work/ws-run" HYPRLAND_INSTANCE_SIGNATURE="test-ws-sig" lua - "$ROOT" <<'LUA'
 local root = arg[1]
 package.path = root .. "/?.lua;" .. package.path
 
@@ -256,6 +256,20 @@ cur3=$("${run_layout_env[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-curre
 "${run_layout_env[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-default" dwindle --quiet
 saved_ws1=$(cat "$work/layout-home/.local/state/omarchy/workspace-layouts/1.lua" 2>/dev/null || true)
 [[ $saved_ws1 == *'mode = "floating"'* ]] || fail "changing desktop default during mobile mode must preserve floating on busy ws 1 (got: $saved_ws1)"
+
+# When default.lua does not exist yet during mobile mode, fall back to the configured
+# looknfeel.lua layout (ignoring comments) rather than hardcoding dwindle.
+rm -f "$work/layout-home/.local/state/omarchy/workspace-layouts/default.lua" "$work/layout-home/.local/state/omarchy/workspace-layouts/1.lua"
+mkdir -p "$work/layout-home/.config/hypr"
+cat > "$work/layout-home/.config/hypr/looknfeel.lua" <<'EOF'
+o.general({
+  layout = "scrolling",
+  -- layout = "dwindle",
+})
+EOF
+"${run_layout_env[@]}" "$ROOT/bin/omarchy-hyprland-workspace-layout-default" floating --quiet
+saved_ws1_lnf=$(cat "$work/layout-home/.local/state/omarchy/workspace-layouts/1.lua" 2>/dev/null || true)
+[[ $saved_ws1_lnf == *'mode = "scrolling"'* ]] || fail "when default.lua is absent in mobile mode, looknfeel.lua layout must be preserved on busy ws 1 (got: $saved_ws1_lnf)"
 pass "omarchy-hyprland-workspace-layout-current/toggle/default stay consistent in mobile mode"
 
 # 1b. Verify default/hypr/monitor-settings.lua preserves GDK_SCALE=1 when mobile mode is active.

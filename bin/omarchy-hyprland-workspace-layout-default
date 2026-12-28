@@ -77,6 +77,13 @@ if ! busy=$(busy_workspace_ids); then
 fi
 
 OLD_DEFAULT=$(sed -n 's/.*default = "\([a-z]*\)".*/\1/p' "$DEFAULT_FILE" 2>/dev/null)
+if [[ -z $OLD_DEFAULT ]]; then
+  for looknfeel in "$HOME/.config/hypr/looknfeel.lua" "${OMARCHY_PATH:-$HOME/.local/share/omarchy}/default/hypr/looknfeel.lua"; do
+    [[ -r $looknfeel ]] || continue
+    OLD_DEFAULT=$(sed -n '/^[[:space:]]*--/d; s/.*layout[[:space:]]*=[[:space:]]*"\([a-z]*\)".*/\1/p' "$looknfeel" | tail -n 1)
+    [[ -n $OLD_DEFAULT ]] && break
+  done
+fi
 MOBILE_ACTIVE=0
 if [[ -f $MOBILE_TOGGLE ]] || [[ -n $MOBILE_MARKER && -f $MOBILE_MARKER ]]; then
   MOBILE_ACTIVE=1
