@@ -60,6 +60,13 @@ recover() {
   # A brief HDMI wake dropout can look like an unplug. Wait for it to settle.
   sleep 3
 
+  # DRM can see the cable before Hyprland has a usable output. Give it one
+  # more chance, since a disabled monitor can stay connected indefinitely.
+  if omarchy-hw-external-monitors; then
+    external_absent || return 0
+    sleep 3
+  fi
+
   # Standby can drop the link for longer. An explicit wake still needs an
   # unlock screen after a real unplug, with the same HDMI recheck.
   if [[ ${OMARCHY_MONITOR_WAKE:-} != "1" ]]; then
