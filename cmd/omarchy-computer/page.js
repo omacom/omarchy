@@ -21,7 +21,7 @@
                         color: "color" }
   const SECRET_FILL = /(^|\s)(current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp\S*)(\s|$)/
   // As omarchy computer tells a secret field by its label: the page's markup alone often does not say.
-  const SECRET_WORDS = /pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp\b|one.time|verification code|auth\w* code|card number|security code|\bcvc\b|\bcvv\b/i
+  const SECRET_WORDS = /pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp\b|one.time|verification code|auth\w* code|card number|security code|\bcvc\b|\bcvv\b|\bcsc\b|\bccn(um)?\b/i
 
   // The page in a frame of the same site, which is worked in as part of the one around it. Another site's is out of reach.
   const inside = el => {
@@ -68,7 +68,7 @@
   const secret = (el, marked = true) => {
     if (!typed(el) && tag(el) !== "select") return false
     if (marked && el.__omarchySecret || el.type === "password" || SECRET_FILL.test(el.getAttribute("autocomplete") || "")) return true
-    const said = [el.getAttribute("aria-label"), labelledBy(el), el.labels && [...el.labels].map(labelText).join(" "),
+    const said = [el.getAttribute("aria-label"), labelledBy(el), el.labels && [...el.labels].map(labelText).join(" "), beside(el), led(el),
                   el.getAttribute("name"), el.id, el.getAttribute("placeholder"), el.getAttribute("title")]
       .join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ")
     return SECRET_WORDS.test(said)
@@ -1244,7 +1244,12 @@
       const list = lists.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0]
       if (list) {
         list.scrollTop += list.clientHeight * 0.9
-        return new Promise(r => setTimeout(() => r(true), 80))
+        // It is told that it was scrolled as the page is next drawn.
+        return new Promise(r => {
+          const seen = () => setTimeout(() => r(true), 80)
+          requestAnimationFrame(seen)
+          setTimeout(seen, 1200)
+        })
       }
       const end = document.documentElement.scrollHeight
       const down = () => {

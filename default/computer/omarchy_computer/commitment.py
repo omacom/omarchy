@@ -8,7 +8,6 @@ from secrets import token_hex
 import unicodedata
 
 from .asking import agent
-from .wallet import SUM
 from .errors import ComputerError
 
 ERASES = "This may permanently erase data, including the only copy."
@@ -147,22 +146,6 @@ ORDINARY = {_words(word) for word in ("submit|finish|done|allow|replace|replace 
                                       "close|quit|leave|apply|weiter").split("|")}
 
 
-# How to pay is chosen before anything is paid.
-PAYS_HOW = re.compile(r"(?:pay|billed?|bill me) (?:yearly|annually|monthly|weekly|quarterly|per (?:month|year)|by the (?:month|year)|by|with|in|on|at|later)\b")
-CHOICES = ("checkbox", "radio", "switch", "menuitemradio", "option", "tab")
-ADDS = re.compile(r"(?:add|put|move)(?: \w+){0,3} (?:to|in|into)(?: (?:the|my|your))? (?:cart|basket|bag|trolley)$")
-
-
-def chooses(label: str, role: str) -> bool:
-  """Whether a press on it only chooses how to pay, as the switch between paying by the month and by the year does."""
-  return role in CHOICES and bool(PAYS_HOW.match(_words(label)))
-
-
-def adds(label: str) -> bool:
-  """Whether it puts something in a shop's cart, which buys nothing yet."""
-  return bool(ADDS.match(_words(label)))
-
-
 def answers(label: str, dialog: bool, text: str = "") -> bool:
   """Whether a label answers the text around it, which is a dialog's or only what stands nearby. An ordinary word
   such as Replace answers what stands nearby only if that asks a question about it."""
@@ -232,10 +215,8 @@ class Confirmation:
     self.requested = requested
     self.host_bus = host_bus or os.environ.get("OMARCHY_AGENT_HOST_BUS")
 
-  def check(self, label: str, *, action: str | None = None, question=None, order: dict | None = None, about: str | None = None,
-            wallet=None) -> bool:
-    """Return whether we paused, so callers can revalidate the target before acting. order is what a page says of the
-    order there, and about what the agent says it buys, both shown to the person before money is spent."""
+  def check(self, label: str, *, action: str | None = None, question=None) -> bool:
+    """Return whether we paused, so callers can revalidate the target before acting."""
     if bare(label) and callable(question):
       question = question()
     loss = consequence(label, question)
@@ -246,25 +227,11 @@ class Confirmation:
     loss = loss or "This may commit a change you cannot undo."
     if not self.requested:
       raise ComputerError(f'"{label}" needs your confirmation. {loss} Ask the person first, then use --confirm '
-                          "to show them the action on their desktop", confirmation_required=True,
-                          **({"purchase": True} if loss == SPENDS else {}))
+                          "to show them the action on their desktop", confirmation_required=True)
     if asked := " ".join((asked or "").split())[:300]:  # OK alone does not say to what
       label = asked if asked.endswith(f" {label}") or asked == label else f"{asked} {label}"
-    purchase = {}
-    if order is not None and (about or loss == SPENDS):
-      if not (about := " ".join((about or "").split())[:300]):
-        raise ComputerError('Say what is being bought, as the page puts it, with --about "...": the person is shown it', purchase=True)
-      purchase = {"purchase": {**order, "about": about}}
     try:
-      if wallet:
-        wallet.ask(purchase["purchase"])
-        purchase["wallet"] = wallet
-      confirmed = False
-      try:
-        confirmed = _confirm(label, loss, self.host_bus, **purchase)
-      finally:
-        if wallet and not confirmed:
-          wallet.cancel()
+      confirmed = _confirm(label, loss, self.host_bus)
     except (ImportError, OSError, RuntimeError) as error:
       raise ComputerError(f"Could not show the confirmation on the person's desktop: {error}") from error
     if not confirmed:
@@ -272,39 +239,12 @@ class Confirmation:
     return True
 
 
-# Someone who asked for an order may be away from the screen when it is ready. Within the ten minutes that an agent's
-# command is commonly given.
-PURCHASE_WAIT = 540
-
-
-def _described(label: str, loss: str, purchase: dict | None, wallet=None) -> tuple:
-  """The notification's heading, text and approving button."""
-  if not purchase:
-    return f"{agent()[1]} wants to continue", f"{html.escape(label)}\n{html.escape(loss)}", "Continue"
-  # The shell shows two lines of the text until it is hovered: what is paid, and where, goes in the heading.
-  sums = {m[0].strip() for m in SUM.finditer(purchase["total"] or "") if m[1] or m[2] or m[4]}
-  what = f'{sums.pop() if len(sums) == 1 else "this purchase"} at {purchase["site"]}'
-  lines = [*([purchase["total"] or "The page shows no single total: look at it before you approve"] if what.startswith("this") else []),
-           *([(f"With a card from {wallet.name} for this order only" if wallet else f'With your card ending {purchase["card"]}')
-              + (f', given to {", ".join(others)}' if (others := [h for h in purchase["hosts"] if h != purchase["site"]]) else "")]
-             if purchase.get("hosts") is not None else []),
-           f'{agent()[1]} is buying: {purchase["about"]}',
-           *([purchase["summary"]] if purchase.get("summary") else []),
-           *([purchase["total"]] if not what.startswith("this") else []),
-           f'With the button "{label}"']
-  body = "\n".join(map(html.escape, lines))
-  if wallet:
-    return f"Approve {what} in {wallet.name}", body, f"Open {wallet.name}" if wallet.url else ""
-  return f"Approve {what}?", body, "Approve"
-
-
-def _confirm(label: str, loss: str, address: str | None, purchase: dict | None = None, wallet=None) -> bool:
+def _confirm(label: str, loss: str, address: str | None) -> bool:
   import signal as signals
   from gi.repository import Gio, GLib
 
-  heading, body, yes = _described(label, loss, purchase, wallet)
   glyph, who = agent()
-  wait = PURCHASE_WAIT if purchase else 20
+  body = f"{html.escape(label)}\n{html.escape(loss)}"
 
   if address:
     bus = Gio.DBusConnection.new_for_address_sync(
@@ -317,7 +257,6 @@ def _confirm(label: str, loss: str, address: str | None, purchase: dict | None =
   notification = 0
   decision = None
   failure = None
-  unanswered = 0
   seconds_left = 3
   approving = True
   nonce = token_hex(8)
@@ -328,10 +267,9 @@ def _confirm(label: str, loss: str, address: str | None, purchase: dict | None =
                          Gio.DBusCallFlags.NONE, 2000, None)
 
   def notify(head, actions, replacement=0):
-    # A critical one stays until it is answered.
-    hints = {"urgency": GLib.Variant("y", 2 if purchase and approving else 1), "resident": GLib.Variant("b", True),
+    hints = {"urgency": GLib.Variant("y", 1), "resident": GLib.Variant("b", True),
              "omarchy-glyph": GLib.Variant("s", glyph)}
-    timeout = (wait + 2) * 1000 if approving else 5000
+    timeout = 22000 if approving else 5000
     args = GLib.Variant("(susssasa{sv}i)", ("omarchy-action", replacement, "", head, body, actions, hints, timeout))
     ident = call("Notify", args, GLib.VariantType.new("(u)")).unpack()[0]
     if replacement and ident != replacement:
@@ -343,33 +281,11 @@ def _confirm(label: str, loss: str, address: str | None, purchase: dict | None =
   def signal(_bus, _sender, _path, _interface, name, params):
     nonlocal decision
     ident, action = params.unpack()
-    if wallet and ident == notification and action == proceed and name == "ActionInvoked":
-      with suppress(GLib.Error):  # the request waits in the person's app as well
-        Gio.AppInfo.launch_default_for_uri(wallet.url, None)
-      return
     if ident == notification and (name == "NotificationClosed" or action == cancel or approving and action == proceed):
       decision = name == "ActionInvoked" and action == proceed
       loop.quit()
 
   def expire():
-    loop.quit()
-    return False
-
-  def answered():
-    nonlocal decision, failure, unanswered
-    try:
-      said = wallet.approved()
-      while GLib.MainContext.default().iteration(False):
-        pass  # a Cancel pressed while the wallet was asked comes first
-      if decision is not None:
-        return False
-      decision = said
-      unanswered = 0
-    except ComputerError as error:
-      unanswered += 1  # the network may be back for the next one
-      failure = error if unanswered == 5 else None
-    if decision is None and failure is None:
-      return True
     loop.quit()
     return False
 
@@ -404,19 +320,16 @@ def _confirm(label: str, loss: str, address: str | None, purchase: dict | None =
     capabilities = call("GetCapabilities", None, GLib.VariantType.new("(as)")).unpack()[0]
     if "actions" not in capabilities:
       raise RuntimeError("the desktop's notification server cannot accept a confirmation")
-    notification = notify(heading, [*([proceed, yes] if yes else []), cancel, "Cancel"])
-    timer = GLib.timeout_add_seconds(wait, expire)
-    asking = GLib.timeout_add_seconds(2, answered) if wallet else 0
+    notification = notify(f"{who} wants to continue", [proceed, "Continue", cancel, "Cancel"])
+    timer = GLib.timeout_add_seconds(20, expire)
     loop.run()
-    if asking and GLib.MainContext.default().find_source_by_id(asking) is not None:
-      GLib.source_remove(asking)
     if GLib.MainContext.default().find_source_by_id(timer) is not None:
       GLib.source_remove(timer)
     timer = 0
     if failure is not None:
       raise failure
-    if decision is not True or wallet:
-      return decision is True
+    if decision is not True:
+      return False
     approving = False
     notification = notify(f"{who} continues in {seconds_left}s", [cancel, "Cancel"], notification)
     decision = None
