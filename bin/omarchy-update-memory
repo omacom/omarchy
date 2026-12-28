@@ -147,13 +147,32 @@ for dropin in "$zram_dir"/*.conf; do
   fi
 done
 shopt -u nullglob
-if (( ${#override_dropins[@]} > 0 )) &&
-  awk '
+
+# zram-generator uses the legacy fraction (default 1/2) and optional MiB
+# limit instead of zram-size when either legacy key is set.
+legacy_zram_bytes=""
+if (( ${#override_dropins[@]} > 0 )); then
+  legacy_zram_bytes=$(LC_ALL=C awk -F '[[:space:]]*=[[:space:]]*' -v ram="$(( total_kib / 1024 ))" '
+    BEGIN { fraction = 0.5; limit = "none" }
+    FNR == 1 { in_zram0 = 0 }
     /^[[:space:]]*\[/ { in_zram0 = ($0 ~ /^[[:space:]]*\[zram0\][[:space:]]*$/) }
-    in_zram0 && /^[[:space:]]*(zram-size|zram-fraction|max-zram-size|compression-algorithm|host-memory-limit|mount-point)[[:space:]]*=/ { found = 1; exit }
-    END { exit !found }
-  ' "${override_dropins[@]}" 2>/dev/null; then
-  local_zram_override=1
+    !in_zram0 { next }
+    /^[[:space:]]*(compression-algorithm|host-memory-limit|mount-point)[[:space:]]*=/ { exit 1 }
+    /^[[:space:]]*zram-size[[:space:]]*=/ { custom_size = 1 }
+    /^[[:space:]]*zram-fraction[[:space:]]*=/ { fraction = $2; legacy = 1 }
+    /^[[:space:]]*max-zram-size[[:space:]]*=/ { limit = $2; legacy = 1 }
+    END {
+      if (custom_size && !legacy) exit 1
+      if (legacy) {
+        sub(/[[:space:]]+$/, "", fraction)
+        sub(/[[:space:]]+$/, "", limit)
+        if (fraction !~ /^([0-9]+[.]?[0-9]*|[.][0-9]+)$/ || (limit != "none" && limit !~ /^[0-9]+$/)) exit 1
+        size = int(ram * fraction)
+        if (limit != "none" && size > limit + 0) size = limit
+        printf "%.0f", size * 1048576
+      }
+    }
+  ' "${override_dropins[@]}" 2>/dev/null) || local_zram_override=1
 fi
 
 if (( local_zram_override == 0 )) && [[ -r $zram_disksize ]]; then
@@ -167,6 +186,7 @@ if (( local_zram_override == 0 )) && [[ -r $zram_disksize ]]; then
     target_zram_bytes=$(( half_ram_bytes < vendor_zram_cap_bytes ? half_ram_bytes : vendor_zram_cap_bytes ))
     target_zram_algo="[lzo-rle]"
   fi
+  target_zram_bytes=${legacy_zram_bytes:-$target_zram_bytes}
   if { [[ $live_zram_size =~ ^[0-9]+$ ]] &&
     (( live_zram_size + 16777216 < target_zram_bytes || live_zram_size > target_zram_bytes + 16777216 )); } ||
     [[ -n $live_zram_algo && $live_zram_algo != *"$target_zram_algo"* ]]; then
@@ -237,6 +257,10 @@ else
   fi
   zram_desc="min(RAM/2, ${vendor_zram_cap_gib} GiB) (lzo-rle)"
   swappiness_desc="60"
+fi
+
+if (( ! local_zram_override )) && [[ -n $legacy_zram_bytes ]]; then
+  zram_desc="$(( legacy_zram_bytes / 1048576 )) MiB (override)"
 fi
 
 eff_swappiness=$(effective_sysctl vm.swappiness)

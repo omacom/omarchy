@@ -278,12 +278,23 @@ pass "omarchy-update-memory rescales memory tuning, caps, sysctls, and reboot de
 
 # Either legacy sizing option takes precedence over the vendor's zram-size.
 printf 'MemTotal:       67108864 kB\n' >"$meminfo"
-printf '8589934592\n' >"$zram_disk"
 for setting in "max-zram-size = 8192" "zram-fraction = 0.125"; do
+  printf '8589934592\n' >"$zram_disk"
   printf '[zram0]\n%s\n' "$setting" >"$zram_dir/99-local.conf"
-  run_update_memory --no-reboot >/dev/null
+  out=$(run_update_memory --no-reboot)
+  [[ $out == *"8192 MiB (override)"* ]] || fail "the summary reports the effective size with $setting"
   [[ ! -e $state_log ]] || fail "a matching 8 GiB zram device needs no reboot with $setting"
+  printf '4294967296\n' >"$zram_disk"
+  run_update_memory --no-reboot >/dev/null
+  grep -Fqx 'set reboot-required' "$state_log" || fail "a stale 4 GiB zram device needs a reboot with $setting"
+  rm -f "$state_log"
 done
+printf '[zram0]\nzram-fraction = 0.125\nmax-zram-size = 4096\n' >"$zram_dir/98-local.conf"
+printf '[zram0]\nmax-zram-size = none\n' >"$zram_dir/99-local.conf"
+out=$(run_update_memory --no-reboot)
+[[ $out == *"8192 MiB (override)"* ]] && grep -Fqx 'set reboot-required' "$state_log" ||
+  fail "a later drop-in can uncap the legacy fraction"
+rm -f "$zram_dir/98-local.conf" "$state_log"
 printf '[zram0]\nswap-priority = 90\n' >"$zram_dir/99-local.conf"
 run_update_memory --no-reboot >/dev/null
 grep -Fqx 'set reboot-required' "$state_log" || fail "changing only swap priority leaves a size mismatch visible"
