@@ -156,6 +156,7 @@ def dbus_unpack(value):
 
 
 SENSOR_WAIT_SECONDS = 60
+EVENT_SOCKET_WAIT_SECONDS = 60
 
 
 def wait_for_sensor(timeout=SENSOR_WAIT_SECONDS):
@@ -190,13 +191,15 @@ def watch_hyprland_events(on_event, on_fatal):
     A config reload re-reads the monitor configuration without rotation and
     wipes the applied transform; the event is the signal to heal it, so the
     daemon reacts instead of polling. Returns a handle the caller must hold
-    open, or None when no instance signature/runtime is known. The socket
-    closing calls on_fatal: Hyprland restarted under a new instance
-    signature, so the caller fails and systemd restarts us onto it.
+    open, or None when no instance signature is known. The socket closing,
+    or never connecting within EVENT_SOCKET_WAIT_SECONDS, calls on_fatal:
+    Hyprland restarted under a new instance signature, so the caller fails
+    and systemd restarts us onto it. There is no sensor-only degraded
+    mode: without the watch, reload drift would persist unhealed.
     """
     signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
-    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
-    if not signature or not runtime:
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    if not signature:
         return None
     watch_dir = os.path.join(runtime, "hypr", signature)
     keepalive = []
@@ -239,14 +242,19 @@ def watch_hyprland_events(on_event, on_fatal):
         attach(sock)
     else:
         # Hyprland may still be coming up; retry the connect (socket setup,
-        # not state polling) until it appears instead of degrading for the
-        # whole session.
+        # not state polling) for a bounded wait, then fail so systemd
+        # restarts us onto a fresh instance instead of running sensor-only.
+        deadline = time.monotonic() + EVENT_SOCKET_WAIT_SECONDS
+
         def retry_connect():
             retry_sock = try_connect()
-            if retry_sock is None:
-                return True
-            attach(retry_sock)
-            return False
+            if retry_sock is not None:
+                attach(retry_sock)
+                return False
+            if time.monotonic() >= deadline:
+                on_fatal()
+                return False
+            return True
 
         GLib.timeout_add_seconds(2, retry_connect)
     return keepalive
@@ -329,13 +337,14 @@ def main():
 
     def on_hyprland_fatal():
         failed["hyprland"] = True
-        print("Hyprland event socket closed; restarting autorotation", file=sys.stderr, flush=True)
+        print("Hyprland event socket unavailable; restarting autorotation", file=sys.stderr, flush=True)
         loop.quit()
 
     print("watching accelerometer orientation...", flush=True)
     event_socket = watch_hyprland_events(on_hyprland_event, on_hyprland_fatal)
     if event_socket is None:
-        print("Hyprland event socket unavailable; transform drift heals on the next pose change", file=sys.stderr, flush=True)
+        print("Hyprland event socket unavailable; restarting autorotation", file=sys.stderr, flush=True)
+        return 1
     loop.run()
     return 1 if (failed["sensor"] or failed["hyprland"]) else 0
 
