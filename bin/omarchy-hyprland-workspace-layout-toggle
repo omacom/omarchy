@@ -14,8 +14,8 @@ notify_layout() {
   fi
 }
 
-TARGET=${1:-next}
-if [[ ! $TARGET =~ ^(next|back|dwindle|floating|scrolling)$ ]]; then
+TARGET=${1-next}
+if (( $# > 1 )) || [[ ! $TARGET =~ ^(next|back|dwindle|floating|scrolling)$ ]]; then
   echo "Usage: omarchy-hyprland-workspace-layout-toggle [back|dwindle|floating|scrolling]" >&2
   exit 1
 fi

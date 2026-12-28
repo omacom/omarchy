@@ -132,6 +132,32 @@ toggle_back dwindle
 [[ ! -e $layout_file ]] || fail "a named layout that is the default is followed, not saved" "saved: $(cat "$layout_file")"
 pass "a named layout is set directly"
 
+# Surplus arguments and an explicit empty argument are refused before touching
+# Hyprland or saved state, including when the requested layout already matches.
+expected_usage="Usage: omarchy-hyprland-workspace-layout-toggle [back|dwindle|floating|scrolling]"
+refused_toggle() {
+  : >"$log_file"
+  : >"$notification_log"
+  local status=0
+  toggle_back "$@" >"$tmpdir/out" 2>"$tmpdir/err" || status=$?
+  (( status == 1 )) || fail "invalid toggle args ($*) exit 1" "status: $status"
+  [[ ! -s $tmpdir/out && $(<"$tmpdir/err") == "$expected_usage" ]] ||
+    fail "invalid toggle args ($*) print usage to stderr" "out=$(<"$tmpdir/out") err=$(<"$tmpdir/err")"
+  [[ ! -s $log_file && ! -s $notification_log ]] ||
+    fail "invalid toggle args ($*) run no side effects" "log=$(<"$log_file") notify=$(<"$notification_log")"
+}
+refused_toggle floating extra
+[[ ! -e $layout_file ]] || fail "surplus arg from dwindle changes nothing" "saved: $(<"$layout_file")"
+refused_toggle back extra
+[[ ! -e $layout_file ]] || fail "surplus arg with back changes nothing" "saved: $(<"$layout_file")"
+refused_toggle ""
+[[ ! -e $layout_file ]] || fail "empty arg changes nothing" "saved: $(<"$layout_file")"
+toggle_back floating
+refused_toggle floating extra
+[[ $(saved_mode) == "floating" ]] || fail "surplus arg on matching layout changes nothing" "saved: $(<"$layout_file")"
+toggle_back dwindle
+pass "surplus and empty arguments are refused without side effects"
+
 # Cycling onto the default forgets the workspace's own layout, so it follows a
 # later change of the default too; any other layout is saved as its own.
 printf 'o.workspace_mode({ default = "floating" })\n' >"${layout_file%/*}/default.lua"
