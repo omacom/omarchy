@@ -52,7 +52,6 @@ BorderSurface {
   }
 
   function resetSelection() {
-    digitTimer.stop()
     _digitBuffer = ""
     hoveredIndex = -1
     selectedIndex = defaultOptionIndex()
@@ -60,7 +59,6 @@ BorderSurface {
 
   function moveOption(delta) {
     if (options.length === 0) return
-    digitTimer.stop()
     _digitBuffer = ""
     selectedIndex = (selectedIndex + delta + options.length) % options.length
     if (isChoice && choiceList.count > selectedIndex)
@@ -69,7 +67,6 @@ BorderSurface {
 
   function submitSelected() {
     if (sending || !promptData) return
-    digitTimer.stop()
     _digitBuffer = ""
     if (selectedIndex >= 0 && selectedIndex < options.length) {
       root.replySubmitted(String(options[selectedIndex].value !== undefined ? options[selectedIndex].value : ""))
@@ -113,21 +110,16 @@ BorderSurface {
         if (choiceList.count > exactIdx)
           choiceList.positionViewAtIndex(exactIdx, ListView.Contain)
         if (!multiDigit && !hasLongerPrefix) {
-          digitTimer.stop()
           _digitBuffer = ""
           root.replySubmitted(String(options[exactIdx].value !== undefined ? options[exactIdx].value : ""))
           return true
         }
-        // Multi-digit lists never auto-submit on a timer: highlight the match
-        // and let Enter confirm so typing 10 after a pause cannot submit 1.
+        // Keep an unfinished number until the next digit or explicit selection.
         _digitBuffer = hasLongerPrefix ? nextBuf : ""
-        if (hasLongerPrefix) digitTimer.restart()
-        else digitTimer.stop()
         return true
       }
       if (hasLongerPrefix) {
         _digitBuffer = nextBuf
-        digitTimer.restart()
         return true
       }
       // If appending failed, try starting a fresh number from this digit.
@@ -135,8 +127,6 @@ BorderSurface {
         _digitBuffer = ""
         return submitByKey(lower)
       }
-      digitTimer.stop()
-      _digitBuffer = ""
     }
     return false
   }
@@ -151,17 +141,8 @@ BorderSurface {
 
   onVisibleChanged: {
     if (!visible) {
-      digitTimer.stop()
       _digitBuffer = ""
     }
-  }
-
-  // Clears the multi-digit input buffer after a pause; never auto-submits.
-  Timer {
-    id: digitTimer
-    interval: 1200
-    repeat: false
-    onTriggered: root._digitBuffer = ""
   }
 
   implicitHeight: contentCol.implicitHeight + Style.spacing.panelPadding * 2
