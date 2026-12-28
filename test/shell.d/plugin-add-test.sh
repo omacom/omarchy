@@ -102,10 +102,6 @@ output=$(add_placed --enable --after omarchy.clock --yes) ||
   fail "plugin add passes --after to enable" "$(<"$enable_log")"
 pass "plugin add passes a relative placement to enable"
 
-output=$(add_placed --yes) || fail "plugin add without a placement" "$output"
-[[ ! -e $enable_log ]] || fail "plugin add --yes without a placement leaves the plugin disabled"
-pass "plugin add --yes without a placement still lands disabled"
-
 # Only omitting the id should update all installed plugins. An empty shell
 # variable passed as the id must leave the checkout alone.
 git -C "$placed" -c user.name=Test -c user.email=test@example.com commit --allow-empty -qm "Update"
@@ -119,6 +115,10 @@ output=$(HOME="$placement_home" PATH="$stub_dir:$ROOT/bin:$PATH" \
 grep -qF "Updated acme.placed." <<<"$output" ||
   fail "plugin update should still have a pending update" "$output"
 pass "plugin update only updates all plugins when the id is omitted"
+
+output=$(add_placed --yes) || fail "plugin add without a placement" "$output"
+[[ ! -e $enable_log ]] || fail "plugin add --yes without a placement leaves the plugin disabled"
+pass "plugin add --yes without a placement still lands disabled"
 
 for bad in "--section nowhere" "--index first" "--before a --after b" "--section"; do
   # shellcheck disable=SC2086 # each case is a list of arguments
