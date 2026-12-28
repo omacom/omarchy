@@ -18,6 +18,8 @@ Item {
 
   onEffectiveSessionLockedChanged: {
     if (effectiveSessionLocked) {
+      pendingUpdateKind = ""
+      syncRequestedWhileRunning = false
       limitsRetry.stop()
       syncDebounce.stop()
     }
@@ -44,7 +46,8 @@ Item {
   }
 
   function rescanAgents() {
-    if (!listProcess.running) listProcess.running = true
+    if (effectiveSessionLocked || listProcess.running) return
+    listProcess.running = true
   }
 
   function applyAgentListing(output) {
@@ -110,7 +113,7 @@ Item {
     id: limitsRetry
     interval: 30000
     repeat: false
-    onTriggered: root.runUpdate("limits", root.retryAgentIds)
+    onTriggered: if (!root.effectiveSessionLocked) root.runUpdate("limits", root.retryAgentIds)
   }
 
   function scheduleLimitsRetry() {
@@ -181,12 +184,17 @@ Item {
   }
 
   function finishUpdate() {
+    if (effectiveSessionLocked) {
+      pendingUpdateKind = ""
+      return
+    }
     rescanAgents()
     reloadRecords()
     // An update whose records only bumped updatedAt won't emit recordChanged;
     // still pull remote sync snapshots and re-arm any advised limits retry once
     // the reloaded files land, without bumping dataRevision.
     Qt.callLater(function() {
+      if (effectiveSessionLocked) return
       scheduleLimitsRetry()
       scheduleSync()
     })
@@ -628,7 +636,7 @@ Item {
     id: syncDebounce
     interval: 1000
     repeat: false
-    onTriggered: root.runSync()
+    onTriggered: if (!root.effectiveSessionLocked) root.runSync()
   }
 
   Process {
@@ -726,7 +734,7 @@ Item {
   }
 
   function writeSyncSnapshot() {
-    if (!syncConfigured()) {
+    if (!syncConfigured() || effectiveSessionLocked) {
       finishSyncRun()
       return
     }
@@ -735,7 +743,7 @@ Item {
   }
 
   function startSyncScan() {
-    if (!syncConfigured()) {
+    if (!syncConfigured() || effectiveSessionLocked) {
       finishSyncRun()
       return
     }

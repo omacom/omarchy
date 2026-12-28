@@ -18,6 +18,7 @@ ShellRoot {
   readonly property string resultPath: Quickshell.env("OMARCHY_QML_TEST_RESULT")
   readonly property string rootPath: Quickshell.env("OMARCHY_PATH")
   readonly property string agentsLogPath: Quickshell.env("OMARCHY_TEST_AGENTS_LOG")
+  readonly property string findLogPath: Quickshell.env("OMARCHY_TEST_FIND_LOG")
   readonly property string dropboxLogPath: Quickshell.env("OMARCHY_TEST_DROPBOX_LOG")
   readonly property string tailscaleLogPath: Quickshell.env("OMARCHY_TEST_TAILSCALE_LOG")
   readonly property string actionsLogPath: Quickshell.env("OMARCHY_TEST_ACTIONS_LOG")
@@ -38,8 +39,13 @@ ShellRoot {
   property var introItem: null
 
   property int agentsLockedBaseline: 0
+  property int findLockedBaseline: 0
   property int dropboxLockedBaseline: 0
   property int tailscaleLockedBaseline: 0
+
+  property int maxLockedAgentsRefreshTimers: 0
+  property int maxLockedDropboxRefreshTimers: 0
+  property int maxLockedTailscaleRefreshTimers: 0
 
   function check(condition, message) {
     if (!condition) failures = failures.concat([String(message)])
@@ -86,14 +92,26 @@ ShellRoot {
     return ("exclusionMode" in node) && ("visible" in node) && ("screen" in node)
   }
 
+  function isProcess(node) {
+    return ("command" in node) && ("running" in node) && !("interval" in node)
+  }
+
+  function runningProcesses(node) {
+    return collectDescendants(node, function(n) { return isProcess(n) && n.running }, [])
+  }
+
   function runningPollingTimers(node) {
     return collectDescendants(node, function(n) { return isTimer(n) && n.repeat && n.running }, [])
   }
 
-  // Excludes the 15s pollWatchdog reaper which never initiates a poll.
+  // Excludes non-polling UI/watchdog timers (15s pollWatchdog, 2.2s
+  // actionStatusTimer, 10s loginTimeoutTimer) while catching single-shot
+  // refresh/retry/debounce timers (600ms/1000ms delayedRefresh, 1500ms
+  // settleTimer, 1000ms syncDebounce, 30000ms limitsRetry) and repeat timers.
   function runningRefreshTimers(node) {
     return collectDescendants(node, function(n) {
-      return isTimer(n) && n.running && (n.repeat || n.interval <= 5000)
+      return isTimer(n) && n.running
+        && (n.repeat || (n.interval !== 15000 && n.interval !== 2200 && n.interval !== 10000))
     }, [])
   }
 
@@ -177,12 +195,14 @@ ShellRoot {
   }
 
   FileView { id: agentsLog; path: root.agentsLogPath; printErrors: false }
+  FileView { id: findLog; path: root.findLogPath; printErrors: false }
   FileView { id: dropboxLog; path: root.dropboxLogPath; printErrors: false }
   FileView { id: tailscaleLog; path: root.tailscaleLogPath; printErrors: false }
   FileView { id: actionsLog; path: root.actionsLogPath; printErrors: false }
 
   function reloadLogs() {
     agentsLog.reload()
+    findLog.reload()
     dropboxLog.reload()
     tailscaleLog.reload()
     actionsLog.reload()
@@ -191,6 +211,7 @@ ShellRoot {
   function counts() {
     return {
       agents: lineCount(agentsLog.text()),
+      find: lineCount(findLog.text()),
       dropbox: lineCount(dropboxLog.text()),
       tailscale: lineCount(tailscaleLog.text())
     }
@@ -298,21 +319,24 @@ ShellRoot {
     id: phaseTimer
     property int phase: 0
     property int ticks: 0
-    interval: 100
+    interval: 50
     repeat: true
     running: false
     onTriggered: {
       ticks += 1
       root.reloadLogs()
       var c = root.counts()
+      var actionsText = String(actionsLog.text() || "")
 
       if (phase === 0) {
-        // Wait for initial startup polls, real wallpaper decode, and bar slots.
-        var ready = c.agents >= 1 && c.dropbox >= 1 && c.tailscale >= 1
+        // Wait for initial startup polls, real wallpaper decode, bar slots,
+        // and idle agents startup processes before starting in-flight commands.
+        var ready = c.agents >= 1 && c.find >= 1 && c.dropbox >= 1 && c.tailscale >= 1
+          && root.runningProcesses(root.agentsMain).length === 0
           && !root.dropboxService.refreshing && !root.tailscaleService.refreshing
           && root.backgroundItem.ready
           && root.barItem.moduleSlots.length >= 2
-        if (!ready && ticks < 80) return
+        if (!ready && ticks < 160) return
         root.check(c.agents >= 1, "agents performed initial startup poll (count=" + c.agents + ")")
         root.check(c.dropbox >= 1, "dropbox performed initial startup poll (count=" + c.dropbox + ")")
         root.check(c.tailscale >= 1, "tailscale performed initial startup poll (count=" + c.tailscale + ")")
@@ -324,19 +348,44 @@ ShellRoot {
         root.check(unlockedAgentsTimers >= 1, "agents polling timer runs while unlocked")
         root.check(unlockedDropboxTimers >= 1, "dropbox polling timer runs while unlocked")
         root.check(unlockedTailscaleTimers >= 1, "tailscale polling timer runs while unlocked")
+        root.metrics = {
+          unlockedActivePollingTimers: unlockedAgentsTimers + unlockedDropboxTimers + unlockedTailscaleTimers
+        }
 
-        // Start in-flight dropbox pause and tailscale down right BEFORE locking
-        // so their exit handlers run AFTER sessionLocked becomes true.
+        // Start in-flight agents update (plus a queued follow-up limits
+        // request), dropbox pause, and tailscale down right BEFORE locking so
+        // their exit handlers run AFTER sessionLocked becomes true.
+        root.agentsMain.refreshAll(true)
+        root.agentsMain.refreshLimits()
         root.dropboxService.pause()
         root.tailscaleService.down()
 
-        // Transition to sessionLocked = true immediately while commands are in flight.
+        phase = 1
+        ticks = 0
+        return
+      }
+
+      if (phase === 1) {
+        // Wait until all 3 in-flight commands have actually started (each
+        // sleeps 350ms after logging "start") so baselines include the
+        // pre-lock launch and all 3 exits are guaranteed to land while locked.
+        var allStarted = actionsText.indexOf("agents update start") !== -1
+          && actionsText.indexOf("dropbox-cli stop start") !== -1
+          && actionsText.indexOf("tailscale down start") !== -1
+        if (!allStarted && ticks < 40) return
+        root.check(allStarted, "all three in-flight commands started before locking")
+
+        // Transition to sessionLocked = true while all 3 commands are in flight.
         fakeShell.sessionLocked = true
         root.reloadLogs()
         c = root.counts()
         root.agentsLockedBaseline = c.agents
+        root.findLockedBaseline = c.find
         root.dropboxLockedBaseline = c.dropbox
         root.tailscaleLockedBaseline = c.tailscale
+        root.maxLockedAgentsRefreshTimers = 0
+        root.maxLockedDropboxRefreshTimers = 0
+        root.maxLockedTailscaleRefreshTimers = 0
 
         // Check polling timers immediately stopped while locked.
         var lockedAgentsTimers = root.runningPollingTimers(root.agentsMain).length
@@ -349,32 +398,50 @@ ShellRoot {
         var lockedFrameAnims = root.runningFrameAnimations(host).length
         root.check(lockedFrameAnims === 0, "zero FrameAnimations run while locked (running=" + lockedFrameAnims + ")")
 
-        root.metrics = {
-          unlockedActivePollingTimers: unlockedAgentsTimers + unlockedDropboxTimers + unlockedTailscaleTimers,
-          lockedActivePollingTimers: lockedAgentsTimers + lockedDropboxTimers + lockedTailscaleTimers,
-          lockedRunningFrameAnimations: lockedFrameAnims
-        }
+        root.metrics.lockedActivePollingTimers = lockedAgentsTimers + lockedDropboxTimers + lockedTailscaleTimers
+        root.metrics.lockedRunningFrameAnimations = lockedFrameAnims
 
-        phase = 1
+        phase = 2
         ticks = 0
         return
       }
 
-      if (phase === 1) {
-        // Hold locked for 1500ms so both in-flight commands (250ms) exit while
-        // locked AND both delayedRefresh timers (600ms / 1000ms) would have
-        // fired if their exit handlers had restarted them.
-        if (ticks < 15) return
-        var actionsText = String(actionsLog.text() || "")
+      if (phase === 2) {
+        // Sample running refresh timers on EVERY 50ms tick while locked so a
+        // single-shot timer (such as tailscale's 600ms delayedRefresh or
+        // dropbox's 1000ms delayedRefresh) restarted by an exit handler is
+        // caught before it can fire and stop.
+        root.maxLockedAgentsRefreshTimers = Math.max(
+          root.maxLockedAgentsRefreshTimers,
+          root.runningRefreshTimers(root.agentsMain).length
+        )
+        root.maxLockedDropboxRefreshTimers = Math.max(
+          root.maxLockedDropboxRefreshTimers,
+          root.runningRefreshTimers(root.dropboxService).length
+        )
+        root.maxLockedTailscaleRefreshTimers = Math.max(
+          root.maxLockedTailscaleRefreshTimers,
+          root.runningRefreshTimers(root.tailscaleService).length
+        )
+
+        // Hold locked for 1500ms (30 * 50ms) so all in-flight commands exit
+        // while locked AND any mistakenly restarted delayedRefresh/settleTimer
+        // would both be observed running and have had time to fire.
+        if (ticks < 30) return
+        root.check(actionsText.indexOf("agents update done") !== -1,
+          "in-flight omarchy-agent-usage-update ran and exited while locked")
         root.check(actionsText.indexOf("dropbox-cli stop done") !== -1,
           "in-flight dropbox-cli stop ran and exited while locked")
         root.check(actionsText.indexOf("tailscale down done") !== -1,
           "in-flight tailscale down ran and exited while locked")
-        root.check(root.runningRefreshTimers(root.dropboxService).length === 0,
-          "dropbox started no refresh timers after controlProcess exited while locked (running=" + root.runningRefreshTimers(root.dropboxService).length + ")")
-        root.check(root.runningRefreshTimers(root.tailscaleService).length === 0,
-          "tailscale started no refresh timers after actionProcess exited while locked (running=" + root.runningRefreshTimers(root.tailscaleService).length + ")")
-        root.check(c.agents === root.agentsLockedBaseline, "agents spawned no polls while locked (" + root.agentsLockedBaseline + " -> " + c.agents + ")")
+        root.check(root.maxLockedAgentsRefreshTimers === 0,
+          "agents started no refresh timers after updateProcess exited while locked (maxRunning=" + root.maxLockedAgentsRefreshTimers + ")")
+        root.check(root.maxLockedDropboxRefreshTimers === 0,
+          "dropbox started no refresh timers after controlProcess exited while locked (maxRunning=" + root.maxLockedDropboxRefreshTimers + ")")
+        root.check(root.maxLockedTailscaleRefreshTimers === 0,
+          "tailscale started no refresh timers after actionProcess exited while locked (maxRunning=" + root.maxLockedTailscaleRefreshTimers + ")")
+        root.check(c.agents === root.agentsLockedBaseline, "agents spawned no queued update while locked (" + root.agentsLockedBaseline + " -> " + c.agents + ")")
+        root.check(c.find === root.findLockedBaseline, "agents spawned no rescan find while locked (" + root.findLockedBaseline + " -> " + c.find + ")")
         root.check(c.dropbox === root.dropboxLockedBaseline, "dropbox spawned no polls while locked (" + root.dropboxLockedBaseline + " -> " + c.dropbox + ")")
         root.check(c.tailscale === root.tailscaleLockedBaseline, "tailscale spawned no polls while locked (" + root.tailscaleLockedBaseline + " -> " + c.tailscale + ")")
 
@@ -384,16 +451,16 @@ ShellRoot {
         root.check(root.runningPollingTimers(root.dropboxService).length >= 1, "dropbox polling timer resumes on unlock")
         root.check(root.runningPollingTimers(root.tailscaleService).length >= 1, "tailscale polling timer resumes on unlock")
 
-        phase = 2
+        phase = 3
         ticks = 0
         return
       }
 
-      if (phase === 2) {
+      if (phase === 3) {
         var refreshed = c.agents > root.agentsLockedBaseline
           && c.dropbox > root.dropboxLockedBaseline
           && c.tailscale > root.tailscaleLockedBaseline
-        if (!refreshed && ticks < 50) return
+        if (!refreshed && ticks < 100) return
         root.check(c.agents > root.agentsLockedBaseline, "agents triggers refresh on unlock (" + root.agentsLockedBaseline + " -> " + c.agents + ")")
         root.check(c.dropbox > root.dropboxLockedBaseline, "dropbox triggers refresh on unlock (" + root.dropboxLockedBaseline + " -> " + c.dropbox + ")")
         root.check(c.tailscale > root.tailscaleLockedBaseline, "tailscale triggers refresh on unlock (" + root.tailscaleLockedBaseline + " -> " + c.tailscale + ")")

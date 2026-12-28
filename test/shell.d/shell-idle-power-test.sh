@@ -35,19 +35,35 @@ printf '#!/bin/bash\nexit 0\n' >"$QML_FIXTURE_TMP/bin/omarchy-bar"
 chmod +x "$QML_FIXTURE_TMP/bin/omarchy-bar"
 
 # Create stub commands that record each background poll invocation.
+# When invoked with --force, simulate a slow in-flight update so locking while
+# it runs exercises finishUpdate() landing after sessionLocked becomes true.
 cat >"$QML_FIXTURE_TMP/bin/omarchy-agent-usage-update" <<'SH'
 #!/bin/bash
 printf 'run %s\n' "$*" >>"$OMARCHY_TEST_AGENTS_LOG"
+if [[ "$*" == *"--force"* ]]; then
+  printf 'agents update start\n' >>"$OMARCHY_TEST_ACTIONS_LOG"
+  sleep 0.35
+  printf 'agents update done\n' >>"$OMARCHY_TEST_ACTIONS_LOG"
+fi
 exit 0
 SH
 chmod +x "$QML_FIXTURE_TMP/bin/omarchy-agent-usage-update"
+
+# Wrap find so we can observe rescanAgents() invocations while locked.
+real_find=$(command -v find)
+cat >"$QML_FIXTURE_TMP/bin/find" <<SH
+#!/bin/bash
+printf 'find %s\n' "\$*" >>"\$OMARCHY_TEST_FIND_LOG"
+exec "$real_find" "\$@"
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/find"
 
 # Simulate a slow dropbox-cli stop/start so locking while in flight exercises
 # controlProcess.onExited landing after sessionLocked becomes true.
 cat >"$QML_FIXTURE_TMP/bin/dropbox-cli" <<'SH'
 #!/bin/bash
 printf 'dropbox-cli %s start\n' "$*" >>"$OMARCHY_TEST_ACTIONS_LOG"
-sleep 0.25
+sleep 0.35
 printf 'dropbox-cli %s done\n' "$*" >>"$OMARCHY_TEST_ACTIONS_LOG"
 exit 0
 SH
@@ -62,7 +78,7 @@ if [[ ${1:-} == "status" ]]; then
 fi
 if [[ ${1:-} == "down" || ${1:-} == "switch" ]]; then
   printf 'tailscale %s start\n' "$*" >>"$OMARCHY_TEST_ACTIONS_LOG"
-  sleep 0.25
+  sleep 0.35
   printf 'tailscale %s done\n' "$*" >>"$OMARCHY_TEST_ACTIONS_LOG"
   exit 0
 fi
@@ -92,6 +108,7 @@ print(json.dumps({
 PY
 
 export OMARCHY_TEST_AGENTS_LOG="$QML_FIXTURE_TMP/agents.log"
+export OMARCHY_TEST_FIND_LOG="$QML_FIXTURE_TMP/find.log"
 export OMARCHY_TEST_DROPBOX_LOG="$QML_FIXTURE_TMP/dropbox.log"
 export OMARCHY_TEST_TAILSCALE_LOG="$QML_FIXTURE_TMP/tailscale.log"
 export OMARCHY_TEST_ACTIONS_LOG="$QML_FIXTURE_TMP/actions.log"
