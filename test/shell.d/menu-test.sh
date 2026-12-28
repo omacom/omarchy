@@ -491,7 +491,7 @@ assert(
   const stubs = path.join(home, 'bin')
   fs.mkdirSync(stubs, { recursive: true })
   fs.writeFileSync(path.join(stubs, 'omarchy-notification-send'), '#!/bin/bash\nexit 0\n', { mode: 0o755 })
-  const env = { ...process.env, HOME: home, OMARCHY_PATH: root, PATH: `${root}/bin:${stubs}:${process.env.PATH}` }
+  const env = { ...process.env, HOME: home, OMARCHY_PATH: root, PATH: `${stubs}:${root}/bin:${process.env.PATH}` }
   const checked = () => ['on', 'off'].filter(mode => {
     try {
       execFileSync('bash', ['-c', defaultById[`appearance.background.intros.${mode}`].checked], { env })
