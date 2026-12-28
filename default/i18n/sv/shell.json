@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox hittades inte i PATH",
   "vm.newVm": "Ny VM (N)",
-  "vm.noImage": "Ingen basavbild — försegla eller importera en först",
   "vm.noInstances": "Inga instanser än",
   "vm.offline": "Demonen är av — starta omamox.service",
   "vm.openApp": "Öppna Omamox (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "Öppnar terminal för %1…",
   "vm.parseError": "Kunde inte tolka Omamox-status",
   "vm.paused": "Pausad",
+  "vm.pullImage": "Hämta Omarchy Cloud",
+  "vm.pullingCloud": "Hämtar Omarchy Cloud…",
   "vm.ready": "Klar",
   "vm.running": "Körs",
   "vm.runningCount": {

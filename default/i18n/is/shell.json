@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox fannst ekki í PATH",
   "vm.newVm": "Ný VM (N)",
-  "vm.noImage": "Engin grunnmynd — innsiglaðu eða flyttu inn eina fyrst",
   "vm.noInstances": "Engin tilvik enn",
   "vm.offline": "Þjónusta slökkt — ræstu omamox.service",
   "vm.openApp": "Opna Omamox (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "Opnar útstöð fyrir %1…",
   "vm.parseError": "Tókst ekki að þátta stöðu Omamox",
   "vm.paused": "Í hléi",
+  "vm.pullImage": "Sækja Omarchy Cloud",
+  "vm.pullingCloud": "Er að sækja Omarchy Cloud…",
   "vm.ready": "Tilbúið",
   "vm.running": "Í gangi",
   "vm.runningCount": {

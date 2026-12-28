@@ -905,7 +905,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "Níor aimsíodh omamox i PATH",
   "vm.newVm": "VM Nua (N)",
-  "vm.noImage": "Níl buníomhá ann — séalaigh nó iompórtáil ceann ar dtús",
   "vm.noInstances": "Gan ásc ar bith fós",
   "vm.offline": "Deamhan múchta — tosaigh omamox.service",
   "vm.openApp": "Oscail Omamox (O)",
@@ -913,6 +912,8 @@
   "vm.openingTerminal": "Ag oscailt Teirminéal do %1…",
   "vm.parseError": "Theip ar pharsáil stádas Omamox",
   "vm.paused": "Ar sos",
+  "vm.pullImage": "Tarraing Omarchy Cloud",
+  "vm.pullingCloud": "Ag tarraingt Omarchy Cloud…",
   "vm.ready": "Réidh",
   "vm.running": "Ag rith",
   "vm.runningCount": {

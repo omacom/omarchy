@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox PATH içinde bulunamadı",
   "vm.newVm": "Yeni VM (N)",
-  "vm.noImage": "Temel imaj yok — önce birini mühürle ya da içe aktar",
   "vm.noInstances": "Henüz örnek yok",
   "vm.offline": "Daemon kapalı — omamox.service'i başlat",
   "vm.openApp": "Omamox'u Aç (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "%1 için Terminal açılıyor…",
   "vm.parseError": "Omamox durumu ayrıştırılamadı",
   "vm.paused": "Duraklatıldı",
+  "vm.pullImage": "Omarchy Cloud'u Çek",
+  "vm.pullingCloud": "Omarchy Cloud çekiliyor…",
   "vm.ready": "Hazır",
   "vm.running": "Çalışıyor",
   "vm.runningCount": {

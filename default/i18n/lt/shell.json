@@ -873,7 +873,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox nerasta PATH",
   "vm.newVm": "Nauja VM (N)",
-  "vm.noImage": "Nėra bazinio atvaizdo — pirmiausia jį užantspauduokite arba importuokite",
   "vm.noInstances": "Dar nėra egzempliorių",
   "vm.offline": "Tarnyba išjungta — paleiskite omamox.service",
   "vm.openApp": "Atidaryti Omamox (O)",
@@ -881,6 +880,8 @@
   "vm.openingTerminal": "Atidaromas %1 terminalas…",
   "vm.parseError": "Nepavyko išanalizuoti Omamox būsenos",
   "vm.paused": "Pristabdyta",
+  "vm.pullImage": "Atsisiųsti Omarchy Cloud",
+  "vm.pullingCloud": "Atsisiunčiama Omarchy Cloud…",
   "vm.ready": "Paruošta",
   "vm.running": "Veikia",
   "vm.runningCount": {

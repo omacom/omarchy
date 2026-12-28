@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox niet gevonden in PATH",
   "vm.newVm": "Nieuwe VM (N)",
-  "vm.noImage": "Geen basisimage — verzegel of importeer er eerst één",
   "vm.noInstances": "Nog geen instanties",
   "vm.offline": "Daemon uit — start omamox.service",
   "vm.openApp": "Omamox openen (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "Terminal openen voor %1…",
   "vm.parseError": "Lezen van Omamox-status mislukt",
   "vm.paused": "Gepauzeerd",
+  "vm.pullImage": "Omarchy Cloud ophalen",
+  "vm.pullingCloud": "Omarchy Cloud ophalen…",
   "vm.ready": "Gereed",
   "vm.running": "Draait",
   "vm.runningCount": {

@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox ei löydy PATH:sta",
   "vm.newVm": "Uusi VM (N)",
-  "vm.noImage": "Pohjakuva puuttuu — sinetöi tai tuo yksi ensin",
   "vm.noInstances": "Ei vielä instansseja",
   "vm.offline": "Taustapalvelu ei käynnissä — käynnistä omamox.service",
   "vm.openApp": "Avaa Omamox (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "Avataan pääte: %1…",
   "vm.parseError": "Omamoxin tilan jäsentäminen epäonnistui",
   "vm.paused": "Tauotettu",
+  "vm.pullImage": "Nouda Omarchy Cloud",
+  "vm.pullingCloud": "Noudetaan Omarchy Cloud…",
   "vm.ready": "Valmis",
   "vm.running": "Käynnissä",
   "vm.runningCount": {

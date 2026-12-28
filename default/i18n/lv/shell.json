@@ -873,7 +873,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox nav atrasts PATH",
   "vm.newVm": "Jauna VM (N)",
-  "vm.noImage": "Nav bāzes attēla — vispirms aizzīmogojiet vai importējiet kādu",
   "vm.noInstances": "Vēl nav eksemplāru",
   "vm.offline": "Dēmons izslēgts — palaidiet omamox.service",
   "vm.openApp": "Atvērt Omamox (O)",
@@ -881,6 +880,8 @@
   "vm.openingTerminal": "Atver termināli priekš %1…",
   "vm.parseError": "Neizdevās parsēt Omamox statusu",
   "vm.paused": "Pauzēts",
+  "vm.pullImage": "Lejupielādēt Omarchy Cloud",
+  "vm.pullingCloud": "Lejupielādē Omarchy Cloud…",
   "vm.ready": "Gatavs",
   "vm.running": "Darbojas",
   "vm.runningCount": {

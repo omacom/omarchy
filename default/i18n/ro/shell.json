@@ -873,7 +873,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox nu a fost găsit în PATH",
   "vm.newVm": "VM nou (N)",
-  "vm.noImage": "Nicio imagine de bază — sigilează sau importă una mai întâi",
   "vm.noInstances": "Nicio instanță încă",
   "vm.offline": "Daemon oprit — pornește omamox.service",
   "vm.openApp": "Deschide Omamox (O)",
@@ -881,6 +880,8 @@
   "vm.openingTerminal": "Se deschide Terminal pentru %1…",
   "vm.parseError": "Starea Omamox nu a putut fi analizată",
   "vm.paused": "În pauză",
+  "vm.pullImage": "Descarcă Omarchy Cloud",
+  "vm.pullingCloud": "Se descarcă Omarchy Cloud…",
   "vm.ready": "Pregătit",
   "vm.running": "Rulează",
   "vm.runningCount": {

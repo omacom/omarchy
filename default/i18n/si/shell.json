@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "PATH තුළ omamox හමු නොවීය",
   "vm.newVm": "අලුත් VM (N)",
-  "vm.noImage": "මූලික image එකක් නැත — පළමුව එකක් seal හෝ import කරන්න",
   "vm.noInstances": "තවම අවස්ථා නැත",
   "vm.offline": "Daemon අක්‍රියයි — omamox.service අරඹන්න",
   "vm.openApp": "Omamox අරින්න (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "%1 සඳහා ටර්මිනලය විවෘත කරමින්…",
   "vm.parseError": "Omamox තත්ත්වය විග්‍රහ කිරීම අසාර්ථක විය",
   "vm.paused": "විරාමිතයි",
+  "vm.pullImage": "Omarchy Cloud බාගන්න",
+  "vm.pullingCloud": "Omarchy Cloud බාගනිමින්…",
   "vm.ready": "සූදානම්",
   "vm.running": "ක්‍රියාත්මකයි",
   "vm.runningCount": {

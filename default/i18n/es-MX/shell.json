@@ -873,7 +873,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox no encontrado en PATH",
   "vm.newVm": "Nueva VM (N)",
-  "vm.noImage": "Sin imagen base — sella o importa una primero",
   "vm.noInstances": "Aún no hay instancias",
   "vm.offline": "Daemon apagado — inicia omamox.service",
   "vm.openApp": "Abrir Omamox (O)",
@@ -881,6 +880,8 @@
   "vm.openingTerminal": "Abriendo terminal de %1…",
   "vm.parseError": "No se pudo analizar el estado de Omamox",
   "vm.paused": "En pausa",
+  "vm.pullImage": "Descargar Omarchy Cloud",
+  "vm.pullingCloud": "Descargando Omarchy Cloud…",
   "vm.ready": "Lista",
   "vm.running": "En ejecución",
   "vm.runningCount": {

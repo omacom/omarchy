@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox PATH da topilmadi",
   "vm.newVm": "Yangi VM (N)",
-  "vm.noImage": "Asosiy obraz yoʻq — avval birini muhrlang yoki import qiling",
   "vm.noInstances": "Hali instansiyalar yo‘q",
   "vm.offline": "Demon oʻchiq — omamox.service ishga tushiring",
   "vm.openApp": "Omamoxni ochish (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "%1 uchun Terminal ochilmoqda…",
   "vm.parseError": "Omamox holatini tahlil qilib bo‘lmadi",
   "vm.paused": "Pauzada",
+  "vm.pullImage": "Omarchy Cloudni yuklab olish",
+  "vm.pullingCloud": "Omarchy Cloud yuklab olinmoqda…",
   "vm.ready": "Tayyor",
   "vm.running": "Ishlamoqda",
   "vm.runningCount": {

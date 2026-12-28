@@ -873,7 +873,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox לא נמצא ב-PATH",
   "vm.newVm": "VM חדשה (N)",
-  "vm.noImage": "אין תמונת בסיס — חתום או ייבא אחת תחילה",
   "vm.noInstances": "אין מופעים עדיין",
   "vm.offline": "הדמון כבוי — הפעל את omamox.service",
   "vm.openApp": "פתח Omamox (O)",
@@ -881,6 +880,8 @@
   "vm.openingTerminal": "פותח טרמינל עבור %1…",
   "vm.parseError": "פענוח סטטוס Omamox נכשל",
   "vm.paused": "מושהה",
+  "vm.pullImage": "משוך את Omarchy Cloud",
+  "vm.pullingCloud": "מושך את Omarchy Cloud…",
   "vm.ready": "מוכן",
   "vm.running": "פעיל",
   "vm.runningCount": {

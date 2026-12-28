@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "Az omamox nem található a PATH-ban",
   "vm.newVm": "Új VM (N)",
-  "vm.noImage": "Nincs alapkép — előbb zárjon le vagy importáljon egyet",
   "vm.noInstances": "Még nincsenek példányok",
   "vm.offline": "A démon nem fut — indítsa el az omamox.service szolgáltatást",
   "vm.openApp": "Omamox megnyitása (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "Terminál megnyitása: %1…",
   "vm.parseError": "Nem sikerült értelmezni az Omamox állapotát",
   "vm.paused": "Szüneteltetve",
+  "vm.pullImage": "Omarchy Cloud letöltése",
+  "vm.pullingCloud": "Omarchy Cloud letöltése…",
   "vm.ready": "Kész",
   "vm.running": "Fut",
   "vm.runningCount": {
