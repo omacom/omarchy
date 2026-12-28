@@ -164,26 +164,37 @@ class Crossing:
     self.session = self.wl.new_id()
     self.wl.send(manager, 0, struct.pack("<I", self.session) + string("omarchy-cursor-crossing"))
     self.displays = self.lines = []
-    self.enabled = None
+    self.enabled = self.laid = None
 
   def start(self):
     """Enable the session with no lines yet. From here on Hyprland reports a change of layout, which also
     clears the lines, so once it confirms, the layout it gives is either current or about to be reported."""
     self.wl.send(self.session, CLEAR_BARRIERS)
     self.wl.send(self.session, ENABLE)
-    self.enabled = self.wl.new_id()
-    self.wl.send(DISPLAY, 0, struct.pack("<I", self.enabled))
+    self.enabled = self.confirm()
+
+  def confirm(self):
+    """Have Hyprland say when it has done everything asked so far, and give back what will say so."""
+    callback = self.wl.new_id()
+    self.wl.send(DISPLAY, 0, struct.pack("<I", callback))
+    return callback
 
   def lay_lines(self):
     self.displays = areas(hypr.monitors())
     self.lines = lines(self.displays)
-    # Hyprland refuses a line along part of an edge unless told not to check. A
-    # config reload puts the check back, so this is set again for new lines. One
-    # that comes right in between ends this, and the service starts it again.
-    lua("hl.config({ input_capture = { enforce_barriers = false } }) return true")
+    # Hyprland refuses a line along part of an edge unless told not to check. It
+    # only checks as a line is added, so the check is off just until these are,
+    # and stays on for other apps. A config reload that puts it back right in
+    # between ends this, and the service starts it again.
+    checking = lua("""
+      local checking = hl.get_config("input_capture.enforce_barriers")
+      hl.config({ input_capture = { enforce_barriers = false } })
+      return checking""")
     for number, line in enumerate(self.lines):
       ends = (line.edge, line.start, line.edge, line.end) if line.axis == 0 else (line.start, line.edge, line.end, line.edge)
       self.wl.send(self.session, ADD_BARRIER, struct.pack("<IIiiii", 0, number, *ends))
+    if checking:
+      self.laid = self.confirm()
 
   def answer(self, x, y, number):
     at = cursor()
@@ -201,6 +212,8 @@ class Crossing:
     for obj, opcode, body in self.wl.events():
       if obj == self.enabled:
         self.lay_lines()
+      elif obj == self.laid:
+        lua("hl.config({ input_capture = { enforce_barriers = true } }) return true")
       elif obj == self.session and opcode == ACTIVATED:
         self.answer(*struct.unpack_from("<iiI", body, 4))
       elif obj == self.session and opcode == DISABLED:

@@ -121,6 +121,11 @@ try:
   helper = subprocess.Popen([sys.executable, os.environ["ROOT"] + "/shell/plugins/services/cursor-crossing/crossing.py"])
   assert crosses((1900, 5), (4, 0), beside), "the cursor stops in the top right corner"
 
+  deadline = time.monotonic() + 2
+  while not hypr.query("repl return hl.get_config('input_capture.enforce_barriers')"):
+    assert time.monotonic() < deadline, "Hyprland no longer checks the lines of other apps"
+    time.sleep(0.02)
+
   below = arrange(300, 1080)
   assert crosses((20, 1060), (0, 4), below), "the cursor stops in the bottom left corner once the small output is below"
   assert push((1900, 5), (4, 0)) == (1919, 5), "the cursor left where the small output no longer is"
