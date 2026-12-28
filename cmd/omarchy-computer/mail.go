@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"html"
 	"math"
@@ -563,11 +564,7 @@ func useMail(m mailbox) error {
 		if m.Host == "" {
 			return usage("imap takes --host too, such as imap.example.com")
 		}
-		for _, port := range []int{known.port, 993} {
-			if m.Port == 0 {
-				m.Port = port
-			}
-		}
+		m.Port = cmp.Or(m.Port, known.port, 993)
 		if !isTerminal(os.Stdin) {
 			return fail("The person types the password at a terminal: omarchy agent email use %s", m.Kind)
 		}
