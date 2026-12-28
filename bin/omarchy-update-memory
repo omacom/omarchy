@@ -150,7 +150,7 @@ shopt -u nullglob
 if (( ${#override_dropins[@]} > 0 )) &&
   awk '
     /^[[:space:]]*\[/ { in_zram0 = ($0 ~ /^[[:space:]]*\[zram0\][[:space:]]*$/) }
-    in_zram0 && /^[[:space:]]*(zram-size|compression-algorithm|host-memory-limit|mount-point)[[:space:]]*=/ { found = 1; exit }
+    in_zram0 && /^[[:space:]]*(zram-size|zram-fraction|max-zram-size|compression-algorithm|host-memory-limit|mount-point)[[:space:]]*=/ { found = 1; exit }
     END { exit !found }
   ' "${override_dropins[@]}" 2>/dev/null; then
   local_zram_override=1

@@ -275,3 +275,16 @@ out=$(MOCK_EFF_SWAPPINESS=10 run_update_memory --no-reboot)
 [[ $out == *"  swappiness:    10 (override)"* ]] ||
   fail "omarchy-update-memory reports preserved admin sysctl overrides in its summary" "$out"
 pass "omarchy-update-memory rescales memory tuning, caps, sysctls, and reboot detection cleanly"
+
+# Either legacy sizing option takes precedence over the vendor's zram-size.
+printf 'MemTotal:       67108864 kB\n' >"$meminfo"
+printf '8589934592\n' >"$zram_disk"
+for setting in "max-zram-size = 8192" "zram-fraction = 0.125"; do
+  printf '[zram0]\n%s\n' "$setting" >"$zram_dir/99-local.conf"
+  run_update_memory --no-reboot >/dev/null
+  [[ ! -e $state_log ]] || fail "a matching 8 GiB zram device needs no reboot with $setting"
+done
+printf '[zram0]\nswap-priority = 90\n' >"$zram_dir/99-local.conf"
+run_update_memory --no-reboot >/dev/null
+grep -Fqx 'set reboot-required' "$state_log" || fail "changing only swap priority leaves a size mismatch visible"
+pass "omarchy-update-memory respects legacy zram size overrides"
