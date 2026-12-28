@@ -100,7 +100,8 @@ vec4 wave(float px, float y, float high) {
     a = min(1.0, a);
     sum = vec4(color, 1.0) * a + sum * (1.0 - a);
   }
-  return sum;
+  // Keep text visible even where all three waves overlap.
+  return sum * 0.45;
 }
 
 // A soft light that rises off the border, its colors drifting along it.
