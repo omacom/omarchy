@@ -363,7 +363,7 @@ func (r *result) render(verb string) string {
 		return fmt.Sprintf("downloaded %s (%d bytes)", quoted(r.Downloaded.Path), r.Downloaded.Bytes)
 	case verb == "read":
 		said := r.line() + "\n" + *r.Text
-		if more := r.Total - utf16Length(*r.Text); more > 0 {
+		if more := r.Total - utf8.RuneCountInString(*r.Text); more > 0 {
 			said += fmt.Sprintf("\n… %d more characters: pass --limit", more)
 		}
 		return said
@@ -426,12 +426,4 @@ func (r *result) render(verb string) string {
 		say("%s", r.Asked)
 	}
 	return strings.Join(lines, "\n")
-}
-
-// utf16Length is how a page counts letters.
-func utf16Length(text string) (n int) {
-	for _, r := range text {
-		n += max(1, len(string(r))/4*2)
-	}
-	return n
 }
