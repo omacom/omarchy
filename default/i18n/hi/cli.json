@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "थीम हर जगह लागू नहीं हुई",
   "theme.removeExtraTitle": "अतिरिक्त थीम हटाएं",
   "theme.removed": "थीम हटाई गई",
-  "theme.repoPlaceholder": "Git रिपो URL (https या git@host:org/repo.git)",
+  "theme.repoPlaceholder": "थीम का नाम, या git रिपो URL (https या git@host:org/repo.git)",
   "themeSync.disabled": "Herdr थीम सिंक अक्षम किया गया",
   "themeSync.enabled": "Herdr थीम सिंक सक्षम किया गया",
   "time.now": "%1  ·  %2  ·  सप्ताह %3",

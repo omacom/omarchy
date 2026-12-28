@@ -1,50 +1,50 @@
-# Designs
+# Themen
 
-Ein Design legt die Farben und den Hintergrund des gesamten Systems auf einmal fest. Omarchy bringt dreiundzwanzig wunderschöne Designs mit. Du kannst über _Erscheinungsbild > Design > Auswählen_ im Omarchy-Menü (`Super + Space`) zwischen ihnen wählen oder mit `Super + Ctrl + T` direkt zur Designauswahl springen.
+Ein Thema legt die Farben und den Hintergrund des gesamten Systems auf einmal fest. Omarchy wird mit dreiundzwanzig wunderschönen Themen ausgeliefert. Du kannst über _Darstellung > Thema > Auswählen_ im Omarchy-Menü (`Super + Space`) zwischen ihnen wählen oder mit `Super + Ctrl + T` direkt zur Themenauswahl springen.
 
-Jedes Design gestaltet den Desktop, das Terminal, Neovim, den Aktivitätsmonitor (btop), deinen Browser (Chrome, Chromium, Edge oder Brave) und die gesamte Omarchy-Shell: obere Leiste, Menü, Benachrichtigungen, Lautstärke- und Helligkeits-Popups sowie den Sperrbildschirm. Für Obsidian musst du das Omarchy-Design manuell über _Erscheinungsbild > Designs_ in der App auswählen.
+Jedes Thema gestaltet den Desktop, das Terminal, Neovim, den Activity Monitor (btop), deinen Browser (Chrome, Chromium, Edge oder Brave) und die gesamte Omarchy-Shell: obere Leiste, Menü, Benachrichtigungen, Popups für Lautstärke und Helligkeit sowie den Sperrbildschirm. Für Obsidian musst du das Omarchy-Thema manuell über _Darstellung > Themen_ in der App auswählen.
 
-Designs bringen einen Satz Hintergrundbilder mit, zwischen denen du mit `Super + Ctrl + W` wählen kannst. Siehe [Hintergründe](40-backgrounds.md), um deine eigenen hinzuzufügen.
+Themen verfügen über eine Reihe von Hintergrundbildern, zwischen denen du mit `Super + Ctrl + W` wählen kannst. Siehe [Hintergründe](40-backgrounds.md), um deine eigenen hinzuzufügen.
 
-Noch mehr Designs findest du auf [der Seite mit weiteren Designs](https://omarchy.org/themes/) oder du kannst sogar [dein eigenes Design erstellen](43-making-your-own-theme.md).
+Die letzte Karte, _Weitere Themen_, öffnet die von der Community erstellten Themen auf [themes.omarchy.org](https://themes.omarchy.org). Tippe, um zu suchen, und drücke `Enter`, um das ausgewählte Thema zu installieren und zu ihm zu wechseln. _Darstellung > Thema > Aktualisieren_ holt ihre neuesten Versionen. Du kannst auch [dein eigenes Thema erstellen](43-making-your-own-theme.md).
 
 ### Mauszeiger
 
-Öffne _Erscheinungsbild > Zeiger > Auswählen_, um die Sets in deinen aktuellen Farben in der Vorschau zu sehen. **Kite**, die Voreinstellung, hat einen gefalteten Zeiger und einen sich drehenden Ring. **Arcade** kombiniert gestufte Kanten und eine Pixel-Sanduhr mit den Arcade-Symbolen. **Monolith** ist der nüchterne: ein Keil ohne Schweif, durchgehend gerade Kanten und harte Ecken sowie ein Ring aus Blöcken beim Warten. Alle drei übernehmen deine Farben, wenn du das Design wechselst. Wähle **Adwaita**, um zum Standardzeiger zurückzukehren.
+Öffne _Darstellung > Cursor > Auswählen_, um die Sets in deinen aktuellen Farben in der Vorschau zu sehen. **Kite**, die Standardeinstellung, hat einen gefalteten Zeiger und einen sich drehenden Ring. **Arcade** kombiniert abgestufte Kanten und eine Pixel-Sanduhr mit den Arcade-Symbolen. **Monolith** ist der nüchterne: ein schwanzloser Keil, gerade Kanten und durchgehend harte Ecken sowie ein Ring aus Blöcken zum Warten. Alle drei folgen deinen Farben, wenn du die Themen wechselst. Wähle **Adwaita**, um zum Standard-Cursor zurückzukehren.
 
-Zeiger-Designs, die du selbst installierst, aus einem Paket oder nach `~/.local/share/icons`, erscheinen in derselben Auswahl mit eigener Vorschau. Sie behalten ihre eigenen Farben.
+Cursor-Themen, die du selbst installierst, aus einem Paket oder nach `~/.local/share/icons`, erscheinen in derselben Auswahl mit ihrer eigenen Vorschau. Sie behalten ihre eigenen Farben.
 
-Du kannst auch `omarchy cursors list`, `omarchy cursors current` und `omarchy cursors set Kite` ausführen. Installiere ein Set aus einem Git-Repository über _Erscheinungsbild > Zeiger > Installieren_ oder mit `omarchy cursors install <git-url>`. Um eines zu entfernen, nutze _Erscheinungsbild > Zeiger > Entfernen_ oder `omarchy cursors remove <name>`. Das Entfernen des aktiven Sets bringt Kite zurück.
+Du kannst auch `omarchy cursors list`, `omarchy cursors current` und `omarchy cursors set Kite` ausführen. Installiere ein Set aus einem Git-Repository über _Darstellung > Cursor > Installieren_ oder mit `omarchy cursors install <git-url>`. Um eines zu entfernen, nutze _Darstellung > Cursor > Entfernen_ oder `omarchy cursors remove <name>`. Das Entfernen des aktiven Sets bringt Kite zurück.
 
-Der Desktop-Zeiger ändert sich sofort. Wenn ein Fenster noch den vorherigen Zeiger zeigt, beende die App und öffne sie erneut über den Starter. Qt-, Electron-, XWayland- und Flatpak-Apps können den Zeiger behalten, den sie beim Start geladen haben. Ein Terminal, das du bereits geöffnet hattest, kann die vorherige Auswahl an seine Kindprozesse weitergeben.
+Der Desktop-Zeiger ändert sich sofort. Wenn ein Fenster noch den vorherigen Zeiger anzeigt, beende die App und öffne sie erneut aus dem Launcher. Qt-, Electron-, XWayland- und Flatpak-Apps können den Cursor behalten, den sie beim Start geladen haben. Ein Terminal, das du bereits geöffnet hattest, kann die vorherige Auswahl an seine Kinder weitergeben.
 
 ### App-Symbole
 
-Die Symbole im App-Starter und Dock werden in den Farben deines Designs gezeichnet, sie ändern sich also mit ihm. Sie stammen aus einem Symbolsatz, den du getrennt vom Design unter _Erscheinungsbild > Symbole > Auswählen_ anhand von Vorschauen jedes Satzes auswählst, genauso wie du ein Design auswählst:
+Die Symbole im App-Launcher und Dock werden in den Farben deines Themas gezeichnet, sodass sie sich mit ihm ändern. Sie stammen aus einem Symbol-Set, das du getrennt vom Thema unter _Darstellung > Symbole > Auswählen_ auswählst, anhand von Vorschauen jedes Sets, auf dieselbe Weise, wie du ein Thema auswählst:
 
-- _Papercraft_ ist die Voreinstellung: alles, was installiert mitkommt, in einem Stil gezeichnet. Apps, die man an ihrem Logo erkennt, wie Chrome, HEY oder YouTube, behalten ihre Form und übernehmen die Farben des Designs.
+- _Papercraft_ ist der Standard: alles, was installiert mitgeliefert wird, in einem Stil gezeichnet. Apps, die man an ihrem Logo erkennt, wie Chrome, HEY oder YouTube, behalten ihre Form und übernehmen die Farben des Themas.
 - _Arcade_ zeichnet dieselben Apps als 8-Bit-Pixelkunst, wie es eine alte Spielekonsole tun würde.
 - _Original_ zeigt jede App mit dem Symbol, das ihr Hersteller ihr gegeben hat.
 
-#### Symbolsätze installieren und erstellen
+#### Symbol-Sets installieren und erstellen
 
-Du kannst einen Symbolsatz, den jemand anderes erstellt hat, mit _Erscheinungsbild > Symbole > Installieren_ (oder `omarchy icons install <git url>`) installieren und ihn unter _Erscheinungsbild > Symbole > Entfernen_ wieder entfernen. _Erscheinungsbild > Symbole > Aktualisieren_ lädt die neueste Version der Sätze, die du installiert hast.
+Du kannst ein Symbol-Set, das jemand anderes erstellt hat, mit _Darstellung > Symbole > Installieren_ (oder `omarchy icons install <git url>`) installieren und es unter _Darstellung > Symbole > Entfernen_ wieder entfernen. _Darstellung > Symbole > Aktualisieren_ holt die neueste Version der Sets, die du installiert hast.
 
-Um deinen eigenen zu erstellen, lege deine Symbole in `~/.config/omarchy/icons/<name>/` ab, eine Datei pro App, benannt nach der `Icon=`-Zeile der `.desktop`-Datei der App (ihrem Startereintrag):
+Um dein eigenes zu erstellen, lege deine Symbole in `~/.config/omarchy/icons/<name>/` ab, eine Datei pro App, benannt nach der `Icon=`-Zeile der `.desktop`-Datei der App (ihrem Launcher-Eintrag):
 
-- Eine Datei, die auf `.svg` endet, wird so gezeigt, wie sie ist.
-- Eine Datei, die auf `.svg.tpl` endet, wird in den Farben des Designs gezeichnet: Schreibe `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` oder `{{ icon_orange }}` dorthin, wo eine Farbe hingehört.
-- Füge eine `preview.png` hinzu, um deinen Satz in der Auswahl zu zeigen. Ohne sie zeichnet Omarchy eine Vorschau aus deinen Symbolen.
+- Eine Datei, die auf `.svg` endet, wird so angezeigt, wie sie ist.
+- Eine Datei, die auf `.svg.tpl` endet, wird in den Farben des Themas gezeichnet: Schreibe `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` oder `{{ icon_orange }}` dorthin, wo eine Farbe hingehört.
+- Füge eine `preview.png` hinzu, um dein Set in der Auswahl anzuzeigen. Ohne eine solche Datei zeichnet Omarchy eine Vorschau aus deinen Symbolen.
 
-Der Standardsatz in `/usr/share/omarchy/icons/papercraft/` ist ein guter Ausgangspunkt. Um ein einzelnes Symbol des Standardsatzes zu ändern, lege deine Version in `~/.config/omarchy/icons/papercraft/` ab.
+Das Standard-Set in `/usr/share/omarchy/icons/papercraft/` ist ein guter Ausgangspunkt. Um ein einzelnes Symbol des Standard-Sets zu ändern, lege deine Version in `~/.config/omarchy/icons/papercraft/` ab.
 
-### Start und Anmeldung
+### Boot und Anmeldung
 
-Der Bildschirm, der beim Start des Computers dein Laufwerkspasswort abfragt, und der Anmeldebildschirm folgen ebenfalls dem Design. Bei jedem Designwechsel übernehmen sie dessen Hintergrund-, Text-, Akzent- und Rotfarben sowie, falls vorhanden, sein eigenes Bild anstelle des Omarchy-Logos, sodass du kein separates Entsperrdesign auswählen musst. Ein Design kann auch ein Bild für den Ausschaltbildschirm haben. Auf Apple Silicon Macs behält der Bildschirm für das Laufwerkspasswort unabhängig vom Design Omarchys Standardaussehen.
+Der Bildschirm, der beim Start des Computers nach deinem Laufwerkspasswort fragt, und der Anmeldebildschirm folgen ebenfalls dem Thema. Jedes Mal, wenn du die Themen wechselst, übernehmen sie dessen Hintergrund, Text-, Akzent- und Rotfarben sowie dessen eigenes Bild anstelle des Omarchy-Logos, falls es eines hat, sodass es kein separates Entsperr-Design zur Auswahl gibt. Ein Thema kann auch ein Bild für den Bildschirm zum Herunterfahren haben. Auf Apple Silicon Macs behält der Bildschirm für das Laufwerkspasswort unabhängig vom Thema Omarchys Standardaussehen bei.
 
-![Der Bildschirm für das Laufwerkspasswort in drei Designs, jedes mit dem Omarchy-Logo und dem Passwortfeld in den Farben dieses Designs](images/themes-login.webp)
+![Der Bildschirm für das Laufwerkspasswort in drei Themen, jeweils mit dem Omarchy-Logo und dem Passwortfeld in den Farben dieses Themas](images/themes-login.webp)
 
-### Die Designs
+### Die Themen
 
  ![tokyo-night](../themes/tokyo-night/preview.png)
 _Tokyo Night_

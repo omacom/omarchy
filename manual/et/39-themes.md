@@ -1,48 +1,48 @@
 # Teemad
 
-Teema määrab korraga kogu süsteemi värvid ja tausta. Omarchyga on kaasas kakskümmend kolm kaunist teemat. Nende vahel saad valida Omarchy menüüs (`Super + Space`) valiku _Välimus > Teema > Vali_ kaudu või hüpata otse teemavalijasse klahvidega `Super + Ctrl + T`.
+Teema määrab korraga kogu süsteemi värvid ja tausta. Omarchyga on kaasas kakskümmend kolm kaunist teemat. Saad nende vahel valida Omarchy menüüs (`Super + Space`) _Välimus > Teema > Vali_ kaudu või hüpata otse teemavalijasse klahvikombinatsiooniga `Super + Ctrl + T`.
 
-Iga teema kujundab töölaua, terminali, Neovimi, Tegevusmonitori (btop), sinu brauseri (Chrome, Chromium, Edge või Brave) ja kogu Omarchy kesta: ülemise riba, menüü, teavitused, helitugevuse ja heleduse hüpikaknad ning lukustuskuva. Obsidianis pead Omarchy teema valima käsitsi rakenduse sees valiku _Välimus > Teemad_ kaudu.
+Iga teema kujundab töölaua, terminali, Neovimi, Activity Monitori (btop), sinu brauseri (Chrome, Chromium, Edge või Brave) ja kogu Omarchy kesta: ülemise riba, menüü, teavitused, helitugevuse ja heleduse hüpikaknad ning lukustuskuva. Obsidiani puhul pead Omarchy teema käsitsi valima rakendusesiseselt _Välimus > Teemad_ kaudu.
 
-Teemadel on hulk taustapilte, mille vahel saad valida klahvidega `Super + Ctrl + W`. Enda piltide lisamise kohta vaata [taustapilte](40-backgrounds.md).
+Teemadel on hulk taustapilte, mille vahel saad valida klahvikombinatsiooniga `Super + Ctrl + W`. Oma piltide lisamise kohta vaata [taustapilte](40-backgrounds.md).
 
-Veel rohkem teemasid leiad [lisateemade lehelt](https://omarchy.org/themes/) või saad isegi [oma teema teha](43-making-your-own-theme.md).
+Viimane kaart _Veel teemasid_ avab kogukonna loodud teemad saidil [themes.omarchy.org](https://themes.omarchy.org). Otsimiseks kirjuta ja vajuta `Enter`, et valitud teema installida ja sellele lülituda. _Välimus > Teema > Värskenda_ toob nende uusimad versioonid. Saad ka [oma teema teha](43-making-your-own-theme.md).
 
 ### Hiirekursorid
 
-Ava _Välimus > Kursorid > Vali_, et näha komplektide eelvaadet oma praegustes värvides. **Kite**, vaikekomplekt, on volditud osuti ja pöörleva rõngaga. **Arcade** ühendab astmelised servad ja pikslitest liivakella Arcade'i ikoonidega. **Monolith** on kainem valik: sabata kiil, sirged servad ja teravad nurgad läbivalt ning ootamiseks klotsidest rõngas. Kõik kolm järgivad teemat vahetades sinu värve. Vali **Adwaita**, et naasta tavakursori juurde.
+Ava _Välimus > Kursorid > Vali_, et komplekte oma praegustes värvides eelvaadata. **Kite**, vaikesäte, on volditud osutiga ja keerleva rõngaga. **Arcade** ühendab astmelised servad ja piksel-liivakella Arcade'i ikoonidega. **Monolith** on see kainem: sabata kiil, läbivalt sirged servad ja teravad nurgad ning ootamiseks plokkidest rõngas. Kõik kolm järgivad teemat vahetades sinu värve. Vali **Adwaita**, et standardkursorile tagasi minna.
 
-Ise installitud kursoriteemad, kas paketist või kausta `~/.local/share/icons`, ilmuvad samasse valijasse oma eelvaatega. Need hoiavad oma värve.
+Ise installitud kursoriteemad, paketist või kausta `~/.local/share/icons`, ilmuvad samasse valijasse oma eelvaatega. Need hoiavad oma värve.
 
-Saad ka käivitada käsud `omarchy cursors list`, `omarchy cursors current` ja `omarchy cursors set Kite`. Installi komplekt Git repositooriumist valiku _Välimus > Kursorid > Installi_ kaudu või käsuga `omarchy cursors install <git-url>`. Eemaldamiseks kasuta valikut _Välimus > Kursorid > Eemalda_ või käsku `omarchy cursors remove <name>`. Aktiivse komplekti eemaldamine toob Kite tagasi.
+Saad ka käivitada `omarchy cursors list`, `omarchy cursors current` ja `omarchy cursors set Kite`. Installi komplekt Giti hoidlast _Välimus > Kursorid > Installi_ alt või käsuga `omarchy cursors install <git-url>`. Eemaldamiseks kasuta _Välimus > Kursorid > Eemalda_ või `omarchy cursors remove <name>`. Aktiivse komplekti eemaldamine toob Kite tagasi.
 
-Töölaua osuti muutub kohe. Kui aken näitab endiselt eelmist osutit, sulge rakendus ja ava see käivitajast uuesti. Qt, Electron, XWayland ja Flatpak rakendused võivad säilitada kursori, mille nad käivitumisel laadisid. Juba avatud terminal võib eelmise valiku oma alamprotsessidele edasi anda.
+Töölaua osuti muutub kohe. Kui aken näitab ikka eelmist osutit, sulge rakendus ja ava see käivitajast uuesti. Qt, Electroni, XWaylandi ja Flatpaki rakendused võivad alles hoida kursori, mille nad käivitumisel laadisid. Juba avatud terminal võib eelmise valiku oma alamprotsessidele edasi anda.
 
-### Rakenduste ikoonid
+### Rakenduse ikoonid
 
-Rakenduste käivitaja ja doki ikoonid on joonistatud sinu teema värvides, nii et need muutuvad koos teemaga. Need pärinevad ikoonikomplektist, mille valid teemast eraldi valiku _Välimus > Ikoonid > Vali_ alt iga komplekti eelvaadete seast samamoodi, nagu valid teemat:
+Rakenduste käivitaja ja doki ikoonid on joonistatud sinu teema värvides, nii et need muutuvad koos teemaga. Need pärinevad ikoonikomplektist, mille valid teemast eraldi _Välimus > Ikoonid > Vali_ alt iga komplekti eelvaadete hulgast samamoodi, nagu valid teema:
 
-- _Papercraft_ on vaikekomplekt: kõik installituga kaasas olev on joonistatud ühes stiilis. Rakendused, mida tuntakse logo järgi, nagu Chrome, HEY või YouTube, säilitavad oma kuju ja võtavad teema värvid.
-- _Arcade_ joonistab samad rakendused 8-bitise pikslikunstina, nagu vana mängukonsool teeks.
+- _Papercraft_ on vaikesäte: kõik, mis tuleb kaasa installituna, joonistatud ühes stiilis. Logoga tuntud rakendused nagu Chrome, HEY või YouTube säilitavad oma kuju ja võtavad teema värvid.
+- _Arcade_ joonistab samad rakendused 8-bitise pikselkunstina, nagu vana mängukonsool teeks.
 - _Original_ näitab iga rakendust ikooniga, mille selle tegija sellele andis.
 
 #### Ikoonikomplektide installimine ja tegemine
 
-Saad installida kellegi teise tehtud ikoonikomplekti valikuga _Välimus > Ikoonid > Installi_ (või käsuga `omarchy icons install <git url>`) ja eemaldada selle taas valiku _Välimus > Ikoonid > Eemalda_ alt. _Välimus > Ikoonid > Värskenda_ toob installitud komplektide uusima versiooni.
+Saad installida kellegi teise tehtud ikoonikomplekti _Välimus > Ikoonid > Installi_ alt (või käsuga `omarchy icons install <git url>`) ja selle uuesti eemaldada _Välimus > Ikoonid > Eemalda_ alt. _Välimus > Ikoonid > Värskenda_ toob sinu installitud komplektide uusima versiooni.
 
-Oma komplekti tegemiseks pane ikoonid kausta `~/.config/omarchy/icons/<name>/`, üks fail iga rakenduse kohta, nimega rakenduse `.desktop` faili (selle käivitaja kirje) rea `Icon=` järgi:
+Oma komplekti tegemiseks pane ikoonid kausta `~/.config/omarchy/icons/<name>/`, üks fail iga rakenduse kohta, nimega rakenduse `.desktop` faili (selle käivitajakirje) rea `Icon=` järgi:
 
-- `.svg`-ga lõppev fail kuvatakse sellisena, nagu see on.
-- `.svg.tpl`-ga lõppevat faili joonistatakse teema värvides: kirjuta värvi kohale `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` või `{{ icon_orange }}`.
-- Lisa `preview.png`, et näidata oma komplekti valijas. Ilma selleta joonistab Omarchy eelvaate sinu ikoonidest.
+- Faili lõpuga `.svg` kuvatakse sellisena, nagu see on.
+- Faili lõpuga `.svg.tpl` joonistatakse teema värvides: kirjuta `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` või `{{ icon_orange }}` sinna, kuhu värv läheb.
+- Lisa `preview.png`, et oma komplekti valijas näidata. Ilma selleta joonistab Omarchy eelvaate sinu ikoonidest.
 
-Vaikekomplekt kaustas `/usr/share/omarchy/icons/papercraft/` on hea koht alustamiseks. Vaikekomplekti üksiku ikooni muutmiseks pane oma versioon kausta `~/.config/omarchy/icons/papercraft/`.
+Vaikekomplekt kaustas `/usr/share/omarchy/icons/papercraft/` on hea lähtekoht. Vaikekomplekti üksiku ikooni muutmiseks pane oma versioon kausta `~/.config/omarchy/icons/papercraft/`.
 
-### Alglaadimine ja sisselogimine
+### Käivitus ja sisselogimine
 
-Ekraan, mis küsib arvuti käivitumisel sinu ketta parooli, ja sisselogimisekraan järgivad samuti teemat. Iga kord, kui vahetad teemat, võtavad need üle teema tausta-, teksti-, aktsendi- ja punased värvid ning teema oma pildi Omarchy logo asemel, kui sellel selline on, nii et eraldi avamiskujundust valida pole vaja. Teemal võib olla ka pilt väljalülitamisekraani jaoks. Apple Silicon Macidel säilitab ketta parooli ekraan Omarchy vaikeilme olenemata teemast.
+Ekraan, mis küsib arvuti käivitumisel sinu ketta parooli, ja sisselogimiskuva järgivad samuti teemat. Iga kord, kui teemat vahetad, võtavad need üle selle tausta, teksti-, aktsendi- ja punased värvid ning Omarchy logo asemele selle oma pildi, kui sellel selline on, nii et eraldi avamiskujundust valida pole vaja. Teemal võib olla ka pilt sulgemiskuva jaoks. Apple Silicon Macidel hoiab ketta parooli ekraan Omarchy vaikekujundust olenemata teemast.
 
-![Ketta parooli ekraan kolmes teemas, igas Omarchy logo ja parooli väli selle teema värvides](images/themes-login.webp)
+![Ketta parooli ekraan kolmes teemas, igas Omarchy logo ja parooliväli selle teema värvides](images/themes-login.webp)
 
 ### Teemad
 

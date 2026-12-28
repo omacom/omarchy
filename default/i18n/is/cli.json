@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "Þema ekki notað alls staðar",
   "theme.removeExtraTitle": "Fjarlægja aukaþema",
   "theme.removed": "Þema fjarlægt",
-  "theme.repoPlaceholder": "URL Git-geymslu (https eða git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Nafn þema, eða slóð á git-geymslu (https eða git@host:org/repo.git)",
   "themeSync.disabled": "Herdr þemasamstilling óvirk",
   "themeSync.enabled": "Herdr þemasamstilling virkjuð",
   "time.now": "%1  ·  %2  ·  Vika %3",
