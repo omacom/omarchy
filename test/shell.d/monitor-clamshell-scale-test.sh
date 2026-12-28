@@ -15,7 +15,6 @@ eval_log="$test_tmp/hyprctl-eval.log"
 state_dir="$home_dir/.local/state/omarchy/toggles/hypr"
 scale_state="$state_dir/internal-monitor-scale"
 internal_state="$runtime_dir/omarchy-monitor-internal-disconnected"
-clamshell_state="$runtime_dir/omarchy-monitor-clamshell-disconnected"
 
 mkdir -p "$stub_bin" "$home_dir/.config/hypr" "$runtime_dir"
 
@@ -107,6 +106,7 @@ run_clamshell() {
     OMARCHY_TEST_CLAMSHELL="${OMARCHY_TEST_CLAMSHELL:-false}" \
     OMARCHY_TEST_EXTERNAL_CONNECTED="${OMARCHY_TEST_EXTERNAL_CONNECTED:-false}" \
     OMARCHY_TEST_OTHER_OUTPUT="${OMARCHY_TEST_OTHER_OUTPUT:-}" \
+    OMARCHY_MONITOR_WAKE="${OMARCHY_MONITOR_WAKE:-}" \
     "$ROOT/bin/omarchy-hyprland-monitor-clamshell"
 }
 
@@ -183,7 +183,7 @@ expect_sync "clamshell recovery corrects a drifted numeric scale" 3 - 'scale = 1
 printf '%s\n' "$auto_config" >"$monitor_lua"
 rm -f "$scale_state"
 : >"$eval_log"
-OMARCHY_TEST_INTERNAL_SCALE=1.6 OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_CLAMSHELL=true run_clamshell
+OMARCHY_TEST_INTERNAL_SCALE=1.6 OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true run_clamshell
 [[ -f $scale_state ]] || fail "clamshell disable remembers internal scale"
 [[ $(<"$scale_state") == "1.6" ]] || fail "clamshell disable remembers internal scale value"
 pass "clamshell disable remembers internal scale"
@@ -193,7 +193,7 @@ pass "clamshell disable remembers internal scale"
 clamshell_flag="$state_dir/internal-monitor-clamshell.lua"
 printf 'hl.monitor({ output = "eDP-1", disabled = true })\n' >"$clamshell_flag"
 : >"$eval_log"
-OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_INTERNAL_SCALE=1.6 run_clamshell
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_INTERNAL_SCALE=1.6 run_clamshell
 grep -Fx 'hl.monitor({ output = "eDP-1", disabled = true })' "$eval_log" >/dev/null ||
   fail "clamshell disable reapplies when a relit panel matches the flag" "$(<"$eval_log")"
 ! grep -Fx 'reload' "$eval_log" >/dev/null ||
@@ -201,7 +201,7 @@ grep -Fx 'hl.monitor({ output = "eDP-1", disabled = true })' "$eval_log" >/dev/n
 pass "clamshell disable reapplies when idle-wake relights the internal panel"
 
 : >"$eval_log"
-OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_INTERNAL_DISABLED=true run_clamshell
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_INTERNAL_DISABLED=true run_clamshell
 [[ ! -s $eval_log ]] || fail "clamshell disable is a no-op when the panel is already off" "$(<"$eval_log")"
 pass "clamshell disable is a no-op when the panel is already off"
 rm -f "$clamshell_flag"
@@ -319,7 +319,7 @@ OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_T
 # external display does not make it the script's own, so opening the lid again
 # applies no rule that would turn it back on (#19176).
 rm -f "$state_dir/internal-monitor-clamshell.lua"
-OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=DP-1 \
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=DP-1 \
   expect_sync "clamshell leaves alone a panel already off when the lid closes" off - \
   '!hl.monitor(' <<<"$internal_config"
 [[ ! -f $state_dir/internal-monitor-clamshell.lua ]] || fail "clamshell takes no flag for a panel already off"
@@ -352,7 +352,7 @@ pass "manual panel recovery waits for a confirmed unplug and clears it only afte
 # sync paths reapply that choice at runtime without reloading or waking.
 printf 'hl.monitor({ output = "eDP-1", disabled = true })\n' >"$manual"
 printf '%s\n' "$auto_config" >"$monitor_lua"
-rm -f "$clamshell_flag" "$scale_state" "$internal_state" "$clamshell_state"
+rm -f "$clamshell_flag" "$scale_state" "$internal_state"
 for mode in clamshell open; do
   : >"$eval_log"
   if [[ $mode == clamshell ]]; then
@@ -399,11 +399,11 @@ omarchy_monitor_panel_settings = false
 $internal_config"
 rm -f "$settings_file"
 
-# Clamshell stays held through a brief external standby dropout, and releases
-# only after the absence is confirmed through the grace period.
+# A closed lid must stay dark through an external standby dropout, a brief
+# physical disconnect, or an undock; only opening the lid releases the hold.
 clamshell_flag="$state_dir/internal-monitor-clamshell.lua"
 printf '%s\n' "$auto_config" >"$monitor_lua"
-rm -f "$scale_state" "$clamshell_state" "$internal_state"
+rm -f "$scale_state" "$internal_state"
 
 seed_clamshell_flag() {
   mkdir -p "$state_dir"
@@ -414,74 +414,153 @@ seed_clamshell_flag
 : >"$eval_log"
 OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
   OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
-[[ -f $clamshell_flag && -s $clamshell_state && ! -s $eval_log ]] ||
-  fail "a brief standby dropout keeps clamshell mode" "$(<"$eval_log")"
-pass "a brief standby dropout keeps clamshell mode"
+[[ -f $clamshell_flag && ! -s $eval_log ]] ||
+  fail "a brief external standby dropout keeps the closed-lid hold" "$(<"$eval_log")"
+pass "a brief external standby dropout keeps the closed-lid hold"
+
+# Lid closed while the physical external display reports disconnected (so
+# omarchy-hw-clamshell is false): an unlocked closed laptop still stays dark.
+seed_clamshell_flag
+: >"$eval_log"
+OMARCHY_TEST_CLAMSHELL=false OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
+  OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
+[[ -f $clamshell_flag && ! -s $eval_log ]] ||
+  fail "a closed laptop keeps its display off when the last external disconnects" "$(<"$eval_log")"
+pass "a closed laptop keeps its display off when the last external disconnects"
 
 OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
   OMARCHY_TEST_EXTERNAL_ACTIVE=true run_clamshell
-[[ -f $clamshell_flag && ! -f $clamshell_state && ! -s $eval_log ]] ||
-  fail "an external display returning cancels pending clamshell release" "$(<"$eval_log")"
-pass "an external display returning cancels pending clamshell release"
+[[ -f $clamshell_flag && ! -s $eval_log ]] ||
+  fail "an external display returning keeps clamshell mode" "$(<"$eval_log")"
+pass "an external display returning keeps clamshell mode"
 
+# Opening the lid is the confirmed release: the flag goes, the panel comes
+# back and DPMS is enabled.
 seed_clamshell_flag
-rm -f "$clamshell_state"
-OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
-  OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
-printf '%s\n' "$(( EPOCHSECONDS - 4 ))" >"$clamshell_state"
 : >"$eval_log"
-OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
-  OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
-[[ ! -f $clamshell_flag && ! -f $clamshell_state ]] && grep -Fq 'reload' "$eval_log" ||
-  fail "a lasting confirmed absence releases clamshell mode" "$(<"$eval_log")"
-pass "a lasting confirmed absence releases clamshell mode"
+OMARCHY_TEST_CLAMSHELL=false OMARCHY_TEST_LAPTOP_CLOSED=false OMARCHY_TEST_INTERNAL_DISABLED=true \
+  OMARCHY_TEST_EXTERNAL_ACTIVE=false OMARCHY_TEST_OTHER_OUTPUT=FALLBACK run_clamshell
+[[ ! -f $clamshell_flag ]] && grep -Fq 'reload' "$eval_log" &&
+  grep -Fq 'disabled = false' "$eval_log" &&
+  grep -Fq 'dispatch hl.dsp.dpms({ action = "enable", monitor = "eDP-1" })' "$eval_log" ||
+  fail "opening the lid releases the clamshell hold" "$(<"$eval_log")"
+pass "opening the lid releases the clamshell hold"
 
-# An unanswered compositor query must leave the clamshell hold and its pending
-# state untouched rather than releasing the panel.
+# An unanswered compositor query must leave the clamshell hold untouched
+# rather than releasing the panel.
 seed_clamshell_flag
-printf '%s\n' "$(( EPOCHSECONDS - 4 ))" >"$clamshell_state"
 : >"$eval_log"
 OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
   OMARCHY_TEST_EXTERNAL_ACTIVE=unknown run_clamshell
-[[ -f $clamshell_flag && -f $clamshell_state && ! -s $eval_log ]] ||
+[[ -f $clamshell_flag && ! -s $eval_log ]] ||
   fail "an unanswered query during clamshell sync keeps the hold" "$(<"$eval_log")"
 pass "an unanswered query during clamshell sync keeps the hold"
 
-# Locked or blanked displays are not an unplug; the hold stays and a pending
-# absence is discarded rather than fired stale after unlock.
-seed_clamshell_flag
-printf '%s\n' "$(( EPOCHSECONDS - 4 ))" >"$clamshell_state"
-: >"$eval_log"
-OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
-  OMARCHY_TEST_LOCKED=0 OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
-[[ -f $clamshell_flag && ! -f $clamshell_state && ! -s $eval_log ]] ||
-  fail "a locked session does not release the clamshell hold or wake the panel" "$(<"$eval_log")"
-pass "a locked session does not release the clamshell hold or wake the panel"
-
-seed_clamshell_flag
-printf '%s\n' "$(( EPOCHSECONDS - 4 ))" >"$clamshell_state"
-: >"$eval_log"
-OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=false \
-  OMARCHY_TEST_INTERNAL_SCALE=2 OMARCHY_TEST_DPMS=false OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
-[[ -f $clamshell_flag && ! -f $clamshell_state && ! -s $eval_log ]] ||
-  fail "a DPMS-blanked display does not release the clamshell hold" "$(<"$eval_log")"
-pass "a DPMS-blanked display does not release the clamshell hold"
+# Locked or blanked displays are standby, not an unplug: keep the closed-lid
+# hold dark and do not wake the panel.
+for state in locked blanked; do
+  seed_clamshell_flag
+  : >"$eval_log"
+  if [[ $state == locked ]]; then
+    OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
+      OMARCHY_TEST_LOCKED=0 OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
+  else
+    OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=false \
+      OMARCHY_TEST_INTERNAL_SCALE=2 OMARCHY_TEST_DPMS=false OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
+  fi
+  [[ -f $clamshell_flag ]] && ! grep -Eq '^(reload|dispatch)' "$eval_log" &&
+    ! grep -Fq 'disabled = false' "$eval_log" ||
+    fail "a $state desktop does not release the clamshell hold" "$(<"$eval_log")"
+done
+pass "a locked or DPMS-blanked desktop does not release the clamshell hold"
 
 # Releasing the clamshell flag while a manual disable survives must not wake
-# the panel; recovery alone clears that manual choice.
+# the panel; recovery or an explicit wake alone clears that manual choice.
 seed_clamshell_flag
 printf 'hl.monitor({ output = "eDP-1", disabled = true })\n' >"$manual"
 rm -f "$internal_state"
 : >"$eval_log"
-OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
-  OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
-printf '%s\n' "$(( EPOCHSECONDS - 4 ))" >"$clamshell_state"
-: >"$eval_log"
-OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
+OMARCHY_TEST_CLAMSHELL=false OMARCHY_TEST_LAPTOP_CLOSED=false OMARCHY_TEST_INTERNAL_DISABLED=true \
   OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
 [[ ! -f $clamshell_flag && -f $manual ]] && grep -Fq 'reload' "$eval_log" &&
   ! grep -Fq 'dispatch hl.dsp.dpms' "$eval_log" &&
   ! grep -Fq 'hl.monitor(' "$eval_log" ||
   fail "releasing clamshell while manually disabled only drops the clamshell flag" "$(<"$eval_log")"
-rm -f "$manual" "$clamshell_flag" "$clamshell_state" "$internal_state"
 pass "releasing clamshell while manually disabled does not wake the panel"
+
+# An explicit wake while an external is still active or the compositor cannot
+# answer must keep the saved manual disable.
+for state in true unknown; do
+  : >"$eval_log"
+  OMARCHY_MONITOR_WAKE=1 OMARCHY_TEST_CLAMSHELL=false OMARCHY_TEST_LAPTOP_CLOSED=false \
+    OMARCHY_TEST_INTERNAL_DISABLED=true OMARCHY_TEST_EXTERNAL_ACTIVE=$state run_clamshell
+  [[ -f $manual ]] && ! grep -Fq 'disabled = false' "$eval_log" ||
+    fail "an explicit wake does not clear manual disable with external state $state" "$(<"$eval_log")"
+done
+pass "an explicit wake keeps manual disable while an external may be active"
+
+# A wake with the lid still closed must not clear the manual disable.
+: >"$eval_log"
+OMARCHY_MONITOR_WAKE=1 OMARCHY_TEST_CLAMSHELL=false OMARCHY_TEST_LAPTOP_CLOSED=true \
+  OMARCHY_TEST_INTERNAL_DISABLED=true OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
+[[ -f $manual ]] && ! grep -Fq 'disabled = false' "$eval_log" ||
+  fail "an explicit wake cannot clear manual disable through a closed lid" "$(<"$eval_log")"
+pass "an explicit wake cannot clear manual disable through a closed lid"
+
+# Opening a locked laptop after unplugging the only external must show the
+# unlock screen even with the manual disable set.
+: >"$eval_log"
+OMARCHY_MONITOR_WAKE=1 OMARCHY_TEST_LOCKED=0 OMARCHY_TEST_CLAMSHELL=false \
+  OMARCHY_TEST_LAPTOP_CLOSED=false OMARCHY_TEST_EXTERNAL_ACTIVE=false \
+  OMARCHY_TEST_INTERNAL_DISABLED=true OMARCHY_TEST_OTHER_OUTPUT=FALLBACK run_clamshell
+[[ ! -f $manual ]] && grep -Fq 'disabled = false' "$eval_log" &&
+  grep -Fq 'dispatch hl.dsp.dpms({ action = "enable", monitor = "eDP-1" })' "$eval_log" ||
+  fail "an explicit wake with manual disable lights the panel for the unlock screen" "$(<"$eval_log")"
+pass "an explicit wake with manual disable lights the panel for the unlock screen"
+
+: >"$eval_log"
+OMARCHY_TEST_LOCKED=0 OMARCHY_TEST_EXTERNAL_ACTIVE=false OMARCHY_TEST_INTERNAL_DISABLED=true \
+  OMARCHY_TEST_OTHER_OUTPUT=FALLBACK run_clamshell
+[[ ! -f $manual ]] && grep -Fq 'disabled = false' "$eval_log" ||
+  fail "a subsequent sync keeps the wake unlock panel lit" "$(<"$eval_log")"
+pass "a subsequent sync keeps the wake unlock panel lit"
+
+# Manual disable still survives a later non-wake sync with an active external.
+printf 'hl.monitor({ output = "eDP-1", disabled = true })\n' >"$manual"
+: >"$eval_log"
+OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_INTERNAL_DISABLED=false OMARCHY_TEST_INTERNAL_SCALE=2 \
+  OMARCHY_TEST_OTHER_OUTPUT=DP-1 run_clamshell
+[[ -f $manual ]] && grep -Fx 'hl.monitor({ output = "eDP-1", disabled = true })' "$eval_log" >/dev/null &&
+  ! grep -Fq 'disabled = false' "$eval_log" ||
+  fail "an active external display keeps the manual disable applied" "$(<"$eval_log")"
+pass "an active external display keeps the manual disable applied"
+
+# Closing the lid keeps the panel dark with the manual disable intact, even
+# when the wake path is what invokes the sync.
+: >"$eval_log"
+OMARCHY_MONITOR_WAKE=1 OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=false \
+  OMARCHY_TEST_INTERNAL_SCALE=2 OMARCHY_TEST_EXTERNAL_ACTIVE=true run_clamshell
+[[ -f $manual ]] && ! grep -Fq 'disabled = false' "$eval_log" &&
+  grep -Fx 'hl.monitor({ output = "eDP-1", disabled = true })' "$eval_log" >/dev/null ||
+  fail "closing the lid keeps the manual disable dark through a wake" "$(<"$eval_log")"
+pass "closing the lid keeps the manual disable dark through a wake"
+
+# omarchy-system-wake is the explicit path: it marks its clamshell sync so a
+# lid-open wake with no external can release the manual disable.
+wake_bin="$test_tmp/wake-bin"
+mkdir -p "$wake_bin"
+wake_log="$test_tmp/wake-env.log"
+cat >"$wake_bin/omarchy-hyprland-monitor-clamshell" <<'SH'
+#!/bin/bash
+printf '%s\n' "${OMARCHY_MONITOR_WAKE:-}" >"$OMARCHY_TEST_WAKE_LOG"
+SH
+for command in omarchy-brightness-display omarchy-brightness-keyboard; do
+  printf '#!/bin/bash\nexit 0\n' >"$wake_bin/$command"
+done
+chmod +x "$wake_bin"/*
+PATH="$wake_bin:$PATH" OMARCHY_TEST_WAKE_LOG="$wake_log" "$ROOT/bin/omarchy-system-wake"
+[[ $(<"$wake_log") == 1 ]] ||
+  fail "omarchy-system-wake marks the clamshell sync as an explicit wake" "$(<"$wake_log")"
+pass "omarchy-system-wake marks the clamshell sync as an explicit wake"
+
+rm -f "$manual" "$clamshell_flag" "$internal_state"

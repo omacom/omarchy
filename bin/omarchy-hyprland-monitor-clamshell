@@ -10,8 +10,6 @@ MANUAL_DISABLE_FLAG="$TOGGLES_DIR/internal-monitor-disable.lua"
 SCALE_STATE="$TOGGLES_DIR/internal-monitor-scale"
 MONITOR_LUA="$HOME/.config/hypr/monitors.lua"
 MONITOR_SETTINGS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitors/settings"
-RECOVERY_GRACE=3
-ABSENT_STATE="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-monitor-clamshell-disconnected"
 
 INTERNAL=$(omarchy-hyprland-monitor-laptop)
 
@@ -202,22 +200,6 @@ reapply_internal_disable() {
   hyprctl eval "hl.monitor({ output = \"$INTERNAL\", disabled = true })" >/dev/null 2>&1 || true
 }
 
-# Displays dropping hotplug or going dark while the session is locked or all
-# real outputs are blanked is usually standby, not an unplug. Treating that as
-# a release relights a closed laptop panel and can loop the lock screen (#18323).
-# An undetermined lock state is unsafe too.
-display_change_safe() {
-  local locked=0 monitors blanked
-
-  omarchy-hyprland-session-locked || locked=$?
-  (( locked == 1 )) || return 1
-
-  monitors=$(hyprctl monitors all -j 2>/dev/null) || return 1
-  blanked=$(jq -r '[.[] | select(.disabled != true and .name != "FALLBACK" and .dpmsStatus == false)] | length' \
-    <<<"$monitors" 2>/dev/null) || return 1
-  [[ $blanked == 0 ]]
-}
-
 store_internal_scale() {
   local scale="$1"
   valid_scale "$scale" || return 0
@@ -332,11 +314,10 @@ dpms_internal() {
 }
 
 enable_internal() {
-  local changed=0
+  local changed=0 wake_unlock=0 state=0
 
-  # A closed laptop stays dark while the session is locked or the displays are
-  # blanked. The lid-open path and unlocked recovery are allowed to light it.
-  if omarchy-hw-laptop-closed && ! display_change_safe; then
+  # A closed lid must stay dark; only the lid-open path may release the hold.
+  if omarchy-hw-laptop-closed; then
     return 0
   fi
 
@@ -346,17 +327,31 @@ enable_internal() {
     rm -f "$CLAMSHELL_FLAG"
     changed=1
   fi
-  rm -f "$ABSENT_STATE"
+
+  # A confirmed absence clears the manual choice in recovery while the
+  # desktop is safely unlocked. The one exception is an explicit wake on an
+  # open laptop with no active external display: the unlock screen has to be
+  # visible then even while the session is still locked or blanked.
+  if [[ -f $MANUAL_DISABLE_FLAG && -s $MANUAL_DISABLE_FLAG ]]; then
+    if [[ ${OMARCHY_MONITOR_WAKE:-} == 1 && -n $INTERNAL ]]; then
+      omarchy-hyprland-monitor-external-active || state=$?
+      if (( state == 1 )); then
+        rm -f "$MANUAL_DISABLE_FLAG"
+        wake_unlock=1
+      fi
+    fi
+  fi
+
+  if [[ -f $MANUAL_DISABLE_FLAG && -s $MANUAL_DISABLE_FLAG ]]; then
+    if (( changed )); then
+      omarchy-restart-hyprctl
+    fi
+    reapply_internal_disable
+    return 0
+  fi
 
   if (( changed )); then
     omarchy-restart-hyprctl
-  fi
-
-  # Recovery alone decides when a confirmed absence clears the manual flag.
-  # If it survived, leave it in charge even if the external query is unanswered.
-  if [[ -f $MANUAL_DISABLE_FLAG && -s $MANUAL_DISABLE_FLAG ]]; then
-    reapply_internal_disable
-    return 0
   fi
 
   # A panel still disabled after reloading may be held off by the user.
@@ -365,7 +360,7 @@ enable_internal() {
     sync_internal_scale
   fi
 
-  if (( changed )); then
+  if (( changed || wake_unlock )); then
     dpms_internal enable
   fi
 }
@@ -383,13 +378,12 @@ disable_internal() {
   [[ ! -f $CLAMSHELL_FLAG ]] && internal_off_beside_another_output && return 0
 
   mkdir -p "$TOGGLES_DIR"
-  rm -f "$ABSENT_STATE"
   remember_internal_scale
 
   local config
   config=$(printf 'hl.monitor({ output = "%s", disabled = true })' "$INTERNAL")
 
-  if [[ ! -f $CLAMSHELL_FLAG || ! -s $CLAMSHELL_FLAG ]] || [[ $(< "$CLAMSHELL_FLAG") != $config ]]; then
+  if [[ ! -f $CLAMSHELL_FLAG || ! -s $CLAMSHELL_FLAG ]] || [[ $(< "$CLAMSHELL_FLAG") != "$config" ]]; then
     printf '%s\n' "$config" | omarchy-hyprland-toggle-write $CLAMSHELL_TOGGLE || return 0
     omarchy-restart-hyprctl
   else
@@ -398,48 +392,20 @@ disable_internal() {
 }
 
 sync_clamshell() {
-  local state=0 disconnected_since="" now=$EPOCHSECONDS
-
-  if ! omarchy-hw-clamshell; then
-    rm -f "$ABSENT_STATE"
-    enable_internal
+  # A closed lid must stay dark through an external standby dropout or a
+  # physical disconnect. Never release the hold until the lid is open, so a
+  # brief loss of the last external cannot light the panel (#18323).
+  if omarchy-hw-clamshell; then
+    disable_internal
     return 0
   fi
 
-  omarchy-hyprland-monitor-external-active || state=$?
+  if omarchy-hw-laptop-closed; then
+    [[ -f $CLAMSHELL_FLAG ]] && reapply_internal_disable
+    return 0
+  fi
 
-  case $state in
-    0)
-      rm -f "$ABSENT_STATE"
-      disable_internal
-      ;;
-    1)
-      # A standby or hotplug dropout looks like an unplug for about a second.
-      # Wait out the grace period without blocking the watcher, and never
-      # release the hold while the locked/blanked desktop should stay dark.
-      if ! display_change_safe; then
-        rm -f "$ABSENT_STATE"
-        return 0
-      fi
-
-      [[ -f $ABSENT_STATE ]] && read -r disconnected_since <"$ABSENT_STATE"
-
-      if [[ ! $disconnected_since =~ ^[0-9]+$ ]] || (( now < disconnected_since )) || (( now - disconnected_since > 60 )); then
-        printf '%s\n' "$now" >"$ABSENT_STATE" 2>/dev/null || return 0
-        return 0
-      fi
-
-      (( now - disconnected_since >= RECOVERY_GRACE )) || return 0
-
-      rm -f "$ABSENT_STATE"
-      enable_internal
-      ;;
-    2)
-      # The compositor cannot answer (reload, modeset, teardown): keep the
-      # existing clamshell state rather than releasing the flag.
-      return 0
-      ;;
-  esac
+  enable_internal
 }
 
 omarchy-hyprland-monitor-internal recover >/dev/null 2>&1 || true

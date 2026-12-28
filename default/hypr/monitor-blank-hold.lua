@@ -25,7 +25,11 @@ local function external(name)
   return not virtual(name) and not name:match("^eDP%-") and not name:match("^LVDS%-") and not name:match("^DSI%-")
 end
 
--- True when some real display other than skip is enabled and none is lit.
+-- True when no real display other than skip is lit, either because some
+-- unheld display is blanked or because another hold is already active and no
+-- unheld real display remains (for example the laptop panel is disabled and
+-- the last external display disconnected). With no hold yet, a lit desk
+-- unplugging its only display must not create one.
 local function all_blanked(skip)
   local seen = false
   for _, monitor in ipairs(hl.get_monitors()) do
@@ -36,7 +40,7 @@ local function all_blanked(skip)
       seen = true
     end
   end
-  return seen
+  return seen or next(held) ~= nil
 end
 
 -- A display turned back on raises no event, so the hold polls while it lasts.

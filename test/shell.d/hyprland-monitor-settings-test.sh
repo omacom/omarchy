@@ -498,6 +498,28 @@ check(io.open(os.getenv("MARKER")) == nil, "clears the hold on wake")
 ' || fail "both outputs stay held until another display wakes"
 pass "both outputs stay held until another display wakes"
 
+# With the laptop panel disabled, both blanked external outputs dropping
+# before the timer ticks is still standby: holds stay on both and the timer
+# must not clear them or reload while no real display has woken.
+run_lua '
+plug("eDP-1", "", { dpms_status = true, enabled = false })
+plug("DP-1", "", { dpms_status = false })
+plug("HDMI-A-1", "", { dpms_status = false })
+load_blank_hold()
+unplug("DP-1")
+check(#applied == 1 and applied[1].output == "DP-1" and applied[1].disabled, "holds the first blanked output")
+unplug("HDMI-A-1")
+check(#applied == 2 and applied[2].output == "HDMI-A-1" and applied[2].disabled, "holds the second output when no other display remains")
+tick()
+check(#timers == 1 and #commands == 0, "keeps holding while no real display is lit")
+check(io.open(os.getenv("MARKER")) ~= nil, "keeps the hold marker while asleep")
+monitors[1].enabled = true
+monitors[1].dpms_status = true
+tick()
+check(#commands == 1 and io.open(os.getenv("MARKER")) == nil, "releases the holds once a real display wakes")
+' || fail "holds stay through a double disconnect with the panel disabled"
+pass "holds stay through a double disconnect with the panel disabled"
+
 run_lua '
 plug("eDP-1", "", { dpms_status = true })
 plug("DP-1", "", { dpms_status = false })
