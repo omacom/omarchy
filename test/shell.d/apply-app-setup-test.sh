@@ -5,7 +5,22 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 # The active session runs this as root without a password, so the names it takes
-# are the boundary. A user namespace gives it EUID 0 without the powers.
+# are the boundary. The database installer itself needs no root privileges.
+(
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  mkdir "$tmp/bin"
+  # A failed first database must not be hidden by a successful second one.
+  printf '#!/bin/bash\necho "$1" >>"%s/calls"\n[[ $1 != "mysql" ]]\n' "$tmp" >"$tmp/bin/omarchy-apply-app-setup"
+  chmod +x "$tmp/bin/omarchy-apply-app-setup"
+  if PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-install-docker-dbs" MySQL Redis >/dev/null; then
+    fail "docker-dbs reports a failed database even when the last one succeeds"
+  fi
+  [[ $(<"$tmp/calls") == $'mysql\nredis' ]] || fail "docker-dbs still tries each selected database" "$(<"$tmp/calls")"
+  pass "docker-dbs reports a partial installation"
+)
+
+# A user namespace gives app setup EUID 0 without the powers.
 if ! unshare -r true 2>/dev/null; then
   skip "the root half needs a user namespace"
   exit 0
@@ -76,13 +91,3 @@ if run_function add_caller_to_group nordvpn >/dev/null || [[ -s $tmp/calls ]]; t
   fail "another account can't join the VPN's group by itself" "$(<"$tmp/calls")"
 fi
 pass "only an administrator joins the VPN's group without a password"
-
-# A failed first database must not be hidden by a successful second one.
-printf '#!/bin/bash\necho "$1" >>"%s/calls"\n[[ $1 != "mysql" ]]\n' "$tmp" >"$tmp/bin/omarchy-apply-app-setup"
-chmod +x "$tmp/bin/omarchy-apply-app-setup"
-: >"$tmp/calls"
-if PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-install-docker-dbs" MySQL Redis >/dev/null; then
-  fail "docker-dbs reports a failed database even when the last one succeeds"
-fi
-[[ $(<"$tmp/calls") == $'mysql\nredis' ]] || fail "docker-dbs still tries each selected database" "$(<"$tmp/calls")"
-pass "docker-dbs reports a partial installation"
