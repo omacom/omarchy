@@ -267,6 +267,7 @@ for args in \
   "move omarchy.clock -h" \
   "set --help" \
   "set omarchy.clock --help" \
+  "set omarchy.menu label foo --help" \
   "get --help" \
   "get omarchy.clock --help" \
   "get omarchy.clock format --help"; do
@@ -451,6 +452,14 @@ if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.bluetooth br
   fail "bar set accepted multiple JSON values"
 fi
 pass "bar set rejects multiple JSON values"
+
+for label in -h --help; do
+  HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.menu label "$label"
+  grep -Fqx "shell setBarWidget omarchy.menu label \"$label\" {}" \
+    "$TMPDIR/home/.local/state/omarchy/shell-ipc-calls" ||
+    fail "bar set preserves $label as a value"
+done
+pass "bar set preserves -h and --help as values"
 
 mock_bin="$TMPDIR/mock-bin"
 mkdir -p "$mock_bin"

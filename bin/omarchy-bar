@@ -474,8 +474,12 @@ cmd_get() {
 
 # --------------------------------------------------------------------- dispatch
 
-for arg in "$@"; do
-  if [[ $arg == "--" ]]; then
+# Skip `set <id> <key> <value>`'s value slot so literal "-h"/"--help" values still write.
+for (( i = 1; i <= $#; i++ )); do
+  arg="${!i}"
+  if [[ $1 == "set" ]] && (( i == 4 )); then
+    continue
+  elif [[ $arg == "--" ]]; then
     break
   elif [[ $arg == "-h" || $arg == "--help" ]]; then
     usage
