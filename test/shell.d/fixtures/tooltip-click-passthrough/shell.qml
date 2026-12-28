@@ -200,6 +200,8 @@ ShellRoot {
 
       Ui.PanelToolTip {
         id: pinnedTip
+        // Keep both click targets clear so only the parent check can spare the inside press.
+        x: outsideTarget.x - pinnedTarget.x - width - 10
         visible: root.pinnedVisible
         delay: 0
         closePolicy: root.pinnedClosePolicy
