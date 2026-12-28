@@ -24,8 +24,8 @@ BUDGET = "api.mistral.ai/v1/billing/budget"
 ORIGINAL_PATH = os.environ["PATH"]
 
 
-def pool(used, budget, reset=RESET, currency="EUR"):
-  answer = {"usage_percentage": used, "initial_budget": budget, "reset_at": reset, "payg_enabled": True}
+def pool(used, budget, reset=RESET, currency="EUR", payg=True):
+  answer = {"usage_percentage": used, "initial_budget": budget, "reset_at": reset, "payg_enabled": payg}
   if currency is not None:
     answer["currency"] = currency
   return answer
@@ -33,6 +33,11 @@ def pool(used, budget, reset=RESET, currency="EUR"):
 
 def budget_answer(vibe_pool=None, api_pool=None):
   return {"vibe_budget": vibe_pool or pool(25.0, 510.0), "api_budget": api_pool or pool(0.0, 51.0)}
+
+
+def pool_names(record):
+  """The pool each meter belongs to, before the title's money and PAYG notes."""
+  return [entry["title"].split(" · ")[0] for entry in record["limits"]]
 
 
 def keyed(key="token"):
@@ -81,7 +86,7 @@ def helper_case(answer, exit_code=0, principal="oidc:v1:abc123"):
 sandbox()
 fresh = check_limits_contract(Adapter("vibe", plant=keyed, answer={BUDGET: budget_answer()}))
 expect("Vibe meters both allowances from the billing API",
-       [(entry["title"], entry["percent"], entry["resetsAt"]) for entry in fresh["limits"]],
+       [(name, entry["percent"], entry["resetsAt"]) for name, entry in zip(pool_names(fresh), fresh["limits"])],
        [("Vibe", 0.25, RESET), ("API", 0.0, RESET)], fresh)
 
 sandbox()
@@ -107,7 +112,7 @@ sandbox()
 keyed()
 with FakeHttp({BUDGET: budget_answer(pool(12.0, 0.0), pool(50.0, 51.0))}):
   record = collect("vibe", "--force")
-expect("Vibe leaves out an allowance the plan doesn't have", [entry["title"] for entry in record["limits"]], ["API"], record)
+expect("Vibe leaves out an allowance the plan doesn't have", pool_names(record), ["API"], record)
 
 with FakeHttp({BUDGET: budget_answer(pool(140.0, 510.0))}):
   record = collect("vibe", "--force")
@@ -123,13 +128,34 @@ expect("Vibe keeps a meter without a reset that isn't a time", record["limits"][
 
 with FakeHttp({BUDGET: budget_answer()}):
   record = collect("vibe", "--force")
-expect("Vibe reads the Vibe Code allowance as a balance",
-       record["balance"], {"remaining": 382.5, "funded": 510.0, "spent": 127.5, "currency": "EUR", "estimated": False}, record)
+expect("A meter's title carries what's left in money and the PAYG note",
+       [entry["title"] for entry in record["limits"]],
+       ["Vibe · €382.50 left of €510.00 · PAYG", "API · €51.00 left of €51.00 · PAYG"], record)
 
 with FakeHttp({BUDGET: budget_answer(pool(25.0, 510.0, currency=None))}):
   record = collect("vibe", "--force")
-expect("A budget answer without a currency keeps its meter and drops the balance",
-       [[entry["title"] for entry in record["limits"]], "balance" in record], [["Vibe", "API"], False], record)
+expect("A budget answer without a currency keeps its meter with a plain title",
+       [entry["title"] for entry in record["limits"]],
+       ["Vibe · PAYG", "API · €51.00 left of €51.00 · PAYG"], record)
+
+with FakeHttp({BUDGET: budget_answer(pool(25.0, 510.0, payg=False))}):
+  record = collect("vibe", "--force")
+expect("A pool without pay-as-you-go says so in its title",
+       record["limits"][0]["title"], "Vibe · €382.50 left of €510.00 · no PAYG", record)
+
+sandbox()
+whoami()
+keyed()
+with FakeHttp({BUDGET: budget_answer()}):
+  record = collect("vibe", "--force")
+expect("A plan with pay-as-you-go on the Vibe allowance says so", record["tierLabel"], "Team · PAYG", record)
+
+sandbox()
+whoami()
+keyed()
+with FakeHttp({BUDGET: budget_answer(pool(25.0, 510.0, payg=False))}):
+  record = collect("vibe", "--force")
+expect("A plan without pay-as-you-go keeps a plain label", record["tierLabel"], "Team", record)
 
 with FakeHttp({BUDGET: 403}):
   record = collect("vibe", "--force")
@@ -140,7 +166,7 @@ expect("Vibe shows no meters for a member without the usage permission, which is
 
 record, calls = helper_case({"budget": {"status": 200, "body": budget_answer()}})
 expect("Vibe asks through its own sign-in when no key exists",
-       [len(calls), [entry["title"] for entry in record["limits"]], record["usageStatusText"]],
+       [len(calls), pool_names(record), record["usageStatusText"]],
        [1, ["Vibe", "API"], ""], record)
 
 record, calls = helper_case({"budget": {"status": 200, "body": budget_answer()}})
@@ -207,7 +233,7 @@ def run(cmd, **kwargs):
 with mock.patch("subprocess.run", run), FakeHttp({BUDGET: budget_answer()}) as http:
   record = collect("vibe", "--force")
 expect("A persisted OIDC sign-in wins over an exported key, which is never sent",
-       [len(calls), http.count, [entry["title"] for entry in record["limits"]]],
+       [len(calls), http.count, pool_names(record)],
        [1, 0, ["Vibe", "API"]], record)
 
 sandbox()

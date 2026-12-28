@@ -777,24 +777,44 @@ def billing_credential():
   return (principal, python) if principal else ("", None)
 
 
+def money(amount, currency):
+  """An amount with its currency mark, as the panel formats money."""
+  symbol = {"USD": "$", "EUR": "€", "GBP": "£"}.get(str(currency or "").upper())
+  text = f"{amount:.2f}"
+  return f"{symbol}{text}" if symbol else f"{text} {currency}"
+
+
 def allowance(title, detail):
   """One monthly allowance's window. A plan without it has no budget to measure
   against, and Vibe shows no meter for one either. A percentage that can't be
-  trusted leaves the meter out too, as it would otherwise claim nothing is used."""
+  trusted leaves the meter out too, as it would otherwise claim nothing is used.
+  The panel renders the title beside the bar, so the title carries what's left
+  in money and whether pay-as-you-go continues past the allowance."""
   detail = obj(detail)
   raw = detail.get("usage_percentage")
   used = finite(raw)
   if isinstance(raw, bool) or not isinstance(raw, (int, float)) or raw != used or used < 0:
     return []
-  if finite(detail.get("initial_budget")) <= 0:
+  funded = finite(detail.get("initial_budget"))
+  if funded <= 0:
     return []
   reset = detail.get("reset_at")
+  # Pay-as-you-go carries on past a full allowance, and Mistral doesn't report
+  # what it has cost, so the meter stops at full.
+  percent = min(used / 100, 1.0)
+  heading = title
+  currency = detail.get("currency")
+  if isinstance(currency, str) and re.fullmatch(r"[A-Z]{3}", currency):
+    heading += f" · {money(funded * (1 - percent), currency)} left of {money(funded, currency)}"
+  payg = detail.get("payg_enabled")
+  if payg is True:
+    heading += " · PAYG"
+  elif payg is False:
+    heading += " · no PAYG"
   return [{
     "label": f"{title} monthly allowance",
-    "title": title,
-    # Pay-as-you-go carries on past a full allowance, and Mistral doesn't report
-    # what it has cost, so the meter stops at full.
-    "percent": min(used / 100, 1.0),
+    "title": heading,
+    "percent": percent,
     "resetsAt": reset if is_moment(reset) else "",
   }]
 
@@ -811,19 +831,6 @@ def is_moment(value):
   return True
 
 
-def balance_of(limits, allowance_info):
-  """The Vibe Code allowance as a ledger, read off its meter so that spend starts
-  over when a kept window's reset passes. Mistral reports a percentage of a budget,
-  so this is what the allowance has covered, not an invoice."""
-  info = obj(allowance_info)
-  funded, currency = finite(info.get("funded")), info.get("currency")
-  window = next((entry for entry in limits if entry.get("title") == "Vibe"), None)
-  if not window or funded <= 0 or not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
-    return None
-  spent = round(funded * finite(window.get("percent")), 2)
-  return {"remaining": round(max(0.0, funded - spent), 2), "funded": round(funded, 2), "spent": spent, "currency": currency, "estimated": False}
-
-
 def budget_probe(status, body, refused_help):
   """One billing answer as a probe: the allowances, or why there are none."""
   if status == 401:
@@ -831,7 +838,7 @@ def budget_probe(status, body, refused_help):
   # A member without the see_org_inference_usage permission, or a plan the
   # API doesn't serve: nothing to show, which is no trouble.
   if status in (403, 404):
-    return {"ok": True, "limits": [], "allowance": {}}
+    return {"ok": True, "limits": [], "payg": False}
   if status != 200:
     return {"ok": False, "detail": f"Mistral's billing API returned HTTP {status}. Local stats are still shown."}
   if not isinstance(body, dict) or not ("vibe_budget" in body or "api_budget" in body):
@@ -840,7 +847,7 @@ def budget_probe(status, body, refused_help):
   return {
     "ok": True,
     "limits": allowance("Vibe", vibe_budget) + allowance("API", body.get("api_budget")),
-    "allowance": {"funded": finite(vibe_budget.get("initial_budget")), "currency": vibe_budget.get("currency")},
+    "payg": vibe_budget.get("payg_enabled") is True,
   }
 
 
@@ -903,11 +910,11 @@ def collect_limits(credential, force, python=None):
   with an API key, or through Vibe's own Python when `python` names it; the
   cache answers to the credential, so one sign-in's kept limits never serve
   another's."""
-  result = {"limits": [], "balance": None, "live": False, "fetchedAt": 0, "usageStatusText": "", "authHelpText": "", "retryAdvised": False}
+  result = {"limits": [], "payg": False, "live": False, "fetchedAt": 0, "usageStatusText": "", "authHelpText": "", "retryAdvised": False}
   cache = LimitsCache(AGENT_ID, credential)
 
   def reuse():
-    result.update(limits=cache.limits, balance=balance_of(cache.limits, cache.data.get("allowance")), live=True, fetchedAt=cache.fetched_at)
+    result.update(limits=cache.limits, payg=bool(cache.data.get("payg")), live=True, fetchedAt=cache.fetched_at)
     return result
 
   if cache.fresh(force, allow_empty=True):
@@ -920,12 +927,12 @@ def collect_limits(credential, force, python=None):
         return reuse()
     probe = fetch_budget_via_vibe(python) if python else fetch_budget(credential)
     if probe["ok"]:
-      fetched_at = cache.save(probe["limits"], only_if_newer=True, allowance=probe.get("allowance"))
-      result.update(limits=probe["limits"], balance=balance_of(probe["limits"], probe.get("allowance")), live=True, fetchedAt=fetched_at)
+      fetched_at = cache.save(probe["limits"], only_if_newer=True, payg=probe.get("payg", False))
+      result.update(limits=probe["limits"], payg=probe.get("payg", False), live=True, fetchedAt=fetched_at)
       return result
 
   kept, fetched_at = cache.kept()
-  result.update(limits=kept, balance=balance_of(kept, cache.data.get("allowance")), fetchedAt=fetched_at, retryAdvised=bool(probe.get("transport")))
+  result.update(limits=kept, payg=bool(cache.data.get("payg")), fetchedAt=fetched_at, retryAdvised=bool(probe.get("transport")))
   if probe.get("refused"):
     result.update(usageStatusText="Sign-in expired", authHelpText=probe["detail"])
   elif probe.get("quiet"):
@@ -1025,8 +1032,10 @@ def main():
       usageStatusText=limits["usageStatusText"],
       authHelpText=limits["authHelpText"],
     )
-    if limits["balance"]:
-      record["balance"] = limits["balance"]
+    if limits["payg"] and record["tierLabel"]:
+      # Pay-as-you-go continues past the Vibe allowance; the plan label says so,
+      # as the service names the setting beside the plan.
+      record["tierLabel"] += " · PAYG"
     if limits["retryAdvised"]:
       record["retryAdvised"] = True
   emit(record)
