@@ -1814,10 +1814,13 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   s.closeToast(s.toasts.get(0).key, 'expired', true)
   s.drainCallLater()
   assert.deepEqual(s.executed.map(a => a.join(' ')), [argv.join(' ')])
+  // Withdrawing through the IPC handler must not fire --on-dismiss either.
   const withdrawn = Object.assign(s.fakeNotification(4, 'Agent withdrew its own notice'), { hints: { 'omarchy-dismiss-argv': JSON.stringify(['true']) } })
   s.admit(withdrawn)
-  s.closeToast(s.toasts.get(0).key, 'closed', true)
-  s.drainCallLater()
+  const ipc = vm.createContext({ service: s })
+  vm.runInContext(fn('dismissId').replace('notificationId: int', 'notificationId'), ipc)
+  assert.equal(ipc.dismissId(4), 'ok')
+  s.finishLeaving()
   assert.deepEqual(s.executed.map(a => a.join(' ')), [argv.join(' ')])
 }
 
