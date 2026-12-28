@@ -10,7 +10,7 @@ set -euo pipefail
 
 is_system_mountpoint() {
   case $1 in
-    "/" | "[SWAP]" | "/boot" | /boot/* | "/home" | "/var" | /var/* | "/tmp" | "/etc" | "/usr" | "/nix" | "/.snapshots")
+    "/" | "[SWAP]" | "/boot" | /boot/* | "/efi" | /efi/* | "/home" | "/var" | /var/* | "/tmp" | "/etc" | "/usr" | "/nix" | "/.snapshots")
       return 0
       ;;
     *)
@@ -30,6 +30,7 @@ list_mounted() {
   lsblk -J -o PATH,SIZE,FSTYPE,LABEL,MOUNTPOINTS,RM,HOTPLUG,TRAN "${scope[@]}" | jq -r --argjson any_device "$any_device" '
     def is_sys:
       . == "/" or . == "[SWAP]" or . == "/boot" or startswith("/boot/") or
+      . == "/efi" or startswith("/efi/") or
       . == "/home" or . == "/var" or startswith("/var/") or
       . == "/tmp" or . == "/etc" or . == "/usr" or . == "/nix" or . == "/.snapshots";
     def is_media: startswith("/run/media/") or startswith("/media/") or startswith("/mnt/");
