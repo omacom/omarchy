@@ -102,6 +102,33 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(sensor.claims, 1)
         loop.quit.assert_not_called()
 
+    def test_event_socket_connect_timeout_calls_fatal(self):
+        # Real watch_hyprland_events with a fake GLib timer: a socket that
+        # never appears must retry until the deadline, then call on_fatal
+        # (failure -> systemd restart) instead of retrying forever.
+        captured = {}
+
+        def add_timer(seconds, callback):
+            captured["seconds"] = seconds
+            captured["callback"] = callback
+
+        glib = SimpleNamespace(timeout_add_seconds=add_timer, PRIORITY_DEFAULT=0,
+                               IO_IN=1, Error=RuntimeError, io_add_watch=Mock())
+        on_fatal = Mock()
+        on_event = Mock()
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict(os.environ, {"XDG_RUNTIME_DIR": directory,
+                                        "HYPRLAND_INSTANCE_SIGNATURE": "test-sig"}), \
+                patch.object(daemon, "GLib", glib), \
+                patch.object(daemon.time, "monotonic", side_effect=[1000, 1001, 1061]):
+            handle = daemon.watch_hyprland_events(on_event, on_fatal)
+            self.assertIsNotNone(handle)
+            self.assertEqual(captured["seconds"], 2)
+            self.assertTrue(captured["callback"]())
+            on_fatal.assert_not_called()
+            self.assertFalse(captured["callback"]())
+            on_fatal.assert_called_once_with()
+
     def test_sensor_owner_loss_and_replacement_fail_for_systemd_retry(self):
         for replacement in (None, ":1.11"):
             with self.subTest(owner=replacement):
