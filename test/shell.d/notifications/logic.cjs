@@ -1889,6 +1889,9 @@ function newFloodedState(clk) {
     assert.equal(summaryRows[0].summary, '')
     assert.equal(admittedRow.ts, clk.now / 1000)
     assert.equal(summaryRows[0].ts, clk.now / 1000)
+    const { placements } = Layout.compute(s.toasts.rows, { expanded: false })
+    eq(s.toasts.rows.filter(r => placements[r.key].front).map(r => r.summary), ['', 'Flood 10'],
+      'the summary does not cover the newest card of its sender')
     for (const f of fakes.slice(0, 10)) {
       assert.equal(f.tracked, true)
       assert.equal(f.dismissals, 0)

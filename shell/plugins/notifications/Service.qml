@@ -700,6 +700,8 @@ Item {
       summary: "", flood: count,
       urgency: NotificationUrgency.Normal, ts: Date.now() / 1000
     })
+    // Its own deck: at the front of its sender's, it would cover their text.
+    card.groupKey += ":" + key
     card.duration = normalDuration
     card.restored = true
     if (service.holding() && service.rowIndexFor(key) < 0) {
