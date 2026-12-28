@@ -86,16 +86,16 @@ add_intel() {
   ln -sfn "$test_tmp/drivers/$driver" "$pci_root/0000:00:02.0/driver"
 }
 
-run_migration() {
+run_repair() {
   PATH="$stub_bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_MKINITCPIO_NVIDIA_CONF="$conf" \
-    bash "$ROOT/migrations/1797756431.sh"
+    bash "$ROOT/bin/omarchy-nvidia-hybrid-initramfs-repair"
 }
 
 conf="$test_tmp/nvidia.conf"
 
 HYBRID_GPU=0 HAS_INTEL=1
 printf 'MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)\n' >"$conf"
-run_migration
+run_repair
 [[ $(cat "$conf") == "MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)" ]] ||
   fail "an NVIDIA-only machine keeps the NVIDIA modules first" "$(cat "$conf")"
 pass "an NVIDIA-only machine keeps the NVIDIA modules first"
@@ -103,21 +103,21 @@ pass "an NVIDIA-only machine keeps the NVIDIA modules first"
 HYBRID_GPU=1 HAS_INTEL=1 HAS_AMD=0
 add_intel i915
 printf 'MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)\n' >"$conf"
-run_migration
+run_repair
 [[ $(cat "$conf") == "MODULES+=(i915 nvidia nvidia_modeset nvidia_uvm nvidia_drm)" ]] ||
   fail "a hybrid Intel laptop loads i915 before NVIDIA" "$(cat "$conf")"
 pass "a hybrid Intel laptop loads i915 before NVIDIA"
 
 add_intel xe
 printf 'MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)\n' >"$conf"
-run_migration
+run_repair
 [[ $(cat "$conf") == "MODULES+=(xe nvidia nvidia_modeset nvidia_uvm nvidia_drm)" ]] ||
   fail "a hybrid Intel xe laptop loads xe before NVIDIA" "$(cat "$conf")"
 pass "a hybrid Intel xe laptop loads xe before NVIDIA"
 
 HYBRID_GPU=1 HAS_INTEL=0 HAS_AMD=1
 printf 'MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)\n' >"$conf"
-run_migration
+run_repair
 [[ $(cat "$conf") == "MODULES+=(amdgpu nvidia nvidia_modeset nvidia_uvm nvidia_drm)" ]] ||
   fail "a hybrid AMD laptop loads amdgpu before NVIDIA" "$(cat "$conf")"
 pass "a hybrid AMD laptop loads amdgpu before NVIDIA"
@@ -125,7 +125,7 @@ pass "a hybrid AMD laptop loads amdgpu before NVIDIA"
 HYBRID_GPU=1 HAS_INTEL=1 HAS_AMD=0
 add_intel i915
 printf 'MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)\nFILES+=(/crypto_keyfile.bin)\n' >"$conf"
-run_migration
+run_repair
 grep -qx 'FILES+=(/crypto_keyfile.bin)' "$conf" ||
   fail "the hybrid repair keeps extra boot settings" "$(cat "$conf")"
 pass "the hybrid repair keeps extra boot settings"
@@ -133,14 +133,14 @@ pass "the hybrid repair keeps extra boot settings"
 : >"$REBUILD_LOG"
 rm -f "$OMARCHY_NVIDIA_HYBRID_REBUILD_MARKER"
 printf 'MODULES+=(i915 nvidia nvidia_modeset nvidia_uvm nvidia_drm)\n' >"$conf"
-REBUILD_EXIT=1 run_migration && fail "a failed rebuild leaves the migration retryable"
-REBUILD_EXIT=0 run_migration
+REBUILD_EXIT=1 run_repair && fail "a failed rebuild leaves the repair retryable"
+REBUILD_EXIT=0 run_repair
 [[ $(cat "$REBUILD_LOG") == $'rebuild\nrebuild' ]] ||
   fail "an interrupted repair rebuilds on retry" "$(cat "$REBUILD_LOG")"
 pass "an interrupted repair rebuilds on retry"
 
 : >"$REBUILD_LOG"
-run_migration
+run_repair
 [[ ! -s $REBUILD_LOG ]] ||
   fail "a later user does not rebuild after the hybrid repair is marked done" "$(cat "$REBUILD_LOG")"
 pass "a later user does not rebuild after the hybrid repair is marked done"
