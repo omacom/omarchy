@@ -261,6 +261,7 @@ const helpersCode = [
   extractFn(shellQml, 'summon'),
   extractFn(shellQml, 'hide'),
   extractFn(shellQml, 'isPluginOpen'),
+  extractFn(shellQml, 'openablePanels'),
   extractFn(shellQml, 'registerKeyboardHandler'),
   extractFn(shellQml, 'requestKeyboard'),
   extractFn(shellQml, 'dismissKeyboard')
@@ -322,17 +323,23 @@ function buildShellHarness(barHasWidgets) {
     const shell = {
       startupDeferring: false,
       pluginReloading: false,
+      get isCompact() { return !!state.isCompact },
       syncPanelEntries() {},
       firstPartyServiceFor() { return null },
       pluginRegistry: {
         installedPlugins,
         resolveEnabledId: id => String(id || ''),
-        isEnabled: id => !!installedPlugins[id]
+        isEnabled: id => !!installedPlugins[id],
+        inBar: id => !!state.barHasWidgets && !!installedPlugins[id]
       },
       bar: {
         findPanelWidget(id) {
           if (!state.barHasWidgets) return null
-          return { open() { barOpened[id] = true } }
+          return { open() { barOpened[id] = true }, panelAvailable: state.unavailable && state.unavailable[id] ? false : true }
+        },
+        canSummonBarWidget(id) {
+          var item = this.findPanelWidget(id)
+          return !!item && item.panelAvailable !== false
         },
         summonBarWidget(id) {
           if (!state.barHasWidgets) return false
@@ -359,6 +366,7 @@ function buildShellHarness(barHasWidgets) {
     shell.summon = summon
     shell.hide = hide
     shell.isPluginOpen = isPluginOpen
+    shell.openablePanels = openablePanels
     shell.topOverlayId = topOverlayId
     shell.registerKeyboardHandler = registerKeyboardHandler
     shell.requestKeyboard = requestKeyboard
@@ -391,6 +399,26 @@ assertEqual(compact.shell.hide('omarchy.audio'), true, 'compact hide closes stan
 assertEqual(compact.shell.topOverlayId(), 'omarchy.network', 'topOverlayId falls back to remaining open panel')
 assertEqual(compact.shell.summon('omarchy.weather', ''), true, 'compact summon falls back to standalone panel loader for omarchy.weather (separate BarWidget/Panel)')
 assertEqual(compact.shell.summon('omarchy.mock-widget', ''), false, 'non-hybrid bar-widget without panel entry point still fails cleanly when unmounted')
+
+// openablePanels() keeps hybrid panels (Wi-Fi, Audio, etc.) visible in Setup
+// on compact devices or bar-less shells even when removed from the bar, while
+// preserving desktop bar-removal behavior and mounted panelAvailable=false checks.
+compact.state.isCompact = true
+const compactOpenable = compact.shell.openablePanels()
+assert(compactOpenable.includes('omarchy.network') && compactOpenable.includes('omarchy.audio'),
+  `compact openablePanels includes unmounted hybrid panels (got ${compactOpenable.join(',')})`)
+assert(!compactOpenable.includes('omarchy.mock-widget'),
+  'compact openablePanels excludes non-hybrid bar-widget without panel entry point')
+compact.state.isCompact = false
+assertDeepEqual(compact.shell.openablePanels(), [],
+  'desktop openablePanels omits unmounted bar widgets when bar is present')
+compact.state.isCompact = true
+compact.state.barHasWidgets = true
+compact.state.unavailable = { 'omarchy.audio': true }
+assert(!compact.shell.openablePanels().includes('omarchy.audio'),
+  'compact openablePanels still respects panelAvailable=false on mounted widgets')
+compact.state.unavailable = null
+compact.state.barHasWidgets = false
 
 // Restoring a bar icon while a standalone sheet is open must tear down the
 // standalone sheet BEFORE opening the bar widget so shared scanners (Wi-Fi /
