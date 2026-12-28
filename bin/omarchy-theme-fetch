@@ -1,0 +1,53 @@
+#!/bin/bash
+
+# omarchy:summary=Download a theme listed on themes.omarchy.org, or its newest version
+# omarchy:args=<theme-name>
+# omarchy:hidden=true
+
+# The site checks each theme at one commit, so that commit is what's installed,
+# not whatever has been pushed since. omarchy-theme-set leaves out anything in
+# it that would run code, as with every theme from a repo.
+
+set -euo pipefail
+
+CATALOG_URL="${OMARCHY_THEME_CATALOG_URL:-https://cdn.themes.omarchy.org/v1}"
+name="${1:-}"
+theme="$HOME/.config/omarchy/themes/$name"
+
+fail() {
+  echo "Error: $1"
+  exit 1
+}
+
+(LC_ALL=C; [[ $name =~ ^[a-z0-9_][a-z0-9._+-]*$ ]]) || fail "'$name' is not a theme name."
+
+entry=$(curl -fsSL --max-time 20 "$CATALOG_URL/themes/$name.json") || fail "Could not get '$name' from themes.omarchy.org."
+repo=$(jq -r .repo <<<"$entry")
+commit=$(jq -r .commit <<<"$entry")
+[[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "themes.omarchy.org lists no version of '$name'."
+omarchy-git-url-check "$repo"
+
+if [[ -e $theme || -L $theme ]]; then
+  # Only what came from here, and is unchanged since, is replaced.
+  if [[ -L $theme || ! -f $theme/.git/omarchy-marketplace || -n $(git -C "$theme" status --porcelain) ]]; then
+    fail "You have your own copy of '$name'. Remove it first with: omarchy theme remove $name"
+  fi
+  [[ $(git -C "$theme" rev-parse HEAD) != "$commit" ]] || exit 0
+fi
+
+mkdir -p "${theme%/*}"
+new=$(mktemp -d "${theme%/*}/.$name.XXXXXX")
+trap 'rm -rf "$new"' EXIT
+
+git -C "$new" init -q
+git -C "$new" fetch -q --depth 1 -- "$repo" "$commit" || fail "Could not download '$name'."
+git -C "$new" checkout -q --detach "$commit"
+# In .git, where no repo can put a file of its own.
+touch "$new/.git/omarchy-marketplace"
+chmod 755 "$new"
+
+if [[ -e $theme ]]; then
+  mv -T --exchange "$new" "$theme"
+else
+  mv -T "$new" "$theme"
+fi

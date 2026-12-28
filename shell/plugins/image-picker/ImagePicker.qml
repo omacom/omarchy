@@ -14,6 +14,7 @@ Item {
 
   // Injected by omarchy-shell; defaults to the session OMARCHY_PATH.
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
+  property var shell: null
   property string stateHome: Quickshell.env("HOME") + "/.local/state"
   property string userThemesPath: Quickshell.env("HOME") + "/.config/omarchy/themes"
   property string imageDirs: Quickshell.env("OMARCHY_IMAGE_SELECTOR_DIRS") || Quickshell.env("OMARCHY_IMAGE_SELECTOR_DIR") || Quickshell.env("OMARCHY_STOCK_BACKGROUNDS_DIR") || (stateHome + "/omarchy/current/theme/backgrounds")
@@ -158,7 +159,7 @@ Item {
     var path = currentPath()
     if (!path) return filterText ? Commons.I18n.t("common.noMatches") : ""
 
-    return labelForPath(path)
+    return ImagePickerModel.isMore(path) ? Commons.I18n.t("imagePicker.moreThemes") : labelForPath(path)
   }
 
   function itemMatches(index) {
@@ -219,8 +220,9 @@ Item {
     disarmPointer()
     filterText = nextFilterText
 
-    if (!itemMatches(selectedIndex)) {
-      var first = ImagePickerModel.nextSelectedIndexForFilter(imageArray, selectedIndex, filterText)
+    // The card for more themes matches everything, so it gives way to a theme.
+    if (!itemMatches(selectedIndex) || ImagePickerModel.isMore(currentPath())) {
+      var first = firstMatchingIndex()
       if (first >= 0) selectedIndex = first
     }
   }
@@ -242,6 +244,12 @@ Item {
   function applySelected() {
     if ((themeMode || themeDeleteMode) && (deleteThemeProc.running || awaitingDeleteRefresh)) return
     var path = currentPath()
+
+    if (ImagePickerModel.isMore(path)) {
+      cancel()
+      shell.summon("omarchy.theme-browser", JSON.stringify({ search: filterText }))
+      return
+    }
 
     if (themeMode) {
       themeMode = false
@@ -396,7 +404,7 @@ Item {
     id: introPrepareTimer
     interval: 75
     onTriggered: {
-      if (root.opened && root.themeMode && !introPrepare.running) {
+      if (root.opened && root.themeMode && !introPrepare.running && !ImagePickerModel.isMore(root.currentPath())) {
         introPrepare.theme = root.nameForPath(root.currentPath())
         introPrepare.command = ["omarchy-theme-bg-boot-intro", "--prepare-theme", root.nameForPath(root.currentPath())]
         introPrepare.running = true
@@ -596,6 +604,8 @@ Item {
     id: themeNameFile
     path: root.stateHome + "/omarchy/current/theme.name"
     watchChanges: true
+    // A theme installed since the rows were read is there at the next open.
+    onLoaded: if (root.themeRows && !root.currentThemePreview()) root.refreshThemeRows()
     onFileChanged: {
       reload()
       root.backgroundRowsGeneration += 1
@@ -665,7 +675,8 @@ Item {
     property bool queued: false
     command: [root.omarchyPath + "/bin/omarchy-theme-switcher", "--print-rows"]
     stdout: StdioCollector {
-      onStreamFinished: root.updateThemeRows(String(text || "").trim())
+      // The card that opens the theme browser comes after every theme.
+      onStreamFinished: root.updateThemeRows(String(text || "").trim() + "\nmore:")
     }
     onExited: {
       if (queued) {
@@ -1028,6 +1039,15 @@ Item {
                   anchors.fill: parent
                   color: Util.alpha(root.dimColor, item.selected ? 0 : 0.42)
                 }
+              }
+
+              Text {
+                textFormat: Text.PlainText
+                anchors.centerIn: parent
+                visible: ImagePickerModel.isMore(item.filePath)
+                text: "+"
+                color: root.foreground
+                font.pixelSize: item.selected ? Style.space(120) : Style.space(48)
               }
 
               Shape {

@@ -346,12 +346,16 @@ deletion.requestDeleteSelectedTheme()
 assert(!deletion.deleteConfirmOpen, 'Delete does not ask while the post-delete refresh is pending')
 
 const applyFn = imagePickerQml.match(/function applySelected\(\) \{[\s\S]*?\n  \}/)[0]
-function applyContext(awaiting) {
+function applyContext(awaiting, path = '/p/fjord.jpg') {
   const ctx = {
     themeMode: true, opened: true, awaitingDeleteRefresh: awaiting,
     deleteThemeProc: { running: false },
-    currentPath() { return '/p/fjord.jpg' },
+    currentPath() { return path },
     nameForPath: picker.nameForPath,
+    ImagePickerModel: picker,
+    filterText: 'dune',
+    cancel() { ctx.opened = false },
+    shell: { summon(...call) { ctx.summoned = call } },
     Util: { execArgv(argv) { ctx.applied = argv } }
   }
   ctx.root = ctx
@@ -364,6 +368,13 @@ assert(application.applied === undefined && application.opened, 'Enter cannot ap
 application = applyContext(false)
 application.applySelected()
 assertDeepEqual(application.applied, ['omarchy-theme-set', 'fjord'], 'Enter applies the selected theme once no deletion is pending')
+application = applyContext(false, 'more:')
+application.applySelected()
+assertDeepEqual([application.opened, application.applied, application.summoned],
+  [false, undefined, ['omarchy.theme-browser', '{"search":"dune"}']], 'Enter on the last card opens the theme browser on what was typed')
+const withMore = picker.loadRows('/p/nord.png\nmore:')
+assertDeepEqual([picker.matchingIndices(withMore, 'nord'), picker.matchingIndices(withMore, 'dune')], [[0, 1], [1]],
+  'the last card stays whatever is typed')
 
 updateCtx.awaitingDeleteRefresh = true
 updateCtx.deleteSelectionPath = '/p/alpha.png'
