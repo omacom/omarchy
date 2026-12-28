@@ -31,6 +31,7 @@ exec "$@"
 SH
 chmod +x "$test_tmp/bin/sudo"
 
+printf '#!/bin/bash\nexit 0\n' >"$test_tmp/bin/docker"
 printf '#!/bin/bash\nexit 0\n' >"$test_tmp/bin/findmnt"
 cat >"$test_tmp/bin/systemctl" <<'SH'
 #!/bin/bash
@@ -47,7 +48,7 @@ if [[ -f $test_tmp/fail-copy ]]; then
 fi
 exec $(command -v cp) "\$@"
 SH
-chmod +x "$test_tmp/bin/findmnt" "$test_tmp/bin/systemctl" "$test_tmp/bin/cp"
+chmod +x "$test_tmp/bin/docker" "$test_tmp/bin/findmnt" "$test_tmp/bin/systemctl" "$test_tmp/bin/cp"
 
 export SYSTEMCTL_LOG="$test_tmp/systemctl.log"
 export PATH="$test_tmp/bin:$PATH"

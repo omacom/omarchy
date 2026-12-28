@@ -1487,9 +1487,14 @@ cmd_restore_stage() {
     for child in var/lib/docker var/lib/containerd; do
       if [[ :$children: != *:$child:* ]] && [[ -d $source_path/$child && $(stat -c %i "$source_path/$child") == 256 ]]; then
         if [[ ! -e $TOP/$staged/$child ]] || [[ -d $TOP/$staged/$child && -z $(ls -A "$TOP/$staged/$child" 2>/dev/null) ]]; then
-          rmdir "$TOP/$staged/$child" 2>/dev/null || true
-          mkdir -p "$(dirname "$TOP/$staged/$child")"
-          btrfs -q subvolume snapshot "$source_path/$child" "$TOP/$staged/$child" >/dev/null
+          if ! {
+            rmdir "$TOP/$staged/$child" 2>/dev/null || true
+            mkdir -p "$(dirname "$TOP/$staged/$child")"
+            btrfs -q subvolume snapshot "$source_path/$child" "$TOP/$staged/$child" >/dev/null
+          }; then
+            delete_staged_subvol "$TOP/$staged" || true
+            die "could not snapshot $child from $source"
+          fi
         fi
       fi
     done
@@ -1571,10 +1576,11 @@ cmd_restore_cancel() {
   [[ -f $journal ]] || die "no restore is waiting"
   [[ $(kv_get "$journal" STATE) == "pending" ]] || die "the restore is past the point where it can be cancelled"
   staged=$(kv_get "$journal" STAGED)
-  [[ -n $staged ]] && delete_staged_subvol "$TOP/$staged"
   mv -f "$journal" "$STORE/restore/cancelled-$(kv_get "$journal" TX)"
+  sync "$(dirname "$journal")"
   drop_hibernation_block
   bootctl set-oneshot "" >/dev/null 2>&1 || true
+  [[ -n $staged ]] && delete_staged_subvol "$TOP/$staged"
   cmd_sync
   log "restore cancelled"
 }

@@ -22,6 +22,16 @@ is_subvol() {
   as_root btrfs subvolume show "$1" >/dev/null 2>&1
 }
 
+remove_subvol_or_dir() {
+  local target=$1
+  [[ -e $target || -L $target ]] || return 0
+  if is_subvol "$target"; then
+    as_root btrfs subvolume delete "$target" >/dev/null
+  else
+    as_root rm -rf "$target"
+  fi
+}
+
 is_mounted() {
   findmnt -rno TARGET,OPTIONS | awk -v path="$1" '$1 == path || index($1, path "/") == 1 || index($2, "=" path "/") || index($2, ":" path "/") { found = 1 } END { exit !found }'
 }
@@ -84,11 +94,11 @@ nest_dir() {
     return 0
   fi
 
-  as_root rm -rf "$tmp"
+  remove_subvol_or_dir "$tmp"
   as_root btrfs subvolume create "$tmp" >/dev/null
 
   if ! as_root cp -a --reflink=auto "$path/." "$tmp/"; then
-    as_root rm -rf "$tmp"
+    remove_subvol_or_dir "$tmp"
     echo "Could not copy $path; it is unchanged" >&2
     return 1
   fi
