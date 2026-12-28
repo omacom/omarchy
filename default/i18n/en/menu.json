@@ -1395,6 +1395,9 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
+  "remove.browser.helium": {
+    "label": "Helium"
+  },
   "remove.service.1password": {
     "label": "1Password"
   },

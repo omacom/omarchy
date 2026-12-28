@@ -492,6 +492,7 @@
   "remove.browser.firefox": {"icon":"","label":"Firefox","when":"omarchy-pkg-present firefox","action":"omarchy-remove-app Firefox omarchy-remove-browser firefox"},
   "remove.browser.zen": {"icon":"","label":"Zen","when":"omarchy-pkg-present zen-browser-bin","action":"omarchy-remove-app Zen omarchy-remove-browser zen"},
   "remove.browser.ladybird": {"icon":"","iconFont":"omarchy","label":"Ladybird","when":"omarchy-pkg-present ladybird-bin","action":"omarchy-remove-app Ladybird omarchy-remove-browser ladybird"},
+  "remove.browser.helium": {"icon":"󰖟","label":"Helium","when":"omarchy-pkg-present helium-browser-bin","action":"omarchy-remove-app Helium omarchy-remove-browser helium"},
   "remove.service.1password": {"icon":"󰢁","label":"1Password","when":"omarchy-pkg-present 1password","action":"omarchy-remove-app 1Password omarchy-remove-service-1password"},
   "remove.service.dropbox": {"icon":"","label":"Dropbox","when":"omarchy-pkg-present dropbox","action":"omarchy-remove-app Dropbox omarchy-remove-service-dropbox"},
   "remove.service.tailscale": {"icon":"","iconFont":"omarchy","label":"Tailscale","when":"omarchy-pkg-present tailscale","action":"omarchy-remove-app Tailscale omarchy-remove-service-tailscale"},
