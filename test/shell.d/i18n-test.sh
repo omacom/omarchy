@@ -597,8 +597,9 @@ pending_units=$(python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" pending | jq 
 assert_bash_equal "$pending_units" '["manual:02-new.md","shell:a.one"]' "sync detects changed English and missing chapters"
 
 printf 'Text {\n  text: "Brand new string"\n}\n' >"$fix/shell/Panel.qml"
+printf '\177ELF\0omarchy-notification-send "Compiled string"\n' >"$fix/bin/omarchy-theme-core"
 scan_strings=$(python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" extract-scan | jq -c '[.candidates[].string]')
-assert_bash_equal "$scan_strings" '["Brand new string"]' "extract-scan finds embedded English literals"
+assert_bash_equal "$scan_strings" '["Brand new string"]' "extract-scan finds embedded English literals and skips compiled cores"
 
 # Keybinding descriptions come from the bind calls: plain strings, a
 # concatenation becomes a %1 pattern, bind_hold describes press and release,

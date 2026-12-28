@@ -318,6 +318,19 @@ probeCtx.sizeProbeOut.text = '1920 1080\nsig-2\n'
 probeCtx.runExited(0)
 assertEqual(probeCtx.reloadVersion, 1, 're-probing overwritten A after switch-away bumps desktop reloadVersion')
 
+// The other mode of a theme can have another picture at the path on screen, so a
+// switch looks at that file again.
+const switchCtx = {
+  nativeSizes: { '/wall/a.webp': {} }, sizeQueue: [], currentBackground: '/wall/a.webp', displayedBackground: '/wall/a.webp',
+  preparedBackground: '', backgroundVersion: 0, suspended: false, isVideo: () => false, probeNextSize() {}
+}
+for (const name of ['preparedBackgroundTimer', 'revealAnimation', 'revealGraceTimer']) switchCtx[name] = { stop() {} }
+switchCtx.root = switchCtx
+for (const name of ['requestNativeSize', 'transitionBackground'])
+  require('vm').runInNewContext(backgroundQml.match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  \\}`))[0], switchCtx)
+switchCtx.transitionBackground('/tmp/previous', '/tmp/next', '/wall/a.webp', false, true)
+assertEqual(switchCtx.sizeQueue.includes('/wall/a.webp'), true, 'a theme switch looks again at the wallpaper path on screen')
+
 // Transient /background-transitions/ snapshots must not grow seenPathSignatures.
 probeCtx.path = '/home/user/.cache/omarchy/background-transitions/next-1234'
 probeCtx.sizeProbeOut.text = '1920 1080\nsig-tmp\n'

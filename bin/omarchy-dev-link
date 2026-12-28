@@ -37,8 +37,8 @@ themes/, applications/, config/. Files installed at fixed system paths
 creation) are NOT covered — for those, use omarchy-dev-pkg-test to build
 and install the package from the checkout.
 
-Compiled Go cores under cmd/ are built into the checkout's bin/ here. Link
-again after changing cmd/.
+Go cores under cmd/ are built into the checkout's bin/ here. Link again
+after changing cmd/.
 
 Also writes $sudoers_file so sudo resolves omarchy-*
 from the checkout instead of the packaged copies, and links every agent
@@ -135,7 +135,7 @@ for mod in "$target"/cmd/*/go.mod; do
     mkdir -p "$target/bin"
     staged_cores=$(mktemp -d "$target/bin/.omarchy-dev-link.XXXXXX")
   fi
-  if command -v go >/dev/null 2>&1 && (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$staged_cores/${name}-core" .); then
+  if command -v go >/dev/null && (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$staged_cores/${name}-core" .); then
     built_cores+=("$name")
   else
     fallback=$(packaged_core_path "$name")

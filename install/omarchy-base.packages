@@ -104,6 +104,7 @@ omacut
 omaview
 omawrite
 omarchy-boot-secure
+omarchy-dictation
 omarchy-nvim
 omarchy-hyprland-titlebars
 # Local model recipes and their engine.

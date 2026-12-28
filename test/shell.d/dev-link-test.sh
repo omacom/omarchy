@@ -105,6 +105,101 @@ if grep -Eq '^(gum|reboot)' "$log_file"; then
 fi
 pass "dev link --no-reboot skips the reboot prompt"
 
+# The wrappers in bin/ would otherwise run the packaged Go cores.
+mkdir -p "$checkout/cmd/omarchy-theme" "$test_tmp/sys-bin-with-core" "$test_tmp/sys-bin-empty"
+touch "$checkout/cmd/omarchy-theme/go.mod"
+printf '#!/bin/bash\nexec omarchy-theme-core "$@"\n' >"$checkout/bin/omarchy-theme-wrapper"
+chmod +x "$checkout/bin/omarchy-theme-wrapper"
+printf '#!/bin/bash\necho packaged-core-ok\n' >"$test_tmp/sys-bin-with-core/omarchy-theme-core"
+chmod +x "$test_tmp/sys-bin-with-core/omarchy-theme-core"
+printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-theme ]]; then printf "#!/bin/bash\\necho built-core-ok\\n" >"${@: -2:1}"; chmod +x "${@: -2:1}"; fi\n' >"$stub_bin/go"
+chmod +x "$stub_bin/go"
+run_dev link "$checkout" --no-reboot >/dev/null
+[[ -x $checkout/bin/omarchy-theme-core ]] || fail "dev link builds the checkout's Go cores"
+[[ $(PATH="$checkout/bin:$test_tmp/sys-bin-with-core:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "built-core-ok" ]] ||
+  fail "checkout wrapper runs the newly built Go core"
+pass "dev link builds the checkout's Go cores"
+
+# When the rebuild fails and no packaged fallback exists, abort before touching system config
+# and keep any existing working checkout core intact so an active checkout is not broken.
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/go"
+: >"$log_file"
+if OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/nofallback.err"; then
+  fail "dev link fails when Go core build fails and no packaged fallback exists"
+fi
+[[ -x $checkout/bin/omarchy-theme-core && $(PATH="$checkout/bin:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "built-core-ok" ]] ||
+  fail "failed relink preserves existing working Go core"
+grep -F "Error: couldn't build omarchy-theme-core" "$test_tmp/nofallback.err" >/dev/null ||
+  fail "dev link explains missing Go core fallback" "$(cat "$test_tmp/nofallback.err")"
+if grep -Eq '^(sudo|gum|reboot)' "$log_file"; then
+  fail "dev link writes nothing and skips reboot when Go core has no fallback" "$(cat "$log_file")"
+fi
+pass "dev link aborts without breaking an existing Go core or touching system config"
+
+# A fallback directory that is not on PATH must not be accepted.
+: >"$log_file"
+if OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/offpath.err"; then
+  fail "dev link rejects a packaged fallback that is not on PATH"
+fi
+[[ -x $checkout/bin/omarchy-theme-core ]] || fail "rejected off-PATH fallback preserves existing Go core"
+pass "dev link rejects a packaged fallback outside PATH"
+
+# When the rebuild fails and a packaged fallback exists on PATH, drop the stale core, warn,
+# and verify the checkout wrapper actually resolves and executes the packaged fallback core.
+: >"$log_file"
+PATH="$test_tmp/sys-bin-with-core:$PATH" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" \
+  run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/fallback.err"
+[[ ! -e $checkout/bin/omarchy-theme-core ]] || fail "a failed rebuild leaves a previous Go core ahead of the packaged one"
+grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-theme-core" "$test_tmp/fallback.err" >/dev/null ||
+  fail "dev link warns when falling back to packaged core" "$(cat "$test_tmp/fallback.err")"
+grep -q 'sudo' "$log_file" || fail "dev link completes when packaged fallback core exists" "$(cat "$log_file")"
+[[ $(PATH="$checkout/bin:$test_tmp/sys-bin-with-core:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "packaged-core-ok" ]] ||
+  fail "checkout wrapper resolves and runs the packaged fallback core"
+pass "dev link drops a stale Go core and falls back to the packaged core on PATH"
+
+# omarchy-update-dev rebuilds Go cores after fast-forwarding a dev checkout.
+printf '#!/bin/bash\necho "$*"\n' >"$stub_bin/omarchy-i18n"
+chmod +x "$stub_bin/omarchy-i18n"
+git_remote="$test_tmp/remote.git"
+git_work="$test_tmp/work-checkout"
+git init --bare -q "$git_remote"
+git clone -q "$git_remote" "$git_work" 2>/dev/null
+mkdir -p "$git_work/bin" "$git_work/cmd/omarchy-theme"
+touch "$git_work/cmd/omarchy-theme/go.mod"
+git -C "$git_work" config user.email test@example.com
+git -C "$git_work" config user.name Test
+git -C "$git_work" add -A
+git -C "$git_work" commit -q -m init
+git -C "$git_work" push -q -u origin HEAD
+
+printf '#!/bin/bash\n[[ $1 == "build" && $PWD == */cmd/omarchy-theme ]] && install -m 755 /dev/null "${@: -2:1}"\n' >"$stub_bin/go"
+chmod +x "$stub_bin/go"
+OMARCHY_PATH="$git_work" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null
+[[ -x $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev rebuilds Go cores after fast-forward"
+pass "omarchy-update-dev rebuilds Go cores after fast-forward"
+
+# A core that can't be rebuilt still fits the checkout until a pull changes it.
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/go"
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>&1
+[[ -x $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev keeps a Go core the pull didn't change"
+pass "omarchy-update-dev keeps a Go core the pull didn't change"
+
+git clone -q "$git_remote" "$test_tmp/other-checkout"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m next
+git -C "$test_tmp/other-checkout" push -q
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-fallback.err"
+[[ ! -e $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev drops stale Go core on rebuild failure"
+grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-theme-core" "$test_tmp/update-fallback.err" >/dev/null ||
+  fail "omarchy-update-dev warns on fallback" "$(cat "$test_tmp/update-fallback.err")"
+pass "omarchy-update-dev drops stale Go core and falls back when packaged core exists"
+
+touch "$git_work/bin/omarchy-theme-core"
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-nofallback.err"
+[[ ! -e $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev drops stale Go core when rebuild fails"
+grep -F "continuing so system package updates can supply it" "$test_tmp/update-nofallback.err" >/dev/null ||
+  fail "omarchy-update-dev warns when rebuild fails without fallback" "$(cat "$test_tmp/update-nofallback.err")"
+pass "omarchy-update-dev warns and continues without blocking system package updates when rebuild fails"
+
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
 
@@ -160,102 +255,3 @@ fi
 grep -F 'Usage: omarchy dev unlink [--no-reboot]' "$test_tmp/invalid.err" >/dev/null ||
   fail "dev unlink explains valid arguments" "$(cat "$test_tmp/invalid.err")"
 pass "dev unlink rejects unknown arguments"
-
-if command -v go >/dev/null; then
-  go_checkout=$(make_checkout go-checkout)
-  mkdir -p "$go_checkout/cmd/omarchy-sample"
-  cat >"$go_checkout/cmd/omarchy-sample/go.mod" <<'GOMOD'
-module omarchy-sample
-
-go 1.27
-GOMOD
-  cat >"$go_checkout/cmd/omarchy-sample/main.go" <<'GO'
-package main
-
-import "fmt"
-
-func main() { fmt.Println("sample-core-ok") }
-GO
-
-  printf '#!/bin/bash\nexec omarchy-sample-core "$@"\n' >"$go_checkout/bin/omarchy-sample-wrapper"
-  chmod +x "$go_checkout/bin/omarchy-sample-wrapper"
-
-  run_dev link "$go_checkout" --no-reboot >/dev/null
-  [[ -x $go_checkout/bin/omarchy-sample-core && $(PATH="$go_checkout/bin:$PATH" "$go_checkout/bin/omarchy-sample-wrapper") == "sample-core-ok" ]] ||
-    fail "dev link builds cmd/*/go.mod cores into bin/<name>-core"
-  pass "dev link builds cmd/*/go.mod cores into bin/<name>-core"
-
-  printf 'package main\nfunc main() { broken( }\n' >"$go_checkout/cmd/omarchy-sample/main.go"
-  empty_sysbin="$test_tmp/empty-sysbin"
-  mkdir -p "$empty_sysbin"
-  : >"$log_file"
-  if OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$empty_sysbin" run_dev link "$go_checkout" --no-reboot >/dev/null 2>"$test_tmp/go-fail-no-pkg.err"; then
-    fail "dev link fails when building a Go core fails and no packaged binary exists"
-  fi
-  [[ -x $go_checkout/bin/omarchy-sample-core && $(PATH="$go_checkout/bin:$PATH" "$go_checkout/bin/omarchy-sample-wrapper") == "sample-core-ok" ]] ||
-    fail "failed relink preserves existing working bin/<name>-core"
-  grep -F "couldn't build omarchy-sample-core" "$test_tmp/go-fail-no-pkg.err" >/dev/null ||
-    fail "dev link explains missing packaged Go core on build failure" "$(cat "$test_tmp/go-fail-no-pkg.err")"
-  if grep -q 'sudo' "$log_file"; then
-    fail "dev link does not write /etc/omarchy.conf when a Go core fails without a packaged fallback" "$(cat "$log_file")"
-  fi
-  pass "dev link fails without breaking an existing Go core or writing config"
-
-  pkg_sysbin="$test_tmp/pkg-sysbin"
-  mkdir -p "$pkg_sysbin"
-  printf '#!/bin/sh\necho packaged\n' >"$pkg_sysbin/omarchy-sample-core"
-  chmod +x "$pkg_sysbin/omarchy-sample-core"
-  : >"$log_file"
-  PATH="$pkg_sysbin:$PATH" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$pkg_sysbin" \
-    run_dev link "$go_checkout" --no-reboot >/dev/null 2>"$test_tmp/go-fail-pkg.err"
-  [[ ! -e $go_checkout/bin/omarchy-sample-core ]] ||
-    fail "dev link removes a stale bin/<name>-core when falling back to packaged binary"
-  grep -F "Falling back to $pkg_sysbin/omarchy-sample-core" "$test_tmp/go-fail-pkg.err" >/dev/null ||
-    fail "dev link warns when falling back to a packaged Go core" "$(cat "$test_tmp/go-fail-pkg.err")"
-  grep -Fx $'sudo\ttee\t/etc/omarchy.conf' "$log_file" >/dev/null ||
-    fail "dev link proceeds to write /etc/omarchy.conf when a packaged Go core fallback exists" "$(cat "$log_file")"
-  [[ $(PATH="$go_checkout/bin:$pkg_sysbin:$PATH" "$go_checkout/bin/omarchy-sample-wrapper") == "packaged" ]] ||
-    fail "checkout wrapper runs packaged fallback Go core on PATH"
-  pass "dev link warns, removes stale Go core, and falls back to packaged core on PATH"
-
-  # Verify omarchy-update-dev rebuilds cmd/*/go.mod cores after fast-forwarding.
-  git_remote="$test_tmp/update-remote.git"
-  git_clone="$test_tmp/update-checkout"
-  git init --bare -q "$git_remote"
-  git clone -q "$git_remote" "$git_clone"
-  mkdir -p "$git_clone/bin" "$git_clone/cmd/omarchy-sample"
-  cat >"$git_clone/cmd/omarchy-sample/go.mod" <<'GOMOD'
-module omarchy-sample
-
-go 1.27
-GOMOD
-  cat >"$git_clone/cmd/omarchy-sample/main.go" <<'GO'
-package main
-
-import "fmt"
-
-func main() { fmt.Println("v1") }
-GO
-  git -C "$git_clone" -c user.name=Test -c user.email=test@example.com add .
-  git -C "$git_clone" -c user.name=Test -c user.email=test@example.com commit -q -m "v1"
-  git -C "$git_clone" push -q -u origin HEAD
-
-  git_peer="$test_tmp/update-peer"
-  git clone -q "$git_remote" "$git_peer"
-  cat >"$git_peer/cmd/omarchy-sample/main.go" <<'GO'
-package main
-
-import "fmt"
-
-func main() { fmt.Println("v2") }
-GO
-  git -C "$git_peer" -c user.name=Test -c user.email=test@example.com commit -q -am "v2"
-  git -C "$git_peer" push -q origin HEAD
-
-  OMARCHY_PATH="$git_clone" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null
-  [[ -x $git_clone/bin/omarchy-sample-core && $("$git_clone/bin/omarchy-sample-core") == "v2" ]] ||
-    fail "update-dev rebuilds cmd/*/go.mod cores after fast-forwarding"
-  pass "update-dev rebuilds cmd/*/go.mod cores after fast-forwarding"
-else
-  skip "go not installed; skipping Go core dev-link tests"
-fi

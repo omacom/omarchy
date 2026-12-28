@@ -1687,5 +1687,48 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "סמלי שולחן עבודה"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "שמאל"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "ימין"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "הסתרה"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "סוכן"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "מסוף"
+  },
+  "appearance.sounds": {
+    "label": "צלילים"
+  },
+  "appearance.sounds.startup": {
+    "label": "אתחול",
+    "title": "צליל אתחול"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "מופעל"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "כבוי"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "עוד"
   }
 }

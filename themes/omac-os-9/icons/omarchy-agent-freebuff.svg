@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Freebuff</title>
+  <path fill="#224a1b" stroke="#224a1b" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v1h-1zM28 4h1v1h-1zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h1v1h-1zM28 27h1v1h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v4h-24zM3 5h1v22h-1zM28 5h1v22h-1zM4 8h5v1h-5zM23 8h5v1h-5zM4 9h4v19h-4zM24 9h4v19h-4zM12 12h8v2h-8zM12 14h2v6h-2zM15 15h4v1h-4zM15 16h3v1h-3zM15 17h2v3h-2zM8 23h1v5h-1zM23 23h1v5h-1zM9 24h14v4h-14z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#55bb44" stroke="#55bb44" stroke-width=".06" d="M9 8h14v4h-14zM8 9h1v14h-1zM23 9h1v14h-1zM9 12h3v12h-3zM20 12h3v12h-3zM14 14h6v1h-6zM14 15h1v9h-1zM19 15h1v9h-1zM18 16h1v8h-1zM17 17h1v7h-1zM12 20h2v4h-2zM15 20h2v4h-2z"/>
+</svg>
