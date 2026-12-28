@@ -846,7 +846,7 @@ function searchRows(items, itemOrder, whenResults, checkedResults, disabledResul
     var factory = null, rival = false
     for (var f = 0; f < found.length; f++) {
       if (found[f].id === "remove.factory-reset") factory = found[f]
-      else if (!/security\.(fido2|fingerprint)/.test(found[f].id)) rival = true
+      else if (!/(security|docker)/.test(found[f].id)) rival = true
     }
     if (factory && rival) factory.score += SEARCH_TIER
   }
