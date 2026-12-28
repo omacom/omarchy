@@ -14,7 +14,8 @@ mkdir -p "$stub_bin" "$system_apps" "$test_tmp/home/.local/share/applications"
 # Keep the host out of the test: omarchy-falkon-desktop searches XDG_DATA_DIRS,
 # so point it at an empty directory instead of /usr/share/applications.
 run_falkon_desktop() {
-  HOME="$test_tmp/home" XDG_DATA_DIRS="$test_tmp/share" \
+  HOME="$test_tmp/home" XDG_DATA_HOME="$test_tmp/home/.local/share" \
+    XDG_DATA_DIRS="$test_tmp/share" \
     PATH="$stub_bin:$ROOT/bin:$PATH" omarchy-falkon-desktop
 }
 
@@ -111,7 +112,7 @@ cat >"$no_falkon_bin/omarchy-cmd-present" <<'SH'
 command -v "$1" >/dev/null 2>&1
 SH
 chmod +x "$no_falkon_bin/omarchy-cmd-present"
-HOME="$test_tmp/home" XDG_DATA_DIRS="$test_tmp/share" PATH="$no_falkon_bin:$stub_bin:$ROOT/bin:/usr/bin:/bin" omarchy-falkon-desktop
+HOME="$test_tmp/home" XDG_DATA_HOME="$test_tmp/home/.local/share" XDG_DATA_DIRS="$test_tmp/share" PATH="$no_falkon_bin:$stub_bin:$ROOT/bin:/usr/bin:/bin" omarchy-falkon-desktop
 [[ -z $(find "$test_tmp/home/.local/share/applications" -name '*falkon*') ]] ||
   fail "no Falkon launcher is written when Falkon is missing" "$(find "$test_tmp/home/.local/share/applications" -name '*falkon*')"
 pass "no Falkon launcher is written when Falkon is missing"

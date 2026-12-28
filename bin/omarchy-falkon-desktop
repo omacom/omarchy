@@ -71,7 +71,7 @@ if [[ -n $src ]]; then
     { print }
   ' "$src" >"$tmp"
   mv "$tmp" "$dest"
-elif command -v falkon >/dev/null; then
+elif omarchy-cmd-present falkon; then
   # Falkon is installed but ships no desktop entry; write a minimal one so it
   # is still launchable through the wrapper.
   cat >"$dest" <<'EOF'
