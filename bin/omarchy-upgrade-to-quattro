@@ -226,6 +226,24 @@ run_as_user_omarchy() {
     "$@"
 }
 
+# 3.x preinstalled these, with icons cleanup_legacy_user_paths moves away. They
+# are optional now, so point only the ones still there at the packaged icons.
+refresh_google_launchers() {
+  local name url failed=0
+
+  while IFS='|' read -r name url; do
+    if [[ -f $target_home/.local/share/applications/Google\ $name.desktop ]]; then
+      run_as_user_omarchy omarchy-webapp-install "Google $name" "$url" "google-${name,,}" </dev/null || failed=1
+    fi
+  done <<'LAUNCHERS'
+Contacts|https://contacts.google.com/
+Messages|https://messages.google.com/web/conversations
+Photos|https://photos.google.com/
+LAUNCHERS
+
+  return "$failed"
+}
+
 package_installed_exact() {
   local pkg="$1"
   pacman -Qq "$pkg" 2>/dev/null | grep -Fxq "$pkg"
@@ -2489,6 +2507,8 @@ apply_user_transition
 apply_user_hardware_transition
 run_as_user_omarchy omarchy-refresh-applications ||
   warn "Could not refresh application launchers; run 'omarchy refresh applications' after reboot."
+refresh_google_launchers ||
+  warn "Could not refresh the Google web apps; run 'omarchy install service google' after reboot."
 run_as_user_omarchy omarchy-bar defaults ||
   warn "Could not restore the default bar widgets; run 'omarchy bar defaults' after reboot."
 cleanup_retired_services

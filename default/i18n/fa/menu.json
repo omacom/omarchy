@@ -1669,5 +1669,66 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "محافظ صفحه"
+  },
+  "appearance.screensaver.install": {
+    "label": "نصب"
+  },
+  "appearance.screensaver.update": {
+    "label": "به‌روزرسانی"
+  },
+  "appearance.screensaver.remove": {
+    "label": "حذف"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "راست"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "پنهان"
+  },
+  "appearance.desktop-icons": {
+    "label": "آیکون‌های دسکتاپ"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "چپ"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "ایجنت"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "ترمینال"
+  },
+  "appearance.sounds": {
+    "label": "صداها"
+  },
+  "appearance.sounds.startup": {
+    "label": "راه‌اندازی",
+    "title": "صدای راه‌اندازی"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "روشن"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "خاموش"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "بیشتر"
   }
 }

@@ -116,23 +116,30 @@ show_progress() { # show_progress <percent> <title> <text>
   show_card --sticky --transient -g 󰇚 --progress "$1" "$2" --body-text "$3"
 }
 
-# The same sizes an install shows: one decimal below 10.
-downloading_text() { # downloading_text <bytes>
-  local tenths unit=MiB size
+# The same sizes and speeds an install shows: one decimal for a size below 10, or a
+# speed below 1.
+downloading_text() { # downloading_text <bytes> [bytes per second]
+  local tenths unit=MB size speed
 
   if (($1 <= 0)); then
     omarchy-i18n install.downloading
     return
   fi
-  tenths=$(($1 * 10 / 1048576))
-  if (($1 >= 1073741824)); then
-    tenths=$(($1 * 10 / 1073741824))
-    unit=GiB
+  tenths=$(($1 / 100000))
+  if (($1 >= 1000000000)); then
+    tenths=$(($1 / 100000000))
+    unit=GB
   fi
   ((tenths > 0)) || tenths=1
   size=$((tenths / 10))
   ((tenths >= 100)) || size+=.$((tenths % 10))
-  omarchy-i18n install.downloadingSize "$size" "$unit"
+  if ((${2:-0} <= 0)); then
+    omarchy-i18n install.downloadingSize "$size" "$unit"
+    return
+  fi
+  speed=$((($2 + 500000) / 1000000))
+  (($2 >= 1000000)) || speed=0.$(($2 < 100000 ? 1 : $2 / 100000))
+  omarchy-i18n install.downloadingSpeed "$size" "$unit" "$speed"
 }
 
 # yt-dlp downloads video and audio as separate streams, each running 0-100%, then
@@ -182,12 +189,12 @@ download_url() {
 
   # Stream the download: OMARCHY_PARTS names the formats yt-dlp picked (616+251 is a
   # video and an audio stream), OMARCHY_PROG carries each stream's status and percent
-  # (drives the bar), and OMARCHY_FILE and OMARCHY_TITLE (printed only after a
+  # (drives the bar) and speed, and OMARCHY_FILE and OMARCHY_TITLE (printed only after a
   # successful move) carry the path and the title. The title is JSON-encoded so
   # metadata cannot forge a record, and the file is named after it: yt-dlp strips
   # control characters from a filename with or without --restrict-filenames, so a
   # record is still only ever one line.
-  local line status format pct intpct parts=1 part=0 current="" plus last=0 nowms title="" filepath="" resolved
+  local line status format pct speed timedms=0 intpct parts=1 part=0 current="" plus last=0 nowms title="" filepath="" resolved
   while IFS= read -r line; do
     case $line in
     OMARCHY_PARTS*)
@@ -195,7 +202,7 @@ download_url() {
       parts=$((${#plus} + 1))
       ;;
     OMARCHY_PROG*)
-      IFS=$'\t' read -r _ status format pct <<<"$line"
+      IFS=$'\t' read -r _ status format pct speed <<<"$line"
       if [[ $format != "$current" ]]; then
         current=$format
         ((++part))
@@ -215,6 +222,11 @@ download_url() {
       ((intpct > last)) || continue
       last=$intpct
       lastms=$nowms
+      # Any quicker than each second and the speed only flickers.
+      if [[ $speed =~ ^[1-9][0-9]{0,14}$ ]] && ((nowms - timedms >= 1000)); then
+        timedms=$nowms
+        text=$(downloading_text "$((10#$bytes))" "$speed")
+      fi
       show_progress "$last" "$name" "$text"
       ;;
     OMARCHY_FILE*)
@@ -231,7 +243,7 @@ download_url() {
     esac
   done < <(PYTHONUNBUFFERED=1 yt-dlp --no-playlist --no-simulate \
     --quiet --no-warnings --no-exec --no-exec-before-download --progress --newline \
-    --progress-template $'download:OMARCHY_PROG\t%(progress.status)s\t%(info.format_id)s\t%(progress._percent_str)s' \
+    --progress-template $'download:OMARCHY_PROG\t%(progress.status)s\t%(info.format_id)s\t%(progress._percent_str)s\t%(progress.speed|0)d' \
     --paths "$DOWNLOAD_DIR" -o '%(title)s.%(ext)s' \
     --print $'video:OMARCHY_PARTS\t%(format_id)s' \
     --print $'after_move:OMARCHY_FILE\t%(filepath)s' \
@@ -244,9 +256,11 @@ download_url() {
     ((${#title} > 50)) && title="${title:0:50}…" # keep the toast compact
 
     # Square, center-cropped thumbnail so the notification preview isn't stretched.
-    local preview
+    # From a tenth into the video, since many fade in from black.
+    local preview tenth
     preview="$(mktemp --suffix=.jpg)"
-    ffmpeg -y -i "$filepath" -ss 00:00:00.1 -vframes 1 \
+    tenth=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$filepath" 2>/dev/null | awk '{ printf "%.3f", $1 / 10 }') || tenth=""
+    ffmpeg -y -ss "${tenth:-0}" -i "$filepath" -vframes 1 \
       -vf "crop='min(iw,ih)':'min(iw,ih)',scale=256:256" -q:v 2 \
       "$preview" -loglevel quiet 2>/dev/null || true
 

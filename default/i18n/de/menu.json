@@ -1669,5 +1669,66 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Bildschirmschoner"
+  },
+  "appearance.screensaver.install": {
+    "label": "Installieren"
+  },
+  "appearance.screensaver.update": {
+    "label": "Aktualisieren"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Entfernen"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Desktop-Symbole"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Links"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Rechts"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Ausblenden"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Töne"
+  },
+  "appearance.sounds.startup": {
+    "label": "Start",
+    "title": "Startton"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Ein"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Aus"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Mehr"
   }
 }
