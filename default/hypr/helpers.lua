@@ -41,6 +41,10 @@ o.titlebar = {}
 o.titlebar_buttons = nil
 o.frame = {}
 
+-- Whether floating workspaces add shadows. A theme.toml that turns shadows off sets
+-- this, as they are off by default and the config alone can't tell the two apart.
+o.floating_shadows = true
+
 -- Whether a theme's frame shows: with the plugin that draws it, which reloads the
 -- config once it is in, and not with gaps turned off, which takes every border away.
 function o.frames()
