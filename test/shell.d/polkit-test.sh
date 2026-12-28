@@ -221,7 +221,11 @@ const makeScope = () => {
     driveQueue: [],
     askpassRunId: '',
     askpassReqId: '',
-    Util: { execArgv: () => {} },
+    pendingAskpass: null,
+    parkedAskpass: null,
+    askpassVerify: { running: false, runId: '', reqId: '', isRetry: false, command: [] },
+    execCalls: [],
+    Util: { execArgv: argv => { scope.execCalls.push(argv) } },
     Quickshell: { env: () => '/usr/share/omarchy' },
     submitted: true,
     cancelRevealed: false,
@@ -257,8 +261,13 @@ const makeScope = () => {
     extractFn('resetSnapshot'),
     extractFn('syncFromFlow'),
     extractFn('nextDrive'),
+    extractFn('resumeNextPrompt'),
+    extractFn('sendAskpassFail'),
     extractFn('validAskpassToken'),
     extractFn('beginAskpass'),
+    extractFn('startAskpassVerify'),
+    extractFn('activateVerifiedAskpass'),
+    extractFn('cancelBlockedAskpass'),
     extractFn('finishAskpass'),
     extractFn('beginDrive'),
     extractFn('driveChecked'),
@@ -342,21 +351,47 @@ const makeScope = () => {
   assert(!s.isDialogVisible(), 'successful drive unlock hides the overlay immediately')
 }
 {
-  // Update askpass opens the card, shakes on retry, hides on finish or cancel,
-  // and rejects malformed tokens.
+  // Update askpass verifies before opening the card, shakes on retry, parks
+  // across unrelated Polkit prompts, cancels immediately on session lock,
+  // hides on finish/cancel, and rejects malformed tokens.
   const s = makeScope()
   s.polkitAgent.isActive = false
   let failFlashes = 0
   s.triggerFailureFeedback = () => { failFlashes++ }
   assertEqual(s.beginAskpass('../bad', 'req1', false), 'invalid', 'askpass rejects path-traversal run IDs')
-  assertEqual(s.beginAskpass('run-1', 'req-1', false), 'ok', 'askpass opens the dialog for valid tokens')
-  assert(s.isDialogVisible(), 'askpass makes the polkit overlay visible')
+  assertEqual(s.beginAskpass('run-1', 'req-1', false), 'ok', 'askpass accepts valid tokens and queues verification')
+  assert(!s.isDialogVisible(), 'askpass does not show the dialog before peer verification succeeds')
+  s.activateVerifiedAskpass({ runId: 'run-1', reqId: 'req-1', isRetry: false })
+  assert(s.isDialogVisible(), 'verified askpass makes the polkit overlay visible')
   assertEqual(s.currentLabel, 'update.authPrompt', 'askpass sets the update authorization heading')
-  assertEqual(s.beginAskpass('run-1', 'req-2', true), 'ok', 'askpass retry updates request ID and keeps card open')
+  s.activateVerifiedAskpass({ runId: 'run-1', reqId: 'req-2', isRetry: true })
   assertEqual(failFlashes, 1, 'askpass retry triggers shake/error feedback')
+
+  // Unrelated Polkit flow parks active askpass instead of cancelling it, then resumes it.
+  s.execCalls.length = 0
+  s.polkitAgent.isActive = true
+  s.beginFlow()
+  assertEqual(s.askpassReqId, '', 'polkit flow takes the card from askpass')
+  assertEqual(s.parkedAskpass && s.parkedAskpass.reqId, 'req-2', 'polkit flow parks active askpass instead of cancelling it')
+  assertEqual(s.execCalls.length, 0, 'unrelated polkit flow does not cancel askpass')
+  s.onAuthenticationSucceeded()
+  assertEqual(s.askpassReqId, 'req-2', 'askpass resumes automatically once unrelated polkit flow finishes')
+  assert(s.isDialogVisible(), 'resumed askpass makes the overlay visible again')
+
+  // Session lock cancels active and parked askpass immediately and unlock never reopens it.
+  s.passwordInput.text = 'typed-secret'
+  s.authenticationBlocked = true
+  s.cancelBlockedAskpass()
+  assertEqual(s.askpassReqId, '', 'locking clears active askpass')
+  assertEqual(s.passwordInput.text, '', 'locking clears any typed password')
+  assert(s.execCalls.some(a => a.includes('--fail') && a.includes('blocked')), 'locking signals askpass helper with blocked failure')
+  s.authenticationBlocked = false
+  assert(!s.isDialogVisible(), 'unlocking never reopens a lock-cancelled askpass prompt')
+
+  s.activateVerifiedAskpass({ runId: 'run-1', reqId: 'req-3', isRetry: false })
   s.finishAskpass('run-1')
   assert(!s.isDialogVisible(), 'finishAskpass dismisses the overlay immediately')
-  assertEqual(s.beginAskpass('run-1', 'req-3', false), 'ok', 'subsequent askpass opens cleanly')
+  s.activateVerifiedAskpass({ runId: 'run-1', reqId: 'req-4', isRetry: false })
   s.cancelRequest()
   assert(!s.isDialogVisible(), 'cancelling askpass dismisses the overlay immediately')
 }

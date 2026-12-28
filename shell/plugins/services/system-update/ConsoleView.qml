@@ -160,6 +160,17 @@ Item {
 
         WheelScroll {
           flickable: listView
+          onScrolled: function(delta) {
+            var maxY = Math.max(0, listView.contentHeight - listView.height)
+            var atBottom = listView.contentY >= maxY - Style.space(8)
+            if (delta > 0 && root.followTail) {
+              root.followTail = false
+              root.followChanged(false)
+            } else if (delta < 0 && atBottom && !root.followTail) {
+              root.followTail = true
+              root.followChanged(true)
+            }
+          }
         }
       }
 

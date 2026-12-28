@@ -81,10 +81,12 @@ function formatAgo(ms) {
   return Math.floor(diff / 86400) + "d"
 }
 
-function formatGiB(bytes) {
+function formatGiB(bytes, formatNumber) {
   var n = Number(bytes)
   if (!isFinite(n) || n < 0) return ""
-  return (n / (1024 * 1024 * 1024)).toFixed(1)
+  var gib = n / (1024 * 1024 * 1024)
+  if (typeof formatNumber === "function") return formatNumber(gib, 1)
+  return gib.toFixed(1)
 }
 
 function stageGlyph(status, spinFrame, reduceMotion) {
