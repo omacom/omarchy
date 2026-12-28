@@ -1,4 +1,5 @@
-# Sleep and power management on the HP OmniBook 5 Laptop 14-he0xxx (board 8E33,
+# On the HP OmniBook 5 Laptop 16-bf0xxx, disabling USB wake alone stopped the loop.
+# The following power measurements and additional tuning apply to the 14-he0xxx (board 8E33,
 # Snapdragon X Plus X1P-42-100 / Purwa, Qualcomm WCN6855).
 #
 # 1. Internal USB2 webcam controller (a200000.usb) runtime PM & wakeup: Allow
@@ -29,11 +30,24 @@ platform_devices_dir=${OMARCHY_HP_OMNIBOOK_5_PLATFORM_DEVICES_DIR:-/sys/bus/plat
 pci_devices_dir=${OMARCHY_HP_OMNIBOOK_5_PCI_DEVICES_DIR:-/sys/bus/pci/devices}
 
 if omarchy-hw-aarch64-qualcomm &&
-  omarchy-hw-match "OmniBook 5 Laptop 14-he0" &&
   [[ -r $dmi_dir/sys_vendor && $(<"$dmi_dir/sys_vendor") == "HP" ]] &&
   [[ -r $dmi_dir/board_name && $(<"$dmi_dir/board_name") == "8E33" ]]; then
+  if omarchy-hw-match "OmniBook 5 Laptop 16-bf0"; then
+    usb_wake_only=true
+  elif omarchy-hw-match "OmniBook 5 Laptop 14-he0"; then
+    usb_wake_only=false
+  else
+    return 0
+  fi
+
   mkdir -p "$udev_rules_dir"
-  cat >"$udev_rules_dir/90-hp-omnibook-5-power.rules" <<'RULES'
+  if [[ $usb_wake_only == "true" ]]; then
+    cat >"$udev_rules_dir/90-hp-omnibook-5-power.rules" <<'RULES'
+ACTION=="add|bind|change", SUBSYSTEM=="platform", KERNEL=="a[24]00000.usb", \
+  ATTR{[dmi/id]sys_vendor}=="HP", ATTR{[dmi/id]board_name}=="8E33", ATTR{power/wakeup}="disabled"
+RULES
+  else
+    cat >"$udev_rules_dir/90-hp-omnibook-5-power.rules" <<'RULES'
 # Active/idle and deep sleep power management for the HP OmniBook 5 Laptop 14-he0xxx (8E33, Purwa).
 
 # Positive DMI guard so machines without DMI or with another board skip all rules.
@@ -65,6 +79,7 @@ ACTION=="add|bind|change", SUBSYSTEM=="pci", KERNEL=="0004:00:00.0|0004:01:00.0"
 
 LABEL="hp_omnibook_5_power_end"
 RULES
+  fi
 
   # Apply the rules immediately on a live booted system (first-boot setup,
   # omarchy-apply-hardware, and upgrades), skipping install chroots where
@@ -73,20 +88,21 @@ RULES
     ! systemd-detect-virt --chroot -q 2>/dev/null &&
     command -v udevadm >/dev/null 2>&1; then
     udevadm control --reload >/dev/null 2>&1 || true
-    if [[ -d $platform_devices_dir/a200000.usb ]]; then
-      udevadm trigger --action=change --sysname-match="a200000.usb" --subsystem-match=platform >/dev/null 2>&1 || true
+    for controller in a200000.usb a400000.usb; do
+      if [[ -d $platform_devices_dir/$controller ]]; then
+        udevadm trigger --action=change --sysname-match="$controller" --subsystem-match=platform >/dev/null 2>&1 || true
+      fi
+    done
+    if [[ $usb_wake_only == "false" ]]; then
       for child in "$platform_devices_dir"/a200000.usb/xhci-hcd.*; do
         [[ -d $child ]] || continue
         udevadm trigger --action=change --sysname-match="$(basename "$child")" --subsystem-match=platform >/dev/null 2>&1 || true
       done
+      for pci_dev in 0004:00:00.0 0004:01:00.0; do
+        if [[ -d $pci_devices_dir/$pci_dev ]]; then
+          udevadm trigger --action=change --sysname-match="$pci_dev" --subsystem-match=pci >/dev/null 2>&1 || true
+        fi
+      done
     fi
-    if [[ -d $platform_devices_dir/a400000.usb ]]; then
-      udevadm trigger --action=change --sysname-match="a400000.usb" --subsystem-match=platform >/dev/null 2>&1 || true
-    fi
-    for pci_dev in 0004:00:00.0 0004:01:00.0; do
-      if [[ -d $pci_devices_dir/$pci_dev ]]; then
-        udevadm trigger --action=change --sysname-match="$pci_dev" --subsystem-match=pci >/dev/null 2>&1 || true
-      fi
-    done
   fi
 fi

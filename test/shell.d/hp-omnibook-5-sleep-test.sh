@@ -16,7 +16,7 @@ exit 0
 SH
 cat >"$mock_bin/omarchy-hw-match" <<'SH'
 #!/bin/bash
-[[ ${1:-} == "OmniBook 5 Laptop 14-he0" ]]
+grep -qi -- "$1" <<<"${TEST_MODEL:-HP OmniBook 5 Laptop 14-he0xxx}"
 SH
 cat >"$mock_bin/udevadm" <<'SH'
 #!/bin/bash
@@ -97,14 +97,18 @@ pass "chroot install writes udev rules without calling udevadm"
 live_udev="$test_tmp/live-udev"
 live_log="$test_tmp/live-udevadm.log"
 : >"$live_log"
-PATH="$mock_bin:$ROOT/bin:$PATH" \
-  TEST_IN_CHROOT=0 TEST_UDEVADM_LOG="$live_log" \
-  OMARCHY_HP_OMNIBOOK_5_DMI_DIR="$dmi_match" \
-  OMARCHY_HP_OMNIBOOK_5_UDEV_RULES_DIR="$live_udev" \
-  OMARCHY_HP_OMNIBOOK_5_RUN_UDEV_DIR="$run_udev" \
-  OMARCHY_HP_OMNIBOOK_5_PLATFORM_DEVICES_DIR="$sysfs/platform/devices" \
-  OMARCHY_HP_OMNIBOOK_5_PCI_DEVICES_DIR="$sysfs/pci/devices" \
-  bash -eE -c 'source "$1"' bash "$ROOT/install/hardware/hp/fix-hp-omnibook-5-sleep.sh"
+run_live() {
+  PATH="$mock_bin:$ROOT/bin:$PATH" \
+    TEST_MODEL="$1" TEST_UDEVADM_LOG="$3" \
+    OMARCHY_HP_OMNIBOOK_5_DMI_DIR="$dmi_match" \
+    OMARCHY_HP_OMNIBOOK_5_UDEV_RULES_DIR="$2" \
+    OMARCHY_HP_OMNIBOOK_5_RUN_UDEV_DIR="$run_udev" \
+    OMARCHY_HP_OMNIBOOK_5_PLATFORM_DEVICES_DIR="$sysfs/platform/devices" \
+    OMARCHY_HP_OMNIBOOK_5_PCI_DEVICES_DIR="$sysfs/pci/devices" \
+    bash -eE -c 'source "$1"' bash "$ROOT/install/hardware/hp/fix-hp-omnibook-5-sleep.sh"
+}
+
+run_live "HP OmniBook 5 Laptop 14-he0xxx" "$live_udev" "$live_log"
 [[ -f $live_udev/90-hp-omnibook-5-power.rules ]] || fail "live run must write udev rules"
 grep -qxF "control --reload" "$live_log" || fail "live run must reload udev" "$(cat "$live_log")"
 grep -qxF "trigger --action=change --sysname-match=a200000.usb --subsystem-match=platform" "$live_log" ||
@@ -120,3 +124,18 @@ grep -qxF "trigger --action=change --sysname-match=0004:01:00.0 --subsystem-matc
 ! grep -qE "a600000\.usb|a800000\.usb|xhci-hcd\.[234]\.auto|fd5000\.phy|0006:00:00\.0" "$live_log" ||
   fail "live run must not trigger Type-C USB3 controllers, QMP PHYs, or NVMe" "$(cat "$live_log")"
 pass "live run reloads udev and triggers only target USB/PCIe devices"
+
+# The 16-bf0 shares the board ID but needs only the two USB wake sources disabled.
+usb_udev="$test_tmp/usb-udev"
+usb_log="$test_tmp/usb-udevadm.log"
+run_live "HP OmniBook 5 Laptop 16-bf0xxx" "$usb_udev" "$usb_log"
+rules="$usb_udev/90-hp-omnibook-5-power.rules"
+grep -qF 'KERNEL=="a[24]00000.usb"' "$rules" || fail "16-bf0 must target only the webcam and USB-A controllers"
+grep -qF 'ATTR{power/wakeup}="disabled"' "$rules" || fail "16-bf0 must disable USB wakeup"
+! grep -Eq 'power/control|SUBSYSTEM=="pci"' "$rules" || fail "16-bf0 must leave runtime PM and PCIe alone"
+for controller in a200000.usb a400000.usb; do
+  grep -qxF "trigger --action=change --sysname-match=$controller --subsystem-match=platform" "$usb_log" ||
+    fail "16-bf0 must apply the rule to $controller"
+done
+! grep -Eq 'xhci-hcd|pci|a[68]00000' "$usb_log" || fail "16-bf0 must only retrigger the two USB controllers"
+pass "16-bf0 only tunes USB wakeup"
