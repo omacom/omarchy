@@ -182,6 +182,20 @@ run_cmd bash -c 'exit 7' || status=$?
 [[ $(<"$tmp/done.log") == "7" ]] || fail "omarchy-show-done receives failure exit code" "$(<"$tmp/done.log")"
 pass "silent non-zero exit opens terminal and reports failure code"
 
+# The supervisor disappears before sending the command's exit status.
+python3 - "$ROOT/bin/omarchy-cmd-run" "$tmp/sock" <<'PYTHON'
+import socket, subprocess, sys
+
+with socket.socket(socket.AF_UNIX) as server:
+    server.bind(sys.argv[2])
+    server.listen()
+    server.settimeout(5)
+    with subprocess.Popen([sys.argv[1], "--attach", sys.argv[2]], stdin=subprocess.PIPE) as client:
+        server.accept()[0].close()
+        assert client.wait(timeout=5) == 1, "lost supervisor reported success"
+PYTHON
+pass "an attachment without an exit status reports failure"
+
 # 5. Full-screen alt-screen TUI exiting 0 skips omarchy-show-done; exit 130 (Ctrl-C) also skips it.
 reset_logs
 run_cmd bash -c 'printf "\033[?1049htui-frame\033[?1049l"'
