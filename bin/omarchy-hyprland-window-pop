@@ -8,12 +8,11 @@ height=${2:-900}
 x=${3:-}
 y=${4:-}
 
-active=$(hyprctl activewindow -j)
-addr=$(jq -r '.address // empty' <<<"$active")
+IFS='|' read -r addr pinned floating monitor_id saved_width saved_height saved_x saved_y < <(
+  hyprctl activewindow -j | jq -r '
+    [.address, .pinned, .floating, .monitor, .size[0], .size[1], .at[0], .at[1]] | join("|")'
+)
 [[ -n $addr ]] || exit 0
-pinned=$(jq -r '.pinned // false' <<<"$active")
-floating=$(jq -r '.floating // false' <<<"$active")
-monitor_id=$(jq -r '.monitor // empty' <<<"$active")
 window="address:$addr"
 
 # Where a floating window sat before it was popped out, kept for the session so popping it back in
@@ -134,11 +133,6 @@ if [[ $pinned == "true" ]]; then
   fi
 else
   if [[ $floating == "true" ]]; then
-    saved_width=$(jq -r '.size[0] // empty' <<<"$active")
-    saved_height=$(jq -r '.size[1] // empty' <<<"$active")
-    saved_x=$(jq -r '.at[0] // empty' <<<"$active")
-    saved_y=$(jq -r '.at[1] // empty' <<<"$active")
-
     if [[ -n $geometry_file && $saved_width =~ ^[0-9]+$ && $saved_height =~ ^[0-9]+$ && $saved_x =~ ^-?[0-9]+$ && $saved_y =~ ^-?[0-9]+$ ]]; then
       mon_x=0
       mon_y=0
