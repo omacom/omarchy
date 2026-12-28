@@ -361,6 +361,18 @@ ShellRoot {
       [function() {
         root.check(root.optionList().contentY === root.was, "clicked card stays put: " + root.was + " -> " + root.optionList().contentY)
 
+        // Force the hint into the gap between the mirrored footer controls.
+        card.LayoutMirroring.childrenInherit = true
+        card.LayoutMirroring.enabled = true
+        var hint = pointer.findChild(card, "footerHint")
+        hint.text = hint.text.repeat(4)
+      }, 1],
+
+      [function() {
+        var hint = pointer.findChild(card, "footerHint")
+        var actions = pointer.findChild(card, "footerActions")
+        root.check(hint.visible && hint.x >= actions.x + actions.width, "a long RTL hint clears the footer actions")
+
         // Start a slow live theme switch inside a Loader, queue a second theme,
         // hand off pending, and immediately unload WelcomeData (simulating closing Welcome).
         dataUnloadLoader.item.applyTheme("kanagawa")

@@ -1051,8 +1051,7 @@ BorderSurface {
       anchors.bottom: parent.bottom
       height: Style.space(34)
 
-      // Tour steps show Skip / Discard on left; Ready puts Back on left so
-      // Ready has no third exit beside secondary + primary on the right.
+      // Ready replaces Skip / Discard with Back so it has no third exit.
       WelcomeButton {
         id: leave
         visible: !root.onSummary
@@ -1086,9 +1085,10 @@ BorderSurface {
 
       Text {
         id: hint
-        readonly property real leftWidth: root.onSummary ? (readyBack.visible ? readyBack.width : 0) : leave.width
-        readonly property real symmetricRoom: Math.max(0, footer.width - 2 * (Math.max(leftWidth, buttons.width) + Style.space(12)))
-        readonly property real gapRoom: Math.max(0, footer.width - leftWidth - buttons.width - Style.space(24))
+        objectName: "footerHint"
+        readonly property real leadingWidth: root.onSummary ? (readyBack.visible ? readyBack.width : 0) : leave.width
+        readonly property real symmetricRoom: Math.max(0, footer.width - 2 * (Math.max(leadingWidth, buttons.width) + Style.space(12)))
+        readonly property real gapRoom: Math.max(0, footer.width - leadingWidth - buttons.width - Style.space(24))
         readonly property bool centered: !root.onSummary && symmetricRoom >= Math.ceil(hintMetrics.advanceWidth)
         readonly property real room: centered ? symmetricRoom : gapRoom
 
@@ -1106,13 +1106,15 @@ BorderSurface {
         elide: Text.ElideRight
         width: Math.min(Math.ceil(hintMetrics.advanceWidth), room)
         visible: text !== "" && room > Style.space(80)
-        x: centered ? Math.round((footer.width - width) / 2)
-          : Math.round(leftWidth + Style.space(12) + Math.max(0, (gapRoom - width) / 2))
+        // Qt mirrors the center offset along with the buttons in RTL layouts.
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.horizontalCenterOffset: centered ? 0 : (leadingWidth - buttons.width) / 2
         anchors.verticalCenter: parent.verticalCenter
       }
 
       Row {
         id: buttons
+        objectName: "footerActions"
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         spacing: Style.space(10)
