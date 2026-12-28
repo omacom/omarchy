@@ -2,6 +2,11 @@ function nameForPath(path) {
   return String(path || "").split("/").pop().replace(/\.[^/.]+$/, "")
 }
 
+// The last card among the themes, which opens the theme browser.
+function isMore(path) {
+  return path === "more:"
+}
+
 function labelForPath(path) {
   return nameForPath(path).replace(/[-_]+/g, " ").replace(/\b\w/g, function(match) { return match.toUpperCase() })
 }
@@ -74,7 +79,8 @@ function itemMatches(images, index, filterText) {
   if (!needle) return true
 
   var path = String(images[index].filePath || "")
-  return nameForPath(path).toLowerCase().indexOf(needle) !== -1
+  return isMore(path)
+      || nameForPath(path).toLowerCase().indexOf(needle) !== -1
       || labelForPath(path).toLowerCase().indexOf(needle) !== -1
 }
 
@@ -199,6 +205,7 @@ function syncWindow(model, items) {
 if (typeof module !== "undefined") {
   module.exports = {
     nameForPath: nameForPath,
+    isMore: isMore,
     labelForPath: labelForPath,
     parseThemeNames: parseThemeNames,
     canDeleteTheme: canDeleteTheme,
