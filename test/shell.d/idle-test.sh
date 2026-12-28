@@ -3,7 +3,6 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
-source "$SHELL_TEST_DIR/idle-core.sh"
 
 run_node_test <<'JS'
 const idle = requireFromRoot('shell/plugins/services/idle/IdleModel.js')
@@ -58,18 +57,14 @@ for bad_args in "bogus" "--help bogus"; do
 done
 pass "Stay Awake handles help and rejects invalid arguments without changing state"
 
-# Name, then the command that runs it.
-check_screensaver_helper() {
-  local name="$1" output no_bus_status=0
-  shift
-  if ! command -v dbus-run-session >/dev/null; then
-    skip "$name honors inhibits on a private bus"
-  else
-    if ! output=$(timeout 20 dbus-run-session -- /usr/bin/python3 - "$@" 2>&1 <<'PY'
+if ! command -v dbus-run-session >/dev/null; then
+  skip "screensaver helper honors inhibits on a private bus"
+else
+  if ! output=$(timeout 20 dbus-run-session -- /usr/bin/python3 - 2>&1 <<'PY'
 import json, select, subprocess, sys, time
 from gi.repository import Gio, GLib
 
-helper = subprocess.Popen(sys.argv[1:], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+helper = subprocess.Popen(["omarchy-idle-core"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
 def apps():
   if not select.select([helper.stdout], [], [], 5)[0]:
@@ -133,7 +128,7 @@ helper.stdin.close()
 assert helper.wait(5) == 0, "helper exits cleanly when stdin closes"
 
 # Broken stdout pipe fails Inhibit and exits instead of holding the name stale.
-broken = subprocess.Popen(sys.argv[1:], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+broken = subprocess.Popen(["omarchy-idle-core"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 assert select.select([broken.stdout], [], [], 5)[0]
 assert json.loads(broken.stdout.readline()) == {"inhibitors": []}
 watcher = client()
@@ -151,52 +146,20 @@ assert broken.wait(5) == 0, "helper exits cleanly on broken stdout pipe"
 broken.stdin.close()
 watcher.close_sync(None)
 PY
-    ); then
-      fail "$name honors inhibits on a private bus" "$output"
-    fi
-    pass "$name honors inhibits on a private bus"
+  ); then
+    fail "screensaver helper honors inhibits on a private bus" "$output"
   fi
-
-  env DBUS_SESSION_BUS_ADDRESS="" "$@" </dev/null >/dev/null 2>&1 || no_bus_status=$?
-  (( no_bus_status == 78 )) || fail "$name exits 78 without a session bus" "got $no_bus_status"
-  pass "$name exits 78 without a session bus"
-}
-
-check_screensaver_helper "screensaver script" /usr/bin/python3 "$ROOT/shell/plugins/services/idle/screensaver.py"
-idle_core="$ROOT/cmd/omarchy-idle/build/omarchy-idle-core"
-if [[ -x $idle_core ]]; then
-  check_screensaver_helper "screensaver core" "$idle_core"
-
-  # Nobody listens on this socket. The shell starts the helper again after anything but 78.
-  python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$test_tmp/bus"
-  status=0
-  DBUS_SESSION_BUS_ADDRESS="unix:path=$test_tmp/bus" "$idle_core" </dev/null >/dev/null 2>&1 || status=$?
-  (( status == 1 )) || fail "screensaver core asks for another try when the bus refuses it" "got $status"
-  pass "screensaver core asks for another try when the bus refuses it"
-else
-  skip "screensaver core honors inhibits on a private bus"
+  pass "screensaver helper honors inhibits on a private bus"
 fi
 
-# The command that the shell runs, with stand-ins for both helpers.
-helper_command=$(node -e '
-  const text = require("fs").readFileSync(process.argv[1], "utf8")
-  console.log(JSON.parse(text.match(/id: screensaverInhibitService[^]*?"-c", ("(?:[^"\\]|\\.)*")/)[1]))
-' "$ROOT/shell/plugins/services/idle/Service.qml")
-mkdir "$test_tmp/with-core"
-printf '#!/bin/sh\necho core\n' >"$test_tmp/with-core/omarchy-idle-core"
-chmod +x "$test_tmp/with-core/omarchy-idle-core"
-echo 'print("script")' >"$test_tmp/script.py"
-helper_for() {
-  local path="$1"
-  shift
-  env -u DBUS_SESSION_BUS_ADDRESS PATH="$path" "$@" /bin/sh -c "$helper_command" "$test_tmp/script.py"
-}
-for address in unset DBUS_SESSION_BUS_ADDRESS= DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus; do
-  [[ $(helper_for "$test_tmp/with-core" ${address/#unset/}) == "core" ]] || fail "the shell runs the core" "$address"
-done
-for address in tcp:host=localhost,port=1 nonce-tcp:host=localhost autolaunch: disabled:; do
-  [[ $(helper_for "$test_tmp/with-core" "DBUS_SESSION_BUS_ADDRESS=$address") == "script" ]] ||
-    fail "the script takes a bus without a Unix socket" "$address"
-done
-[[ $(helper_for "$test_tmp") == "script" ]] || fail "the script runs where the core is not built"
-pass "the shell picks the helper that can reach the bus"
+no_bus_status=0
+env -u DBUS_SESSION_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS="" omarchy-idle-core </dev/null >/dev/null 2>&1 || no_bus_status=$?
+(( no_bus_status == 78 )) || fail "screensaver helper exits 78 without a session bus" "got $no_bus_status"
+pass "screensaver helper exits 78 without a session bus"
+
+# Nobody listens on this socket. The shell starts the helper again after anything but 78.
+python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$test_tmp/bus"
+status=0
+DBUS_SESSION_BUS_ADDRESS="unix:path=$test_tmp/bus" omarchy-idle-core </dev/null >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "screensaver helper asks for another try when the bus refuses it" "got $status"
+pass "screensaver helper asks for another try when the bus refuses it"

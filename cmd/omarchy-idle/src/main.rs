@@ -6,8 +6,6 @@
 //! Only `ScreenSaver` is owned. Chromium sends audio, downloads, and `WebRTC` to
 //! org.freedesktop.PowerManagement, which stays unowned so background music cannot pin
 //! the screensaver and lock off.
-//!
-//! `shell/plugins/services/idle/screensaver.py` does the same where this is not built.
 
 mod bus;
 
