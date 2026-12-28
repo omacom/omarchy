@@ -477,6 +477,79 @@ function parseWifiRollcallMissing(raw) {
   }
 }
 
+// Computes the next vertical keyboard focus state across the panel's visible
+// sections (header ⇄ portal ⇄ band [auto / pills] ⇄ dns ⇄ wifi).
+function moveVerticalFocus(state, dy) {
+  var next = {
+    focusSection: state.focusSection,
+    headerIndex: state.headerIndex,
+    bandAutoFocused: state.bandAutoFocused,
+    selectedIndex: state.selectedIndex,
+    wifiActionFocused: state.wifiActionFocused,
+    selectDelta: 0
+  }
+
+  if (state.focusSection === "header") {
+    if (dy > 0) {
+      if (state.hasCaptivePortal) {
+        next.focusSection = "portal"
+      } else if (state.canSelectBand) {
+        next.focusSection = "band"
+        next.bandAutoFocused = true
+      } else {
+        next.focusSection = "dns"
+      }
+    }
+  } else if (state.focusSection === "portal") {
+    if (dy < 0 && state.headerActionCount > 0) {
+      next.focusSection = "header"
+      next.headerIndex = 0
+    } else if (dy > 0) {
+      next.focusSection = state.canSelectBand ? "band" : "dns"
+      next.bandAutoFocused = true
+    }
+  } else if (state.focusSection === "band") {
+    if (dy < 0) {
+      if (!state.bandAutoFocused) {
+        next.bandAutoFocused = true
+      } else if (state.hasCaptivePortal) {
+        next.focusSection = "portal"
+      } else if (state.headerActionCount > 0) {
+        next.focusSection = "header"
+        next.headerIndex = 0
+      }
+    } else if (state.bandAutoFocused && state.bandPillsVisible) {
+      next.bandAutoFocused = false
+    } else {
+      next.focusSection = "dns"
+    }
+  } else if (state.focusSection === "dns") {
+    if (dy < 0) {
+      if (state.canSelectBand) {
+        next.focusSection = "band"
+        next.bandAutoFocused = !state.bandPillsVisible
+      } else if (state.hasCaptivePortal) {
+        next.focusSection = "portal"
+      } else if (state.headerActionCount > 0) {
+        next.focusSection = "header"
+        next.headerIndex = 0
+      }
+    } else if (state.wifiCount > 0) {
+      next.focusSection = "wifi"
+      if (next.selectedIndex < 0) next.selectedIndex = 0
+    }
+  } else {
+    if (dy < 0 && state.selectedIndex <= 0) {
+      next.focusSection = "dns"
+      next.wifiActionFocused = false
+    } else {
+      next.selectDelta = dy
+    }
+  }
+
+  return next
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     parseNetworkStatus: parseNetworkStatus,
@@ -512,6 +585,7 @@ if (typeof module !== "undefined") {
     wifiCredentialValidationError: wifiCredentialValidationError,
     networkFailureReason: networkFailureReason,
     shouldRepromptPassphrase: shouldRepromptPassphrase,
-    parseWifiRollcallMissing: parseWifiRollcallMissing
+    parseWifiRollcallMissing: parseWifiRollcallMissing,
+    moveVerticalFocus: moveVerticalFocus
   }
 }
