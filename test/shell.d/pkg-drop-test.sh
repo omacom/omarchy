@@ -55,6 +55,24 @@ if PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" TEST_REMOVE_STATUS=1 \
 fi
 pass "package removal propagates transaction failures"
 
+# The first bridge fails to stop. A later success must not let the package go.
+cat >"$test_tmp/pkg-drop-bin/omarchy-tailscale-bridge" <<'SH'
+#!/bin/bash
+if [[ $1 == "list" ]]; then
+  printf 'first\tactive\nsecond\tactive\n'
+else
+  [[ $2 != "first" ]]
+fi
+SH
+chmod +x "$test_tmp/pkg-drop-bin/omarchy-tailscale-bridge"
+rm "$test_tmp/pkg-drop-command"
+if PATH="$mock_path:$PATH" OMARCHY_SUDO=sudo TEST_TMP="$test_tmp" TEST_REMOVE_STATUS=1 \
+  "$ROOT/bin/omarchy-remove-service-tailscale" >"$test_tmp/output" 2>&1; then
+  fail "a bridge removal failure stops Tailscale removal"
+fi
+[[ ! -e $test_tmp/pkg-drop-command ]] || fail "bridge removal failed but Tailscale removal requested privileges"
+pass "Tailscale stays installed when a bridge cannot be removed"
+
 # A removal from the menu asks in one dialog, which covers its cleanup. The
 # stand-in runs a script as the test's own user, so the omarchy-pkg-drop inside
 # it asks again where root wouldn't, and pacman itself is never run.
