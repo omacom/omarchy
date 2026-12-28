@@ -27,7 +27,9 @@ run() {
   bash -c '
     set -euo pipefail
     source "$1/functions"
-    LIMINE_GUARD=$1/zz-omarchy-boot-switch.conf
+    LIMINE_GUARD=$1/limine-entry-tool.d/zz-omarchy-boot-switch.conf
+    LIMINE_SYSTEM_DIR=$1/limine-entry-tool.d.system LIMINE_CONFIG_FILE=$1/limine-entry-tool.conf
+    LIMINE_CONFIG_DIR=$1/limine-entry-tool.d LIMINE_DEFAULTS=$1/default-limine
     STORE=$1/store ESP=$1/esp EFI_ARCH=x64 LOADER_PATH="\\EFI\\systemd\\systemd-bootx64.efi" LOADER_LABEL="Omarchy Boot"
     SNAPSHOTS=$1/snapshots MACHINE_ID_FILE=$1/machine-id BOOT_ID_FILE=${BOOT_ID_FILE:-$1/boot-id} FALLBACK=EFI/BOOT/BOOTX64.EFI LOADER_SOURCE=$1/systemd-bootx64.efi
     mkdir -p "$STORE"
@@ -36,7 +38,8 @@ run() {
 }
 
 new_esp() {
-  rm -rf "$test_tmp/esp" "$test_tmp/store" "$test_tmp/zz-omarchy-boot-switch.conf"
+  rm -rf "$test_tmp/esp" "$test_tmp/store" "$test_tmp/limine-entry-tool.d" "$test_tmp/limine-entry-tool.d.system"
+  rm -f "$test_tmp/limine-entry-tool.conf" "$test_tmp/default-limine"
   mkdir -p "$test_tmp/esp/EFI/Linux"
 }
 
@@ -111,6 +114,18 @@ run 'esp_partuuid() { echo abcd-1234; }
   fail "boot_entry_for accepted an inactive entry or a stale .bak path"
 pass "boot_entry_for requires an active entry at the exact path without active"
 
+# Cleanup may delete the old Limine entry even when disabled, while a disabled
+# entry still never counts as a boot route.
+new_esp
+run 'esp_partuuid() { echo abcd-1234; }
+  efibootmgr() { printf "%s\n" "BootOrder: 0004" \
+    "Boot0004  Limine HD(1,GPT,abcd-1234,0,1)/File(\\EFI\\limine\\limine_x64.efi)"; }
+  [[ $(boot_entry_for "\\EFI\\limine\\limine_x64.efi" any) == 0004 ]]
+  [[ -z $(boot_entry_for "\\EFI\\limine\\limine_x64.efi" active) ]]
+  [[ -z $(boot_entry_for "\\EFI\\limine\\limine_x64.efi") ]]' ||
+  fail "inactive Limine entries were not limited to the cleanup lookup"
+pass "inactive Limine entries are returned only for cleanup, never as boot routes"
+
 # A finish that finds no package to install hasn't started: revert still
 # works, and the user is told.
 new_esp
@@ -161,6 +176,25 @@ run 'state_set final_step snapshot
 [[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == "Windows Boot Manager" ]] ||
   fail "another system's fallback stays on a shared ESP" "$(cat "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI")"
 pass "the finish replaces Limine's fallback on a shared ESP and leaves Windows' fallback"
+
+# A disabled Limine boot entry still points at the loader the finish deletes.
+# The cleanup lookup must find it and remove its NVRAM record.
+new_esp
+mkdir -p "$test_tmp/esp/EFI/limine"
+printf 'Limine 12.12.0\n' >"$test_tmp/esp/EFI/limine/limine_x64.efi"
+run 'state_set final_step snapshot
+  notice() { :; }
+  esp_partuuid() { echo abcd-1234; }
+  efibootmgr() {
+    if [[ ${2:-} == --delete-bootnum ]]; then echo "$*" >"$STORE/deleted"
+    else printf "%s\n" "BootOrder: 0004" "Boot0004  Limine HD(1,GPT,abcd-1234,0,1)/File(\\EFI\\limine\\limine_x64.efi)"; fi
+  }
+  finalize' || fail "the finish runs with a disabled Limine entry"
+[[ $(<"$test_tmp/store/deleted") == "--quiet --delete-bootnum --bootnum 0004" ]] ||
+  fail "finalization left the disabled Limine boot entry behind" "$(cat "$test_tmp/store/deleted" 2>&1)"
+[[ ! -e $test_tmp/esp/EFI/limine && $(sed -n 's/^phase=//p' "$test_tmp/store/state" | tail -1) == active ]] ||
+  fail "finalization did not remove Limine's files or set active" "$(cat "$test_tmp/store/state")"
+pass "finalization deletes a disabled Limine boot entry after removing its files"
 
 # The finish deletes the snapshots taken on Limine, which have no boot image,
 # and keeps the ones systemd-boot can start.
@@ -215,11 +249,48 @@ run 'state_set phase trial; state_set loader_entry 0001; state_set esp_backed_up
   $(<"$test_tmp/store/backup/limine-fallback") == "Limine 12.12.0" &&
   $(run 'state_get fallback_taken') == "$(sha256sum <"$fallback" | cut -d" " -f1)" ]] ||
   fail "promotion puts systemd-boot at the fallback path and keeps Limine's copy" "$(cat "$test_tmp/store/state")"
-grep -qx ENABLE_LIMINE_FALLBACK=no "$test_tmp/zz-omarchy-boot-switch.conf" || fail "Limine updates must leave the fallback alone"
+grep -qx ENABLE_LIMINE_FALLBACK=no "$test_tmp/limine-entry-tool.d/zz-omarchy-boot-switch.conf" || fail "Limine updates must leave the fallback alone"
 run 'restore_esp' || fail "the revert restores the ESP"
-[[ ! -L $test_tmp/zz-omarchy-boot-switch.conf ]] || fail "revert lets Limine update its fallback again"
+[[ ! -L $test_tmp/limine-entry-tool.d/zz-omarchy-boot-switch.conf ]] || fail "revert lets Limine update its fallback again"
 [[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == "Limine 12.12.0" ]] || fail "revert puts Limine's fallback loader back"
 pass "promoting takes over Limine's fallback loader and revert puts it back"
+
+# A higher-priority owner setting (/etc/default/limine, as a pre-mounted ISO
+# install writes) leaves ENABLE_LIMINE_FALLBACK=yes above our drop-in: Limine
+# reclaims the fallback on upgrade, so promotion leaves the configured file
+# alone and removes its temporary drop-in rather than overriding the owner.
+trial_esp
+mkdir -p "$test_tmp/limine-entry-tool.d"
+printf 'ENABLE_LIMINE_FALLBACK=no\n' >"$test_tmp/limine-entry-tool.d/omarchy-defaults.conf"
+printf 'ENABLE_LIMINE_FALLBACK=yes\n' >"$test_tmp/default-limine"
+run 'state_set esp_backed_up 1; boot_entry_for() { echo 0004; }; take_over_fallback' ||
+  fail "promotion runs with an effective Limine fallback setting"
+[[ $(<"$fallback") == "Limine 12.12.0" &&
+  ! -e $test_tmp/store/backup/limine-fallback &&
+  ! -e $test_tmp/store/backup/limine-switch.conf &&
+  -z $(run 'state_get fallback_taken') &&
+  ! -e $test_tmp/limine-entry-tool.d/zz-omarchy-boot-switch.conf ]] ||
+  fail "promotion took over a fallback Limine still reclaims" "$(cat "$test_tmp/store/state")"
+pass "promotion skips fallback takeover when the effective ENABLE_LIMINE_FALLBACK stays yes"
+
+# With the effective setting unset, explicitly no, or yes only below our
+# drop-in, takeover proceeds and the guard keeps Limine's updater off it.
+for case in unset no lower-yes; do
+  trial_esp
+  case $case in
+  no) printf 'ENABLE_LIMINE_FALLBACK=no\n' >"$test_tmp/default-limine" ;;
+  lower-yes)
+    mkdir -p "$test_tmp/limine-entry-tool.d"
+    printf 'ENABLE_LIMINE_FALLBACK=yes\n' >"$test_tmp/limine-entry-tool.d/omarchy-defaults.conf"
+    ;;
+  esac
+  run 'state_set esp_backed_up 1; boot_entry_for() { echo 0004; }; take_over_fallback' ||
+    fail "promotion takes over the fallback when ENABLE_LIMINE_FALLBACK is $case"
+  [[ $(<"$fallback") == systemd-boot && -n $(run 'state_get fallback_taken') &&
+    $(readlink "$test_tmp/limine-entry-tool.d/zz-omarchy-boot-switch.conf") == "$test_tmp/store/backup/limine-switch.conf" ]] ||
+    fail "promotion did not take over a fallback Limine leaves alone ($case)" "$(cat "$test_tmp/store/state")"
+done
+pass "promotion takes over the fallback when ENABLE_LIMINE_FALLBACK is unset or no"
 
 # An interrupted copy must leave the last complete loader in place, including
 # when the user reverts immediately after a failed backup.

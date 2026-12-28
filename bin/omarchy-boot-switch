@@ -58,6 +58,10 @@ FALLBACK=EFI/BOOT/BOOT${EFI_ARCH^^}.EFI
 [[ $BOOT == "$ESP" ]] || FALLBACK=""
 LOADER_LABEL="Omarchy Boot"
 LIMINE_GUARD=/etc/limine-entry-tool.d/zz-omarchy-boot-switch.conf
+LIMINE_SYSTEM_DIR=/usr/share/limine-entry-tool.d
+LIMINE_CONFIG_FILE=/etc/limine-entry-tool.conf
+LIMINE_CONFIG_DIR=/etc/limine-entry-tool.d
+LIMINE_DEFAULTS=/etc/default/limine
 # Runs as root from a system unit, a pacman hook and the installer's chroot,
 # none of which has the session's OMARCHY_PATH, like omarchy-apply-system.
 BOOT_DEFAULTS=${OMARCHY_PATH:-/usr/share/omarchy}/default/boot
@@ -176,20 +180,22 @@ esp_partuuid() {
   printf '%s\n' "$partuuid"
 }
 
-# The NVRAM entry whose loader is on this ESP at the given path.
+# The NVRAM entry whose loader is on this ESP at the given path. Unless $2 is
+# any, only an active entry (the firmware's *) is a boot route; any also
+# returns an inactive entry so the finish can delete Limine's old record.
 boot_entry_for() {
-  local path=$1 partuuid
+  local path=$1 mode=${2:-} partuuid
   partuuid=$(esp_partuuid) || return 0
   # Through ENVIRON: awk -v would read the backslashes in the path as escapes.
   [[ -n $partuuid ]] || return 0
-  # Only an active entry (the firmware's *) at exactly this path is a route the
-  # firmware boots: an inactive entry, or a stale file beside it such as
-  # limine_x64.efi.bak, is not. A prefix path ending in a backslash names the
-  # files under it. Pass active where the entry must also be listed in BootOrder
-  # on this ESP at its own boot device, as promotion needs.
+  # Only an active entry at exactly this path is a route the firmware boots: an
+  # inactive entry, or a stale file beside it such as limine_x64.efi.bak, is
+  # not. A prefix path ending in a backslash names the files under it. Pass
+  # active where the entry must also be listed in BootOrder on this ESP at its
+  # own boot device, as promotion needs.
   # awk reads to the end: leaving early could kill efibootmgr with SIGPIPE,
   # which pipefail turns into a silent exit of the whole switch.
-  efibootmgr -v | OMARCHY_UUID=${partuuid,,} OMARCHY_LOADER=${path,,} awk -v active="${2:-}" '
+  efibootmgr -v | OMARCHY_UUID=${partuuid,,} OMARCHY_LOADER=${path,,} awk -v mode="$mode" '
     function at_path(line, loader, at, after) {
       at = index(line, loader)
       if (!at) return 0
@@ -198,9 +204,10 @@ boot_entry_for() {
       return after == "" || after == ")" || after == " " || after == "\t"
     }
     /^BootOrder:/ { order = "," tolower($2) "," }
-    !found && $1 ~ /^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\*$/ &&
+    !found && $1 ~ /^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\*?$/ &&
       index(tolower($0), ENVIRON["OMARCHY_UUID"]) && at_path(tolower($0), ENVIRON["OMARCHY_LOADER"]) {
-      if (active) {
+      if (mode != "any" && $1 !~ /\*$/) next
+      if (mode == "active") {
         if (!index(order, "," tolower(substr($1, 5, 4)) ",")) next
         device = tolower($0)
         if (!match(device, /hd\([0-9]+,gpt,[^,]+,[^)]*\)\//)) next
@@ -610,6 +617,36 @@ publish_loader() {
   sync "$dir"
 }
 
+# Limine's config files load lowest to highest priority, /etc/default/limine last.
+limine_config_value() {
+  local key=$1 file line value=""
+  local files=()
+  for file in "$LIMINE_SYSTEM_DIR"/*.conf; do
+    [[ -f $file ]] && files+=("$file")
+  done
+  [[ -f $LIMINE_CONFIG_FILE ]] && files+=("$LIMINE_CONFIG_FILE")
+  for file in "$LIMINE_CONFIG_DIR"/*.conf; do
+    [[ -f $file ]] && files+=("$file")
+  done
+  [[ -f $LIMINE_DEFAULTS ]] && files+=("$LIMINE_DEFAULTS")
+  for file in "${files[@]}"; do
+    while IFS= read -r line || [[ -n $line ]]; do
+      [[ $line =~ ^[[:space:]]*(#.*)?$ ]] && continue
+      if [[ $line =~ ^[[:space:]]*${key}[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+        value=${BASH_REMATCH[1]}
+        value=${value%\"}
+        value=${value#\"}
+      fi
+    done <"$file"
+  done
+  printf '%s\n' "$value"
+}
+
+limine_reclaims_fallback() {
+  [[ $(limine_config_value ENABLE_LIMINE_FALLBACK) == yes ||
+    $(limine_config_value SET_LIMINE_AS_FALLBACK) == yes ]]
+}
+
 fallback_is_limine() {
   [[ -n $FALLBACK && -f $ESP/$FALLBACK ]] &&
     grep -qa '[Ll]imine' "$ESP/$FALLBACK"
@@ -626,15 +663,24 @@ take_over_fallback() {
   limine_fallback || return 0
   [[ -s $ESP/EFI/limine/limine_$EFI_ARCH.efi ]] || return 0
   [[ -n $(boot_entry_for "\\EFI\\limine\\limine_$EFI_ARCH.efi" active) ]] || return 0
-  publish_loader "$ESP/$FALLBACK" "$STORE/backup/limine-fallback"
-  local loader=$ESP/EFI/systemd/systemd-boot$EFI_ARCH.efi digest
-  digest=$(sha256sum <"$loader")
   # Keep limine-install from reclaiming the fallback on an upgrade between boots.
+  mkdir -p "$STORE/backup" "$(dirname "$LIMINE_GUARD")"
   kv_set "$STORE/backup/limine-switch.conf" ENABLE_LIMINE_FALLBACK no
   if [[ $(readlink "$LIMINE_GUARD") != "$STORE/backup/limine-switch.conf" ]]; then
     ln -sT "$STORE/backup/limine-switch.conf" "$LIMINE_GUARD"
     sync "$(dirname "$LIMINE_GUARD")"
   fi
+  # An owner setting above the drop-in, such as /etc/default/limine from a
+  # pre-mounted install, still leaves Limine's deploy hook reclaiming the
+  # fallback. Leave that configured fallback alone instead of overriding it.
+  if limine_reclaims_fallback; then
+    release_limine_guard
+    rm -f "$STORE/backup/limine-switch.conf"
+    return 0
+  fi
+  publish_loader "$ESP/$FALLBACK" "$STORE/backup/limine-fallback"
+  local loader=$ESP/EFI/systemd/systemd-boot$EFI_ARCH.efi digest
+  digest=$(sha256sum <"$loader")
   state_set fallback_taken "${digest%% *}"
   publish_loader "$loader" "$ESP/$FALLBACK"
 }
@@ -910,7 +956,7 @@ finalize() {
     rmdir "$ESP/$(cat "$MACHINE_ID_FILE")" 2>/dev/null || true
     rm -f "$ESP"/EFI/Linux/omarchy_*.efi "$ESP/EFI/Linux/$(cat "$MACHINE_ID_FILE")"_*.efi
     local limine_entry
-    limine_entry=$(boot_entry_for '\EFI\limine\')
+    limine_entry=$(boot_entry_for '\EFI\limine\' any)
     [[ -n $limine_entry ]] && efibootmgr --quiet --delete-bootnum --bootnum "$limine_entry"
     state_set final_step esp
     step=esp
