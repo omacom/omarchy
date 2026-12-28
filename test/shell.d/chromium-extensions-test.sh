@@ -244,6 +244,10 @@ ln -sfn "$HOSTNAME-$$" "$brave/SingletonLock"
 set_title_bar >/dev/null && fail "a lock held by a live process on this host counts as running"
 true & dead_pid=$!
 wait "$dead_pid"
+ln -sfn "$HOSTNAME-other-$dead_pid" "$brave/SingletonLock"
+set_title_bar >/dev/null && fail "a longer hostname with the same prefix is a different machine"
+jq -e '.browser | has("custom_chrome_frame") | not' "$brave/Default/Preferences" >/dev/null ||
+  fail "a profile held on another machine is left alone"
 ln -sfn "$HOSTNAME-$dead_pid" "$brave/SingletonLock"
 set_title_bar >/dev/null || fail "a lock left by a browser that died is not running"
 jq -e '.browser.custom_chrome_frame == false' "$brave/Default/Preferences" >/dev/null ||

@@ -42,7 +42,7 @@ running=()
 browser_running() {
   local holder
   holder=$(readlink "$1/SingletonLock") || return 1
-  if [[ $holder == "$HOSTNAME-"* ]]; then
+  if [[ $holder == *-* && ${holder%-*} == "$HOSTNAME" ]]; then
     kill -0 "${holder##*-}" 2>/dev/null
   fi
 }
