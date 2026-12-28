@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 # omarchy:summary=Manage detached Omarchy GUI update sessions
-# omarchy:args=<inspect|start|run|attach|detach|reply|reboot|status|ui-state|clear> [args...]
+# omarchy:args=<inspect|start|run|attach|detach|reply|reboot|status|wait-lock|ui-state|clear> [args...]
 # omarchy:hidden=true
 
 import argparse
@@ -50,6 +50,8 @@ GUM_FOOTER_RE = re.compile(r"(?:^|\s)(?:enter|ctrl\+d) (?:submit|select|confirm)
 ACTIVE_STATUSES = ("running", "needs_input")
 WARNING_STAGES = {"initramfs": "packages", "migrations": "migrate", "mise": "apps", "aur": "apps"}
 TICK_SECONDS = 0.25
+IDLE_PANE_POLL_SECONDS = 10.0
+IDLE_BACKOFF_AFTER_SECONDS = 5.0
 HEARTBEAT_SECONDS = 2.5
 STARTUP_GRACE_SECONDS = 15
 PANE_MISS_LIMIT = 3
@@ -76,12 +78,37 @@ FORWARDED_ENV_KEYS = (
 )
 
 
+def omarchy_bin(name: str) -> str:
+    omarchy_path = os.environ.get("OMARCHY_PATH", "")
+    if omarchy_path:
+        candidate = os.path.join(omarchy_path, "bin", name)
+        if os.access(candidate, os.X_OK):
+            return candidate
+    return shutil.which(name) or name
+
+
+def current_boot_id() -> str:
+    try:
+        return Path("/proc/sys/kernel/random/boot_id").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def state_dir() -> Path:
+    base = os.environ.get("XDG_STATE_HOME")
+    if base:
+        return Path(base) / "omarchy"
+    return Path.home() / ".local" / "state" / "omarchy"
+
+
 def ensure_private_dir(path: Path) -> None:
-    if path.is_symlink():
-        raise RuntimeError(f"Refusing to use symlink directory: {path}")
-    if not path.exists():
+    try:
         os.mkdir(path, 0o700)
+    except FileExistsError:
+        pass
     st = os.lstat(path)
+    if stat.S_ISLNK(st.st_mode):
+        raise RuntimeError(f"Refusing to use symlink directory: {path}")
     if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
         raise RuntimeError(f"Unsafe runtime directory ownership: {path}")
     if (st.st_mode & 0o777) != 0o700:
@@ -241,15 +268,20 @@ def file_lock(path: Path):
         os.close(fd)
 
 
-def update_lock_holder() -> tuple[bool, int | None]:
-    """Whether an update holds omarchy-update.lock, and its PID.
-
-    A child can inherit the lock and outlive the update, so a lock whose
-    recorded owner is dead counts as released.
-    """
+def update_lock_path() -> Path:
     base = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/omarchy-{os.getuid()}"
+    return Path(base) / "omarchy-update.lock"
+
+
+def update_lock_holder() -> tuple[bool, int | None]:
+    """Whether an update (or a child that inherited flock, e.g. pacman) holds
+    omarchy-update.lock, and its live PID if known.
+
+    omarchy-update-lock marks the recorded PID as informational only: a dead PID
+    never means the kernel flock was released.
+    """
     try:
-        fd = open_lock(Path(base) / "omarchy-update.lock", os.O_RDONLY)
+        fd = open_lock(update_lock_path(), os.O_RDONLY)
     except OSError:
         return False, None
     try:
@@ -259,7 +291,7 @@ def update_lock_holder() -> tuple[bool, int | None]:
         if not content.isdigit():
             return True, None
         pid = int(content)
-        return pid_alive(pid), pid
+        return True, (pid if pid_alive(pid) else None)
     finally:
         os.close(fd)
 
@@ -523,6 +555,7 @@ def make_initial_state(run_id: str, run_dir: Path) -> dict:
     return {
         "protocolVersion": PROTOCOL_VERSION,
         "runId": run_id,
+        "bootId": current_boot_id(),
         "status": "running",
         "phase": "prepare",
         "stages": base_stages(),
@@ -683,17 +716,50 @@ def publish_state(root: Path, run_dir: Path, state: dict, fsync: bool = True) ->
     atomic_write_json(root / "current.json", state, fsync=fsync)
 
 
-def initramfs_marker(root: Path) -> Path:
-    """Exists from an initramfs warning until omarchy-update-analyze-logs sees a good
-    build, so a retry that builds no image cannot make the reboot look safe."""
-    return root / "initramfs-warning"
+def initramfs_marker() -> Path:
+    """Persistent across logouts and terminal updates from an initramfs warning
+    until omarchy-update-analyze-logs sees a clean build, so a retry that builds
+    no image cannot make the reboot look safe."""
+    return state_dir() / "initramfs-warning"
+
+
+def boot_unverified_marker() -> Path:
+    """Persistent across terminal updates until omarchy-update-boot succeeds."""
+    return state_dir() / "boot-unverified"
+
+
+def touch_persistent_marker(marker: Path) -> None:
+    try:
+        marker.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if marker.is_symlink():
+            return
+        flags = os.O_WRONLY | os.O_CREAT
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        fd = os.open(marker, flags, 0o600)
+        os.close(fd)
+    except OSError:
+        pass
 
 
 def read_events(root: Path, run_dir: Path, state: dict) -> None:
     warned = state["initramfsWarning"]
+    boot_bad = state["bootUnverified"]
     state["eventOffset"] = apply_events_to_state(state, run_dir / "events.log", state["eventOffset"])
     if state["initramfsWarning"] and not warned:
-        initramfs_marker(root).touch(mode=0o600)
+        touch_persistent_marker(initramfs_marker())
+    if state["bootUnverified"] and not boot_bad:
+        touch_persistent_marker(boot_unverified_marker())
+
+
+def cleanup_dead_tmux(sock: Path) -> None:
+    pane = tmux_pane_info(sock)
+    if pane and pane["dead"] and pane["attached"] == 0:
+        tmux_cmd(sock, "kill-server")
+        try:
+            sock.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def finish_run(root: Path, run_dir: Path, state: dict, pane: dict | None) -> int:
@@ -704,12 +770,15 @@ def finish_run(root: Path, run_dir: Path, state: dict, pane: dict | None) -> int
     update_transcript_fields(state, transcript_path, run_dir / "transcript-tail.log")
     if not state["tailLines"]:
         state["tailLines"] = ["Update session exited unexpectedly."]
-    if initramfs_marker(root).exists():
+    if initramfs_marker().exists():
         add_warning(state, "initramfs")
+    if boot_unverified_marker().exists():
+        state["bootUnverified"] = True
 
     if state.get("cancelled"):
         if pane and not pane["attached"]:
             tmux_cmd(run_dir / "tmux.sock", "kill-server")
+            (run_dir / "tmux.sock").unlink(missing_ok=True)
         try:
             (root / "current.json").unlink(missing_ok=True)
         except OSError:
@@ -725,13 +794,13 @@ def finish_run(root: Path, run_dir: Path, state: dict, pane: dict | None) -> int
     publish_state(root, run_dir, state)
     if pane and not pane["attached"]:
         tmux_cmd(run_dir / "tmux.sock", "kill-server")
+        (run_dir / "tmux.sock").unlink(missing_ok=True)
     return exit_code
 
 
 def launch_attached_terminal(run_id: str) -> bool:
-    omarchy_path = os.environ.get("OMARCHY_PATH", "")
-    session_bin = str(Path(omarchy_path) / "bin" / "omarchy-update-session") if omarchy_path else "omarchy-update-session"
-    attach_cmd = f"{shlex.quote(session_bin)} attach {shlex.quote(run_id)}"
+    session_bin = omarchy_bin("omarchy-update-session")
+    attach_cmd = f"{shlex.quote(session_bin)} attach --from-gui {shlex.quote(run_id)}"
     cmd = [
         "setsid",
         "omarchy-launch-app",
@@ -780,7 +849,7 @@ def check_updates() -> tuple[int, str]:
 
 def cmd_inspect(args: argparse.Namespace) -> int:
     root = runtime_root()
-    omarchy_path = os.environ.get("OMARCHY_PATH", "/usr/share/omarchy")
+    omarchy_path = os.environ.get("OMARCHY_PATH", "")
 
     _, channel_out, _ = run_cmd(["omarchy-channel-current"], timeout=5)
     channel = channel_out.strip() or "stable"
@@ -806,7 +875,7 @@ def cmd_inspect(args: argparse.Namespace) -> int:
 
     dev_commits = 0
     dev_upstream = ""
-    if omarchy_path != "/usr/share/omarchy" and os.path.isdir(os.path.join(omarchy_path, ".git")):
+    if omarchy_path and os.path.isdir(os.path.join(omarchy_path, ".git")):
         rc, up_out, _ = run_cmd(
             ["git", "-C", omarchy_path, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"],
             timeout=5,
@@ -887,6 +956,7 @@ def cmd_inspect(args: argparse.Namespace) -> int:
         "checkedAt": int(time.time()),
         "lockHeld": lock_held,
         "lockPid": lock_pid,
+        "tmuxAvailable": bool(shutil.which("tmux")),
         "activeRunId": current["runId"] if is_active(current) else "",
     }
     print(json.dumps(result))
@@ -898,7 +968,7 @@ def is_active(state: dict | None) -> bool:
 
 
 def launch_controller(run_id: str, *run_args: str) -> None:
-    runner_cmd = [str(Path(__file__).resolve()), "run", run_id, *run_args]
+    runner_cmd = [omarchy_bin("omarchy-update-session"), "run", run_id, *run_args]
     if shutil.which("systemd-run") and os.environ.get("OMARCHY_UPDATE_NO_SYSTEMD") != "1":
         sd_cmd = [
             "systemd-run",
@@ -923,6 +993,40 @@ def launch_controller(run_id: str, *run_args: str) -> None:
     )
 
 
+def prune_old_runs(root: Path, keep_run_ids: set[str] | None = None) -> None:
+    """Remove inactive prior run directories so logs never fill tmpfs."""
+    keep = set(keep_run_ids or set())
+    saved_unsafe = read_json(root / "saved-unsafe.json")
+    if saved_unsafe and saved_unsafe.get("runId"):
+        keep.add(saved_unsafe["runId"])
+    try:
+        entries = list(root.iterdir())
+    except OSError:
+        return
+    for entry in entries:
+        if not entry.name.startswith("run-") or entry.name in keep:
+            continue
+        if entry.is_symlink() or not entry.is_dir():
+            continue
+        if controller_alive(entry):
+            continue
+        sock = entry / "tmux.sock"
+        pane = tmux_pane_info(sock)
+        if pane:
+            if pane["attached"] > 0 or not pane["dead"]:
+                continue
+            tmux_cmd(sock, "kill-server")
+        shutil.rmtree(entry, ignore_errors=True)
+
+
+def poke_controller(run_dir: Path) -> None:
+    try:
+        if run_dir.is_dir() and not run_dir.is_symlink():
+            atomic_write_bytes(run_dir / "poke", f"{time.time()}\n".encode("utf-8"), fsync=False)
+    except OSError:
+        pass
+
+
 def cmd_start(_args: argparse.Namespace) -> int:
     root = runtime_root()
     with file_lock(root / "start.lock"):
@@ -931,8 +1035,12 @@ def cmd_start(_args: argparse.Namespace) -> int:
             status = "external_running" if current.get("externalCli") else "already_running"
             print(json.dumps({"runId": current["runId"], "status": status}))
             return 0
+        if not shutil.which("tmux"):
+            print(json.dumps({"runId": "", "status": "no_tmux"}))
+            return 0
 
         run_id = f"run-{int(time.time())}-{secrets.token_hex(3)}"
+        prune_old_runs(root, {run_id})
         run_dir = root / run_id
         os.mkdir(run_dir, 0o700)
         publish_state(root, run_dir, make_initial_state(run_id, run_dir))
@@ -962,14 +1070,11 @@ def wait_for_transcript_flush(transcript_path: Path, max_wait: float = 0.4) -> N
 
 def create_pane(run_dir: Path) -> str:
     """Start the updater in a private tmux, held at a barrier. Returns an error, or ""."""
-    omarchy_path = os.environ.get("OMARCHY_PATH", "/usr/share/omarchy")
-    updater_bin = os.path.join(omarchy_path, "bin", "omarchy-update")
-    if not os.access(updater_bin, os.X_OK):
-        updater_bin = shutil.which("omarchy-update") or updater_bin
-    askpass_bin = os.path.join(omarchy_path, "bin", "omarchy-update-askpass")
-    if not os.access(askpass_bin, os.X_OK):
-        sibling = str(Path(__file__).resolve().parent / "omarchy-update-askpass")
-        askpass_bin = sibling if os.access(sibling, os.X_OK) else (shutil.which("omarchy-update-askpass") or "")
+    if not shutil.which("tmux"):
+        return "tmux is required for GUI update sessions."
+    updater_bin = omarchy_bin("omarchy-update")
+    askpass_candidate = omarchy_bin("omarchy-update-askpass")
+    askpass_bin = askpass_candidate if os.access(askpass_candidate, os.X_OK) else ""
 
     askpass_env = ""
     if askpass_bin:
@@ -999,7 +1104,7 @@ def create_pane(run_dir: Path) -> str:
     return f"Failed to start update session: {err.strip()}" if rc != 0 else ""
 
 
-def release_pane(run_dir: Path) -> str:
+def release_pane(root: Path, run_dir: Path, state: dict) -> str:
     """Set the pane up and let the updater go. Returns an error, or ""."""
     sock = run_dir / "tmux.sock"
     pipe_cmd = f"cat >> {shlex.quote(str(run_dir / 'transcript.log'))}"
@@ -1031,6 +1136,13 @@ def release_pane(run_dir: Path) -> str:
         ";", "bind-key", "-n", "C-q", "detach-client",
     )
 
+    # Record updaterPid before releasing the barrier so askpass verification can
+    # immediately verify the lineage of sudo -A true on the very first prompt.
+    pane = tmux_pane_info(sock)
+    if pane and pane["pid"]:
+        state["updaterPid"] = pane["pid"]
+        publish_state(root, run_dir, state)
+
     create_private_file(run_dir / "go")
     return ""
 
@@ -1060,7 +1172,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     # A resumed run can have lost its controller before the updater was let go.
     if not error and not (run_dir / "go").exists():
-        error = release_pane(run_dir)
+        error = release_pane(root, run_dir, state)
     if error:
         state["tailLines"] = [error]
         finalize_state(state, 1)
@@ -1075,9 +1187,20 @@ def cmd_run(args: argparse.Namespace) -> int:
     return observe_run(root, run_dir, state)
 
 
+def stat_sig(path: Path) -> tuple[int, int]:
+    try:
+        st = path.stat()
+        return st.st_size, st.st_mtime_ns
+    except OSError:
+        return -1, -1
+
+
 def observe_run(root: Path, run_dir: Path, state: dict) -> int:
     sock = run_dir / "tmux.sock"
     transcript_path = run_dir / "transcript.log"
+    events_path = run_dir / "events.log"
+    answered_path = run_dir / "answered.json"
+    poke_path = run_dir / "poke"
     size = -1
     output_at = time.monotonic()
     published = ""
@@ -1086,16 +1209,45 @@ def observe_run(root: Path, run_dir: Path, state: dict) -> int:
     screen: tuple[list[str], str] = ([], "")
     screen_key = None
     screen_at = 0.0
+    pane: dict | None = None
+    pane_at = 0.0
+    last_watch_sig: tuple = ()
     auth_seen_at = -AUTH_LINGER_SECONDS
     attached_before_auth = False
 
     while True:
         now = time.monotonic()
-        pane = tmux_pane_info(sock)
-        # tmux can stall under load, and the updater can outlive it.
-        misses = 0 if pane else misses + 1
-        if (pane and pane["dead"]) or (misses >= PANE_MISS_LIMIT and not update_lock_holder()[0]):
-            return 0 if finish_run(root, run_dir, state, pane) == 0 else 1
+        watch_sig = (
+            stat_sig(transcript_path),
+            stat_sig(events_path),
+            stat_sig(answered_path),
+            stat_sig(poke_path),
+        )
+        sig_changed = watch_sig != last_watch_sig
+        last_watch_sig = watch_sig
+
+        idle = now - output_at
+        waiting_idle = (
+            pane is not None
+            and not pane["dead"]
+            and not state.get("attached")
+            and state.get("status") == "needs_input"
+            and state.get("attention") != "auth"
+            and idle >= IDLE_BACKOFF_AFTER_SECONDS
+            and pid_alive(pane["pid"])
+        )
+        need_pane = (
+            not waiting_idle
+            or sig_changed
+            or now - pane_at >= IDLE_PANE_POLL_SECONDS
+        )
+        if need_pane:
+            pane = tmux_pane_info(sock)
+            pane_at = now
+            # tmux can stall under load, and the updater can outlive it.
+            misses = 0 if pane else misses + 1
+            if (pane and pane["dead"]) or (misses >= PANE_MISS_LIMIT and not update_lock_holder()[0]):
+                return 0 if finish_run(root, run_dir, state, pane) == 0 else 1
 
         read_events(root, run_dir, state)
         last_size, size = size, transcript_path.stat().st_size
@@ -1103,7 +1255,7 @@ def observe_run(root: Path, run_dir: Path, state: dict) -> int:
             output_at = now
             update_transcript_fields(state, transcript_path, run_dir / "transcript-tail.log")
 
-        if pane:
+        if pane and need_pane:
             idle = now - output_at
             key = (size, pane["cursorY"], pane["attached"])
             # Avoid capturing the pane on every streaming tick; capture immediately
@@ -1122,7 +1274,7 @@ def observe_run(root: Path, run_dir: Path, state: dict) -> int:
                 screen_key = key if screen[0] else None
                 screen_at = now
             lines, live = screen
-            reply = read_json(run_dir / "answered.json") or {}
+            reply = read_json(answered_path) or {}
             attention, prompt = "none", None
             candidate = None
             if live:
@@ -1177,7 +1329,7 @@ def observe_run(root: Path, run_dir: Path, state: dict) -> int:
             publish_state(root, run_dir, state, fsync=False)
             published = json.dumps(state, sort_keys=True)
             published_at = time.monotonic()
-        time.sleep(TICK_SECONDS)
+        time.sleep(0.5 if waiting_idle else TICK_SECONDS)
 
 
 def build_external_cli_state(root: Path, pid: int | None, previous: dict | None) -> dict:
@@ -1197,9 +1349,32 @@ def build_external_cli_state(root: Path, pid: int | None, previous: dict | None)
     return state
 
 
+def is_unsafe_run(state: dict | None) -> bool:
+    return bool(state) and not is_active(state) and (
+        state.get("bootUnverified") is True or state.get("initramfsWarning") is True
+    )
+
+
+def unsafe_still_unresolved(state: dict) -> bool:
+    if state.get("bootUnverified") is True and boot_unverified_marker().exists():
+        return True
+    if state.get("initramfsWarning") is True and initramfs_marker().exists():
+        return True
+    # If neither persistent marker was created (e.g. legacy run), preserve on abort unless boot verified.
+    if state.get("bootUnverified") is True and not boot_unverified_marker().exists():
+        return False
+    if state.get("initramfsWarning") is True and not initramfs_marker().exists():
+        return False
+    return False
+
+
 def reconcile_current(root: Path) -> dict | None:
     """Bring current.json in line with what is running. Call with start.lock held."""
     current = read_json(root / "current.json")
+    boot_id = current_boot_id()
+    if current and current.get("bootId") and boot_id and current["bootId"] != boot_id:
+        forget_run(root)
+        current = None
     lock_live, lock_pid = update_lock_holder()
 
     if is_active(current) and not current.get("externalCli"):
@@ -1221,11 +1396,20 @@ def reconcile_current(root: Path) -> dict | None:
         if starting or updater_alive:
             return current
         finish_run(root, run_dir, current, pane)
+    elif current and not current.get("externalCli") and current.get("runId"):
+        cleanup_dead_tmux(root / current["runId"] / "tmux.sock")
 
     if lock_live:
+        if current and not current.get("externalCli") and is_unsafe_run(current):
+            atomic_write_json(root / "saved-unsafe.json", current)
         current = build_external_cli_state(root, lock_pid, current)
         atomic_write_json(root / "current.json", current)
     elif current and current.get("externalCli"):
+        saved = read_json(root / "saved-unsafe.json")
+        (root / "saved-unsafe.json").unlink(missing_ok=True)
+        if saved and is_unsafe_run(saved) and unsafe_still_unresolved(saved):
+            atomic_write_json(root / "current.json", saved)
+            return saved
         (root / "current.json").unlink(missing_ok=True)
         return None
     return current
@@ -1233,6 +1417,25 @@ def reconcile_current(root: Path) -> dict | None:
 
 def cmd_status(_args: argparse.Namespace) -> int:
     root = runtime_root()
+    with file_lock(root / "start.lock"):
+        current = reconcile_current(root)
+    print(json.dumps(current or {"status": "idle"}))
+    return 0
+
+
+def cmd_wait_lock(_args: argparse.Namespace) -> int:
+    """Block in the kernel until omarchy-update.lock is released, then reconcile."""
+    root = runtime_root()
+    lock_path = update_lock_path()
+    try:
+        fd = open_lock(lock_path, os.O_RDONLY)
+    except OSError:
+        fd = -1
+    if fd >= 0:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        finally:
+            os.close(fd)
     with file_lock(root / "start.lock"):
         current = reconcile_current(root)
     print(json.dumps(current or {"status": "idle"}))
@@ -1262,11 +1465,41 @@ def cmd_attach(args: argparse.Namespace) -> int:
                 "followTail": True,
                 "updatedAt": int(time.time()),
             })
+            poke_controller(run_dir)
             return 0 if launch_attached_terminal(run_id) else 1
 
     pane = tmux_pane_info(sock)
-    if pane is not None:
-        os.execvp("tmux", ["tmux", "-S", str(sock), "-f", "/dev/null", "attach-session", "-t", "omarchy-update"])
+    if pane is not None and not pane["dead"]:
+        poke_controller(run_dir)
+        prev_hup = signal.signal(signal.SIGHUP, lambda *_: None)
+        try:
+            proc = subprocess.run(
+                ["tmux", "-S", str(sock), "-f", "/dev/null", "attach-session", "-t", "omarchy-update"],
+                preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_DFL),
+                check=False,
+            )
+            rc = proc.returncode
+        finally:
+            signal.signal(signal.SIGHUP, prev_hup)
+            poke_controller(run_dir)
+            cleanup_dead_tmux(sock)
+            with file_lock(root / "start.lock"):
+                current = read_json(root / "current.json")
+                if current and current.get("runId") == run_id and not is_active(current) and current.get("attached"):
+                    current["attached"] = False
+                    publish_state(root, run_dir, current)
+            if args.from_gui:
+                current = read_json(root / "current.json")
+                ui_state = read_json(root / "ui-state.json") or {}
+                if current and current.get("runId") == run_id and ui_state.get("shown") is not True:
+                    run_cmd(
+                        [omarchy_bin("omarchy-shell"), "-q", "shell", "summon", "omarchy.system-update", "{}"],
+                        timeout=5.0,
+                    )
+        return rc
+
+    if pane is not None and pane["dead"]:
+        cleanup_dead_tmux(sock)
 
     if transcript.is_file() and not transcript.is_symlink():
         os.execvp("less", ["less", "-R", "+G", str(transcript)])
@@ -1277,9 +1510,15 @@ def cmd_attach(args: argparse.Namespace) -> int:
 
 def cmd_detach(args: argparse.Namespace) -> int:
     root = runtime_root()
-    sock = root / run_id_or_current(root, args.run_id) / "tmux.sock"
+    run_id = run_id_or_current(root, args.run_id)
+    if not run_id:
+        return 0
+    run_dir = root / run_id
+    sock = run_dir / "tmux.sock"
     if sock.exists():
         tmux_cmd(sock, "detach-client", "-s", "omarchy-update")
+        cleanup_dead_tmux(sock)
+        poke_controller(run_dir)
     return 0
 
 
@@ -1338,40 +1577,57 @@ def send_reply(root: Path, run_dir: Path, prompt_id: str, value: str) -> str:
     })
     keys = value if prompt["kind"] == "gum_confirm" else f"{value}\r"
     rc, _, err = tmux_cmd(sock, "send-keys", "-l", "-t", pane["paneId"], "--", keys)
+    poke_controller(run_dir)
     return "" if rc == 0 else err.strip() or "Failed to deliver reply."
 
 
 def forget_run(root: Path) -> None:
-    for name in ("current.json", "ui-state.json"):
+    for name in ("current.json", "ui-state.json", "saved-unsafe.json"):
         (root / name).unlink(missing_ok=True)
 
 
 def cmd_reboot(args: argparse.Namespace) -> int:
     root = runtime_root()
     run_id = safe_run_id(args.run_id)
-    if update_lock_holder()[0]:
-        print("Refusing to reboot while an update is active.", file=sys.stderr)
-        return 1
 
     with file_lock(root / "start.lock"):
         current = reconcile_current(root)
-    if not current or current.get("runId") != run_id:
-        print("Refusing to reboot for stale or unknown update run.", file=sys.stderr)
-        return 1
-    if (
-        current["status"] != "complete"
-        or current["bootUnverified"]
-        or current["initramfsWarning"]
-        or initramfs_marker(root).exists()
-    ):
-        print("Refusing to reboot: update is incomplete or boot verification is unsafe.", file=sys.stderr)
-        return 1
-    if not current.get("rebootReasons"):
-        print("No reboot is required for this update.", file=sys.stderr)
-        return 1
+        if not current or current.get("runId") != run_id:
+            print("Refusing to reboot for stale or unknown update run.", file=sys.stderr)
+            return 1
+        if (
+            current["status"] != "complete"
+            or current["bootUnverified"]
+            or current["initramfsWarning"]
+            or initramfs_marker().exists()
+            or boot_unverified_marker().exists()
+        ):
+            print("Refusing to reboot: update is incomplete or boot verification is unsafe.", file=sys.stderr)
+            return 1
+        if not current.get("rebootReasons"):
+            print("No reboot is required for this update.", file=sys.stderr)
+            return 1
 
-    forget_run(root)
-    os.execvp("omarchy-system", ["omarchy-system", "reboot"])
+        # Hold omarchy-update.lock (non-blocking) alongside start.lock while
+        # submitting the reboot so no terminal or GUI update can start in the gap.
+        lock_path = update_lock_path()
+        ensure_private_dir(lock_path.parent) if not os.environ.get("XDG_RUNTIME_DIR") else None
+        try:
+            upd_fd = open_lock(lock_path)
+        except OSError:
+            print("Refusing to reboot: could not check update lock.", file=sys.stderr)
+            return 1
+        try:
+            if not try_flock(upd_fd):
+                print("Refusing to reboot while an update is active.", file=sys.stderr)
+                return 1
+            # Keep current.json intact: a successful reboot clears runtime state
+            # (and bootId invalidates prior-boot state), while a failed reboot
+            # preserves the Restart Required indicator for retry.
+            proc = subprocess.run([omarchy_bin("omarchy-system"), "reboot"], check=False, close_fds=True)
+            return proc.returncode
+        finally:
+            os.close(upd_fd)
 
 
 def cmd_ui_state(args: argparse.Namespace) -> int:
@@ -1391,6 +1647,7 @@ def cmd_clear(_args: argparse.Namespace) -> int:
     with file_lock(root / "start.lock"):
         if not is_active(reconcile_current(root)):
             forget_run(root)
+            prune_old_runs(root)
     return 0
 
 
@@ -1410,6 +1667,7 @@ def main() -> int:
     p_attach = sub.add_parser("attach")
     p_attach.add_argument("run_id", nargs="?", default="")
     p_attach.add_argument("--terminal", action="store_true")
+    p_attach.add_argument("--from-gui", action="store_true")
 
     p_detach = sub.add_parser("detach")
     p_detach.add_argument("run_id", nargs="?", default="")
@@ -1423,6 +1681,7 @@ def main() -> int:
     p_reboot.add_argument("run_id")
 
     sub.add_parser("status")
+    sub.add_parser("wait-lock")
 
     p_ui = sub.add_parser("ui-state")
     p_ui.add_argument("visibility", choices=("shown", "hidden"))
@@ -1441,6 +1700,7 @@ def main() -> int:
         "reply": cmd_reply,
         "reboot": cmd_reboot,
         "status": cmd_status,
+        "wait-lock": cmd_wait_lock,
         "ui-state": cmd_ui_state,
         "clear": cmd_clear,
     }

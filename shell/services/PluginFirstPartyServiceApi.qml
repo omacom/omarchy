@@ -9,6 +9,7 @@ QtObject {
   property bool stayAwake: false
   property bool enabled: false
   property bool updateAvailable: false
+  property string barStatus: "none"
   property bool doNotDisturb: false
   property var activePlayer: null
   property var sourcePlayers: []

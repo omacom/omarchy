@@ -21,17 +21,59 @@ update_output() {
 if omarchy-hw-aarch64-apple; then
   initcpio_hook="Updating linux initcpios"
 else
-  initcpio_hook="Updating linux initcpios\.\.\."
+  initcpio_hook="Updating linux initcpios..."
 fi
 
-# Check for initramfs generation failure
-if update_output | grep -q "$initcpio_hook"; then
-  if update_output | grep -q "Initcpio image generation successful"; then
-    # An earlier update's failed build, which omarchy-update-session remembers.
-    rm -f "${XDG_RUNTIME_DIR:-/tmp/omarchy-$EUID}/omarchy-update/initramfs-warning"
-  else
-    [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "warn=initramfs" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
-    echo -e '\e[31mError: Initramfs generation may have failed. Review logs before restart.\e[0m'
-    echo
-  fi
+# Check for initramfs generation failure across every hook invocation and preset
+# so one successful build cannot hide a failed kernel or preset build.
+initramfs_state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/initramfs-warning"
+initramfs_result=$(
+  update_output | awk -v hook_str="$initcpio_hook" '
+    function close_hook() {
+      if (!in_hook) return
+      if (successes == 0 || (presets > 0 && successes < presets)) failed = 1
+      in_hook = 0
+    }
+    {
+      gsub(/\r/, "")
+      gsub(/\033\[[0-9;?]*[ -\/]*[@-~]/, "")
+      if (index($0, hook_str) > 0) {
+        close_hook()
+        hooks++
+        in_hook = 1
+        presets = 0
+        successes = 0
+        next
+      }
+      if (!in_hook) next
+      if ($0 ~ /^(\([0-9]+\/[0-9]+\)|:: )/) {
+        close_hook()
+        next
+      }
+      if ($0 ~ /Building image from preset:/) {
+        presets++
+      } else if ($0 ~ /Initcpio image generation successful/) {
+        successes++
+      } else if ($0 ~ /(Image generation FAILED|ERROR:.*mkinitcpio|==> ERROR:)/) {
+        failed = 1
+      }
+    }
+    END {
+      close_hook()
+      if (hooks == 0) print "none"
+      else if (failed) print "failed"
+      else print "ok"
+    }
+  '
+)
+
+if [[ $initramfs_result == "ok" ]]; then
+  # Clear any earlier failed build remembered across terminal/GUI runs and logouts.
+  rm -f "$initramfs_state" 2>/dev/null || true
+elif [[ $initramfs_result == "failed" ]]; then
+  mkdir -p -m 700 "${initramfs_state%/*}" 2>/dev/null || true
+  [[ -L $initramfs_state ]] || : >"$initramfs_state" 2>/dev/null || true
+  [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "warn=initramfs" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
+  echo -e '\e[31mError: Initramfs generation may have failed. Review logs before restart.\e[0m'
+  echo
 fi

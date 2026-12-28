@@ -194,9 +194,9 @@ ShellRoot {
     for (var i = 0; i < service.data.length; i++) {
       var child = service.data[i]
       if (!updateProc && "command" in child) updateProc = child
-      if (child.interval === 600) syncTimer = child
+      if (child.interval === 10000) syncTimer = child
     }
-    if (!updateProc || !syncTimer) throw new Error("Service.qml has its update check and its 600ms state timer")
+    if (!updateProc || !syncTimer) throw new Error("Service.qml has its update check and its 10s stale watchdog timer")
   }
 
   // The real panel, compiled from its own path, minus what only exists under a

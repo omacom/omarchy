@@ -89,6 +89,14 @@ Item {
       var parsed = JSON.parse(text)
       if (parsed && typeof parsed === "object" && parsed.status) {
         root.runState = parsed
+        if (root.runActive && !root.externalCliActive && root.currentStatePath !== "") {
+          var now = Date.now()
+          if (UpdateModel.isRunStale(root.runState, now / 1000) && Math.abs(now - root.lastStaleCheckMs) >= 10000) {
+            root.lastStaleCheckMs = now
+            root.checkStatus()
+          }
+          staleWatchdogTimer.restart()
+        }
         maybeRestoreOpenPanel()
         maybeReopenAfterAuth()
       } else {
@@ -247,15 +255,15 @@ Item {
     onExited: currentStateFile.reload()
   }
 
-  // While a run is active, poll the runtime file lightly as a safety net for
-  // atomic rename notifications that inotify can miss on replaced files, and
-  // have the session recover a run whose controller stopped publishing.
+  // Watchdog for a crashed controller (whose death emits no file-change signal).
+  // Restarted on every FileView update, so a healthy run emitting heartbeats
+  // never triggers this timer; it fires only after 10 s of total silence.
   property double lastStaleCheckMs: 0
   Timer {
-    id: activeSyncTimer
-    interval: 600
+    id: staleWatchdogTimer
+    interval: 10000
     repeat: true
-    running: root.runActive && root.currentStatePath !== ""
+    running: root.runActive && !root.externalCliActive && root.currentStatePath !== ""
     onTriggered: {
       currentStateFile.reload()
       var now = Date.now()
@@ -290,13 +298,13 @@ Item {
     onTriggered: root.checkStatus()
   }
 
-  // Releasing the lock writes nothing, so follow a terminal update to its end.
-  Timer {
-    id: externalReconcileTimer
-    interval: 2000
-    repeat: true
+  // Releasing flock writes nothing, so wait in the kernel on omarchy-update.lock
+  // with zero polling until the terminal update (and any child holding it) exits.
+  Process {
+    id: externalWaitProc
+    command: ["omarchy-update-session", "wait-lock"]
     running: root.externalCliActive
-    onTriggered: if (!statusProc.running) root.checkStatus()
+    onExited: currentStateFile.reload()
   }
 
   // Recheck when NetworkManager reports full connectivity only if no check has

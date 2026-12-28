@@ -41,6 +41,20 @@ notify_authorization_lost() {
     >/dev/null 2>&1 || true
 }
 
+sudo_pam_uses_interactive_device() {
+  local pam_sudo="/etc/pam.d/sudo"
+  [[ -r $pam_sudo ]] || return 1
+  if grep -Eq '^[[:space:]]*auth[[:space:]].*pam_u2f\.so' "$pam_sudo"; then
+    return 0
+  fi
+  if grep -Eq '^[[:space:]]*auth[[:space:]].*pam_fprintd\.so' "$pam_sudo"; then
+    if ! omarchy-hw-laptop-closed 2>/dev/null; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
 # Ask for the password once, then keep sudo's timestamp fresh so long package
 # downloads, migrations, hooks, and mise never outlast it and prompt again.
 # Authorize by running a command rather than sudo -v: under the default
@@ -53,16 +67,31 @@ authorize_update() {
   fi
   if [[ -n ${OMARCHY_UPDATE_EVENTS_FILE:-} ]]; then
     if ! sudo -n true 2>/dev/null; then
-      if [[ ${OMARCHY_UPDATE_GUI:-0} == "1" && -n ${SUDO_ASKPASS:-} && -x $SUDO_ASKPASS ]]; then
-        rm -f "${OMARCHY_UPDATE_ASKPASS_DIR:-}/askpass-attempt" 2>/dev/null || true
-        emit_update_event "attention=auth_popup"
+      local use_askpass=0
+      if [[ ${OMARCHY_UPDATE_GUI:-0} == "1" && -n ${SUDO_ASKPASS:-} && -x $SUDO_ASKPASS ]] && ! sudo_pam_uses_interactive_device; then
+        use_askpass=1
+      fi
+      if (( use_askpass )); then
+        local result_file="${OMARCHY_UPDATE_ASKPASS_DIR:-}/askpass-result"
+        rm -f "${OMARCHY_UPDATE_ASKPASS_DIR:-}/askpass-attempt" "$result_file" 2>/dev/null || true
         if sudo -A true; then
           omarchy-shell -q omarchy.polkit askpassDone "${OMARCHY_UPDATE_RUN_ID:-}" || true
           emit_update_event "attention=auth_ok"
         else
           omarchy-shell -q omarchy.polkit askpassDone "${OMARCHY_UPDATE_RUN_ID:-}" || true
           emit_update_event "attention=clear"
-          return 1
+          local askpass_result=""
+          [[ -r $result_file && ! -L $result_file ]] && askpass_result=$(<"$result_file")
+          if [[ $askpass_result == "fallback_terminal" ]]; then
+            emit_update_event "attention=auth"
+            if ! sudo true; then
+              emit_update_event "attention=clear"
+              return 1
+            fi
+            emit_update_event "attention=auth_ok"
+          else
+            return 1
+          fi
         fi
       else
         emit_update_event "attention=auth"
@@ -181,9 +210,20 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   set_update_stage "prepare"
   if [[ ${OMARCHY_UPDATE_GUI:-0} == "1" && -n ${SUDO_ASKPASS:-} && -x $SUDO_ASKPASS ]]; then
     if ! authorize_update; then
-      emit_update_event "cancelled"
-      trap - ERR
-      exit 1
+      local result_file="${OMARCHY_UPDATE_ASKPASS_DIR:-}/askpass-result"
+      local askpass_result=""
+      [[ -r $result_file && ! -L $result_file ]] && askpass_result=$(<"$result_file")
+      if [[ $askpass_result == "cancelled" ]]; then
+        emit_update_event "cancelled"
+        trap - ERR
+        exit 1
+      fi
+      if [[ $askpass_result == "blocked" ]]; then
+        echo "Authorization was blocked because the session is locked." >&2
+      elif [[ $askpass_result == "timeout" ]]; then
+        echo "Authorization timed out." >&2
+      fi
+      false
     fi
   else
     authorize_update
@@ -295,9 +335,12 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   fi
 
   if (( boot_verified )); then
+    rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/boot-unverified" 2>/dev/null || true
     "$OMARCHY_PATH/bin/omarchy-update-restart" --reboot-only
     emit_update_event "done"
   else
+    mkdir -p -m 700 "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy" 2>/dev/null || true
+    : >"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/boot-unverified" 2>/dev/null || true
     emit_update_event "fail=boot"
     echo -e "\e[31m\n$(omarchy-i18n update.bootUnverified "omarchy update")\e[0m" >&2
     exit 1

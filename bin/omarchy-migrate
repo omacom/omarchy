@@ -87,23 +87,53 @@ wait_for_pacman_transaction() {
 
 wait_for_pacman_transaction
 
+sudo_pam_uses_interactive_device() {
+  local pam_sudo="/etc/pam.d/sudo"
+  [[ -r $pam_sudo ]] || return 1
+  if grep -Eq '^[[:space:]]*auth[[:space:]].*pam_u2f\.so' "$pam_sudo"; then
+    return 0
+  fi
+  if grep -Eq '^[[:space:]]*auth[[:space:]].*pam_fprintd\.so' "$pam_sudo"; then
+    if ! omarchy-hw-laptop-closed 2>/dev/null; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
 # An older omarchy-update stays in memory across pacman -Syu when a package
 # upgrade revokes a temporary passwordless sudo grant, so re-authenticate once
 # here before running pending migrations.
 if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]] && [[ -n $(pending_migrations) ]] && ! sudo -n true 2>/dev/null; then
-  if [[ ${OMARCHY_UPDATE_GUI:-0} == "1" && -n ${SUDO_ASKPASS:-} && -x $SUDO_ASKPASS ]]; then
-    rm -f "${OMARCHY_UPDATE_ASKPASS_DIR:-}/askpass-attempt" 2>/dev/null || true
-    [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "attention=auth_popup" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
+  if [[ ${OMARCHY_UPDATE_GUI:-0} == "1" && -n ${SUDO_ASKPASS:-} && -x $SUDO_ASKPASS ]] && ! sudo_pam_uses_interactive_device; then
+    result_file="${OMARCHY_UPDATE_ASKPASS_DIR:-}/askpass-result"
+    rm -f "${OMARCHY_UPDATE_ASKPASS_DIR:-}/askpass-attempt" "$result_file" 2>/dev/null || true
     if sudo -A true; then
       omarchy-shell -q omarchy.polkit askpassDone "${OMARCHY_UPDATE_RUN_ID:-}" || true
       [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "attention=auth_ok" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
     else
       omarchy-shell -q omarchy.polkit askpassDone "${OMARCHY_UPDATE_RUN_ID:-}" || true
       [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "attention=clear" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
-      exit 1
+      askpass_result=""
+      [[ -r $result_file && ! -L $result_file ]] && askpass_result=$(<"$result_file")
+      if [[ $askpass_result == "fallback_terminal" ]]; then
+        [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "attention=auth" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
+        if ! sudo true; then
+          [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "attention=clear" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
+          exit 1
+        fi
+        [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "attention=auth_ok" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
+      else
+        exit 1
+      fi
     fi
   else
-    sudo true || exit 1
+    [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "attention=auth" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
+    if ! sudo true; then
+      [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "attention=clear" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
+      exit 1
+    fi
+    [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "attention=auth_ok" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
   fi
 fi
 

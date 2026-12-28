@@ -327,6 +327,10 @@ Item {
     }
   }
 
+  onActiveRunChanged: {
+    if (opened && consoleShown && !isDemo) reloadTranscript()
+  }
+
   // The package list describes the system before the run that just went away.
   onHasRunChanged: {
     if (hasRun || demoMode !== "") return
@@ -463,6 +467,11 @@ Item {
       // The notice says why; space may have been freed since the last reading.
       setView("progress")
       runInspect(true)
+      return
+    }
+    if (effectiveInspect && effectiveInspect.tmuxAvailable === false) {
+      dismiss()
+      Util.execArgv(["omarchy-launch-floating-terminal-with-presentation", "omarchy-update"])
       return
     }
     if (!startProc.running) startProc.running = true
@@ -724,7 +733,14 @@ Item {
   Process {
     id: startProc
     command: ["omarchy-update-session", "start"]
+    stdout: StdioCollector { id: startOutput }
     onExited: {
+      var parsed = root.parseInspect(startOutput.text)
+      if (parsed && parsed.status === "no_tmux") {
+        root.dismiss()
+        Util.execArgv(["omarchy-launch-floating-terminal-with-presentation", "omarchy-update"])
+        return
+      }
       if (root.service && typeof root.service.reloadSessionFiles === "function")
         root.service.reloadSessionFiles()
     }
@@ -774,8 +790,8 @@ Item {
   component DiskNotice: Notice {
     tint: Commons.Color.urgent
     message: "\u2717  " + Commons.I18n.t("update.lowDisk")
-      .arg(UpdateModel.formatGiB(root.effectiveInspect && root.effectiveInspect.diskRequiredBytes ? root.effectiveInspect.diskRequiredBytes : 10 * 1024 * 1024 * 1024))
-      .arg(UpdateModel.formatGiB(root.effectiveInspect && root.effectiveInspect.diskFreeBytes >= 0 ? root.effectiveInspect.diskFreeBytes : 0))
+      .arg(UpdateModel.formatGiB(root.effectiveInspect && root.effectiveInspect.diskRequiredBytes ? root.effectiveInspect.diskRequiredBytes : 10 * 1024 * 1024 * 1024, Commons.I18n.formatNumber))
+      .arg(UpdateModel.formatGiB(root.effectiveInspect && root.effectiveInspect.diskFreeBytes >= 0 ? root.effectiveInspect.diskFreeBytes : 0, Commons.I18n.formatNumber))
   }
 
   FileView {
@@ -787,14 +803,6 @@ Item {
     printErrors: false
     onLoaded: root.transcriptLines = UpdateModel.parseTranscriptLines(text(), 800)
     onFileChanged: reload()
-  }
-
-  Timer {
-    id: transcriptPoll
-    interval: 500
-    repeat: true
-    running: root.opened && root.isRunning && root.activeView === "console" && transcriptFile.path !== ""
-    onTriggered: transcriptFile.reload()
   }
 
   OverlayWindow {
@@ -1167,7 +1175,7 @@ Item {
 
                   Notice {
                     visible: root.lowBattery
-                    message: "!  " + Commons.I18n.t("update.lowBattery").arg(String(root.batteryPercent))
+                    message: "!  " + Commons.I18n.t("update.lowBattery").arg(Commons.I18n.formatNumber(root.batteryPercent))
                   }
 
                   Notice {

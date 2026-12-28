@@ -32,9 +32,9 @@ trap cleanup EXIT
 
 # Nothing here may reach the real system: no user units, no root, no reboot.
 export OMARCHY_UPDATE_NO_SYSTEMD=1
-export XDG_RUNTIME_DIR="$test_tmp/run" XDG_CACHE_HOME="$test_tmp/cache"
+export XDG_RUNTIME_DIR="$test_tmp/run" XDG_CACHE_HOME="$test_tmp/cache" XDG_STATE_HOME="$test_tmp/state"
 export STUB_LOG="$test_tmp/stub-calls"
-mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_CACHE_HOME"
+mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
 stub_bin="$test_tmp/bin"
 mkdir "$stub_bin"
 
@@ -157,6 +157,7 @@ assert(Model.stageGlyph('running', 0, false) !== Model.stageGlyph('running', 1, 
 assertEqual(Model.formatDuration(45), '45s', 'seconds formatting')
 assertEqual(Model.formatDuration(84), '1m 24s', 'minute+second formatting')
 assertEqual(Model.formatGiB(10 * 1024 * 1024 * 1024), '10.0', 'GiB formatting')
+assertEqual(Model.formatGiB(10 * 1024 * 1024 * 1024, (v, d) => v.toFixed(d).replace('.', ',')), '10,0', 'GiB formatting uses locale formatter when provided')
 
 const widths = Model.computePackageColumnWidths([
   { name: 'linux', old: '6.17.1', new: '6.17.2' },
@@ -243,7 +244,16 @@ for answer in "" unknown; do
     fail "omarchy-update-ui opens the terminal when the shell answers '$answer'"
 done
 [[ -z $(SHELL_ANSWER=ok omarchy-update-ui) ]] || fail "omarchy-update-ui opens the terminal over the panel"
-pass "omarchy-update-ui falls back to the floating terminal only when the shell did not open the panel"
+# Without tmux on PATH, omarchy-update-ui falls back to the terminal even if shell answers ok.
+no_tmux_bin="$test_tmp/no-tmux-bin"
+mkdir -p "$no_tmux_bin"
+for cmd in bash omarchy-cmd-present omarchy-shell omarchy-launch-floating-terminal-with-presentation; do
+  target=$(command -v "$cmd")
+  ln -sf "$target" "$no_tmux_bin/$cmd"
+done
+[[ $(PATH="$no_tmux_bin" SHELL_ANSWER=ok "$ROOT/bin/omarchy-update-ui") == "fallback:omarchy-update" ]] ||
+  fail "omarchy-update-ui falls back to floating terminal when tmux is absent"
+pass "omarchy-update-ui falls back to the floating terminal when shell or tmux is unavailable"
 
 # 3. Event reducer and prompt parser
 python3 -B - "$session" "$test_tmp" <<'PY'
@@ -418,11 +428,12 @@ PY
 
 # 4b. Native OS password popup askpass bridge (omarchy-update-askpass)
 python3 - "$ROOT/bin/omarchy-update-askpass" "$test_tmp" <<'PY'
+import fcntl
+import json
 import os
 import stat
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -431,11 +442,14 @@ tmp = Path(sys.argv[2]) / "askpass-test"
 rt = tmp / "run"
 run_dir = rt / "omarchy-update" / "run-ap1"
 fake_omarchy = tmp / "omarchy"
+proc_root = tmp / "proc"
 (fake_omarchy / "bin").mkdir(parents=True)
 run_dir.mkdir(parents=True, mode=0o700)
+proc_root.mkdir(parents=True)
 os.chmod(rt, 0o700)
 os.chmod(rt / "omarchy-update", 0o700)
 os.chmod(run_dir, 0o700)
+os.symlink(askpass, fake_omarchy / "bin" / "omarchy-update-askpass")
 
 ipc_log = tmp / "ipc.log"
 shell_stub = fake_omarchy / "bin" / "omarchy-shell"
@@ -447,14 +461,38 @@ shell_stub.write_text(
 )
 shell_stub.chmod(0o755)
 
+# Publish active managed run state and hold controller.lock.
+updater_pid = 42420
+(rt / "omarchy-update" / "current.json").write_text(
+    json.dumps({"runId": "run-ap1", "status": "running", "externalCli": False, "updaterPid": updater_pid}),
+    encoding="utf-8",
+)
+ctrl_fd = os.open(run_dir / "controller.lock", os.O_RDWR | os.O_CREAT, 0o600)
+fcntl.flock(ctrl_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+uid = os.getuid()
+def fake_proc(pid, ppid, comm, ruid, euid, argv):
+    pdir = proc_root / str(pid)
+    pdir.mkdir(parents=True, exist_ok=True)
+    (pdir / "comm").write_text(f"{comm}\n", encoding="utf-8")
+    (pdir / "stat").write_text(f"{pid} ({comm}) S {ppid} 0 0\n", encoding="utf-8")
+    (pdir / "status").write_text(f"Name:\t{comm}\nUid:\t{ruid}\t{euid}\t{euid}\t{euid}\n", encoding="utf-8")
+    (pdir / "cmdline").write_bytes(b"\0".join(a.encode() for a in argv) + b"\0")
+
+fake_proc(updater_pid, 1, "omarchy-update", uid, uid, ["bash", "omarchy-update", "-y"])
+sudo_pid = 42421
+fake_proc(sudo_pid, updater_pid, "sudo", uid, 0, ["sudo", "-A", "true"])
+
 env = os.environ.copy()
 env["XDG_RUNTIME_DIR"] = str(rt)
 env["OMARCHY_PATH"] = str(fake_omarchy)
+env["OMARCHY_PROC_ROOT"] = str(proc_root)
 env["OMARCHY_UPDATE_RUN_ID"] = "run-ap1"
 env["OMARCHY_UPDATE_ASKPASS_DIR"] = str(run_dir)
 
-# Attempt 1: deliver secret via stdin -> private socket -> stdout
-p1 = subprocess.Popen([askpass], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+# Attempt 1: verify + deliver secret via stdin -> private socket -> stdout
+p1 = subprocess.Popen([askpass, "[sudo] password for omarchy: "], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+fake_proc(p1.pid, sudo_pid, "omarchy-update-", uid, uid, ["/usr/bin/python3", askpass])
 req1 = ""
 for _ in range(40):
     if ipc_log.exists():
@@ -470,13 +508,27 @@ assert req1, "askpass did not invoke omarchy.polkit askpass"
 sock1 = run_dir / f"askpass-{req1}.sock"
 assert (os.lstat(sock1).st_mode & 0o777) == 0o600, "askpass socket must be 0600"
 
+v1 = subprocess.run([askpass, "--verify", "run-ap1", req1], env=env, capture_output=True)
+assert v1.returncode == 0, f"verify failed for valid sudo peer: {v1.stderr}"
+
+# Spoofed peer (non-root parent) must be rejected by both --verify and --deliver.
+fake_proc(sudo_pid, updater_pid, "bash", uid, uid, ["bash", "-c", "evil"])
+v_bad = subprocess.run([askpass, "--verify", "run-ap1", req1], env=env, capture_output=True)
+assert v_bad.returncode != 0, "verify accepted non-sudo peer"
+d_bad = subprocess.run([askpass, "--deliver", "run-ap1", req1], env=env, input="stolen\n", text=True, capture_output=True)
+assert d_bad.returncode != 0, "deliver sent secret to non-sudo peer"
+
+# Restore valid sudo peer and deliver secret cleanly.
+fake_proc(sudo_pid, updater_pid, "sudo", uid, 0, ["sudo", "-A", "true"])
 d1 = subprocess.run([askpass, "--deliver", "run-ap1", req1], env=env, input="s3cr3t-pass\n", text=True, capture_output=True)
 assert d1.returncode == 0, f"deliver failed: {d1.stderr}"
 out1, _ = p1.communicate(timeout=5)
 assert p1.returncode == 0 and out1 == "s3cr3t-pass\n", f"unexpected askpass output: {p1.returncode} {out1!r}"
+assert (run_dir / "askpass-result").read_text(encoding="utf-8").strip() == "delivered"
 
-# Attempt 2: retry=1 and cancel exits non-zero cleanly
-p2 = subprocess.Popen([askpass], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+# Attempt 2: retry=1 and cancel exits non-zero cleanly and records cancelled
+p2 = subprocess.Popen([askpass, "[sudo] password for omarchy: "], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+fake_proc(p2.pid, sudo_pid, "omarchy-update-", uid, uid, ["/usr/bin/python3", askpass])
 req2 = ""
 for _ in range(40):
     lines = ipc_log.read_text(encoding="utf-8").splitlines()
@@ -491,12 +543,21 @@ c2 = subprocess.run([askpass, "--cancel", "run-ap1", req2], env=env, capture_out
 assert c2.returncode == 0
 out2, _ = p2.communicate(timeout=5)
 assert p2.returncode != 0 and out2 == "", f"cancelled askpass must exit non-zero with empty stdout: {p2.returncode} {out2!r}"
+assert (run_dir / "askpass-result").read_text(encoding="utf-8").strip() == "cancelled"
+
+# Non-password prompt (FIDO2 PIN / OTP) falls back to terminal without calling polkit.
+before_calls = len(ipc_log.read_text(encoding="utf-8").splitlines())
+pin_p = subprocess.run([askpass, "Enter PIN for security key: "], env=env, capture_output=True, text=True)
+assert pin_p.returncode != 0, "PIN prompt must not open password dialog"
+assert len(ipc_log.read_text(encoding="utf-8").splitlines()) == before_calls, "PIN prompt called polkit"
+assert (run_dir / "askpass-result").read_text(encoding="utf-8").strip() == "fallback_terminal"
 
 # Invalid tokens must fail closed
 bad = subprocess.run([askpass, "--deliver", "../escape", "req"], env=env, input="x\n", text=True, capture_output=True)
 assert bad.returncode != 0
+os.close(ctrl_fd)
 PY
-pass "omarchy-update-askpass delivers secrets over 0600 socket, tracks retry, and cancels cleanly"
+pass "omarchy-update-askpass verifies sudo peer via SO_PEERCRED, rejects PIN prompts, tracks retry, and cancels cleanly"
 
 # 4. The events the update's own scripts emit
 events="$test_tmp/events"
@@ -603,14 +664,25 @@ migrate OMARCHY_UPDATE_EVENTS_FILE="$events"
 pass "omarchy-migrate reports migrations left pending, and only to an update that listens"
 
 custom_log="$test_tmp/custom-update.log"
-marker="$XDG_RUNTIME_DIR/omarchy-update/initramfs-warning"
+marker="$XDG_STATE_HOME/omarchy/initramfs-warning"
 : >"$events"
-: >"$marker"
+rm -f "$marker"
 printf 'Updating linux initcpios...\nERROR: mkinitcpio failed\n' >"$custom_log"
 OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
-[[ $(<"$events") == "warn=initramfs" && -e $marker ]] || fail "analyze-logs reports a failed initramfs build" "$(cat "$events")"
-rm "$marker"
-pass "omarchy-update-analyze-logs reads the run's own log and reports a failed initramfs build"
+[[ $(<"$events") == "warn=initramfs" && -e $marker ]] || fail "analyze-logs reports a failed initramfs build and persists marker" "$(cat "$events")"
+
+# One successful preset must not hide a second failed preset or clear the marker.
+: >"$events"
+printf 'Updating linux initcpios...\n==> Building image from preset: /etc/mkinitcpio.d/linux.preset: default\n==> Initcpio image generation successful\n==> Building image from preset: /etc/mkinitcpio.d/linux-lts.preset: default\n==> ERROR: module missing\n' >"$custom_log"
+OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
+[[ $(<"$events") == "warn=initramfs" && -e $marker ]] || fail "a successful preset must not hide a failed second preset" "$(cat "$events")"
+
+# Two successful presets clear the persistent marker.
+: >"$events"
+printf 'Updating linux initcpios...\n==> Building image from preset: /etc/mkinitcpio.d/linux.preset: default\n==> Initcpio image generation successful\n==> Building image from preset: /etc/mkinitcpio.d/linux-lts.preset: default\n==> Initcpio image generation successful\n' >"$custom_log"
+OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
+[[ ! -s $events && ! -e $marker ]] || fail "all presets succeeding clears the initramfs marker" "$(cat "$events")"
+pass "omarchy-update-analyze-logs tracks every preset and persists initramfs warnings across logouts"
 
 restart_bin="$test_tmp/restart-bin"
 mkdir "$restart_bin"
@@ -664,6 +736,7 @@ class Live:
             "SCENARIO": str(self.dir),
             "STUB_LOG": str(self.dir / "stub-calls"),
             "XDG_RUNTIME_DIR": str(self.dir / "run"),
+            "XDG_STATE_HOME": str(self.dir / "state"),
             "OMARCHY_PATH": str(self.dir / "omarchy"),
         }
         self.start(updater)
@@ -903,6 +976,44 @@ def initramfs_warning():
     state = live.wait_done()
     assert not state["initramfsWarning"], f"a successful build did not clear the warning: {state}"
     assert reboots(), "a safe reboot was refused"
+    # The omarchy-system stub exits 1 (failed reboot): current.json must stay so Restart Required stays visible.
+    assert (live.root / "current.json").exists(), "failed reboot erased Restart Required state"
+
+
+def terminal_preserves_unsafe():
+    live = Live("event stage=verify; event fail=boot; exit 1")
+    state = live.wait("unsafe boot failure", lambda s: s["status"] == "failed" and s["bootUnverified"])
+    failed_id = state["runId"]
+
+    # A terminal update acquires and releases the lock without verifying boot (e.g. user declined confirmation).
+    lock_fd = os.open(live.dir / "run/omarchy-update.lock", os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    os.write(lock_fd, f"{os.getpid()}\n".encode())
+    ext = json.loads(live.session("status").stdout)
+    assert ext["externalCli"] is True, ext
+
+    # Inherited flock with a dead recorded PID must still report lock held.
+    os.ftruncate(lock_fd, 0)
+    os.lseek(lock_fd, 0, os.SEEK_SET)
+    os.write(lock_fd, b"99999999\n")
+    ext_dead_pid = json.loads(live.session("status").stdout)
+    assert ext_dead_pid["externalCli"] is True, f"dead PID treated inherited flock as free: {ext_dead_pid}"
+
+    os.close(lock_fd)
+    restored = json.loads(live.session("status").stdout)
+    assert restored["runId"] == failed_id and restored["bootUnverified"] is True, f"terminal update erased Do Not Reboot Yet: {restored}"
+
+
+def prune_runs():
+    live = Live("event done")
+    first_id = live.wait_done()["runId"]
+    assert (live.root / first_id).is_dir()
+    live.start("event done")
+    second_id = live.wait_done()["runId"]
+    assert not (live.root / first_id).exists(), "starting a new run did not prune prior run directory"
+    assert (live.root / second_id).is_dir()
+    live.session("clear")
+    assert not (live.root / second_id).exists(), "clear did not prune finished run directory"
 
 
 def dead_controller():
@@ -986,6 +1097,8 @@ declare -A runs=(
   [dead_controller]="a run whose controller died gets exactly one new one and goes on"
   [missed_ending]="a run that ended without its controller is finished by status"
   [unknown_question]="a question the panel cannot answer goes to the terminal, and a progress bar is not a question"
+  [terminal_preserves_unsafe]="an aborted terminal update preserves Do Not Reboot Yet and inherited flocks stay held"
+  [prune_runs]="starting or clearing a run prunes old runtime directories"
 )
 declare -A pids=()
 for name in "${!runs[@]}"; do

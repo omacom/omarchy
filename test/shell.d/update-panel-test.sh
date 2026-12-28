@@ -52,6 +52,15 @@ case $1 in
     fi
     echo "$*" >>"$stub/calls"
     ;;
+  wait-lock)
+    for _ in {1..500}; do
+      [[ -s $stub/status.json ]] || break
+      sleep 0.02
+    done
+    if [[ -f $state && $(<"$state") == *'"externalCli":true'* ]]; then
+      rm -f "$state"
+    fi
+    ;;
   clear)
     echo "$*" >>"$stub/calls"
     rm -f "$state"

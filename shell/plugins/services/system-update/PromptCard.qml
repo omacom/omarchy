@@ -97,6 +97,7 @@ BorderSurface {
       return false
     }
     if (isChoice && lower >= "0" && lower <= "9") {
+      var multiDigit = options.length >= 10
       var nextBuf = _digitBuffer + lower
       var exactIdx = _findOptionByKey(nextBuf)
       var hasLongerPrefix = false
@@ -111,20 +112,28 @@ BorderSurface {
         selectedIndex = exactIdx
         if (choiceList.count > exactIdx)
           choiceList.positionViewAtIndex(exactIdx, ListView.Contain)
-        if (!hasLongerPrefix) {
+        if (!multiDigit && !hasLongerPrefix) {
           digitTimer.stop()
           _digitBuffer = ""
           root.replySubmitted(String(options[exactIdx].value !== undefined ? options[exactIdx].value : ""))
           return true
         }
-        _digitBuffer = nextBuf
-        digitTimer.restart()
+        // Multi-digit lists never auto-submit on a timer: highlight the match
+        // and let Enter confirm so typing 10 after a pause cannot submit 1.
+        _digitBuffer = hasLongerPrefix ? nextBuf : ""
+        if (hasLongerPrefix) digitTimer.restart()
+        else digitTimer.stop()
         return true
       }
       if (hasLongerPrefix) {
         _digitBuffer = nextBuf
         digitTimer.restart()
         return true
+      }
+      // If appending failed, try starting a fresh number from this digit.
+      if (_digitBuffer !== "") {
+        _digitBuffer = ""
+        return submitByKey(lower)
       }
       digitTimer.stop()
       _digitBuffer = ""
@@ -147,19 +156,12 @@ BorderSurface {
     }
   }
 
+  // Clears the multi-digit input buffer after a pause; never auto-submits.
   Timer {
     id: digitTimer
-    interval: 450
+    interval: 1200
     repeat: false
-    onTriggered: {
-      var buf = root._digitBuffer
-      root._digitBuffer = ""
-      var idx = root._findOptionByKey(buf)
-      if (idx >= 0 && !root.sending) {
-        root.selectedIndex = idx
-        root.replySubmitted(String(root.options[idx].value !== undefined ? root.options[idx].value : ""))
-      }
-    }
+    onTriggered: root._digitBuffer = ""
   }
 
   implicitHeight: contentCol.implicitHeight + Style.spacing.panelPadding * 2
