@@ -19,6 +19,7 @@ table with an offset: write 0-3 into ~/.config/omarchy/gpd-pocket-4-orientation.
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -183,6 +184,51 @@ def wait_for_sensor(timeout=SENSOR_WAIT_SECONDS):
         time.sleep(2)
 
 
+def watch_hyprland_events(on_event, on_fatal):
+    """Watch Hyprland's socket2 for reloads and monitor hotplugs.
+
+    A config reload re-reads the monitor configuration without rotation and
+    wipes the applied transform; the event is the signal to heal it, so the
+    daemon reacts instead of polling. Returns the socket (held open by the
+    caller), or None when no socket is reachable. The socket closing calls
+    on_fatal: Hyprland restarted under a new instance signature, so the
+    caller fails and systemd restarts us onto the new instance.
+    """
+    signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
+    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+    if not signature or not runtime:
+        return None
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.connect(os.path.join(runtime, "hypr", signature, ".socket2.sock"))
+    except OSError:
+        sock.close()
+        return None
+    sock.setblocking(False)
+    pending = [""]
+
+    def on_readable(fd, _condition):
+        try:
+            data = os.read(fd, 65536)
+        except BlockingIOError:
+            return True
+        except OSError:
+            on_fatal()
+            return False
+        if not data:
+            on_fatal()
+            return False
+        pending[0] += data.decode("utf-8", "replace")
+        lines = pending[0].split("\n")
+        pending[0] = lines.pop()
+        for line in lines:
+            on_event(line)
+        return True
+
+    GLib.io_add_watch(sock.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN, on_readable)
+    return sock
+
+
 def main():
     if not ensure_hyprland_env():
         print("No reachable Hyprland instance", file=sys.stderr, flush=True)
@@ -226,7 +272,7 @@ def main():
     owner = proxy.get_name_owner()
     if not owner:
         return 1
-    failed = {"sensor": False}
+    failed = {"sensor": False, "hyprland": False}
 
     def on_sensor_owner_changed(sensor, _property):
         if sensor.get_name_owner() != owner:
@@ -251,10 +297,24 @@ def main():
         base = ORIENTATION_TO_TRANSFORM.get(initial)
         if base is not None:
             apply(monitor, touch_device, (base + offset) % 4)
+    def on_hyprland_event(event):
+        # A config reload (or monitor hotplug) re-reads the monitor config
+        # without rotation and wipes the applied transform; heal it back
+        # when the event arrives instead of polling for the drift.
+        if event.startswith(("configreloaded", "monitoradded", "monitorremoved")):
+            reconcile()
+
+    def on_hyprland_fatal():
+        failed["hyprland"] = True
+        print("Hyprland event socket closed; restarting autorotation", file=sys.stderr, flush=True)
+        loop.quit()
+
     print("watching accelerometer orientation...", flush=True)
-    GLib.timeout_add_seconds(10, reconcile)
+    event_socket = watch_hyprland_events(on_hyprland_event, on_hyprland_fatal)
+    if event_socket is None:
+        print("Hyprland event socket unavailable; transform drift heals on the next pose change", file=sys.stderr, flush=True)
     loop.run()
-    return 1 if failed["sensor"] else 0
+    return 1 if (failed["sensor"] or failed["hyprland"]) else 0
 
 
 if __name__ == "__main__":
