@@ -98,6 +98,14 @@ sleep() { :; }
 export -f sleep
 
 : >"$OMARCHY_TEST_LOG"
+if bash "$ROOT/bin/omarchy-install-and-launch" Bitwarden bitwarden bitwarden-cli bitwarden 2>/dev/null ||
+  bash "$ROOT/bin/omarchy-install-app" Bitwarden bitwarden bitwarden-cli 2>/dev/null; then
+  fail "app installers reject a split package list" "$(<"$OMARCHY_TEST_LOG")"
+fi
+[[ ! -s $OMARCHY_TEST_LOG ]] || fail "a split package list never starts an install" "$(<"$OMARCHY_TEST_LOG")"
+pass "app installers reject split package lists before starting an install"
+
+: >"$OMARCHY_TEST_LOG"
 bash "$ROOT/bin/omarchy-install-and-launch" "$hostile" $'alpha\nbeta; echo PWNED' "Disk Usage" >"$test_tmp/hostile.out"
 [[ $(<"$OMARCHY_TEST_LOG") == "progress:--open Disk Usage -- $hostile omarchy-pkg-add-curated alpha beta; echo PWNED"$'\npkg:alpha beta; echo PWNED' ]] ||
   fail "install-and-launch passes its packages on and offers to open the app" "$(<"$OMARCHY_TEST_LOG")"
