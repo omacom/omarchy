@@ -616,6 +616,22 @@ err=$(bt_cli pair "Lone Tracker" 2>&1 >/dev/null) || status=$?
 [[ $err == *"only advertised a Fast Pair beacon"* && $err == *"AA:BB:CC:DD:EE:06"* ]] || fail "beacon-only pair reports Fast Pair guidance" "$err"
 pass "bluetooth CLI pair explains when only a Fast Pair beacon was seen"
 
+for action in trust forget; do
+  query="JBL Go"
+  if [[ $action == "forget" ]]; then
+    query="JBL"
+  fi
+  : >"$BT_STATE_DIR/bt.log"
+  status=0
+  err=$(bt_cli "$action" "$query" 2>&1 >/dev/null) || status=$?
+  (( status == 1 )) || fail "$action must not select the speaker through a beacon match" "got $status"
+  [[ $err == *"AA:BB:CC:DD:EE:05"* ]] || fail "$action identifies the matching beacon" "$err"
+  if grep -Eq ' (trust|remove) ' "$BT_STATE_DIR/bt.log"; then
+    fail "$action changed a device despite the name collision" "$(cat "$BT_STATE_DIR/bt.log")"
+  fi
+done
+pass "bluetooth CLI refuses to redirect an exact beacon name or ambiguous partial name to the speaker"
+
 out=$(bt_cli forget "JBL Go" --json)
 python3 - "$out" <<'PY'
 import json, sys

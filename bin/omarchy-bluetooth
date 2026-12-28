@@ -475,53 +475,30 @@ def resolve_device(query: str, *, action: str = "") -> tuple[dict, bool]:
 
     q = raw.lower()
     records = _list_device_records(include_unnamed=True, strict=True)
-    non_beacons = [r for r in records if not r.fast_pair_beacon]
-    beacons = [r for r in records if r.fast_pair_beacon]
+    # Only a read-only lookup may prefer a different address over a matching beacon.
+    if action == "info":
+        devices = [r for r in records if not r.fast_pair_beacon]
+        exact, partial = _match_records(devices, q)
+        if not partial:
+            exact, partial = _match_records(records, q)
+    else:
+        exact, partial = _match_records(records, q)
 
-    if action == "forget":
-        # Check exact matches across all devices first so a beacon's exact name
-        # never falls through to a differently named paired device.
-        exact, _ = _match_records(records, q)
-        if len(exact) == 1:
-            return exact[0].info, True
-        if len(exact) > 1:
-            raise RuntimeError(f"multiple Bluetooth devices match '{query}': {_format_choices(exact)}")
-
-        _, partial = _match_records(non_beacons, q)
-        if len(partial) == 1:
-            return partial[0].info, True
-        if len(partial) > 1:
-            raise RuntimeError(f"ambiguous Bluetooth device '{query}'; matches: {_format_choices(partial)}")
-
+    matches = exact or partial
+    if not matches:
         raise RuntimeError(f"Bluetooth device '{query}' not found (run `omarchy bluetooth scan` first)")
+    if len(matches) > 1:
+        if exact:
+            raise RuntimeError(f"multiple Bluetooth devices match '{query}': {_format_choices(matches)}")
+        raise RuntimeError(f"ambiguous Bluetooth device '{query}'; matches: {_format_choices(matches)}")
 
-    exact, partial = _match_records(non_beacons, q)
-    if len(exact) == 1:
-        return exact[0].info, True
-    if len(exact) > 1:
-        raise RuntimeError(f"multiple Bluetooth devices match '{query}': {_format_choices(exact)}")
-    if len(partial) == 1:
-        return partial[0].info, True
-    if len(partial) > 1:
-        raise RuntimeError(f"ambiguous Bluetooth device '{query}'; matches: {_format_choices(partial)}")
-
-    beacon_exact, beacon_partial = _match_records(beacons, q)
-    beacon_matches = beacon_exact or beacon_partial
-    if beacon_matches:
-        if action == "info":
-            if len(beacon_exact) == 1:
-                return beacon_exact[0].info, True
-            if len(beacon_exact) > 1:
-                raise RuntimeError(f"multiple Bluetooth devices match '{query}': {_format_choices(beacon_exact)}")
-            if len(beacon_partial) == 1:
-                return beacon_partial[0].info, True
-            raise RuntimeError(f"ambiguous Bluetooth device '{query}'; matches: {_format_choices(beacon_partial)}")
+    match = matches[0]
+    if match.fast_pair_beacon and action != "info" and not (action == "forget" and exact):
         raise RuntimeError(
-            f"Bluetooth device '{query}' only advertised a Fast Pair beacon ({_format_choices(beacon_matches)}); "
+            f"Bluetooth device '{query}' only advertised a Fast Pair beacon ({_format_choices(matches)}); "
             "put it in pairing mode and scan again, or pass its MAC address"
         )
-
-    raise RuntimeError(f"Bluetooth device '{query}' not found (run `omarchy bluetooth scan` first)")
+    return match.info, True
 
 
 def read_status() -> dict:
