@@ -90,7 +90,7 @@ import urllib.error
 from unittest.mock import patch
 
 from omarchy_voice import destructive
-from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
+from omarchy_voice.audio import AudioDucker, is_headphone_output, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   BrainUnavailable,
   DefaultAgentBrain,
@@ -1189,14 +1189,22 @@ assert ["pactl", "set-sink-input-volume", "999", "100%", "80%"] in duck_cmds
 # Only the C locale supplies the headers and new-stream events the ducker parses.
 pactl = tmp / "pactl"
 pactl.write_text("""#!/bin/bash
-[[ $LC_ALL == C ]] || exit 0
-case $1 in
-  list) printf '%s' "$STREAMS" ;;
-  subscribe) echo "Event 'new' on sink-input #999" ;;
-esac
+if [[ $1 == get-default-sink ]]; then
+  echo bluez_output.11
+elif [[ $2 == sinks ]]; then
+  header=Destination
+  [[ $LC_ALL == C ]] && header=Sink
+  printf '%s #1\\n  Name: bluez_output.11\\n%s #2\\n  Name: bluez_output.headphones\\n' "$header" "$header"
+elif [[ $LC_ALL == C ]]; then
+  case $1 in
+    list) printf '%s' "$STREAMS" ;;
+    subscribe) echo "Event 'new' on sink-input #999" ;;
+  esac
+fi
 """)
 pactl.chmod(0o755)
 with patch.dict(os.environ, PATH=str(tmp), LC_ALL="fr_FR.UTF-8", STREAMS=sample_si):
+  assert not is_headphone_output(), "headphones on another sink should not change speaker ducking"
   ducker = AudioDucker(watch_new=False)
   assert ducker.start() == 1, "existing streams should duck in a translated session"
   ducker.stop()
