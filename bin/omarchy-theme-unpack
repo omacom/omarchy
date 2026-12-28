@@ -450,6 +450,73 @@ def shell(section):
     return lines
 
 
+# --- [bar], [dock] and [desktop] ---
+
+# Omarchy's own widgets alone, and how they look alone: the bar would run a
+# command or load a file named in an entry.
+def bar_widget(value):
+    entry = {"id": value} if isinstance(value, str) else value
+    check(isinstance(entry, dict) and entry.get("id") in bar_widgets(), "may only list Omarchy's widgets, by their ids")
+    settings = checked({key: item for key, item in entry.items() if key != "id"}, {
+        "label": WORDS,
+        "text": WORDS,
+        "app": text("start|end", '"start" or "end"'),
+        "min_width": integer(16, 2000),
+        "max_width": integer(16, 2000),
+        "always_show": boolean,
+        "show_percentage": boolean,
+        **dict.fromkeys(("format", "format_alt", "vertical_format", "vertical_format_alt"), WORDS),
+    }, f"bar {entry['id']}")
+    return {"id": entry["id"]} | {re.sub("_(.)", lambda match: match[1].upper(), key): item for key, item in settings.items()}
+
+
+def bar_widgets():
+    manifests = (json.load(open(path, encoding="utf-8"))
+                 for path in glob.glob(f"{OMARCHY_PATH}/shell/plugins/**/*manifest.json", recursive=True))
+    return {manifest["id"] for manifest in manifests if "bar-widget" in manifest["kinds"]}
+
+
+def desktop_icon(value):
+    icon = {"id": value} if isinstance(value, str) else value
+    check(isinstance(icon, dict) and icon.get("id") in ICONS and set(icon) <= {"id", "label"},
+          f"may only list {', '.join(ICONS)}, each with a label if it has one")
+    return {key: WORDS(item) for key, item in icon.items()}
+
+
+def listed(parse):
+    def parse_all(value):
+        check(isinstance(value, list) and len(value) <= 64, "must be a list")
+        return [parse(item) for item in value]
+    return parse_all
+
+
+# null leaves out what an older shell.json may say of the same thing.
+def layout_json(document):
+    bar = checked(document.get("bar", {}), {
+        "position": SIDE, "background": text("opaque|glassy|none", '"opaque", "glassy" or "none"'),
+        **dict.fromkeys(BAR_SECTIONS, listed(bar_widget)),
+    }, "bar")
+    dock = checked(document.get("dock", {}), {
+        "position": SIDE, "background": text("auto|glassy|none", '"auto", "glassy" or "none"'),
+        "visibility": text("always|first-app|hidden|off", '"always", "first-app", "hidden" or "off"'),
+    }, "dock")
+    desktop = checked(document.get("desktop", {}), {
+        "side": text("left|right|off", '"left", "right" or "off"'), "icons": listed(desktop_icon),
+        "list": lambda value: checked(value, {"title": WORDS, "footer": WORDS}, "desktop.list"),
+    }, "desktop")
+    if any(section in bar for section in BAR_SECTIONS):
+        bar = bar | {"id": None, "layout": {name: bar.pop(section, []) for section, name in BAR_SECTIONS.items()}}
+    if "icons" in desktop:
+        desktop.setdefault("list", None)
+    if "background" in bar:
+        bar["transparent"] = None
+    if "background" in dock:
+        dock["backdrop"] = None
+    if "visibility" in dock:
+        dock["autohide"] = None
+    return {name: section for name, section in (("bar", bar), ("dock", dock), ("desktop", desktop)) if section}
+
+
 # --- The file as a whole ---
 
 def merge(base, over):
@@ -459,6 +526,12 @@ def merge(base, over):
     return merged
 
 
+SIDE = text("top|bottom|left|right", '"top", "bottom", "left" or "right"')
+# No markup, which the shell would draw.
+WORDS = text(r"[^<>&\x00-\x09\x0b-\x1f]{1,100}", "up to 100 letters, without <, > or &")
+BAR_SECTIONS = {"left": "left", "center_begin": "centerBegin", "center": "center", "center_end": "centerEnd",
+                "right": "right", "tray": "tray"}
+ICONS = ("computer", "disk", "home", "documents", "network", "terminal", "browser", "settings", "trash")
 LAYOUT = text("tiling|scrolling|floating", '"tiling", "scrolling" or "floating"')
 MODE = text("light|dark", '"light" or "dark"')
 LINE = text(r"[^\x00-\x1f]*", "a line of text")
@@ -647,12 +720,15 @@ def unpack(directory, untrusted, chosen=None):
                         ("fontconfig.conf", font)):
         if value:
             write(f"{directory}/unpacked/{file}", value + "\n")
+    if arranged := layout_json(document):
+        write(f"{directory}/unpacked/shell.json", json.dumps(arranged) + "\n")
     checked(document.get("branding", {}), {
         "about": branding(directory, "about", ("--width", "54", "--height", "26")),
         "screensaver": branding(directory, "screensaver", ()),
     }, "branding")
 
-    known = {"branding", "cursors", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser", "windows"}
+    known = {"branding", "cursors", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser", "windows",
+             "bar", "dock", "desktop"}
     for name in sorted(set(document) - known):
         warn(f"unknown section [{name}]" if isinstance(document[name], dict) else f"{name} is outside a section")
 

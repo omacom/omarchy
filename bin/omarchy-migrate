@@ -99,7 +99,7 @@ while IFS=$'\t' read -r name file marker <&3; do
   if [[ ! -f $marker ]]; then
     echo -e "\e[32m\n$(omarchy-i18n update.migration "${name%.sh}")\e[0m"
     status=0
-    OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$file" 3<&- || status=$?
+    OMARCHY_MIGRATING=1 OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$file" 3<&- || status=$?
 
     # 75 (EX_TEMPFAIL) means the migration is waiting on a package that has not
     # landed yet, such as a dev checkout ahead of its settings package. It stays

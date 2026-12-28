@@ -11,6 +11,7 @@ import qs.Commons as Commons
 import "plugins/bar"
 import "services"
 import "services/AuthServiceStore.js" as AuthServiceStore
+import "services/ThemeLayout.js" as ThemeLayout
 
 ShellRoot {
   id: shell
@@ -70,6 +71,7 @@ ShellRoot {
   readonly property string firstPartyPluginsDir: shellPath + "/plugins"
   readonly property string defaultsPath: omarchyPath + "/config/omarchy/shell.json"
   readonly property string userConfigPath: home + "/.config/omarchy/shell.json"
+  readonly property string statePath: home + "/.local/state/omarchy"
 
   // Bundled fallback so the shell can start even when the default shell.json is
   // missing or unreadable. The bar config here mirrors the on-disk defaults
@@ -95,7 +97,11 @@ ShellRoot {
   })
 
   property var defaultsConfig: builtinShellConfig
+  // What is shown: ownShellConfig, under what the theme in use sets.
   property var shellConfig: builtinShellConfig
+  property var ownShellConfig: builtinShellConfig
+  property var themeLayout: ({})
+  property string themeLayoutText: ""
   // shell.json has text the shell could not use; persisting would replace it with defaults.
   property bool userConfigUnreadable: false
   property bool pluginReloading: false
@@ -126,6 +132,7 @@ ShellRoot {
   function applyShellConfig() {
     // Decide which source is canonical: a valid user shell.json overrides
     // defaults entirely; otherwise fall back to defaults. We do not deep-merge.
+    // What the theme sets of the bar, dock and desktop then goes over it.
     var defaults = Util.isPlainObject(defaultsConfig) ? defaultsConfig : builtinShellConfig
     var user = null
     var userText = userConfigFile.text() || ""
@@ -139,7 +146,22 @@ ShellRoot {
       }
     }
     userConfigUnreadable = !!userText.trim() && !user
-    shellConfig = user || defaults
+    ownShellConfig = user || defaults
+    themeLayoutText = themeLayoutFile.text() || "{}"
+    themeLayout = parsedObject(themeLayoutText)
+    var edits = parsedObject(themeEditsFile.text())
+    if (edits.theme === themeLayoutText) themeLayout = edits.layout
+    else if (edits.theme) themeEditsFile.setText("{}\n")
+    shellConfig = ThemeLayout.lay(ownShellConfig, themeLayout)
+  }
+
+  function parsedObject(text) {
+    try {
+      var value = JSON.parse(text)
+      return Util.isPlainObject(value) ? value : {}
+    } catch (e) {
+      return {}
+    }
   }
 
   function loadDefaults(raw) {
@@ -163,7 +185,14 @@ ShellRoot {
   function persistShellConfig(nextConfig) {
     var payload = JSON.parse(JSON.stringify(nextConfig))
     payload.version = 1
-    shellConfig = payload
+    if (Object.keys(themeLayout).length > 0) {
+      var parts = ThemeLayout.split(payload, ownShellConfig, themeLayout)
+      payload = parts.own
+      themeLayout = parts.theme
+      themeEditsFile.setText(JSON.stringify({ theme: themeLayoutText, layout: themeLayout }) + "\n")
+    }
+    ownShellConfig = payload
+    shellConfig = ThemeLayout.lay(payload, themeLayout)
     if (userConfigUnreadable) {
       console.warn("shell.json is unreadable, not overwriting it; fix it to save bar changes")
       return
@@ -205,6 +234,26 @@ ShellRoot {
     onLoaded: shell.applyShellConfig()
     onLoadFailed: function(error) { shell.applyShellConfig() }
     onFileChanged: reload()
+  }
+
+  // A theme switch replaces the folder, so reloadConfig says when to look again.
+  FileView {
+    id: themeLayoutFile
+    path: shell.statePath + "/current/theme/unpacked/shell.json"
+    blockLoading: true
+    printErrors: false
+    onLoaded: shell.applyShellConfig()
+    onLoadFailed: function(error) { shell.applyShellConfig() }
+  }
+
+  // The user's changes to what the theme sets, { theme, layout }: they hold for
+  // the layout that theme names and go with it.
+  FileView {
+    id: themeEditsFile
+    path: shell.statePath + "/theme-layout-edits.json"
+    blockLoading: true
+    atomicWrites: true
+    printErrors: false
   }
 
   Component.onCompleted: {
@@ -2181,7 +2230,17 @@ ShellRoot {
     }
 
     function reloadConfig(): string {
+      themeLayoutFile.reload()
       userConfigFile.reload()
+      return "ok"
+    }
+
+    // For a command's change while a theme sets some of the config: only the
+    // shell tells the two apart. `from` is the config it changed.
+    function setShellConfig(from: string, config: string): string {
+      if (from !== listShellConfig()) return "changed"
+      if (shell.userConfigUnreadable) return "shell.json is unreadable"
+      shell.persistShellConfig(JSON.parse(config))
       return "ok"
     }
 
