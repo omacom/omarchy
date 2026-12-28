@@ -788,6 +788,7 @@
   "welcome.dictationModeLabel": "Processing",
   "welcome.dictationModeLocal": "On-device",
   "welcome.dictationModeLocalDetail": "Private · downloads a model",
+  "welcome.dictationModeLocalMissing": "Download needed",
   "welcome.dictationSuperwhisperDetail": "Cloud or on-device",
   "welcome.dictationTitle": "Dictation",
   "welcome.dictationVoxtypeDetail": "On-device · 150 MB English",

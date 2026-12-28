@@ -68,7 +68,7 @@ assertDeepEqual(Welcome.parseGuards('setup.input:w:0\nsetup.a:b:c:1\ngarbage\nin
 
 // Pick semantics, unmatched current setting, Superwhisper sub-options, and plan.
 const current = { when: {}, checked: { 'appearance.workspace-layout.dwindle': true, 'setup.default.dictation.superwhisper': true }, disabled: {} }
-const tour = stepsFor(current, twoThemes)
+const tour = stepsFor(current, twoThemes, shipped, Welcome.parseSuperwhisperMode('{"processing":"cloud"}'))
 assertDeepEqual(Welcome.tourPlan(tour, {}).argv, [], 'an untouched tour runs nothing')
 assertDeepEqual(Welcome.tourPlan(tour, { keys: 'keys.terminal', layout: 'appearance.workspace-layout.dwindle', dictation: 'setup.default.dictation.superwhisper', tailscale: false }).argv, [],
   'keys preview, current settings, and off toggles run nothing')
@@ -77,23 +77,42 @@ const layoutStep = tour.find((s) => s.id === 'layout')
 assert(layoutStep.options.find((o) => o.id === 'appearance.workspace-layout.dwindle').standard, 'Tiling is marked as Omarchy default')
 assert(!layoutStep.options.find((o) => o.id === 'appearance.workspace-layout.floating').standard, 'non-default layouts are not marked standard')
 
-assertEqual(Welcome.parseSuperwhisperMode('{"processing":"cloud"}'), 'cloud', 'parses cloud processing mode')
-assertEqual(Welcome.parseSuperwhisperMode('{"processing":"offline_lite"}'), 'offline', 'normalizes offline_lite to offline')
-assertEqual(Welcome.parseSuperwhisperMode('not json'), '', 'invalid superwhisper json falls back to empty')
+const swArgs = (mode) => ['omarchy-welcome-apply', '--dictation', 'superwhisper', '--dictation-mode', mode]
+const swPick = (steps) => Welcome.pick(steps.find((s) => s.id === 'dictation'), {})
+const swUnknown = stepsFor(current, twoThemes, shipped, Welcome.parseSuperwhisperMode('not json'))
+assertEqual(Welcome.pickSubOption(swPick(swUnknown), ''), null, 'an unreadable probe leaves both processing modes unchecked')
+assertEqual(swPick(swUnknown).place, '', 'an unknown mode gives the preview no processing location')
+assertDeepEqual(Welcome.tourPlan(swUnknown, {}).argv, [], 'untouched unknown processing stays a no-op')
+for (const mode of ['cloud', 'offline']) {
+  assertDeepEqual(Welcome.tourPlan(swUnknown, {}, { dictation: mode }).argv, swArgs(mode), 'explicit ' + mode + ' stages on an unknown mode')
+}
+const chooseSw = { dictation: 'setup.default.dictation.superwhisper' }
+assertDeepEqual(Welcome.tourPlan(stepsFor(nothing), chooseSw).argv, swArgs('cloud'), 'new Superwhisper selection still defaults to Cloud')
 
 const swCloudToLocal = Welcome.tourPlan(tour, {}, { dictation: 'offline' })
-assertDeepEqual(swCloudToLocal.argv, ['omarchy-welcome-apply', '--dictation', 'superwhisper', '--dictation-mode', 'offline'],
+assertDeepEqual(swCloudToLocal.argv, swArgs('offline'),
   'switching current Superwhisper from Cloud to On-device stages --dictation-mode offline')
 assertEqual(swCloudToLocal.changes[0].label, 'Superwhisper \u00b7 On-device', 'summary shows Superwhisper sub-option label')
 assertDeepEqual(Welcome.tourPlan(tour, {}, { dictation: 'cloud' }).argv, [], 'selecting current Cloud sub-option stays a no-op')
 
-const swAlreadyOffline = stepsFor(current, twoThemes, shipped, 'offline')
-assertEqual(Welcome.pickSubOption(Welcome.pick(swAlreadyOffline.find((s) => s.id === 'dictation'), {}), '').id, 'offline',
-  'current offline mode selects On-device sub-option by default')
-assertDeepEqual(Welcome.tourPlan(swAlreadyOffline, {}, {}).argv, [], 'untouched offline Superwhisper stays a no-op')
-assertDeepEqual(Welcome.tourPlan(swAlreadyOffline, {}, { dictation: 'cloud' }).argv,
-  ['omarchy-welcome-apply', '--dictation', 'superwhisper', '--dictation-mode', 'cloud'],
-  'switching offline Superwhisper back to Cloud stages --dictation-mode cloud')
+for (const processing of ['offline', 'offline_lite']) {
+  const other = processing === 'offline' ? 'offline_lite' : 'offline'
+  const probe = (missing) => Welcome.parseSuperwhisperMode(JSON.stringify({
+    processing, processingModes: [{ value: other, missing: ['unused'] }, { value: processing, missing }]
+  }))
+  const ready = stepsFor(current, twoThemes, shipped, probe([]))
+  assertEqual(Welcome.pickSubOption(swPick(ready), '').id, 'offline', processing + ' selects On-device when its own models are ready')
+  assertDeepEqual(Welcome.tourPlan(ready, {}, { dictation: 'offline' }).argv, [], 'reselecting ready ' + processing + ' stays a no-op')
+  assertDeepEqual(Welcome.tourPlan(ready, {}, { dictation: 'cloud' }).argv, swArgs('cloud'), processing + ' can switch to Cloud')
+
+  const missing = probe(['vocabulary'])
+  const incomplete = stepsFor(current, twoThemes, shipped, missing)
+  assertEqual(Welcome.pickSubOption(swPick(incomplete), ''), null, processing + ' with missing models is not checked as ready')
+  assertDeepEqual(Welcome.tourPlan(incomplete, {}).argv, [], 'untouched ' + processing + ' never starts a repair')
+  assertDeepEqual(Welcome.tourPlan(incomplete, {}, { dictation: 'offline' }).argv, swArgs('offline'), 'reselecting ' + processing + ' stages repair')
+  assertDeepEqual(Welcome.tourPlan(stepsFor(nothing, twoThemes, shipped, missing), chooseSw).argv, swArgs('offline'),
+    'switching to Superwhisper preserves the ' + processing + ' preference even with missing models')
+}
 
 // Distinct menu-entry icons on Ready summary rows across Layout, Dictation, Tailscale.
 const allThree = Welcome.tourPlan(tour, {

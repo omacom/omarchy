@@ -67,20 +67,16 @@ function optionSubtitle(id, entry, t) {
   return (entry && entry.description) || ""
 }
 
-// Where a dictation backend listens: on this machine or in the cloud.
+// Superwhisper's processing place belongs to the mode, not the backend.
 function dictationPlace(id) {
   if (id === "setup.default.dictation.voxtype" || id === "setup.default.dictation.hex" || id === "setup.default.dictation.dictate") return "device"
-  if (id === "setup.default.dictation.superwhisper") return "cloud"
   return ""
 }
 
-// Card icons: layout uses the workspace glyph (cards draw a pictogram instead),
-// and dictation distinguishes cloud vs on-device.
+// Layout cards draw a pictogram. Local-only dictation backends share a chip.
 function optionIcon(stepId, id, entry) {
   if (stepId === "layout") return { icon: "\u{f10ac}", iconFont: "" }
-  var place = dictationPlace(id)
-  if (place === "cloud") return { icon: "\u{f0c2}", iconFont: "" }
-  if (place === "device") return { icon: "\u{f035b}", iconFont: "" }
+  if (dictationPlace(id) === "device") return { icon: "\u{f035b}", iconFont: "" }
   return { icon: (entry && entry.icon) || "", iconFont: (entry && entry.iconFont) || "" }
 }
 
@@ -255,25 +251,24 @@ function parseThemes(raw) {
   return out
 }
 
-// Superwhisper's active processing mode from `superwhisper models show`:
-// normalizes `offline_lite` and `offline` into `"offline"`, `"cloud"` into
-// `"cloud"`, and anything missing/unreadable into `""`.
+// Check the active variant's downloads before folding offline_lite into offline.
+// An unreadable probe leaves processing unknown.
 function parseSuperwhisperMode(raw) {
   var data
   try { data = JSON.parse(raw || "{}") } catch (e) { return "" }
   var mode = data && typeof data.processing === "string" ? data.processing : ""
   if (mode === "cloud") return "cloud"
-  if (mode === "offline" || mode === "offline_lite") return "offline"
-  return ""
+  if ((mode !== "offline" && mode !== "offline_lite") || !Array.isArray(data.processingModes)) return ""
+  var active = data.processingModes.find(function(row) { return row && row.value === mode })
+  if (!active || !Array.isArray(active.missing)) return ""
+  return active.missing.length ? "offline-missing" : "offline"
 }
 
 // ------------------------------------------------------------- tour steps
 
-function optionSubOptions(entryId, isCurrent, dictationMode, t) {
+function optionSubOptions(entryId, dictationMode, t) {
   if (entryId === "setup.default.dictation.superwhisper") {
-    var mode = dictationMode === "offline" ? "offline"
-      : dictationMode === "cloud" ? "cloud"
-      : (isCurrent ? "cloud" : "")
+    var needsDownload = dictationMode === "offline-missing"
     return [
       {
         id: "cloud",
@@ -281,16 +276,18 @@ function optionSubOptions(entryId, isCurrent, dictationMode, t) {
         detail: t("welcome.dictationModeCloudDetail", "Nothing to download"),
         icon: "\u{f0c2}",
         place: "cloud",
-        current: mode === "cloud",
+        current: dictationMode === "cloud",
         args: ["--dictation-mode", "cloud"]
       },
       {
         id: "offline",
         label: t("welcome.dictationModeLocal", "On-device"),
-        detail: t("welcome.dictationModeLocalDetail", "Private \u{b7} downloads a model"),
+        detail: needsDownload ? t("welcome.dictationModeLocalMissing", "Download needed")
+          : t("welcome.dictationModeLocalDetail", "Private \u{b7} downloads a model"),
         icon: "\u{f035b}",
         place: "device",
-        current: mode === "offline",
+        current: dictationMode === "offline",
+        needsDownload: needsDownload,
         args: ["--dictation-mode", "offline"]
       }
     ]
@@ -303,7 +300,7 @@ function choiceOption(entry, guards, step, dictationMode, t) {
   if (!args || entry.kind !== "action" || hidden(guards, entry) || guardAnswer(guards, entry, "disabled")) return null
   var current = guardAnswer(guards, entry, "checked")
   var glyph = optionIcon(step.id, entry.id, entry)
-  var subs = optionSubOptions(entry.id, current, dictationMode, t)
+  var subs = optionSubOptions(entry.id, dictationMode, t)
   return {
     id: entry.id,
     label: entry.label,
@@ -462,9 +459,8 @@ function pick(step, staged) {
   return (value === undefined ? null : optionById(step, value)) || currentOption(step)
 }
 
-// Effective sub-option for a choice option that offers sub-selections (such as
-// Superwhisper's Cloud vs On-device mode). Falls back to the current mode, then
-// the first sub-option.
+// Only preselect a ready mode on the current backend. Switching backends
+// keeps the saved preference (even if it needs downloads), then defaults to Cloud.
 function pickSubOption(option, stagedSubId) {
   if (!option || !isList(option.subOptions) || option.subOptions.length === 0) return null
   if (stagedSubId) {
@@ -473,9 +469,10 @@ function pickSubOption(option, stagedSubId) {
     }
   }
   for (var j = 0; j < option.subOptions.length; j++) {
-    if (option.subOptions[j].current) return option.subOptions[j]
+    var sub = option.subOptions[j]
+    if (sub.current || (!option.current && sub.needsDownload)) return sub
   }
-  return option.subOptions[0]
+  return option.current ? null : option.subOptions[0]
 }
 
 // What Ready runs: one omarchy-welcome-apply call carrying a flag for each

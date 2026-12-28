@@ -743,7 +743,7 @@ BorderSurface {
           foreground: root.foreground
           accent: root.accent
           place: root.pickedSubOption ? root.pickedSubOption.place : (root.pickedOption ? root.pickedOption.place : "")
-          listening: !!root.pickedOption
+          listening: !!root.pickedOption && (!root.showSubOptions || !!root.pickedSubOption)
         }
       }
       Component {

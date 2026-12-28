@@ -24,7 +24,7 @@ Item {
   property var themes: []
   property string currentTheme: ""
   property string initialTheme: ""
-  // Superwhisper's active processing mode ("cloud", "offline", or "").
+  // Superwhisper processing ("cloud", "offline", "offline-missing", or "" if unknown).
   property string dictationMode: ""
   // The default agent as `omarchy default agent` writes it; empty until chosen.
   property string defaultAgent: ""
@@ -282,22 +282,20 @@ Item {
   Process {
     id: dictationModeProc
     property int gen: 0
-    command: ["bash", "-c", "omarchy-cmd-present superwhisper && exec timeout 2 superwhisper models show 2>/dev/null || true"]
+    command: ["bash", "-c", "omarchy-cmd-present superwhisper && exec timeout -k 1 2 superwhisper models show 2>/dev/null"]
     running: true
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        var fresh = dictationModeProc.gen === root.generation
-        if (fresh) root.dictationMode = WelcomeModel.parseSuperwhisperMode(text)
-        if (root.dictationModePending || !fresh) {
-          root.dictationModePending = false
-          Qt.callLater(function() {
-            dictationModeProc.gen = root.generation
-            dictationModeProc.running = true
-          })
-        } else {
-          root.dictationModeSettled = true
-        }
+    stdout: StdioCollector { id: dictationModeOutput; waitForEnd: true }
+    onExited: function(exitCode, exitStatus) {
+      if (root.dictationModePending || dictationModeProc.gen !== root.generation) {
+        root.dictationModePending = false
+        Qt.callLater(function() {
+          dictationModeProc.gen = root.generation
+          dictationModeProc.running = true
+        })
+      } else {
+        root.dictationMode = exitCode === 0 && exitStatus === 0
+          ? WelcomeModel.parseSuperwhisperMode(dictationModeOutput.text) : ""
+        root.dictationModeSettled = true
       }
     }
   }
