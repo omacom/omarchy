@@ -13,6 +13,10 @@ import time
 from unittest.mock import patch
 from PIL import Image
 
+# The ledger and the isolated QML clock must agree on when Monday starts.
+os.environ['TZ'] = 'UTC'
+time.tzset()
+
 ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location('local_stats', ROOT/'default/agents/local-stats.py')
 assert spec is not None and spec.loader is not None
@@ -239,6 +243,7 @@ ShellRoot {
 '''.replace('ROUTER_TITLE', json.dumps(label('title'))).replace('CASES', json.dumps(cases)).replace('MANIFEST', json.dumps(manifest)).replace('FIXTURE_NOW', str((now+1)*1000)))
   argv = ['bwrap', '--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib', '/lib64', '--proc', '/proc', '--dev', '/dev', '--ro-bind', '/etc/fonts', '/etc/fonts', '--ro-bind', str(ROOT), '/repo', '--bind', str(fixture), '/f', '--chdir', '/f', '--clearenv']
   environment = {'HOME': '/f/h', 'XDG_CONFIG_HOME': '/f/h/config', 'XDG_STATE_HOME': '/f/h/state', 'XDG_CACHE_HOME': '/f/h/cache', 'XDG_RUNTIME_DIR': '/f/r', 'OMARCHY_PATH': '/repo', 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/f/no-bus', 'PATH': '/f/b:/usr/bin', 'QT_QPA_PLATFORM': 'offscreen', 'QT_QPA_PLATFORMTHEME': '', 'QT_STYLE_OVERRIDE': 'Fusion', 'QT_QUICK_CONTROLS_STYLE': 'Basic', 'QSG_RHI_BACKEND': 'software', 'QT_QUICK_BACKEND': 'software'}
+  environment['TZ'] = os.environ['TZ']
   for key, value in environment.items(): argv += ['--setenv', key, value]
   argv += ['/usr/bin/qs', '-p', '/f', '--no-color']
   print('QML argv:', json.dumps(argv), flush=True)
