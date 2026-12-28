@@ -25,6 +25,8 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from random import Random
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
@@ -58,6 +60,39 @@ from agent_usage_fixtures import fixture_now, freeze_today  # noqa: E402
 freeze_today()
 today = collectors.today()
 stamp = fixture_now().isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+# ------------------------------------------------------- DeepSeek Harness zstd
+
+if collectors.zstd is not None:
+  zstd = collectors.zstd
+  rng = Random(21284)
+  large = rng.randbytes(128 * 1024)
+  row = b'{"type":"tool/result"}\n'
+  frames = zstd.compress(large) + zstd.compress(row) * 1024
+  decode = zstd.ZstdDecompressor
+  input_sizes = []
+
+  class MeasuredDecompressor:
+    def __init__(self):
+      self.decoder = decode()
+
+    def __getattr__(self, name):
+      return getattr(self.decoder, name)
+
+    def decompress(self, data, **kwargs):
+      input_sizes.append(len(data))
+      return self.decoder.decompress(data, **kwargs)
+
+  with patch.object(zstd, "ZstdDecompressor", MeasuredDecompressor):
+    check("DeepSeek decodes frames that cross input blocks", collectors.dsh_decompress(frames) == large + row * 1024)
+    check("DeepSeek bounds the input copied at each frame boundary", 0 < max(input_sizes, default=0) <= 64 * 1024)
+
+  checked = zstd.compress(large, options={zstd.CompressionParameter.checksum_flag: 1})
+  corrupt = checked[:-1] + bytes([checked[-1] ^ 1])
+  check("DeepSeek keeps earlier frames after a corrupt frame", collectors.dsh_decompress(zstd.compress(row) + corrupt) == row)
+  with patch.object(collectors, "DSH_MAX_LOG_BYTES", len(row)):
+    check("DeepSeek accepts exactly the decoded size limit", collectors.dsh_decompress(zstd.compress(row)) == row)
+    check("DeepSeek enforces the decoded size limit across frames", collectors.dsh_decompress(zstd.compress(row) * 2) is None)
 
 # ------------------------------------------------------------- untrusted values
 
