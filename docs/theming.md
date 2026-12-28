@@ -91,6 +91,19 @@ font = "JetBrainsMono Nerd Font"
 [shell.menu]
 selected_background = "accent"
 
+[bar]
+position = "bottom"
+background = "opaque"
+left = [{ id = "omarchy.menu", label = "Start" }, "omarchy.window-list"]
+right = ["omarchy.tray", "omarchy.network", { id = "omarchy.clock", format = "h:mm AP" }]
+
+[dock]
+visibility = "off"
+
+[desktop]
+side = "left"
+icons = ["home", { id = "trash", label = "Regret Bin" }]
+
 [branding]
 about = "logo.svg"
 
@@ -128,6 +141,9 @@ opacity = 0.98
 | `[windows.frame]` | A [frame](#titlebars-and-frames) around every window: `image`, `image_inactive`, `size`, `slice` and `repeat` |
 | `[terminal]` | `opacity` (0 to 1), `blur` and [`font`](#terminals), for all four terminals |
 | `[shell.<section>]` | What [`shell.toml`](#surface-tokens) sets, over the generated values, with `_` for `-` |
+| `[bar]` | `position` (`top`, `bottom`, `left` or `right`), `background` (`opaque`, `glassy` or `none`), and the [widgets](#bar-dock-and-desktop) in `left`, `center_begin`, `center`, `center_end`, `right` and `tray` |
+| `[dock]` | `position`, `background` (`auto`, `glassy` or `none`) and `visibility` (`always`, `first-app`, `hidden` or `off`) |
+| `[desktop]` | [Icons on the desktop](#bar-dock-and-desktop): `side` (`left`, `right` or `off`), `icons`, and `list` for a text listing |
 | `[keyboard]`, `[browser]` | `color`, for the keyboard's lights and the browser's toolbar |
 | `[branding]` | `about` and `screensaver`, each a text file, PNG or SVG in the theme |
 | `[cursors]` | `name`, a cursor set to use |
@@ -140,11 +156,20 @@ Sections at the top hold for both modes, and `[light.*]` and `[dark.*]` go over 
 
 ### In place of the user's own
 
-The layout, cursors and branding are things a user picks too. A theme's show while it is on, and theirs are back with the next theme.
+The bar, dock, desktop icons, layout, cursors and branding are things a user picks too. A theme's show while it is on, and theirs are back with the next theme.
 
 - **Layout:** `omarchy-theme-set-layout` sets the default, so a workspace with windows on it keeps the layout it has. Layouts saved for single workspaces are put aside and come back too. A default the user picks while the theme is on stays theirs.
 - **Cursors:** `name` is a set from `omarchy cursors list`. A theme can also bring its own in a `cursors/` folder, laid out as [a set](#drawing-a-set) is, and then needs no name. It is held to the same checks, so a theme from a git repo can ship one. A set that is missing or broken leaves the user's in use, and an account that never picked one is left alone.
 - **Branding:** `omarchy-branding-file` tells About and the screensaver what to show. Branding the user has set always comes first, and the theme's only replaces Omarchy's own. Pictures are turned into text with `omarchy media ascii`, and control characters are left out, since the text is printed in a terminal.
+
+### Bar, dock and desktop
+
+These arrange Omarchy's own plugins. `omarchy-theme-unpack` writes them to `unpacked/shell.json`, which the shell lays over the user's `shell.json` without changing it.
+
+- **Widgets:** each is an id, or a table with an `id` and any of `label` (the menu button's), `text` (the screen title's), `format`, `format_alt`, `vertical_format` and `vertical_format_alt` (the clock's), `min_width` and `max_width` (the window title's, and the window list's `max_width`), `app = "end"` (the menu bar leaves the app's name to a window title elsewhere), `always_show` (the indicators) and `show_percentage` (the battery). Naming any widget sets the whole bar, so a section left out is empty. Settings the theme leaves alone, such as the user's cities, stay theirs.
+- **Desktop icons:** `computer`, `disk`, `home`, `documents`, `network`, `terminal`, `browser`, `settings` and `trash`, each with a `label` if it should have another name. `[desktop.list]` shows them as lines of text, between its `title` and `footer`.
+- **Only Omarchy's own:** a theme can't name another plugin, a command or a QML file, since those run code. The user's own plugins on a bar the theme replaces come back with it.
+- **Changes while it is on:** a change to a key the theme sets, such as a widget added to its bar or dragged elsewhere, belongs to that theme. It is there again when the user comes back to it, and `omarchy bar defaults` or `omarchy dock defaults` drops it. A change to any other key, such as an app pinned to the dock, is to the user's own.
 
 ### Titlebars and frames
 
