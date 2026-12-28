@@ -697,10 +697,11 @@ SH
 
 chmod +x "$cli_tmp/bin/bluetoothctl" "$cli_tmp/bin/rfkill" "$cli_tmp/bin/systemctl" "$cli_tmp/bin/sudo"
 
+# Successful scans finish on discovery. Only the LE-only cases need a forced timeout.
+unset OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS
 bt_cli() {
   PATH="$cli_tmp/bin:$ROOT/bin:$PATH" TEST_STATE_DIR="$BT_STATE_DIR" \
     OMARCHY_BLUETOOTH_POWER_WAIT_SECONDS=0 \
-    OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS="${OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS:-0.2}" \
     "$ROOT/bin/omarchy-bluetooth" "$@"
 }
 
@@ -959,7 +960,7 @@ printf 'no\n' >"$BT_STATE_DIR/leonly_trusted"
 printf 'no\n' >"$BT_STATE_DIR/leonly_connected"
 
 : >"$BT_STATE_DIR/bt.log"
-out=$(OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS=0.1 bt_cli pair "Fast Pair Tag" --json)
+out=$(OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS=0 bt_cli pair "Fast Pair Tag" --json)
 python3 - "$out" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
@@ -971,7 +972,7 @@ grep -qx "bluetoothctl:stdin scan bredr" "$BT_STATE_DIR/bt.log" || fail "LE-only
 # Re-running pair on an already-paired pure LE-only Fast Pair tag must probe
 # BR/EDR before removing and keep the LE pairing intact when BR/EDR is absent.
 : >"$BT_STATE_DIR/bt.log"
-out=$(OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS=0.1 bt_cli pair "Fast Pair Tag" --json)
+out=$(OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS=0 bt_cli pair "Fast Pair Tag" --json)
 python3 - "$out" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
@@ -982,7 +983,7 @@ grep -qx "bluetoothctl:stdin scan bredr" "$BT_STATE_DIR/bt.log" || fail "already
 pass "bluetooth CLI pair falls back cleanly for LE-only Fast Pair devices without BR/EDR"
 
 : >"$BT_STATE_DIR/bt.log"
-TEST_STALE_BREDR=1 bt_cli pair "Fast Pair Tag" --json >/dev/null || fail "cached pairing alone must not trigger removal"
+OMARCHY_BLUETOOTH_BREDR_SCAN_SECONDS=0 TEST_STALE_BREDR=1 bt_cli pair "Fast Pair Tag" --json >/dev/null || fail "cached pairing alone must not trigger removal"
 ! grep -q "remove AA:BB:CC:DD:EE:07" "$BT_STATE_DIR/bt.log" || fail "keep the LE bond without fresh discovery"
 pass "bluetooth CLI distinguishes cached BR/EDR pairing from discovery"
 
