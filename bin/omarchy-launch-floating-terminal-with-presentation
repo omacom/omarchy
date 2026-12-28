@@ -3,6 +3,8 @@
 # omarchy:summary=Launch a floating terminal with the Omarchy presentation wrapper
 # omarchy:args=<command>
 
+[[ ${1:-} == "-h" || ${1:-} == "--help" ]] && exec omarchy launch floating-terminal-with-presentation --help
+
 cmd="$*"
 # Cancellation (130) closes the window without a Done/Failed prompt.
 presentation_script="omarchy-show-logo; $cmd; code=\$?; if (( code != 130 )); then omarchy-show-done \$code; fi"
