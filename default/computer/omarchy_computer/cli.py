@@ -53,10 +53,9 @@ def _stdin_or(text: str) -> str:
 
 def _typed_text(text: str) -> None:
   from . import keyboard
-  if not text:
-    raise Usage("Nothing to type")
   if any(char in keyboard.CONTROL_CHARS for char in text):
     raise Usage("Use key for Tab or Return, and press --text to fill a multiline field")
+  keyboard.checked_text(text)
 
 
 def _key_combos(combos: list) -> list:
@@ -217,6 +216,8 @@ def run(verb: str, argv: list):
   from . import hypr
 
   a = _parser(verb).parse_args(argv)
+  if verb == "type" and (a.text != "-" or not STDIN):  # Read piped text only once, at the point of typing.
+    _typed_text(_stdin_or(a.text))
   if verb == "serve":
     from . import serve
     serve.run(a.foreground)
@@ -270,8 +271,6 @@ def _run(verb: str, a):
     from . import keyboard
     for combo in a.combos:
       keyboard.parse_combo(combo)  # a bad combo is a usage error before anything is asked of the desktop
-  if verb == "type" and (a.text != "-" or not STDIN):  # so is text that can't be typed; standard input is read later
-    _typed_text(_stdin_or(a.text))
   report = verb in ("press", "key", "type", "sequence") and not a.json and not a.no_changes
   shown = hypr.windows() if report else []
   focused_before = next((w for w in shown if w["focused"]), None)

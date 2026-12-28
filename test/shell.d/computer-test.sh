@@ -31,6 +31,9 @@ omarchy-agent-computer controls --no-changes >/dev/null 2>&1 || status=$?
 status=0
 env -u HYPRLAND_INSTANCE_SIGNATURE omarchy-agent-computer type "" --foreground >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "typing nothing should exit 2 without a desktop to ask, got $status"
+status=0
+env -u HYPRLAND_INSTANCE_SIGNATURE -u OMARCHY_AGENT_DESKTOP XDG_RUNTIME_DIR="$TMP_ROOT" omarchy-agent-computer type $'\v' >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "typing a control character should exit 2 before starting the agent desktop, got $status"
 
 # One process answers every request with a line of its own, a bad one included, and ends with its input.
 printf '%s\n' 'nonsense' '{"id":1,"verb":"watch"}' '{"id":2,"verb":"click","args":["left","10"]}' '{"id":3,"verb":"type","args":["-"]}' \
