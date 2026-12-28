@@ -599,13 +599,8 @@ pass 'audio-tuning matches FRANMJCP07 and FRANQE0006 to flower-sakura and reject
 # Product SKU matching in sku_matches ignores case across locales.
 (
   source <(sed -n '/^sku_matches()/,/^}/p' "$ROOT/bin/omarchy-audio-tuning")
-  cat() {
-    if [[ ${1:-} == /sys/class/dmi/id/product_sku ]]; then
-      echo "SKU-INTEL-1"
-    else
-      command cat "$@"
-    fi
-  }
+  OMARCHY_DMI_PATH="$sku_dmi"
+  echo "SKU-INTEL-1" >"$sku_dmi/product_sku"
 
   LC_ALL=C sku_matches "sku-intel-1" || fail "sku_matches matches SKU in C locale"
 
