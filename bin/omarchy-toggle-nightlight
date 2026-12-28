@@ -68,19 +68,26 @@ fi
 # A freshly-started hyprsunset applies its default temperature at the end of
 # its boot, overriding anything set before then — so resend until it sticks. One
 # that has finished starting applies it at once, so it needs no wait.
-for _ in {1..10}; do
-  hyprctl hyprsunset temperature $TARGET_TEMP >/dev/null 2>&1
-  if [[ $STARTING == "false" && $(current_temp) == "$TARGET_TEMP" ]]; then
-    break
-  fi
-  sleep 0.2
-  [[ $(current_temp) == "$TARGET_TEMP" ]] && break
-done
+apply_temperature() {
+  for _ in {1..10}; do
+    hyprctl hyprsunset temperature "$TARGET_TEMP" >/dev/null 2>&1
+    if [[ $STARTING == "false" && $(current_temp) == "$TARGET_TEMP" ]]; then
+      return 0
+    fi
+    sleep 0.2
+    [[ $(current_temp) == "$TARGET_TEMP" ]] && return 0
+  done
+  return 1
+}
+
+status=0
+apply_temperature || status=1
 
 # Even 6500K tints the screen, so off also resets to the identity matrix;
 # hyprsunset keeps reporting 6500K, which --status reads as off
 if (( TARGET_TEMP == OFF_TEMP )); then
-  hyprctl hyprsunset identity >/dev/null 2>&1
+  hyprctl hyprsunset identity >/dev/null 2>&1 || status=1
 fi
 
 omarchy-shell -q nightlight refresh
+exit "$status"
