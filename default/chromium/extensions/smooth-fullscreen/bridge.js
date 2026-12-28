@@ -6,7 +6,9 @@
     TOLD = "smooth-fullscreen-desk";
   const OPS = ["enter", "leave", "away", "cancel", "track", "ready", "clean"];
   let port = null;
-  const told = (message) => document.dispatchEvent(new CustomEvent(TOLD, { detail: JSON.stringify(message) }));
+  // Only what has happened: the page is not told what else the desktop says, like the size of the
+  // screen, which the browser may hide from it.
+  const told = ({ op }) => document.dispatchEvent(new CustomEvent(TOLD, { detail: JSON.stringify({ op }) }));
   function connect() {
     if (port) return port;
     port = chrome.runtime.connect();

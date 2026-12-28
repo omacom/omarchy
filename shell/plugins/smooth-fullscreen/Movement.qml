@@ -58,10 +58,7 @@ Item {
   }
   function answer(to, op) {
     if (to) {
-      to.write(JSON.stringify({
-        op: op,
-        px: [Math.round(panel.width * root.sc), Math.round(panel.height * root.sc)]
-      }) + "\n");
+      to.write(JSON.stringify({ op: op }) + "\n");
       to.flush();
     }
   }

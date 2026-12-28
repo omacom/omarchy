@@ -37,7 +37,6 @@
   const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const waits = new Map(); // what the desktop is to say next
-  let pixels = null; // the screen's size, from the desktop
   let desk = false; // the desktop is with us
   let astray = false; // the window came back in another place: no use in waiting
   let off = false; // switched off since this page was opened
@@ -47,8 +46,7 @@
       setTimeout(done, ms, false);
     });
   document.addEventListener(TOLD, (event) => {
-    const { op, px } = JSON.parse(event.detail);
-    if (px) pixels = px;
+    const { op } = JSON.parse(event.detail);
     if (op === "no") {
       desk = false;
       for (const done of waits.values()) done(false);
@@ -56,8 +54,11 @@
     else if (op === "moved") astray = true;
     else waits.get(op)?.(true);
   });
-  const wide = () => (pixels ? pixels[0] / devicePixelRatio : screen.width),
-    high = () => (pixels ? pixels[1] / devicePixelRatio : screen.height);
+  // The page fills the screen: by its shape, as a zoomed page is smaller in its own pixels than the screen is.
+  const screenShape = () => screen.width / screen.height;
+  const allOfScreen = () => outerHeight >= screen.height - 2;
+  const fills = () =>
+    allOfScreen() && innerHeight >= home.least && Math.abs(innerWidth / innerHeight / screenShape() - 1) < 0.01;
 
   // ---- What the website may not hear yet.
   const element = Object.getOwnPropertyDescriptor(Document.prototype, "fullscreenElement").get,
@@ -216,9 +217,9 @@
   function lift(video, to) {
     const r = home.rect,
       b = home.box,
-      W = wide(),
-      H = high(),
-      k = Math.min(W / b.width, H / b.height);
+      // fullscreen, as large as fits
+      w = `min(100vw, 100vh * ${b.width / b.height})`,
+      h = `min(100vh, 100vw * ${b.height / b.width})`;
     sheet.replaceSync(`
       [data-sf-up] { position: fixed !important; inset: auto !important; left: ${r.x}px !important; top: ${r.y}px !important; width: ${r.width}px !important; height: ${r.height}px !important;
         margin: 0 !important; border: 0 !important; padding: 0 !important; max-width: none !important; max-height: none !important; min-width: 0 !important; min-height: 0 !important;
@@ -226,10 +227,10 @@
         background: #000 !important; overflow: clip !important; transition: none !important; border-radius: 0 !important; pointer-events: none !important }
       [data-sf-mark] { position: fixed !important; inset: auto !important; margin: 0 !important; border: 0 !important; padding: 0 !important; width: 12px !important; height: 4px !important;
         left: ${b.x}px !important; top: ${b.y}px !important; overflow: clip; display: block; background: linear-gradient(90deg, #0f0 4px, #00f 4px, #00f 8px, #f00 8px) !important; pointer-events: none !important }
-      @media (min-width: ${W - 2}px) and (min-height: ${H - 2}px) {
+      @media (min-aspect-ratio: ${(screenShape() * 0.99).toFixed(4)}) and (max-aspect-ratio: ${(screenShape() * 1.01).toFixed(4)}) and (min-height: ${home.least}px) {
         :root, body { scrollbar-width: none !important }
-        [data-sf-up=full] { left: 0 !important; top: 0 !important; width: ${W}px !important; height: ${H}px !important }
-        [data-sf-mark=full] { left: ${(W - b.width * k) / 2}px !important; top: ${(H - b.height * k) / 2}px !important } }`);
+        [data-sf-up=full] { left: 0 !important; top: 0 !important; width: 100vw !important; height: 100vh !important }
+        [data-sf-mark=full] { left: calc((100vw - ${w}) / 2) !important; top: calc((100vh - ${h}) / 2) !important } }`);
     if (!document.adoptedStyleSheets.includes(sheet))
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     up = video;
@@ -386,7 +387,7 @@
       await frame();
       if (
         !!full() === inside &&
-        (inside ? innerHeight >= high() - 2 : innerWidth === home.inner[0] && innerHeight === home.inner[1])
+        (inside ? fills() : innerWidth === home.inner[0] && innerHeight === home.inner[1])
       )
         break;
     }
@@ -506,6 +507,7 @@
         rect: sized(shape(video) ? video : site),
         box: boxOf(video),
         inner: [innerWidth, innerHeight],
+        least: innerHeight + (allOfScreen() ? 0 : 1), // what it is higher than in fullscreen
         dpr: devicePixelRatio,
         shape: shape(video),
         chain: new Set(),
