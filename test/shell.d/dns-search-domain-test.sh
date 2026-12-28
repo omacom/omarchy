@@ -44,7 +44,8 @@ cat >"$stub_bin/nmcli" <<'STUB'
 if [[ "$*" == "-t -f UUID,TYPE connection show --active" ]]; then
   printf '%s\n' \
     "uuid-eth:802-3-ethernet" \
-    "uuid-wifi:802-11-wireless"
+    "uuid-wifi:802-11-wireless" \
+    "uuid-vpn:vpn"
 elif [[ "$*" == "-t -f UUID,TYPE connection show" ]]; then
   printf '%s\n' \
     "uuid-eth:802-3-ethernet" \
