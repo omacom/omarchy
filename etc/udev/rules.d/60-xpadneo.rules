@@ -1,0 +1,15 @@
+# Mark devices supported by xpadneo
+# Only when the xpadneo driver exists for the booted kernel: on a fallback
+# kernel without hid_xpadneo, the rule stays inert and hid-generic keeps the
+# controller bound with its input nodes.
+ACTION=="bind", SUBSYSTEM=="hid", TEST=="/sys/bus/hid/drivers/xpadneo/bind", KERNEL=="0005:045E:*", KERNEL=="*:02FD.*|*:02E0.*|*:0B05.*|*:0B13.*|*:0B20.*|*:0B22.*", ENV{ID_XPADNEO_SUPPORTED}="1"
+ACTION=="bind", SUBSYSTEM=="hid", TEST=="/sys/bus/hid/drivers/xpadneo/bind", KERNEL=="0005:0B05:1ABD.*", ENV{ID_XPADNEO_SUPPORTED}="1"
+
+# Rebind driver to xpadneo
+# DRIVER is taken from the queued event, and the kernel may already have
+# rebound the device to xpadneo when the module was loaded, so check the
+# current binding in sysfs to avoid initializing the device twice
+ACTION=="bind", SUBSYSTEM=="hid", TEST=="/sys/bus/hid/drivers/xpadneo/bind", DRIVER!="xpadneo", ENV{ID_XPADNEO_SUPPORTED}=="1", TEST!="/sys/bus/hid/drivers/xpadneo/%k", ATTR{driver/unbind}="%k", ATTR{[drivers/hid:xpadneo]bind}="%k"
+
+# Tag xpadneo devices for access in the user session
+ACTION!="remove", DRIVERS=="xpadneo", SUBSYSTEM=="input", ENV{ID_INPUT_JOYSTICK}=="1", TAG+="uaccess", MODE="0664", ENV{LIBINPUT_IGNORE_DEVICE}="1"
