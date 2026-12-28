@@ -20,6 +20,12 @@ printf '%s\0' "\$@" >"$test_tmp/window-argv"
 STUB
 chmod +x "$test_tmp/omarchy/bin/omarchy-launch-terminal"
 
+if OMARCHY_PATH="$test_tmp/omarchy" "$ROOT/bin/omarchy-launch-tui" --title=Work --app-id=org.omarchy.test 2>"$test_tmp/error"; then
+  fail "launch-tui needs a command after its window options"
+fi
+[[ ! -e $test_tmp/window-argv && $(<"$test_tmp/error") == Usage:* ]] || fail "launch-tui prints usage without opening a terminal"
+pass "launch-tui rejects a missing command before launching a terminal"
+
 launch() {
   rm -f "$test_tmp/window-env" "$test_tmp/window-argv"
   env -u NO_COLOR -u PAGER -u GIT_PAGER "$@" \

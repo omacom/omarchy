@@ -12,6 +12,12 @@ while [[ ${1:-} == --app-id=* || ${1:-} == --title=* ]]; do
   esac
   shift
 done
+
+if [[ -z ${1:-} ]]; then
+  echo "Usage: omarchy-launch-tui [--app-id=<app-id>] [--title=<title>] <command> [args...]" >&2
+  exit 1
+fi
+
 [[ -z $APP_ID ]] && APP_ID="org.omarchy.$(basename -- "$1")"
 
 # Without --title, the window is named after the command it runs.
