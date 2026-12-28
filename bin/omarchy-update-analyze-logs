@@ -19,9 +19,7 @@ update_output() {
 # machine, since pacman prints the description before the hook checks for a Mac,
 # but it only builds an initramfs on one.
 limine_skipped=0
-apple_silicon=0
 if omarchy-hw-aarch64-apple; then
-  apple_silicon=1
   initcpio_hook="Updating linux initcpios"
   # limine-apple-gate consumes the second hook without building until activation.
   [[ -e ${OMARCHY_LIMINE_GATE:-/var/lib/omarchy/limine.enabled} && -f ${OMARCHY_LIMINE_DEFAULT:-/etc/default/limine} ]] || limine_skipped=1
@@ -86,6 +84,7 @@ mapfile -t scan_lines < <(
         apple_hook = index($0, "Updating linux initcpios under /boot (Apple Silicon)")
         hooks++
         in_hook = 1
+        preset_pending = 0
         builds = 0
         successes = 0
         hook_failed = 0
@@ -102,6 +101,7 @@ mapfile -t scan_lines < <(
         next
       }
       if ($0 ~ /Building image from preset:/) {
+        preset_pending = 1
         builds++
         cur_target = ""
         line = $0
@@ -115,6 +115,11 @@ mapfile -t scan_lines < <(
           h_builds[cur_target]++
         }
       } else if ($0 ~ /Starting build:/) {
+        # A preset announces the same build before mkinitcpio prints its kernel version.
+        if (preset_pending) {
+          preset_pending = 0
+          next
+        }
         builds++
         cur_target = ""
         line = $0
@@ -137,6 +142,7 @@ mapfile -t scan_lines < <(
           h_ok[cur_target]++
         }
       } else if ($0 ~ /(Initcpio image generation successful|Image generation successful)/) {
+        preset_pending = 0
         successes++
         if (cur_target != "") h_ok[cur_target]++
       } else if ($0 ~ /mkinitcpio failed for kernel /) {
@@ -201,22 +207,16 @@ done
 if [[ $initramfs_result == "ok" ]]; then
   if [[ -n ${unresolved_targets["*"]:-} ]]; then
     clear_unscoped=1
-    if [[ -n ${OMARCHY_BOOT_MODULES:-} || -z ${OMARCHY_UPDATE_LOG_PATH:-} ]]; then
-      installed_count=0
-      for pkgbase_file in "$modules_dir"/*/pkgbase; do
-        [[ -f $pkgbase_file ]] || continue
-        pkg=$(<"$pkgbase_file")
-        pkg=${pkg%%[[:space:]]*}
-        [[ -n $pkg ]] || continue
-        installed_count=$((installed_count + 1))
-        if [[ -z ${succeeded_map["$pkg"]:-} ]]; then
-          clear_unscoped=0
-        fi
-      done
-      if (( installed_count > 1 && ${#succeeded_map[@]} == 0 )); then
+    for pkgbase_file in "$modules_dir"/*/pkgbase; do
+      [[ -f $pkgbase_file ]] || continue
+      pkg=$(<"$pkgbase_file")
+      pkg=${pkg%%[[:space:]]*}
+      [[ -n $pkg ]] || continue
+      if [[ -z ${succeeded_map["$pkg"]:-} ]]; then
         clear_unscoped=0
+        break
       fi
-    fi
+    done
     if (( clear_unscoped )); then
       unset 'unresolved_targets[*]'
     fi

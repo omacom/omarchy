@@ -710,6 +710,11 @@ pass "omarchy-migrate reports migrations left pending, and only to an update tha
 
 custom_log="$test_tmp/custom-update.log"
 marker="$XDG_STATE_HOME/omarchy/initramfs-warning"
+boot_mods="$test_tmp/boot-modules"
+mkdir -p "$boot_mods/6.17.2-arch1-1" "$boot_mods/6.12.10-lts"
+printf 'linux\n' >"$boot_mods/6.17.2-arch1-1/pkgbase"
+printf 'linux-lts\n' >"$boot_mods/6.12.10-lts/pkgbase"
+export OMARCHY_BOOT_MODULES="$boot_mods"
 : >"$events"
 rm -f "$marker"
 printf 'Updating linux initcpios...\nERROR: mkinitcpio failed\n' >"$custom_log"
@@ -724,38 +729,38 @@ OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarc
 
 # Two successful presets clear the persistent marker.
 : >"$events"
-printf 'Updating linux initcpios...\n==> Building image from preset: /etc/mkinitcpio.d/linux.preset: default\n==> Initcpio image generation successful\n==> Building image from preset: /etc/mkinitcpio.d/linux-lts.preset: default\n==> Initcpio image generation successful\n' >"$custom_log"
+printf 'Updating linux initcpios...\n==> Building image from preset: /etc/mkinitcpio.d/linux.preset: default\n==> Starting build: 6.17.2-arch1-1\n==> Initcpio image generation successful\n==> Building image from preset: /etc/mkinitcpio.d/linux-lts.preset: default\n==> Initcpio image generation successful\n' >"$custom_log"
 OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
 [[ ! -s $events && ! -e $marker ]] || fail "all presets succeeding clears the initramfs marker" "$(cat "$events")"
 
 # Systemd-boot's Updating Omarchy boot images... hook catches mkinitcpio and sync failures.
-boot_mods="$test_tmp/boot-modules"
-mkdir -p "$boot_mods/6.17.2-arch1-1" "$boot_mods/6.12.10-lts"
-printf 'linux\n' >"$boot_mods/6.17.2-arch1-1/pkgbase"
-printf 'linux-lts\n' >"$boot_mods/6.12.10-lts/pkgbase"
 : >"$events"
 printf '( 4/12) Updating Omarchy boot images...\n==> Starting build: '\''6.17.2-arch1-1'\''\n==> ERROR: module missing\nmkinitcpio failed for kernel linux (6.17.2-arch1-1)\n' >"$custom_log"
-OMARCHY_BOOT_MODULES="$boot_mods" OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
+OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
 [[ $(<"$events") == "warn=initramfs" && -e $marker ]] || fail "systemd-boot boot-image failure records initramfs marker" "$(cat "$events")"
 
 # An unrelated kernel rebuilding cleanly must NOT clear an earlier failed kernel.
 : >"$events"
 printf '( 4/12) Updating Omarchy boot images...\n==> Starting build: '\''6.12.10-lts'\''\n==> Image generation successful\n' >"$custom_log"
-OMARCHY_BOOT_MODULES="$boot_mods" OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
+OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
 [[ ! -s $events && -e $marker ]] || fail "unrelated linux-lts rebuild must not clear earlier linux boot warning" "$(cat "$marker" 2>/dev/null || true)"
 
 # Rebuilding the failed kernel cleanly clears the marker, and padded ( 5/12) closes the hook
 # so a later unrelated hook error does not cause a false positive.
 : >"$events"
 printf '( 4/12) Updating Omarchy boot images...\n==> Starting build: '\''6.17.2-arch1-1'\''\n==> Image generation successful\n( 5/12) Running unrelated hook...\n==> ERROR: unrelated hook failure\n' >"$custom_log"
-OMARCHY_BOOT_MODULES="$boot_mods" OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
+OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
 [[ ! -s $events && ! -e $marker ]] || fail "rebuilding linux cleanly clears marker and ignores later padded-counter hook errors" "$(cat "$events" "$marker" 2>/dev/null || true)"
 
 # A post-build sync failure inside Updating Omarchy boot images... still records a warning.
 : >"$events"
 printf '( 4/12) Updating Omarchy boot images...\n==> Starting build: '\''6.17.2-arch1-1'\''\n==> Image generation successful\nerror: command failed to execute correctly\n' >"$custom_log"
-OMARCHY_BOOT_MODULES="$boot_mods" OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
+OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
 [[ $(<"$events") == "warn=initramfs" && -e $marker ]] || fail "omarchy-boot-sync publish failure inside hook records initramfs marker" "$(cat "$events")"
+: >"$events"
+printf '( 4/12) Updating Omarchy boot images...\n==> Starting build: 6.12.10-lts\n==> Image generation successful\n' >"$custom_log"
+OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
+[[ ! -s $events && -e $marker ]] || fail "a partial rebuild cleared a failed boot sync"
 rm -f "$marker"
 pass "omarchy-update-analyze-logs tracks every preset and persists initramfs warnings across logouts"
 
@@ -1043,7 +1048,9 @@ def initramfs_warning():
     assert not reboots(), "rebooted after a retry that built no initramfs"
 
     log = live.dir / "log"
-    log.write_text("Updating linux initcpios...\n==> Initcpio image generation successful\n")
+    log.write_text("Updating linux initcpios...\n"
+                   "==> Starting build: 6.17.2-arch1-1\n==> Initcpio image generation successful\n"
+                   "==> Starting build: 6.12.10-lts\n==> Initcpio image generation successful\n")
     live.env["OMARCHY_UPDATE_LOG_PATH"] = str(log)
     live.run(f"{ROOT}/bin/omarchy-update-analyze-logs", "0")
     assert not reboots(), "a finished run turned safe after the fact"
