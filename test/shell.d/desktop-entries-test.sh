@@ -51,29 +51,50 @@ entry "$HOME/.local/share/applications/agent.desktop" 'X-Omarchy-Dock-Click=new'
 entry "$scratch/system/applications/agent.desktop" 'X-Omarchy-Dock-Click=workspace'
 entry "$scratch/system/applications/files.desktop" $'NoDisplay=true\nX-Omarchy-Dock-Click=workspace'
 
-actual=$(bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy')
-hidden=$(awk -F'\t' '$1 == "hidden" { print $2 }' <<<"$actual")
+no_fallback_bin="$scratch/no-fallback-bin"
+mkdir -p "$no_fallback_bin"
+for cmd in find awk; do
+  cat > "$no_fallback_bin/$cmd" <<EOF
+#!/bin/bash
+touch "$scratch/fallback-invoked"
+printf 'unexpected bash fallback: %s\n' "\$0" >&2
+exit 99
+EOF
+  chmod +x "$no_fallback_bin/$cmd"
+done
+
+actual_out="$scratch/actual.out"
+rust_out="$scratch/rust.out"
+bash_out="$scratch/bash.out"
+live_rust_out="$scratch/live-rust.out"
+live_bash_out="$scratch/live-bash.out"
+
+PATH="$no_fallback_bin:$PATH" bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy' > "$actual_out"
+[[ ! -e $scratch/fallback-invoked ]] || fail "desktop-entries.sh dispatches to the built Rust core without running Bash fallback"
+
+hidden=$(awk -F'\t' '$1 == "hidden" { print $2 }' "$actual_out")
 expected=$'user-hidden\nfiles\nnested-deeper-app\nnested-space name\nnot-hyprland\nquote" app\nvendor\nnix'
 [[ $hidden == "$expected" ]] || fail "hidden entries changed IDs, directory precedence, or desktop visibility: $hidden"
 pass "hidden entries preserve nested IDs, unusual filenames, overrides, and desktop filters"
 
-clicks=$(awk -F'\t' '$1 == "dock-click" { print $2 " " $3 }' <<<"$actual")
+clicks=$(awk -F'\t' '$1 == "dock-click" { print $2 " " $3 }' "$actual_out")
 [[ $clicks == $'new agent\nworkspace files' ]] || fail "dock click modes ignore X-Omarchy-Dock-Click or its overrides: $clicks"
 pass "dock click modes come from X-Omarchy-Dock-Click, with the user's entry winning"
 
-rust_direct=$("$rust_core" 'Hyprland:Omarchy')
-bash_fallback=$(OMARCHY_DESKTOP_ENTRIES_DISABLE_RUST=1 bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy')
-[[ $actual == "$rust_direct" ]] || fail "desktop-entries.sh dispatches to the built Rust core" "$(diff -u <(printf '%s\n' "$rust_direct") <(printf '%s\n' "$actual") || true)"
-[[ $rust_direct == "$bash_fallback" ]] || fail "Rust core and Bash fallback output match byte-for-byte on fixtures" "$(diff -u <(printf '%s\n' "$bash_fallback") <(printf '%s\n' "$rust_direct") || true)"
+"$rust_core" 'Hyprland:Omarchy' > "$rust_out"
+OMARCHY_DESKTOP_ENTRIES_DISABLE_RUST=1 bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy' > "$bash_out"
+cmp -s "$actual_out" "$rust_out" || fail "desktop-entries.sh dispatches to the built Rust core" "$(diff -u "$rust_out" "$actual_out" || true)"
+pass "desktop-entries.sh dispatches to the built Rust core"
+cmp -s "$rust_out" "$bash_out" || fail "Rust core and Bash fallback output match byte-for-byte on fixtures" "$(diff -u "$bash_out" "$rust_out" || true)"
 pass "Rust core and Bash fallback output match byte-for-byte on fixtures"
 
 # Compare direct Rust core vs Bash fallback on the live system's desktop entries.
 if [[ -n $orig_xdg_set ]]; then
-  live_rust=$(HOME="$orig_home" XDG_DATA_DIRS="$orig_xdg" LC_ALL=C "$rust_core" 'Hyprland:Omarchy')
-  live_bash=$(HOME="$orig_home" XDG_DATA_DIRS="$orig_xdg" LC_ALL=C OMARCHY_DESKTOP_ENTRIES_DISABLE_RUST=1 bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy')
+  HOME="$orig_home" XDG_DATA_DIRS="$orig_xdg" LC_ALL=C "$rust_core" 'Hyprland:Omarchy' > "$live_rust_out"
+  HOME="$orig_home" XDG_DATA_DIRS="$orig_xdg" LC_ALL=C OMARCHY_DESKTOP_ENTRIES_DISABLE_RUST=1 bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy' > "$live_bash_out"
 else
-  live_rust=$(HOME="$orig_home" env -u XDG_DATA_DIRS LC_ALL=C "$rust_core" 'Hyprland:Omarchy')
-  live_bash=$(HOME="$orig_home" env -u XDG_DATA_DIRS LC_ALL=C OMARCHY_DESKTOP_ENTRIES_DISABLE_RUST=1 bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy')
+  HOME="$orig_home" env -u XDG_DATA_DIRS LC_ALL=C "$rust_core" 'Hyprland:Omarchy' > "$live_rust_out"
+  HOME="$orig_home" env -u XDG_DATA_DIRS LC_ALL=C OMARCHY_DESKTOP_ENTRIES_DISABLE_RUST=1 bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy' > "$live_bash_out"
 fi
-[[ $live_rust == "$live_bash" ]] || fail "Rust core and Bash fallback output match byte-for-byte on live system" "$(diff -u <(printf '%s\n' "$live_bash") <(printf '%s\n' "$live_rust") || true)"
+cmp -s "$live_rust_out" "$live_bash_out" || fail "Rust core and Bash fallback output match byte-for-byte on live system" "$(diff -u "$live_bash_out" "$live_rust_out" || true)"
 pass "Rust core and Bash fallback output match byte-for-byte on live system"
