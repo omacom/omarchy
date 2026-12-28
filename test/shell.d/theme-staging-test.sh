@@ -276,6 +276,21 @@ previews="$home/.cache/omarchy/theme-selector/previews"
 [[ $(file -b --mime-type "$previews/hostile.jpg") == "image/png" ]] && ! grep -q "$marker" "$previews/hostile.jpg" || fail "an installed theme's preview is a cleaned copy"
 [[ $(readlink "$previews/mine.png") == "$mine/preview.png" ]] || fail "the user's own preview is shown as it is" "$(ls -l "$previews")"
 
+# Overwriting an installed theme's preview in place must refresh its cleaned copy
+# even when the theme directory's mtime is unchanged.
+before_hash=$(sha256sum "$previews/hostile.jpg" | cut -d' ' -f1)
+dir_mtime=$(stat -c '%.9Y' "$hostile")
+magick -size 16x16 xc:blue "$test_tmp/new-preview.jpg"
+cat "$test_tmp/new-preview.jpg" >"$hostile/preview.jpg"
+[[ $(stat -c '%.9Y' "$hostile") == "$dir_mtime" ]] || fail "overwriting preview.jpg in place leaves the theme directory mtime unchanged"
+mkdir "$test_tmp/stub"
+printf '#!/bin/bash\n' >"$test_tmp/stub/omarchy-menu-images"
+chmod +x "$test_tmp/stub/omarchy-menu-images"
+HOME="$home" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stub:$PATH" bash "$ROOT/bin/omarchy-theme-switcher" --print-rows
+rm -r "$test_tmp/stub"
+after_hash=$(sha256sum "$previews/hostile.jpg" | cut -d' ' -f1)
+[[ $after_hash != "$before_hash" ]] || fail "overwriting an installed theme's preview in place refreshes the cleaned copy"
+
 pass "the theme picker shows an installed theme by a cleaned copy"
 
 # The name is joined into paths that get removed and copied into.
