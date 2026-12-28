@@ -261,7 +261,7 @@ Item {
     }
 
     if (ImagePickerModel.isGroup(path)) {
-      showGroup(labelForPath(path), currentThemePreview())
+      showGroup(labelForPath(path), currentThemePreview() || selectedImage)
       return
     }
 
