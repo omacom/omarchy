@@ -465,7 +465,15 @@ for pkg in repo-hash omarchy-local arch-local alarm-local; do
 done
 pass "checksum-validated and distro-packaged foreign packages are skipped"
 
+qmi_ignored=$(aur_stanza "gcc14" "Unknown Packager" "Explicitly installed" "None")
+run_aur_update env TEST_QMI_OUT="$qmi_ignored" || fail "ignored packages alone leave no work"
+if grep -Eq '^(yay |omarchy-pkg-aur-accessible)' "$aur_tmp/log"; then
+  fail "an ignored package alone must not probe the AUR or run yay" "$(<"$aur_tmp/log")"
+fi
+pass "ignored packages alone do not trigger an AUR update"
+
 qmi_mixed=$({
+  aur_stanza "gcc14-libs" "Unknown Packager" "Explicitly installed" "None"
   aur_stanza "repo-kernel" "Omarchy <pkgs@omarchy.org>" "Explicitly installed" "Signature"
   aur_stanza "repo-dep" "Omarchy <pkgs@omarchy.org>" "Installed as a dependency for another package" "Signature"
   aur_stanza "local-app" "Unknown Packager" "Explicitly installed" "None"
