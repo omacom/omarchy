@@ -163,16 +163,24 @@ mkdir -p "$gpu_sysfs/card1/device/power"
 printf '0x10de\n' >"$gpu_sysfs/card1/device/vendor"
 printf 'suspended\n' >"$gpu_sysfs/card1/device/power/runtime_status"
 gpu_bin="$test_tmp/gpu-bin"
+gpu_called="$test_tmp/nvidia-smi-called"
 mkdir -p "$gpu_bin"
-cat >"$gpu_bin/nvidia-smi" <<'SH'
+cat >"$gpu_bin/nvidia-smi" <<SH
 #!/bin/bash
-echo "nvidia-smi was called on a suspended card" >&2
-exit 99
+: >"$gpu_called"
+printf '10, 1024, 8192, 50\n'
 SH
 chmod +x "$gpu_bin/nvidia-smi"
-if OMARCHY_ML_GPU_SYSFS="$gpu_sysfs" PATH="$gpu_bin:$PATH" "$ROOT/bin/omarchy-ml-gpu-status" >/dev/null 2>&1; then
+if OMARCHY_ML_GPU_SYSFS="$gpu_sysfs" PATH="$gpu_bin:$PATH" "$ROOT/bin/omarchy-ml-gpu-status" >/dev/null 2>&1 || [[ -e $gpu_called ]]; then
   fail "a suspended nvidia card is left asleep instead of queried"
 fi
+# If another NVIDIA card is active, status still queries and reports it.
+mkdir -p "$gpu_sysfs/card2/device/power"
+printf '0x10de\n' >"$gpu_sysfs/card2/device/vendor"
+printf 'active\n' >"$gpu_sysfs/card2/device/power/runtime_status"
+active_status=$(OMARCHY_ML_GPU_SYSFS="$gpu_sysfs" PATH="$gpu_bin:$PATH" "$ROOT/bin/omarchy-ml-gpu-status")
+[[ $active_status == "10% 1/8G 50°" && -e $gpu_called ]] ||
+  fail "an active nvidia card is still reported when another card is suspended" "$active_status"
 pass "gpu status leaves a runtime-suspended card asleep"
 
 index_output=$(OMARCHY_ML_GPU=nvidia "$ROOT/bin/omarchy-install-ml-pytorch" --print-index)
@@ -564,8 +572,16 @@ jq -e 'any(.[]; .app == "omarchy-ml-digest" and .urgency == 2)' "$test_tmp/criti
 # Two folded groups replay as two separate summaries, each its own card.
 printf '%s' "$(jq -s '.' "$notify_dir"/d1.json "$notify_dir"/d2.json "$notify_dir"/s1.json "$notify_dir"/s2.json)" \
   | "$ROOT/bin/omarchy-ml-notify-fold" --history-json >"$test_tmp/two-groups.json"
-jq -e '[.[] | select(.app == "omarchy-ml-digest")] | length == 2' "$test_tmp/two-groups.json" >/dev/null ||
-  fail "two folded groups replay as two separate summaries"
+node -e '
+  const fs = require("node:fs");
+  const load = require(process.argv[1]);
+  const Store = load("Store");
+  const rows = JSON.parse(fs.readFileSync(process.argv[2], "utf8"))
+    .filter(row => row.app === "omarchy-ml-digest")
+    .map(row => Store.restored(row));
+  if (rows.length !== 2 || new Set(rows.map(row => row.groupKey)).size !== 2) process.exit(1);
+' "$ROOT/test/shell.d/notifications/loader.cjs" "$test_tmp/two-groups.json" ||
+  fail "two folded groups replay as two separate summaries with distinct group keys"
 pass "history replay keeps summaries separate and critical"
 
 )

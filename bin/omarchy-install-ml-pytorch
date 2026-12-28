@@ -46,14 +46,24 @@ else
   # uv ships with the base install (install/omarchy-base.packages), so it is
   # called directly; a missing uv means the base install is broken.
   venv="${OMARCHY_ML_PYTORCH:-$HOME/.local/share/omarchy/ml/pytorch}"
-  # A venv without a completed install blocks retries: the menu treats its
-  # bin/python as an installed PyTorch. Clear unfinished leftovers first.
-  if [[ -d $venv && ! -f $venv/WHEEL_INDEX ]]; then
+  created_venv=0
+  # Only clear a directory left behind by an interrupted first install; never
+  # delete an existing project environment or a completed installation.
+  if [[ -f $venv/.omarchy-installing ]]; then
     rm -rf "$venv"
   fi
-  uv venv --python 3.12 "$venv"
-  if ! uv pip install --python "$venv/bin/python" torch --index-url "$index"; then
-    rm -rf "$venv"
+  if [[ ! -e $venv ]]; then
+    created_venv=1
+    mkdir -p "$venv"
+    : > "$venv/.omarchy-installing"
+  fi
+  cleanup_venv() {
+    if (( created_venv )); then
+      rm -rf "$venv"
+    fi
+  }
+  if ! uv venv --python 3.12 "$venv" || ! uv pip install --python "$venv/bin/python" torch --index-url "$index"; then
+    cleanup_venv
     exit 1
   fi
   printf '%s\n' "$index" > "$venv/WHEEL_INDEX"
@@ -76,7 +86,8 @@ tensor = torch.ones(2, device=device)
 print(f"ok {torch.__version__} {tensor.device} index {index}")
 PY
   then
-    rm -rf "$venv"
+    cleanup_venv
     exit 1
   fi
+  rm -f "$venv/.omarchy-installing"
 fi

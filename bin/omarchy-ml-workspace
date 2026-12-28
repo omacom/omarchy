@@ -191,9 +191,6 @@ def open_row(row, print_only):
 def monitor():
   return "nvtop" if shutil.which("nvtop") else "btop"
 
-def monitor():
-  return "nvtop" if shutil.which("nvtop") else "btop"
-
 def on_training_workspace(client):
   workspace = client.get("workspace") or {}
   name = workspace.get("name") if isinstance(workspace, dict) else ""
@@ -209,11 +206,6 @@ def train(print_only):
     ["omarchy-launch-jupyter"],
   ]
   run(commands, print_only)
-
-def on_training_workspace(client):
-  workspace = client.get("workspace") or {}
-  name = workspace.get("name") if isinstance(workspace, dict) else ""
-  return str(workspace_id(client)) == TRAIN_WORKSPACE or name == "special:mltrain"
 
 def park(print_only):
   flag = os.path.join(state_dir(), "parked")

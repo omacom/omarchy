@@ -494,7 +494,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   const original = [{ key: 'a' }, { key: 'b' }], restored = []
   const s = runIn({
     historyFoldProcess: { running: false, stdinEnabled: false },
-    historyFoldRules: { text: '{"groups":[]}' }, historyFoldInput: [], replayCount: 6,
+    historyFoldRules: { text: '{"groups":[]}', reread() {} }, historyFoldInput: [], replayCount: 6,
     currentHistory: () => original, restoreRows: (rows, replay) => restored.push({ rows, replay }),
     showPlaceholder: text => restored.push(text), I18n: { t: key => key }
   }, 'replayHistory', 'finishHistoryReplay')
@@ -535,7 +535,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
-  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'parkable', 'pruneParked', 'unpark', 'replayHistory', 'currentHistory', 'actionsOf', 'senderActions', 'dismissOne',
+  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'parkable', 'pruneParked', 'unpark', 'replayHistory', 'finishHistoryReplay', 'currentHistory', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
@@ -558,6 +558,8 @@ function newCapacityScope() {
     notificationWidth: 380,
     held: [], doNotDisturb: false,
     liveEntries: [], historyEntries: [], unsaved: {}, liveLoaded: false,
+    historyFoldProcess: { running: false, stdinEnabled: false },
+    historyFoldRules: { text: '', reread() {} }, historyFoldInput: [],
     saveTimer: { running: false, start() {} },
     deckDisplayName: '',
     hyprRevision: 0,

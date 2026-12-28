@@ -27,7 +27,7 @@ format_nvidia() {
 # laptop its idle power savings, so the card is left asleep: if every NVIDIA
 # card on the system reports runtime suspend, the status stays quiet instead.
 nvidia_asleep() {
-  local sysfs=${OMARCHY_ML_GPU_SYSFS:-/sys/class/drm} found=0 asleep=0 device vendor status
+  local sysfs=${OMARCHY_ML_GPU_SYSFS:-/sys/class/drm} found=0 device vendor status
   for device in "$sysfs"/card*/device; do
     [[ -r $device/vendor ]] || continue
     read -r vendor <"$device/vendor" || continue
@@ -35,9 +35,9 @@ nvidia_asleep() {
     found=1
     status=""
     [[ -r $device/power/runtime_status ]] && read -r status <"$device/power/runtime_status"
-    [[ $status == suspended ]] && asleep=1
+    [[ $status == suspended ]] || return 1
   done
-  (( found && asleep ))
+  (( found ))
 }
 
 if omarchy-cmd-present nvidia-smi; then
@@ -47,6 +47,10 @@ if omarchy-cmd-present nvidia-smi; then
   line=$(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits | head -n 1)
   printf '%s\n' "$line" | format_nvidia
   exit 0
+fi
+
+if [[ -d /opt/rocm/bin && ":$PATH:" != *":/opt/rocm/bin:"* ]]; then
+  PATH="$PATH:/opt/rocm/bin"
 fi
 
 if omarchy-cmd-present rocm-smi; then

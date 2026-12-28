@@ -75,9 +75,10 @@ if id ollama >/dev/null 2>&1; then
   done
 else
   # Ollama is not installed yet, so its service account does not exist and
-  # cannot be given ownership. Keep the store writable for the account the
-  # package will create; a re-run after installation hands it over properly.
-  sudo chmod 1777 "$target"
+  # cannot be given ownership. Keep the store root-owned and non-world-writable
+  # until ollama.service starts and ExecStartPre hands ownership to ollama.
+  sudo chown root:root "$target"
+  sudo chmod 755 "$target"
 fi
 sudo mkdir -p /etc/systemd/system/ollama.service.d
 dropin_stage=$(sudo mktemp /etc/systemd/system/ollama.service.d/omarchy-models.XXXXXX)
@@ -85,6 +86,7 @@ python3 - "$target" <<'PY' | sudo tee "$dropin_stage" >/dev/null
 import json, sys
 print("[Service]")
 path = sys.argv[1].replace("%", "%%")
+print("ExecStartPre=+/usr/bin/install -d -o ollama -g ollama -m 0755 " + json.dumps(path))
 print("Environment=" + json.dumps("OLLAMA_MODELS=" + path))
 print("ProtectHome=tmpfs")
 print("BindPaths=" + json.dumps(path))
