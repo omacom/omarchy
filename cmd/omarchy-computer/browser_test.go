@@ -268,3 +268,11 @@ func TestModelStaysPut(t *testing.T) {
 		t.Errorf("reached the other: %v, %v", reached, err)
 	}
 }
+
+func TestWantsJSON(t *testing.T) {
+	for said, want := range map[string]bool{"type Hi --json": true, "type -- --json": false, "launch tool --json": false, "launch --json tool": true, "windows": false, "click --json --odd": true} {
+		if words := strings.Fields(said); wantsJSON(desktopVerbs, words[0], words[1:]) != want {
+			t.Errorf("%s: want %v", said, want)
+		}
+	}
+}

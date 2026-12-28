@@ -7,7 +7,8 @@ import (
 	"strings"
 )
 
-// flag is one that a command takes. One with a value says what it is, and a number the bounds of it.
+// flag is one that a command takes. One with a value says what it is, in brackets where it may be left out, and a number the
+// bounds of it.
 type flag struct {
 	name, value, help string
 	low, high         int
@@ -19,6 +20,7 @@ type verb struct {
 	flags []flag
 	one   []string // flags of which only one goes
 	must  bool     // whether one of those is needed
+	last  bool     // whether all from the first word on is words, as of a command to run
 }
 
 // given is what a command was given.
@@ -86,6 +88,15 @@ type asksHelp string
 
 func (h asksHelp) Error() string { return string(h) }
 
+// wantsJSON is whether --json is asked of the command itself, and is not among the words it passes on. Of arguments that are
+// wrong, any will do.
+func wantsJSON(verbs map[string]*verb, name string, args []string) bool {
+	if a, err := parse("", verbs, name, args); err == nil {
+		return a.has("json")
+	}
+	return slices.Contains(args, "--json")
+}
+
 func parse(program string, verbs map[string]*verb, name string, args []string) (*given, error) {
 	v := verbs[name]
 	if v == nil {
@@ -97,10 +108,10 @@ func parse(program string, verbs map[string]*verb, name string, args []string) (
 	}
 	for i, plainly := 0, false; i < len(args); i++ {
 		arg := args[i]
-		_, notNumber := strconv.Atoi(arg)
+		_, notNumber := strconv.ParseFloat(arg, 64)
 		switch {
 		case plainly || arg == "-" || !strings.HasPrefix(arg, "-") || notNumber == nil:
-			g.words = append(g.words, arg)
+			g.words, plainly = append(g.words, arg), plainly || v.last
 			continue
 		case arg == "--":
 			plainly = true
@@ -121,10 +132,12 @@ func parse(program string, verbs map[string]*verb, name string, args []string) (
 			return nil, wrong("--%s takes no value", key)
 		}
 		if f.value != "" && !has {
-			if i++; i == len(args) || strings.HasPrefix(args[i], "--") {
+			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
+				i++
+				value = args[i]
+			} else if !strings.HasPrefix(f.value, "[") {
 				return nil, wrong("--%s needs a value", key)
 			}
-			value = args[i]
 		}
 		if f.high > 0 {
 			if err := bounded(value, f.low, f.high); err != nil {

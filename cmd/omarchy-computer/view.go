@@ -26,6 +26,10 @@ type control struct {
 	Trail     []string `json:"trail,omitempty"`
 	Stale     bool     `json:"stale,omitempty"`
 	Seen      bool     `json:"seen,omitempty"`
+
+	// Of a control in an app.
+	path       []int
+	cut, boxed bool // its value is only the first of it, and it is a field that also offers choices
 }
 
 func (c control) is(state string) bool { return slices.Contains(c.States, state) }

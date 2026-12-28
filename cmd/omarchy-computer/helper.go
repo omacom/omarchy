@@ -112,18 +112,6 @@ func copyNew(from, to string) error {
 	return errors.Join(err, out.Close())
 }
 
-func hyprlandEvents() net.Conn {
-	signature := os.Getenv("HYPRLAND_INSTANCE_SIGNATURE")
-	if signature == "" {
-		return nil
-	}
-	events, err := net.Dial("unix", filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "hypr", signature, ".socket2.sock"))
-	if err != nil {
-		return nil
-	}
-	return events
-}
-
 // openReading opens a FIFO once the browser has opened its end, or gives up.
 func openReading(path string, wait time.Duration) (*os.File, error) {
 	type result struct {
@@ -199,7 +187,7 @@ func serve() error {
 	}
 	defer server.Close()
 	r := newRelay(toBrowser)
-	if events := hyprlandEvents(); events != nil {
+	if events, err := eventSocket(); err == nil {
 		r.looking = showing() // only what Hyprland can later say has ended
 		defer events.Close()
 		r.run(fromBrowser, server, events)

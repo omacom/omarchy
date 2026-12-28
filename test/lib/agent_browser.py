@@ -1,4 +1,4 @@
-"""The agent's browser for tests, through the test program of cmd/omarchy-computer (see bridge_test.go there). A person, their
+"""The agent's browser and desktop commands for tests, through the test program of cmd/omarchy-computer (see bridge_test.go there). A person, their
 card and their mail are what a test puts in their place with hook(name, answer)."""
 
 import contextlib
@@ -86,7 +86,7 @@ class Bridge:
     self.waiting[mine] = queue.SimpleQueue()
     self._write({"op": op, "id": mine, **more})
     try:
-      got = self.waiting[mine].get(timeout=600 if op == "go" else 60)
+      got = self.waiting[mine].get(timeout=600 if op in ("go", "computer") else 60)
     except queue.Empty:
       raise RuntimeError(f"the agent's browser is stuck in {op} {more}") from None
     del self.waiting[mine]
@@ -136,6 +136,11 @@ def told(verb, *args):
 
 def run(verb, *args):
   return told(verb, *args)[0]
+
+
+def computer(verb, *args):
+  """What a command of omarchy agent computer came to."""
+  return bridge().ask("computer", args=[verb, *args])["result"]
 
 
 def ask(op, text="", args=(), most=0):
