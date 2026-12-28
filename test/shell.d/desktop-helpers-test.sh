@@ -148,7 +148,7 @@ SH
 cat >"$tmp/clip-bin/hyprctl" <<SH
 #!/bin/bash
 cat "$tmp/clip" >"$tmp/pasted"
-[[ ! -e $tmp/copy-meanwhile ]] || printf newer >"$tmp/clip"
+[[ ! -e $tmp/copy-meanwhile ]] || printf 'Dictated. \n' >"$tmp/clip"
 SH
 chmod +x "$tmp/clip-bin/wl-copy" "$tmp/clip-bin/wl-paste" "$tmp/clip-bin/hyprctl"
 
@@ -159,7 +159,7 @@ paste_dictation
   fail "pasted dictation gives back what was copied before" "$(<"$tmp/clip")"
 touch "$tmp/copy-meanwhile"
 paste_dictation
-[[ $(<"$tmp/clip") == "newer" ]] || fail "pasted dictation leaves a newer copy alone" "$(<"$tmp/clip")"
+[[ $(<"$tmp/clip") == "Dictated. " ]] || fail "pasted dictation leaves a newer copy alone" "$(<"$tmp/clip")"
 pass "pasted dictation gives back what was copied before, unless something newer was"
 
 # omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.

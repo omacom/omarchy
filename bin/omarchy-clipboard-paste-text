@@ -69,7 +69,7 @@ keep_copy() {
 # Gives the app time to read the text, and leaves anything copied since alone.
 restore_copy() {
   sleep 0.5
-  if [[ $(timeout 1s wl-paste --no-newline 2>/dev/null) == "$text" ]]; then
+  if timeout 1s wl-paste --no-newline 2>/dev/null | cmp -s - <(printf '%s' "$text"); then
     wl-copy "${sensitive[@]}" --type "$kept_type" <"$kept"
   fi
 }
