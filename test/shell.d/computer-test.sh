@@ -28,6 +28,9 @@ omarchy-agent-computer controls --limit -5 >/dev/null 2>&1 || status=$?
 status=0
 omarchy-agent-computer controls --no-changes >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "--no-changes on a verb that takes none should exit 2, got $status"
+status=0
+env -u HYPRLAND_INSTANCE_SIGNATURE omarchy-agent-computer type "" --foreground >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "typing nothing should exit 2 without a desktop to ask, got $status"
 
 # One process answers every request with a line of its own, a bad one included, and ends with its input.
 printf '%s\n' 'nonsense' '{"id":1,"verb":"watch"}' '{"id":2,"verb":"click","args":["left","10"]}' '{"id":3,"verb":"type","args":["-"]}' \

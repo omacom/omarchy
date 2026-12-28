@@ -270,6 +270,8 @@ def _run(verb: str, a):
     from . import keyboard
     for combo in a.combos:
       keyboard.parse_combo(combo)  # a bad combo is a usage error before anything is asked of the desktop
+  if verb == "type" and (a.text != "-" or not STDIN):  # so is text that can't be typed; standard input is read later
+    _typed_text(_stdin_or(a.text))
   report = verb in ("press", "key", "type", "sequence") and not a.json and not a.no_changes
   shown = hypr.windows() if report else []
   focused_before = next((w for w in shown if w["focused"]), None)
