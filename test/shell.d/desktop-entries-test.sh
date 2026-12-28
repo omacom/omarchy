@@ -41,3 +41,7 @@ pass "hidden entries preserve nested IDs, unusual filenames, overrides, and desk
 clicks=$(awk -F'\t' '$1 == "dock-click" { print $2 " " $3 }' <<<"$actual")
 [[ $clicks == $'new agent\nworkspace files' ]] || fail "dock click modes ignore X-Omarchy-Dock-Click or its overrides: $clicks"
 pass "dock click modes come from X-Omarchy-Dock-Click, with the user's entry winning"
+
+bash_fallback=$(OMARCHY_DESKTOP_ENTRIES_DISABLE_RUST=1 bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy')
+[[ $actual == "$bash_fallback" ]] || fail "Rust core and Bash fallback output match byte-for-byte" "$(diff -u <(printf '%s\n' "$bash_fallback") <(printf '%s\n' "$actual") || true)"
+pass "Rust core and Bash fallback output match byte-for-byte"
