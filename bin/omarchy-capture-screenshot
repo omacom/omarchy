@@ -126,11 +126,60 @@ esac
 FILENAME="screenshot-$(date +'%Y-%m-%d_%H-%M-%S').png"
 FILEPATH="$OUTPUT_DIR/$FILENAME"
 
+# Add the saved screenshot to GTK recent files so it shows up in "Recent Files"
+# inside file pickers ("add file" dialogs) without having to open it in an editor first.
+add_to_recently_used() {
+  local filepath="$1"
+  local recent_file="$HOME/.local/share/recently-used.xbel"
+  local now mime_type encoded_path
+
+  now=$(date -Iseconds 2>/dev/null || date -u +"%Y-%m-%dT%H:%M:%SZ")
+  mime_type=$(file -b --mime-type "$filepath" 2>/dev/null || echo "application/octet-stream")
+
+  # Percent-encode the path for the file:// URL (handles spaces and special chars)
+  if command -v python3 >/dev/null 2>&1; then
+    encoded_path=$(python3 -c "import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1], safe=''))" "$filepath" 2>/dev/null) || encoded_path="$filepath"
+  else
+    encoded_path="$filepath"
+  fi
+
+  local bookmark
+  bookmark="  <bookmark href=\"file://${encoded_path}\" added=\"${now}\" modified=\"${now}\" visited=\"${now}\">
+    <info>
+      <metadata owner=\"http://freedesktop.org\">
+        <mime:mime-type type=\"${mime_type}\"/>
+        <bookmark:applications>
+          <bookmark:application name=\"Omasnap\" exec=\"omasnap %u\" modified=\"${now}\" count=\"1\"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>"
+
+  mkdir -p "$(dirname "$recent_file")"
+
+  if [[ -f $recent_file ]]; then
+    # Remove any existing closing tag, then append the new bookmark and close the file
+    sed -i '/<\/xbel>/d' "$recent_file"
+    printf '%s\n' "$bookmark" "</xbel>" >> "$recent_file"
+  else
+    cat > "$recent_file" <<XBEL
+<?xml version="1.0" encoding="UTF-8"?>
+<xbel version="1.0"
+      xmlns:bookmark="http://www.freedesktop.org/standards/desktop-bookmarks"
+      xmlns:mime="http://www.freedesktop.org/standards/shared-mime-info"
+>
+${bookmark}
+</xbel>
+XBEL
+  fi
+}
+
 case "$PROCESSING" in
   slurp)
     grim -g "$SELECTION" "$FILEPATH" || exit 1
     echo "$FILEPATH"
     wl-copy <"$FILEPATH"
+    add_to_recently_used "$FILEPATH"
 
     (
       ACTION=$(notify-send "Screenshot saved to clipboard and file" "Edit with Super + Alt + , (or click this)" -t 10000 -i "$FILEPATH" -A "default=edit")
@@ -143,5 +192,6 @@ case "$PROCESSING" in
   save)
     grim -g "$SELECTION" "$FILEPATH" || exit 1
     echo "$FILEPATH"
+    add_to_recently_used "$FILEPATH"
     ;;
 esac
