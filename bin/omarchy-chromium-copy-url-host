@@ -17,8 +17,8 @@ copy_url() {
   local url="$1"
 
   [[ -n $url ]] || return 1
-  printf '%s' "$url" | wl-copy --type text/plain
-  omarchy-notification-send -u low -g 󰅍 "$(omarchy-i18n clipboard.urlCopied)"
+  printf '%s' "$url" | wl-copy --type text/plain || return 1
+  omarchy-notification-send -u low -g 󰅍 "$(omarchy-i18n clipboard.urlCopied)" || true
 }
 
 reply_copied() {

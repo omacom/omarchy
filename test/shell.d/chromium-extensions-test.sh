@@ -117,6 +117,21 @@ for id in "${!extension_manifest[@]}"; do
 done
 pass "each native messaging host admits exactly the bundled extension that talks to it"
 
+(
+  source "$ROOT/bin/omarchy-chromium-copy-url-host"
+  wl-copy() { cat >/dev/null; return "$copy_status"; }
+  omarchy-i18n() { :; }
+  omarchy-notification-send() { touch "$test_tmp/notified"; return "$notify_status"; }
+
+  copy_status=1 notify_status=0
+  if copy_url https://example.org || [[ -e $test_tmp/notified ]]; then
+    fail "a failed copy neither succeeds nor sends a confirmation"
+  fi
+  copy_status=0 notify_status=1
+  copy_url https://example.org || fail "a failed confirmation does not undo a successful copy"
+)
+pass "the Copy URL host reports the clipboard result"
+
 # Chromium ships in the base packages, so fresh installs do not go through
 # omarchy-install-browser and mark every migration as already applied. The user
 # install has to register the hosts itself.
