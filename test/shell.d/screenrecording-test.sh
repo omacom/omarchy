@@ -757,6 +757,12 @@ pkill -f "$stub_bin/gpu-screen-recorder" 2>/dev/null || true
 pass "the webcam overlay anchors to the focused monitor through the portal"
 rm "$stub_bin/omarchy-cmd-present"
 rm "$stub_bin/getcap"
+# Keep a host wf-recorder from starting if this test reaches a compositor.
+cat >"$stub_bin/wf-recorder" <<'SH'
+#!/bin/bash
+exit 1
+SH
+chmod +x "$stub_bin/wf-recorder"
 cat >"$stub_bin/gpu-screen-recorder" <<'SH'
 #!/bin/bash
 echo "gsr error: unknown gpu vendor" >&2

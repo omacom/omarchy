@@ -13,6 +13,9 @@ mkdir -p "$mock_bin" "$test_tmp/home" "$test_tmp/home/.hermes/profiles/james"
 for command in xdg-user-dirs-update xdg-settings xdg-mime; do
   printf '#!/bin/bash\nprintf "%%s %%s\\n" "${0##*/}" "$*" >>"$TEST_COMMAND_LOG"\n' >"$mock_bin/$command"
 done
+# First install may call sudo -n to strip helper capabilities. Keep that off
+# the machine running the test.
+printf '#!/bin/bash\nexit 1\n' >"$mock_bin/sudo"
 export TEST_COMMAND_LOG=$test_tmp/commands.log
 chmod +x "$mock_bin"/*
 
