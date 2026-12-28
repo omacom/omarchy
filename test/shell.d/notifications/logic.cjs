@@ -1809,6 +1809,11 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   s.closeToast(s.toasts.get(0).key, 'activated', true)
   s.drainCallLater()
   assert.deepEqual(s.executed.map(a => a.join(' ')), [argv.join(' ')])
+  const expired = Object.assign(s.fakeNotification(3, 'Agent needs root still'), { hints: { 'omarchy-dismiss-argv': JSON.stringify(['true']) } })
+  s.admit(expired)
+  s.closeToast(s.toasts.get(0).key, 'expired', true)
+  s.drainCallLater()
+  assert.deepEqual(s.executed.map(a => a.join(' ')), [argv.join(' ')])
 }
 
 console.log('notification logic: passed')

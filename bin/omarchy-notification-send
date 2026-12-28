@@ -166,12 +166,19 @@ while (($# > 0)); do
     exec_present=1
     break
   elif [[ $1 == "--on-dismiss" ]]; then
-    # --on-dismiss consumes the rest of the line as the argv to run when the
-    # card closes without being activated (dismissed, cleared or expired).
+    # --on-dismiss takes literal words up to the next delimiter, like
+    # --action; --exec and --with keep the rest of the line and so go after it.
+    if ((on_dismiss_present)); then
+      echo "--on-dismiss may only be given once" >&2
+      exit 1
+    fi
     shift
-    on_dismiss_args=("$@")
+    on_dismiss_args=()
+    while (($# > 0)) && [[ $1 != "--action" && $1 != "--with" && $1 != "--exec" && $1 != "--on-dismiss" ]]; do
+      on_dismiss_args+=("$1")
+      shift
+    done
     on_dismiss_present=1
-    break
   elif [[ $1 == "--action" ]]; then
     # --action <label> <program> [words...] is a button. Its words are the
     # caller's own literals and end at the next --action, --with or --exec, so they

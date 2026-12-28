@@ -1007,9 +1007,10 @@ Item {
   function finishClose(key, reason) {
     var at = rowIndexFor(key)
     // Read this before removing the row: ListModel.get() goes empty once its
-    // row is gone.
+    // row is gone. Only a dismissal a person asked for runs the hook; an
+    // expiry or a sender withdrawing its card must not execute anything.
     var dismissArgv = null
-    if (reason !== "activated") {
+    if (reason === "dismissed") {
       var row = at >= 0 ? toasts.get(at) : (liveKeys[key] && liveKeys[key].row)
       dismissArgv = Security.parseExecArgv(row ? row.dismissArgv : "")
     }
@@ -1024,8 +1025,8 @@ Item {
     delete heights[key]
     delete widths[key]
     delete fresh[key]
-    // A card closed without its click or an action answers its sender's
-    // --on-dismiss command, so the caller can treat that close as a refusal.
+    // A card dismissed without its click or an action answers its sender's
+    // --on-dismiss command, so the caller can treat that as a refusal.
     if (dismissArgv) Util.execArgv(dismissArgv)
     // A placeholder (the empty-history notice) was never recorded.
     if (key.indexOf("placeholder") !== 0) storeClose(key, reason)

@@ -201,7 +201,7 @@ The buttons ride as the `omarchy-actions` hint (`[{"label", "argv"}]`, each argv
 
 ### Dismiss commands
 
-`--on-dismiss <program> [args...]` names a command to run when the card closes without being activated: dismissed, cleared, or expired. It does not run when the card is clicked or one of its actions is pressed. It takes the rest of the line, so it comes last:
+`--on-dismiss <program> [args...]` names a command to run when someone dismisses or clears the card without activating it. It does not run when the card is clicked, when one of its actions is pressed, when its sender withdraws it, or when it expires. Its words end at the next `--action`, `--with`, `--exec` or `--on-dismiss`, so it sits beside actions; since `--exec` and `--with` take the rest of the line, `--on-dismiss` must come before them:
 
 ```bash
 omarchy-notification-send "Agent needs root" "$command" \
