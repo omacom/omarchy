@@ -555,6 +555,7 @@ Item {
       }
       root.pendingAskpass = null
       if (exitCode === 0) root.activateVerifiedAskpass(verified)
+      else root.sendAskpassFail(verified.runId, verified.reqId, "failed")
     }
   }
 
