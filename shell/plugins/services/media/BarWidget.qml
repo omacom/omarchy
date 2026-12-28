@@ -92,20 +92,21 @@ BarWidget {
     cursorShape: root.activePlayer ? Qt.PointingHandCursor : Qt.ArrowCursor
     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
 
+    // Another player can be playing too, so the one shown here is named.
+    function run(action) {
+      if (root.mediaService) root.mediaService.runAction(action, false, root.mediaService.playerKey(root.activePlayer))
+    }
+
     onClicked: function(mouse) {
       if (!root.activePlayer) return
-      if (mouse.button === Qt.MiddleButton) {
-        if (root.mediaService) root.mediaService.runAction("next", false)
-      } else if (mouse.button === Qt.RightButton) {
-        root.popupOpen = !root.popupOpen
-      } else {
-        if (root.mediaService) root.mediaService.runAction("playPause", false)
-      }
+      if (mouse.button === Qt.MiddleButton) run("next")
+      else if (mouse.button === Qt.RightButton) root.popupOpen = !root.popupOpen
+      else run("playPause")
     }
     onWheel: function(wheel) {
       if (!root.activePlayer) return
-      if (wheel.angleDelta.y > 0 && root.mediaService) root.mediaService.runAction("previous", false)
-      else if (wheel.angleDelta.y < 0 && root.mediaService) root.mediaService.runAction("next", false)
+      if (wheel.angleDelta.y > 0) run("previous")
+      else if (wheel.angleDelta.y < 0) run("next")
     }
     onEntered: if (root.bar) root.bar.showTooltip(root, root.hasMedia ? (root.title + (root.artist ? " — " + root.artist : "")) : "")
     onExited: if (root.bar) root.bar.hideTooltip(root)
