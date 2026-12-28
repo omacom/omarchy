@@ -52,6 +52,33 @@ HoverHandler {
   readonly property bool opened: popupSurface.visible
 
   property bool _shown: false
+  readonly property bool _hasPointerClosePolicy: (closePolicy & (
+    Popup.CloseOnPressOutside | Popup.CloseOnPressOutsideParent
+    | Popup.CloseOnReleaseOutside | Popup.CloseOnReleaseOutsideParent
+  )) !== 0
+
+  function _dismiss() {
+    delayTimer.stop()
+    timeoutTimer.stop()
+    _shown = false
+  }
+
+  function _pointInItem(item, scenePos) {
+    if (!item || !item.visible) return false
+    var local = item.mapFromItem(null, scenePos.x, scenePos.y)
+    return item.contains(local)
+  }
+
+  function _tryCloseOnPointer(scenePos, isPress) {
+    if (!popupSurface.visible) return false
+    var onOutside = (closePolicy & (isPress ? Popup.CloseOnPressOutside : Popup.CloseOnReleaseOutside)) !== 0
+    var onOutsideParent = (closePolicy & (isPress ? Popup.CloseOnPressOutsideParent : Popup.CloseOnReleaseOutsideParent)) !== 0
+    if (!onOutside && !onOutsideParent) return false
+    if (_pointInItem(popupSurface, scenePos)) return false
+    if (onOutsideParent && _pointInItem(root.parent, scenePos)) return false
+    _dismiss()
+    return true
+  }
 
   function _showNow() {
     _shown = true
@@ -74,9 +101,7 @@ HoverHandler {
         delayTimer.restart()
       }
     } else {
-      delayTimer.stop()
-      timeoutTimer.stop()
-      _shown = false
+      _dismiss()
     }
   }
 
@@ -98,6 +123,8 @@ HoverHandler {
   Component.onDestruction: {
     delayTimer.stop()
     timeoutTimer.stop()
+    dismissObserver.visible = false
+    dismissObserver.parent = null
     popupSurface.visible = false
     popupSurface.parent = null
   }
@@ -113,7 +140,40 @@ HoverHandler {
   property Timer _timeoutTimer: Timer {
     id: timeoutTimer
     repeat: false
-    onTriggered: root._shown = false
+    onTriggered: root._dismiss()
+  }
+
+  // Own overlay-sized Item so sibling tooltips do not share a PointHandler
+  // parent; PointHandler takes only a passive grab and leaves events unaccepted
+  // so underlying controls still receive presses, releases, and clicks.
+  property Item _dismissObserver: Item {
+    id: dismissObserver
+
+    readonly property Item overlay: popupSurface.overlay
+
+    parent: overlay
+    visible: popupSurface.visible && root._hasPointerClosePolicy && overlay !== null
+    z: popupSurface.z + 1
+    x: 0
+    y: 0
+    width: overlay ? overlay.width : 0
+    height: overlay ? overlay.height : 0
+
+    PointHandler {
+      id: pointerObserver
+      enabled: dismissObserver.visible
+      target: null
+      acceptedButtons: Qt.AllButtons
+      grabPermissions: PointerHandler.ApprovesTakeOverByAnything
+      onActiveChanged: {
+        if (active) root._tryCloseOnPointer(point.scenePosition, true)
+      }
+      onGrabChanged: function(transition, eventPoint) {
+        if (transition === PointerDevice.UngrabPassive) {
+          root._tryCloseOnPointer(eventPoint.scenePosition, false)
+        }
+      }
+    }
   }
 
   property Item _surface: BorderSurface {

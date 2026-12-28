@@ -16,7 +16,11 @@ ShellRoot {
   property int actionBtnClicks: 0
   property int heroBtnClicks: 0
   property int rawClicks: 0
+  property int outsideClicks: 0
+  property int pinnedParentClicks: 0
   property bool showWrapProbe: false
+  property bool pinnedVisible: false
+  property int pinnedClosePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent | Popup.CloseOnReleaseOutsideParent
   property int readyTries: 0
   property var steps: []
   property int step: 0
@@ -57,7 +61,7 @@ ShellRoot {
   PanelWindow {
     id: win
     visible: true
-    implicitWidth: 360
+    implicitWidth: 460
     implicitHeight: 52
     exclusiveZone: 0
     anchors {
@@ -166,6 +170,42 @@ ShellRoot {
         text: "This is a long tooltip message that should wrap cleanly across multiple lines"
       }
     }
+
+    Rectangle {
+      id: outsideTarget
+      x: 358
+      y: 14
+      width: 28
+      height: 24
+      color: "#445566"
+
+      MouseArea {
+        anchors.fill: parent
+        onClicked: root.outsideClicks++
+      }
+    }
+
+    Rectangle {
+      id: pinnedTarget
+      x: 418
+      y: 14
+      width: 24
+      height: 24
+      color: "#556677"
+
+      MouseArea {
+        anchors.fill: parent
+        onClicked: root.pinnedParentClicks++
+      }
+
+      Ui.PanelToolTip {
+        id: pinnedTip
+        visible: root.pinnedVisible
+        delay: 0
+        closePolicy: root.pinnedClosePolicy
+        text: "Pin"
+      }
+    }
   }
 
   Component.onCompleted: {
@@ -260,6 +300,59 @@ ShellRoot {
         root.check(leftSibling.x === 0, "left Row sibling starts at x=0: " + leftSibling.x)
         root.check(rightSibling.x === leftSibling.width + siblingRow.spacing, "PanelToolTip inside Row adds zero spacing offset: " + rightSibling.x)
         root.check(siblingRow.implicitWidth === leftSibling.width + siblingRow.spacing + rightSibling.width, "PanelToolTip inside Row adds zero implicitWidth: " + siblingRow.implicitWidth)
+
+        // (g) Pinned tooltip (visible stays true): closePolicy outside press/release and NoAutoClose
+        root.showWrapProbe = false
+        root.pinnedClosePolicy = Popup.CloseOnPressOutsideParent
+        root.pinnedVisible = true
+      }, 20],
+      [function() {
+        root.check(pinnedTip.opened === true, "pinned PanelToolTip opens immediately with delay 0")
+
+        // Click inside declaring parent does not dismiss CloseOnPressOutsideParent and still clicks parent
+        tc.mousePress(pinnedTarget, pinnedTarget.width / 2, pinnedTarget.height / 2, Qt.LeftButton)
+        root.check(pinnedTip.opened === true, "CloseOnPressOutsideParent stays open on press inside parent")
+        tc.mouseRelease(pinnedTarget, pinnedTarget.width / 2, pinnedTarget.height / 2, Qt.LeftButton)
+        root.check(pinnedTip.opened === true, "CloseOnPressOutsideParent stays open on release inside parent")
+        root.check(root.pinnedParentClicks === 1, "parent click succeeds while pinned tooltip is open: " + root.pinnedParentClicks)
+
+        // Outside press dismisses CloseOnPressOutsideParent while visible stays true, and click reaches target
+        tc.mousePress(outsideTarget, outsideTarget.width / 2, outsideTarget.height / 2, Qt.LeftButton)
+        root.check(root.pinnedVisible === true, "pinned visible binding remains true on outside press")
+        root.check(pinnedTip.opened === false, "CloseOnPressOutsideParent dismisses immediately on outside press")
+        tc.mouseRelease(outsideTarget, outsideTarget.width / 2, outsideTarget.height / 2, Qt.LeftButton)
+        root.check(root.outsideClicks === 1, "outside target click succeeds after CloseOnPressOutsideParent dismiss: " + root.outsideClicks)
+
+        // CloseOnReleaseOutsideParent stays open on outside press, dismisses on outside release, and click reaches target
+        root.pinnedVisible = false
+        root.pinnedClosePolicy = Popup.CloseOnReleaseOutsideParent
+        root.pinnedVisible = true
+        root.check(pinnedTip.opened === true, "pinned PanelToolTip reopens for CloseOnReleaseOutsideParent")
+        tc.mousePress(outsideTarget, outsideTarget.width / 2, outsideTarget.height / 2, Qt.LeftButton)
+        root.check(pinnedTip.opened === true, "CloseOnReleaseOutsideParent stays open on outside press")
+        tc.mouseRelease(outsideTarget, outsideTarget.width / 2, outsideTarget.height / 2, Qt.LeftButton)
+        root.check(pinnedTip.opened === false, "CloseOnReleaseOutsideParent dismisses on outside release")
+        root.check(root.outsideClicks === 2, "outside target click succeeds with CloseOnReleaseOutsideParent: " + root.outsideClicks)
+
+        // Blank-space click outside dismisses CloseOnReleaseOutsideParent on release
+        root.pinnedVisible = false
+        root.pinnedVisible = true
+        root.check(pinnedTip.opened === true, "pinned PanelToolTip reopens for blank-space outside click")
+        tc.mousePress(win.contentItem, 2, 2, Qt.LeftButton)
+        root.check(pinnedTip.opened === true, "CloseOnReleaseOutsideParent stays open on blank-space press")
+        tc.mouseRelease(win.contentItem, 2, 2, Qt.LeftButton)
+        root.check(pinnedTip.opened === false, "CloseOnReleaseOutsideParent dismisses on blank-space release")
+
+        // NoAutoClose stays open on outside clicks while outside target still receives clicks
+        root.pinnedVisible = false
+        root.pinnedClosePolicy = Popup.NoAutoClose
+        root.pinnedVisible = true
+        root.check(pinnedTip.opened === true, "pinned PanelToolTip opens with NoAutoClose")
+        tc.mouseClick(outsideTarget, outsideTarget.width / 2, outsideTarget.height / 2, Qt.LeftButton)
+        root.check(pinnedTip.opened === true, "NoAutoClose stays open on outside target click")
+        root.check(root.outsideClicks === 3, "outside target click succeeds with NoAutoClose: " + root.outsideClicks)
+        tc.mouseClick(win.contentItem, 2, 2, Qt.LeftButton)
+        root.check(pinnedTip.opened === true, "NoAutoClose stays open on blank-space click")
       }, 10]
     ]
     readyPoll.start()
@@ -270,7 +363,7 @@ ShellRoot {
     interval: 50
     repeat: true
     onTriggered: {
-      if (win.visible && win.width === 360 && win.height === 52 && uiBtn.Overlay.overlay !== null && uiBtn.width > 0 && actionBtn.width > 0 && heroBtn.width > 0) {
+      if (win.visible && win.width === 460 && win.height === 52 && uiBtn.Overlay.overlay !== null && uiBtn.width > 0 && actionBtn.width > 0 && heroBtn.width > 0) {
         readyPoll.stop()
         stepper.start()
         return
