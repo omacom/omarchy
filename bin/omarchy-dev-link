@@ -161,7 +161,7 @@ for manifest in "$target"/cmd/*/Cargo.toml; do
     mkdir -p "$target/bin"
     staged_cores=$(mktemp -d "$target/bin/.omarchy-dev-link.XXXXXX")
   fi
-  if command -v cargo >/dev/null && (cd "$dir" && cargo build --release --locked) && [[ -x $dir/target/release/${name}-core ]]; then
+  if command -v cargo >/dev/null && (cd "$dir" && cargo build --release --locked --target-dir "$dir/target") && [[ -x $dir/target/release/${name}-core ]]; then
     cp -f -- "$dir/target/release/${name}-core" "$staged_cores/${name}-core"
     built_cores+=("$name")
   else

@@ -269,7 +269,7 @@ mkdir -p "$rust_checkout/cmd/omarchy-menu-keybindings/build" "$rust_checkout/cmd
 touch "$rust_checkout/cmd/omarchy-menu-keybindings/Cargo.toml"
 cat >"$stub_bin/cargo" <<'SH'
 #!/bin/bash
-if [[ $1 == "build" && $PWD == */cmd/omarchy-menu-keybindings ]]; then
+if [[ $1 == "build" && $PWD == */cmd/omarchy-menu-keybindings && $* == *"--target-dir $PWD/target"* ]]; then
   mkdir -p target/release
   printf '#!/bin/bash\necho built-rust-core\n' >target/release/omarchy-menu-keybindings-core
   chmod +x target/release/omarchy-menu-keybindings-core

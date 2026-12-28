@@ -238,9 +238,17 @@ if file then
 end
 "##;
 
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum Mode {
     Print,
     Records,
+}
+
+fn exit_code_for_mode(mode: Mode, has_dynamic: bool) -> i32 {
+    match (mode, has_dynamic) {
+        (Mode::Records, false) => 1,
+        _ => 0,
+    }
 }
 
 fn main() {
@@ -311,12 +319,10 @@ fn run(mode: Mode, key_names_file: &Path) -> i32 {
                 }
             }
         }
-        write_output(&records_bytes, mode);
-        0
-    } else {
-        write_output(&records_bytes, mode);
-        1
     }
+
+    write_output(&records_bytes, mode);
+    exit_code_for_mode(mode, has_dynamic)
 }
 
 fn write_output(records_bytes: &[u8], mode: Mode) {
@@ -633,5 +639,18 @@ fn run_command_stdout(program: &str, args: &[&str]) -> String {
     {
         Ok(out) => String::from_utf8_lossy(&out.stdout).into_owned(),
         Err(_) => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{exit_code_for_mode, Mode};
+
+    #[test]
+    fn exit_code_matches_bash_for_missing_dynamic_binds() {
+        assert_eq!(exit_code_for_mode(Mode::Print, false), 0);
+        assert_eq!(exit_code_for_mode(Mode::Records, false), 1);
+        assert_eq!(exit_code_for_mode(Mode::Print, true), 0);
+        assert_eq!(exit_code_for_mode(Mode::Records, true), 0);
     }
 }

@@ -902,4 +902,51 @@ SH
   grep -qF 'Skift til arbejdsområde 3' "$parity_dir/rust-da.records" ||
     fail "Rust fast-path translates numbered descriptions without jq" "$(cat "$parity_dir/rust-da.records")"
   pass "Rust fast-path --records matches Bash byte-for-byte (da i18n, jq bypassed)"
+
+  # 3. No active Hyprland session / no reported binds: --print/-p exits 0 while --records exits 1 (no cache written)
+  empty_stub="$parity_dir/empty-stub"
+  mkdir -p "$empty_stub"
+  cat >"$empty_stub/hyprctl" <<'SH'
+#!/bin/bash
+exit 1
+SH
+  chmod +x "$empty_stub/hyprctl"
+
+  for flag in --print -p; do
+    bash_status=0
+    env -i LC_ALL=C.UTF-8 PATH="$empty_stub:$ROOT/bin:$PATH" HOME="$parity_home" \
+      XDG_CACHE_HOME="$parity_dir/cache-empty-bash-$flag" OMARCHY_PATH="$ROOT" \
+      OMARCHY_MENU_KEYBINDINGS_DISABLE_RUST=1 \
+      bash "$parity_menu" "$flag" >"$parity_dir/bash-empty-$flag.out" || bash_status=$?
+    rust_status=0
+    env -i LC_ALL=C.UTF-8 PATH="$(dirname "$rust_core"):$parity_no_jq:$empty_stub:$ROOT/bin:$PATH" HOME="$parity_home" \
+      XDG_CACHE_HOME="$parity_dir/cache-empty-rust-$flag" OMARCHY_PATH="$ROOT" \
+      OMARCHY_MENU_KEYBINDINGS_DISABLE_RUST=0 \
+      bash "$parity_menu" "$flag" >"$parity_dir/rust-empty-$flag.out" || rust_status=$?
+    (( bash_status == 0 && rust_status == 0 )) ||
+      fail "both Bash and Rust $flag exit 0 without an active Hyprland session" "bash=$bash_status rust=$rust_status"
+    cmp -s "$parity_dir/bash-empty-$flag.out" "$parity_dir/rust-empty-$flag.out" ||
+      fail "Rust $flag output matches Bash without Hyprland binds" "$(diff -u "$parity_dir/bash-empty-$flag.out" "$parity_dir/rust-empty-$flag.out")"
+    [[ ! -d $parity_dir/cache-empty-rust-$flag/omarchy ]] ||
+      fail "Rust $flag does not cache static-only output when no binds are reported"
+  done
+  pass "Rust fast-path --print/-p matches Bash exit 0 and static output without Hyprland binds"
+
+  bash_rec_status=0
+  env -i LC_ALL=C.UTF-8 PATH="$empty_stub:$ROOT/bin:$PATH" HOME="$parity_home" \
+    XDG_CACHE_HOME="$parity_dir/cache-empty-bash-records" OMARCHY_PATH="$ROOT" \
+    OMARCHY_MENU_KEYBINDINGS_DISABLE_RUST=1 \
+    bash "$parity_menu" --records >"$parity_dir/bash-empty-records.out" || bash_rec_status=$?
+  rust_rec_status=0
+  env -i LC_ALL=C.UTF-8 PATH="$(dirname "$rust_core"):$parity_no_jq:$empty_stub:$ROOT/bin:$PATH" HOME="$parity_home" \
+    XDG_CACHE_HOME="$parity_dir/cache-empty-rust-records" OMARCHY_PATH="$ROOT" \
+    OMARCHY_MENU_KEYBINDINGS_DISABLE_RUST=0 \
+    bash "$parity_menu" --records >"$parity_dir/rust-empty-records.out" || rust_rec_status=$?
+  (( bash_rec_status == 1 && rust_rec_status == 1 )) ||
+    fail "both Bash and Rust --records exit 1 without an active Hyprland session" "bash=$bash_rec_status rust=$rust_rec_status"
+  cmp -s "$parity_dir/bash-empty-records.out" "$parity_dir/rust-empty-records.out" ||
+    fail "Rust --records output matches Bash without Hyprland binds" "$(diff -u "$parity_dir/bash-empty-records.out" "$parity_dir/rust-empty-records.out")"
+  [[ ! -d $parity_dir/cache-empty-rust-records/omarchy ]] ||
+    fail "Rust --records does not cache static-only output when no binds are reported"
+  pass "Rust fast-path --records matches Bash exit 1 and static output without Hyprland binds"
 fi
