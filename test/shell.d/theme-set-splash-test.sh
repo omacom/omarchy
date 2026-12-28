@@ -355,12 +355,19 @@ EOF
     # Block Catppuccin in ESP discovery. Revisit it to exercise palette
     # reuse, then finish on a different icon from the blocked writer.
     mkdir -p "$test_tmp/switch-bin" "$test_tmp/run"
-    for cmd in "$ROOT"/bin/omarchy-{theme-set-*,restart-*} omarchy-{shell,hook,theme-bg-cache,notification-send}; do
+    for cmd in "$ROOT"/bin/omarchy-{theme-set-*,restart-*} omarchy-{hook,theme-bg-cache,notification-send}; do
       case ${cmd##*/} in
         omarchy-theme-set-splash|omarchy-theme-set-splash-colors) continue ;;
       esac
       ln -s /usr/bin/true "$test_tmp/switch-bin/${cmd##*/}"
     done
+    cat >"$test_tmp/switch-bin/omarchy-shell" <<'SH'
+#!/bin/bash
+if [[ $2 == "applyTheme" ]]; then
+  cp /var/lib/omarchy/login/shutdown.png "$TEST_TMP/at-activation.png"
+fi
+SH
+    chmod +x "$test_tmp/switch-bin/omarchy-shell"
     cat >"$ns_bin/omarchy-boot-backend" <<'SH'
 #!/bin/bash
 echo limine
@@ -385,6 +392,8 @@ SH
         flock 6
         for theme in catppuccin tokyo-night catppuccin tokyo-night; do
           omarchy-theme-set "$theme" </dev/null 6>&-
+          cmp "$TEST_TMP/$theme.png" "$TEST_TMP/at-activation.png"
+          rm "$TEST_TMP/at-activation.png"
           cmp "$TEST_TMP/$theme.png" "$1/shutdown.png"
           grep -q "^# " "$1/colors"
           for attempt in {1..100}; do
