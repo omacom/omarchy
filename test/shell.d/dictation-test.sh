@@ -61,6 +61,7 @@ fi
 if [[ $1 == "config" ]]; then echo "$4" > "$VOXTYPE_SETTINGS/$3"; exit 0; fi
 printf '%s %s\n' "${0##*/}" "$*" >> "$DICTATION_LOG"
 if [[ $1 == "status" ]]; then echo "${DICTATION_STATUS:-idle}"; exit 0; fi
+if [[ ${0##*/} == "dictate" && -n ${DICTATED:-} ]]; then "${@:2}" "$DICTATED"; fi
 if [[ -n ${FAIL_SETUP_STEP:-} && $* == "$FAIL_SETUP_STEP" ]]; then exit 7; fi
 if [[ ${0##*/} == "superwhisper" && $1 == "shortcuts" && ${DICTATION_EXIT:-0} == 0 ]]; then
   if [[ $2 == "show" ]]; then
@@ -168,13 +169,21 @@ for backend in voxtype superwhisper hex dictate; do
   elif [[ $backend == "superwhisper" ]]; then
     expected=$'superwhisper start\nsuperwhisper stop\nsuperwhisper record'
   elif [[ $backend == "dictate" ]]; then
-    expected=$'dictate start omarchy-clipboard-paste-text --universal\ndictate stop\ndictate toggle omarchy-clipboard-paste-text --universal'
+    paste="bash -c omarchy-clipboard-paste-text --universal \"\${1# } \" paste"
+    expected="dictate start $paste"$'\ndictate stop\n'"dictate toggle $paste"
   else
     expected=$'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello\nhex dictation start'
   fi
   [[ $(cat "$DICTATION_LOG") == "$expected" ]] || fail "adapter dispatches recording for $backend"
 done
 pass "built-in adapters implement start stop and toggle"
+
+for text in "It's \$5." " It's \$5."; do
+  : > "$DICTATION_LOG"
+  DICTATED="$text" omarchy-dictation-dictate start
+  [[ $(tail -1 "$DICTATION_LOG") == "omarchy-clipboard-paste-text --universal It's \$5. " ]] || fail "Omarchy Dictation ends with one space" "$(cat "$DICTATION_LOG")"
+done
+pass "Omarchy Dictation ends with a space, so the next one doesn't run into it"
 
 : > "$DICTATION_LOG"
 DICTATION_STATUS=streaming omarchy-dictation-voxtype toggle
