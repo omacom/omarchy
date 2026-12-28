@@ -1,46 +1,46 @@
 # Temalar
 
-Bir tema, tüm sistemin renklerini ve arka planını tek seferde ayarlar. Omarchy, yirmi üç güzel temayla birlikte gelir. Bunlar arasında Omarchy menüsündeki (`Super + Space`) _Görünüm > Tema > Seç_ yoluyla seçim yapabilir veya `Super + Ctrl + T` kullanarak doğrudan tema seçicisine atlayabilirsiniz.
+Bir tema, tüm sistemin renklerini ve arka planını tek seferde belirler. Omarchy yirmi üç güzel temayla birlikte gelir. Bunlar arasında Omarchy menüsündeki _Appearance > Theme > Choose_ üzerinden seçim yapabilirsiniz (`Super + Space`) ya da `Super + Ctrl + T` kullanarak doğrudan tema seçicisine atlayabilirsiniz.
 
-Her tema masaüstüne, terminale, Neovim'e, Activity Monitor'a (btop), tarayıcınıza (Chrome, Chromium, Edge veya Brave) ve tüm Omarchy kabuğuna stil verir: üst çubuk, menü, bildirimler, ses ve parlaklık açılır pencereleri ve kilit ekranı. Obsidian için Omarchy temasını uygulama içindeki _Görünüm > Temalar_ yolundan elle seçmeniz gerekir.
+Her tema masaüstünü, terminali, Neovim'i, Activity Monitor'ü (btop), tarayıcınızı (Chrome, Chromium, Edge veya Brave) ve tüm Omarchy kabuğunu biçimlendirir: üst çubuk, menü, bildirimler, ses ve parlaklık açılır pencereleri ve kilit ekranı. Obsidian için Omarchy temasını uygulama içindeki _Appearance > Themes_ üzerinden elle seçmeniz gerekir.
 
-Temaların, `Super + Ctrl + W` kullanarak aralarında seçim yapabileceğiniz bir arka plan görselleri seti vardır. Kendi görsellerinizi eklemek için [arka planlar](40-backgrounds.md) sayfasına bakın.
+Temaların bir dizi arka plan resmi vardır ve `Super + Ctrl + W` kullanarak bunlar arasında seçim yapabilirsiniz. Kendinizinkileri eklemek için bkz. [arka planlar](40-backgrounds.md).
 
-Daha da fazla temayı [ekstra temalar sayfasında](https://omarchy.org/themes/) bulabilir, hatta [kendi temanızı yapabilirsiniz](43-making-your-own-theme.md).
+Daha da fazla temayı [ek temalar sayfasında](https://omarchy.org/themes/) bulabilir, hatta [kendi temanızı yapabilirsiniz](43-making-your-own-theme.md).
 
 ### Fare imleçleri
 
-Setleri mevcut renklerinizle önizlemek için _Görünüm > İmleçler > Seç_ yolunu açın. **Kite**, varsayılan olan, katlanmış bir işaretçiye ve dönen bir halkaya sahiptir. **Arcade**, basamaklı kenarları ve bir piksel kum saatini Arcade simgeleriyle eşleştirir. **Monolith** ağırbaşlı olandır: kuyruksuz bir kama, baştan sona düz kenarlar ve sert köşeler ve bekleme için bloklardan oluşan bir halka. Üçü de siz tema değiştirdiğinizde renklerinizi takip eder. Standart imlece dönmek için **Adwaita**'yı seçin.
+Mevcut renklerinizdeki setleri önizlemek için _Appearance > Cursors > Choose_ seçeneğini açın. Varsayılan olan **Kite**, katlanmış bir işaretçiye ve dönen bir halkaya sahiptir. **Arcade**, basamaklı kenarları ve piksel bir kum saatini Arcade simgeleriyle eşleştirir. **Monolith** sade olandır: kuyruksuz bir kama, baştan sona düz kenarlar ve sert köşeler ve bekleme için bir blok halkası. Üçü de tema değiştirdiğinizde renklerinizi takip eder. Standart imlece dönmek için **Adwaita** seçeneğini seçin.
 
 Bir paketten veya `~/.local/share/icons` içine kendiniz kurduğunuz imleç temaları, aynı seçicide kendi önizlemeleriyle görünür. Kendi renklerini korurlar.
 
-Ayrıca `omarchy cursors list`, `omarchy cursors current` ve `omarchy cursors set Kite` komutlarını çalıştırabilirsiniz. Bir seti bir Git deposundan _Görünüm > İmleçler > Kur_ altından veya `omarchy cursors install <git-url>` ile kurun. Birini kaldırmak için _Görünüm > İmleçler > Kaldır_ yolunu veya `omarchy cursors remove <name>` komutunu kullanın. Etkin seti kaldırmak Kite'ı geri getirir.
+Ayrıca `omarchy cursors list`, `omarchy cursors current` ve `omarchy cursors set Kite` komutlarını da çalıştırabilirsiniz. Bir seti bir Git deposundan _Appearance > Cursors > Install_ altında veya `omarchy cursors install <git-url>` ile kurun. Birini kaldırmak için _Appearance > Cursors > Remove_ seçeneğini veya `omarchy cursors remove <name>` komutunu kullanın. Etkin seti kaldırmak Kite'ı geri getirir.
 
-Masaüstü işaretçisi anında değişir. Bir pencere hâlâ önceki işaretçiyi gösteriyorsa uygulamadan çıkın ve onu başlatıcıdan yeniden açın. Qt, Electron, XWayland ve Flatpak uygulamaları, başlangıçta yükledikleri imleci koruyabilir. Zaten açık olan bir terminal, önceki seçimi alt süreçlerine aktarabilir.
+Masaüstü işaretçisi hemen değişir. Bir pencere hâlâ önceki işaretçiyi gösteriyorsa uygulamayı kapatın ve başlatıcıdan yeniden açın. Qt, Electron, XWayland ve Flatpak uygulamaları başlangıçta yükledikleri imleci koruyabilir. Zaten açık olan bir terminal önceki seçimi alt süreçlerine aktarabilir.
 
 ### Uygulama simgeleri
 
-Uygulama başlatıcısındaki ve dock'taki simgeler temanızın renkleriyle çizilir, bu yüzden temayla birlikte değişirler. Bunlar bir simge setinden gelir; bu seti temadan ayrı olarak, _Görünüm > Simgeler > Seç_ altından, her setin önizlemelerinden, tema seçtiğiniz gibi seçersiniz:
+Uygulama başlatıcısındaki ve dock'taki simgeler temanızın renklerinde çizilir, bu yüzden temayla birlikte değişirler. Bunlar bir simge setinden gelir ve bu seti temadan ayrı olarak _Appearance > Icons > Choose_ altında, her setin önizlemelerinden, tema seçtiğiniz şekilde seçersiniz:
 
-- _Papercraft_ varsayılan olandır: kurulu gelen her şey, tek bir stilde çizilmiştir. Chrome, HEY veya YouTube gibi logosuyla tanınan uygulamalar şeklini korur ve temanın renklerini alır.
-- _Arcade_ aynı uygulamaları, eski bir oyun konsolunun yapacağı gibi 8-bit piksel sanatı olarak çizer.
-- _Original_ her uygulamayı, yapımcısının ona verdiği simgeyle gösterir.
+- _Papercraft_ varsayılandır: kurulu gelen her şey tek bir tarzda çizilir. Chrome, HEY veya YouTube gibi logosuyla tanınan uygulamalar şeklini korur ve temanın renklerini alır.
+- _Arcade_ aynı uygulamaları eski bir oyun konsolunun yapacağı gibi 8-bit piksel sanatı olarak çizer.
+- _Original_ her uygulamayı yapımcısının verdiği simgeyle gösterir.
 
 #### Simge setlerini kurma ve yapma
 
-Başkasının yaptığı bir simge setini _Görünüm > Simgeler > Kur_ ile (veya `omarchy icons install <git url>`) kurabilir ve _Görünüm > Simgeler > Kaldır_ altından tekrar kaldırabilirsiniz. _Görünüm > Simgeler > Güncelle_, kurduğunuz setlerin en son sürümünü getirir.
+Başka birinin yaptığı bir simge setini _Appearance > Icons > Install_ ile (veya `omarchy icons install <git url>` ile) kurabilir ve _Appearance > Icons > Remove_ altında tekrar kaldırabilirsiniz. _Appearance > Icons > Update_ kurduğunuz setlerin en son sürümünü getirir.
 
-Kendi setinizi yapmak için simgelerinizi `~/.config/omarchy/icons/<name>/` içine koyun; her uygulama için bir dosya, adını uygulamanın `.desktop` dosyasının (başlatıcı girdisinin) `Icon=` satırından alacak şekilde:
+Kendi setinizi yapmak için simgelerinizi `~/.config/omarchy/icons/<name>/` içine, uygulama başına bir dosya olacak şekilde, uygulamanın `.desktop` dosyasındaki (başlatıcı girdisindeki) `Icon=` satırına göre adlandırarak koyun:
 
 - `.svg` ile biten bir dosya olduğu gibi gösterilir.
-- `.svg.tpl` ile biten bir dosya temanın renkleriyle çizilir: bir rengin gideceği yere `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` veya `{{ icon_orange }}` yazın.
-- Setinizi seçicide göstermek için bir `preview.png` ekleyin. Biri olmadan Omarchy, simgelerinizden bir önizleme çizer.
+- `.svg.tpl` ile biten bir dosya temanın renklerinde çizilir: bir rengin geleceği yere `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` veya `{{ icon_orange }}` yazın.
+- Setinizi seçicide göstermek için bir `preview.png` ekleyin. Biri olmadan Omarchy simgelerinizden bir önizleme çizer.
 
-`/usr/share/omarchy/icons/papercraft/` içindeki varsayılan set, başlamak için iyi bir yerdir. Varsayılan setin tek bir simgesini değiştirmek için kendi sürümünüzü `~/.config/omarchy/icons/papercraft/` içine koyun.
+`/usr/share/omarchy/icons/papercraft/` içindeki varsayılan set başlamak için iyi bir yerdir. Varsayılan setin tek bir simgesini değiştirmek için kendi sürümünüzü `~/.config/omarchy/icons/papercraft/` içine koyun.
 
 ### Açılış ve giriş
 
-Bilgisayar başladığında sürücü parolanızı soran ekran ve giriş ekranı da temayı takip eder. Her tema değiştirdiğinizde bunlar temanın arka plan, metin, vurgu ve kırmızı renklerini alır, bu yüzden seçilecek ayrı bir kilit açma tasarımı yoktur. Apple Silicon Mac'lerde sürücü parolası ekranı, tema ne olursa olsun Omarchy'nin varsayılan görünümünü korur.
+Bilgisayar başladığında sürücü parolanızı isteyen ekran ve giriş ekranı da temayı takip eder. Temayı her değiştirdiğinizde bunlar temanın arka planını, metin, vurgu ve kırmızı renklerini ve varsa Omarchy logosu yerine kendi resmini alır, bu yüzden seçilecek ayrı bir kilit açma tasarımı yoktur. Bir temanın kapatma ekranı için de bir resmi olabilir. Apple Silicon Mac'lerde sürücü parolası ekranı tema ne olursa olsun Omarchy'nin varsayılan görünümünü korur.
 
 ![Üç temada sürücü parolası ekranı, her birinde Omarchy logosu ve parola alanı o temanın renklerinde](images/themes-login.webp)
 

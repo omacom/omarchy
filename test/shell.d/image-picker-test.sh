@@ -469,4 +469,38 @@ const bgLoadCtx = { root: bgLoadRoot, ImagePickerModel: picker, Qt: { callLater(
 require('vm').runInNewContext(`${refreshHandler}; loadRows`, bgLoadCtx)
 bgLoadCtx.loadRows('/bg/first.png\n/bg/active.png', false)
 assertEqual(bgLoadRoot.initialBackgroundSelection, '/bg/first.png', 'cold background load records initial selection so a late current-background lookup can still jump')
+
+const cardAtFn = imagePickerQml.match(/function imageCardAt\(x, y\) \{[\s\S]*?\n  \}/)[0]
+const skew = 28
+const card = (imageIndex, relativeIndex, selected, visible, x, y, width, height, z) => ({
+  imageIndex, relativeIndex, selected, visible, x, y, width, height, z,
+  topLeft: skew, topRight: width, bottomRight: width - skew, bottomLeft: 0
+})
+const cardItems = [
+  card(0, -1, false, true, 429, 21.5, 108, 432, 49),
+  card(1, 0, true, true, 507, 0, 768, 475, 100),
+  card(2, 1, false, true, 1245, 21.5, 108, 432, 49),
+  card(3, 2, false, true, 1323, 21.5, 108, 432, 48),
+  card(4, 3, false, false, 1245, 21.5, 108, 432, 200)
+]
+const cardAtCtx = { imageCards: { count: cardItems.length, itemAt(i) { return cardItems[i] } } }
+require('vm').runInNewContext(cardAtFn, cardAtCtx)
+assertEqual(cardAtCtx.imageCardAt(1260, 200), cardItems[1], 'right-edge interior resolves to the selected preview')
+assertEqual(cardAtCtx.imageCardAt(1249, 420), cardItems[1], 'right-edge slanted overlap resolves to the selected preview by z-order')
+assertEqual(cardAtCtx.imageCardAt(1265, 420), cardItems[2], 'right neighbor outside the selected preview slant resolves to the neighbor')
+assertEqual(cardAtCtx.imageCardAt(1340, 200), cardItems[2], 'right neighbor overlap resolves to the nearer slice by z-order')
+assertEqual(cardAtCtx.imageCardAt(1340, 420), cardItems[3], 'second right neighbor outside the first slice slant resolves to the second slice')
+assertEqual(cardAtCtx.imageCardAt(524, 200), cardItems[1], 'left-edge slanted overlap resolves to the selected preview by z-order')
+assertEqual(cardAtCtx.imageCardAt(520, 200), cardItems[0], 'left neighbor outside the selected preview slant resolves to the neighbor')
+assertEqual(cardAtCtx.imageCardAt(450, 200), cardItems[0], 'visible left neighbor resolves to that slice')
+assertEqual(cardAtCtx.imageCardAt(1255, 460), null, 'empty space outside the selected preview slant returns null')
+assertEqual(cardAtCtx.imageCardAt(10, 200), null, 'empty space outside carousel slices returns null')
+const negSkewCard = {
+  imageIndex: 0, relativeIndex: 0, selected: true, visible: true, x: 100, y: 0, width: 200, height: 100, z: 100,
+  topLeft: 0, topRight: 172, bottomRight: 200, bottomLeft: 28
+}
+const negSkewCtx = { imageCards: { count: 1, itemAt() { return negSkewCard } } }
+require('vm').runInNewContext(cardAtFn, negSkewCtx)
+assertEqual(negSkewCtx.imageCardAt(120, 90), null, 'negative skew excludes empty bottom-left corner')
+assertEqual(negSkewCtx.imageCardAt(290, 90), negSkewCard, 'negative skew includes filled bottom-right corner')
 JS

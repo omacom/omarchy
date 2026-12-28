@@ -134,7 +134,7 @@ or `omarchy.power`. There is no `bar` target.
 | `togglePanelAt <section> <index>`     | toggle the panel at a bar position; any center section counts `centerBegin`, `center` and `centerEnd` as one |
 | `call <id> <method> <arg>`            | call an already-loaded plugin   |
 | `rescanPlugins`                       | re-walk plugin dirs and hot-reload plugin code |
-| `reloadConfig`                        | reload shell.json               |
+| `reloadConfig`                        | reload shell.json and the theme's layout |
 | `applyTheme <colorsB64> <shellB64>`   | push theme colors + shell.toml  |
 | `toggleBarTransparency`               | cycle the bar background from clear to glassy to opaque |
 | `cycleInput <next\|back>`             | switch to the next or previous input method or layout (Super+I, Super+Shift+I); `not running` without the input reader |
@@ -145,7 +145,9 @@ or `omarchy.power`. There is no `bar` target.
 | `setBarWidget <id> <key> <valueJson> <selectorJson>` | set an inline widget option |
 | `listPlugins`                         | JSON of every discovered plugin |
 | `listOpenablePanels`                  | ids of the bar panels `summon` would open now, space separated |
-| `listShellConfig`                     | effective shell.json as JSON    |
+| `listShellConfig`                     | shell.json as shown, with the theme's layout, as JSON |
+| `setShellConfig <from> <config>`      | save a changed `listShellConfig`, or answer `changed` when it is no longer `from` |
+| `setThemeAside <true\|false>`         | leave the theme's layout out, so a migration changes the user's own |
 | `debugBarGeometry`                    | bar geometry dump for debugging |
 | `debugBarWidgetSpans`                 | stretches of the bar that hold widgets |
 
@@ -205,6 +207,11 @@ The bar's sections run along it in the order `left`, `centerBegin`, `center`, `c
 `config/omarchy/shell.json` describes the fresh-install state. When no
 user `shell.json` exists, defaults are used verbatim. Once the user
 customizes, `shell.json` is canonical — there is no deep-merge.
+
+A theme can set keys of `bar`, `dock` and `desktop`, which the shell lays over
+the user's without writing them to `shell.json`. Changes to those keys are kept
+per theme in `~/.local/state/omarchy/theme-layout-edits.json`. See
+[theming](theming.md#bar-dock-and-desktop).
 
 `shell.json` is shell configuration; theme tokens live in `shell.toml`
 (next section). Both are current — they answer different questions. A
