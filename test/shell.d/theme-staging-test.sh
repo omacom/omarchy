@@ -773,6 +773,10 @@ for widget in '{ id = "omarchy.clock", exec = "id" }' '{ id = "omarchy.clock", t
   grep -q 'bar' "$test_tmp/stderr" || fail "a refused widget is reported" "$widget"
   jq -e '[.bar.layout.right[]? | select(. != { id: "omarchy.clock" } and . != { id: "omarchy.menu" })] == []' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar runs nothing" "$widget: $(cat "$(staged unpacked/shell.json)")"
 done
+# A name only a newer Omarchy knows doesn't take the widgets and icons beside it along.
+sed 's|^right = .*|right = ["omarchy.nothing", "omarchy.clock"]|; s|^icons = .*|icons = ["home", "nothing"]|' "$test_tmp/good.toml" >"$themes/own/theme.toml"
+set_theme own && jq -e '.bar.layout.right == [{ id: "omarchy.clock" }] and .desktop.icons == [{ id: "home" }]' "$(staged unpacked/shell.json)" >/dev/null ||
+  fail "an unknown widget or icon leaves the others" "$(cat "$(staged unpacked/shell.json)" "$test_tmp/stderr")"
 cp "$test_tmp/good.toml" "$themes/own/theme.toml"
 set_theme tokyo-night && [[ ! -e $(staged unpacked/shell.json) ]] || fail "a theme's bar goes with it"
 pass "a theme arranges the bar, dock and desktop with Omarchy's own plugins alone"
