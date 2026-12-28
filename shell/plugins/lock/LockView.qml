@@ -178,7 +178,10 @@ Item {
       anchors.fill: parent
       active: root.splash && root.loadBackground
       source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Mark.qml")
-      onLoaded: item.color = Qt.binding(() => Commons.Color.splashAccent)
+      onLoaded: {
+        item.picturePath = Util.fileUrl(Commons.Color.currentThemePath + "/splash/unlock.png")
+        item.color = Qt.binding(() => Commons.Color.splashAccent)
+      }
     }
 
     Column {

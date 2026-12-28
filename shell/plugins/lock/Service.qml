@@ -706,10 +706,10 @@ Item {
     }
   }
 
-  // One clock for every output, and only while a lock screen shows.
+  // One clock for every output, and only while a lock screen shows it.
   LazyLoader {
     id: clockLoader
-    active: root.locked || root.previewVisible
+    active: (root.locked || root.previewVisible) && ["clock", "corner"].includes(Commons.Color.pick("lock.layout", ""))
     component: WallClock {}
   }
 
