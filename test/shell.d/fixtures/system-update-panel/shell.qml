@@ -628,6 +628,32 @@ ShellRoot {
         pressEnter()
         check(panel.opened, "a later Enter opens no terminal either")
         check(count("reply run-test p1 --value n") === 1, "two Enters send the default answer once")
+        var options = []
+        for (var i = 1; i <= 10; i++)
+          options.push({ key: String(i), value: String(i), label: "provider-" + i })
+        publish({ status: "needs_input", attention: "prompt",
+          prompt: { id: "providers", kind: "choice", question: "Provider?", options: options } })
+      }
+    },
+    {
+      name: "a numbered choice",
+      until: function() { return ready("attention") && panel.hasInlinePrompt },
+      then: function() { type("1") }
+    },
+    {
+      name: "a pause midway through typing 10",
+      until: function() { return elapsed() > 1600 },
+      then: function() {
+        check(count("reply run-test providers --value 1") === 0, "a pause does not choose provider 1")
+        type("0")
+        pressEnter()
+      }
+    },
+    {
+      name: "the complete provider number",
+      until: function() { return count("reply run-test providers --value 10") === 1 },
+      then: function() {
+        check(true, "the complete number selects provider 10")
         publish({ status: "needs_input", attention: "conflict" })
       }
     },
