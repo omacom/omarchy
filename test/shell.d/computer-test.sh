@@ -2295,7 +2295,7 @@ from unittest.mock import patch
 from omarchy_computer import workspace
 from omarchy_computer.errors import ComputerError
 
-with patch("omarchy_computer.browserd.binary", return_value="chromium"):
+with patch.object(workspace, "_browser", return_value="chromium"):
   assert workspace.desktop_command("Encoded.desktop", True) == ["chromium", "--app=https://example.com/s?q=a%20b%2520"]
   try:
     workspace.desktop_command("CustomWeb.desktop", True)
