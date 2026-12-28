@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# omarchy:summary=Returns true when the laptop lid is open
+# omarchy:hidden=true
+
+# Inverse of omarchy-hw-laptop-closed, answered by running it so the two
+# cannot drift and its non-ACPI check stays: some laptops (Apple Silicon's
+# SMC, for one) expose the lid only as an input switch logind reads, and a
+# helper that took every missing ACPI lid file for an open lid would make the
+# fingerprint PAM gate wait on an unreachable reader with the lid shut. The
+# fingerprint gate uses this form so the common path (lid open) exits 0 and
+# pam_exec does not LOG_ERR on every sudo/polkit auth (#10254). Callers that
+# want "is closed?" keep using omarchy-hw-laptop-closed.
+
+closed_helper=$(command -v omarchy-hw-laptop-closed) ||
+  closed_helper=/usr/bin/omarchy-hw-laptop-closed
+
+if "$closed_helper"; then
+  exit 1
+fi
+
+# No lid to read, or no helper to read it: open, so fingerprint stays
+# available rather than being skipped on every auth.
+exit 0
