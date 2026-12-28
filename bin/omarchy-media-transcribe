@@ -30,9 +30,11 @@ SUBTITLE_LINE = 42
 
 def decode(media: Path, pcm: str) -> list[tuple[float, float]]:
   """Write the file's audio as 16 kHz mono PCM, and return its pauses"""
+  # Raw PCM has no timestamps. Fill a late start and gaps before measuring
+  # pauses so sample offsets and subtitle times share the video's clock.
   proc = subprocess.run(
     ["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-y", "-i", str(media), "-map", "0:a:0", "-ac", "1", "-ar", str(RATE),
-     "-af", "silencedetect=noise=-35dB:duration=0.3", "-f", "s16le", pcm],
+     "-af", "aresample=async=1:first_pts=0,silencedetect=noise=-35dB:duration=0.3", "-f", "s16le", pcm],
     stderr=subprocess.PIPE, text=True, errors="replace",
   )
   if "matches no streams" in proc.stderr or proc.returncode == 0 and os.path.getsize(pcm) == 0:
@@ -41,7 +43,9 @@ def decode(media: Path, pcm: str) -> list[tuple[float, float]]:
     raise RuntimeError(f"Could not read audio from {media}: {(proc.stderr.strip().splitlines() or ['ffmpeg failed'])[-1]}")
   starts = [max(0.0, float(value)) for value in re.findall(r"silence_start: (-?[\d.]+)", proc.stderr)]
   ends = [float(value) for value in re.findall(r"silence_end: (-?[\d.]+)", proc.stderr)]
-  return list(zip(starts, ends))
+  # FFmpeg prints rounded seconds. Compare pauses and chunk edges on the
+  # same sample boundaries, including a pause that reaches the last sample.
+  return [(round(start * RATE) / RATE, round(end * RATE) / RATE) for start, end in zip(starts, ends)]
 
 
 def chunks(duration: float, pauses: list[tuple[float, float]], wanted: float) -> list[tuple[float, float]]:
@@ -148,8 +152,15 @@ def main() -> int:
           print(f"\r\033[K\033[?7lTranscribing {start / duration:.0%}: {args.file.name}\033[?7h", end="", file=sys.stderr, flush=True)
         first, last = round(start * RATE), round(end * RATE)
         audio.seek(first * 2)
-        if text := transcribe(opener, target, key, audio.read((last - first) * 2), args.language):
-          spoken.append((start, end, text))
+        samples = audio.read((last - first) * 2)
+        # Padding can fill a whole chunk or be shorter than the 300 ms pause
+        # detector catches. Start at the first nonzero 16-bit sample.
+        signal = re.search(rb"[^\0]", samples)
+        if not signal:
+          continue
+        offset = signal.start() // 2
+        if text := transcribe(opener, target, key, samples[offset * 2:], args.language):
+          spoken.append(((first + offset) / RATE, end, text))
     if sys.stderr.isatty():
       print("\r\033[K", end="", file=sys.stderr, flush=True)
 
