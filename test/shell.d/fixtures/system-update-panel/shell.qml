@@ -812,11 +812,12 @@ ShellRoot {
 
   Timer {
     interval: 15
-    repeat: true
-    running: !root.finished
+    running: true
     onTriggered: {
       try {
+        // A QtTest key click processes events and can re-enter a repeating timer mid-step.
         root.advance()
+        if (!root.finished) restart()
       } catch (error) {
         root.failures.push("step " + root.stepIndex + " threw: " + error)
         root.finish()
