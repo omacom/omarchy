@@ -33,5 +33,5 @@ RULES
     udevadm trigger --subsystem-match=usb --action=change || true
   fi
 
-  OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir omarchy-boot-cmdline set thinkpad-t14s-gen7-webcam usbcore.quirks=174f:11c2:r
+  OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir omarchy-boot-cmdline set thinkpad-t14s-gen7-webcam usbcore.quirks=174f:11c2:b
 fi

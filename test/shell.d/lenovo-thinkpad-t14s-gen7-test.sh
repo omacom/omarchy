@@ -66,7 +66,7 @@ grep -Fq 'ATTR{[dmi/id]product_family}!="ThinkPad T14s Gen 7"' "$webcam_rule" ||
 grep -Fq 'DRIVER=="uvcvideo"' "$webcam_rule" ||
   fail "boot leaf covers uvcvideo interface bind" "$(<"$webcam_rule")"
 
-[[ $(<"$cmdline_log") == "set thinkpad-t14s-gen7-webcam usbcore.quirks=174f:11c2:r" ]] ||
+[[ $(<"$cmdline_log") == "set thinkpad-t14s-gen7-webcam usbcore.quirks=174f:11c2:b" ]] ||
   fail "boot leaf persists webcam RESET_RESUME quirk" "$(<"$cmdline_log")"
 pass "boot leaf configures ThinkPad T14s Gen 7 display and webcam"
 
