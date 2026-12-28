@@ -1687,5 +1687,45 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Darbvirsmas ikonas"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Pa kreisi"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Pa labi"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Paslēpt"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Aģents"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminālis"
+  },
+  "appearance.sounds": {
+    "label": "Skaņas"
+  },
+  "appearance.sounds.startup": {
+    "label": "Palaišana",
+    "title": "Palaišanas skaņa"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Ieslēgts"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Izslēgts"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }
