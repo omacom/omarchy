@@ -24,11 +24,12 @@ ACTIVE_WORKSPACE=$(hyprctl activeworkspace -j | jq -r '.id')
 # Named workspaces report a negative id, and Hyprland reads a leading "-" as a
 # selector relative to the current workspace: targeting one lands on workspace 1
 # and reconfigures that instead.
-[[ $ACTIVE_WORKSPACE =~ ^[0-9]+$ ]] || exit 1
+[[ $ACTIVE_WORKSPACE =~ ^[1-9][0-9]*$ ]] || exit 1
 MODES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
 MODE_FILE="$MODES_DIR/$ACTIVE_WORKSPACE.lua"
 
-CURRENT_MODE=$(omarchy-hyprland-workspace-layout-current)
+# Focus may have moved since we picked the workspace to change.
+CURRENT_MODE=$(omarchy-hyprland-workspace-layout-current "$ACTIVE_WORKSPACE") || exit 1
 
 if [[ $TARGET == "back" ]]; then
   case "$CURRENT_MODE" in
