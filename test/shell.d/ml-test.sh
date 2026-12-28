@@ -326,6 +326,12 @@ pass "dataset disk layout points caches at the second drive"
 
 rocm_bin="$test_tmp/rocm-bin"
 mkdir -p "$rocm_bin"
+cat > "$rocm_bin/omarchy-cmd-present" <<SH
+#!/bin/bash
+[[ \${1:-} == "nvidia-smi" ]] && exit 1
+exec "$ROOT/bin/omarchy-cmd-present" "\$@"
+SH
+chmod +x "$rocm_bin/omarchy-cmd-present"
 cat > "$rocm_bin/rocm-smi" <<'SH'
 #!/bin/bash
 printf '%s\n' "$ROCM_OUTPUT"

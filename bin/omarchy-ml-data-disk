@@ -50,7 +50,7 @@ setup_dirs() {
     "$root/pip" \
     "$root/uv" \
     "$root/models/ollama"
-  sudo chown -R "$USER" "$root/huggingface" "$root/torch" "$root/pip" "$root/uv"
+  sudo chown -R "$USER" "$root/huggingface" "$root/torch" "$root/pip" "$root/uv" "$root/models"
 }
 
 setup_dirs

@@ -12,9 +12,15 @@ busy() {
     [[ -n ${apps//[[:space:]]/} ]]
     return
   fi
+  local rocm_smi=""
   if omarchy-cmd-present rocm-smi; then
+    rocm_smi=rocm-smi
+  elif [[ -x /opt/rocm/bin/rocm-smi ]]; then
+    rocm_smi=/opt/rocm/bin/rocm-smi
+  fi
+  if [[ -n $rocm_smi ]]; then
     local apps
-    apps=$(rocm-smi --showpids 2>/dev/null || true)
+    apps=$("$rocm_smi" --showpids 2>/dev/null || true)
     # An idle ROCm machine prints "No KFD PIDs currently running", which
     # still matches *PID*. Only real process rows keep the machine awake.
     [[ $apps == *PID* && $apps != *"No KFD Pids"* && $apps != *"No KFD PIDs"* ]]

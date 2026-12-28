@@ -38,9 +38,17 @@ link_cache "${XDG_CACHE_HOME:-$HOME/.cache}/huggingface" "$models/huggingface" |
 link_cache "$HOME/.ollama/models" "$models/ollama" || failed=1
 if omarchy-cmd-present systemctl && systemctl cat ollama.service >/dev/null 2>&1; then
   sudo mkdir -p /etc/systemd/system/ollama.service.d
-  printf '[Service]\nEnvironment=OLLAMA_MODELS=%s\n' "$models/ollama" |
-    sudo tee /etc/systemd/system/ollama.service.d/omarchy-models.conf >/dev/null
+  if [[ $models == "$HOME"/* || $models == /home/* ]]; then
+    printf '[Service]\nProtectHome=read-only\nReadWritePaths=%s\nEnvironment=OLLAMA_MODELS=%s\n' "$models/ollama" "$models/ollama" |
+      sudo tee /etc/systemd/system/ollama.service.d/omarchy-models.conf >/dev/null
+  else
+    printf '[Service]\nEnvironment=OLLAMA_MODELS=%s\n' "$models/ollama" |
+      sudo tee /etc/systemd/system/ollama.service.d/omarchy-models.conf >/dev/null
+  fi
   if id ollama >/dev/null 2>&1; then
+    if [[ $models == "$HOME"/* ]] && omarchy-cmd-present setfacl; then
+      sudo setfacl -m u:ollama:x "$HOME"
+    fi
     sudo chgrp ollama "$models" "$models/ollama"
     # The service runs as ollama and must be able to create model files.
     sudo chmod 775 "$models" "$models/ollama"

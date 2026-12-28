@@ -124,7 +124,7 @@ def windows_on(workspace):
     if not name or not address:
       continue
     previous = found.get(name)
-    if previous is None or (client.get("focusHistoryID") or 0) > (previous.get("focusHistoryID") or 0):
+    if previous is None or (client.get("focusHistoryID") or 0) < (previous.get("focusHistoryID") or 0):
       found[name] = client
   return found
 

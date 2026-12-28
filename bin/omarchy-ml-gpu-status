@@ -40,8 +40,15 @@ if omarchy-cmd-present nvidia-smi; then
   exit 0
 fi
 
+rocm_smi=""
 if omarchy-cmd-present rocm-smi; then
-  raw=$(rocm-smi --showuse --showmeminfo vram --showtemp 2>/dev/null || true)
+  rocm_smi=rocm-smi
+elif [[ -x /opt/rocm/bin/rocm-smi ]]; then
+  rocm_smi=/opt/rocm/bin/rocm-smi
+fi
+
+if [[ -n $rocm_smi ]]; then
+  raw=$("$rocm_smi" --showuse --showmeminfo vram --showtemp 2>/dev/null || true)
   RAW="$raw" python3 -c '
 import os, re, sys
 text = os.environ.get("RAW", "")
