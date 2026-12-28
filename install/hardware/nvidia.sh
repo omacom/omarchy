@@ -103,8 +103,17 @@ EOF
       : >"$pending"
     fi
     if [[ -f $pending ]]; then
-      omarchy-boot-rebuild || exit 1
-      rm -f "$pending"
+      # apply hardware queues the driver and flushes it after this script.
+      # Rebuilding before those modules exist makes mkinitcpio fail and stops
+      # the install. Leave the marker so the next run rebuilds.
+      if ! compgen -G "/usr/lib/modules/*/extramodules/nvidia*.ko*" >/dev/null &&
+        ! compgen -G "/usr/lib/modules/*/kernel/nvidia*.ko*" >/dev/null &&
+        ! compgen -G "/usr/lib/modules/*/updates/dkms/nvidia*.ko*" >/dev/null; then
+        :
+      else
+        omarchy-boot-rebuild || exit 1
+        rm -f "$pending"
+      fi
     fi
   fi
 fi
