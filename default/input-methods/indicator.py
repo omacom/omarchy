@@ -169,10 +169,13 @@ class Indicator:
     # With one keyboard method in one group the reading cannot change until the
     # configuration does, and Fcitx saves that to the profile being watched. A
     # lone composition engine still toggles, and steps aside in password fields.
-    if self.multi_group is None:
-      self.multi_group = len(call(self.bus, "InputMethodGroups")[0]) > 1
     if len(methods) > 1 or not all(method.startswith("keyboard-") for method in methods):
+      if self.multi_group is None:
+        self.multi_group = len(call(self.bus, "InputMethodGroups")[0]) > 1
       return True
+    # Fcitx does not save the profile when a group is removed, so ask again
+    # before polling on for a lone keyboard method.
+    self.multi_group = len(call(self.bus, "InputMethodGroups")[0]) > 1
     return self.multi_group
 
 

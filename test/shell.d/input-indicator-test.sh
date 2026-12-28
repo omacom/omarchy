@@ -475,6 +475,17 @@ with patch.object(indicator, "call", side_effect=recording_call):
   assert reader.refresh(refresh_methods=False)["methods"] == ["keyboard-us", "hangul"]
 print("ok - steady-state polls cache group methods (1 D-Bus call on single-group, 2 on multi-group)")
 
+# Fcitx does not save its profile when a group is removed, so nothing invalidates
+# the cache. A lone keyboard method must still notice and stop polling.
+group_list[0] = ["Default", "Second"]
+current_group[0] = "Default"
+with patch.object(indicator, "call", side_effect=recording_call):
+  reader = indicator.Indicator(None)
+  assert reader.switchable(["keyboard-us"])
+  group_list[0] = ["Default"]
+  assert not reader.switchable(["keyboard-us"])
+print("ok - removing a group stops polling for a lone keyboard method")
+
 PY
 
 stubs=$(mktemp -d)
