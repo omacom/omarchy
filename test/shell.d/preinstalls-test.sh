@@ -168,6 +168,14 @@ done
 [[ -f "$launchers/YouTube.desktop" ]] || fail "a region refresh keeps launchers an existing home already has"
 pass "a region installs exactly the launchers on its list"
 
+echo missing >"$test_tmp/region"
+refresh_region 2>"$test_tmp/list-error" && fail "an unreadable launcher list fails the refresh" "$(<"$test_tmp/list-error")"
+echo cn >"$test_tmp/region"
+mv "$launchers/Zoom.desktop" "$test_tmp/Zoom.desktop"
+mkdir "$launchers/Zoom.desktop"
+refresh_region 2>"$test_tmp/copy-error" && fail "a failed launcher copy fails the refresh" "$(<"$test_tmp/copy-error")"
+pass "a successful desktop database update cannot hide a failed launcher refresh"
+
 # Every shipped launcher is on some region's list, and every list names only
 # shipped launchers, so a new launcher can't silently never install.
 shipped=$(cd "$ROOT/applications" && ls -- *.desktop | sed 's/\.desktop$//' | sort)
