@@ -6,6 +6,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 import Quickshell.Wayland
 import qs.Commons
@@ -49,15 +50,23 @@ Item {
     onPeakChanged: root.followPeak(peak)
   }
 
+  // Read from the start, since players are only looked for once something asks.
+  readonly property var players: Mpris.players.values
+  // The ones paused for this recording, to play on after it.
+  property var paused: []
+
   onRecordingChanged: {
     level = 0
     if (recording) {
+      paused = players.filter(player => player.isPlaying && player.canPause)
+      paused.forEach(player => player.pause())
       leave.stop()
       floorDb = 0
       ceilingDb = -70
       glass.reset()
       Hyprland.refreshToplevels()
     } else {
+      players.filter(player => paused.includes(player)).forEach(player => player.play())
       leave.start()
     }
   }
