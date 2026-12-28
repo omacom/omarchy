@@ -17,6 +17,7 @@ for arg in "$@"; do
 done
 
 update_stay_awake_stopped=0
+pending_log_start=""
 update_log_path="${OMARCHY_UPDATE_LOG_PATH:-/tmp/omarchy-update.log}"
 update_current_stage="prepare"
 sudo_keepalive_pid=""
@@ -163,6 +164,9 @@ end_update_authorization() {
 cleanup_update() {
   local status=$?
   trap - EXIT HUP INT TERM
+  if [[ -n ${pending_log_start:-} ]]; then
+    omarchy-update-analyze-logs "$pending_log_start" || true
+  fi
   resume_keyring_wkd_sync
   end_update_authorization
   if (( update_stay_awake_stopped == 0 )); then
@@ -266,7 +270,8 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   ensure_update_authorization
   omarchy-update-orphan-pkgs -y
 
-  omarchy-update-analyze-logs "$update_log_start"
+  # Keep the scan on early exit too, even if a service restart or post-update hook fails.
+  pending_log_start=$update_log_start
 
   # The dev checkout was fast-forwarded and the full upgrade went through, so
   # there is no Omarchy update left to show. Rechecking would download every
@@ -306,6 +311,8 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # packages' initramfs rebuilds included, must be shown to boot the updated
   # system. Until it passes, the update neither finishes nor offers a reboot.
   set_update_stage "verify"
+  omarchy-update-analyze-logs "$pending_log_start"
+  pending_log_start=""
   if [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null || true) ]]; then
     ensure_update_authorization
   fi

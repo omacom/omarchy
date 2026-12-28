@@ -135,12 +135,13 @@ omarchy-update
   ├─ pair Apple Silicon graphics packages with linux-aurora 7.3 or later
   ├─ restart the shell when migrations are pending, so they reach current code
   ├─ run migrations
-  ├─ automatically remove orphan packages and run log analysis
+  ├─ automatically remove orphan packages
   ├─ clear the shell update indicator: the update just installed what it showed
   ├─ restart marked services and the shell
   ├─ run the post-update hook, then update mise tools (a failed tool update
   │  warns and the update continues)
   ├─ update AUR packages (a failed AUR update warns and the update continues)
+  ├─ check the log for failed initramfs builds, including those from AUR packages
   ├─ omarchy-update-boot, then stop the keepalive
   │    └─ the platform's boot package proves the boot files boot the updated system
   ├─ omarchy-update-stay-awake stop
