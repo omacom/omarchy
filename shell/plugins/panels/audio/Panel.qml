@@ -332,7 +332,10 @@ Panel {
     }
     if (focusSection === "streams" && selectedIndex >= 0 && selectedIndex < displayAudioStreams.length) {
       var s = nodeFor(displayAudioStreams[selectedIndex])
-      if (s && s.audio) s.audio.volume = Math.max(0, Math.min(1.5, s.audio.volume + delta))
+      if (s && s.audio) {
+        var spotify = Model.spotifyVolumePlayer(s, mprisPlayers, audioStreams)
+        Model.setStreamVolume(s, spotify, s.audio.volume + delta)
+      }
     }
   }
 
@@ -1360,6 +1363,7 @@ Panel {
     required property var node
     required property int rowIndex
 
+    readonly property var spotifyPlayer: Model.spotifyVolumePlayer(node, root.mprisPlayers, root.audioStreams)
     readonly property real streamVolume: node && node.audio ? node.audio.volume : 0
     readonly property bool streamMuted: node && node.audio ? node.audio.muted : false
     readonly property bool isActive: root.streamRepresentsPlayer(node, root.activeMediaPlayer)
@@ -1444,7 +1448,7 @@ Panel {
         opacity: streamRow.streamMuted ? 0.5 : 1.0
 
         onMoved: function(v) {
-          if (streamRow.node && streamRow.node.audio) streamRow.node.audio.volume = v
+          Model.setStreamVolume(streamRow.node, streamRow.spotifyPlayer, v)
         }
         onRightClicked: {
           if (streamRow.node && streamRow.node.audio)
