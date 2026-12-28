@@ -1134,7 +1134,12 @@ Panel {
             }
 
             Repeater {
-              model: root.displayAudioStreams
+              // Any app that starts or stops playing makes the list anew. Keyed
+              // by id, the other rows stay, and so does a slider being dragged.
+              model: ScriptModel {
+                objectProp: "id"
+                values: root.displayAudioStreams
+              }
 
               StreamRow {
                 required property var modelData
