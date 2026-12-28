@@ -20,7 +20,6 @@ Item {
   // The reader is armed and actively listening for a finger.
   property bool fingerprintReady: true
   property bool fingerprintUnavailable: false
-  property bool fingerprintReady: false
   // The reader has a finger and is matching it.
   property bool fingerprintScanning: false
   // The reader has just rejected a finger.
@@ -296,7 +295,7 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: inputField.borderRight + 18
         anchors.verticalCenter: parent.verticalCenter
-        visible: root.fingerprintConfigured && (root.fingerprintReady || root.fingerprintRejected || root.fingerprintUnavailable)
+        visible: root.fingerprintConfigured
         text: root.fingerprintUnavailable ? "󰺱" : "󰈷"
         // Red for a reader the shell can't reach, and for a moment after a
         // finger it rejected; bright while it matches one.
