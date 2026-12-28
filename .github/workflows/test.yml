@@ -143,6 +143,7 @@ jobs:
                   go vet ./...
                   go test -race ./...
                   CGO_ENABLED=0 go build -trimpath -o "build/${name}-core" .
+                  go test -c -o "build/${name}.test" .
                 )
               done
             '

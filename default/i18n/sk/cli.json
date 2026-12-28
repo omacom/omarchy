@@ -543,7 +543,7 @@
   "theme.notAppliedEverywhere": "Téma sa nepoužila všade",
   "theme.removeExtraTitle": "Odstrániť extra tému",
   "theme.removed": "Téma odstránená",
-  "theme.repoPlaceholder": "URL Git repozitára (https alebo git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Názov témy alebo URL git repozitára (https alebo git@host:org/repo.git)",
   "themeSync.disabled": "Synchronizácia témy Herdr vypnutá",
   "themeSync.enabled": "Synchronizácia témy Herdr zapnutá",
   "time.now": "%1  ·  %2  ·  Týždeň %3",

@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "Tema her yere uygulanmadı",
   "theme.removeExtraTitle": "Ekstra temayı kaldır",
   "theme.removed": "Tema kaldırıldı",
-  "theme.repoPlaceholder": "Git deposu URL'si (https veya git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Tema adı veya git deposu URL'si (https veya git@host:org/repo.git)",
   "themeSync.disabled": "Herdr tema eşitlemesi devre dışı",
   "themeSync.enabled": "Herdr tema eşitlemesi etkin",
   "time.now": "%1  ·  %2  ·  %3. Hafta",

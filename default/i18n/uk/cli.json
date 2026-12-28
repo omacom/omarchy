@@ -550,7 +550,7 @@
   "theme.notAppliedEverywhere": "Тему застосовано не скрізь",
   "theme.removeExtraTitle": "Видалити додаткову тему",
   "theme.removed": "Тему видалено",
-  "theme.repoPlaceholder": "URL Git-репозиторію (https або git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Назва теми або URL git-репозиторію (https або git@host:org/repo.git)",
   "themeSync.disabled": "Синхронізацію теми Herdr вимкнено",
   "themeSync.enabled": "Синхронізацію теми Herdr увімкнено",
   "time.now": "%1  ·  %2  ·  Тиждень %3",

@@ -1,54 +1,54 @@
-# Almashtirgichlar, boʻsh turish va ekran saqlagichi
+# Almashtirgichlar, bekor turish va ekran saqlagichi
 
-Kundalik ravishda oʻzgartiradigan narsalaringizning koʻpi aslida sozlama emas. Bu bir soatga yoqib, keyin yana oʻchirib qoʻyadigan rejim: kech ishlayotganingizda tungi yorugʻlik, taqdimot qilayotganingizda bezovta qilmang rejimi, nimanidir tomosha qilayotganingizda uygʻoq qolish. Omarchy ularni almashtirgichlar deb ataydi va ularning hammasi bir xil ishlaydi: tezkor tugma, menyu bandi va buyruq — barchasi bitta almashtirgichga taʼsir qiladi.
+Kundalik o'zgartiradigan narsalaringizning ko'pi aslida sozlama emas. Bu bir soatga yoqib, keyin yana o'chirib qo'yadigan rejim: kech ishlayotganingizda tungi yorug'lik, taqdimot qilayotganingizda bezovta qilmaslik, biror narsani tomosha qilayotganingizda uyg'oq turish. Omarchy bularni almashtirgichlar deb ataydi va ularning barchasi bir xil ishlaydi: tezkor tugma, menyu bandi va buyruq — uchalasi ham bitta almashtirgichga borib taqaladi.
 
-Ushbu bobda siz uzoqlashganingizda nima sodir boʻlishi ham yoritiladi: ekran saqlagichi, boʻsh turganda qulflash va qulf ekrani.
+Bu bobda siz uzoqlashganingizda nima sodir bo'lishi ham yoritiladi: ekran saqlagichi, bekor turganda qulflash va qulf ekrani.
 
 ### Almashtirgichlar menyusi
 
-`Super + Ctrl + O` toʻgʻridan-toʻgʻri _Trigger > Toggle_ ni ochadi yoki u yerga Omarchy menyusidan (`Super + Space`) borishingiz mumkin. Ish stoli qanday koʻrinishini boshqaradigan almashtirgichlar uning yonida, _Appearance_ ostida joylashgan.
+`Super + Ctrl + O` to'g'ridan-to'g'ri _Trigger > Toggle_ ni ochadi yoki u yerga Omarchy menyusidan (`Super + Space`) ham borishingiz mumkin. Ish stolining qanday ko'rinishiga oid almashtirgichlar uning yonida, _Appearance_ ostida joylashgan.
 
-Terminaldan xuddi shu almashtirgichlar `omarchy toggle <thing>` koʻrinishida boʻladi. Butun guruhni koʻrish uchun `omarchy toggle` ni oʻzini ishga tushiring.
+Terminaldan xuddi shu almashtirgichlar `omarchy toggle <thing>` ko'rinishida bo'ladi. Butun guruhni ko'rish uchun `omarchy toggle` ni o'zini ishga tushiring.
 
 | Almashtirgich | Tezkor tugma | Buyruq |
 | ------ | ------ | ------- |
-| Tungi yorugʻlik | — | `omarchy toggle nightlight` |
-| Bildirishnomalarni oʻchirish | `Super + Ctrl + Alt + ,` | `omarchy toggle notification silencing` |
-| Uygʻoq qolish (boʻsh turganda qulflanmaydi) | `Super + Ctrl + I` | `omarchy toggle idle` |
-| Buzilishlarni yozib olish | — | `omarchy toggle crash-capture` |
+| Tungi yorug'lik | — | `omarchy toggle nightlight` |
+| Bildirishnomalarni jim qilish | `Super + Ctrl + Alt + ,` | `omarchy toggle notification silencing` |
+| Uyg'oq turish (bekor turganda qulflanmaydi) | `Super + Ctrl + I` | `omarchy toggle idle` |
+| Qulashni yozib olish | — | `omarchy toggle crash-capture` |
 | Ekran saqlagichi | — | `omarchy toggle screensaver` |
 | [Herdr](https://herdr.dev) mavzusini sinxronlash | — | `omarchy toggle theme sync` |
 | Yuqori panel | `Super + Shift + Space` | `omarchy toggle bar` |
-| Toʻliq ekranli ish stoli (panel yoʻq, boʻshliqlar yoʻq) | `Super + Ctrl + Alt + F` | `omarchy toggle fullscreen desktop` |
+| To'liq ekranli ish stoli (panel yo'q, bo'shliqlar yo'q) | `Super + Ctrl + Alt + F` | `omarchy toggle fullscreen desktop` |
 | Animatsiyalar, xiralashtirish va soyalar | — | `omarchy toggle animations` |
 | Sensor panel | `Touchpad Toggle` tugmasi | `omarchy device touchpad` |
-| Sensor ekran | — | `omarchy device touchscreen` |
-| Toʻxtatib turish | — | `omarchy toggle suspend` |
+| Sensorli ekran | — | `omarchy device touchscreen` |
+| To'xtatib turish | — | `omarchy toggle suspend` |
 | Gibrid GPU | — | `omarchy device gpu hybrid` |
 
-Sensor panel, sensor ekran va gibrid GPU almashtirgichlari Toggle ostida emas, _Trigger > Hardware_ (`Super + Ctrl + H`) ostida joylashgan, chunki ular faqat sizda haqiqatan ham oʻsha qurilma boʻlgandagina koʻrinadi. Oʻchirib qoʻygan sensor panel yoki sensor ekran qayta ishga tushirgandan keyin ham oʻchiq qoladi.
+Sensor panel, sensorli ekran va gibrid GPU almashtirgichlari Toggle ostida emas, _Trigger > Hardware_ (`Super + Ctrl + H`) ostida joylashgan, chunki ular faqat sizda chindan ham o'sha uskuna bo'lgandagina ko'rinadi. O'chirib qo'ygan sensor panelingiz yoki sensorli ekraningiz qayta ishga tushirilgandan keyin ham o'chirilgan holatda qoladi.
 
-_Appearance_ yuqori panelni (_Menu Bar_ ostida) va animatsiyalarni, shuningdek `omarchy toggle` buyruqlari boʻlmasa ham xuddi shunday ishlaydigan bir nechta narsani saqlaydi: yuqori paneldagi batareya foizi, standart ish maydoni tartibi hamda _Windows_ ostida oyna boʻshliqlari (`Super + Shift + Backspace`) va 1 oynali kvadrat nisbat (`Super + Ctrl + Backspace`).
+_Appearance_ da yuqori panel (_Menu Bar_ ostida) va animatsiyalar, shuningdek `omarchy toggle` buyruqlari bo'lmasa ham xuddi shunday ishlaydigan bir nechta narsa bor: yuqori paneldagi batareya foizi, standart ish maydoni tartibi va _Windows_ ostida oyna bo'shliqlari (`Super + Shift + Backspace`) hamda 1 oynali kvadrat nisbat (`Super + Ctrl + Backspace`).
 
-Ish stolida chizish uchun GPU boʻlmasa va buning oʻrniga CPU da chizishga toʻgʻri kelsa, masalan GPU si hali qoʻllab-quvvatlanmaydigan Mac larda, aksariyat virtual mashinalarda yoki grafik drayver yuklana olmaganda, Omarchy oʻsha sessiya uchun animatsiyalar, xiralashtirish va soyalarni oʻchirib qoʻyadi va bu haqda sizga bir marta bildirishnoma orqali xabar beradi. _Appearance > Animations On_ ularni qaytaradi va Omarchy buni keyingi sessiyalar uchun ham eslab qoladi.
+Ish stolida chizish uchun GPU bo'lmasa va buning o'rniga CPU da chizishga to'g'ri kelsa — masalan, GPU si hali qo'llab-quvvatlanmaydigan Mac larda, aksariyat virtual mashinalarda yoki grafik drayver yuklana olmaganda — Omarchy o'sha sessiya uchun animatsiyalar, xiralashtirish va soyalarni o'chirib qo'yadi va bu haqda sizga bir marta bildirishnoma bilan xabar beradi. _Appearance > Animations On_ ularni qaytarib olib keladi va Omarchy buni keyingi sessiyalar uchun ham eslab qoladi.
 
-Almashtirgichni skriptdan tekshirish uchun chiqish kodi orqali javob beradigan `omarchy toggle enabled` dan foydalaning:
+Skriptdan almashtirgichni tekshirish uchun chiqish kodi bilan javob beradigan `omarchy toggle enabled` dan foydalaning:
 
 ```bash
 omarchy toggle enabled screensaver-off && echo "screensaver is off"
 ```
 
-Aksariyat almashtirgichlar `~/.local/state/omarchy/toggles/` ostidagi bayroq faylidir. Bayroqlar oʻchiq holat nomi bilan ataladi (`screensaver-off`, `suspend-off`, `bar-off`), shuning uchun ularning mavjudligi funksiya oʻchirilganligini bildiradi.
+Aksariyat almashtirgichlar `~/.local/state/omarchy/toggles/` ostidagi bayroq faylidir. Bayroqlar o'chirilgan holat nomi bilan ataladi (`screensaver-off`, `suspend-off`, `bar-off`), shuning uchun ularning mavjudligi funksiya o'chirilganini anglatadi.
 
-### Yuqori paneldagi koʻrsatkichlar
+### Yuqori paneldagi indikatorlar
 
-Rejim yoqilganda, yuqori panelning oʻrtasida soat yonida kichik belgi paydo boʻladi. Rejimni yana oʻchirish uchun uni bosing. Har biri nimani anglatishi va ularni qanday qilib har doim koʻrinadigan qilish haqida [koʻrsatkichlar](09-the-top-bar.md#indicators) ga qarang.
+Rejim yoqilgan bo'lsa, yuqori panelning o'rtasida, soat yonida kichik glif paydo bo'ladi. Rejimni yana o'chirish uchun uni bosing. Har biri nimani anglatishi va ularni qanday qilib doim ko'rinadigan qilish haqida [indikatorlar](09-the-top-bar.md#indicators) ga qarang.
 
-### Tungi yorugʻlik
+### Tungi yorug'lik
 
-Tungi yorugʻlik ekranni 4000K gacha isitadi va uni yana almashtirsangiz, 6500K ga qaytaradi. Uni almashtirgichlar menyusidan (`Super + Ctrl + O`) yoki `omarchy toggle nightlight` bilan yoqing va oʻchiring. Uni hyprsunset deb nomlangan dastur boshqaradi, almashtirgich esa u hali ishlamayotgan boʻlsa, uni siz uchun ishga tushiradi.
+Tungi yorug'lik ekranni 4000K gacha isitadi va uni yana almashtirish 6500K ga qaytaradi. Uni almashtirgichlar menyusidan (`Super + Ctrl + O`) yoki `omarchy toggle nightlight` bilan o'zgartiring. Uni hyprsunset deb ataladigan dastur boshqaradi; agar u allaqachon ishlamayotgan bo'lsa, almashtirgich uni siz uchun ishga tushiradi.
 
-Standart boʻyicha siz iliqlik soʻramaguningizcha ekran oʻzgarishsiz qoladi. Agar uning soat boʻyicha almashishini istasangiz, _Setup > Config > Hyprsunset_ ni oching va profilni vaqt profili bilan almashtiring:
+Standart holatda, siz iliqlikni so'ramaguningizcha ekranga tegilmaydi. Agar uning soat bo'yicha almashishini afzal ko'rsangiz, _Setup > Config > Hyprsunset_ ni oching va profilni vaqt profili bilan almashtiring:
 
 ```
 profile {
@@ -57,15 +57,15 @@ profile {
 }
 ```
 
-Keyin `~/.config/hypr/autostart.lua` ga `o.launch_on_start("hyprsunset")` ni qoʻshib, hyprsunset ni tizimga kirishda ishga tushiring. Almashtirgich ishlatadigan 4000K/6500K juftligi qatʼiy belgilangan, shuning uchun boshqa haroratni istasangiz ham _Setup > Config > Hyprsunset_ ga borasiz.
+Keyin `~/.config/hypr/autostart.lua` ga `o.launch_on_start("hyprsunset")` ni qo'shib, tizimga kirishda hyprsunset ni ishga tushiring. Almashtirgich ishlatadigan 4000K/6500K juftligi qat'iy belgilangan, shuning uchun boshqa haroratni istasangiz ham _Setup > Config > Hyprsunset_ ga borasiz.
 
-### Bezovta qilmang
+### Bezovta qilmaslik
 
-`Super + Ctrl + Alt + ,` bildirishnomalarni oʻchiradi va u yoqilgan paytda yuqori panelda ustiga chiziq tortilgan qoʻngʻiroq koʻrsatkichi turadi. Hech narsa yoʻqolmaydi: oʻchirilgan bildirishnomalar ushlab turiladi va `Super + Shift + Alt + ,` oxirgi bir nechtasini ekranga qaytaradi. Nimalar baribir oʻtishi haqida [bildirishnomalarni oʻchirish](12-notices.md#silencing-notifications) ga qarang.
+`Super + Ctrl + Alt + ,` bildirishnomalarni jim qiladi va u yoqilgan paytda yuqori panelda ustidan chiziq tortilgan qo'ng'iroq indikatori turadi. Hech narsa yo'qolmaydi: jim qilingan bildirishnomalar ushlab turiladi va `Super + Shift + Alt + ,` oxirgi bir nechtasini ekranga qaytaradi. Nimalar baribir o'tib ketishi haqida [bildirishnomalarni jim qilish](12-notices.md#silencing-notifications) ga qarang.
 
-### Boʻsh turish
+### Bekor turish
 
-Mashinadan foydalanishni toʻxtatganingizda, ekran saqlagichi ikki yarim daqiqadan keyin boshlanadi va ekran besh daqiqadan keyin qulflanadi. Vaqtlar `~/.config/omarchy/shell.json` dagi yuqori darajali `idle` blokidir:
+Mashinadan foydalanishni to'xtatganingizda, ekran saqlagichi ikki yarim daqiqadan keyin ishga tushadi va ekran besh daqiqadan keyin qulflanadi. Vaqtlar `~/.config/omarchy/shell.json` dagi yuqori darajali `idle` blokidir:
 
 ```json
 {
@@ -77,30 +77,32 @@ Mashinadan foydalanishni toʻxtatganingizda, ekran saqlagichi ikki yarim daqiqad
 }
 ```
 
-Ikkala raqam ham siz boʻsh qolgan paytdan boshlab sanaladigan soniyalar, bir-biridan emas. Shunday qilib, standart sozlamalarda ekran saqlagichi ishlagan-ishlamaganidan qatʼi nazar, qulf ekrani besh daqiqada egallaydi. Faylni saqlang va shell yangi vaqtlarni darhol qabul qiladi.
+Ikkala raqam ham siz bekor turishni boshlagan paytingizdan boshlab sanaladigan soniyalar, bir-biridan emas. Shuning uchun standart holatda qulf ekrani ekran saqlagichi ishlagan-ishlamaganidan qat'i nazar, besh daqiqada o'rnini egallaydi. Faylni saqlang va shell yangi vaqtlarni darhol qabul qiladi.
 
-Agar ekran saqlagichini qulflash muddati kelmasdan oldin yopsangiz, bu faollik hisoblanadi va kutilayotgan qulf bekor qilinadi. Mashinangizga bir qarab qoʻyganingiz uchun qulflanib qolmaysiz.
+Agar qulf muddati tugashidan oldin ekran saqlagichini yopsangiz, bu faollik deb hisoblanadi va kutilayotgan qulf bekor qilinadi. Mashinangizga bir qarab qo'yganingiz uchun qulflanib qolmaysiz.
 
-Boʻsh turganda qulflashni butunlay toʻxtatish uchun `Super + Ctrl + I` (yoki `omarchy toggle idle`) uygʻoq qolishni yoqadi va yuqori panelda qahva chashkasi koʻrsatkichi paydo boʻladi. Uzoq taqdimotdan yoki tomosha qilmoqchi boʻlgan yigʻilishdan oldin bosiladigan tugma shu. Oddiy holatga qaytish uchun uni yana bosing. Agar skriptdan kerak boʻlsa, `omarchy toggle idle status` joriy holatni JSON sifatida chop etadi.
+Bekor turganda qulflashni butunlay to'xtatish uchun `Super + Ctrl + I` (yoki `omarchy toggle idle`) uyg'oq turishni yoqadi va yuqori panelda qahva chashkasi indikatori paydo bo'ladi. Uzun taqdimotdan yoki kuzatib turmoqchi bo'lgan yig'ishdan oldin bosiladigan tugma aynan shu. Normal holatga qaytish uchun uni yana bosing. Agar skriptdan kerak bo'lsa, `omarchy toggle idle status` joriy holatni JSON sifatida chop etadi.
 
-Bu qulflash va ekran saqlagichi haqida, quvvat haqida emas. Toʻxtatib turish va uyqu rejimi [tizim uyqusi](37-system-sleep.md) da oʻz sozlamasiga ega.
+Bu quvvat haqida emas, qulflash va ekran saqlagichi haqida. To'xtatib turish va uyqu rejimining o'z sozlamalari [tizim uyqusi](37-system-sleep.md) da bor.
 
 ### Ekran saqlagichi
 
-Omarchy ekran saqlagichi — har bir monitor uchun bittadan nusxada tasodifiy matn effektlari orqali ishlaydigan ASCII sanʼati. Har qanday tugma, bosish, aylantirish yoki sichqoncha harakati uni yopadi.
+Omarchy ekran saqlagichi tasodifiy matn effektlari orqali ishlaydigan ASCII san'at bo'lib, har bir monitor uchun bittadan nusxa ishlaydi. Har qanday tugma, bosish, aylantirish yoki sichqoncha harakati uni yopadi.
 
-Uni _System > Screensaver_ dan talab boʻyicha boshlashingiz mumkin (`Super + Esc` System menyusini ochadi), bu boʻsh turish ekran saqlagichini oʻchirib qoʻygan boʻlsangiz ham uni majburan chiqaradi. Standart boʻyicha uning oʻz tezkor tugmasi yoʻq.
+Uni _System > Screensaver_ dan talab bo'yicha ishga tushirishingiz mumkin (`Super + Esc` System menyusini ochadi); bu, bekor turgandagi ekran saqlagichini o'chirib qo'ygan bo'lsangiz ham, uni majburan chiqaradi. Standart holatda uning o'z tezkor tugmasi yo'q.
 
-Ishlayotgan holatdan toʻgʻridan-toʻgʻri qulflangan holatga oʻtishni afzal koʻrsangiz, boʻsh turishdagisini oʻchiradigan narsa `omarchy toggle screensaver` dir.
+Agar ishlashdan to'g'ridan-to'g'ri qulflangan holatga o'tishni afzal ko'rsangiz, bekor turgandagi ekran saqlagichini o'chiradigan narsa `omarchy toggle screensaver` dir.
 
-U chizadigan logotipni _Appearance > Branding > Screensaver_ ostida oʻzgartirish sizning qoʻlingizda. png yoki svg yuklang va Omarchy uni ASCII ga aylantiradi. [branding](42-branding.md) ga qarang.
+U chizadigan logotipni _Appearance > Branding > Screensaver_ ostida o'zgartirish sizning qo'lingizda. png yoki svg yuklang va Omarchy uni ASCII ga aylantiradi. [brending](42-branding.md) ga qarang.
 
-U Terminal Effects deb ataladi va u standart hisoblanadi, lekin u yagona emas. Mavzungiz ranglarida yorugʻlik tomon suzayotgan shaffof meduzalar uchun _Appearance > Screensaver_ ostida _Medusa_ ni tanlang. Birini tanlash uni darhol koʻrsatadi.
+Anavi Terminal Effects deb ataladi va u standart hisoblanadi, lekin yagonasi emas. Mavzuingiz ranglarida yorug'lik tomon suzib borayotgan shaffof meduzalar uchun _Appearance > Screensaver_ ostida _Medusa_ ni tanlang. Birini tanlash uni darhol ko'rsatadi.
 
-Roʻyxat ostidagi _Install_ git repozitoriysidan bittasini qoʻshadi (`omarchy screensaver install <url>`) va oʻzingiznikilardan bir nechtasi boʻlgach, _Update_ va _Remove_ paydo boʻladi. Yoki agentingizga noldan bittasini yasating: uchadigan tosterlar, yulduzlar maydoni yoki mehr bilan eslaydigan boshqa narsangizni soʻrang va omarchy-make-screensaver skill i uni shu yerdan davom ettiradi. Boshqa birov yasagan ekran saqlagichi, [plugin](46-shell-plugins.md) kabi, mashinangizda ishlaydigan koddir, shuning uchun ishonadigan odamlaringizdan oʻrnating. Chizish uchun GPU si boʻlmagan mashinada, aksariyat virtual mashinalar kabi, Omarchy nimani tanlaganingizdan qatʼi nazar Terminal Effects ni koʻrsatadi.
+Ro'yxat ostidagi _Install_ git repozitoriyidan bitta qo'shadi (`omarchy screensaver install <url>`) va o'zingiznikilardan bir nechtasi bo'lgach, _Update_ va _Remove_ paydo bo'ladi. Yoki agentingizga noldan bittasini yasating: uchadigan tosterlar, yulduzlar maydoni yoki mehr bilan eslaydigan boshqa narsangizni so'rang va omarchy-make-screensaver mahorati u yerdan davom ettiradi. Boshqa birov yasagan ekran saqlagichi, [plagin](46-shell-plugins.md) kabi, mashinangizda ishlaydigan koddir, shuning uchun ishonadigan odamlaringizdan o'rnating. Chizish uchun GPU si yo'q mashinada, aksariyat virtual mashinalar kabi, Omarchy nima tanlaganingizdan qat'i nazar Terminal Effects ni ko'rsatadi.
 
 ### Qulf ekrani
 
-`Super + Ctrl + L` mashinani qulflaydi. Bu Omarchy shell idan qulf ekranini ishga tushiradi, displeyni qoraytiradi, parolingizni notoʻgʻri alifboda yozmasligingiz uchun klaviatura tartibini birinchisiga qaytaradi va agar u ishlayotgan boʻlsa, chiqishda 1Password ni qulflaydi.
+`Super + Ctrl + L` mashinani qulflaydi. Bu Omarchy shell idan qulf ekranini ishga tushiradi, displeyni qoraytiradi, parolingizni noto'g'ri alifboda yozib qo'ymasligingiz uchun klaviatura tartibini birinchisiga qaytaradi va, agar ishlayotgan bo'lsa, chiqishda 1Password ni qulflaydi.
 
-Qulf ekrani parolni qabul qiladi va siz barmoq izini sozlaganingizdan keyin uni ham qabul qiladi. Bu va autentifikatsiyaning boshqa usullari [apparat autentifikatsiyasi](38-hardware-authentication.md) da yoritilgan.
+Qulf ekrani parolni qabul qiladi va barmoq izini o'rnatgan bo'lsangiz, uni ham qabul qiladi. Bu va autentifikatsiyaning boshqa usullari [uskuna autentifikatsiyasi](38-hardware-authentication.md) da yoritilgan.
+
+`omarchy lock screen layout` uning qanday ko'rinishini tanlaydi: faqat parol maydoni uchun `field`, uning ustida katta soat uchun `clock`, burchakda kichik soat uchun `corner` yoki diskingiz qulfini ochadigan xuddi o'sha ekran uchun `splash`. `omarchy lock screen blur off` fon rasmini o'tkir qoldiradi va `omarchy-shell lock preview` qulflamasdan natijani ko'rsatadi. Ba'zi mavzular o'z qulf ekranini olib keladi va keyingi mavzuga o'tganingizda sizniki qaytib keladi.

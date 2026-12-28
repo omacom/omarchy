@@ -88,6 +88,9 @@
   "appearance.theme.choose": {
     "label": "Choose"
   },
+  "appearance.theme.more": {
+    "label": "More"
+  },
   "appearance.theme.install": {
     "label": "Install"
   },

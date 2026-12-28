@@ -10,12 +10,22 @@ layout(std140, binding = 0) uniform buf {
   vec4 magenta;
   float dark;
   float t;
-  float voice;
+  vec4 near;
+  vec4 mid;
+  vec4 far;
+  vec4 edge;
   float swell;
   float flutes;
   float live;
   float release;
 };
+
+// The voice as it was a moment ago, longer ago further from the middle.
+float heard(float d) {
+  float past[17] = float[17](near.x, near.y, near.z, near.w, mid.x, mid.y, mid.z, mid.w, far.x, far.y, far.z, far.w, edge.x, edge.y, edge.z, edge.w, edge.w);
+  float i = clamp(d, 0.0, 1.0) * 15.0;
+  return mix(past[int(i)], past[int(i) + 1], smoothstep(0.0, 1.0, fract(i)));
+}
 
 void main() {
   // y is measured up from the bottom border. The width trails the voice.
@@ -24,7 +34,8 @@ void main() {
   float open = sqrt(1.0 - release);
   float u = x / mix(1.0, 0.48 + 0.52 * swell, open);
   float taper = max(0.0, 1.0 - u * u);
-  float height = 19.0 + 31.0 * voice + 12.0 * swell + 2.0 * sin(3.0 * t);
+  float voice = heard(abs(x));
+  float height = 9.0 + 74.0 * voice + 2.0 * sin(3.0 * t);
   float z = y / (height * taper * open * live + 2.0);
 
   // Each flute bends the colour and catches a narrow reflection.
@@ -48,8 +59,8 @@ void main() {
   color = mix(color, mix(magenta.rgb, vec3(1.0), dark), gleam);
   alpha = min(1.0, alpha + gleam) * min(1.0, open * 4.0);
 
-  // Keep the bright part below the last line of text.
-  alpha *= 1.0 - 0.69 * smoothstep(3.0, 22.0, y);
-  alpha *= smoothstep(-7.0, -3.0, y) * (1.0 - smoothstep(44.0, 87.0, y));
+  // Keep the brightest part below the last line of text.
+  alpha *= 1.0 - (0.69 - 0.4 * voice) * smoothstep(3.0, 22.0 + 20.0 * voice, y);
+  alpha *= smoothstep(-7.0, -3.0, y) * (1.0 - smoothstep(56.0, 87.0, y));
   fragColor = vec4(color, 1.0) * alpha * qt_Opacity * live;
 }

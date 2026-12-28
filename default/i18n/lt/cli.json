@@ -543,7 +543,7 @@
   "theme.notAppliedEverywhere": "Tema pritaikyta ne visur",
   "theme.removeExtraTitle": "Pašalinti papildomą temą",
   "theme.removed": "Tema pašalinta",
-  "theme.repoPlaceholder": "Git saugyklos URL (https arba git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Temos pavadinimas arba git saugyklos URL (https arba git@host:org/repo.git)",
   "themeSync.disabled": "Herdr temos sinchronizacija išjungta",
   "themeSync.enabled": "Herdr temos sinchronizacija įjungta",
   "time.now": "%1  ·  %2  ·  %3 savaitė",

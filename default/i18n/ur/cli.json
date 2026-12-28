@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "تھیم ہر جگہ لاگو نہیں ہوئی",
   "theme.removeExtraTitle": "اضافی تھیم ہٹائیں",
   "theme.removed": "تھیم ہٹا دی گئی",
-  "theme.repoPlaceholder": "Git ریپو URL (https یا git@host:org/repo.git)",
+  "theme.repoPlaceholder": "تھیم کا نام، یا git repo URL (https or git@host:org/repo.git)",
   "themeSync.disabled": "Herdr تھیم سنک بند",
   "themeSync.enabled": "Herdr تھیم سنک آن",
   "time.now": "%1  ·  %2  ·  ہفتہ %3",
