@@ -82,9 +82,6 @@ def text(pattern, description):
     return parse
 
 
-FONT = text(r"[A-Za-z0-9][A-Za-z0-9 .+-]{0,99}", "a font's name")
-
-
 def integers(count, low, high):
     def parse(value):
         check(isinstance(value, list) and len(value) == count, f"must list {count} numbers")
@@ -314,7 +311,7 @@ def titlebar(section, directory):
         "image_inactive": ("bar_image_inactive", picture(directory)),
         "icon": ("bar_app_icon", boolean),
         "title": ("bar_title_enabled", boolean),
-        "font": ("bar_text_font", FONT),
+        "font": ("bar_text_font", text(r"[A-Za-z0-9][A-Za-z0-9 .+-]{0,99}", "a font's name")),
         "font_size": ("bar_text_size", integer(6, 32)),
         "font_weight": ("bar_text_weight", text("normal|bold", '"normal" or "bold"')),
         "align": ("bar_text_align", text("left|center", '"left" or "center"')),
@@ -395,12 +392,13 @@ def shell_value(value):
 
 
 # Terminals read the user's own config after the theme's, so fontconfig puts the
-# theme's font first, in them alone. One from the theme's fonts folder is there
-# for every app while the theme is on, so it takes a name no other font has.
+# theme's font first, in them alone. Every app can see the theme's fonts folder
+# while it is on, so its fonts take names no other has, which omarchy-font-list
+# leaves out, and come last for a character that an app's own font lacks.
 def terminal_font(name):
     rules = "\n".join(f"""  <match target="pattern">
     <test name="prgname"><string>{terminal}</string></test>
-    <edit name="family" mode="prepend_first" binding="strong"><string>Theme {name}</string><string>{name}</string></edit>
+    <edit name="family" mode="prepend_first" binding="strong"><string>Omarchy theme {name}</string><string>{name}</string></edit>
   </match>""" for terminal in ("alacritty", "foot", "ghostty", "kitty"))
     return f"""<?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
@@ -408,14 +406,16 @@ def terminal_font(name):
   <dir>~/.local/state/omarchy/current/theme/fonts</dir>
   <match target="scan">
     <test name="file" compare="contains"><string>/omarchy/current/theme/fonts</string></test>
-    <edit name="family" mode="assign"><plus><string>Theme </string><name>family</name></plus></edit>
+    <edit name="family" mode="assign"><plus><string>Omarchy theme </string><name>family</name></plus></edit>
+    <edit name="order" mode="assign"><int>1000</int></edit>
   </match>
 {rules}
 </fontconfig>"""
 
 
 def terminals(section):
-    values = checked(section, {"opacity": number(0, 1), "blur": boolean, "font": FONT}, "terminal")
+    values = checked(section, {"opacity": number(0, 1), "blur": boolean,
+                               "font": text(r"\w[\w .+-]{0,99}", "a font's name")}, "terminal")
     font = values.pop("font", None)
     lines = {"alacritty.toml": ["[window]"], "foot.ini": ["[colors-dark]"], "ghostty.conf": [], "kitty.conf": []}
     if "opacity" in values:
@@ -671,7 +671,7 @@ def describe(path):
 # Staging it reports everything, so that is done to a copy without the wallpapers.
 def check_theme(directory, mode):
     with tempfile.TemporaryDirectory() as scratch:
-        shutil.copytree(directory, f"{scratch}/theme", ignore=shutil.ignore_patterns(".*", "backgrounds"),
+        shutil.copytree(directory, f"{scratch}/theme", ignore=shutil.ignore_patterns(".*", "backgrounds", "unpacked"),
                         symlinks=True)
         unpack(f"{scratch}/theme", os.path.isdir(f"{directory}/.git"), mode)
 

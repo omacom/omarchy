@@ -245,11 +245,19 @@ done
 [[ $(wc -l <"$test_tmp/shell.toml") == 2 ]] || fail "a linked shell.toml is left as it was"
 pass "a theme's fonts are staged under a name of their own"
 
+mkdir -p "$themes/linked" "$test_tmp/elsewhere"
+printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[terminal]\nfont = "Mono"\n' >"$themes/linked/theme.toml"
+ln -s "$test_tmp/elsewhere" "$themes/linked/unpacked"
+HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-unpack" --check "$themes/linked" 2>/dev/null || fail "a theme with a link for unpacked/ can be checked"
+[[ -z $(ls -A "$test_tmp/elsewhere") ]] || fail "checking a theme writes nothing through its links"
+pass "checking a theme writes nothing through its links"
+
 # Asks fontconfig as each program would, since it goes by the name of the binary.
-if [[ -x /usr/bin/fc-match ]] && letters=$(fc-match -f '%{file}' monospace) && [[ $letters == *.ttf ]]; then
+if [[ -x /usr/bin/fc-match ]] && letters=$(fc-match -f '%{file}' monospace) && [[ -f $letters ]]; then
+  bundled="letters.${letters##*.}"
   mkdir -p "$themes/typed/fonts" "$test_tmp/fonts/cache"
-  cp "$letters" "$themes/typed/fonts/letters.ttf"
-  family=$(fc-scan -f '%{family[0]}' "$letters")
+  cp "$letters" "$themes/typed/fonts/$bundled"
+  family=$(fc-match -f '%{family[0]}' monospace)
   printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[terminal]\nfont = "%s"\n' "$family" >"$themes/typed/theme.toml"
   set_theme typed || fail "a theme with a terminal font applies" "$(cat "$test_tmp/stderr")"
   cat >"$test_tmp/fonts/fonts.conf" <<XML
@@ -257,16 +265,33 @@ if [[ -x /usr/bin/fc-match ]] && letters=$(fc-match -f '%{file}' monospace) && [
 XML
   font_for() {
     cp /usr/bin/fc-match "$test_tmp/fonts/$1"
-    HOME="$home" FONTCONFIG_FILE="$test_tmp/fonts/fonts.conf" "$test_tmp/fonts/$1" -f '%{file}' "${2:-JetBrainsMono Nerd Font}" 2>&1
+    HOME="$home" FONTCONFIG_FILE="$test_tmp/fonts/fonts.conf" "$test_tmp/fonts/$1" -f '%{file}' "${2:-$family}" 2>&1
   }
   for terminal in alacritty foot ghostty kitty; do
-    [[ $(font_for "$terminal") == "$state"/theme/fonts/letters.ttf ]] || fail "$terminal shows the theme's font" "$(font_for "$terminal")"
+    [[ $(font_for "$terminal") == "$state/theme/fonts/$bundled" ]] || fail "$terminal shows the theme's font" "$(font_for "$terminal")"
   done
-  [[ $(font_for browser "$family") == "$letters" ]] || fail "other apps keep the system's font of the same name" "$(font_for browser "$family")"
+  [[ $(font_for browser) == "$letters" ]] || fail "other apps keep the system's font of the same name" "$(font_for browser)"
+  # Of two fonts with the same characters, the newer version wins, whatever it is.
+  sed 's#</fontconfig>#<match target="scan"><test name="file" compare="contains"><string>/theme/fonts</string></test><edit name="fontversion" mode="assign"><int>2147483647</int></edit></match>&#' \
+    "$test_tmp/fonts/fonts.conf" >"$test_tmp/fonts/newer.conf"
+  mkdir "$test_tmp/fonts/newer"
+  sed -i "s#$test_tmp/fonts/cache#$test_tmp/fonts/newer#" "$test_tmp/fonts/newer.conf"
+  found=$(HOME="$home" FONTCONFIG_FILE="$test_tmp/fonts/newer.conf" fc-match -f '%{file}' Missing:charset=41)
+  [[ $found != "$state"/* ]] || fail "other apps look in the theme's fonts last" "$found"
+  offered=$(HOME="$home" FONTCONFIG_FILE="$test_tmp/fonts/fonts.conf" "$ROOT/bin/omarchy-font-list")
+  grep -qxF "$family" <<<"$offered" && ! grep -qi "theme $family" <<<"$offered" || fail "the font picker leaves out the theme's fonts" "$offered"
   rm "$state/theme/unpacked/fontconfig.conf"
-  [[ $(font_for foot "$family") == "$letters" ]] || fail "terminals go back to the user's font" "$(font_for foot "$family")"
+  [[ $(font_for foot) == "$letters" ]] || fail "terminals go back to the user's font" "$(font_for foot)"
   pass "a theme's terminal font shows in terminals alone"
+else
+  skip "no monospace font to check a theme's terminal font with"
 fi
+
+for font in "等距更纱黑体 SC" "M+ 1mn"; do
+  printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[terminal]\nfont = "%s"\n' "$font" >"$themes/linked/theme.toml"
+  set_theme linked && grep -q "<string>$font</string>" "$state/theme/unpacked/fontconfig.conf" || fail "a font may be named in any script" "$(cat "$test_tmp/stderr")"
+done
+pass "a font may be named in any script"
 
 # A denylist is only correct while someone adding a template classifies what it
 # generates. Every generated theme file is either denied to an installed theme or
