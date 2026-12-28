@@ -11,6 +11,17 @@ busy() {
     return
   fi
   if omarchy-cmd-present nvidia-smi; then
+    local device status="" asleep=1 found=0
+    for device in /sys/bus/pci/devices/*; do
+      [[ $(cat "$device/vendor" 2>/dev/null) == "0x10de" ]] || continue
+      found=1
+      status=""
+      [[ -r $device/power/runtime_status ]] && read -r status <"$device/power/runtime_status"
+      [[ $status == suspended ]] || asleep=0
+    done
+    if (( found && asleep )); then
+      return 1
+    fi
     local apps
     apps=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null || true)
     [[ -n ${apps//[[:space:]]/} ]]

@@ -126,16 +126,24 @@ def launch_for(name):
     return ["uwsm-app", "--", name]
   return None
 
+def lua_dispatch(command):
+  if command[:3] == ["hyprctl", "dispatch", "workspace"] and len(command) == 4:
+    return ["hyprctl", "dispatch", f'hl.dsp.focus({{ workspace = "{command[3]}" }})']
+  if command[:3] == ["hyprctl", "dispatch", "movetoworkspacesilent"] and len(command) == 4:
+    workspace, _, window = command[3].partition(",")
+    return ["hyprctl", "dispatch", f'hl.dsp.window.move({{ workspace = "{workspace}", follow = false, window = "{window}" }})']
+  return command
+
 def run(commands, print_only):
   if print_only:
-    print("\n".join(shlex.join(command) for command in commands))
+    print("\n".join(shlex.join(lua_dispatch(command) if command[:2] == ["hyprctl", "dispatch"] else command) for command in commands))
     return
   pending = list(commands)
   if pending and pending[0][:3] == ["hyprctl", "dispatch", "workspace"]:
-    subprocess.run(pending.pop(0), check=False)
+    subprocess.run(lua_dispatch(pending.pop(0)), check=False)
   for command in pending:
     if command[:2] == ["hyprctl", "dispatch"]:
-      subprocess.run(command, check=False)
+      subprocess.run(lua_dispatch(command), check=False)
     else:
       subprocess.Popen(command)
 

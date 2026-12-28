@@ -91,8 +91,9 @@ if os.path.isfile(path):
   if isinstance(loaded, dict):
     data = loaded
 disabled = [item for item in data.get("disabled") or [] if item != name]
-groups = [row for row in data.get("groups") or [] if not isinstance(row, dict) or row.get("id") != name]
+groups = list(data.get("groups") or [])
 if verb == "drop":
+  groups = [row for row in groups if not isinstance(row, dict) or row.get("id") != name]
   if name in ("ci", "mail", "chat"):
     disabled.append(name)
 elif verb == "enable":
@@ -101,6 +102,7 @@ elif verb == "add":
   if not words or not label:
     print("An added group needs words and a label.", file=sys.stderr)
     sys.exit(1)
+  groups = [row for row in groups if not isinstance(row, dict) or row.get("id") != name]
   groups.append({"id": name, "words": words, "label": label})
 else:
   print("Usage: omarchy ml notify fold rule <add|drop|enable> <name>", file=sys.stderr)

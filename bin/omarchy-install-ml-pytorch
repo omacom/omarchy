@@ -47,15 +47,15 @@ else
   # called directly; a missing uv means the base install is broken.
   venv="${OMARCHY_ML_PYTORCH:-$HOME/.local/share/omarchy/ml/pytorch}"
   created_venv=0
-  # Only clear a directory left behind by an interrupted first install; never
-  # delete an existing project environment or a completed installation.
-  if [[ -f $venv/.omarchy-installing ]]; then
+  marker="$venv.omarchy-installing"
+  # uv refuses a nonempty directory that is not already a virtualenv, so the
+  # in-progress marker lives beside the venv rather than inside it.
+  if [[ -f $marker && ! -x $venv/bin/python ]]; then
     rm -rf "$venv"
   fi
-  if [[ ! -e $venv ]]; then
+  if [[ ! -x $venv/bin/python ]]; then
     created_venv=1
-    mkdir -p "$venv"
-    : > "$venv/.omarchy-installing"
+    : > "$marker"
   fi
   cleanup_venv() {
     if (( created_venv )); then
@@ -64,8 +64,10 @@ else
   }
   if ! uv venv --python 3.12 "$venv" || ! uv pip install --python "$venv/bin/python" torch --index-url "$index"; then
     cleanup_venv
+    rm -f "$marker"
     exit 1
   fi
+  rm -f "$marker"
   printf '%s\n' "$index" > "$venv/WHEEL_INDEX"
 
   want=cpu

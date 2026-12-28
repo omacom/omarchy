@@ -380,12 +380,12 @@ busy = [{"class": "other", "workspace": {"id": 1}}] * 3 + [{"class": "firefox", 
 assert namespace["grouped"](busy) == (3, ["firefox"])
 assert namespace["launch_for"]("org.gnome.Nautilus")[-1].endswith("org.gnome.Nautilus.desktop")
 namespace["open_row"]({"workspace": 3, "apps": ["firefox", "firefox", "app; touch /tmp/injected #"]}, False)
-assert [c for c in calls if c[:3] == ["hyprctl", "dispatch", "workspace"]] == [["hyprctl", "dispatch", "workspace", "3"]]
+assert [c[3] for c in calls if c[:2] == ["hyprctl", "dispatch"] and "hl.dsp.focus" in c[3]] == ['hl.dsp.focus({ workspace = "3" })']
 assert not [c for c in calls if c[:3] == ["hyprctl", "dispatch", "exec"]], "launches must not go through dispatch exec"
 launched = [c for c in calls if c[:2] == ["uwsm-app", "--"]]
 assert len(launched) == 1, launched
-moves = [c[3] for c in calls if c[:3] == ["hyprctl", "dispatch", "movetoworkspacesilent"]]
-assert moves == ["3,address:0x1", "3,address:0x2"], moves
+moves = [c[3] for c in calls if c[:2] == ["hyprctl", "dispatch"] and "hl.dsp.window.move" in c[3]]
+assert moves == ['hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0x1" })', 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0x2" })'], moves
 assert all("touch /tmp" not in str(c) for c in calls)
 print("ok - workspace save uses the active workspace and restores desktop launchers, counts, and placement safely")
 PYTEST
@@ -554,7 +554,7 @@ pass "history replay honors saved custom groups and disabled defaults"
 write_note b1 DejaDup "Backup failed" "home"
 write_note b2 DejaDup "Backup failed" "root"
 digest=$("$ROOT/bin/omarchy-ml-notify-fold" "$notify_dir")
-[[ $digest != *"failed build"* ]] || fail "failures outside CI are not folded into builds" "$digest"
+[[ $digest != *"$(i18n_count 2 ml.failedBuilds)"* ]] || fail "failures outside CI are not folded into builds" "$digest"
 pass "only build-like failures fold into the CI group"
 
 # A word starting with a non-word character, like a #channel, still matches.

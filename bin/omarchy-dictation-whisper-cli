@@ -84,6 +84,7 @@ stop_recording() {
   # take delete or overwrite the other.
   local take="$runtime/dictate.$$.wav"
   mv -f "$runtime/dictate.wav" "$take"
+  trap 'rm -f "$take" "$take.txt"' EXIT
   whisper-cli -m "$model" -f "$take" -nt -np -otxt >/dev/null
   if [[ ! -s "$take.txt" ]]; then
     rm -f "$take" "$take.txt"
