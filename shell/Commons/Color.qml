@@ -35,6 +35,8 @@ QtObject {
   // A caution short of urgent: the theme's yellow.
   property color warning: _paletteDefaults.warning
   property color muted: _paletteDefaults.muted
+  property color cyan: _paletteDefaults.accent
+  property color magenta: _paletteDefaults.accent
 
   // Flat dictionary of "section.key" -> raw string from shell.toml.
   // Reassigning this whole property is what makes surface bindings below
@@ -213,6 +215,8 @@ QtObject {
     urgent = nextUrgent
     warning = nextWarning
     muted = named.muted || named.color8 || foreground
+    cyan = named.cyan || named.color6 || accent
+    magenta = named.magenta || named.color5 || accent
   }
 
   // Last theme-supplied and user-supplied shell.toml dicts, kept separate so
