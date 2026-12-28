@@ -1361,6 +1361,18 @@ assert_output_contains "media group help includes ascii" "$output" "omarchy medi
 output=$("$CLI" upscale --help)
 assert_output_contains "upscale alias resolves to omarchy-media-upscale" "$output" "omarchy-media-upscale"
 
+python3 - "$ROOT/bin/omarchy-media-upscale" <<'PY'
+import runpy, subprocess, sys, tempfile
+from pathlib import Path
+
+atomic_write = runpy.run_path(sys.argv[1])["atomic_write"]
+with tempfile.TemporaryDirectory() as directory:
+  dst = Path(directory) / ("a" * 250 + ".png")
+  image = subprocess.check_output(["magick", "-size", "1x1", "xc:black", "png:-"])
+  atomic_write(dst, image, "png")
+  assert dst.read_bytes() == image
+PY
+
 output=$("$CLI" transcribe --help)
 assert_output_contains "transcribe alias resolves to omarchy-media-transcribe" "$output" "omarchy-media-transcribe"
 
