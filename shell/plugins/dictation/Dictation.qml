@@ -22,10 +22,11 @@ Item {
   function close() {}
 
   // ── Voice level ────────────────────────────────────────────────────────────
-  // 0 to 1, read off dictate's own stream, so no second recording of the
-  // microphone is opened. The room's noise is a floor that drops at once and
-  // creeps up slowly. Speech starts 8 dB above it, or 19 dB below the loudest
-  // syllable, so syllables stay distinct in a quiet room.
+  // 0 to 1, read off the microphone, since the peak monitor drops every reading
+  // of dictate's own mono stream when the microphone is stereo. The room's noise
+  // is a floor that drops at once and creeps up slowly. Speech starts 8 dB above
+  // it, or 19 dB below the loudest syllable, so syllables stay distinct in a
+  // quiet room.
   property real level: 0
   property real floorDb: 0
   property real ceilingDb: -70
@@ -42,10 +43,8 @@ Item {
     level = Math.max(heard, level + (heard - level) * 0.55)
   }
 
-  PwObjectTracker { objects: root.stream ? [root.stream] : [] }
-
   PwNodePeakMonitor {
-    node: root.stream
+    node: Pipewire.defaultAudioSource
     enabled: root.recording
     onPeakChanged: root.followPeak(peak)
   }
