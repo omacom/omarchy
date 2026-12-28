@@ -210,18 +210,26 @@ SH
   pass "omarchy-install-gaming-epic notes Secure Boot only when it is off and supported"
 fi
 
-eval "$(sed -n '/^curated() {/,/^}/p' "$ROOT/bin/omarchy-pkg-add-curated")"
-list="$ROOT/default/omarchy/curated.packages"
-
 source "$SHELL_TEST_DIR/fixtures/turkish-test-locale.sh"
-prepare_turkish_test_locale "$test_tmp/locales"
-
-for test_locale in C tr_TR.UTF-8; do
-  for pkg in openai-codex antigravity github-cli perplexity; do
-    LC_ALL=$test_locale curated "$pkg" || fail "curated package $pkg accepted under $test_locale"
+if prepare_turkish_test_locale "$test_tmp/locales"; then
+  for test_locale in C tr_TR.UTF-8; do
+    # Exec a child bash so glibc reads an exported LOCPATH from C environ.
+    LC_ALL=$test_locale bash -euo pipefail -c '
+      if [[ $LC_ALL == tr_TR.UTF-8 ]] && [[ "i" =~ ^[a-z]$ ]]; then
+        printf "Turkish locale not active in bash\n" >&2
+        exit 1
+      fi
+      eval "$(sed -n "/^curated() {/,/^}/p" "$1/bin/omarchy-pkg-add-curated")"
+      list="$1/default/omarchy/curated.packages"
+      for pkg in openai-codex antigravity github-cli perplexity; do
+        curated "$pkg" || { printf "curated package %s rejected under %s\n" "$pkg" "$LC_ALL" >&2; exit 1; }
+      done
+      for bad in "../evil" "bad;cmd" "not-in-list"; do
+        ! curated "$bad" 2>/dev/null || { printf "invalid package %s accepted under %s\n" "$bad" "$LC_ALL" >&2; exit 1; }
+      done
+    ' _ "$ROOT" || fail "curated package validation under $test_locale"
+    pass "curated package validation under $test_locale"
   done
-  for bad in "../evil" "bad;cmd" "not-in-list"; do
-    ! LC_ALL=$test_locale curated "$bad" 2>/dev/null || fail "invalid package $bad rejected under $test_locale"
-  done
-  pass "curated package validation under $test_locale"
-done
+else
+  skip "Turkish locale not available for curated package validation test"
+fi

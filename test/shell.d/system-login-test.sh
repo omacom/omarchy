@@ -141,15 +141,17 @@ login --from-sddm
 assert_login "vendor sddm.conf.d autologin carries over and section resets per file" alice alice
 
 source "$SHELL_TEST_DIR/fixtures/turkish-test-locale.sh"
-prepare_turkish_test_locale "$test_tmp/locales"
+if prepare_turkish_test_locale "$test_tmp/locales"; then
+  new_tree
+  printf 'root:x:0:0::/root:/bin/bash\nali:x:1000:1000::/home/ali:/bin/bash\n' >"$tree/etc/passwd"
+  LC_ALL=tr_TR.UTF-8 login ali --autologin
+  assert_login "user with i in username logs in under Turkish locale" ali ali
 
-new_tree
-printf 'root:x:0:0::/root:/bin/bash\nali:x:1000:1000::/home/ali:/bin/bash\n' >"$tree/etc/passwd"
-LC_ALL=tr_TR.UTF-8 login ali --autologin
-assert_login "user with i in username logs in under Turkish locale" ali ali
-
-new_tree
-printf 'root:x:0:0::/root:/bin/bash\nali:x:1000:1000::/home/ali:/bin/bash\n' >"$tree/etc/passwd"
-printf '[Autologin]\nUser=ali\nSession=omarchy.desktop\n' >"$tree/etc/sddm.conf.d/autologin.conf"
-LC_ALL=tr_TR.UTF-8 login --from-sddm
-assert_login "SDDM autologin user with i carries over under Turkish locale" ali ali
+  new_tree
+  printf 'root:x:0:0::/root:/bin/bash\nali:x:1000:1000::/home/ali:/bin/bash\n' >"$tree/etc/passwd"
+  printf '[Autologin]\nUser=ali\nSession=omarchy.desktop\n' >"$tree/etc/sddm.conf.d/autologin.conf"
+  LC_ALL=tr_TR.UTF-8 login --from-sddm
+  assert_login "SDDM autologin user with i carries over under Turkish locale" ali ali
+else
+  skip "Turkish locale not available for system-login test"
+fi
