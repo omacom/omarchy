@@ -330,6 +330,7 @@ func keepThemeFonts(dir string) error {
 	hash := sha256.New()
 	for _, file := range files {
 		if data, err := os.ReadFile(file); err == nil {
+			fmt.Fprintf(hash, "%s\x00%d\x00", filepath.Base(file), len(data))
 			hash.Write(data)
 			if err := os.WriteFile(filepath.Join(copied, filepath.Base(file)), data, 0o644); err != nil {
 				return err
