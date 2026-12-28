@@ -273,6 +273,9 @@ func cmdSet(args []string, cio cmdIO) error {
 	} else {
 		themeIntroToken = setThemeBackground(bg, cio)
 	}
+	if !headless {
+		shellIPC("shell", "reloadConfig")
+	}
 
 	// Critical section done; release lock before running app retints.
 	releaseFlock(lock)

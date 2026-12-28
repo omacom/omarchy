@@ -91,6 +91,19 @@ font = "JetBrainsMono Nerd Font"
 [shell.menu]
 selected_background = "accent"
 
+[bar]
+position = "bottom"
+background = "opaque"
+left = [{ id = "omarchy.menu", label = "Start" }, "omarchy.window-list"]
+right = ["omarchy.tray", "omarchy.network", { id = "omarchy.clock", format = "h:mm AP" }]
+
+[dock]
+visibility = "off"
+
+[desktop]
+side = "left"
+icons = ["home", { id = "trash", label = "Regret Bin" }]
+
 [branding]
 about = "logo.svg"
 
@@ -128,6 +141,9 @@ opacity = 0.98
 | `[windows.frame]` | A [frame](#titlebars-and-frames) around every window: `image`, `image_inactive`, `size`, `slice` and `repeat` |
 | `[terminal]` | `opacity` (0 to 1), `blur` and [`font`](#terminals), for all four terminals |
 | `[shell.<section>]` | What [`shell.toml`](#surface-tokens) sets, over the generated values, with `_` for `-` |
+| `[bar]` | `position` (`top`, `bottom`, `left` or `right`), `background` (`opaque`, `glassy` or `none`), and the [widgets](#bar-dock-and-desktop) in `left`, `center_begin`, `center`, `center_end`, `right` and `tray` |
+| `[dock]` | `position`, `background` (`auto`, `glassy` or `none`) and `visibility` (`always`, `first-app`, `hidden` or `off`) |
+| `[desktop]` | [Icons on the desktop](#bar-dock-and-desktop): `side` (`left`, `right` or `off`), `icons`, and `list` for a text listing |
 | `[keyboard]`, `[browser]` | `color`, for the keyboard's lights and the browser's toolbar |
 | `[branding]` | `about` and `screensaver`, each a text file, PNG or SVG in the theme |
 | `[cursors]` | `name`, a cursor set to use |
@@ -140,11 +156,20 @@ Sections at the top hold for both modes, and `[light.*]` and `[dark.*]` go over 
 
 ### In place of the user's own
 
-The layout, cursors and branding are things a user picks too. A theme's show while it is on, and theirs are back with the next theme.
+The bar, dock, desktop icons, layout, cursors and branding are things a user picks too. A theme's show while it is on, and theirs are back with the next theme.
 
 - **Layout:** `omarchy-theme-set-layout` sets the default, so a workspace with windows on it keeps the layout it has. Layouts saved for single workspaces are put aside and come back too. A default the user picks while the theme is on stays theirs.
 - **Cursors:** `name` is a set from `omarchy cursors list`. A theme can also bring its own in a `cursors/` folder, laid out as [a set](#drawing-a-set) is, and then needs no name. It is held to the same checks, so a theme from a git repo can ship one. A set that is missing or broken leaves the user's in use, and an account that never picked one is left alone.
 - **Branding:** `omarchy-branding-file` tells About and the screensaver what to show. Branding the user has set always comes first, and the theme's only replaces Omarchy's own. Pictures are turned into text with `omarchy media ascii`, and control characters are left out, since the text is printed in a terminal.
+
+### Bar, dock and desktop
+
+These arrange Omarchy's own plugins. `omarchy-theme-unpack` writes them to `unpacked/shell.json`, which the shell lays over the user's `shell.json` without changing it.
+
+- **Widgets:** each is an id, or a table with an `id` and any of `label` (the menu button's), `text` (the screen title's), `format`, `format_alt`, `vertical_format` and `vertical_format_alt` (the clock's), `min_width` and `max_width` (the window title's, and the window list's `max_width`), `app = "end"` (the menu bar leaves the app's name to a window title elsewhere), `always_show` (the indicators) and `show_percentage` (the battery). Naming any widget sets the whole bar, so a section left out is empty. Settings the theme leaves alone, such as the user's cities, stay theirs.
+- **Desktop icons:** `computer`, `disk`, `home`, `documents`, `network`, `terminal`, `browser`, `settings` and `trash`, each with a `label` if it should have another name. `[desktop.list]` shows them as lines of text, between its `title` and `footer`.
+- **Only Omarchy's own:** a theme can't name another plugin, a command or a QML file, since those run code. The user's own plugins on a bar the theme replaces come back with it.
+- **Changes while it is on:** a change to a key the theme sets, such as a widget added to its bar or dragged elsewhere, belongs to that theme. It is there again when the user comes back to it, and `omarchy bar defaults` or `omarchy dock defaults` drops it. A change to any other key, such as an app pinned to the dock, is to the user's own.
 
 ### Titlebars and frames
 
@@ -168,6 +193,8 @@ repeat = 24
 
 - **Buttons:** the ones listed take the place of Omarchy's, each side filling inward. An `action` is `close`, `tile`, `maximize`, `minimize`, `front` or `back`, and the last two put a window over or under the others. `side`, `size`, `image`, `image_inactive` and `image_hover` are optional.
 - **Frames:** tiled and floating windows both get one. `size` is its width on screen, `slice` the side of the picture's corners and `repeat` the length between them, both in the picture's own pixels. Hyprland's border goes, unless `border_size` is set too, and gaps turned off with `Super + Shift + Backspace` take the frame with them.
+
+`font` is a font's own name, one on the system or in the theme's [`fonts/` folder](#a-themes-own-icons-screensaver-and-fonts).
 
 Hyprland draws the pictures itself, so `omarchy-theme-unpack` draws each once first, and leaves out one that fails or takes over a second. The user's own `plugin.hyprbars` settings in `~/.config/hypr` come after the theme's.
 
@@ -349,6 +376,10 @@ selected-background-alpha = 0.35
 
 Stops are spread evenly. `0deg` runs left to right and `90deg` runs top to bottom. The alpha companion multiplies every stop's own alpha. The menu, app grid, clipboard, emoji picker and reminders share the card fill, and all but reminders share the selected-item fill. `[popups]` covers the bar panels, popup cards, and the tray and dock menus; dropdown lists stay solid. Anything that can only take a solid color uses the first stop.
 
+`background-texture = "stripes(#f7f7f7 #ececec 2)"` in `[bar]`, `[popups]`, `[menu]`, `[notifications]` and `[polkit]` lays lines over that fill: two hex colors in turn, each as many pixels high as the number says, or one. A bar has them only while it is solid.
+
+`[dock]` styles the shelf behind a glassy dock: `background-texture`, which also squares its corners, `border`, `border-width`, and `background-alpha` for all of it. `icon-size` is 16 to 64 (36 unless set), and `apps-icon` names an icon to show on the apps button. `frame` in `[bar]` carries the bar's color around the desktop, that many pixels wide up to 128. Windows go over it, so the theme leaves room with `gaps_out`.
+
 ### Surface shadows
 
 Outer shell cards can opt into one shadow per surface section. Shadows are off by default, so existing themes keep their appearance. Set `shadow-alpha` above zero to enable a shadow; setting only its color or geometry does not enable it.
@@ -420,6 +451,16 @@ border-alpha = 0.8
 If a color stop already includes alpha, the stop alpha and `border-alpha` are
 combined.
 
+A border can also be a raised edge, lit from the top left:
+
+```toml
+[popups]
+border = "bevel(#ffffff #dfdfdf #808080 #000000)"
+border-width = 2
+```
+
+The four colors are the outer light, inner light, inner shade and outer shade. Two colors, `bevel(#ffffff #808080)`, make a single ring. In reverse order the edge is sunken. A bevel ignores the border alpha, and with rounded corners it turns into a plain border in the last color. `[bar]` takes `border` and `border-width` too, shown while the bar is solid. Its `item-border` and `active-item-border`, with their widths, go around the items with a label, such as the windows in the window list, and the one in use.
+
 ### Border widths
 
 Border widths accept CSS-style lists:
@@ -488,6 +529,17 @@ focus-border-width = "2 2 2 4"
 ```
 
 Set a border width to `0` to keep the fill but remove that state border.
+
+A few keys are off unless set. `pressed-border` is a held button's border, `field-border` a text field's, and `field-focus-border` that of the one being typed in, which otherwise has the focus border. `field-background` fills text fields, and `normal-background`, `hover-cursor-background`, `focus-background`, `selected-background` and `pressed-background` fill buttons in each state (at rest only those with a border), with a color or a [gradient](#surface-fills):
+
+```toml
+[controls]
+normal-border     = "bevel(#ffffff #808080)"
+pressed-border    = "bevel(#808080 #ffffff)"
+field-border      = "bevel(#808080 #ffffff)"
+field-background  = "#ffffff"
+normal-background = "#ffffff #dddddd 90deg"
+```
 
 ### Surface sections
 
