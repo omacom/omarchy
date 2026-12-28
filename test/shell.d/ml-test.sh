@@ -136,7 +136,7 @@ restore=$("$ROOT/bin/omarchy-ml-workspace" restore --print)
 grep -Fq "gio launch" <<<"$restore" ||
   fail "restore prints a launch for each app" "$restore"
 train=$("$ROOT/bin/omarchy-ml-workspace" train --print)
-grep -Fq "workspace 9" <<<"$train" ||
+grep -Fq 'workspace = "9"' <<<"$train" ||
   fail "training workspace opens the notebook on workspace 9" "$train"
 grep -Fq "omarchy-launch-jupyter" <<<"$train" ||
   fail "training workspace opens the notebook through its launcher" "$train"
@@ -146,7 +146,7 @@ cat > "$clients" <<'EOF'
 [{"class": "Alacritty", "workspace": {"id": 9}, "address": "0xabc"}]
 EOF
 park=$(OMARCHY_ML_CLIENTS="$clients" "$ROOT/bin/omarchy-ml-workspace" park --print)
-[[ $park == *"special:mltrain,address:0xabc"* ]] ||
+[[ $park == *'workspace = "special:mltrain"'* && $park == *'window = "address:0xabc"'* ]] ||
   fail "parking moves the training windows off the current workspace" "$park"
 pass "workspace restore learns the sets you reopen"
 
@@ -380,11 +380,11 @@ busy = [{"class": "other", "workspace": {"id": 1}}] * 3 + [{"class": "firefox", 
 assert namespace["grouped"](busy) == (3, ["firefox"])
 assert namespace["launch_for"]("org.gnome.Nautilus")[-1].endswith("org.gnome.Nautilus.desktop")
 namespace["open_row"]({"workspace": 3, "apps": ["firefox", "firefox", "app; touch /tmp/injected #"]}, False)
-assert [c[3] for c in calls if c[:2] == ["hyprctl", "dispatch"] and "hl.dsp.focus" in c[3]] == ['hl.dsp.focus({ workspace = "3" })']
+assert [c[2] for c in calls if c[:2] == ["hyprctl", "dispatch"] and "hl.dsp.focus" in c[2]] == ['hl.dsp.focus({ workspace = "3" })']
 assert not [c for c in calls if c[:3] == ["hyprctl", "dispatch", "exec"]], "launches must not go through dispatch exec"
 launched = [c for c in calls if c[:2] == ["uwsm-app", "--"]]
 assert len(launched) == 1, launched
-moves = [c[3] for c in calls if c[:2] == ["hyprctl", "dispatch"] and "hl.dsp.window.move" in c[3]]
+moves = [c[2] for c in calls if c[:2] == ["hyprctl", "dispatch"] and "hl.dsp.window.move" in c[2]]
 assert moves == ['hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0x1" })', 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0x2" })'], moves
 assert all("touch /tmp" not in str(c) for c in calls)
 print("ok - workspace save uses the active workspace and restores desktop launchers, counts, and placement safely")

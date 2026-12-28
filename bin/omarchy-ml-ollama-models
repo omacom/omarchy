@@ -88,7 +88,10 @@ path = sys.argv[1].replace("%", "%%")
 if path == "/data" or path.startswith("/data/"):
   print("[Unit]")
   print("RequiresMountsFor=/data")
+  print("ConditionPathIsMountPoint=/data")
 print("[Service]")
+if path == "/data" or path.startswith("/data/"):
+  print("ExecStartPre=+/usr/bin/findmnt -n /data")
 print("ExecStartPre=+/usr/bin/install -d -o ollama -g ollama -m 0755 " + json.dumps(path))
 print("Environment=" + json.dumps("OLLAMA_MODELS=" + path))
 print("ProtectHome=tmpfs")

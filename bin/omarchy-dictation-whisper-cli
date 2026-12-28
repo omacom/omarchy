@@ -84,16 +84,20 @@ stop_recording() {
   # take delete or overwrite the other.
   local take="$runtime/dictate.$$.wav"
   mv -f "$runtime/dictate.wav" "$take"
-  trap 'rm -f "$take" "$take.txt"' EXIT
+  # The trap runs after this function returns, so the path cannot stay local.
+  whisper_take=$take
+  trap 'rm -f "$whisper_take" "$whisper_take.txt"' EXIT
   whisper-cli -m "$model" -f "$take" -nt -np -otxt >/dev/null
   if [[ ! -s "$take.txt" ]]; then
     rm -f "$take" "$take.txt"
+    trap - EXIT
     exit 0
   fi
   local text
   text=$(tr '\n' ' ' < "$take.txt")
   text=${text%" "}
   rm -f "$take" "$take.txt"
+  trap - EXIT
   [[ -n $text ]] || exit 0
   wtype -- "$text"
 }

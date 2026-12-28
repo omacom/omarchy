@@ -50,10 +50,14 @@ else
   marker="$venv.omarchy-installing"
   # uv refuses a nonempty directory that is not already a virtualenv, so the
   # in-progress marker lives beside the venv rather than inside it.
-  if [[ -f $marker && ! -x $venv/bin/python ]]; then
-    rm -rf "$venv"
+  if [[ -e $venv && ! -x $venv/bin/python ]]; then
+    echo "$venv exists and is not a PyTorch environment." >&2
+    exit 1
   fi
-  if [[ ! -x $venv/bin/python ]]; then
+  if [[ -f $marker && ! -e $venv ]]; then
+    rm -f "$marker"
+  fi
+  if [[ ! -e $venv ]]; then
     created_venv=1
     : > "$marker"
   fi
