@@ -4,8 +4,13 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
+
+magick -size 40x40 xc:black "$scratch/input.png"
+"$ROOT/bin/omarchy-media-ascii" "$scratch/input.png" "$scratch/art" --mode block --no-trim --height 08 >/dev/null
+(( $(wc -l < "$scratch/art") == 8 )) || fail "ASCII height with a leading zero is decimal"
+pass "a height of 08 exports eight rows of block art"
+
 mkdir -p "$scratch/bin"
-touch "$scratch/input.png"
 export CONVERT_LOG="$scratch/convert" NUMERIC_SENTINEL="$scratch/evaluated"
 cat >"$scratch/bin/magick" <<'SH'
 #!/bin/bash
