@@ -1,157 +1,159 @@
 # A felső sáv
 
-A képernyőd tetején végigfutó csík a felső sáv. Megmutatja a munkaterületeidet, az órát, valamint a hang, a hálózat, az akkumulátor és a többi állapotát, és minden ikonja megnyit egy panelt, ahol ezeket módosíthatod. Ez az asztal egyetlen eleme, amely mindig a képernyőn van, ezért érdemes tudnod, mit csinálnak azok a kis jelek.
+A képernyő tetején végigfutó csík a felső sáv. Megmutatja a munkatereidet, az órát, valamint a hang, a hálózat, az akkumulátor és a többi állapotát, és minden ikonja egy panelt nyit meg, ahol ezeket módosíthatod. Ez az asztal egyetlen része, amely mindig a képernyőn van, ezért érdemes tudni, mit csinálnak ezek a kis jelek.
 
-A felső sáv az Omarchy shell része, annak az egyetlen programnak, amely a menüt, az értesítéseket, a hangerő- és fényerő-felugró ablakokat, valamint a zárolási képernyőt is rajzolja. Ezért illeszkedik tökéletesen minden máshoz, és ezért nyílik meg egy panel azonnal, új alkalmazás indítása helyett.
+A felső sáv az Omarchy shell része, azé az egyetlen programé, amely a menüt, az értesítéseket, a hangerő- és fényerő-felugró ablakokat és a zárolási képernyőt is rajzolja. Ezért illeszkedik tökéletesen minden máshoz témában, és ezért nyílik meg egy panel azonnal, új alkalmazás indítása nélkül.
 
-## Mi van rajta alapértelmezetten
+## Mi van rajta alapból
 
 A felső sávnak három szakasza van:
 
-- **Bal oldal:** az Omarchy logó (amely megnyitja az Omarchy menüt) és a munkaterület-jelzők.
-- **Közép:** az állapot[jelzők](#indicators), az óra, az Elsewhen (egy világóra), az időjárás és egy Omarchy frissítési jelvény.
-- **Jobb oldal:** a rendszertálca (a futó alkalmazások ikonjai), a billentyűzetkiosztás, az ügynökök, a bluetooth, a hang, a hálózat, a kijelző és a tápellátás.
+- **Bal:** az Omarchy logó (amely az Omarchy menüt nyitja meg) és a munkatérjelzők.
+- **Közép:** az állapot[indikátorok](#indicators), az óra, az Elsewhen (egy világóra), az időjárás és egy Omarchy-frissítésjelvény.
+- **Jobb:** a rendszertálca (a futó alkalmazások ikonjai), a billentyűzetkiosztás, az ügynökök, a bluetooth, a hang, a hálózat, a kijelző és az energiaellátás.
 
-![A felső sáv bal oldala: az Omarchy logó és a munkaterületszámok](images/top-bar-left.webp)
-![A felső sáv közepe: állapotjelzők, az óra, a világóra és az időjárás](images/top-bar-center.webp)
+![A felső sáv bal oldala: az Omarchy logó és a munkatérszámok](images/top-bar-left.webp)
+![A felső sáv közepe: állapotindikátorok, az óra, a világóra és az időjárás](images/top-bar-center.webp)
 
-![A felső sáv jobb oldala: a tálca, majd ügynökök, bluetooth, hang, kijelző, hálózat és tápellátás](images/top-bar-right.webp)
+![A felső sáv jobb oldala: a tálca, majd az ügynökök, a bluetooth, a hang, a kijelző, a hálózat és az energiaellátás](images/top-bar-right.webp)
 
-Ezek közül néhány csak akkor jelenik meg, amikor mondanivalója van:
+Ezek közül néhány csak akkor jelenik meg, ha van mondanivalója:
 
 - A billentyűzetkiosztás csak akkor jelenik meg, ha egynél több kiosztást vagy beviteli módot állítottál be.
-- A frissítési jelvény csak akkor jelenik meg, ha Omarchy frissítés vár.
-- A jobb oldalon kamera widget jelenik meg, amíg a webkamerád használatban van, a képéhez gamma-, kontraszt- és telítettség-beállítással.
+- A frissítésjelvény csak akkor jelenik meg, ha Omarchy-frissítés vár rád.
+- A jobb oldalon kamerawidget jelenik meg, amíg a webkamerád használatban van, a képéhez gammával, kontraszttal és telítettséggel.
 - A jobb oldalon Shure MV7+ widget jelenik meg, amíg az a mikrofon csatlakoztatva van.
 
 ## Kattintgatás
 
-Szinte minden widget csinál valamit bal, jobb és középső kattintásra, és több reagál a görgetésre is. Ezt szokták elszalasztani az emberek: a jobb és a középső gomb rejti a jó dolgok nagy részét.
+Szinte minden widget csinál valamit bal, jobb és középső kattintásra, és több reagál a görgetésre is. Ezt szokták elszalasztani az emberek: a jobb és a középső gomb mögött rejtőzik a jó dolgok nagy része.
 
 | Widget | Bal | Jobb | Középső / görgetés |
 | --- | --- | --- | --- |
 | Menü | Omarchy menü | Új terminál | — |
-| Munkaterületek | Az adott munkaterület fókuszba helyezése ezen a monitoron | — | Görgetés: következő/előző munkaterület |
-| Óra | Naptár felugró ablak | A címkeformátum váltása | Középső: időzóna-választó |
+| Munkaterek | Fókusz arra a munkatérre ezen a monitoron | — | Görgetés: következő/előző munkatér |
+| Óra | Naptár felugró ablak | A felirat formátumának váltogatása | Középső: időzóna-választó |
 | Világóra | Világóra panel | Frissítés | Középső: frissítés |
-| Időjárás | Előrejelzés felugró ablak | Teljes időjárás értesítésként | Középső: frissítés |
+| Időjárás | Előrejelzés felugró ablak | A teljes időjárás értesítésként | Középső: frissítés |
 | Hang | Hangpanel | Némítás | Középső: panel · görgetés: hangerő |
 | Mikrofon | A mikrofon némítása | — | Középső: hangpanel · görgetés: bemeneti hangerő |
-| Hálózat | Hálózatpanel | — | — |
+| Hálózat | Hálózat panel | — | — |
 | Bluetooth | Bluetooth panel | A rádió ki-/bekapcsolása | — |
 | Kijelző | Kijelzőpanel | — | Görgetés: fényerő |
-| Tápellátás | Tápellátás panel | Az akkumulátorszázalék ki-/bekapcsolása | — |
+| Energiaellátás | Energiapanel | Az akkumulátorszázalék ki-/bekapcsolása | — |
 | Média | Lejátszás/szünet | Borítókép felugró ablak | Középső: következő · görgetés: előző/következő |
-| Ügynökök | Ügynökök panel | Az ügynököd indítása | Középső: használat frissítése |
-| Tálca | Lebegtetés a fiók felfedéséhez | Jobb kattintás a nyílra a kezeléshez | — |
-| Omarchy frissítés | A frissítés futtatása | — | — |
+| Ügynökök | Ügynökpanel | Az ügynököd indítása | Középső: használat frissítése |
+| Tálca | Vidd fölé az egeret a fiók felfedéséhez | Kattints jobb gombbal a chevronra a kezeléshez | — |
+| Omarchy-frissítés | A frissítés futtatása | — | — |
 
-A táblázatban szereplők közül nem minden van rajta a felső sávodon gyárilag. A média widget (ami éppen játszik, görgetődő számmal és előadóval) és a mikrofon widget is be van építve, de alapértelmezetten ki van kapcsolva. Add hozzá őket, ha akarod, ahogy a [sáv átrendezése](#rearranging-the-bar) alatt szerepel.
+Nem minden, ami abban a táblázatban szerepel, van alapból a felső sávodon. A médiawidget (ami éppen játszik, görgethető számmal és előadóval) és a mikrofonwidget is be van építve, de alapból ki van kapcsolva. Add hozzá őket, ha akarod, ahogy [a sáv átrendezése](#rearranging-the-bar) alatt le van írva.
 
 ## A panelek
 
-A felső sáv egyik ikonjára kattintva panel nyílik meg, amely egy rendes felugró ablak csúszkákkal, listákkal és billentyűzetes navigációval, nem pedig egy eszköztipp. Mindegyikhez tartozik gyorsbillentyű is, így sosem kell egy 16 pixeles jelre céloznod:
+Ha rákattintasz egy ikonra a felső sávon, egy panel nyílik meg, amely rendes felugró ablak csúszkákkal, listákkal és billentyűzetes navigációval, nem pedig egy eszköztipp. Mindegyikhez tartozik gyorsbillentyű is, így sosem kell egy 16 képpontos jelre céloznod:
 
 | Gyorsbillentyű | Panel |
 | --- | --- |
-| `Super + Ctrl + A` | Audio |
-| `Super + Ctrl + N` | Network |
+| `Super + Ctrl + A` | Hang |
+| `Super + Ctrl + N` | Hálózat |
 | `Super + Ctrl + B` | Bluetooth |
-| `Super + Ctrl + D` | Display |
-| `Super + Ctrl + P` | Power |
-| `Super + Ctrl + Alt + D` | Calendar |
-| `Super + Ctrl + Alt + E` | World clock |
-| `Super + Ctrl + X` | Agents |
+| `Super + Ctrl + D` | Kijelző |
+| `Super + Ctrl + P` | Energiaellátás |
+| `Super + Ctrl + Alt + D` | Naptár |
+| `Super + Ctrl + Alt + E` | Világóra |
+| `Super + Ctrl + X` | Ügynökök |
 | `Super + Ctrl + 1-9` | A jobb oldali szakasz n-edik paneljének ki-/bekapcsolása |
 
-A Bluetooth, az Audio, a Display és a Power az Omarchy menüben is megtalálható a _Setup > Hardware_ alatt, a Wi-Fi pedig a _Setup > Network_ alatt, mindegyik addig, amíg az ikonja a sávon van.
+A Bluetooth, a Hang, a Kijelző és az Energiaellátás az Omarchy menüben is megtalálható a _Setup > Hardware_ alatt, a Wi-Fi pedig a _Setup > Network_ alatt, mindegyik addig, amíg az ikonja a sávon van.
 
-A panelek nem kijelzők. Ott végzed el ténylegesen a dolgokat:
+A panelek nem kijelzők. Ott végzed el ténylegesen a dolgot:
 
-- **Audio** fő hangerőcsúszkával, kimeneti eszközválasztóval és alkalmazásonkénti keverővel rendelkezik, így lehalkíthatsz egyetlen böngészőlapot anélkül, hogy minden máshoz hozzányúlnál.
-- **Network** Wi-Fi-t keres, mutatja a jelerősséget, csatlakozik, és lehetővé teszi DNS-szolgáltató választását.
+- **Hang** fő hangerőcsúszkával, kimeneti eszközválasztóval és alkalmazásonkénti keverővel rendelkezik, így lehalkíthatod azt az egy böngészőlapot anélkül, hogy minden máshoz hozzányúlnál.
+- **Hálózat** Wi-Fi-hálózatokat keres, mutatja a jelerősséget, csatlakozik, és lehetővé teszi DNS-szolgáltató választását.
 - **Bluetooth** felsorolja az eszközeidet csatlakozással/leválasztással és akkumulátorszinttel. Új eszköz párosítását a [hang és Bluetooth](#sound-and-bluetooth) tárgyalja.
-- **Power** mutatja az akkumulátorod töltöttségét, méretét és állapotát, és hogy az utolsó alvás mennyi akkumulátort használt. Grafikonon ábrázolja az elmúlt 24 óra akkumulátorszintjét és a hálózati tápláláson töltött időt (lebegtess egy óra fölé, hogy lásd, mit használt), a képernyő bekapcsolt ideje mellett. Korlátozza a töltést is az akkumulátor kímélése érdekében (egyszeri 100%-ra feltöltéssel, amikor utazol), és vált a táplálási profilok között (külön választást jegyez meg akkumulátorra és AC-re).
-- **Display** egyszerre egy kijelzőt mutat, annak fényerejével, szövegméretével, méretezésével, felbontásával és frissítési gyakoriságával. Több képernyő esetén alul egy térkép mutatja mindet a relatív méretükben: húzz egyet a másik mellé az elrendezéséhez, kattints jobb gombbal egyre az elforgatásához, vagy váltsd az egész összeállítást Extend és Mirror között. Lásd a [monitorok](34-monitors.md) részt továbbiakért.
-- **Clock** egy havi rácsot nyit ISO hétszámokkal és hónapok közötti lépkedéssel.
-- **World clock** soronként egy várost tart, annak időjárásával és azzal, hogyan telik ott a nap. A keresés városokat és időzónákat is talál, így Fort Lauderdale Fort Lauderdale, és nem New York. Ha a felső sor rossz várost nevez meg, kattints rá, és mondd meg, hol vagy. Válassz valahol egy másik időzónában, és a rendszeróra is oda költözik, ami utazáskor hasznos. Lebegtess egy város fölé, és kattints a személy gombra, hogy megmondd, ki lakik ott: egyszerű neveket, vagy `@` GitHub-felhasználóneveket, hogy az arcuk is velük jöjjön.
+- **Energiaellátás** mutatja az akkumulátorod töltöttségét, méretét és állapotát, és hogy az utolsó alvás mennyi akkumulátort használt. Diagramon mutatja az elmúlt 24 óra akkumulátorszintjét és hálózati áramon töltött idejét (vidd az egeret egy óra fölé, hogy lásd, mit használt) a képernyőn töltött időd mellett. Korlátozza a töltést is az akkumulátor kímélése érdekében (egyszeri feltöltéssel 100%-ra, amikor utazol), és kapcsol az energiaprofilok között (külön választást jegyez meg akkumulátorra és AC-re).
+- **Kijelző** egyszerre egy kijelzőt mutat, annak fényerejével, szövegméretével, méretezésével, felbontásával és frissítési gyakoriságával. Egynél több képernyő esetén alul egy térkép mutatja mindet a relatív méretükben: húzz egyet egy másik mellé az elrendezésükhöz, kattints jobb gombbal egyre az elforgatásához, vagy kapcsold az egész összeállítást Extend és Mirror között. Lásd a [monitorok](34-monitors.md) részt továbbiakért.
+- **Óra** havi rácsot nyit ISO-hétszámokkal és hónapok közötti léptetéssel.
+- **Világóra** városonként egy sort tart, annak időjárásával és azzal, hogyan telik a napja. A keresés településeket és időzónákat is talál, így Fort Lauderdale Fort Lauderdale, és nem New York. Ha a felül lévő sor rossz várost nevez meg, kattints rá, és mondd meg, hol vagy. Válassz ki valahol egy másik időzónában lévő helyet, és a rendszeróra is oda költözik, ami utazáskor hasznos. Vidd az egeret egy város fölé, és kattints a személy gombra, hogy megmondd, ki lakik ott: egyszerű neveket, vagy `@` GitHub-felhasználóneveket, hogy az arcuk is velük jöjjön.
 
-Minden panel fogadja a billentyűzetet is az egér mellett: a nyilak mozgatnak, a `Return` aktivál, a `Tab` a szomszédos panelre lép, az `Esc` pedig bezár.
+Minden panel fogadja a billentyűzetet is az egér mellett: a nyilak mozognak, a `Return` aktivál, a `Tab` a szomszédos panelre lép, az `Esc` pedig bezár.
 
-A `Super + Ctrl + 1-9` a jobb oldali szakaszban számolja a paneleket balról jobbra, kihagyva a tálcát, mivel annak nincs saját panelje. Így a szám megfelel annak az ikonnak, amelyre mutatnál.
+A `Super + Ctrl + 1-9` balról jobbra számolja a paneleket a jobb oldali szakaszban, kihagyva a tálcát, mivel annak nincs saját panelje. Így a szám megegyezik azzal az ikonnal, amelyre mutatnál.
 
 ### Tailscale és Dropbox
 
-Két további widget csak akkor jelenik meg a felső sávon, ha telepíted a megfelelő szolgáltatást az _Install > Service_ alól, és mindkettő többet tesz, mint állapotot jelent. Magukért a szolgáltatásokért lásd a [kereskedelmi alkalmazások és szolgáltatások](22-commercial-apps-services.md) részt.
+Két további widget jelenik meg a felső sávon, amint telepíted a megfelelő szolgáltatást az _Install > Service_ alól, és mindkettő többet tesz a státusz jelentésénél. Magukról a szolgáltatásokról lásd a [kereskedelmi alkalmazások és szolgáltatások](22-commercial-apps-services.md) részt.
 
-A **Tailscale** panel csatlakoztatja és leválasztja a tailnetedet (azt a privát hálózatot, amelyet a Tailscale hoz létre a gépeidből), vált a fiókok között, és kiválaszt egy kilépési csomópontot, egy gépet, amelyen keresztül az internetforgalmad távozik (a saját gépeid és a Mullvad régiók is megjelennek azon a listán).
+A **Tailscale** panel csatlakoztatja és leválasztja a tailnetedet (azt a privát hálózatot, amelyet a Tailscale a gépeidből hoz létre), vált a fiókok között, és kiválaszt egy exit node-ot, egy gépet, amelyen keresztül az internetes forgalmad távozik (a saját gépeid és a Mullvad-régiók is megjelennek azon a listán).
 
-A gépeidet is böngészi. Ha egy ki van választva, az `s` fájlokat küld neki Taildrop-on keresztül, amely a Tailscale fájlátvitele, és ez a leggyorsabb módja annak, hogy fájlt juttass a telefonodra vagy egy másik laptopra. A `c` másolja a gép IP-jét, az `n` a nevét, a `d` pedig a teljes DNS-nevét. Minden gépsoron van küldés gomb is, ha inkább kattintanál. Ugyanez a terminálból: `omarchy tailscale send <machine> [file...]`. Lásd a [hálózatkezelés](36-networking.md) részt továbbiakért.
+A gépeid között is böngészik. Eggyel kiválasztva az `s` fájlokat küld neki Taildropon, a Tailscale fájlátvitelén keresztül, amely a leggyorsabb módja annak, hogy egy fájlt a telefonodra vagy egy másik laptopra mozgass. A `c` a gép IP-jét másolja, az `n` a nevét, a `d` pedig a teljes DNS-nevét. Minden gépsoron van küldés gomb is, ha inkább kattintanál. Ugyanez terminálból: `omarchy tailscale send <machine> [file...]`. Lásd a [hálózatkezelés](36-networking.md) részt továbbiakért.
 
 A **Dropbox** panel kezeli a bejelentkezést, mutatja, mennyi tárhelyet használtál, és felsorolja a nemrég szinkronizált fájlokat.
 
-Bármelyik szolgáltatás eltávolítása visszaveszi a widgetjét a felső sávról.
+Bármelyik szolgáltatás eltávolítása leveszi a widgetjét a felső sávról.
 
 ## Hang és Bluetooth
 
-Két panel fed le mindent arról, amit hallasz, és ami hall téged: az Audio a `Super + Ctrl + A` billentyűvel és a Bluetooth a `Super + Ctrl + B` billentyűvel. Mindkettő megnyílik a felső sávon lévő ikonjáról is.
+Két panel fed le mindent arról, amit hallasz, és ami hall téged: a Hang a `Super + Ctrl + A` billentyűkombinációval és a Bluetooth a `Super + Ctrl + B` billentyűkombinációval. Mindkettő megnyílik a felső sávon lévő ikonjáról is.
 
-### Bluetooth fejhallgatók, hangszórók, egerek és billentyűzetek csatlakoztatása
+### Bluetooth-fejhallgatók, hangszórók, egerek és billentyűzetek csatlakoztatása
 
-1. Tedd az eszközt párosítási módba. Ez általában a bekapcsoló- vagy Bluetooth gomb hosszú nyomva tartása, amíg egy fény villogni nem kezd.
-2. Nyisd meg a Bluetooth panelt a `Super + Ctrl + B` billentyűvel. Amint megnyílik, keres. Ha a Bluetooth ki van kapcsolva, először kapcsold be a panelen.
+1. Tedd az eszközt párosítási módba. Ez általában a bekapcsoló- vagy Bluetooth-gomb hosszú megnyomása, amíg egy fény villogni nem kezd.
+2. Nyisd meg a Bluetooth-panelt a `Super + Ctrl + B` billentyűkombinációval. Amint megnyílik, keresni kezd. Ha a Bluetooth ki van kapcsolva, először kapcsold be a panelen.
 3. Keresd meg az eszközt az _AVAILABLE_ alatt, és nyomd meg a _Pair_ gombot.
 
-Ennyi. Az eszköz felkerül a _CONNECTED_ alá, és attól kezdve magától újracsatlakozik, amikor a közelben bekapcsolják. Távollétében a panelen marad a _PAIRED_ alatt, ahol kézzel _Connect_ segítségével csatlakoztathatod, _Disconnect_ segítségével leválaszthatod, vagy _Forget_ segítségével elfelejtheted, hogy elölről kezdhesd.
+Ennyi. Az eszköz felkerül a _CONNECTED_ alá, és onnantól magától újracsatlakozik, amikor a közelben bekapcsolják. Távollétében a panelen a _PAIRED_ alatt marad, ahol kézzel _Connect_ kapcsolhatod, _Disconnect_ leválaszthatod, vagy _Forget_ elfelejtheted, hogy elölről kezdhesd.
 
-Ha a hang továbbra is a laptopból jön a fejhallgató csatlakozása után, válaszd ki őket kimenetként az Audio panelen.
+Ha a hang továbbra is a laptopból jön, miután a fejhallgató csatlakozott, válaszd ki azt kimenetként a Hang panelen.
 
 ### Annak kiválasztása, honnan jön ki és hová megy be a hang
 
-Az Audio panelnek három része van:
+A Hang panelnek három része van:
 
-- Az _OUTPUT_ tartalmazza a hangerőt és minden helyet, ahová a hang mehet: laptop hangszórók, fejhallgató, HDMI-n keresztüli monitor, Bluetooth hangszóró. Kattints egyre, hogy mindent oda küldj, beleértve azt is, ami már játszik. A zajszűrős AirPods eszközök itt mutatják az akkumulátorukat és három hallgatási módjukat is: a _Noiseless_ kizárja a világot, az _Adaptive_ alkalmazkodik hozzá, a _Transparent_ pedig beengedi.
+- Az _OUTPUT_ tartalmazza a hangerőt, és minden helyet, ahová a hang mehet: laptop hangszórókat, fejhallgatót, egy monitort HDMI-n keresztül, egy Bluetooth-hangszórót. Kattints egyre, hogy mindent oda küldj, beleértve azt is, ami már játszik. A zajszűrős AirPods eszközök itt mutatják az akkumulátorukat és három hallgatási módjukat is: a _Noiseless_ kizárja a világot, az _Adaptive_ alkalmazkodik hozzá, a _Transparent_ pedig beengedi azt.
 - Az _INPUT_ ugyanezt teszi a mikrofonokkal.
 - A _SOURCES_ felsorol minden alkalmazást, amely éppen hangot ad ki, saját hangerővel, így lehalkíthatsz egy böngészőlapot vagy egy játékot anélkül, hogy a többihez hozzányúlnál. Csak akkor jelenik meg, amíg valami játszik.
 
-A billentyűzeten a hangerő- és némítógombok azt teszik, amit várnál, és az `Alt` a hangerő fel vagy le gombbal finomabb lépésekben mozog. A `Shift + Mute` a következő kimenetre ugrik, ami a gyors módja a hangszórók és a fejhallgató közötti váltásnak. A mikrofon némítógombja némítja a mikrofont.
+A billentyűzeten a hangerő- és némítógombok azt teszik, amit várnál, az `Alt` a hangerő fel vagy le gombbal pedig finomabb lépésekben mozog. A `Shift + Mute` a következő kimenetre ugrik, amely a gyors módja a hangszórók és a fejhallgató közötti váltásnak. A mikrofonnémító gomb némítja a mikrofont.
 
-### A terminálból
+### Terminálból
 
 | Parancs | Mit csinál |
 | --- | --- |
-| `omarchy bluetooth status` | Hogy a Bluetooth be van-e kapcsolva, és mi van csatlakoztatva |
-| `omarchy bluetooth on`, `off`, `toggle` | A Bluetooth rádió, újraindítások között megjegyezve |
+| `omarchy bluetooth status` | Hogy be van-e kapcsolva a Bluetooth, és mi van csatlakoztatva |
+| `omarchy bluetooth on`, `off`, `toggle` | A Bluetooth-rádió, újraindításokon át megjegyezve |
 | `omarchy bluetooth scan` | Közeli eszközök keresése |
 | `omarchy bluetooth pair "AirPods Pro"` | Eszköz párosítása, megbízhatóvá tétele és csatlakoztatása név vagy cím alapján |
 | `omarchy bluetooth connect`, `disconnect`, `forget` | Ugyanaz, mint a panel gombjai |
 | `omarchy audio output switch` | Ugrás a következő kimenetre |
-| `omarchy audio output volume raise`, `lower`, `mute-toggle` | Hangerő, vagy `+1` és `-1` finom lépésekhez |
+| `omarchy audio output volume raise`, `lower`, `mute-toggle` | Hangerő, vagy `+1` és `-1` a finom lépésekhez |
 | `omarchy audio input mute` | A mikrofon némítása vagy némításának feloldása |
 
 Ha a hang vagy a Bluetooth teljesen leáll, lásd a [hibaelhárítás](50-troubleshooting.md) részt.
 
-## Jelzők
+## Indikátorok
 
-A középen lévő kis csoport a jelzők widget. Ezek állapotjelek a bekapcsolt módokhoz: ne zavarjanak, éjszakai fény, sorban álló [emlékeztető](13-reminders.md), aktív képernyőfelvétel és ébren maradás, plusz piros figyelmeztetések, amíg a jelszó nélküli sudo vagy a [jelszó nélküli bejelentkezés](49-security.md#passwordless-login) be van kapcsolva. Kigyulladnak, amikor a mód aktív, egyébként félreállnak. Lebegtess közvetlenül mellettük, ahol az inaktívak ülnének, és azok elhalványulva megjelennek, így rákattinthatsz egyre a bekapcsolásához anélkül, hogy tudnád a gyorsbillentyűjét. Egy aktívra kattintva kikapcsolod. Még egy csak állapotot mutat: egy távoli munkamenet pirosan világít, amíg valaki gliff-en keresztül csatlakozik ehhez a géphez. Magukat a módokat a [kapcsolók](16-toggles-idle-screensaver.md) tárgyalják.
+A középen lévő kis csoport az indikátorwidget. Ezek állapotjelek a bekapcsolt módjaidhoz: ne zavarjanak, éjszakai fény, egy sorba állított [emlékeztető](13-reminders.md), egy aktív képernyőfelvétel és ébren maradás, plusz figyelmeztetések, a legtöbb témában pirosan, amíg a jelszó nélküli sudo vagy a [jelszó nélküli bejelentkezés](49-security.md#passwordless-login) be van kapcsolva. Kivilágosodnak, amikor a mód aktív, egyébként nem állnak útban. Vidd az egeret közvetlenül melléjük, ahol az inaktívak ülnének, és azok elhalványulva megjelennek, így rákattinthatsz egyre a bekapcsolásához anélkül, hogy ismernéd a gyorsbillentyűjét. Egy aktívra kattintva az kikapcsol. Van még egy, amely csak állapotot jelez: egy távoli munkamenet pirosan világít, amíg valaki gliff-en keresztül csatlakozik ehhez a géphez. Magukat a módokat a [kapcsolók](16-toggles-idle-screensaver.md) tárgyalják.
 
-Ha inkább mindig láthatóak lennének, állítsd az `alwaysShow` értékét `true`-ra az `omarchy.indicators` bejegyzésen a [konfigurációs fájlban](#the-config-file). És ha csak néhányuk érdekel, sorold fel azokat, amelyeket akarsz, az `items` mezőben: `["Dnd", "Reminder", "NightLight"]`. Több jelző widgeted is lehet, így a különböző szakaszok különböző részhalmazokat mutathatnak.
+Amíg az [Omarchy Dictation](15-text-extraction-dictation.md) hallgat, egy mikrofon jelenik meg a sávban. Kattints rá a felvétel leállításához és a szöveg beillesztéséhez.
+
+Ha inkább mindig láthatóak lennének, állítsd az `alwaysShow` értékét `true`-ra az `omarchy.indicators` bejegyzésen [a konfigurációs fájlban](#the-config-file). És ha csak néhányuk érdekel, sorold fel a kívántakat az `items` mezőben: `["Dnd", "Reminder", "NightLight"]`. Egynél több indikátorwidgeted is lehet, így különböző szakaszok különböző részhalmazokat mutathatnak.
 
 ## A sáv átrendezése
 
-Nem kell konfigurációs fájlt megnyitnod a dolgok mozgatásához. Az egérrel csinálod:
+Nem kell konfigurációs fájlt nyitnod a dolgok mozgatásához. Egérrel csinálod:
 
-- **A sáv mozgatása.** Fogj meg egy üres foltot a sávon a közép körül, és húzd egy másik képernyőszél felé, és a sáv oda költözik. Bal, jobb, fent vagy lent mind működik, és minden widget alkalmazkodik (a függőleges sávok kompakt, csak ikonokat tartalmazó formákra váltanak vissza). A kattintás és nyomva tartás ugyanazt a húzást indítja.
-- **A hátterének megváltoztatása.** Kattints duplán bal gombbal ugyanarra az üres helyre, hogy a sáv hátterét átlátszóról üvegesre, majd átlátszatlanra váltsd.
-- **Widget mozgatása.** Húzz bármely widgetet az átrendezéséhez, vagy dobj át egy másik szakaszba. A többi widget szétcsúszik, hogy helyet csináljon ott, ahol landolni fog.
+- **A sáv mozgatása.** Fogj meg egy üres foltot a sávon a közép körül, és húzd egy másik képernyőszél felé, és a sáv oda költözik. Bal, jobb, fent vagy lent mind működik, és minden widget alkalmazkodik (a függőleges sávok kompakt, csak ikonos formákra váltanak vissza). A kattintás és nyomva tartás ugyanezt a húzást indítja.
+- **A hátterének megváltoztatása.** Kattints duplán bal gombbal ugyanarra az üres helyre, hogy a sáv hátterét átlátszóból üvegesbe, majd átlátszatlanba váltsd körbe.
+- **Widget mozgatása.** Húzz bármely widgetet az átrendezéséhez, vagy dobd át egy másik szakaszba. A többi widget szétcsúszik, hogy helyet csináljon ott, ahová érkezni fog.
 
-A sáv közepe egy doboz: ami benne van, egy csoportként középen marad, és a két oldalán lévő widgetek a széleiről lógnak le. Amíg egy widgetet húzol, a doboz körvonalként jelenik meg, vagy vonalként a sávon keresztül, amikor üres, és beleejtheted vagy mellé ejtheted. Amikor egy ejtés a dobozba landolna, a doboz megnő, hogy befogadja a widgetet.
+A sáv közepe egy doboz: ami benne van, egy csoportként középen marad, és a két oldalán lévő widgetek a széleiről lógnak. Amíg egy widgetet húzol, a doboz körvonalként jelenik meg, vagy vonalként a sávon keresztül, amikor üres, és beleejtheted vagy mellé ejtheted. Amikor egy ejtés a dobozba érkezne, a doboz megnő, hogy befogadja a widgetet.
 
 Egy widget, amelyet szeretnél kéznél tartani, de nem mindig látni, mehet a tálca fiókjába: húzd a tálcára, és a fiók kinyílik, hogy befogadja. Ott ül az alkalmazásikonok után, megjelenik, amikor a fiók megjelenik, és nyitva tartja a fiókját, amíg a panelje fent van. Húzd vissza a sávra, hogy visszategyed.
 
-Ha inkább menüből választanál, az _Appearance > Menu Bar_ tartalmazza a pozíciót, a _Background_ pedig kiválasztja, hogyan rajzolódjon a sáv: _Opaque_, _Glassy_ (átlátszó, a mögötte lévő elmosásával) vagy _Clear_.
+Ha inkább menüből választanál, az _Appearance > Menu Bar_ tartalmazza a pozíciót, a _Background_ pedig azt választja ki, hogyan rajzolódik a sáv: _Opaque_, _Glassy_ (átlátszó, a mögötte lévő elmosásával) vagy _Clear_.
 
-Ugyanezekhez parancsok is tartoznak, amire egy [dotfiles](44-dotfiles.md) összeállításhoz van szükséged:
+Ugyanezekhez parancsok is tartoznak, ami az, amit egy [dotfiles](44-dotfiles.md) összeállításhoz akarsz:
 
 ```bash
 omarchy bar position bottom
@@ -162,20 +164,38 @@ omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
 ```
 
-Widget teljes hozzáadásához vagy eltávolításához használd a plugin parancsokat. Az `omarchy plugin list` kinyomtat minden widgetet, amelyet a shell ismer, az azonosítójával együtt, majd:
+Widget teljes hozzáadásához vagy eltávolításához használd a pluginparancsokat. Az `omarchy plugin list` kinyomtat minden widgetet, amelyet a shell ismer, az azonosítójával együtt, ezután pedig:
 
 ```bash
 omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
 ```
 
+### Feladatsáv vagy menüsáv
+
+Három további widget van beépítve és alapból kikapcsolva egy olyan sávhoz, amely úgy működik, mint azé a számítógépé, amelyről jöttél. Egy fent vagy lent lévő sávon jelennek meg.
+
+| Widget | Mi ez | Bekapcsolás |
+| --- | --- | --- |
+| Ablaklista | A munkatér ablakai ikon és cím szerint. Kattints egyre a fókuszálásához, vagy annak minimalizálásához, amelyben vagy; középső kattintás bezárja | `omarchy plugin enable omarchy.window-list` |
+| Menüsáv | Menük az alkalmazáshoz, amelyben vagy, és annak ablakaihoz, és egy a rendszerhez, amikor az Omarchy menü nincs a sávon | `omarchy plugin enable omarchy.menu-bar` |
+| Képernyőcím | Az Omarchy verziója és a szabad memória | `omarchy plugin enable omarchy.screen-title` |
+
+Az ablaklista és a menüsáv a minimalizált ablakokat is visszahozza. Egyik nélkül egy kikapcsolt dock jön elő, amíg egy ablak minimalizálva van.
+
+Az Omarchy menü egy szót is viselhet a logója mellett, például Start:
+
+```bash
+omarchy bar set omarchy.menu label Start
+```
+
 ## A sáv elrejtése
 
-A `Super + Shift + Space` kikapcsolja a sávot, majd visszakapcsolja. A panelek és a gyorsbillentyűk továbbra is működnek, csak visszakapod a pixeleket. A menüben is megtalálható az _Appearance > Menu Bar > Hide_ alatt.
+A `Super + Shift + Space` kikapcsolja a sávot, majd vissza. A panelek és gyorsbillentyűk tovább működnek, csak visszakapod a képpontokat. A menüben is megtalálható az _Appearance > Menu Bar > Hide_ alatt.
 
 ## A konfigurációs fájl
 
-Minden a `~/.config/omarchy/shell.json` fájlban tárolódik, a `bar` kulcs alatt. Íme egy rövidített változat:
+Mindez a `~/.config/omarchy/shell.json` fájlban tárolódik, a `bar` kulcs alatt. Íme egy rövidített változat:
 
 ```json
 {
@@ -194,10 +214,10 @@ Minden a `~/.config/omarchy/shell.json` fájlban tárolódik, a `bar` kulcs alat
 }
 ```
 
-Minden widget egy bejegyzés az öt elrendezési tömb egyikében, és a beállításai soron belül, azon a bejegyzésen ülnek. Nincs külön beállításfájl és nincs `config` alobjektum. Az óra `format`, `formatAlt` (amire a jobb kattintás vált) és `verticalFormat` értékei mind ott élnek a `{ "id": "omarchy.clock" }` bejegyzésen.
+Minden widget egy bejegyzés az öt elrendezési tömb egyikében, és a beállításai soron belül azon a bejegyzésen ülnek. Nincs külön beállításfájl és nincs `config` alobjektum. Az óra `format`, `formatAlt` (amire a jobb kattintás váltogat) és `verticalFormat` értékei mind ott élnek a `{ "id": "omarchy.clock" }` bejegyzésen.
 
-A `center` a sáv közepén lévő doboz: minden, ami benne van, egy csoportként a képernyő közepére kerül. A `centerBegin` és a `centerEnd` a doboz két oldaláról lóg le, így marad az óra pontosan középen, miközben az időjárás és a frissítési jelvény jön és megy. Tegyél egynél több widgetet a `center` mezőbe, és együtt kerülnek középre; hagyd üresen, és a `centerBegin` és a `centerEnd` a sáv közepén találkozik.
+A `center` a doboz a sáv közepén: minden, ami benne van, egy csoportként van középre igazítva a képernyőn. A `centerBegin` és a `centerEnd` a doboz két oldaláról lóg, így marad az óra pontosan középen akkor is, amikor az időjárás és a frissítésjelvény jön és megy. Tegyél egynél több widgetet a `center` mezőbe, és együtt lesznek középre igazítva; hagyd üresen, és a `centerBegin` és a `centerEnd` a sáv közepén találkozik.
 
-Egy szabály, amelyet érdemes megjegyezned: **amint megvan a saját `shell.json` fájlod, az számít**. Amíg semmit nem testreszabsz, a shell az Omarchy alapértelmezett fájlját olvassa. Abban a pillanatban, amikor elhúzol egy widgetet, futtatod az `omarchy bar` parancsot, vagy magad szerkeszted a fájlt, a tiéd lesz. Az Omarchy nem egyesíti az alapértelmezéseit a fájlodba, így a jövőbeli Omarchy kiadások új alapértelmezett widgetjei nem jelennek meg automatikusan a sávodon. Az `omarchy bar defaults` bármikor visszaállítja a gyári elrendezést, amikor tiszta lapot akarsz.
+Egy szabályt érdemes megjegyezni: **amint megvan a saját `shell.json` fájlod, az számít**. Amíg nem szabtál testre semmit, a shell az Omarchy alapértelmezett fájlját olvassa. Abban a pillanatban, amikor elhúzol egy widgetet, futtatod az `omarchy bar` parancsot, vagy magad szerkeszted a fájlt, a tiéd lesz. Az Omarchy nem vonja össze az alapértékeit a fájloddal, így a jövőbeli Omarchy-kiadások új alapértelmezett widgetjei nem jelennek meg automatikusan a sávodon. Az `omarchy bar defaults` visszaállítja a szállított elrendezést, amikor tiszta lapot akarsz.
 
-Ugyanez a fájl tartalmazza a tétlenségi időzítéseidet is a legfelső szinten, a `bar` kulcson kívül. Lásd az [üresjárat](16-toggles-idle-screensaver.md#idle) részt.
+Ugyanez a fájl tartalmazza az üresjárati időzítéseidet is a legfelső szinten, a `bar` kulcson kívül. Lásd az [üresjárat](16-toggles-idle-screensaver.md#idle) részt.
