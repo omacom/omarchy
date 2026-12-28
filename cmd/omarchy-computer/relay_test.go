@@ -25,6 +25,8 @@ type fakeBrowser struct {
 
 func (f *fakeBrowser) say(format string, args ...any) { fmt.Fprintf(f.out, format+"\x00", args...) }
 
+const floodSize = 20000
+
 func (f *fakeBrowser) run() {
 	defer f.out.Close()
 	for attached := 0; ; {
@@ -62,7 +64,7 @@ func (f *fakeBrowser) run() {
 			f.say(`{"method":"Target.detachedFromTarget","params":{"sessionId":"S1"}}`)
 			continue
 		case "Flood":
-			for range 20000 {
+			for range floodSize {
 				f.say(`{"method":"Page.frameStartedLoading","params":{"frameId":"F","pad":"%s"}}`, strings.Repeat("x", 1024))
 			}
 		case "Browser.close":
@@ -184,13 +186,19 @@ func TestRelay(t *testing.T) {
 	}
 
 	// A command that stops reading holds up no other.
-	idle := command()
 	call(one, "Flood", nil, "")
+	// Two has the entire flood queued. Time a new command so the clock doesn't include decoding 20 MB of events.
 	began := time.Now()
-	if call(two, "Echo", nil, ""); time.Since(began) > 2*time.Second {
+	fresh := command()
+	if call(fresh, "Echo", nil, ""); time.Since(began) > 2*time.Second {
 		t.Errorf("a command waited %v behind one that is not reading", time.Since(began))
 	}
-	idle.sock.Close()
+	fresh.sock.Close()
+	before := len(two.events)
+	call(two, "Echo", nil, "")
+	if got := len(two.events) - before; got != floodSize {
+		t.Errorf("the slow reader got %d of %d events", got, floodSize)
+	}
 
 	// A call that makes no sense is the browser's to refuse.
 	call(two, "Target.attachToTarget", object{"targetId": 42}, "")
