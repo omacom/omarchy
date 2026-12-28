@@ -47,7 +47,7 @@ lua_local_value() {
   local name="$1" value
   lua_identifier "$name" && [[ -f $MONITOR_LUA ]] || return 0
 
-  value=$(sed -nE 's/^[[:space:]]*local[[:space:]]+'"$name"'[[:space:]]*=[[:space:]]*("[^"]*"|[^"[:space:]]+)[[:space:]]*(--.*)?$/\1/p' "$MONITOR_LUA" | head -1)
+  value=$(monitor_rules | sed -nE 's/^[[:space:]]*local[[:space:]]+'"$name"'[[:space:]]*=[[:space:]]*("[^"]*"|[^"[:space:]]+)[[:space:]]*$/\1/p' | head -1)
   [[ $value == \"*\" ]] && value="${value:1:-1}"
   printf '%s\n' "$value"
 }
