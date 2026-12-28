@@ -169,7 +169,7 @@ while (($# > 0)); do
     # never carry untrusted data: that goes after --with, which takes the rest
     # of the line like --exec and is appended to every action's argv.
     shift
-    if (($# < 2)) || [[ -z $1 || -z $2 ]]; then
+    if (($# < 2)) || [[ -z $1 || -z $2 || $2 == @(--action|--with|--exec) ]]; then
       echo "--action needs a label and a command: --action <label> <program> [words...]" >&2
       exit 1
     fi
