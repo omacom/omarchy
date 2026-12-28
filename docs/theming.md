@@ -469,7 +469,7 @@ The four colors are the outer light, inner light, inner shade and outer shade. T
 | --- | --- |
 | `field` | The password field alone. The default |
 | `clock` | A large clock and the date over the field |
-| `corner` | A small clock and the date in the bottom left corner |
+| `corner` | A small clock and the date in the bottom left corner, or the right one in a right-to-left language |
 | `splash` | The drive unlock screen: the theme's `splash/unlock.png`, or the Omarchy logo, on its splash background, with no wallpaper |
 
 In a `theme.toml` that is:
@@ -480,7 +480,7 @@ layout = "clock"
 blur = false
 ```
 
-The time reads as the region's does. `[lock]` in the user's `~/.config/omarchy/shell.toml` goes over the theme's, so `layout = "clock"` there holds for every theme. `omarchy-shell lock preview` shows the result without locking, and a click closes it. Leave anything about the owner, such as a name or a notification, out of the lock screen, since a stranger can read it.
+The time is written as Setup > Region > Formats says. `[lock]` in the user's `~/.config/omarchy/shell.toml` goes over the theme's, so `layout = "clock"` there holds for every theme. `omarchy-shell lock preview` shows the result without locking, and a click closes it. Leave anything about the owner, such as a name or a notification, out of the lock screen, since a stranger can read it.
 
 ### Border widths
 

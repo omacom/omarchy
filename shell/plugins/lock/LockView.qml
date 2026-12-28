@@ -179,6 +179,7 @@ Item {
       active: root.splash && root.loadBackground
       source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Mark.qml")
       onLoaded: {
+        item.asynchronous = true
         item.picturePath = Util.fileUrl(Commons.Color.currentThemePath + "/splash/unlock.png")
         item.color = Qt.binding(() => Commons.Color.splashAccent)
       }
@@ -189,8 +190,9 @@ Item {
       readonly property real screenSize: Math.min(root.width, root.height)
 
       visible: root.cornerClock || root.layout === "clock"
-      x: root.cornerClock ? Math.round(screenSize * 0.05) : Math.round((root.width - width) / 2)
-      y: root.cornerClock ? Math.round(root.height - height - screenSize * 0.05) : Math.round(root.height / 4 - height / 2)
+      readonly property int margin: Math.round(screenSize * 0.05)
+      x: !root.cornerClock ? Math.round((root.width - width) / 2) : Commons.I18n.rightToLeft ? root.width - width - margin : margin
+      y: root.cornerClock ? root.height - height - margin : Math.round(root.height / 4 - height / 2)
 
       // Keeps the text readable on any wallpaper, blurred or not.
       layer.enabled: visible
@@ -203,7 +205,7 @@ Item {
       }
 
       Text {
-        x: root.cornerClock ? 0 : (parent.width - width) / 2
+        x: !root.cornerClock ? (parent.width - width) / 2 : Commons.I18n.rightToLeft ? parent.width - width : 0
         textFormat: Text.PlainText
         text: root.now.toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), Commons.I18n.t("clock.dayMonthFormat"))
         color: Commons.Color.foreground
@@ -212,9 +214,10 @@ Item {
       }
 
       Text {
-        x: root.cornerClock ? 0 : (parent.width - width) / 2
+        x: !root.cornerClock ? (parent.width - width) / 2 : Commons.I18n.rightToLeft ? parent.width - width : 0
         textFormat: Text.PlainText
-        text: root.now.toLocaleTimeString(Qt.locale(Commons.I18n.formatLocale), Locale.ShortFormat)
+        // The session's own locale, which Setup > Region > Formats sets.
+        text: root.now.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
         color: Commons.Color.foreground
         font.family: Style.font.family
         font.pixelSize: Math.round(parent.screenSize * (root.cornerClock ? 0.06 : 0.14))
@@ -232,6 +235,7 @@ Item {
     Loader {
       id: inputFieldShadow
       anchors.fill: inputField
+      opacity: inputField.opacity
       transform: Translate { x: shakeTransform.x }
       readonly property var spec: Shadow.surfaceSpec("lock")
       active: spec.enabled
@@ -245,6 +249,8 @@ Item {
     BorderSurface {
       id: inputField
       objectName: "lockField"
+      // Its place is known once the picture is. It takes typing meanwhile.
+      opacity: mark.item && mark.item.loading ? 0 : 1
       width: root.fieldWidth
       height: root.fieldHeight
       anchors.horizontalCenter: parent.horizontalCenter
