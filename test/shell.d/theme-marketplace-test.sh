@@ -44,7 +44,7 @@ list() {
 # A theme is taken without what isn't part of one, folders with a picture's name included.
 mkdir -p "$repo"/{backgrounds,evil.png,bin}
 echo run >"$repo/run.sh"
-touch "$repo"/{light.mode,LICENSE,alacritty.toml,hyprland.lua,evil.png/run,bin/tool} "$repo/backgrounds/"{"1 dune.jpg",run}
+touch "$repo"/{light.mode,LICENSE,btop.theme,chromium.theme,keyboard.rgb,alacritty.toml,hyprland.lua,evil.png/run,bin/tool} "$repo/backgrounds/"{"1 dune.jpg",run}
 
 first=$(commit first)
 second=$(commit second)
@@ -56,7 +56,7 @@ omarchy-theme-install dune >/dev/null
 pass "a listed theme is installed at the version the site checked"
 
 files=$(cd "$theme" && find . -path ./.git -prune -o -type f -print | LC_ALL=C sort)
-[[ $files == $'./LICENSE\n./backgrounds/1 dune.jpg\n./colors.toml\n./light.mode' ]] ||
+[[ $files == $'./LICENSE\n./backgrounds/1 dune.jpg\n./btop.theme\n./chromium.theme\n./colors.toml\n./keyboard.rgb\n./light.mode' ]] ||
   fail "a listed theme brings only the files a theme is made of" "$files"
 ! GIT_NO_LAZY_FETCH=1 git -C "$theme" cat-file -e "$first:run.sh" 2>/dev/null || fail "what isn't part of a theme is never downloaded"
 pass "a listed theme brings only the files a theme is made of"
