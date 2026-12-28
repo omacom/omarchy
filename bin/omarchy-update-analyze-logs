@@ -149,8 +149,8 @@ mapfile -t scan_lines < <(
         hook_failed = 1
         line = $0
         sub(/^.*mkinitcpio failed for kernel[[:space:]]+/, "", line)
-        sub(/[[:space:]].*$/, "", line)
-        if (line != "") h_fail[line] = 1
+        sub(/[,[:space:]].*$/, "", line)
+        if (line != "") h_fail[kver_to_target(line)] = 1
         else hook_unscoped_fail = 1
       } else if ($0 ~ /(error: command failed to execute correctly|Boot hook .* failed)/) {
         hook_failed = 1

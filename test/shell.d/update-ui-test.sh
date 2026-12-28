@@ -737,6 +737,13 @@ printf 'Updating linux initcpios...\n==> Building image from preset: /etc/mkinit
 OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
 [[ ! -s $events && ! -e $marker ]] || fail "all presets succeeding clears the initramfs marker" "$(cat "$events")"
 
+printf 'Updating linux initcpios...\n==> Starting build: 6.17.2-arch1-1\nERROR: mkinitcpio failed for kernel 6.17.2-arch1-1, skipping.\n' >"$custom_log"
+OMARCHY_UPDATE_LOG_PATH="$custom_log" omarchy-update-analyze-logs 0 >/dev/null
+[[ $(<"$marker") == linux ]] || fail "Limine did not record the failed kernel by package name"
+printf 'Updating linux initcpios...\n==> Starting build: 6.17.2-arch1-1\n==> Initcpio image generation successful\n' >"$custom_log"
+OMARCHY_UPDATE_LOG_PATH="$custom_log" omarchy-update-analyze-logs 0 >/dev/null
+[[ ! -e $marker ]] || fail "a successful retry left the Limine warning behind"
+
 # Systemd-boot's Updating Omarchy boot images... hook catches mkinitcpio and sync failures.
 : >"$events"
 printf '( 4/12) Updating Omarchy boot images...\n==> Starting build: '\''6.17.2-arch1-1'\''\n==> ERROR: module missing\nmkinitcpio failed for kernel linux (6.17.2-arch1-1)\n' >"$custom_log"
