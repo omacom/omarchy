@@ -41,6 +41,8 @@ case "$*" in
     ;;
   "-t -f UUID,TYPE connection show") printf '%s\n' "${STUB_PROFILES:-}" ;;
   "-g connection.controller connection show "*) printf '%s\n' "$controller" ;;
+  "device reapply wlan0") [[ ${STUB_REAPPLY:-yes} == yes ]] ;;
+  "-g GENERAL.CON-UUID device show wlan0") echo "$STUB_UUID" ;;
   "--escape no -g connection.type,connection.controller,ipv4.method,ipv4.ignore-auto-dns,ipv6.method,ipv6.ignore-auto-dns,ipv4.dns,ipv6.dns connection show "*)
     # nmcli prints nothing for a port's ip settings, since it has none.
     if [[ -n $controller ]]; then
@@ -158,6 +160,11 @@ STUB_LOG="$work/log" STUB_TYPE=802-11-wireless STUB_IGNORE4=yes STUB_IGNORE6=yes
 grep -Fx 'device reapply wlan0' "$work/log" >/dev/null ||
   fail "migration reapplies the active device when the saved profile already matches"
 refute_modify "migration does not rewrite a saved profile that already matches"
+
+STUB_REAPPLY=no STUB_UUID=$uuid pin "$cloudflare" 802-11-wireless no
+grep -Fx "${modify/connection modify $uuid/device modify wlan0}" "$work/log" >/dev/null ||
+  fail "dispatcher applies just DNS when Wi-Fi cannot reapply a saved SSID change"
+pass "live DNS survives a rejected profile reapply"
 
 STUB_DNS4=192.0.2.53 pin "$cloudflare" 802-3-ethernet yes
 grep -Fx "$modify" "$work/log" >/dev/null ||

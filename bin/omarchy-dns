@@ -417,8 +417,11 @@ pin_connection() {
     return 0
   fi
 
-  if [[ -n $device ]]; then
-    nmcli device reapply "$device" >/dev/null 2>&1 || true
+  # A pending SSID change can prevent reapplying the whole profile. Apply just DNS to the live link.
+  if [[ -n $device ]] && ! nmcli device reapply "$device" >/dev/null 2>&1; then
+    [[ $(nmcli -g GENERAL.CON-UUID device show "$device") == "$uuid" ]] || return 0
+    nmcli device modify "$device" "${profile_dns_settings[@]}" >/dev/null ||
+      echo "omarchy-dns: reconnect $device to apply the saved DNS settings" >&2
   fi
 }
 
