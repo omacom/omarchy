@@ -401,6 +401,9 @@ if lock_screen layout sofa 2>/dev/null || lock_screen blur 2 2>/dev/null; then
 fi
 lock_screen defaults
 [[ $(jq .lock "$home/.config/omarchy/shell.json") == "null" ]] || fail "the lock screen goes back to its defaults"
+jq '.lock = false' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+[[ $(lock_screen layout) == "field" && $(lock_screen blur) == "on" ]] || fail "a lock that is no table reads as the defaults"
+lock_screen defaults
 pass "the lock screen is set and read through omarchy-lock-screen"
 
 default_pins=$(jq -r '.dock.pinned[]' "$ROOT/config/omarchy/shell.json" | paste -sd " ")

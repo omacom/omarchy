@@ -85,9 +85,12 @@ Item {
   property bool strandedLock: false
   property bool strandedLockResolved: false
 
-  readonly property var shellConfig: shell && shell.shellConfig || ({})
-  readonly property var lockConfig: Util.isPlainObject(shellConfig.lock) ? shellConfig.lock : ({})
-  readonly property string timeFormat: ClockFormat.timeFormat(shellConfig.bar)
+  // A clone of this plugin gets lockConfig in place of the whole shellConfig.
+  readonly property var lockConfig: {
+    var config = shell && (shell.shellConfig ? shell.shellConfig.lock : shell.lockConfig)
+    return Util.isPlainObject(config) ? config : ({})
+  }
+  readonly property string timeFormat: ClockFormat.timeFormat(shell && shell.barConfig)
   readonly property date now: clockLoader.item ? clockLoader.item.date : new Date()
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
   readonly property bool sessionLocked: locked || strandedLock

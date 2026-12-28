@@ -486,12 +486,13 @@ ShellRoot {
     return shell.manifestHasKind(manifest, "bar")
   }
 
-  function publicIdleConfigFor(manifest) {
+  // A clone of the idle or lock plugin sees that plugin's own settings.
+  function publicConfigFor(manifest, name) {
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
-    if (!metadata || String(metadata.clonedFrom || "") !== "omarchy.idle") return ({})
-    var idle = shell.shellConfig && Util.isPlainObject(shell.shellConfig.idle)
-      ? shell.shellConfig.idle : ({})
-    return JSON.parse(JSON.stringify(idle))
+    if (!metadata || String(metadata.clonedFrom || "") !== "omarchy." + name) return ({})
+    var config = shell.shellConfig && Util.isPlainObject(shell.shellConfig[name])
+      ? shell.shellConfig[name] : ({})
+    return JSON.parse(JSON.stringify(config))
   }
 
   function pluginCloneMaySummon(manifest, requestedId) {
@@ -757,7 +758,8 @@ ShellRoot {
         ? shell.pluginAppLibraryFor(cacheKey, key) : null,
       bar: shell.pluginBarStateFor(cacheKey, key),
       barConfig: shell.publicBarConfig(),
-      idleConfig: shell.publicIdleConfigFor(manifest),
+      idleConfig: shell.publicConfigFor(manifest, "idle"),
+      lockConfig: shell.publicConfigFor(manifest, "lock"),
       _serviceLookup: function(requestedId) {
         return allowOwnService ? shell.pluginServiceFor(key, requestedId) : null
       },
@@ -1026,7 +1028,8 @@ ShellRoot {
       var descriptor = _pluginShellApiDescriptors[shellKey]
       var shellManifest = descriptor ? plugins[descriptor.pluginId] : null
       shellApi.barConfig = shell.publicBarConfig()
-      shellApi.idleConfig = shell.publicIdleConfigFor(shellManifest)
+      shellApi.idleConfig = shell.publicConfigFor(shellManifest, "idle")
+      shellApi.lockConfig = shell.publicConfigFor(shellManifest, "lock")
     }
     for (var entryKey in _pluginBarEntryShellApis)
       _pluginBarEntryShellApis[entryKey].barConfig = shell.publicBarConfig()

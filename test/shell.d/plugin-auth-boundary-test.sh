@@ -110,9 +110,9 @@ qml_matches "$shell_qml" 'return hasCurrentBarCapabilities\( *\) *\? *shell\.mut
   fail "bar configuration mutation does not validate the current manifest"
 pass "manifest changes revoke cached facade capabilities"
 
-qml_matches "$shell_qml" 'idleConfig: *shell\.publicIdleConfigFor\( *manifest *\)' ||
+qml_matches "$shell_qml" 'idleConfig: *shell\.publicConfigFor\( *manifest, *"idle" *\), *lockConfig: *shell\.publicConfigFor\( *manifest, *"lock" *\)' ||
   fail "cloned idle services do not receive their configured timeouts"
-qml_matches "$shell_qml" 'shellApi\.idleConfig *= *shell\.publicIdleConfigFor\( *shellManifest *\)' ||
+qml_matches "$shell_qml" 'shellApi\.idleConfig *= *shell\.publicConfigFor\( *shellManifest, *"idle" *\) *shellApi\.lockConfig *= *shell\.publicConfigFor\( *shellManifest, *"lock" *\)' ||
   fail "cloned idle service configuration does not refresh"
 qml_matches "$idle_service" 'shell *&& *shell\.idleConfig *\? *shell\.idleConfig *: *\(\{\}\)' ||
   fail "the idle service does not consume its scoped configuration"

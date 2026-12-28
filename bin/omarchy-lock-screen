@@ -16,12 +16,12 @@ value="${2:-}"
 (( $# <= 2 )) || fail "$setting takes a single value"
 
 case "$setting:$value" in
-  layout:) jq -r '.lock.layout // "field"' <(shown_config) ;;
+  layout:) jq -r '.lock.layout? // "field"' <(shown_config) ;;
   layout:field | layout:clock | layout:corner | layout:splash)
     commit "$NORMALIZE | .lock = ((.lock | object_or_empty) + {layout: \$layout})" --arg layout "$value"
     ;;
   layout:*) fail "layout must be field, clock, corner, or splash" ;;
-  blur:) jq -r 'if .lock.blur == false then "off" else "on" end' <(shown_config) ;;
+  blur:) jq -r 'if [.lock.blur?] == [false] then "off" else "on" end' <(shown_config) ;;
   blur:on) commit "$NORMALIZE | .lock = ((.lock | object_or_empty) + {blur: true})" ;;
   blur:off) commit "$NORMALIZE | .lock = ((.lock | object_or_empty) + {blur: false})" ;;
   blur:*) fail "blur must be on or off" ;;
