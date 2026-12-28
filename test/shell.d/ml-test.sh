@@ -132,11 +132,19 @@ printf '{"custom.row":{"label":"Zebra","action":"zebra","aliases":"stripes"}}\n'
 [[ $(intent "zebra") == "zebra" ]] || fail "a string alias in an extension is accepted"
 [[ $(intent "stripes") == "zebra" ]] || fail "an alias alone selects its row"
 rm "$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
-for sentence in "show reboot" "show shutdown" "open reboot" "will it reboot now?"; do
+for sentence in "show reboot" "show shutdown" "open reboot" "will it reboot now?" "restart" "restart suspend" "restart sleep" "restart shutdown" "restart system" "restart on"; do
   if looked=$(intent "$sentence" 2>/dev/null) && [[ $looked == *omarchy-system* ]]; then
     fail "looking at a power row does not run it: $sentence" "$looked"
   fi
 done
+printf '#!/bin/bash\necho "omarchy.audio omarchy.monitor"\n' >"$stub_bin/omarchy-shell"
+chmod +x "$stub_bin/omarchy-shell"
+[[ $(PATH="$stub_bin:$PATH" intent "show screen") == "omarchy-shell shell summon omarchy.monitor" ]] ||
+  fail "show screen opens Display instead of locking" "$(PATH="$stub_bin:$PATH" intent "show screen")"
+[[ $(PATH="$stub_bin:$PATH" intent "restart audio") == *"omarchy-restart-audio"* ]] ||
+  fail "restart audio restarts audio even when the Audio panel is openable" "$(PATH="$stub_bin:$PATH" intent "restart audio")"
+printf '#!/bin/bash\nexit 0\n' >"$stub_bin/omarchy-shell"
+chmod +x "$stub_bin/omarchy-shell"
 [[ $(intent "could you restore workspace") == "omarchy-ml-workspace restore" ]] || fail "a polite request still matches"
 [[ $(intent "show about system") == "omarchy-launch-about" ]] || fail "the About panel can be shown"
 pass "intent launcher maps sentences onto commands that already exist"

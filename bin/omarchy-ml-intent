@@ -349,14 +349,17 @@ def best_action(query):
       # These run at once, so the request has to name the row by its whole
       # label, a whole search term, or a whole alias, and say nothing the row
       # does not know. A loose match is worse than none.
-      row_names = [words(label)] + [words(term) for term in terms]
+      power = key.startswith("system.") and key not in ("system.screensaver", "system.about")
+      row_names = [words(label)] if power else [words(label)] + [words(term) for term in terms]
       if not any(name and name <= said for name in row_names):
         continue
       # Looking at a power row must not run it, so only "run" may lead into one.
-      verbs = {"run", "restart"}
+      verbs = {"run"}
       spare = set()
-      if not key.startswith("system.") or key in ("system.lock", "system.screensaver", "system.about"):
+      if not power:
         verbs |= {"open", "show", "start", "set", "change", "choose"}
+        if "restart" in action.lower():
+          verbs.add("restart")
         spare = FILLER
       # Power rows forgive no other word: "will it reboot now?" is a question.
       extra = set(wanted) - hay - verbs - spare

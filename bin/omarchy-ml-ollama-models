@@ -64,8 +64,40 @@ if systemctl is-active --quiet ollama.service; then
 fi
 sudo mkdir -p "$target"
 if [[ -n $store && $store != "$target" ]] && sudo test -d "$store"; then
-  # Keep the old store intact and preserve any models already at the target.
-  sudo cp -a -n -- "$store/." "$target/"
+  # Keep the old store intact, preserve any models already at the target, and
+  # stage each file under a temporary name so a full disk cannot leave a
+  # truncated blob at its final path.
+  sudo python3 - "$store" "$target" <<'PY'
+import os, shutil, sys, tempfile
+
+src_root, dst_root = sys.argv[1], sys.argv[2]
+for dirpath, dirnames, filenames in os.walk(src_root):
+  rel = os.path.relpath(dirpath, src_root)
+  dst_dir = dst_root if rel == "." else os.path.join(dst_root, rel)
+  os.makedirs(dst_dir, exist_ok=True)
+  for name in dirnames:
+    src = os.path.join(dirpath, name)
+    dst = os.path.join(dst_dir, name)
+    if os.path.islink(src) and not os.path.lexists(dst):
+      os.symlink(os.readlink(src), dst)
+  for name in filenames:
+    src = os.path.join(dirpath, name)
+    dst = os.path.join(dst_dir, name)
+    if os.path.lexists(dst):
+      continue
+    if os.path.islink(src):
+      os.symlink(os.readlink(src), dst)
+      continue
+    fd, tmp_path = tempfile.mkstemp(prefix=".omarchy-copy-", dir=dst_dir)
+    os.close(fd)
+    try:
+      shutil.copy2(src, tmp_path)
+      os.replace(tmp_path, dst)
+    except BaseException:
+      if os.path.lexists(tmp_path):
+        os.unlink(tmp_path)
+      raise
+PY
 fi
 if id ollama >/dev/null 2>&1; then
   # Hand over only Ollama's folders; other files in the store stay the user's.
