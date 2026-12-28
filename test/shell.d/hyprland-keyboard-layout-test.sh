@@ -145,6 +145,8 @@ assert_input "bare bd defaults to the probhat variant behind us" "[us,bd] [,prob
 '
 assert_input "us,bd without a variant defaults bd to probhat" "[us,bd] [,probhat] [$toggle_options]" 'XKBLAYOUT=us,bd
 '
+assert_input "spaced us, bd without a variant defaults bd to probhat" "[us, bd] [,probhat] [$base_options]" 'XKBLAYOUT="us, bd"
+'
 assert_input "explicit bd variant is preserved" "[us,bd] [,basic] [$toggle_options]" 'XKBLAYOUT=us,bd
 XKBVARIANT=,basic
 '
@@ -219,6 +221,7 @@ io.popen = function(cmd)
 end
 local keyboard = require("default.hypr.keyboard")
 assert(keyboard.altgr(), "AltGr layout is detected")
+assert(seen_cmd:find("timeout 2 xkbcli compile%-keymap"), "xkbcli invocation is bounded by timeout")
 local _, count = seen_cmd:gsub("xkbcli compile%-keymap", "")
 print(count)
 LUA

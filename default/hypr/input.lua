@@ -90,7 +90,7 @@ do
   local updated = false
   for i, layout in ipairs(layouts) do
     variants[i] = variants[i] or ""
-    if layout == "bd" and variants[i] == "" then
+    if layout:match("^%s*(.-)%s*$") == "bd" and variants[i]:match("^%s*(.-)%s*$") == "" then
       variants[i] = "probhat"
       updated = true
     end

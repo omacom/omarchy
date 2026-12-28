@@ -119,7 +119,7 @@ function keyboard.altgr()
     local key = entry[1] .. "\0" .. entry[2]
     if not seen[key] and not (entry[1] == "us" and entry[2] == "") and entry[1]:match("^[%w_]+$") and entry[2]:match("^[%w_-]*$") then
       seen[key] = true
-      table.insert(commands, "xkbcli compile-keymap --layout " .. entry[1] .. " --variant '" .. entry[2] .. "' </dev/null 2>/dev/null")
+      table.insert(commands, "timeout 2 xkbcli compile-keymap --layout " .. entry[1] .. " --variant '" .. entry[2] .. "' </dev/null 2>/dev/null")
     end
   end
   if #commands == 0 then
