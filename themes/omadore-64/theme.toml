@@ -105,6 +105,9 @@ icons = [
 title = "0 \"OMARCHY 64 \" 64 2A"
 footer = "664 BLOCKS FREE."
 
+[lock]
+layout = "splash"
+
 [shell.bar]
 icon_file = "omadore-64-icons.ttf"
 icon_size = 14
