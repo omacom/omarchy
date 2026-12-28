@@ -322,8 +322,12 @@ assert_battery_state "battery status reports a hold at a lone end threshold" \
 not_charging=$(jq -r '."battery.notCharging"' "$ROOT/default/i18n/en/cli.json")
 holding_at=$(jq -r '."battery.holdingAt"' "$ROOT/default/i18n/en/cli.json")
 holding_at=${holding_at/\%1/75-80%}
+time_left=$(jq -r '."battery.timeLeft"' "$ROOT/default/i18n/en/cli.json")
+time_left=${time_left//%1/}
+time_left=${time_left#"${time_left%%[![:space:]]*}"}
+time_left=${time_left%"${time_left##*[![:space:]]}"}
 line=$(battery_line_for "pending-charge" 0 0 100)
-[[ $line == *"$not_charging"* && $line != *"left"* ]] ||
+[[ $line == *"$not_charging"* && $line != *"$time_left"* ]] ||
   fail "battery status names an unheld stall in the notification line" "$line"
 pass "battery status names an unheld stall in the notification line"
 
