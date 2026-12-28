@@ -172,8 +172,8 @@ while IFS= read -r -d '' arg; do
   agent_args+=("$arg")
 done <"$tmp/agent.log"
 
-[[ ${agent_args[0]} == "--pick" && ${agent_args[1]} == "--prompt" ]] || fail "omarchy-agent-error launches omarchy-agent --pick --prompt"
-prompt="${agent_args[2]}"
+[[ ${agent_args[0]} == "--pick" && ${agent_args[1]} == "--review" && ${agent_args[2]} == "--prompt" ]] || fail "omarchy-agent-error launches omarchy-agent --pick --review --prompt"
+prompt="${agent_args[3]}"
 [[ $prompt == *"Command:   omarchy-channel-set stable"* ]] || fail "prompt includes command"
 [[ $prompt == *"Exit code: 1"* ]] || fail "prompt includes exit code"
 [[ $prompt == *"Log file:  $ansi_log"* ]] || fail "prompt includes log file path"

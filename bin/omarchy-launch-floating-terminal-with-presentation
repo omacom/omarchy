@@ -11,7 +11,7 @@ log_file=$(mktemp "${TMPDIR:-/tmp}/omarchy-presentation.XXXXXX.log")
 omarchy-show-logo
 caller_shell=${SHELL-}
 if [[ -n $caller_shell ]]; then
-  printf -v recorded_cmd 'export SHELL=%q; %s' "$caller_shell" "$cmd"
+  recorded_cmd="export SHELL=$(printf %q "$caller_shell"); $cmd"
 else
   recorded_cmd="unset SHELL; $cmd"
 fi
