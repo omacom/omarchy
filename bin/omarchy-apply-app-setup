@@ -97,7 +97,7 @@ add_caller_to_group() {
 }
 
 setup_xbox_controllers() {
-  local kernels kernel offered pattern pinned=false lockdown=false
+  local kernels kernel offered pattern pinned=false
 
   # linux-omarchy ships xpadneo prebuilt and signed, the only kind Secure Boot loads.
   # Arch's linux kernel may sit beside it on older installs; other extra kernels, or a prebuilt one behind the kernel, use DKMS.
@@ -109,14 +109,10 @@ setup_xbox_controllers() {
   while read -r pattern; do
     case linux-omarchy in $pattern) pinned=true ;; esac
   done < <(LC_ALL=C pacman-conf IgnorePkg 2>/dev/null || true)
-  # The prebuilt module only covers linux-omarchy, while xpadneo-dkms also drives a
-  # retained Arch linux kernel. Swap off DKMS beside it only under Secure Boot
-  # lockdown, which refuses DKMS anyway; unlocked machines keep DKMS for both kernels.
-  if grep -qs -e '\[integrity\]' -e '\[confidentiality\]' /sys/kernel/security/lockdown; then lockdown=true; fi
 
   if pacman -Q linux-omarchy-xpadneo xpadneo &>/dev/null; then
     : # Already set up prebuilt, which a pin added since then does not undo.
-  elif [[ ( $kernels == "linux-omarchy" || ( $kernels == $'linux\nlinux-omarchy' && $lockdown == true ) ) && -n $kernel && $offered == "linux-omarchy=$kernel" ]] && ! $pinned && pacman -Si xpadneo &>/dev/null; then
+  elif [[ ( $kernels == "linux-omarchy" || $kernels == $'linux\nlinux-omarchy' ) && -n $kernel && $offered == "linux-omarchy=$kernel" ]] && ! $pinned && pacman -Si xpadneo &>/dev/null; then
     # Both packages conflict with xpadneo-dkms, so --ask 4 swaps out a DKMS install in one transaction.
     pacman -S --noconfirm --needed --ask 4 linux-omarchy-xpadneo xpadneo
   else
