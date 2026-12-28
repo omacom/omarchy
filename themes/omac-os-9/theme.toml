@@ -105,6 +105,9 @@ icons = [
   { id = "trash", label = "Eject?" },
 ]
 
+[lock]
+layout = "splash"
+
 [shell.bar]
 icon_file = "omac-os-9-icons.ttf"
 icon_size = 14

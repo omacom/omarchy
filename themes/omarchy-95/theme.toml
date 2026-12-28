@@ -98,6 +98,9 @@ icons = [
   { id = "trash", label = "Regret Bin" },
 ]
 
+[lock]
+layout = "splash"
+
 [shell.bar]
 icon_file = "omarchy-95-icons.ttf"
 icon_size = 14

@@ -97,6 +97,9 @@ background = "glassy"
 side = "right"
 icons = [{ id = "disk", label = "Omac HD" }, "home", "trash"]
 
+[lock]
+layout = "splash"
+
 [shell.bar]
 background = "#f4f4f4"
 background_alpha = 1.0

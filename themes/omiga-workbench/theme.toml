@@ -99,6 +99,9 @@ icons = [
   { id = "trash", label = "Trashcan" },
 ]
 
+[lock]
+layout = "splash"
+
 [shell.bar]
 icon_file = "omiga-workbench-icons.ttf"
 icon_size = 14
