@@ -88,11 +88,7 @@ PanelWindow {
   // A dock with more apps than fit along its edge shrinks until they do. The
   // compositor has already taken the bar's room off the window's length, and
   // the window stays as thick as for full slots, so its size never follows.
-  readonly property int slotSize: {
-    var room = (vertical ? window.height : window.width) - gap * 2
-    var slots = (dock ? dock.itemModel.count : 0) + 1
-    return room > 0 ? Math.max(1, Math.min(fullSlotSize, Math.floor(room / slots))) : fullSlotSize
-  }
+  readonly property int slotSize: DockModel.slotSize(fullSlotSize, (vertical ? window.height : window.width) - gap * 2, (dock ? dock.itemModel.count : 0) + 1)
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
   readonly property int iconInset: Math.round(Style.spacing.md * slotSize / fullSlotSize)
@@ -193,8 +189,7 @@ PanelWindow {
   function trackMove(point) {
     if (!window.dock) return
     window.dock.moveScreen = window.screen
-    window.dock.moveLength = window.vertical ? body.height : body.width
-    window.dock.moveThickness = window.slotSize
+    window.dock.moveSlotSize = window.fullSlotSize
     window.dock.moveEdge = DockModel.nearestEdge(point.x, point.y, window.screen.width, window.screen.height, window.barEdge)
   }
 
