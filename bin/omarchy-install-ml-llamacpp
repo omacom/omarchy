@@ -16,11 +16,15 @@ fi
 packages+=("$backend")
 # Remember the backend only when this setup installed it, so the uninstall
 # never removes a library the user already had for a local build.
+backend_was_missing=0
 if omarchy-pkg-missing "$backend"; then
+  backend_was_missing=1
+fi
+omarchy-pkg-add "${packages[@]}"
+if (( backend_was_missing )); then
   mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/ml"
   printf '%s\n' "$backend" >"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/ml/llamacpp-backend"
 fi
-omarchy-pkg-add "${packages[@]}"
 
 mkdir -p "$HOME/models"
 if [[ ! -e $HOME/models/chat.gguf ]]; then

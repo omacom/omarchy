@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell.Io
 import qs.Commons
 import qs.Ui
 
@@ -8,11 +7,7 @@ BarWidget {
   moduleName: "omarchy.gpu"
 
   readonly property var gpuService: bar?.shell?.serviceFor(root.moduleName)
-  // A replacement bar hosts this widget with a service-less facade, so when
-  // the shared service cannot be reached the widget polls for itself and the
-  // bar never shows a blank widget.
-  property string localLabel: ""
-  readonly property string label: gpuService ? gpuService.label : root.localLabel
+  readonly property string label: gpuService ? gpuService.label : ""
 
   visible: label !== ""
   implicitWidth: visible ? row.implicitWidth + Style.space(10) : 0
@@ -41,30 +36,6 @@ BarWidget {
       color: root.bar ? root.bar.barForeground : "white"
       anchors.verticalCenter: parent.verticalCenter
       visible: !(root.bar && root.bar.vertical)
-    }
-  }
-
-  Process {
-    id: localStatusProc
-    command: ["omarchy-ml-gpu-status"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        if (!root.gpuService) root.localLabel = text.trim()
-      }
-    }
-    onExited: function(code) {
-      if (code !== 0 && !root.gpuService) root.localLabel = ""
-    }
-  }
-
-  Timer {
-    interval: 5000
-    running: !root.gpuService
-    repeat: true
-    triggeredOnStart: true
-    onTriggered: {
-      if (!localStatusProc.running) localStatusProc.running = true
     }
   }
 

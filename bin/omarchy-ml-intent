@@ -168,9 +168,17 @@ def phrase_command(query):
 
 VERBS = {"remove", "uninstall", "delete"}
 FILLER = {"can", "could", "would", "will", "you", "want", "need", "now", "app", "application", "program", "it"}
+QUESTION_WORDS = {"will", "would", "does", "do", "did", "is", "are", "has", "have", "should", "what", "why", "how", "when", "where", "if", "whether"}
 
 def negated(query):
   return bool(re.search(r"\b(not|never|don'?t)\b", query.lower()))
+
+def is_question(query):
+  stripped = query.strip().lower()
+  if stripped.endswith("?"):
+    return True
+  first = re.findall(r"[a-z0-9]+", stripped)
+  return bool(first and first[0] in QUESTION_WORDS)
 
 def app_name(words):
   return set(words) - VERBS - FILLER
@@ -179,6 +187,8 @@ def best_action(query):
   wanted = tokens(query)
   removing = bool(VERBS & set(wanted))
   refusing = negated(query)
+  if removing and is_question(query):
+    return None
   names = app_name(wanted)
   said = words(query)
   # "install cloudflare" asks for the installer; a bare "cloudflare" does not.
@@ -207,7 +217,15 @@ def best_action(query):
       extra = set(wanted) - hay - verbs - spare
       if key.startswith("remove.") or matched is None or extra:
         continue
+      if key.startswith("install.") and not wants_install:
+        continue
       if key.startswith("trigger.share.") and "share" not in said:
+        continue
+      if key.startswith("update.channel.") and not ({"channel", "update"} & said):
+        continue
+      if key.startswith("trigger.hardware.laptop-display-") and not ({"laptop", "on", "off"} & said):
+        continue
+      if key.startswith("trigger.hardware.mirror-display-") and "mirror" not in said:
         continue
       # "do not silence notifications" must not silence them.
       if refusing and "not" not in matched:

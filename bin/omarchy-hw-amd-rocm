@@ -8,7 +8,7 @@
 # or ROCm wheels; every other AMD card falls back to Vulkan or CPU. The mere
 # presence of rocminfo or rocm-smi proves nothing, because AMD setup installs
 # them for monitoring on all AMD machines.
-supported="gfx900 gfx906 gfx908 gfx90a gfx940 gfx941 gfx942 gfx1010 gfx1011 gfx1012 gfx1030 gfx1031 gfx1032 gfx1100 gfx1101 gfx1102"
+supported="gfx900 gfx906 gfx908 gfx90a gfx940 gfx941 gfx942 gfx1010 gfx1011 gfx1012 gfx1030 gfx1031 gfx1032 gfx1100 gfx1101 gfx1102 gfx1200 gfx1201"
 
 if ! command -v rocminfo >/dev/null 2>&1; then
   exit 1

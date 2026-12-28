@@ -23,7 +23,13 @@ torch_index() {
     fi
   fi
   case "$gpu" in
-    nvidia) printf '%s\n' "https://download.pytorch.org/whl/cu132" ;;
+    nvidia)
+      if omarchy-hw-nvidia-without-gsp; then
+        printf '%s\n' "https://download.pytorch.org/whl/cu126"
+      else
+        printf '%s\n' "https://download.pytorch.org/whl/cu132"
+      fi
+      ;;
     rocm) printf '%s\n' "https://download.pytorch.org/whl/rocm7.1" ;;
     *) printf '%s\n' "https://download.pytorch.org/whl/cpu" ;;
   esac

@@ -25,12 +25,32 @@ mkdir -p "$lock_dir"
 exec 9>"$lock_dir/omarchy-ml-ollama-models.lock"
 flock 9
 
+dropin="${OMARCHY_OLLAMA_DROPIN:-/etc/systemd/system/ollama.service.d/omarchy-models.conf}"
 environment=$(systemctl show --property=Environment --value ollama.service 2>/dev/null || true)
-store=$(python3 - "$environment" <<'PY'
-import shlex, sys
-for item in shlex.split(sys.argv[1]):
+store=$(python3 - "$dropin" "$environment" <<'PY'
+import json, os, re, shlex, sys
+dropin, env = sys.argv[1], sys.argv[2]
+def parse_val(raw):
+  raw = raw.strip()
+  if raw.startswith('"') and raw.endswith('"'):
+    try:
+      return json.loads(raw)
+    except ValueError:
+      return raw[1:-1]
+  return raw
+if os.path.isfile(dropin):
+  text = open(dropin, encoding="utf-8").read()
+  m = re.search(r'^BindPaths=(.+)$', text, re.M)
+  if m:
+    src = parse_val(m.group(1)).replace("%%", "%").split(":", 1)[0]
+    if src:
+      print(src)
+      sys.exit(0)
+for item in shlex.split(env):
   if item.startswith("OLLAMA_MODELS="):
-    print(item.split("=", 1)[1])
+    val = item.split("=", 1)[1]
+    if val != "/var/lib/ollama/omarchy-models":
+      print(val)
     break
 PY
 )

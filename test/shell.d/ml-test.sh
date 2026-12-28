@@ -275,7 +275,7 @@ rocminfo_stub 1100
 PATH="$rocm_bin:$PATH" "$ROOT/bin/omarchy-hw-amd-rocm" ||
   fail "a supported AMD arch claims ROCm support"
 rm "$rocm_bin/rocminfo"
-if PATH="$rocm_bin:$PATH" "$ROOT/bin/omarchy-hw-amd-rocm"; then
+if PATH="$rocm_bin" "$ROOT/bin/omarchy-hw-amd-rocm"; then
   fail "no rocminfo means ROCm support is unproven"
 fi
 pass "rocm backends wait for a supported gfx arch"
@@ -474,16 +474,17 @@ llama_bin="$test_tmp/llama-bin"
 mkdir -p "$llama_bin"
 dropped="$test_tmp/llama-dropped"
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"%s"\n' "$dropped" >"$llama_bin/omarchy-pkg-drop"
-chmod +x "$llama_bin/omarchy-pkg-drop"
+printf '#!/bin/bash\nexit 0\n' >"$llama_bin/systemctl"
+chmod +x "$llama_bin/omarchy-pkg-drop" "$llama_bin/systemctl"
 record_dir="$XDG_STATE_HOME/omarchy/ml"
 mkdir -p "$record_dir"
 printf 'ggml-cuda\n' >"$record_dir/llamacpp-backend"
-PATH="$llama_bin:$PATH" "$ROOT/bin/omarchy-remove-ml-llamacpp" >/dev/null 2>&1 || true
+PATH="$llama_bin:$PATH" "$ROOT/bin/omarchy-remove-ml-llamacpp" >/dev/null 2>&1
 [[ $(<"$dropped") == $'llama-cpp\nggml-cuda' ]] ||
   fail "uninstall drops only the backend its setup added" "$(<"$dropped")"
 [[ ! -e $record_dir/llamacpp-backend ]] || fail "uninstall clears the recorded backend"
 : >"$dropped"
-PATH="$llama_bin:$PATH" "$ROOT/bin/omarchy-remove-ml-llamacpp" >/dev/null 2>&1 || true
+PATH="$llama_bin:$PATH" "$ROOT/bin/omarchy-remove-ml-llamacpp" >/dev/null 2>&1
 [[ $(<"$dropped") == "llama-cpp" ]] ||
   fail "a backend the setup never recorded is left in place" "$(<"$dropped")"
 pass "llama.cpp uninstall removes only what its setup installed"

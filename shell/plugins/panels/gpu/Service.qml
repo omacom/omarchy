@@ -10,13 +10,7 @@ Item {
   property bool barHidden: false
 
   readonly property string widgetId: manifest?.id ?? "omarchy.gpu"
-  // The built-in bar places its widgets in bar.layout. A replacement bar
-  // renders registered widgets its own way, so keep polling whenever one is
-  // active: this service is the one shared poller for every bar that shows
-  // the widget, and stopping the timer would leave those bars blank.
-  readonly property bool replacementBarActive: shell && shell.activeBarId !== undefined
-    ? String(shell.activeBarId) !== String(shell.defaultBarId || "omarchy.bar") : false
-  readonly property bool inBar: isPlaced(shell?.barConfig, widgetId) || root.replacementBarActive
+  readonly property bool inBar: isPlaced(shell?.barConfig, widgetId)
 
   function isPlaced(config, id) {
     var layout = config?.layout || {}
