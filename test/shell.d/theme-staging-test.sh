@@ -731,6 +731,42 @@ done
 
 pass "a theme brings its branding, cursors and layout"
 
+# --- The bar, dock and desktop icons ---
+
+cat >>"$themes/own/theme.toml" <<'TOML'
+[bar]
+position = "bottom"
+background = "opaque"
+left = [{ id = "omarchy.menu", label = "Start" }, "omarchy.window-list"]
+right = [{ id = "omarchy.clock", format = "h:mm AP", vertical_format = "HH\nmm" }]
+[dock]
+visibility = "off"
+[desktop]
+side = "left"
+icons = ["home", { id = "trash", label = "Regret Bin" }]
+TOML
+set_theme own || fail "a theme with a bar applies" "$(cat "$test_tmp/stderr")"
+jq -e '. == {
+  bar: { id: null, position: "bottom", background: "opaque", transparent: null, layout: {
+    left: [{ id: "omarchy.menu", label: "Start" }, { id: "omarchy.window-list" }], centerBegin: [], center: [], centerEnd: [],
+    right: [{ id: "omarchy.clock", format: "h:mm AP", verticalFormat: "HH\nmm" }], tray: [] } },
+  dock: { visibility: "off", autohide: null },
+  desktop: { side: "left", icons: [{ id: "home" }, { id: "trash", label: "Regret Bin" }], list: null }
+}' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar, dock and desktop are staged" "$(cat "$(staged unpacked/shell.json)" "$test_tmp/stderr")"
+
+# Nothing that would run a command or load a file gets through.
+cp "$themes/own/theme.toml" "$test_tmp/good.toml"
+for widget in '{ id = "omarchy.clock", exec = "id" }' '{ id = "omarchy.clock", type = "command" }' '{ id = "omarchy.clock", source = "~/x.qml" }' \
+  '{ id = "omarchy.clock", on_click = "id" }' '{ id = "omarchy.clock", onClick = "id" }' '"acme.vpn"' '"../x"' '"omarchy.nothing"' '{ id = ["omarchy.clock"] }' '"omarchy.lock"' '{ id = "omarchy.menu", label = "<img src=x>" }'; do
+  sed "s|^right = .*|right = [$widget]|" "$test_tmp/good.toml" >"$themes/own/theme.toml"
+  set_theme own || fail "a refused widget leaves the rest" "$(cat "$test_tmp/stderr")"
+  grep -q 'bar' "$test_tmp/stderr" || fail "a refused widget is reported" "$widget"
+  jq -e '[.bar.layout.right[]? | select(. != { id: "omarchy.clock" } and . != { id: "omarchy.menu" })] == []' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar runs nothing" "$widget: $(cat "$(staged unpacked/shell.json)")"
+done
+cp "$test_tmp/good.toml" "$themes/own/theme.toml"
+set_theme tokyo-night && [[ ! -e $(staged unpacked/shell.json) ]] || fail "a theme's bar goes with it"
+pass "a theme arranges the bar, dock and desktop with Omarchy's own plugins alone"
+
 # Glassy goes over what a theme sets for terminals, and leaves it as it was.
 printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n'"$hues"'[terminal]\nopacity = 0.8\nblur = false\n' >"$themes/own/theme.toml"
 glassy="$home/.local/state/omarchy/toggles/hypr/window-glassy.lua"
