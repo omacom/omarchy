@@ -7,6 +7,12 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
 
+const previous = { wifi: true, bluetooth: false }
+assert(menu.sameAnswers(previous, { bluetooth: false, wifi: true }), 'guard completion order does not change the menu')
+assert(!menu.sameAnswers(previous, { wifi: true, bluetooth: true }), 'a changed answer updates the menu')
+assert(!menu.sameAnswers(previous, { wifi: true, audio: false }), 'a replaced guard updates the menu')
+assert(!menu.sameAnswers(previous, { ...previous, audio: false }), 'a new false answer updates the menu')
+
 const items = {
   'setup.default.browser.brave': { id: 'setup.default.browser.brave', when: 'omarchy-pkg-present brave-bin', checked: '[[ "$(omarchy-default-browser)" == "brave" ]]' },
   'setup.default.browser.zen': { id: 'setup.default.browser.zen', when: 'omarchy-pkg-present zen-browser-bin', checked: '[[ "$(omarchy-default-browser)" == "zen" ]]' },

@@ -769,6 +769,16 @@ function guardLine(id, tag, expression) {
     + id + ":" + tag + ":1; else echo " + id + ":" + tag + ":0; fi\n"
 }
 
+// Parallel guard groups can return the same booleans in any order.
+function sameAnswers(previous, next) {
+  var ids = Object.keys(previous)
+  if (ids.length !== Object.keys(next).length) return false
+  for (var i = 0; i < ids.length; i++) {
+    if (previous[ids[i]] !== next[ids[i]]) return false
+  }
+  return true
+}
+
 // How many subshells share the guards. Most of what is left of the batch is
 // a few dozen separate programs (hardware probes, systemctl, the screen
 // recorder's status), each waiting on its own process start rather than on
@@ -916,6 +926,7 @@ if (typeof module !== "undefined") {
     summonAction: summonAction,
     guardReaders: GUARD_READERS,
     guardScript: guardScript,
+    sameAnswers: sameAnswers,
     stripJsonc: stripJsonc,
     normalizeAliases: normalizeAliases,
     normalizeItem: normalizeItem,
