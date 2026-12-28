@@ -169,7 +169,7 @@ These arrange Omarchy's own plugins. `omarchy-theme-unpack` writes them to `unpa
 - **Widgets:** each is an id, or a table with an `id` and any of `label` (the menu button's), `text` (the screen title's), `format`, `format_alt`, `vertical_format` and `vertical_format_alt` (the clock's), `min_width` and `max_width` (the window title's, and the window list's `max_width`), `app = "end"` (the menu bar leaves the app's name to a window title elsewhere), `always_show` (the indicators) and `show_percentage` (the battery). Naming any widget sets the whole bar, so a section left out is empty. Settings the theme leaves alone, such as the user's cities, stay theirs.
 - **Desktop icons:** `computer`, `disk`, `home`, `documents`, `network`, `terminal`, `browser`, `settings` and `trash`, each with a `label` if it should have another name. `[desktop.list]` shows them as lines of text, between its `title` and `footer`.
 - **Only Omarchy's own:** a theme can't name another plugin, a command or a QML file, since those run code. The user's own plugins on a bar the theme replaces come back with it.
-- **Changes while it is on:** what the theme sets is changed for as long as it is on, in light and dark, such as a widget dragged elsewhere. Everything else, such as an app pinned to the dock or a plugin just added, is saved to the user's own.
+- **Changes while it is on:** a change to a key the theme sets, such as a widget added to its bar or dragged elsewhere, belongs to that theme. It is there again when the user comes back to it, and `omarchy bar defaults` or `omarchy dock defaults` drops it. A change to any other key, such as an app pinned to the dock, is to the user's own.
 
 ### Titlebars and frames
 

@@ -178,8 +178,7 @@ cmd_background() {
 
 cmd_defaults() {
   (( $# == 0 )) || fail "defaults does not take arguments"
-  # The user's own, also while a theme's shows.
-  THEME_LAYOUT="" commit "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
+  commit_defaults dock "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
   sync_hyprland
 }
 

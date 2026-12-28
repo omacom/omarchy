@@ -6,8 +6,6 @@
 CONFIG_FILE="$HOME/.config/omarchy/shell.json"
 DEFAULTS_FILE="$OMARCHY_PATH/config/omarchy/shell.json"
 THEME_LAYOUT="$HOME/.local/state/omarchy/current/theme/unpacked/shell.json"
-# Migrations change the user's own setup, not a theme's.
-[[ -z ${OMARCHY_MIGRATING:-} ]] || THEME_LAYOUT=""
 
 fail() {
   echo "${0##*/}: $*" >&2
@@ -90,4 +88,12 @@ commit() {
   mv "$_SHELL_CONFIG_TMP" "$target"
   _SHELL_CONFIG_TMP=""
   refresh_shell_config
+}
+
+# Resets the bar or dock: the user's own, and the changes they made to the theme's.
+commit_defaults() {
+  local section="$1"
+  shift
+  omarchy-shell -q shell resetThemeLayout "$section" >/dev/null 2>&1 || true
+  THEME_LAYOUT="" commit "$@"
 }

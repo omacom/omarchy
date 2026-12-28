@@ -97,11 +97,14 @@ ShellRoot {
   })
 
   property var defaultsConfig: builtinShellConfig
-  // What is shown: ownShellConfig, under what the theme in use sets.
+  // What is shown: ownShellConfig, under what the theme in use sets, under the
+  // user's changes to that theme.
   property var shellConfig: builtinShellConfig
   property var ownShellConfig: builtinShellConfig
   property var themeLayout: ({})
-  property string themeLayoutText: ""
+  property var themeEdits: ({})
+  // A migration changes the user's own.
+  property bool themeAside: false
   // shell.json has text the shell could not use; persisting would replace it with defaults.
   property bool userConfigUnreadable: false
   property bool pluginReloading: false
@@ -147,12 +150,16 @@ ShellRoot {
     }
     userConfigUnreadable = !!userText.trim() && !user
     ownShellConfig = user || defaults
-    themeLayoutText = themeLayoutFile.text() || "{}"
-    themeLayout = parsedObject(themeLayoutText)
-    var edits = parsedObject(themeEditsFile.text())
-    if (edits.theme === themeLayoutText) themeLayout = edits.layout
-    else if (edits.theme) themeEditsFile.setText("{}\n")
-    shellConfig = ThemeLayout.lay(ownShellConfig, themeLayout)
+    themeLayout = themeAside ? {} : parsedObject(themeLayoutFile.text())
+    themeEdits = parsedObject(themeEditsFile.text())
+    // A user's file without a bar shows the bundled one.
+    if (themeLayout.bar && !ownShellConfig.bar) ownShellConfig = Object.assign({ bar: builtinShellConfig.bar }, ownShellConfig)
+    showShellConfig()
+  }
+
+  function showShellConfig() {
+    var edits = Object.keys(themeLayout).length > 0 ? themeEdits[themeNameFile.text().trim()] : {}
+    shellConfig = ThemeLayout.over(ThemeLayout.lay(ownShellConfig, themeLayout), edits)
   }
 
   function parsedObject(text) {
@@ -186,13 +193,13 @@ ShellRoot {
     var payload = JSON.parse(JSON.stringify(nextConfig))
     payload.version = 1
     if (Object.keys(themeLayout).length > 0) {
-      var parts = ThemeLayout.split(payload, ownShellConfig, themeLayout, parsedObject(themeLayoutText))
+      var parts = ThemeLayout.split(payload, ownShellConfig, themeLayout)
       payload = parts.own
-      themeLayout = parts.theme
-      themeEditsFile.setText(JSON.stringify({ theme: themeLayoutText, layout: themeLayout }) + "\n")
+      themeEdits[themeNameFile.text().trim()] = parts.edits
+      themeEditsFile.setText(JSON.stringify(themeEdits) + "\n")
     }
     ownShellConfig = payload
-    shellConfig = ThemeLayout.lay(payload, themeLayout)
+    showShellConfig()
     if (userConfigUnreadable) {
       console.warn("shell.json is unreadable, not overwriting it; fix it to save bar changes")
       return
@@ -246,8 +253,15 @@ ShellRoot {
     onLoadFailed: function(error) { shell.applyShellConfig() }
   }
 
-  // The user's changes to what the theme sets, { theme, layout }: they hold for
-  // the layout that theme names and go with it.
+  FileView {
+    id: themeNameFile
+    path: shell.statePath + "/current/theme.name"
+    blockLoading: true
+    printErrors: false
+    onLoaded: shell.applyShellConfig()
+  }
+
+  // The user's changes to what a theme sets, by the theme's name.
   FileView {
     id: themeEditsFile
     path: shell.statePath + "/theme-layout-edits.json"
@@ -2230,9 +2244,24 @@ ShellRoot {
     }
 
     function reloadConfig(): string {
+      themeNameFile.reload()
       themeLayoutFile.reload()
       userConfigFile.reload()
       return "ok"
+    }
+
+    function setThemeAside(aside: string): void {
+      shell.themeAside = aside === "true"
+      shell.applyShellConfig()
+    }
+
+    // Puts what the theme sets of the bar or dock back as it came.
+    function resetThemeLayout(section: string): void {
+      var edits = shell.themeEdits[themeNameFile.text().trim()]
+      if (!edits) return
+      delete edits[section]
+      themeEditsFile.setText(JSON.stringify(shell.themeEdits) + "\n")
+      shell.showShellConfig()
     }
 
     // For a command's change while a theme sets some of the config: only the
