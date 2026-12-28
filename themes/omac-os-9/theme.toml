@@ -98,10 +98,9 @@ visibility = "off"
 side = "right"
 icons = [
   { id = "disk", label = "Omac HD" },
-  "home",
-  { id = "documents", label = "Unsaved" },
   { id = "browser", label = "56k" },
   { id = "terminal", label = "What's This?" },
+  { id = "settings", label = "Control Panels" },
   { id = "trash", label = "Eject?" },
 ]
 
