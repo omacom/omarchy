@@ -20,7 +20,7 @@ const twoThemes = Welcome.parseThemes(
   '===THEME===catppuccin-latte\nmode = "light"\naccent = "#1e66f5"\nbackground = "#eff1f5"\nforeground = "#4c4f69"\n'
 )
 const stepsFor = (guards, themes = twoThemes, menu = shipped, dictationMode = '') =>
-  Welcome.tourSteps(menu.items, menu.itemOrder, guards, themes, dictationMode, null)
+  Welcome.tourSteps(menu.items, Welcome.directOrder(menu, MenuModel.altVariantIds), guards, themes, dictationMode, null)
 const nothing = { when: {}, checked: {}, disabled: {} }
 
 // Theme parsing: user overrides, missing colours dropped, folder name formatted.
@@ -37,7 +37,7 @@ assertDeepEqual(parsedThemes.map((t) => [t.id, t.name, t.accent]), [
 assert(!stepsFor(nothing, [twoThemes[0]]).some((s) => s.id === 'theme'), 'Theme step omitted with fewer than two themes')
 
 // Menu guards: hidden ancestor, Alt stand-ins, unsequenced actions, partial batches, parseGuards.
-const asked = Welcome.guardEntries(shipped.items, shipped.itemOrder)
+const asked = Welcome.guardEntries(shipped.items, Welcome.directOrder(shipped, MenuModel.altVariantIds))
 assert(!('setup.security' in asked) && !('setup.network' in asked), 'unrelated Setup menu entries are not queried')
 
 const hiddenSubmenu = withRows({ 'install.service': { label: 'Service', when: 'false' } })
@@ -45,12 +45,14 @@ assert(!stepsFor({ when: { 'install.service': false }, checked: {}, disabled: {}
   'a hidden ancestor submenu omits Tailscale')
 
 const altMenu = withRows({
-  'setup.default.dictation.quick': { label: 'Quick', alt: 'setup.default.dictation.slow', action: 'omarchy-default-dictation quick' },
+  'setup.default.dictation.quick': { label: 'Quick', alt: 'setup.default.dictation.slow', ctrl: 'setup.default.dictation.local', action: 'omarchy-default-dictation quick' },
+  'setup.default.dictation.local': { label: 'Local', action: 'omarchy-default-dictation local' },
   'setup.default.dictation.slow': { label: 'Slow', action: 'omarchy-default-dictation slow' },
   'setup.default.dictation.custom': { label: 'Custom', action: 'my-dictation --start; echo done' }
 })
 const dictIds = stepsFor(nothing, twoThemes, altMenu).find((s) => s.id === 'dictation').options.map((o) => o.id)
 assert(dictIds.includes('setup.default.dictation.quick') && !dictIds.includes('setup.default.dictation.slow'), 'Alt stand-ins are excluded')
+assert(!dictIds.includes('setup.default.dictation.local'), 'Ctrl stand-ins are excluded')
 assert(!dictIds.includes('setup.default.dictation.custom'), 'menu rows whose action cannot be sequenced are excluded')
 
 const partial = stepsFor({ when: {}, checked: {}, disabled: {}, partial: true }, twoThemes)
@@ -610,6 +612,8 @@ open_tour() {
 }
 
 open_tour
+scratch_ipc shell call omarchy.welcome cancel '{}' >/dev/null
+[[ $(scratch_ipc shell call omarchy.welcome state '{}') == "shown" ]] || fail "anonymous cancellation must leave the waiting tour open"
 scratch_ipc shell hide omarchy.welcome >/dev/null
 wait_scratch_layer omarchy-welcome absent || fail "hiding Welcome unmaps it"
 wait "$waiter" || fail "--wait returns when Welcome closes" "$(<"$SCRATCH_DIR/wait.log")"

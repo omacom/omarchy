@@ -118,7 +118,7 @@ ShellRoot {
     Welcome.WelcomeCard {
       id: card
       anchors.centerIn: parent
-      steps: WelcomeModel.tourSteps(root.menu.items, root.menu.itemOrder, root.guards, root.sampleThemes, "cloud", null)
+      steps: WelcomeModel.tourSteps(root.menu.items, WelcomeModel.directOrder(root.menu, MenuModel.altVariantIds), root.guards, root.sampleThemes, "cloud", null)
       currentTheme: dataUnloadLoader.item?.selectedTheme ?? ""
       initialTheme: dataUnloadLoader.item?.initialTheme ?? ""
       applyingTheme: dataUnloadLoader.item?.applyingTheme ?? false

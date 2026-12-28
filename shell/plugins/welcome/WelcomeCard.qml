@@ -174,13 +174,7 @@ BorderSurface {
   }
 
   function requestDismiss() {
-    if (onSplash || plan.changes.length === 0) {
-      confirmDiscard = false
-      flushPendingTheme()
-      dismissed()
-      return
-    }
-    if (confirmDiscard) {
+    if (onSplash || plan.changes.length === 0 || confirmDiscard) {
       confirmDiscard = false
       flushPendingTheme()
       dismissed()
@@ -253,6 +247,14 @@ BorderSurface {
     selectTheme(initialTheme, true)
   }
 
+  function gridIndex(index, count, cols, dx, dy) {
+    var row = Math.floor(index / cols) * cols
+    if (dx !== 0) return Math.max(row, Math.min(row + cols - 1, count - 1, index + dx))
+    if (dy > 0 && row + cols >= count) return index
+    var target = index + dy * cols
+    return target < 0 ? index : Math.min(target, count - 1)
+  }
+
   function moveTheme(dx, dy) {
     if (!isTheme || themes.length === 0) return
     confirmDiscard = false
@@ -262,16 +264,7 @@ BorderSurface {
     for (var i = 0; i < themes.length; i++) {
       if (themes[i].id === activeTheme) { currentIndex = i; break }
     }
-    var nextIndex = currentIndex
-    if (dx !== 0) {
-      var rowStart = Math.floor(currentIndex / themeColumns) * themeColumns
-      var rowEnd = Math.min(themes.length - 1, rowStart + themeColumns - 1)
-      nextIndex = Math.max(rowStart, Math.min(rowEnd, currentIndex + dx))
-    } else if (dy !== 0) {
-      var target = currentIndex + dy * themeColumns
-      if (target >= 0 && target < themes.length) nextIndex = target
-      else if (dy > 0 && Math.floor(currentIndex / themeColumns) < Math.floor((themes.length - 1) / themeColumns)) nextIndex = themes.length - 1
-    }
+    var nextIndex = gridIndex(currentIndex, themes.length, themeColumns, dx, dy)
     if (nextIndex !== currentIndex) selectTheme(themes[nextIndex].id, false)
   }
 
@@ -300,17 +293,8 @@ BorderSurface {
       setStaged(step.id, options[0].id)
       return
     }
-    var nextIndex = currentIndex
-    if (dx !== 0) {
-      var rowStart = Math.floor(currentIndex / columns) * columns
-      var rowEnd = Math.min(options.length - 1, rowStart + columns - 1)
-      nextIndex = Math.max(rowStart, Math.min(rowEnd, currentIndex + dx))
-    } else if (dy !== 0) {
-      var target = currentIndex + dy * columns
-      if (target >= 0 && target < options.length) nextIndex = target
-      else if (dy > 0 && Math.floor(currentIndex / columns) < Math.floor((options.length - 1) / columns)) nextIndex = options.length - 1
-      else if (dy > 0 && showSubOptions) { focusZone = "sub"; return }
-    }
+    var nextIndex = gridIndex(currentIndex, options.length, columns, dx, dy)
+    if (dy > 0 && nextIndex === currentIndex && showSubOptions) focusZone = "sub"
     if (nextIndex !== currentIndex) setStaged(step.id, options[nextIndex].id)
   }
 

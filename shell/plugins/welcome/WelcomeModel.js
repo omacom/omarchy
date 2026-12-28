@@ -86,25 +86,17 @@ function entryOf(items, id) {
   return items && items[id] ? items[id] : null
 }
 
-// Rows that only stand in for another while Alt is held.
-function altStandIns(items, order) {
-  var ids = {}
-  var list = isList(order) ? order : []
-  for (var i = 0; i < list.length; i++) {
-    var entry = entryOf(items, list[i])
-    var standIn = entry && entry.alt ? entryOf(items, entry.alt) : null
-    if (standIn && standIn.kind === "action") ids[standIn.id] = true
-  }
-  return ids
+function directOrder(menu, altVariantIds) {
+  var variants = altVariantIds(menu.items, menu.itemOrder)
+  return menu.itemOrder.filter(function(id) { return !variants[id] })
 }
 
-function childrenOf(items, order, parentId, skip) {
+function childrenOf(items, order, parentId) {
   var out = []
   var list = isList(order) ? order : []
-  var standIns = skip || altStandIns(items, order)
   for (var i = 0; i < list.length; i++) {
     var entry = entryOf(items, list[i])
-    if (entry && entry.parent === parentId && !standIns[entry.id]) out.push(entry)
+    if (entry && entry.parent === parentId) out.push(entry)
   }
   return out
 }
@@ -144,7 +136,6 @@ function stageArgs(step, action) {
 // workspace layout and dictation, the Tailscale row, and each ancestor chain.
 function guardEntries(items, order) {
   var out = {}
-  var skip = altStandIns(items, order)
 
   function above(id) {
     var entry = entryOf(items, id)
@@ -158,7 +149,7 @@ function guardEntries(items, order) {
     var step = STEPS[i]
     if (step.menu) {
       above(step.menu)
-      var children = childrenOf(items, order, step.menu, skip)
+      var children = childrenOf(items, order, step.menu)
       for (var j = 0; j < children.length; j++) out[children[j].id] = children[j]
     } else if (step.row) {
       above(step.row)
@@ -321,7 +312,7 @@ function choiceOption(entry, guards, step, dictationMode, t) {
   }
 }
 
-function buildStep(step, items, order, guards, themes, dictationMode, t, skip) {
+function buildStep(step, items, order, guards, themes, dictationMode, t) {
   if (step.id === "keys") {
     return {
       id: "keys",
@@ -376,7 +367,7 @@ function buildStep(step, items, order, guards, themes, dictationMode, t, skip) {
   if (step.kind === "choice" && step.menu) {
     var menuEntry = entryOf(items, step.menu)
     if (!menuEntry || !reachable(items, guards, step.menu)) return null
-    var children = childrenOf(items, order, step.menu, skip)
+    var children = childrenOf(items, order, step.menu)
     var options = []
     for (var i = 0; i < children.length; i++) {
       var opt = choiceOption(children[i], guards, step, dictationMode, t)
@@ -426,11 +417,10 @@ function buildStep(step, items, order, guards, themes, dictationMode, t, skip) {
 // The welcome tour's steps, omitting any step with nothing to offer on this machine.
 function tourSteps(items, order, guards, themes, dictationMode, tr) {
   var t = translator(tr)
-  var skip = altStandIns(items, order)
   var out = []
 
   for (var i = 0; i < STEPS.length; i++) {
-    var built = buildStep(STEPS[i], items, order, guards, themes, dictationMode || "", t, skip)
+    var built = buildStep(STEPS[i], items, order, guards, themes, dictationMode || "", t)
     if (built) out.push(built)
   }
   return out
@@ -580,6 +570,7 @@ if (typeof module !== "undefined") {
     stepDescription: stepDescription,
     optionSubtitle: optionSubtitle,
     stageArgs: stageArgs,
+    directOrder: directOrder,
     reachable: reachable,
     guardEntries: guardEntries,
     answeredAll: answeredAll,

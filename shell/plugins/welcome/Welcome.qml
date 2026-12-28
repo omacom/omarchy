@@ -92,17 +92,13 @@ Item {
     sawAgent = false
   }
 
-  function owns(request) {
-    return opened && (String(request || "").charAt(0) !== "/" || request === reply)
-  }
-
   function state(request) {
-    if (!owns(request)) return "other"
+    if (!opened || (String(request).startsWith("/") && request !== reply)) return "other"
     return seen ? "shown" : "opening"
   }
 
   function cancel(request) {
-    if (owns(request)) dismiss()
+    if (opened && reply !== "" && request === reply) dismiss()
   }
 
   function dismiss() {
@@ -184,7 +180,7 @@ Item {
         }
 
         onDismissed: root.dismiss()
-        onAboutToList: data.freezeAgents(root.agentsPanelThere())
+        onAboutToList: data.agentsPanel = root.agentsPanelThere()
         onThemeRequested: function(themeId, immediate) { data.applyTheme(themeId, immediate) }
         onFlushPendingTheme: data.flushPendingTheme()
         onStepViewed: function(stepId) {

@@ -47,19 +47,11 @@ Item {
   readonly property bool ready: defaultSettled && userSettled && catalogSettled && guardsSettled
     && themesSettled && themeNameSettled && dictationModeSettled && agentSettled
 
-  property bool frozen: false
-  property bool frozenAgentsPanel: false
-  readonly property bool agentsAvailable: (frozen ? frozenAgentsPanel : agentsPanel) && defaultAgent === ""
+  readonly property bool agentsAvailable: agentsPanel && defaultAgent === ""
 
   readonly property var steps: WelcomeModel.tourSteps(
     items, order, guards, themes, dictationMode, Commons.I18n.t
   )
-
-  function freezeAgents(panelThere) {
-    agentsPanel = panelThere
-    frozenAgentsPanel = panelThere
-    frozen = true
-  }
 
   property int generation: 0
   property string pendingThemeApply: ""
@@ -76,7 +68,6 @@ Item {
       themeDebounce.stop()
       pendingThemeApply = ""
     }
-    frozen = false
     defaultSettled = false
     userSettled = false
     guardsSettled = false
@@ -148,7 +139,7 @@ Item {
   function rebuild(labelsOnly) {
     var merged = MenuModel.mergeMenuSources(MenuModel.applyTranslations(defaultItems, catalog), userItems, "")
     items = merged.items
-    order = merged.itemOrder
+    order = WelcomeModel.directOrder(merged, MenuModel.altVariantIds)
     if (!labelsOnly && defaultSettled && userSettled) evaluateGuards()
   }
 
