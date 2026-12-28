@@ -5,8 +5,9 @@
 # omarchy:hidden=true
 
 # The site checks each theme at one commit, so that commit is what's installed,
-# not whatever has been pushed since. omarchy-theme-set leaves out anything in
-# it that would run code, as with every theme from a repo.
+# not whatever has been pushed since. Only the kinds of files a theme is made of
+# are downloaded, and omarchy-theme-set still decides which of them apply, as
+# with every theme from a repo.
 
 set -euo pipefail
 
@@ -14,6 +15,20 @@ CATALOG_URL="${OMARCHY_THEME_CATALOG_URL:-https://cdn.themes.omarchy.org/v1}"
 name="${1:-}"
 theme="$HOME/.config/omarchy/themes/$name"
 marker=".git/omarchy-marketplace"
+
+# What a theme can be made of, as patterns for git. Anything new is left out until
+# it's added here. The last one keeps a folder from passing as a file, since
+# "evil.png/" would bring all that's in it.
+FILES=(
+  "*.toml" light.mode
+  "*.jpg" "*.jpeg" "*.png" "*.gif" "*.bmp" "*.webp" "*.svg" "*.svg.tpl"
+  "*.mp4" "*.m4v" "*.mov" "*.webm" "*.mkv" "*.avi"
+  "*.mp3" "*.ogg" "*.wav"
+  "*.ttf" "*.ttc" "*.otf"
+  "*.frag"
+  "*.txt" README README.md LICENSE LICENSE.md
+  "!*/"
+)
 
 fail() {
   echo "Error: $1"
@@ -44,14 +59,23 @@ new=$(mktemp -d "${theme%/*}/.$name.XXXXXX")
 trap 'rm -rf "$new"' EXIT
 
 git -C "$new" init -q
+
+# The list of files first, and then only the ones a theme is made of.
+git -C "$new" fetch -q --depth 1 --filter=blob:none -- "$repo" "$commit" || fail "Could not download '$name'."
+printf '%s\n' "${FILES[@]}" | git -C "$new" sparse-checkout set --no-cone --stdin
+files=$(git -C "$new" ls-tree -rz --name-only "$commit" |
+  git -C "$new" sparse-checkout check-rules -z |
+  xargs -0r git -C "$new" ls-tree --object-only "$commit" --)
+
 # Git counts files, and one wallpaper can be most of a theme, so its size comes
 # from GitHub. The theme browser reads both this line and git's progress, which
 # git leaves out for a repo of few files unless the limit is lowered.
 if [[ $repo == https://github.com/* ]] &&
-  size=$(curl -fsSL --max-time 5 "https://api.github.com/repos/${repo#https://github.com/}/git/trees/$commit?recursive=1" 2>/dev/null | jq -e '[.tree[].size // 0] | add / 1048576 | ceil'); then
+  size=$(curl -fsSL --max-time 5 "https://api.github.com/repos/${repo#https://github.com/}/git/trees/$commit?recursive=1" 2>/dev/null |
+    jq -e --arg files "$files" '($files | split("\n")) as $files | [.tree[] | select(.sha | IN($files[])).size] | add / 1048576 | ceil'); then
   echo "Downloading $size MB" >&2
 fi
-LC_ALL=C git -C "$new" -c fetch.unpackLimit=1 fetch --progress --depth 1 -- "$repo" "$commit" || fail "Could not download '$name'."
+LC_ALL=C git -C "$new" -c fetch.unpackLimit=1 fetch --progress --porcelain --depth 1 --stdin -- "$repo" <<<"$files" >/dev/null || fail "Could not download '$name'."
 git -C "$new" checkout -q --detach "$commit"
 # In .git, where no repo can put a file of its own.
 echo "$commit" >"$new/$marker"

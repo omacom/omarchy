@@ -39,6 +39,10 @@ list() {
   jq -n --arg commit "$1" '{slug: "dune", repo: "https://example.com/dune", $commit}' >"$site/themes/dune.json"
 }
 
+# A theme is taken without what isn't part of one, folders with a picture's name included.
+mkdir -p "$repo"/{backgrounds,evil.png,bin}
+touch "$repo"/{light.mode,LICENSE,run.sh,hyprland.lua,evil.png/run,bin/tool} "$repo/backgrounds/"{"1 dune.jpg",run}
+
 first=$(commit first)
 second=$(commit second)
 list "$first"
@@ -47,6 +51,11 @@ omarchy-theme-install dune >/dev/null
 [[ $(<"$theme/colors.toml") == "first" ]] || fail "a listed theme is installed at the version the site checked"
 [[ $(<"$tmp/set") == "dune" ]] || fail "a listed theme is switched to once it is installed"
 pass "a listed theme is installed at the version the site checked"
+
+files=$(cd "$theme" && find . -path ./.git -prune -o -type f -print | sort)
+[[ $files == $'./LICENSE\n./backgrounds/1 dune.jpg\n./colors.toml\n./light.mode' ]] ||
+  fail "a listed theme brings only the files a theme is made of" "$files"
+pass "a listed theme brings only the files a theme is made of"
 
 list "$second"
 omarchy-theme-update >/dev/null
