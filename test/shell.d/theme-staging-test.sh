@@ -264,6 +264,20 @@ grep -q "$marker" "$(staged hyprland.lua)" || fail "a symlinked working copy is 
 
 pass "a symlinked working copy is the user's own"
 
+# The theme picker decodes a preview in the shell until it has a thumbnail.
+write_image "$mine/preview.png"
+mkdir "$test_tmp/stub"
+printf '#!/bin/bash\n' >"$test_tmp/stub/omarchy-menu-images"
+chmod +x "$test_tmp/stub/omarchy-menu-images"
+HOME="$home" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stub:$PATH" bash "$ROOT/bin/omarchy-theme-switcher" --print-rows
+rm -r "$test_tmp/stub"
+previews="$home/.cache/omarchy/theme-selector/previews"
+[[ $(cd "$previews" && echo hostile.*) == "hostile.jpg" && ! -L $previews/hostile.jpg ]] || fail "an installed theme's preview is the first image that can be cleaned" "$(ls -l "$previews")"
+[[ $(file -b --mime-type "$previews/hostile.jpg") == "image/png" ]] && ! grep -q "$marker" "$previews/hostile.jpg" || fail "an installed theme's preview is a cleaned copy"
+[[ $(readlink "$previews/mine.png") == "$mine/preview.png" ]] || fail "the user's own preview is shown as it is" "$(ls -l "$previews")"
+
+pass "the theme picker shows an installed theme by a cleaned copy"
+
 # The name is joined into paths that get removed and copied into.
 for name in .. . "../../evil"; do
   if set_theme "$name" >/dev/null; then
