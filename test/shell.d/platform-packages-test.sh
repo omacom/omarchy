@@ -63,6 +63,7 @@ for platform in aarch64-apple aarch64 x86; do
       ! grep -Fxq "$package" "$work/$platform.packages" || fail "$platform: no $package"
     fi
   done
+  grep -Fxq wf-recorder "$work/$platform.packages" || fail "$platform: wf-recorder is a default package"
 done
 pass "each platform composes the base, architecture and platform lists"
 
