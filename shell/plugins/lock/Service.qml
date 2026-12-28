@@ -55,6 +55,8 @@ Item {
   // While the lock has the displays off no new attempt starts, so the reader
   // isn't held awake all night; any wake starts it again.
   property bool fingerprintPaused: false
+  // Adding FALLBACK can resume the reader without waking a display.
+  property bool displaysBlanked: false
   // When input last started a wake, or 0 when a blank may have undone it.
   property double wokeAtMs: 0
   // The sleep watch is stopped while paused, so a sleep seen after the
@@ -290,6 +292,7 @@ Item {
   }
 
   function runWake(delayMs) {
+    displaysBlanked = false
     if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running
         && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
       fingerprintResumeTimer.stop()
@@ -407,6 +410,7 @@ Item {
   }
 
   function runBlank() {
+    displaysBlanked = true
     pauseFingerprint()
     wokeAtMs = 0
     if (!blankProcess.running) blankProcess.running = true
@@ -1003,7 +1007,7 @@ Item {
       if (!root.lockRequested) return
       if (isIdle) {
         if (!root.authenticatingPassword && !root.fingerprintHoldsDisplay && !idleBlankTimer.running) root.runBlank()
-      } else if (root.fingerprintPaused) {
+      } else if (root.displaysBlanked) {
         root.runWake()
       }
     }
@@ -1189,6 +1193,7 @@ Item {
         pending: root.pendingSessionLock,
         sessionLocked: sessionLock.locked,
         secure: sessionLock.secure,
+        blanked: root.displaysBlanked,
         realScreens: root.realScreenCount(),
         passwordPam: root.passwordPamConfigured,
         fingerprint: root.fingerprintConfigured,

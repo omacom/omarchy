@@ -162,7 +162,8 @@ Item {
       anchors.fill: parent
       hoverEnabled: true
       onClicked: { root.wakeRequested(); root.forcePasswordFocus() }
-      onPositionChanged: root.wakeRequested()
+      // Hyprland moves the pointer onto FALLBACK when the last monitor disappears.
+      onPositionChanged: { if (Screen.name !== "FALLBACK") root.wakeRequested() }
     }
 
     BorderSurface {
