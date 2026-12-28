@@ -48,6 +48,8 @@ source = source.replace('  id: root', `  id: root
   readonly property Item testKeys: panel.loadedContent
   readonly property Item testMeta: panel.loadedContent ? panel.loadedContent.heroMeta : null
   readonly property Item testTitle: panel.loadedContent ? panel.loadedContent.testTitle : null
+  property alias testActionTimeout: actionTimeout
+  property alias testWifiProcess: wifiAction
   property alias testPoll: connectivityPoll
   property alias testLimitedSettle: limitedSettle
   property alias testApPoll: activeApSignalPoll
@@ -116,6 +118,13 @@ done <"$stage/nmcli.log"
 pass "network keeps Wi-Fi through OWE transition scan churn, reads the in-use access point, and discards stale reads"
 
 stage_panel live-rows
+cat >>"$stage/bin/omarchy-network-wifi" <<'SH'
+[[ $* == "connect --password-stdin --interface test-wifi -- Cafe" ]] || exit 0
+IFS= read -r password && [[ $password == "retry-test" ]] || exit 1
+trap 'echo cleaning; read -r -t 5; exit' TERM
+echo ready
+read -r -t 5
+SH
 run_panel "network live rows"
 grep -qx "connect --interface test-wifi -- Guest" "$stage/wifi.log" ||
   fail "network panel routes direct connect through omarchy-network-wifi" "$(cat "$stage/wifi.log")"
