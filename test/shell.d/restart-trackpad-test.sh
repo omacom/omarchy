@@ -83,8 +83,8 @@ mkdir -p "$magicmouse_driver/module"
 
 run_restart "$test_tmp/missing-i2c" "$magicmouse_driver"
 
-expected=$'magicmouse/unbind 0019:05AC:0340.0002\nmagicmouse/bind 0019:05AC:0340.0002\nmagicmouse/unbind 001C:05AC:0281.0002\nmagicmouse/bind 001C:05AC:0281.0002'
-[[ $(<"$writes") == "$expected" ]] ||
+all_writes=$'magicmouse/unbind 0019:05AC:0340.0002\nmagicmouse/bind 0019:05AC:0340.0002\nmagicmouse/unbind 001C:05AC:0281.0002\nmagicmouse/bind 001C:05AC:0281.0002'
+[[ $(<"$writes") == "$all_writes" ]] ||
   fail "magicmouse resets Apple Silicon trackpads and skips Bluetooth Magic Mouse" "$(<"$writes")"
 pass "magicmouse resets Apple Silicon trackpads and skips Bluetooth Magic Mouse"
 
@@ -96,6 +96,10 @@ run_restart "$test_tmp/no-such-i2c" "$test_tmp/no-such-magicmouse"
 pass "missing driver paths perform no unbind/bind writes"
 
 for operation in unbind bind; do
+  if FAIL_WRITE="$i2c_driver/$operation" run_restart "$i2c_driver" "$magicmouse_driver"; then
+    fail "failed i2c_hid_acpi $operation reported success"
+  fi
+
   if FAIL_WRITE="$magicmouse_driver/$operation" run_restart "$test_tmp/missing-i2c" "$magicmouse_driver"; then
     fail "failed magicmouse $operation reported success"
   fi
@@ -103,7 +107,7 @@ for operation in unbind bind; do
   if [[ $operation == "unbind" ]]; then
     expected=$'magicmouse/unbind 0019:05AC:0340.0002\nmagicmouse/unbind 001C:05AC:0281.0002'
   else
-    expected=$'magicmouse/unbind 0019:05AC:0340.0002\nmagicmouse/bind 0019:05AC:0340.0002\nmagicmouse/unbind 001C:05AC:0281.0002\nmagicmouse/bind 001C:05AC:0281.0002'
+    expected=$all_writes
   fi
 
   [[ $(<"$writes") == "$expected" ]] ||
