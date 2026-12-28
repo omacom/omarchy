@@ -1708,5 +1708,24 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Терминал"
+  },
+  "appearance.sounds": {
+    "label": "Звуки"
+  },
+  "appearance.sounds.startup": {
+    "label": "Запуск",
+    "title": "Звук запуска"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Вкл"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Выкл"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }

@@ -64,7 +64,7 @@ fi
 
 if [[ $kind == "theme" && -n $name ]]; then
   # Only the user's own themes can be changed; stock ones are replaced by updates.
-  if ! (LC_ALL=C; [[ $name =~ ^[a-z0-9_][a-z0-9._+-]*$ ]]) || [[ ! -f $launch_dir/$name/colors.toml ]]; then
+  if ! (LC_ALL=C; [[ $name =~ ^[a-z0-9_][a-z0-9._+-]*$ ]]) || [[ ! -f $launch_dir/$name/theme.toml && ! -f $launch_dir/$name/colors.toml ]]; then
     echo "No theme called $name in ~/.config/omarchy/themes" >&2
     exit 1
   fi

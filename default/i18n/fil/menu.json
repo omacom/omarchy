@@ -1708,5 +1708,24 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Tunog"
+  },
+  "appearance.sounds.startup": {
+    "label": "Pagsisimula",
+    "title": "Tunog sa Pagsisimula"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Naka-on"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Naka-off"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }

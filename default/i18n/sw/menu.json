@@ -1708,5 +1708,24 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Terminali"
+  },
+  "appearance.sounds": {
+    "label": "Sauti"
+  },
+  "appearance.sounds.startup": {
+    "label": "Kuanzisha",
+    "title": "Sauti ya Kuanzisha"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Imewashwa"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Imezimwa"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }

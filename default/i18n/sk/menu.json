@@ -1708,5 +1708,24 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Terminál"
+  },
+  "appearance.sounds": {
+    "label": "Zvuky"
+  },
+  "appearance.sounds.startup": {
+    "label": "Spustenie",
+    "title": "Zvuk pri spustení"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Zapnuté"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Vypnuté"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }

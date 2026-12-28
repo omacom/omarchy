@@ -1708,5 +1708,24 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Τερματικό"
+  },
+  "appearance.sounds": {
+    "label": "Ήχοι"
+  },
+  "appearance.sounds.startup": {
+    "label": "Εκκίνηση",
+    "title": "Ήχος εκκίνησης"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Ενεργό"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Ανενεργό"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }
