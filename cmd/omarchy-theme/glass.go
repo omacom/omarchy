@@ -148,34 +148,41 @@ func removeGlassBlock(file, open, closeMark string) error {
 	addedNLMarker := open + " omarchy-glass begin after a line without a newline" + closeMark
 	endExact := open + " omarchy-glass end" + closeMark
 
+	// Keep each line until a matching end proves the block is complete.
+	// An edited marker must never take the rest of the user's file with it.
+	start := -1
 	addedNewline := false
-	inBlock := false
-	var out strings.Builder
+	var out bytes.Buffer
 	out.Grow(len(data))
 
-	for rawLine := range strings.Lines(string(data)) {
-		line := strings.TrimSuffix(rawLine, "\n")
-		if !inBlock && strings.HasPrefix(line, beginPrefix) {
-			if line == addedNLMarker {
-				addedNewline = true
+	for rawLine := range bytes.Lines(data) {
+		line := string(bytes.TrimRight(rawLine, "\r\n"))
+		switch line {
+		case beginPrefix + closeMark, addedNLMarker:
+			start = out.Len()
+			addedNewline = line == addedNLMarker
+		case endExact:
+			if start >= 0 {
+				out.Truncate(start)
+				start = -1
+				continue
 			}
-			inBlock = true
-			continue
 		}
-		if inBlock {
-			if line == endExact {
-				inBlock = false
-			}
-			continue
+		if start < 0 {
+			addedNewline = false
 		}
-		out.WriteString(rawLine)
+		out.Write(rawLine)
 	}
 
-	result := out.String()
-	if addedNewline {
-		result = strings.TrimSuffix(result, "\n")
+	if out.Len() == len(data) {
+		return nil
 	}
-	return writeThroughSymlink(file, []byte(result))
+	result := out.Bytes()
+	if start < 0 && addedNewline {
+		result = bytes.TrimSuffix(result, []byte("\n"))
+		result = bytes.TrimSuffix(result, []byte("\r"))
+	}
+	return writeThroughSymlink(file, result)
 }
 
 func appendGlassBlock(file, open, closeMark, lines string) error {
