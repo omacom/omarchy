@@ -8,12 +8,25 @@ echo "Strip Optional TrustAll from [omarchy] if an upgrade reintroduced it"
 
 omarchy_sig_override='SigLevel = Optional TrustAll'
 
-[[ -f /etc/pacman.conf ]] || exit 0
-sed -n '/^\[omarchy\]/,/^\[/p' /etc/pacman.conf | grep -qxF "$omarchy_sig_override" || exit 0
+[[ -e /etc/pacman.conf ]] || exit 0
 
 # A non-wheel user can never authorize the repair, so leave it to a wheel user
 # rather than deferring this migration forever.
 (( EUID == 0 )) || [[ " $(id -nG) " == *" wheel "* ]] || exit 0
+
+pacman_conf=""
+if [[ -r /etc/pacman.conf ]]; then
+  pacman_conf=$(cat /etc/pacman.conf)
+elif (( EUID != 0 )) && ! sudo -n true 2>/dev/null; then
+  # 0600 root-only configs are unreadable here. Exiting 0 would mark the
+  # migration complete and skip the repair forever.
+  echo "Waiting for sudo authorization to read pacman signature settings. Run omarchy update as a wheel user."
+  exit 75
+else
+  pacman_conf=$(sudo cat /etc/pacman.conf)
+fi
+
+printf '%s\n' "$pacman_conf" | sed -n '/^\[omarchy\]/,/^\[/p' | grep -qxF "$omarchy_sig_override" || exit 0
 
 # Migrations must never prompt for sudo. Without a cached ticket, defer (75):
 # the migration stays pending and runs once omarchy update has authorized,

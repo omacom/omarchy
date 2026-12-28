@@ -11,8 +11,14 @@ hook="${OMARCHY_LIMINE_PACMAN_HOOK:-/etc/pacman.d/hooks/99-omarchy-limine.hook}"
 efi="${OMARCHY_LIMINE_EFI:-/boot/EFI/limine/limine_x64.efi}"
 
 # Avoid deferring on sudo when there is nothing to repair.
-if [[ ! -e $hook ]] && ! omarchy-cmd-present sbctl; then
-  exit 0
+if [[ ! -e $hook ]]; then
+  if ! omarchy-cmd-present sbctl; then
+    exit 0
+  fi
+  efi_dir=$(dirname "$efi")
+  if [[ -d $efi_dir && -r $efi_dir && ! -e $efi ]]; then
+    exit 0
+  fi
 fi
 
 # A non-wheel user can never authorize the repair, so leave it to a wheel user
