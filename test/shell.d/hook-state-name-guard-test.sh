@@ -104,3 +104,12 @@ HOME="$fake_home" "$ROOT/bin/omarchy-state" clear "restart-*-required"
 [[ ! -e $state_dir/restart-a-required && ! -e $state_dir/restart-b-required && -f $state_dir/keep-me ]] ||
   fail "omarchy state clear still clears matching patterns only"
 pass "omarchy state clear still clears matching patterns only"
+
+mv "$state_dir" "$work_dir/state"
+ln -s "$work_dir/state" "$state_dir"
+ln -s "$state_dir/keep-me" "$state_dir/restart-link-required"
+HOME="$fake_home" "$ROOT/bin/omarchy-state" set restart-app-required
+HOME="$fake_home" "$ROOT/bin/omarchy-state" clear "restart-*-required"
+[[ ! -e $state_dir/restart-app-required && -L $state_dir/restart-link-required && -f $state_dir/keep-me ]] ||
+  fail "state clear follows the state directory link only"
+pass "state clear follows the state directory link only"
