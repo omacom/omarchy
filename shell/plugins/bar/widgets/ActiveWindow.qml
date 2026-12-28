@@ -30,6 +30,12 @@ BarWidget {
     root.menuOpen = false
   }
 
+  // Closing the popup can destroy the clicked row before it dispatches the switch.
+  function choose(window) {
+    close()
+    open.bringForward(window)
+  }
+
   onCanSwitchChanged: if (!canSwitch) menuOpen = false
 
   visible: (displayTitle !== "" || minLabelWidth > 0) && !vertical
@@ -201,11 +207,7 @@ BarWidget {
               id: rowMouse
               anchors.fill: parent
               hoverEnabled: true
-              onClicked: {
-                var chosen = row.modelData
-                root.menuOpen = false
-                open.bringForward(chosen)
-              }
+              onClicked: root.choose(row.modelData)
             }
           }
         }
