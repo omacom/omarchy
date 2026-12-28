@@ -49,6 +49,10 @@ for name in sudo systemd-run systemctl pacman checkupdates omarchy-system omarch
   omarchy-notification-send omarchy-notification-dismiss omarchy-restart-shell; do
   stub "$stub_bin/$name" <<'STUB'
 printf '%s %s\n' "${0##*/}" "$*" >>"$STUB_LOG"
+if [[ ${0##*/} == omarchy-system && $1 == reboot ]]; then
+  flock -n "$XDG_RUNTIME_DIR/omarchy-update.lock" true
+  echo "reboot lock status $?" >>"$STUB_LOG"
+fi
 exit 1
 STUB
 done
@@ -1036,6 +1040,9 @@ def initramfs_warning():
         done = live.session("reboot", live.id).returncode
         log = live.dir / "stub-calls"
         called = log.exists() and "omarchy-system reboot" in log.read_text()
+        if called:
+            assert "omarchy-system reboot --execute" in log.read_text(), "reboot returned before the shutdown request"
+            assert "reboot lock status 1" in log.read_text(), "the update lock was free during reboot"
         assert called or done != 0, "the reboot was neither refused nor made"
         return called
 
