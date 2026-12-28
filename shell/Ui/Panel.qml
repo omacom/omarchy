@@ -31,6 +31,7 @@ Item {
   readonly property var effectiveShell: bar && bar.shell ? bar.shell : shell
   readonly property color barForeground: bar ? bar.barForeground : Commons.Color.foreground
   readonly property color panelForeground: bar ? bar.foreground : Commons.Color.popups.text
+  readonly property color panelBackground: bar ? bar.background : Commons.Color.popups.background
   readonly property string panelFontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property color panelUrgent: bar ? bar.urgent : Commons.Color.urgent
 

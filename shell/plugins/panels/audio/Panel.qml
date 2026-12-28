@@ -1209,8 +1209,8 @@ Panel {
         visible: sinkRow.isActive && text !== ""
         textFormat: Text.PlainText
         text: root.airpodsBattery
-        color: Qt.darker(root.bar.foreground, 1.4)
-        font.family: root.bar.fontFamily
+        color: Qt.darker(root.panelForeground, 1.4)
+        font.family: root.panelFontFamily
         font.pixelSize: Style.font.caption
         font.bold: true
         anchors.verticalCenter: parent.verticalCenter
@@ -1239,7 +1239,7 @@ Panel {
       anchors.margins: root.rowInset
       height: Style.spacing.controlHeight
       radius: Style.cornerRadius
-      color: Util.alpha(root.bar.foreground, 0.1)
+      color: Util.alpha(root.panelForeground, 0.1)
 
       Row {
         Repeater {
@@ -1252,14 +1252,14 @@ Panel {
             width: modes.width / root.listeningModes.length
             height: modes.height
             radius: modes.radius
-            color: chosen ? root.bar.foreground : (modeMouse.containsMouse ? root.hoverFill : "transparent")
+            color: chosen ? root.panelForeground : (modeMouse.containsMouse ? root.hoverFill : "transparent")
 
             Text {
               textFormat: Text.PlainText
               text: segment.modelData.label
               // Opaque: a see-through bar background would take the label with it.
-              color: segment.chosen ? Util.alpha(root.bar.background, 1) : root.bar.foreground
-              font.family: root.bar.fontFamily
+              color: segment.chosen ? Util.alpha(root.panelBackground, 1) : root.panelForeground
+              font.family: root.panelFontFamily
               font.pixelSize: Style.font.bodySmall
               font.bold: segment.chosen
               elide: Text.ElideRight
@@ -1284,7 +1284,7 @@ Panel {
             PanelToolTip {
               visible: modeMouse.containsMouse
               text: segment.modelData.hint
-              fontFamily: root.bar.fontFamily
+              fontFamily: root.panelFontFamily
             }
           }
         }
