@@ -231,7 +231,8 @@ def send_live_datagram(updates: dict[str, float], sock: socket.socket | None = N
     if owned:
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     try:
-        sock.sendto(payload, sock_path)
+        # A stalled relay must not block live commands or the camera event loop.
+        sock.sendto(payload, socket.MSG_DONTWAIT, sock_path)
         return True
     except OSError:
         return False

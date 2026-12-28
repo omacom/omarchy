@@ -326,6 +326,19 @@ grep -qx "warmth=0.45" "$live_rx2" || fail "omarchy-camera --live sent expected 
 [[ $(run_camera warmth) == "0.00" ]] || fail "omarchy-camera --live does not overwrite saved config"
 rm -f "$live_sock2"
 
+# A relay that has stopped reading must not stall live controls or the watcher.
+OMARCHY_CAMERA_RELAY_SOCKET="$work/stalled.sock" timeout 5 python3 - "$ROOT/bin/omarchy-camera" <<'PY' || fail "live camera controls return when the relay queue fills"
+import os, runpy, socket, sys
+send = runpy.run_path(sys.argv[1])["send_live_datagram"]
+with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as relay, socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+    relay.bind(os.environ["OMARCHY_CAMERA_RELAY_SOCKET"])
+    assert send({"warmth": 0.1}, sender)
+    while send({"warmth": 0.2}, sender):
+        pass
+    assert relay.recv(128) == b"warmth=0.1"
+    assert send({"warmth": 0.3}, sender)
+PY
+
 # Fine decimal adjustments (>2 decimal places) are preserved end-to-end
 run_camera brightness 0.004 >/dev/null
 [[ $(run_camera brightness) == "0.004" ]] || fail "omarchy-camera preserves fine decimal adjustments"
