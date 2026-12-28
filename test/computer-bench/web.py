@@ -118,6 +118,8 @@ class Scripted(http.server.ThreadingHTTPServer):
 
   def next(self):
     step = self.script.pop(0) if self.script else "done: finished"
+    if callable(step):  # one that looks its control up by itself
+      return step(self.pilot)
     if pause := re.fullmatch(r"wait ([\d.]+)", step):
       time.sleep(float(pause[1]))
       return self.next()
