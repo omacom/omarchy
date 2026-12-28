@@ -75,16 +75,18 @@ PanelWindow {
   property bool popoutSwitchClosing: false
   property bool focusPrimed: false
 
-  // Presentation adapts automatically: desktop panels with a bar anchor render
-  // as bar-anchored popovers; compact viewports or standalone panels (no bar /
-  // no anchor) render as edge-anchored sheets with a scrim and drag handle.
-  property string presentation: (Style.isCompact || !anchorItem || !bar) ? "sheet" : "popover"
+  // Presentation adapts to this panel's own screen (not the globally focused
+  // monitor), so focusing a compact display never turns an open desktop
+  // popover on another monitor into a bottom sheet or parks closed desktop
+  // popovers. Unanchored standalone panels always present as sheets.
+  readonly property bool _screenIsCompact: screen ? Style.isCompactScreen(screen) : Style.isCompact
+  property string presentation: (_screenIsCompact || !anchorItem || !bar) ? "sheet" : "popover"
   readonly property bool isSheet: presentation === "sheet"
   property string sheetEdge: "bottom"  // "bottom" | "top"
   property real sheetMaxHeightRatio: 0.85
   // Keep compact surfaces parked (mapped with a 0x0 input mask) while closed
   // to avoid repeated EGL surface recreation on mobile GPUs.
-  property bool parkWhenClosed: Style.isCompact
+  property bool parkWhenClosed: _screenIsCompact
   property real dragOffset: 0
 
   // A panel waiting on something that may open a window of its own, such as
@@ -149,11 +151,31 @@ PanelWindow {
 
   // --- screen + lifetime ---------------------------------------------------
 
+  // Standalone sheets latch the focused screen while active (open or fading
+  // out) so moving focus with CTRL+ALT+TAB or cursor motion never jumps an
+  // open sheet across monitors or swaps its dismissal windows underneath it.
+  property var _pinnedStandaloneScreen: null
+  Component.onCompleted: {
+    if (open && !anchorWindow) {
+      _pinnedStandaloneScreen = Style.focusedScreen(Quickshell.screens, Hyprland.focusedMonitor)
+    }
+  }
+  function _isLiveScreen(candidate) {
+    if (!candidate || !Quickshell.screens) return false
+    for (var i = 0; i < Quickshell.screens.length; i++) {
+      if (Quickshell.screens[i] === candidate) return true
+    }
+    return false
+  }
+
   // True while the panel is open, fading out, or handing off to another popout.
   // Unlike `visible`, this drops to false when a parked compact sheet finishes
   // closing so panels can release resources (e.g. Wi-Fi scanning) reliably.
   readonly property bool surfaceActive: open || card.opacity > 0 || popoutSwitching
   onSurfaceActiveChanged: {
+    if (!surfaceActive && !open) {
+      _pinnedStandaloneScreen = null
+    }
     // Once a standalone sheet finishes closing (e.g. dismissed via outside
     // click, swipe, or Escape), clear shell.openPanelIds so the panel loader
     // tears down and embedded services (Dropbox, Tailscale, etc.) stop polling.
@@ -170,7 +192,9 @@ PanelWindow {
     }
   }
   screen: anchorWindow ? anchorWindow.screen
-    : Style.focusedScreen(Quickshell.screens, Hyprland.focusedMonitor)
+    : (_pinnedStandaloneScreen && _isLiveScreen(_pinnedStandaloneScreen)
+        ? _pinnedStandaloneScreen
+        : Style.focusedScreen(Quickshell.screens, Hyprland.focusedMonitor))
   visible: surfaceActive || (parkWhenClosed && screen !== null)
   color: "transparent"
   exclusionMode: ExclusionMode.Ignore
@@ -350,6 +374,9 @@ PanelWindow {
     dragOffset = 0
     heightLive = false
     if (open) {
+      if (!anchorWindow) {
+        _pinnedStandaloneScreen = Style.focusedScreen(Quickshell.screens, Hyprland.focusedMonitor)
+      }
       heightSettle.restart()
       if (content) contentRequested = true
       focusPrimed = false

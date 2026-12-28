@@ -55,19 +55,30 @@ QtObject {
     return screens[0]
   }
 
-  function screenMinDimension(screens, focusedMonitor) {
-    var active = focusedScreen(screens, focusedMonitor)
-    if (!active) return 0
-    var w = Number(active.width) || 0
-    var h = Number(active.height) || 0
+  function screenMinDimensionFor(screen) {
+    if (!screen) return 0
+    var w = Number(screen.width) || 0
+    var h = Number(screen.height) || 0
     if (w <= 0 || h <= 0) return 0
     return Math.min(w, h)
+  }
+
+  function screenMinDimension(screens, focusedMonitor) {
+    return screenMinDimensionFor(focusedScreen(screens, focusedMonitor))
   }
 
   function resolveFormFactor(overrideValue, minDim) {
     var ov = String(overrideValue || "").trim().toLowerCase()
     if (ov === "compact" || ov === "desktop") return ov
     return (minDim > 0 && minDim < 600) ? "compact" : "desktop"
+  }
+
+  function formFactorForScreen(screen) {
+    return resolveFormFactor(formFactorOverride, screenMinDimensionFor(screen))
+  }
+
+  function isCompactScreen(screen) {
+    return formFactorForScreen(screen) === "compact"
   }
 
   readonly property string formFactor: resolveFormFactor(formFactorOverride, screenMinDimension(Quickshell.screens, Hyprland.focusedMonitor))

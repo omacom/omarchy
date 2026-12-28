@@ -1710,8 +1710,8 @@ Panel {
             width: parent.width
             text: root.wifiAdapterMissing ? Commons.I18n.t("network.noWifiAdapterHint") : ""
             visible: text !== ""
-            color: Qt.darker(root.bar.foreground, 1.4)
-            font.family: root.bar.fontFamily
+            color: Qt.darker(root.panelForeground, 1.4)
+            font.family: root.panelFontFamily
             font.pixelSize: Style.font.caption
             elide: Text.ElideRight
           }

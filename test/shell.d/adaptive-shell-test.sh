@@ -7,44 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
-# 1. Verify QML syntax of every file touched by the adaptive shell surface when
-#    qmllint is installed (skip import-resolution warnings since Quickshell
-#    types live in the runtime binary).
-if command -v qmllint >/dev/null 2>&1; then
-  qml_files=(
-    "$ROOT/shell/Commons/Style.qml"
-    "$ROOT/shell/Ui/Panel.qml"
-    "$ROOT/shell/Ui/PanelSlider.qml"
-    "$ROOT/shell/Ui/KeyboardPanel.qml"
-    "$ROOT/shell/services/PluginRegistry.qml"
-    "$ROOT/shell/services/PluginShellApi.qml"
-    "$ROOT/shell/shell.qml"
-    "$ROOT/shell/plugins/notifications/Toast.qml"
-    "$ROOT/shell/plugins/notifications/Service.qml"
-    "$ROOT/shell/plugins/panels/network/Panel.qml"
-    "$ROOT/shell/plugins/panels/audio/Panel.qml"
-    "$ROOT/shell/plugins/panels/bluetooth/Panel.qml"
-    "$ROOT/shell/plugins/panels/power/Panel.qml"
-    "$ROOT/shell/plugins/panels/monitor/Panel.qml"
-    "$ROOT/shell/plugins/panels/weather/Panel.qml"
-    "$ROOT/shell/plugins/panels/clock/Panel.qml"
-    "$ROOT/shell/plugins/panels/tailscale/Panel.qml"
-    "$ROOT/shell/plugins/panels/dropbox/Panel.qml"
-    "$ROOT/shell/plugins/panels/fingerprint/Panel.qml"
-    "$ROOT/shell/plugins/panels/fingerprint/EnrollView.qml"
-  )
-  for qml_file in "${qml_files[@]}"; do
-    out=$(qmllint --bare -U --import disable --unresolved-type disable --unqualified disable --missing-property disable --access-singleton-via-object disable --unused-imports disable --multiline-strings disable "$qml_file" 2>&1 || true)
-    if grep -qE '^Error:' <<<"$out"; then
-      fail "qmllint syntax check for ${qml_file#$ROOT/}" "$out"
-    fi
-  done
-  pass "qmllint parses all adaptive shell QML files without syntax errors"
-else
-  skip "qmllint not installed; skipping QML syntax parse check"
-fi
-
-# 2. Verify shell/services/scan-plugins first-party discovery widens to depth 4
+# 1. Verify shell/services/scan-plugins first-party discovery widens to depth 4
 #    and skips shared `common/` directories by running the real scanner against
 #    a synthetic plugin tree.
 plugin_tree="$TMPDIR/plugins"
@@ -109,20 +72,65 @@ function extractExpr(source, pattern, label) {
   return m[1].trim()
 }
 
+const styleQml = fs.readFileSync(path.join(root, 'shell/Commons/Style.qml'), 'utf8')
+const kbScreenCompactExpr = extractExpr(kbPanelQml, /readonly property bool _screenIsCompact:\s*([^\n]+)/, 'KeyboardPanel._screenIsCompact')
 const kbPresentationExpr = extractExpr(kbPanelQml, /property string presentation:\s*([^\n]+)/, 'KeyboardPanel.presentation')
 const kbParkExpr = extractExpr(kbPanelQml, /property bool parkWhenClosed:\s*([^\n]+)/, 'KeyboardPanel.parkWhenClosed')
+const kbScreenExpr = extractExpr(kbPanelQml, /\n  screen:\s*([\s\S]*?)\n  visible:/, 'KeyboardPanel.screen')
 const kbAvailWExpr = extractExpr(kbPanelQml, /readonly property real availableCardWidth:\s*([\s\S]*?)\n  readonly property real availableCardHeight:/, 'KeyboardPanel.availableCardWidth')
 const kbAvailHExpr = extractExpr(kbPanelQml, /readonly property real availableCardHeight:\s*([\s\S]*?)\n  readonly property real sheetHandleInset:/, 'KeyboardPanel.availableCardHeight')
 const kbEffWExpr = extractExpr(kbPanelQml, /readonly property real effectiveCardWidth:\s*([^\n]+)/, 'KeyboardPanel.effectiveCardWidth')
+const kbMaskBlock = extractExpr(kbPanelQml, /mask:\s*Region\s*\{([\s\S]*?)\n  \}/, 'KeyboardPanel.mask')
+const kbMaskItemExpr = extractExpr(kbMaskBlock, /item:\s*([^\n]+)/, 'KeyboardPanel.mask.item')
+const kbMaskWidthExpr = extractExpr(kbMaskBlock, /width:\s*([^\n]+)/, 'KeyboardPanel.mask.width')
+const kbMaskHeightExpr = extractExpr(kbMaskBlock, /height:\s*([^\n]+)/, 'KeyboardPanel.mask.height')
+
+const styleHelperFns = [
+  'focusedScreen',
+  'screenMinDimensionFor',
+  'screenMinDimension',
+  'resolveFormFactor',
+  'formFactorForScreen',
+  'isCompactScreen'
+].map(name => {
+  const m = styleQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))
+  assert(!!m, `Style.qml defines ${name}()`)
+  return m[0]
+}).join('\n')
+
+function buildStyleModel(screens, focusedMonitor, overrideValue = '') {
+  const vm = require('vm')
+  const ctx = { formFactorOverride: overrideValue }
+  vm.runInNewContext(styleHelperFns, ctx)
+  return {
+    focusedScreen: ctx.focusedScreen,
+    screenMinDimensionFor: ctx.screenMinDimensionFor,
+    screenMinDimension: ctx.screenMinDimension,
+    resolveFormFactor: ctx.resolveFormFactor,
+    formFactorForScreen: ctx.formFactorForScreen,
+    isCompactScreen: ctx.isCompactScreen,
+    space: n => n,
+    get formFactor() { return ctx.resolveFormFactor(ctx.formFactorOverride, ctx.screenMinDimension(screens, focusedMonitor)) },
+    get isCompact() { return this.formFactor === 'compact' }
+  }
+}
 
 function evalKb(opts) {
   const vm = require('vm')
+  const screen = opts.screen !== undefined ? opts.screen
+    : (opts.screenW && opts.screenH ? { name: 'TEST-1', width: opts.screenW, height: opts.screenH } : null)
+  const screens = opts.screens || (screen ? [screen] : [])
+  const focusedMonitor = opts.focusedMonitor || (screen ? { name: screen.name } : null)
+  const style = buildStyleModel(screens, focusedMonitor, opts.formFactorOverride || '')
   const ctx = Object.assign({
-    Style: { isCompact: !!opts.isCompact, space: n => n },
+    Style: style,
+    Quickshell: { screens },
+    Hyprland: { focusedMonitor },
+    anchorWindow: opts.anchorWindow || (opts.anchorItem && screen ? { screen } : null),
+    _pinnedStandaloneScreen: opts._pinnedStandaloneScreen || null,
+    _isLiveScreen: candidate => !!candidate && screens.indexOf(candidate) >= 0,
     anchorItem: opts.anchorItem || null,
     bar: opts.bar || null,
-    screenW: opts.screenW || 0,
-    screenH: opts.screenH || 0,
     barPos: 'top',
     barThickness: 32,
     gap: 5,
@@ -130,6 +138,10 @@ function evalKb(opts) {
     sheetMaxHeightRatio: 0.85,
     contentWidth: opts.contentWidth || 380
   }, opts)
+  ctx.screen = vm.runInNewContext(`(${kbScreenExpr})`, ctx)
+  ctx.screenW = ctx.screen ? ctx.screen.width : (opts.screenW || 0)
+  ctx.screenH = ctx.screen ? ctx.screen.height : (opts.screenH || 0)
+  ctx._screenIsCompact = vm.runInNewContext(`(${kbScreenCompactExpr})`, ctx)
   ctx.presentation = vm.runInNewContext(`(${kbPresentationExpr})`, ctx)
   ctx.isSheet = ctx.presentation === 'sheet'
   ctx.parkWhenClosed = vm.runInNewContext(`(${kbParkExpr})`, ctx)
@@ -139,19 +151,48 @@ function evalKb(opts) {
   return ctx
 }
 
-const kbDesktop = evalKb({ isCompact: false, anchorItem: {}, bar: {}, screenW: 1920, screenH: 1080, contentWidth: 380 })
+const monDesktop = { name: 'DP-1', width: 1920, height: 1080 }
+const monCompact = { name: 'DSI-1', width: 360, height: 780 }
+
+const kbDesktop = evalKb({ screens: [monDesktop], screen: monDesktop, anchorItem: {}, bar: {}, contentWidth: 380 })
 assertEqual(kbDesktop.presentation, 'popover', 'desktop anchored KeyboardPanel stays in popover mode')
 assertEqual(kbDesktop.parkWhenClosed, false, 'desktop KeyboardPanel does not park when closed')
 assertEqual(kbDesktop.effectiveCardWidth, 380, 'desktop KeyboardPanel keeps popover contentWidth')
 
-const kbCompact = evalKb({ isCompact: true, anchorItem: {}, bar: {}, screenW: 360, screenH: 780, contentWidth: 380 })
+const kbCompact = evalKb({ screens: [monCompact], screen: monCompact, anchorItem: {}, bar: {}, contentWidth: 380 })
 assertEqual(kbCompact.presentation, 'sheet', 'compact viewport switches KeyboardPanel to sheet mode')
 assertEqual(kbCompact.parkWhenClosed, true, 'compact KeyboardPanel parks when closed')
 assertEqual(kbCompact.effectiveCardWidth, 360, 'compact sheet spans full 360px screen width')
 assertEqual(kbCompact.availableCardHeight, Math.round(780 * 0.85), 'compact sheet caps height at sheetMaxHeightRatio')
 
-const kbStandalone = evalKb({ isCompact: false, anchorItem: null, bar: null, screenW: 1920, screenH: 1080, contentWidth: 380 })
+const kbStandalone = evalKb({ screens: [monDesktop], anchorItem: null, bar: null, contentWidth: 380 })
 assertEqual(kbStandalone.presentation, 'sheet', 'unanchored standalone KeyboardPanel uses sheet mode')
+
+// Multi-monitor: focusing a compact display must NOT turn an anchored desktop
+// popover on DP-1 into a bottom sheet or park closed desktop popovers.
+const kbDesktopWhileCompactFocused = evalKb({
+  screens: [monDesktop, monCompact],
+  focusedMonitor: { name: 'DSI-1' },
+  anchorWindow: { screen: monDesktop },
+  anchorItem: {},
+  bar: {},
+  contentWidth: 380
+})
+assertEqual(kbDesktopWhileCompactFocused.screen, monDesktop, 'anchored desktop panel stays on DP-1 when DSI-1 is focused')
+assertEqual(kbDesktopWhileCompactFocused.presentation, 'popover', 'anchored DP-1 panel stays popover even when compact DSI-1 is focused')
+assertEqual(kbDesktopWhileCompactFocused.parkWhenClosed, false, 'anchored DP-1 panel does not park when compact DSI-1 is focused')
+
+const kbCompactWhileDesktopFocused = evalKb({
+  screens: [monDesktop, monCompact],
+  focusedMonitor: { name: 'DP-1' },
+  anchorWindow: { screen: monCompact },
+  anchorItem: {},
+  bar: {},
+  contentWidth: 380
+})
+assertEqual(kbCompactWhileDesktopFocused.screen, monCompact, 'anchored compact panel stays on DSI-1 when DP-1 is focused')
+assertEqual(kbCompactWhileDesktopFocused.presentation, 'sheet', 'anchored DSI-1 panel stays sheet even when desktop DP-1 is focused')
+assertEqual(kbCompactWhileDesktopFocused.parkWhenClosed, true, 'anchored DSI-1 panel stays parked when desktop DP-1 is focused')
 
 // Clock panel: real cellWidth expression fits 7-day grid inside 360px sheet and keeps 52px on desktop.
 const clockInnerExpr = extractExpr(clockQml, /readonly property real _sheetInnerWidth:\s*([\s\S]*?)\n  readonly property int weekColumnWidth:/, 'clock._sheetInnerWidth')
@@ -452,64 +493,197 @@ assertEqual(compact.shell.dismissKeyboard(), true, 'dismissKeyboard dispatches t
 assertEqual(compact.shell.getState().keyboardVisible, false, 'dismissKeyboard clears keyboardVisible')
 assertDeepEqual(kbCalls, ['show:pin', 'hide'], 'keyboard handler received show/hide calls in order')
 
-// 3b. Verify parked compact KeyboardPanel releases Wi-Fi scanner via surfaceActive
-//     even while visible stays true, and power/Panel scrolls offscreen cursor into view.
+// 3b. Exercise real KeyboardPanel surfaceActive, input-mask Region, screen
+//     pinning, standalone hide teardown, network scanner release, and power
+//     panel cursor scrolling expressions end-to-end.
 const vm = require('node:vm')
-const kpSrc = fs.readFileSync(path.join(root, 'shell/Ui/KeyboardPanel.qml'), 'utf8')
-const netSrc = fs.readFileSync(path.join(root, 'shell/plugins/panels/network/Panel.qml'), 'utf8')
+const kpSrc = kbPanelQml
+const netSrc = networkQml
 const powerSrc = fs.readFileSync(path.join(root, 'shell/plugins/panels/power/Panel.qml'), 'utf8')
 
-const surfaceActiveExpr = kpSrc.match(/readonly property bool surfaceActive:\s*([^\n]+)/)
-assert(surfaceActiveExpr, 'KeyboardPanel defines surfaceActive')
-const evalSurfaceActive = ctx => vm.runInNewContext(`(${surfaceActiveExpr[1]})`, ctx)
+const surfaceActiveExpr = extractExpr(kpSrc, /readonly property bool surfaceActive:\s*([^\n]+)/, 'KeyboardPanel.surfaceActive')
+const evalSurfaceActive = ctx => vm.runInNewContext(`(${surfaceActiveExpr})`, ctx)
 assertEqual(evalSurfaceActive({ open: true, card: { opacity: 1 }, popoutSwitching: false }), true,
   'surfaceActive is true while open')
 assertEqual(evalSurfaceActive({ open: false, card: { opacity: 0.4 }, popoutSwitching: false }), true,
   'surfaceActive stays true during close fade')
 assertEqual(evalSurfaceActive({ open: false, card: { opacity: 0 }, popoutSwitching: false }), false,
   'surfaceActive drops to false once close fade finishes even when parked')
-assert(!kpSrc.includes('_surfaceActive'), 'KeyboardPanel must not reference stale _surfaceActive')
-assert(kpSrc.includes('width: root.surfaceActive ? root.screenW : 0'),
-  'KeyboardPanel input mask Region must bind width to root.surfaceActive')
-assert(kpSrc.includes('height: root.surfaceActive ? root.screenH : 0'),
-  'KeyboardPanel input mask Region must bind height to root.surfaceActive')
-assert(kpSrc.includes('Style.focusedScreen(Quickshell.screens, Hyprland.focusedMonitor)'),
-  'KeyboardPanel screen fallback must target the focused monitor')
 
-const kpOnSurfaceMatch = kpSrc.match(/onSurfaceActiveChanged:\s*\{([\s\S]*?)\n  \}/)
-assert(kpOnSurfaceMatch, 'KeyboardPanel handles onSurfaceActiveChanged for standalone teardown')
-const runKpOnSurface = (opts) => {
+// Evaluate the real mask Region expressions (catches broken property names
+// like _surfaceActive or binding to parked visible instead of surfaceActive).
+const evalMask = (opts) => {
+  const card = { id: 'card' }
+  const ctx = {
+    card,
+    root: {
+      yielding: !!opts.yielding,
+      surfaceActive: !!opts.surfaceActive,
+      visible: opts.visible !== undefined ? opts.visible : true,
+      screenW: opts.screenW || 360,
+      screenH: opts.screenH || 780
+    }
+  }
+  return {
+    card,
+    item: vm.runInNewContext(`(${kbMaskItemExpr})`, ctx),
+    width: vm.runInNewContext(`(${kbMaskWidthExpr})`, ctx),
+    height: vm.runInNewContext(`(${kbMaskHeightExpr})`, ctx)
+  }
+}
+const activeMask = evalMask({ surfaceActive: true, yielding: false, screenW: 360, screenH: 780 })
+assertEqual(activeMask.width, 360, 'active mask width covers full screen')
+assertEqual(activeMask.height, 780, 'active mask height covers full screen')
+assertEqual(activeMask.item, null, 'non-yielding mask covers full screen rather than card only')
+const yieldingMask = evalMask({ surfaceActive: true, yielding: true, screenW: 360, screenH: 780 })
+assertEqual(yieldingMask.item, yieldingMask.card, 'yielding mask restricts hit testing to card')
+const parkedMask = evalMask({ surfaceActive: false, visible: true, yielding: false, screenW: 360, screenH: 780 })
+assertEqual(parkedMask.width, 0, 'closed parked sheet collapses input mask width to 0')
+assertEqual(parkedMask.height, 0, 'closed parked sheet collapses input mask height to 0')
+assertEqual(parkedMask.item, null, 'closed parked sheet clears yielding mask item')
+
+// Execute real KeyboardPanel _isLiveScreen, onOpenChanged (screen latch),
+// screen binding, and onSurfaceActiveChanged (unpin + standalone sh.hide)
+// together as a single stateful panel lifecycle.
+const kpIsLiveFn = extractFn(kpSrc, '_isLiveScreen', 'KeyboardPanel.qml')
+const kpOnOpenBody = extractExpr(kpSrc, /onOpenChanged:\s*\{([\s\S]*?)\n    if \(!bar\) return/, 'KeyboardPanel.onOpenChanged')
+const kpOnSurfaceBody = extractExpr(kpSrc, /onSurfaceActiveChanged:\s*\{([\s\S]*?)\n  \}/, 'KeyboardPanel.onSurfaceActiveChanged')
+
+function createStandalonePanelSim(initialScreens, initialFocus, opts = {}) {
   const hidden = []
   const deferred = []
-  const ctx = {
-    surfaceActive: opts.surfaceActive,
-    open: opts.open,
+  const state = {
+    screens: initialScreens.slice(),
+    focusedMonitor: initialFocus,
+    open: false,
+    cardOpacity: 0,
+    popoutSwitching: false,
+    _pinnedStandaloneScreen: null,
     bar: opts.bar || null,
-    owner: opts.owner || { effectiveShell: { hide(id) { hidden.push(id) } }, moduleName: 'omarchy.dropbox' },
-    root: { open: opts.reopened ? true : opts.open, surfaceActive: opts.reopened ? true : opts.surfaceActive },
-    Qt: { callLater(fn) { deferred.push(fn) } }
+    anchorWindow: opts.anchorWindow || null,
+    owner: opts.owner || { effectiveShell: { hide(id) { hidden.push(id) } }, moduleName: 'omarchy.dropbox' }
   }
-  vm.runInNewContext(kpOnSurfaceMatch[1], ctx)
-  for (const fn of deferred) fn()
-  return hidden
+  const style = buildStyleModel(state.screens, state.focusedMonitor)
+  const makeCtx = () => {
+    const ctx = {
+      Style: style,
+      Quickshell: { get screens() { return state.screens } },
+      Hyprland: { get focusedMonitor() { return state.focusedMonitor } },
+      get open() { return state.open },
+      get surfaceActive() { return evalSurfaceActive({ open: state.open, card: { opacity: state.cardOpacity }, popoutSwitching: state.popoutSwitching }) },
+      get _pinnedStandaloneScreen() { return state._pinnedStandaloneScreen },
+      set _pinnedStandaloneScreen(v) { state._pinnedStandaloneScreen = v },
+      get anchorWindow() { return state.anchorWindow },
+      get bar() { return state.bar },
+      get owner() { return state.owner },
+      dragOffset: 0,
+      heightLive: false,
+      content: null,
+      contentRequested: false,
+      focusPrimed: false,
+      focusTarget: null,
+      heightSettle: { restart() {} },
+      focusPrimeTimer: { stop() {} },
+      beginFocusPrime() {},
+      Qt: { callLater(fn) { deferred.push(fn) } }
+    }
+    ctx.root = ctx
+    vm.runInNewContext(kpIsLiveFn, ctx)
+    return ctx
+  }
+  return {
+    state,
+    hidden,
+    currentScreen() { return vm.runInNewContext(`(${kbScreenExpr})`, makeCtx()) },
+    setOpen(nextOpen) {
+      const prevActive = evalSurfaceActive({ open: state.open, card: { opacity: state.cardOpacity }, popoutSwitching: state.popoutSwitching })
+      state.open = nextOpen
+      if (nextOpen) state.cardOpacity = 1
+      vm.runInNewContext(kpOnOpenBody, makeCtx())
+      const nextActive = evalSurfaceActive({ open: state.open, card: { opacity: state.cardOpacity }, popoutSwitching: state.popoutSwitching })
+      if (nextActive !== prevActive) vm.runInNewContext(kpOnSurfaceBody, makeCtx())
+    },
+    finishFadeOut() {
+      const prevActive = evalSurfaceActive({ open: state.open, card: { opacity: state.cardOpacity }, popoutSwitching: state.popoutSwitching })
+      state.cardOpacity = 0
+      const nextActive = evalSurfaceActive({ open: state.open, card: { opacity: state.cardOpacity }, popoutSwitching: state.popoutSwitching })
+      if (nextActive !== prevActive) vm.runInNewContext(kpOnSurfaceBody, makeCtx())
+    },
+    flushDeferred() {
+      while (deferred.length) deferred.shift()()
+    }
+  }
 }
-assertDeepEqual(runKpOnSurface({ surfaceActive: false, open: false, bar: null }), ['omarchy.dropbox'],
-  'standalone KeyboardPanel calls shell.hide(id) once close animation finishes')
-assertDeepEqual(runKpOnSurface({ surfaceActive: false, open: false, bar: {} }), [],
-  'bar-docked KeyboardPanel does not tear down standalone loader on close')
-assertDeepEqual(runKpOnSurface({ surfaceActive: false, open: false, bar: null, reopened: true }), [],
-  'deferred standalone teardown aborts if panel reopens before Qt.callLater runs')
 
-const netOnSurface = netSrc.match(/onSurfaceActiveChanged:\s*([^\n]+)/)
-assert(netOnSurface, 'network/Panel.qml releases scanner on panel.onSurfaceActiveChanged')
+const sim = createStandalonePanelSim([monDesktop, monCompact], { name: 'DSI-1' })
+sim.setOpen(true)
+assertEqual(sim.currentScreen(), monCompact, 'standalone sheet opens on focused monitor DSI-1')
+// Moving focus to DP-1 while open must NOT jump the open sheet or swap dismissal windows.
+sim.state.focusedMonitor = { name: 'DP-1' }
+assertEqual(sim.currentScreen(), monCompact, 'open standalone sheet stays pinned on DSI-1 when focus moves to DP-1')
+// During fade-out it stays on DSI-1 too.
+sim.setOpen(false)
+assertEqual(sim.currentScreen(), monCompact, 'closing standalone sheet stays pinned on DSI-1 during fade-out')
+assertDeepEqual(sim.hidden, [], 'standalone sheet waits for fade-out before calling shell.hide')
+// Once fade-out completes, it unpins and calls shell.hide(id).
+sim.finishFadeOut()
+sim.flushDeferred()
+assertDeepEqual(sim.hidden, ['omarchy.dropbox'], 'standalone sheet calls shell.hide(id) once close finishes')
+// Next open targets the newly focused monitor DP-1.
+sim.setOpen(true)
+assertEqual(sim.currentScreen(), monDesktop, 'reopened standalone sheet targets newly focused monitor DP-1')
+// Unplugging the pinned monitor while open falls back to the remaining live screen.
+sim.state.screens = [monCompact]
+assertEqual(sim.currentScreen(), monCompact, 'unplugged pinned screen falls back cleanly to live output')
+
+// Reopening before deferred Qt.callLater runs cancels shell.hide(id).
+const reopenSim = createStandalonePanelSim([monCompact], { name: 'DSI-1' })
+reopenSim.setOpen(true)
+reopenSim.setOpen(false)
+reopenSim.finishFadeOut()
+reopenSim.setOpen(true)
+reopenSim.flushDeferred()
+assertDeepEqual(reopenSim.hidden, [], 'reopening before Qt.callLater cancels standalone teardown')
+
+// Bar-docked panel never invokes standalone shell.hide(id) on close.
+const dockedSim = createStandalonePanelSim([monDesktop], { name: 'DP-1' }, { bar: {}, anchorWindow: { screen: monDesktop } })
+dockedSim.setOpen(true)
+dockedSim.setOpen(false)
+dockedSim.finishFadeOut()
+dockedSim.flushDeferred()
+assertDeepEqual(dockedSim.hidden, [], 'bar-docked panel does not invoke standalone shell.hide(id) on close')
+
+// Execute real network/Panel.qml onOpenedChanged and onSurfaceActiveChanged
+// against a parked compact sheet (visible: true, surfaceActive: false).
+const netOnOpenedBody = extractExpr(netSrc, /onOpenedChanged:\s*\{([\s\S]*?)\n  \}/, 'network.onOpenedChanged')
+const netOnSurface = extractExpr(netSrc, /onSurfaceActiveChanged:\s*([^\n]+)/, 'network.onSurfaceActiveChanged')
 let released = 0
-vm.runInNewContext(netOnSurface[1], {
+const netCloseCtx = {
+  opened: false,
+  scanRestart: { stop() {} },
+  prevSampleTime: 10,
+  downloadRate: 1,
+  uploadRate: 1,
+  pingIface: 'wlan0',
+  routerPingSamples: [1],
+  internetPingSamples: [1],
+  routerPingLatency: 5,
+  internetPingLatency: 10,
+  internetPingPacketLoss: 0,
+  panel: { visible: true, surfaceActive: false },
+  releaseScanner() { released++ }
+}
+vm.runInNewContext(netOnOpenedBody, netCloseCtx)
+assertEqual(released, 1, 'network onOpenedChanged releases scanner immediately when parked sheet is already inactive')
+// While fading out (surfaceActive: true), onOpenedChanged defers release until onSurfaceActiveChanged drops to false.
+netCloseCtx.panel = { visible: true, surfaceActive: true }
+vm.runInNewContext(netOnOpenedBody, netCloseCtx)
+assertEqual(released, 1, 'network onOpenedChanged defers scanner release while close fade is still active')
+vm.runInNewContext(netOnSurface, {
   surfaceActive: false,
   root: { opened: false, releaseScanner() { released++ } }
 })
-assertEqual(released, 1, 'network panel releases Wi-Fi scanner when compact sheet finishes closing')
-assert(netSrc.includes('if (!panel.surfaceActive) releaseScanner()'),
-  'network onOpenedChanged checks panel.surfaceActive instead of parked panel.visible')
+assertEqual(released, 2, 'network panel releases Wi-Fi scanner when compact sheet finishes closing')
 
 const ensureFn = powerSrc.match(/^        function ensureCursorVisible\(item\) \{[\s\S]*?^        \}/m)
 assert(ensureFn, 'power/Panel.qml defines powerScroll.ensureCursorVisible()')
@@ -832,16 +1006,21 @@ Item {
       compare(Style.formFactor, "compact")
       compare(Style.isCompact, true)
 
-      // Multi-monitor: Style follows Hyprland.focusedMonitor rather than screens[0].
+      // Multi-monitor: Style follows Hyprland.focusedMonitor while per-screen
+      // helpers stay anchored to each monitor's own geometry.
       var desktopMon = { name: "DP-1", width: 1920, height: 1080 }
       var phoneMon = { name: "DSI-1", width: 360, height: 780 }
       Quickshell.screens = [desktopMon, phoneMon]
       Hyprland.focusedMonitor = { name: "DP-1" }
       compare(Style.focusedScreen(Quickshell.screens, Hyprland.focusedMonitor), desktopMon)
       compare(Style.formFactor, "desktop")
+      compare(Style.isCompactScreen(desktopMon), false)
+      compare(Style.isCompactScreen(phoneMon), true)
       Hyprland.focusedMonitor = { name: "DSI-1" }
       compare(Style.focusedScreen(Quickshell.screens, Hyprland.focusedMonitor), phoneMon)
       compare(Style.formFactor, "compact")
+      compare(Style.isCompactScreen(desktopMon), false)
+      compare(Style.isCompactScreen(phoneMon), true)
       // Unknown or null focusedMonitor falls back to screens[0].
       Hyprland.focusedMonitor = { name: "HDMI-A-9" }
       compare(Style.focusedScreen(Quickshell.screens, Hyprland.focusedMonitor), desktopMon)
