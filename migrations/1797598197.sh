@@ -32,8 +32,11 @@ cmp -s "$launcher" <(legacy_launcher) || exit 0
 # edited to it, so make the same decision here before refreshing the copy.
 PATH="$PATH:${MISE_SHIMS_DIR:-${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims}"
 
+# omarchy-agent-launcher skips a copy that sits beside Grok's desktop app, so
+# refresh it here.
 if omarchy-default-agent --installed grok 2>/dev/null; then
-  omarchy-agent-launcher grok
+  install -m 644 "$OMARCHY_PATH/default/applications/omarchy-agent-grok.desktop" "$launcher" || exit 1
+  update-desktop-database "$applications" 2>/dev/null || true
 else
   rm -f "$launcher"
   update-desktop-database "$applications" 2>/dev/null || true
