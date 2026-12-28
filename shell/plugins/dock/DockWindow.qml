@@ -82,11 +82,11 @@ PanelWindow {
   readonly property bool contentShown: shown && !tucked
 
   readonly property int gap: Style.spacing.xs
-  // The icons give way before the dock outgrows its screen.
+  // The icons give way before the dock outgrows the room the bar leaves it.
   readonly property int iconSize: {
     var wanted = Math.max(16, Math.min(96, Number(Border.value("dock", "icon-size")) || 36)) * Style.fontScale
-    var length = screen ? (vertical ? screen.height : screen.width) : 0
-    return Math.round(Math.min(wanted, Math.max(16, length / (appRepeater.count + 2) - iconInset * 2)))
+    var length = !screen ? 0 : vertical ? screen.height - Style.bar.sizeHorizontal : screen.width - Style.bar.sizeVertical
+    return Math.round(Math.min(wanted, Math.max(16, Math.floor(length / (appRepeater.count + 2)) - iconInset * 2)))
   }
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
