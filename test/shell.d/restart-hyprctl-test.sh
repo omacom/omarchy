@@ -8,6 +8,7 @@ test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
 log="$test_tmp/hyprctl.log"
+pacman_lock="$test_tmp/db.lck"
 mkdir -p "$test_tmp/bin" "$test_tmp/empty-runtime" "$test_tmp/empty-proc"
 cat >"$test_tmp/bin/hyprctl" <<'SH'
 #!/bin/bash
@@ -24,6 +25,7 @@ chmod +x "$test_tmp/bin/hyprctl"
 reload() {
   : >"$log"
   env -u OMARCHY_RELOAD_SKIP_REPLACED \
+    OMARCHY_PACMAN_LOCK="$pacman_lock" \
     XDG_RUNTIME_DIR="$test_tmp/empty-runtime" \
     OMARCHY_RESTART_HYPRCTL_PROC_ROOT="$test_tmp/empty-proc" \
     OMARCHY_HYPRLAND_RELOAD_GUARD_STATE_DIR="$test_tmp/reload-guard" \
@@ -38,24 +40,27 @@ reload env -u HYPRLAND_INSTANCE_SIGNATURE
 [[ $(<"$log") == "--instance 0 reload" ]] || fail "reaches Hyprland outside the session" "$(<"$log")"
 pass "reaches the running Hyprland outside the session"
 
-# A package transaction pauses auto-reload, which an explicit reload bypasses.
+touch "$pacman_lock"
+reload env HYPRLAND_INSTANCE_SIGNATURE=abc_1_1
+[[ $(<"$log") == "reload" ]] || fail "reloads during an unrelated package transaction" "$(<"$log")"
+pass "reloads during an unrelated package transaction"
+
+# A settings transaction pauses auto-reload, which an explicit reload bypasses.
 mkdir -p "$test_tmp/reload-guard"
 printf '%s\tfalse\tfalse\n' "$test_tmp/empty-runtime" >"$test_tmp/reload-guard/abc_1_1"
-pacman_lock="$test_tmp/db.lck"
-touch "$pacman_lock"
 for signature in abc_1_1 ""; do
-  reload env OMARCHY_PACMAN_LOCK="$pacman_lock" HYPRLAND_INSTANCE_SIGNATURE="$signature"
+  reload env HYPRLAND_INSTANCE_SIGNATURE="$signature"
   [[ ! -s $log ]] || fail "does not bypass a paused package transaction" "$(<"$log")"
 done
 pass "defers session and outside-session reloads while a transaction is paused"
 # If pacman aborted before PostTransaction, its lock is gone even though the
 # pause marker remains; manual reloads should still apply settings.
 rm -f "$pacman_lock"
-reload env OMARCHY_PACMAN_LOCK="$pacman_lock" HYPRLAND_INSTANCE_SIGNATURE=abc_1_1
+reload env HYPRLAND_INSTANCE_SIGNATURE=abc_1_1
 [[ $(<"$log") == "reload" ]] || fail "reloads when a stale pause marker remains after pacman exited" "$(<"$log")"
 pass "reloads when a stale pause marker remains after pacman exited"
 rm -rf "$test_tmp/reload-guard"
-reload env OMARCHY_PACMAN_LOCK="$pacman_lock" HYPRLAND_INSTANCE_SIGNATURE=abc_1_1
+reload env HYPRLAND_INSTANCE_SIGNATURE=abc_1_1
 [[ $(<"$log") == "reload" ]] || fail "reloads again after the transaction resumes" "$(<"$log")"
 pass "reloads again after the transaction resumes"
 
