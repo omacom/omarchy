@@ -1144,28 +1144,41 @@ pass "signing in does not install desktop apps"
   # A registry that can't be saved leaves the next primary's login in its own
   # home as well, so trying again still finds it.
   STATE="$ROOT/bin/omarchy-agent-account-state" OTHER_HOME="$test_tmp/other-codex-home" python3 - <<'PY' || fail "a failed save while promoting keeps the next primary's login"
-import importlib.machinery, importlib.util, json, os, pwd, subprocess
+import importlib.machinery, importlib.util, json, os, pwd, subprocess, time
 from pathlib import Path
 loader = importlib.machinery.SourceFileLoader("state", os.environ["STATE"])
 spec = importlib.util.spec_from_loader(loader.name, loader)
 state = importlib.util.module_from_spec(spec)
 loader.exec_module(state)
 
+def wait_for_codex(session):
+  cmdline = Path(f"/proc/{session.pid}/cmdline")
+  deadline = time.monotonic() + 5
+  while time.monotonic() < deadline and session.poll() is None:
+    if cmdline.read_bytes().startswith(b"codex\0"):
+      return
+    time.sleep(0.01)
+  raise AssertionError("the stand-in Codex session did not start")
+
+class RegistrySaveError(OSError):
+  pass
+
 def broken_save(provider, registry):
-  raise OSError("disk full")
+  raise RegistrySaveError("disk full")
 state.save = broken_save
-# Popen waits for exec, so /proc already names the running session.
 with subprocess.Popen(["codex", "30"], executable="sleep", env={"HOME": os.environ["OTHER_HOME"]}) as session:
   try:
+    wait_for_codex(session)
     shared_home = Path(os.environ["OTHER_HOME"]) / ".codex"
     shared_home.symlink_to(state.primary_home("codex"))
     assert session.pid in state.primary_users("codex"), "a shared Codex home keeps its login"
     shared_home.unlink()
-    state.remove("codex", "main")
-  except OSError:
-    pass
-  else:
-    raise SystemExit("remove should fail when the registry can't be saved")
+    try:
+      state.remove("codex", "main")
+    except RegistrySaveError:
+      pass
+    else:
+      raise SystemExit("remove should fail when the registry can't be saved")
   finally:
     session.terminate()
 side = state.accounts_root() / "codex" / "side" / "auth.json"
@@ -1176,6 +1189,7 @@ assert json.loads(side.read_text())["tokens"]["account_id"] == "c-side"
 os.environ["HOME"] = pwd.getpwuid(os.getuid()).pw_dir
 with subprocess.Popen(["codex", "30"], executable="sleep", env={}) as session:
   try:
+    wait_for_codex(session)
     assert session.pid in state.primary_users("codex"), "a default-home Codex session keeps its login"
   finally:
     session.terminate()
