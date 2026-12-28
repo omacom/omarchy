@@ -77,6 +77,16 @@ assertEqual(weather.shouldUseImperial('', 'nl_NL', 'United States of America'), 
 assertEqual(weather.shouldUseImperial('metric', 'en_US', 'US'), false, 'explicit metric unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('imperial', 'nl_NL', 'NL'), true, 'explicit imperial unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('', 'es_US.UTF-8', ''), true, 'non-English US territory locale reads imperial when no country is known')
+
+const tokyo = {
+  current: { time: '2026-12-28T11:45' },
+  daily: { time: ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'] }
+}
+assertDeepEqual(
+  weather.openMeteoForecastDays(tokyo, '2026-12-27').map(day => day.date),
+  ['2026-12-29', '2026-12-30', '2026-12-31'],
+  "weather forecasts the days after the place's own today"
+)
 JS
 
 # 6. CLI contract for omarchy-weather-location (--country optional, validated, backward compatible).

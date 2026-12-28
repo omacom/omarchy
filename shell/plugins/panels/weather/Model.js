@@ -169,10 +169,13 @@ function openMeteoForecastDays(dailyForecastReport, todayString) {
   var daily = dailyForecastReport && dailyForecastReport.daily ? dailyForecastReport.daily : null
   if (!daily || !daily.time) return []
 
+  // The days are the place's own, so its clock says which one is today there.
+  var current = dailyForecastReport.current
+  var today = current && current.time ? String(current.time).slice(0, 10) : todayString
   var result = []
   for (var i = 0; i < daily.time.length && result.length < 3; ++i) {
     var date = daily.time[i]
-    if (!isFutureForecastDate(date, todayString)) continue
+    if (!isFutureForecastDate(date, today)) continue
 
     var maxC = daily.temperature_2m_max ? daily.temperature_2m_max[i] : ""
     var minC = daily.temperature_2m_min ? daily.temperature_2m_min[i] : ""
