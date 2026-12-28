@@ -25,6 +25,7 @@ with tempfile.TemporaryDirectory(prefix='s-qml-') as td:
     service.write_text(service.read_text().replace('  id: root\n', '''  id: root
   property alias yearRetry: retryYear
   property alias albumRetry: retryAlbum
+  readonly property bool lookupPending: yearRequest.busy || albumRequest.busy || retryYear.running || retryAlbum.running
 ''', 1))
     for name in ('Ui', 'Commons'):
         (fixture/name).symlink_to((ROOT/'shell')/name, target_is_directory=True)
@@ -295,10 +296,11 @@ ShellRoot {
       }
     }
   }
-  // Keep each failing song playing for several backoff periods.
+  // Wait for both searches to settle, then watch for unexpected retries.
   Timer {
-    interval: 1500; repeat: true
+    interval: 3 * Math.max(shared.yearRetry.interval, shared.albumRetry.interval)
     running: currentTrack.expectedId !== "" && shared.track?.id === currentTrack.expectedId
+        && !shared.lookupPending
     onTriggered: {
       if (shared.year !== null || shared.albumTracks !== null) throw new Error("failed search retained metadata")
       if (root.step === 6) {
