@@ -31,7 +31,7 @@ ln -s "$tmp/dots/shell.toml" "$tmp/home/.config/omarchy/shell.toml"
 
 theme_font="$tmp/home/.local/state/omarchy/current/theme/unpacked/fontconfig.conf"
 mkdir -p "$(dirname "$theme_font")"
-touch "$theme_font"
+printf '<test name="prgname"><string>%s</string></test><edit name="family"><string>Hyprland</string></edit>\n' foot Hyprland >"$theme_font"
 font_name='B&H <Mono> "Pro" / 1'\''s'
 HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "$font_name"
 
@@ -46,7 +46,7 @@ grep -Fxq 'font=B&H <Mono> "Pro" / 1'\''s:size=11' "$tmp/dots/foot.ini" ||
 grep -Fq '<string>B&amp;H &lt;Mono&gt; &quot;Pro&quot; / 1&apos;s</string>' "$tmp/home/.config/fontconfig/fonts.conf" ||
   fail "omarchy-font-set XML-escapes fontconfig family names" "$(<"$tmp/home/.config/fontconfig/fonts.conf")"
 pass "omarchy-font-set escapes special characters and preserves symlinked configs"
-[[ ! -e $theme_font ]] || fail "a font the user picks takes the place of the theme's in terminals"
+grep -q Hyprland "$theme_font" && ! grep -q foot "$theme_font" || fail "a font the user picks takes the place of the theme's in terminals"
 pass "omarchy-font-set takes the place of a theme's terminal font"
 
 # Headless, as install sets a language's font, it writes the configs and signals,

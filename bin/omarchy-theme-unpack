@@ -340,7 +340,7 @@ def titlebar(section, directory):
         lines.append(f"o.titlebar_buttons = {lua(shown)}")
     elif buttons is not None:
         warn("windows.titlebar.buttons must be a list of tables")
-    return lines
+    return lines, config.get("bar_text_font")
 
 
 def frame(section, directory):
@@ -394,12 +394,18 @@ def shell_value(value):
 # Terminals read the user's own config after the theme's, so fontconfig puts the
 # theme's font first, in them alone. Every app can see the theme's fonts folder
 # while it is on, so its fonts take names no other has, which omarchy-font-list
-# leaves out, and come last for a character that an app's own font lacks.
-def terminal_font(name):
-    rules = "\n".join(f"""  <match target="pattern">
-    <test name="prgname"><string>{terminal}</string></test>
-    <edit name="family" mode="prepend_first" binding="strong"><string>Omarchy theme {name}</string><string>{name}</string></edit>
-  </match>""" for terminal in ("alacritty", "foot", "ghostty", "kitty"))
+# leaves out, and come last for a character that an app's own font lacks. Hyprland
+# draws the titlebars, and asks for their font by name. Each rule is a line, as
+# omarchy-font-set takes out those for terminals.
+def theme_fonts(terminal, titlebar):
+    if not terminal and not titlebar:
+        return None
+    asked = [(program, terminal, "") for program in ("alacritty", "foot", "ghostty", "kitty") if terminal]
+    if titlebar:
+        asked.append(("Hyprland", titlebar, f'<test name="family"><string>{titlebar}</string></test>'))
+    rules = "\n".join(f'  <match target="pattern"><test name="prgname"><string>{program}</string></test>{test}'
+                      f'<edit name="family" mode="prepend_first" binding="strong"><string>Omarchy theme {name}</string><string>{name}</string></edit></match>'
+                      for program, name, test in asked)
     return f"""<?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
 <fontconfig>
@@ -431,7 +437,7 @@ def terminals(section):
         lines["kitty.conf"].append(f"background_blur {20 if blur else 0}")
         # GTK asks for blur in its CSS.
         lines["ghostty.conf"] += [f"gtk-custom-css = {OMARCHY_PATH}/default/gtk/glass.css"] if blur else []
-    return lines if values else {}, font and terminal_font(font)
+    return lines if values else {}, font
 
 
 def shell(section):
@@ -665,8 +671,9 @@ def unpack(directory, untrusted, chosen=None):
         "titlebar": lambda section: titlebar(table(section, "windows.titlebar"), directory),
         "frame": lambda section: frame(table(section, "windows.frame"), directory),
     }, "windows")
+    titlebars, titlebar_font = windows.get("titlebar", ([], None))
     # The frame first, so a border the theme sets itself stays.
-    settings["hyprland.lua"] = windows.get("frame", []) + lines + windows.get("titlebar", [])
+    settings["hyprland.lua"] = windows.get("frame", []) + lines + titlebars
     if borders:
         with open(colors, "a", encoding="utf-8") as file:
             file.writelines(f'{key} = "{value}"\n' for key, value in borders.items())
@@ -699,7 +706,7 @@ def unpack(directory, untrusted, chosen=None):
     # What stands in for the user's own pick while the theme is on.
     cursors = checked(document.get("cursors", {}), {"name": text(r"[\w][\w .+-]{0,99}", "a cursor set's name")}, "cursors")
     for file, value in (("cursors", cursors.get("name")), ("layout", layout.get("layout")),
-                        ("fontconfig.conf", font)):
+                        ("fontconfig.conf", theme_fonts(font, titlebar_font))):
         if value:
             write(f"{directory}/unpacked/{file}", value + "\n")
     if arranged := layout_json(document):

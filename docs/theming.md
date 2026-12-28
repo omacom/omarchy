@@ -194,6 +194,8 @@ repeat = 24
 - **Buttons:** the ones listed take the place of Omarchy's, each side filling inward. An `action` is `close`, `tile`, `maximize`, `minimize`, `front` or `back`, and the last two put a window over or under the others. `side`, `size`, `image`, `image_inactive` and `image_hover` are optional.
 - **Frames:** tiled and floating windows both get one. `size` is its width on screen, `slice` the side of the picture's corners and `repeat` the length between them, both in the picture's own pixels. Hyprland's border goes, unless `border_size` is set too, and gaps turned off with `Super + Shift + Backspace` take the frame with them.
 
+`font` is a font's own name, one on the system or in the theme's [`fonts/` folder](#a-themes-own-icons-screensaver-and-fonts).
+
 Hyprland draws the pictures itself, so `omarchy-theme-unpack` draws each once first, and leaves out one that fails or takes over a second. The user's own `plugin.hyprbars` settings in `~/.config/hypr` come after the theme's.
 
 ### Terminals
@@ -374,6 +376,10 @@ selected-background-alpha = 0.35
 
 Stops are spread evenly. `0deg` runs left to right and `90deg` runs top to bottom. The alpha companion multiplies every stop's own alpha. The menu, app grid, clipboard, emoji picker and reminders share the card fill, and all but reminders share the selected-item fill. `[popups]` covers the bar panels, popup cards, and the tray and dock menus; dropdown lists stay solid. Anything that can only take a solid color uses the first stop.
 
+`background-texture = "stripes(#f7f7f7 #ececec 2)"` in `[bar]`, `[popups]`, `[menu]`, `[notifications]` and `[polkit]` lays lines over that fill: two hex colors in turn, each as many pixels high as the number says, or one. A bar has them only while it is solid.
+
+`[dock]` styles the shelf behind a glassy dock: `background-texture`, which also squares its corners, `border`, `border-width`, and `background-alpha` for all of it. `icon-size` is 16 to 64 (36 unless set), and `apps-icon` names an icon to show on the apps button. `frame` in `[bar]` carries the bar's color around the desktop, that many pixels wide up to 128. Windows go over it, so the theme leaves room with `gaps_out`.
+
 ### Surface shadows
 
 Outer shell cards can opt into one shadow per surface section. Shadows are off by default, so existing themes keep their appearance. Set `shadow-alpha` above zero to enable a shadow; setting only its color or geometry does not enable it.
@@ -445,6 +451,16 @@ border-alpha = 0.8
 If a color stop already includes alpha, the stop alpha and `border-alpha` are
 combined.
 
+A border can also be a raised edge, lit from the top left:
+
+```toml
+[popups]
+border = "bevel(#ffffff #dfdfdf #808080 #000000)"
+border-width = 2
+```
+
+The four colors are the outer light, inner light, inner shade and outer shade. Two colors, `bevel(#ffffff #808080)`, make a single ring. In reverse order the edge is sunken. A bevel ignores the border alpha, and with rounded corners it turns into a plain border in the last color. `[bar]` takes `border` and `border-width` too, shown while the bar is solid. Its `item-border` and `active-item-border`, with their widths, go around the items with a label, such as the windows in the window list, and the one in use.
+
 ### Border widths
 
 Border widths accept CSS-style lists:
@@ -513,6 +529,17 @@ focus-border-width = "2 2 2 4"
 ```
 
 Set a border width to `0` to keep the fill but remove that state border.
+
+A few keys are off unless set. `pressed-border` is a held button's border, `field-border` a text field's, and `field-focus-border` that of the one being typed in, which otherwise has the focus border. `field-background` fills text fields, and `normal-background`, `hover-cursor-background`, `focus-background`, `selected-background` and `pressed-background` fill buttons in each state (at rest only those with a border), with a color or a [gradient](#surface-fills):
+
+```toml
+[controls]
+normal-border     = "bevel(#ffffff #808080)"
+pressed-border    = "bevel(#808080 #ffffff)"
+field-border      = "bevel(#808080 #ffffff)"
+field-background  = "#ffffff"
+normal-background = "#ffffff #dddddd 90deg"
+```
 
 ### Surface sections
 
