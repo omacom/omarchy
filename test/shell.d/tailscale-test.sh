@@ -794,6 +794,15 @@ OMARCHY_PATH="$ROOT" HOME="$send_dir" PATH="$send_dir/bin:$ROOT/bin" \
 [[ ! -e $send_dir/chooser.called ]] || fail "tailscale send skips the file chooser when tailscale CLI is missing"
 pass "tailscale send refuses cleanly when the tailscale CLI is missing"
 
+touch "$send_dir/-draft.pdf"
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" >sent-args\n' >"$send_dir/tailscale"
+chmod +x "$send_dir/tailscale"
+(
+  cd "$send_dir"
+  HOME="$send_dir" XDG_STATE_HOME="$send_dir/state" PATH="$send_dir:$send_dir/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-tailscale-send" laptop -draft.pdf
+)
+grep -Fxq -- "-draft.pdf" "$send_dir/sent-args" || fail "Taildrop sends a relative filename starting with a dash"
+
 # Bridges write to the global git config, which must be the fixtures' own.
 unset GIT_CONFIG_GLOBAL
 
