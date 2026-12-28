@@ -21,7 +21,7 @@ output=""
 if [[ -f $log_file && -r $log_file ]]; then
   # Strip carriage returns and ANSI escape sequences, keeping the tail bounded.
   esc=$'\033'
-  output=$(tr -d '\r' <"$log_file" | sed -E "s/${esc}\[[0-9;?]*[ -\/]*[@-~]//g" | tail -n 200) || true
+  output=$(tr -d '\r' <"$log_file" | LC_ALL=C sed -E "s|${esc}\\[[0-9;?]*[ -/]*[@-~]||g" | tail -n 200 | tail -c 16384) || true
 fi
 
 prompt=$(

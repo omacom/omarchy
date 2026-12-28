@@ -162,7 +162,7 @@ pass "failed presentation command cleans up log when notification delivery fails
 
 # 6. omarchy-agent-error builds prompt with command, exit code, log path, and stripped output.
 ansi_log="$tmp/ansi.log"
-printf '\033[31merror:\033[0m replace omarchy-dev?\r\n' >"$ansi_log"
+printf '\033[31merror:\033[0m replace omarchy-dev?\r\n\033[2KERROR: foo\r\n' >"$ansi_log"
 PATH="$mock_bin:$ROOT/bin:$PATH" \
   TEST_AGENT_LOG="$tmp/agent.log" \
   "$ROOT/bin/omarchy-agent-error" 1 "$ansi_log" "omarchy-channel-set stable"
@@ -178,9 +178,23 @@ prompt="${agent_args[2]}"
 [[ $prompt == *"Exit code: 1"* ]] || fail "prompt includes exit code"
 [[ $prompt == *"Log file:  $ansi_log"* ]] || fail "prompt includes log file path"
 [[ $prompt == *"error: replace omarchy-dev?"* ]] || fail "prompt includes stripped captured output"
+[[ $prompt == *"ERROR: foo"* ]] || fail "prompt preserves text after CSI erase sequence"
 pass "omarchy-agent-error hands off failed command and output to default agent"
 
-# 7. omarchy-agent-error rejects non-numeric exit code.
+# 7. omarchy-agent-error bounds captured output by bytes to avoid E2BIG.
+huge_log="$tmp/huge.log"
+LC_ALL=C printf '%020000d\n' 0 >"$huge_log"
+PATH="$mock_bin:$ROOT/bin:$PATH" \
+  TEST_AGENT_LOG="$tmp/agent-huge.log" \
+  "$ROOT/bin/omarchy-agent-error" 1 "$huge_log" "omarchy-update"
+huge_args=()
+while IFS= read -r -d '' arg; do
+  huge_args+=("$arg")
+done <"$tmp/agent-huge.log"
+(( ${#huge_args[2]} < 17000 )) || fail "prompt is bounded by bytes" "${#huge_args[2]}"
+pass "omarchy-agent-error bounds huge output by bytes"
+
+# 8. omarchy-agent-error rejects non-numeric exit code.
 if PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-agent-error" nope "$ansi_log" "cmd" >/dev/null 2>&1; then
   fail "omarchy-agent-error must reject non-numeric exit code"
 fi
