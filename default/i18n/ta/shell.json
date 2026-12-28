@@ -626,6 +626,8 @@
   "network.limitedAccessHeader": "மட்டுப்படுத்தப்பட்ட இணைய அணுகல்",
   "network.networkLost": "வலையமைப்பு இழக்கப்பட்டது",
   "network.noConnection": "இணைப்பு இல்லை",
+  "network.noWifiAdapter": "WI-FI அடாப்டர் கண்டறியப்படவில்லை",
+  "network.noWifiAdapterHint": "அட்டையைக் கண்டறிய omarchy rollcall wifi ஐ இயக்கவும்",
   "network.notConnected": "இணைக்கப்படவில்லை",
   "network.openCaptivePortal": "பிணையத்தில் உள்நுழையவும்",
   "network.otherNetworks": "பிற வலையமைப்புகள்",

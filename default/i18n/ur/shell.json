@@ -626,6 +626,8 @@
   "network.limitedAccessHeader": "محدود انٹرنیٹ رسائی",
   "network.networkLost": "نیٹ ورک منقطع",
   "network.noConnection": "کوئی کنکشن نہیں",
+  "network.noWifiAdapter": "Wi-Fi اڈاپٹر کا پتہ نہیں چلا",
+  "network.noWifiAdapterHint": "کارڈ کی تشخیص کے لیے omarchy rollcall wifi چلائیں",
   "network.notConnected": "منسلک نہیں",
   "network.openCaptivePortal": "نیٹ ورک میں سائن ان کریں",
   "network.otherNetworks": "دیگر نیٹ ورکس",

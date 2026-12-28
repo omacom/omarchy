@@ -626,6 +626,8 @@
   "network.limitedAccessHeader": "BEPERKTE INTERNETTOEGANG",
   "network.networkLost": "Netwerk verloren",
   "network.noConnection": "Geen verbinding",
+  "network.noWifiAdapter": "GEEN WI-FI-ADAPTER GEDETECTEERD",
+  "network.noWifiAdapterHint": "Voer omarchy rollcall wifi uit om de kaart te diagnosticeren",
   "network.notConnected": "NIET VERBONDEN",
   "network.openCaptivePortal": "Aanmelden bij netwerk",
   "network.otherNetworks": "ANDERE NETWERKEN",
