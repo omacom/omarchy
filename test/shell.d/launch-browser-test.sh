@@ -341,6 +341,10 @@ restart_prewarm '[{"pid": 4242, "class": "chrome-app.hey.com__-Default"}]'
 [[ ! -e $notify_restart_log ]] || fail "an update says nothing about the browser it leaves running"
 restart_prewarm ''
 [[ ! -e $systemctl_log ]] || fail "a hidden browser whose windows can't be listed is left alone"
+for invalid in '{}' '[] trailing-garbage' '[{"class":"chromium"}]'; do
+  restart_prewarm "$invalid"
+  [[ ! -e $systemctl_log ]] || fail "an invalid client list leaves the browser running" "$invalid"
+done
 restart_prewarm '' 0
 [[ $(cat "$systemctl_log" 2>/dev/null) == "--user restart omarchy-browser-prewarm.service" ]] ||
   fail "an update starts the hidden browser when none is running, windows or not"
