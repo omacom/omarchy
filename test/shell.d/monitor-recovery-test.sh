@@ -21,7 +21,8 @@ case $1 in
       printf '%s\n' "$OMARCHY_TEST_MONITORS"
     fi
     ;;
-  dispatch) touch "$OMARCHY_TEST_WOKE" ;;
+  -j) printf '%s\n' "$OMARCHY_TEST_ACTIVE" ;;
+  dispatch | eval) touch "$OMARCHY_TEST_WOKE" ;;
 esac
 SH
 chmod +x "$external_tmp/hyprctl"
@@ -63,8 +64,14 @@ if [[ ${OMARCHY_TEST_DISPLAY_TURNED_ON:-} == "1" ]]; then
   rm -f "$OMARCHY_TEST_DISPLAY_FLAG"
 fi
 SH
-printf '#!/bin/bash\n:\n' >"$external_tmp/omarchy-restart-hyprctl"
-chmod +x "$external_tmp/sleep" "$external_tmp/omarchy-restart-hyprctl"
+for command in omarchy-restart-hyprctl omarchy-brightness-display omarchy-brightness-keyboard; do
+  printf '#!/bin/bash\n:\n' >"$external_tmp/$command"
+done
+chmod +x "$external_tmp/sleep" "$external_tmp"/omarchy-*
+
+locked='[{"name":"FALLBACK","solitaryBlockedBy":["LOCK"]}]'
+mkdir -p "$external_tmp/lid/LID0"
+echo open >"$external_tmp/lid/LID0/state"
 
 undocked='[{"name":"eDP-1","disabled":true},{"name":"FALLBACK","disabled":false}]'
 docked='[{"name":"eDP-1","disabled":true},{"name":"HDMI-A-1","disabled":false}]'
@@ -74,10 +81,14 @@ woke="$external_tmp/woke"
 recover() {
   printf 'hl.monitor({ output = "eDP-1", disabled = true })\n' >"$flag"
   rm -f "$waited" "$woke"
+  local after=$1
+  shift
+  (( $# )) || set -- omarchy-hyprland-monitor-internal recover
   HOME="$test_home" PATH="$external_tmp:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
-    OMARCHY_TEST_MONITORS="$undocked" OMARCHY_TEST_MONITORS_AFTER_WAIT="$1" \
+    OMARCHY_TEST_MONITORS="$undocked" OMARCHY_TEST_MONITORS_AFTER_WAIT="$after" \
+    OMARCHY_TEST_ACTIVE="${active:-$undocked}" OMARCHY_ACPI_LID_PATH="$external_tmp/lid" \
     OMARCHY_TEST_WAITED="$waited" OMARCHY_TEST_WOKE="$woke" OMARCHY_TEST_DISPLAY_FLAG="$flag" \
-    "$ROOT/bin/omarchy-hyprland-monitor-internal" recover
+    "$@"
 }
 
 recover "$docked"
@@ -87,6 +98,22 @@ pass "transient HDMI dropout keeps Laptop Display Off"
 recover "$undocked"
 [[ -f $waited && ! -e $flag && -f $woke ]] || fail "real unplug did not restore the display after the wait"
 pass "real unplug restores the laptop display after the wait"
+
+active=$locked recover "$undocked" omarchy-hyprland-monitor-clamshell
+[[ -f $flag && ! -e $woke ]] || fail "locked standby lost the panel setting or enabled it through scale sync"
+active='[{"name":"eDP-1","dpmsStatus":false}]' recover "$undocked"
+[[ -f $flag && ! -e $woke ]] || fail "recovery woke a blanked panel"
+pass "passive recovery leaves locked or blanked displays alone"
+
+active=$locked recover "$docked" omarchy-system-wake
+[[ -f $flag && ! -e $woke ]] || fail "wake during a dropout lost Laptop Display Off"
+active=$locked recover "$undocked" omarchy-system-wake
+[[ -f $waited && ! -e $flag && -f $woke ]] || fail "wake after undocking left no unlock screen"
+echo closed >"$external_tmp/lid/LID0/state"
+active=$locked recover "$undocked" omarchy-system-wake
+[[ -f $flag && ! -e $woke ]] || fail "wake lit the closed laptop"
+echo open >"$external_tmp/lid/LID0/state"
+pass "explicit wake restores the unlock screen only after a confirmed unplug with the lid open"
 
 recover 'not-json'
 [[ -f $flag && ! -e $woke ]] || fail "unanswered monitor recheck cleared Laptop Display Off or woke displays"
@@ -114,4 +141,3 @@ recover_mirror '[{"name":"HDMI-A-1","disabled":false}]'
 recover_mirror '[{"name":"FALLBACK","disabled":false}]'
 [[ ! -e $mirror && -s $external_tmp/reloads ]] || fail "mirror recovery clears the rule after a confirmed unplug"
 pass "mirror recovery waits for a confirmed unplug"
-

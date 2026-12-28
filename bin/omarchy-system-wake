@@ -7,4 +7,4 @@
 
 omarchy-brightness-display on
 omarchy-brightness-keyboard restore
-omarchy-hyprland-monitor-clamshell >/dev/null 2>&1 || true
+OMARCHY_MONITOR_WAKE=1 omarchy-hyprland-monitor-clamshell >/dev/null 2>&1 || true
