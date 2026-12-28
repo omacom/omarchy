@@ -9,6 +9,11 @@ fstab="${OMARCHY_FSTAB:-/etc/fstab}"
 # permissive fmask=0022,dmask=0022.
 if [[ -f $fstab ]]; then
   tmp=$(mktemp)
+  if [[ -r $fstab ]]; then
+    fstab_text=$(cat "$fstab")
+  else
+    fstab_text=$(sudo -n cat "$fstab")
+  fi
   awk '
     $1 !~ /^#/ && $2 == "/boot" && $3 == "vfat" &&
       !($4 ~ /(^|,)fmask=0?[0-7]77(,|$)/ && $4 ~ /(^|,)dmask=0?[0-7]77(,|$)/) {
@@ -19,8 +24,8 @@ if [[ -f $fstab ]]; then
       $4 = kept "fmask=0077,dmask=0077"
     }
     { print }
-  ' "$fstab" >"$tmp"
-  if ! cmp -s "$fstab" "$tmp"; then
+  ' <<<"$fstab_text" >"$tmp"
+  if [[ $fstab_text != "$(cat "$tmp")" ]]; then
     sudo cp "$fstab" "$fstab.omarchy-boot-perms.bak"
     sudo install -m 0644 "$tmp" "$fstab"
     echo "Updated /boot vfat fstab options (backup: $fstab.omarchy-boot-perms.bak)"
