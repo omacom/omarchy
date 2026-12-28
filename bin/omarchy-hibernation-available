@@ -20,7 +20,7 @@ if [[ $SLEEP_STATES != *" disk "* ]]; then
 fi
 
 # The kernel writes the image to one swap area. Only the largest disk swap counts.
-SWAPSIZE_KB=$(awk '!/Filename|zram/ && $3 > largest { largest = $3 } END { print largest + 0 }' "$SWAPS_PATH")
+SWAPSIZE_KB=$(awk 'NR > 1 && $1 !~ /^\/dev\/zram/ && $3 > largest { largest = $3 } END { print largest + 0 }' "$SWAPS_PATH")
 SWAPSIZE=$(( 1024 * ${SWAPSIZE_KB:-0} ))
 
 # The hibernation swapfile is only switched on to hibernate, so count it off too.
