@@ -5,6 +5,12 @@
 
 set -e
 
+case "$#:${1:-}" in
+  0:) ;;
+  1:-h | 1:--help) echo "Usage: omarchy-reinstall-pkgs"; exit 0 ;;
+  *) echo "Usage: omarchy-reinstall-pkgs" >&2; exit 2 ;;
+esac
+
 # Reinstall all default Omarchy packages from the platform's default channel
 # (stable, or edge on Apple Silicon) and downgrade any packages that are too new.
 

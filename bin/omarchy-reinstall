@@ -5,6 +5,12 @@
 
 set -e
 
+case "$#:${1:-}" in
+  0:) ;;
+  1:-h | 1:--help) echo "Usage: omarchy-reinstall"; exit 0 ;;
+  *) echo "Usage: omarchy-reinstall" >&2; exit 2 ;;
+esac
+
 echo -e "This will reinstall all default Omarchy packages and reset default configs.\nWarning: user config changes will be overwritten.\n"
 
 if gum confirm "Are you sure you want to reinstall and lose config changes?"; then
