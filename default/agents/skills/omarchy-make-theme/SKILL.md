@@ -43,8 +43,8 @@ A full theme has all of these, and asked for one of them, add only that one:
 - `[hyprland]` with gaps, borders and corners, `[hyprland.blur]`, `[hyprland.shadow]`, and `[hyprland.animations]` for at least `windows`, `workspaces`, `layers` and `fade`. Leave `layout` out unless asked: it changes how the desktop works, not how it looks.
 - `[windows.titlebar]` and `[windows.frame]` only when asked: they put pictures you draw on the windows' titlebars and around the windows.
 - `[terminal]` with an `opacity` text stays readable at, 0.85 or more, and `blur`. A monospace `font` only when asked.
-- `[shell.menu]`, `[shell.popups]`, `[shell.notifications]`, `[shell.tooltip]`, `[shell.lock]` and `[shell.polkit]`, with the same border, fill and shadow so they read as one family. `[shell.lock]` also takes a `layout`: `field`, `clock`, `corner` or `splash`, which shows the theme's `splash/unlock.png`. `selected_text` has to stand out on `selected_background`.
-- `[bar]`, `[dock]` and `[desktop]` only when asked: they arrange the bar's widgets, the dock and icons on the desktop in place of the user's own.
+- `[shell.menu]`, `[shell.popups]`, `[shell.notifications]`, `[shell.tooltip]`, `[shell.lock]` and `[shell.polkit]`, with the same border, fill and shadow so they read as one family. `selected_text` has to stand out on `selected_background`.
+- `[bar]`, `[dock]`, `[desktop]` and `[lock]` only when asked: they arrange the bar's widgets, the dock, icons on the desktop and the lock screen in place of the user's own. `[lock]` takes a `layout`, `field`, `clock`, `corner` or `splash` (which shows the theme's `splash/unlock.png`), and `blur`.
 - `[cursors]` with a `name` from `omarchy cursors list` that suits it.
 - `[branding]` with a `logo.svg` you write for the theme: one bold shape on a transparent background, as it is redrawn in text. `about` and `screensaver` can share it.
 - `[keyboard]` and `[browser]` with a `color` each.

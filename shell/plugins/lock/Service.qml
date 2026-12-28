@@ -5,6 +5,7 @@ import Quickshell.Services.Pam
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import "ClockFormat.js" as ClockFormat
 import "FingerprintModel.js" as FingerprintModel
 
 Item {
@@ -84,6 +85,9 @@ Item {
   property bool strandedLock: false
   property bool strandedLockResolved: false
 
+  readonly property var shellConfig: shell && shell.shellConfig || ({})
+  readonly property var lockConfig: Util.isPlainObject(shellConfig.lock) ? shellConfig.lock : ({})
+  readonly property string timeFormat: ClockFormat.timeFormat(shellConfig.bar)
   readonly property date now: clockLoader.item ? clockLoader.item.date : new Date()
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
   readonly property bool sessionLocked: locked || strandedLock
@@ -656,6 +660,8 @@ Item {
         inputEnabled: root.lockRequested
         loadBackground: root.locked
         now: root.now
+        config: root.lockConfig
+        timeFormat: root.timeFormat
         passwordText: root.enteredPassword
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
@@ -696,6 +702,8 @@ Item {
       inputEnabled: false
       loadBackground: root.previewVisible
       now: root.now
+      config: root.lockConfig
+      timeFormat: root.timeFormat
       passwordText: ""
     }
 
@@ -709,7 +717,7 @@ Item {
   // One clock for every output, and only while a lock screen shows it.
   LazyLoader {
     id: clockLoader
-    active: (root.locked || root.previewVisible) && ["clock", "corner"].includes(Commons.Color.pick("lock.layout", ""))
+    active: (root.locked || root.previewVisible) && ["clock", "corner"].includes(root.lockConfig.layout)
     component: WallClock {}
   }
 

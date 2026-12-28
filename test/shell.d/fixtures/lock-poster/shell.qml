@@ -53,7 +53,7 @@ ShellRoot {
           root.view.loadBackground = false
         } else if (root.step === 3) {
           check(root.wallpaper.path === "", "unlock releases the poster image")
-          Commons.Color.loadShell('[lock]\nlayout = "splash"')
+          root.view.config = {layout: "splash"}
           root.view.loadBackground = true
           var mark = findItem(root.view, "lockMark")
           var field = findItem(root.view, "lockField")
@@ -70,7 +70,7 @@ ShellRoot {
           installPicture.running = true
         } else if (root.step === 5) {
           if (installPicture.running) return
-          Commons.Color.loadShell('[lock]\nlayout = "splash"')
+          Commons.Color.loadShell("")
         } else {
           if (root.splash.loading) return
           check(root.splash.step > 0, "the new theme's picture replaces the logo while splash stays open")

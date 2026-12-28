@@ -104,3 +104,5 @@ _Install_ below the list adds one from a git repository (`omarchy screensaver in
 `Super + Ctrl + L` locks the machine. That runs the lock screen from the Omarchy shell, blanks the display, resets your keyboard layout to the first one so you're not typing your password in the wrong alphabet, and, if you have it running, locks 1Password on the way out.
 
 The lock screen takes a password, and it'll take a fingerprint too once you've set one up. That, and the other ways to authenticate, are covered in [hardware authentication](38-hardware-authentication.md).
+
+_Appearance > Unlock Screen_ picks how it looks: the password field alone, a large clock over it, a small clock in the corner, or the same screen that unlocks your drive. You can also leave the wallpaper sharp instead of blurred, and _Preview_ shows the result without locking. The same from a terminal is `omarchy lock screen layout clock` and `omarchy lock screen blur off`. Some themes bring a lock screen of their own, and yours is back when you switch to the next theme.

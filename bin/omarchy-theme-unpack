@@ -456,7 +456,7 @@ def shell(section):
     return lines
 
 
-# --- [bar], [dock] and [desktop] ---
+# --- [bar], [dock], [desktop] and [lock] ---
 
 # A list of ids, or tables of an id and its settings. Only Omarchy's own, and only
 # how they look: the bar would run a command or load a file named in an entry.
@@ -495,6 +495,9 @@ def layout_json(document):
         "icons": listed("desktop", ICONS, {"label": WORDS}),
         "list": lambda value: checked(value, {"title": WORDS, "footer": WORDS}, "desktop.list"),
     }, "desktop")
+    lock = checked(document.get("lock", {}), {
+        "layout": text("field|clock|corner|splash", '"field", "clock", "corner" or "splash"'), "blur": boolean,
+    }, "lock")
     if any(section in bar for section in BAR_SECTIONS):
         bar["layout"] = {name: bar.pop(section, []) for section, name in BAR_SECTIONS.items()}
     # null takes away what the user's shell.json has for the same thing.
@@ -502,7 +505,7 @@ def layout_json(document):
                                 (dock, "visibility", "autohide"), (desktop, "icons", "list")):
         if key in section:
             section.setdefault(other, None)
-    return {name: section for name, section in (("bar", bar), ("dock", dock), ("desktop", desktop)) if section}
+    return {name: section for name, section in (("bar", bar), ("dock", dock), ("desktop", desktop), ("lock", lock)) if section}
 
 
 # --- The file as a whole ---
@@ -717,7 +720,7 @@ def unpack(directory, untrusted, chosen=None):
     }, "branding")
 
     known = {"branding", "cursors", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser", "windows",
-             "bar", "dock", "desktop"}
+             "bar", "dock", "desktop", "lock"}
     for name in sorted(set(document) - known):
         warn(f"unknown section [{name}]" if isinstance(document[name], dict) else f"{name} is outside a section")
 

@@ -175,6 +175,30 @@
   "appearance.screensaver.remove": {
     "label": "Remove"
   },
+  "appearance.unlock-screen": {
+    "label": "Unlock Screen"
+  },
+  "appearance.unlock-screen.field": {
+    "label": "Password Only"
+  },
+  "appearance.unlock-screen.clock": {
+    "label": "Large Clock"
+  },
+  "appearance.unlock-screen.corner": {
+    "label": "Corner Clock"
+  },
+  "appearance.unlock-screen.splash": {
+    "label": "Drive Unlock"
+  },
+  "appearance.unlock-screen.blur": {
+    "label": "Blur Wallpaper"
+  },
+  "appearance.unlock-screen.sharp": {
+    "label": "Sharpen Wallpaper"
+  },
+  "appearance.unlock-screen.preview": {
+    "label": "Preview"
+  },
   "appearance.sounds": {
     "label": "Sounds"
   },

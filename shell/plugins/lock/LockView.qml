@@ -35,11 +35,13 @@ Item {
   property bool syncingPasswordText: false
   property bool viewReady: false
   property date now: new Date()
+  property string timeFormat: ""
 
-  // How the theme's [lock] arranges the screen. "clock" has a large clock over
-  // the field, "corner" a small one in the corner, and "splash" looks like the
-  // drive unlock screen. Anything else is the field alone.
-  readonly property string layout: Commons.Color.pick("lock.layout", "field")
+  // shell.json's lock. "clock" has a large clock over the field, "corner" a
+  // small one in the corner, and "splash" looks like the drive unlock screen.
+  // Anything else is the field alone.
+  property var config: ({})
+  readonly property string layout: String(config.layout || "")
   readonly property bool splash: layout === "splash"
   readonly property bool cornerClock: layout === "corner"
 
@@ -165,7 +167,7 @@ Item {
       anchors.fill: wallpaper
       source: wallpaper
       autoPaddingEnabled: false
-      blurEnabled: root.loadBackground && wallpaper.ready && Commons.Color.pick("lock.blur", "true") !== "false"
+      blurEnabled: root.loadBackground && wallpaper.ready && root.config.blur !== false
       blur: 1.0
       blurMax: 128
       blurMultiplier: 1.25
@@ -219,8 +221,10 @@ Item {
       Text {
         x: !root.cornerClock ? (parent.width - width) / 2 : Commons.I18n.rightToLeft ? parent.width - width : 0
         textFormat: Text.PlainText
-        // The session's own locale, which Setup > Region > Formats sets.
-        text: root.now.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+        // As the bar's clock, or else the session's own locale, which Setup >
+        // Region > Formats sets.
+        text: root.timeFormat ? root.now.toLocaleTimeString(Qt.locale(Commons.I18n.formatLocale), root.timeFormat)
+          : root.now.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
         color: Commons.Color.foreground
         font.family: Style.font.family
         font.pixelSize: Math.round(parent.screenSize * (root.cornerClock ? 0.06 : 0.14))

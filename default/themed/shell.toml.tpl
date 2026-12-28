@@ -271,8 +271,6 @@ accent           = "{{ accent }}"
 # through idle, typing/authenticating, and wrong-password states.
 # border-alpha applies to all three border states (they are mutually
 # exclusive in time).
-# layout is "field" (the field alone), "clock", "corner" or "splash" (as the
-# drive unlock screen), and blur = false leaves the wallpaper sharp.
 background       = "{{ background }}"
 background-alpha = 0.8
 text             = "{{ foreground }}"
