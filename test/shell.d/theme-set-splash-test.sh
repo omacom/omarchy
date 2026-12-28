@@ -388,9 +388,9 @@ SH
         mount --bind "$2" "$3"
         mount --bind "$4" /usr/local/bin
         export PATH="$TEST_TMP/switch-bin:$OMARCHY_PATH/bin:$PATH"
-        # One event stream orders both renames, even if the switch finishes before we read it.
-        exec 8< <(LC_ALL=C inotifywait -m -e moved_to --format "%f" --include "/(shutdown[.]png|theme)$" \
-          "$1" "$HOME/.local/state/omarchy/current" 2>&1)
+        # Keep both renames on one stream. Older inotifywait drops directory events with --include.
+        exec 8< <(LC_ALL=C inotifywait -m -e moved_to,create --format "%f" \
+          "$1" "$HOME/.local/state/omarchy/current" "$TEST_TMP" 2>&1)
         trap "kill $!" EXIT
         while read -r event <&8; do
           [[ $event != "Watches established." ]] || break
@@ -399,28 +399,28 @@ SH
         flock 6
         for theme in catppuccin tokyo-night catppuccin tokyo-night; do
           omarchy-theme-set "$theme" </dev/null 6>&-
-          read -r first <&8
-          read -r second <&8
-          if [[ $first != "shutdown.png" || $second != "theme" ]]; then
-            echo "$theme published $first then $second, expected shutdown.png then theme" >&2
-            exit 1
-          fi
+          for expected in shutdown.png theme; do
+            while read -r event <&8; do
+              [[ $event != "shutdown.png" && $event != "theme" ]] || break
+            done
+            if [[ $event != "$expected" ]]; then
+              echo "$theme published $event, expected $expected" >&2
+              exit 1
+            fi
+          done
           cmp "$TEST_TMP/$theme.png" "$TEST_TMP/at-activation.png"
           rm "$TEST_TMP/at-activation.png"
           cmp "$TEST_TMP/$theme.png" "$1/shutdown.png"
           grep -q "^# " "$1/colors"
-          for attempt in {1..100}; do
-            [[ ! -d $TEST_TMP/blocked ]] || break
-            sleep 0.01
+          while [[ ! -d $TEST_TMP/blocked ]]; do
+            read -r event <&8
           done
-          [[ -d $TEST_TMP/blocked ]]
         done
         # Pin the last icon so even a stale replacement followed by a repair is visible.
         exec 7<"$1/shutdown.png"
         flock -u 6
-        for attempt in {1..200}; do
-          grep -q "^# " "$1/colors" || break
-          sleep 0.01
+        while grep -q "^# " "$1/colors"; do
+          read -r event <&8
         done
         [[ /proc/self/fd/7 -ef $1/shutdown.png ]]
         cmp "$TEST_TMP/tokyo-night.png" "$1/shutdown.png"
