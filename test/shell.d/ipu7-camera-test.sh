@@ -53,6 +53,9 @@ absent="$test_tmp/imx471-absent"
 add_acpi "$absent" SONY471A 0
 assert_ipu7_camera "IMX471 listed but not fitted installs nothing" "$absent" ""
 
+add_acpi "$absent" SONY471A 8
+assert_ipu7_camera "a nonzero status without the present bit still skips the IMX471" "$absent" ""
+
 ov08x40="$test_tmp/ov08x40"
 add_acpi "$ov08x40" OVTI08F4 15
 assert_ipu7_camera "ov08x40 still installs the IPU7 camera stack" "$ov08x40" "$stack"
