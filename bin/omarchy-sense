@@ -277,14 +277,24 @@ flow_report() {
 
       # Idle is the screensaver or lock marker, not time since the last
       # switch. A long stretch in one app is still work.
-      # Flow is the app under your fingers now: a long stretch in an app you
-      # already left must not re-silence notifications right after the
-      # __away__ restore, when the next focus event runs the guardian again.
-      current_seconds = (last_class in seconds) ? seconds[last_class] : 0
+      # Flow is the current uninterrupted stretch in the app under your
+      # fingers: separate earlier visits to the same app do not add up to
+      # trigger DND the moment you return to it.
+      current_stretch = 0
+      if (total > 0 && last_class != "__away__" && last_class != "-") {
+        for (i = total; i >= 1 && classes[i] == last_class; i--) {
+          start = epochs[i]
+          end = (i < total) ? epochs[i + 1] : now
+          if (end < now - window) break
+          if (start < now - window) start = now - window
+          if (end > now) end = now
+          if (end > start) current_stretch += end - start
+        }
+      }
       if (total < 8) state = "learning"
       else if (last_class == "__away__") state = "idle"
       else if (switches >= 12 && distinct_count >= 4) state = "scattered"
-      else if (current_seconds >= 300 && switches <= 8) state = "flow"
+      else if (current_stretch >= 300 && switches <= 8) state = "flow"
       else state = "settling"
 
       printf "%s\t%d\t%d\t%s\t%d\t%s\t%d\n", state, switches, distinct_count, last_class, dwell, top_class, longest
@@ -315,7 +325,7 @@ dnd_state() {
 }
 
 quiet_file() {
-  printf '%s/omarchy/notifications/quiet.json\n' "${XDG_STATE_HOME:-$HOME/.local/state}"
+  printf '%s/.local/state/omarchy/notifications/quiet.json\n' "$HOME"
 }
 
 quiet_mtime() {
@@ -340,11 +350,11 @@ user_owns_dnd() {
 restore_guardian_dnd() {
   [[ -f $GUARDIAN_FILE ]] || return 0
   local previous current
-  if user_owns_dnd; then
+  previous=$(cut -f2 "$GUARDIAN_FILE")
+  if [[ $previous == "user" ]] || user_owns_dnd; then
     rm -f "$GUARDIAN_FILE"
     return 0
   fi
-  previous=$(cut -f2 "$GUARDIAN_FILE")
   current=$(dnd_state)
   # They already resumed notifications. Putting the saved value back is a
   # no-op when that value is off, and it must not run if the shell is down.
@@ -361,7 +371,7 @@ restore_guardian_dnd() {
 }
 
 guardian_guard() {
-  local state switches distinct last_class dwell top_class longest current_dnd before_quiet saved_quiet attempt
+  local state switches distinct last_class dwell top_class longest current_dnd before_quiet saved_quiet attempt previous
   sense_enabled || { printf 'sense is off\n'; return 0; }
   IFS="$(printf '\t')" read -r state switches distinct last_class dwell top_class longest <<<"$(flow_report)"
 
@@ -373,8 +383,9 @@ guardian_guard() {
       return 0
     fi
     if [[ -f $GUARDIAN_FILE ]]; then
-      if user_owns_dnd || [[ $current_dnd == "off" ]]; then
-        rm -f "$GUARDIAN_FILE"
+      previous=$(cut -f2 "$GUARDIAN_FILE")
+      if [[ $previous == "user" ]] || user_owns_dnd || [[ $current_dnd == "off" ]]; then
+        printf '%s\tuser\t\n' "$(now_epoch)" >"$GUARDIAN_FILE"
         printf 'in flow; leaving the notification setting you chose\n'
         return 0
       fi
@@ -582,6 +593,7 @@ USAGE
 case "${1:-status}" in
   enable)
     mkdir -p "$SENSE_DIR"
+    rm -f "$SENSE_DIR/stopping"
     touch "$ENABLED_FILE"
     record_snapshot
     class=$(active_class)

@@ -261,3 +261,41 @@ env HOME="$sense_home" OMARCHY_SENSE_STATE_DIR="$sense_state" XDG_RUNTIME_DIR="$
 [[ $(cut -f2 "$sense_state/events.tsv" | tr '\n' ' ') == "ghostty __away__ code __away__ " ]] ||
   fail "an empty focus ends the open stretch" "$(<"$sense_state/events.tsv")"
 pass "an empty focus ends the open stretch"
+
+# Separate visits to the same app do not add up to trigger flow immediately.
+: >"$sense_state/events.tsv"
+for i in 0 1 2 3 4 5; do printf '%s\tghostty\n' $(( 1760508000 + i * 30 )) >>"$sense_state/events.tsv"; done
+printf '1760512000\tcode\n1760512180\tfirefox\n1760512240\tcode\n' >>"$sense_state/events.tsv"
+rm -f "$sense_home/.sense-dnd" "$sense_state/guardian-dnd"
+sense_flow=$(sense_run 1760512420 flow)
+[[ $sense_flow == "in flow"* ]] && fail "sense does not sum separate visits into flow" "$sense_flow"
+pass "sense does not sum separate visits into flow"
+
+# Turning off DND during a focus stretch stays off on subsequent guard ticks.
+: >"$sense_state/events.tsv"
+for i in 0 1 2 3 4 5 6 7; do printf '%s\tghostty\n' $(( 1760510000 + i * 30 )) >>"$sense_state/events.tsv"; done
+printf '1760512000\tghostty\n' >>"$sense_state/events.tsv"
+rm -f "$sense_home/.sense-dnd" "$sense_state/guardian-dnd"
+sense_run 1760512300 guard >/dev/null
+[[ -f $sense_home/.sense-dnd ]] || fail "sense silences notifications for the stretch"
+rm -f "$sense_home/.sense-dnd"
+sense_run 1760512360 guard >/dev/null
+[[ -f $sense_home/.sense-dnd ]] && fail "sense leaves resumed notifications on"
+sense_run 1760512420 guard >/dev/null
+[[ -f $sense_home/.sense-dnd ]] && fail "sense does not re-silence on the next tick"
+pass "sense does not re-silence notifications after user turns DND off"
+
+# A stale stopping marker from an interrupted disable is cleared by enable.
+touch "$sense_state/stopping"
+sense_run 1760512420 enable >/dev/null
+[[ -f $sense_state/stopping ]] && fail "enable clears a stale stopping marker"
+pass "enable clears a stale stopping marker"
+
+# Custom XDG_STATE_HOME still tracks quiet.json under HOME/.local/state.
+rm -f "$sense_home/.sense-dnd" "$sense_state/guardian-dnd"
+env HOME="$sense_home" XDG_STATE_HOME="$sense_home/custom-state" OMARCHY_SENSE_STATE_DIR="$sense_state" \
+  OMARCHY_SENSE_NOW=1760512300 XDG_RUNTIME_DIR="$sense_home/run" HYPRLAND_INSTANCE_SIGNATURE="" \
+  PATH="$sense_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-sense" guard >/dev/null
+saved=$(cut -f3 "$sense_state/guardian-dnd")
+[[ -n $saved ]] || fail "sense records quiet.json timestamp even with custom XDG_STATE_HOME"
+pass "sense tracks quiet.json regardless of XDG_STATE_HOME"
