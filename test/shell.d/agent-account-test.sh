@@ -1170,12 +1170,15 @@ session = int(os.environ["SESSION"])
 os.kill(session, 0)
 assert session not in state.primary_users("codex"), "a Codex session with a separate login counts as primary"
 
+class RegistrySaveError(OSError):
+  pass
+
 def broken_save(provider, registry):
-  raise OSError("disk full")
+  raise RegistrySaveError("disk full")
 state.save = broken_save
 try:
   state.remove("codex", "main")
-except OSError:
+except RegistrySaveError:
   pass
 else:
   raise SystemExit("remove should fail when the registry can't be saved")
