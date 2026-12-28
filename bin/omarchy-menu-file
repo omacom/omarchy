@@ -44,6 +44,10 @@ for format in "${formats[@]}"; do
 done
 find_args+=(")" -printf '%T@\t%p\0')
 
+case "$label" in
+  -h|--help) exec omarchy-menu-select "$label" ;;
+esac
+
 # Menu rows are lines and tabs separate columns. Use JSON string escaping
 # without the surrounding quotes so each path stays on one row.
 path_filter='("\"" + . + "\"") | fromjson'
@@ -51,6 +55,7 @@ decode=$path_filter
 args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do
   case "${args[i]}" in
+    -h|--help) exec omarchy-menu-select "$label" -- "$@" ;;
     # The menu returns an array of selected labels in this mode.
     --multiple) decode="fromjson | map($path_filter)" ;;
     --selected)

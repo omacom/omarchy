@@ -110,6 +110,9 @@ pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
 # The picker takes one row per line. A literal backslash-n and a line break are distinct.
 mkdir "$tmp/rows"
 touch "$tmp/rows/"$'first\nsecond.png' "$tmp/rows/first\nsecond.png"
+usage=$("$ROOT/bin/omarchy-menu-select" --help)
+help=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-menu-file" Pick "$tmp/rows" png --multiple --help) &&
+  [[ $help == "$usage" ]] || fail "file picker decoded selector help as a selection"
 printf '#!/bin/bash\nsed -n "${ROW}p"\n' >"$tmp/bin/omarchy-menu-select"
 chmod +x "$tmp/bin/omarchy-menu-select"
 for row in 1 2; do
