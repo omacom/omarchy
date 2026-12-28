@@ -311,6 +311,9 @@ assertEqual(network.shouldRepromptPassphrase(reasons.NoSecrets, false, reasons),
 assertEqual(network.shouldRepromptPassphrase(reasons.WifiAuthTimeout, true, reasons), true, 'network reprompts a credentialed network after a wrong password')
 assertEqual(network.shouldRepromptPassphrase(reasons.WifiAuthTimeout, false, reasons), false, 'network does not reprompt an open network on auth timeout')
 assertEqual(network.shouldRepromptPassphrase(reasons.WifiClientFailed, true, reasons), false, 'network does not reprompt on generic connection failures')
+assertEqual(network.shouldRepromptPassphrase(reasons.WifiNetworkLost, true, reasons), true, 'network reprompts a credentialed network after WifiNetworkLost')
+assertEqual(network.shouldRepromptPassphrase(reasons.WifiNetworkLost, false, reasons), false, 'network does not reprompt an open network after WifiNetworkLost')
+assertEqual(network.shouldRepromptPassphrase(reasons.WifiNetworkLost, true, reasons, true), false, 'network does not reprompt an enterprise network after WifiNetworkLost')
 
 assertEqual(network.bandLabel('2.4'), '2.4ghz', 'network labels the 2.4GHz band')
 assertEqual(network.bandLabel('6'), '6ghz', 'network labels the 6GHz band')

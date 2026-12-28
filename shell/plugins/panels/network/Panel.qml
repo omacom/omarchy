@@ -901,6 +901,11 @@ Panel {
     return Model.requiresCredentials(security, WifiSecurityType.Open, WifiSecurityType.Owe)
   }
 
+  function isEnterpriseSecurity(security) {
+    return security === WifiSecurityType.Wpa2Eap || security === WifiSecurityType.WpaEap
+      || security === WifiSecurityType.Wpa3SuiteB192
+  }
+
   function openPasswordPrompt(ssid) {
     if (passwordSsid !== ssid) {
       passwordText = ""
@@ -974,8 +979,8 @@ Panel {
     return Model.networkFailureReason(reason, needsCredentials, connectionFailReasons, Commons.I18n.t)
   }
 
-  function shouldRepromptPassphrase(reason, needsCredentials) {
-    return Model.shouldRepromptPassphrase(reason, needsCredentials, connectionFailReasons)
+  function shouldRepromptPassphrase(reason, needsCredentials, isEnterprise) {
+    return Model.shouldRepromptPassphrase(reason, needsCredentials, connectionFailReasons, isEnterprise)
   }
 
   function checkActionCompletion(network) {
@@ -1075,7 +1080,9 @@ Panel {
         wifiActionFailDelay.failedSsid = ssid
         wifiActionFailDelay.failedReason = errText.indexOf("Secrets were required") >= 0
           ? root.connectionFailReasons.NoSecrets
-          : -1
+          : errText.indexOf("network could not be found") >= 0
+            ? root.connectionFailReasons.WifiNetworkLost
+            : -1
         wifiActionFailDelay.restart()
       }
     }
@@ -1094,7 +1101,7 @@ Panel {
       if (net) {
         var ours = root.actionKind === "connect"
         root.failNetworkAction(net, reason)
-        if (ours && root.shouldRepromptPassphrase(reason, root.requiresCredentials(net.security)))
+        if (ours && root.shouldRepromptPassphrase(reason, root.requiresCredentials(net.security), root.isEnterpriseSecurity(net.security)))
           root.openPasswordPrompt(failedSsid)
       } else {
         actionTimeout.stop()
@@ -2051,7 +2058,7 @@ Panel {
         // failNetworkAction, which clears the action state.
         var ours = root.actionKind === "connect" && root.actionSsid === (row.net.ssid || "")
         root.failNetworkAction(root.networkForSsid(row.net.ssid), reason)
-        if (ours && root.shouldRepromptPassphrase(reason, row.requiresCredentials)) root.openPasswordPrompt(row.net.ssid)
+        if (ours && root.shouldRepromptPassphrase(reason, row.requiresCredentials, root.isEnterpriseSecurity(row.net.security))) root.openPasswordPrompt(row.net.ssid)
       }
     }
 
@@ -2334,7 +2341,7 @@ Panel {
           anchors.fill: parent
           horizontalAlignment: Text.AlignHCenter
           verticalAlignment: Text.AlignVCenter
-          text: row.isFailed ? Commons.I18n.t("network.wrongPassword") : Commons.I18n.t("network.connecting")
+          text: row.isFailed ? root.failureReason : Commons.I18n.t("network.connecting")
           color: row.isFailed ? root.bar.urgent : root.bar.foreground
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
