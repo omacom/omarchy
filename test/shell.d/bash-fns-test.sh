@@ -97,3 +97,48 @@ lsw_out=$(lsw)
 grep -Fq "$watch_pid: $work/my src dir -> host:/tmp/my dest dir" <<<"$lsw_out" ||
   fail "lsw parses paths with spaces accurately" "$lsw_out"
 pass "lsw parses paths with spaces accurately"
+
+# 6. rsw rejects empty, missing, and non-directory sources without starting a watcher
+rsw_log="$work/rsw.log"
+: >"$work/not-a-dir"
+(
+  export XDG_RUNTIME_DIR="$work/runtime"
+  : >"$rsw_log"
+  setsid() { printf 'setsid %s\n' "$*" >>"$rsw_log"; }
+  rsync() { printf 'rsync %s\n' "$*" >>"$rsw_log"; }
+  inotifywait() { printf 'inotifywait %s\n' "$*" >>"$rsw_log"; }
+
+  out=""
+  if out=$(rsw "" "host:/tmp/dest" 2>&1); then
+    exit 1
+  fi
+  [[ $out == "Usage: rsw <source> <destination>" ]] || exit 1
+
+  for src in "$work/missing" "$work/missing/" "$work/not-a-dir"; do
+    out=""
+    if out=$(rsw "$src" "host:/tmp/dest" 2>&1); then
+      exit 1
+    fi
+    [[ $out == "Error: $src is not a directory." ]] || exit 1
+  done
+
+  [[ ! -s $rsw_log ]] || exit 1
+  [[ ! -e $work/runtime ]] || exit 1
+) || fail "rsw rejects empty, missing, and non-directory sources without starting a watcher"
+pass "rsw rejects empty, missing, and non-directory sources without starting a watcher"
+
+# 7. rsw accepts root directory paths without stripping / to empty
+(
+  export XDG_RUNTIME_DIR="$work/runtime-root"
+  setsid() { printf 'setsid %s\n' "$*" >>"$rsw_log"; }
+  rsync() { printf 'rsync %s\n' "$*" >>"$rsw_log"; }
+  inotifywait() { printf 'inotifywait %s\n' "$*" >>"$rsw_log"; }
+
+  for src in "/" "///"; do
+    : >"$rsw_log"
+    out=$(rsw "$src" "host:/tmp/dest" 2>&1)
+    [[ $out == "Watching / -> host:/tmp/dest" ]] || exit 1
+    grep -Fq -- "rsw-watch / host:/tmp/dest" "$rsw_log" || exit 1
+  done
+) || fail "rsw accepts root directory paths without stripping / to empty"
+pass "rsw accepts root directory paths without stripping / to empty"

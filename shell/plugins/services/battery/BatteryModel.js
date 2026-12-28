@@ -99,6 +99,17 @@ function recordUsage(hours, held, now, maxGap) {
   return next
 }
 
+// Persist whenever the battery level moves by at least 1 percentage point,
+// the hour rolls over, or 5 minutes pass so a Wayland disconnect on shutdown
+// cannot drop up to an hour of charging or usage (without jitter-writing at
+// x.5% rounding boundaries).
+function shouldSaveUsage(savedAt, savedLevel, now, force) {
+  if (force || !savedAt) return true
+  if (Math.floor(now.at / 3600) !== Math.floor(savedAt / 3600)) return true
+  if (Math.abs(now.level - savedLevel) >= 1) return true
+  return now.at - savedAt >= 300
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     batteryPercentage: batteryPercentage,
@@ -108,6 +119,7 @@ if (typeof module !== "undefined") {
     profileAfterRead: profileAfterRead,
     shouldRearmChargeLimit: shouldRearmChargeLimit,
     parseUsage: parseUsage,
-    recordUsage: recordUsage
+    recordUsage: recordUsage,
+    shouldSaveUsage: shouldSaveUsage
   }
 }
