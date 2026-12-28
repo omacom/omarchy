@@ -23,7 +23,8 @@ next=$(mktemp ~/.local/state/omarchy/current/.screensaver.name.XXXXXX)
 echo "$name" >"$next"
 mv -f "$next" ~/.local/state/omarchy/current/screensaver.name
 
-if [[ -d ~/.local/state/omarchy/current/theme/screensaver ]]; then
+themed=~/.local/state/omarchy/current/theme/screensaver/screensaver
+if [[ -f $themed.frag || -f $themed.mp4 || -f $themed.webm ]]; then
   omarchy-notification-send -u low -g 󱄄 "$(omarchy-i18n screensaver.themed)" "$(omarchy-i18n screensaver.themedBody)"
 else
   # Shown at once, and left running: it stays up until it is dismissed.

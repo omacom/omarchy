@@ -162,6 +162,19 @@ TOLD="$test_tmp/told" XDG_RUNTIME_DIR="$test_tmp" run omarchy-screensaver-run th
 (( status == 1 )) && [[ ! -e $test_tmp/told ]] || fail "a theme without a movie or shader gives way to Terminal Effects"
 pass "a theme without a movie or shader gives way to Terminal Effects"
 
+# Themes had folders of this name before it meant anything, with text or QML in them.
+for command in omarchy-screensaver-run omarchy-hw-software-rendering; do
+  printf '#!/bin/bash\n[[ $0 == *-run ]] && echo "$1"\n' >"$mock_bin/$command"
+done
+chmod +x "$mock_bin"/*
+run omarchy-screensaver-set mine >/dev/null
+[[ $(XDG_RUNTIME_DIR="$test_tmp" run "$ROOT/bin/omarchy-launch-screensaver" force) == "mine" ]] ||
+  fail "a theme's screensaver folder without a movie or shader leaves the pick"
+touch "$themed/screensaver.frag"
+[[ $(XDG_RUNTIME_DIR="$test_tmp" run "$ROOT/bin/omarchy-launch-screensaver" force) == "theme" ]] ||
+  fail "a theme's own screensaver goes ahead of the pick"
+pass "a theme's screensaver folder goes ahead of the pick only with a movie or shader in it"
+
 # What the lock and the idle service stop by its command line.
 pattern=$(sed -n "s/^screensaver='\(.*\)'$/\1/p" "$ROOT/bin/omarchy-system-lock")
 for running in "/bin/bash /usr/share/omarchy/bin/omarchy-screensaver-run medusa" \
