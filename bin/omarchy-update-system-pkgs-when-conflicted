@@ -51,7 +51,7 @@ restore_moved() {
 
   echo -e "\e[33m\nPutting back what the upgrade didn't take:\e[0m"
   for path in "${restorable[@]}"; do
-    sudo mv -T "$replaced$path" "$path"
+    sudo mv -T "$replaced$path" "$path" || continue
     echo "  $path"
   done
 }

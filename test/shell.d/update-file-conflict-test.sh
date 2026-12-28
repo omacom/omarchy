@@ -42,6 +42,7 @@ fi
 if [[ -n ${RETRY_FAILS:-} ]]; then
   # Optionally commit the file first, as a partial transaction would.
   [[ -n ${RETRY_INSTALLS:-} ]] && echo "packaged" >"$RETRY_INSTALLS"
+  [[ $RETRY_FAILS != "remove-parent" ]] || rmdir "${CONFLICT_REPORT%/*}/work/old"
   echo "error: failed to retrieve some files" >&2
   exit 1
 fi
@@ -298,6 +299,19 @@ grep -qx "ours" "$stray" ||
 [[ $(cat "$test_tmp/attempts") == 2 ]] ||
   fail "the handler and the upgrade re-invoke each other instead of stopping"
 pass "a failed retry puts the files back, without re-invoking the handler"
+
+# A partial transaction can remove a parent directory before the retry fails.
+fresh_work
+mkdir "$work/old"
+echo first >"$work/old/first"
+echo second >"$work/second"
+write_raw_report "omarchy: $work/old/first exists in filesystem" "omarchy: $work/second exists in filesystem"
+if RETRY_FAILS=remove-parent run_update >"$test_tmp/out" 2>"$test_tmp/err"; then
+  fail "a failed restore reports success"
+fi
+[[ -f $replaced$work/old/first && -f $work/second ]] ||
+  fail "one failed restore strands another file" "$(cat "$test_tmp/err")"
+pass "a failed restore keeps that file in quarantine and puts the rest back"
 
 # A retry that failed after committing the files has nothing to restore, and
 # should not announce a restore it is not doing.
