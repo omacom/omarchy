@@ -4,8 +4,11 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-test_dir=$(mktemp -d)
+# Keep the fake Wayland socket path short even with a long TMPDIR. Nested
+# runners leave logs behind, so put those under the same cleanup trap.
+test_dir=$(mktemp -d /tmp/omarchy-runner.XXXXXX)
 trap 'rm -rf "$test_dir"' EXIT
+export TMPDIR="$test_dir"
 mkdir -p "$test_dir/test/shell.d"
 cp "$ROOT/test/"{shell,all,headless} "$test_dir/test/"
 cp "$SHELL_TEST_DIR/base-test.sh" "$test_dir/test/shell.d/"
@@ -186,8 +189,7 @@ pass "a compositor test run directly goes to the nested compositor, not the acti
 
 # Group and shard filters partition the suite cleanly with zero overlap or
 # omissions, and --no-cli skips test/cli while forwarding shell flags.
-shard_dir=$(mktemp -d)
-trap 'rm -rf "$test_dir" "$shard_dir"' EXIT
+shard_dir="$test_dir/shards"
 mkdir -p "$shard_dir/test/shell.d"
 cp "$ROOT/test/"{shell,all,headless} "$shard_dir/test/"
 cp "$SHELL_TEST_DIR/base-test.sh" "$shard_dir/test/shell.d/"
