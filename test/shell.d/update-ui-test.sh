@@ -249,16 +249,7 @@ for answer in "" unknown; do
     fail "omarchy-update-ui opens the terminal when the shell answers '$answer'"
 done
 [[ -z $(SHELL_ANSWER=ok omarchy-update-ui) ]] || fail "omarchy-update-ui opens the terminal over the panel"
-# Without tmux on PATH, omarchy-update-ui falls back to the terminal even if shell answers ok.
-no_tmux_bin="$test_tmp/no-tmux-bin"
-mkdir -p "$no_tmux_bin"
-for cmd in bash omarchy-cmd-present omarchy-shell omarchy-launch-floating-terminal-with-presentation; do
-  target=$(command -v "$cmd")
-  ln -sf "$target" "$no_tmux_bin/$cmd"
-done
-[[ $(PATH="$no_tmux_bin" SHELL_ANSWER=ok "$ROOT/bin/omarchy-update-ui") == "fallback:omarchy-update" ]] ||
-  fail "omarchy-update-ui falls back to floating terminal when tmux is absent"
-pass "omarchy-update-ui falls back to the floating terminal when shell or tmux is unavailable"
+pass "omarchy-update-ui falls back to the floating terminal only when the shell did not open the panel"
 
 # 3. Event reducer and prompt parser
 python3 -B - "$session" "$test_tmp" <<'PY'
@@ -1045,6 +1036,17 @@ def terminal_preserves_unsafe():
     os.close(lock_fd)
     restored = json.loads(live.session("status").stdout)
     assert restored["runId"] == failed_id and restored["bootUnverified"] is True, f"terminal update erased Do Not Reboot Yet: {restored}"
+
+    # Cancelling a GUI Retry Update (Esc at password prompt) must also restore Do Not Reboot Yet and keep its log.
+    live.start("event stage=prepare; event cancelled; exit 1")
+    deadline = time.monotonic() + 15
+    while True:
+        cur = json.loads(live.session("status").stdout)
+        if cur.get("runId") == failed_id and cur.get("bootUnverified") is True:
+            break
+        assert time.monotonic() < deadline, f"cancelled retry erased Do Not Reboot Yet: {cur}"
+        time.sleep(0.05)
+    assert (live.root / failed_id / "transcript.log").is_file(), "cancelled retry pruned the unsafe run's recovery log"
 
 
 def prune_runs():

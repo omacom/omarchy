@@ -779,12 +779,18 @@ def finish_run(root: Path, run_dir: Path, state: dict, pane: dict | None) -> int
         if pane and not pane["attached"]:
             tmux_cmd(run_dir / "tmux.sock", "kill-server")
             (run_dir / "tmux.sock").unlink(missing_ok=True)
-        try:
-            (root / "current.json").unlink(missing_ok=True)
-        except OSError:
-            pass
+        saved = read_json(root / "saved-unsafe.json")
+        (root / "saved-unsafe.json").unlink(missing_ok=True)
+        if saved and is_unsafe_run(saved) and unsafe_still_unresolved(saved):
+            atomic_write_json(root / "current.json", saved)
+        else:
+            try:
+                (root / "current.json").unlink(missing_ok=True)
+            except OSError:
+                pass
         return 0
 
+    (root / "saved-unsafe.json").unlink(missing_ok=True)
     exit_code = 1
     if pane and pane["status"] is not None:
         exit_code = pane["status"]
@@ -1039,6 +1045,8 @@ def cmd_start(_args: argparse.Namespace) -> int:
             print(json.dumps({"runId": "", "status": "no_tmux"}))
             return 0
 
+        if current and not current.get("externalCli") and is_unsafe_run(current):
+            atomic_write_json(root / "saved-unsafe.json", current)
         run_id = f"run-{int(time.time())}-{secrets.token_hex(3)}"
         prune_old_runs(root, {run_id})
         run_dir = root / run_id

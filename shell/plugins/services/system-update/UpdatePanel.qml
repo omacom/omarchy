@@ -802,7 +802,16 @@ Item {
     watchChanges: path !== ""
     printErrors: false
     onLoaded: root.transcriptLines = UpdateModel.parseTranscriptLines(text(), 800)
-    onFileChanged: reload()
+    onFileChanged: if (!transcriptReloadDebounce.running) transcriptReloadDebounce.start()
+  }
+
+  // Coalesce bursts of in-place writes (e.g. verbose AUR builds on /tmp/omarchy-update.log)
+  // so FileView changes never saturate the QML thread.
+  Timer {
+    id: transcriptReloadDebounce
+    interval: 150
+    repeat: false
+    onTriggered: if (transcriptFile.path !== "") transcriptFile.reload()
   }
 
   OverlayWindow {
@@ -1323,7 +1332,7 @@ Item {
                     Layout.fillWidth: true
                     textFormat: Text.PlainText
                     text: UpdateModel.stageLabel(parent.curStageId, Commons.I18n.t)
-                      + " \u00b7 " + parent.curStageNum + "/" + UpdateModel.STAGES.length
+                      + " \u00b7 " + Commons.I18n.formatNumber(parent.curStageNum) + "/" + Commons.I18n.formatNumber(UpdateModel.STAGES.length)
                     color: root.fg
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.caption
@@ -1369,7 +1378,7 @@ Item {
                         ? Math.max(0, root.nowSec - st.startedAt)
                         : (st.durationSec || 0)
                       readonly property string counterText: (modelData.id === "packages" && isCurrent && root.activeRun && root.activeRun.counter)
-                        ? (root.activeRun.counter.current + "/" + root.activeRun.counter.total)
+                        ? (Commons.I18n.formatNumber(root.activeRun.counter.current) + "/" + Commons.I18n.formatNumber(root.activeRun.counter.total))
                         : ""
 
                       RowLayout {

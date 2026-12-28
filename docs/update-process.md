@@ -168,7 +168,7 @@ Important behavior:
 
 ## The update panel
 
-_Update > Omarchy_ in the menu and the update icon in the bar open the update panel, part of the `omarchy.system-update` shell plugin. The menu goes through `omarchy-update-ui`, which opens `omarchy-update` in a floating terminal when `tmux` is not installed or the shell does not answer.
+_Update > Omarchy_ in the menu and the update icon in the bar open the update panel, part of the `omarchy.system-update` shell plugin. The menu goes through `omarchy-update-ui`, which opens `omarchy-update` in a floating terminal when the shell does not answer.
 
 The panel does not have an update path of its own. `omarchy-update-session start` runs the same `omarchy update` in a private tmux server, with a controller process beside it that watches the pane and publishes `current.json` for the shell. Neither belongs to the shell, so the update outlives the shell restarts it causes, and a panel that was open comes back afterwards. The run is `omarchy update -y` with `OMARCHY_UPDATE_UNATTENDED=0`: the panel has already confirmed the start, and the user is there for the questions that follow. _Open in Terminal_ attaches a terminal to the same tmux session.
 
