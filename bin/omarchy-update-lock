@@ -72,6 +72,10 @@ case "${1:-}" in
     export OMARCHY_UPDATE_LOCK_FD
     exec "$@"
     ;;
+  -h | --help)
+    echo "Usage: omarchy-update-lock <held|run> [command] [args...]"
+    exit 0
+    ;;
   *)
     echo "Usage: omarchy-update-lock <held|run> [command] [args...]" >&2
     exit 2

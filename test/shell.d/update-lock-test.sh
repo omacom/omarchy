@@ -498,3 +498,12 @@ offer || fail "the queued offer finishes once shown"
 grep -q -- '--sticky' "$offer_sent" && grep -q 'omarchy-default-browser-switch-to-chrome' "$offer_sent" ||
   fail "the queued offer is the sticky card that starts the switch"
 pass "the queued Chrome offer shows the switch card only while Chromium is still the default"
+
+for help_arg in -h --help; do
+  status=0
+  "$ROOT/bin/omarchy-update-lock" "$help_arg" >"$test_tmp/help.out" 2>"$test_tmp/help.err" || status=$?
+  (( status == 0 )) || fail "omarchy-update-lock $help_arg exits 0" "status $status"
+  [[ $(<"$test_tmp/help.out") == "Usage: omarchy-update-lock <held|run> [command] [args...]" && ! -s $test_tmp/help.err ]] ||
+    fail "omarchy-update-lock $help_arg prints usage to stdout" "stdout: $(<"$test_tmp/help.out") stderr: $(<"$test_tmp/help.err")"
+done
+pass "omarchy-update-lock prints usage to stdout and exits 0 for -h and --help"
