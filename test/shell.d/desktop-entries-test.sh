@@ -69,7 +69,7 @@ bash_out="$scratch/bash.out"
 live_rust_out="$scratch/live-rust.out"
 live_bash_out="$scratch/live-bash.out"
 
-PATH="$no_fallback_bin:$PATH" bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy' > "$actual_out"
+OMARCHY_DESKTOP_ENTRIES_DISABLE_RUST=0 PATH="$no_fallback_bin:$PATH" bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy' > "$actual_out"
 [[ ! -e $scratch/fallback-invoked ]] || fail "desktop-entries.sh dispatches to the built Rust core without running Bash fallback"
 
 hidden=$(awk -F'\t' '$1 == "hidden" { print $2 }' "$actual_out")
