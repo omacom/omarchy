@@ -229,6 +229,86 @@ if env -u HOME "$ROOT/bin/omarchy-remove-ai-perplexity" </dev/null >/dev/null 2>
 fi
 pass "Perplexity removal refuses to run without HOME"
 
+# Granola's runtime cache goes on removal while logins, meeting cache, and
+# launcher flags stay unless an interactive terminal explicitly confirms.
+seed_granola() {
+  fresh_home
+  mkdir -p "$HOME/.config/Granola" "$HOME/.cache/Granola"
+  touch "$HOME/.config/granola-flags.conf"
+}
+
+: >"$TEST_LOG"
+: >"$TEST_GUM_LOG"
+seed_granola
+"$ROOT/bin/omarchy-remove-ai-granola" </dev/null >/dev/null
+
+[[ ! -e $HOME/.cache/Granola ]] || fail "Granola removal deletes the app's runtime cache"
+pass "Granola removal deletes the app's runtime cache"
+
+for kept in .config/Granola .config/granola-flags.conf; do
+  [[ -e $HOME/$kept ]] || fail "Granola removal keeps the user's data when there is no terminal" "$kept"
+done
+! grep -q '^gum:' "$TEST_GUM_LOG" || fail "Granola removal keeps the user's data unasked when there is no terminal"
+pass "Granola removal keeps the user's data unasked when there is no terminal"
+
+pkill_line=$(grep -nx 'pkill:-x granola' "$TEST_LOG" | head -n 1 | cut -d: -f1 || true)
+drop_line=$(grep -nx 'drop:granola' "$TEST_LOG" | head -n 1 | cut -d: -f1 || true)
+[[ -n $pkill_line && -n $drop_line ]] && (( pkill_line < drop_line )) ||
+  fail "Granola removal quits the running app before dropping the package" "$(cat "$TEST_LOG")"
+pass "Granola removal quits the running app before dropping the package"
+
+seed_granola
+: >"$TEST_GUM_LOG"
+script -qec "'$ROOT/bin/omarchy-remove-ai-granola'" /dev/null >/dev/null 2>&1
+
+[[ -d $HOME/.config/Granola && -f $HOME/.config/granola-flags.conf ]] ||
+  fail "Granola removal keeps the user's data when the answer is no"
+pass "Granola removal keeps the user's data when the answer is no"
+
+grep -q '^gum:confirm --default=false ' "$TEST_GUM_LOG" ||
+  fail "Granola removal asks with the destructive answer defaulted off"
+pass "Granola removal asks with the destructive answer defaulted off"
+
+# A partial install with only flags or no user data left must not abort on du,
+# and its summary must only name the files that actually existed.
+seed_granola
+rm -rf "$HOME/.config/Granola"
+flags_only_kept=$(script -qec "'$ROOT/bin/omarchy-remove-ai-granola'" /dev/null 2>&1) ||
+  fail "Granola removal survives a missing config directory"
+[[ $flags_only_kept == *"granola-flags.conf"* && $flags_only_kept != *"~/.config/Granola"* ]] ||
+  fail "Granola removal summary names only granola-flags.conf when kept alone" "$flags_only_kept"
+flags_only_deleted=$(TEST_GUM_STATUS=0 script -qec "'$ROOT/bin/omarchy-remove-ai-granola'" /dev/null 2>&1) ||
+  fail "Granola removal deletes flags-only state on explicit yes"
+[[ ! -e $HOME/.config/granola-flags.conf && $flags_only_deleted == *"granola-flags.conf"* && $flags_only_deleted != *"~/.config/Granola"* ]] ||
+  fail "Granola removal summary names only granola-flags.conf when deleted alone" "$flags_only_deleted"
+gum_calls_before=$(wc -l <"$TEST_GUM_LOG")
+script -qec "'$ROOT/bin/omarchy-remove-ai-granola'" /dev/null >/dev/null 2>&1 ||
+  fail "Granola removal completes cleanly when no user data exists"
+(( $(wc -l <"$TEST_GUM_LOG") == gum_calls_before )) ||
+  fail "Granola removal skips the data prompt when no user data exists"
+pass "Granola removal handles missing or absent user data cleanly"
+
+seed_granola
+gum_calls_before=$(wc -l <"$TEST_GUM_LOG")
+script -qec "'$ROOT/bin/omarchy-remove-ai-granola' 2>/dev/null" /dev/null >/dev/null 2>&1 ||
+  fail "Granola removal completes when stderr is not a terminal"
+[[ -d $HOME/.config/Granola ]] && (( $(wc -l <"$TEST_GUM_LOG") == gum_calls_before )) ||
+  fail "Granola removal keeps the user's data unasked when stderr is not a terminal"
+pass "Granola removal keeps the user's data unasked when stderr is not a terminal"
+
+seed_granola
+TEST_GUM_STATUS=0 script -qec "'$ROOT/bin/omarchy-remove-ai-granola'" /dev/null >/dev/null 2>&1
+
+for gone in .config/Granola .config/granola-flags.conf; do
+  [[ ! -e $HOME/$gone ]] || fail "Granola removal deletes the user's data on an explicit yes" "$gone"
+done
+pass "Granola removal deletes the user's data on an explicit yes"
+
+if env -u HOME "$ROOT/bin/omarchy-remove-ai-granola" </dev/null >/dev/null 2>&1; then
+  fail "Granola removal refuses to run without HOME"
+fi
+pass "Granola removal refuses to run without HOME"
+
 # ~/.grok belongs to the Grok CLI that omarchy-default-agent installs.
 fresh_home
 mkdir -p "$HOME/.config/Grok Bot" "$HOME/.grokbot" "$HOME/.grok"

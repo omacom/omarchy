@@ -10,6 +10,7 @@ local modules = {
   "game-vibes",
   "games",
   "geforce",
+  "granola",
   "hermes",
   "inkscape",
   "jetbrains",
