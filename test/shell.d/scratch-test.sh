@@ -63,6 +63,7 @@ exit 1
 STUB
 chmod +x "$work/bin/omarchy-menu-input"
 PROMPT_CAPTURE="$work/prompt-captured" PROMPT_TEXT="" "$ROOT/bin/omarchy-scratch" prompt
+expected_prompt=$(jq -er '."scratch.notePrompt"' "$ROOT/default/i18n/en/cli.json")
 prompt_seen=$(cat "$work/prompt-captured")
-[[ $prompt_seen == "Scratch note" ]] || fail "the prompt is localized through the catalog (got: $prompt_seen)"
+[[ $prompt_seen == "$expected_prompt" ]] || fail "the prompt is localized through the catalog (got: $prompt_seen)"
 pass "the prompt is localized through the catalog"
