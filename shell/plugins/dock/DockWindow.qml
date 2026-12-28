@@ -468,8 +468,8 @@ PanelWindow {
     opacity: body.opacity * Border.alpha("dock", "background-alpha", 0.35)
     color: Commons.Color.background
     texture: Border.texture("dock")
-    // Fades the lines and what's under them as one.
-    layer.enabled: !!texture
+    // Fades the lines, the border and what's under them as one.
+    layer.enabled: !!texture || usesOverlayBorder
     borderSpec: Border.surfaceSpec("dock", "border", "transparent", 0)
     radius: texture ? 0 : Math.round(window.slotSize * 0.2)
     x: window.vertical ? body.x + window.leftInset : body.x - past
