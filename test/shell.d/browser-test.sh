@@ -54,6 +54,13 @@ if [[ -z $CHROMIUM ]]; then
   echo "ok - no Chromium installed; skipping the live browser test # SKIP"
   exit 0
 fi
+# A percent escape in a local filename is literal, the fragment belongs to the page.
+if command -v google-chrome-stable >/dev/null || command -v chromium >/dev/null; then
+  echo '<script>if (location.hash !== "#demo") console.error("missing fragment")</script>' >"$TMP_ROOT/demo%20page.html"
+  omarchy-agent-look-page "$TMP_ROOT/demo%20page.html#demo" --after 100 --out "$TMP_ROOT/page.png" >"$TMP_ROOT/look.log" 2>&1 ||
+    fail "page previews preserve literal percent escapes and fragments" "$(<"$TMP_ROOT/look.log")"
+fi
+
 SPEED_PERCENT=$(process_speed_percent)
 export CHROMIUM SPEED_PERCENT PYTHONDONTWRITEBYTECODE=1
 
