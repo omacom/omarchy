@@ -135,7 +135,9 @@ for mod in "$target"/cmd/*/go.mod; do
     mkdir -p "$target/bin"
     staged_cores=$(mktemp -d "$target/bin/.omarchy-dev-link.XXXXXX")
   fi
-  if command -v go >/dev/null && (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$staged_cores/${name}-core" .); then
+  # An inactive mise shim is on PATH, but `go` cannot run until a config selects
+  # a version. Probe with `go version` so the rebuild does not invoke that shim.
+  if command -v go >/dev/null && go version >/dev/null 2>&1 && (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$staged_cores/${name}-core" .); then
     built_cores+=("$name")
   else
     fallback=$(packaged_core_path "$name")
