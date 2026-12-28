@@ -7,9 +7,7 @@ if [[ -f ~/.config/alacritty/alacritty.toml ]]; then
 fi
 
 # pkill exits 1 when a terminal is not running: nothing to reload, not a failure.
-pkill -SIGUSR1 -x kitty
-(( $? <= 1 )) || exit $?
+pkill -SIGUSR1 -x kitty || (( $? == 1 )) || exit 1
 
 # Ghostty's SSH helper also runs as ghostty, but only the GUI handles reloads.
-pkill -SIGUSR2 --require-handler -x ghostty
-(( $? <= 1 ))
+pkill -SIGUSR2 --require-handler -x ghostty || (( $? == 1 ))

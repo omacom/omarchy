@@ -3,5 +3,4 @@
 # omarchy:summary=Reload Helix configuration
 
 # pkill exits 1 when no helix is running: nothing to reload, not a failure.
-pkill -USR1 -x helix
-(( $? <= 1 ))
+pkill -USR1 -x helix || (( $? == 1 ))
