@@ -98,6 +98,7 @@ function stateFromPayload(payloadJson, tr) {
   var phase = active ? normalizePhase(parsed.phase || "listening") : "idle"
   var userText = String(parsed.user_text || "")
   var assistantText = String(parsed.assistant_text || "")
+  var replyText = active && parsed.text_reply === true && phase !== "error" ? assistantText : ""
   var effect = typeof parsed.effect === "string" && parsed.effect.trim() !== ""
     ? normalizeEffectName(parsed.effect)
     : ""
@@ -107,8 +108,13 @@ function stateFromPayload(payloadJson, tr) {
     phase: phase,
     label: labelForPhase(phase, tr),
     bgTasks: Math.max(0, Number(parsed.bg_tasks || 0) || 0),
-    caption: captionForState(phase, userText, assistantText),
-    effect: effect
+    caption: replyText === "" ? captionForState(phase, userText, assistantText) : "",
+    replyText: replyText,
+    rightToLeft: parsed.right_to_left === true,
+    effect: effect,
+    confirmation: active && typeof parsed.confirmation === "string" ? parsed.confirmation : "",
+    command: String(parsed.command || ""),
+    directory: String(parsed.directory || "")
   }
 }
 
