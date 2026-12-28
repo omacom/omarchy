@@ -832,19 +832,24 @@ function searchRows(items, itemOrder, whenResults, checkedResults, disabledResul
       score = searchScore(folded, entry, needle)
     }
     literal = literal || !spelled
-    // A two-character spaceless prefix (Chinese restore) ranks below
-    // ordinary rows sharing those characters.
-    if (entry.id === "remove.factory-reset" && terms.length === 1 && terms[0].length === 2
-        && (String(activeMenu || "root") === "root" || /^[\x00-\x7f]+$/.test(terms[0])))
-      score += SEARCH_TIER
 
     var byName = isApp && score > -3 * SEARCH_TIER && score < 10 * SEARCH_TIER
     var trades = byName ? "name" : spelled ? "loose" : score > 11 * SEARCH_TIER ? "weak" : ""
     var boost = usageBoost && trades ? usageBoost(isApp ? "app:" + entry.appId : "menu:" + entry.id, 12 * SEARCH_TIER) : 0
-    found.push({ id: entry.id, slip: Boolean(spelled && spelled.slip), score: score, boost: boost, group: trades && trades + " " + entry.parent, run: 0 })
+    found.push({ id: entry.id, app: isApp, slip: Boolean(spelled && spelled.slip), score: score, boost: boost, group: trades && trades + " " + entry.parent, run: 0 })
   }
 
   if (literal) found = found.filter(function(match) { return !match.slip })
+  // A two-letter query that also names an app or an ordinary row sharing
+  // those letters (OBS, Chinese restore) should not land on Factory Reset.
+  if (terms.length === 1 && terms[0].length === 2) {
+    var factory = null, rival = false
+    for (var f = 0; f < found.length; f++) {
+      if (found[f].id === "remove.factory-reset") factory = found[f]
+      else if (found[f].app || String(activeMenu || "root") === "root") rival = true
+    }
+    if (factory && rival) factory.score += SEARCH_TIER
+  }
   found.sort(function(a, b) { return a.score - b.score })
   for (var j = 1; j < found.length; j++)
     found[j].run = found[j - 1].run + (found[j].group && found[j].group === found[j - 1].group ? 0 : 1)
