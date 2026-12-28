@@ -501,6 +501,7 @@
     "other": "%1 vybráno"
   },
   "menuBar.about": "O aplikaci Omarchy",
+  "menuBar.applications": "Aplikace…",
   "menuBar.closeWindow": "Zavřít okno",
   "menuBar.copy": "Kopírovat",
   "menuBar.cut": "Vyjmout",

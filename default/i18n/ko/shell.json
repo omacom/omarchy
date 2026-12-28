@@ -475,6 +475,7 @@
     "other": "%1개 선택됨"
   },
   "menuBar.about": "Omarchy 정보",
+  "menuBar.applications": "애플리케이션…",
   "menuBar.closeWindow": "창 닫기",
   "menuBar.copy": "복사",
   "menuBar.cut": "잘라내기",

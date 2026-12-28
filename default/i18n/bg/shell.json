@@ -488,6 +488,7 @@
     "other": "%1 избрани"
   },
   "menuBar.about": "За Omarchy",
+  "menuBar.applications": "Приложения…",
   "menuBar.closeWindow": "Затвори прозорец",
   "menuBar.copy": "Копиране",
   "menuBar.cut": "Изрязване",

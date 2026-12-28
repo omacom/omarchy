@@ -488,6 +488,7 @@
     "other": "%1 geselecteerd"
   },
   "menuBar.about": "Over Omarchy",
+  "menuBar.applications": "Toepassingen…",
   "menuBar.closeWindow": "Venster sluiten",
   "menuBar.copy": "Kopiëren",
   "menuBar.cut": "Knippen",

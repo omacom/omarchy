@@ -475,6 +475,7 @@
     "other": "已选 %1 项"
   },
   "menuBar.about": "关于 Omarchy",
+  "menuBar.applications": "应用程序…",
   "menuBar.closeWindow": "关闭窗口",
   "menuBar.copy": "复制",
   "menuBar.cut": "剪切",

@@ -540,6 +540,7 @@
     "zero": "لم يتم تحديد شيء"
   },
   "menuBar.about": "حول Omarchy",
+  "menuBar.applications": "التطبيقات…",
   "menuBar.closeWindow": "إغلاق النافذة",
   "menuBar.copy": "نسخ",
   "menuBar.cut": "قص",

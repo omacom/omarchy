@@ -475,6 +475,7 @@
     "other": "เลือกแล้ว %1"
   },
   "menuBar.about": "เกี่ยวกับ Omarchy",
+  "menuBar.applications": "แอปพลิเคชัน…",
   "menuBar.closeWindow": "ปิดหน้าต่าง",
   "menuBar.copy": "คัดลอก",
   "menuBar.cut": "ตัด",

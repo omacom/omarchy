@@ -501,6 +501,7 @@
     "other": "%1 selectate"
   },
   "menuBar.about": "Despre Omarchy",
+  "menuBar.applications": "Aplicații…",
   "menuBar.closeWindow": "Închide fereastra",
   "menuBar.copy": "Copiază",
   "menuBar.cut": "Taie",

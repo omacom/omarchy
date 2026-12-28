@@ -488,6 +488,7 @@
     "other": "%1 kiválasztva"
   },
   "menuBar.about": "Omarchy névjegye",
+  "menuBar.applications": "Alkalmazások…",
   "menuBar.closeWindow": "Ablak bezárása",
   "menuBar.copy": "Másolás",
   "menuBar.cut": "Kivágás",
