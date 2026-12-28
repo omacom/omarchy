@@ -34,6 +34,8 @@
 set -euo pipefail
 
 STORE=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}
+LOCK_FILE=${OMARCHY_BOOT_LOCK:-$STORE.lock}
+LIMINE_DEFAULTS=${OMARCHY_BOOT_LIMINE_DEFAULTS:-/etc/default/limine}
 # The ESP systemd-boot starts from, with loader.conf, and $BOOT, where the
 # boot images go: an XBOOTLDR partition beside Windows' ESP, or the same ESP.
 # Where omarchy-boot-partitions can't tell, nothing that writes runs.
@@ -181,11 +183,23 @@ boot_entry_for() {
   partuuid=$(esp_partuuid) || return 0
   # Through ENVIRON: awk -v would read the backslashes in the path as escapes.
   [[ -n $partuuid ]] || return 0
+  # Only an active entry (the firmware's *) at exactly this path is a route the
+  # firmware takes: an inactive entry, or a stale file beside it such as
+  # limine_x64.efi.bak, is not. A prefix path ending in a backslash names the
+  # files under it.
   # awk reads to the end: leaving early could kill efibootmgr with SIGPIPE,
   # which pipefail turns into a silent exit of the whole switch.
   efibootmgr -v | OMARCHY_UUID=${partuuid,,} OMARCHY_LOADER=${path,,} awk '
-    !found && $1 ~ /^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\*?$/ &&
-      index(tolower($0), ENVIRON["OMARCHY_UUID"]) && index(tolower($0), ENVIRON["OMARCHY_LOADER"]) {
+    function at_path(line, loader, at, after) {
+      at = index(line, loader)
+      if (!at) return 0
+      if (substr(loader, length(loader)) == "\\") return 1
+      after = substr(line, at + length(loader), 1)
+      return after == "" || after == ")" || after == " " || after == "\t"
+    }
+    !found && $1 ~ /^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\*$/ &&
+      index(tolower($0), ENVIRON["OMARCHY_UUID"]) &&
+      at_path(tolower($0), ENVIRON["OMARCHY_LOADER"]) {
       sub(/^Boot/, "", $1); sub(/\*$/, "", $1); print $1; found = 1
     }'
 }
@@ -540,6 +554,47 @@ install_loader() {
   done
 }
 
+# Limine's deploy hook reruns limine-install when its packages upgrade. Keep
+# Limine from writing itself back over the systemd-boot fallback the switch
+# published until the finish removes its packages, and keep the original file
+# for revert (and the finish) to put back.
+disable_limine_fallback() {
+  local file=$LIMINE_DEFAULTS
+  if grep -qx 'ENABLE_LIMINE_FALLBACK=no' "$file" 2>/dev/null; then
+    return 0
+  fi
+  mkdir -p "$(dirname "$file")" "$STORE/backup"
+  if [[ -f $file ]]; then
+    if [[ ! -f $STORE/backup/limine-defaults ]]; then
+      cp -a "$file" "$STORE/backup/limine-defaults"
+      sync "$STORE/backup/limine-defaults" 2>/dev/null || true
+    fi
+  elif [[ ! -e $STORE/backup/limine-defaults.absent ]]; then
+    : >"$STORE/backup/limine-defaults.absent"
+    sync "$STORE/backup/limine-defaults.absent" 2>/dev/null || true
+  fi
+  sync "$STORE/backup" 2>/dev/null || true
+  { cat "$file" 2>/dev/null || true; printf '%s\n' 'ENABLE_LIMINE_FALLBACK=no'; } >"$file.new"
+  chmod 0644 "$file.new"
+  sync "$file.new" 2>/dev/null || true
+  mv -f "$file.new" "$file"
+  sync "$(dirname "$file")" 2>/dev/null || true
+}
+
+restore_limine_defaults() {
+  local file=$LIMINE_DEFAULTS
+  if [[ -f $STORE/backup/limine-defaults ]]; then
+    cp -a "$STORE/backup/limine-defaults" "$file.new"
+    sync "$file.new" 2>/dev/null || true
+    mv -f "$file.new" "$file"
+    sync "$(dirname "$file")" 2>/dev/null || true
+  elif [[ -e $STORE/backup/limine-defaults.absent ]]; then
+    rm -f "$file" "$file.new"
+    sync "$(dirname "$file")" 2>/dev/null || true
+  fi
+  return 0
+}
+
 # Another installation on a shared ESP may already boot through systemd-boot:
 # its loader and loader.conf are kept, once, for revert to put back.
 backup_esp() {
@@ -557,7 +612,9 @@ backup_esp() {
 # Before backup_esp ran (staging stopped earlier), the switch has put nothing
 # there, and what is there is another installation's.
 restore_esp() {
+  restore_limine_defaults
   [[ -n $(state_get esp_backed_up) ]] || return 0
+  [[ -z $FALLBACK ]] || rm -f "$ESP/$FALLBACK.new"
   if [[ -n $FALLBACK && -n $(state_get fallback_taken) ]]; then
     if [[ ! -e $ESP/$FALLBACK ]] || fallback_is_ours; then
       publish_loader "$STORE/backup/limine-fallback" "$ESP/$FALLBACK"
@@ -586,9 +643,14 @@ publish_loader() {
   sync "$dir"
 }
 
-limine_fallback() {
-  [[ -n $FALLBACK && ! -e $ESP/EFI/Microsoft && -f $ESP/$FALLBACK ]] &&
+fallback_is_limine() {
+  [[ -n $FALLBACK && -f $ESP/$FALLBACK ]] &&
     grep -qa '[Ll]imine' "$ESP/$FALLBACK"
+}
+
+# Beside Windows' boot manager, the fallback path stays Windows'.
+limine_fallback() {
+  [[ ! -e $ESP/EFI/Microsoft ]] && fallback_is_limine
 }
 
 # Firmware may keep booting the fallback path even after the trial succeeds.
@@ -598,19 +660,23 @@ take_over_fallback() {
   [[ -s $ESP/EFI/limine/limine_$EFI_ARCH.efi ]] || return 0
   [[ -n $(boot_entry_for "\\EFI\\limine\\limine_$EFI_ARCH.efi") ]] || return 0
   publish_loader "$ESP/$FALLBACK" "$STORE/backup/limine-fallback"
+  disable_limine_fallback
   local loader=$ESP/EFI/systemd/systemd-boot$EFI_ARCH.efi digest
   digest=$(sha256sum <"$loader")
   state_set fallback_taken "${digest%% *}"
   publish_loader "$loader" "$ESP/$FALLBACK"
 }
 
-# A different OS may have replaced the fallback since promotion.
+# A different OS may have replaced the fallback since promotion. A systemd
+# upgrade's bootctl update can refresh the fallback copy with a newer build;
+# that is still ours while it matches the loader systemd-boot runs.
 fallback_is_ours() {
   local digest saved
   saved=$(state_get fallback_taken)
   [[ -n $saved && -f $ESP/$FALLBACK ]] || return 1
   digest=$(sha256sum <"$ESP/$FALLBACK") || die "Cannot read $ESP/$FALLBACK."
-  [[ ${digest%% *} == "$saved" ]]
+  [[ ${digest%% *} == "$saved" ]] && return 0
+  cmp -s "$ESP/$FALLBACK" "$ESP/EFI/systemd/systemd-boot$EFI_ARCH.efi"
 }
 
 # systemd-boot's NVRAM entry, created if the firmware has none yet. efibootmgr
@@ -679,6 +745,20 @@ stage() {
   state_set trial_started "$(date +%s)"
 }
 
+# Revert and the boot confirmation service can run at the same time. Hold this
+# lock across switch state changes so a revert can't remove the trial loader
+# between staging and publishing the fallback replacement.
+with_lock() {
+  local fd status lock=${LOCK_FILE:-$STORE.lock}
+  mkdir -p "$(dirname "$lock")"
+  exec {fd}>"$lock"
+  flock "$fd"
+  "$@"
+  status=$?
+  exec {fd}>&-
+  return $status
+}
+
 # --- confirm (every boot) -----------------------------------------------------------
 
 live_root() {
@@ -713,6 +793,10 @@ schedule_prebuilt_rebuild() {
 }
 
 confirm() {
+  with_lock confirm_locked
+}
+
+confirm_locked() {
   [[ -f $STORE/state ]] || return 0
   local loader_entry current
   loader_entry=$(state_get loader_entry)
@@ -852,7 +936,9 @@ finalize() {
   fi
 
   if [[ $step == "snapshot" ]]; then
-    if limine_fallback; then
+    # Limine's config and boot images go below, so a fallback copy of Limine
+    # would no longer boot anything, also on an ESP shared with Windows.
+    if fallback_is_limine; then
       publish_loader "$LOADER_SOURCE" "$ESP/$FALLBACK"
     fi
     drop_unbootable_snapshots
@@ -868,6 +954,7 @@ finalize() {
     step=esp
   fi
 
+  restore_limine_defaults
   state_set phase active
   state_set finished "$(date +%s)"
   notice switched
@@ -984,6 +1071,10 @@ install_fresh() {
 # --- revert ---------------------------------------------------------------------------
 
 revert() {
+  with_lock revert_locked
+}
+
+revert_locked() {
   [[ -f $STORE/state ]] || die "No switch to revert."
   [[ $(phase) != "active" ]] || die "The switch is finished and Limine is gone. It can't be reverted."
   # Finishing removes Limine's packages, then its files: from the first step on
