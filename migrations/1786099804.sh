@@ -13,7 +13,7 @@ config_file="$HOME/.config/omarchy/shell.json"
 
 if [[ -s $config_file ]]; then
   tmp=$(mktemp)
-  jq '
+  if jq '
     def rename:
       if . == "omarchy.model-usage" then
         "omarchy.agents"
@@ -29,11 +29,20 @@ if [[ -s $config_file ]]; then
     | (if (.disabledPlugins? | type) == "array" then
       .disabledPlugins |= map(rename)
     else . end)
-  ' "$config_file" >"$tmp" || { rm -f "$tmp"; exit 1; }
-  if ! jq -e --slurpfile new "$tmp" '. == $new[0]' "$config_file" >/dev/null; then
-    omarchy-config-replace "$tmp" "$config_file" || { rm -f "$tmp"; exit 1; }
+  ' "$config_file" >"$tmp"; then
+    if ! jq -e --slurpfile new "$tmp" '. == $new[0]' "$config_file" >/dev/null; then
+      omarchy-config-replace "$tmp" "$config_file" || { rm -f "$tmp"; exit 1; }
+    fi
+    rm -f "$tmp"
+  else
+    status=$?
+    rm -f "$tmp"
+    # jq reports bad input with 4 or 5. A failed write needs a retry.
+    if [[ -r $config_file ]] && (( status != 4 && status != 5 )); then
+      exit "$status"
+    fi
+    echo "Warning: unreadable JSON in $config_file, leaving it unchanged" >&2
   fi
-  rm -f "$tmp"
 fi
 
 rm -rf "$HOME/.cache/omarchy/model-usage"
