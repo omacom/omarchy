@@ -21,7 +21,14 @@ elif omarchy-hw-nvidia; then
       fi
     done
     # A Pascal card still beside the new one needs them.
-    if (( ${#leftover_r580[@]} )) && ! omarchy-hw-nvidia-without-gsp; then
+    # Only swap automatically on stock single-kernel linux-omarchy installs;
+    # EEVDF/MUQSS legacy modules still depend on nvidia-580xx-utils, and
+    # DKMS modules are unsigned under Secure Boot lockdown.
+    if (( ${#leftover_r580[@]} )) && ! omarchy-hw-nvidia-without-gsp &&
+      omarchy-pkg-present linux-omarchy &&
+      [[ $(cat /usr/lib/modules/*/pkgbase 2>/dev/null | sort -u) == "linux-omarchy" ]] &&
+      ! omarchy-pkg-present linux-omarchy-eevdf-nvidia-580xx &&
+      ! omarchy-pkg-present linux-omarchy-muqss-nvidia-580xx; then
       # One transaction with --ask 4: the open packages conflict with the
       # 580xx ones, so pacman replaces the family in place instead of
       # refusing to remove a Vulkan provider (e.g. for Steam) that nothing

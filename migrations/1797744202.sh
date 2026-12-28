@@ -15,13 +15,18 @@ for pkg in nvidia-580xx-dkms linux-omarchy-nvidia-580xx linux-omarchy-eevdf-nvid
   fi
 done
 
-packages=(nvidia-utils libva-nvidia-driver nvidia-container-toolkit)
-if omarchy-pkg-present linux-omarchy &&
-  [[ $(cat /usr/lib/modules/*/pkgbase 2>/dev/null | sort -u) == "linux-omarchy" ]]; then
-  packages=(linux-omarchy-nvidia-open "${packages[@]}")
-else
-  packages=(nvidia-open-dkms "${packages[@]}")
+# Only swap automatically on stock single-kernel linux-omarchy installs.
+# Falling back to nvidia-open-dkms on multi-kernel or custom-kernel systems
+# replaces signed prebuilt modules with unsigned DKMS builds that can fail
+# under Secure Boot lockdown.
+if ! omarchy-pkg-present linux-omarchy ||
+  [[ $(cat /usr/lib/modules/*/pkgbase 2>/dev/null | sort -u) != "linux-omarchy" ]] ||
+  omarchy-pkg-present linux-omarchy-eevdf-nvidia-580xx ||
+  omarchy-pkg-present linux-omarchy-muqss-nvidia-580xx; then
+  exit 0
 fi
+
+packages=(linux-omarchy-nvidia-open nvidia-utils libva-nvidia-driver nvidia-container-toolkit)
 # Steam depends on lib32-vulkan-driver, which the legacy lib32 package
 # provides here, so its replacement joins the same transaction.
 if omarchy-pkg-present lib32-nvidia-580xx-utils; then
