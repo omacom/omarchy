@@ -24,6 +24,12 @@ TERM_DEFAULT_PT=9
 SHELL_DEFAULT_PX=12
 
 terminal_config="${XDG_CONFIG_HOME:-$HOME/.config}"
+kitty_config="$terminal_config/kitty/kitty.conf"
+# A new override would hide Kitty's existing fallback settings.
+if [[ ! -f $kitty_config && -f ~/.config/kitty/kitty.conf ]]; then
+  kitty_config="$HOME/.config/kitty/kitty.conf"
+fi
+
 shell_config="$HOME/.config/omarchy/shell.toml"
 
 usage() {
@@ -145,12 +151,12 @@ set_terminal_size() {
     sed --follow-symlinks -i -E "s/^size[[:space:]]*=.*/size = $pt/" "$terminal_config/alacritty/alacritty.toml"
   fi
 
-  if [[ -f "$terminal_config/kitty/kitty.conf" ]] || omarchy-cmd-present kitty; then
-    mkdir -p "$terminal_config/kitty"
-    if grep -qE '^[[:space:]]*font_size[[:space:]]+' "$terminal_config/kitty/kitty.conf" 2>/dev/null; then
-      sed --follow-symlinks -i -E "s/^[[:space:]]*font_size[[:space:]]+.*/font_size $pt.0/" "$terminal_config/kitty/kitty.conf"
+  if [[ -f $kitty_config ]] || omarchy-cmd-present kitty; then
+    mkdir -p "${kitty_config%/*}"
+    if grep -qE '^[[:space:]]*font_size[[:space:]]+' "$kitty_config" 2>/dev/null; then
+      sed --follow-symlinks -i -E "s/^[[:space:]]*font_size[[:space:]]+.*/font_size $pt.0/" "$kitty_config"
     else
-      printf '\nfont_size %s.0\n' "$pt" >>"$terminal_config/kitty/kitty.conf"
+      printf '\nfont_size %s.0\n' "$pt" >>"$kitty_config"
     fi
     pkill -USR1 kitty 2>/dev/null || true
   fi
@@ -187,9 +193,9 @@ term_current_pt() {
     grep -oP '^font-size = \K[0-9.]+' "$terminal_config/ghostty/config" | head -1
   elif [[ -f "$terminal_config/alacritty/alacritty.toml" ]]; then
     grep -oP '^size[[:space:]]*=[[:space:]]*\K[0-9.]+' "$terminal_config/alacritty/alacritty.toml" | head -1
-  elif [[ -f "$terminal_config/kitty/kitty.conf" ]]; then
+  elif [[ -f $kitty_config ]]; then
     local pt
-    pt=$(grep -oP '^[[:space:]]*font_size[[:space:]]+\K[0-9.]+' "$terminal_config/kitty/kitty.conf" | tail -1)
+    pt=$(grep -oP '^[[:space:]]*font_size[[:space:]]+\K[0-9.]+' "$kitty_config" | tail -1)
     echo "${pt:-$TERM_DEFAULT_PT}"
   elif [[ -f "$terminal_config/foot/foot.ini" ]]; then
     grep -oP ':size=\K[0-9.]+' "$terminal_config/foot/foot.ini" | head -1

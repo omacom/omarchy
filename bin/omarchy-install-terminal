@@ -39,7 +39,7 @@ if omarchy-pkg-add-curated "$package"; then
   mkdir -p "$config_dir" || exit 1
 
   # Copy default config for optional terminals when missing
-  if [[ ! -e $config_dir/$package ]]; then
+  if [[ ! -e $config_dir/$package ]] && [[ $package != "kitty" || ! -f ~/.config/kitty/kitty.conf ]]; then
     cp -Rpf "$OMARCHY_PATH/config/$package" "$config_dir/"
   fi
 

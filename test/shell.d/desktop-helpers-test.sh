@@ -117,6 +117,19 @@ pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
     fail "the size report reads Kitty's XDG config"
   [[ $(<"$HOME/.config/kitty/kitty.conf") == "font_size 8.0" ]] ||
     fail "font controls leave the inactive Kitty config alone"
+
+  # Kitty falls back to ~/.config when XDG_CONFIG_HOME has no Kitty config.
+  rm "$XDG_CONFIG_HOME/kitty/kitty.conf"
+  printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/kitty"
+  chmod +x "$tmp/bin/kitty"
+  printf 'include colors.conf\n' >>"$HOME/.config/kitty/kitty.conf"
+  omarchy-display-text-size 16 >/dev/null
+  omarchy-font-set "$font_name"
+  [[ ! -e $XDG_CONFIG_HOME/kitty/kitty.conf ]] &&
+    grep -Fxq 'include colors.conf' "$HOME/.config/kitty/kitty.conf" &&
+    grep -Fxq "font_family $font_name" "$HOME/.config/kitty/kitty.conf" &&
+    [[ $(omarchy-display-text-size) == *"terminal font: 12.0 pt"* ]] ||
+    fail "font controls keep using Kitty's fallback config without hiding it"
 )
 pass "terminal font controls follow XDG_CONFIG_HOME"
 
