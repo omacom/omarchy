@@ -2649,3 +2649,69 @@ if [[ -z $forked_report ]]; then
 else
   fail "a pi or omp prompt a fork answered on another provider counts once, under the provider that answered it" "$forked_report"
 fi
+
+# ------- A freshly provisioned home with only Omarchy's own agent scaffolding
+
+# Provisioning links skills and ~/.agents/AGENTS.md into ~/.claude and ~/.codex,
+# and theme sync writes ~/.claude/themes/omarchy.json once ~/.claude exists.
+# None of that is evidence the agent itself has been installed or used, so
+# every collector still prints the unused-machine record until real agent state
+# appears.
+PROVISIONED_HOME="$WORK/provisioned"
+mkdir -p "$PROVISIONED_HOME/.claude/themes"
+# Directory overrides from the developer's shell can point outside this home.
+env -i HOME="$PROVISIONED_HOME" PATH=/usr/bin OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-skills-link" "$ROOT" >/dev/null
+env -i HOME="$PROVISIONED_HOME" PATH=/usr/bin OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-instructions" >/dev/null
+printf '{}\n' >"$PROVISIONED_HOME/.claude/themes/omarchy.json"
+run_all "$PROVISIONED_HOME" "$WORK/provisioned-results"
+
+USED_HOME="$WORK/provisioned-used"
+cp -a "$PROVISIONED_HOME" "$USED_HOME"
+rm -rf "$USED_HOME/.cache"
+printf '{}\n' >"$USED_HOME/.claude/settings.json"
+printf 'model = "gpt-5"\n' >"$USED_HOME/.codex/config.toml"
+run_collector "$USED_HOME" claude "$WORK/provisioned-used-claude"
+run_collector "$USED_HOME" codex "$WORK/provisioned-used-codex"
+
+provisioned_report=$(python3 - "$WORK" "${collectors[@]}" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+work = Path(sys.argv[1])
+collectors = sys.argv[2:]
+problems = []
+
+for cid in collectors:
+  try:
+    record = json.load(open(work / f"provisioned-results/{cid}.json"))
+  except (OSError, ValueError) as error:
+    problems.append(f"{cid} is unreadable: {error}")
+    continue
+  if record.get("ready") is not False:
+    problems.append(f"{cid}: ready {record.get('ready')!r}")
+  if record.get("usageStatusText") != "":
+    problems.append(f"{cid}: usageStatusText {record.get('usageStatusText')!r}")
+  if record.get("authHelpText") != "":
+    problems.append(f"{cid}: authHelpText {record.get('authHelpText')!r}")
+  if record.get("limitsStale") is not False:
+    problems.append(f"{cid}: limitsStale {record.get('limitsStale')!r}")
+  if record.get("limits"):
+    problems.append(f"{cid}: limits not empty")
+
+claude_used = json.load(open(work / "provisioned-used-claude.json"))
+if claude_used.get("usageStatusText") != "Waiting for auth":
+  problems.append(f"claude with settings.json: usageStatusText {claude_used.get('usageStatusText')!r}")
+
+codex_used = json.load(open(work / "provisioned-used-codex.json"))
+if codex_used.get("usageStatusText") != "Codex limits unavailable":
+  problems.append(f"codex with config.toml: usageStatusText {codex_used.get('usageStatusText')!r}")
+
+print("\n".join(problems))
+PY
+)
+if [[ -z $provisioned_report ]]; then
+  pass "a provisioned home with only Omarchy agent scaffolding stays unused until real agent state appears"
+else
+  fail "a provisioned home with only Omarchy agent scaffolding stays unused until real agent state appears" "$provisioned_report"
+fi

@@ -111,6 +111,64 @@ def find_command(name: str) -> str | None:
   return shutil.which(name, path=runtime_env().get("PATH"))
 
 
+def _managed_instruction_link(path: Path) -> bool:
+  """Whether `path` is Omarchy's symlink to `~/.agents/AGENTS.md`."""
+  if not path.is_symlink():
+    return False
+  canonical = Path.home() / ".agents" / "AGENTS.md"
+  try:
+    return os.path.samefile(path, canonical)
+  except OSError:
+    try:
+      target = path.parent / path.readlink()
+    except OSError:
+      return False
+    return os.path.realpath(target) == os.path.realpath(canonical)
+
+
+def agent_home_has_state(
+  home: Path,
+  *,
+  instruction_file: str = "",
+  managed_dirs: dict[str, set[str] | None] | None = None,
+) -> bool:
+  """Whether an agent's config home holds files beyond Omarchy's own
+  scaffolding (`skills/`, a global instruction symlink to
+  `~/.agents/AGENTS.md`, and managed theme files).
+
+  Provisioning creates `~/.claude/skills` and `~/.codex/skills`, links the
+  shared instructions into both, and theme sync writes
+  `~/.claude/themes/omarchy.json` once `~/.claude` exists. None of those means
+  the agent itself has been installed or run."""
+  try:
+    entries = list(os.scandir(home))
+  except (FileNotFoundError, NotADirectoryError):
+    return False
+  except OSError:
+    return True
+
+  managed = managed_dirs or {}
+  for entry in entries:
+    name = entry.name
+    entry_path = Path(entry.path)
+    if instruction_file and name == instruction_file and _managed_instruction_link(entry_path):
+      continue
+    if name in managed:
+      allowed = managed[name]
+      if allowed is None:
+        if entry.is_dir(follow_symlinks=False) or (entry.is_symlink() and (entry_path.is_dir() or not entry_path.exists())):
+          continue
+      elif entry.is_dir(follow_symlinks=False):
+        try:
+          sub_entries = list(os.scandir(entry_path))
+        except OSError:
+          return True
+        if all(sub.name in allowed and not sub.is_dir(follow_symlinks=False) for sub in sub_entries):
+          continue
+    return True
+  return False
+
+
 # --------------------------------------------------------- untrusted values
 
 
