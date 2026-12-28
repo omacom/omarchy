@@ -24,7 +24,7 @@ installed() {
     while IFS= read -r line || [[ -n $line ]]; do
       line=${line%$'\r'}
       # Hidden masks this desktop ID, even when it comes after Exec.
-      if [[ $line == "Hidden=true" ]]; then
+      if [[ $line =~ ^Hidden[[:blank:]]*=[[:blank:]]*true[[:blank:]]*$ ]]; then
         return 1
       elif [[ $line == "["* && $line != "[Desktop Entry]"* ]]; then
         break

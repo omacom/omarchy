@@ -127,3 +127,8 @@ printf '[Desktop Entry]\nNoDisplay=true\nExec=chromium %%U\n[Desktop Action New]
 [[ $(omarchy-cmd-default-browser) == "chromium.desktop" ]] ||
   fail "default browser skips Hidden entries but keeps NoDisplay handlers"
 pass "default browser respects Hidden in the main desktop entry"
+
+printf '[Desktop Entry]\nExec=firefox %%u\nHidden = true\n' >"$XDG_DATA_HOME/applications/removed.desktop"
+[[ $(omarchy-cmd-default-browser) == "chromium.desktop" ]] ||
+  fail "default browser skips Hidden entries with spaces around the equals sign"
+pass "default browser allows spaces around the Hidden key separator"
