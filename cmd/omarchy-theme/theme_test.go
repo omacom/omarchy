@@ -980,6 +980,7 @@ func TestStageInstalledThemeGuardsFull(t *testing.T) {
 	writeStub(t, emptyBin, "omarchy-icons-current", "echo original")
 	writeStub(t, emptyBin, "omarchy-theme-set-cursors", "exit 0")
 	writeStub(t, emptyBin, "omarchy-theme-bg-generate", "exit 0")
+	writeStub(t, emptyBin, "omarchy-theme-bg-clean", `/bin/cp "$1" "$2"`)
 
 	t.Setenv("HOME", home)
 	t.Setenv("OMARCHY_PATH", omarchy)
@@ -1067,6 +1068,26 @@ color7 = "#a9b1d6"
 	if strings.Contains(stderr, "README.md") {
 		t.Errorf("stderr should not report README.md, got: %q", stderr)
 	}
+
+	// 1b. If omarchy-theme-bg-clean fails or writes nothing, originals are never staged
+	// and control codes in wallpaper names are quoted before reaching stderr.
+	writeStub(t, emptyBin, "omarchy-theme-bg-clean", `echo "invalid image" >&2; exit 3`)
+	os.WriteFile(filepath.Join(hostile, "backgrounds/\x1b]0;evil\a.png"), []byte("bad\n"), 0o644)
+	stderr, err = runSet("hostile")
+	if err != nil {
+		t.Fatalf("hostile theme switch with failing cleaner failed: %v (stderr=%s)", err, stderr)
+	}
+	if fileExists(stagedPath("backgrounds/1-real.png")) {
+		t.Errorf("original wallpaper was staged when cleaner refused it")
+	}
+	if !strings.Contains(stderr, "'backgrounds/1-real.png': invalid image") {
+		t.Errorf("stderr should report refused wallpaper with reason, got: %q", stderr)
+	}
+	if strings.Contains(stderr, "\x1b") {
+		t.Errorf("stderr leaked raw escape byte from wallpaper name: %q", stderr)
+	}
+	os.Remove(filepath.Join(hostile, "backgrounds/\x1b]0;evil\a.png"))
+	writeStub(t, emptyBin, "omarchy-theme-bg-clean", `/bin/cp "$1" "$2"`)
 
 	// 2. Symlinked icons.theme in git-installed theme is rejected.
 	linked := filepath.Join(themes, "linked")

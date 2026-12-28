@@ -26,6 +26,67 @@ esac
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set.lock"
 flock 9
 
+# The shell decodes the image in its own process, so one from outside the
+# theme's folders is shown as a cleaned copy. Images in those folders keep their
+# path, which cycling and the picker go by; an installed theme's were cleaned
+# when it was staged.
+SELECTED_BACKGROUNDS="$HOME/.local/state/omarchy/selected-backgrounds"
+THEME_NAME=$(cat "$HOME/.local/state/omarchy/current/theme.name" 2>/dev/null)
+
+use_clean_copy() {
+  local digest copy reason status=0 sibling
+
+  if ! digest=$(sha256sum <"$BACKGROUND"); then
+    exit 1
+  fi
+  digest=${digest%% *}
+  copy="$SELECTED_BACKGROUNDS/$digest/${BACKGROUND##*/}"
+  mkdir -p "${copy%/*}"
+  reason=$(omarchy-theme-bg-clean "$BACKGROUND" "$copy" "$digest" 2>&1) || status=$?
+
+  if (( status == 0 )); then
+    # Intros and loops are looked up beside the image.
+    for sibling in intros loops; do
+      ln -sfn "${BACKGROUND%/*}/$sibling" "${copy%/*}/$sibling"
+    done
+    BACKGROUND="$copy"
+  else
+    # Only if it is empty: the same image may be saved in there already.
+    rmdir "${copy%/*}" 2>/dev/null
+
+    # Status 2 is an SVG, AVIF or other format the cleaner doesn't read. The user
+    # picked it, so it is shown as it is.
+    if (( status != 2 )); then
+      echo "Not a usable image: ${BACKGROUND@Q}: $reason" >&2
+      exit 1
+    fi
+  fi
+}
+
+# Drops copies that neither the current background nor any theme's remembered
+# one names. A selection still waiting in the shell is less than a day old.
+drop_unused_copies() {
+  local copy
+
+  while IFS= read -r -d '' copy; do
+    [[ $(readlink "$CURRENT_BACKGROUND_LINK") == "$copy"/* ]] && continue
+    grep -rqsF -- "$copy/" "$HOME/.local/state/omarchy/theme-backgrounds" && continue
+    rm -rf "$copy"
+  done < <(find "$SELECTED_BACKGROUNDS" -mindepth 1 -maxdepth 1 -type d -mmin +1440 -print0 2>/dev/null)
+}
+
+case $BACKGROUND in
+  "$(realpath -m "$HOME/.local/state/omarchy/current/theme/backgrounds")"/* | \
+    "$(realpath -m "$HOME/.config/omarchy/backgrounds/$THEME_NAME")"/* | \
+    "$(realpath -m "$SELECTED_BACKGROUNDS")"/*) ;;
+  *)
+    if [[ ! ${BACKGROUND,,} =~ \.(mp4|m4v|mov|webm|mkv|avi)$ ]]; then
+      drop_unused_copies
+      use_clean_copy
+    fi
+    ;;
+esac
+
 INTRO=$(omarchy-theme-bg-boot-intro --resolve-enabled "$BACKGROUND")
 
 # The shell sequences the change, with the intro or the ordinary transition,

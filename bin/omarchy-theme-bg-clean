@@ -1,0 +1,83 @@
+#!/bin/bash
+
+# omarchy:summary=Write a safe copy of an untrusted wallpaper
+# omarchy:args=<image> <output> [sha256]
+# omarchy:hidden=true
+
+# The shell decodes wallpapers with Qt inside its own process, so an image from
+# someone else is decoded here first and written out again as a plain PNG. The
+# exit status is omarchy-wallpaper-clean's: 2 for a format it does not read, 3
+# for a broken image, 4 for one over its limits, and 1 for a failure that says
+# nothing about the image. The reason is on stderr, and no output is written.
+
+fail() {
+  echo "$2" >&2
+  exit "$1"
+}
+
+if (( $# < 2 || $# > 3 )); then
+  fail 1 "Usage: omarchy-theme-bg-clean <image> <output> [sha256]"
+fi
+
+image="$1"
+output="$2"
+digest="${3:-}"
+
+cleaner=$(type -P omarchy-wallpaper-clean) || fail 1 "omarchy-wallpaper-clean is not installed"
+if [[ -z $digest ]]; then
+  digest=$(sha256sum 2>/dev/null <"$image") || fail 1 "the image could not be read"
+  digest=${digest%% *}
+fi
+
+# A newer cleaner may see a file differently, so each build keeps its own copies.
+cache_root="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/clean-backgrounds"
+cache="$cache_root/$(stat -Lc '%Y-%s' "$cleaner")"
+copy="$cache/$digest.png"
+refusal="$cache/$digest.refused"
+mkdir -p "$cache" || exit 1
+
+# A theme switch stages every wallpaper again, so the copies are links. Without
+# a link, on another filesystem, the output is still replaced in one step.
+use_copy() {
+  # The cleanup below goes by when an entry was last used.
+  touch -ac "$copy"
+  ln -fT "$copy" "$output" 2>/dev/null && return
+  cp "$copy" "$output.$$" 2>/dev/null && mv -fT "$output.$$" "$output" 2>/dev/null && return
+  rm -f "$output.$$"
+  return 1
+}
+
+if use_copy; then
+  exit 0
+fi
+
+if { read -r status reason <"$refusal"; } 2>/dev/null && [[ $status == [234] ]]; then
+  touch -ac "$refusal"
+  fail "$status" "$reason"
+fi
+
+# Limits beyond the cleaner's own, for a file that finds a way around those. It
+# is processor time that is limited: a busy machine can take a minute over a good
+# wallpaper.
+status=0
+reason=$(
+  ulimit -c 0 -t 60 -v 2097152
+  exec "$cleaner" "$image" "$copy" 2>&1
+) || status=$?
+reason=${reason%%$'\n'*}
+reason=${reason#omarchy-wallpaper-clean: }
+
+case $status in
+  0)
+    use_copy || fail 1 "the copy could not be written"
+    # Drops what nothing has used for a month and no theme in use links to.
+    find "$cache_root" -mindepth 1 -ctime +30 \( -type f -links 1 -o -type d -empty \) -delete 2>/dev/null
+    exit 0
+    ;;
+  2 | 3 | 4) printf '%s %s\n' "$status" "$reason" 2>/dev/null >"$refusal" ;;
+  1) ;;
+  137) reason="decoding it took too much time or memory" ;;
+  *) reason="the cleaner stopped with status $status" ;;
+esac
+
+fail "$status" "$reason"
