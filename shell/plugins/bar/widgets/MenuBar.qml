@@ -113,6 +113,7 @@ BarWidget {
     var out = !root.systemMenu ? [] : [{ mark: true, title: "\ue900", items: [
       { text: t("menuBar.about"), run: function() { root.run("omarchy-launch-about") } },
       null,
+      { text: t("menuBar.applications"), run: function() { root.omarchyMenu("apps") } },
       { text: t("menuBar.omarchyMenu"), run: function() { root.omarchyMenu("root") } },
       { text: t("menuBar.settings"), run: function() { root.omarchyMenu("setup") } },
       null,

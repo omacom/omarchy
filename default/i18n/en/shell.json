@@ -822,6 +822,7 @@
   "desktopIcons.terminal": "Terminal",
   "desktopIcons.trash": "Trash",
   "menuBar.about": "About Omarchy",
+  "menuBar.applications": "Applications…",
   "menuBar.closeWindow": "Close Window",
   "menuBar.copy": "Copy",
   "menuBar.cut": "Cut",
