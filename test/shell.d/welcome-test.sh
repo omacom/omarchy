@@ -211,7 +211,7 @@ stub() {
   chmod +x "$stubs/$1"
 }
 
-for name in omarchy-done omarchy-notification-dismiss omarchy-notification-send nm-online omarchy-install-dictation-voxtype omarchy-install-dictation-superwhisper omarchy-show-logo; do
+for name in omarchy-done omarchy-notification-dismiss omarchy-notification-send omarchy-install-dictation-voxtype omarchy-install-dictation-superwhisper omarchy-show-logo; do
   stub "$name"
 done
 stub omarchy-hyprland-workspace-layout-default OMARCHY_TEST_LAYOUT_STATUS
@@ -237,13 +237,28 @@ done
 exit 1
 SH
 
-# Superwhisper stub with TWO missing models whose `download` drains stdin to
-# catch any loop that feeds model ids on stdin instead of mapfile + </dev/null.
+cat >"$stubs/nm-online" <<'SH'
+#!/bin/bash
+echo "nm-online $*" >>"$OMARCHY_TEST_CALLS"
+if [[ $OMARCHY_TEST_OFFLINE ]]; then
+  [[ $* == *-x* ]] && exit 1
+  exit 130
+fi
+SH
+
+# Each show consumes one snapshot. Download drains stdin so it can't double as a model list.
 cat >"$stubs/superwhisper" <<'SH'
 #!/bin/bash
 echo "superwhisper $*" >>"$OMARCHY_TEST_CALLS"
 if [[ $1 == "models" && $2 == "show" ]]; then
-  echo '{"processing":"offline_lite","active":null,"processingModes":[{"value":"offline_lite","missing":["transcription","vocabulary"]}]}'
+  states=$OMARCHY_TEST_CALLS.states
+  read -r state <"$states" || exit 1
+  sed -i '1d' "$states"
+  case $state in
+    interrupt) exit 130 ;;
+    fail) exit 1 ;;
+    *) echo "$state" ;;
+  esac
 elif [[ $1 == "models" && $2 == "download" ]]; then
   cat >/dev/null
   exit "${OMARCHY_TEST_SW_DOWNLOAD_STATUS:-0}"
@@ -284,7 +299,18 @@ if grep -Fxq 'after-ran' "$calls"; then
 fi
 pass "presentation launcher --after honors acknowledgement and OOMPolicy"
 
-# Superwhisper mode switch downloads BOTH missing models even when download drains stdin, and reports failures instead of hiding them.
+# The selected offline mode may be offline_lite. The last download also runs asynchronously.
+lite_state() {
+  printf '{"processing":"offline_lite","active":%s,"processingModes":[{"value":"offline_lite","missing":[%s]}]}\n' "${2:-null}" "$1"
+}
+both=$(lite_state '"transcription","vocabulary"')
+last=$(lite_state '"vocabulary"')
+busy=$(lite_state '"vocabulary"' '"vocabulary"')
+ready=$(lite_state '')
+unready=$(jq -c '.selectionModels = [{"id":"vocabulary","ready":false}]' <<<"$ready")
+offline=(omarchy-welcome-apply --install --dictation superwhisper --dictation-mode offline)
+
+printf '%s\n' "$both" "$last" "$busy" "$ready" >"$calls.states"
 OMARCHY_TEST_DICTATION=superwhisper run_env omarchy-welcome-apply --dictation superwhisper --dictation-mode offline ||
   fail "superwhisper mode switch succeeds" "$(<"$work/output")"
 if grep -Fq 'omarchy-install-dictation-superwhisper' "$calls"; then
@@ -293,13 +319,53 @@ fi
 grep -Fxq 'superwhisper models select offline' "$calls" || fail "superwhisper mode is selected" "$(<"$calls")"
 grep -Fxq 'superwhisper models download transcription' "$calls" || fail "first missing offline model downloads" "$(<"$calls")"
 grep -Fxq 'superwhisper models download vocabulary' "$calls" || fail "second missing offline model downloads even when download drains stdin" "$(<"$calls")"
+[[ ! -s $calls.states ]] || fail "waits for the final asynchronous download" "$(<"$calls")"
+grep -Fxq 'omarchy-show-done 0' "$calls" || fail "completed downloads are reported as successful" "$(<"$calls")"
 
-if OMARCHY_TEST_DICTATION=superwhisper OMARCHY_TEST_SW_DOWNLOAD_STATUS=1 run_env omarchy-welcome-apply --install --dictation superwhisper --dictation-mode offline; then
-  fail "failed superwhisper model download exits non-zero" "$(<"$work/output")"
-fi
+for state in 'fail' 'invalid' '{"processing":"cloud"}' '{"processing":"offline","active":null,"processingModes":[{"value":"offline"}]}'; do
+  echo "$state" >"$calls.states"
+  if OMARCHY_TEST_DICTATION=superwhisper run_env "${offline[@]}"; then
+    fail "refuses invalid or incomplete offline state: $state" "$(<"$work/output")"
+  fi
+done
+for state in 'fail' "$last" "$unready" 'interrupt'; do
+  printf '%s\n' "$last" "$state" >"$calls.states"
+  status=0
+  OMARCHY_TEST_DICTATION=superwhisper run_env "${offline[@]}" || status=$?
+  if [[ $state == "interrupt" ]]; then
+    (( status == 0 )) || fail "Ctrl+C skips model wait" "$(<"$work/output")"
+    grep -Fq 'Skipped:' "$work/output" || fail "interrupted model wait is reported" "$(<"$work/output")"
+  else
+    (( status == 1 )) || fail "failed probe or still-missing model fails setup" "$(<"$work/output")"
+    grep -Fq 'Could not set up:' "$work/output" || fail "model failure is reported" "$(<"$work/output")"
+  fi
+done
+echo "$both" >"$calls.states"
 OMARCHY_TEST_DICTATION=superwhisper OMARCHY_TEST_SW_DOWNLOAD_STATUS=1 run_env omarchy-welcome-apply --dictation superwhisper --dictation-mode offline || true
 grep -Fxq 'omarchy-show-done 1' "$calls" || fail "failed superwhisper download passes failure code to omarchy-show-done" "$(<"$calls")"
-pass "superwhisper mode switch downloads all missing models and reports download errors"
+pass "superwhisper mode switch waits for all models and reports probe and download errors"
+
+for mode in offline cloud; do
+  if [[ $mode == "offline" ]]; then
+    echo "$ready" >"$calls.states"
+  else
+    echo '{"processing":"cloud"}' >"$calls.states"
+  fi
+  OMARCHY_TEST_DICTATION=superwhisper run_env omarchy-welcome-apply --install --dictation superwhisper --dictation-mode "$mode" ||
+    fail "local mode switch succeeds" "$(<"$work/output")"
+  if grep -q '^nm-online' "$calls"; then
+    fail "local mode switch never waits for a connection" "$(<"$calls")"
+  fi
+done
+echo "$both" >"$calls.states"
+OMARCHY_TEST_OFFLINE=1 OMARCHY_TEST_DICTATION=superwhisper run_env "${offline[@]}" --tailscale ||
+  fail "Ctrl+C skips network installs" "$(<"$work/output")"
+grep -Fq 'Ctrl+C' "$work/output" || fail "network wait explains how to skip" "$(<"$work/output")"
+grep -Fxq 'superwhisper models select offline' "$calls" || fail "local selection precedes network wait" "$(<"$calls")"
+if grep -Eq 'models download|omarchy-install-service-tailscale' "$calls"; then
+  fail "skipping the connection wait skips remaining installs" "$(<"$calls")"
+fi
+pass "only network work waits for a connection and Ctrl+C skips it"
 
 # Tailscale exiting 130 after a completed dictation step: exit 0, dictation not failed, Agents still opens.
 OMARCHY_TEST_DICTATION=voxtype OMARCHY_TEST_TAILSCALE_STATUS=130 run_env omarchy-welcome-apply --dictation voxtype --tailscale --agent ||

@@ -11,8 +11,8 @@ Usage: omarchy-welcome-apply [--install] [--layout <dwindle|scrolling|floating>]
                              [--tailscale] [--agent]
 
 Applies each staged choice in order. Workspace layout switches at once.
-Installs run sequentially in one floating terminal, waiting for an internet
-connection first. --agent opens the Agents panel once any terminal closes.
+Installs run sequentially in one floating terminal. Only installers and downloads
+wait for a connection. --agent opens the Agents panel once any terminal closes.
 
   --install  Run the installs here instead: this is that terminal.
 USAGE
@@ -133,7 +133,7 @@ open_agents_panel() {
 }
 
 install_all() {
-  local status interrupted=0
+  local status interrupted=0 skip_installs=0
   trap 'interrupted=1' INT
 
   run_step() {
@@ -149,90 +149,97 @@ install_all() {
     return "$step_status"
   }
 
-  wait_for_superwhisper_idle() {
-    local active deadline=$((SECONDS + 1800))
-    while true; do
+  wait_for_connection() {
+    local status=0
+    interrupted=0
+    nm-online -q -x -t 1 || status=$?
+    if (( status != 0 && status != 130 && ! interrupted )); then
+      heading "Waiting for an internet connection"
+      echo "Connect from the network panel in the bar, or press Ctrl+C to skip remaining installs."
+      while (( ! interrupted )); do
+        status=0
+        nm-online -q -t 86400 || status=$?
+        (( interrupted || status == 0 || status == 130 )) && break
+        # Back off if NetworkManager isn't running.
+        sleep 1
+      done
+    fi
+    (( interrupted || status == 130 )) || return 0
+    skipped+=("remaining installs")
+    skip_installs=1
+    return 130
+  }
+
+  # Superwhisper may select offline_lite on machines with less than 12 GB.
+  # Read the selected mode's current requirements after every download, including
+  # the last one. An idle downloader alone doesn't mean the model was installed.
+  wait_for_superwhisper() {
+    local state result deadline=$((SECONDS + 1800))
+    while (( ! interrupted )); do
+      state=$(timeout --kill-after=1s 3s superwhisper models show </dev/null) || return $?
+      result=$(jq -ers --arg requested "$dictation_mode" --arg mode "$mode" '
+        def model_id: type == "string" and test("\\A[a-zA-Z0-9][a-zA-Z0-9._-]*\\z");
+        select(length == 1) | .[0]
+        | .processing as $selected
+        | select($selected == $requested or ($requested == "offline" and $selected == "offline_lite"))
+        | select($mode == "" or $mode == $selected)
+        | if $selected == "cloud" then "cloud ready"
+          else
+            select(has("active") and (.active == null or (.active | model_id)))
+            | select((has("queued") | not) or (.queued | type == "array" and all(.[]; model_id)))
+            | select(.processingModes | type == "array")
+            | [.processingModes[] | select(.value == $selected)] as $modes
+            | select(($modes | length) == 1)
+            | $modes[0].missing as $missing
+            | select($missing | type == "array" and all(.[]; model_id))
+            | if ($mode != "" or ($missing | length) > 0) and (.active != null or (.queued | length) > 0)
+              then "\($selected) busy"
+              elif ($missing | length) > 0 then "\($selected) download \($missing[0])"
+              else
+                select((has("selectionModels") | not) or
+                  (.selectionModels | type == "array" and length > 0 and all(.[]; .ready == true)))
+                | "\($selected) ready"
+              end
+          end
+      ' <<<"$state") || return 1
+      read -r mode action model <<<"$result"
       (( ! interrupted )) || return 130
-      active=$(superwhisper models show </dev/null 2>/dev/null | jq -r '.active // empty' 2>/dev/null || true)
-      [[ -n $active ]] || return 0
-      (( SECONDS < deadline )) || return 1
-      sleep 1 || true
-      (( ! interrupted )) || return 130
+      [[ $action == "busy" ]] || return 0
+      if (( SECONDS >= deadline )); then
+        echo "Timed out waiting for Superwhisper downloads." >&2
+        return 1
+      fi
+      sleep 1 || return $?
     done
+    return 130
   }
 
   configure_superwhisper_mode() {
-    local state active model i wait_status
-    local -a missing=()
+    local mode="" action model
+    local -A requested=()
 
     run_step "dictation mode" superwhisper models select "$dictation_mode" </dev/null >/dev/null || return $?
-    [[ $dictation_mode != "cloud" ]] || return 0
-
-    # Superwhisper chooses offline_lite automatically on <12 GB RAM, so inspect
-    # the active processing mode before downloading any missing offline models.
-    state=$(superwhisper models show </dev/null 2>/dev/null) || state=""
-    active=$(jq -r '.processing // empty' <<<"$state" 2>/dev/null || true)
-    mapfile -t missing < <(jq -r --arg m "${active:-$dictation_mode}" \
-      '.processingModes[]? | select(.value == $m) | .missing[]?' <<<"$state" 2>/dev/null)
-
-    for ((i = 0; i < ${#missing[@]}; i++)); do
-      model=${missing[$i]}
-      [[ -n $model ]] || continue
-      if (( i > 0 )); then
-        wait_status=0
-        wait_for_superwhisper_idle || wait_status=$?
-        if (( wait_status == 130 )); then
-          skipped+=("Superwhisper model $model")
-          echo "Skipped remaining Superwhisper downloads. Finish any time in Superwhisper settings."
-          return 0
-        elif (( wait_status != 0 )); then
-          failed+=("Superwhisper model $model")
-          echo "Timed out waiting for the previous Superwhisper download to finish." >&2
-          return 1
-        fi
+    while run_step "Superwhisper models" wait_for_superwhisper; do
+      [[ $action == "download" ]] || return 0
+      if [[ -n ${requested[$model]} ]]; then
+        echo "Superwhisper model is still missing after download: $model" >&2
+        failed+=("Superwhisper model $model")
+        return 1
       fi
+      wait_for_connection || return $?
       echo "Downloading Superwhisper model: $model"
-      status=0
-      run_step "Superwhisper model $model" superwhisper models download "$model" </dev/null >/dev/null || status=$?
-      if (( status == 130 )); then
-        echo "Skipped: Superwhisper model $model. Finish any time in Superwhisper settings."
-        return 0
-      fi
+      requested[$model]=1
+      run_step "Superwhisper model $model" superwhisper models download "$model" </dev/null >/dev/null || break
     done
+    echo "Finish dictation setup any time in Superwhisper settings."
   }
-
-  status=0
-  nm-online -q -x -t 30 || status=$?
-  if (( interrupted || status == 130 )); then
-    skipped+=("installs")
-    echo "Skipped remaining installs while waiting for a connection."
-    return 0
-  fi
-
-  if (( status != 0 )); then
-    heading "Waiting for an internet connection"
-    echo "Connect from the network panel in the bar, and this carries on by itself."
-    until nm-online -q -t 86400; do
-      status=$?
-      if (( interrupted || status == 130 )); then
-        skipped+=("installs")
-        echo "Skipped remaining installs while waiting for a connection."
-        return 0
-      fi
-      sleep 1 || true
-      if (( interrupted )); then
-        skipped+=("installs")
-        echo "Skipped remaining installs while waiting for a connection."
-        return 0
-      fi
-    done
-  fi
 
   if [[ -n $dictation ]]; then
     heading "Setting up dictation with $dictation"
     if [[ $dictation == "superwhisper" && -n $dictation_mode && $(omarchy-default-dictation 2>/dev/null) == "superwhisper" ]] && omarchy-cmd-present superwhisper; then
       configure_superwhisper_mode || true
     elif omarchy-cmd-present "omarchy-install-dictation-$dictation"; then
+      wait_for_connection || return 0
       local -a installer_cmd=("omarchy-install-dictation-$dictation")
       [[ $dictation != "superwhisper" ]] || installer_cmd+=(--background)
       status=0
@@ -242,7 +249,7 @@ install_all() {
       elif (( status == 0 )); then
         if [[ $(omarchy-default-dictation 2>/dev/null) != "$dictation" ]]; then
           declined+=("dictation")
-        elif [[ $dictation == "superwhisper" && -n $dictation_mode ]] && omarchy-cmd-present superwhisper; then
+        elif [[ $dictation == "superwhisper" && -n $dictation_mode ]]; then
           configure_superwhisper_mode || true
         fi
       fi
@@ -252,8 +259,9 @@ install_all() {
     fi
   fi
 
-  if (( tailscale )); then
+  if (( tailscale && ! skip_installs )); then
     heading "Setting up Tailscale"
+    wait_for_connection || return 0
     status=0
     run_step "Tailscale" omarchy-install-service-tailscale || status=$?
     if (( status == 130 )); then
