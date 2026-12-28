@@ -4,7 +4,7 @@
 # omarchy:args=<stable|rc|edge|dev>
 # omarchy:requires-sudo=true
 
-set -euo pipefail
+set -eEuo pipefail
 
 # Exit on a signal even while a child survives it, so the switch never runs on.
 trap 'exit 129' HUP
@@ -105,6 +105,10 @@ link_dev_checkout() {
 
 (( $# == 1 )) || { usage; exit 1; }
 
+if (( EUID == 0 )); then
+  fail "Run omarchy-channel-set as your user, not under sudo."
+fi
+
 dev_checkout=""
 channel="$1"
 leaving_dev=0
@@ -141,8 +145,13 @@ templates=$(omarchy_pacman_templates "$platform") || exit 1
 [[ -f $templates/pacman-$pacman_channel.conf && -f $templates/mirrorlist-$pacman_channel ]] ||
   fail "Omarchy has no $pacman_channel channel for $platform; nothing changed."
 
+if ! omarchy-update-lock held; then
+  exec omarchy-update-lock run "$0" "$@"
+fi
+
 # sudo remembers a password per terminal and script(1) opens a new one, so start
-# the update's log here: the update this hands off to then asks no second time.
+# the update's log here (after acquiring the lock so contenders cannot truncate
+# an active update's log): the update this hands off to then asks no second time.
 if [[ -z ${OMARCHY_UPDATE_LOGGED:-} ]]; then
   # Run under script as omarchy-update runs itself, restoring the caller's SHELL.
   if [[ ${SHELL@a} == *x* ]]; then
@@ -160,9 +169,217 @@ if [[ $channel == "dev" ]]; then
   validate_dev_checkout "$dev_checkout"
 fi
 
+# Switching from a channel whose native systemd session units live under
+# /etc/systemd/user/ (omarchy-hyprland.service, omarchy-session.target) onto a
+# release that predates them deletes those files during either package
+# transaction (refresh for rc -> stable, or swap for edge -> stable). When the
+# post-transaction daemon-reload-user hook reloads user@*.service, systemd
+# marks the active session units not-found, graphical-session.target
+# (StopWhenUnneeded=yes) deactivates, and app-graphical.slice is torn down --
+# killing the terminal, this script, and pacman mid-hooks for every logged-in
+# user.
+#
+# Stage runtime fallbacks under /run/systemd/user/ before either transaction.
+# /etc/systemd/user/ strictly outranks /run/systemd/user/ in systemd's unit
+# load path, so leaving matching runtime copies in place until reboot (/run is
+# tmpfs) has no effect whenever /etc/systemd/user/ still ships the units,
+# covers all user managers using the standard search path, and avoids
+# cross-user cleanup races. Missing entries are published write-once via
+# `ln -T`; copies staged by omarchy-channel-set carry a comment marker on line
+# 1 so cooperating switches in the same boot serialize on a directory flock and
+# atomically refresh stale copies via `mv -T` (`rename(2)`) if a package update
+# changed /etc/systemd/user/. Existing unmanaged runtime entries (files, masks,
+# symlinks, or directories) and invoking-user runtime/config overrides that do
+# not match the packaged unit independently of /etc/systemd/user/ are left
+# untouched and refused cleanly before mutating.
+session_etc_dir="${OMARCHY_SESSION_ETC_USER_UNITS_DIR:-/etc/systemd/user}"
+session_run_dir="${OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR:-/run/systemd/user}"
+session_user_run_dir="${OMARCHY_SESSION_USER_RUNTIME_UNITS_DIR:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/systemd/user}"
+session_user_cfg_dir="${OMARCHY_SESSION_USER_CONFIG_UNITS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user}"
+readonly SESSION_FALLBACK_MARKER="# staged-by: omarchy-channel-set"
+readonly SESSION_UNITS=(
+  omarchy-hyprland.service
+  omarchy-session.target
+  omarchy-session-shutdown.target
+)
+expected_session_units=()
+reboot_required_needed=0
+reboot_required_marked=0
+
+mark_reboot_required() {
+  (( ! reboot_required_marked )) || return 0
+  if omarchy-state set reboot-required; then
+    reboot_required_marked=1
+  else
+    echo "Warning: failed to mark reboot-required." >&2
+    return 1
+  fi
+}
+
+is_staged_session_fallback() {
+  local path="$1" first_line=""
+  [[ ! -L $path && -f $path && -r $path ]] || return 1
+  IFS= read -r first_line <"$path" || return 1
+  [[ $first_line == "$SESSION_FALLBACK_MARKER" ]]
+}
+
+session_unit_fallback_matches() {
+  local resolved="$1" src="$2"
+  if is_staged_session_fallback "$resolved"; then
+    { printf '%s\n' "$SESSION_FALLBACK_MARKER"; /usr/bin/cat -- "$src"; } | cmp -s -- - "$resolved"
+  else
+    cmp -s -- "$resolved" "$src"
+  fi
+}
+
+session_unit_fallback_usable() {
+  local path="$1" src="$2" etc_real="$3" resolved=""
+  resolved=$(realpath -e -- "$path" 2>/dev/null) || return 1
+  [[ -f $resolved && -r $resolved && -s $resolved ]] || return 1
+  [[ $resolved != "$etc_real" && $resolved != "$etc_real"/* ]] || return 1
+  session_unit_fallback_matches "$resolved" "$src"
+}
+
+session_fallback_needed() {
+  [[ -f $session_etc_dir/omarchy-hyprland.service && -s $session_etc_dir/omarchy-hyprland.service ]] || return 1
+  [[ -d /run/systemd/system && ! -L /run/systemd/system ]] || return 1
+}
+
+validate_session_unit_fallbacks() {
+  local require_current="$1" etc_real="" run_real="" unit src dest override_dir override
+
+  session_fallback_needed || return 0
+
+  etc_real=$(realpath -e -- "$session_etc_dir" 2>/dev/null) ||
+    fail "Cannot resolve $session_etc_dir; nothing changed."
+
+  if [[ -e $session_run_dir || -L $session_run_dir ]]; then
+    run_real=$(realpath -e -- "$session_run_dir" 2>/dev/null) ||
+      fail "Cannot stage session fallback: $session_run_dir is not a usable directory. Remove it before switching channels."
+    if [[ ! -d $run_real || $run_real == "$etc_real" || $run_real == "$etc_real"/* ]]; then
+      fail "Cannot stage session fallback: $session_run_dir is not a usable directory independent of $session_etc_dir. Remove it before switching channels."
+    fi
+  elif (( require_current )); then
+    fail "Cannot stage session fallback: $session_run_dir does not exist after staging."
+  fi
+
+  for unit in "${SESSION_UNITS[@]}"; do
+    src="$session_etc_dir/$unit"
+    [[ -f $src && -s $src ]] || continue
+
+    dest="$session_run_dir/$unit"
+    if [[ -e $dest || -L $dest ]]; then
+      if (( require_current )) || ! is_staged_session_fallback "$dest"; then
+        session_unit_fallback_usable "$dest" "$src" "$etc_real" ||
+          fail "Cannot stage session fallback: $dest already exists and does not match $src independently of $session_etc_dir. Remove it before switching channels."
+      fi
+    elif (( require_current )); then
+      fail "Cannot stage session fallback: $dest is missing after staging."
+    fi
+
+    for override_dir in "$session_user_run_dir" "$session_user_cfg_dir"; do
+      [[ -n $override_dir ]] || continue
+      override="$override_dir/$unit"
+      if [[ -e $override || -L $override ]]; then
+        session_unit_fallback_usable "$override" "$src" "$etc_real" ||
+          fail "Cannot preserve session across channel switch: $override shadows the fallback and does not match $src independently of $session_etc_dir. Remove it before switching channels."
+      fi
+    done
+  done
+}
+
+preserve_active_session_units() {
+  local unit src dest
+  local -a present=() to_stage=()
+
+  expected_session_units=()
+  session_fallback_needed || return 0
+  validate_session_unit_fallbacks 0
+
+  for unit in "${SESSION_UNITS[@]}"; do
+    src="$session_etc_dir/$unit"
+    dest="$session_run_dir/$unit"
+    [[ -f $src && -s $src ]] || continue
+    present+=("$unit")
+    if [[ ! -e $dest && ! -L $dest ]] || { is_staged_session_fallback "$dest" && ! session_unit_fallback_matches "$dest" "$src"; }; then
+      to_stage+=("$unit")
+    fi
+  done
+
+  if (( ${#to_stage[@]} > 0 )); then
+    sudo /usr/bin/bash -euc '
+      umask 022
+      etc_dir="$1"
+      run_dir="$2"
+      marker="$3"
+      shift 3
+      tmp=""
+      cleanup() { if [[ -n $tmp ]]; then /usr/bin/rm -f -- "$tmp" || true; fi; }
+      trap cleanup EXIT
+      [[ -d $run_dir ]] || /usr/bin/install -d -m 0755 -- "$run_dir"
+      exec {lock_fd}<"$run_dir"
+      /usr/bin/flock "$lock_fd"
+      for unit in "$@"; do
+        src="$etc_dir/$unit"
+        dest="$run_dir/$unit"
+        tmp=$(/usr/bin/mktemp "$run_dir/.${unit}.XXXXXX")
+        { printf "%s\n" "$marker"; /usr/bin/cat -- "$src"; } >"$tmp"
+        /usr/bin/chmod 0644 -- "$tmp"
+        first_line=""
+        if [[ ! -L $dest && -f $dest ]] && IFS= read -r first_line <"$dest" && [[ $first_line == "$marker" ]]; then
+          # Atomically refresh our own previously staged copy via rename(2).
+          /usr/bin/mv -T -- "$tmp" "$dest"
+        else
+          # link(2) via ln -T fails atomically with EEXIST if another process
+          # created $dest concurrently (including a directory); it never
+          # overwrites an existing entry or links inside a directory.
+          if ! /usr/bin/ln -T -- "$tmp" "$dest" 2>/dev/null; then
+            [[ -e $dest || -L $dest ]] || exit 1
+          fi
+          /usr/bin/rm -f -- "$tmp"
+        fi
+        tmp=""
+      done
+    ' _ "$session_etc_dir" "$session_run_dir" "$SESSION_FALLBACK_MARKER" "${to_stage[@]}"
+  fi
+
+  validate_session_unit_fallbacks 1
+  expected_session_units=("${present[@]}")
+}
+
+check_removed_session_units() {
+  local unit
+  (( ${#expected_session_units[@]} > 0 )) || return 0
+
+  for unit in "${expected_session_units[@]}"; do
+    if [[ ! -f $session_etc_dir/$unit || ! -s $session_etc_dir/$unit ]]; then
+      reboot_required_needed=1
+      return 0
+    fi
+  done
+}
+
+cleanup_on_exit() {
+  trap - ERR
+  check_removed_session_units || true
+  if (( reboot_required_needed && ! reboot_required_marked )); then
+    mark_reboot_required || true
+  fi
+}
+
+validate_session_unit_fallbacks 0
+
 # A failure past this point leaves the channel switch half-applied, so say how
 # to pick it back up rather than dying silently under set -e.
-trap 'echo -e "\nThe channel switch did not complete. Review the error above, then rerun: omarchy-channel-set '"$channel"'" >&2' ERR
+err_reported=0
+report_channel_error() {
+  if (( ! err_reported )); then
+    err_reported=1
+    echo -e "\nThe channel switch did not complete. Review the error above, then rerun: omarchy-channel-set $channel" >&2
+  fi
+}
+trap report_channel_error ERR
+trap cleanup_on_exit EXIT
 
 if [[ -z $dev_checkout && $OMARCHY_PATH != "/usr/share/omarchy" ]]; then
   leaving_dev=1
@@ -172,14 +389,19 @@ if [[ -n $dev_checkout ]]; then
   link_dev_checkout "$dev_checkout"
   export OMARCHY_PATH="$dev_checkout"
   export PATH="$OMARCHY_PATH/bin:$PATH"
-  omarchy-state set reboot-required
+  reboot_required_needed=1
+  mark_reboot_required
 fi
 
+preserve_active_session_units
 omarchy-refresh-pacman "$pacman_channel"
-# The refresh can have installed an older release without this tree's helpers,
-# so the swap calls pacman itself. --ask 4 accepts omarchy <-> omarchy-dev
-# replacement prompts without file overwrites.
-sudo env OMARCHY_UPDATE_PACMAN=1 pacman -S --needed --noconfirm --ask 4 "${packages[@]}"
+# Keep the swap out of the desktop session even if the refresh installed a release without omarchy-update-pacman.
+scope=()
+if [[ -d /run/systemd/system && ! -L /run/systemd/system ]]; then
+  scope=(systemd-run --scope --quiet --collect)
+fi
+sudo env OMARCHY_UPDATE_PACMAN=1 "${scope[@]}" pacman -S --needed --noconfirm --ask 4 "${packages[@]}"
+check_removed_session_units
 
 if [[ -z $dev_checkout ]]; then
   omarchy-dev-unlink --no-reboot
@@ -192,9 +414,17 @@ if [[ -z $dev_checkout ]]; then
       [[ ${entry%/} == "$OMARCHY_PATH/bin" ]] || path+="${path:+:}$entry"
     done
     export PATH=$path
-    omarchy-state set reboot-required
+    reboot_required_needed=1
   fi
   export OMARCHY_PATH=/usr/share/omarchy
+fi
+
+if (( reboot_required_needed && ! reboot_required_marked )); then
+  if (( leaving_dev )); then
+    mark_reboot_required
+  else
+    mark_reboot_required || true
+  fi
 fi
 
 # The switch was already confirmed, but the user is still here: keep the
