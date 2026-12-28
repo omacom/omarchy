@@ -666,6 +666,24 @@ for layout in "var/lib/sbctl/keys" "usr/share/secureboot/keys"; do
   grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-$slug.calls" ||
     fail "User Mode with sbctl keys ($layout) proceeds directly to enable"
 done
+
+root="$test_dir/enable-vendor-mode/root"
+mkdir -p "$root/var/lib/sbctl/keys/PK" "$root/var/lib/sbctl/keys/KEK" "$root/sys/class/dmi/id"
+printf 'Gigabyte Technology Co., Ltd.\n' >"$root/sys/class/dmi/id/sys_vendor"
+: >"$root/var/lib/sbctl/keys/PK/PK.key"
+: >"$root/var/lib/sbctl/keys/KEK/KEK.key"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+write_efivar "$root" VendorKeys 1
+out=$(run_case enable-vendor-mode FAKE_CONFIRM_ANSWERS=no)
+grep -q "Enter UEFI Setup Mode" <<<"$out" ||
+  fail "Vendor Mode with local sbctl keys requires clearing firmware keys"
+grep -q "Reset to Setup Mode" <<<"$out" ||
+  fail "Vendor Mode sends Gigabyte users to the firmware key reset"
+! grep -q "Existing sbctl keys" <<<"$out" ||
+  fail "Vendor Mode must not treat unenrolled sbctl keys as appendable"
+! grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-vendor-mode.calls" ||
+  fail "Vendor Mode must not attempt User Mode append"
 pass "Already-enrolled CA and existing sbctl keys proceed directly to enable"
 
 # 8. Active status screen renders cleanly

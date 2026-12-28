@@ -530,7 +530,8 @@ handle_setup() {
     enrolled_new_pk=1
   elif { [[ $setup_mode == "0" ]] || has_pk; } && ca_enrolled; then
     ready_reason="Omarchy's Root CA is already enrolled in firmware."
-  elif [[ $setup_mode == "0" ]] && has_sbctl_keys; then
+  # VendorKeys=1 is Vendor Mode: local sbctl keys are not enrolled, so a db append is rejected.
+  elif [[ $setup_mode == "0" ]] && has_sbctl_keys && [[ $(efivar_bool VendorKeys) != "1" ]]; then
     ready_reason="Existing sbctl keys found — Omarchy appends its Root CA without replacing your keys."
   fi
 
