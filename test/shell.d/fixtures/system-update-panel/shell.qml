@@ -48,6 +48,7 @@ ShellRoot {
   TextFile { id: fastFile; path: root.stubDir + "/fast.json" }
   TextFile { id: fullFile; path: root.stubDir + "/full.json" }
   TextFile { id: holdFile; path: root.stubDir + "/hold-full" }
+  TextFile { id: terminalLog; path: root.stubDir + "/terminal.log" }
   TextFile { id: statusFile; path: root.stubDir + "/status.json" }
   TextFile { id: stateFile; path: root.sessionDir + "/current.json" }
   TextFile { id: uiStateFile; path: root.sessionDir + "/ui-state.json" }
@@ -147,7 +148,7 @@ ShellRoot {
     return JSON.stringify(state)
   }
 
-  readonly property var external: ({ runId: "cli-test", phase: "", externalCli: true, attached: true, canAttach: false })
+  readonly property var external: ({ runId: "cli-test", transcriptPath: terminalLog.path, phase: "", externalCli: true, attached: true, canAttach: false })
 
   function publish(fields) {
     var state = run(fields)
@@ -279,6 +280,7 @@ ShellRoot {
         check(log.lastIndexOf("inspect done") > log.lastIndexOf("inspect")
           && log.lastIndexOf("inspect done") < log.indexOf("available"), "the full inspect finishes before the update check starts")
         check(panel.screenMode === "ready", "a recheck keeps the pending updates on screen")
+        terminalLog.setText("initial output")
         reportExternal(true)
         Quickshell.execDetached([rootPath + "/bin/omarchy-update-lock", "run", "true"])
       }
@@ -296,6 +298,14 @@ ShellRoot {
         press(Qt.Key_Tab)
         pressEnter()
         check(panel.opened && panel.activeView === "progress" && panel.screenMode === "external", "external mode ignores view, terminal and Enter keys")
+        terminalLog.setText("later terminal output")
+      }
+    },
+    {
+      name: "the external console follows the terminal",
+      until: function() { return panel.transcriptLines.some(line => line.text === "later terminal output") },
+      then: function() {
+        check(true, "a terminal write refreshes the console before the lock is released")
         // The pre-update list is still in memory: 3 packages, now installed.
         setInspect(0)
         holdInspect(true)
