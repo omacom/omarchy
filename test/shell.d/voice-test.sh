@@ -2507,7 +2507,9 @@ for once in (False, True):
       timer_engine._run_turn(loud, 0, threading.Event())
       state = json.loads(timer_overlay.state_file.read_text())
       assert state["assistant_text"] == "Timer set for 5 minutes.", state
-      assert spawn.call_args.args[0][:5] == ["systemd-run", "--user", "--quiet", "--collect", "--on-active=5m"]
+      timer = spawn.call_args.args[0]
+      assert timer[:4] == ["systemd-run", "--user", "--quiet", "--collect"] and timer[5] == "--timer-property=AccuracySec=1s", timer
+      assert abs(int(timer[4].removeprefix("--on-calendar=@")) - time.time() - 300) < 30, timer
     opener.return_value.open.side_effect = None
     opener.return_value.open.return_value = FakeSSEResp([])
     for _ in range(2):
