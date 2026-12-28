@@ -2112,3 +2112,23 @@ func TestApplyThemeTomlGoesOverTheTemplates(t *testing.T) {
 		}
 	}
 }
+
+func TestSplashPictureCandidatesPrecedence(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	wantUnlock := []string{
+		filepath.Join(home, ".config", "omarchy", "branding", "splash.png"),
+		filepath.Join(home, ".local", "state", "omarchy", "current", "theme", "splash", "unlock.png"),
+	}
+	if got := splashPictureCandidates("unlock"); !slices.Equal(got, wantUnlock) {
+		t.Errorf("splashPictureCandidates(unlock) = %v, want %v", got, wantUnlock)
+	}
+
+	wantShutdown := []string{
+		filepath.Join(home, ".local", "state", "omarchy", "current", "theme", "splash", "shutdown.png"),
+	}
+	if got := splashPictureCandidates("shutdown"); !slices.Equal(got, wantShutdown) {
+		t.Errorf("splashPictureCandidates(shutdown) = %v, want %v", got, wantShutdown)
+	}
+}

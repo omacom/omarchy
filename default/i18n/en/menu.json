@@ -340,6 +340,9 @@
   "appearance.branding.about": {
     "label": "About"
   },
+  "appearance.branding.splash": {
+    "label": "Boot Splash"
+  },
   "appearance.branding.about.text": {
     "label": "Edit Text"
   },
@@ -356,6 +359,12 @@
     "label": "Set From Image"
   },
   "appearance.branding.screensaver.default": {
+    "label": "Restore Default"
+  },
+  "appearance.branding.splash.image": {
+    "label": "Set From Image"
+  },
+  "appearance.branding.splash.default": {
     "label": "Restore Default"
   },
   "appearance.desktop-icons": {
