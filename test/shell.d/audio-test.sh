@@ -82,6 +82,13 @@ assertEqual(movie.audio.volume, 0.5, 'mpv still gets the selected stream level')
 assertEqual(mpv.volume, 0.7, 'mpv does not get a second gain adjustment')
 assertEqual(spotify.volume, 1, 'moving the mpv slider leaves Spotify alone')
 
+// A delayed notification from the first boost can still report 100% after the drop.
+let lastWrite
+const delayed = { get volume() { return 1 }, set volume(value) { lastWrite = value } }
+audio.setStreamVolume(row, delayed, 0.95)
+audio.setStreamVolume(row, delayed, 1.28)
+assertEqual(lastWrite, 1, 'the last boost reaches Spotify even when its cached volume is stale')
+
 // A virtual source is untyped in Quickshell (no audio); PulseAudio's source
 // listing is what names it a source.
 const availability = { virtual_mic: true, 'alsa_input.usb': false }

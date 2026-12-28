@@ -294,8 +294,8 @@ function spotifyVolumePlayer(node, players, streams) {
 function setStreamVolume(node, spotify, value) {
   if (!node || !node.audio) return
   var level = Math.max(0, Math.min(1.5, value))
-  var saved = Math.min(1, level)
-  if (spotify && spotify.volume !== saved) spotify.volume = saved
+  // MPRIS can still report an earlier level while the last write is in flight.
+  if (spotify) spotify.volume = Math.min(1, level)
   node.audio.volume = level
 }
 
