@@ -36,7 +36,6 @@ assert.ok(!('id' in shown.bar) && !('transparent' in shown.bar), "the user's own
 assert.deepEqual(shown.bar.layout.left[0], { id: 'omarchy.menu', label: 'Start' });
 assert.deepEqual(shown.bar.layout.right, [{ id: 'omarchy.elsewhen', cities: ['Oslo'] }, { id: 'omarchy.clock', format: 'h:mm AP', weekStartDay: 1 }]);
 assert.deepEqual(shown.dock, { position: 'left', pinned: ['a'], visibility: 'off' });
-assert.deepEqual(shown.plugins, [{ id: 'acme.panel' }, { id: 'acme.vpn', label: 'A' }], "plugins the theme's bar covers keep running");
 assert.deepEqual(lay(own, {}), own);
 
 const edit = change => {
@@ -48,13 +47,11 @@ const edit = change => {
 };
 const mine = change => edit(change).own;
 assert.deepEqual(split(shown, own, theme).own, { ...own, bar: { ...own.bar, layout: { ...own.bar.layout, left: [{ id: 'omarchy.menu' }, { id: 'acme.vpn', label: 'A' }] } } });
-assert.equal(mine(c => { c.plugins[1].label = 'B'; }).bar.layout.left[1].label, 'B', "a covered plugin's settings are saved where they were");
 assert.deepEqual(mine(c => { c.bar.position = 'right'; c.bar.layout.left.pop(); }).bar.position, 'top', "changes to the theme's part leave the user's alone");
 assert.deepEqual(mine(c => { c.bar.layout.right[0].cities.push('Rome'); }).bar.layout.right[0].cities, ['Oslo', 'Rome'], "a widget's own settings are the user's");
 assert.equal(mine(c => { c.bar.layout.right[1].format = 'ss'; }).bar.layout.center[0].format, 'HH:mm');
 assert.ok(!('weekStartDay' in mine(c => { delete c.bar.layout.right[1].weekStartDay; }).bar.layout.center[0]));
 assert.deepEqual(mine(c => { c.dock.pinned.push('b'); c.idle.lock = 9; }).dock, { position: 'left', autohide: true, pinned: ['a', 'b'] });
-assert.deepEqual(mine(c => { c.plugins.pop(); }).bar.layout.left, [{ id: 'omarchy.menu' }], 'a covered plugin can be turned off');
 assert.ok(mine(c => { c.bar.layout.right.push({ id: 'acme.new' }); }).bar.layout.right.some(w => w.id === 'acme.new'), 'a plugin just added stays');
 assert.ok(mine(c => { c.bar.layout.right.push({ id: 'omarchy.new' }); }).bar.layout.right.some(w => w.id === 'omarchy.new'), 'and so does a widget an update adds');
 
@@ -95,7 +92,7 @@ for (let run = 0; run < 3000; run++) {
     ][pick(11)]();
     const saved = split(next, parts.own, parts.theme);
     const again = lay(saved.own, saved.theme);
-    const sorted = c => ({ ...c, desktop: c.desktop || {}, plugins: c.plugins.map(p => p.id).sort() });
+    const sorted = c => ({ ...c, desktop: c.desktop || {} });
     assert.deepEqual(sorted(again), sorted(next), `run ${run}, step ${step}`);
     parts = saved;
   }

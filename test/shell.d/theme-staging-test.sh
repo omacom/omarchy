@@ -757,7 +757,7 @@ jq -e '. == {
 # Nothing that would run a command or load a file gets through.
 cp "$themes/own/theme.toml" "$test_tmp/good.toml"
 for widget in '{ id = "omarchy.clock", exec = "id" }' '{ id = "omarchy.clock", type = "command" }' '{ id = "omarchy.clock", source = "~/x.qml" }' \
-  '{ id = "omarchy.clock", on_click = "id" }' '{ id = "omarchy.clock", onClick = "id" }' '"acme.vpn"' '"../x"' '"omarchy.nothing"' '"omarchy.lock"' '{ id = "omarchy.menu", label = "<img src=x>" }'; do
+  '{ id = "omarchy.clock", on_click = "id" }' '{ id = "omarchy.clock", onClick = "id" }' '"acme.vpn"' '"../x"' '"omarchy.nothing"' '{ id = ["omarchy.clock"] }' '"omarchy.lock"' '{ id = "omarchy.menu", label = "<img src=x>" }'; do
   sed "s|^right = .*|right = [$widget]|" "$test_tmp/good.toml" >"$themes/own/theme.toml"
   set_theme own || fail "a refused widget leaves the rest" "$(cat "$test_tmp/stderr")"
   grep -q 'bar' "$test_tmp/stderr" || fail "a refused widget is reported" "$widget"
