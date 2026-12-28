@@ -70,6 +70,8 @@
   },
   "agents.providerLimitsUnavailable": "%1 limits unavailable",
   "agents.providerUnavailable": "%1 unavailable",
+  "agents.quotaChat": "Chat",
+  "agents.quotaCompletions": "Completions",
   "agents.reopenSignIn": "Open the sign-in page again",
   "agents.scopedMonthly": "%1: %2% of its monthly allowance",
   "agents.scopedOther": "%1: %2% of its %3 allowance",
