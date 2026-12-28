@@ -1488,6 +1488,9 @@ Item {
   }
   OverlayWindow {
     id: panel
+    // With one output, Qt can prepare the menu at the right scale before
+    // Wayland reports placement. Let the compositor choose when several are connected.
+    screen: Quickshell.screens.length === 1 && hasLiveScreen ? Quickshell.screens[0] : null
     shown: root.opened && root.rowsLoaded
     WlrLayershell.namespace: "omarchy-menu"
 
