@@ -202,6 +202,25 @@ class CaptiveDnsTests(unittest.TestCase):
     self.assertIn(["nmcli", "general", "reload", "dns-full"], detached)
     self.assertFalse((self.state / "wlan0").exists())
 
+  def test_full_link_retries_a_failed_revert_before_clearing_its_marker(self):
+    self.state.mkdir()
+    marker = self.state / "wlan0"
+    marker.write_text("192.168.77.1\n")
+
+    with (
+      mock.patch.object(mod, "device_connectivities", return_value={"wlan0": ("wifi", "connected", "full", "none")}),
+      mock.patch.object(mod, "probe_pinned_servers", return_value=True),
+      mock.patch.object(mod, "run_cmd", return_value=mock.Mock(returncode=1)) as run,
+      mock.patch.object(mod, "spawn_detached") as spawn,
+    ):
+      self.assertTrue(mod.reconcile_full_markers(["1.1.1.1"]))
+      self.assertTrue(marker.is_file())
+      spawn.assert_not_called()
+      run.return_value.returncode = 0
+      self.assertFalse(mod.reconcile_full_markers(["1.1.1.1"]))
+      self.assertFalse(marker.exists())
+      spawn.assert_called_once_with(["nmcli", "general", "reload", "dns-full"])
+
   def test_recover_keeps_polling_until_pinned_dns_unblocks_after_full(self):
     self.state.mkdir(parents=True)
     (self.state / "wlan0").write_text("192.168.77.1\n")
