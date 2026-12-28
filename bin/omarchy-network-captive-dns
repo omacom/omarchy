@@ -350,7 +350,11 @@ def recover_pinned_dns(
         if not active_markers():
           return 0
         pinned = read_pinned_servers()
-        if not reconcile_full_markers(pinned):
+        if reconcile_full_markers(pinned):
+          continue
+        # NetworkManager announces only its overall state. While another link
+        # holds that at full, this one signing in passes unannounced.
+        if not active_markers() or current_connectivity() != "full":
           return 0
   except OSError:
     return 0
@@ -388,6 +392,8 @@ def main(argv: list[str]) -> int:
   if action == "up":
     if pinned and valid_iface(iface):
       fallback_active_links(pinned, joined=iface)
+      if (STATE_DIR / iface).is_file():
+        spawn_recovery()
     return 0
 
   if action == "dns-change":
