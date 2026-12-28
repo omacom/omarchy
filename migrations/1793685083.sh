@@ -7,5 +7,10 @@ echo "Switch NVIDIA machines on linux-omarchy from DKMS to prebuilt NVIDIA modul
 # replacing the conflicting nvidia-open-dkms in place.
 if omarchy-pkg-present nvidia-open-dkms linux-omarchy &&
   [[ $(cat /usr/lib/modules/*/pkgbase 2>/dev/null | sort -u) == "linux-omarchy" ]]; then
-  sudo pacman -S --noconfirm --ask 4 linux-omarchy-nvidia-open
+  if ! grep -qE '\[(integrity|confidentiality)\]' /sys/kernel/security/lockdown 2>/dev/null &&
+    ! pacman -Qkk nvidia-open-dkms >/dev/null 2>&1; then
+    echo "Keeping locally modified nvidia-open-dkms (Secure Boot lockdown is off)"
+  else
+    sudo pacman -S --noconfirm --ask 4 linux-omarchy-nvidia-open
+  fi
 fi

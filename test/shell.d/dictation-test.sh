@@ -6,7 +6,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 export HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/config" OMARCHY_PATH="$ROOT"
-export DICTATION_LOG="$test_tmp/calls" DICTATION_INSTALLED="voxtype superwhisper hex"
+export DICTATION_LOG="$test_tmp/calls" DICTATION_INSTALLED="voxtype superwhisper hex dictate"
 mkdir -p "$test_tmp/bin" "$XDG_CONFIG_HOME/omarchy/defaults"
 export PATH="$test_tmp/bin:$ROOT/bin:$PATH"
 config="$XDG_CONFIG_HOME/omarchy/defaults/dictation"
@@ -22,16 +22,46 @@ cat > "$test_tmp/bin/omarchy-cmd-missing" <<'SH'
 #!/bin/bash
 ! omarchy-cmd-present "$1"
 SH
+cat > "$test_tmp/bin/omarchy-battery-present" <<'SH'
+#!/bin/bash
+[[ ${HAS_BATTERY:-0} == "1" ]]
+SH
 cat > "$test_tmp/bin/omarchy-launch-floating-terminal-with-presentation" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" > "$DICTATION_INSTALL_LOG"
 SH
 export DICTATION_INSTALL_LOG="$test_tmp/install"
-for backend in voxtype superwhisper; do
+export VOXTYPE_SETTINGS="$test_tmp/voxtype-settings" XDG_RUNTIME_DIR="$test_tmp" LOCAL_AI_LOG="$test_tmp/local-ai"
+mkdir -p "$VOXTYPE_SETTINGS"
+printf 'local-key' > "$test_tmp/local-key"
+cat > "$test_tmp/bin/omarchy-local-ai" <<'SH'
+#!/bin/bash
+[[ -n ${LOCAL_VOICE:-} ]] || exit 1
+echo "$*" >> "$LOCAL_AI_LOG"
+while [[ -e ${LOCAL_AI_LOG%/*}/model-loading ]]; do sleep 0.05; done
+echo "{\"label\":\"$LOCAL_VOICE\",\"endpoint\":\"http://127.0.0.1:11436/v1\",\"key_file\":\"${LOCAL_AI_LOG%/*}/local-key\"}"
+SH
+cat > "$test_tmp/bin/curl" <<'SH'
+#!/bin/bash
+[[ " $* " == *" --noproxy * "* ]] || echo "proxy allowed" >> "$LOCAL_AI_LOG"
+echo "curl ${*: -1} $(wc -c)" >> "$LOCAL_AI_LOG"
+SH
+chmod +x "$test_tmp/bin/omarchy-local-ai" "$test_tmp/bin/curl"
+for backend in voxtype superwhisper dictate; do
   cat > "$test_tmp/bin/$backend" <<'SH'
 #!/bin/bash
+if [[ $1 == "config" && $2 == "get" ]]; then
+  if [[ -e $VOXTYPE_SETTINGS/reading ]]; then
+    echo reading >> "$DICTATION_LOG"
+    while [[ -e $VOXTYPE_SETTINGS/reading ]]; do sleep 0.05; done
+  fi
+  cat "$VOXTYPE_SETTINGS/$3" 2>/dev/null || echo local
+  exit 0
+fi
+if [[ $1 == "config" ]]; then echo "$4" > "$VOXTYPE_SETTINGS/$3"; exit 0; fi
 printf '%s %s\n' "${0##*/}" "$*" >> "$DICTATION_LOG"
-if [[ $1 == "status" ]]; then echo "${VOXTYPE_STATUS:-idle}"; exit 0; fi
+if [[ $1 == "status" ]]; then echo "${DICTATION_STATUS:-idle}"; exit 0; fi
+if [[ ${0##*/} == "dictate" && -n ${DICTATED:-} ]]; then "${@:2}" "$DICTATED"; fi
 if [[ -n ${FAIL_SETUP_STEP:-} && $* == "$FAIL_SETUP_STEP" ]]; then exit 7; fi
 if [[ ${0##*/} == "superwhisper" && $1 == "shortcuts" && ${DICTATION_EXIT:-0} == 0 ]]; then
   if [[ $2 == "show" ]]; then
@@ -47,29 +77,41 @@ fi
 exit "${DICTATION_EXIT:-0}"
 SH
 done
-# Like Hex: control commands exit 3 until `hex start` brings it up, and
-# `stop --print` hands back the transcript instead of pasting it.
+# Like Hex: control commands exit 3 until `hex start` brings it up,
+# `stop --print` hands back the transcript instead of pasting it and exits 1
+# when nothing is recording, and `status --json` reports a recording a moment
+# after it starts (HEX_STATUS_LAG keeps it reporting idle; HEX_STATUS_EXIT
+# makes it fail to answer).
 export HEX_STATE="$test_tmp/hex-state"
-echo listening > "$HEX_STATE"
+echo idle > "$HEX_STATE"
 cat > "$test_tmp/bin/hex" <<'SH'
 #!/bin/bash
 [[ $1 == "status" ]] || printf 'hex %s\n' "$*" >> "$DICTATION_LOG"
 if [[ $1 == "model" ]]; then
   exit "${HEX_MODEL_EXIT:-0}"
 elif [[ $1 == "start" ]]; then
-  echo listening > "$HEX_STATE"
+  echo idle > "$HEX_STATE"
 elif [[ ! -e $HEX_STATE ]]; then
   exit 3
-elif [[ $1 == "status" ]]; then
-  printf '{"desktop":{"activity":{"state":"%s"}}}\n' "$(< "$HEX_STATE")"
+elif [[ $* == "status --json" ]]; then
+  [[ -z ${HEX_STATUS_EXIT:-} ]] || exit "$HEX_STATUS_EXIT"
+  if [[ $(< "$HEX_STATE") == "dictating" && -z ${HEX_STATUS_LAG:-} ]]; then
+    echo '{"capture":{"state":"recording","recording":"dictation"}}'
+  else
+    echo '{"capture":{"state":"idle","recording":null}}'
+  fi
 elif [[ $* == "dictation start" ]]; then
   echo dictating > "$HEX_STATE"
 elif [[ $* == "dictation stop --print" ]]; then
-  echo listening > "$HEX_STATE"
+  if [[ $(< "$HEX_STATE") != "dictating" ]]; then
+    echo "hex: dictation isn't recording; nothing to print" >&2
+    exit 1
+  fi
+  echo idle > "$HEX_STATE"
   echo hello
 fi
 SH
-for command in omarchy-pkg-add omarchy-clipboard-paste-text omarchy-notification-send hyprctl omarchy-restart-hyprctl omarchy-restart-shell; do
+for command in omarchy-pkg-add omarchy-pkg-add-curated omarchy-clipboard-paste-text omarchy-notification-send hyprctl omarchy-restart-hyprctl omarchy-restart-shell; do
   cat > "$test_tmp/bin/$command" <<'SH'
 #!/bin/bash
 printf '%s %s\n' "${0##*/}" "$*" >> "$DICTATION_LOG"
@@ -117,33 +159,59 @@ if omarchy-default-dictation '../invalid' > "$test_tmp/output" 2>&1; then fail "
 pass "Defaults delegates setup without prematurely selecting a backend"
 
 
-for backend in voxtype superwhisper hex; do
+for backend in voxtype superwhisper hex dictate; do
   printf '%s\n' "$backend" > "$config"
   [[ $(omarchy-default-dictation) == "$backend" ]] || fail "configured backend is readable"
   : > "$DICTATION_LOG"
   for action in start stop toggle; do omarchy dictation "$action"; done
   if [[ $backend == "voxtype" ]]; then
-    expected=$'voxtype record start\nvoxtype status\nvoxtype record stop\nvoxtype record toggle'
+    expected=$'voxtype record start\nvoxtype status\nvoxtype record stop\nvoxtype status\nvoxtype record start'
   elif [[ $backend == "superwhisper" ]]; then
     expected=$'superwhisper start\nsuperwhisper stop\nsuperwhisper record'
+  elif [[ $backend == "dictate" ]]; then
+    paste="bash -c omarchy-clipboard-paste-text --universal \"\${1# } \" paste"
+    expected="dictate start $paste"$'\ndictate stop\n'"dictate toggle $paste"
   else
-    expected=$'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text hello\nhex dictation start'
+    expected=$'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello\nhex dictation start'
   fi
   [[ $(cat "$DICTATION_LOG") == "$expected" ]] || fail "adapter dispatches recording for $backend"
 done
 pass "built-in adapters implement start stop and toggle"
 
+omarchy-clipboard-paste-text() { printf '<%s>' "$@" > "$DICTATION_LOG"; }
+export -f omarchy-clipboard-paste-text
+for text in "It's \$5." " It's \$5."; do
+  DICTATED="$text" omarchy-dictation-dictate start
+  [[ $(cat "$DICTATION_LOG") == "<--universal><It's \$5. >" ]] || fail "Omarchy Dictation ends with one space" "$(cat "$DICTATION_LOG")"
+done
+unset -f omarchy-clipboard-paste-text
+pass "Omarchy Dictation ends with a space, so the next one doesn't run into it"
+
+: > "$DICTATION_LOG"
+DICTATION_STATUS=streaming omarchy-dictation-voxtype toggle
+grep -qx 'voxtype record stop' "$DICTATION_LOG" || fail "toggling a streaming Voxtype stops recording"
+
 : > "$DICTATION_LOG"
 omarchy-dictation-hex toggle
-[[ $(cat "$DICTATION_LOG") == $'hex dictation stop --print\nomarchy-clipboard-paste-text hello' ]] || fail "toggling a recording Hex types its transcript"
+[[ $(cat "$DICTATION_LOG") == $'hex dictation stop --print\nomarchy-clipboard-paste-text --universal hello' ]] || fail "toggling a recording Hex pastes its transcript"
 : > "$DICTATION_LOG"
-omarchy-dictation-hex stop || fail "stopping an idle Hex succeeds"
+omarchy-dictation-hex start
+HEX_STATUS_LAG=1 omarchy-dictation-hex stop
+[[ $(cat "$DICTATION_LOG") == $'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello' ]] || fail "a quick push-to-talk tap stops Hex before its status reports the recording"
+output=$(omarchy-dictation-hex stop 2>&1) && [[ -z $output ]] || fail "stopping an idle Hex succeeds quietly"
+if HEX_STATUS_EXIT=5 omarchy-dictation-hex stop 2>/dev/null; then
+  fail "a failed stop is reported when Hex can't confirm nothing is recording"
+fi
+: > "$DICTATION_LOG"
+omarchy-dictation-hex start
+TMPDIR="$test_tmp/missing" omarchy-dictation-hex stop 2>/dev/null
+[[ $(cat "$DICTATION_LOG") == $'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello' ]] || fail "Hex still stops when no temporary file can be made"
 rm "$HEX_STATE"
 omarchy-dictation-hex stop || fail "stopping Hex succeeds when it is not running, so switching away works"
-[[ ! -e $HEX_STATE && ! -s $DICTATION_LOG ]] || fail "stopping an idle or stopped Hex sends nothing"
+: > "$DICTATION_LOG"
 omarchy-dictation-hex start
 [[ $(cat "$DICTATION_LOG") == $'hex dictation start\nhex start\nhex dictation start' ]] || fail "starting launches a stopped Hex, then records"
-pass "Hex types its transcript itself, stops quietly when idle, and starts Hex to record"
+pass "Hex pastes its transcript itself, stops quietly when idle, and starts Hex to record"
 
 cat > "$test_tmp/bin/omarchy-dictation-future-backend" <<'SH'
 #!/bin/bash
@@ -192,7 +260,19 @@ pass "Superwhisper installer owns setup and saves selection only after success"
 omarchy-install-dictation-superwhisper --background
 grep -qx setup-user "$DICTATION_LOG" || fail "background setup still configures Superwhisper"
 if grep -E '^(superwhisper settings|omarchy-notification-send)' "$DICTATION_LOG"; then fail "background setup opens no window and sends no toast"; fi
+if grep -qx 'superwhisper audio set keepMicrophoneReady false' "$DICTATION_LOG"; then fail "desktop setup keeps default keepMicrophoneReady"; fi
 pass "first-run Superwhisper setup stays in the background"
+
+mkdir -p "$XDG_CONFIG_HOME/superwhisper"
+printf '%s\n' '{"toggleRecordingShortcut":"Alt+Space"}' > "$XDG_CONFIG_HOME/superwhisper/preferences.json"
+: > "$DICTATION_LOG"
+HAS_BATTERY=1 omarchy-install-dictation-superwhisper --background
+grep -qx 'superwhisper audio set keepMicrophoneReady false' "$DICTATION_LOG" || fail "laptop setup disables default keepMicrophoneReady"
+printf '%s\n' '{"toggleRecordingShortcut":"Alt+Space","keepMicrophoneReady":true}' > "$XDG_CONFIG_HOME/superwhisper/preferences.json"
+: > "$DICTATION_LOG"
+HAS_BATTERY=1 omarchy-install-dictation-superwhisper --background
+if grep -qx 'superwhisper audio set keepMicrophoneReady false' "$DICTATION_LOG"; then fail "laptop setup preserves explicit keepMicrophoneReady choice"; fi
+pass "Superwhisper laptop setup disables keepMicrophoneReady by default without overriding explicit choices"
 
 DICTATION_INSTALLED=superwhisper
 CONFIRM_EXIT=1 omarchy-install-dictation-voxtype
@@ -216,6 +296,46 @@ omarchy-install-dictation-voxtype
 [[ $(cat "$XDG_CONFIG_HOME/voxtype/config.toml") == "custom model configuration" ]] || fail "retry preserves custom configuration"
 pass "Voxtype retries incomplete model and service setup without replacing configuration"
 
+omarchy-voxtype-local wake
+[[ ! -e $LOCAL_AI_LOG ]] || fail "Voxtype's own model wakes nothing"
+rm "$XDG_CONFIG_HOME/voxtype/config.toml"
+: > "$DICTATION_LOG"
+LOCAL_VOICE=parakeet omarchy-install-dictation-voxtype
+if grep -q 'voxtype setup --download' "$DICTATION_LOG"; then fail "a local voice model spares Voxtype's own download"; fi
+[[ $(cat "$VOXTYPE_SETTINGS"/whisper.{mode,remote_endpoint,remote_model,remote_api_key_file}) == $'remote\nhttp://127.0.0.1:11436/v1\nparakeet\n'"$test_tmp/local-key" ]] ||
+  fail "a new Voxtype setup uses the local voice model" "$(tail -n +1 "$VOXTYPE_SETTINGS"/*)"
+wait_for_log() {
+  for ((i = 0; i < 400; i++)); do ! grep -q "$1" "$2" || return 0; sleep 0.05; done
+  fail "waited for $1" "$(cat "$2")"
+}
+: > "$LOCAL_AI_LOG"
+: > "$DICTATION_LOG"
+touch "$test_tmp/model-loading" "$VOXTYPE_SETTINGS/reading"
+LOCAL_VOICE=parakeet omarchy-dictation-voxtype start
+wait_for_log reading "$DICTATION_LOG"
+omarchy-dictation-voxtype stop
+rm "$VOXTYPE_SETTINGS/reading"
+wait_for_log 'resolve voice' "$LOCAL_AI_LOG"
+DICTATION_STATUS=recording omarchy-dictation-voxtype toggle
+[[ $(grep record "$DICTATION_LOG") == $'voxtype record start\nvoxtype record cancel\nvoxtype record cancel' ]] || fail "a recording that ends before the model has started is dropped at once" "$(cat "$DICTATION_LOG")"
+rm "$test_tmp/model-loading"
+wait_for_log curl "$LOCAL_AI_LOG"
+[[ $(cat "$LOCAL_AI_LOG") == $'resolve voice --model parakeet\ncurl http://127.0.0.1:11436/v1/audio/transcriptions 16000' ]] || fail "a recording wakes the local model" "$(cat "$LOCAL_AI_LOG")"
+: > "$DICTATION_LOG"
+omarchy-dictation-voxtype stop
+grep -qx 'voxtype record stop' "$DICTATION_LOG" || fail "a recording is transcribed once the model is up"
+if FAIL_SETUP_STEP='--whisper-mode local setup --download --no-post-install' omarchy-voxtype-local off 2>/dev/null; then fail "a failed download is reported"; fi
+[[ $(voxtype config get whisper.mode) == "remote" ]] || fail "a failed download leaves dictation as it was"
+voxtype config set engine soniox
+: > "$LOCAL_AI_LOG"
+LOCAL_VOICE=parakeet omarchy-voxtype-local wake
+[[ ! -s $LOCAL_AI_LOG ]] || fail "another engine leaves the voice model asleep"
+SERVICE_EXIT=1 LOCAL_VOICE=parakeet omarchy-voxtype-local >/dev/null || fail "switching models works before Voxtype has a service"
+[[ $(voxtype config get engine) == "whisper" ]] || fail "the voice service requires the Whisper engine"
+omarchy-voxtype-local off
+[[ $(voxtype config get whisper.mode) == "local" ]] || fail "Voxtype goes back to its own model"
+pass "Voxtype dictates with the local voice model, woken as a recording starts"
+
 : > "$DICTATION_LOG"
 if DICTATION_EXIT=7 omarchy-dictation-use superwhisper > "$test_tmp/output" 2>&1; then fail "failed stop must prevent switching"; fi
 [[ $(cat "$config") == "voxtype" ]] || fail "failed stop preserves selection"
@@ -226,7 +346,7 @@ omarchy-dictation-use superwhisper
 omarchy-dictation-use superwhisper
 [[ ! -s $DICTATION_LOG ]] || fail "reselecting does not interrupt recording"
 printf '%s\n' voxtype > "$config"
-VOXTYPE_STATUS=stopped omarchy-dictation-use superwhisper
+DICTATION_STATUS=stopped omarchy-dictation-use superwhisper
 [[ $(cat "$config") == "superwhisper" ]] || fail "a stopped Voxtype daemon permits switching"
 printf '%s\n' superwhisper > "$config"
 DICTATION_SERVICE_ACTIVE=0 omarchy-dictation-use voxtype
@@ -252,14 +372,26 @@ wait "$reader" || fail "concurrent readers always see a complete selection"
 printf '%s\n' voxtype > "$config"
 pass "selection updates are atomic for concurrent readers"
 
+mkdir -p "$XDG_CONFIG_HOME/omarchy/defaults"
+printf 'XKBLAYOUT=us\n' > "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
+rm -f "$config"
 lua - <<'LUA' || fail "dictation shortcuts require a selection without limiting backend names"
 local root = os.getenv("ROOT")
+local cfg = os.getenv("XDG_CONFIG_HOME") .. "/omarchy/defaults/dictation"
+package.path = root .. "/?.lua;" .. package.path
 local selected, installed, bindings = nil, true, {}
-io.popen = function(command)
-  assert(command == "omarchy-default-dictation 2>/dev/null")
-  return { read = function() return selected end, close = function() end }
+local function set_selected(value)
+  selected = value
+  if value then
+    local f = assert(io.open(cfg, "w"))
+    f:write(value .. "\n")
+    f:close()
+  else
+    os.remove(cfg)
+  end
 end
 o = {
+  tiny = function() return false end,
   cmd_missing = function(command)
     assert(command == selected)
     return not installed
@@ -272,7 +404,7 @@ o = {
 }
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 assert(#bindings == 0, "unconfigured dictation leaves application keys available")
-selected = "some-backend"
+set_selected("some-backend")
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 local function binds(keys, command)
   for _, binding in ipairs(bindings) do
@@ -291,6 +423,38 @@ assert(not o.dictation_installed(), "personal dictation keys release their keys 
 LUA
 pass "Alt + Space toggles dictation and Right Alt records while held, once a backend is installed"
 
+# Hyprland resolves binds against the first layout, so Right Alt is Alt_R when
+# US leads and ISO_Level3_Shift when an AltGr layout does. Where any layout
+# types with AltGr, Right Alt records only once held alone, so AltGr + 2 still
+# types @. Prints each push-to-talk key, and "hold" when it waits like that.
+printf 'some-backend\n' > "$config"
+push_to_talk() {
+  printf 'XKBLAYOUT=%s\nXKBVARIANT=%s\n' "$1" "${2:-}" > "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
+  lua - <<'LUA'
+local root = os.getenv("ROOT")
+package.path = root .. "/?.lua;" .. package.path
+o = {
+  tiny = function() return false end,
+  cmd_missing = function() return false end,
+  bind = function() end,
+  bind_hold = function(keys, _, _, _, _, options)
+    local alone = options.long_press and options.non_consuming
+    print(keys .. (alone and " hold" or ""))
+  end,
+}
+dofile(root .. "/default/hypr/bindings/dictation.lua")
+LUA
+}
+[[ $(push_to_talk us) == "ALT + Alt_R" ]] || fail "US keeps the instant Right Alt hold" "$(push_to_talk us)"
+[[ $(push_to_talk dk) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "a leading AltGr layout holds AltGr alone to dictate" "$(push_to_talk dk)"
+[[ $(push_to_talk us,se) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "AltGr behind US keeps typing @" "$(push_to_talk us,se)"
+[[ $(push_to_talk us intl) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "US International keeps AltGr for typing" "$(push_to_talk us intl)"
+mkdir -p "$XDG_CONFIG_HOME/fcitx5"
+printf '[Groups/0/Items/0]\nName=keyboard-us\n[Groups/0/Items/1]\nName=keyboard-se\n' > "$XDG_CONFIG_HOME/fcitx5/profile"
+[[ $(push_to_talk us) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "Fcitx Swedish keeps AltGr for typing" "$(push_to_talk us)"
+rm -r "$XDG_CONFIG_HOME/fcitx5" "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
+pass "Right Alt records at once on US and once held alone where it is AltGr"
+
 # Fresh users receive the backend choice through the settings package's skel.
 cp "$ROOT/config/omarchy/defaults/dictation" "$config"
 [[ $(omarchy-default-dictation) == "superwhisper" ]] || fail "fresh users default to Superwhisper"
@@ -303,13 +467,13 @@ package.path = root .. "/?.lua;" .. package.path
 package.loaded["default.hypr.paths"] = { config_home = "/config" }
 local selected, available, loaded = "superwhisper", true, {}
 local missing = false
-o = { cmd_missing = function() return missing end }
-local real_open, real_popen, real_dofile = io.open, io.popen, dofile
-io.popen = function(command)
-  assert(command == "omarchy-default-dictation 2>/dev/null")
-  return { read = function() return selected end, close = function() end }
-end
+o = { tiny = function() return false end, cmd_missing = function() return missing end }
+local real_open, real_dofile = io.open, dofile
 io.open = function(path)
+  if path == "/config/omarchy/defaults/dictation" then
+    if selected then return { read = function() return selected end, close = function() end } end
+    return nil
+  end
   assert(path == "/config/" .. selected .. "/shortcuts.lua")
   if available then return { close = function() end } end
 end
@@ -340,7 +504,7 @@ assert(#loaded == 2, "a backend must not escape the config directory")
 selected = nil
 load_backend()
 assert(#loaded == 2, "no installed backend must leave configuration usable")
-io.open, io.popen, dofile = real_open, real_popen, real_dofile
+io.open, dofile = real_open, real_dofile
 LUA
 pass "desktop integration follows the selected backend without personal Hyprland config"
 
@@ -400,3 +564,20 @@ printf '%s\n' voxtype > "$config"
 omarchy-remove-dictation-hex
 [[ $(cat "$config") == "voxtype" ]] || fail "removing Hex preserves another selected backend"
 pass "Hex installer selects Hex only after setup succeeds, and removal clears only its own selection"
+
+: > "$DICTATION_LOG"
+omarchy-install-dictation-dictate > "$test_tmp/output" 2>&1
+DICTATION_INSTALLED+=" dictate"
+grep -qxF "omarchy-pkg-add-curated omarchy-dictation" "$DICTATION_LOG" || fail "installer requests Omarchy Dictation"
+[[ $(cat "$config") == "dictate" ]] || fail "installer selects Omarchy Dictation"
+: > "$DICTATION_LOG"
+if DICTATION_STATUS=recording omarchy-remove-dictation-dictate; then fail "removal must wait for dictation to finish"; fi
+[[ $(cat "$config") == "dictate" ]] || fail "recording keeps its hotkeys"
+if grep -q '^omarchy-dictation ' "$DICTATION_LOG"; then fail "recording keeps its packages"; fi
+omarchy-remove-dictation-dictate
+grep -qxF "omarchy-dictation omarchy-dictation-models" "$DICTATION_LOG" || fail "removal drops the program and models"
+[[ ! -e $config ]] || fail "Omarchy Dictation removal clears its selection"
+printf '%s\n' voxtype > "$config"
+omarchy-remove-dictation-dictate
+[[ $(cat "$config") == "voxtype" ]] || fail "removing Omarchy Dictation preserves another selected backend"
+pass "Omarchy Dictation installs, and removal clears only its own selection"
