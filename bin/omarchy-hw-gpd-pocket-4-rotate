@@ -189,22 +189,17 @@ def watch_hyprland_events(on_event, on_fatal):
 
     A config reload re-reads the monitor configuration without rotation and
     wipes the applied transform; the event is the signal to heal it, so the
-    daemon reacts instead of polling. Returns the socket (held open by the
-    caller), or None when no socket is reachable. The socket closing calls
-    on_fatal: Hyprland restarted under a new instance signature, so the
-    caller fails and systemd restarts us onto the new instance.
+    daemon reacts instead of polling. Returns a handle the caller must hold
+    open, or None when no instance signature/runtime is known. The socket
+    closing calls on_fatal: Hyprland restarted under a new instance
+    signature, so the caller fails and systemd restarts us onto it.
     """
     signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
     runtime = os.environ.get("XDG_RUNTIME_DIR", "")
     if not signature or not runtime:
         return None
-    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    try:
-        sock.connect(os.path.join(runtime, "hypr", signature, ".socket2.sock"))
-    except OSError:
-        sock.close()
-        return None
-    sock.setblocking(False)
+    watch_dir = os.path.join(runtime, "hypr", signature)
+    keepalive = []
     pending = [""]
 
     def on_readable(fd, _condition):
@@ -225,8 +220,36 @@ def watch_hyprland_events(on_event, on_fatal):
             on_event(line)
         return True
 
-    GLib.io_add_watch(sock.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN, on_readable)
-    return sock
+    def attach(sock):
+        sock.setblocking(False)
+        keepalive.append(sock)
+        GLib.io_add_watch(sock.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN, on_readable)
+
+    def try_connect():
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            sock.connect(os.path.join(watch_dir, ".socket2.sock"))
+        except OSError:
+            sock.close()
+            return None
+        return sock
+
+    sock = try_connect()
+    if sock is not None:
+        attach(sock)
+    else:
+        # Hyprland may still be coming up; retry the connect (socket setup,
+        # not state polling) until it appears instead of degrading for the
+        # whole session.
+        def retry_connect():
+            retry_sock = try_connect()
+            if retry_sock is None:
+                return True
+            attach(retry_sock)
+            return False
+
+        GLib.timeout_add_seconds(2, retry_connect)
+    return keepalive
 
 
 def main():
