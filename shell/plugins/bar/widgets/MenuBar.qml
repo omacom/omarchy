@@ -11,6 +11,8 @@ import qs.Ui
 // system's menu, the focused app's, and what can be done with its windows.
 // Every entry does what it says, so there are none for what only the app
 // itself knows about.
+//   app - "end" leaves the app's own menu out, for a layout that names it at the
+//         other end with omarchy.active-window
 BarWidget {
   id: root
   moduleName: "omarchy.menu-bar"
@@ -121,7 +123,7 @@ BarWidget {
       { text: t("menuBar.logOut"), run: function() { root.run("omarchy-system logout") } }
     ] }]
 
-    out.push({ title: root.appName, bold: true, items: [
+    if (setting("app", "start") !== "end") out.push({ title: root.appName, bold: true, items: [
       { text: t("menuBar.minimize"), enabled: has, run: root.minimize },
       null,
       { text: t("menuBar.quit").arg(root.appName), enabled: has, run: root.closeApp }
@@ -281,11 +283,12 @@ BarWidget {
                     strength: 0.35
                   }
 
-                  Rectangle {
+                  CornerRectangle {
                     anchors.fill: parent
                     visible: line.lit
                     radius: Style.cornerRadius
                     color: Commons.Color.menu.selectedBackground
+                    fillGradient: Commons.Color.menu.selectedBackgroundGradient
                   }
 
                   Text {

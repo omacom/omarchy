@@ -1708,5 +1708,24 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Sunete"
+  },
+  "appearance.sounds.startup": {
+    "label": "Pornire",
+    "title": "Sunet la pornire"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Pornit"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Oprit"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }

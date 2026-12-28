@@ -771,7 +771,9 @@ Item {
       service.refsRevision += 1
       // Visible snapshots outlive their sender; pending rows must not appear
       // after the sender withdraws them.
+      // One that stays for an answer goes with it: nobody hears its buttons now.
       if (service.rowIndexFor(key) < 0) service.finishClose(key, "closed")
+      else if (notification.hints && notification.hints.resident === true) service.closeToast(key, "closed")
     })
     // NotificationServer emits onNotification only for new objects. A
     // replaces_id update mutates this QObject and emits its property signals,
@@ -1857,17 +1859,21 @@ Item {
         visible: surface.showingNotifications
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.topMargin: surface.margins.top
+        // Reserve blur space without moving the visible cards or their input
+        // mask. Shadows still clip at physical screen edges.
+        readonly property var shadowSpec: Shadow.surfaceSpec("notifications")
+        anchors.topMargin: surface.margins.top - shadowSpec.top
         // Room for the arrival's scale animation, and the gap from the edge.
         readonly property int motionInset: Style.spacing.sm
-        width: surface.maxCardWidth + motionInset + surface.margins.right
-        height: deck.y + deck.height + motionInset
+        width: surface.maxCardWidth + motionInset + surface.margins.right + shadowSpec.left
+        height: deck.y + deck.height + motionInset + shadowSpec.bottom
         clip: true
 
         Item {
           id: deck
           anchors.right: parent.right
           anchors.rightMargin: surface.margins.right
+          y: clipper.shadowSpec.top
           width: service.layout.width
           height: service.deckHeight
 

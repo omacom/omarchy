@@ -1708,5 +1708,24 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "টার্মিনাল"
+  },
+  "appearance.sounds": {
+    "label": "শব্দ"
+  },
+  "appearance.sounds.startup": {
+    "label": "স্টার্টআপ",
+    "title": "স্টার্টআপ শব্দ"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "চালু"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "বন্ধ"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }
