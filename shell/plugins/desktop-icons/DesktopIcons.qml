@@ -127,11 +127,12 @@ Item {
       readonly property int maxRows: Math.max(1, Math.floor((panel.height - 2 * Style.space(16) + Style.space(10)) / rowPitch))
       // Pin Trash only when a column fits at least two rows, so it never overlaps a top icon.
       readonly property bool pinTrash: root.wantsPinnedTrash && maxRows >= 2
+      readonly property bool hasPlaceholder: pinTrash && root.nonTrashIcons.length >= maxRows
       readonly property var gridIcons: {
         if (!pinTrash) return root.icons
         // Reserve only the bottom-right slot (row maxRows - 1 of column 0),
         // keeping every other column at full height.
-        if (root.nonTrashIcons.length < maxRows) return root.nonTrashIcons
+        if (!hasPlaceholder) return root.nonTrashIcons
         return root.nonTrashIcons.slice(0, maxRows - 1).concat([null], root.nonTrashIcons.slice(maxRows - 1))
       }
 
@@ -152,6 +153,7 @@ Item {
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       mask: Region {
         item: root.list ? listing : fullColumns
+        Region { item: root.list || !panel.hasPlaceholder ? null : firstColumn }
         Region { item: root.list ? null : lastColumn }
         Region { item: panel.pinTrash ? trashTile : null }
       }
@@ -162,10 +164,19 @@ Item {
       }
 
       Item {
-        id: fullColumns
-        x: grid.x + (root.onRight ? grid.width - width : 0)
+        id: firstColumn
+        x: grid.x + grid.width - width
         y: grid.y
-        width: Math.floor(panel.gridIcons.length / grid.rows) * Style.space(100)
+        width: panel.hasPlaceholder ? Style.space(100) : 0
+        height: Math.max(0, (panel.maxRows - 1) * panel.rowPitch - grid.rowSpacing)
+      }
+
+      Item {
+        id: fullColumns
+        readonly property int count: Math.max(0, Math.floor(panel.gridIcons.length / grid.rows) - (panel.hasPlaceholder ? 1 : 0))
+        x: grid.x + (root.onRight ? grid.width - width - (panel.hasPlaceholder ? Style.space(100) : 0) : 0)
+        y: grid.y
+        width: count * Style.space(100)
         height: grid.height
       }
 
@@ -175,7 +186,7 @@ Item {
         x: root.onRight ? grid.x : grid.x + fullColumns.width
         y: grid.y
         width: count > 0 ? Style.space(100) : 0
-        height: count * (Style.space(92) + grid.rowSpacing)
+        height: count * panel.rowPitch
       }
 
       Rectangle {
