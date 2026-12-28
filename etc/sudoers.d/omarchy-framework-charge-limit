@@ -1,0 +1,6 @@
+# Reading and toggling the Framework EC battery charge limit runs from battery
+# status queries and the power panel without a terminal, so it must not stop
+# for a password. Only the three literal subcommands (get, on, off) are granted
+# for %wheel; the helper revalidates the argument and restricts EC access to
+# EC_CMD_CHARGE_LIMIT_CONTROL on Framework hardware.
+%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-framework-charge-limit get, /usr/bin/omarchy-framework-charge-limit on, /usr/bin/omarchy-framework-charge-limit off

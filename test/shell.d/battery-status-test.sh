@@ -6,6 +6,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
+export OMARCHY_DMI_PATH="$tmp_dir/no-dmi"
 
 mkdir -p "$tmp_dir/bin"
 # Apple Silicon: a battery not called BAT*, power_now signed by direction, and
