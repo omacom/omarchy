@@ -38,6 +38,8 @@
         "ollama": { "enabled": true },
         "minimax": { "enabled": true },
         "openrouter": { "enabled": true },
+        "experiential": { "enabled": true },
+        "bedrock": { "enabled": true },
         "deepseek": { "enabled": true },
         "fireworks": { "enabled": true },
         "synthetic": { "enabled": true },

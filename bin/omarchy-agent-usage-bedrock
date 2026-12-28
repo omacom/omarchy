@@ -1,0 +1,109 @@
+#!/usr/bin/python3
+# omarchy:summary=Print the Amazon Bedrock usage record as JSON
+# omarchy:args=[--force] [--limits-only]
+# omarchy:hidden=true
+"""Collect Amazon Bedrock usage into one display-ready JSON record.
+
+Bedrock has no per-key quota or balance endpoint: it is pay-as-you-go and
+billed through AWS. Tokens come from the local opencode and pi/omp sessions
+that ran on the amazon-bedrock provider (and the older "bedrock" spelling),
+with the costs those stores wrote beside each reply as the last 30 days'
+spend, marked estimated. No AWS credential is read and no AWS API is called.
+
+The agents panel only ever reads the JSON this prints.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+# The shared collector plumbing ships with the agents panel.
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
+from collectors import (  # noqa: E402
+  Stats,
+  base_record as shared_base_record,
+  cached_scan,
+  emit,
+  number,
+  opencode_db,
+  pi_session_roots,
+  scan_max_age,
+  scan_opencode,
+  scan_pi_sessions,
+)
+
+AGENT_ID = "bedrock"
+AGENT_NAME = "Amazon Bedrock"
+PROVIDERS = ("amazon-bedrock", "bedrock")
+
+
+def model_name(raw: Any) -> str:
+  value = str(raw or AGENT_ID)
+  return value if value else AGENT_ID
+
+
+# pi, omp, and opencode name Bedrock's provider alike; exact matches, so a
+# custom gateway that merely borrowed the name is not this account.
+def billed_here(provider: str, model: str, entry: dict) -> bool:
+  return provider in PROVIDERS
+
+
+def scan_local(stats: Stats) -> bool:
+  pattern = r'"provider"\s*:\s*"(amazon-bedrock|bedrock)"'
+  pi_rows, pi_complete = scan_pi_sessions(pattern, billed_here)
+  for row in pi_rows:
+    stats.add_row(row, model_name(row.model))
+  # The closing quote makes the database's prefilter match the whole id.
+  db_rows, db_complete = scan_opencode([provider + '"' for provider in PROVIDERS], billed_here)
+  for row in db_rows:
+    stats.add_row(row, model_name(row.model))
+  return pi_complete and db_complete
+
+
+def scan_sources() -> list[Path]:
+  return [opencode_db(), *pi_session_roots()]
+
+
+def cached_local_stats(max_age: float) -> tuple[dict[str, Any], bool]:
+  def scan() -> tuple[dict[str, Any], bool]:
+    stats = Stats()
+    complete = scan_local(stats)
+    return stats.snapshot_with_spend(), complete
+
+  return cached_scan(AGENT_ID, scan_sources(), max_age, scan, with_complete=True)
+
+
+def base_record(**overrides: Any) -> dict[str, Any]:
+  return shared_base_record(AGENT_ID, AGENT_NAME, **overrides)
+
+
+def scan(args: Any) -> dict[str, Any]:
+  stats, complete = cached_local_stats(scan_max_age(args.force, args.limits_only))
+  if number(stats.get("totalPrompts")) <= 0 and not stats.get("modelUsage"):
+    return base_record()
+  record = base_record(ready=True, hasLocalStats=complete, hasPromptStats=True)
+  record.update(stats)
+  return record
+
+
+def main() -> int:
+  parser = argparse.ArgumentParser(description="Print the Amazon Bedrock usage record as JSON")
+  parser.add_argument("--force", action="store_true", help="rescan sessions, ignoring the cache")
+  parser.add_argument("--limits-only", action="store_true", help="reuse any recent session scan")
+  args = parser.parse_args()
+  try:
+    record = scan(args)
+  except Exception as error:
+    record = base_record(usageStatusText="Amazon Bedrock unavailable", authHelpText="Amazon Bedrock usage scan failed")
+    print(f"omarchy-agent-usage-bedrock: {type(error).__name__}", file=sys.stderr)
+  emit(record)
+  return 0
+
+
+if __name__ == "__main__":
+  raise SystemExit(main())
