@@ -55,19 +55,6 @@ if PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" TEST_REMOVE_STATUS=1 \
 fi
 pass "package removal propagates transaction failures"
 
-# Another app needs python-gpgme, but no other tray app needs libappindicator.
-mkdir "$test_tmp/dropbox-bin"
-printf '#!/bin/bash\necho "$@" >>"$TEST_TMP/dropped"\n' >"$test_tmp/dropbox-bin/omarchy-pkg-drop"
-printf '#!/bin/bash\n[[ $* == "-Qqt libappindicator" ]]\n' >"$test_tmp/dropbox-bin/pacman"
-printf '#!/bin/bash\nexit 0\n' >"$test_tmp/dropbox-bin/dropbox-cli"
-cp "$test_tmp/dropbox-bin/dropbox-cli" "$test_tmp/dropbox-bin/omarchy-plugin-disable"
-chmod +x "$test_tmp/dropbox-bin"/*
-PATH="$test_tmp/dropbox-bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_SUDO=env "$ROOT/bin/omarchy-remove-service-dropbox"
-dropped=$(<"$test_tmp/dropped")
-[[ $dropped == *dropbox* && $dropped == *libappindicator* && $dropped != *python-gpgme* ]] ||
-  fail "Dropbox removal keeps shared Python bindings" "$dropped"
-pass "Dropbox removal keeps shared Python bindings"
-
 # A removal from the menu asks in one dialog, which covers its cleanup. The
 # stand-in runs a script as the test's own user, so the omarchy-pkg-drop inside
 # it asks again where root wouldn't, and pacman itself is never run.
@@ -127,6 +114,19 @@ else
   pass "other removals keep sudo"
 fi
 rm -f "$test_tmp/cards"
+
+# Another app needs python-gpgme, but no other tray app needs libappindicator.
+mkdir "$test_tmp/dropbox-bin"
+printf '#!/bin/bash\necho "$@" >>"$TEST_TMP/dropped"\n' >"$test_tmp/dropbox-bin/omarchy-pkg-drop"
+printf '#!/bin/bash\n[[ $* == "-Qqt libappindicator" ]]\n' >"$test_tmp/dropbox-bin/pacman"
+printf '#!/bin/bash\nexit 0\n' >"$test_tmp/dropbox-bin/dropbox-cli"
+cp "$test_tmp/dropbox-bin/dropbox-cli" "$test_tmp/dropbox-bin/omarchy-plugin-disable"
+chmod +x "$test_tmp/dropbox-bin"/*
+PATH="$test_tmp/dropbox-bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_SUDO=env "$ROOT/bin/omarchy-remove-service-dropbox"
+dropped=$(<"$test_tmp/dropped")
+[[ $dropped == *dropbox* && $dropped == *libappindicator* && $dropped != *python-gpgme* ]] ||
+  fail "Dropbox removal keeps shared Python bindings" "$dropped"
+pass "Dropbox removal keeps shared Python bindings"
 
 # The menu's removals say how they went once, and nothing when dismissed.
 export OMARCHY_PACMAN_ROOT="$test_tmp/pacman-root"
