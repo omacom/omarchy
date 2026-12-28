@@ -95,3 +95,13 @@ sed -i.bak 's/"subvolume show") exit 1 ;;/"subvolume show") exit 0 ;;/' "$test_t
 "$helper"
 [[ ! -s $SYSTEMCTL_LOG ]] || fail "a second run leaves Docker running" "$(cat "$SYSTEMCTL_LOG")"
 pass "a second run leaves Docker running"
+
+sed -i.bak 's/"subvolume show") exit 0 ;;/"subvolume show") exit 1 ;;/' "$test_tmp/bin/btrfs"
+dangling="$test_tmp/root/var/lib/docker-dangling"
+ln -s "$test_tmp/unmounted/docker" "$dangling"
+: >"$BTRFS_LOG"
+OMARCHY_DOCKER_DATA="$dangling" "$helper"
+[[ -L $dangling ]] || fail "a dangling data-directory symlink is left alone"
+! grep -F "subvolume create $dangling" "$BTRFS_LOG" >/dev/null ||
+  fail "a dangling symlink does not trigger subvolume create"
+pass "a dangling data-directory symlink does not block migration"

@@ -23,7 +23,7 @@ is_subvol() {
 }
 
 is_mounted() {
-  findmnt -rno TARGET | awk -v path="$1" '$0 == path || index($0, path "/") == 1 { found = 1 } END { exit !found }'
+  findmnt -rno TARGET,OPTIONS | awk -v path="$1" '$1 == path || index($1, path "/") == 1 || index($2, "=" path "/") || index($2, ":" path "/") { found = 1 } END { exit !found }'
 }
 
 # Copy first and swap afterwards, so one complete copy of the data exists at
@@ -31,6 +31,10 @@ is_mounted() {
 nest_dir() {
   local path=$1
   local parent tmp old
+
+  # A link (even a dangling one) points the data somewhere the user chose;
+  # leave it as it is.
+  [[ ! -L $path ]] || return 0
 
   parent=$(dirname "$path")
   tmp="$parent/.omarchy-nest-$(basename "$path")"
@@ -53,8 +57,6 @@ nest_dir() {
     return 0
   fi
   [[ -d $path ]] || return 0
-  # A link points the data somewhere the user chose; leave it as it is.
-  [[ ! -L $path ]] || return 0
 
   # Both leftovers next to a plain directory mean power was lost between the
   # renames and the daemon made a new one. Put the data back and keep the rest.
@@ -124,13 +126,13 @@ restart_units() {
 trap restart_units EXIT
 
 if command -v systemctl >/dev/null 2>&1; then
-  for unit in containerd.service docker.socket docker.service; do
+  for unit in docker.socket docker.service containerd.service; do
     if systemctl is-active --quiet "$unit" 2>/dev/null; then
       active_units+=("$unit")
     fi
   done
   if (( ${#active_units[@]} )); then
-    as_root systemctl stop docker.socket docker.service containerd.service >/dev/null
+    as_root systemctl stop "${active_units[@]}" >/dev/null
   fi
 fi
 

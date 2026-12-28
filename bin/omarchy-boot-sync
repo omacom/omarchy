@@ -1479,6 +1479,22 @@ cmd_restore_stage() {
     fi
   done
 
+  # Undoing a restore of a pre-migration snapshot: @ has ordinary Docker
+  # directories, so CHILDREN does not list them, while @backup still holds
+  # the nested subvolumes. Snapshot them into the staged copy so they come
+  # back with it instead of leaving empty placeholders.
+  if [[ $source == "backup" ]]; then
+    for child in var/lib/docker var/lib/containerd; do
+      if [[ :$children: != *:$child:* ]] && [[ -d $source_path/$child && $(stat -c %i "$source_path/$child") == 256 ]]; then
+        if [[ ! -e $TOP/$staged/$child ]] || [[ -d $TOP/$staged/$child && -z $(ls -A "$TOP/$staged/$child" 2>/dev/null) ]]; then
+          rmdir "$TOP/$staged/$child" 2>/dev/null || true
+          mkdir -p "$(dirname "$TOP/$staged/$child")"
+          btrfs -q subvolume snapshot "$source_path/$child" "$TOP/$staged/$child" >/dev/null
+        fi
+      fi
+    done
+  fi
+
   # The swapfile subvolume moves over unchanged, so its extents (and the
   # resume offset) are today's, not the snapshot's.
   local cmdline offset
@@ -1537,6 +1553,17 @@ drop_hibernation_block() {
   rm -f /etc/systemd/sleep.conf.d/90-omarchy-restore-pending.conf "$TOP/@/etc/systemd/sleep.conf.d/90-omarchy-restore-pending.conf"
 }
 
+delete_staged_subvol() {
+  local target=$1 child
+  [[ -d $target ]] || return 0
+  for child in var/lib/docker var/lib/containerd; do
+    if [[ -d $target/$child && $(stat -c %i "$target/$child") == 256 ]]; then
+      btrfs -q subvolume delete "$target/$child" >/dev/null
+    fi
+  done
+  btrfs -q subvolume delete "$target" >/dev/null
+}
+
 cmd_restore_cancel() {
   check_store
   mount_top
@@ -1544,7 +1571,7 @@ cmd_restore_cancel() {
   [[ -f $journal ]] || die "no restore is waiting"
   [[ $(kv_get "$journal" STATE) == "pending" ]] || die "the restore is past the point where it can be cancelled"
   staged=$(kv_get "$journal" STAGED)
-  [[ -n $staged && -d $TOP/$staged ]] && btrfs -q subvolume delete "$TOP/$staged" >/dev/null
+  [[ -n $staged ]] && delete_staged_subvol "$TOP/$staged"
   mv -f "$journal" "$STORE/restore/cancelled-$(kv_get "$journal" TX)"
   drop_hibernation_block
   bootctl set-oneshot "" >/dev/null 2>&1 || true
@@ -1566,7 +1593,7 @@ cmd_restore_commit() {
 
   if [[ $state == "failed" ]]; then
     staged=$(kv_get "$journal" STAGED)
-    [[ -d $TOP/$staged ]] && btrfs -q subvolume delete "$TOP/$staged" >/dev/null || true
+    [[ -n $staged ]] && delete_staged_subvol "$TOP/$staged" || true
     mv -f "$journal" "$STORE/restore/failed-$tx"
     drop_hibernation_block
     cmd_sync >&2
