@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/bash -p
 
 # omarchy:summary=Update Omarchy and system packages
 # omarchy:alias=omarchy up
@@ -6,27 +6,152 @@
 # omarchy:examples=omarchy update | omarchy update -y
 # omarchy:requires-sudo=true
 
+if [[ $- != *p* ]]; then
+  echo "Refusing an unsafe Bash startup." >&2
+  exit 126
+fi
+
 set -e
 
-for arg in "$@"; do
-  if [[ $arg == "--" ]]; then
-    break
-  elif [[ $arg == "-h" || $arg == "--help" ]]; then
-    exec omarchy update --help
-  fi
+for name in BASH_ENV ENV CDPATH GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE \
+  GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES LD_PRELOAD LD_LIBRARY_PATH; do
+  unset "$name"
 done
+while IFS= read -r name; do
+  if [[ $name == BASH_FUNC_* ]]; then
+    unset "$name"
+  fi
+done < <(compgen -v)
+
+update_pkexec=${OMARCHY_UPDATE_PKEXEC:-0}
+update_strict=${OMARCHY_UPDATE_STRICT:-0}
+strict_pkexec=0
+[[ $update_pkexec == 1 && $update_strict == 1 ]] && strict_pkexec=1
+if [[ $update_pkexec == 1 && ( ${OMARCHY_UPDATE_PKEXEC_SHIM:-0} != 1 ||
+  ${OMARCHY_UPDATE_PKEXEC_SUDO:-} != /usr/bin/omarchy-update-pkexec-sudo ||
+  ! -x $OMARCHY_UPDATE_PKEXEC_SUDO ) ]]; then
+  echo "Error: pkexec update mode requires its explicit sudo adapter and shim mode." >&2
+  exit 1
+fi
+if [[ $update_pkexec == 1 && $update_strict != 1 ]]; then
+  echo "Error: pkexec update mode requires strict fixed-operation mode." >&2
+  exit 1
+fi
 
 update_stay_awake_stopped=0
 sudo_keepalive_pid=""
 sudo_keepalive_dir=""
-source "$(dirname -- "${BASH_SOURCE[0]}")/omarchy-update-keyring-wkd-sync"
+local_runtime_update_installer=""
+local_update_record=""
+record_tmp=""
+services_deferred=0
+hook_deferred=0
+wkd_sync_timer=archlinux-keyring-wkd-sync.timer
+wkd_sync_service=archlinux-keyring-wkd-sync.service
+wkd_sync_timer_paused=0
+
+# archlinux-keyring-wkd-sync runs gpg --locate-external-keys against
+# /etc/pacman.d/gnupg in a loop. GnuPG replaces pubring.gpg by renaming it to
+# pubring.gpg~ before moving the new file into place; a concurrent pacman or
+# pacman-key startup during that gap creates a stray pubring.kbx that shadows
+# pubring.gpg and drops the local master key. Pause the timer around package
+# operations and let any in-flight oneshot run finish (never kill gpg mid-write).
+pause_keyring_wkd_sync() {
+  (( strict_pkexec )) && return 0
+  [[ -d /run/systemd/system && ! -L /run/systemd/system ]] || return 0
+
+  if systemctl is-active --quiet "$wkd_sync_timer" 2>/dev/null; then
+    wkd_sync_timer_paused=1
+    sudo systemctl stop "$wkd_sync_timer"
+  fi
+
+  local show_out key val state sub_state job waited=0 announced=0
+  while :; do
+    show_out=$(systemctl show --property=ActiveState,SubState,Job "$wkd_sync_service")
+    state=""
+    sub_state=""
+    job=""
+    while IFS='=' read -r key val; do
+      case "$key" in
+        ActiveState) state=$val ;;
+        SubState) sub_state=$val ;;
+        Job) job=$val ;;
+      esac
+    done <<<"$show_out"
+
+    # Restart=on-failure holds the unit in auto-restart for 5 minutes with no
+    # gpg process running; stop it so it cannot fire mid-update.
+    if [[ $sub_state == "auto-restart" ]]; then
+      sudo systemctl stop "$wkd_sync_service"
+      break
+    fi
+
+    if [[ -z $job && $state != "activating" && $state != "active" && $state != "deactivating" ]]; then
+      break
+    fi
+
+    if (( announced == 0 )); then
+      printf '%s\n' "$(omarchy-i18n update.waitingKeyringSync "$wkd_sync_service")" >&2
+      announced=1
+    fi
+
+    if (( waited >= 180 )); then
+      printf '%s\n' "$(omarchy-i18n update.keyringSyncTimeout "$wkd_sync_service")" >&2
+      return 1
+    fi
+
+    sleep 1
+    waited=$((waited + 1))
+  done
+}
+
+resume_keyring_wkd_sync() {
+  (( strict_pkexec )) && return 0
+  (( wkd_sync_timer_paused )) || return 0
+  if [[ $update_pkexec == 1 ]]; then
+    # There is no sudo timestamp in pkexec mode. Resume with the explicit
+    # adapter rather than treating a failed noninteractive probe as success.
+    if [[ -n $OMARCHY_UPDATE_PKEXEC_SUDO && -x $OMARCHY_UPDATE_PKEXEC_SUDO ]] &&
+      "$OMARCHY_UPDATE_PKEXEC_SUDO" systemctl start "$wkd_sync_timer"; then
+      wkd_sync_timer_paused=0
+    fi
+    return 0
+  fi
+  sudo -n true 2>/dev/null || return 0
+  if sudo -n systemctl start "$wkd_sync_timer"; then
+    wkd_sync_timer_paused=0
+  fi
+}
 
 notify_authorization_lost() {
   echo -e "\e[33m\n$(omarchy-i18n update.authExpired)\e[0m" >&2
   omarchy-notification-send -u critical --sticky --transient \
     "$(omarchy-i18n update.authExpiredTitle)" \
     "$(omarchy-i18n update.authExpiredBody)" \
-    >/dev/null 2>&1 || true
+    >/dev/null 2>&1
+}
+
+# Read a password from the terminal, echoing one bullet per character like
+# pkexec, without relying on sudo's pwfeedback (which only shows asterisks).
+read_omarchy_update_password() {
+  local prompt=$1 password="" char
+  printf '%s' "$prompt" >/dev/tty
+  while IFS= read -rsn1 char </dev/tty; do
+    if [[ -z $char ]]; then
+      printf '\n' >/dev/tty
+      break
+    fi
+    if [[ $char == $'\177' || $char == $'\b' ]]; then
+      if [[ -n $password ]]; then
+        password=${password%?}
+        printf '\b \b' >/dev/tty
+      fi
+      continue
+    fi
+    password+=$char
+    printf '•' >/dev/tty
+  done
+  printf '%s' "$password"
 }
 
 # Ask for the password once, then keep sudo's timestamp fresh so long package
@@ -34,12 +159,36 @@ notify_authorization_lost() {
 # Authorize by running a command rather than sudo -v: under the default
 # verifypw=all, -v prompts even when passwordless sudo is enabled.
 authorize_update() {
+  if [[ $update_pkexec == 1 ]]; then
+    # The runner supplies this exact adapter; no sudo fallback is permitted.
+    "$OMARCHY_UPDATE_PKEXEC_SUDO" true
+    return
+  fi
   if [[ -n $sudo_keepalive_pid ]]; then
-    kill "$sudo_keepalive_pid" 2>/dev/null || true
-    wait "$sudo_keepalive_pid" 2>/dev/null || true
+    kill "$sudo_keepalive_pid" 2>/dev/null
+    wait "$sudo_keepalive_pid" 2>/dev/null
     sudo_keepalive_pid=""
   fi
-  sudo true || return 1
+  # When a terminal is available, read the password ourselves so it shows one
+  # bullet per character, like pkexec, instead of sudo's asterisks (pwfeedback).
+  if [[ -t 0 && -t 1 && -c /dev/tty ]]; then
+    if ! sudo -n true 2>/dev/null; then
+      local password="" tries=0
+      while (( tries < 3 )); do
+        tries=$((tries + 1))
+        password=$(read_omarchy_update_password "[sudo] password for $USER: ")
+        if printf '%s\n' "$password" | sudo -S -p '' true 2>/dev/null; then
+          unset password
+          break
+        fi
+        unset password
+        printf 'Sorry, try again.\n' >/dev/tty
+      done
+      sudo -n true 2>/dev/null || return 1
+    fi
+  else
+    sudo true || return 1
+  fi
   end_update_authorization
 
   sudo_keepalive_dir=$(mktemp -d) || return 1
@@ -57,7 +206,7 @@ authorize_update() {
       kill -0 "$update_pid" 2>/dev/null || exit 0
       if ! sudo -n true 2>/dev/null; then
         kill -0 "$update_pid" 2>/dev/null || exit 0
-        : >"$lost_file" 2>/dev/null || true
+        : >"$lost_file" 2>/dev/null
         notify_authorization_lost
         exit 1
       fi
@@ -71,24 +220,28 @@ authorize_update() {
 # sudo's timestamp) or if the cached credential already expired before the next
 # keepalive tick.
 ensure_update_authorization() {
+  # Each real privileged command in pkexec mode asks polkit itself. The
+  # initial authorization above only establishes that an agent is available.
+  [[ $update_pkexec == 1 ]] && return 0
   if [[ -n $sudo_keepalive_dir && -e $sudo_keepalive_dir/lost ]]; then
     authorize_update
   elif ! sudo -n true 2>/dev/null; then
-    [[ -z $sudo_keepalive_dir ]] || : >"$sudo_keepalive_dir/lost" 2>/dev/null || true
+    [[ -z $sudo_keepalive_dir ]] || : >"$sudo_keepalive_dir/lost" 2>/dev/null
     notify_authorization_lost
     authorize_update
   fi
 }
 
 end_update_authorization() {
+  [[ $update_pkexec == 1 ]] && return 0
   if [[ -n $sudo_keepalive_pid ]]; then
-    kill "$sudo_keepalive_pid" 2>/dev/null || true
-    wait "$sudo_keepalive_pid" 2>/dev/null || true
+    kill "$sudo_keepalive_pid" 2>/dev/null
+    wait "$sudo_keepalive_pid" 2>/dev/null
     sudo_keepalive_pid=""
   fi
   if [[ -n $sudo_keepalive_dir ]]; then
     if [[ -e $sudo_keepalive_dir/lost ]]; then
-      omarchy-notification-dismiss "$(omarchy-i18n update.authExpiredTitle)" >/dev/null 2>&1 || true
+      omarchy-notification-dismiss "$(omarchy-i18n update.authExpiredTitle)" >/dev/null 2>&1
     fi
     rm -rf "$sudo_keepalive_dir"
     sudo_keepalive_dir=""
@@ -102,6 +255,17 @@ cleanup_update() {
   end_update_authorization
   if (( update_stay_awake_stopped == 0 )); then
     omarchy-update-stay-awake stop || status=1
+  fi
+  [[ -z $local_runtime_update_installer ]] || rm -f "$local_runtime_update_installer"
+  [[ -z $record_tmp ]] || rm -f -- "$record_tmp"
+  if (( status != 0 )); then
+    omarchy-notification-send -u critical --sticky --transient \
+      "$(omarchy-i18n update.notifyFailedTitle)" \
+      "$(omarchy-i18n update.notifyFailedBody)" \
+      >/dev/null 2>&1
+    echo ""
+    echo -e "\033[0;31m$(omarchy-i18n update.logPath /tmp/omarchy-update.log)\033[0m"
+    tail -n 80 /tmp/omarchy-update.log 2>/dev/null || true
   fi
   exit "$status"
 }
@@ -117,6 +281,7 @@ if [[ -z ${OMARCHY_UPDATE_LOGGED:-} ]]; then
     script_command='unset SHELL; '
   fi
   script_command+="$(printf '%q ' "$0" "$@"); exit \$?"
+  rm -f -- "/tmp/omarchy-update.log"
   exec env OMARCHY_UPDATE_LOGGED=1 SHELL=/usr/bin/bash script -qefc "$script_command" "/tmp/omarchy-update.log"
 fi
 
@@ -124,7 +289,11 @@ if ! omarchy-update-lock held; then
   exec omarchy-update-lock run "$0" "$@"
 fi
 
-trap 'echo ""; echo -e "\033[0;31m$(omarchy-i18n update.failed)\n\n$(omarchy-i18n update.failedReview)\n\n$(omarchy-i18n update.failedHelp https://omarchy.org/discord)\033[0m"' ERR
+if [[ -n ${OMARCHY_UPDATE_EXPECTED_LOCAL_SHA:-} ]]; then
+  omarchy-local-update-verify "$OMARCHY_UPDATE_EXPECTED_LOCAL_SHA"
+fi
+
+trap 'echo ""; echo -e "\033[0;31m$(omarchy-i18n update.failed)\n\n$(omarchy-i18n update.failedReview)\n\n$(omarchy-i18n update.logPath /tmp/omarchy-update.log)\033[0m"' ERR
 trap cleanup_update EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
@@ -135,50 +304,158 @@ update_log_start=$(stat -c %s /tmp/omarchy-update.log 2>/dev/null || echo 0)
 
 omarchy-update-requires-free-space
 
-# -y skips the start confirmation and, unless the caller set
-# OMARCHY_UPDATE_UNATTENDED itself, suppresses Omarchy confirmation prompts;
-# sudo authorization is still required. Interactive review steps report and
-# move on instead of waiting.
+# The local source update starts without a separate confirmation. -y also
+# suppresses other Omarchy confirmation prompts unless the caller set
+# OMARCHY_UPDATE_UNATTENDED itself; authorization is still required.
 [[ ${1:-} != "-y" ]] || export OMARCHY_UPDATE_UNATTENDED=${OMARCHY_UPDATE_UNATTENDED:-1}
 
-if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
+if [[ -n ${OMARCHY_SOURCE_PATH:-} || ${1:-} == "-y" ]] || omarchy-update-confirm; then
+  if [[ -n ${OMARCHY_SOURCE_PATH:-} ]]; then
+    local_update_record="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/local-update-completed"
+  fi
   authorize_update
 
   # Before the snapshot: the cache is on the snapshotted subvolume, so pruning
   # after it frees nothing until that snapshot ages out.
-  omarchy-update-pkg-prune
+  if (( strict_pkexec )); then
+    "$OMARCHY_UPDATE_PKEXEC_SUDO" prune
+  else
+    omarchy-update-pkg-prune
+  fi
 
-  # 127 means Snapper is deliberately absent. Any other failure already said
-  # what went wrong, and a missing snapshot is not worth blocking an update
-  # over, but it must not pass for one either.
-  omarchy-snapshot create || (($? == 127)) ||
-    echo -e "\e[33m$(omarchy-i18n update.noSnapshot)\e[0m" >&2
+  # 127 means Snapper is deliberately absent. Interactive updates retain the
+  # historical warning, but strict/background updates require a real snapshot
+  # before any package mutation and preserve the previous completion record.
+  snapshot_status=0
+  if (( strict_pkexec )); then
+    "$OMARCHY_UPDATE_PKEXEC_SUDO" snapshot || snapshot_status=$?
+  else
+    omarchy-snapshot create || snapshot_status=$?
+  fi
+  if (( snapshot_status != 0 )); then
+    if [[ $update_strict == 1 ]]; then
+      echo "Error: a system snapshot is required for a strict update." >&2
+      exit 1
+    elif (( snapshot_status != 127 )); then
+      echo -e "\e[33m$(omarchy-i18n update.noSnapshot)\e[0m" >&2
+    fi
+  fi
+
+  # Invalidate the previous pinned record only after authorization and the
+  # snapshot gate. From here on a failed update must not look complete.
+  [[ -z $local_update_record ]] || rm -f -- "$local_update_record"
 
   omarchy-update-stay-awake start
 
-  # Preserve the established development-checkout update ordering.
-  omarchy-update-dev
-  omarchy-update-legacy-mac-check
+  # System packages go first, deliberately: the packaged omarchy ships the
+  # updater itself, so a machine whose dev checkout is stuck on an old,
+  # recovery-less updater gets the recovering one before the checkout merge
+  # runs, and one press of update heals the checkout instead of deadlocking
+  # on it forever. Nothing below the package upgrade needs the merge to have
+  # happened first; the runtime rebuild needs the opposite order.
   ensure_update_authorization
   pause_keyring_wkd_sync
-  omarchy-update-keyring
+  if (( strict_pkexec )); then
+    "$OMARCHY_UPDATE_PKEXEC_SUDO" keyring
+  else
+    omarchy-update-keyring
+  fi
 
   # Migrations ship with the packages installed here and are written against
   # them, so everything below waits on this finishing. An upgrade that stopped
   # takes the update with it rather than migrating against what is still on disk.
   ensure_update_authorization
-  omarchy-update-system-pkgs
-  ensure_update_authorization
-  omarchy-update-apple-graphics
-
-  # Migrations call the shell over IPC, so give them one running current code.
-  ensure_update_authorization
-  if omarchy-migrate --pending >/dev/null; then
-    omarchy-restart-shell || true
+  if (( strict_pkexec )); then
+    "$OMARCHY_UPDATE_PKEXEC_SUDO" system-upgrade
+  else
+    omarchy-update-system-pkgs
   fi
-  omarchy-migrate
+
+  # With current packages installed, the checkout merge runs the freshly
+  # shipped updater: its recovery clears a stale lock or concludes an
+  # interrupted merge on its own. A checkout that still cannot merge defers
+  # the update here — packages are already consistent on disk — and the next
+  # update retries it.
+  omarchy-update-dev
+  if [[ -n ${OMARCHY_UPDATE_EXPECTED_LOCAL_SHA:-} ]]; then
+    if ! updated_sha=$(git -C "$OMARCHY_SOURCE_PATH" rev-parse --verify HEAD) ||
+      [[ $updated_sha != "$OMARCHY_UPDATE_EXPECTED_LOCAL_SHA" ]]; then
+      echo "Error: the source did not reach the pinned local revision." >&2
+      exit 1
+    fi
+  fi
+  if (( strict_pkexec )); then
+    [[ -n ${OMARCHY_UPDATE_EXPECTED_LOCAL_SHA:-} ]] || {
+      echo "Error: the strict local update requires an exact source SHA." >&2
+      exit 1
+    }
+    "$OMARCHY_UPDATE_PKEXEC_SUDO" local-runtime "$OMARCHY_UPDATE_EXPECTED_LOCAL_SHA"
+  else
+    if [[ -n ${OMARCHY_SOURCE_PATH:-} ]]; then
+      source_installer="$OMARCHY_SOURCE_PATH/bin/omarchy-update-dev-install"
+      if [[ ! -x $source_installer ]]; then
+        echo "Error: local source has no runtime installer at $source_installer" >&2
+        exit 1
+      fi
+      local_runtime_update_installer=$(mktemp /tmp/omarchy-update-local-runtime.XXXXXX)
+      cp "$source_installer" "$local_runtime_update_installer"
+      chmod 0700 "$local_runtime_update_installer"
+    fi
+    if [[ -n $local_runtime_update_installer ]]; then
+      "$local_runtime_update_installer"
+    fi
+  fi
+  omarchy-update-legacy-mac-check
   ensure_update_authorization
-  omarchy-update-orphan-pkgs -y
+  if (( strict_pkexec )); then
+    "$OMARCHY_UPDATE_PKEXEC_SUDO" apple-graphics
+  else
+    omarchy-update-apple-graphics
+  fi
+
+  # Migrations call the shell over IPC and can generate arbitrary privileged
+  # argv. The automated strict boundary never executes them with elevation;
+  # pending migrations defer completion for an interactive update instead.
+  migration_status=0
+  if (( strict_pkexec )); then
+    if omarchy-migrate --pending >/dev/null; then
+      echo "Error: pending migrations require interactive completion in strict update mode." >&2
+      migration_status=1
+    else
+      pending_status=$?
+      if (( pending_status != 1 )); then
+        migration_status=$pending_status
+      fi
+    fi
+  else
+    ensure_update_authorization
+    if omarchy-migrate --pending >/dev/null; then
+      omarchy-restart-shell
+    fi
+    migrate_args=()
+    if [[ $update_strict == 1 ]]; then
+      migrate_args=(--strict)
+    fi
+    if [[ $update_strict == 1 ]]; then
+      omarchy-migrate "${migrate_args[@]}" || migration_status=$?
+    else
+      omarchy-migrate "${migrate_args[@]}"
+    fi
+  fi
+  mise_updated=0
+  aur_updated=0
+  if (( migration_status == 0 )); then
+  if omarchy-cmd-present omarchy-local-enforce; then
+    omarchy-local-enforce
+  fi
+  ensure_update_authorization
+  if [[ ${OMARCHY_UPDATE_PRESERVE_ORPHANS:-0} == "1" ]]; then
+    echo "$(omarchy-i18n update.keepingOrphans)"
+  elif (( strict_pkexec )); then
+    "$OMARCHY_UPDATE_PKEXEC_SUDO" orphans
+  else
+    omarchy-update-orphan-pkgs -y
+  fi
 
   omarchy-update-analyze-logs "$update_log_start"
 
@@ -188,41 +465,103 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   omarchy-done mark first-update
   omarchy-shell -q omarchy.system-update clear
 
-  # Service restart helpers can need sudo. The reboot-only phase below
-  # performs no privileged work.
-  ensure_update_authorization
-  omarchy-update-restart --services-only
+  if (( strict_pkexec )); then
+    # The fixed first-update write is safe; dynamic service helpers and user
+    # hooks are not. Defer them rather than giving their shell to root.
+    ensure_update_authorization
+    "$OMARCHY_UPDATE_PKEXEC_SUDO" first-update
+    if [[ -n $(/usr/bin/find "$HOME/.local/state/omarchy" -maxdepth 1 -type f \
+      -name 'restart-*-required' -print -quit 2>/dev/null) ]]; then
+      services_deferred=1
+    fi
+    omarchy-restart-shell
+    if [[ -f $HOME/.config/omarchy/hooks/post-update ]] ||
+      [[ -n $(/usr/bin/find "$HOME/.config/omarchy/hooks/post-update.d" -type f \
+        ! -name '*.sample' -print -quit 2>/dev/null) ]]; then
+      hook_deferred=1
+    fi
 
-  omarchy-hook post-update
-  # Optional tool downloads must not skip boot verification or the reboot
-  # prompt after system packages have already been upgraded.
-  mise_updated=1
-  omarchy-update-mise || mise_updated=0
-
-  # AUR packages build against the upgraded system, so they go after it, and
-  # share the update's one authorization like every step before them. One
-  # failure to authorize or update them must not skip boot verification.
-  aur_updated=1
-  if omarchy-update-aur-pkgs --pending >/dev/null; then
-    if ensure_update_authorization; then
-      omarchy-update-aur-pkgs || aur_updated=0
-    else
+    # Optional tools and AUR builds are user-controlled code. They do not get
+    # the elevation adapter in strict mode; strict completion reports them as
+    # deferred instead of pretending the whole system is current.
+    mise_updated=1
+    if omarchy-cmd-present mise; then
+      mise_updated=0
+      echo "Error: mise updates require interactive completion in strict update mode." >&2
+    fi
+    aur_updated=1
+    aur_args=(--strict)
+    if omarchy-update-aur-pkgs --pending "${aur_args[@]}" >/dev/null; then
       aur_updated=0
+      echo "Error: AUR updates require interactive completion in strict update mode." >&2
+    else
+      aur_pending_status=$?
+      if (( aur_pending_status != 1 )); then
+        echo "Error: could not determine whether AUR packages need updating." >&2
+        aur_updated=0
+      fi
+    fi
+  else
+    # Service restart helpers can need sudo. The reboot-only phase below
+    # performs no privileged work.
+    ensure_update_authorization
+    omarchy-update-restart --services-only
+
+    omarchy-hook post-update
+    # Optional tool downloads must not skip boot verification or the reboot
+    # prompt after system packages have already been upgraded.
+    mise_updated=1
+    omarchy-update-mise || mise_updated=0
+
+    # AUR packages build against the upgraded system, so they go after it, and
+    # share the update's one authorization like every step before them. One
+    # failure to authorize or update them must not skip boot verification.
+    aur_updated=1
+    aur_args=()
+    if [[ $update_strict == 1 ]]; then
+      aur_args+=(--strict)
+    fi
+    if omarchy-update-aur-pkgs --pending "${aur_args[@]}" >/dev/null; then
+      if ensure_update_authorization; then
+        omarchy-update-aur-pkgs "${aur_args[@]}" || aur_updated=0
+      else
+        aur_updated=0
+      fi
+    else
+      aur_pending_status=$?
+      if [[ $update_strict == 1 && $aur_pending_status != 1 ]]; then
+        echo "Error: could not determine whether AUR packages need updating." >&2
+        aur_updated=0
+      fi
     fi
   fi
 
   # A hidden browser would otherwise run the version it started with until logout.
   # Optional too: a browser slow to close must not skip boot verification.
-  omarchy-restart-browser --quiet || true
+  omarchy-restart-browser --quiet
+
+  fi
+  if (( migration_status != 0 )); then
+    echo "Error: migrations failed; boot verification will still run, but completion is deferred." >&2
+  fi
 
   # The last sudo-capable step: the boot files every package step left, AUR
   # packages' initramfs rebuilds included, must be shown to boot the updated
   # system. Until it passes, the update neither finishes nor offers a reboot.
-  if [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null || true) ]]; then
+  if [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null) ]]; then
     ensure_update_authorization
   fi
-  boot_verified=1
-  omarchy-update-boot || boot_verified=0
+  boot_verified=0
+  boot_status=0
+  if (( strict_pkexec )); then
+    "$OMARCHY_UPDATE_PKEXEC_SUDO" boot || boot_status=$?
+  else
+    omarchy-update-boot || boot_status=$?
+  fi
+  case $boot_status in
+    0) boot_verified=1 ;;
+    4) boot_verified=0 ;; # no platform verification is registered; strict mode must not complete
+  esac
   resume_keyring_wkd_sync
   end_update_authorization
 
@@ -242,6 +581,31 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   fi
 
   if (( boot_verified )); then
+    if [[ $update_strict == 1 ]] && (( migration_status != 0 || ! mise_updated || ! aur_updated ||
+      wkd_sync_timer_paused || services_deferred || hook_deferred )); then
+      echo "Error: the strict update has migration, optional-package, or keyring failures, or deferred service/hook work; completion is deferred." >&2
+      exit 1
+    fi
+    if [[ -n ${OMARCHY_UPDATE_EXPECTED_LOCAL_SHA:-} ]] &&
+      [[ ${OMARCHY_UPDATE_SKIP_COMPLETION_RECORD:-0} != 1 ]] &&
+      (( migration_status == 0 && mise_updated && aur_updated && ! wkd_sync_timer_paused &&
+        ! services_deferred && ! hook_deferred )); then
+      if ! completed_sha=$(git -C "$OMARCHY_SOURCE_PATH" rev-parse --verify HEAD) ||
+        ! completed_status=$(git -C "$OMARCHY_SOURCE_PATH" status --porcelain --untracked-files=all --ignore-submodules=none) ||
+        [[ $completed_sha != "$OMARCHY_UPDATE_EXPECTED_LOCAL_SHA" || -n $completed_status ]]; then
+        echo "Error: the source changed before the pinned update completed." >&2
+        exit 1
+      fi
+      mkdir -p -- "${local_update_record%/*}"
+      record_tmp=$(mktemp "${local_update_record}.XXXXXX")
+      if ! printf '%s\n' "$OMARCHY_UPDATE_EXPECTED_LOCAL_SHA" >"$record_tmp" ||
+        ! mv -fT -- "$record_tmp" "$local_update_record"; then
+        rm -f -- "$record_tmp"
+        echo "Error: cannot record the completed local update." >&2
+        exit 1
+      fi
+      record_tmp=""
+    fi
     "$OMARCHY_PATH/bin/omarchy-update-restart" --reboot-only
   else
     echo -e "\e[31m\n$(omarchy-i18n update.bootUnverified "omarchy update")\e[0m" >&2
