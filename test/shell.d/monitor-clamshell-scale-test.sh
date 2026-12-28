@@ -9,23 +9,26 @@ trap 'rm -rf "$test_tmp"' EXIT
 
 stub_bin="$test_tmp/bin"
 home_dir="$test_tmp/home"
+runtime_dir="$test_tmp/runtime"
 monitor_lua="$home_dir/.config/hypr/monitors.lua"
 eval_log="$test_tmp/hyprctl-eval.log"
 state_dir="$home_dir/.local/state/omarchy/toggles/hypr"
 scale_state="$state_dir/internal-monitor-scale"
+internal_state="$runtime_dir/omarchy-monitor-internal-disconnected"
+clamshell_state="$runtime_dir/omarchy-monitor-clamshell-disconnected"
 
-mkdir -p "$stub_bin" "$home_dir/.config/hypr"
+mkdir -p "$stub_bin" "$home_dir/.config/hypr" "$runtime_dir"
 
 cat >"$stub_bin/hyprctl" <<'SH'
 #!/bin/bash
 
 if [[ $1 == "monitors" && $2 == "all" && $3 == "-j" ]]; then
   other=""
-  [[ -n ${OMARCHY_TEST_OTHER_OUTPUT:-} ]] && other=$(printf ',{"name":"%s","disabled":false,"scale":1}' "$OMARCHY_TEST_OTHER_OUTPUT")
+  [[ -n ${OMARCHY_TEST_OTHER_OUTPUT:-} ]] && other=$(printf ',{"name":"%s","disabled":false,"scale":1,"dpmsStatus":%s}' "$OMARCHY_TEST_OTHER_OUTPUT" "${OMARCHY_TEST_DPMS:-true}")
   if [[ ${OMARCHY_TEST_INTERNAL_DISABLED:-false} == "true" ]]; then
-    printf '[{"name":"eDP-1","disabled":true,"scale":null}%s]' "$other"
+    printf '[{"name":"eDP-1","disabled":true,"scale":null,"dpmsStatus":%s}%s]' "${OMARCHY_TEST_DPMS:-true}" "$other"
   else
-    printf '[{"name":"eDP-1","disabled":false,"scale":%s}%s]' "${OMARCHY_TEST_INTERNAL_SCALE:-2}" "$other"
+    printf '[{"name":"eDP-1","disabled":false,"scale":%s,"dpmsStatus":%s}%s]' "${OMARCHY_TEST_INTERNAL_SCALE:-2}" "${OMARCHY_TEST_DPMS:-true}" "$other"
   fi
 elif [[ $1 == "eval" ]]; then
   printf '%s\n' "$2" >>"$OMARCHY_TEST_HYPRCTL_EVAL_LOG"
@@ -38,11 +41,6 @@ else
 fi
 SH
 
-cat >"$stub_bin/omarchy-hyprland-monitor-internal" <<'SH'
-#!/bin/bash
-exit 0
-SH
-
 cat >"$stub_bin/omarchy-hyprland-monitor-internal-mirror" <<'SH'
 #!/bin/bash
 exit 0
@@ -53,9 +51,29 @@ cat >"$stub_bin/omarchy-hyprland-monitor-laptop" <<'SH'
 echo eDP-1
 SH
 
+cat >"$stub_bin/omarchy-restart-hyprctl" <<'SH'
+#!/bin/bash
+printf 'reload\n' >>"$OMARCHY_TEST_HYPRCTL_EVAL_LOG"
+SH
+
 cat >"$stub_bin/omarchy-hyprland-monitor-external-active" <<'SH'
 #!/bin/bash
+[[ ${OMARCHY_TEST_EXTERNAL_ACTIVE:-false} == "unknown" ]] && exit 2
 [[ ${OMARCHY_TEST_EXTERNAL_ACTIVE:-false} == "true" ]]
+SH
+
+cat >"$stub_bin/omarchy-hyprland-session-locked" <<'SH'
+#!/bin/bash
+case ${OMARCHY_TEST_LOCKED:-1} in
+  0) exit 0 ;;
+  1) exit 1 ;;
+  *) exit 2 ;;
+esac
+SH
+
+cat >"$stub_bin/omarchy-hw-laptop-closed" <<'SH'
+#!/bin/bash
+[[ ${OMARCHY_TEST_LAPTOP_CLOSED:-false} == "true" ]]
 SH
 
 cat >"$stub_bin/omarchy-hw-clamshell" <<'SH'
@@ -77,11 +95,15 @@ remember_scale() {
 
 run_clamshell() {
   HOME="$home_dir" \
+    XDG_RUNTIME_DIR="$runtime_dir" \
     PATH="$stub_bin:$ROOT/bin:$PATH" \
     OMARCHY_TEST_HYPRCTL_EVAL_LOG="$eval_log" \
     OMARCHY_TEST_INTERNAL_SCALE="${OMARCHY_TEST_INTERNAL_SCALE:-2}" \
     OMARCHY_TEST_INTERNAL_DISABLED="${OMARCHY_TEST_INTERNAL_DISABLED:-false}" \
+    OMARCHY_TEST_DPMS="${OMARCHY_TEST_DPMS:-true}" \
     OMARCHY_TEST_EXTERNAL_ACTIVE="${OMARCHY_TEST_EXTERNAL_ACTIVE:-false}" \
+    OMARCHY_TEST_LOCKED="${OMARCHY_TEST_LOCKED:-1}" \
+    OMARCHY_TEST_LAPTOP_CLOSED="${OMARCHY_TEST_LAPTOP_CLOSED:-false}" \
     OMARCHY_TEST_CLAMSHELL="${OMARCHY_TEST_CLAMSHELL:-false}" \
     OMARCHY_TEST_EXTERNAL_CONNECTED="${OMARCHY_TEST_EXTERNAL_CONNECTED:-false}" \
     OMARCHY_TEST_OTHER_OUTPUT="${OMARCHY_TEST_OTHER_OUTPUT:-}" \
@@ -165,6 +187,24 @@ OMARCHY_TEST_INTERNAL_SCALE=1.6 OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_C
 [[ -f $scale_state ]] || fail "clamshell disable remembers internal scale"
 [[ $(<"$scale_state") == "1.6" ]] || fail "clamshell disable remembers internal scale value"
 pass "clamshell disable remembers internal scale"
+
+# A wake or resume can relight the panel without touching the clamshell flag.
+# Reapply the disable at runtime instead of reloading identical config.
+clamshell_flag="$state_dir/internal-monitor-clamshell.lua"
+printf 'hl.monitor({ output = "eDP-1", disabled = true })\n' >"$clamshell_flag"
+: >"$eval_log"
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_INTERNAL_SCALE=1.6 run_clamshell
+grep -Fx 'hl.monitor({ output = "eDP-1", disabled = true })' "$eval_log" >/dev/null ||
+  fail "clamshell disable reapplies when a relit panel matches the flag" "$(<"$eval_log")"
+! grep -Fx 'reload' "$eval_log" >/dev/null ||
+  fail "clamshell disable applies a matching flag at runtime without a reload" "$(<"$eval_log")"
+pass "clamshell disable reapplies when idle-wake relights the internal panel"
+
+: >"$eval_log"
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_INTERNAL_DISABLED=true run_clamshell
+[[ ! -s $eval_log ]] || fail "clamshell disable is a no-op when the panel is already off" "$(<"$eval_log")"
+pass "clamshell disable is a no-op when the panel is already off"
+rm -f "$clamshell_flag"
 
 : >"$eval_log"
 OMARCHY_TEST_INTERNAL_DISABLED=true run_clamshell
@@ -254,17 +294,81 @@ done
 # no flag. Once the external display is unplugged, the recovery's rule update
 # has to say disabled = false, or the panel stays off behind Hyprland's
 # FALLBACK (#16307). While an external display or a headless output is still
-# there, the choice to run on it alone stands, since the docked poll reaches
-# this every two seconds.
+# there, the choice to run on it alone stands, and the docked poll reaches
+# this every two seconds: it applies nothing, as a rule by connector name
+# would turn back on a panel that a desc: rule turned off (#19176).
 OMARCHY_TEST_OTHER_OUTPUT=FALLBACK \
   expect_sync "clamshell recovery turns a panel-disabled display back on once nothing external is connected" off - \
   'hl.monitor({ output = "eDP-1", disabled = false, mode = "preferred", position = "0x0", scale = 1.25 })' <<<"$internal_config"
 OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=DP-1 \
   expect_sync "clamshell recovery leaves a panel-disabled display off while an external display is connected" off - \
-  'scale = 1.25' '!disabled = false' <<<"$internal_config"
+  '!hl.monitor(' <<<"$internal_config"
 OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=HEADLESS-1 \
   expect_sync "clamshell recovery leaves a panel-disabled display off while a headless output is enabled" off - \
-  'scale = 1.25' '!disabled = false' <<<"$internal_config"
+  '!hl.monitor(' <<<"$internal_config"
+
+# A panel still off after removing the clamshell flag may be held off by
+# a desc: rule added while the lid was closed.
+mkdir -p "$state_dir"
+printf 'hl.monitor({ output = "eDP-1", disabled = true })\n' >"$state_dir/internal-monitor-clamshell.lua"
+OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=DP-1 \
+  expect_sync "clamshell release preserves a panel still disabled beside an external display" off - \
+  '!hl.monitor(' <<<"$internal_config"
+
+# Closing the lid on a panel something else already turned off beside an
+# external display does not make it the script's own, so opening the lid again
+# applies no rule that would turn it back on (#19176).
+rm -f "$state_dir/internal-monitor-clamshell.lua"
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=DP-1 \
+  expect_sync "clamshell leaves alone a panel already off when the lid closes" off - \
+  '!hl.monitor(' <<<"$internal_config"
+[[ ! -f $state_dir/internal-monitor-clamshell.lua ]] || fail "clamshell takes no flag for a panel already off"
+OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=DP-1 \
+  expect_sync "clamshell leaves a panel already off when the lid opens" off - \
+  '!hl.monitor(' <<<"$internal_config"
+
+# Super+Ctrl+Delete saves a manual choice. An unanswered query during a
+# modeset must neither erase it nor re-enable the panel through scale sync.
+manual="$state_dir/internal-monitor-disable.lua"
+printf 'hl.monitor({ output = "eDP-1", disabled = true })\n' >"$manual"
+: >"$eval_log"
+for state in unknown true; do
+  OMARCHY_TEST_EXTERNAL_ACTIVE=$state OMARCHY_TEST_INTERNAL_DISABLED=true run_clamshell
+  [[ -f $manual && $(<"$manual") == 'hl.monitor({ output = "eDP-1", disabled = true })' && ! -s $eval_log ]] ||
+    fail "manual panel disable survives external state $state without a wake or modeset" "$(<"$eval_log")"
+done
+# A confirmed unplug has to last through recovery's grace period before it
+# clears the saved choice and wakes the display.
+mkdir -p "$runtime_dir"
+printf '%s\n' "$(( EPOCHSECONDS - 4 ))" >"$runtime_dir/omarchy-monitor-internal-disconnected"
+: >"$eval_log"
+OMARCHY_TEST_OTHER_OUTPUT=FALLBACK OMARCHY_TEST_INTERNAL_DISABLED=true run_clamshell
+[[ ! -f $manual ]] && grep -Fq 'dispatch hl.dsp.dpms({ action = "enable" })' "$eval_log" ||
+  fail "a confirmed unplug clears manual disable and wakes the display" "$(<"$eval_log")"
+rm -f "$runtime_dir/omarchy-monitor-internal-disconnected"
+pass "manual panel recovery waits for a confirmed unplug and clears it only after the grace period"
+
+# A resume can relight the panel while the manual choice still stands. Both
+# sync paths reapply that choice at runtime without reloading or waking.
+printf 'hl.monitor({ output = "eDP-1", disabled = true })\n' >"$manual"
+printf '%s\n' "$auto_config" >"$monitor_lua"
+rm -f "$clamshell_flag" "$scale_state" "$internal_state" "$clamshell_state"
+for mode in clamshell open; do
+  : >"$eval_log"
+  if [[ $mode == clamshell ]]; then
+    OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true \
+      OMARCHY_TEST_INTERNAL_SCALE=2 run_clamshell
+  else
+    OMARCHY_TEST_CLAMSHELL=false OMARCHY_TEST_LAPTOP_CLOSED=false OMARCHY_TEST_EXTERNAL_ACTIVE=true \
+      OMARCHY_TEST_INTERNAL_SCALE=2 run_clamshell
+  fi
+  [[ -f $manual ]] || fail "manual disable survives a relit-panel sync ($mode)" "$(<"$eval_log")"
+  grep -Fx 'hl.monitor({ output = "eDP-1", disabled = true })' "$eval_log" >/dev/null &&
+    ! grep -Eq '^(reload|dispatch hl\.dsp\.dpms|hl\.monitor\(\{ output = "eDP-1", mode)' "$eval_log" ||
+    fail "manual disable reapplies at runtime without waking or reloading ($mode)" "$(<"$eval_log")"
+done
+rm -f "$manual"
+pass "manual display disable reapplies after a wake relights the panel"
 
 # The display panel's choices for the panel win over monitors.lua, as
 # default/hypr/monitor-settings.lua applies them over it, so a scale chosen
@@ -294,3 +398,90 @@ omarchy_monitor_panel_settings = false
 ]]
 $internal_config"
 rm -f "$settings_file"
+
+# Clamshell stays held through a brief external standby dropout, and releases
+# only after the absence is confirmed through the grace period.
+clamshell_flag="$state_dir/internal-monitor-clamshell.lua"
+printf '%s\n' "$auto_config" >"$monitor_lua"
+rm -f "$scale_state" "$clamshell_state" "$internal_state"
+
+seed_clamshell_flag() {
+  mkdir -p "$state_dir"
+  printf 'hl.monitor({ output = "eDP-1", disabled = true })\n' >"$clamshell_flag"
+}
+
+seed_clamshell_flag
+: >"$eval_log"
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
+  OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
+[[ -f $clamshell_flag && -s $clamshell_state && ! -s $eval_log ]] ||
+  fail "a brief standby dropout keeps clamshell mode" "$(<"$eval_log")"
+pass "a brief standby dropout keeps clamshell mode"
+
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
+  OMARCHY_TEST_EXTERNAL_ACTIVE=true run_clamshell
+[[ -f $clamshell_flag && ! -f $clamshell_state && ! -s $eval_log ]] ||
+  fail "an external display returning cancels pending clamshell release" "$(<"$eval_log")"
+pass "an external display returning cancels pending clamshell release"
+
+seed_clamshell_flag
+rm -f "$clamshell_state"
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
+  OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
+printf '%s\n' "$(( EPOCHSECONDS - 4 ))" >"$clamshell_state"
+: >"$eval_log"
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
+  OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
+[[ ! -f $clamshell_flag && ! -f $clamshell_state ]] && grep -Fq 'reload' "$eval_log" ||
+  fail "a lasting confirmed absence releases clamshell mode" "$(<"$eval_log")"
+pass "a lasting confirmed absence releases clamshell mode"
+
+# An unanswered compositor query must leave the clamshell hold and its pending
+# state untouched rather than releasing the panel.
+seed_clamshell_flag
+printf '%s\n' "$(( EPOCHSECONDS - 4 ))" >"$clamshell_state"
+: >"$eval_log"
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
+  OMARCHY_TEST_EXTERNAL_ACTIVE=unknown run_clamshell
+[[ -f $clamshell_flag && -f $clamshell_state && ! -s $eval_log ]] ||
+  fail "an unanswered query during clamshell sync keeps the hold" "$(<"$eval_log")"
+pass "an unanswered query during clamshell sync keeps the hold"
+
+# Locked or blanked displays are not an unplug; the hold stays and a pending
+# absence is discarded rather than fired stale after unlock.
+seed_clamshell_flag
+printf '%s\n' "$(( EPOCHSECONDS - 4 ))" >"$clamshell_state"
+: >"$eval_log"
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
+  OMARCHY_TEST_LOCKED=0 OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
+[[ -f $clamshell_flag && ! -f $clamshell_state && ! -s $eval_log ]] ||
+  fail "a locked session does not release the clamshell hold or wake the panel" "$(<"$eval_log")"
+pass "a locked session does not release the clamshell hold or wake the panel"
+
+seed_clamshell_flag
+printf '%s\n' "$(( EPOCHSECONDS - 4 ))" >"$clamshell_state"
+: >"$eval_log"
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=false \
+  OMARCHY_TEST_INTERNAL_SCALE=2 OMARCHY_TEST_DPMS=false OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
+[[ -f $clamshell_flag && ! -f $clamshell_state && ! -s $eval_log ]] ||
+  fail "a DPMS-blanked display does not release the clamshell hold" "$(<"$eval_log")"
+pass "a DPMS-blanked display does not release the clamshell hold"
+
+# Releasing the clamshell flag while a manual disable survives must not wake
+# the panel; recovery alone clears that manual choice.
+seed_clamshell_flag
+printf 'hl.monitor({ output = "eDP-1", disabled = true })\n' >"$manual"
+rm -f "$internal_state"
+: >"$eval_log"
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
+  OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
+printf '%s\n' "$(( EPOCHSECONDS - 4 ))" >"$clamshell_state"
+: >"$eval_log"
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_LAPTOP_CLOSED=true OMARCHY_TEST_INTERNAL_DISABLED=true \
+  OMARCHY_TEST_EXTERNAL_ACTIVE=false run_clamshell
+[[ ! -f $clamshell_flag && -f $manual ]] && grep -Fq 'reload' "$eval_log" &&
+  ! grep -Fq 'dispatch hl.dsp.dpms' "$eval_log" &&
+  ! grep -Fq 'hl.monitor(' "$eval_log" ||
+  fail "releasing clamshell while manually disabled only drops the clamshell flag" "$(<"$eval_log")"
+rm -f "$manual" "$clamshell_flag" "$clamshell_state" "$internal_state"
+pass "releasing clamshell while manually disabled does not wake the panel"

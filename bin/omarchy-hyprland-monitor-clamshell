@@ -4,11 +4,14 @@
 # omarchy:hidden=true
 
 TOGGLES_DIR="$HOME/.local/state/omarchy/toggles/hypr"
-CLAMSHELL_FLAG="$TOGGLES_DIR/internal-monitor-clamshell.lua"
+CLAMSHELL_TOGGLE="internal-monitor-clamshell"
+CLAMSHELL_FLAG="$TOGGLES_DIR/$CLAMSHELL_TOGGLE.lua"
 MANUAL_DISABLE_FLAG="$TOGGLES_DIR/internal-monitor-disable.lua"
 SCALE_STATE="$TOGGLES_DIR/internal-monitor-scale"
 MONITOR_LUA="$HOME/.config/hypr/monitors.lua"
 MONITOR_SETTINGS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitors/settings"
+RECOVERY_GRACE=3
+ABSENT_STATE="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-monitor-clamshell-disconnected"
 
 INTERNAL=$(omarchy-hyprland-monitor-laptop)
 
@@ -174,6 +177,47 @@ other_output_enabled() {
   hyprctl monitors all -j | jq -e --arg internal "$INTERNAL" 'any(.[]; .name != $internal and .name != "FALLBACK" and .disabled == false)' >/dev/null 2>&1
 }
 
+# A panel that is off beside an enabled output and carries no clamshell flag
+# was turned off by someone else: the Display panel, monitors.lua, a display
+# plugin. That rule can be keyed by the panel's description (desc:...), and a
+# rule this script then applies by connector name is a newer one Hyprland
+# honours over it, turning the panel back on.
+internal_off_beside_another_output() {
+  hyprctl monitors all -j | jq -e --arg internal "$INTERNAL" '
+    any(.[]; .name == $internal and .disabled == true) and
+    any(.[]; .name != $internal and .name != "FALLBACK" and .disabled == false)' >/dev/null 2>&1
+}
+
+internal_enabled() {
+  [[ -n $INTERNAL ]] || return 1
+  hyprctl monitors all -j | jq -e --arg internal "$INTERNAL" \
+    'any(.[]; .name == $internal and .disabled != true)' >/dev/null 2>&1
+}
+
+# A wake or resume can relight a panel while its flag still says disabled.
+# Reloading identical config is skipped, so apply the same rule at runtime.
+reapply_internal_disable() {
+  [[ -n $INTERNAL ]] || return 0
+  internal_enabled || return 0
+  hyprctl eval "hl.monitor({ output = \"$INTERNAL\", disabled = true })" >/dev/null 2>&1 || true
+}
+
+# Displays dropping hotplug or going dark while the session is locked or all
+# real outputs are blanked is usually standby, not an unplug. Treating that as
+# a release relights a closed laptop panel and can loop the lock screen (#18323).
+# An undetermined lock state is unsafe too.
+display_change_safe() {
+  local locked=0 monitors blanked
+
+  omarchy-hyprland-session-locked || locked=$?
+  (( locked == 1 )) || return 1
+
+  monitors=$(hyprctl monitors all -j 2>/dev/null) || return 1
+  blanked=$(jq -r '[.[] | select(.disabled != true and .name != "FALLBACK" and .dpmsStatus == false)] | length' \
+    <<<"$monitors" 2>/dev/null) || return 1
+  [[ $blanked == 0 ]]
+}
+
 store_internal_scale() {
   local scale="$1"
   valid_scale "$scale" || return 0
@@ -290,17 +334,36 @@ dpms_internal() {
 enable_internal() {
   local changed=0
 
+  # A closed laptop stays dark while the session is locked or the displays are
+  # blanked. The lid-open path and unlocked recovery are allowed to light it.
+  if omarchy-hw-laptop-closed && ! display_change_safe; then
+    return 0
+  fi
+
+  # -f, not -s: this removes the flag rather than trusting it, so it has to
+  # match a husk an older version could have left behind.
   if [[ -f $CLAMSHELL_FLAG ]]; then
     rm -f "$CLAMSHELL_FLAG"
     changed=1
   fi
+  rm -f "$ABSENT_STATE"
 
   if (( changed )); then
     omarchy-restart-hyprctl
   fi
 
-  [[ -f $MANUAL_DISABLE_FLAG ]] && omarchy-hyprland-monitor-external-active && return 0
-  sync_internal_scale
+  # Recovery alone decides when a confirmed absence clears the manual flag.
+  # If it survived, leave it in charge even if the external query is unanswered.
+  if [[ -f $MANUAL_DISABLE_FLAG && -s $MANUAL_DISABLE_FLAG ]]; then
+    reapply_internal_disable
+    return 0
+  fi
+
+  # A panel still disabled after reloading may be held off by the user.
+  # Leave its rule intact while another output is enabled.
+  if ! internal_off_beside_another_output; then
+    sync_internal_scale
+  fi
 
   if (( changed )); then
     dpms_internal enable
@@ -309,25 +372,76 @@ enable_internal() {
 
 disable_internal() {
   [[ -n $INTERNAL ]] || exit 0
-  [[ -f $MANUAL_DISABLE_FLAG ]] && return 0
+  # An empty manual flag is a write that did not finish, not an override.
+  if [[ -f $MANUAL_DISABLE_FLAG && -s $MANUAL_DISABLE_FLAG ]]; then
+    reapply_internal_disable
+    return 0
+  fi
+
+  # A panel someone else already turned off is theirs to bring back: taking
+  # the flag would have the lid opening re-apply a rule to it.
+  [[ ! -f $CLAMSHELL_FLAG ]] && internal_off_beside_another_output && return 0
 
   mkdir -p "$TOGGLES_DIR"
+  rm -f "$ABSENT_STATE"
   remember_internal_scale
 
   local config
   config=$(printf 'hl.monitor({ output = "%s", disabled = true })' "$INTERNAL")
 
-  if [[ ! -f $CLAMSHELL_FLAG ]] || [[ $(< "$CLAMSHELL_FLAG") != $config ]]; then
-    printf '%s\n' "$config" >"$CLAMSHELL_FLAG"
+  if [[ ! -f $CLAMSHELL_FLAG || ! -s $CLAMSHELL_FLAG ]] || [[ $(< "$CLAMSHELL_FLAG") != $config ]]; then
+    printf '%s\n' "$config" | omarchy-hyprland-toggle-write $CLAMSHELL_TOGGLE || return 0
     omarchy-restart-hyprctl
+  else
+    reapply_internal_disable
   fi
+}
+
+sync_clamshell() {
+  local state=0 disconnected_since="" now=$EPOCHSECONDS
+
+  if ! omarchy-hw-clamshell; then
+    rm -f "$ABSENT_STATE"
+    enable_internal
+    return 0
+  fi
+
+  omarchy-hyprland-monitor-external-active || state=$?
+
+  case $state in
+    0)
+      rm -f "$ABSENT_STATE"
+      disable_internal
+      ;;
+    1)
+      # A standby or hotplug dropout looks like an unplug for about a second.
+      # Wait out the grace period without blocking the watcher, and never
+      # release the hold while the locked/blanked desktop should stay dark.
+      if ! display_change_safe; then
+        rm -f "$ABSENT_STATE"
+        return 0
+      fi
+
+      [[ -f $ABSENT_STATE ]] && read -r disconnected_since <"$ABSENT_STATE"
+
+      if [[ ! $disconnected_since =~ ^[0-9]+$ ]] || (( now < disconnected_since )) || (( now - disconnected_since > 60 )); then
+        printf '%s\n' "$now" >"$ABSENT_STATE" 2>/dev/null || return 0
+        return 0
+      fi
+
+      (( now - disconnected_since >= RECOVERY_GRACE )) || return 0
+
+      rm -f "$ABSENT_STATE"
+      enable_internal
+      ;;
+    2)
+      # The compositor cannot answer (reload, modeset, teardown): keep the
+      # existing clamshell state rather than releasing the flag.
+      return 0
+      ;;
+  esac
 }
 
 omarchy-hyprland-monitor-internal recover >/dev/null 2>&1 || true
 omarchy-hyprland-monitor-internal-mirror recover >/dev/null 2>&1 || true
-
-if omarchy-hw-clamshell && omarchy-hyprland-monitor-external-active; then
-  disable_internal
-else
-  enable_internal
-fi
+sync_clamshell

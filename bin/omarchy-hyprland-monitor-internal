@@ -4,16 +4,32 @@
 # omarchy:args=<on|off|toggle|recover>
 
 TOGGLE="internal-monitor-disable"
-TOGGLE_FLAG="$HOME/.local/state/omarchy/toggles/hypr/$TOGGLE.lua"
 MIRROR_TOGGLE="internal-monitor-mirror"
-
-INTERNAL=$(omarchy-hyprland-monitor-laptop)
+RECOVERY_GRACE=3
+ABSENT_STATE="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-monitor-internal-disconnected"
 
 wake() {
   hyprctl dispatch 'hl.dsp.dpms({ action = "enable" })' >/dev/null 2>&1 || true
 }
 
+# A display dropping hotplug while the session is locked or another display is
+# blanked is usually entering standby, not being unplugged. Waking or restoring
+# the panel then undoes the lock-screen blank and can loop it forever (#18323,
+# #19323). An undetermined lock state is treated as unsafe too.
+recovery_safe() {
+  local locked=0 monitors blanked
+
+  omarchy-hyprland-session-locked || locked=$?
+  (( locked == 1 )) || return 1
+
+  monitors=$(hyprctl monitors all -j 2>/dev/null) || return 1
+  blanked=$(jq -r '[.[] | select(.disabled != true and .name != "FALLBACK" and .dpmsStatus == false)] | length' \
+    <<<"$monitors" 2>/dev/null) || return 1
+  [[ $blanked == 0 ]]
+}
+
 on() {
+  rm -f "$ABSENT_STATE"
   if omarchy-hyprland-toggle-enabled $TOGGLE; then
     omarchy-hyprland-toggle $TOGGLE off
     omarchy-notification-send -u low -g 󰍹 "$(omarchy-i18n monitor.laptopEnabled)"
@@ -23,6 +39,9 @@ on() {
 }
 
 off() {
+  local INTERNAL
+
+  INTERNAL=$(omarchy-hyprland-monitor-laptop)
   if [[ -z $INTERNAL ]]; then
     omarchy-notification-send -g 󰍹 "$(omarchy-i18n monitor.noLaptopDisplay)"
     exit 1
@@ -41,19 +60,56 @@ off() {
   fi
 
   if omarchy-hyprland-toggle-disabled $TOGGLE && omarchy-hyprland-toggle-disabled $MIRROR_TOGGLE; then
-    printf 'hl.monitor({ output = "%s", disabled = true })\n' "$INTERNAL" >"$TOGGLE_FLAG"
+    printf 'hl.monitor({ output = "%s", disabled = true })\n' "$INTERNAL" |
+      omarchy-hyprland-toggle-write $TOGGLE || exit 1
+    rm -f "$ABSENT_STATE"
     omarchy-notification-send -u low -g 󰍹 "$(omarchy-i18n monitor.laptopDisabled)"
     omarchy-restart-hyprctl
   fi
 }
 
+# Record the first confirmed absence in this session's runtime directory and
+# clear the flag only once the absence has lasted through the grace period.
+# The watcher's retries finish the decision without blocking its event loop or
+# the laptop panel's wake.
 recover() {
-  # Runs from the clamshell watcher every few seconds, so it must be a no-op
-  # unless it actually re-enables a display: an unconditional wake here undoes
-  # lock-screen blanking and races the resume modeset into a visible flash.
-  omarchy-hyprland-monitor-external-active && return 0
-  omarchy-hyprland-toggle-enabled $TOGGLE || return 0
+  local state=0 since="" now=$EPOCHSECONDS
 
+  omarchy-hyprland-monitor-external-active || state=$?
+
+  case $state in
+    0)
+      rm -f "$ABSENT_STATE"
+      return 0
+      ;;
+    2)
+      # The compositor cannot answer (a reload, a modeset, or session
+      # teardown). Never read that as an unplug: doing so deleted the saved
+      # choice during logout and reboot.
+      return 0
+      ;;
+  esac
+
+  if ! omarchy-hyprland-toggle-enabled $TOGGLE; then
+    rm -f "$ABSENT_STATE"
+    return 0
+  fi
+
+  if ! recovery_safe; then
+    rm -f "$ABSENT_STATE"
+    return 0
+  fi
+
+  [[ -f $ABSENT_STATE ]] && read -r since <"$ABSENT_STATE" 2>/dev/null
+
+  if [[ ! $since =~ ^[0-9]+$ ]] || (( now < since )) || (( now - since > 60 )); then
+    printf '%s\n' "$now" >"$ABSENT_STATE" 2>/dev/null || return 0
+    return 0
+  fi
+
+  (( now - since >= RECOVERY_GRACE )) || return 0
+
+  rm -f "$ABSENT_STATE"
   omarchy-hyprland-toggle $TOGGLE off
   wake
 }

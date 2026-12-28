@@ -11,9 +11,10 @@ trap 'rm -rf "$tmpdir"' EXIT
 
 stub_dir="$tmpdir/bin"
 home_dir="$tmpdir/home"
+runtime_dir="$tmpdir/runtime"
 monitors_json="$tmpdir/monitors.json"
 flag_dir="$home_dir/.local/state/omarchy/toggles/hypr"
-mkdir -p "$stub_dir" "$flag_dir"
+mkdir -p "$stub_dir" "$runtime_dir" "$flag_dir"
 
 make_stub() {
   local name=$1
@@ -42,6 +43,7 @@ run_monitor() {
   shift
   : >"$eval_log"
   HOME="$home_dir" \
+    XDG_RUNTIME_DIR="$runtime_dir" \
     XDG_STATE_HOME="$home_dir/.local/state" \
     LAPTOP_NAME="${LAPTOP_NAME:-eDP-1}" \
     MONITORS_JSON="$monitors_json" \
