@@ -640,6 +640,8 @@
   "network.limitedAccessHeader": "OMEZENÝ PŘÍSTUP K INTERNETU",
   "network.networkLost": "Ztráta sítě",
   "network.noConnection": "Bez připojení",
+  "network.noWifiAdapter": "NEDETEKOVÁN ADAPTÉR WI-FI",
+  "network.noWifiAdapterHint": "Pro diagnostiku karty spusťte omarchy rollcall wifi",
   "network.notConnected": "NEPŘIPOJENO",
   "network.openCaptivePortal": "Přihlásit se k síti",
   "network.otherNetworks": "DALŠÍ SÍTĚ",

@@ -612,6 +612,8 @@
   "network.limitedAccessHeader": "インターネット接続に制限あり",
   "network.networkLost": "ネットワーク切断",
   "network.noConnection": "接続なし",
+  "network.noWifiAdapter": "Wi-Fiアダプターが検出されません",
+  "network.noWifiAdapterHint": "omarchy rollcall wifi を実行してカードを診断してください",
   "network.notConnected": "未接続",
   "network.openCaptivePortal": "ネットワークにサインイン",
   "network.otherNetworks": "その他のネットワーク",

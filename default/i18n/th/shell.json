@@ -612,6 +612,8 @@
   "network.limitedAccessHeader": "เข้าถึงอินเทอร์เน็ตได้จำกัด",
   "network.networkLost": "เครือข่ายหลุด",
   "network.noConnection": "ไม่มีการเชื่อมต่อ",
+  "network.noWifiAdapter": "ไม่พบอะแดปเตอร์ Wi-Fi",
+  "network.noWifiAdapterHint": "รัน omarchy rollcall wifi เพื่อตรวจสอบการ์ด",
   "network.notConnected": "ไม่ได้เชื่อมต่อ",
   "network.openCaptivePortal": "เข้าสู่ระบบเครือข่าย",
   "network.otherNetworks": "เครือข่ายอื่น",
