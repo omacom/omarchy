@@ -1687,5 +1687,48 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Hægri"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Fela"
+  },
+  "appearance.desktop-icons": {
+    "label": "Skjáborðstákn"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Vinstri"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Fulltrúi"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Skjáhermir"
+  },
+  "appearance.sounds": {
+    "label": "Hljóð"
+  },
+  "appearance.sounds.startup": {
+    "label": "Ræsing",
+    "title": "Ræsingarhljóð"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Kveikt"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Slökkt"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Meira"
   }
 }

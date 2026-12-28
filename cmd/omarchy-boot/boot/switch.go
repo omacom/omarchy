@@ -936,6 +936,47 @@ func (w *Switcher) stagePackage() error {
 
 var splashColorRe = regexp.MustCompile(`^(background|foreground|accent|error)=#[0-9a-f]{6}$`)
 
+// putCredential writes non-empty data atomically to $BOOT/loader/credentials/<name>,
+// syncing the file and parent directory best-effort.
+func (w *Switcher) putCredential(name string, data []byte) error {
+	if len(data) == 0 {
+		return errors.New("empty credential")
+	}
+	folder := filepath.Join(w.Boot, "loader/credentials")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(folder, "."+name+".*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	ok := false
+	defer func() {
+		if !ok {
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(0o644); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	_ = tmp.Sync()
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := renameFile(tmpName, filepath.Join(folder, name)); err != nil {
+		return err
+	}
+	ok = true
+	_ = syncPath(folder)
+	return nil
+}
+
 func (w *Switcher) installLoader() error {
 	if err := CopyFile(w.LoaderSource, filepath.Join(w.ESP, "EFI/systemd/systemd-boot"+w.EFIArch+".efi"), 0o644); err != nil {
 		return err
@@ -947,17 +988,46 @@ func (w *Switcher) installLoader() error {
 		}
 	}
 
-	// Best-effort splash colors credential copy.
-	if raw, err := os.ReadFile(w.rootPath("var/lib/omarchy/login/colors")); err == nil {
-		var lines []string
-		for line := range strings.Lines(string(raw)) {
-			trimmed := strings.TrimRight(line, "\r\n")
-			if splashColorRe.MatchString(trimmed) {
-				lines = append(lines, trimmed)
+	// Carry the saved boot splash colors and picture beside the boot images, where
+	// systemd-stub reads credentials, so switching onto a different ESP than
+	// Limine used keeps the theme's boot splash. Best-effort so a cosmetic copy
+	// never aborts installing the boot loader, and the next theme change retries.
+	loginDir := w.rootPath("var/lib/omarchy/login")
+	colorsPath := filepath.Join(loginDir, "colors")
+	picturePath := filepath.Join(loginDir, "unlock-picture")
+	retry := false
+	colorsExists := IsRegularFile(colorsPath)
+	if colorsExists {
+		raw, err := os.ReadFile(colorsPath)
+		if err != nil {
+			retry = true
+		} else {
+			var lines []string
+			for line := range strings.Lines(string(raw)) {
+				trimmed := strings.TrimRight(line, "\r\n")
+				if splashColorRe.MatchString(trimmed) {
+					lines = append(lines, trimmed)
+				}
+			}
+			if len(lines) == 0 || w.putCredential("omarchy-splash.cred", []byte(strings.Join(lines, "\n")+"\n")) != nil {
+				retry = true
 			}
 		}
-		if len(lines) > 0 {
-			_ = WriteFileAtomic(filepath.Join(w.Boot, "loader/credentials/omarchy-splash.cred"), []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+	}
+	if IsRegularFile(picturePath) {
+		raw, err := os.ReadFile(picturePath)
+		if err != nil || w.putCredential("omarchy-splash-picture.cred", raw) != nil {
+			retry = true
+		}
+	} else {
+		if err := os.Remove(filepath.Join(w.Boot, "loader/credentials/omarchy-splash-picture.cred")); err != nil && !errors.Is(err, os.ErrNotExist) {
+			retry = true
+		}
+	}
+	if retry && colorsExists {
+		if f, err := os.OpenFile(colorsPath, os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
+			_, _ = f.WriteString("# The boot splash did not take these.\n")
+			_ = f.Close()
 		}
 	}
 

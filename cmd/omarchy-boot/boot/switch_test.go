@@ -2,6 +2,7 @@ package boot
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -1695,4 +1696,109 @@ func TestCopyFileExplicitModeUnderRestrictiveUmask(t *testing.T) {
 	if info.Mode().Perm() != 0o644 {
 		t.Fatalf("CopyFile mode = %o, want 0644 under umask 0077", info.Mode().Perm())
 	}
+}
+
+func TestInstallLoaderSplashCredentials(t *testing.T) {
+	setupLoader := func(t *testing.T) (*Switcher, string, string) {
+		t.Helper()
+		w, _ := newTestSwitcher(t, &fakeRunner{})
+		if err := os.MkdirAll(filepath.Dir(w.LoaderSource), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(w.LoaderSource, []byte("efi"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(w.BootDefaults, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(w.BootDefaults, "loader.conf"), []byte("# omarchy-boot-switch\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		loginDir := w.rootPath("var/lib/omarchy/login")
+		if err := os.MkdirAll(loginDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		credsDir := filepath.Join(w.Boot, "loader/credentials")
+		return w, loginDir, credsDir
+	}
+
+	t.Run("copies colors and unlock picture", func(t *testing.T) {
+		w, loginDir, credsDir := setupLoader(t)
+		colorsPath := filepath.Join(loginDir, "colors")
+		if err := os.WriteFile(colorsPath, []byte("background=#112233\nignored=foo\naccent=#abcdef\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		pic := []byte("GRID\x01\x02\x03")
+		if err := os.WriteFile(filepath.Join(loginDir, "unlock-picture"), pic, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.installLoader(); err != nil {
+			t.Fatalf("installLoader failed: %v", err)
+		}
+		gotColors, err := os.ReadFile(filepath.Join(credsDir, "omarchy-splash.cred"))
+		if err != nil {
+			t.Fatalf("missing splash colors cred: %v", err)
+		}
+		if string(gotColors) != "background=#112233\naccent=#abcdef\n" {
+			t.Fatalf("omarchy-splash.cred = %q", string(gotColors))
+		}
+		gotPic, err := os.ReadFile(filepath.Join(credsDir, "omarchy-splash-picture.cred"))
+		if err != nil {
+			t.Fatalf("missing splash picture cred: %v", err)
+		}
+		if !bytes.Equal(gotPic, pic) {
+			t.Fatalf("omarchy-splash-picture.cred = %q, want %q", gotPic, pic)
+		}
+		savedColors, _ := os.ReadFile(colorsPath)
+		if strings.Contains(string(savedColors), "# The boot splash did not take these.") {
+			t.Fatalf("unexpected retry marker in colors: %q", string(savedColors))
+		}
+	})
+
+	t.Run("removes stale picture cred when unlock-picture is absent", func(t *testing.T) {
+		w, loginDir, credsDir := setupLoader(t)
+		colorsPath := filepath.Join(loginDir, "colors")
+		if err := os.WriteFile(colorsPath, []byte("background=#112233\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(credsDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		stalePic := filepath.Join(credsDir, "omarchy-splash-picture.cred")
+		if err := os.WriteFile(stalePic, []byte("stale"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.installLoader(); err != nil {
+			t.Fatalf("installLoader failed: %v", err)
+		}
+		if _, err := os.Stat(stalePic); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("stale omarchy-splash-picture.cred still exists: err=%v", err)
+		}
+		savedColors, _ := os.ReadFile(colorsPath)
+		if strings.Contains(string(savedColors), "# The boot splash did not take these.") {
+			t.Fatalf("unexpected retry marker in colors: %q", string(savedColors))
+		}
+	})
+
+	t.Run("marks colors for retry when picture copy fails", func(t *testing.T) {
+		w, loginDir, credsDir := setupLoader(t)
+		colorsPath := filepath.Join(loginDir, "colors")
+		if err := os.WriteFile(colorsPath, []byte("background=#112233\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// Empty unlock-picture fails putCredential, matching `[[ -s $tmp ]]`.
+		if err := os.WriteFile(filepath.Join(loginDir, "unlock-picture"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.installLoader(); err != nil {
+			t.Fatalf("installLoader should stay best-effort on splash failure: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(credsDir, "omarchy-splash-picture.cred")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("empty picture should not be written as credential: err=%v", err)
+		}
+		savedColors, _ := os.ReadFile(colorsPath)
+		if !strings.Contains(string(savedColors), "# The boot splash did not take these.\n") {
+			t.Fatalf("expected retry marker in colors, got %q", string(savedColors))
+		}
+	})
 }

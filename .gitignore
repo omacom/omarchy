@@ -5,7 +5,7 @@ __pycache__/
 
 .claude/
 
-# Go cores under cmd/, built for tests and by omarchy dev link
+# Go cores, built for tests and by omarchy dev link
 /cmd/*/build/
 /bin/omarchy-*-core
 /bin/.*-core.rev

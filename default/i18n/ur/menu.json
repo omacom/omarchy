@@ -1687,5 +1687,48 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "دائیں"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "چھپائیں"
+  },
+  "appearance.desktop-icons": {
+    "label": "ڈیسک ٹاپ آئیکنز"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "بائیں"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "ایجنٹ"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "ٹرمینل"
+  },
+  "appearance.sounds": {
+    "label": "آوازیں"
+  },
+  "appearance.sounds.startup": {
+    "label": "آغاز",
+    "title": "آغاز کی آواز"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "چالو"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "بند"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "مزید"
   }
 }
