@@ -113,7 +113,7 @@ BorderSurface {
 
   readonly property color foreground: Commons.Color.menu.text
   readonly property color accent: Commons.Color.accent
-  readonly property color dim: Util.alpha(foreground, 0.66)
+  readonly property color dim: Util.alpha(foreground, 0.86)
   readonly property string fontFamily: Style.font.menuFamily
 
   width: Style.space(760)
@@ -992,7 +992,7 @@ BorderSurface {
                   visible: !!modelData.detail && maxDetailWidth > Style.space(24)
                   readonly property real maxDetailWidth: Math.max(0, subContent.maxWidth - subContent.fixedWidth)
                   text: "\u{b7} " + (modelData.detail || "")
-                  color: subPill.picked ? Util.alpha(root.foreground, 0.68) : Util.alpha(root.foreground, 0.46)
+                  color: root.dim
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.bodySmall
                   elide: Text.ElideRight
@@ -1061,7 +1061,6 @@ BorderSurface {
       surface: root.color
       fontFamily: root.fontFamily
       onEditStep: function(stepId) { root.goToStepById(stepId) }
-      onConfirmPrimary: root.confirmFinale(root.finale.primary)
     }
 
     // ----------------------------------------------------------- footer
@@ -1121,8 +1120,9 @@ BorderSurface {
           : root.isInfo ? Commons.I18n.t("welcome.keysHint")
           : root.isTheme ? Commons.I18n.t("welcome.themeHint")
           : root.isToggle ? Commons.I18n.t("welcome.toggleHint")
+          : root.showSubOptions ? Commons.I18n.t("welcome.dictationHint")
           : Commons.I18n.t("welcome.tourHint")
-        color: root.confirmDiscard ? root.accent : Util.alpha(root.foreground, 0.62)
+        color: root.confirmDiscard ? root.accent : root.dim
         font.family: root.fontFamily
         font.pixelSize: Style.font.bodySmall
         elide: Text.ElideRight

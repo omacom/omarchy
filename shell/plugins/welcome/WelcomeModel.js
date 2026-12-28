@@ -47,8 +47,8 @@ function stepDescription(id, t) {
   case "keys": return t("welcome.keysDescription", "Omarchy is driven from the keyboard. Arrow through these to see each one.")
   case "layout": return t("welcome.layoutDescription", "How windows arrange on new workspaces. Omarchy tiles by default; press Super + L to switch.")
   case "theme": return t("welcome.themeDescription", "Pick a look. It changes the whole desktop as you choose, and you can switch again any time from the Omarchy menu.")
-  case "dictation": return t("welcome.dictationDescription", "Talk instead of typing. Hold Right Alt and speak, or tap Alt + Space to start and stop.")
-  case "tailscale": return t("welcome.tailscaleDescription", "Links your computers and phone into one private, encrypted network. Reach this machine's files and terminal from anywhere, with no router setup.")
+  case "dictation": return t("welcome.dictationDescription", "After setup, hold Right Alt to dictate, or tap Alt + Space to start and stop.")
+  case "tailscale": return t("welcome.tailscaleDescription", "Connect your devices on a private, encrypted network and send files between them. Remote terminal access requires separate SSH setup.")
   }
   return ""
 }
@@ -62,7 +62,7 @@ function optionSubtitle(id, entry, t) {
   case "setup.default.dictation.superwhisper": return t("welcome.dictationSuperwhisperDetail", "Cloud or on-device")
   case "setup.default.dictation.voxtype": return t("welcome.dictationVoxtypeDetail", "On-device · 150 MB English")
   case "setup.default.dictation.hex": return t("welcome.dictationHexDetail", "On-device · Model download")
-  case "install.service.tailscale": return t("welcome.tailscaleDetail", "Worth it once you have a second device. Needs a Tailscale account; a sign-in link appears after the install.")
+  case "install.service.tailscale": return t("welcome.tailscaleDetail", "You’ll need a Tailscale account. A sign-in link appears after installation.")
   }
   return (entry && entry.description) || ""
 }
@@ -526,9 +526,9 @@ function finale(plan, agentsAvailable, tr) {
   if (hasChanges && agentsAvailable) {
     return {
       title: t("welcome.summaryTitleChanges", "Ready to apply"),
-      subtitle: t("welcome.summaryChangesAgents", "Your choices apply first, then the Agents panel opens.") + installNote,
+      subtitle: t("welcome.summaryChangesAgents", "Apply your choices and finish, or continue to agent setup.") + installNote,
       primary: {
-        label: t("welcome.setUpAgent", "Set up your agent"),
+        label: t("welcome.applyAndAgent", "Apply & set up agent"),
         argv: baseArgv.concat(["--agent"])
       },
       secondary: {

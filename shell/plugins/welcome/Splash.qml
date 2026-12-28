@@ -95,7 +95,7 @@ Item {
           property real rise: Style.reduceMotion ? 1 : 0
           textFormat: Text.PlainText
           text: Commons.I18n.t("welcome.splashBody")
-          color: Util.alpha(root.foreground, 0.68)
+          color: Util.alpha(root.foreground, 0.86)
           font.family: Style.font.menuFamily
           font.pixelSize: Style.font.body
           lineHeight: 1.4
@@ -156,7 +156,7 @@ Item {
     Text {
       textFormat: Text.PlainText
       text: Commons.I18n.t("welcome.superLegend")
-      color: Util.alpha(root.foreground, 0.54)
+      color: Util.alpha(root.foreground, 0.86)
       font.family: Style.font.menuFamily
       font.pixelSize: Style.font.bodySmall
       anchors.verticalCenter: parent.verticalCenter

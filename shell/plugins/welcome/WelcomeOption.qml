@@ -194,7 +194,7 @@ BorderSurface {
         visible: text !== ""
         textFormat: Text.PlainText
         text: "\u{b7}  " + root.detail
-        color: Util.alpha(root.foreground, 0.62)
+        color: Util.alpha(root.foreground, 0.86)
         font.family: Style.font.menuFamily
         font.pixelSize: Style.font.bodySmall
         elide: Text.ElideRight
@@ -261,7 +261,7 @@ BorderSurface {
         visible: text !== ""
         textFormat: Text.PlainText
         text: root.detail
-        color: Util.alpha(root.foreground, 0.62)
+        color: Util.alpha(root.foreground, 0.86)
         font.family: Style.font.menuFamily
         font.pixelSize: Style.font.bodySmall
         lineHeight: 1.25
@@ -322,7 +322,7 @@ BorderSurface {
           visible: root.badgeText !== ""
           textFormat: Text.PlainText
           text: "(" + root.badgeText + ")"
-          color: root.standard ? root.accent : Util.alpha(root.foreground, 0.56)
+          color: root.standard ? root.accent : Util.alpha(root.foreground, 0.86)
           font.family: Style.font.menuFamily
           font.pixelSize: Style.font.caption
           anchors.verticalCenter: parent.verticalCenter
@@ -333,7 +333,7 @@ BorderSurface {
         visible: text !== ""
         textFormat: Text.PlainText
         text: root.detail
-        color: Util.alpha(root.foreground, 0.62)
+        color: Util.alpha(root.foreground, 0.86)
         font.family: Style.font.menuFamily
         font.pixelSize: Style.font.bodySmall
         elide: Text.ElideRight

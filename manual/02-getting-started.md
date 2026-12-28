@@ -61,9 +61,11 @@ For a machine that has to boot with nobody there to type the disk password, like
 
 ### The welcome tour
 
-The first time you log in, Omarchy greets you with a short tour of the basics: the four shortcuts worth knowing first (`Super + Space`, `Super + Return`, `Super + W`, `Super + K`), how windows arrange themselves (tiling, floating, or scrolling), picking a theme live, dictation, and Tailscale. Each step previews what it does before anything changes (except Theme, which restyles the desktop live as you pick).
+On your first login, Omarchy shows you four shortcuts (`Super + Space`, `Super + Return`, `Super + W`, and `Super + K`). You can choose how windows arrange themselves, try a theme, and set up dictation and Tailscale. Choose _Skip_ on the first screen to keep the defaults.
 
-Everything else stays untouched until you confirm on the last screen. Skip the whole thing with `Escape` or _Skip_ and your system stays on Omarchy's defaults. If you picked anything that needs installing, one terminal opens and works through it in turn; if you choose _Set up your agent_, the agents panel opens cleanly once that terminal closes. Once closed, the tour won't open again on its own.
+Themes change immediately and stay in place when you leave the tour. Everything else waits for you to confirm on the last screen. Press `Esc` to leave, then press it again if prompted to discard unapplied choices.
+
+On _Ready_, select a row to edit it. Choose _Apply & finish_ to save your choices or _Apply & set up agent_ to open the Agents panel afterward. Installs share one terminal. If a download is waiting for a connection, you can press `Ctrl+C` to skip it.
 
 You can take the tour again any time under _Setup > Welcome_ in the Omarchy menu (`Super + Space`), or with `omarchy launch welcome`.
 

@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell.Networking
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -21,7 +22,6 @@ Item {
   property string fontFamily: Style.font.menuFamily
 
   signal editStep(string stepId)
-  signal confirmPrimary()
 
   readonly property bool hasCards: (plan && plan.changes && plan.changes.length > 0) || agentsAvailable
 
@@ -66,7 +66,9 @@ Item {
 
       Text {
         textFormat: Text.PlainText
-        text: root.finale ? root.finale.subtitle : ""
+        text: (root.finale ? root.finale.subtitle : "")
+          + (root.plan.hasInstalls && Networking.connectivity === NetworkConnectivity.None
+            ? " " + Commons.I18n.t("welcome.summaryOffline") : "")
         color: root.dim
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
@@ -201,27 +203,14 @@ Item {
       }
     }
 
-    // Agents handoff card (when Agents panel is available and no default agent
-    // is configured yet). Clicking it runs the primary Agents action.
+    // Only the footer actions commit the staged choices.
     BorderSurface {
-      id: agentCard
       visible: root.agentsAvailable
-      readonly property bool hovered: root.pointerAwake && agentCardMouse.containsMouse
       width: parent.width
       implicitHeight: Math.max(Style.space(76), agentRow.implicitHeight + Style.space(24))
       radius: Style.cornerRadius
-      color: Util.alpha(root.accent, hovered ? 0.13 : 0.08)
-      borderSpec: Border.flat(Util.alpha(root.accent, hovered ? 0.68 : 0.42), Style.spacing.hairline)
-
-      Behavior on color { ColorAnimation { duration: Style.duration(120) } }
-
-      MouseArea {
-        id: agentCardMouse
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.confirmPrimary()
-      }
+      color: Util.alpha(root.accent, 0.08)
+      borderSpec: Border.flat(Util.alpha(root.accent, 0.42), Style.spacing.hairline)
 
       Item {
         id: agentRow
@@ -276,7 +265,7 @@ Item {
           Text {
             textFormat: Text.PlainText
             text: Commons.I18n.t("welcome.agentCardDetail")
-            color: Util.alpha(root.foreground, 0.72)
+            color: root.dim
             font.family: root.fontFamily
             font.pixelSize: Style.font.bodySmall
             lineHeight: 1.3

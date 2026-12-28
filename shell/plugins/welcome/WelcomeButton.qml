@@ -52,7 +52,7 @@ BorderSurface {
     textFormat: Text.PlainText
     text: root.text
     color: root.primary ? root.surface
-      : root.quiet && !root.hot ? Util.alpha(root.foreground, 0.62)
+      : root.quiet && !root.hot ? Util.alpha(root.foreground, 0.86)
       : root.foreground
     font.family: Style.font.menuFamily
     font.pixelSize: root.quiet ? Style.font.bodySmall : Style.font.body

@@ -116,7 +116,7 @@ BorderSurface {
         visible: text !== ""
         textFormat: Text.PlainText
         text: root.detail
-        color: Util.alpha(root.foreground, 0.7)
+        color: Util.alpha(root.foreground, 0.86)
         font.family: Style.font.menuFamily
         font.pixelSize: Style.font.bodySmall
         lineHeight: 1.3

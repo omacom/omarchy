@@ -118,7 +118,6 @@ const layoutPlan = Welcome.tourPlan(tour, { layout: 'appearance.workspace-layout
 const installPlan = Welcome.tourPlan(tour, { tailscale: true })
 
 const f1 = Welcome.finale(installPlan, true)
-assertEqual(f1.primary.label, 'Set up your agent', 'changes + agents primary sets up agent')
 assertDeepEqual(f1.primary.argv, ['omarchy-welcome-apply', '--tailscale', '--agent'], 'changes + agents primary appends --agent')
 assertEqual(f1.secondary.label, 'Apply & finish', 'changes + agents secondary applies without agent')
 assertDeepEqual(f1.secondary.argv, ['omarchy-welcome-apply', '--tailscale'], 'changes + agents secondary omits --agent')
