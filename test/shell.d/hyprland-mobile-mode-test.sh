@@ -163,6 +163,7 @@ local function run_autostart(form_factor)
     exec_cmd = function(cmd) cmds[#cmds + 1] = cmd end,
   }
   _G.o = {
+    cloud = function() return false end,
     launch = function(cmd) return "omarchy-launch-app -- " .. cmd end,
   }
   package.loaded["default.hypr.autostart"] = nil
