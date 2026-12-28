@@ -44,6 +44,21 @@ Item {
   readonly property var trashIcon: wantsPinnedTrash ? icons.find(function(icon) { return icon.id === "trash" }) : null
   readonly property var nonTrashIcons: wantsPinnedTrash ? icons.filter(function(icon) { return icon.id !== "trash" }) : icons
 
+  // As wide as the longest name needs, since many languages have one that
+  // doesn't fit beside the usual width. Past the limit a name is cut short.
+  readonly property real tileWidth: {
+    var font = labelMetrics.font // measured again when a theme changes it
+    var longest = 0
+    for (var i = 0; i < icons.length; i++) longest = Math.max(longest, labelMetrics.advanceWidth(icons[i].label))
+    return Math.max(Style.space(100), Math.min(Style.space(160), Math.ceil(longest) + Style.space(14)))
+  }
+
+  FontMetrics {
+    id: labelMetrics
+    font.family: Style.font.family
+    font.pixelSize: Style.font.body
+  }
+
   function open(id) {
     if (id === "disk" && !root.hasHomeIcon) {
       Util.execDetached(known.home.run)
@@ -64,7 +79,7 @@ Item {
 
     readonly property bool lit: selectedId === iconData.id
 
-    width: Style.space(100)
+    width: root.tileWidth
     height: Style.space(92)
 
     Image {
@@ -147,7 +162,7 @@ Item {
       // qmllint disable unresolved-type
       margins { top: Style.bar.frame; bottom: Style.bar.frame; left: Style.bar.frame; right: Style.bar.frame }
       // qmllint enable unresolved-type
-      implicitWidth: (root.list ? listing.width : Math.max(grid.width, panel.pinTrash ? Style.space(100) : 0)) + Style.space(24)
+      implicitWidth: (root.list ? listing.width : Math.max(grid.width, panel.pinTrash ? root.tileWidth : 0)) + Style.space(24)
       WlrLayershell.namespace: "omarchy-desktop-icons"
       WlrLayershell.layer: WlrLayer.Bottom
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -167,16 +182,16 @@ Item {
         id: firstColumn
         x: grid.x + grid.width - width
         y: grid.y
-        width: panel.hasPlaceholder ? Style.space(100) : 0
+        width: panel.hasPlaceholder ? root.tileWidth : 0
         height: Math.max(0, (panel.maxRows - 1) * panel.rowPitch - grid.rowSpacing)
       }
 
       Item {
         id: fullColumns
         readonly property int count: Math.max(0, Math.floor(panel.gridIcons.length / grid.rows) - (panel.hasPlaceholder ? 1 : 0))
-        x: grid.x + (root.onRight ? grid.width - width - (panel.hasPlaceholder ? Style.space(100) : 0) : 0)
+        x: grid.x + (root.onRight ? grid.width - width - (panel.hasPlaceholder ? root.tileWidth : 0) : 0)
         y: grid.y
-        width: count * Style.space(100)
+        width: count * root.tileWidth
         height: grid.height
       }
 
@@ -185,7 +200,7 @@ Item {
         readonly property int count: panel.gridIcons.length % grid.rows
         x: root.onRight ? grid.x : grid.x + fullColumns.width
         y: grid.y
-        width: count > 0 ? Style.space(100) : 0
+        width: count > 0 ? root.tileWidth : 0
         height: count * panel.rowPitch
       }
 
@@ -257,7 +272,7 @@ Item {
           Item {
             id: cell
             required property var modelData
-            width: Style.space(100)
+            width: root.tileWidth
             height: Style.space(92)
 
             IconTile {
