@@ -656,3 +656,159 @@ chmod +x "$usage_dir/bin/systemctl"
 s2idle_usage_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
 grep -q 'Deep sleep.*0.25 W.*S0ix 95%' <<<"$s2idle_usage_out" || fail "battery-usage computes s2idle S0ix residency from total_hw_sleep delta" "$s2idle_usage_out"
 pass "omarchy-battery-usage measures load, deep sleep, and standby from full"
+
+# Rust fast-path core parity and fallback-tool isolation.
+rust_core=""
+for _core_candidate in \
+  "$ROOT/bin/omarchy-battery-status-core" \
+  "$ROOT/cmd/omarchy-battery-status/build/omarchy-battery-status-core" \
+  "$ROOT/cmd/omarchy-battery-status/target/release/omarchy-battery-status-core"; do
+  if [[ -x $_core_candidate ]]; then
+    rust_core=$_core_candidate
+    break
+  fi
+done
+
+if [[ -z $rust_core ]]; then
+  skip "omarchy-battery-status Rust core parity and fast-path isolation (core not built)"
+else
+  parity_dir=$(mktemp -d)
+  trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$dual_dir" "$usage_dir" "$parity_dir"' EXIT
+
+  assert_rust_bash_parity() {
+    local label=$1
+    shift
+    local rust_out="$parity_dir/rust.out" bash_out="$parity_dir/bash.out"
+    OMARCHY_BATTERY_STATUS_DISABLE_RUST=0 env "$@" "$ROOT/bin/omarchy-battery-status" >"$rust_out"
+    OMARCHY_BATTERY_STATUS_DISABLE_RUST=1 env "$@" "$ROOT/bin/omarchy-battery-status" >"$bash_out"
+    cmp -s "$rust_out" "$bash_out" || fail "Rust/Bash byte parity ($label, line)" "$(diff -u "$bash_out" "$rust_out" || true)"
+
+    OMARCHY_BATTERY_STATUS_DISABLE_RUST=0 env "$@" "$ROOT/bin/omarchy-battery-status" --shell >"$rust_out"
+    OMARCHY_BATTERY_STATUS_DISABLE_RUST=1 env "$@" "$ROOT/bin/omarchy-battery-status" --shell >"$bash_out"
+    cmp -s "$rust_out" "$bash_out" || fail "Rust/Bash byte parity ($label, --shell)" "$(diff -u "$bash_out" "$rust_out" || true)"
+  }
+
+  # Fixture 1: Apple Silicon negative power_now, thresholds, cycles.
+  mkdir -p "$parity_dir/apple/power/macsmc-battery" "$parity_dir/apple/bin"
+  printf '%s\n' '-10800000' >"$parity_dir/apple/power/macsmc-battery/power_now"
+  printf '75\n' >"$parity_dir/apple/power/macsmc-battery/charge_control_start_threshold"
+  printf '80\n' >"$parity_dir/apple/power/macsmc-battery/charge_control_end_threshold"
+  printf '212\n' >"$parity_dir/apple/power/macsmc-battery/cycle_count"
+  cat >"$parity_dir/apple/bin/upower" <<'STUB'
+#!/bin/bash
+if [[ $1 == "-e" ]]; then
+  echo "/org/freedesktop/UPower/devices/battery_hidpp_battery_0"
+  echo "/org/freedesktop/UPower/devices/battery_macsmc_battery"
+  exit 0
+fi
+if [[ $1 == "-i" && $2 == */battery_hidpp_battery_0 ]]; then
+  printf '  native-path: hidpp_battery_0\n  power supply: no\n  percentage: 5%%\n'
+  exit 0
+fi
+if [[ $1 == "-i" ]]; then
+  cat <<'INFO'
+  native-path:          macsmc-battery
+  power supply:         yes
+  state:                discharging
+  energy:               28.3 Wh
+  energy-full:          56.7 Wh
+  energy-full-design:   60.0 Wh
+  energy-rate:          7.3 W
+  time to empty:        2.5 hours
+  percentage:           51%
+  charge-threshold-supported: yes
+  charge-threshold-enabled:   yes
+INFO
+  exit 0
+fi
+exit 1
+STUB
+  chmod +x "$parity_dir/apple/bin/upower"
+
+  assert_rust_bash_parity "apple-silicon-en" \
+    OMARCHY_POWER_SUPPLY_PATH="$parity_dir/apple/power" \
+    OMARCHY_SLEEP_RUN_DIR="$parity_dir/empty-run" \
+    OMARCHY_SLEEP_STATE_DIR="$parity_dir/empty-state" \
+    OMARCHY_BATTERY_STATE_DIR="$parity_dir/empty-bat" \
+    PATH="$parity_dir/apple/bin:$PATH"
+
+  printf 'da\n' >"$parity_dir/da-lang"
+  assert_rust_bash_parity "apple-silicon-da" \
+    OMARCHY_LANGUAGE_FILE="$parity_dir/da-lang" \
+    OMARCHY_POWER_SUPPLY_PATH="$parity_dir/apple/power" \
+    OMARCHY_SLEEP_RUN_DIR="$parity_dir/empty-run" \
+    OMARCHY_SLEEP_STATE_DIR="$parity_dir/empty-state" \
+    OMARCHY_BATTERY_STATE_DIR="$parity_dir/empty-bat" \
+    PATH="$parity_dir/apple/bin:$PATH"
+
+  # Fixture 2: Dual-battery sleep standby + hwdb disabled threshold + top-up-once.
+  assert_rust_bash_parity "dual-battery-sleep" \
+    OMARCHY_POWER_SUPPLY_PATH="$dual_dir/power" \
+    OMARCHY_SLEEP_RUN_DIR="$dual_dir/sleep-run" \
+    OMARCHY_SLEEP_STATE_DIR="$dual_dir/sleep-state" \
+    OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" \
+    PATH="$hwdb_dir/bin:$PATH"
+
+  # Invalid CLI argument exits 2 with identical stderr in both paths.
+  rust_rc=0 bash_rc=0
+  OMARCHY_BATTERY_STATUS_DISABLE_RUST=0 "$ROOT/bin/omarchy-battery-status" --invalid 2>"$parity_dir/rust.err" || rust_rc=$?
+  OMARCHY_BATTERY_STATUS_DISABLE_RUST=1 "$ROOT/bin/omarchy-battery-status" --invalid 2>"$parity_dir/bash.err" || bash_rc=$?
+  (( rust_rc == 2 && bash_rc == 2 )) || fail "invalid arg exit code parity (rust=$rust_rc bash=$bash_rc)"
+  cmp -s "$parity_dir/rust.err" "$parity_dir/bash.err" || fail "invalid arg stderr parity"
+  pass "omarchy-battery-status Rust core matches Bash byte-for-byte across fixtures"
+
+  # Fast-path isolation: prove awk, grep, jq, and omarchy-i18n are never invoked
+  # when OMARCHY_BATTERY_STATUS_DISABLE_RUST=0, and that DISABLE_RUST=1 hits Bash.
+  poison_bin="$parity_dir/poison-bin"
+  poison_log="$parity_dir/poison.log"
+  mkdir -p "$poison_bin"
+  : >"$poison_log"
+  for tool in awk grep jq omarchy-i18n; do
+    cat >"$poison_bin/$tool" <<POISON
+#!/bin/bash
+printf '%s\n' "$tool" >>"$poison_log"
+exit 99
+POISON
+    chmod +x "$poison_bin/$tool"
+  done
+
+  fast_shell=$(OMARCHY_BATTERY_STATUS_DISABLE_RUST=0 \
+    OMARCHY_POWER_SUPPLY_PATH="$parity_dir/apple/power" \
+    OMARCHY_SLEEP_RUN_DIR="$parity_dir/empty-run" \
+    OMARCHY_SLEEP_STATE_DIR="$parity_dir/empty-state" \
+    OMARCHY_BATTERY_STATE_DIR="$parity_dir/empty-bat" \
+    PATH="$poison_bin:$parity_dir/apple/bin:$PATH" \
+    "$ROOT/bin/omarchy-battery-status" --shell)
+  [[ -n $fast_shell && ! -s $poison_log ]] ||
+    fail "Rust fast-path (--shell) must not invoke awk/grep/jq/omarchy-i18n" "$(cat "$poison_log")"
+
+  expected_da_line=$(OMARCHY_BATTERY_STATUS_DISABLE_RUST=1 \
+    OMARCHY_LANGUAGE_FILE="$parity_dir/da-lang" \
+    OMARCHY_POWER_SUPPLY_PATH="$parity_dir/apple/power" \
+    OMARCHY_SLEEP_RUN_DIR="$parity_dir/empty-run" \
+    OMARCHY_SLEEP_STATE_DIR="$parity_dir/empty-state" \
+    OMARCHY_BATTERY_STATE_DIR="$parity_dir/empty-bat" \
+    PATH="$parity_dir/apple/bin:$PATH" \
+    "$ROOT/bin/omarchy-battery-status")
+  [[ -n $expected_da_line ]] ||
+    fail "Bash fallback (line) must return non-empty Danish battery status"
+
+  fast_line=$(OMARCHY_BATTERY_STATUS_DISABLE_RUST=0 \
+    OMARCHY_LANGUAGE_FILE="$parity_dir/da-lang" \
+    OMARCHY_POWER_SUPPLY_PATH="$parity_dir/apple/power" \
+    OMARCHY_SLEEP_RUN_DIR="$parity_dir/empty-run" \
+    OMARCHY_SLEEP_STATE_DIR="$parity_dir/empty-state" \
+    OMARCHY_BATTERY_STATE_DIR="$parity_dir/empty-bat" \
+    PATH="$poison_bin:$parity_dir/apple/bin:$PATH" \
+    "$ROOT/bin/omarchy-battery-status")
+  [[ $fast_line == "$expected_da_line" && ! -s $poison_log ]] ||
+    fail "Rust fast-path (line) must match Bash output without invoking awk/grep/jq/omarchy-i18n" "expected: $expected_da_line / got: $fast_line / poison: $(cat "$poison_log")"
+
+  # Kill-switch must fall back to Bash (which invokes grep/awk).
+  OMARCHY_BATTERY_STATUS_DISABLE_RUST=1 \
+    OMARCHY_POWER_SUPPLY_PATH="$parity_dir/apple/power" \
+    PATH="$poison_bin:$parity_dir/apple/bin:$PATH" \
+    "$ROOT/bin/omarchy-battery-status" --shell >/dev/null 2>&1 || true
+  [[ -s $poison_log ]] || fail "OMARCHY_BATTERY_STATUS_DISABLE_RUST=1 must fall back to Bash"
+  pass "omarchy-battery-status Rust fast-path avoids fallback tools and honors kill-switch"
+fi
