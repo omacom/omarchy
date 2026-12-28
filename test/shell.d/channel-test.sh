@@ -154,6 +154,11 @@ if grep -q $'^state\tset\treboot-required$' "$log_file"; then
 fi
 pass "stable does not require reboot when already package-backed"
 
+OMARCHY_TEST_PATH="$package_root/" run_channel stable
+if grep -q $'^state\tset\treboot-required$' "$log_file"; then
+  fail "a trailing slash does not count as leaving dev" "$(cat "$log_file")"
+fi
+
 run_channel rc
 assert_log_line $'refresh\trc' "rc refreshes the rc pacman channel"
 assert_log_line "$swap"$'\tomarchy\tomarchy-settings' "rc installs rc Omarchy packages"
@@ -336,7 +341,12 @@ current_channel() {
 }
 
 [[ $(current_channel stable stable /usr/share/omarchy) == "stable" ]] || fail "current channel detects stable"
+[[ $(current_channel stable stable /usr/share/omarchy/) == "stable" ]] || fail "a trailing slash keeps the package channel"
 pass "current channel detects stable"
+
+: >"$log_file"
+OMARCHY_CHANNEL_TEST_LOG="$log_file" OMARCHY_PATH=/usr/share/omarchy/ PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev"
+[[ ! -s $log_file ]] || fail "an installed tree with a trailing slash skips the git update" "$(cat "$log_file")"
 
 [[ $(current_channel rc stable /usr/share/omarchy) == "rc" ]] || fail "current channel detects rc"
 pass "current channel detects rc"

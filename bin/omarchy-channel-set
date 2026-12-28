@@ -381,7 +381,7 @@ report_channel_error() {
 trap report_channel_error ERR
 trap cleanup_on_exit EXIT
 
-if [[ -z $dev_checkout && $OMARCHY_PATH != "/usr/share/omarchy" ]]; then
+if [[ -z $dev_checkout && ${OMARCHY_PATH%/} != "/usr/share/omarchy" ]]; then
   leaving_dev=1
 fi
 
