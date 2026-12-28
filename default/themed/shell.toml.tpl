@@ -14,6 +14,11 @@ active           = "{{ red }}"
 # border             = "bevel(#ffffff #808080)"
 # border-width       = "1 0 0"
 # background-texture = "stripes(#ffffff #eeeeee 2)"
+# An edge around the items with a label, and the one in use.
+# item-border              = "bevel(#ffffff #808080)"
+# item-border-width        = 1
+# active-item-border       = "bevel(#808080 #ffffff)"
+# active-item-border-width = 1
 # Carries the bar's color around the desktop, this many pixels wide.
 # frame = 48
 # Cross-axis size at font base-size 12. size-horizontal is the height of
