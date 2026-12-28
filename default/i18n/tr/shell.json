@@ -626,6 +626,8 @@
   "network.limitedAccessHeader": "SINIRLI İNTERNET ERİŞİMİ",
   "network.networkLost": "Ağ kesildi",
   "network.noConnection": "Bağlantı yok",
+  "network.noWifiAdapter": "WI-FI ADAPTÖRÜ BULUNAMADI",
+  "network.noWifiAdapterHint": "Kartı tanılamak için omarchy rollcall wifi komutunu çalıştırın",
   "network.notConnected": "BAĞLI DEĞİL",
   "network.openCaptivePortal": "Ağda oturum aç",
   "network.otherNetworks": "DİĞER AĞLAR",

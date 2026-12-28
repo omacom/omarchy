@@ -654,6 +654,8 @@
   "network.limitedAccessHeader": "ОБМЕЖЕНИЙ ДОСТУП ДО ІНТЕРНЕТУ",
   "network.networkLost": "Мережу втрачено",
   "network.noConnection": "Немає з’єднання",
+  "network.noWifiAdapter": "WI-FI АДАПТЕР НЕ ВИЯВЛЕНО",
+  "network.noWifiAdapterHint": "Запустіть omarchy rollcall wifi, щоб діагностувати карту",
   "network.notConnected": "НЕ ПІДКЛЮЧЕНО",
   "network.openCaptivePortal": "Увійти в мережу",
   "network.otherNetworks": "ІНШІ МЕРЕЖІ",

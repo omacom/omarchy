@@ -583,11 +583,33 @@ Common shell sections include:
 - `[polkit]`
 - `[lock]`
 - `[image-picker]`
+- `[dictation]`, the [dictation effect](#dictation-effect)
 - `[spacing]`
 - `[font]`
 
 Clipboard and emojis inherit menu tokens. Popups are used by bar flyouts,
 dropdowns, OSD, and popup cards.
+
+### Dictation effect
+
+While the user dictates with Omarchy Dictation, an effect along the bottom of the window follows their voice. `[dictation]` gives a theme its own, with no code:
+
+```toml
+[dictation]
+shape  = "blocks"
+colors = "#00c000 #ffe000 #ff3030"
+height = 72
+```
+
+| Key | What it sets |
+| --- | --- |
+| `shape` | `glass`, the default, `bars`, `blocks` (bars in squares, as on an old equalizer), `wave` (three lines) or `glow` |
+| `colors` | One to three colors. `bars` run from the first in the middle to the last at the sides, and `blocks` from the first at the bottom to the last at the top. Without it, the palette's accent, magenta and cyan |
+| `height` | How high it can rise, 16 to 240 pixels. 88 by default |
+| `size` | The width of one flute (15), bar (12) or block (10), or the length of a `wave` (220) or of one run of the `glow`'s colors (600), in pixels |
+| `speed` | How fast it moves on its own, from 0 to 3. 1 by default. How it follows the voice stays the same |
+
+In a `theme.toml` the section is `[shell.dictation]`, where `colors` can also name palette colors: `"green yellow red"`.
 
 ## QML border API
 

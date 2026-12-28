@@ -452,14 +452,29 @@ function networkFailureReason(reason, needsCredentials, reasons, tr) {
 
 // Whether a failed connect should reopen the passphrase prompt. NoSecrets
 // means credentials are missing only for a network that actually uses them.
-// An auth timeout on such a network means the saved passphrase is wrong (the
-// same profile a first failed attempt leaves behind as "known"), so the user
-// needs a chance to re-enter it -- connectWithPsk overwrites the stored PSK on
-// submit.
-function shouldRepromptPassphrase(reason, needsCredentials, reasons) {
+// An auth timeout means the saved passphrase is wrong, and on personal
+// WPA3/SAE a wrong passphrase can fail before association and reach
+// NetworkManager as WifiNetworkLost ("ssid-not-found"), so reprompt there too
+// -- omarchy-network-wifi overwrites the stored PSK on submit. Enterprise
+// profiles are excluded from WifiNetworkLost so out-of-range failures do not
+// prompt to create a new PEAP profile.
+function shouldRepromptPassphrase(reason, needsCredentials, reasons, isEnterprise) {
   var r = reasons || {}
   if (!needsCredentials) return false
-  return reason === r.NoSecrets || reason === r.WifiAuthTimeout
+  if (reason === r.NoSecrets || reason === r.WifiAuthTimeout) return true
+  return !isEnterprise && reason === r.WifiNetworkLost
+}
+
+// NetworkManager failures also fail rollcall, even with a working driver.
+function parseWifiRollcallMissing(raw) {
+  try {
+    var report = JSON.parse(raw)
+    return Array.isArray(report.checks) && report.checks.some(function(check) {
+      return check && check.id === "wifi" && check.result === "fail" && check.reason === "no-interface"
+    })
+  } catch (e) {
+    return false
+  }
 }
 
 if (typeof module !== "undefined") {
@@ -496,6 +511,7 @@ if (typeof module !== "undefined") {
     canForgetNetwork: canForgetNetwork,
     wifiCredentialValidationError: wifiCredentialValidationError,
     networkFailureReason: networkFailureReason,
-    shouldRepromptPassphrase: shouldRepromptPassphrase
+    shouldRepromptPassphrase: shouldRepromptPassphrase,
+    parseWifiRollcallMissing: parseWifiRollcallMissing
   }
 }
