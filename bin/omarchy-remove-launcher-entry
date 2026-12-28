@@ -81,10 +81,11 @@ is_user_desktop_file() {
 
 # A managed user copy shadows a packaged launcher (LocalSend's StartupWMClass
 # fix from omarchy-refresh-applications). Uninstalling the app must remove the
-# package, not just the shadow, so delete the copy and continue with the
-# packaged launcher underneath it. Returns 1 for a copy to treat as the
-# user's own.
-remove_managed_shadow() {
+# package, not just the shadow, so resolve to the packaged launcher underneath
+# it and only remove the shadow once uninstall succeeds. Returns 1 for a copy
+# to treat as the user's own.
+managed_shadow=""
+resolve_managed_shadow() {
   grep -q '^X-Omarchy-Managed=' -- "$desktop_file" || return 1
 
   local dir candidate system_file=""
@@ -98,10 +99,17 @@ remove_managed_shadow() {
   done
   [[ -n $system_file ]] || return 1
 
-  rm -f -- "$desktop_file"
-  update-desktop-database -- "${desktop_file%/*}" &>/dev/null || true
+  managed_shadow="$desktop_file"
   desktop_file="$system_file"
   return 0
+}
+
+shadow_cleanup_cmd() {
+  [[ -n $managed_shadow ]] || return 0
+  local quoted_shadow quoted_shadow_dir
+  quoted_shadow="$(printf '%q' "$managed_shadow")"
+  quoted_shadow_dir="$(printf '%q' "${managed_shadow%/*}")"
+  printf ' && { rm -f -- %s && update-desktop-database -- %s &>/dev/null || true; }' "$quoted_shadow" "$quoted_shadow_dir"
 }
 
 desktop_name="${desktop_file##*/}"
@@ -119,7 +127,7 @@ if [[ $exec_line =~ (^|[[:space:]])(\$TERMINAL|xdg-terminal-exec)[[:space:]].*-e
 fi
 
 if is_user_desktop_file; then
-  if ! remove_managed_shadow; then
+  if ! resolve_managed_shadow; then
     display_name="${entry_name:-$desktop_name}"
     rm -f -- "$desktop_file"
     update-desktop-database -- "${desktop_file%/*}" &>/dev/null || true
@@ -131,14 +139,14 @@ if package_name="$(pacman -Qqo -- "$desktop_file" 2>/dev/null | head -1)" && [[ 
   display_name="${entry_name:-$desktop_name}"
   quoted_package="$(printf '%q' "$package_name")"
   quoted_display="$(printf '%q' "$display_name")"
-  uninstall_in_terminal "echo Uninstalling $quoted_display...; sudo pacman -Rns $quoted_package"
+  uninstall_in_terminal "echo Uninstalling $quoted_display...; sudo pacman -Rns $quoted_package$(shadow_cleanup_cmd)"
   exit 0
 fi
 
 if omarchy-cmd-present flatpak && flatpak info -- "${desktop_file_name%.desktop}" >/dev/null 2>&1; then
   flatpak_id="${desktop_file_name%.desktop}"
   quoted_flatpak="$(printf '%q' "$flatpak_id")"
-  uninstall_in_terminal "flatpak uninstall $quoted_flatpak"
+  uninstall_in_terminal "flatpak uninstall $quoted_flatpak$(shadow_cleanup_cmd)"
   exit 0
 fi
 

@@ -25,6 +25,7 @@ fi
 # rebuilt from the package file so package updates flow through, and leaves
 # again once the package is gone or ships the class itself.
 user_applications="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+mkdir -p "$user_applications"
 system_dirs=()
 if [[ -n ${XDG_DATA_DIRS-} ]]; then
   IFS=: read -ra system_dirs <<<"$XDG_DATA_DIRS"
@@ -72,14 +73,9 @@ add_desktop_entry_keys() {
 if [[ -n $system_localsend ]] && ! grep -q '^StartupWMClass=' "$system_localsend"; then
   if [[ ! -f $user_localsend ]] || grep -q '^X-Omarchy-Managed=' "$user_localsend"; then
     add_desktop_entry_keys "$system_localsend" >"$user_localsend"
-  elif ! grep -q '^StartupWMClass=' "$user_localsend"; then
-    # A launcher the user wrote themselves: add the class in place, marked
-    # managed so Uninstall still reaches the package.
-    add_desktop_entry_keys "$user_localsend" >"$user_localsend.omarchy-tmp" &&
-      mv -f -- "$user_localsend.omarchy-tmp" "$user_localsend"
   fi
 elif [[ -f $user_localsend ]] && grep -q '^X-Omarchy-Managed=' "$user_localsend"; then
   rm -f -- "$user_localsend"
 fi
 
-update-desktop-database ~/.local/share/applications
+update-desktop-database "$user_applications"
