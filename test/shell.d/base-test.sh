@@ -17,11 +17,26 @@ export ROOT
 # shared module from it.
 export OMARCHY_PATH=$ROOT
 
+# Put any prebuilt Go cores under cmd/*/build on PATH for shell tests (tests
+# that exercise a core directly source its <name>-core.sh to build or fail).
+for _omarchy_go_bin in "$ROOT"/cmd/*/build/*-core; do
+  [[ -x $_omarchy_go_bin ]] || continue
+  _omarchy_go_build="${_omarchy_go_bin%/*}"
+  if [[ :$PATH: != *":$_omarchy_go_build:"* ]]; then
+    export PATH="$_omarchy_go_build:$PATH"
+  fi
+done
+unset _omarchy_go_bin _omarchy_go_build
+
 # Commands print user-facing text in the language picked under Setup >
 # Language, so pin tests to English (a missing file means English) rather than
 # whatever the machine running them is set to. Tests of other languages point
 # this at a file of their own.
 export OMARCHY_LANGUAGE_FILE=$ROOT/test/.no-language
+
+# An SSH or agent shell can come without a UTF-8 locale, where bash counts and
+# quotes the symbols in titles and logos byte by byte.
+[[ $(locale charmap 2>/dev/null) == "UTF-8" ]] || export LC_ALL=C.UTF-8
 
 # Tests point HOME at a scratch directory, but a desktop session also exports
 # the XDG base directories, which would keep pointing at the real home: a
@@ -125,6 +140,14 @@ require_quickshell() {
   fi
   require_command jq
 }
+
+# A compositor test run directly from a desktop session starts over inside
+# test/headless's hidden nested Hyprland, as ./test/shell runs it, so it never
+# opens windows on the desktop someone is using.
+if [[ ${OMARCHY_TEST_HEADLESS_ACTIVE:-0} != "1" && ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-0} != "1" && $0 == *-test.sh ]] &&
+   grep -qE '^(require_compositor|require_quickshell)([[:space:]]|$)' "$0" && compositor_reachable; then
+  exec "$ROOT/test/headless" bash "$0" "$@"
+fi
 
 QML_FIXTURE_TMP=""
 QML_FIXTURE_PID=""
@@ -236,6 +259,15 @@ run_qml_fixture() {
   pass "$description"
 }
 
+# The shell runs some commands under `bash -lc`, and a login shell resets PATH
+# and OMARCHY_PATH from /etc/omarchy.conf, which would put the session's
+# checkout and its real commands ahead of the stubs in <dir>. Stub bash there
+# too, without the login.
+stub_login_shell() {
+  printf '#!/bin/bash\n[[ ${1:-} == "-lc" ]] && shift && set -- -c "$@"\nexec /bin/bash "$@"\n' >"$1/bash"
+  chmod +x "$1/bash"
+}
+
 # A second Omarchy shell on a scratch copy of this checkout's shell/, with a
 # scratch HOME, for tests that drive or time the real shell. setup_scratch_shell
 # builds it and sets SCRATCH_ROOT (its OMARCHY_PATH), SCRATCH_HOME, SCRATCH_BIN
@@ -248,6 +280,29 @@ SCRATCH_BIN=""
 SCRATCH_LOG=""
 SCRATCH_PID=""
 
+# Copies the shell for a test to run, with a polkit agent that never registers.
+# The real one would answer for a login session that has none, such as over
+# SSH, and stopping it in the middle of a request counts as a wrong password:
+# ten of those lock the user out.
+copy_shell() {
+  local polkit="$1/plugins/polkit"
+
+  cp -a "$ROOT/shell" "$1"
+  sed -i 's/^  PolkitAgent {$/  UnregisteredAgent {/' "$polkit/PolkitAgent.qml"
+  ! grep -rnE --include='*.qml' '\bPolkitAgent[[:space:]]*\{' "$1" >&2 || fail "a test shell has no polkit agent of its own"
+  cat >"$polkit/UnregisteredAgent.qml" <<'QML'
+import QtQuick
+
+QtObject {
+  property string path
+  property bool isActive: false
+  property bool isRegistered: false
+  property var flow: null
+  signal authenticationRequestStarted()
+}
+QML
+}
+
 setup_scratch_shell() {
   SCRATCH_DIR=$(mktemp -d)
   SCRATCH_ROOT="$SCRATCH_DIR/omarchy"
@@ -257,7 +312,7 @@ setup_scratch_shell() {
   trap scratch_shell_cleanup EXIT
 
   mkdir -p "$SCRATCH_ROOT" "$SCRATCH_BIN"
-  cp -a "$ROOT/shell" "$SCRATCH_ROOT/shell"
+  copy_shell "$SCRATCH_ROOT/shell"
   ln -s "$ROOT/config" "$SCRATCH_ROOT/config"
   ln -s "$ROOT/bin" "$SCRATCH_ROOT/bin"
   ln -s "$ROOT/default" "$SCRATCH_ROOT/default"
@@ -278,11 +333,7 @@ setup_scratch_shell() {
     printf '#!/bin/bash\nexit 0\n' >"$SCRATCH_BIN/$name"
     chmod +x "$SCRATCH_BIN/$name"
   done
-  # The shell runs some commands under `bash -lc`, and a login shell resets
-  # PATH and OMARCHY_PATH from /etc/omarchy.conf, which would put the
-  # session's checkout and its real commands back ahead of these stubs.
-  printf '#!/bin/bash\n[[ ${1:-} == "-lc" ]] && shift && set -- -c "$@"\nexec /bin/bash "$@"\n' >"$SCRATCH_BIN/bash"
-  chmod +x "$SCRATCH_BIN/bash"
+  stub_login_shell "$SCRATCH_BIN"
 }
 
 # An empty scratch HOME, for a cold start: a launch writes session state (the

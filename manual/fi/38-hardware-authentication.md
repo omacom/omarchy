@@ -1,6 +1,6 @@
 # Laitteistotodennus
 
-Sinun ei tarvitse kirjoittaa salasanaasi joka kerta. Omarchy voi todentaa sinut kannettavan tietokoneesi sormenjälkianturilla tai FIDO2-turva-avaimella. Molemmat määritetään Omarchy-valikosta (`Super + Space`).
+Sinun ei tarvitse kirjoittaa salasanaasi joka kerta. Omarchy voi todentaa sinut kannettavasi sormenjälkitunnistimella tai FIDO2-suojausavaimella. Molemmat otetaan käyttöön Omarchy-valikosta (`Super + Space`).
 
 | | Sormenjälki | FIDO2-avain |
 | --- | --- | --- |
@@ -8,22 +8,22 @@ Sinun ei tarvitse kirjoittaa salasanaasi joka kerta. Omarchy voi todentaa sinut 
 | `sudo` terminaalissa | Kyllä | Kyllä |
 | Järjestelmän valtuutuskehotteet | Kyllä | Kyllä |
 
-### Sormenjälkitodennus
+### Sormenjälkitunnistautuminen
 
-Avaa _Asennus > Suojaus > Sormenjälki_ Omarchy-valikossa. Se avaa koko näytön kokoisen sormenjäljen, joka täyttyy, kun kosketat anturia. Taustalla Omarchy asentaa sormenjälkipaketin, kerää sormenjälkesi ja vahvistaa sen.
+Suorita Omarchy-valikossa _Asetukset > Tietoturva > Sormenjälki_. Se avaa koko näytön kokoisen sormenjäljen, joka täyttyy, kun kosketat tunnistinta. Taustalla Omarchy asentaa sormenjälkipaketin, kerää jälkesi ja vahvistaa sen.
 
-Siitä lähtien voit käyttää sormenjälkeäsi lukituksen avaamiseen lukitusnäytöltä (jonka voit käynnistää näppäimillä `Super + Ctrl + L`), sudo-tilaan siirtymiseen ja järjestelmäkehotteiden valtuuttamiseen.
+Siitä lähtien voit käyttää sormenjälkeäsi lukituksen avaamiseen lukitusnäytöltä (jonka saat esiin näppäimillä `Super + Ctrl + L`), sudon käyttöön ja järjestelmän kehotteiden valtuuttamiseen.
 
-Muutama huomioitava asia:
+Muutama asia, jotka on hyvä tietää:
 
-- Kun lukitusnäyttö on sammuttanut näytön, anturi lepää virran säästämiseksi, joten herätä näyttö millä tahansa näppäimellä tai kosketuslevyllä ennen sen koskettamista.
-- Kun kannettavan tietokoneen kansi on kiinni, sormenjälkikehote ohitetaan automaattisesti, joten siirryt suoraan salasanakehotteeseen sen sijaan, että odottaisit anturia, johon et pääse käsiksi.
-- Jos sinun täytyy muuten työskennellä ulkoisella näppäimistöllä, jossa ei ole anturia, paina `Ctrl + C`, kun `sudo` pyytää sormenjälkeäsi.
+- Kun lukitusnäyttö on sammuttanut näytön, tunnistin lepää säästääkseen virtaa, joten herätä näyttö millä tahansa näppäimellä tai kosketuslevyä koskettamalla, ennen kuin kosketat sitä.
+- Kun kannettavan kansi on suljettu, sormenjälkikehote ohitetaan automaattisesti, joten siirryt suoraan salasanakehotteeseen sen sijaan, että odottaisit tunnistinta, johon et pääse käsiksi.
+- Jos sinun on muuten työskenneltävä ulkoisella näppäimistöllä, jossa ei ole tunnistinta, paina `Ctrl + C`, kun `sudo` pyytää sormenjälkeäsi.
 
-Poista sormenjälkitodennus valitsemalla _Poista > Suojaus > Sormenjälki_.
+Poista sormenjälkitunnistautuminen valinnalla _Poista > Tietoturva > Sormenjälki_.
 
-### FIDO2-todennus
+### FIDO2-tunnistautuminen
 
-Jos käytät FIDO2-laitetta, määritä se valitsemalla _Asennus > Suojaus > Fido2_. Se kattaa `sudo`-kehotteet ja järjestelmän valtuutuskehotteet, mutta ei tietokoneen lukituksen avaamista.
+Jos käytät FIDO2-laitetta, ota se käyttöön valinnalla _Asetukset > Tietoturva > Suojausavain_. Se kattaa `sudo`-komennon ja järjestelmän valtuutuskehotteet, mutta ei tietokoneen lukituksen avaamista.
 
-Poista se valitsemalla _Poista > Suojaus > Fido2_.
+Poista se valinnalla _Poista > Tietoturva > Suojausavain_.
