@@ -90,7 +90,7 @@ commit() {
   refresh_shell_config
 }
 
-# Resets the bar or dock: the user's own, and the changes they made to the theme's.
+# Resets a section, such as the bar or dock: the user's own, and the changes they made to the theme's.
 commit_defaults() {
   local section="$1" state="$HOME/.local/state/omarchy" edits
   shift

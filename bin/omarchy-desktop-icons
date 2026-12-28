@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Show icons down a side of the desktop, or print where they are when given no side
-# omarchy:args=[left|right|off] [computer|home|documents|disk|network|browser|terminal|settings|trash...]
-# omarchy:examples=omarchy desktop icons left | omarchy desktop icons right home documents trash | omarchy desktop icons off
+# omarchy:args=[left|right|off|defaults] [computer|home|documents|disk|network|browser|terminal|settings|trash...]
+# omarchy:examples=omarchy desktop icons left | omarchy desktop icons right home documents trash | omarchy desktop icons off | omarchy desktop icons defaults
 
 set -euo pipefail
 
@@ -15,7 +15,12 @@ fi
 
 side=$1
 shift
-[[ $side =~ ^(left|right|off)$ ]] || fail "side must be left, right, or off"
+if [[ $side == "defaults" ]]; then
+  (( $# == 0 )) || fail "defaults does not take arguments"
+  commit_defaults desktop "$NORMALIZE | del(.desktop)"
+  exit
+fi
+[[ $side =~ ^(left|right|off)$ ]] || fail "side must be left, right, off, or defaults"
 for icon in "$@"; do
   [[ $icon =~ ^(computer|home|documents|disk|network|browser|terminal|settings|trash)$ ]] || fail "no such icon: $icon"
 done
