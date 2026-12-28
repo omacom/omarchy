@@ -83,7 +83,27 @@ local function is_external(monitor, gone)
     and not is_internal(monitor.name)
 end
 
+local function get_monitors()
+  if type(hl.get_monitors) ~= "function" then
+    return nil
+  end
+  local monitors = hl.get_monitors()
+  return type(monitors) == "table" and monitors or nil
+end
+
+local function get_identities()
+  local workspaces = o and o.workspaces
+  if type(workspaces) ~= "table" or type(workspaces.identities) ~= "function" then
+    return {}
+  end
+  local identities = workspaces.identities()
+  return type(identities) == "table" and identities or {}
+end
+
 local function has_external(monitors, gone)
+  if type(monitors) ~= "table" then
+    return false
+  end
   for _, monitor in ipairs(monitors) do
     if is_external(monitor, gone) then
       return true
@@ -209,13 +229,13 @@ local function schedule_undock(delay_ms)
       return
     end
 
-    local monitors = hl.get_monitors()
-    if has_external(monitors) then
+    local monitors = get_monitors()
+    if not monitors or has_external(monitors) then
       waiting_for_wake = false
       return
     end
 
-    local identities = o.workspaces.identities()
+    local identities = get_identities()
     local candidates = {}
     for _, monitor in ipairs(monitors) do
       if is_internal(monitor.name) and not monitor.is_mirror and monitor.enabled ~= false then
@@ -281,7 +301,7 @@ local function schedule_undock(delay_ms)
         overrides[candidate.monitor.name] = candidate.effective.scale
       end
     end
-    set_gdk_scale(settings, identities, hl.get_monitors(), false, overrides, true)
+    set_gdk_scale(settings, identities, get_monitors() or monitors, false, overrides, true)
   end
 
   pending_undock = check_undock
@@ -298,9 +318,12 @@ function M.apply(loading, only)
   end
 
   local settings = load()
-  local monitors = hl.get_monitors()
+  local monitors = get_monitors()
+  if not monitors then
+    return
+  end
   local docked = has_external(monitors)
-  local identities = o.workspaces.identities()
+  local identities = get_identities()
   record_undocked_fallback(monitors, identities, docked, settings)
 
   if next(settings) == nil then
@@ -336,8 +359,11 @@ end
 function M.update_gdk_scale()
   local settings = load()
   if next(settings) ~= nil then
-    local monitors = hl.get_monitors()
-    set_gdk_scale(settings, o.workspaces.identities(), monitors, has_external(monitors))
+    local monitors = get_monitors()
+    if not monitors then
+      return
+    end
+    set_gdk_scale(settings, get_identities(), monitors, has_external(monitors))
   end
 end
 
@@ -368,8 +394,8 @@ hl.on("monitor.removed", function(monitor)
     return
   end
 
-  local monitors = hl.get_monitors()
-  if has_external(monitors, name) then
+  local monitors = get_monitors()
+  if not monitors or has_external(monitors, name) then
     return
   end
 
@@ -391,7 +417,10 @@ local function check_wake()
     return
   end
 
-  local monitors = hl.get_monitors()
+  local monitors = get_monitors()
+  if not monitors then
+    return
+  end
   if has_external(monitors) then
     cancel_pending_undock()
     return

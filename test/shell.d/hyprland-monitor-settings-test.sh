@@ -178,6 +178,13 @@ check(#applied == 0 and env.GDK_SCALE == nil, "applies nothing without saved set
 ' || fail "monitor settings leave monitors.lua alone until something is saved"
 pass "monitor settings leave monitors.lua alone until something is saved"
 
+run_lua '
+hl.get_monitors = function() return nil end
+load_module()
+check(#applied == 0 and env.GDK_SCALE == nil, "loads cleanly when get_monitors returns nil")
+' || fail "monitor settings load cleanly when get_monitors returns nil"
+pass "monitor settings load cleanly when get_monitors returns nil"
+
 # On a laptop, an internal panel with a docked scale uses it on startup and
 # reload when an external display is connected, uses its undocked scale when
 # alone, and sets GDK_SCALE from the active effective scale.
