@@ -18,8 +18,11 @@ update_output() {
 # limine-mkinitcpio-hook's Apple Silicon hook announces itself on every ARM
 # machine, since pacman prints the description before the hook checks for a Mac,
 # but it only builds an initramfs on one.
+limine_skipped=0
 if omarchy-hw-aarch64-apple; then
   initcpio_hook="Updating linux initcpios"
+  # limine-apple-gate consumes the second hook without building until activation.
+  [[ -e ${OMARCHY_LIMINE_GATE:-/var/lib/omarchy/limine.enabled} && -f ${OMARCHY_LIMINE_DEFAULT:-/etc/default/limine} ]] || limine_skipped=1
 else
   initcpio_hook="Updating linux initcpios..."
 fi
@@ -28,17 +31,20 @@ fi
 # so one successful build cannot hide a failed kernel or preset build.
 initramfs_state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/initramfs-warning"
 initramfs_result=$(
-  update_output | awk -v hook_str="$initcpio_hook" '
+  update_output | awk -v hook_str="$initcpio_hook" -v limine_skipped="$limine_skipped" '
     function close_hook() {
       if (!in_hook) return
-      if (successes == 0 || (presets > 0 && successes < presets)) failed = 1
       in_hook = 0
+      if (skipped && presets == 0 && successes == 0) return
+      if (successes == 0 || successes < presets) failed = 1
     }
     {
       gsub(/\r/, "")
       gsub(/\033\[[0-9;?]*[ -\/]*[@-~]/, "")
       if (index($0, hook_str) > 0) {
         close_hook()
+        skipped = limine_skipped && apple_hook && index($0, "Updating linux initcpios...")
+        apple_hook = index($0, "Updating linux initcpios under /boot (Apple Silicon)")
         hooks++
         in_hook = 1
         presets = 0

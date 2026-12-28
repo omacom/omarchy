@@ -159,6 +159,15 @@ for start in "" 999999 "a[0]"; do
 done
 pass "the log check reads only the update's own output, or all of it without a usable offset"
 
+printf '#!/bin/bash\nexit 0\n' >"$analyzer_bin/omarchy-hw-aarch64-apple"
+export OMARCHY_LIMINE_GATE="$test_tmp/limine.enabled" OMARCHY_LIMINE_DEFAULT="$test_tmp/limine"
+printf '%s\n' "(3/9) Updating linux initcpios under /boot (Apple Silicon)..." "==> Initcpio image generation successful" "$build" >"$test_tmp/analyze.log"
+[[ -z $(analyze) ]] || fail "a skipped Limine hook warns after a successful Apple Silicon build"
+touch "$OMARCHY_LIMINE_GATE" "$OMARCHY_LIMINE_DEFAULT"
+[[ $(analyze) == *"may have failed"* ]] || fail "a missing Limine build goes unnoticed after activation"
+unset OMARCHY_LIMINE_GATE OMARCHY_LIMINE_DEFAULT
+pass "the log check expects the second Apple Silicon build only when Limine is active"
+
 grep -q '^omarchy-update-system-pkgs unattended=1$' "$test_tmp/steps" ||
   fail "-y does not mark the update unattended"
 run_update </dev/null || fail "a confirmed update reports a failure"
