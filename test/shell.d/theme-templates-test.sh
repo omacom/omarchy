@@ -404,3 +404,36 @@ else
   (( status != 124 )) || fail "omarchy-theme-color hangs when --file has no value"
 fi
 pass "omarchy-theme-color fails cleanly when --file lacks a value"
+
+# Every bundled theme renders valid T3 Code JSON and CSS with no unresolved
+# placeholders, maps primary message actions to the theme's accent, and leaves
+# T3 Code's blue/orange diff accessibility scheme untouched.
+t3_home="$test_tmp/t3-home"
+t3_next="$t3_home/.local/state/omarchy/current/next-theme"
+t3_cur="$t3_home/.local/state/omarchy/current/theme"
+mkdir -p "$t3_home/.t3/userdata"
+for colors in "$ROOT"/themes/*/colors.toml; do
+  theme_name=${colors%/*}
+  theme_name=${theme_name##*/}
+  rm -rf "$t3_next" "$t3_cur"
+  mkdir -p "$t3_next"
+  cp "$colors" "$t3_next/colors.toml"
+  HOME="$t3_home" XDG_STATE_HOME="$t3_home/.local/state" OMARCHY_PATH="$ROOT" \
+    "$ROOT/bin/omarchy-theme-set-templates"
+  [[ $(<"$t3_next/t3code.json") != *"{{"* ]] || fail "t3code.json resolves every color ($theme_name)"
+  [[ $(<"$t3_next/t3code.css") != *"{{"* ]] || fail "t3code.css resolves every color ($theme_name)"
+  accent=$("$ROOT/bin/omarchy-theme-color" --file "$colors" accent)
+  jq -e --arg accent "$accent" '
+    .colors.messageAction == $accent and
+    (.colors.messageActionForeground == null) and
+    (.colors | to_entries | all(.value | test("^#[0-9a-fA-F]{6}$")))
+  ' "$t3_next/t3code.json" >/dev/null || fail "t3code.json maps valid hex colors and messageAction=$accent ($theme_name)"
+  grep -Fq ':not([data-diff-color-scheme="blue-orange"])' "$t3_next/t3code.css" ||
+    fail "t3code.css preserves blue-orange diff accessibility ($theme_name)"
+done
+mv "$t3_next" "$t3_cur"
+HOME="$t3_home" T3CODE_HOME="$t3_home/.t3" XDG_RUNTIME_DIR="$test_tmp" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-theme-set-t3code"
+jq -e '.name == "Omarchy" and (.css | length > 0)' "$t3_home/.t3/userdata/themes/omarchy.json" >/dev/null ||
+  fail "omarchy-theme-set-t3code publishes the merged theme"
+pass "every bundled theme renders and publishes a complete T3 Code theme"
