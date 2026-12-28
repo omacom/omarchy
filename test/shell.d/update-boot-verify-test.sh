@@ -93,11 +93,13 @@ recovery=$(at 'sudo omarchy-boot-rebuild --recover-limine') aur=$(at 'step:omarc
   fail "Limine recovery follows the package steps" "$(cat "$SUDO_TEST_LOG")"
 pass "x86 Limine recovery runs after packages and must succeed before the reboot offer"
 
-TEST_BOOT_BACKEND=limine TEST_ROOT_FSTYPE=overlay run_update x86 "$tmp/failing"
-(( status == 1 )) && ! grep -q 'step:omarchy-update-\(keyring\|system-pkgs\)' "$SUDO_TEST_LOG" && ! reboot_offered ||
-  fail "an x86 Limine snapshot update stops before package steps or reboot" "$(cat "$SUDO_TEST_LOG")"
-grep -q 'Cannot update from a Limine snapshot' "$tmp/err" || fail "the snapshot guard explains how to proceed" "$(cat "$tmp/err")"
-pass "x86 Limine snapshot updates stop before touching packages and the shared ESP"
+for platform in x86 aarch64; do
+  TEST_BOOT_BACKEND=limine TEST_ROOT_FSTYPE=overlay run_update "$platform" "$tmp/failing"
+  (( status == 1 )) && ! grep -q 'step:omarchy-update-\(keyring\|system-pkgs\)' "$SUDO_TEST_LOG" && ! reboot_offered ||
+    fail "$platform: a Limine snapshot update stops before package steps or reboot" "$(cat "$SUDO_TEST_LOG")"
+  grep -q 'Cannot update from a Limine snapshot' "$tmp/err" || fail "the snapshot guard explains how to proceed" "$(cat "$tmp/err")"
+  pass "$platform: Limine snapshot updates stop before touching packages and the shared ESP"
+done
 
 # Apple: verify runs once the last package step, AUR, is done, under the
 # update's one authorization, before the reboot offer.

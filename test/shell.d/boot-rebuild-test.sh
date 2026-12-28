@@ -63,7 +63,7 @@ printf 'from the image\n' >"$test_tmp/prebuilt.img"
 rebuild() {
   : >"$test_tmp/calls"
   env PATH="$test_tmp/bin:$PATH" CALLS="$test_tmp/calls" OMARCHY_BOOT_MODULES="$test_tmp/modules" \
-    OMARCHY_BOOT_MKINITCPIO="$test_tmp/bin/mkinitcpio" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
+    OMARCHY_BOOT_DKMS_HOOK="$test_tmp/dkms" OMARCHY_BOOT_MKINITCPIO="$test_tmp/bin/mkinitcpio" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
     OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_REBUILD_LOCK="$test_tmp/rebuild.lock" \
     OMARCHY_LIMINE_CONFIG="$test_tmp/limine.conf" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" \
     OMARCHY_PACMAN_LOCK="$test_tmp/pacman.lck" OMARCHY_PACMAN_LOCAL_DB="$test_tmp/pacman-local" \
@@ -284,11 +284,30 @@ for index in modules.dep.bin modules.alias.bin; do
   printf 'index\n' >"$test_tmp/modules/6.12.9/$index"
 done
 
+cat >"$test_tmp/dkms" <<'SH'
+#!/bin/bash
+echo "dkms $*" >>"$CALLS"
+cat >>"$CALLS"
+[[ ${TEST_DKMS_FAIL:-0} == 0 ]] || echo "==> WARNING: dkms install exited 10" >&2
+SH
+chmod +x "$test_tmp/dkms"
+if (export TEST_DKMS_FAIL=1; rebuild --recover-limine); then
+  fail "a failed driver build must stop Limine recovery even if the hook exits successfully"
+fi
+targets=$'dkms -D install\nusr/lib/modules/6.12.9/modules.order\nusr/lib/modules/7.2.1/modules.order'
+[[ $(<"$test_tmp/calls") == "$targets" && -e $test_tmp/store/limine-recovery-pending ]] ||
+  fail "a failed DKMS install keeps the marker and stops before indexing or building images" "$(cat "$test_tmp/calls")"
+
 if (export TEST_LIMINE_FAIL=1; rebuild --recover-limine); then
   fail "Limine recovery reports a failed image build"
 fi
 [[ -s $test_tmp/modules/7.2.1/modules.dep.bin && -e $test_tmp/store/limine-recovery-pending ]] ||
   fail "Limine recovery leaves a record after indexing succeeds and the image fails"
+
+[[ $(<"$test_tmp/calls") == "$targets"$'\ndepmod 6.12.9\ndepmod 7.2.1\nlimine-mkinitcpio linux-lts linux-omarchy' ]] ||
+  fail "recovery retries DKMS for each installed kernel before depmod and Limine" "$(cat "$test_tmp/calls")"
+pass "Limine recovery retries a failed DKMS install before rebuilding images"
+rm "$test_tmp/dkms"
 
 rebuild --recover-limine || fail "Limine recovery retries the image build with the indexes already present" "$(cat "$test_tmp/out")"
 [[ $(<"$test_tmp/calls") == "limine-mkinitcpio linux-lts linux-omarchy" && ! -e $test_tmp/store/limine-recovery-pending ]] ||
