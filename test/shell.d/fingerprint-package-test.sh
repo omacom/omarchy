@@ -442,15 +442,6 @@ run_setup
 grep -q '^shell ' "$CALL_LOG" && fail "setup --terminal leaves the shell alone" "$(cat "$CALL_LOG")"
 pass "setup summons the fingerprint panel on the desktop and runs in place with --terminal"
 
-# With the panel unavailable (the plugin disabled, say) and no terminal to ask
-# on, as from the menu or the first-run notification, setup opens one.
-: > "$CALL_LOG"
-OMARCHY_PATH="$scratch" "$setup_script" > "$scratch/output" 2>&1 < /dev/null ||
-  fail "setup without the panel or a terminal succeeds by opening one" "$(cat "$scratch/output")"
-[[ $(<"$CALL_LOG") == $'shell shell summon omarchy.fingerprint\nterminal omarchy-security-fingerprint --terminal' ]] ||
-  fail "setup without the panel or a terminal opens the terminal setup and nothing else" "$(cat "$CALL_LOG")"
-pass "setup opens a floating terminal when it has neither the panel nor a terminal"
-
 mkdir -p "$OMARCHY_USB_DEVICES_PATH/reader"
 printf '06cb\n' > "$OMARCHY_USB_DEVICES_PATH/reader/idVendor"
 printf '009a\n' > "$OMARCHY_USB_DEVICES_PATH/reader/idProduct"
@@ -499,3 +490,12 @@ if grep -Fxq enroll "$CALL_LOG"; then
   fail "Validity setup stops before enrollment if no reader registers" "$(cat "$scratch/output")"
 fi
 pass "Validity setup stops before enrollment if no reader registers"
+
+# With the panel unavailable (the plugin disabled, say) and no terminal to ask
+# on, as from the menu or the first-run notification, setup opens one.
+: > "$CALL_LOG"
+OMARCHY_PATH="$scratch" "$setup_script" > "$scratch/output" 2>&1 < /dev/null ||
+  fail "setup without the panel or a terminal succeeds by opening one" "$(cat "$scratch/output")"
+[[ $(<"$CALL_LOG") == $'shell shell summon omarchy.fingerprint\nterminal omarchy-security-fingerprint --terminal' ]] ||
+  fail "setup without the panel or a terminal opens the terminal setup and nothing else" "$(cat "$CALL_LOG")"
+pass "setup opens a floating terminal when it has neither the panel nor a terminal"
