@@ -15,6 +15,7 @@ account_override=""
 provider=""
 session=""
 continue_last=false
+review=false
 account_home_override=""
 account_home_overridden=false
 app_id="org.omarchy.agent"
@@ -36,6 +37,10 @@ while (($#)); do
       ;;
     --cli)
       force_cli=true
+      shift
+      ;;
+    --review)
+      review=true
       shift
       ;;
     --check)
@@ -287,7 +292,11 @@ claude)
   [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
 grok)
-  command=(grok --permission-mode bypassPermissions)
+  if [[ $review == "true" ]]; then
+    command=(grok --permission-mode default)
+  else
+    command=(grok --permission-mode bypassPermissions)
+  fi
   [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
 openclaw)

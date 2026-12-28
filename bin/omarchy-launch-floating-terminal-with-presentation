@@ -9,7 +9,13 @@ presentation_script='
 cmd="$1"
 log_file=$(mktemp "${TMPDIR:-/tmp}/omarchy-presentation.XXXXXX.log")
 omarchy-show-logo
-SHELL="${BASH:-/usr/bin/bash}" script -qefc "$cmd" "$log_file"
+caller_shell=${SHELL-}
+if [[ -n $caller_shell ]]; then
+  printf -v recorded_cmd 'export SHELL=%q; %s' "$caller_shell" "$cmd"
+else
+  recorded_cmd="unset SHELL; $cmd"
+fi
+SHELL=/usr/bin/bash script -qefc "$recorded_cmd" "$log_file"
 code=$?
 
 if (( code == 130 )); then
