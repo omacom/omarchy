@@ -111,7 +111,7 @@ as_root() {
   if ((EUID == 0)); then
     "$@"
   else
-    sudo "$@"
+    pkexec "$@"
   fi
 }
 
@@ -1004,7 +1004,7 @@ run_preflight() {
 }
 
 # The Secure Boot setup opens at the next login to say how the switch is
-# going: in the queue of the user who asked for it, through sudo too.
+# going: in the queue of the user who asked for it, through pkexec too.
 queue_report() {
   local as_user=()
   [[ -z ${SUDO_USER:-} ]] || as_user=(runuser -u "$SUDO_USER" --)
@@ -1021,7 +1021,7 @@ case ${1:-} in
   ((${#problems[@]} == 0))
   ;;
 --check)
-  if ((EUID != 0)); then exec sudo "$0" --check; fi
+  if ((EUID != 0)); then exec pkexec "$0" --check; fi
   run_preflight && say "This machine can move to systemd-boot."
   ;;
 --apply)
@@ -1044,7 +1044,7 @@ confirm)
   confirm
   ;;
 revert)
-  if ((EUID != 0)); then exec sudo "$0" revert; fi
+  if ((EUID != 0)); then exec pkexec "$0" revert; fi
   revert
   ;;
 install)

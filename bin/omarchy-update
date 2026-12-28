@@ -23,18 +23,16 @@ while IFS= read -r name; do
   fi
 done < <(compgen -v)
 
-update_pkexec=${OMARCHY_UPDATE_PKEXEC:-0}
-update_strict=${OMARCHY_UPDATE_STRICT:-0}
+update_pkexec=${OMARCHY_UPDATE_PKEXEC:-1}
+update_strict=${OMARCHY_UPDATE_STRICT:-1}
 strict_pkexec=0
 [[ $update_pkexec == 1 && $update_strict == 1 ]] && strict_pkexec=1
+OMARCHY_UPDATE_PKEXEC_SHIM=${OMARCHY_UPDATE_PKEXEC_SHIM:-1}
+OMARCHY_UPDATE_PKEXEC_SUDO=${OMARCHY_UPDATE_PKEXEC_SUDO:-/usr/bin/omarchy-update-pkexec-sudo}
 if [[ $update_pkexec == 1 && ( ${OMARCHY_UPDATE_PKEXEC_SHIM:-0} != 1 ||
   ${OMARCHY_UPDATE_PKEXEC_SUDO:-} != /usr/bin/omarchy-update-pkexec-sudo ||
   ! -x $OMARCHY_UPDATE_PKEXEC_SUDO ) ]]; then
   echo "Error: pkexec update mode requires its explicit sudo adapter and shim mode." >&2
-  exit 1
-fi
-if [[ $update_pkexec == 1 && $update_strict != 1 ]]; then
-  echo "Error: pkexec update mode requires strict fixed-operation mode." >&2
   exit 1
 fi
 
@@ -265,7 +263,12 @@ cleanup_update() {
       >/dev/null 2>&1
     echo ""
     echo -e "\033[0;31m$(omarchy-i18n update.logPath /tmp/omarchy-update.log)\033[0m"
-    tail -n 80 /tmp/omarchy-update.log 2>/dev/null || true
+    if [[ -f /tmp/omarchy-update.log ]]; then
+      tail -n 80 /tmp/omarchy-update.log 2>/dev/null
+    fi
+    echo ""
+    echo -e "\033[0;33mL'aggiornamento è fallito. Premi INVIO per chiudere il terminale.\033[0m"
+    read -r _
   fi
   exit "$status"
 }

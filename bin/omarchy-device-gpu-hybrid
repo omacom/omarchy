@@ -9,14 +9,14 @@ install_root_file() {
   local mode="$3"
   local stage
 
-  stage=$(sudo /usr/bin/mktemp -- "${destination%/*}/.${destination##*/}.omarchy.XXXXXX") || return 1
+  stage=$(pkexec /usr/bin/mktemp -- "${destination%/*}/.${destination##*/}.omarchy.XXXXXX") || return 1
   safe_stage_path "$stage" "$destination" || return 1
 
-  if sudo /usr/bin/install -m "$mode" -o root -g root -T "$source" "$stage" &&
-    sudo /usr/bin/mv -Tf -- "$stage" "$destination"; then
+  if pkexec /usr/bin/install -m "$mode" -o root -g root -T "$source" "$stage" &&
+    pkexec /usr/bin/mv -Tf -- "$stage" "$destination"; then
     return 0
   else
-    safe_stage_path "$stage" "$destination" && sudo /usr/bin/rm -f -- "$stage"
+    safe_stage_path "$stage" "$destination" && pkexec /usr/bin/rm -f -- "$stage"
     return 1
   fi
 }
@@ -37,7 +37,7 @@ if omarchy-cmd-missing supergfxctl; then
   omarchy-pkg-add supergfxctl
 
   # Create config before starting service to prevent hang on first boot
-  sudo tee /etc/supergfxd.conf >/dev/null <<'CONF'
+  pkexec tee /etc/supergfxd.conf >/dev/null <<'CONF'
 {
   "mode": "Hybrid",
   "vfio_enable": true,
@@ -49,7 +49,7 @@ if omarchy-cmd-missing supergfxctl; then
 }
 CONF
 
-  sudo systemctl enable --now supergfxd
+  pkexec systemctl enable --now supergfxd
 fi
 
 gpu_mode=""
@@ -71,13 +71,13 @@ case "$gpu_mode" in
 "Integrated")
   if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n gpu.enableDedicated)"; then
     # Switch to hybrid mode
-    sudo sed -i "s/\"mode\": \".*\"/\"mode\": \"Hybrid\"/" /etc/supergfxd.conf
+    pkexec sed -i "s/\"mode\": \".*\"/\"mode\": \"Hybrid\"/" /etc/supergfxd.conf
 
     # Let hybrid mode be the default after system sleep
-    sudo rm -rf /usr/lib/systemd/system-sleep/force-igpu
+    pkexec rm -rf /usr/lib/systemd/system-sleep/force-igpu
 
     # Remove the startup delay override (not needed for Hybrid mode)
-    sudo rm -rf /etc/systemd/system/supergfxd.service.d/delay-start.conf
+    pkexec rm -rf /etc/systemd/system/supergfxd.service.d/delay-start.conf
 
     omarchy-system reboot
   fi
@@ -86,7 +86,7 @@ case "$gpu_mode" in
   if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n gpu.useIntegrated)"; then
     # Delay supergfxd startup to avoid race condition with display manager
     # that can cause system freeze when booting in Integrated mode
-    sudo mkdir -p /etc/systemd/system/supergfxd.service.d
+    pkexec mkdir -p /etc/systemd/system/supergfxd.service.d
     if ! install_root_file "$OMARCHY_PATH/default/systemd/system/supergfxd.service.d/delay-start.conf" \
       /etc/systemd/system/supergfxd.service.d/delay-start.conf 0644; then
       echo "Could not install the supergfxd startup-delay override" >&2
@@ -96,7 +96,7 @@ case "$gpu_mode" in
     # Publish the self-guarding sleep hook before enabling Integrated mode. It
     # remains inert while the config says Hybrid, so any failed step is safe to
     # retry without leaving the GPU config partially switched.
-    sudo mkdir -p /usr/lib/systemd/system-sleep
+    pkexec mkdir -p /usr/lib/systemd/system-sleep
     if ! install_root_file "$OMARCHY_PATH/default/systemd/system-sleep/force-igpu" \
       /usr/lib/systemd/system-sleep/force-igpu 0755; then
       echo "Could not install the force-igpu system-sleep hook" >&2
@@ -105,7 +105,7 @@ case "$gpu_mode" in
 
     # Switch both settings in one atomic config rewrite only after every
     # supporting file has been installed successfully.
-    sudo sed -i \
+    pkexec sed -i \
       -e 's/"mode": ".*"/"mode": "Integrated"/' \
       -e 's/"vfio_enable": false/"vfio_enable": true/' \
       /etc/supergfxd.conf

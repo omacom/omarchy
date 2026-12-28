@@ -1645,7 +1645,7 @@ cmd_secure_check() {
   local preferred live oneshot
   oneshot=$(efivar_string LoaderEntryOneShot)
   if [[ $oneshot == omarchy-"$(namespace)"-*.efi* ]]; then
-    die "a one-shot UKI boot entry ($oneshot) is armed; reboot or run: sudo bootctl set-oneshot ''"
+    die "a one-shot UKI boot entry ($oneshot) is armed; reboot or run: pkexec bootctl set-oneshot ''"
   fi
   preferred=$(preferred_kernel "$(live_root)")
   live=$(current_image "$preferred")

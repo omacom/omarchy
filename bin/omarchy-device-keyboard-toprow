@@ -105,7 +105,7 @@ if [[ -e $sys_module/hid_apple/parameters/fnmode && $(param hid_apple fnmode) !=
   if findmnt -rn -O ro -T "$sys_module/hid_apple/parameters/fnmode" >/dev/null; then
     live_deferred=1
   else
-    echo "$fnmode" | sudo tee "$sys_module/hid_apple/parameters/fnmode" >/dev/null
+    echo "$fnmode" | pkexec tee "$sys_module/hid_apple/parameters/fnmode" >/dev/null
   fi
 fi
 
@@ -128,11 +128,11 @@ fi
 needs_rebuild=0
 if (( rebuild )) && [[ -e $rebuild_pending || -d $sys_module/hid_asus || -d $sys_module/hid_apple ]]; then
   needs_rebuild=1
-  sudo install -Dm644 /dev/null "$rebuild_pending"
+  pkexec install -Dm644 /dev/null "$rebuild_pending"
 fi
 
-(( ${#legacy[@]} == 0 )) || sudo rm -f "${legacy[@]}"
-printf '%s\n' "$content" | sudo install -Dm644 /dev/stdin "$conf"
+(( ${#legacy[@]} == 0 )) || pkexec rm -f "${legacy[@]}"
+printf '%s\n' "$content" | pkexec install -Dm644 /dev/stdin "$conf"
 
 if (( ! needs_rebuild )) && [[ ! -d $sys_module/hid_asus && ! -d $sys_module/hid_apple && ! -d $sys_module/asus_wmi ]]; then
   echo "The top row now sends $first by default on keyboards that leave Fn-lock to Linux."
@@ -141,11 +141,11 @@ if (( ! needs_rebuild )) && [[ ! -d $sys_module/hid_asus && ! -d $sys_module/hid
 fi
 
 if (( needs_rebuild )); then
-  if ! sudo omarchy-boot-rebuild; then
+  if ! pkexec omarchy-boot-rebuild; then
     echo "Could not rebuild the boot image; run omarchy-device-keyboard-toprow $state again once that is fixed." >&2
     exit 1
   fi
-  sudo rm -f "$rebuild_pending"
+  pkexec rm -f "$rebuild_pending"
 fi
 
 if (( live_deferred )) || [[ -d $sys_module/hid_asus || -d $sys_module/asus_wmi ]]; then
