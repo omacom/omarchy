@@ -31,6 +31,81 @@ assertDeepEqual(
   'image picker parses rows and dedupes by file name'
 )
 
+const liveImages = picker.loadRows([
+  '/themes/a/road.webp\t/cache/road.jpg\t/themes/a/loops/road.mp4\t/cache/road.webp',
+  '/themes/a/plain.png\t/cache/plain.jpg'
+].join('\n'))
+assertDeepEqual(
+  liveImages,
+  [
+    { filePath: '/themes/a/road.webp', fileName: 'road.webp', thumbnailPath: '/cache/road.jpg', livePath: '/themes/a/loops/road.mp4', livePreviewPath: '/cache/road.webp' },
+    { filePath: '/themes/a/plain.png', fileName: 'plain.png', thumbnailPath: '/cache/plain.jpg' }
+  ],
+  'image picker parses optional live background columns'
+)
+
+const livePickerQml = fs.readFileSync(path.join(root, 'shell/plugins/image-picker/ImagePicker.qml'), 'utf8')
+const reduceMotionHandler = livePickerQml.match(/function onReduceMotionChanged\(\) \{[\s\S]*?\n    \}/)[0]
+const invalidateLiveFns = [
+  livePickerQml.match(/function prepareLivePreview\(\) \{[\s\S]*?\n  \}/)[0],
+  livePickerQml.match(/function invalidateLivePreview\(preview\) \{[\s\S]*?\n  \}/)[0],
+  livePickerQml.match(/function clearLivePreviewRetry\(preview\) \{[\s\S]*?\n  \}/)[0],
+  reduceMotionHandler
+].join('\n')
+function livePreviewContext() {
+  const ctx = {
+    opened: true,
+    backgroundMode: true,
+    selectedIndex: 0,
+    imageArray: [{ livePath: '/video.mp4', livePreviewPath: '/cache/road.webp' }],
+    livePreviewReady: { '/cache/road.webp': true },
+    livePreviewFailed: {},
+    livePreviewRetried: {},
+    livePreviewProc: { running: false, preview: '', command: [], runningSet: false },
+    livePreviewTimer: { restarted: 0, restart() { this.restarted += 1 } },
+    Style: { reduceMotion: false },
+    scriptPath(name) { return '/plugin/' + name }
+  }
+  ctx.root = ctx
+  require('vm').runInNewContext(invalidateLiveFns, ctx)
+  return ctx
+}
+let liveContext = livePreviewContext()
+liveContext.invalidateLivePreview('/cache/road.webp')
+assert(!liveContext.livePreviewReady['/cache/road.webp'], 'a missing cached preview drops its ready flag')
+assert(liveContext.livePreviewRetried['/cache/road.webp'], 'a missing cached preview schedules one retry')
+assertEqual(liveContext.livePreviewTimer.restarted, 1, 'a missing cached preview schedules regeneration')
+liveContext.prepareLivePreview()
+assert(liveContext.livePreviewProc.running, 'a missing cached preview calls the helper again')
+liveContext.clearLivePreviewRetry('/cache/road.webp')
+assert(!liveContext.livePreviewRetried['/cache/road.webp'], 'a successful load clears the retry flag')
+liveContext = livePreviewContext()
+liveContext.invalidateLivePreview('/cache/road.webp')
+liveContext.livePreviewReady = { '/cache/road.webp': true }
+liveContext.livePreviewProc.running = false
+liveContext.invalidateLivePreview('/cache/road.webp')
+assert(liveContext.livePreviewFailed['/cache/road.webp'], 'a repeated failed load marks the preview failed')
+assert(!liveContext.livePreviewReady['/cache/road.webp'], 'a repeated failed load drops readiness')
+assertEqual(liveContext.livePreviewTimer.restarted, 1, 'a repeated failed load stops retrying')
+liveContext.prepareLivePreview()
+assert(!liveContext.livePreviewProc.running, 'a failed preview does not run the helper again')
+liveContext = livePreviewContext()
+liveContext.invalidateLivePreview('/cache/other.webp')
+assert(liveContext.livePreviewReady['/cache/road.webp'], 'invalidating another preview keeps ready previews')
+assertEqual(liveContext.livePreviewTimer.restarted, 0, 'invalidating an unknown preview does nothing')
+liveContext = livePreviewContext()
+liveContext.livePreviewReady = {}
+liveContext.Style.reduceMotion = true
+liveContext.prepareLivePreview()
+assert(!liveContext.livePreviewProc.running, 'reduced motion does not start preview generation')
+liveContext.onReduceMotionChanged()
+assertEqual(liveContext.livePreviewTimer.restarted, 0, 'disabling motion does not schedule preview generation')
+liveContext.Style.reduceMotion = false
+liveContext.onReduceMotionChanged()
+assertEqual(liveContext.livePreviewTimer.restarted, 1, 'enabling motion schedules live preview preparation')
+liveContext.prepareLivePreview()
+assert(liveContext.livePreviewProc.running, 'enabling motion allows preview generation again')
+
 assert(picker.itemMatches(images, 0, 'river'), 'image picker matches file names')
 assert(picker.itemMatches(images, 1, 'Gruvbox Dark'), 'image picker matches labels case-insensitively')
 assert(!picker.itemMatches(images, 2, 'river'), 'image picker rejects non-matching filters')
