@@ -389,7 +389,12 @@ rm "$stub_bin/cp"
 cmp -s "$monitor_lua" "$test_tmp/old-monitors.lua" || fail "a failed backup leaves monitors.lua untouched"
 pass "monitors upgrade needs a successful backup"
 
-ln -s /usr/bin/false "$stub_bin/cat"
+cat >"$stub_bin/cat" <<'SH'
+#!/bin/bash
+[[ $1 != "$OMARCHY_PATH/config/hypr/monitors.lua" ]] || exit 1
+exec /usr/bin/cat "$@"
+SH
+chmod +x "$stub_bin/cat"
 if run_upgrade; then fail "monitors upgrade stops if the template cannot be copied"; fi
 rm "$stub_bin/cat"
 cmp -s "$monitor_lua" "$test_tmp/old-monitors.lua" || fail "a failed template copy leaves monitors.lua untouched"
