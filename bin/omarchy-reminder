@@ -139,30 +139,13 @@ usage() {
   echo "       omarchy-reminder clear"
 }
 
-case ${1:-} in
--i | --interactive)
-  open_interactive
-  exit 0
-  ;;
-show | list)
-  case ${2:-} in
-  -j | --json)
-    show_json
-    ;;
-  "")
-    show_reminders
-    ;;
-  *)
-    usage
-    exit 1
-    ;;
-  esac
-  exit 0
-  ;;
-clear)
-  clear_reminders
-  exit 0
-  ;;
+case "$#:${1:-}:${2:-}" in
+  1:-h: | 1:--help:) usage; exit 0 ;;
+  2:show:-h | 2:show:--help | 2:list:-h | 2:list:--help | 2:clear:-h | 2:clear:--help) usage; exit 0 ;;
+  1:-i: | 1:--interactive:) open_interactive; exit 0 ;;
+  1:show: | 1:list:) show_reminders; exit 0 ;;
+  2:show:-j | 2:show:--json | 2:list:-j | 2:list:--json) show_json; exit 0 ;;
+  1:clear:) clear_reminders; exit 0 ;;
 esac
 
 minutes=${1:-}
@@ -171,7 +154,7 @@ message="$*"
 custom_message="$message"
 
 if [[ -z $minutes ]] || [[ ! $minutes =~ ^[0-9]+$ ]] || ((minutes == 0)); then
-  usage
+  usage >&2
   exit 1
 fi
 
