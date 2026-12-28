@@ -7,6 +7,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT
@@ -20,7 +21,7 @@ foreground = "#d6e2ee"
 TOML
 
 run() {
-  HOME="$test_dir" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-retroarch"
+  HOME="$test_dir" "$ROOT/bin/omarchy-theme-set-retroarch"
 }
 
 run
