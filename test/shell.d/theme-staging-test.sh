@@ -754,6 +754,9 @@ visibility = "off"
 [desktop]
 side = "left"
 icons = ["home", { id = "trash", label = "Regret Bin" }]
+[lock]
+layout = "clock"
+blur = false
 TOML
 set_theme own || fail "a theme with a bar applies" "$(cat "$test_tmp/stderr")"
 jq -e '. == {
@@ -761,8 +764,9 @@ jq -e '. == {
     left: [{ id: "omarchy.menu", label: "Start" }, { id: "omarchy.window-list" }], centerBegin: [], center: [], centerEnd: [],
     right: [{ id: "omarchy.clock", format: "h:mm AP", verticalFormat: "HH\nmm" }], tray: [] } },
   dock: { visibility: "off", autohide: null },
-  desktop: { side: "left", icons: [{ id: "home" }, { id: "trash", label: "Regret Bin" }], list: null }
-}' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar, dock and desktop are staged" "$(cat "$(staged unpacked/shell.json)" "$test_tmp/stderr")"
+  desktop: { side: "left", icons: [{ id: "home" }, { id: "trash", label: "Regret Bin" }], list: null },
+  lock: { layout: "clock", blur: false }
+}' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar, dock, desktop and lock screen are staged" "$(cat "$(staged unpacked/shell.json)" "$test_tmp/stderr")"
 
 # Nothing that would run a command or load a file gets through.
 cp "$themes/own/theme.toml" "$test_tmp/good.toml"
@@ -775,7 +779,7 @@ for widget in '{ id = "omarchy.clock", exec = "id" }' '{ id = "omarchy.clock", t
 done
 cp "$test_tmp/good.toml" "$themes/own/theme.toml"
 set_theme tokyo-night && [[ ! -e $(staged unpacked/shell.json) ]] || fail "a theme's bar goes with it"
-pass "a theme arranges the bar, dock and desktop with Omarchy's own plugins alone"
+pass "a theme arranges the bar, dock, desktop and lock screen with Omarchy's own plugins alone"
 
 # Glassy goes over what a theme sets for terminals, and leaves it as it was.
 printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n'"$hues"'[terminal]\nopacity = 0.8\nblur = false\n' >"$themes/own/theme.toml"

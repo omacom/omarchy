@@ -64,6 +64,17 @@ omarchy refresh dock                 # back to the default settings and pinned a
 
 Off as it comes. `omarchy desktop icons left home documents trash` shows those down the left side, `right` the right, and `off` hides them; with no names it keeps the ones chosen before, or all: `computer`, `home`, `documents`, `disk`, `network`, `browser`, `terminal`, `settings`, `trash`. In `shell.json` they are `desktop.side` and `desktop.icons`, where `{ "id": "home", "label": "My Stuff" }` renames one.
 
+## Lock Screen
+
+```bash
+omarchy lock screen layout [field|clock|corner|splash]   # the password alone, a large clock, a small one in the corner, or the drive unlock screen
+omarchy lock screen blur [on|off]
+omarchy lock screen defaults
+omarchy-shell lock preview                               # shows it without locking; a click closes it
+```
+
+They are `lock.layout` and `lock.blur` in `shell.json`. A theme can set its own while it is on; a change made then is kept for that theme alone.
+
 ## Customizing Built-In Plugins and Widgets
 
 To customize a built-in bar widget, never edit `$OMARCHY_PATH/shell/plugins/`.
