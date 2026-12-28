@@ -3,6 +3,8 @@
 # omarchy:summary=Toggle dedicated vs integrated GPU mode via supergfxd (for hybrid gpu laptops, like Asus G14).
 # omarchy:requires-sudo=true
 
+set -e
+
 install_root_file() {
   local source="$1"
   local destination="$2"
