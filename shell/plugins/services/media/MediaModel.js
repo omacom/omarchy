@@ -134,22 +134,6 @@ function playerKey(player) {
   return String(player.dbusName || player.desktopEntry || player.identity || "")
 }
 
-function trackSignature(player) {
-  if (!player) return ""
-  return [
-    player.trackTitle || "",
-    player.trackArtist || "",
-    player.trackAlbum || "",
-    player.trackArtUrl || ""
-  ].join("\u001f")
-}
-
-// Browsers clear a track's metadata for a moment mid-skip before the next one
-// arrives, so a change to a blank title is not the new track yet.
-function trackChanged(previousSignature, player) {
-  return !!(player && player.trackTitle) && trackSignature(player) !== String(previousSignature || "")
-}
-
 function labelFor(player) {
   if (!player) return ""
   return player.trackTitle || player.identity || player.desktopEntry || ""
@@ -162,12 +146,22 @@ function osdMessage(player, fallback) {
   return label || fallback
 }
 
+// Whether a skip has landed its player on a track other than the one in skip.message.
+// Browsers clear a track's metadata for a moment mid-skip, so a blank title is not it yet.
+// A browser also has one player for all its tabs, and reports another tab's paused media
+// while the skipping tab stops, so a player that was playing must be playing again.
+function skipLanded(skip, player) {
+  if (!player || !player.trackTitle) return false
+  if (skip.wasPlaying && !player.isPlaying) return false
+  return osdMessage(player, "") !== skip.message
+}
+
 // What a volume key does to the output, by omarchy-audio-output-volume's rules:
-// raise and lower step 5 and clamp to 0..100 (so a boosted sink drops to 100
-// on raise), unmuting as they go; mute-toggle flips mute and keeps the volume.
+// raise stops at 100 without lowering boosted outputs, and lower stops at 0.
+// Both unmute; mute-toggle flips mute and keeps the volume.
 function volumeKeyStep(action, percent, muted) {
-  if (action === "raise") return { percent: Math.min(percent + 5, 100), muted: false }
-  if (action === "lower") return { percent: Math.max(percent - 5, 0), muted: false }
+  if (action === "raise") return { percent: Math.max(percent, Math.min(Math.round(percent) + 5, 100)), muted: false }
+  if (action === "lower") return { percent: Math.max(Math.round(percent) - 5, 0), muted: false }
   if (action === "mute-toggle") return { percent: percent, muted: !muted }
   return null
 }
@@ -193,10 +187,9 @@ if (typeof module !== "undefined") {
     playerAppLabel: playerAppLabel,
     playerHasPlaybackStream: playerHasPlaybackStream,
     playerKey: playerKey,
-    trackSignature: trackSignature,
-    trackChanged: trackChanged,
     labelFor: labelFor,
     osdMessage: osdMessage,
+    skipLanded: skipLanded,
     volumeKeyStep: volumeKeyStep,
     volumeOsdIcon: volumeOsdIcon
   }

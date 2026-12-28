@@ -53,5 +53,5 @@ if hl.get_config("misc.startup_hold_layer") ~= nil then
 end
 
 hl.on("hyprland.start", function()
-  hl.exec_cmd("quickshell --path /usr/share/omarchy/default/splash/ui/greeter.qml; hyprctl dispatch 'hl.dsp.exit()'")
+  hl.exec_cmd("QT_QPA_PLATFORM=wayland quickshell --path /usr/share/omarchy/default/splash/ui/greeter.qml; hyprctl dispatch 'hl.dsp.exit()'")
 end)

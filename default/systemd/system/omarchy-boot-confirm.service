@@ -8,6 +8,11 @@ ConditionPathExists=/var/lib/omarchy/boot/state
 
 [Service]
 Type=oneshot
+# The finish of a switch installs packages. A reboot waits for it instead of
+# killing pacman mid-transaction, which would leave its lock behind for every
+# finish after it to fail on: stopping only sends a signal that does nothing.
+KillSignal=SIGCONT
+TimeoutStopSec=10min
 ExecStart=/usr/bin/omarchy-boot-switch confirm
 # Then show the menu while Windows is on the ESP, now that a switch that just
 # finished boots systemd-boot.

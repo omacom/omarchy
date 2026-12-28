@@ -33,4 +33,4 @@ fi
 # the notification history, and an unmarked copy would be retained by clipboard
 # history. Pasting still works; only the recorded copy is given up.
 printf '%s' "$RESULT" | wl-copy --sensitive
-omarchy-notification-send -g 󰐲 "$(omarchy-i18n capture.qrCopied)"
+omarchy-notification-send -u low -g 󰐲 "$(omarchy-i18n capture.qrCopied)"

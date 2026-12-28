@@ -36,6 +36,17 @@ local function file_exists(path)
   return false
 end
 
+-- What a theme.toml sets of titlebars and frames, read by default.hypr.workspace-modes.
+o.titlebar = {}
+o.titlebar_buttons = nil
+o.frame = {}
+
+-- Whether a theme's frame shows: with the plugin that draws it, which reloads the
+-- config once it is in, and not with gaps turned off, which takes every border away.
+function o.frames()
+  return hl.plugin.hyprbars and not file_exists(paths.state_home .. "/omarchy/toggles/hypr/window-no-gaps.lua")
+end
+
 -- Hyprland reaps its own children, so os.execute() can't retrieve an exit status
 -- from inside the compositor. Read a marker off stdout instead.
 function o.shell_succeeds(command)
@@ -92,11 +103,13 @@ local function shell_shortcut_registered(name)
   return shell_shortcuts[name] == true
 end
 
+o.shell_shortcuts = true
+
 -- Reach the shell through its global shortcut when it registers one, so the
 -- keypress spawns nothing. Anything else runs the command as before.
 local function shell_dispatcher(kind, target, command)
   local name = kind .. "." .. target
-  if shell_shortcut_registered(name) then
+  if o.shell_shortcuts and shell_shortcut_registered(name) then
     return hl.dsp.global("omarchy:" .. name)
   end
 
@@ -198,7 +211,7 @@ function o.rebind(keys, description, dispatcher, options)
 end
 
 function o.launch(command)
-  return "uwsm-app -- " .. command
+  return "omarchy-launch-app -- " .. command
 end
 
 -- The command each function bind stands for, so the keybindings menu can still

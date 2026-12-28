@@ -35,14 +35,15 @@ has_open() {
 
 # The DRM devices the splash's sway draws on. systemd didn't start it, which
 # tells it apart as stop does: the initramfs started it in the root cgroup,
-# from which systemd moves it into init.scope as it starts, not a unit's.
+# from which systemd moves it into init.scope as it starts, not a unit's. Only
+# the unified hierarchy's line counts, beside any cgroup v1 one.
 # Skip nvidia-drm cards so sway's exit runs drm_lastclose and resets CRTC state
 # cleanly before Hyprland modesets.
 splash_devices() {
   local pid cgroup card driver
-  for pid in $(pidof sway); do
-    read -r cgroup 2>/dev/null <"$proc/$pid/cgroup" || continue
-    [[ $cgroup == "0::/" || $cgroup == "0::/init.scope" ]] || continue
+  for pid in $(pidof omarchy-splashd sway); do
+    cgroup=$(sed -n 's/^0:://p' "$proc/$pid/cgroup" 2>/dev/null)
+    [[ $cgroup == "/" || $cgroup == "/init.scope" ]] || continue
     for card in "$dri"/card*; do
       has_open "$pid" "$card" || continue
       driver=$(readlink "$drm/${card##*/}/device/driver" 2>/dev/null || true)
@@ -58,18 +59,18 @@ splash_devices() {
 # its master, and logind could then not make the compositor master. sway is the
 # master while the splash is up, but it may just have gone.
 drop_master() {
-  python3 -I - "$@" <<'EOF'
-import errno, fcntl, sys
-
-for arg in sys.argv[1:]:
-    fd, device = arg.split(":", 1)
-    try:
-        fcntl.ioctl(int(fd), 0x641F)  # DRM_IOCTL_DROP_MASTER
-        print(f"{device} had no DRM master, so its opening made one; dropped it")
-    except OSError as error:
-        if error.errno != errno.EINVAL:  # EINVAL: not the master
-            sys.exit(f"cannot drop DRM master of {device}: {error.strerror}")
-EOF
+  perl -e '
+    use Errno qw(EINVAL);
+    for my $arg (@ARGV) {
+      my ($fd, $device) = split(/:/, $arg, 2);
+      open(my $fh, "<&=", int($fd)) or die "cannot access fd $fd for $device: $!\n";
+      if (ioctl($fh, 0x641F, 0)) {
+        print "$device had no DRM master, so its opening made one; dropped it\n";
+      } elsif ($! != EINVAL) {
+        die "cannot drop DRM master of $device: $!\n";
+      }
+    }
+  ' -- "$@"
 }
 
 # Waits until logind holds every device in nodes for a session, whose
@@ -144,5 +145,15 @@ touch "$adopt"
 systemd-notify --ready
 echo "holding ${nodes[*]} for the next compositor"
 
-logind=$(pidof systemd-logind)
+# omarchy-splash-hold can start in parallel with systemd-logind so it never
+# delays greetd; wait briefly here (after systemd-notify --ready) if logind
+# is still starting.
+logind=$(pidof systemd-logind || true)
+wait_i=0
+while [[ -z $logind ]] && (( wait_i < 100 )); do
+  sleep 0.05
+  logind=$(pidof systemd-logind || true)
+  wait_i=$((wait_i + 1))
+done
+[[ -n $logind ]] || exit 0
 wait_for_session
