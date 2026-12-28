@@ -901,6 +901,16 @@ jq '.theme.font.family = "Inter" | .misc.singleClickActivate = true | .theme.ico
   "$ROOT/config/qtengine/config.json" >"$qt_config_target"
 ln -s "$qt_config_target" "$qt_config_link"
 
+mkdir -p "$qt_data_home/icons"
+chmod 555 "$qt_data_home/icons"
+if [[ ! -w $qt_data_home/icons ]]; then
+  run_qt_sync
+  jq -e '.theme.iconTheme == "Adwaita"' "$qt_config_target" >/dev/null ||
+    fail "qt sync retires Yaru even when the icon directory is read-only"
+  pass "qt sync falls back to Adwaita with read-only icons"
+fi
+chmod 755 "$qt_data_home/icons"
+
 run_qt_sync
 [[ -L $qt_config_link ]] || fail "qt sync writes through a symlinked config"
 jq -e '.theme.iconTheme == "omarchy-dark" and .theme.font.family == "Inter" and .misc.singleClickActivate == true' "$qt_config_target" >/dev/null ||

@@ -22,15 +22,29 @@ mkdir -p "$STATE_DIR"
 exec {qt_theme_lock}>"$STATE_DIR/theme-set-qt.lock"
 flock "$qt_theme_lock"
 
+can_write_icon_theme() {
+  local dir="$1"
+
+  [[ ! -L $dir && ! -L $dir/index.theme ]] || return 1
+  [[ ! -e $dir/index.theme || -f $dir/index.theme ]] || return 1
+  if [[ ! -d $dir/16x16/actions ]]; then
+    [[ ! -e $dir/16x16/actions && ! -L $dir/16x16/actions && ! -L $dir/16x16 ]] || return 1
+    if [[ -e $dir/16x16 ]]; then
+      [[ -d $dir/16x16 && -w $dir/16x16 && -x $dir/16x16 ]] || return 1
+    fi
+  fi
+
+  while [[ ! -e $dir && ! -L $dir ]]; do
+    dir=$(dirname -- "$dir")
+  done
+  [[ -d $dir && -w $dir && -x $dir ]]
+}
+
 write_icon_theme() {
   local icon_dir="$1"
   local desired="$2"
   local index_file="$icon_dir/index.theme"
   local tmp
-
-  if [[ -L $icon_dir || -L $index_file ]]; then
-    return 0
-  fi
 
   mkdir -p "$icon_dir/16x16/actions"
 
@@ -81,7 +95,7 @@ ensure_dark_breeze_override() {
   local breeze_dir="$ICONS_DIR/breeze"
   local desired
 
-  if [[ -L $breeze_dir || ( -e $breeze_dir && ! -d $breeze_dir ) ]]; then
+  if ! can_write_icon_theme "$breeze_dir"; then
     return 0
   fi
 
@@ -109,7 +123,7 @@ EOF
 remove_dark_breeze_override() {
   local breeze_dir="$ICONS_DIR/breeze"
 
-  if is_managed_breeze_override; then
+  if [[ -w $breeze_dir ]] && is_managed_breeze_override; then
     rm -f "$breeze_dir/index.theme"
     if [[ ! -L $breeze_dir/16x16 ]]; then
       rmdir "$breeze_dir/16x16/actions" "$breeze_dir/16x16" 2>/dev/null || true
@@ -122,12 +136,11 @@ remove_dark_breeze_override() {
 # legacy light.mode marker beside it, or background luminance for user themes.
 mode=$(omarchy-theme-color --file "$COLORS_FILE" mode)
 
-# Keep Adwaita icons in common with GTK, but on dark themes inherit breeze-dark
-# before Qt's light breeze fallback so icons Adwaita lacks stay light on dark.
+# Older migrations still need to retire Yaru when the icon tree is read-only.
+icon_theme="Adwaita"
 if [[ $mode == "light" ]]; then
   remove_dark_breeze_override
-  icon_theme="Adwaita"
-else
+elif can_write_icon_theme "$ICONS_DIR/omarchy-dark"; then
   ensure_dark_icon_theme
   ensure_dark_breeze_override
   icon_theme="omarchy-dark"
