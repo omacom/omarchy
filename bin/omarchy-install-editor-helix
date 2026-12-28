@@ -7,14 +7,15 @@ set -e
 echo "Installing Helix..."
 omarchy-pkg-add-curated helix
 
-mkdir -p ~/.config/helix/themes
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/helix"
+mkdir -p "$config_dir/themes"
 
 # Symlink the rendered Omarchy theme so Helix tracks the active theme
-ln -sf "$HOME/.local/state/omarchy/current/theme/helix.toml" ~/.config/helix/themes/omarchy.toml
+ln -sf "$HOME/.local/state/omarchy/current/theme/helix.toml" "$config_dir/themes/omarchy.toml"
 
 # Only seed a config.toml if the user does not already have one
-if [[ ! -f ~/.config/helix/config.toml ]]; then
-  cat >~/.config/helix/config.toml <<'EOF'
+if [[ ! -f $config_dir/config.toml ]]; then
+  cat >"$config_dir/config.toml" <<'EOF'
 theme = "omarchy"
 EOF
 fi
