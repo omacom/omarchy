@@ -27,6 +27,12 @@ Item {
   property string target: ""
   property string error: ""
 
+  // How much of its download is here, from 0 to 1, and in megabytes of size,
+  // which is 0 when it isn't known.
+  property real progress: 0
+  property real megabytes: 0
+  property int size: 0
+
   readonly property var modes: [
     { value: "all", label: I18n.t("themeBrowser.all"), tooltip: "Tab" },
     { value: "dark", label: I18n.t("themeBrowser.dark"), tooltip: "Tab" },
@@ -85,8 +91,48 @@ Item {
     if (!current || inUse || applyProc.running) return
     target = current.name
     error = ""
+    progress = 0
+    megabytes = 0
+    size = 0
     applyProc.command = [omarchyPath + "/bin/" + (isInstalled ? "omarchy-theme-set" : "omarchy-theme-install"), target]
     applyProc.running = true
+  }
+
+  // "Downloading 30 MB", when omarchy-theme-fetch could tell, and then git's
+  // "Receiving objects:  40% (14/35), 12.06 MiB | 6.09 MiB/s".
+  function readProgress(line) {
+    var total = /^Downloading (\d+) MB$/m.exec(line)
+    if (total) size = Number(total[1])
+
+    var received = /^Receiving objects: +(\d+)%[^,]*(?:, ([\d.]+) ([KMG])iB)?/m.exec(line)
+    if (!received) return
+    if (received[2]) megabytes = Math.min(size, received[2] * { K: 1 / 1024, M: 1, G: 1024 }[received[3]])
+    progress = size > 0 && received[1] !== "100" ? megabytes / size : received[1] / 100
+  }
+
+  function installingLabel() {
+    var label = I18n.t("themeBrowser.installing")
+    if (progress === 0 || progress === 1) return label
+    return label + "  " + (size > 0
+      ? I18n.formatNumber(megabytes, 0) + " / " + I18n.formatNumber(size) + " MB"
+      : I18n.formatNumber(Math.round(progress * 100)) + "%")
+  }
+
+  // Days as the site gives them, whatever the time zone here.
+  function formatDay(day) {
+    return new Date(day.slice(0, 10) + "T00:00").toLocaleDateString(Qt.locale(I18n.formatLocale), Locale.ShortFormat)
+  }
+
+  function facts(theme) {
+    return [
+      { label: I18n.t("themeBrowser.starCount"), value: I18n.formatNumber(theme.stars) },
+      { label: I18n.t("themeBrowser.installs"), value: I18n.formatNumber(theme.installs) },
+      { label: I18n.t("themeBrowser.wallpapers"),
+        value: I18n.formatNumber(theme.wallpapers) + " · " + I18n.formatNumber(Math.max(1, Math.round(theme.bytes / 1048576))) + " MB" },
+      { label: I18n.t("themeBrowser.updated"), value: formatDay(theme.updated) },
+      { label: I18n.t("themeBrowser.listed"), value: formatDay(theme.added) },
+      { label: I18n.t("themeBrowser.license"), value: theme.license || "–" }
+    ]
   }
 
   function openPage() {
@@ -132,6 +178,10 @@ Item {
     id: applyProc
     environment: ({ GIT_TERMINAL_PROMPT: "0" })
     stdout: StdioCollector { id: applyOutput; waitForEnd: true }
+    stderr: SplitParser {
+      splitMarker: "\r"
+      onRead: function(line) { root.readProgress(line) }
+    }
     onExited: function(exitCode) {
       var reason = /^Error: (.+)$/m.exec(applyOutput.text)
       if (exitCode !== 0) root.error = reason ? reason[1] : I18n.t("themeBrowser.applyFailed")
@@ -317,6 +367,11 @@ Item {
               size: 480
               width: parent.width
               border.width: tile.selected ? Math.max(1, Style.space(2)) : 0
+
+              Progress {
+                visible: applyProc.running && root.target === tile.modelData.name
+                height: Style.space(6)
+              }
             }
 
             Column {
@@ -362,39 +417,141 @@ Item {
         font.pixelSize: Style.font.title
       }
 
-      Column {
+      // Scrolls where a small screen has no room for all of it.
+      Flickable {
         id: detail
         anchors.top: grid.top
         anchors.topMargin: grid.gap / 2
+        anchors.bottom: grid.bottom
         anchors.right: header.right
         width: Math.round(card.width * 0.3)
-        spacing: Style.spacing.xl
+        contentHeight: details.height
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
         visible: root.current !== null
 
-        Preview {
-          theme: root.current
-          size: 1200
-          width: parent.width
-        }
-
         Column {
+          id: details
           width: parent.width
-          spacing: Style.spacing.xs
+          spacing: Style.spacing.xl
 
-          Line {
-            text: root.current ? root.current.title : ""
-            font.pixelSize: Style.font.display
-            font.bold: true
+          Preview {
+            theme: root.current
+            size: 1200
+            width: parent.width
+          }
+
+          Column {
+            width: parent.width
+            spacing: Style.spacing.xs
+
+            Line {
+              text: root.current ? root.current.title : ""
+              font.pixelSize: Style.font.display
+              font.bold: true
+            }
+
+            Line {
+              text: root.current ? I18n.t("themeBrowser.byArtist").arg(root.current.artist) : ""
+              opacity: 0.6
+            }
+          }
+
+          Row {
+            width: parent.width
+            spacing: Style.spacing.lg
+
+            Button {
+              id: applyButton
+              width: parent.width - pageButton.width - parent.spacing
+              bordered: true
+              selected: !root.inUse
+              foreground: root.foreground
+              accent: root.accent
+              fontFamily: root.fontFamily
+              fontSize: Style.font.subtitle
+              iconSize: Style.font.subtitle
+              verticalPadding: Style.spacing.xl
+              iconText: root.busy && root.progress % 1 === 0 ? "\uf110" : root.inUse ? "\uf00c" : ""
+              iconSpinning: root.busy
+              text: root.busy && !root.isInstalled ? root.installingLabel()
+                : root.inUse ? I18n.t("themeBrowser.inUse")
+                : root.isInstalled ? I18n.t("themeBrowser.use") : I18n.t("themeBrowser.install")
+              onClicked: root.apply()
+
+              Progress {
+                visible: root.busy
+                height: parent.height
+                opacity: 0.25
+              }
+            }
+
+            Button {
+              id: pageButton
+              height: applyButton.height
+              bordered: true
+              foreground: root.foreground
+              accent: root.accent
+              fontFamily: root.fontFamily
+              iconText: "\uf08e"
+              tooltipText: I18n.t("themeBrowser.page") + "  Ctrl+O"
+              onClicked: root.openPage()
+            }
           }
 
           Line {
-            text: root.current ? I18n.t("themeBrowser.byArtist").arg(root.current.artist) : ""
-            opacity: 0.6
+            visible: root.isTarget && root.error !== ""
+            text: root.error
+            color: Commons.Color.urgent
+            wrapMode: Text.Wrap
           }
 
           Line {
-            text: root.current ? "\uf005  " + I18n.formatNumber(root.current.stars) + "     \uf019  " + I18n.formatNumber(root.current.installs) : ""
-            opacity: 0.6
+            visible: text !== ""
+            text: root.current ? root.current.description || "" : ""
+            wrapMode: Text.Wrap
+            maximumLineCount: 3
+            font.pixelSize: Style.font.bodySmall
+          }
+
+          Grid {
+            id: factGrid
+            width: parent.width
+            columns: 3
+            rowSpacing: Style.spacing.xl
+
+            Repeater {
+              model: root.current ? root.facts(root.current) : []
+
+              Column {
+                required property var modelData
+                width: factGrid.width / factGrid.columns
+
+                Line {
+                  text: parent.modelData.label
+                  opacity: 0.6
+                  font.pixelSize: Style.font.bodySmall
+                }
+
+                Line { text: parent.modelData.value }
+              }
+            }
+          }
+
+          Row {
+            id: swatches
+            width: parent.width
+
+            Repeater {
+              model: ["background", "foreground", "accent", "red", "yellow", "green", "cyan", "blue", "magenta"]
+
+              Rectangle {
+                required property string modelData
+                width: swatches.width / 9
+                height: Style.space(28)
+                color: root.current ? root.current.colors[modelData] : "transparent"
+              }
+            }
           }
 
           Line {
@@ -403,41 +560,6 @@ Item {
             opacity: 0.6
             font.pixelSize: Style.font.bodySmall
           }
-        }
-
-        Button {
-          width: parent.width
-          bordered: true
-          selected: !root.inUse
-          foreground: root.foreground
-          accent: root.accent
-          fontFamily: root.fontFamily
-          fontSize: Style.font.subtitle
-          verticalPadding: Style.spacing.xl
-          iconText: root.busy ? "\uf110" : root.inUse ? "\uf00c" : ""
-          iconSpinning: root.busy
-          text: root.busy && !root.isInstalled ? I18n.t("themeBrowser.installing")
-            : root.inUse ? I18n.t("themeBrowser.inUse")
-            : root.isInstalled ? I18n.t("themeBrowser.use") : I18n.t("themeBrowser.install")
-          onClicked: root.apply()
-        }
-
-        Button {
-          width: parent.width
-          bordered: true
-          foreground: root.foreground
-          accent: root.accent
-          fontFamily: root.fontFamily
-          text: I18n.t("themeBrowser.page")
-          tooltipText: "Ctrl+O" // i18n: ignore
-          onClicked: root.openPage()
-        }
-
-        Line {
-          visible: root.isTarget && root.error !== ""
-          text: root.error
-          color: Commons.Color.urgent
-          wrapMode: Text.Wrap
         }
       }
     }
@@ -453,12 +575,29 @@ Item {
     elide: Text.ElideRight
   }
 
+  component Progress: Rectangle {
+    anchors.left: parent.left
+    anchors.bottom: parent.bottom
+    width: parent.width * root.progress
+    radius: Math.min(parent.radius, height / 2)
+    color: root.accent
+
+    Behavior on width {
+      enabled: applyProc.running
+      NumberAnimation {
+        duration: Style.duration(250)
+        easing.type: Easing.Bezier
+        easing.bezierCurve: Style.easeOut
+      }
+    }
+  }
+
   component Preview: Rectangle {
     property var theme: null
     property int size: 480
 
     height: Math.round(width * 9 / 16)
-    color: theme ? theme.background : "transparent"
+    color: theme ? theme.colors.background : "transparent"
     border.color: root.accent
 
     Image {

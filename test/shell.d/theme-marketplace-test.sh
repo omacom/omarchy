@@ -85,28 +85,28 @@ mkdir -p "$theme"
 pass "a theme of the user's own is never replaced"
 
 jq -n --arg commit "$first" '{themes: [
-  {slug: "dune", name: "Dune", author: "paul", mode: "dark", hue: "orange", stars: 1, added_at: "2026-01-01", tags: ["sand"], $commit},
-  {slug: "../up", name: "Up", author: "x", mode: "dark", hue: "red", stars: 1, added_at: "2026-01-01", tags: [], $commit}
-]}' >"$site/catalog.min.json"
-echo '{"themes": {"dune": {"week": 7}}}' >"$site/metrics.json"
-[[ $(omarchy-theme-catalog | jq -c 'map([.name, .installs, .words])') == '[["dune",7,"dune dune paul orange sand"]]' ]] ||
+  {slug: "dune", name: "Dune", author: {login: "paul"}, mode: "dark", hue: "orange", stars: 1, added_at: "2026-01-01", tags: ["sand"], $commit},
+  {slug: "../up", name: "Up", author: {login: "x"}, mode: "dark", hue: "red", stars: 1, added_at: "2026-01-01", tags: [], $commit}
+]}' >"$site/catalog.json"
+echo '{"themes": {"dune": {"total": 9, "week": 7}}}' >"$site/metrics.json"
+[[ $(omarchy-theme-catalog | jq -c 'map([.name, .installs, .recent, .words])') == '[["dune",9,7,"dune dune paul orange sand"]]' ]] ||
   fail "the catalog lists the themes that can be installed" "$(omarchy-theme-catalog)"
 
-echo '<html>Sign in to the Wi-Fi</html>' >"$site/catalog.min.json"
-touch -d '2 hours ago' "$XDG_CACHE_HOME/omarchy/theme-catalog/catalog.json"
+echo '<html>Sign in to the Wi-Fi</html>' >"$site/catalog.json"
+touch -d '2 hours ago' "$XDG_CACHE_HOME/omarchy/theme-catalog/themes.json"
 [[ $(omarchy-theme-catalog 2>/dev/null | jq length) == 1 ]] || fail "the last catalog answers when the site can't"
 pass "the last catalog answers when the site can't"
 
 run_node_test <<'JS'
 const { visible } = requireFromRoot('shell/plugins/theme-browser/ThemeBrowserModel.js')
 const themes = [
-  { title: 'Old', mode: 'dark', added: '2026-01-01', stars: 9, installs: 1, words: 'old amber sand' },
-  { title: 'New', mode: 'light', added: '2026-03-01', stars: 1, installs: 1, words: 'new teal' },
-  { title: 'Hot', mode: 'dark', added: '2026-02-01', stars: 0, installs: 5, words: 'hot amber' }
+  { title: 'Old', mode: 'dark', added: '2026-01-01', stars: 9, recent: 1, words: 'old amber sand' },
+  { title: 'New', mode: 'light', added: '2026-03-01', stars: 1, recent: 1, words: 'new teal' },
+  { title: 'Hot', mode: 'dark', added: '2026-02-01', stars: 0, recent: 5, words: 'hot amber' }
 ]
 const titles = (...args) => visible(themes, ...args).map(theme => theme.title).join(' ')
 
-assertEqual(titles('', 'all', 'trending'), 'Hot Old New', 'trending is by installs, then stars')
+assertEqual(titles('', 'all', 'trending'), 'Hot Old New', 'trending is by recent installs, then stars')
 assertEqual(titles('', 'all', 'newest'), 'New Hot Old', 'newest is by the day listed')
 assertEqual(titles('', 'all', 'stars'), 'Old New Hot', 'stars is by stars')
 assertEqual(titles('AMBER sand', 'all', 'trending'), 'Old', 'a search finds every word')

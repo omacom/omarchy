@@ -8,7 +8,7 @@ function visible(themes, search, mode, sort) {
       && words.every(function(word) { return theme.words.indexOf(word) !== -1 })
   }).sort(function(a, b) {
     return (sort === "newest" && b.added.localeCompare(a.added))
-      || (sort === "trending" && b.installs - a.installs)
+      || (sort === "trending" && b.recent - a.recent)
       || b.stars - a.stars
       || a.title.localeCompare(b.title)
   })

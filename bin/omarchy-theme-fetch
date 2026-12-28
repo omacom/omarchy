@@ -44,7 +44,14 @@ new=$(mktemp -d "${theme%/*}/.$name.XXXXXX")
 trap 'rm -rf "$new"' EXIT
 
 git -C "$new" init -q
-git -C "$new" fetch -q --depth 1 -- "$repo" "$commit" || fail "Could not download '$name'."
+# Git counts files, and one wallpaper can be most of a theme, so its size comes
+# from GitHub. The theme browser reads both this line and git's progress, which
+# git leaves out for a repo of few files unless the limit is lowered.
+if [[ $repo == https://github.com/* ]] &&
+  size=$(curl -fsSL --max-time 5 "https://api.github.com/repos/${repo#https://github.com/}/git/trees/$commit?recursive=1" 2>/dev/null | jq -e '[.tree[].size // 0] | add / 1048576 | ceil'); then
+  echo "Downloading $size MB" >&2
+fi
+LC_ALL=C git -C "$new" -c fetch.unpackLimit=1 fetch --progress --depth 1 -- "$repo" "$commit" || fail "Could not download '$name'."
 git -C "$new" checkout -q --detach "$commit"
 # In .git, where no repo can put a file of its own.
 echo "$commit" >"$new/$marker"

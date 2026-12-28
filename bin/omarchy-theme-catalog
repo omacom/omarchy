@@ -23,7 +23,7 @@ refresh() {
 }
 
 mkdir -p "$CACHE"
-refresh "$CATALOG_URL/catalog.min.json" catalog.json &
+refresh "$CATALOG_URL/catalog.json" themes.json &
 refresh "$METRICS_URL" metrics.json &
 wait
 
@@ -33,8 +33,9 @@ metrics="$CACHE/metrics.json"
 jq -c --arg url "$CATALOG_URL" --slurpfile metrics "$metrics" '
   [.themes[]
     | select((.slug | test("^[a-z0-9_][a-z0-9._+-]*$")) and (.commit | test("^[0-9a-f]{40}$")))
-    | {name: .slug, title: .name, artist: .author, mode, background, stars, added: .added_at, tags,
-        installs: ($metrics[0].themes[.slug].week // 0),
+    | {name: .slug, title: .name, artist: .author.login, mode, stars, added: .added_at, updated: .pushed_at, tags,
+        description, license, wallpapers: .backgrounds.count, bytes: .backgrounds.total_bytes, colors,
+        installs: ($metrics[0].themes[.slug].total // 0), recent: ($metrics[0].themes[.slug].week // 0),
         preview: "\($url)/previews/\(.slug)/\(.commit)",
-        words: ([.name, .slug, .author, .hue] + .tags | join(" ") | ascii_downcase)}]
-' "$CACHE/catalog.json"
+        words: ([.name, .slug, .author.login, .hue] + .tags | join(" ") | ascii_downcase)}]
+' "$CACHE/themes.json"
