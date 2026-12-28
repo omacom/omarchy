@@ -451,6 +451,18 @@ function shouldRepromptPassphrase(reason, needsCredentials, reasons, isEnterpris
   return !isEnterprise && reason === r.WifiNetworkLost
 }
 
+// NetworkManager failures also fail rollcall, even with a working driver.
+function parseWifiRollcallMissing(raw) {
+  try {
+    var report = JSON.parse(raw)
+    return Array.isArray(report.checks) && report.checks.some(function(check) {
+      return check && check.id === "wifi" && check.result === "fail" && check.reason === "no-interface"
+    })
+  } catch (e) {
+    return false
+  }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     parseNetworkStatus: parseNetworkStatus,
@@ -484,6 +496,7 @@ if (typeof module !== "undefined") {
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,
     networkFailureReason: networkFailureReason,
-    shouldRepromptPassphrase: shouldRepromptPassphrase
+    shouldRepromptPassphrase: shouldRepromptPassphrase,
+    parseWifiRollcallMissing: parseWifiRollcallMissing
   }
 }
