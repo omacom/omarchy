@@ -44,7 +44,7 @@ See [dual boot with Windows](04-dual-boot-install.md). To run Windows inside Oma
 
 ### How do I switch between keyboard layouts?
 
-Pick the layouts you want under _Setup > Keyboard > Keyboard Inputs_ in the Omarchy menu, then press `Super + I` to cycle through them, and `Super + Shift + I` to go back. The top bar shows your current layout once you have more than one, and you can click it to switch too. See [Keyboard, Mouse, Trackpad](35-keyboard-mouse-trackpad.md).
+Pick the layouts you want under _Setup > Keyboard > Layouts_ in the Omarchy menu, then press `Super + I` to cycle through them, and `Super + Shift + I` to go back. The top bar shows your current layout once you have more than one, and you can click it to switch too. See [Keyboard, Mouse, Trackpad](35-keyboard-mouse-trackpad.md).
 
 ### How do I change the clock format to 12-hour?
 
@@ -64,11 +64,11 @@ Run _Setup > Region > Timezone_ in the Omarchy menu and pick from the list. If t
 
 ### How do I change my DNS, share my Wi-Fi, or check my connection speed?
 
-DNS is under _Setup > Network > DNS_, _Setup > Network > QR Code_ shows a code a phone can scan to join your Wi-Fi, and _Trigger > Speed Test > Network Speed Test_ measures your connection. See [networking](36-networking.md).
+DNS is under _Setup > Network > DNS_, _Setup > Network > QR Code_ shows a code a phone can scan to join your Wi-Fi, and _Trigger > Speed Test > Network_ measures your connection. See [networking](36-networking.md).
 
 ### How do I check how fast my disk is?
 
-_Trigger > Speed Test > Disk Speed Test_ measures live read and write speed on your drive, or `omarchy disk speedtest` from the terminal.
+_Trigger > Speed Test > Disk_ measures live read and write speed on your drive, or `omarchy disk speedtest` from the terminal.
 
 ## Printers and displays
 

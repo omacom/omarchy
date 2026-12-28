@@ -1,32 +1,32 @@
 # Windows VM
 
-Microsoft Office gibi mutlaka sahip olmanız gereken bir Windows programı varsa, Windows 11'i doğrudan Omarchy masaüstünüzde bir sanal makinede (VM) çalıştırabilirsiniz. Sıradan uygulamalar için tasarlandı: GPU passthrough yok, bu yüzden oyun oynamak veya video düzenlemek için uygun değil. Yalnızca x86_64 makinelerde kullanılabilir.
+Mutlaka kullanmanız gereken bir Windows programı varsa, Microsoft Office gibi, Windows 11'i Omarchy masaüstünüzde doğrudan bir sanal makinede (VM) çalıştırabilirsiniz. Normal uygulamalar için tasarlanmıştır: GPU passthrough yoktur, bu yüzden oyun oynamak veya video düzenlemek için uygun değildir. x86_64 ve aarch64 makinelerde kullanılabilir (aarch64 üzerinde, Omarchy çalıştıran Apple Silicon Mac'ler de dahil olmak üzere, Arm üzerinde Windows 11 kurulumu).
 
 ## Kurulum
 
 Başlamadan önce iki şeyi kontrol edin:
 
-- **Sanallaştırma.** Makinenizde, çoğu makinenin desteklediği, Linux'un içinde yerleşik olarak bulunan sanallaştırma olan KVM'ye ihtiyacınız var. Bazen BIOS'ta kapalıdır ve durum buysa kurulum programı bunu size söyler.
-- **Disk alanı.** Windows'a verdiğiniz alanın yanı sıra, imajın kendisi için yaklaşık 10GB alana ihtiyacınız var.
+- **Sanallaştırma.** Makinenizde Linux'a yerleşik sanallaştırma olan KVM olması gerekir, çoğu makine bunu destekler. x86_64'te bazen BIOS'ta kapalıdır; aarch64'te Linux'un hypervisor moduna (EL2) erişerek başlatılması gerekir. Kurulum programı KVM kullanılamıyorsa size söyler.
+- **Disk alanı.** Windows'a verdiğiniz kadar alana, ayrıca imajın kendisi için yaklaşık 10GB alana ihtiyacınız var.
 
-Sonra:
+Ardından:
 
-1. Omarchy menüsünden (`Super + Space`) _Install > Windows_ seçeneğini seçin.
+1. Omarchy menüsünden (`Super + Space`) _Install > Windows_ öğesini seçin.
 2. Ne kadar RAM, kaç CPU çekirdeği ve ne kadar disk vereceğinizi yanıtlayın (64GB veya daha fazlası mantıklı alt sınırdır).
-3. Bir Windows kullanıcı adı ve parolası seçin. Bunları boş bırakırsanız `docker` / `admin` alırsınız.
-4. İndirmeyi bekleyin. 10-15 dakika normaldir ve ilerlemeyi tarayıcıda `http://127.0.0.1:8006` adresinden takip edebilirsiniz. Tarayıcı, konsolu açmadan önce aynı kullanıcı adı ve parolayı sorar.
+3. Bir Windows kullanıcı adı ve parolası seçin. Bunları boş bırakırsanız `docker` / `admin` elde edersiniz.
+4. İndirmeyi bekleyin. 10-15 dakika normaldir ve ilerlemeyi tarayıcıda `http://127.0.0.1:8006` adresinden takip edebilirsiniz. Tarayıcı, konsolu açmadan önce aynı kullanıcı adı ve parolayı ister.
 
 ![Omarchy üzerinde bir pencerede çalışan, Outlook açık bir Windows masaüstü](images/windows-vm.webp)
 
 ## Kullanımı
 
-Kurulduktan sonra, Omarchy menüsünden (`Super + Space`) _Windows_ uygulamasını başlatın. Bu, zaten çalışmıyorsa VM'yi başlatır ve Windows'un kendi uzak masaüstü protokolü olan RDP üzerinden size tam ekran bağlanır. Soğuk başlatmada 15-30 saniye süre tanıyın.
+Kurulum tamamlandıktan sonra Omarchy menüsünden (`Super + Space`) _Windows_ uygulamasını başlatın. Bu, VM zaten çalışmıyorsa onu başlatır ve sizi Windows'un kendi uzak masaüstü protokolü olan RDP üzerinden tam ekran bağlar. Soğuk başlatmada 15-30 saniye süre verin.
 
-Oturum sesi, mikrofonunuzu ve paylaşılan bir panoyu taşır, bu yüzden Linux ve Windows arasında metin kopyalamak sorunsuz çalışır. Çözünürlük pencerenizi takip eder ve Omarchy ekran ölçeklendirmenizi iletir, bu yüzden HiDPI bir ekranda bulanık bir karmaşa olmaz.
+Oturum sesi, mikrofonunuzu ve paylaşılan bir panoyu taşır, bu yüzden Linux ile Windows arasında metin kopyalamak sorunsuz çalışır. Çözünürlük pencerenizi takip eder ve Omarchy ekran ölçeklendirmenizi aktarır, böylece HiDPI ekranda bulanık bir karmaşa olmaz.
 
-Pencereyi kapattığınızda VM otomatik olarak kapanır. Onun yerine çalışmaya devam etmesini isterseniz, diyelim içinde çalışan bir şeyiniz var, onun yerine `omarchy windows vm launch --keep-alive` ile başlatın.
+Pencereyi kapattığınızda VM otomatik olarak kapanır. Bunun yerine çalışır durumda bırakmayı tercih ederseniz, diyelim içinde çalışan bir işiniz var, `omarchy windows vm launch --keep-alive` ile başlatın.
 
-Kontrollerin geri kalanı aynı komutta:
+Kontrollerin geri kalanı aynı komut üzerindedir:
 
 ```bash
 omarchy windows vm status    # is it running?
@@ -36,22 +36,22 @@ omarchy windows vm launch    # start and connect
 
 ## Dosya paylaşımı
 
-Ev dizininizdeki `~/Windows` dizini VM ile otomatik olarak paylaşılır. Windows'un erişmesini istediğiniz dosyaları oraya koyun. VM'nin kendi sanal diski `~/.windows` içinde bulunur.
+Ana dizininizdeki `~/Windows` dizini VM ile otomatik olarak paylaşılır. Windows'un erişmesini istediğiniz dosyaları oraya koyun. VM'nin kendi sanal diski `~/.windows` içinde bulunur.
 
-Windows, dosya sisteminizdeki başka hiçbir şeye ulaşamaz, bu yüzden Windows tarafındaki herhangi bir kötü şeye karşı güvendesiniz. Ağınızdaki hiçbir şey de Windows'a ulaşamaz: portları yalnızca localhost üzerinde yanıt verir ve 8006 portundaki web konsolu Windows kullanıcı adı ve parolasını sorar, bu yüzden başka bir yerel hesap VM'yi yönetemez.
+Windows dosya sisteminizde başka hiçbir şeye ulaşamaz, bu yüzden Windows tarafındaki hiçbir kötü şeyden etkilenmezsiniz. Ağınızdaki hiçbir şey de Windows'a ulaşamaz: portları yalnızca localhost üzerinde yanıt verir ve 8006 portundaki web konsolu Windows kullanıcı adı ve parolasını sorar, böylece başka bir yerel hesap VM'yi çalıştıramaz.
 
-Her iki klasör de size ait dizinlere symlink olabilir; bu, sanal diski daha büyük bir sürücüde tutmak istediğinizde kullanışlıdır. Kurulum programı, boş alanı gerçekten `~/.windows` dizinini barındıran dosya sisteminde ölçer. İkisini ayrı dizinler olarak tutun ve birini diğerinin içine koymayın: kaldırma işlemi disk dizinini boşaltır ve paylaşılanı korur, Omarchy de ikisini birbirinden ayırt edemezse hiçbir şeyi kaldırmayı reddeder.
+Her iki klasör de size ait dizinlere symlink olabilir, bu sanal diski daha büyük bir sürücüde tutmak istediğinizde kullanışlıdır. Kurulum programı, `~/.windows` dizinini gerçekten barındıran dosya sistemindeki boş alanı ölçer. İkisini ayrı dizinler olarak tutun ve birini diğerinin içine koymayın: kaldırma işlemi disk dizinini boşaltır ve paylaşılanı korur, Omarchy ikisini ayırt edemezse hiçbir şeyi kaldırmayı reddeder.
 
 ## Lisanslama
 
-Kurulan sürüm, etkinleştirilmemiş Windows 11 Pro'dur. Kısıtlı özellikleri kullanmak için kendi lisans anahtarınıza ihtiyacınız olacak.
+Kurulan sürüm Windows 11 Pro'dur, etkinleştirilmemiştir. Kilitli özellikleri kullanmak için kendi lisans anahtarınıza ihtiyacınız olacaktır.
 
-Bu bilgisayar Windows ile geldiyse, OEM anahtarı Omarchy kurduktan sonra bile firmware'de hâlâ durur. `omarchy windows key` ile yazdırın. Bu anahtar bu makineye bağlıdır. Bu donanıma yeniden kurulan Windows'u etkinleştirir, ancak genellikle VM'yi etkinleştirmez.
+Bu bilgisayar Windows ile birlikte geldiyse, OEM anahtarı Omarchy kurduktan sonra bile firmware içinde hâlâ durur. `omarchy windows key` ile yazdırın. Bu anahtar bu makineye bağlıdır. Bu donanımda yeniden kurulan Windows'u etkinleştirir, ancak genellikle VM'yi etkinleştirmez.
 
 ## Değiştirme veya kaldırma
 
-Kaynak tahsisini daha sonra değiştirmek için bir terminalde `omarchy windows vm install` çalıştırın; bu, VM'nin yapılandırmasını yanıtlarınızdan yeniden yazar.
+Kaynak tahsisini daha sonra değiştirmek için bir terminalde `omarchy windows vm install` çalıştırın; bu, VM'nin yapılandırmasını yanıtlarınıza göre yeniden yazar.
 
-VM'nin Docker Compose dosyası `/var/lib/omarchy/windows/docker-compose.yml` konumunda bulunur ve root'a aittir, bu yüzden sizin olarak çalışan bir işlem onu yeniden yazamaz. Elle düzenlemeniz gerekirse (örneğin bir USB cihazı bağlamak için), `sudo` ile düzenleyin ve tüm seçeneklere [Dockur Windows projesinden](https://github.com/dockur/windows) bakın.
+VM'nin Docker Compose dosyası `/var/lib/omarchy/windows/docker-compose.yml` konumunda bulunur ve root'a aittir, bu yüzden sizin kullanıcınızla çalışan bir işlem onu yeniden yazamaz. Elle düzenlemeniz gerekirse (örneğin bir USB cihazı bağlamak için), `sudo` ile düzenleyin ve tüm seçenekleri [Dockur Windows projesi](https://github.com/dockur/windows) sayfasında görün.
 
-Her şeyden kurtulmak için Omarchy menüsünden _Remove > Windows_ seçeneğini kullanın. Bu, `~/.windows` içindeki VM diskini ve Windows içine kurulan her şeyi siler, bu yüzden önce ihtiyacınız olan her şeyi VM'den dışarıya kopyalayın. Paylaşılan `~/Windows` klasörünüze dokunulmaz.
+Her şeyden kurtulmak için Omarchy menüsünden _Remove > Windows_ öğesini kullanın. Bu, `~/.windows` içindeki VM diskini ve Windows içine kurulan her şeyi siler, bu yüzden önce ihtiyacınız olan her şeyi VM'den dışarı kopyalayın. Paylaşılan `~/Windows` klasörünüz olduğu gibi bırakılır.

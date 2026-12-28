@@ -18,6 +18,7 @@ QtObject {
   property var shellConfig: null
   property var defaultsConfig: null
   property var idleConfig: ({})
+  property var lockConfig: ({})
   property bool sessionLocked: false
 
   property var _serviceLookup: null
