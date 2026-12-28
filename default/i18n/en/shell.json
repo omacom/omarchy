@@ -911,5 +911,6 @@
   "vm.startService": "Start omamox.service to launch VMs",
   "vm.missing": "omamox not found in PATH",
   "vm.offline": "Daemon off — start omamox.service",
-  "vm.noImage": "No base image — seal or import one first"
+  "vm.noImage": "Pull Omarchy Cloud",
+  "vm.pullingCloud": "Pulling Omarchy Cloud…"
 }
