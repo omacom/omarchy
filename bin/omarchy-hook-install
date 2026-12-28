@@ -35,6 +35,11 @@ if [[ ! -f $HOOK_FILE ]]; then
   exit 1
 fi
 
+if [[ $HOOK_NAME == .* || $HOOK_NAME == *.sample ]]; then
+  echo "Rename $HOOK_NAME before installing it. Omarchy skips hidden files and .sample hooks." >&2
+  exit 2
+fi
+
 mkdir -p "$HOOK_DIR"
 cp -- "$HOOK_FILE" "$HOOK_PATH"
 chmod 755 "$HOOK_PATH"

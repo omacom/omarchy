@@ -97,6 +97,11 @@ for name in . .. ../../evil sub/dir; do
   refused "omarchy state set refuses a state name of $name" "$ROOT/bin/omarchy-state" set "$name"
 done
 
+for name in .hidden hook.sample; do
+  cp "$source_hook" "$work_dir/$name"
+  refused "omarchy hook install refuses a file the runner skips: $name" "$ROOT/bin/omarchy-hook-install" post-update "$work_dir/$name"
+done
+
 # clear takes patterns by design ("state-name-or-pattern") and matches
 # basenames through find -name, so it can never walk out of the directory.
 touch "$state_dir/restart-a-required" "$state_dir/restart-b-required" "$state_dir/keep-me"
