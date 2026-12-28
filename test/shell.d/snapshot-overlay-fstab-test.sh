@@ -44,5 +44,5 @@ if [[ -x $busybox ]]; then
     fail "snapshot overlay rewrites the fstab root line under busybox" "$actual"
   pass "snapshot overlay rewrites the fstab root line under busybox"
 else
-  skip "snapshot overlay rewrites the fstab root line under busybox"
+  skip "$busybox not found; skipping the snapshot overlay fstab rewrite under busybox"
 fi
