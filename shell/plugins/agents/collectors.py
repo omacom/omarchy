@@ -1585,6 +1585,9 @@ def _opencode_read(conn: sqlite3.Connection, providers: Iterable[str], accept: A
 
   try:
     conn.execute("PRAGMA query_only = ON")
+    # Keep the first-step lookup and the messages it describes on one snapshot.
+    if not conn.in_transaction:
+      conn.execute("BEGIN")
     tables = {name for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     if "session" in tables and {"id", "parent_id"} <= _table_columns(conn, "session"):
       children = {str(session_id) for (session_id,) in conn.execute("SELECT id FROM session WHERE parent_id IS NOT NULL")}
@@ -1641,29 +1644,17 @@ def _opencode_read(conn: sqlite3.Connection, providers: Iterable[str], accept: A
         source += " LEFT JOIN session s ON s.id = m.session_id"
         session_created = "s.time_created"
       gate = " OR ".join("m.data LIKE ?" for _ in patterns)
-      # This collector's own steps and prompts, in one pass, read before the
-      # first steps they need, which are looked up for their sessions alone.
-      own_steps: list[tuple[Any, Any, Any, Any]] = []
-      own_prompts: list[tuple[Any, Any, Any, Any]] = []
-      for message_id, session_id, raw, since, is_step, is_prompt in conn.execute(
-        f"SELECT {row_id}, m.session_id, m.data, {session_created},"
-        " m.data LIKE '%\"role\"%:%\"assistant\"%', m.data LIKE '%\"role\"%:%\"user\"%'"
-        f" FROM {source} WHERE ({gate})",
-        patterns,
-      ):
-        if is_step:
-          own_steps.append((message_id, session_id, raw, since))
-        if is_prompt:
-          own_prompts.append((message_id, session_id, raw, since))
       # The first step that spent tokens on each user message across every
       # provider, so a tool loop that switches providers books its prompt
       # once, on whichever collector took that step. Only valid JSON is read,
       # so one odd row can't fail the query, and a step counts as first only
       # if take() would keep it: its tokens and time pass the same checks,
       # so a damaged step never takes the prompt from a valid one after it.
-      # A session's first steps are its own, so only the sessions above are
-      # read, through opencode's index on session_id, each id as stored.
-      sessions = list(dict.fromkeys(session_id for _, session_id, _, _ in own_steps + own_prompts))
+      # Find the sessions first so we can stream their messages below
+      # without holding every reply and user diff in memory.
+      sessions = [sid for (sid,) in conn.execute(f"SELECT DISTINCT m.session_id FROM message m WHERE {gate}", patterns)]
+      if not sessions:
+        return answered(), None
       for session_id, parent, first_id, created, tokens, since in conn.execute(
         "SELECT session_id, parent, id, created, tokens, since"
         " FROM (SELECT id, session_id, j, since, json_extract(j, '$.parentID') AS parent, json_extract(j, '$.time.created') AS created,"
@@ -1675,7 +1666,7 @@ def _opencode_read(conn: sqlite3.Connection, providers: Iterable[str], accept: A
         " AND json_extract(j, '$.summary') IS NOT 1 AND json_extract(j, '$.mode') IS NOT 'compaction'"
         " ORDER BY session_id, parent, created, CAST(id AS TEXT)",
         (json.dumps(sessions, default=str),),
-      ) if sessions else ():
+      ):
         turn = (str(session_id), str(parent))
         if turn in firsts:
           continue
@@ -1686,24 +1677,33 @@ def _opencode_read(conn: sqlite3.Connection, providers: Iterable[str], accept: A
         except Exception:
           continue
         firsts[turn] = str(first_id)
-      for message_id, session_id, raw, since in own_steps:
-        take(message_id, session_id, raw, "", None, since)
       # A typed prompt no step answered (its request failed or was cut off)
       # books itself, without tokens, on the model the user row names, the
       # one opencode sent it to. A compaction's marker is answered by its
       # summary, and one in a subagent's session isn't typed.
-      waiting: list[tuple[Any, str, dict]] = []
-      for message_id, session_id, raw, since in own_prompts:
+      waiting: list[tuple[Any, str, UsageRow]] = []
+      for message_id, session_id, raw, since, is_step, is_prompt in conn.execute(
+        f"SELECT {row_id}, m.session_id, m.data, {session_created},"
+        " m.data LIKE '%\"role\"%:%\"assistant\"%', m.data LIKE '%\"role\"%:%\"user\"%'"
+        f" FROM {source} WHERE ({gate})",
+        patterns,
+      ):
+        if is_step:
+          take(message_id, session_id, raw, "", None, since)
+        if not is_prompt or str(session_id) in children or (str(session_id), str(message_id)) in firsts:
+          continue
         try:
           entry = json.loads(raw)
-          if not isinstance(entry, dict) or entry.get("role") != "user" or str(session_id) in children or (str(session_id), str(message_id)) in firsts:
+          if not isinstance(entry, dict) or entry.get("role") != "user":
             continue
           typed_at = number(obj(entry.get("time")).get("created"))
           if typed_at and typed_at < number(since):
             continue
+          row = _opencode_row(session_id, entry, "user", None, accept, empty=True)
         except Exception:
           continue
-        waiting.append((message_id, str(session_id), entry))
+        if row is not None:
+          waiting.append((message_id, str(session_id), row))
       if waiting:
         # The steps that did answer them: a compaction's summary, or a failed
         # request, whose id V2 may have booked the prompt under already.
@@ -1726,19 +1726,13 @@ def _opencode_read(conn: sqlite3.Connection, providers: Iterable[str], accept: A
               steps.setdefault(key, str(step_id))
             except Exception:
               continue
-        for message_id, session_id, entry in waiting:
+        for message_id, session_id, row in waiting:
           key = (session_id, str(message_id))
           # opencode writes the step before it sends the request, so a user
           # row no step names was refused before sending (an unknown model or
           # provider) and counts nowhere.
           step_id = steps.get(key)
           if step_id is None or key in compacted or step_id in seen:
-            continue
-          try:
-            row = _opencode_row(session_id, entry, "user", None, accept, empty=True)
-          except Exception:
-            continue
-          if row is None:
             continue
           seen.add(step_id)
           rows.append(row)

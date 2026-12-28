@@ -23,6 +23,7 @@ import os
 import sqlite3
 import sys
 import time
+import tracemalloc
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -1145,6 +1146,20 @@ check(
   complete and sorted((row.session, row.day, row.prompts) for row in rows if row.prompts) == [("opencode:ses_v2_late", collectors.local_day(yesterday_ms), 1)],
   json.dumps([row._asdict() for row in rows]),
 )
+
+# A collector can match a provider but bill none of its models. Reading
+# those replies should not keep the whole 2 MiB of message JSON alive.
+conn = sqlite3.connect(":memory:")
+conn.execute("CREATE TABLE message (id text, session_id text, data text)")
+conn.executemany("INSERT INTO message VALUES (?, 'ses_other', ?)", (
+  (str(i), step(str(i), 1, now_ms, modelID="x" * 16384)) for i in range(128)
+))
+conn.commit()
+tracemalloc.start()
+rows, error = collectors._opencode_read(conn, ["demo"], lambda *_: False)
+peak = tracemalloc.get_traced_memory()[1]
+tracemalloc.stop()
+check("an opencode scan releases replies billed elsewhere as it reads them", not rows and error is None and peak < 1024 * 1024, str(peak))
 
 # Every collector reads opencode.db through one shared cache, synced from
 # the rows that changed alone: a store left alone isn't read again, and an
