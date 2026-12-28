@@ -18,9 +18,9 @@ complete_words() {
 }
 
 # omarchy system has subcommands of its own (lock, stats, ...) and also takes
-# suspend, hibernate, logout, reboot, firmware, and shutdown as arguments.
+# suspend, hibernate, logout, reboot, bios, and shutdown as arguments.
 system=$(complete_words omarchy system "")
-for word in lock suspend hibernate logout reboot firmware shutdown; do
+for word in lock suspend hibernate logout reboot bios shutdown; do
   grep -qx "$word" <<<"$system" || fail "omarchy system completes $word" "$system"
 done
 [[ -z $(complete_words omarchy reboot "") && -z $(complete_words omarchy suspend "") ]] ||

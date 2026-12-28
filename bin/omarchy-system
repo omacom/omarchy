@@ -5,11 +5,11 @@
 # omarchy:subcommand=hibernate — Hibernate the machine to disk
 # omarchy:subcommand=logout — Log out after closing applications
 # omarchy:subcommand=reboot — Reboot after closing applications
-# omarchy:subcommand=firmware — Reboot into UEFI firmware setup after closing applications
+# omarchy:subcommand=bios — Reboot into UEFI firmware setup after closing applications
 # omarchy:subcommand=shutdown — Shut down after closing applications
 # omarchy:aliases=omarchy suspend | omarchy hibernate | omarchy logout | omarchy reboot | omarchy shutdown
 
-usage="Usage: omarchy-system <suspend|hibernate|logout|reboot|firmware|shutdown>"
+usage="Usage: omarchy-system <suspend|hibernate|logout|reboot|bios|shutdown>"
 for arg in "$@"; do
   case $arg in
     -h | --help) echo "$usage"; exit 0 ;;
@@ -21,6 +21,12 @@ if (( $# > 2 )); then
 fi
 
 action=${1:-}
+[[ $action == "bios" ]] && action=firmware
+
+bios_reboot_supported() {
+  [[ $(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanRebootToFirmwareSetup 2>/dev/null) == 's "yes"' ]]
+}
+
 case $action in
   suspend | hibernate)
     if (( $# != 1 )); then
@@ -74,12 +80,8 @@ notify_failure() {
 
 exit_session() {
   # systemctl only finds out the firmware can't do it after the apps are gone.
-  if [[ $action == "firmware" ]]; then
-    local answer
-    answer=$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanRebootToFirmwareSetup 2>/dev/null)
-    if [[ $answer != 's "yes"' ]]; then
-      return 1
-    fi
+  if [[ $action == "firmware" ]] && ! bios_reboot_supported; then
+    return 1
   fi
 
   local cover_shown=0 cover_pid="" cover_ms="" osd_pid=""
@@ -130,7 +132,9 @@ exit_session() {
   fi
 }
 
-if [[ ${2:-} == "--inhibited" ]]; then
+if [[ $action == "firmware" && ${2:-} == "--supported" ]]; then
+  bios_reboot_supported
+elif [[ ${2:-} == "--inhibited" ]]; then
   exit_session
 elif [[ ${2:-} == "--execute" ]]; then
   if [[ $action == "shutdown" ]]; then

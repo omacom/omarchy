@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# omarchy:summary=Check whether an AMD graphics device is an APU
+# omarchy:args=<sysfs-device>
+# omarchy:hidden=true
+
+[[ $# == 1 ]] || exit 2
+
+# amdgpu exposes vddnb from its APU flag. MI300A hides it.
+grep -qsx -- vddnb "$1"/hwmon/hwmon*/in1_label

@@ -1,0 +1,70 @@
+#!/bin/bash
+
+# omarchy:summary=Warn when the BIOS reserves a large graphics buffer on an AMD APU
+# omarchy:hidden=true
+
+instructions() {
+  local dmi_path=${OMARCHY_DMI_PATH:-/sys/class/dmi/id}
+  if grep -Eiq '^(AZW|Beelink)([[:space:]]|$)|^GTR Pro$' "$dmi_path"/{sys_vendor,board_vendor,product_name} 2>/dev/null; then
+    omarchy-i18n gpu.memoryBeelink
+  else
+    omarchy-i18n gpu.memoryAuto
+  fi
+}
+
+if [[ ${1:-} == "--login" ]]; then
+  # The boot rebuild may finish after the desktop starts.
+  systemd-run --user --quiet --collect --unit=omarchy-gpu-memory-notify --remain-after-exit \
+    --path-property=PathExists=/run/omarchy-gpu-memory-reboot-required --path-property=PartOf=graphical-session.target \
+    --path-property=CollectMode=inactive-or-failed \
+    --property=PartOf=graphical-session.target --property=StartLimitIntervalSec=5min --property=StartLimitBurst=3 \
+    --setenv=OMARCHY_PATH --setenv=PATH "$0" --retuned
+fi
+
+if [[ ${1:-} == "--retuned" ]]; then
+  omarchy-notification-wait 60 || exit 1
+  exec omarchy-notification-send "$(omarchy-i18n gpu.memoryRetunedTitle)" "$(omarchy-i18n gpu.memoryRetunedBody)"
+fi
+
+if [[ ${1:-} == "--confirm" ]]; then
+  prompt=$(omarchy-i18n gpu.memoryConfirm "$(instructions)" | fold -sw 70)
+  if gum confirm --default=false --affirmative "$(omarchy-i18n gpu.memoryRestart)" --negative "$(omarchy-i18n common.no)" "$prompt"; then
+    exec omarchy system bios
+  fi
+  exit 130
+fi
+
+dismissal=gpu-memory-notice-dismissed
+[[ -e $HOME/.local/state/omarchy/$dismissal ]] && exit 0
+
+drm_path="${OMARCHY_DRM_PATH:-/sys/class/drm}"
+meminfo="${OMARCHY_MEMINFO:-/proc/meminfo}"
+gib=$((1024 * 1024 * 1024))
+
+for vram_file in "$drm_path"/card*/device/mem_info_vram_total; do
+  [[ -r $vram_file ]] || continue
+  omarchy-hw-amd-apu "${vram_file%/*}" || continue
+  vram=$(< "$vram_file")
+  ram_kib=$(awk '$1 == "MemTotal:" { print $2 }' "$meminfo")
+  [[ $vram =~ ^[1-9][0-9]*$ && $ram_kib =~ ^[1-9][0-9]*$ ]] || continue
+  ram=$((ram_kib * 1024))
+  total=$((ram + vram))
+  (( vram > 16 * gib || vram > total / 4 )) || continue
+
+  omarchy-notification-wait 60 || exit 1
+  vram_gb=$(( (vram + gib / 2) / gib ))
+  body=$(omarchy-i18n gpu.memoryBody "$vram_gb" "$(( (total + gib / 2) / gib ))" "$(( (ram + gib / 2) / gib ))" "$(instructions)")
+
+  actions=()
+  if omarchy-system bios --supported; then
+    actions+=(--action "$(omarchy-i18n gpu.memoryRestart)" omarchy-launch-floating-terminal-with-presentation omarchy-notification-gpu-memory --confirm)
+  else
+    body+=" $(omarchy-i18n gpu.memoryBiosKey)"
+  fi
+
+  exec omarchy-notification-send --sticky --transient --body-text "$body" "$(omarchy-i18n gpu.memoryTitle "$vram_gb")" \
+    "${actions[@]}" \
+    --action "$(omarchy-i18n gpu.memoryNotNow)" true \
+    --action "$(omarchy-i18n gpu.memoryDismiss)" omarchy-state set "$dismissal"
+done
+exit 0

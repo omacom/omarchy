@@ -32,7 +32,6 @@ swap_file=${OMARCHY_HIBERNATION_SWAP_FILE:-/swap/swapfile}
 zram_disksize=${OMARCHY_ZRAM_DISKSIZE:-/sys/block/zram0/disksize}
 zram_algo_path=${OMARCHY_ZRAM_ALGO:-/sys/block/zram0/comp_algorithm}
 systemd_sysctl_bin=${OMARCHY_SYSTEMD_SYSCTL:-/usr/lib/systemd/systemd-sysctl}
-gpu_rebuild_marker=${OMARCHY_GPU_REBUILD_MARKER:-/var/lib/omarchy/gpu-memory-rebuild-pending}
 
 low_memory_kib=9437184
 zram_profile_kib=17825792
@@ -189,29 +188,10 @@ if [[ -z ${OMARCHY_BROWSER_POLICY_DIRS+x} ]]; then
 fi
 
 # 4. Refresh unified GPU memory cap (ttm.pages_limit) on AMD APUs / Intel Xe.
-# Create the rebuild marker before mutating boot parameters so an interruption
-# between writing the setting and rebuilding the boot image is retried next run.
-if [[ $(omarchy-boot-backend 2>/dev/null || echo none) != "none" ]]; then
-  had_pending_gpu_rebuild=0
-  [[ -e $gpu_rebuild_marker ]] && had_pending_gpu_rebuild=1
-  before_gpu=$("$OMARCHY_PATH/bin/omarchy-boot-cmdline" get amd-gpu-memory 2>/dev/null || true)
-  run_as_root install -Dm644 /dev/null "$gpu_rebuild_marker"
-  if (( total_kib <= 16777216 )); then
-    if [[ -n $before_gpu ]]; then
-      run_as_root "$OMARCHY_PATH/bin/omarchy-boot-cmdline" unset amd-gpu-memory
-    fi
-  else
-    run_as_root "$OMARCHY_PATH/bin/omarchy-apply-gpu-memory"
-  fi
-  after_gpu=$("$OMARCHY_PATH/bin/omarchy-boot-cmdline" get amd-gpu-memory 2>/dev/null || true)
-  if [[ $before_gpu != "$after_gpu" ]] || (( had_pending_gpu_rebuild == 1 )); then
-    echo "Rebuilding boot image for updated GPU memory cap..."
-    run_as_root "$OMARCHY_PATH/bin/omarchy-boot-rebuild"
-    run_as_root rm -f "$gpu_rebuild_marker"
-    needs_reboot=1
-  else
-    run_as_root rm -f "$gpu_rebuild_marker"
-  fi
+gpu_update=$(run_as_root "$OMARCHY_PATH/bin/omarchy-apply-gpu-memory" --rebuild)
+if [[ -n $gpu_update ]]; then
+  echo "$gpu_update"
+  needs_reboot=1
 fi
 
 # Print summary of the active profile for this RAM tier.

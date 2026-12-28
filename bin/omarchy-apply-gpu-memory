@@ -1,6 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Let an integrated AMD or Intel GPU map all of RAM but 8 GiB from the next boot
+# omarchy:args=[--rebuild]
 # omarchy:requires-sudo=true
 # omarchy:hidden=true
 
@@ -15,9 +16,9 @@ set -euo pipefail
 # 16 GB or less the default is already as high, so nothing is set.
 #
 # amdgpu sizes its GTT from the cap when it loads, and xe sizes its own share
-# at all of RAM, leaving the cap as the only limit, so this writes a boot
-# setting and builds nothing; the caller rebuilds the boot image, and the new
-# cap applies from the next boot. The parameter group keeps the name it had
+# at all of RAM, leaving the cap as the only limit. This writes a boot setting
+# and optionally rebuilds the image so the new cap applies on the next boot.
+# The parameter group keeps the name it had
 # when only AMD got it, which omarchy-local-ai reads to tell a raise is waiting.
 
 # Written through omarchy-boot-cmdline as the amd-gpu-memory group; the test
@@ -25,19 +26,9 @@ set -euo pipefail
 drop_in="${OMARCHY_AMD_GPU_MEMORY_CONF:-/etc/limine-entry-tool.d/amd-gpu-memory.conf}"
 pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
 meminfo="${OMARCHY_MEMINFO:-/proc/meminfo}"
+pending="${OMARCHY_GPU_REBUILD_MARKER:-/var/lib/omarchy/gpu-memory-rebuild-pending}"
+reboot_required="${OMARCHY_GPU_REBOOT_MARKER:-/run/omarchy-gpu-memory-reboot-required}"
 reserve_kib=$(( 8 * 1024 * 1024 ))
-
-# amdgpu gives only an APU a northbridge voltage sensor, labelled vddnb, from
-# the driver's own APU flag rather than what the firmware carved out as VRAM.
-# MI300A, which hides it, counts as discrete.
-amd_apu() {
-  local label
-
-  for label in "$1"/hwmon/hwmon*/in1_label; do
-    [[ $(< "$label") == "vddnb" ]] && return 0
-  done
-  return 1
-}
 
 # An AMD APU, or Intel's integrated graphics, which is always the device at
 # 00:02.0, on xe. The older i915 driver's GPUs are left alone: omarchy-local-ai
@@ -53,7 +44,7 @@ unified_gpu() {
     [[ $(< "$device/class") == 0x03* ]] || continue
     vendor=$(< "$device/vendor")
     if [[ $vendor == "0x1002" ]]; then
-      amd_apu "$device" || return 1
+      omarchy-hw-amd-apu "$device" || return 1
       unified=true
     elif [[ $vendor == "0x8086" && ${device##*/} == "0000:00:02.0" && $(basename "$(readlink -f "$device/driver")") == "xe" ]]; then
       unified=true
@@ -62,23 +53,60 @@ unified_gpu() {
   [[ $unified == "true" ]]
 }
 
-unified_gpu || exit 0
-
-total_kib=$(awk '$1 == "MemTotal:" { print $2 }' "$meminfo")
-page_kib=$(( $(getconf PAGESIZE) / 1024 ))
-pages=$(( (total_kib - reserve_kib) / page_kib ))
-
-if (( pages <= total_kib / 2 / page_kib )); then
-  exit 0
-fi
-
 cmdline() {
   OMARCHY_BOOT_LIMINE_DROPINS=$(dirname "$drop_in") omarchy-boot-cmdline "$1" "$(basename "$drop_in" .conf)" "${@:2}"
 }
 
-if [[ $(cmdline get) == "ttm.pages_limit=$pages" ]]; then
+mode=${1:-}
+backends=("")
+if [[ $mode == "--rebuild" ]]; then
+  mapfile -t backends < <(omarchy-boot-backend --managed)
+  [[ ${backends[0]:-none} != "none" ]] || exit 0
+  mkdir -p "$(dirname "$pending")"
+  exec 9>"$pending.lock"
+  flock 9
+fi
+
+wanted=""
+if unified_gpu; then
+  total_kib=$(awk '$1 == "MemTotal:" { print $2; exit }' "$meminfo")
+  [[ $total_kib =~ ^[1-9][0-9]*$ ]] || exit 1
+  page_kib=$(( $(getconf PAGESIZE) / 1024 ))
+  pages=$(( (total_kib - reserve_kib) / page_kib ))
+  if (( pages > total_kib / 2 / page_kib )); then
+    wanted="ttm.pages_limit=$pages"
+  fi
+fi
+
+if [[ $mode != "--rebuild" && -z $wanted ]]; then
+  exit 0
+fi
+
+for backend in "${backends[@]}"; do
+  installed=$(cmdline get "$backend")
+  [[ $installed == "$wanted" ]] || break
+done
+
+if [[ $installed != "$wanted" ]]; then
+  # Keep the rebuild pending across an interruption after the setting is written.
+  if [[ $mode == "--rebuild" ]]; then
+    touch "$pending"
+  fi
+  if [[ -n $wanted ]]; then
+    cmdline set "$wanted"
+  else
+    cmdline unset
+  fi
+fi
+
+if [[ $mode == "--rebuild" ]]; then
+  [[ -e $pending ]] || exit 0
+  omarchy-boot-rebuild >&2
+  touch "$reboot_required"
+  rm -f "$pending"
+  echo "Updated GPU memory cap. Restart to apply it."
+elif [[ $installed == "$wanted" ]]; then
   echo "The GPU can already map $(( pages * page_kib / 1024 / 1024 )) GiB"
 else
-  cmdline set "ttm.pages_limit=$pages"
   echo "Letting the GPU map $(( pages * page_kib / 1024 / 1024 )) GiB from the next boot"
 fi
