@@ -331,7 +331,9 @@ class AudioDucker:
     self.duck_pct = max(5, min(50, int(duck_pct)))
     self.enabled = enabled
     self._run = runner or (
-      lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=3.0, check=False)
+      lambda cmd: subprocess.run(
+        cmd, capture_output=True, text=True, timeout=3.0, check=False, env=dict(os.environ, LC_ALL="C")
+      )
     )
     self._watch_new = watch_new
     self._lock = threading.Lock()
@@ -414,6 +416,7 @@ class AudioDucker:
     try:
       proc = subprocess.Popen(
         ["pactl", "subscribe"],
+        env=dict(os.environ, LC_ALL="C"),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,

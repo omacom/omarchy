@@ -1186,6 +1186,25 @@ assert not any(len(c) > 2 and c[2] in ("43", "1001") for c in duck_cmds)
 ducker.stop()
 assert ["pactl", "set-sink-input-volume", "999", "100%", "80%"] in duck_cmds
 
+# Only the C locale supplies the headers and new-stream events the ducker parses.
+pactl = tmp / "pactl"
+pactl.write_text("""#!/bin/bash
+[[ $LC_ALL == C ]] || exit 0
+case $1 in
+  list) printf '%s' "$STREAMS" ;;
+  subscribe) echo "Event 'new' on sink-input #999" ;;
+esac
+""")
+pactl.chmod(0o755)
+with patch.dict(os.environ, PATH=str(tmp), LC_ALL="fr_FR.UTF-8", STREAMS=sample_si):
+  ducker = AudioDucker(watch_new=False)
+  assert ducker.start() == 1, "existing streams should duck in a translated session"
+  ducker.stop()
+  ducker = AudioDucker()
+  ducker._watch_loop()
+  assert "999" in ducker._saved, "new streams should duck in a translated session"
+  ducker.stop()
+
 # --- Voice preset persistence (woman / man) ---
 old_xdg_cfg = os.environ.get("XDG_CONFIG_HOME")
 os.environ["XDG_CONFIG_HOME"] = str(tmp / "voice-cfg")
