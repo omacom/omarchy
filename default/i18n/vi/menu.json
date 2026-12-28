@@ -1721,5 +1721,11 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Tắt"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }
