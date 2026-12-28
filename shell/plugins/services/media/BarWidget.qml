@@ -38,18 +38,11 @@ BarWidget {
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
       text: root.playIcon
-      // Only the dimming of a paused player is faded here: the bar fades
-      // its foreground itself, and a second fade on top would trail it. The
-      // factor stays light so the dimmed icon clears the contrast floor the
-      // bar's own text color is held to on a clear bar.
-      property real dim: activePlayer && activePlayer.isPlaying ? 1 : 1.15
-      color: Util.dim(root.bar.barForeground, dim)
+      // Keep the bar's chosen color at full opacity so the paused icon stays
+      // above the clear bar's contrast floor.
+      color: root.bar.barForeground
       font.family: root.bar.fontFamily
       font.pixelSize: Style.font.body
-      Behavior on dim {
-        enabled: !root.bar || root.bar.foregroundAnimationEnabled
-        NumberAnimation { duration: Style.duration(160) }
-      }
     }
 
     Item {
