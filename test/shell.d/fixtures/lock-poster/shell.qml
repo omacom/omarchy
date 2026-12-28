@@ -53,6 +53,12 @@ ShellRoot {
           root.view.loadBackground = false
         } else if (root.step === 3) {
           check(root.wallpaper.path === "", "unlock releases the poster image")
+          var status = findItem(root.view, "lockStatus")
+          check(!status.visible, "the status stays off the lock until it is asked for")
+          root.view.status = {networkIcon: "N", batteryPresent: false, batteryIcon: "", batteryText: ""}
+          check(status.visible && !findItem(status, "lockBattery").visible, "a machine with no battery shows the network alone")
+          check(status.x + status.width <= root.view.width && status.y + status.height <= root.view.height, "the status stays on the output")
+          root.view.status = null
           root.view.config = {layout: "splash"}
           root.view.loadBackground = true
           var mark = findItem(root.view, "lockMark")

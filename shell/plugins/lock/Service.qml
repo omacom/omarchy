@@ -92,6 +92,8 @@ Item {
   }
   readonly property string timeFormat: ClockFormat.timeFormat(shell && shell.barConfig)
   readonly property date now: clockLoader.item ? clockLoader.item.date : new Date()
+  // The network and the battery, once lock.status asks for them.
+  readonly property var status: statusLoader.item
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
   readonly property bool sessionLocked: locked || strandedLock
   function syncSessionLocked() {
@@ -665,6 +667,7 @@ Item {
         now: root.now
         config: root.lockConfig
         timeFormat: root.timeFormat
+        status: root.status
         passwordText: root.enteredPassword
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
@@ -707,6 +710,7 @@ Item {
       now: root.now
       config: root.lockConfig
       timeFormat: root.timeFormat
+      status: root.status
       passwordText: ""
     }
 
@@ -722,6 +726,14 @@ Item {
     id: clockLoader
     active: (root.locked || root.previewVisible) && ["clock", "corner"].includes(root.lockConfig.layout)
     component: WallClock {}
+  }
+
+  // Loaded for as long as the setting is on, so a network that has no internet
+  // is known as that before the screen locks.
+  LazyLoader {
+    id: statusLoader
+    active: root.lockConfig.status === true
+    component: LockStatus {}
   }
 
   PamContext {

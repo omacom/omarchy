@@ -395,11 +395,12 @@ fi
 pass "desktop icons are picked and moved through omarchy-desktop-icons"
 
 lock_screen() { HOME="$home" XDG_STATE_HOME="$home/state" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-lock-screen "$@"; }
-[[ $(lock_screen layout) == "field" && $(lock_screen blur) == "on" ]] || fail "the lock screen starts as the blurred field"
+[[ $(lock_screen layout) == "field" && $(lock_screen blur) == "on" && $(lock_screen status) == "off" ]] || fail "the lock screen starts as the blurred field"
 lock_screen layout clock
 lock_screen blur off
-[[ $(lock_screen layout) == "clock" && $(lock_screen blur) == "off" ]] || fail "the lock screen's layout and blur are kept together"
-if lock_screen layout sofa 2>/dev/null || lock_screen blur 2 2>/dev/null; then
+lock_screen status on
+[[ $(lock_screen layout) == "clock" && $(lock_screen blur) == "off" && $(lock_screen status) == "on" ]] || fail "the lock screen's layout, blur and status are kept together"
+if lock_screen layout sofa 2>/dev/null || lock_screen blur 2 2>/dev/null || lock_screen status 2 2>/dev/null; then
   fail "omarchy-lock-screen rejects what does not exist"
 fi
 lock_screen defaults

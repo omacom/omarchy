@@ -37,6 +37,9 @@ Item {
   property date now: new Date()
   property string timeFormat: ""
 
+  // The lock service's LockStatus, or null with lock.status off.
+  property var status: null
+
   // shell.json's lock. "clock" has a large clock over the field, "corner" a
   // small one in the corner, and "splash" looks like the drive unlock screen.
   // Anything else is the field alone.
@@ -228,6 +231,68 @@ Item {
         color: Commons.Color.foreground
         font.family: Style.font.family
         font.pixelSize: Math.round(parent.screenSize * (root.cornerClock ? 0.06 : 0.14))
+      }
+    }
+
+    // The network and the battery, in the bottom corner the small clock leaves
+    // free.
+    Row {
+      id: statusRow
+      objectName: "lockStatus"
+      readonly property real screenSize: Math.min(root.width, root.height)
+      readonly property int margin: Math.round(screenSize * 0.05)
+      readonly property int fontSize: Math.round(screenSize * 0.02)
+      readonly property color color: root.splash ? Commons.Color.splashAccent : Commons.Color.foreground
+
+      visible: !!root.status
+      spacing: Math.round(fontSize * 0.8)
+      x: Commons.I18n.rightToLeft ? margin : root.width - width - margin
+      y: root.height - height - margin
+
+      // Keeps it readable on any wallpaper, blurred or not.
+      layer.enabled: visible && !root.splash
+      layer.effect: MultiEffect {
+        shadowEnabled: true
+        shadowColor: Commons.Color.background
+        shadowBlur: 0.6
+        shadowOpacity: 0.7
+        shadowVerticalOffset: 2
+      }
+
+      Text {
+        objectName: "lockNetworkIcon"
+        textFormat: Text.PlainText
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.status ? root.status.networkIcon : ""
+        color: statusRow.color
+        font.family: Style.font.family
+        font.pixelSize: Math.round(statusRow.fontSize * 1.2)
+      }
+
+      Row {
+        objectName: "lockBattery"
+        visible: !!root.status && root.status.batteryPresent
+        spacing: Math.round(statusRow.fontSize * 0.3)
+        anchors.verticalCenter: parent.verticalCenter
+
+        Text {
+          textFormat: Text.PlainText
+          anchors.verticalCenter: parent.verticalCenter
+          text: root.status ? root.status.batteryIcon : ""
+          color: statusRow.color
+          font.family: Style.font.family
+          font.pixelSize: Math.round(statusRow.fontSize * 1.2)
+        }
+
+        Text {
+          objectName: "lockBatteryText"
+          textFormat: Text.PlainText
+          anchors.verticalCenter: parent.verticalCenter
+          text: root.status ? root.status.batteryText : ""
+          color: statusRow.color
+          font.family: Style.font.family
+          font.pixelSize: statusRow.fontSize
+        }
       }
     }
 
