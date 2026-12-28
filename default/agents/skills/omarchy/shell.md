@@ -46,7 +46,8 @@ edges. Put a widget beside the clock in `centerBegin` or `centerEnd`, not in
 
 Built in but off: `omarchy.window-list` (a taskbar), `omarchy.menu-bar` and
 `omarchy.screen-title`, turned on with `omarchy plugin enable <id>`. The menu's
-`label` puts a word beside its logo (`omarchy bar set omarchy.menu label Start`).
+`label` puts a word beside its logo (`omarchy bar set omarchy.menu label Start`), and
+`attached true --json` opens the menu against its button instead of mid-screen.
 
 ## Dock
 

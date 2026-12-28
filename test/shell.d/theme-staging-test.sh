@@ -747,7 +747,7 @@ cat >>"$themes/own/theme.toml" <<'TOML'
 [bar]
 position = "bottom"
 background = "opaque"
-left = [{ id = "omarchy.menu", label = "Start" }, "omarchy.window-list"]
+left = [{ id = "omarchy.menu", label = "Start", attached = true }, "omarchy.window-list"]
 right = [{ id = "omarchy.clock", format = "h:mm AP", vertical_format = "HH\nmm" }]
 [dock]
 visibility = "off"
@@ -761,7 +761,7 @@ TOML
 set_theme own || fail "a theme with a bar applies" "$(cat "$test_tmp/stderr")"
 jq -e '. == {
   bar: { id: null, position: "bottom", background: "opaque", transparent: null, layout: {
-    left: [{ id: "omarchy.menu", label: "Start" }, { id: "omarchy.window-list" }], centerBegin: [], center: [], centerEnd: [],
+    left: [{ id: "omarchy.menu", label: "Start", attached: true }, { id: "omarchy.window-list" }], centerBegin: [], center: [], centerEnd: [],
     right: [{ id: "omarchy.clock", format: "h:mm AP", verticalFormat: "HH\nmm" }], tray: [] } },
   dock: { visibility: "off", autohide: null },
   desktop: { side: "left", icons: [{ id: "home" }, { id: "trash", label: "Regret Bin" }], list: null },
