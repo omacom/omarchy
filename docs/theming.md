@@ -169,6 +169,8 @@ repeat = 24
 - **Buttons:** the ones listed take the place of Omarchy's, each side filling inward. An `action` is `close`, `tile`, `maximize`, `minimize`, `front` or `back`, and the last two put a window over or under the others. `side`, `size`, `image`, `image_inactive` and `image_hover` are optional.
 - **Frames:** tiled and floating windows both get one. `size` is its width on screen, `slice` the side of the picture's corners and `repeat` the length between them, both in the picture's own pixels. Hyprland's border goes, unless `border_size` is set too, and gaps turned off with `Super + Shift + Backspace` take the frame with them.
 
+`font` is a font's own name, one on the system or in the theme's [`fonts/` folder](#a-themes-own-icons-screensaver-and-fonts).
+
 Hyprland draws the pictures itself, so `omarchy-theme-unpack` draws each once first, and leaves out one that fails or takes over a second. The user's own `plugin.hyprbars` settings in `~/.config/hypr` come after the theme's.
 
 ### Terminals
