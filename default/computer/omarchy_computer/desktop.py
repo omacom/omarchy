@@ -21,6 +21,11 @@ from .errors import ComputerError
 
 CONFIG = Path(__file__).with_name("desktop.lua")
 ENV = ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS")
+# Whether this process runs many commands (serve.py). It then stays in the desktop it entered first.
+KEEP = False
+# The person's session bus, where approvals are asked, once such a process has moved to the desktop's.
+HOST_BUS = None
+_entered = None
 
 
 def _state() -> Path:
@@ -80,11 +85,22 @@ def enter() -> bool:
   """Point this process at the agent's desktop, starting it if needed; False where it cannot run."""
   if os.environ.get("OMARCHY_AGENT_DESKTOP") == "0":
     return False
+  global _entered, HOST_BUS
+  if KEEP and _entered is not None:
+    if _entered:
+      try:
+        hypr.query("monitors")
+      except ComputerError:
+        # The accessibility connection was to that desktop's bus, so this process cannot follow to a new one.
+        raise ComputerError("The agent's desktop was closed: start serve again for a fresh one") from None
+    return _entered
   env = _running() or start()
-  if not env:
-    return False
-  os.environ.update(env)
-  return True
+  if env:
+    if KEEP:
+      HOST_BUS = os.environ.get("DBUS_SESSION_BUS_ADDRESS")
+    os.environ.update(env)
+  _entered = bool(env)
+  return _entered
 
 
 @contextlib.contextmanager

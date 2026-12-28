@@ -1681,5 +1681,51 @@
   },
   "appearance.screensaver.remove": {
     "label": "Elimina"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Icones de l'escriptori"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Esquerra"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Dreta"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Amaga"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Sons"
+  },
+  "appearance.sounds.startup": {
+    "label": "Inici",
+    "title": "So d'inici"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Activat"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Desactivat"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }

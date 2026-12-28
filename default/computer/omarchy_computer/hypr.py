@@ -249,7 +249,7 @@ def focus(window: dict) -> None:
 
 
 def covering(window: dict, x: float, y: float, width: float = 1, height: float = 1,
-             raised: bool | None = None) -> dict | None:
+             raised: bool | None = None, among: list | None = None) -> dict | None:
   """An on-screen window over part of this box, as far as Hyprland's layers tell: a scratchpad window,
   a pinned one, a fullscreen one, or a floating one over a tiled window, or over a floating one that is
   not raised. raised (default: whether it has focus) says the window is or will be focused, which lifts
@@ -257,7 +257,7 @@ def covering(window: dict, x: float, y: float, width: float = 1, height: float =
   if raised is None:
     raised = window.get("focused", False)
   special = lambda w: str(w["workspace"]).startswith("special")
-  for w in windows():
+  for w in windows() if among is None else among:
     if w["address"] == window["address"] or not w["visible"]:
       continue
     if w["x"] >= x + width or x >= w["x"] + w["width"] or w["y"] >= y + height or y >= w["y"] + w["height"]:
