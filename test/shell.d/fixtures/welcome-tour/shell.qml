@@ -252,6 +252,10 @@ ShellRoot {
         root.check(root.viewed.indexOf("theme") !== -1, "stepViewed fired for theme")
         card.selectTheme("catppuccin", true)
         root.check(!card.applyingTheme, "clicking the current theme leaves its wallpaper alone")
+        card.selectTheme("gruvbox", true)
+        root.key(Qt.Key_Tab)
+        root.expectTheme("catppuccin")
+        root.check(card.focusZone === "control", "a failed switch returns focus from the hidden reset link")
         for (var i = 0; i < 5; i++) root.key(Qt.Key_Right)
         root.check(card.activeTheme === "tokyo-night", "5 quick Right arrows land on 6th theme: " + card.activeTheme)
         root.check(!card.applyingTheme, "debounced theme has not fired synchronously")
@@ -278,7 +282,6 @@ ShellRoot {
         card.selectTheme("everforest", true)
         root.check(card.activeTheme === "everforest", "the latest queued pick is highlighted")
         root.expectTheme("everforest")
-
 
         // Theme -> Dictation -> Tailscale, test toggle Space/Left/Right/click.
         root.key(Qt.Key_Return) // Theme -> Dictation

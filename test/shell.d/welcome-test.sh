@@ -188,7 +188,7 @@ SH
       fi
       sleep 0.1
     done
-    [[ $(sed -n '/^start:kanagawa$/q; s/^start://p' "$theme_trace") == $'tokyo-night\ngruvbox\ngruvbox\neverforest' ]] ||
+    [[ $(sed -n '/^start:kanagawa$/q; s/^start://p' "$theme_trace") == $'gruvbox\ntokyo-night\ngruvbox\ngruvbox\neverforest' ]] ||
       fail "Welcome debounces themes and skips repeated and superseded picks" "$(<"$theme_trace")"
     grep -Fxq 'done:kanagawa' "$theme_trace" || fail "in-flight omarchy-theme-set survives Welcome unload" "$(cat "$theme_trace" 2>/dev/null || true)"
     grep -Fxq 'done:nord' "$theme_trace" || fail "queued omarchy-theme-set hands off on Welcome unload" "$(cat "$theme_trace" 2>/dev/null || true)"

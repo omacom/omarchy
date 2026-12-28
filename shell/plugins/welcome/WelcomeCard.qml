@@ -99,6 +99,9 @@ BorderSurface {
     || (!!pickedOption.current && !!pickedSubOption && !WelcomeModel.pickSubOption(pickedOption, "")))
   readonly property bool showResetTheme: isTheme && initialTheme !== "" && activeTheme !== "" && activeTheme !== initialTheme
   readonly property bool showTopAction: showKeepCurrent || showResetTheme
+  onShowTopActionChanged: {
+    if (!showTopAction && focusZone === "keep") focusZone = "control"
+  }
 
   readonly property color foreground: Commons.Color.menu.text
   readonly property color accent: Commons.Color.accent
