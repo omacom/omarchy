@@ -421,8 +421,10 @@ setmetatable(tall, { __newindex = function(target, key, value)
   if key == "monitor" then error("HL.Window userdata is read-only") end
   rawset(target, key, value)
 end })
+local original_monitor = tall.monitor
 require("default.hypr.workspace-layouts")
 state().subscriptions["workspace.move_to_monitor"][1]({ id = 1 }, shorter)
+assert(tall.monitor == original_monitor, "a floating window monitor was overwritten")
 assert(tall.size.y <= 1152 - 26 - 30, "a tall floating window kept a size that does not fit the shorter monitor: " .. tostring(tall.size.y))
 assert(tall.at.y >= 26 + 30, "a floating window titlebar stayed above the shorter monitor: " .. tostring(tall.at.y))
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
@@ -431,16 +433,19 @@ fi
 pass "a floating window is fitted to a shorter monitor"
 
 # A window floated on its own account, with no workspace floating anywhere, is
-# still fitted when a move carries it to a shorter monitor.
+# still fitted when a move carries it to a shorter monitor, and left alone when
+# it moves between workspaces on the same monitor.
 rm -f "$modes_dir"/*.lua
 if ! run_lua '
 local shorter = { width = 2752, height = 1152, scale = 1, transform = 0, reserved = { left = 0, right = 0, top = 26, bottom = 0 }, x = 0, y = 0 }
 local own = window("0x1", 1, { floating = true, at = { x = 0, y = 0 }, size = { x = 2560, y = 1440 } })
-own.monitor = shorter
 require("default.hypr.workspace-layouts")
 local moved = state().subscriptions["window.move_to_workspace"]
 assert(moved and moved[1], "a session with nothing floating watches no moves")
-moved[1](own, { id = 2 })
+local same = window("0x2", 1, { floating = true, at = { x = -120, y = 80 }, size = { x = 800, y = 600 } })
+moved[1](same, { id = 3, monitor = same.monitor })
+assert(same.at.x == -120 and same.at.y == 80, "a partly off-screen window moved on the same monitor lost its position")
+moved[1](own, { id = 2, monitor = shorter })
 assert(own.floating, "a window floated on its own account was tiled by a move")
 assert(own.size.y <= 1152 - 26 - 30, "a window floated on its own account kept a size that does not fit: " .. tostring(own.size.y))
 assert(own.at.y >= 26 + 30, "a window floated on its own account kept its titlebar above the monitor: " .. tostring(own.at.y))

@@ -394,9 +394,14 @@ local function watch()
   -- A move is still being committed when this fires, and changing the window's
   -- floating state underneath it loses the move. Let it land first.
   hl.on("window.move_to_workspace", function(window, workspace)
+    local from_monitor = window and window.monitor
     hl.timer(function()
       arrange({ window }, workspace)
-      fit_floating_window(window)
+      local to_monitor = (workspace and workspace.monitor) or (window and window.monitor)
+      if workspace and (workspace.id or 0) >= 0 and from_monitor and to_monitor
+          and from_monitor ~= to_monitor then
+        fit_floating_window(window, to_monitor)
+      end
     end, { type = "oneshot", timeout = 1 })
   end)
 
@@ -426,7 +431,7 @@ fit_floating_window = function(window, monitor)
     return
   end
   monitor = monitor or window.monitor
-  if not monitor or not monitor.width then
+  if not monitor or not monitor.width or monitor.name == "FALLBACK" then
     return
   end
 
