@@ -54,8 +54,13 @@ outputs=$(uncounted_outputs)
 if [[ -n $outputs ]]; then
   monitors=$(hyprctl monitors all -j 2>/dev/null) || exit 0
   [[ -n $monitors ]] || exit 0
-  jq -e --arg outputs "$outputs" \
-    '($outputs | split("\n")) as $names | any(.[]; .disabled == false and (.name | IN($names[])))' \
+  # No result (jq exit 4) leaves the inhibitor alone, unlike a confirmed false.
+  jq -se --arg outputs "$outputs" '
+    select(length == 1) | .[0] |
+    select(type == "array" and all(.[]; (.name | type) == "string" and (.disabled | type) == "boolean")) |
+    ($outputs | split("\n")) as $names |
+    any(.[]; .disabled == false and (.name | IN($names[])))
+  ' \
     <<<"$monitors" >/dev/null 2>&1
   case $? in
     0) in_use=1 ;;
