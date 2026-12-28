@@ -23,6 +23,7 @@ local window_rules = {}
 local listeners = {}
 local active_mon = { width = 1080, height = 2340, scale = 3, transform = 0 } -- 360x780 compact portrait display
 
+_G.omarchy_form_factor = "mobile"
 _G.hl = {
   get_config = function(key)
     if key == "misc.disable_watchdog_warning" then return false end
@@ -53,7 +54,8 @@ assert(cfg.misc.key_press_enables_dpms == false and cfg.misc.mouse_move_enables_
 assert(cfg.cursor.hide_on_touch == true)
 assert(envs["GDK_SCALE"] == "1", "expected GDK_SCALE=1")
 assert(anims["windows"].enabled == false and anims["layersIn"].enabled == true)
-assert(unbinds["switch:on:Lid Switch"] and unbinds["XF86TouchpadToggle"])
+assert(not unbinds["switch:on:Lid Switch"] and not unbinds["switch:off:Lid Switch"], "lid switch must stay bound so laptops lock on AC")
+assert(unbinds["XF86TouchpadToggle"] and unbinds["XF86TouchpadOn"] and unbinds["XF86TouchpadOff"])
 assert(layer_rules["^omarchy-mobile-.*"] and layer_rules["^omarchy-mobile-.*"].no_anim == true and layer_rules["^omarchy-mobile-.*"].animation == "none")
 assert(_G.omarchy_mobile_mode == true, "mobile mode must mark _G.omarchy_mobile_mode")
 
@@ -110,8 +112,61 @@ configs = {}
 _G.hl.get_config = function() return nil end
 require("default.hypr.modes.mobile")
 assert(configs[1].misc.disable_watchdog_warning == nil, "must omit disable_watchdog_warning when unsupported")
+
+-- Verify Tiny sessions and desktop toggle sessions keep DPMS wake & touchpad keys intact.
+for _, case in ipairs({
+  { name = "tiny", form_factor = "mobile", tiny = true },
+  { name = "desktop-toggle", form_factor = nil, tiny = false },
+}) do
+  package.loaded["default.hypr.modes.mobile"] = nil
+  configs = {}
+  unbinds = {}
+  _G.omarchy_form_factor = case.form_factor
+  _G.o.tiny = function() return case.tiny end
+  require("default.hypr.modes.mobile")
+  assert(configs[1].misc.key_press_enables_dpms == nil, case.name .. " must not disable key_press_enables_dpms")
+  assert(configs[1].misc.mouse_move_enables_dpms == nil, case.name .. " must not disable mouse_move_enables_dpms")
+  assert(not unbinds["XF86TouchpadToggle"] and not unbinds["switch:on:Lid Switch"], case.name .. " must not unbind laptop keys")
+end
 LUA
 pass "default/hypr/modes/mobile.lua configures scrolling mode, touch settings, and dynamic dialog clamping"
+
+# 1a. Verify default/hypr/workspace-layouts.lua preserves mobile scrolling layout over saved dwindle default.
+mkdir -p "$work/ws-home/.local/state/omarchy/workspace-layouts"
+cat > "$work/ws-home/.local/state/omarchy/workspace-layouts/default.lua" <<'EOF'
+o.workspace_mode({ default = "dwindle" })
+EOF
+HOME="$work/ws-home" XDG_STATE_HOME="$work/ws-home/.local/state" lua - "$ROOT" <<'LUA'
+local root = arg[1]
+package.path = root .. "/?.lua;" .. package.path
+
+local function run_layouts(mobile_mode)
+  local layout_set = nil
+  _G.omarchy_mobile_mode = mobile_mode
+  _G.hl = {
+    config = function(tbl)
+      if tbl.general and tbl.general.layout then layout_set = tbl.general.layout end
+    end,
+    get_windows = function() return {} end,
+    get_config = function() return nil end,
+    window_rule = function() end,
+    workspace_rule = function() end,
+    on = function() end,
+    dispatch = function() end,
+    dsp = { window = { float = function() end, tag = function() end } },
+  }
+  package.loaded["default.hypr.paths"] = nil
+  package.loaded["default.hypr.workspace-modes"] = nil
+  package.loaded["default.hypr.workspace-layouts"] = nil
+  package.loaded["omarchy.workspace-layouts.default"] = nil
+  require("default.hypr.workspace-layouts")
+  return layout_set
+end
+
+assert(run_layouts(true) == nil, "workspace-layouts must not overwrite general.layout when mobile mode is active")
+assert(run_layouts(false) == "dwindle", "workspace-layouts must still apply saved default layout on desktop")
+LUA
+pass "default/hypr/workspace-layouts.lua preserves mobile scrolling layout over saved desktop layouts"
 
 # 1b. Verify default/hypr/monitor-settings.lua preserves GDK_SCALE=1 when mobile mode is active.
 mkdir -p "$work/mon-home/.local/state/omarchy/monitors"

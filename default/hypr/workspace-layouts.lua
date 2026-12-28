@@ -14,7 +14,13 @@ local layouts_dir = paths.state_home .. "/omarchy/workspace-layouts"
 -- them, or load same-named ones from under the home directory instead.
 package.path = paths.state_home .. "/?.lua;" .. package.path
 
-require_all.files(layouts_dir, "omarchy.workspace-layouts", { reload = true })
+-- Skip saved desktop workspace layouts while mobile single-column mode is active
+-- so a saved `default = "dwindle"` or per-workspace override cannot replace
+-- mobile's scrolling layout; workspace_modes.apply() still cleans up any
+-- leftover floating-workspace tags.
+if not _G.omarchy_mobile_mode then
+  require_all.files(layouts_dir, "omarchy.workspace-layouts", { reload = true })
+end
 
 -- With every saved mode known, bring the open windows in line and set up what a
 -- floating workspace needs.

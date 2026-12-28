@@ -96,6 +96,19 @@ function M.apply_dialog_bounds(mon)
 end
 
 -- 1. Single-column full-width windowing with zero desktop borders or gaps.
+-- Pocket-wake DPMS suppression and touchpad unbinds apply only on true mobile
+-- form-factor sessions (never on Tiny or desktop/laptop toggle testing, which
+-- rely on keyboard/mouse DPMS wake and laptop input keys).
+local is_mobile_device = _G.omarchy_form_factor == "mobile" and not (o and o.tiny and o.tiny())
+
+local misc_cfg = {
+  disable_watchdog_warning = (hl.get_config and hl.get_config("misc.disable_watchdog_warning") ~= nil) and true or nil,
+}
+if is_mobile_device then
+  misc_cfg.key_press_enables_dpms = false
+  misc_cfg.mouse_move_enables_dpms = false
+end
+
 hl.config({
   general = {
     gaps_in = 0,
@@ -109,12 +122,7 @@ hl.config({
   decoration = {
     rounding = 0,
   },
-  -- Touch & pocket-wake ergonomics.
-  misc = {
-    disable_watchdog_warning = (hl.get_config and hl.get_config("misc.disable_watchdog_warning") ~= nil) and true or nil,
-    key_press_enables_dpms = false,
-    mouse_move_enables_dpms = false,
-  },
+  misc = misc_cfg,
   cursor = {
     hide_on_touch = true,
     inactive_timeout = 3,
@@ -146,10 +154,9 @@ if hl.layer_rule then
   hl.layer_rule({ match = { namespace = "^omarchy-mobile-.*" }, no_anim = true, animation = "none" })
 end
 
--- 3. Unbind laptop-only hardware keys when running in mobile mode.
-if hl.unbind then
-  hl.unbind("switch:on:Lid Switch")
-  hl.unbind("switch:off:Lid Switch")
+-- 3. Unbind laptop-only touchpad keys on mobile-form-factor devices (leave Lid
+--    Switch intact so laptops running mobile mode still lock/clamshell on AC).
+if is_mobile_device and hl.unbind then
   hl.unbind("XF86TouchpadToggle")
   hl.unbind("XF86TouchpadOn")
   hl.unbind("XF86TouchpadOff")
