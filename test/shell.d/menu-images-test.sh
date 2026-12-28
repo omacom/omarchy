@@ -76,7 +76,7 @@ mkdir -p "$cache_dir"
 stale_tmp=""
 live_lock=""
 for image in "$images"/*; do
-  signature=$(stat -Lc '%s:%Y' "$image")
+  signature=$(find -L "$image" -printf '%s:%T@')
   hash=$(printf '%s\t%s' "$image" "$signature" | md5sum | cut -d ' ' -f 1)
   mkdir "$cache_dir/$hash.jpg.lock"
   touch -m -d '10 minutes ago' "$cache_dir/$hash.jpg.lock"
@@ -97,7 +97,7 @@ PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
   fail "image menu recovers thumbnails from stranded locks"
 (( $(awk 'END { print NR }' "$cache_dir/$cache_key.rows") == 3 )) ||
   fail "image menu rebuilds every row after cache invalidation"
-[[ $(head -n 1 "$cache_dir/$cache_key.signature") == "v4" ]] ||
+[[ $(head -n 1 "$cache_dir/$cache_key.signature") == "v5" ]] ||
   fail "image menu invalidates stale row caches"
 [[ ! -e $stale_tmp ]] ||
   fail "image menu clears partial thumbnails left by killed generators"
@@ -170,6 +170,7 @@ pass "image menu owns locks for exactly one generator lifetime"
 
 rm -rf "$cache_home"
 mkdir -p "$cache_home"
+touch -d @1700000000.1 "$images/one.png"
 rows=$(PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
   "$ROOT/bin/omarchy-menu-images" --print-rows "$images")
 
@@ -180,19 +181,20 @@ while IFS=$'\t' read -r row_image row_thumbnail; do
 done <<<"$rows"
 pass "image menu prints its rows for the shell to hold"
 
-# An editor saving in place changes the file but not its directory's mtime.
+# A quick save can change only the fractional mtime, even for a different image.
 [[ -f $cache_dir/$cache_key.rows && -f $cache_dir/$cache_key.fast-signature ]] ||
   fail "image menu caches the rows it prints"
 touch -r "$images" "$tmp/images-mtime"
-printf 'image-one-saved-in-place' >"$images/one.png"
+printf 'image-new' >"$images/one.png"
+touch -d @1700000000.2 "$images/one.png"
 touch -r "$tmp/images-mtime" "$images"
-signature=$(stat -Lc '%s:%Y' "$images/one.png")
-hash=$(printf '%s\t%s' "$images/one.png" "$signature" | md5sum | cut -d ' ' -f 1)
+old_rows=$rows
 rows=$(PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
   "$ROOT/bin/omarchy-menu-images" --print-rows "$images")
 
-grep -Fxq "$images/one.png"$'\t'"$cache_dir/$hash.jpg" <<<"$rows" ||
-  fail "image menu regenerates the thumbnail of an image overwritten in place"
+thumbnail=$(awk -F '\t' '$1 ~ /\/one\.png$/ { print $2 }' <<<"$rows")
+[[ -s $thumbnail && $thumbnail == "$cache_dir"/*.jpg && $old_rows != *"$thumbnail"* ]] ||
+  fail "image menu regenerates the thumbnail after a same-size save within a second"
 pass "image menu notices an image overwritten in place"
 
 bg_home="$tmp/bg-home"
@@ -346,7 +348,7 @@ for cores in 1 2 8; do
   lazy_rows
   (( $(wc -l <<<"$rows") == 41 )) || fail "contended refresh returns the added image"
   for changed in new 0; do
-    signature=$(stat -Lc '%s:%Y' "$lazy_images/$changed.png")
+    signature=$(find -L "$lazy_images/$changed.png" -printf '%s:%T@')
     hash=$(printf '%s\t%s' "$lazy_images/$changed.png" "$signature" | md5sum | cut -d ' ' -f 1)
     [[ ! -e $tmp/lazy-cache-$cores/omarchy/image-selector/$hash.jpg ]] ||
       fail "contended refresh does not start another converter pool"
@@ -354,7 +356,7 @@ for cores in 1 2 8; do
 
   changed_thumbnails=()
   for changed in new 0; do
-    signature=$(stat -Lc '%s:%Y' "$lazy_images/$changed.png")
+    signature=$(find -L "$lazy_images/$changed.png" -printf '%s:%T@')
     hash=$(printf '%s\t%s' "$lazy_images/$changed.png" "$signature" | md5sum | cut -d ' ' -f 1)
     changed_thumbnails+=("$tmp/lazy-cache-$cores/omarchy/image-selector/$hash.jpg")
   done

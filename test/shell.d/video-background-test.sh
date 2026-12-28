@@ -55,6 +55,7 @@ failed_backgrounds="$test_tmp/failed-backgrounds"
 failed_cache="$test_tmp/failed-cache"
 mkdir -p "$failed_backgrounds" "$failed_cache"
 printf 'broken video\n' >"$failed_backgrounds/broken.mp4"
+touch -d @1700000000.1 "$failed_backgrounds/broken.mp4"
 cat >"$test_tmp/bin/ffmpegthumbnailer" <<'SH'
 #!/bin/bash
 exit 1
@@ -96,7 +97,7 @@ PATH="$test_tmp/bin:$PATH" XDG_CACHE_HOME="$generator_failed_cache" THUMBNAILER_
 # A repaired file gets a fresh key, so the old marker no longer applies, and
 # the rows are not cached over its absence, so an in-place repair that leaves
 # the directory's mtime alone is still noticed.
-touch -d '2 minutes' "$failed_backgrounds/broken.mp4"
+touch -d @1700000000.2 "$failed_backgrounds/broken.mp4"
 PATH="$test_tmp/bin:$PATH" XDG_CACHE_HOME="$generator_failed_cache" THUMBNAILER_CALLS="$thumbnailer_calls" \
   "$ROOT/bin/omarchy-menu-images" --prepare-only "$failed_backgrounds"
 [[ -s $thumbnailer_calls ]] || fail "menu image generator retries a video that changed since it was rejected"
@@ -127,7 +128,7 @@ printf 'backslash\\image\n' >"$still_backgrounds/back\\slash.png"
 legacy_hash=$(md5sum "$still_backgrounds/plain.png" | cut -d ' ' -f 1)
 printf 'legacy thumb\n' >"$still_cache/omarchy/image-selector/$legacy_hash.jpg"
 
-bs_sig=$(stat -Lc '%s:%Y' "$still_backgrounds/back\\slash.png")
+bs_sig=$(find -L "$still_backgrounds/back\\slash.png" -printf '%s:%T@')
 printf '%s\t%s\t%s\n' "$still_backgrounds/back\\slash.png" "$bs_sig" "bsindexed" >"$still_cache/omarchy/image-selector/index.tsv"
 printf 'indexed thumb\n' >"$still_cache/omarchy/image-selector/bsindexed.jpg"
 
