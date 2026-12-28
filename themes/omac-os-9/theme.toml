@@ -99,7 +99,7 @@ side = "right"
 icons = [
   { id = "disk", label = "Omac HD" },
   { id = "browser", label = "56k" },
-  { id = "terminal", label = "What's This?" },
+  { id = "terminal", label = "Shell" },
   { id = "settings", label = "Control Panels" },
   { id = "trash", label = "Eject?" },
 ]
