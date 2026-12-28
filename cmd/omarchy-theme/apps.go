@@ -182,6 +182,17 @@ func cmdSetBrowser(_ []string, cio cmdIO) error {
 	return nil
 }
 
+// Theme switches wait for Foot and tmux. Skip a terminal whose output is
+// paused (Ctrl+S) or full. A Go file writer would wait for it to drain.
+func writeTerminalOSC(tty string, osc []byte) {
+	fd, err := syscall.Open(tty, syscall.O_WRONLY|syscall.O_NOCTTY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return
+	}
+	defer syscall.Close(fd)
+	_, _ = syscall.Write(fd, osc)
+}
+
 // --- omarchy-theme-set-tmux ---
 
 func tmuxQuote(arg string) string {
@@ -254,7 +265,7 @@ func cmdSetTmux(_ []string, cio cmdIO) error {
 		if osc, err := oscOrExternal(colorsToml, colors, cio); err == nil && osc != "" {
 			oscBytes := []byte(osc)
 			for _, tty := range paneTTYs {
-				_ = os.WriteFile(tty, oscBytes, 0)
+				writeTerminalOSC(tty, oscBytes)
 			}
 		}
 	}
@@ -794,7 +805,7 @@ func cmdSetFoot(_ []string, cio cmdIO) error {
 			return
 		}
 		seenTTYs[tty] = true
-		_ = os.WriteFile(tty, oscBytes, 0)
+		writeTerminalOSC(tty, oscBytes)
 	}
 
 	for _, pid := range footPIDs {

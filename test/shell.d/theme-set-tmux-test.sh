@@ -43,7 +43,11 @@ for session in one two three; do
 done
 : >"$TMUX_LOG"
 
-PATH="$FAKE_BIN:$PATH" HOME="$TEST_HOME" "$ROOT/bin/omarchy-theme-set-tmux"
+# Ctrl+S in one pane must not hold up the theme change for every session.
+stty -F "$(tmux display-message -p -t one '#{pane_tty}')" ixon || fail "enable flow control"
+tmux send-keys -t one C-s || fail "pause the first pane"
+PATH="$FAKE_BIN:$PATH" HOME="$TEST_HOME" timeout 5 "$ROOT/bin/omarchy-theme-set-tmux" ||
+  fail "tmux theme sync finishes with a paused pane"
 
 for target in -g "-t one" "-t two" "-t three"; do
   [[ $(tmux show-environment $target COLORFGBG) == "COLORFGBG=0;15" ]] || fail "tmux theme sync sets a light COLORFGBG ($target)"
