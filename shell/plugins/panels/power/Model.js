@@ -45,8 +45,23 @@ function profileIcon(name) {
   return "󰂄"
 }
 
+function batteryReady(device) {
+  return !!(device && device.isPresent && device.ready !== false)
+}
+
 function batteryFraction(device) {
-  return device && device.isPresent ? Math.max(0, Math.min(1, device.percentage)) : 0
+  return batteryReady(device) ? Math.max(0, Math.min(1, device.percentage)) : 0
+}
+
+// A weak charger can leave the battery draining on AC. During a source
+// change, trust the new source until UPower has refreshed the device rate.
+function batteryDischarging(device, onBattery, states, rateFresh) {
+  if (!batteryReady(device)) return false
+  if (rateFresh === true && states && device.state !== undefined) {
+    if (device.state === states.Discharging) return true
+    if (device.state === states.Charging) return false
+  }
+  return !!onBattery
 }
 
 // Escalate visual urgency only while discharging (including sustained drain on
@@ -54,9 +69,8 @@ function batteryFraction(device) {
 // PercentageLow (20%), urgent at Omarchy's low-battery threshold (10%).
 function batteryAlertLevel(device, onBattery, states, rateFresh) {
   var d = device || {}
-  var s = states || {}
-  var draining = onBattery || (rateFresh !== false && s.Discharging !== undefined && d.state === s.Discharging)
-  if (!d.isPresent || !draining || typeof d.percentage !== "number" || !isFinite(d.percentage)) return "none"
+  if (!batteryDischarging(d, onBattery, states, rateFresh)) return "none"
+  if (typeof d.percentage !== "number" || !isFinite(d.percentage) || d.percentage < 0) return "none"
   var pct = Math.round(batteryFraction(d) * 100)
   if (pct <= 10) return "urgent"
   if (pct <= 20) return "warning"
@@ -69,7 +83,7 @@ function batteryAlertLevel(device, onBattery, states, rateFresh) {
 function chargeThresholdActive(device, onBattery, states, rateFresh, limitState) {
   var d = device || {}
   var s = states || {}
-  if (!(d && d.isPresent && !onBattery)) return false
+  if (!batteryReady(d) || onBattery) return false
 
   var fraction = batteryFraction(d)
   if (d.state === s.Discharging) return false
@@ -84,7 +98,7 @@ function chargeThresholdActive(device, onBattery, states, rateFresh, limitState)
 
 function batteryIcon(device, onBattery, states, rateFresh, limitState) {
   var d = device || {}
-  if (!d.isPresent) return ""
+  if (!batteryReady(d)) return ""
 
   var chargingIcons = ["󰢜", "󰂆", "󰂇", "󰂈", "󰢝", "󰂉", "󰢞", "󰂊", "󰂋", "󰂅"]
   var defaultIcons = ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"]
@@ -93,19 +107,17 @@ function batteryIcon(device, onBattery, states, rateFresh, limitState) {
 
   if (threshold) return defaultIcons[index]
   if (d.state === states.FullyCharged) return "󰂅"
-  if (!onBattery) return chargingIcons[index]
-  return defaultIcons[index]
+  return batteryDischarging(d, onBattery, states, rateFresh) ? defaultIcons[index] : chargingIcons[index]
 }
 
 function modeLabel(device, onBattery, states, tr, rateFresh, limitState) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var d = device || {}
-  if (!d.isPresent) return ""
+  if (!batteryReady(d)) return ""
 
-  var percentage = d.isPresent ? d.percentage : 0
   if (chargeThresholdActive(d, onBattery, states, rateFresh, limitState)) return t("power.threshold", "Threshold")
-  if (onBattery) return t("power.onBattery", "On battery")
-  if (!onBattery && percentage >= 1) return t("power.fullyCharged", "Fully charged")
+  if (batteryDischarging(d, onBattery, states, rateFresh)) return t("power.onBattery", "On battery")
+  if (d.percentage >= 1) return t("power.fullyCharged", "Fully charged")
   return t("power.charging", "Charging")
 }
 
@@ -243,7 +255,9 @@ if (typeof module !== "undefined") {
     parseKeyValue: parseKeyValue,
     parseProfiles: parseProfiles,
     profileIcon: profileIcon,
+    batteryReady: batteryReady,
     batteryFraction: batteryFraction,
+    batteryDischarging: batteryDischarging,
     batteryAlertLevel: batteryAlertLevel,
     chargeThresholdActive: chargeThresholdActive,
     batteryIcon: batteryIcon,
