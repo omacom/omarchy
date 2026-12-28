@@ -96,8 +96,13 @@ headless_start() {
     [[ -e $outer_rt/$sock ]] && ln -s "$outer_rt/$sock" "$HEADLESS_DIR/rt/$sock"
   done
 
+  # No XWayland: tests keep the host's DISPLAY, so nothing uses the nested
+  # server, and stopping this compositor can make it abort with a crash report.
   cat >"$HEADLESS_DIR/cfg/hyprland.lua" <<'EOF'
 hl.config({
+  xwayland = {
+    enabled = false,
+  },
   misc = {
     disable_hyprland_logo = true,
     disable_splash_rendering = true,
