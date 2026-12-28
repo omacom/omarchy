@@ -319,6 +319,25 @@ fi
 [[ ! -s $gum_log ]] || fail "failed snapshot without a TTY must not prompt interactively" "$(cat "$gum_log")"
 pass "failed snapshot without a TTY aborts before modifying packages"
 
+# Verify non-interactive abort still triggers when omarchy-update re-execs itself
+# through script(1), which allocates a fresh PTY for the inner process.
+: >"$test_tmp/steps"
+: >"$gum_log"
+if env -u OMARCHY_UPDATE_LOGGED -u OMARCHY_UPDATE_HAS_TTY \
+  GUM_LOG="$gum_log" \
+  GUM_STATUS=0 \
+  SNAPSHOT_EXIT=1 \
+  OMARCHY_UPDATE_FORCE=0 \
+  STEP_LOG="$test_tmp/steps" \
+  PATH="$stub_bin:$PATH" \
+  "$SUDO_TEST_ROOT/bin/omarchy-update" </dev/null >"$test_tmp/out" 2>"$test_tmp/err"; then
+  fail "failed snapshot without a TTY through script(1) must abort non-zero"
+fi
+! grep -q '^omarchy-update-system-pkgs ' "$test_tmp/steps" ||
+  fail "failed snapshot without a TTY through script(1) still upgraded packages"
+[[ ! -s $gum_log ]] || fail "failed snapshot without a TTY through script(1) must not prompt interactively" "$(cat "$gum_log")"
+pass "failed snapshot without a TTY aborts even when re-execed through script(1)"
+
 SNAPSHOT_EXIT=1 OMARCHY_UPDATE_FORCE=1 run_snapshot_case -y ||
   fail "OMARCHY_UPDATE_FORCE=1 does not bypass a snapshot failure"
 diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
