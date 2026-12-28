@@ -19,6 +19,12 @@ OLLAMA_MODELS=$root/models/ollama
 EOF
 }
 
+if [[ $mode != "--print" && $root == /data ]] && ! findmnt -n /data >/dev/null; then
+  print_plan
+  echo "Mount a second drive at /data, then run this again."
+  exit 1
+fi
+
 if [[ ! -d $root ]]; then
   print_plan
   echo "Mount a second drive at $root, then run this again."
@@ -120,6 +126,7 @@ Environment=OLLAMA_MODELS=/data/models/ollama
 ExecStartPre=+/usr/bin/test ! -L /data/models
 ExecStartPre=+/usr/bin/test ! -L /data/models/ollama
 ExecStartPre=+/usr/bin/findmnt -n /data
+ExecStartPre=+/usr/bin/bash -c 'resolved=$(/usr/bin/realpath -m /data/models/ollama); [[ $resolved == /data/* ]]'
 ExecStartPre=+/usr/bin/install -d -o ollama -g ollama -m 0755 /data/models/ollama
 BindPaths=/data/models/ollama
 EOF
