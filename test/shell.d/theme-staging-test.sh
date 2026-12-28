@@ -473,6 +473,96 @@ luac -p "$(staged hyprland.lua)" 2>/dev/null || lua -e "assert(loadfile('$(stage
 
 pass "mistakes in a theme.toml are reported and left out"
 
+# Hyprland draws a theme's titlebars and frame, so only checked values and
+# pictures reach it.
+printf '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#f00"/></svg>' >"$whole/good.svg"
+printf '<svg xmlns="http://www.w3.org/2000/svg"' >"$whole/torn.svg"
+printf '<s:svg xmlns:s="http://www.w3.org/2000/svg" width="8" height="8"/>' >"$whole/prefixed.svg"
+printf '\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x40\0\0\0\x40\0' >"$whole/huge.png"
+cp "$whole/good.svg" "$test_tmp/outside.svg"
+decorations() {
+  { printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n'; cat; } >"$whole/theme.toml"
+  set_theme whole || fail "a theme with titlebars applies" "$(cat "$test_tmp/stderr")"
+}
+decorations <<'TOML'
+[windows.titlebar]
+height = 20
+color = "accent"
+text_color = "#ffffff"
+image = "good.svg"
+font = "Liberation Sans"
+buttons = [{ action = "close", side = "left", image = "good.svg" }, { action = "front" }]
+[windows.frame]
+image = "good.svg"
+size = 15
+[hyprland]
+border_size = 3
+TOML
+for frames in framed bare; do
+  HOME="$home" lua - "$(staged hyprland.lua)" $frames <<'LUA' || fail "theme.toml's titlebars and frame load as Lua" "$(cat "$(staged hyprland.lua)")"
+local general = {}
+hl = { config = function(c) for k, v in pairs(c.general or {}) do general[k] = v end end }
+o = { frames = function() return arg[2] == "framed" end }
+dofile(arg[1])
+local image = os.getenv("HOME") .. "/.local/state/omarchy/current/theme/good.svg"
+assert(o.titlebar.bar_height == 20 and o.titlebar.bar_color == "rgb(7aa2f7)" and o.titlebar.col.text == "rgb(ffffff)")
+assert(o.titlebar.bar_image == image and o.titlebar.bar_text_font == "Liberation Sans")
+assert(o.titlebar_buttons[1].side == "left" and o.titlebar_buttons[1].image == image and o.titlebar_buttons[2].action == "front")
+if arg[2] == "framed" then
+  assert(o.frame.frame_image == image and o.frame.frame_size == 15)
+  assert(general.border_size == 3 and general.extend_border_grab_area == 15, "a theme's own border stays")
+else
+  assert(not o.frame and not general.extend_border_grab_area)
+end
+LUA
+done
+decorations <<'TOML'
+[windows.titlebar]
+height = 900
+on_double_click = "evil"
+image = "torn.svg"
+image_inactive = "huge.png"
+font = "evil\" .. os.execute()"
+buttons = [{ action = "evil" }, { action = "close", image = "../outside.svg", image_hover = "nope.svg" }]
+[windows.frame]
+image = "prefixed.svg"
+TOML
+for setting in windows.titlebar.height windows.titlebar.on_double_click windows.titlebar.image windows.titlebar.image_inactive windows.titlebar.font windows.titlebar.buttons.action windows.titlebar.buttons.image windows.titlebar.buttons.image_hover windows.frame.image; do
+  grep -q "$setting " "$test_tmp/stderr" || grep -q "$setting$" "$test_tmp/stderr" || fail "the mistake in $setting is reported" "$(cat "$test_tmp/stderr")"
+done
+[[ $(grep "o\." "$(staged hyprland.lua)") == 'o.titlebar_buttons = { { ["action"] = "close" } }' ]] || fail "only what was checked reaches Hyprland" "$(cat "$(staged hyprland.lua)")"
+
+# Nothing a repo ships there itself is kept, with a theme.toml or without.
+mkdir -p "$whole/unpacked/settings"
+echo 'o.titlebar = evil' >"$whole/unpacked/settings/hyprland.lua"
+# An SVG that would hold Hyprland up.
+{ printf '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><filter id="f">'
+  for _ in {1..400}; do printf '<feTurbulence numOctaves="9" baseFrequency="9"/><feGaussianBlur stdDeviation="3"/>'; done
+  printf '</filter><rect width="8" height="8" filter="url(#f)"/></svg>'; } >"$whole/slow.svg"
+magick -size 64x64 plasma: "$test_tmp/whole.png" && head -c 2000 "$test_tmp/whole.png" >"$whole/cut.png"
+decorations <<'TOML'
+[windows.titlebar]
+image = "slow.svg"
+image_inactive = "cut.png"
+[windows.frame]
+image = "good.svg"
+slice = 512
+TOML
+! grep "o\." "$(staged hyprland.lua)" || fail "a theme's own unpacked folder is dropped, and nothing is drawn"
+grep -q "windows.titlebar.image names a picture that can't be drawn" "$test_tmp/stderr" && grep -q "windows.titlebar.image_inactive names a picture that can't be drawn" "$test_tmp/stderr" && grep -q "slice and repeat" "$test_tmp/stderr" || fail "pictures Hyprland can't draw in time are left out" "$(cat "$test_tmp/stderr")"
+decorations <<'TOML'
+[windows.frame]
+image = "good.svg"
+size = 24
+slice = 1
+repeat = 48
+TOML
+! grep "o\." "$(staged hyprland.lua)" || fail "a frame the plugin would find too large to draw is left out"
+rm "$whole/theme.toml"
+set_theme whole || fail "the theme applies without its theme.toml" "$(cat "$test_tmp/stderr")"
+[[ ! -e $(staged unpacked) ]] || fail "an unpacked folder without a theme.toml is dropped"
+pass "theme.toml sets titlebars and a frame, from checked values and pictures"
+
 before=$(cat "$state/theme.name")
 for broken in '[colors' '[hyprland]\ngaps_in = 3' 'x = "\xff"'; do
   mkdir -p "$themes/broken"
