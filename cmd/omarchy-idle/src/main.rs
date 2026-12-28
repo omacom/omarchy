@@ -12,6 +12,7 @@
 mod bus;
 
 use std::fmt::Write as _;
+use std::fs;
 use std::hash::{BuildHasher, RandomState};
 use std::io::{self, ErrorKind, Read, Write};
 use std::process::{self, ExitCode};
@@ -43,6 +44,23 @@ const INTROSPECTION: &str = r#"<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS 
     </method>
     <method name="UnInhibit">
       <arg name="cookie" type="u" direction="in"/>
+    </method>
+  </interface>
+  <interface name="org.freedesktop.DBus.Properties">
+    <method name="GetAll">
+      <arg name="interface_name" type="s" direction="in"/>
+      <arg name="properties" type="a{sv}" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.freedesktop.DBus.Introspectable">
+    <method name="Introspect">
+      <arg name="xml_data" type="s" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.freedesktop.DBus.Peer">
+    <method name="Ping"/>
+    <method name="GetMachineId">
+      <arg name="machine_uuid" type="s" direction="out"/>
     </method>
   </interface>
 </node>
@@ -175,6 +193,15 @@ impl<S: Read + Write, W: Write> Helper<S, W> {
         let invalid = "org.freedesktop.DBus.Error.InvalidArgs";
         match (interface, member) {
             ("org.freedesktop.DBus.Peer", "Ping") => self.bus.reply(message, vec![]),
+            ("org.freedesktop.DBus.Peer", "GetMachineId") => {
+                match fs::read_to_string("/etc/machine-id") {
+                    Ok(id) => self.bus.reply(message, vec![id.trim().into()]),
+                    Err(error) => {
+                        let name = "org.freedesktop.DBus.Error.Failed";
+                        self.bus.reply_error(message, name, &error.to_string())
+                    }
+                }
+            }
             ("org.freedesktop.DBus.Introspectable", "Introspect") if ours => {
                 self.bus.reply(message, vec![INTROSPECTION.into()])
             }

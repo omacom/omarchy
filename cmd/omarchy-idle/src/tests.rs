@@ -163,6 +163,9 @@ fn standard_calls_are_answered() {
     );
     assert_eq!(answer.texts[bus::SIGNATURE], "a{sv}");
     assert!(bytes.ends_with(&[0; 8]));
+    let (answer, _) = standard("/any", "org.freedesktop.DBus.Peer", "GetMachineId", vec![]);
+    let id = fs::read_to_string("/etc/machine-id").unwrap_or_default();
+    assert!(id.is_empty() || answer.body == [id.trim().into()]);
     let (answer, _) = standard("/any", "org.freedesktop.DBus.Peer", "Ping", vec![]);
     assert_eq!(
         (
