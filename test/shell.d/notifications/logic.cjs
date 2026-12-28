@@ -510,7 +510,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'floodSummaryKey', 'noteFlood', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
-  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'parkable', 'pruneParked', 'unpark', 'replayHistory', 'currentHistory', 'actionsOf', 'senderActions', 'dismissOne',
+  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'rowSummary', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'parkable', 'pruneParked', 'unpark', 'replayHistory', 'currentHistory', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
@@ -548,6 +548,11 @@ function newCapacityScope() {
     Qt: { callLater: f => later.push(f),
       md5: value => require('node:crypto').createHash('md5').update(value).digest('hex') },
     Style: { space: n => n, duration: n => n },
+    I18n: {
+      tn: (key, n) => ({ arg: v => key + ':' + n + ':' + v }),
+      t: key => key,
+      formatNumber: n => String(n),
+    },
     departureDeadline: { running: false, start() {}, restart() {} },
     holding: () => s.pointerHolding === true,
     snapshot: () => ({}), deckHeight: 0, retarget: () => {}, land: () => {}, layout: { placements: {} }, layoutWith: () => ({ placements: {} }),
@@ -2367,6 +2372,37 @@ function newFloodedState(clk) {
     assert.equal(summaryRow.flood, 4)
     assert.equal(summaryRow.summary, '')
     assert.ok(!s.held.includes(summaryKey))
+  })
+}
+
+{ // 16. dismissBySummary matches visible and held flood summary cards by their translated headline
+  withFloodClock(1700000000000, clk => {
+    const { s } = newFloodedState(clk)
+    const summaryKey = s.floodSummaryKey({ app: 'Fixture', source: 'Fixture', urgency: 1 })
+    assert.ok(s.toasts.rows.some(r => r.key === summaryKey))
+
+    assert.equal(s.dismissBySummary('notifications.flooded:3:3'), true)
+    s.finishLeaving()
+    s.drainCallLater()
+    assert.ok(!s.toasts.rows.some(r => r.key === summaryKey))
+    assert.equal(s.dismissBySummary('notifications.flooded'), false)
+  })
+
+  withFloodClock(1700000000000, clk => {
+    const s = clk.scope()
+    s.admit(...Array.from({ length: 10 }, (_, i) => s.fakeNotification(i + 1, 'Held ' + (i + 1))))
+    const summaryKey = s.floodSummaryKey({ app: 'Fixture', source: 'Fixture', urgency: 1 })
+
+    s.pointerHolding = true
+    s.admit(s.fakeNotification(11, 'Excess held'))
+    assert.equal(s.liveKeys[summaryKey].row.flood, 1)
+
+    assert.equal(s.dismissBySummary('notifications.flooded:1:1'), true)
+    s.finishLeaving()
+    s.pointerHolding = false
+    s.releaseHeld()
+    s.drainCallLater()
+    assert.ok(!s.toasts.rows.some(r => r.key === summaryKey))
   })
 }
 

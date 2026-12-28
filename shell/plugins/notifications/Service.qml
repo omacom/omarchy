@@ -1102,6 +1102,13 @@ Item {
     return true
   }
 
+  function rowSummary(row) {
+    if (!row) return ""
+    if (row.flood > 0)
+      return I18n.tn("notifications.flooded", row.flood).arg(I18n.formatNumber(row.flood))
+    return String(row.summary || "")
+  }
+
   function dismissBySummary(summary) {
     var needle = String(summary || "")
     if (!needle) return false
@@ -1109,7 +1116,7 @@ Item {
     var keys = []
     for (var i = 0; i < toasts.count; i++) {
       var row = toasts.get(i)
-      if (String(row.summary || "").indexOf(needle) !== -1) {
+      if (rowSummary(row).indexOf(needle) !== -1) {
         var key = String(row.key)
         seen[key] = true
         keys.push(key)
@@ -1118,7 +1125,7 @@ Item {
     for (var liveKey in liveKeys) {
       if (seen[liveKey]) continue
       var pending = liveKeys[liveKey]
-      if (pending && pending.row && String(pending.row.summary || "").indexOf(needle) !== -1) {
+      if (pending && pending.row && rowSummary(pending.row).indexOf(needle) !== -1) {
         seen[liveKey] = true
         keys.push(liveKey)
       }
