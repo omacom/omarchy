@@ -40,9 +40,9 @@ Item {
     .map(function(icon) { return { id: icon.id, label: String(icon.label || root.known[icon.id].label) } })
   readonly property bool hasHomeIcon: icons.some(function(icon) { return icon.id === "home" })
   // Classic right-aligned desktops anchor Trash in the bottom-right corner.
-  readonly property bool pinTrash: !root.list && root.onRight && icons.some(function(icon) { return icon.id === "trash" })
-  readonly property var trashIcon: pinTrash ? icons.find(function(icon) { return icon.id === "trash" }) : null
-  readonly property var gridIcons: pinTrash ? icons.filter(function(icon) { return icon.id !== "trash" }) : icons
+  readonly property bool wantsPinnedTrash: !root.list && root.onRight && icons.some(function(icon) { return icon.id === "trash" })
+  readonly property var trashIcon: wantsPinnedTrash ? icons.find(function(icon) { return icon.id === "trash" }) : null
+  readonly property var nonTrashIcons: wantsPinnedTrash ? icons.filter(function(icon) { return icon.id !== "trash" }) : icons
 
   function open(id) {
     if (id === "disk" && !root.hasHomeIcon) {
@@ -123,6 +123,17 @@ Item {
 
       required property var modelData
       property string selected: ""
+      readonly property int rowPitch: Style.space(92) + Style.space(10)
+      readonly property int maxRows: Math.max(1, Math.floor((panel.height - 2 * Style.space(16) + Style.space(10)) / rowPitch))
+      // Pin Trash only when a column fits at least two rows, so it never overlaps a top icon.
+      readonly property bool pinTrash: root.wantsPinnedTrash && maxRows >= 2
+      readonly property var gridIcons: {
+        if (!pinTrash) return root.icons
+        // Reserve only the bottom-right slot (row maxRows - 1 of column 0),
+        // keeping every other column at full height.
+        if (root.nonTrashIcons.length < maxRows) return root.nonTrashIcons
+        return root.nonTrashIcons.slice(0, maxRows - 1).concat([null], root.nonTrashIcons.slice(maxRows - 1))
+      }
 
       screen: modelData
       color: "transparent"
@@ -135,14 +146,14 @@ Item {
       // qmllint disable unresolved-type
       margins { top: Style.bar.frame; bottom: Style.bar.frame; left: Style.bar.frame; right: Style.bar.frame }
       // qmllint enable unresolved-type
-      implicitWidth: (root.list ? listing.width : Math.max(grid.width, root.pinTrash ? Style.space(100) : 0)) + Style.space(24)
+      implicitWidth: (root.list ? listing.width : Math.max(grid.width, panel.pinTrash ? Style.space(100) : 0)) + Style.space(24)
       WlrLayershell.namespace: "omarchy-desktop-icons"
       WlrLayershell.layer: WlrLayer.Bottom
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       mask: Region {
         item: root.list ? listing : fullColumns
         Region { item: root.list ? null : lastColumn }
-        Region { item: root.pinTrash ? trashTile : null }
+        Region { item: panel.pinTrash ? trashTile : null }
       }
 
       function open(id) {
@@ -154,13 +165,13 @@ Item {
         id: fullColumns
         x: grid.x + (root.onRight ? grid.width - width : 0)
         y: grid.y
-        width: Math.floor(root.gridIcons.length / grid.rows) * Style.space(100)
+        width: Math.floor(panel.gridIcons.length / grid.rows) * Style.space(100)
         height: grid.height
       }
 
       Item {
         id: lastColumn
-        readonly property int count: root.gridIcons.length % grid.rows
+        readonly property int count: panel.gridIcons.length % grid.rows
         x: root.onRight ? grid.x : grid.x + fullColumns.width
         y: grid.y
         width: count > 0 ? Style.space(100) : 0
@@ -226,25 +237,32 @@ Item {
         y: Style.space(16)
         flow: Grid.TopToBottom
         rowSpacing: Style.space(10)
-        rows: Math.max(1, Math.floor((panel.height - 2 * y + rowSpacing) / (Style.space(92) + rowSpacing)) - (root.pinTrash ? 1 : 0))
+        rows: panel.maxRows
         layoutDirection: root.onRight ? Qt.RightToLeft : Qt.LeftToRight
 
         Repeater {
-          model: root.list ? [] : root.gridIcons
+          model: root.list ? [] : panel.gridIcons
 
-          IconTile {
+          Item {
+            id: cell
             required property var modelData
-            iconData: modelData
-            selectedId: panel.selected
-            onSelectedRequested: function(id) { panel.selected = id }
-            onActivated: function(id) { panel.open(id) }
+            width: Style.space(100)
+            height: Style.space(92)
+
+            IconTile {
+              visible: !!cell.modelData
+              iconData: cell.modelData || ({ id: "trash", label: "" })
+              selectedId: panel.selected
+              onSelectedRequested: function(id) { panel.selected = id }
+              onActivated: function(id) { panel.open(id) }
+            }
           }
         }
       }
 
       IconTile {
         id: trashTile
-        visible: root.pinTrash
+        visible: panel.pinTrash
         x: panel.width - width - Style.space(12)
         y: panel.height - height - Style.space(16)
         iconData: root.trashIcon || ({ id: "trash", label: "" })
