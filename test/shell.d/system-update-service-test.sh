@@ -10,6 +10,13 @@ require_command flock
 
 qml_fixture_scratch
 
+# Keep the compositor socket reachable without loading the user's update session.
+if [[ -n ${WAYLAND_DISPLAY:-} && $WAYLAND_DISPLAY != /* ]]; then
+  export WAYLAND_DISPLAY="${XDG_RUNTIME_DIR:-/run/user/$UID}/$WAYLAND_DISPLAY"
+fi
+export XDG_RUNTIME_DIR="$QML_FIXTURE_TMP/run"
+mkdir -m 700 "$XDG_RUNTIME_DIR"
+
 calls_file="$QML_FIXTURE_TMP/calls.log"
 gate_file="$QML_FIXTURE_TMP/release-gate"
 : >"$calls_file"
@@ -38,7 +45,6 @@ OMARCHY_QML_TEST_CALLS="$calls_file" \
 OMARCHY_QML_TEST_EXIT_SEQ="0,2,2,1,0,0" \
 OMARCHY_QML_TEST_HOLD_IDX="2,4,5" \
 OMARCHY_QML_TEST_HOLD_GATE="$gate_file" \
-XDG_STATE_HOME="$QML_FIXTURE_TMP/state" \
   run_qml_fixture system-update-service "system-update service shares state and bounds polling" Ui Commons
 
 call_count=$(wc -l <"$calls_file")
