@@ -270,6 +270,8 @@ if [[ $1 == "models" && $2 == "show" ]]; then
     fail) exit 1 ;;
     *) echo "$state" ;;
   esac
+elif [[ $1 == "models" && $2 == "select" && $3 == "cloud" ]]; then
+  exit "${OMARCHY_TEST_SW_CLOUD_STATUS:-0}"
 elif [[ $1 == "models" && $2 == "prepare" ]]; then
   exit "${OMARCHY_TEST_SW_DOWNLOAD_STATUS:-0}"
 fi
@@ -313,6 +315,7 @@ pass "presentation launcher --after honors acknowledgement and OOMPolicy"
 lite_state() {
   printf '{"processing":"offline_lite","active":%s,"processingModes":[{"value":"offline_lite","missing":[%s]}]}\n' "${2:-null}" "$1"
 }
+cloud='{"processing":"cloud"}'
 both=$(lite_state '"transcription","vocabulary"')
 last=$(lite_state '"vocabulary"')
 busy=$(lite_state '"vocabulary"' '"vocabulary"')
@@ -320,7 +323,7 @@ ready=$(lite_state '')
 unready=$(jq -c '.selectionModels = [{"id":"vocabulary","ready":false}]' <<<"$ready")
 offline=(omarchy-welcome-apply --install --dictation superwhisper --dictation-mode offline)
 
-printf '%s\n' "$both" "$busy" "$ready" >"$calls.states"
+printf '%s\n' "$cloud" "$both" "$busy" "$ready" >"$calls.states"
 OMARCHY_TEST_DICTATION=superwhisper run_env omarchy-welcome-apply --dictation superwhisper --dictation-mode offline ||
   fail "superwhisper mode switch succeeds" "$(<"$work/output")"
 if grep -Fq 'omarchy-install-dictation-superwhisper' "$calls"; then
@@ -331,20 +334,21 @@ grep -Fxq 'superwhisper models prepare' "$calls" || fail "queues missing models 
 [[ ! -s $calls.states ]] || fail "waits for the final asynchronous download" "$(<"$calls")"
 grep -Fxq 'omarchy-show-done 0' "$calls" || fail "completed downloads are reported as successful" "$(<"$calls")"
 
-printf '%s\n' "$unready" "$ready" >"$calls.states"
+printf '%s\n' "$unready" "$unready" "$ready" >"$calls.states"
 OMARCHY_TEST_DICTATION=superwhisper run_env "${offline[@]}" || fail "repair succeeds" "$(<"$work/output")"
 grep -Fxq 'superwhisper models prepare' "$calls" || fail "repairs unready selected models" "$(<"$calls")"
 
 for state in 'fail' 'invalid' '{"processing":"cloud"}' '{"processing":"offline","active":null,"processingModes":[{"value":"offline"}]}'; do
-  echo "$state" >"$calls.states"
+  printf '%s\n' "$cloud" "$state" >"$calls.states"
   if OMARCHY_TEST_DICTATION=superwhisper run_env "${offline[@]}"; then
     fail "refuses invalid or incomplete offline state: $state" "$(<"$work/output")"
   fi
 done
 for state in 'fail' "$last" "$unready" 'interrupt'; do
-  printf '%s\n' "$last" "$state" >"$calls.states"
+  printf '%s\n' "$cloud" "$last" "$state" >"$calls.states"
   status=0
   OMARCHY_TEST_DICTATION=superwhisper run_env "${offline[@]}" || status=$?
+  grep -Fxq 'superwhisper models select cloud' "$calls" || fail "restore Cloud after an incomplete download" "$(<"$calls")"
   if [[ $state == "interrupt" ]]; then
     (( status == 0 )) || fail "Ctrl+C skips model wait" "$(<"$work/output")"
     grep -Fq 'Skipped:' "$work/output" || fail "interrupted model wait is reported" "$(<"$work/output")"
@@ -353,16 +357,27 @@ for state in 'fail' "$last" "$unready" 'interrupt'; do
     grep -Fq 'Could not set up:' "$work/output" || fail "model failure is reported" "$(<"$work/output")"
   fi
 done
-echo "$both" >"$calls.states"
+printf '%s\n' "$cloud" "$both" >"$calls.states"
 OMARCHY_TEST_DICTATION=superwhisper OMARCHY_TEST_SW_DOWNLOAD_STATUS=1 run_env omarchy-welcome-apply --dictation superwhisper --dictation-mode offline || true
 grep -Fxq 'omarchy-show-done 1' "$calls" || fail "failed superwhisper download passes failure code to omarchy-show-done" "$(<"$calls")"
-pass "superwhisper mode switch waits for all models and reports probe and download errors"
+printf '%s\n' "$cloud" "$last" interrupt >"$calls.states"
+if OMARCHY_TEST_DICTATION=superwhisper OMARCHY_TEST_SW_CLOUD_STATUS=1 run_env "${offline[@]}"; then
+  fail "a failed rollback must not be reported as a successful skip"
+fi
+printf '%s\n' "$last" "$last" >"$calls.states"
+if OMARCHY_TEST_DICTATION=superwhisper OMARCHY_TEST_SW_DOWNLOAD_STATUS=1 run_env "${offline[@]}"; then
+  fail "failed repair reports the download error"
+fi
+if grep -q 'models select cloud' "$calls"; then
+  fail "a failed offline repair never enables Cloud" "$(<"$calls")"
+fi
+pass "superwhisper mode switch waits for all models and restores the previous mode on failure"
 
 for mode in offline cloud; do
   if [[ $mode == "offline" ]]; then
-    echo "$ready" >"$calls.states"
+    printf '%s\n' "$cloud" "$ready" >"$calls.states"
   else
-    echo '{"processing":"cloud"}' >"$calls.states"
+    echo "$cloud" >"$calls.states"
   fi
   OMARCHY_TEST_DICTATION=superwhisper run_env omarchy-welcome-apply --install --dictation superwhisper --dictation-mode "$mode" ||
     fail "local mode switch succeeds" "$(<"$work/output")"
@@ -370,11 +385,12 @@ for mode in offline cloud; do
     fail "local mode switch never waits for a connection" "$(<"$calls")"
   fi
 done
-echo "$both" >"$calls.states"
+printf '%s\n' "$cloud" "$both" >"$calls.states"
 OMARCHY_TEST_CONNECTIVITY=none OMARCHY_TEST_DICTATION=superwhisper run_env "${offline[@]}" --tailscale ||
   fail "Ctrl+C skips network installs" "$(<"$work/output")"
 grep -Fq 'Ctrl+C' "$work/output" || fail "network wait explains how to skip" "$(<"$work/output")"
-grep -Fxq 'superwhisper models select offline' "$calls" || fail "local selection precedes network wait" "$(<"$calls")"
+[[ $(<"$calls") == *'superwhisper models select offline'*'superwhisper models select cloud' ]] ||
+  fail "skipping the network wait restores the previous Cloud mode" "$(<"$calls")"
 if grep -Eq 'models prepare|omarchy-install-service-tailscale' "$calls"; then
   fail "skipping the connection wait skips remaining installs" "$(<"$calls")"
 fi

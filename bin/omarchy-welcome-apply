@@ -217,9 +217,14 @@ install_all() {
     return 130
   }
 
-  configure_superwhisper_mode() {
+  prepare_superwhisper() {
     local mode="" action
-    run_step "dictation mode" superwhisper models select "$dictation_mode" </dev/null >/dev/null || return $?
+    if [[ $previous_mode == offline* ]]; then
+      # Repair the active variant without switching an offline user to Cloud.
+      mode=$previous_mode
+    else
+      run_step "dictation mode" superwhisper models select "$dictation_mode" </dev/null >/dev/null || return $?
+    fi
     run_step "Superwhisper models" wait_for_superwhisper || return $?
     [[ $action == "download" ]] || return 0
 
@@ -235,9 +240,38 @@ install_all() {
     fi
   }
 
+  read_superwhisper_mode() {
+    local state
+    state=$(timeout --kill-after=1s 3s superwhisper models show </dev/null) || return $?
+    previous_mode=$(jq -ers 'select(length == 1) | .[0].processing |
+      select(. == "cloud" or . == "offline" or . == "offline_lite")' <<<"$state")
+  }
+
+  configure_superwhisper_mode() {
+    local previous_mode=""
+    # The daemon prepares the selected mode only. Remember the original before
+    # changing it so skipping or failing a download keeps dictation usable.
+    if [[ $dictation_mode == "offline" ]]; then
+      run_step "current dictation mode" read_superwhisper_mode || return $?
+    fi
+    if prepare_superwhisper; then
+      return 0
+    fi
+    if [[ $previous_mode == "cloud" ]]; then
+      if timeout --kill-after=1s 3s superwhisper models select cloud </dev/null >/dev/null; then
+        echo "Restored Superwhisper Cloud processing."
+      else
+        failed+=("restoring Superwhisper Cloud processing")
+      fi
+    fi
+    return 1
+  }
+
   if [[ -n $dictation ]]; then
+    local previous_backend
+    previous_backend=$(omarchy-default-dictation 2>/dev/null) || previous_backend=""
     heading "Setting up dictation with $dictation"
-    if [[ $dictation == "superwhisper" && -n $dictation_mode && $(omarchy-default-dictation 2>/dev/null) == "superwhisper" ]] && omarchy-cmd-present superwhisper; then
+    if [[ $dictation == "superwhisper" && -n $dictation_mode && $previous_backend == "superwhisper" ]] && omarchy-cmd-present superwhisper; then
       configure_superwhisper_mode || true
     elif omarchy-cmd-present "omarchy-install-dictation-$dictation"; then
       wait_for_connection || return 0
@@ -251,7 +285,9 @@ install_all() {
         if [[ $(omarchy-default-dictation 2>/dev/null) != "$dictation" ]]; then
           declined+=("dictation")
         elif [[ $dictation == "superwhisper" && -n $dictation_mode ]]; then
-          configure_superwhisper_mode || true
+          if ! configure_superwhisper_mode && [[ -n $previous_backend && $previous_backend != "superwhisper" ]]; then
+            omarchy-dictation-use "$previous_backend" || failed+=("restoring $previous_backend")
+          fi
         fi
       fi
     else
