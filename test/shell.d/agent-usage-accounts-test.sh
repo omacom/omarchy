@@ -3,6 +3,7 @@
 # Several accounts registered with `omarchy agent account`: the Claude and
 # Codex records list each one with its own plan and limits, asked with its
 # own sign-in, while the record's own fields describe the active account.
+# Copilot prefers its own CLI sign-in when gh has a different user.
 # Grok's accounts are covered in its own test, and the registry's reading in
 # the shared test.
 
@@ -175,6 +176,77 @@ rm "$accounts/codex/side/auth.json"
 record=$(run_collector "$home" codex)
 expect_jq "a signed-out Codex home waits for auth on its own" '[.accounts[] | {id, used: .limits[0].percent, status: .usageStatusText}]' \
   '[{"id":"main","used":0.4,"status":""},{"id":"side","used":null,"status":"Waiting for auth"}]' "$record"
+
+# ------------------------------------------------------------------ copilot
+
+python3 - <<'PY'
+from agent_usage_fixtures import *
+
+sandbox()
+config = home() / ".copilot" / "config.json"
+config.parent.mkdir()
+
+
+def copilot_login(login):
+  user = {"lastLoggedInUser": {"host": "https://github.com", "login": login}}
+  config.write_text("// This file is managed automatically.\n" + json.dumps(user))
+
+
+copilot_login("copilot-work")
+hosts = config_home() / "gh" / "hosts.yml"
+hosts.parent.mkdir()
+hosts.write_text("github.com:\n  user: gh-personal\n")
+
+bin_dir = home() / "bin"
+bin_dir.mkdir()
+os.environ["PATH"] = str(bin_dir)
+for name, args, token in (
+  ("secret-tool", "lookup service copilot-cli username https://github.com:copilot-work", "work-token"),
+  ("gh", "auth token --hostname github.com", "personal-token"),
+):
+  stub = bin_dir / name
+  stub.write_text(f'#!/bin/bash\n[[ "$*" == "{args}" ]] || exit 1\nprintf "%s\\n" "{token}"\n')
+  stub.chmod(0o755)
+
+
+def per_token(request):
+  plan, remaining = {
+    "Bearer work-token": ("business", 25),
+    "Bearer personal-token": ("individual", 75),
+    "Bearer override-token": ("individual_pro", 50),
+  }[request.get_header("Authorization")]
+  return {"copilot_plan": plan, "quota_snapshots": {"premium_interactions": {"entitlement": 100, "remaining": remaining}}}
+
+
+def quota(*args):
+  record = collect("copilot", *args)
+  return record.get("accountName"), record["tierLabel"], record["limits"][0]["percent"]
+
+
+with FakeHttp({"https://api.github.com/copilot_internal/user": per_token}):
+  expect("Copilot uses its active CLI account when gh is a different user",
+         quota("--force"), ("copilot-work", "Business", 0.75))
+
+  os.environ["COPILOT_QUOTA_TOKEN"] = "override-token"
+  expect("an explicit token overrides Copilot's CLI credential", quota("--force"), (None, "Pro+", 0.5))
+  del os.environ["COPILOT_QUOTA_TOKEN"]
+
+  copilot_login("missing-keyring-entry")
+  expect("Copilot falls back to gh if the active CLI account has no keyring entry",
+         quota(), ("gh-personal", "Pro", 0.25))
+
+  copilot_login("copilot-work")
+  lookup_attempt = home() / "lookup-attempt"
+  (bin_dir / "secret-tool").write_text(
+    '#!/bin/bash\n: > "$HOME/lookup-attempt"\nprintf "%s\n" "service unavailable" >&2\nexit 1\n'
+  )
+  expect("a fresh Copilot allowance does not read the keyring", quota(), ("copilot-work", "Business", 0.75))
+  expect("no keyring lookup was attempted", lookup_attempt.exists(), False)
+  record = collect("copilot", "--force")
+  expect("a keyring error keeps the active Copilot account's last allowance",
+         (record["accountName"], record["limits"][0]["percent"], record["limitsStale"]),
+         ("copilot-work", 0.75, True))
+PY
 
 # ------------------------------------------------------------------ harness
 
