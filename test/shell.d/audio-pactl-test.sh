@@ -26,6 +26,10 @@ case "$*" in
     fi
     ;;
   "set-mute @DEFAULT_AUDIO_SOURCE@ toggle")
+    case ${MIC_FAILURE:-} in
+      rejected) exit 1 ;;
+      disconnected) rm "$MIC_STATE"; exit 0 ;;
+    esac
     if [[ $state == "muted" ]]; then echo on >"$MIC_STATE"; else echo muted >"$MIC_STATE"; fi
     ;;
 esac
@@ -202,6 +206,17 @@ grep -qx 'omarchy-brightness-keyboard-mute off' "$CALLS" &&
   grep -qx 'omarchy-osd -i microphone -m Microphone on' "$CALLS" ||
   fail 'input mute shows the microphone on after unmuting it' "$(calls)"
 pass 'input mute still toggles a microphone and shows what it became'
+
+for failure in disconnected rejected; do
+  echo on >"$MIC_STATE"
+  : >"$CALLS"
+  if MIC_FAILURE=$failure omarchy-audio-input-mute 2>"$work/err"; then
+    fail "input mute fails when $failure" "$(calls)"
+  fi
+  ! grep -qE 'keyboard-mute|omarchy-osd -i microphone(-muted)? ' "$CALLS" ||
+    fail "input mute leaves the LED alone and reports no mute state when $failure" "$(calls)"
+done
+pass 'input mute reports no unconfirmed microphone state'
 
 # --- omarchy-audio-sink-availability ---
 
