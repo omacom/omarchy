@@ -640,6 +640,8 @@
   "network.limitedAccessHeader": "ОГРАНИЧЕН ПРИСТУП ИНТЕРНЕТУ",
   "network.networkLost": "Изгубљена мрежа",
   "network.noConnection": "Нема везе",
+  "network.noWifiAdapter": "НИЈЕ ПРОНАЂЕН WI-FI АДАПТЕР",
+  "network.noWifiAdapterHint": "Покрени omarchy rollcall wifi за дијагностику картице",
   "network.notConnected": "НИЈЕ ПОВЕЗАНО",
   "network.openCaptivePortal": "Пријава на мрежу",
   "network.otherNetworks": "ОСТАЛЕ МРЕЖЕ",

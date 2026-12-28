@@ -626,6 +626,8 @@
   "network.limitedAccessHeader": "ΠΕΡΙΟΡΙΣΜΕΝΗ ΠΡΟΣΒΑΣΗ ΣΤΟ ΔΙΑΔΙΚΤΥΟ",
   "network.networkLost": "Το δίκτυο χάθηκε",
   "network.noConnection": "Χωρίς σύνδεση",
+  "network.noWifiAdapter": "ΔΕΝ ΑΝΙΧΝΕΥΘΗΚΕ ΠΡΟΣΑΡΜΟΓΕΑΣ WI-FI",
+  "network.noWifiAdapterHint": "Τρέξε omarchy rollcall wifi για διάγνωση της κάρτας",
   "network.notConnected": "ΜΗ ΣΥΝΔΕΔΕΜΕΝΟ",
   "network.openCaptivePortal": "Σύνδεση στο δίκτυο",
   "network.otherNetworks": "ΑΛΛΑ ΔΙΚΤΥΑ",

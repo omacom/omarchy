@@ -668,6 +668,8 @@
   "network.limitedAccessHeader": "ROCHTAIN THEORANTA IDIRLÍN",
   "network.networkLost": "Líonra caillte",
   "network.noConnection": "Gan ceangal",
+  "network.noWifiAdapter": "NÍOR AIMSÍODH CUIBHEOIR WI-FI",
+  "network.noWifiAdapterHint": "Rith omarchy rollcall wifi chun an cárta a dhiagnóisiú",
   "network.notConnected": "NÍL NASCTHA",
   "network.openCaptivePortal": "Sínigh isteach sa líonra",
   "network.otherNetworks": "LÍONRAÍ EILE",

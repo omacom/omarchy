@@ -626,6 +626,8 @@
   "network.limitedAccessHeader": "सीमित इंटरनेट एक्सेस",
   "network.networkLost": "नेटवर्क खो गया",
   "network.noConnection": "कोई कनेक्शन नहीं",
+  "network.noWifiAdapter": "कोई Wi-Fi एडाप्टर नहीं मिला",
+  "network.noWifiAdapterHint": "कार्ड की जाँच के लिए omarchy rollcall wifi चलाएँ",
   "network.notConnected": "कनेक्ट नहीं है",
   "network.openCaptivePortal": "नेटवर्क में साइन इन करें",
   "network.otherNetworks": "अन्य नेटवर्क",
