@@ -1708,5 +1708,24 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "ترمینال"
+  },
+  "appearance.sounds": {
+    "label": "صداها"
+  },
+  "appearance.sounds.startup": {
+    "label": "راه‌اندازی",
+    "title": "صدای راه‌اندازی"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "روشن"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "خاموش"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }

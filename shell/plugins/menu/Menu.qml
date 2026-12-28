@@ -1532,6 +1532,7 @@ Item {
       color: root.background
       fillGradient: Commons.Color.menu.backgroundGradient
       borderSpec: root.borderSpec
+      texture: Border.texture("menu")
       padding: root.contentMargin
 
       MouseArea {
@@ -1935,7 +1936,7 @@ Item {
           // themselves fade out instead of being covered.
           Rectangle {
             id: scrollMask
-            readonly property bool active: !!Commons.Color.menu.backgroundGradient && resultList.contentHeight > resultList.height
+            readonly property bool active: (!!Commons.Color.menu.backgroundGradient || !!Border.texture("menu")) && resultList.contentHeight > resultList.height
             readonly property real fade: height > 0 ? topFade.height / height : 0
             anchors.fill: parent
             visible: false

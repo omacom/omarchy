@@ -1708,5 +1708,24 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Lyde"
+  },
+  "appearance.sounds.startup": {
+    "label": "Opstart",
+    "title": "Opstartslyd"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Til"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Fra"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }
