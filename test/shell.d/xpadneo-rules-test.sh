@@ -5,25 +5,39 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 rules="$ROOT/etc/udev/rules.d/60-xpadneo.rules"
-[[ -f $rules ]] || fail "Omarchy ships a guarded xpadneo udev rule"
+udevadm verify --no-style "$rules" || fail "the xpadneo rule parses"
 
-if udevadm verify --help >/dev/null 2>&1; then
-  udevadm verify --no-style "$rules" >/dev/null ||
-    fail "the guarded xpadneo udev rule parses" "$(<"$rules")"
-fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
 
-# Every claim and rebind rule must wait for the xpadneo driver to exist for the
-# booted kernel; otherwise a fallback kernel without hid_xpadneo unbinds the
-# gamepad from hid-generic and leaves it without input nodes.
-mapfile -t bind_rules < <(grep -E '^ACTION=="bind", SUBSYSTEM=="hid", ' "$rules")
-[[ ${#bind_rules[@]} -eq 3 ]] || fail "the rule claims and rebinds xpadneo controllers" "$(<"$rules")"
-for line in "${bind_rules[@]}"; do
-  [[ $line == *'TEST=="/sys/bus/hid/drivers/xpadneo/bind"'* ]] ||
-    fail "an xpadneo rule stays inert on kernels without hid_xpadneo" "$line"
+# Simulate a Bluetooth gamepad on /dev/null. Let udev evaluate the matches,
+# pointing the driver test at a fixture and recording sysfs writes as properties.
+simulate_bind() {
+  printf 'ENV{BUS}="hid", ENV{DEVICE}="%s"\n' "$1" >"$tmp/59-gamepad.rules"
+  if [[ ${2:-} == "claimed" ]]; then
+    echo 'ENV{ID_XPADNEO_SUPPORTED}="1"' >>"$tmp/59-gamepad.rules"
+  fi
+  udevadm test --action=bind --extra-rules-dir="$tmp" --json=short /sys/class/mem/null 2>"$tmp/log" |
+    jq -r '.properties[]' || fail "udev simulates a bind" "$(<"$tmp/log")"
+}
+
+sed -e 's/SUBSYSTEM==/ENV{BUS}==/g; s/KERNEL==/ENV{DEVICE}==/g' \
+  -e "s|/sys/bus/hid/drivers/xpadneo/bind|$tmp/bind|g" \
+  -e 's|ATTR{driver/unbind}|ENV{DETACH}|g; s|ATTR{\[drivers/hid:xpadneo\]bind}|ENV{ATTACH}|g' \
+  "$rules" >"$tmp/60-xpadneo.rules"
+
+devices=(0005:045E:0B13.0001 0005:0B05:1ABD.0001)
+for device in "${devices[@]}"; do
+  event=$(simulate_bind "$device")
+  [[ $event != *ID_XPADNEO_SUPPORTED=* && $event != *DETACH=* ]] || fail "no driver leaves $device alone" "$event"
 done
+event=$(simulate_bind "${devices[0]}" claimed)
+[[ $event != *DETACH=* ]] || fail "a stale claim cannot detach the fallback driver" "$event"
 
-rebind=$(grep 'ATTR{driver/unbind}' "$rules" || true)
-[[ -n $rebind ]] || fail "the rule still rebinds controllers to xpadneo" "$(<"$rules")"
-[[ $rebind == *'TEST=="/sys/bus/hid/drivers/xpadneo/bind"'* ]] ||
-  fail "the unbind rule requires hid_xpadneo" "$rebind"
-pass "the guarded xpadneo rule stays inert on kernels without hid_xpadneo"
+touch "$tmp/bind"
+for device in "${devices[@]}"; do
+  event=$(simulate_bind "$device")
+  [[ $event == *ID_XPADNEO_SUPPORTED=1* && $event == *DETACH=null* && $event == *ATTACH=null* ]] ||
+    fail "a registered xpadneo driver takes over $device" "$event"
+done
+pass "udev rebinds the gamepad only when xpadneo is registered"

@@ -88,8 +88,7 @@ grep -A1 'xpadneo.conf' "$tmp/calls" | grep -Fxq hid_xpadneo && grep -Fxq 'modpr
 grep -q usermod "$tmp/calls" && fail "Xbox setup adds nobody to a group" "$(<"$tmp/calls")"
 pass "Xbox setup loads its module and adds nobody to a group"
 
-# Both kernels are installed, and the running kernel lacks hid_xpadneo. The
-# guarded rules stay inert without the driver, so installing them is safe.
+# A second kernel must not force a switch to DKMS when the signed module is installed.
 cat >"$tmp/bin/pacman" <<'EOF'
 #!/bin/bash
 case "$*" in
@@ -101,8 +100,6 @@ case "$*" in
   -S\ *) echo "pacman $*" >>"${0%/*}/../calls" ;;
 esac
 EOF
-printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/modinfo"
-chmod +x "$tmp/bin/pacman" "$tmp/bin/modinfo"
 
 XPADNEO_TEST_STATE=module run_function setup_xbox_controllers >/dev/null
 grep -Fxq 'pacman -S --noconfirm --needed xpadneo' "$tmp/calls" && ! grep -q xpadneo-dkms "$tmp/calls" ||
