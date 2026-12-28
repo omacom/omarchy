@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Real native QML and pixel captures in a private, network/bus-isolated runtime."""
 import copy
+import datetime as dt
 import hashlib
 import importlib.util
 import json
@@ -47,7 +48,8 @@ with tempfile.TemporaryDirectory(prefix='lq-') as directory:
   script = fixture/'b/hyprctl'
   script.write_text('#!/bin/bash\nprintf "int: 0\\n"\n')
   script.chmod(0o755)
-  now = time.time()
+  # Keep both samples on one day of a partially recorded week, even at midnight UTC.
+  now = dt.datetime(2026, 10, 7, 12, tzinfo=dt.timezone.utc).timestamp()
   ledger = c.Ledger(fixture/'tokens.sqlite3')
   ledger.observe('fixture-model', 'worker', (0, 0), now-10)
   ledger.observe('fixture-model', 'worker', (295, 19), now-5)
@@ -176,6 +178,8 @@ ShellRoot {
         x: 24; y: hero.y + hero.implicitHeight + 16; width: parent.width - 48
         provider: root.index === 0 ? usage.routerStats : usage.routerObservation(root.cases[root.index].record)
         nowMs: FIXTURE_NOW
+        // Provider changes and the refresh timer both write the wall clock.
+        onNowMsChanged: if (nowMs !== FIXTURE_NOW) nowMs = FIXTURE_NOW
         color: "#eeeeee"
         font.family: "sans-serif"
       }
