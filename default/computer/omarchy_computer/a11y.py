@@ -39,7 +39,6 @@ OPTIONS = {"menu item", "list item", "check menu item", "radio menu item", "opti
 CHROMIUMS = ("chromium", "chrome", "brave", "electron", "slack", "discord", "obsidian")
 
 _atspi = None
-_reached = False  # the accessibility bus has answered this process, which then keeps its connection
 _listener = None  # this process's Settling, once an action has needed it
 ONLY = None  # the app a pilot keeps to: focus going to another app's window is then no result of its action
 _settling = None  # the same while an action whose changes are reported is under way
@@ -54,33 +53,19 @@ def atspi():
       from gi.repository import Atspi
     except (ImportError, ValueError) as e:
       raise ComputerError(f"The accessibility library is missing (python-gobject and at-spi2-core): {e}")
-    Atspi.init()
-    Atspi.set_timeout(1500, 15000)
     _atspi = Atspi
   return _atspi
 
 
-def reach() -> None:
-  """Raise if nothing answers on the accessibility bus. libatspi aborts the whole process then, so ask before its
-  first use of the bus."""
-  global _reached
-  if _reached:
-    return
-  atspi()
-  from gi.repository import Gio, GLib
-
-  try:
-    address = os.environ.get("AT_SPI_BUS_ADDRESS")
-    if not address:
-      address = Gio.bus_get_sync(Gio.BusType.SESSION).call_sync(
-        "org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus", "GetAddress", None, GLib.VariantType("(s)"),
-        Gio.DBusCallFlags.NONE, 2000, None).unpack()[0]
-    flags = Gio.DBusConnectionFlags
-    Gio.DBusConnection.new_for_address_sync(
-      address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, None).close_sync()
-  except GLib.Error as e:
-    raise ComputerError(f"The accessibility bus is not reachable: {e.message}")
-  _reached = True
+def reach():
+  """Connect before asking for controls or events. libatspi aborts on use after a failed init."""
+  Atspi = atspi()
+  if not Atspi.is_initialized():
+    if Atspi.init() != 0:
+      Atspi.exit()  # Even a failed init marks the library initialized, so serve could never retry.
+      raise ComputerError("The accessibility bus is not reachable")
+    Atspi.set_timeout(1500, 15000)
+  return Atspi
 
 
 def settling(wanted: bool = True) -> None:
@@ -89,11 +74,9 @@ def settling(wanted: bool = True) -> None:
   global _settling, _listener
   if wanted and _listener is None:
     try:
-      reach()
+      _listener = Settling(reach())
     except ComputerError:
       wanted = False  # keys and clicks work without it, and what needs the bus says so itself
-    else:
-      _listener = Settling(atspi())
   _settling = _listener if wanted else None
   _acting()
 
@@ -189,8 +172,7 @@ def _safe(fn, default=None):
 
 
 def _app_for(pid: int, wait: float):
-  reach()
-  Atspi = atspi()
+  Atspi = reach()
   deadline = time.monotonic() + wait
   while True:
     desktop = Atspi.get_desktop(0)

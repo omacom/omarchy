@@ -50,6 +50,7 @@ for needs_bus in (a11y.reach, lambda: a11y._app_for(1, 0)):
     raise SystemExit("an unreachable accessibility bus should be an error")
   except ComputerError as error:
     assert "accessibility bus is not reachable" in str(error), error
+assert not a11y.atspi().is_initialized(), "a failed connection must leave the next request free to connect"
 PY
 (( status == 0 )) || fail "an unreachable accessibility bus should be reported, not abort, got $status"
 
