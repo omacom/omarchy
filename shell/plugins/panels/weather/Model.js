@@ -150,17 +150,15 @@ function dayName(dateString, formatter) {
   return ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][d.getDay()]
 }
 
-// The date at the forecast's location. Open-Meteo dates its days in the
-// location's own time zone (timezone=auto) and says how far that is from UTC,
-// while this machine's date can be a day either side of it: viewed from
-// Sydney, Honolulu is still on yesterday. Without the offset, or without the
-// time now, the machine's date stands.
-function locationToday(dailyForecastReport, nowMs, todayString) {
-  var offset = dailyForecastReport ? dailyForecastReport.utc_offset_seconds : undefined
-  var now = Number(nowMs)
-  if (typeof offset !== "number" || !isFinite(offset) || nowMs === undefined || nowMs === null || !isFinite(now))
-    return String(todayString || "")
-  return new Date(now + offset * 1000).toISOString().slice(0, 10)
+// A cached forecast can outlive midnight. Prefer the location's live date,
+// then the local time in the report, then the machine's date.
+function locationToday(report, nowMs, todayString) {
+  var offset = report.utc_offset_seconds
+  if (Number.isFinite(offset) && Number.isFinite(nowMs))
+    return new Date(nowMs + offset * 1000).toISOString().slice(0, 10)
+
+  var time = report.current && report.current.time
+  return time ? String(time).slice(0, 10) : todayString
 }
 
 function openMeteoForecastDays(dailyForecastReport, todayString, nowMs) {
@@ -308,7 +306,6 @@ if (typeof module !== "undefined") {
     parseGeocodingResults: parseGeocodingResults,
     locationCommit: locationCommit,
     isFutureForecastDate: isFutureForecastDate,
-    locationToday: locationToday,
     roundedTemp: roundedTemp,
     celsiusToFahrenheit: celsiusToFahrenheit,
     formatTemp: formatTemp,
