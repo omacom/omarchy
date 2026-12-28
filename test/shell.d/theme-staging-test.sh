@@ -240,10 +240,12 @@ for font in one two; do
   set_theme lettered || fail "omarchy-theme-set applies a theme with fonts" "$(cat "$test_tmp/stderr")"
   last=$folder
   folder=$(sed -n '/^\[fonts\]$/,$s/^folder = "\(.*\)"$/\1/p' "$(staged shell.toml)")
-  [[ $folder != "$last" && $(cat "$(staged "$folder/letters.ttf")") == "$font" ]] || fail "a theme's fonts folder is named after what is in it"
+  [[ $folder != "$last" && $(cat "$state/../theme-fonts/$folder/letters.ttf") == "$font" ]] || fail "a theme's fonts are kept in a folder named after what is in them"
 done
+set_theme tokyo-night
+[[ $(cat "$state/../theme-fonts/$last/letters.ttf" "$state/../theme-fonts/$folder/letters.ttf") == onetwo ]] || fail "a theme's fonts stay when it goes, as the shell still holds them"
 [[ $(wc -l <"$test_tmp/shell.toml") == 2 ]] || fail "a linked shell.toml is left as it was"
-pass "a theme's fonts are staged under a name of their own"
+pass "a theme's fonts are kept under a name of their own"
 
 mkdir -p "$themes/linked" "$test_tmp/elsewhere"
 printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n[terminal]\nfont = "Mono"\n' >"$themes/linked/theme.toml"
