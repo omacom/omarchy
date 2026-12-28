@@ -116,7 +116,7 @@ void main() {
   float y = (1.0 - qt_TexCoord0.y) * extent.y - 8.0;
   float px = x * extent.x * 0.5;
   float high = extent.y - 8.0;
-  vec4 color = shape < 0.5 ? glass(x, y * 88.0 / high)
+  vec4 color = shape < 0.5 ? glass(x, y > 0.0 ? y * 88.0 / high : y)
     : (shape < 2.5 ? bars(px, y, high, shape > 1.5) : shape < 3.5 ? wave(px, y, high) : glow(px, y, high)) * (1.0 - release);
   fragColor = color * qt_Opacity * live;
 }
