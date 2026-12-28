@@ -1,0 +1,13 @@
+[package]
+name = "omarchy-clipboard"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "omarchy-clipboard-core"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
