@@ -56,6 +56,7 @@ fs.writeFileSync(`${stage}/network/Panel.qml`, source)
 JS
   printf '#!/bin/bash\nexit 0\n' >"$stage/bin/noop"
   chmod +x "$stage/bin/noop"
+  stub_login_shell "$stage/bin"
   for command in omarchy-dns omarchy-network-band; do
     ln -s noop "$stage/bin/$command"
   done

@@ -69,8 +69,8 @@ fi
 LOADER_NAME=systemd-boot$EFI_ARCH.efi
 FALLBACK_NAME=BOOT${EFI_ARCH^^}.EFI
 SIGNED_LOADER=${OMARCHY_BOOT_SIGNED_LOADER:-/usr/lib/systemd/boot/efi/$LOADER_NAME.signed}
-# The boot splash's colors, on $BOOT, as an initrd for Type 1 entries: on x86
-# no systemd-stub hands them the credential beside it
+# The boot splash's colors and picture, on $BOOT, as an initrd for Type 1
+# entries: on x86 no systemd-stub hands them the credentials beside it
 # (omarchy-boot-splash-initrd).
 # Not named after the splash: systemd-boot heads the kernel command line with
 # each initrd's path, and Plymouth takes the first "splash" it finds there for
@@ -797,7 +797,7 @@ render_secure_boot_entries() {
 
   # Packed before any entry is written: an entry names the archive only when
   # it is there, as systemd-boot refuses one whose initrd is missing.
-  omarchy-boot-splash-initrd "$BOOT" || log "could not pack the boot splash's colors for $BOOT" >&2
+  omarchy-boot-splash-initrd "$BOOT" || log "could not pack the boot splash's colors and picture for $BOOT" >&2
 
   # Render every planned profile whose image is signed by our CA; fail closed if
   # a pending restore's image is unsigned.

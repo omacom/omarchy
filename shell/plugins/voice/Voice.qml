@@ -4,6 +4,7 @@
 // palette, and the shared motion clock; loads the active visual effect from
 // effects/ (built-in: "ribbons", "halo") or ~/.config/omarchy/voice/effects/.
 import QtQuick
+import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Pipewire
@@ -23,6 +24,8 @@ Item {
   readonly property string label: VoiceModel.labelForPhase(root.phase, Commons.I18n.t)
   property int bgTasks: 0
   property string caption: ""
+  property string replyText: ""
+  property bool rightToLeft: false
   property string confirmation: ""
   property string command: ""
   property string directory: ""
@@ -210,6 +213,8 @@ Item {
       phase = next.phase
       bgTasks = next.bgTasks
       caption = next.caption
+      replyText = next.replyText
+      rightToLeft = next.rightToLeft
       overrideEffect = next.effect
       command = next.command
       directory = next.directory
@@ -307,6 +312,7 @@ Item {
     mask: Region {
       item: effectLoader.item ? effectLoader.item.stopHitArea : null
       Region { item: commandPreview.visible ? commandPreview : null }
+      Region { item: replyPreview.visible ? replyPreview : null }
     }
 
     Rectangle {
@@ -332,11 +338,54 @@ Item {
         Text {
           id: commandText
           width: parent.width
-          text: Commons.I18n.t("voice.confirmDirectory").arg(root.directory) + "\n" + root.command
+          text: (root.replyText !== "" ? root.replyText + "\n\n" : "")
+            + Commons.I18n.t("voice.confirmDirectory").arg("\u2066" + root.directory + "\u2069")
+            + "\n\u2066" + root.command + "\u2069"
           textFormat: Text.PlainText
+          LayoutMirroring.enabled: false
+          horizontalAlignment: root.rightToLeft ? Text.AlignRight : Text.AlignLeft
           wrapMode: Text.WrapAnywhere
           color: root.ink
           font.family: Commons.Style.fontFamily
+        }
+      }
+    }
+
+    Rectangle {
+      id: replyPreview
+      visible: root.replyText !== "" && root.confirmation === ""
+      opacity: root.presence
+      z: 1
+      anchors { bottom: parent.bottom; bottomMargin: Style.space(116); horizontalCenter: parent.horizontalCenter }
+      width: Math.min(parent.width - Style.space(32), Style.space(620))
+      height: Math.min(parent.height / 2, replyBody.implicitHeight + Style.space(24))
+      color: Commons.Color.background
+      border.color: Commons.Color.accent
+      radius: Style.space(8)
+
+      Flickable {
+        anchors { fill: parent; margins: Style.space(12) }
+        contentHeight: replyBody.implicitHeight
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        onVisibleChanged: if (visible) contentY = 0
+
+        ScrollBar.vertical: ScrollBar {
+          id: replyScrollbar
+          policy: ScrollBar.AsNeeded
+        }
+
+        Text {
+          id: replyBody
+          width: parent.width - replyScrollbar.width - Style.space(4)
+          text: root.replyText
+          textFormat: Text.PlainText
+          LayoutMirroring.enabled: false
+          horizontalAlignment: root.rightToLeft ? Text.AlignRight : Text.AlignLeft
+          wrapMode: Text.Wrap
+          color: root.ink
+          font.family: Commons.Style.fontFamily
+          font.pixelSize: Style.font.body
         }
       }
     }

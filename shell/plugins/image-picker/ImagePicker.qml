@@ -40,6 +40,8 @@ Item {
   // behind it.
   property string themeRows: ""
   property bool themeMode: false
+  // A caller's generic picker over theme previews, opened with --theme-delete.
+  property bool themeDeleteMode: false
   property bool themeOpenPending: false
   property string backgroundRows: ""
   property bool backgroundMode: false
@@ -238,7 +240,7 @@ Item {
   }
 
   function applySelected() {
-    if (themeMode && (deleteThemeProc.running || awaitingDeleteRefresh)) return
+    if ((themeMode || themeDeleteMode) && (deleteThemeProc.running || awaitingDeleteRefresh)) return
     var path = currentPath()
 
     if (themeMode) {
@@ -334,6 +336,7 @@ Item {
 
     requestSerial += 1
     themeMode = false
+    themeDeleteMode = false
     themeOpenPending = false
     backgroundMode = false
     backgroundOpenPending = false
@@ -419,6 +422,23 @@ Item {
     }
   }
 
+  function imageCardAt(x, y) {
+    var top = null
+    for (var i = 0; i < imageCards.count; i++) {
+      var item = imageCards.itemAt(i)
+      if (!item || !item.visible || item.height <= 0) continue
+      var localY = y - item.y
+      if (localY < 0 || localY >= item.height) continue
+      var t = localY / item.height
+      var left = item.topLeft + (item.bottomLeft - item.topLeft) * t
+      var right = item.topRight + (item.bottomRight - item.topRight) * t
+      var localX = x - item.x
+      if (localX < left || localX >= right) continue
+      if (!top || item.z >= top.z) top = item
+    }
+    return top
+  }
+
   ListModel { id: visibleImages }
 
 
@@ -487,7 +507,7 @@ Item {
       if (rows) {
         openBackgroundRows()
       } else {
-        Util.execDetached("omarchy-notification-send \"$(omarchy-i18n theme.noBackground)\" -t 2000")
+        Util.notify(Commons.I18n.t("theme.noBackground"), "", "low")
       }
     } else if (changed && backgroundMode && opened) {
       if (rows) {
@@ -497,7 +517,7 @@ Item {
       } else {
         backgroundMode = false
         root.opened = false
-        Util.execDetached("omarchy-notification-send \"$(omarchy-i18n theme.noBackground)\" -t 2000")
+        Util.notify(Commons.I18n.t("theme.noBackground"), "", "low")
       }
     }
   }
@@ -523,7 +543,7 @@ Item {
   }
 
   function canDeleteSelectedTheme() {
-    return themeMode && !deleteThemeProc.running && !awaitingDeleteRefresh && stockThemesKnown && ImagePickerModel.canDeleteTheme(selectedThemeName(), extraThemeNames, stockThemeNames)
+    return (themeMode || themeDeleteMode) && !deleteThemeProc.running && !awaitingDeleteRefresh && stockThemesKnown && ImagePickerModel.canDeleteTheme(selectedThemeName(), extraThemeNames, stockThemeNames)
   }
 
   function requestDeleteSelectedTheme() {
@@ -552,13 +572,15 @@ Item {
   }
 
   function updateThemeRows(rows) {
-    var changed = rows !== themeRows
+    // Measured against the rows on screen: the theme switcher's generic open
+    // shows rows that never pass through themeRows.
+    var changed = rows !== imageRows
     themeRows = rows
 
     if (themeOpenPending) {
       themeOpenPending = false
       if (rows) openThemeRows()
-    } else if (changed && rows && themeMode && opened) {
+    } else if (changed && rows && (themeMode || themeDeleteMode) && opened) {
       // A theme was added or removed since the rows were last read. Keep the
       // user's place in the carousel rather than jumping back to the current;
       // a just-deleted selection lands on the theme before it.
@@ -761,6 +783,11 @@ Item {
     var labels = args.showLabels === true || args.showLabels === "true"
     var filter = args.filterable === true || args.filterable === "true"
     openSelector(dirs, rows, sel, selFile, doneF, labels, filter)
+    if (args.themeDelete === true || args.themeDelete === "true") {
+      themeDeleteMode = true
+      refreshExtraThemes()
+      refreshStockThemes()
+    }
   }
 
   function close() {
@@ -1076,7 +1103,16 @@ Item {
         anchors.fill: parent
         enabled: root.scrubAnchor !== null
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.applySelected()
+        onClicked: function(mouse) {
+          var point = scrubBand.mapToItem(carousel, mouse.x, mouse.y)
+          var clicked = root.imageCardAt(point.x, point.y)
+          if (clicked && !clicked.selected) {
+            root.disarmPointer()
+            root.select(clicked.imageIndex)
+          } else {
+            root.applySelected()
+          }
+        }
       }
 
       HoverHandler {

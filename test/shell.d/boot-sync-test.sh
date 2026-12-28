@@ -372,11 +372,15 @@ run_sb_sync sync >/dev/null
 run_sb_sync verify >/dev/null || fail "verify accepts an entry that loads the splash colors"
 
 # systemd-boot refuses an entry whose initrd is missing, so verify reports one,
-# and an archive that can't be packed is left out of the entry.
-rm "$splash_initrd"
-! run_sb_sync verify >/dev/null 2>&1 || fail "verify rejects an entry whose splash initrd is missing"
+# and an entry names an archive that can't be packed only when an older one is
+# there.
 printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/omarchy-boot-splash-initrd"
 chmod +x "$test_tmp/bin/omarchy-boot-splash-initrd"
+run_sb_sync sync >/dev/null 2>&1 || fail "sync publishes entries when the splash colors can't be packed again"
+grep -qx "initrd  /loader/credentials/omarchy-colors.cpio" "$sb_conf" ||
+  fail "an entry keeps the splash initrd it has" "$(cat "$sb_conf")"
+rm "$splash_initrd"
+! run_sb_sync verify >/dev/null 2>&1 || fail "verify rejects an entry whose splash initrd is missing"
 run_sb_sync sync >/dev/null 2>&1 || fail "sync publishes entries when the splash colors can't be packed"
 [[ $(grep '^initrd ' "$sb_conf") == "initrd  /omarchy-$ns/live/initramfs.img" ]] ||
   fail "an entry names no splash initrd that isn't there" "$(cat "$sb_conf")"

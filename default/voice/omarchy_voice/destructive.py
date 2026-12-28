@@ -12,7 +12,7 @@ from getopt import GetoptError, gnu_getopt
 from pathlib import Path
 from threading import Event
 
-from .language import voice_phrase
+from .language import normalize_spoken_command, voice_phrase
 
 
 _SHELL_TOKEN = re.compile(
@@ -529,9 +529,7 @@ def cancelled_reply(language: str = "") -> str:
 def accepts_answer(transcript: str, language: str = "") -> bool:
   english = "yes|yes please|yes confirm|confirm|confirm it"
   localized = _text("omarchy-i18n voice.confirmAnswers", english, language=language)
-  answer = " ".join(transcript.casefold().split())
-  while answer and unicodedata.category(answer[-1]).startswith("P"):
-    answer = answer[:-1].rstrip()
+  answer = normalize_spoken_command(transcript)
   return bool(answer) and (answer in english.split("|") or answer in localized.casefold().split("|"))
 
 

@@ -1,21 +1,21 @@
 #!/bin/bash
 
-# omarchy:summary=Pack the boot splash colors into the initrd that Secure Boot entries load
+# omarchy:summary=Pack the boot splash colors and picture into the initrd that Secure Boot entries load
 # omarchy:args=BOOT
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
-# The boot splash reads its colors from
-# /.extra/global_credentials/omarchy-splash.cred, where systemd-stub puts
-# $BOOT/loader/credentials/omarchy-splash.cred for a UKI's initramfs. Under
-# Secure Boot the kernel starts from a Type 1 entry, on x86 without the stub,
-# so omarchy-boot-sync names this archive in every entry as a second initrd:
-# the same file at the same path, with the modes the stub gives it.
+# The boot splash reads the theme's colors and picture from
+# /.extra/global_credentials/, where systemd-stub puts the credentials in
+# $BOOT/loader/credentials/ for a UKI's initramfs. Under Secure Boot the kernel
+# starts from a Type 1 entry, on x86 without the stub, so omarchy-boot-sync
+# names this archive in every entry as a second initrd: the same files at the
+# same paths, with the modes the stub gives them.
 #
 # Without a credential the archive holds the directory alone. An entry then
 # still names a file that is there (systemd-boot refuses one whose initrd is
-# missing), the splash draws its default colors, and the next theme change
-# only has to pack again.
+# missing), the splash draws its defaults, and the next theme change only has
+# to pack again.
 
 set -euo pipefail
 
@@ -24,7 +24,7 @@ if (( $# != 1 )) || [[ ! -d $1 ]]; then
   exit 1
 fi
 
-CREDENTIAL=omarchy-splash.cred
+CREDENTIALS=(omarchy-splash.cred omarchy-splash-picture.cred)
 # Without "splash" in its name, which Plymouth would take for the switch
 # (SPLASH_INITRD in omarchy-boot-sync).
 INITRD=omarchy-colors.cpio
@@ -32,16 +32,19 @@ INITRD=omarchy-colors.cpio
 mkdir -p "$1/loader/credentials"
 cd "$1/loader/credentials"
 
-# Owner, modes and a fixed time are spelled out, so the same colors always
+# Owner, modes and a fixed time are spelled out, so the same credentials always
 # pack to the same bytes and an unchanged archive is left alone.
 pack() {
+  local credential
   {
     echo "#mtree"
     echo ".extra type=dir mode=0555 uid=0 gid=0 time=0"
     echo ".extra/global_credentials type=dir mode=0500 uid=0 gid=0 time=0"
-    if [[ -f $CREDENTIAL ]]; then
-      echo ".extra/global_credentials/$CREDENTIAL type=file mode=0400 uid=0 gid=0 time=0 content=$CREDENTIAL"
-    fi
+    for credential in "${CREDENTIALS[@]}"; do
+      if [[ -f $credential ]]; then
+        echo ".extra/global_credentials/$credential type=file mode=0400 uid=0 gid=0 time=0 content=$credential"
+      fi
+    done
   } | bsdtar --format=newc -b 1 -cf - @-
 }
 
@@ -51,13 +54,14 @@ trap 'rm -f "$packed" "$staged"' EXIT
 
 # Through a file beside it, as the credential is written: an entry names this
 # archive, so it must never be missing or half written. Room is checked first
-# and the staged file is read back before it replaces the one in use.
+# and the staged file compared before it replaces the one in use.
 #
-# Repeated until the archive holds the credential as it is now: a theme change
+# Repeated until the archive holds the credentials as they are now: a theme change
 # can land while this is being written, and its writer leaves the packing to
 # this run for as long as there is no archive.
 while true; do
-  pack >"$packed"
+  # Again when a theme change takes the picture away while it is being read.
+  pack >"$packed" || pack >"$packed"
   if cmp -s "$packed" "$INITRD"; then
     break
   fi
@@ -76,5 +80,7 @@ while true; do
   fi
   mv -fT -- "$staged" "$INITRD"
   staged=""
-  sync .
+  # The archive too: on FAT, syncing the directory frees the old one's blocks
+  # and can leave the name pointing at them until the new file is synced.
+  sync "$INITRD" .
 done
