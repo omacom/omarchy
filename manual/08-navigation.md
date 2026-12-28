@@ -174,13 +174,15 @@ hyprctl dispatch 'hl.dsp.window.float({ window = "title:Tor Browser", action = "
 hyprctl dispatch 'hl.dsp.window.move({ window = "title:Tor Browser", workspace = "9", follow = false })'
 ```
 
-Run `hyprctl clients` to find a window's title and class. To open new windows of class `app` floating, add a rule with Omarchy's `o.window` helper.
+Run `hyprctl clients` to find a window's title and class. Hyprland matches both as regular expressions, so use `title:Terminal [(]work[)]` to match the literal title `Terminal (work)`.
+
+To make new windows of class `app` open floating, use Omarchy's `o.window` helper.
 
 ```bash
 hyprctl eval 'o.window("^app$", { float = true })'
 ```
 
-The rule lasts until the next `hyprctl reload`. To keep it across reloads, put `o.window("^app$", { float = true })` in `~/.config/hypr/looknfeel.lua`.
+The rule lasts until Hyprland reloads its config. To keep it across reloads, put `o.window("^app$", { float = true })` in `~/.config/hypr/looknfeel.lua`.
 
 ### It takes some getting used to!
 
