@@ -37,6 +37,10 @@ pass "omarchy agent computer serve answers each request"
 
 # Small tasks in a real GTK app, each with a model that knows the steps: the app is what says whether they were done.
 require_compositor "omarchy agent computer do works an app"
-# In a systemd unit, as in CI, accessibility would pick dbus-broker, which needs a systemd that this private bus has not got.
-ATSPI_DBUS_IMPLEMENTATION=dbus-daemon dbus-run-session -- python3 "$ROOT/test/computer-bench/run.py" --set all >"$TMP_ROOT/tasks" 2>&1 || fail "every task in the app should go right" "$(<"$TMP_ROOT/tasks")"
+# Accessibility listens at one path in the runtime folder, which any other test that starts it takes over: have a folder of
+# its own. And in a systemd unit it would pick dbus-broker, which needs a systemd that this private bus has not got.
+mkdir -m 700 "$TMP_ROOT/run"
+ln -s "$XDG_RUNTIME_DIR/hypr" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$TMP_ROOT/run"
+XDG_RUNTIME_DIR="$TMP_ROOT/run" GVFS_DISABLE_FUSE=1 ATSPI_DBUS_IMPLEMENTATION=dbus-daemon \
+  dbus-run-session -- python3 "$ROOT/test/computer-bench/run.py" --set all >"$TMP_ROOT/tasks" 2>&1 || fail "every task in the app should go right" "$(<"$TMP_ROOT/tasks")"
 pass "omarchy agent computer do works an app"
