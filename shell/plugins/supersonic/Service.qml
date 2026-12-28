@@ -64,7 +64,8 @@ Item {
     albumTracks = value.state === "ready" && validCount(value.albumTracks) ? value.albumTracks : null
   }
   function lookupAlbum() {
-    if (!active || !track || track.type !== 0 || !albumMetadataId || albumRequest.busy || albumAttemptId === albumMetadataId) return
+    if (!active || !track || track.type !== 0 || !albumMetadataId) return
+    if (albumRequest.busy || retryAlbum.running || albumAttemptId === albumMetadataId) return
     albumAttemptId = albumMetadataId
     if (!track.album || track.album.trim().length < 2 || track.album.length > 256) return
     albumRequest.start({op: "album", id: albumMetadataId, query: track.album})
@@ -129,12 +130,14 @@ Item {
     state = value.state
     track = value.state === "ready" && value.track ? value.track : null
     if (!track || track.type !== 0 || track.id !== yearTrackId) {
+      retryYear.stop()
       year = null
       yearTrackId = track ? track.id : ""
       yearAttemptId = ""
     }
     var nextAlbumId = track && track.albumId ? track.albumId : ""
     if (nextAlbumId !== albumMetadataId) {
+      retryAlbum.stop()
       albumMetadataId = nextAlbumId
       albumTracks = null
       albumAttemptId = ""
@@ -145,11 +148,20 @@ Item {
   }
 
   function lookupYear() {
-    if (!active || !track || track.type !== 0 || yearRequest.busy || yearAttemptId === track.id) return
+    if (!active || !track || track.type !== 0) return
+    if (yearRequest.busy || retryYear.running || yearAttemptId === track.id) return
     yearAttemptId = track.id
     if (!track.title || track.title.trim().length < 2 || track.title.length > 256) return
     yearRequest.start({op: "year", id: track.id, query: track.title})
   }
+
+  // A failed request isn't a cached miss. Back off per ID, even if MPRIS
+  // keeps sending updates, and retry even if it goes quiet.
+  function transientLookupError(state) {
+    return state === "timeout" || state === "helper-error" || state === "ipc-error"
+  }
+  Timer { id: retryYear; interval: 10000; onTriggered: root.lookupYear() }
+  Timer { id: retryAlbum; interval: 10000; onTriggered: root.lookupAlbum() }
 
   function action(op) {
     if (!canControl || (op !== "playpause" && op !== "next" && op !== "previous")) return false
@@ -176,6 +188,11 @@ Item {
     id: yearRequest
     helperPath: root.helperPath
     onCompleted: function(value) {
+      if (yearRequest.payload.id === root.yearAttemptId && root.transientLookupError(value.state)) {
+        root.yearAttemptId = ""
+        retryYear.start()
+        return
+      }
       if (value.state === "ready" && root.track?.type === 0 && value.id === root.track.id && value.id === root.yearAttemptId)
         root.year = value.year === null || value.year === undefined ? null : value.year
       root.lookupYear()
@@ -185,6 +202,11 @@ Item {
     id: albumRequest
     helperPath: root.helperPath
     onCompleted: function(value) {
+      if (albumRequest.payload.id === root.albumAttemptId && root.transientLookupError(value.state)) {
+        root.albumAttemptId = ""
+        retryAlbum.start()
+        return
+      }
       root.acceptAlbum(value)
       root.lookupAlbum()
     }

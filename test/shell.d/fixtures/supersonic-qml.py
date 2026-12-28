@@ -46,6 +46,11 @@ exec /usr/bin/python3 "$@"
             parsed = urlsplit(self.path)
             params = parse_qs(parsed.query)
             calls.append((parsed.path, params))
+            # Both library searches miss their first deadline. Playback stays on
+            # the same song, so changing tracks can't rescue a cached failure.
+            if parsed.path.startswith('/transport/search-') and calls.count((parsed.path, params)) == 1:
+                time.sleep(2.5)
+                return
             data = None
             if parsed.path == '/current_track':
                 data = {'Type':0, 'ID':'fixture', 'Name':'Fixture song', 'Artists':['日本 Artist'], 'Album':'Album', 'AlbumID':'album', 'TrackNumber':3}
@@ -254,12 +259,12 @@ ShellRoot {
     env['DBUS_SESSION_BUS_ADDRESS'] = 'unix:path=' + str(fixture/'no-session-bus')
     try:
         try:
-            run = subprocess.run(['qs', '-p', str(fixture), '--no-color'], env=env, text=True, capture_output=True, timeout=15)
+            run = subprocess.run(['qs', '-p', str(fixture), '--no-color'], env=env, text=True, capture_output=True, timeout=30)
             output = run.stdout + run.stderr
             assert run.returncode == 0, (run.returncode, output)
         except subprocess.TimeoutExpired as exc:
             output = (exc.stdout or b'').decode() + (exc.stderr or b'').decode()
-            raise AssertionError('Supersonic QML fixture did not complete before deadline: ' + output) from exc
+            raise AssertionError(f'Supersonic QML fixture did not complete before deadline: {calls}\n' + output) from exc
         print(output)
         assert 'Two bar instances did not attach' not in output, 'bar instances did not share a service'
         assert 'SUPERSONIC_FORMAT_PASS' in output
@@ -276,11 +281,13 @@ ShellRoot {
         assert all(params == {'s':['Fixture song']} for path, params in calls if path == '/transport/search-track'), 'Only exact-track year metadata lookup may search'
         assert all(params == {'s':['Album']} for path, params in calls if path == '/transport/search-album'), 'Only current exact-album metadata may search'
         for lookup in ('album', 'track'):
-            assert sum(path == '/transport/search-' + lookup for path, params in calls) == 2, calls
+            # Initial timeout, recovery, and one new lookup after returning from radio.
+            assert sum(path == '/transport/search-' + lookup for path, params in calls) == 3, calls
         assert 'SUPERSONIC_ALBUM_POSITION_PASS' in output
         for op in ('playpause','next','previous'):
             assert calls.count(('/transport/'+op, {})) == 1, calls
-        assert 1 <= len(timing_calls.read_text().splitlines()) <= 6, 'at most one timing snapshot per status/action'
+        statuses = sum(path == '/current_track' for path, params in calls)
+        assert 1 <= len(timing_calls.read_text().splitlines()) <= statuses + 2, 'at most one timing snapshot per status, including radio and return'
         print('Two widgets shared one service; socket arrival, local timing, metadata and serialized transport passed.')
     finally:
         server.shutdown(); server.server_close(); thread.join()
