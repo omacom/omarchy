@@ -80,7 +80,7 @@ Setup > Security > Secure Boot (`omarchy-security-secure-boot`) checks hardware 
   - The result is checked against `limine-entry-tool --get-cmdline`: the same parameters, with repeated ones in the same order.
   - systemd-boot is copied to `EFI/systemd/` next to Limine, and the images are built.
 - **`trial`.** An NVRAM entry, "Omarchy Boot", is created and set as `BootNext`. Limine stays first in `BootOrder`, so a trial that fails falls back to Limine. `95-omarchy-boot-trial.hook` keeps the systemd-boot images current next to Limine's own hook.
-- **`promoted`.** `omarchy-boot-confirm.service` saw systemd-boot start the live root, so the entry moves to the front of `BootOrder`. On an ESP without `EFI/Microsoft`, if Limine has its own loader and boot entry, promotion also saves Limine's fallback file in the store and puts the tested systemd-boot loader in its place. Firmware that keeps starting `EFI/BOOT/BOOTX64.EFI` can then complete the switch. Revert restores the saved file unless another loader has taken its place.
+- **`promoted`.** `omarchy-boot-confirm.service` saw systemd-boot start the live root, so the entry moves to the front of `BootOrder`. On an ESP without `EFI/Microsoft`, if Limine has its own loader and an active entry for it in `BootOrder`, promotion also saves Limine's fallback file in the store and puts the tested systemd-boot loader in its place. Firmware that keeps starting `EFI/BOOT/BOOTX64.EFI` can then complete the switch. A temporary `zz-omarchy-boot-switch.conf` drop-in overrides Omarchy's Limine fallback setting until revert or completion. Revert restores the saved file unless another loader has taken its place. If `bootctl update` refreshed both copies, they must match each other and a packaged systemd-boot binary.
 - **`active`.** A subsequent boot started systemd-boot from its own entry or the fallback the switch installed. Then:
   - `omarchy-boot-systemd` replaces `omarchy-boot` and the Limine packages;
   - a recovery snapshot is taken and its entry verified;
@@ -91,7 +91,7 @@ Setup > Security > Secure Boot (`omarchy-security-secure-boot`) checks hardware 
   Each step records itself in `final_step`, so an interrupted finish resumes.
 - **`trial-failed`.** The trial or promotion didn't hold. Limine keeps booting. Running the switch again retries if preflight passes. If an earlier trial started on an MBR disk, use `omarchy-boot-switch revert` to clean it up.
 
-`omarchy-boot-switch revert` undoes everything before `active`. Snapshots taken before the switch have no systemd-boot entry and can't be restored, since their roots expect Limine, so the finish deletes them. Factory reset is unaffected: it clones `@factory`, a top-level subvolume that is not a snapper snapshot.
+`omarchy-boot-switch revert` undoes the switch until the finish starts removing Limine. Revert and confirmation take the same lock. Before changing the boot order, revert moves a trial or promoted switch back to `staged` so a reboot cannot finish the switch midway through rollback. Snapshots taken before the switch have no systemd-boot entry and can't be restored, since their roots expect Limine, so the finish deletes them. Factory reset is unaffected: it clones `@factory`, a top-level subvolume that is not a snapper snapshot.
 
 ## Installed with systemd-boot
 

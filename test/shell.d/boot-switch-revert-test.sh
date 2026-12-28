@@ -27,6 +27,7 @@ run() {
   bash -c '
     set -euo pipefail
     source "$1/functions"
+    LIMINE_GUARD=$1/zz-omarchy-boot-switch.conf
     STORE=$1/store ESP=$1/esp EFI_ARCH=x64 LOADER_PATH="\\EFI\\systemd\\systemd-bootx64.efi" LOADER_LABEL="Omarchy Boot"
     SNAPSHOTS=$1/snapshots MACHINE_ID_FILE=$1/machine-id BOOT_ID_FILE=${BOOT_ID_FILE:-$1/boot-id} FALLBACK=EFI/BOOT/BOOTX64.EFI LOADER_SOURCE=$1/systemd-bootx64.efi
     mkdir -p "$STORE"
@@ -35,7 +36,7 @@ run() {
 }
 
 new_esp() {
-  rm -rf "$test_tmp/esp" "$test_tmp/store"
+  rm -rf "$test_tmp/esp" "$test_tmp/store" "$test_tmp/zz-omarchy-boot-switch.conf"
   mkdir -p "$test_tmp/esp/EFI/Linux"
 }
 
@@ -178,7 +179,9 @@ run 'state_set phase trial; state_set loader_entry 0001; state_set esp_backed_up
   $(<"$test_tmp/store/backup/limine-fallback") == "Limine 12.12.0" &&
   $(run 'state_get fallback_taken') == "$(sha256sum <"$fallback" | cut -d" " -f1)" ]] ||
   fail "promotion puts systemd-boot at the fallback path and keeps Limine's copy" "$(cat "$test_tmp/store/state")"
+grep -qx ENABLE_LIMINE_FALLBACK=no "$test_tmp/zz-omarchy-boot-switch.conf" || fail "Limine updates must leave the fallback alone"
 run 'restore_esp' || fail "the revert restores the ESP"
+[[ ! -L $test_tmp/zz-omarchy-boot-switch.conf ]] || fail "revert lets Limine update its fallback again"
 [[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == "Limine 12.12.0" ]] || fail "revert puts Limine's fallback loader back"
 pass "promoting takes over Limine's fallback loader and revert puts it back"
 
@@ -218,6 +221,33 @@ printf 'Windows Boot Manager\n' >"$fallback"
 run 'restore_esp'
 [[ $(<"$fallback") == "Windows Boot Manager" ]] || fail "revert overwrote another system’s replacement"
 pass "revert leaves a fallback another system replaced after promotion"
+
+trial_esp
+run 'esp_partuuid() { echo abcd-1234; }
+  efibootmgr() {
+    printf "%s\n" "BootOrder: 0001,0002,0003" \
+      "Boot0001  Limine HD(1,GPT,abcd-1234,0,1)/\EFI\limine\limine_x64.efi" \
+      "Boot0002* Limine HD(1,GPT,abcd-1234,0,1)/\EFI\limine\limine_x64.efi.bak" \
+      "Boot0004* Limine HD(1,GPT,abcd-1234,0,1)/\EFI\limine\limine_x64.efi"
+    if [[ -n ${valid:-} ]]; then echo "Boot0003* Limine HD(1,GPT,ABCD-1234,0,1)/File(\EFI\LIMINE\LIMINE_X64.EFI)"; fi
+  }
+  take_over_fallback
+  cmp "$ESP/$FALLBACK" "$ESP/EFI/limine/limine_x64.efi"
+  valid=1
+  take_over_fallback
+  cmp "$ESP/$FALLBACK" "$LOADER_SOURCE"' || fail "takeover requires a usable Limine entry in BootOrder"
+pass "inactive, stale and unordered entries do not count as a second route to Limine"
+
+trial_esp
+run 'state_set esp_backed_up 1; boot_entry_for() { echo 0004; }; take_over_fallback
+  echo updated >"$LOADER_SOURCE.signed"
+  cp "$LOADER_SOURCE.signed" "$ESP/$FALLBACK"
+  if fallback_is_ours; then exit 1; fi
+  cp "$LOADER_SOURCE.signed" "$ESP/EFI/systemd/systemd-bootx64.efi"
+  fallback_is_ours
+  restore_esp' || fail "both updated copies must match the packaged loader"
+[[ $(<"$fallback") == "Limine 12.12.0" ]] || fail "revert restores Limine after a loader update"
+pass "a systemd-boot update between boots preserves confirmation and revert"
 
 trial_esp
 run 'boot_entry_for() { :; }; take_over_fallback'
@@ -985,6 +1015,18 @@ revert_stubs='
     mountpoint() { return 1; }; mount() { :; }; umount() { :; }
     btrfs() { rm -rf "$4"; }; root_device() { echo /dev/null; }
 '
+
+trial_esp
+status=0
+run 'boot_entry_for() { echo 0004; }; take_over_fallback
+  state_set phase promoted; state_set loader_entry 0005; state_set esp_backed_up 1
+  efibootmgr() { :; }; restore_esp() { exit 42; }
+  revert' || status=$?
+((status == 42)) || fail "revert reached the interrupted restore" "exit=$status"
+run 'started_by_systemd_boot() { :; }; boot_current() { echo 0005; }
+  live_root() { :; }; finalize() { touch "$STORE/finalized"; }; confirm'
+[[ ! -e $test_tmp/store/finalized ]] || fail "an interrupted revert must not finalize"
+pass "a boot during revert never finishes removing Limine"
 
 new_esp
 : >"$test_tmp/efi.log"
