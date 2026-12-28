@@ -136,3 +136,13 @@ sed -i 's/^#WIRELESS_REGDOM="DE"/WIRELESS_REGDOM="DE"/' "$conf"
 [[ $(regdom_lines) == $'WIRELESS_REGDOM="DK"\nWIRELESS_REGDOM="DE"' && $(<"$calls") == $'iw reg set DE\niw reg set DE' ]] ||
   fail "uncommenting a country overrides the automatic one" "$(cat "$conf" "$calls")"
 pass "uncommenting an Arch country entry overrides the automatic one"
+
+if localedef --no-archive -i tr_TR -f UTF-8 "$tmp/tr_TR.UTF-8" 2>/dev/null; then
+  fresh_root
+  LOCPATH=$tmp LC_ALL=tr_TR.UTF-8 "$apply" Europe/Rome
+  [[ $(regdom_lines) == 'WIRELESS_REGDOM="IT"' && $(<"$calls") == "iw reg set IT" ]] ||
+    fail "a Turkish locale accepts a country code containing I" "$(cat "$conf" "$calls")"
+  pass "a Turkish locale accepts a country code containing I"
+else
+  skip "cannot build a Turkish locale for the Wi-Fi country check"
+fi
