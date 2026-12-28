@@ -4,53 +4,25 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-test_dir=$(mktemp -d)
-trap 'rm -rf "$test_dir"' EXIT
-mkdir -p "$test_dir/bin" "$test_dir/runtime"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/bin"
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" >"$XDG_RUNTIME_DIR/run"\n' >"$tmp/bin/systemd-run"
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" >"$XDG_RUNTIME_DIR/notice"\n' >"$tmp/bin/omarchy-notification-send"
+printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/omarchy-shell"
+chmod +x "$tmp/bin"/*
 
-cat >"$test_dir/bin/date" <<'EOF'
-#!/bin/bash
-case "$*" in
-"+%s") echo 1788804000 ;;
-"-d +7 minutes +%H:%M") echo 11:07 ;;
-"-u -d +7 minutes +%Y-%m-%d %H:%M:%S UTC") echo "2026-09-07 18:07:00 UTC" ;;
-*) exit 1 ;;
-esac
-EOF
+XDG_RUNTIME_DIR="$tmp" OMARCHY_PATH="$ROOT" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-reminder" 7 "Tea ready"
 
-cat >"$test_dir/bin/systemd-run" <<'EOF'
-#!/bin/bash
-printf '%s\n' "$@" >"$TEST_LOG"
-EOF
-
-for command in omarchy-notification-send omarchy-shell; do
-  cat >"$test_dir/bin/$command" <<'EOF'
-#!/bin/bash
-exit 0
-EOF
-  chmod +x "$test_dir/bin/$command"
-done
-chmod +x "$test_dir/bin/date" "$test_dir/bin/systemd-run"
-
-TEST_LOG="$test_dir/systemd-run.log" \
-  XDG_RUNTIME_DIR="$test_dir/runtime" \
-  OMARCHY_PATH="$ROOT" \
-  PATH="$test_dir/bin:$ROOT/bin:$PATH" \
-  bash "$ROOT/bin/omarchy-reminder" 7 "Tea ready"
-
-grep -Fxq -- '--on-calendar=2026-09-07 18:07:00 UTC' "$test_dir/systemd-run.log" ||
-  fail "reminder deadline uses wall-clock time" "systemd-run did not receive the absolute reminder deadline"
-pass "reminder deadline uses wall-clock time"
-
-if grep -q '^--on-active=' "$test_dir/systemd-run.log"; then
-  fail "reminder avoids an active-time delay" "$(<"$test_dir/systemd-run.log")"
+set_at=$(sed -n 's/^--unit=omarchy-reminder-7m-//p' "$tmp/run")
+[[ $set_at =~ ^[0-9]+$ ]] || fail "reminder keeps its unit naming" "$(<"$tmp/run")"
+due=$((set_at + 7 * 60))
+grep -Fxq -- "--on-calendar=@$due" "$tmp/run" || fail "reminder uses a wall-clock deadline"
+if grep -q '^--on-active=' "$tmp/run"; then
+  fail "reminder avoids an active-time delay"
 fi
-pass "reminder avoids an active-time delay"
-
-grep -Fxq -- '--unit=omarchy-reminder-7m-1788804000' "$test_dir/systemd-run.log" ||
-  fail "reminder keeps its unit naming" "$(<"$test_dir/systemd-run.log")"
-pass "reminder keeps its unit naming"
-
-[[ $(<"$test_dir/runtime/omarchy-reminders/omarchy-reminder-7m-1788804000.message") == "Tea ready" ]] ||
-  fail "reminder keeps its custom message file"
-pass "reminder keeps its custom message file"
+grep -Fxq -- "--timer-property=AccuracySec=1s" "$tmp/run" || fail "reminder requests one-second accuracy"
+grep -Fq -- "$(date -d "@$due" +%H:%M)" "$tmp/notice" || fail "confirmation shows the scheduled time"
+[[ $(<"$tmp/omarchy-reminders/omarchy-reminder-7m-$set_at.message") == "Tea ready" ]] || fail "reminder keeps its custom message file"
+pass "reminder is due at the time its confirmation names"
