@@ -343,7 +343,7 @@ assertEqual(probeCtx.reloadVersion, 1, 're-probing overwritten A after switch-aw
 // switch looks at that file again.
 const switchCtx = {
   nativeSizes: { '/wall/a.webp': {} }, sizeQueue: [], currentBackground: '/wall/a.webp', displayedBackground: '/wall/a.webp',
-  preparedBackground: '', backgroundVersion: 0, suspended: false, isVideo: () => false, probeNextSize() {},
+  preparedBackground: '', backgroundVersion: 0, suspended: false, needsQt: false, isVideo: () => false, probeNextSize() {},
   painterTakesReveal: () => false
 }
 for (const name of ['preparedBackgroundTimer', 'revealAnimation', 'revealGraceTimer']) switchCtx[name] = { stop() {} }

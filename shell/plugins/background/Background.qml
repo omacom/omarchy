@@ -90,11 +90,23 @@ Item {
   readonly property bool framed: Style.bar.frame > 0
   readonly property bool needsQt: painterFailed || framed || unreadablePath !== ""
     && (unreadablePath === displayedBackground || unreadablePath === incomingBackground)
-  readonly property bool painterWanted: !framed && displayedBackground !== "" && !isVideo(displayedBackground)
+  readonly property bool painterCan: !framed && displayedBackground !== "" && !isVideo(displayedBackground)
     && unreadablePath !== displayedBackground && painterTries < 4
-  readonly property bool panelsNeeded: needsQt || !suspended && incomingBackground !== "" && !painterReveals
+  // Its last picture stays up until the panels have drawn theirs.
+  property bool painterLingers: false
+  readonly property bool painterWanted: painterCan || painterLingers && !suspended && !isVideo(displayedBackground)
+  // The panels wait for the end of a transition that the painter moves.
+  readonly property bool panelsNeeded: painterReveals && !finishingTransition ? false
+    : needsQt || !suspended && incomingBackground !== "" && !painterReveals
 
   onWantedKeyChanged: paint()
+  onPainterCanChanged: {
+    painterLingers = !painterCan && painterRunning
+    drawnKey = ""
+    paint()
+    Qt.callLater(updatePainter)
+  }
+  onStartupReadyChanged: Qt.callLater(updatePainter)
   onReloadVersionChanged: unreadablePath = ""
   // Without the frame again, the panels stay until the painter has drawn.
   onFramedChanged: if (framed) painterFailed = true
@@ -119,6 +131,7 @@ Item {
   }
 
   function updatePainter() {
+    if (startupReady && !(painterReveals && !finishingTransition)) painterLingers = false
     if (painterRunning === painterWanted) return
     if (!painterWanted) drawnKey = ""
     if (painter) painter.running = painterWanted
@@ -126,7 +139,7 @@ Item {
   }
 
   function paint() {
-    if (!painterRunning || !painterWanted || drawnKey === wantedKey) return
+    if (!painterRunning || !painterCan || drawnKey === wantedKey) return
     // A transition that still moves ends with this.
     if (painterReveals && !finishingTransition) return
     // Ready for the moment the video ends.
@@ -142,7 +155,7 @@ Item {
 
   // Whether the painter takes over the transition that was just set up.
   function painterTakesReveal() {
-    if (!painterRunning || !painterWanted || suspended || needsQt || drawnKey === "") return false
+    if (!painterRunning || !painterCan || suspended || needsQt || drawnKey === "") return false
     painterRequest += 1
     painterRequestKey = ""
     painter.write("reveal " + painterRequest + " " + revealAnimation.duration + " " + incomingBackground + "\n")
@@ -185,6 +198,7 @@ Item {
   }
 
   function painterGone() {
+    painterLingers = false
     drawnKey = ""
     painterTimeout.stop()
     painterDrawn.stop()
@@ -234,6 +248,8 @@ Item {
         root.finishReveal()
         return
       }
+      // The panels have taken over meanwhile.
+      if (!root.painterCan) return
       root.drawnKey = root.painterRequestKey
       root.painterFailed = false
     }
@@ -453,7 +469,7 @@ Item {
 
     oldBackground = fromPath || displayedBackground
     // Before the incoming one, which would bring up the panels.
-    painterReveals = true
+    painterReveals = !needsQt
     incomingBackground = path
     revealProgress = 0
     painterReveals = painterTakesReveal()
@@ -525,8 +541,9 @@ Item {
     incomingBackground = ""
     oldBackground = ""
     preparedBackground = ""
-    finishingTransition = false
+    // First this one, or the panels would go and come back.
     painterReveals = false
+    finishingTransition = false
     pruneNativeSizes()
   }
 
