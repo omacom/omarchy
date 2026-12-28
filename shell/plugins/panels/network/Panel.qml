@@ -97,8 +97,19 @@ Panel {
   property string actionSsid: ""
   property string actionKind: ""  // "connect" | "disconnect" | "forget"
   property string failureSsid: ""
-  property string failureReason: ""
   property string failureKind: ""  // the actionKind that failed
+  property int failureCode: -1
+  property bool failureNeedsCredentials: false
+  property bool failureTimedOut: false
+  readonly property string failureReason: {
+    if (failureSsid === "") return ""
+    if (failureTimedOut) {
+      if (failureKind === "connect") return Commons.I18n.t("network.timedOutConnecting")
+      if (failureKind === "disconnect") return Commons.I18n.t("network.timedOutDisconnecting")
+      return Commons.I18n.t("network.timedOutForgetting")
+    }
+    return networkFailureReason(failureCode, failureNeedsCredentials)
+  }
   property string passwordSsid: ""
   property string passwordText: ""
   property string identityText: ""
@@ -901,6 +912,11 @@ Panel {
     return Model.requiresCredentials(security, WifiSecurityType.Open, WifiSecurityType.Owe)
   }
 
+  function isEnterpriseSecurity(security) {
+    return security === WifiSecurityType.Wpa2Eap || security === WifiSecurityType.WpaEap
+      || security === WifiSecurityType.Wpa3SuiteB192
+  }
+
   function openPasswordPrompt(ssid) {
     if (passwordSsid !== ssid) {
       passwordText = ""
@@ -933,7 +949,7 @@ Panel {
     switchHeldSpeed = switchingNetwork && canRunSpeedTest
     actionKind = kind
     failureSsid = ""
-    failureReason = ""
+    failureTimedOut = false
     // Already in the asked-for state: no-op without spawning the CLI.
     checkActionCompletion(network)
     if (actionKind === "") return
@@ -950,7 +966,7 @@ Panel {
     wifiAction.timedOut = false
     if (actionKind === "connect" && passwordSsid === actionSsid) passwordSsid = ""
     failureSsid = ""
-    failureReason = ""
+    failureTimedOut = false
     actionSsid = ""
     actionKind = ""
     refresh()
@@ -964,7 +980,9 @@ Panel {
     wifiAction.timedOut = false
     failureSsid = actionSsid
     failureKind = actionKind
-    failureReason = networkFailureReason(reason, requiresCredentials(network.security))
+    failureCode = reason
+    failureNeedsCredentials = requiresCredentials(network.security)
+    failureTimedOut = false
     actionSsid = ""
     actionKind = ""
     refresh()
@@ -974,8 +992,8 @@ Panel {
     return Model.networkFailureReason(reason, needsCredentials, connectionFailReasons, Commons.I18n.t)
   }
 
-  function shouldRepromptPassphrase(reason, needsCredentials) {
-    return Model.shouldRepromptPassphrase(reason, needsCredentials, connectionFailReasons)
+  function shouldRepromptPassphrase(reason, needsCredentials, isEnterprise) {
+    return Model.shouldRepromptPassphrase(reason, needsCredentials, connectionFailReasons, isEnterprise)
   }
 
   function checkActionCompletion(network) {
@@ -988,7 +1006,7 @@ Panel {
     // it failed; only a failed connect, since a timed-out disconnect stays connected.
     if (settled && failureKind === "connect" && failureReason !== "" && failureSsid === (network.name || "")) {
       failureSsid = ""
-      failureReason = ""
+      failureTimedOut = false
     }
     if (actionKind === "" || actionSsid !== (network.name || "")) return
     if (actionKind === "connect" && network.connected) clearNetworkAction()
@@ -1075,7 +1093,9 @@ Panel {
         wifiActionFailDelay.failedSsid = ssid
         wifiActionFailDelay.failedReason = errText.indexOf("Secrets were required") >= 0
           ? root.connectionFailReasons.NoSecrets
-          : -1
+          : errText.indexOf("network could not be found") >= 0
+            ? root.connectionFailReasons.WifiNetworkLost
+            : -1
         wifiActionFailDelay.restart()
       }
     }
@@ -1094,13 +1114,15 @@ Panel {
       if (net) {
         var ours = root.actionKind === "connect"
         root.failNetworkAction(net, reason)
-        if (ours && root.shouldRepromptPassphrase(reason, root.requiresCredentials(net.security)))
+        if (ours && root.shouldRepromptPassphrase(reason, root.requiresCredentials(net.security), root.isEnterpriseSecurity(net.security)))
           root.openPasswordPrompt(failedSsid)
       } else {
         actionTimeout.stop()
         root.failureSsid = failedSsid
         root.failureKind = root.actionKind
-        root.failureReason = root.networkFailureReason(reason, false)
+        root.failureCode = reason
+        root.failureNeedsCredentials = false
+        root.failureTimedOut = false
         root.actionSsid = ""
         root.actionKind = ""
         root.refresh()
@@ -1283,13 +1305,9 @@ Panel {
 
   function finishActionTimeout() {
     if (!root.actionKind) return
-    var reason
-    if (root.actionKind === "connect") reason = Commons.I18n.t("network.timedOutConnecting")
-    else if (root.actionKind === "disconnect") reason = Commons.I18n.t("network.timedOutDisconnecting")
-    else reason = Commons.I18n.t("network.timedOutForgetting")
     root.failureSsid = root.actionSsid
     root.failureKind = root.actionKind
-    root.failureReason = reason
+    root.failureTimedOut = true
     root.actionSsid = ""
     root.actionKind = ""
     root.refresh()
@@ -2051,7 +2069,7 @@ Panel {
         // failNetworkAction, which clears the action state.
         var ours = root.actionKind === "connect" && root.actionSsid === (row.net.ssid || "")
         root.failNetworkAction(root.networkForSsid(row.net.ssid), reason)
-        if (ours && root.shouldRepromptPassphrase(reason, row.requiresCredentials)) root.openPasswordPrompt(row.net.ssid)
+        if (ours && root.shouldRepromptPassphrase(reason, row.requiresCredentials, root.isEnterpriseSecurity(row.net.security))) root.openPasswordPrompt(row.net.ssid)
       }
     }
 
@@ -2236,7 +2254,7 @@ Panel {
       running: row.isFailed && row.isPasswordOpen
       onTriggered: {
         root.failureSsid = ""
-        root.failureReason = ""
+        root.failureTimedOut = false
         pwField.forceActiveFocus()
       }
     }
@@ -2334,7 +2352,7 @@ Panel {
           anchors.fill: parent
           horizontalAlignment: Text.AlignHCenter
           verticalAlignment: Text.AlignVCenter
-          text: row.isFailed ? Commons.I18n.t("network.wrongPassword") : Commons.I18n.t("network.connecting")
+          text: row.isFailed ? root.failureReason : Commons.I18n.t("network.connecting")
           color: row.isFailed ? root.bar.urgent : root.bar.foreground
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
