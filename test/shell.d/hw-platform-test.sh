@@ -299,6 +299,12 @@ OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-pci" --class 03 8086:
 ! OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-pci" --class 03 1002:* || fail "omarchy-hw-pci rejects an absent GPU vendor"
 OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-pci" --class 0401,0403 8086:* || fail "omarchy-hw-pci matches comma-separated class prefixes"
 ! OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-pci" --class 0401,0403 14e4:* || fail "omarchy-hw-pci enforces class prefix"
+OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-pci" --class 0x03,0X048000 14e4:1570 || fail "PCI classes accept hex prefixes"
+for invalid_class in "" "03,,0401" "0x" "03,"; do
+  status=0
+  OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-pci" --class "$invalid_class" 14e4:1570 || status=$?
+  (( status == 2 )) || fail "an empty PCI class prefix is a usage error" "class: '$invalid_class', status: $status"
+done
 pass "omarchy-hw-pci matches PCI vendor/device IDs and classes from sysfs"
 
 # omarchy-hw-intel-sof matches only Intel SOF DSP classes (0x040100, 0x040380)
