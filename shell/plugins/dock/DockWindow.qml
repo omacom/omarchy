@@ -267,7 +267,7 @@ PanelWindow {
   // which comes after the apps button.
   function slotIndexAt(point) {
     var along = window.vertical ? point.y : point.x
-    var first = window.slotSize
+    var first = window.slotSize + DockModel.insertShift(window.align, window.slotSize, true) + window.slotSize / 2
     var count = window.dock ? window.dock.itemModel.count : 0
     return Math.max(0, Math.min(count, Math.round((along - first) / window.slotSize)))
   }
@@ -646,7 +646,7 @@ PanelWindow {
   component AppsSlot: Slot {
     id: appsSlot
 
-    property real displayedShift: window.insertIndex >= 0 ? -window.slotSize / 2 : 0
+    property real displayedShift: window.insertIndex >= 0 ? DockModel.insertShift(window.align, window.slotSize, true) : 0
     property point pressPoint
     property bool dragged: false
 
@@ -785,7 +785,7 @@ PanelWindow {
 
     // Slots between where the dragged app was and where it would land step
     // aside to make room; the dragged one follows the pointer.
-    readonly property real shift: window.insertIndex >= 0 ? (index >= window.insertIndex ? 1 : -1) * window.slotSize / 2
+    readonly property real shift: window.insertIndex >= 0 ? DockModel.insertShift(window.align, window.slotSize, index < window.insertIndex)
       : !window.dragging ? 0
       : lifted ? window.dragOffset
       : (window.dragIndex < index && index <= window.dropIndex) ? -window.slotSize
