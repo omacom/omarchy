@@ -13,8 +13,10 @@ separate `omarchy-pkgs` repository, under `pkgbuilds/`):
   Quickshell desktop (`shell/`). Also builds compiled Go cores under `cmd/`
   (such as `cmd/omarchy-theme/` -> `omarchy-theme-core`; `omarchy dev link`
   builds them into the checkout's `bin/`). A directory there with a
-  `Cargo.toml` is a Rust core (`cmd/omarchy-idle/` -> `omarchy-idle-core`):
-  standard library only, with a script that runs where it is not built.
+  `Cargo.toml` is a Rust core (`cmd/omarchy-idle/` -> `omarchy-idle-core`),
+  which `omarchy dev link` builds the same way. It uses only the standard
+  library, and has a script that runs instead where the package or the
+  checkout does not have the core.
   Depends on `omarchy-settings`.
 - **`omarchy-settings`** — everything that has to be on the target *before*
   the omarchy package installs (specifically before `useradd -m` and the
