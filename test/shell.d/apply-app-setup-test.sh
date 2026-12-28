@@ -88,45 +88,33 @@ grep -A1 'xpadneo.conf' "$tmp/calls" | grep -Fxq hid_xpadneo && grep -Fxq 'modpr
 grep -q usermod "$tmp/calls" && fail "Xbox setup adds nobody to a group" "$(<"$tmp/calls")"
 pass "Xbox setup loads its module and adds nobody to a group"
 
-# The signed module can already be installed on linux-omarchy while another
-# kernel is installed and the udev rules package is still missing.
-cat >"$tmp/bin/pacman" <<EOF
+# Both kernels are installed, but only linux-omarchy has the signed module.
+cat >"$tmp/bin/pacman" <<'EOF'
 #!/bin/bash
-printf 'pacman %s\n' "\$*" >>"$tmp/calls"
-case "\${1:-}" in
-  -Q)
-    if [[ \${2:-} == linux-omarchy-xpadneo && \${3:-} == xpadneo ]]; then
-      [[ \${XPADNEO_TEST_STATE:-} == both ]]
-    elif [[ \${2:-} == linux-omarchy-xpadneo ]]; then
-      [[ \${XPADNEO_TEST_STATE:-} == module ]]
-    elif [[ \${2:-} == linux-omarchy ]]; then
-      echo 'linux-omarchy 1:7.3.11-1'
-    fi
-    ;;
-  -Qqo)
-    printf '%s\n' linux linux-omarchy
-    ;;
-  -Si)
-    [[ \${2:-} != linux-omarchy-xpadneo ]] || echo 'Depends On      : linux-omarchy=1:7.3.11-1'
-    ;;
-  -S) ;;
+case "$*" in
+  -Qqo\ *) printf '%s\n' linux linux-omarchy ;;
+  "-Q linux-omarchy") echo 'linux-omarchy 1:7.3.11-1' ;;
+  "-Si linux-omarchy-xpadneo") echo 'Depends On      : linux-omarchy=1:7.3.11-1' ;;
+  "-Q linux-omarchy-xpadneo xpadneo") exit 1 ;;
+  "-Q linux-omarchy-xpadneo") [[ $XPADNEO_TEST_STATE != "none" ]] ;;
+  -S\ *) echo "pacman $*" >>"${0%/*}/../calls" ;;
 esac
 EOF
-chmod +x "$tmp/bin/pacman"
+printf '#!/bin/bash\n[[ $XPADNEO_TEST_STATE == "module" ]]\n' >"$tmp/bin/modinfo"
+chmod +x "$tmp/bin/modinfo"
 
-export XPADNEO_TEST_STATE=module
-run_function setup_xbox_controllers >/dev/null
-grep -Fxq 'pacman -S --noconfirm --needed --ask 4 xpadneo' "$tmp/calls" ||
-  fail "prebuilt xpadneo installs rules without a competing kernel forcing DKMS" "$(<"$tmp/calls")"
-! grep -q xpadneo-dkms "$tmp/calls" ||
-  fail "prebuilt xpadneo must not try the conflicting DKMS package" "$(<"$tmp/calls")"
+if XPADNEO_TEST_STATE=stock run_function setup_xbox_controllers >/dev/null || [[ -s $tmp/calls ]]; then
+  fail "Xbox setup stops before installing rules on a kernel without the signed module" "$(<"$tmp/calls")"
+fi
 
-export XPADNEO_TEST_STATE=none
-run_function setup_xbox_controllers >/dev/null
+XPADNEO_TEST_STATE=module run_function setup_xbox_controllers >/dev/null
+grep -Fxq 'pacman -S --noconfirm --needed xpadneo' "$tmp/calls" && ! grep -q xpadneo-dkms "$tmp/calls" ||
+  fail "prebuilt xpadneo installs only the missing rules" "$(<"$tmp/calls")"
+
+XPADNEO_TEST_STATE=none run_function setup_xbox_controllers >/dev/null
 grep -Fxq 'pacman -S --noconfirm --needed xpadneo-dkms' "$tmp/calls" ||
   fail "installs without the prebuilt module still use DKMS" "$(<"$tmp/calls")"
-unset XPADNEO_TEST_STATE
-pass "Xbox setup keeps the signed module when only the udev rules are missing"
+pass "Xbox setup keeps the signed module and installs rules only on a supported kernel"
 
 echo "sam wheel" >"$tmp/groups"
 run_function add_caller_to_group nordvpn
