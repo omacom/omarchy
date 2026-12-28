@@ -835,7 +835,7 @@ function searchRows(items, itemOrder, whenResults, checkedResults, disabledResul
     // A two-character spaceless prefix (Chinese restore) ranks below
     // ordinary rows sharing those characters.
     if (entry.id === "remove.factory-reset" && terms.length === 1 && terms[0].length === 2
-        && String(activeMenu || "root") === "root")
+        && (String(activeMenu || "root") === "root" || /^[\x00-\x7f]+$/.test(terms[0])))
       score += SEARCH_TIER
 
     var byName = isApp && score > -3 * SEARCH_TIER && score < 10 * SEARCH_TIER
