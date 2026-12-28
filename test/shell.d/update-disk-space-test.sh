@@ -189,18 +189,21 @@ output=$(TEST_DF_INVALID=1 run_update -y)
 [[ -f $snapshot_marker ]] || fail "failed disk-space detection does not block the update"
 pass "failed disk-space detection silently continues"
 
+expected_boot_warning=$(LC_ALL=C PATH="$ROOT/bin:$PATH" omarchy-i18n update.lowBootFreeSpace 100 /boot)
+expected_efi_warning=$(LC_ALL=C PATH="$ROOT/bin:$PATH" omarchy-i18n update.lowBootFreeSpace 100 /efi)
+
 rm -f "$snapshot_marker" "$gum_marker"
 set +e
 output=$(
   TEST_AVAILABLE_BYTES=$((10 * 1024 * 1024 * 1024)) \
-  TEST_ESP_AVAILABLE_BYTES=$((100 * 1024 * 1024)) \
+  TEST_ESP_AVAILABLE_BYTES="    $((100 * 1024 * 1024))" \
   PATH="$stub_bin:$ROOT/bin:$PATH" \
   "$ROOT/bin/omarchy-update-requires-free-space" 2>&1
 )
 status=$?
 set -e
 (( status == 0 )) || fail "free-space helper keeps going when the ESP is short"
-[[ $output == *"Only 100 MiB free on /boot"* ]] || fail "low ESP space names the mountpoint"
+[[ $output == *"$expected_boot_warning"* ]] || fail "low ESP space names the mountpoint"
 pass "free-space helper warns about low ESP space without blocking"
 
 rm -f "$snapshot_marker" "$gum_marker"
@@ -213,7 +216,7 @@ output=$(
 status=$?
 set -e
 (( status == 0 )) || fail "non-interactive update continues with a short ESP"
-[[ $output == *"Only 100 MiB free on /boot"* ]] || fail "short ESP emits a warning"
+[[ $output == *"$expected_boot_warning"* ]] || fail "short ESP emits a warning"
 [[ -f $snapshot_marker ]] || fail "short ESP still reaches pruning and snapshotting"
 pass "short ESP warns but lets pruning and snapshot sync reclaim space"
 
@@ -230,7 +233,7 @@ output=$(
 status=$?
 set -e
 (( status == 0 )) || fail "free-space helper honors ESP_PATH from limine defaults"
-[[ $output == *"Only 100 MiB free on /efi"* ]] || fail "ESP_PATH is used in the warning"
+[[ $output == *"$expected_efi_warning"* ]] || fail "ESP_PATH is used in the warning"
 pass "ESP check follows ESP_PATH from /etc/default/limine"
 
 # A 0700 /boot hides the ESP from an unprivileged df; the helper retries with
@@ -249,10 +252,27 @@ status=$?
 set -e
 rm -f "$SUDO_TEST_CACHE"
 (( status == 0 )) || fail "free-space helper survives an unreadable ESP mountpoint"
-[[ $output == *"Only 100 MiB free on /boot"* ]] || fail "the sudo probe covers a 0700 /boot"
+[[ $output == *"$expected_boot_warning"* ]] || fail "the sudo probe covers a 0700 /boot"
 pass "ESP check falls back to sudo -n when /boot is not readable"
 
-# Without a cached sudo ticket the probe is skipped, not a hard failure.
+# During omarchy-update, the ESP check runs after authorize_update so a 0700
+# /boot is still checked even when no sudo ticket was cached beforehand.
+rm -f "$snapshot_marker" "$gum_marker" "$SUDO_TEST_CACHE"
+set +e
+output=$(
+  TEST_AVAILABLE_BYTES=$((10 * 1024 * 1024 * 1024)) \
+  TEST_ESP_AVAILABLE_BYTES=$((100 * 1024 * 1024)) \
+  TEST_ESP_NEEDS_SUDO=1 \
+  run_update -y 2>&1
+)
+status=$?
+set -e
+rm -f "$SUDO_TEST_CACHE"
+(( status == 0 )) || fail "update continues after probing a 0700 /boot post-auth"
+[[ $output == *"$expected_boot_warning"* ]] || fail "update warns about a short ESP behind a 0700 /boot after sudo auth"
+pass "update checks a 0700 /boot ESP after sudo authorization"
+
+# Without a cached sudo ticket the standalone helper skips the probe silently.
 rm -f "$snapshot_marker" "$gum_marker"
 set +e
 output=$(
@@ -273,8 +293,8 @@ rm -f "$snapshot_marker" "$gum_marker"
 output=$(
   TEST_AVAILABLE_BYTES=$((10 * 1024 * 1024 * 1024)) \
   TEST_ESP_AVAILABLE_BYTES=$((100 * 1024 * 1024)) \
-  run_update -y
+  run_update -y 2>&1
 )
-[[ $output != *"You need at least 300 MiB free"* ]] || fail "systemd-boot update does not apply the Limine ESP floor"
+[[ $output != *"$expected_boot_warning"* ]] || fail "systemd-boot update does not apply the Limine ESP floor"
 [[ -f $snapshot_marker ]] || fail "systemd-boot update continues with a short ESP"
 pass "systemd-boot leaves ESP free space to omarchy-boot-sync"

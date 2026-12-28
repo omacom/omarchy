@@ -29,15 +29,16 @@ check_free() {
 esp_avail() {
   local avail
 
-  avail=$(df --output=avail --block-size=1 "$1" 2>/dev/null | tail -n 1)
-  [[ $avail =~ ^[0-9]+$ ]] && {
+  if read -r avail < <(df --output=avail --block-size=1 "$1" 2>/dev/null | tail -n 1) && [[ $avail =~ ^[0-9]+$ ]]; then
     printf '%s\n' "$avail"
     return 0
-  }
+  fi
   read -r avail < <(sudo -n df --output=avail --block-size=1 "$1" 2>/dev/null | tail -n 1) || return 1
   [[ $avail =~ ^[0-9]+$ ]] || return 1
   printf '%s\n' "$avail"
 }
+
+mode="${1:-all}"
 
 esp_path="/boot"
 limine_default=${OMARCHY_TEST_LIMINE_DEFAULT:-/etc/default/limine}
@@ -47,7 +48,11 @@ if [[ -r $limine_default ]]; then
   [[ -n $esp_path ]] || esp_path="/boot"
 fi
 
-check_free / $((10 * 1024 * 1024 * 1024)) "$(omarchy-i18n update.needsFreeSpace 10)"
+if [[ $mode != "--esp-only" ]]; then
+  check_free / $((10 * 1024 * 1024 * 1024)) "$(omarchy-i18n update.needsFreeSpace 10)"
+fi
+
+[[ $mode != "--root-only" ]] || exit 0
 
 # The UKI lands on the ESP in a post-transaction hook that has no space check
 # of its own. 300 MiB is roughly one UKI plus margin; limine-snapper-sync may

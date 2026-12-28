@@ -117,17 +117,27 @@ for i in "${!lines[@]}"; do
     default_line=$i
   fi
 done
-# default_entry counts the rows Limine actually shows in the top-level menu.
-# A nested entry (//Windows under /Windows) is hidden while its directory is
-# collapsed (no +), so it is not a row and must not advance the ordinal --
-# counting it would leave default_entry pointing past the end of the menu.
+# default_entry counts the rows Limine actually shows in the menu: every
+# top-level entry plus children of expanded (+) directories. Children of a
+# collapsed directory (no +) are hidden and must not advance the ordinal.
+declare -a expanded=(1)
 for i in "${!lines[@]}"; do
   trimmed="${lines[$i]#"${lines[$i]%%[![:space:]]*}"}"
   [[ $trimmed == /* ]] || continue
-  [[ $(entry_depth "$trimmed") == 1 ]] || continue
-  ((ordinal++))
-  if [[ -n $default_entry && -n ${pruned[$i]:-} ]] && (( ordinal < 10#$default_entry )); then
-    ((removed_above++))
+  depth=$(entry_depth "$trimmed")
+  rest="${trimmed:depth}"
+  if (( ${expanded[depth - 1]:-0} )); then
+    ((ordinal++))
+    if [[ -n $default_entry && -n ${pruned[$i]:-} ]] && (( ordinal < 10#$default_entry )); then
+      ((removed_above++))
+    fi
+    if [[ $rest == +* ]]; then
+      expanded[depth]=1
+    else
+      expanded[depth]=0
+    fi
+  else
+    expanded[depth]=0
   fi
 done
 if (( removed_above )); then

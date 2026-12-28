@@ -194,3 +194,29 @@ grep -qx 'default_entry: 3' "$config" ||
   fail "the default keeps pointing at the same top-level row" "$(cat "$config")"
 grep -Fx '/Other' "$config" >/dev/null || fail "the entry after the pruned one survives" "$(cat "$config")"
 pass "hidden nested entries do not advance the default_entry count"
+
+# Children of an expanded (+) directory are visible rows and DO advance
+# default_entry: pruning a stale entry after /+Omarchy, //Linux, //Linux LTS
+# must leave default_entry: 3 pointing at //Linux LTS.
+boot=$(new_boot expanded)
+config="$boot/limine.conf"
+touch "$boot/EFI/Linux/omarchy_linux_lts.efi"
+cat >"$config" <<'CONF'
+timeout: 3
+default_entry: 3
+
+/+Omarchy
+    //Linux
+        protocol: efi
+        path: boot():/EFI/Linux/omarchy_linux.efi
+    //Linux LTS
+        protocol: efi
+        path: boot():/EFI/Linux/omarchy_linux_lts.efi
+/Arch Linux (linux)
+    protocol: efi
+    path: boot():/EFI/Linux/gone.efi
+CONF
+"$prune" "$config" "$boot" >/dev/null || fail "pruning below an expanded directory succeeds"
+grep -qx 'default_entry: 3' "$config" ||
+  fail "expanded directory children advance default_entry so LTS stays selected" "$(cat "$config")"
+pass "expanded directory children advance the default_entry count"

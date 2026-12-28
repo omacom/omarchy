@@ -10,11 +10,23 @@ echo "Remove the installer limine hook that overwrites a signed limine_x64.efi"
 hook="${OMARCHY_LIMINE_PACMAN_HOOK:-/etc/pacman.d/hooks/99-omarchy-limine.hook}"
 efi="${OMARCHY_LIMINE_EFI:-/boot/EFI/limine/limine_x64.efi}"
 
+# A non-wheel user can never authorize the repair, so leave it to a wheel user
+# rather than deferring this migration forever.
+(( EUID == 0 )) || [[ " $(id -nG) " == *" wheel "* ]] || exit 0
+
+# Migrations must never prompt for sudo. Without a cached ticket, defer (75):
+# the migration stays pending and runs once omarchy update has authorized,
+# like migrations/1795943076.sh.
+if (( EUID != 0 )) && ! sudo -n true 2>/dev/null; then
+  echo "Waiting for sudo authorization to repair Limine hook. Run omarchy update as a wheel user."
+  exit 75
+fi
+
 as_root() {
   if (( EUID == 0 )); then
     "$@"
   else
-    sudo "$@"
+    sudo -n "$@"
   fi
 }
 
@@ -29,7 +41,7 @@ fi
 # see the file; probe and sign as root.
 if omarchy-cmd-present sbctl && as_root test -f "$efi"; then
   if ! as_root sbctl sign -s "$efi" >/dev/null 2>&1; then
-    if sbctl_keys=$(as_root sbctl list-keys 2>/dev/null) && [[ -n $sbctl_keys ]]; then
+    if as_root sbctl status --json 2>/dev/null | grep -Eq '"installed"[[:space:]]*:[[:space:]]*true'; then
       # Local keys exist but signing failed. Under Secure Boot an unsigned
       # binary will not boot, so stay pending and retry.
       secure_boot="${OMARCHY_SECURE_BOOT_VAR:-/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c}"

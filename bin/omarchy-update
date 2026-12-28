@@ -125,7 +125,7 @@ trap 'exit 143' TERM
 # Where this update's own output starts, past anything a channel switch logged first.
 update_log_start=$(stat -c %s /tmp/omarchy-update.log 2>/dev/null || echo 0)
 
-omarchy-update-requires-free-space
+omarchy-update-requires-free-space --root-only
 
 # -y skips the start confirmation and, unless the caller set
 # OMARCHY_UPDATE_UNATTENDED itself, suppresses Omarchy confirmation prompts;
@@ -135,6 +135,7 @@ omarchy-update-requires-free-space
 
 if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   authorize_update
+  omarchy-update-requires-free-space --esp-only
 
   # Before the snapshot: the cache is on the snapshotted subvolume, so pruning
   # after it frees nothing until that snapshot ages out.
