@@ -62,14 +62,15 @@ class RecoveryTests(unittest.TestCase):
     def run_main(self, action):
         sensor = Sensor()
         loop = SimpleNamespace(quit=Mock())
-        timer = {}
+        events = {}
 
-        def add_timer(seconds, callback):
-            self.assertEqual(seconds, 10)
-            timer["callback"] = callback
+        def watch(on_event, on_fatal):
+            events["callback"] = on_event
+            events["fatal"] = on_fatal
+            return object()
 
-        loop.run = lambda: action(sensor, timer, loop)
-        glib = SimpleNamespace(MainLoop=lambda: loop, timeout_add_seconds=add_timer, Error=RuntimeError)
+        loop.run = lambda: action(sensor, events, loop)
+        glib = SimpleNamespace(MainLoop=lambda: loop, Error=RuntimeError)
         gio = SimpleNamespace(DBusCallFlags=SimpleNamespace(NONE=0))
         with patch.object(daemon, "GLib", glib), patch.object(daemon, "Gio", gio), \
                 patch.object(daemon, "ensure_hyprland_env", return_value=True), \
@@ -77,14 +78,15 @@ class RecoveryTests(unittest.TestCase):
                 patch.object(daemon, "detect_touch_device", return_value="touch"), \
                 patch.object(daemon, "load_offset", return_value=0), \
                 patch.object(daemon, "wait_for_sensor", return_value=sensor), \
+                patch.object(daemon, "watch_hyprland_events", watch), \
                 patch.object(daemon, "current_monitor_transform", return_value=0), \
                 patch.object(daemon, "apply_transform") as apply:
             result = daemon.main()
             return result, sensor, loop, apply.call_args_list
 
     def test_reload_reconciliation(self):
-        def reload(sensor, timer, loop):
-            self.assertTrue(timer["callback"]())
+        def reload(sensor, events, loop):
+            events["callback"]("configreloaded>>x")
 
         result, sensor, _, calls = self.run_main(reload)
         self.assertEqual(result, 0)
