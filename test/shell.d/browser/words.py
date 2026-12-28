@@ -44,8 +44,8 @@ assert "Choose Solo" in seen, seen
 pilot, seen = told("<p id=x>Welcome</p><label>City <input role=combobox oninput=\"setTimeout(() => o.innerHTML = '<div role=option onclick=&quot;c.textContent=this.textContent&quot;>Odense St.</div>', 200)\"></label><div id=o></div><p id=c></p>")
 assert pilot.do('choose "City" = "Odense"')[0].endswith('= "Odense St."'), pilot.entries
 assert run("read")["text"].splitlines()[-1] == "Odense St."
-js("setTimeout(() => x.insertAdjacentHTML('afterend', '<button>Late</button>'), 0)")
-time.sleep(0.1)
+js("setTimeout(() => x.insertAdjacentHTML('afterend', '<button id=late>Late</button>'), 0)")
+assert until(lambda: js("!!document.getElementById('late')")), "the delayed button did not appear"
 pilot.do('press "Late"')
 # An alert is told and put away; a question is the model's to answer.
 pilot, _ = told("<button onclick=\"alert('Added')\">Add</button>")

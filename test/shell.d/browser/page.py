@@ -12,7 +12,7 @@ html = """<title>Shop</title><form action="about:blank"><label>Search <input id=
 <div style="position:fixed;top:0;right:0;width:260px"><label>Photo <input type=file id=photo></label>
 <button onclick="document.getElementById('photo').click()">Upload</button><iframe sandbox srcdoc="<input type=password autofocus>" style="height:30px"></iframe>
 <button onclick="document.querySelector('iframe').focus()">Into frame</button>
-<button onclick="setTimeout(() => document.getElementById('photo').click(), 400)">Upload later</button>
+<button onclick="setTimeout(() => { document.getElementById('photo').click(); document.body.dataset.asked = 'yes' }, 400)">Upload later</button>
 <span id=closed></span><button onclick="window.hiddenPassword.focus()">Into component</button></div>
 <div contenteditable aria-label="Verification code">123456</div><span id=otp></span>
 <button onclick="setTimeout(() => window.open('about:blank#late'), 600)">Later elsewhere</button>
@@ -209,7 +209,7 @@ try:
 except ComputerError as e:
   assert "file" in str(e)
 run("press", "Upload later", "--no-changes")
-time.sleep(0.8)
+assert until(lambda: js("document.body.dataset.asked === 'yes'")), "the delayed upload did not fire"
 assert "file to upload" in run("key", "Escape", "--json").get("asked", ""), "a late ask is told by the next command"
 assert "asked" not in run("key", "Escape", "--json"), "and only once"
 run("press", "Into component", "--no-changes")
@@ -240,9 +240,9 @@ assert next(t for t in run("tabs")["tabs"] if t["current"])["n"] == shop
 opened = went["opened"][0]["n"]
 # Nor does one opened after the command returned.
 run("press", "Later elsewhere", "--json")
-time.sleep(1.2)
+late = until(lambda: next((t["n"] for t in run("tabs")["tabs"] if t["url"] == "about:blank#late"), None))
+assert late, "the delayed tab did not open"
 assert run("read")["title"] == "Shop"
-late = next(t["n"] for t in run("tabs")["tabs"] if t["url"] == "about:blank#late")
 # A closed tab's number is never reused, so one remembered from before means no other tab.
 run("close", str(opened))
 try:
