@@ -88,7 +88,7 @@ JSON
 : >"$log_file"
 run_notify
 grep -qx 'shell:-q omarchy.indicators refresh' "$log_file" || fail "notify refreshes bar indicators when Caps Lock turns on"
-grep -qx 'osd:-i capslock -m i18n:input.capsLockOn' "$log_file" || fail "notify emits Caps Lock on OSD on off->on transition"
+grep -Fqx 'osd:-i capslock -m i18n:input.capsLockOn' "$log_file" || fail "notify emits Caps Lock on OSD on off->on transition"
 pass "Caps Lock off->on transition shows Caps Lock on OSD"
 
 # 3. Shift + Caps_Lock compose while Caps Lock is on: refreshes indicator, no duplicate OSD.
@@ -105,5 +105,5 @@ JSON
 : >"$log_file"
 run_notify
 grep -qx 'shell:-q omarchy.indicators refresh' "$log_file" || fail "notify refreshes bar indicators when Caps Lock turns off"
-grep -qx 'osd:-i capslock-off -m i18n:input.capsLockOff' "$log_file" || fail "notify emits Caps Lock off OSD on on->off transition"
+grep -Fqx 'osd:-i capslock-off -m i18n:input.capsLockOff' "$log_file" || fail "notify emits Caps Lock off OSD on on->off transition"
 pass "Caps Lock on->off transition shows Caps Lock off OSD"
