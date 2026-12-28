@@ -53,8 +53,9 @@ ln -s "$(command -v rg)" "$WORK/bin/rg"
 # port nothing listens on, so a collector that does reach for the network
 # fails at once instead of talking to a real service.
 run_collector() {
-  local home="$1" id="$2" out="$3" status=0
+  local home="$1" id="$2" out="$3" status=0 mode=--force
   shift 3
+  if [[ ${1:-} == --limits-only ]]; then mode=$1; shift; fi
   env -i \
     HOME="$home" \
     PATH="$WORK/bin" \
@@ -71,7 +72,7 @@ run_collector() {
     HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 \
     ALL_PROXY=http://127.0.0.1:9 \
     "$@" \
-    "$TIMEOUT" --kill-after=5 "$COLLECTOR_TIMEOUT" "$ROOT/bin/omarchy-agent-usage-$id" --force \
+    "$TIMEOUT" --kill-after=5 "$COLLECTOR_TIMEOUT" "$ROOT/bin/omarchy-agent-usage-$id" "$mode" \
     >"$out.json" 2>"$out.err" || status=$?
   echo "$status" >"$out.status"
 }
@@ -988,6 +989,7 @@ HARNESS_HOME="$WORK/harnesses"
 mkdir -p "$HARNESS_HOME"
 python3 - "$HARNESS_HOME" "$WORK/harness-cells.json" <<'PY'
 import json
+import shutil
 import sqlite3
 import sys
 import time
@@ -1047,23 +1049,79 @@ for auth, url, owner in QWEN_ROUTES:
 (home / ".qwen" / "projects" / "p" / "chats" / "s.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
 
 # Hermes: each session and request names the base URL it was billed through.
-(home / ".hermes").mkdir()
-conn = sqlite3.connect(home / ".hermes" / "state.db")
+hermes = home / ".hermes"
+hermes.mkdir()
+conn = sqlite3.connect(hermes / "state.db")
 conn.executescript("""
 CREATE TABLE sessions (id TEXT PRIMARY KEY, model TEXT, started_at REAL NOT NULL, billing_provider TEXT, billing_base_url TEXT);
 CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, role TEXT NOT NULL, timestamp REAL NOT NULL);
 CREATE TABLE session_model_usage (session_id TEXT NOT NULL, model TEXT NOT NULL, billing_provider TEXT NOT NULL DEFAULT '', billing_base_url TEXT NOT NULL DEFAULT '',
-  input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL DEFAULT 0, cache_write_tokens INTEGER NOT NULL DEFAULT 0);
+  input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL DEFAULT 0, cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+  billing_mode TEXT NOT NULL DEFAULT '', task TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (session_id, model, billing_provider, billing_base_url, billing_mode, task));
 """)
 HERMES_ROUTES = [
   ("nous", "https://inference-api.nousresearch.com/v1", "hermes"),
   ("custom", "http://127.0.0.1:8080/v1", "local"),
   ("openrouter", "https://openrouter.ai/api/v1", None),
 ]
+usage_sql = "INSERT INTO session_model_usage (session_id, model, billing_provider, billing_base_url, input_tokens) VALUES (?, ?, ?, ?, ?)"
+prompt_sql = "INSERT INTO messages (session_id, role, timestamp) VALUES (?, 'user', ?)"
+hermes_sessions = {}
 for provider, url, owner in HERMES_ROUTES:
   tag, tokens = cell("hermes", provider, owner)
+  hermes_sessions[provider] = tag
   conn.execute("INSERT INTO sessions VALUES (?, ?, ?, ?, ?)", (tag, f"h-{tag}", now, provider, url))
-  conn.execute("INSERT INTO session_model_usage (session_id, model, billing_provider, billing_base_url, input_tokens) VALUES (?, ?, ?, ?, ?)", (tag, f"h-{tag}", provider, url, tokens))
+  conn.execute(usage_sql, (tag, f"h-{tag}", provider, url, tokens))
+  conn.executemany(prompt_sql, ((tag, now), (tag, now + 0.01)))
+  conn.execute(usage_sql, (tag, f"zero-{tag}", provider, url, 0))
+
+# Upgrading one copy fills in empty billing fields on older usage rows.
+legacy = hermes / "profiles" / "legacy"
+legacy.mkdir(parents=True)
+tag, tokens = cell("hermes", "usage before billing columns", "hermes")
+conn.execute(usage_sql, (hermes_sessions["nous"], f"h-{tag}", "", "", tokens))
+conn.execute("ATTACH DATABASE ? AS legacy", (str(legacy / "state.db"),))
+conn.executescript("""
+CREATE TABLE legacy.sessions AS SELECT id, started_at FROM sessions WHERE billing_provider = 'nous';
+CREATE TABLE legacy.messages AS SELECT * FROM messages WHERE 0;
+CREATE TABLE legacy.session_model_usage AS SELECT session_id, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens
+  FROM session_model_usage WHERE billing_provider = '';
+""")
+conn.commit()
+conn.close()
+
+# Copied rows count once, but work unique to the named profile still counts.
+profile = hermes / "profiles" / "work" / "state.db"
+profile.parent.mkdir(parents=True)
+shutil.copyfile(hermes / "state.db", profile)
+conn = sqlite3.connect(profile)
+# The first copy owns a matching row even when it recorded no tokens.
+conn.execute("UPDATE session_model_usage SET input_tokens = 100 WHERE model LIKE 'zero-%'")
+provider, url, owner = HERMES_ROUTES[0]
+tag, tokens = cell("hermes", "another model in the copied session", owner)
+conn.execute(usage_sql, (hermes_sessions[provider], f"h-{tag}", provider, url, tokens))
+# A new billing mode or auxiliary task can use the original model and URL
+# without being another copy of the original cumulative ledger row.
+session = hermes_sessions[provider]
+original = next(cell for cell in cells if cell["tag"] == session)
+for mode, task, tokens in (("paygo", "", 17), ("", "summarize", 23)):
+  conn.execute("INSERT INTO session_model_usage (session_id, model, billing_provider, billing_base_url, billing_mode, task, input_tokens) VALUES (?, ?, ?, ?, ?, ?, ?)",
+               (session, f"h-{session}", provider, url, mode, task, tokens))
+  original["tokens"] += tokens
+tag, tokens = cell("hermes", "profile-only session", owner)
+conn.execute("INSERT INTO sessions VALUES (?, ?, ?, ?, ?)", (tag, f"h-{tag}", now, provider, url))
+conn.execute(usage_sql, (tag, f"h-{tag}", provider, url, tokens))
+conn.execute(prompt_sql, (tag, now))
+
+# Resuming the copy can change the session's route. Its new usage belongs
+# to the new route, but the prompts copied from the first store do not.
+provider, url, owner = HERMES_ROUTES[1]
+session = hermes_sessions["nous"]
+tag, tokens = cell("hermes", "local route unique to the copy", owner)
+conn.execute("UPDATE sessions SET billing_provider = ?, billing_base_url = ? WHERE id = ?", (provider, url, session))
+conn.execute(usage_sql, (session, f"h-{tag}", provider, url, tokens))
+conn.execute(prompt_sql, (session, now + 0.02))
 conn.commit()
 conn.close()
 
@@ -1100,6 +1158,12 @@ for cid in sys.argv[2:]:
   except ValueError:
     print(f"{cid} printed no JSON record")
     continue
+  if cid == "hermes":
+    tokens = sum(cell["tokens"] for cell in cells.values() if cell["owner"] == cid)
+    expected = {"todayTotalTokens": tokens, "todaySessions": 2, "totalSessions": 2, "todayPrompts": 3, "totalPrompts": 3}
+    for key, value in expected.items():
+      if record.get(key) != value:
+        print(f"Hermes profile copy: {key} = {record.get(key)}, expected {value}")
   for model, bucket in (record.get("modelUsage") or {}).items():
     total = sum(bucket.get(key) or 0 for key in ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens"))
     for tag in re.findall(r"zq9\d\d", model):
@@ -1119,6 +1183,39 @@ if [[ -z $harness_report ]]; then
 else
   fail "each Kimi Code, Qwen Code, Hermes and Vibe request is counted once, by the collector that bills its recorded route, or by none" "$harness_report"
 fi
+
+HERMES_ONLY_HOME="$WORK/hermes-only"
+mkdir -p "$HERMES_ONLY_HOME"
+cp -a "$HARNESS_HOME/.hermes" "$HERMES_ONLY_HOME/"
+run_collector "$HERMES_ONLY_HOME" local "$WORK/hermes-local"
+local_prompts=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["todayPrompts"])' <"$WORK/hermes-local.json")
+[[ $(<"$WORK/hermes-local.status") == 0 && $local_prompts == 3 ]] ||
+  fail "a copied Hermes prompt is counted by only one collector after the session changes routes" "Local counted $local_prompts prompts, expected 3"
+pass "a copied Hermes prompt is counted by only one collector after the session changes routes"
+local_sessions=$(python3 -c 'import json, sys; r = json.load(sys.stdin); print(r["todaySessions"], r["totalSessions"])' <"$WORK/hermes-local.json")
+[[ $local_sessions == "1 1" ]] || fail "a resumed copy does not claim the original session" "Local sessions today and total: $local_sessions, expected 1 1"
+pass "a resumed copy does not claim the original session"
+
+# Both readers can have a fresh scan from before copies shared a session ID.
+for id in hermes local; do
+  python3 - "$HARNESS_HOME/.cache/omarchy/agent-usage/$id-scan-"*.json <<'PY'
+import json, sys
+from pathlib import Path
+path, = map(Path, sys.argv[1:])
+cached = json.loads(path.read_text())
+cached.pop("hermesSessionKey", None)
+cached["stats"]["todayTotalTokens"] *= 2
+path.write_text(json.dumps(cached))
+PY
+  run_collector "$HARNESS_HOME" "$id" "$WORK/reopened-$id" --limits-only
+  [[ $(<"$WORK/reopened-$id.status") == 0 ]] || fail "$id failed to reopen the scan"
+  python3 - "$WORK/harness-results/$id.json" "$WORK/reopened-$id.json" <<'PY' || fail "$id should ignore a scan with duplicated Hermes usage"
+import json, sys
+before, after = (json.load(open(path))["todayTotalTokens"] for path in sys.argv[1:])
+assert before == after > 0, (before, after)
+PY
+done
+pass "Hermes and Local ignore scans that counted copied sessions twice"
 
 # ------------------------------------------- Claude Code sent to Model Studio
 
