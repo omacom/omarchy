@@ -96,6 +96,21 @@ jq -e '.collapseChangelog and .quietStartup' "$pi_profile/settings.json" >/dev/n
   fail "Pi's configured profile gets the startup defaults"
 pass "Pi's extensions and settings follow PI_CODING_AGENT_DIR"
 
+managed="$test_tmp/managed"
+mkdir -p "$managed" "$test_tmp/pi-managed"
+ln -s "$managed" "$test_tmp/pi-managed/extensions"
+chmod a-w "$managed"
+if [[ -w $managed ]]; then
+  skip "read-only Pi extensions need an unprivileged user"
+else
+  HOME="$test_tmp/pi-home" PI_CODING_AGENT_DIR="$test_tmp/pi-managed" "$ROOT/bin/omarchy-agent-pi-defaults" "$ROOT" ||
+    fail "managed extensions must not block Pi setup"
+  [[ -L $test_tmp/pi-managed/extensions && ! -L $managed/omarchy ]] &&
+    jq -e '.collapseChangelog and .quietStartup' "$test_tmp/pi-managed/settings.json" >/dev/null ||
+    fail "Pi leaves read-only extensions alone and still sets writable defaults"
+  pass "Pi supports a read-only extensions directory"
+fi
+
 [[ -L $test_tmp/pi-moved/.pi/agent/settings.json && $(jq -c '[.theme, .collapseChangelog, .quietStartup]' "$test_tmp/pi-moved/dotfiles/pi-settings.json") == '["light",true,true]' ]] ||
   fail "Pi's changelog is condensed and its startup header and listing left out by default, through a settings file linked from dotfiles"
 [[ $(jq -c '[.theme, .collapseChangelog, .quietStartup]' "$test_tmp/pi-theirs/.pi/agent/settings.json") == '["dark",false,true]' ]] ||
