@@ -8,5 +8,5 @@ monitor="${1:-}"
 hyprctl monitors -j | jq -e --arg monitor "$monitor" '
   .[]
   | select(if $monitor == "" then .focused == true else .name == $monitor end)
-  | select(.make == "Apple Computer Inc" and (.model | test("StudioDisplay|ProDisplayXDR|Studio XDR")))
+  | select((.make | IN("Apple Computer Inc", "Apple Inc")) and (.model | test("StudioDisplay|ProDisplayXDR|Studio XDR")))
 ' >/dev/null
