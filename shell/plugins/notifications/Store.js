@@ -37,6 +37,7 @@ function snapshot(n, key, urgencyEnum) {
   // The hint may arrive as a list, which normalise() would read as no string.
   var argv = Security.parseExecArgv(hints["omarchy-exec-argv"])
   var actions = Security.parseExecActions(hints["omarchy-actions"])
+  var dismissArgv = Security.parseExecArgv(hints["omarchy-dismiss-argv"])
   return normalise({
     key: key,
     originalId: n.id || 0,
@@ -44,6 +45,7 @@ function snapshot(n, key, urgencyEnum) {
     senderPid: Number(hints["sender-pid"] || 0) || 0,
     execArgv: argv ? JSON.stringify(argv) : "",
     execActions: actions ? JSON.stringify(actions) : "",
+    dismissArgv: dismissArgv ? JSON.stringify(dismissArgv) : "",
     glyph: hints["omarchy-glyph"],
     transient: hints["transient"] === true || hints["transient"] === 1,
     // omarchy-notification-send --sticky: news you'd come back for, like an
@@ -83,7 +85,7 @@ function isOrphanedProgress(hints, knownKey) {
 }
 
 // The fields an in-place update (replaces_id) must write through to the row.
-var ROLES = ["originalId", "senderPid", "execArgv", "execActions", "glyph", "transient", "sticky", "progress", "app", "appIcon", "summary", "body", "rawBody", "plainBody", "bodyRich",
+var ROLES = ["originalId", "senderPid", "execArgv", "execActions", "dismissArgv", "glyph", "transient", "sticky", "progress", "app", "appIcon", "summary", "body", "rawBody", "plainBody", "bodyRich",
              "bodyLine", "source", "groupKey", "image", "urgency",
              "expireTimeout", "duration", "ts",
              "code", "codes", "link"]
@@ -103,7 +105,7 @@ function applyTo(model, index, row) {
 // its text but opens a different file. The image does not: Chromium hands each
 // copy its own temporary file. Past the window, the same words are a second
 // message ("ok", an hour later), not a copy.
-var DUPLICATE_ROLES = ["app", "source", "summary", "body", "plainBody", "execArgv", "execActions"]
+var DUPLICATE_ROLES = ["app", "source", "summary", "body", "plainBody", "execArgv", "execActions", "dismissArgv"]
 var DUPLICATE_WINDOW = 2
 
 function isDuplicate(row, shown) {
@@ -121,7 +123,7 @@ var RESTORE_GRACE = 20000
 // from the first row it sees and silently drops keys that row lacked, so every
 // row goes through normalise() and carries every field.
 var SHAPE = {
-  key: "", originalId: 0, senderPid: 0, execArgv: "", execActions: "", glyph: "", transient: false, sticky: false, progress: -1, app: "", appIcon: "", summary: "", body: "", plainBody: false,
+  key: "", originalId: 0, senderPid: 0, execArgv: "", execActions: "", dismissArgv: "", glyph: "", transient: false, sticky: false, progress: -1, app: "", appIcon: "", summary: "", body: "", plainBody: false,
   bodyRich: "", bodyLine: "", rawBody: "", source: "", groupKey: "", image: "",
   code: "", codes: "", link: "",
   urgency: 1, expireTimeout: 0, duration: 0, ts: 0,
@@ -146,6 +148,8 @@ function normalise(row) {
   out.execArgv = argv ? JSON.stringify(argv) : ""
   var actions = Security.parseExecActions(out.execActions)
   out.execActions = actions ? JSON.stringify(actions) : ""
+  var dismiss = Security.parseExecArgv(out.dismissArgv)
+  out.dismissArgv = dismiss ? JSON.stringify(dismiss) : ""
   out.codes = out.codes.split(" ").slice(0, Security.MAX_CODES).join(" ")
   // qsimage is in-process pixels; anything else must be a local path the
   // policy accepts, kept in its one canonical spelling.
@@ -198,7 +202,7 @@ var HISTORY_ROW_CHARS = 4096
 // What a stored row keeps. Derived text is recomputed on restore; codes,
 // links and images never persist, so a stored row cannot assert a
 // capability.
-var STORED = ["key", "originalId", "senderPid", "execArgv", "execActions", "glyph", "sticky", "app", "appIcon", "summary", "body",
+var STORED = ["key", "originalId", "senderPid", "execArgv", "execActions", "dismissArgv", "glyph", "sticky", "app", "appIcon", "summary", "body",
               "rawBody", "plainBody", "source", "groupKey", "urgency", "expireTimeout", "duration", "ts"]
 
 function storedSize(row) { return JSON.stringify(row).length }

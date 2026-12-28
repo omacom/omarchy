@@ -239,7 +239,10 @@ Item {
     argv = argv.concat([
       summary,
       "--action", I18n.t("polkit.authorizeAction"), "omarchy-shell", "-q", "omarchy.polkit", "authorizeNotice", noticeToken,
-      "--action", I18n.t("polkit.declineAction"), "omarchy-shell", "-q", "omarchy.polkit", "declineNotice", noticeToken
+      "--action", I18n.t("polkit.declineAction"), "omarchy-shell", "-q", "omarchy.polkit", "declineNotice", noticeToken,
+      // Closing or discarding the notice without an answer cancels the
+      // request, the same as Decline.
+      "--on-dismiss", "omarchy-shell", "-q", "omarchy.polkit", "declineNotice", noticeToken
     ])
     noticeTimeout.restart()
     if (noticeProc.running) {

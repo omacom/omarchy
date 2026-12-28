@@ -195,9 +195,22 @@ omarchy-notification-send "Screen recording saved" "$name" \
   --with "$filename"
 ```
 
-The two halves follow the click-command rule. An action's own words are literals written at the call site, so they can end at the next `--action`, `--with` or `--exec` without being mistaken for data. Untrusted data goes once, after `--with`, which takes the rest of the line and is appended to every action's argv: a filename that reads `--action` stays part of the filename. Options go before the first `--action`, as anything after it is an action's word.
+The two halves follow the click-command rule. An action's own words are literals written at the call site, so they can end at the next `--action`, `--with`, `--exec` or `--on-dismiss` without being mistaken for data. Untrusted data goes once, after `--with`, which takes the rest of the line and is appended to every action's argv: a filename that reads `--action` stays part of the filename. Options go before the first `--action`, as anything after it is an action's word.
 
 The buttons ride as the `omarchy-actions` hint (`[{"label", "argv"}]`, each argv checked like `omarchy-exec-argv`), and the first action's argv is also set as the click command. Like the click, they are not libnotify actions: the shell runs them itself and stores them with the row, so the sender exits at once and a card restored after a shell restart, or brought back from history, keeps its buttons. The card shows them as a bar along its bottom edge while it is the front card of its deck, or, once a deck is open, only while it is the card hovered or selected.
+
+### Dismiss commands
+
+`--on-dismiss <program> [args...]` names a command to run when the card closes without being activated: dismissed, cleared, or expired. It does not run when the card is clicked or one of its actions is pressed. It takes the rest of the line, so it comes last:
+
+```bash
+omarchy-notification-send "Agent needs root" "$command" \
+  --action "Authorize" omarchy-shell -q omarchy.polkit authorizeNotice "$token" \
+  --action "Decline" omarchy-shell -q omarchy.polkit declineNotice "$token" \
+  --on-dismiss omarchy-shell -q omarchy.polkit declineNotice "$token"
+```
+
+The words follow the click-command rule and ride as the `omarchy-dismiss-argv` hint, validated like `omarchy-exec-argv` and stored with the row. A caller that must know whether a person refused rather than closed the card uses it to answer the same way as its Decline action.
 
 ## Helper commands
 

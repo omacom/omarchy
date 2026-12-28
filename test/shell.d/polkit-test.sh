@@ -428,6 +428,9 @@ const makeScope = () => {
   const decline = argv.indexOf('--action', authorize + 1)
   assertEqual(argv[decline + 1], declineLabel, 'the notification offers its second action from the catalog')
   assertEqual(argv.slice(decline + 2, decline + 7).join(' '), 'omarchy-shell -q omarchy.polkit declineNotice ' + s.noticeToken, 'the second action carries the prompt token back')
+  const dismiss = argv.indexOf('--on-dismiss')
+  assert(dismiss !== -1, 'closing the notification has a dismiss command')
+  assertEqual(argv.slice(dismiss + 1).join(' '), 'omarchy-shell -q omarchy.polkit declineNotice ' + s.noticeToken, 'closing the notice cancels the request like Decline')
   s.noticeSent(s.noticeToken, 0, '42\n')
   assertEqual(s.noticeId, '42', 'the notification id is kept for closing it later')
   const token = s.noticeToken

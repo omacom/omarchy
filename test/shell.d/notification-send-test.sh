@@ -164,6 +164,15 @@ load
 [[ $(jq 'length' <<<"$(hint_value omarchy-exec-argv)") == 3 ]] || fail "spaced path stays one argument"
 pass "notification wrapper keeps a spaced argument intact"
 
+# --on-dismiss consumes the rest of the line as the argv to run when the card
+# closes without being activated, without losing the actions before it.
+: >"$args_file"
+send "Agent needs root" "/usr/bin/true" --action Authorize true --on-dismiss omarchy-shell -q omarchy.polkit declineNotice tok >/dev/null
+load
+[[ $(hint_value omarchy-dismiss-argv) == '["omarchy-shell","-q","omarchy.polkit","declineNotice","tok"]' ]] || fail "notification wrapper builds the on-dismiss argv hint" "$(hint_value omarchy-dismiss-argv)"
+[[ $(hint_value omarchy-actions) == *'"Authorize"'* ]] || fail "--on-dismiss keeps the actions before it" "$(hint_value omarchy-actions)"
+pass "notification wrapper sets the on-dismiss argv without losing its actions"
+
 # ---------------------------------------------------------------- injections
 # A forged click hint arriving as the SUMMARY is a typed string parameter — it
 # can never become a hint. Only urgency is set; no click command exists.
