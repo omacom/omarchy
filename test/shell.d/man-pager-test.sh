@@ -6,6 +6,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 export PATH="$ROOT/bin:$PATH"
 export _OMARCHY_ENV_BOOTSTRAPPED=1 BAT_PAGING=never
+unset NO_COLOR BAT_OPTS BAT_PAGER PAGER
 source "$ROOT/default/bash/envs"
 
 # bat can split a link terminator while highlighting an option argument.
@@ -19,6 +20,7 @@ trap 'rm -f "$BAT_CONFIG_PATH"' EXIT
 echo --color=always >"$BAT_CONFIG_PATH"
 
 out=$(sh -c "$MANPAGER" <<<"${linked/--block-size=SIZE/$'\e[1m--block-size=SIZE\e[0m'}")
+colored=$out
 plain=${out//"$open"/}
 [[ ${plain//"$close"/} == "$(bat -l man -p <<<"$page")" ]] || fail "man pages keep bat highlighting"
 [[ $(sed -E $'s/\033\\[[0-9;]*m//g' <<<"$out") == "$linked" ]] ||
@@ -31,3 +33,38 @@ out=$(printf '%s%s%s\nnext\n' "$open" "$span" "$close" | sh -c "$MANPAGER")
 [[ $out == "$(printf '%s\nnext\n' "$span" | col -bx | bat -l man -p)" ]] ||
   fail "an unmappable link leaves neither the next line nor the terminal linked"
 pass "man pages drop both ends of an unmappable link"
+
+# A pipe would hide bat's automatic terminal color selection.
+echo --color=never >"$BAT_CONFIG_PATH"
+python3 -I - "$linked" "$colored" <<'PY'
+import os
+import subprocess
+import sys
+import tty
+
+page, colored = [(arg + "\n").encode() for arg in sys.argv[1:]]
+
+def render(text=page, **settings):
+  master, slave = os.openpty()
+  with os.fdopen(master, "rb", buffering=0) as output, os.fdopen(slave, "wb") as terminal:
+    tty.setraw(slave)
+    os.set_blocking(master, False)
+    env = dict(os.environ, **settings)
+    subprocess.run([env["MANPAGER"]], input=text, stdout=terminal, env=env, check=True, timeout=5)
+    return output.read(4096)
+
+assert render() == page, "bat --color=never"
+# On plain pages, bat's configured pager takes precedence over PAGER.
+with open(os.environ["BAT_CONFIG_PATH"], "a") as config:
+  config.write('--pager="tr a-z A-Z"\n')
+for value in ("", 'bad "'):
+  assert render(b"plain\n", BAT_PAGING="auto", PAGER=value) == b"PLAIN\n", "configured pager"
+
+os.environ["BAT_CONFIG_PATH"] = os.devnull
+assert render() == colored, "automatic color"
+assert render(NO_COLOR="1") == page, "NO_COLOR"
+assert render(BAT_PAGING="auto", BAT_PAGER="", PAGER="false") == colored, "empty pager"
+assert render(BAT_PAGING="auto", BAT_PAGER="bad '") == colored, "malformed BAT_PAGER"
+assert render(BAT_PAGING="auto", PAGER='bad "') == colored, "malformed PAGER"
+PY
+pass "man pages respect bat colors and pager settings"

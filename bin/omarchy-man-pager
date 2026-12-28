@@ -3,11 +3,14 @@
 # omarchy:summary=Color man pages with bat while keeping groff hyperlinks
 # omarchy:hidden=true
 
+import errno
 import os
 import re
 import shlex
 import subprocess
 import sys
+import tty
+from concurrent.futures import ThreadPoolExecutor
 from heapq import merge
 
 SGR = re.compile(rb"\x1b\[[0-9;:]*m")
@@ -38,36 +41,68 @@ def restore_links(line, colored):
   return result
 
 
-def display(data):
+def highlight(command, text):
+  if not sys.stdout.isatty():
+    return subprocess.check_output(command, input=text)
+
+  # Let bat resolve its own color settings. A pipe disables automatic color,
+  # while --color=always overrides an explicit --color=never.
+  master, slave = os.openpty()
+
+  def render():
+    with os.fdopen(slave, "wb") as terminal:
+      tty.setraw(slave)
+      subprocess.run(command, input=text, stdout=terminal, check=True)
+
+  # Drain the PTY while bat reads stdin so large pages cannot block.
+  with ThreadPoolExecutor(1) as pool, os.fdopen(master, "rb", buffering=0) as output:
+    job = pool.submit(render)
+    data = bytearray()
+    try:
+      while chunk := output.read(65536):
+        data.extend(chunk)
+    except OSError as error:
+      if error.errno != errno.EIO:  # Linux signals PTY EOF with EIO.
+        raise
+    job.result()
+    return bytes(data)
+
+
+def display(data, pager):
   # Passing the result through bat again splits one link into several
   # clickable regions at color changes. Send it straight to the pager.
-  if sys.stdout.isatty() and os.getenv("BAT_PAGING") != "never":
-    pager = shlex.split(os.getenv("BAT_PAGER", os.getenv("PAGER", "less")))
+  if pager and sys.stdout.isatty() and os.getenv("BAT_PAGING") != "never":
     if pager == ["less"]:
       pager.append("-RK" if os.getenv("BAT_PAGING") == "always" else "-RFK")
-    if pager:
-      try:
-        sys.exit(subprocess.run(pager, input=data).returncode)
-      except OSError:
-        # Match bat's direct output when the configured pager cannot start.
-        pass
+    try:
+      sys.exit(subprocess.run(pager, input=data).returncode)
+    except OSError:
+      # Match bat's direct output when the configured pager cannot start.
+      pass
   sys.stdout.buffer.write(data)
 
 
 page = SGR.sub(b"", sys.stdin.buffer.read())
 plain = subprocess.check_output(["col", "-bx"], input=LINK.sub(b"", page))
 bat = ["bat", "-l", "man", "-p"]
+pager_var = "BAT_PAGER" if "BAT_PAGER" in os.environ else "PAGER"
+try:
+  pager = shlex.split(os.getenv(pager_var, "less"))
+except ValueError:
+  pager = None
+
 targets = LINK.findall(page)
 if not targets or targets[-1]:
   # An empty OSC 8 target closes the link. Never emit an unclosed span.
+  if pager is None:
+    # Ignore only the malformed value. A configured bat pager outranks PAGER.
+    os.environ[pager_var] = ""
   sys.exit(subprocess.run(bat, input=plain).returncode)
 else:
-  if sys.stdout.isatty() and not os.getenv("NO_COLOR"):
-    bat.append("--color=always")
-  colored = subprocess.check_output(bat + ["--paging=never", "--wrap=never"], input=plain)
+  colored = highlight(bat + ["--paging=never", "--wrap=never"], plain)
   lines = colored.split(b"\n")
   for i, (source, line) in enumerate(zip(page.split(b"\n"), lines)):
     lines[i] = restore_links(source, line)
   # If col changed just one end of a multiline link, discard both ends.
   restored = b"\n".join(lines)
-  display(restored if LINK.findall(restored) == targets else colored)
+  display(restored if LINK.findall(restored) == targets else colored, pager)
