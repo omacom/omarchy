@@ -31,7 +31,7 @@ MICROPHONE_AUDIO="false"
 WEBCAM="false"
 WEBCAM_DEVICE=""
 WEBCAM_SIZE="medium"
-RESOLUTION=""
+unset RESOLUTION
 FULLSCREEN="false"
 STOP_RECORDING="false"
 STATUS="false"
@@ -81,7 +81,7 @@ small | medium | large) ;;
   ;;
 esac
 
-if [[ -n $RESOLUTION && $RESOLUTION != "0x0" && ! $RESOLUTION =~ ^([2-9]|[1-9][0-9]+)x([2-9]|[1-9][0-9]+)$ ]]; then
+if [[ -v RESOLUTION && $RESOLUTION != "0x0" && ! $RESOLUTION =~ ^([2-9]|[1-9][0-9]+)x([2-9]|[1-9][0-9]+)$ ]]; then
   echo "Invalid resolution: $RESOLUTION (expected 0x0 or WxH with dimensions >= 2)" >&2
   exit 1
 fi
@@ -407,8 +407,8 @@ start_screenrecording() {
     target="monitor:$(omarchy-hyprland-monitor-focused)"
     capture_args=(-w "${target#monitor:}" -s "${RESOLUTION:-$(default_resolution "${target#monitor:}")}")
   else
-    target=$(select_capture_target) || return 1
-    start_cancelled && return 1
+    target=$(select_capture_target) || return 2
+    start_cancelled && return 2
 
     case $target in
     monitor:*)
@@ -424,7 +424,7 @@ start_screenrecording() {
   fi
 
   [[ $WEBCAM == "true" ]] && start_webcam_overlay "$target"
-  start_cancelled && return 1
+  start_cancelled && return 2
 
   local filename="$OUTPUT_DIR/screenrecording-$(date +'%Y-%m-%d_%H-%M-%S').mp4"
   local backend pid=""
@@ -475,7 +475,7 @@ start_screenrecording() {
       end_launched_recorder "$pid"
       wf_audio_cleanup
       rm -f "$filename"
-      return 1
+      return 2
     fi
 
     if kill -0 $pid 2>/dev/null; then
@@ -715,11 +715,13 @@ fi
         # A request after that check is left for its requester, who stops this
         # recording once it has the lock.
       else
+        start_status=$?
         rm -f "$STARTING_FILE"
+        start_cancelled && start_status=2
         wf_audio_cleanup
         cleanup_webcam
         rm -f "$CANCEL_FILE"
-        exit 1
+        (( start_status == 2 )) || exit 1
       fi
     fi
   fi

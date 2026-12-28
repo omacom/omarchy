@@ -555,6 +555,9 @@ multi_bin="$tmp_dir/multi-bin"
 mkdir -p "$multi_bin"
 cat >"$stub_bin/omarchy-capture-region" <<'SH'
 #!/bin/bash
+[[ -n ${OMARCHY_TEST_REGION_CALLS:-} ]] && printf '%s\n' "$*" >>"$OMARCHY_TEST_REGION_CALLS"
+[[ ${OMARCHY_TEST_CAPTURE_CANCEL:-false} == "true" ]] && exit 1
+[[ ${OMARCHY_TEST_CANCEL_AFTER_PICK:-false} == "true" ]] && : >"$XDG_RUNTIME_DIR/omarchy-screenrecord-cancel"
 printf '%s\n' "$OMARCHY_TEST_CAPTURE_TARGET"
 SH
 cat >"$multi_bin/hyprctl" <<'SH'
@@ -690,22 +693,50 @@ pass "a recorder that cannot start records no state, and clears a stale pid"
 # creating a debug log, or launching a recorder.
 bad_res_runtime="$tmp_dir/bad-res-runtime"
 bad_res_recordings="$tmp_dir/bad-res-recordings"
+bad_res_picker_calls="$tmp_dir/bad-res-picker-calls"
 mkdir -p "$bad_res_runtime" "$bad_res_recordings"
-for bad_res in bogus 1920 0x1080 1x1; do
+for bad_res in "" bogus 1920 0x1080 1x1; do
   : >"$tmp_dir/bad-res.out"
   : >"$tmp_dir/bad-res.err"
+  : >"$bad_res_picker_calls"
   res_status=0
   XDG_RUNTIME_DIR="$bad_res_runtime" OMARCHY_SCREENRECORD_DIR="$bad_res_recordings" \
     OMARCHY_SCREENRECORD_DEBUG=true OMARCHY_TEST_CAPTURE_TARGET=monitor:DP-1 \
+    OMARCHY_TEST_REGION_CALLS="$bad_res_picker_calls" \
     "$ROOT/bin/omarchy-capture-screenrecording" --resolution="$bad_res" \
     >"$tmp_dir/bad-res.out" 2>"$tmp_dir/bad-res.err" || res_status=$?
   (( res_status == 1 )) || fail "invalid --resolution=$bad_res exits 1" "$res_status"
   [[ ! -s $tmp_dir/bad-res.out && -s $tmp_dir/bad-res.err ]] ||
     fail "invalid --resolution=$bad_res reports error on stderr only" "$(<"$tmp_dir/bad-res.err")"
+  [[ ! -s $bad_res_picker_calls ]] ||
+    fail "invalid --resolution=$bad_res does not open the region picker" "$(<"$bad_res_picker_calls")"
   [[ ! -e $bad_res_runtime/omarchy-screenrecord.log ]] ||
     fail "invalid --resolution=$bad_res does not launch a recorder or create a debug log"
 done
 pass "invalid --resolution values are rejected before picking or launching a recorder"
+
+# Cancelling the picker or cancelling during startup exits 0 without launching a
+# recorder or leaving cancel/debug/pid state behind.
+cancel_runtime="$tmp_dir/cancel-runtime"
+cancel_recordings="$tmp_dir/cancel-recordings"
+mkdir -p "$cancel_runtime" "$cancel_recordings"
+for cancel_mode in picker startup; do
+  cancel_status=0
+  if [[ $cancel_mode == "picker" ]]; then
+    XDG_RUNTIME_DIR="$cancel_runtime" OMARCHY_SCREENRECORD_DIR="$cancel_recordings" \
+      OMARCHY_SCREENRECORD_DEBUG=true OMARCHY_TEST_CAPTURE_CANCEL=true \
+      "$ROOT/bin/omarchy-capture-screenrecording" >/dev/null 2>&1 || cancel_status=$?
+  else
+    XDG_RUNTIME_DIR="$cancel_runtime" OMARCHY_SCREENRECORD_DIR="$cancel_recordings" \
+      OMARCHY_SCREENRECORD_DEBUG=true OMARCHY_TEST_CAPTURE_TARGET=monitor:DP-1 \
+      OMARCHY_TEST_CANCEL_AFTER_PICK=true \
+      "$ROOT/bin/omarchy-capture-screenrecording" >/dev/null 2>&1 || cancel_status=$?
+  fi
+  (( cancel_status == 0 )) || fail "cancelling $cancel_mode exits 0" "$cancel_status"
+  [[ ! -e $cancel_runtime/omarchy-screenrecord.log && ! -e $cancel_runtime/omarchy-screenrecord-pid && ! -e $cancel_runtime/omarchy-screenrecord-cancel ]] ||
+    fail "cancelling $cancel_mode leaves no debug, pid, or cancel state" "$(ls -a "$cancel_runtime")"
+done
+pass "cancelling the picker or startup exits 0 without launching a recorder"
 
 # Another recorder runs in both cases below: the helper answers for any
 # selection but a pid, and a stop by name ends it.
