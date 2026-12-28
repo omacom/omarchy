@@ -110,6 +110,11 @@ def crosses(start, step, corner):
   return False
 
 
+def checking():
+  """Whether Hyprland checks the lines that apps ask for."""
+  return hypr.query("repl return hl.get_config('input_capture.enforce_barriers')")
+
+
 pointer = VirtualPointer()
 helper = None
 try:
@@ -118,12 +123,13 @@ try:
   beside = arrange(1920, 180)
   assert push((1900, 5), (4, 0)) == (1919, 5), "Hyprland alone now lets the cursor through"
 
+  checked = checking()
   helper = subprocess.Popen([sys.executable, os.environ["ROOT"] + "/shell/plugins/services/cursor-crossing/crossing.py"])
   assert crosses((1900, 5), (4, 0), beside), "the cursor stops in the top right corner"
 
   deadline = time.monotonic() + 2
-  while not hypr.query("repl return hl.get_config('input_capture.enforce_barriers')"):
-    assert time.monotonic() < deadline, "Hyprland no longer checks the lines of other apps"
+  while checking() != checked:
+    assert time.monotonic() < deadline, "Hyprland's check on the lines of other apps is not back as it was"
     time.sleep(0.02)
 
   below = arrange(300, 1080)
