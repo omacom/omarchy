@@ -63,10 +63,10 @@ function memoryShort(target, needsGib, model, settingUpLocal, freeGib) {
   return { needs: needs, free: free }
 }
 
-function memoryShortText(shortfall, i18n) {
-  if (shortfall.needs < 0 || shortfall.free < 0 || shortfall.needs <= shortfall.free) return i18n.t("localModels.notEnoughMemory")
-  return i18n.t("agents.memoryShort").arg(i18n.formatNumber(shortfall.needs, 0))
-    .arg(i18n.formatNumber(shortfall.free, shortfall.free < 10 ? 1 : 0))
+function memoryShortText(shortfall, I18n) {
+  if (shortfall.needs < 0 || shortfall.free < 0 || shortfall.needs <= shortfall.free) return I18n.t("localModels.notEnoughMemory")
+  return I18n.t("agents.memoryShort").arg(I18n.formatNumber(shortfall.needs, 0))
+    .arg(I18n.formatNumber(shortfall.free, shortfall.free < 10 ? 1 : 0))
 }
 
 function showLocalModelUnavailable(offerCount, recipes, models) {
@@ -132,8 +132,8 @@ function updateProgress(model, startedMs, nowMs) {
 
 // A model's download speed beside its bar, in the decimal units downloads
 // are counted in.
-function downloadRate(rate, i18n) {
-  return rate > 0 ? i18n.t("agents.downloadRate").arg(i18n.formatNumber(Math.round(rate / 1e6), 0)) : ""
+function downloadRate(rate, I18n) {
+  return rate > 0 ? I18n.t("agents.downloadRate").arg(I18n.formatNumber(Math.round(rate / 1e6), 0)) : ""
 }
 
 // What a model on this machine is doing, as a meter: its title, how far
@@ -141,27 +141,27 @@ function downloadRate(rate, i18n) {
 // time), and the download's speed. Failed, the title says why, and the
 // logs say more when there are any. Null for a model running or at rest,
 // but one just asked to start, `starting`, is already loading.
-function localMeter(model, starting, nowMs, i18n) {
+function localMeter(model, starting, nowMs, I18n) {
   if (!model) return null
   var install = model.install || {}
   var elapsed = Math.max(0, (nowMs - Number(model.since_ms || nowMs)) / 1000)
   var timed = function(title, expected) { return { title: title, value: phaseProgress(elapsed, expected), rate: "" } }
-  if (model.unit === "removing") return timed(i18n.t("localModels.removingMeter"), Number(model.expected_remove_seconds) || 10)
+  if (model.unit === "removing") return timed(I18n.t("localModels.removingMeter"), Number(model.expected_remove_seconds) || 10)
   if ((model.unit === "installing" && install.phase === "failed") || (["active", "activating", "deactivating"].indexOf(model.unit) < 0 && String(model.error || "") !== ""))
-    return { title: String(model.error || "") || i18n.t("localModels.setupFailed"), value: -1, rate: "", failed: true, logs: true }
+    return { title: String(model.error || "") || I18n.t("localModels.setupFailed"), value: -1, rate: "", failed: true, logs: true }
   // Stopped, and too big for the memory free now.
   if ((model.unit === "inactive" || model.unit === "failed") && model.fits === false)
-    return { title: String(model.fit_reason || "") || i18n.t("localModels.notEnoughMemory"), value: -1, rate: "", failed: true }
-  if (model.unit === "installing" && install.phase === "dependencies") return timed(i18n.t("localModels.installingMeter"), 30)
+    return { title: String(model.fit_reason || "") || I18n.t("localModels.notEnoughMemory"), value: -1, rate: "", failed: true }
+  if (model.unit === "installing" && install.phase === "dependencies") return timed(I18n.t("localModels.installingMeter"), 30)
   if (model.unit === "installing") {
     var total = Number(install.total_bytes) || 0
     return { title: "", value: total > 0 ? (Number(install.done_bytes) || 0) / total : 0,
-             rate: downloadRate(Number(install.rate_bytes_s) || 0, i18n), downloading: true }
+             rate: downloadRate(Number(install.rate_bytes_s) || 0, I18n), downloading: true }
   }
-  if (model.unit === "activating") return timed(i18n.t("localModels.loadingMeter"), expectedLoadSeconds(model))
-  if (model.unit === "deactivating") return timed(i18n.t("localModels.stoppingMeter"), expectedStopSeconds(model))
+  if (model.unit === "activating") return timed(I18n.t("localModels.loadingMeter"), expectedLoadSeconds(model))
+  if (model.unit === "deactivating") return timed(I18n.t("localModels.stoppingMeter"), expectedStopSeconds(model))
   // Between the press and the engine saying it's loading.
-  if (starting && model.unit !== "active") return { title: i18n.t("localModels.loadingMeter"), value: 0, rate: "" }
+  if (starting && model.unit !== "active") return { title: I18n.t("localModels.loadingMeter"), value: 0, rate: "" }
   return null
 }
 
@@ -186,18 +186,18 @@ function localStartBlocked(model) {
 
 // What pressing update means: how much it downloads, once the engine has
 // sized it, and that the model restarts.
-function updateTip(model, i18n) {
+function updateTip(model, I18n) {
   var bytes = Number(model && model.update && model.update.download_bytes) || 0
-  if (bytes >= 1e8) return i18n.t("localModels.updateDownloadGb").arg(i18n.formatNumber(bytes / 1e9, 1))
-  if (bytes > 0) return i18n.t("localModels.updateDownloadMb").arg(i18n.formatNumber(Math.max(1, Math.round(bytes / 1e6)), 0))
-  return i18n.t("localModels.update")
+  if (bytes >= 1e8) return I18n.t("localModels.updateDownloadGb").arg(I18n.formatNumber(bytes / 1e9, 1))
+  if (bytes > 0) return I18n.t("localModels.updateDownloadMb").arg(I18n.formatNumber(Math.max(1, Math.round(bytes / 1e6)), 0))
+  return I18n.t("localModels.update")
 }
 
-function ownModelFacts(recipe, i18n) {
+function ownModelFacts(recipe, I18n) {
   var facts = []
-  if (recipe.memory_gib != null) facts.push(i18n.t("localModels.memoryFact").arg(i18n.formatNumber(recipe.memory_gib, 0)))
-  if (recipe.decode_tok_s != null) facts.push(i18n.t("localModels.speedFact").arg(i18n.formatNumber(Math.round(recipe.decode_tok_s), 0)))
-  if (recipe.context != null) facts.push(i18n.t("localModels.contextFact").arg(i18n.formatNumber(Math.round(Number(recipe.context) / 1024), 0)))
+  if (recipe.memory_gib != null) facts.push(I18n.t("localModels.memoryFact").arg(I18n.formatNumber(recipe.memory_gib, 0)))
+  if (recipe.decode_tok_s != null) facts.push(I18n.t("localModels.speedFact").arg(I18n.formatNumber(Math.round(recipe.decode_tok_s), 0)))
+  if (recipe.context != null) facts.push(I18n.t("localModels.contextFact").arg(I18n.formatNumber(Math.round(Number(recipe.context) / 1024), 0)))
   return facts.join(" · ")
 }
 
@@ -307,79 +307,79 @@ function resetMsFor(w, nowMs) {
   return isFinite(ms) ? ms - nowMs : -1
 }
 
-function formatDuration(ms, i18n) {
-  if (!(ms > 0)) return i18n.t("agents.durationNow")
+function formatDuration(ms, I18n) {
+  if (!(ms > 0)) return I18n.t("agents.durationNow")
   var minutes = Math.floor(ms / 60000)
   var hours = Math.floor(minutes / 60)
   var days = Math.floor(hours / 24)
-  if (days > 0) return i18n.t("agents.durationDaysHours").arg(i18n.formatNumber(days)).arg(i18n.formatNumber(hours % 24))
-  if (hours > 0) return i18n.t("agents.durationHoursMinutes").arg(i18n.formatNumber(hours)).arg(i18n.formatNumber(minutes % 60))
-  return i18n.t("agents.durationMinutes").arg(i18n.formatNumber(Math.max(1, minutes)))
+  if (days > 0) return I18n.t("agents.durationDaysHours").arg(I18n.formatNumber(days)).arg(I18n.formatNumber(hours % 24))
+  if (hours > 0) return I18n.t("agents.durationHoursMinutes").arg(I18n.formatNumber(hours)).arg(I18n.formatNumber(minutes % 60))
+  return I18n.t("agents.durationMinutes").arg(I18n.formatNumber(Math.max(1, minutes)))
 }
 
 // Window titles stay English in the records, where scopedPart() and the
 // collectors match on them; only what reaches the screen is translated.
-function windowDisplayTitle(title, i18n) {
+function windowDisplayTitle(title, I18n) {
   var value = String(title || "")
-  if (value === "Session") return i18n.t("agents.windowSession")
-  if (value === "Weekly") return i18n.t("agents.windowWeekly")
-  if (value === "Monthly") return i18n.t("agents.windowMonthly")
-  if (value === "Spend limit") return i18n.t("agents.windowSpendLimit")
-  if (value === "Limit") return i18n.t("agents.windowLimit")
+  if (value === "Session") return I18n.t("agents.windowSession")
+  if (value === "Weekly") return I18n.t("agents.windowWeekly")
+  if (value === "Monthly") return I18n.t("agents.windowMonthly")
+  if (value === "Spend limit") return I18n.t("agents.windowSpendLimit")
+  if (value === "Limit") return I18n.t("agents.windowLimit")
   var part = scopedPart(value)
-  if (part && part.window === "Session") return i18n.t("agents.modelSession").arg(part.model)
-  if (part && part.window === "Weekly") return i18n.t("agents.modelWeekly").arg(part.model)
-  if (part && part.window === "Monthly") return i18n.t("agents.modelMonthly").arg(part.model)
+  if (part && part.window === "Session") return I18n.t("agents.modelSession").arg(part.model)
+  if (part && part.window === "Weekly") return I18n.t("agents.modelWeekly").arg(part.model)
+  if (part && part.window === "Monthly") return I18n.t("agents.modelMonthly").arg(part.model)
   return value
 }
 
-function scopedAllowanceText(scoped, title, i18n) {
-  var percent = i18n.formatNumber(Math.round(scoped.percent * 100))
+function scopedAllowanceText(scoped, title, I18n) {
+  var percent = I18n.formatNumber(Math.round(scoped.percent * 100))
   var value = String(title || "")
-  if (value === "Session") return i18n.t("agents.scopedSession").arg(scoped.title).arg(percent)
-  if (value === "Weekly") return i18n.t("agents.scopedWeekly").arg(scoped.title).arg(percent)
-  if (value === "Monthly") return i18n.t("agents.scopedMonthly").arg(scoped.title).arg(percent)
-  return i18n.t("agents.scopedOther").arg(scoped.title).arg(percent).arg(windowDisplayTitle(value, i18n))
+  if (value === "Session") return I18n.t("agents.scopedSession").arg(scoped.title).arg(percent)
+  if (value === "Weekly") return I18n.t("agents.scopedWeekly").arg(scoped.title).arg(percent)
+  if (value === "Monthly") return I18n.t("agents.scopedMonthly").arg(scoped.title).arg(percent)
+  return I18n.t("agents.scopedOther").arg(scoped.title).arg(percent).arg(windowDisplayTitle(value, I18n))
 }
 
 // The collectors write a fixed English status; the ones that reach the
 // screen are shown in the current language.
-function statusDisplayText(status, i18n) {
+function statusDisplayText(status, I18n) {
   var value = String(status || "")
-  if (value === "Balance unavailable") return i18n.t("agents.balanceUnavailable")
-  if (value === "Out of credits") return i18n.t("agents.outOfCredits")
+  if (value === "Balance unavailable") return I18n.t("agents.balanceUnavailable")
+  if (value === "Out of credits") return I18n.t("agents.outOfCredits")
   var limits = value.match(/^(.+) limits unavailable$/)
-  if (limits) return i18n.t("agents.providerLimitsUnavailable").arg(limits[1])
+  if (limits) return I18n.t("agents.providerLimitsUnavailable").arg(limits[1])
   var provider = value.match(/^(.+) unavailable$/)
-  if (provider) return i18n.t("agents.providerUnavailable").arg(provider[1])
-  if (value === "Sign-in expired") return i18n.t("agents.signInExpired")
-  if (value === "Waiting for auth") return i18n.t("agents.waitingForAuth")
-  if (value === "Limits paused") return i18n.t("agents.limitsPaused")
+  if (provider) return I18n.t("agents.providerUnavailable").arg(provider[1])
+  if (value === "Sign-in expired") return I18n.t("agents.signInExpired")
+  if (value === "Waiting for auth") return I18n.t("agents.waitingForAuth")
+  if (value === "Limits paused") return I18n.t("agents.limitsPaused")
   return value
 }
 
 // The usage collectors cache their help lines in English, so the fixed
 // ones are translated here; commands stay verbatim as arguments, and raw
 // error text from a provider passes through as it came.
-function helpDisplayText(text, i18n) {
+function helpDisplayText(text, I18n) {
   var value = String(text || "")
   switch (value) {
   case "Run `claude auth login` to restore authoritative usage.":
-    return i18n.t("agents.helpRunToRestoreUsage").arg("`claude auth login`")
+    return I18n.t("agents.helpRunToRestoreUsage").arg("`claude auth login`")
   case "Run `codex login` to authenticate.":
-    return i18n.t("agents.helpRunToAuthenticate").arg("`codex login`")
+    return I18n.t("agents.helpRunToAuthenticate").arg("`codex login`")
   case "Start Grok, or run `grok login`, to sign in.":
-    return i18n.t("agents.helpStartOrRunToSignIn").arg("Grok").arg("`grok login`")
+    return I18n.t("agents.helpStartOrRunToSignIn").arg("Grok").arg("`grok login`")
   case "Start Grok to see its limits; signing in again is not needed.":
-    return i18n.t("agents.helpStartToSeeLimits").arg("Grok")
+    return I18n.t("agents.helpStartToSeeLimits").arg("Grok")
   case "Grok's saved sign-in expired. Start Grok to refresh it.":
-    return i18n.t("agents.helpSignInExpired").arg("Grok")
+    return I18n.t("agents.helpSignInExpired").arg("Grok")
   case "Set FIREWORKS_API_KEY, run `firectl set-api-key`, or sign in to Fireworks in pi or opencode.":
-    return i18n.t("agents.helpFireworksSignIn").arg("FIREWORKS_API_KEY").arg("`firectl set-api-key`")
+    return I18n.t("agents.helpFireworksSignIn").arg("FIREWORKS_API_KEY").arg("`firectl set-api-key`")
   case "codex not found in PATH":
-    return i18n.t("agents.helpNotInPath").arg("codex")
+    return I18n.t("agents.helpNotInPath").arg("codex")
   case "Fireworks usage scan failed":
-    return i18n.t("agents.helpScanFailed").arg("Fireworks")
+    return I18n.t("agents.helpScanFailed").arg("Fireworks")
   }
   return value
 }
@@ -400,22 +400,22 @@ function currencyPrefix(currency) {
   return code + " "
 }
 
-function formatMoney(value, currency, i18n) {
+function formatMoney(value, currency, I18n) {
   var amount = Number(value)
   if (!isFinite(amount)) amount = 0
-  return currencyPrefix(currency) + i18n.formatNumber(amount, 2)
+  return currencyPrefix(currency) + I18n.formatNumber(amount, 2)
 }
 
 function spendAlarming(s) {
   return !!s && s.cap > 0 && s.amount / s.cap >= 0.9
 }
 
-function spendValueText(s, i18n) {
+function spendValueText(s, I18n) {
   if (!s) return ""
-  var amount = formatMoney(s.amount, s.currency, i18n)
+  var amount = formatMoney(s.amount, s.currency, I18n)
   // Added up from this machine's sessions, so only about what was billed.
-  if (s.estimated) return i18n.t("agents.spendEstimated").arg(amount)
-  return s.cap > 0 ? i18n.t("agents.spendOfCap").arg(amount).arg(formatMoney(s.cap, s.currency, i18n)) : amount
+  if (s.estimated) return I18n.t("agents.spendEstimated").arg(amount)
+  return s.cap > 0 ? I18n.t("agents.spendOfCap").arg(amount).arg(formatMoney(s.cap, s.currency, I18n)) : amount
 }
 
 // ---------------------------------------------------------------- summary
