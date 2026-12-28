@@ -220,11 +220,16 @@ class IPC(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIsNone(out['year'])
 
-    def test_library_access_denial_is_not_a_server_failure(self):
+    def test_search_errors_follow_the_socket_status(self):
         for op in ('album', 'year'):
-            for code, state in [(401, 'access-denied'), (403, 'access-denied'), (503, 'ipc-error')]:
-                with self.subTest(op=op, code=code):
-                    self.response = code, {'data': None, 'error': 'library unavailable'}
+            for code, error, state in [
+                    (401, 'library access denied', 'access-denied'),
+                    (403, 'library access denied', 'access-denied'),
+                    (500, 'library access denied', 'ipc-error'),
+                    (500, 'not connected to a server', 'ipc-error'),
+                    (503, 'library unavailable', 'ipc-error')]:
+                with self.subTest(op=op, code=code, error=error):
+                    self.response = code, {'data': None, 'error': error}
                     self.assertEqual(self.run_cli({'op': op, 'id': 'a', 'query': 'Song'}), (1, {'state': state}))
 
     def test_error_absent_and_payload_limits(self):

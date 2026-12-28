@@ -47,16 +47,26 @@ exec /usr/bin/python3 "$@"
     (fixture/'bin/busctl').write_text('#!/usr/bin/env python3\nwith open(' + repr(str(timing_calls)) + ', "a") as f: f.write("timing\\n")\nprint(' + repr(json.dumps(timing_snapshot)) + ')\n')
     (fixture/'bin/busctl').chmod(0o755)
     calls = []
+    # Supersonic v0.22.1 writeErr sends HTTP 500 with an error string, not
+    # the provider's HTTP status. A direct socket refusal is a separate case.
+    search_errors = {
+        'Denied song': (500, 'library access denied'),
+        'Denied album': (500, 'library access denied'),
+        'Forbidden': (403, 'library access denied'),
+        'Unavailable': (503, 'library unavailable'),
+    }
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args): pass
         def do_GET(self):
             parsed = urlsplit(self.path)
             params = parse_qs(parsed.query)
             calls.append((parsed.path, params))
-            if params.get('s') in (['Denied'], ['Unavailable']):
-                self.send_response(403 if params['s'] == ['Denied'] else 503)
+            q = params.get('s', [''])[0]
+            if q in search_errors:
+                status, error = search_errors[q]
+                self.send_response(status)
                 self.end_headers()
-                self.wfile.write(json.dumps({'data': None, 'error': 'library unavailable'}).encode())
+                self.wfile.write(json.dumps({'data': None, 'error': error}).encode())
                 return
             # Both library searches miss their first deadline. Playback stays on
             # the same song, so changing tracks can't rescue a cached failure.
@@ -67,7 +77,6 @@ exec /usr/bin/python3 "$@"
             if parsed.path == '/current_track':
                 data = {'Type':0, 'ID':'fixture', 'Name':'Fixture song', 'Artists':['日本 Artist'], 'Album':'Album', 'AlbumID':'album', 'TrackNumber':3}
             elif parsed.path == '/transport/search-track':
-                q = params.get('s', [''])[0]
                 data = [{'ID': 'fixture' if q == 'Fixture song' else q, 'Title': 'Fixture song', 'ArtistNames':['日本 Artist'], 'Album':'Album', 'Year':2001}]
             elif parsed.path == '/transport/search-album':
                 data = [{'ID':'album', 'Name':'Album', 'TrackCount':12}]
@@ -260,13 +269,21 @@ ShellRoot {
       } else if (root.step === 5 && shared.year === 2001 && shared.albumTracks === 12 && shared.elapsed !== null) {
         console.log("SUPERSONIC_SONG_RETURN_PASS")
         root.step = 6
-        shared.acceptStatus({state:"ready", track:{id:"denied", type:0, title:"Denied", albumId:"unavailable", album:"Unavailable"}})
-        quiet.start()
+        shared.acceptStatus({state:"ready", track:{id:"denied-song", type:0, title:"Denied song", albumId:"denied-album", album:"Denied album"}})
       }
     }
   }
-  // Allow several backoff periods for a permanently failing library.
-  Timer { id: quiet; interval: 1500; onTriggered: Qt.quit() }
+  // Keep each failing song playing for several backoff periods.
+  Timer {
+    interval: 1500; repeat: true; running: root.step >= 6
+    onTriggered: {
+      if (shared.year !== null || shared.albumTracks !== null) throw new Error("failed search retained metadata")
+      if (root.step === 6) {
+        root.step = 7
+        shared.acceptStatus({state:"ready", track:{id:"forbidden", type:0, title:"Forbidden", albumId:"unavailable", album:"Unavailable"}})
+      } else Qt.quit()
+    }
+  }
 }
 '''.replace('EXPECTED_LABELS', json.dumps(labels)))
     env = os.environ.copy()
@@ -299,18 +316,20 @@ ShellRoot {
         assert all(path in allowed for path, params in calls), calls
         recovery = calls[:calls.index(('/transport/playpause', {}))]
         assert recovery.count(('/current_track', {})) == 1, ('status polling masked a missing retry', recovery)
-        for lookup, name, failures in [('track', 'Fixture song', ['Denied']), ('album', 'Album', ['Unavailable'] * 2)]:
+        for lookup, name, failures in [
+                ('track', 'Fixture song', ['Denied song'] * 2 + ['Forbidden']),
+                ('album', 'Album', ['Denied album'] * 2 + ['Unavailable'] * 2)]:
             path = '/transport/search-' + lookup
             assert recovery.count((path, {'s': [name]})) == 2, recovery
-            # Timeout, recovery and return from radio, then a different ID:
-            # no retry for denial and exactly one for persistent server errors.
+            # Timeout, recovery and return from radio, then one retry per
+            # persistent 500/503 and no retry for a direct 403.
             queries = [params for url, params in calls if url == path]
             assert queries == [{'s': [q]} for q in [name] * 3 + failures], (path, queries)
         assert 'SUPERSONIC_ALBUM_POSITION_PASS' in output
         for op in ('playpause','next','previous'):
             assert calls.count(('/transport/'+op, {})) == 1, calls
         statuses = sum(path == '/current_track' for path, params in calls)
-        assert 1 <= len(timing_calls.read_text().splitlines()) <= statuses + 3, 'at most one timing snapshot per status, including radio, return and denial'
+        assert 1 <= len(timing_calls.read_text().splitlines()) <= statuses + 4, 'at most one timing snapshot per status, including radio, return and two failing songs'
         print('Two widgets shared one service; socket arrival, local timing, metadata and serialized transport passed.')
     finally:
         server.shutdown(); server.server_close(); thread.join()
