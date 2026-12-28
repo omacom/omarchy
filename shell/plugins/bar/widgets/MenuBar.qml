@@ -160,8 +160,8 @@ BarWidget {
     return out
   }
 
-  visible: !vertical
-  implicitWidth: visible ? row.implicitWidth : 0
+  visible: headings.count > 0
+  implicitWidth: vertical ? barSize : row.implicitWidth
   implicitHeight: barSize
 
   OpenWindows {
@@ -188,7 +188,9 @@ BarWidget {
     id: row
 
     Repeater {
-      model: root.menus.length
+      id: headings
+      // A bar on the side has no room for words, only for the system's mark.
+      model: root.vertical ? (root.systemMenu ? 1 : 0) : root.menus.length
 
       Item {
         id: heading
@@ -197,7 +199,7 @@ BarWidget {
         readonly property var menu: root.menus[index] || ({ title: "", items: [] })
         readonly property bool down: root.openMenu === index
 
-        width: title.implicitWidth + Style.space(18)
+        width: root.vertical ? root.barSize : title.implicitWidth + Style.space(18)
         height: root.barSize
 
         BarChip {
