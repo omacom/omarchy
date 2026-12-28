@@ -82,14 +82,20 @@ if [[ $(id -u) -eq 0 ]]; then
   mkdir -p "${data_dirs[@]}"
   if [[ $target_user != "$USER" ]]; then
     chown -h "$target_user" "$root/huggingface" "$root/huggingface/hub" \
-      "$root/torch" "$root/pip" "$root/uv" "$root/models" "$root/models/ollama"
+      "$root/torch" "$root/pip" "$root/uv"
+    # Keep the model parent root-owned so the desktop user cannot replace it
+    # with a symlink before the service starts.
+    chown -h root:root "$root/models"
+    chmod 755 "$root/models"
   fi
 elif mkdir -p "${data_dirs[@]}" 2>/dev/null; then
   :
 elif sudo -n true 2>/dev/null; then
   sudo mkdir -p "${data_dirs[@]}"
   sudo chown -h "$target_user" "$root/huggingface" "$root/huggingface/hub" \
-    "$root/torch" "$root/pip" "$root/uv" "$root/models" "$root/models/ollama"
+    "$root/torch" "$root/pip" "$root/uv"
+  sudo chown -h root:root "$root/models"
+  sudo chmod 755 "$root/models"
 else
   echo "Cannot write $root. Mount it for $target_user, or run this with sudo." >&2
   exit 1
