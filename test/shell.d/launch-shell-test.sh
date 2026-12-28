@@ -27,6 +27,9 @@ mkdir -p "$fake_bin" "$shell_root/shell" "$launch_home/.local/state/omarchy/curr
 touch "$startup_wallpaper"
 ln -s "$startup_wallpaper" "$launch_home/.local/state/omarchy/current/background"
 
+# The signal cases bypass launch_shell. No launch should consume the caller's setup picture.
+export HOME="$launch_home" XDG_RUNTIME_DIR="$launch_runtime"
+
 # Run a scratch copy of the supervisor with its 1s relaunch backoff and
 # 0.5s compositor probe shortened; the scenarios only need the waiting
 # to happen, not its real duration. The backoff stays well above the
@@ -47,6 +50,8 @@ if [[ $* == *"/startup-cover.qml" ]]; then
   exit 0
 fi
 
+# The test can send TERM as soon as it sees the launch.
+trap 'touch "$OMARCHY_TEST_QS_TERMINATED"; exit 143' TERM
 printf '%s\n' "$*" >>"$OMARCHY_TEST_QS_LOG"
 printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s background=%s image=%s\n' \
   "${QS_DISABLE_FILE_WATCHER:-unset}" "${QS_NO_RELOAD_POPUP:-unset}" \
@@ -58,7 +63,6 @@ launches=$(wc -l <"$OMARCHY_TEST_QS_LOG")
 status=$(awk -v n="$launches" 'NR == n { print; found = 1 } END { if (!found) print "0" }' <<<"$OMARCHY_TEST_QS_STATUSES")
 
 if [[ $status == "run" ]]; then
-  trap 'touch "$OMARCHY_TEST_QS_TERMINATED"; exit 143' TERM
   while true; do sleep 0.05; done
 fi
 
@@ -117,8 +121,6 @@ launch_shell() {
   : >"$cover_env_log"
 
   PATH="$fake_bin:$PATH" \
-  HOME="$launch_home" \
-  XDG_RUNTIME_DIR="$launch_runtime" \
   OMARCHY_PATH="$shell_root" \
   OMARCHY_SESSION_ID=test-session \
   OMARCHY_TEST_COVER_LOG="$cover_log" \
@@ -228,10 +230,10 @@ OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
 launch_pid=$!
 
 for (( waited = 0; waited < 100; waited++ )); do
-  [[ $(launches) == 1 ]] && break
+  [[ -s $logger_log ]] && break
   sleep 0.05
 done
-[[ $(launches) == 1 ]] || fail "the supervised shell launched before the signal" "$(<"$qs_log")"
+[[ -s $logger_log && $(launches) == 1 ]] || fail "the supervisor reached backoff before the signal" "$(<"$qs_log")"
 
 kill -TERM "$launch_pid"
 wait "$launch_pid" || fail "a signalled supervisor exits cleanly"
