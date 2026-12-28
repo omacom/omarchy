@@ -480,6 +480,7 @@ def layout_json(document):
         "min_width": integer(16, 2000),
         "max_width": integer(16, 2000),
         "always_show": boolean,
+        "attached": boolean,
         "show_percentage": boolean,
         **dict.fromkeys(("label", "text", "format", "format_alt", "vertical_format", "vertical_format_alt"), WORDS),
     })
