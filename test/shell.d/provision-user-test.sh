@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(dirname "$0")/base-test.sh"
+unset PI_CODING_AGENT_DIR
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -86,6 +87,14 @@ done
 [[ $(readlink "$test_tmp/pi-theirs/.pi/agent/extensions/omarchy") == "/opt/elsewhere/pi-package" ]] ||
   fail "a Pi extension of the user's own named omarchy stays"
 pass "omarchy-agent-pi-defaults links Omarchy's Pi package to the tree in use and keeps the user's"
+
+pi_profile="$test_tmp/custom pi"
+HOME="$test_tmp/pi-home" PI_CODING_AGENT_DIR="$pi_profile" "$ROOT/bin/omarchy-agent-pi-defaults" "$ROOT"
+[[ $(readlink "$pi_profile/extensions/omarchy") == "$ROOT/default/agents/pi" && ! -e $test_tmp/pi-home/.pi ]] ||
+  fail "Pi's extension follows PI_CODING_AGENT_DIR without creating a default profile"
+jq -e '.collapseChangelog and .quietStartup' "$pi_profile/settings.json" >/dev/null ||
+  fail "Pi's configured profile gets the startup defaults"
+pass "Pi's extensions and settings follow PI_CODING_AGENT_DIR"
 
 [[ -L $test_tmp/pi-moved/.pi/agent/settings.json && $(jq -c '[.theme, .collapseChangelog, .quietStartup]' "$test_tmp/pi-moved/dotfiles/pi-settings.json") == '["light",true,true]' ]] ||
   fail "Pi's changelog is condensed and its startup header and listing left out by default, through a settings file linked from dotfiles"

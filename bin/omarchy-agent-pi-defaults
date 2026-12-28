@@ -14,7 +14,7 @@
 set -euo pipefail
 
 root=${1:-$OMARCHY_PATH}
-pi_dir=~/.pi/agent
+pi_dir=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}
 mkdir -p "$pi_dir"
 
 package="$root/default/agents/pi"
