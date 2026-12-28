@@ -368,6 +368,8 @@ PATH="$tmpdir/bin:$PATH" CALLS="$tmpdir/calls" HARD_BLOCKS=unblocked NMCLI_FAIL=
   fail "Wi-Fi restart accepts radios without a hard block and tolerates a busy rescan" "$(cat "$tmpdir/output")"
 grep -Fx 'nmcli radio wifi on' "$tmpdir/calls" >/dev/null ||
   fail "Wi-Fi restart turns the radio on" "$(cat "$tmpdir/calls")"
+grep -Fx 'nmcli device wifi rescan' "$tmpdir/calls" >/dev/null ||
+  fail "Wi-Fi restart requests a rescan" "$(cat "$tmpdir/calls")"
 grep -Fx 'rfkill list wifi' "$tmpdir/calls" >/dev/null ||
   fail "Wi-Fi restart lists wifi after enabling the radio" "$(cat "$tmpdir/calls")"
 status=0
