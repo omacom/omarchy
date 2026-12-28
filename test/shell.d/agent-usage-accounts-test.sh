@@ -16,6 +16,7 @@ agent_sandbox
 # ------------------------------------------------------------------- claude
 
 python3 - <<'PY'
+import runpy
 from agent_usage_fixtures import *
 
 sandbox()
@@ -128,6 +129,61 @@ with FakeHttp(mode="down"):
   record = collect("claude", "--force")
 expect("the record says when its limits are kept from an earlier check",
        [record["limitsStale"], record["limitsFetchedAt"], record["limits"][0]["percent"]], [True, hour_ago, 0.42], record)
+
+# Credits count toward alerts and survive stale fallback only on their own.
+state = runpy.run_path(str(ROOT / "bin/omarchy-agent-account-state"))
+usd = {"currency": "USD", "exponent": 2}
+spend = {
+  "enabled": True,
+  "used": dict(usd, amount_minor=836),
+  "limit": dict(usd, amount_minor=880),
+}
+for session, expected in [(None, "notify"), ({"utilization": 10}, None)]:
+  payload = {"five_hour": session, "seven_day": None, "spend": spend}
+  limits = claude({"api.anthropic.com": payload})["limits"]
+  write_json(state["usage_record_path"]("claude"),
+             {"accounts": [{"id": "main", "limits": limits}]})
+  usage, _ = state["usage_by_account"]("claude")
+  policy = {"active": "main", "threshold": 95,
+            "accounts": [{"id": "main"}, {"id": "other"}]}
+  decision = state["decide"](policy, {**usage, "other": [{"percent": 0.1}]},
+                             datetime.now(timezone.utc))
+  expect("the alert uses the limit that stops work",
+         decision and decision["action"], expected)
+  # $8.36 / $8.80 is exactly the default 95% threshold.
+  credit = {"used": 8.36, "limit": 8.8, "currency": "USD"}
+  expect("the panel receives dollars", limits[-1]["spend"], credit)
+  for age, status, stale in [(0, 429, False), (3600, 429, True),
+                             (3600, 401, True)]:
+    write_json(cache_root() / "claude-limits.json",
+               {"fetchedAtMs": ms_in(-age), "limits": limits})
+    cached = claude({"api.anthropic.com": status})
+    expect("only recent mixed balances survive a failed check",
+           [cached["limitsStale"], cached["limits"]],
+           [stale, limits[:1] if stale else limits])
+
+yen = {"currency": "JPY", "exponent": 0}
+jpy = {"enabled": True, "used": dict(yen, amount_minor=81),
+       "limit": dict(yen, amount_minor=90)}
+row = claude({"api.anthropic.com": {"spend": jpy}})["limits"][0]
+expect("yen need no decimal scaling and reset on the first",
+       [row["spend"], row["percent"],
+        datetime.fromisoformat(row["resetsAt"]).day],
+       [{"used": 81, "limit": 90, "currency": "JPY"}, 0.9, 1])
+
+for bad in [
+  dict(spend, enabled=False),
+  dict(spend, used=jpy["used"]),
+  dict(spend, used={"amount_minor": 1}),
+  dict(spend, used=dict(usd, amount_minor=10**320)),
+  dict(spend, used=dict(spend["used"], exponent=10**9)),
+]:
+  record = claude({"api.anthropic.com": {
+    "five_hour": {"utilization": 10}, "spend": bad,
+  }})
+  expect("unavailable credits leave the session intact",
+         [x["percent"] for x in record["limits"]], [0.1])
+
 PY
 
 # -------------------------------------------------------------------- codex

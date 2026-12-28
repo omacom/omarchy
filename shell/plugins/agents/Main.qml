@@ -139,8 +139,12 @@ Item {
       var limits = Array.isArray(record.limits) ? record.limits : []
       var threshold = Number(record.accountSwitch && record.accountSwitch.threshold || 95)
       var from = Math.min(0.8, (threshold - 15) / 100)
-      for (var j = 0; j < limits.length; j++)
-        if (Number(limits[j] && limits[j].percent) >= from) return true
+      for (var j = 0; j < limits.length; j++) {
+        if (limits[j] && (limits.length === 1 || !limits[j].spend)
+            && Number(limits[j].percent) >= from) {
+          return true
+        }
+      }
     }
     return false
   }
