@@ -598,7 +598,8 @@ def fetch_codex_rpc(home=None, primary=True):
   try:
     rpc_request(proc, 1, "initialize", {"clientInfo": {"name": "omarchy-agent-usage", "version": "1"}}, timeout=8)
     rpc_send(proc, {"method": "initialized", "params": {}}, "initialized")
-    limits_msg = rpc_request(proc, 2, "account/rateLimits/read", timeout=8)
+    # Codex can spend 45 seconds refreshing the login before saving it and reading limits.
+    limits_msg = rpc_request(proc, 2, "account/rateLimits/read", timeout=60)
 
     # A home nobody is signed in to answers with an error rather than limits.
     # Say so the same way the Claude collector does, so the panel offers to
