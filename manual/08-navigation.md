@@ -159,6 +159,29 @@ While the console holds a single window, it drops down as a centered panel rathe
 
 To move a window off either the scratchpad or the console, send it directly to another workspace with something like `Super + Shift + 1`.
 
+### Controlling windows from scripts
+
+Scripts and agents often drive windows with `hyprctl`, but the classic dispatch syntax from older Hyprland guides no longer works under Omarchy's Lua config: `hyprctl dispatch` is a Lua shorthand, so an argument like `title:Tor Browser` is parsed as Lua and fails on the colon. Pass a Lua expression instead, in a single-quoted string so the shell leaves it alone:
+
+```bash
+# Focus a window by title
+hyprctl dispatch 'hl.dsp.focus({ window = "title:Tor Browser" })'
+
+# Float an open window, or tile it again with "off"
+hyprctl dispatch 'hl.dsp.window.float({ window = "title:Tor Browser", action = "on" })'
+
+# Move a window to workspace 9 without following it
+hyprctl dispatch 'hl.dsp.window.move({ window = "title:Tor Browser", workspace = "9", follow = false })'
+```
+
+To float every new window of an app until the next reload, add a runtime window rule the same way:
+
+```bash
+hyprctl eval 'hl.window_rule({ match = { class = "^app$" }, float = true })'
+```
+
+Runtime rules clear on `hyprctl reload`. To keep one permanently, put the same `hl.window_rule(...)` call in a Lua file under `~/.config/hypr/`, such as `looknfeel.lua`, instead of running it with `hyprctl eval`.
+
 ### It takes some getting used to!
 
 It takes a little while to get used to navigating your desktop like this, but once you do, it'll be hard to go back to a traditional mouse-driven desktop experience!
