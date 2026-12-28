@@ -3,8 +3,9 @@
 `bin/omarchy` maps spaced commands onto the flat `bin/omarchy-*` namespace:
 `omarchy theme set foo` becomes `exec bin/omarchy-theme-set foo`. There is no
 registry to maintain — every executable `bin/omarchy-*` file is a command
-(except compiled Go cores named `omarchy-*-core`, which are invoked by thin
-`bin/` wrappers and excluded from routing), and its filename is its default
+(except compiled Go and Rust cores named `omarchy-*-core`, which are invoked by
+thin `bin/` wrappers or shell plugins and excluded from routing), and its
+filename is its default
 route. Metadata comments in the file header refine how it presents and routes;
 the keys are documented in
 [`agents/skills/command-metadata.md`](../agents/skills/command-metadata.md).

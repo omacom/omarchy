@@ -388,8 +388,25 @@ fake_process() { # pid ppid comm uid [arguments...]
   : >"$proc_dir/$pid/environ"
 }
 
+rust_requester=""
+for candidate in \
+  "$ROOT/bin/omarchy-polkit-requester-core" \
+  "$ROOT/cmd/omarchy-polkit-requester/build/omarchy-polkit-requester-core" \
+  "$ROOT/cmd/omarchy-polkit-requester/target/release/omarchy-polkit-requester-core"; do
+  if [[ -f $candidate && -x $candidate ]]; then
+    rust_requester=$candidate
+    break
+  fi
+done
+
 requester() {
-  OMARCHY_PROC_ROOT="$proc_dir" python3 "$ROOT/shell/plugins/polkit/requester.py" "$1"
+  local py_out rust_out
+  py_out=$(OMARCHY_PROC_ROOT="$proc_dir" python3 "$ROOT/shell/plugins/polkit/requester.py" "$1")
+  if [[ -n $rust_requester ]]; then
+    rust_out=$(OMARCHY_PATH="$ROOT" OMARCHY_PROC_ROOT="$proc_dir" "$rust_requester" "$1")
+    [[ $rust_out == "$py_out" ]] || fail "omarchy-polkit-requester-core matches requester.py for '$1'" "got: $rust_out, want: $py_out"
+  fi
+  printf '%s' "$py_out"
 }
 
 long=(/usr/bin/pacman -S --noconfirm valkey redis-cli sidekiq-dashboard postgresql-libs)
