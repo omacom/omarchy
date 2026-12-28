@@ -188,6 +188,79 @@ expect("A sign-in without the usage permission shows no meters, no trouble",
 record, _ = helper_case({"budget": {"status": 401, "body": None}})
 expect("A refused sign-in says so", record["usageStatusText"], "Sign-in expired", record)
 
+# ------------------------------------------------------- which account
+
+sandbox()
+keyed("automation-key")
+write_json(home() / ".vibe" / "auth_mechanism.json",
+           {"version": 1, "mechanism": "oidc", "source": "explicit", "ignore_shell_api_key": True})
+whoami("oidc:v1:abc123")
+plant_vibe()
+calls = []
+
+
+def run(cmd, **kwargs):
+  calls.append(cmd)
+  return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"budget": {"status": 200, "body": budget_answer()}}) + "\n", stderr="")
+
+
+with mock.patch("subprocess.run", run), FakeHttp({BUDGET: budget_answer()}) as http:
+  record = collect("vibe", "--force")
+expect("A persisted OIDC sign-in wins over an exported key, which is never sent",
+       [len(calls), http.count, [entry["title"] for entry in record["limits"]]],
+       [1, 0, ["Vibe", "API"]], record)
+
+sandbox()
+keyed("automation-key")
+os.environ["VIBE_AUTH_MECHANISM"] = "api_key"
+write_json(home() / ".vibe" / "auth_mechanism.json",
+           {"version": 1, "mechanism": "oidc", "source": "explicit", "ignore_shell_api_key": True})
+whoami("oidc:v1:abc123")
+with mock.patch("subprocess.run", side_effect=AssertionError("asked through Vibe's Python")):
+  with FakeHttp({BUDGET: budget_answer()}) as http:
+    record = collect("vibe", "--force")
+expect("VIBE_AUTH_MECHANISM=api_key overrides the persisted sign-in for one run",
+       [http.requests[-1]["headers"].get("authorization"), bool(record["limits"])],
+       ["Bearer automation-key", True], record)
+
+sandbox()
+keyed("automation-key")
+write_json(home() / ".vibe" / "auth_mechanism.json", {"version": 1, "mechanism": "api_key", "source": "explicit"})
+whoami("oidc:v1:abc123")
+plant_vibe()
+with mock.patch("subprocess.run", side_effect=AssertionError("asked through Vibe's Python")):
+  with FakeHttp({BUDGET: budget_answer()}) as http:
+    record = collect("vibe", "--force")
+expect("A persisted api_key mechanism asks with the key, not a lingering sign-in",
+       [http.requests[-1]["headers"].get("authorization"), bool(record["limits"])],
+       ["Bearer automation-key", True], record)
+
+sandbox()
+write_json(home() / ".vibe" / "auth_mechanism.json", {"version": 1, "mechanism": "api_key", "source": "explicit"})
+whoami("oidc:v1:abc123")
+plant_vibe()
+with mock.patch("subprocess.run", side_effect=AssertionError("asked through Vibe's Python")):
+  with FakeHttp({BUDGET: budget_answer()}) as http:
+    record = collect("vibe", "--force")
+expect("A persisted api_key mechanism with no key asks nothing, not the old sign-in",
+       [http.count, record["limits"]], [0, []], record)
+
+# ------------------------------------------------------------- scan cache
+
+sandbox()
+
+
+def add_pi_session():
+  add_pi_session.count = getattr(add_pi_session, "count", 0) + 1
+  n = add_pi_session.count
+  write_pi_session(home() / ".pi" / "agent" / "sessions" / f"grown-{n}.jsonl",
+                   [pi_reply("mistral", 10 * n, id=f"grown-{n}", model="mistral-medium-3.5")])
+
+
+adapter = Adapter("vibe", plant=keyed, answer={BUDGET: budget_answer()}, grow=add_pi_session,
+                  pi_root=lambda: home() / ".pi" / "agent" / "sessions")
+check_scan_cache(adapter)
+
 # ------------------------------------------------------------- the plan
 
 sandbox()
