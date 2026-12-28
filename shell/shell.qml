@@ -1610,6 +1610,7 @@ ShellRoot {
         console.warn("summon: no live bar widget for:", id)
         return false
       }
+      if (!shell.isStandalonePanelAvailable(id)) return false
       // Fall through to standalone panel loader for hybrid bar-widget + panel plugins.
     }
     var next = ({})
@@ -1707,10 +1708,23 @@ ShellRoot {
     return openPanelIds[id] === true
   }
 
+  // Whether a hybrid panel's hardware prerequisites are met when no bar widget
+  // is mounted to report `panelAvailable`.
+  function isStandalonePanelAvailable(pluginId) {
+    var id = shell.pluginRegistry.resolveEnabledId(pluginId)
+    var loader = panelLoaders[id]
+    if (loader && loader.item && loader.item.panelAvailable === false) return false
+    if (id === "omarchy.power" || pluginId === "omarchy.power") {
+      var bat = shell.firstPartyServiceFor("omarchy.battery")
+      if (bat && bat.batteryPresent === false) return false
+    }
+    return true
+  }
+
   // The bar panels summon would open right now, clones under the built-in id
   // their callers keep using. On compact viewports or when no bar is active,
   // hybrid bar-widget + panel plugins that are not mounted on the bar remain
-  // openable via the standalone panel loader.
+  // openable via the standalone panel loader when their hardware is present.
   function openablePanels() {
     var ids = []
     var hasBar = !!shell.bar && typeof shell.bar.summonBarWidget === "function"
@@ -1736,7 +1750,9 @@ ShellRoot {
       }
       if ((!hasBar || shell.isCompact)
           && typeof shell.hasPanelLoaderKind === "function"
-          && shell.hasPanelLoaderKind(target)) {
+          && shell.hasPanelLoaderKind(target)
+          && (typeof shell.isStandalonePanelAvailable !== "function"
+              || shell.isStandalonePanelAvailable(target))) {
         ids.push(id)
       }
     }

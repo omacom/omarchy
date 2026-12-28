@@ -328,7 +328,13 @@ Panel {
         // Deferred: closing here writes the very property whose change
         // is being notified, which QML reports as a binding loop for
         // Panel.opened on every open attempt without a battery.
-        Qt.callLater(function() { root.close() })
+        // In standalone mode (no bar), also clear shell.openPanelIds since
+        // KeyboardPanel never became active to trigger teardown.
+        Qt.callLater(function() {
+          root.close()
+          if (!root.bar && root.effectiveShell && typeof root.effectiveShell.hide === "function")
+            root.effectiveShell.hide(root.moduleName)
+        })
         return
       }
 
@@ -343,7 +349,13 @@ Panel {
     }
   }
 
-  onBatteryPresentChanged: if (!batteryPresent) close()
+  onBatteryPresentChanged: {
+    if (!batteryPresent) {
+      close()
+      if (!root.bar && root.effectiveShell && typeof root.effectiveShell.hide === "function")
+        root.effectiveShell.hide(root.moduleName)
+    }
+  }
 
   readonly property bool panelAvailable: batteryPresent
   visible: panelAvailable

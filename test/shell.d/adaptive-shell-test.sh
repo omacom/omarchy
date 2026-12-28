@@ -57,6 +57,7 @@ for (const name of adaptedPanels) {
 }
 const networkManifest = panelManifests.network
 const audioManifest = panelManifests.audio
+const powerManifest = panelManifests.power
 const weatherManifest = panelManifests.weather
 const clockManifest = panelManifests.clock
 
@@ -261,6 +262,7 @@ const helpersCode = [
   extractFn(shellQml, 'summon'),
   extractFn(shellQml, 'hide'),
   extractFn(shellQml, 'isPluginOpen'),
+  extractFn(shellQml, 'isStandalonePanelAvailable'),
   extractFn(shellQml, 'openablePanels'),
   extractFn(shellQml, 'registerKeyboardHandler'),
   extractFn(shellQml, 'requestKeyboard'),
@@ -271,6 +273,7 @@ function buildShellHarness(barHasWidgets) {
   const installedPlugins = {
     'omarchy.network': networkManifest,
     'omarchy.audio': audioManifest,
+    'omarchy.power': powerManifest,
     'omarchy.weather': weatherManifest,
     'omarchy.clock': clockManifest,
     'omarchy.mock-widget': { id: 'omarchy.mock-widget', kinds: ['bar-widget'], entryPoints: { barWidget: 'Widget.qml' } },
@@ -325,7 +328,12 @@ function buildShellHarness(barHasWidgets) {
       pluginReloading: false,
       get isCompact() { return !!state.isCompact },
       syncPanelEntries() {},
-      firstPartyServiceFor() { return null },
+      firstPartyServiceFor(id) {
+        if (id === 'omarchy.battery' && state.batteryPresent !== undefined) {
+          return { batteryPresent: state.batteryPresent }
+        }
+        return null
+      },
       pluginRegistry: {
         installedPlugins,
         resolveEnabledId: id => String(id || ''),
@@ -366,6 +374,7 @@ function buildShellHarness(barHasWidgets) {
     shell.summon = summon
     shell.hide = hide
     shell.isPluginOpen = isPluginOpen
+    shell.isStandalonePanelAvailable = isStandalonePanelAvailable
     shell.openablePanels = openablePanels
     shell.topOverlayId = topOverlayId
     shell.registerKeyboardHandler = registerKeyboardHandler
@@ -404,10 +413,24 @@ assertEqual(compact.shell.summon('omarchy.mock-widget', ''), false, 'non-hybrid 
 // on compact devices or bar-less shells even when removed from the bar, while
 // preserving desktop bar-removal behavior and mounted panelAvailable=false checks.
 compact.state.isCompact = true
-const compactOpenable = compact.shell.openablePanels()
-assert(compactOpenable.includes('omarchy.network') && compactOpenable.includes('omarchy.audio'),
-  `compact openablePanels includes unmounted hybrid panels (got ${compactOpenable.join(',')})`)
-assert(!compactOpenable.includes('omarchy.mock-widget'),
+compact.state.batteryPresent = false
+const compactNoBatOpenable = compact.shell.openablePanels()
+assert(compactNoBatOpenable.includes('omarchy.network') && compactNoBatOpenable.includes('omarchy.audio'),
+  `compact openablePanels includes unmounted hybrid panels (got ${compactNoBatOpenable.join(',')})`)
+assert(!compactNoBatOpenable.includes('omarchy.power'),
+  'compact openablePanels excludes omarchy.power when no battery is present')
+assertEqual(compact.shell.summon('omarchy.power', ''), false,
+  'standalone summon refuses omarchy.power when no battery is present')
+assertEqual(compact.shell.isPluginOpen('omarchy.power'), false,
+  'refused standalone omarchy.power does not report open')
+compact.state.batteryPresent = true
+assert(compact.shell.openablePanels().includes('omarchy.power'),
+  'compact openablePanels includes omarchy.power when a battery is present')
+assertEqual(compact.shell.summon('omarchy.power', ''), true,
+  'standalone summon opens omarchy.power when a battery is present')
+assertEqual(compact.shell.hide('omarchy.power'), true,
+  'standalone hide closes omarchy.power cleanly')
+assert(!compactNoBatOpenable.includes('omarchy.mock-widget'),
   'compact openablePanels excludes non-hybrid bar-widget without panel entry point')
 compact.state.isCompact = false
 assertDeepEqual(compact.shell.openablePanels(), [],
