@@ -76,7 +76,7 @@ for manifest in "$OMARCHY_PATH"/cmd/*/Cargo.toml; do
     echo "Warning: couldn't rebuild ${name}-core (requires Rust/Cargo); keeping existing checkout binary since HEAD did not change." >&2
     continue
   fi
-  rm -f -- "$OMARCHY_PATH/bin/${name}-core" "$dir/build/${name}-core"
+  rm -f -- "$OMARCHY_PATH/bin/${name}-core" "$dir/build/${name}-core" "$dir/target/release/${name}-core"
   if [[ -n $system_bin_dir && -x $system_bin_dir/${name}-core ]]; then
     echo "Warning: couldn't build ${name}-core, which takes Rust/Cargo. Falling back to $system_bin_dir/${name}-core." >&2
   else
