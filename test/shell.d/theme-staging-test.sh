@@ -816,3 +816,9 @@ touch -d '@1700000000.200' "$moded/backgrounds/dark"
 pick_rows >/dev/null
 [[ $home/.cache/omarchy/theme-selector/previews/moded.png -ef $moded/backgrounds/dark/2-night.png ]] || fail "the picker follows a wallpaper renamed within a second"
 pass "the theme picker lists themes with only light or dark wallpapers"
+
+printf '[theme]\ngroup = "Night Shift"\n' >>"$moded/theme.toml"
+pick_rows | grep -q "/previews/Night Shift/moded.png" || fail "the picker keeps a theme with its group"
+sed -i 's/Night Shift/..\/..\/out/' "$moded/theme.toml"
+pick_rows | grep -q "/previews/moded.png" || fail "a group that isn't a plain name is left out"
+pass "the theme picker keeps a theme with its group"

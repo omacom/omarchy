@@ -35,6 +35,8 @@ Item {
   property int applySerial: 0
   property string doneFile: ""
   property string filterText: ""
+  // The group of themes that is open, if one is.
+  property string group: ""
   property var doneFilesToRelease: []
   // Themes and backgrounds open from rows the shell already holds, so the
   // picker shows without waiting on a directory scan; each open refreshes them
@@ -163,11 +165,11 @@ Item {
   }
 
   function itemMatches(index) {
-    return ImagePickerModel.itemMatches(imageArray, index, filterText)
+    return ImagePickerModel.itemMatches(imageArray, index, filterText, group)
   }
 
   function firstMatchingIndex() {
-    return ImagePickerModel.firstMatchingIndex(imageArray, filterText)
+    return ImagePickerModel.firstMatchingIndex(imageArray, filterText, group)
   }
 
   function disarmPointer() {
@@ -221,10 +223,17 @@ Item {
     filterText = nextFilterText
 
     // The card for more themes matches everything, so it gives way to a theme.
-    if (!itemMatches(selectedIndex) || ImagePickerModel.isMore(currentPath())) {
-      var first = firstMatchingIndex()
-      if (first >= 0) selectedIndex = first
-    }
+    var next = ImagePickerModel.isMore(currentPath()) ? firstMatchingIndex()
+      : ImagePickerModel.nextSelectedIndexForFilter(imageArray, selectedIndex, filterText, group)
+    if (next >= 0) selectedIndex = next
+  }
+
+  // Opens a group, or leaves it with "", and selects path if it's there.
+  function showGroup(name, path) {
+    disarmPointer()
+    filterText = ""
+    group = name
+    selectedIndex = ImagePickerModel.nextSelectedIndexForFilter(imageArray, ImagePickerModel.indexForSelectedImage(imageArray, path), "", name)
   }
 
   function releaseNextDoneFile() {
@@ -248,6 +257,11 @@ Item {
     if (ImagePickerModel.isMore(path)) {
       cancel()
       shell.summon("omarchy.theme-browser", JSON.stringify({ search: filterText }))
+      return
+    }
+
+    if (ImagePickerModel.isGroup(path)) {
+      showGroup(labelForPath(path), selectedImage)
       return
     }
 
@@ -319,8 +333,10 @@ Item {
     var newImages = ImagePickerModel.loadRows(rows)
 
     root.loadedImageRows = rows
+    // Its themes may be gone.
+    if (!newImages.some(function(image) { return image.group === root.group })) root.group = ""
     var nextIndex = root.indexForSelectedImage(newImages)
-    root.selectedIndex = ImagePickerModel.nextSelectedIndexForFilter(newImages, nextIndex, root.filterText)
+    root.selectedIndex = ImagePickerModel.nextSelectedIndexForFilter(newImages, nextIndex, root.filterText, root.group)
     root.neighborImagesEnabled = false
     root.imageArray = newImages
     root.imagesLoaded = true
@@ -358,6 +374,7 @@ Item {
     showLabels = nextShowLabels === true || nextShowLabels === "true"
     filterable = nextFilterable === true || nextFilterable === "true"
     filterText = ""
+    group = ""
     layoutSettled = false
     disarmPointer()
 
@@ -392,7 +409,7 @@ Item {
 
   property var imageArray: []
   onImageArrayChanged: disarmPointer()
-  readonly property var matchingImageIndices: ImagePickerModel.matchingIndices(imageArray, filterText)
+  readonly property var matchingImageIndices: ImagePickerModel.matchingIndices(imageArray, filterText, group)
   onMatchingImageIndicesChanged: updateVisibleItems()
   onSelectedIndexChanged: {
     updateVisibleItems()
@@ -404,7 +421,7 @@ Item {
     id: introPrepareTimer
     interval: 75
     onTriggered: {
-      if (root.opened && root.themeMode && !introPrepare.running && !ImagePickerModel.isMore(root.currentPath())) {
+      if (root.opened && root.themeMode && !introPrepare.running && !ImagePickerModel.isMore(root.currentPath()) && !ImagePickerModel.isGroup(root.currentPath())) {
         introPrepare.theme = root.nameForPath(root.currentPath())
         introPrepare.command = ["omarchy-theme-bg-boot-intro", "--prepare-theme", root.nameForPath(root.currentPath())]
         introPrepare.running = true
@@ -574,7 +591,7 @@ Item {
     pendingDeleteTheme = ""
     if (!name || deleteThemeProc.running) return
     // Keep the user's place in the list once the deleted theme is gone.
-    if (name === selectedThemeName()) deleteSelectionPath = ImagePickerModel.replacementSelectionPath(imageArray, selectedIndex, filterText)
+    if (name === selectedThemeName()) deleteSelectionPath = ImagePickerModel.replacementSelectionPath(imageArray, selectedIndex, filterText, group)
     deleteThemeProc.command = ["omarchy-theme-remove", name]
     deleteThemeProc.running = true
   }
@@ -747,7 +764,7 @@ Item {
   }
 
   function selectedImageIndex() {
-    return indexForSelectedImage(imageArray)
+    return ImagePickerModel.nextSelectedIndexForFilter(imageArray, indexForSelectedImage(imageArray), filterText, group)
   }
 
   Process {
@@ -922,6 +939,8 @@ Item {
             if (event.key === Qt.Key_Escape) {
               if (root.filterText) {
                 root.updateFilter("")
+              } else if (root.group) {
+                root.showGroup("", "group:" + root.group)
               } else {
                 root.cancel()
               }
@@ -964,9 +983,13 @@ Item {
               readonly property string fileName: imageData ? imageData.fileName : ""
               readonly property string thumbnailPath: imageData ? imageData.thumbnailPath : ""
 
+              // The themes in a group, side by side on its card.
+              readonly property var strips: imageData && imageData.previews || []
+              property int stripsReady: 0
+
               readonly property bool selected: imageIndex === root.selectedIndex
               readonly property bool previewReady: image.status === Image.Ready || image.status === Image.Error
-              readonly property bool previewSettled: !thumbnailPath || previewReady
+              readonly property bool previewSettled: !thumbnailPath || (previewReady && stripsReady >= strips.length)
               onPreviewSettledChanged: if (previewSettled) root.maybeReveal()
               onSelectedChanged: if (selected && previewReady) root.neighborImagesEnabled = true
 
@@ -1038,6 +1061,37 @@ Item {
                   smooth: true
                   opacity: status === Image.Ready ? 1 : 0
                   onStatusChanged: if (item.selected && (status === Image.Ready || status === Image.Error)) root.neighborImagesEnabled = true
+                }
+
+                Repeater {
+                  model: item.strips
+
+                  Item {
+                    id: strip
+                    required property int index
+                    required property string modelData
+                    readonly property real slant: root.skewOffset / root.expandedHeight
+
+                    visible: item.selected
+                    x: (item.width - root.skewOffset) * index / item.strips.length + root.skewOffset
+                    width: Math.ceil((item.width - root.skewOffset) / item.strips.length) + 1
+                    height: item.height
+                    clip: true
+                    transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -strip.slant, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+
+                    Image {
+                      width: parent.width + root.skewOffset
+                      height: parent.height
+                      // Upright again inside its slanted strip.
+                      transform: Matrix4x4 { matrix: Qt.matrix4x4(1, strip.slant, 0, -root.skewOffset, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+                      source: image.source != "" ? Util.fileUrl(strip.modelData) : ""
+                      sourceSize.height: image.sourceSize.height
+                      fillMode: Image.PreserveAspectCrop
+                      asynchronous: true
+                      cache: false
+                      onStatusChanged: if (status === Image.Ready || status === Image.Error) item.stripsReady += 1
+                    }
+                  }
                 }
 
                 Rectangle {
@@ -1115,12 +1169,12 @@ Item {
 
         Text {
           textFormat: Text.PlainText
-          visible: root.filterable && root.filterText
+          visible: root.filterable && text !== ""
           anchors.top: selectedLabel.bottom
           anchors.topMargin: Style.space(8)
           anchors.horizontalCenter: carousel.horizontalCenter
           width: root.expandedWidth
-          text: root.filterText
+          text: root.filterText || root.group
           color: root.foreground
           opacity: 0.85
           style: Text.Outline
