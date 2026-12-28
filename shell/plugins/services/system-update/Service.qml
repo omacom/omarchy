@@ -31,6 +31,14 @@ Item {
   }
   readonly property string currentStatePath: runtimeDir ? (runtimeDir + "/current.json") : ""
   readonly property string uiStatePath: runtimeDir ? (runtimeDir + "/ui-state.json") : ""
+  readonly property string stateDir: {
+    var stateHome = Quickshell.env("XDG_STATE_HOME") || ""
+    if (!stateHome) {
+      var home = Quickshell.env("HOME") || ""
+      stateHome = home ? (home + "/.local/state") : ""
+    }
+    return stateHome ? (stateHome + "/omarchy") : ""
+  }
 
   property var runState: null
   property var savedUiState: null
@@ -296,6 +304,35 @@ Item {
     id: lockSettleTimer
     interval: 100
     onTriggered: root.checkStatus()
+  }
+
+  // Persistent boot-warning markers survive logout/login (when XDG_RUNTIME_DIR
+  // is wiped) and terminal-only updates. Watching them via FileView spawns no
+  // process on normal logins; if either marker exists with no runtime state,
+  // reconcile once so the bar and panel surface Do Not Reboot Yet immediately.
+  FileView {
+    path: root.stateDir ? (root.stateDir + "/boot-unverified") : ""
+    watchChanges: root.stateDir !== ""
+    printErrors: false
+    onLoaded: unsafeMarkerTimer.restart()
+    onFileChanged: unsafeMarkerTimer.restart()
+  }
+
+  FileView {
+    path: root.stateDir ? (root.stateDir + "/initramfs-warning") : ""
+    watchChanges: root.stateDir !== ""
+    printErrors: false
+    onLoaded: unsafeMarkerTimer.restart()
+    onFileChanged: unsafeMarkerTimer.restart()
+  }
+
+  Timer {
+    id: unsafeMarkerTimer
+    interval: 100
+    repeat: false
+    onTriggered: {
+      if (!root.runState && !clearProc.running) root.checkStatus()
+    }
   }
 
   // Releasing flock writes nothing, so wait in the kernel on omarchy-update.lock

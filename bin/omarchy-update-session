@@ -779,7 +779,7 @@ def finish_run(root: Path, run_dir: Path, state: dict, pane: dict | None) -> int
         if pane and not pane["attached"]:
             tmux_cmd(run_dir / "tmux.sock", "kill-server")
             (run_dir / "tmux.sock").unlink(missing_ok=True)
-        if restore_saved_unsafe(root) is None:
+        if restore_or_synthesize_unsafe(root) is None:
             try:
                 (root / "current.json").unlink(missing_ok=True)
             except OSError:
@@ -1043,6 +1043,7 @@ def cmd_start(_args: argparse.Namespace) -> int:
 
         if current and not current.get("externalCli") and is_unsafe_run(current):
             atomic_write_json(root / "saved-unsafe.json", current)
+        (root / "unsafe-dismissed.json").unlink(missing_ok=True)
         run_id = f"run-{int(time.time())}-{secrets.token_hex(3)}"
         prune_old_runs(root, {run_id})
         run_dir = root / run_id
@@ -1359,17 +1360,93 @@ def is_unsafe_run(state: dict | None) -> bool:
     )
 
 
-def restore_saved_unsafe(root: Path) -> dict | None:
+def marker_mtime_ns(marker: Path) -> int | None:
+    try:
+        return marker.stat().st_mtime_ns
+    except OSError:
+        return None
+
+
+def unsafe_markers_dismissed(root: Path) -> bool:
+    dismissed = read_json(root / "unsafe-dismissed.json")
+    if not dismissed:
+        return False
+    boot_mtime = marker_mtime_ns(boot_unverified_marker())
+    initramfs_mtime = marker_mtime_ns(initramfs_marker())
+    if boot_mtime is None and initramfs_mtime is None:
+        return False
+    if boot_mtime is not None and dismissed.get("bootUnverifiedMtime") != boot_mtime:
+        return False
+    if initramfs_mtime is not None and dismissed.get("initramfsWarningMtime") != initramfs_mtime:
+        return False
+    return True
+
+
+def record_unsafe_dismissed(root: Path) -> None:
+    boot_mtime = marker_mtime_ns(boot_unverified_marker())
+    initramfs_mtime = marker_mtime_ns(initramfs_marker())
+    if boot_mtime is None and initramfs_mtime is None:
+        (root / "unsafe-dismissed.json").unlink(missing_ok=True)
+        return
+    atomic_write_json(root / "unsafe-dismissed.json", {
+        "bootUnverifiedMtime": boot_mtime,
+        "initramfsWarningMtime": initramfs_mtime,
+    })
+
+
+def build_persistent_unsafe_state(root: Path, boot_bad: bool, initramfs_bad: bool) -> dict:
+    state = make_initial_state("unsafe-boot", root)
+    stages = base_stages()
+    if initramfs_bad:
+        stages["packages"]["status"] = "warning"
+    if boot_bad:
+        stages["verify"]["status"] = "failed"
+    log_path = Path("/tmp/omarchy-update.log")
+    has_log = log_path.is_file() and not log_path.is_symlink()
+    state.update({
+        "status": "failed" if boot_bad else "complete",
+        "phase": "",
+        "stages": stages,
+        "ticker": "",
+        "warnings": ["initramfs"] if initramfs_bad else [],
+        "initramfsWarning": initramfs_bad,
+        "bootUnverified": boot_bad,
+        "attached": False,
+        "externalCli": False,
+        "canAttach": False,
+        "failedStage": "verify" if boot_bad else "",
+        "exitCode": 1 if boot_bad else 0,
+        "finishedAt": int(time.time()),
+        "transcriptPath": str(log_path) if has_log else "",
+        "transcriptTailPath": "",
+    })
+    if has_log:
+        update_transcript_fields(state, log_path)
+    return state
+
+
+def restore_or_synthesize_unsafe(root: Path) -> dict | None:
     saved = read_json(root / "saved-unsafe.json")
     (root / "saved-unsafe.json").unlink(missing_ok=True)
-    if not saved or not is_unsafe_run(saved):
+    boot_bad = boot_unverified_marker().exists()
+    initramfs_bad = initramfs_marker().exists()
+    if not boot_bad and not initramfs_bad:
+        (root / "unsafe-dismissed.json").unlink(missing_ok=True)
         return None
-    if (saved.get("bootUnverified") is True and boot_unverified_marker().exists()) or (
-        saved.get("initramfsWarning") is True and initramfs_marker().exists()
-    ):
+    if saved and is_unsafe_run(saved):
+        saved["bootUnverified"] = boot_bad
+        if initramfs_bad:
+            add_warning(saved, "initramfs")
+        else:
+            saved["initramfsWarning"] = False
+            saved["warnings"] = [w for w in saved.get("warnings", []) if w != "initramfs"]
         atomic_write_json(root / "current.json", saved)
         return saved
-    return None
+    if unsafe_markers_dismissed(root):
+        return None
+    state = build_persistent_unsafe_state(root, boot_bad, initramfs_bad)
+    atomic_write_json(root / "current.json", state)
+    return state
 
 
 def reconcile_current(root: Path) -> dict | None:
@@ -1406,13 +1483,17 @@ def reconcile_current(root: Path) -> dict | None:
     if lock_live:
         if current and not current.get("externalCli") and is_unsafe_run(current):
             atomic_write_json(root / "saved-unsafe.json", current)
+        (root / "unsafe-dismissed.json").unlink(missing_ok=True)
         current = build_external_cli_state(root, lock_pid, current)
         atomic_write_json(root / "current.json", current)
     elif current and current.get("externalCli"):
-        if saved := restore_saved_unsafe(root):
-            return saved
+        if restored := restore_or_synthesize_unsafe(root):
+            return restored
         (root / "current.json").unlink(missing_ok=True)
         return None
+    elif current is None:
+        if restored := restore_or_synthesize_unsafe(root):
+            return restored
     return current
 
 
@@ -1583,7 +1664,7 @@ def send_reply(root: Path, run_dir: Path, prompt_id: str, value: str) -> str:
 
 
 def forget_run(root: Path) -> None:
-    for name in ("current.json", "ui-state.json", "saved-unsafe.json"):
+    for name in ("current.json", "ui-state.json", "saved-unsafe.json", "unsafe-dismissed.json"):
         (root / name).unlink(missing_ok=True)
 
 
@@ -1648,6 +1729,7 @@ def cmd_clear(_args: argparse.Namespace) -> int:
     with file_lock(root / "start.lock"):
         if not is_active(reconcile_current(root)):
             forget_run(root)
+            record_unsafe_dismissed(root)
             prune_old_runs(root)
     return 0
 

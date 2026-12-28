@@ -741,6 +741,7 @@ cat >"$live" <<'PY'
 import fcntl
 import json
 import os
+import shutil
 import signal
 import stat
 import subprocess
@@ -1131,6 +1132,68 @@ event done
     assert live.answers() == ["ansi"], live.answers()
 
 
+def terminal_only_unsafe_and_logout():
+    # A failed terminal update with NO prior GUI run must still surface Do Not
+    # Reboot Yet after wait-lock, survive logout/login (wiped runtime dir),
+    # honor Dismiss within the same login session, and clear once resolved.
+    d = Path(sys.argv[2])
+    runtime_dir = d / "run"
+    state_home = d / "state"
+    runtime_dir.mkdir(mode=0o700)
+    (state_home / "omarchy").mkdir(mode=0o700, parents=True)
+    env = dict(os.environ, XDG_RUNTIME_DIR=str(runtime_dir), XDG_STATE_HOME=str(state_home))
+
+    def session(*args):
+        out = subprocess.check_output([SESSION, *args], env=env, text=True, timeout=15)
+        return json.loads(out) if out.strip() else None
+
+    # 1. Simulate a terminal update acquiring the lock, failing boot verification, and exiting.
+    lock_path = runtime_dir / "omarchy-update.lock"
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        os.write(fd, f"{os.getpid()}\n".encode())
+        ext = session("status")
+        assert ext and ext.get("externalCli") is True, ext
+
+        boot_marker = state_home / "omarchy/boot-unverified"
+        boot_marker.write_text("", encoding="utf-8")
+        waiter = subprocess.Popen([SESSION, "wait-lock"], env=env, stdout=subprocess.PIPE, text=True)
+        time.sleep(0.15)
+    finally:
+        os.close(fd)
+
+    after_wait = json.loads(waiter.communicate(timeout=15)[0])
+    assert after_wait["bootUnverified"] is True and after_wait["status"] == "failed", after_wait
+    assert not after_wait.get("externalCli"), after_wait
+    current = json.loads((runtime_dir / "omarchy-update/current.json").read_text(encoding="utf-8"))
+    assert current["bootUnverified"] is True, current
+
+    # 2. Explicit Dismiss hides the banner for the current login session while keeping the marker.
+    session("clear")
+    assert boot_marker.exists(), "Dismiss must not clear persistent boot-unverified marker"
+    assert session("status")["status"] == "idle"
+    assert not (runtime_dir / "omarchy-update/current.json").exists()
+
+    # 3. Logout + login wipes XDG_RUNTIME_DIR while boot-unverified persists -> status restores it.
+    shutil.rmtree(runtime_dir / "omarchy-update", ignore_errors=True)
+    relogged = session("status")
+    assert relogged["bootUnverified"] is True and relogged["status"] == "failed", relogged
+    assert (runtime_dir / "omarchy-update/current.json").exists()
+
+    # 4. A subsequent terminal update that verifies boot clears boot-unverified -> idle.
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        os.write(fd, f"{os.getpid()}\n".encode())
+        assert session("status").get("externalCli") is True
+        boot_marker.unlink()
+    finally:
+        os.close(fd)
+    assert session("wait-lock")["status"] == "idle"
+    assert not (runtime_dir / "omarchy-update/current.json").exists()
+
+
 globals()[sys.argv[1]]()
 PY
 
@@ -1143,6 +1206,7 @@ declare -A runs=(
   [missed_ending]="a run that ended without its controller is finished by status"
   [unknown_question]="a question the panel cannot answer goes to the terminal, and a progress bar is not a question"
   [terminal_preserves_unsafe]="an aborted terminal update preserves Do Not Reboot Yet and inherited flocks stay held"
+  [terminal_only_unsafe_and_logout]="a failed terminal update surfaces Do Not Reboot Yet without a prior GUI run and across logout/login"
   [prune_runs]="starting or clearing a run prunes old runtime directories"
 )
 declare -A pids=()
