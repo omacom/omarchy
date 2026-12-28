@@ -1116,9 +1116,9 @@ case "$*" in
   fi
   ;;
 "route show default")
-  if [[ -n ${TEST_DEFAULT_DEV:-} ]]; then
-    echo "default via 192.168.1.1 dev $TEST_DEFAULT_DEV"
-  fi
+  for dev in ${TEST_DEFAULT_DEVS:-${TEST_DEFAULT_DEV:-}}; do
+    echo "default via 192.168.1.1 dev $dev"
+  done
   ;;
 "-j route get "*)
   if [[ -n ${TEST_ROUTE_DEV:-} ]]; then
@@ -1180,6 +1180,10 @@ pass "network status prefers the Ethernet default route over idle Wi-Fi on a VPN
 status=$(TEST_DEFAULT_DEV=wlan0 TEST_ETHERNET_CONNECTED=1 network_status tun0)
 [[ $status == $'wifi\tHome\t70\t' ]] || fail "network status keeps Wi-Fi when it carries the default route and Ethernet is only local" "$status"
 pass "network status keeps Wi-Fi when it carries the default route and Ethernet is only local"
+
+status=$(TEST_DEFAULT_DEVS="tun0 wlan0" TEST_ETHERNET_CONNECTED=1 network_status tun0)
+[[ $status == $'wifi\tHome\t70\t' ]] || fail "network status skips a tunnel default route before Wi-Fi" "$status"
+pass "network status skips a tunnel default route before Wi-Fi"
 
 status=$(TEST_DEFAULT_DEV=wlan0 TEST_ETHERNET_CONNECTED=1 network_status ens18)
 [[ $status == $'ethernet\tens18\t\t' ]] || fail "network status keeps the physical route device" "$status"

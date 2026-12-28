@@ -52,7 +52,7 @@ default_route_device() {
       printf '%s' "$device"
       return
     fi
-  done < <(ip route show default 2>/dev/null | awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
+  done < <(ip route show default 2>/dev/null | awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); next } }')
 }
 
 prefer_wifi_over_tunnel() {
