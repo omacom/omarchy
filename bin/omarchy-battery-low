@@ -13,5 +13,7 @@ fi
 
 level=$1
 
-omarchy-notification-send -g 󱐋 "$(omarchy-i18n battery.lowTitle)" "$(omarchy-i18n battery.lowBody "$level")" -i battery-caution
+status=0
+omarchy-notification-send -g 󱐋 "$(omarchy-i18n battery.lowTitle)" "$(omarchy-i18n battery.lowBody "$level")" -i battery-caution || status=$?
 omarchy-hook battery-low "$level"
+exit "$status"

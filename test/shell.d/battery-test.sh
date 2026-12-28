@@ -130,3 +130,15 @@ assert(battery.shouldSaveUsage(at(1, 3590), 30, { at: at(2, 10), level: 30 }, fa
 assert(battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 40), level: 30 }, true), 'usage saves when forced by power or screen change')
 
 JS
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/.config/omarchy/hooks"
+echo 'echo "$1" >>"$HOME/levels"' >"$tmp/.config/omarchy/hooks/battery-low"
+printf '#!/bin/bash\nexit 7\n' >"$tmp/omarchy-notification-send"
+chmod +x "$tmp/omarchy-notification-send"
+status=0
+HOME="$tmp" PATH="$tmp:$ROOT/bin:$PATH" omarchy-battery-low 8 || status=$?
+(( status == 7 )) || fail "the warning reports the notification failure"
+[[ -f $tmp/levels && $(<"$tmp/levels") == "8" ]] || fail "the low battery hook receives the level once"
+pass "a failed notification still runs the low battery hook"
