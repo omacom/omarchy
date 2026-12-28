@@ -205,20 +205,24 @@ for target in "${succeeded_targets[@]}"; do
 done
 
 if [[ $initramfs_result == "ok" ]]; then
-  if [[ -n ${unresolved_targets["*"]:-} ]]; then
-    clear_unscoped=1
+  # A full rebuild also covers an unknown failure or a kernel since removed.
+  if (( ${#unresolved_targets[@]} )); then
+    all_rebuilt=0
     for pkgbase_file in "$modules_dir"/*/pkgbase; do
       [[ -f $pkgbase_file ]] || continue
       pkg=$(<"$pkgbase_file")
       pkg=${pkg%%[[:space:]]*}
       [[ -n $pkg ]] || continue
       if [[ -z ${succeeded_map["$pkg"]:-} ]]; then
-        clear_unscoped=0
+        all_rebuilt=0
         break
       fi
+      all_rebuilt=1
     done
-    if (( clear_unscoped )); then
-      unset 'unresolved_targets[*]'
+    if (( all_rebuilt )); then
+      for target in "${!unresolved_targets[@]}"; do
+        [[ -f /etc/mkinitcpio.d/$target.preset ]] || unset 'unresolved_targets[$target]'
+      done
     fi
   fi
 

@@ -761,6 +761,11 @@ OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarc
 printf '( 4/12) Updating Omarchy boot images...\n==> Starting build: 6.12.10-lts\n==> Image generation successful\n' >"$custom_log"
 OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
 [[ ! -s $events && -e $marker ]] || fail "a partial rebuild cleared a failed boot sync"
+printf 'removed-kernel\n' >"$marker"
+mv "$boot_mods/6.17.2-arch1-1" "$test_tmp/removed"
+OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
+[[ ! -s $events && ! -e $marker ]] || fail "a removed kernel still blocks reboot after rebuilding every installed kernel"
+mv "$test_tmp/removed" "$boot_mods/6.17.2-arch1-1"
 rm -f "$marker"
 pass "omarchy-update-analyze-logs tracks every preset and persists initramfs warnings across logouts"
 
