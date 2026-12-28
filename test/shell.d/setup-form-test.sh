@@ -456,47 +456,65 @@ pass "keyboard and language prompts survive early picker exit under pipefail"
 # Under Turkish collation/case-folding, I/i breaks ASCII ranges and ${var,,}.
 (
   loc_dir="$tmp_dir/locales"
-  mkdir -p "$loc_dir"
-  if ! LC_ALL=C locale -a | grep -ixE 'tr_TR\.utf-?8' >/dev/null; then
-    export LOCPATH=$loc_dir
-    localedef -i tr_TR -f UTF-8 "$LOCPATH/tr_TR.UTF-8" ||
-      fail "a private Turkish UTF-8 locale can be generated"
+  tr_ready=0
+  if LC_ALL=C locale -a 2>/dev/null | grep -ixE 'tr_TR\.utf-?8' >/dev/null; then
+    tr_ready=1
+  else
+    mkdir -p "$loc_dir"
+    loc_rc=0
+    localedef -i tr_TR -f UTF-8 "$loc_dir/tr_TR.UTF-8" >/dev/null 2>&1 || loc_rc=$?
+    if (( loc_rc <= 1 )) && LOCPATH=$loc_dir LANG=tr_TR.UTF-8 env -u LC_ALL -u LC_CTYPE -u LC_COLLATE bash -c 's=I; [[ ${s,,} != "i" && ! "i" =~ ^[a-z]$ ]]' 2>/dev/null; then
+      export LOCPATH=$loc_dir
+      tr_ready=1
+    fi
+  fi
+
+  if (( ! tr_ready )); then
+    skip "Turkish locale not available for setup-form locale tests"
+    exit 0
   fi
 
   unset LC_ALL LC_CTYPE LC_COLLATE
   export LANG=tr_TR.UTF-8
 
-  [[ $(omarchy_hostname_slug "Lenovo IdeaPad 320-15IKB") == "lenovo-ideapad-320-15ikb" ]] ||
-    fail "hostname slug preserves i under Turkish locale"
+  # Exec a child bash so glibc reads an exported LOCPATH from C environ.
+  bash -euo pipefail -c '
+    s=I
+    [[ ${s,,} != "i" && ! "i" =~ ^[a-z]$ ]] || { printf "Turkish locale not active in bash\n" >&2; exit 1; }
+    source "$1"
 
-  dmi_tr="$tmp_dir/dmi-tr"
-  mkdir -p "$dmi_tr"
-  printf 'LENOVO\n' >"$dmi_tr/sys_vendor"
-  printf 'Lenovo ideapad 320-15IKB\n' >"$dmi_tr/product_version"
-  [[ $(OMARCHY_DMI_DIR=$dmi_tr omarchy_hardware_name) == "lenovo ideapad320" ]] ||
-    fail "hardware name keeps i under Turkish locale"
-  (
+    [[ $(omarchy_hostname_slug "Lenovo IdeaPad 320-15IKB") == "lenovo-ideapad-320-15ikb" ]] ||
+      { printf "hostname slug dropped i\n" >&2; exit 1; }
+
+    dmi_tr="$2/dmi-tr"
+    mkdir -p "$dmi_tr"
+    printf "LENOVO\n" >"$dmi_tr/sys_vendor"
+    printf "Lenovo ideapad 320-15IKB\n" >"$dmi_tr/product_version"
+    [[ $(OMARCHY_DMI_DIR=$dmi_tr omarchy_hardware_name) == "lenovo ideapad320" ]] ||
+      { printf "hardware name dropped i\n" >&2; exit 1; }
+
     username=dhh
     OMARCHY_DMI_DIR=$dmi_tr omarchy_generate_hostname
     [[ $hostname == "dhh-lenovo-ideapad320" ]] ||
-      fail "generated hostname keeps i and passes validation under Turkish locale" "$hostname"
-  )
+      { printf "generated hostname failed validation: %s\n" "$hostname" >&2; exit 1; }
 
-  dmi_oem="$tmp_dir/dmi-oem"
-  mkdir -p "$dmi_oem"
-  printf 'TO BE FILLED BY O.E.M.\n' >"$dmi_oem/sys_vendor"
-  printf 'DEFAULT STRING\n' >"$dmi_oem/product_name"
-  oem_hw=$(OMARCHY_DMI_DIR=$dmi_oem omarchy_hardware_name)
-  [[ -z ${oem_hw// /} ]] ||
-    fail "uppercase firmware placeholders are filtered under Turkish locale" "$oem_hw"
+    dmi_oem="$2/dmi-oem"
+    mkdir -p "$dmi_oem"
+    printf "TO BE FILLED BY O.E.M.\n" >"$dmi_oem/sys_vendor"
+    printf "DEFAULT STRING\n" >"$dmi_oem/product_name"
+    oem_hw=$(OMARCHY_DMI_DIR=$dmi_oem omarchy_hardware_name)
+    [[ -z ${oem_hw// /} ]] ||
+      { printf "uppercase firmware placeholder leaked: %s\n" "$oem_hw" >&2; exit 1; }
 
-  en_prompt=$(OMARCHY_FORM_LANGUAGE=en omarchy_form_text setupForm.usernamePrompt)
-  id_prompt=$(OMARCHY_FORM_LANGUAGE=id omarchy_form_text setupForm.usernamePrompt)
-  [[ $id_prompt != "$en_prompt" ]] ||
-    fail "language code containing i selects its catalog under Turkish locale" "$id_prompt"
+    en_prompt=$(OMARCHY_FORM_LANGUAGE=en omarchy_form_text setupForm.usernamePrompt)
+    id_prompt=$(OMARCHY_FORM_LANGUAGE=id omarchy_form_text setupForm.usernamePrompt)
+    [[ $id_prompt != "$en_prompt" ]] ||
+      { printf "language code id fell back to English\n" >&2; exit 1; }
+  ' _ "${SETUP_FORM_SOURCE:-$ROOT/install/provisioning/setup-form.sh}" "$tmp_dir" ||
+    fail "setup form functions stay locale-independent under Turkish locale"
 
   run_prompt omarchy_prompt_username "0:alice"
   assert_status 0 "username containing i is accepted under Turkish locale"
   [[ $(field username) == "alice" ]] || fail "username containing i is preserved under Turkish locale"
+  pass "setup form ASCII ranges and case folding stay locale-independent under Turkish locale"
 )
-pass "setup form ASCII ranges and case folding stay locale-independent under Turkish locale"
