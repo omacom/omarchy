@@ -68,6 +68,7 @@ ollama
 ollama-cuda
 ollama-rocm
 ollama-vulkan
+omarchy-dictation
 omarchy-emacs
 once-bin
 openai-codex

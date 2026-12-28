@@ -66,7 +66,8 @@ PanelWindow {
   // An auto dock is glassy once its workspace has a window, and clear on
   // the wallpaper of an empty one.
   readonly property bool glassy: !!dock && (dock.background === "glassy" || (dock.background === "auto" && occupied))
-  readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace)
+  // Off, it still comes out for minimized windows nothing else brings back.
+  readonly property bool present: !!dock && (dock.visibility !== "off" || MinimizedWindows.needDock) && (floating || !!workspace)
   readonly property bool shown: present && fullscreenMode < 2
   // A hidden dock waits off screen until the pointer reaches its edge, and
   // stays while the pointer, a menu, or a drag still needs it. As it comes, the
@@ -81,7 +82,8 @@ PanelWindow {
   readonly property bool contentShown: shown && !tucked
 
   readonly property int gap: Style.spacing.xs
-  readonly property int iconSize: Math.round(36 * Style.fontScale)
+  // A theme's icons go no larger than lets the default apps fit a small screen.
+  readonly property int iconSize: Math.round(Math.max(16, Math.min(64, Number(Border.value("dock", "icon-size")) || 36)) * Style.fontScale)
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
   readonly property int iconInset: Style.spacing.md
@@ -434,8 +436,9 @@ PanelWindow {
   // of the screen edge, with more room past the ends than across: equal
   // room looks tighter at the ends, where the icons' own shapes fall away.
   // Along a side it is as wide as the slots: icons are as wide as they get
-  // more often than as tall, and a slim shelf pinches them.
-  Rectangle {
+  // more often than as tall, and a slim shelf pinches them. A theme's [dock]
+  // can draw it as a plate of its own.
+  BorderSurface {
     readonly property int inset: window.iconInset - Style.spacing.sm
     readonly property int past: Style.spacing.xxs
 
@@ -462,9 +465,13 @@ PanelWindow {
     }
 
     visible: on && window.present && body.tuck < window.slotSize + window.gap
-    opacity: body.opacity
-    color: Util.alpha(Commons.Color.background, 0.35)
-    radius: Math.round(window.slotSize * 0.2)
+    opacity: body.opacity * Border.alpha("dock", "background-alpha", 0.35)
+    color: Commons.Color.background
+    texture: Border.texture("dock")
+    // Fades the lines, the border and what's under them as one.
+    layer.enabled: !!texture || usesOverlayBorder
+    borderSpec: Border.surfaceSpec("dock", "border", "transparent", 0)
+    radius: texture ? 0 : Math.round(window.slotSize * 0.2)
     x: window.vertical ? body.x + window.leftInset : body.x - past
     y: window.vertical ? body.y - past : body.y + window.topInset + inset
     width: window.vertical ? window.slotSize : body.width + past * 2
@@ -679,7 +686,8 @@ PanelWindow {
 
     // A grid of app squares reads as "all apps" in any icon theme. Drawn
     // rather than taken from a font, so its edges stay crisp on the
-    // transparent dock and it fills its slot like the app icons beside it.
+    // transparent dock and it fills its slot like the app icons beside it. A
+    // theme's [dock] apps-icon names an icon to stand there instead.
     Item {
       x: window.leftInset + window.iconInset
       y: window.topInset + window.iconInset
@@ -690,7 +698,19 @@ PanelWindow {
 
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
 
+      AppIcon {
+        id: appsIcon
+        // Only an icon's name: a theme doesn't get to point at a file.
+        readonly property string name: (String(Border.value("dock", "apps-icon")).match(/^[\w.+-]+$/) || [""])[0]
+        anchors.fill: parent
+        // Without the icon, the library's stand-in for any app is no use here.
+        readonly property var library: window.dock ? window.dock.appLibrary : null
+        readonly property string found: name && library ? library.iconSource(name) : ""
+        source: found && found !== library.iconSource("") ? found : ""
+      }
+
       Grid {
+        visible: !appsIcon.ready
         // Snapped to device pixels, so a scaled display can use its half steps.
         readonly property real square: Math.round(window.iconSize * 0.185 * Screen.devicePixelRatio) / Screen.devicePixelRatio
         // A theme change fades it with the bar's palette.
@@ -843,6 +863,7 @@ PanelWindow {
     id: appIcon
 
     property url source
+    readonly property bool ready: current.status === Image.Ready || previous.source.toString() !== ""
 
     function reveal() {
       if (current.status !== Image.Loading && previous.source.toString() !== "") fadeIn.restart()
@@ -905,6 +926,9 @@ PanelWindow {
     y: window.popupY(window.menuSlot, menu)
     radius: Style.cornerRadius
     color: Commons.Color.popups.background
+    fillGradient: Commons.Color.popups.backgroundGradient
+    texture: Border.texture("popups")
+    shadowSection: "popups"
     borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
     padding: Style.spacing.sm
 
@@ -1014,6 +1038,9 @@ PanelWindow {
     y: window.submenuY(row, submenu)
     radius: Style.cornerRadius
     color: Commons.Color.popups.background
+    fillGradient: Commons.Color.popups.backgroundGradient
+    texture: Border.texture("popups")
+    shadowSection: "popups"
     borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
     padding: Style.spacing.sm
 
