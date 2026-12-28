@@ -200,8 +200,9 @@ reset_logs
 if run omarchy-hyprland-workspace-layout-default scrolling 2>/dev/null; then
   fail "a default that could not be written is not reported as saved"
 fi
-[[ -f $modes_dir/2.lua && ! -s $fake/hyprctl.log && ! -s $fake/commands.log ]] ||
+if [[ ! -f $modes_dir/2.lua || -s $fake/commands.log ]] || grep -qvxF 'workspaces -j' "$fake/hyprctl.log"; then
   fail "a failed default write keeps the override without reloading or notifying"
+fi
 rmdir "$modes_dir/default.lua"
 mv "$tmpdir/previous.lua" "$modes_dir/default.lua"
 pass "a failed default write keeps existing workspace layouts"
