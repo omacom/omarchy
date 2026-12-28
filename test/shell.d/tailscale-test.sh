@@ -794,6 +794,20 @@ OMARCHY_PATH="$ROOT" HOME="$send_dir" PATH="$send_dir/bin:$ROOT/bin" \
 [[ ! -e $send_dir/chooser.called ]] || fail "tailscale send skips the file chooser when tailscale CLI is missing"
 pass "tailscale send refuses cleanly when the tailscale CLI is missing"
 
+# A filename can look like an option to both basename and the notification command.
+mkdir "$send_dir/transfer"
+printf '#!/bin/bash\necho "$*" >"$HOME/sent"\n' >"$send_dir/transfer/tailscale"
+printf '#!/bin/bash\necho "${13}" >"$HOME/body"\n' >"$send_dir/transfer/busctl"
+chmod +x "$send_dir/transfer/"{tailscale,busctl}
+(
+  cd "$send_dir"
+  touch -- --image
+  HOME="$send_dir" PATH="$send_dir/transfer:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-tailscale-send" laptop --image
+)
+[[ $(<"$send_dir/sent") == *" -- --image laptop:" ]] || fail "tailscale sends the literal filename"
+[[ $(<"$send_dir/body") == "--image" ]] || fail "tailscale notification keeps the filename as text"
+pass "tailscale sends a single file whose name begins with a dash"
+
 # Bridges write to the global git config, which must be the fixtures' own.
 unset GIT_CONFIG_GLOBAL
 
