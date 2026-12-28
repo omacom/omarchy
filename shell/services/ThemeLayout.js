@@ -1,5 +1,3 @@
-.pragma library
-
 // What the theme in use sets of shell.json (unpacked/shell.json, written by
 // omarchy-theme-unpack from its [bar], [dock] and [desktop]) goes over the
 // user's own, key by key, and never into their file. null takes a key away.
@@ -51,8 +49,9 @@ function lay(own, theme) {
 }
 
 // The two halves of a changed config. What the theme sets goes with the theme,
-// and the rest is the user's.
-function split(next, own, theme) {
+// and the rest is the user's. `theme` has the user's changes so far, which may
+// have dropped a widget that `original` says the theme gave a setting.
+function split(next, own, theme, original) {
   var mine = clone(next)
   var themed = clone(theme)
   for (var section in theme) {
@@ -65,15 +64,18 @@ function split(next, own, theme) {
     if (!own[section] && !Object.keys(plain(next[section])).some(function(key) { return !(key in theme[section]) })) delete mine[section]
   }
   mine = clone(mine)
+  // With no bar of the user's own, they keep the fallback one.
+  if (theme.bar && !own.bar) delete mine.bar
   if (!plain(theme.bar).layout) return { own: mine, theme: themed }
 
   var before = widgets(clone(theme))
+  var given = widgets(clone(original))
   var kept = widgets(mine)
   var after = widgets(themed)
   for (var id in after) {
     var item = after[id]
     var added = !(id in before)
-    if (item && kept[id] && (added || before[id])) share(item, kept[id], added ? { id: id } : before[id], added)
+    if (item && kept[id] && before[id] !== null && given[id] !== null) share(item, kept[id], given[id] || { id: id }, added)
     else if (added && !(id in kept) && plain(mine.bar).layout) {
       // A widget just put on the bar stays when the theme goes.
       for (var place in themed.bar.layout)
@@ -88,10 +90,12 @@ function split(next, own, theme) {
 function share(item, settings, set, added) {
   for (var key in Object.assign({}, settings, item)) {
     if (key in set) {
-      if (!(key in item)) item[key] = null
+      if (!(key in item) && !added) item[key] = null
     } else if (key in item) {
       settings[key] = item[key]
       delete item[key]
     } else if (!added) delete settings[key]
   }
 }
+
+if (typeof module !== "undefined") module.exports = { lay: lay, split: split }

@@ -186,7 +186,7 @@ ShellRoot {
     var payload = JSON.parse(JSON.stringify(nextConfig))
     payload.version = 1
     if (Object.keys(themeLayout).length > 0) {
-      var parts = ThemeLayout.split(payload, ownShellConfig, themeLayout)
+      var parts = ThemeLayout.split(payload, ownShellConfig, themeLayout, parsedObject(themeLayoutText))
       payload = parts.own
       themeLayout = parts.theme
       themeEditsFile.setText(JSON.stringify({ theme: themeLayoutText, layout: themeLayout }) + "\n")
