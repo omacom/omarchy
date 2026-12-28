@@ -249,6 +249,15 @@ grep -q "update.hyprlandReboot" "$test_tmp/restart-prompts" ||
   fail "omarchy-update-restart offers a reboot when a later Hyprland PID runs a deleted binary" "$(cat "$test_tmp/restart-prompts")"
 pass "omarchy-update-restart checks every Hyprland PID for a deleted executable"
 
+printf '#!/bin/bash\nexit 0\n' >"$restart_bin/gum"
+printf '#!/bin/bash\nexit 7\n' >"$restart_bin/omarchy-system"
+chmod +x "$restart_bin/omarchy-system"
+reboot_status=0
+HOME="$restart_home" OMARCHY_KERNEL_MODULES_PATH="$test_tmp/modules" PATH="$restart_bin" \
+  "$ROOT/bin/omarchy-update-restart" --reboot-only >/dev/null || reboot_status=$?
+(( reboot_status == 7 )) || fail "a failed reboot request reaches the updater" "status $reboot_status"
+pass "omarchy-update-restart reports a failed reboot request"
+
 # Exercise the service phase an older updater executes after replacing its package.
 restart_with_marker="$test_tmp/restart-with-marker"
 sed "s#/var/lib/omarchy/first-update#$test_tmp/first-update#" "$ROOT/bin/omarchy-update-restart" >"$restart_with_marker"

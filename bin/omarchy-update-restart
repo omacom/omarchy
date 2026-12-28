@@ -16,8 +16,7 @@ confirm_reboot() {
   if [[ ${OMARCHY_UPDATE_UNATTENDED:-0} == "1" ]]; then
     echo "$(omarchy-i18n update.rebootLater "$1" "omarchy-system reboot")"
   elif gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$1"; then
-    omarchy-system reboot
-    exit 0
+    exec omarchy-system reboot
   fi
 }
 
