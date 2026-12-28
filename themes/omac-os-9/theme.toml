@@ -101,7 +101,7 @@ icons = [
   { id = "browser", label = "56k" },
   { id = "terminal", label = "Shell" },
   { id = "settings", label = "Control Panels" },
-  { id = "trash", label = "Eject?" },
+  "trash",
 ]
 
 [lock]
