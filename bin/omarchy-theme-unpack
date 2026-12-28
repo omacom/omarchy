@@ -391,8 +391,32 @@ def shell_value(value):
     return f'"{value}"'
 
 
+# Terminals read the user's own config after the theme's, so fontconfig puts the
+# theme's font first, in them alone. Every app can see the theme's fonts folder
+# while it is on, so its fonts take names no other has, which omarchy-font-list
+# leaves out, and come last for a character that an app's own font lacks.
+def terminal_font(name):
+    rules = "\n".join(f"""  <match target="pattern">
+    <test name="prgname"><string>{terminal}</string></test>
+    <edit name="family" mode="prepend_first" binding="strong"><string>Omarchy theme {name}</string><string>{name}</string></edit>
+  </match>""" for terminal in ("alacritty", "foot", "ghostty", "kitty"))
+    return f"""<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <dir>~/.local/state/omarchy/current/theme/fonts</dir>
+  <match target="scan">
+    <test name="file" compare="contains"><string>/omarchy/current/theme/fonts</string></test>
+    <edit name="family" mode="assign"><plus><string>Omarchy theme </string><name>family</name></plus></edit>
+    <edit name="order" mode="assign"><int>1000</int></edit>
+  </match>
+{rules}
+</fontconfig>"""
+
+
 def terminals(section):
-    values = checked(section, {"opacity": number(0, 1), "blur": boolean}, "terminal")
+    values = checked(section, {"opacity": number(0, 1), "blur": boolean,
+                               "font": text(r"\w[\w .+-]{0,99}", "a font's name")}, "terminal")
+    font = values.pop("font", None)
     lines = {"alacritty.toml": ["[window]"], "foot.ini": ["[colors-dark]"], "ghostty.conf": [], "kitty.conf": []}
     if "opacity" in values:
         opacity = values["opacity"]
@@ -407,7 +431,7 @@ def terminals(section):
         lines["kitty.conf"].append(f"background_blur {20 if blur else 0}")
         # GTK asks for blur in its CSS.
         lines["ghostty.conf"] += [f"gtk-custom-css = {OMARCHY_PATH}/default/gtk/glass.css"] if blur else []
-    return lines if values else {}
+    return lines if values else {}, font and terminal_font(font)
 
 
 def shell(section):
@@ -575,7 +599,7 @@ def unpack(directory, untrusted, chosen=None):
         warn(f"[colors] leaves out {', '.join(missing)}, which terminals and other apps need")
     pick_backgrounds(directory, mode)
 
-    settings = terminals(document.get("terminal", {}))
+    settings, font = terminals(document.get("terminal", {}))
     section = dict(table(document.get("hyprland", {}), "hyprland"))
     # Terminals only ask for blur. Hyprland draws it, and has it off.
     if "blur=yes" in settings.get("foot.ini", ()):
@@ -619,7 +643,8 @@ def unpack(directory, untrusted, chosen=None):
 
     # What stands in for the user's own pick while the theme is on.
     cursors = checked(document.get("cursors", {}), {"name": text(r"[\w][\w .+-]{0,99}", "a cursor set's name")}, "cursors")
-    for file, value in (("cursors", cursors.get("name")), ("layout", layout.get("layout"))):
+    for file, value in (("cursors", cursors.get("name")), ("layout", layout.get("layout")),
+                        ("fontconfig.conf", font)):
         if value:
             write(f"{directory}/unpacked/{file}", value + "\n")
     checked(document.get("branding", {}), {
@@ -646,7 +671,7 @@ def describe(path):
 # Staging it reports everything, so that is done to a copy without the wallpapers.
 def check_theme(directory, mode):
     with tempfile.TemporaryDirectory() as scratch:
-        shutil.copytree(directory, f"{scratch}/theme", ignore=shutil.ignore_patterns(".*", "backgrounds"),
+        shutil.copytree(directory, f"{scratch}/theme", ignore=shutil.ignore_patterns(".*", "backgrounds", "unpacked"),
                         symlinks=True)
         unpack(f"{scratch}/theme", os.path.isdir(f"{directory}/.git"), mode)
 

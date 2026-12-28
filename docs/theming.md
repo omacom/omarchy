@@ -86,6 +86,7 @@ style = "popin 87%"
 [terminal]
 opacity = 0.92
 blur = true
+font = "JetBrainsMono Nerd Font"
 
 [shell.menu]
 selected_background = "accent"
@@ -125,7 +126,7 @@ opacity = 0.98
 | `[hyprland.animations]` | One entry per Hyprland animation: `false`, or a table with `speed`, `curve` (four numbers, or a curve Omarchy has) and optionally `style`. An angle's `loop` style isn't taken, since it draws every frame even when nothing moves |
 | `[windows.titlebar]` | Floating windows' titlebars: `height`, `color` and `color_inactive`, `image` and `image_inactive`, `icon` and `title` (whether to show the app's icon and name), `font`, `font_size`, `font_weight`, `align`, `text_color`, `text_color_inactive`, `text_plate` (a color behind the title) and `text_plate_padding`, `padding`, `button_padding`, and [`buttons`](#titlebars-and-frames) |
 | `[windows.frame]` | A [frame](#titlebars-and-frames) around every window: `image`, `image_inactive`, `size`, `slice` and `repeat` |
-| `[terminal]` | `opacity` (0 to 1) and `blur`, for all four terminals |
+| `[terminal]` | `opacity` (0 to 1), `blur` and [`font`](#terminals), for all four terminals |
 | `[shell.<section>]` | What [`shell.toml`](#surface-tokens) sets, over the generated values, with `_` for `-` |
 | `[keyboard]`, `[browser]` | `color`, for the keyboard's lights and the browser's toolbar |
 | `[branding]` | `about` and `screensaver`, each a text file, PNG or SVG in the theme |
@@ -173,6 +174,8 @@ Hyprland draws the pictures itself, so `omarchy-theme-unpack` draws each once fi
 ### Terminals
 
 `[terminal]` applies to Alacritty, Foot, Ghostty and Kitty alike. What it leaves out is left to the user's own terminal config and Appearance > Window Transparency. An `opacity` it sets adds to the fade Glassy puts on the whole window. `blur = true` also turns on Hyprland's blur, unless `[hyprland.blur]` sets `enabled` itself, and the rest of `[hyprland.blur]` says how it looks. Foot reads blur only at launch, so a change to it shows in new windows.
+
+`font` is a font's own name, one on the system or in the theme's [`fonts/` folder](#a-themes-own-icons-screensaver-and-fonts). It shows in new windows, at the size the user has, and one that isn't found leaves the user's in use. Terminal configs aren't touched: `omarchy-theme-unpack` writes a fontconfig rule for the four terminals, which `50-omarchy.conf` includes, so theirs is back with the next theme. A font picked with `omarchy font set` while the theme is on takes the theme's place, and Kitty always keeps one named in its own config.
 
 ### Checks
 
@@ -603,7 +606,7 @@ A theme can hold an `icons/` folder, laid out as an icon set, as it can hold [cu
 
 A `screensaver/` folder is shown in place of the picked screensaver in the same way. It has no code to run either, only a shader or a movie: [screensavers.md](screensavers.md#a-themes-own) says what goes in it.
 
-A `fonts/` folder holds the fonts the theme's `shell.toml`, or `[shell.font]` and `[shell.bar]` in its `theme.toml`, name, as a file name alone. The shell loads them from there, so nothing is installed, and the terminal keeps the font its user picked. In `shell.toml`:
+A `fonts/` folder holds the fonts the theme's `shell.toml`, or `[shell.font]` and `[shell.bar]` in its `theme.toml`, name, as a file name alone. The shell loads them from there, so nothing is installed. Terminals keep the font their user picked, unless [`font` in `[terminal]`](#terminals) names one. In `shell.toml`:
 
 - `[font]` `family` is the font's own name, and letters the bar, menus, panels and notifications. `file` is the font file that holds it, which does nothing without `family` and is left out for a font already on the system.
 - `[bar]` `icon-file` draws the bar's icons, at the code points the bar already uses. One it lacks stays as it is. With glyphs 14 pixels across on a grid of 16, `icon-size = 14` and `icon-font = 16` show them pixel for pixel.
