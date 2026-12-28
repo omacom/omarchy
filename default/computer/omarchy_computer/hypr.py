@@ -14,6 +14,8 @@ AGENT_WORKSPACE = "special:agent"
 FOREGROUND = True
 # Whether the command line is in the agent's own desktop (desktop.py), where FOREGROUND drives that desktop.
 DESKTOP = False
+# Visible CLI actions can show a target over the person's apps.
+SHOW_ACTIONS = False
 
 
 def _socket_query(path: Path, what: str, deadline: float):
@@ -103,11 +105,13 @@ def active_address() -> str:
   return active.get("address", "") if isinstance(active, dict) else ""
 
 
-def dispatch_all(luas: list, chunk: int = 200) -> None:
+def dispatch_all(luas: list, chunk: int = 200, ready=None) -> None:
   """Run many Lua dispatchers a batch of hyprctl calls at a time, so a run of keys is not a process per key
   and a long one still fits in one argument."""
   for start in range(0, len(luas), chunk):
     part = luas[start : start + chunk]
+    if ready is not None:
+      ready()
     proc = subprocess.run(["hyprctl", "--batch", " ; ".join(f"dispatch {lua}" for lua in part)],
                           capture_output=True, text=True, timeout=30)
     answers = [line for line in proc.stdout.split() if line]
@@ -134,6 +138,7 @@ def describe(c: dict, focused: str, visible: set, scales: dict | None = None) ->
     "fullscreen": bool(c.get("fullscreen")),
     "xwayland": c.get("xwayland", False),
     "pid": c.get("pid"),
+    "stable_id": c.get("stableId"),
     "scale": (scales or {}).get(c.get("monitor"), 1),
   }
 
@@ -244,7 +249,7 @@ def focus(window: dict) -> None:
 
 
 def covering(window: dict, x: float, y: float, width: float = 1, height: float = 1,
-             raised: bool | None = None) -> dict | None:
+             raised: bool | None = None, among: list | None = None) -> dict | None:
   """An on-screen window over part of this box, as far as Hyprland's layers tell: a scratchpad window,
   a pinned one, a fullscreen one, or a floating one over a tiled window, or over a floating one that is
   not raised. raised (default: whether it has focus) says the window is or will be focused, which lifts
@@ -252,7 +257,7 @@ def covering(window: dict, x: float, y: float, width: float = 1, height: float =
   if raised is None:
     raised = window.get("focused", False)
   special = lambda w: str(w["workspace"]).startswith("special")
-  for w in windows():
+  for w in windows() if among is None else among:
     if w["address"] == window["address"] or not w["visible"]:
       continue
     if w["x"] >= x + width or x >= w["x"] + w["width"] or w["y"] >= y + height or y >= w["y"] + w["height"]:
