@@ -15,8 +15,6 @@ Item {
   property var manifest: null
 
   property bool opened: false
-  property string filterText: ""
-  onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
   readonly property string activeFilterText: filterInput.effectiveText
   onActiveFilterTextChanged: {
     if (!root.opened) return
@@ -54,7 +52,6 @@ Item {
 
   function open(payloadJson) {
     filterInput.clearAll()
-    root.filterText = ""
     root.opened = true
     root.selectedIndex = 0
     root.cursorActive = true
@@ -261,14 +258,13 @@ Item {
             color: root.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.heading
-            onTextChanged: if (text !== root.filterText) root.filterText = text
           }
 
           Text {
             textFormat: Text.PlainText
             anchors.fill: filterInput
             verticalAlignment: Text.AlignVCenter
-            visible: !root.filterText && !filterInput.preeditText
+            visible: !root.activeFilterText
             text: Commons.I18n.t("emojis.search")
             color: root.foreground
             opacity: 0.58

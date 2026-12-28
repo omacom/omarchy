@@ -34,10 +34,8 @@ Item {
   property int requestSerial: 0
   property int applySerial: 0
   property string doneFile: ""
-  property string filterText: ""
   // The group of themes that is open, if one is.
   property string group: ""
-  onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
   readonly property string activeFilterText: filterInput.effectiveText
   onActiveFilterTextChanged: {
     if (!root.opened || !root.filterable) return
@@ -232,7 +230,6 @@ Item {
   function showGroup(name, path) {
     disarmPointer()
     filterInput.clearAll()
-    filterText = ""
     group = name
     selectedIndex = ImagePickerModel.nextSelectedIndexForFilter(imageArray, ImagePickerModel.indexForSelectedImage(imageArray, path), "", name)
   }
@@ -327,7 +324,7 @@ Item {
     requestActive = false
     selectionFile = ""
     doneFile = ""
-    filterText = ""
+    filterInput.clearAll()
     root.opened = false
   }
 
@@ -376,7 +373,6 @@ Item {
     showLabels = nextShowLabels === true || nextShowLabels === "true"
     filterable = nextFilterable === true || nextFilterable === "true"
     filterInput.clearAll()
-    filterText = ""
     group = ""
     layoutSettled = false
     disarmPointer()
@@ -844,7 +840,6 @@ Item {
     showLabels = nextShowLabels === true || nextShowLabels === "true"
     filterable = nextFilterable === true || nextFilterable === "true"
     filterInput.clearAll()
-    filterText = ""
     layoutSettled = false
     disarmPointer()
 
@@ -942,9 +937,13 @@ Item {
               return
             }
             if (event.key === Qt.Key_Escape) {
-              if (filterInput.effectiveText) filterInput.clearAll()
-              else if (root.group) root.showGroup("", "group:" + root.group)
-              else root.cancel()
+              if (root.activeFilterText) {
+                filterInput.clearAll()
+              } else if (root.group) {
+                root.showGroup("", "group:" + root.group)
+              } else {
+                root.cancel()
+              }
               event.accepted = true
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
               root.applySelected()
@@ -1177,7 +1176,6 @@ Item {
           opacity: 0
           font.pixelSize: Style.font.title
           horizontalAlignment: TextInput.AlignHCenter
-          onTextChanged: if (text !== root.filterText) root.filterText = text
         }
 
         Text {

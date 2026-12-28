@@ -213,7 +213,7 @@ function deleteContext(path, extras, inThemeMode, inThemeDeleteMode = false) {
     activeFilterText: '', group: '',
     deleteThemeProc: { running: false, command: [] },
     deleteConfirm: { selectedIndex: 0 },
-    filterInput: { commits: 0, commitComposition() { this.commits += 1 } },
+    filterInput: { commitComposition() {} },
     ImagePickerModel: picker,
     nameForPath: picker.nameForPath,
     currentPath() { return path }
@@ -468,7 +468,7 @@ const coldOpenFns = [
 ].join('\n')
 const coldCtx = {
   requestSerial: 0, requestActive: true, selectionFile: '/tmp/sel', doneFile: '/tmp/done',
-  filterText: '', group: '', releasedDoneFiles: [],
+  filterInput: { clearAll() {} }, group: '', releasedDoneFiles: [],
   themeRows: '', backgroundRows: '', themeOpenPending: false, backgroundOpenPending: false,
   themeMode: false, themeDeleteMode: false, opened: true, deleteSelectionPath: '', selectedImage: '', imageRows: '',
   awaitingDeleteRefresh: false, openedThemes: 0,
@@ -490,7 +490,7 @@ coldCtx.updateThemeRows('/themes/a.png')
 assertEqual(coldCtx.openedThemes, 0, 'a superseded theme scan caches rows without opening over pending backgrounds')
 
 const bgLoadRoot = {
-  filterText: '', group: '', selectedImage: '', requestSerial: 1, backgroundMode: true,
+  activeFilterText: '', group: '', selectedImage: '', requestSerial: 1, backgroundMode: true,
   initialBackgroundSelection: '',
   indexForSelectedImage(images) { return picker.indexForSelectedImage(images, this.selectedImage) },
   currentPath() { return this.imageArray[this.selectedIndex]?.filePath || '' },
