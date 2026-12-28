@@ -36,11 +36,14 @@ config="${XDG_CONFIG_HOME:-$HOME/.config}"
 # linked in their primary homes even when CLAUDE_CONFIG_DIR, CODEX_HOME or
 # GROK_HOME select an added account: each account home links that file back
 # to the primary one (omarchy-agent-account-state's shared_files).
+# OmO also honors the agent directory overrides of Senpi and Pi.
+omo_dir=${OMO_CODING_AGENT_DIR:-${SENPI_CODING_AGENT_DIR:-${PI_CODING_AGENT_DIR:-${OMO_HOME:-$HOME/.omo}/agent}}}
 declare -A links=(
   [config]="$config/AGENTS.md"
   [claude]="$HOME/.claude/CLAUDE.md"
   [codex]="$HOME/.codex/AGENTS.md"
   [pi]="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/AGENTS.md"
+  [omo]="$omo_dir/AGENTS.md"
   [opencode]="${OPENCODE_CONFIG_DIR:-$config/opencode}/AGENTS.md"
   [agy]="$HOME/.gemini/config/AGENTS.md"
   [grok]="$HOME/.grok/AGENTS.md"

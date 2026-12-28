@@ -1708,6 +1708,17 @@ for noop in omp kimi dsh devin muse openclaw hermes cursor-agent ori local; do
     fail "omarchy-agent-instructions is silent on stderr for no-link harness $noop" "$(<"$test_tmp/instructions.err")"
 done
 
+(
+  export HOME="$instructions_home"
+  unset OMO_CODING_AGENT_DIR SENPI_CODING_AGENT_DIR PI_CODING_AGENT_DIR OMO_HOME
+  omarchy-agent-instructions omo >/dev/null
+  [[ $HOME/.omo/agent/AGENTS.md -ef $HOME/.agents/AGENTS.md ]] ||
+    fail "OmO reads the shared instructions from its agent directory"
+  OMO_CODING_AGENT_DIR="$HOME/custom" omarchy-agent-instructions omo >/dev/null
+  [[ $HOME/custom/AGENTS.md -ef $HOME/.agents/AGENTS.md ]] ||
+    fail "OmO reads the shared instructions from a custom agent directory"
+)
+
 HOME="$instructions_home" omarchy-agent-instructions codex crush >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err" ||
   fail "omarchy-agent-instructions links valid harnesses" "$(<"$test_tmp/instructions.err")"
 [[ -L $instructions_home/.codex/AGENTS.md && -L $instructions_home/.config/AGENTS.md && ! -s $test_tmp/instructions.err ]] ||
