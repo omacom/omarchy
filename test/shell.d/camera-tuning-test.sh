@@ -131,6 +131,18 @@ run_tuning on >/dev/null
 grep -q "try-restart wireplumber.service" "$CALLS" || fail "on restarts wireplumber when Front Camera is not yet listed"
 default_env="$(cat "$work/config/omarchy/camera-relay.env")"
 
+# Failed override changes must not apply stale settings or restart the camera.
+for command in install rm; do
+  printf '#!/bin/bash\n[[ ${!#} != */camera.conf ]] || exit 1\nexec /usr/bin/%s "$@"\n' "$command" >"$work/bin/$command"
+  chmod +x "$work/bin/$command"
+done
+: >"$CALLS"
+echo 'gamma=1.25' >"$work/config/omarchy/camera.conf"
+! run_tuning reset >"$work/out" 2>&1 || fail "reset reports a failed override removal" "$(<"$work/out")"
+! run_tuning set gamma=1.65 >"$work/out" 2>&1 || fail "set reports a failed override write" "$(<"$work/out")"
+[[ ! -s $CALLS ]] || fail "failed override changes leave the relay alone" "$(<"$CALLS")"
+rm "$work/bin/install" "$work/bin/rm"
+
 # 4. User override via 'set' updates ~/.config/omarchy/camera.conf and re-renders env
 : >"$CALLS"
 run_tuning set gamma=1.65 contrast=1.1 saturation=1.3 >/dev/null

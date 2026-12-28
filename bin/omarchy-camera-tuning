@@ -251,6 +251,7 @@ case "$action" in
     ;;
 
   set)
+    set -e
     if (($# == 0)); then
       echo "Usage: omarchy-camera-tuning set key=value [key=value ...]" >&2
       echo "Allowed keys: brightness, gamma, contrast, saturation, warmth, tint, width, height, framerate, format, card_label" >&2
@@ -303,6 +304,7 @@ case "$action" in
     ;;
 
   reset)
+    set -e
     rm -f "$override_file"
     echo "Cleared user overrides ($override_file)."
     exec "$0" on --live
