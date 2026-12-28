@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 
 # omarchy:summary=Turn a theme's theme.toml into the files Omarchy reads
-# omarchy:args=[--untrusted] | --colors <theme.toml> [mode] | --modes <theme.toml> | --json <theme.toml> | --check <theme-dir> [mode]
+# omarchy:args=[--untrusted] | --colors <theme.toml> [mode] | --modes <theme.toml> | --json <theme.toml> | --groups <theme.toml>... | --check <theme-dir> [mode]
 # omarchy:hidden=true
 
 # theme.toml holds a whole theme, light and dark. In the theme omarchy-theme-set
@@ -16,6 +16,7 @@
 #   --colors     print the colors.toml the theme gives in the mode it is in
 #   --modes      print that mode, then any other the theme has
 #   --json       print every mode's settings and full palette, for Theme Studio
+#   --groups     print the name and group of each theme that is in one, for the picker
 #   --check      report what is wrong with a theme that isn't staged
 
 import glob
@@ -523,7 +524,9 @@ ICONS = ("computer", "disk", "home", "documents", "network", "terminal", "browse
 LAYOUT = text("tiling|scrolling|floating", '"tiling", "scrolling" or "floating"')
 MODE = text("light|dark", '"light" or "dark"')
 LINE = text(r"[^\x00-\x1f]*", "a line of text")
-THEME = {"name": LINE, "author": LINE, "description": LINE, "mode": MODE}
+# The picker keeps a group's previews in a folder of this name.
+GROUP = text(r"[^\x00-\x1f/.][^\x00-\x1f/]{0,39}", "up to 40 letters, without a slash or a dot at the start")
+THEME = {"name": LINE, "author": LINE, "description": LINE, "group": GROUP, "mode": MODE}
 
 
 def load(path, chosen=None):
@@ -751,6 +754,14 @@ if __name__ == "__main__":
     elif len(args) == 2 and args[0] == "--modes":
         _, mode, others = load(args[1])
         print("\n".join(filter(None, [mode, *others])))
+    elif len(args) > 1 and args[0] == "--groups":
+        for path in args[1:]:
+            try:
+                with open(path, "rb") as file:
+                    group = GROUP(tomllib.load(file)["theme"]["group"])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            print(os.path.basename(os.path.dirname(path)), group, sep="\t")
     elif len(args) == 2 and args[0] == "--json":
         print(json.dumps(describe(args[1]), default=str))
     elif len(args) in (2, 3) and args[0] == "--check":
@@ -759,4 +770,4 @@ if __name__ == "__main__":
         unpack(STAGED, bool(args))
     else:
         sys.exit("Usage: omarchy-theme-unpack [--untrusted] | --colors <theme.toml> [mode] | --modes <theme.toml> | "
-                 "--json <theme.toml> | --check <theme-dir> [mode]")
+                 "--json <theme.toml> | --groups <theme.toml>... | --check <theme-dir> [mode]")

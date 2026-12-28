@@ -38,7 +38,7 @@ Colors and wallpapers are enough for most themes. When asked for a full theme, o
 
 A full theme has all of these, and asked for one of them, add only that one:
 
-- `[theme]` with a `name`, a `description` and the `mode` to start in.
+- `[theme]` with a `name`, a `description` and the `mode` to start in. A `group` only when asked: themes that share one are one card in the theme picker.
 - `[dark.colors]` and `[light.colors]`, each a whole palette, with at least one wallpaper each in `backgrounds/dark/` and `backgrounds/light/`. The light one is the same idea by day, not the dark one inverted. Everything else refers to colors by name (`"accent magenta 45deg"`), so it follows the mode, and `[light.*]` changes only what has to differ, such as softer shadows.
 - `[hyprland]` with gaps, borders and corners, `[hyprland.blur]`, `[hyprland.shadow]`, and `[hyprland.animations]` for at least `windows`, `workspaces`, `layers` and `fade`. Leave `layout` out unless asked: it changes how the desktop works, not how it looks.
 - `[windows.titlebar]` and `[windows.frame]` only when asked: they put pictures you draw on the windows' titlebars and around the windows.

@@ -210,7 +210,7 @@ function deleteContext(path, extras, inThemeMode, inThemeDeleteMode = false) {
     deleteConfirmOpen: false,
     imageArray: [{ filePath: path }],
     selectedIndex: 0,
-    filterText: '',
+    filterText: '', group: '',
     deleteThemeProc: { running: false, command: [] },
     deleteConfirm: { selectedIndex: 0 },
     ImagePickerModel: picker,
@@ -379,6 +379,17 @@ const withMore = picker.loadRows('/p/nord.png\nmore:')
 assertDeepEqual([picker.matchingIndices(withMore, 'nord'), picker.matchingIndices(withMore, 'dune')], [[0, 1], [1]],
   'the last card stays whatever is typed')
 
+const previews = '/c/theme-selector/previews'
+const grouped = picker.loadRows([`${previews}/nord.png`, `${previews}/zen.png`, `${previews}/groups/Lone/solo.png`,
+  `${previews}/groups/Vintage Machines/amiga.png`, `${previews}/groups/Vintage Machines/c64.png`, 'more:'].join('\n'))
+const shown = (filter, group) => picker.matchingIndices(grouped, filter, group).map(index => picker.labelForPath(grouped[index].filePath))
+assertDeepEqual(shown('', '').slice(0, -1), ['Nord', 'Zen', 'Solo', 'Vintage Machines'], 'a group of themes is one card, and a theme alone in one is listed with the others')
+assertDeepEqual(shown('', 'Vintage Machines'), ['Amiga', 'C64'], 'an open group shows its themes alone')
+assertDeepEqual(shown('group', ''), ['More:'], 'the card of a group is found by its name alone')
+assertEqual(picker.loadRows(['a', 'b'].map(name => `${previews}/groups/constructor/${name}.png`).join('\n')).length, 3, 'a group can have any name')
+assertEqual(shown('c64', '')[0], 'C64', 'typing finds a theme inside a group')
+assertEqual(grouped[picker.nextSelectedIndexForFilter(grouped, 4, '', '')].filePath, 'group:Vintage Machines', 'a theme in use inside a group selects the card of the group')
+
 updateCtx.awaitingDeleteRefresh = true
 updateCtx.deleteSelectionPath = '/p/alpha.png'
 updateCtx.themeRows = 'new-rows'
@@ -451,7 +462,7 @@ const coldOpenFns = [
 ].join('\n')
 const coldCtx = {
   requestSerial: 0, requestActive: true, selectionFile: '/tmp/sel', doneFile: '/tmp/done',
-  filterText: '', releasedDoneFiles: [],
+  filterText: '', group: '', releasedDoneFiles: [],
   themeRows: '', backgroundRows: '', themeOpenPending: false, backgroundOpenPending: false,
   themeMode: false, themeDeleteMode: false, opened: true, deleteSelectionPath: '', selectedImage: '', imageRows: '',
   awaitingDeleteRefresh: false, openedThemes: 0,
@@ -473,7 +484,7 @@ coldCtx.updateThemeRows('/themes/a.png')
 assertEqual(coldCtx.openedThemes, 0, 'a superseded theme scan caches rows without opening over pending backgrounds')
 
 const bgLoadRoot = {
-  filterText: '', selectedImage: '', requestSerial: 1, backgroundMode: true,
+  filterText: '', group: '', selectedImage: '', requestSerial: 1, backgroundMode: true,
   initialBackgroundSelection: '',
   indexForSelectedImage(images) { return picker.indexForSelectedImage(images, this.selectedImage) },
   currentPath() { return this.imageArray[this.selectedIndex]?.filePath || '' },

@@ -130,7 +130,7 @@ opacity = 0.98
 
 | Section | What it sets |
 | --- | --- |
-| `[theme]` | `name`, `author` and `description`, and the `mode` to start in, `light` or `dark` |
+| `[theme]` | `name`, `author` and `description`, the `mode` to start in, `light` or `dark`, and a [`group`](#groups) |
 | `[colors]` | The palette, with the keys of [`colors.toml`](#colorstoml) but `mode`, which goes in `[theme]` |
 | `[hyprland]` | `layout`, the default for workspaces (`tiling`, `scrolling` or `floating`), `gaps_in`, `gaps_out` (one number, or top, right, bottom and left), `border_size`, `rounding`, `rounding_power` (1 cuts the corners off, 2 rounds them, higher is squarer), `active_border` and `inactive_border` (colors and an angle), `active_opacity`, `inactive_opacity` and `fullscreen_opacity` (0.2 to 1), `dim_inactive`, `dim_strength` |
 | `[hyprland.blur]` | `enabled`, `size`, `passes`, `noise`, `contrast`, `brightness`, `vibrancy`, `vibrancy_darkness`, `ignore_opacity` |
@@ -153,6 +153,10 @@ opacity = 0.98
 A color is `#rrggbb`, `#rrggbbaa`, `rgb(rrggbb)`, `rgba(rrggbbaa)` or a key from `[colors]`. The palette itself loses its alpha, as most apps take only `#rrggbb`.
 
 Sections at the top hold for both modes, and `[light.*]` and `[dark.*]` go over them, whichever section it is. A theme has a mode when it has colors for it, and `mode` in `[theme]` says which to start in. One with a single palette just has `[colors]` and needs no `mode`, as its background tells. Wallpapers for one mode go in `backgrounds/light/` or `backgrounds/dark/`, and the others are used in both. `omarchy theme mode light` switches, and the choice holds for every theme that has both.
+
+### Groups
+
+Themes with the same `group = "Vintage Machines"` in `[theme]` share one card in the theme picker, after the other themes. `Enter` opens it and `Escape` goes back, and typing still finds every theme. A theme alone in its group is listed with the others. `omarchy-theme-switcher` keeps a group's previews in `groups/<its name>`, which is how the picker knows.
 
 ### In place of the user's own
 
