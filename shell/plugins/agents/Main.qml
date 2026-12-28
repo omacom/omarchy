@@ -529,6 +529,9 @@ Item {
       // counts in UTC, the estimates in local days.
       through: String(raw.through || ""),
       utc: raw.utc === true,
+      // This month's spend without a cap (an uncapped Copilot seat), so
+      // there are no days to draw.
+      monthly: raw.monthly === true,
       // Counted from this machine's sessions, not rated by the provider.
       estimated: raw.estimated === true
     }
