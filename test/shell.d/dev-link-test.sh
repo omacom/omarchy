@@ -262,6 +262,45 @@ if grep -F "mise ERROR" "$test_tmp/module-go.err" >/dev/null; then
 fi
 pass "dev link rebuilds when Go works in the module directory"
 
+# Rust cores build via cargo and never abort dev link on failure; stale binaries
+# are removed across all three checkout locations so shell fallback runs cleanly.
+rust_checkout=$(make_checkout rust-checkout)
+mkdir -p "$rust_checkout/cmd/omarchy-hw-probe"
+touch "$rust_checkout/cmd/omarchy-hw-probe/Cargo.toml"
+printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-hw-probe ]]; then mkdir -p target/release; printf "#!/bin/bash\\necho rust-core-ok\\n" >target/release/omarchy-hw-probe-core; chmod +x target/release/omarchy-hw-probe-core; fi\n' >"$stub_bin/cargo"
+chmod +x "$stub_bin/cargo"
+run_dev link "$rust_checkout" --no-reboot >/dev/null
+[[ -x $rust_checkout/bin/omarchy-hw-probe-core ]] || fail "dev link builds the checkout's Rust cores"
+pass "dev link builds the checkout's Rust cores"
+
+mkdir -p "$rust_checkout/cmd/omarchy-hw-probe/build" "$rust_checkout/cmd/omarchy-hw-probe/target/release"
+touch "$rust_checkout/bin/omarchy-hw-probe-core" \
+  "$rust_checkout/cmd/omarchy-hw-probe/build/omarchy-hw-probe-core" \
+  "$rust_checkout/cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core"
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+: >"$log_file"
+OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" run_dev link "$rust_checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-fail.err"
+[[ ! -e $rust_checkout/bin/omarchy-hw-probe-core && ! -e $rust_checkout/cmd/omarchy-hw-probe/build/omarchy-hw-probe-core && ! -e $rust_checkout/cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core ]] ||
+  fail "dev link removes stale Rust core binaries from all three checkout locations on cargo failure"
+grep -F "Warning: couldn't build omarchy-hw-probe-core" "$test_tmp/rust-fail.err" >/dev/null ||
+  fail "dev link warns when Rust core build fails" "$(cat "$test_tmp/rust-fail.err")"
+grep -q 'sudo' "$log_file" || fail "dev link completes despite Rust core build failure" "$(cat "$log_file")"
+pass "dev link warns, cleans all three stale Rust core locations, and does not abort on cargo failure"
+
+mkdir -p "$git_work/cmd/omarchy-hw-probe/build" "$git_work/cmd/omarchy-hw-probe/target/release"
+touch "$git_work/cmd/omarchy-hw-probe/Cargo.toml" \
+  "$git_work/bin/omarchy-hw-probe-core" \
+  "$git_work/cmd/omarchy-hw-probe/build/omarchy-hw-probe-core" \
+  "$git_work/cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m rust-next
+git -C "$test_tmp/other-checkout" push -q
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-rust-fail.err"
+[[ ! -e $git_work/bin/omarchy-hw-probe-core && ! -e $git_work/cmd/omarchy-hw-probe/build/omarchy-hw-probe-core && ! -e $git_work/cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core ]] ||
+  fail "omarchy-update-dev removes stale Rust core binaries from all three locations on rebuild failure"
+grep -F "Warning: couldn't build omarchy-hw-probe-core" "$test_tmp/update-rust-fail.err" >/dev/null ||
+  fail "omarchy-update-dev warns when Rust core rebuild fails" "$(cat "$test_tmp/update-rust-fail.err")"
+pass "omarchy-update-dev removes all three stale Rust core locations on rebuild failure"
+
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
 

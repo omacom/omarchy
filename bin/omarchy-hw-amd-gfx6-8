@@ -3,6 +3,35 @@
 # omarchy:summary=Detect whether amdgpu drives an AMD GPU from GCN 1 to 4 (GFX6-8, Southern Islands to Polaris).
 # omarchy:hidden=true
 
+if [[ ${OMARCHY_HW_PROBE_DISABLE_RUST:-0} != "1" ]]; then
+  _hw_core=""
+  if [[ -n ${OMARCHY_PATH:-} ]]; then
+    if [[ -x $OMARCHY_PATH/bin/omarchy-hw-probe-core ]]; then
+      _hw_core="$OMARCHY_PATH/bin/omarchy-hw-probe-core"
+    elif [[ -x $OMARCHY_PATH/cmd/omarchy-hw-probe/build/omarchy-hw-probe-core ]]; then
+      _hw_core="$OMARCHY_PATH/cmd/omarchy-hw-probe/build/omarchy-hw-probe-core"
+    elif [[ -x $OMARCHY_PATH/cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core ]]; then
+      _hw_core="$OMARCHY_PATH/cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core"
+    fi
+  fi
+  if [[ -z $_hw_core ]]; then
+    _hw_dir=${BASH_SOURCE[0]%/*}
+    [[ $_hw_dir != "${BASH_SOURCE[0]}" ]] || _hw_dir=.
+    if [[ -x $_hw_dir/omarchy-hw-probe-core ]]; then
+      _hw_core="$_hw_dir/omarchy-hw-probe-core"
+    elif [[ -x $_hw_dir/../cmd/omarchy-hw-probe/build/omarchy-hw-probe-core ]]; then
+      _hw_core="$_hw_dir/../cmd/omarchy-hw-probe/build/omarchy-hw-probe-core"
+    elif [[ -x $_hw_dir/../cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core ]]; then
+      _hw_core="$_hw_dir/../cmd/omarchy-hw-probe/target/release/omarchy-hw-probe-core"
+    elif command -v omarchy-hw-probe-core >/dev/null 2>&1; then
+      _hw_core="omarchy-hw-probe-core"
+    fi
+  fi
+  if [[ -n $_hw_core ]]; then
+    exec "$_hw_core" amd-gfx6-8 "$@"
+  fi
+fi
+
 # Each range holds only GFX6-8 IDs in the kernel's amdgpu table, which will add no more of these finished chips.
 # The radeon driver offers Mesa no format modifiers, so only amdgpu counts.
 pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
