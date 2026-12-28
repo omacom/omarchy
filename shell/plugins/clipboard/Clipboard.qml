@@ -25,9 +25,53 @@ Item {
   property bool textWatcherEmpty: false
   property bool imageWatcherEmpty: false
 
-  property string historyPath: Quickshell.env("HOME") + "/.local/state/omarchy/clipboard-history.json"
-  readonly property string imageDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy/clipboard-images"
+  property var shell: null
+
+  // The `clipboard` section of shell.json, read live: `history` is "disk" (the
+  // default) or "memory", and `expireMinutes` how long an entry stays after it
+  // was copied (unset: never on disk, 60 in memory; 0: never). A clone gets
+  // the section from its scoped shell as clipboardConfig.
+  readonly property var clipboardConfig: root.shell && root.shell.shellConfig && Util.isPlainObject(root.shell.shellConfig.clipboard)
+    ? root.shell.shellConfig.clipboard
+    : (root.shell && Util.isPlainObject(root.shell.clipboardConfig) ? root.shell.clipboardConfig : ({}))
+  readonly property bool configuredInMemory: ClipboardHistory.historyInMemory(root.clipboardConfig)
+  // shell.json does not parse, and so reads as defaults. A clone never sees
+  // this: plugins are enabled in shell.json, so the built-in replaces it.
+  readonly property bool configUnreadable: !!(root.shell && root.shell.userConfigUnreadable)
+  // Where the history is kept now: set from configuredInMemory when the history
+  // starts, and after that only through modeSwitchTimer, so a shell.json that
+  // reads as defaults for a moment (being rewritten, or unparseable) never
+  // moves a history kept in memory to disk.
+  property bool historyInMemory: false
+  property bool historyStarted: false
+  // The default follows where the history is now, not a config that may be
+  // held back by modeSwitchTimer.
+  readonly property real expireMs: ClipboardHistory.expireMinutes({
+    history: root.historyInMemory ? "memory" : "disk",
+    expireMinutes: root.clipboardConfig.expireMinutes
+  }) * 60000
+
+  readonly property string diskHistoryPath: Quickshell.env("HOME") + "/.local/state/omarchy/clipboard-history.json"
+  readonly property string diskImageDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy/clipboard-images"
+  // In memory, the history lives in the session's runtime directory, a tmpfs
+  // that logind removes with the last session; with none, no history is kept.
+  readonly property string memoryDir: {
+    var dir = Quickshell.env("XDG_RUNTIME_DIR") || ""
+    return dir.charAt(0) === "/" ? dir + "/omarchy/clipboard" : ""
+  }
+  readonly property string memoryHistoryPath: root.memoryDir ? root.memoryDir + "/history.json" : ""
+  readonly property string memoryImageDir: root.memoryDir ? root.memoryDir + "/images" : ""
+  property string historyPath: root.historyInMemory ? root.memoryHistoryPath : root.diskHistoryPath
+  readonly property string imageDir: root.historyInMemory ? root.memoryImageDir : root.diskImageDir
   property string captureScript: root.omarchyPath + "/shell/plugins/clipboard/capture.sh"
+  property string initScript: root.omarchyPath + "/shell/plugins/clipboard/init.sh"
+  property string clearExpiredScript: root.omarchyPath + "/shell/plugins/clipboard/clear-expired.sh"
+  // The history file initProc last prepared; a mode switch while it ran is
+  // picked up once it exits.
+  property string preparedHistoryPath: ""
+  // The file historyFile reads and writes: set only once initProc has prepared
+  // it, so a mode switch never reads the new place before the history is there.
+  property string loadedHistoryPath: ""
   property string persistScript: root.omarchyPath + "/shell/plugins/clipboard/persist.sh"
   property string sweepScript: root.omarchyPath + "/shell/plugins/clipboard/sweep.sh"
   // Shares the [menu] surface tokens — themes that style the menu also
@@ -51,6 +95,8 @@ Item {
   property int historyLimit: 500
 
   function open(payloadJson) {
+    // The expiry timer does not count time spent suspended.
+    root.expireHistory()
     root.opened = true
     root.filterText = ""
     root.selectedIndex = 0
@@ -118,7 +164,7 @@ Item {
 
     var next = loaded
     for (var i = 0; i < pending.length; i++)
-      next = ClipboardHistory.addEntry(next, pending[i], root.historyLimit)
+      next = ClipboardHistory.addEntry(next, pending[i].entry, root.historyLimit, undefined, pending[i].reReport)
 
     root.history = next
     if (pending.length > 0) {
@@ -129,21 +175,22 @@ Item {
   }
 
   function saveHistory() {
-    if (!root.historyLoaded) return
+    if (!root.historyLoaded || !root.loadedHistoryPath) return
     historyFile.setText(JSON.stringify(root.history.slice(0, root.historyLimit), null, 2) + "\n")
   }
 
-  function addClipboardEntry(entry) {
+  // reReport: the selection is reported again, not copied again (see addEntry).
+  function addClipboardEntry(entry, reReport) {
     var normalized = ClipboardHistory.normalizeEntry(entry)
     if (!normalized) return
 
     if (!root.historyLoaded) {
-      root.pendingEntries = root.pendingEntries.concat([normalized])
+      root.pendingEntries = root.pendingEntries.concat([{ entry: normalized, reReport: !!reReport }])
       return
     }
 
     var previous = root.history
-    var next = ClipboardHistory.addEntry(previous, normalized, root.historyLimit)
+    var next = ClipboardHistory.addEntry(previous, normalized, root.historyLimit, root.expireMs > 0 ? Date.now() : undefined, !!reReport)
     root.history = next
     root.pruneRemovedImages(previous, next)
     root.saveHistory()
@@ -184,7 +231,8 @@ Item {
     if (entry && !persistProc.running && root.inHistory(ClipboardHistory.entryKey(entry))) root.persistEntry(entry)
   }
 
-  function addClipboardJson(line) {
+  // reReport: a snapshot of the selection at start, not a copy (see addEntry).
+  function addClipboardJson(line, reReport) {
     var raw = String(line || "").trim()
     if (!raw) return
 
@@ -220,7 +268,7 @@ Item {
       return
     }
 
-    root.addClipboardEntry(normalized)
+    root.addClipboardEntry(normalized, isPersistedEcho || reReport)
   }
 
   function requestClearHistory() {
@@ -366,7 +414,7 @@ Item {
     if (row.entryType === "image") {
       Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-file", row.mime, row.path])
     } else if (row.fullText) {
-      Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-text", "--shift-insert", "--history-index", String(row.historyIndex)])
+      Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-text", "--shift-insert"].concat(root.historyFileArgs(), ["--history-index", String(row.historyIndex)]))
     }
   }
 
@@ -376,7 +424,7 @@ Item {
     if (row.entryType === "image") {
       Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-file", "--copy-only", row.mime, row.path])
     } else if (row.fullText) {
-      Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-text", "--copy-only", "--history-index", String(row.historyIndex)])
+      Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-text", "--copy-only"].concat(root.historyFileArgs(), ["--history-index", String(row.historyIndex)]))
     }
   }
 
@@ -400,10 +448,151 @@ Item {
   function openSelected(row) {
     if (!row) return
     root.opened = false
-    Util.execArgv([root.omarchyPath + "/bin/omarchy-clipboard-open", "--history-index", String(row.historyIndex)])
+    Util.execArgv([root.omarchyPath + "/bin/omarchy-clipboard-open"].concat(root.historyFileArgs(), ["--history-index", String(row.historyIndex)]))
   }
 
-  Component.onCompleted: initProc.running = true
+  // The helpers read the history on disk unless told otherwise.
+  function historyFileArgs() {
+    return root.historyInMemory ? ["--history-file", root.historyPath] : []
+  }
+
+  // The history starts once the shell has handed over its config (the Loader
+  // sets `shell` after creating the plugin), so it is prepared where shell.json
+  // says from the first run. Without a shell, it starts on the defaults.
+  // While shell.json is unreadable, its defaults say nothing about where the
+  // history belongs: it starts where one already is, in memory if neither has
+  // one, and moves nothing until shell.json reads again.
+  function beginHistory() {
+    if (root.historyStarted || locateProc.running) return
+    shellWaitTimer.stop()
+    if (root.configUnreadable) {
+      locateProc.command = ["bash", "-c", "if [[ -n $1 && -f $1 ]]; then echo memory; elif [[ -f $2 ]]; then echo disk; else echo memory; fi",
+        "locate", root.memoryHistoryPath, root.diskHistoryPath]
+      locateProc.running = true
+      return
+    }
+    root.historyStarted = true
+    root.historyInMemory = root.configuredInMemory
+    root.startHistory()
+  }
+
+  Process {
+    id: locateProc
+    stdout: StdioCollector { id: locateOutput }
+    onExited: {
+      root.historyStarted = true
+      root.historyInMemory = locateOutput.text.trim() !== "disk"
+      root.startHistory(true)
+    }
+  }
+
+  onShellChanged: if (root.shell) Qt.callLater(root.beginHistory)
+
+  Timer {
+    id: shellWaitTimer
+    interval: 5000
+    repeat: false
+    onTriggered: root.beginHistory()
+  }
+
+  // keepOther: prepare only this place, and leave a history in the other alone.
+  function startHistory(keepOther) {
+    if (initProc.running) return
+    root.historyReady = false
+    root.historyLoaded = false
+    root.loadedHistoryPath = ""
+    // Watchers started for the other place would keep saving images there.
+    textWatchProc.running = false
+    imageWatchProc.running = false
+    root.preparedHistoryPath = root.historyPath
+    initProc.command = [root.initScript, root.historyPath, root.imageDir, root.sweepScript].concat(keepOther ? [] : [
+      root.historyInMemory ? root.diskHistoryPath : root.memoryHistoryPath,
+      root.historyInMemory ? root.diskImageDir : root.memoryImageDir])
+    initProc.running = true
+  }
+
+  // A switch between disk and memory reloads the history from its new place:
+  // initProc moves it there, and captures made meanwhile queue until it loads.
+  // Every reload of shell.json is checked, not just a change of mode, so a mode
+  // held while the file was unreadable is applied once it reads again.
+  onClipboardConfigChanged: modeSwitchTimer.restart()
+  onConfigUnreadableChanged: modeSwitchTimer.restart()
+
+  Timer {
+    id: modeSwitchTimer
+    interval: 1000
+    repeat: false
+    onTriggered: {
+      if (root.configUnreadable) return
+      if (!root.historyStarted || root.historyInMemory === root.configuredInMemory) return
+      root.historyInMemory = root.configuredInMemory
+      root.startHistory()
+    }
+  }
+
+  // Drops what is older than expireMs and wakes up when the next entry is due;
+  // nothing runs while expiry is off or the history is empty.
+  function expireHistory() {
+    if (!root.historyLoaded || !(root.expireMs > 0)) {
+      expiryTimer.stop()
+      return
+    }
+    var now = Date.now()
+    var previous = root.history
+    var next = ClipboardHistory.unexpiredEntries(previous, now, root.expireMs)
+    var changed = next.length !== previous.length
+    for (var i = 0; !changed && i < next.length; i++) changed = next[i] !== previous[i]
+    if (changed) {
+      root.history = next
+      root.pruneRemovedImages(previous, next)
+      root.saveHistory()
+      if (root.persistableEntry && !root.inHistory(ClipboardHistory.entryKey(root.persistableEntry)))
+        root.persistableEntry = null
+      root.clearExpiredSelection(ClipboardHistory.removedTexts(previous, next))
+      if (root.opened) root.rebuildDisplay()
+    }
+    var delay = ClipboardHistory.nextExpiryDelay(root.history, now, root.expireMs)
+    if (delay < 0) {
+      expiryTimer.stop()
+    } else {
+      expiryTimer.interval = Math.min(delay + 50, 2147483647)
+      expiryTimer.restart()
+    }
+  }
+
+  // An application may keep offering an expired text long after it left the
+  // history, so the live clipboard is emptied when it still holds one.
+  function clearExpiredSelection(texts) {
+    if (texts.length === 0) return
+    clearExpiredComponent.createObject(root, { payload: JSON.stringify(texts), running: true })
+  }
+
+  Component {
+    id: clearExpiredComponent
+
+    Process {
+      required property string payload
+      command: [root.clearExpiredScript]
+      stdinEnabled: true
+      onStarted: {
+        write(payload)
+        payload = ""
+        stdinEnabled = false
+      }
+      onExited: destroy()
+    }
+  }
+
+  onHistoryChanged: Qt.callLater(root.expireHistory)
+  onExpireMsChanged: Qt.callLater(root.expireHistory)
+
+  Timer {
+    id: expiryTimer
+    repeat: false
+    onTriggered: root.expireHistory()
+  }
+
+  Component.onCompleted: if (root.shell) Qt.callLater(root.beginHistory); else shellWaitTimer.start()
 
   ListModel { id: displayModel }
 
@@ -422,34 +611,45 @@ Item {
 
   // Sole writer: atomicWrites preserves the 0600 mode prepared by initProc,
   // and omitting watchChanges avoids re-reading and re-parsing history on our
-  // own writes or unrelated changes under ~/.local/state/omarchy.
+  // own writes or unrelated changes beside it.
   FileView {
     id: historyFile
-    path: root.historyReady ? root.historyPath : ""
+    path: root.loadedHistoryPath
     atomicWrites: true
     printErrors: false
-    onLoaded: if (root.historyReady) root.loadHistory(text())
-    onLoadFailed: if (root.historyReady) root.loadHistory("[]")
+    onLoaded: if (root.historyReady && path === root.loadedHistoryPath) root.loadHistory(text())
+    onLoadFailed: if (root.historyReady && path === root.loadedHistoryPath) root.loadHistory("[]")
   }
 
-  // Prepare the private history file at 0600, reap watchers left behind by a
-  // previous shell instance, then load history and start our own watchers.
+  // init.sh prepares the private history file at 0600 where it is kept, moves
+  // a history from the other mode's place, and reaps watchers left behind by a
+  // previous shell instance; then load history and start our own watchers.
   // The pdeathsig on the watchers makes the kernel kill them whenever the
   // shell exits, however it exits, so no further lifecycle management.
   Process {
     id: initProc
-    command: ["bash", "-c",
-      "umask 077\n" +
-      "file=$1; dir=$2; sweep=$3\n" +
-      "mkdir -p -- \"$(dirname -- \"$file\")\" || true\n" +
-      "if [[ -L $file ]]; then rm -f -- \"$file\"; fi\n" +
-      "had_history=0\n" +
-      "if [[ -f $file ]]; then chmod 600 -- \"$file\"; had_history=1; elif [[ ! -e $file ]]; then printf '[]\\n' >\"$file\"; fi\n" +
-      "pkill -f 'wl-paste .*--watch .*/shell/plugins/clipboard/capture\\.sh' || true\n" +
-      "if (( had_history )) && [[ -d $dir ]]; then \"$sweep\" \"$file\" \"$dir\" || true; fi\n",
-      "omarchy-clipboard-init", root.historyPath, root.imageDir, root.sweepScript]
-    onExited: {
+    onExited: function(exitCode) {
+      if (root.preparedHistoryPath !== root.historyPath) {
+        Qt.callLater(root.startHistory)
+        return
+      }
       root.historyReady = true
+      // A move init.sh could not finish (a full disk or tmpfs) left the history
+      // where it was. Recording here would start a second one, which the next
+      // move would overwrite, so nothing is recorded until the next start.
+      if (exitCode === 3) {
+        console.warn("clipboard: could not move the history to " + root.historyPath + "; it was left where it was, and nothing is recorded until the shell restarts")
+        root.loadedHistoryPath = ""
+        root.loadHistory("[]")
+        return
+      }
+      root.loadedHistoryPath = root.historyPath
+      // In memory with no runtime directory, nothing is recorded.
+      if (!root.historyPath) {
+        console.warn("clipboard: history is set to memory but XDG_RUNTIME_DIR is not an absolute path; keeping no history, and leaving any on disk as it is")
+        root.loadHistory("[]")
+        return
+      }
       currentProc.running = true
       textWatchProc.running = true
       imageWatchProc.running = true
@@ -459,33 +659,50 @@ Item {
   Process {
     id: currentProc
     command: [root.captureScript]
+    environment: ({ OMARCHY_CLIPBOARD_IMAGE_DIR: root.imageDir })
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.addClipboardJson(text)
+      onStreamFinished: root.addClipboardJson(text, true)
     }
   }
 
   Process {
     id: textWatchProc
+    // wl-paste --watch reports the current selection as soon as it starts.
+    property bool fresh: false
+    onStarted: fresh = true
     command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "text", "--watch", root.captureScript, "text"]
+    environment: ({ OMARCHY_CLIPBOARD_IMAGE_DIR: root.imageDir })
     onExited: {
       root.textWatcherEmpty = false
       watchRestartTimer.restart()
     }
     stdout: SplitParser {
-      onRead: function(data) { root.addClipboardJson(data) }
+      onRead: function(data) {
+        var fresh = textWatchProc.fresh
+        textWatchProc.fresh = false
+        root.addClipboardJson(data, fresh)
+      }
     }
   }
 
   Process {
     id: imageWatchProc
+    // wl-paste --watch reports the current selection as soon as it starts.
+    property bool fresh: false
+    onStarted: fresh = true
     command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "image/png", "--watch", root.captureScript, "image/png"]
+    environment: ({ OMARCHY_CLIPBOARD_IMAGE_DIR: root.imageDir })
     onExited: {
       root.imageWatcherEmpty = false
       watchRestartTimer.restart()
     }
     stdout: SplitParser {
-      onRead: function(data) { root.addClipboardJson(data) }
+      onRead: function(data) {
+        var fresh = imageWatchProc.fresh
+        imageWatchProc.fresh = false
+        root.addClipboardJson(data, fresh)
+      }
     }
   }
 
@@ -525,6 +742,10 @@ Item {
     interval: 1000
     repeat: false
     onTriggered: {
+      // While initProc runs (a switch between disk and memory) it starts them
+      // itself; with no history loaded (no runtime directory, or a move that
+      // failed), they stay off.
+      if (!root.historyReady || !root.loadedHistoryPath) return
       if (!textWatchProc.running) textWatchProc.running = true
       if (!imageWatchProc.running) imageWatchProc.running = true
     }
