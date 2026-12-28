@@ -1773,7 +1773,8 @@ Item {
     function dismissId(notificationId: int): string {
       var key = service.keyForOriginal(notificationId)
       if (!key) return "none"
-      service.closeToast(key, "dismissed")
+      // A programmatic withdrawal, not a dismissal a person chose.
+      service.closeToast(key, "closed")
       return "ok"
     }
 
