@@ -113,6 +113,9 @@ setup_xbox_controllers() {
   if pacman -Q linux-omarchy-xpadneo xpadneo &>/dev/null; then
     : # Already set up prebuilt, which a pin added since then does not undo.
   elif [[ ( $kernels == "linux-omarchy" || $kernels == $'linux\nlinux-omarchy' ) && -n $kernel && $offered == "linux-omarchy=$kernel" ]] && ! $pinned && pacman -Si xpadneo &>/dev/null; then
+    if [[ $kernels == $'linux\nlinux-omarchy' ]] && ! grep -qE '\[(integrity|confidentiality)\]' /sys/kernel/security/lockdown 2>/dev/null; then
+      echo "Warning: installing the signed xpadneo module for linux-omarchy removes xpadneo-dkms, so Xbox controller support on Arch's linux kernel will be removed." >&2
+    fi
     # Both packages conflict with xpadneo-dkms, so --ask 4 swaps out a DKMS install in one transaction.
     pacman -S --noconfirm --needed --ask 4 linux-omarchy-xpadneo xpadneo
   else
