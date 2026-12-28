@@ -49,7 +49,7 @@ host_fn() {
 videos_home="$TMPDIR/videos-home"
 mkdir -p "$videos_home/.config"
 printf 'XDG_VIDEOS_DIR="$HOME/My Films"\n' >"$videos_home/.config/user-dirs.dirs"
-resolved=$(env -u XDG_CONFIG_HOME -u OMARCHY_YTDLP_DIR HOME="$videos_home" OMARCHY_PATH="$ROOT" bash -c '
+resolved=$(env -u XDG_CONFIG_HOME -u XDG_VIDEOS_DIR -u OMARCHY_YTDLP_DIR HOME="$videos_home" OMARCHY_PATH="$ROOT" bash -c '
   source "$1"
   printf "%s" "$DOWNLOAD_DIR"
 ' bash "$ROOT/bin/omarchy-chromium-ytdlp-host")
