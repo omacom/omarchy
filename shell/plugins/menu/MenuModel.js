@@ -843,7 +843,7 @@ function searchRows(items, itemOrder, whenResults, checkedResults, disabledResul
   if (literal) found = found.filter(function(match) { return !match.slip })
   // A two-letter query that also names an app or an ordinary row sharing
   // those letters (OBS, Chinese restore) should not land on Factory Reset.
-  if (terms.length === 1 && terms[0].length === 2) {
+  if (terms.length === 1 && (terms[0].length === 2 || terms[0] === "factory")) {
     var factory = null, rival = false
     for (var f = 0; f < found.length; f++) {
       if (found[f].id === "remove.factory-reset") factory = found[f]
