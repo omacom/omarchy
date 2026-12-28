@@ -1084,11 +1084,12 @@ func decodePNGToPPM(source *os.File, background string, maxW, maxH, maxColors in
 	if _, err := source.Seek(0, io.SeekStart); err != nil {
 		return 0, 0, nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
 	args := []string{
-		"-limit", "width", "8KP", "-limit", "height", "8KP",
-		"png:-[0]", "-strip",
+		"--in", source.Name(), "--timeout", "9", "--",
+		"magick", "-limit", "width", "8KP", "-limit", "height", "8KP",
+		"png:{in}[0]", "-strip",
 		"-background", background, "-alpha", "remove",
 		"-resize", fmt.Sprintf("%dx%d>", maxW, maxH),
 	}
@@ -1096,8 +1097,7 @@ func decodePNGToPPM(source *os.File, background string, maxW, maxH, maxColors in
 		args = append(args, "-colors", strconv.Itoa(maxColors))
 	}
 	args = append(args, "-depth", "8", "ppm:-")
-	cmd := exec.CommandContext(ctx, "magick", args...)
-	cmd.Stdin = source
+	cmd := exec.CommandContext(ctx, "omarchy-decode-sandbox", args...)
 	out, err := cmd.Output()
 	if err != nil {
 		return 0, 0, nil, fmt.Errorf("not a picture: %w", err)

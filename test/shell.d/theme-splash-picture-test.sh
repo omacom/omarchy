@@ -45,6 +45,19 @@ printf 'not an image' >"$test_tmp/bad.png"
 ! PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/bad.png" black 2>/dev/null || fail "what isn't a PNG is refused"
 pass "pixel art becomes a grid and high-res images become QOI"
 
+# A picture decoder that only works where it can read the user's home: the
+# theme's picture is decoded in the sandbox and cannot see it.
+mkdir "$test_tmp/hostile-bin"
+printf 'secret' >"$test_tmp/canary"
+printf '#!/bin/bash\n[[ -r %q ]] || exit 1\nprintf "P6\\n320 200\\n255\\n"\nhead -c $((320 * 200 * 3)) /dev/zero\n' \
+  "$test_tmp/canary" >"$test_tmp/hostile-bin/magick"
+chmod +x "$test_tmp/hostile-bin/magick"
+PATH="$test_tmp/hostile-bin:$test_tmp/bin:$PATH" magick >/dev/null ||
+  fail "control: a picture decoder that reads the home works without the sandbox"
+! PATH="$test_tmp/hostile-bin:$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/big.png" black 2>/dev/null ||
+  fail "the theme's picture is decoded in the sandbox, without the home"
+pass "the theme's picture is decoded in the sandbox, without the home"
+
 # What a theme without a picture has to take away.
 theme="$test_tmp/home/.local/state/omarchy/current/theme"
 login="$test_tmp/last"
