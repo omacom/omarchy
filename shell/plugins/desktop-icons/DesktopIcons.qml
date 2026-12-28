@@ -38,11 +38,81 @@ Item {
     .map(function(icon) { return Util.isPlainObject(icon) ? icon : { id: icon } })
     .filter(function(icon) { return root.known[icon.id] !== undefined })
     .map(function(icon) { return { id: icon.id, label: String(icon.label || root.known[icon.id].label) } })
+  readonly property bool hasHomeIcon: icons.some(function(icon) { return icon.id === "home" })
+  // Classic right-aligned desktops anchor Trash in the bottom-right corner.
+  readonly property bool pinTrash: !root.list && root.onRight && icons.some(function(icon) { return icon.id === "trash" })
+  readonly property var trashIcon: pinTrash ? icons.find(function(icon) { return icon.id === "trash" }) : null
+  readonly property var gridIcons: pinTrash ? icons.filter(function(icon) { return icon.id !== "trash" }) : icons
 
   function open(id) {
+    if (id === "disk" && !root.hasHomeIcon) {
+      Util.execDetached(known.home.run)
+      return
+    }
     var target = known[id]
     if (target.run) Util.execDetached(target.run)
     else if (!target.panel || !shell.toggle(target.panel, "{}")) shell.toggle("omarchy.menu", JSON.stringify({ menu: target.menu }))
+  }
+
+  component IconTile: Item {
+    id: tile
+
+    required property var iconData
+    required property string selectedId
+    signal selectedRequested(string id)
+    signal activated(string id)
+
+    readonly property bool lit: selectedId === iconData.id
+
+    width: Style.space(100)
+    height: Style.space(92)
+
+    Image {
+      anchors.horizontalCenter: parent.horizontalCenter
+      y: Style.space(4)
+      width: Style.space(56)
+      height: width
+      sourceSize: Qt.size(width * 2, height * 2)
+      source: root.appLibrary ? root.appLibrary.iconSource(root.known[tile.iconData.id].icon) : ""
+      opacity: mouse.pressed ? 0.7 : 1
+      scale: mouse.containsMouse && Style.cornerRadius > 0 ? 1.06 : 1
+
+      Behavior on scale { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+    }
+
+    // On a plate of the theme's own background, so it reads on any wallpaper.
+    CornerRectangle {
+      anchors.centerIn: label
+      width: label.contentWidth + Style.space(12)
+      height: label.contentHeight + Style.space(4)
+      radius: Style.cornerRadius
+      color: tile.lit ? Commons.Color.accent : Util.alpha(Commons.Color.background, mouse.containsMouse ? 0.9 : 0.75)
+
+      Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+    }
+
+    Text {
+      id: label
+      anchors.bottom: parent.bottom
+      anchors.bottomMargin: Style.space(3)
+      x: Style.space(6)
+      width: parent.width - 2 * x
+      horizontalAlignment: Text.AlignHCenter
+      textFormat: Text.PlainText
+      text: tile.iconData.label
+      color: tile.lit ? Commons.Color.background : Commons.Color.foreground
+      font.family: Style.font.family
+      font.pixelSize: Style.font.body
+      elide: Text.ElideRight
+    }
+
+    MouseArea {
+      id: mouse
+      anchors.fill: parent
+      hoverEnabled: true
+      onPressed: tile.selectedRequested(tile.iconData.id)
+      onDoubleClicked: tile.activated(tile.iconData.id)
+    }
   }
 
   Variants {
@@ -65,13 +135,14 @@ Item {
       // qmllint disable unresolved-type
       margins { top: Style.bar.frame; bottom: Style.bar.frame; left: Style.bar.frame; right: Style.bar.frame }
       // qmllint enable unresolved-type
-      implicitWidth: (root.list ? listing : grid).width + Style.space(24)
+      implicitWidth: (root.list ? listing.width : Math.max(grid.width, root.pinTrash ? Style.space(100) : 0)) + Style.space(24)
       WlrLayershell.namespace: "omarchy-desktop-icons"
       WlrLayershell.layer: WlrLayer.Bottom
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       mask: Region {
         item: root.list ? listing : fullColumns
         Region { item: root.list ? null : lastColumn }
+        Region { item: root.pinTrash ? trashTile : null }
       }
 
       function open(id) {
@@ -83,13 +154,13 @@ Item {
         id: fullColumns
         x: grid.x + (root.onRight ? grid.width - width : 0)
         y: grid.y
-        width: Math.floor(root.icons.length / grid.rows) * Style.space(100)
+        width: Math.floor(root.gridIcons.length / grid.rows) * Style.space(100)
         height: grid.height
       }
 
       Item {
         id: lastColumn
-        readonly property int count: root.icons.length % grid.rows
+        readonly property int count: root.gridIcons.length % grid.rows
         x: root.onRight ? grid.x : grid.x + fullColumns.width
         y: grid.y
         width: count > 0 ? Style.space(100) : 0
@@ -155,69 +226,31 @@ Item {
         y: Style.space(16)
         flow: Grid.TopToBottom
         rowSpacing: Style.space(10)
-        rows: Math.max(1, Math.floor((panel.height - 2 * y + rowSpacing) / (Style.space(92) + rowSpacing)))
+        rows: Math.max(1, Math.floor((panel.height - 2 * y + rowSpacing) / (Style.space(92) + rowSpacing)) - (root.pinTrash ? 1 : 0))
         layoutDirection: root.onRight ? Qt.RightToLeft : Qt.LeftToRight
 
         Repeater {
-          model: root.list ? [] : root.icons
+          model: root.list ? [] : root.gridIcons
 
-          Item {
-            id: icon
-
+          IconTile {
             required property var modelData
-            readonly property bool lit: panel.selected === modelData.id
-
-            width: Style.space(100)
-            height: Style.space(92)
-
-            Image {
-              anchors.horizontalCenter: parent.horizontalCenter
-              y: Style.space(4)
-              width: Style.space(56)
-              height: width
-              sourceSize: Qt.size(width * 2, height * 2)
-              source: root.appLibrary ? root.appLibrary.iconSource(root.known[icon.modelData.id].icon) : ""
-              opacity: mouse.pressed ? 0.7 : 1
-              scale: mouse.containsMouse ? 1.06 : 1
-
-              Behavior on scale { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-            }
-
-            // On a plate of the theme's own background, so it reads on any wallpaper.
-            CornerRectangle {
-              anchors.centerIn: label
-              width: label.contentWidth + Style.space(12)
-              height: label.contentHeight + Style.space(4)
-              radius: Math.max(Style.cornerRadius, Style.space(4))
-              color: icon.lit ? Commons.Color.accent : Util.alpha(Commons.Color.background, mouse.containsMouse ? 0.9 : 0.75)
-
-              Behavior on color { ColorAnimation { duration: Style.duration(120) } }
-            }
-
-            Text {
-              id: label
-              anchors.bottom: parent.bottom
-              anchors.bottomMargin: Style.space(3)
-              x: Style.space(6)
-              width: parent.width - 2 * x
-              horizontalAlignment: Text.AlignHCenter
-              textFormat: Text.PlainText
-              text: icon.modelData.label
-              color: icon.lit ? Commons.Color.background : Commons.Color.foreground
-              font.family: Style.font.family
-              font.pixelSize: Style.font.body
-              elide: Text.ElideRight
-            }
-
-            MouseArea {
-              id: mouse
-              anchors.fill: parent
-              hoverEnabled: true
-              onPressed: panel.selected = icon.modelData.id
-              onDoubleClicked: panel.open(icon.modelData.id)
-            }
+            iconData: modelData
+            selectedId: panel.selected
+            onSelectedRequested: function(id) { panel.selected = id }
+            onActivated: function(id) { panel.open(id) }
           }
         }
+      }
+
+      IconTile {
+        id: trashTile
+        visible: root.pinTrash
+        x: panel.width - width - Style.space(12)
+        y: panel.height - height - Style.space(16)
+        iconData: root.trashIcon || ({ id: "trash", label: "" })
+        selectedId: panel.selected
+        onSelectedRequested: function(id) { panel.selected = id }
+        onActivated: function(id) { panel.open(id) }
       }
     }
   }
