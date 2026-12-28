@@ -1681,5 +1681,51 @@
   },
   "appearance.screensaver.remove": {
     "label": "削除"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "デスクトップアイコン"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "左"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "右"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "非表示"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "エージェント"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "ターミナル"
+  },
+  "appearance.sounds": {
+    "label": "サウンド"
+  },
+  "appearance.sounds.startup": {
+    "label": "起動",
+    "title": "起動音"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "オン"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "オフ"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }

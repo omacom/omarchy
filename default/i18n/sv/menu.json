@@ -1681,5 +1681,51 @@
   },
   "appearance.screensaver.remove": {
     "label": "Ta bort"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Skrivbordsikoner"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Vänster"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Höger"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Dölj"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Ljud"
+  },
+  "appearance.sounds.startup": {
+    "label": "Uppstart",
+    "title": "Startljud"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "På"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Av"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   }
 }

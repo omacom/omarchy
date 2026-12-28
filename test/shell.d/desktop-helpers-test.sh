@@ -29,6 +29,9 @@ ln -s "$tmp/dots/ghostty.conf" "$tmp/home/.config/ghostty/config"
 ln -s "$tmp/dots/foot.ini" "$tmp/home/.config/foot/foot.ini"
 ln -s "$tmp/dots/shell.toml" "$tmp/home/.config/omarchy/shell.toml"
 
+theme_font="$tmp/home/.local/state/omarchy/current/theme/unpacked/fontconfig.conf"
+mkdir -p "$(dirname "$theme_font")"
+printf '<test name="prgname"><string>%s</string></test><edit name="family"><string>Hyprland</string></edit>\n' foot Hyprland >"$theme_font"
 font_name='B&H <Mono> "Pro" / 1'\''s'
 HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "$font_name"
 
@@ -43,6 +46,8 @@ grep -Fxq 'font=B&H <Mono> "Pro" / 1'\''s:size=11' "$tmp/dots/foot.ini" ||
 grep -Fq '<string>B&amp;H &lt;Mono&gt; &quot;Pro&quot; / 1&apos;s</string>' "$tmp/home/.config/fontconfig/fonts.conf" ||
   fail "omarchy-font-set XML-escapes fontconfig family names" "$(<"$tmp/home/.config/fontconfig/fonts.conf")"
 pass "omarchy-font-set escapes special characters and preserves symlinked configs"
+grep -q Hyprland "$theme_font" && ! grep -q foot "$theme_font" || fail "a font the user picks takes the place of the theme's in terminals"
+pass "omarchy-font-set takes the place of a theme's terminal font"
 
 # Headless, as install sets a language's font, it writes the configs and signals,
 # restarts and notifies nothing.
@@ -102,6 +107,29 @@ HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/b
   fail "omarchy-display-text-size reset clears base-size in symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
 pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
 
+# The picker takes one row per line. A literal backslash-n and a line break are distinct.
+mkdir "$tmp/rows"
+touch "$tmp/rows/"$'first\nsecond.png' "$tmp/rows/first\nsecond.png"
+printf '#!/bin/bash\nsed -n "${ROW}p"\n' >"$tmp/bin/omarchy-menu-select"
+chmod +x "$tmp/bin/omarchy-menu-select"
+for row in 1 2; do
+  pick=$(ROW=$row PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-menu-file" Pick "$tmp/rows" png --change-key --multiple)
+  [[ -f $pick && $pick != "${previous:-}" ]] || fail "file picker lost a filename with a line break"
+  previous=$pick
+done
+cat >"$tmp/bin/omarchy-menu-select" <<'SH'
+#!/bin/bash
+jq -Rnc --arg last "${@: -1}" '[inputs | select($last == "--multiple" or . == $last)]'
+SH
+picks=$(PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-menu-file" Pick "$tmp/rows" png --multiple --multiple)
+jq -e --arg dir "$tmp/rows" 'sort == ([$dir + "/first\nsecond.png", $dir + "/first\\nsecond.png"] | sort)' <<<"$picks" >/dev/null ||
+  fail "multiple picks must preserve both filenames"
+literal="$tmp/rows/first\nsecond.png"
+picks=$(PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-menu-file" Pick "$tmp/rows" png --multiple --selected "$literal")
+jq -e --arg path "$literal" '. == [$path]' <<<"$picks" >/dev/null ||
+  fail "preselecting a literal backslash-n must not select the line break"
+pass "file picker round-trips line breaks and literal escapes"
+
 # Clipboard helpers fail cleanly on missing --history-index value instead of looping.
 for helper in omarchy-clipboard-open omarchy-clipboard-paste-text; do
   if timeout 2s "$ROOT/bin/$helper" --history-index >/dev/null 2>&1; then
@@ -128,28 +156,49 @@ HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" 
   fail "omarchy-clipboard-paste-text separates leading-dash text from wtype options" "$(<"$tmp/wtype-out")"
 pass "omarchy-clipboard-paste-text passes -- before typed text"
 
-# The picker takes one row per line. A literal backslash-n and a line break are distinct.
-mkdir "$tmp/rows"
-touch "$tmp/rows/"$'first\nsecond.png' "$tmp/rows/first\nsecond.png"
-printf '#!/bin/bash\nsed -n "${ROW}p"\n' >"$tmp/bin/omarchy-menu-select"
-chmod +x "$tmp/bin/omarchy-menu-select"
-for row in 1 2; do
-  pick=$(ROW=$row PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-menu-file" Pick "$tmp/rows" png --change-key --multiple)
-  [[ -f $pick && $pick != "${previous:-}" ]] || fail "file picker lost a filename with a line break"
-  previous=$pick
-done
-cat >"$tmp/bin/omarchy-menu-select" <<'SH'
+# A clipboard of one type and content, in two files.
+mkdir "$tmp/clip-bin"
+cat >"$tmp/clip-bin/wl-copy" <<SH
 #!/bin/bash
-jq -Rnc --arg last "${@: -1}" '[inputs | select($last == "--multiple" or . == $last)]'
+type=text/plain
+if [[ \$1 == "--type" && -e $tmp/failed-restore ]]; then exit 1; fi
+while (( \$# > 0 )); do [[ \$1 == "--type" ]] && type=\$2; shift; done
+cat >"$tmp/clip"; echo "\$type" >"$tmp/clip-types"
 SH
-picks=$(PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-menu-file" Pick "$tmp/rows" png --multiple --multiple)
-jq -e --arg dir "$tmp/rows" 'sort == ([$dir + "/first\nsecond.png", $dir + "/first\\nsecond.png"] | sort)' <<<"$picks" >/dev/null ||
-  fail "multiple picks must preserve both filenames"
-literal="$tmp/rows/first\nsecond.png"
-picks=$(PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-menu-file" Pick "$tmp/rows" png --multiple --selected "$literal")
-jq -e --arg path "$literal" '. == [$path]' <<<"$picks" >/dev/null ||
-  fail "preselecting a literal backslash-n must not select the line break"
-pass "file picker round-trips line breaks and literal escapes"
+cat >"$tmp/clip-bin/wl-paste" <<SH
+#!/bin/bash
+if [[ \$1 == "--list-types" ]]; then
+  cat "$tmp/clip-types"
+else
+  cat "$tmp/clip"
+  if (( \$# == 1 )) && [[ -e $tmp/failed-read ]]; then exit 1; fi
+fi
+SH
+cat >"$tmp/clip-bin/hyprctl" <<SH
+#!/bin/bash
+cat "$tmp/clip" >"$tmp/pasted"
+[[ ! -e $tmp/copy-meanwhile ]] || printf 'Dictated. \n' >"$tmp/clip"
+SH
+chmod +x "$tmp/clip-bin/wl-copy" "$tmp/clip-bin/wl-paste" "$tmp/clip-bin/hyprctl"
+
+paste_dictation() { XDG_RUNTIME_DIR="$tmp" PATH="$tmp/clip-bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" --universal "Dictated. "; }
+printf 'image bytes' >"$tmp/clip"; echo image/png >"$tmp/clip-types"
+paste_dictation
+[[ $(<"$tmp/pasted") == "Dictated. " && $(<"$tmp/clip") == "image bytes" && $(<"$tmp/clip-types") == "image/png" ]] ||
+  fail "pasted dictation gives back what was copied before" "$(<"$tmp/clip")"
+touch "$tmp/failed-restore"
+paste_dictation || fail "a failed restore does not report a failed paste"
+rm "$tmp/failed-restore"
+printf 'original' >"$tmp/clip"
+touch "$tmp/failed-read"
+paste_dictation
+[[ $(<"$tmp/clip") == "Dictated. " ]] || fail "a failed clipboard read cannot authorize a restore"
+rm "$tmp/failed-read"
+printf 'original' >"$tmp/clip"
+touch "$tmp/copy-meanwhile"
+paste_dictation
+cmp -s "$tmp/clip" <(printf 'Dictated. \n') || fail "pasted dictation leaves a newer copy alone" "$(<"$tmp/clip")"
+pass "pasted dictation gives back what was copied before, unless something newer was"
 
 # omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.
 cat >"$tmp/bin/file" <<'SH'
