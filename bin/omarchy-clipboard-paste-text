@@ -71,7 +71,7 @@ restore_copy() {
   set -o pipefail
   sleep 0.5
   if timeout 1s wl-paste --no-newline 2>/dev/null | cmp -s - <(printf '%s' "$text"); then
-    wl-copy "${sensitive[@]}" --type "$kept_type" <"$kept" 9>&-
+    wl-copy "${sensitive[@]}" --type "$kept_type" <"$kept" 9>&- || true
   fi
 }
 
