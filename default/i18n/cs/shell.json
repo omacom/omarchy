@@ -873,7 +873,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox nenalezen v PATH",
   "vm.newVm": "Nová VM (N)",
-  "vm.noImage": "Žádný základní obraz — nejdřív jeden zapečeťte nebo importujte",
   "vm.noInstances": "Zatím žádné instance",
   "vm.offline": "Daemon je vypnutý — spusťte omamox.service",
   "vm.openApp": "Otevřít Omamox (O)",
@@ -881,6 +880,8 @@
   "vm.openingTerminal": "Otevírání terminálu pro %1…",
   "vm.parseError": "Nepodařilo se zpracovat stav Omamoxu",
   "vm.paused": "Pozastaveno",
+  "vm.pullImage": "Stáhnout Omarchy Cloud",
+  "vm.pullingCloud": "Stahování Omarchy Cloud…",
   "vm.ready": "Připraveno",
   "vm.running": "Běží",
   "vm.runningCount": {

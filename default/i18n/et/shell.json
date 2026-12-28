@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox puudub PATH-ist",
   "vm.newVm": "Uus VM (N)",
-  "vm.noImage": "Baaskujutis puudub — pitseeri või impordi esmalt üks",
   "vm.noInstances": "Eksemplare pole veel",
   "vm.offline": "Deemon ei tööta — käivita omamox.service",
   "vm.openApp": "Ava Omamox (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "Avan terminali: %1…",
   "vm.parseError": "Omamoxi oleku tõlgendamine ebaõnnestus",
   "vm.paused": "Pausil",
+  "vm.pullImage": "Lae Omarchy Cloud alla",
+  "vm.pullingCloud": "Omarchy Cloudi allalaadimine…",
   "vm.ready": "Valmis",
   "vm.running": "Töötab",
   "vm.runningCount": {

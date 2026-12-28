@@ -873,7 +873,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox није пронађен у PATH",
   "vm.newVm": "Нова VM (N)",
-  "vm.noImage": "Нема основне слике — прво запечатите или увезите једну",
   "vm.noInstances": "Још нема инстанци",
   "vm.offline": "Демон је искључен — покрените omamox.service",
   "vm.openApp": "Отвори Omamox (O)",
@@ -881,6 +880,8 @@
   "vm.openingTerminal": "Отварање терминала за %1…",
   "vm.parseError": "Рашчлањивање статуса Omamox није успело",
   "vm.paused": "Паузирано",
+  "vm.pullImage": "Преузми Omarchy Cloud",
+  "vm.pullingCloud": "Преузимање Omarchy Cloud…",
   "vm.ready": "Спремно",
   "vm.running": "У раду",
   "vm.runningCount": {

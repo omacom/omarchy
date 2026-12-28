@@ -841,7 +841,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "ไม่พบ omamox ใน PATH",
   "vm.newVm": "VM ใหม่ (N)",
-  "vm.noImage": "ไม่มีอิมเมจฐาน — ต้อง seal หรือนำเข้าก่อน",
   "vm.noInstances": "ยังไม่มีอินสแตนซ์",
   "vm.offline": "Daemon ปิดอยู่ — เริ่ม omamox.service",
   "vm.openApp": "เปิด Omamox (O)",
@@ -849,6 +848,8 @@
   "vm.openingTerminal": "กำลังเปิดเทอร์มินัลสำหรับ %1…",
   "vm.parseError": "แยกวิเคราะห์สถานะ Omamox ไม่สำเร็จ",
   "vm.paused": "หยุดชั่วคราว",
+  "vm.pullImage": "ดึง Omarchy Cloud",
+  "vm.pullingCloud": "กำลังดึง Omarchy Cloud…",
   "vm.ready": "พร้อม",
   "vm.running": "กำลังทำงาน",
   "vm.runningCount": {

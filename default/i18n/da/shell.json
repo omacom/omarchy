@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox ikke fundet i PATH",
   "vm.newVm": "Ny VM (N)",
-  "vm.noImage": "Intet basisbillede — forsegl eller importér et først",
   "vm.noInstances": "Ingen instanser endnu",
   "vm.offline": "Dæmonen er slukket — start omamox.service",
   "vm.openApp": "Åbn Omamox (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "Åbner Terminal for %1…",
   "vm.parseError": "Kunne ikke fortolke Omamox-status",
   "vm.paused": "Pauseret",
+  "vm.pullImage": "Hent Omarchy Cloud",
+  "vm.pullingCloud": "Henter Omarchy Cloud…",
   "vm.ready": "Klar",
   "vm.running": "Kører",
   "vm.runningCount": {

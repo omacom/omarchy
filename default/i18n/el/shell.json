@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "Το omamox δεν βρέθηκε στο PATH",
   "vm.newVm": "Νέο VM (N)",
-  "vm.noImage": "Καμία βασική εικόνα — σφραγίστε ή εισαγάγετε πρώτα μία",
   "vm.noInstances": "Κανένα στιγμιότυπο ακόμη",
   "vm.offline": "Daemon εκτός λειτουργίας — εκκινήστε το omamox.service",
   "vm.openApp": "Άνοιγμα Omamox (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "Άνοιγμα τερματικού για %1…",
   "vm.parseError": "Αποτυχία ανάγνωσης κατάστασης Omamox",
   "vm.paused": "Σε παύση",
+  "vm.pullImage": "Λήψη Omarchy Cloud",
+  "vm.pullingCloud": "Λήψη Omarchy Cloud…",
   "vm.ready": "Έτοιμο",
   "vm.running": "Σε λειτουργία",
   "vm.runningCount": {

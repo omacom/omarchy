@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "PATH-এ omamox পাওয়া যায়নি",
   "vm.newVm": "নতুন VM (N)",
-  "vm.noImage": "কোনো বেস ইমেজ নেই — আগে একটি সিল বা ইমপোর্ট করুন",
   "vm.noInstances": "এখনো কোনো ইনস্ট্যান্স নেই",
   "vm.offline": "ডেমন বন্ধ — omamox.service শুরু করুন",
   "vm.openApp": "Omamox খুলুন (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "%1-এর জন্য টার্মিনাল খোলা হচ্ছে…",
   "vm.parseError": "Omamox-এর অবস্থা পার্স করতে ব্যর্থ",
   "vm.paused": "বিরত",
+  "vm.pullImage": "Omarchy Cloud ডাউনলোড করুন",
+  "vm.pullingCloud": "Omarchy Cloud ডাউনলোড হচ্ছে…",
   "vm.ready": "প্রস্তুত",
   "vm.running": "চলছে",
   "vm.runningCount": {

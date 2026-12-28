@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox PATH में नहीं मिला",
   "vm.newVm": "नया VM (N)",
-  "vm.noImage": "कोई बेस इमेज नहीं — पहले एक सील या इंपोर्ट करें",
   "vm.noInstances": "अभी कोई इंस्टेंस नहीं",
   "vm.offline": "डीमन बंद है — omamox.service शुरू करें",
   "vm.openApp": "Omamox खोलें (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "%1 के लिए टर्मिनल खुल रहा है…",
   "vm.parseError": "Omamox स्थिति पार्स नहीं हो पाई",
   "vm.paused": "रुका हुआ",
+  "vm.pullImage": "Omarchy Cloud पुल करें",
+  "vm.pullingCloud": "Omarchy Cloud पुल हो रहा है…",
   "vm.ready": "तैयार",
   "vm.running": "चल रहा है",
   "vm.runningCount": {

@@ -921,7 +921,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox غير موجود في PATH",
   "vm.newVm": "VM جديد (N)",
-  "vm.noImage": "لا صورة أساسية — اختم أو استورد واحدة أولًا",
   "vm.noInstances": "لا مثيلات بعد",
   "vm.offline": "الخدمة الخلفية متوقفة — شغّل omamox.service",
   "vm.openApp": "فتح Omamox (O)",
@@ -929,6 +928,8 @@
   "vm.openingTerminal": "جارٍ فتح الطرفية لـ %1…",
   "vm.parseError": "تعذّر تحليل حالة Omamox",
   "vm.paused": "متوقف مؤقتًا",
+  "vm.pullImage": "سحب Omarchy Cloud",
+  "vm.pullingCloud": "جارٍ سحب Omarchy Cloud…",
   "vm.ready": "جاهز",
   "vm.running": "قيد التشغيل",
   "vm.runningCount": {

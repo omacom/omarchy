@@ -889,7 +889,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox не найден в PATH",
   "vm.newVm": "Новая VM (N)",
-  "vm.noImage": "Нет базового образа — сначала запечатайте или импортируйте его",
   "vm.noInstances": "Пока нет экземпляров",
   "vm.offline": "Демон отключён — запустите omamox.service",
   "vm.openApp": "Открыть Omamox (O)",
@@ -897,6 +896,8 @@
   "vm.openingTerminal": "Открытие терминала для %1…",
   "vm.parseError": "Не удалось разобрать статус Omamox",
   "vm.paused": "Приостановлена",
+  "vm.pullImage": "Загрузить Omarchy Cloud",
+  "vm.pullingCloud": "Загрузка Omarchy Cloud…",
   "vm.ready": "Готова",
   "vm.running": "Работает",
   "vm.runningCount": {

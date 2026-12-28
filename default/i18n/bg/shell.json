@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox не е намерен в PATH",
   "vm.newVm": "Нова VM (N)",
-  "vm.noImage": "Няма базов образ — първо запечатайте или импортирайте един",
   "vm.noInstances": "Все още няма инстанции",
   "vm.offline": "Демонът е изключен — стартирайте omamox.service",
   "vm.openApp": "Отвори Omamox (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "Отваряне на Терминал за %1…",
   "vm.parseError": "Неуспешно разчитане на статуса на Omamox",
   "vm.paused": "На пауза",
+  "vm.pullImage": "Изтегли Omarchy Cloud",
+  "vm.pullingCloud": "Изтегляне на Omarchy Cloud…",
   "vm.ready": "Готова",
   "vm.running": "Работи",
   "vm.runningCount": {

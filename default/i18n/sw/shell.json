@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox haipo katika PATH",
   "vm.newVm": "VM Mpya (N)",
-  "vm.noImage": "Hakuna picha ya msingi — ifunge au ilete kwanza",
   "vm.noInstances": "Hakuna instansi bado",
   "vm.offline": "Daemon imezimwa — anzisha omamox.service",
   "vm.openApp": "Fungua Omamox (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "Inafungua Terminali kwa %1…",
   "vm.parseError": "Imeshindwa kuchanganua hali ya Omamox",
   "vm.paused": "Imesitishwa",
+  "vm.pullImage": "Vuta Omarchy Cloud",
+  "vm.pullingCloud": "Inavuta Omarchy Cloud…",
   "vm.ready": "Tayari",
   "vm.running": "Inaendeshwa",
   "vm.runningCount": {

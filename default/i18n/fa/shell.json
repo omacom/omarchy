@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox در PATH پیدا نشد",
   "vm.newVm": "VM جدید (N)",
-  "vm.noImage": "تصویر پایه‌ای نیست — ابتدا یکی را مهر یا وارد کنید",
   "vm.noInstances": "هنوز نمونه‌ای وجود ندارد",
   "vm.offline": "سرویس پس‌زمینه خاموش است — omamox.service را راه‌اندازی کنید",
   "vm.openApp": "باز کردن Omamox (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "در حال باز کردن پایانه برای %1…",
   "vm.parseError": "تجزیهٔ وضعیت Omamox ناموفق بود",
   "vm.paused": "متوقف موقت",
+  "vm.pullImage": "دریافت Omarchy Cloud",
+  "vm.pullingCloud": "در حال دریافت Omarchy Cloud…",
   "vm.ready": "آماده",
   "vm.running": "در حال اجرا",
   "vm.runningCount": {

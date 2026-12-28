@@ -857,7 +857,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "Hindi natagpuan ang omamox sa PATH",
   "vm.newVm": "Bagong VM (N)",
-  "vm.noImage": "Walang base image — mag-seal o mag-import muna ng isa",
   "vm.noInstances": "Wala pang mga instance",
   "vm.offline": "Naka-off ang daemon — simulan ang omamox.service",
   "vm.openApp": "Buksan ang Omamox (O)",
@@ -865,6 +864,8 @@
   "vm.openingTerminal": "Binubuksan ang Terminal para sa %1…",
   "vm.parseError": "Hindi na-parse ang status ng Omamox",
   "vm.paused": "Naka-pause",
+  "vm.pullImage": "I-download ang Omarchy Cloud",
+  "vm.pullingCloud": "Dina-download ang Omarchy Cloud…",
   "vm.ready": "Handa na",
   "vm.running": "Tumatakbo",
   "vm.runningCount": {

@@ -889,7 +889,6 @@
   "vm.memory": "RAM %1 / %2",
   "vm.missing": "omamox ni najden v PATH",
   "vm.newVm": "Nov VM (N)",
-  "vm.noImage": "Ni osnovne slike — najprej zapečatite ali uvozite eno",
   "vm.noInstances": "Še ni primerkov",
   "vm.offline": "Demon ne deluje — zaženite omamox.service",
   "vm.openApp": "Odpri Omamox (O)",
@@ -897,6 +896,8 @@
   "vm.openingTerminal": "Odpiranje terminala za %1…",
   "vm.parseError": "Stanja Omamox ni bilo mogoče razčleniti",
   "vm.paused": "V premoru",
+  "vm.pullImage": "Prenesi Omarchy Cloud",
+  "vm.pullingCloud": "Prenašanje Omarchy Cloud…",
   "vm.ready": "Pripravljeno",
   "vm.running": "Deluje",
   "vm.runningCount": {
