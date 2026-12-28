@@ -102,6 +102,9 @@ icons = [
 [lock]
 layout = "splash"
 
+[terminal]
+font = "MicroKnight"
+
 [shell.bar]
 icon_file = "omiga-workbench-icons.ttf"
 icon_size = 14

@@ -663,7 +663,7 @@ A theme can hold an `icons/` folder, laid out as an icon set, as it can hold [cu
 
 A `screensaver/` folder is shown in place of the picked screensaver in the same way. It has no code to run either, only a shader or a movie: [screensavers.md](screensavers.md#a-themes-own) says what goes in it.
 
-A `fonts/` folder holds the fonts the theme's `shell.toml`, or `[shell.font]` and `[shell.bar]` in its `theme.toml`, name, as a file name alone. The shell loads them from there, so nothing is installed. Terminals keep the font their user picked, unless [`font` in `[terminal]`](#terminals) names one. In `shell.toml`:
+A `fonts/` folder holds the fonts the theme's `shell.toml`, or `[shell.font]` and `[shell.bar]` in its `theme.toml`, name, as a file name alone. The shell loads its own copy, kept in `~/.local/state/omarchy/theme-fonts`, so nothing is installed. Terminals keep the font their user picked, unless [`font` in `[terminal]`](#terminals) names one. In `shell.toml`:
 
 - `[font]` `family` is the font's own name, and letters the bar, menus, panels and notifications. `file` is the font file that holds it, which does nothing without `family` and is left out for a font already on the system.
 - `[bar]` `icon-file` draws the bar's icons, at the code points the bar already uses. One it lacks stays as it is. With glyphs 14 pixels across on a grid of 16, `icon-size = 14` and `icon-font = 16` show them pixel for pixel.
