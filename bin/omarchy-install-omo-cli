@@ -12,7 +12,7 @@ case ${1:-} in
 --now)
   if omarchy-cmd-missing omo; then
     if omarchy-cmd-missing npm; then
-      omarchy-pkg-add npm || exit 1
+      omarchy-pkg-add-curated npm || exit 1
     fi
 
     npm install --global --prefix "$HOME/.local" --engine-strict omo-ai || exit 1

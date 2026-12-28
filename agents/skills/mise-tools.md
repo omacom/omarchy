@@ -6,12 +6,14 @@ Read this before adding a tool to Omarchy, or before changing how Omarchy uses m
 
 mise manages the language runtimes a user sets up from _Install > Development_ (`omarchy-install-dev-env`), each one written to the user's own config with `mise use --global`. Omarchy installs nothing through mise on its own, and ships no lazy tools or auto-install stubs: `etc/mise/conf.d/omarchy-tools.toml` declares nothing, and stays only because older migrations wait for it to exist.
 
-Every other tool is a package in omacom/omarchy-pkgs, updated by `omarchy update` like the rest of the system:
+Most other tools are packages in omacom/omarchy-pkgs, updated by `omarchy update` like the rest of the system:
 
 - A tool everyone gets goes in `install/omarchy-base.packages` (`uv`, `nodejs`, `playwright-cli`).
-- A coding agent is a package on the fast ring, which publishes each upstream release to every channel within the hour. It is installed explicitly, from _Install > AI > CLI_ or by picking it in the agents panel, through `omarchy-install-ai-cli`, which maps the agent's command to its package. Add a new agent there, under `install.ai.cli` and `remove.ai.cli` in the menu, in `omarchy-default-agent`, and in `omarchy-agent`.
+- Coding agent packages are on the fast ring, which publishes each upstream release to every channel within the hour. They are installed explicitly, from _Install > AI > CLI_ or by picking an agent in the agents panel, through `omarchy-install-ai-cli`, which maps the agent's command to its package. Add a new agent there, under `install.ai.cli` and `remove.ai.cli` in the menu, in `omarchy-default-agent`, and in `omarchy-agent`.
 - Any other optional CLI goes under _Install > CLI_ and _Remove > CLI_ (GitHub, Hunk, Basecamp, Cloudflare, HEY); gh also comes with _Setup > Git_.
 - A package turns off the tool's own updater, since pacman owns updates.
+
+OmO uses a dedicated installer. Both _Install > AI > CLI_ and `omarchy-default-agent omo` call `omarchy-install-omo-cli`, which installs npm if needed and puts `omo-ai` under `~/.local`. An existing `omo` on PATH skips installation. Only the npm installation under that prefix appears in _Remove > AI > CLI_ through `omarchy-remove-omo-cli`. Update it with `npm install --global --prefix "$HOME/.local" --engine-strict omo-ai@latest`. `omarchy update` does not update it.
 
 Don't split a kind of tool between mise and packages, and don't add a mise declaration to get a tool installed.
 
