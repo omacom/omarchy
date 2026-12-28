@@ -1,0 +1,55 @@
+# Welcome
+
+Welcome is the `omarchy.welcome` plugin of the Quickshell desktop: a focused, animated onboarding tour for first login that can be reopened any time from _Setup > Welcome_ or `omarchy launch welcome`. It is loaded when summoned and unloaded when closed, so an idle shell pays nothing for it.
+
+```bash
+omarchy launch welcome          # open the welcome tour
+omarchy launch welcome --wait   # return once Welcome is closed
+```
+
+`bin/omarchy-launch-welcome` wraps `omarchy-shell shell summon omarchy.welcome` and rejects unknown arguments.
+
+With `--wait` it returns once Welcome has been closed. The payload names a runtime directory under `$XDG_RUNTIME_DIR` for the reply, and Welcome writes marker files there for each screen seen (`seen-keys`, `seen-theme`, `seen-agent` when Ready was shown with Agents available), `replaced` when a second summon superseded the request, and `closed` last; the launcher prints every marker except `closed`, one per line. The directory also identifies the request: Welcome answers only if that request reached the screen, and reports through `omarchy-shell shell call omarchy.welcome state <directory>` whether it still owns the screen (`opening`, `shown`, or `other`). Requests carry an `expires` deadline so one queued while the plugin loads is dropped rather than shown after its caller gave up.
+
+## Tour steps in order
+
+Welcome opens on Splash (introducing `Super` as the Windows or Command key) and walks up to five steps before Ready, omitting any step with nothing to offer on this machine:
+
+1. **Four shortcuts to start** (`info`) — previews `Super + Space` (Omarchy menu), `Super + Return` (Terminal), `Super + W` (Close window), and `Super + K` (All hotkeys) in `scenes/KeysScene.qml`.
+2. **Workspace Layout** (`choice`) — reads the direct rows of _Appearance > Workspace Layout_ (`Tiling`, `Floating`, `Scrolling`) from `default/omarchy/omarchy-menu.jsonc` and the user's menu extension. Marks `Tiling` as `Default` (and another saved layout as `Current`), draws miniature layout pictograms, and previews the four windows rearranging in `scenes/LayoutScene.qml`.
+3. **Theme** (`theme`) — lists available themes via `shell/plugins/welcome/themes.sh` (`omarchy-theme-list --folders`, reading user `colors.toml` over stock) and renders a live 6-column swatch grid. Selections apply immediately through serialized, debounced `setsid --fork --wait omarchy-theme-set` calls so the entire desktop restyles live and an in-flight switch survives closing Welcome (any queued switch hands off detached on close); once changed, a quiet `Back to <initial>` link returns to the starting theme. Omitted when fewer than two themes have readable palettes.
+4. **Dictation** (`choice`) — reads the direct rows of _Setup > Defaults > Dictation_, distinguishing cloud and on-device options in both icon and subtitle, previewed in `scenes/DictationScene.qml`. When **Superwhisper** is selected, a compact processing bar offers **Cloud** (`--dictation-mode cloud`) and **On-device** (`--dictation-mode offline`, letting Superwhisper auto-select `offline_lite` on machines with under 12 GB RAM and downloading missing offline models sequentially). `WelcomeData.qml` reads Superwhisper's active mode via `superwhisper models show` so unchanged selections stay no-ops and mode-only switches skip reinstalling.
+5. **Tailscale** (`toggle`) — reads _Install > Service > Tailscale_ and is omitted once Tailscale is installed (`disabled:` guard true). Explains what Tailscale does in plain language alongside `scenes/TailscaleScene.qml` showing encrypted file and terminal access from Home to Phone and Laptop Anywhere.
+
+`shell/plugins/welcome/WelcomeModel.js` is the pure logic (loaded by Node in `test/shell.d/welcome-test.sh`). `WelcomeData.qml` evaluates one compact bash guard batch covering only the layout, dictation, and Tailscale rows and their ancestor submenus, plus `themes.sh`, `~/.local/state/omarchy/current/theme.name` (`watchChanges: true`), the default agent file, and `superwhisper models show`. Unanswered `when:` or `disabled:` guards on a partial batch hide the affected row rather than guessing; an unanswered `checked:` stays unknown. If no offered option on a choice step matches the machine's saved setting, the step starts unstaged with a quiet _Keep current setting_ action so pressing Enter changes nothing.
+
+## Controls and scenes
+
+- **Splash** brings in the Omarchy wordmark (`Wordmark.qml` from `logo.svg`) over a living grid-snapped pixel field (`PixelField.qml`), presents **Get started** and **Skip**, and carries the `Super` key legend at the bottom.
+- **Navigation** supports arrow keys and `h`/`j`/`k`/`l`, `Tab`/`Shift+Tab` focus cycling, `Backspace`/`PageUp` back, and `Enter` to continue (`Space` toggles on toggle steps and does not advance on choice/info/theme steps).
+- **Discard guard:** With nothing staged, `Esc` or _Skip tour_ closes immediately. With staged changes, the first `Esc` or _Skip tour_ arms confirmation (`Esc again discards your choices` / _Discard & close_); a second press closes, and any other key, pick, or step change disarms it. Theme switches apply live and are never reverted by `Esc`.
+- Scenes build on `scenes/Desk.qml`, `scenes/Win.qml`, `scenes/Tile.qml`, `scenes/Way.qml`, and `scenes/Keycap.qml`. They never mirror for RTL languages, pass every animation duration through `Style.duration()`, and rest on an informative finished frame under reduced motion.
+
+## Ready, apply, and handoff
+
+Other than live theme previews, nothing changes until **Ready** confirms. When no default agent is set and `omarchy.agents` has a live IPC handler (sampled once as Welcome leaves Splash), Ready surfaces an informational **Set up your agent** card and makes **Set up your agent** the primary button beside **Apply & finish** (or **Start using Omarchy** when nothing is staged).
+
+Confirming runs one command:
+
+```bash
+omarchy-welcome-apply --layout scrolling --dictation superwhisper --dictation-mode offline --tailscale --agent
+```
+
+`omarchy-welcome-apply` switches workspace layout immediately. When installs are staged, they run sequentially in one floating presentation terminal via `omarchy-launch-floating-terminal-with-presentation` (waiting for an internet connection first if offline, then dictation, then Tailscale last). Pressing `Ctrl+C` during an install skips that step cleanly without failing completed steps or dropping the post-close Agents handoff. When `--agent` is combined with installs, the presentation launcher's `--after` hook waits via `waitpid` until the user acknowledges the Done prompt and the terminal closes before opening `omarchy.agents`; closing the terminal early or cancelling before acknowledgement leaves Agents closed.
+
+## First run
+
+`install/user/first-run/welcome-tour.sh` runs `omarchy-launch-welcome --wait` once from `omarchy-provision-first-run`, holding back first-run notifications until Welcome closes. Closing Welcome marks `welcome-tour` done and maps reply markers to fallback-toast done markers:
+
+- `seen-keys` → `welcome-keybindings` (suppresses the keybindings toast in `welcome.sh`)
+- `seen-theme` → `welcome-theme` (suppresses the theme toast in `welcome.sh`)
+- `seen-agent` → `agent-setup-invitation` (suppresses the agent toast in `wifi.sh`)
+
+Skipping on Splash leaves all fallback toasts eligible. `disk-recovery-key.sh` is never suppressed and lands after Welcome closes.
+
+Images that must suppress first-run Welcome (kiosks, acceptance VM runs) create `~/.local/state/omarchy/done/welcome-tour`; `test/acceptance` also hides any already-open `omarchy.welcome` overlay until first run completes.
