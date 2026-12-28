@@ -59,7 +59,7 @@ omarchy-theme-update >/dev/null
 pass "an update moves to the version the site lists now"
 
 list "$(printf '0%.0s' {1..40})"
-! omarchy-theme-fetch dune >/dev/null 2>&1 || fail "a version the repo doesn't have is refused"
+! omarchy-theme-update >/dev/null 2>&1 || fail "an update that fails says so"
 [[ $(<"$theme/colors.toml") == "second" ]] || fail "a failed update keeps the theme that was there"
 [[ $(find "${theme%/*}" -mindepth 1 -maxdepth 1 | wc -l) == 1 ]] || fail "a failed update leaves nothing behind"
 pass "a failed update keeps the theme that was there"

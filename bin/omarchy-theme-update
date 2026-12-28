@@ -11,8 +11,10 @@ for theme in "${themes[@]}"; do
     omarchy-theme-fetch "$(basename "$theme")"
   else
     git -C "$theme" pull
-  fi
+  fi || { failed=1; continue; }
 
   # The desktop runs on a copy of the theme in use.
   if [[ $(basename "$theme") == "$current" ]]; then omarchy-theme-refresh; fi
 done
+
+exit ${failed:-0}
