@@ -477,6 +477,7 @@ def layout_json(document):
                  for path in glob.glob(f"{OMARCHY_PATH}/shell/plugins/**/*manifest.json", recursive=True)]
     widgets = listed("bar", [manifest["id"] for manifest in manifests if "bar-widget" in manifest["kinds"]], {
         "app": text("start|end", '"start" or "end"'),
+        "mark": text("text|accent", '"text" or "accent"'),
         "min_width": integer(16, 2000),
         "max_width": integer(16, 2000),
         "always_show": boolean,
