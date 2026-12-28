@@ -405,6 +405,9 @@ require("default.hypr.tiny")
 -- A plugin already in stays in through a reload, so the theme finds it.
 if os.getenv("TITLEBARS_LOADED") == "1" then
   hl.plugin.hyprbars = { add_button = function(button) table.insert(buttons, button) end }
+  if os.getenv("TITLEBARS_LEGACY") ~= "1" then
+    config["plugin.hyprbars.frame_size"] = 12
+  end
 end
 require("default.hypr.require_optional").module("omarchy.current.theme.hyprland")
 require("default.hypr.workspace-modes").titlebars()
@@ -761,8 +764,22 @@ window("0x1", 1, { at = { x = 20, y = 50 }, size = { x = 900, y = 600 } })
 hl.config({ plugin = { hyprbars = { bar_image = "/mine.svg" } } })
 require("default.hypr.workspace-layouts")
 local s = state()
+local pip
+for _, rule in ipairs(s.rules) do
+  if rule.match.tag == "pip" then pip = rule end
+end
+assert(pip and pip["hyprbars:no_bar"], "picture-in-picture lost its titlebar exemption")
 '
+# An update replaces the plugin on disk, not the one running in this session.
 if ! run_lua "$themed"'
+assert(pip["hyprbars:no_frame"] == nil, "the running titlebars do not know hyprbars:no_frame")
+assert(not s.titlebar_config.frame_image and s.titlebar_config.bar_height == 20, "only the frame should be skipped")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 TITLEBARS_LEGACY=1; then
+  fail "a running titlebar plugin without frames keeps the themed titlebar"
+fi
+pass "a running titlebar plugin without frames keeps the themed titlebar"
+if ! run_lua "$themed"'
+assert(pip["hyprbars:no_frame"], "picture-in-picture gets a frame")
 local bar = s.titlebar_config
 assert(bar.bar_height == 20 and bar.bar_color, "the theme does not draw the titlebar")
 assert(bar.bar_image == "/mine.svg", "the theme wins over the user")
