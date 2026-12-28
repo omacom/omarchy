@@ -43,6 +43,10 @@ omarchy-agent-browser controls >/dev/null 2>"$TMP_ROOT/err" || status=$?
 (( status == 1 )) && grep -q "not running" "$TMP_ROOT/err" || fail "controls with no browser should say it is not running"
 pass "omarchy agent browser refuses what it cannot do"
 
+# Where CI builds, there is no psl to tell sites apart by.
+omarchy-computer.test -test.run '^(TestConfirming|TestWaitMail)$' >"$TMP_ROOT/mail" 2>&1 || fail "the mail tests should pass" "$(<"$TMP_ROOT/mail")"
+pass "omarchy agent email finds the code or link that a site sent"
+
 # With a Chromium installed, the whole path runs against a headless one: the page script lists, presses, fills and refuses
 # as it does on the agent's workspace. Each part has a browser of its own.
 CHROMIUM=${CHROMIUM:-$(command -v google-chrome-stable || command -v chromium || true)}

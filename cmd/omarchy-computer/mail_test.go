@@ -17,7 +17,15 @@ import (
 	"time"
 )
 
+// needsSites skips a test where there is no list of what one site is, as in the container CI builds in. It has these run on Omarchy.
+func needsSites(t *testing.T) {
+	if !installed("psl") {
+		t.Skip("psl is not installed")
+	}
+}
+
 func TestConfirming(t *testing.T) {
+	needsSites(t)
 	for _, c := range []struct{ host, from, subject, text, code, link string }{
 		{"www.notely.so", "hi@mail.notely.so", "Your code", "<p>Your temporary code is:</p><b>482913</b><p>(c) 2027 Notely</p>", "482913", ""},
 		{"chatter.com", "no-reply@chatter.com", "Chatter confirmation code: K7B-9QF", "<div>K7B-9QF</div>", "K7B-9QF", ""},
@@ -143,6 +151,7 @@ func (s *imapServer) serve(listener net.Listener) {
 }
 
 func TestWaitMail(t *testing.T) {
+	needsSites(t)
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
