@@ -75,6 +75,20 @@ make_checkout() {
 checkout=$(make_checkout checkout)
 
 : >"$log_file"
+run_dev link --help >"$test_tmp/help.out"
+grep -F "Usage: omarchy dev link" "$test_tmp/help.out" >/dev/null ||
+  fail "dev link shows help on request"
+if run_dev link >"$test_tmp/empty.out" 2>"$test_tmp/empty.err" ||
+  run_dev link "$checkout" --no-reboot extra >"$test_tmp/extra.out" 2>"$test_tmp/extra.err"; then
+  fail "dev link rejects missing and excess arguments"
+fi
+if run_dev link "$log_file" --no-reboot >"$test_tmp/file.out" 2>"$test_tmp/file.err"; then
+  fail "dev link rejects a regular file as the checkout"
+fi
+[[ ! -s $log_file ]] || fail "dev link leaves the system alone on invalid input" "$(cat "$log_file")"
+pass "dev link distinguishes help from invalid arguments and non-directory checkouts"
+
+: >"$log_file"
 : >"$sudoers_file"
 run_dev link "$checkout" --no-reboot >"$test_tmp/link.out"
 
