@@ -75,9 +75,11 @@ The arrow keys work across monitors that share an edge in your layout. Screens t
 
 ### Workspaces on each monitor
 
-Every monitor has workspaces 1 through 10 of its own, so `Super + 1` always means the first workspace of the monitor you're on.
+With _Setup > Workspaces > Per Monitor Workspaces_ enabled (the default), every monitor has workspaces 1 through 10 of its own, so `Super + 1` always means the first workspace of the monitor you're on.
 
 You only need the rest of this if you write Hyprland [workspace rules](https://wiki.hypr.land/Configuring/Basics/Workspace-Rules/) or window rules for a specific monitor. Behind the scenes, Hyprland still numbers workspaces across all monitors: your laptop screen (or first monitor) gets 1–10, the next monitor 11–20, and so on, and each monitor keeps its block every time you plug it in. Use those numbers in your rules, so workspace 12 is the second workspace of your second monitor. `~/.local/state/omarchy/monitors/workspaces` lists which block each monitor has.
+
+Turn _Per Monitor Workspaces_ off to restore global numbering: `Super + 1` then focuses workspace 1 wherever it is. Existing workspace numbers are preserved, including numbers above 10; use the bar or your own bindings to reach those workspaces. Saved layouts follow workspace numbers, so switching modes can apply a layout saved for a different monitor. Turning per-monitor mode back on restores the saved monitor blocks.
 
 ### Apple displays
 
