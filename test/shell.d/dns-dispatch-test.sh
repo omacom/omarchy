@@ -127,6 +127,12 @@ for provider in Cloudflare DHCP; do
   refute_modify "$provider leaves externally managed bridges alone"
 done
 
+printf '%s\n' "$cloudflare" >"$work/resolved.conf"
+bash "$dns" --has-managed-dns && fail "manual DNS alone does not identify an Omarchy selection"
+STUB_LOG=/dev/null bash "$dns" Cloudflare
+bash "$dns" --has-managed-dns || fail "recognizes the generated provider without the old drop-in"
+pass "only the generated resolved.conf identifies a legacy provider"
+
 # A bridge or bond port is an Ethernet profile that takes its IP settings from
 # the controller, and nmcli prints none of them.
 STUB_PORT=$uuid pin "$cloudflare" 802-3-ethernet no ||

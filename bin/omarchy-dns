@@ -181,6 +181,18 @@ migrate_global_dns() (
   rm -f "$NM_DNS_CONF"
 )
 
+# Before the NetworkManager drop-in, the generated resolved.conf was the only record of a selection.
+has_managed_dns() {
+  local dns provider config
+  dns=$(resolved_dns)
+  [[ -n $dns ]] || return 1
+  config=$(< /etc/systemd/resolved.conf)
+  for provider in Cloudflare Google AliDNS Custom; do
+    [[ $config == "$(resolved_config "$provider" "$dns")" ]] && return 0
+  done
+  return 1
+}
+
 current_dns_provider() {
   local dns=""
   local compact=""
@@ -447,6 +459,11 @@ usage() {
 
 if (( $# == 0 )); then
   current_dns_provider
+  exit 0
+fi
+
+if [[ $1 == "--has-managed-dns" ]]; then
+  has_managed_dns
   exit 0
 fi
 

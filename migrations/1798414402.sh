@@ -14,17 +14,19 @@ if [[ ! -x /usr/bin/omarchy-dns-dispatch ]]; then
   exit 75
 fi
 
+conf=/etc/NetworkManager/conf.d/20-omarchy-dns.conf
+hook=/etc/NetworkManager/dispatcher.d/90-omarchy-dns
+
+if [[ ! -f $conf && ! -L $hook ]] && ! /usr/bin/omarchy-dns --has-managed-dns; then
+  exit 0
+fi
+
 if (( EUID != 0 )) && ! sudo -n true 2>/dev/null; then
   echo "Waiting for sudo authorization to migrate DNS settings. Run omarchy update as a wheel user."
   exit 75
 fi
 
-conf=/etc/NetworkManager/conf.d/20-omarchy-dns.conf
-hook=/etc/NetworkManager/dispatcher.d/90-omarchy-dns
-
-if [[ -f $conf ]] || { [[ ! -L $hook ]] && [[ $(/usr/bin/omarchy-dns) != "DHCP" ]]; }; then
-  sudo -n ln -sfn /usr/bin/omarchy-dns-dispatch "$hook"
-fi
+sudo -n ln -sfn /usr/bin/omarchy-dns-dispatch "$hook"
 
 if [[ -f $conf ]]; then
   sudo -n /usr/bin/omarchy-dns --migrate-global-dns
