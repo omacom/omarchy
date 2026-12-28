@@ -392,7 +392,8 @@ cat >"$mock_bin/loginctl" <<'SH'
 #!/bin/bash
 [[ $1 == "show-user" ]] && { echo 2; exit 0; }
 echo "loginctl $*" >>"$CALL_LOG"
-(( $(grep -c '^loginctl show-session' "$CALL_LOG") > 2 )) && echo yes || echo no
+[[ $1 == "show-session" && ${2:-} == 2 ]] || exit 1
+(( $(grep -c '^loginctl show-session 2 ' "$CALL_LOG") > 2 )) && echo yes || echo no
 SH
 chmod +x "$mock_bin/hyprctl" "$mock_bin/omarchy-shell" "$mock_bin/loginctl"
 
@@ -407,12 +408,11 @@ for command in omarchy-brightness-keyboard omarchy-hyprland-monitor-clamshell; d
 done
 ln -s "$brightness_display" "$mock_bin/omarchy-brightness-display"
 CALL_LOG="$call_log" PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-wake" --force
-# The stub reports the session active only on the third poll, so the wake must
-# keep polling until then instead of cycling the panel while it is still
-# inactive. Extra polls are harmless; cycling early, skipping the off/on pair,
-# or dispatching after the cycle is not.
-polls=$(grep -c '^loginctl show-session' "$call_log")
-(( polls >= 3 )) || fail "forced wake polls until the session is active" "$(<"$call_log")"
+# The stub reports session 2 active only on the third poll, so the wake must
+# query session 2, keep polling until then, and stop once it is active instead
+# of cycling early or ignoring `yes` and running to the timeout.
+polls=$(grep -c '^loginctl show-session 2 -p Active --value$' "$call_log")
+(( polls == 3 )) || fail "forced wake polls session 2 until active and stops" "$(<"$call_log")"
 first_dispatch=$(grep -n '^hyprctl dispatch' "$call_log" | head -1 | cut -d: -f1)
 last_poll=$(grep -n '^loginctl show-session' "$call_log" | tail -1 | cut -d: -f1)
 [[ -n $first_dispatch && -n $last_poll && $last_poll -lt $first_dispatch ]] ||
