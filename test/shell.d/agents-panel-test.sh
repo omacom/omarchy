@@ -370,15 +370,18 @@ assert(source.includes('root.vramTightText(section.vramWarning)'), 'stopped loca
 
 // A model stopping while the panel is open frees VRAM, so the warning reads
 // free VRAM again rather than trusting a stale or unknown cached value.
-const vramStoppedBody = source.match(/readonly property bool localVramModelStopped: ([\s\S]*?)\n  onLocalVramModelStopped/)[1]
+// Counting stopped models ensures stopping a second one while another is
+// already stopped still triggers a refresh.
+const vramStoppedBody = source.match(/readonly property int localVramStoppedCount: ([\s\S]*?)\n  onLocalVramStoppedCount/)[1]
 const vramStopped = new Function('localModelLines', 'localModelState', 'return ' + vramStoppedBody)
-assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'vram' } }], () => ({ unit: 'inactive' })), true, 'a stopped discrete-VRAM model counts')
-assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'vram' } }], () => ({ unit: 'failed' })), true, 'a failed discrete-VRAM model counts')
-assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'vram' } }], () => ({ unit: 'active' })), false, 'a running discrete-VRAM model does not count')
-assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'vram' } }], () => null), false, 'a recipe not set up does not count')
-assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'ram' } }], () => ({ unit: 'inactive' })), false, 'a stopped RAM-backed model does not count')
-assertEqual(vramStopped([{ localModel: { host: 'tower', target: 'q', memory_kind: 'vram' } }], () => null), false, 'a paired machine model does not count')
-assert(source.includes('onLocalVramModelStoppedChanged: if (localVramModelStopped && opened && localModelsService)'),
+assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'vram' } }], () => ({ unit: 'inactive' })), 1, 'a stopped discrete-VRAM model counts')
+assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'vram' } }, { localModel: { host: '', target: 'r', memory_kind: 'vram' } }], () => ({ unit: 'inactive' })), 2, 'a second stopped discrete-VRAM model increments the count')
+assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'vram' } }], () => ({ unit: 'failed' })), 1, 'a failed discrete-VRAM model counts')
+assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'vram' } }], () => ({ unit: 'active' })), 0, 'a running discrete-VRAM model does not count')
+assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'vram' } }], () => null), 0, 'a recipe not set up does not count')
+assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'ram' } }], () => ({ unit: 'inactive' })), 0, 'a stopped RAM-backed model does not count')
+assertEqual(vramStopped([{ localModel: { host: 'tower', target: 'q', memory_kind: 'vram' } }], () => null), 0, 'a paired machine model does not count')
+assert(source.includes('onLocalVramStoppedCountChanged: if (localVramStoppedCount > 0 && opened && localModelsService)'),
   'a model stopping while the panel is open re-reads free VRAM')
 
 // Up and Down land on a line's last stop, so a model that isn't running

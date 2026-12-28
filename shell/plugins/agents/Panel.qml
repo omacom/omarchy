@@ -1304,12 +1304,12 @@ Panel {
   // the cached VRAM reading may be stale or still -1 from when a model was
   // running, so it's read again whenever one stops while the panel is open
   // (#22501).
-  readonly property bool localVramModelStopped: localModelLines.some(function(line) {
+  readonly property int localVramStoppedCount: localModelLines.filter(function(line) {
     if (line.localModel.host !== "" || line.localModel.memory_kind !== "vram") return false
     var state = localModelState(line.localModel)
     return !!state && (state.unit === "inactive" || state.unit === "failed")
-  })
-  onLocalVramModelStoppedChanged: if (localVramModelStopped && opened && localModelsService)
+  }).length
+  onLocalVramStoppedCountChanged: if (localVramStoppedCount > 0 && opened && localModelsService)
     localModelsService.readFreeMemory()
 
   // The starters only show once something can take the task: a local model
@@ -2081,11 +2081,11 @@ Panel {
     openRefresh.restart()
     // Whether a stopped model fits is as the engine last judged it; memory
     // freed since lets it start, so it's judged again. A stopped discrete-VRAM
-    // model's warning needs a fresh reading too, which the localVramModelStopped
+    // model's warning needs a fresh reading too, which the localVramStoppedCount
     // change handler also covers while the panel stays open.
     if (Object.keys(localModels).some(function(id) { return localModels[id].fits === false }))
       Util.execArgv(["omarchy-models", "status", "--write"])
-    if (localModelsService && localVramModelStopped)
+    if (localModelsService && localVramStoppedCount > 0)
       localModelsService.readFreeMemory()
     Qt.callLater(function() { if (root.openFocusItem) root.openFocusItem.forceActiveFocus() })
   }
