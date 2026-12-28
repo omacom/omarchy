@@ -93,13 +93,20 @@ exit 1
 SH
 chmod +x "$tmpdir/bin/getent"
 
+cat >"$tmpdir/bin/pacman-conf" <<'SH'
+#!/bin/bash
+[[ ${1:-} == HookDir ]] || exit 0
+cat "$OMARCHY_TEST_HOOKDIRS"
+SH
+chmod +x "$tmpdir/bin/pacman-conf"
+printf '/etc/pacman.d/hooks/\n/usr/share/libalpm/hooks/\n' >"$tmpdir/hookdirs"
+
 helper=$tmpdir/bin/omarchy-1password-finish-install
 sed \
   -e "s#^POLICY=.*#POLICY=$root/usr/share/polkit-1/actions/com.1password.1Password.policy#" \
   -e "s#^OPT_DIR=.*#OPT_DIR=$root/opt/1Password#" \
   -e "s#^OMARCHY_PATH=.*#OMARCHY_PATH=$root/usr/share/omarchy#" \
   -e "s#^HOOK_DST=.*#HOOK_DST=$root/etc/pacman.d/hooks/90-omarchy-1password-finish.hook#" \
-  -e "s#^SYSTEM_HOOK_DST=.*#SYSTEM_HOOK_DST=$root/usr/share/libalpm/hooks/90-omarchy-1password-finish.hook#" \
   -e "s#/etc/passwd#$root/etc/passwd#g" \
   -e "s#/usr/local/bin#$root/usr/local/bin#g" \
   "$ROOT/bin/omarchy-1password-finish-install" >"$helper"
@@ -117,6 +124,7 @@ PATH="$tmpdir/bin:/usr/bin:/bin" \
   OMARCHY_TEST_GROUPS="$groups_log" \
   OMARCHY_TEST_CHGRP="$chgrp_log" \
   OMARCHY_TEST_CHMOD="$chmod_log" \
+  OMARCHY_TEST_HOOKDIRS="$tmpdir/hookdirs" \
   bash "$helper"
 
 policy=$(cat "$root/usr/share/polkit-1/actions/com.1password.1Password.policy")
@@ -227,13 +235,6 @@ pass "1password install runs the finish helper"
 
 # A pacman.conf whose HookDir drops /etc/pacman.d/hooks must be reported, or
 # upgrades silently skip the repair hook.
-cat >"$tmpdir/bin/pacman-conf" <<'SH'
-#!/bin/bash
-[[ ${1:-} == HookDir ]] || exit 0
-cat "$OMARCHY_TEST_HOOKDIRS"
-SH
-chmod +x "$tmpdir/bin/pacman-conf"
-
 run_helper_capture() {
   PATH="$tmpdir/bin:/usr/bin:/bin" \
     OMARCHY_SUDO="$tmpdir/bin/sudo" \
@@ -251,11 +252,11 @@ rm -f "$root/etc/pacman.d/hooks/90-omarchy-1password-finish.hook" \
 run_helper_capture || fail "an excluded HookDir does not fail the repair"
 grep -Fq "HookDir excludes /etc/pacman.d/hooks" "$tmpdir/helper.err" ||
   fail "finish-install should report a HookDir that excludes /etc/pacman.d/hooks" "$(<"$tmpdir/helper.err")"
-[[ -f $root/usr/share/libalpm/hooks/90-omarchy-1password-finish.hook ]] ||
-  fail "finish-install should install the repair hook into the system hook directory when HookDir excludes /etc/pacman.d/hooks"
-[[ ! -e $root/etc/pacman.d/hooks/90-omarchy-1password-finish.hook ]] ||
-  fail "finish-install should not install the repair hook into a HookDir pacman does not load"
-pass "finish-install installs into the system hook directory when HookDir excludes /etc/pacman.d/hooks"
+[[ ! -e $root/usr/share/libalpm/hooks/90-omarchy-1password-finish.hook ]] ||
+  fail "finish-install should not write an unowned hook into /usr/share/libalpm/hooks"
+[[ -f $root/etc/pacman.d/hooks/90-omarchy-1password-finish.hook ]] ||
+  fail "finish-install should still install the fallback hook into /etc/pacman.d/hooks"
+pass "finish-install warns without writing into /usr/share/libalpm/hooks when HookDir excludes /etc/pacman.d/hooks"
 
 printf '/etc/pacman.d/hooks/\n/usr/share/libalpm/hooks/\n' >"$tmpdir/hookdirs"
 run_helper_capture || fail "a listed HookDir does not fail the repair"
@@ -279,7 +280,6 @@ sed \
   -e "s#^OPT_DIR=.*#OPT_DIR=$root/opt/1Pass*word#" \
   -e "s#^OMARCHY_PATH=.*#OMARCHY_PATH=$root/usr/share/omarchy#" \
   -e "s#^HOOK_DST=.*#HOOK_DST=$root/etc/pacman.d/hooks/90-omarchy-1password-finish.hook#" \
-  -e "s#^SYSTEM_HOOK_DST=.*#SYSTEM_HOOK_DST=$root/usr/share/libalpm/hooks/90-omarchy-1password-finish.hook#" \
   -e "s#/etc/passwd#$root/etc/passwd#g" \
   -e "s#/usr/local/bin#$root/usr/local/bin#g" \
   "$ROOT/bin/omarchy-1password-finish-install" >"$helper_glob"
