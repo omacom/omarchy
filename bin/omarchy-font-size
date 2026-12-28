@@ -133,8 +133,14 @@ current_size() {
         sub(/[[:space:]]+$/, "", section)
         next
       }
-      section == "main" && /^[[:space:]]*font(-bold|-italic|-bold-italic)?[[:space:]]*=/ && match($0, /:size=[0-9.]+/) {
-        print substr($0, RSTART + 6, RLENGTH - 6)
+      section == "main" && /^[[:space:]]*font[[:space:]]*=/ {
+        line = $0
+        eq = index(line, "=")
+        rest = substr(line, eq + 1)
+        comma = index(rest, ",")
+        primary = comma ? substr(rest, 1, comma - 1) : rest
+        if (match(primary, /:size=[0-9.]+/))
+          print substr(primary, RSTART + 6, RLENGTH - 6)
         exit
       }
     ' ~/.config/foot/foot.ini
