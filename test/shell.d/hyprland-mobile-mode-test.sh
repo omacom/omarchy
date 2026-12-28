@@ -168,6 +168,37 @@ assert(run_layouts(false) == "dwindle", "workspace-layouts must still apply save
 LUA
 pass "default/hypr/workspace-layouts.lua preserves mobile scrolling layout over saved desktop layouts"
 
+# 1a2. Verify omarchy-hyprland-workspace-layout-current reports scrolling in mobile mode even when saved default is floating.
+mkdir -p "$work/layout-home/.local/state/omarchy/workspace-layouts" "$work/layout-home/.local/state/omarchy/toggles/hypr" "$work/layout-run" "$work/layout-stub"
+cat > "$work/layout-home/.local/state/omarchy/workspace-layouts/default.lua" <<'EOF'
+o.workspace_mode({ default = "floating" })
+EOF
+cat > "$work/layout-stub/hyprctl" <<'EOF'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "activeworkspace" ]]; then
+  echo '{"id":1,"tiledLayout":"scrolling"}'
+else
+  echo '[{"id":1,"tiledLayout":"scrolling"}]'
+fi
+EOF
+chmod +x "$work/layout-stub/hyprctl"
+
+layout_desktop=$(env HOME="$work/layout-home" XDG_STATE_HOME="$work/layout-home/.local/state" XDG_RUNTIME_DIR="$work/layout-run" HYPRLAND_INSTANCE_SIGNATURE="test-sig" PATH="$work/layout-stub:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-hyprland-workspace-layout-current")
+[[ $layout_desktop == "floating" ]] || fail "saved floating default is reported when mobile mode is off (got: $layout_desktop)"
+
+touch "$work/layout-home/.local/state/omarchy/toggles/hypr/mobile-mode.lua"
+layout_toggle=$(env HOME="$work/layout-home" XDG_STATE_HOME="$work/layout-home/.local/state" XDG_RUNTIME_DIR="$work/layout-run" HYPRLAND_INSTANCE_SIGNATURE="test-sig" PATH="$work/layout-stub:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-hyprland-workspace-layout-current")
+[[ $layout_toggle == "scrolling" ]] || fail "mobile-mode toggle reports scrolling instead of saved floating default (got: $layout_toggle)"
+
+rm -f "$work/layout-home/.local/state/omarchy/toggles/hypr/mobile-mode.lua"
+touch "$work/layout-run/omarchy-mobile-mode.test-sig"
+layout_marker=$(env HOME="$work/layout-home" XDG_STATE_HOME="$work/layout-home/.local/state" XDG_RUNTIME_DIR="$work/layout-run" HYPRLAND_INSTANCE_SIGNATURE="test-sig" PATH="$work/layout-stub:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-hyprland-workspace-layout-current")
+[[ $layout_marker == "scrolling" ]] || fail "form-factor mobile runtime marker reports scrolling instead of saved floating default (got: $layout_marker)"
+pass "omarchy-hyprland-workspace-layout-current reports scrolling in mobile mode over saved floating default"
+
 # 1b. Verify default/hypr/monitor-settings.lua preserves GDK_SCALE=1 when mobile mode is active.
 mkdir -p "$work/mon-home/.local/state/omarchy/monitors"
 printf '1080x2340@60\t0x0\t3\t0\tDSI-1\n' > "$work/mon-home/.local/state/omarchy/monitors/settings"

@@ -15,7 +15,17 @@ else
   read -r WORKSPACE_ID TILED_LAYOUT < <(hyprctl activeworkspace -j | jq -r '"\(.id) \(.tiledLayout // "")"')
 fi
 
-MODES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
+STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
+MODES_DIR="$STATE_HOME/omarchy/workspace-layouts"
+MOBILE_TOGGLE="$STATE_HOME/omarchy/toggles/hypr/mobile-mode.lua"
+MOBILE_MARKER="${XDG_RUNTIME_DIR:+${HYPRLAND_INSTANCE_SIGNATURE:+$XDG_RUNTIME_DIR/omarchy-mobile-mode.$HYPRLAND_INSTANCE_SIGNATURE}}"
+
+# Mobile single-column mode bypasses saved desktop workspace layouts (including
+# a saved "floating" default), so report scrolling directly while active.
+if [[ -f $MOBILE_TOGGLE ]] || [[ -n $MOBILE_MARKER && -f $MOBILE_MARKER ]]; then
+  echo "scrolling"
+  exit 0
+fi
 
 # Hyprland only reports the tiled layout, and floating is not one, so the mode is
 # read back from the file omarchy-hyprland-workspace-layout-toggle wrote. Files
