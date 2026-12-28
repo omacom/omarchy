@@ -1708,5 +1708,27 @@
   },
   "setup.keyboard.qconsole.terminal": {
     "label": "टर्मिनल"
+  },
+  "appearance.sounds": {
+    "label": "ध्वनि"
+  },
+  "appearance.sounds.startup": {
+    "label": "स्टार्टअप",
+    "title": "स्टार्टअप ध्वनि"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "चालू"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "बंद"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "और अधिक"
   }
 }

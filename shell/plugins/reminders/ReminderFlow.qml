@@ -117,6 +117,7 @@ Item {
       anchors.centerIn: parent
       color: root.background
       fillGradient: Commons.Color.menu.backgroundGradient
+      texture: Border.texture("menu")
       borderSpec: root.borderSpec
       padding: root.contentMargin
 

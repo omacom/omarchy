@@ -88,6 +88,9 @@
   "appearance.theme.choose": {
     "label": "Choose"
   },
+  "appearance.theme.more": {
+    "label": "More"
+  },
   "appearance.theme.install": {
     "label": "Install"
   },
@@ -174,6 +177,19 @@
   },
   "appearance.screensaver.remove": {
     "label": "Remove"
+  },
+  "appearance.sounds": {
+    "label": "Sounds"
+  },
+  "appearance.sounds.startup": {
+    "label": "Startup",
+    "title": "Startup Sound"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "On"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Off"
   },
   "appearance.top-bar": {
     "label": "Menu Bar"
@@ -708,6 +724,9 @@
   "setup.default.dictation": {
     "label": "Dictation",
     "title": "Default Dictation"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
   },
   "setup.default.dictation.hex": {
     "label": "Hex"
@@ -1399,6 +1418,9 @@
   },
   "remove.ai.desktop.claude": {
     "label": "Claude"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   },
   "remove.dictation.hex": {
     "label": "Hex"

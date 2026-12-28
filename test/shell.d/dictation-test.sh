@@ -6,7 +6,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 export HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/config" OMARCHY_PATH="$ROOT"
-export DICTATION_LOG="$test_tmp/calls" DICTATION_INSTALLED="voxtype superwhisper hex"
+export DICTATION_LOG="$test_tmp/calls" DICTATION_INSTALLED="voxtype superwhisper hex dictate"
 mkdir -p "$test_tmp/bin" "$XDG_CONFIG_HOME/omarchy/defaults"
 export PATH="$test_tmp/bin:$ROOT/bin:$PATH"
 config="$XDG_CONFIG_HOME/omarchy/defaults/dictation"
@@ -47,7 +47,7 @@ cat > "$test_tmp/bin/curl" <<'SH'
 echo "curl ${*: -1} $(wc -c)" >> "$LOCAL_AI_LOG"
 SH
 chmod +x "$test_tmp/bin/omarchy-local-ai" "$test_tmp/bin/curl"
-for backend in voxtype superwhisper; do
+for backend in voxtype superwhisper dictate; do
   cat > "$test_tmp/bin/$backend" <<'SH'
 #!/bin/bash
 if [[ $1 == "config" && $2 == "get" ]]; then
@@ -60,7 +60,8 @@ if [[ $1 == "config" && $2 == "get" ]]; then
 fi
 if [[ $1 == "config" ]]; then echo "$4" > "$VOXTYPE_SETTINGS/$3"; exit 0; fi
 printf '%s %s\n' "${0##*/}" "$*" >> "$DICTATION_LOG"
-if [[ $1 == "status" ]]; then echo "${VOXTYPE_STATUS:-idle}"; exit 0; fi
+if [[ $1 == "status" ]]; then echo "${DICTATION_STATUS:-idle}"; exit 0; fi
+if [[ ${0##*/} == "dictate" && -n ${DICTATED:-} ]]; then "${@:2}" "$DICTATED"; fi
 if [[ -n ${FAIL_SETUP_STEP:-} && $* == "$FAIL_SETUP_STEP" ]]; then exit 7; fi
 if [[ ${0##*/} == "superwhisper" && $1 == "shortcuts" && ${DICTATION_EXIT:-0} == 0 ]]; then
   if [[ $2 == "show" ]]; then
@@ -158,7 +159,7 @@ if omarchy-default-dictation '../invalid' > "$test_tmp/output" 2>&1; then fail "
 pass "Defaults delegates setup without prematurely selecting a backend"
 
 
-for backend in voxtype superwhisper hex; do
+for backend in voxtype superwhisper hex dictate; do
   printf '%s\n' "$backend" > "$config"
   [[ $(omarchy-default-dictation) == "$backend" ]] || fail "configured backend is readable"
   : > "$DICTATION_LOG"
@@ -167,6 +168,9 @@ for backend in voxtype superwhisper hex; do
     expected=$'voxtype record start\nvoxtype status\nvoxtype record stop\nvoxtype status\nvoxtype record start'
   elif [[ $backend == "superwhisper" ]]; then
     expected=$'superwhisper start\nsuperwhisper stop\nsuperwhisper record'
+  elif [[ $backend == "dictate" ]]; then
+    paste="bash -c omarchy-clipboard-paste-text --universal \"\${1# } \" paste"
+    expected="dictate start $paste"$'\ndictate stop\n'"dictate toggle $paste"
   else
     expected=$'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello\nhex dictation start'
   fi
@@ -174,8 +178,17 @@ for backend in voxtype superwhisper hex; do
 done
 pass "built-in adapters implement start stop and toggle"
 
+omarchy-clipboard-paste-text() { printf '<%s>' "$@" > "$DICTATION_LOG"; }
+export -f omarchy-clipboard-paste-text
+for text in "It's \$5." " It's \$5."; do
+  DICTATED="$text" omarchy-dictation-dictate start
+  [[ $(cat "$DICTATION_LOG") == "<--universal><It's \$5. >" ]] || fail "Omarchy Dictation ends with one space" "$(cat "$DICTATION_LOG")"
+done
+unset -f omarchy-clipboard-paste-text
+pass "Omarchy Dictation ends with a space, so the next one doesn't run into it"
+
 : > "$DICTATION_LOG"
-VOXTYPE_STATUS=streaming omarchy-dictation-voxtype toggle
+DICTATION_STATUS=streaming omarchy-dictation-voxtype toggle
 grep -qx 'voxtype record stop' "$DICTATION_LOG" || fail "toggling a streaming Voxtype stops recording"
 
 : > "$DICTATION_LOG"
@@ -303,7 +316,7 @@ wait_for_log reading "$DICTATION_LOG"
 omarchy-dictation-voxtype stop
 rm "$VOXTYPE_SETTINGS/reading"
 wait_for_log 'resolve voice' "$LOCAL_AI_LOG"
-VOXTYPE_STATUS=recording omarchy-dictation-voxtype toggle
+DICTATION_STATUS=recording omarchy-dictation-voxtype toggle
 [[ $(grep record "$DICTATION_LOG") == $'voxtype record start\nvoxtype record cancel\nvoxtype record cancel' ]] || fail "a recording that ends before the model has started is dropped at once" "$(cat "$DICTATION_LOG")"
 rm "$test_tmp/model-loading"
 wait_for_log curl "$LOCAL_AI_LOG"
@@ -333,7 +346,7 @@ omarchy-dictation-use superwhisper
 omarchy-dictation-use superwhisper
 [[ ! -s $DICTATION_LOG ]] || fail "reselecting does not interrupt recording"
 printf '%s\n' voxtype > "$config"
-VOXTYPE_STATUS=stopped omarchy-dictation-use superwhisper
+DICTATION_STATUS=stopped omarchy-dictation-use superwhisper
 [[ $(cat "$config") == "superwhisper" ]] || fail "a stopped Voxtype daemon permits switching"
 printf '%s\n' superwhisper > "$config"
 DICTATION_SERVICE_ACTIVE=0 omarchy-dictation-use voxtype
@@ -551,3 +564,24 @@ printf '%s\n' voxtype > "$config"
 omarchy-remove-dictation-hex
 [[ $(cat "$config") == "voxtype" ]] || fail "removing Hex preserves another selected backend"
 pass "Hex installer selects Hex only after setup succeeds, and removal clears only its own selection"
+
+: > "$DICTATION_LOG"
+printf '#!/bin/bash\nexit "${PANTHER_LAKE:-1}"\n' > "$test_tmp/bin/omarchy-hw-intel-ptl"
+chmod +x "$test_tmp/bin/omarchy-hw-intel-ptl"
+PANTHER_LAKE=0 omarchy-install-dictation-dictate > "$test_tmp/output" 2>&1
+grep -qxF "omarchy-pkg-add-curated omarchy-dictation omarchy-dictation-npu" "$DICTATION_LOG" || fail "Panther Lake gets the NPU package too"
+omarchy-install-dictation-dictate > "$test_tmp/output" 2>&1
+DICTATION_INSTALLED+=" dictate"
+grep -qxF "omarchy-pkg-add-curated omarchy-dictation" "$DICTATION_LOG" || fail "installer requests Omarchy Dictation"
+[[ $(cat "$config") == "dictate" ]] || fail "installer selects Omarchy Dictation"
+: > "$DICTATION_LOG"
+if DICTATION_STATUS=recording omarchy-remove-dictation-dictate; then fail "removal must wait for dictation to finish"; fi
+[[ $(cat "$config") == "dictate" ]] || fail "recording keeps its hotkeys"
+if grep -q '^omarchy-dictation ' "$DICTATION_LOG"; then fail "recording keeps its packages"; fi
+omarchy-remove-dictation-dictate
+grep -qxF "omarchy-dictation omarchy-dictation-models omarchy-dictation-npu" "$DICTATION_LOG" || fail "removal drops the program and models"
+[[ ! -e $config ]] || fail "Omarchy Dictation removal clears its selection"
+printf '%s\n' voxtype > "$config"
+omarchy-remove-dictation-dictate
+[[ $(cat "$config") == "voxtype" ]] || fail "removing Omarchy Dictation preserves another selected backend"
+pass "Omarchy Dictation installs, and removal clears only its own selection"

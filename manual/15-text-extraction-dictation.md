@@ -14,11 +14,12 @@ This is very helpful for grabbing addresses out of image footers or phone number
 
 Hold down `Right Alt` and talk, and the dictated text appears in the focused input area when you let go. Or press `Alt + Space` to start dictating and again to stop.
 
-Three dictation backends (the programs that do the transcribing) are supported, and the same hotkeys work with every one. Choose one through _Setup > Defaults > Dictation_ in the Omarchy menu. Selecting a backend installs it if needed and makes it the default for dictation.
+Four dictation backends (the programs that do the transcribing) are supported, and the same hotkeys work with every one. Choose one through _Setup > Defaults > Dictation_ in the Omarchy menu. Selecting a backend installs it if needed and makes it the default for dictation.
 
 | Backend | How it works | Settings |
 | --- | --- | --- |
 | [Superwhisper](https://superwhisper.com/) | The default on fresh installs, using cloud processing without offline model downloads | Its own settings window, where you choose cloud or local processing. It's kept up to date by `omarchy update` |
+| [Omarchy](https://github.com/omacom/omarchy-dictation) | Runs entirely on your machine, with no account or background service. A 430MB download, plus about 440MB on Intel Panther Lake, where it runs on the NPU. Also takes out "um"s and false starts | Nothing to set up. While it listens, music and videos pause, a microphone icon shows in the top bar and a glow follows your voice along the bottom of the window |
 | [Voxtype](https://voxtype.io/) | Runs on your machine. Loads a base English model that takes up 150MB | Change the model with `voxtype setup model`, and other settings in `~/.config/voxtype/config.toml` |
 | [Hex](https://anoma.ly/hex/) | Runs on your machine. Downloads its speech model during setup and runs as the `hex.service` user service | Open its window from the tray icon in the top bar or by running `hex` to change the model and other settings |
 

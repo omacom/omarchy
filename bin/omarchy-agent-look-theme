@@ -1,23 +1,24 @@
 #!/usr/bin/python3
 
 # omarchy:summary=Preview a theme an agent made as a desktop, without applying it
-# omarchy:args=<theme-dir> [--out file.png]
+# omarchy:args=<theme-dir> [--mode light|dark] [--out file.png]
 # omarchy:examples=omarchy agent look theme ~/.config/omarchy/themes/tea-house
 
 # Draws the theme as it would look on screen: its first background with a
 # bar, a focused terminal and an unfocused window in the theme's colors. An
 # agent sees its theme whole without switching the user's desktop to it.
 # Prints the problems a person would notice: missing colors, text that is hard
-# to read, and backgrounds that are too small, too bright for a dark theme, or
-# nearly empty. Exits 1 when it found any.
+# to read, settings in theme.toml that don't work, and backgrounds that are too
+# small, too bright for a dark theme, or nearly empty. Exits 1 when it found any.
 import os, re, subprocess, sys, tempfile
 
 args = sys.argv[1:]
-if not args or args[0].startswith("-") or args[-1] == "--out":
-    print("Usage: omarchy agent look theme <theme-dir> [--out file.png]", file=sys.stderr)
+if not args or args[0].startswith("-") or args[-1] in ("--out", "--mode"):
+    print("Usage: omarchy agent look theme <theme-dir> [--mode light|dark] [--out file.png]", file=sys.stderr)
     sys.exit(2)
 theme = args[0]
 out = args[args.index("--out") + 1] if "--out" in args else tempfile.mkstemp(suffix=".png", prefix="look-")[1]
+chosen = [args[args.index("--mode") + 1]] if "--mode" in args else []
 REQUIRED = ["mode", "accent", "selection", "muted", "background", "dark_background", "darker_background",
             "lighter_background", "foreground", "dark_foreground", "light_foreground", "bright_foreground",
             "red", "yellow", "green", "cyan", "blue", "magenta", "bright_red", "bright_yellow", "bright_green",
@@ -27,8 +28,9 @@ colors = {}
 problems = []
 path = os.path.join(theme, "theme.toml")
 if os.path.exists(path):
-    result = subprocess.run(["omarchy-theme-unpack", "--colors", path], capture_output=True, text=True)
-    problems += result.stderr.splitlines()
+    checked = subprocess.run(["omarchy-theme-unpack", "--check", theme, *chosen], capture_output=True, text=True)
+    problems += checked.stderr.splitlines()
+    result = subprocess.run(["omarchy-theme-unpack", "--colors", path, *chosen], capture_output=True, text=True)
     lines = result.stdout.splitlines()
 else:
     path = os.path.join(theme, "colors.toml")
@@ -40,6 +42,8 @@ if lines:
         if m:
             colors[m.group(1)] = m.group(2) if m.group(2) is not None else m.group(3)
 
+if chosen and colors.get("mode") != chosen[0]:
+    problems.append(f"it has no {chosen[0]} mode, so this is the {colors.get('mode', 'only')} one")
 missing = [k for k in REQUIRED if k not in colors]
 if not os.path.exists(path):
     problems.append("no colors.toml")

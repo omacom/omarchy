@@ -136,8 +136,11 @@ start_session() {
 
 show_status() {
   local as_json=0
-  if [[ ${1:-} == "--json" ]]; then
+  if (( $# == 1 )) && [[ $1 == "--json" ]]; then
     as_json=1
+  elif (( $# > 0 )); then
+    echo "Usage: omarchy voice status [--json]" >&2
+    exit 2
   fi
 
   local pid="" active="false"
@@ -239,7 +242,7 @@ say)
   run_py say "$@"
   ;;
 status)
-  show_status "${1:-}"
+  show_status "$@"
   ;;
 setup)
   if (( $# > 0 )); then

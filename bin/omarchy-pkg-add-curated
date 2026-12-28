@@ -35,6 +35,11 @@ if (( $# == 0 )); then
   exit 1
 fi
 
+for arg in "$@"; do
+  [[ $arg == "--" ]] && break
+  [[ $arg == "-h" || $arg == "--help" ]] && { echo "Usage: omarchy-pkg-add-curated <packages...>"; exit 0; }
+done
+
 if (( EUID == 0 )); then
   curated "$@" || exit 1
   exec /usr/bin/pacman -S --noconfirm --needed -- "$@"
