@@ -2,55 +2,55 @@
 
 .theme-dark, .theme-light {
   /* Core colors */
-  --background-primary: {{ background }};
-  --background-primary-alt: {{ background }};
-  --background-secondary: {{ background }};
-  --background-secondary-alt: {{ background }};
-  --text-normal: {{ foreground }};
+  --background-primary: var(--omarchy-background);
+  --background-primary-alt: var(--omarchy-background);
+  --background-secondary: var(--omarchy-background);
+  --background-secondary-alt: var(--omarchy-background);
+  --text-normal: var(--omarchy-foreground);
 
   /* Selection colors */
-  --text-selection: {{ selection_background }};
+  --text-selection: var(--omarchy-selection-background);
 
   /* Border color */
-  --background-modifier-border: {{ muted }};
+  --background-modifier-border: var(--omarchy-muted);
 
   /* Semantic heading colors */
-  --text-title-h1: {{ red }};
-  --text-title-h2: {{ green }};
-  --text-title-h3: {{ yellow }};
-  --text-title-h4: {{ blue }};
-  --text-title-h5: {{ magenta }};
-  --text-title-h6: {{ magenta }};
+  --text-title-h1: var(--omarchy-red);
+  --text-title-h2: var(--omarchy-green);
+  --text-title-h3: var(--omarchy-yellow);
+  --text-title-h4: var(--omarchy-blue);
+  --text-title-h5: var(--omarchy-magenta);
+  --text-title-h6: var(--omarchy-magenta);
 
   /* Links and accents */
-  --text-link: {{ blue }};
-  --text-accent: {{ accent }};
-  --text-accent-hover: {{ accent }};
-  --interactive-accent: {{ accent }};
-  --interactive-accent-hover: {{ accent }};
+  --text-link: var(--omarchy-blue);
+  --text-accent: var(--omarchy-accent);
+  --text-accent-hover: var(--omarchy-accent);
+  --interactive-accent: var(--omarchy-accent);
+  --interactive-accent-hover: var(--omarchy-accent);
 
   /* Muted text */
-  --text-muted: color-mix(in srgb, {{ foreground }} 70%, transparent);
-  --text-faint: color-mix(in srgb, {{ foreground }} 55%, transparent);
+  --text-muted: color-mix(in srgb, var(--omarchy-foreground) 70%, transparent);
+  --text-faint: color-mix(in srgb, var(--omarchy-foreground) 55%, transparent);
 
   /* Code */
-  --code-normal: {{ cyan }};
+  --code-normal: var(--omarchy-cyan);
 
   /* Errors and success */
-  --text-error: {{ red }};
-  --text-error-hover: {{ red }};
-  --text-success: {{ green }};
+  --text-error: var(--omarchy-red);
+  --text-error-hover: var(--omarchy-red);
+  --text-success: var(--omarchy-green);
 
   /* Tags */
-  --tag-color: {{ cyan }};
-  --tag-background: {{ muted }};
+  --tag-color: var(--omarchy-cyan);
+  --tag-background: var(--omarchy-muted);
 
   /* Graph */
-  --graph-line: {{ muted }};
-  --graph-node: {{ accent }};
-  --graph-node-focused: {{ blue }};
-  --graph-node-tag: {{ cyan }};
-  --graph-node-attachment: {{ green }};
+  --graph-line: var(--omarchy-muted);
+  --graph-node: var(--omarchy-accent);
+  --graph-node-focused: var(--omarchy-blue);
+  --graph-node-tag: var(--omarchy-cyan);
+  --graph-node-attachment: var(--omarchy-green);
 }
 
 /* Headers */
@@ -63,16 +63,16 @@
 
 /* Code blocks */
 .markdown-rendered code {
-  color: {{ cyan }};
+  color: var(--omarchy-cyan);
 }
 
 /* Syntax highlighting */
-.cm-s-obsidian span.cm-keyword { color: {{ red }}; }
-.cm-s-obsidian span.cm-string { color: {{ green }}; }
-.cm-s-obsidian span.cm-number { color: {{ yellow }}; }
-.cm-s-obsidian span.cm-comment { color: {{ muted }}; }
-.cm-s-obsidian span.cm-operator { color: {{ blue }}; }
-.cm-s-obsidian span.cm-def { color: {{ blue }}; }
+.cm-s-obsidian span.cm-keyword { color: var(--omarchy-red); }
+.cm-s-obsidian span.cm-string { color: var(--omarchy-green); }
+.cm-s-obsidian span.cm-number { color: var(--omarchy-yellow); }
+.cm-s-obsidian span.cm-comment { color: var(--omarchy-muted); }
+.cm-s-obsidian span.cm-operator { color: var(--omarchy-blue); }
+.cm-s-obsidian span.cm-def { color: var(--omarchy-blue); }
 
 /* Links */
 .markdown-rendered a {
@@ -81,7 +81,7 @@
 
 /* Blockquotes */
 .markdown-rendered blockquote {
-  border-left-color: {{ accent }};
+  border-left-color: var(--omarchy-accent);
 }
 
 /* Active elements */
